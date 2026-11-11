@@ -238,6 +238,13 @@ What this fixes:
 **Reading:** "should be viable" means every boundary must be able to carry a crossing, so that a seed can choose which
 ones do. It does not mean every boundary always leads to the other world.
 
+**Reading:** the boundaries meant are the ones the games themselves have (inventory in `architecture.md` 7.1, taken
+from both ROMs): in Fusion 17, namely 7 elevators (the Main Deck to each of the six sectors, and the Restricted Lab
+elevator), 7 sector-to-sector tubes and 3 one-block passages between the Main Deck and a sector, 34 ends in all; in
+Aria 16, each a one-screen transition room with a door to either side, 32 ends in all. Fusion's elevators are how that
+game mostly changes sector, so they are included: this answers the open point on mixed elevator links (question Q3)
+with "yes".
+
 **Reading:** crossings at ordinary doors inside one sector or one area are not asked for. The engine need not turn
 every Fusion hatch into a possible exit.
 

@@ -1288,7 +1288,9 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
    `third_party/mars-patcher-pydeps/wheels.json`. Still open: Pyodide for SP-10; Node packages for the generator and web UI; Randovania's Fusion logic
    database; the project's own copies of armips and the mGBA runner (AD-18, AD-23, AD-44).
 3. **Room-edit budget for Fusion boundary ends.** *Answered by the lead on 2026-11-11:* yes, as far as necessary
-   (AD-37). Still open: are mixed elevator links welcome (AD-38)?
+   (AD-37). Mixed elevator links (AD-38): the lead's direction of 2026-11-11 that crossing must be possible
+   wherever a sector or an area changes is read as "yes" (a Reading in `00-lead-directives.md`; SP-24 still has to
+   show an elevator arrival works after a hand-over).
 4. **Save semantics.** *Answered by the lead on 2026-11-11:* two adventure files (confirmed after the layout was
    built). A statue or save-station save records both heroes and both worlds together; Continue, death and soft reset
    return to it; a crossing does not save (AD-11, AD-45; see `00-lead-directives.md`).
