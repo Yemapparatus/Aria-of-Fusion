@@ -39,6 +39,12 @@ def set_out(path):
     _STATE["out"] = os.path.abspath(path)
 
 
+def set_images(path):
+    """Where build_variant() puts its images (default <test out>/images). tools/test_emu.py --jobs gives each job
+    its own folder, so two jobs never build the same variant into the same place."""
+    _STATE["images"] = os.path.abspath(path) if path else None
+
+
 def out_root():
     return _STATE["out"]
 
@@ -71,7 +77,7 @@ def build_variant(name, **opts):
     muts = mutations_requested()
     if muts:
         name += "-mut-" + "-".join(muts)
-    d = os.path.join(_STATE["out"], "images", name)
+    d = os.path.join(_STATE.get("images") or os.path.join(_STATE["out"], "images"), name)
     info = build_combined.build(out_dir=d, **opts)
     img = os.path.join(d, "combined.gba")
     if muts:

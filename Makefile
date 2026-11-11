@@ -17,6 +17,7 @@
 #                      MARS checks are skipped, not failed, without the local MARS patch)
 #   make test-unit     unit tests only (no ROMs or external tools needed)
 #   make test-emu      emulator checks only (CHECKS="name ..." to run some; TEST_OUT=build/<x> for your own folder)
+#                      JOBS=N runs N checks at once (needs EMU_SLOTS >= N in the local configuration)
 #   make clean         remove the outputs of these targets (spike outputs in build/ are left alone)
 #
 # Variables for `make combined` (a variant per engine track: make combined UNITS=fusion OUT=build/fusion-track):
@@ -46,6 +47,7 @@ LINKS ?=
 DEMO_LINKS = crossings/links-demo.json
 CHECKS ?=
 TEST_OUT ?= build/test
+JOBS ?=
 
 .PHONY: all check-env verify-roms aria-reloc combined demo demo-mars mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
@@ -110,7 +112,7 @@ test-unit:
 	$(PYTHON) -m unittest discover -s tools/tests -v
 
 test-emu: combined
-	$(PYTHON) tools/test_emu.py --out $(TEST_OUT) $(CHECKS)
+	$(PYTHON) tools/test_emu.py --out $(TEST_OUT) $(if $(JOBS),--jobs $(JOBS)) $(CHECKS)
 
 test: test-unit test-emu
 
