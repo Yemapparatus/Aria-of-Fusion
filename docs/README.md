@@ -1,7 +1,7 @@
 # Documentation index
 
-The studies, reviews and research below were written in the bootstrap phase (2026-11-10); the `m1-*` documents
-record what was built and measured on 2026-11-11. Order of authority:
+The studies, reviews and research below were written in the bootstrap phase (2026-11-10); the `m1-*`, `m2-*` and
+`port-*` documents record what was built and measured on 2026-11-11. Order of authority:
 `design/00-lead-directives.md` first, then `design/architecture.md`, then the reviews, then the studies, then research.
 Where a review contradicts the study it reviews, the review's evidence wins.
 
@@ -46,6 +46,60 @@ Where a review contradicts the study it reviews, the review's evidence wins.
 | `loops/race.md` | Proposal "Crossfade": race-first seeds of 60-100 minutes. |
 | `loops/staged.md` | Proposal "Two Hearts": fun at every delivery stage; the basis of the first playable seed. |
 | `loops/wildcard.md` | Proposal "DOMINION": a shared boss board across both worlds with a draft. |
+
+## Boundaries (`design/m2-*.md`, written in the one-hour push of 2026-11-11)
+
+The lead's direction: crossing into the other world must be possible wherever a sector or a castle area changes.
+Start with `m2-boundaries.md`.
+
+| Document | One line |
+|---|---|
+| `m2-boundaries.md` | One page: what works at all 66 boundary ends, the six-crossing tour of a bridged world, and what is not done. |
+| `m2-boundaries-aria.md` | Aria's 16 transition rooms as 32 crossing ends, generated from the ROM by `tools/aria_bounds.py`. |
+| `m2-boundaries-fusion.md` | Fusion's 7 sector tubes and 3 one-block passages as 20 crossing ends; what a fresh Samus can do from each. |
+| `m2-boundaries-elevators.md` | Fusion's 7 elevators as crossing ends: leaving by a ride, arriving by riding in. |
+| `m2-world-links.md` | The link table a seed uses to join any end to any other, its rules, and the bridged-world generator `tools/world_links.py`. |
+| `m2-boundary-facts.md` | One table (`crossings/boundary-facts.json`) of what every end asks of each hero, with the evidence for each entry. |
+| `m2-mars-seed-bounds.md` | Describing Fusion's boundaries once in a seed so MARS's elevator and shortcut shuffle never disagrees with our links. |
+| `m2-world-page.md` | The shared world page's data and a host renderer (`tools/world_page.py`). |
+
+## Hero ports (`design/port-*.md`, same push)
+
+Prototypes are test-only units under `src/kernel/testhooks/`; no default image includes them. Research documents
+were checked by an independent agent and corrected in place; each ends with what it could not prove.
+
+| Document | One line |
+|---|---|
+| `port-samus-proto.md` | The first Samus in Aria: Fusion's own Samus code runs inside the Aria engine with a small RAM swap around each call. |
+| `port-samus-slot0.md` | What Aria's engine needs from its player entity, and a third hero in the player slot. |
+| `port-samus-hero.md` | Samus as the only player in the castle: doors, enemy hits, a crossing; what fails (pause, death, a statue save). |
+| `port-samus-moves.md` | Her other moves and her shots inside Aria. |
+| `port-samus-slopes.md` | Exact ground for her on Aria's collision map: stairs within a pixel, 1:1 slopes not yet. |
+| `port-samus-all.md` | The Samus prototypes merged into one unit. |
+| `port-samus-gfx.md` | Drawing Samus in Aria from the Fusion half of the image; where it garbles. |
+| `port-samus-hud-proto.md` | Her energy and missile count in Aria's HUD. |
+| `port-samus-hud-items.md` | Study: her HUD, pickups, damage scale both ways and menu in the castle. |
+| `port-samus-ram.md` | Every byte of RAM her code touches, and what Aria keeps there. |
+| `port-samus-mars.md` | Census of everything MARS changes about Samus. |
+| `port-samus-collision.md` | Her collision queries answered from Aria's map; corrects the old "42.7% off-grid" figure to 1.5%. |
+| `port-soma-proto.md` | The first Soma in Fusion: new code replacing Samus's update; walk, jump, doors, hatch, damage, melee. |
+| `port-soma-hero.md` | Soma drawn and animated as himself on the station, with his sword. |
+| `port-soma-moves.md` | Crouch, slide, back-dash, double jump, ceilings, elevators and save pads. |
+| `port-soma-weapons.md` | Three weapon classes and a thrown soul against Fusion's damage model. |
+| `port-soma-all.md` | The Soma prototypes merged into one unit. |
+| `port-soma-gfx.md` | Drawing Soma in Fusion from the Aria half of the image. |
+| `port-soma-hud-proto.md` | His HP and MP in Fusion's HUD. |
+| `port-soma-hud-menu.md` | Study: his HUD, menu, damage scale both ways and rewards on the station. |
+| `port-soma-combat.md` | Study: Fusion's damage model, Aria's weapon classes, and a reduced Soma's scope. |
+| `port-terrain-fit.md` | Both heroes' measured boxes and who fits through which boundary. |
+| `port-hero-gates.md` | What each world asks of a visiting hero, by script over both ROMs. |
+| `port-hero-state.md` | Where each hero's own state lives in the other world: the hero records and the shared block. |
+| `port-hero-records.md` | The two hero records serialized and restored by real code. |
+| `port-cross-sound.md` | Each game's sound driver plays the other game's sound effects; the hazards. |
+| `port-xsound-proto.md` | The same through real code in a test unit. |
+| `port-ram-watch.md` | Free RAM for each visiting hero, by page watch. |
+| `port-mars-bounds.md` | What MARS does at the 17 sector boundaries, and which are passable with few items. |
+| `port-world-map.md` | Marking boundaries on each game's map, and the shared world-graph page. |
 
 ## Research (`research/`)
 

@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks soma-all; tools/spikes/soma-all/). soma-moves + soma-weapons + soma-hero + soma-hud in one unit: Soma replaces Samus's per-frame update while the flag byte at IWRAM 0x03006000 is non-zero, is drawn as himself (SamusDraw and TransferSamusGraphics replaced whole), swings three Aria weapon classes and throws a soul, and shows HP and MP of his own in Fusion's HUD (mailbox 0x03007FE0, as soma-hud: do not combine with front-probe). docs/design/port-soma-all.md. Cannot be combined with any other soma-* unit.",
+  "name": "soma-all",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

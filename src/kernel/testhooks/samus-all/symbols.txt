@@ -1,0 +1,31 @@
+# Engine addresses the samus-all test unit uses. VANILLA addresses (Aria's are translated by the build).
+# Taken from samus-proto/symbols.txt and samus-dummy/symbols.txt (sources named there).
+sall_SamusInit                   0x0800C450  thumb  fusion   # resets gSamusData, gEquipment, physics, gfx info
+sall_SamusUpdatePhysics          0x08004E68  thumb  fusion   # pose handler, set pose, velocity and position
+sall_SamusUpdateCollisionData    0x08004FEC  thumb  fusion   # collision checks (through gClipdataCodePointer)
+sall_SamusCallUpdateGraphics     0x080050A4  thumb  fusion   # animation -> gSamusGraphicsInfo (tile and OAM pointers)
+sall_SamusDraw                   0x0800C594  thumb  fusion   # gSamusGraphicsInfo -> gOamData (Fusion shadow OAM)
+sall_aria_ewram_data_ptr         0x084F0B14  data   aria     # ROM word holding the EWRAM base; SoftResetCheck's literal
+sall_aria_softresetcheck_resume  0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions
+sall_aria_collision_at           0x08001A00  thumb  aria     # cvaos sub_08001A00(x px, y px): collision byte of the 8 px cell (clamped to the room)
+sall_create_orig       0x084F10AC  data   aria   # void (*[2])(entity): Soma, Julius create (entry 0 = aria_player_init)
+sall_soma_update       0x0801B0D8  thumb  aria   # Soma's update (vanilla update table 0x084F10B4 entry 0)
+sall_julius_update     0x0801FEF8  thumb  aria   # Julius's update (entry 1)
+sall_room_x            0x08002188  thumb  aria   # GetEntityRoomXPositionInteger(entity)
+sall_room_y            0x080021A8  thumb  aria   # GetEntityRoomYPositionInteger(entity)
+sall_hero              0x02013266  data   aria   # u8: 0 Soma, 1 Julius; 2 = Samus (this unit)
+sall_keys_held         0x02000014  data   aria   # u16 held keys (Aria's own copy)
+sall_bg_scroll         0x0803FBBC  thumb  aria   # cvaos sub_0803FBBC(1, dx 16.16, dy 16.16): scroll BG1 (the room camera)
+sall_entities_scroll   0x08000F60  thumb  aria   # cvaos sub_08000F60(1): move every entity's screen position by that scroll
+sall_room_stream       0x0800D288  thumb  aria   # cvaos sub_0800D288(): stream room tiles after a scroll
+sall_animate           0x0803F17C  thumb  aria   # (entity): the per-frame sprite animation step Soma's update calls at 0x0801CEBA
+sall_player_hurtbox    0x08042584  thumb  aria   # (): writes the player hurtbox rect IWRAM 0x03001A50 (x0,y0,x1,y1) from slot 0's +0x42/+0x46/+0x58 and the box table indexed by +0x73; Soma calls it at 0x0801CEBE
+sall_SamusSetPose               0x08008FA0  thumb  fusion   # SamusSetPose(pose): request poses 0xF9 knockback, 0xFA hurt (mf src/samus.c)
+sall_ProjectileUpdate            0x080812F0  thumb  fusion   # mf src/projectile.c (address from the push at the gap after ProjectileInitSecondary)
+sall_ProjectileDrawAll_False     0x080819A0  thumb  fusion
+sall_ProjectileDrawAll_True      0x080819EC  thumb  fusion
+sall_ProjectileLoadBeamGraphics  0x08081E5C  thumb  fusion   # first BL of ProjectileCallLoadGraphicsAndClearProjectiles (0x080820EC)
+sall_ProjectileLoadMissileGraphics 0x08082010 thumb fusion   # second BL of the same
+sall_aria_damage_enemy           0x0806E218  thumb  aria     # cvaos sub_0806E218 (DamageEnemy in port-samus-hud-items.md): r0 enemy, r1 attacker, r2 hit record
+sall_fusion_check_collision_at   0x0800A4E0  thumb  fusion   # SamusCheckCollisionAtPosition (mf samus.c @brief a4e0); replaced
+sall_fusion_clip_for_samus       0x08068B1C  thumb  fusion   # ClipdataProcessForSamus (mf clipdata.c @brief 68b1c); replaced
