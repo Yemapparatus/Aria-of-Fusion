@@ -1,0 +1,415 @@
+{
+ "schema": "fxa-logic/0.1",
+ "_note": "Illustrative worked example for docs/design/feasibility-randomizer-core.md. Region names are real places, but the edges and requirements are hand-written placeholders, not measured logic and not copied from any third-party database.",
+ "characters": [
+  "soma",
+  "samus"
+ ],
+ "tiers": [
+  "beginner",
+  "intermediate",
+  "advanced",
+  "expert"
+ ],
+ "items": {
+  "MorphBall": {
+   "origin": "fusion",
+   "class": "ability"
+  },
+  "HiJump": {
+   "origin": "fusion",
+   "class": "ability"
+  },
+  "SpaceJump": {
+   "origin": "fusion",
+   "class": "ability"
+  },
+  "SpeedBooster": {
+   "origin": "fusion",
+   "class": "ability"
+  },
+  "Bombs": {
+   "origin": "fusion",
+   "class": "ability"
+  },
+  "Missiles": {
+   "origin": "fusion",
+   "class": "ability"
+  },
+  "GravitySuit": {
+   "origin": "fusion",
+   "class": "ability"
+  },
+  "KeycardL1": {
+   "origin": "fusion",
+   "class": "key"
+  },
+  "MissileTank": {
+   "origin": "fusion",
+   "class": "expansion",
+   "count": 4
+  },
+  "Malphas": {
+   "origin": "aria",
+   "class": "ability_soul"
+  },
+  "SkeletonBlaze": {
+   "origin": "aria",
+   "class": "ability_soul"
+  },
+  "GiantBat": {
+   "origin": "aria",
+   "class": "guardian_soul"
+  },
+  "BlackPanther": {
+   "origin": "aria",
+   "class": "guardian_soul"
+  },
+  "Skula": {
+   "origin": "aria",
+   "class": "enchant_soul"
+  },
+  "DevilSoul": {
+   "origin": "aria",
+   "class": "guardian_soul"
+  },
+  "FlameDemon": {
+   "origin": "aria",
+   "class": "bullet_soul"
+  },
+  "Book1": {
+   "origin": "aria",
+   "class": "key"
+  }
+ },
+ "capabilities": {
+  "_doc": "Character-neutral traversal verbs. Edges require capabilities, never raw items, except keys/events.",
+  "climb_med": {
+   "soma": {
+    "any": [
+     "item:Malphas",
+     "item:GiantBat",
+     "item:SpaceJump"
+    ]
+   },
+   "samus": {
+    "any": [
+     "item:HiJump",
+     "item:SpaceJump",
+     {
+      "all": [
+       "trick:walljump@intermediate"
+      ]
+     }
+    ]
+   }
+  },
+  "climb_high": {
+   "soma": {
+    "any": [
+     "item:GiantBat",
+     {
+      "all": [
+       "item:Malphas",
+       "trick:double_jump_kick@advanced"
+      ]
+     }
+    ]
+   },
+   "samus": {
+    "any": [
+     "item:SpaceJump",
+     {
+      "all": [
+       "item:HiJump",
+       "trick:walljump@intermediate"
+      ]
+     }
+    ]
+   }
+  },
+  "low_gap_32": {
+   "soma": {
+    "any": [
+     "item:SkeletonBlaze",
+     "item:GiantBat"
+    ]
+   },
+   "samus": {
+    "any": [
+     "item:MorphBall",
+     "true"
+    ]
+   }
+  },
+  "tunnel_16": {
+   "soma": {
+    "any": [
+     "item:GiantBat"
+    ]
+   },
+   "samus": {
+    "any": [
+     "item:MorphBall"
+    ]
+   }
+  },
+  "break_bomb": {
+   "soma": {
+    "any": [
+     "item:FlameDemon"
+    ]
+   },
+   "samus": {
+    "any": [
+     {
+      "all": [
+       "item:MorphBall",
+       "item:Bombs"
+      ]
+     }
+    ]
+   }
+  },
+  "break_missile": {
+   "soma": {
+    "any": [
+     "item:FlameDemon",
+     "item:DevilSoul"
+    ]
+   },
+   "samus": {
+    "any": [
+     "item:Missiles"
+    ]
+   }
+  },
+  "boost": {
+   "soma": {
+    "any": [
+     "item:BlackPanther",
+     "item:DevilSoul"
+    ]
+   },
+   "samus": {
+    "any": [
+     "item:SpeedBooster"
+    ]
+   }
+  },
+  "underwater": {
+   "soma": {
+    "any": [
+     "item:Skula"
+    ]
+   },
+   "samus": {
+    "any": [
+     "item:GravitySuit",
+     {
+      "all": [
+       "item:HiJump",
+       "trick:underwater_hijump@advanced"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "games": {
+  "aria": {
+   "start_character": "soma",
+   "regions": {
+    "aria.corridor.entrance": {
+     "area": "Castle Corridor",
+     "switch_point": true,
+     "edges": {
+      "aria.corridor.upper": "cap:climb_med",
+      "aria.reservoir.top": "true"
+     }
+    },
+    "aria.corridor.upper": {
+     "area": "Castle Corridor",
+     "pickups": [
+      "aria.loc.corridor_ledge"
+     ],
+     "edges": {
+      "aria.corridor.entrance": "true",
+      "aria.study.hall": "cap:low_gap_32"
+     }
+    },
+    "aria.study.hall": {
+     "area": "Study",
+     "pickups": [
+      "aria.loc.study_shelf"
+     ],
+     "events": {
+      "aria.ev.study_switch": "cap:break_missile"
+     },
+     "edges": {
+      "aria.corridor.upper": "true"
+     }
+    },
+    "aria.reservoir.top": {
+     "area": "Underground Reservoir",
+     "edges": {
+      "aria.corridor.entrance": "true",
+      "aria.reservoir.bottom": "cap:underwater"
+     },
+     "doors": [
+      "aria.door.reservoir_east"
+     ]
+    },
+    "aria.reservoir.bottom": {
+     "area": "Underground Reservoir",
+     "pickups": [
+      "aria.loc.reservoir_floor"
+     ],
+     "edges": {
+      "aria.reservoir.top": "cap:climb_med"
+     }
+    }
+   }
+  },
+  "fusion": {
+   "start_character": "samus",
+   "regions": {
+    "fusion.md.docking": {
+     "area": "Main Deck",
+     "switch_point": true,
+     "edges": {
+      "fusion.md.hub": "true"
+     },
+     "pickups": [
+      "fusion.loc.md_dock"
+     ]
+    },
+    "fusion.md.hub": {
+     "area": "Main Deck",
+     "pickups": [
+      "fusion.loc.md_tank"
+     ],
+     "edges": {
+      "fusion.md.docking": "true",
+      "fusion.s2.entry": "item:KeycardL1",
+      "fusion.md.vent": "cap:tunnel_16"
+     },
+     "doors": [
+      "fusion.door.md_west"
+     ]
+    },
+    "fusion.md.vent": {
+     "area": "Main Deck",
+     "pickups": [
+      "fusion.loc.md_vent"
+     ],
+     "edges": {
+      "fusion.md.hub": "cap:tunnel_16"
+     }
+    },
+    "fusion.s2.entry": {
+     "area": "Sector 2 TRO",
+     "pickups": [
+      "fusion.loc.s2_data"
+     ],
+     "edges": {
+      "fusion.md.hub": "true",
+      "fusion.s2.canopy": {
+       "all": [
+        "cap:climb_high",
+        "cap:break_bomb"
+       ]
+      }
+     }
+    },
+    "fusion.s2.canopy": {
+     "area": "Sector 2 TRO",
+     "pickups": [
+      "fusion.loc.s2_canopy"
+     ],
+     "edges": {
+      "fusion.s2.entry": "true"
+     }
+    }
+   }
+  }
+ },
+ "doors": {
+  "aria.door.reservoir_east": {
+   "region": "aria.reservoir.top",
+   "facing": "right",
+   "kind": "area_transition",
+   "portal_eligible": true
+  },
+  "fusion.door.md_west": {
+   "region": "fusion.md.hub",
+   "facing": "left",
+   "kind": "area_connection",
+   "portal_eligible": true
+  }
+ },
+ "portals": {
+  "_doc": "Filled by the generator; this example uses one fixed pair. Pairing rule: opposite facing, both portal_eligible.",
+  "fixed": [
+   [
+    "aria.door.reservoir_east",
+    "fusion.door.md_west"
+   ]
+  ]
+ },
+ "character_rules": {
+  "_doc": "mode native: a character exists only in its own game; crossing a portal swaps to the other game's native character. mode free: the current character keeps going; switch only at switch_point regions.",
+  "mode": "native"
+ },
+ "locations": {
+  "aria.loc.corridor_ledge": {
+   "game": "aria",
+   "kind": "pickup_entity"
+  },
+  "aria.loc.study_shelf": {
+   "game": "aria",
+   "kind": "pickup_entity"
+  },
+  "aria.loc.reservoir_floor": {
+   "game": "aria",
+   "kind": "pickup_entity"
+  },
+  "fusion.loc.md_tank": {
+   "game": "fusion",
+   "kind": "minor"
+  },
+  "fusion.loc.md_vent": {
+   "game": "fusion",
+   "kind": "minor"
+  },
+  "fusion.loc.s2_data": {
+   "game": "fusion",
+   "kind": "major"
+  },
+  "fusion.loc.s2_canopy": {
+   "game": "fusion",
+   "kind": "minor"
+  },
+  "fusion.loc.md_dock": {
+   "game": "fusion",
+   "kind": "minor"
+  }
+ },
+ "goal": {
+  "all": [
+   "event:aria.ev.study_switch",
+   "loc:fusion.loc.s2_canopy"
+  ]
+ },
+ "pool": [
+  "FlameDemon",
+  "KeycardL1",
+  "MorphBall",
+  "Bombs",
+  "HiJump",
+  "Malphas",
+  "SkeletonBlaze",
+  "Skula"
+ ],
+ "_pool_note": "8 locations, so 8 items are shuffled; the rest of the item table shows per-character meaning only."
+}

@@ -1,0 +1,21 @@
+# Copyrighted game data: never committed
+roms/
+*.gba
+*.sav
+*.ss[0-9]
+
+# Generated outputs (images, dumps, screenshots, logs)
+build/
+
+# Local toolchain and read-only reference clones
+.tools/
+ref/
+
+# Machine-specific configuration (copy config.example.env)
+config.local.env
+*.local.env
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/

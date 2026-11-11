@@ -1,0 +1,52 @@
+# Third-party sources and credits
+
+This project is GPL-3.0-or-later (`LICENSE`). It contains no ROM data from either game and no data from fusecv's pointer
+lists. As of 2026-11-11, **no third-party code or data is committed in this repository**: everything below is either
+used at build time from outside the repository, kept as a git-ignored local copy, or was only read for understanding.
+
+Status words: **in repo** = committed here; **local, not committed** = used from a git-ignored folder or an outside
+path; **reference only** = read for understanding, nothing copied, and nothing may be copied.
+
+## Games
+
+| Source | Owner | Use | In repo |
+|---|---|---|---|
+| Metroid Fusion (USA, Australia), SHA-1 `ca33f4348c2c05dd330d37b97e2c5a69531dfe87` | Nintendo | The user's own dump, read at build time. | No (`roms/` is git-ignored). |
+| Castlevania: Aria of Sorrow (USA), SHA-1 `abd71fe01ebb201bcc133074db1dd8c5253776c7` | Konami | The user's own dump, read at build time. | No (`roms/` is git-ignored). |
+
+## Used by the build or planned for it
+
+| Source | Licence | What we use it for | In repo | Credit |
+|---|---|---|---|---|
+| **fusecv's Aria relink pointer lists** (`relink-data.json`, part of fusecv's Aria of Sorrow Randomizer 2, as vendored in the lead's diamondsoul project) | No published licence. Use by this project approved by fusecv, as relayed by the lead on 2026-11-10 (no written record on file). | `tools/reloc_aria.py` reads only the `pointerSites` field, in place, through the `ARIA_RELINK_DATA` setting, to relocate Aria inside the combined image. | Not yet. `layout.json` records the file's SHA-256, its site count and its block bounds as an identity check. On 2026-11-11 the lead said the list and these fingerprints are fine to commit; the list itself has not been brought into the repository yet. | The lead wrote the credit as "Fusevc" on 2026-11-11; these documents spell the handle "fusecv". Spelling to be confirmed with the lead before publication. |
+| **MARS** (Metroid Advance Randomizer System): `mars-fusion-asm` @ 32a9896 (= release 0.14.1), `mars-patcher-py` @ 3a250c8, release patch `m4rs.bps` 0.14.1 | GPL-3.0 (its README says "GPLv3"; whether "-only" or "-or-later" is not stated there); MARS item and door graphics CC-BY-SA-4.0 | The planned Fusion base: MARS's base patch applied in place, its connection and item model studied for the randomizer. Not applied by any build target yet. | No; local, not committed (`ref/`). Our `LICENSE` file is a byte-identical copy of `ref/mars-patcher-py/LICENSE`, the standard GPL-3.0 text. | The MARS Team. Derived MARS art must keep CC-BY-SA-4.0 attribution. |
+| **Randovania's Fusion logic database** | GPL-3.0 (per research report 02; not re-checked) | Planned source for Fusion logic through a converter. Not downloaded or used yet; needs the lead's approval (Q2). | No. | Randovania contributors, if used. |
+| **Arm GNU Toolchain** 14.3.rel1 (`arm-none-eabi-gcc`, binutils `as`/`ld`/`objcopy`) | GCC and binutils under the GNU GPL; runtime libraries under the GCC Runtime Library Exception; newlib under BSD-style licences (see `license.txt` in the archive) | Assembles and links `src/kernel/` today; will compile the C parts. No toolchain library is linked into the image yet. | No; local, not committed (`.tools/`). | Arm and the GNU projects. |
+| **mGBA** 0.10.5, through the lead's headless runner `aos-runner` 1.1.0 | MPL-2.0 (mGBA) | The emulator for every automated check (`tools/emu.py`, `make test`). Executed in place from the lead's diamondsoul tree. | No. | endrift (Vicki Pfau) and the mGBA contributors. |
+| **armips** v0.11.0 | MIT | Planned patch assembler (MARS is armips-based). Configurable as `ARMIPS` and reported by `make check-env`; no target uses it yet. Executed in place from diamondsoul. | No. | Kingcom and contributors. |
+| **Node.js** v22 | MIT | Some study spike scripts (`tools/spikes/**/*.mjs`, `*.cjs`); configurable as `NODE`; no make target uses it. Executed in place from diamondsoul. | No. | The Node.js project. |
+| **diamondsoul** (the lead's own Aria of Sorrow project) | The lead's own work (no licence file in its tree) | Its prebuilt runner, armips and Node are executed in place; its documents and symbol files were read for the research reports (09-12). It is read-only and located only through configuration. | No. | The project lead. |
+
+## Learned from, attribution only
+
+| Source | Licence | What we learned | In repo | Credit |
+|---|---|---|---|---|
+| **metroidret/mf**, Metroid Fusion decompilation, @ b1e9f25 | MIT | Fusion engine structure, names and addresses (save code, soft reset, game modes, Samus, rooms and connections). Option (d) for Samus ships no code from it; shipping compiled decomp code is open (Q6). | No; local, not committed (`ref/mf`). | YohannDR and the metroidret contributors. |
+| **testyourmine/cvaos**, Aria of Sorrow decompilation, @ bc23d84 | MIT | Aria engine structure, save and soft-reset paths. Never commit its asm or extracted Konami code. | No; local, not committed (`ref/cvaos`). | testyourmine and contributors. |
+| **DSVEdit** (DSVania Editor) 1.12.0 | MIT | Aria room, door, map and entity formats and names; the preferred source of Aria identifiers. Read inside the lead's diamondsoul tree. | No. | LagoLunatic. |
+| **DSVRandom** | MIT | Door-rewiring precedent for the DS Castlevanias (it does not support Aria). | No. | LagoLunatic. |
+| **SMZ3** (tewtal/alttp_sm_combo_randomizer_rom, SMZ3Randomizer) | MIT | The precedent for two engines in one ROM with a handoff at portal doors. | No. | Thomas Backmark (tewtal) and contributors. |
+| **OoTMM** | MIT | Combo randomizer precedent. | No. | Maxime Bacoux ("Nax") and contributors. |
+| **Archipelago** worlds for Fusion and `cvaos` | Per their repositories (not re-checked) | Precedents for item and area randomization; possible later integration (M7). | No. | Their authors. |
+
+## Reference only: unlicensed, nothing may be copied
+
+| Source | Status | Rule |
+|---|---|---|
+| **fusecv's randomizer data and logic** beyond the approved relink lists (Aria of Sorrow Randomizer 2, closed source) | No licence | Read for understanding only. |
+| **Xanthus's Ghidra labels and `aos_patches`** (read inside diamondsoul) | No licence file | Read for understanding only. Do not use Xanthus-only labels as identifiers until the lead answers Q11. |
+| **CopperSoul QoL patcher templates** (dacoyaqi; re-implemented inside diamondsoul) | No licence | Read for understanding only. |
+| **biosp4rk/mf-zm-info** @ 2a0bc87 | No licence | Reference only (`ref/mf-zm-info`, git-ignored). Copy nothing from it. |
+
+Commits and versions above are those of the local copies used in the bootstrap phase. Licences marked "not
+re-checked" were taken from the research reports and not opened again for this file.

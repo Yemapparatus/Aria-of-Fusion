@@ -1,0 +1,112 @@
+# Direction from the project lead
+
+This file records what the project lead has asked for, in their own words, with the date. It outranks every other design document. Where a study or proposal conflicts with it, the study is wrong.
+
+Lines marked **Reading** are the orchestrator's interpretation and have not been confirmed by the lead.
+
+## Goals (2026-11-10)
+
+> * Allow Samus as a fully playable character in Aria of Sorrow
+> * Allow Soma as a fully playable character in Metroid Fusion
+> * Randomize various features of both games. Connect the worlds together via area transitions, randomize the abilities, progression, enemies, etc.
+> * Discuss potential most fun gameplay loops for this combined randomizer experience. How and when do you play as each character, what is the win condition, etc.
+
+## One integrated world, no visible game switch (2026-11-10)
+
+> I really ideally do not want to have to reboot games to have to switch off. I'd like the two games fully integrated, where you could walk right from Sector 1 through a side tube into the Dance Hall, just as an example
+
+> A one second door transition would be more than fine
+
+What this fixes:
+
+- Crossing between the two games' maps happens by walking through an ordinary exit (a sector tube, a door, an elevator, a castle area boundary). The example given is a Sector 1 side tube leading into the Dance Hall.
+- A crossing may take about one second of fade, like any door. It must not show a title screen, a logo, a save or load prompt, or a menu.
+- Two engines switching under the hood during that fade is acceptable. A visible restart is not.
+
+**Reading:** the two maps form one world whose areas interleave, so cross-game connections are the normal way to travel, not a handful of special portals.
+
+**Reading:** one save file covers the whole adventure.
+
+## Either character, either world, swap at any time (2026-11-10)
+
+Asked whether the same character must always continue through a cross-world door:
+
+> I haven't decided how to ideally handle character swapping, but I'd like it to be flexible, so either character can exist or swap between worlds at any time
+
+What this fixes:
+
+- Character and world are independent. Samus can be in the castle, Soma can be on the station, and either can be in their own world.
+- The engine must be able to change the active character at any moment and place, not only at doors or save rooms.
+- A crossing does not force a change of character.
+- The rule for when a given mode allows a swap is deliberately undecided. The engine must not bake one in; design documents should lay out the options.
+
+**Reading:** "at any time" is a capability requirement. Places where the incoming character physically cannot fit or survive (for example swapping to Soma inside a one-block morph tunnel) may refuse or defer the swap, as long as the behaviour is predictable. To be confirmed with the lead when the swap design is presented.
+
+## One body (2026-11-10)
+
+Asked whether swapping should default to one body changing in place or two heroes in separate places, after reading the gameplay panel's summary:
+
+> One body
+
+What this fixes:
+
+- There is one player body in the world. Swapping changes who that body is, where it stands. Samus and Soma are never in two different places at once.
+- The default design, the save format and the randomizer logic assume one body.
+
+**Reading:** the two-body mode from the gameplay panel ("Separate Paths", with parked partners and park records) is not requested. Do not design or build for it unless the lead asks; do not spend save space or engine work on it.
+
+## Licence: GPL-3.0 (2026-11-10)
+
+Asked "May the project be licensed GPL-3.0 so it can build on MARS?":
+
+> Yes, GPL-3.0
+
+What this fixes:
+
+- The project is licensed GPL-3.0. (The architecture draft recommends "GPL-3.0-or-later"; the lead approved "GPL-3.0". **Reading:** "or later" is acceptable; confirm before the LICENSE file is finalised.)
+- The Fusion side builds on MARS (mars-fusion-asm and mars-patcher) and may use other GPL-3.0 sources such as Randovania's Fusion logic database.
+- All of this project's source is published under that licence. Nothing without a compatible licence may be included: in particular no Fuse data, no Xanthus patches, no CopperSoul QoL templates.
+
+## Four decisions (2026-11-10)
+
+Asked four numbered questions (fusecv's pointer list; downloads; first playable changes hero at crossings; hardware), the lead answered:
+
+> Fuse approves using pointers
+> Downloads approved
+> Approved
+> Approved
+
+What this fixes:
+
+- **fusecv's Aria pointer list may be used.** The lead reports that Fuse (fusecv) approves this project using the relink pointer lists. This is relayed by the lead on 2026-11-10; there is no written quote or link on file. Building our own list is no longer on the critical path. **Still to confirm with the lead:** whether the approval covers including the list in this project's public GPL-3.0 repository (as opposed to using it at build time), and how fusecv wants to be credited. Until that is confirmed, read the list in place from the lead's diamondsoul tree and do not commit it.
+- **Downloads approved** for what was listed: an ARM C compiler (the Arm GNU toolchain), the MARS release patch, and reference copies of the Fusion and Aria decomps. Anything else needs a new approval.
+- **The first playable may change hero at crossings** (castle Soma-only, station Samus-only) as a temporary step until Samus can enter the castle. This is a staging concession, not the design: the destination remains one body, either hero anywhere, swap at any time.
+- **Target: a 32 MiB ROM** for emulators and standard flashcarts.
+
+## Answers to open questions (2026-11-11)
+
+After the bootstrap report the lead was asked five numbered questions: (1) whether fusecv's approval covers publishing the list in the public repository, how fusecv should be credited, and whether the checksum and entry count of the list file may be committed; (2) GPL-3.0-only or GPL-3.0-or-later; (3) one adventure file or two; (4) once Samus can visit the castle, whether a crossing always keeps the current hero or hands over to the native hero where the visitor cannot go yet; (5) a room-edit budget for adding Fusion exits. The lead answered the first four and left the fifth blank:
+
+> Fine to commit, credit as "Fusevc"
+
+> 3.0 or later is fine
+
+> Two ideally but one is fine if you need the space.
+
+> Unsure yet
+
+What this fixes:
+
+- **fusecv's list may be committed.** The list, data derived from it, and the checksum and entry count stored in `layout.json` are fine to commit to this project's repository. This supersedes the earlier instruction to read the list in place and never commit it. (As of this date the build still reads it in place from the lead's diamondsoul tree; bringing a copy into the repository is a pending task.)
+- **Credit.** The lead wrote the credit as "Fusevc". Elsewhere in this project the handle is spelled "fusecv". The spelling to use in credits is to be confirmed with the lead before it is published.
+- **Licence: GPL-3.0-or-later.**
+- **Save files:** two adventure files if they fit, one if the save space is needed.
+- **Hero at a crossing, once Samus can visit the castle:** undecided. It stays a per-seed setting with no fixed default.
+- **Room-edit budget for adding Fusion exits:** not answered; still open.
+
+**Reading:** "Fine to commit" answers all three parts of the first question: publishing the list in the public repository, and committing its checksum and entry count.
+
+## Process (2026-11-10)
+
+- The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
+- The lead's existing Aria of Sorrow project (diamondsoul) may be read for reference. It must not be modified.

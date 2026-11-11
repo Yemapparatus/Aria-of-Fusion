@@ -1,0 +1,56 @@
+{
+  "comment": "Combined-image layout manifest: the single source of truth for where everything lives. Addresses are GBA bus addresses as hex strings; ranges are half-open [start, end). Read through tools/layout.py, never by hand-copied constants. Hook and data addresses taken from either game's research are VANILLA addresses: translate them with tools/layout.py (Aria adds ARIA_DELTA).",
+  "version": 1,
+  "image": {
+    "base": "0x08000000",
+    "size": "0x02000000",
+    "fill": "0xFF"
+  },
+  "games": {
+    "fusion": {
+      "name": "Metroid Fusion (USA, Australia)",
+      "vanilla_base": "0x08000000",
+      "base": "0x08000000",
+      "size": "0x00800000",
+      "rom_sha1": "ca33f4348c2c05dd330d37b97e2c5a69531dfe87",
+      "rom_size": 8388608,
+      "game_code": "AMTE"
+    },
+    "aria": {
+      "name": "Castlevania: Aria of Sorrow (USA)",
+      "vanilla_base": "0x08000000",
+      "base": "0x08800000",
+      "size": "0x00800000",
+      "rom_sha1": "abd71fe01ebb201bcc133074db1dd8c5253776c7",
+      "rom_size": 8388608,
+      "game_code": "A2CE"
+    }
+  },
+  "ARIA_DELTA": "0x00800000",
+  "new_code_base": "0x09000000",
+  "regions": [
+    {"name": "fusion",          "start": "0x08000000", "end": "0x08800000", "owner": "fusion", "note": "Fusion (MARS applied in place later). Header 0x08000000-0x080000BF is the combined header."},
+    {"name": "aria",            "start": "0x08800000", "end": "0x09000000", "owner": "aria",   "note": "Aria relocated by ARIA_DELTA. Free tail from 0x08E511E8 (vanilla 0x086511E8)."},
+    {"name": "kernel",          "start": "0x09000000", "end": "0x09010000", "owner": "kernel", "note": "Shared kernel: boot selector at the base, later switch stub, SRAM driver, veneers. Source in src/kernel/."},
+    {"name": "samus_in_aria",   "start": "0x09010000", "end": "0x09800000", "owner": "new",    "note": "Samus engine and data hosted by Aria."},
+    {"name": "soma_in_fusion",  "start": "0x09800000", "end": "0x09FFFF00", "owner": "new",    "note": "Soma engine and data hosted by Fusion."},
+    {"name": "reserved_top",    "start": "0x09FFFF00", "end": "0x0A000000", "owner": "none",   "note": "Kept clear: 32 MiB EEPROM carts map the top 256 bytes."}
+  ],
+  "boot_selector": {
+    "address": "0x09000000",
+    "key": "SELECT",
+    "comment": "Held at power-on, this key starts Aria; otherwise Fusion starts. Fusion's init only tests for exactly L+R (its erase-SRAM prompt); Aria treats any key held through its first ~30 frames as a skip of the title intro (harmless; measured). Aria's soft reset (A+B+START+SELECT, BIOS SoftReset to 0x08000000) re-enters the selector: measured, it returns to Aria while the chord is still held, but boots Fusion if SELECT is released within about a frame. Fusion's soft reset stays inside Fusion."
+  },
+  "header": {
+    "source": "fusion",
+    "comment": "Fusion's 0xC0-byte header with word 0 replaced by `b boot_selector`. Title and game code stay Fusion's until the lead picks them (decision D6); the complement is recomputed and checked."
+  },
+  "aria_relink_data": {
+    "comment": "Expected identity of fusecv's relink list (read in place from ARIA_RELINK_DATA; never copied here). Only the file fingerprint and the site count are recorded, not any site.",
+    "file_sha256": "59182f48aa9e4d6c158edee0a4ad0acbc8dccd772195f5ed8213ee9f71460201",
+    "pointer_sites": 36384,
+    "code_start": "0x080000C0",
+    "code_end": "0x080E0334",
+    "data_end": "0x086511E8"
+  }
+}
