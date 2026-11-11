@@ -1,0 +1,31 @@
+# MARS base scout
+
+Evidence for the roadmap's "Fusion side builds on MARS" step. Spikes are not the build. Outputs go to
+`build/mars-base/` (git-ignored).
+
+| Script | What it does | Time |
+|---|---|---|
+| `scout.py` | Applies MARS's release base patch (`m4rs.bps` 0.14.1, a local git-ignored download under `ref/`) to the user's Fusion ROM with `tools/bps.py`, writes `build/mars-base/fusion-mars.gba`, and reports which of this project's Fusion patch sites and engine symbols the patch changes. Prints no game bytes. | ~3 s |
+
+## What was found (2026-11-11)
+
+- VERIFIED (`tools/bps.py apply`, all three CRC32s checked): the patch applies to the project's Fusion ROM (source
+  CRC32 6C75479C) and gives an 8 MiB image with CRC32 D28E3C0F. Fusion with MARS still fits Fusion's 8 MiB, so the
+  image layout does not change.
+- VERIFIED (`scout.py`): the patch changes 356,855 bytes in 1,035 ranges. Its last used byte is at 0x087FF04F.
+- VERIFIED (`scout.py`): of the six Fusion sites the crossing prototype patches, five are byte-identical under MARS
+  (0x080007A0, 0x0800088A, 0x0806937C, the word at 0x0800DD4C, and the kernel's 0x08000824). One is changed:
+  `fusion-roomreset-keep-door` at 0x08064B80 (2 of its 8 guarded bytes). The Fusion track document already expected
+  this site to need re-pointing for MARS.
+- VERIFIED (`scout.py`): of the 19 Fusion ROM symbols the kernel and Fusion units use, 17 have unchanged first
+  32 bytes. Two differ: `Sram_InitSaveFile` (0x080803E4) and `PlayRoomMusicTrack` (0x080715AC). Whether they still do
+  what the arrival code needs was not checked.
+- VERIFIED (one emulator run, mGBA 0.10.5, 28 s of game time): the bare base-patched Fusion, with no per-seed data
+  from mars-patcher, boots to the title, and START then A reaches the game: main game mode 3 with MARS's opening
+  navigation text on screen. Nothing further was played.
+
+## What this does not show
+
+- The combined image has not been built on the MARS base. That needs a `base: mars` choice in the build with its own
+  guards, the one site re-pointed, and the two changed functions read against `ref/mars-fusion-asm`.
+- A real seed needs mars-patcher, whose Python dependencies are not approved for download yet (question Q2).
