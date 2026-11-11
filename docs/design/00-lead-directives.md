@@ -153,6 +153,51 @@ sessions unless the lead says otherwise.
 for the lead in `m1-shared-save.md` (the two-file save layout; a cold boot starts a new adventure until a front end
 exists) and `m1-mars-base.md` (what an arrival's state is on MARS).
 
+## Save points, two files, and how to build the front end (2026-11-11)
+
+After the overnight report the lead chose the new/continue screen as the next piece:
+
+> New/continue screen
+
+Asked three questions with options, the lead chose:
+
+- "What should Continue (and dying, and soft reset) bring you back to?"
+
+  > Last save point
+
+  The option read: "A statue or save-station save records both heroes and both worlds together. Continue, death and
+  soft reset return to it; anything since is lost, as in both original games. A crossing does not save."
+
+- "How many adventure files should the new/continue screen offer?"
+
+  > Two
+
+  The option read: "As built last night. It costs Fusion's own second backup copy of each save, which only matters
+  if power is cut in the middle of a save."
+
+- "How should I build this piece: with builder and verifier agents like last night, or on my own in this session?"
+
+  > Builder + verifier agents
+
+What this fixes:
+
+- **One checkpoint for the whole adventure.** A save at a castle statue or a station save point records both heroes
+  and both worlds together. Continue, death and soft reset all return to that save; play since then is lost.
+- **A crossing does not save.**
+- **Two adventure files** are confirmed, with the save layout built on 2026-11-11 (Fusion's own second backup copy
+  of each save is given up).
+- **The front end is the kernel's new/continue screen**, shown at power-on. This answers question Q4 of the
+  architecture and confirms the earlier Reading that one save covers the whole adventure.
+- The new/continue screen is built with builder and verifier agents.
+
+**Reading:** "death returns to the last save" means the player is put back at the save point directly or through a
+short kernel screen, never through either game's own title or file select. Which of the two is not decided.
+
+**Reading:** dying before the first save of a new adventure starts that adventure again from its beginning.
+
+**Reading:** the choice of builder and verifier agents is for this piece. Day-to-day work stays ordinary
+single-agent sessions unless the lead says otherwise.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

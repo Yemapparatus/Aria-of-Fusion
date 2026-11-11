@@ -847,7 +847,8 @@ AD-30 to AD-44 are version 2's; AD-45 is new in version 3.
 ### AD-11 Save and death semantics
 - **Recommendation.** Unified checkpoint of both worlds; soft reset goes to the kernel front end, whose Continue
   resumes the committed state (section 4.5); two files if SP-02 confirms section 3.2, otherwise one.
-- **Status.** Needs the lead (Q4). Not blocking until M3.
+- **Status.** Decided by the lead on 2026-11-11 as recommended: one checkpoint for both worlds, made by a statue or
+  save-station save; Continue, death and soft reset return to it; a crossing does not save; two files.
 
 ### AD-12 How Samus's code gets into Aria
 - **Options.** (a) Compile mf `samus.c`/`projectile.c` (MIT) with gcc against an adapter. (b) Transplant machine code.
@@ -1268,9 +1269,9 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
    database; the project's own copies of armips and the mGBA runner (AD-18, AD-23, AD-44).
 3. **Room-edit budget for Fusion boundary ends.** *Answered by the lead on 2026-11-11:* yes, as far as necessary
    (AD-37). Still open: are mixed elevator links welcome (AD-38)?
-4. **Save semantics.** *Partly answered by the lead on 2026-11-11:* two adventure files ideally, one if the save space
-   is needed. Still open: soft reset returns to the kernel title, whose Continue resumes the committed state (AD-11,
-   AD-45; confirms the Reading "one save file covers the whole adventure").
+4. **Save semantics.** *Answered by the lead on 2026-11-11:* two adventure files (confirmed after the layout was
+   built). A statue or save-station save records both heroes and both worlds together; Continue, death and soft reset
+   return to it; a crossing does not save (AD-11, AD-45; see `00-lead-directives.md`).
 5. **Licence wording.** *Answered by the lead on 2026-11-11:* GPL-3.0-or-later (AD-24).
 6. **Samus's code:** may the patch carry machine code compiled from the MIT Fusion decomp, if running her code in place
    (option d) fails (AD-12)?
