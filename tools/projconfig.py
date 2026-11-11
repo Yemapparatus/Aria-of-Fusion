@@ -20,6 +20,7 @@ DEFAULTS = {
     "NODE": "",
     "MARS_BASE_PATCH": "ref/mars-release-0.14.1/extracted/bin/m4rs.bps",
     "MARS_PATCHER": "ref/mars-patcher-py",
+    "EMU_SLOTS": "1",
 }
 
 # What each key is for, used in error messages.
@@ -33,6 +34,7 @@ PURPOSE = {
     "NODE": "Node.js",
     "MARS_BASE_PATCH": "MARS 0.14.1 release base patch m4rs.bps",
     "MARS_PATCHER": "MARS's per-seed patcher, a clone of mars-patcher at the commit THIRD-PARTY.md records",
+    "EMU_SLOTS": "how many emulator sessions may run at once on this machine (default 1)",
 }
 
 

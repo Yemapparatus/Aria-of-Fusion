@@ -253,6 +253,25 @@ original game built it unless the lead asks otherwise; the randomizer's logic wi
 
 **Reading:** the seed generator and the rest of the randomizer come after these two pieces of work, not before.
 
+## A one-hour push with agent teams, and heavy use of the laptop allowed (2026-11-11)
+
+Asked whether to build the boundary work and the hero prototypes with agent teams again, the lead answered:
+
+> Yes, I want you to push the agent teams as hard as you can for the next 1 hour. Work as hard as you can with no regard for token use
+
+and, a few minutes into it:
+
+> I'll allow heavy laptop usage, you are the only process on this device currently
+
+What this fixes:
+
+- For that hour, as many agents as could usefully work in parallel were to be used, without regard to token cost.
+- For that push, the rule of one heavy local job at a time was lifted: several emulator sessions may run at once.
+
+**Reading:** both are for that push. The standing rules (ordinary single-agent sessions unless the lead asks; one
+heavy local job at a time unless the lead allows more) are unchanged. The number of emulator sessions allowed at
+once is the configuration key `EMU_SLOTS` (default 1; set to 12 in the lead's local configuration for the push).
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

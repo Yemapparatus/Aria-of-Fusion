@@ -11,24 +11,50 @@ import os
 import struct
 import subprocess
 import threading
+import time
 
 import projconfig
 
-# One emulator at a time on this machine (CLAUDE.md, local compute discipline). Every Runner holds an exclusive
-# lock on build/.emu.lock while it lives, so sessions started by different processes queue up instead of running
-# side by side. Within one process the lock is counted, so a check may hold two runners. The operating system
-# drops the lock when the process exits, whatever happened to it.
+# Emulators at a time on this machine (CLAUDE.md, local compute discipline): one by default. Every Runner holds one
+# of EMU_SLOTS exclusive slot locks (build/.emu.lock, build/.emu.lock.1, ...) while it lives, so sessions started by
+# different processes queue up for a free slot instead of all running side by side. EMU_SLOTS comes from the
+# configuration (config.local.env or the environment; default 1); raise it only when the lead allows heavy use of
+# the machine. Within one process the hold is counted, so a check may hold two runners on one slot. The operating
+# system drops a lock when its process exits, whatever happened to it.
 _HEAVY = {"fd": None, "n": 0}
 _HEAVY_GUARD = threading.Lock()
 
 
+def _slots():
+    try:
+        return max(1, int(projconfig.load().get("EMU_SLOTS") or 1))
+    except ValueError:
+        return 1
+
+
 def heavy_acquire():
-    """Take the machine-wide emulator lock (blocks while another process holds it)."""
+    """Take one of the machine-wide emulator slots (waits while every slot is held by other processes)."""
     with _HEAVY_GUARD:
         if _HEAVY["n"] == 0:
             os.makedirs(projconfig.BUILD, exist_ok=True)
-            fd = os.open(os.path.join(projconfig.BUILD, ".emu.lock"), os.O_CREAT | os.O_RDWR, 0o644)
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            base = os.path.join(projconfig.BUILD, ".emu.lock")
+            n = _slots()
+            if n == 1:
+                fd = os.open(base, os.O_CREAT | os.O_RDWR, 0o644)
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            else:
+                fd = None
+                while fd is None:
+                    for i in range(n):
+                        f = os.open(base if i == 0 else "%s.%d" % (base, i), os.O_CREAT | os.O_RDWR, 0o644)
+                        try:
+                            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            fd = f
+                            break
+                        except OSError:
+                            os.close(f)
+                    else:
+                        time.sleep(0.05)
             _HEAVY["fd"] = fd
         _HEAVY["n"] += 1
 
@@ -42,10 +68,6 @@ def heavy_release():
             fcntl.flock(_HEAVY["fd"], fcntl.LOCK_UN)
             os.close(_HEAVY["fd"])
             _HEAVY["fd"] = None
-
-# Memory regions dumped at checkpoints: (name, address, length).
-REGIONS = [("ewram", 0x02000000, 0x40000), ("iwram", 0x03000000, 0x8000), ("vram", 0x06000000, 0x18000),
-           ("pal", 0x05000000, 0x400), ("oam", 0x07000000, 0x400)]
 
 
 class RunnerError(RuntimeError):
