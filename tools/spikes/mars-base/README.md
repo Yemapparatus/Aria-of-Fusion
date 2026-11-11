@@ -24,6 +24,20 @@ Evidence for the roadmap's "Fusion side builds on MARS" step. Spikes are not the
   from mars-patcher, boots to the title, and START then A reaches the game: main game mode 3 with MARS's opening
   navigation text on screen. Nothing further was played.
 
+## What MARS does at the changed places (read in `ref/mars-fusion-asm` @ 32a9896, GPL-3.0)
+
+- VERIFIED (reading `src/randomizer/start-location.s`): MARS replaces one instruction at 0x08064B84 with a `nop`,
+  "Prevent new game init from wiping door id". That is what our `fusion-roomreset-keep-door` hook does for an
+  arrival, so on the MARS base the door part of that hook is not needed; only setting the pose and the security
+  level has to move elsewhere. MARS also places Samus from its own `StartingLocation` record at 0x08064E38 when the
+  first-room flag (0x03000BE3) is 0, and starts the room's music there.
+- VERIFIED (reading `src/nonlinear/new-game-init.s` and `inc/functions.inc`): MARS rewrites the new-file routine at
+  0x080803E4 (our `Sram_InitSaveFile`, MARS's `NewGameInit`) to give the seed's starting state. INFERRED: an arrival
+  on the MARS base should call it as now and gets MARS's starting items; the arrival record's `event` and `security`
+  fields then need rethinking, because MARS replaces Fusion's event counter with its own progression.
+- VERIFIED (reading `src/nonlinear/music.s`): MARS keeps a routine at 0x080715AC with the same arguments (area,
+  room), reordered and renamed `SetRoomMusic`. INFERRED: our music call keeps working.
+
 ## What this does not show
 
 - The combined image has not been built on the MARS base. That needs a `base: mars` choice in the build with its own
