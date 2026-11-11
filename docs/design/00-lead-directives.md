@@ -117,6 +117,22 @@ What this fixes:
 - The credit is **fusecv**.
 - With the spelling settled, the list was brought into the repository the same day as `third_party/fusecv-relink/relink-data.json`, with a note recording the permission and stating that the file is fusecv's work and is not relicensed by this project. The build now uses that copy by default.
 
+## Room edits approved; a crossing keeps the hero (2026-11-11)
+
+Reminded that two questions were still open (a room-edit budget for adding Fusion exits, and which hero comes out of a crossing once Samus can enter the castle), the lead answered:
+
+> Yes to the necessary room edit budget. Once Samus can enter the Castle, either character could come out of a crossing. A crossing doesn't necessarily swap characters
+
+What this fixes:
+
+- **Room edits are approved as far as they are necessary** to give Fusion enough exits for a well-connected interleaved world (converting lockable hatches, cloning tube rooms, Sector 1's missing candidates). "Necessary" is the limit: prefer data-only changes where they exist, and report what was edited and why.
+- **From the moment Samus can enter the castle, a crossing keeps whichever hero walks into it.** Samus can come out into the castle as Samus, and Soma as Soma. The world no longer decides the hero. The "world decides" behaviour of the first playable ends at that stage.
+- **A crossing is not a swap.** Changing hero is the player's action (the swap), not something a door does as a rule.
+
+**Reading:** "doesn't necessarily" leaves room for a crossing to hand over to the other hero where the hero who walks in cannot exist on the far side yet (Soma walking onto the station before his port is built). Whether that case hands over or refuses the exit is not decided; the proposal on file is to hand over.
+
+**Reading:** whether mixed elevator links (a Fusion elevator leading to an Aria doorway) are wanted was part of the same question and was not addressed; it stays open pending its spike.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

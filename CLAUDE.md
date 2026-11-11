@@ -31,8 +31,11 @@ randomized world. Read `README.md` for what exists, `docs/README.md` for where t
   never hard-coded in the engine.
 - **One body.** A swap changes who the single hero is, in place. Do not design, build, reserve save space for or
   schedule a two-body or parked-partner mode.
-- The first playable may change hero at crossings (castle Soma-only, station Samus-only). That is a temporary staging
-  step, not the design.
+- **A crossing is not a swap.** From the stage where Samus can enter the castle, a crossing keeps whichever hero walks
+  into it. The first playable may change hero at crossings (castle Soma-only, station Samus-only); that is a temporary
+  staging step, not the design.
+- Room edits to give Fusion more exits are approved as far as they are necessary; prefer data-only changes and report
+  what was edited.
 - Target is one 32 MiB ROM for emulators and standard flashcarts.
 
 ## Legal and hygiene rules

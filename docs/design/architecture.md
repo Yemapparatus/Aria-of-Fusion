@@ -906,9 +906,12 @@ AD-30 to AD-44 are version 2's; AD-45 is new in version 3.
     player must swap first.
   - `keep-always`: the hero always continues. Legal only once both visiting heroes exist (stage S3); the stage gate
     (AD-29) refuses it earlier.
-- **Proposal, not decided:** `relay-to-native` as the default for S2/S3 seeds. Applied at every crossing it is itself
-  a rule about when the character changes, which the directives leave to the lead, so the default **needs the lead**
-  (folded into Q9). The engine does not depend on the answer.
+- **Decided by the lead on 2026-11-11:** from stage S2 (Samus can enter the castle) a crossing keeps whichever hero
+  walks into it; a crossing is not a swap. `bound` therefore ends with the first playable.
+- **Still open (Reading in the directives):** what an S2 seed does when the hero cannot exist on the far side yet
+  (Soma walking onto the station before stage S3). `relay-to-native` hands over to the native hero there; `refuse`
+  blocks the exit. The proposal on file is `relay-to-native`; at S3 both collapse into `keep-always`. The engine does
+  not depend on the answer.
 - **Status.** Part 1 decided by the lead; `bound` for the first playable decided by the lead; the default policy for
   later stages needs the lead (Q9).
 
@@ -998,8 +1001,8 @@ AD-30 to AD-44 are version 2's; AD-45 is new in version 3.
 - **Decision.** Data-only promotion only for the 34 clean hatchless pairs; lockable-hatch pairs, Sector 1 (cycle rank
   3, no hatchless candidate) and cloned tube rooms are priced as room edits (cloned tube room 2-4 d each, INFERRED)
   or hatch code (1-2 aw once, INFERRED).
-- **Status.** Needs the lead (Q3: budget of room edits), after SP-23 shows whether a retyped hatch can be opened at
-  all.
+- **Status.** Decided by the lead on 2026-11-11: room edits are approved as far as they are necessary. SP-23 still has
+  to show whether a retyped hatch can be opened at all, which decides how many edits "necessary" means.
 
 ### AD-38 Elevators in the boundary pool
 - **Decision direction.** Test the **mixed form** first: Fusion elevator ↔ Aria horizontal buffer end (the rider leaves
@@ -1207,8 +1210,8 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 2. **Downloads beyond the approved set.** Python `jsonschema` and `frozendict` to run mars-patcher locally (needed for
    seeded builds at M3); Pyodide for SP-10; Node packages for the generator and web UI; Randovania's Fusion logic
    database; the project's own copies of armips and the mGBA runner (AD-18, AD-23, AD-44).
-3. **Room-edit budget for Fusion boundary ends**, once SP-23 reports: how many lockable-hatch promotions or cloned tube
-   rooms (Sector 1 needs them), and are mixed elevator links welcome (AD-37, AD-38)?
+3. **Room-edit budget for Fusion boundary ends.** *Answered by the lead on 2026-11-11:* yes, as far as necessary
+   (AD-37). Still open: are mixed elevator links welcome (AD-38)?
 4. **Save semantics.** *Partly answered by the lead on 2026-11-11:* two adventure files ideally, one if the save space
    is needed. Still open: soft reset returns to the kernel title, whose Continue resumes the committed state (AD-11,
    AD-45; confirms the Reading "one save file covers the whole adventure").
@@ -1220,8 +1223,9 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 9. **Swap behaviour:** confirm the Reading that a swap may be refused or deferred where the hero cannot fit; the swap
    input (AD-34); default swap rules per preset (`gameplay-loops.md` questions 1 and 6); and the **default crossing
    hero policy** for S2/S3 seeds (`relay-to-native`, `refuse` or `keep-always`; AD-25 proposes `relay-to-native`).
-   None of these blocks engine work. On 2026-11-11 the lead said they are unsure yet about the default crossing hero
-   policy, so it stays seed data with no fixed default.
+   None of these blocks engine work. *Crossing hero policy answered by the lead on 2026-11-11:* from S2 a crossing
+   keeps whichever hero walks in and is not a swap (AD-25). Still open there: hand over or refuse when the hero cannot
+   exist on the far side yet.
 10. **If Soma does not fit Fusion's 32 px tubes** (after SP-15): gate tubes on slide/bat, add a crouch-walk, or edit the
     tube rooms (AD-39)?
 11. **Xanthus's labels:** may documents use Xanthus's Ghidra labels as names for Aria functions and variables, with
