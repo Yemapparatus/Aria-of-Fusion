@@ -24,6 +24,17 @@ Evidence for the roadmap's "Fusion side builds on MARS" step. Spikes are not the
   from mars-patcher, boots to the title, and START then A reaches the game: main game mode 3 with MARS's opening
   navigation text on screen. Nothing further was played.
 
+## Re-run after the shared-save work (2026-11-11, later the same day)
+
+- VERIFIED (`scout.py`): the project now patches 12 Fusion sites in a release image (kernel 4, Fusion unit 8). MARS
+  changes one of them, the same `fusion-roomreset-keep-door` at 0x08064B80. The three save-chip sites (0x08004C54,
+  0x0807FC0C, 0x0807FCEE) and the three new Fusion sites (0x08064D50, 0x0800F6B4, 0x08080664) are byte-identical
+  under MARS.
+- VERIFIED (`scout.py`): of 33 Fusion ROM symbols now used, 4 differ in their first 32 bytes: the two above, plus
+  `fusion_roomreset_door_tail` (0x08064E28; MARS's start-location code is at 0x08064E38) and
+  `Sram_BackupCurrentFile_Unused` (0x0807FB48), the routine the Fusion exit uses to write the live copy. What MARS
+  put there was not read.
+
 ## What MARS does at the changed places (read in `ref/mars-fusion-asm` @ 32a9896, GPL-3.0)
 
 - VERIFIED (reading `src/randomizer/start-location.s`): MARS replaces one instruction at 0x08064B84 with a `nop`,
