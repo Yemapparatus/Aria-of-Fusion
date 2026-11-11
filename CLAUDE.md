@@ -134,7 +134,6 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 
 ## Known debt
 
-- `docs/design/architecture.md` section 3.2 (the save-chip layout and its patch list) and section 4.1 (the crossing
-  sequence) describe the design before it was built and measured. Where they disagree with
-  `docs/design/m1-sram-findings.md`, `docs/design/m1-shared-save.md` or `docs/design/m1-crossing-prototype.md`, the
-  measured documents win. Bring the two architecture sections into line when the shared-save work has settled.
+- `docs/design/architecture.md` sections 3.2 and 4.1 and AD-07 to AD-09 carry "As built" notes (2026-11-11) above
+  the original design text. The notes and the `docs/design/m1-*.md` documents win over the text below them. Rewrite
+  those sections properly once the lead has confirmed the two-file save layout and the front end is designed.

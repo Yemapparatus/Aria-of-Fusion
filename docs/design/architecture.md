@@ -186,6 +186,28 @@ manifest; if SP-09 favours layout B, only the manifest changes.
 
 ### 3.2 SRAM (32 KiB): layout v2, gated on SP-02
 
+> **As built, 2026-11-11 (this note outranks the text below it).** The save chip is shared and proven by a write trace
+> on the real image; the layout and patches below were the design before that work and differ from it. The record
+> is `m1-shared-save.md` (built and measured) with `m1-sram-findings.md` (the research), and the rows are in
+> `layout.json` "save" (`python3 tools/savelayout.py show`).
+> - **Patches.** Seven choke-point patches replace the per-site remap of this section (VERIFIED, write trace over
+>   whole sessions: every store in its writer's rows, every load from RAM). Fusion: its write routine `SramWrite`
+>   (0x08004C54) becomes a firewall for Fusion's rows; the start-up validation leaves the backup slot alone
+>   (0x0807FC0C) and validates files A and B only (0x0807FCEE). Aria: write, read and verify (0x080D81A4, and the
+>   words at 0x080D8280 and 0x080D82BC) go through a constant shift of 0x4A00 into Aria's window and see zeros
+>   outside it; the format routine (0x08001004) formats Aria's rows only. The L+R erase prompt is gated at
+>   0x08000824.
+> - **Layout.** Two adventure files. Fusion file f: committed copy in the main slot, live copy in the backup slot
+>   (so Fusion's own second backup generation is given up). Aria file f: committed copy in slot 2f, live copy in
+>   slot 2f+1. Aria's global data is 8 bytes (0x1AF8-0x1AFF in Aria's offsets), not a 0x47C slot. Fusion writes
+>   0x7000-0x70BF and 0x7FE0-0x7FEF at every start-up; they are Fusion's rows. The kernel directory is a 32-byte
+>   record at 0x0100 with a backup at 0x6D00. Fusion's file C and Aria's third file are unusable.
+> - **Pending the lead:** the two-file choice (it costs Fusion's backup generation), and the rule that a cold boot
+>   starts a new adventure until a front end exists. **Not built:** the native-save commit hooks, the shared block's
+>   contents, the handoff record in SRAM (the hand-over uses a 3-byte token in IWRAM instead).
+> - A save file of the original Aria of Sorrow is destroyed by this layout (its offsets fall in Fusion's rows); an
+>   original Fusion save keeps files A and B (VERIFIED in the emulator).
+
 **Facts the layout is built on** (each tagged; not all are verified).
 - **Fusion erases at every boot**, so at every crossing into Fusion: 0x0200-0x6DFF, and the blocks at 0x7000, 0x7100 and
   0x7F00, were reset to 0xFF over foreign contents, while 0x0100-0x01FF, 0x6E00-0x6FFF and 0x7200-0x7EFF kept foreign
@@ -358,6 +380,24 @@ in the kernel mirror. His tiles are DMA'd from Aria's uncompressed pages in ROM,
 ## 4. Runtime sequences
 
 ### 4.1 Crossing (engine X to engine Y)
+
+> **As built, 2026-11-11 (this note outranks the table below it).** A crossing exists and is measured; the record is
+> `m1-crossing-prototype.md`, `m1-fusion-track.md`, `m1-aria-track.md` and `m1-shared-save.md`. Differences from the
+> sequence below, all VERIFIED in the emulator only (mGBA 0.10.5, HLE BIOS):
+> - **Steps 4-6.** No `RegisterRamReset` and no forced blank (forced blank shows white): the kernel quiesces the
+>   hardware itself, shows a black backdrop with no layers, and both engines clear their own RAM at start-up. The
+>   pending arrival is a 3-byte token at IWRAM 0x03007FF4, not a record in SRAM. The only BIOS call is Halt, used to
+>   enter the target at a fixed scanline.
+> - **Step 2.** Each engine writes its live copy with its own save routines before the hand-over and marks it valid
+>   in the kernel directory; the shared block, hero records and CGI do not exist yet.
+> - **Steps 9a and 9b.** Fusion's entry hook is in `InitializeGame`'s epilogue (0x0800088A), after the L+R test; a
+>   fresh arrival uses the new-file path and a resumed one Fusion's own continue path. Aria's entry is through the
+>   game-mode jump table (the word at 0x08000558) and a resumed arrival uses Aria's own slot load. Neither shows a
+>   location banner yet.
+> - **Budget.** Measured: 29 black frames to the castle and 16 back; the hero responds 50 and 28 frames after the
+>   exit trigger. The checks fail a crossing over 60 black frames.
+> - **Not built:** the crossing hero policy (the prototype is "bound"), refusal of a crossing, the front end and
+>   every path into it (section 4.5), the banner, death and reload (section 4.2).
 
 | # | Who | What | Tag |
 |---|---|---|---|
@@ -759,18 +799,32 @@ AD-30 to AD-44 are version 2's; AD-45 is new in version 3.
 - **Status.** Settled by evidence.
 
 ### AD-07 Crossing mechanism
+
+- **As built (2026-11-11).** The hand-over enters the target's start-up code as decided, but without
+  `RegisterRamReset` and with an IWRAM token in place of the SRAM handoff record (section 4.1 note;
+  `m1-crossing-prototype.md` Part B section 6 gives the reasons). RAM templates were not needed: the budget holds.
 - **Decision.** Engine handoff through `RegisterRamReset` and the target's start-up code, with an SRAM handoff record.
   RAM templates are an optimisation only if the time budget fails.
 - **Evidence.** Fusion's `InitializeGame` clears EWRAM and IWRAM before reading SRAM (VERIFIED).
 - **Status.** Settled by evidence for the mechanism. The time budget is AD-08 / SP-01.
 
 ### AD-08 Fusion warm-entry vector
+
+- **As built (2026-11-11).** Option (a): the hook is in `InitializeGame`'s epilogue (0x0800088A). SP-01's question is
+  answered in the emulator: Fusion is entered with only black on screen, 16 black frames from Aria, and the L+R
+  prompt and the white start-up frames are gated. MARS's start-location hook was not used; the MARS-based variant
+  is separate work (`m1-mars-base.md`, if present).
 - **Options.** (a) A hook in `AgbMain` after `InitializeGame`, plus MARS's start-location mechanism (hook 0x08064E38).
   (b) Fusion's own game-over/continue reload path.
 - **Evidence.** Neither was run or read. Fusion's boot has had unpredicted side effects (slot erase, L+R prompt).
 - **Status.** Needs a spike (SP-01). Riskiest item in the project.
 
 ### AD-09 Sharing one 32 KiB SRAM
+
+- **As built (2026-11-11).** Done with seven choke-point patches instead of the 52-site remap, and proven by a write
+  trace on the real image (section 3.2 note; `m1-shared-save.md`). Aria's suspend writes are handled by clearing
+  unflagged odd slots at a normal Aria start-up; the redirect of Fusion's backup write became "the backup slot is
+  the live copy".
 - **Decision.** Patch Fusion's boot erase to its own ranges, disable its L+R erase branch while the directory is valid,
   remap Aria's base by +0x4A00 at every site found (52 sites found by the literal and `movs/lsls` scans; completeness
   UNVERIFIED until the SP-02 write trace), restrict Aria's wipe to Aria's ranges, confine Aria's suspend/quicksave
