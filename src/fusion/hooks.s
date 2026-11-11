@@ -255,6 +255,54 @@ fusion_hook_checkload:
     .pool
     .size fusion_hook_checkload, . - fusion_hook_checkload
 
+@ ---------------------------------------------------------------------------------------------------------------
+@ The front end (2026-11-11; docs/design/m1-fusion-track.md section 15): AgbMain's game-mode jump table.
+@ AgbMain (0x08000230) dispatches gMainGameMode with "ldr r0, [r0]; mov pc, r0" (0x08000262-0x08000264) through the
+@ table at 0x08000278. We arrive in Thumb state with r0 = our address and r1 = the table slot; every vanilla case
+@ entry below loads its own registers first and reads neither r0 nor r1 (read in the disassembly: 0x080002B4
+@ ldr r5, 0x080003AC ldr r6, 0x08000548 bl, 0x080005E4 bl, 0x08000624 ldr r4), so the vanilla paths only need the
+@ jump. r4-r6 are AgbMain's and are left alone. The kernel's entries are ARM and never return: entered with bx
+@ through r3 (even address), from System mode in the main loop. The patched words are even, like vanilla's.
+@ AOF_FRONT_END and AOF_SAVE_LAYER are build defines (--defsym, 0 or 1).
+
+@ GAME_MODE_GAME_OVER (8): every death ends here after Fusion's own death sequence (the dying pose's last palette step
+@ sets the mode, mf src/samus.c; a failed escape and the SR388 collision reach it through their cutscenes). The
+@ checkpoint is restored by the kernel; Fusion's game-over screen never runs. This patch is in group "save" (left out
+@ with the save layer), so the hook always diverts.
+    .global fusion_hook_mode_game_over
+    .type fusion_hook_mode_game_over, %function
+    .thumb_func
+fusion_hook_mode_game_over:
+    ldr     r3, =kernel_restore_entry
+    bx      r3                          @ ARM, never returns: black, restore, continue the checkpoint's engine
+    .pool
+    .size fusion_hook_mode_game_over, . - fusion_hook_mode_game_over
+
+@ Front-end image: the mode goes to the kernel's screen (kernel_reset_entry). Otherwise: the vanilla case, as before.
+    .macro mode_to_front_end name, vanilla
+    .global \name
+    .type \name, %function
+    .thumb_func
+\name:
+.if AOF_FRONT_END
+    ldr     r3, =kernel_reset_entry
+    bx      r3                          @ ARM, never returns
+.else
+    ldr     r0, =\vanilla
+    bx      r0
+.endif
+    .pool
+    .size \name, . - \name
+    .endm
+
+@ GAME_MODE_SOFT_RESET (2): the chord A+B+START+SELECT (SoftresetCheck 0x080008B4), the game-over "quit", the end of
+@ the credits.
+    mode_to_front_end fusion_hook_mode_soft_reset, fusion_mode_soft_reset
+@ Backstops (architecture 4.5): Fusion's title (0), erase-all-saves menu (6) and file select (7).
+    mode_to_front_end fusion_hook_mode_title, fusion_mode_title
+    mode_to_front_end fusion_hook_mode_erase_sram, fusion_mode_erase_sram
+    mode_to_front_end fusion_hook_mode_file_select, fusion_mode_file_select
+
 .ifdef AOF_FUSION_MARS
 @ ---------------------------------------------------------------------------------------------------------------
 @ MARS base only (assembled when the build defines AOF_FUSION_MARS: layout.json "fusion_bases"; m1-mars-base.md).

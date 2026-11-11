@@ -81,6 +81,9 @@ extern void Sram_BackupCurrentFile_Unused(void); /* EWRAM main -> EWRAM backup, 
 #endif
 extern u32 unk_7fdb0(u32 backup);               /* 0 if the EWRAM main (0) / backup (1) copy passes checksum and magic */
 extern void Sram_CheckLoadSaveFile(void);       /* the file select's "start this file": new game or load */
+extern void *const sSaveDataSramPointers[3];    /* SRAM main slots: the committed copies of files 0 and 1 */
+extern void WriteMostRecentFileToSram(void);    /* SramWrite(EWRAM main copy of the file in use -> its main slot) */
+extern volatile u8 fusion_save_flag_3000b90;    /* set by Sram_QuickSave stage 0 (saved at file offset 0x1C) */
 extern volatile u8 gMostRecentSaveFile;
 extern volatile u8 gFileInfo_03000B94[3 * FILE_INFO_STRIDE];
 extern volatile s16 gSamusData_velocity[2];    /* gSamusData + 0x1A: xVelocity, yVelocity */
@@ -160,11 +163,48 @@ static u32 fusion_load_live(u32 f)
     return gIsLoadingFile == 1;
 }
 
+/* Input latch: keys held through the hand-over are not new presses (no pause menu from a held START). */
+static void latch_held_keys(void)
+{
+    gButtonInputCopy = (u16)(KEY_MASK & ~REG_KEYINPUT);
+    gChangedInput = 0;
+}
+
+/* Entry kind "continue" (KERNEL_LOCAL_CONTINUE, docs/design/m1-front-end.md section 5): the kernel restored the
+ * checkpoint of the active adventure file (live := committed for both engines) and the checkpoint was made in Fusion.
+ * Load Fusion's committed copy (the file's main slot) exactly the way Fusion's own file select continues a file
+ * (mf asm/disasm_0x0809deb4.s 0x0809EF24: gMostRecentSaveFile = the file, Sram_CheckLoadSaveFile, then game mode
+ * IN_GAME with sub-modes 0): equipment, story, maps, timer, music and Samus herself come from the save, and the first
+ * room load keeps the saved room and position (RoomReset's loaded-file branch): Samus stands on the save pad she saved
+ * at, in Fusion's own "loading a save" pose. The slot is read from the chip with Fusion's own reader first, so the
+ * result never depends on what the boot-time validation left in EWRAM. A copy that fails Fusion's own test cannot be
+ * continued; the kernel's screen is then the safe way out (never a loop through a restore). */
+void fusion_continue(void)
+{
+    u32 file = kernel_save_active_file();
+
+    SetLanguage(0);                 /* title step 0: English (USA build), as for an arrival */
+    gMostRecentSaveFile = (u8)file;
+    SramWriteUnchecked(sSaveDataSramPointers[file], sSaveDataEwramPointers[file], SAVE_FILE_SIZE);
+    if (unk_7fdb0(0) != 0)
+        kernel_reset_entry();
+    gFileInfo_03000B94[file * FILE_INFO_STRIDE] = 1;    /* "exists": Sram_CheckLoadSaveFile's load branch */
+    Sram_CheckLoadSaveFile();       /* gIsLoadingFile = 1, SramLoad_CurrentSave, the flags a started file clears */
+    if (gIsLoadingFile != 1)
+        kernel_reset_entry();
+    gCurrentCutscene = 0;
+    latch_held_keys();
+    gSubGameMode1 = 0;
+    gSubGameMode2 = 0;
+    gMainGameMode = GAME_MODE_IN_GAME;
+}
+
 /* Called once per start-up, from InitializeGame's epilogue (hooks.s). Takes the pending arrival (the kernel
- * contract asks for exactly one take, after the L+R test at 0x08000824). With no arrival record, return and let
- * vanilla continue to the title. With one, resume the active adventure file's live copy if the kernel says it is
- * valid, otherwise set up Fusion's own new-file state; then make the first main-loop pass load the arrival room as
- * the first room of a game, entered through the arrival door. */
+ * contract asks for exactly one take, after the L+R test at 0x08000824). Entry 0x7FFE (continue) loads the committed
+ * copy (fusion_continue). Nothing pending on a front-end image: the kernel's screen. With no arrival record otherwise,
+ * return and let vanilla continue to the title. With one, resume the active adventure file's live copy if the kernel
+ * says it is valid, otherwise set up Fusion's own new-file state; then make the first main-loop pass load the arrival
+ * room as the first room of a game, entered through the arrival door. */
 void fusion_arrive(void)
 {
     const struct FusionArrival *a;
@@ -172,6 +212,17 @@ void fusion_arrive(void)
     u32 file, resumed = 0;
     u32 local = kernel_take_arrival(KERNEL_ENGINE_FUSION);
 
+    if (local == KERNEL_LOCAL_CONTINUE) {
+        fusion_continue();
+        return;
+    }
+#if AOF_FRONT_END
+    /* A front-end image never shows Fusion's title: Fusion started with nothing pending (a native reboot such as
+     * gRebootGame, or an unknown entry) goes to the kernel's screen. Local 0 (a test probe's "normal boot") still runs
+     * the title, where the title backstop (hooks.s, fusion-mode-title) sends it to the screen too. */
+    if (local == KERNEL_NO_ARRIVAL || local > fusion_arrival_count)
+        kernel_reset_entry();
+#endif
     if (local == KERNEL_NO_ARRIVAL || local == 0 || local > fusion_arrival_count)
         return;                     /* cold boot, or a normal boot through a crossing: vanilla title */
     a = &fusion_arrivals[local - 1];
@@ -249,9 +300,7 @@ void fusion_arrive(void)
     gDisableDrawingSamusAndScrollingFlag = 0;
     gCurrentCutscene = 0;
 
-    /* Input latch: keys held through the crossing are not new presses (no pause menu from a held START). */
-    gButtonInputCopy = (u16)(KEY_MASK & ~REG_KEYINPUT);
-    gChangedInput = 0;
+    latch_held_keys();
 
     /* Music (stage 3, integration): a first room load of a game starts no music unless it loads a save file
      * (CheckUpdateMusicDuringRoomLoad, mf src/sound_event.c), so an arrival was silent. Do what a vanilla area
@@ -346,6 +395,67 @@ void fusion_leave(u32 arrival)
     if (SramCheck(sSaveDataEwramBackupPointers[f], sSaveDataSramBackupPointers[f], SAVE_FILE_SIZE) == 0)
         kernel_save_mark_live(KERNEL_ENGINE_FUSION);
     kernel_handover(arrival);
+}
+
+/* Sram_QuickSave(stage) (vanilla 0x0807F3AC, patch fusion-save-commit = F4): the save of a save station, of the ship
+ * and of the debug menu. The message banner calls it once per frame with stages 0, 1, 2, 3 (mf src/sprites_AI/
+ * message_banner.c) after the player answered YES. The lead's decision of 2026-11-11: a save point records both heroes
+ * and both worlds together (one checkpoint), so stage 2 is the kernel commit (docs/design/m1-front-end.md section 13):
+ *   0  vanilla: gDisableSoftReset = 1, the byte at 0x03000B90 = 1, then the backup slot := the EWRAM backup copy
+ *      (Fusion's second generation). The backup slot is the live copy now (F2) and the kernel keeps its own backup of
+ *      the committed copy during the commit, so that write is left out: stage 0 stores nothing to the chip.
+ *  1  vanilla: the save is built in the EWRAM main copy (SramWrite_WorldData, SramWrite_ToEwram). No chip store.
+ *   2  the file in use (fusion_leave's rule, D5) becomes the active adventure file; kernel_save_commit_begin (after
+ *      every store this save makes outside the committed copy: there are none); Fusion's own write of the main slot
+ *      (WriteMostRecentFileToSram, through the F1 firewall), verified with Fusion's own SramCheck and rewritten up to
+ *      three times as Fusion's SramWriteChecked does; then kernel_save_commit (the other engine's committed copy :=
+ *      its live copy, the record), or kernel_save_commit_abort if the slot never verified. Then, as vanilla, the
+ *      file's "exists" byte.
+ *   3  vanilla: EWRAM main copy -> EWRAM backup copy (a 16-bit DMA in vanilla; a word copy here), gDisableSoftReset 0.
+ *   other: vanilla: gDisableSoftReset = 0.
+ * Called from the sprite AI in System mode, with interrupts enabled, as the vanilla routine is. */
+void fusion_quicksave(u32 stage)
+{
+    u32 f, tries, i;
+
+    stage &= 0xFF;
+    if (stage == 0) {
+        gDisableSoftReset = 1;
+        fusion_save_flag_3000b90 = 1;
+        return;
+    }
+    if (stage == 1) {
+        SramWrite_WorldData();
+        SramWrite_ToEwram();
+        return;
+    }
+    f = gMostRecentSaveFile;
+    if (stage == 2) {
+        if (f < KERNEL_SAVE_FILES)
+            kernel_save_set_active_file(f);
+        else
+            gMostRecentSaveFile = (u8)(f = kernel_save_active_file());
+        kernel_save_commit_begin(KERNEL_ENGINE_FUSION);
+        for (tries = 0; tries < 3; tries++) {
+            WriteMostRecentFileToSram();
+            if (SramCheck(sSaveDataEwramPointers[f], sSaveDataSramPointers[f], SAVE_FILE_SIZE) == 0)
+                break;
+        }
+        if (tries < 3)
+            kernel_save_commit(KERNEL_ENGINE_FUSION);
+        else
+            kernel_save_commit_abort(KERNEL_ENGINE_FUSION);
+        gFileInfo_03000B94[f * FILE_INFO_STRIDE] = 1;
+        return;
+    }
+    if (stage == 3) {
+        const u32 *m = (const u32 *)sSaveDataEwramPointers[f];
+        u32 *b = (u32 *)sSaveDataEwramBackupPointers[f];
+
+        for (i = 0; i < SAVE_FILE_WORDS; i++)
+            b[i] = m[i];
+    }
+    gDisableSoftReset = 0;
 }
 
 /* Called at the entry of Sram_CheckLoadSaveFile (hooks.s, 0x08080664). In Fusion's own file select (game mode 7)

@@ -1,6 +1,9 @@
 # M1 crossing prototype, stage 2: the Aria track (arrival and exit hooks)
 
-Status: stage 2 of 4 of the M1 crossing prototype, Aria side (2026-11-11, overnight, no lead available). It builds on
+Status: stage 2 of 4 of the M1 crossing prototype, Aria side (2026-11-11, overnight, no lead available). **Since
+stage 2 of "save points, two files, and the front end" (section 12, 2026-11-11):** Aria's statue save is a save point
+of the whole adventure, a death in the castle and Continue return to it, a soft reset and every route to Aria's own
+title reach the kernel's screen, and SLEEP is refused. It builds on
 the kernel contract of `m1-crossing-prototype.md` section 8. Hero policy "bound" (the castle is Soma). Vanilla Aria,
 relocated by `ARIA_DELTA`. Sections 1-10 describe the crossing as first built, when every arrival started from a fresh
 new-game state. **Since stage 2 of "progress survives a crossing" (section 11, same night) Soma's progress survives a
@@ -606,3 +609,315 @@ owned, every load from RAM. VERIFIED (emulator).
 
 **Contract after verification:** unchanged from 11.12 and the stage report; the only change is the added session F,
 which `aria-save-resume` now runs (keep it passing).
+
+## 12. Save points, death, reset and Continue (stage 2 of 4 of the front end, 2026-11-11)
+
+Built on the kernel contract of `m1-front-end.md` section 13 (as corrected by its verifier) and the lead's decisions
+L1-L4 of 2026-11-11 (`00-lead-directives.md`, "Save points, two files, and how to build the front end"), inside the
+orchestrator's design S1-S8. Hero policy still "bound" (the castle is Soma). Everything was run in mGBA 0.10.5 with
+its HLE BIOS only (the save-chip tracer and the runner). **Nothing has run on hardware.**
+
+### 12.1 Results in one page
+
+1. **A statue save makes the adventure's checkpoint.** In a boot of the kernel's adventure (12.4), Aria's own save
+   routine is wrapped (hook A5): `kernel_save_commit_begin`, Aria's own write and verify of slot 2f, then
+   `kernel_save_commit` (or `..._abort` if Aria's write failed). Once per save. The committed copy is exactly what
+   vanilla's statue save writes: Soma is healed first (slot 0 equals RAM after the save apart from the play time,
+   which runs on; HP = max). The record then says: checkpoint, made in the castle, Aria's committed copy, 1 save; with
+   a valid Fusion live copy, Fusion's committed copy becomes it (both heroes in one checkpoint). VERIFIED
+   (`aria-checkpoint` C, `aria-checkpoint-linked`, both Fusion bases).
+2. **Power cuts during a save.** Every store of the save was replayed over the chip: after each one the checkpoint a
+   power-on finds is the old one or the new one, never a mixture (1,278 stores without Fusion's copy, 5,950 with it).
+   VERIFIED (replay with `savelayout.checkpoint`). No window of Aria's own remains (12.5).
+3. **Death returns to the checkpoint, black only.** After Aria's own death sequence (the fade of in-game sub-mode 2,
+   258 frames, unchanged), on the first pass of game mode 5 and before it draws GAME OVER, the unit calls
+   `kernel_restore_entry`. With a checkpoint the kernel continues it (here: Soma at the statue in the save room with the
+   saved gold, HP and experience, his save state equal to the committed slot; with Fusion's live copy put back to the
+   checkpoint's, so Samus is found as of the save, not later); without one the adventure begins again at the start
+   arrival. Every frame from game over to the lit room is black; Aria's logo, title, file select, intro and licence
+   modes never run; the kernel's screen never shows. VERIFIED (`aria-checkpoint` B and E, `aria-checkpoint-linked`).
+4. **Continue (S3).** Entered with the kernel's "continue" entry (local 0x7FFE), Aria loads the committed slot of the
+   active file the way its file select continues a file and goes straight into play in the save's room, at the save's
+   position, black until the room fades in. VERIFIED (E, F).
+5. **Soft reset** (A+B+SELECT, then START) reaches the kernel's screen from play, through the BIOS and the kernel's
+   cold boot (no patch needed), with request "power-on"; the chord, START included, still held for 30 frames does
+   nothing; no store. On the screen Continue returns to the save. VERIFIED (F; and on the player's image, both Fusion
+   bases, in `aria-checkpoint-linked`).
+6. **No route to Aria's own front end is left open in the adventure.** Game modes 0 (Konami logo; every vanilla route
+   to the title passes it), 1 (title) and 2 (file select) send the player to the kernel's screen (backstop). VERIFIED
+   by entering mode 0 the way those routes do (I).
+7. **SLEEP is refused** with vanilla's own message ("It is not possible to pause at this time."), so Aria never
+   writes a live slot of its own accord and never leaves play for its title. The native-save hook also refuses any
+   native write of an odd slot (the live copies), as a second line. VERIFIED (G, H). Decision for the lead (12.9).
+8. **A crossing does not save (L2).** The checkpoint is the same after every store of a crossing (1,214 stores
+   replayed), the exit still writes the live copy (through the unwrapped routine), and the arrival resumes from it.
+   VERIFIED (D, `aria-checkpoint-linked`).
+9. **The ownership trace stays clean** in every session: each store is owned, Aria writes only Aria's rows, and the
+   kernel's copies land exactly in the slots they copy (none at a save with nothing to back up or roll forward;
+   Fusion's committed slot at a save after visiting Fusion; both live slots and Aria's lock byte at a death or
+   Continue). VERIFIED.
+10. **Every new check failed under each of nine deliberate breakages** (12.12). Every existing check passes:
+    `make test` 93 unit tests OK, 51 of 52 emulator checks PASS in 4 min 48 s (the 52 include this stage's 3 and
+    the Fusion track's work in progress); the one failure, `fusion-cold-boot`,
+    builds an image with the Fusion unit only and no save layer, so it is the Fusion track's work in progress, not
+    this unit's (12.13).
+
+### 12.2 Every native save, death and reset path, and what it does now
+
+Vanilla addresses. "Adventure" = a boot that took an arrival or the continue entry (12.4); "native" = Aria's own title
+(local 0, or nothing pending in a test image with the v0 selector). Read in cvaos and confirmed by disassembly unless
+marked.
+
+| Path | Vanilla | In the adventure now | Native boots |
+|---|---|---|---|
+| Statue save (save room object 0x0805474C, calls `SaveData_SaveSlotToSram(currentSaveSlot)`) | heals, writes slot s | a save point: commit around Aria's write of slot 2f (12.5). VERIFIED | vanilla |
+| `Object10Update` 0x080511F0 (flag 0x400 of 0x0200042C): reloads slot s, `sub_08043B18`, summary, saves slot s, then in-game sub-mode 2 with flag 0x200000's special branch | as read | its save goes through A5, so it is a commit. INFERRED from the disassembly; probably part of an ending; not run | vanilla |
+| SLEEP (pause menu item, start `sub_0804BD38`, update `sub_0804BE0C`: `SaveData_SaveSlotToSram(s + 1)` at 0x0804BE6C, then a fade and game mode 0) | refused until the file has a save, else writes slot s + 1 and goes to the title | refused, vanilla's message 0x360 (12.9). VERIFIED. Earlier documents took 0x0804BE0C for the end-of-game "clear data" save (`m1-sram-findings.md` 3.1, INFERRED there); it is SLEEP (VERIFIED: the question it shows, H) | vanilla |
+| Main menu stage 9 (`GameModeMainMenuUpdate` 0x08004A48): save slot s, then the 8-byte partner write into slot s + 1 + 0x190 | after a menu save | unreachable: game mode 2 is the backstop | vanilla |
+| File select copy / delete (`sub_08012E30`, `sub_08012A08`, inline slot writes) | title menus | unreachable (modes 1, 2) | vanilla |
+| Soul trade (`sub_0800A2AC`, `sub_08013164`), boss rush, sound test (modes 0xA, 8, 0xB) | title menus | unreachable: entered only from modes 1 and 2 | vanilla |
+| New-game save `sub_0801352C` (inline) | after the intro | unreachable (the intro, mode 7, is entered only from mode 2) | vanilla |
+| Ending saves `sub_080127F0` (inline; called from 0x0805C08C, 0x080623F0, 0x08062664 and `sub_08013960`'s area; Graham / Chaos flags) | load slot s, set the clear flags, write slot s | **left as they are** (endings are out of scope): they write the committed slot 2f directly, without a kernel commit. INFERRED from cvaos, not run (12.10) | vanilla |
+| Death (player death animation -> in-game sub-mode 2 -> fade -> `sub_0800C7A4` -> game mode 5) | GAME OVER, then a key -> Konami logo -> title | `kernel_restore_entry` on mode 5's first pass. VERIFIED (forced sub-mode 2 in the checks; a real enemy hit once by hand, 12.3) | vanilla |
+| Game over, credits end, any return to the title | mode 0 -> 1 -> 2 | the kernel's screen (`kernel_reset_entry`) at mode 0, 1 or 2. VERIFIED for mode 0 | vanilla |
+| Soft reset (`SoftResetCheck` 0x08000950 -> `SoftReset(RESET_ALL)`) | Aria's boot | BIOS -> `kernel_boot` -> the screen; no patch. VERIFIED from play, chord held | the kernel's power-on (test images: D3 and their boot) |
+| Started with nothing pending | - | front-end image: `kernel_reset_entry` (never Aria's title). INFERRED: no route found that does it | vanilla title |
+
+### 12.3 What was run by hand, once (not in a check)
+
+- **A real death.** Front-end image with start arrival `aria:castle-corridor-00-00`, HP poked to 1, LEFT and RIGHT
+  held in turns: a zombie hit Soma at frame 1055 (HP 0), sub-mode 2 at 1056, game mode 5 at 1315, the kernel's start
+  arrival token at 1316 (no checkpoint yet), Soma controllable at 1352. VERIFIED (scratch script, emulator). The
+  checks enter sub-mode 2 directly (the moment the player's death animation hands over), because when an enemy reaches
+  Soma is not under a check's control.
+- **SLEEP's two messages** were looked at on screenshots: refused "It is not possible to pause at this time." (G);
+  vanilla rule, "Pause the game?" with the hand on No (H). VERIFIED.
+- **Lag at a save.** Stepping frame by frame through a statue save, Aria's main-loop counter advanced on every frame,
+  in a native save, an Aria-only adventure save and a save with Fusion's copy rolled forward. VERIFIED (scratch
+  script). So the commit costs no visible frame in the emulator; its stores run in the save's frame (and the next,
+  with Fusion's 4,608-byte copy).
+
+### 12.4 The adventure flag
+
+The unit must tell a boot of the kernel's adventure from a boot of Aria's own front end: the contract keeps local 0
+(test images) on Aria's title, and the older checks (`aria-vanilla-path`, `aria-route`, `save-survival`,
+`aria-save-resume` A and D) play Aria's own title, file select and statue saves on selector images. Build defines
+cannot tell (a front-end image may still be entered with local 0 by a test hook). So `aria_mode_reset` writes the word
+`aria_adventure_word` (EWRAM 0x0203F7FC) = "AoFA" on the first main-loop pass of a boot that took an arrival or the
+continue entry, with the save layer. `InitializeGame` zeroes all of EWRAM at every boot (cvaos `src/main.c`), so every
+other boot reads 0 and keeps vanilla behaviour. 0x0203F000-0x0203F7FF is not used by vanilla Aria (INFERRED: the
+lead's diamondsoul project keeps its own RAM there, with a canary test through the new-game flow; and in every session
+of the checks here, where the flag kept working through saves, deaths, menus and crossings). The kernel's front end
+uses 0x0203F000-0x0203FFFF only while it runs, between engine sessions; Aria writes the word again at every adventure
+boot.
+
+### 12.5 The save point (hook A5)
+
+`patches.json` "save-slot-commit": a long jump over the entry of `SaveData_SaveSlotToSram` (0x08013620-0x08013627;
+guard 12 bytes, up to the resume point) to `aria_native_save` (`crossing.c`), an AAPCS replacement (r0 = slot, returns
+0 or the failing address; r3 is free at the entry). The vanilla body is `aria_save_slot_raw` (`hooks.s`: the four
+displaced instructions, then 0x08013628). In the adventure:
+
+- slot 2f, f the active file, and no commit open on that file: `kernel_save_commit_begin(ARIA)`, raw write,
+  `kernel_save_commit(ARIA)` on success or `kernel_save_commit_abort(ARIA)`. Begin comes before every store of the
+  save: the lock-bit store at Aria offset 0x0010 is inside the slot routine, and the statue makes no other store (the
+  8-byte partner write is in game mode 2 only). So the kernel's roll-back covers Aria's whole write.
+- a commit already open on the file (`kernel_save_file_state(f) >> 24` non-zero, for example the kernel's test probe,
+  which calls begin itself): the raw write, part of that commit (the kernel's `save-checkpoint` relies on this and
+  passes).
+- an odd slot: refused, no store, a non-zero result (the caller sees a failed write; SLEEP shows its failure message
+  and play goes on: H).
+- any other slot (cannot happen: every adventure boot sets `currentSaveSlot` = 2f): the raw write.
+
+The crossing exit (`aria_leave`) writes the live copy through `aria_save_slot_raw`, so a crossing never commits.
+
+**Power cuts.** With begin before the first store, the replays found only the old and the new checkpoint at every
+store (12.1 item 2). What remains is the kernel's (`m1-front-end.md` section 10): Aria's lock byte can keep a lock bit
+after a cut inside any Aria slot write, as in vanilla; the model assumes a cut loses at most the byte being written
+(ASSUMED). The ending saves (12.10) are not journaled.
+
+### 12.6 Continue (local 0x7FFE)
+
+`aria_continue` (`crossing.c`), on the first main-loop pass: `SaveData_LoadSlotFromSram(2f)` (as the file select,
+cvaos `sub_080074C0`), file flags bits 3-5 = 2 (as a file-select load leaves them), `currentSaveSlot` = 2f, the room
+to enter = `GetRoomPointer(current area, current room)` (0x08001980) of the save; the save's own room-entry camera and
+position stand; black (BLDCNT 0x00FF, BLDY 16) and game mode 4, as an arrival. The blank hook darkens the hardware
+for this entry too (without it one frame shows before the room: mutation `continue-not-black`). A committed copy that
+does not load sends the player to the kernel's screen (`kernel_reset_entry`), never into a half-loaded game (INFERRED;
+not run: the kernel only continues an engine whose committed copy it holds).
+
+Position after Continue: Soma stands at the statue, (123, 143) in room 0:14, facing right, as vanilla's own load of a
+statue save. VERIFIED (E, F, linked).
+
+### 12.7 Death and the backstop
+
+`patches.json` "death-game-over", "guard-mode-konami", "guard-mode-title", "guard-mode-file-select": the jump-table
+entries of `GameModeUpdate` for game modes 5, 0, 1, 2 (0x08000538, 0x08000524, 0x08000528, 0x0800052C; 4-byte guards)
+point at `aria_mode_guard_case` (even address: the dispatcher enters with a Thumb `mov pc`, as for the reset case,
+section 2.1). `aria_mode_guard`: in the adventure, mode 5 -> `kernel_restore_entry`, modes 0-2 -> `kernel_reset_entry`;
+otherwise the mode's vanilla update. Why mode 5's first pass: `sub_0800C8C8` has faded the screen to black and
+`sub_0800C7A4` has cleared the game in the last in-game frame; mode 5's stage 0 would set up GAME OVER. While the kernel
+restores (about two frames of copies) the recorded mode stays 5 but its stage stays 0 and the screen black (checked).
+These four table words lie inside the 0x880 bytes Aria copies to IWRAM at boot (section 2.3); `aria-vanilla-path`
+excuses them from the patch list as before and passes.
+
+Why modes 0-2 and not 7-0xB: the intro, boss rush, soul trade and sound test are entered only from modes 1 and 2.
+
+### 12.8 Soft reset
+
+No patch. `SoftReset(RESET_ALL)` (0x080D8140: RegisterRamReset, then the BIOS SoftReset) clears IWRAM 0x03007E00 up,
+the token with it, and enters the cartridge at `kernel_boot`, which on a front-end image goes to the screen with
+request "power-on". The screen ignores keys held when it starts. VERIFIED from play with the whole chord held 30
+frames (Aria-only and player images, both Fusion bases): screen up 8 frames after START, no engine started, no store.
+What a soft reset shows before the screen is the BIOS reset (the screen is black in the emulator; on hardware the
+reset passes through forced blank, ASSUMED white for a few hundred cycles as at power-on, `m1-front-end.md` 7).
+
+### 12.9 Decision: SLEEP is refused
+
+`patches.json` "sleep-refused": a long jump over 0x0804BD8C-0x0804BD93 of `sub_0804BD38` (guard 32 bytes, covering
+both resume points and the literal) to `aria_sleep_gate` (`hooks.s`). In the adventure it takes vanilla's refusal path
+with message 0x360 ("It is not possible to pause at this time.", the one vanilla shows in a boss fight); otherwise
+vanilla's rule. Why: SLEEP writes the odd slot (the live copy) and leaves play for Aria's title. Inside the lead's
+decisions a crossing does not save and only a save point makes a checkpoint, so SLEEP cannot keep its meaning
+("suspend here, resume later"). Refusing it is what vanilla already does in some situations and loses nothing.
+**Alternatives for the lead:** (a) SLEEP quits to the kernel's screen without saving (like a soft reset; progress
+since the checkpoint is lost, which "Pause the game?" does not suggest); (b) SLEEP becomes a save point where Soma
+stands (a suspend that survives power-off; contradicts "only a save point makes a checkpoint" unless the lead wants
+it); (c) remove the item from the menu (more patching, same effect as now).
+
+### 12.10 Left as it is: the endings
+
+Not run, INFERRED from cvaos. The good and bad endings save through `sub_080127F0` (inline slot write, not through
+A5): it reloads slot 2f, sets the clear flags, writes slot 2f directly, so Aria's committed copy changes without a
+kernel commit (the record still names the old checkpoint; a power cut inside that write is not journaled). Then the
+credits (mode 6) end at mode 0, which now sends the player to the kernel's screen; Continue would load the cleared
+save. `Object10Update`'s save does go through A5 and becomes a commit. To route an ending into the kernel properly
+later: wrap `sub_080127F0` with begin/commit (one more long jump) and decide what the screen shows after an ending.
+
+### 12.11 Checks (`tools/emu_checks/aria_checkpoint.py`)
+
+| Check | Image | Time |
+|---|---|---|
+| `aria-checkpoint` | Aria unit only, the screen, start arrival `aria:dance-hall-03-23`, 03-23 door 1 -> the 00-00 arrival (test define); one tracer session A-I over a blank chip, then H on a variant with the vanilla SLEEP rule (`AOF_ARIA_TEST_SLEEP_ALLOWED`) | about 5 s |
+| `aria-checkpoint-linked` (`-mars`) | both units, the screen, start arrival `fusion:s1-west-tube` (the player's image), on each Fusion base: New, death before a save (Samus in the tube again), Samus (energy 190) -> Soma, statue save, Soma -> Samus (energy 290) -> Soma, death, Soma -> Samus (energy 190 again), soft reset with the chord held | about 11 s each |
+
+Steps A-I are in the module's docstring. The frames from each trigger to the lit room are watched one by one (Aria's
+game mode and stage, the token, the kernel's screen state, a screenshot classified black / white / lit); a mode counts
+as run only when Aria's frame counter runs (its start-up zeroes EWRAM, so the mode byte reads 0 then). The statue is
+reached with Aria's room-change request (the save-survival route: room 0:14, walk to the statue, UP), and 03-23 again
+the same way.
+
+**Measurements** (frames at 59.73 fps; VERIFIED in the checks):
+
+| What | Frames |
+|---|---|
+| Statue save, Aria only: Aria's 1,150 stores and the kernel's 128 record stores | all in 1 frame; no lag frame |
+| Statue save with Fusion's live copy rolled forward: + 4,608 kernel-copy stores, 192 record stores | 2 frames of stores; no lag frame |
+| Death: sub-mode 2 (Aria's own fade) -> game mode 5 | 258 (vanilla) |
+| Death: game mode 5 -> Soma controllable (start arrival / Continue at the statue / with Fusion's copy restored) | 35 / 37 / 38 |
+| Death: sub-mode 2 -> controllable | 294-297 |
+| Continue on the screen: A -> first lit / controllable | 23 / 32 |
+| New on the screen: A -> first lit (03-23) | 27 |
+| Soft reset: START of the chord -> the screen up | 8 |
+
+### 12.12 Mutations (each check must be able to fail)
+
+A scratch harness (not committed) built every image as the check does, then changed the Aria unit or the relocated
+jump table in the images of these checks only (old bytes checked first; output under `build/aria-fe/mut/`):
+
+| Mutation | Check | Result (VERIFIED) |
+|---|---|---|
+| `no-commit` (the adventure magic in `aria_native_save`'s literal pool := 0: statue saves stay plain) | aria-checkpoint / -linked | FAIL: C (no checkpoint), replay 1 distinct checkpoint, E/F restart at the start arrival, no kernel copies; linked: Fusion not in the checkpoint |
+| `no-death-hook` (mode 5 entry back to vanilla) | aria-checkpoint / -linked | FAIL: GAME OVER drawn (stages 0-3), no Continue |
+| `no-backstop` (modes 0-2 back to vanilla) | aria-checkpoint | FAIL: I, Konami logo runs (stages 1-3), lit and white frames, no screen |
+| `sleep-open` (the gate's magic := 0) | aria-checkpoint | FAIL: G, the "Pause the game?" question opens |
+| `odd-slot-open` (`aria_native_save`'s odd-slot test removed) | aria-checkpoint | FAIL: H, SLEEP writes and leaves play (mode 0, the screen) |
+| `no-continue` (the continue literal 0x7FFE := 0x7FFD) | aria-checkpoint | FAIL: E, F: Aria's licence logo, Konami logo and title run, not black |
+| `continue-not-black` (the blank hook's continue id := 0xFFFD) | aria-checkpoint | FAIL: E, F: one non-black frame before the room |
+| `leave-through-hook` (`aria_leave` calls the wrapped routine) | aria-checkpoint | FAIL: D, the exit's odd-slot write is refused, no resume |
+
+The SLEEP check (G) first failed to see the question in H because the hand starts on "No"; the check presses LEFT
+before A now, and `odd-slot-open` fails it.
+
+### 12.13 Changes outside this track's files (please review)
+
+- `tools/emu_checks/crossing_progress.py`, check `crossing-native-save`: the pinned fact "the directory was not
+  changed by it (no A5)" is replaced by "the statue save made the checkpoint (A5): in the castle, both committed
+  copies, 1 save" (record live [1, 0], flags [7, 0], committed [3, 0], saves [1, 0]), and its docstring says so. The
+  kernel's contract asked for this change once A5 existed. The old assertion (only the live flags) still held, so the
+  check would have passed while describing the old behaviour. Nothing else in that file changed.
+- **Not changed, but now true of other stages' checks:** `save-checkpoint` (both bases) runs Aria's Continue entry for
+  real (Aria in play at the probe's save position instead of Aria's title) and passes unchanged; the probe's own save
+  goes through A5 as "a commit already open" (12.5).
+- `fusion-cold-boot` failed in the full run. It builds `units="fusion"` with no save layer, so no file of this track
+  is in its image; the Fusion track was changing `src/fusion` at the same time. Theirs.
+
+### 12.14 Decisions for the lead, and what argues against the design
+
+1. **SLEEP refused** (12.9), alternatives listed there.
+2. **Death goes straight to the restore**, no card (S5). The card's place is the kernel's (`front.c`).
+3. **Every native write of the committed slot in the adventure is a commit** (A5 at the routine's entry, not at the
+   statue's call site): `Object10Update`'s save becomes one too. Alternative: hook only the statue's call (then that
+   object would change the committed copy outside a commit).
+4. **Native writes of a live slot are refused**, not redirected. No vanilla feature that can still be reached needs
+   them.
+5. **The adventure flag in EWRAM** (12.4). Alternative: decide by build defines; that would send a local-0 test boot
+   of a front-end image (the kernel's `save-checkpoint` uses one) to the screen.
+6. **Backstop at modes 0-2 only** (12.7).
+7. Nothing in the building argued against S1-S8. One thing the lead may notice: Aria's own death sequence (Soma's
+   death animation, then a 258-frame fade) is long; S5 keeps it, and the kernel's part after it is about 0.6 s.
+
+### 12.15 Limits and hardware
+
+- Emulator only. ASSUMED on hardware: the BIOS SoftReset path as in the HLE BIOS; the reset's forced blank (12.8).
+  INFERRED from the code: `aria_native_save` runs in the statue object's update (main loop, System mode, interrupts
+  on), never in an interrupt; its stack need is the kernel's commit (about 290 bytes, `m1-front-end.md` 13) plus 32
+  bytes and Aria's own slot routine, on Aria's IWRAM stack. `kernel_restore_entry` and `kernel_reset_entry` are
+  called through a register (gcc long calls, `bx` into ARM) from System mode with interrupts on; they quiesce first.
+- Music after Continue and after a death was not checked (the room's own song should start as on any load).
+- Death in a boss fight, in the Chaotic Realm, as Julius, or with flag 0x200000 of 0x0200042C (sub_0800C8C8's other
+  branch) was not run.
+- Continue from a committed copy that does not load: built, not run (12.6).
+- Aria's file 3 is unreachable in the adventure (no file select), so the risk of `m1-aria-track.md` 11.11 item 1 is
+  gone there.
+- The demo's start arrival is Fusion's; an adventure that begins in the castle (`--start-arrival aria:...`) works
+  (`aria-checkpoint`) but is not what `make demo` builds.
+
+### 12.16 Contract for integration
+
+- **Aria unit, save layer on, a boot that took an arrival 1..N or the continue entry:** `SaveData_SaveSlotToSram`
+  of slot 2f (f = `kernel_save_active_file()`) is a save point: begin, Aria's write, commit / abort. Other native
+  writes of an odd slot are refused. Game mode 5 calls `kernel_restore_entry`; modes 0, 1, 2 call
+  `kernel_reset_entry`; SLEEP is refused. The crossing exit and arrival are unchanged (live copies only).
+- **Continue entry (local `KERNEL_LOCAL_CONTINUE`):** loads Aria's committed slot 2f, black only, in play at the
+  save's position.
+- **Nothing pending on a front-end image:** `kernel_reset_entry`. **Local 0, or nothing pending on a test image:**
+  vanilla Aria, including its statue saves, game over, title and SLEEP.
+- New patch sites (vanilla, `src/aria/patches.json`, group "save"): 0x08000524, 0x08000528, 0x0800052C, 0x08000538
+  (words), 0x08013620 (long jump), 0x0804BD8C (long jump). New symbols in `symbols.txt`. RAM: the word 0x0203F7FC
+  while Aria runs.
+- Test defines: `AOF_ARIA_TEST_EXIT_TARGET` (as before), `AOF_ARIA_TEST_SLEEP_ALLOWED` (H).
+- Checks to keep passing: `aria-checkpoint`, `aria-checkpoint-linked`, `aria-checkpoint-linked-mars`, and every check
+  of sections 5 and 11.
+
+### 12.17 What other documents should now say (not this track's files)
+
+- **README.md:** a statue save in the castle saves the whole adventure; dying in the castle returns to the last save
+  point (or to the start before the first save); soft reset in the castle shows the new/continue screen; SLEEP says it
+  cannot pause.
+- **tools/README.md:** `emu_checks/aria_checkpoint.py` (`aria-checkpoint`, `aria-checkpoint-linked`,
+  `aria-checkpoint-linked-mars`); the `make test` counts.
+- **architecture.md 4.2 / 4.5 (as built):** Aria's death hook is the game-over mode's first pass; the backstop is the
+  dispatcher's entries for modes 0-2; Aria's soft reset needs no hook.
+- **m1-sram-findings.md 3.1 and 5.1:** 0x0804BE0C is SLEEP (the pause menu's suspend), not a clear-data save; A5 is
+  built at the routine's entry and refuses odd slots in the adventure; the ending saves are `sub_080127F0`, inline.
+- **m1-shared-save.md 9 and 16.6:** Aria's statue save, death, game over and soft reset as in 12.2.
+- **m1-crossing-prototype.md Part A:** in the castle, a statue save is a real save; death and soft reset as above.
+
+### 12.18 Reproduce
+
+```sh
+python3 tools/test_emu.py --out build/aria-fe/test aria-checkpoint aria-checkpoint-linked aria-checkpoint-linked-mars
+make test OUT=build/aria-fe TEST_OUT=build/aria-fe/test
+python3 tools/build_combined.py --units aria --out-dir build/aria-fe/dev --start-arrival aria:dance-hall-03-23
+```

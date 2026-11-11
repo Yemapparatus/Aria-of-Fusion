@@ -31,6 +31,8 @@ import sram_trace as T  # noqa: E402  (tools/ is on sys.path through _common)
 
 PROBE = 0x03007FE0
 A_FRAME = C.A_FRAME
+# What the cold-boot rule leaves in a record besides seq, active and live (record format 2): file 0 a new adventure.
+NEW_FILE_0 = {"flags": [1, 0], "committed": [0, 0], "saves": [0, 0], "pending": 0}
 
 
 def probe(t):
@@ -90,7 +92,7 @@ def save_directory():
         changed = [o for o in range(0x8000) if c1[o] != chip0[o]]
         d["changed_outside_directory"] = sum(1 for o in changed if not (
             S.dir_primary <= o < S.dir_primary + S.dir_size or S.dir_backup <= o < S.dir_backup + S.dir_size))
-        want_empty = {"seq": 1, "active": 0, "live": [0, 0]}
+        want_empty = dict(NEW_FILE_0, seq=1, active=0, live=[0, 0])
         if not (d["primary"] == want_empty and d["backup"] == want_empty and d["changed_outside_directory"] == 0):
             problems.append("1: a foreign chip did not come up as a valid empty directory (or other rows changed)")
         # 2. Fusion #1
@@ -99,7 +101,7 @@ def save_directory():
         steps["2_fusion_1"] = {"probe": p, "dir": dirs(t.sram())}
         if p[15] != 0xF1 or p[0:7] != [0, 0, 0, 1, 1, 1, 0] or p[7] != 7 or p[8] != 7:
             problems.append("2: Fusion #1 probe %r, expected [0,0,0,1,1,1,0] and state 7 before and after" % p[:9])
-        if steps["2_fusion_1"]["dir"]["chosen"] != {"seq": 3, "active": 1, "live": [0, 1]}:
+        if steps["2_fusion_1"]["dir"]["chosen"] != dict(NEW_FILE_0, seq=3, active=1, live=[0, 1]):
             problems.append("2: chip record after Fusion #1 is %r" % steps["2_fusion_1"]["dir"]["chosen"])
         # 3. Aria #1
         wait_engine(t, "aria", 61)
@@ -107,7 +109,7 @@ def save_directory():
         steps["3_aria_1"] = {"probe": p, "dir": dirs(t.sram())}
         if p[15] != 0xA1 or p[0:5] != [1, 1, 0, 1, 0] or p[7] != 7 or p[8] != 7:
             problems.append("3: Aria #1 probe %r, expected [1,1,0,1,0] and state 7" % p[:9])
-        if steps["3_aria_1"]["dir"]["chosen"] != {"seq": 4, "active": 1, "live": [0, 3]}:
+        if steps["3_aria_1"]["dir"]["chosen"] != dict(NEW_FILE_0, seq=4, active=1, live=[0, 3]):
             problems.append("3: chip record after Aria #1 is %r" % steps["3_aria_1"]["dir"]["chosen"])
         # 4. corrupt the primary copy (one byte of the sequence number), then Fusion #2
         a = S.chip_base + S.dir_primary + 8

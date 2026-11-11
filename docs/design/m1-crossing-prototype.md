@@ -1,13 +1,14 @@
 # M1 crossing prototype
 
-Status (2026-11-11, overnight, no lead available): the crossing prototype (stages 1-3) is done, and since the
-shared-save work of the same night **progress survives a crossing**: Samus and Soma come back exactly as they left.
-Part A is the joined prototype: how to try it, what it keeps and what it does not, and what was measured. The same
-prototype also builds on MARS's base patch (`make demo-mars`; how to play it and what differs: `m1-mars-base.md`
-section 10). Part B is
-the stage-1 record of the kernel hand-over and the contract for the engine tracks; its section numbers (1-10) are
-unchanged and other documents cite them. The engine tracks are documented in `m1-fusion-track.md` and
-`m1-aria-track.md`, the shared save in `m1-shared-save.md` (integration results: its section 16).
+Status (2026-11-11, after the front end's integration): the demo is **one adventure across both games with one save**.
+Power-on shows the kernel's new/continue screen; New starts Samus in Sector 1's west tube room; the tube leads into
+the Dance Hall; a castle save statue is a few steps away; a statue save records both heroes; dying, a soft reset and
+Continue bring both back exactly as they were at that save, also after a power cycle; two adventure files. Part A is
+the play guide (A.1-A.2) and the record of what was measured. The same demo also builds on MARS's base patch (`make
+demo-mars`; what differs: `m1-mars-base.md` section 10). Part B is the stage-1 record of the kernel hand-over and the
+contract for the engine tracks; its section numbers (1-10) are unchanged and other documents cite them. The engine
+tracks are documented in `m1-fusion-track.md` and `m1-aria-track.md`, the shared save in `m1-shared-save.md`, the
+front end and the integration of save points (the checks `adventure*`) in `m1-front-end.md` sections 13-17.
 
 All addresses are **vanilla** GBA bus addresses unless marked "image". Claims are tagged **VERIFIED** (measured in
 this session; the method is named), **INFERRED** or **ASSUMED**. Everything here ran in mGBA 0.10.5 with its HLE BIOS
@@ -15,106 +16,124 @@ only (the headless runner or the save-chip tracer, which is the same emulator co
 
 # Part A. The prototype
 
-## A.1 Try it
+## A.1 Play it
 
 ```sh
 make demo        # writes build/demo/aria-of-fusion-demo.gba (about 1 s) and prints its SHA-1
 ```
 
-Open `build/demo/aria-of-fusion-demo.gba` in an emulator (mGBA was used for every test). No save file is needed;
-the emulator creates one. Use a fresh save file, not a copy of a Fusion or Aria save you care about (A.2).
+Open `build/demo/aria-of-fusion-demo.gba` in an emulator (mGBA was used for every test). Start with **no save file or a
+fresh one** (the emulator makes it). A save file of the original Fusion or Aria of Sorrow, or of an image built before
+today, shows two EMPTY files; do not use a save you care about (A.2).
 
-1. **Power on.** You are Samus in Sector 1's west tube room (room 49), at the tube's left end, with a new game's
-   state (99 energy, 10 missiles). There is no title, logo or file select. The screen is black for about 0.4 s first;
-   on mGBA the top rows may flash white for the first 3 frames (the emulator's power-on, not a crossing).
-2. **Change something**, if you like: shoot the hatch on the right and walk into room 20 and back (the visited map
-   and the in-game time change).
-3. **Walk left (hold LEFT)** into the tube. The screen fades to black and after about 0.8 s from the moment you touch
-   the tube (0.5 s of it fully black) you are Soma at the right edge of the Dance Hall's small transition room `03-23`,
-   facing left, still walking. On the first crossing after a power-on Soma is new: level 1, full HP and MP, the first
-   red soul.
-4. **Play a little in the castle:** walk left through the ordinary door into the Dance Hall `03-13`; its enemies will
-   hit you (HP goes down); throw the red soul (UP+B: MP goes down); come back.
-5. **Hold RIGHT** through `03-23` and its right-hand door. After about 0.3 s of black you are Samus in the tube room,
-   at the tube's mouth, facing right, **with everything you had when you left**: energy, tanks, missiles, power bombs,
-   beams and suits, the map you had seen, story state and the in-game time.
-6. **Walk left into the tube again:** Soma is back as he left, with the HP and MP he had, his level, experience, gold,
-   souls, items and equipment, the castle map he had seen, event flags and play time.
-7. Repeat as often as you like. Any door other than these two behaves as in the original games.
+1. **Power on.** After about 0.1 s of black the screen reads ARIA OF FUSION, FILE 1 and FILE 2, each EMPTY. D-pad to
+   move, A to choose, B to go back. No sound. (mGBA may flash white rows on the very first frame; that is the emulator
+   before the cartridge runs.)
+2. **New.** On FILE 1 press A, then A on NEW. About a third of a second of black, then Samus stands in Sector 1's west
+   tube room (room 49) with a new game's state.
+3. **Into the castle.** Walk LEFT into the tube. About half a second of black, and Soma, new (level 1), stands at the
+   right edge of the Dance Hall room `03-23`, facing left. **Let go of LEFT** if you want to stay in `03-23`: the room
+   is one screen wide, and its left door is now the way to the save room (step 4). Throw the red soul (UP+B) to spend
+   some MP, if you like.
+4. **To the statue.** Walk LEFT through `03-23`'s left door. Half a second of black (a hand-over inside the castle),
+   then Soma stands at the right edge of `03-20`, facing left. Turn round: the door on the right is an ordinary door
+   into the **save room `03-21`**. Walk to the statue in the middle of the room and press UP; answer Aria's own
+   questions with A. Soma is healed and the save is made (Aria's "saved" message). That one save records **both
+   heroes**: Soma as he stands, and Samus as she was when she last stepped into the tube.
+5. **Back to Samus.** Walk LEFT out of the save room. Black again, and Samus is in the tube room, as she left it.
+   From the tube room you can go round again: tube, `03-23`, left door, `03-20`, save room, out.
+6. **Dying.** When either hero dies, that game's own death sequence plays (Soma's fall; Samus's flashing and white
+   screen), then about half a second of black, and you are back at the last save: Soma at the statue if you saved in
+   the castle, Samus on the save pad if you saved at a station. Both heroes are as they were at that save. No GAME
+   OVER, no title, no menu. Before the first save, dying starts the adventure again: Samus new in the tube room.
+7. **Soft reset** (Fusion: A+B+START+SELECT; Aria: hold A+B+SELECT, then START) goes to the screen. The file now reads
+   SAVED IN THE CASTLE (or SAVED AT A STATION) and SAVES n. A, then CONTINUE: about half a second of black and you are
+   at the last save, both heroes as they were there. Holding the chord at the screen does nothing until you let go.
+8. **Power off and on**, at any moment: the screen shows the file as it was at its last save; CONTINUE goes there.
+   Anything since that save is lost.
+9. **FILE 2** is a second, separate adventure (DOWN, A, NEW). Neither file ever changes the other. **ERASE** (on a file
+   that holds an adventure: A, then DOWN to ERASE, A) asks first, with the cursor on NO; RIGHT, then A, erases it. NEW
+   on a file that holds an adventure asks the same way.
 
-What to look for: only black between the two rooms (no logo, title, file select, save prompt or menu), with or
-without L or R held; the hero answers the direction you were holding as soon as the room is lit; each hero comes back
-exactly as he or she left. START opens the normal pause screen in either world.
+What to look for: only black between rooms at every crossing (the longest is about half a second), at a death after
+the game's own death animation, at Continue and at New; never a title, logo, file select, save prompt of the other
+game, GAME OVER screen or menu of either game; each hero comes back exactly as he or she was when last seen, or, after
+a death, a soft reset, a Continue or a power cycle, exactly as at the last save. START opens each game's normal pause
+screen.
 
-## A.2 What is kept, what is not, and what will surprise you (read before playing)
+## A.2 What is kept, what is lost, and what will surprise you (read before playing)
 
-**Kept across a crossing** (VERIFIED, `crossing-progress`: five round trips with both heroes' state changed every
-cycle, by play and by RAM pokes, and compared in full after every return): everything the engine's own save file
-holds. When the hero leaves, that engine writes its complete save state to its "live copy" on the save chip; when the
-hero comes back, the engine resumes from it, as if loading a save, except that the position comes from the crossing.
+**One checkpoint for the whole adventure.** A statue save (or, in images where one is reachable, a station save)
+records both games: the saving game's own save, and the other game's state as the hero left it at the last crossing
+(its live copy). Continue, death and soft reset all return to exactly that; play since then is lost, as in both
+original games. A crossing never saves. VERIFIED (`adventure`, `adventure-mars`, `adventure-station`; `m1-front-end.md`
+section 17).
 
-**Not kept**, because the games' saves do not hold it either (INFERRED from what the saves contain): the state of the
-room you left (enemies respawn, dropped items vanish, a hatch you opened closes again), and the hero's momentary state
-(Samus arrives standing; Soma's MP regenerates a little during the arrival's fade-in, as on any room entry).
+**Kept across a crossing** (unchanged, VERIFIED by `crossing-progress` and `adventure`): everything each game's own
+save holds; each hero comes back as he or she left. **Not kept**, because the games' saves do not hold it either: the
+state of the room you left (enemies respawn, a hatch you opened closes again) and the hero's momentary state (Samus
+arrives standing; Soma's MP regenerates a little during a fade-in).
 
-**Every power-on starts a new adventure** (decision D3). Powering off and on again forgets both live copies: you are
-a new-game Samus in the tube room again, and the first crossing gives a new-game Soma, even if you switched off in the
-castle. Nothing on screen says so. The live copies are not erased, only marked invalid, so a front end could offer
-"continue" later. VERIFIED (`crossing-progress` session P). An Aria soft reset (A+B+SELECT, then START, in the castle)
-goes through the BIOS into the kernel and does the same: the directory is reset to "file 0, nothing live" and a
-new-game Samus stands in the tube room (VERIFIED by the integration verifier in the save-chip tracer, whose HLE BIOS
-follows the SoftReset; m1-shared-save.md 17.3). **But if START is still held about 10 frames or more after the
-reset** (released after 8 frames: tube room; after 12 or 20: title), Fusion's own soft-reset check sees A+B+START+SELECT
-held during its first frames and soft-resets Fusion too: you land on **Fusion's title screen**, outside the demo's
-adventure, and only a power cycle brings the tube room back. Release the buttons at once after an Aria soft reset.
-This is the biggest surprise for a player, and it stays so until a front end exists.
+**What the save brings back.** Soma at the statue (healed by it, as in Aria), with everything he had when he saved.
+Samus with everything she had when she last walked into the tube before that save (her position is the tube room's
+mouth, where she will next arrive). A death of either hero restores both. VERIFIED (`adventure` P1: Soma's whole slot
+state compared with the save, Samus's whole save state compared with her state when she left before the save).
 
-**Aria's menu "SLEEP"** ("Pause the game?" Yes) is Aria's own suspend save: it writes Soma's state into Aria's odd
-slot of file 1, which in this layout is the castle's live copy, and goes to **Aria's title screen** without a reboot
-(the demo has left its adventure until you load). It is offered only after a statue save ("Cannot save until you have
-saved once in a save room" otherwise). Loading file 1 from that title resumes the suspended Soma, and the next
-crossing carries on the same adventure (Samus resumes from her live copy). A power cycle forgets the suspend (D3), and
-the next castle exit overwrites it. VERIFIED (integration verifier, tracer; m1-shared-save.md 17.3).
+**What will surprise you:**
+- **The castle in this demo is small and joined by data, not by walking.** `03-23`'s left door does not lead into the
+  Dance Hall's big room `03-13` any more, but to `03-20` beside the save room (a hand-over inside the castle, half a
+  second of black), and the save room's door leads back to Samus. The reason: from `03-23` no castle statue can be
+  reached on foot by a new Soma. `03-13` is closed for walking between room x 471 and 552 (Soma stops there from
+  either side; jumping and attacking do not pass; VERIFIED in the emulator), so `03-23` and the east end of `03-13` are
+  an island that, in vanilla, only Inner Quarters `04-03` reaches (which is the crossing's door); and `03-13`'s enemies
+  took a level-1 Soma's HP from 164 to 11 in about 13 seconds of trying to pass (VERIFIED once, scratch run, not a check). This applies only to the demo
+  (`crossings/links-demo.json`); every other image and check keeps `03-23`'s left door as the ordinary door into
+  `03-13`.
+- **From `03-20` you can also walk left and down** into the west part of the Dance Hall (`03-18`, `03-25`, the west end of
+  `03-13`, enemies). The only way back to Samus from there is through the save room. Not explored beyond that.
+- **Holding LEFT through the tube** carries Soma straight across `03-23` (one screen) into its left door: you land in
+  `03-20` without stopping. Let go of LEFT in `03-23` to stay.
+- **Arriving at the save room's door walking left takes you out of the castle**: the save room's only door is the
+  crossing to Samus.
+- **The station side has no save point you can reach.** No Fusion save station is reachable on foot from the tube room
+  on either base (room 20's way on is a ledge; on MARS the station is closed by items with the base patch's defaults).
+  The station save, Samus's death and Continue on the station side work (VERIFIED with test data, `adventure-station`
+  and `fusion-checkpoint`), but in the demo you only save in the castle, so a Continue or a death always puts you at the
+  statue as Soma, and Samus waits at the tube's mouth.
+- **After a Fusion death or a Continue at a station** Samus plays Fusion's own "loading a save" animation, about 5 s,
+  before she can move. Fusion's death ends on its own white screen, then cuts to black.
+- **After a statue save** Aria's own SLEEP ("Pause the game?") is refused in the pause menu: it would write the castle's
+  live copy behind the adventure's back.
+- **Two adventures, one save chip.** Fusion's file C and Aria's file 3 do not exist. A save file from the original
+  games shows two EMPTY files and nothing warns you; after NEW, **an original Aria save is destroyed** (Fusion's
+  start-up rewrites rows the original Aria uses) and an original Fusion save is overwritten as soon as the adventure
+  saves (`m1-shared-save.md` 17.4, `m1-front-end.md` 7). Use a fresh save file.
+- **Power cuts.** A power cut during a statue save leaves the save before it (or, if the cut comes after the save's
+  record, the new one); never a mixture (VERIFIED, `adventure` P3 and `save-checkpoint`; what is left: `m1-front-end.md`
+  section 10). A cut in the middle of a death's or Continue's restore loses nothing.
+- **Endings** are unchanged and were not run: the credits of either game end at the kernel's screen (INFERRED), and
+  each game's own ending save writes that game's committed copy outside a kernel commit (`m1-fusion-track.md` 15.2,
+  `m1-aria-track.md` 12.10).
+- **Still as before:** the Fusion story starts at event 0 with hatch security 0 (no briefing, an empty Sector 1 map);
+  the tube's sign still names Sector 3; `03-23` plays no music (as in vanilla). Nothing has run on a GBA or a
+  flashcart (A.7).
 
-**The games' own saves (save stations, save statues) do not join the adventure yet** (decision D4: no commit hooks):
-- An Aria **statue save** after a crossing writes Aria's own file 1 (the file of a power-on adventure), overwriting
-  any Aria game saved there before. It does not change what the next crossing carries (the crossing writes its own
-  copy, which is newer). In the demo you can never load that statue save: every power-on starts a new adventure in
-  the tube room. Only an image without a built-in arrival (`make combined`, SELECT at power-on) reaches Aria's own
-  file select, which then loads it, in the save room, with the state of the moment of saving. VERIFIED
-  (`crossing-native-save`).
-- A Fusion **save station** is not reachable from the tube room (room 20's way on is a ledge that was not cleared),
-  so none was tested. INFERRED from the code: it would write Fusion file A's main slot, overwriting any Fusion game
-  saved there, and a later crossing would still carry the newer live copy.
-- **Fusion soft reset** (A+B+START+SELECT) goes to Fusion's own title and file select (it never reaches the kernel).
-  Before any station save, the file select reports "Save Data A is corrupt. Using previous data.", copies the live
-  copy over file A, shows the file empty and starts a new game (Fusion track, `m1-fusion-track.md` 14.10). Loading a
-  file from Fusion's file select clears both heroes' live copies of that file, so Soma is new at the next crossing
-  (VERIFIED for loading file A, `fusion-save-resume` g; the new-game path after the corrupt message was not run).
-- **Death.** Samus dying after a resumed arrival continues in play from the state of her last crossing (VERIFIED once
-  by the Fusion track with poked RAM, not a check). Soma's game over ends in Aria's own title (not run tonight).
-
-**The save file.** Both games now share the one 32 KiB save chip without damaging each other (each engine writes only
-its own rows; VERIFIED over every session of tonight's checks). Fusion's file C and Aria's file 3 cannot be saved in
-this layout. A Fusion or Aria save file from the original games is not in this layout: do not reuse one. Measured
-(integration verifier, tracer, ten crossings over each): a save file of the original Fusion keeps file A and B's own
-saves (the original Fusion still loads file A afterwards), but the backup copy of file A is replaced by the live copy
-and file C is wiped; **a save file of the original Aria of Sorrow is destroyed** (Fusion's start-up rewrites the rows
-where the original Aria keeps its magic and first file, and the original game then finds no save).
-
-**Still as before:** the Fusion story starts at event 0 with hatch security level 0 (no briefing, no Adam, an empty
-Sector 1 map at the first arrival); the tube's sign still names Sector 3; only one link exists (the tube and `03-23`
-door 1; two more arrival points are test points); `03-23` plays no music (as in vanilla) until the Dance Hall; on mGBA
-the first 3 frames after power-on show white rows. Nothing has run on a GBA or a flashcart (A.7).
+**Images without the screen.** Test images built with a cold-boot arrival (`make combined ARRIVAL=...`) power on
+straight into that arrival and keep rule D3: every power-on starts a new adventure in file 1 there. The demo is not
+such an image.
 
 ## A.3 What exists
 
 | Piece | Where | State |
 |---|---|---|
-| The linked pair | `crossings/links.json`: exit `fusion/s1-west-tube` → arrival `aria/dance-hall-03-23` (0x8001); exit `aria/dance-hall-03-23` → arrival `fusion/s1-west-tube` (0x0001) | unchanged from stage 1; both engine tracks filled in the records |
-| Default build | `make combined` (`UNITS=all`): kernel (2,760 bytes at image 0x09000000, with the save layer), Fusion unit (1,784 bytes at image 0x09800000), Aria unit (988 bytes at image 0x09010000); 20 guarded patches (8 kernel: the hand-over gate and the 7 save-layer sites; 8 Fusion; 4 Aria) | VERIFIED: `build/combined.json`, `make guards` all ok (2026-11-11, integration) |
-| Demo image | `make demo` → `build/demo/aria-of-fusion-demo.gba`: the default build plus the cold-boot arrival `fusion:s1-west-tube`; prints its SHA-1 | VERIFIED byte-identical to the image `crossing-progress`, `crossing-native-save`, `crossing-roundtrip-fusion` and `crossing-held-keys` test (`cmp`; SHA-1 `0a3bcf9f90bb...` at integration, recorded in their summaries as `image_sha1`) |
-| Integration checks | `tools/emu_checks/crossing_roundtrip.py`: `crossing-roundtrip-fusion`, `crossing-roundtrip-aria`, `crossing-held-keys`; `tools/emu_checks/crossing_progress.py`: `crossing-progress`, `crossing-native-save` | all PASS in `make test` |
+| The lead's linked pair | `crossings/links.json`: exit `fusion/s1-west-tube` → arrival `aria/dance-hall-03-23` (0x8001); exit `aria/dance-hall-03-23` → arrival `fusion/s1-west-tube` (0x0001) | unchanged; every image |
+| The demo's links | `crossings/links-demo.json` (`build_combined.py --links`, `make ... LINKS=`): the pair, plus exit `aria/dance-hall-03-23-west` (`03-23` door 0) → arrival `aria/dance-hall-03-20` (0x8003), and exit `aria/save-room-03-21` (`03-21` door 0) → `fusion/s1-west-tube` | demo images only (front end integration, 2026-11-11) |
+| Default build | `make combined`: kernel, Fusion and Aria units, the screen at power-on, the default links | VERIFIED, `make test` |
+| Demo image | `make demo` → `build/demo/aria-of-fusion-demo.gba`: the default build with the demo's links; `make demo-mars` the same on MARS | VERIFIED byte-identical to the images `adventure` and `adventure-mars` test (`cmp`; SHA-1 in their summaries as `image_sha1`) |
+| Integration checks | `tools/emu_checks/adventure_play.py`: `adventure`, `adventure-mars`, `adventure-station`; `crossing_roundtrip.py`: `crossing-roundtrip-fusion`, `crossing-roundtrip-aria`, `crossing-held-keys`; `crossing_progress.py`: `crossing-progress`, `crossing-native-save` | all PASS in `make test` |
+
+The figures in A.4 are the crossing stage's record (the lead's pair, cold-boot arrival images); they still hold and
+are re-measured by the crossing checks. The adventure's own figures are in `m1-front-end.md` section 17.
 
 ## A.4 Results (VERIFIED, emulator; `make test` from `make clean`, summaries in `build/test/crossing-*/summary.json`)
 
@@ -267,16 +286,14 @@ stage 1).
 
 ## A.6 Recommended next steps
 
-1. **Shared save:** done the same night (`m1-shared-save.md`; progress now survives a crossing). What remains of it
-   is the front end and the commit hooks (decisions D3 and D4): a "continue" at power-on, the games' own saves joining
-   the adventure, death and game over routed through the kernel (`m1-shared-save.md` section 16.9).
+1. **Shared save:** done the same night (`m1-shared-save.md`; progress now survives a crossing). The front end and
+   the commit hooks followed on 2026-11-11 (`m1-front-end.md`; the adventure as checks: section 17).
 2. **Shorten Fusion → Aria if a margin is wanted:** start Aria's mode 4 past the fade of a still-black screen (about 9
    frames, Aria track's proposal), and consider a shorter Fusion exit fade. Both are measurable with the checks here.
 3. **Exit kinds:** Fusion hatch doors and elevators as exits (the Fusion unit intercepts only AREA_CONNECTION doors);
    a generator for Aria arrival records (screen y and facing are measured by hand today).
-4. **Front-end routing** (architecture 4.5): death, game over, soft reset and quit must not reach an engine's title.
-   Include a per-frame soft-reset latch for Fusion (a held A+B+START+SELECT through a crossing would reset to its
-   title; INFERRED, stage-1 finding 5.5).
+4. **Front-end routing** (architecture 4.5): done on 2026-11-11 (deaths, game over, soft resets and the routes to
+   either title reach the kernel; `m1-front-end.md` section 17).
 5. **Kernel cold boot:** write DISPCNT = 0 before entering an engine, removing the 14 white power-on frames of an Aria
    cold-boot arrival (the Aria track's note; not a crossing issue).
 6. **Hardware run** of the demo image on a flashcart: the black-only claim, the Halt sync, the BLDY darkening with

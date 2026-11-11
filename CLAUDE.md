@@ -71,14 +71,15 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 86 unit tests, rebuild, then 42 emulator checks (~190 s in total; each session is short)
+make test           # 93 unit tests, rebuild, then 55 emulator checks (~5 min in total; each session is short)
 make test-unit      # unit tests only, no ROMs needed
-make demo           # build/demo/aria-of-fusion-demo.gba: powers on in Sector 1's west tube room
+make demo           # build/demo/aria-of-fusion-demo.gba: the new/continue screen, then Sector 1's west tube room
 make demo-mars      # the same on MARS's base patch (open-world Fusion); `make combined BASE=mars` for variants
 make guards         # every patch site's SHA-1 guard against the ROMs
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
 python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
 python3 tools/test_emu.py crossing-progress   # the lead's example end to end, with progress kept (~25 s)
+python3 tools/test_emu.py adventure           # the demo image: screen, new, statue save, death, reset, continue
 make combined SAVE_LAYER=0 OUT=build/x # an image without the save layer, for frame-exact comparison with vanilla
 ```
 
@@ -104,6 +105,16 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   guard per base; `symbols.txt` lines may carry `base=NAME`. The vanilla-based image must stay byte-identical when
   you work on MARS (`make demo` prints its SHA-1). The `mars-*` checks are skipped when the patch file is absent
   and fail when it is the wrong file.
+- Save points: a statue or station save is a **commit** (the saving engine wraps its own write in
+  `kernel_save_commit_begin` and `kernel_save_commit`); death goes to `kernel_restore_entry`, soft reset and any
+  route to a native title or file select to `kernel_reset_entry`. A crossing never commits. See
+  `docs/design/m1-front-end.md` for the contract before touching any of it.
+- Images come in three boot kinds: the new/continue screen (the default image and both demos), a built-in cold-boot
+  arrival (most checks; it bypasses the screen), and the old SELECT selector (`SELECTOR=1`; what check images
+  default to). `make demo` uses `crossings/links-demo.json`; every other image uses `crossings/links.json`.
+- **Drive anything that passes through the kernel screen, a death or a Continue with the tracer
+  (`tools/sram_trace.py`), not the plain runner.** The kernel runs its screen and its chip-read loop from work RAM,
+  and the plain runner's watchdog reports code running there as a crash and stops.
 - Emulator drivers other than `tools/emu.py` must take the same lock (`emu.heavy_acquire()`); `tools/sram_trace.py`
   does.
 
@@ -130,7 +141,8 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 - `crossings/`: crossing data (arrivals, exits, links).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
   (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`), the research behind it
-  (`m1-sram-findings.md`) and the MARS-based variant (`m1-mars-base.md`).
+  (`m1-sram-findings.md`), the MARS-based variant (`m1-mars-base.md`) and the new/continue screen with save points
+  (`m1-front-end.md`).
 - `ref/`: read-only reference clones (git-ignored); commits are recorded in `THIRD-PARTY.md`.
 
 ## Claims
@@ -142,6 +154,6 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 
 ## Known debt
 
-- `docs/design/architecture.md` sections 3.2 and 4.1 and AD-07 to AD-09 carry "As built" notes (2026-11-11) above
-  the original design text. The notes and the `docs/design/m1-*.md` documents win over the text below them. Rewrite
-  those sections properly once the lead has confirmed the two-file save layout and the front end is designed.
+- `docs/design/architecture.md` sections 3.2, 4.1, 4.2 and 4.5 and AD-07 to AD-09 carry "As built" notes
+  (2026-11-11) above the original design text. The notes and the `docs/design/m1-*.md` documents win over the text
+  below them. Rewrite those sections properly when M1 is closed.

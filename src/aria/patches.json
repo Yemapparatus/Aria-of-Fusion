@@ -47,6 +47,84 @@
         "sha1": "33050450aa5b6dc6c591831547be3d9bdf852b1f"
       },
       "why": "Exit hook. In the door loader sub_08010350 after the door record (r4) is chosen and before the destination room loads; the guard also covers the second half of the displaced bl and the resume instruction at 0x080104D2."
+    },
+    {
+      "name": "guard-mode-konami",
+      "at": "0x08000524",
+      "kind": "word",
+      "symbol": "aria_mode_guard_case",
+      "add": -1,
+      "group": "save",
+      "guard": {
+        "len": 4,
+        "sha1": "caab08c908ba5121b38a4800e8528d8cd3f2b2cd"
+      },
+      "why": "Backstop and death (L4, S5). GameModeUpdate's jump-table entry for game mode 0 (Konami logo, GameModeKonamiLogoUpdate 0x08002990): every vanilla route to the title passes it (game over, the end of the credits, SLEEP, the licence logo after a normal boot). Entered by a Thumb `mov pc, r0`, so bit 0 clear. aria_mode_guard runs the vanilla update unless the boot is part of the kernel's adventure."
+    },
+    {
+      "name": "guard-mode-title",
+      "at": "0x08000528",
+      "kind": "word",
+      "symbol": "aria_mode_guard_case",
+      "add": -1,
+      "group": "save",
+      "guard": {
+        "len": 4,
+        "sha1": "fdbf4f76967917caf424247dce35499416bb98f0"
+      },
+      "why": "Backstop and death (L4, S5). GameModeUpdate's jump-table entry for game mode 1 (title, GameModeTitleScreenUpdate 0x0800312C). Entered by a Thumb `mov pc, r0`, so bit 0 clear. aria_mode_guard runs the vanilla update unless the boot is part of the kernel's adventure."
+    },
+    {
+      "name": "guard-mode-file-select",
+      "at": "0x0800052C",
+      "kind": "word",
+      "symbol": "aria_mode_guard_case",
+      "add": -1,
+      "group": "save",
+      "guard": {
+        "len": 4,
+        "sha1": "9087b70cac84d3ceb9573173b094a6d30dfa15cb"
+      },
+      "why": "Backstop and death (L4, S5). GameModeUpdate's jump-table entry for game mode 2 (file select, GameModeMainMenuUpdate 0x08004A48; its stage 9 makes the 8-byte partner write into slot s + 1). Entered by a Thumb `mov pc, r0`, so bit 0 clear. aria_mode_guard runs the vanilla update unless the boot is part of the kernel's adventure."
+    },
+    {
+      "name": "death-game-over",
+      "at": "0x08000538",
+      "kind": "word",
+      "symbol": "aria_mode_guard_case",
+      "add": -1,
+      "group": "save",
+      "guard": {
+        "len": 4,
+        "sha1": "465a222ca08f27b8c1294db295708a7ac7926cb8"
+      },
+      "why": "Backstop and death (L4, S5). GameModeUpdate's jump-table entry for game mode 5 (game over, GameModeGameOverUpdate 0x08013FA0), entered only at the end of the death sequence (cvaos sub_0800C8C8). In the adventure: kernel_restore_entry on its first pass, before it draws anything. Entered by a Thumb `mov pc, r0`, so bit 0 clear. aria_mode_guard runs the vanilla update unless the boot is part of the kernel's adventure."
+    },
+    {
+      "name": "save-slot-commit",
+      "at": "0x08013620",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_native_save",
+      "group": "save",
+      "guard": {
+        "len": 12,
+        "sha1": "c6468ebd4e0e8062b964c4350eeaa67730a20be5"
+      },
+      "why": "Native-save commit hook A5 (m1-sram-findings.md 5.1). Entry of SaveData_SaveSlotToSram, which the statue and every other native non-inline writer of a slot call (r0 = slot; r3 is free at the entry). aria_native_save is an AAPCS replacement: a save of the active file's committed slot 2f becomes a kernel commit; native writes of an odd slot (the live copies) are refused; the vanilla body is aria_save_slot_raw (hooks.s). The guard also covers 0x08013628-0x0801362B, where aria_save_slot_raw resumes."
+    },
+    {
+      "name": "sleep-refused",
+      "at": "0x0804BD8C",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_sleep_gate",
+      "group": "save",
+      "guard": {
+        "len": 32,
+        "sha1": "936e4cd16e88192490dd4ef3ece84ad2bdd11d4b"
+      },
+      "why": "The SLEEP item of the pause menu (sub_0804BD38): in the adventure SLEEP is refused with vanilla's own refusal message, so it never writes the odd slot or returns to the title. The guard covers both resume points (0x0804BD94 and 0x0804BDA8) and the literal 0x361 at 0x0804BDA4."
     }
   ]
 }

@@ -58,6 +58,20 @@ class LayoutTest(unittest.TestCase):
         self.assertIn("#define AOF_SAVE_ARIA_RANGE_LIST {0x0000u, 0x1200u}, {0x1AF8u, 0x1B00u}", h)
         self.assertIn("#define AOF_SAVE_DIR_BACKUP 0x6D00u", h)
         self.assertIn(".equ AOF_SAVE_DIR_PRIMARY, 0x100", self.S.header(asm=True))
+        self.assertIn("#define AOF_SAVE_ARIA_LIVE_1 0x5784u", h)
+        self.assertIn("#define AOF_SAVE_FUSION_SLOT_SIZE 0x1200u", h)
+
+    def test_slots_must_lie_in_their_owner_rows(self):
+        with open(os.path.join(projconfig.ROOT, "layout.json")) as f:
+            raw = json.load(f)["save"]
+        bad = json.loads(json.dumps(raw))
+        bad["slots"]["fusion"]["live"][0] = "0x4A00"
+        with self.assertRaises(ValueError):
+            savelayout.SaveLayout(bad)
+        bad = json.loads(json.dumps(raw))
+        bad["slots"]["aria"]["lock_byte"] = "0x4A00"
+        with self.assertRaises(ValueError):
+            savelayout.SaveLayout(bad)
 
 
 class DirectoryTest(unittest.TestCase):
@@ -73,10 +87,20 @@ class DirectoryTest(unittest.TestCase):
         return bytes(c)
 
     def test_record_round_trip(self):
-        r = self.S.pack_directory(7, active=1, live=(3, 1))
+        r = self.S.pack_directory(7, active=1, live=(3, 1), flags=(7, 1), committed=(3, 0), saves=(12, 0),
+                                  pending=savelayout.pending_byte(2, 1, 1))
         self.assertEqual(len(r), 32)
-        self.assertEqual(self.S.unpack_directory(r), {"seq": 7, "active": 1, "live": [3, 1]})
+        self.assertEqual(self.S.unpack_directory(r), {"seq": 7, "active": 1, "live": [3, 1], "flags": [7, 1],
+                                                      "committed": [3, 0], "saves": [12, 0], "pending": 0x0E})
         self.assertEqual(struct.unpack_from("<I", r)[0], 0x44466F41)
+        self.assertEqual(struct.unpack_from("<H", r, 4)[0], 2)               # format / layout version 2
+        self.assertEqual(r[0x10:0x16], bytes([3, 1, 7, 1, 3, 0]))            # live, flags, committed
+        self.assertEqual(savelayout.pending_parts(0x0E), (2, 1, 1))
+
+    def test_version_1_records_are_not_valid(self):
+        body = struct.pack("<IHHIBBHBB10sI", 0x44466F41, 1, 32, 9, 1, 2, 0, 0, 3, bytes(10), 0)
+        rec = body[:-4] + struct.pack("<I", savelayout.checksum(body))
+        self.assertIsNone(self.S.unpack_directory(rec))
 
     def test_every_single_byte_corruption_is_caught(self):
         r = self.S.pack_directory(5, active=0, live=(1, 2))
@@ -104,6 +128,75 @@ class DirectoryTest(unittest.TestCase):
         self.assertFalse(savelayout.seq_newer(3, 3))
 
 
+class CheckpointModelTest(unittest.TestCase):
+    """The Python model of the kernel's slot copies and recovery (the save-checkpoint check compares the kernel
+    against it on real power cuts)."""
+
+    def setUp(self):
+        self.S = savelayout.load()
+
+    def chip_with(self, rec):
+        c = bytearray(sram_trace.pattern(5))
+        c[0x0100:0x0120] = rec
+        c[0x6D00:0x6D20] = rec
+        return c
+
+    def test_slots_and_copy_targets(self):
+        S = self.S
+        self.assertEqual(S.slot("fusion", 0, False), (0x0200, 0x1200))
+        self.assertEqual(S.slot(0, 1, True), (0x3800, 0x1200))
+        self.assertEqual(S.slot("aria", 0, False), (0x4A10, 0x47C))
+        self.assertEqual(S.slot(1, 1, True), (0x5784, 0x47C))
+        t = S.copy_targets()
+        self.assertIn(0x4A10, t)
+        self.assertNotIn(0x0100, t)
+        self.assertNotIn(0x4A00, t)            # Aria's magic
+        self.assertNotIn(0x64F8, t)
+
+    def test_aria_copy_keeps_aria_rules(self):
+        S = self.S
+        c = bytearray(0x8000)
+        c[0x4A10] = 0x05                       # slot 0 first byte: player data, bit 0 = slot 0 locked? (here: set)
+        c[0x4E8C] = 0x13
+        S.copy_slot(c, 1, 0, to_live=False)    # slot 1 -> slot 0
+        self.assertEqual(c[0x4A10], 0x12)      # the source's first byte, slot 0's own lock bit cleared
+        c[0x4A10] = 0x06
+        S.copy_slot(c, 1, 0, to_live=True)     # slot 0 -> slot 1
+        self.assertEqual(c[0x4E8C], 0x06)      # the source's first byte as it was before the lock
+        self.assertEqual(c[0x4A10], 0x04)      # slot 1's lock bit ends clear
+
+    def test_recover_rolls_back_and_forward(self):
+        S = self.S
+        P = savelayout.pending_byte
+        back = self.chip_with(S.pack_directory(5, live=(0, 0), flags=(3, 0), committed=(1, 0), saves=(2, 0),
+                                               pending=P(1, 0, 0)))
+        back[0x1400:0x2600] = b"\x11" * 0x1200   # the backup the begin made
+        r = S.recover(back)
+        self.assertEqual(r[0x0200:0x1400], b"\x11" * 0x1200)
+        d = S.parse_directory(r)[0]
+        self.assertEqual((d["pending"], d["seq"], d["saves"][0]), (0, 6, 2))
+        fwd = self.chip_with(S.pack_directory(5, live=(2, 0), flags=(3, 0), committed=(3, 0), saves=(3, 0),
+                                              pending=P(2, 0, 0)))
+        fwd[0x4E8D:0x5308] = b"\x22" * (0x47C - 1)
+        r = S.recover(fwd)
+        self.assertEqual(r[0x4A11:0x4E8C], b"\x22" * (0x47C - 1))
+        self.assertEqual(S.parse_directory(r)[0]["pending"], 0)
+        none = self.chip_with(S.pack_directory(5, flags=(3, 0), committed=(1, 0)))
+        self.assertEqual(S.recover(none), none)
+
+    def test_checkpoint_view(self):
+        S = self.S
+        c = self.chip_with(S.pack_directory(5, flags=(7, 0), committed=(2, 0), saves=(4, 0)))
+        v = S.checkpoint(c, 0)
+        self.assertEqual((v["flags"], v["committed"], v["saves"]), (7, 2, 4))
+        self.assertEqual(set(v["bytes"]), {"aria"})
+        c2 = bytearray(c)
+        c2[0x4A10] ^= 0x02                     # another slot's lock bit: masked
+        self.assertEqual(S.checkpoint(c2, 0), v)
+        c2[0x4A11] ^= 0x01
+        self.assertNotEqual(S.checkpoint(c2, 0), v)
+
+
 class AttributionTest(unittest.TestCase):
     def setUp(self):
         self.S = savelayout.load()
@@ -120,6 +213,14 @@ class AttributionTest(unittest.TestCase):
         after[0x0100], after[0x0200], after[0x4A10] = 1, 0, 0
         rep = sram_trace.classify(evs, self.W, self.S, before, bytes(after))
         self.assertTrue(rep["ok"], rep)
+
+    def test_kernel_copy_only_into_slots(self):
+        W = dict(self.W)
+        W[0x09000400] = "kernel-copy"
+        ok = [self.ev(0x09000400, 0x0200), self.ev(0x09000400, 0x4E8C), self.ev(0x09000400, 0x4A10)]
+        self.assertTrue(sram_trace.classify(ok, W, self.S)["ok"])
+        for off in (0x0100, 0x0000, 0x4A00, 0x64F8, 0x7000):
+            self.assertEqual(sram_trace.classify([self.ev(0x09000400, off)], W, self.S)["violations"], 1, hex(off))
 
     def test_violations(self):
         cases = [self.ev(0x09000200, 0x0100),          # Fusion into the directory
@@ -149,9 +250,10 @@ class AttributionTest(unittest.TestCase):
 
     def test_writers_from_build_info(self):
         info = {"kernel_symbols": {"ksram_store_kernel": "0x090008FA", "ksram_store_fusion": "0x0900091C",
-                                   "ksram_store_aria": "0x0900093E", "ksram_store_aria_fill": "0x0900095E"}}
+                                   "ksram_store_aria": "0x0900093E", "ksram_store_aria_fill": "0x0900095E",
+                                   "ksram_store_copy": "0x09000980"}}
         self.assertEqual(sram_trace.writers(info), {0x090008FA: "kernel", 0x0900091C: "fusion", 0x0900093E: "aria",
-                                                    0x0900095E: "aria"})
+                                                    0x0900095E: "aria", 0x09000980: "kernel-copy"})
 
     def test_pattern_has_no_00_or_ff(self):
         p = sram_trace.pattern(3)

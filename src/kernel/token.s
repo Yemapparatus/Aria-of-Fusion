@@ -5,7 +5,8 @@
 @   [AOF_TOKEN+1]  arrival id, low byte
 @   [AOF_TOKEN+2]  arrival id, high byte
 @ Byte accesses only (the id is not halfword-aligned). All-zero and all-0xFF bytes are invalid by construction, and a
-@ local index above the engine's arrival count (AOF_ARRIVALS_FUSION / AOF_ARRIVALS_ARIA) is rejected.
+@ local index above the engine's arrival count (AOF_ARRIVALS_FUSION / AOF_ARRIVALS_ARIA) is rejected, except
+@ AOF_LOCAL_CONTINUE (layout.json front_end.local_continue, KERNEL_LOCAL_CONTINUE): "continue from the checkpoint".
 @ Why this place survives both engines' start-up, and the emulator proof: docs/design/m1-crossing-prototype.md.
 @
 @ Build symbols (--defsym from tools/build_combined.py): AOF_TOKEN, AOF_TOKEN_SALT, AOF_ARRIVALS_FUSION,
@@ -33,6 +34,9 @@
     ldrne   r1, =AOF_ARRIVALS_ARIA
     cmp     r2, r1
     bls     99f                         @ local <= count: valid
+    ldr     r1, =AOF_LOCAL_CONTINUE
+    cmp     r2, r1
+    beq     99f                         @ continue from the checkpoint: valid
 98:
     ldr     r0, =0xFFFF
 99:

@@ -14,3 +14,10 @@
     .equ KERNEL_NO_ARRIVAL, 0xFFFF
     .equ KERNEL_ARRIVAL_ARIA_BIT, 0x8000
     .equ KERNEL_SAVE_FILES, 2
+    .equ KERNEL_LOCAL_CONTINUE, AOF_LOCAL_CONTINUE
+    .equ KERNEL_FILE_ADVENTURE, 0x01
+    .equ KERNEL_FILE_CHECKPOINT, 0x02
+    .equ KERNEL_FILE_CK_ARIA, 0x04
+@ Checkpoints (kernel.h, docs/design/m1-front-end.md): kernel_save_commit_begin, kernel_save_commit,
+@ kernel_save_commit_abort, kernel_save_file_state are Thumb C (AAPCS), called like the save API. kernel_reset_entry
+@ and kernel_restore_entry are ARM and never return: "ldr r3, =kernel_reset_entry; bx r3".

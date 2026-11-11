@@ -1,0 +1,19 @@
+# Engine addresses the front-end probe uses. VANILLA addresses (Aria's are translated by the build). Sources: mf (the
+# Fusion names), cvaos and the Aria hook unit's symbols.txt (Aria routines under neutral names), the save-probe unit.
+fp_gMainGameMode               0x03000BDE  data   fusion   # s16
+fp_gDisableSoftReset           0x03000025  data   fusion
+fp_gButtonInput                0x030011E8  data   fusion
+fp_gMostRecentSaveFile         0x03000B8D  data   fusion   # u8: the file every Fusion save routine works on
+fp_sSaveDataEwramPointers      0x0858225C  data   fusion   # void *[3]: EWRAM main copies
+fp_sSaveDataEwramBackupPointers 0x08582268 data   fusion   # void *[3]: EWRAM backup copies
+fp_SramWrite_WorldData         0x0807FEA4  thumb  fusion   # world data -> EWRAM main copy (Sram_QuickSave stage 1)
+fp_SramWrite_ToEwram           0x0807F450  thumb  fusion   # everything else, magic, checksum -> EWRAM main copy
+fp_SramWrite                   0x08004C54  thumb  fusion   # (src, dst, size): Fusion's chip writer (patch F1: the firewall)
+fp_SramWriteUnchecked          0x08004BF0  thumb  fusion   # (src, dst, size): Fusion's chip reader (loop on the stack)
+fp_SramCheck                   0x08004CC4  thumb  fusion   # (src, dst, size): 0 if equal
+fp_unk_7fdb0                   0x0807FDB0  thumb  fusion   # (u8 backup): 0 if that EWRAM copy passes checksum and magic
+fp_aria_frame_counter          0x02000000  data   aria     # gEwramData->frameCounter (u32)
+fp_aria_ewram_data_ptr         0x084F0B14  data   aria     # ROM word holding the EWRAM base; SoftResetCheck's literal
+fp_aria_softresetcheck_resume  0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions
+fp_aria_save_slot              0x08013620  thumb  aria     # SaveData_SaveSlotToSram(slot): 0 or the failing address
+fp_aria_load_slot              0x08012744  thumb  aria     # SaveData_LoadSlotFromSram(slot): 0 = not loaded

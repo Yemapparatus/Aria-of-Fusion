@@ -33,11 +33,13 @@ crossing-progress     Committed saves first, then the demo image, then a power c
                           M's copy.
                       Q   plain image over P's chip: Fusion's own file select loads file A as S0 left it.
                       R   plain image over P's chip, SELECT: Aria's own file select loads file 1 in S1's save room.
-crossing-native-save  The games' own saves as things stand (no commit hooks, decision D4), demo image over a blank
+crossing-native-save  The games' own saves as things stand (Aria's statue save is a save point since the Aria track's
+                      hook A5; Fusion's station is not reachable here), test image (cold-boot arrival) over a blank
                       chip: Samus -> Soma (fresh) -> Soma is taken to the save room 0:14 by Aria's room-change request
                       (the save-survival route) and saves at the statue -> taken back to 03-23 -> Samus -> Soma.
                       Pinned facts (they describe today's behaviour, not a goal): the statue save writes Aria file 1's
-                      committed slot 0 (the file of a cold-boot arrival); the crossing out of the castle then writes
+                      committed slot 0 (the file of a cold-boot arrival) and makes the checkpoint (record: made in the
+                      castle, both committed copies, 1 save); the crossing out of the castle then writes
                       the live copy as usual; the return resumes from the live copy, with the statue save's effects
                       and the exit's position; after a power cycle the demo starts a new adventure, and Aria's own file
                       select (plain image) loads the statue save in the save room. A Fusion save station is not
@@ -647,7 +649,12 @@ def crossing_native_save():
         "the statue save took place": bool(sv.get("entered") and sv.get("control_after")),
         "it wrote Aria slot 0 (file 1, committed), not the live copy": n.get("slots_written_by_the_statue_save") == [0],
         "slot 0 holds the statue-save gold 31337": n.get("slot0_gold") == 31337,
-        "the directory was not changed by it (no A5)": (n.get("directory_after_statue_save") or {}).get("live") == [1, 0],
+        # since the Aria track's native-save hook A5 (m1-aria-track.md section 12): the statue save is a save point
+        # of the adventure. The record gains a checkpoint made in the castle, with Aria's committed copy and Fusion's
+        # (its live copy rolled forward), and the live flags stay as they were
+        "the statue save made the checkpoint (A5): in the castle, both committed copies, 1 save":
+            {k: (n.get("directory_after_statue_save") or {}).get(k) for k in ("live", "flags", "committed", "saves")}
+            == {"live": [1, 0], "flags": [7, 0], "committed": [3, 0], "saves": [1, 0]},
         "the crossing wrote the live copy (gold 4242), not slot 0": n.get("slot0_unchanged_by_the_crossing") is True
         and n.get("slot1_gold") == 4242,
         "the return resumed from the live copy (gold 4242)": (n.get("soma_resumed") or {}).get("gold") == 4242,

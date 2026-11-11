@@ -19,55 +19,56 @@ What the project is for, in the lead's terms (`docs/design/00-lead-directives.md
 ## Status (2026-11-11)
 
 The bootstrap phase (research, feasibility studies with adversarial reviews, architecture version 3, first build) is
-done, and the core of milestone M1 exists: **a real crossing between the two games, with progress kept on both
-sides.** Most of the game is still design.
+done, and the core of milestone M1 exists: **one adventure across both games, with one save.** Most of the game is
+still design.
 
-What works today (all verified by running `make test` on the lead's machine, about 190 s, mGBA only):
+What works today (all verified by running `make test` on the lead's machine, about five minutes, mGBA only):
 
 - `make combined` builds `build/combined.gba`, a 32 MiB image: Fusion at 0x08000000, Aria relocated by 0x00800000 to
   0x08800000 using fusecv's relink pointer list (included in `third_party/fusecv-relink/` with fusecv's permission),
   a kernel at 0x09000000 and one small hook unit per engine.
-- **The lead's example crossing.** Walking left out of Sector 1's west tube room puts Soma at the edge of the Dance
-  Hall (castle room 03-23), and walking right through that room's door puts Samus back in the tube room. Between the
-  rooms the screen shows only black: 29 frames going to the castle and 16 coming back (the budget is 60, about one
-  second). No logo, title, file select, prompt or menu appears, with or without keys held.
+- **The new/continue screen.** Power-on shows the kernel's own screen (working title "ARIA OF FUSION"): two
+  adventure files, each with New, Continue and Erase. Neither game's own title, logo, file select, erase menu or
+  game-over menu can be reached any more.
+- **The lead's example crossing.** New starts Samus in Sector 1's west tube room. Walking left through the tube puts
+  Soma at the edge of the Dance Hall (castle room 03-23), and that room's door leads back. Between the rooms the
+  screen shows only black: about 30 frames going to the castle and 16 coming back (the budget is 60, about one
+  second).
 - **Progress survives a crossing.** When the hero leaves a game, that game writes its whole save state to a "live
-  copy"; when the hero returns, the game resumes from it. Samus comes back with her energy, missiles, abilities,
-  map, story state and in-game time; Soma with his HP, MP, level, souls, items, map and flags. Five round trips with
-  state changed every cycle show no difference between the state at each exit and at the matching return.
-- **Both games share the 32 KiB save chip safely.** Seven guarded kernel patches confine each game to its own rows.
-  A write trace over whole sessions shows every store landing in its writer's rows, and each game's own saves
-  survive the other game's start-up and repeated crossings byte for byte.
-- `make demo` builds `build/demo/aria-of-fusion-demo.gba`, which powers on in the tube room. How to play it and what
-  to expect: the top of `docs/design/m1-crossing-prototype.md`.
-- Outside the demo, power-on with no keys starts Fusion and holding **SELECT** starts Aria (a developer boot switch,
-  not the design).
+  copy"; when the hero returns, the game resumes from it.
+- **One save point for the whole adventure.** A save at a castle statue or a station save point records both heroes
+  and both worlds together. Dying, a soft reset and Continue all return to that save, also after power-off; play
+  since then is lost. A crossing never saves. A power cut during a save leaves the previous save or the new one,
+  never a mixture.
+- **Both games share the 32 KiB save chip safely.** Each game is confined to its own rows; a write trace over whole
+  sessions shows every store landing in its writer's rows.
+- `make demo` builds `build/demo/aria-of-fusion-demo.gba`. In the demo, room 03-23's left door leads beside the
+  Dance Hall save room, so a statue is a few steps away (`crossings/links-demo.json`). How to play it and what to
+  expect: the top of `docs/design/m1-crossing-prototype.md`.
 - **A variant on open-world Fusion (MARS).** `make demo-mars` builds the same image on MARS's 0.14.1 base patch,
-  read at build time from a local download (`MARS_BASE_PATCH`; never committed) and checked by hash. The crossing,
-  its timing, the saved progress and the save-chip proofs all hold on it. The image built on unmodified Fusion stays
-  the default and is unchanged. See `docs/design/m1-mars-base.md`.
-- 42 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
+  read at build time from a local download (`MARS_BASE_PATCH`; never committed) and checked by hash. See
+  `docs/design/m1-mars-base.md`.
+- 55 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
   gate image that follows an 11-room scripted route frame for frame like vanilla Aria.
 
 What does **not** exist yet:
 
-- **Every power-on starts a new adventure.** There is no front end with "continue" yet, so the live copies are
-  forgotten at power-on (they stay on the chip, unused). A statue or save-station save still writes that game's own
-  file, but the demo cannot load it, and it is not tied to the other hero's progress.
+- **The station is not open, on either base, and no Fusion save station can be reached in the demo.** On unmodified
+  Fusion the story locks the station. On MARS, the base patch's default start has no Morph Ball or Bombs, which the
+  way on from the tube room needs; opening it takes per-seed data, which the build cannot write yet (the MARS
+  patcher's dependencies are not approved for download). So in the demo every save is a castle statue save.
 - **A save file of the original Aria of Sorrow is destroyed** by the combined image (its place on the chip belongs
-  to Fusion now). An original Fusion save keeps files A and B. Do not use a save file you care about.
-- Death, game over and soft reset still reach each game's own front end. Each game's third save file is unusable.
-- Only the one linked pair of exits exists. In Fusion only area-connection doors (tubes and passages) can be exits.
+  to Fusion now), and the screen does not warn about it. An original Fusion save keeps files A and B. Do not use a
+  save file you care about.
+- Only the demo's few links exist. In Fusion only area-connection doors (tubes and passages) can be exits.
 - The crossing changes hero (castle Soma, station Samus), the temporary step the lead approved. Room state is not
   kept across a crossing (enemies respawn), as after loading a save.
-- **The station is not open yet, on either base.** On unmodified Fusion the story locks it. On MARS, the base
-  patch's default start has no Morph Ball or Bombs, which the way on from the tube room needs; opening it takes
-  per-seed data, which the build cannot write yet (the MARS patcher's dependencies are not approved for download).
+- The endings of both games are untouched and untested. On the MARS variant, MARS's own "warp to start" is not
+  tied to the save point.
 - No Samus in Aria, no Soma in Fusion, no swap, no randomizer or generator.
 - The relocation is checked only along the 11-room route (no combat, souls, bosses, cutscenes, saves or endings).
 - Nothing has been run on real hardware, a real BIOS or a flashcart, and nobody has listened to the sound across a
-  crossing. The emulator-only assumptions are listed in `docs/design/m1-crossing-prototype.md` and
-  `docs/design/m1-shared-save.md`.
+  crossing. The emulator-only assumptions are listed in the `docs/design/m1-*.md` documents.
 - The header still carries Fusion's title and game code (`METROID4USA`, `AMTE`) pending the lead's decision.
 
 The roadmap (architecture section 10) runs from M0 (foundations) through M1 (one cart, two engines: crossing, shared
@@ -119,13 +120,13 @@ the repository root. Details: `tools/README.md`.
 | `make verify-roms` | Checks both ROMs by size and SHA-1 against `layout.json`. |
 | `make aria-reloc` | Relocates Aria by `ARIA_DELTA`; writes `build/aria/aria-relocated.bin` and the poisoned gate image `build/aria/aria-reloc-gate.gba`. |
 | `make combined` (default) | `aria-reloc`, then builds the kernel and the hook units, applies their guarded patches and writes `build/combined.gba` and `build/combined.json`. Variables `UNITS`, `OUT`, `ARRIVAL` and `TESTHOOKS` build variants (see the `Makefile`). |
-| `make demo` | Writes `build/demo/aria-of-fusion-demo.gba`: the combined image that powers on in Sector 1's west tube room. |
+| `make demo` | Writes `build/demo/aria-of-fusion-demo.gba`: the combined image with the demo's links (`crossings/links-demo.json`); it powers on to the new/continue screen, and New starts in Sector 1's west tube room. |
 | `make demo-mars` | The same on MARS's base patch: `build/demo/aria-of-fusion-demo-mars.gba`. Needs the local MARS patch (`MARS_BASE_PATCH`). `make combined BASE=mars` builds any variant on it. |
 | `make crossings` | Validates `crossings/` and prints the arrival ids and links. |
 | `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
-| `make test-unit` | 86 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
-| `make test-emu` | Rebuilds `combined`, then runs the 42 emulator checks found in `tools/emu_checks/` (the seven `mars-*` checks are skipped if the MARS patch is absent) (`CHECKS="name ..."` runs some). |
+| `make test-unit` | 93 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
+| `make test-emu` | Rebuilds `combined`, then runs the 55 emulator checks found in `tools/emu_checks/` (the seven `mars-*` checks are skipped if the MARS patch is absent) (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 
 Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla Aria address into the combined image;
@@ -139,7 +140,7 @@ Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla A
 | `Makefile` | Thin wrapper over the Python tools. |
 | `layout.json` | The one layout manifest: image size, game bases, `ARIA_DELTA`, regions, ROM hashes, relink-list fingerprint. |
 | `config.example.env` | Template for `config.local.env` (machine-specific paths). |
-| `src/kernel/` | Kernel code shared by both engines: cold boot, the hand-over, the pending-arrival token, the save layer (save-chip sharing and the directory of live copies). |
+| `src/kernel/` | Kernel code shared by both engines: cold boot, the new/continue screen with its own font, the hand-over, the pending-arrival token, the save layer (save-chip sharing, the directory, save points). |
 | `src/fusion/`, `src/aria/` | One hook unit per engine: arriving in a room and leaving through a listed exit. Each has `symbols.txt` (engine names by vanilla address) and `patches.json` (guarded patch sites). |
 | `crossings/` | Crossing data: each engine's arrivals and exits, and the links between them. |
 | `tools/` | Build, layout, ROM check, relocation and emulator-test tools (see `tools/README.md`). |

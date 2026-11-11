@@ -219,7 +219,7 @@ SECTIONS
     .data : { *(.data .data.*) }
     .bss : { *(.bss .bss.* COMMON) }
     .linker_made : { *(.iplt .rel.iplt .igot.plt .got .got.plt .rel.dyn) }
-    /DISCARD/ : { *(.ARM.attributes) *(.comment) *(.note*) *(.ARM.exidx*) *(.ARM.extab*) }
+    /DISCARD/ : { *(.ARM.attributes) *(.comment) *(.note*) *(.ARM.exidx*) *(.ARM.extab*) *(.debug*) }
 }
 ASSERT(SIZEOF(.data) == 0, "unit %(name)s: initialised RAM data is not supported (name RAM by address in symbols.txt)")
 ASSERT(SIZEOF(.bss) == 0, "unit %(name)s: .bss is not supported (name RAM by address in symbols.txt)")

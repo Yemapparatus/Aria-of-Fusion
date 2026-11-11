@@ -10,6 +10,11 @@ Format (crossings/README.md has the full description):
       engine track. Every arrival / exit record gives a value for every field (plus "name" and an optional
       "comment"). rom_ptr values are VANILLA ROM addresses of that engine; the generator translates Aria's.
   crossings/links.json      {"links": [{"exit": "<engine>/<exit>", "arrival": "<engine>/<arrival>"}]}
+  crossings/links-demo.json the same format: the demo's links (make demo; build_combined.py --links), which add
+                            a way to a castle save statue (docs/design/m1-crossing-prototype.md, part A)
+
+    python3 tools/crossings.py check [LINKS_FILE]      validate (with another links file) and print the ids
+    python3 tools/crossings.py gen OUT_DIR             generate into OUT_DIR (inside build/)
 
 Arrival ids: engine << 15 | local index, local = 1-based position in the engine's "arrivals" list (local 0 means a
 normal boot of that engine and needs no record). Generated, per engine E (fusion, aria):
@@ -103,8 +108,10 @@ def encode_value(engine, typ, v, what, L):
     return v & ((1 << (8 * size)) - 1)
 
 
-def load(dirpath=CROSSINGS_DIR):
-    """Raw JSON of the three files. A missing engine file means no crossings for that engine."""
+def load(dirpath=CROSSINGS_DIR, links=None):
+    """Raw JSON of the three files. A missing engine file means no crossings for that engine. links: another links
+    file to use instead of <dirpath>/links.json (a path relative to the repository root, or absolute), e.g. the
+    demo's crossings/links-demo.json; it must exist."""
     raw = {}
     for e in ENGINES:
         p = os.path.join(dirpath, e + ".json")
@@ -113,8 +120,10 @@ def load(dirpath=CROSSINGS_DIR):
                 raw[e] = json.load(f)
         else:
             raw[e] = {"engine": e, "arrival_fields": [], "exit_fields": [], "arrivals": [], "exits": []}
-    p = os.path.join(dirpath, "links.json")
+    p = os.path.join(dirpath, "links.json") if links in (None, "") else links_path(links)
     raw["links"] = {"links": []}
+    if links not in (None, "") and not os.path.isfile(p):
+        raise CrossingError("no links file %s" % links)
     if os.path.isfile(p):
         with open(p, encoding="utf-8") as f:
             raw["links"] = json.load(f)
@@ -305,10 +314,14 @@ def summary(model):
     return s
 
 
-def generate(outdir, L=None, dirpath=CROSSINGS_DIR):
-    """Validate crossings/ and write the generated files into outdir. Returns the model."""
+def links_path(links):
+    return links if os.path.isabs(links) else os.path.join(projconfig.ROOT, links)
+
+
+def generate(outdir, L=None, dirpath=CROSSINGS_DIR, links=None):
+    """Validate crossings/ and write the generated files into outdir. Returns the model. links: as load()."""
     L = L or layout.load()
-    model = resolve(load(dirpath), L)
+    model = resolve(load(dirpath, links), L)
     os.makedirs(outdir, exist_ok=True)
     files = {"crossings.h": emit_header(model), "crossings.inc": emit_inc(model),
              "crossings.json": json.dumps(summary(model), indent=1) + "\n"}
@@ -331,7 +344,7 @@ def main(argv):
                 raise SystemExit("usage: crossings.py gen OUT_DIR (inside build/)")
             model = generate(argv[1], L)
         else:
-            model = resolve(load(), L)
+            model = resolve(load(links=argv[1] if len(argv) > 1 else None), L)
     except CrossingError as e:
         raise SystemExit("crossings: %s" % e)
     print(json.dumps(summary(model), indent=1))

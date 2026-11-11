@@ -7,6 +7,8 @@
 
     .equ REG_BLDCNT, 0x04000050
     .equ ARRIVAL_ARIA_FIRST, 0x8001     @ the first Aria arrival id (local 1)
+    .equ ARIA_ADVENTURE_MAGIC, 0x41466F41   @ "AoFA" in aria_adventure_word (same value in crossing.c)
+    .equ ARIA_CONTINUE_ID, KERNEL_ARRIVAL_ARIA_BIT | KERNEL_LOCAL_CONTINUE   @ 0xFFFE
 
     .section .text.aria_hooks, "ax", %progbits
 
@@ -14,7 +16,8 @@
 @ aria_boot_blank_hook: prologue of sub_080006CC, which AgbMain calls once per boot just before its main loop. It
 @ loads a font palette whose colour 0 is white into palette RAM; with the display left on by the hand-over
 @ (DISPCNT = 0, no forced blank) the backdrop would show white until mode 4 darkens the screen. When an Aria arrival
-@ 1..N is pending (peek only; the token stays for aria_mode_reset), set BLDCNT = all layers and backdrop, brightness
+@ 1..N or the kernel's continue entry (KERNEL_LOCAL_CONTINUE) is pending (peek only; the token stays for
+@ aria_mode_reset), set BLDCNT = all layers and backdrop, brightness
 @ decrease, and BLDY = 16 in hardware first. The first main-loop pass then copies the shadow registers that
 @ aria_mode_reset has set to the same values, so the screen stays black until the room fades in.
 @ patches.json writes a long jump (through r3) over 0x080006CC-0x080006D3:
@@ -31,12 +34,16 @@ aria_boot_blank_hook:
     sub     sp, #4                      @ displaced
     ldr     r3, =kernel_peek_arrival
     bl      .Lcall_r3                   @ r0 = pending id or 0xFFFF
+    ldr     r1, =ARIA_CONTINUE_ID       @ the kernel's "continue from the checkpoint" into Aria: also black
+    cmp     r0, r1
+    beq     2f
     ldr     r1, =ARRIVAL_ARIA_FIRST
     subs    r0, r0, r1                  @ local - 1 for an Aria id; huge (unsigned) for Fusion ids, 0x8000 and 0xFFFF
     ldr     r1, =aria_arrival_count
     ldr     r1, [r1]
     cmp     r0, r1
     bhs     1f
+2:
     ldr     r0, =REG_BLDCNT
     movs    r1, #0xFF                   @ BG0-3, OBJ, backdrop as first target; brightness decrease
     strh    r1, [r0]
@@ -102,6 +109,77 @@ aria_door_exit_hook:
     ldr     r3, =aria_door_load_resume
     bx      r3
     .size aria_door_exit_hook, . - aria_door_exit_hook
+
+@ ---------------------------------------------------------------------------------------------------------------------
+@ aria_mode_guard_case: GameModeUpdate's case for game modes 0 (Konami logo), 1 (title), 2 (file select) and 5 (game
+@ over). patches.json points those four jump-table entries here (bit 0 clear, as for aria_mode_reset_case). Calls
+@ aria_mode_guard (crossing.c), which in a boot of the kernel's adventure never returns (death: kernel_restore_entry;
+@ the others: kernel_reset_entry) and otherwise runs the vanilla update of the current mode and returns its result.
+@ Continues at 0x080005EE with r0 = that result, exactly like the vanilla cases (`bl <update>; b 0x080005EE`).
+@ Registers and stack: as aria_mode_reset_case.
+    .global aria_mode_guard_case
+    .type aria_mode_guard_case, %function
+    .thumb_func
+aria_mode_guard_case:
+    ldr     r3, =aria_mode_guard
+    bl      .Lcall_r3
+    ldr     r1, =aria_gamemode_case_end
+    bx      r1
+    .size aria_mode_guard_case, . - aria_mode_guard_case
+
+@ ---------------------------------------------------------------------------------------------------------------------
+@ aria_save_slot_raw(slot): vanilla SaveData_SaveSlotToSram (0x08013620), whose first 8 bytes the A5 longjump
+@ (patches.json "save-slot-commit") replaced with a jump to aria_native_save. Re-does the displaced
+@     push {r4-r7, lr} / adds r5, r0, #0 / ldr r7, =<the ROM word holding gEwramData> / lsls r0, r5, #3
+@ and resumes at 0x08013628 (`adds r0, r0, r5`). Called like the vanilla routine (Thumb, AAPCS: r0 = slot, returns
+@ 0 or the failing address in r0). r3 is free: the vanilla routine first reads it after its `bl` at 0x08013636.
+    .global aria_save_slot_raw
+    .type aria_save_slot_raw, %function
+    .thumb_func
+aria_save_slot_raw:
+    push    {r4, r5, r6, r7, lr}        @ displaced
+    adds    r5, r0, #0                  @ displaced
+    ldr     r7, =aria_ewram_base_word   @ displaced (the literal at 0x08013684, translated by the build)
+    lsls    r0, r5, #3                  @ displaced
+    ldr     r3, =aria_save_slot_resume
+    bx      r3
+    .size aria_save_slot_raw, . - aria_save_slot_raw
+
+@ ---------------------------------------------------------------------------------------------------------------------
+@ aria_sleep_gate: the SLEEP item of the pause menu (sub_0804BD38, its start). patches.json "sleep-refused" puts a
+@ long jump over 0x0804BD8C-0x0804BD93, which held the vanilla rule "SLEEP only after the file has a save":
+@     ldr r0, [r6, #0x18] / cmp r0, #0 / bne 0x0804BDA8 / ldr r0, =0x361
+@ (r6 = the header of the file's slot that sub_08013700 read; +0x18 = its play time). In a boot of the kernel's
+@ adventure SLEEP is always refused, with the message vanilla shows when SLEEP is not allowed now (0x360, the one for
+@ a boss fight), so Aria never writes its odd slot and never returns to its title from play (decision in
+@ docs/design/m1-aria-track.md section 12). Otherwise the vanilla rule, unchanged.
+@ Registers: r0, r1, r3 are free here (both resume points load r0 first, r1 is next written by the `bl`); r4 (= 0,
+@ stored by the question path) and r5-r7 are untouched.
+    .global aria_sleep_gate
+    .type aria_sleep_gate, %function
+    .thumb_func
+aria_sleep_gate:
+.ifndef AOF_ARIA_TEST_SLEEP_ALLOWED     @ TEST ONLY (aria-checkpoint session B): the vanilla rule, to reach A5's refusal
+    ldr     r0, =aria_adventure_word
+    ldr     r0, [r0]
+    ldr     r1, =ARIA_ADVENTURE_MAGIC
+    cmp     r0, r1
+    beq     1f
+.endif
+    ldr     r0, [r6, #0x18]             @ vanilla: the file's play time at its last save
+    cmp     r0, #0
+    bne     2f
+    ldr     r0, =0x361                  @ vanilla: "not before the first save"
+    b       3f
+1:
+    ldr     r0, =0x360                  @ vanilla's other refusal message
+3:
+    ldr     r3, =aria_sleep_refuse_resume
+    bx      r3
+2:
+    ldr     r3, =aria_sleep_allow_resume
+    bx      r3
+    .size aria_sleep_gate, . - aria_sleep_gate
 
 .Lcall_r3:
     bx      r3

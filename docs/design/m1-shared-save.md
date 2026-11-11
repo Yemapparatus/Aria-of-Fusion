@@ -10,6 +10,12 @@ their bytes and adds no other path to the chip: `mars-ownership`, `mars-progress
 copy with its own copy step because MARS reuses 0x0807FB48; F2 changes meaning for MARS's game-over reload, which
 restores the EWRAM backup copy (the live copy) over the main copy.
 
+**Front end (2026-11-11, `m1-front-end.md`; section 18 here):** the directory record is format 2 (layout version 2:
+checkpoints per file; section 3 below describes format 1), the API has commit, abort, file state, the reset entry
+and the restore entry (section 4), and the cold-boot rule D3 now applies only to test images with a cold-boot
+arrival or the v0 selector (section 5): an image without one powers on to the kernel's new/continue screen and
+forgets nothing.
+
 **Status after integration (stage 4, section 16): progress survives a crossing.** On the demo image, Samus and Soma
 each come back exactly as they left, over five round trips with both heroes' state changed every cycle; every store
 to the chip stays in its writer's rows; both games' committed saves stay byte-identical; a power-on starts a new
@@ -118,6 +124,10 @@ patches and boot call). VERIFIED (`combined.json`).
 
 ## 3. The directory
 
+**Superseded by record format 2** (`m1-front-end.md` section 2): the same two copies, header, sequence, active file,
+live flags (same offsets) and checksum; bytes 0x0E and 0x12-0x1B now hold the pending-commit byte, per-file flags,
+committed copies and save counts, and the version is 2, so a version-1 record below reads as two empty files.
+
 Two 32-byte copies, primary at chip 0x0100, backup at 0x6D00. Little-endian. `src/kernel/save.c` (`struct dir`) and
 `tools/savelayout.py` (`REC_FMT`) define the same format; `test_save.py` and `save-directory` check both sides.
 
@@ -162,7 +172,18 @@ as both games' libraries do. Each read costs two 32-byte chip reads; a changing 
 
 The kernel has no RAM: the API keeps nothing between calls; every call reads the chip.
 
+Added by the front end (`m1-front-end.md` sections 3-6 and 13): `kernel_save_commit_begin`, `kernel_save_commit`,
+`kernel_save_commit_abort`, `kernel_save_file_state` (Thumb C, the same calling rules; up to about 290 bytes of the
+caller's stack), and `kernel_reset_entry`, `kernel_restore_entry` (ARM, never return). The routines above are
+unchanged in name and meaning.
+
 ## 5. The cold-boot rule (D3) and the hand-over
+
+**Since the front end** (`m1-front-end.md` section 8): D3 applies only to images built with a cold-boot arrival or
+the v0 selector (test images; `combined.json` "boot" = "arrival" or "selector"). It now also settles a commit a power
+cut interrupted and makes file 0 a new adventure as New would (no checkpoint, nothing committed). A front-end image
+(the default and both demos) does not run it: power-on shows the screen and changes nothing on the chip unless a
+commit is pending.
 
 `kernel_boot` (`src/kernel/boot.s`) runs at power-on and after a BIOS soft reset. Unless a valid arrival token is
 pending, it calls `ksave_boot` (ARM), which runs `ksave_cold_boot` (Thumb C) on the System stack at its power-on value
@@ -316,6 +337,17 @@ All reported here so nothing is weakened silently.
 - `src/kernel/boot.s`: DISPCNT = 0 before the save work for a built-in Fusion arrival (section 7.3).
 
 ## 9. What the games' own features do now (as things stand, D4)
+
+**Superseded on 2026-11-11 by the engine stages and their integration** (section 19 below; `m1-front-end.md` section
+17): a statue or station save is the adventure's checkpoint, a death returns to it, a soft reset in either game and
+every route to either game's title reach the kernel's screen, Aria's SLEEP is refused. The text below is the state
+before that.
+
+**Since the front end** (`m1-front-end.md`): the kernel can commit, restore, reset and continue, but no engine calls
+it yet, so every item below still holds for play inside an engine. What changed is around it: a power-on of the
+demo shows the kernel's screen (New gives the tube room, Continue restores a checkpoint if one was ever committed),
+and an Aria soft reset (BIOS into `kernel_boot`) shows the screen instead of starting a new adventure (VERIFIED from
+Aria's title in `save-checkpoint` step H, `m1-front-end.md` section 16; not run from play). The engine stages hook the native saves (F4, A5), game over and the soft resets to the kernel.
 
 INFERRED from the code and the traces unless marked; none of these was run end to end except where VERIFIED.
 
@@ -680,6 +712,9 @@ What a player would find surprising:
 
 ### 16.6 The games' own saves as things stand (no commit hooks, D4)
 
+(Superseded on 2026-11-11: section 19. `crossing-native-save` was changed by the Aria track to pin the statue save as
+a checkpoint.)
+
 **Aria statue save after an arrival** (`crossing-native-save`, demo image, blank chip; VERIFIED):
 1. Power-on, LEFT into the tube: a fresh Soma in `03-23`. His gold is poked to 31,337 as a marker.
 2. Aria's room-change request takes him to the save room 0:14 (the save-survival route); he saves at the statue.
@@ -913,3 +948,38 @@ matters once a front end keeps the flags across power-on: then a Fusion check sh
   stage. Taking damage by play: not reached on the tested routes.
 - Emulator only: the HLE BIOS (its SoftReset, its power-on state), mGBA's SRAM timing and byte behaviour, the white
   rows at power-on. Nothing ran on hardware or a flashcart.
+
+## 18. The front end (2026-11-11): what changed in this layer
+
+Built in `m1-front-end.md` (stage 1 of the front end). In this document's terms:
+- **Layout**: rows unchanged; `layout.json` "save.slots" names each game's committed and live slots (they are the
+  rows of section 1); layout version 2 for the record format.
+- **Record**: format 2 (section 3 note). Old records read as two empty files.
+- **A new writer**, "kernel-copy" (`ksram_store_copy` in `save_core.s`): the kernel's copies between a game's
+  committed and live slots (commit, restore, recovery). `sram_trace.classify` allows it only into the games' slots;
+  `save-checkpoint` checks that each step's copies land exactly in the slot it copies into.
+- **D3** (section 5 note) and the **API** (section 4 note).
+- **Proofs kept**: `save-ownership`, `save-survival`, `save-baseline`, `save-handover` unchanged and passing;
+  `save-directory` compares the extended record (file 0 "adventure" after a test image's cold boot).
+- **Section 9's open items** (native saves, deaths, resets) are now the engine stages' work against the contract in
+  `m1-front-end.md` section 13.
+
+## 19. Save points joined to the adventure (front end integration, 2026-11-11)
+
+Integration of the kernel's checkpoints with both engines' save points, deaths and soft resets; full record in
+`m1-front-end.md` section 17. In this document's terms:
+- **D4 is replaced.** The games' own saves are commit points: Fusion's `Sram_QuickSave` (F4, Fusion track) and Aria's
+  `SaveData_SaveSlotToSram` (A5, Aria track) write their committed copy between `kernel_save_commit_begin` and
+  `kernel_save_commit`, and the kernel rolls the other game's live copy into its committed copy. Neither game's save
+  writes its live copy any more (Fusion's stage 0 backup write was dropped; Aria refuses a native write of an odd slot).
+- **D3** now holds only for test images (a cold-boot arrival or the selector). A front-end image (the default and the
+  demos) forgets nothing at power-on; Continue restores the checkpoint.
+- **Ownership** held over every session of the integration checks (`adventure`, `adventure-mars`,
+  `adventure-station`): every store from a save-layer store instruction, a byte, in its writer's rows; the
+  kernel-copy writer only in the slots each window copies into (exactly: none at New, a crossing, a soft reset or a
+  power-on; Fusion's committed slot at a statue save with Samus rolled forward; additionally Aria's live slot and the
+  lock byte when a second statue save backs up the first; both live slots and the lock byte at a death or Continue).
+  VERIFIED.
+- **Rows** unchanged. Fusion's file C and Aria's file 3 still cannot be saved; the screen offers FILE 1 and FILE 2.
+- **Section 10** (hardware) unchanged: the model still assumes a cut loses at most the byte being written.
+

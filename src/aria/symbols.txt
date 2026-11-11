@@ -17,7 +17,18 @@ aria_door_load_resume       0x080104D2  thumb   # sub_08010350 after the two dis
 aria_load_slot              0x08012744  thumb   # SaveData_LoadSlotFromSram(slot): magic and lock-bit checks, then the slot's three pieces into EWRAM; 0 = not loaded
 aria_clear_slot             0x08013698  thumb   # SaveData_ClearSlotInSram(slot): the slot := zeros (through the zero buffer unk_133F4), with its lock bit
 aria_slot_header            0x08013700  thumb   # sub_08013700(slot, i): magic and lock checks, then the slot's 0x20-byte header into unk_20[i] (zeros if locked)
+aria_save_slot_resume       0x08013628  thumb   # SaveData_SaveSlotToSram after its first four instructions (push; adds r5,r0; ldr r7,=gEwramData; lsls r0,r5,#3), displaced by the A5 longjump
+aria_room_pointer           0x08001980  thumb   # GetRoomPointer(area, room): the room header the file select's continue enters (cvaos code_08001194.c)
+aria_konami_update          0x08002990  thumb   # GameModeKonamiLogoUpdate: game mode 0 (every vanilla route to the title passes here)
+aria_title_update           0x0800312C  thumb   # GameModeTitleScreenUpdate: game mode 1 (title; its menus lead to the file select)
+aria_menu_update            0x08004A48  thumb   # GameModeMainMenuUpdate: game mode 2 (file select, copy, delete; stage 9 makes the 8-byte partner write)
+aria_game_over_update       0x08013FA0  thumb   # GameModeGameOverUpdate: game mode 5 (the GAME OVER screen, then the Konami logo)
+aria_sleep_refuse_resume    0x0804BD94  thumb   # SLEEP item's start (sub_0804BD38): `bl sub_0804728C` with r0 = the refusal message, then close
+aria_sleep_allow_resume     0x0804BDA8  thumb   # SLEEP item's start: the "Pause the game?" question (vanilla path when the file has a save)
 aria_save_slot              0x08013620  thumb   # SaveData_SaveSlotToSram(slot): lock bit, the three pieces with write+verify, unlock; returns 0 or the failing address
+
+# --- ROM data ---------------------------------------------------------------------------------------------------------
+aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
 
 # --- EWRAM (gEwramData = 0x02000000; the ROM word 0x084F0B14 holds that base) -----------------------------------------
 aria_game_mode              0x02000010  data    # u8 gameMode (0xD reset, 0xC licence logo, 0 Konami logo, 1 title, 2 file select, 4 in game, 7 intro)
@@ -38,6 +49,8 @@ aria_player_flags58         0x0200053C  data    # u8 player entity (slot 0, 0x02
 aria_player_block           0x0201325C  data    # u8[0x190] slot piece 1 (cvaos unk_1325C: level, HP/MP, experience, gold, inventories, souls, buttons)
 aria_equipped_red_soul      0x02013269  data   # u8 equipped red (bullet) soul, 1-based (0 = none) (aos-kb 2.2; cvaos unk_1325C.equippedRedSoul)
 aria_soul_counts            0x0201331C  data    # u8[] soul counts, one nibble per soul, soul 0 in the low nibble of the first byte (aos-kb 2.2)
+
+aria_adventure_word         0x0203F7FC  data    # u32, this unit's own: ARIA_ADVENTURE_MAGIC while the boot entered the kernel's adventure (an arrival or a continue). Free EWRAM: vanilla Aria never uses 0x0203F000-0x0203F7FF (InitializeGame zeroes all EWRAM at every boot; docs/design/m1-aria-track.md section 12)
 
 # --- IWRAM ------------------------------------------------------------------------------------------------------------
 aria_disp_bldcnt            0x03002CA8  data    # u16 gDisplayRegisters.bldCnt (shadow copied to REG_BLDCNT each frame)

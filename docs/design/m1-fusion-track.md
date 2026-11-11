@@ -1,7 +1,9 @@
 # M1 crossing prototype, stage 2: the Fusion track
 
 Status: stage 2 of 4 of the M1 crossing prototype, Fusion side (2026-11-11, overnight), extended by stage 2 of
-"progress survives a crossing" (section 14, same night). It builds on the kernel
+"progress survives a crossing" (section 14, same night) and by stage 2 of "save points, two files, and the front
+end" (section 15, 2026-11-11: station saves are checkpoints; death, soft reset and Continue go through the kernel). It
+builds on the kernel
 contract in `m1-crossing-prototype.md` section 8. The Aria side is a separate track (`m1-aria-track.md`).
 
 All addresses are **vanilla** Fusion (USA, `AMTE`) GBA bus addresses. Fusion is not moved in the combined image, so
@@ -730,3 +732,235 @@ Everything here ran in the emulator only (mGBA 0.10.5, HLE BIOS), in the verifie
   every way from the file select into play passes `Sram_CheckLoadSaveFile` in mode 7, which clears the flags of the
   file that will be active at the next crossing (file A or B itself; for file C the active file), so a copied or
   erased backup slot is never resumed under an old flag.
+
+## 15. Front end: a station save is the checkpoint; death, soft reset and Continue go through the kernel
+
+Stage 2 of 4 of "save points, two files, and the front end" (2026-11-11, Fusion side), built on the kernel contract
+of `m1-front-end.md` section 13 and the lead's decisions of 2026-11-11 (`00-lead-directives.md`, "Save points, two
+files, and how to build the front end"). Everything here ran in mGBA 0.10.5 with its HLE BIOS only (the save-chip
+tracer and the runner). **Nothing has run on hardware.** Sections 8, 14.5, 14.6 and 14.10 describe the state before
+this stage where they speak of deaths, soft resets and station saves; this section supersedes them.
+
+### 15.1 What now happens
+
+| Event | Before this stage | Now (front-end image: the default image, `make demo`, `make demo-mars`) |
+|---|---|---|
+| Save at a station (or the ship, or the debug menu) | Fusion wrote its backup slot (the live copy) and its main slot; the kernel knew nothing | Fusion writes its main slot (the committed copy) between `kernel_save_commit_begin` and `kernel_save_commit`: the save is the adventure's checkpoint for both heroes (L1). The live slot is not written |
+| Death (energy 0, a failed escape, the SR388 collision) | Fusion's game-over screen, then its own continue or quit | Fusion's own death sequence, then black and `kernel_restore_entry`: back at the last save, or at the start arrival when there is none |
+| Soft reset (A+B+START+SELECT), game-over "quit", end of the credits | Fusion's SoftReset and its title | `kernel_reset_entry`: the kernel's screen |
+| Fusion's title, erase-all menu, file select reached any other way | shown | backstop: `kernel_reset_entry` |
+| Fusion started with nothing pending (a native reboot, `gRebootGame`) | Fusion's title | `kernel_reset_entry` |
+| Entry "continue" (local 0x7FFE) | Fusion's title (the hook did not know it) | Fusion loads its committed copy as its file select continues a file: Samus on the save pad she saved at |
+| Crossings, New, arrivals | as section 14 | unchanged (a crossing does not save, L2) |
+
+On a test image (a cold-boot arrival or the v0 selector, `AOF_FRONT_END` = 0) the soft reset and the backstops keep
+Fusion's own behaviour, so the older checks that reach Fusion's title and file select still do (`fusion-save-resume`
+g); the station save and the death go through the kernel on every image with the save layer.
+
+### 15.2 Every native save, death and reset path found, and what it does now
+
+Read in mf (`src/agbmain.c`, `src/softreset.c`, `src/samus.c`, `src/color_fading.c`, `src/sprites_AI/message_banner.c`,
+`save_pad.c`, `gunship.c`, `src/ending_cutscene.c`, `src/new_file_intro.c`, `asm/disasm_0x0807e678.s`) and checked
+against the ROM by disassembly.
+
+| Path | Vanilla | Now |
+|---|---|---|
+| Save station: the save pad's banner (type 0xC) calls `Sram_QuickSave(0..3)` on four frames | stage 0 backup slot := EWRAM backup, 1 build in EWRAM, 2 main slot := new save, 3 EWRAM main -> backup | F4 (15.3). VERIFIED (`fusion-checkpoint` D, both bases) |
+| The ship (`gunship.c`, `GunshipRefill`): the same banner type 0xC, the same `Sram_QuickSave` | as the station | the same hook. INFERRED (same call; not run) |
+| Debug pause menu quick save (0x0807D3BC, only with `gDebugFlag`) | `Sram_QuickSave` | the same hook. INFERRED |
+| Navigation rooms, data rooms, recharge stations | no save (they spawn other banner types) | unchanged |
+| New-file intro save `Sram_ProcessIntroSave` (0x0807F0F8) | writes the main slot after the intro | unreachable on a front-end image (only from Fusion's file select, which the backstop closes). INFERRED |
+| Ending save `Sram_ProcessEndingSave` (0x0807F2B4) | reads the main slot, sets game completion, writes the main slot | **left as it is** (the endings are out of scope): it rewrites Fusion's committed copy with the completion byte and checksum, outside a kernel commit. The checkpoint's other fields are unchanged, so Continue still loads the last station save with the completion flag set. Unprotected against a power cut during that write. INFERRED, not run |
+| Death: `SamusSetHurtPose` with energy 0 -> dying sub-mode 5 -> the dying palette's last step sets `gMainGameMode = 8` (mf `src/samus.c` 7120) | game-over screen (`GameOverHandler`), continue (`Sram_ChecLoadSaveFileWithBlank`) or quit (soft reset) | game-over word -> `kernel_restore_entry`. VERIFIED (B, F, G, both bases) |
+| Failed escape (`ColorFadingProcess_EscapeFailed`, cutscenes 11/12 -> game over) and the SR388 collision (mode 10 -> game over) | game-over screen | the same game-over word: the kernel restore. INFERRED (same dispatch; not run) |
+| Soft reset: `SoftresetCheck` (0x080008B4) sets mode 2 when the chord is held and `gDisableSoftReset` is 0 | `SoftReset` (0x080008EC): RAM clear, `Sram_ReadAll`, title | soft-reset word -> `kernel_reset_entry` on a front-end image. VERIFIED (E, both bases, through the probe's copy of `SoftresetCheck`; and once on a probe-free front-end image, scratch run: chord at frame 86, screen at 87, black between) |
+| Game-over "quit" | mode 2 | unreachable now (no game-over screen) |
+| Credits end (`CreditsHandler` -> mode 2) | soft reset, title | the soft-reset word: the kernel's screen. INFERRED, not run |
+| Erase-all menu "yes" sets `gRebootGame = 2`: AgbMain returns, crt0 0x080000F0 branches back to 0x080000C0 | Fusion boots again to its title | the erase menu itself is a backstop now; a reboot with nothing pending reaches `fusion_arrive`, which calls `kernel_reset_entry`. INFERRED |
+| In-game leaving with neither pause nor cutscene, demo end, file select "back", erase menu "no" | title | the title backstop. INFERRED |
+| L+R at Fusion's start-up | erase menu | the kernel's gate keeps it away during an entry (unchanged); with nothing pending (only a native reboot) `fusion_arrive` sends the start-up to the screen before the menu runs |
+
+### 15.3 Hooks: sites and reasons
+
+| Patch (`src/fusion/patches.json`) | Site | Kind | Group | Hook | Why there |
+|---|---|---|---|---|---|
+| `fusion-save-commit` (F4) | 0x0807F3AC, 8 B (`Sram_QuickSave` entry; guard = `m1-sram-findings.md` 5.1's) | longjump r3 to `fusion_quicksave` (C) | save | the whole routine re-done in C (below) | the only save of a station, the ship and the debug menu; one site covers all. r0 = stage, r1-r3 free at an entry, lr the caller's return, so the C routine returns straight to the banner |
+| `fusion-mode-game-over` | 0x08000298 (AgbMain jump-table word, mode 8) | word | save | `fusion_hook_mode_game_over`: `bx` to `kernel_restore_entry` | every death converges on mode 8 after Fusion's own death sequence; nothing of the game-over screen has run yet |
+| `fusion-mode-soft-reset` | 0x08000280 (mode 2) | word | | `kernel_reset_entry` if `AOF_FRONT_END`, else vanilla case 2 | the chord, the game-over quit and the credits all set mode 2; the probe units' sites (0x080008B4) stay free |
+| `fusion-mode-title`, `-erase-sram`, `-file-select` | 0x08000278, 0x08000290, 0x08000294 (modes 0, 6, 7) | word | | as above | backstops (architecture 4.5) |
+
+The jump-table dispatch is `ldr r0, [r0]; mov pc, r0` (0x08000262-0x08000264), so the hooks are entered in Thumb with r0
+and r1 holding the dispatch's values; every vanilla case entry loads its own registers first (read in the disassembly)
+and the vanilla paths only jump on. Words are even like vanilla's. The table words and their targets are identical
+on MARS (VERIFIED, byte comparison of AgbMain under both bases: MARS changes only the call at 0x08000634 inside the
+game-over case).
+
+**`fusion_quicksave(stage)`** (`src/fusion/crossing.c`):
+
+| Stage | Vanilla | Here |
+|---|---|---|
+| 0 | `gDisableSoftReset` = 1, byte 0x03000B90 = 1, backup slot := EWRAM backup copy | the two flags only. **Decision:** the backup-slot write is left out: that slot is Fusion's live copy, Fusion's second generation was given up by F2, and the kernel keeps its own backup of the committed copy during the commit (begin). Stage 0 stores nothing to the chip |
+| 1 | `SramWrite_WorldData`, `SramWrite_ToEwram` | the same (EWRAM only) |
+| 2 | main slot := EWRAM main (`WriteMostRecentFileToSram`, unchecked), `exists` = 1 | file in use -> active file (`fusion_leave`'s rule, D5); `kernel_save_commit_begin(FUSION)`; `WriteMostRecentFileToSram` and Fusion's `SramCheck`, up to three tries (as Fusion's own `SramWriteChecked`); `kernel_save_commit(FUSION)`, or `kernel_save_commit_abort(FUSION)` if it never verified; `exists` = 1 |
+| 3 | EWRAM main -> EWRAM backup (16-bit DMA), `gDisableSoftReset` = 0 | the same with a word copy |
+
+Begin comes after every store this save makes outside the committed copy (there are none: stage 0 no longer writes),
+and before the first store to it; nothing writes Fusion's live slot between begin and commit (contract item 2).
+`gDisableSoftReset` is 1 from stage 0 to stage 3, so the soft reset cannot cut a commit; a death cannot happen
+during the banner.
+
+**Entry "continue"** (`fusion_continue`): `gMostRecentSaveFile` := the active file; the main slot is read from the
+chip into the EWRAM main copy with Fusion's own reader (`SramWriteUnchecked`, loop on the stack); Fusion's own test
+(`unk_7fdb0(0)`) must pass; `exists` := 1; `Sram_CheckLoadSaveFile` (exactly the file select's call, mf
+`asm/disasm_0x0809deb4.s` 0x0809EF24); then `IN_GAME` with sub-modes 0. The first room load is a loaded file's:
+saved room, saved position, the save pad's platform in its "after the prompt" state, music from the save, Samus in
+Fusion's own loading-a-save animation. If the committed copy fails Fusion's test (it should not: the kernel restored
+it), the entry goes to `kernel_reset_entry` (the screen), never into a restore loop. The display stays black until
+the room fades in: the existing `fusion-init-dispcnt` hook sees a pending Fusion entry (0x7FFE has bit 15 clear).
+
+**Nothing pending on a front-end image:** `fusion_arrive` calls `kernel_reset_entry`. Local 0 still runs the title
+(contract), where the title backstop sends it to the screen too.
+
+Unit: 2,296 bytes (was 1,784); `patches.json` has 15 entries (was 9), of which 14 apply on each base with the save
+layer (was 8) and 12 without it; no new RAM. Symbols added to `symbols.txt`: the five mode cases, `WriteMostRecentFileToSram` (0x08000D08),
+`sSaveDataSramPointers` (0x080A5258, the literal of 0x08000D08), `fusion_save_flag_3000b90` (neutral name).
+
+### 15.4 Test data: a save room
+
+No save station is reachable on foot from the tube room on unmodified Fusion (section 8; `mars-station` on MARS).
+`crossings/fusion.json` gains a third arrival, appended so ids 0x0001-0x0002 do not move:
+**0x0003 `s1-save-room`**, Sector 1 room 19 through its left hatch door 40 (Samus at (288, 575), facing right). It
+is linked to no exit. Room 19's save pad (sprite 31 at block (10, 10); its platform floats at y 617, x 672) was found
+by reading the room entries and spritesets from the ROM (scratch script, numbers only). The checks reach it with the
+front-probe test unit's hand-over command, and Samus gets on the pad by walking to x 590 and jumping right.
+
+### 15.5 Checks and mutations
+
+`tools/emu_checks/fusion_frontend.py`: **`fusion-checkpoint`** and **`fusion-checkpoint-mars`** (one tracer session
+each, about 16 s with the image build; the docstring lists the steps A-G). Both PASS. VERIFIED.
+
+What they prove (vanilla and MARS gave the same verdicts and the same frame counts):
+- **Death before any save** (B): Fusion's death sequence, then black only; entry 0x0001 (the start arrival); Samus
+  fresh in the tube room; the record "adventure, no checkpoint".
+- **A station save after visiting the castle** (C, D): a real jump onto room 19's pad and YES. The record: checkpoint
+  made in Fusion, both engines committed, one save, nothing pending, Fusion's live flag clear and Aria's set.
+  Fusion's committed slot holds the poked state (energy 345/399, 42 missiles, event 5) with a valid checksum; Aria's
+  committed slot is Aria's live copy byte for byte (with the lock-bit rule of `save_checkpoint.aria_copy_ok`).
+  Fusion's own stores in that window lie only in its committed slot 0x0200-0x13FF (4,608 stores: no live-slot
+  write); the kernel's copy stores are exactly Aria's slot 0 (0x4A10-0x4E8B).
+- **Soft reset and Continue** (E): energy and missiles changed after the save; the chord: black, then the kernel's
+  screen (request "reset") the next frame, **no store**; the screen says SAVED AT A STATION, SAVES 1; Continue:
+  entry 0x7FFE, black only until the room is lit, Samus on the pad (x 672) in room 19 with the saved state.
+- **Death after the save** (F): energy changed, then 0: Fusion's death sequence, black, entry 0x7FFE, back on the pad
+  with the saved state.
+- **L2 and the other hero** (G): tube room, LEFT into the castle: Soma resumes the restored copy (gold 1111, poked at
+  C), gold changed to 2222, RIGHT back. The checkpoint is unchanged after every store of both crossings. Death in
+  Fusion: Aria's live slot is its committed copy again (not the 2222 copy); after Fusion's continue, a crossing finds
+  Soma with gold 1111, the checkpoint's.
+- **Every frame** of B, E and F after the hook is black until the next room is lit (the frame-by-frame screen class
+  and Fusion's game mode); no frame shows Fusion's title, erase menu, file select or game-over screen; the kernel has
+  an entry pending 1-3 frames after mode 8 appears.
+- **Ownership:** every store from a known writer into its own rows, byte-wide; every chip load from RAM (0 violations;
+  151,696 Fusion, 6,938 Aria, 1,280 kernel and 18,424 kernel-copy stores on vanilla). Kernel-copy stores per window:
+  B none, D exactly Aria's committed slot, E/F/G death exactly Fusion's live slot, Aria's live slot and the lock byte,
+  the crossings none.
+- **Torn writes:** each window replayed store by store with `save_checkpoint.torn_check`: D (6,014 stores) leaves the
+  old checkpoint after 4,766 of them and the new one after 1,248, never anything else; B, E, F, the crossings and the
+  G death (15,454-18,848 stores each, Fusion's start-up included) never change it; FILE 2's checkpoint never changes.
+
+**Power-cut window that remains for a Fusion save** (S2): with begin before Fusion's write, a cut anywhere from begin
+to the record write rolls back to the previous checkpoint, and from the record write on rolls forward
+(`m1-front-end.md` section 3); the replay above confirms it for the first save (nothing to back up). Not covered:
+the ending save (15.2), and Fusion's own non-slot rows (header copies, 0x7000 block), on which the checkpoint does
+not depend.
+
+**Mutations** (`AOF_TEST_MUTATE`, registered in `fusion_frontend.py`, each with its own `--out`; all VERIFIED to make
+`fusion-checkpoint` FAIL):
+
+| Mutation | Breaks | Result |
+|---|---|---|
+| `f-commit-off` | F4 site back to the base's bytes | FAIL (17 problems): no checkpoint, Fusion's save writes 0x0200-0x25FF (both slots), the screen says NOT SAVED YET, Continue and death enter the start arrival |
+| `f-death-off` | game-over word back | FAIL (23): non-black (white) frames after mode 8, no kernel entry: Fusion's game-over handler ran |
+| `f-softreset-off` | soft-reset word back | FAIL (4): the chord never reaches the kernel's screen |
+| `f-continue-off` | `fusion_continue` returns at once | FAIL (14): 0x7FFE leaves Fusion on its way to the title (the title backstop then shows the kernel's screen, lit), Samus never comes back |
+
+`make test OUT=build/fusion-fe TEST_OUT=build/fusion-fe/test` at the end of this stage, with the Aria track's
+work of the same moment in the tree: 93 unit tests OK, **52 emulator checks PASS** (including the Aria track's three
+new `aria-checkpoint*` checks, which run Fusion's new hooks in their linked images), 294 s wall. Without the change
+to `fusion-cold-boot` (15.9) it failed on the four mirrored jump-table words. VERIFIED.
+
+### 15.6 Measurements (emulator; `measurements` in the summaries; vanilla and MARS identical)
+
+| What | Frames |
+|---|---|
+| Station save: A on YES to the checkpoint recorded | **2** (stage 0, 1, 2 on consecutive frames; begin, write, verify and commit inside stage 2) |
+| Main-loop frames lost during the save | **1** (vanilla's save, measured under `f-commit-off`: 2, because it writes two slots) |
+| Continue: A on CONTINUE to the first lit frame | **16** |
+| Continue: A to Samus in play and out of Fusion's loading-a-save animation | 297; **moving under RIGHT at 305** (about 5.1 s; the animation is Fusion's own, the same as after its file select) |
+| Death: energy 0 to game mode 8 (Fusion's own death sequence) | 229 |
+| Death: mode 8 to the kernel entry / to the first lit frame | 1-3 / **18** |
+| Death: mode 8 to Samus moving | 307 (the same loading animation) |
+| System stack at its deepest during a save (poisoned 0x03007800-0x03007DFF, scratch run, both bases) | lowest word written 0x03007D04: 348 bytes below the stack top 0x03007E60 |
+
+**Fusion's death sequence ends on a white screen** (its own: the monochrome white fade). The next frame is black:
+the hook runs on the first main-loop pass after mode 8, and the kernel's quiesce turns the display black without
+forced blank. So the player sees Fusion's death, a cut from white to black, about 18 black frames, then the save room
+fading in. No fade from white to black was built (decision 15.8 item 3).
+
+### 15.7 Limits, open problems, and what was not run
+
+- **Ending:** left as it is (15.2): the ending save rewrites the committed copy outside a commit; the credits end at
+  the kernel's screen. Not run.
+- **Not run:** the ship save, the debug quick save, a failed escape, the SR388 collision, the credits, a native
+  reboot (`gRebootGame`), Fusion's file select or erase menu reached on a front-end image (no route to them was
+  found), a second save (with a backup of an older committed copy) and FILE 2 through a real Fusion save (the
+  kernel's own `save-checkpoint` covers both with the probe's save).
+- **The probe's hand-over** (a teleport between Fusion arrivals) is test-only: it does not write Fusion's live copy.
+  It is how the checks reach the save room; no player can do it.
+- **A save in a room whose pad lies far from any arrival** is ordinary Fusion; only room 19 was used.
+- **Continue's loading animation** takes about 5 s before Samus can move, as in vanilla's own continue. Shortening it
+  would be a change to Fusion, not asked for.
+- **Real hardware:** not run. Stack use (15.6) leaves at least 0x300 bytes before MARS's IWRAM data
+  (0x030079FF, `m1-mars-base.md` section 4); the hooks are entered and leave in the CPU state vanilla's code has there
+  (INFERRED from the disassembly).
+
+### 15.8 Decisions made here (for the lead)
+
+1. **Stage 0 of a station save no longer writes the backup slot** (15.3). Alternative: keep the write (begin after it,
+   as the contract allowed); cost: one more 4,608-byte write per save (a lost frame) of bytes nobody reads.
+2. **Soft reset and the backstops act only on front-end images**; the death and the save act on every image with the
+   save layer. Alternative: send test images' soft resets to `kernel_reset_entry` too (it does a power-on there);
+   cost: `fusion-save-resume` g, which proves the native file select's invalidation, would lose its route.
+3. **No fade from Fusion's white death screen to black** (a one-frame cut). Alternative: a 16-frame fade in the hook;
+   cost: a little code and 16 frames per death. The place for a kernel "continue" card is unchanged
+   (`m1-front-end.md` 1).
+4. **The save room arrival 0x0003 is permanent test data** in `crossings/fusion.json` (appended). Alternative: a
+   test-only define; cost: a second table format.
+5. **A committed copy that Fusion's own test refuses at Continue goes to the kernel's screen** (no restore loop).
+
+Nothing in the build argued against S1-S8 for Fusion.
+
+### 15.9 Contract for integration
+
+- A Fusion save point commits the checkpoint of the active file (made in Fusion, SAVED AT A STATION); it never
+  writes Fusion's live slot. Fusion's committed copy is written only by `fusion_quicksave` stage 2 (between begin and
+  commit), by the ending save (15.2), and by the kernel's copies.
+- Fusion handles entry 0x7FFE (load the committed copy, continue at the save), 1..N (arrivals, as section 14), 0
+  (title, test images) and nothing pending (front end: `kernel_reset_entry`).
+- Every Fusion death calls `kernel_restore_entry` (images with the save layer). Fusion's soft reset, title, erase
+  menu and file select call `kernel_reset_entry` (front-end images).
+- `crossings/fusion.json` arrival 0x0003 is test data; `crossings/README.md` (not this track's file) should list it.
+- Files: `src/fusion/{crossing.c,hooks.s,patches.json,symbols.txt}`, `crossings/fusion.json`,
+  `tools/emu_checks/fusion_frontend.py` (new), `tools/emu_checks/fusion_crossing.py` (`fusion-cold-boot` tolerates
+  exactly the four IWRAM words that copy the patched jump-table words: at frame 600 IWRAM 0x03000BE8 onwards mirrors
+  ROM 0x08000104 onwards, VERIFIED by comparing 130 words, so the patched words show through there; every other word
+  must still equal vanilla).
+
+### 15.10 Reproduce
+
+```sh
+make combined OUT=build/<x>                                                    # front-end image, unit 2,296 bytes
+python3 tools/test_emu.py --out build/<x>/test fusion-checkpoint fusion-checkpoint-mars
+AOF_TEST_MUTATE=f-death-off python3 tools/test_emu.py --out build/<x>/mut fusion-checkpoint   # watch it fail
+make test OUT=build/<x> TEST_OUT=build/<x>/test
+```

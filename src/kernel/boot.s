@@ -8,12 +8,16 @@
 @      the cold-boot save rule (below), then write that token and start its engine. For demos and tests.
 @   2. A valid pending token: start the engine it names (the token stays pending for that engine's entry hook).
 @      Nothing is done to the save chip: this continues a hand-over.
-@   3. Otherwise the cold-boot save rule, then the v0 selector: AOF_BOOT_KEY_MASK (SELECT) held starts Aria, else
-@      Fusion.
-@ The cold-boot save rule (decision D3, docs/design/m1-shared-save.md; only with AOF_SAVE_LAYER = 1): a power-on or a
-@ BIOS soft reset starts a NEW adventure. ksave_cold_boot (save.c) sets the kernel directory to active file 0 with
-@ every live copy invalid, creating or repairing the directory if needed; the games' own committed saves are not
-@ touched. A hand-over never comes through here: kernel_handover enters the target's crt0 directly.
+@   3. A front-end image (AOF_FRONT_END = 1: no cold-boot arrival, save layer on; the default image and the demos):
+@      the kernel's new/continue screen (kernel_front_entry, handover.s; front.c). Nothing is written to the save
+@      chip at power-on unless a commit was cut short by a power cut (then it is settled first).
+@   4. Otherwise (built with --boot-selector, or without the save layer; tests): the cold-boot save rule, then the v0
+@      selector: AOF_BOOT_KEY_MASK (SELECT) held starts Aria, else Fusion.
+@ The cold-boot save rule (decision D3, docs/design/m1-shared-save.md; only with AOF_SAVE_LAYER = 1; cases 1 and 4):
+@ a power-on or a BIOS soft reset starts a NEW adventure. ksave_cold_boot (save.c) settles an interrupted commit,
+@ then makes file 0 a new adventure (no checkpoint, nothing committed or live) with no live copy of file 1 valid,
+@ creating or repairing the directory if needed; the games' slots are not touched. A hand-over never comes through
+@ here: kernel_handover enters the target's crt0 directly.
 @ Each engine is entered at its own crt0, which sets its stacks, CPU mode and IRQ vector from scratch.
 @ At power-on the hardware is in its BIOS reset state, so no hand-over reset is needed here.
 
@@ -49,6 +53,10 @@ kernel_boot:
     ldr     r1, =0xFFFF
     cmp     r0, r1
     bne     kernel_enter_engine
+.if AOF_FRONT_END
+    mov     r0, #1                      @ KFRONT_POWER_ON
+    b       kernel_front_entry          @ quiesce (display black at once), then the screen; never returns
+.else
 .if AOF_SAVE_LAYER
     bl      ksave_boot
 .endif
@@ -59,6 +67,7 @@ kernel_boot:
     ldrne   r0, =fusion_crt0
     ldreq   r0, =aria_crt0
     bx      r0
+.endif
 .endif
 
 @ kernel_enter_engine: r0 = arrival id; bit 15 picks the engine. Jumps to that engine's crt0 (ARM, bit 0 clear).

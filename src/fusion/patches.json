@@ -83,6 +83,62 @@
       "to": "fusion_hook_checkload",
       "guard": {"len": 8, "sha1": "9044f8bc03c26cd2c4e9f95d449160822d047fa1"},
       "why": "Entry of Sram_CheckLoadSaveFile. When Fusion's own file select starts or continues a file, both engines' live copies of that adventure file are invalidated in the kernel directory (a new adventure); the game-over continue and the arrival's own call are left alone."
+    },
+    {
+      "name": "fusion-save-commit",
+      "at": "0x0807F3AC",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_quicksave",
+      "group": "save",
+      "guard": {"len": 8, "sha1": "52ca7e4539f5edcb5447274b3186e633ea437a98"},
+      "why": "F4 (m1-sram-findings.md 5.1). Entry of Sram_QuickSave(stage), the only save of a save station, the ship and the debug menu. Replaced whole by fusion_quicksave (crossing.c): the same four stages, except that stage 0 no longer writes the backup slot (it is the live copy) and stage 2 writes the committed copy (the main slot) between kernel_save_commit_begin and kernel_save_commit, verified, so the save is the adventure's checkpoint (lead's decision of 2026-11-11). r0 holds the stage; r1-r3 are free at a function entry; lr is the caller's return address, so the C routine returns straight to it. Left out with the save layer."
+    },
+    {
+      "name": "fusion-mode-game-over",
+      "at": "0x08000298",
+      "kind": "word",
+      "symbol": "fusion_hook_mode_game_over",
+      "add": -1,
+      "group": "save",
+      "guard": {"len": 4, "sha1": "93411e35908eb995294ed4b1b50ab3d7dae1e70d"},
+      "why": "AgbMain's jump-table word for GAME_MODE_GAME_OVER (8). Every death (energy 0, a failed escape, the SR388 collision) sets this mode after Fusion's own death sequence; the hook calls kernel_restore_entry instead of Fusion's game-over screen, so a death returns to the checkpoint (or the start arrival) with black only. Left out with the save layer. The entry is even, like vanilla's (Thumb 'mov pc, r0' dispatch at 0x08000264)."
+    },
+    {
+      "name": "fusion-mode-soft-reset",
+      "at": "0x08000280",
+      "kind": "word",
+      "symbol": "fusion_hook_mode_soft_reset",
+      "add": -1,
+      "guard": {"len": 4, "sha1": "84f85a6aebd9727544005532d5bf7e34b630a7ce"},
+      "why": "AgbMain's jump-table word for GAME_MODE_SOFT_RESET (2): the soft-reset chord, the game-over 'quit' and the end of the credits. On a front-end image (AOF_FRONT_END) the hook calls kernel_reset_entry (the kernel's screen); otherwise vanilla case 2 (Fusion's SoftReset, then its title), which the test images keep."
+    },
+    {
+      "name": "fusion-mode-title",
+      "at": "0x08000278",
+      "kind": "word",
+      "symbol": "fusion_hook_mode_title",
+      "add": -1,
+      "guard": {"len": 4, "sha1": "45990c8813907ee07b297a5fcb7357bb6531173c"},
+      "why": "AgbMain's jump-table word for GAME_MODE_TITLE (0). Backstop on a front-end image: any route into Fusion's title that nobody closed goes to kernel_reset_entry. Vanilla otherwise."
+    },
+    {
+      "name": "fusion-mode-erase-sram",
+      "at": "0x08000290",
+      "kind": "word",
+      "symbol": "fusion_hook_mode_erase_sram",
+      "add": -1,
+      "guard": {"len": 4, "sha1": "ebce9aab73adb1269cfb195b793d0d4daf59fc24"},
+      "why": "AgbMain's jump-table word for GAME_MODE_ERASE_SRAM_MENU (6). Backstop on a front-end image: Fusion's erase-all-saves menu goes to kernel_reset_entry. Vanilla otherwise."
+    },
+    {
+      "name": "fusion-mode-file-select",
+      "at": "0x08000294",
+      "kind": "word",
+      "symbol": "fusion_hook_mode_file_select",
+      "add": -1,
+      "guard": {"len": 4, "sha1": "5c26744d10bd07fd06e7452f4d4108611fb1dd7d"},
+      "why": "AgbMain's jump-table word for GAME_MODE_FILE_SELECT_OR_INTRO (7). Backstop on a front-end image: Fusion's file select (and its erase, copy and new-file intro) goes to kernel_reset_entry. Vanilla otherwise."
     }
   ]
 }

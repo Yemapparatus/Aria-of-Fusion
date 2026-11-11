@@ -18,6 +18,7 @@
  *   keys K                         hold keys K (A,B,SELECT,START,RIGHT,LEFT,UP,DOWN,R,L joined by '+'; none)
  *   press K HOLD RELEASE           hold K for HOLD frames, then nothing for RELEASE frames
  *   read ADDR BITS                 {"value":V}
+ *   mem ADDR LEN PATH              write LEN bytes of the bus from ADDR to PATH (byte reads, not traced)
  *   write ADDR BITS VALUE          bus write (not traced)
  *   until MAXF ADDR BITS OP VALUE  run until [ADDR] OP VALUE (== != < <= > >= & !&), at most MAXF frames
  *   sram pattern SEED              fill all 32 KiB with the position-dependent pattern (tools/sram_trace.py)
@@ -516,6 +517,15 @@ int main(int argc, char** argv) {
 			reply("");
 		} else if (!strcmp(c, "read") && ac >= 3) {
 			reply("\"value\":%u", rd((uint32_t) strtoul(av[1], NULL, 0), atoi(av[2])));
+		} else if (!strcmp(c, "mem") && ac >= 4) {
+			uint32_t a = (uint32_t) strtoul(av[1], NULL, 0), n = (uint32_t) strtoul(av[2], NULL, 0);
+			FILE* f = fopen(rest(raw, 3), "wb");
+			uint32_t put = 0;
+			if (f) {
+				for (; put < n; ++put) fputc((int) rd(a + put, 8), f);
+				fclose(f);
+			}
+			reply("\"bytes\":%u", put);
 		} else if (!strcmp(c, "write") && ac >= 4) {
 			wr((uint32_t) strtoul(av[1], NULL, 0), atoi(av[2]), (uint32_t) strtoul(av[3], NULL, 0));
 			reply("");
@@ -586,6 +596,46 @@ int main(int argc, char** argv) {
 		} else if (!strcmp(c, "shot") && ac >= 2) {
 			writeBmp(rest(raw, 1));
 			reply("");
+		} else if (!strcmp(c, "frames") && ac >= 3) {
+			/* frames N ADDR:BITS[,ADDR:BITS...]|- [ADDR BITS OP VALUE]: run up to N frames one at a time. After each
+			 * frame, one row: the frame number, the number of pixels of that frame that are not black (#000000), the
+			 * number that are white (#FFFFFF), then the value at each address. Stops after the first frame at which
+			 * the optional condition holds. Lets a check watch every frame without a round trip per frame. */
+			uint32_t n = (uint32_t) strtoul(av[1], NULL, 0), wa[24];
+			int wb[24], nw = 0;
+			if (strcmp(av[2], "-")) {
+				char buf[512];
+				snprintf(buf, sizeof(buf), "%s", av[2]);
+				for (char* p = buf; p && *p && nw < 24;) {
+					char* comma = strchr(p, ',');
+					if (comma) *comma = 0;
+					char* colon = strchr(p, ':');
+					wa[nw] = (uint32_t) strtoul(p, NULL, 0);
+					wb[nw++] = colon ? atoi(colon + 1) : 32;
+					p = comma ? comma + 1 : NULL;
+				}
+			}
+			int stop = ac >= 7;
+			uint32_t sa = stop ? (uint32_t) strtoul(av[3], NULL, 0) : 0, sv = stop ? (uint32_t) strtoul(av[6], NULL, 0) : 0;
+			int sb = stop ? atoi(av[4]) : 32, met = 0;
+			printf("{\"frame\":%u,\"rows\":[", frame);
+			for (uint32_t i = 0; i < n && !met; ++i) {
+				runFrames(1);
+				uint32_t lit = 0, white = 0;
+				for (unsigned y = 0; y < vh; ++y) {
+					for (unsigned x = 0; x < vw; ++x) {
+						uint32_t px = (uint32_t) video[y * 256 + x] & 0xFFFFFF;
+						lit += px != 0;
+						white += px == 0xFFFFFF;
+					}
+				}
+				printf("%s[%u,%u,%u", i ? "," : "", frame, lit, white);
+				for (int k = 0; k < nw; ++k) printf(",%u", rd(wa[k], wb[k]));
+				printf("]");
+				met = stop && cond(rd(sa, sb), av[5], sv);
+			}
+			printf("],\"met\":%s,\"end\":%u}\n", met ? "true" : "false", frame);
+			fflush(stdout);
 		} else {
 			reply("\"error\":\"unknown command\"");
 		}

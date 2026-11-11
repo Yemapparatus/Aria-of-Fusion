@@ -1,0 +1,49 @@
+/* kernel_front.h - declarations shared inside the kernel unit by save.c, front.c and font.c (not an API for the
+ * engine units: that is include/kernel.h). docs/design/m1-front-end.md. */
+#ifndef AOF_KERNEL_FRONT_H
+#define AOF_KERNEL_FRONT_H
+
+#include "kernel.h"
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+
+/* What kernel_front_entry (handover.s) was asked to do. */
+#define KFRONT_POWER_ON 1u   /* power-on or BIOS soft reset into kernel_boot (front-end image) */
+#define KFRONT_RESET 2u      /* kernel_reset_entry: back to the screen */
+#define KFRONT_RESTORE 3u    /* kernel_restore_entry: restore the checkpoint and enter (death) */
+
+/* The front end's RAM. No engine is alive while it runs, so it takes the top 4 KiB of EWRAM: its state and map
+ * buffer at the bottom, its stack (System mode, set by kernel_front_entry) growing down from the top. kernel_launch
+ * zeroes the whole area before the hand-over. Tests read the state block (tools/emu_checks/frontend_*.py). */
+#define KFRONT_RAM 0x0203F000u
+#define KFRONT_RAM_END 0x02040000u
+#define KFRONT_MAGIC 0x4E52464Bu    /* "KFRN" */
+
+/* The font: tile n is character 32 + n. */
+#define KFONT_FIRST 32u
+#define KFONT_GLYPHS 64u
+extern const char kfont_rows[KFONT_GLYPHS][7][6];
+extern const u16 kfront_palette[4];      /* font.c */
+extern const u8 kfront_confirm_default;  /* font.c */
+
+/* save.c: the front end's view of the directory (docs/design/m1-front-end.md, "The directory"). */
+struct ksave_view {
+    u8 flags;       /* KERNEL_FILE_* */
+    u8 committed;   /* bit (1 << engine) */
+    u8 live;        /* bit (1 << engine) */
+    u8 pad;
+    u16 saves;      /* checkpoints made in this adventure */
+};
+u32 ksave_view(u32 file, struct ksave_view *v);   /* returns the directory state bits (kernel_save_dir_state) */
+void ksave_recover(void);                         /* finish or undo a commit a power cut interrupted */
+u32 ksave_continue(u32 file);                     /* restore the file's checkpoint; returns the entry id */
+u32 ksave_new(u32 file);                          /* reset the file to a new adventure; returns the start arrival */
+void ksave_erase(u32 file);                       /* reset the file to empty */
+
+/* handover.s / front_core.s */
+void kernel_launch(u32 entry) __attribute__((noreturn, long_call));
+void kfront_wait_vblank(void);
+
+#endif

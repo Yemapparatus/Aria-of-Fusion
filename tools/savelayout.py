@@ -7,7 +7,9 @@ Library use:
     S.owner(0x4A10)                -> "aria"
     S.ranges("fusion")             -> [(0x0000, 0x0100), (0x0200, 0x4A00), ...]   merged, half-open
     S.aria_to_chip(0x0010)         -> 0x4A10   (None for an Aria offset outside its window)
-    S.parse_directory(chip_bytes)  -> the record the kernel would use, or None
+    S.parse_directory(chip_bytes)  -> (chosen record or None, primary or None, backup or None)
+    S.recover(chip_bytes)          -> the chip after the kernel's power-on recovery of an interrupted commit
+    S.checkpoint(chip_bytes, f)    -> what file f's checkpoint is (record fields and the committed bytes)
 
 Command line:
     python3 tools/savelayout.py show            # the row table
@@ -15,7 +17,8 @@ Command line:
 
 The build turns this section into aof_save_layout.h and aof_save_layout.inc (header()) for the kernel unit. The
 directory format here and in src/kernel/save.c must agree; tools/tests/test_save.py checks the Python side and the
-emulator check save-directory checks the kernel against it.
+emulator checks save-directory and save-checkpoint check the kernel against it. The record is format 2 (layout
+version 2; docs/design/m1-front-end.md, "The directory"); a version-1 record (yesterday's images) is not valid.
 """
 import json
 import os
@@ -26,11 +29,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import layout  # noqa: E402
 
 OWNERS = ("fusion", "aria", "kernel", "unused")
-# Directory record (docs/design/m1-shared-save.md section 3). Little-endian.
-REC_FMT = "<IHHIBBHBB10sI"           # magic, version, size, seq, active, files, reserved, live0, live1, reserved, sum
+ENGINES = ("fusion", "aria")          # engine index 0, 1 (bit 1 << engine in the per-file bytes)
+# Directory record, format 2 (docs/design/m1-front-end.md, "The directory"). Little-endian.
+#   magic, version, size, seq, active, files, pending, reserved0, live[2], flags[2], committed[2], reserved1,
+#   saves[2], sum
+REC_FMT = "<IHHIBBBBBBBBBBHHHI"
 REC_SIZE = struct.calcsize(REC_FMT)   # 32
 SUM_SALT = 0x5AA5C33C
-LIVE_FUSION, LIVE_ARIA = 1, 2         # bit (1 << engine) of a file's live flags
+LIVE_FUSION, LIVE_ARIA = 1, 2         # bit (1 << engine) of a file's live and committed bytes
+FILE_ADVENTURE, FILE_CHECKPOINT, FILE_CK_ARIA = 1, 2, 4   # a file's flags byte
+PENDING_ROLLBACK, PENDING_FORWARD = 1, 2                  # pending byte: phase in bits 0-1, file bit 2, engine bit 3
+
+
+def pending_byte(phase, file, engine):
+    return phase | (file << 2) | (engine << 3)
+
+
+def pending_parts(p):
+    """(phase, file, engine) of a pending byte; phase 0 = nothing pending."""
+    return p & 3, (p >> 2) & 1, (p >> 3) & 1
 
 
 def _int(v):
@@ -51,6 +68,11 @@ class SaveLayout:
         self.aria_base = _int(w["base"])
         self.aria_mapped = [(_int(a), _int(b)) for a, b in w["mapped"]]
         self.rows = [dict(r, start=_int(r["start"]), end=_int(r["end"])) for r in data["rows"]]
+        sl = data["slots"]
+        self.slot_size = {e: _int(sl[e]["size"]) for e in ENGINES}
+        self.committed_slots = {e: [_int(x) for x in sl[e]["committed"]] for e in ENGINES}
+        self.live_slots = {e: [_int(x) for x in sl[e]["live"]] for e in ENGINES}
+        self.aria_lock = _int(sl["aria"]["lock_byte"])
         self.check()
 
     def check(self):
@@ -75,6 +97,19 @@ class SaveLayout:
         aria_rows = sum(r["end"] - r["start"] for r in self.rows if r["owner"] == "aria")
         if aria_rows != sum(b - a for a, b in self.aria_mapped):
             raise ValueError("every Aria row must be reachable through the Aria window")
+        for e in ENGINES:
+            slots = self.committed_slots[e] + self.live_slots[e]
+            if len(self.committed_slots[e]) != self.files or len(self.live_slots[e]) != self.files:
+                raise ValueError("slots.%s: one committed and one live slot per file" % e)
+            for a in slots:
+                for o in (a, a + self.slot_size[e] - 1):
+                    if self.owner(o) != e:
+                        raise ValueError("slots.%s: slot at 0x%04X is not inside %s's rows" % (e, a, e))
+            spans = sorted((a, a + self.slot_size[e]) for a in slots)
+            if any(spans[i][1] > spans[i + 1][0] for i in range(len(spans) - 1)):
+                raise ValueError("slots.%s: slots overlap" % e)
+        if self.aria_lock != self.committed_slots["aria"][0]:
+            raise ValueError("slots.aria.lock_byte must be the first byte of file 1's committed slot (Aria offset 0x10)")
 
     def owner(self, off):
         for r in self.rows:
@@ -100,6 +135,21 @@ class SaveLayout:
                 out.append((r["start"], r["end"]))
         return out
 
+    def slot(self, engine, file, live):
+        """(chip offset, size) of an engine's committed or live copy of a file; engine is 0/1 or a name."""
+        e = ENGINES[engine] if isinstance(engine, int) else engine
+        return (self.live_slots if live else self.committed_slots)[e][file], self.slot_size[e]
+
+    def copy_targets(self):
+        """Chip offsets a kernel-copy store may land on: every slot of both games (and Aria's lock byte, which is
+        the first byte of file 1's committed slot)."""
+        out = set()
+        for e in ENGINES:
+            for a in self.committed_slots[e] + self.live_slots[e]:
+                out.update(range(a, a + self.slot_size[e]))
+        out.add(self.aria_lock)
+        return out
+
     def aria_to_chip(self, o):
         for a, b in self.aria_mapped:
             if a <= o < b:
@@ -108,21 +158,25 @@ class SaveLayout:
 
     # ---------------------------------------------------------------- the directory record
 
-    def pack_directory(self, seq, active=0, live=(0, 0)):
-        body = struct.pack(REC_FMT, self.dir_magic, self.version, REC_SIZE, seq & 0xFFFFFFFF, active, self.files, 0,
-                           live[0], live[1], bytes(10), 0)
+    def pack_directory(self, seq, active=0, live=(0, 0), flags=(0, 0), committed=(0, 0), saves=(0, 0), pending=0):
+        body = struct.pack(REC_FMT, self.dir_magic, self.version, REC_SIZE, seq & 0xFFFFFFFF, active, self.files,
+                           pending, 0, live[0], live[1], flags[0], flags[1], committed[0], committed[1], 0,
+                           saves[0], saves[1], 0)
         return body[:-4] + struct.pack("<I", checksum(body))
 
     def unpack_directory(self, rec):
-        """A dict for a valid record, or None (wrong magic, version, size, file count or checksum)."""
+        """A dict for a valid record, or None (wrong magic, version, size, file count or checksum).
+        Keys: seq, active, live [2], flags [2], committed [2], saves [2], pending."""
         if len(rec) < REC_SIZE:
             return None
         rec = bytes(rec[:REC_SIZE])
-        magic, ver, size, seq, active, files, _, l0, l1, _, s = struct.unpack(REC_FMT, rec)
+        (magic, ver, size, seq, active, files, pending, _, l0, l1, f0, f1, c0, c1, _, s0, s1,
+         s) = struct.unpack(REC_FMT, rec)
         if (magic != self.dir_magic or ver != self.version or size != REC_SIZE or files != self.files
                 or active >= self.files or s != checksum(rec)):
             return None
-        return {"seq": seq, "active": active, "live": [l0, l1]}
+        return {"seq": seq, "active": active, "live": [l0, l1], "flags": [f0, f1], "committed": [c0, c1],
+                "saves": [s0, s1], "pending": pending}
 
     def parse_directory(self, chip):
         """(chosen record or None, primary or None, backup or None). The kernel uses the valid copy with the higher
@@ -135,6 +189,74 @@ class SaveLayout:
             best = p or b
         return best, p, b
 
+    # ---------------------------------------------------------------- the kernel's commit and recovery, as a model
+
+    def copy_slot(self, chip, engine, file, to_live):
+        """What the kernel's slot copy (src/kernel/save.c copy_slot) leaves on `chip` (a bytearray): engine's
+        committed copy of `file` to its live copy (to_live) or back. For Aria, the lock bit of the destination slot
+        in the lock byte is set and cleared around the copy, and the first byte copied is the source's first byte as
+        it was before the lock, exactly as Aria's own load-then-save of that slot would leave them."""
+        src, n = self.slot(engine, file, not to_live)
+        dst, _ = self.slot(engine, file, to_live)
+        first = chip[src]
+        if ENGINES[engine] == "aria":
+            dslot = (dst - self.aria_lock) // n
+            chip[self.aria_lock] |= 1 << dslot
+        chip[dst] = first
+        chip[dst + 1:dst + n] = chip[src + 1:src + n]
+        if ENGINES[engine] == "aria":
+            chip[self.aria_lock] &= ~(1 << dslot) & 0xFF
+        return chip
+
+    def recover(self, chip):
+        """The chip after the kernel's recovery (src/kernel/save.c ksave_recover) of an interrupted commit: a
+        pending roll-back copies the saving engine's live copy (its backup of the old committed copy) back over its
+        committed copy; a pending roll-forward copies the other engine's live copy over its committed copy; then the
+        record is written again without the pending mark (sequence + 1, the other copy first). Returns a new
+        bytearray; a chip with no valid record or nothing pending is returned unchanged."""
+        chip = bytearray(chip)
+        best, p, b = self.parse_directory(chip)
+        if not best or not best["pending"]:
+            return chip
+        phase, f, x = pending_parts(best["pending"])
+        if phase == PENDING_ROLLBACK and best["committed"][f] & (1 << x):
+            self.copy_slot(chip, x, f, False)
+        elif phase == PENDING_FORWARD and best["committed"][f] & (1 << (1 - x)):
+            self.copy_slot(chip, 1 - x, f, False)
+        self.write_directory(chip, dict(best, pending=0), from_backup=bool(b and (not p or seq_newer(b["seq"], p["seq"]))),
+                             primary_ok=p is not None, backup_ok=b is not None)
+        return chip
+
+    def write_directory(self, chip, rec, from_backup, primary_ok, backup_ok):
+        """dir_put: sequence + 1, the copy not in use first (both in order when neither was valid)."""
+        new = self.pack_directory(rec["seq"] + 1, rec["active"], rec["live"], rec["flags"], rec["committed"],
+                                  rec["saves"], rec["pending"])
+        first, second = (self.dir_primary, self.dir_backup) if from_backup else (self.dir_backup, self.dir_primary)
+        if not (primary_ok or backup_ok):
+            first, second = self.dir_primary, self.dir_backup
+        for o in (first, second):
+            chip[o:o + REC_SIZE] = new
+        return chip
+
+    def checkpoint(self, chip, f, mask_lock_bits=True):
+        """File f's checkpoint as a power-on would use it, after recovery: (flags, committed bits, saves, and the
+        bytes of every committed copy the record names), or None without a valid record. With mask_lock_bits, the
+        lock bits of the other Aria slots (bits 1-3 of the lock byte, which is also the first byte of file 1's Aria
+        committed copy) are ignored: Aria's own slot writes set and clear them there."""
+        chip = self.recover(chip)
+        best = self.parse_directory(chip)[0]
+        if not best:
+            return None
+        out = {"flags": best["flags"][f], "committed": best["committed"][f], "saves": best["saves"][f], "bytes": {}}
+        for e in range(2):
+            if best["committed"][f] & (1 << e):
+                a, n = self.slot(e, f, False)
+                data = bytearray(chip[a:a + n])
+                if mask_lock_bits and a == self.aria_lock:
+                    data[0] &= 0xF1
+                out["bytes"][ENGINES[e]] = bytes(data)
+        return out
+
     # ---------------------------------------------------------------- generated header for the kernel
 
     def header(self, asm=False):
@@ -143,6 +265,12 @@ class SaveLayout:
                 ("AOF_SAVE_DIR_PRIMARY", self.dir_primary), ("AOF_SAVE_DIR_BACKUP", self.dir_backup),
                 ("AOF_SAVE_DIR_SIZE", REC_SIZE), ("AOF_SAVE_DIR_MAGIC", self.dir_magic),
                 ("AOF_SAVE_DIR_SUM_SALT", SUM_SALT), ("AOF_SAVE_ARIA_BASE", self.aria_base)]
+        for e, tag in (("fusion", "FUSION"), ("aria", "ARIA")):
+            for f in range(self.files):
+                defs.append(("AOF_SAVE_%s_COMMITTED_%d" % (tag, f), self.committed_slots[e][f]))
+                defs.append(("AOF_SAVE_%s_LIVE_%d" % (tag, f), self.live_slots[e][f]))
+            defs.append(("AOF_SAVE_%s_SLOT_SIZE" % tag, self.slot_size[e]))
+        defs.append(("AOF_SAVE_ARIA_LOCK", self.aria_lock))
         fus = self.ranges("fusion")
         defs.append(("AOF_SAVE_FUSION_RANGES", len(fus)))
         defs.append(("AOF_SAVE_ARIA_RANGES", len(self.aria_mapped)))

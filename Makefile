@@ -5,15 +5,16 @@
 #   make verify-roms   check both ROMs by size and SHA-1
 #   make aria-reloc    relocate Aria by ARIA_DELTA (build/aria/)
 #   make combined      build the 32 MiB combined image (default build/combined.gba; see the variables below)
-#   make demo          the lead's demo: build/demo/aria-of-fusion-demo.gba (both hook units, power-on straight into
-#                      Sector 1's west tube room; steps at the top of docs/design/m1-crossing-prototype.md)
+#   make demo          the lead's demo: build/demo/aria-of-fusion-demo.gba (both hook units; power-on shows the kernel's
+#                      new/continue screen, New starts in Sector 1's west tube room; docs/design/m1-front-end.md and
+#                      docs/design/m1-crossing-prototype.md)
 #   make demo-mars     the same demo on MARS's base patch: build/demo/aria-of-fusion-demo-mars.gba (needs the local
 #                      MARS patch, MARS_BASE_PATCH; docs/design/m1-mars-base.md)
 #   make fusion-bases  list the Fusion bases and whether each can be built here
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
-#   make test          unit tests, then the emulator checks (rebuilds `combined` first; about 3.5 minutes; the
-#                      mars-* checks are skipped, not failed, without the local MARS patch)
+#   make test          unit tests, then the emulator checks (rebuilds `combined` first; about 5 minutes; the
+#                      MARS checks are skipped, not failed, without the local MARS patch)
 #   make test-unit     unit tests only (no ROMs or external tools needed)
 #   make test-emu      emulator checks only (CHECKS="name ..." to run some; TEST_OUT=build/<x> for your own folder)
 #   make clean         remove the outputs of these targets (spike outputs in build/ are left alone)
@@ -21,18 +22,26 @@
 # Variables for `make combined` (a variant per engine track: make combined UNITS=fusion OUT=build/fusion-track):
 #   UNITS     hook units to apply: all (default), none, fusion, aria
 #   OUT       output folder under build/ (default build)
-#   ARRIVAL   cold-boot arrival, e.g. aria:0, fusion:1 or aria:dance-hall-03-23 (default: none)
+#   ARRIVAL   cold-boot arrival, e.g. aria:0, fusion:1 or aria:dance-hall-03-23 (default: none). A test option: the
+#             image then bypasses the screen and every power-on is a new adventure (rule D3)
+#   START     start arrival of a new adventure (default: layout.json front_end.start_arrival, fusion:s1-west-tube)
+#   SELECTOR  1: no screen; power-on runs the v0 selector (SELECT starts Aria) and rule D3 (default 0)
 #   TESTHOOKS test-only units, e.g. fusion-to-aria (default: none)
 #   SAVE_LAYER 1 (default): the kernel's save layer (docs/design/m1-shared-save.md); 0 leaves it out
 #   BASE      the Fusion base: vanilla (default) or mars (MARS's base patch; docs/design/m1-mars-base.md)
+#   LINKS     the links file (default crossings/links.json; the demos use crossings/links-demo.json)
 
 PYTHON ?= python3
 UNITS ?= all
 OUT ?= build
 ARRIVAL ?=
+START ?=
+SELECTOR ?= 0
 TESTHOOKS ?=
 SAVE_LAYER ?= 1
 BASE ?= vanilla
+LINKS ?=
+DEMO_LINKS = crossings/links-demo.json
 CHECKS ?=
 TEST_OUT ?= build/test
 
@@ -53,28 +62,31 @@ aria-reloc:
 combined: aria-reloc
 	$(PYTHON) tools/build_combined.py --units $(UNITS) --out-dir $(OUT) \
 		$(if $(ARRIVAL),--cold-boot-arrival $(ARRIVAL)) $(if $(TESTHOOKS),--test-hooks $(TESTHOOKS)) \
-		$(if $(filter 0,$(SAVE_LAYER)),--no-save-layer) $(if $(filter-out vanilla,$(BASE)),--fusion-base $(BASE))
+		$(if $(filter 0,$(SAVE_LAYER)),--no-save-layer) $(if $(filter-out vanilla,$(BASE)),--fusion-base $(BASE)) \
+		$(if $(START),--start-arrival $(START)) $(if $(filter 1,$(SELECTOR)),--boot-selector) \
+		$(if $(LINKS),--links $(LINKS))
 
-# The demo arrival must stay the one the integration checks test (DEMO_ARRIVAL in
-# tools/emu_checks/crossing_roundtrip.py, used by crossing-roundtrip-fusion, crossing-held-keys, crossing-progress and
-# crossing-native-save), so they cover exactly this image: compare the SHA-1 printed here with `image_sha1` in
-# build/test/crossing-progress/summary.json.
+# The demo powers on to the kernel's new/continue screen; New begins at fusion:s1-west-tube (layout.json
+# front_end.start_arrival). Its links are crossings/links-demo.json: the lead's pair plus a way to the Dance Hall save
+# statue (03-23's left door -> 03-20 beside the save room 03-21; the save room's door -> Samus). It is byte for byte the
+# image the adventure checks test (variant adventure-demo): compare the SHA-1 printed here with `image_sha1` in
+# build/test/adventure/summary.json. frontend-screen and the crossing checks test the default links (no way to a
+# statue), with the screen or with the cold-boot arrival fusion:s1-west-tube.
 demo: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --out-dir build/demo --cold-boot-arrival fusion:s1-west-tube
+	$(PYTHON) tools/build_combined.py --units all --links $(DEMO_LINKS) --out-dir build/demo
 	cp build/demo/combined.gba build/demo/aria-of-fusion-demo.gba
 	@$(PYTHON) -c "import hashlib; print('demo image: build/demo/aria-of-fusion-demo.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo.gba', 'rb').read()).hexdigest())"
-	@echo "how to play it: docs/design/m1-crossing-prototype.md, A.1 (it starts a NEW adventure at every power-on)"
+	@echo "how to play it: docs/design/m1-crossing-prototype.md, part A"
 
-# The MARS demo: the image mars-roundtrip, mars-arrival, mars-held-keys and mars-station test (variant
-# xing-start-fusion-mars, the same options), byte for byte: compare the SHA-1 printed here with `image_sha1` in
-# build/test/mars-roundtrip/summary.json.
+# The MARS demo: the same on MARS's base patch and the same links; byte for byte the image adventure-mars tests
+# (variant adventure-demo-mars): compare with `image_sha1` in build/test/adventure-mars/summary.json. The mars-* checks
+# test the MARS build with the default links and the cold-boot arrival instead (variant xing-start-fusion-mars).
 demo-mars: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --fusion-base mars --out-dir build/demo-mars \
-		--cold-boot-arrival fusion:s1-west-tube
+	$(PYTHON) tools/build_combined.py --units all --links $(DEMO_LINKS) --fusion-base mars --out-dir build/demo-mars
 	mkdir -p build/demo
 	cp build/demo-mars/combined.gba build/demo/aria-of-fusion-demo-mars.gba
 	@$(PYTHON) -c "import hashlib; print('MARS demo image: build/demo/aria-of-fusion-demo-mars.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo-mars.gba', 'rb').read()).hexdigest())"
-	@echo "how to play it: docs/design/m1-mars-base.md, section 10 (it starts a NEW adventure at every power-on)"
+	@echo "how to play it: docs/design/m1-crossing-prototype.md, part A, and docs/design/m1-mars-base.md, section 10"
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list

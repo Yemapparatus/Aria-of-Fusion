@@ -429,6 +429,17 @@ behaviour (AD-42).
 
 ### 4.2 Death and reload
 
+> **As built, 2026-11-11 (this note outranks the text below it).** Built and proven in the emulator; the record is
+> `m1-front-end.md`. A save at a statue or a station is a commit: the saving engine wraps its own write between the
+> kernel's begin and commit calls (Fusion at `Sram_QuickSave`, 0x0807F3AC; Aria at `SaveData_SaveSlotToSram`,
+> 0x08013620), the kernel makes the other engine's committed copy equal to its live copy, and the directory is
+> written last, with a journal so a power cut leaves the old save or the new one. A death runs the engine's own
+> death sequence and then goes to the kernel's restore entry (Fusion's game mode 8; Aria's game mode 5 before GAME
+> OVER is drawn), which makes both live copies equal to the committed ones and continues the engine the save was
+> made in, at the save point. There is no "continue" card. Dying before the first save starts the adventure again.
+> There is no shared block yet, so "item bits roll back with the items" holds only as far as each game's own save
+> holds them.
+
 The kernel copies committed to live for both worlds and the shared block, then enters the engine named in the
 committed shared block, which may be the other engine, through steps 5-10. Item location bits roll back with the items,
 so nothing can be both kept and collectable again.
@@ -514,6 +525,14 @@ superseded in the preamble (`loops/duo.md` in full; the two-body parts of `gamep
 `feasibility-character-swap.md`). If the lead asks for them later, start from `feasibility-character-swap.md` section 5.
 
 ### 4.5 Front end and exits from play
+
+> **As built, 2026-11-11 (this note outranks the text below it).** The kernel's new/continue screen exists
+> (`m1-front-end.md`): two files with New, Continue and Erase, drawn by kernel code with the project's own font; no
+> seed hash or build version on it yet. On images with the screen, Fusion's soft reset, title, erase menu and file
+> select, and Aria's Konami logo, title and file select, go to the kernel's reset entry; Aria's soft reset reaches
+> the screen through the BIOS as designed (VERIFIED in the emulator, also with the chord held). Deaths are as in the
+> 4.2 note. Aria's SLEEP menu item is refused with the game's own message. **Not built:** the endings (untouched and
+> untested), the goal plumbing of item 3, and anything for MARS's own "warp to start".
 
 The directives forbid a title screen, logo, save or load prompt or menu at a crossing, and the save design assumes one
 adventure owns the whole of SRAM. Both are broken if the player can reach either game's native title or file select:

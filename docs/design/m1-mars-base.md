@@ -351,7 +351,8 @@ reached only through the existing save layer. INFERRED. MARS itself is played on
 ## 14. Not done, open problems
 
 1. **The station is not open from the tube room with the defaults** (section 9); two further rooms were not reached.
-2. **Game over after a crossing re-crosses into the castle** on MARS (section 5.5).
+2. **Game over after a crossing re-crosses into the castle** on MARS (section 5.5). *Superseded (section 17): a
+   death now goes to the kernel's restore.*
 3. Station saves and MARS's other menus with live copies: not run. Warp to start was run once by the verifier
    (section 5.5); there is no check for it.
 4. The `fusion-*` track checks, `crossing-native-save`, `save-survival`, `save-directory` and the Aria-start round
@@ -393,3 +394,34 @@ make demo-mars                       # the MARS demo
 python3 tools/test_emu.py mars-build mars-arrival mars-roundtrip mars-held-keys mars-progress mars-ownership mars-station
 python3 tools/spikes/mars-base/scout.py   # sites, symbols and whole functions under MARS (build/mars-base/)
 ```
+
+## 17. The front end on MARS (2026-11-11, stage 2 of "save points, two files, and the front end")
+
+The Fusion track's front-end work (`m1-fusion-track.md` section 15) is shared code: the same patches, hooks and C
+apply on both bases, with the same guards. VERIFIED (byte comparison of the vanilla and MARS-patched ROMs): MARS
+changes none of the bytes at the new sites (`Sram_QuickSave` 0x0807F3AC and its 164 bytes; AgbMain's jump-table words
+0x08000278-0x080002B3; `WriteMostRecentFileToSram` 0x08000D08; `SoftReset` 0x080008EC). Inside AgbMain MARS changes
+only the call at 0x08000634 in the game-over case (its `ReloadFromGameOver`, `start-location.s`), which the death
+hook never reaches.
+
+| Front-end piece | On MARS | How shown |
+|---|---|---|
+| Power-on to the kernel's screen, New, the crossing, the `mars-*` checks | unchanged, all passing | `make test` |
+| Station save = checkpoint (F4) | works as on vanilla: committed slot written between begin and commit, Aria rolled forward | `fusion-checkpoint-mars` D |
+| Death -> kernel restore | works; **section 5.5's "game over re-crosses into the castle" is gone**: MARS's game-over reload is never reached | `fusion-checkpoint-mars` B, F, G |
+| Soft reset -> the kernel's screen; Continue (entry 0x7FFE) | works; a MARS file loads through `Sram_CheckLoadSaveFile` (unchanged by MARS) and RoomReset's loaded-file branch, which does not pass MARS's `SetSamusExitPos` (MARS address 0x0808E6D4), so Samus is on the save pad, not at MARS's start location | `fusion-checkpoint-mars` E |
+| Frame counts | identical to vanilla (15.6) | both summaries |
+
+What MARS still does differently (not changed; small and recorded):
+- **Warp to start** (pause screen, L; MARS `start-warp.s`, `@ReloadAtStart`): writes MARS's start location into the
+  EWRAM main copy of the file in use and reloads it through `Sram_ChecLoadSaveFileWithBlank` (0x08080968). It stores
+  nothing to Fusion's slots (section 5.5: only Fusion's own 0x7000 block, as any first room) and does not touch the
+  checkpoint or the directory: it is a Fusion-only teleport with the state of that EWRAM copy. After a station save
+  that copy is the saved state, so the warp can carry Samus back to an earlier Fusion state than the one she had,
+  while Soma's live copy stays as it is. INFERRED from the source; not run in this stage. Closing it would need a
+  hook in MARS's code (a MARS address); left for the lead, since the warp is a MARS feature a seed may want.
+- **MARS's game-over reload** (`Sram_RestoreBackupSaveFileAfterReload` at 0x0807FB48, MARS address of the routine
+  replacing vanilla's) is dead code now.
+- Nothing else of MARS writes the chip (section 5.4, unchanged).
+
+Section 14 items 2 and 3 are superseded: game over goes to the checkpoint; station saves are checkpoints and were run.

@@ -33,6 +33,12 @@
  * resumes from it when the directory says so, and otherwise starts the fresh game as before. The position always
  * comes from the arrival record. "The file in use" of a game that began at an arrival is the kernel's active file:
  * the arrival sets Aria's currentSaveSlot to 2f, so the statue then saves to that file's committed slot 2f.
+ *
+ * Save points, death, reset (m1-aria-track.md section 12; kernel contract m1-front-end.md section 13). In a boot of the
+ * kernel's adventure (an arrival or the continue entry, aria_adventure_word): a statue save is a kernel commit
+ * (aria_native_save, hook A5), a death calls kernel_restore_entry instead of GAME OVER, Aria's logo, title and file
+ * select modes call kernel_reset_entry (aria_mode_guard), SLEEP is refused (hooks.s aria_sleep_gate), and the
+ * continue entry loads the committed slot at the save's position (aria_continue). Any other boot is vanilla Aria.
  */
 #include "kernel.h"
 #include "crossings.h"
@@ -40,7 +46,12 @@
 /* Engine code (symbols.txt). */
 s32 aria_reset_update(void);
 s32 aria_load_slot(s32 slot);
-u32 aria_save_slot(s32 slot);
+u32 aria_save_slot_raw(s32 slot);           /* hooks.s: vanilla SaveData_SaveSlotToSram, past the A5 longjump */
+u32 *aria_room_pointer(s32 area, s32 room);
+s32 aria_konami_update(void);
+s32 aria_title_update(void);
+s32 aria_menu_update(void);
+s32 aria_game_over_update(void);
 s32 aria_clear_slot(s32 slot);
 s32 aria_slot_header(s32 slot, s32 index);
 void aria_new_game_player(void);
@@ -60,9 +71,16 @@ extern volatile u8 aria_soul_counts[];
 extern volatile u16 aria_disp_bldcnt, aria_disp_bldy;
 extern volatile u8 aria_current_save_slot;
 extern u32 aria_slot_part2[], aria_player_block[], aria_file_header1[];
+extern volatile u32 aria_adventure_word;
 
 #define GAME_MODE_SAME_MODE (-1)
+#define GAME_MODE_KONAMI_LOGO 0
+#define GAME_MODE_TITLE 1
+#define GAME_MODE_FILE_SELECT 2
 #define GAME_MODE_IN_GAME 4
+#define GAME_MODE_GAME_OVER 5
+#define ARIA_ADVENTURE_MAGIC 0x41466F41u /* "AoFA" in aria_adventure_word (same value in hooks.s) */
+#define ARIA_SAVE_REFUSED 1u             /* a "failing address" for a native write this unit refuses (never 0) */
 #define EVENT_OPENING_SEEN 0x20        /* set by the opening scenes in 00-00 (measured; docs/design/m1-aria-track.md) */
 #define OPENING_RED_SOUL 1             /* equipped red soul after the opening (1-based) */
 #define OPENING_SOUL_COUNT 1           /* count of soul 0 after the opening */
@@ -144,6 +162,37 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
     aria_game_mode_sub = 0;
 }
 
+/* Is this boot part of the kernel's adventure? Set on the first main-loop pass of a boot that took an arrival or the
+ * continue entry, with the save layer; InitializeGame zeroes all of EWRAM at every boot, so any other boot (Aria's
+ * own title: local 0, or nothing pending in a test image) reads 0 here and keeps vanilla behaviour: its statue saves
+ * are plain Aria saves, its death reaches GAME OVER and its title. Docs: m1-aria-track.md section 12. */
+static unsigned aria_in_adventure(void)
+{
+    return AOF_SAVE_LAYER && aria_adventure_word == ARIA_ADVENTURE_MAGIC;
+}
+
+/* The kernel's "continue from the checkpoint" (local KERNEL_LOCAL_CONTINUE): load the committed copy of the active
+ * file the way Aria's file select continues a file (cvaos sub_080074C0: SaveData_LoadSlotFromSram, then the room of
+ * the save's current area and room through GetRoomPointer; the save's own room-entry camera and position stand), and
+ * go straight into game mode 4 with the screen black, as an arrival does. The kernel has already made the live copy
+ * equal to it. A committed copy that does not load (a damaged chip) sends the player back to the kernel's screen
+ * rather than into a half-loaded game; nothing is written. */
+static void aria_continue(void)
+{
+    unsigned file = kernel_save_active_file();
+
+    if (!aria_load_slot(COMMITTED_SLOT(file)))
+        kernel_reset_entry();
+    aria_file_flags = (aria_file_flags & ~FILE_FLAGS_MASK) | FILE_FLAGS_LOADED;
+    aria_current_save_slot = COMMITTED_SLOT(file);
+    aria_entry_room = (u32)aria_room_pointer(aria_cur_sector, aria_cur_room);
+    aria_disp_bldcnt = BLDCNT_ALL_DARKEN;
+    aria_disp_bldy = BLDY_MAX;
+    aria_game_mode = GAME_MODE_IN_GAME;
+    aria_game_mode_stage = 0;
+    aria_game_mode_sub = 0;
+}
+
 /* A normal Aria boot (title and file select; no arrival), with the save layer only. Vanilla Aria keeps a suspend
  * ("sleep") save in the odd slot 2f + 1: its file select puts the cursor on a used odd slot, loads it in place of
  * the file's own save and then clears it. In the shared layout (decision D1) the odd slot is the file's live copy,
@@ -178,12 +227,88 @@ s32 aria_mode_reset(void)
         unsigned local = kernel_take_arrival(KERNEL_ENGINE_ARIA);
         if (local != KERNEL_NO_ARRIVAL && local >= 1 && local <= aria_arrival_count) {
             aria_arrive(local, &aria_arrivals[local - 1]);
+            if (AOF_SAVE_LAYER)
+                aria_adventure_word = ARIA_ADVENTURE_MAGIC;
             return GAME_MODE_SAME_MODE; /* the mode was set above; the dispatcher leaves stage and sub alone */
         }
+        if (AOF_SAVE_LAYER && local == KERNEL_LOCAL_CONTINUE) {
+            aria_adventure_word = ARIA_ADVENTURE_MAGIC;
+            aria_continue();
+            return GAME_MODE_SAME_MODE;
+        }
+        /* Started with nothing pending in an image that powers on to the kernel's screen: never Aria's own title. */
+        if (AOF_FRONT_END && local == KERNEL_NO_ARRIVAL)
+            kernel_reset_entry();
         if (AOF_SAVE_LAYER)
             aria_hide_stale_live_copies();
     }
     return next;
+}
+
+/* GameModeUpdate's case for game modes 0 (Konami logo), 1 (title), 2 (file select) and 5 (game over), through
+ * aria_mode_guard_case (hooks.s). In a boot of the kernel's adventure none of Aria's own front end may show:
+ *  - game over is reached only from the death sequence (cvaos sub_0800C8C8: the screen fades to black, then
+ *    sub_0800C7A4 clears the game and selects mode 5); on the first pass of mode 5, before it draws anything, the
+ *    kernel restores the checkpoint (kernel_restore_entry: black only, no menu of either game);
+ *  - every other route to the title (the end of the credits, SLEEP if it were allowed, anything not found) passes
+ *    mode 0, 1 or 2 and goes to the kernel's screen (kernel_reset_entry). This is the backstop of the front-end
+ *    design (architecture 4.5).
+ * Any other boot runs the vanilla update of the current mode. */
+s32 aria_mode_guard(void)
+{
+    unsigned mode = aria_game_mode;
+
+    if (aria_in_adventure()) {
+        if (mode == GAME_MODE_GAME_OVER)
+            kernel_restore_entry();
+        kernel_reset_entry();
+    }
+    switch (mode) {
+    case GAME_MODE_KONAMI_LOGO:
+        return aria_konami_update();
+    case GAME_MODE_TITLE:
+        return aria_title_update();
+    case GAME_MODE_FILE_SELECT:
+        return aria_menu_update();
+    default:
+        return aria_game_over_update();
+    }
+}
+
+/* SaveData_SaveSlotToSram (0x08013620) as every native caller now reaches it (patches.json "save-slot-commit", the
+ * native-save commit hook A5 of m1-sram-findings.md 5.1). Outside the kernel's adventure: the vanilla routine,
+ * unchanged. In the adventure:
+ *  - slot 2f, f the active file (the statue, and any other native save of the file's committed slot): a save point.
+ *    The statue has already healed Soma and updated the summary when it calls this, so the committed copy is
+ *    exactly what vanilla's statue save writes. kernel_save_commit_begin first (nothing of this save is written
+ *    before: the lock-bit store is inside the slot routine), then Aria's own write and verify of slot 2f, then
+ *    kernel_save_commit (the other engine's committed copy := its live copy, the checkpoint recorded), or
+ *    kernel_save_commit_abort if Aria's write failed. One commit per call, so one per statue save.
+ *    If a commit is already open on this file (a caller that called begin itself, such as the kernel's test probe),
+ *    the write is part of it: the plain routine.
+ *  - an odd slot (the live copies; vanilla's only in-play writer is SLEEP, which this unit refuses earlier): refused
+ *    without a store, so no native writer can overwrite a live copy. The crossing exit writes the live copy through
+ *    aria_save_slot_raw, not through here.
+ *  - any other slot (cannot happen: every boot of the adventure sets currentSaveSlot to 2f): the plain routine. */
+u32 aria_native_save(s32 slot)
+{
+    unsigned file;
+    u32 r;
+
+    if (!aria_in_adventure())
+        return aria_save_slot_raw(slot);
+    if (slot & 1)
+        return ARIA_SAVE_REFUSED;
+    file = kernel_save_active_file();
+    if ((unsigned)slot != COMMITTED_SLOT(file) || (kernel_save_file_state(file) >> 24) != 0)
+        return aria_save_slot_raw(slot);
+    kernel_save_commit_begin(KERNEL_ENGINE_ARIA);
+    r = aria_save_slot_raw(slot);
+    if (r == 0)
+        kernel_save_commit(KERNEL_ENGINE_ARIA);
+    else
+        kernel_save_commit_abort(KERNEL_ENGINE_ARIA);
+    return r;
 }
 
 /* Character-init table entry 0 (Soma). Runs when mode 4 creates the player entity (sub_0801487C). */
@@ -220,7 +345,7 @@ void aria_leave(unsigned target)
         kernel_save_set_active_file(file);
     kernel_save_clear_live(KERNEL_ENGINE_ARIA);
     file = kernel_save_active_file();
-    if (aria_save_slot(LIVE_SLOT(file)) == 0)
+    if (aria_save_slot_raw(LIVE_SLOT(file)) == 0)   /* past the A5 hook: a crossing does not save (L2) */
         kernel_save_mark_live(KERNEL_ENGINE_ARIA);
     kernel_handover(target);
 }

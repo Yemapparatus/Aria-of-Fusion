@@ -8,7 +8,8 @@ ids; every `make combined` regenerates them into `<out>/gen/`).
 |---|---|---|
 | `fusion.json` | Fusion track | Fusion's arrival points and exits, with the record fields the Fusion hooks need |
 | `aria.json` | Aria track | Aria's arrival points and exits, with the record fields the Aria hooks need |
-| `links.json` | shared (later: the seed generator) | which exit leads to which arrival |
+| `links.json` | shared (later: the seed generator) | which exit leads to which arrival (every image) |
+| `links-demo.json` | integration | the demo's links (`make demo`, `make demo-mars`, `build_combined.py --links`, `make combined LINKS=`): the lead's pair plus a way to a castle save statue |
 
 All addresses in these files are **vanilla** addresses. No ROM bytes.
 
@@ -62,25 +63,36 @@ assembled tables and the C structs agree; the header carries a `_Static_assert` 
 
 ## Current content
 
-| Id | Arrival | Linked from |
+| Id | Arrival | Linked from (links.json / links-demo.json) |
 |---|---|---|
-| `0x0001` | `fusion/s1-west-tube`: Sector 1 tube room 49, through tube door 1/49/d107 (left edge) | `aria/dance-hall-03-23` |
+| `0x0001` | `fusion/s1-west-tube`: Sector 1 tube room 49, through tube door 1/49/d107 (left edge) | `aria/dance-hall-03-23`; in the demo also `aria/save-room-03-21` |
 | `0x0002` | `fusion/md-docking-hall`: Main Deck room 3, through hatch door 0/3/d2 (test point) | nothing |
+| `0x0003` | `fusion/s1-save-room`: Sector 1 save room 19, through its left hatch door 1/19/d40 (**test data**: the checks reach a save station through it with the front-probe hand-over or as a cold-boot or start arrival; no station is reachable on foot from the tube room) | nothing |
 | `0x8001` | `aria/dance-hall-03-23`: Dance Hall transition room `03-23`, right edge (as through 04-03 door 1) | `fusion/s1-west-tube` |
 | `0x8002` | `aria/castle-corridor-00-00`: Castle Corridor `00-00`, right edge (test point) | nothing |
+| `0x8003` | `aria/dance-hall-03-20`: Dance Hall `03-20`, right edge (as through 03-21 door 0), beside the save room `03-21` | demo only: `aria/dance-hall-03-23-west` |
 
 Exits: `fusion/s1-west-tube` (the tube door 1/49/d107) → `0x8001`; `aria/dance-hall-03-23` (door record of `03-23`
-door 1) → `0x0001`. This pair is the lead's example; `make demo` and the `crossing-*` checks use it
-(`docs/design/m1-crossing-prototype.md`).
+door 1) → `0x0001`. This pair is the lead's example; the `crossing-*` checks and every image use it
+(`docs/design/m1-crossing-prototype.md`). Two more exits are linked **only in `links-demo.json`**:
+`aria/dance-hall-03-23-west` (`03-23` door 0, the ordinary door into `03-13` everywhere else) → `0x8003`, and
+`aria/save-room-03-21` (the save room's only door) → `0x0001`. Why: from `03-23` a new Soma cannot walk to any save
+statue (`03-13` is closed between room x 471 and 552; `docs/design/m1-crossing-prototype.md` A.2), so the demo's
+castle is `03-23` → `03-20` → the save room → back to Samus. An exit with no link keeps its vanilla door, so the two
+demo exits are ordinary doors in every image built with `links.json`.
 
 ## What an arrival record decides, now that progress survives a crossing
 
 An arrival record says **where** the hero arrives: area, room and door (Fusion); room, screen position, camera,
 facing and the current sector/room bytes (Aria). It does not say **who** arrives: when the hero left that engine before in the
 current adventure, the engine resumes from its live copy on the save chip (everything its own save file holds), and
-only the position comes from the record; on the first arrival of an adventure (after every power-on) the engine starts
+only the position comes from the record; on the first arrival of an adventure (after New, or after a death before the
+first save; on test images with a cold-boot arrival, after every power-on) the engine starts
 its new game, and the record's story fields (Fusion's event and hatch security level) apply. On the MARS base
 (`--fusion-base mars`) they do not: a fresh Fusion arrival takes MARS's own new-game state, whose security levels are
 a bit mask and whose event 0 means "no event" (`docs/design/m1-mars-base.md` section 6). Design and results:
-`docs/design/m1-shared-save.md` section 16; checks `crossing-progress` and `crossing-native-save`. A new arrival
+`docs/design/m1-shared-save.md` section 16; checks `crossing-progress` and `crossing-native-save`. A resumed arrival
+is a file load for Fusion: an arrival into a room with a save pad finds the pad's platform lowered, as after loading a
+save there, and it rises 120 frames after Samus is off it (mf `SavePlatformIdleAfterPrompt`; VERIFIED in the emulator
+with arrival 0x0003, `adventure-station`). A crossing never makes a checkpoint (decision L2). A new arrival
 record therefore needs no save data, and a link can be changed without touching the save layout.

@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks front-probe; tools/emu_checks/frontend_menu.py and save_checkpoint.py). Lets a check drive the kernel's checkpoint API, reset entry and restore entry from inside either engine before the engine tracks' own hooks exist: each engine's per-frame soft-reset check also reads a command byte the check writes into IWRAM 0x03007FE0 and runs it (a save point: the engine's own save code writes its committed copy between kernel_save_commit_begin and kernel_save_commit; a death: kernel_restore_entry; a soft reset: kernel_reset_entry; does the game accept its copies; a hand-over). Cannot be combined with save-probe, fusion-to-aria or aria-to-fusion (same patch sites).",
+  "name": "front-probe",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

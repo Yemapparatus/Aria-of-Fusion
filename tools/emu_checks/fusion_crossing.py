@@ -517,6 +517,31 @@ def fusion_cold_boot():
             res[tag + "_report"] = r.close().get("result")
     res["diff_vs_vanilla"] = C.diff_checkpoint(os.path.join(out, "vanilla"), os.path.join(out, "fusion-track"),
                                                "title", 0, ignore=[C.STACK_RESIDUE])
+    # Since the front end (m1-fusion-track.md section 15) the unit patches four words of AgbMain's game-mode jump
+    # table (0x08000278 + 4 * mode, modes 0, 2, 6, 7 in an image without the save layer); their hooks jump straight
+    # to the vanilla cases. At frame 600 IWRAM 0x03000BE8 onwards holds a copy of ROM 0x08000104 onwards (VERIFIED: 130
+    # words of the vanilla dump equal the vanilla ROM at that offset), so those four words show through as the hook
+    # addresses. A word differing there is tolerated only when it is exactly the image's word at the mirrored ROM
+    # address, that address is one of the patched table words, and vanilla's word is vanilla's ROM word there.
+    tolerated = []
+    iw = res["diff_vs_vanilla"].get("iwram", {})
+    if iw.get("divergent_at"):
+        with open(img, "rb") as f:
+            image = f.read()
+        with open(C.rom("fusion"), "rb") as f:
+            vrom = f.read()
+        dv = open(os.path.join(out, "vanilla", "title-iwram.bin"), "rb").read()
+        dt = open(os.path.join(out, "fusion-track", "title-iwram.bin"), "rb").read()
+        table = {0x08000278 + 4 * m for m in (0, 2, 6, 7)}
+        for s in list(iw["divergent_at"]):
+            a = int(s, 16) - 0x03000000
+            rom_at = a - 0xBE8 + 0x104
+            if (0x08000000 + rom_at in table and dt[a:a + 4] == image[rom_at:rom_at + 4]
+                    and dv[a:a + 4] == vrom[rom_at:rom_at + 4]):
+                tolerated.append(s)
+                iw["divergent_at"].remove(s)
+                iw["divergent"] -= 1
+    res["iwram_words_tolerated_as_copies_of_patched_table_words"] = tolerated
     if not C.diff_clean(res["diff_vs_vanilla"]):
         problems.append("RAM or video memory differs from vanilla at frame 600")
     if res["fusion-track_forced_blank_frames_in_first_30"] != res["vanilla_forced_blank_frames_in_first_30"]:

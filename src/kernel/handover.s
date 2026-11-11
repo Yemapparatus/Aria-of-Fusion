@@ -57,28 +57,9 @@
     blo     1b
 .endm
 
-@ Test-only build defines (never set in a release image; tools/emu_checks/handover.py uses them):
-@   AOF_TEST_HANDOVER_STOP  after step 9, record VCOUNT and spin instead of entering the target, so the emulator can
-@                           inspect the quiesced machine. VCOUNT at entry, after the reset work (step 8) and after
-@                           the sync (step 9) are stored as halfwords at AOF_TEST_HANDOVER_STOP (an EWRAM address),
-@                           +2 and +4. Uses r10 and r11, which the normal path leaves alone.
-
-kernel_handover:
-    msr     cpsr_c, #0xDF               @ 1. System mode, I and F set
-.ifdef AOF_TEST_HANDOVER_STOP
-    mov     r12, #REG_BASE
-    ldrh    r11, [r12, #0x06]           @ test only: VCOUNT at entry
-.endif
-    @ Keep the id in r4. A local index beyond the engine's arrival count becomes a normal boot of that engine.
-    ldr     r1, =0xFFFF
-    and     r4, r0, r1
-    bic     r2, r4, #0x8000
-    tst     r4, #0x8000
-    ldreq   r1, =AOF_ARRIVALS_FUSION
-    ldrne   r1, =AOF_ARRIVALS_ARIA
-    cmp     r2, r1
-    andhi   r4, r4, #0x8000
-
+@ QUIESCE: steps 1 (after the mode switch) to 6 of the sequence above. No stack, no RAM except what it resets.
+@ Uses r0-r3, r5-r10 and r12 (r12 = REG_BASE afterwards); keeps r4 and r11.
+.macro QUIESCE
     mov     r12, #REG_BASE
     mov     r0, #0
     add     r1, r12, #0x200
@@ -142,6 +123,34 @@ kernel_handover:
     str     r0, [r9]                    @    0x03007FF0: m4a sound-area pointer (each engine's sound init sets it)
     strh    r0, [r9, #0x08]             @    0x03007FF8: BIOS IntrCheck flags
     strb    r0, [r9, #0x0A]             @    0x03007FFA: BIOS soft-reset flag (0 = restart from ROM)
+.endm
+
+@ Test-only build defines (never set in a release image; tools/emu_checks/handover.py uses them):
+@   AOF_TEST_HANDOVER_STOP  after step 9, record VCOUNT and spin instead of entering the target, so the emulator can
+@                           inspect the quiesced machine. VCOUNT at entry, after the reset work (step 8) and after
+@                           the sync (step 9) are stored as halfwords at AOF_TEST_HANDOVER_STOP (an EWRAM address),
+@                           +2 and +4. Uses r10 and r11, which the normal path leaves alone.
+
+kernel_handover:
+    msr     cpsr_c, #0xDF               @ 1. System mode, I and F set
+.ifdef AOF_TEST_HANDOVER_STOP
+    mov     r12, #REG_BASE
+    ldrh    r11, [r12, #0x06]           @ test only: VCOUNT at entry
+.endif
+    @ Keep the id in r4. A local index beyond the engine's arrival count becomes a normal boot of that engine,
+    @ except AOF_LOCAL_CONTINUE (continue from the checkpoint).
+    ldr     r1, =0xFFFF
+    and     r4, r0, r1
+    bic     r2, r4, #0x8000
+    tst     r4, #0x8000
+    ldreq   r1, =AOF_ARRIVALS_FUSION
+    ldrne   r1, =AOF_ARRIVALS_ARIA
+    ldr     r3, =AOF_LOCAL_CONTINUE
+    cmp     r2, r3
+    cmpne   r2, r1
+    andhi   r4, r4, #0x8000
+
+    QUIESCE                             @ steps 1-6 (r4 kept)
 
     mov     r0, r4                      @ 7. the token (uses r1-r3)
     bl      kernel_token_write
@@ -182,3 +191,86 @@ kernel_handover:
 
     .ltorg
     .size kernel_handover, . - kernel_handover
+
+@ ---------------------------------------------------------------- the kernel's own entries (docs/design/m1-front-end.md)
+@
+@ kernel_reset_entry    "back to the kernel screen" (a soft reset, or a native title or file select reached by a route
+@                       nobody closed). Callable from ARM or Thumb (bx), from any privileged mode, in any state;
+@                       never returns. Quiesces the machine as a hand-over does (steps 1-6 above), forgets a pending
+@                       token, then: in a front-end image the screen (kfront_main, KFRONT_RESET); in an image with a
+@                       cold-boot arrival or the v0 selector, what a power-on does there (kernel_boot).
+@ kernel_restore_entry  "restore the checkpoint and enter" (death). The same quiesce, then kfront_main(KFRONT_RESTORE):
+@                       restore the active file's checkpoint (or begin it again at the start arrival when it has
+@                       none) and hand over to the engine it names. Any save-layer image; without the save layer it
+@                       is kernel_reset_entry.
+@ kernel_launch         (kernel-internal, from kfront_main) zero the front end's EWRAM area, then kernel_handover.
+@
+@ The front end runs in System mode with IRQ and FIQ masked, IME = 0, on a stack at the top of EWRAM
+@ (KFRONT_RAM_END, 0x02040000), the SVC and IRQ stacks at their power-on values (0x03007FE0, 0x03007FA0) for the BIOS
+@ Halt it uses. Nothing of an engine is alive: its interrupt vector (0x03007FFC) is never taken because IME = 0.
+
+    .equ KFRONT_POWER_ON, 1
+    .equ KFRONT_RESET, 2
+    .equ KFRONT_RESTORE, 3
+    .equ KFRONT_RAM, 0x0203F000
+    .equ KFRONT_RAM_END, 0x02040000
+
+    .global kernel_reset_entry
+    .type kernel_reset_entry, %function
+kernel_reset_entry:
+.if AOF_FRONT_END
+    mov     r0, #KFRONT_RESET
+    b       kernel_front_entry
+.else
+    msr     cpsr_c, #0xDF
+    QUIESCE
+    bl      kernel_clear_arrival        @ leaf, no stack: r1-r3
+    b       kernel_boot                 @ what a power-on does in this image
+.endif
+    .size kernel_reset_entry, . - kernel_reset_entry
+
+    .global kernel_restore_entry
+    .type kernel_restore_entry, %function
+kernel_restore_entry:
+.if AOF_SAVE_LAYER
+    mov     r0, #KFRONT_RESTORE
+    b       kernel_front_entry
+.else
+    b       kernel_reset_entry
+.endif
+    .size kernel_restore_entry, . - kernel_restore_entry
+
+@ kernel_front_entry: r0 = KFRONT_* request. Never returns.
+    .global kernel_front_entry
+    .type kernel_front_entry, %function
+kernel_front_entry:
+    msr     cpsr_c, #0xDF               @ System mode, I and F set
+    mov     r4, r0
+    QUIESCE                             @ display black (no forced blank), palette/VRAM/OAM and the IWRAM top zeroed
+    bl      kernel_clear_arrival        @ leaf, no stack: r1-r3
+    msr     cpsr_c, #0xD2               @ IRQ mode: SP at its power-on value (never used: IME = 0)
+    ldr     sp, =0x03007FA0
+    msr     cpsr_c, #0xD3               @ SVC mode: SP at its power-on value (BIOS Halt pushes there)
+    ldr     sp, =0x03007FE0
+    msr     cpsr_c, #0xDF               @ System mode: the front end's stack
+    ldr     sp, =KFRONT_RAM_END
+    mov     r0, r4
+    ldr     r1, =kfront_main            @ Thumb C, never returns
+    mov     lr, pc
+    bx      r1
+1:
+    b       1b
+    .size kernel_front_entry, . - kernel_front_entry
+
+@ kernel_launch: r0 = entry id. Never returns. Called from kfront_main (Thumb, through a register).
+    .global kernel_launch
+    .type kernel_launch, %function
+kernel_launch:
+    msr     cpsr_c, #0xDF
+    mov     r4, r0
+    ZERO_RANGE KFRONT_RAM, KFRONT_RAM_END   @ the front end's state, map buffer and stack (the stack it runs on)
+    mov     r0, r4
+    b       kernel_handover
+    .size kernel_launch, . - kernel_launch
+
+    .ltorg

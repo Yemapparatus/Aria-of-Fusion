@@ -4,6 +4,7 @@
     python3 tools/build_combined.py [--units all|none|fusion|aria|fusion,aria] [--out-dir build/<variant>]
                                     [--cold-boot-arrival ID] [--test-hooks NAME[,NAME]] [--define NAME=VALUE]...
                                     [--no-save-layer] [--fusion-base vanilla|mars]
+                                    [--start-arrival ID] [--boot-selector] [--links FILE]
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
 
@@ -20,8 +21,18 @@ Options:
                        the kernel's only engine patch (Fusion's L+R gate) is inert without a pending arrival.
   --out-dir            output folder under build/ (default build/): <dir>/combined.gba, <dir>/combined.json, and
                        the intermediates in <dir>/units/ and <dir>/gen/. Use one folder per variant.
-  --cold-boot-arrival  the kernel starts this arrival at power-on instead of the selector: "aria:0" (Aria's normal
-                       boot), "fusion:1", "aria:dance-hall-03-23" (by name) or a number such as 0x8001.
+  --cold-boot-arrival  the kernel starts this arrival at power-on instead of the screen: "aria:0" (Aria's normal
+                       boot), "fusion:1", "aria:dance-hall-03-23" (by name) or a number such as 0x8001. A test and
+                       measurement option (S7): it bypasses the screen and keeps rule D3 (every power-on is a new
+                       adventure in file 1).
+  --start-arrival      where a new adventure begins (New on the screen, and a death before the first save). Default:
+                       the cold-boot arrival if one is given (and is an arrival point, not a normal boot), else
+                       layout.json front_end.start_arrival (fusion:s1-west-tube).
+  --boot-selector      no screen: with no cold-boot arrival, power-on runs the v0 boot selector (SELECT held starts
+                       Aria, else Fusion) and the cold-boot rule D3, as before the front end. For test images that
+                       need either game's own title and file select. Implied by --no-save-layer.
+  --links              the links file (default crossings/links.json). `make demo` uses crossings/links-demo.json,
+                       which adds the demo's way to a castle save statue (docs/design/m1-crossing-prototype.md, A).
   --test-hooks         test-only units (tools/emu_checks use them), e.g. fusion-to-aria.
   --define             extra build define for every unit (as --defsym / -D), e.g. AOF_TEST_HANDOVER_FRAME=200.
   --fusion-base        the Fusion ROM to build on (layout.json "fusion_bases", tools/fusion_base.py): vanilla (the
@@ -37,8 +48,11 @@ checked (it covers 0xA0-0xBC, which word 0 is not part of).
 
 The save layer (docs/design/m1-shared-save.md) shares the 32 KiB save chip: layout.json "save" gives the rows, the
 build generates <out>/gen/aof_save_layout.h and .inc from it, and the kernel's patches of group "save" confine each
-engine to its rows. Live copies are not written or used by the engine units yet, so an arrival still starts the
-target engine from its own fresh state.
+engine to its rows.
+
+What the image does at power-on (combined.json "boot"): "front-end" (no cold-boot arrival, save layer on, no
+--boot-selector: the kernel's new/continue screen, docs/design/m1-front-end.md), "arrival" (a cold-boot arrival) or
+"selector" (the v0 selector). Every unit gets AOF_FRONT_END = 1 only in a front-end image, and AOF_START_ARRIVAL.
 """
 import argparse
 import hashlib
@@ -59,9 +73,12 @@ import verify_roms  # noqa: E402
 KEY_BITS = {"A": 0, "B": 1, "SELECT": 2, "START": 3, "RIGHT": 4, "LEFT": 5, "UP": 6, "DOWN": 7, "R": 8, "L": 9}
 HOOK_UNITS = ("fusion", "aria")
 LIMITATIONS = ("Each engine is confined to its rows of the save chip. Leaving through a crossing writes the hero's live "
-               "copy and an arrival resumes from it (docs/design/m1-shared-save.md section 16); every cold boot "
-               "(power-on, BIOS soft reset) starts a new adventure; the games' own saves do not join the adventure "
-               "(no commit hooks yet). Emulator-verified only.")
+               "copy and an arrival resumes from it (docs/design/m1-shared-save.md section 16). The kernel has "
+               "checkpoints (commit, restore, the new/continue screen; docs/design/m1-front-end.md): a castle statue "
+               "or station save records both heroes, a death or Continue returns to it, a soft reset reaches the "
+               "screen; a crossing does not save. Endings are unchanged. Emulator-verified only.")
+LIMITATIONS_ARRIVAL = (" Built with a cold-boot arrival: every power-on (and a BIOS soft reset) starts a new adventure in "
+                       "file 1 at that arrival (rule D3); the screen is not shown.")
 LIMITATIONS_NO_SAVE = ("Built with --no-save-layer: each game uses the save chip as if alone, and every crossing "
                        "destroys the other game's saves.")
 NO_ARRIVAL = 0xFFFF
@@ -108,8 +125,11 @@ def parse_units(spec):
 
 
 def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True,
-          save_layer=True, fusion_base=None):
-    """Build one image variant. Returns the info dict also written to <out_dir>/combined.json."""
+          save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None):
+    """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
+
+    front_end: None = the screen whenever possible (save layer on and no cold-boot arrival); False = never (the v0
+    selector, or the cold-boot arrival); True = required (an error if the image cannot have it)."""
     out_dir = os.path.abspath(out_dir or projconfig.BUILD)
     if not projconfig.under_build(out_dir):
         raise BuildError("refusing to write outside build/: %s" % out_dir)
@@ -133,17 +153,36 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     # Crossing data -> generated tables and the per-engine arrival counts the kernel validates against.
     gen = os.path.join(out_dir, "gen")
     try:
-        model = crossings.generate(gen, L)
+        model = crossings.generate(gen, L, links=links)
         cold = NO_ARRIVAL if cold_boot_arrival in (None, "") else crossings.parse_arrival(str(cold_boot_arrival), model)
+        fe = L.raw["front_end"]
+        if start_arrival not in (None, ""):
+            start = crossings.parse_arrival(str(start_arrival), model)
+        elif cold != NO_ARRIVAL and cold & 0x7FFF:
+            start = cold                    # a cold-boot arrival into a normal boot (local 0) is no start arrival
+        else:
+            start = crossings.parse_arrival(fe["start_arrival"], model)
     except crossings.CrossingError as e:
         raise BuildError("crossings: %s" % e)
+    local_continue = int(fe["local_continue"], 0)
+    if start & 0x7FFF == 0:
+        raise BuildError("the start arrival must be an arrival point, not a normal boot (local 0)")
+    can_front = bool(save_layer) and cold == NO_ARRIVAL
+    if front_end and not can_front:
+        raise BuildError("the front end needs the save layer and no cold-boot arrival")
+    front = can_front if front_end is None else bool(front_end)
+    boot = "front-end" if front else ("arrival" if cold != NO_ARRIVAL else "selector")
     counts = crossings.counts(model)
+    for eng in ("fusion", "aria"):
+        if counts[eng] >= local_continue:
+            raise BuildError("%s has %d arrivals: local indexes reach front_end.local_continue" % (eng, counts[eng]))
     ho = L.raw["handover"]
     all_defs = {"AOF_TOKEN": int(ho["token"], 0), "AOF_TOKEN_SALT": int(ho["token_salt"], 0),
                 "AOF_HANDOVER_SYNC_LINE": int(ho["sync_line"]),
                 "AOF_ARRIVALS_FUSION": counts["fusion"], "AOF_ARRIVALS_ARIA": counts["aria"],
                 "AOF_COLD_BOOT_ARRIVAL": cold, "AOF_BOOT_KEY_MASK": 1 << KEY_BITS[L.boot_selector["key"]],
-                "AOF_SAVE_LAYER": 1 if save_layer else 0}
+                "AOF_SAVE_LAYER": 1 if save_layer else 0, "AOF_FRONT_END": 1 if front else 0,
+                "AOF_START_ARRIVAL": start, "AOF_LOCAL_CONTINUE": local_continue}
     for k, v in base_defs.items():
         all_defs[k] = v
     for k, v in (defines or {}).items():
@@ -245,6 +284,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                       for n, b in built.items()},
             "hook_units": list(hook_units), "test_hooks": list(test_hooks),
             "cold_boot_arrival": None if cold == NO_ARRIVAL else "0x%04X" % cold,
+            "boot": boot, "start_arrival": "0x%04X" % start,
+            "links": "crossings/links.json" if links in (None, "") else rel_(crossings.links_path(links)),
             "defines": {kk: "0x%X" % v for kk, v in sorted(all_defs.items())},
             "kernel_symbols": {kk: "0x%08X" % unitlib.sym_value(v) for kk, v in sorted(kernel_exports.items())},
             "patches": report, "arrivals": crossings.summary(model),
@@ -253,7 +294,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "kernel_boot": "0x%08X" % k["base"], "boot_key_for_aria": L.boot_selector["key"],
             "title": img[0xA0:0xAC].rstrip(b"\0").decode("ascii"), "game_code": img[0xAC:0xB0].decode("ascii"),
             "complement": "0x%02X" % img[0xBD], "save_layer": bool(save_layer),
-            "limitations": LIMITATIONS if save_layer else LIMITATIONS_NO_SAVE}
+            "limitations": (LIMITATIONS + (LIMITATIONS_ARRIVAL if boot == "arrival" else "")) if save_layer
+            else LIMITATIONS_NO_SAVE}
     if base != fbase.VANILLA:
         info["fusion_base"] = {"name": base, "family": fbase.family(base, L),
                                "rom_sha1": hashlib.sha1(roms["fusion"]).hexdigest()}
@@ -276,6 +318,9 @@ def main():
     ap.add_argument("--define", action="append", default=[], metavar="NAME=VALUE")
     ap.add_argument("--no-save-layer", action="store_true")
     ap.add_argument("--fusion-base", default=None)
+    ap.add_argument("--start-arrival", default=None)
+    ap.add_argument("--boot-selector", action="store_true")
+    ap.add_argument("--links", default=None)
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -285,7 +330,8 @@ def main():
         defs[n.strip()] = int(v, 0)
     try:
         build(a.units, a.out_dir, a.cold_boot_arrival, a.test_hooks, defs, quiet=False,
-              save_layer=not a.no_save_layer, fusion_base=a.fusion_base)
+              save_layer=not a.no_save_layer, fusion_base=a.fusion_base,
+              front_end=False if a.boot_selector else None, start_arrival=a.start_arrival, links=a.links)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

@@ -13,6 +13,15 @@ fusion_roomreset_door_tail    0x08064E28  thumb  # RoomReset, gIsLoadingFile == 
 fusion_roomreset_exitpos_done 0x08064E5C  thumb  base=mars  # RoomReset door tail after the exit position (vanilla 0x08064E38-0x08064E5B; MARS branches here from 0x08064E3E). Bytes equal in both bases
 fusion_spriteload_body        0x0800F6BC  thumb  # SpriteLoadAllData, after its first 8 bytes
 fusion_checkload_body         0x0808066C  thumb  # Sram_CheckLoadSaveFile, after its first 8 bytes
+# AgbMain's game-mode cases (mf src/agbmain.c), the targets of its jump table at 0x08000278 (one word per
+# gMainGameMode, dispatched by "mov pc, r0" at 0x08000264). Patches fusion-mode-* replace the words of the modes below
+# (front end, 2026-11-11). Words and targets are equal in both bases; MARS changes one call inside the game-over case
+# (0x08000634, its game-over reload), which the death hook never reaches.
+fusion_mode_title             0x080002B4  thumb  # case GAME_MODE_TITLE (0); word 0x08000278
+fusion_mode_soft_reset        0x08000548  thumb  # case GAME_MODE_SOFT_RESET (2): bl SoftReset 0x080008EC; word 0x08000280
+fusion_mode_erase_sram        0x080005E4  thumb  # case GAME_MODE_ERASE_SRAM_MENU (6); word 0x08000290
+fusion_mode_file_select       0x080003AC  thumb  # case GAME_MODE_FILE_SELECT_OR_INTRO (7); word 0x08000294
+fusion_mode_game_over         0x08000624  thumb  # case GAME_MODE_GAME_OVER (8): GameOverHandler, continue or quit; word 0x08000298
 #
 # ---- Engine functions called from the unit (all Thumb; C calls them through a register: -mlong-calls) ----
 Sram_InitSaveFile             0x080803E4  thumb  # new-file state: event 0, area/room/door 0, timer, map buffers, minimap. MARS: rewritten in place as NewGameInit (MARS's starting items, security bits and StartingLocation; same call)
@@ -31,6 +40,7 @@ Sram_BackupCurrentFile_Unused 0x0807FB48  thumb  base=vanilla  # DMA EWRAM main 
 WriteMostRecentFileBackupToSram 0x08000D34 thumb base=mars  # (mf src/sram_misc.c) SramWrite(EWRAM backup of gMostRecentSaveFile -> its SRAM backup slot, 0x1200); bytes equal in both bases
 unk_7fdb0                     0x0807FDB0  thumb  # (u8 backup): 0 if that EWRAM copy of gMostRecentSaveFile passes checksum and magic
 Sram_CheckLoadSaveFile        0x08080664  thumb  # file select "start file": new game (Sram_InitSaveFile) or load (SramLoad_CurrentSave)
+WriteMostRecentFileToSram     0x08000D08  thumb  # (mf src/sram_misc.c) SramWrite(EWRAM main of gMostRecentSaveFile -> its SRAM main slot, 0x1200); Sram_QuickSave stage 2; bytes equal in both bases
 # MARS addresses (valid in the MARS 0.14.1 base only; ref/mars-fusion-asm @ 32a9896, read by disassembly of the patched ROM)
 mars_SetSamusExitPos          0x0808E6D4  thumb  base=mars  # MARS src/randomizer/start-location.s SetSamusExitPos (r4 = door, r5 = gSamusData); the bl target at 0x08064E3A
 #
@@ -38,6 +48,7 @@ mars_SetSamusExitPos          0x0808E6D4  thumb  base=mars  # MARS src/randomize
 sSaveDataEwramPointers        0x0858225C  data   # void *[3]: EWRAM main copies 0x02038200 + 0x2400 f (literal of Sram_QuickSave 0x0807F440)
 sSaveDataEwramBackupPointers  0x08582268  data   # void *[3]: EWRAM backup copies 0x02039400 + 0x2400 f (literal 0x0807F448)
 sSaveDataSramBackupPointers   0x080A5264  data   # void *[3]: SRAM backup slots 0x0E001400 + 0x2400 f (literal of 0x08000D34 at 0x08000D5C)
+sSaveDataSramPointers         0x080A5258  data   # void *[3]: SRAM main slots 0x0E000200 + 0x2400 f, the committed copies (literal of 0x08000D08 at 0x08000D30)
 sAreaDoorPointers             0x0879B894  data   # const struct Door *[10]; literal at 0x080693F0
 sDefaultButtonAssignments     0x085822C8  data   # 8 bytes, copied by Sram_CheckLoadSaveFile (literal 0x080806C0)
 sDefaultBootDebugOptions      0x085822E4  data   # 12 bytes, copied by Sram_CheckLoadSaveFile (literal 0x080806C8)
@@ -59,6 +70,7 @@ gUnk_3000b85                  0x03000B85  data
 gEventCounter                 0x03000B87  data
 gIsLoadingFile                0x03000B8B  data
 gMostRecentSaveFile           0x03000B8D  data   # u8: file 0-2 every save routine works on
+fusion_save_flag_3000b90      0x03000B90  data   # u8 (no mf name; neutral name): set to 1 by Sram_QuickSave stage 0, saved at file offset 0x1C
 gFileInfo_03000B94            0x03000B94  data   # 3 x 20 bytes per file: +0 exists, +1 validation status (neutral name; no mf name)
 gBootDebugOptions             0x03000BD0  data   # 12 bytes
 gCurrentCutscene              0x03000BDC  data

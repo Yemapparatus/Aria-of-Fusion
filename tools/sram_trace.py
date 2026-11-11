@@ -17,8 +17,10 @@ runner, but has no watchdog; a session is killed after `timeout` seconds of wall
 Writers are identified by the PC of the store instruction. In a save-layer image every store to the chip must come
 from one of the four labelled store instructions of src/kernel/save_core.s (combined.json kernel_symbols):
 ksram_store_kernel (writer "kernel"), ksram_store_fusion ("fusion", the F1 firewall), ksram_store_aria and
-ksram_store_aria_fill ("aria"). Any other PC (a vanilla store loop in ROM, a RAM copy, DMA) is "unknown" and a
-violation, as is any store wider than a byte.
+ksram_store_aria_fill ("aria"), and the kernel's checkpoint copies ksram_store_copy ("kernel-copy",
+docs/design/m1-front-end.md), which may store only into a game's committed or live slots (layout.json save.slots;
+the Aria lock byte is the first byte of a slot). Any other PC (a vanilla store loop in ROM, a RAM copy, DMA) is
+"unknown" and a violation, as is any store wider than a byte.
 """
 import csv
 import json
@@ -36,7 +38,7 @@ SRC = os.path.join(HERE, "sram_trace.c")
 BIN = os.path.join(projconfig.BUILD, "bin", "sram_trace")
 SRAM_SIZE = 0x8000
 STORE_LABELS = {"ksram_store_kernel": "kernel", "ksram_store_fusion": "fusion", "ksram_store_aria": "aria",
-                "ksram_store_aria_fill": "aria"}
+                "ksram_store_aria_fill": "aria", "ksram_store_copy": "kernel-copy"}
 
 
 def sdk_dir():
@@ -141,6 +143,26 @@ class Tracer:
     def read(self, addr, bits=32):
         return self.cmd("read 0x%X %d" % (addr, bits))["value"]
 
+    def mem(self, addr, n):
+        """n bytes of the bus from addr (byte reads, not traced)."""
+        p = self._tmp("mem")
+        self.cmd("mem 0x%X %d %s" % (addr, n, p))
+        with open(p, "rb") as f:
+            d = f.read()
+        os.remove(p)
+        return d
+
+    def frames(self, n, watch=(), stop=None):
+        """Run up to n frames one at a time; per frame a dict: frame, lit (pixels not black), white (pixels white) and
+        the value of each (addr, bits) of `watch` under its index ("v": [...]). stop = (addr, bits, op, value) ends
+        the run after the first frame at which it holds. Returns (rows, met). One round trip for the whole run."""
+        w = ",".join("0x%X:%d" % (a, b) for a, b in watch) or "-"
+        line = "frames %d %s" % (n, w)
+        if stop:
+            line += " 0x%X %d %s %d" % stop
+        r = self.cmd(line)
+        return [{"frame": x[0], "lit": x[1], "white": x[2], "v": x[3:]} for x in r["rows"]], r["met"]
+
     def write(self, addr, bits, value):
         return self.cmd("write 0x%X %d %d" % (addr, bits, value))
 
@@ -184,6 +206,17 @@ class Tracer:
         os.remove(bmp)
         return png_path
 
+    def pixels(self, png_path=None):
+        """The current frame as (width, height, rgb bytes, top row first); also kept as a PNG when png_path is given."""
+        bmp = self._tmp("px") + ".bmp"
+        self.cmd("shot %s" % bmp)
+        try:
+            if png_path:
+                bmp_to_png(bmp, png_path)
+            return bmp_pixels(bmp)
+        finally:
+            os.remove(bmp)
+
     def close(self):
         try:
             self.p.stdin.write("quit\n")
@@ -194,6 +227,21 @@ class Tracer:
         finally:
             self._t.cancel()
             self._unlock()
+
+
+def bmp_pixels(bmp_path):
+    """(width, height, rgb bytes, top row first) of the tracer's 24-bit BMP."""
+    import struct
+    with open(bmp_path, "rb") as f:
+        b = f.read()
+    off, w, h = struct.unpack_from("<I", b, 10)[0], struct.unpack_from("<i", b, 18)[0], struct.unpack_from("<i", b, 22)[0]
+    row = (w * 3 + 3) & ~3
+    out = bytearray()
+    for y in range(h):
+        src = b[off + (h - 1 - y) * row: off + (h - 1 - y) * row + w * 3]
+        for x in range(w):
+            out += bytes((src[x * 3 + 2], src[x * 3 + 1], src[x * 3]))
+    return w, h, bytes(out)
 
 
 def bmp_to_png(bmp_path, png_path):
@@ -258,6 +306,7 @@ def classify(events, wmap, S, before=None, after=None, reads=None):
     if isinstance(events, str):
         events = read_trace(events)
     owner = [S.owner(o) for o in range(SRAM_SIZE)]
+    copy_ok = S.copy_targets()
     counts, viol, nviol = {}, [], 0
     for e in events:
         w = wmap.get(e["pc"], "unknown")
@@ -269,6 +318,9 @@ def classify(events, wmap, S, before=None, after=None, reads=None):
             bad = "store from a PC that is no save-layer writer"
         elif e["width"] != 8:
             bad = "store wider than a byte"
+        elif w == "kernel-copy":
+            if e["offset"] not in copy_ok:
+                bad = "kernel-copy stored outside every game slot (into a %s row)" % owner[e["offset"]]
         elif owner[e["offset"]] != w:
             bad = "%s stored into a %s row" % (w, owner[e["offset"]])
         if bad:

@@ -1,12 +1,14 @@
 @ save_core.s - the save layer's byte loops (Thumb). Used by save.c; see docs/design/m1-shared-save.md.
 @
-@ Every store to the save chip in a save-layer image happens at one of the four labelled `strb` instructions below.
+@ Every store to the save chip in a save-layer image happens at one of the five labelled `strb` instructions below.
 @ The labels are global so the build lists them in combined.json (kernel_symbols) and the save-chip tracer can tell
 @ the writers apart by PC alone:
 @     ksram_store_kernel        the kernel's own rows (directory)
 @     ksram_store_fusion        Fusion's rows, on Fusion's behalf (the F1 firewall)
 @     ksram_store_aria          Aria's rows, on Aria's behalf (A1 write, A4 magic)
 @     ksram_store_aria_fill     Aria's rows, on Aria's behalf (A4 zero fill)
+@     ksram_store_copy          the kernel's checkpoint copies between a game's committed and live slots, in that
+@                               game's rows (writer "kernel-copy"; docs/design/m1-front-end.md)
 @ The write loops run from ROM, as both games' own write loops do. Each sets the save-chip wait field of WAITCNT
 @ (bits 0-1) to 8 cycles first, keeping the other bits, exactly as Nintendo's libraries do, and stores bytes only.
 @
@@ -75,6 +77,14 @@ ksram_fusion_copy:
 ksram_aria_copy:
     COPY_LOOP ksram_store_aria
     .size ksram_aria_copy, . - ksram_aria_copy
+
+@ void ksram_copy_store(const u8 *src, volatile u8 *chip_dst, u32 n): the checkpoint copies (save.c ksave_copy_slot)
+    .global ksram_copy_store
+    .type ksram_copy_store, %function
+    .thumb_func
+ksram_copy_store:
+    COPY_LOOP ksram_store_copy
+    .size ksram_copy_store, . - ksram_copy_store
 
 @ void ksram_aria_fill(volatile u8 *chip_dst, u32 value, u32 n)
     .global ksram_aria_fill

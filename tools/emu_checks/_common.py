@@ -59,7 +59,12 @@ def build_variant(name, **opts):
     opts are build_combined.build()'s. save_layer defaults to on; a check that proves something about the engines
     without the kernel's save layer passes save_layer=False. The environment variable AOF_TEST_SAVE_LAYER=0 turns
     the default off for every check that does not say (used to measure the crossings with and without the save
-    layer, docs/design/m1-shared-save.md); variants built that way get a "-nosave" suffix so the two never mix."""
+    layer, docs/design/m1-shared-save.md); variants built that way get a "-nosave" suffix so the two never mix.
+
+    front_end defaults to False here (not to build_combined's "whenever possible"): a check variant without a
+    cold-boot arrival powers on to the v0 selector, so every check written before the front end (2026-11-11) still
+    reaches the games' own titles and file selects. The front-end checks pass front_end=True."""
+    opts.setdefault("front_end", False)
     if "save_layer" not in opts and os.environ.get("AOF_TEST_SAVE_LAYER", "1") == "0":
         opts["save_layer"] = False
         name += "-nosave"
@@ -157,6 +162,95 @@ def _m_f1(img, info, base, fb):
         return "not applied (no save layer)"
     _restore_base_bytes(img, base, fb, 0x08004C54, 8)
     return "0x08004C54: 8 bytes of the %s base restored" % base
+
+
+# Kernel mutations for the front end and checkpoints (docs/design/m1-front-end.md, "Proofs"). Each changes the built
+# image at a kernel symbol from combined.json kernel_symbols, never a source file.
+
+def _kernel_sym(info, name):
+    v = info["kernel_symbols"].get(name)
+    if v is None:
+        raise RuntimeError("mutation: kernel symbol %s not in this image" % name)
+    return int(v, 16) & ~1
+
+
+def _thumb_return(img, info, name):
+    a = _kernel_sym(info, name)
+    img[a - 0x08000000:a - 0x08000000 + 2] = (0x4770).to_bytes(2, "little")      # bx lr
+    return "%s (0x%08X): bx lr" % (name, a)
+
+
+@mutation("k-recover-off", "the kernel never settles an interrupted commit (ksave_recover returns at once)")
+def _m_recover(img, info, base, fb):
+    return _thumb_return(img, info, "ksave_recover") if info.get("save_layer") else "not applied"
+
+
+@mutation("k-begin-off", "kernel_save_commit_begin does nothing: no backup of the committed copy, no roll-back mark")
+def _m_begin(img, info, base, fb):
+    return _thumb_return(img, info, "kernel_save_commit_begin") if info.get("save_layer") else "not applied"
+
+
+@mutation("k-copy-off", "the kernel's slot copy does nothing (commit and restore copy nothing)")
+def _m_copy(img, info, base, fb):
+    return _thumb_return(img, info, "ksave_copy_slot") if info.get("save_layer") else "not applied"
+
+
+@mutation("k-copy-into-kernel-rows", "the kernel's table of slots sends Aria file 1's committed copy to chip 0x5C00 (a "
+          "kernel row)")
+def _m_copy_rows(img, info, base, fb):
+    if not info.get("save_layer"):
+        return "not applied"
+    a = _kernel_sym(info, "ksave_slot_table") + 4 * 4           # [aria][file 0][committed]
+    o = a - 0x08000000
+    if int.from_bytes(img[o:o + 4], "little") != 0x4A10:
+        raise RuntimeError("k-copy-into-kernel-rows: table entry is not 0x4A10")
+    img[o:o + 4] = (0x5C00).to_bytes(4, "little")
+    return "ksave_slot_table[1][0][0] (0x%08X): 0x4A10 -> 0x5C00" % a
+
+
+@mutation("k-file2-into-file1", "the kernel's table of slots sends Aria file 2's live copy to file 1's committed slot (chip "
+          "0x4A10): a restore of file 2 overwrites file 1's checkpoint")
+def _m_file2(img, info, base, fb):
+    if not info.get("save_layer"):
+        return "not applied"
+    a = _kernel_sym(info, "ksave_slot_table") + 7 * 4           # [aria][file 1][live]
+    o = a - 0x08000000
+    if int.from_bytes(img[o:o + 4], "little") != 0x5784:
+        raise RuntimeError("k-file2-into-file1: table entry is not 0x5784")
+    img[o:o + 4] = (0x4A10).to_bytes(4, "little")
+    return "ksave_slot_table[1][1][1] (0x%08X): 0x5784 -> 0x4A10" % a
+
+
+@mutation("k-forward-mark-off", "kernel_save_commit records the new checkpoint without the roll-forward mark (its "
+          "'movs r3, #2; orrs r3, r5' that builds the pending byte becomes 'movs r3, #0; nop')")
+def _m_forward(img, info, base, fb):
+    if not info.get("save_layer"):
+        return "not applied"
+    a = _kernel_sym(info, "kernel_save_commit") - 0x08000000
+    pat = bytes.fromhex("02232b43")
+    hits = [o for o in range(a, a + 0x100) if img[o:o + 4] == pat]
+    if len(hits) != 1:
+        raise RuntimeError("k-forward-mark-off: expected one 'movs r3, #2; orrs r3, r5', found %d" % len(hits))
+    img[hits[0]:hits[0] + 4] = bytes.fromhex("0023c046")
+    return "0x%08X: movs r3, #0; mov r8, r8" % (0x08000000 + hits[0])
+
+
+@mutation("k-front-white", "the screen's backdrop colour is white instead of black")
+def _m_white(img, info, base, fb):
+    if not info.get("save_layer"):
+        return "not applied"
+    o = _kernel_sym(info, "kfront_palette") - 0x08000000
+    img[o:o + 2] = (0x7FFF).to_bytes(2, "little")
+    return "kfront_palette[0] := 0x7FFF"
+
+
+@mutation("k-confirm-yes", "a confirmation (Erase, New over an adventure) starts on YES instead of NO")
+def _m_yes(img, info, base, fb):
+    if not info.get("save_layer"):
+        return "not applied"
+    o = _kernel_sym(info, "kfront_confirm_default") - 0x08000000
+    img[o] = 1
+    return "kfront_confirm_default := 1"
 
 
 def base_suffix(base):
