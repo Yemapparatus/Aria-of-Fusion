@@ -216,6 +216,36 @@ What this fixes:
 - **The Fusion side gets its per-seed data from MARS's own patcher**, as the architecture intended, not from seed
   data written by our build.
 
+## Crossings belong at sector and area boundaries; the hero ports come next (2026-11-11)
+
+Told that the Sector 1 tube of the lead's first example is, in the original game, a late-game and one-way place on
+the Fusion side, and asked whether to edit that room or move the demo's crossing to another exit, the lead answered:
+
+> Don't get hung up on the example I gave of sector 1 leading to Dance Hall. It was just a throwaway example. Focus on bridging Fusion sector deviations and Aria area deviations. Whenever an area or sector changes, those are when switching between worlds should be viable. Also focus on getting Samus playable in Aria and Soma playable in Fusion
+
+What this fixes:
+
+- **The Sector 1 tube to Dance Hall pairing is not a requirement.** It was an illustration. No work is owed to that
+  pairing as such, and the question of editing that tube room is dropped.
+- **World crossings belong where a sector or an area changes.** In Fusion that is wherever the game moves between the
+  Main Deck and a sector or between two sectors; in Aria, wherever the castle moves from one area to another. At
+  every such boundary, crossing into the other world should be possible.
+- **The work to focus on now, in the lead's order:** bridging those boundaries; then Samus playable in Aria and Soma
+  playable in Fusion.
+
+**Reading:** "deviations" means divisions: the boundaries between sectors and between castle areas.
+
+**Reading:** "should be viable" means every boundary must be able to carry a crossing, so that a seed can choose which
+ones do. It does not mean every boundary always leads to the other world.
+
+**Reading:** crossings at ordinary doors inside one sector or one area are not asked for. The engine need not turn
+every Fusion hatch into a possible exit.
+
+**Reading:** a boundary whose original rooms make it one-way or late-game (the Sector 1 tube is one) stays as the
+original game built it unless the lead asks otherwise; the randomizer's logic will have to know it.
+
+**Reading:** the seed generator and the rest of the randomizer come after these two pieces of work, not before.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
