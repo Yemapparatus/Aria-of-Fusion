@@ -357,11 +357,12 @@ unsigned aria_exit_target(u32 door)
     u32 i;
 
     for (i = 0; i < aria_exit_count; i++) {
-        if (aria_exits[i].door == door) {
+        /* Several exit records may name the same door (the systematic boundary ends of m2-boundaries-aria.md repeat
+         * the first prototype's records): the first LINKED one wins, an unlinked one does not hide a later link. */
+        if (aria_exits[i].door == door && aria_exits[i].target != CROSSING_NO_ARRIVAL) {
 #ifdef AOF_ARIA_TEST_EXIT_TARGET
             /* TEST ONLY (emulator checks): send every listed exit to this arrival instead of its link. */
-            if (aria_exits[i].target != CROSSING_NO_ARRIVAL)
-                return AOF_ARIA_TEST_EXIT_TARGET;
+            return AOF_ARIA_TEST_EXIT_TARGET;
 #endif
             return aria_exits[i].target;
         }

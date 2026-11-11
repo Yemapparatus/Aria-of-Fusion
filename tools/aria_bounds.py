@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""aria_bounds.py - Aria's area boundaries as crossing ends (docs/design/m2-boundaries-aria.md).
+
+    python3 tools/aria_bounds.py list          # the 16 transition rooms, their two doors and the areas they join
+    python3 tools/aria_bounds.py records       # the 32 arrival and 32 exit records, as JSON (nothing written)
+    python3 tools/aria_bounds.py append        # append the records missing from crossings/aria.json (append only)
+    python3 tools/aria_bounds.py update        # rewrite the field values of the bound-* records in place (same order)
+
+Reads the user's vanilla Aria ROM. The transition-room list is the zero-terminated pointer list whose address is the
+literal at 0x080017DC (VERIFIED: 16 rooms, each 1x1 screen with door 0 on the left edge and door 1 on the right edge;
+build/world-interleave/aria_connectors.json and this tool agree). One END is one side of one transition room:
+
+  arrival bound-SS-RR-left    Soma enters SS-RR at its LEFT door edge facing right, as if he had come through the
+                              left neighbour's door into SS-RR (the neighbour's door record gives the camera).
+  exit    bound-SS-RR-left    Soma leaves SS-RR through its LEFT door (door 0).
+  ...-right                   the same for the right side (door 1).
+
+So a link "X -> aria/bound-SS-RR-left" replaces the left neighbour: the other world sits on the left of SS-RR, and
+"aria/bound-SS-RR-left -> Y" sends Soma walking left out of SS-RR into Y. Records carry vanilla addresses only.
+
+Current sector/room bytes (0x0200009E/F): a vanilla door entry into a transition room leaves the transition room's
+OWN sector and room numbers there (03-23 entered from either side gives 3 and 23), not the neighbour's (VERIFIED
+2026-11-11: emulator, per-frame timeline of a vanilla door entry for six ends, build/fix-aria-room-bytes/measure1.log;
+the bytes change at the door fade and stay for the whole stay in the room). So they are derived from the room key.
+Values the ROM cannot give (screen position) come from MEASURED, filled from emulator runs of the aria-bounds check
+(tools/emu_checks/aria_bounds.py); everything else is derived.
+"""
+import json
+import os
+import sys
+
+import aria_doors
+import projconfig
+
+TRANSITION_LIST_PTR = 0x080017DC
+SECTORS = ("Castle Corridor", "Chapel", "Study", "Dance Hall", "Inner Quarters", "Floating Garden", "Clock Tower",
+           "Underground Reservoir", "The Arena", "Top Floor", "Forbidden Area", "Chaotic Realm")
+# Screen position and facing after a vanilla-like door entry into a 1x1 room (m1-aria-track.md section 3: x = 236
+# walking left at a right edge; the left edge mirrors it). y = 111 is the standing height of the transition rooms.
+X_AT = {"left": 4, "right": 236}
+Y_STAND = 111
+# Measured per end (emulator, aria-bounds): {"SS-RR-side": {"cur_sector": s, "cur_room": r, "y": y}}. Ends missing
+# here use the derived values: the transition room's own sector/room numbers (what a vanilla door entry leaves).
+MEASURED = {}
+AJSON = os.path.join(projconfig.ROOT, "crossings", "aria.json")
+
+
+def transition_rooms(A):
+    lst, out = A.w(TRANSITION_LIST_PTR), []
+    while A.w(lst + 4 * len(out)):
+        out.append(A.w(lst + 4 * len(out)))
+    return out
+
+
+def ends(A=None):
+    """One dict per end, in the order of the ROM's transition list, left before right."""
+    A = A or aria_doors.Aria()
+    rooms = A.rooms()
+    by_ptr = {p: k for k, p in rooms.items()}
+    out = []
+    for tp in transition_rooms(A):
+        key = by_ptr[tp]
+        doors = A.doors(tp)
+        sides = {}
+        for d in doors:
+            if d["cell"][0] < 0:
+                sides["left"] = d
+            elif d["cell"][0] >= 1:
+                sides["right"] = d
+        if set(sides) != {"left", "right"} or len(doors) != 2:
+            raise SystemExit("transition room %s: unexpected doors %r" % (aria_doors.name(key), doors))
+        for side in ("left", "right"):
+            d = sides[side]
+            nkey = by_ptr[d["dest"]]
+            # The neighbour's door back into the transition room: its record holds the camera an entry uses.
+            back = [b for b in A.doors(d["dest"]) if b["dest"] == tp]
+            if not back:
+                raise SystemExit("%s: neighbour %s has no door back" % (aria_doors.name(key), aria_doors.name(nkey)))
+            m = MEASURED.get("%s-%s" % (aria_doors.name(key), side), {})
+            out.append({
+                "room_key": key, "side": side, "room": tp, "door": d, "neighbour": nkey, "back": back[0],
+                "back_count": len(back),
+                "cur_sector": m.get("cur_sector", key[0]), "cur_room": m.get("cur_room", key[1]),
+                "y": m.get("y", Y_STAND), "measured": bool(m),
+                "other": by_ptr[sides["left" if side == "right" else "right"]["dest"]],
+            })
+    return out
+
+
+def name(e):
+    return "bound-%s-%s" % (aria_doors.name(e["room_key"]), e["side"])
+
+
+def records(es):
+    arr, ext = [], []
+    for e in es:
+        rk, nk, ok = (aria_doors.name(e["room_key"]), aria_doors.name(e["neighbour"]), aria_doors.name(e["other"]))
+        if e["side"] == "right":
+            joins = "%s %s | %s %s" % (SECTORS[e["other"][0]], ok, SECTORS[e["neighbour"][0]], nk)
+        else:
+            joins = "%s %s | %s %s" % (SECTORS[e["neighbour"][0]], nk, SECTORS[e["other"][0]], ok)
+        cam = e["back"]["dest_camera"]
+        arr.append({
+            "name": name(e),
+            "comment": "Boundary end (tools/aria_bounds.py): transition room %s (%s), %s edge, as through %s door %d; "
+                       "the room joins %s. Soma faces %s, towards %s.%s" % (
+                           rk, SECTORS[e["room_key"][0]], e["side"], nk, e["back"]["index"], joins,
+                           "right" if e["side"] == "left" else "left", ok,
+                           " cur_sector/cur_room are the transition room's own numbers, as a vanilla door entry leaves them (measured "
+                           "2026-11-11)." + ("" if e["measured"] else " y not yet measured per end (standing height of "
+                                                                      "the transition rooms)")),
+            "room": "0x%08X" % e["room"], "cur_sector": e["cur_sector"], "cur_room": e["cur_room"],
+            "facing": 0 if e["side"] == "left" else 1, "cam_x": cam[0], "cam_y": cam[1],
+            "x": X_AT[e["side"]], "y": e["y"]})
+        ext.append({
+            "name": name(e),
+            "comment": "Boundary end (tools/aria_bounds.py): leaving transition room %s through door %d (%s edge, "
+                       "vanilla destination %s, %s). The room joins %s." % (
+                           rk, e["door"]["index"], e["side"], nk, SECTORS[e["neighbour"][0]], joins),
+            "door": "0x%08X" % e["door"]["record"]})
+    return arr, ext
+
+
+def _fmt(rec, keys_first=("name", "comment")):
+    head = ", ".join("%s: %s" % (json.dumps(k), json.dumps(rec[k])) for k in keys_first)
+    rest = ", ".join("%s: %s" % (json.dumps(k), json.dumps(v)) for k, v in rec.items() if k not in keys_first)
+    return "    {%s,\n     %s}" % (head, rest)
+
+
+def append(arr, ext):
+    """Append the records whose names are not yet in crossings/aria.json, by inserting text before the closing
+    bracket of each list (the existing text is not touched, so ids stay where they are)."""
+    with open(AJSON, encoding="utf-8") as f:
+        text = f.read()
+    doc = json.loads(text)
+    have_a = {a["name"] for a in doc["arrivals"]}
+    have_x = {x["name"] for x in doc["exits"]}
+    new_a = [r for r in arr if r["name"] not in have_a]
+    new_x = [r for r in ext if r["name"] not in have_x]
+    ia = text.index('\n  ],\n  "exits"')
+    ix = text.rindex("\n  ]\n}")
+    if not (ia < ix):
+        raise SystemExit("unexpected layout of crossings/aria.json")
+    add_a = "".join(",\n" + _fmt(r) for r in new_a)
+    add_x = "".join(",\n" + _fmt(r) for r in new_x)
+    text = text[:ia] + add_a + text[ia:ix] + add_x + text[ix:]
+    json.loads(text)
+    with open(AJSON, "w", encoding="utf-8") as f:
+        f.write(text)
+    return len(new_a), len(new_x)
+
+
+def update(arr):
+    """Rewrite each existing bound-* arrival record in place with its derived values. Only the text of those records
+    changes; their positions, and every other record, stay as they are (crossing ids are positional)."""
+    with open(AJSON, encoding="utf-8") as f:
+        text = f.read()
+    before = json.loads(text)
+    n = 0
+    for r in arr:
+        head = '    {"name": %s, ' % json.dumps(r["name"])
+        i = text.find(head)
+        if i < 0 or i > text.index('\n  ],\n  "exits"'):
+            continue
+        j = text.index("}", text.index("\n     ", i)) + 1
+        text = text[:i] + _fmt(r) + text[j:]
+        n += 1
+    after = json.loads(text)
+    if [a["name"] for a in after["arrivals"]] != [a["name"] for a in before["arrivals"]] or after["exits"] != before["exits"]:
+        raise SystemExit("update would move records; nothing written")
+    with open(AJSON, "w", encoding="utf-8") as f:
+        f.write(text)
+    return n
+
+
+def main(argv):
+    if len(argv) != 1 or argv[0] not in ("list", "records", "append", "update"):
+        raise SystemExit(__doc__)
+    es = ends()
+    if argv[0] == "list":
+        for e in es:
+            print("%-22s door %d 0x%08X -> %s (%s); entry camera %s from %s door %d%s" % (
+                name(e), e["door"]["index"], e["door"]["record"], aria_doors.name(e["neighbour"]),
+                SECTORS[e["neighbour"][0]], e["back"]["dest_camera"], aria_doors.name(e["neighbour"]),
+                e["back"]["index"], "" if e["back_count"] == 1 else " (%d doors back)" % e["back_count"]))
+        return 0
+    arr, ext = records(es)
+    if argv[0] == "records":
+        print(json.dumps({"arrivals": arr, "exits": ext}, indent=1))
+        return 0
+    if argv[0] == "update":
+        print("updated %d arrivals in place" % update(arr))
+        return 0
+    print("appended %d arrivals, %d exits" % append(arr, ext))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

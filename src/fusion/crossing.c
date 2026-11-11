@@ -101,6 +101,7 @@ extern volatile u8 gSamusData_anim[2];          /* gSamusData + 0x21: animationD
 #define KEY_RIGHT 0x0010
 #define KEY_LEFT 0x0020
 #define SPOSE_STANDING 0
+#define SPOSE_MORPH_BALL 13             /* mf include/constants/samus.h, enum SamusPose */
 
 /* gSamusData fields (mf include/structs/samus.h: pose at +0x01, direction at +0x12). */
 extern volatile u8 gSamusData_pose;
@@ -116,6 +117,16 @@ extern volatile u16 gSamusData_direction;
 #ifndef AOF_FUSION_TEST_IGNORE_EXITS
 #define AOF_FUSION_TEST_IGNORE_EXITS 0
 #endif
+
+/* The pose an arriving Samus takes at door record d: a one-block passage (trigger box one block wide and one block
+ * high, the three Main Deck - sector passages, docs/design/m2-boundaries-fusion.md) is a 16-pixel tunnel, so she
+ * arrives as a morph ball, as she would through it in vanilla; anywhere else she stands. */
+static u32 arrival_pose_at(const u8 *d)
+{
+    if (d != 0 && d[2] == d[3] && d[4] == d[5])
+        return SPOSE_MORPH_BALL;
+    return SPOSE_STANDING;
+}
 
 static const u8 *door_at(u32 area, u32 index)
 {
@@ -330,7 +341,7 @@ void fusion_arrival_pose(void)
     if (local >= 1 && local <= fusion_arrival_count)
         gEquipment_securityHatchLevel = fusion_arrivals[local - 1].security;
     fusion_xing_arrival = 0;
-    gSamusData_pose = SPOSE_STANDING;
+    gSamusData_pose = (u8)arrival_pose_at(d);
     if (d != 0)
         gSamusData_direction = ((s8)d[7] < 0) ? KEY_LEFT : KEY_RIGHT;
 }
@@ -350,7 +361,7 @@ void fusion_resume_place(void)
     fusion_xing_resume = 0;
     gIsLoadingFile = 0;
     fusion_xing_loading_fix = 1;
-    gSamusData_pose = SPOSE_STANDING;   /* the load path set SPOSE_LOADING_SAVE (standing on a save pad) */
+    gSamusData_pose = (u8)arrival_pose_at(d);   /* the load path set SPOSE_LOADING_SAVE (on a save pad) */
     gSamusData_velocity[0] = 0;
     gSamusData_velocity[1] = 0;
     gSamusData_anim[0] = 0;             /* as SramLoad_CurrentSave does for a loaded file */
@@ -534,7 +545,7 @@ u32 fusion_mars_exit_pos(const u8 *door)
     gSamusData_position[0] = (s16)(door[2] * 64 + ((s8)door[7] + 8) * 4);
     gSamusData_position[1] = (s16)((door[5] + 1) * 64 + (s8)door[8] * 4 - 1);
     if (how == FUSION_PLACE_FRESH) {
-        gSamusData_pose = SPOSE_STANDING;
+        gSamusData_pose = (u8)arrival_pose_at(door);
         gSamusData_direction = ((s8)door[7] < 0) ? KEY_LEFT : KEY_RIGHT;
     }
     return 1;

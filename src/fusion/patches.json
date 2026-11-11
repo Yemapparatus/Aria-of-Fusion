@@ -139,6 +139,15 @@
       "add": -1,
       "guard": {"len": 4, "sha1": "5c26744d10bd07fd06e7452f4d4108611fb1dd7d"},
       "why": "AgbMain's jump-table word for GAME_MODE_FILE_SELECT_OR_INTRO (7). Backstop on a front-end image: Fusion's file select (and its erase, copy and new-file intro) goes to kernel_reset_entry. Vanilla otherwise."
+    },
+    {
+      "name": "fusion-elevator-arrive",
+      "at": "0x08064F04",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_hook_elevator_arrive",
+      "guard": {"len": 8, "sha1": "1bf6d318bf08f0c9f3ac1cda3c3b385c3ec0f287"},
+      "why": "RoomReset's tail, after Samus is placed at the arrival door and before the riding-pose test. An arrival (a game's first room load in play) placed at an elevator end's exit rides in on the elevator, as Samus does after a vanilla elevator area load, and stops on the platform (src/fusion/elevator.c; docs/design/m2-boundaries-elevators.md). Every other room load is unchanged. Same bytes in the MARS base."
     }
   ]
 }

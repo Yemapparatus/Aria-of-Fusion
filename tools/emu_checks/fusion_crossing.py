@@ -21,7 +21,10 @@ fusion-f2f-handover    Test images whose exit sends the tube to a Fusion arrival
                        real kernel hand-over lands in each arrival point: frames from the hand-over to the first lit
                        frame and to the first frame the hero responds, and all-black up to the fade-in. Into the Main
                        Deck point START, L and R are held through the crossing as well: Fusion must stay in play (no
-                       pause menu from the held START, no erase-all-saves prompt from L+R).
+                       pause menu from the held START, no erase-all-saves prompt from L+R). Each arrival is judged as
+                       its kind (arrival_kind, from the ROM's door record): a walk-in stands (pose 0), a one-block
+                       passage arrives as a morph ball (pose 13), an elevator end rides in (pose 23 at the fade-in,
+                       stopped facing the screen, then RIGHT moves her: fusion_elevator._arrive). A wrong kind fails.
 fusion-lead-example    --units all (the Aria track's unit too): power-on into the S1 west tube, walk left into the tube,
                        arrive in Aria's Dance Hall 03-23 through the Aria track's hooks, walk right through its door 1,
                        and arrive in the tube again, controllable. The lead's example, both ways. The Aria leg is judged
@@ -38,6 +41,7 @@ import struct
 
 from . import _common as C
 from . import aria_crossing as A
+from . import fusion_elevator as E
 from .handover import png_pixels
 
 import fusion_doors  # noqa: E402  (tools/ is on sys.path through _common)
@@ -51,6 +55,7 @@ RAM = {"mode": (0x03000BDE, 16), "sub1": (0x03000BE0, 16), "area": (0x0300002C, 
 UNIT_RAM = (0x020334F0, 0x02033500)
 IN_GAME, SUB_DOOR_TRANSITION, SUB_PLAYING, SUB_LOADING = 1, 1, 2, 3
 SPOSE_STANDING, KEY_RIGHT, KEY_LEFT = 0, 0x10, 0x20
+SPOSE_MORPH_BALL = 13              # mf include/constants/samus.h
 MAX_ARRIVAL_FRAMES = 120           # generous: the arrivals measured 33-36 frames to control
 SYNC_LINE = int(C.layout.load().raw["handover"]["sync_line"])   # also mGBA's power-on cartridge entry line
 
@@ -78,7 +83,22 @@ def expected_arrival(a, base=None):
         rom = fusion_base.rom(base)
     dr = fusion_doors.doors(rom, a["area"])[a["door"]]
     return {"room_of_door": dr["room"], "x": dr["arrive_xy"][0], "y": dr["arrive_xy"][1],
-            "dir": KEY_LEFT if dr["exit"][0] < 0 else KEY_RIGHT, "door_type": dr["type"]}
+            "dir": KEY_LEFT if dr["exit"][0] < 0 else KEY_RIGHT, "door_type": dr["type"],
+            # a one-block passage door (1x1 trigger) is a 16-pixel tunnel: the unit places Samus as a morph ball
+            # (src/fusion/crossing.c, arrival_pose_at; docs/design/m2-boundaries-fusion.md)
+            "pose": SPOSE_MORPH_BALL if dr["x"][0] == dr["x"][1] and dr["y"][0] == dr["y"][1] else SPOSE_STANDING,
+            "kind": arrival_kind(dr)}
+
+
+def arrival_kind(dr):
+    """What an arrival through door record dr is: "elevator" (an AREA_CONNECTION whose trigger is one block high and
+    three wide, the shape of all 14 elevator ends: Samus rides in, src/fusion/elevator.c), "passage" (a 1x1 trigger:
+    she arrives as a morph ball) or "walk-in" (she stands at the door's exit)."""
+    if dr["type"] & 0xF == 1 and dr["y"][0] == dr["y"][1] and dr["x"][1] - dr["x"][0] == 2:
+        return "elevator"
+    if dr["x"][0] == dr["x"][1] and dr["y"][0] == dr["y"][1]:
+        return "passage"
+    return "walk-in"
 
 
 def link_target(exit_name, links):
@@ -175,7 +195,7 @@ def observe_arrival(r, outdir, tag, start, a, key, cold_boot=False, base=None, e
         problems.append("never reached the arrival room's fade-in")
     else:
         wants = dict((("area", a["area"]), ("room", a["room"]), ("door", a["door"]), ("x", exp["x"]),
-                      ("y", exp["y"]), ("pose", SPOSE_STANDING), ("dir", exp["dir"]), ("event", a["event"]),
+                      ("y", exp["y"]), ("pose", exp["pose"]), ("dir", exp["dir"]), ("event", a["event"]),
                       ("security", a["security"])))
         wants.update(expect or {})
         for k, want in wants.items():
@@ -403,8 +423,29 @@ def fusion_f2f_handover():
             ex, p, ho = walk_to_exit(r, out, tag, "LEFT", local)
             one["exit_run"] = ex
             problems += ["%s: %s" % (tag, x) for x in p]
-            if ho is not None:
-                key = "RIGHT" if expected_arrival(a)["dir"] == KEY_RIGHT else "LEFT"
+            exp = expected_arrival(a)
+            one["kind"] = exp["kind"]
+            if ho is not None and exp["kind"] == "elevator":
+                # a ride-in: black until the fade-in, riding (pose 23) when the room fades in, stopped facing the
+                # screen, then under control (fusion_elevator.py measures the rest of an elevator end)
+                one["arrival_run"], p = E._arrive(r, out, tag, a, False)
+                problems += ["%s: %s" % (tag, x) for x in p]
+                s = sample(r)
+                for k in ("area", "room", "event", "security"):
+                    if s[k] != a[k]:
+                        problems.append("%s: %s is %r, expected %r" % (tag, k, s[k], a[k]))
+                if one["arrival_run"].get("placed", {}).get("door") != a["door"]:
+                    problems.append("%s: arrived through door %r, expected %d"
+                                    % (tag, one["arrival_run"].get("placed", {}).get("door"), a["door"]))
+                x0 = s["x"]
+                r.keys("RIGHT")
+                r.run(40)
+                r.keys("0x0")
+                one["arrival_run"]["right_40_frames_x"] = [x0, r.read(*RAM["x"])]
+                if r.read(*RAM["x"]) <= x0:
+                    problems.append("%s: after the ride, holding RIGHT did not move Samus" % tag)
+            elif ho is not None:
+                key = "RIGHT" if exp["dir"] == KEY_RIGHT else "LEFT"
                 if local == 2:
                     key += "+START+L+R"     # held through the crossing: no pause menu, no erase-saves prompt
                 one["arrival_run"], p = observe_arrival(r, out, tag, ho - 1, a, key)

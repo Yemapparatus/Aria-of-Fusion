@@ -1,0 +1,60 @@
+{
+  "comment": "Elevator shuffle with two crossings (docs/design/m2-mars-seed-bounds.md). Items and starting kit as seeds/demo-open.json. fusion_bounds: the Main Deck - Sector 1 and Main Deck - Sector 2 elevators cross into the castle per seeds/links-mars-elev2.json (links of crossings/links-world.json) and keep their vanilla MARS pairing; the other eight elevator tops and bottoms are shuffled among themselves by tools/mars_seed.py. Tubes stay vanilla.",
+  "name": "mars-elev-shuffle",
+  "seed_hash": "AOFELEV2",
+  "placement": "vanilla",
+  "omit_major_sources": [
+    "AUXILIARY_POWER"
+  ],
+  "omit_comment": "MARS's patcher lists 24 major locations but its schema takes exactly 23; the one left out keeps the base patch's default. AUXILIARY_POWER is the last in its list. ASSUMED harmless: it holds an infant Metroid, and required_metroid_count is 0.",
+  "required_metroid_count": 0,
+  "fusion_bounds": {
+    "links": "seeds/links-mars-elev2.json",
+    "elevators": "shuffle",
+    "shortcuts": "vanilla",
+    "rng": 1
+  },
+  "mars": {
+    "starting_items": {
+      "energy": 99,
+      "missiles": 10,
+      "power_bombs": 10,
+      "abilities": [
+        "MISSILES",
+        "MORPH_BALL",
+        "CHARGE_BEAM",
+        "BOMBS",
+        "HI_JUMP",
+        "SPEED_BOOSTER",
+        "SUPER_MISSILES",
+        "VARIA_SUIT",
+        "ICE_MISSILES",
+        "WIDE_BEAM",
+        "POWER_BOMBS",
+        "SPACE_JUMP",
+        "PLASMA_BEAM",
+        "GRAVITY_SUIT",
+        "DIFFUSION_MISSILES",
+        "WAVE_BEAM",
+        "SCREW_ATTACK",
+        "ICE_BEAM"
+      ],
+      "security_levels": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "downloaded_maps": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  }
+}
