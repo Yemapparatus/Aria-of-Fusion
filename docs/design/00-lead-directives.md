@@ -133,6 +133,26 @@ What this fixes:
 
 **Reading:** whether mixed elevator links (a Fusion elevator leading to an Aria doorway) are wanted was part of the same question and was not addressed; it stays open pending its spike.
 
+## Overnight work on the first milestone (2026-11-11)
+
+With the bootstrap finished and orchestration switched off, the lead asked for unattended work overnight:
+
+> Commit changes. Go ahead and begin work on your next primary milestones. I'm going to bed and there's lots of usage left, so feel free to go for it until I return. I believe in you!
+
+> You can orchestrate if you start building, whatever you think is best. Good night!
+
+What this fixes:
+
+- Work on milestone M1 could proceed without the lead that night, on a work branch, with multi-agent orchestration
+  allowed for the building.
+
+**Reading:** the permission to orchestrate was for that night's building. Day-to-day work stays ordinary single-agent
+sessions unless the lead says otherwise.
+
+**Reading:** nothing built that night settles an open question. The choices it needed are provisional and are listed
+for the lead in `m1-shared-save.md` (the two-file save layout; a cold boot starts a new adventure until a front end
+exists) and `m1-mars-base.md` (what an arrival's state is on MARS).
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
