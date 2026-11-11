@@ -9,7 +9,7 @@
 #                      Sector 1's west tube room; steps at the top of docs/design/m1-crossing-prototype.md)
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
-#   make test          unit tests, then the emulator checks (rebuilds `combined` first)
+#   make test          unit tests, then the emulator checks (rebuilds `combined` first; about 2.5 minutes)
 #   make test-unit     unit tests only (no ROMs or external tools needed)
 #   make test-emu      emulator checks only (CHECKS="name ..." to run some; TEST_OUT=build/<x> for your own folder)
 #   make clean         remove the outputs of these targets (spike outputs in build/ are left alone)
@@ -19,12 +19,14 @@
 #   OUT       output folder under build/ (default build)
 #   ARRIVAL   cold-boot arrival, e.g. aria:0, fusion:1 or aria:dance-hall-03-23 (default: none)
 #   TESTHOOKS test-only units, e.g. fusion-to-aria (default: none)
+#   SAVE_LAYER 1 (default): the kernel's save layer (docs/design/m1-shared-save.md); 0 leaves it out
 
 PYTHON ?= python3
 UNITS ?= all
 OUT ?= build
 ARRIVAL ?=
 TESTHOOKS ?=
+SAVE_LAYER ?= 1
 CHECKS ?=
 TEST_OUT ?= build/test
 
@@ -43,14 +45,18 @@ aria-reloc:
 
 combined: aria-reloc
 	$(PYTHON) tools/build_combined.py --units $(UNITS) --out-dir $(OUT) \
-		$(if $(ARRIVAL),--cold-boot-arrival $(ARRIVAL)) $(if $(TESTHOOKS),--test-hooks $(TESTHOOKS))
+		$(if $(ARRIVAL),--cold-boot-arrival $(ARRIVAL)) $(if $(TESTHOOKS),--test-hooks $(TESTHOOKS)) \
+		$(if $(filter 0,$(SAVE_LAYER)),--no-save-layer)
 
-# The demo arrival must stay the one crossing-roundtrip-fusion tests (DEMO_ARRIVAL in
-# tools/emu_checks/crossing_roundtrip.py), so the check covers exactly this image.
+# The demo arrival must stay the one the integration checks test (DEMO_ARRIVAL in
+# tools/emu_checks/crossing_roundtrip.py, used by crossing-roundtrip-fusion, crossing-held-keys, crossing-progress and
+# crossing-native-save), so they cover exactly this image: compare the SHA-1 printed here with `image_sha1` in
+# build/test/crossing-progress/summary.json.
 demo: aria-reloc
 	$(PYTHON) tools/build_combined.py --units all --out-dir build/demo --cold-boot-arrival fusion:s1-west-tube
 	cp build/demo/combined.gba build/demo/aria-of-fusion-demo.gba
-	@echo "demo image: build/demo/aria-of-fusion-demo.gba (how to play it: docs/design/m1-crossing-prototype.md)"
+	@$(PYTHON) -c "import hashlib; print('demo image: build/demo/aria-of-fusion-demo.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo.gba', 'rb').read()).hexdigest())"
+	@echo "how to play it: docs/design/m1-crossing-prototype.md, A.1 (it starts a NEW adventure at every power-on)"
 
 crossings:
 	$(PYTHON) tools/crossings.py check

@@ -3,6 +3,7 @@
 
     python3 tools/build_combined.py [--units all|none|fusion|aria|fusion,aria] [--out-dir build/<variant>]
                                     [--cold-boot-arrival ID] [--test-hooks NAME[,NAME]] [--define NAME=VALUE]...
+                                    [--no-save-layer]
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
 
@@ -23,12 +24,17 @@ Options:
                        boot), "fusion:1", "aria:dance-hall-03-23" (by name) or a number such as 0x8001.
   --test-hooks         test-only units (tools/emu_checks use them), e.g. fusion-to-aria.
   --define             extra build define for every unit (as --defsym / -D), e.g. AOF_TEST_HANDOVER_FRAME=200.
+  --no-save-layer      leave the kernel's save layer out (AOF_SAVE_LAYER = 0 and no patch of group "save"): the
+                       image then treats the save chip exactly as the two vanilla games do, which is what the
+                       baseline and hand-over checks compare frame for frame with vanilla. Default: save layer on.
 
 The header stays valid: Nintendo logo and title/code/complement are Fusion's, the complement is recomputed and
 checked (it covers 0xA0-0xBC, which word 0 is not part of).
 
-Not done yet: no shared save (each game uses SRAM as if alone; Fusion's boot may erase Aria's SRAM data, see
-review-combined-rom.md R-a). An arrival starts the target engine from its own fresh boot.
+The save layer (docs/design/m1-shared-save.md) shares the 32 KiB save chip: layout.json "save" gives the rows, the
+build generates <out>/gen/aof_save_layout.h and .inc from it, and the kernel's patches of group "save" confine each
+engine to its rows. Live copies are not written or used by the engine units yet, so an arrival still starts the
+target engine from its own fresh state.
 """
 import argparse
 import json
@@ -40,13 +46,18 @@ import crossings  # noqa: E402
 import layout  # noqa: E402
 import patchspec  # noqa: E402
 import projconfig  # noqa: E402
+import savelayout  # noqa: E402
 import units as unitlib  # noqa: E402
 import verify_roms  # noqa: E402
 
 KEY_BITS = {"A": 0, "B": 1, "SELECT": 2, "START": 3, "RIGHT": 4, "LEFT": 5, "UP": 6, "DOWN": 7, "R": 8, "L": 9}
 HOOK_UNITS = ("fusion", "aria")
-LIMITATIONS = ("No shared save yet: an arrival starts the target engine from its own fresh boot, each game uses SRAM "
-               "as if alone, and Fusion's boot may erase Aria's SRAM data.")
+LIMITATIONS = ("Each engine is confined to its rows of the save chip. Leaving through a crossing writes the hero's live "
+               "copy and an arrival resumes from it (docs/design/m1-shared-save.md section 16); every cold boot "
+               "(power-on, BIOS soft reset) starts a new adventure; the games' own saves do not join the adventure "
+               "(no commit hooks yet). Emulator-verified only.")
+LIMITATIONS_NO_SAVE = ("Built with --no-save-layer: each game uses the save chip as if alone, and every crossing "
+                       "destroys the other game's saves.")
 NO_ARRIVAL = 0xFFFF
 
 
@@ -90,7 +101,8 @@ def parse_units(spec):
     return tuple(n for n in HOOK_UNITS if n in names)
 
 
-def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True):
+def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True,
+          save_layer=True):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json."""
     out_dir = os.path.abspath(out_dir or projconfig.BUILD)
     if not projconfig.under_build(out_dir):
@@ -119,12 +131,18 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     all_defs = {"AOF_TOKEN": int(ho["token"], 0), "AOF_TOKEN_SALT": int(ho["token_salt"], 0),
                 "AOF_HANDOVER_SYNC_LINE": int(ho["sync_line"]),
                 "AOF_ARRIVALS_FUSION": counts["fusion"], "AOF_ARRIVALS_ARIA": counts["aria"],
-                "AOF_COLD_BOOT_ARRIVAL": cold, "AOF_BOOT_KEY_MASK": 1 << KEY_BITS[L.boot_selector["key"]]}
+                "AOF_COLD_BOOT_ARRIVAL": cold, "AOF_BOOT_KEY_MASK": 1 << KEY_BITS[L.boot_selector["key"]],
+                "AOF_SAVE_LAYER": 1 if save_layer else 0}
     for k, v in (defines or {}).items():
         if k in all_defs:
             raise BuildError("--define %s would override a build setting" % k)
         all_defs[k] = v
     incs = [os.path.join(projconfig.ROOT, "src", "kernel", "include"), gen]
+    S = savelayout.load()
+    os.makedirs(gen, exist_ok=True)
+    for name, asm in (("aof_save_layout.h", False), ("aof_save_layout.inc", True)):
+        with open(os.path.join(gen, name), "w") as f:
+            f.write(S.header(asm=asm))
 
     known = unitlib.discover(L)
     for t in test_hooks:
@@ -179,7 +197,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     pats = []
     try:
         for name in order:
-            pats += patchspec.load(known[name].file("patches.json"), known[name])
+            pats += [p for p in patchspec.load(known[name].file("patches.json"), known[name])
+                     if save_layer or p.get("group") != "save"]
 
         def ctx_for(uname):
             b = built[uname]
@@ -220,7 +239,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "aria_entry": "0x%08X" % k["engine_symbols"]["aria_crt0"]["value"],
             "kernel_boot": "0x%08X" % k["base"], "boot_key_for_aria": L.boot_selector["key"],
             "title": img[0xA0:0xAC].rstrip(b"\0").decode("ascii"), "game_code": img[0xAC:0xB0].decode("ascii"),
-            "complement": "0x%02X" % img[0xBD], "limitations": LIMITATIONS}
+            "complement": "0x%02X" % img[0xBD], "save_layer": bool(save_layer),
+            "limitations": LIMITATIONS if save_layer else LIMITATIONS_NO_SAVE}
     with open(os.path.join(out_dir, "combined.json"), "w") as f:
         json.dump(info, f, indent=1)
     if not quiet:
@@ -238,6 +258,7 @@ def main():
     ap.add_argument("--cold-boot-arrival", default=None)
     ap.add_argument("--test-hooks", default="")
     ap.add_argument("--define", action="append", default=[], metavar="NAME=VALUE")
+    ap.add_argument("--no-save-layer", action="store_true")
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -246,7 +267,8 @@ def main():
         n, v = d.split("=", 1)
         defs[n.strip()] = int(v, 0)
     try:
-        build(a.units, a.out_dir, a.cold_boot_arrival, a.test_hooks, defs, quiet=False)
+        build(a.units, a.out_dir, a.cold_boot_arrival, a.test_hooks, defs, quiet=False,
+              save_layer=not a.no_save_layer)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

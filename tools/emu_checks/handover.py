@@ -17,6 +17,9 @@ handover-a2f        The reverse, from an image cold-booted into Aria with --cold
                     L+R held do enter mode 6, so the check can see the prompt when it is there.
 handover-roundtrip  Both test hooks: Fusion -> Aria -> Fusion -> Aria -> Fusion (four hand-overs, no reset in
                     between), then the final Fusion is compared with vanilla Fusion as in handover-a2f.
+Every image here is built with --no-save-layer (2026-11-11): these checks prove the hand-over against vanilla frame
+for frame, and the kernel's save layer changes the targets' start-up (what they write to the save chip and how long
+it takes). The hand-over with the save layer is covered by save-handover (save_baseline.py).
 Only the emulator (mGBA 0.10.5 with its HLE BIOS, through the runner) was used. See
 docs/design/m1-crossing-prototype.md for what this does and does not prove for hardware.
 """
@@ -224,7 +227,7 @@ def handover_quiesce():
     res, ok = {}, True
     for tag, hook, opts, target in (("from-fusion", "fusion-to-aria", {}, ARIA),
                                     ("from-aria", "aria-to-fusion", {"cold_boot_arrival": "aria:0"}, FUSION)):
-        img, _ = C.build_variant("quiesce-" + tag, units="none", test_hooks=hook,
+        img, _ = C.build_variant("quiesce-" + tag, units="none", test_hooks=hook, save_layer=False,
                                  defines={"AOF_TEST_HANDOVER_STOP": STOP_AT}, **opts)
         d = os.path.join(out, tag)
         os.makedirs(d, exist_ok=True)
@@ -287,7 +290,7 @@ def handover_quiesce():
 def handover_f2a():
     out = C.out_dir("handover-f2a")
     ref = vanilla_reference("aria", os.path.join(out, "vanilla"))
-    img, _ = C.build_variant("f2a", units="none", test_hooks="fusion-to-aria")
+    img, _ = C.build_variant("f2a", units="none", test_hooks="fusion-to-aria", save_layer=False)
     d = os.path.join(out, "handover")
     os.makedirs(d, exist_ok=True)
     r = C.Runner(img, aos=False)
@@ -350,7 +353,8 @@ def fusion_lr_mode_seen(rom, outdir, hold_from, hold_to, frames, cold_keys=False
 def handover_a2f():
     out = C.out_dir("handover-a2f")
     ref = vanilla_reference("fusion", os.path.join(out, "vanilla"))
-    img, _ = C.build_variant("a2f", units="none", test_hooks="aria-to-fusion", cold_boot_arrival="aria:0")
+    img, _ = C.build_variant("a2f", units="none", test_hooks="aria-to-fusion", cold_boot_arrival="aria:0",
+                             save_layer=False)
     d = os.path.join(out, "handover")
     os.makedirs(d, exist_ok=True)
     r = C.Runner(img, aos=False)
@@ -383,7 +387,7 @@ def handover_a2f():
     lr["handover_modes"] = sorted({s["fmode"] for fr, s in t.items() if fr >= hf and s["fctr"] >= 1})
     lr["handover_fail"] = fail
     lr["handover_reached_main_loop"] = any(s["fctr"] >= 1 and fr > hf for fr, s in t.items())
-    base, _ = C.build_variant("base", units="none")
+    base, _ = C.build_variant("base-nosave", units="none", save_layer=False)
     lr["vanilla_cold_modes"] = fusion_lr_mode_seen(C.rom("fusion"), os.path.join(out, "lr-vanilla"), 0, 60, 120,
                                                    cold_keys=True)[0]
     lr["base_cold_modes"] = fusion_lr_mode_seen(base, os.path.join(out, "lr-base"), 0, 60, 120, cold_keys=True)[0]
@@ -429,7 +433,8 @@ def handover_roundtrip():
     out = C.out_dir("handover-roundtrip")
     count = TRIGGER - 10      # each test hook hands over again at its engine's frame counter 120
     L = C.layout.load()
-    rt, _ = C.build_variant("roundtrip", units="none", test_hooks="fusion-to-aria,aria-to-fusion")
+    rt, _ = C.build_variant("roundtrip", units="none", test_hooks="fusion-to-aria,aria-to-fusion",
+                            save_layer=False)
     chain = (("aria", ARIA), ("fusion", FUSION), ("aria", ARIA), ("fusion", FUSION))
     res = {"handovers": [], "checkpoints": {}}
     r = C.Runner(rt, aos=False)

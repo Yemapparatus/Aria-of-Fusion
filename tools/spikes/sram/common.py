@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.normpath(os.path.join(HERE, "..", ".."))
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
+import emu  # noqa: E402
 import projconfig  # noqa: E402
 
 OUT = os.path.join(projconfig.BUILD, "sram")
@@ -83,6 +84,7 @@ def diff_ranges(before, after):
 class Tracer:
     def __init__(self, game_rom, timeout=60):
         build_tracer()
+        emu.heavy_acquire()  # the machine-wide emulator lock (tools/emu.py); released in close()
         self.p = subprocess.Popen([BIN, "--rom", game_rom, "--timeout", str(timeout)], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, text=True, bufsize=1)
         self._t = threading.Timer(timeout + 5, self.p.kill)
@@ -147,6 +149,7 @@ class Tracer:
             self.p.kill()
         finally:
             self._t.cancel()
+            emu.heavy_release()
 
 
 def save_json(name, obj):

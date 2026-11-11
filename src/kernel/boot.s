@@ -5,9 +5,15 @@
 @
 @ Order of decisions:
 @   1. Built with a cold-boot arrival (AOF_COLD_BOOT_ARRIVAL != 0xFFFF; build_combined.py --cold-boot-arrival):
-@      write that token and start its engine. For demos and tests.
+@      the cold-boot save rule (below), then write that token and start its engine. For demos and tests.
 @   2. A valid pending token: start the engine it names (the token stays pending for that engine's entry hook).
-@   3. Otherwise the v0 selector: AOF_BOOT_KEY_MASK (SELECT) held starts Aria, else Fusion.
+@      Nothing is done to the save chip: this continues a hand-over.
+@   3. Otherwise the cold-boot save rule, then the v0 selector: AOF_BOOT_KEY_MASK (SELECT) held starts Aria, else
+@      Fusion.
+@ The cold-boot save rule (decision D3, docs/design/m1-shared-save.md; only with AOF_SAVE_LAYER = 1): a power-on or a
+@ BIOS soft reset starts a NEW adventure. ksave_cold_boot (save.c) sets the kernel directory to active file 0 with
+@ every live copy invalid, creating or repairing the directory if needed; the games' own committed saves are not
+@ touched. A hand-over never comes through here: kernel_handover enters the target's crt0 directly.
 @ Each engine is entered at its own crt0, which sets its stacks, CPU mode and IRQ vector from scratch.
 @ At power-on the hardware is in its BIOS reset state, so no hand-over reset is needed here.
 
@@ -22,6 +28,19 @@
 
 kernel_boot:
 .if AOF_COLD_BOOT_ARRIVAL != 0xFFFF
+.if AOF_SAVE_LAYER
+    @ The save work takes several scanlines before the engine starts. A power-on leaves DISPCNT at its reset value
+    @ (forced blank, drawn white). Fusion's arrival hook replaces Fusion's forced blank with DISPCNT = 0 (black
+    @ backdrop), so for a built-in Fusion arrival the kernel does the same first; measured in mGBA, without it rows
+    @ 127-134 of the first frame stay white. Aria keeps the power-on value until its first main-loop pass (whole
+    @ white frames, which the Aria checks expect at power-on), so a built-in Aria arrival leaves DISPCNT alone.
+.if (AOF_COLD_BOOT_ARRIVAL & 0x8000) == 0
+    mov     r0, #REG_BASE
+    mov     r1, #0
+    strh    r1, [r0]
+.endif
+    bl      ksave_boot
+.endif
     ldr     r0, =AOF_COLD_BOOT_ARRIVAL
     bl      kernel_token_write
     ldr     r0, =AOF_COLD_BOOT_ARRIVAL
@@ -30,6 +49,9 @@ kernel_boot:
     ldr     r1, =0xFFFF
     cmp     r0, r1
     bne     kernel_enter_engine
+.if AOF_SAVE_LAYER
+    bl      ksave_boot
+.endif
     mov     r0, #REG_BASE
     add     r0, r0, #REG_KEYINPUT       @ ldrh takes an 8-bit offset only
     ldrh    r1, [r0]
@@ -51,3 +73,31 @@ kernel_enter_engine:
 
     .ltorg
     .size kernel_boot, . - kernel_boot
+
+.if AOF_SAVE_LAYER
+@ ksave_boot: the cold-boot save rule, from ARM with a plain bl (r0-r3, r11, r12 clobbered). Runs the Thumb C routine
+@ ksave_cold_boot on the System-mode stack at its power-on value, then puts back what a power-on leaves: the stack
+@ area it used (0x03007E00-0x03007EFF) zeroed and WAITCNT = 0, so the engine's start-up begins as from power-on.
+    .global ksave_boot
+    .type ksave_boot, %function
+ksave_boot:
+    mov     r11, lr                     @ callee-saved in the C routine
+    msr     cpsr_c, #0xDF               @ System mode, IRQ and FIQ masked (crt0 sets the modes again)
+    ldr     sp, =0x03007F00             @ the BIOS power-on value of SP_sys
+    ldr     r0, =ksave_cold_boot        @ Thumb: bit 0 set
+    mov     lr, pc
+    bx      r0                          @ returns with bx lr to the next instruction, in ARM state
+    mov     r0, #0
+    ldr     r1, =0x03007E00
+    ldr     r2, =0x03007F00
+1:
+    str     r0, [r1], #4
+    cmp     r1, r2
+    blo     1b
+    mov     r1, #REG_BASE
+    add     r1, r1, #0x200
+    strh    r0, [r1, #0x04]             @ WAITCNT = 0 (its power-on value)
+    bx      r11
+    .ltorg
+    .size ksave_boot, . - ksave_boot
+.endif

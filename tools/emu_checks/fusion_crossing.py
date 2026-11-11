@@ -480,7 +480,10 @@ def fusion_lead_example():
 
 def fusion_cold_boot():
     out = C.out_dir("fusion-cold-boot")
-    img, _ = C.build_variant("fusion-noarrival", units="fusion")
+    # Without the kernel's save layer (stage "kernel save layer", docs/design/m1-shared-save.md): this check proves
+    # that the Fusion unit leaves a cold boot exactly vanilla, and the save layer changes what a cold boot writes to
+    # the save chip and hence Fusion's EWRAM mirror of it. The save layer's own cold boot is proved by save-baseline.
+    img, _ = C.build_variant("fusion-noarrival", units="fusion", save_layer=False)
     res, problems = {}, []
     for tag, rom in (("vanilla", C.rom("fusion")), ("fusion-track", img)):
         d = os.path.join(out, tag)

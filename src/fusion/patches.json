@@ -44,7 +44,34 @@
       "symbol": "fusion_hook_ingame_case0",
       "add": -1,
       "guard": {"len": 4, "sha1": "656647f9b750e10680a2c8b28f5a44e5b164349e"},
-      "why": "InGameHandler's jump-table entry for sub-mode 0 (the room load after a fade). If a crossing exit is pending, call kernel_handover with its arrival id instead of loading a Fusion room; otherwise continue at vanilla case 0 (0x0800DD68). The entry is even, like vanilla's: the dispatch is a Thumb 'mov pc, r0'."
+      "why": "InGameHandler's jump-table entry for sub-mode 0 (the room load after a fade). If a crossing exit is pending, write Samus's live copy (fusion_leave) and call kernel_handover with its arrival id instead of loading a Fusion room; otherwise continue at vanilla case 0 (0x0800DD68). The entry is even, like vanilla's: the dispatch is a Thumb 'mov pc, r0'."
+    },
+    {
+      "name": "fusion-resume-door",
+      "at": "0x08064D50",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "fusion_hook_roomreset_loading",
+      "guard": {"len": 8, "sha1": "a60c3575194a918fa15ff07b3eeba84bd62649b3"},
+      "why": "RoomReset's 'if (gIsLoadingFile)' test. A loaded file keeps its saved position and camera; an arrival that resumes a live copy instead takes the door tail (camera reset, Samus at the arrival door's exit) with gIsLoadingFile cleared until SpriteLoadAllData. Every other room load is vanilla."
+    },
+    {
+      "name": "fusion-resume-sprites",
+      "at": "0x0800F6B4",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "fusion_hook_spriteload",
+      "guard": {"len": 8, "sha1": "825e039f066507fa4ff01f7cabb6dff9f883f6b0"},
+      "why": "Entry of SpriteLoadAllData. On a resumed arrival gIsLoadingFile is set back to 1 here (one-shot), so the sprite globals the save restored are kept and the rest of the room load runs as for a loaded file."
+    },
+    {
+      "name": "fusion-file-select-load",
+      "at": "0x08080664",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_hook_checkload",
+      "guard": {"len": 8, "sha1": "9044f8bc03c26cd2c4e9f95d449160822d047fa1"},
+      "why": "Entry of Sram_CheckLoadSaveFile. When Fusion's own file select starts or continues a file, both engines' live copies of that adventure file are invalidated in the kernel directory (a new adventure); the game-over continue and the arrival's own call are left alone."
     }
   ]
 }

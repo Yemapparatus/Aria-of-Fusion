@@ -119,6 +119,54 @@
     "source": "fusion",
     "comment": "Fusion's 0xC0-byte header with word 0 replaced by `b boot_selector`. Title and game code stay Fusion's until the lead picks them (decision D6); the complement is recomputed and checked."
   },
+  "save": {
+    "comment": "The shared 32 KiB save chip (SRAM at 0x0E000000; offsets below are chip offsets). Layout of docs/design/m1-sram-findings.md section 5.3 (two adventure files), as built by the kernel save layer (docs/design/m1-shared-save.md). Each engine may store only into the rows of its owner; the kernel's guarded patches enforce it (Fusion: a write firewall; Aria: a constant shift of its view into aria_window, everything outside dropped). Rows marked reserved belong to the kernel but nothing writes them yet. Read through tools/savelayout.py; the build generates aof_save_layout.h / .inc from this section.",
+    "chip_base": "0x0E000000",
+    "chip_size": "0x8000",
+    "layout_version": 1,
+    "files": 2,
+    "directory": {
+      "primary": "0x0100",
+      "backup": "0x6D00",
+      "record_size": "0x20",
+      "magic": "0x44466F41",
+      "comment": "magic is the 32-bit word 'AoFD' (little-endian). Record format: docs/design/m1-shared-save.md section 3."
+    },
+    "aria_window": {
+      "base": "0x4A00",
+      "mapped": [["0x0000", "0x1200"], ["0x1AF8", "0x1B00"]],
+      "comment": "Aria offset o in a mapped range lives at chip offset base + o. Aria offsets outside them read as zero, and stores there are dropped (Aria's third file, slots 4-5, and its unused tail)."
+    },
+    "rows": [
+      {"start": "0x0000", "end": "0x0100", "owner": "fusion", "name": "Fusion header copies 0 and 1"},
+      {"start": "0x0100", "end": "0x0200", "owner": "kernel", "name": "kernel directory (primary)"},
+      {"start": "0x0200", "end": "0x1400", "owner": "fusion", "name": "Fusion file A main = file 1 Fusion committed"},
+      {"start": "0x1400", "end": "0x2600", "owner": "fusion", "name": "Fusion file A backup = file 1 Fusion live copy"},
+      {"start": "0x2600", "end": "0x3800", "owner": "fusion", "name": "Fusion file B main = file 2 Fusion committed"},
+      {"start": "0x3800", "end": "0x4A00", "owner": "fusion", "name": "Fusion file B backup = file 2 Fusion live copy"},
+      {"start": "0x4A00", "end": "0x4A10", "owner": "aria", "name": "Aria magic (Aria offset 0x0000)"},
+      {"start": "0x4A10", "end": "0x4E8C", "owner": "aria", "name": "Aria slot 0 = file 1 Aria committed (first byte: lock bits)"},
+      {"start": "0x4E8C", "end": "0x5308", "owner": "aria", "name": "Aria slot 1 = file 1 Aria live copy"},
+      {"start": "0x5308", "end": "0x5784", "owner": "aria", "name": "Aria slot 2 = file 2 Aria committed"},
+      {"start": "0x5784", "end": "0x5C00", "owner": "aria", "name": "Aria slot 3 = file 2 Aria live copy"},
+      {"start": "0x5C00", "end": "0x6000", "owner": "kernel", "name": "reserved: shared block file 1 committed"},
+      {"start": "0x6000", "end": "0x6400", "owner": "kernel", "name": "reserved: shared block file 1 live"},
+      {"start": "0x6400", "end": "0x64F8", "owner": "kernel", "name": "reserved: spare"},
+      {"start": "0x64F8", "end": "0x6500", "owner": "aria", "name": "Aria global word and language (Aria offset 0x1AF8)"},
+      {"start": "0x6500", "end": "0x6900", "owner": "kernel", "name": "reserved: shared block file 2 committed"},
+      {"start": "0x6900", "end": "0x6D00", "owner": "kernel", "name": "reserved: shared block file 2 live"},
+      {"start": "0x6D00", "end": "0x6E00", "owner": "kernel", "name": "kernel directory (backup)"},
+      {"start": "0x6E00", "end": "0x7000", "owner": "kernel", "name": "reserved: spare"},
+      {"start": "0x7000", "end": "0x70C0", "owner": "fusion", "name": "Fusion most-recent-file block and language copies"},
+      {"start": "0x70C0", "end": "0x7100", "owner": "kernel", "name": "reserved: spare"},
+      {"start": "0x7100", "end": "0x7180", "owner": "fusion", "name": "Fusion header copy 2"},
+      {"start": "0x7180", "end": "0x7800", "owner": "kernel", "name": "reserved: spare"},
+      {"start": "0x7800", "end": "0x7C00", "owner": "unused", "name": "Fusion's debug demo record (dropped)"},
+      {"start": "0x7C00", "end": "0x7FE0", "owner": "kernel", "name": "reserved: spare"},
+      {"start": "0x7FE0", "end": "0x7FF0", "owner": "fusion", "name": "Fusion flash test"},
+      {"start": "0x7FF0", "end": "0x8000", "owner": "unused", "name": "unused (Fusion unk_e14 target, no caller)"}
+    ]
+  },
   "aria_relink_data": {
     "comment": "Expected identity of fusecv's relink list (third_party/fusecv-relink/relink-data.json, or whatever ARIA_RELINK_DATA points at). The build refuses a list whose fingerprint, site count or block bounds differ.",
     "file_sha256": "59182f48aa9e4d6c158edee0a4ad0acbc8dccd772195f5ed8213ee9f71460201",

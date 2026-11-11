@@ -1,5 +1,5 @@
 {
-  "comment": "Guarded engine patches owned by the kernel unit. Applied in every image (the kernel unit is always applied). Guards are SHA-1 hashes of the vanilla bytes; see tools/patchspec.py.",
+  "comment": "Guarded engine patches owned by the kernel unit. Applied in every image (the kernel unit is always applied), except that patches with \"group\": \"save\" are left out of an image built with --no-save-layer. Guards are SHA-1 hashes of the vanilla bytes; see tools/patchspec.py. The save-layer patches are F1-F3 and A1-A4 of docs/design/m1-sram-findings.md section 5.1, as built and documented in docs/design/m1-shared-save.md.",
   "patches": [
     {
       "name": "fusion-lr-gate",
@@ -8,8 +8,112 @@
       "kind": "longjump",
       "reg": "r0",
       "to": "kgate_fusion_lr",
-      "guard": {"len": 8, "sha1": "6bc4d8a244d230b0e0336f596137db1b92327bdb"},
+      "guard": {
+        "len": 8,
+        "sha1": "6bc4d8a244d230b0e0336f596137db1b92327bdb"
+      },
       "why": "InitializeGame's test for exactly L+R (ldrh/lsrs/cmp/bne at 0x08000824) opens Fusion's erase-all-saves prompt. A player holding L+R through a crossing must never see it: kgate_fusion_lr re-does the test and takes the title path whenever an arrival into Fusion is pending. On a cold boot with no token the behaviour is unchanged."
+    },
+    {
+      "group": "save",
+      "name": "save-f1-fusion-firewall",
+      "engine": "fusion",
+      "at": "0x08004C54",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "ksram_fusion_write",
+      "guard": {
+        "len": 8,
+        "sha1": "a6afa6e32e2b9b8af11093f230577106cb8c8282"
+      },
+      "why": "F1. Fusion's SramWrite (mf src/sram/sram.c), its only save-chip store loop, is replaced whole by ksram_fusion_write: the same arguments (src, dest, size), stores only bytes that fall in Fusion's rows (layout.json save.rows), drops the rest. r3 is free at entry (three arguments). Covers EraseSram, file C and every other Fusion path."
+    },
+    {
+      "group": "save",
+      "name": "save-f2-fusion-keep-backup",
+      "engine": "fusion",
+      "at": "0x0807FC0C",
+      "kind": "asm",
+      "code": [
+        "mov r8, r8",
+        "mov r8, r8",
+        "mov r8, r8",
+        "mov r8, r8"
+      ],
+      "guard": {
+        "len": 8,
+        "sha1": "62e2ef8e478880c8c9eac964e1a8cf074796ac89"
+      },
+      "why": "F2. Boot-time file validation (0x0807FB84), status 0 (main copy valid): the two calls that copy main to backup in EWRAM (bl 0x08002F1C) and write the backup slot to the chip (bl 0x08000D34) become no-ops, so a file's backup slot can hold that file's live copy and Fusion's EWRAM backup buffer holds it after boot."
+    },
+    {
+      "group": "save",
+      "name": "save-f3-fusion-two-files",
+      "engine": "fusion",
+      "at": "0x0807FCEE",
+      "kind": "asm",
+      "code": [
+        "cmp r5, #1"
+      ],
+      "guard": {
+        "len": 2,
+        "sha1": "6865eee407c63a1cb6fab9c69f452ca0f5ede3b9"
+      },
+      "why": "F3. The same validation loop runs for files A and B only (cmp r5, #2 -> #1), so Fusion never validates (and never blanks in EWRAM terms) file C, whose chip rows belong to Aria and the kernel. File C's info entry stays zeroed."
+    },
+    {
+      "group": "save",
+      "name": "save-a1-aria-write",
+      "engine": "aria",
+      "at": "0x080D81A4",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "ksram_aria_write",
+      "guard": {
+        "len": 8,
+        "sha1": "a6afa6e32e2b9b8af11093f230577106cb8c8282"
+      },
+      "why": "A1. Aria's WriteSramFast (cvaos src/agb_sram.c), its only save-chip store loop, is replaced whole by ksram_aria_write: Aria offsets in the mapped ranges move to the Aria window (layout.json save.aria_window), all others are dropped. r3 is free at entry."
+    },
+    {
+      "group": "save",
+      "name": "save-a2-aria-read",
+      "engine": "aria",
+      "at": "0x080D8280",
+      "kind": "word",
+      "symbol": "ksram_aria_read",
+      "guard": {
+        "len": 4,
+        "sha1": "78d4e5d248ac3fabc35399694524e8178831f36b"
+      },
+      "why": "A2. The literal SetSramFastFunc stores into gReadSramFast (vanilla: the RAM read core 0x030021E1) now names ksram_aria_read (Thumb), which shifts mapped offsets into the window and calls the RAM core, and reads zero elsewhere."
+    },
+    {
+      "group": "save",
+      "name": "save-a3-aria-verify",
+      "engine": "aria",
+      "at": "0x080D82BC",
+      "kind": "word",
+      "symbol": "ksram_aria_verify",
+      "guard": {
+        "len": 4,
+        "sha1": "f3d65e159971150407e74c9a12dbfa7adf454f99"
+      },
+      "why": "A3. The literal SetSramFastFunc stores into gVerifySramFast (vanilla: the RAM verify core 0x03002141) now names ksram_aria_verify (Thumb): the same shift; unmapped offsets compare with zero."
+    },
+    {
+      "group": "save",
+      "name": "save-a4-aria-format",
+      "engine": "aria",
+      "at": "0x08001004",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "ksram_aria_format",
+      "guard": {
+        "len": 8,
+        "sha1": "3504f7e2a7d824599b0ce0c503656b228e91cb67"
+      },
+      "why": "A4. Aria's SramInitialize (cvaos src/code_08001004.c), run at boot when the magic is missing, is replaced whole by ksram_aria_format: zero Aria's rows only, write the magic read from Aria's ROM, leave the EWRAM buffer as vanilla does, return 0. Without it the vanilla 32 KiB wipe would run through the patched write (slow, and only Aria's rows would change)."
     }
   ]
 }

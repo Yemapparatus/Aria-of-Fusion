@@ -7,9 +7,11 @@
 patches.json:
     {"patches": [ {"name": "...", "at": "0x08000824", "kind": "...", "guard": {"len": 8, "sha1": "..."},
                    "engine": "fusion" (default: the unit's engine; required in the kernel unit),
-                   "why": "...", <kind fields>} ]}
+                   "why": "...", "group": "save" (optional; see below), <kind fields>} ]}
 
-`at` is a VANILLA address of `engine`; Aria's are translated. The guard is the SHA-1 of the `len` vanilla bytes at
+`group` is free-form; tools/build_combined.py leaves out every patch with "group": "save" when it builds with
+--no-save-layer (the kernel's save-layer patches, docs/design/m1-shared-save.md). `at` is a VANILLA address of
+`engine`; Aria's are translated. The guard is the SHA-1 of the `len` vanilla bytes at
 `at`; the build stops if the ROM holds anything else there, and if a patch is longer than its guard or overlaps
 another patch. No ROM bytes are ever written into a spec: displaced instructions are re-written as mnemonics in the
 unit's own source.

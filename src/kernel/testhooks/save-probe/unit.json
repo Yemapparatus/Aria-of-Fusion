@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks save-probe; tools/emu_checks/save_directory.py). Exercises the kernel's save API from both engines once per engine start-up and hands over between them: Fusion and Aria each run probe_step at their frame counter 60 and hand over to the other engine's normal boot at 120. Results go to IWRAM 0x03007FE0-0x03007FEF (unused by both games and the BIOS; zeroed by every hand-over). Cannot be combined with fusion-to-aria or aria-to-fusion (same patch sites).",
+  "name": "save-probe",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

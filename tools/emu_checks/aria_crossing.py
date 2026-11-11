@@ -450,7 +450,10 @@ def intr_copy_ignores(info):
 
 def vanilla_path():
     out = C.out_dir("aria-vanilla-path")
-    img, info = C.build_variant("aria-vanilla-path", units="aria")
+    # Without the kernel's save layer (docs/design/m1-shared-save.md): this check proves the Aria unit leaves
+    # Aria's vanilla path unchanged; the save layer by design changes gReadSramFast / gVerifySramFast and Aria's
+    # first-boot format time. Its own effect on Aria's start-up is proved by save-baseline.
+    img, info = C.build_variant("aria-vanilla-path", units="aria", save_layer=False)
     L = C.layout.load()
     excused = intr_copy_ignores(info)
     res = {"vanilla": drive_new_game(C.rom("aria"), os.path.join(out, "vanilla"), True),

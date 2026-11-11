@@ -74,7 +74,9 @@ aria_mode_reset_case:
 @ patches.json puts a long jump (through r3) over 0x080104C8-0x080104CF, which held
 @     movs r0, #1 / bl sub_08000F60 / (first half of) bl VBlankIntrWait
 @ At that point r4 = the chosen door record (set by the search loop 0x08010434-0x0801045E; read again at 0x080104D2).
-@ If the door is a linked crossing exit, hand the machine over (never returns). Otherwise re-do the displaced
+@ If the door is a linked crossing exit, jump to aria_leave (crossing.c), which writes Soma's live copy to the save
+@ chip and hands the machine over (never returns). It runs on this function's stack (sp as at 0x080104C8); the save
+@ API and Aria's slot save need well under 1 KiB of it. Otherwise re-do the displaced
 @ instructions and resume at 0x080104D2 (`ldr r0, [r4]`), which loads the vanilla destination.
 @ Registers: r0-r3, r12 and lr are dead at 0x080104C8 (the displaced calls clobber them anyway); r4-r9 are preserved
 @ (the C call follows the AAPCS). lr: sub_08010350 pushed it at entry (0x08010350). Mode: the main loop runs in System
@@ -89,7 +91,7 @@ aria_door_exit_hook:
     ldr     r1, =KERNEL_NO_ARRIVAL
     cmp     r0, r1
     beq     1f
-    ldr     r3, =kernel_handover        @ ARM; r0 = arrival id; never returns
+    ldr     r3, =aria_leave             @ Thumb C: writes the live copy, then kernel_handover(r0); never returns
     bx      r3
 1:
     movs    r0, #1                      @ displaced

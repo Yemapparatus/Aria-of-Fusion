@@ -71,12 +71,14 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 56 unit tests, rebuild, then 24 emulator checks (~66 s in total; each runner session is short)
+make test           # 80 unit tests, rebuild, then 35 emulator checks (~150 s in total; each session is short)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: powers on in Sector 1's west tube room
 make guards         # every patch site's SHA-1 guard against the ROMs
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
 python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
+python3 tools/test_emu.py crossing-progress   # the lead's example end to end, with progress kept (~25 s)
+make combined SAVE_LAYER=0 OUT=build/x # an image without the save layer, for frame-exact comparison with vanilla
 ```
 
 Details of every target and tool: `tools/README.md`. Run `make test` before and after any change to `tools/`,
@@ -92,6 +94,11 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 - Crossings are data: `crossings/fusion.json`, `crossings/aria.json`, `crossings/links.json` (see
   `crossings/README.md`). Arrival ids are positional; keep the order stable.
 - When a check must prove something, show that it fails on a broken image (a mutation), then record that.
+- The save chip is shared by rows (`layout.json` "save", `python3 tools/savelayout.py show`): each game may write
+  only its own rows and the kernel only its own. Any new code that touches the chip must keep the write trace clean
+  (`save-ownership`, `crossing-progress`): reads run from RAM, writes from ROM, bytes only, WAITCNT set first.
+- Emulator drivers other than `tools/emu.py` must take the same lock (`emu.heavy_acquire()`); `tools/sram_trace.py`
+  does.
 
 ## Addresses
 
@@ -110,10 +117,12 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   outputs are in `build/<key>/`. Spikes are evidence, not the build; promote code into `tools/` before relying on it.
   Spike scripts find the lead's diamondsoul checkout through the `DIAMONDSOUL_DIR` environment variable, and documents
   write it as `<diamondsoul>`.
-- `src/kernel/`: kernel code shared by both engines (cold boot, hand-over, pending-arrival token).
+- `src/kernel/`: kernel code shared by both engines (cold boot, hand-over, pending-arrival token, save layer).
 - `src/fusion/`, `src/aria/`: one hook unit per engine (arrival and exit hooks, `symbols.txt`, `patches.json`).
 - `crossings/`: crossing data (arrivals, exits, links).
-- `docs/design/m1-*.md`: the M1 crossing prototype as built and measured, and the shared-save findings.
+- `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
+  (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`) and the research behind it
+  (`m1-sram-findings.md`).
 - `ref/`: read-only reference clones (git-ignored); commits are recorded in `THIRD-PARTY.md`.
 
 ## Claims

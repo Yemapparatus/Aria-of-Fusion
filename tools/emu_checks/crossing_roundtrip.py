@@ -57,6 +57,26 @@ BLACK_BUDGET = 60
 # music plays, the track's channel state and the mixed samples are shifted with it. Tolerated in the cycle
 # comparison and counted ("ignored"); the counter word is reported per cycle. Everything else must be identical.
 FUSION_MIXER_PHASE = (0x030019E0, 0x0300343C)
+# Fusion's EWRAM mirror of its most-recent-file block (chip 0x7000-0x703F, mirrored at 0x02038000 + offset). With the
+# kernel's save layer the chip is no longer wiped by Aria at each crossing, so the write counter Fusion keeps in that
+# block (SramWrite_MostRecentSaveFile 0x08080068, called by RoomReset on a file's first room, which every arrival is)
+# now goes up by one per arrival, as it does in vanilla per new-game start. Measured: words 0x0203F000 and 0x0203F004
+# change by one step per cycle. Tolerated and counted; docs/design/m1-shared-save.md. Only those two words (chip
+# 0x7000-0x7007) are tolerated: the rest of the block must stay identical (narrowed at integration, section 16).
+FUSION_RECENT_FILE_MIRROR = (0x0203F000, 0x0203F008)
+# Aria's play time (cvaos unk_60.inGameTimer, part of the save slot). Since the Aria track's live copy (stage 2 of
+# "progress survives a crossing", docs/design/m1-aria-track.md section 11) Soma resumes at each arrival from the state
+# he left with, so the play time carries over and is a little higher at every cycle; it is the only Aria word that
+# differed between cycles when this was added. Tolerated in the comparison, and it must rise from cycle to cycle.
+ARIA_PLAY_TIME = (0x020000AC, 0x020000B0)
+# Fusion's in-game timer (gInGameTimer: hours, minutes, seconds, frames) and the parts of Fusion's EWRAM mirror of the
+# chip that hold live copies. Since the Fusion track's live copy (m1-fusion-track.md section 14) Samus resumes at each
+# arrival from the state she left with, so her timer carries over and rises; the mirror of file A's two slots holds
+# the live copy (its timer and checksum words change), and the mirror of file C's slots is Fusion's view of Aria's and
+# the kernel's rows (Aria's live copy, the directory's sequence number). Measured: these were the only Fusion words
+# that differed between cycles when this was added. Tolerated; the timer must rise from cycle to cycle.
+FUSION_IN_GAME_TIMER = (0x03000138, 0x0300013C)
+FUSION_LIVE_MIRRORS = [(0x02038200, 0x0203A600), (0x0203CA00, 0x0203F000)]
 COMPARED_IO = [n for n, _ in C.IO_REGS if n not in ("DISPSTAT",)]
 
 
@@ -451,7 +471,8 @@ def roundtrip(check, start):
         res["memory_vs_cycle2"] = {}
         for c in range(1, CYCLES + 1):
             for cp in ("in-aria", "in-fusion"):
-                ign = [C.STACK_RESIDUE] + ([FUSION_MIXER_PHASE] if cp == "in-fusion" else [])
+                ign = [C.STACK_RESIDUE] + ([FUSION_MIXER_PHASE, FUSION_RECENT_FILE_MIRROR, FUSION_IN_GAME_TIMER]
+                                           + FUSION_LIVE_MIRRORS if cp == "in-fusion" else [ARIA_PLAY_TIME])
                 d = C.diff_checkpoint(os.path.join(out, "cycle2"), os.path.join(out, "cycle%d" % c), cp, 0,
                                       ignore=ign)
                 res["memory_vs_cycle2"]["cycle%d %s" % (c, cp)] = d
@@ -461,6 +482,19 @@ def roundtrip(check, start):
             "0x%08X" % struct.unpack_from("<I", open(os.path.join(out, "cycle%d" % c, "in-fusion-iwram.bin"), "rb")
                                          .read(), FUSION_MIXER_PHASE[0] - 0x03000000)[0]
             for c in range(1, CYCLES + 1)]
+        res["aria_play_time_by_cycle"] = [
+            struct.unpack_from("<I", open(os.path.join(out, "cycle%d" % c, "in-aria-ewram.bin"), "rb").read(),
+                               ARIA_PLAY_TIME[0] - 0x02000000)[0] for c in range(1, CYCLES + 1)]
+        pt = res["aria_play_time_by_cycle"]
+        if any(b <= a for a, b in zip(pt, pt[1:])):
+            problems.append("Aria's play time does not carry over and rise from cycle to cycle: %r" % pt)
+        res["fusion_in_game_timer_by_cycle"] = [
+            int.from_bytes(open(os.path.join(out, "cycle%d" % c, "in-fusion-iwram.bin"), "rb").read()[
+                FUSION_IN_GAME_TIMER[0] - 0x03000000:FUSION_IN_GAME_TIMER[1] - 0x03000000], "big")
+            for c in range(1, CYCLES + 1)]
+        ft = res["fusion_in_game_timer_by_cycle"]
+        if any(b <= a for a, b in zip(ft, ft[1:])):
+            problems.append("Fusion's in-game timer does not carry over and rise from cycle to cycle: %r" % ft)
         res["summary"] = summarise(cycles)
     res["problems"] = problems
     return not problems, res

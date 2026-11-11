@@ -8,6 +8,10 @@ fusion_init_after_dispcnt     0x080007A8  thumb  # InitializeGame, first instruc
 fusion_roomreset_after_door   0x08064B88  thumb  # RoomReset, first instruction after "gLastDoorUsed = 0" (new-game branch)
 fusion_area_conn_body         0x08069384  thumb  # ConnectionCheckAreaConnection, after its 8-byte prologue
 fusion_ingame_case0           0x0800DD68  thumb  # InGameHandler, case 0 (InitAndLoadGenerics path); jump-table entry 0x0800DD4C
+fusion_roomreset_loading      0x08064D58  thumb  # RoomReset, gIsLoadingFile != 0: Main Deck room 0 special case, then return
+fusion_roomreset_door_tail    0x08064E28  thumb  # RoomReset, gIsLoadingFile == 0: camera reset, Samus placed at the door (needs r2 = 0, r4 = door)
+fusion_spriteload_body        0x0800F6BC  thumb  # SpriteLoadAllData, after its first 8 bytes
+fusion_checkload_body         0x0808066C  thumb  # Sram_CheckLoadSaveFile, after its first 8 bytes
 #
 # ---- Engine functions called from the unit (all Thumb; C calls them through a register: -mlong-calls) ----
 Sram_InitSaveFile             0x080803E4  thumb  # new-file state: event 0, area/room/door 0, timer, map buffers, minimap
@@ -17,8 +21,19 @@ ColorEffectCopyPalramToEwramPal2And1 0x0806CF0C thumb
 FadeAllSounds                 0x080027E8  thumb  # (u16 timer)
 CheckPlayNewMusicTrack        0x080034F4  thumb  # starts gMusicInfo.musicTrackOnTransition (literal 0x030019D0 gMusicInfo; +0x22) (stage 3)
 PlayRoomMusicTrack            0x080715AC  thumb  # (u8 area, u8 room); literal 0x03004DE8 (gCurrentMusicTrack), bl CheckSetNewMusicTrack 0x08003498 (stage 3)
+# Save code (mf asm/disasm_0x0807e678.s, src/sram_misc.c, src/sram/sram.c; prologues read by objdump, shared-save stage)
+SramWriteUnchecked            0x08004BF0  thumb  # (src, dst, size): byte copy whose loop runs from a stack copy; Fusion's chip reader
+SramCheck                     0x08004CC4  thumb  # (src, dst, size): compare, loop on the stack; returns 0 or the first differing dst
+SramWrite_WorldData           0x0807FEA4  thumb  # world data (maps etc.) -> EWRAM main copy of gMostRecentSaveFile + 0x300 (Sram_QuickSave stage 1)
+SramWrite_ToEwram             0x0807F450  thumb  # Samus, equipment, events, timer, music, magic, checksum -> EWRAM main copy (stage 1)
+Sram_BackupCurrentFile_Unused 0x0807FB48  thumb  # DMA EWRAM main -> EWRAM backup, then WriteMostRecentFileBackupToSram 0x08000D34 (no caller in vanilla)
+unk_7fdb0                     0x0807FDB0  thumb  # (u8 backup): 0 if that EWRAM copy of gMostRecentSaveFile passes checksum and magic
+Sram_CheckLoadSaveFile        0x08080664  thumb  # file select "start file": new game (Sram_InitSaveFile) or load (SramLoad_CurrentSave)
 #
 # ---- Engine ROM data (read only) ----
+sSaveDataEwramPointers        0x0858225C  data   # void *[3]: EWRAM main copies 0x02038200 + 0x2400 f (literal of Sram_QuickSave 0x0807F440)
+sSaveDataEwramBackupPointers  0x08582268  data   # void *[3]: EWRAM backup copies 0x02039400 + 0x2400 f (literal 0x0807F448)
+sSaveDataSramBackupPointers   0x080A5264  data   # void *[3]: SRAM backup slots 0x0E001400 + 0x2400 f (literal of 0x08000D34 at 0x08000D5C)
 sAreaDoorPointers             0x0879B894  data   # const struct Door *[10]; literal at 0x080693F0
 sDefaultButtonAssignments     0x085822C8  data   # 8 bytes, copied by Sram_CheckLoadSaveFile (literal 0x080806C0)
 sDefaultBootDebugOptions      0x085822E4  data   # 12 bytes, copied by Sram_CheckLoadSaveFile (literal 0x080806C8)
@@ -39,6 +54,8 @@ gPauseScreenFlag              0x03000B84  data
 gUnk_3000b85                  0x03000B85  data
 gEventCounter                 0x03000B87  data
 gIsLoadingFile                0x03000B8B  data
+gMostRecentSaveFile           0x03000B8D  data   # u8: file 0-2 every save routine works on
+gFileInfo_03000B94            0x03000B94  data   # 3 x 20 bytes per file: +0 exists, +1 validation status (neutral name; no mf name)
 gBootDebugOptions             0x03000BD0  data   # 12 bytes
 gCurrentCutscene              0x03000BDC  data
 gMainGameMode                 0x03000BDE  data   # s16
@@ -50,6 +67,8 @@ gButtonInputCopy              0x030011EA  data
 gChangedInput                 0x030011EC  data
 gSamusData_pose               0x03001245  data   # gSamusData (0x03001244) + 0x01, u8 pose
 gSamusData_direction          0x03001256  data   # gSamusData + 0x12, u16 KEY_LEFT / KEY_RIGHT
+gSamusData_velocity           0x0300125E  data   # gSamusData + 0x1A, s16 xVelocity, s16 yVelocity
+gSamusData_anim               0x03001265  data   # gSamusData + 0x21, u8 animationDurationCounter, u8 currentAnimationFrame
 gDisableDrawingSamusAndScrollingFlag 0x0300134A data
 gEquipment_securityHatchLevel 0x0300131D  data   # gEquipment (0x03001310) + 0x0D, u8
 gButtonAssignments            0x03001450  data   # 8 bytes
@@ -61,3 +80,5 @@ gSamusDoorPositionOffset      0x03004E38  data   # s16
 fusion_xing_exit              0x020334F0  data   # u32: 0 = none; 0x10000 | arrival id = a crossing exit is fading out
 fusion_xing_keep_door         0x020334F4  data   # u8: 1 = the next new-game room load keeps gLastDoorUsed (arrival)
 fusion_xing_arrival           0x020334F5  data   # u8: local index of the arrival being set up (for fusion_arrival_pose)
+fusion_xing_resume            0x020334F6  data   # u8: 1 = a resumed arrival's room load; RoomReset places Samus at the door (one-shot)
+fusion_xing_loading_fix       0x020334F7  data   # u8: 1 = SpriteLoadAllData sets gIsLoadingFile back to 1 (one-shot, resumed arrival)

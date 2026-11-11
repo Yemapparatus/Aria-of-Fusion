@@ -24,5 +24,9 @@ python3 tools/spikes/sram/layout_roundtrip.py
 python3 tools/spikes/sram/fusion_patch_check.py   # needs fusion_sram.py's outputs
 ```
 
+Each tracer session takes the machine-wide emulator lock of tools/emu.py, so it queues behind other emulator runs.
+The tracer has been promoted to tools/sram_trace.c and tools/sram_trace.py (used by the save_* emulator checks);
+this copy stays as the evidence behind the findings.
+
 The tracer uses only the public libmgba API; nothing of the diamondsoul runner is copied. It links the static
 `libmgba.a` (MPL-2.0) that the lead's diamondsoul checkout already holds; nothing is downloaded.

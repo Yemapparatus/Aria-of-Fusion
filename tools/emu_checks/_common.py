@@ -15,6 +15,7 @@ import build_combined  # noqa: E402
 import emu  # noqa: E402
 import layout  # noqa: E402
 import projconfig  # noqa: E402
+import savelayout  # noqa: E402
 
 _STATE = {"out": os.path.join(projconfig.BUILD, "test")}
 
@@ -53,7 +54,15 @@ def rom(game):
 
 
 def build_variant(name, **opts):
-    """Build an image variant under <test out>/images/<name>/ (about 1 s). Returns (image path, build info)."""
+    """Build an image variant under <test out>/images/<name>/ (about 1 s). Returns (image path, build info).
+
+    opts are build_combined.build()'s. save_layer defaults to on; a check that proves something about the engines
+    without the kernel's save layer passes save_layer=False. The environment variable AOF_TEST_SAVE_LAYER=0 turns
+    the default off for every check that does not say (used to measure the crossings with and without the save
+    layer, docs/design/m1-shared-save.md); variants built that way get a "-nosave" suffix so the two never mix."""
+    if "save_layer" not in opts and os.environ.get("AOF_TEST_SAVE_LAYER", "1") == "0":
+        opts["save_layer"] = False
+        name += "-nosave"
     d = os.path.join(_STATE["out"], "images", name)
     info = build_combined.build(out_dir=d, **opts)
     return os.path.join(d, "combined.gba"), info

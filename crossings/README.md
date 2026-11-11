@@ -72,3 +72,13 @@ assembled tables and the C structs agree; the header carries a `_Static_assert` 
 Exits: `fusion/s1-west-tube` (the tube door 1/49/d107) → `0x8001`; `aria/dance-hall-03-23` (door record of `03-23`
 door 1) → `0x0001`. This pair is the lead's example; `make demo` and the `crossing-*` checks use it
 (`docs/design/m1-crossing-prototype.md`).
+
+## What an arrival record decides, now that progress survives a crossing
+
+An arrival record says **where** the hero arrives: area, room and door (Fusion); room, screen position, camera,
+facing and the current sector/room bytes (Aria). It does not say **who** arrives: when the hero left that engine before in the
+current adventure, the engine resumes from its live copy on the save chip (everything its own save file holds), and
+only the position comes from the record; on the first arrival of an adventure (after every power-on) the engine starts
+its new game, and the record's story fields (Fusion's event and hatch security level) apply. Design and results:
+`docs/design/m1-shared-save.md` section 16; checks `crossing-progress` and `crossing-native-save`. A new arrival
+record therefore needs no save data, and a link can be changed without touching the save layout.

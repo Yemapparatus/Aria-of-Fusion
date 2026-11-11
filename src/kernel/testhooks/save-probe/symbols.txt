@@ -1,0 +1,8 @@
+# Engine addresses the save probe uses (same sources as the fusion-to-aria and aria-to-fusion test hooks).
+gMainGameMode               0x03000BDE  data   fusion
+gDisableSoftReset           0x03000025  data   fusion
+gButtonInput                0x030011E8  data   fusion
+gFrameCounter16Bit          0x03000002  data   fusion
+aria_frame_counter          0x02000000  data   aria     # gEwramData->frameCounter (u32), +1 per main-loop pass
+aria_ewram_data_ptr_probe   0x084F0B14  data   aria     # ROM word holding the EWRAM base; SoftResetCheck's literal
+aria_softresetcheck_resume  0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions

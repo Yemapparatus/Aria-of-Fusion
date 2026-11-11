@@ -4,8 +4,11 @@
  * All addresses in comments are VANILLA Fusion addresses (Fusion is not moved in the image). Engine names follow
  * the mf decomp. Design, register-safety proofs, measurements and limits: docs/design/m1-fusion-track.md.
  *
- * Prototype scope (2026-11-11): vanilla Fusion without MARS; no shared save, so every arrival starts from Fusion's
- * own new-game state (Sram_InitSaveFile) and nothing is carried across a crossing. */
+ * Prototype scope (2026-11-11): vanilla Fusion without MARS. Since the shared-save stage, progress survives a
+ * crossing: leaving writes Samus's complete save state, built by Fusion's own save code, to the live copy (the backup
+ * slot of the file in use) and marks it valid in the kernel directory; arriving resumes from that copy the way
+ * Fusion's file select continues a file, or starts Fusion's new game when no valid live copy exists. Design and
+ * proofs: docs/design/m1-fusion-track.md, section 14. */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -46,6 +49,31 @@ extern volatile u32 fusion_xing_exit;      /* 0 = none, else 0x10000 | arrival i
 extern volatile u8 fusion_xing_keep_door;  /* 1 = the next new-game room load keeps gLastDoorUsed */
 extern volatile u8 fusion_xing_arrival;    /* local index of the arrival being set up */
 extern volatile u8 gEquipment_securityHatchLevel;
+extern volatile u8 fusion_xing_resume;     /* 1 = the arrival resumes a live copy: RoomReset places Samus at the door */
+extern volatile u8 fusion_xing_loading_fix; /* 1 = SpriteLoadAllData must see gIsLoadingFile = 1 again (resume) */
+
+/* ---- Fusion's save code (mf asm/disasm_0x0807e678.s, src/sram_misc.c, src/sram/sram.c) ----
+ * A file f (0..2) has a 0x1200-byte main copy and a backup copy, both in SRAM and mirrored in EWRAM; every routine
+ * below works on file gMostRecentSaveFile. In the shared-save layout the backup slot of file f (f = 0, 1) is the
+ * file's live copy (findings 5.3, patch F2). */
+#define SAVE_FILE_SIZE 0x1200
+#define SAVE_FILE_WORDS (SAVE_FILE_SIZE / 4)
+#define FILE_INFO_STRIDE 20                 /* gFileInfo_03000B94: 20 bytes per file, +0 "exists" */
+extern void *const sSaveDataEwramPointers[3];        /* EWRAM main copies (mirror of the SRAM main slots) */
+extern void *const sSaveDataEwramBackupPointers[3];  /* EWRAM backup copies */
+extern void *const sSaveDataSramBackupPointers[3];   /* SRAM backup slots: the live copies of files 0 and 1 */
+extern void SramWriteUnchecked(const void *src, void *dst, u32 size);  /* copy; runs its loop from the stack */
+extern void *SramCheck(const void *src, const void *dst, u32 size);    /* compare; loop on the stack; 0 = equal */
+extern void SramWrite_WorldData(void);          /* maps, never-reform blocks, tanks -> EWRAM main copy + 0x300 */
+extern void SramWrite_ToEwram(void);            /* everything else, magic, checksum -> EWRAM main copy */
+extern void Sram_BackupCurrentFile_Unused(void); /* EWRAM main -> EWRAM backup, then the backup slot := it (SramWrite) */
+extern u32 unk_7fdb0(u32 backup);               /* 0 if the EWRAM main (0) / backup (1) copy passes checksum and magic */
+extern void Sram_CheckLoadSaveFile(void);       /* the file select's "start this file": new game or load */
+extern volatile u8 gMostRecentSaveFile;
+extern volatile u8 gFileInfo_03000B94[3 * FILE_INFO_STRIDE];
+extern volatile s16 gSamusData_velocity[2];    /* gSamusData + 0x1A: xVelocity, yVelocity */
+extern volatile u8 gSamusData_anim[2];          /* gSamusData + 0x21: animationDurationCounter, currentAnimationFrame */
+#define GAME_MODE_FILE_SELECT_OR_INTRO 7
 
 #define GAME_MODE_IN_GAME 1
 #define SUB_GAME_MODE_PLAYING 2
@@ -85,14 +113,51 @@ static const u8 *door_at(u32 area, u32 index)
     return d[0] == DOOR_TYPE_NONE ? 0 : d;
 }
 
+/* Exchange file f's EWRAM main and backup copies, word by word (0x1200 bytes each). */
+static void swap_copies(u32 f)
+{
+    u32 *m = (u32 *)sSaveDataEwramPointers[f];
+    u32 *b = (u32 *)sSaveDataEwramBackupPointers[f];
+    u32 i, t;
+
+    for (i = 0; i < SAVE_FILE_WORDS; i++) {
+        t = m[i];
+        m[i] = b[i];
+        b[i] = t;
+    }
+}
+
+/* Resume file f from its live copy, through Fusion's own load path. Returns 1 if Fusion loaded it.
+ * 1. Read the live copy (SRAM backup slot) into the EWRAM backup copy with Fusion's own reader (SramWriteUnchecked,
+ *    whose loop runs from the stack), so the result never depends on what the boot-time validation left there.
+ * 2. Validate it with Fusion's own test (checksum and magic, unk_7fdb0(1)). A bad copy is not loaded.
+ * 3. Fusion loads a file from its EWRAM main copy (SramRead_FromEwram, SramRead_WorldData). Swap main and backup,
+ *    let Sram_CheckLoadSaveFile run exactly as the file select's "continue" does (gIsLoadingFile = 1, equipment,
+ *    events, maps, timer, music, sprite globals; Samus's pose becomes "loading a save"), then swap back, so both
+ *    EWRAM copies again equal their SRAM slots: the committed copy (main) and the live copy (backup). */
+static u32 fusion_load_live(u32 f)
+{
+    gMostRecentSaveFile = (u8)f;
+    SramWriteUnchecked(sSaveDataSramBackupPointers[f], sSaveDataEwramBackupPointers[f], SAVE_FILE_SIZE);
+    if (unk_7fdb0(1) != 0)
+        return 0;
+    swap_copies(f);
+    gFileInfo_03000B94[f * FILE_INFO_STRIDE] = 1;   /* "exists": the load branch (already 1 for a valid copy) */
+    Sram_CheckLoadSaveFile();
+    swap_copies(f);
+    return gIsLoadingFile == 1;
+}
+
 /* Called once per start-up, from InitializeGame's epilogue (hooks.s). Takes the pending arrival (the kernel
  * contract asks for exactly one take, after the L+R test at 0x08000824). With no arrival record, return and let
- * vanilla continue to the title. With one, set up Fusion's own new-file state, then make the first main-loop pass
- * load the arrival room as the first room of a game, entered through the arrival door. */
+ * vanilla continue to the title. With one, resume the active adventure file's live copy if the kernel says it is
+ * valid, otherwise set up Fusion's own new-file state; then make the first main-loop pass load the arrival room as
+ * the first room of a game, entered through the arrival door. */
 void fusion_arrive(void)
 {
     const struct FusionArrival *a;
     const u8 *door;
+    u32 file, resumed = 0;
     u32 local = kernel_take_arrival(KERNEL_ENGINE_FUSION);
 
     if (local == KERNEL_NO_ARRIVAL || local == 0 || local > fusion_arrival_count)
@@ -104,39 +169,57 @@ void fusion_arrive(void)
     if (door == 0 || door[1] != a->room)
         return;                     /* bad record: a vanilla boot is the safe failure */
 
-    /* What the title and file select would have done for "new file" (title step 0, then Sram_CheckLoadSaveFile's
-     * new-file branch, 0x08080664-0x080806D8 and 0x080806E0-0x08080716). */
-    SetLanguage(0);
-    gButtonAssignments[0] = sDefaultButtonAssignments[0];
-    gButtonAssignments[1] = sDefaultButtonAssignments[1];
-    gBootDebugOptions[0] = sDefaultBootDebugOptions[0];
-    gBootDebugOptions[1] = sDefaultBootDebugOptions[1];
-    gBootDebugOptions[2] = sDefaultBootDebugOptions[2];
-    gIsLoadingFile = 0;
-    Sram_InitSaveFile();
-    gGameCompletion[0] = 0;
-    gGameCompletion[1] = 0;
-    gGameCompletion[2] = 0;
-    gUnk_3000be3 = 0;               /* the next room load is the first of a game: graphics, Samus, HUD from scratch */
-    gMonochromeFading = 0;
-    gDisableSoftReset = 0;
-    gMaxInGameTimeFlag = 0;
-    gDisableMusicFlag = 0;
-    gSkipDoorTransition = 0;
-    gPauseScreenFlag = 0;
-    gUnk_3000b85 = 0;
-    gDisablePauseFlag = 0;
-    gSamusDoorPositionOffset = 0;
-    gDebugFlag = 0;
+    SetLanguage(0);                 /* title step 0: English (USA build) */
 
-    /* The arrival. Sram_InitSaveFile set the new game's Docking Bay start (area 0, door 0) and hid Samus for the
-     * intro's ship sequence (gDisableDrawingSamusAndScrollingFlag = 1); the arrival replaces both. */
-    gEventCounter = a->event;
+    /* The file in use is the kernel's active adventure file (decision D5; 0 after a cold boot). Fusion's file
+     * functions, and a later save-station save, work on gMostRecentSaveFile, so it is set to that file. */
+    file = kernel_save_active_file();
+    if (kernel_save_live_valid(KERNEL_ENGINE_FUSION)) {
+        resumed = fusion_load_live(file);
+        if (!resumed)
+            kernel_save_clear_live(KERNEL_ENGINE_FUSION);   /* flagged but unreadable: say so, start fresh */
+    }
+    gMostRecentSaveFile = (u8)file;
+
+    if (!resumed) {
+        /* What the title and file select would have done for "new file" (Sram_CheckLoadSaveFile's new-file branch,
+         * 0x08080664-0x080806D8 and 0x080806E0-0x08080716). */
+        gButtonAssignments[0] = sDefaultButtonAssignments[0];
+        gButtonAssignments[1] = sDefaultButtonAssignments[1];
+        gBootDebugOptions[0] = sDefaultBootDebugOptions[0];
+        gBootDebugOptions[1] = sDefaultBootDebugOptions[1];
+        gBootDebugOptions[2] = sDefaultBootDebugOptions[2];
+        gIsLoadingFile = 0;
+        Sram_InitSaveFile();
+        gGameCompletion[0] = 0;
+        gGameCompletion[1] = 0;
+        gGameCompletion[2] = 0;
+        gUnk_3000be3 = 0;           /* the next room load is the first of a game: graphics, Samus, HUD from scratch */
+        gMonochromeFading = 0;
+        gDisableSoftReset = 0;
+        gMaxInGameTimeFlag = 0;
+        gDisableMusicFlag = 0;
+        gSkipDoorTransition = 0;
+        gPauseScreenFlag = 0;
+        gUnk_3000b85 = 0;
+        gDisablePauseFlag = 0;
+        gSamusDoorPositionOffset = 0;
+        gDebugFlag = 0;
+        gEventCounter = a->event;   /* the arrival's story state and (fusion_arrival_pose) security: fresh game only */
+        fusion_xing_arrival = (u8)local;
+        fusion_xing_keep_door = 1;  /* RoomReset keeps gLastDoorUsed (hooks.s, 0x08064B80) */
+    } else {
+        /* Sram_CheckLoadSaveFile cleared the same flags as the new-file branch above. The room load runs as a
+         * loaded file's first room, except that RoomReset places Samus at the arrival door (hooks.s, 0x08064D50). */
+        fusion_xing_resume = 1;
+    }
+
+    /* The arrival. A new file starts at the Docking Bay (area 0, door 0) with Samus hidden for the intro's ship
+     * sequence (gDisableDrawingSamusAndScrollingFlag = 1); a loaded file where it was saved. The arrival replaces
+     * both: the hero's position always comes from the arrival record (D2). */
     gCurrentArea = a->area;
     gCurrentRoom = a->room;
     gLastDoorUsed = a->door;
-    fusion_xing_arrival = (u8)local;
-    fusion_xing_keep_door = 1;      /* RoomReset keeps gLastDoorUsed (hooks.s, 0x08064B80) */
     gDisableDrawingSamusAndScrollingFlag = 0;
     gCurrentCutscene = 0;
 
@@ -175,6 +258,68 @@ void fusion_arrival_pose(void)
     gSamusData_pose = SPOSE_STANDING;
     if (d != 0)
         gSamusData_direction = ((s8)d[7] < 0) ? KEY_LEFT : KEY_RIGHT;
+}
+
+/* Called from RoomReset on a resumed arrival only (hooks.s, 0x08064D50), at RoomReset's "if (gIsLoadingFile)" test:
+ * everything up to here ran as for a loaded file (gPreviousCutscene, gLastDoorUsed and the animated-tileset flags
+ * kept, no SetAbilityCount), and the room is the arrival door's source room. A loaded file would now keep the saved
+ * position and camera; a crossing places Samus at the arrival door instead. So gIsLoadingFile is cleared for the rest
+ * of the room load (RoomReset's door placement and camera reset, RoomLoad's initial scroll), and set again when
+ * SpriteLoadAllData starts (hooks.s, 0x0800F6B4) so that the sprite globals the save restored (stabilizers, gerons,
+ * gadoras, missile hatch, water level) are kept, as for any loaded file. Samus stands, at rest, facing into the room;
+ * everything else about her comes from the save. */
+void fusion_resume_place(void)
+{
+    const u8 *d = door_at(gCurrentArea, gLastDoorUsed);
+
+    fusion_xing_resume = 0;
+    gIsLoadingFile = 0;
+    fusion_xing_loading_fix = 1;
+    gSamusData_pose = SPOSE_STANDING;   /* the load path set SPOSE_LOADING_SAVE (standing on a save pad) */
+    gSamusData_velocity[0] = 0;
+    gSamusData_velocity[1] = 0;
+    gSamusData_anim[0] = 0;             /* as SramLoad_CurrentSave does for a loaded file */
+    gSamusData_anim[1] = 0;
+    if (d != 0)
+        gSamusData_direction = ((s8)d[7] < 0) ? KEY_LEFT : KEY_RIGHT;
+}
+
+/* The exit's last step (hooks.s, InGameHandler case 0, the frame after the black fade): write Samus's complete save
+ * state to the live copy of the file in use, record it in the kernel directory, then hand over. Never returns.
+ * The file in use (decision D5): Fusion's own gMostRecentSaveFile, which an arrival sets to the kernel's active file
+ * and Fusion's file select sets to the file the player chose. File A or B (0, 1) becomes the active adventure file;
+ * file C (2) has no live copy in the shared layout, so the current active file is kept and becomes the file in use.
+ * Order (kernel contract, m1-shared-save.md section 12): clear the flag, write the copy, verify it, mark it. The
+ * committed copy (the main slot) is not written: Sram_BackupCurrentFile_Unused writes the backup slot only. */
+void fusion_leave(u32 arrival)
+{
+    u32 f = gMostRecentSaveFile;
+
+    if (f < KERNEL_SAVE_FILES)
+        kernel_save_set_active_file(f);
+    else
+        gMostRecentSaveFile = (u8)(f = kernel_save_active_file());
+    kernel_save_clear_live(KERNEL_ENGINE_FUSION);
+    SramWrite_WorldData();              /* as Sram_QuickSave stage 1: the save is built in the EWRAM main copy */
+    SramWrite_ToEwram();
+    Sram_BackupCurrentFile_Unused();    /* EWRAM main -> EWRAM backup -> SRAM backup slot (through the F1 firewall) */
+    if (SramCheck(sSaveDataEwramBackupPointers[f], sSaveDataSramBackupPointers[f], SAVE_FILE_SIZE) == 0)
+        kernel_save_mark_live(KERNEL_ENGINE_FUSION);
+    kernel_handover(arrival);
+}
+
+/* Called at the entry of Sram_CheckLoadSaveFile (hooks.s, 0x08080664). In Fusion's own file select (game mode 7)
+ * that call starts or continues the file the player chose (gMostRecentSaveFile): a new adventure for that file, so
+ * neither engine's older live copy of it may be resumed (kernel contract, section 12 item 5). File C has no kernel
+ * file of its own; its game uses the active file at its first crossing (fusion_leave), so that file is cleared. The
+ * game-over "continue" (mode 8) and the arrival's own call (mode 0) are left alone. */
+void fusion_file_select_load(void)
+{
+    u32 f = gMostRecentSaveFile;
+
+    if (gMainGameMode != GAME_MODE_FILE_SELECT_OR_INTRO)
+        return;
+    kernel_save_invalidate_file(f < KERNEL_SAVE_FILES ? f : kernel_save_active_file());
 }
 
 /* Called at the entry of ConnectionCheckAreaConnection(y, x) (hooks.s, 0x0806937C) before any vanilla code.

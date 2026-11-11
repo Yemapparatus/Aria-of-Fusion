@@ -2,7 +2,9 @@
 
 Status: stage 2 of 4 of the M1 crossing prototype, Aria side (2026-11-11, overnight, no lead available). It builds on
 the kernel contract of `m1-crossing-prototype.md` section 8. Hero policy "bound" (the castle is Soma). Vanilla Aria,
-relocated by `ARIA_DELTA`. No persistence: every arrival starts from a fresh new-game state (see section 7).
+relocated by `ARIA_DELTA`. Sections 1-10 describe the crossing as first built, when every arrival started from a fresh
+new-game state. **Since stage 2 of "progress survives a crossing" (section 11, same night) Soma's progress survives a
+crossing:** leaving Aria writes his live copy to the save chip and the next arrival resumes from it.
 
 All addresses are **vanilla** Aria addresses unless marked "image". Claims are tagged **VERIFIED** (measured or read
 in this session; the method is named), **INFERRED** or **ASSUMED**. Everything measured here ran in the headless runner
@@ -201,9 +203,8 @@ facing patch `aria-arrive-0323` fails `facing`; without the exit patch `aria-exi
 
 ## 7. Limitations and open points
 
-1. **No persistence (by the brief).** Every arrival is a fresh new game after the opening. Level, souls, items,
-   flags, map and play time do not cross. Aria's boot re-initialises its SRAM after Fusion has run (section 4.3), so
-   saves do not survive a crossing.
+1. ~~No persistence.~~ Superseded: the kernel's save layer keeps both games' saves (`m1-shared-save.md`), and Soma's
+   state now crosses (section 11). A first arrival, or any arrival after a power cycle, is still the fresh new game.
 2. **No area-name banner** on arrival. A vanilla entry into a new sector shows one. Not attempted (architecture SP-22).
 3. **Arrival y is fixed** per record (111). Correct for these two doors; a door with a slope or a different floor
    needs its own measured value. The generator should compute or measure it per end.
@@ -222,7 +223,7 @@ facing patch `aria-arrive-0323` fails `facing`; without the exit patch `aria-exi
    not needed yet.
 10. `tools/README.md` is not mine to edit: it does not list `tools/aria_doors.py` or `emu_checks/aria_crossing.py` yet.
 
-## 8. What a save-based arrival would change
+## 8. What a save-based arrival would change (written before it existed; section 11 is what was built)
 
 - `aria_arrive` would load the live Aria slot through Aria's own load path (the file-select "continue" calls
   `SaveData_LoadSlotFromSram`, cvaos `src/code_08002454.c` / `src/code_08005894.c`) instead of `sub_08014548` and the
@@ -288,3 +289,320 @@ only; nothing on hardware.
 - **Weak spots that remain:** `aria-exit-fusion` checks one Aria frame between trigger and hand-over (there is only
   one); the stage-byte marker (section 7, item 7) is still INFERRED; the guard on the jump-table word does not cover the
   case end 0x080005EE it resumes at (the build's whole-ROM hash check, `verify_roms.verified_rom`, covers it).
+
+## 11. Progress survives a crossing: Soma's live copy (stage 2 of 4, 2026-11-11, overnight)
+
+Built on the kernel's save layer (`m1-shared-save.md`, contract in its section 12) and decisions D1-D5 of the night's
+brief. Everything here was measured in the emulator only (mGBA 0.10.5 with its HLE BIOS, through the runner or the
+save-chip tracer `tools/sram_trace.py`). Nothing ran on hardware.
+
+### 11.1 Results in one page
+
+1. **Leaving Aria saves Soma as he is.** A linked exit now jumps to `aria_leave` (`src/aria/crossing.c`), which carries
+   Aria's file index into the kernel (D5), clears Aria's live flag, writes the live copy with Aria's own slot save
+   (`SaveData_SaveSlotToSram` 0x08013620) into slot 2f + 1 of the active file f, marks the flag, and hands over. The
+   copy on the chip equals Soma's save state before the exit byte for byte (both EWRAM areas a slot holds), with HP and
+   MP below maximum as he had them: no statue healing. VERIFIED (`aria-save-resume` B, `aria-save-linked`).
+2. **Arriving resumes from it.** With the flag set, the arrival loads the copy with Aria's own slot load
+   (`SaveData_LoadSlotFromSram` 0x08012744) and then places Soma exactly as a fresh arrival does (room, camera, screen
+   position and facing from the arrival record). Aria's whole save state after the arrival equals the state before
+   the exit, apart from the position fields; the play time equals the copy's; until Soma is controllable only MP
+   changes (+1, regeneration during the fade-in, as on any room entry). This holds through a real Fusion start-up
+   between the two (`aria-save-linked`) and through five round trips in a row, where Aria's whole EWRAM, IWRAM, VRAM,
+   palette and OAM at cycles 3-5 equal cycle 2's except the play time word, which rises every cycle
+   (`crossing-roundtrip-aria`). VERIFIED.
+3. **A first arrival is still fresh, and a power cycle forgets** (D3): after a cold boot the directory flags nothing
+   and the arrival starts the new game although slot 1 still holds the earlier copy. VERIFIED (`aria-save-resume` C).
+4. **The player's own saves are untouched.** Across leave-and-resume the committed slot 0 (a real statue save), slot 2,
+   the magic, the global word and all of Fusion's rows are byte-identical; every store is owned and every chip load
+   runs from RAM. VERIFIED (tracer, all sessions).
+5. **Finding: vanilla Aria treats the odd slot as a suspend save.** Aria's file select puts its cursor on a file's
+   odd slot when that slot is in use, loads it instead of the file's own save, and then clears it (cvaos
+   `src/code_08005894.c`; research report 10 calls the odd slot a sleep/suspend slot). In the shared layout the odd
+   slot is the live copy (D1), so after a power cycle the file select loaded the last crossing state instead of the
+   player's statue save, in the wrong room (VERIFIED, first version of session D: room 04-03 instead of the save room;
+   `save-survival` E failed the same way). **Built:** at a normal Aria boot (no arrival) every live copy the
+   directory does not flag valid is cleared before the title. Now the file select loads the statue save (VERIFIED,
+   session D and `save-survival` E). The cost and the alternative are in 11.6.
+6. **Crossings cost no extra frame on Aria's side**: trigger to hand-over 2 frames, hand-over to first lit frame 25,
+   as before. The crossings stay within the 60-frame budget (black 29-30 Fusion → Aria, 16 Aria → Fusion). VERIFIED
+   (11.7).
+7. **Every new assertion was broken on purpose and failed** (11.8), except one mutation that turned out to be
+   harmless (the current-sector byte, which Aria re-derives itself).
+
+### 11.2 What the live copy holds, and which routines move it
+
+An Aria slot is three pieces (cvaos `src/code_08012744.c`, confirmed by disassembling 0x08012744 and 0x08013620):
+
+| Piece | EWRAM | Size | Contents (cvaos `include/structs/ewram.h`) |
+|---|---|---|---|
+| 1 | 0x0201325C-0x020133EB | 0x190 | player block: level, HP, MP, max HP/MP, base stats, experience, gold, item/weapon/armour/accessory inventories, red/blue/yellow/ability soul inventories and counts, equipment, equipped souls, button set-up |
+| 2 | 0x02000094-0x020000B3 | 0x20 | file header: name, current sector and room (0x9E/0x9F), summary fields (0xA0-0xA8), play time (0xAC) |
+| 3 | 0x020000B4-0x0200037F | 0x2CC | map bits (visited / explored), room-entry camera and position (0x334-0x33B), event flags (0x33C), warp rooms (0x378), boss flags (0x37E) |
+
+| Step | Routine | Notes |
+|---|---|---|
+| Write the copy | `SaveData_SaveSlotToSram(2f + 1)` 0x08013620 (symbol `aria_save_slot`) | Sets slot 2f + 1's lock bit at Aria offset 0x0010, writes the three pieces with write-and-verify, clears the lock bit. Through the kernel's A1 the bytes land in Aria's window. Returns 0 or the failing address; only 0 leads to `kernel_save_mark_live` |
+| Read it | `SaveData_LoadSlotFromSram(2f + 1)` 0x08012744 (`aria_load_slot`) | Checks the magic and the lock bit, reads the three pieces, then refuses a slot whose room-entry position is 0 |
+| Hide stale copies | `sub_08013700(slot, 1)` 0x08013700 (`aria_slot_header`), `SaveData_ClearSlotInSram(slot)` 0x08013698 (`aria_clear_slot`) | The file select's own test (slot unlocked, play time not 0), then a clear |
+
+The order of the exit follows the kernel contract (clear, write, mark, hand over), so a write torn by a power cut, or
+one whose verify fails, leaves the flag clear and the next arrival fresh, never a damaged copy flagged valid.
+
+**Resume, in `aria_mode_reset` (first main-loop pass, after Aria's own reset-state update):** if
+`kernel_save_live_valid(ARIA)` and the load succeeds, the loaded state stands; the file flags byte 0x020004CC gets bits
+3-5 = 2, as a file-select load leaves it; mode 4 sees level ≠ 0 and keeps the loaded player (`sub_0800C5D8` runs the
+new-game set-up only for level 0). Otherwise the fresh new game of section 3. Then, in both cases, the arrival
+record's room, camera, position and current sector/room bytes, `currentSaveSlot` (11.3), the black screen and game
+mode 4, exactly as before. **A copy flagged valid that does not load** (a damaged chip) leaves both slot areas zeroed
+again before the fresh game, because a partly loaded level would stop `sub_08014548` from setting up the new game
+(VERIFIED by mutation, 11.8). Zero is what Aria's start-up leaves there (`sub_080006CC` clears `gEwramData`, cvaos
+`src/main.c`); INFERRED, and consistent with session E, whose fallback arrival equals a fresh one.
+
+### 11.3 "The file in use" (decision D5)
+
+- **A game that began at an arrival** (a cold-boot arrival, or the first crossing into Aria) uses the kernel's active
+  file: every arrival sets `currentSaveSlot` (0x02000428) to 2f, f = `kernel_save_active_file()`. After a cold boot
+  that is file 1 (index 0); if Fusion has made file 2 active, Soma's statue saves go to Aria's file 2. Built and
+  VERIFIED (session C: after the exit with file 2 the resumed game has `currentSaveSlot` 2).
+- **A game started or loaded from Aria's own file select** carries its file: `aria_leave` calls
+  `kernel_save_set_active_file(currentSaveSlot / 2)` first. VERIFIED by setting `currentSaveSlot` to 2 in play
+  (session C): the directory's active file became 1, the copy went to slot 3, slot 1 stayed as it was.
+- **Aria's file 3** (slot 4) has no place in the two-file layout: the kernel refuses index 2 and the current active
+  file is kept. Plainly: a game on file 3 that crosses comes back on the active file (file 1 after a cold boot), and
+  its next statue save overwrites that file's committed save. File 3 cannot be saved at all in this layout (its
+  verify fails, `m1-shared-save.md` section 9), but the overwrite of file 1 is a real risk. INFERRED from the code,
+  not run. Fix belongs to a front end or a file-select patch that hides file 3 (open point).
+- Aria's own file select does **not** call `kernel_save_invalidate_file` (the contract's recommendation). Its file
+  select is reached only after a boot, and every boot through the kernel clears all flags (D3); the exception is a
+  return to the title without a reboot (game over), which D4 leaves out. Not built: it needs one more patch site in
+  the file select.
+
+### 11.4 What is deliberately not carried
+
+- **Everything a vanilla save does not hold.** The player entity's transient state (velocity, invincibility frames,
+  an ongoing soul effect, a transformation), projectiles, the room's enemies (they respawn on room entry anyway), the
+  music, the m4a state. This is what a vanilla save and load lose too.
+- **The summary fields** (0xA0-0xA8: level, map percentage, gold, character at the last save) are saved as they stand
+  in RAM, not recomputed as a statue save does (`sub_080135C0`). They are what the file select shows; the copy never
+  reaches the file select (11.6). So the copy is RAM byte for byte, which the checks prove.
+- **0x020004CC** (file flags) and **`currentSaveSlot`** are outside the slot: the arrival sets them (11.2, 11.3).
+  The cartridge-wide global word (Aria offset 0x1AF8) is Aria's own row and is read at Aria's start-up as in vanilla.
+- **Play time** does not run in Fusion and does not run during the black and the fade-in: at the first controllable
+  frame it equals the copy's (VERIFIED, session B: 1,193,075 both).
+- **MP regeneration**: MP rose by 1 between the arrival's set-up and the first controllable frame in every resume
+  (B, C, linked). Vanilla does the same on every room entry; the regeneration sub-counter is not in the slot.
+
+### 11.5 What the games' own save features do to the live copy now (D4: nothing of this was built or run)
+
+All INFERRED from cvaos and the traces of `m1-sram-findings.md`; none was run end to end here unless marked.
+
+- **Statue save**: writes slot 2f (`currentSaveSlot`), the committed copy, from RAM; the live copy and its flag are
+  untouched. The live copy is then older than the statue save, but a resume always follows an exit, which rewrites
+  the copy first, so the older copy is never read. Vanilla quirk kept: Aria offset 0x0010 is both the lock-bit byte
+  and slot 0's first byte, so every slot write sets and clears a bit in slot 0's first byte; it ends as it was
+  (VERIFIED: slot 0 byte-identical across sessions B and C).
+- **Sleep / suspend** (the in-play writer of slot s + 1 at 0x0804BE0C, report 10): writes the current state over the
+  live copy without touching the flag. Harmless in play (the next exit rewrites it). Across a power cycle the
+  boot-time clear (11.6) erases it, so **vanilla's suspend no longer survives a power cycle.**
+- **The title-menu 8-byte write** into slot s + 1 + 0x190 (0x08004A48, stage 9) happens only when that slot is in
+  use; after the boot-time clear only a flagged copy can be, which needs a crossing since the last boot. Not run.
+- **File select copy and delete**: work on slot pairs, so they also copy or delete the odd slot. Not run.
+- **Death, game over, continue**: Aria reloads its own committed slot (or, through the file select, a used odd slot);
+  the live flags stay as they are; the other engine's live copy is not rolled back with it (architecture 4.2, D4).
+  Not run. A return to Aria's title without a reboot does not run the boot-time clear.
+- **Aria soft reset**: a BIOS SoftReset, so the kernel's cold boot (D3) and, on Aria's normal boot, the boot-time
+  clear. INFERRED (the runner stops at a SoftReset).
+
+### 11.6 Decision: clear stale live copies at a normal Aria boot
+
+`aria_hide_stale_live_copies` runs on the first main-loop pass of every Aria boot without an Aria arrival, with the
+save layer only. For each file f: unless f is the active file and Aria's flag is set, if slot 2f + 1 is in use by the
+file select's own test (`sub_08013700(slot, 1)`: unlocked; play time not 0), clear it with `SaveData_ClearSlotInSram`.
+The header buffer that test reads into (0x02000040-0x0200005F) is zeroed again afterwards, as the start-up left it.
+
+- **Why:** D3 says a power cycle starts a new adventure, and the file select must show the games' own saves. Without
+  the clear, Aria's file select offers the last crossing state of the old adventure, by default, in place of the
+  statue save, and loads it into the room named by the map-derived current sector/room bytes (04-03 for a copy made
+  in 03-23), not where Soma was.
+- **Cost:** the clear writes 2 × 1,148 bytes on the first normal boot after a crossing (traced in frames 6-7 of the
+  boot, session D); nothing on later boots. Its RAM side effect: `SaveData_ClearSlotInSram` zero-fills the start of
+  its buffer `unk_133F4`, where the start-up left the magic's copy (scratch; read again before every use).
+- **What it gives up:** vanilla's suspend slot no longer survives a power cycle (11.5).
+- **Alternative for the lead:** leave the odd slots alone (one call removed). Then the suspend survives, but after a
+  power cycle the file select offers the stale crossing state first, and `save-survival` E fails as it did before
+  the clear. A third Aria slot per file for the live copy (findings 5.5 point 3) would keep both; it needs a piecewise
+  window in the kernel's A1-A3.
+
+### 11.7 Measurements (emulator)
+
+| Crossing | Before (section 4.1; `m1-shared-save.md` 7.1) | Now |
+|---|---|---|
+| Aria exit: door trigger → hand-over | 2 frames | 2 frames (`aria-exit-fusion`, `crossing-roundtrip-*`): the copy (1,150 chip stores) and the directory (64-128 stores) are written inside the hand-over frame |
+| Aria → Aria resume, 03-23 (`aria-loop-0323`, second arrival resumes) | hand-over → lit 25, → control 34 | 25, 34 |
+| Aria → Aria resume, 00-00 (`aria-loop-0000`) | 27, 36 | 27, 36 |
+| Fusion → Aria (`crossing-roundtrip-*`) | hand-over → Aria's entry hook 6, → first lit 25; black 28 (29 on the first start-up) | 6, 25; black 29 (30 on the first cycle) |
+| Aria → Fusion | black 18 (21 on the first Fusion start-up) | black 16 (21 on the first) |
+| Normal Aria boot after a crossing | - | slot clears in frames 6-7 (11.6) |
+
+All within the 60-frame budget, every frame of each crossing checked for anything but black by the round-trip
+checks. VERIFIED. The Fusion → Aria black count rose by one frame and the Aria → Fusion one fell by two; both changes
+lie on Fusion's side of the crossing (Aria's parts, the 2-frame exit and hand-over → first lit 25, are unchanged), so
+they belong to the Fusion track's stage, which ran at the same time (INFERRED).
+
+### 11.8 Checks, and the mutations that prove they can fail
+
+New checks in `tools/emu_checks/aria_save.py` (tracer sessions, chip carried from one to the next):
+
+| Check | Sessions | Time |
+|---|---|---|
+| `aria-save-resume` | A statue save on file 1; B fresh cold-boot arrival, real MP use, pokes (HP, MP, experience, gold, a soul count, an item, two map bits, two event flags, a warp-room bit, play time), exit through 03-23 door 1 into the 00-00 arrival (test define), compare; C power cycle (D3), then file 2 carried (D5); D normal boot and Aria's own file select (stale copies cleared, statue save loads); E a damaged copy still flagged valid, twice (lock bit set; entry position zeroed) → fresh game; F (added by the verifier, 11.14) two exits in a row and a store-by-store replay: no torn copy is ever flagged valid | about 8 s |
+| `aria-save-linked` | demo image: Samus → Soma (fresh) → pokes → Samus (real Fusion start-up, Fusion unit as in the tree) → Soma resumed, placed by the arrival record | about 3 s |
+
+Mutations, one instruction of the Aria unit changed in every image a check builds (a scratch harness that checks the
+old halfwords before patching; images under `build/aria-save/mut/`, not committed):
+
+| Mutation | Check | Result |
+|---|---|---|
+| exit: slot save skipped, flag still marked | aria-save-resume | FAIL (B: no resume; C; D) |
+| exit: flag not marked | aria-save-resume / aria-save-linked / save-ownership | FAIL / FAIL / FAIL (directory live [1,0], expected [3,0]) |
+| exit: copy written to slot 2f (the committed slot) | aria-save-resume / save-survival | FAIL (B: committed rows changed) / FAIL (C: Aria rows 0x4A00-0x4E8C; E loads the wrong room) |
+| exit: file index not carried | aria-save-resume | FAIL (C, D5) |
+| arrival: flag ignored (always load) | aria-save-resume | FAIL (C: the cold-boot arrival resumed, D3 broken) |
+| arrival: no zero-fill after a refused load | aria-save-resume | FAIL (E, entry position zeroed: level and gold of the copy survive) |
+| arrival: entry camera y from the save | aria-save-resume | FAIL (B, C: camera at control) |
+| arrival: room pointer not set | aria-save-resume | FAIL |
+| arrival: current-sector byte from the save | aria-save-resume | PASS: harmless, Aria re-derives the byte from the map cell when the room loads (section 3). Kept as a finding; the camera and room mutations above cover "position from the save" |
+| normal boot: no clear of stale copies | aria-save-resume | FAIL (D: the file select loads the crossing state in 04-03) |
+| exit: slot save skipped | crossing-roundtrip-aria | FAIL (Aria's play time does not rise: [2, 2, 2, 2, 2]) |
+
+### 11.9 Changes outside this track's files (smallest possible; please review)
+
+All three are other stages' checks that asserted "nothing persists", which D2 now makes untrue by design:
+
+- `tools/emu_checks/save_ownership.py`: the directory at the end of a linked session must hold exactly the live flags
+  the image's hook units set (`LIVE_BIT_OF_UNIT`, `expected_directory`), instead of "nothing live, sequence 1". The
+  hand-over session (no hook unit) is still exact. The Fusion track added its own bit to the same table the same
+  night.
+- `tools/emu_checks/save_survival.py`: session C compares Aria's rows without the live-copy slots 1 and 3; the magic,
+  the committed slots 0 and 2, the global word and the language must still be byte-identical.
+- `tools/emu_checks/crossing_roundtrip.py`: Aria's play time word (0x020000AC-0x020000AF) is tolerated in the
+  cycle-to-cycle memory comparison, and must rise from cycle to cycle.
+
+### 11.10 Hardware
+
+The unit adds no save-chip access of its own: the exit, the arrival and the boot-time clear call Aria's own save
+library routines, so the chip is written from ROM (`WriteSramFast` through the kernel's A1) and read from Aria's RAM
+cores (through A2/A3), byte by byte, with the save-chip wait state set by the library; the kernel API does the same
+for the directory. VERIFIED in the tracer: every store came from the save layer's store instructions, every load from
+RAM, in every session. The exit runs in the door loader and the arrival on the first main-loop pass, both in Aria's
+main loop (System mode, interrupts enabled, as Aria's own statue save), never in an interrupt handler (INFERRED from
+the call sites). Stack: the door loader's stack plus the kernel API (about 200 bytes) and Aria's slot save (ASSUMED
+well under 1 KiB). Nothing ran on hardware.
+
+### 11.11 Limits and open points
+
+1. Aria's file 3 (11.3): a game on it that crosses returns on the active file and its next statue save overwrites
+   that file. Needs the front end or a file-select patch.
+2. Vanilla's suspend does not survive a power cycle any more (11.6); the alternative is the lead's call.
+3. D4 paths (death, game over, continue, native-save commit, the file select's own invalidation) are not built or
+   run; 11.5 says what they do as things stand.
+4. Only the transition room 03-23 and 00-00 were used as exit and arrival rooms. A live copy made in another room
+   resumes the same way (the copy holds no room-specific data that the arrival does not overwrite: INFERRED).
+5. **For the native-save commit hook A5 (later stage):** `aria_leave` itself calls `SaveData_SaveSlotToSram`
+   (0x08013620), the routine A5 would long-jump. A5's wrapper must let a write to slot 2f + 1 from the exit through
+   as a plain write (no commit), or `aria_leave` must call the original body.
+6. `tools/README.md` (not this track's file) does not list `tools/emu_checks/aria_save.py` yet.
+
+### 11.12 Contract for integration
+
+- **Aria unit, with the save layer (`AOF_SAVE_LAYER` = 1):** a linked Aria exit writes Aria's live copy of the active
+  file to slot 2f + 1 and sets Aria's flag (bit 1 << `KERNEL_ENGINE_ARIA` = 2) before `kernel_handover`; it first
+  makes Aria's own file (`currentSaveSlot` / 2) active when that is 0 or 1. An Aria arrival resumes from that copy when
+  the flag of the active file is set and the copy loads; otherwise it starts the fresh new game. Position always comes
+  from the arrival record. Every arrival sets `currentSaveSlot` = 2 × active file. A normal Aria boot clears the odd
+  slots the directory does not flag valid.
+- **Without the save layer** (`--no-save-layer`) the unit never touches the chip: every arrival is fresh on file 1,
+  as before this stage.
+- Entry points: `aria_leave(unsigned target)` (Thumb, never returns; entered from `aria_door_exit_hook` with the
+  target in r0), `aria_mode_reset` (unchanged entry). Engine routines named in `src/aria/symbols.txt`:
+  `aria_save_slot` 0x08013620, `aria_load_slot` 0x08012744, `aria_clear_slot` 0x08013698, `aria_slot_header`
+  0x08013700; RAM `aria_player_block` 0x0201325C, `aria_slot_part2` 0x02000094, `aria_current_save_slot` 0x02000428,
+  `aria_file_header1` 0x02000040. No new patch site: the four patches of section 2 are unchanged.
+- Checks to keep passing: `aria-save-resume`, `aria-save-linked`, and the seven `aria-*` checks of section 5 (the
+  `aria-loop-*` checks now exercise a resume on their second arrival).
+
+### 11.13 Reproduce
+
+```sh
+python3 tools/test_emu.py --out build/aria-save/test aria-save-resume aria-save-linked
+python3 tools/test_emu.py --out build/aria-save/test aria-arrive-0323 aria-arrive-0000 aria-loop-0323 aria-loop-0000 \
+    aria-exit-fusion aria-unlisted-door aria-vanilla-path
+python3 tools/test_emu.py --out build/aria-save/test save-ownership save-survival crossing-roundtrip-aria
+```
+
+### 11.14 Independent verification of section 11 (2026-11-11, overnight)
+
+A second engineer rebuilt and re-ran everything in `build/aria-save-verify/`, read the new code in the built image,
+and tried to break it. Emulator only (mGBA 0.10.5, HLE BIOS); nothing ran on hardware.
+
+**Re-run, all as claimed (VERIFIED).** `aria-save-resume` and `aria-save-linked` PASS. The full
+`make test OUT=build/aria-save-verify TEST_OUT=build/aria-save-verify/test`: 80 unit tests OK, 33/33 emulator checks
+PASS (3 min 18 s wall on a shared laptop, with the Fusion track's work as it was in the tree). Black frames: Fusion →
+Aria 29 (30 on the first cycle), Aria → Fusion 16 (21 on the first Fusion start-up), held keys 29-30 / 16: all under
+60. Aria's play time per cycle 663, 1132, 1601, 2070, 2539, as claimed. `python3 tools/patchspec.py check`: every
+guard matches; the unit still has exactly the four patch sites of section 2. No ROM bytes, absolute paths or
+Xanthus-only labels in the files of this stage (grep).
+
+**The code in the image (read with objdump in the `aria-save-loop` variant).** `aria_leave` is Thumb, entered by
+`bx r3` from the exit hook with the target in r0; it keeps the target in r4 (pushed), calls every kernel and Aria
+routine through `bx r3` veneers, and enters `kernel_handover` with bit 0 clear (ARM). It reads `currentSaveSlot` and
+calls `kernel_save_set_active_file` only for slots 0-3. The slot number passed to `SaveData_SaveSlotToSram` is
+2 × active + 1, and `kernel_save_mark_live` runs only when it returned 0. `aria_mode_reset` calls the load only when
+`kernel_save_live_valid` returned non-zero, zero-fills 0xBB words at 0x02000094 and 0x64 words at 0x0201325C after a
+refused load, and the boot-time clear skips a file only when it is active and flagged. The unit adds no save-chip
+access of its own; every chip access is Aria's library or the kernel API (tracer: every store owned, every load from
+RAM, all sessions). INFERRED from the disassembly; consistent with every check.
+
+**Mutations reproduced, one instruction of the built unit changed** (scratch harness, images under
+`build/aria-save-verify/mut/`): flag ignored on arrival (always fresh) → `aria-save-resume` FAIL (B, C); live copy
+written to slot 2f → FAIL (B, C, D); no boot-time clear → FAIL (D); file index not carried → FAIL (C, D); flag not
+marked → `aria-save-linked` FAIL. **One gap found: removing `kernel_save_clear_live` from `aria_leave` passed every
+check**, because no session left Aria with its flag already set, so nothing ever watched the order "clear, write,
+mark" that protects against a power cut during the write.
+
+**Repair (built, `tools/emu_checks/aria_save.py`): session F of `aria-save-resume`.** A self-loop image (03-23 door
+1 → the 03-23 arrival) over session C's chip: power cycle, two exits in a row (the second with Aria's flag set), each
+must resume exactly. Every traced store of the session is then replayed over the starting chip, and after each store
+the directory a power-on would choose (`savelayout.parse_directory`) must not flag Aria's copy of its active file
+unless that slot is unlocked and byte-identical to what it held when the flag was set. It PASSES on the tree as built
+(two marks for file 0, no violation, 2,556 stores) and FAILS with the clear removed (violations from the lock-bit store
+at chip 0x4A10 onwards in the second exit's frame). About 1 s more. The replay also shows that during the cold boot's
+own directory rewrite (frame 0), the old adventure's file-1 flag can be the chosen one again for a few stores while
+one copy is torn; slot 3 is untouched then and the next power-on runs the D3 rule again, so this is no torn copy
+(INFERRED; the kernel's power-cut proof covers the directory itself).
+
+**Scenario not in any check, run once (scratch experiment, not committed):** blank chip (0xFF), cold-boot arrival into
+03-23, exit, resume in 00-00, a statue save in the resumed game, a warp back to 03-23, a second exit, a resume. The
+statue save went to the committed slot 0 (equal to RAM apart from the play time, which ran on), the lock byte ended
+0, the second exit left slot 0 byte-identical, and the second resume equalled the state before the exit. Every store
+owned, every load from RAM. VERIFIED (emulator).
+
+**Risks recorded, not repaired:**
+
+1. *Torn write and the shared lock byte* (INFERRED from cvaos `src/code_08001004.c`). Aria's lock byte (Aria offset
+   0x0010) is also the first byte of slot 0, the low byte of the player word 0x0201325C (bits that `sub_08021E10`
+   and `sub_080221B0` clear; meaning not known). A power cut inside the crossing's slot write leaves bit 2f + 1 set
+   there. The flag is clear then (session F proves the order), so the next arrival is fresh, as designed. But the
+   boot-time clear skips a locked slot (the file-select test reports it as unused), so the bit stays, and loading
+   file 1's statue save then sets that bit of the player word. Vanilla has the same exposure for a torn sleep save;
+   crossings make slot writes more frequent. Not repaired: clearing a locked slot at boot would also clear a bit that
+   a statue save may legitimately have written into slot 0's first byte, which would change the player's own save.
+2. *The demo image never runs the boot-time clear.* It powers on into a Fusion arrival, so Aria only ever starts at
+   arrivals. The flags are cleared at power-on (D3) and the first Aria arrival is fresh, but slots 1 and 3 keep the
+   last copies until the next exit overwrites them. Only reachable through Aria's title without a reboot (game over,
+   D4): Aria's file select would then offer such a copy as a suspend save, in the wrong room. INFERRED, not run.
+3. *Aria file 3* (11.3) stays as recorded.
+
+**Contract after verification:** unchanged from 11.12 and the stage report; the only change is the added session F,
+which `aria-save-resume` now runs (keep it passing).

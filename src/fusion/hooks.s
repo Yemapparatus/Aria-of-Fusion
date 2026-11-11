@@ -160,7 +160,97 @@ fusion_hook_ingame_case0:
     bx      r0
 1:  lsls    r0, r0, #16
     lsrs    r0, r0, #16                 @ r0 = arrival id
-    ldr     r1, =kernel_handover
-    bx      r1                          @ never returns
+    ldr     r1, =fusion_leave           @ writes the live copy, marks it, then kernel_handover(r0): never returns
+    bx      r1
     .pool
     .size fusion_hook_ingame_case0, . - fusion_hook_ingame_case0
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_roomreset_loading  <- longjump (r0) at 0x08064D50, RoomReset's "if (gIsLoadingFile)" test (mf room.c)
+@ Vanilla 0x08064D50-0x08064D57:  movs r0, #0 / ldrsb r0, [r1, r0] / cmp r0, #0 / beq 0x08064E28
+@ with r1 = &gIsLoadingFile (mov r1, sl at 0x08064D4E). Non-zero: 0x08064D58 (the Main Deck room 0 special case,
+@ then return with the saved position). Zero: 0x08064E28, the door tail: camera reset, Samus placed at
+@ gLastDoorUsed's exit. That tail reads r2 (must be 0: it is stored as the camera's x and y; r2 is 0 here, the end
+@ value of the counter loop at 0x08064D2C-0x08064D3C) and r4 (the door record, callee-saved by C).
+@ A resumed arrival (fusion_xing_resume == 1, exactly) takes the door tail with gIsLoadingFile cleared
+@ (fusion_resume_place); everything else is vanilla.
+@ Free here: r0 (rewritten by the displaced code), r3 (written at 0x08064E3C before any read; not read at 0x08064D58
+@ ff. before 0x08064D78's branch to the epilogue, which pops it), r1 (reloaded on both paths: 0x08064E2A,
+@ 0x08064D58 loads r0 and the path writes r1 before reading it). lr was pushed by RoomReset's prologue (0x08064AEC).
+    .global fusion_hook_roomreset_loading
+    .type fusion_hook_roomreset_loading, %function
+    .thumb_func
+fusion_hook_roomreset_loading:
+    ldr     r0, =fusion_xing_resume
+    ldrb    r0, [r0]
+    cmp     r0, #1
+    beq     2f
+    movs    r0, #0                      @ displaced
+    ldrsb   r0, [r1, r0]                @ displaced: gIsLoadingFile
+    cmp     r0, #0                      @ displaced
+    beq     1f                          @ displaced (beq 0x08064E28)
+    ldr     r0, =fusion_roomreset_loading
+    bx      r0
+1:  ldr     r0, =fusion_roomreset_door_tail
+    bx      r0
+2:  ldr     r3, =fusion_resume_place
+    bl      9f
+    movs    r2, #0                      @ the door tail's camera x/y value, as on the vanilla path
+    ldr     r0, =fusion_roomreset_door_tail
+    bx      r0
+9:  bx      r3
+    .pool
+    .size fusion_hook_roomreset_loading, . - fusion_hook_roomreset_loading
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_spriteload  <- longjump (r0) at 0x0800F6B4, entry of SpriteLoadAllData(void) (called only from
+@ InitAndLoadGenerics, after RoomLoad)
+@ Vanilla 0x0800F6B4-0x0800F6BB:  push {lr} / ldr r0, =gPauseScreenFlag (literal 0x0800F72C) / ldrb r0, [r0] /
+@ lsls r0, r0, #24
+@ On a resumed arrival (fusion_xing_loading_fix == 1, exactly) gIsLoadingFile is set back to 1 first, so the sprite
+@ globals restored from the save are kept and the rest of the first room load runs as for a loaded file.
+@ Free here: r0-r3 (a void function's entry; the body writes r1 and r2 before reading them, 0x0800F6D0/0x0800F6DA).
+    .global fusion_hook_spriteload
+    .type fusion_hook_spriteload, %function
+    .thumb_func
+fusion_hook_spriteload:
+    push    {lr}                        @ displaced
+    ldr     r1, =fusion_xing_loading_fix
+    ldrb    r0, [r1]
+    cmp     r0, #1
+    bne     1f
+    movs    r0, #0
+    strb    r0, [r1]                    @ one-shot
+    ldr     r1, =gIsLoadingFile
+    movs    r0, #1
+    strb    r0, [r1]
+1:  ldr     r0, =gPauseScreenFlag       @ displaced (the vanilla literal's value)
+    ldrb    r0, [r0]                    @ displaced
+    lsls    r0, r0, #24                 @ displaced
+    ldr     r1, =fusion_spriteload_body
+    bx      r1
+    .pool
+    .size fusion_hook_spriteload, . - fusion_hook_spriteload
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_checkload  <- longjump (r3) at 0x08080664, entry of Sram_CheckLoadSaveFile(void)
+@ Vanilla 0x08080664-0x0808066B:  push {r4-r6, lr} / ldr r2, =gButtonAssignments (literal 0x080806BC) /
+@ ldr r0, =sDefaultButtonAssignments (literal 0x080806C0) / ldr r1, [r0, #4]
+@ fusion_file_select_load() first (it acts only in the file select's game mode), then the displaced code.
+@ Free here: r0-r3 (a void function's entry; the displaced code writes r0-r2, and the body's first use of r3 is the
+@ ldm at 0x08080678, which writes it). lr is pushed first, so the C call may clobber it; r4-r6 are callee-saved by C.
+    .global fusion_hook_checkload
+    .type fusion_hook_checkload, %function
+    .thumb_func
+fusion_hook_checkload:
+    push    {r4, r5, r6, lr}            @ displaced
+    ldr     r3, =fusion_file_select_load
+    bl      9f
+    ldr     r2, =gButtonAssignments     @ displaced (the vanilla literal's value)
+    ldr     r0, =sDefaultButtonAssignments  @ displaced (the vanilla literal's value)
+    ldr     r1, [r0, #4]                @ displaced
+    ldr     r3, =fusion_checkload_body
+    bx      r3
+9:  bx      r3
+    .pool
+    .size fusion_hook_checkload, . - fusion_hook_checkload

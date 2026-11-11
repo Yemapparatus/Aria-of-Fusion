@@ -14,6 +14,10 @@ aria_soma_init              0x08014628  thumb   # sub_08014628: Soma's player-en
 aria_bg_sync                0x08000F60  thumb   # sub_08000F60: called with r0 = 1 by the door loader at 0x080104C8 (displaced)
 aria_vblank_intr_wait       0x080D815C  thumb   # VBlankIntrWait wrapper (movs r2,#0; svc 5; bx lr), called at 0x080104CE (displaced)
 aria_door_load_resume       0x080104D2  thumb   # sub_08010350 after the two displaced calls: loads the destination room of door r4
+aria_load_slot              0x08012744  thumb   # SaveData_LoadSlotFromSram(slot): magic and lock-bit checks, then the slot's three pieces into EWRAM; 0 = not loaded
+aria_clear_slot             0x08013698  thumb   # SaveData_ClearSlotInSram(slot): the slot := zeros (through the zero buffer unk_133F4), with its lock bit
+aria_slot_header            0x08013700  thumb   # sub_08013700(slot, i): magic and lock checks, then the slot's 0x20-byte header into unk_20[i] (zeros if locked)
+aria_save_slot              0x08013620  thumb   # SaveData_SaveSlotToSram(slot): lock bit, the three pieces with write+verify, unlock; returns 0 or the failing address
 
 # --- EWRAM (gEwramData = 0x02000000; the ROM word 0x084F0B14 holds that base) -----------------------------------------
 aria_game_mode              0x02000010  data    # u8 gameMode (0xD reset, 0xC licence logo, 0 Konami logo, 1 title, 2 file select, 4 in game, 7 intro)
@@ -21,6 +25,9 @@ aria_game_mode_stage        0x02000011  data    # u8 gameModeUpdateStage; mode 4
 aria_game_mode_sub          0x02000012  data    # u8 unk_12, cleared with the stage on every mode change
 aria_cur_sector             0x0200009E  data    # u8 currentArea (sector of the current room; saves record it)
 aria_cur_room               0x0200009F  data    # u8 currentRoom
+aria_file_header1           0x02000040  data    # u8[0x20] unk_20[1]: the file select's header buffer 1 (+0x18 = the slot's play time)
+aria_slot_part2             0x02000094  data    # u8[0x20 + 0x2CC] slot pieces 2 and 3 (unk_94, unk_B4 ... unk_37E): 0x02000094-0x0200037F, contiguous
+aria_current_save_slot      0x02000428  data    # u8 currentSaveSlot: 0, 2 or 4 = files 1-3 (slot 2f); the statue saves here
 aria_entry_cam_x            0x02000334  data    # u16 room-entry camera x (unk_334), read by sub_0800EBE0 when mode 4 loads the room
 aria_entry_cam_y            0x02000336  data    # u16 room-entry camera y (unk_336)
 aria_entry_x                0x02000338  data    # s16 room-entry player screen x (unk_338)
@@ -28,7 +35,8 @@ aria_entry_y                0x0200033A  data    # s16 room-entry player screen y
 aria_entry_room             0x020003CC  data    # room header pointer mode 4 enters (unk_3CC); a ROM pointer value, written at run time
 aria_file_flags             0x020004CC  data    # u8 bit-field byte; bits 3-5 = 1 after "NEW GAME" on an empty file (sub_08007204)
 aria_player_flags58         0x0200053C  data    # u8 player entity (slot 0, 0x020004E4) +0x58: draw flags, 0x40 = facing left
-aria_equipped_red_soul      0x02013269  data    # u8 equipped red (bullet) soul, 1-based (0 = none) (aos-kb 2.2; cvaos unk_1325C.equippedRedSoul)
+aria_player_block           0x0201325C  data    # u8[0x190] slot piece 1 (cvaos unk_1325C: level, HP/MP, experience, gold, inventories, souls, buttons)
+aria_equipped_red_soul      0x02013269  data   # u8 equipped red (bullet) soul, 1-based (0 = none) (aos-kb 2.2; cvaos unk_1325C.equippedRedSoul)
 aria_soul_counts            0x0201331C  data    # u8[] soul counts, one nibble per soul, soul 0 in the low nibble of the first byte (aos-kb 2.2)
 
 # --- IWRAM ------------------------------------------------------------------------------------------------------------

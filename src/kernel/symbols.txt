@@ -10,3 +10,15 @@ aria_crt0                0x080000C0  arm    aria
 # 0x0800082C sets gMainGameMode = 6 (erase-all-saves prompt); 0x08000870 is the normal path (title).
 fusion_init_lr_erase     0x0800082C  thumb  fusion
 fusion_init_lr_title     0x08000870  thumb  fusion
+#
+# The save layer (src/kernel/save.c; docs/design/m1-shared-save.md). Aria's save library (cvaos src/agb_sram.c):
+# SetSramFastFunc (0x080D8230) copies ReadSramFast_Core and VerifySramFast_Core to IWRAM 0x030021E0 and 0x03002140
+# and stores the Thumb addresses (+1) in gReadSramFast / gVerifySramFast; the A2/A3 patches put the kernel's
+# wrappers in those cells instead, and the wrappers call the RAM cores themselves. The values are RAM addresses with
+# bit 0 set (Thumb), so they are "data" here (never translated).
+aria_read_sram_core      0x030021E1  data   aria   # literal at 0x080D8280 (VERIFIED by disassembly)
+aria_verify_sram_core    0x03002141  data   aria   # literal at 0x080D82BC
+# SramInitialize (0x08001004): its magic table and the ROM word holding gEwramData (its literals 0x08001090 and
+# 0x08001080). Translated by the build; the magic is read from the ROM at run time, never copied into a source file.
+aria_sram_magic          0x084F0B18  data   aria
+aria_ewram_data_ptr      0x084F0B14  data   aria

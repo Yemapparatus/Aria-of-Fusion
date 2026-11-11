@@ -9,7 +9,10 @@ aria-boot    The same variant with SELECT held at power-on must start Aria and r
              to vanilla's except for correctly moved ROM pointers and stack residue, and identical VRAM, palette, OAM.
              (Vanilla Aria is given the same 30 frames of SELECT: Aria itself treats a key held that long as a skip
              of its title intro, so a no-key vanilla run would unlock input later, at frame 791 instead of 431.)
-The kernel's Fusion L+R gate is applied in this variant too (the kernel unit is always applied); with no arrival
+Both use the image built with --no-save-layer (2026-11-11, kernel save layer stage): the save layer changes what the
+start-up writes to the save chip, and so Fusion's EWRAM mirror of it and both games' start-up time; the frame-exact
+proof stays on the image without it, and save-baseline proves the save-layer image against vanilla with every
+difference named. The kernel's Fusion L+R gate is applied in this variant too (the kernel unit is always applied); with no arrival
 pending it takes the vanilla path, which these checks confirm.
 """
 import os
@@ -18,7 +21,9 @@ from . import _common as C
 
 
 def base_image():
-    return C.build_variant("base", units="none")[0]
+    """The no-hook image WITHOUT the kernel's save layer: these two checks prove the relocation and the boot selector
+    exactly as before the save layer existed. The save layer's start-up is proved by save-baseline (save_baseline.py)."""
+    return C.build_variant("base-nosave", units="none", save_layer=False)[0]
 
 
 def fusion_boot():

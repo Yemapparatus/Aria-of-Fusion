@@ -36,7 +36,8 @@ Where a review contradicts the study it reviews, the review's evidence wins.
 | `m1-crossing-prototype.md` | The first real crossing as built: the kernel hand-over, the token, the patch framework, the Sector 1 tube to Dance Hall link, measured black time, and the emulator-only assumptions. Starts with how to play the demo. |
 | `m1-fusion-track.md` | Fusion's side of a crossing: arriving in a room with no title or menu, leaving through a listed area-connection door. |
 | `m1-aria-track.md` | Aria's side of a crossing: arriving through a room's door record, leaving through a listed door. |
-| `m1-sram-findings.md` | Every save-chip access in both games, traced; why nothing survives a crossing today; a proposed two-file shared layout with ten choke-point patches. Research, not built. Corrects architecture section 3.2 in three places. |
+| `m1-shared-save.md` | The shared save as built: the chip layout by rows, the seven kernel patches, the directory of live copies, the save API, how each game saves on leaving and resumes on arriving, the write-ownership proofs, and what native saves, deaths and soft resets do today. |
+| `m1-sram-findings.md` | Every save-chip access in both games, traced; why nothing survives a crossing today; a proposed two-file shared layout with ten choke-point patches. The research behind `m1-shared-save.md`, which built seven of them. Corrects architecture section 3.2 in three places. |
 | `gameplay-loops.md` | The design panel's conclusion on how the game plays, by stage S1-S3. Written before the lead chose one body: its two-body and parked-partner material is not wanted. |
 | `loops/adventure.md` | Proposal "Twin Eclipse": adventure-first, long save-and-return exploration. |
 | `loops/duo.md` | Proposal "Duo Relay": two-heroes mechanics (two-body parts are superseded by the one-body directive). |
