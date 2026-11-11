@@ -119,10 +119,13 @@ def main():
     except RelinkError as e:
         raise SystemExit("relocation failed: %s" % e)
     os.makedirs(a.out_dir, exist_ok=True)
-    with open(os.path.join(a.out_dir, "aria-relocated.bin"), "wb") as f:
-        f.write(rel)
-    with open(os.path.join(a.out_dir, "aria-reloc-gate.gba"), "wb") as f:
-        f.write(gate_image(rom, rel, L.aria_delta))
+    # Written to a scratch name and renamed, so a build reading these files while another process rewrites them
+    # (several builds at once) always sees a complete file.
+    for name, data in (("aria-relocated.bin", rel), ("aria-reloc-gate.gba", gate_image(rom, rel, L.aria_delta))):
+        tmp = os.path.join(a.out_dir, ".%s.%d" % (name, os.getpid()))
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, os.path.join(a.out_dir, name))
     print(json.dumps({"delta": "0x%X" % L.aria_delta, "sites_rewritten": len(sites),
                       "unaligned": sum(1 for o in sites if o & 3),
                       "out": os.path.relpath(a.out_dir, projconfig.ROOT)}))
