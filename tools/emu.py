@@ -26,6 +26,8 @@ _HEAVY_GUARD = threading.Lock()
 
 
 def _slots():
+    if os.environ.get("AOF_EMU_LOCK"):      # a private lock file (the unit test's): always one slot
+        return 1
     try:
         return max(1, int(projconfig.load().get("EMU_SLOTS") or 1))
     except ValueError:
@@ -37,7 +39,7 @@ def heavy_acquire():
     with _HEAVY_GUARD:
         if _HEAVY["n"] == 0:
             os.makedirs(projconfig.BUILD, exist_ok=True)
-            base = os.path.join(projconfig.BUILD, ".emu.lock")
+            base = os.environ.get("AOF_EMU_LOCK") or os.path.join(projconfig.BUILD, ".emu.lock")
             n = _slots()
             if n == 1:
                 fd = os.open(base, os.O_CREAT | os.O_RDWR, 0o644)

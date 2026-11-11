@@ -4,7 +4,7 @@ A unit is a folder with a unit.json:
     {"name": "fusion", "engine": "fusion" | "aria" | null, "region": "<layout.json region>",
      "first": "<symbol that must sit at the unit base>" (optional), "test": true (optional; test-only unit)}
 Its sources are every .c, .s and .S file under the folder, except inside sub-folders that hold their own unit.json
-(those are separate units). Next to unit.json:
+(those are separate units) and inside any "testhooks" sub-folder (test units only). Next to unit.json:
     symbols.txt    engine addresses the unit may name (VANILLA addresses; Aria's are translated):
                        name  address  kind  [engine]  [base=NAME[,NAME]]   [# comment]   kind: thumb | arm | data
                    `engine` defaults to the unit's engine (the kernel unit, engine null, must give it).
@@ -62,7 +62,11 @@ class Unit:
     def sources(self):
         out = []
         for root, dirs, files in os.walk(self.dir):
-            if root != self.dir and os.path.isfile(os.path.join(root, "unit.json")):
+            # Sub-folders with their own unit.json are separate units, and a "testhooks" folder holds only test
+            # units: it is never part of the unit above it, even while a test unit in it has no unit.json yet
+            # (a half-made test unit must not break every build).
+            if root != self.dir and (os.path.isfile(os.path.join(root, "unit.json"))
+                                     or os.path.basename(root) == "testhooks"):
                 dirs[:] = []
                 continue
             dirs.sort()

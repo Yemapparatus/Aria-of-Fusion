@@ -266,7 +266,13 @@ class EmulatorLockTest(unittest.TestCase):
                  "    print('free')\n"
                  "except OSError:\n"
                  "    print('held')\n")
-        lock = os.path.join(projconfig.BUILD, ".emu.lock")
+        # A lock file of its own (AOF_EMU_LOCK), so the test neither waits for nor is confused by emulator sessions
+        # other processes are running while it runs.
+        lock = os.path.join(projconfig.BUILD, ".emu.lock.unittest-%d" % os.getpid())
+        os.makedirs(projconfig.BUILD, exist_ok=True)
+        os.environ["AOF_EMU_LOCK"] = lock
+        self.addCleanup(os.environ.pop, "AOF_EMU_LOCK", None)
+        self.addCleanup(lambda: os.path.exists(lock) and os.remove(lock))
 
         def state():
             return subprocess.run([sys.executable, "-c", probe, lock], capture_output=True, text=True,
