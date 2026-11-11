@@ -1,0 +1,15 @@
+{
+  "comment": "Guarded engine patches owned by the kernel unit. Applied in every image (the kernel unit is always applied). Guards are SHA-1 hashes of the vanilla bytes; see tools/patchspec.py.",
+  "patches": [
+    {
+      "name": "fusion-lr-gate",
+      "engine": "fusion",
+      "at": "0x08000824",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "kgate_fusion_lr",
+      "guard": {"len": 8, "sha1": "6bc4d8a244d230b0e0336f596137db1b92327bdb"},
+      "why": "InitializeGame's test for exactly L+R (ldrh/lsrs/cmp/bne at 0x08000824) opens Fusion's erase-all-saves prompt. A player holding L+R through a crossing must never see it: kgate_fusion_lr re-does the test and takes the title path whenever an arrival into Fusion is pending. On a cold boot with no token the behaviour is unchanged."
+    }
+  ]
+}

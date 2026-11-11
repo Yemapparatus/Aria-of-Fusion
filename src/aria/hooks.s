@@ -1,0 +1,107 @@
+@ hooks.s - the code entries from vanilla Aria into this unit (Thumb). Vanilla addresses throughout; see patches.json
+@ for the sites and docs/design/m1-aria-track.md for the register and stack reasoning.
+
+    .syntax unified
+    .thumb
+    .include "kernel.inc"
+
+    .equ REG_BLDCNT, 0x04000050
+    .equ ARRIVAL_ARIA_FIRST, 0x8001     @ the first Aria arrival id (local 1)
+
+    .section .text.aria_hooks, "ax", %progbits
+
+@ ---------------------------------------------------------------------------------------------------------------------
+@ aria_boot_blank_hook: prologue of sub_080006CC, which AgbMain calls once per boot just before its main loop. It
+@ loads a font palette whose colour 0 is white into palette RAM; with the display left on by the hand-over
+@ (DISPCNT = 0, no forced blank) the backdrop would show white until mode 4 darkens the screen. When an Aria arrival
+@ 1..N is pending (peek only; the token stays for aria_mode_reset), set BLDCNT = all layers and backdrop, brightness
+@ decrease, and BLDY = 16 in hardware first. The first main-loop pass then copies the shadow registers that
+@ aria_mode_reset has set to the same values, so the screen stays black until the room fades in.
+@ patches.json writes a long jump (through r3) over 0x080006CC-0x080006D3:
+@     push {r4, r5, lr} / sub sp, #4 / movs r3, #0 / str r3, [sp]
+@ Those are re-done here and execution resumes at 0x080006D4. Registers: at the entry r0-r3 and r12 are free (no
+@ arguments); kernel_peek_arrival clobbers r0-r3 and r12 only and uses no stack; lr is pushed first, as in vanilla.
+@ The function relies on r3 == 0 from 0x080006D0 to its end (it never writes r3 again and stores it as the DMA fill
+@ value), so r3 is set to 0 last and the jump back goes through r1, which 0x080006D6 overwrites before any read.
+    .global aria_boot_blank_hook
+    .type aria_boot_blank_hook, %function
+    .thumb_func
+aria_boot_blank_hook:
+    push    {r4, r5, lr}                @ displaced
+    sub     sp, #4                      @ displaced
+    ldr     r3, =kernel_peek_arrival
+    bl      .Lcall_r3                   @ r0 = pending id or 0xFFFF
+    ldr     r1, =ARRIVAL_ARIA_FIRST
+    subs    r0, r0, r1                  @ local - 1 for an Aria id; huge (unsigned) for Fusion ids, 0x8000 and 0xFFFF
+    ldr     r1, =aria_arrival_count
+    ldr     r1, [r1]
+    cmp     r0, r1
+    bhs     1f
+    ldr     r0, =REG_BLDCNT
+    movs    r1, #0xFF                   @ BG0-3, OBJ, backdrop as first target; brightness decrease
+    strh    r1, [r0]
+    movs    r1, #16                     @ BLDY (0x04000054) = 16: fully dark
+    strh    r1, [r0, #4]
+1:
+    movs    r3, #0                      @ displaced
+    str     r3, [sp]                    @ displaced
+    ldr     r1, =aria_boot_init_resume
+    bx      r1
+    .size aria_boot_blank_hook, . - aria_boot_blank_hook
+
+@ ---------------------------------------------------------------------------------------------------------------------
+@ aria_mode_reset_case: GameModeUpdate's case for game mode 0xD (reset).
+@ GameModeUpdate (0x08000500) dispatches with `ldr r0, [table + mode*4]; mov pc, r0` (0x08000516-0x08000518). The
+@ table entry for mode 0xD (0x08000558) is patched to this label with bit 0 clear: a Thumb `mov pc` keeps Thumb state.
+@ The vanilla case is `bl GameModeResetUpdate; b 0x080005EE`. Here: call aria_mode_reset (C) and continue at
+@ 0x080005EE (`adds r3, r0, #0`) with its result in r0, exactly like the vanilla case.
+@ Registers: r0-r3 are dead at the case label (r3 = -1 is overwritten at 0x080005EE; r1 and r2 are written before
+@ they are read on both paths after it). lr is free: GameModeUpdate pushed it at entry and the vanilla case's `bl`
+@ overwrites it too. Stack: the C call uses the stack below GameModeUpdate's frame, as the vanilla call does.
+    .global aria_mode_reset_case
+    .type aria_mode_reset_case, %function
+    .thumb_func
+aria_mode_reset_case:
+    ldr     r3, =aria_mode_reset
+    bl      .Lcall_r3
+    ldr     r1, =aria_gamemode_case_end
+    bx      r1
+    .size aria_mode_reset_case, . - aria_mode_reset_case
+
+@ ---------------------------------------------------------------------------------------------------------------------
+@ aria_door_exit_hook: inside the door loader sub_08010350 (called from menu state 3, sub-state 1, with the screen
+@ already black: sub_08010244 set BLDCNT brightness decrease and BLDY 16 on the trigger frame).
+@ patches.json puts a long jump (through r3) over 0x080104C8-0x080104CF, which held
+@     movs r0, #1 / bl sub_08000F60 / (first half of) bl VBlankIntrWait
+@ At that point r4 = the chosen door record (set by the search loop 0x08010434-0x0801045E; read again at 0x080104D2).
+@ If the door is a linked crossing exit, hand the machine over (never returns). Otherwise re-do the displaced
+@ instructions and resume at 0x080104D2 (`ldr r0, [r4]`), which loads the vanilla destination.
+@ Registers: r0-r3, r12 and lr are dead at 0x080104C8 (the displaced calls clobber them anyway); r4-r9 are preserved
+@ (the C call follows the AAPCS). lr: sub_08010350 pushed it at entry (0x08010350). Mode: the main loop runs in System
+@ mode (cvaos asm/crt0.s), which kernel_handover accepts.
+    .global aria_door_exit_hook
+    .type aria_door_exit_hook, %function
+    .thumb_func
+aria_door_exit_hook:
+    adds    r0, r4, #0                  @ door record
+    ldr     r3, =aria_exit_target
+    bl      .Lcall_r3
+    ldr     r1, =KERNEL_NO_ARRIVAL
+    cmp     r0, r1
+    beq     1f
+    ldr     r3, =kernel_handover        @ ARM; r0 = arrival id; never returns
+    bx      r3
+1:
+    movs    r0, #1                      @ displaced
+    ldr     r3, =aria_bg_sync           @ displaced: bl sub_08000F60
+    bl      .Lcall_r3
+    ldr     r3, =aria_vblank_intr_wait  @ displaced: bl VBlankIntrWait
+    bl      .Lcall_r3
+    ldr     r3, =aria_door_load_resume
+    bx      r3
+    .size aria_door_exit_hook, . - aria_door_exit_hook
+
+.Lcall_r3:
+    bx      r3
+
+    .pool

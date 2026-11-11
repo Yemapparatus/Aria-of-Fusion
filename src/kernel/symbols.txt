@@ -1,0 +1,12 @@
+# Engine addresses the kernel unit uses. VANILLA addresses; the build translates Aria's through layout.json.
+# Format: name  vanilla-address  kind  engine        kind: thumb (code, address|1), arm (code), data
+#
+# Both crt0s (Nintendo's, identical in both games; mf asm/crt0.s, cvaos asm/crt0.s). The build also checks these
+# against each ROM header's entry branch.
+fusion_crt0              0x080000C0  arm    fusion
+aria_crt0                0x080000C0  arm    aria
+#
+# Fusion InitializeGame (mf src/init_game.c, vanilla 0x08000798): resume points after its L+R test.
+# 0x0800082C sets gMainGameMode = 6 (erase-all-saves prompt); 0x08000870 is the normal path (title).
+fusion_init_lr_erase     0x0800082C  thumb  fusion
+fusion_init_lr_title     0x08000870  thumb  fusion

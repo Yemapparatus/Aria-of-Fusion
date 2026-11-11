@@ -1,0 +1,717 @@
+# M1 crossing prototype
+
+Status (2026-11-11, overnight, no lead available): stages 1-3 of 4 are done. Part A is the joined prototype (stage 3):
+how to try it, what it does not do, and what was measured. Part B is the stage-1 record of the kernel hand-over and
+the contract for the engine tracks; its section numbers (1-10) are unchanged and other documents cite them. The two
+engine tracks are documented in `m1-fusion-track.md` and `m1-aria-track.md`.
+
+All addresses are **vanilla** GBA bus addresses unless marked "image". Claims are tagged **VERIFIED** (measured in
+this session; the method is named), **INFERRED** or **ASSUMED**. Everything here ran in the headless runner only
+(mGBA 0.10.5 with its HLE BIOS). **Nothing has run on hardware.**
+
+# Part A. The prototype (stage 3)
+
+## A.1 Try it
+
+```sh
+make demo        # writes build/demo/aria-of-fusion-demo.gba (about 1 s)
+```
+
+Open `build/demo/aria-of-fusion-demo.gba` in an emulator (mGBA was used for every test). No save file is needed. Keep
+no save of either game you care about in this image's save file: see A.2.
+
+1. **Power on.** You are in Sector 1's west tube room (room 49) as Samus, at the tube's left end. There is no title,
+   logo or file select. The screen is black for about 0.4 s first. On mGBA the top rows may flash white for the first
+   3 frames; that is the emulator's power-on, not a crossing.
+2. **Walk left (hold LEFT)** into the tube. The screen fades to black, and after about a second in total you are
+   standing in the Castle as Soma, at the right edge of the Dance Hall's small transition room `03-23`, facing left.
+   Keep holding LEFT: he walks on.
+3. **Keep walking left** through the ordinary door into the Dance Hall (`03-13`). This is a normal castle door.
+4. **Turn round (hold RIGHT)**: back through that door into `03-23`, and on through its right-hand door. After about
+   0.6 s of black you are Samus again in the tube room, at the tube's mouth, facing right.
+5. Repeat as often as you like. Walking right from the tube room leads further into Sector 1 (shoot the hatch); any
+   door other than these two behaves as in the original games.
+
+What to look for: only black between the two rooms; no logo, title, file select, save prompt or menu at a crossing;
+the hero answers the direction you were holding as soon as the room is lit. START opens the normal pause screen in
+either world.
+
+## A.2 What the prototype does not do (read before playing)
+
+- **No progress is carried across.** Every crossing starts the other game from a fresh new-game state: Samus with 99
+  energy and no upgrades; Soma at level 1 with full HP and the first red soul. Whatever you collected on one side is
+  gone when you come back. Carrying state needs the shared save, which is being researched separately.
+- **Saves are destroyed by crossing.** Each game's start-up code still runs on every crossing and treats SRAM as its
+  own. Fusion's erases what is not in its format; Aria re-initialises its area when its marker is missing (stage-1
+  finding 5.4, `m1-sram-findings.md`). Saving in game after a crossing writes into a save area the next crossing
+  wipes. INFERRED (Fusion track): an in-game Fusion save after an arrival overwrites the most recent Fusion slot.
+- **Fusion story state is not vanilla.** Samus arrives at story event 0 (the very start) with hatch security level 0
+  (no lockable hatch opens at a vanilla new game's level, so the arrival record lowers it). No briefing, no Adam, no
+  navigation-room context; the pause map of Sector 1 is empty. Deeper effects of this combination are unexplored.
+- **The tube's sign still names Sector 3.** The tube room shows a "3" panel by the tube (seen in the screenshots),
+  INFERRED to name the vanilla destination (Sector 3, PYR); the tube now leads to the castle. Cosmetic; the room
+  graphics were not edited.
+- **Pause screens** work after an arrival: START opens Fusion's Sector 1 map and closes it again, and opens Aria's
+  status menu (VERIFIED in a one-off scratch run with screenshots; not a committed check).
+- **Sound.** Leaving Fusion, its music fades out with the picture (16 frames). Leaving Aria, its music stops at the
+  cut to black (INFERRED from the kernel's sound shut-down; not listened to). Arriving in Fusion, the tube room's
+  music (track 3) now starts during the black (fixed tonight, A.5). Arriving in Aria, `03-23` is a transition room that
+  starts no song (as in vanilla), so it is silent until the Dance Hall `03-13`, whose music then plays. No sound was
+  listened to by a person: these are register and RAM observations.
+- **Only one link.** The tube and `03-23` door 1 are the only crossing exits. Two further arrival points exist for tests
+  (`fusion/md-docking-hall`, `aria/castle-corridor-00-00`) and are not linked.
+- **Death, game over, soft reset.** These still end in the engine's own title or file select (architecture 4.5 is
+  not built). Fusion's soft reset (A+B+START+SELECT) is handled inside Fusion and returns to Fusion's title.
+  Aria's goes through the BIOS to the cartridge entry, where the demo's built-in arrival starts the tube room again.
+  Both VERIFIED in the final verification (A.8; for Aria up to the kernel writing the tube token, where the runner
+  stops). In the default build (no built-in arrival) SELECT, part of Aria's chord, is still held when the kernel's
+  boot selector reads the keys, so an Aria soft reset starts Aria's own logos and title (INFERRED, not run).
+- **Cold boot only:** on mGBA the first 3 frames after power-on show white rows (the emulator's power-on forced blank,
+  before the cartridge runs). No crossing shows this.
+- **Hardware:** nothing has run on a GBA or a flashcart. See A.7.
+
+## A.3 What exists
+
+| Piece | Where | State |
+|---|---|---|
+| The linked pair | `crossings/links.json`: exit `fusion/s1-west-tube` → arrival `aria/dance-hall-03-23` (0x8001); exit `aria/dance-hall-03-23` → arrival `fusion/s1-west-tube` (0x0001) | unchanged from stage 1; both engine tracks filled in the records |
+| Default build | `make combined` (`UNITS=all`): kernel, Fusion unit (1,084 bytes at image 0x09800000), Aria unit (640 bytes at image 0x09010000); 10 guarded patches (1 kernel, 5 Fusion, 4 Aria) | VERIFIED: `build/combined.json`, `make guards` all ok |
+| Demo image | `make demo` → `build/demo/aria-of-fusion-demo.gba`: the default build plus the cold-boot arrival `fusion:s1-west-tube` | VERIFIED byte-identical to the image `crossing-roundtrip-fusion` tests (`cmp`, SHA-1 recorded in that check's summary as `image_sha1`) |
+| Integration checks | `tools/emu_checks/crossing_roundtrip.py`: `crossing-roundtrip-fusion`, `crossing-roundtrip-aria`, `crossing-held-keys` | all PASS in `make test` |
+
+## A.4 Results (VERIFIED, emulator; `make test` from `make clean`, summaries in `build/test/crossing-*/summary.json`)
+
+### A.4.1 The round trips
+
+`crossing-roundtrip-fusion` powers the demo image on into the tube room and, in **one emulator session**, runs five
+cycles of: Samus walks LEFT into the tube → crossing → Soma in `03-23` (LEFT still held) → LEFT through the ordinary
+door 0 into `03-13` → RIGHT back into `03-23` → RIGHT through door 1 → crossing → Samus in the tube room (RIGHT still
+held). That is ten crossings and ten ordinary-door transitions. `crossing-roundtrip-aria` runs the same circuit from a
+power-on arrival into `03-23`. Both pass.
+
+What each crossing asserts:
+- **Black only.** Every frame from the exit trigger to the arrival's first lit frame is screenshotted (100 % of
+  frames). "Black" means all 38,400 pixels are #000000. After the outgoing screen first goes fully black, the next
+  non-black frame must come after the hand-over and must already be the arrival room in game (Fusion: game mode 1 in
+  area 1 room 49; Aria: game mode 4 in room `03-23` with its main loop running). This fails if any logo, title, file
+  select, white frame or stray picture is shown in between.
+- **No front end or menu.** The target engine's game mode is sampled every frame after the hand-over. Fusion only ever
+  shows mode 1 (in game). Aria only shows mode 4 with menu state 0 (loading, fading in) or 1 (play).
+- **The hero responds** to the direction held through the crossing (position changes the right way).
+- **Within the lead's budget.** The black may last at most `BLACK_BUDGET` = 60 frames (added in the final
+  verification, A.8; before, a slower crossing passed as long as every cycle was equally slow).
+- **Nothing left over from the outgoing engine.** At the response frame, 25 readable I/O registers (DISPCNT, the BG,
+  window and blend controls, SOUNDCNT_L/H/X, SOUNDBIAS, the four DMA and timer controls, KEYCNT, IE, WAITCNT, IME)
+  equal those of a power-on arrival into the same room, recorded in a separate reference session. Every crossing
+  matched. The kernel's hand-over state itself (all sound, DMA, timers off; palette, VRAM, OAM zero) is covered by
+  stage 1's `handover-quiesce`.
+- **No divergence.** Frame counts are identical in all five cycles (both checks). At each response frame EWRAM,
+  IWRAM, VRAM, palette and OAM are dumped; cycles 2-5 must equal cycle 2. They do, word for word, in both engines,
+  except the stack residue (`emu.STACK_RESIDUE`) and Fusion's sound-mixer state `gMusicInfo` from +0x10 to its end
+  (0x030019E0-0x0300343B): 0 to 629 words there differ between cycles. INFERRED: this is stage 1's finding 5.2, the
+  mixer running one PCM mixing step earlier or later; the mixer's frame counter (0x030019E1) takes the values 0x2B,
+  0x2C or 0x2D, and with music now playing the track state and mixed samples shift with it. Game state, video memory
+  and Aria's RAM are identical. Cycle 1 also matches, except for the same mixer words.
+- **Ordinary doors still work.** `03-23` → `03-13` takes 15 frames in the door state, `03-13` → `03-23` 11 frames
+  (vanilla 11-15), every cycle.
+- **Fusion music starts** on arrival (track 3, the tube room's track).
+
+### A.4.2 Measurements per crossing (frames at 59.73 fps; identical in all 10 crossings of each kind, both checks)
+
+| Measure | Fusion → Aria | Aria → Fusion |
+|---|---|---|
+| Exit trigger to the first fully black frame (the outgoing fade) | 10 | 1 |
+| **Black frames shown** (last lit outgoing frame + 1 ... first lit arrival frame - 1) | **35** (0.59 s) | **25** (0.42 s) |
+| Last lit frame of the outgoing room to the first lit frame of the arrival | 36 | 26 |
+| Trigger to hand-over | 13 | 2 |
+| Hand-over to the target's entry hook (its start-up) | 13 | 17 |
+| Hand-over to first lit frame | 32 | 24 |
+| First lit frame to the hero responding to the held key | 11 | 11 |
+| **Trigger to the hero responding** (the whole crossing as the player feels it) | **56** (0.94 s) | **37** (0.62 s) |
+| Hand-over to Soma controllable (state, not movement) | 41 | - |
+
+"Trigger" is the frame the exit fires: Fusion's unit sets its exit flag when Samus touches the tube door; Aria enters
+its door-transition state. "Hand-over" is the frame at whose end the kernel's token is first seen (the kernel ran
+during it). "Responding" is the first frame the hero's position changes under the held direction.
+
+**Against the lead's budget of about one second (60 frames):** the black lasts 35 and 25 frames, and the whole
+crossing from trigger to a moving hero 56 and 37 frames. Both directions are inside the budget, Fusion → Aria with
+only 4 frames to spare when counted from the trigger.
+
+Power-on arrivals, for comparison: the tube room is lit at frame 25 and Samus responds at 36; `03-23` is lit at 33 and
+Soma responds at 44 (Aria's run includes 14 white power-on frames, the hardware's reset value, before its first
+main-loop pass; no crossing has them).
+
+### A.4.3 Where the time goes (Fusion → Aria, the longer one)
+
+| Frames | Phase | Reducible? |
+|---|---|---|
+| 0-10 | Fusion's own black fade (COLOR_FADING_BLACK), music fade | it is the "door" feel; could be shortened |
+| 10-13 | fade completes, InGameHandler's case 0 frame calls `kernel_handover` | no |
+| 13 (part) | kernel: silence, reset, sync to scanline 126 (about 0.26 frame plus the wait) | no |
+| 13-26 | Aria's start-up to its first main-loop pass: 13 frames, of which **7** are Aria re-initialising its SRAM because Fusion's start-up overwrote Aria's marker (INFERRED by the Aria track: 6 frames when SRAM is intact) | yes, with the shared save |
+| 26-45 | game mode 4 loads `03-23` and fades it in; about 9 of these frames fade a still-black screen (Aria track, INFERRED) | yes, about 9 frames, by entering mode 4 past its fade-out sub-state |
+| 45-56 | fade-in completes, Soma's state opens to input, first step | no |
+
+Aria → Fusion is shorter because Aria's exit is a cut to black (1 frame) and its hook hands over 2 frames after the
+trigger. Fusion's start-up takes 17 frames to its entry hook after Aria (13 when SRAM holds Fusion's own data; the
+Fusion track attributes the extra frames to `Sram_ReadAll`'s initialise path, INFERRED).
+
+Nothing was cut tonight: both directions are within budget, and the largest saving (the SRAM re-initialisation) belongs
+to the shared-save design, which will replace that start-up path anyway.
+
+### A.4.4 Held keys (`crossing-held-keys`, demo image, one session)
+
+| Crossing | Keys | Result |
+|---|---|---|
+| Fusion → Aria | LEFT+L+R throughout | no mode outside 4/0 and 4/1; same frame counts as without L+R; Soma walks |
+| Aria → Fusion | RIGHT+L+R throughout | Fusion only in mode 1; same frame counts; Samus walks |
+| Fusion → Aria | LEFT+L+R to the trigger, then **only L+R** | as above; ready in `03-23` |
+| Aria → Fusion | RIGHT+L+R to the trigger, then **only L+R** (the exact chord of Fusion's erase-all-saves prompt) | Fusion only in mode 1, no prompt; ready in the tube room |
+
+After each arrival all keys are released: the hero stands still for 30 frames (no stuck input) and a fresh press of
+the direction moves him within 2-3 frames. The direction-only case is every crossing of the round trips. VERIFIED.
+
+Mutation finding: with the kernel's L+R gate removed from the image, this check still passes. Fusion's entry hook
+sets the game mode to "in game" after the L+R test for every arrival record, so an arrival is protected twice. The gate
+still matters for a crossing to Fusion's local 0 (a normal boot), which no link uses (VERIFIED by `handover-a2f` in
+stage 1).
+
+### A.4.5 Do the checks fail when the image is wrong? (VERIFIED, scratch mutations of the built image)
+
+| Mutation | `crossing-roundtrip-fusion` |
+|---|---|
+| Aria unit not applied (`--units fusion`) | FAIL: Aria's normal boot shows its logo; the first lit frame is not the arrival |
+| Fusion's DISPCNT fix removed (vanilla bytes at 0x080007A0) | FAIL: white frames entering Fusion |
+| Aria's blank hook removed (vanilla bytes at 0x080006CC) | FAIL: a lit (white) frame before `03-23` |
+| Kernel L+R gate removed (0x08000824) | `crossing-held-keys` PASS, explained in A.4.4 |
+| Final verification (A.8): the two music calls in `fusion_arrive` replaced by `nop` | FAIL: no music track started |
+| Final verification: Aria exit record's target 0x0001 changed to 0x0002 | FAIL: hand-over named 0x0002 |
+| Final verification: Fusion's DISPCNT hook always writes forced blank | FAIL: first lit frame is not the arrival |
+| Final verification: Fusion's keep-door flag test never matches | FAIL: the power-on reference arrival never responds |
+| Final verification: Aria's blank hook darkens to BLDY 8 instead of 16 | FAIL: first lit frame is not the arrival |
+| Final verification: `BLACK_BUDGET` lowered to 30 | FAIL: 35 black frames, over the budget |
+
+## A.5 Changes made in this stage
+
+- **New:** `tools/emu_checks/crossing_roundtrip.py` (the three checks), `make demo` (Makefile; `make clean` also
+  removes `build/demo/`), this Part A, `tools/README.md` (the demo target, the door tools, every crossing check),
+  `crossings/README.md` (current content).
+- **Fix in the Fusion unit, revealed by integration (`src/fusion/crossing.c`, `src/fusion/symbols.txt`):** a Fusion
+  arrival was **silent**. The first room load of a game starts music only when loading a save file
+  (`CheckUpdateMusicDuringRoomLoad`, mf `src/sound_event.c`), and the arrival is a new game, so gMusicInfo's track
+  stayed 0 for at least 360 frames (VERIFIED, RAM reads; the PCM buffers 0x030025F4+ stayed all zero). `fusion_arrive()`
+  now does what a vanilla area connection does for its destination (`ConnectionCheckAreaConnection`, mf
+  `src/connection.c`): `PlayRoomMusicTrack(area, room)` (0x080715AC) queues the room's track and runs its music sound
+  events. Vanilla starts a queued track when a door fade-in ends (`ColorFadingProcess`, mf `src/color_fading.c`); the
+  arrival's fade is not a door fade, so the unit then calls `CheckPlayNewMusicTrack` (0x080034F4) itself, during the
+  black. Both addresses VERIFIED by disassembly (prologue, literal pool: 0x03004DE8 gCurrentMusicTrack, 0x030019D0
+  gMusicInfo, the `bl` to CheckSetNewMusicTrack 0x08003498). Result (VERIFIED): track 3 plays in the tube room, PCM
+  buffers non-zero from about frame 60; all seven Fusion-track checks still pass. The unit grew from 1,060 to 1,084
+  bytes. Whether track 3 is what vanilla plays in that room after a vanilla tube ride was not compared.
+- Nothing else in `src/` was changed. No patch site was added or moved.
+
+## A.6 Recommended next steps
+
+1. **Shared save (the blocker for a real game).** Until it exists, crossings wipe progress and saves. It also removes
+   the 7 + 4 frames of SRAM re-initialisation in the start-ups (A.4.3).
+2. **Shorten Fusion → Aria if a margin is wanted:** start Aria's mode 4 past the fade of a still-black screen (about 9
+   frames, Aria track's proposal), and consider a shorter Fusion exit fade. Both are measurable with the checks here.
+3. **Exit kinds:** Fusion hatch doors and elevators as exits (the Fusion unit intercepts only AREA_CONNECTION doors);
+   a generator for Aria arrival records (screen y and facing are measured by hand today).
+4. **Front-end routing** (architecture 4.5): death, game over, soft reset and quit must not reach an engine's title.
+   Include a per-frame soft-reset latch for Fusion (a held A+B+START+SELECT through a crossing would reset to its
+   title; INFERRED, stage-1 finding 5.5).
+5. **Kernel cold boot:** write DISPCNT = 0 before entering an engine, removing the 14 white power-on frames of an Aria
+   cold-boot arrival (the Aria track's note; not a crossing issue).
+6. **Hardware run** of the demo image on a flashcart: the black-only claim, the Halt sync, the BLDY darkening with
+   DISPCNT = 0 and writing video memory while DISPCNT = 0 are all emulator-only (A.7).
+7. **Room edit for the tube sign** (cosmetic, approved budget) once crossings are seeded.
+
+## A.7 Real hardware: what this stage proves and does not
+
+Everything above ran in mGBA 0.10.5 with its HLE BIOS. ASSUMED for hardware, carried over from the stages before: the
+BIOS Halt wake-up with IME = 0 and what the real BIOS writes on its stacks; that SOUNDCNT_X = 0 resets the PSG; that
+writing video memory while DISPCNT = 0 is harmless; that BLDCNT/BLDY darkening with DISPCNT = 0 shows black (Aria's
+blank hook). The music start added tonight runs in Fusion's `InitializeGame` epilogue after Fusion's own audio set-up:
+VERIFIED by reading mf `src/init_game.c` (`InitializeAudio()` runs, with IME on, before the input read and the L+R
+test, so before the epilogue hook). Vanilla calls `CheckPlayNewMusicTrack` from main-loop code with the VBlank
+interrupt enabled too, so the context is the same. The full list of emulator-only assumptions is in A.8.4.
+
+## A.8 Final verification (independent verifier, 2026-11-11)
+
+### A.8.1 Reproduced
+
+- `make clean && make test`: 55 unit tests OK, 24/24 emulator checks PASS, 66 s wall. VERIFIED.
+- `make demo`: `build/demo/aria-of-fusion-demo.gba`, SHA-1 `f1a7078d1233...`, equal to `image_sha1` in
+  `crossing-roundtrip-fusion`'s summary. `make guards`: all 12 ok (10 release patches, 2 test-only). VERIFIED.
+- Every number in A.4.2 matches the fresh summaries. VERIFIED.
+- **Black time re-measured independently** (own scratch script, own PNG decoder that undoes every PNG filter and counts
+  non-#000000 pixels; demo image, one session; LEFT into the tube, then RIGHT through `03-23` door 1): Fusion → Aria,
+  last lit frame 102, black 103-137 (**35** frames), first lit 138; Aria → Fusion, last lit 418 (the door trigger
+  frame), black 419-443 (**25** frames), first lit 444. The first lit frames are darkened pictures of the arrival
+  rooms. Same as the checks. VERIFIED.
+- **Screenshots looked at** (frames 94, 146, 230, 330, 418, 444, 455): the tube room before the exit; `03-23` with
+  Soma at the right edge, drawn and standing on the floor, then walking left along it; the tube room after the return
+  with Samus standing at the tube mouth and the HUD (ENERGY 99) drawn. Nothing but black between the rooms.
+- **Disassembly of the demo image** at all ten patched sites and of the three units: each long jump is
+  `ldr rX,[pc]; bx rX` with a word-aligned literal (two pad bytes plus literal at the 2-mod-4 site 0x0800088A), the
+  table words at 0x0800DD4C and 0x08000558 are even (Thumb `mov pc` dispatch), 0x084F10AC is odd (called through
+  `bx`), and the entry word is `b 0x09000000`. The new music calls in `fusion_arrive` go through the unit's `bx r3`
+  stub with `r0 = area`, `r1 = room` loaded as bytes. Stack use balances on every path of the four Thumb hooks.
+
+### A.8.2 Playing after an arrival (demo image, scratch scripts; emulator only)
+
+- **Aria:** after a crossing from the tube, Soma walked through `03-23` door 0 into the Dance Hall `03-13` and was hit
+  by its enemies: HP 320 → 47 over about 900 frames, still in play and controllable, and walked back. VERIFIED.
+- **Fusion:** after a crossing back from Aria, Samus shot hatch d105 and walked into Sector 1 room 20 (a hatch door,
+  vanilla code). The way on in room 20 is a ledge that walking and jumping did not clear; no enemy was reached, so
+  **taking damage in Fusion was not tested**.
+- **Fusion soft reset** (A+B+START+SELECT in room 20): game mode 2, then 0; Fusion's title screen is shown. VERIFIED.
+  It is Fusion's own front end (architecture 4.5 is not built) and does nothing a crossing does not already do to SRAM
+  (`Sram_ReadAll`).
+- **Aria soft reset** (A+B+SELECT held, then START, in `03-13`): the runner reports SWI 0 at image 0x088D814C and, one
+  frame later, the token holds the demo's 0x0001 and Fusion's start-up is running; the runner stops there. VERIFIED up
+  to that point; INFERRED that the demo then arrives in the tube room as at power-on. In the default build see A.2.
+
+### A.8.3 Repairs
+
+- `tools/emu_checks/crossing_roundtrip.py`: new `BLACK_BUDGET` = 60. A crossing whose black exceeds it fails. Before,
+  nothing bounded the crossing time: a slower crossing passed as long as every cycle was equally slow. Proven to bite
+  (A.4.5).
+- `docs/design/m1-fusion-track.md`: the unit size (1,084 bytes) and the music bullet (it said the arrival plays the
+  room's track through the first-load path; it did not until stage 3); the Fusion soft-reset observation.
+- `docs/design/m1-aria-track.md`: the end-to-end example is now covered by committed checks; the Aria soft reset as
+  observed, and that in the default build SELECT (part of the chord) makes the kernel start Aria's own boot.
+- This document: A.2 soft reset, A.4.1 budget, A.4.5 mutations, A.7 music context, this section.
+
+### A.8.4 What holds in this emulator and might not on hardware or another emulator
+
+All ASSUMED unless marked; none was checked on a GBA, a flashcart or a real BIOS.
+1. BIOS Halt (SWI 2) returns when IE AND IF is non-zero although IME = 0 and CPSR.I = 1 (the kernel's scanline sync).
+   An emulator that only wakes Halt for an IRQ it can take would hang at every crossing.
+2. The scanline-126 sync reproduces a cold boot's timing: 126 is where mGBA's HLE BIOS enters the cartridge. The real
+   BIOS's boot takes a different time, so the "same as power-on" equalities are mGBA facts.
+3. Frame counts (35/25 black, 56/37 to response) depend on mGBA's ROM wait-state and prefetch timing. A flashcart
+   with slower ROM access, or WAITCNT behaving differently, can move them by frames (all are well inside the 60-frame
+   budget except Fusion → Aria trigger-to-response, 4 frames of margin).
+4. The real BIOS clears IWRAM 0x03007E00-0x03007FFF at power-on and on SoftReset, so no stale token survives. A
+   flashcart loader that jumps to the game without the BIOS can leave anything there; a stale 3-byte token passes its
+   check byte with probability 1/256 and then boots an arrival (or, with an out-of-range local, a normal boot of the
+   other engine). Not destructive, but surprising.
+5. Writing palette, VRAM and OAM during active display with DISPCNT = 0 (kernel and Fusion's `ClearGfxRam`) is
+   harmless and shows only the black backdrop.
+6. DISPCNT = 0 shows the backdrop (palette colour 0); forced blank shows white. mGBA shows white rows on the first
+   power-on frames.
+7. BLDCNT = 0xFF with BLDY = 16 darkens the backdrop to black when no layer is enabled (Aria's blank hook).
+8. SOUNDCNT_X = 0 resets the PSG registers; resetting the FIFOs and clearing the DMA enables mid-transfer leaves no
+   stray sound DMA.
+9. The HLE BIOS's SoftReset behaves like the real one (stacks, IWRAM top, return to 0x08000000 in ARM state).
+10. The PNG screenshots equal the LCD picture: what is judged "black" is mGBA's framebuffer, not a real screen's
+    response (a real LCD's slow pixels can smear the last lit frame into the first black one; cosmetic).
+11. The Fusion mixer state that differs between cycles (0-629 words of 0x030019E0-0x0300343B) is inaudible:
+    INFERRED, not listened to.
+
+# Part B. Stage 1: kernel hand-over and unit framework
+
+The sections below are the stage-1 record (section numbers unchanged). Where Part A reports a later result, Part A is
+current: entry and exit hooks now exist, the white frames entering Fusion are fixed (Fusion track), and crossings land
+in rooms.
+
+Status: stage 1 of 4 of the M1 crossing prototype (2026-11-11, overnight). This stage builds the engine hand-over, the
+pending-arrival token, the three-unit build framework, the crossing data format and the emulator checks. The two
+engine tracks (Fusion entry/exit hooks, Aria entry/exit hooks) build on it next; their contract is the last section.
+
+(Stage 1 note.) All addresses are **vanilla** GBA bus addresses unless marked "image". Claims are tagged **VERIFIED** (measured in
+this session; the method is named), **INFERRED** or **ASSUMED**. Everything measured here was measured in the
+headless runner only (mGBA 0.10.5 with its HLE BIOS). Nothing has run on hardware.
+
+## 1. What exists now, in one paragraph
+
+A crossing can now hand the machine from either engine to the other. The outgoing engine calls `kernel_handover(id)`.
+The kernel silences and resets the hardware, leaves a 3-byte token naming the arrival in the BIOS-reserved top of
+IWRAM, waits for a fixed scanline, and enters the other engine's own start-up code. The token survives that start-up,
+and an entry hook fetches it with `kernel_take_arrival(engine)`. Without any hook, the target simply boots normally.
+The emulator shows the target booting exactly as it does from power-on, frame for frame. No engine has an entry or
+exit hook yet, so no crossing yet lands in a room. Until the shared save exists, every arrival is a fresh new-game
+state of the target engine.
+
+## 2. Design and why
+
+### 2.1 The pending-arrival token (IWRAM 0x03007FF4-0x03007FF6)
+
+| Byte | Content |
+|---|---|
+| 0x03007FF4 | check = ((lo + hi) XOR 0x5A) AND 0xFF, written last, cleared first |
+| 0x03007FF5 | arrival id, low byte |
+| 0x03007FF6 | arrival id, high byte |
+
+The arrival id is `engine << 15 | local index` (Fusion 0, Aria 1). Local 0 means "normal boot of that engine"; 1..N
+index the engine's arrival table (`crossings/`). The kernel rejects a token whose check byte is wrong or whose local
+index exceeds the engine's arrival count. All-zero and all-0xFF bytes are invalid by construction. The address, salt
+and sync line live in `layout.json` (`handover`).
+
+Why here: SRAM sharing is not solved yet (`review-combined-rom.md` R-a), and this channel needs no SRAM. The top
+0x200 bytes of IWRAM lie outside both engines' RAM clears: Fusion's `InitializeGame` DMA-fills IWRAM up to
+0x03007E00 (mf `src/init_game.c`), and so does Aria's (cvaos `src/main.c`, `InitializeGame`). Both stacks start below
+0x03007FA0. Both crt0s write only 0x03007FFC, the IRQ vector (mf `asm/crt0.s`, cvaos `asm/crt0.s`). INFERRED from the
+sources.
+
+**Proof (VERIFIED, emulator):**
+- `handover-f2a` and `handover-a2f` sample the token word after every frame with the runner's trace. It changes once,
+  at the hand-over, and then holds the same value through the target's whole start-up. Aria is followed 911 frames,
+  to its title plus 120 frames. Fusion is followed 600 frames, past its title. Both runs pass the points where an
+  entry hook would read the token. Aria's is the boot-logo state (vanilla 0x08002B54, architecture 4.1 step 9b), at
+  game mode 0, which Aria runs through on the way to its title. Fusion's is `AgbMain` after `InitializeGame`
+  (AD-08 a), i.e. its first main-loop pass, 18 frames after the hand-over. Sampling is per frame, so a write and
+  restore inside one frame would not show. The source reading and the ROM scan below cover that case.
+- A ROM scan finds no code literal naming 0x03007FF1-0x03007FF7 in either game. Code names only 0x03007FFC (both),
+  0x03007FF8 (Aria, BIOS IntrCheck) and 0x03007FF0 (Aria, 15 times in its m4a sound code: the BIOS sound-area
+  pointer). Fusion has a few words in that range in data, and Aria has two words at 0x03007FF5 and 0x03007FF7, all
+  outside the code range and mostly at unaligned offsets. VERIFIED by scanning the ROMs. INFERRED that they are data.
+- `--cold-boot-arrival aria:0` writes the token at power-on, and it is still valid after Aria's first frame
+  (`handover-a2f`, `cold_boot_token`).
+
+**Not proven / hardware:** that the real BIOS leaves 0x03007FF4-0x03007FF6 alone between a hand-over and the target's
+read is ASSUMED. The hand-over makes no BIOS call except Halt, which writes only its own stack frames (below
+0x03007FE0 and below 0x03007F00; measured in mGBA's HLE BIOS, which runs a real ARM stub). The BIOS `SoftReset` is
+documented to clear the top 0x200 bytes (GBATEK; ASSUMED, not run). A soft reset therefore drops a pending token on
+hardware; mGBA's behaviour was not checked. A cold power-on is ASSUMED to leave these bytes zeroed or random. Random
+contents would be accepted with a chance of about 1/256 times the share of valid ids, and would only start the named
+engine instead of the default.
+
+### 2.2 The kernel (`src/kernel/`, image 0x09000000)
+
+| Routine | State | What it does |
+|---|---|---|
+| `kernel_boot` | ARM, at the region base; the cartridge entry branch targets it | 1. With a build-time cold-boot arrival: write that token and enter its engine. 2. A valid pending token: enter the engine it names (token left for the hook). 3. Otherwise the v0 selector: SELECT held starts Aria, else Fusion |
+| `kernel_handover(id)` | ARM, never returns | The hand-over, section 3 |
+| `kernel_take_arrival(engine)` | ARM | For an entry hook: pending arrival for `engine`? Clear it and return the local index (0 = normal boot). Otherwise return 0xFFFF and leave the token |
+| `kernel_peek_arrival()` | ARM | The pending id or 0xFFFF; does not clear |
+| `kernel_clear_arrival()` | ARM | Clears the token |
+| `kgate_fusion_lr` | Thumb | Fusion's L+R gate, section 3.3 |
+
+The three token routines touch only r0-r3 and r12 and use no stack. They are ARM code, so Thumb callers go through
+a register: gcc does this for C, and `kernel.inc` shows the assembly idiom.
+
+### 2.3 Units, patches, crossings
+
+- **Three link units plus test units.** Kernel (`src/kernel`, region `kernel` at 0x09000000), Fusion hooks
+  (`src/fusion`, region `fusion_hooks` at 0x09800000), Aria hooks (`src/aria`, region `aria_hooks` at 0x09010000), and
+  test-only units (`src/kernel/testhooks/*`, region `test_hooks` at 0x0900C000). The regions are new in `layout.json`.
+  `aria_hooks` and `fusion_hooks` are the first 64 KiB of the Aria-side and Fusion-side code ranges of architecture
+  3.1, and `test_hooks` is the last 16 KiB of the old 64 KiB kernel region.
+- **Symbols by vanilla address.** Each unit's `symbols.txt` names engine code and RAM with a kind (thumb, arm, data).
+  The build translates Aria's ROM addresses and emits them as typed absolute symbols, so a Thumb `bl` to engine code
+  is a direct `bl`. An untyped linker-script symbol would be treated as ARM code and get an interworking stub (VERIFIED
+  with the toolchain).
+- **Guarded patch specs** (`patches.json`). Each site is a vanilla address with a SHA-1 guard over the expected
+  vanilla bytes. Kinds are `word`, `asm` (mnemonics assembled at the site, so `bl` and literals resolve there) and
+  `longjump` (`ldr reg, =target; bx reg`). The build stops on a guard mismatch, an overlap, or a patch longer than its
+  guard. A new kind is one decorated function in `tools/patchspec.py`.
+- **Crossing data** (`crossings/`): one file per engine with track-defined record fields, one links file, and a
+  generator that writes C and assembly tables (`crossings/README.md`). The kernel only uses the per-engine arrival
+  counts.
+
+## 3. The hand-over
+
+### 3.1 Sequence (`src/kernel/handover.s`)
+
+| # | Step | Why |
+|---|---|---|
+| 1 | System mode, IRQ and FIQ masked; IME = 0, IE = 0, all IF bits acknowledged, DISPSTAT = 0 | Nothing may interrupt; no stale request survives into the target, which enables its IRQs during start-up |
+| 2 | DMA1 and DMA2 (sound FIFOs) stopped first, then DMA0 (HBlank effects) and DMA3 | Stop the FIFO refills before the FIFOs are reset; an HBlank DMA would keep writing video registers |
+| 3 | FIFO A and B reset, SOUNDCNT_H/L = 0, SOUNDCNT_X = 0 (master off) | Silence. Master off also resets the PSG registers on hardware (GBATEK; ASSUMED). SOUNDBIAS is left alone: both engines run with 0x4200 (VERIFIED, register reads) |
+| 4 | Timers 0-3 stopped, reload values and counts set to 0 | Timers 0/1 clock the sound FIFOs; a stopped timer keeps its count and reload |
+| 5 | Backdrop colour black, DISPCNT = 0 (no layers, **not** forced blank), other display registers zeroed (0x04E, unused, is not written), BG2/BG3 affine set to identity, KEYCNT = 0 | Forced blank shows **white** on hardware (and in mGBA, VERIFIED by screenshot). DISPCNT = 0 shows the backdrop, which is black |
+| 6 | Palette, VRAM, OAM and IWRAM 0x03007E00-0x03007FF3 zeroed; BIOS IntrCheck (0x03007FF8) and soft-reset flag (0x03007FFA) zeroed | Nothing of the outgoing engine stays where the target does not clear. EWRAM and IWRAM below 0x03007E00 are not cleared: both engines DMA-fill them first thing, before reading them (INFERRED from the sources, VERIFIED by the RAM comparisons below) |
+| 7 | Token written | Check byte last |
+| 8 | WAITCNT = 0 | Power-on value, so the target's start-up runs with cold-boot wait states |
+| 9 | Stacks set to their BIOS power-on values, then BIOS Halt until scanline 126, woken by the VCount-match request (IE = VCount, IME = 0, CPSR.I = 1, so it is never taken as an interrupt) | Every crossing starts the target at the same cycle of the frame. Line 126 is where mGBA's power-on enters the cartridge (VERIFIED: VCOUNT reads 126 before the first frame). A polling loop was tried first: its ~40-cycle jitter flipped a race in Fusion's start-up and shifted its sound mixer (measured) |
+| 10 | Jump to the target's crt0 (Fusion 0x080000C0, Aria vanilla 0x080000C0 = image 0x088000C0), ARM state | crt0 sets the CPU mode, both stacks and the IRQ vector from scratch |
+
+**RegisterRamReset is not used** (architecture 4.1 step 6 proposed it). The RAM it would clear is cleared by the
+engines themselves. Its timing and side effects on hardware cannot be checked with the HLE BIOS. Clearing EWRAM again
+would cost about 1.4 frames on hardware (INFERRED: 64 Ki words at about 6 cycles each). The only BIOS call left is
+Halt.
+
+### 3.2 Real hardware: what is covered, what is only emulated
+
+- Covered by design: FIFO DMA stopped before the FIFOs are reset; pending IRQs acknowledged with IME and IE off; the
+  BIOS IRQ vector is rewritten by the target's crt0 before IRQs are enabled again; the soft-reset flag is cleared so a
+  later BIOS SoftReset restarts from ROM; no uninitialised register is relied on (crt0 needs none); the routine works
+  from System or IRQ mode (it sets System mode itself); the SVC and System stacks are set before the one BIOS call.
+- Only emulated (ASSUMED on hardware): the BIOS Halt wake-up with IME = 0 (GBATEK says Halt ignores IME and CPSR; mGBA
+  agrees); the cycle timing of the reset work; that SOUNDCNT_X = 0 resets the PSG; what the real BIOS writes on its
+  stacks during Halt.
+- Keys held through the hand-over: see 3.3 and finding 5.4.
+
+### 3.3 L+R and Fusion's erase-all-saves prompt
+
+Fusion's `InitializeGame` opens its erase-all-saves prompt when the newly pressed keys are exactly L+R. Keys held
+through a hand-over count as newly pressed. The kernel unit owns a guarded patch (`src/kernel/patches.json`,
+`fusion-lr-gate`). It replaces the 8-byte test at vanilla 0x08000824 with a long jump to `kgate_fusion_lr`, which
+re-does the test and takes the normal path whenever an arrival into Fusion is pending. With no arrival pending, a cold
+boot behaves as before.
+
+Ordering constraint (INFERRED from the gate's code, found in the stage-1 verification, section 10): the gate only sees
+an arrival that is still **pending** when `InitializeGame` reaches 0x08000824. If a Fusion entry hook calls
+`kernel_take_arrival` earlier (for example right after `InitializeGame`'s RAM clear at 0x080007A8-0x080007DB), the
+token is gone by then and a player holding L+R through that crossing gets the erase-all-saves prompt. The Fusion entry
+hook must therefore take the arrival after 0x0800082C (AD-08 a's "AgbMain after InitializeGame" satisfies this), or
+the Fusion track must replace this gate with its own handling in the same change.
+
+VERIFIED (emulator, `handover-a2f`): with L+R held from 10 frames before to 40 frames after a hand-over into Fusion,
+Fusion never enters mode 6. Vanilla Fusion and the no-hook image cold-booted with L+R both do enter mode 6, so the
+check would see the prompt if it appeared.
+
+## 4. Measurements (emulator, mGBA 0.10.5 HLE; `make test`, summaries in `build/test/<check>/summary.json`)
+
+| What | Value | How |
+|---|---|---|
+| Reset work (steps 1-8) | 58-59 scanlines = 4.3 ms = 0.26 frame | VCOUNT at entry and after step 8, test-only stop mode (`handover-quiesce`), both directions |
+| Sync wait (step 9) | 0-1 frame by design; 111 and 132 scanlines in the two runs | same |
+| State right after the hand-over | screen all black (38,400 pixels #000000); SOUNDCNT_X/L/H, DMA0-3, TM0-3, IE, IME, DISPCNT, BLDCNT all 0; palette, VRAM, OAM all zero; IWRAM top zero except the token, the IRQ vector and the BIOS's Halt stack frames | `handover-quiesce`, which leaves Fusion and Aria while each plays its boot sound (master on, DMA1 running, timer 0 running) |
+| Target start-up after a hand-over vs after power-on | identical: Aria reaches its title 431 frames and input unlock 791 frames after the hand-over, as after power-on; Fusion reaches frame counter 578 after 600 frames, as after power-on. **Cost of the hand-over beyond the target's own start-up: 0 whole frames** (plus the 0-1 frame sync) | `handover-f2a`, `handover-a2f` |
+| Target's own start-up, hand-over to first main-loop pass | Aria 14 frames, Fusion 18 frames | same; this is the floor the entry hooks add to |
+| Nothing of the first engine left | at the comparison point: EWRAM, IWRAM, VRAM, palette, OAM and 26 readable I/O registers equal a vanilla power-on run (Aria: 0 divergent words, moved ROM pointers aside; Fusion: 0), apart from the token word and the stack-residue words `emu.STACK_RESIDUE` already tolerates | `handover-f2a`, `handover-a2f` |
+| Repeated crossings | F→A→F→A→F (four hand-overs, 134-142 frames apart). The 2nd and 4th arrivals in Fusion are byte-identical to each other (RAM, video memory, registers), as are the 1st and 3rd in Aria | `handover-roundtrip` |
+
+**Estimated crossing budget once hooks exist** (INFERRED, not measured end to end): exit fade (about 15 frames,
+world study E2/E3) + hand-over (under 1.3 frames) + target start-up (14 or 18 frames) + room load (Aria 10-15 frames)
+is about 40-50 frames, under the 60-frame budget. Any save loading the shared-save work adds is not included.
+
+## 5. Findings the engine tracks must act on
+
+1. **White screen entering Fusion (must fix for "a second of black").** Fusion's `InitializeGame` starts with
+   `DISPCNT = DCNT_BLANK` (vanilla 0x080007A0-0x080007A7, mf `src/init_game.c`), so the screen is forced blank, which
+   shows white, until its main loop runs. After a hand-over that lasts 17 frames (VERIFIED: DISPCNT bit 7 at 17 frame
+   ends; screenshots at 1, 6 and 17 frames after are all #ffffff, and the first frame with DISPCNT = 0 is black).
+   Entering Aria shows no white frame (VERIFIED: 0 frames). Aria never sets forced blank during start-up, and the
+   hand-over leaves DISPCNT = 0. Its 13 white frames at power-on come from the hardware reset value. The fix belongs in
+   the Fusion track's start-up hook. One option is to write 0 instead of 0x80 there, which leaves a black backdrop
+   during the clears. Before doing that, check whether Fusion's graphics-RAM clears (`ClearGfxRam`) are safe with the
+   display on (OAM access during drawing); this was not checked.
+2. **Sound phase after a crossing.** A target started by a crossing runs its PCM mixer at a fixed phase that differs
+   from power-on by one mixing step. Fusion: the counter at `gMusicInfo`+0x10 (0x030019E0) and its PCM buffers
+   0x030025F4-0x03003177; the samples are the same, shifted 16 bytes. Aria: two unidentified IWRAM words,
+   0x03004524-0x0300452B. Repeated crossings are identical to each other (VERIFIED), and RAM, SRAM, the entry scanline
+   and every readable register are equal (VERIFIED), so the difference is carried by state software cannot read.
+   INFERRED: the sound FIFO's internal latch and its DMA request timing. Inaudible (INFERRED). `handover-roundtrip`
+   tolerates exactly these words when comparing with vanilla.
+3. **The token stays pending without a hook.** A normal boot through a crossing (local 0) or an arrival into an engine
+   without an entry hook leaves the token in place. The kernel's cold boot then starts that engine again after a BIOS
+   soft reset, if the BIOS kept the bytes (the real BIOS clears them, ASSUMED). Entry hooks must call
+   `kernel_take_arrival` exactly once.
+4. **No persistence.** The hand-over does not touch SRAM. Each engine boots from its own fresh state and runs its own
+   boot-time SRAM code (Fusion erases most of SRAM, Aria re-initialises it when its magic is missing,
+   `review-combined-rom.md` R-a), so a chain of crossings wipes both engines' saves. Carrying progress needs the
+   shared-save work.
+5. **Soft-reset chords held through a crossing.** Fusion's `SoftresetCheck` (vanilla 0x080008B4) tests held keys, so
+   A+B+START+SELECT held into Fusion resets it to its own title (INFERRED from mf `src/softreset.c`). The Fusion entry
+   hook should latch input (architecture 4.1 step 10). Aria's `SoftResetCheck` (vanilla 0x08000950) refuses a chord
+   that arrives all at once as new presses, so a held chord does not reset Aria (INFERRED from cvaos `src/main.c`).
+6. **MARS later.** Guards are checked against the vanilla ROMs, which is what the image holds today. When the MARS
+   base patch is applied in place, a Fusion site MARS changed needs its guard checked against the MARS-patched bytes.
+   That means a `"base": "mars"` option in `patchspec.py`. Site addresses do not move.
+
+## 6. Where this departs from architecture 4.1 (for the lead)
+
+| Architecture 4.1 | Here | Reason |
+|---|---|---|
+| "SRAM is the only channel that survives both engines' RAM clears" (section 1, item 1) | The IWRAM top 0x03007FF4-0x03007FF6 also survives both engines' start-ups (VERIFIED in the emulator; the real BIOS is ASSUMED to leave it) | SRAM sharing is not solved; the token only names the arrival. The SRAM handoff record remains the plan for carrying state |
+| Step 5: forced blank | DISPCNT = 0 with a black backdrop | Forced blank is white |
+| Step 6: RegisterRamReset | Not used; the kernel clears video memory and the IWRAM top itself | The engines clear the rest; avoids a BIOS dependency the HLE cannot check |
+| — | New step: Halt to scanline 126 before entering the target | Reproducible crossings |
+
+These are recorded here only; `architecture.md` is unchanged.
+
+## 7. Not done in this stage
+
+- No entry or exit hook in either engine (stages 2-3). No crossing lands in a room yet.
+- No input latch, banner forcing or room arrival (architecture 4.1 steps 9-10); no white-frame fix for Fusion.
+- No shared save, no hero records, no CGI.
+- Nothing has run on hardware or on a real BIOS.
+- Real `kernel_handover` callers exist only as test hooks (`src/kernel/testhooks/`), and these replace each engine's
+  per-frame soft-reset check.
+
+## 8. Contract for the engine tracks
+
+This section is the stable interface. Names and formats here will not change without a note in this document.
+
+### 8.1 What you call
+
+```c
+#include "kernel.h"      /* src/kernel/include; assembly: .include "kernel.inc" */
+#include "crossings.h"   /* generated into <out>/gen/ */
+
+void     kernel_handover(unsigned arrival);     /* never returns; e.g. kernel_handover(ARRIVAL_ARIA_DANCE_HALL_03_23) */
+unsigned kernel_take_arrival(unsigned engine);  /* KERNEL_ENGINE_FUSION / KERNEL_ENGINE_ARIA */
+unsigned kernel_peek_arrival(void);
+void     kernel_clear_arrival(void);
+```
+
+- **Exit hook (leaving an engine):** fade to black the engine's own way, then call
+  `kernel_handover(<engine>_exits[i].target)` when the target is not `CROSSING_NO_ARRIVAL` (0xFFFF). Call it from
+  System or IRQ mode. The routine does everything else (section 3) and never returns. Save nothing yet.
+- **Entry hook (arriving):** once your engine's start-up has cleared its RAM, call `kernel_take_arrival(<engine>)`
+  exactly once.
+  - `KERNEL_NO_ARRIVAL` (0xFFFF): a cold boot; keep the vanilla behaviour.
+  - `0`: a normal boot through a crossing (the test hooks do this); also keep vanilla behaviour.
+  - `1..<engine>_arrival_count`: use `<engine>_arrivals[local - 1]`.
+
+  Aria's entry point per the architecture is the boot-logo state (vanilla 0x08002B54). Fusion's is `AgbMain` after
+  `InitializeGame` (AD-08 a). **Fusion: take the arrival only after `InitializeGame`'s L+R test (vanilla
+  0x08000824-0x0800082B)**, or the kernel's L+R gate no longer sees the crossing (section 3.3).
+- `kernel_handover(0xFFFF)` is not "no crossing": 0xFFFF has the engine bit set and a local index above any count, so
+  it degrades to Aria's normal boot (0x8000). Test the exit's target against `CROSSING_NO_ARRIVAL` before calling.
+- Register use: the take, peek and clear routines clobber r0-r3 and r12 only, and use no stack. All four routines
+  are ARM: C calls them through a register automatically (units build with `-mlong-calls`, and the declarations
+  carry `long_call`). In assembly, use `ldr r3, =kernel_take_arrival` then `bl 1f` ... `1: bx r3`. For
+  `kernel_handover`, `ldr r3, =kernel_handover; bx r3` is enough.
+- The token format (2.1) is fixed. Do not read the bytes directly.
+
+### 8.2 Your unit
+
+| Item | Rule |
+|---|---|
+| Sources | every `.c`, `.s`, `.S` under `src/<engine>/` (sub-folders included, except one holding its own `unit.json`). C: Thumb, `-mcpu=arm7tdmi -mthumb-interwork -mlong-calls -Os -ffreestanding -std=gnu11 -Wall -Wextra`. `.s`: `as -mcpu=arm7tdmi` (say `.thumb` yourself). `.S`: C preprocessor first. Include path: `src/kernel/include` and the generated folder |
+| Placement | linked at your region base (`fusion_hooks` 0x09800000, `aria_hooks` 0x09010000, 64 KiB each); the build fails on overflow |
+| RAM | no `.data` and no `.bss` (the link fails). Any section the unit linker script does not place (for example `__attribute__((section(".iwram")))`) also fails the link instead of being dropped: nothing copies or clears RAM for a unit. Name the RAM you use by address in `symbols.txt` (kernel RAM areas: architecture 3.3 and 3.4, still provisional) |
+| Engine symbols | `src/<engine>/symbols.txt`, one per line: `name  vanilla-address  thumb|arm|data  [# comment]`. Code addresses even; `thumb` sets bit 0. Aria ROM addresses are translated by the build. **Never write a raw Aria ROM address in code or patches**: it is not translated. The kernel's global symbols are visible too; do not redefine them |
+| Crossing tables | `crossings_<engine>.s` is linked into your unit automatically: `<engine>_arrivals`, `<engine>_arrival_count`, `<engine>_exits`, `<engine>_exit_count` |
+| Build defines | every unit gets `AOF_TOKEN`, `AOF_TOKEN_SALT`, `AOF_ARRIVALS_FUSION`, `AOF_ARRIVALS_ARIA`, `AOF_COLD_BOOT_ARRIVAL` (0xFFFF = none), `AOF_BOOT_KEY_MASK`, `AOF_HANDOVER_SYNC_LINE`, plus any `--define NAME=VALUE` (`-D` for C and `.S`, `--defsym` for `.s`) |
+
+### 8.3 Patches (`src/<engine>/patches.json`)
+
+```json
+{"patches": [
+  {"name": "entry-hook", "at": "0x08002B54", "kind": "longjump", "reg": "r3", "to": "my_entry",
+   "guard": {"len": 8, "sha1": "<python3 tools/patchspec.py guard aria 0x08002B54 8>"},
+   "why": "one line on what and why"}
+]}
+```
+
+- `at` is a vanilla address. `engine` defaults to the unit's engine. The guard covers at least the bytes you replace.
+  Get it with `python3 tools/patchspec.py guard ENGINE ADDRESS LENGTH`, which prints a hash, never bytes. Check all
+  guards with `make guards`.
+- Kinds:
+  - `word`: `value` (raw, never translated) or `symbol` (+ optional `add`).
+  - `asm`: `code` lines and `mode` thumb|arm, assembled at the site. Literal pools from `ldr rX, =...` count toward
+    the length, and a `bl` the linker had to extend is caught as too long.
+  - `longjump`: `to`, `reg`, `mode`. 8 bytes at a Thumb site that is 4-aligned, 10 bytes at one that is 2 mod 4
+    (a halfword of padding before the literal), 12 bytes in ARM (4-aligned sites only). It is a jump: lr is untouched. Either replace the whole function (return to its
+    caller) or re-do the displaced instructions as mnemonics in your source and jump back to the next vanilla
+    instruction, named in `symbols.txt`.
+- Worked examples: `src/kernel/fusion_lr_gate.s` (re-does a test and resumes on one of two paths),
+  `src/kernel/testhooks/aria-to-fusion/hook.s` (displaced instructions, an Aria literal re-written as a translated
+  symbol, resume), `src/kernel/testhooks/fusion-to-aria/hook.c` (replaces a whole function, in C).
+- New kind: add `@kind("name") def kind_name(patch, ctx, site) -> bytes` to `tools/patchspec.py`. `ctx.resolve()`
+  and `ctx.assemble()` are available. Add a unit test in `tools/tests/test_framework.py`.
+- Sites already taken: Fusion 0x08000824-0x0800082B (kernel L+R gate, every image), and in test images only Fusion
+  0x080008B4-0x080008BB and Aria 0x08000950-0x08000957. Overlaps fail the build.
+
+### 8.4 Crossings
+
+Add fields and records in `crossings/<engine>.json`; see `crossings/README.md`. Keep the arrival order stable. The two
+example arrivals, `fusion/s1-west-tube` = 0x0001 and `aria/dance-hall-03-23` = 0x8001, and their two links exist
+already. Each track defines its own fields for them.
+
+### 8.5 Building your own variant (never the shared default while someone else may test)
+
+```sh
+make combined UNITS=fusion OUT=build/fusion-track                   # -> build/fusion-track/combined.gba
+make combined UNITS=aria OUT=build/aria-track ARRIVAL=aria:dance-hall-03-23   # power-on goes straight to the arrival
+python3 tools/build_combined.py --units aria --out-dir build/aria-track --cold-boot-arrival 0x8001 --define FOO=1
+```
+
+`UNITS` is `all` (default), `none`, `fusion` or `aria`. With `none` the image behaves as v0. `ARRIVAL` /
+`--cold-boot-arrival` takes `engine:local`, `engine:name` or a number. `--test-hooks` adds the test units.
+`<out>/combined.json` lists unit bases and sizes, applied patches, kernel symbols and arrival ids.
+
+### 8.6 Emulator checks
+
+Add `tools/emu_checks/<track>.py` with `CHECKS = {"name": function}`. A function returns `(ok, result_dict)`. Use
+`_common.build_variant("my-variant", units="aria", cold_boot_arrival="aria:1")` to build into
+`<test out>/images/my-variant/` and `_common.out_dir("name")` for outputs. Run one check with
+`python3 tools/test_emu.py --out build/aria-track/test NAME`. Use your own `--out` when another agent may be testing.
+List checks with `--list`. `make test` runs every discovered check. Keep each runner session under 60 s.
+
+## 9. Reproduce
+
+```sh
+make test                                          # 55 unit tests + 7 emulator checks, about 16 s
+python3 tools/test_emu.py handover-quiesce         # one check; build/test/handover-quiesce/summary.json
+make combined UNITS=none OUT=build/base            # the no-hook image
+```
+
+## 10. Independent verification of stage 1 (2026-11-11)
+
+A second agent re-ran the stage from `make clean`, read the kernel, the tools and the checks, disassembled the built
+image, and broke images on purpose. Everything below ran in the headless runner (mGBA 0.10.5, HLE BIOS) or the
+toolchain only.
+
+### 10.1 Reproduced (VERIFIED)
+
+- `make clean && make test`: all unit tests and the 7 emulator checks pass, 16 s wall. `make guards`, `make crossings`,
+  `test_emu.py --list`, `patchspec.py guard`, and `make combined UNITS=fusion OUT=... ARRIVAL=aria:dance-hall-03-23`
+  (cold-boot arrival 0x8001) behave as reported.
+- Every measurement in section 4 was re-read from the fresh summaries: reset work 58 and 59 scanlines, sync ending at
+  line 126 in both directions; Aria title +431 and unlock +791 frames after the hand-over; Fusion counter reached 600
+  frames after it; 0 frames of cost; first main-loop pass after 14 (Aria) and 18 (Fusion) frames; 17 forced-blank
+  frames entering Fusion, 0 entering Aria; L+R through a crossing never reaches mode 6; 134-142 frames between chained
+  hand-overs.
+- Disassembly of the image: header word 0 is `b 0x09000000`; Fusion 0x08000824 holds `ldr r0, [pc, #0]; bx r0` and a
+  literal pointing at the Thumb gate (bit 0 set). The gate re-does the three displaced instructions exactly; the
+  vanilla code after both resume points (0x0800082C, 0x08000870) reads only r0, r1, r4-r7, and `InitializeGame` pushed
+  lr in its prologue (0x08000798), so the gate's use of r1-r3, r12 and lr is safe. The kernel routines are ARM, entered
+  with `bx`, return with `bx lr`, and use no stack. Both crt0 entries are reached in ARM state with bit 0 clear.
+
+### 10.2 Do the checks fail when the image is wrong? (VERIFIED, mutated images under build/)
+
+| Mutation (applied to the built image) | Check | Result |
+|---|---|---|
+| VRAM clear stops at 0x06010000 instead of 0x06018000 | handover-quiesce | FAIL (as it should); handover-f2a still passes, because Aria clears VRAM itself |
+| DMA1 (sound FIFO A) left running | handover-quiesce | FAIL |
+| Wrong salt in the token writer | handover-f2a | FAIL |
+| L+R gate removed (vanilla bytes put back at 0x08000824) | handover-a2f | FAIL (mode 6 seen) |
+| Halt sync removed (the `swi` replaced by a no-op) | handover-a2f, handover-roundtrip | **both PASS** |
+
+The last row is a coverage gap, not a defect: no check shows that the Halt sync is needed. With no sync at all, these
+runs still match vanilla and repeat byte for byte. The claim that a polling loop flipped a start-up race was not
+re-measured. The Halt stays, because it is harmless and documented (GBATEK: Halt resumes on IE AND IF regardless of
+IME), but its necessity is unproven.
+
+### 10.3 Defects found and repaired
+
+1. **Misaligned u32 counts in the generated crossing tables (would have broken the engine tracks).**
+   `crossings_<engine>.s` put `<engine>_exit_count` straight after the 2-byte arrival records, at image 0x09800006
+   (Fusion) and 0x09010006 (Aria). An `ldr` from a halfword address on the ARM7TDMI returns a rotated word, here
+   0x00010001 instead of 1 (mGBA does the same). Repaired in `tools/crossings.py` (`.balign 4` before every count);
+   unit test `test_u32_counts_and_tables_are_word_aligned`. Only the two hook-region tables changed in the image.
+2. **Wrong code for asm and longjump patches at Thumb sites that are 2 mod 4.** `patchspec.Context.assemble` linked
+   the patch section at the site address, but a section holding a literal pool is 4-aligned, so ld moved it 2 bytes
+   up and every PC-relative load was assembled for the wrong address (a longjump at 0x08000826 came out as the 8 bytes
+   meant for 0x08000828, loading its target from the wrong halfwords). No committed patch was affected (all three
+   sites are 4-aligned). Repaired: the section is placed at the aligned address below the site with leading padding
+   that is stripped, the result ends at an end label (no trailing alignment fill), and ARM code at a non-4-aligned
+   site is refused. Unit test `test_thumb_literals_at_halfword_sites` (it needs the toolchain and skips without it).
+3. **Sections silently dropped from units.** A unit section that the linker script does not name (for example a
+   function in `section(".iwram")`) was placed outside `.text` and then dropped by `objcopy -j .text`, leaving calls
+   into nothing. Repaired in `tools/units.py`: link with `--orphan-handling=error`; the linker's own PLT/GOT sections
+   are collected and asserted empty. The kernel and every unit link unchanged.
+
+### 10.4 Still open (not repaired here)
+
+- **The lead's direction is not met yet at a crossing**, by design of the staging: with no entry or exit hooks, a
+  crossing into Fusion shows 17 white frames and then Fusion's own title sequence, and a crossing into Aria shows its
+  logos and title. The white frames are Fusion's `InitializeGame` forced blank (vanilla 0x080007A0-0x080007A7), a site
+  left to the Fusion track (finding 5.1) to avoid a patch overlap with work running in parallel.
+- **A crossing destroys saves** (finding 5.4): each engine's boot-time SRAM code runs on every arrival. Nobody should
+  test crossings with a save they want to keep until the shared-save work lands.
+- **Ordering constraint for the Fusion entry hook** (section 3.3): take the arrival after 0x0800082C.
+- **Real hardware:** nothing has run on it. Halt with IME = 0, the BIOS stack writes during the Halt call, the reset
+  timing, the claim that the real BIOS clears the IWRAM top at power-on and on SoftReset (which makes a stale token
+  impossible), and the mixer-phase explanation all remain ASSUMED or INFERRED.
+- The sound-phase tolerance in `handover-roundtrip` ignores 722 IWRAM words when comparing with vanilla Fusion
+  (Fusion's PCM buffers). Repeatability between crossings is still compared byte for byte.

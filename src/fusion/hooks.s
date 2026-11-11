@@ -1,0 +1,166 @@
+@ hooks.s - the Fusion unit's entry points from patched vanilla code (Thumb). The logic is in crossing.c.
+@
+@ Every routine here is reached from a guarded patch in patches.json. Addresses are VANILLA Fusion addresses
+@ (Fusion is not moved in the image). Each routine says which vanilla instructions it displaced, re-does them as
+@ mnemonics, and which registers are free at the site (checked against the disassembly of the vanilla ROM; see
+@ docs/design/m1-fusion-track.md, section 3). Kernel routines are ARM: call them through a register
+@ ("bl 9f" ... "9: bx r3"), as kernel.inc shows.
+
+    .syntax unified
+    .thumb
+    .include "kernel.inc"
+
+    .section .text.fusion_hooks, "ax", %progbits
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_init_dispcnt  <- longjump (r0) at 0x080007A0, InitializeGame
+@ Vanilla 0x080007A0-0x080007A7:  movs r1, #0x80 / lsls r1, r1, #19 / movs r0, #0x80 / strh r0, [r1]
+@ i.e. DISPCNT = forced blank, which shows WHITE for the ~17 frames of Fusion's start-up. When an arrival into
+@ Fusion is pending (a crossing, or a cold-boot arrival) write DISPCNT = 0 instead: no layers, black backdrop (the
+@ kernel left palette RAM zeroed, and ClearGfxRam zeroes it again). Without a pending Fusion arrival the vanilla value
+@ is written, so a cold boot is unchanged.
+@ Free here: r0-r3, r12 (r0/r1 are rewritten by the displaced code and reloaded at 0x080007A8/0x080007BA before any
+@ read; r2/r3 are not read before 0x080007CC / the epilogue). lr was pushed by InitializeGame's prologue (0x08000798)
+@ and is only used through that stack slot, so the call below may clobber it. The kernel peek uses no stack.
+    .global fusion_hook_init_dispcnt
+    .type fusion_hook_init_dispcnt, %function
+    .thumb_func
+fusion_hook_init_dispcnt:
+    ldr     r3, =kernel_peek_arrival
+    bl      9f                          @ r0 = pending id, or 0xFFFF (bit 15 set) when none / not Fusion
+    lsrs    r0, r0, #15                 @ 0: Fusion arrival pending; 1: none, or Aria's
+    lsls    r0, r0, #7                  @ 0 or 0x80 (DCNT_BLANK)
+    movs    r1, #0x80                   @ displaced
+    lsls    r1, r1, #19                 @ displaced: r1 = REG_DISPCNT
+    strh    r0, [r1]                    @ displaced store, with the value chosen above
+    ldr     r3, =fusion_init_after_dispcnt
+    bx      r3
+9:  bx      r3
+    .pool
+    .size fusion_hook_init_dispcnt, . - fusion_hook_init_dispcnt
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_init_tail  <- longjump (r3) at 0x0800088A, InitializeGame's epilogue (a 2-mod-4 site: 10 bytes)
+@ Vanilla 0x0800088A-0x08000893:  add sp, #4 / pop {r3} / mov r8, r3 / pop {r4-r7} / pop {r0}
+@ (and 0x08000894 bx r0, now unreachable). This is "AgbMain after InitializeGame" (AD-08 a): RAM is cleared, SRAM
+@ read, the L+R test at 0x08000824 is done (so the kernel's L+R gate saw the token), and the stores of
+@ 0x08000878-0x08000889 (input cleared, gDisableSoftReset = 0) have run. fusion_arrive() takes the arrival exactly
+@ once and, for an arrival record, turns the state into "new game, about to load the arrival room".
+@ r3 is free at the site (the displaced "pop {r3}" reloads it). The epilogue is re-done first, so the C call runs
+@ with AgbMain's callee-saved registers restored; the C code preserves r4-r11 (AAPCS), and InitializeGame's return
+@ value is unused (void).
+    .global fusion_hook_init_tail
+    .type fusion_hook_init_tail, %function
+    .thumb_func
+fusion_hook_init_tail:
+    add     sp, #4                      @ displaced
+    pop     {r3}                        @ displaced
+    mov     r8, r3                      @ displaced
+    pop     {r4, r5, r6, r7}            @ displaced
+    ldr     r3, =fusion_arrive
+    bl      9f
+    pop     {r0}                        @ displaced: InitializeGame's saved lr
+    bx      r0                          @ = vanilla 0x08000894: return to AgbMain (0x08000236)
+9:  bx      r3
+    .pool
+    .size fusion_hook_init_tail, . - fusion_hook_init_tail
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_roomreset_door  <- longjump (r0) at 0x08064B80, RoomReset (new-game branch: gUnk_3000be3 == 0 and
+@ not loading a file)
+@ Vanilla 0x08064B80-0x08064B87:  movs r0, #0 / strb r0, [r4] / strb r0, [r5] / ldrb r1, [r1]
+@ with r4 = &gPreviousCutscene, r5 = &gLastDoorUsed, r1 = &gCurrentDemo (loaded at 0x08064B6C-0x08064B70).
+@ A new game always loads through door 0; an arrival must keep the door fusion_arrive() put in gLastDoorUsed, so
+@ that RoomReset (0x08064DCC ff.) takes the room from that door and places Samus at its exit, exactly as for a
+@ door transition. The flag is one-shot: it is cleared here, so the next new game behaves as vanilla. On the
+@ arrival path fusion_arrival_pose() also turns the new game's "facing the screen" Samus (SamusInit ran just before,
+@ in InitAndLoadGenerics) into a standing Samus facing into the room.
+@ Free here: r0 (rewritten by the displaced code), r2, r3 (not read between 0x08064B88 and the call at 0x08064B9A,
+@ which clobbers them; the path through 0x08064B92 is a call too). r1 is live (&gCurrentDemo) and is saved around
+@ the C call; r4/r5 are callee-saved by the C code; lr was pushed by RoomReset's prologue (0x08064AEC).
+    .global fusion_hook_roomreset_door
+    .type fusion_hook_roomreset_door, %function
+    .thumb_func
+fusion_hook_roomreset_door:
+    movs    r0, #0                      @ displaced
+    strb    r0, [r4]                    @ displaced: gPreviousCutscene = 0
+    ldr     r2, =fusion_xing_keep_door
+    ldrb    r3, [r2]
+    cmp     r3, #1                      @ exactly the value fusion_arrive() writes; anything else is vanilla
+    beq     1f
+    strb    r0, [r5]                    @ displaced (vanilla): gLastDoorUsed = 0
+    b       2f
+1:  strb    r0, [r2]                    @ arrival: keep gLastDoorUsed, clear the one-shot flag
+    push    {r1}
+    ldr     r3, =fusion_arrival_pose
+    bl      9f
+    pop     {r1}
+    movs    r0, #0                      @ as after the displaced code
+2:  ldrb    r1, [r1]                    @ displaced: r1 = gCurrentDemo
+    ldr     r2, =fusion_roomreset_after_door
+    bx      r2
+9:  bx      r3
+    .pool
+    .size fusion_hook_roomreset_door, . - fusion_hook_roomreset_door
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_area_connection  <- longjump (r3) at 0x0806937C, entry of ConnectionCheckAreaConnection(y, x)
+@ Vanilla 0x0806937C-0x08069383:  push {r4-r7, lr} / mov r7, sl / mov r6, r9 / mov r5, r8
+@ fusion_try_exit(y, x) runs first. If Samus touches an AREA_CONNECTION door listed as a crossing exit, it starts
+@ the fade towards the crossing and returns 1: we return TRUE to the caller as vanilla does after starting a
+@ transition, and no vanilla code ever looks up sAreaConnections or sAreaDoorPointers for a destination (review
+@ R-d). Otherwise the prologue is re-done and the vanilla body runs unchanged with the original y, x.
+@ Free at the entry: r2, r3 (two arguments, r0 = y, r1 = x). The vanilla body writes r3 at 0x08069388 before reading
+@ it. lr is the caller's return address and is restored before either path continues.
+    .global fusion_hook_area_connection
+    .type fusion_hook_area_connection, %function
+    .thumb_func
+fusion_hook_area_connection:
+    push    {r0, r1, r4, lr}
+    ldr     r3, =fusion_try_exit
+    bl      9f                          @ r0 = 1: a crossing exit was started
+    cmp     r0, #0
+    bne     1f
+    pop     {r0, r1, r4}                @ original arguments
+    pop     {r3}
+    mov     lr, r3                      @ the caller's return address
+    push    {r4, r5, r6, r7, lr}        @ displaced
+    mov     r7, sl                      @ displaced
+    mov     r6, r9                      @ displaced
+    mov     r5, r8                      @ displaced
+    ldr     r3, =fusion_area_conn_body
+    bx      r3
+1:  add     sp, #8                      @ drop the saved arguments
+    pop     {r4}
+    pop     {r3}
+    movs    r0, #1                      @ TRUE, as vanilla returns after starting an area transition
+    bx      r3
+9:  bx      r3
+    .pool
+    .size fusion_hook_area_connection, . - fusion_hook_area_connection
+
+@ ---------------------------------------------------------------------------------------------------------------
+@ fusion_hook_ingame_case0  <- InGameHandler's jump table, entry for gSubGameMode1 == 0 (word at 0x0800DD4C)
+@ InGameHandler dispatches with "ldr r0, [r0]; mov pc, r0" (0x0800DD3E), so we arrive in Thumb state with r0 = our
+@ address and r1 = the table base; vanilla case 0 (0x0800DD68) reloads r0 first and never reads r1. Case 0 is where
+@ the next room is loaded (InitAndLoadGenerics), i.e. the first frame after the exit fade finished. If a crossing
+@ exit is pending (fusion_xing_exit == 0x10000 | id, exactly), hand the machine over instead of loading a Fusion room; the screen is black at this point (the
+@ fade ended with every palette black and BLDY at maximum darkness). kernel_handover never returns and is called in
+@ System mode (Fusion's main loop runs in System mode: crt0 0x080000CC).
+    .global fusion_hook_ingame_case0
+    .type fusion_hook_ingame_case0, %function
+    .thumb_func
+fusion_hook_ingame_case0:
+    ldr     r1, =fusion_xing_exit
+    ldr     r0, [r1]
+    lsrs    r1, r0, #16                 @ only the exact form fusion_try_exit writes (0x0001xxxx) counts as pending:
+    cmp     r1, #1                      @ the slice is provisional kernel RAM (architecture 3.4), and a stray
+    beq     1f                          @ non-zero word must not turn an ordinary door into a hand-over
+    ldr     r0, =fusion_ingame_case0    @ vanilla case 0
+    bx      r0
+1:  lsls    r0, r0, #16
+    lsrs    r0, r0, #16                 @ r0 = arrival id
+    ldr     r1, =kernel_handover
+    bx      r1                          @ never returns
+    .pool
+    .size fusion_hook_ingame_case0, . - fusion_hook_ingame_case0

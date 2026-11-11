@@ -18,28 +18,42 @@ What the project is for, in the lead's terms (`docs/design/00-lead-directives.md
 
 ## Status (2026-11-11)
 
-The project has finished its bootstrap phase: research, feasibility studies with adversarial reviews, an
-architecture (version 3) and a first build. **Almost all of the game is still design.**
+The bootstrap phase (research, feasibility studies with adversarial reviews, architecture version 3, first build) is
+done, and the first piece of milestone M1 exists: **a real crossing between the two games.** Most of the game is
+still design.
 
-What works today (all verified by running `make test` on the lead's machine, about 10 s, mGBA only):
+What works today (all verified by running `make test` on the lead's machine, about 66 s, mGBA only):
 
 - `make combined` builds `build/combined.gba`, a 32 MiB image: Fusion at 0x08000000, Aria relocated by 0x00800000 to
-  0x08800000 using fusecv's relink pointer list (included in `third_party/fusecv-relink/` with fusecv's permission), and a 36-byte **boot selector** at
-  0x09000000.
-- Power on with no keys and Fusion starts, matching a vanilla Fusion run at frame 600 apart from 4 leftover stack
-  words. Hold **SELECT** at power-on and Aria starts, reaching its title on the same frame as vanilla Aria.
+  0x08800000 using fusecv's relink pointer list (included in `third_party/fusecv-relink/` with fusecv's permission),
+  a kernel at 0x09000000 and one small hook unit per engine.
+- **The lead's example crossing.** Walking left out of Sector 1's west tube room puts Soma at the edge of the Dance
+  Hall (castle room 03-23), and walking right through that room's door puts Samus back in the tube room. Between the
+  rooms the screen shows only black: 35 frames going to the castle and 25 coming back (the budget is 60, about one
+  second). No logo, title, file select, prompt or menu appears, with or without keys held. Ten crossings in a row
+  give identical frame counts. `make demo` builds `build/demo/aria-of-fusion-demo.gba`, which powers on in the tube
+  room.
+- Outside the demo, power-on with no keys starts Fusion and holding **SELECT** starts Aria (a developer boot switch,
+  not the design).
+- The kernel's hand-over routine, a pending-arrival token, guarded patch specs (each patch site is checked by SHA-1
+  before it is changed), crossing data in `crossings/`, and 24 emulator checks, several of them proven by mutation
+  to fail on a broken image.
 - A "poisoned" Aria-only gate image (the old Aria window filled with poison) follows an 11-room scripted route
-  frame for frame like vanilla Aria, with no poison and no divergent words in RAM, and identical video memory, at both
-  checkpoints.
+  frame for frame like vanilla Aria.
+- A measured map of every save-chip access in both games and a proposed shared layout
+  (`docs/design/m1-sram-findings.md`). It is research: nothing of it is built.
 
 What does **not** exist yet:
 
-- No crossing between the games. Each game only reaches its own world, and the SELECT key is a developer boot switch,
-  not the design.
-- No shared save. Each game uses SRAM as if it were alone, and Fusion's boot erases Aria's save data.
-- No Samus in Aria, no Soma in Fusion, no swap, no kernel front end, no randomizer or generator. MARS is not applied.
+- **No persistence.** Every arrival starts the arriving engine from a fresh new game: items, health and progress are
+  not carried across, and a crossing destroys both games' saves. Do not use a save file you care about.
+- Only the one linked pair of exits exists. In Fusion only area-connection doors (tubes and passages) can be exits.
+- The crossing changes hero (castle Soma, station Samus), the temporary step the lead approved.
+- No Samus in Aria, no Soma in Fusion, no swap, no kernel front end (death, game over and soft reset still reach
+  each game's own title), no randomizer or generator. MARS is not applied; the prototype runs on unmodified Fusion.
 - The relocation is checked only along the 11-room route (no combat, souls, bosses, cutscenes, saves or endings).
-- Nothing has been run on real hardware or a flashcart.
+- Nothing has been run on real hardware, a real BIOS or a flashcart, and nobody has listened to the sound across a
+  crossing. The emulator-only assumptions are listed in `docs/design/m1-crossing-prototype.md`.
 - The header still carries Fusion's title and game code (`METROID4USA`, `AMTE`) pending the lead's decision.
 
 The roadmap (architecture section 10) runs from M0 (foundations) through M1 (one cart, two engines: crossing, shared
@@ -86,10 +100,13 @@ the repository root. Details: `tools/README.md`.
 | `make check-env` | Reports Python, `arm-none-eabi-{as,ld,objcopy,gcc}`, the runner and the relink list (plus armips and Node if set). |
 | `make verify-roms` | Checks both ROMs by size and SHA-1 against `layout.json`. |
 | `make aria-reloc` | Relocates Aria by `ARIA_DELTA`; writes `build/aria/aria-relocated.bin` and the poisoned gate image `build/aria/aria-reloc-gate.gba`. |
-| `make combined` (default) | `aria-reloc`, then assembles `src/kernel/` and writes `build/combined.gba` and `build/combined.json`. |
+| `make combined` (default) | `aria-reloc`, then builds the kernel and the hook units, applies their guarded patches and writes `build/combined.gba` and `build/combined.json`. Variables `UNITS`, `OUT`, `ARRIVAL` and `TESTHOOKS` build variants (see the `Makefile`). |
+| `make demo` | Writes `build/demo/aria-of-fusion-demo.gba`: the combined image that powers on in Sector 1's west tube room. |
+| `make crossings` | Validates `crossings/` and prints the arrival ids and links. |
+| `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
-| `make test-unit` | 34 unit tests on synthetic data; needs no ROMs or external tools. |
-| `make test-emu` | Rebuilds `combined`, then runs the emulator checks `fusion-boot`, `aria-boot` and `aria-route`. |
+| `make test-unit` | 55 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
+| `make test-emu` | Rebuilds `combined`, then runs the 24 emulator checks found in `tools/emu_checks/` (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 
 Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla Aria address into the combined image;
@@ -103,7 +120,9 @@ Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla A
 | `Makefile` | Thin wrapper over the Python tools. |
 | `layout.json` | The one layout manifest: image size, game bases, `ARIA_DELTA`, regions, ROM hashes, relink-list fingerprint. |
 | `config.example.env` | Template for `config.local.env` (machine-specific paths). |
-| `src/kernel/` | Shared kernel code. Today only `boot_selector.s` and its linker script `kernel.ld`. |
+| `src/kernel/` | Kernel code shared by both engines: cold boot, the hand-over, the pending-arrival token. |
+| `src/fusion/`, `src/aria/` | One hook unit per engine: arriving in a room and leaving through a listed exit. Each has `symbols.txt` (engine names by vanilla address) and `patches.json` (guarded patch sites). |
+| `crossings/` | Crossing data: each engine's arrivals and exits, and the links between them. |
 | `tools/` | Build, layout, ROM check, relocation and emulator-test tools (see `tools/README.md`). |
 | `tools/tests/` | Unit tests. |
 | `tools/romfacts.py`, `tools/spikes/` | Experiment scripts from the research and feasibility studies. Not part of the build. |

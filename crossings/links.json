@@ -1,0 +1,7 @@
+{
+  "comment": "Each link sends one exit to one arrival: \"<engine>/<exit name>\" -> \"<engine>/<arrival name>\". An exit appears at most once; an exit with no link keeps its vanilla destination.",
+  "links": [
+    {"exit": "fusion/s1-west-tube", "arrival": "aria/dance-hall-03-23"},
+    {"exit": "aria/dance-hall-03-23", "arrival": "fusion/s1-west-tube"}
+  ]
+}

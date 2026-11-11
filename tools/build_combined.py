@@ -1,36 +1,57 @@
 #!/usr/bin/env python3
-"""Assemble the combined 32 MiB image (v0).  Usage: python3 tools/build_combined.py [--out build/combined.gba]
+"""Assemble the combined 32 MiB image.
+
+    python3 tools/build_combined.py [--units all|none|fusion|aria|fusion,aria] [--out-dir build/<variant>]
+                                    [--cold-boot-arrival ID] [--test-hooks NAME[,NAME]] [--define NAME=VALUE]...
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
 
 Image (addresses from layout.json):
-  0x08000000  Fusion, unchanged except header word 0, which becomes `b boot_selector`
-  0x08800000  Aria relocated by ARIA_DELTA (its own header copy there is inert data)
-  0x09000000  kernel: src/kernel/*.s assembled and linked with the configured Arm toolchain
+  0x08000000  Fusion, unchanged except header word 0 (`b kernel_boot`) and the guarded patches of the applied units
+  0x08800000  Aria relocated by ARIA_DELTA (its own header copy there is inert data), plus guarded patches
+  0x09000000  the kernel unit (src/kernel), always applied
+  regions     the hook units chosen with --units (src/fusion -> fusion_hooks, src/aria -> aria_hooks) and the
+              test-only units chosen with --test-hooks (src/kernel/testhooks/<name> -> test_hooks)
   elsewhere   0xFF
 
-The header stays valid: Nintendo logo and title/code/complement are Fusion's, and the complement is recomputed and
+Options:
+  --units              hook units to apply (default all). With none, the image behaves as the v0 boot selector did:
+                       the kernel's only engine patch (Fusion's L+R gate) is inert without a pending arrival.
+  --out-dir            output folder under build/ (default build/): <dir>/combined.gba, <dir>/combined.json, and
+                       the intermediates in <dir>/units/ and <dir>/gen/. Use one folder per variant.
+  --cold-boot-arrival  the kernel starts this arrival at power-on instead of the selector: "aria:0" (Aria's normal
+                       boot), "fusion:1", "aria:dance-hall-03-23" (by name) or a number such as 0x8001.
+  --test-hooks         test-only units (tools/emu_checks use them), e.g. fusion-to-aria.
+  --define             extra build define for every unit (as --defsym / -D), e.g. AOF_TEST_HANDOVER_FRAME=200.
+
+The header stays valid: Nintendo logo and title/code/complement are Fusion's, the complement is recomputed and
 checked (it covers 0xA0-0xBC, which word 0 is not part of).
 
-What v0 does NOT do yet: hand over at doors (each game only reaches its own world) and share a save (each game
-uses SRAM as it does alone; booting one game may erase the other's SRAM data, see review-combined-rom.md R-a).
+Not done yet: no shared save (each game uses SRAM as if alone; Fusion's boot may erase Aria's SRAM data, see
+review-combined-rom.md R-a). An arrival starts the target engine from its own fresh boot.
 """
 import argparse
 import json
 import os
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import crossings  # noqa: E402
 import layout  # noqa: E402
+import patchspec  # noqa: E402
 import projconfig  # noqa: E402
+import units as unitlib  # noqa: E402
 import verify_roms  # noqa: E402
 
-KERNEL_SRC = ["src/kernel/boot_selector.s"]
-KERNEL_LD = "src/kernel/kernel.ld"
 KEY_BITS = {"A": 0, "B": 1, "SELECT": 2, "START": 3, "RIGHT": 4, "LEFT": 5, "UP": 6, "DOWN": 7, "R": 8, "L": 9}
-LIMITATIONS = ("v0: boot selector only. No door handover between the games and no shared save yet: each game "
-               "uses SRAM as if alone, and Fusion's boot may erase Aria's SRAM data.")
+HOOK_UNITS = ("fusion", "aria")
+LIMITATIONS = ("No shared save yet: an arrival starts the target engine from its own fresh boot, each game uses SRAM "
+               "as if alone, and Fusion's boot may erase Aria's SRAM data.")
+NO_ARRIVAL = 0xFFFF
+
+
+class BuildError(RuntimeError):
+    pass
 
 
 def arm_b(src, dst):
@@ -56,88 +77,178 @@ def header_complement(hdr):
     return (-(sum(hdr[0xA0:0xBD]) + 0x19)) & 0xFF
 
 
-def build_kernel(cfg, L, defs, outdir):
-    """Assemble and link src/kernel into a flat binary for KERNEL_BASE. Returns (bytes, symbols)."""
-    os.makedirs(outdir, exist_ok=True)
-    as_, ld, objcopy, nm = (projconfig.tool(cfg, t) for t in ("as", "ld", "objcopy", "nm"))
-    objs = []
-    for src in KERNEL_SRC:
-        obj = os.path.join(outdir, os.path.basename(src) + ".o")
-        cmd = [as_, "-mcpu=arm7tdmi", "-o", obj, os.path.join(projconfig.ROOT, src)]
-        for k, v in defs.items():
-            cmd += ["--defsym", "%s=0x%X" % (k, v)]
-        subprocess.run(cmd, check=True)
-        objs.append(obj)
-    elf, binp = os.path.join(outdir, "kernel.elf"), os.path.join(outdir, "kernel.bin")
-    subprocess.run([ld, "-T", os.path.join(projconfig.ROOT, KERNEL_LD), "--defsym",
-                    "KERNEL_BASE=0x%X" % L.new_code_base, "-Map", os.path.join(outdir, "kernel.map"),
-                    "-o", elf] + objs, check=True)
-    subprocess.run([objcopy, "-O", "binary", elf, binp], check=True)
-    syms = {}
-    for line in subprocess.run([nm, elf], check=True, capture_output=True, text=True).stdout.splitlines():
-        parts = line.split()
-        if len(parts) == 3:
-            syms[parts[2]] = int(parts[0], 16)
-    with open(binp, "rb") as f:
-        return f.read(), syms
+def parse_units(spec):
+    """'all' | 'none' | 'fusion' | 'aria' | 'fusion,aria' -> tuple of hook unit names."""
+    if spec in ("all", None):
+        return HOOK_UNITS
+    if spec == "none":
+        return ()
+    names = tuple(s for s in spec.split(",") if s)
+    for n in names:
+        if n not in HOOK_UNITS:
+            raise BuildError("unknown hook unit %r (choose from all, none, %s)" % (n, ", ".join(HOOK_UNITS)))
+    return tuple(n for n in HOOK_UNITS if n in names)
+
+
+def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True):
+    """Build one image variant. Returns the info dict also written to <out_dir>/combined.json."""
+    out_dir = os.path.abspath(out_dir or projconfig.BUILD)
+    if not projconfig.under_build(out_dir):
+        raise BuildError("refusing to write outside build/: %s" % out_dir)
+    cfg, L = projconfig.load(), layout.load()
+    roms = {e: verify_roms.verified_rom(e, cfg, L) for e in ("fusion", "aria")}
+    rel_path = os.path.join(projconfig.BUILD, "aria", "aria-relocated.bin")
+    if not os.path.isfile(rel_path):
+        raise BuildError("missing %s: run `make aria-reloc` first" % rel_path)
+    with open(rel_path, "rb") as f:
+        rel = f.read()
+    if len(rel) != len(roms["aria"]):
+        raise BuildError("%s has the wrong size" % rel_path)
+    hook_units = parse_units(units) if isinstance(units, str) or units is None else tuple(units)
+    test_hooks = tuple(t for t in (test_hooks.split(",") if isinstance(test_hooks, str) else test_hooks) if t)
+
+    # Crossing data -> generated tables and the per-engine arrival counts the kernel validates against.
+    gen = os.path.join(out_dir, "gen")
+    try:
+        model = crossings.generate(gen, L)
+        cold = NO_ARRIVAL if cold_boot_arrival in (None, "") else crossings.parse_arrival(str(cold_boot_arrival), model)
+    except crossings.CrossingError as e:
+        raise BuildError("crossings: %s" % e)
+    counts = crossings.counts(model)
+    ho = L.raw["handover"]
+    all_defs = {"AOF_TOKEN": int(ho["token"], 0), "AOF_TOKEN_SALT": int(ho["token_salt"], 0),
+                "AOF_HANDOVER_SYNC_LINE": int(ho["sync_line"]),
+                "AOF_ARRIVALS_FUSION": counts["fusion"], "AOF_ARRIVALS_ARIA": counts["aria"],
+                "AOF_COLD_BOOT_ARRIVAL": cold, "AOF_BOOT_KEY_MASK": 1 << KEY_BITS[L.boot_selector["key"]]}
+    for k, v in (defines or {}).items():
+        if k in all_defs:
+            raise BuildError("--define %s would override a build setting" % k)
+        all_defs[k] = v
+    incs = [os.path.join(projconfig.ROOT, "src", "kernel", "include"), gen]
+
+    known = unitlib.discover(L)
+    for t in test_hooks:
+        if t not in known or not known[t].test:
+            raise BuildError("unknown test hook %r (have: %s)" % (t, ", ".join(n for n, u in known.items() if u.test)))
+    udir = os.path.join(out_dir, "units")
+    regions = {r["name"]: r for r in L.regions}
+    cursor = {}
+
+    def place(u):
+        r = regions[u.region]
+        base = cursor.get(u.region, r["start"])
+        return base, r["end"]
+
+    built = {}
+    order = ["kernel"] + list(hook_units) + list(test_hooks)
+    kernel_exports = {}
+    for name in order:
+        u = known[name]
+        base, limit = place(u)
+        extra_src = []
+        if not u.test and u.engine in ("fusion", "aria"):
+            extra_src.append(os.path.join(gen, "crossings_%s.s" % u.engine))
+        try:
+            b = unitlib.build(u, base, limit, cfg, L, all_defs, incs, extra_src,
+                              kernel_exports if name != "kernel" else {}, os.path.join(udir, name))
+        except unitlib.UnitError as e:
+            raise BuildError(str(e))
+        b["base"] = base
+        built[name] = b
+        cursor[u.region] = (base + b["size"] + 0xFF) & ~0xFF
+        if name == "kernel":
+            kernel_exports = dict(b["globals"])
+
+    k = built["kernel"]
+    if k["base"] != L.boot_selector["address"] or k["globals"].get("kernel_boot", (None,))[0] != k["base"]:
+        raise BuildError("kernel_boot must be at 0x%08X (layout.json boot_selector)" % L.boot_selector["address"])
+    # The crt0 addresses the kernel names must be where each ROM header's entry branch points.
+    for eng, sym in (("fusion", "fusion_crt0"), ("aria", "aria_crt0")):
+        want = L.to_combined(eng, decode_arm_b(int.from_bytes(roms[eng][0:4], "little"), 0x08000000))
+        if k["engine_symbols"][sym]["value"] != want:
+            raise BuildError("src/kernel/symbols.txt %s is not the %s entry point 0x%08X" % (sym, eng, want))
+
+    fus, ari = L.games["fusion"], L.games["aria"]
+    img = bytearray(bytes([L.fill]) * L.image_size)
+    img[L.offset(fus["base"]):L.offset(fus["base"]) + len(roms["fusion"])] = roms["fusion"]
+    img[L.offset(ari["base"]):L.offset(ari["base"]) + len(rel)] = rel
+    for b in built.values():
+        img[L.offset(b["base"]):L.offset(b["base"]) + b["size"]] = b["bin"]
+
+    # Guarded patches of every applied unit (the kernel's included).
+    pats = []
+    try:
+        for name in order:
+            pats += patchspec.load(known[name].file("patches.json"), known[name])
+
+        def ctx_for(uname):
+            b = built[uname]
+            syms = {kk: (v["addr"], v["kind"]) for kk, v in b["engine_symbols"].items()}
+            for src in (kernel_exports, b["globals"]):
+                for kk, v in src.items():
+                    if kk in syms and syms[kk] != v:
+                        raise patchspec.PatchError("unit %s: symbol %s has two values" % (uname, kk))
+                    syms[kk] = v
+            return patchspec.Context(cfg, syms, os.path.join(udir, uname, "patches"))
+        report = patchspec.apply(pats, roms, L, img, ctx_for)
+    except patchspec.PatchError as e:
+        raise BuildError(str(e))
+
+    # Header: Fusion's, with the entry word redirected to the kernel.
+    img[0:4] = arm_b(L.image_base, L.boot_selector["address"]).to_bytes(4, "little")
+    img[0xBD] = header_complement(img)
+    if img[0x04:0xA0] != roms["aria"][0x04:0xA0]:  # both carry the same Nintendo logo; a mismatch means a bad header
+        raise BuildError("header logo check failed")
+    if img[0xB2] != 0x96 or header_complement(img) != img[0xBD]:
+        raise BuildError("header fixed byte or complement check failed")
+
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, "combined.gba")
+    with open(out, "wb") as f:
+        f.write(img)
+    rel_ = lambda p: os.path.relpath(p, projconfig.ROOT)  # noqa: E731
+    info = {"out": rel_(out), "size": len(img),
+            "units": {n: {"dir": rel_(known[n].dir), "region": known[n].region, "base": "0x%08X" % b["base"],
+                          "bytes": b["size"], "elf": rel_(b["elf"]), "test": known[n].test}
+                      for n, b in built.items()},
+            "hook_units": list(hook_units), "test_hooks": list(test_hooks),
+            "cold_boot_arrival": None if cold == NO_ARRIVAL else "0x%04X" % cold,
+            "defines": {kk: "0x%X" % v for kk, v in sorted(all_defs.items())},
+            "kernel_symbols": {kk: "0x%08X" % unitlib.sym_value(v) for kk, v in sorted(kernel_exports.items())},
+            "patches": report, "arrivals": crossings.summary(model),
+            "fusion_entry": "0x%08X" % k["engine_symbols"]["fusion_crt0"]["value"],
+            "aria_entry": "0x%08X" % k["engine_symbols"]["aria_crt0"]["value"],
+            "kernel_boot": "0x%08X" % k["base"], "boot_key_for_aria": L.boot_selector["key"],
+            "title": img[0xA0:0xAC].rstrip(b"\0").decode("ascii"), "game_code": img[0xAC:0xB0].decode("ascii"),
+            "complement": "0x%02X" % img[0xBD], "limitations": LIMITATIONS}
+    with open(os.path.join(out_dir, "combined.json"), "w") as f:
+        json.dump(info, f, indent=1)
+    if not quiet:
+        brief = dict(info)
+        brief.pop("kernel_symbols")
+        brief.pop("arrivals")
+        print(json.dumps(brief, indent=1))
+    return info
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--out", default=os.path.join(projconfig.BUILD, "combined.gba"))
+    ap.add_argument("--units", default="all")
+    ap.add_argument("--out-dir", default=projconfig.BUILD)
+    ap.add_argument("--cold-boot-arrival", default=None)
+    ap.add_argument("--test-hooks", default="")
+    ap.add_argument("--define", action="append", default=[], metavar="NAME=VALUE")
     a = ap.parse_args()
-    if not projconfig.under_build(a.out):
-        raise SystemExit("refusing to write outside build/: %s" % a.out)
-    cfg, L = projconfig.load(), layout.load()
-    fusion = verify_roms.verified_rom("fusion", cfg, L)
-    aria = verify_roms.verified_rom("aria", cfg, L)
-    rel_path = os.path.join(projconfig.BUILD, "aria", "aria-relocated.bin")
-    if not os.path.isfile(rel_path):
-        raise SystemExit("missing %s: run `make aria-reloc` first" % rel_path)
-    with open(rel_path, "rb") as f:
-        rel = f.read()
-    if len(rel) != len(aria):
-        raise SystemExit("%s has the wrong size" % rel_path)
-
-    fus, ari = L.games["fusion"], L.games["aria"]
-    # Each game's crt0 is wherever its own header branch points; Aria's moves by ARIA_DELTA.
-    fusion_entry = L.to_combined("fusion", decode_arm_b(int.from_bytes(fusion[0:4], "little"), 0x08000000))
-    aria_entry = L.to_combined("aria", decode_arm_b(int.from_bytes(aria[0:4], "little"), 0x08000000))
-    key = L.boot_selector["key"]
-    defs = {"FUSION_ENTRY": fusion_entry, "ARIA_ENTRY": aria_entry, "BOOT_KEY_MASK": 1 << KEY_BITS[key]}
-    kernel, syms = build_kernel(cfg, L, defs, os.path.join(projconfig.BUILD, "kernel"))
-    if syms.get("boot_selector") != L.boot_selector["address"]:
-        raise SystemExit("boot_selector linked at 0x%X, layout.json says 0x%X"
-                         % (syms.get("boot_selector", 0), L.boot_selector["address"]))
-    kr = L.region_at(L.new_code_base)
-    if L.new_code_base + len(kernel) > kr["end"]:
-        raise SystemExit("kernel (%d bytes) overflows its region" % len(kernel))
-
-    img = bytearray(bytes([L.fill]) * L.image_size)
-    img[L.offset(fus["base"]):L.offset(fus["base"]) + len(fusion)] = fusion
-    img[L.offset(ari["base"]):L.offset(ari["base"]) + len(rel)] = rel
-    img[L.offset(L.new_code_base):L.offset(L.new_code_base) + len(kernel)] = kernel
-
-    # Header: Fusion's, with the entry word redirected to the selector.
-    img[0:4] = arm_b(L.image_base, L.boot_selector["address"]).to_bytes(4, "little")
-    img[0xBD] = header_complement(img)
-    if img[0x04:0xA0] != aria[0x04:0xA0]:  # both carry the same Nintendo logo; a mismatch means a bad header
-        raise SystemExit("header logo check failed")
-    if img[0xB2] != 0x96 or header_complement(img) != img[0xBD]:
-        raise SystemExit("header fixed byte or complement check failed")
-
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    with open(a.out, "wb") as f:
-        f.write(img)
-    info = {"out": os.path.relpath(a.out, projconfig.ROOT), "size": len(img),
-            "fusion_entry": "0x%08X" % fusion_entry, "aria_entry": "0x%08X" % aria_entry,
-            "boot_selector": "0x%08X" % syms["boot_selector"], "kernel_bytes": len(kernel),
-            "boot_key_for_aria": key, "title": img[0xA0:0xAC].rstrip(b"\0").decode("ascii"),
-            "game_code": img[0xAC:0xB0].decode("ascii"), "complement": "0x%02X" % img[0xBD],
-            "limitations": LIMITATIONS}
-    with open(os.path.splitext(a.out)[0] + ".json", "w") as f:
-        json.dump(info, f, indent=1)
-    print(json.dumps(info, indent=1))
+    defs = {}
+    for d in a.define:
+        if "=" not in d:
+            raise SystemExit("--define needs NAME=VALUE")
+        n, v = d.split("=", 1)
+        defs[n.strip()] = int(v, 0)
+    try:
+        build(a.units, a.out_dir, a.cold_boot_arrival, a.test_hooks, defs, quiet=False)
+    except BuildError as e:
+        raise SystemExit("build_combined: %s" % e)
 
 
 if __name__ == "__main__":

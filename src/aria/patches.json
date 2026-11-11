@@ -1,0 +1,52 @@
+{
+  "comment": "Guarded patch sites in vanilla Aria, by VANILLA address. Kinds and fields: tools/patchspec.py and docs/design/m1-crossing-prototype.md. Get a guard with: python3 tools/patchspec.py guard aria ADDRESS LENGTH. Design and register reasoning: docs/design/m1-aria-track.md.",
+  "patches": [
+    {
+      "name": "arrival-boot-blank",
+      "at": "0x080006CC",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_boot_blank_hook",
+      "guard": {
+        "len": 12,
+        "sha1": "81ba6d15ba7fa08169f77b34c7d9b3bc75a577b1"
+      },
+      "why": "Arrival, screen black from the first frame. Prologue of sub_080006CC (once per boot, before the main loop, about to load a palette whose colour 0 is white): with an Aria arrival pending, darken the screen in hardware first. The guard also covers 0x080006D4-0x080006D7 (ldr r0 / mov r1, sp), which the hook relies on to overwrite the r0 and r1 it clobbers."
+    },
+    {
+      "name": "arrival-reset-case",
+      "at": "0x08000558",
+      "kind": "word",
+      "symbol": "aria_mode_reset_case",
+      "add": -1,
+      "guard": {
+        "len": 4,
+        "sha1": "2614ebb981c6592b292dddc805e0293092110eea"
+      },
+      "why": "Arrival (entry hook). GameModeUpdate's jump-table entry for game mode 0xD (reset, GameModeResetUpdate 0x08002C88), the first mode of every boot (1st main-loop pass). Entered by a Thumb `mov pc, r0`, so the address has bit 0 clear."
+    },
+    {
+      "name": "arrival-player-init",
+      "at": "0x084F10AC",
+      "kind": "word",
+      "symbol": "aria_player_init",
+      "guard": {
+        "len": 4,
+        "sha1": "7b421a3f494ad43771ab25f024f9c449af6a364e"
+      },
+      "why": "Arrival facing. Character-init table entry 0 (Soma, vanilla value 0x08014629), called through a register by sub_0801487C when game mode 4 creates the player; the wrapper calls the vanilla init first."
+    },
+    {
+      "name": "exit-door-loader",
+      "at": "0x080104C8",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_door_exit_hook",
+      "guard": {
+        "len": 12,
+        "sha1": "33050450aa5b6dc6c591831547be3d9bdf852b1f"
+      },
+      "why": "Exit hook. In the door loader sub_08010350 after the door record (r4) is chosen and before the destination room loads; the guard also covers the second half of the displaced bl and the resume instruction at 0x080104D2."
+    }
+  ]
+}

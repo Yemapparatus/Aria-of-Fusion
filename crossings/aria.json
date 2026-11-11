@@ -1,0 +1,27 @@
+{
+  "engine": "aria",
+  "comment": "Aria's crossing ends. Arrival ids are positional: the first arrival is local index 1 (id 0x8001), the next 2, ... Keep the order stable once ids are used. Fields: owned by the Aria track (docs/design/m1-aria-track.md). All addresses are VANILLA Aria addresses; rom_ptr fields are translated by the generator.",
+  "arrival_fields": [
+    {"name": "room", "type": "rom_ptr", "comment": "room header the arrival enters (an entry of the sector room lists, as GetRoomPointer 0x08001980 returns it)"},
+    {"name": "cur_sector", "type": "u8", "comment": "value for the current-sector byte 0x0200009E: what a vanilla door entry leaves there at this spot (the engine derives it from the map cell under Soma, so a transition room can give the neighbouring sector)"},
+    {"name": "cur_room", "type": "u8", "comment": "value for the current-room byte 0x0200009F, the same way"},
+    {"name": "facing", "type": "u8", "comment": "0 = facing right, 1 = facing left (player entity +0x58 bit 0x40), as after walking through the named door"},
+    {"name": "cam_x", "type": "u16", "comment": "camera x in room pixels as a door record gives it (door +0x0A); the engine applies its own clamping"},
+    {"name": "cam_y", "type": "u16", "comment": "camera y in room pixels as a door record gives it (door +0x0C); the engine adds 48 like on a real door entry"},
+    {"name": "x", "type": "s16", "comment": "player screen x after the entry (4 at a left edge, 236 at a right edge)"},
+    {"name": "y", "type": "s16", "comment": "player screen y (the engine inherits y on a real door entry, so the record supplies a standing height)"}
+  ],
+  "exit_fields": [
+    {"name": "door", "type": "rom_ptr", "comment": "door record (16 bytes in the room's door list, room header +0x18) whose use leaves Aria"}
+  ],
+  "arrivals": [
+    {"name": "dance-hall-03-23", "comment": "Dance Hall transition room 03-23 (1x1, no enemies), arriving at its right edge as through 04-03 door 1 (whose record names camera (0,0)), walking left towards 03-13. The lead's example (architecture 7.4). Values measured on a vanilla door entry (world study E2: screen (236,111), camera (0,48); current sector/room bytes (4,3), measured 2026-11-11).",
+     "room": "0x08514D70", "cur_sector": 4, "cur_room": 3, "facing": 1, "cam_x": 0, "cam_y": 0, "x": 236, "y": 111},
+    {"name": "castle-corridor-00-00", "comment": "Castle Corridor's first room 00-00 (2x3, the new-game room), arriving at its only door (right edge, bottom screen) as through 00-03 door 0 (camera (272,512)), walking left. Second test point. Values measured on a vanilla door entry (screen (236,111), camera (272,560), current sector/room bytes (0,0); docs/design/m1-aria-track.md).",
+     "room": "0x0850EF9C", "cur_sector": 0, "cur_room": 0, "facing": 1, "cam_x": 272, "cam_y": 512, "x": 236, "y": 111}
+  ],
+  "exits": [
+    {"name": "dance-hall-03-23", "comment": "Leaving transition room 03-23 through door 1 (right edge, vanilla destination 04-03 Inner Quarters), walking right.",
+     "door": "0x08514D60"}
+  ]
+}

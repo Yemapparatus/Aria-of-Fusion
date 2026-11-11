@@ -1,6 +1,7 @@
 # Documentation index
 
-All documents below were written in the bootstrap phase (2026-11-10). Order of authority:
+The studies, reviews and research below were written in the bootstrap phase (2026-11-10); the `m1-*` documents
+record what was built and measured on 2026-11-11. Order of authority:
 `design/00-lead-directives.md` first, then `design/architecture.md`, then the reviews, then the studies, then research.
 Where a review contradicts the study it reviews, the review's evidence wins.
 
@@ -32,6 +33,10 @@ Where a review contradicts the study it reviews, the review's evidence wins.
 | `review-randomizer-core.md` | Review of the randomizer-core study: holds with changes. |
 | `feasibility-world-interleave.md` | Making the two maps one world through boundary rooms; the lead's Sector 1 tube to Dance Hall example as a data-only pairing. |
 | `review-world-interleave.md` | Review of the world-interleave study: holds with changes (its supply figures replace the study's). |
+| `m1-crossing-prototype.md` | The first real crossing as built: the kernel hand-over, the token, the patch framework, the Sector 1 tube to Dance Hall link, measured black time, and the emulator-only assumptions. Starts with how to play the demo. |
+| `m1-fusion-track.md` | Fusion's side of a crossing: arriving in a room with no title or menu, leaving through a listed area-connection door. |
+| `m1-aria-track.md` | Aria's side of a crossing: arriving through a room's door record, leaving through a listed door. |
+| `m1-sram-findings.md` | Every save-chip access in both games, traced; why nothing survives a crossing today; a proposed two-file shared layout with ten choke-point patches. Research, not built. Corrects architecture section 3.2 in three places. |
 | `gameplay-loops.md` | The design panel's conclusion on how the game plays, by stage S1-S3. Written before the lead chose one body: its two-body and parked-partner material is not wanted. |
 | `loops/adventure.md` | Proposal "Twin Eclipse": adventure-first, long save-and-return exploration. |
 | `loops/duo.md` | Proposal "Duo Relay": two-heroes mechanics (two-body parts are superseded by the one-body directive). |

@@ -1,0 +1,6 @@
+{
+  "comment": "Aria hook unit, owned by the Aria engine track. Every .s/.S/.c file under this folder is built for arm7tdmi (C as Thumb with long calls) and linked at the aria_hooks region. See docs/design/m1-crossing-prototype.md, 'Contract for the engine tracks'.",
+  "name": "aria",
+  "engine": "aria",
+  "region": "aria_hooks"
+}

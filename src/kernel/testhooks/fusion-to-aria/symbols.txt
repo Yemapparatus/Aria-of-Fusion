@@ -1,0 +1,5 @@
+# Fusion RAM used by the test hook (mf linker.ld; literals of SoftresetCheck 0x080008B4 and AgbMain 0x08000230).
+gMainGameMode        0x03000BDE  data
+gDisableSoftReset    0x03000025  data
+gButtonInput         0x030011E8  data
+gFrameCounter16Bit   0x03000002  data

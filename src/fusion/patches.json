@@ -1,0 +1,50 @@
+{
+  "comment": "Guarded patch sites in vanilla Fusion, by VANILLA address. Kinds and fields: tools/patchspec.py and docs/design/m1-crossing-prototype.md. Get a guard with: python3 tools/patchspec.py guard fusion ADDRESS LENGTH. Design and register-safety notes: src/fusion/hooks.s and docs/design/m1-fusion-track.md.",
+  "patches": [
+    {
+      "name": "fusion-init-dispcnt",
+      "at": "0x080007A0",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "fusion_hook_init_dispcnt",
+      "guard": {"len": 8, "sha1": "9a6c8091fd701dc1cbbb0539691b84b8eb7af313"},
+      "why": "InitializeGame's first store sets DISPCNT to forced blank, which is white for the 17 frames of Fusion's start-up. With an arrival into Fusion pending, write 0 (black backdrop) instead; a cold boot keeps the vanilla value."
+    },
+    {
+      "name": "fusion-entry",
+      "at": "0x0800088A",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_hook_init_tail",
+      "guard": {"len": 10, "sha1": "b94c3e97a0d011450d3270e879d855ed42d6177d"},
+      "why": "InitializeGame's epilogue: the entry hook (AD-08 a, after the L+R test). Re-does the epilogue, then fusion_arrive() takes the arrival once and, for an arrival record, sets up a new-game state that goes straight to in-game play in the arrival room."
+    },
+    {
+      "name": "fusion-roomreset-keep-door",
+      "at": "0x08064B80",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "fusion_hook_roomreset_door",
+      "guard": {"len": 8, "sha1": "0d69197fbf1dc83a6d673cde92b330f8b78a0a2c"},
+      "why": "RoomReset's new-game branch forces gLastDoorUsed = 0 (the Docking Bay ship door). For an arrival the door chosen by fusion_arrive() is kept (one-shot flag), so Fusion's own room load picks the room and places Samus at that door's exit."
+    },
+    {
+      "name": "fusion-exit-area-connection",
+      "at": "0x0806937C",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "fusion_hook_area_connection",
+      "guard": {"len": 8, "sha1": "68556727b74ed0a028c79e9259ef6a61482de9f1"},
+      "why": "Entry of ConnectionCheckAreaConnection: a listed AREA_CONNECTION exit door starts the black fade towards a crossing before vanilla looks up sAreaConnections or any destination table; every other door runs the vanilla function unchanged."
+    },
+    {
+      "name": "fusion-exit-handover",
+      "at": "0x0800DD4C",
+      "kind": "word",
+      "symbol": "fusion_hook_ingame_case0",
+      "add": -1,
+      "guard": {"len": 4, "sha1": "656647f9b750e10680a2c8b28f5a44e5b164349e"},
+      "why": "InGameHandler's jump-table entry for sub-mode 0 (the room load after a fade). If a crossing exit is pending, call kernel_handover with its arrival id instead of loading a Fusion room; otherwise continue at vanilla case 0 (0x0800DD68). The entry is even, like vanilla's: the dispatch is a Thumb 'mov pc, r0'."
+    }
+  ]
+}

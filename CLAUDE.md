@@ -71,13 +71,27 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 34 unit tests, rebuild, then emulator checks fusion-boot, aria-boot, aria-route (~10 s)
+make test           # 55 unit tests, rebuild, then 24 emulator checks (~66 s in total; each runner session is short)
 make test-unit      # unit tests only, no ROMs needed
+make demo           # build/demo/aria-of-fusion-demo.gba: powers on in Sector 1's west tube room
+make guards         # every patch site's SHA-1 guard against the ROMs
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
+python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
 ```
 
 Details of every target and tool: `tools/README.md`. Run `make test` before and after any change to `tools/`,
-`src/` or `layout.json`.
+`src/`, `crossings/` or `layout.json`.
+
+## Patching the games
+
+- Every change to a game's bytes is a **guarded patch** in a unit's `patches.json` (`word`, `asm` or `longjump`):
+  the site's vanilla bytes are checked by length and SHA-1 before it is changed. Get a guard with
+  `python3 tools/patchspec.py guard aria 0x08002B54 8`. Never write the vanilla bytes themselves anywhere.
+- Engine functions and variables a unit uses are listed by vanilla address in its `symbols.txt`; the build translates
+  them. New code lives in the kernel region and is reached through a register (`longjump`), never by `bl`.
+- Crossings are data: `crossings/fusion.json`, `crossings/aria.json`, `crossings/links.json` (see
+  `crossings/README.md`). Arrival ids are positional; keep the order stable.
+- When a check must prove something, show that it fails on a broken image (a mutation), then record that.
 
 ## Addresses
 
@@ -96,7 +110,10 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   outputs are in `build/<key>/`. Spikes are evidence, not the build; promote code into `tools/` before relying on it.
   Spike scripts find the lead's diamondsoul checkout through the `DIAMONDSOUL_DIR` environment variable, and documents
   write it as `<diamondsoul>`.
-- `src/kernel/`: kernel code shared by both engines (today only the boot selector).
+- `src/kernel/`: kernel code shared by both engines (cold boot, hand-over, pending-arrival token).
+- `src/fusion/`, `src/aria/`: one hook unit per engine (arrival and exit hooks, `symbols.txt`, `patches.json`).
+- `crossings/`: crossing data (arrivals, exits, links).
+- `docs/design/m1-*.md`: the M1 crossing prototype as built and measured, and the shared-save findings.
 - `ref/`: read-only reference clones (git-ignored); commits are recorded in `THIRD-PARTY.md`.
 
 ## Claims

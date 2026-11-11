@@ -1,0 +1,63 @@
+# Fusion addresses this unit's code and patches may name. VANILLA addresses (Fusion is not moved in the image).
+# Format: name  vanilla-address  kind   [# comment]      kind: thumb (code; the build sets bit 0), arm (code), data
+# Names follow the mf decomp (MIT) where it has one. Every address was checked against the ROM by disassembly or by
+# reading the literal pool of a function that uses it (docs/design/m1-fusion-track.md, section 3).
+#
+# ---- Resume points after the patched sites (patches.json) ----
+fusion_init_after_dispcnt     0x080007A8  thumb  # InitializeGame, first instruction after the DISPCNT = forced-blank write
+fusion_roomreset_after_door   0x08064B88  thumb  # RoomReset, first instruction after "gLastDoorUsed = 0" (new-game branch)
+fusion_area_conn_body         0x08069384  thumb  # ConnectionCheckAreaConnection, after its 8-byte prologue
+fusion_ingame_case0           0x0800DD68  thumb  # InGameHandler, case 0 (InitAndLoadGenerics path); jump-table entry 0x0800DD4C
+#
+# ---- Engine functions called from the unit (all Thumb; C calls them through a register: -mlong-calls) ----
+Sram_InitSaveFile             0x080803E4  thumb  # new-file state: event 0, area/room/door 0, timer, map buffers, minimap
+SetLanguage                   0x080A13D0  thumb  # title step 0: gLanguage = English (USA build)
+ColorFadingStart              0x0806E108  thumb  # (u8 type)
+ColorEffectCopyPalramToEwramPal2And1 0x0806CF0C thumb
+FadeAllSounds                 0x080027E8  thumb  # (u16 timer)
+CheckPlayNewMusicTrack        0x080034F4  thumb  # starts gMusicInfo.musicTrackOnTransition (literal 0x030019D0 gMusicInfo; +0x22) (stage 3)
+PlayRoomMusicTrack            0x080715AC  thumb  # (u8 area, u8 room); literal 0x03004DE8 (gCurrentMusicTrack), bl CheckSetNewMusicTrack 0x08003498 (stage 3)
+#
+# ---- Engine ROM data (read only) ----
+sAreaDoorPointers             0x0879B894  data   # const struct Door *[10]; literal at 0x080693F0
+sDefaultButtonAssignments     0x085822C8  data   # 8 bytes, copied by Sram_CheckLoadSaveFile (literal 0x080806C0)
+sDefaultBootDebugOptions      0x085822E4  data   # 12 bytes, copied by Sram_CheckLoadSaveFile (literal 0x080806C8)
+#
+# ---- Engine RAM (mf linker.ld; each also checked in a literal pool) ----
+gDebugFlag                    0x03000000  data
+gGameCompletion               0x03000014  data   # 3 bytes, set from the file info by Sram_CheckLoadSaveFile
+gMonochromeFading             0x03000018  data
+gDisableMusicFlag             0x03000022  data
+gSkipDoorTransition           0x03000024  data
+gDisableSoftReset             0x03000025  data
+gDisablePauseFlag             0x0300002B  data
+gCurrentArea                  0x0300002C  data
+gCurrentRoom                  0x0300002D  data
+gLastDoorUsed                 0x0300002E  data
+gMaxInGameTimeFlag            0x0300013C  data
+gPauseScreenFlag              0x03000B84  data
+gUnk_3000b85                  0x03000B85  data
+gEventCounter                 0x03000B87  data
+gIsLoadingFile                0x03000B8B  data
+gBootDebugOptions             0x03000BD0  data   # 12 bytes
+gCurrentCutscene              0x03000BDC  data
+gMainGameMode                 0x03000BDE  data   # s16
+gSubGameMode1                 0x03000BE0  data   # s16
+gSubGameMode2                 0x03000BE2  data   # u8
+gUnk_3000be3                  0x03000BE3  data   # 0 = next room load is the first of a game (full init)
+gButtonInput                  0x030011E8  data
+gButtonInputCopy              0x030011EA  data
+gChangedInput                 0x030011EC  data
+gSamusData_pose               0x03001245  data   # gSamusData (0x03001244) + 0x01, u8 pose
+gSamusData_direction          0x03001256  data   # gSamusData + 0x12, u16 KEY_LEFT / KEY_RIGHT
+gDisableDrawingSamusAndScrollingFlag 0x0300134A data
+gEquipment_securityHatchLevel 0x0300131D  data   # gEquipment (0x03001310) + 0x0D, u8
+gButtonAssignments            0x03001450  data   # 8 bytes
+gSamusDoorPositionOffset      0x03004E38  data   # s16
+#
+# ---- RAM owned by this unit ----
+# A 16-byte slice at the end of the provisional "kernel RAM in Fusion" block of architecture 3.4
+# (0x02033000-0x020334FF). Fusion's InitializeGame zero-fills it at every start-up, so zero means "nothing pending".
+fusion_xing_exit              0x020334F0  data   # u32: 0 = none; 0x10000 | arrival id = a crossing exit is fading out
+fusion_xing_keep_door         0x020334F4  data   # u8: 1 = the next new-game room load keeps gLastDoorUsed (arrival)
+fusion_xing_arrival           0x020334F5  data   # u8: local index of the arrival being set up (for fusion_arrival_pose)

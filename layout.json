@@ -29,17 +29,91 @@
   "ARIA_DELTA": "0x00800000",
   "new_code_base": "0x09000000",
   "regions": [
-    {"name": "fusion",          "start": "0x08000000", "end": "0x08800000", "owner": "fusion", "note": "Fusion (MARS applied in place later). Header 0x08000000-0x080000BF is the combined header."},
-    {"name": "aria",            "start": "0x08800000", "end": "0x09000000", "owner": "aria",   "note": "Aria relocated by ARIA_DELTA. Free tail from 0x08E511E8 (vanilla 0x086511E8)."},
-    {"name": "kernel",          "start": "0x09000000", "end": "0x09010000", "owner": "kernel", "note": "Shared kernel: boot selector at the base, later switch stub, SRAM driver, veneers. Source in src/kernel/."},
-    {"name": "samus_in_aria",   "start": "0x09010000", "end": "0x09800000", "owner": "new",    "note": "Samus engine and data hosted by Aria."},
-    {"name": "soma_in_fusion",  "start": "0x09800000", "end": "0x09FFFF00", "owner": "new",    "note": "Soma engine and data hosted by Fusion."},
-    {"name": "reserved_top",    "start": "0x09FFFF00", "end": "0x0A000000", "owner": "none",   "note": "Kept clear: 32 MiB EEPROM carts map the top 256 bytes."}
+    {
+      "name": "fusion",
+      "start": "0x08000000",
+      "end": "0x08800000",
+      "owner": "fusion",
+      "note": "Fusion (MARS applied in place later). Header 0x08000000-0x080000BF is the combined header."
+    },
+    {
+      "name": "aria",
+      "start": "0x08800000",
+      "end": "0x09000000",
+      "owner": "aria",
+      "note": "Aria relocated by ARIA_DELTA. Free tail from 0x08E511E8 (vanilla 0x086511E8)."
+    },
+    {
+      "name": "kernel",
+      "start": "0x09000000",
+      "end": "0x0900C000",
+      "owner": "kernel",
+      "note": "Shared kernel unit (src/kernel): cold boot at the base (the cartridge entry branch targets it), engine hand-over, pending-arrival token helpers, kernel-owned guarded engine patches. Built by tools/build_combined.py; see docs/design/m1-crossing-prototype.md."
+    },
+    {
+      "name": "test_hooks",
+      "start": "0x0900C000",
+      "end": "0x09010000",
+      "owner": "kernel",
+      "note": "Test-only units (src/kernel/testhooks/*), placed one after another. Empty in every image built without --test-hooks."
+    },
+    {
+      "name": "aria_hooks",
+      "start": "0x09010000",
+      "end": "0x09020000",
+      "owner": "aria",
+      "note": "Aria hook unit (src/aria): entry and exit hooks, crossing tables. First slice of the Aria-side code range of architecture 3.1."
+    },
+    {
+      "name": "samus_in_aria",
+      "start": "0x09020000",
+      "end": "0x09800000",
+      "owner": "new",
+      "note": "Samus engine and data hosted by Aria."
+    },
+    {
+      "name": "fusion_hooks",
+      "start": "0x09800000",
+      "end": "0x09810000",
+      "owner": "fusion",
+      "note": "Fusion hook unit (src/fusion): entry and exit hooks, crossing tables. First slice of the Fusion-side code range of architecture 3.1."
+    },
+    {
+      "name": "soma_in_fusion",
+      "start": "0x09810000",
+      "end": "0x09FFFF00",
+      "owner": "new",
+      "note": "Soma engine and data hosted by Fusion."
+    },
+    {
+      "name": "reserved_top",
+      "start": "0x09FFFF00",
+      "end": "0x0A000000",
+      "owner": "none",
+      "note": "Kept clear: 32 MiB EEPROM carts map the top 256 bytes."
+    }
   ],
   "boot_selector": {
     "address": "0x09000000",
     "key": "SELECT",
-    "comment": "Held at power-on, this key starts Aria; otherwise Fusion starts. Fusion's init only tests for exactly L+R (its erase-SRAM prompt); Aria treats any key held through its first ~30 frames as a skip of the title intro (harmless; measured). Aria's soft reset (A+B+START+SELECT, BIOS SoftReset to 0x08000000) re-enters the selector: measured, it returns to Aria while the chord is still held, but boots Fusion if SELECT is released within about a frame. Fusion's soft reset stays inside Fusion."
+    "comment": "Address of the kernel's cold-boot entry (src/kernel/boot.s, kernel_boot). With no pending arrival token and no cold-boot arrival built in, it keeps the v0 selector behaviour: this key held at power-on starts Aria, otherwise Fusion. Fusion's init only tests for exactly L+R (its erase-SRAM prompt); Aria treats any key held through its first ~30 frames as a skip of the title intro (harmless; measured). Aria's soft reset (A+B+START+SELECT, BIOS SoftReset to 0x08000000) re-enters the kernel: measured, it returns to Aria while the chord is still held, but boots Fusion if SELECT is released within about a frame. Fusion's soft reset stays inside Fusion."
+  },
+  "handover": {
+    "comment": "Engine hand-over (docs/design/m1-crossing-prototype.md). The pending-arrival token is 3 bytes in the BIOS-reserved top of IWRAM: [token] check byte, [token+1] arrival id low, [token+2] arrival id high; check = ((lo + hi) XOR salt) AND 0xFF. Neither engine's RAM clear nor stack reaches it (measured). An arrival id is engine << 15 | local index; local 0 = a normal boot of that engine; 0xFFFF = none.",
+    "token": "0x03007FF4",
+    "token_salt": "0x5A",
+    "engine_bits": {
+      "fusion": 0,
+      "aria": 1
+    },
+    "sync_line": 126
+  },
+  "units": {
+    "comment": "Link units. Each lives in its own folder with a unit.json naming its region; tools/build_combined.py builds every .s/.S/.c file under it (folders that hold their own unit.json are separate units). The kernel unit is always applied; --units picks the hook units; --test-hooks adds test-only units from src/kernel/testhooks/.",
+    "kernel": "src/kernel",
+    "fusion": "src/fusion",
+    "aria": "src/aria",
+    "testhooks": "src/kernel/testhooks"
   },
   "header": {
     "source": "fusion",

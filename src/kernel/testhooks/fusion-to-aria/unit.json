@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks fusion-to-aria). Fusion hands over to Aria's normal boot once its main loop has run AOF_TEST_HANDOVER_FRAME frames (default 120, about 2 s, while its boot sound is running).",
+  "name": "fusion-to-aria",
+  "engine": "fusion",
+  "region": "test_hooks",
+  "test": true
+}

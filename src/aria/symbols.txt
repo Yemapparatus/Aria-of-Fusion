@@ -1,0 +1,36 @@
+# Aria addresses this unit's code and patches may name. VANILLA addresses (the build translates Aria's ROM addresses).
+# Format: name  vanilla-address  kind   [# comment]      kind: thumb (code; the build sets bit 0), arm (code), data
+# Sources: cvaos decomp (MIT; src/main.c, src/code_08002454.c, src/code_0800B700.c, src/code_0800F1FC.c,
+# src/code/code_08014548.c, include/structs/ewram.h, linker.ld), each confirmed by disassembling the vanilla ROM.
+# Names are neutral (aria_ + what it does); the decomp's own names are in the comments.
+
+# --- code -----------------------------------------------------------------------------------------------------------
+aria_reset_update           0x08002C88  thumb   # GameModeResetUpdate: game mode 0xD, the first mode after power-on (stage 0 -> mode 0xC)
+aria_boot_init_resume       0x080006D4  thumb   # sub_080006CC (once per boot, before the main loop) after its first 4 instructions
+aria_gamemode_case_end      0x080005EE  thumb   # GameModeUpdate: `adds r3, r0, #0` after each case's call (r0 = result)
+aria_new_game_player        0x08014548  thumb   # sub_08014548: new-game player setup when level == 0 (level, souls, kit, HP/MP, buttons)
+aria_set_event_flag         0x08012048  thumb   # sub_08012048(n): sets bit n of the event-flag words at 0x0200033C
+aria_soma_init              0x08014628  thumb   # sub_08014628: Soma's player-entity init (entry 0 of the table at 0x084F10AC)
+aria_bg_sync                0x08000F60  thumb   # sub_08000F60: called with r0 = 1 by the door loader at 0x080104C8 (displaced)
+aria_vblank_intr_wait       0x080D815C  thumb   # VBlankIntrWait wrapper (movs r2,#0; svc 5; bx lr), called at 0x080104CE (displaced)
+aria_door_load_resume       0x080104D2  thumb   # sub_08010350 after the two displaced calls: loads the destination room of door r4
+
+# --- EWRAM (gEwramData = 0x02000000; the ROM word 0x084F0B14 holds that base) -----------------------------------------
+aria_game_mode              0x02000010  data    # u8 gameMode (0xD reset, 0xC licence logo, 0 Konami logo, 1 title, 2 file select, 4 in game, 7 intro)
+aria_game_mode_stage        0x02000011  data    # u8 gameModeUpdateStage; mode 4 does not use it, the arrival parks its marker here
+aria_game_mode_sub          0x02000012  data    # u8 unk_12, cleared with the stage on every mode change
+aria_cur_sector             0x0200009E  data    # u8 currentArea (sector of the current room; saves record it)
+aria_cur_room               0x0200009F  data    # u8 currentRoom
+aria_entry_cam_x            0x02000334  data    # u16 room-entry camera x (unk_334), read by sub_0800EBE0 when mode 4 loads the room
+aria_entry_cam_y            0x02000336  data    # u16 room-entry camera y (unk_336)
+aria_entry_x                0x02000338  data    # s16 room-entry player screen x (unk_338)
+aria_entry_y                0x0200033A  data    # s16 room-entry player screen y (unk_33A)
+aria_entry_room             0x020003CC  data    # room header pointer mode 4 enters (unk_3CC); a ROM pointer value, written at run time
+aria_file_flags             0x020004CC  data    # u8 bit-field byte; bits 3-5 = 1 after "NEW GAME" on an empty file (sub_08007204)
+aria_player_flags58         0x0200053C  data    # u8 player entity (slot 0, 0x020004E4) +0x58: draw flags, 0x40 = facing left
+aria_equipped_red_soul      0x02013269  data    # u8 equipped red (bullet) soul, 1-based (0 = none) (aos-kb 2.2; cvaos unk_1325C.equippedRedSoul)
+aria_soul_counts            0x0201331C  data    # u8[] soul counts, one nibble per soul, soul 0 in the low nibble of the first byte (aos-kb 2.2)
+
+# --- IWRAM ------------------------------------------------------------------------------------------------------------
+aria_disp_bldcnt            0x03002CA8  data    # u16 gDisplayRegisters.bldCnt (shadow copied to REG_BLDCNT each frame)
+aria_disp_bldy              0x03002CAC  data    # u16 gDisplayRegisters.bldY

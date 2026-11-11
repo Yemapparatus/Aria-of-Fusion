@@ -1,0 +1,4 @@
+# Aria addresses used by the test hook (cvaos src/main.c and include/structs/ewram.h; disassembly of 0x08000950).
+aria_frame_counter          0x02000000  data     # gEwramData->frameCounter (u32), +1 per main-loop pass
+aria_ewram_data_ptr         0x084F0B14  data     # ROM word holding the EWRAM base; the literal SoftResetCheck loads
+aria_softresetcheck_resume  0x08000958  thumb    # SoftResetCheck (0x08000950) after the 4 displaced instructions

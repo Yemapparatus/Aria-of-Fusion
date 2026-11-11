@@ -1,0 +1,7 @@
+{
+  "comment": "The kernel unit. Always applied. Its first section (.text.unit_first, kernel_boot in boot.s) must sit at the region base: the cartridge entry branch at 0x08000000 targets it.",
+  "name": "kernel",
+  "engine": null,
+  "region": "kernel",
+  "first": "kernel_boot"
+}
