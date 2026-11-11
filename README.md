@@ -22,7 +22,8 @@ The bootstrap phase (research, feasibility studies with adversarial reviews, arc
 done, and the core of milestone M1 exists: **one adventure across both games, with one save.** Most of the game is
 still design.
 
-What works today (all verified by running `make test` on the lead's machine, about five minutes, mGBA only):
+What works today (all verified by running `make test` on the lead's machine, about five minutes or a minute and a
+half with `JOBS=10`, mGBA only):
 
 - `make combined` builds `build/combined.gba`, a 32 MiB image: Fusion at 0x08000000, Aria relocated by 0x00800000 to
   0x08800000 using fusecv's relink pointer list (included in `third_party/fusecv-relink/` with fusecv's permission),
@@ -50,7 +51,16 @@ What works today (all verified by running `make test` on the lead's machine, abo
   item where the original game has it, and Samus starting with every ability, so she can walk from the tube room
   into Sector 1's main hall. The base patch and the patcher are local, never committed, and checked by hash. See
   `docs/design/m1-mars-base.md`.
-- 55 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
+- **Every sector and area boundary can carry a crossing.** Fusion's 17 boundaries (7 elevators, 7 sector tubes,
+  3 one-block passages; 34 ends) and Aria's 16 transition rooms (32 ends) all work as arrivals and exits, generated
+  from the games' own door tables. A seed's link table can join any end to any other under checked rules, and
+  `tools/world_links.py` generates a bridged world from a seed number. Start with `docs/design/m2-boundaries.md`.
+- **First prototypes of both hero ports**, as test-only units that no default image includes: Fusion's own Samus
+  code running inside the castle (she runs, jumps, morphs, shoots, takes doors and enemy hits), and a new-code Soma
+  on the station (he walks, slides, fights with three weapon classes, opens hatches, rides elevators, and is drawn
+  as himself). Each has a long list of what does not work yet: `docs/design/port-samus-all.md` and
+  `docs/design/port-soma-all.md`.
+- 63 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
   gate image that follows an 11-room scripted route frame for frame like vanilla Aria.
 
 What does **not** exist yet:
@@ -64,12 +74,17 @@ What does **not** exist yet:
 - **A save file of the original Aria of Sorrow is destroyed** by the combined image (its place on the chip belongs
   to Fusion now), and the screen does not warn about it. An original Fusion save keeps files A and B. Do not use a
   save file you care about.
-- Only the demo's few links exist. In Fusion only area-connection doors (tubes and passages) can be exits.
+- The demos still use their own few links, not a bridged world. Crossings exist only at sector and area boundaries
+  (the lead's direction); ordinary doors inside a sector or an area are not exits.
+- Most Fusion boundaries are not open to a hero with nothing: the tubes need late-game items on the station side,
+  four of the six main elevators sit behind a security hatch, and a passage arrival can trap a Samus who has no
+  Morph Ball (`docs/design/m2-boundary-facts.md`).
 - The crossing changes hero (castle Soma, station Samus), the temporary step the lead approved. Room state is not
   kept across a crossing (enemies respawn), as after loading a save.
 - The endings of both games are untouched and untested. On the MARS variant, MARS's own "warp to start" is not
   tied to the save point.
-- No Samus in Aria, no Soma in Fusion, no swap, no randomizer or generator.
+- Samus in Aria and Soma in Fusion exist only as the prototypes above. No swap, no hero state carried between
+  worlds, no randomizer or generator.
 - The relocation is checked only along the 11-room route (no combat, souls, bosses, cutscenes, saves or endings).
 - Nothing has been run on real hardware, a real BIOS or a flashcart, and nobody has listened to the sound across a
   crossing. The emulator-only assumptions are listed in the `docs/design/m1-*.md` documents.
@@ -131,8 +146,8 @@ the repository root. Details: `tools/README.md`.
 | `make crossings` | Validates `crossings/` and prints the arrival ids and links. |
 | `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
-| `make test-unit` | 102 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
-| `make test-emu` | Rebuilds `combined`, then runs the 56 emulator checks found in `tools/emu_checks/` (the checks on a MARS base are skipped if the MARS patch, the patcher or its packages are absent) (`CHECKS="name ..."` runs some). |
+| `make test-unit` | 160 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
+| `make test-emu` | Rebuilds `combined`, then runs the 63 emulator checks found in `tools/emu_checks/` (the checks on a MARS base are skipped if the MARS patch, the patcher or its packages are absent). `JOBS=N` runs N checks at once when the local configuration allows that many emulator sessions (`EMU_SLOTS`, default 1) (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 
 Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla Aria address into the combined image;
@@ -146,7 +161,7 @@ Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla A
 | `Makefile` | Thin wrapper over the Python tools. |
 | `layout.json` | The one layout manifest: image size, game bases, `ARIA_DELTA`, regions, ROM hashes, relink-list fingerprint. |
 | `config.example.env` | Template for `config.local.env` (machine-specific paths). |
-| `src/kernel/` | Kernel code shared by both engines: cold boot, the new/continue screen with its own font, the hand-over, the pending-arrival token, the save layer (save-chip sharing, the directory, save points). |
+| `src/kernel/` | Kernel code shared by both engines: cold boot, the new/continue screen with its own font, the hand-over, the pending-arrival token, the save layer (save-chip sharing, the directory, save points). `src/kernel/testhooks/` holds test-only units, among them the hero-port prototypes (`samus-all`, `soma-all` and the pieces they were merged from). |
 | `src/fusion/`, `src/aria/` | One hook unit per engine: arriving in a room and leaving through a listed exit. Each has `symbols.txt` (engine names by vanilla address) and `patches.json` (guarded patch sites). |
 | `crossings/` | Crossing data: each engine's arrivals and exits, and the links between them. |
 | `seeds/` | Seed descriptions for the Fusion side, in this project's own short form; `tools/mars_seed.py` turns one into the data MARS's patcher takes. Today only the demo's. |
