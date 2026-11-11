@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks samus-hero; tools/spikes/samus-hero/). Samus as THE player in Aria: the player-init create and update tables are repointed to three-entry copies; the first player create sets the hero byte 0x02013266 to 2, and entry 2 runs Fusion's own Samus code (narrowed IWRAM swap, as samus-proto) as slot 0's update, so Soma's update never runs. Slot 0's position, the camera and the hurtbox follow her. SoftResetCheck draws her OAM. Design and results: docs/design/port-samus-hero.md. Cannot be combined with front-probe, samus-proto, samus-gfx, samus-dummy or any unit that patches Aria 0x08000950 or the player-init table literals.",
+  "name": "samus-hero",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

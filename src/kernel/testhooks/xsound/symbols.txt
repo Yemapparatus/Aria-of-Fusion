@@ -1,0 +1,19 @@
+# Engine addresses the cross-sound prototype uses. VANILLA addresses (Aria's are translated by the build). Sources:
+# ref/mf (Fusion names), ref/cvaos (Aria m4a names), docs/design/port-cross-sound.md (table and header addresses).
+xs_f_gMainGameMode             0x03000BDE  data   fusion   # s16
+xs_f_gDisableSoftReset         0x03000025  data   fusion
+xs_f_gButtonInput              0x030011E8  data   fusion
+xs_f_sMusicTrackDataRom        0x080A8CDC  data   fusion   # 8 x 12 B
+xs_f_sSoundDataEntries         0x080A8D3C  data   fusion   # 745 x 8 B
+xs_f_InitTrack                 0x080045A8  thumb  fusion   # (track, header)
+xs_f_hdr_beam                  0x0827D2B4  data   fusion   # sound 0xC8, normal beam
+xs_f_hdr_jump                  0x0827C8AC  data   fusion   # sound 0x7E, jump (voice types 0x08 and 0x20)
+xs_f_hdr_hurt                  0x0827C9F0  data   fusion   # sound 0x88, Samus hurt
+xs_a_gMPlayTable               0x0827CCD8  data   aria     # 8 x 12 B
+xs_a_gSongTable                0x0827CD38  data   aria     # 495 x 8 B
+xs_a_MPlayStart                0x080D9A64  thumb  aria     # (info, header)
+xs_a_hdr_swing                 0x083998E8  data   aria     # song 201, swing
+xs_a_hdr_jump                  0x08399728  data   aria     # song 185, jump
+xs_a_hdr_voice402              0x0827E5BC  data   aria     # song 402, Soma voice on attack
+xs_a_ewram_data_ptr            0x084F0B14  data   aria     # ROM word holding the EWRAM base; SoftResetCheck's literal
+xs_a_softresetcheck_resume     0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions

@@ -1,0 +1,15 @@
+# Engine addresses the samus-gfx probe uses. VANILLA addresses (Aria's are translated by the build).
+# Fusion names are the mf decomp's (MIT); addresses read from the Fusion USA ROM's own pointer tables (see
+# docs/design/port-samus-gfx.md). Aria: diamondsoul knowledge base and the Aria hook unit (neutral names).
+sg_anim_standing               0x0828D4C4  data   fusion   # sSamusAnimPointers_Standing[acd][dir] -> SamusAnimData[]
+sg_anim_running                0x0828D53C  data   fusion   # sSamusAnimPointers_Running[acd][dir]
+sg_cannon_anim_standing        0x0828DAE4  data   fusion   # sArmCannonAnimPointers_Standing[acd][dir] -> ArmCannonAnimData[]
+sg_cannon_anim_running         0x0828DB5C  data   fusion   # sArmCannonAnimPointers_Running[acd][dir]
+sg_cannon_gfx_right_top        0x0828F93C  data   fusion   # sArmCannonGfxPointers_Default_Right_Top[acd]
+sg_cannon_gfx_right_bottom     0x0828F954  data   fusion
+sg_cannon_gfx_left_top         0x0828F96C  data   fusion
+sg_cannon_gfx_left_bottom      0x0828F984  data   fusion
+sg_pal_row0                    0x0828DD7C  data   fusion   # sSamusPal_Default_Row0_Fusion (16 colours)
+sg_pal_row1                    0x0828DE1C  data   fusion   # sSamusPal_Default_Row1
+sg_aria_ewram_data_ptr         0x084F0B14  data   aria     # ROM word holding the EWRAM base; SoftResetCheck's literal
+sg_aria_softresetcheck_resume  0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions

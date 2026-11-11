@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks samus-gfx; tools/spikes/samus-gfx/). Draws Samus in Aria: once a frame, in Aria's SoftResetCheck, reads one frame of Samus's standing or running animation from the Fusion half of the image (her uncompressed body, legs and arm-cannon tiles, her OAM frame and her default palette rows), copies the tiles into Aria's OBJ slots B and F, the palette into OBJ rows 2 and 3, hides Soma (player draw flag 0x20) and writes Samus's OAM entries at the player's screen position. Design: docs/design/port-samus-gfx.md. Cannot be combined with front-probe or save-probe (same patch site).",
+  "name": "samus-gfx",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

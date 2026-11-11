@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks soma-moves; tools/spikes/soma-moves/). soma-moves (copy of soma-proto plus crouch, slide, back-dash, double jump, elevator and pad handover): a reduced Soma replaces Samus's per-frame update in Fusion while the flag byte at IWRAM 0x03006000 is non-zero; with it clear, Samus is vanilla. Points five words of Fusion's Samus function-pointer table (vanilla 0x0828FD00-0x0828FD18) at soma.c. docs/design/port-soma-moves.md.",
+  "name": "soma-moves",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

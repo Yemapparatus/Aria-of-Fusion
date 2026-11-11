@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks soma-hud; tools/spikes/soma-hud-proto/). Soma's HUD on the station: HudDraw (vanilla 0x08072768) is replaced by shud_hud_draw. While the flag byte at IWRAM 0x03007FE0 is non-zero it shows the halfword at 0x03007FE2 as HP (4 digits, energy box) and the halfword at 0x03007FE4 as MP (3 digits, missile counter), with Fusion's own digit glyphs; with the flag clear it runs Fusion's HudDraw unchanged. Uses the same mailbox bytes as front-probe: do not combine the two. docs/design/port-soma-hud-proto.md.",
+  "name": "soma-hud",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

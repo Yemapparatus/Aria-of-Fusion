@@ -1,0 +1,15 @@
+{
+  "patches": [
+    {
+      "name": "test-soma-hud-huddraw",
+      "engine": "fusion",
+      "at": "0x08072768",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "shud_hud_draw",
+      "bases": ["vanilla"],
+      "guard": {"len": 8, "sha1": "f2ac9d33e35b6de9b98363332797faca620d367b"},
+      "why": "TEST ONLY: HudDraw (2 callers: 0x0800DF14 in-game, 0x0806E63A). A void function with no arguments, so r0-r3 are free at entry; replaced whole: shud_hud_draw re-does its five calls when the flag is clear and returns to the caller itself."
+    }
+  ]
+}

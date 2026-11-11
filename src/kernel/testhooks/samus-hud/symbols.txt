@@ -1,0 +1,7 @@
+# Aria addresses the samus-hud test unit uses. VANILLA addresses (the build translates Aria's). Source: cvaos
+# asm/code/code_08040A38.s (sub_08042C78, sub_08042E98, sub_080430B0) read this session; HP words from
+# docs/design/port-samus-hud-items.md.
+shud_set_digits        0x08042C78  thumb  aria   # (entity, value): value -> 11 digit codes at entity +0x18..+0x22 (0xC blank)
+shud_draw_digits       0x08042E98  thumb  aria   # (entity): the HP-display draw: one OBJ per non-blank digit, 5 px apart, centred on +0x40
+shud_ewram_ptr         0x084F0B14  data   aria   # ROM word holding the EWRAM base (gEwramData)
+shud_hp                0x0201327A  data   aria   # s16 current HP

@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks soma-weapons; tools/spikes/soma-weapons/). Copy of soma-proto with three Aria weapon classes (sword, heavy, thrust) read from Aria's weapon table at run time, Fusion damage types per class, a thrown soul as a Fusion missile, and blocks and hatches through ClipdataProcess. Flag byte at IWRAM 0x03006000 as soma-proto. docs/design/port-soma-weapons.md.",
+  "name": "soma-weapons",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

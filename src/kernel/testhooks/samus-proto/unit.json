@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks samus-proto; tools/spikes/samus-proto/). The first Samus in Aria, architecture AD-12 option (d): Fusion's own Samus code, at its vanilla address in the image, called once a frame from Aria's soft-reset check with Fusion's IWRAM globals swapped in around the call. Design and results: docs/design/port-samus-proto.md. Cannot be combined with front-probe or other units that patch Aria 0x08000950.",
+  "name": "samus-proto",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

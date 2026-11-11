@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks soma-gfx; tools/spikes/soma-gfx/). Draws Soma in place of Samus in Fusion: SamusDraw and TransferSamusGraphics are replaced whole. Soma's frames, animations and palette are read at run time from the Aria half of the image. Samus's movement is untouched (a cosmetic skin). docs/design/port-soma-gfx.md. Cannot be combined with another unit that patches 0x0800C594 or 0x0800DF94.",
+  "name": "soma-gfx",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

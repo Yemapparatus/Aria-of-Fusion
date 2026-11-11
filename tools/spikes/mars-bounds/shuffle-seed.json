@@ -1,0 +1,98 @@
+{
+  "comment": "mars-bounds spike only: demo-open plus a non-trivial elevator and shortcut shuffle, to see what MARS's patcher writes for the 17 sector boundaries. Not a project seed.",
+  "name": "mars-bounds-shuffle",
+  "seed_hash": "AOFBNDS1",
+  "placement": "vanilla",
+  "omit_major_sources": [
+    "AUXILIARY_POWER"
+  ],
+  "omit_comment": "MARS's patcher lists 24 major locations but its schema takes exactly 23; the one left out keeps the base patch's default. AUXILIARY_POWER is the last in its list. ASSUMED harmless: it holds an infant Metroid, and required_metroid_count is 0.",
+  "required_metroid_count": 0,
+  "mars": {
+    "starting_items": {
+      "energy": 99,
+      "missiles": 10,
+      "power_bombs": 10,
+      "abilities": [
+        "MISSILES",
+        "MORPH_BALL",
+        "CHARGE_BEAM",
+        "BOMBS",
+        "HI_JUMP",
+        "SPEED_BOOSTER",
+        "SUPER_MISSILES",
+        "VARIA_SUIT",
+        "ICE_MISSILES",
+        "WIDE_BEAM",
+        "POWER_BOMBS",
+        "SPACE_JUMP",
+        "PLASMA_BEAM",
+        "GRAVITY_SUIT",
+        "DIFFUSION_MISSILES",
+        "WAVE_BEAM",
+        "SCREW_ATTACK",
+        "ICE_BEAM"
+      ],
+      "security_levels": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "downloaded_maps": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "elevator_connections": {
+      "elevator_tops": {
+        "OPERATIONS_DECK_TOP": "SECTOR_1_TO_MAIN_HUB",
+        "MAIN_HUB_TO_SECTOR_1": "SECTOR_2_TO_MAIN_HUB",
+        "MAIN_HUB_TO_SECTOR_2": "SECTOR_3_TO_MAIN_HUB",
+        "MAIN_HUB_TO_SECTOR_3": "SECTOR_4_TO_MAIN_HUB",
+        "MAIN_HUB_TO_SECTOR_4": "SECTOR_5_TO_MAIN_HUB",
+        "MAIN_HUB_TO_SECTOR_5": "SECTOR_6_TO_MAIN_HUB",
+        "MAIN_HUB_TO_SECTOR_6": "OPERATIONS_DECK_BOTTOM",
+        "MAIN_HUB_TOP": "MAIN_HUB_BOTTOM",
+        "HABITATION_DECK_TOP": "HABITATION_DECK_BOTTOM",
+        "SECTOR_1_TO_RESTRICTED_LAB": "RESTRICTED_LAB_TO_SECTOR_1"
+      },
+      "elevator_bottoms": {
+        "SECTOR_1_TO_MAIN_HUB": "OPERATIONS_DECK_TOP",
+        "SECTOR_2_TO_MAIN_HUB": "MAIN_HUB_TO_SECTOR_1",
+        "SECTOR_3_TO_MAIN_HUB": "MAIN_HUB_TO_SECTOR_2",
+        "SECTOR_4_TO_MAIN_HUB": "MAIN_HUB_TO_SECTOR_3",
+        "SECTOR_5_TO_MAIN_HUB": "MAIN_HUB_TO_SECTOR_4",
+        "SECTOR_6_TO_MAIN_HUB": "MAIN_HUB_TO_SECTOR_5",
+        "OPERATIONS_DECK_BOTTOM": "MAIN_HUB_TO_SECTOR_6",
+        "MAIN_HUB_BOTTOM": "MAIN_HUB_TOP",
+        "HABITATION_DECK_BOTTOM": "HABITATION_DECK_TOP",
+        "RESTRICTED_LAB_TO_SECTOR_1": "SECTOR_1_TO_RESTRICTED_LAB"
+      }
+    },
+    "sector_shortcuts": {
+      "left_areas": [
+        5,
+        3,
+        1,
+        6,
+        2,
+        4
+      ],
+      "right_areas": [
+        3,
+        5,
+        2,
+        6,
+        1,
+        4
+      ]
+    }
+  }
+}

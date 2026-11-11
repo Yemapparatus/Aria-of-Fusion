@@ -1,0 +1,54 @@
+{
+  "patches": [
+    {
+      "name": "test-soma-proto-update",
+      "engine": "fusion",
+      "at": "0x0828FD00",
+      "kind": "word",
+      "symbol": "soma_update",
+      "bases": ["vanilla"],
+      "guard": {"len": 4, "sha1": "48cbcbdd880e8d412a6bd537a5855504076564a6"},
+      "why": "TEST ONLY: sSamusUpdateFunctionPointer[0] (SamusUpdate), called once a frame by SamusUpdatePhysics. Soma's movement when the flag is set, else SamusUpdate."
+    },
+    {
+      "name": "test-soma-proto-set-pose",
+      "engine": "fusion",
+      "at": "0x0828FD04",
+      "kind": "word",
+      "symbol": "soma_set_pose",
+      "bases": ["vanilla"],
+      "guard": {"len": 4, "sha1": "50f8f7caae4225c6a630a7dbcb2fbc2fa76785c2"},
+      "why": "TEST ONLY: sSamusSetPoseFunctionPointer[0]. Sprite contact damage asks for SPOSE_HURT_REQUEST through it; with the flag set that becomes Soma's knockback and i-frames, other requests are recorded and dropped."
+    },
+    {
+      "name": "test-soma-proto-velocity-position",
+      "engine": "fusion",
+      "at": "0x0828FD08",
+      "kind": "word",
+      "symbol": "soma_velocity_position",
+      "bases": ["vanilla"],
+      "guard": {"len": 4, "sha1": "799a1484a0e25edd356d5b273436b216881a10a6"},
+      "why": "TEST ONLY: sSamusUpdateVelocityPositionFunctionPointer[0]. Skipped with the flag set (Soma moves himself)."
+    },
+    {
+      "name": "test-soma-proto-check-collisions",
+      "engine": "fusion",
+      "at": "0x0828FD0C",
+      "kind": "word",
+      "symbol": "soma_check_collisions",
+      "bases": ["vanilla"],
+      "guard": {"len": 4, "sha1": "d1cb9d12e790c245f5e72148295efd239fa62bec"},
+      "why": "TEST ONLY: sSamusCheckCollisionFunctionPointer[0]. Skipped with the flag set (Soma resolves his own collision)."
+    },
+    {
+      "name": "test-soma-proto-draw-distance",
+      "engine": "fusion",
+      "at": "0x0828FD18",
+      "kind": "word",
+      "symbol": "soma_draw_distance",
+      "bases": ["vanilla"],
+      "guard": {"len": 4, "sha1": "e1aeb5281203bda48b50b8f851e60d58939dc26e"},
+      "why": "TEST ONLY: pointer to SamusUpdateDrawDistanceAndStandingStatus. With the flag set it writes Soma's 12x28 px box into drawDistance* (the box sprite contact tests) and his standing status."
+    }
+  ]
+}

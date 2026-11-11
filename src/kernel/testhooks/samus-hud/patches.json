@@ -1,0 +1,14 @@
+{
+  "patches": [
+    {
+      "name": "test-samus-hud-aria-hud-number-update",
+      "engine": "aria",
+      "at": "0x0804306C",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "shud_update",
+      "guard": {"len": 8, "sha1": "efe5a553d92d274cfeed36e4166a8ba316ee6870"},
+      "why": "TEST ONLY: the HP-display entity's update (cvaos sub_0804306C, set by sub_080430B0 through the shared literal 0x08043104, which stays untouched). r3 is free at its entry (only r0 is an argument). The routine is replaced whole; shud_update re-does it exactly when the flag is clear and returns to the caller through the untouched lr."
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks samus-hud; tools/spikes/samus-hud-proto/). Samus's HUD in the castle, prototype (docs/design/port-samus-hud-proto.md, from port-samus-hud-items.md). Replaces Aria's HUD-number update (vanilla 0x0804306C, the routine the HP-display entity runs once a frame). Flag clear: the routine is re-done exactly. Flag set: the number shows a halfword from the mailbox (or Aria's own HP word, the HP-word proxy) and a second number, the missile count, is drawn with Aria's own digit routines over the MP bar. Mailbox EWRAM 0x0203FF00-0x0203FF0F. Cannot be combined with another unit that patches Aria 0x0804306C.",
+  "name": "samus-hud",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

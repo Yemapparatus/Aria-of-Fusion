@@ -1,0 +1,22 @@
+{
+  "patches": [
+    {
+      "name": "test-samus-dummy-update-table",
+      "engine": "aria",
+      "at": "0x080149D0",
+      "kind": "word",
+      "symbol": "sd_update_table",
+      "guard": {"len": 4, "sha1": "5d0af7441e1e58126d329148a6fbc820d0dc329e"},
+      "why": "TEST ONLY: literal of the player-init routine 0x0801487C naming the character update table (vanilla 0x084F10B4), indexed by the hero byte 0x02013266 before GetEntitySlot. Repointed to a three-entry copy whose entry 2 is the dummy's update."
+    },
+    {
+      "name": "test-samus-dummy-create-table",
+      "engine": "aria",
+      "at": "0x080149D8",
+      "kind": "word",
+      "symbol": "sd_create_table",
+      "guard": {"len": 4, "sha1": "ec56314dbbc37c2a63fa0b6699eeeb0822f316b0"},
+      "why": "TEST ONLY: literal of the player-init routine naming the character create table (vanilla 0x084F10AC). Repointed to a three-entry copy: entries 0 and 1 call through the original table (so the Aria unit's arrival-player-init patch of entry 0 still runs), entry 2 is the dummy's create."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+# Engine addresses the samus-hero test unit uses. VANILLA addresses (Aria's are translated by the build).
+# Taken from samus-proto/symbols.txt and samus-dummy/symbols.txt (sources named there).
+shero_SamusInit                   0x0800C450  thumb  fusion   # resets gSamusData, gEquipment, physics, gfx info
+shero_SamusUpdatePhysics          0x08004E68  thumb  fusion   # pose handler, set pose, velocity and position
+shero_SamusUpdateCollisionData    0x08004FEC  thumb  fusion   # collision checks (through gClipdataCodePointer)
+shero_SamusCallUpdateGraphics     0x080050A4  thumb  fusion   # animation -> gSamusGraphicsInfo (tile and OAM pointers)
+shero_SamusDraw                   0x0800C594  thumb  fusion   # gSamusGraphicsInfo -> gOamData (Fusion shadow OAM)
+shero_aria_ewram_data_ptr         0x084F0B14  data   aria     # ROM word holding the EWRAM base; SoftResetCheck's literal
+shero_aria_softresetcheck_resume  0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions
+shero_aria_collision_at           0x08001A00  thumb  aria     # cvaos sub_08001A00(x px, y px): collision byte of the 8 px cell (clamped to the room)
+shero_create_orig       0x084F10AC  data   aria   # void (*[2])(entity): Soma, Julius create (entry 0 = aria_player_init)
+shero_soma_update       0x0801B0D8  thumb  aria   # Soma's update (vanilla update table 0x084F10B4 entry 0)
+shero_julius_update     0x0801FEF8  thumb  aria   # Julius's update (entry 1)
+shero_room_x            0x08002188  thumb  aria   # GetEntityRoomXPositionInteger(entity)
+shero_room_y            0x080021A8  thumb  aria   # GetEntityRoomYPositionInteger(entity)
+shero_hero              0x02013266  data   aria   # u8: 0 Soma, 1 Julius; 2 = Samus (this unit)
+shero_keys_held         0x02000014  data   aria   # u16 held keys (Aria's own copy)
+shero_bg_scroll         0x0803FBBC  thumb  aria   # cvaos sub_0803FBBC(1, dx 16.16, dy 16.16): scroll BG1 (the room camera)
+shero_entities_scroll   0x08000F60  thumb  aria   # cvaos sub_08000F60(1): move every entity's screen position by that scroll
+shero_room_stream       0x0800D288  thumb  aria   # cvaos sub_0800D288(): stream room tiles after a scroll
+shero_animate           0x0803F17C  thumb  aria   # (entity): the per-frame sprite animation step Soma's update calls at 0x0801CEBA
+shero_player_hurtbox    0x08042584  thumb  aria   # (): writes the player hurtbox rect IWRAM 0x03001A50 (x0,y0,x1,y1) from slot 0's +0x42/+0x46/+0x58 and the box table indexed by +0x73; Soma calls it at 0x0801CEBE
+shero_SamusSetPose               0x08008FA0  thumb  fusion   # SamusSetPose(pose): request poses 0xF9 knockback, 0xFA hurt (mf src/samus.c)

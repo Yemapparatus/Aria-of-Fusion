@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks hero-rec; tools/spikes/hero-records/). SP-18a of docs/design/port-hero-state.md: the native hero serializers. Each engine's per-frame soft-reset check also reads a command byte the spike writes into IWRAM 0x03007FE0 and runs fusion_samus_to_record / fusion_samus_from_record (in Fusion) or aria_soma_to_record / aria_soma_from_record (in Aria) on a RAM buffer whose address the spike writes into the mailbox. Results: docs/design/port-hero-records.md. Cannot be combined with front-probe, save-probe, fusion-to-aria or aria-to-fusion (same patch sites).",
+  "name": "hero-rec",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

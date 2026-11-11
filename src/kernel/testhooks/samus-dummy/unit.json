@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks samus-dummy; tools/spikes/samus-slot0/). A third hero for Aria's player slot (architecture AD-13, spike SP-06; docs/design/port-samus-slot0.md): the hero byte 0x02013266 may be 2, which selects create and update routines of ours from three-entry copies of Aria's character create and update tables. The dummy is a box with position, velocity and HP, moved by the d-pad with Aria's own point-collision routine. Cannot be combined with another unit that repoints the player-init table literals.",
+  "name": "samus-dummy",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

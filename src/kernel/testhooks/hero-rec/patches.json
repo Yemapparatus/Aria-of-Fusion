@@ -1,0 +1,24 @@
+{
+  "patches": [
+    {
+      "name": "test-hero-rec-fusion-softreset-check",
+      "engine": "fusion",
+      "at": "0x080008B4",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "herorec_fusion_softreset_check",
+      "guard": {"len": 8, "sha1": "dbebe80c2483c5561394ce559d097203c6661455"},
+      "why": "TEST ONLY: SoftresetCheck runs once per frame from AgbMain; r0-r3 are free at its entry. Replaced whole (re-done exactly in herorec.c). Same site and guard as front-probe."
+    },
+    {
+      "name": "test-hero-rec-aria-softresetcheck",
+      "engine": "aria",
+      "at": "0x08000950",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "herorec_aria_softreset_hook",
+      "guard": {"len": 8, "sha1": "5ba5543930b0b7cf9f7802bf75d06c801616b0b6"},
+      "why": "TEST ONLY: SoftResetCheck runs once per frame from AgbMain; r3 is dead at its entry and at 0x08000958. Same site and guard as front-probe."
+    }
+  ]
+}

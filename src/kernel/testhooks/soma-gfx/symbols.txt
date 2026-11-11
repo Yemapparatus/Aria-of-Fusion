@@ -1,0 +1,13 @@
+# soma-gfx test unit. VANILLA addresses (Aria's are translated by the build). Fusion names from mf (linker.ld);
+# Aria addresses measured in tools/spikes/soma-gfx/ (docs/design/port-soma-gfx.md).
+sg_gFrameCounter16Bit          0x03000002  data   fusion   # u16
+sg_gSamusOnTopOfBackgrounds    0x0300001A  data   fusion   # u8
+sg_gOamData                    0x03000DE8  data   fusion   # OAM shadow, 128 x 8 bytes
+sg_gNextOamSlot                0x030011EE  data   fusion   # u8
+sg_gBg1XPosition               0x03001228  data   fusion   # u16, subpixels (1/64)
+sg_gBg1YPosition               0x0300122A  data   fusion
+sg_gSamusData                  0x03001244  data   fusion   # struct SamusData
+sg_aria_soma_pages             0x081604A8  data   aria     # 37 graphics pages, stride 0x2004, 4-byte header
+sg_aria_soma_palette           0x082097D8  data   aria     # 16 colours (after the 4-byte header at 0x082097D4)
+sg_aria_anim_stand             0x0822A7B8  data   aria     # Soma animation 0 (standing)
+sg_aria_anim_walk              0x0822A7CC  data   aria     # Soma animation 1 (walking)

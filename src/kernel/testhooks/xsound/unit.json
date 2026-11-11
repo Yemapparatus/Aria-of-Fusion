@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks xsound; tools/spikes/xsound-proto/). Cross-engine sound prototype (docs/design/port-xsound-proto.md): each engine's per-frame soft-reset check reads a command byte at EWRAM 0x0203FF00 and starts a sound of the OTHER game through its own driver (Aria: MPlayStart; Fusion: InitTrack) from a RAM header copy with a rescaled priority. Cannot be combined with front-probe, save-probe, fusion-to-aria, aria-to-fusion, samus-proto or samus-gfx (same patch sites).",
+  "name": "xsound",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

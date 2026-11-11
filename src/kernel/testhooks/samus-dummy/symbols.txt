@@ -1,0 +1,17 @@
+# Aria addresses the samus-dummy test unit uses. VANILLA addresses (the build translates Aria's ROM addresses).
+# Sources: cvaos (src/code_08001194.c names and @brief addresses), the player-init routine 0x0801487C read with
+# objdump, and docs/design/feasibility-character-swap.md.
+sd_create_orig       0x084F10AC  data   aria   # void (*[2])(entity): Soma, Julius create (entry 0 = aria_player_init)
+sd_soma_update       0x0801B0D8  thumb  aria   # Soma's update (vanilla update table 0x084F10B4 entry 0)
+sd_julius_update     0x0801FEF8  thumb  aria   # Julius's update (entry 1)
+sd_room_x            0x08002188  thumb  aria   # GetEntityRoomXPositionInteger(entity)
+sd_room_y            0x080021A8  thumb  aria   # GetEntityRoomYPositionInteger(entity)
+sd_hero              0x02013266  data   aria   # u8: 0 Soma, 1 Julius; 2 = this unit's dummy
+sd_keys_held         0x02000014  data   aria   # u16 held keys (Aria's own copy)
+sd_hp                0x0201327A  data   aria   # u16 current HP (measured: the HUD number)
+sd_tile_attr         0x08001A00  thumb  aria   # cvaos sub_08001A00(room x, room y): the collision attribute byte of that pixel's tile
+sd_bg_scroll         0x0803FBBC  thumb  aria   # cvaos sub_0803FBBC(1, dx 16.16, dy 16.16): scroll BG1 (the room camera)
+sd_entities_scroll   0x08000F60  thumb  aria   # cvaos sub_08000F60(1): move every entity's screen position by that scroll
+sd_room_stream       0x0800D288  thumb  aria   # cvaos sub_0800D288(): stream room tiles after a scroll
+sd_animate           0x0803F17C  thumb  aria   # (entity): the per-frame sprite animation step Soma's update calls at 0x0801CEBA
+sd_player_hurtbox    0x08042584  thumb  aria   # (): writes the player hurtbox rect IWRAM 0x03001A50 (x0,y0,x1,y1) from slot 0's +0x42/+0x46/+0x58 and the box table indexed by +0x73; Soma calls it at 0x0801CEBE

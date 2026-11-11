@@ -1,0 +1,220 @@
+/* TEST ONLY. Soma on the station drawn as himself (docs/design/port-soma-hero.md). Built from soma-gfx (the frame
+ * format, the two 64 x 32 OAM parts) and driven by soma-proto's state (soma.c in this unit), not by Samus's pose.
+ *
+ * Animation numbers are indices into Aria's animation list (vanilla 0x08639660), measured by watching Aria play each
+ * move (tools/spikes/soma-hero/aria_anims.py): 0 stand, 1 walk, 26 walk start, 25 walk stop, 24 turn, 50 jump
+ * take-off, 12 rising, 13 falling, 4 swing, 5 swing recovery, 9 crouch down, 2 crouching, 10 stand up.
+ * An animation is {u16 count, u16 flags} then count x {u8 frame, u8 duration, u16 flags}.
+ *
+ * The starting short sword (tools/spikes/soma-hero/aria_weapon.py): Aria loads a 16 x 4 tile sheet once into OBJ tiles
+ * 0x310-0x37F and draws one OAM entry per swing step with palette row 1. The sheet is the 2 KiB blob at vanilla
+ * 0x081AC550 (blob 4 of report 10's list, after its 4-byte header); its palette is 16 colours at vanilla 0x082098BC.
+ * Columns 0-7 of the sheet are copied here to OBJ tiles 0x18-0x1F, 0x38-0x3F, 0x58-0x5F, 0x78-0x7F (columns 24-31 of
+ * Samus's block). The HUD's energy tiles 0x50-0x57 (columns 16-23) are left alone. */
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef signed short s16;
+typedef int s32;
+
+extern volatile u8 sh_gSamusOnTopOfBackgrounds;
+extern u16 sh_gOamData[];
+extern volatile u8 sh_gNextOamSlot;
+extern volatile u16 sh_gBg1XPosition, sh_gBg1YPosition;
+extern volatile u8 sh_gSamusData[];
+extern const u8 sh_aria_soma_pages[];
+extern const u16 sh_aria_soma_palette[];
+extern const u32 sh_aria_anim_list[];
+extern const u8 sh_aria_sword_sheet[];
+extern const u16 sh_aria_sword_palette[];
+
+/* soma.c's state (0x03006000): on +0, grounded +2, knock +3, vy +0x10, attack +0x1A. */
+#define SOMA ((volatile u8 *)0x03006000)
+#define S_ON (SOMA[0])
+#define S_GROUNDED (SOMA[2])
+#define S_KNOCK (SOMA[3])
+#define S_VX (*(volatile s32 *)(SOMA + 0x0C))
+#define S_VY (*(volatile s32 *)(SOMA + 0x10))
+#define S_ATTACK (SOMA[0x1A])
+#define S_CROUCH (SOMA[0x22])     /* set by soma.c while DOWN is held on the ground */
+
+struct Anim {               /* at 0x03006040, after soma.c's state; same ASSUMED-free range */
+    u8 anim, entry, timer, frame;
+    u8 wasGrounded, lastDir, airTime, crouched;
+    u16 drawn;              /* frames drawn (debug) */
+    u8 lastAnim, pad;
+};
+#define A (*(volatile struct Anim *)0x03006040)
+
+#define POSE (sh_gSamusData[1])
+#define DIR (*(volatile u16 *)(sh_gSamusData + 0x12))
+#define XPOS (*(volatile u16 *)(sh_gSamusData + 0x16))
+#define YPOS (*(volatile u16 *)(sh_gSamusData + 0x18))
+#define INVINC (sh_gSamusData[5])
+#define SOMA_FEET_DROP 15
+#define VRAM_OBJ ((volatile u32 *)0x06010000)
+#define PAL_OBJ ((volatile u16 *)0x05000200)
+
+enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_SWING = 4, AN_SWING_END = 5, AN_CROUCH_DOWN = 9, AN_STAND_UP = 10,
+       AN_RISE = 12, AN_FALL = 13, AN_TURN = 24, AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50 };
+
+static const u8 *anim_ptr(unsigned n)
+{
+    /* In the combined image the list's pointers are already relinked to the Aria half (read at run time:
+     * tools/spikes/soma-hero/aria_anims.py found the entity's pointer 0x08A2A7B8 in the list as stored). */
+    return (const u8 *)sh_aria_anim_list[n];
+}
+
+static unsigned anim_count(unsigned n) { const u8 *a = anim_ptr(n); return a[0] | a[1] << 8; }
+static unsigned anim_done(void) { return A.entry >= anim_count(A.anim); }
+
+static void play(unsigned n)
+{
+    if (A.anim == n)
+        return;
+    A.anim = n;
+    A.entry = 0;
+    A.timer = 0;
+}
+
+/* Choose the animation from Soma's own state. One-shot animations (start, stop, turn, take-off, swing, crouch down,
+ * stand up) run to their end and then hand over; stand and walk loop. */
+static void choose(void)
+{
+    unsigned dir = DIR & 0x30, moving = S_VX != 0 && !S_KNOCK, a = A.anim;
+    int oneshot_running = (a == AN_START || a == AN_STOP || a == AN_TURN || a == AN_TAKEOFF || a == AN_SWING
+                           || a == AN_SWING_END || a == AN_CROUCH_DOWN || a == AN_STAND_UP) && !anim_done();
+    if (S_KNOCK) {
+        play(AN_FALL);                       /* hurt: no hurt animation measured yet; falling pose + blink */
+    } else if (S_ATTACK) {
+        play(AN_SWING);
+    } else if (a == AN_SWING && anim_done()) {
+        play(AN_SWING_END);
+    } else if (!S_GROUNDED) {
+        if (A.wasGrounded && S_VY < 0)
+            play(AN_TAKEOFF);
+        else if (!(a == AN_TAKEOFF && !anim_done()))
+            play(S_VY < 0 ? AN_RISE : AN_FALL);
+    } else if (S_CROUCH) {
+        if (a != AN_CROUCH && a != AN_CROUCH_DOWN)
+            play(AN_CROUCH_DOWN);
+        else if (a == AN_CROUCH_DOWN && anim_done())
+            play(AN_CROUCH);
+    } else if (a == AN_CROUCH || a == AN_CROUCH_DOWN) {
+        play(AN_STAND_UP);
+    } else if (moving && dir != A.lastDir && A.lastDir) {
+        play(AN_TURN);
+    } else if (oneshot_running && a != AN_TAKEOFF && a != AN_SWING) {
+        /* let it finish */
+    } else if (moving) {
+        if (a == AN_TURN || a == AN_WALK)
+            play(AN_WALK);
+        else if (a == AN_START && anim_done())
+            play(AN_WALK);
+        else if (a != AN_START)
+            play(AN_START);
+    } else {
+        if (a == AN_WALK || (a == AN_TURN && !anim_done()))
+            play(AN_STOP);
+        else if (!(a == AN_STOP && !anim_done()))
+            play(AN_STAND);
+    }
+    A.wasGrounded = S_GROUNDED;
+    A.lastDir = dir;
+}
+
+static void step(void)
+{
+    const u8 *p = anim_ptr(A.anim);
+    unsigned n = p[0] | p[1] << 8, e;
+    if (n == 0)
+        return;
+    if (A.entry >= n)
+        A.entry = (A.anim == AN_STAND || A.anim == AN_WALK || A.anim == AN_CROUCH) ? 0 : n;
+    e = A.entry < n ? A.entry : n - 1;
+    A.frame = p[4 + 4 * e];
+    if (A.entry < n && ++A.timer >= p[4 + 4 * e + 1]) {
+        A.timer = 0;
+        A.entry++;
+    }
+}
+
+void shero_transfer(int update_palette)
+{
+    unsigned n = A.frame, r, w, i;
+    const u32 *src = (const u32 *)(sh_aria_soma_pages + (n >> 2) * 0x2004 + 4 + (n & 1) * 0x100 + ((n >> 1) & 1) * 0x1000);
+    (void)update_palette;
+    for (r = 0; r < 8; r++) {
+        unsigned tile = r < 4 ? 32 * r : 8 + 32 * (r - 4);
+        volatile u32 *dst = VRAM_OBJ + tile * 8;
+        const u32 *s = src + r * (0x200 / 4);
+        for (w = 0; w < 0x100 / 4; w++)
+            dst[w] = s[w];
+    }
+    for (r = 0; r < 4; r++) {                  /* sword sheet columns 0-7 -> tiles 0x18 + 32 r */
+        volatile u32 *dst = VRAM_OBJ + (0x18 + 32 * r) * 8;
+        const u32 *s = (const u32 *)(sh_aria_sword_sheet + r * 0x200);
+        for (w = 0; w < 0x100 / 4; w++)
+            dst[w] = s[w];
+    }
+    for (i = 0; i < 16; i++) {
+        PAL_OBJ[i] = sh_aria_soma_palette[i];
+        PAL_OBJ[16 + i] = sh_aria_sword_palette[i];
+    }
+}
+
+/* The sword's OAM per swing frame, measured in Aria facing left (aria_weapon.py): from frame `from` on, tile (in the
+ * Aria sheet: column + 32 * row), shape, size, width, and the offset of its top-left corner from Soma's top part. */
+static const struct { u8 from, tile, shape, size, w; signed char dx, dy; } SWING[] = {
+    {0, 0x00, 0, 1, 16, 42, 11},    /* 0x310 16 x 16 */
+    {1, 0x42, 1, 1, 32, 28, 17},    /* 0x352 32 x 8 */
+    {3, 0x02, 1, 1, 32, -10, 15},   /* 0x312 */
+    {6, 0x22, 1, 1, 32, -15, 17},   /* 0x332 */
+    {12, 0x40, 1, 0, 16, 11, 20},   /* 0x350 16 x 8 */
+    {17, 0x60, 1, 0, 16, 33, 20},   /* 0x370 */
+};
+#define SWING_LEN 24
+
+void shero_draw(void)
+{
+    unsigned slot = sh_gNextOamSlot, prio = sh_gSamusOnTopOfBackgrounds ? 1 : 2, p;
+    int x = (XPOS >> 2) - (sh_gBg1XPosition >> 2) - 32;
+    int y = (YPOS >> 2) - (sh_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP;
+    unsigned left = (DIR & 0x20) != 0, hflip = left ? 1u << 12 : 0;
+    choose();
+    step();
+    A.drawn++;
+    if (slot > 125)
+        return;
+    if (INVINC && (A.drawn & 4))            /* blink while invincible: 4 frames shown, 4 hidden (Fusion's rate not matched) */
+        return;
+    for (p = 0; p < 2; p++) {
+        u16 *o = sh_gOamData + 4 * (slot + p);
+        o[0] = ((y + 32 * p) & 0xFF) | (1u << 14);
+        o[1] = (x & 0x1FF) | hflip | (3u << 14);
+        o[2] = (8 * p) | (prio << 10);
+    }
+    slot += 2;
+    if (S_ATTACK) {
+        /* Swing clock from soma.c's attack counter (24 frames, counting down). */
+        unsigned t = SWING_LEN - S_ATTACK, i, k = 0;
+        if (!S_ATTACK)
+            t = SWING_LEN;
+        if (t < SWING_LEN) {
+            for (i = 0; i < sizeof SWING / sizeof SWING[0]; i++)
+                if (t >= SWING[i].from)
+                    k = i;
+            {
+                int wx = left ? x + SWING[k].dx : x + 64 - SWING[k].dx - SWING[k].w;
+                int wy = y + SWING[k].dy;
+                u16 *o = sh_gOamData + 4 * slot;
+                o[0] = (wy & 0xFF) | (SWING[k].shape << 14);
+                o[1] = (wx & 0x1FF) | hflip | (SWING[k].size << 14);
+                o[2] = (0x18 + SWING[k].tile) | (prio << 10) | (1u << 12);
+                slot++;
+            }
+        }
+    }
+    sh_gNextOamSlot = slot;
+}

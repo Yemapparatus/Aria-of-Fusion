@@ -1,0 +1,16 @@
+# Fusion addresses the soma-moves unit uses. VANILLA addresses. Names from mf (metroidret/mf, MIT), prefixed sm_.
+sm_gSamusData                   0x03001244  data   fusion   # struct SamusData
+sm_gButtonInput                 0x030011E8  data   fusion   # u16 held keys
+sm_gChangedInput                0x030011EC  data   fusion   # u16 newly pressed keys
+sm_gSpriteData                  0x03000140  data   fusion   # struct SpriteData[24], 0x38 each
+sm_ClipdataProcessForSamus      0x08068B1C  thumb  fusion   # (y, x) sub-pixels -> clip type, bit 24 = solid
+sm_ProjecileDealDamage          0x080835F8  thumb  fusion   # (slot, damage) -> isft (mf's spelling)
+sm_SamusUpdate                  0x080063F8  thumb  fusion   # vanilla targets of the pointer table words
+sm_SamusSetPose                 0x08008FA0  thumb  fusion
+sm_SamusUpdateVelocityPosition  0x08009D78  thumb  fusion
+sm_SamusCheckCollisions         0x0800A054  thumb  fusion
+sm_SamusUpdateDrawDistance      0x0800C174  thumb  fusion   # SamusUpdateDrawDistanceAndStandingStatus
+sm_BgClipCheckProjectileHitHatch 0x0806CB44 thumb  fusion   # (x block, y block) -> a closed hatch there starts opening
+sm_gHatchData                   0x03004DEC  data   fusion   # struct HatchData[6], 4 bytes each (read by the spike only)
+sm_gEquipment                   0x03001310  data   fusion   # struct Equipment; +0 currentEnergy
+sm_ClipdataCheckCurrentAffectingAtPosition 0x08068E70 thumb fusion   # (y, x) -> high short = movement clip (1 elevator down, 2 up); mf brief "68e70"

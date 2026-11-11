@@ -1,0 +1,14 @@
+{
+  "patches": [
+    {
+      "name": "test-samus-gfx-aria-softresetcheck",
+      "engine": "aria",
+      "at": "0x08000950",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sgfx_aria_softreset_hook",
+      "guard": {"len": 8, "sha1": "5ba5543930b0b7cf9f7802bf75d06c801616b0b6"},
+      "why": "TEST ONLY: SoftResetCheck runs once per frame from AgbMain, after the previous frame's VBlank transfers; r3 is dead at its entry and at 0x08000958 (as testhooks/front-probe)."
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks soma-proto; tools/spikes/soma-proto/). SP-07: a reduced Soma replaces Samus's per-frame update in Fusion while the flag byte at IWRAM 0x03006000 is non-zero; with it clear, Samus is vanilla. Points five words of Fusion's Samus function-pointer table (vanilla 0x0828FD00-0x0828FD18) at soma.c. docs/design/port-soma-proto.md.",
+  "name": "soma-proto",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks samus-moves; tools/spikes/samus-moves/). Copy of samus-proto extended with her projectiles (Fusion's ProjectileUpdate and drawing inside the same IWRAM swap). Design and results: docs/design/port-samus-moves.md. Cannot be combined with samus-proto, front-probe or other units that patch Aria 0x08000950.",
+  "name": "samus-moves",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

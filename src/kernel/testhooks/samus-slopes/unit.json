@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks samus-slopes; tools/spikes/samus-slopes/). Copy of samus-proto with Aria-exact ground: SamusCheckCollisionAtPosition and ClipdataProcessForSamus are replaced by the bridge of tools/spikes/samus-collision/aria_clip.c, reading Aria's cells through Aria's own sub_08001A00. Design and results: docs/design/port-samus-slopes.md. Cannot be combined with samus-proto, front-probe or other units that patch Aria 0x08000950.",
+  "name": "samus-slopes",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

@@ -1,0 +1,15 @@
+# Fusion addresses the Soma prototype uses. VANILLA addresses. Names from mf (metroidret/mf, MIT), prefixed sp_.
+sp_gSamusData                   0x03001244  data   fusion   # struct SamusData
+sp_gButtonInput                 0x030011E8  data   fusion   # u16 held keys
+sp_gChangedInput                0x030011EC  data   fusion   # u16 newly pressed keys
+sp_gSpriteData                  0x03000140  data   fusion   # struct SpriteData[24], 0x38 each
+sp_ClipdataProcessForSamus      0x08068B1C  thumb  fusion   # (y, x) sub-pixels -> clip type, bit 24 = solid
+sp_ProjecileDealDamage          0x080835F8  thumb  fusion   # (slot, damage) -> isft (mf's spelling)
+sp_SamusUpdate                  0x080063F8  thumb  fusion   # vanilla targets of the pointer table words
+sp_SamusSetPose                 0x08008FA0  thumb  fusion
+sp_SamusUpdateVelocityPosition  0x08009D78  thumb  fusion
+sp_SamusCheckCollisions         0x0800A054  thumb  fusion
+sp_SamusUpdateDrawDistance      0x0800C174  thumb  fusion   # SamusUpdateDrawDistanceAndStandingStatus
+sp_BgClipCheckProjectileHitHatch 0x0806CB44 thumb  fusion   # (x block, y block) -> a closed hatch there starts opening
+sp_gHatchData                   0x03004DEC  data   fusion   # struct HatchData[6], 4 bytes each (read by the spike only)
+sp_gEquipment                   0x03001310  data   fusion   # struct Equipment; +0 currentEnergy

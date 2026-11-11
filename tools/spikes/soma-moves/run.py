@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""soma-moves spike (copy of the SP-07 driver): drive the soma-moves test unit in mGBA (tools/sram_trace.py tracer) and log what Soma does.
+
+    python3 tools/spikes/soma-moves/run.py build      # image under build/soma-moves/img (test unit soma-moves)
+    python3 tools/spikes/soma-moves/run.py SCRIPT     # one session (< 60 s); SCRIPT is one of SCRIPTS below
+
+Writes build/soma-moves/<script>.json (per-frame rows) and screenshots. Positions are Samus's sub-pixels (4 per px).
+"""
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import sram_trace as T  # noqa: E402
+
+OUT = os.path.join(ROOT, "build", "soma-moves")
+ARRIVAL = os.environ.get("SOMA_ARRIVAL", "md-docking-hall")   # a crossings/fusion.json arrival name
+IMG = os.path.join(OUT, "img-" + ARRIVAL, "combined.gba")
+F_MODE, F_AREA, F_ROOM = 0x03000BDE, 0x0300002C, 0x0300002D
+SD = 0x03001244            # gSamusData
+X, Y, POSE, INV, DIR = SD + 0x16, SD + 0x18, SD + 1, SD + 5, SD + 0x12
+ENERGY = 0x03001310        # gEquipment.currentEnergy
+FLAG = 0x03006000          # soma-moves switch and state (soma.c struct SomaState)
+WATCH = [(X, 16), (Y, 16), (POSE, 8), (INV, 8), (ENERGY, 16), (F_ROOM, 8), (F_MODE, 16),
+         (FLAG + 2, 8), (FLAG + 0x19, 8), (FLAG + 0x1B, 8), (FLAG + 0x18, 8), (SD + 0x26, 16),
+         (FLAG + 0x23, 8), (FLAG + 0x26, 8), (FLAG + 0x27, 8), (FLAG + 0x28, 8),
+         (SD + 0x14, 16), (F_AREA, 8), (SD + 0x10, 16), (FLAG + 0x29, 8), (SD + 0x1C, 16), (0x03000BE0, 8)]
+NAMES = ["x", "y", "pose", "inv", "energy", "room", "mode", "grounded", "hurts", "hits", "lastreq", "ddtop",
+         "move", "ride", "rides", "ceil", "ecd", "area", "dir", "ridepose", "yvel", "submode"]
+
+
+def build(arrival=ARRIVAL):
+    subprocess.check_call([sys.executable, os.path.join(ROOT, "tools", "build_combined.py"), "--out-dir",
+                           os.path.join(OUT, "img-" + arrival), "--test-hooks", "soma-moves",
+                           "--cold-boot-arrival", "fusion:" + arrival], stdout=subprocess.DEVNULL)
+
+
+def run_keys(t, plan, log):
+    """plan: list of (keys, frames)."""
+    for keys, n in plan:
+        if keys.startswith("tps "):         # test teleport onto sprite slot N, offset dx sub-pixels
+            _, slot, dx = keys.split()
+            b = 0x03000140 + int(slot) * 0x38
+            t.write(X, 16, t.read(b + 4, 16) + int(dx))
+            t.write(Y, 16, t.read(b + 2, 16) - 1)
+            keys = "none"
+        if keys.startswith("spr "):         # test: move sprite slot N to the hero's position + dx (sprite comes to him)
+            _, slot, dx = keys.split()
+            b = 0x03000140 + int(slot) * 0x38
+            t.write(b + 4, 16, t.read(X, 16) + int(dx))
+            t.write(b + 2, 16, t.read(Y, 16) + 1)
+            keys = "none"
+        if keys.startswith("hp "):          # test: set sprite slot N's health
+            _, slot, v = keys.split()
+            t.write(0x03000140 + int(slot) * 0x38 + 0x14, 16, int(v))
+            keys = "none"
+        if keys.startswith("dir "):         # face a direction without moving: one frame of the key while crouched
+            keys = "none"
+        if keys.startswith("tp "):          # test teleport: write Samus's position (Soma re-seeds from it)
+            _, x, y = keys.split()
+            t.write(X, 16, int(x))
+            t.write(Y, 16, int(y))
+            keys = "none"
+        t.keys(keys)
+        rows, _ = t.frames(n, WATCH)
+        for r in rows:
+            log.append(dict(zip(NAMES, r["v"]), f=r["frame"], k=keys))
+
+
+def summary(log, frm=0, to=None):
+    seg = log[frm:to]
+    xs = [r["x"] for r in seg]
+    ys = [r["y"] for r in seg]
+    return {"frames": len(seg), "x": [xs[0], xs[-1], min(xs), max(xs)], "y": [ys[0], ys[-1], min(ys), max(ys)],
+            "rooms": sorted(set(r["room"] for r in seg)), "energy": [seg[0]["energy"], seg[-1]["energy"]],
+            "hurts": seg[-1]["hurts"], "hits": seg[-1]["hits"]}
+
+
+def census(t):
+    """Live sprites: slot, id, pose, y, x, health, hitbox (top, bottom, left, right), properties."""
+    import struct
+    m = t.mem(0x03000140, 24 * 0x38)
+    out = []
+    for i in range(24):
+        b = m[i * 0x38:(i + 1) * 0x38]
+        st, y, x = struct.unpack_from("<HHH", b, 0)
+        if st & 1:
+            out.append({"slot": i, "id": b[0x1D], "pose": b[0x24], "y": y, "x": x,
+                        "hp": struct.unpack_from("<H", b, 0x14)[0], "box": struct.unpack_from("<hhhh", b, 0x0A),
+                        "props": b[0x34]})
+    return out
+
+
+def session(name, plan, soma=True, shots=()):
+    t = T.Tracer(IMG, os.path.join(OUT, "tmp"), timeout=58)
+    log = []
+    try:
+        t.cmd("reset")
+        rows, met = t.frames(900, [(F_MODE, 16)], (F_MODE, 16, "==", 1))
+        t.run(30)   # let the door fade finish
+        start = {"frame": t.frame(), "area": t.read(F_AREA, 8), "room": t.read(F_ROOM, 8),
+                 "mode": t.read(F_MODE, 16), "x": t.read(X, 16), "y": t.read(Y, 16)}
+        start["sprites"] = census(t)
+        if soma:
+            t.write(FLAG, 8, 1)
+            t.write(FLAG + 0x22, 8, int(os.environ.get("SOMA_ABIL", "7")))
+        for i, (keys, n) in enumerate(plan):
+            run_keys(t, [(keys, n)], log)
+            if i in shots:
+                t.shot(os.path.join(OUT, "%s-%s-%d.png" % (name, ARRIVAL, i)))
+        t.shot(os.path.join(OUT, "%s-%s-end.png" % (name, ARRIVAL)))
+        end_sprites = census(t)
+        end_sprites.append({"hatches": list(t.mem(0x03004DEC, 24))})
+    finally:
+        t.close()
+    res = {"end_sprites": end_sprites, "start": start, "summary": summary(log), "log": log}
+    tag = "-off" if not soma else ""
+    with open(os.path.join(OUT, "%s-%s%s.json" % (name, ARRIVAL, tag)), "w") as f:
+        json.dump(res, f)
+    return res
+
+
+SCRIPTS = {
+    # Walk left (the Docking Hall entry faces left), stand, jump in place, walk right, jump while walking.
+    "walk": [("none", 60), ("LEFT", 120), ("none", 30), ("A", 40), ("none", 30), ("RIGHT", 90), ("RIGHT+A", 40),
+             ("RIGHT", 60), ("LEFT", 60), ("LEFT+A", 50), ("none", 20)],
+    "wall": [("none", 40), ("LEFT", 400), ("LEFT+A", 3), ("LEFT", 60), ("LEFT+A", 3), ("LEFT", 60), ("none", 30)],
+    "hatch": [("none", 40), ("LEFT", 400), ("none", 10), ("B", 4), ("none", 40), ("LEFT", 100), ("none", 6)],
+    "hatchback": [("none", 40), ("LEFT", 3), ("none", 10), ("B", 4), ("none", 60), ("LEFT", 200), ("none", 6)],
+    "hatchctl": [("none", 40), ("LEFT", 3), ("none", 10), ("none", 4), ("none", 60), ("LEFT", 200), ("none", 6)],
+    "enemy": [("none", 40), ("LEFT", 3), ("none", 10), ("B", 4), ("none", 60), ("LEFT", 140), ("tp 300 575", 1),
+              ("none", 30), ("RIGHT", 40), ("none", 100), ("B", 2), ("none", 30), ("B", 2), ("none", 30), ("B", 2),
+              ("none", 30), ("B", 2), ("none", 30), ("B", 2), ("none", 30)],
+    "enemy2": [("none", 40), ("LEFT", 3), ("none", 10), ("B", 4), ("none", 60), ("LEFT", 140), ("tps 1 0", 1),
+               ("none", 120), ("tps 1 -60", 1), ("RIGHT", 2), ("B", 2), ("none", 20), ("tps 1 -60", 1), ("RIGHT", 2),
+               ("B", 2), ("none", 20), ("tps 1 -60", 1), ("RIGHT", 2), ("B", 2), ("none", 20), ("tps 1 -60", 1),
+               ("RIGHT", 2), ("B", 2), ("none", 40)],
+    "enemy3": [("none", 40), ("LEFT", 3), ("none", 10), ("B", 4), ("none", 60), ("LEFT", 120), ("none", 10),
+               ("spr 1 40", 1), ("none", 150), ("spr 1 -100", 1), ("LEFT", 2), ("B", 2), ("none", 20),
+               ("spr 1 -100", 1), ("B", 2), ("none", 20), ("spr 1 -100", 1), ("B", 2), ("none", 40)],
+    "melee": [("none", 40), ("LEFT", 3), ("none", 10), ("B", 4), ("none", 60), ("LEFT", 120), ("none", 10)]
+             + [("spr 1 -100", 1), ("B", 2), ("none", 20)] * 3 + [("hp 1 2", 1), ("spr 1 -100", 1), ("B", 2),
+                                                                 ("none", 60)],
+    "ceiling": [("none", 40), ("A", 50), ("none", 10), ("RIGHT", 20), ("RIGHT+A", 50), ("RIGHT", 60), ("RIGHT+A", 50),
+                ("RIGHT", 60), ("RIGHT+A", 50), ("none", 10)],
+    "savepad": [("none", 40), ("RIGHT", 40), ("none", 40), ("RIGHT", 30), ("none", 40), ("RIGHT", 30), ("none", 300)],
+    "look": [("none", 40), ("RIGHT", 200), ("none", 20)],
+    # soma-moves scripts. Docking Hall entry faces left.
+    "crouch": [("none", 40), ("DOWN", 30), ("DOWN+LEFT", 30), ("none", 30)],
+    "slide": [("none", 40), ("DOWN", 4), ("DOWN+A", 2), ("DOWN", 30), ("none", 30)],
+    "backdash": [("none", 40), ("LEFT", 60), ("RIGHT", 1), ("none", 5), ("L", 2), ("none", 40)],
+    "jump1": [("none", 40), ("LEFT", 120), ("none", 10), ("A", 70), ("none", 20)],
+    "djump": [("none", 40), ("LEFT", 120), ("none", 10), ("A", 20), ("none", 1), ("A", 60), ("none", 30)],
+    "djapex": [("none", 40), ("LEFT", 120), ("none", 10), ("A", 1), ("A", 27), ("none", 1), ("A", 60), ("none", 30)],
+    "noabil": [("none", 40), ("L", 2), ("none", 20), ("DOWN", 4), ("DOWN+A", 2), ("DOWN", 20), ("none", 10),
+               ("A", 20), ("none", 1), ("A", 60), ("none", 20)],
+    # A one-block passage arrival: walk in, then slide-chain (DOWN+A presses) along it.
+    "passage": [("none", 20), ("DOWN", 2)] + [("DOWN+A", 2), ("DOWN", 16)] * 14 + [("none", 20)],
+    "passwalk": [("none", 20), ("RIGHT", 200), ("LEFT", 200)],
+    "savejump": [("none", 40), ("RIGHT", 60), ("none", 20), ("A", 10), ("RIGHT+A", 3), ("A", 5), ("none", 10), ("A", 30), ("none", 500)],
+    "savedo": [("none", 40), ("RIGHT", 60), ("none", 20), ("A", 10), ("RIGHT+A", 3), ("A", 5), ("none", 10), ("A", 30),
+               ("none", 120), ("A", 2), ("none", 300), ("A", 2), ("none", 200), ("LEFT", 40)],
+    "djelev": [("none", 260), ("RIGHT", 2), ("none", 30), ("RIGHT", int(os.environ.get("SOMA_WALK", "80"))), ("none", 10), ("A", 70), ("none", 30), ("A", 28), ("none", 1), ("A", 70),
+               ("none", 30)],
+    "elevup": [("none", 260), ("RIGHT", 2), ("none", 30), ("RIGHT", 10), ("LEFT", 10), ("none", 20), ("UP", 2), ("none", 1000)],
+    "elevdown": [("none", 60), ("DOWN", 2), ("none", 400)],
+    "samus": [
+("none", 60), ("LEFT", 120), ("none", 30), ("A", 40), ("none", 30), ("RIGHT", 90)],
+}
+
+
+def main(argv):
+    if argv[1:2] == ["build"]:
+        build(*argv[2:3])
+        return 0
+    name = argv[1]
+    plan = SCRIPTS[name]
+    res = session(name, plan, soma=(name != "samus" and not os.environ.get("SOMA_OFF")), shots=range(len(plan)))
+    print(json.dumps({"start": res["start"], "summary": res["summary"], "end_sprites": res["end_sprites"]}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

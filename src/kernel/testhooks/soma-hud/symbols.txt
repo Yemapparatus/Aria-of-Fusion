@@ -1,0 +1,14 @@
+# Fusion addresses the Soma HUD prototype uses. VANILLA addresses. Names from mf (metroidret/mf, MIT), prefixed sh_.
+sh_HudDrawOam                   0x080719F8  thumb  fusion   # writes OAM slots 0-3 (or 0-4) for the HUD
+sh_HudDrawEnergy                0x08071C4C  thumb  fusion
+sh_HudDrawMissiles              0x0807223C  thumb  fusion   # (u8 skipUpdatingNumber)
+sh_HudDrawPowerBombs            0x08072434  thumb  fusion   # (u8 skipUpdatingNumber)
+sh_HudUpdateGfx                 0x0807262C  thumb  fusion
+sh_sEnergyDigitsGfx             0x083E7F1C  data   fusion   # u8[]: one 8x8 4bpp tile (32 bytes) per digit 0-9
+sh_sAmmoDigitsGfx               0x083E7A9C  data   fusion   # u8[]: 4-pixel-wide digits, 32 bytes each, 10 = blank
+sh_gEnergyDigits                0x030008C7  data   fusion   # struct Digits {ones, tens, hundreds, thousands}
+sh_gMaxEnergyDigits             0x030008CB  data   fusion
+sh_gMissileDigits               0x030008CF  data   fusion
+sh_gOamData                     0x03000DE8  data   fusion   # OAM buffer, 4 halfwords per slot
+sh_gNextOamSlot                 0x030011EE  data   fusion   # u8
+sh_gFrameCounter8Bit            0x03000BE5  data   fusion   # u8

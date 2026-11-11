@@ -1,0 +1,45 @@
+{
+  "patches": [
+    {
+      "name": "test-samus-proto-aria-softresetcheck",
+      "engine": "aria",
+      "at": "0x08000950",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sproto_aria_softreset_hook",
+      "guard": {
+        "len": 8,
+        "sha1": "5ba5543930b0b7cf9f7802bf75d06c801616b0b6"
+      },
+      "why": "TEST ONLY: SoftResetCheck runs once per frame from AgbMain; r3 is dead at its entry and at 0x08000958. Same site and displaced instructions as front-probe."
+    },
+    {
+      "name": "test-samus-proto-fusion-soundplay",
+      "engine": "fusion",
+      "at": "0x0800270C",
+      "kind": "asm",
+      "code": [
+        "bx lr"
+      ],
+      "guard": {
+        "len": 8,
+        "sha1": "4bf748dc160693a182e193c7d8bac0f7596d050b"
+      },
+      "why": "TEST ONLY: SoundPlay (mf src/audio_wrappers.c) returns at once. Fusion's sound state is not swapped in (its track data is zero inside Aria), and InitTrack on zeroed tracks reset the machine (measured: Aria's frame counter back to 0 five frames into a run, the first footstep). The samus-proto image never runs Fusion as an engine, so the stub is unconditional."
+    },
+    {
+      "name": "test-samus-proto-fusion-soundstop",
+      "engine": "fusion",
+      "at": "0x08002738",
+      "kind": "asm",
+      "code": [
+        "bx lr"
+      ],
+      "guard": {
+        "len": 8,
+        "sha1": "f266132ec7a3649ca600125138333d586c50fdf1"
+      },
+      "why": "TEST ONLY: SoundStop returns at once. Fusion's sound state is not swapped in (its track data is zero inside Aria), and InitTrack on zeroed tracks reset the machine (measured: Aria's frame counter back to 0 five frames into a run, the first footstep). The samus-proto image never runs Fusion as an engine, so the stub is unconditional."
+    }
+  ]
+}

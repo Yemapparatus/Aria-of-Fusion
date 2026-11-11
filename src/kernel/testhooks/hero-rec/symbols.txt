@@ -1,0 +1,7 @@
+# Engine addresses the hero-record serializers use. VANILLA addresses (Aria's are translated by the build). Sources:
+# mf (Fusion names), front-probe's symbols.txt (Aria's SoftResetCheck literal and resume point).
+hr_gMainGameMode               0x03000BDE  data   fusion   # s16
+hr_gDisableSoftReset           0x03000025  data   fusion
+hr_gButtonInput                0x030011E8  data   fusion
+hr_aria_ewram_data_ptr         0x084F0B14  data   aria     # ROM word holding the EWRAM base; SoftResetCheck's literal
+hr_aria_softresetcheck_resume  0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions

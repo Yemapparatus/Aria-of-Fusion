@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks soma-hero; tools/spikes/soma-hero/). Soma on the station drawn as himself: soma-proto's movement (flag byte IWRAM 0x03006000) plus soma-gfx's renderer, with the animation chosen from Soma's own state and the short sword drawn in the swing. SamusDraw and TransferSamusGraphics are replaced whole, so Soma is drawn even with the flag clear. docs/design/port-soma-hero.md. Cannot be combined with soma-proto or soma-gfx.",
+  "name": "soma-hero",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}
