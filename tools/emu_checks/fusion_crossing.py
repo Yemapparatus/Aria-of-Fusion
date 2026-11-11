@@ -67,10 +67,16 @@ def fusion_crossings():
     return arr, ex, links
 
 
-def expected_arrival(a):
+def expected_arrival(a, base=None):
     """Where Fusion's RoomReset places Samus for the arrival door (tools/fusion_doors.py), and the facing
-    fusion_arrival_pose gives her (from the sign of the door's xExit)."""
-    dr = fusion_doors.doors(verify_roms.verified_rom("fusion"), a["area"])[a["door"]]
+    fusion_arrival_pose gives her (from the sign of the door's xExit). base: the Fusion base whose door table is read
+    (None = vanilla)."""
+    if base in (None, "vanilla"):
+        rom = verify_roms.verified_rom("fusion")
+    else:
+        import fusion_base
+        rom = fusion_base.rom(base)
+    dr = fusion_doors.doors(rom, a["area"])[a["door"]]
     return {"room_of_door": dr["room"], "x": dr["arrive_xy"][0], "y": dr["arrive_xy"][1],
             "dir": KEY_LEFT if dr["exit"][0] < 0 else KEY_RIGHT, "door_type": dr["type"]}
 
@@ -98,7 +104,7 @@ def black(path, from_row=0):
     return not any(px[from_row * w * 3:])
 
 
-def observe_arrival(r, outdir, tag, start, a, key, cold_boot=False):
+def observe_arrival(r, outdir, tag, start, a, key, cold_boot=False, base=None, expect=None):
     """From the current frame, hold `key` and step one frame at a time until the hero moves (or a limit).
 
     start is the frame boundary that counts as "kernel entry" (0 for a cold boot; the boundary before the hand-over
@@ -110,8 +116,12 @@ def observe_arrival(r, outdir, tag, start, a, key, cold_boot=False):
     hardware shows the BIOS logo there instead). mGBA then also shows row SYNC_LINE alone white on frames 2 and 3
     of a power-on (measured; DISPCNT reads 0 at the end of those frames, and the same arrival entered by a hand-over
     shows no such row, fusion-f2f-handover). So for a cold boot, frames 1-3 are judged below row SYNC_LINE and the
-    rows ignored are reported; every other frame, and every frame after a hand-over, is judged in full."""
-    exp = expected_arrival(a)
+    rows ignored are reported; every other frame, and every frame after a hand-over, is judged in full.
+
+    base: the Fusion base of the image (its door table gives the expected position). expect: values that replace
+    the record's own expectations for the state Samus is placed with (e.g. {"event": 0, "security": 1} on MARS,
+    whose fresh game does not take the record's vanilla story fields)."""
+    exp = expected_arrival(a, base)
     res = {"expected": exp, "key_held": key}
     problems = []
     r.keys(key)
@@ -164,9 +174,11 @@ def observe_arrival(r, outdir, tag, start, a, key, cold_boot=False):
     if not placed:
         problems.append("never reached the arrival room's fade-in")
     else:
-        for k, want in (("area", a["area"]), ("room", a["room"]), ("door", a["door"]), ("x", exp["x"]),
-                        ("y", exp["y"]), ("pose", SPOSE_STANDING), ("dir", exp["dir"]), ("event", a["event"]),
-                        ("security", a["security"])):
+        wants = dict((("area", a["area"]), ("room", a["room"]), ("door", a["door"]), ("x", exp["x"]),
+                      ("y", exp["y"]), ("pose", SPOSE_STANDING), ("dir", exp["dir"]), ("event", a["event"]),
+                      ("security", a["security"])))
+        wants.update(expect or {})
+        for k, want in wants.items():
             if placed[k] != want:
                 problems.append("%s is %r, expected %r" % (k, placed[k], want))
     if exp["room_of_door"] != a["room"]:

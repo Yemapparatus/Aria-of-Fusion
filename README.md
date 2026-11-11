@@ -22,7 +22,7 @@ The bootstrap phase (research, feasibility studies with adversarial reviews, arc
 done, and the core of milestone M1 exists: **a real crossing between the two games, with progress kept on both
 sides.** Most of the game is still design.
 
-What works today (all verified by running `make test` on the lead's machine, about 150 s, mGBA only):
+What works today (all verified by running `make test` on the lead's machine, about 190 s, mGBA only):
 
 - `make combined` builds `build/combined.gba`, a 32 MiB image: Fusion at 0x08000000, Aria relocated by 0x00800000 to
   0x08800000 using fusecv's relink pointer list (included in `third_party/fusecv-relink/` with fusecv's permission),
@@ -42,10 +42,12 @@ What works today (all verified by running `make test` on the lead's machine, abo
   to expect: the top of `docs/design/m1-crossing-prototype.md`.
 - Outside the demo, power-on with no keys starts Fusion and holding **SELECT** starts Aria (a developer boot switch,
   not the design).
-- 35 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
+- **A variant on open-world Fusion (MARS).** `make demo-mars` builds the same image on MARS's 0.14.1 base patch,
+  read at build time from a local download (`MARS_BASE_PATCH`; never committed) and checked by hash. The crossing,
+  its timing, the saved progress and the save-chip proofs all hold on it. The image built on unmodified Fusion stays
+  the default and is unchanged. See `docs/design/m1-mars-base.md`.
+- 42 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
   gate image that follows an 11-room scripted route frame for frame like vanilla Aria.
-- `tools/bps.py` applies MARS's base patch to Fusion; a scout (`tools/spikes/mars-base/`) shows it fits and leaves
-  five of the six Fusion sites the crossing patches untouched. The combined image is not built on MARS yet.
 
 What does **not** exist yet:
 
@@ -58,8 +60,10 @@ What does **not** exist yet:
 - Only the one linked pair of exits exists. In Fusion only area-connection doors (tubes and passages) can be exits.
 - The crossing changes hero (castle Soma, station Samus), the temporary step the lead approved. Room state is not
   kept across a crossing (enemies respawn), as after loading a save.
-- No Samus in Aria, no Soma in Fusion, no swap, no randomizer or generator. MARS is not applied; the prototype runs
-  on unmodified Fusion.
+- **The station is not open yet, on either base.** On unmodified Fusion the story locks it. On MARS, the base
+  patch's default start has no Morph Ball or Bombs, which the way on from the tube room needs; opening it takes
+  per-seed data, which the build cannot write yet (the MARS patcher's dependencies are not approved for download).
+- No Samus in Aria, no Soma in Fusion, no swap, no randomizer or generator.
 - The relocation is checked only along the 11-room route (no combat, souls, bosses, cutscenes, saves or endings).
 - Nothing has been run on real hardware, a real BIOS or a flashcart, and nobody has listened to the sound across a
   crossing. The emulator-only assumptions are listed in `docs/design/m1-crossing-prototype.md` and
@@ -82,6 +86,8 @@ castle, Samus on the station) and on to Samus in the castle, Soma on the station
 - **Python 3** (standard library only; 3.12 is what has been run).
 - **The Arm GNU toolchain** (`arm-none-eabi-*`), by default in `.tools/arm-gnu-toolchain-14.3.rel1/bin` (14.3.rel1 is
   what has been run).
+- **Optionally, MARS's 0.14.1 base patch** (`m4rs.bps`, from the MARS release archive) for the open-world Fusion
+  variant; set `MARS_BASE_PATCH` to it. Everything else works without it.
 - **A headless mGBA runner** (`aos-runner` 1.1.0, from the lead's diamondsoul project) for `make test`.
 - **A host C compiler and the libmgba SDK beside the runner** for the save-chip tracer that some checks use
   (`tools/sram_trace.c`, built into `build/` on first use).
@@ -114,11 +120,12 @@ the repository root. Details: `tools/README.md`.
 | `make aria-reloc` | Relocates Aria by `ARIA_DELTA`; writes `build/aria/aria-relocated.bin` and the poisoned gate image `build/aria/aria-reloc-gate.gba`. |
 | `make combined` (default) | `aria-reloc`, then builds the kernel and the hook units, applies their guarded patches and writes `build/combined.gba` and `build/combined.json`. Variables `UNITS`, `OUT`, `ARRIVAL` and `TESTHOOKS` build variants (see the `Makefile`). |
 | `make demo` | Writes `build/demo/aria-of-fusion-demo.gba`: the combined image that powers on in Sector 1's west tube room. |
+| `make demo-mars` | The same on MARS's base patch: `build/demo/aria-of-fusion-demo-mars.gba`. Needs the local MARS patch (`MARS_BASE_PATCH`). `make combined BASE=mars` builds any variant on it. |
 | `make crossings` | Validates `crossings/` and prints the arrival ids and links. |
 | `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
-| `make test-unit` | 80 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
-| `make test-emu` | Rebuilds `combined`, then runs the 35 emulator checks found in `tools/emu_checks/` (`CHECKS="name ..."` runs some). |
+| `make test-unit` | 86 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
+| `make test-emu` | Rebuilds `combined`, then runs the 42 emulator checks found in `tools/emu_checks/` (the seven `mars-*` checks are skipped if the MARS patch is absent) (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 
 Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla Aria address into the combined image;

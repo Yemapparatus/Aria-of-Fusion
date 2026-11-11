@@ -26,6 +26,22 @@
       "game_code": "A2CE"
     }
   },
+  "fusion_bases": {
+    "comment": "The Fusion ROM the combined image is built on (tools/fusion_base.py, docs/design/m1-mars-base.md). 'vanilla' is the verified ROM of games.fusion. Any other base is that ROM with a patch applied at build time: the patch is read from the configured local file (config key named here, never committed), must have file_sha1, and the result must have result_sha1 and result_size. family selects code paths in the hook units (the defines are passed to every unit); guards and symbols for a base are data in the units' patches.json ('bases', 'guards') and symbols.txt ('base=NAME'). A later MARS release is a new entry here plus its guards and symbols.",
+    "default": "vanilla",
+    "bases": {
+      "vanilla": {"family": "vanilla", "comment": "Metroid Fusion (USA, Australia) as dumped (games.fusion.rom_sha1)."},
+      "mars": {
+        "family": "mars",
+        "comment": "MARS (Metroid Advance Randomizer System, GPL-3.0) release 0.14.1 base patch m4rs.bps, from the release archive Randomizer.Patches.zip; source mars-fusion-asm commit 32a9896. Applied as is, without per-seed data (mars-patcher), so the base patch's own defaults hold. MARS addresses are valid in this base only.",
+        "release": "0.14.1",
+        "patch": {"format": "bps", "config_key": "MARS_BASE_PATCH",
+                  "file_sha1": "ad9eb9b271d1481d5b1b4634cdcb733ffd6d6601",
+                  "result_sha1": "78707cc14d4a0b6137f4013c4618a9df4ec6d072", "result_size": 8388608},
+        "defines": {"AOF_FUSION_MARS": 1}
+      }
+    }
+  },
   "ARIA_DELTA": "0x00800000",
   "new_code_base": "0x09000000",
   "regions": [

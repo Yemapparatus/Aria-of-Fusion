@@ -317,6 +317,12 @@ The exit side changes little: before calling `kernel_handover`, write Fusion's s
 
 ## 10. MARS later (re-pointing)
 
+*Built on 2026-11-11: the image can now be built on MARS's base patch (`--fusion-base mars`, `make demo-mars`). What
+was decided for every site and symbol, how a MARS arrival, exit, save and resume work, and the checks:
+`m1-mars-base.md`. This section is kept as the plan it was; in the build the keep-door patch is vanilla-only, the
+placement moved to a new MARS-only patch at 0x08064E38, and the arrival record's event and security fields do not
+apply on MARS.*
+
 What changes if MARS is applied in place. INFERRED from reading `ref/mars-fusion-asm`; not built.
 
 - **Shared site: 0x08064B84.** MARS `start-location.s` replaces `strb r0,[r5]` (`gLastDoorUsed = 0`) with a `nop`. Our

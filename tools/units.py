@@ -6,9 +6,14 @@ A unit is a folder with a unit.json:
 Its sources are every .c, .s and .S file under the folder, except inside sub-folders that hold their own unit.json
 (those are separate units). Next to unit.json:
     symbols.txt    engine addresses the unit may name (VANILLA addresses; Aria's are translated):
-                       name  address  kind  [engine]   [# comment]     kind: thumb | arm | data
+                       name  address  kind  [engine]  [base=NAME[,NAME]]   [# comment]   kind: thumb | arm | data
                    `engine` defaults to the unit's engine (the kernel unit, engine null, must give it).
                    thumb symbols get bit 0 set, so C long calls and `bx` enter Thumb state.
+                   `base=` limits a line to the named Fusion bases (layout.json "fusion_bases"; tools/fusion_base.py):
+                   the symbol exists only when the image is built on one of them, so code that needs it fails to
+                   link on any other base. A name may appear once per base (e.g. a routine at another address, or
+                   one that a base no longer has). An address on a base= line other than vanilla may be valid in
+                   that base only ("MARS address").
     patches.json   guarded patch sites (tools/patchspec.py)
 
 Build rules (all units):
@@ -93,11 +98,17 @@ def discover(L):
     return units
 
 
-def parse_symbols(path, default_engine, L):
-    """symbols.txt -> {name: {"value", "vanilla", "kind", "engine"}}; values translated for the combined image."""
+def parse_symbols(path, default_engine, L, base=None):
+    """symbols.txt -> {name: {"value", "vanilla", "kind", "engine"}}; values translated for the combined image.
+
+    base: the Fusion base the image is built on (default: layout.json's default). Lines with base=... for other
+    bases are skipped."""
+    import fusion_base
     syms = {}
     if not path:
         return syms
+    known_bases = fusion_base.names(L)
+    base = base or fusion_base.default(L)
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             line = line.split("#", 1)[0].strip()
@@ -105,10 +116,21 @@ def parse_symbols(path, default_engine, L):
                 continue
             parts = line.split()
             where = "%s:%d" % (os.path.relpath(path, projconfig.ROOT), n)
+            only = None
+            if parts and parts[-1].startswith("base="):
+                only = [b for b in parts.pop()[5:].split(",") if b]
+                unknown = [b for b in only if b not in known_bases]
+                if not only or unknown:
+                    raise UnitError("%s: base= names unknown Fusion bases %r (have %s)"
+                                    % (where, unknown or only, ", ".join(known_bases)))
             if len(parts) not in (3, 4):
-                raise UnitError("%s: expected 'name address kind [engine]'" % where)
+                raise UnitError("%s: expected 'name address kind [engine] [base=NAME]'" % where)
             name, addr, kind = parts[:3]
             engine = parts[3] if len(parts) == 4 else default_engine
+            if only is not None and base not in only:
+                if not SYM_RE.match(name):
+                    raise UnitError("%s: bad symbol name %r" % (where, name))
+                continue
             if not SYM_RE.match(name):
                 raise UnitError("%s: bad symbol name %r" % (where, name))
             if kind not in KINDS:
@@ -205,8 +227,10 @@ ASSERT(SIZEOF(.linker_made) == 0, "unit %(name)s: needs a PLT or GOT (position-i
 """
 
 
-def build(unit, base, limit, cfg, L, defines, include_dirs, extra_sources, extra_symbols, outdir):
+def build(unit, base, limit, cfg, L, defines, include_dirs, extra_sources, extra_symbols, outdir, fusion_base=None):
     """Compile and link `unit` at `base` (must end by `limit`). Returns a dict with bin, elf, size, globals.
+
+    fusion_base: the Fusion base of the image (selects base= lines of symbols.txt; default layout.json's default).
 
     extra_symbols: {name: (address, kind)} visible to the link in addition to symbols.txt (the kernel's exports).
     Returns "globals" as {name: (address, kind)} and "engine_symbols" as parse_symbols() gives them.
@@ -232,7 +256,7 @@ def build(unit, base, limit, cfg, L, defines, include_dirs, extra_sources, extra
         if r.returncode:
             raise UnitError("unit %s: %s failed:\n%s" % (unit.name, os.path.basename(src), r.stderr.strip()))
         objs.append(obj)
-    syms = parse_symbols(unit.file("symbols.txt"), unit.engine, L)
+    syms = parse_symbols(unit.file("symbols.txt"), unit.engine, L, fusion_base)
     values = {k: (v["addr"], v["kind"]) for k, v in syms.items()}
     for k, v in extra_symbols.items():
         if k in values and values[k] != v:

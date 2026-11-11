@@ -5,8 +5,8 @@
     {"name": "area", "type": "u8", "comment": "gCurrentArea of the arrival room (0 Main Deck, 1-6 Sectors)"},
     {"name": "room", "type": "u8", "comment": "room number in that area; must equal the door's source room"},
     {"name": "door", "type": "u8", "comment": "door the player enters through (becomes gLastDoorUsed); Samus is placed at its exit offset by Fusion's own room load"},
-    {"name": "event", "type": "u8", "comment": "gEventCounter to start from (story state); 0 = new game. Used only when the arrival starts a fresh game (no valid live copy); a resumed arrival keeps the story state of the live copy"},
-    {"name": "security", "type": "u8", "comment": "Samus's hatch security level (gEquipment.securityHatchLevel): 0-4, or 255 = none (a vanilla new game's value: no lockable hatch opens). Used only for a fresh game, like event"}
+    {"name": "event", "type": "u8", "comment": "gEventCounter to start from (story state); 0 = new game. Used only when the arrival starts a fresh game (no valid live copy); a resumed arrival keeps the story state of the live copy. Vanilla base only: on the MARS base a fresh arrival takes MARS's own new-game state (event 0, MARS's null event) and this field is not used (docs/design/m1-mars-base.md)"},
+    {"name": "security", "type": "u8", "comment": "Samus's hatch security level (gEquipment.securityHatchLevel): 0-4, or 255 = none (a vanilla new game's value: no lockable hatch opens). Used only for a fresh game, like event. Vanilla base only: MARS keeps the security levels as a bit mask from its starting items, and a fresh MARS arrival keeps that (docs/design/m1-mars-base.md)"}
   ],
   "exit_fields": [
     {"name": "area", "type": "u8", "comment": "area of the exit door"},

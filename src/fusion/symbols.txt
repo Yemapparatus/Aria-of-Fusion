@@ -9,26 +9,30 @@ fusion_roomreset_after_door   0x08064B88  thumb  # RoomReset, first instruction 
 fusion_area_conn_body         0x08069384  thumb  # ConnectionCheckAreaConnection, after its 8-byte prologue
 fusion_ingame_case0           0x0800DD68  thumb  # InGameHandler, case 0 (InitAndLoadGenerics path); jump-table entry 0x0800DD4C
 fusion_roomreset_loading      0x08064D58  thumb  # RoomReset, gIsLoadingFile != 0: Main Deck room 0 special case, then return
-fusion_roomreset_door_tail    0x08064E28  thumb  # RoomReset, gIsLoadingFile == 0: camera reset, Samus placed at the door (needs r2 = 0, r4 = door)
+fusion_roomreset_door_tail    0x08064E28  thumb  # RoomReset, gIsLoadingFile == 0: camera reset, Samus placed at the door (needs r2 = 0, r4 = door). MARS: the same bytes up to 0x08064E37, then MARS's start-location code (patch fusion-mars-exit-pos)
+fusion_roomreset_exitpos_done 0x08064E5C  thumb  base=mars  # RoomReset door tail after the exit position (vanilla 0x08064E38-0x08064E5B; MARS branches here from 0x08064E3E). Bytes equal in both bases
 fusion_spriteload_body        0x0800F6BC  thumb  # SpriteLoadAllData, after its first 8 bytes
 fusion_checkload_body         0x0808066C  thumb  # Sram_CheckLoadSaveFile, after its first 8 bytes
 #
 # ---- Engine functions called from the unit (all Thumb; C calls them through a register: -mlong-calls) ----
-Sram_InitSaveFile             0x080803E4  thumb  # new-file state: event 0, area/room/door 0, timer, map buffers, minimap
+Sram_InitSaveFile             0x080803E4  thumb  # new-file state: event 0, area/room/door 0, timer, map buffers, minimap. MARS: rewritten in place as NewGameInit (MARS's starting items, security bits and StartingLocation; same call)
 SetLanguage                   0x080A13D0  thumb  # title step 0: gLanguage = English (USA build)
 ColorFadingStart              0x0806E108  thumb  # (u8 type)
 ColorEffectCopyPalramToEwramPal2And1 0x0806CF0C thumb
 FadeAllSounds                 0x080027E8  thumb  # (u16 timer)
 CheckPlayNewMusicTrack        0x080034F4  thumb  # starts gMusicInfo.musicTrackOnTransition (literal 0x030019D0 gMusicInfo; +0x22) (stage 3)
-PlayRoomMusicTrack            0x080715AC  thumb  # (u8 area, u8 room); literal 0x03004DE8 (gCurrentMusicTrack), bl CheckSetNewMusicTrack 0x08003498 (stage 3)
+PlayRoomMusicTrack            0x080715AC  thumb  # (u8 area, u8 room); literal 0x03004DE8 (gCurrentMusicTrack), bl CheckSetNewMusicTrack 0x08003498 (stage 3). MARS: rewritten in place as SetRoomMusic (area, room), same meaning
 # Save code (mf asm/disasm_0x0807e678.s, src/sram_misc.c, src/sram/sram.c; prologues read by objdump, shared-save stage)
 SramWriteUnchecked            0x08004BF0  thumb  # (src, dst, size): byte copy whose loop runs from a stack copy; Fusion's chip reader
 SramCheck                     0x08004CC4  thumb  # (src, dst, size): compare, loop on the stack; returns 0 or the first differing dst
 SramWrite_WorldData           0x0807FEA4  thumb  # world data (maps etc.) -> EWRAM main copy of gMostRecentSaveFile + 0x300 (Sram_QuickSave stage 1)
 SramWrite_ToEwram             0x0807F450  thumb  # Samus, equipment, events, timer, music, magic, checksum -> EWRAM main copy (stage 1)
-Sram_BackupCurrentFile_Unused 0x0807FB48  thumb  # DMA EWRAM main -> EWRAM backup, then WriteMostRecentFileBackupToSram 0x08000D34 (no caller in vanilla)
+Sram_BackupCurrentFile_Unused 0x0807FB48  thumb  base=vanilla  # DMA EWRAM main -> EWRAM backup, then WriteMostRecentFileBackupToSram 0x08000D34 (no caller in vanilla). MARS reuses this address for the opposite copy (Sram_RestoreBackupSaveFileAfterReload): not named on MARS
+WriteMostRecentFileBackupToSram 0x08000D34 thumb base=mars  # (mf src/sram_misc.c) SramWrite(EWRAM backup of gMostRecentSaveFile -> its SRAM backup slot, 0x1200); bytes equal in both bases
 unk_7fdb0                     0x0807FDB0  thumb  # (u8 backup): 0 if that EWRAM copy of gMostRecentSaveFile passes checksum and magic
 Sram_CheckLoadSaveFile        0x08080664  thumb  # file select "start file": new game (Sram_InitSaveFile) or load (SramLoad_CurrentSave)
+# MARS addresses (valid in the MARS 0.14.1 base only; ref/mars-fusion-asm @ 32a9896, read by disassembly of the patched ROM)
+mars_SetSamusExitPos          0x0808E6D4  thumb  base=mars  # MARS src/randomizer/start-location.s SetSamusExitPos (r4 = door, r5 = gSamusData); the bl target at 0x08064E3A
 #
 # ---- Engine ROM data (read only) ----
 sSaveDataEwramPointers        0x0858225C  data   # void *[3]: EWRAM main copies 0x02038200 + 0x2400 f (literal of Sram_QuickSave 0x0807F440)
@@ -65,6 +69,8 @@ gUnk_3000be3                  0x03000BE3  data   # 0 = next room load is the fir
 gButtonInput                  0x030011E8  data
 gButtonInputCopy              0x030011EA  data
 gChangedInput                 0x030011EC  data
+gSamusData                    0x03001244  data   base=mars  # struct SamusData (mf include/structs/samus.h)
+gSamusData_position           0x0300125A  data   base=mars  # gSamusData + 0x16, s16 xPosition, s16 yPosition (sub-pixels)
 gSamusData_pose               0x03001245  data   # gSamusData (0x03001244) + 0x01, u8 pose
 gSamusData_direction          0x03001256  data   # gSamusData + 0x12, u16 KEY_LEFT / KEY_RIGHT
 gSamusData_velocity           0x0300125E  data   # gSamusData + 0x1A, s16 xVelocity, s16 yVelocity
@@ -82,3 +88,4 @@ fusion_xing_keep_door         0x020334F4  data   # u8: 1 = the next new-game roo
 fusion_xing_arrival           0x020334F5  data   # u8: local index of the arrival being set up (for fusion_arrival_pose)
 fusion_xing_resume            0x020334F6  data   # u8: 1 = a resumed arrival's room load; RoomReset places Samus at the door (one-shot)
 fusion_xing_loading_fix       0x020334F7  data   # u8: 1 = SpriteLoadAllData sets gIsLoadingFile back to 1 (one-shot, resumed arrival)
+fusion_xing_place             0x020334F8  data   base=mars  # u8 (MARS base): 1 = fresh arrival, 2 = resumed arrival: the next exit-position step places Samus at the door (one-shot)

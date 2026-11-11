@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Report the build environment: Python, the Arm toolchain, the headless runner, the relink list, and the
-optional armips and Node.  Usage: python3 tools/check_env.py
+optional MARS base patch, armips and Node.  Usage: python3 tools/check_env.py
 
 Exit status 1 if anything required is missing. Required: Python >= 3.8, arm-none-eabi-{as,ld,objcopy,gcc},
 GBA_RUNNER (for `make test`), ARIA_RELINK_DATA (for `make combined`). ROMs are checked by `make verify-roms`.
@@ -68,6 +68,18 @@ def main():
     else:
         row("ARIA_RELINK_DATA", "MISSING", "%s (set ARIA_RELINK_DATA; needed by make combined)" % (relink or "unset"))
         problems.append("ARIA_RELINK_DATA")
+
+    # Optional: the MARS base patch (only the Fusion base "mars" needs it; vanilla builds and their checks do not).
+    import fusion_base
+    mp = projconfig.path(cfg, "MARS_BASE_PATCH")
+    ok, msg = fusion_base.status("mars", cfg)
+    if ok:
+        row("MARS_BASE_PATCH", "ok", "%s (SHA-1 and patched ROM match layout.json; make demo-mars, mars-* checks)"
+            % os.path.relpath(mp, projconfig.ROOT))
+    else:
+        row("MARS_BASE_PATCH", "optional", "%s: %s" % (os.path.relpath(mp, projconfig.ROOT) if mp else "unset",
+                                                       "missing" if not (mp and os.path.isfile(mp)) else msg))
+        print("%-22s %-8s %s" % ("", "", "without it: make demo-mars stops, the mars-* checks are skipped"))
 
     for key, args in (("ARMIPS", []), ("NODE", ["--version"])):
         p = projconfig.path(cfg, key)

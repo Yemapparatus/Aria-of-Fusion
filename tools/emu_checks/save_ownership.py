@@ -148,10 +148,13 @@ def session(img, info, chip, drive, out, tag, ends_in_fusion=False):
     return rep
 
 
-def save_ownership():
-    out = C.out_dir("save-ownership")
-    demo, dinfo = C.build_variant("save-demo", units="all", cold_boot_arrival="fusion:s1-west-tube")
-    hook, hinfo = C.build_variant("save-hooks", units="none", test_hooks="fusion-to-aria,aria-to-fusion")
+def save_ownership(check="save-ownership", base=None):
+    """base: the Fusion base of both images (None = the default, vanilla; m1-mars-base.md runs it on mars)."""
+    out = C.out_dir(check)
+    sfx, opts = C.base_suffix(base), C.base_opts(base)
+    demo, dinfo = C.build_variant("save-demo" + sfx, units="all", cold_boot_arrival="fusion:s1-west-tube", **opts)
+    hook, hinfo = C.build_variant("save-hooks" + sfx, units="none", test_hooks="fusion-to-aria,aria-to-fusion",
+                                  **opts)
     res = {}
     for tag, chip in (("linked-00", bytes(T.SRAM_SIZE)), ("linked-ff", b"\xff" * T.SRAM_SIZE),
                       ("linked-pattern", T.pattern(11))):

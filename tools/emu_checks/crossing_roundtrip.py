@@ -367,9 +367,10 @@ def arrive_cold(rig, src_dst, arrival, key):
     return {"response_frame": s["frame"], "io_at_response": {k: "0x%04X" % io[k] for k in COMPARED_IO}}, []
 
 
-def reference_io(img_arrival, src_dst, arrival, key, out):
+def reference_io(img_arrival, src_dst, arrival, key, out, base=None):
     """Readable registers at the response frame of a power-on arrival into `arrival` (a session of its own)."""
-    img, _ = C.build_variant("xing-ref-" + src_dst, units="all", cold_boot_arrival=img_arrival)
+    img, _ = C.build_variant("xing-ref-" + src_dst + C.base_suffix(base), units="all", cold_boot_arrival=img_arrival,
+                             **C.base_opts(base))
     rig = Rig(img, out, "ref-" + src_dst)
     try:
         res, problems = arrive_cold(rig, src_dst, arrival, key)
@@ -385,7 +386,8 @@ def io_diff(a, b):
 
 # ---------------------------------------------------------------- the round trips
 
-def roundtrip(check, start):
+def roundtrip(check, start, base=None):
+    """base: the Fusion base of every image (None = the default, vanilla; m1-mars-base.md runs it on mars)."""
     out = C.out_dir(check)
     fa, aa, problems = lead_pair()
     res = {"start": start, "cycles": CYCLES}
@@ -393,16 +395,17 @@ def roundtrip(check, start):
         return False, {"problems": problems}
     a_room, room_0313 = A.image_room(aa["room"]), A.image_room(ROOM_0313)
     refs = {}
-    refs["fusion"], p = reference_io(DEMO_ARRIVAL, "fusion", fa, "RIGHT", out)
+    refs["fusion"], p = reference_io(DEMO_ARRIVAL, "fusion", fa, "RIGHT", out, base)
     problems += ["reference fusion: " + x for x in p]
-    refs["aria"], p = reference_io("aria:" + ARIA_HALL, "aria", aa, "LEFT", out)
+    refs["aria"], p = reference_io("aria:" + ARIA_HALL, "aria", aa, "LEFT", out, base)
     problems += ["reference aria: " + x for x in p]
     res["reference_power_on_arrivals"] = refs
     if problems:
         res["problems"] = problems
         return False, res
-    img, _ = C.build_variant("xing-start-" + start, units="all",
-                             cold_boot_arrival=DEMO_ARRIVAL if start == "fusion" else "aria:" + ARIA_HALL)
+    img, _ = C.build_variant("xing-start-" + start + C.base_suffix(base), units="all",
+                             cold_boot_arrival=DEMO_ARRIVAL if start == "fusion" else "aria:" + ARIA_HALL,
+                             **C.base_opts(base))
     rig = Rig(img, out, "x")
     with open(img, "rb") as f:
         res["image_sha1"] = hashlib.sha1(f.read()).hexdigest()
@@ -551,12 +554,13 @@ def stand_still_then_respond(rig, engine, key):
     return res, problems
 
 
-def held_keys():
-    out = C.out_dir("crossing-held-keys")
+def held_keys(check="crossing-held-keys", base=None):
+    out = C.out_dir(check)
     fa, aa, problems = lead_pair()
     if problems:
         return False, {"problems": problems}
-    img, _ = C.build_variant("xing-start-fusion", units="all", cold_boot_arrival=DEMO_ARRIVAL)
+    img, _ = C.build_variant("xing-start-fusion" + C.base_suffix(base), units="all", cold_boot_arrival=DEMO_ARRIVAL,
+                             **C.base_opts(base))
     rig = Rig(img, out, "k")
     res = {}
     try:

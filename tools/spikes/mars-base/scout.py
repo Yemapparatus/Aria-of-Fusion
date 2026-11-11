@@ -86,9 +86,15 @@ def main():
             if engine != "fusion":
                 continue
             at = int(p["at"], 0) - BASE
-            n = int(p["guard"]["len"])
+            g = p.get("guard") or (p.get("guards") or {}).get("mars")
+            n = int(g["len"])
+            gm = (p.get("guards") or {}).get("mars")
             sites.append({"unit": unit, "name": p["name"], "at": p["at"], "guard_len": n,
-                          "guard_matches_vanilla": hashlib.sha1(vanilla[at:at + n]).hexdigest() == p["guard"]["sha1"],
+                          "bases": p.get("bases") or "all",
+                          "guard_matches_vanilla": ("guard" in p and hashlib.sha1(vanilla[at:at + n]).hexdigest()
+                                                    == p["guard"]["sha1"]),
+                          "mars_guard_matches_mars": (None if gm is None else
+                                                      hashlib.sha1(mars[at:at + n]).hexdigest() == gm["sha1"]),
                           "unchanged_by_mars": vanilla[at:at + n] == mars[at:at + n],
                           "bytes_changed": sum(1 for i in range(n) if vanilla[at + i] != mars[at + i])})
 
@@ -133,12 +139,60 @@ def main():
           % (res["vanilla_used_end"], res["mars_used_end"], res["mars_free_at_end"]))
     print("patch sites:")
     for s in sites:
-        print("  %-28s %s len %-2d %s" % (s["name"], s["at"], s["guard_len"],
-              "unchanged" if s["unchanged_by_mars"] else "CHANGED by MARS (%d bytes)" % s["bytes_changed"]))
+        print("  %-28s %s len %-2d %-26s bases %s" % (s["name"], s["at"], s["guard_len"],
+              "unchanged" if s["unchanged_by_mars"] else "CHANGED by MARS (%d bytes)" % s["bytes_changed"],
+              s["bases"]))
     moved = [s for s in symbols if not s["first_32_bytes_unchanged_by_mars"]]
     print("symbols: %d checked, %d differ in their first 32 bytes:" % (len(symbols), len(moved)))
     for s in moved:
         print("  %-36s %s %s (%s)" % (s["name"], s["at"], s["kind"], s["unit"]))
+    functions(vanilla, mars, sites, symbols, out_dir)
+
+
+def functions(vanilla, mars, sites, symbols, out_dir):
+    """Whole-function view (added for docs/design/m1-mars-base.md): for every Fusion code address we patch or name,
+    the vanilla function that contains it (extents from the function starts in ref/mars-fusion-asm/mf_u.sym, the
+    next start ends a function) and how many of its bytes MARS changes. Writes build/mars-base/functions.json."""
+    import re
+    sym = os.path.join(ROOT, "ref", "mars-fusion-asm", "mf_u.sym")
+    if not os.path.isfile(sym):
+        print("functions: %s not found, skipped" % os.path.relpath(sym, ROOT))
+        return
+    starts = []
+    with open(sym, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.match(r"^([0-9A-Fa-f]{8}) (\S+)", line)
+            if m and not m.group(2).startswith(".") and 0x08000000 <= int(m.group(1), 16) < 0x080A8000:
+                starts.append((int(m.group(1), 16), m.group(2)))
+    starts.sort()
+
+    def containing(a):
+        lo = [x for x in starts if x[0] <= a]
+        if not lo:
+            return None
+        s0 = lo[-1]
+        hi = [x[0] for x in starts if x[0] > s0[0]]
+        return s0[0], (hi[0] if hi else s0[0] + 4), s0[1]
+
+    rows = []
+    for what, a in ([("site " + s["name"], int(s["at"], 16)) for s in sites]
+                    + [("symbol " + s["name"], int(s["at"], 16)) for s in symbols if s["kind"] != "data"]):
+        c = containing(a & ~1)
+        if not c:
+            continue
+        lo, hi, name = c
+        changed = [o for o in range(lo - BASE, hi - BASE) if vanilla[o] != mars[o]]
+        rows.append({"what": what, "at": "0x%08X" % a, "function": name, "range": ["0x%08X" % lo, "0x%08X" % hi],
+                     "bytes_changed_by_mars": len(changed),
+                     "first_change": "0x%08X" % (BASE + changed[0]) if changed else None})
+    with open(os.path.join(out_dir, "functions.json"), "w") as f:
+        json.dump(rows, f, indent=1)
+    print("functions containing our sites and code symbols that MARS changes (mf_u.sym extents):")
+    for r in rows:
+        if r["bytes_changed_by_mars"]:
+            print("  %-40s %s in %s %s-%s: %d bytes, first %s" % (r["what"], r["at"], r["function"], r["range"][0],
+                                                                 r["range"][1], r["bytes_changed_by_mars"],
+                                                                 r["first_change"]))
 
 
 if __name__ == "__main__":

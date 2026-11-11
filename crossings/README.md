@@ -79,6 +79,8 @@ An arrival record says **where** the hero arrives: area, room and door (Fusion);
 facing and the current sector/room bytes (Aria). It does not say **who** arrives: when the hero left that engine before in the
 current adventure, the engine resumes from its live copy on the save chip (everything its own save file holds), and
 only the position comes from the record; on the first arrival of an adventure (after every power-on) the engine starts
-its new game, and the record's story fields (Fusion's event and hatch security level) apply. Design and results:
+its new game, and the record's story fields (Fusion's event and hatch security level) apply. On the MARS base
+(`--fusion-base mars`) they do not: a fresh Fusion arrival takes MARS's own new-game state, whose security levels are
+a bit mask and whose event 0 means "no event" (`docs/design/m1-mars-base.md` section 6). Design and results:
 `docs/design/m1-shared-save.md` section 16; checks `crossing-progress` and `crossing-native-save`. A new arrival
 record therefore needs no save data, and a link can be changed without touching the save layout.

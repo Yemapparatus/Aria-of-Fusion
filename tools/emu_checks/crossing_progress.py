@@ -62,6 +62,16 @@ FILE_A_MAIN, FILE_B_MAIN, FILE_LEN = 0x0200, 0x2600, 0x1200
 DEMO_ARRIVAL = R.DEMO_ARRIVAL
 A_SECTOR_TABLE_LIT = 0x08001990      # VANILLA literal holding Aria's sector table address (save_survival)
 A_ROOM_REQ = (0x020003F8, 0x020003FC, 0x02000400)
+# Samus's missiles in a fresh game, per Fusion base: vanilla's new game gives 10; MARS's base patch without seed data
+# gives its StartingItems default, 0 (ref/mars-fusion-asm src/nonlinear/common.s; docs/design/m1-mars-base.md).
+FRESH_MISSILES = {"vanilla": 10, "mars": 0}
+# State the MARS base keeps that vanilla's save layout holds differently (docs/design/m1-mars-base.md section 5):
+# MARS replaces the per-area lists of collected tanks with one bit array of every minor location, saved whole
+# (ref/mars-fusion-asm src/optimization/item-check.s: TanksCollected 0x02037200, SaveData_Size - 0xF80 bytes).
+# Its own progress (major locations, story flags, X barriers, eye doors) lives in the 12 bytes from 0x030006AE that
+# vanilla saves as sprite globals (MiscProgress, inc/structs.inc), already in fusion_save.SAVE_STATE.
+EXTRA_SAVE_STATE = {"vanilla": (), "mars": (("MARS minor locations collected", 0x02037200, 0x280),)}
+_RUN = {"extra": ()}
 
 
 def bmp_black(path):
@@ -127,7 +137,7 @@ class Capture:
             if self.trig is None and s["f_exit"]:
                 self.trig = s["frame"]
             elif self.trig is not None and self.before is None:
-                self.before = {"frame": s["frame"], "state": FS.snapshot(t), "sample": FS.sample(t)}
+                self.before = {"frame": s["frame"], "state": FS.snapshot(t, _RUN["extra"]), "sample": FS.sample(t)}
             # Aria: its start-up has replaced the old RAM (game mode leaves 4) and the arrival has been set up on the
             # first main-loop pass (game mode 4 again; aria_save.wait_resumed)
             if self.ho and self.after is None:
@@ -144,7 +154,7 @@ class Capture:
             if self.taken and self.after is None and s["f_mode"] == FS.IN_GAME \
                     and s["f_sub1"] == FS.SUB_DOOR_TRANSITION and (s["f_area"], s["f_room"]) == self.tube[:2] \
                     and s["f_exit"] == 0:
-                self.after = {"frame": s["frame"], "state": FS.snapshot(t), "sample": FS.sample(t)}
+                self.after = {"frame": s["frame"], "state": FS.snapshot(t, _RUN["extra"]), "sample": FS.sample(t)}
 
 
 def crossing(rig, key, src, arrival, name, problems, after_trigger=None):
@@ -165,8 +175,13 @@ def crossing(rig, key, src, arrival, name, problems, after_trigger=None):
     return x, cap
 
 
-def fusion_poke(t, c):
-    """Distinctive Samus state for cycle c, different every cycle, in fields Fusion's save holds."""
+def fusion_poke(t, c, base=None):
+    """Distinctive Samus state for cycle c, different every cycle, in fields Fusion's save holds. On the MARS base
+    also MARS's own progress: major locations and story flags (MiscProgress +8, +0xC) and a minor-location bit."""
+    if base == "mars":
+        t.write(0x030006B4, 32, 0x00010001 << c)          # MiscProgress major locations
+        t.write(0x030006B8, 16, 0x0100 | c)               # MiscProgress story flags
+        t.write(0x02037200 + 8 * c, 32, 0x80000001 | (c << 8))   # a minor location collected
     v = {"max_energy": 99 + 100 * c, "energy": 99 + 100 * c - 11 * c, "max_missiles": 10 + 10 * c,
          "missiles": 3 + 10 * c, "max_power_bombs": c + 2, "power_bombs": c, "beams": (1 << c) - 1,
          "map_word": 0x00F0F00F ^ (c * 0x01010101)}
@@ -302,17 +317,21 @@ def directory(S, t):
     return S.parse_directory(t.sram())[0]
 
 
-def crossing_progress():
-    out = C.out_dir("crossing-progress")
+def crossing_progress(check="crossing-progress", base=None):
+    """base: the Fusion base of every image (None = the default, vanilla; m1-mars-base.md runs it on mars)."""
+    out = C.out_dir(check)
     X = Chain(out)
     S, P = X.S, X.problems
     fa, aa, lp = R.lead_pair()
     if lp:
         return False, {"problems": lp}
     room_0323, room_0313 = A.image_room(aa["room"]), A.image_room(R.ROOM_0313)
-    plain, pinfo = C.build_variant("progress-plain", units="all")
-    demo, dinfo = C.build_variant("xing-start-fusion", units="all", cold_boot_arrival=DEMO_ARRIVAL)
-    res = {"save_layer": [pinfo["save_layer"], dinfo["save_layer"]]}
+    sfx, opts = C.base_suffix(base), C.base_opts(base)
+    fresh_missiles = FRESH_MISSILES[base or "vanilla"]
+    _RUN["extra"] = EXTRA_SAVE_STATE[base or "vanilla"]
+    plain, pinfo = C.build_variant("progress-plain" + sfx, units="all", **opts)
+    demo, dinfo = C.build_variant("xing-start-fusion" + sfx, units="all", cold_boot_arrival=DEMO_ARRIVAL, **opts)
+    res = {"save_layer": [pinfo["save_layer"], dinfo["save_layer"]], "fusion_base": base or "vanilla"}
     with open(demo, "rb") as f:
         res["image_sha1"] = hashlib.sha1(f.read()).hexdigest()
 
@@ -353,7 +372,7 @@ def crossing_progress():
                 t.run(40)
                 t.keys("none")
             if c <= CYCLES:
-                cy["fusion_poked"] = fusion_poke(t, c)
+                cy["fusion_poked"] = fusion_poke(t, c, base)
             t.run(2)
             # Fusion -> Aria
             x, cap = crossing(rig, "LEFT" + lr, "fusion", aa, "c%d-F2A" % c, P)
@@ -418,6 +437,13 @@ def crossing_progress():
                 P.append("cycle %d: Samus not placed at the arrival door: %r" % (c, arr["sample"]))
             if arr["sample"]["energy"] != cy["fusion_poked"]["energy"]:
                 P.append("cycle %d: Samus's poked energy not there after the return (%r)" % (c, arr["sample"]))
+            if base == "mars":
+                got = {"major": t.read(0x030006B4), "story": t.read(0x030006B8, 16),
+                       "minor": t.read(0x02037200 + 8 * c)}
+                cy["mars_progress_after_return"] = {k: "0x%08X" % v for k, v in got.items()}
+                if got != {"major": (0x00010001 << c) & 0xFFFFFFFF, "story": 0x0100 | c,
+                           "minor": 0x80000001 | (c << 8)}:
+                    P.append("cycle %d: MARS's poked progress not there after the return (%r)" % (c, got))
             dr = cy["directory_in_station"]
             if not (dr and dr["active"] == 0 and dr["live"] == [3, 0]):
                 P.append("cycle %d: directory in the station %r, expected file 0 live 3" % (c, dr))
@@ -470,7 +496,8 @@ def crossing_progress():
     p["committed_rows_changed"] = rows_changed(chip0, chip_p, committed)
     res["P"] = p
     sm = p["samus"]
-    if not (p["fade_in_frame"] and (sm["energy"], sm["max_energy"], sm["event"], sm["missiles"]) == (99, 99, 0, 10)):
+    if not (p["fade_in_frame"]
+            and (sm["energy"], sm["max_energy"], sm["event"], sm["missiles"]) == (99, 99, 0, fresh_missiles)):
         P.append("P: Samus is not fresh after a power cycle: %r" % sm)
     if not (p["directory"] and p["directory"]["active"] == 0 and p["directory"]["live"] == [0, 0]):
         P.append("P: the cold boot did not reset the directory: %r" % p["directory"])

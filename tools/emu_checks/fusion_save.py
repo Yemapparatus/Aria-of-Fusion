@@ -121,8 +121,9 @@ def read_region(t, addr, n):
     return bytes(t.read(addr + i, 8) for i in range(n))
 
 
-def snapshot(t):
-    regs = SAVE_STATE + world_regions(t)
+def snapshot(t, extra=()):
+    """extra: more (name, address, length) regions, e.g. the MARS base's own saved state (mars_base.MARS_SAVE_STATE)."""
+    regs = SAVE_STATE + list(extra) + world_regions(t)
     return {"%s@0x%08X" % (nm, a): read_region(t, a, n).hex() for nm, a, n in regs}
 
 

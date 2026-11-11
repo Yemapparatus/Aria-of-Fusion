@@ -1,0 +1,395 @@
+# M1 on MARS: the combined image built on MARS's base patch
+
+Status (2026-11-11, overnight, no lead available): the combined image can now be built on **MARS's 0.14.1 base
+patch** as a variant beside the vanilla-based image. On it the lead's crossing (Sector 1 west tube to the Dance Hall's
+edge and back), saved progress on both sides and the save-chip proofs all hold, measured by the same checks the
+vanilla-based image passes. The vanilla-based image is byte-identical to what it was (`make demo`: SHA-1
+`0a3bcf9f90bbd1a6b9a4b486013200bdd582354a`, unchanged).
+
+**What does not hold:** with the base patch's own defaults (no per-seed data), the station is not open from the tube
+room. Samus reaches one further room (room 20) and back; the way on is closed by bomb blocks and a morph-ball passage,
+and MARS's default start has neither Morph Ball nor Bombs. The goal "walk on into two further rooms" is **not met**
+(section 9). MARS's openness comes from its seed data (starting items and location, shuffled items), which needs the
+per-seed patcher (section 11).
+
+All addresses are **vanilla** Fusion (USA, `AMTE`) addresses unless marked **MARS address** (valid in the MARS-patched
+Fusion only). Claims are tagged **VERIFIED** (measured or read in this session; the method is named), **INFERRED** or
+**ASSUMED**. Everything measured here ran in mGBA 0.10.5 with its HLE BIOS (the headless runner or the save-chip
+tracer). **Nothing has run on hardware.**
+
+Sources read: `ref/mars-fusion-asm` at commit 32a9896 (the source of exactly this release; GPL-3.0), its `mf_u.sym`,
+`ref/mars-patcher-py` (GPL-3.0), the mf decomp (MIT). No line of MARS was copied into this project: our code calls
+MARS's routines by address and re-states vanilla's own door formula from the vanilla disassembly.
+
+## 1. What exists now
+
+| Piece | Where |
+|---|---|
+| The base table: vanilla (default) and mars, with the patch's config key and hashes | `layout.json` "fusion_bases" |
+| Base loader: applies the patch with `tools/bps.py`, checks both SHA-1s, explains what is missing | `tools/fusion_base.py` (`list`, `check`, `write`) |
+| Build option | `tools/build_combined.py --fusion-base mars`, `make combined BASE=mars` |
+| Per-base guards and patch selection | `tools/patchspec.py` ("bases", "guards"; `check` covers every available base) |
+| Per-base engine symbols | `tools/units.py` (`base=NAME` on a `symbols.txt` line) |
+| MARS code paths in the Fusion unit | `src/fusion/crossing.c`, `src/fusion/hooks.s` (`AOF_FUSION_MARS`), one new patch in `src/fusion/patches.json` |
+| The MARS demo | `make demo-mars` writes `build/demo/aria-of-fusion-demo-mars.gba` |
+| Checks | `tools/emu_checks/mars_base.py`: `mars-build`, `mars-arrival`, `mars-roundtrip`, `mars-held-keys`, `mars-progress`, `mars-ownership`, `mars-station` |
+| Deliberate breakage for checks | `AOF_TEST_MUTATE` (`tools/emu_checks/_common.py`, section 8) |
+| Evidence | `tools/spikes/mars-base/scout.py` (now also a whole-function view, `build/mars-base/functions.json`) |
+| Configuration | `MARS_BASE_PATCH` (`config.example.env`), reported as optional by `make check-env` |
+
+## 2. How the base is chosen and guarded
+
+- **Choice.** `--fusion-base vanilla|mars` (default vanilla; `layout.json` "fusion_bases".default). Emulator checks
+  pass `fusion_base=` to `_common.build_variant()`, which names their images with a `-mars` suffix, so vanilla images
+  and results are never mixed with MARS ones.
+- **The patch is never committed.** It is read at build time from the file named by `MARS_BASE_PATCH` (default
+  `ref/mars-release-0.14.1/extracted/bin/m4rs.bps`, the git-ignored download). `tools/fusion_base.py` refuses it
+  unless its SHA-1 is `ad9eb9b2...6601`, applies it to the verified Fusion ROM with `tools/bps.py` (which checks the
+  three CRC32s), and refuses the result unless it is 8,388,608 bytes with SHA-1 `78707cc1...d072` (both recorded in
+  `layout.json`). Applying takes about 0.1 s, so nothing is cached. VERIFIED (`python3 tools/fusion_base.py list`).
+- **Missing patch.** The vanilla build and all its checks work as before; `make demo-mars` and `make combined
+  BASE=mars` stop with one sentence that names the key and the path; the `mars-*` checks print `SKIP` with that
+  reason and do not fail `make test`; `make check-env` lists the key as optional. VERIFIED (run with
+  `MARS_BASE_PATCH=build/nope.bps`). A file that is there but is not the recorded patch (another release, a damaged
+  download) is not "missing": the build stops naming both SHA-1s, and every `mars-*` check FAILs with that reason
+  instead of skipping, so a wrong download cannot make the MARS checks vanish from `make test`. VERIFIED (verifier,
+  with the first 1000 bytes of the patch as `MARS_BASE_PATCH`).
+- **Guards.** Every Fusion patch is checked against the bytes of the base it is applied to. A patch may say
+  `"bases": [...]` (default: every base) and `"guards": {"mars": {...}}` for a base whose bytes differ; `"guard"` is
+  the vanilla-bytes guard used for every other base. A site whose bytes differ under MARS and that has only a vanilla
+  guard stops the build (unit test `test_apply_uses_the_base_guard_and_skips_other_bases`). Guards are hashes; no
+  byte of the ROM or of the patch is in any committed file.
+- **Symbols.** A `symbols.txt` line may end in `base=mars` or `base=vanilla`: the symbol exists only on those bases,
+  so code that needs a MARS address fails to link on vanilla and the reverse. A name may appear once per base.
+- **Code paths.** A base has a family and build defines (`AOF_FUSION_MARS=1` for mars, nothing for vanilla); the
+  Fusion unit's MARS paths are inside `#ifdef AOF_FUSION_MARS` / `.ifdef AOF_FUSION_MARS`. The vanilla build gets no
+  new define, so its object code is unchanged: VERIFIED (`make demo` SHA-1 unchanged after every change).
+- **A third base** (a later MARS release) is data: a `layout.json` entry (config key, two hashes, family mars), plus
+  a guard in `"guards"` for each site whose bytes moved and `base=` lines for each MARS address that moved
+  (`mars_SetSamusExitPos` will move: it lives in MARS's free space). Code changes only if the new release changes
+  behaviour we rely on. `make guards` checks every patch against every base available here.
+
+## 3. Patch sites (13 Fusion sites in an image with both units and the save layer, plus the test probe)
+
+Bytes: whether the guarded bytes differ under MARS (`scout.py`, VERIFIED). Function: whether MARS changes any byte of
+the vanilla function that contains the site (`mf_u.sym` extents, `functions.json`, VERIFIED); "nearby" means the
+change is elsewhere in that function and was read.
+
+| Site | Vanilla | Bytes under MARS | Decision on MARS |
+|---|---|---|---|
+| `fusion-init-dispcnt` | 0x080007A0 | same; InitializeGame untouched | unchanged and still right |
+| `fusion-entry` | 0x0800088A | same; InitializeGame untouched | unchanged and still right |
+| `fusion-lr-gate` (kernel) | 0x08000824 | same | unchanged and still right |
+| `fusion-roomreset-keep-door` | 0x08064B80 | **2 bytes differ**: MARS put a `nop` at 0x08064B84 ("prevent new game init from wiping door id") | **not needed: MARS already does it**. `"bases": ["vanilla"]`. Its other job (standing pose, facing, the record's security level) moves to `fusion-mars-exit-pos`, minus the security level (section 6) |
+| `fusion-mars-exit-pos` (new) | 0x08064E38, MARS bytes `ldr r5,=gSamusData; bl SetSamusExitPos; b 0x08064E5C` | MARS only (`"bases": ["mars"]`, MARS guard `25215656...c129`) | **new**. MARS places Samus at its `StartingLocation` on every first room load of a game, which every arrival is. The hook places an arrival at its door (section 6) and lets every other room load run MARS's routine |
+| `fusion-exit-area-connection` | 0x0806937C | same; ConnectionCheckAreaConnection untouched | unchanged and still right (section 7) |
+| `fusion-exit-handover` | 0x0800DD4C (jump-table word) | same; MARS's change in InGameHandler is at 0x0800DF38 (nearby, a weapon-graphics call) | unchanged and still right |
+| `fusion-resume-door` | 0x08064D50 | same; RoomReset changed nearby (0x08064B84, 0x08064E38) | unchanged in bytes, different in what follows: its door-tail target 0x08064E28 now runs into MARS's start-location code, which `fusion-mars-exit-pos` handles |
+| `fusion-resume-sprites` | 0x0800F6B4 | same | unchanged and still right |
+| `fusion-file-select-load` | 0x08080664 | same; Sram_CheckLoadSaveFile untouched | unchanged and still right |
+| `save-f1-fusion-firewall` (kernel) | 0x08004C54 | same; SramWrite untouched | unchanged and still right; MARS adds no other chip store (section 5.4) |
+| `save-f2-fusion-keep-backup` (kernel) | 0x0807FC0C | same; the boot validation (0x0807FB84-) is untouched, MARS changed only 0x0807FB4C-0x0807FB83 in front of it | unchanged in bytes, **different in meaning** for game over (section 5.5) |
+| `save-f3-fusion-two-files` (kernel) | 0x0807FCEE | same | unchanged and still right |
+| `test-probe-fusion-softreset-check` (test unit) | 0x080008B4 | same | unchanged (not used by any MARS check) |
+
+## 4. Engine symbols the kernel and the Fusion unit name
+
+| Symbol | Vanilla | Decision on MARS |
+|---|---|---|
+| `fusion_crt0`, `fusion_init_lr_erase`, `fusion_init_lr_title` (kernel) | 0x080000C0, 0x0800082C, 0x08000870 | unchanged and still right |
+| `fusion_init_after_dispcnt`, `fusion_area_conn_body`, `fusion_ingame_case0`, `fusion_spriteload_body`, `fusion_checkload_body`, `fusion_roomreset_loading` | resume points | unchanged and still right (bytes equal) |
+| `fusion_roomreset_after_door` | 0x08064B88 | not used on MARS (its patch is vanilla-only) |
+| `fusion_roomreset_door_tail` | 0x08064E28 | bytes equal up to 0x08064E37, then MARS code: **different in meaning**, handled by the new patch |
+| `fusion_roomreset_exitpos_done` (new, `base=mars`) | 0x08064E5C | bytes equal in both bases; where MARS's code branches back |
+| `mars_SetSamusExitPos` (new, `base=mars`) | **MARS address 0x0808E6D4** | MARS's routine (in freed intro code), read from the `bl` at 0x08064E3A |
+| `Sram_InitSaveFile` | 0x080803E4 | **changed, same call**: MARS's `NewGameInit`, rewritten in place. Still the right call for a fresh arrival; it now gives MARS's starting state (section 6) |
+| `PlayRoomMusicTrack` | 0x080715AC | **changed, same meaning**: MARS's `SetRoomMusic(area, room)`, reordered; still queues the room's track and runs its sound events |
+| `Sram_BackupCurrentFile_Unused` (`base=vanilla`) | 0x0807FB48 | **gone on MARS**: MARS reuses the address for the opposite copy (`Sram_RestoreBackupSaveFileAfterReload`: EWRAM backup over EWRAM main, for its game-over reload). Re-pointed: the MARS exit does vanilla's two steps itself (section 5.2) |
+| `WriteMostRecentFileBackupToSram` (new, `base=mars`) | 0x08000D34 | bytes equal in both bases; the second of those two steps |
+| `SetLanguage`, `ColorFadingStart`, `ColorEffectCopyPalramToEwramPal2And1`, `FadeAllSounds`, `CheckPlayNewMusicTrack`, `SramWriteUnchecked`, `SramCheck`, `SramWrite_ToEwram`, `unk_7fdb0`, `Sram_CheckLoadSaveFile` | | unchanged and still right: their bodies are byte-identical (VERIFIED, comparing 0x2C-0x200 bytes from each entry). MARS's fast-doors change at 0x0806E848 is in the door-hatch fade, not in the black fade the exit uses (fade-out still 10 frames) |
+| `SramWrite_WorldData` | 0x0807FEA4 | **changed, same call**: MARS saves its whole bit array of collected minor locations (0x02037200, 0x280 bytes) instead of vanilla's per-area tank lists. Still the right call: it is what MARS's own save does |
+| `sSaveData*Pointers`, `sDefaultButtonAssignments`, `sDefaultBootDebugOptions`, `sAreaDoorPointers` | ROM data | unchanged (bytes equal; MARS's door table for area 1 equals vanilla's, and `crossings/fusion.json` holds against MARS's door tables: `mars-build`) |
+| `gEventCounter` | 0x03000B87 | same RAM, **different meaning**: MARS's event 0 is "no particular event" (`null-event.s`); its progress lives in its own flags |
+| `gEquipment_securityHatchLevel` | 0x0300131D | same RAM, **different meaning**: a bit mask of unlocked levels on MARS (`security-unlock.s`), not a level 0-4 |
+| `gUnk_3000be3`, `gIsLoadingFile` | 0x03000BE3, 0x03000B8B | same RAM; MARS also reads them (start location, save pad, navigation pad). Our use is unchanged |
+| `gSamusData`, `gSamusData_position` (new, `base=mars`) | 0x03001244, 0x0300125A | plain RAM, as vanilla |
+| all other RAM symbols | | unchanged and still right |
+| Unit RAM `fusion_xing_*` (EWRAM 0x020334F0-0x020334F8) | | unchanged; one more byte, `fusion_xing_place` (0x020334F8, MARS only). MARS's own new RAM is in IWRAM 0x03005630-0x030079FF (`main.s` FreeIWRam); nothing of MARS's source names 0x0203xxxx other than its new-game fills (VERIFIED, grep). The slice lies in the BG3 decompression buffer like before; INFERRED safe for the rooms an arrival and an exit load, ASSUMED for rooms MARS's seed data may edit |
+
+## 5. Saving on leaving and resuming on arriving, on MARS
+
+### 5.1 What a MARS save holds
+
+The same 0x1200-byte file, written by the same `SramWrite_ToEwram` (byte-identical) and MARS's `SramWrite_WorldData`.
+MARS keeps its progress where vanilla's save already looks: major locations, story flags, X barriers and eye doors in
+the 12 bytes from 0x030006AE (`MiscProgress`, saved by vanilla as sprite globals), and the collected minor locations
+as a bit array saved whole at file offset 0xF80. VERIFIED by reading `inc/structs.inc` and `src/optimization/
+item-check.s`, and by `mars-progress`, which pokes major locations, story flags and a minor-location bit each cycle
+and finds them after every return (and compares the bit array in full).
+
+### 5.2 Leaving
+
+`fusion_leave` (`src/fusion/crossing.c`) is unchanged except one step. Vanilla calls `Sram_BackupCurrentFile_Unused`
+(0x0807FB48: DMA EWRAM main to EWRAM backup, then 0x08000D34). On MARS that address holds MARS's game-over helper,
+which copies the other way and writes nothing to the chip. Calling it would write no live copy at all (mutation
+`mars-backup-routine`: `mars-progress` fails at cycle 1, the directory shows nothing live). So on MARS the exit copies
+the EWRAM main copy to the EWRAM backup copy word by word and calls `WriteMostRecentFileBackupToSram` (0x08000D34,
+unchanged), which writes the backup slot through the F1 firewall; then `SramCheck` and the directory flag as before.
+The committed copy (the main slot) is not written. VERIFIED (`mars-progress`, `mars-ownership`).
+
+### 5.3 Resuming
+
+Unchanged: the live copy is read with Fusion's own reader, checked with Fusion's own test, swapped into the main
+buffer, loaded by `Sram_CheckLoadSaveFile` (byte-identical, its MARS-changed callee loads MARS's bit array), and
+swapped back. Placement differs (section 6): MARS's door tail would put a loading game's first room at MARS's start
+location, so the resumed arrival also goes through `fusion-mars-exit-pos`.
+
+### 5.4 The save chip: F1 to F3 and no other path
+
+MARS's source writes the chip nowhere: no store to 0x0E000000, no new call of `SramWrite` or its loop
+(VERIFIED, grep of `ref/mars-fusion-asm`). The traced proof on the MARS image: `mars-ownership` (three chips, six
+crossings each, four hand-overs through normal boots: 89,256 and 80,014 traced stores, every one from a save-layer
+store instruction into its writer's rows; every chip load from RAM; F1 drops nothing Fusion meant to store; F3's file
+C mirror equals the chip) and `mars-progress` (six sessions including MARS's own new game and a file-select load).
+VERIFIED (emulator).
+
+### 5.5 What MARS's own features now do to the live copy (not built; D4)
+
+- **Game over, after a resumed arrival.** MARS's game-over reload copies the EWRAM backup copy over the main copy
+  before loading (`start-location.s`, so that warp-to-start cannot lose a save). With F2 the EWRAM backup copy is the
+  live copy. So a MARS continue loads the live copy, which was written at the tube's mouth: Samus reappears there,
+  touching the tube, and **crosses straight into the castle**. VERIFIED once (scratch run, blank chip, one round trip,
+  energy 0 and the dying pose poked, A at the game-over screen: Samus loaded in room 49 at x 200 in the load pose,
+  then the hand-over, then Soma in 03-23). The vanilla-based image continues from the committed copy (or, without
+  one, from the same live copy) and stays in the tube room (`m1-fusion-track.md` 14.6). Surprising but not a hang
+  and no progress is lost. Fix belongs to the commit/restore work (D4); a cheap mitigation would be to write the live
+  copy with the arrival's position instead of the exit's (not done: it changes what the vanilla image writes).
+- **Game over, after a fresh arrival** (no live copy, no station save): MARS's own new game starts (its map-screen
+  briefing, Main Deck). VERIFIED once (scratch run). As on the vanilla-based image.
+- **Warp to start** (MARS's sleep-menu option): writes MARS's start location into the EWRAM main copy (the committed
+  copy) and loads it, so it reloads the last station save at the start location, or MARS's new game without one.
+  INFERRED from `start-warp.s`. Run by the verifier (tracer, chip all 0xFF, one round trip with energy poked to 55,
+  then pause, L, "Yes"): Samus lands in **Main Deck room 0** (MARS's `StartingLocation`, the docking bay) with
+  energy 55, i.e. her current state; the kernel directory is unchanged (Fusion live, file 0); three bytes of
+  Fusion's own rows changed, every store owned (ownership classifier: 0 violations). From there blind walking
+  reaches Main Deck rooms 3 and 6 at once: this is MARS's open station. A way back from the Main Deck to the tube
+  room (and so to the castle) was not found or tried; with the defaults it would cross room 20 from the far side,
+  which is closed by the same blocks (INFERRED). VERIFIED in the emulator only.
+- **Station save after an arrival**: as on the vanilla-based image (`m1-fusion-track.md` 14.5). INFERRED.
+
+## 6. A MARS arrival: what state, and why
+
+**Fresh arrival** (no valid live copy; every first arrival after a power-on). `fusion_arrive` calls
+`Sram_InitSaveFile`, which on MARS is MARS's `NewGameInit`: MARS's starting items (with the base defaults: energy
+99/99, no missiles, no beams or suits, security bit mask 0b00001, all maps), cleared progress flags, MARS's
+`StartingLocation` (Main Deck room 0) and its minimap. SamusInit copies the same starting items into gEquipment.
+Then, as on vanilla, area, room and door come from the arrival record, Samus is drawn, the room's music is queued and
+play starts on the first main-loop pass.
+
+- **Event.** Set to 0. MARS has no story counter to restore: event 0 is its "no particular event"
+  (`null-event.s`), its story flags are separate and a new game clears them. The record's `event` field (vanilla
+  story state) is not used on MARS.
+- **Security.** Left as MARS's starting items give it. On MARS gEquipment's security byte is a bit mask of unlocked
+  levels; the record's `security` field is a vanilla level (0 = level 0) and would mean "nothing unlocked" on MARS
+  (the mutation `check:mars-station-no-security` shows that this keeps the tube room's blue hatch shut). Not used.
+  Decision, recorded here: **on MARS an arrival record's `event` and `security` fields do not apply**; a fresh
+  arrival has MARS's own new-game state, which is what a seed's starting items will set.
+- **Position and pose.** MARS keeps `gLastDoorUsed` through RoomReset's new-game branch by itself (the `nop` at
+  0x08064B84), so the vanilla keep-door hook is left out. MARS's `SetSamusExitPos` would put a first room's Samus at
+  `StartingLocation` (x 1600, y 479: mutation `mars-exitpos` shows exactly that, pose 57 "facing the screen"). The
+  new hook places her at the arrival door's exit by vanilla's formula (x = xStart*64 + (xExit+8)*4,
+  y = (yEnd+1)*64 + yExit*4 - 1) and, for a fresh arrival, standing and facing into the room.
+
+VERIFIED (`mars-arrival`): power-on to the tube room, every frame black until the fade-in (frames 1-3 judged below row
+126 as for every power-on, section A.5 of `m1-crossing-prototype.md`), Samus at (224, 575) through door 107,
+standing, facing right, in game, event 0, security bits 1, energy 99/99, missiles 0, maps 0x7F; in game 14 frames
+after power-on, fading in at 19, first lit frame 21, in play at 29, moving under RIGHT at 32: exactly the frames of the
+vanilla-based image's `fusion-arrive-tube`. Game
+modes seen: in game only; no movement lock (gPreventMovementTimer 0), so no message box holds her.
+
+**One thing on screen that the vanilla image does not show:** MARS's room-name banner ("Sector 1 (SRX)") at the
+bottom of the screen for a few seconds after the arrival. It is MARS's own area display, not a message box; Samus is
+controllable while it shows. VERIFIED (screenshots `build/mars-explore/arr-60.png`, `arr-139.png`).
+
+**Resumed arrival**: as on vanilla (section 5.3), then `fusion-mars-exit-pos` places her at the door. VERIFIED
+(`mars-progress`, `mars-roundtrip`).
+
+## 7. Leaving: the exit and MARS's connection handling
+
+MARS's base patch does not touch `ConnectionCheckAreaConnection` or the area-connection table (literal 0x0806945C
+holds the same pointer in both bases). The per-seed patcher's elevator and sector-shortcut shuffles
+(`mars_patcher/mf/connections.py`) rewrite door records' destinations and the area-connection table (repointed, the
+literal rewritten); door indices stay in list order. Our exit hook runs at the function's entry and matches the door
+by (area, room, door index) before any table is read, so a listed exit always becomes a crossing whatever a seed
+links behind it. INFERRED (reading). Consequence for a seed generator: a tube used as a crossing is no longer a
+sector shortcut, and its partner tube still leads into the tube room by Fusion's own connection (Fusion-to-Fusion
+travel into an arrival room is ordinary). VERIFIED for the base patch alone: `mars-roundtrip`, `mars-held-keys`.
+
+## 8. Checks and mutations
+
+`make test` runs them with the others (module `mars_base`, between the hand-over and save checks). Times measured on
+the lead's laptop, each check alone, image builds included (about 45 s together). The whole `make test` from the
+same tree: 86 unit tests and 42 emulator checks, all passing, in 193 s (it was 148 s before; budget about 240 s).
+VERIFIED.
+
+| Check | Sessions | Time | What it proves |
+|---|---|---|---|
+| `mars-build` | none | 2 s | the image is the MARS base plus our reported sites only; the right site set; crossing data valid on MARS's doors |
+| `mars-arrival` | 1 | 2 s | section 6 |
+| `mars-roundtrip` | 3 | 12 s | `crossing-roundtrip-fusion` on MARS: ten crossings, black only within 60 frames, no front-end mode, cycles 2-5 identical in frames and memory |
+| `mars-held-keys` | 1 | 2 s | `crossing-held-keys` on MARS |
+| `mars-progress` | 6 | 18 s | `crossing-progress` on MARS, plus MARS's own progress (section 5.1) |
+| `mars-ownership` | 4 | 6 s | `save-ownership` on MARS |
+| `mars-station` | 1 | 2 s | section 9 (pins what is open and closed with the defaults) |
+
+Left out, to keep `make test` near its budget: `crossing-roundtrip-aria` and `crossing-native-save` on MARS (the
+Aria side and Aria's own save are unchanged by the Fusion base), the `fusion-*` track checks (their content is
+covered by `mars-arrival`, `mars-roundtrip` and `mars-progress`), `save-survival`, `save-directory`, `save-baseline`,
+the hand-over checks and the boot baselines (they compare with vanilla Fusion frame for frame, which a MARS image
+cannot equal; the kernel is the same code).
+
+**Mutations** (each run with its own `--out`; `AOF_TEST_MUTATE` breaks the images a check builds, in the image file
+under `build/`, or asks the check to break its own run):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| `mars-exitpos` | MARS's bytes put back at 0x08064E38 | `mars-build` FAIL (site not a long jump); `mars-arrival` FAIL (x 1600, y 479, pose 57: MARS's start location); `mars-roundtrip` and `mars-held-keys` FAIL (no crossing: Samus is not in front of the tube) |
+| `mars-backup-routine` | the exit calls 0x0807FB48 (MARS's routine at the vanilla address) instead of 0x08000D34 | `mars-progress` FAIL (cycle 1: nothing live in the directory, the cycles stop) |
+| `f1-firewall-off` | Fusion's SramWrite back to its own bytes | `mars-ownership` FAIL in all four sessions (first violation: a Fusion store at 0x08004C78 to chip 0x7FE0 from a PC that is no save-layer writer) |
+| `check:mars-station-no-security` | security bits poked to 0 at the arrival | `mars-station` FAIL (the hatch into room 20 stays shut) |
+
+Reproduce, e.g.: `AOF_TEST_MUTATE=mars-exitpos python3 tools/test_emu.py --out build/mut-exitpos mars-arrival`.
+
+## 9. How far the station is open with the base patch's defaults (`mars-station`)
+
+VERIFIED (emulator, `mars-station` and scratch runs; clip values read from RAM, `gBackgroundsData` 0x03000084):
+
+- **Open:** the tube room's right-hand hatch (door 105; a blue hatch, level 0, which MARS's default security bit
+  mask 0b00001 opens) into **room 20**, and back through door 106 into the tube room. The tube itself is the crossing.
+- **Closed:** everything beyond room 20. Room 20 is a cave: two columns of bomb blocks (clip value 0x59, x 7-8,
+  rows 6-7) right behind the entrance, then a passage one block high (x 14-18) that needs the Morph Ball; the lower
+  exit (door 43 to room 17) lies behind the same passage. The beam and missiles do not break the blocks (missiles
+  poked: VERIFIED); a bomb or a power bomb does. Running jumps for 300 frames get no further than block x 6.
+- **Not reached tonight:** a scripted run with Morph Ball and Bombs poked into gEquipment broke the blocks (they read
+  0x800A afterwards) but the ball still could not roll into them for 150 frames; with those four clip values poked to
+  0 it rolled through. Why destroyed blocks stay solid to the ball here was not found. So no walk into rooms 0, 3 or
+  17 was made, with or without items. **The goal "two further rooms" is not met.**
+- **For comparison:** the vanilla-based image also reaches room 20 and no further from the tube room (`fusion-
+  unlisted-doors`, `crossing-progress`). With the base patch alone, the tube room's surroundings are closed by items,
+  not by story. What makes MARS open is its seed data: starting items, starting location and item placement (section
+  11). INFERRED.
+
+## 10. The MARS demo: how to play it, what you will find
+
+```sh
+make demo-mars   # build/demo/aria-of-fusion-demo-mars.gba; prints SHA-1 a35d5be01f5248e9eb1358d624770146423d97c2
+```
+
+It is the image `mars-roundtrip`, `mars-arrival`, `mars-held-keys` and `mars-station` test, byte for byte (compare
+`image_sha1` in `build/test/mars-roundtrip/summary.json`). Play it as `m1-crossing-prototype.md` A.1 says, with these
+differences:
+
+- Samus starts with MARS's defaults: **99 energy and no missiles** (the vanilla demo gives 10). Her beam works; the
+  status screen and HUD are MARS's (a different item layout).
+- On arrival MARS shows the room-name banner "Sector 1 (SRX)" at the bottom for a few seconds; you can move at once.
+- The minimap shows Sector 1 with every map downloaded (MARS's default "maps downloaded" is all areas).
+- Shoot the hatch on the right and walk into room 20: a cave you cannot leave except back the way you came (section
+  9). Everything else in the station is out of reach from here.
+- The crossing to the Dance Hall and back looks and times exactly as on the vanilla demo (section 12).
+- **The pause screen's L button** opens MARS's "Warp to start?" (cursor on No). Yes takes Samus, as she is, to the
+  Main Deck's docking bay, MARS's open station; no way back from there to the tube room was found (INFERRED closed
+  by room 20's blocks), and a power cycle starts a new adventure (section 5.5).
+- **If Samus dies** after having been to the castle once, the "continue" puts her back at the tube's mouth and she
+  crosses into the castle at once (section 5.5). Without a castle visit, the continue starts MARS's own new game.
+- Every power-on starts a new adventure, as with the vanilla demo.
+
+## 11. What needs the per-seed patcher (not run here; its Python dependencies are not approved, Q2)
+
+Everything that makes MARS a randomizer rather than a nonlinear base: starting items (`StartingItems` at 0x0828D2AC,
+same format as gEquipment), starting location (`StartingLocationPointer`), major and minor item placement, tank
+amounts, security levels behind hints, elevator and sector-shortcut shuffles, room names, title text, credits. All
+are data the patcher writes at fixed MARS addresses (`main.s` reserved pointers at 0x087FF000). INFERRED (reading).
+For this project the starting items matter first: with Morph Ball and Bombs (or any seed that gives them), room 20
+opens towards Sector 1's hub. Our build could write a few of those data words itself (it would be seed data in our
+own files); that is a decision for the lead, not taken here.
+
+## 12. Measured crossing times: vanilla-based and MARS-based images
+
+`crossing-roundtrip-fusion` and `mars-roundtrip`, five cycles each, emulator (frames at 59.73 Hz):
+
+| Leg | Measure | Vanilla base | MARS base |
+|---|---|---|---|
+| Fusion → Aria | fade-out (trigger to first black) | 10 | 10 |
+| | black frames | 29-30 | 29-30 |
+| | trigger to response | 50-51 | 50-51 |
+| Aria → Fusion | fade-out | 1 | 1 |
+| | black frames | 16 | 16 |
+| | trigger to response | 28 | 28 |
+
+Identical. `mars-progress` (tracer, L+R in two cycles): black 29-30 into the castle, 16 back, every crossing within
+the 60-frame budget. VERIFIED.
+
+Independent re-measure by the verifier (runner, a screenshot every frame, a frame counted black only when every
+pixel is 0; none of the checks' helpers): three round trips on the `make demo-mars` image, 30, 29, 29 black frames
+into the castle and 16, 16, 16 back. VERIFIED (emulator). The verifier's other runs on the MARS demo, all in the
+tracer: LEFT held from power-on (crossing at frame 62) and RIGHT held on every Aria arrival, four round trips on a
+patterned chip with Samus's energy poked to 42 after the first: kept on every return, directory "file 0, Fusion
+live", every store owned. A chip left by the vanilla-based demo after two crossings, loaded into the MARS demo, and
+the reverse: both power on into a fresh adventure (D3: MARS's 99 energy and 0 missiles, or vanilla's 10 missiles; a
+fresh Soma), cross and come back normally. The two demos write the same save layout and Fusion's file format, but a
+MARS file means something else (its own progress flags, its bit array at file offset 0xF80); the demos never load a
+committed Fusion file at power-on, so moving a chip between them loses nothing the demo uses. Loading one demo's
+committed Fusion file in the other's file select (reached only through Fusion's title) is not checked and is not
+expected to make sense. VERIFIED for the power-on paths; INFERRED for the file select.
+
+## 13. Hardware
+
+Not run on hardware. The MARS paths add nothing a real GBA treats differently from the emulator: one 8-byte Thumb
+long jump at a 4-aligned site, word copies in EWRAM, and calls of MARS's and Fusion's own routines. The save chip is
+reached only through the existing save layer. INFERRED. MARS itself is played on hardware by its users (ASSUMED).
+
+## 14. Not done, open problems
+
+1. **The station is not open from the tube room with the defaults** (section 9); two further rooms were not reached.
+2. **Game over after a crossing re-crosses into the castle** on MARS (section 5.5).
+3. Station saves and MARS's other menus with live copies: not run. Warp to start was run once by the verifier
+   (section 5.5); there is no check for it.
+4. The `fusion-*` track checks, `crossing-native-save`, `save-survival`, `save-directory` and the Aria-start round
+   trip were not run on MARS (section 8).
+5. A seed (per-seed patcher) was not built or tested.
+6. The unit's EWRAM slice was not checked against rooms that seed data edits (section 4).
+7. No hardware.
+
+## 15. What other documents should now say (not edited here; their owners decide)
+
+- **README.md** (what exists): "The combined image can also be built on MARS's 0.14.1 base patch (`make demo-mars`,
+  `make combined BASE=mars`; the patch is a local file named by `MARS_BASE_PATCH`). On it the crossing and saved
+  progress hold (`mars-*` checks); with the base patch's defaults the station around the tube room is closed by items.
+  See `docs/design/m1-mars-base.md`." And `make test` now runs 42 emulator checks (35 plus 7 `mars-*`, which are
+  skipped without the patch) and 86 unit tests.
+- **CLAUDE.md** (build and test): `make test` "86 unit tests, rebuild, then emulator checks (about 3.5 minutes; the
+  `mars-*` checks are skipped without the local MARS patch)"; add `make demo-mars`; under Addresses: "an address valid
+  only in the MARS-patched Fusion is written 'MARS address'; `symbols.txt` lines for one base carry `base=`".
+  Under Legal: "MARS's base patch is read from a local file at build time (`MARS_BASE_PATCH`), checked by the SHA-1s in
+  `layout.json`, never committed."
+- **THIRD-PARTY.md**: MARS (Metroid Advance Randomizer System), mars-fusion-asm, GPL-3.0, commit 32a9896, release
+  0.14.1 base patch `m4rs.bps`: **not included**; read at build time from a local download and applied; its SHA-1
+  and the patched ROM's SHA-1 are recorded in `layout.json`. Our code calls MARS routines by address
+  (`SetSamusExitPos`, MARS address 0x0808E6D4) and copies no MARS source lines. mars-patcher (GPL-3.0) was read for
+  how seeds change connections; nothing from it is included.
+- **architecture.md** AD-18/AD-22 and section 6: the "base" step of the pipeline exists as `--fusion-base`, with
+  per-base guards and symbols as data (section 2 here); the arrival record's story fields are vanilla-only.
+- **00-lead-directives.md**: nothing (no new decision by the lead). Open for the lead: whether the build may write a
+  few seed data words itself (starting items) so the MARS demo's station opens before the per-seed patcher is
+  approved.
+
+## 16. Reproduce
+
+```sh
+make check-env                       # MARS_BASE_PATCH ok (or optional/missing)
+python3 tools/fusion_base.py list    # both bases and whether each can be built
+make guards                          # every patch against every available base
+make demo-mars                       # the MARS demo
+python3 tools/test_emu.py mars-build mars-arrival mars-roundtrip mars-held-keys mars-progress mars-ownership mars-station
+python3 tools/spikes/mars-base/scout.py   # sites, symbols and whole functions under MARS (build/mars-base/)
+```

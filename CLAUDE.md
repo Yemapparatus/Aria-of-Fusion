@@ -71,9 +71,10 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 80 unit tests, rebuild, then 35 emulator checks (~150 s in total; each session is short)
+make test           # 86 unit tests, rebuild, then 42 emulator checks (~190 s in total; each session is short)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: powers on in Sector 1's west tube room
+make demo-mars      # the same on MARS's base patch (open-world Fusion); `make combined BASE=mars` for variants
 make guards         # every patch site's SHA-1 guard against the ROMs
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
 python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
@@ -97,13 +98,20 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 - The save chip is shared by rows (`layout.json` "save", `python3 tools/savelayout.py show`): each game may write
   only its own rows and the kernel only its own. Any new code that touches the chip must keep the write trace clean
   (`save-ownership`, `crossing-progress`): reads run from RAM, writes from ROM, bytes only, WAITCNT set first.
+- The Fusion half has two bases (`layout.json` "fusion_bases"): `vanilla`, the default, and `mars`, the ROM with
+  MARS's base patch applied at build time from the local file named by `MARS_BASE_PATCH` (git-ignored, checked by
+  SHA-1, never committed, no byte of it in any committed file). A patch whose site differs between bases carries a
+  guard per base; `symbols.txt` lines may carry `base=NAME`. The vanilla-based image must stay byte-identical when
+  you work on MARS (`make demo` prints its SHA-1). The `mars-*` checks are skipped when the patch file is absent
+  and fail when it is the wrong file.
 - Emulator drivers other than `tools/emu.py` must take the same lock (`emu.heavy_acquire()`); `tools/sram_trace.py`
   does.
 
 ## Addresses
 
 - Documents and comments use **vanilla** GBA bus addresses (Fusion USA `AMTE`, Aria USA `A2CE`), never combined-image
-  addresses, unless explicitly labelled.
+  addresses, unless explicitly labelled. An address that is only valid in the MARS-patched Fusion is written
+  "MARS address".
 - `layout.json` is the single source for the layout. Translate with `python3 tools/layout.py aria 0x08002B54` (vanilla
   to combined), `python3 tools/layout.py which ADDR` (back) and `python3 tools/layout.py show` (regions). Never
   hard-code `ARIA_DELTA` or a base address in code: read it from `layout.json` through `tools/layout.py`.
@@ -121,8 +129,8 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 - `src/fusion/`, `src/aria/`: one hook unit per engine (arrival and exit hooks, `symbols.txt`, `patches.json`).
 - `crossings/`: crossing data (arrivals, exits, links).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
-  (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`) and the research behind it
-  (`m1-sram-findings.md`).
+  (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`), the research behind it
+  (`m1-sram-findings.md`) and the MARS-based variant (`m1-mars-base.md`).
 - `ref/`: read-only reference clones (git-ignored); commits are recorded in `THIRD-PARTY.md`.
 
 ## Claims

@@ -5,6 +5,11 @@ kernel side: one save chip shared by both engines, the kernel directory, the sav
 promoted save-chip tracer and the checks. The engine tracks (stages 2 and 3) write and resume from the live copies on
 top of it; their contract is section 12.
 
+**On MARS's base patch (2026-11-11, `m1-mars-base.md` section 5):** F1 to F3 apply unchanged (MARS changes none of
+their bytes and adds no other path to the chip: `mars-ownership`, `mars-progress`); the Fusion exit writes the live
+copy with its own copy step because MARS reuses 0x0807FB48; F2 changes meaning for MARS's game-over reload, which
+restores the EWRAM backup copy (the live copy) over the main copy.
+
 **Status after integration (stage 4, section 16): progress survives a crossing.** On the demo image, Samus and Soma
 each come back exactly as they left, over five round trips with both heroes' state changed every cycle; every store
 to the chip stays in its writer's rows; both games' committed saves stay byte-identical; a power-on starts a new

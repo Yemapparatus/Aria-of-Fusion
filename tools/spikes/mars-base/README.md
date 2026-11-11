@@ -54,3 +54,10 @@ Evidence for the roadmap's "Fusion side builds on MARS" step. Spikes are not the
 - The combined image has not been built on the MARS base. That needs a `base: mars` choice in the build with its own
   guards, the one site re-pointed, and the two changed functions read against `ref/mars-fusion-asm`.
 - A real seed needs mars-patcher, whose Python dependencies are not approved for download yet (question Q2).
+
+## Built on (2026-11-11, later the same night)
+
+The base is now a build option (`--fusion-base mars`, `make demo-mars`); the decisions for every site and symbol and
+the checks are in `docs/design/m1-mars-base.md`. `scout.py` now also writes `build/mars-base/functions.json`: for every
+Fusion site and code symbol we use, the vanilla function that contains it (extents from `ref/mars-fusion-asm/mf_u.sym`)
+and how many of its bytes MARS changes. It reads MARS-only patches through their `"guards"` entry.

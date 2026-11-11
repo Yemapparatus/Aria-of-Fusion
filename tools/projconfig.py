@@ -18,6 +18,7 @@ DEFAULTS = {
     "ARIA_RELINK_DATA": "third_party/fusecv-relink/relink-data.json",
     "ARMIPS": "",
     "NODE": "",
+    "MARS_BASE_PATCH": "ref/mars-release-0.14.1/extracted/bin/m4rs.bps",
 }
 
 # What each key is for, used in error messages.
@@ -29,6 +30,7 @@ PURPOSE = {
     "ARIA_RELINK_DATA": "fusecv's relink-data.json (default: the copy in third_party/fusecv-relink/)",
     "ARMIPS": "armips assembler",
     "NODE": "Node.js",
+    "MARS_BASE_PATCH": "MARS 0.14.1 release base patch m4rs.bps",
 }
 
 

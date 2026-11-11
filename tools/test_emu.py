@@ -8,6 +8,9 @@ Checks live in tools/emu_checks/: every module there (not starting with "_") con
 track adds its own file. Each check builds the image variants it needs under <out>/images/ and writes screenshots,
 dumps and summary.json to <out>/<check>/. --out defaults to build/test; use your own folder (inside build/) when
 someone else may be running checks at the same time. Every runner session is killed after 60 s of wall time.
+
+A check may return ok = None: it could not run here (e.g. the MARS checks without the local MARS patch). It is
+printed as SKIP with the reason and does not fail the run; its summary.json says why.
 """
 import argparse
 import json
@@ -44,7 +47,7 @@ def main(argv):
     for game in ("fusion", "aria"):
         verify_roms.verified_rom(game)
     _common.set_out(a.out)
-    failed = []
+    failed, skipped = [], []
     for n in names:
         # Start from an empty output dir: a run that dies before a checkpoint must not be diffed against
         # dumps left over from an earlier run (that would report a clean diff for a run that never got there).
@@ -57,10 +60,16 @@ def main(argv):
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "summary.json"), "w") as f:
             json.dump(res, f, indent=1)
+        if ok is None:
+            skipped.append(n)
+            print("SKIP %s  (%s)" % (n, res.get("skipped", "no reason given")))
+            continue
         print("%s %s  (details: %s)" % ("PASS" if ok else "FAIL", n,
                                         os.path.relpath(os.path.join(d, "summary.json"), projconfig.ROOT)))
         if not ok:
             failed.append(n)
+    if skipped:
+        print("%d check(s) skipped: %s" % (len(skipped), ", ".join(skipped)))
     return 1 if failed else 0
 
 

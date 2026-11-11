@@ -4,7 +4,9 @@
  * All addresses in comments are VANILLA Fusion addresses (Fusion is not moved in the image). Engine names follow
  * the mf decomp. Design, register-safety proofs, measurements and limits: docs/design/m1-fusion-track.md.
  *
- * Prototype scope (2026-11-11): vanilla Fusion without MARS. Since the shared-save stage, progress survives a
+ * Fusion base (2026-11-11): vanilla Fusion, or MARS's 0.14.1 base patch when the build defines AOF_FUSION_MARS
+ * (layout.json "fusion_bases"; the differences are marked "MARS base" and designed in docs/design/m1-mars-base.md).
+ * Since the shared-save stage, progress survives a
  * crossing: leaving writes Samus's complete save state, built by Fusion's own save code, to the live copy (the backup
  * slot of the file in use) and marks it valid in the kernel directory; arriving resumes from that copy the way
  * Fusion's file select continues a file, or starts Fusion's new game when no valid live copy exists. Design and
@@ -66,7 +68,17 @@ extern void SramWriteUnchecked(const void *src, void *dst, u32 size);  /* copy; 
 extern void *SramCheck(const void *src, const void *dst, u32 size);    /* compare; loop on the stack; 0 = equal */
 extern void SramWrite_WorldData(void);          /* maps, never-reform blocks, tanks -> EWRAM main copy + 0x300 */
 extern void SramWrite_ToEwram(void);            /* everything else, magic, checksum -> EWRAM main copy */
+#ifdef AOF_FUSION_MARS
+/* MARS base: MARS reuses 0x0807FB48 for the opposite copy (backup over main, for its game-over reload), so the exit
+ * does that routine's two steps itself (fusion_leave). */
+extern void WriteMostRecentFileBackupToSram(void); /* SramWrite(EWRAM backup of the file in use -> its backup slot) */
+extern volatile s16 gSamusData_position[2];       /* gSamusData + 0x16: xPosition, yPosition (sub-pixels) */
+extern volatile u8 fusion_xing_place;             /* 1 = fresh arrival, 2 = resumed: place Samus at the door */
+#define FUSION_PLACE_FRESH 1
+#define FUSION_PLACE_RESUMED 2
+#else
 extern void Sram_BackupCurrentFile_Unused(void); /* EWRAM main -> EWRAM backup, then the backup slot := it (SramWrite) */
+#endif
 extern u32 unk_7fdb0(u32 backup);               /* 0 if the EWRAM main (0) / backup (1) copy passes checksum and magic */
 extern void Sram_CheckLoadSaveFile(void);       /* the file select's "start this file": new game or load */
 extern volatile u8 gMostRecentSaveFile;
@@ -205,13 +217,27 @@ void fusion_arrive(void)
         gDisablePauseFlag = 0;
         gSamusDoorPositionOffset = 0;
         gDebugFlag = 0;
+#ifdef AOF_FUSION_MARS
+        /* MARS base: Sram_InitSaveFile is MARS's NewGameInit, which gave MARS's starting state (its StartingItems:
+         * energy, ammo, the security levels as a bit mask, the maps; SamusInit copies the same items into
+         * gEquipment). MARS has no story counter to set: event 0 is its "no particular event" (null-event.s), and
+         * its progress lives in its own flags, which a new game clears. The record's event and security fields are
+         * vanilla story state and do not apply. MARS itself keeps gLastDoorUsed through RoomReset's new-game branch;
+         * the exit-position hook (hooks.s, 0x08064E38) places Samus at the door and gives her pose and facing. */
+        gEventCounter = 0;
+        fusion_xing_place = FUSION_PLACE_FRESH;
+#else
         gEventCounter = a->event;   /* the arrival's story state and (fusion_arrival_pose) security: fresh game only */
         fusion_xing_arrival = (u8)local;
         fusion_xing_keep_door = 1;  /* RoomReset keeps gLastDoorUsed (hooks.s, 0x08064B80) */
+#endif
     } else {
         /* Sram_CheckLoadSaveFile cleared the same flags as the new-file branch above. The room load runs as a
          * loaded file's first room, except that RoomReset places Samus at the arrival door (hooks.s, 0x08064D50). */
         fusion_xing_resume = 1;
+#ifdef AOF_FUSION_MARS
+        fusion_xing_place = FUSION_PLACE_RESUMED;   /* MARS base: the door tail's exit position (hooks.s) */
+#endif
     }
 
     /* The arrival. A new file starts at the Docking Bay (area 0, door 0) with Samus hidden for the intro's ship
@@ -302,7 +328,21 @@ void fusion_leave(u32 arrival)
     kernel_save_clear_live(KERNEL_ENGINE_FUSION);
     SramWrite_WorldData();              /* as Sram_QuickSave stage 1: the save is built in the EWRAM main copy */
     SramWrite_ToEwram();
+#ifdef AOF_FUSION_MARS
+    {
+        /* MARS base: what vanilla's Sram_BackupCurrentFile_Unused does (0x0807FB48, a 16-bit DMA of 0x1200 bytes,
+         * then 0x08000D34): copy the EWRAM main copy to the EWRAM backup copy, then write that to the backup slot. */
+        const u32 *m = (const u32 *)sSaveDataEwramPointers[f];
+        u32 *b = (u32 *)sSaveDataEwramBackupPointers[f];
+        u32 i;
+
+        for (i = 0; i < SAVE_FILE_WORDS; i++)
+            b[i] = m[i];
+        WriteMostRecentFileBackupToSram();  /* EWRAM backup -> SRAM backup slot (through the F1 firewall) */
+    }
+#else
     Sram_BackupCurrentFile_Unused();    /* EWRAM main -> EWRAM backup -> SRAM backup slot (through the F1 firewall) */
+#endif
     if (SramCheck(sSaveDataEwramBackupPointers[f], sSaveDataSramBackupPointers[f], SAVE_FILE_SIZE) == 0)
         kernel_save_mark_live(KERNEL_ENGINE_FUSION);
     kernel_handover(arrival);
@@ -365,3 +405,28 @@ u32 fusion_try_exit(u32 y, u32 x)
     }
     return 0;                       /* an unlisted area connection: vanilla */
 }
+
+#ifdef AOF_FUSION_MARS
+/* MARS base only. Called from RoomReset's door tail (hooks.s, 0x08064E38) with the door record RoomReset entered
+ * through, where MARS's SetSamusExitPos would put Samus at its StartingLocation on a game's first room load. For an
+ * arrival (fusion_xing_place set by fusion_arrive, exactly 1 or 2) Samus is put at the door's exit instead, by the
+ * formula of vanilla's door tail (0x08064E38-0x08064E5A; tools/fusion_doors.py: x = xStart*64 + (xExit+8)*4,
+ * y = (yEnd+1)*64 + yExit*4 - 1); a fresh arrival also stands and faces into the room (the job vanilla's keep-door
+ * hook does through fusion_arrival_pose; a resumed one got it from fusion_resume_place). Returns 1 if it placed
+ * her, 0 to let MARS's routine run (every other room load). The arrival's music was started by fusion_arrive. */
+u32 fusion_mars_exit_pos(const u8 *door)
+{
+    u32 how = fusion_xing_place;
+
+    if (how != FUSION_PLACE_FRESH && how != FUSION_PLACE_RESUMED)
+        return 0;
+    fusion_xing_place = 0;
+    gSamusData_position[0] = (s16)(door[2] * 64 + ((s8)door[7] + 8) * 4);
+    gSamusData_position[1] = (s16)((door[5] + 1) * 64 + (s8)door[8] * 4 - 1);
+    if (how == FUSION_PLACE_FRESH) {
+        gSamusData_pose = SPOSE_STANDING;
+        gSamusData_direction = ((s8)door[7] < 0) ? KEY_LEFT : KEY_RIGHT;
+    }
+    return 1;
+}
+#endif

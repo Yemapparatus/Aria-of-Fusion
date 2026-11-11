@@ -25,8 +25,19 @@
       "kind": "longjump",
       "reg": "r0",
       "to": "fusion_hook_roomreset_door",
+      "bases": ["vanilla"],
       "guard": {"len": 8, "sha1": "0d69197fbf1dc83a6d673cde92b330f8b78a0a2c"},
-      "why": "RoomReset's new-game branch forces gLastDoorUsed = 0 (the Docking Bay ship door). For an arrival the door chosen by fusion_arrive() is kept (one-shot flag), so Fusion's own room load picks the room and places Samus at that door's exit."
+      "why": "RoomReset's new-game branch forces gLastDoorUsed = 0 (the Docking Bay ship door). For an arrival the door chosen by fusion_arrive() is kept (one-shot flag), so Fusion's own room load picks the room and places Samus at that door's exit. Vanilla base only: MARS replaces the store at 0x08064B84 with a nop itself (every new game keeps its door), and on MARS the arrival's pose and facing are set by fusion-mars-exit-pos instead (docs/design/m1-mars-base.md)."
+    },
+    {
+      "name": "fusion-mars-exit-pos",
+      "at": "0x08064E38",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "fusion_hook_mars_exitpos",
+      "bases": ["mars"],
+      "guards": {"mars": {"len": 8, "sha1": "252156568e5704316057eb4dfcd3e8568265c129"}},
+      "why": "MARS base only. MARS replaced RoomReset's door placement here (MARS bytes: ldr r5, =gSamusData / bl SetSamusExitPos at MARS address 0x0808E6D4 / b 0x08064E5C): on the first room load of a game (gUnk_3000be3 == 0) it puts Samus at MARS's StartingLocation instead of the door, which every arrival is. The hook places an arrival (fusion_xing_place set by fusion_arrive) at the arrival door's exit as vanilla does, and gives a fresh arrival its standing pose and facing; every other room load runs MARS's SetSamusExitPos unchanged."
     },
     {
       "name": "fusion-exit-area-connection",

@@ -3,7 +3,7 @@
 
     python3 tools/build_combined.py [--units all|none|fusion|aria|fusion,aria] [--out-dir build/<variant>]
                                     [--cold-boot-arrival ID] [--test-hooks NAME[,NAME]] [--define NAME=VALUE]...
-                                    [--no-save-layer]
+                                    [--no-save-layer] [--fusion-base vanilla|mars]
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
 
@@ -24,6 +24,10 @@ Options:
                        boot), "fusion:1", "aria:dance-hall-03-23" (by name) or a number such as 0x8001.
   --test-hooks         test-only units (tools/emu_checks use them), e.g. fusion-to-aria.
   --define             extra build define for every unit (as --defsym / -D), e.g. AOF_TEST_HANDOVER_FRAME=200.
+  --fusion-base        the Fusion ROM to build on (layout.json "fusion_bases", tools/fusion_base.py): vanilla (the
+                       default) or mars (MARS's 0.14.1 base patch applied to the verified ROM at build time; needs the
+                       local patch file named by MARS_BASE_PATCH). Guards, engine symbols and unit code paths follow
+                       the base (docs/design/m1-mars-base.md).
   --no-save-layer      leave the kernel's save layer out (AOF_SAVE_LAYER = 0 and no patch of group "save"): the
                        image then treats the save chip exactly as the two vanilla games do, which is what the
                        baseline and hand-over checks compare frame for frame with vanilla. Default: save layer on.
@@ -37,12 +41,14 @@ engine to its rows. Live copies are not written or used by the engine units yet,
 target engine from its own fresh state.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import crossings  # noqa: E402
+import fusion_base as fbase  # noqa: E402
 import layout  # noqa: E402
 import patchspec  # noqa: E402
 import projconfig  # noqa: E402
@@ -102,13 +108,18 @@ def parse_units(spec):
 
 
 def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True,
-          save_layer=True):
+          save_layer=True, fusion_base=None):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json."""
     out_dir = os.path.abspath(out_dir or projconfig.BUILD)
     if not projconfig.under_build(out_dir):
         raise BuildError("refusing to write outside build/: %s" % out_dir)
     cfg, L = projconfig.load(), layout.load()
-    roms = {e: verify_roms.verified_rom(e, cfg, L) for e in ("fusion", "aria")}
+    base = fusion_base or fbase.default(L)
+    try:
+        roms = {"fusion": fbase.rom(base, cfg, L), "aria": verify_roms.verified_rom("aria", cfg, L)}
+        base_defs = fbase.defines(base, L)
+    except fbase.BaseError as e:
+        raise BuildError(str(e))
     rel_path = os.path.join(projconfig.BUILD, "aria", "aria-relocated.bin")
     if not os.path.isfile(rel_path):
         raise BuildError("missing %s: run `make aria-reloc` first" % rel_path)
@@ -133,6 +144,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_ARRIVALS_FUSION": counts["fusion"], "AOF_ARRIVALS_ARIA": counts["aria"],
                 "AOF_COLD_BOOT_ARRIVAL": cold, "AOF_BOOT_KEY_MASK": 1 << KEY_BITS[L.boot_selector["key"]],
                 "AOF_SAVE_LAYER": 1 if save_layer else 0}
+    for k, v in base_defs.items():
+        all_defs[k] = v
     for k, v in (defines or {}).items():
         if k in all_defs:
             raise BuildError("--define %s would override a build setting" % k)
@@ -162,18 +175,18 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     kernel_exports = {}
     for name in order:
         u = known[name]
-        base, limit = place(u)
+        ubase, limit = place(u)
         extra_src = []
         if not u.test and u.engine in ("fusion", "aria"):
             extra_src.append(os.path.join(gen, "crossings_%s.s" % u.engine))
         try:
-            b = unitlib.build(u, base, limit, cfg, L, all_defs, incs, extra_src,
-                              kernel_exports if name != "kernel" else {}, os.path.join(udir, name))
+            b = unitlib.build(u, ubase, limit, cfg, L, all_defs, incs, extra_src,
+                              kernel_exports if name != "kernel" else {}, os.path.join(udir, name), base)
         except unitlib.UnitError as e:
             raise BuildError(str(e))
-        b["base"] = base
+        b["base"] = ubase
         built[name] = b
-        cursor[u.region] = (base + b["size"] + 0xFF) & ~0xFF
+        cursor[u.region] = (ubase + b["size"] + 0xFF) & ~0xFF
         if name == "kernel":
             kernel_exports = dict(b["globals"])
 
@@ -209,7 +222,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                         raise patchspec.PatchError("unit %s: symbol %s has two values" % (uname, kk))
                     syms[kk] = v
             return patchspec.Context(cfg, syms, os.path.join(udir, uname, "patches"))
-        report = patchspec.apply(pats, roms, L, img, ctx_for)
+        report = patchspec.apply(pats, roms, L, img, ctx_for, base)
     except patchspec.PatchError as e:
         raise BuildError(str(e))
 
@@ -241,6 +254,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "title": img[0xA0:0xAC].rstrip(b"\0").decode("ascii"), "game_code": img[0xAC:0xB0].decode("ascii"),
             "complement": "0x%02X" % img[0xBD], "save_layer": bool(save_layer),
             "limitations": LIMITATIONS if save_layer else LIMITATIONS_NO_SAVE}
+    if base != fbase.VANILLA:
+        info["fusion_base"] = {"name": base, "family": fbase.family(base, L),
+                               "rom_sha1": hashlib.sha1(roms["fusion"]).hexdigest()}
     with open(os.path.join(out_dir, "combined.json"), "w") as f:
         json.dump(info, f, indent=1)
     if not quiet:
@@ -259,6 +275,7 @@ def main():
     ap.add_argument("--test-hooks", default="")
     ap.add_argument("--define", action="append", default=[], metavar="NAME=VALUE")
     ap.add_argument("--no-save-layer", action="store_true")
+    ap.add_argument("--fusion-base", default=None)
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -268,7 +285,7 @@ def main():
         defs[n.strip()] = int(v, 0)
     try:
         build(a.units, a.out_dir, a.cold_boot_arrival, a.test_hooks, defs, quiet=False,
-              save_layer=not a.no_save_layer)
+              save_layer=not a.no_save_layer, fusion_base=a.fusion_base)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

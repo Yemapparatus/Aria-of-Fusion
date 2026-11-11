@@ -254,3 +254,35 @@ fusion_hook_checkload:
 9:  bx      r3
     .pool
     .size fusion_hook_checkload, . - fusion_hook_checkload
+
+.ifdef AOF_FUSION_MARS
+@ ---------------------------------------------------------------------------------------------------------------
+@ MARS base only (assembled when the build defines AOF_FUSION_MARS: layout.json "fusion_bases"; m1-mars-base.md).
+@ fusion_hook_mars_exitpos  <- longjump (r0) at 0x08064E38, RoomReset's door tail (patch fusion-mars-exit-pos)
+@ MARS bytes 0x08064E38-0x08064E3F (MARS src/randomizer/start-location.s, read by disassembly of the patched ROM):
+@ ldr r5, =gSamusData / bl SetSamusExitPos (MARS address 0x0808E6D4) / b 0x08064E5C
+@ SetSamusExitPos puts Samus at the door's exit (the vanilla formula, r4 = door, r5 = gSamusData) on every room
+@ load except the first of a game (gUnk_3000be3 == 0), where it puts her at MARS's StartingLocation and starts that
+@ room's music. Every arrival is such a first room load, so an arrival (fusion_xing_place set) is placed here by
+@ fusion_mars_exit_pos() instead; every other room load runs MARS's routine exactly as before.
+@ Free here: r0-r3 (MARS's own call clobbers them; 0x08064E5C reloads r0, r1, r2 before reading them). r4 (door
+@ record) and r5 (gSamusData, read at 0x08064E70) are callee-saved by the C code and set before either call. lr was
+@ pushed by RoomReset's prologue (0x08064AEC); MARS's code at this site is a bl too.
+    .global fusion_hook_mars_exitpos
+    .type fusion_hook_mars_exitpos, %function
+    .thumb_func
+fusion_hook_mars_exitpos:
+    ldr     r5, =gSamusData             @ displaced: ldr r5, =SamusState
+    adds    r0, r4, #0                  @ the door record
+    ldr     r3, =fusion_mars_exit_pos
+    bl      9f                          @ r0 = 1: an arrival, placed
+    cmp     r0, #0
+    bne     1f
+    ldr     r3, =mars_SetSamusExitPos   @ displaced: bl SetSamusExitPos (needs r4, r5)
+    bl      9f
+1:  ldr     r0, =fusion_roomreset_exitpos_done   @ displaced: b 0x08064E5C
+    bx      r0
+9:  bx      r3
+    .pool
+    .size fusion_hook_mars_exitpos, . - fusion_hook_mars_exitpos
+.endif

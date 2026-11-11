@@ -2,7 +2,9 @@
 
 Status (2026-11-11, overnight, no lead available): the crossing prototype (stages 1-3) is done, and since the
 shared-save work of the same night **progress survives a crossing**: Samus and Soma come back exactly as they left.
-Part A is the joined prototype: how to try it, what it keeps and what it does not, and what was measured. Part B is
+Part A is the joined prototype: how to try it, what it keeps and what it does not, and what was measured. The same
+prototype also builds on MARS's base patch (`make demo-mars`; how to play it and what differs: `m1-mars-base.md`
+section 10). Part B is
 the stage-1 record of the kernel hand-over and the contract for the engine tracks; its section numbers (1-10) are
 unchanged and other documents cite them. The engine tracks are documented in `m1-fusion-track.md` and
 `m1-aria-track.md`, the shared save in `m1-shared-save.md` (integration results: its section 16).
@@ -566,7 +568,8 @@ is about 40-50 frames, under the 60-frame budget. Any save loading the shared-sa
    that arrives all at once as new presses, so a held chord does not reset Aria (INFERRED from cvaos `src/main.c`).
 6. **MARS later.** Guards are checked against the vanilla ROMs, which is what the image holds today. When the MARS
    base patch is applied in place, a Fusion site MARS changed needs its guard checked against the MARS-patched bytes.
-   That means a `"base": "mars"` option in `patchspec.py`. Site addresses do not move.
+   That means a `"base": "mars"` option in `patchspec.py`. Site addresses do not move. *(Built 2026-11-11 as
+   `"bases"`/`"guards"` per patch and `--fusion-base mars`: `m1-mars-base.md` section 2.)*
 
 ## 6. Where this departs from architecture 4.1 (for the lead)
 

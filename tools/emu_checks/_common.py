@@ -63,9 +63,120 @@ def build_variant(name, **opts):
     if "save_layer" not in opts and os.environ.get("AOF_TEST_SAVE_LAYER", "1") == "0":
         opts["save_layer"] = False
         name += "-nosave"
+    muts = mutations_requested()
+    if muts:
+        name += "-mut-" + "-".join(muts)
     d = os.path.join(_STATE["out"], "images", name)
     info = build_combined.build(out_dir=d, **opts)
-    return os.path.join(d, "combined.gba"), info
+    img = os.path.join(d, "combined.gba")
+    if muts:
+        info["mutations"] = apply_mutations(img, info, muts)
+    return img, info
+
+
+# ---------------------------------------------------------------- deliberate breakage (mutation runs)
+# AOF_TEST_MUTATE=name[,name] in the environment breaks every image build_variant() builds, after the build, in the
+# image file under build/ (never in a source file), so a check can be watched failing. Run mutations with their own
+# --out folder: python3 tools/test_emu.py --out build/mut-x CHECK. Each mutation names the base it applies to and
+# does nothing to images of other bases. Results: docs/design/m1-mars-base.md.
+
+MUTATIONS = {}
+
+
+def mutation(name, doc):
+    def reg(fn):
+        MUTATIONS[name] = (doc, fn)
+        return fn
+    return reg
+
+
+def mutations_requested():
+    names = [m for m in os.environ.get("AOF_TEST_MUTATE", "").split(",") if m]
+    for m in names:
+        if m not in MUTATIONS and not m.startswith("check:"):
+            raise RuntimeError("unknown AOF_TEST_MUTATE %r (have %s; check:<name> for a check's own)"
+                               % (m, ", ".join(sorted(MUTATIONS))))
+    return [m for m in names if not m.startswith("check:")]
+
+
+def check_mutation(name):
+    """True if AOF_TEST_MUTATE asks a check for its own deliberate breakage `check:<name>` (not an image change)."""
+    return ("check:" + name) in os.environ.get("AOF_TEST_MUTATE", "").split(",")
+
+
+def apply_mutations(img_path, info, names):
+    import fusion_base
+    base = (info.get("fusion_base") or {}).get("name", "vanilla")
+    with open(img_path, "rb") as f:
+        img = bytearray(f.read())
+    notes = {}
+    for n in names:
+        notes[n] = MUTATIONS[n][1](img, info, base, fusion_base)
+    with open(img_path, "wb") as f:
+        f.write(img)
+    return notes
+
+
+def _restore_base_bytes(img, base, fb, at, n):
+    rom = fb.rom(base)
+    o = at - 0x08000000                      # Fusion sits at its vanilla base in the image (layout.json)
+    img[o:o + n] = rom[o:o + n]
+
+
+@mutation("mars-exitpos", "MARS images: put MARS's own bytes back at 0x08064E38 (patch fusion-mars-exit-pos undone): "
+          "an arrival is placed by MARS's SetSamusExitPos at its StartingLocation")
+def _m_exitpos(img, info, base, fb):
+    if base != "mars":
+        return "not applied (base %s)" % base
+    _restore_base_bytes(img, base, fb, 0x08064E38, 8)
+    return "0x08064E38: 8 bytes of the MARS base restored"
+
+
+@mutation("mars-backup-routine", "MARS images: the exit's call to WriteMostRecentFileBackupToSram (0x08000D34) is "
+          "sent to 0x0807FB48 instead, the routine the vanilla exit uses, which MARS reuses for the opposite copy: "
+          "the live copy is never written to the chip")
+def _m_backup(img, info, base, fb):
+    if base != "mars":
+        return "not applied (base %s)" % base
+    u = info["units"]["fusion"]
+    lo = int(u["base"], 16) - 0x08000000
+    hi = lo + u["bytes"]
+    old, new = (0x08000D35).to_bytes(4, "little"), (0x0807FB49).to_bytes(4, "little")
+    hits = [o for o in range(lo, hi - 3, 4) if img[o:o + 4] == old]
+    if len(hits) != 1:
+        raise RuntimeError("mars-backup-routine: expected one literal 0x08000D35 in the Fusion unit, found %d"
+                           % len(hits))
+    img[hits[0]:hits[0] + 4] = new
+    return "literal at 0x%08X: 0x08000D35 -> 0x0807FB49" % (0x08000000 + hits[0])
+
+
+@mutation("f1-firewall-off", "every image with the save layer: Fusion's SramWrite (0x08004C54) back to the base's own "
+          "bytes, so Fusion stores to the whole chip")
+def _m_f1(img, info, base, fb):
+    if not info.get("save_layer"):
+        return "not applied (no save layer)"
+    _restore_base_bytes(img, base, fb, 0x08004C54, 8)
+    return "0x08004C54: 8 bytes of the %s base restored" % base
+
+
+def base_suffix(base):
+    """Image-variant name suffix for a Fusion base: none for the default (vanilla), "-<base>" otherwise, so the
+    vanilla checks keep their variant names and images, and a base's images never mix with them."""
+    return "" if base in (None, "vanilla") else "-" + base
+
+
+def base_opts(base):
+    """build_variant() options for a Fusion base: nothing for the default, so vanilla builds are called as before."""
+    return {} if base in (None, "vanilla") else {"fusion_base": base}
+
+
+def base_missing(base):
+    """None if the Fusion base can be built here, else the reason (a check that needs it reports a skip)."""
+    if base in (None, "vanilla"):
+        return None
+    import fusion_base
+    ok, msg = fusion_base.status(base)
+    return None if ok else msg
 
 
 def token_layout():
