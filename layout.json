@@ -46,7 +46,7 @@
     "comment": "Fusion's 0xC0-byte header with word 0 replaced by `b boot_selector`. Title and game code stay Fusion's until the lead picks them (decision D6); the complement is recomputed and checked."
   },
   "aria_relink_data": {
-    "comment": "Expected identity of fusecv's relink list (read in place from ARIA_RELINK_DATA; never copied here). Only the file fingerprint and the site count are recorded, not any site.",
+    "comment": "Expected identity of fusecv's relink list (third_party/fusecv-relink/relink-data.json, or whatever ARIA_RELINK_DATA points at). The build refuses a list whose fingerprint, site count or block bounds differ.",
     "file_sha256": "59182f48aa9e4d6c158edee0a4ad0acbc8dccd772195f5ed8213ee9f71460201",
     "pointer_sites": 36384,
     "code_start": "0x080000C0",

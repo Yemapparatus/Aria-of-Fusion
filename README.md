@@ -24,7 +24,7 @@ architecture (version 3) and a first build. **Almost all of the game is still de
 What works today (all verified by running `make test` on the lead's machine, about 10 s, mGBA only):
 
 - `make combined` builds `build/combined.gba`, a 32 MiB image: Fusion at 0x08000000, Aria relocated by 0x00800000 to
-  0x08800000 using fusecv's relink pointer list (read in place, never copied), and a 36-byte **boot selector** at
+  0x08800000 using fusecv's relink pointer list (included in `third_party/fusecv-relink/` with fusecv's permission), and a 36-byte **boot selector** at
   0x09000000.
 - Power on with no keys and Fusion starts, matching a vanilla Fusion run at frame 600 apart from 4 leftover stack
   words. Hold **SELECT** at power-on and Aria starts, reaching its title on the same frame as vanilla Aria.
@@ -59,12 +59,13 @@ castle, Samus on the station) and on to Samus in the castle, Soma on the station
 - **The Arm GNU toolchain** (`arm-none-eabi-*`), by default in `.tools/arm-gnu-toolchain-14.3.rel1/bin` (14.3.rel1 is
   what has been run).
 - **A headless mGBA runner** (`aos-runner` 1.1.0, from the lead's diamondsoul project) for `make test`.
-- **fusecv's Aria relink list** (`relink-data.json`, from the lead's diamondsoul project) for `make combined`. Its use
-  was approved by fusecv, as relayed by the lead, and the lead has since said it may be committed here. Today it is
-  still read in place from outside the repository.
 
-The last two currently live outside this repository. Builds therefore run on the lead's machine; other machines need
-their own copies (open question Q2, architecture section 12).
+fusecv's Aria relink list, which `make combined` needs, is included in `third_party/fusecv-relink/` with fusecv's
+permission, so nothing extra is required for it.
+
+The runner currently lives outside this repository. `make combined` works anywhere with the ROMs and the toolchain;
+`make test` runs on the lead's machine, and other machines need their own runner (open question Q2, architecture
+section 12).
 
 ## Setup
 

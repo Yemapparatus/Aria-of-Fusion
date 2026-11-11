@@ -1,8 +1,9 @@
 # Third-party sources and credits
 
-This project is GPL-3.0-or-later (`LICENSE`). It contains no ROM data from either game and no data from fusecv's pointer
-lists. As of 2026-11-11, **no third-party code or data is committed in this repository**: everything below is either
-used at build time from outside the repository, kept as a git-ignored local copy, or was only read for understanding.
+This project is GPL-3.0-or-later (`LICENSE`). It contains no ROM data from either game. As of 2026-11-11, the only
+third-party material committed in this repository is **fusecv's Aria relink lists** (`third_party/fusecv-relink/`,
+included with fusecv's permission and not relicensed). Everything else below is either used at build time from outside
+the repository, kept as a git-ignored local copy, or was only read for understanding.
 
 Status words: **in repo** = committed here; **local, not committed** = used from a git-ignored folder or an outside
 path; **reference only** = read for understanding, nothing copied, and nothing may be copied.
@@ -18,7 +19,7 @@ path; **reference only** = read for understanding, nothing copied, and nothing m
 
 | Source | Licence | What we use it for | In repo | Credit |
 |---|---|---|---|---|
-| **fusecv's Aria relink pointer lists** (`relink-data.json`, part of fusecv's Aria of Sorrow Randomizer 2, as vendored in the lead's diamondsoul project) | No published licence. Use by this project approved by fusecv, as relayed by the lead on 2026-11-10 (no written record on file). | `tools/reloc_aria.py` reads only the `pointerSites` field, in place, through the `ARIA_RELINK_DATA` setting, to relocate Aria inside the combined image. | Not yet. `layout.json` records the file's SHA-256, its site count and its block bounds as an identity check. On 2026-11-11 the lead said the list and these fingerprints are fine to commit; the list itself has not been brought into the repository yet. | The lead wrote the credit as "Fusevc" on 2026-11-11; these documents spell the handle "fusecv". Spelling to be confirmed with the lead before publication. |
+| **fusecv's Aria relink pointer lists** (`relink-data.json`, part of fusecv's Aria of Sorrow Randomizer 2, as vendored in the lead's diamondsoul project) | No published licence. Use by this project approved by fusecv, as relayed by the lead on 2026-11-10 (no written record on file). | `tools/reloc_aria.py` reads only the `pointerSites` field (from `third_party/fusecv-relink/relink-data.json` by default) to relocate Aria inside the combined image. | **In repo:** `third_party/fusecv-relink/relink-data.json`, a byte-identical copy of the file in the lead's diamondsoul project, committed after the lead said on 2026-11-11 that it is fine to commit. `layout.json` records its SHA-256, site count and block bounds as an identity check. Not relicensed by this project. | fusecv (spelling confirmed by the lead on 2026-11-11). |
 | **MARS** (Metroid Advance Randomizer System): `mars-fusion-asm` @ 32a9896 (= release 0.14.1), `mars-patcher-py` @ 3a250c8, release patch `m4rs.bps` 0.14.1 | GPL-3.0 (its README says "GPLv3"; whether "-only" or "-or-later" is not stated there); MARS item and door graphics CC-BY-SA-4.0 | The planned Fusion base: MARS's base patch applied in place, its connection and item model studied for the randomizer. Not applied by any build target yet. | No; local, not committed (`ref/`). Our `LICENSE` file is a byte-identical copy of `ref/mars-patcher-py/LICENSE`, the standard GPL-3.0 text. | The MARS Team. Derived MARS art must keep CC-BY-SA-4.0 attribution. |
 | **Randovania's Fusion logic database** | GPL-3.0 (per research report 02; not re-checked) | Planned source for Fusion logic through a converter. Not downloaded or used yet; needs the lead's approval (Q2). | No. | Randovania contributors, if used. |
 | **Arm GNU Toolchain** 14.3.rel1 (`arm-none-eabi-gcc`, binutils `as`/`ld`/`objcopy`) | GCC and binutils under the GNU GPL; runtime libraries under the GCC Runtime Library Exception; newlib under BSD-style licences (see `license.txt` in the archive) | Assembles and links `src/kernel/` today; will compile the C parts. No toolchain library is linked into the image yet. | No; local, not committed (`.tools/`). | Arm and the GNU projects. |

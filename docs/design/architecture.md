@@ -1202,9 +1202,8 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 ## 12. Questions genuinely open for the lead, ranked by what they unblock
 
 1. **Scope of fusecv's approval.** *Answered by the lead on 2026-11-11:* the list is fine to commit to this
-   repository. Credit as the lead wrote it, "Fusevc"; the spelling is to be confirmed, since these documents spell the
-   handle "fusecv". See `00-lead-directives.md`. Passages of this document that say the list is never committed
-   predate that answer (AD-05).
+   repository, credited to fusecv. It is now in `third_party/fusecv-relink/`. See `00-lead-directives.md`. Passages of
+   this document that say the list is never committed predate that answer (AD-05).
 2. **Downloads beyond the approved set.** Python `jsonschema` and `frozendict` to run mars-patcher locally (needed for
    seeded builds at M3); Pyodide for SP-10; Node packages for the generator and web UI; Randovania's Fusion logic
    database; the project's own copies of armips and the mGBA runner (AD-18, AD-23, AD-44).

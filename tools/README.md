@@ -17,7 +17,7 @@ Outputs go to `build/` (git-ignored). Nothing in this directory contains ROM byt
 | `ARIA_ROM` | `roms/aria-of-sorrow-usa/Castlevania - Aria of Sorrow (USA).gba` | everything |
 | `ARM_TOOLCHAIN_BIN` | `.tools/arm-gnu-toolchain-14.3.rel1/bin` | `make combined` |
 | `GBA_RUNNER` | none | `make test` (headless mGBA, aos-runner 1.1.0) |
-| `ARIA_RELINK_DATA` | none | `make aria-reloc` / `make combined` (fusecv's `relink-data.json`, read in place) |
+| `ARIA_RELINK_DATA` | `third_party/fusecv-relink/relink-data.json` | `make aria-reloc` / `make combined` (fusecv's relink list, included with permission) |
 | `ARMIPS`, `NODE` | none | reported by `make check-env`; no target uses them yet |
 
 ## Make targets
@@ -67,7 +67,7 @@ still Fusion's (`METROID4USA`, `AMTE`) pending the lead's decision.
 | `layout.py` | Loads `layout.json` (the one committed layout manifest), checks it, and translates addresses. `python3 tools/layout.py aria 0x08002B54` prints the combined-image address; `which ADDR` goes back; `show` prints the regions. Always translate vanilla Aria addresses from research notes with this. |
 | `verify_roms.py` | ROM size and SHA-1 check; `verified_rom(game)` is used by the other tools. |
 | `check_env.py` | `make check-env`. |
-| `reloc_aria.py` | The Aria relocation tool. Reads fusecv's `pointerSites` in place from `ARIA_RELINK_DATA` and refuses it unless the SHA-256, site count and block bounds match `layout.json`; refuses the ROM unless its SHA-1 matches; stops if any site does not hold a pointer into vanilla Aria. Rewrites each site's word v to v + `ARIA_DELTA`. Only PC-relative code is left alone, which is correct for a uniform shift. Writes only under `build/` and prints only counts. |
+| `reloc_aria.py` | The Aria relocation tool. Reads fusecv's `pointerSites` from `ARIA_RELINK_DATA` (by default the copy in `third_party/fusecv-relink/`) and refuses it unless the SHA-256, site count and block bounds match `layout.json`; refuses the ROM unless its SHA-1 matches; stops if any site does not hold a pointer into vanilla Aria. Rewrites each site's word v to v + `ARIA_DELTA`. Only PC-relative code is left alone, which is correct for a uniform shift. Writes only under `build/` and prints only counts. |
 | `build_combined.py` | Assembles and links `src/kernel/*.s` with the configured toolchain (`--defsym` passes the two crt0 addresses and the key mask), places Fusion, relocated Aria and the kernel, patches header word 0, recomputes and checks the complement. |
 | `emu.py` | Driver for the headless runner (JSON lines over stdin/stdout). Kills any runner session after 60 s of wall time. `diff_checkpoint()` compares RAM and video memory dumps against a vanilla run, classifying RAM words as identical, correctly moved pointer, stale, divergent or poison. |
 | `test_emu.py` | The emulator checks, described below. Run one with `python3 tools/test_emu.py fusion-boot` (or `aria-boot`, `aria-route`). Results go to `build/test/<check>/summary.json` with screenshots and dumps beside them. |
@@ -84,6 +84,7 @@ still Fusion's (`METROID4USA`, `AMTE`) pending the lead's decision.
 
 ## Rules for these tools
 
-* fusecv's relink list is read in place and never copied, summarised by site, or written outside `build/`.
+* fusecv's relink list lives in `third_party/fusecv-relink/` by fusecv's permission. Keep it byte-identical and keep
+  the credit; tools read it and never rewrite it.
 * No ROM bytes in committed files. Generated images, dumps and screenshots stay in `build/`.
 * Keep each emulator run under about 60 s and run one at a time.

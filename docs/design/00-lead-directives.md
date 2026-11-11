@@ -106,6 +106,17 @@ What this fixes:
 
 **Reading:** "Fine to commit" answers all three parts of the first question: publishing the list in the public repository, and committing its checksum and entry count.
 
+## Credit spelling (2026-11-11)
+
+Asked which spelling the credit should use, "fusecv" or "Fusevc":
+
+> fusecv
+
+What this fixes:
+
+- The credit is **fusecv**.
+- With the spelling settled, the list was brought into the repository the same day as `third_party/fusecv-relink/relink-data.json`, with a note recording the permission and stating that the file is fusecv's work and is not relicensed by this project. The build now uses that copy by default.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

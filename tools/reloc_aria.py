@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Relocate Aria of Sorrow (USA) by ARIA_DELTA using fusecv's relink pointer list, read in place.
+"""Relocate Aria of Sorrow (USA) by ARIA_DELTA using fusecv's relink pointer list.
 
     python3 tools/reloc_aria.py [--out-dir build/aria]
 
@@ -15,9 +15,9 @@ Why only pointer sites: the whole 8 MiB moves by one constant, so PC-relative co
 in fusecv's list) needs no change. Only absolute 0x08xxxxxx words (literal pools, switch tables, data pointers,
 some unaligned) must be fixed, and the list's `pointerSites` are exactly those (proven bit-identical, study E3).
 
-Rules this tool enforces (the list is third-party data, not licensed for this repository):
-  * the list is read in place from ARIA_RELINK_DATA and checked by SHA-256, count and block bounds against
-    layout.json; any mismatch stops the build;
+Rules this tool enforces (the list is fusecv's work, included in third_party/fusecv-relink/ by permission):
+  * the list is read from ARIA_RELINK_DATA (default: the included copy) and checked by SHA-256, count and block
+    bounds against layout.json; any mismatch stops the build;
   * the ROM is checked by SHA-1 first;
   * every site must hold a value inside vanilla Aria's ROM window, or the build stops;
   * outputs go under build/ (refused elsewhere) and nothing printed names a site; only counts are reported.

@@ -15,7 +15,7 @@ DEFAULTS = {
     "ARIA_ROM": "roms/aria-of-sorrow-usa/Castlevania - Aria of Sorrow (USA).gba",
     "ARM_TOOLCHAIN_BIN": ".tools/arm-gnu-toolchain-14.3.rel1/bin",
     "GBA_RUNNER": "",
-    "ARIA_RELINK_DATA": "",
+    "ARIA_RELINK_DATA": "third_party/fusecv-relink/relink-data.json",
     "ARMIPS": "",
     "NODE": "",
 }
@@ -26,7 +26,7 @@ PURPOSE = {
     "ARIA_ROM": "clean Castlevania: Aria of Sorrow (USA) ROM",
     "ARM_TOOLCHAIN_BIN": "Arm GNU toolchain bin/ directory (arm-none-eabi-*)",
     "GBA_RUNNER": "headless mGBA runner (aos-runner 1.1.0)",
-    "ARIA_RELINK_DATA": "fusecv's relink-data.json, read in place",
+    "ARIA_RELINK_DATA": "fusecv's relink-data.json (default: the copy in third_party/fusecv-relink/)",
     "ARMIPS": "armips assembler",
     "NODE": "Node.js",
 }

@@ -41,10 +41,10 @@ randomized world. Read `README.md` for what exists, `docs/README.md` for where t
   compatible licence; record every outside source in `THIRD-PARTY.md`.
 - **No ROM bytes** in any committed file: no extracted graphics, tables, code or hex dumps. Generated images, dumps and
   screenshots go under `build/` (git-ignored). Read game data from the user's ROMs at build or patch time.
-- **fusecv's Aria relink list** is used by permission relayed by the lead. On 2026-11-11 the lead said the list and
-  data derived from it are fine to commit. The build still reads it in place through the `ARIA_RELINK_DATA` setting;
-  bringing a copy into the repository, with credit, is a pending task. Confirm the credit spelling with the lead first
-  (the lead wrote "Fusevc"; these documents spell the handle "fusecv").
+- **fusecv's Aria relink list** is in `third_party/fusecv-relink/`, included with fusecv's permission as relayed by
+  the lead (fine to commit, said on 2026-11-11). It is fusecv's work and is not relicensed by this project. Keep the
+  file byte-identical (the build checks its SHA-256) and keep the credit to fusecv. `ARIA_RELINK_DATA` can point the
+  build at another copy.
 - **Reference only, copy nothing:** fusecv's randomizer data and logic other than the relink lists, Xanthus's Ghidra labels and `aos_patches`, the
   CopperSoul QoL templates, and `ref/mf-zm-info` (no licence). Do not use Xanthus-only labels as identifiers until Q11
   is answered; use DSVEdit names, diamondsoul's own symbols, or a neutral name plus an address.
@@ -105,7 +105,7 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 
 ## Known debt before the first commit
 
-- Some passages written before 2026-11-11 (architecture sections 5 and 8, `tools/README.md`, `config.example.env`,
-  comments in `tools/`) still say fusecv's list must never be copied or committed, and treat list-derived data in
-  report 13 and `feasibility-combined-rom.md` as something to clean up. The lead's decision of 2026-11-11 supersedes
-  them; correct each passage when you next touch it.
+- Some passages of `docs/design/architecture.md` written before 2026-11-11 (sections 5 and 8 and some decision
+  records) still say fusecv's list must never be copied or committed, and treat list-derived data in report 13 and
+  `feasibility-combined-rom.md` as something to clean up. The lead's decision of 2026-11-11 supersedes them; correct
+  each passage when you next touch it.
