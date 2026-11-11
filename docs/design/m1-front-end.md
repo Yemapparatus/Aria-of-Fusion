@@ -98,7 +98,7 @@ Two 32-byte copies, primary at chip 0x0100, backup at 0x6D00 (unchanged). Little
 | 0x0C | 1 | active adventure file (0 or 1) |
 | 0x0D | 1 | number of files (2) |
 | 0x0E | 1 | **pending commit**: 0 none; else phase (bits 0-1: 1 roll-back, 2 roll-forward), file (bit 2), saving engine (bit 3) |
-| 0x0F | 1 | reserved, 0 |
+| 0x0F | 1 | reserved, 0. Since m3 (2026-11-11): per file f, the hero chosen at New in bits 4f..4f+3, as hero + 1 (0 = not recorded); bit 2 of the live (0x10) and committed (0x14) bytes is the shared block's copy. `m3-hero-kernel.md` 2 |
 | 0x10 | 2 | per file: valid live copies, bit (1 << engine) (unchanged offset and meaning) |
 | 0x12 | 2 | **per file flags**: bit 0 adventure, bit 1 checkpoint, bit 2 checkpoint made in Aria (castle; clear = station) |
 | 0x14 | 2 | **per file committed copies** in the checkpoint, bit (1 << engine) |
@@ -253,6 +253,9 @@ few hundred cycles of white before the first cartridge instructions set the back
 same for every GBA game; BIOS Halt wakes on IE AND IF with IME = 0 (GBATEK; the hand-over's sync already relies on
 it); VRAM written outside VBlank only while BG0 is off (the map copy runs right after VBlank starts and takes about
 10,000 cycles, INFERRED).
+
+Since m3 (2026-11-11): New (on an empty file, or YES over an adventure) asks WHICH HERO? (SAMUS, SOMA; level 3 of
+the state block) before it writes anything, and each file's first line names its hero. `m3-hero-kernel.md` 5.
 
 ## 8. Build options
 

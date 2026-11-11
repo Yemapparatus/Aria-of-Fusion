@@ -1,0 +1,751 @@
+/* The Soma unit (shipping, docs/design/m3-soma-in-fusion.md): Soma as the visitor hero in Fusion. Copied from the test
+ * unit soma-all (docs/design/port-soma-all.md), which stays as it was; the switch is now set by hero.c from the
+ * kernel's active hero, and H4's numbers are in numbers.h. The test unit's notes follow.
+ *
+ * soma-all (docs/design/port-soma-all.md): soma-moves, soma-weapons, soma-hero and soma-hud merged into one
+ * unit. Movement from soma-moves (fixed velocities, crouch, slide, back-dash, double jump, ceiling, elevator and pad
+ * handover), weapons from soma-weapons (three classes from Aria's table, thrown soul), drawing in soma_all_gfx.c,
+ * HP and MP of his own in Fusion's HUD (hud.c). Base note follows: SP-07, the first Soma in Fusion. A reduced Soma replaces Samus's
+ * per-frame update while the flag byte SOMA_ON is non-zero; with the flag clear every hook falls straight through
+ * to Fusion's own routine, so Samus plays as vanilla.
+ *
+ * Hooks (patches.json): Fusion calls Samus's update steps through a table of function pointers (mf
+ * src/data/samus_data.c; vanilla 0x0828FD00..., the same words on MARS). Six words of that table are pointed here
+ * (the sixth, +0x10 SamusUpdateGraphics -> soma_update_graphics, is in soma_all_gfx.c):
+ *   +0x00 SamusUpdate                -> soma_update            (movement, jump, gravity, collision, knockback)
+ *   +0x04 SamusSetPose               -> soma_set_pose          (a hurt or knockback request becomes Soma's knockback)
+ *   +0x08 SamusUpdateVelocityPosition-> soma_velocity_position (Soma moves himself: nothing to do)
+ *   +0x0C SamusCheckCollisions       -> soma_check_collisions  (Soma resolves his own collision: nothing to do)
+ *   +0x18 SamusUpdateDrawDistance... -> soma_draw_distance     (Soma's 12x28 box as Samus's hit box)
+ *
+ * Units: Samus's positions are sub-pixels (4 per pixel, 64 per 16 px block). Soma's own state keeps 8 more
+ * fraction bits (1/1024 px), so Aria's 16.16 px constants become (value >> 6).
+ *
+ * State (IWRAM 0x03006000-0x0300603F, ASSUMED free in vanilla Fusion: the soma-in-fusion canary over
+ * 0x03005630-0x03007BFF stayed intact. MARS declares 0x03005630-0x030079FF its free pool but allocates only about
+ * 0x170 bytes from 0x03005630 (MARS inc/structs.inc; INFERRED free on MARS too, and the soma-fix runs read the range
+ * as zero before the flag is set). */
+
+#ifndef SA_MUTATE
+#define SA_MUTATE 0     /* 3: no floor below the room (the old fall), for the check's own failure test */
+#endif
+
+#include "numbers.h"
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef signed short s16;
+typedef int s32;
+typedef unsigned u32;
+
+struct SamusData {
+    u8 unk_0, pose, turning, forcedMovement, walljumpTimer, invincibilityTimer, speedboostingCounter,
+        armCannonDirection, weaponHighlighted, newProjectile, cooldownTimer, unk_B, chargeBeamCounter, diagonalAim,
+        armRunningFlag, counter;
+    u16 lastWallTouchedMidAir, direction, elevatorOrClimbingDirection, xPosition, yPosition;
+    s16 xVelocity, yVelocity;
+    u16 slopeType;
+    u8 standingStatus, animationDurationCounter, currentAnimationFrame, shooting;
+    s16 drawDistanceLeft, drawDistanceTop, drawDistanceRight, drawDistanceBottom;
+};
+
+struct SomaState {          /* at 0x03006000 */
+    u8 on;                  /* +0 the switch: 0 = Samus, else Soma */
+    u8 init;                /* +1 Soma's state was seeded from gSamusData */
+    u8 grounded;            /* +2 */
+    u8 knock;               /* +3 frames of knockback left */
+    s32 x, y;               /* +4 +8 position, sub-pixel << 8 */
+    s32 vx, vy;             /* +C +10 velocity, same units per frame */
+    u16 lastx, lasty;       /* +14 +16 the position Soma last wrote (detects a room load or door moving Samus) */
+    u8 lastReqPose;         /* +18 the last pose Fusion asked for through SamusSetPose */
+    u8 hurts;               /* +19 knockbacks taken */
+    u8 attack;              /* +1A attack frames left */
+    u8 hits;                /* +1B sprites hit by the melee box */
+    u16 frames;             /* +1C frames run as Soma */
+    u16 lastHitSlot;        /* +1E */
+    u8 hatches;             /* +20 hatches the swing opened */
+    u8 onSprite;            /* +21 standing on a solid sprite this frame */
+    u8 abil;                /* +22 ability flags: bit 0 back-dash, bit 1 slide, bit 2 double jump (Aria's order) */
+    u8 move;                /* +23 0 normal, 1 crouch, 2 slide, 3 back-dash */
+    u8 moveT;               /* +24 frames left in a slide or back-dash */
+    u8 djUsed;              /* +25 double jump spent this flight */
+    u8 ride;                /* +26 body handed to Samus's code (elevator, pads); 2 = handed over and pose seen */
+    u8 rides;               /* +27 handovers started */
+    u8 ceil;                /* +28 ceiling hits counted */
+    u8 lastRidePose;        /* +29 */
+    s32 bdv;                /* +2C back-dash speed, units of vx */
+    u16 hp, mp;             /* +30 +32 soma-all: Soma's own HP and MP, shown by hud.c */
+    u16 lastEnergy;         /* +34 Fusion's energy at the start of the frame (restored after a hit) */
+    u16 lastDmg;            /* +36 damage of the last hit, Fusion units */
+    u8 frozen;              /* +38 soma-fix: frames left frozen (Fusion's SPOSE_FROZEN_REQUEST) */
+    u8 dying;               /* +39 soma-fix: 1 from the killing hit until the restore hands him back */
+    u8 dropped;             /* +3A soma-fix: requests dropped (F7, F8, FC) */
+    u8 lastDropped;         /* +3B soma-fix: the last request dropped */
+    u8 forceAnim;           /* +3C soma-fix, test only: animation survey (soma_all_gfx.c S_FORCE) */
+    u8 lblSaved;            /* +3D soma-fix-verify: hud.c's marker, Fusion's label tiles are in SAVED */
+};
+
+/* soma-all: the HUD mailbox of hud.c (from soma-hud): flag, then HP and MP halfwords. */
+#define BOX ((volatile u8 *)0x03006130)   /* shipping: the HUD mailbox moved into the unit's IWRAM (m3-soma-in-fusion.md 2) */
+#define SOMA_HP0 SOMA_FRESH_HP     /* numbers.h */
+#define SOMA_MP0 SOMA_FRESH_MP
+extern void soma_resolve(void);     /* hero.c: once per start-up, sets the switch when the kernel says Soma */
+
+
+#define S (*(volatile struct SomaState *)0x03006000)
+
+extern volatile struct SamusData sa_gSamusData;
+extern volatile u16 sa_gEquipment;   /* first field: currentEnergy */
+extern volatile u16 sa_gButtonInput, sa_gChangedInput;
+extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);
+extern u32 sa_SamusUpdate(void);
+extern s32 sa_ClipdataCheckCurrentAffectingAtPosition(u16 y, u16 x);
+extern void sa_SamusSetPose(u8 pose);
+extern void sa_SamusUpdateVelocityPosition(void);
+extern void sa_SamusCheckCollisions(void);
+extern void sa_SamusUpdateDrawDistance(void);
+extern volatile u8 sa_gSpriteData[];
+extern volatile u8 sa_gBackgroundsData[];   /* +0x1E u16 clipdataHeight in blocks */
+extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
+extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* struct SpriteData[24], 0x38 bytes each (mf include/structs/sprite.h) */
+
+#define KEY_A 1
+#define KEY_B 2
+#define KEY_RIGHT 0x10
+#define KEY_LEFT 0x20
+#define KEY_UP 0x40
+#define KEY_DOWN 0x80
+#define KEY_L 0x200
+#define SPOSE_STANDING 0
+#define SPOSE_MID_AIR 4
+#define SPOSE_LANDING 6
+#define SPOSE_CROUCHING 7
+#define SPOSE_USING_ELEVATOR 0x17
+#define SPOSE_FROZEN 0x30
+#define SPOSE_FROZEN_AND_FALLING 0x31
+#define SPOSE_LOADING_SAVE 0x3D
+#define SPOSE_DYING 0x3E
+#define SPOSE_FROZEN_REQUEST 0xFB
+#define SPOSE_LANDING_REQUEST 0xFD
+#define SPOSE_MID_AIR_REQUEST 0xFE
+#define FROZEN_FRAMES 80            /* mf SAMUS_FROZEN_DURATION: 1 1/3 s */
+#define SPOSE_KNOCKBACK_REQUEST 0xF9   /* mf include/constants/samus.h: explicit sub-frame values */
+#define SPOSE_HURT_REQUEST 0xFA
+#define SPOSE_NONE 0xFF
+#define STANDING_GROUND 0
+#define STANDING_ENEMY 1
+#define STANDING_MID_AIR 2
+#define SOLID (1u << 24)
+
+/* Soma's numbers (tools/spikes/soma-in-fusion/phys_aria.py, VERIFIED there and in the review): walk 1.5 px/f,
+ * jump literal -0x4F400 (16.16 px/f), gravity 0x3A00 (16.16 px/f^2), hurt box 12 x 28 px. In our units (>> 6). */
+#define WALK      (6 << 8)          /* 1.5 px/f = 6 sub-px/f */
+#define JUMP_VY   (-(0x4F400 >> 6))
+#define GRAVITY   (0x3A00 >> 6)
+#define FALL_MAX  (0x60000 >> 6)    /* 6 px/f: ASSUMED, Aria's terminal speed not measured */
+#define CUT_VY    (-(0x10000 >> 6)) /* jump released early: vy clamped to -1 px/f. ASSUMED, not measured */
+#define HALF_W    (6 * 4)           /* 12 px wide */
+#define HEIGHT    (28 * 4)          /* 28 px tall */
+#define LOW_H     (14 * 4)          /* crouched / sliding terrain and hurt height: hurt box measured 12x14 / 16x12,
+                                       terrain height ASSUMED equal (must be < 16 px for 16 px tunnels) */
+#define SLIDE_V   3200              /* 3.125 px/f (review C2: 53.62 px) */
+#define SLIDE_T   17                /* 17 x 3.125 = 53.1 px; Aria's deceleration not modelled */
+#define BD_V      3676              /* back-dash peak 3.59 px/f (study: 43.1 px in about 22 frames) */
+#define BD_DEC    159               /* linear slow-down: 22 frames sum to 43.2 px. Curve shape ASSUMED */
+#define BD_T      22
+#define DJ_VY     (-4198)           /* double jump vy0 -4.1 px/f (study) */
+#define KNOCK_VX  (0x18000 >> 6)    /* -1.5 px/f (study's figure) */
+#define KNOCK_VY  (-(0x20000 >> 6)) /* -2.0 px/f */
+#define STEP      (8 * 4)          /* 8 px step-up and slope-follow height: ASSUMED */
+#define IFRAMES   60                /* ASSUMED: Soma's real invincibility time not measured */
+
+/* Current box height: HEIGHT standing, LOW_H crouched or sliding. */
+#define H ((S.move == 1 || S.move == 2) ? LOW_H : HEIGHT)
+
+/* Poses that belong to a scripted sequence Samus's own code runs: elevator 0x17, pads 0x20-0x22, 0x34-0x3B
+ * (mf include/constants/samus.h, counted from SPOSE_STANDING = 0). soma-fix: also loading a save 0x3D and dying
+ * 0x3E, so Fusion's own death sequence (move to the screen centre, sound, the counter that ends in game mode 8) and
+ * the restore's loading pose run on Samus's code while he stays drawn as himself. */
+static int scripted(u32 p)
+{
+    return p == 0x17 || (p >= 0x20 && p <= 0x22) || (p >= 0x34 && p <= 0x3B) || p == SPOSE_LOADING_SAVE
+        || p == SPOSE_DYING;
+}
+
+/* soma-fix: Fusion's ClipdataProcessForSamus reads every row outside the room as air, so a Soma who left the room
+ * downwards (tester finding b) fell without limit. Above the top stays air, as Fusion has it; the rows below the
+ * bottom edge are solid for Soma, so the room's lower edge is a floor. Left of the room is solid as before. */
+static int solid(s32 ysub, s32 xsub)
+{
+    if (xsub < 0)
+        return 1;
+    if (ysub < 0)
+        return 0;
+    if (SA_MUTATE != 3 && ysub >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64)
+        return 1;
+    return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
+}
+
+/* The side probes at column xs, from `low` sub-pixels above the feet up to the head. On the ground low is the step
+ * height (8 px), so a slope or a step lower than that is climbed rather than treated as a wall. */
+static int wall_at(s32 xs, s32 yfeet, s32 low)
+{
+    return solid(yfeet - low, xs) || solid(yfeet - HEIGHT / 2, xs) || solid(yfeet - H + 4, xs);
+}
+
+/* A row of the box (feet or head row ys) touches solid clipdata under any of three columns. */
+static int row_solid(s32 xc, s32 ys)
+{
+    return solid(ys, xc - HALF_W + 4) || solid(ys, xc) || solid(ys, xc + HALF_W - 4);
+}
+
+/* ---- Weapons (port-soma-weapons.md) ----
+ * Extra state after SomaState, at 0x03006040 (ASSUMED free on the same evidence as 0x03006000: the soma-in-fusion
+ * canary over 0x03005630-0x03007BFF stayed intact). */
+struct WeapState {          /* at 0x03006040 */
+    u8 weapon;              /* +0  Aria weapon index 0..58, the RAM selector (poked by the test) */
+    u8 cls;                 /* +1  class of the current swing, from the ROM record +8 */
+    u8 atk;                 /* +2  ATK of the current swing, from the ROM record +0xA */
+    u8 t;                   /* +3  frames since the swing started, 0 = idle */
+    u32 hitMask;            /* +4  sprite slots already hit this swing (one hit per swing) */
+    u8 frac[24];            /* +8  per-slot remainder of ATK / 10 (port-soma-hud-menu.md 3) */
+    u8 souls;               /* +20 souls thrown */
+    u8 soulSlot;            /* +21 projectile slot of the last soul, 0xFF none */
+    u8 blocked;             /* +22 hits refused by the sprite's weakness or properties */
+    u8 lastDmg;             /* +23 Fusion damage of the last hit */
+    u8 lastSlot;            /* +24 */
+    u8 lastWeak;            /* +25 weakness mask of the last sprite tested */
+    u16 dealt;              /* +26 Fusion damage dealt in total */
+    u8 caaCalls;            /* +28 ClipdataProcess calls made by swings */
+    u8 kills;               /* +29 sprites whose health reached 0 from a swing */
+};
+#define W (*(volatile struct WeapState *)0x03006040)
+
+extern const u8 sa_aria_weapons[];
+extern u32 sa_ClipdataProcess(u16 y, u16 x);
+extern volatile u8 sa_gCurrentClipdataAffectingAction;
+extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
+extern u8 sa_ProjectileInit(u8 type, u16 y, u16 x, u8 part);
+extern volatile u8 sa_gProjectileData[];
+
+#define CAA_NONE 0
+#define CAA_BEAM 6
+#define PROJ_TYPE_NORMAL_MISSILE 10
+#define ACD_FORWARD 1
+#define WEAK_CHARGE 1
+#define WEAK_BEAM 2
+#define KEY_UP 0x40
+#define CLS_SWORD 0
+#define CLS_HEAVY 1
+#define CLS_THRUST 2
+
+/* Per-class timing and box, in pixels relative to Soma's feet (x forward, y up). Numbers from the emulator swings
+ * in port-soma-combat.md 2.2 (Short Sword, Broadsword, Spear rows): measured behaviour, not ROM bytes. The box moves
+ * through `keys` (three key frames, interpolated over the active window). */
+struct Key { s16 x0, x1, y0, y1; };
+struct Prof { u8 start, end, total; struct Key k[3]; };
+static const struct Prof sProf[3] = {
+    /* sword: a slash at chest height that reaches out and back */
+    { 5, 29, 30, { { 4, 20, 26, 36 }, { 11, 39, 22, 33 }, { 4, 24, 18, 30 } } },
+    /* heavy: an overhead arc from behind the head to the ground in front */
+    { 3, 23, 34, { { -14, 8, 34, 57 }, { 0, 35, 22, 52 }, { 10, 35, 5, 28 } } },
+    /* thrust: a straight stab that extends and pulls back */
+    { 9, 36, 36, { { 8, 24, 12, 26 }, { 8, 48, 12, 26 }, { 8, 20, 12, 26 } } },
+};
+
+static s32 lerp(s32 a, s32 b, s32 n, s32 d) { return a + (b - a) * n / d; }
+
+/* The swing box at frame t, in Fusion sub-pixels (4 per px): l, r, top, bottom. */
+static void swing_box(const struct Prof *p, s32 t, s32 *l, s32 *r, s32 *tp, s32 *bt)
+{
+    s32 span = p->end - p->start, half = span / 2, i, n, d;
+    s32 x0, x1, y0, y1, x = S.x >> 8, y = S.y >> 8;
+    if (t - p->start < half) { i = 0; n = t - p->start; d = half; }
+    else { i = 1; n = t - p->start - half; d = span - half; }
+    if (d <= 0) d = 1;
+    x0 = lerp(p->k[i].x0, p->k[i + 1].x0, n, d);
+    x1 = lerp(p->k[i].x1, p->k[i + 1].x1, n, d);
+    y0 = lerp(p->k[i].y0, p->k[i + 1].y0, n, d);
+    y1 = lerp(p->k[i].y1, p->k[i + 1].y1, n, d);
+    if (sa_gSamusData.direction & KEY_RIGHT) { *l = x + x0 * 4; *r = x + x1 * 4; }
+    else { *l = x - x1 * 4; *r = x - x0 * 4; }
+    *tp = y - y1 * 4;
+    *bt = y - y0 * 4;
+}
+
+/* One active frame of the swing: sprites in the box, then blocks and hatches at its leading edge. */
+static void swing_hit(s32 l, s32 r, s32 t, s32 b)
+{
+    s32 i;
+    u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
+    for (i = 0; i < 24; i++) {
+        volatile u8 *sp = sa_gSpriteData + i * 0x38;
+        s32 sy, sx;
+        u32 dmg;
+        u8 weak;
+        if (!(*(volatile u16 *)sp & 1) || (W.hitMask & (1u << i)))
+            continue;
+        if (*(volatile u16 *)(sp + 0x14) == 0 || sp[0x2C])
+            continue;
+        sy = *(volatile u16 *)(sp + 2);
+        sx = *(volatile u16 *)(sp + 4);
+        if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
+            continue;
+        if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
+            continue;
+        W.hitMask |= 1u << i;
+        weak = sa_ProjectileGetSpriteWeakness((u8)i);
+        W.lastWeak = weak;
+        W.lastSlot = (u8)i;
+        /* As Fusion's beam handlers: solid-for-projectiles (bit 3) or immune (bit 6) take nothing. */
+        if ((sp[0x34] & ((1 << 3) | (1 << 6))) || !(weak & need)) {
+            W.blocked++;
+            continue;
+        }
+        dmg = W.atk + W.frac[i];
+        W.frac[i] = (u8)(dmg % SOMA_DMG_OUT_K);
+        dmg /= SOMA_DMG_OUT_K;
+        W.lastDmg = (u8)dmg;
+        if (dmg == 0)
+            continue;
+        sa_ProjecileDealDamage((u8)i, (u16)dmg);
+        W.dealt += dmg;
+        S.hits++;
+        S.lastHitSlot = i;
+        if (*(volatile u16 *)(sp + 0x14) == 0)
+            W.kills++;
+    }
+    /* Blocks and hatches: Fusion's own ClipdataProcess with CAA_BEAM, as a beam's collision test does. Three points
+     * down the box's leading edge. */
+    {
+        s32 xe = (sa_gSamusData.direction & KEY_RIGHT) ? r : l, k;
+        sa_gCurrentClipdataAffectingAction = CAA_BEAM;
+        for (k = 0; k < 3; k++) {
+            s32 ye = t + (b - t) * k / 2;
+            if (xe >= 0 && ye >= 0) {
+                sa_ClipdataProcess((u16)ye, (u16)xe);
+                W.caaCalls++;
+            }
+        }
+        sa_gCurrentClipdataAffectingAction = CAA_NONE;
+    }
+}
+
+static void swing_start(void)
+{
+    const u8 *rec = sa_aria_weapons + (u32)(W.weapon < 59 ? W.weapon : 0) * 28;
+    W.cls = rec[8];
+    W.atk = rec[10];
+    if (W.cls > CLS_THRUST)
+        W.cls = CLS_SWORD;      /* fist, gun and whip borrow the sword profile in this unit */
+    W.t = 1;
+    W.hitMask = 0;
+}
+
+static void swing_step(void)
+{
+    const struct Prof *p = &sProf[W.cls];
+    if (!W.t)
+        return;
+    if (W.t >= p->start && W.t <= p->end) {
+        s32 l, r, t, b;
+        swing_box(p, W.t, &l, &r, &t, &b);
+        swing_hit(l, r, t, b);
+    }
+    if (++W.t > p->total)
+        W.t = 0;
+}
+
+/* The thrown soul: one Fusion normal missile from Soma's chest, flying the way he faces. Fusion's own missile code
+ * moves it, stops it at walls (CAA_MISSILE on the block it reaches) and damages sprites with the missile handler. */
+static void soul_throw(void)
+{
+    s32 x = S.x >> 8, y = S.y >> 8;
+    if (S.mp < SOMA_SOUL_MP)
+        return;             /* soma-all: a soul costs 5 MP (ASSUMED figure) */
+    S.mp -= SOMA_SOUL_MP;
+    sa_gSamusData.armCannonDirection = ACD_FORWARD;
+    x += (sa_gSamusData.direction & KEY_RIGHT) ? 12 * 4 : -12 * 4;
+    W.soulSlot = sa_ProjectileInit(PROJ_TYPE_NORMAL_MISSILE, (u16)(y - 20 * 4), (u16)x, 0);
+    if (W.soulSlot != 0xFF)
+        W.souls++;
+}
+
+u32 soma_update(void)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    u16 in = sa_gButtonInput, nw = sa_gChangedInput;
+    s32 x, y, nx, ny, edge;
+
+    soma_resolve();
+    if (!S.on) {
+        BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
+        return sa_SamusUpdate();
+    }
+    /* soma-ship-verify: his HUD also while Samus's code carries the body (an elevator ride-in and the facing pose
+     * after it, pads, the loading-save pose). Before this the mailbox was first set below the ride branch, so an
+     * elevator arrival showed Samus's ENERGY box until the player pressed a direction. SOMA_MUT_HUD_LATE (a build
+     * define used only by the soma-elevator check's deliberate breakage) leaves it out. */
+#ifndef SOMA_MUT_HUD_LATE
+    BOX[0] = 1;
+    BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);
+    BOX[4] = (u8)S.mp; BOX[5] = (u8)(S.mp >> 8);
+#endif
+    if (S.ride) {
+        /* Handed over: Samus's code runs until her pose is an ordinary one again (standing, running, mid-air). */
+        u8 p = d->pose;
+        S.lastRidePose = p;
+        if (S.ride == 1 || scripted(p)) {
+            S.ride = 2;
+            return sa_SamusUpdate();
+        }
+        S.ride = 0;
+        S.init = 0;
+        if (S.dying) {
+            /* Back from Fusion's death and the kernel's restore. Stand-in for the restore of his record from the
+             * checkpoint (the kernel's hero record, a later stage): full HP and MP. ASSUMED acceptable for a test. */
+            S.dying = 0;
+            S.hp = SOMA_HP0;
+            S.mp = SOMA_MP0;
+            S.knock = 0;
+            S.frozen = 0;
+        }
+    }
+
+    /* Taking over in the middle of one of Samus's scripted sequences (an elevator arrival rides in): let it finish. */
+    if (!S.init && scripted(d->pose)) {
+        S.ride = 2;
+        return sa_SamusUpdate();
+    }
+        /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
+    if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
+        S.x = (s32)d->xPosition << 8;
+        /* soma-fix: a position above the room (an elevator rides in from y < 0) is a small negative number. */
+        S.y = (s32)(d->yPosition >= 0xC000 ? (s32)d->yPosition - 0x10000 : (s32)d->yPosition) << 8;
+        S.vx = 0;
+        S.vy = 0;
+        S.init = 1;
+        /* Arriving under a low ceiling (a one-block passage, where Samus arrives in morph-ball pose): arrive crouched,
+         * as an Aria slide chain ends crouched, rather than standing with the head inside the ceiling. */
+        S.move = (row_solid(d->xPosition, d->yPosition - HEIGHT + 4) && !row_solid(d->xPosition, d->yPosition - LOW_H))
+            ? 1 : 0;
+        S.moveT = 0;
+    }
+    S.frames++;
+    /* Standing on a solid sprite (save pad, platform, frozen enemy): Fusion's sprite contact code put the feet on
+     * the sprite's top and set STANDING_ENEMY (mf SpriteUtilSamusAndSpriteCollision). Honour it as ground. */
+    S.onSprite = d->standingStatus == STANDING_ENEMY && S.vy >= 0;
+    if (S.onSprite) {
+        S.vy = 0;
+        S.grounded = 1;
+    }
+    /* soma-all fix: no countdown of invincibilityTimer here. Fusion counts it down itself, outside SamusUpdate, so
+     * soma-proto's extra decrement made it run at double speed (port-soma-hero.md). */
+    if (!S.hp && !S.mp) { S.hp = SOMA_HP0; S.mp = SOMA_MP0; }
+    S.lastEnergy = *(volatile u16 *)&sa_gEquipment;
+    BOX[0] = 1;
+    BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);
+    BOX[4] = (u8)S.mp; BOX[5] = (u8)(S.mp >> 8);
+
+    x = S.x;
+    y = S.y;
+
+    /* Elevator: Fusion starts a ride from the standing pose on a newly pressed UP or DOWN over an elevator block
+     * (mf SamusStanding). Soma hands the body to Samus's own code for the ride: her standing handler sees the
+     * same input this frame and returns SPOSE_USING_ELEVATOR. */
+    if (S.grounded && !S.knock && (nw & (KEY_UP | KEY_DOWN))) {
+        u32 mv = (u32)sa_ClipdataCheckCurrentAffectingAtPosition((u16)((y >> 8) + 4), (u16)(x >> 8)) >> 16;
+        if ((mv == 1 && (nw & KEY_DOWN)) || (mv == 2 && (nw & KEY_UP))) {
+            S.ride = 1;
+            S.rides++;
+            S.move = 0;
+            d->pose = SPOSE_STANDING;
+            d->standingStatus = STANDING_GROUND;
+            return sa_SamusUpdate();
+        }
+    }
+
+    /* soma-fix: frozen (a Fusion freeze request): no input, no swing, gravity only, for Fusion's own 80 frames. */
+    if (S.frozen) {
+        S.frozen--;
+        in = 0;
+        nw = 0;
+        S.move = 0;
+        W.t = 0;
+    }
+
+    /* Horizontal intent. */
+    if (S.knock) {
+        S.knock--;
+        S.move = 0;
+    } else if (S.move == 2) {                       /* slide: fixed speed, then crouched */
+        S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
+        if (--S.moveT == 0 || !S.grounded) {
+            S.move = 1;
+            S.vx = 0;
+        }
+    } else if (S.move == 3) {                       /* back-dash: away from the facing, slowing down */
+        S.vx = (d->direction & KEY_RIGHT) ? -S.bdv : S.bdv;
+        S.bdv -= BD_DEC;
+        if (--S.moveT == 0 || S.bdv <= 0) {
+            S.move = 0;
+            S.vx = 0;
+        }
+    } else {
+        S.vx = 0;
+        if (S.move == 1) {                          /* crouched: stand up when DOWN is let go and there is room */
+            if (!(in & KEY_DOWN) && !row_solid(x >> 8, (y >> 8) - HEIGHT))
+                S.move = 0;
+        } else if ((in & KEY_DOWN) && S.grounded) {
+            S.move = 1;
+        }
+        if (S.move == 1) {
+            if (in & KEY_RIGHT) d->direction = KEY_RIGHT;
+            else if (in & KEY_LEFT) d->direction = KEY_LEFT;
+            if ((nw & KEY_A) && S.grounded && (S.abil & 2)) {   /* DOWN+A: slide, also chained from a crouch */
+                S.move = 2;
+                S.moveT = SLIDE_T;
+                S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
+            }
+        } else {
+            if (in & KEY_RIGHT) { S.vx = WALK; d->direction = KEY_RIGHT; }
+            else if (in & KEY_LEFT) { S.vx = -WALK; d->direction = KEY_LEFT; }
+            if ((nw & KEY_L) && S.grounded && (S.abil & 1)) {
+                S.move = 3;
+                S.moveT = BD_T;
+                S.bdv = BD_V - BD_DEC;   /* this frame moves at the peak; the next one is already slower */
+                S.vx = (d->direction & KEY_RIGHT) ? -BD_V : BD_V;
+            } else if ((nw & KEY_A) && S.grounded) {
+                S.vy = JUMP_VY;
+                S.djUsed = 0;
+            } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
+                S.vy = DJ_VY;
+                S.djUsed = 1;
+            }
+            if (!(in & KEY_A) && S.vy < CUT_VY)
+                S.vy = CUT_VY;
+        }
+        if ((nw & KEY_B) && !W.t && S.move == 0) {
+            if (in & KEY_UP)
+                soul_throw();   /* UP+B throws the soul, as Aria's bullet souls (ASSUMED binding) */
+            else
+                swing_start();
+        }
+    }
+    swing_step();
+    S.attack = W.t;
+
+    /* Horizontal move, then the side probes. */
+    {
+        s32 low = S.grounded ? STEP : 4, k;
+        nx = x + S.vx;
+        if (S.vx > 0) {
+            edge = (nx >> 8) + HALF_W;
+            if (wall_at(edge, y >> 8, low)) {
+                nx = (((edge >> 6) << 6) - HALF_W - 1) << 8;
+                S.vx = 0;
+            }
+        } else if (S.vx < 0) {
+            edge = (nx >> 8) - HALF_W;
+            if (wall_at(edge, y >> 8, low)) {
+                nx = ((((edge >> 6) + 1) << 6) + HALF_W) << 8;
+                S.vx = 0;
+            }
+        }
+        x = nx;
+        /* Walking into a slope or a low step: lift the feet out of it (at most the step height). */
+        if (S.grounded && row_solid(x >> 8, y >> 8)) {
+            for (k = 1; k <= STEP; k++)
+                if (!row_solid(x >> 8, (y >> 8) - k))
+                    break;
+            y -= k << 8;
+        }
+    }
+
+    /* Vertical: gravity, then floor or ceiling. y is the lowest air sub-pixel row of the feet; the floor is y + 1. */
+    {
+        s32 was = S.grounded, k, f;
+        if (!S.onSprite || S.vy < 0)
+            S.vy += GRAVITY;
+        if (S.vy > FALL_MAX)
+            S.vy = FALL_MAX;
+        ny = y + S.vy;
+        S.grounded = 0;
+        if (S.onSprite && S.vy >= 0 && !row_solid(x >> 8, (y >> 8) + 1)) {
+            ny = y;                             /* stays on the sprite; Fusion re-checks contact this frame */
+            S.vy = 0;
+            S.grounded = 1;
+        } else if (S.vy >= 0) {
+            f = ny >> 8;
+            if (row_solid(x >> 8, f + 1)) {
+                for (k = 0; k < 64; k++)        /* landed: rise to the surface (slopes give any row) */
+                    if (!row_solid(x >> 8, f - k))
+                        break;
+                ny = (f - k) << 8;
+                S.vy = 0;
+                S.grounded = 1;
+            } else if (was) {
+                for (k = 1; k <= STEP; k++)     /* walking down a slope: follow it */
+                    if (row_solid(x >> 8, f + 1 + k))
+                        break;
+                if (k <= STEP) {
+                    ny = (f + k) << 8;
+                    S.vy = 0;
+                    S.grounded = 1;
+                }
+            }
+        } else {
+            f = (ny >> 8) - H;
+            if (row_solid(x >> 8, f)) {
+                S.ceil++;
+                for (k = 1; k < 64; k++)
+                    if (!row_solid(x >> 8, f + k))
+                        break;
+                ny += k << 8;
+                S.vy = 0;
+            }
+        }
+        y = ny;
+    }
+
+    S.x = x;
+    S.y = y;
+    d->xPosition = (u16)(x >> 8);
+    d->yPosition = (u16)(y >> 8);
+    S.lastx = d->xPosition;
+    S.lasty = d->yPosition;
+    /* Truthful velocities for readers (sprite AI, camera), in Samus's units (sub-px per frame). */
+    /* soma-moves fix: Fusion's velocities are 1/8 sub-pixel per frame (mf macros.h SUB_PIXEL_TO_VELOCITY = x8), so
+     * sub-pixel << 8 becomes >> 5. soma-proto wrote them 8 times too small, which made a jump off a solid sprite
+     * read as "on top" (yVelocity <= 24) and snapped him back onto it. */
+    d->xVelocity = (s16)(S.vx >> 5);
+    d->yVelocity = (s16)(-(S.vy >> 5));
+    d->pose = !S.grounded ? SPOSE_MID_AIR : (S.move == 1 || S.move == 2) ? SPOSE_CROUCHING : SPOSE_STANDING;
+    if (S.frozen)
+        d->pose = S.grounded ? SPOSE_FROZEN : SPOSE_FROZEN_AND_FALLING;   /* as Fusion's pose for readers */
+    d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
+    d->speedboostingCounter = 0;
+    return SPOSE_NONE;
+}
+
+void soma_set_pose(u8 pose)
+{
+    if (!S.on) {
+        sa_SamusSetPose(pose);
+        return;
+    }
+    S.lastReqPose = pose;
+    if (S.ride) {
+        sa_SamusSetPose(pose);
+        return;
+    }
+    /* Scripted poses Fusion's sprites request (save pad 0x20, recharge or security pad 0x21, turn to it 0x22,
+     * unlocking security 0x34, saving 0x35, navigation pad 0x36, download 0x37, being recharged 0x38, facing the
+     * foreground or background 0x39 0x3A, Habitation Deck 0x3B): hand the body to Samus's code. */
+    if (scripted(pose)) {
+        S.ride = 1;
+        S.rides++;
+        S.move = 0;
+        sa_SamusSetPose(pose);
+        return;
+    }
+    if (pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST) {
+        /* soma-all: the hit is taken from Soma's HP; Fusion's energy is put back (kept untouched). soma-fix: a
+         * freezing hit (SpriteUtilTakeDamageFromSprite asks FROZEN instead of HURT) costs HP the same way. Fusion's
+         * own rule: a hit that would kill her asks HURT with energy 0. */
+        volatile u16 *en = (volatile u16 *)&sa_gEquipment;
+        u16 dmg = S.lastEnergy > *en ? S.lastEnergy - *en : 0;
+        S.lastDmg = dmg;
+        if (dmg) {
+            /* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1. */
+            s32 a = (s32)(2 * dmg * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - SOMA_DEF;
+            dmg = (u16)(a < 1 ? 1 : a);
+        }
+        if (dmg) {
+            if (S.hp > dmg) { S.hp -= dmg; *en = S.lastEnergy; }
+            else { S.hp = 0; *en = 0; }
+        }
+        BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);
+    }
+    if ((pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST) && *(volatile u16 *)&sa_gEquipment == 0) {
+        /* soma-fix: dead. Fusion's own death runs on Samus's code (SamusSetHurtPose with energy 0 sets the dying pose;
+         * SamusDying moves the body to the screen centre; SamusUpdateGraphics counts to game mode 8, where the kernel's
+         * restore takes over), but the flag stays set, so he is drawn as himself with a dying fade
+         * (soma_all_gfx.c), never Samus's dying frames over his tiles. */
+        S.dying = 1;
+        S.ride = 1;
+        S.rides++;
+        S.move = 0;
+        S.knock = 0;
+        S.frozen = 0;
+        W.t = 0;
+        sa_SamusSetPose(SPOSE_HURT_REQUEST);
+        return;
+    }
+    if (pose == SPOSE_FROZEN_REQUEST) {
+        S.frozen = FROZEN_FRAMES;
+        S.vx = 0;
+        S.knock = 0;
+        return;
+    }
+    if (pose == SPOSE_LANDING_REQUEST) {
+        /* soma-fix: a solid sprite (a save pad, a platform) caught him from the air and set STANDING_ENEMY. Land now,
+         * so the sprite sees a standing body this frame as it would Samus's landing pose. */
+        if (S.vy > 0)
+            S.vy = 0;
+        S.grounded = 1;
+        S.onSprite = 1;
+        sa_gSamusData.pose = (S.move == 1 || S.move == 2) ? SPOSE_CROUCHING : SPOSE_STANDING;
+        return;
+    }
+    if (pose == SPOSE_MID_AIR_REQUEST) {
+        /* soma-fix: the sprite he stood on is gone or he walked off its edge (Fusion's standing check). */
+        S.grounded = 0;
+        S.onSprite = 0;
+        sa_gSamusData.standingStatus = STANDING_MID_AIR;
+        sa_gSamusData.pose = SPOSE_MID_AIR;
+        return;
+    }
+    if (pose != SPOSE_HURT_REQUEST && pose != SPOSE_KNOCKBACK_REQUEST) {
+        /* soma-fix: requests with no meaning for Soma (0xF7, 0xF8 the suit-recovery scene, 0xFC) and plain poses
+         * are recorded and dropped, not silently lost. */
+        S.dropped++;
+        S.lastDropped = pose;
+        return;
+    }
+    if (pose == SPOSE_HURT_REQUEST || pose == SPOSE_KNOCKBACK_REQUEST) {
+        /* The contact code has already set direction to face the sprite; knock him away from it. */
+        S.vx = (sa_gSamusData.direction & KEY_RIGHT) ? -KNOCK_VX : KNOCK_VX;
+        S.vy = KNOCK_VY;
+        S.knock = 16;
+        S.hurts++;
+        sa_gSamusData.invincibilityTimer = IFRAMES;
+    }
+}
+
+void soma_velocity_position(void)
+{
+    if (!S.on || S.ride)
+        sa_SamusUpdateVelocityPosition();
+}
+
+void soma_check_collisions(void)
+{
+    if (!S.on || S.ride)
+        sa_SamusCheckCollisions();
+}
+
+void soma_draw_distance(void)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    if (!S.on || S.ride) {
+        sa_SamusUpdateDrawDistance();
+        return;
+    }
+    d->drawDistanceLeft = -HALF_W;
+    d->drawDistanceTop = (S.move == 1 || S.move == 2) ? -LOW_H : -HEIGHT;
+    d->drawDistanceRight = HALF_W;
+    d->drawDistanceBottom = 0;
+    if (d->standingStatus != STANDING_ENEMY)    /* as Fusion's own routine: a sprite's STANDING_ENEMY is kept */
+        d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
+}

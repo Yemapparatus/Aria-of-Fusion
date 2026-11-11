@@ -9,11 +9,8 @@ sall_aria_ewram_data_ptr         0x084F0B14  data   aria     # ROM word holding 
 sall_aria_softresetcheck_resume  0x08000958  thumb  aria     # SoftResetCheck (0x08000950) after the 4 displaced instructions
 sall_aria_collision_at           0x08001A00  thumb  aria     # cvaos sub_08001A00(x px, y px): collision byte of the 8 px cell (clamped to the room)
 sall_create_orig       0x084F10AC  data   aria   # void (*[2])(entity): Soma, Julius create (entry 0 = aria_player_init)
-sall_soma_update       0x0801B0D8  thumb  aria   # Soma's update (vanilla update table 0x084F10B4 entry 0)
-sall_julius_update     0x0801FEF8  thumb  aria   # Julius's update (entry 1)
 sall_room_x            0x08002188  thumb  aria   # GetEntityRoomXPositionInteger(entity)
 sall_room_y            0x080021A8  thumb  aria   # GetEntityRoomYPositionInteger(entity)
-sall_hero              0x02013266  data   aria   # u8: 0 Soma, 1 Julius; 2 = Samus (this unit)
 sall_keys_held         0x02000014  data   aria   # u16 held keys (Aria's own copy)
 sall_bg_scroll         0x0803FBBC  thumb  aria   # cvaos sub_0803FBBC(1, dx 16.16, dy 16.16): scroll BG1 (the room camera)
 sall_entities_scroll   0x08000F60  thumb  aria   # cvaos sub_08000F60(1): move every entity's screen position by that scroll
@@ -29,3 +26,10 @@ sall_ProjectileLoadMissileGraphics 0x08082010 thumb fusion   # second BL of the 
 sall_aria_damage_enemy           0x0806E218  thumb  aria     # cvaos sub_0806E218 (DamageEnemy in port-samus-hud-items.md): r0 enemy, r1 attacker, r2 hit record
 sall_fusion_check_collision_at   0x0800A4E0  thumb  fusion   # SamusCheckCollisionAtPosition (mf samus.c @brief a4e0); replaced
 sall_fusion_clip_for_samus       0x08068B1C  thumb  fusion   # ClipdataProcessForSamus (mf clipdata.c @brief 68b1c); replaced
+sall_fusion_soundplay_lit0      0x08002730  data   fusion   # SoundPlay's pool word 0 (read at run time by the gate)
+sall_fusion_soundplay_lit1      0x08002734  data   fusion   # SoundPlay's pool word 1
+sall_fusion_soundplay_resume    0x08002714  thumb  fusion   # SoundPlay after the displaced instructions
+sall_fusion_soundstop_lit0      0x0800276C  data   fusion   # SoundStop's pool word 0
+sall_fusion_soundstop_lit1      0x08002770  data   fusion   # SoundStop's pool word 1
+sall_fusion_soundstop_resume    0x08002740  thumb  fusion   # SoundStop after the displaced instructions
+sall_soma_update                 0x0801B0D8  thumb  aria     # cvaos sub_0801B0D8: Soma's update (slot 0 of a plain image: measured 0x0881B0D9 in the combined image); test switch CTL+0xBB bit2

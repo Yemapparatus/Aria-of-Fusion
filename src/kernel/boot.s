@@ -86,7 +86,10 @@ kernel_enter_engine:
 .if AOF_SAVE_LAYER
 @ ksave_boot: the cold-boot save rule, from ARM with a plain bl (r0-r3, r11, r12 clobbered). Runs the Thumb C routine
 @ ksave_cold_boot on the System-mode stack at its power-on value, then puts back what a power-on leaves: the stack
-@ area it used (0x03007E00-0x03007EFF) zeroed and WAITCNT = 0, so the engine's start-up begins as from power-on.
+@ area it may use (0x03007D00-0x03007EFF) zeroed and WAITCNT = 0, so the engine's start-up begins as from power-on.
+@ Since the shared block (docs/design/m3-hero-kernel.md) ksave_cold_boot needs about 380 bytes of stack (sb_fresh,
+@ seal, CRC, chip_read; measured from the disassembly), more than the 0x100 bytes zeroed before; 0x200 leaves room.
+@ Both engines' System stacks cover this range (Fusion's starts at 0x03007E60, Aria's at 0x03007F00): no game data.
     .global ksave_boot
     .type ksave_boot, %function
 ksave_boot:
@@ -97,7 +100,7 @@ ksave_boot:
     mov     lr, pc
     bx      r0                          @ returns with bx lr to the next instruction, in ARM state
     mov     r0, #0
-    ldr     r1, =0x03007E00
+    ldr     r1, =0x03007D00
     ldr     r2, =0x03007F00
 1:
     str     r0, [r1], #4

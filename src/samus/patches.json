@@ -1,0 +1,159 @@
+{
+  "comment": "Guarded patches of the Samus unit (shipping; docs/design/m3-samus-in-aria.md). VANILLA addresses; Aria's are translated by the build. Fusion patches list every base they apply to; the guard is checked against each base's own bytes. Cannot be combined with the test units samus-all, front-probe, samus-proto, samus-hero, samus-moves, samus-slopes, samus-gfx, samus-dummy, xsound or samus-hud where they patch the same sites.",
+  "patches": [
+    {
+      "name": "samus-aria-frame",
+      "engine": "aria",
+      "at": "0x0803DB6C",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sm_aria_frame_hook",
+      "guard": {
+        "len": 8,
+        "sha1": "d17a6b9c2b7c734055b4dc0c4642fff879b3770e"
+      },
+      "why": "Entry of cvaos sub_0803DB6C, the first call of AgbMain's loop body after SoftResetCheck: once a frame, in VBlank. Here it draws Samus (her OAM from the last update) into Aria's OAM when she is the player; otherwise it only re-does the displaced instructions. Moved off SoftResetCheck (0x08000950), which the test units hero-probe and front-probe patch, so they can be built with --hero-units. r3 is free at the entry (written at 0x0803DB7A before any read)."
+    },
+    {
+      "name": "samus-fusion-soundplay",
+      "engine": "fusion",
+      "at": "0x0800270C",
+      "kind": "asm",
+      "code": [
+        "ldr r3, =sm_soundplay_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
+      ],
+      "guard": {
+        "len": 44,
+        "sha1": "ee6a361b7f257c72173236fcd6becdb2ef9e98b0"
+      },
+      "why": "SoundPlay (mf src/audio_wrappers.c, 0x0800270C-0x08002737 with its pool; the guard covers the whole function, the same bytes on vanilla and MARS: checked) jumps to sm_soundplay_gate (hook.s). Inside Samus's swap in Aria (the unit's magic word at EWRAM 0x0203B0BC) it returns at once: Fusion's sound state is not swapped in, and InitTrack on zeroed tracks reset the machine (measured in samus-proto). Everywhere else (Fusion running as its own engine) the gate re-does the four displaced instructions (push, lsls, two pool loads) and resumes at 0x08002714, so Fusion keeps its sound. r3 is free at entry (the function loads it first).",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
+    },
+    {
+      "name": "samus-fusion-soundstop",
+      "engine": "fusion",
+      "at": "0x08002738",
+      "kind": "asm",
+      "code": [
+        "ldr r3, =sm_soundstop_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
+      ],
+      "guard": {
+        "len": 60,
+        "sha1": "85272e82d30b8cc64a1f679ff59c4e24d0e04636"
+      },
+      "why": "SoundStop (0x08002738-0x08002773 with its pool; whole-function guard, same bytes on vanilla and MARS) jumps to sm_soundstop_gate (hook.s): returns at once inside Samus's swap in Aria, otherwise re-does the displaced push, lsls and two pool loads and resumes at 0x08002740. r3 is free at entry (the function writes it at 0x08002742 before reading it).",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
+    },
+    {
+      "name": "samus-create-table",
+      "engine": "aria",
+      "at": "0x080149D8",
+      "kind": "word",
+      "symbol": "sm_create_table",
+      "guard": {
+        "len": 4,
+        "sha1": "ec56314dbbc37c2a63fa0b6699eeeb0822f316b0"
+      },
+      "why": "Literal of the player-init routine naming the character create table (vanilla 0x084F10AC), indexed by the hero byte 0x02013266, which stays 0 (decision H3). Repointed to a two-entry copy whose entry 0 asks the kernel's active hero once per boot (samus.c ask_hero): Samus (her update and create) or Soma (the original entry 0, so the Aria unit's arrival-player-init patch of entry 0 still runs)."
+    },
+    {
+      "name": "samus-fusion-checkcollisionat",
+      "engine": "fusion",
+      "at": "0x0800A4E0",
+      "kind": "asm",
+      "code": [
+        "push {r4}",
+        "ldr r4, =sm_checkcollision_gate",
+        "mov r12, r4",
+        "pop {r4}",
+        "bx r12",
+        ".balign 4",
+        ".pool"
+      ],
+      "guard": {
+        "len": 16,
+        "sha1": "826f92cdf03d1eb1be1e3ec79c44190e089e887d"
+      },
+      "why": "SamusCheckCollisionAtPosition (mf samus.c), gated (hook.s sm_checkcollision_gate): inside Samus's swap in Aria (magic word at EWRAM 0x0203B0BC) the exact Aria version (samus.c sm_check_collision_at, the bridge of tools/spikes/samus-collision/aria_clip.c) answers; otherwise the 16 displaced bytes are re-done as mnemonics and Fusion's routine resumes at 0x0800A4F0, so Fusion as an engine keeps its own collision. r4 is saved around the jump so r0-r3 and the stacked fifth argument reach either path unchanged; r12 is free at a call boundary. Same bytes on vanilla, mars and mars-demo (guard checked per base).",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
+    },
+    {
+      "name": "samus-fusion-clipforsamus",
+      "engine": "fusion",
+      "at": "0x08068B1C",
+      "kind": "asm",
+      "code": [
+        "ldr r3, =sm_clipforsamus_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
+      ],
+      "guard": {
+        "len": 16,
+        "sha1": "0dc71c0ec6139ddd101d75265750d5e7d2365f08"
+      },
+      "why": "ClipdataProcessForSamus (mf clipdata.c), gated (hook.s sm_clipforsamus_gate): inside Samus's swap in Aria it answers from Aria's collision cells (samus.c sm_clip_for_samus); otherwise the displaced push, sub sp, lsls and lsrs are re-done and Fusion's routine resumes at 0x08068B24. r2 and r3 are free at its entry. Same bytes on vanilla, mars and mars-demo (guard checked per base).",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
+    },
+    {
+      "name": "samus-fusion-stopall",
+      "engine": "fusion",
+      "at": "0x08002774",
+      "kind": "asm",
+      "code": [
+        "ldr r3, =sm_stopall_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
+      ],
+      "bases": [
+        "vanilla",
+        "mars"
+      ],
+      "guard": {
+        "len": 52,
+        "sha1": "ad44d3fcabff4f52c65414e745d71f3de5e9643e"
+      },
+      "why": "Gated like SoundPlay: the routine that stops every music and sound (mf audio_wrappers.c 2774, 0x08002774-0x080027A7 with its pool) jumps to sm_stopall_gate (hook.s). Inside Samus's swap in Aria it returns at once; measured before this gate, her death pose reached 0x08002774 there and, with Fusion's sound state absent, stored into the save chip (samus-in-aria ownership violation). Elsewhere the displaced push, pool load and shifts are re-done and the routine resumes 8 bytes in. Whole-function guard, same bytes on vanilla, mars and mars-demo (checked)."
+    },
+    {
+      "name": "samus-fusion-sound27a8",
+      "engine": "fusion",
+      "at": "0x080027A8",
+      "kind": "asm",
+      "code": [
+        "ldr r3, =sm_sound27a8_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
+      ],
+      "bases": [
+        "vanilla",
+        "mars"
+      ],
+      "guard": {
+        "len": 64,
+        "sha1": "ff102f0db50cb6a1634ca2dcee47f911492cb55b"
+      },
+      "why": "Gated like SoundPlay: the sound routine at 0x080027A8 (mf audio_wrappers.c 27a8, 0x080027A8-0x080027E7 with its pool) jumps to sm_sound27a8_gate (hook.s). Inside Samus's swap in Aria it returns at once; measured before this gate, her death pose reached 0x08002774 there and, with Fusion's sound state absent, stored into the save chip (samus-in-aria ownership violation). Elsewhere the displaced push, pool load and shifts are re-done and the routine resumes 8 bytes in. Whole-function guard, same bytes on vanilla, mars and mars-demo (checked)."
+    }
+  ]
+}

@@ -55,12 +55,14 @@ half with `JOBS=10`, mGBA only):
   3 one-block passages; 34 ends) and Aria's 16 transition rooms (32 ends) all work as arrivals and exits, generated
   from the games' own door tables. A seed's link table can join any end to any other under checked rules, and
   `tools/world_links.py` generates a bridged world from a seed number. Start with `docs/design/m2-boundaries.md`.
-- **First prototypes of both hero ports**, as test-only units that no default image includes: Fusion's own Samus
-  code running inside the castle (she runs, jumps, morphs, shoots, takes doors and enemy hits), and a new-code Soma
-  on the station (he walks, slides, fights with three weapon classes, opens hatches, rides elevators, and is drawn
-  as himself). Each has a long list of what does not work yet: `docs/design/port-samus-all.md` and
-  `docs/design/port-soma-all.md`.
-- 63 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
+- **Either hero in either world.** New asks SAMUS or SOMA, and that hero plays both worlds: Samus walks from the
+  station into the castle and is still Samus (Fusion's own Samus code runs inside the Aria engine); Soma walks onto
+  the station and is still Soma (new code in place of Samus's update, drawn from the Aria half of the image). The
+  hero's own state crosses with the hero through a record the kernel keeps on the save chip: her energy, ammo and
+  abilities; his HP and MP. Saves, death, soft reset and Continue work for whichever hero is in play. Both demos are
+  built this way (`--hero-units`: `src/samus`, `src/soma`). There is no swap yet: the hero is chosen at New and
+  kept. Start with `docs/design/m3-heroes.md`; it has a long list of what does not work.
+- 86 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
   gate image that follows an 11-room scripted route frame for frame like vanilla Aria.
 
 What does **not** exist yet:
@@ -83,8 +85,10 @@ What does **not** exist yet:
   kept across a crossing (enemies respawn), as after loading a save.
 - The endings of both games are untouched and untested. On the MARS variant, MARS's own "warp to start" is not
   tied to the save point.
-- Samus in Aria and Soma in Fusion exist only as the prototypes above. No swap, no hero state carried between
-  worlds, no randomizer or generator.
+- **Both visiting heroes are rough.** Samus in the castle: her death is drawn as Soma's, she is silent, Aria's
+  pause menu shows Soma's data, pickups and experience she collects are lost, the damage scales are first guesses,
+  1:1 slopes float. Soma on the station: his death draws garbage, several moves borrow animations, a pickup he touches
+  goes to Samus, and with only his own moves he cannot leave the tube room. No swap, no randomizer or generator.
 - The relocation is checked only along the 11-room route (no combat, souls, bosses, cutscenes, saves or endings).
 - Nothing has been run on real hardware, a real BIOS or a flashcart, and nobody has listened to the sound across a
   crossing. The emulator-only assumptions are listed in the `docs/design/m1-*.md` documents.
@@ -146,8 +150,8 @@ the repository root. Details: `tools/README.md`.
 | `make crossings` | Validates `crossings/` and prints the arrival ids and links. |
 | `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
-| `make test-unit` | 160 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
-| `make test-emu` | Rebuilds `combined`, then runs the 63 emulator checks found in `tools/emu_checks/` (the checks on a MARS base are skipped if the MARS patch, the patcher or its packages are absent). `JOBS=N` runs N checks at once when the local configuration allows that many emulator sessions (`EMU_SLOTS`, default 1) (`CHECKS="name ..."` runs some). |
+| `make test-unit` | 164 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
+| `make test-emu` | Rebuilds `combined`, then runs the 86 emulator checks found in `tools/emu_checks/` (the checks on a MARS base are skipped if the MARS patch, the patcher or its packages are absent). `JOBS=N` runs N checks at once when the local configuration allows that many emulator sessions (`EMU_SLOTS`, default 1) (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 
 Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla Aria address into the combined image;
@@ -163,6 +167,7 @@ Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla A
 | `config.example.env` | Template for `config.local.env` (machine-specific paths). |
 | `src/kernel/` | Kernel code shared by both engines: cold boot, the new/continue screen with its own font, the hand-over, the pending-arrival token, the save layer (save-chip sharing, the directory, save points). `src/kernel/testhooks/` holds test-only units, among them the hero-port prototypes (`samus-all`, `soma-all` and the pieces they were merged from). |
 | `src/fusion/`, `src/aria/` | One hook unit per engine: arriving in a room and leaving through a listed exit. Each has `symbols.txt` (engine names by vanilla address) and `patches.json` (guarded patch sites). |
+| `src/samus/`, `src/soma/` | The hero units: Samus as a hero in Aria (Fusion's own Samus code behind a RAM swap and a collision bridge) and Soma as a hero in Fusion (new code). Built into an image with `--hero-units`; both demos have them. |
 | `crossings/` | Crossing data: each engine's arrivals and exits, and the links between them. |
 | `seeds/` | Seed descriptions for the Fusion side, in this project's own short form; `tools/mars_seed.py` turns one into the data MARS's patcher takes. Today only the demo's. |
 | `third_party/` | fusecv's relink list (included by permission) and the pins of the Python packages MARS's patcher needs (the packages themselves are not included). |

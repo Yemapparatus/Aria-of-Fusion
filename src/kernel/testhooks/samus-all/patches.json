@@ -19,13 +19,16 @@
       "at": "0x0800270C",
       "kind": "asm",
       "code": [
-        "bx lr"
+        "ldr r3, =sall_soundplay_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
       ],
       "guard": {
-        "len": 8,
-        "sha1": "4bf748dc160693a182e193c7d8bac0f7596d050b"
+        "len": 44,
+        "sha1": "ee6a361b7f257c72173236fcd6becdb2ef9e98b0"
       },
-      "why": "TEST ONLY: SoundPlay (mf src/audio_wrappers.c) returns at once. Fusion's sound state is not swapped in (its track data is zero inside Aria), and InitTrack on zeroed tracks reset the machine (measured: Aria's frame counter back to 0 five frames into a run, the first footstep). The samus-all image never runs Fusion as an engine, so the stub is unconditional."
+      "why": "TEST ONLY: SoundPlay (mf src/audio_wrappers.c, 0x0800270C-0x08002737 with its pool; the guard covers the whole function, the same bytes on vanilla and MARS: checked) jumps to sall_soundplay_gate (hook.s). Inside Samus's swap in Aria (the unit's magic word at EWRAM 0x0203B0BC) it returns at once: Fusion's sound state is not swapped in, and InitTrack on zeroed tracks reset the machine (measured in samus-proto). Everywhere else (Fusion running as its own engine) the gate re-does the four displaced instructions (push, lsls, two pool loads) and resumes at 0x08002714, so Fusion keeps its sound. r3 is free at entry (the function loads it first)."
     },
     {
       "name": "test-samus-all-fusion-soundstop",
@@ -33,25 +36,16 @@
       "at": "0x08002738",
       "kind": "asm",
       "code": [
-        "bx lr"
+        "ldr r3, =sall_soundstop_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
       ],
       "guard": {
-        "len": 8,
-        "sha1": "f266132ec7a3649ca600125138333d586c50fdf1"
+        "len": 60,
+        "sha1": "85272e82d30b8cc64a1f679ff59c4e24d0e04636"
       },
-      "why": "TEST ONLY: SoundStop returns at once. Fusion's sound state is not swapped in (its track data is zero inside Aria), and InitTrack on zeroed tracks reset the machine (measured: Aria's frame counter back to 0 five frames into a run, the first footstep). The samus-all image never runs Fusion as an engine, so the stub is unconditional."
-    },
-    {
-      "name": "test-samus-all-update-table",
-      "engine": "aria",
-      "at": "0x080149D0",
-      "kind": "word",
-      "symbol": "sall_update_table",
-      "guard": {
-        "len": 4,
-        "sha1": "5d0af7441e1e58126d329148a6fbc820d0dc329e"
-      },
-      "why": "TEST ONLY: literal of the player-init routine 0x0801487C naming the character update table (vanilla 0x084F10B4), indexed by the hero byte 0x02013266 before GetEntitySlot. Repointed to a three-entry copy whose entry 2 is Samus's update."
+      "why": "TEST ONLY: SoundStop (0x08002738-0x08002773 with its pool; whole-function guard, same bytes on vanilla and MARS) jumps to sall_soundstop_gate (hook.s): returns at once inside Samus's swap in Aria, otherwise re-does the displaced push, lsls and two pool loads and resumes at 0x08002740. r3 is free at entry (the function writes it at 0x08002742 before reading it)."
     },
     {
       "name": "test-samus-all-create-table",
@@ -63,7 +57,7 @@
         "len": 4,
         "sha1": "ec56314dbbc37c2a63fa0b6699eeeb0822f316b0"
       },
-      "why": "TEST ONLY: literal of the player-init routine naming the character create table (vanilla 0x084F10AC). Repointed to a three-entry copy: entry 0 makes Samus (hero byte 2) and calls through to the original table (so the Aria unit's arrival-player-init patch of entry 0 still runs), entry 2 is Samus's create."
+      "why": "TEST ONLY: literal of the player-init routine naming the character create table (vanilla 0x084F10AC), indexed by the hero byte 0x02013266, which this unit leaves at 0 (decision H3). Repointed to a two-entry copy whose entry 0 asks the unit's selector: Samus (her update and create) or Soma (the original entry 0, so the Aria unit's arrival-player-init patch of entry 0 still runs)."
     },
     {
       "name": "test-samus-all-fusion-checkcollisionat",

@@ -32,15 +32,18 @@ extern const u8 kfront_confirm_default;  /* font.c */
 struct ksave_view {
     u8 flags;       /* KERNEL_FILE_* */
     u8 committed;   /* bit (1 << engine) */
-    u8 live;        /* bit (1 << engine) */
-    u8 pad;
+    u8 live;        /* bit (1 << engine); bit 2 the shared block */
+    u8 hero;        /* the file's hero + 1 (what Continue resumes, or New chose); 0 for an empty file */
     u16 saves;      /* checkpoints made in this adventure */
 };
 u32 ksave_view(u32 file, struct ksave_view *v);   /* returns the directory state bits (kernel_save_dir_state) */
 void ksave_recover(void);                         /* finish or undo a commit a power cut interrupted */
 u32 ksave_continue(u32 file);                     /* restore the file's checkpoint; returns the entry id */
-u32 ksave_new(u32 file);                          /* reset the file to a new adventure; returns the start arrival */
+u32 ksave_new(u32 file, u32 hero);                /* reset the file to a new adventure with that hero; returns
+                                                     the hero's start arrival */
 void ksave_erase(u32 file);                       /* reset the file to empty */
+void ksave_copy_shared(u32 file, u32 to_live);    /* the shared block's committed <-> live copy (global for tests) */
+void ksave_sb_seal(u32 row, u32 seq);             /* seal a shared block: header and CRC, last (global for tests) */
 
 /* handover.s / front_core.s */
 void kernel_launch(u32 entry) __attribute__((noreturn, long_call));

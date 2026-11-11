@@ -91,7 +91,8 @@ class DirectoryTest(unittest.TestCase):
                                   pending=savelayout.pending_byte(2, 1, 1))
         self.assertEqual(len(r), 32)
         self.assertEqual(self.S.unpack_directory(r), {"seq": 7, "active": 1, "live": [3, 1], "flags": [7, 1],
-                                                      "committed": [3, 0], "saves": [12, 0], "pending": 0x0E})
+                                                      "committed": [3, 0], "saves": [12, 0], "pending": 0x0E,
+                                                      "heroes": 0, "shared_live": [0, 0], "shared_committed": [0, 0]})
         self.assertEqual(struct.unpack_from("<I", r)[0], 0x44466F41)
         self.assertEqual(struct.unpack_from("<H", r, 4)[0], 2)               # format / layout version 2
         self.assertEqual(r[0x10:0x16], bytes([3, 1, 7, 1, 3, 0]))            # live, flags, committed
@@ -195,6 +196,73 @@ class CheckpointModelTest(unittest.TestCase):
         self.assertEqual(S.checkpoint(c2, 0), v)
         c2[0x4A11] ^= 0x01
         self.assertNotEqual(S.checkpoint(c2, 0), v)
+
+
+class SharedBlockModelTest(unittest.TestCase):
+    """The shared block (docs/design/m3-hero-kernel.md): format, the fallback the hero calls use, and its part in the
+    checkpoint. The hero-kernel emulator check compares the kernel against this model."""
+
+    def setUp(self):
+        self.S = savelayout.load()
+
+    def chip(self, rec, blocks=()):
+        c = bytearray(sram_trace.pattern(3))
+        c[0x0100:0x0120] = rec
+        c[0x6D00:0x6D20] = rec
+        for off, b in blocks:
+            c[off:off + len(b)] = b
+        return c
+
+    def test_rows_and_parts(self):
+        S = self.S
+        self.assertEqual((S.sb_committed, S.sb_live, S.sb_used), ([0x5C00, 0x6500], [0x6000, 0x6900], 0x220))
+        self.assertEqual(S.sb_records, {"samus": (0x40, 0x30), "soma": (0x70, 0x1B0)})
+        for a in S.sb_committed + S.sb_live:
+            self.assertEqual(S.owner(a), "kernel")
+            self.assertEqual(S.owner(a + 0x3FF), "kernel")
+        h = S.header()
+        self.assertIn("#define AOF_SAVE_SHARED_LIVE_1 0x6900u", h)
+        self.assertIn("#define AOF_SAVE_SHARED_SOMA_SIZE 0x1B0u", h)
+
+    def test_block_round_trip_and_corruption(self):
+        S = self.S
+        b = S.pack_shared(1, flags=2, seq=9, writer=0, records={"soma": b"\x5A" * 0x1B0})
+        self.assertEqual(len(b), 0x220)
+        u = S.unpack_shared(b)
+        self.assertEqual((u["active"], u["writer"], u["seq"], u["valid"]), (1, 0, 9, {"samus": False, "soma": True}))
+        self.assertEqual(u["records"]["soma"], b"\x5A" * 0x1B0)
+        for i in list(range(0, 0x10)) + [0x10, 0x20, 0x22, 0x40, 0x70, 0x21F]:
+            bad = bytearray(b)
+            bad[i] ^= 0x01
+            self.assertIsNone(S.unpack_shared(bytes(bad)), "byte 0x%X" % i)
+
+    def test_hero_view_falls_back_live_committed_new(self):
+        S = self.S
+        live = S.pack_shared(1, flags=1, seq=3, writer=1, records={"samus": b"\x11" * 0x30})
+        comm = S.pack_shared(0, flags=0, seq=0)
+        rec = S.pack_directory(4, live=(4, 0), flags=(3, 0), committed=(4, 0), heroes=0x02)
+        c = self.chip(rec, [(0x6000, live), (0x5C00, comm)])
+        v = S.hero_view(c, 0)
+        self.assertEqual((v["source"], v["active"], set(v["records"])), ("live", 1, {"samus"}))
+        c[0x6000 + 0x50] ^= 1                    # a torn live block: the committed one
+        self.assertEqual(S.hero_view(c, 0)["source"], "committed")
+        rec2 = S.pack_directory(5, live=(0, 0), flags=(3, 0), committed=(4, 0), heroes=0x02)
+        c2 = self.chip(rec2, [(0x6000, live), (0x5C00, comm)])
+        self.assertEqual(S.hero_view(c2, 0)["source"], "committed")   # live bit clear: not read even if it checks
+        rec3 = S.pack_directory(6, live=(0, 0), flags=(1, 0), committed=(0, 0), heroes=0x02)
+        v3 = S.hero_view(self.chip(rec3), 0)
+        self.assertEqual((v3["source"], v3["active"]), ("none", 1))  # nibble 2 = Soma chosen at New
+        self.assertEqual(S.hero_view(self.chip(rec3), 1, default_hero=0)["active"], 0)
+
+    def test_recover_forward_copies_the_block_and_checkpoint_names_it(self):
+        S = self.S
+        P = savelayout.pending_byte
+        live = S.pack_shared(0, flags=1, seq=2, writer=0, records={"samus": b"\x33" * 0x30})
+        rec = S.pack_directory(5, live=(6, 0), flags=(3, 0), committed=(5, 0), saves=(1, 0), pending=P(2, 0, 0))
+        c = self.chip(rec, [(0x6000, live)])
+        r = S.recover(c)
+        self.assertEqual(bytes(r[0x5C00:0x5C00 + 0x220]), live)
+        self.assertEqual(S.checkpoint(r, 0)["bytes"]["shared"], live)
 
 
 class AttributionTest(unittest.TestCase):

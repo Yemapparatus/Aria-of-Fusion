@@ -92,11 +92,18 @@
       "note": "Aria hook unit (src/aria): entry and exit hooks, crossing tables. First slice of the Aria-side code range of architecture 3.1."
     },
     {
-      "name": "samus_in_aria",
+      "name": "samus_unit",
       "start": "0x09020000",
+      "end": "0x09030000",
+      "owner": "new",
+      "note": "Samus unit (src/samus): the shipping code that runs Samus inside Aria. Built in only with build_combined.py --hero-units (off by default until the engine track fills it; docs/design/m3-hero-kernel.md). 64 KiB: the test unit samus-all it grows from is 0xDC8 bytes (measured 2026-11-11)."
+    },
+    {
+      "name": "samus_in_aria",
+      "start": "0x09030000",
       "end": "0x09800000",
       "owner": "new",
-      "note": "Samus engine and data hosted by Aria."
+      "note": "Samus engine data hosted by Aria (not used yet)."
     },
     {
       "name": "fusion_hooks",
@@ -106,11 +113,18 @@
       "note": "Fusion hook unit (src/fusion): entry and exit hooks, crossing tables. First slice of the Fusion-side code range of architecture 3.1."
     },
     {
-      "name": "soma_in_fusion",
+      "name": "soma_unit",
       "start": "0x09810000",
+      "end": "0x09820000",
+      "owner": "new",
+      "note": "Soma unit (src/soma): the shipping code that runs Soma inside Fusion. Built in only with build_combined.py --hero-units (off by default until the engine track fills it; docs/design/m3-hero-kernel.md). 64 KiB: the test unit soma-all it grows from is 0x16E4 bytes (measured 2026-11-11)."
+    },
+    {
+      "name": "soma_in_fusion",
+      "start": "0x09820000",
       "end": "0x09FFFF00",
       "owner": "new",
-      "note": "Soma engine and data hosted by Fusion."
+      "note": "Soma engine data hosted by Fusion (not used yet)."
     },
     {
       "name": "reserved_top",
@@ -128,6 +142,9 @@
   "front_end": {
     "comment": "The kernel's new/continue screen (docs/design/m1-front-end.md). An image built without a cold-boot arrival and with the save layer powers on to it (tools/build_combined.py; --boot-selector gives the v0 selector instead, for tests). start_arrival is where New (and a death before the first save) begins the adventure; --start-arrival overrides it. An image with a cold-boot arrival uses that arrival as its start arrival unless --start-arrival says otherwise.",
     "start_arrival": "fusion:s1-west-tube",
+    "start_arrival_samus": "fusion:s1-west-tube",
+    "start_arrival_soma": "aria:dance-hall-03-20",
+    "heroes_comment": "New asks which hero (docs/design/m3-hero-kernel.md); each hero begins at its own start arrival (build_combined.py --start-arrival-samus / --start-arrival-soma). A start arrival given with --start-arrival (or taken from a cold-boot arrival) replaces the default of the hero whose world it is in, and that hero is the default (the screen's cursor, and the hero of a cold boot unless --cold-boot-hero says otherwise).",
     "local_continue": "0x7FFE",
     "local_continue_comment": "The local index of an entry that continues from the checkpoint (KERNEL_LOCAL_CONTINUE): engine << 15 | 0x7FFE. Never an arrival-table index."
   },
@@ -146,7 +163,9 @@
     "kernel": "src/kernel",
     "fusion": "src/fusion",
     "aria": "src/aria",
-    "testhooks": "src/kernel/testhooks"
+    "testhooks": "src/kernel/testhooks",
+    "samus": "src/samus",
+    "soma": "src/soma"
   },
   "header": {
     "source": "fusion",
@@ -171,6 +190,17 @@
       "fusion": {"committed": ["0x0200", "0x2600"], "live": ["0x1400", "0x3800"], "size": "0x1200"},
       "aria": {"committed": ["0x4A10", "0x5308"], "live": ["0x4E8C", "0x5784"], "size": "0x047C", "lock_byte": "0x4A10"}
     },
+    "shared_block": {
+      "comment": "The kernel's shared block per adventure file (docs/design/m3-hero-kernel.md): who the hero is and one record per hero, a third party of the checkpoint beside the two engines. A committed and a live copy per file; directory bit 2 (0x04) of a file's live and committed bytes says the copy is valid. Only the first `used` bytes of a row are written; the rest of the 0x400 row is spare for the CGI (architecture 3.2). Offsets inside the block: header 0x00-0x1F (magic, version, used size, sequence, CRC-32 over 0x20..used), hero state 0x20-0x3F, Samus record 0x40 (0x30 bytes), Soma record 0x70 (0x1B0 bytes).",
+      "committed": ["0x5C00", "0x6500"],
+      "live": ["0x6000", "0x6900"],
+      "row_size": "0x400",
+      "used": "0x220",
+      "magic": "0x53466F41",
+      "version": 1,
+      "hero_state": "0x20",
+      "records": {"samus": ["0x40", "0x30"], "soma": ["0x70", "0x1B0"]}
+    },
     "aria_window": {
       "base": "0x4A00",
       "mapped": [["0x0000", "0x1200"], ["0x1AF8", "0x1B00"]],
@@ -188,12 +218,12 @@
       {"start": "0x4E8C", "end": "0x5308", "owner": "aria", "name": "Aria slot 1 = file 1 Aria live copy"},
       {"start": "0x5308", "end": "0x5784", "owner": "aria", "name": "Aria slot 2 = file 2 Aria committed"},
       {"start": "0x5784", "end": "0x5C00", "owner": "aria", "name": "Aria slot 3 = file 2 Aria live copy"},
-      {"start": "0x5C00", "end": "0x6000", "owner": "kernel", "name": "reserved: shared block file 1 committed"},
-      {"start": "0x6000", "end": "0x6400", "owner": "kernel", "name": "reserved: shared block file 1 live"},
+      {"start": "0x5C00", "end": "0x6000", "owner": "kernel", "name": "shared block file 1 committed"},
+      {"start": "0x6000", "end": "0x6400", "owner": "kernel", "name": "shared block file 1 live"},
       {"start": "0x6400", "end": "0x64F8", "owner": "kernel", "name": "reserved: spare"},
       {"start": "0x64F8", "end": "0x6500", "owner": "aria", "name": "Aria global word and language (Aria offset 0x1AF8)"},
-      {"start": "0x6500", "end": "0x6900", "owner": "kernel", "name": "reserved: shared block file 2 committed"},
-      {"start": "0x6900", "end": "0x6D00", "owner": "kernel", "name": "reserved: shared block file 2 live"},
+      {"start": "0x6500", "end": "0x6900", "owner": "kernel", "name": "shared block file 2 committed"},
+      {"start": "0x6900", "end": "0x6D00", "owner": "kernel", "name": "shared block file 2 live"},
       {"start": "0x6D00", "end": "0x6E00", "owner": "kernel", "name": "kernel directory (backup)"},
       {"start": "0x6E00", "end": "0x7000", "owner": "kernel", "name": "reserved: spare"},
       {"start": "0x7000", "end": "0x70C0", "owner": "fusion", "name": "Fusion most-recent-file block and language copies"},

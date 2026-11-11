@@ -73,7 +73,7 @@ document reports a measurement on the built image, it supersedes the emulated on
 | 0x4A00-0x4A0F | Aria | magic (Aria offset 0x0000) |
 | 0x4A10-0x4E8B / 0x4E8C-0x5307 | Aria | slot 0 = file 1 Aria committed (first byte: lock bits) / slot 1 = **file 1 Aria live copy** |
 | 0x5308-0x5783 / 0x5784-0x5BFF | Aria | slot 2 = file 2 committed / slot 3 = **file 2 Aria live copy** |
-| 0x5C00-0x63FF, 0x6500-0x6CFF | kernel | reserved: shared blocks (D4: not in this stage; untouched) |
+| 0x5C00-0x63FF, 0x6500-0x6CFF | kernel | reserved: shared blocks (D4: not in this stage; untouched). Since 2026-11-11 (m3): the shared blocks, built: `m3-hero-kernel.md` |
 | 0x6400-0x64F7 | kernel | reserved |
 | 0x64F8-0x64FF | Aria | global word and language (Aria offsets 0x1AF8-0x1AFF) |
 | 0x6D00-0x6DFF | kernel | **directory, backup copy** (32 bytes used at 0x6D00) |
@@ -187,7 +187,7 @@ commit is pending.
 
 `kernel_boot` (`src/kernel/boot.s`) runs at power-on and after a BIOS soft reset. Unless a valid arrival token is
 pending, it calls `ksave_boot` (ARM), which runs `ksave_cold_boot` (Thumb C) on the System stack at its power-on value
-0x03007F00, then zeroes the stack area it used (0x03007E00-0x03007EFF) and sets WAITCNT back to 0, so the engine
+0x03007F00, then zeroes the stack area it may use (0x03007D00-0x03007EFF since the shared block, m3-hero-kernel.md 12) and sets WAITCNT back to 0, so the engine
 starts as from power-on. `ksave_cold_boot` makes the directory say "file 0 active, nothing live", creating or
 repairing it; it writes nothing when the directory already says that in two identical valid copies. With a built-in
 cold-boot arrival (demo and test images) the same rule runs before the token is written; for a Fusion arrival the
@@ -512,7 +512,9 @@ Disassembly of the built image (objdump, kernel at image 0x09000000, Aria sites 
   the ROM word that holds the EWRAM base (value 0x02000000, as cvaos's `gEwramData` macro). All VERIFIED by reading.
 - `ksave_boot` (ARM): System mode with IRQ/FIQ masked, SP = 0x03007F00, `mov lr, pc; bx r0` into Thumb C, which
   returns with `bx`. The deepest stack use of `ksave_cold_boot` is about 190 bytes (40 + `dir_get` 96 + `chip_read`
-  48, plus 4 in `ksram_wait_sram`), inside the 0x03007E00-0x03007EFF area it zeroes afterwards. r11 (the return
+  48, plus 4 in `ksram_wait_sram`), inside the 0x03007E00-0x03007EFF area it zeroed afterwards. (Superseded: with the
+  commit recovery it reached 256 bytes, and with the shared block about 380 (`sb_fresh`, seal, CRC, `chip_read`), so
+  `ksave_boot` now zeroes 0x03007D00-0x03007EFF; `docs/design/m3-hero-kernel.md` section 12.) r11 (the return
   address) is callee-saved and no routine below uses it. VERIFIED by reading the disassembly.
 - Every chip store loop sets WAITCNT bits 0-1 to 3 (keeping bits 2-15) and stores bytes; the read loop the kernel
   copies to the stack is 9 Thumb halfwords (array of 16). `aria_piece`, the directory compare (wrap-around sequence)

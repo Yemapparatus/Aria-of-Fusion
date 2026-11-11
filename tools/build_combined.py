@@ -5,6 +5,8 @@
                                     [--cold-boot-arrival ID] [--test-hooks NAME[,NAME]] [--define NAME=VALUE]...
                                     [--no-save-layer] [--fusion-base vanilla|mars|mars-demo]
                                     [--start-arrival ID] [--boot-selector] [--links FILE]
+                                    [--start-arrival-samus ID] [--start-arrival-soma ID] [--cold-boot-hero HERO]
+                                    [--no-hero-screen] [--hero-units]
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
 
@@ -28,6 +30,19 @@ Options:
   --start-arrival      where a new adventure begins (New on the screen, and a death before the first save). Default:
                        the cold-boot arrival if one is given (and is an arrival point, not a normal boot), else
                        layout.json front_end.start_arrival (fusion:s1-west-tube).
+  --start-arrival-samus, --start-arrival-soma
+                       where a new adventure with that hero begins (New asks which hero; docs/design/m3-hero-kernel.md).
+                       Defaults: layout.json front_end.start_arrival_samus (fusion:s1-west-tube) and _soma
+                       (aria:dance-hall-03-20), except that the start arrival above (--start-arrival, or the cold-boot
+                       arrival) replaces the default of the hero whose world it is in. The default hero (the screen's
+                       cursor) is the native hero of the start arrival's engine: Samus for Fusion, Soma for Aria.
+  --cold-boot-hero     samus or soma: the hero of the new adventure a cold-boot arrival starts (test option; default
+                       the native hero of the cold-boot arrival's engine).
+  --no-hero-screen     New does not ask which hero and the file lines do not name one: New begins with the default
+                       hero. For checks written before the hero question (tools/emu_checks/_common.py build_variant
+                       passes it unless a check asks for the question).
+  --hero-units         build the hero units src/samus (region samus_unit) and src/soma (soma_unit) into the image.
+                       Off by default until the engine tracks fill them.
   --boot-selector      no screen: with no cold-boot arrival, power-on runs the v0 boot selector (SELECT held starts
                        Aria, else Fusion) and the cold-boot rule D3, as before the front end. For test images that
                        need either game's own title and file select. Implied by --no-save-layer.
@@ -53,6 +68,8 @@ engine to its rows.
 What the image does at power-on (combined.json "boot"): "front-end" (no cold-boot arrival, save layer on, no
 --boot-selector: the kernel's new/continue screen, docs/design/m1-front-end.md), "arrival" (a cold-boot arrival) or
 "selector" (the v0 selector). Every unit gets AOF_FRONT_END = 1 only in a front-end image, and AOF_START_ARRIVAL.
+Every unit also gets AOF_START_ARRIVAL_SAMUS, AOF_START_ARRIVAL_SOMA, AOF_DEFAULT_HERO (0 Samus, 1 Soma),
+AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS.
 """
 import argparse
 import hashlib
@@ -72,6 +89,7 @@ import verify_roms  # noqa: E402
 
 KEY_BITS = {"A": 0, "B": 1, "SELECT": 2, "START": 3, "RIGHT": 4, "LEFT": 5, "UP": 6, "DOWN": 7, "R": 8, "L": 9}
 HOOK_UNITS = ("fusion", "aria")
+HERO_NAMES = ("samus", "soma")       # hero 0, 1: the native heroes of engine 0 (Fusion) and 1 (Aria)
 LIMITATIONS = ("Each engine is confined to its rows of the save chip. Leaving through a crossing writes the hero's live "
                "copy and an arrival resumes from it (docs/design/m1-shared-save.md section 16). The kernel has "
                "checkpoints (commit, restore, the new/continue screen; docs/design/m1-front-end.md): a castle statue "
@@ -125,7 +143,9 @@ def parse_units(spec):
 
 
 def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True,
-          save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None):
+          save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
+          start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True,
+          hero_units=False):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
 
     front_end: None = the screen whenever possible (save layer on and no cold-boot arrival); False = never (the v0
@@ -163,11 +183,26 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             start = cold                    # a cold-boot arrival into a normal boot (local 0) is no start arrival
         else:
             start = crossings.parse_arrival(fe["start_arrival"], model)
+        default_hero = start >> 15          # the native hero of the start arrival's engine
+        hero_start = []
+        for h, opt in ((0, start_arrival_samus), (1, start_arrival_soma)):
+            if opt not in (None, ""):
+                hero_start.append(crossings.parse_arrival(str(opt), model))
+            elif start >> 15 == h:
+                hero_start.append(start)
+            else:
+                hero_start.append(crossings.parse_arrival(fe["start_arrival_" + HERO_NAMES[h]], model))
     except crossings.CrossingError as e:
         raise BuildError("crossings: %s" % e)
     local_continue = int(fe["local_continue"], 0)
-    if start & 0x7FFF == 0:
-        raise BuildError("the start arrival must be an arrival point, not a normal boot (local 0)")
+    if start & 0x7FFF == 0 or any(a & 0x7FFF == 0 for a in hero_start):
+        raise BuildError("a start arrival must be an arrival point, not a normal boot (local 0)")
+    if cold_boot_hero in (None, ""):
+        cold_hero = (cold >> 15) if cold != NO_ARRIVAL else default_hero
+    elif str(cold_boot_hero).lower() in HERO_NAMES:
+        cold_hero = HERO_NAMES.index(str(cold_boot_hero).lower())
+    else:
+        raise BuildError("--cold-boot-hero must be samus or soma")
     can_front = bool(save_layer) and cold == NO_ARRIVAL
     if front_end and not can_front:
         raise BuildError("the front end needs the save layer and no cold-boot arrival")
@@ -183,7 +218,10 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_ARRIVALS_FUSION": counts["fusion"], "AOF_ARRIVALS_ARIA": counts["aria"],
                 "AOF_COLD_BOOT_ARRIVAL": cold, "AOF_BOOT_KEY_MASK": 1 << KEY_BITS[L.boot_selector["key"]],
                 "AOF_SAVE_LAYER": 1 if save_layer else 0, "AOF_FRONT_END": 1 if front else 0,
-                "AOF_START_ARRIVAL": start, "AOF_LOCAL_CONTINUE": local_continue}
+                "AOF_START_ARRIVAL": start, "AOF_LOCAL_CONTINUE": local_continue,
+                "AOF_START_ARRIVAL_SAMUS": hero_start[0], "AOF_START_ARRIVAL_SOMA": hero_start[1],
+                "AOF_DEFAULT_HERO": default_hero, "AOF_COLD_BOOT_HERO": cold_hero,
+                "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0}
     for k, v in base_defs.items():
         all_defs[k] = v
     for k, v in (defines or {}).items():
@@ -211,7 +249,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         return base, r["end"]
 
     built = {}
-    order = ["kernel"] + list(hook_units) + list(test_hooks)
+    order = ["kernel"] + list(hook_units) + (list(unitlib.HERO_UNITS) if hero_units else []) + list(test_hooks)
     kernel_exports = {}
     for name in order:
         u = known[name]
@@ -286,6 +324,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "hook_units": list(hook_units), "test_hooks": list(test_hooks),
             "cold_boot_arrival": None if cold == NO_ARRIVAL else "0x%04X" % cold,
             "boot": boot, "start_arrival": "0x%04X" % start,
+            "heroes": {"start_arrival": {HERO_NAMES[h]: "0x%04X" % hero_start[h] for h in (0, 1)},
+                       "default": HERO_NAMES[default_hero], "cold_boot": HERO_NAMES[cold_hero],
+                       "question": bool(hero_screen and front), "units": bool(hero_units)},
             "links": "crossings/links.json" if links in (None, "") else rel_(crossings.links_path(links)),
             "defines": {kk: "0x%X" % v for kk, v in sorted(all_defs.items())},
             "kernel_symbols": {kk: "0x%08X" % unitlib.sym_value(v) for kk, v in sorted(kernel_exports.items())},
@@ -322,6 +363,11 @@ def main():
     ap.add_argument("--start-arrival", default=None)
     ap.add_argument("--boot-selector", action="store_true")
     ap.add_argument("--links", default=None)
+    ap.add_argument("--start-arrival-samus", default=None)
+    ap.add_argument("--start-arrival-soma", default=None)
+    ap.add_argument("--cold-boot-hero", default=None)
+    ap.add_argument("--no-hero-screen", action="store_true")
+    ap.add_argument("--hero-units", action="store_true")
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -332,7 +378,9 @@ def main():
     try:
         build(a.units, a.out_dir, a.cold_boot_arrival, a.test_hooks, defs, quiet=False,
               save_layer=not a.no_save_layer, fusion_base=a.fusion_base,
-              front_end=False if a.boot_selector else None, start_arrival=a.start_arrival, links=a.links)
+              front_end=False if a.boot_selector else None, start_arrival=a.start_arrival, links=a.links,
+              start_arrival_samus=a.start_arrival_samus, start_arrival_soma=a.start_arrival_soma,
+              cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

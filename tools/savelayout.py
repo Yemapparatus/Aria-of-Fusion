@@ -10,10 +10,12 @@ Library use:
     S.parse_directory(chip_bytes)  -> (chosen record or None, primary or None, backup or None)
     S.recover(chip_bytes)          -> the chip after the kernel's power-on recovery of an interrupted commit
     S.checkpoint(chip_bytes, f)    -> what file f's checkpoint is (record fields and the committed bytes)
+    S.hero_view(chip_bytes, f)     -> who the hero of file f is and both hero records, as the kernel reads them
 
 Command line:
     python3 tools/savelayout.py show            # the row table
     python3 tools/savelayout.py dir FILE.sav    # decode both directory copies of a 32 KiB chip image
+    python3 tools/savelayout.py heroes FILE.sav # decode both files' shared blocks (who the hero is, the records)
 
 The build turns this section into aof_save_layout.h and aof_save_layout.inc (header()) for the kernel unit. The
 directory format here and in src/kernel/save.c must agree; tools/tests/test_save.py checks the Python side and the
@@ -24,6 +26,7 @@ import json
 import os
 import struct
 import sys
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import layout  # noqa: E402
@@ -37,6 +40,11 @@ REC_FMT = "<IHHIBBBBBBBBBBHHHI"
 REC_SIZE = struct.calcsize(REC_FMT)   # 32
 SUM_SALT = 0x5AA5C33C
 LIVE_FUSION, LIVE_ARIA = 1, 2         # bit (1 << engine) of a file's live and committed bytes
+SHARED = 4                            # bit 2 of the same bytes: the shared block's copy (docs/design/m3-hero-kernel.md)
+HEROES = ("samus", "soma")            # hero 0, 1 (each the native hero of engine 0, 1)
+HERO_FLAG_VALID = (1, 2)              # hero-state byte 2: bit 0 Samus's record valid, bit 1 Soma's
+SB_HDR_FMT = "<IIHHI"                 # crc32 of 0x04..used, magic, version, used, seq (then 16 reserved bytes, 0)
+WRITER_KERNEL = 0xFF                  # hero-state byte 1 (engine that wrote the block): 0 Fusion, 1 Aria, 0xFF kernel
 FILE_ADVENTURE, FILE_CHECKPOINT, FILE_CK_ARIA = 1, 2, 4   # a file's flags byte
 PENDING_ROLLBACK, PENDING_FORWARD = 1, 2                  # pending byte: phase in bits 0-1, file bit 2, engine bit 3
 
@@ -73,6 +81,13 @@ class SaveLayout:
         self.committed_slots = {e: [_int(x) for x in sl[e]["committed"]] for e in ENGINES}
         self.live_slots = {e: [_int(x) for x in sl[e]["live"]] for e in ENGINES}
         self.aria_lock = _int(sl["aria"]["lock_byte"])
+        sb = data["shared_block"]
+        self.sb_committed = [_int(x) for x in sb["committed"]]
+        self.sb_live = [_int(x) for x in sb["live"]]
+        self.sb_row, self.sb_used = _int(sb["row_size"]), _int(sb["used"])
+        self.sb_magic, self.sb_version = _int(sb["magic"]), int(sb["version"])
+        self.sb_state = _int(sb["hero_state"])
+        self.sb_records = {h: (_int(sb["records"][h][0]), _int(sb["records"][h][1])) for h in HEROES}
         self.check()
 
     def check(self):
@@ -108,6 +123,15 @@ class SaveLayout:
             spans = sorted((a, a + self.slot_size[e]) for a in slots)
             if any(spans[i][1] > spans[i + 1][0] for i in range(len(spans) - 1)):
                 raise ValueError("slots.%s: slots overlap" % e)
+        for a in self.sb_committed + self.sb_live:
+            for o in range(a, a + self.sb_row):
+                if self.owner(o) != "kernel":
+                    raise ValueError("shared_block: row at 0x%04X is not inside kernel rows" % a)
+        if len(self.sb_committed) != self.files or len(self.sb_live) != self.files:
+            raise ValueError("shared_block: one committed and one live row per file")
+        ends = [self.sb_state + 0x20] + [o + n for o, n in self.sb_records.values()]
+        if self.sb_state < 0x20 or max(ends) > self.sb_used or self.sb_used > self.sb_row or self.sb_used % 4:
+            raise ValueError("shared_block: parts do not fit the used size, or the used size the row")
         if self.aria_lock != self.committed_slots["aria"][0]:
             raise ValueError("slots.aria.lock_byte must be the first byte of file 1's committed slot (Aria offset 0x10)")
 
@@ -158,25 +182,35 @@ class SaveLayout:
 
     # ---------------------------------------------------------------- the directory record
 
-    def pack_directory(self, seq, active=0, live=(0, 0), flags=(0, 0), committed=(0, 0), saves=(0, 0), pending=0):
+    def pack_directory(self, seq, active=0, live=(0, 0), flags=(0, 0), committed=(0, 0), saves=(0, 0), pending=0,
+                       heroes=0, shared_live=(0, 0), shared_committed=(0, 0)):
+        """live and committed are the per-file bytes (the engines' bits; bit 2 may be given here too); shared_live and
+        shared_committed (0/1 per file) add bit 2."""
+        lv = [live[f] | (SHARED if shared_live[f] else 0) for f in (0, 1)]
+        cm = [committed[f] | (SHARED if shared_committed[f] else 0) for f in (0, 1)]
         body = struct.pack(REC_FMT, self.dir_magic, self.version, REC_SIZE, seq & 0xFFFFFFFF, active, self.files,
-                           pending, 0, live[0], live[1], flags[0], flags[1], committed[0], committed[1], 0,
+                           pending, heroes, lv[0], lv[1], flags[0], flags[1], cm[0], cm[1], 0,
                            saves[0], saves[1], 0)
         return body[:-4] + struct.pack("<I", checksum(body))
 
     def unpack_directory(self, rec):
         """A dict for a valid record, or None (wrong magic, version, size, file count or checksum).
-        Keys: seq, active, live [2], flags [2], committed [2], saves [2], pending."""
+        Keys: seq, active, live [2], flags [2], committed [2], saves [2], pending, heroes (byte 0x0F: file f's hero
+        chosen at New in bits 4f..4f+3, as hero + 1; 0 = not recorded), shared_live [2], shared_committed [2].
+        live and committed hold the engines' bits only (bit 1 << engine), as before the shared block; bit 2 of the
+        same bytes (the shared block's copy, docs/design/m3-hero-kernel.md) is reported as shared_live and
+        shared_committed (0 or 1 per file)."""
         if len(rec) < REC_SIZE:
             return None
         rec = bytes(rec[:REC_SIZE])
-        (magic, ver, size, seq, active, files, pending, _, l0, l1, f0, f1, c0, c1, _, s0, s1,
+        (magic, ver, size, seq, active, files, pending, heroes, l0, l1, f0, f1, c0, c1, _, s0, s1,
          s) = struct.unpack(REC_FMT, rec)
         if (magic != self.dir_magic or ver != self.version or size != REC_SIZE or files != self.files
                 or active >= self.files or s != checksum(rec)):
             return None
-        return {"seq": seq, "active": active, "live": [l0, l1], "flags": [f0, f1], "committed": [c0, c1],
-                "saves": [s0, s1], "pending": pending}
+        return {"seq": seq, "active": active, "live": [l0 & 3, l1 & 3], "flags": [f0, f1], "committed": [c0 & 3, c1 & 3],
+                "saves": [s0, s1], "pending": pending, "heroes": heroes,
+                "shared_live": [l0 >> 2 & 1, l1 >> 2 & 1], "shared_committed": [c0 >> 2 & 1, c1 >> 2 & 1]}
 
     def parse_directory(self, chip):
         """(chosen record or None, primary or None, backup or None). The kernel uses the valid copy with the higher
@@ -221,8 +255,11 @@ class SaveLayout:
         phase, f, x = pending_parts(best["pending"])
         if phase == PENDING_ROLLBACK and best["committed"][f] & (1 << x):
             self.copy_slot(chip, x, f, False)
-        elif phase == PENDING_FORWARD and best["committed"][f] & (1 << (1 - x)):
-            self.copy_slot(chip, 1 - x, f, False)
+        elif phase == PENDING_FORWARD:
+            if best["committed"][f] & (1 << (1 - x)):
+                self.copy_slot(chip, 1 - x, f, False)
+            if best["shared_committed"][f] and best["shared_live"][f]:
+                self.copy_shared(chip, f, False)
         self.write_directory(chip, dict(best, pending=0), from_backup=bool(b and (not p or seq_newer(b["seq"], p["seq"]))),
                              primary_ok=p is not None, backup_ok=b is not None)
         return chip
@@ -230,7 +267,8 @@ class SaveLayout:
     def write_directory(self, chip, rec, from_backup, primary_ok, backup_ok):
         """dir_put: sequence + 1, the copy not in use first (both in order when neither was valid)."""
         new = self.pack_directory(rec["seq"] + 1, rec["active"], rec["live"], rec["flags"], rec["committed"],
-                                  rec["saves"], rec["pending"])
+                                  rec["saves"], rec["pending"], rec.get("heroes", 0), rec.get("shared_live", (0, 0)),
+                                  rec.get("shared_committed", (0, 0)))
         first, second = (self.dir_primary, self.dir_backup) if from_backup else (self.dir_backup, self.dir_primary)
         if not (primary_ok or backup_ok):
             first, second = self.dir_primary, self.dir_backup
@@ -255,7 +293,69 @@ class SaveLayout:
                 if mask_lock_bits and a == self.aria_lock:
                     data[0] &= 0xF1
                 out["bytes"][ENGINES[e]] = bytes(data)
+        if best["shared_committed"][f]:
+            a = self.sb_committed[f]
+            out["bytes"]["shared"] = bytes(chip[a:a + self.sb_used])
         return out
+
+    # ---------------------------------------------------------------- the shared block (who the hero is)
+
+    def shared_row(self, f, live):
+        return (self.sb_live if live else self.sb_committed)[f]
+
+    def copy_shared(self, chip, f, to_live):
+        """The kernel's shared-block copy (src/kernel/save.c copy_shared): the used part of file f's committed row to
+        its live row (to_live) or back."""
+        src, dst = self.shared_row(f, not to_live), self.shared_row(f, to_live)
+        chip[dst:dst + self.sb_used] = chip[src:src + self.sb_used]
+        return chip
+
+    def pack_shared(self, active, flags=0, seq=0, writer=WRITER_KERNEL, records=None):
+        """A block of `used` bytes: header (CRC-32 over 0x04..used), hero state, the records (bytes or None)."""
+        body = bytearray(self.sb_used)
+        body[self.sb_state] = active
+        body[self.sb_state + 1] = writer
+        body[self.sb_state + 2] = flags
+        for h, data in (records or {}).items():
+            o, n = self.sb_records[h]
+            body[o:o + n] = bytes(data)[:n].ljust(n, b"\0")
+        body[0:16] = struct.pack(SB_HDR_FMT, 0, self.sb_magic, self.sb_version, self.sb_used, seq & 0xFFFFFFFF)
+        body[0:4] = struct.pack("<I", zlib.crc32(bytes(body[4:])) & 0xFFFFFFFF)
+        return bytes(body)
+
+    def unpack_shared(self, block):
+        """A dict for a valid block (magic, version, used size, CRC), else None. Keys: seq, active, writer, flags,
+        records {hero: bytes}, valid {hero: bool}."""
+        block = bytes(block[:self.sb_used])
+        if len(block) < self.sb_used:
+            return None
+        crc, magic, ver, used, seq = struct.unpack_from(SB_HDR_FMT, block)
+        if (magic != self.sb_magic or ver != self.sb_version or used != self.sb_used
+                or crc != zlib.crc32(block[4:]) & 0xFFFFFFFF or block[self.sb_state] > 1):
+            return None
+        st = block[self.sb_state:self.sb_state + 0x20]
+        return {"seq": seq, "active": st[0], "writer": st[1], "flags": st[2],
+                "valid": {h: bool(st[2] & HERO_FLAG_VALID[i]) for i, h in enumerate(HEROES)},
+                "records": {h: block[o:o + n] for h, (o, n) in self.sb_records.items()}}
+
+    def hero_view(self, chip, f, default_hero=0):
+        """What the kernel's hero calls read for file f (src/kernel/save.c sb_source): the live block if directory
+        bit 2 says it is valid and it checks; else the committed block, the same way; else no block, and the hero is
+        the one recorded at New in the directory (byte 0x0F), else default_hero. Returns {"source": "live" |
+        "committed" | "none", "active": hero, "valid": {hero: bool}, "records": {hero: bytes, only valid ones}}."""
+        best = self.parse_directory(chip)[0]
+        if best:
+            for src, live in (("live", True), ("committed", False)):
+                if (best["shared_live"] if live else best["shared_committed"])[f]:
+                    a = self.shared_row(f, live)
+                    b = self.unpack_shared(chip[a:a + self.sb_used])
+                    if b:
+                        return {"source": src, "active": b["active"], "valid": b["valid"],
+                                "records": {h: b["records"][h] for h in HEROES if b["valid"][h]}}
+            nib = (best.get("heroes", 0) >> (4 * f)) & 0xF
+            if nib in (1, 2):
+                default_hero = nib - 1
+        return {"source": "none", "active": default_hero, "valid": {h: False for h in HEROES}, "records": {}}
 
     # ---------------------------------------------------------------- generated header for the kernel
 
@@ -271,6 +371,14 @@ class SaveLayout:
                 defs.append(("AOF_SAVE_%s_LIVE_%d" % (tag, f), self.live_slots[e][f]))
             defs.append(("AOF_SAVE_%s_SLOT_SIZE" % tag, self.slot_size[e]))
         defs.append(("AOF_SAVE_ARIA_LOCK", self.aria_lock))
+        for f in range(self.files):
+            defs.append(("AOF_SAVE_SHARED_COMMITTED_%d" % f, self.sb_committed[f]))
+            defs.append(("AOF_SAVE_SHARED_LIVE_%d" % f, self.sb_live[f]))
+        defs += [("AOF_SAVE_SHARED_USED", self.sb_used), ("AOF_SAVE_SHARED_MAGIC", self.sb_magic),
+                 ("AOF_SAVE_SHARED_VERSION", self.sb_version), ("AOF_SAVE_SHARED_STATE", self.sb_state)]
+        for h in HEROES:
+            defs.append(("AOF_SAVE_SHARED_%s_OFF" % h.upper(), self.sb_records[h][0]))
+            defs.append(("AOF_SAVE_SHARED_%s_SIZE" % h.upper(), self.sb_records[h][1]))
         fus = self.ranges("fusion")
         defs.append(("AOF_SAVE_FUSION_RANGES", len(fus)))
         defs.append(("AOF_SAVE_ARIA_RANGES", len(self.aria_mapped)))
@@ -319,6 +427,17 @@ def main(argv):
             chip = f.read()
         best, p, b = S.parse_directory(chip)
         print(json.dumps({"chosen": best, "primary": p, "backup": b}, indent=1))
+        return 0
+    if len(argv) == 2 and argv[0] == "heroes":
+        with open(argv[1], "rb") as f:
+            chip = f.read()
+        out = {}
+        for fi in range(S.files):
+            v = S.hero_view(chip, fi)
+            v["records"] = {h: r.hex() for h, r in v["records"].items()}
+            v["active"] = HEROES[v["active"]]
+            out["file %d" % (fi + 1)] = v
+        print(json.dumps(out, indent=1))
         return 0
     print(__doc__)
     return 1

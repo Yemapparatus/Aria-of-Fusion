@@ -1,0 +1,7 @@
+{
+  "comment": "TEST ONLY (build_combined.py --test-hooks hero-probe; tools/emu_checks/hero_kernel.py). The front-end probe (front-probe, copied) plus mailbox commands that call the kernel's hero API from inside either engine (kernel_hero_state, _read, _write, _set_active, and an exit that writes a record and hands over). docs/design/m3-hero-kernel.md. Cannot be combined with front-probe, save-probe, fusion-to-aria or aria-to-fusion (same patch sites).",
+  "name": "hero-probe",
+  "engine": null,
+  "region": "test_hooks",
+  "test": true
+}

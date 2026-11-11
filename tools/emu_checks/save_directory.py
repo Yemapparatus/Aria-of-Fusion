@@ -32,7 +32,16 @@ import sram_trace as T  # noqa: E402  (tools/ is on sys.path through _common)
 PROBE = 0x03007FE0
 A_FRAME = C.A_FRAME
 # What the cold-boot rule leaves in a record besides seq, active and live (record format 2): file 0 a new adventure.
-NEW_FILE_0 = {"flags": [1, 0], "committed": [0, 0], "saves": [0, 0], "pending": 0}
+NEW_FILE_0 = {"flags": [1, 0], "committed": [0, 0], "saves": [0, 0], "pending": 0,
+              # and since the shared block (docs/design/m3-hero-kernel.md): a fresh live block for file 0 with the
+              # image's default hero (Samus: hero nibble 1), nothing committed
+              "heroes": 1, "shared_live": [1, 0], "shared_committed": [0, 0]}
+
+
+def fresh_block_ok(S, chip, hero=0):
+    """File 0's live shared block is a fresh one: valid, `hero` active, written by the kernel, no record valid."""
+    b = S.unpack_shared(chip[S.sb_live[0]:S.sb_live[0] + S.sb_used])
+    return bool(b and b["active"] == hero and b["writer"] == 0xFF and b["flags"] == 0 and b["seq"] == 0)
 
 
 def probe(t):
@@ -85,16 +94,21 @@ def save_directory():
         t.sram_load(chip0)
         t.cmd("reset")
         t.clear_trace()
-        # 1. cold boot over a foreign chip: look before Fusion's start-up is done (frame 1: the kernel has run)
-        t.run(1)
+        # 1. cold boot over a foreign chip: look before Fusion's start-up is done (frame 2: the kernel has run; since
+        #    the shared block, the cold boot also writes and seals file 0's fresh block and ends in frame 2, not 1)
+        t.run(2)
         c1 = t.sram()
         steps["1_cold_boot_foreign"] = d = dirs(c1)
         changed = [o for o in range(0x8000) if c1[o] != chip0[o]]
         d["changed_outside_directory"] = sum(1 for o in changed if not (
-            S.dir_primary <= o < S.dir_primary + S.dir_size or S.dir_backup <= o < S.dir_backup + S.dir_size))
+            S.dir_primary <= o < S.dir_primary + S.dir_size or S.dir_backup <= o < S.dir_backup + S.dir_size
+            or S.sb_live[0] <= o < S.sb_live[0] + S.sb_used))
+        d["fresh_shared_block"] = fresh_block_ok(S, c1)
         want_empty = dict(NEW_FILE_0, seq=1, active=0, live=[0, 0])
-        if not (d["primary"] == want_empty and d["backup"] == want_empty and d["changed_outside_directory"] == 0):
-            problems.append("1: a foreign chip did not come up as a valid empty directory (or other rows changed)")
+        if not (d["primary"] == want_empty and d["backup"] == want_empty and d["changed_outside_directory"] == 0
+                and d["fresh_shared_block"]):
+            problems.append("1: a foreign chip did not come up as a valid empty directory and a fresh shared block "
+                            "(or other rows changed)")
         # 2. Fusion #1
         wait_engine(t, "fusion", 61)
         p = probe(t)
@@ -131,10 +145,11 @@ def save_directory():
             problems.append("4: the primary copy was not repaired: %r" % d4)
         # 5. power cycle: the cold-boot rule
         t.cmd("reset")
-        t.run(1)
+        t.run(2)
         steps["5_cold_boot"] = d = dirs(t.sram())
         if not (d["primary"] and d["primary"] == d["backup"] and d["chosen"]["active"] == 0
-                and d["chosen"]["live"] == [0, 0] and d["chosen"]["seq"] == d4["chosen"]["seq"] + 1):
+                and d["chosen"]["live"] == [0, 0] and d["chosen"]["seq"] == d4["chosen"]["seq"] + 1
+                and d["chosen"]["shared_live"] == [1, 0] and fresh_block_ok(S, t.sram())):
             problems.append("5: the cold boot did not reset the directory to file 0 with nothing live: %r" % d)
         wait_engine(t, "fusion", 61)
         p = probe(t)

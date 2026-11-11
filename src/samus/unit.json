@@ -1,0 +1,6 @@
+{
+  "comment": "The Samus unit (shipping, not a test unit): the code that runs Samus inside Aria, filled by the engine track (docs/design/m3-hero-kernel.md, 'Contract for the engine agents'). Every .s/.S/.c file under this folder is built for arm7tdmi (C as Thumb with long calls) and linked at the samus_unit region of layout.json. Built into an image only with build_combined.py --hero-units (off by default). engine is null: it names symbols of both games, each line of symbols.txt saying which.",
+  "name": "samus",
+  "engine": null,
+  "region": "samus_unit"
+}

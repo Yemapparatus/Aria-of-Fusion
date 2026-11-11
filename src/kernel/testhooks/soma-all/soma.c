@@ -6,7 +6,8 @@
  * to Fusion's own routine, so Samus plays as vanilla.
  *
  * Hooks (patches.json): Fusion calls Samus's update steps through a table of function pointers (mf
- * src/data/samus_data.c; vanilla 0x0828FD00...). Four words of that table are pointed here:
+ * src/data/samus_data.c; vanilla 0x0828FD00..., the same words on MARS). Six words of that table are pointed here
+ * (the sixth, +0x10 SamusUpdateGraphics -> soma_update_graphics, is in soma_all_gfx.c):
  *   +0x00 SamusUpdate                -> soma_update            (movement, jump, gravity, collision, knockback)
  *   +0x04 SamusSetPose               -> soma_set_pose          (a hurt or knockback request becomes Soma's knockback)
  *   +0x08 SamusUpdateVelocityPosition-> soma_velocity_position (Soma moves himself: nothing to do)
@@ -17,7 +18,13 @@
  * fraction bits (1/1024 px), so Aria's 16.16 px constants become (value >> 6).
  *
  * State (IWRAM 0x03006000-0x0300603F, ASSUMED free in vanilla Fusion: the soma-in-fusion canary over
- * 0x03005630-0x03007BFF stayed intact; MARS declares this range as its own free pool, so not on a MARS base). */
+ * 0x03005630-0x03007BFF stayed intact. MARS declares 0x03005630-0x030079FF its free pool but allocates only about
+ * 0x170 bytes from 0x03005630 (MARS inc/structs.inc; INFERRED free on MARS too, and the soma-fix runs read the range
+ * as zero before the flag is set). */
+
+#ifndef SA_MUTATE
+#define SA_MUTATE 0     /* 3: no floor below the room (the old fall), for the check's own failure test */
+#endif
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -64,6 +71,12 @@ struct SomaState {          /* at 0x03006000 */
     u16 hp, mp;             /* +30 +32 soma-all: Soma's own HP and MP, shown by hud.c */
     u16 lastEnergy;         /* +34 Fusion's energy at the start of the frame (restored after a hit) */
     u16 lastDmg;            /* +36 damage of the last hit, Fusion units */
+    u8 frozen;              /* +38 soma-fix: frames left frozen (Fusion's SPOSE_FROZEN_REQUEST) */
+    u8 dying;               /* +39 soma-fix: 1 from the killing hit until the restore hands him back */
+    u8 dropped;             /* +3A soma-fix: requests dropped (F7, F8, FC) */
+    u8 lastDropped;         /* +3B soma-fix: the last request dropped */
+    u8 forceAnim;           /* +3C soma-fix, test only: animation survey (soma_all_gfx.c S_FORCE) */
+    u8 lblSaved;            /* +3D soma-fix-verify: hud.c's marker, Fusion's label tiles are in SAVED */
 };
 
 /* soma-all: the HUD mailbox of hud.c (from soma-hud): flag, then HP and MP halfwords. */
@@ -85,6 +98,7 @@ extern void sa_SamusUpdateVelocityPosition(void);
 extern void sa_SamusCheckCollisions(void);
 extern void sa_SamusUpdateDrawDistance(void);
 extern volatile u8 sa_gSpriteData[];
+extern volatile u8 sa_gBackgroundsData[];   /* +0x1E u16 clipdataHeight in blocks */
 extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
 extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* struct SpriteData[24], 0x38 bytes each (mf include/structs/sprite.h) */
 
@@ -100,6 +114,14 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define SPOSE_LANDING 6
 #define SPOSE_CROUCHING 7
 #define SPOSE_USING_ELEVATOR 0x17
+#define SPOSE_FROZEN 0x30
+#define SPOSE_FROZEN_AND_FALLING 0x31
+#define SPOSE_LOADING_SAVE 0x3D
+#define SPOSE_DYING 0x3E
+#define SPOSE_FROZEN_REQUEST 0xFB
+#define SPOSE_LANDING_REQUEST 0xFD
+#define SPOSE_MID_AIR_REQUEST 0xFE
+#define FROZEN_FRAMES 80            /* mf SAMUS_FROZEN_DURATION: 1 1/3 s */
 #define SPOSE_KNOCKBACK_REQUEST 0xF9   /* mf include/constants/samus.h: explicit sub-frame values */
 #define SPOSE_HURT_REQUEST 0xFA
 #define SPOSE_NONE 0xFF
@@ -134,15 +156,25 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define H ((S.move == 1 || S.move == 2) ? LOW_H : HEIGHT)
 
 /* Poses that belong to a scripted sequence Samus's own code runs: elevator 0x17, pads 0x20-0x22, 0x34-0x3B
- * (mf include/constants/samus.h, counted from SPOSE_STANDING = 0). */
+ * (mf include/constants/samus.h, counted from SPOSE_STANDING = 0). soma-fix: also loading a save 0x3D and dying
+ * 0x3E, so Fusion's own death sequence (move to the screen centre, sound, the counter that ends in game mode 8) and
+ * the restore's loading pose run on Samus's code while he stays drawn as himself. */
 static int scripted(u32 p)
 {
-    return p == 0x17 || (p >= 0x20 && p <= 0x22) || (p >= 0x34 && p <= 0x3B);
+    return p == 0x17 || (p >= 0x20 && p <= 0x22) || (p >= 0x34 && p <= 0x3B) || p == SPOSE_LOADING_SAVE
+        || p == SPOSE_DYING;
 }
 
+/* soma-fix: Fusion's ClipdataProcessForSamus reads every row outside the room as air, so a Soma who left the room
+ * downwards (tester finding b) fell without limit. Above the top stays air, as Fusion has it; the rows below the
+ * bottom edge are solid for Soma, so the room's lower edge is a floor. Left of the room is solid as before. */
 static int solid(s32 ysub, s32 xsub)
 {
-    if (ysub < 0 || xsub < 0)
+    if (xsub < 0)
+        return 1;
+    if (ysub < 0)
+        return 0;
+    if (SA_MUTATE != 3 && ysub >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64)
         return 1;
     return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
 }
@@ -338,8 +370,10 @@ u32 soma_update(void)
     u16 in = sa_gButtonInput, nw = sa_gChangedInput;
     s32 x, y, nx, ny, edge;
 
-    if (!S.on)
+    if (!S.on) {
+        BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
         return sa_SamusUpdate();
+    }
     if (S.ride) {
         /* Handed over: Samus's code runs until her pose is an ordinary one again (standing, running, mid-air). */
         u8 p = d->pose;
@@ -350,6 +384,15 @@ u32 soma_update(void)
         }
         S.ride = 0;
         S.init = 0;
+        if (S.dying) {
+            /* Back from Fusion's death and the kernel's restore. Stand-in for the restore of his record from the
+             * checkpoint (the kernel's hero record, a later stage): full HP and MP. ASSUMED acceptable for a test. */
+            S.dying = 0;
+            S.hp = SOMA_HP0;
+            S.mp = SOMA_MP0;
+            S.knock = 0;
+            S.frozen = 0;
+        }
     }
 
     /* Taking over in the middle of one of Samus's scripted sequences (an elevator arrival rides in): let it finish. */
@@ -360,7 +403,8 @@ u32 soma_update(void)
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
         S.x = (s32)d->xPosition << 8;
-        S.y = (s32)d->yPosition << 8;
+        /* soma-fix: a position above the room (an elevator rides in from y < 0) is a small negative number. */
+        S.y = (s32)(d->yPosition >= 0xC000 ? (s32)d->yPosition - 0x10000 : (s32)d->yPosition) << 8;
         S.vx = 0;
         S.vy = 0;
         S.init = 1;
@@ -402,6 +446,15 @@ u32 soma_update(void)
             d->standingStatus = STANDING_GROUND;
             return sa_SamusUpdate();
         }
+    }
+
+    /* soma-fix: frozen (a Fusion freeze request): no input, no swing, gravity only, for Fusion's own 80 frames. */
+    if (S.frozen) {
+        S.frozen--;
+        in = 0;
+        nw = 0;
+        S.move = 0;
+        W.t = 0;
     }
 
     /* Horizontal intent. */
@@ -551,6 +604,8 @@ u32 soma_update(void)
     d->xVelocity = (s16)(S.vx >> 5);
     d->yVelocity = (s16)(-(S.vy >> 5));
     d->pose = !S.grounded ? SPOSE_MID_AIR : (S.move == 1 || S.move == 2) ? SPOSE_CROUCHING : SPOSE_STANDING;
+    if (S.frozen)
+        d->pose = S.grounded ? SPOSE_FROZEN : SPOSE_FROZEN_AND_FALLING;   /* as Fusion's pose for readers */
     d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
     d->speedboostingCounter = 0;
     return SPOSE_NONE;
@@ -577,8 +632,10 @@ void soma_set_pose(u8 pose)
         sa_SamusSetPose(pose);
         return;
     }
-    if (pose == SPOSE_HURT_REQUEST) {
-        /* soma-all: the hit is taken from Soma's HP; Fusion's energy is put back (kept untouched). */
+    if (pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST) {
+        /* soma-all: the hit is taken from Soma's HP; Fusion's energy is put back (kept untouched). soma-fix: a
+         * freezing hit (SpriteUtilTakeDamageFromSprite asks FROZEN instead of HURT) costs HP the same way. Fusion's
+         * own rule: a hit that would kill her asks HURT with energy 0. */
         volatile u16 *en = (volatile u16 *)&sa_gEquipment;
         u16 dmg = S.lastEnergy > *en ? S.lastEnergy - *en : 0;
         S.lastDmg = dmg;
@@ -588,12 +645,50 @@ void soma_set_pose(u8 pose)
         }
         BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);
     }
-    if (pose == SPOSE_HURT_REQUEST && *(volatile u16 *)&sa_gEquipment == 0) {
-        /* Dead: hand the body back to Samus's code so Fusion's own death sequence runs (prototype choice). */
-        S.on = 0;
-        S.init = 0;
-        BOX[0] = 0;
-        sa_SamusSetPose(pose);
+    if ((pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST) && *(volatile u16 *)&sa_gEquipment == 0) {
+        /* soma-fix: dead. Fusion's own death runs on Samus's code (SamusSetHurtPose with energy 0 sets the dying pose;
+         * SamusDying moves the body to the screen centre; SamusUpdateGraphics counts to game mode 8, where the kernel's
+         * restore takes over), but the flag stays set, so he is drawn as himself with a dying fade
+         * (soma_all_gfx.c), never Samus's dying frames over his tiles. */
+        S.dying = 1;
+        S.ride = 1;
+        S.rides++;
+        S.move = 0;
+        S.knock = 0;
+        S.frozen = 0;
+        W.t = 0;
+        sa_SamusSetPose(SPOSE_HURT_REQUEST);
+        return;
+    }
+    if (pose == SPOSE_FROZEN_REQUEST) {
+        S.frozen = FROZEN_FRAMES;
+        S.vx = 0;
+        S.knock = 0;
+        return;
+    }
+    if (pose == SPOSE_LANDING_REQUEST) {
+        /* soma-fix: a solid sprite (a save pad, a platform) caught him from the air and set STANDING_ENEMY. Land now,
+         * so the sprite sees a standing body this frame as it would Samus's landing pose. */
+        if (S.vy > 0)
+            S.vy = 0;
+        S.grounded = 1;
+        S.onSprite = 1;
+        sa_gSamusData.pose = (S.move == 1 || S.move == 2) ? SPOSE_CROUCHING : SPOSE_STANDING;
+        return;
+    }
+    if (pose == SPOSE_MID_AIR_REQUEST) {
+        /* soma-fix: the sprite he stood on is gone or he walked off its edge (Fusion's standing check). */
+        S.grounded = 0;
+        S.onSprite = 0;
+        sa_gSamusData.standingStatus = STANDING_MID_AIR;
+        sa_gSamusData.pose = SPOSE_MID_AIR;
+        return;
+    }
+    if (pose != SPOSE_HURT_REQUEST && pose != SPOSE_KNOCKBACK_REQUEST) {
+        /* soma-fix: requests with no meaning for Soma (0xF7, 0xF8 the suit-recovery scene, 0xFC) and plain poses
+         * are recorded and dropped, not silently lost. */
+        S.dropped++;
+        S.lastDropped = pose;
         return;
     }
     if (pose == SPOSE_HURT_REQUEST || pose == SPOSE_KNOCKBACK_REQUEST) {

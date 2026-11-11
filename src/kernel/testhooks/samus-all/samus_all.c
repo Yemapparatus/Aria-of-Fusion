@@ -1,5 +1,7 @@
 /* TEST ONLY. samus-all (docs/design/port-samus-all.md): one unit with all four Samus-in-Aria prototypes merged.
- *   - samus-hero: Samus is THE player (hero byte 2, three-entry create/update tables); text below is its header.
+ *   - samus-hero: Samus is THE player. Since stage 1 of the hero ports: hero byte left at 0 and a selector in the
+ *     create table (decision H3), one swap a frame, Soma's OAM place and priority, the enemy's own hit handler,
+ *     Fusion's sound gated (docs/design/port-samus-all.md). Text below is samus-hero's original header.
  *   - samus-moves: her projectiles (Fusion's ProjectileUpdate, ProjectileDrawAll_False/_True, beam and missile tile
  *     loaders) inside the same swap; the swap window 0x0000-0x0C00 whole (gSpriteData etc. travel with her).
  *   - samus-slopes: exact ground: SamusCheckCollisionAtPosition and ClipdataProcessForSamus replaced (patches.json) by
@@ -15,7 +17,7 @@
 /* TEST ONLY. Samus as THE player in Aria (docs/design/port-samus-hero.md). Built from samus-proto (Fusion's own Samus
  * code with a narrowed IWRAM swap) and samus-dummy (a third hero through three-entry create and update tables).
  *
- * The first player create (entry 0 of our create table) sets the hero byte 0x02013266 to 2 and runs Soma's create for
+ * (Superseded: the hero byte is no longer set to 2.) The first player create (entry 0 of our create table) runs Soma's create for
  * the default fields of slot 0 (sprite, hitbox, flags); slot 0's update is then sall_update, and Soma's update never
  * runs. sall_update, once a frame, from Aria's entity pass:
  *   - reads slot 0's room position; if the engine moved slot 0 since our last write (a door, a room load), Samus is
@@ -83,6 +85,7 @@ typedef void (*entity_fn)(u8 *e);
 #define gTilemapAndClipPointers  0x03004DDCu
 #define gClipdataCodePointer     0x03005318u
 #define CLIP_SOLID     0x01000001u
+#define SALL_MAGIC     0x53414D55u      /* CTL+0xBC while her swap is in: Fusion's sound gates return (hook.s) */
 
 #define SB(a)          (SAMUS_BUF + ((a) - IWRAM_WIN))
 #define S_X            (*(volatile u16 *)SB(gSamusData + 0x16))
@@ -104,8 +107,8 @@ extern void sall_SamusSetPose(u32 pose);
 #define SPOSE_HURT_REQUEST 0xFA
 extern unsigned sall_aria_collision_at(int x, int y);
 extern entity_fn const sall_create_orig[2];
-extern void sall_soma_update(u8 *e);
-extern void sall_julius_update(u8 *e);
+extern void sall_soma_update(u8 *e);          /* cvaos sub_0801B0D8: Soma's update (slot 0 in a plain image) */
+
 extern s16 sall_room_x(u8 *e);
 extern s16 sall_room_y(u8 *e);
 extern void sall_bg_scroll(s32 bg, s32 dx, s32 dy);
@@ -113,7 +116,6 @@ extern void sall_entities_scroll(s32 bg);
 extern void sall_room_stream(void);
 extern void sall_animate(u8 *e);
 extern void sall_player_hurtbox(void);
-extern volatile u8 sall_hero;
 extern void sall_ProjectileUpdate(void);
 extern int sall_aria_damage_enemy(u32 enemy, u32 attacker, const u16 *hit);   /* cvaos sub_0806E218 */
 extern void sall_ProjectileDrawAll_False(void);
@@ -316,7 +318,7 @@ static void load_proj_gfx(void)
  * return, CTL+0x25 u8 last entity slot. Death handling (the caller's follow-up in Aria's hit pass) is not done. */
 static void hit_aria_enemies(void)
 {
-    u32 i, e;
+    u32 i, e, fn;
     volatile u16 *hit = (volatile u16 *)(0x0203B000u + 0x50);   /* CTL+0x28: the hit record */
     for (i = 0; i < 16; i++) {
         volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
@@ -337,7 +339,17 @@ static void hit_aria_enemies(void)
             if (*(volatile u8 *)(ent + 0x2D))
                 continue;
             hit[0] = 0; hit[1] = 0; hit[2] = CTL16(0x48); hit[3] = 0;
-            CTL[0x46] = (u8)sall_aria_damage_enemy(ent, 0x020004E4u, (const u16 *)hit);
+            /* The enemy's own "hit by the player" handler (entity +0x80, installed by sub_0804277C with +0x7C, its
+             * contact handler: cvaos asm). Zombie-type handlers (e.g. sub_080C140C) call DamageEnemy and, when it
+             * returns 1, run the enemy's death (sub_080683BC, state +0x0A = 2). CTL+0x41 bit7 (test) calls
+             * DamageEnemy alone, as before (hits, no death). */
+            fn = *(volatile u32 *)(ent + 0x80);
+            if (fn && !(CTL[0x41] & 0x80)) {
+                ((void (*)(u32, u32, const u16 *))fn)(ent, 0x020004E4u, (const u16 *)hit);
+                CTL[0x46] = *(volatile s16 *)(ent + 0x34) <= 0;
+                CTL[0x4A]++;                           /* CTL+0x4A u8: hits through the enemy's handler */
+            } else
+                CTL[0x46] = (u8)sall_aria_damage_enemy(ent, 0x020004E4u, (const u16 *)hit);
             CTL16(0x42)++;
             CTL16(0x44) = *(volatile u16 *)(ent + 0x34);
             CTL[0x47] = (u8)e;
@@ -352,14 +364,26 @@ static void create1(u8 *e);
 static void hero_create(u8 *e);
 void sall_update(u8 *e);
 
-entity_fn const sall_create_table[3] = {create0, create1, hero_create};
-entity_fn const sall_update_table[3] = {sall_soma_update, sall_julius_update, sall_update};
+/* Decision H3: the hero byte 0x02013266 (Aria's JuliusMode / currentCharacter) stays 0, so every reader of it
+ * takes Soma's branch (START opens the menu only when it is 0: cvaos GameModeInGameUpdate). Entry 0 of the create
+ * table asks the selector which routine the player slot gets. The selector is CTL+0xBA here (0 = Samus, this unit's
+ * default, so a cleared block means Samus; 1 = Soma); the kernel's active-hero byte (decision H1) replaces it. */
+#define SELECT_SOMA    (CTL[0xBA] == 1)
+entity_fn const sall_create_table[2] = {create0, create1};
 
 static void dma32(u32 src, u32 dst, u32 bytes)
 {
     REG_DMA3SAD = src;
     REG_DMA3DAD = dst;
     REG_DMA3CNT = (bytes >> 2) | 0x84000000u;
+    (void)REG_DMA3CNT;
+}
+
+static void dma16(u32 src, u32 dst, u32 bytes)
+{
+    REG_DMA3SAD = src;
+    REG_DMA3DAD = dst;
+    REG_DMA3CNT = (bytes >> 1) | 0x80000000u;
     (void)REG_DMA3CNT;
 }
 
@@ -410,8 +434,11 @@ static void swap(int in)
 
 static void create0(u8 *e)
 {
-    sall_hero = 2;
-    *(entity_fn *)e = (entity_fn)sall_update;
+    if (SELECT_SOMA) {
+        sall_create_orig[0](e);
+        return;
+    }
+    *(entity_fn *)e = (entity_fn)sall_update;   /* EntityCreateInRange gave slot 0 Soma's update; hers replaces it */
     hero_create(e);
 }
 
@@ -431,6 +458,20 @@ static void hero_create(u8 *e)
     CTL[0] = 1;
     CTL[1] |= 1;
     CTL[0x40] = 1 | 2;                                 /* projectiles on; load their graphics once */
+    CTL[0xB4] = 2;                                     /* her priority until Soma's entries are seen */
+}
+
+/* Per-segment cost (CTL+0x60.. u8 last scanlines, CTL+0x98.. u8 max), segments: 0 swap in, 1 physics, 2 collision,
+ * 3 SamusCallUpdateGraphics, 7 ProjectileUpdate + draw-false, 8 SamusDraw + draw-true, 4 swap out,
+ * 5 Aria's camera, streaming, animation, hurtbox, 6 hit pass. */
+#define seg_v CTL16(0x5C)
+static void seg(int i)
+{
+    u16 v = REG_VCOUNT, p = seg_v, d = (u16)(v >= p ? v - p : v + 228 - p);
+    CTL[0x60 + i] = (u8)d;
+    if (d > CTL[0x98 + i])
+        CTL[0x98 + i] = (u8)d;
+    seg_v = v;
 }
 
 void sall_update(u8 *e)
@@ -446,12 +487,23 @@ void sall_update(u8 *e)
         return;
     }
     v0 = REG_VCOUNT;
+    seg_v = v0;
     keys = ARIA_HELD;
     newk = ARIA_NEW;
     if (CTL[1] & 0x10) {
         keys = CTL16(0x18);
         newk = keys & ~CTL16(0x1A);
         CTL16(0x1A) = keys;
+    }
+    /* CTL+0xBB bit2 (test, off by default): at HP 0 slot 0 is handed to Soma's own update (vanilla 0x0801B0D8, the
+     * update a plain image has in slot 0), which runs Aria's death (state 0x10), game over and the kernel's restore.
+     * Measured (verifier, 2026-11-11): without it she stands at HP 0 and play goes on; with it Aria's game over
+     * follows and the restore brings her back with full HP, but the death drawn is Soma's (his death frames, blood).
+     * CTL+0xC0 u32 counts the hand-overs. */
+    if ((CTL[0xBB] & 4) && ARIA_HP == 0) {
+        *(entity_fn *)e = sall_soma_update;
+        CTL32(0xC0)++;
+        return;
     }
     rx = sall_room_x(e);
     ry = sall_room_y(e);
@@ -465,6 +517,9 @@ void sall_update(u8 *e)
     ime = REG_IME;
     REG_IME = 0;
     swap(1);
+    if (!(CTL[0x41] & 0x40))                           /* CTL+0x41 bit6 (test): leave the gates open */
+        CTL32(0xBC) = SALL_MAGIC;                      /* Fusion's sound gates return at once (hook.s) */
+    seg(0);
     if (CTL[1] & 1) {
         CTL[1] &= ~1;
         F32(gBackgroundsData_pClip) = ZERO_CLIP;
@@ -500,15 +555,78 @@ void sall_update(u8 *e)
         CTL32(0x38)++;
     }
     CTL16(0x34) = ARIA_HP;
+    /* Aria's invulnerability counter of the player (slot 0 +0x1E, u8), as Soma's update keeps it (cvaos sub_0801B0D8
+     * at 0x0801CCC0-0x0801CD00): down by one a frame; when it reaches 0 the six hit-record bytes +0x74..+0x76 and
+     * +0x78..+0x7A are cleared; while bit0 of the EWRAM word 0x0200042C is set it is held at 2. Nothing counted it
+     * down under her update, so the 1 left by the room's arrival made her untouchable for good (verifier, 2026-11-11:
+     * no enemy hit her in 1500 frames among zombies; with this, a zombie hit). CTL+0xBB bit1 (test) leaves it out. */
+    if (!(CTL[0xBB] & 2)) {
+        u8 inv = e[0x1E];
+        if (inv) {
+            e[0x1E] = --inv;
+            if (!inv) {
+                e[0x74] = 0; e[0x75] = 0; e[0x76] = 0;
+                e[0x78] = 0; e[0x79] = 0; e[0x7A] = 0;
+            }
+        }
+        if (F32(0x0200042Cu) & 1)
+            e[0x1E] = 2;
+    }
     CTL[0x16] = 1;
     sall_SamusUpdatePhysics();
+    seg(1);
     CTL[0x16] = 2;
     sall_SamusUpdateCollisionData();
+    seg(2);
     nx = (F16(gSamusData + 0x16) >> 2) - X_OFF;
     ny = (F16(gSamusData + 0x18) >> 2) - Y_OFF;
+
+    /* Her OAM, built in the same swap against the camera as it is now (before this frame's scroll); sall_aria_draw
+     * moves the entries by the scroll that follows (CTL+0x58/+0x5A hold the camera drawn against). One swap a frame
+     * instead of two (the second swap cost as much as the first: measured, docs/design/port-samus-all.md). */
+    CTL[0x16] = 3;
+    F8(gNextOamSlot) = 0;
+    CTL16(0x58) = CAM_X;
+    CTL16(0x5A) = CAM_Y;
+    F16(0x03001228u) = (u16)((CAM_X + X_OFF) * 4);
+    F16(0x0300122Au) = (u16)(CAM_Y * 4);
+    if (CTL[0x40] & 2) {
+        CTL[0x40] &= ~2;
+        load_proj_gfx();
+    }
+    sall_SamusCallUpdateGraphics();
+    seg(3);
+    /* Fusion's order (mf src/in_game.c): graphics, ProjectileUpdate, draw-false, SamusDraw, draw-true.
+     * Skipped while nothing is asked of it: no projectile alive, none requested (gSamusData.newProjectile, +0x09) and
+     * no charge (+0x0C). Measured: ProjectileUpdate + draw-false cost 20 scanlines a frame with no projectile alive.
+     * CTL+0x41 bit3 (test) runs them every frame as before. Not covered: the charged-missile particle and power bombs
+     * (neither is reachable in this unit: no charge or power bomb equipment is given). */
+    if ((CTL[0x40] & 1) && !(CTL[0x41] & 8)) {
+        u32 k, alive = F8(gSamusData + 0x09) | F8(gSamusData + 0x0C);
+        for (k = 0; k < 16 && !alive; k++)
+            alive = F8(0x03000960u + k * 0x20) & 1;
+        if (!alive)
+            CTL[0x40] |= 0x80;
+        else
+            CTL[0x40] &= ~0x80;
+    } else
+        CTL[0x40] &= ~0x80;
+    if ((CTL[0x40] & 0x81) == 1) {
+        CTL[0x16] = 5;
+        sall_ProjectileUpdate();
+        sall_ProjectileDrawAll_False();
+    }
+    seg(7);
+    CTL[0x16] = 4;
+    sall_SamusDraw();
+    if ((CTL[0x40] & 0x81) == 1)
+        sall_ProjectileDrawAll_True();
+    seg(8);
     CTL[0x16] = 0;
+    CTL32(0xBC) = 0;
     swap(0);
     REG_IME = ime;
+    seg(4);
 
     /* Slot 0 follows her; the camera follows slot 0 as Soma's update would scroll it (samus-dummy). */
     sx = nx - CAM_X;
@@ -524,40 +642,25 @@ void sall_update(u8 *e)
     sall_bg_scroll(1, (sx - 120) << 16, (sy - 112) << 16);
     sall_entities_scroll(1);
     sall_room_stream();
-    sall_animate(e);
+    /* Soma's animation step uploads his frame's tiles into slot F (tiles 0x390..), which is half of her tile window:
+     * measured, her strips 0-1 differed from their source on frames where his animation advanced. It runs only with
+     * CTL+0x41 bit4 (test). */
+    if (CTL[0x41] & 0x10)
+        sall_animate(e);
     sall_player_hurtbox();
-    e[0x58] |= 0x20;                                   /* Soma's sprite not drawn */
+    /* Soma's entries are emitted by Aria's sprite pass and replaced by hers in sall_aria_draw (his place in OAM and
+     * his priority); CTL+0x41 bit5 (test) hides them as before. */
+    if (CTL[0x41] & 0x20)
+        e[0x58] |= 0x20;
+    else
+        e[0x58] &= ~0x20;
     CTLS16(0x20) = (s16)sall_room_x(e);
     CTLS16(0x22) = (s16)sall_room_y(e);
+    seg(5);
 
-    /* Her OAM, built against the camera after this frame's scroll. */
-    ime = REG_IME;
-    REG_IME = 0;
-    swap(1);
-    CTL[0x16] = 3;
-    F8(gNextOamSlot) = 0;
-    F16(0x03001228u) = (u16)((CAM_X + X_OFF) * 4);
-    F16(0x0300122Au) = (u16)(CAM_Y * 4);
-    if (CTL[0x40] & 2) {
-        CTL[0x40] &= ~2;
-        load_proj_gfx();
-    }
-    sall_SamusCallUpdateGraphics();
-    /* Fusion's order (mf src/in_game.c): graphics, ProjectileUpdate, draw-false, SamusDraw, draw-true. */
-    if (CTL[0x40] & 1) {
-        CTL[0x16] = 5;
-        sall_ProjectileUpdate();
-        sall_ProjectileDrawAll_False();
-    }
-    CTL[0x16] = 4;
-    sall_SamusDraw();
-    if (CTL[0x40] & 1)
-        sall_ProjectileDrawAll_True();
-    CTL[0x16] = 0;
-    swap(0);
-    REG_IME = ime;
     if (CTL[0x40] & 4)
         hit_aria_enemies();
+    seg(6);
     CTL[0x15]++;
 
     v1 = REG_VCOUNT;
@@ -573,22 +676,126 @@ void sall_update(u8 *e)
 #define DRAW_PAL       6u
 #define GFX            SB(0x0300129Cu)
 
-static void gfx_part(u32 ptr_off, u32 len_off, u32 fusion_tile)
+/* Her tiles are copied every frame (in VBlank, after Aria's own transfers). With CTL+0x41 bit2 (test) they are
+ * copied only when the source changes or at a resync; measured: something of Aria's then rewrites her strips 0-1
+ * (tiles 0x380-0x3BF, slot F's half included) between copies, so that mode garbles her (port-samus-all.md). CTL+0x78.. holds the last source of each of the six parts;
+ * CTL+0xA8.. u16 its length; CTL+0x1C u32 counts parts copied. */
+static void gfx_part(int k, u32 ptr_off, u32 len_off, u32 fusion_tile)
 {
     u32 src = *(volatile u32 *)(GFX + ptr_off);
     u32 len = *(volatile u16 *)(GFX + len_off);
-    if (src && len && len <= 0x400)
+    if (!src || !len || len > 0x400)
+        return;
+    if (!CTL[0x17] && CTL32(0x78 + 4 * k) == src)
+        return;
+    CTL32(0x78 + 4 * k) = src;
+    CTL16(0xA8 + 2 * k) = (u16)len;
+    CTL32(0x1C)++;
+    /* 16-bit DMA, as Fusion's own VBlank copy (mf src/in_game.c DMA3_COPY_16): her graphics in ROM are only halfword
+     * aligned (measured: body parts at 0x082B75B6 / 0x082B7636 standing), and a 32-bit DMA rounds the source down to
+     * a word, which shifted her upper body by 2 bytes (garbled head and arm; verifier, 2026-11-11). CTL+0x41 bit2 is
+     * taken; the old 32-bit copy comes back with CTL+0xBB bit0 (test). */
+    if (CTL[0xBB] & 1)
         dma32(src, 0x06010000u + (DRAW_TILE + fusion_tile) * 32, len);
+    else
+        dma16(src, 0x06010000u + (DRAW_TILE + fusion_tile) * 32, len);
+}
+
+/* One of her OAM entries in Aria's terms: moved by the scroll since it was built, tiles mapped (body 0-0x7F ->
+ * 0x380+, projectiles 0x80-0xBF -> PROJ_TILE+), her palette rows, the given priority. */
+static void her_entry(volatile u16 *src, s32 dx, s32 dy, u32 prio, u16 *o0, u16 *o1, u16 *o2)
+{
+    u16 t = src[2] & 0x3FF, pal = src[2] >> 12;
+    u16 a0 = src[0], a1 = src[1];
+    *o0 = (u16)((a0 & 0xFF00) | ((a0 + dy) & 0xFF));
+    *o1 = (u16)((a1 & 0xFE00) | ((a1 + dx) & 0x1FF));
+    t = t < 0x80 ? (u16)(t + DRAW_TILE) : (u16)((t - 0x80 + PROJ_TILE) & 0x3FF);
+    *o2 = (u16)(t | (prio << 10) | ((pal ? PROJ_PAL : DRAW_PAL) << 12));
+}
+
+/* Soma's own entries, as Aria's sprite pass emitted them for slot 0 this frame: tiles in slot F (0x390-0x39F and the
+ * rows below, i.e. tile >= 0x380 with bit 4 set; slot table 0x02012FF0 entry 15, base 0x390: measured) and not
+ * hidden. Their place in OAM and their priority are where Aria puts the player in this room (measured: priority 1 in
+ * castle corridor 00-00, 2 in dance hall 03-20, OAM indices 3-4 in both). She takes that place and that priority;
+ * Soma's entries are dropped; every other Aria entry keeps its order (attr0-2 move, attr3 = the affine parameters stay
+ * put). When no Soma entry is found (off screen) she goes first, at the last priority seen. CTL+0xB4 u8 priority
+ * used, +0xB5 u8 index, +0xB6 u8 Soma entries found, +0xB7 u8 Aria entries dropped off the end, +0xB8 u8 cost
+ * of this placement in scanlines, +0xB9 its maximum. */
+static int soma_entry(u16 a0, u16 a2)
+{
+    u16 t = a2 & 0x3FF;
+    return (a0 & 0x300) != 0x200 && t >= 0x380 && (t & 0x10);
+}
+
+/* Aria's unused OAM entries are attr0 0, attr1 0x1E0 (x 480), from the end of its list to 127: measured in castle
+ * corridor 00-00. In place: Aria's entries after Soma's move by (n - Soma's count), attr0-1 as one word and attr2;
+ * then the shadow goes to OAM by one DMA (attr3 is the shadow's own). Measured: a first version that copied all 128
+ * entries through a buffer with volatile accesses cost 44 scanlines in VBlank and halved Aria's frame rate. */
+static void place_in_soma_order(volatile u16 *src, u32 n, s32 dx, s32 dy)
+{
+    u16 *sh = (u16 *)ARIA_OAM;
+    u32 i, end, i0 = 128, ns = 0, prio = CTL[0xB4], drop = 0;
+    s32 shift, k;
+    for (i = 0; i < 128; i++) {
+        u16 a0 = sh[i * 4], a2 = sh[i * 4 + 2];
+        if (a0 == 0 && sh[i * 4 + 1] == 0x1E0)
+            break;
+        if (i0 == 128 && soma_entry(a0, a2)) {
+            i0 = i;
+            prio = (a2 >> 10) & 3;
+        }
+        if (i0 != 128 && i == i0 + ns && soma_entry(a0, a2))
+            ns++;
+    }
+    end = i;
+    if (i0 == 128)
+        i0 = CTL[0xB5] < end ? CTL[0xB5] : end;
+    shift = (s32)n - (s32)ns;
+    if (shift > 0) {
+        for (k = (s32)end - 1; k >= (s32)(i0 + ns); k--) {
+            s32 d = k + shift;
+            if (d >= 128) {
+                drop++;
+                continue;
+            }
+            *(u32 *)(sh + d * 4) = *(u32 *)(sh + k * 4);
+            sh[d * 4 + 2] = sh[k * 4 + 2];
+        }
+    } else if (shift < 0) {
+        for (k = (s32)(i0 + ns); k < (s32)end; k++) {
+            *(u32 *)(sh + (k + shift) * 4) = *(u32 *)(sh + k * 4);
+            sh[(k + shift) * 4 + 2] = sh[k * 4 + 2];
+        }
+        for (k = (s32)end + shift; k < (s32)end; k++) {
+            sh[k * 4] = 0;
+            sh[k * 4 + 1] = 0x1E0;
+        }
+    }
+    for (i = 0; i < n && i0 + i < 128; i++) {
+        u16 a0, a1, a2;
+        her_entry(src + i * 4, dx, dy, prio, &a0, &a1, &a2);
+        sh[(i0 + i) * 4] = a0;
+        sh[(i0 + i) * 4 + 1] = a1;
+        sh[(i0 + i) * 4 + 2] = a2;
+    }
+    dma32(ARIA_OAM, 0x07000000u, 0x400);
+    CTL[0xB4] = (u8)prio;
+    CTL[0xB5] = (u8)i0;
+    CTL[0xB6] = (u8)ns;
+    CTL[0xB7] = (u8)drop;
+    CTL[0x14] = (u8)n;
 }
 
 void sall_aria_draw(void)
 {
     u32 n, i, len;
+    s32 dx, dy;
     volatile u16 *src, *shadow, *oam;
-    if (CTL[0] != 1 || sall_hero != 2 || CTL[0x15] == 0)
+    if (CTL[0] != 1 || *(entity_fn *)PLAYER != (entity_fn)sall_update || CTL[0x15] == 0)
         return;
     CTL[0x15] = 0;
-    PLAYER[0x58] |= 0x20;
+    if (CTL[0x41] & 0x20)
+        PLAYER[0x58] |= 0x20;                          /* test (old placement): Soma's entries not emitted */
     /* As samus-gfx: claim Aria's OBJ slot B (tiles 0x380, slot table 0x02012FF0 + 0xB * 8) when it is free, so
      * enemies loaded later do not stream their tiles over hers. */
     if (*(volatile u8 *)(0x02012FF0u + 0xB * 8) == 0) {
@@ -596,12 +803,19 @@ void sall_aria_draw(void)
         *(volatile u8 *)(0x02012FF0u + 0xB * 8 + 1) = 1;
         *(volatile u8 *)(0x02012FF0u + 0xB * 8 + 2) = 1;
     }
-    gfx_part(0x04, 0x08, 0);
-    gfx_part(0x0C, 0x10, 32);
-    gfx_part(0x14, 0x18, 20);
-    gfx_part(0x1C, 0x20, 52);
-    gfx_part(0x30, 0x34, 64);
-    gfx_part(0x38, 0x3C, 96);
+    if (CTL32(0x10) != CTL32(0x90)) {
+        CTL32(0x90) = CTL32(0x10);
+        CTL[0x17] = 1;                                 /* resync since the last draw: copy every part */
+    }
+    if (!(CTL[0x41] & 4))
+        CTL[0x17] = 1;                                 /* copy every frame unless CTL+0x41 bit2 (test) */
+    gfx_part(0, 0x04, 0x08, 0);
+    gfx_part(1, 0x0C, 0x10, 32);
+    gfx_part(2, 0x14, 0x18, 20);
+    gfx_part(3, 0x1C, 0x20, 52);
+    gfx_part(4, 0x30, 0x34, 64);
+    gfx_part(5, 0x38, 0x3C, 96);
+    CTL[0x17] = 0;
     len = *(volatile u16 *)SB(0x03004D88u);
     if (len > 32)
         len = 32;
@@ -615,18 +829,30 @@ void sall_aria_draw(void)
     if (n > 32)
         n = 32;
     src = (volatile u16 *)SB(gOamData);
-    /* The last n entries (128 - n .. 127): Aria fills OAM from entry 0, so the top end is the last it reaches. */
-    shadow = (volatile u16 *)(ARIA_OAM + (128 - n) * 8);
-    oam = (volatile u16 *)(0x07000000u + (128 - n) * 8);
-    for (i = 0; i < n * 4; i += 4) {
-        u16 t = src[i + 2] & 0x3FF, pal = src[i + 2] >> 12;
-        u16 a2;
-        /* Her body tiles 0-0x7F -> 0x380+; projectile tiles 0x80-0xBF -> PROJ_TILE+ (samus-moves). */
-        t = t < 0x80 ? (u16)(t + DRAW_TILE) : (u16)((t - 0x80 + PROJ_TILE) & 0x3FF);
-        a2 = (u16)(t | (src[i + 2] & 0x0C00) | ((pal ? PROJ_PAL : DRAW_PAL) << 12));
-        shadow[i] = oam[i] = src[i];
-        shadow[i + 1] = oam[i + 1] = src[i + 1];
-        shadow[i + 2] = oam[i + 2] = a2;
+    dx = (s32)CTL16(0x58) - (s32)CAM_X;               /* the scroll since her OAM was built */
+    dy = (s32)CTL16(0x5A) - (s32)CAM_Y;
+    if (CTL[0x41] & 0x20) {
+        /* Test (the old placement): the last n entries, Fusion's own priority bits. */
+        (void)0;
+        shadow = (volatile u16 *)(ARIA_OAM + (128 - n) * 8);
+        oam = (volatile u16 *)(0x07000000u + (128 - n) * 8);
+        for (i = 0; i < n * 4; i += 4) {
+            u16 a0, a1, a2;
+            her_entry(src + i, dx, dy, (src[i + 2] >> 10) & 3, &a0, &a1, &a2);
+            shadow[i] = oam[i] = a0;
+            shadow[i + 1] = oam[i + 1] = a1;
+            shadow[i + 2] = oam[i + 2] = a2;
+        }
+        CTL[0x14] = (u8)n;
+        return;
+    }
+    {
+        u16 v0 = REG_VCOUNT, v1;
+        place_in_soma_order(src, n, dx, dy);
+        v1 = REG_VCOUNT;
+        CTL[0xB8] = (u8)(v1 >= v0 ? v1 - v0 : v1 + 228 - v0);   /* its cost in scanlines (CTL+0xB9 max) */
+        if (CTL[0xB8] > CTL[0xB9])
+            CTL[0xB9] = CTL[0xB8];
     }
     CTL[0x14] = (u8)n;
 }

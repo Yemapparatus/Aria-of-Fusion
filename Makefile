@@ -5,8 +5,8 @@
 #   make verify-roms   check both ROMs by size and SHA-1
 #   make aria-reloc    relocate Aria by ARIA_DELTA (build/aria/)
 #   make combined      build the 32 MiB combined image (default build/combined.gba; see the variables below)
-#   make demo          the lead's demo: build/demo/aria-of-fusion-demo.gba (both hook units; power-on shows the kernel's
-#                      new/continue screen, New starts in Sector 1's west tube room; docs/design/m1-front-end.md and
+#   make demo          the lead's demo: build/demo/aria-of-fusion-demo.gba (both hook units and both hero units;
+#                      power-on shows the kernel's new/continue screen, New asks SAMUS or SOMA; docs/design/m1-front-end.md and
 #                      docs/design/m1-crossing-prototype.md)
 #   make demo-mars     the same demo on MARS's base patch: build/demo/aria-of-fusion-demo-mars.gba (needs the local
 #                      MARS patch, MARS_BASE_PATCH; docs/design/m1-mars-base.md)
@@ -70,25 +70,26 @@ combined: aria-reloc
 		$(if $(START),--start-arrival $(START)) $(if $(filter 1,$(SELECTOR)),--boot-selector) \
 		$(if $(LINKS),--links $(LINKS))
 
-# The demo powers on to the kernel's new/continue screen; New begins at fusion:s1-west-tube (layout.json
-# front_end.start_arrival). Its links are crossings/links-demo.json: the lead's pair plus a way to the Dance Hall save
-# statue (03-23's left door -> 03-20 beside the save room 03-21; the save room's door -> Samus). It is byte for byte the
-# image the adventure checks test (variant adventure-demo): compare the SHA-1 printed here with `image_sha1` in
-# build/test/adventure/summary.json. frontend-screen and the crossing checks test the default links (no way to a
-# statue), with the screen or with the cold-boot arrival fusion:s1-west-tube.
+# The demo powers on to the kernel's new/continue screen; New asks which hero (docs/design/m3-heroes.md) and that hero
+# plays both worlds (both hero units, --hero-units). Samus begins at fusion:s1-west-tube, Soma at aria:dance-hall-03-20
+# (layout.json front_end.start_arrival_samus / _soma). Its links are crossings/links-demo.json: the lead's pair plus a
+# way to the Dance Hall save statue (03-23's left door -> 03-20 beside the save room 03-21; the save room's door -> the
+# station's tube room). It is byte for byte the image the heroes checks test (variant heroes-demo): compare the SHA-1
+# printed here with `image_sha1` in build/test/heroes/summary.json. The adventure checks test the same links without
+# the hero units and the hero question (the image this target built before 2026-11-11, variant adventure-demo).
 demo: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --links $(DEMO_LINKS) --out-dir build/demo
+	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) --out-dir build/demo
 	cp build/demo/combined.gba build/demo/aria-of-fusion-demo.gba
 	@$(PYTHON) -c "import hashlib; print('demo image: build/demo/aria-of-fusion-demo.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo.gba', 'rb').read()).hexdigest())"
 	@echo "how to play it: docs/design/m1-crossing-prototype.md, part A"
 
 # The MARS demo: the same links on the seeded MARS base (DEMO_MARS_BASE = mars-demo: MARS's base patch plus the seed
-# seeds/demo-open.json, written by MARS's own patcher; needs `make mars-pydeps` once). Byte for byte the image
-# adventure-mars and mars-open test (variant adventure-demo-mars-demo): compare with `image_sha1` in
-# build/test/adventure-mars/summary.json. The mars-* checks of mars_base.py test the bare MARS base (BASE=mars) with
+# seeds/demo-open.json, written by MARS's own patcher; needs `make mars-pydeps` once), with both hero units. Byte for
+# byte the image heroes-mars tests (variant heroes-demo-mars-demo): compare with `image_sha1` in
+# build/test/heroes-mars/summary.json. adventure-mars and mars-open test it without the hero units. The mars-* checks of mars_base.py test the bare MARS base (BASE=mars) with
 # the default links and the cold-boot arrival instead (variant xing-start-fusion-mars).
 demo-mars: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --links $(DEMO_LINKS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars
+	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars
 	mkdir -p build/demo
 	cp build/demo-mars/combined.gba build/demo/aria-of-fusion-demo-mars.gba
 	@$(PYTHON) -c "import hashlib; print('MARS demo image: build/demo/aria-of-fusion-demo-mars.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo-mars.gba', 'rb').read()).hexdigest())"

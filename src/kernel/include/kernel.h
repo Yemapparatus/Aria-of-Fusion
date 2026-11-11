@@ -58,6 +58,9 @@ void kernel_clear_arrival(void) __attribute__((long_call));
  * file f's live copy is its slot 2f + 1. */
 #define KERNEL_SAVE_FILES 2u
 
+/* Directory bit 2 of a file's live and committed bytes (kernel_save_file_state bits 10 and 18): the shared block. */
+#define KERNEL_SAVE_SHARED_BIT 0x04u
+
 /* 1 if `engine`'s live copy of the active file is valid, else 0 (also 0 for an unknown engine). */
 unsigned kernel_save_live_valid(unsigned engine) __attribute__((long_call));
 
@@ -118,5 +121,45 @@ void kernel_reset_entry(void) __attribute__((noreturn, long_call));
  * adventure again at the start arrival if it has none. Call after your engine's own death sequence, with the
  * screen black. ARM; through a register; never returns. Nothing but black shows until the engine's first frame. */
 void kernel_restore_entry(void) __attribute__((noreturn, long_call));
+
+/* ---- Who the hero is: the shared block (docs/design/m3-hero-kernel.md, "Contract for the engine agents") ----
+ * Per adventure file the kernel keeps one shared block with a live and a committed copy, like an engine's slots: the
+ * active hero (the one standing in the world) and one record per hero with a valid flag. It joins the checkpoint
+ * (commit copies live to committed, death and Continue copy back, New makes it fresh with the chosen hero, Erase
+ * clears it). Records are opaque to the kernel: KERNEL_HERO_*_SIZE bytes in the format of
+ * docs/design/port-hero-records.md (a 0x10-byte header with its own CRC-16, then the payload), made and checked by
+ * the engine's serializers. All Thumb C, AAPCS, called like the save API above (engine code in System mode, not an
+ * interrupt handler); they read the chip from a stack loop and write it from ROM. Stack: kernel_hero_write and
+ * _set_active about 430 bytes, _read, _active and _state about 320 (deepest frames summed from the disassembly).
+ * Time: not measured; a write reads the block's 0x21C bytes twice for its CRC and stores about 0x260 bytes, INFERRED
+ * a few milliseconds (a fraction of a frame): call the hero API at an exit, an arrival or a save, not every frame. */
+#define KERNEL_HERO_SAMUS 0u
+#define KERNEL_HERO_SOMA 1u
+#define KERNEL_HERO_SAMUS_SIZE 0x30u
+#define KERNEL_HERO_SOMA_SIZE 0x1B0u
+#define KERNEL_HERO_NATIVE(engine) ((unsigned)(engine))   /* Fusion's own hero is Samus (0), Aria's Soma (1) */
+
+/* The hero who walks in: the active hero of the active file. Ask at every arrival (a crossing, Continue, New). */
+unsigned kernel_hero_active(void) __attribute__((long_call));
+
+/* Copy `hero`'s record of the active file into buf (KERNEL_HERO_*_SIZE bytes). Returns 1 if the record is valid,
+ * else 0 with buf zero-filled (that hero has not been in play in this adventure since New: build him or her fresh
+ * from the host's own new-game state). 0 also for an unknown hero. */
+unsigned kernel_hero_read(unsigned hero, void *buf) __attribute__((long_call));
+
+/* Store `hero`'s record from buf into the active file's live block and mark it valid; `engine` is the caller
+ * (KERNEL_ENGINE_*), recorded as the block's writer. Call at an exit before kernel_handover, and at a save point
+ * before kernel_save_commit_begin. Returns 1 (0 for an unknown engine or hero). Torn-write safe: until it returns, the
+ * hero calls read the previous valid copy or, if a power cut interrupts it, the checkpoint's. */
+unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf) __attribute__((long_call));
+
+/* Make `hero` the active hero of the active file (a swap, later; nothing calls it in this build). Same rules as
+ * kernel_hero_write. Returns 1, or 0 for an unknown engine or hero. */
+unsigned kernel_hero_set_active(unsigned engine, unsigned hero) __attribute__((long_call));
+
+/* Diagnostics: bits 0-7 active hero, 8-9 valid records (bit hero), 16-23 where it was read (1 live, 2 committed),
+ * 24-31 the engine that last wrote the block (0xFF the kernel). With no valid block: the hero recorded at New and
+ * 0xFF in bits 24-31, everything else 0. */
+unsigned kernel_hero_state(void) __attribute__((long_call));
 
 #endif

@@ -1,0 +1,163 @@
+@ The Samus unit (shipping; copied from testhooks/samus-all/hook.s).
+    .syntax unified
+    .thumb
+    .section .text.samus_aria, "ax", %progbits
+@ m3: the draw hook moved from SoftResetCheck (0x08000950, where the test units hero-probe and front-probe hook) to
+@ the entry of cvaos sub_0803DB6C, the first call of AgbMain's loop body, right after SoftResetCheck returns, once a
+@ frame at the same moment. Displaced: push {r4-r7, lr} / sub sp, #4 / movs r2, #0 / str r2, [sp]; r0-r3 are free at
+@ the entry (each is written before it is read), so r3 carries the jump.
+    .global sm_aria_frame_hook
+    .type sm_aria_frame_hook, %function
+    .thumb_func
+sm_aria_frame_hook:
+    push    {lr}
+    ldr     r3, =sm_aria_draw
+    bl      2f                          @ C call via r3 (r4-r7 kept by the callee)
+    pop     {r3}
+    mov     lr, r3
+    push    {r4, r5, r6, r7, lr}        @ displaced
+    sub     sp, #4                      @ displaced
+    movs    r2, #0                      @ displaced
+    str     r2, [sp]                    @ displaced
+    ldr     r3, =sm_aria_frame_resume
+    bx      r3
+2:
+    bx      r3
+    .pool
+    .size sm_aria_frame_hook, . - sm_aria_frame_hook
+
+@ Fusion's SoundPlay / SoundStop gates (patches.json). Inside Samus's swap in Aria the unit writes SALL_MAGIC to EWRAM
+@ 0x0203B0BC (CTL+0xBC) and clears it before swapping back; there Fusion's sound state is absent, so the call returns.
+@ Otherwise the displaced instructions are re-done (pool words read from their ROM addresses, so no ROM bytes here)
+@ and the function resumes. ASSUMED: when Fusion runs as its own engine its EWRAM word at 0x0203B0BC never holds the
+@ magic by chance (a 1 in 2^32 coincidence; the unit never leaves it set outside the swap).
+    .equ SALL_MAGIC_ADDR, 0x0203B0BC
+    .global sm_soundplay_gate
+    .type sm_soundplay_gate, %function
+    .thumb_func
+sm_soundplay_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55             @ "UMAS"
+    cmp     r3, r2
+    bne     1f
+    bx      lr                          @ inside her swap: no Fusion sound
+1:  push    {lr}                        @ displaced
+    lsls    r0, r0, #16                 @ displaced
+    ldr     r3, =sm_fusion_soundplay_lit0
+    ldr     r3, [r3]                    @ displaced (ldr r3, [pc, #28])
+    ldr     r1, =sm_fusion_soundplay_lit1
+    ldr     r1, [r1]                    @ displaced (ldr r1, [pc, #32])
+    ldr     r2, =sm_fusion_soundplay_resume
+    bx      r2                          @ r2 is not live at 0x08002714
+    .pool
+    .size sm_soundplay_gate, . - sm_soundplay_gate
+
+    .global sm_soundstop_gate
+    .type sm_soundstop_gate, %function
+    .thumb_func
+sm_soundstop_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    bx      lr
+1:  push    {lr}                        @ displaced
+    lsls    r0, r0, #16                 @ displaced
+    ldr     r2, =sm_fusion_soundstop_lit0
+    ldr     r2, [r2]                    @ displaced (ldr r2, [pc, #44])
+    ldr     r1, =sm_fusion_soundstop_lit1
+    ldr     r1, [r1]                    @ displaced (ldr r1, [pc, #48])
+    ldr     r3, =sm_fusion_soundstop_resume
+    bx      r3                          @ r3 is written at 0x08002742 before any read
+    .pool
+    .size sm_soundstop_gate, . - sm_soundstop_gate
+
+@ m3: Fusion's collision routines, gated like the sound routines (the test unit replaced them unconditionally, which
+@ an image that also runs Fusion as an engine cannot have). Inside her swap in Aria (the magic word at CTL+0xBC) they
+@ answer from Aria's cells (samus.c); otherwise the displaced instructions are re-done and Fusion's own routine runs.
+@ The displaced instructions are the same on vanilla, mars and mars-demo (patches.json guards each base).
+
+@ SamusCheckCollisionAtPosition (Fusion 0x0800A4E0): the 16-byte patch saves r4, jumps here through r12 and restores
+@ r4, so r0-r3 and the stacked fifth argument are as the caller left them.
+    .global sm_checkcollision_gate
+    .type sm_checkcollision_gate, %function
+    .thumb_func
+sm_checkcollision_gate:
+    push    {r4, r5}
+    ldr     r4, =SALL_MAGIC_ADDR
+    ldr     r4, [r4]
+    ldr     r5, =0x53414D55
+    cmp     r4, r5
+    pop     {r4, r5}                    @ pop leaves the flags alone
+    bne     1f
+    push    {r4}
+    ldr     r4, =sm_check_collision_at
+    mov     r12, r4
+    pop     {r4}
+    bx      r12                         @ the C replacement, same arguments
+1:  push    {r4, r5, r6, r7, lr}        @ displaced (0x0800A4E0-0x0800A4EF)
+    mov     r7, r8
+    push    {r7}
+    mov     r8, r2
+    adds    r7, r3, #0
+    ldr     r4, [sp, #24]
+    lsls    r0, r0, #16
+    lsrs    r5, r0, #16
+    ldr     r3, =sm_fusion_checkcollision_resume
+    bx      r3                          @ r3 was copied to r7 above; r2 and r3 are not read before the bl at 0x0800A4F8
+    .pool
+    .size sm_checkcollision_gate, . - sm_checkcollision_gate
+
+@ ClipdataProcessForSamus (Fusion 0x08068B1C): the 8-byte patch jumps here through r3 (r2 and r3 are free at its
+@ entry: r2 is written at 0x08068B20 and r3 at 0x08068B28 before any read).
+    .global sm_clipforsamus_gate
+    .type sm_clipforsamus_gate, %function
+    .thumb_func
+sm_clipforsamus_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    ldr     r3, =sm_clip_for_samus
+    bx      r3
+1:  push    {r4, r5, r6, lr}            @ displaced (0x08068B1C-0x08068B23)
+    sub     sp, #28
+    lsls    r2, r0, #16
+    lsrs    r5, r2, #16
+    ldr     r3, =sm_fusion_clipforsamus_resume
+    bx      r3                          @ r3 is written at 0x08068B28 before any read
+    .pool
+    .size sm_clipforsamus_gate, . - sm_clipforsamus_gate
+
+@ m3: two more of Fusion's sound wrappers (mf src/audio_wrappers.c 0x08002774 "stops every music/sound", 0x080027A8
+@ "to document"), gated the same way. Measured before this gate: her death pose reached 0x08002774 inside her swap,
+@ and with Fusion's sound state absent it stored into the save chip (offsets 0x04F9 and 0x0521, frame 1757 of the
+@ samus-in-aria check: an ownership violation). Both take no arguments; r0-r3 are free at entry. Outside her swap the
+@ displaced push, the pool load (read from the ROM at run time) and the two shifts are re-done.
+    .macro sm_sound_gate name, lit, resume
+    .global \name
+    .type \name, %function
+    .thumb_func
+\name:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    bx      lr                          @ inside her swap: no Fusion sound
+1:  push    {r4, r5, lr}                @ displaced
+    ldr     r0, =\lit
+    ldr     r0, [r0]                    @ displaced (ldr r0, [pc, #N])
+    lsls    r0, r0, #16                 @ displaced
+    lsrs    r0, r0, #16                 @ displaced
+    ldr     r3, =\resume
+    bx      r3                          @ r3 is not read in the rest of the routine
+    .pool
+    .size \name, . - \name
+    .endm
+
+    sm_sound_gate sm_stopall_gate, sm_fusion_stopall_lit, sm_fusion_stopall_resume
+    sm_sound_gate sm_sound27a8_gate, sm_fusion_sound27a8_lit, sm_fusion_sound27a8_resume

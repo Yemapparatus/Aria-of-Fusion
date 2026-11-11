@@ -21,3 +21,10 @@
 @ Checkpoints (kernel.h, docs/design/m1-front-end.md): kernel_save_commit_begin, kernel_save_commit,
 @ kernel_save_commit_abort, kernel_save_file_state are Thumb C (AAPCS), called like the save API. kernel_reset_entry
 @ and kernel_restore_entry are ARM and never return: "ldr r3, =kernel_reset_entry; bx r3".
+    .equ KERNEL_SAVE_SHARED_BIT, 0x04
+@ Who the hero is (kernel.h, docs/design/m3-hero-kernel.md): kernel_hero_active, kernel_hero_read, kernel_hero_write,
+@ kernel_hero_set_active, kernel_hero_state are Thumb C (AAPCS), called like the save API.
+    .equ KERNEL_HERO_SAMUS, 0
+    .equ KERNEL_HERO_SOMA, 1
+    .equ KERNEL_HERO_SAMUS_SIZE, 0x30
+    .equ KERNEL_HERO_SOMA_SIZE, 0x1B0

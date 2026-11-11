@@ -31,7 +31,8 @@ sa_aria_anim_list              0x08639660  data   aria     # Soma's animation li
 sa_aria_sword_sheet            0x081AC550  data   aria     # short sword 16 x 4 tile sheet (2 KiB blob 4, after header)
 sa_aria_sword_palette          0x082098BC  data   aria     # short sword's 16 colours (OBJ row 1 in Aria)
 sa_HudDrawOam                   0x080719F8  thumb  fusion   # writes OAM slots 0-3 (or 0-4) for the HUD
-sa_HudDrawEnergy                0x08071C4C  thumb  fusion
+sa_HudDrawEnergy                0x08071C4C  thumb  fusion  base=vanilla
+sa_HudDrawEnergy                0x08083E82  thumb  fusion  base=mars     # MARS address: MARS hud-edits.s DrawEnergyForHud (the bl at 0x0807276A on MARS); calls vanilla HudDrawEnergy below 2100 max energy
 sa_HudDrawMissiles              0x0807223C  thumb  fusion   # (u8 skipUpdatingNumber)
 sa_HudDrawPowerBombs            0x08072434  thumb  fusion   # (u8 skipUpdatingNumber)
 sa_HudUpdateGfx                 0x0807262C  thumb  fusion
@@ -41,3 +42,11 @@ sa_gEnergyDigits                0x030008C7  data   fusion   # struct Digits {one
 sa_gMaxEnergyDigits             0x030008CB  data   fusion
 sa_gMissileDigits               0x030008CF  data   fusion
 sa_gFrameCounter8Bit            0x03000BE5  data   fusion   # u8
+# soma-fix additions (2026-11-11). Same on the MARS bases: code bytes compared over each whole routine, RAM unmoved by MARS.
+sa_SamusUpdateGraphics          0x0800B478  thumb  fusion   # vanilla target of pointer-table word +0x10 (mf SamusUpdateGraphics; SamusUpdateGfx in MARS's mf_u.sym)
+sa_SamusDraw_resume             0x0800C59C  thumb  fusion   # SamusDraw after the 8 bytes the longjump displaces (orig.s)
+sa_TransferSamusGraphics_resume 0x0800DF9C  thumb  fusion   # TransferSamusGraphics after the displaced 8 bytes (orig.s)
+sa_TransferSamusGraphics_lit    0x0800E0D4  data   fusion   # the literal word its displaced ldr reads (pointer to gDisableDrawingSamusAndScrollingFlag)
+sa_gSamusPalette                0x03004D28  data   fusion   # u16[48], copied to OBJ palette rows by TransferSamusGraphics(TRUE) and on room loads
+sa_gSamusPaletteLength          0x03004D88  data   fusion   # u16, bytes
+sa_gBackgroundsData             0x03000084  data   fusion   # struct BackgroundsData; +0x1E clipdataHeight (blocks)

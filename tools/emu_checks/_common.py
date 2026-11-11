@@ -69,8 +69,13 @@ def build_variant(name, **opts):
 
     front_end defaults to False here (not to build_combined's "whenever possible"): a check variant without a
     cold-boot arrival powers on to the v0 selector, so every check written before the front end (2026-11-11) still
-    reaches the games' own titles and file selects. The front-end checks pass front_end=True."""
+    reaches the games' own titles and file selects. The front-end checks pass front_end=True.
+
+    hero_screen defaults to False here (build_combined's default is True): New then begins with the default hero
+    without asking, and the file lines name no hero, so the screen of every check written before the hero question
+    (docs/design/m3-hero-kernel.md) is as it was. The hero checks pass hero_screen=True."""
     opts.setdefault("front_end", False)
+    opts.setdefault("hero_screen", False)   # New asks no hero (checks written before m3-hero-kernel.md)
     if "save_layer" not in opts and os.environ.get("AOF_TEST_SAVE_LAYER", "1") == "0":
         opts["save_layer"] = False
         name += "-nosave"
@@ -228,17 +233,29 @@ def _m_file2(img, info, base, fb):
 
 
 @mutation("k-forward-mark-off", "kernel_save_commit records the new checkpoint without the roll-forward mark (its "
-          "'movs r3, #2; orrs r3, r5' that builds the pending byte becomes 'movs r3, #0; nop')")
+          "'movs r3, #2; orrs r3, rN' that builds the pending byte becomes 'movs r3, #0; nop')")
 def _m_forward(img, info, base, fb):
     if not info.get("save_layer"):
         return "not applied"
     a = _kernel_sym(info, "kernel_save_commit") - 0x08000000
-    pat = bytes.fromhex("02232b43")
-    hits = [o for o in range(a, a + 0x100) if img[o:o + 4] == pat]
+    # 'movs r3, #2' then 'orrs r3, rN' (the register changed with the shared block's code: r5 before, r4 since m3)
+    hits = [o for o in range(a, a + 0x100, 2) if img[o:o + 2] == bytes.fromhex("0223")
+            and (int.from_bytes(img[o + 2:o + 4], "little") & 0xFFC7) == 0x4303]
     if len(hits) != 1:
-        raise RuntimeError("k-forward-mark-off: expected one 'movs r3, #2; orrs r3, r5', found %d" % len(hits))
+        raise RuntimeError("k-forward-mark-off: expected one 'movs r3, #2; orrs r3, rN', found %d" % len(hits))
     img[hits[0]:hits[0] + 4] = bytes.fromhex("0023c046")
     return "0x%08X: movs r3, #0; mov r8, r8" % (0x08000000 + hits[0])
+
+
+@mutation("k-shared-copy-off", "the shared block's copy between committed and live does nothing (a commit keeps the "
+          "old heroes in the checkpoint; a restore keeps the live ones)")
+def _m_shared_copy(img, info, base, fb):
+    return _thumb_return(img, info, "ksave_copy_shared") if info.get("save_layer") else "not applied"
+
+
+@mutation("k-shared-seal-off", "the shared block is never sealed (no header, no CRC): no block ever checks")
+def _m_shared_seal(img, info, base, fb):
+    return _thumb_return(img, info, "ksave_sb_seal") if info.get("save_layer") else "not applied"
 
 
 @mutation("k-front-white", "the screen's backdrop colour is white instead of black")

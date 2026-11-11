@@ -6,12 +6,19 @@
  *   [1]    u8  state, written by this code: 1 while the last frame drew Soma's HUD
  *   [2..3] u16 HP (shown as up to 4 digits in the energy box, clamped at 9999)
  *   [4..5] u16 MP (shown as up to 3 digits in the missile counter, clamped at 999)
+ *   [6]    u8  soma-fix: colour indices of the labels, outline | fill << 4 (sampled from Fusion's ENERGY label once;
+ *              0 = not yet). Whether Fusion's own label tiles are saved is SomaState +0x3D, not this byte.
+ * Soma's HUD is drawn only while BOX[0] and the switch (0x03006000) are both set.
  *
  * Flag clear: Fusion's HudDraw is re-done exactly (mf src/hud.c). On the frame the flag goes from set to clear,
  * Fusion's digit caches are invalidated first, so its own compare-and-copy redraws the energy box and counter.
  * Flag set: HudUpdateGfx (minimap, highlight) runs as before, then Soma's digits are written into the HUD's own
  * OBJ tiles every frame (no cache yet), then the HUD OAM is written with the missile counter always on and the
  * power-bomb counter off. Fusion's gEquipment (Samus's record) is never read or written here. */
+
+#ifndef SA_MUTATE
+#define SA_MUTATE 0     /* 4: no labels (the old HUD), for the hud check's own failure test */
+#endif
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -120,12 +127,116 @@ static void draw_oam(void)
     sa_gNextOamSlot = 5;
 }
 
+/* soma-fix: his labels. Glyphs drawn for this project (5 x 7 px, one bit per pixel, top row first; not taken from
+ * either game). */
+static const u8 GLYPH_H[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
+static const u8 GLYPH_P[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 };
+static const u8 GLYPH_M[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 };
+
+/* The two colour indices Fusion's own label uses, read from tile t once, before he writes his label there: the most
+ * common non-zero pixel (the outline) and the next (the fill). Kept in mailbox byte 6 as outline | fill << 4. */
+static u32 label_colours(u32 t)
+{
+    volatile u32 *d = VRAM_OBJ + t * 8;
+    u32 count[16], i, k, a = 0, b = 0;
+    for (i = 0; i < 16; i++)
+        count[i] = 0;
+    for (i = 0; i < 8; i++)
+        for (k = 0; k < 32; k += 4)
+            count[(d[i] >> k) & 15]++;
+    for (i = 1; i < 16; i++)
+        if (!a || count[i] > count[a])
+            a = i;
+    for (i = 1; i < 16; i++)
+        if (i != a && (!b || count[i] > count[b]))
+            b = i;
+    if (!count[b])
+        b = a;
+    return a | b << 4;
+}
+
+/* One glyph into OBJ tile t at pixel column x0, rows 1-7, fill colour f with a one-pixel outline o around it (as
+ * Fusion's HUD lettering looks); other pixels cleared. */
+static void put_glyph(u32 t, const u8 *g, u32 x0, u32 o, u32 f)
+{
+    u32 px[8][8], y, x, dy, dx;
+    for (y = 0; y < 8; y++)
+        for (x = 0; x < 8; x++)
+            px[y][x] = 0;
+    for (y = 1; y < 8; y++)
+        for (x = 0; x < 5; x++)
+            if (g[y - 1] & (0x10 >> x))
+                for (dy = 0; dy < 3; dy++)
+                    for (dx = 0; dx < 3; dx++) {
+                        u32 yy = y + dy - 1, xx = x0 + x + dx - 1;
+                        if (yy < 8 && xx < 8 && !px[yy][xx])
+                            px[yy][xx] = o;
+                    }
+    for (y = 1; y < 8; y++)
+        for (x = 0; x < 5; x++)
+            if (g[y - 1] & (0x10 >> x) && x0 + x < 8)
+                px[y][x0 + x] = f;
+    for (y = 0; y < 8; y++) {
+        u32 row = 0;
+        for (x = 0; x < 8; x++)
+            row |= px[y][x] << (4 * x);
+        VRAM_OBJ[t * 8 + y] = row;
+    }
+}
+
+/* "HP" over the energy box (Fusion's ENERGY label is in tiles 0x50-0x52) and "MP" over the missile counter's icon
+ * (tiles 0x58-0x59, where HudUpdateGfx draws the missile icon and its highlight when the arm is set to missiles).
+ * Written after HudUpdateGfx every frame, so the highlight never shows. */
+/* Fusion's five label tiles, kept while his labels are shown and put back when Samus is the hero again (IWRAM
+ * 0x03006080-0x0300611F, the unit's ASSUMED-free range). */
+#define SAVED ((volatile u32 *)0x03006080)
+static const u8 LABEL_TILES[5] = { 0x50, 0x51, 0x52, 0x58, 0x59 };
+/* soma-fix-verify: the switch (soma.c SomaState +0) and the "Fusion's labels are in SAVED" marker (SomaState +0x3D)
+ * live in the same IWRAM range as SAVED, so any clear of the unit's IWRAM (Fusion's own boot after a soft reset)
+ * clears all three together. The mailbox at 0x03007FE0 is outside Fusion's IWRAM clear and survives a Fusion-level
+ * soft reset: before this fix a stale BOX[1] and BOX[6] then "restored" the zeroed SAVED over Fusion's ENERGY label
+ * and missile icon, blanking them (tools/spikes/soma-all/fix.py stalebox). */
+#define SOMA_ON (*(volatile u8 *)0x03006000)
+#define LBL_SAVED (*(volatile u8 *)0x0300603D)
+
+static void labels_save_restore(int restore)
+{
+    u32 i, w;
+    for (i = 0; i < 5; i++)
+        for (w = 0; w < 8; w++) {
+            if (restore)
+                VRAM_OBJ[LABEL_TILES[i] * 8 + w] = SAVED[i * 8 + w];
+            else
+                SAVED[i * 8 + w] = VRAM_OBJ[LABEL_TILES[i] * 8 + w];
+        }
+}
+
+static void draw_labels(void)
+{
+    u32 o, f;
+    o = BOX[6] & 15;
+    f = BOX[6] >> 4;
+    put_glyph(0x50, GLYPH_H, 1, o, f);
+    put_glyph(0x51, GLYPH_P, 0, o, f);
+    put_tile(0x52, 0);
+    put_glyph(0x58, GLYPH_M, 1, o, f);
+    put_glyph(0x59, GLYPH_P, 0, o, f);
+}
+
 void sa_hud_draw(void)
 {
     u32 i;
-    if (BOX[0]) {
+    if (BOX[0] && SOMA_ON) {
         BOX[1] = 1;
+        if (!LBL_SAVED) {       /* first frame of his HUD: keep Fusion's label tiles before anything is redrawn */
+            labels_save_restore(0);
+            BOX[6] = (u8)label_colours(0x50);
+            LBL_SAVED = 1;
+        }
         sa_HudUpdateGfx();
+#if SA_MUTATE != 4
+        draw_labels();
+#endif
         draw_hp(BOX[2] | BOX[3] << 8);
         draw_mp(BOX[4] | BOX[5] << 8);
         draw_oam();
@@ -133,6 +244,11 @@ void sa_hud_draw(void)
     }
     if (BOX[1]) {           /* back to Samus: force Fusion's own full redraw */
         BOX[1] = 0;
+        if (LBL_SAVED) {
+            labels_save_restore(1);
+            LBL_SAVED = 0;
+        }
+        BOX[6] = 0;
         for (i = 0; i < 4; i++) {
             sa_gEnergyDigits[i] = 0xFF;
             sa_gMaxEnergyDigits[i] = 0xFF;

@@ -15,9 +15,12 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import sram_trace as T  # noqa: E402
 
-OUT = os.path.join(ROOT, "build", "soma-all")
+OUT = os.path.join(ROOT, "build", os.environ.get("SOMA_OUT", "soma-fix"))   # output folder under build/
 ARRIVAL = os.environ.get("SOMA_ARRIVAL", "md-docking-hall")   # a crossings/fusion.json arrival name
-IMG = os.path.join(OUT, "img-" + ARRIVAL, "combined.gba")
+BASE = os.environ.get("SOMA_BASE", "vanilla")                 # Fusion base: vanilla, mars, mars-demo
+MUTATE = os.environ.get("SA_MUTATE", "")                      # deliberate breakage (soma_all_gfx.c, soma.c)
+TAG = (ARRIVAL if BASE == "vanilla" else BASE + "-" + ARRIVAL) + ("-mut" + MUTATE if MUTATE else "")
+IMG = os.path.join(OUT, "img-" + TAG, "combined.gba")
 F_MODE, F_AREA, F_ROOM = 0x03000BDE, 0x0300002C, 0x0300002D
 SD = 0x03001244            # gSamusData
 X, Y, POSE, INV, DIR = SD + 0x16, SD + 0x18, SD + 1, SD + 5, SD + 0x12
@@ -33,8 +36,10 @@ NAMES = ["hp", "mp", "cls", "wt", "frame", "anim", "hatchesS", "souls", "x", "y"
 
 
 def build(arrival=ARRIVAL):
+    tag = (arrival if BASE == "vanilla" else BASE + "-" + arrival) + ("-mut" + MUTATE if MUTATE else "")
     subprocess.check_call([sys.executable, os.path.join(ROOT, "tools", "build_combined.py"), "--out-dir",
-                           os.path.join(OUT, "img-" + arrival), "--test-hooks", "soma-all",
+                           os.path.join(OUT, "img-" + tag), "--test-hooks", "soma-all", "--fusion-base", BASE,
+                           *(["--define", "SA_MUTATE=" + MUTATE] if MUTATE else []),
                            "--cold-boot-arrival", "fusion:" + arrival], stdout=subprocess.DEVNULL)
 
 
@@ -116,26 +121,30 @@ def session(name, plan, soma=True, shots=()):
     log = []
     try:
         t.cmd("reset")
+        if soma and os.environ.get("SOMA_EARLY"):   # flag on from the reset: the hero is Soma before the room loads
+            t.write(FLAG, 8, 1)
         rows, met = t.frames(900, [(F_MODE, 16)], (F_MODE, 16, "==", 1))
-        t.run(30)   # let the door fade finish
+        t.run(int(os.environ.get("SOMA_WAIT", "30")))   # let the door fade finish
         start = {"frame": t.frame(), "area": t.read(F_AREA, 8), "room": t.read(F_ROOM, 8),
                  "mode": t.read(F_MODE, 16), "x": t.read(X, 16), "y": t.read(Y, 16)}
         start["sprites"] = census(t)
+        pre = t.mem(0x03006000, 0x80)   # the unit's state before the flag is set: must be untouched (all zero)
+        start["state_nonzero_before_flag"] = [hex(0x03006000 + i) for i, b in enumerate(pre) if b]
         if soma:
             t.write(FLAG, 8, 1)
             t.write(FLAG + 0x22, 8, int(os.environ.get("SOMA_ABIL", "7")))
         for i, (keys, n) in enumerate(plan):
             run_keys(t, [(keys, n)], log)
             if i in shots:
-                t.shot(os.path.join(OUT, "%s-%s-%d.png" % (name, ARRIVAL, i)))
-        t.shot(os.path.join(OUT, "%s-%s-end.png" % (name, ARRIVAL)))
+                t.shot(os.path.join(OUT, "%s-%s-%d.png" % (name, TAG, i)))
+        t.shot(os.path.join(OUT, "%s-%s-end.png" % (name, TAG)))
         end_sprites = census(t)
         end_sprites.append({"hatches": list(t.mem(0x03004DEC, 24))})
     finally:
         t.close()
     res = {"end_sprites": end_sprites, "start": start, "summary": summary(log), "log": log}
     tag = "-off" if not soma else ""
-    with open(os.path.join(OUT, "%s-%s%s.json" % (name, ARRIVAL, tag)), "w") as f:
+    with open(os.path.join(OUT, "%s-%s%s.json" % (name, TAG, tag)), "w") as f:
         json.dump(res, f)
     return res
 
@@ -194,6 +203,12 @@ SCRIPTS = {
             ("spr 1 0", 1), ("none", 4), ("none", 20), ("none", 40)],
     "death": [("none", 40), ("LEFT", 3), ("none", 10), ("B", 4), ("none", 60), ("LEFT", 120), ("none", 10),
               ("hp1", 1), ("spr 1 0", 1), ("none", 10), ("none", 30), ("none", 60), ("none", 120), ("none", 200)],
+    # soma-fix: an elevator arrival riding in with the flag set (tester finding b), then a ride back down.
+    "elevarrive": [("none", 400)],
+    "elevround": [("none", 300), ("DOWN", 2), ("none", 600)],
+    "elevsoma": [("none", 300), ("RIGHT", 2), ("none", 20), ("LEFT", 2), ("none", 20), ("DOWN", 2), ("none", 600)],
+    # soma-fix: walk out through the Docking Hall's left exit, a screenshot every 3 frames across the door fade.
+    "door": [("none", 40), ("LEFT", 290)] + [("LEFT", 3)] * 24 + [("none", 20)],
     "samus": [
 ("none", 60), ("LEFT", 120), ("none", 30), ("A", 40), ("none", 30), ("RIGHT", 90)],
 }

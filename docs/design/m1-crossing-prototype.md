@@ -1,14 +1,15 @@
 # M1 crossing prototype
 
-Status (2026-11-11, after the front end's integration): the demo is **one adventure across both games with one save**.
-Power-on shows the kernel's new/continue screen; New starts Samus in Sector 1's west tube room; the tube leads into
-the Dance Hall; a castle save statue is a few steps away; a statue save records both heroes; dying, a soft reset and
-Continue bring both back exactly as they were at that save, also after a power cycle; two adventure files. Part A is
-the play guide (A.1-A.2) and the record of what was measured. The same demo also builds on MARS's base patch (`make
-demo-mars`; what differs: `m1-mars-base.md` section 10). Part B is the stage-1 record of the kernel hand-over and the
-contract for the engine tracks; its section numbers (1-10) are unchanged and other documents cite them. The engine
-tracks are documented in `m1-fusion-track.md` and `m1-aria-track.md`, the shared save in `m1-shared-save.md`, the
-front end and the integration of save points (the checks `adventure*`) in `m1-front-end.md` sections 13-17.
+Status (2026-11-11, after the hero ports' integration): the demo is **one adventure across both worlds with one save,
+played by the hero you choose**. Power-on shows the kernel's new/continue screen; New asks SAMUS or SOMA, and that
+hero plays both the station and the castle (`m3-heroes.md`). A castle save statue is a few steps from either start;
+a statue save records both worlds and both heroes; dying, a soft reset and Continue bring everything back as it was
+at that save, also after a power cycle; two adventure files. Part A is the play guide (A.1-A.2) and the record of
+what was measured. The same demo also builds on MARS's base patch (`make demo-mars`, the one the lead plays; what
+differs: `m1-mars-base.md` section 10). Part B is the stage-1 record of the kernel hand-over and the contract for the
+engine tracks; its section numbers (1-10) are unchanged and other documents cite them. The engine tracks are
+documented in `m1-fusion-track.md` and `m1-aria-track.md`, the shared save in `m1-shared-save.md`, the front end and
+the integration of save points in `m1-front-end.md` sections 13-17, the heroes in `m3-heroes.md`.
 
 All addresses are **vanilla** GBA bus addresses unless marked "image". Claims are tagged **VERIFIED** (measured in
 this session; the method is named), **INFERRED** or **ASSUMED**. Everything here ran in mGBA 0.10.5 with its HLE BIOS
@@ -19,47 +20,83 @@ only (the headless runner or the save-chip tracer, which is the same emulator co
 ## A.1 Play it
 
 ```sh
-make demo        # writes build/demo/aria-of-fusion-demo.gba (about 1 s) and prints its SHA-1
+make demo-mars   # the lead's game: build/demo/aria-of-fusion-demo-mars.gba (MARS base plus the demo seed)
+make demo        # the same on unmodified Fusion: build/demo/aria-of-fusion-demo.gba
 ```
 
-Open `build/demo/aria-of-fusion-demo.gba` in an emulator (mGBA was used for every test). Start with **no save file or a
-fresh one** (the emulator makes it). A save file of the original Fusion or Aria of Sorrow, or of an image built before
-today, shows two EMPTY files; do not use a save you care about (A.2).
+Open the image in an emulator (mGBA was used for every test). Start with **no save file or a fresh one**. A save file
+of the original Fusion or Aria of Sorrow, or of an image built before today, shows two EMPTY files; do not use a save
+you care about (A.2).
 
 1. **Power on.** After about 0.1 s of black the screen reads ARIA OF FUSION, FILE 1 and FILE 2, each EMPTY. D-pad to
-   move, A to choose, B to go back. No sound. (mGBA may flash white rows on the very first frame; that is the emulator
-   before the cartridge runs.)
-2. **New.** On FILE 1 press A, then A on NEW. About a third of a second of black, then Samus stands in Sector 1's west
-   tube room (room 49) with a new game's state.
-3. **Into the castle.** Walk LEFT into the tube. About half a second of black, and Soma, new (level 1), stands at the
-   right edge of the Dance Hall room `03-23`, facing left. **Let go of LEFT** if you want to stay in `03-23`: the room
-   is one screen wide, and its left door is now the way to the save room (step 4). Throw the red soul (UP+B) to spend
-   some MP, if you like.
-4. **To the statue.** Walk LEFT through `03-23`'s left door. Half a second of black (a hand-over inside the castle),
-   then Soma stands at the right edge of `03-20`, facing left. Turn round: the door on the right is an ordinary door
-   into the **save room `03-21`**. Walk to the statue in the middle of the room and press UP; answer Aria's own
-   questions with A. Soma is healed and the save is made (Aria's "saved" message). That one save records **both
-   heroes**: Soma as he stands, and Samus as she was when she last stepped into the tube.
-5. **Back to Samus.** Walk LEFT out of the save room. Black again, and Samus is in the tube room, as she left it.
-   From the tube room you can go round again: tube, `03-23`, left door, `03-20`, save room, out.
-6. **Dying.** When either hero dies, that game's own death sequence plays (Soma's fall; Samus's flashing and white
-   screen), then about half a second of black, and you are back at the last save: Soma at the statue if you saved in
-   the castle, Samus on the save pad if you saved at a station. Both heroes are as they were at that save. No GAME
-   OVER, no title, no menu. Before the first save, dying starts the adventure again: Samus new in the tube room.
-7. **Soft reset** (Fusion: A+B+START+SELECT; Aria: hold A+B+SELECT, then START) goes to the screen. The file now reads
-   SAVED IN THE CASTLE (or SAVED AT A STATION) and SAVES n. A, then CONTINUE: about half a second of black and you are
-   at the last save, both heroes as they were there. Holding the chord at the screen does nothing until you let go.
-8. **Power off and on**, at any moment: the screen shows the file as it was at its last save; CONTINUE goes there.
-   Anything since that save is lost.
-9. **FILE 2** is a second, separate adventure (DOWN, A, NEW). Neither file ever changes the other. **ERASE** (on a file
-   that holds an adventure: A, then DOWN to ERASE, A) asks first, with the cursor on NO; RIGHT, then A, erases it. NEW
-   on a file that holds an adventure asks the same way.
+   move, A to choose, B to go back. No sound.
+2. **New, and the hero.** On FILE 1 press A, then A on NEW. The screen asks which hero: UP for SAMUS, DOWN for SOMA,
+   then A. That hero is yours for the whole adventure, in both worlds (no swap yet).
 
-What to look for: only black between rooms at every crossing (the longest is about half a second), at a death after
-the game's own death animation, at Continue and at New; never a title, logo, file select, save prompt of the other
-game, GAME OVER screen or menu of either game; each hero comes back exactly as he or she was when last seen, or, after
-a death, a soft reset, a Continue or a power cycle, exactly as at the last save. START opens each game's normal pause
-screen.
+**As Samus** (she starts on the station):
+
+3. About a third of a second of black, then Samus stands in Sector 1's west tube room. On `make demo-mars` she has the
+   seed's kit (every beam, missile and suit); on `make demo` a new game's (99 energy, nothing else).
+4. **Into the castle.** Walk LEFT into the tube. About half a second of black, and **Samus** stands at the right edge
+   of the Dance Hall room `03-23` (just after the fade she is partly off the right edge of the screen). Her energy,
+   missiles and weapons are the ones she had on the station. She runs, jumps and shoots with Fusion's own controls;
+   her energy is shown in Aria's HP bar and HP box (twice her energy, up to Soma's maximum; just after the crossing the
+   box counts down from Soma's HP to hers for a second or two, as Aria's own box does after a hit). Aria's pause menu
+   (START, closed with B) still shows Soma's portrait and figures. The castle is silent for her shots
+   and jumps (Fusion's sounds are not played in the castle).
+5. **To the statue.** LEFT through `03-23`'s left door: half a second of black, then `03-20`; RIGHT through the
+   ordinary door into the save room `03-21`, the statue in the middle, UP, answer with A: saved. The statue does not
+   heal her.
+6. **Back to the station.** LEFT out of the save room: black, then the tube room, Samus as she left the castle (her
+   energy as the castle left it).
+
+**As Soma** (he starts in the castle):
+
+3. About half a second of black, then Soma stands in `03-20`, the room beside the save room, with a new game's state
+   (level 1, 320 HP, 120 MP on this build).
+4. **The statue** is through the door on the right (`03-21`): UP, answer with A.
+5. **Onto the station.** LEFT out of the save room: half a second of black, and **Soma** stands in Samus's tube room
+   in Sector 1, in his white coat, with his own HP and MP at top left and Fusion's minimap at top right. His HP and MP
+   are as he left the castle. He walks, jumps, attacks with his weapon, throws his soul and has his back-dash and
+   slide. **He cannot leave the tube room**: its other ways need Samus's Morph Ball, Screw Attack and Space Jump, and
+   there is no save station within reach. Enemy hits on him cost HP as Fusion's damage scaled (`m3-soma-in-fusion.md`).
+6. **Back to the castle.** LEFT into the tube: black, `03-23`, Soma with the HP and MP the station left him.
+   From there the loop is `03-23`, left door, `03-20`, save room, out to the station.
+
+**For either hero:**
+
+7. **Dying.** The game's own death sequence plays (in the castle Aria's fall, also for Samus, who is drawn falling as
+   Soma; on the station Fusion's, also for Soma, whose death is drawn as garbage), then black, and you are back at the
+   last save, both worlds and both heroes as they were there. Before the first save, dying starts the adventure
+   again. No GAME OVER, no title, no menu.
+8. **Soft reset** (in Fusion's world: A+B+START+SELECT; in Aria's: hold A+B+SELECT, then START) goes to the screen.
+   The file line names the hero and where the last save was. A, then CONTINUE: back at the last save.
+9. **Power off and on**, at any moment: the screen shows the file as of its last save; CONTINUE goes there.
+10. **FILE 2** is a second, separate adventure, with either hero. Neither file ever changes the other. ERASE asks first.
+
+What to look for: black only between rooms at every crossing (the longest about half a second), at a death after the
+game's own death animation, at Continue and at New; never a title, logo, file select, save prompt of the other game,
+GAME OVER screen or menu of either game; the hero who walks into a crossing is the hero who walks out, with the same
+energy or HP and MP.
+
+How sure this is: steps 2-6 for both heroes were walked by the `heroes` and `heroes-mars` checks on exactly these
+images (VERIFIED, mGBA 0.10.5 with its HLE BIOS), and so were a statue save by either hero, Samus dying on the
+station and coming back as Samus at the statue, Soma dying in the castle, a soft reset, Continue, and a power cycle.
+Not run on these images: FILE 2 with the other hero, the visitor's own death in the other world (run by the units'
+checks on test images), hits and shots. Nothing has run on a GBA or a flashcart.
+
+**What is wrong or missing with a visiting hero** (`m3-heroes.md` section 5 has the full list):
+- Samus in the castle: her shots and hits are scaled (shot damage x 17, hits on her half the HP drop); she is silent;
+  her death is drawn as Soma's; a hit at or above Soma's max HP kills her outright; statues do not heal her; gold,
+  XP, souls and items she picks up are thrown away (the world remembers they were taken: a boss soul she takes is gone
+  for Soma); some slopes make her float; Aria's HP box shows her energy.
+- Soma on the station: only his HP and MP travel; a tank or ammo he touches is given to Samus; no hurt animation and
+  some borrowed animations; his colours ignore Fusion's fades; no Aria sounds; no double jump; Fusion's pause status
+  screen shows Samus; he is limited to the tube room in this demo.
+- **What crosses and what does not:** Samus's whole kit (energy, missiles, power bombs, weapons, suits, the upgrades
+  MARS counts) crosses both ways. Soma's HP and MP cross both ways; the rest of him never changes on the station. The
+  other world's own hero is left exactly as he or she was: Soma's castle save still holds him as he was when Samus
+  first walked in, and the reverse.
 
 ## A.2 What is kept, what is lost, and what will surprise you (read before playing)
 

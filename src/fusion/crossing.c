@@ -14,6 +14,8 @@
 #include "kernel.h"
 #include "crossings.h"
 
+static void native_apply(void);       /* Samus's record at an arrival (below, with native_store) */
+
 /* ---- Engine symbols (src/fusion/symbols.txt) ---- */
 /* A door record (mf include/structs/connection.h, struct Door) is read as bytes: [0] type, [1] srcRoom, [2] xStart,
  * [3] xEnd, [4] yStart, [5] yEnd, [6] dstDoor, [7] xExit (s8), [8] yExit (s8); records are 12 bytes apart and a list
@@ -341,6 +343,7 @@ void fusion_arrival_pose(void)
     if (local >= 1 && local <= fusion_arrival_count)
         gEquipment_securityHatchLevel = fusion_arrivals[local - 1].security;
     fusion_xing_arrival = 0;
+    native_apply();                     /* Samus's kit from her record, if she is the hero and it is valid */
     gSamusData_pose = (u8)arrival_pose_at(d);
     if (d != 0)
         gSamusData_direction = ((s8)d[7] < 0) ? KEY_LEFT : KEY_RIGHT;
@@ -361,6 +364,7 @@ void fusion_resume_place(void)
     fusion_xing_resume = 0;
     gIsLoadingFile = 0;
     fusion_xing_loading_fix = 1;
+    native_apply();                     /* Samus's kit from her record, if she is the hero and it is valid */
     gSamusData_pose = (u8)arrival_pose_at(d);   /* the load path set SPOSE_LOADING_SAVE (on a save pad) */
     gSamusData_velocity[0] = 0;
     gSamusData_velocity[1] = 0;
@@ -369,6 +373,105 @@ void fusion_resume_place(void)
     if (d != 0)
         gSamusData_direction = ((s8)d[7] < 0) ? KEY_LEFT : KEY_RIGHT;
 }
+
+/* The visitor hero's record (docs/design/m3-soma-in-fusion.md 3): while Soma is the hero, the Soma unit (src/soma,
+ * hero.c) puts the address of its record writer in IWRAM 0x03006124 at the start-up; it is 0 otherwise (Samus the
+ * hero, no unit built in, or before the first frame), and Fusion's start-up clears it. The units are linked against
+ * the kernel only, so this word is the link. Called at an exit after the slot is written and before it is marked,
+ * and at a station save before kernel_save_commit_begin (the kernel contract, m3-hero-kernel.md 7). Samus's own
+ * record is not written here: that is the native-hero side of the contract, not built in this stage. */
+#if AOF_HERO_UNITS
+#define FUSION_VISITOR_STORE (*(volatile u32 *)0x03006124)
+static void visitor_store(void)
+{
+    u32 f = FUSION_VISITOR_STORE;
+
+    if (f != 0)
+        ((void (*)(void))f)();
+}
+#else
+static void visitor_store(void) {}
+#endif
+
+/* Samus's own record (integration, docs/design/m3-heroes.md 3; kernel contract m3-hero-kernel.md 7.1-7.3), so that
+ * her kit crosses into the castle and what the castle did to her crosses back. Format as port-hero-records.md and
+ * the hero-rec test unit (src/kernel/testhooks/hero-rec/herorec.c, fusion_samus_to_record / _from_record): header
+ * 0x10 (hero id 1, version 1, payload 0x20, CRC-16 CCITT, writer 0xF0), payload gEquipment 0x10 (0x03001310), the
+ * three bytes at 0x0300003B (MARS: PermanentUpgrades), weaponHighlighted (0x0300124C), the ability count
+ * (0x0300001B). RAM is not moved by MARS: the same addresses on the three bases (port-hero-records.md). */
+/* AOF_NO_NATIVE_RECORD (test images only, never a shipping build): compiled out, so that the checks that compare the
+ * native hero with and without the hero units (soma-native, samus-native-*) keep comparing only the units' own
+ * effect; the record's own cost (kernel calls at an arrival, one frame later to light) is by design. */
+#if AOF_HERO_UNITS && !defined(AOF_NO_NATIVE_RECORD)
+#define NR_EQUIPMENT ((volatile u8 *)0x03001310)
+#define NR_PERMANENT ((volatile u8 *)0x0300003B)
+#define NR_WEAPON_HL ((volatile u8 *)0x0300124C)
+#define NR_ABILITY   ((volatile u8 *)0x0300001B)
+#define NR_HDR 0x10
+#define NR_PAYLOAD 0x20
+
+static u32 nr_crc16(const u8 *p, u32 n)
+{
+    u32 c = 0xFFFF, i, b;
+    for (i = 0; i < n; i++) {
+        c ^= (u32)p[i] << 8;
+        for (b = 0; b < 8; b++)
+            c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+    }
+    return c;
+}
+
+/* At an exit (after the live slot is written, before it is marked) and at a station save (before
+ * kernel_save_commit_begin): while Samus is the hero (no visitor store word), her record goes to the kernel. */
+static void native_store(void)
+{
+    u32 r[KERNEL_HERO_SAMUS_SIZE / 4];
+    u8 *b = (u8 *)r, *p = b + NR_HDR;
+    u32 i, c;
+
+    if (FUSION_VISITOR_STORE != 0 || kernel_hero_active() != KERNEL_HERO_SAMUS)
+        return;
+    for (i = 0; i < 0x10; i++)
+        p[i] = NR_EQUIPMENT[i];
+    for (i = 0; i < 3; i++)
+        p[0x10 + i] = NR_PERMANENT[i];
+    p[0x13] = *NR_WEAPON_HL;
+    p[0x14] = *NR_ABILITY;
+    for (i = 0x15; i < NR_PAYLOAD; i++)
+        p[i] = 0;
+    c = nr_crc16(p, NR_PAYLOAD);
+    b[0] = 1; b[1] = 1; b[2] = NR_PAYLOAD; b[3] = 0; b[4] = (u8)c; b[5] = (u8)(c >> 8); b[6] = 0xF0;
+    for (i = 7; i < NR_HDR; i++)
+        b[i] = 0;
+    kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_SAMUS, b);
+}
+
+/* At an arrival, after the slot load and SamusInit (fusion_arrival_pose, fusion_resume_place): if Samus is the hero
+ * and her record is valid, her kit comes from it (contract 7.1). Security level (+0x0D) and downloaded maps (+0x0E)
+ * are the world's and stay as the slot has them; lowHealth (+0x0F) is recomputed as mf hud.c does. */
+static void native_apply(void)
+{
+    u32 r[KERNEL_HERO_SAMUS_SIZE / 4];
+    const u8 *b = (const u8 *)r, *p = b + NR_HDR;
+    u32 i;
+
+    if (kernel_hero_active() != KERNEL_HERO_SAMUS || !kernel_hero_read(KERNEL_HERO_SAMUS, r))
+        return;
+    if (b[0] != 1 || b[1] != 1 || b[2] != NR_PAYLOAD || b[3] != 0
+        || (b[4] | (u32)b[5] << 8) != nr_crc16(p, NR_PAYLOAD))
+        return;
+    for (i = 0; i < 0x0D; i++)
+        NR_EQUIPMENT[i] = p[i];
+    NR_EQUIPMENT[0x0F] = (u8)((p[0] | (u32)p[1] << 8) < 30);
+    for (i = 0; i < 3; i++)
+        NR_PERMANENT[i] = p[0x10 + i];
+    *NR_WEAPON_HL = p[0x13];
+    *NR_ABILITY = p[0x14];
+}
+#else
+static void native_store(void) {}
+static void native_apply(void) {}
+#endif
 
 /* The exit's last step (hooks.s, InGameHandler case 0, the frame after the black fade): write Samus's complete save
  * state to the live copy of the file in use, record it in the kernel directory, then hand over. Never returns.
@@ -403,6 +506,8 @@ void fusion_leave(u32 arrival)
 #else
     Sram_BackupCurrentFile_Unused();    /* EWRAM main -> EWRAM backup -> SRAM backup slot (through the F1 firewall) */
 #endif
+    visitor_store();                    /* the visitor's record, before the live copy is marked (H1, H2) */
+    native_store();                     /* Samus's own record, while she is the hero */
     if (SramCheck(sSaveDataEwramBackupPointers[f], sSaveDataSramBackupPointers[f], SAVE_FILE_SIZE) == 0)
         kernel_save_mark_live(KERNEL_ENGINE_FUSION);
     kernel_handover(arrival);
@@ -446,6 +551,8 @@ void fusion_quicksave(u32 stage)
             kernel_save_set_active_file(f);
         else
             gMostRecentSaveFile = (u8)(f = kernel_save_active_file());
+        visitor_store();                /* the visitor's record joins this checkpoint (kernel contract rule 3) */
+        native_store();                 /* or Samus's own record, while she is the hero */
         kernel_save_commit_begin(KERNEL_ENGINE_FUSION);
         for (tries = 0; tries < 3; tries++) {
             WriteMostRecentFileToSram();

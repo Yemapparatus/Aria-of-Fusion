@@ -20,3 +20,51 @@ sall_aria_softreset_hook:
     bx      r3
     .pool
     .size sall_aria_softreset_hook, . - sall_aria_softreset_hook
+
+@ Fusion's SoundPlay / SoundStop gates (patches.json). Inside Samus's swap in Aria the unit writes SALL_MAGIC to EWRAM
+@ 0x0203B0BC (CTL+0xBC) and clears it before swapping back; there Fusion's sound state is absent, so the call returns.
+@ Otherwise the displaced instructions are re-done (pool words read from their ROM addresses, so no ROM bytes here)
+@ and the function resumes. ASSUMED: when Fusion runs as its own engine its EWRAM word at 0x0203B0BC never holds the
+@ magic by chance (a 1 in 2^32 coincidence; the unit never leaves it set outside the swap).
+    .equ SALL_MAGIC_ADDR, 0x0203B0BC
+    .global sall_soundplay_gate
+    .type sall_soundplay_gate, %function
+    .thumb_func
+sall_soundplay_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55             @ "UMAS"
+    cmp     r3, r2
+    bne     1f
+    bx      lr                          @ inside her swap: no Fusion sound
+1:  push    {lr}                        @ displaced
+    lsls    r0, r0, #16                 @ displaced
+    ldr     r3, =sall_fusion_soundplay_lit0
+    ldr     r3, [r3]                    @ displaced (ldr r3, [pc, #28])
+    ldr     r1, =sall_fusion_soundplay_lit1
+    ldr     r1, [r1]                    @ displaced (ldr r1, [pc, #32])
+    ldr     r2, =sall_fusion_soundplay_resume
+    bx      r2                          @ r2 is not live at 0x08002714
+    .pool
+    .size sall_soundplay_gate, . - sall_soundplay_gate
+
+    .global sall_soundstop_gate
+    .type sall_soundstop_gate, %function
+    .thumb_func
+sall_soundstop_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    bx      lr
+1:  push    {lr}                        @ displaced
+    lsls    r0, r0, #16                 @ displaced
+    ldr     r2, =sall_fusion_soundstop_lit0
+    ldr     r2, [r2]                    @ displaced (ldr r2, [pc, #44])
+    ldr     r1, =sall_fusion_soundstop_lit1
+    ldr     r1, [r1]                    @ displaced (ldr r1, [pc, #48])
+    ldr     r3, =sall_fusion_soundstop_resume
+    bx      r3                          @ r3 is written at 0x08002742 before any read
+    .pool
+    .size sall_soundstop_gate, . - sall_soundstop_gate

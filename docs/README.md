@@ -63,6 +63,15 @@ Start with `m2-boundaries.md`.
 | `m2-mars-seed-bounds.md` | Describing Fusion's boundaries once in a seed so MARS's elevator and shortcut shuffle never disagrees with our links. |
 | `m2-world-page.md` | The shared world page's data and a host renderer (`tools/world_page.py`). |
 
+## Either hero in either world (`design/m3-*.md`, 2026-11-11)
+
+| Document | One line |
+|---|---|
+| `m3-heroes.md` | One page: New asks which hero and that hero plays both worlds; what is built, how it is tested, and the list of what does not work. Start here. |
+| `m3-hero-kernel.md` | The kernel's hero block on the save chip (active hero, one record per hero, live and committed), the hero API, the hero question on the screen, and the two hero units in the build. |
+| `m3-samus-in-aria.md` | The Samus unit (`src/samus`): Fusion's own Samus code as the player in Aria, behind the kernel's active-hero byte. |
+| `m3-soma-in-fusion.md` | The Soma unit (`src/soma`): a new-code Soma as the player in Fusion, on all three Fusion bases. |
+
 ## Hero ports (`design/port-*.md`, same push)
 
 Prototypes are test-only units under `src/kernel/testhooks/`; no default image includes them. Research documents

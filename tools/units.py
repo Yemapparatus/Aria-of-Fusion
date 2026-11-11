@@ -39,6 +39,9 @@ KINDS = ("thumb", "arm", "data")
 SYM_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+HERO_UNITS = ("samus", "soma")   # the shipping hero units (src/samus, src/soma; build_combined.py --hero-units)
+
+
 class UnitError(RuntimeError):
     pass
 
@@ -84,7 +87,7 @@ def discover(L):
     """{name: Unit} for the kernel, the hook units and every test unit, from layout.json "units"."""
     cfg = L.raw.get("units", {})
     units = {}
-    for key in ("kernel", "fusion", "aria"):
+    for key in ("kernel", "fusion", "aria") + tuple(k for k in HERO_UNITS if k in cfg):
         u = Unit(os.path.join(projconfig.ROOT, cfg[key]))
         if u.name != key:
             raise UnitError("%s: unit.json name must be %r" % (u.rel(), key))

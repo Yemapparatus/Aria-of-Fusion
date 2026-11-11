@@ -22,7 +22,7 @@ LOCAL_CONTINUE = 0x7FFE
 START = 0x0001                        # fusion:s1-west-tube, the demo's start arrival
 F_MODE, F_ROOM = 0x03000BDE, 0x0300002D
 A_GS = 0x02000010
-LEVELS = {0: "files", 1: "actions", 2: "confirm"}
+LEVELS = {0: "files", 1: "actions", 2: "confirm", 3: "hero"}
 ACTS = {1: "CONTINUE", 2: "NEW", 3: "ERASE"}
 CMD_SAVE, CMD_DEATH, CMD_RESET, CMD_ACCEPT, CMD_HANDOVER, CMD_STATE = 1, 2, 3, 4, 5, 6
 

@@ -19,6 +19,9 @@
  *  4. Checkpoints (docs/design/m1-front-end.md): the commit an engine's save point makes, the copies between an
  *     engine's committed and live copies (copy_slot, the writer "kernel-copy"), the recovery of a commit a power cut
  *     interrupted, and the front end's restore, new and erase.
+ *  5. The shared block (docs/design/m3-hero-kernel.md): who the hero is and one record per hero, per file a live and
+ *     a committed copy in the kernel's rows, joined to the checkpoint as a third party (directory bit 2), and the
+ *     hero API (kernel_hero_*). Written by the writer "kernel" (ksram_kernel_copy), like the directory.
  *
  * The kernel has no RAM of its own: everything here lives on the caller's stack. Chip reads run from RAM (a loop
  * copied to the stack, or Aria's own RAM cores); chip writes run from ROM (save_core.s). Byte accesses only.
@@ -223,7 +226,7 @@ struct dir {
     u8 active;          /* 0x0C active adventure file, 0..AOF_SAVE_FILES-1 */
     u8 files;           /* 0x0D AOF_SAVE_FILES */
     u8 pending;         /* 0x0E a commit in progress: phase (bits 0-1), file (bit 2), saving engine (bit 3); 0 none */
-    u8 reserved0;       /* 0x0F 0 */
+    u8 heroes;          /* 0x0F per file f, bits 4f..4f+3: the hero chosen at New, + 1 (0 = not recorded) */
     u8 live[2];         /* 0x10 per file: bit (1 << engine) = that engine's live copy is valid */
     u8 flags[2];        /* 0x12 per file: KERNEL_FILE_ADVENTURE, KERNEL_FILE_CHECKPOINT, KERNEL_FILE_CK_ARIA */
     u8 committed[2];    /* 0x14 per file: bit (1 << engine) = that engine's committed copy belongs to the checkpoint */
@@ -315,7 +318,6 @@ static u32 dir_get(struct dir *d)
 static u32 dir_put(struct dir *d, u32 st)
 {
     d->seq += 1;
-    d->reserved0 = 0;
     d->reserved1 = 0;
     d->sum = dir_sum(d);
     u32 first = (st & DIR_FROM_BACKUP) ? AOF_SAVE_DIR_PRIMARY : AOF_SAVE_DIR_BACKUP;
@@ -332,6 +334,171 @@ static u32 dir_put(struct dir *d, u32 st)
 static u32 healthy(u32 st)
 {
     return (st & DIR_SAME) != 0;
+}
+
+/* ------------------------------------------------------------------ 5a. the shared block: format */
+
+#define SHARED_BIT 4u               /* directory bit 2 of a file's live and committed bytes */
+#define HERO_NONE 0xFFu
+#define SB_SOURCE_NONE 0u
+#define SB_SOURCE_LIVE 1u
+#define SB_SOURCE_COMMITTED 2u
+#define SB_CHUNK 64u
+
+struct sb_hdr {
+    u32 crc;        /* 0x00 CRC-32 (zlib's) of bytes 0x04..used; written last */
+    u32 magic;      /* 0x04 AOF_SAVE_SHARED_MAGIC "AoFS" */
+    u16 version;    /* 0x08 AOF_SAVE_SHARED_VERSION */
+    u16 used;       /* 0x0A AOF_SAVE_SHARED_USED */
+    u32 seq;        /* 0x0C +1 on every write of this copy (diagnostic; 0 = fresh) */
+};                  /* 0x10-0x1F: seed hash (not used yet) and reserved, 0 */
+
+/* Hero-state row (0x20 bytes at AOF_SAVE_SHARED_STATE). */
+#define HS_ACTIVE 0u    /* 0 Samus, 1 Soma */
+#define HS_WRITER 1u    /* engine that last wrote the block: 0 Fusion, 1 Aria, 0xFF the kernel */
+#define HS_FLAGS 2u     /* bit h: hero h's record is valid */
+
+static const u32 sb_rows[2][2] = {   /* file, live */
+    {AOF_SAVE_SHARED_COMMITTED_0, AOF_SAVE_SHARED_LIVE_0},
+    {AOF_SAVE_SHARED_COMMITTED_1, AOF_SAVE_SHARED_LIVE_1},
+};
+static const u32 rec_off[2] = {AOF_SAVE_SHARED_SAMUS_OFF, AOF_SAVE_SHARED_SOMA_OFF};
+static const u32 rec_size[2] = {AOF_SAVE_SHARED_SAMUS_SIZE, AOF_SAVE_SHARED_SOMA_SIZE};
+_Static_assert(AOF_SAVE_SHARED_SAMUS_SIZE == KERNEL_HERO_SAMUS_SIZE, "kernel.h and layout.json: Samus's record");
+_Static_assert(AOF_SAVE_SHARED_SOMA_SIZE == KERNEL_HERO_SOMA_SIZE, "kernel.h and layout.json: Soma's record");
+
+/* CRC-32 (zlib's: reflected polynomial 0xEDB88320), table-driven; the table is computed by the compiler. */
+#define CRC_1(c) (((c) >> 1) ^ (0xEDB88320u & (0u - ((c) & 1u))))
+#define CRC_8(c) CRC_1(CRC_1(CRC_1(CRC_1(CRC_1(CRC_1(CRC_1(CRC_1(c))))))))
+#define CRC_T1(i) CRC_8((u32)(i))
+#define CRC_T4(i) CRC_T1(i), CRC_T1((i) + 1), CRC_T1((i) + 2), CRC_T1((i) + 3)
+#define CRC_T16(i) CRC_T4(i), CRC_T4((i) + 4), CRC_T4((i) + 8), CRC_T4((i) + 12)
+#define CRC_T64(i) CRC_T16(i), CRC_T16((i) + 16), CRC_T16((i) + 32), CRC_T16((i) + 48)
+static const u32 crc_table[256] = {CRC_T64(0), CRC_T64(64), CRC_T64(128), CRC_T64(192)};
+
+static u32 crc_update(u32 c, const u8 *p, u32 n)
+{
+    while (n--)
+        c = crc_table[(c ^ *p++) & 0xFFu] ^ (c >> 8);
+    return c;
+}
+
+/* CRC-32 of chip bytes [off, off + n). */
+static u32 chip_crc(u32 off, u32 n)
+{
+    u8 buf[SB_CHUNK];
+    u32 c = 0xFFFFFFFFu;
+    while (n) {
+        u32 k = n < SB_CHUNK ? n : SB_CHUNK;
+        chip_read(off, buf, k);
+        c = crc_update(c, buf, k);
+        off += k;
+        n -= k;
+    }
+    return ~c;
+}
+
+/* 1 if the block at chip offset `row` is valid (magic, version, size, CRC, a known active hero); then *h and
+ * state[0x20] hold its header and hero-state row. */
+static u32 sb_ok(u32 row, struct sb_hdr *h, u8 *state)
+{
+    chip_read(row, (u8 *)h, sizeof(*h));
+    if (h->magic != AOF_SAVE_SHARED_MAGIC || h->version != AOF_SAVE_SHARED_VERSION || h->used != AOF_SAVE_SHARED_USED)
+        return 0;
+    if (chip_crc(row + 4u, AOF_SAVE_SHARED_USED - 4u) != h->crc)
+        return 0;
+    chip_read(row + AOF_SAVE_SHARED_STATE, state, 0x20);
+    return state[HS_ACTIVE] <= KERNEL_HERO_SOMA;
+}
+
+/* The copy of file f's block the hero calls read: the live one if directory bit 2 says so and it checks, else the
+ * committed one the same way, else none. Returns SB_SOURCE_*; *row, *h and state as sb_ok. */
+static u32 sb_source(const struct dir *d, u32 f, u32 *row, struct sb_hdr *h, u8 *state)
+{
+    if ((d->live[f] & SHARED_BIT) && sb_ok(sb_rows[f][1], h, state)) {
+        *row = sb_rows[f][1];
+        return SB_SOURCE_LIVE;
+    }
+    if ((d->committed[f] & SHARED_BIT) && sb_ok(sb_rows[f][0], h, state)) {
+        *row = sb_rows[f][0];
+        return SB_SOURCE_COMMITTED;
+    }
+    return SB_SOURCE_NONE;
+}
+
+/* The hero recorded at New for file f, else the image's default (the native hero of the start arrival's engine). */
+static u32 new_hero(const struct dir *d, u32 f)
+{
+    u32 n = (d->heroes >> (4u * f)) & 0xFu;
+    return (n == 1u || n == 2u) ? n - 1u : (u32)AOF_DEFAULT_HERO;
+}
+
+static u8 set_new_hero(u8 heroes, u32 f, u32 hero)
+{
+    heroes = (u8)(heroes & ~(0xFu << (4u * f)));
+    return hero == HERO_NONE ? heroes : (u8)(heroes | ((hero + 1u) << (4u * f)));
+}
+
+/* Seal the block at `row`: magic, version, size and sequence `seq`, then the CRC of what the row now holds, last.
+ * (A write cut short anywhere leaves a CRC that does not match, except where nothing changed.) */
+void ksave_sb_seal(u32 row, u32 seq)
+{
+    struct sb_hdr h;
+    h.magic = AOF_SAVE_SHARED_MAGIC;
+    h.version = AOF_SAVE_SHARED_VERSION;
+    h.used = AOF_SAVE_SHARED_USED;
+    h.seq = seq;
+    ksram_kernel_copy((const u8 *)&h.magic, (volatile u8 *)(AOF_SAVE_CHIP + row + 4u), sizeof(h) - 4u);
+    h.crc = chip_crc(row + 4u, AOF_SAVE_SHARED_USED - 4u);
+    ksram_kernel_copy((const u8 *)&h.crc, (volatile u8 *)(AOF_SAVE_CHIP + row), 4u);
+}
+
+/* A fresh block at `row`: `hero` active, both records invalid (zero), written by the kernel. */
+static void sb_fresh(u32 row, u32 hero)
+{
+    u8 z[SB_CHUNK];
+    u32 i;
+    for (i = 0; i < SB_CHUNK; i++)
+        z[i] = 0;
+    z[HS_ACTIVE] = (u8)hero;
+    z[HS_WRITER] = 0xFFu;
+    ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + AOF_SAVE_SHARED_STATE), 0x20);
+    z[HS_ACTIVE] = 0;
+    z[HS_WRITER] = 0;
+    ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + 0x10u), 0x10);   /* header tail: 0 */
+    for (i = AOF_SAVE_SHARED_STATE + 0x20u; i < AOF_SAVE_SHARED_USED; i += SB_CHUNK) {
+        u32 k = AOF_SAVE_SHARED_USED - i < SB_CHUNK ? AOF_SAVE_SHARED_USED - i : SB_CHUNK;
+        ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + row + i), k);
+    }
+    ksave_sb_seal(row, 0);
+}
+
+/* Copy the used part of file f's committed block to its live row (to_live = 1) or back. */
+void ksave_copy_shared(u32 f, u32 to_live)
+{
+    u8 buf[SB_CHUNK];
+    u32 src = sb_rows[f][!to_live], dst = sb_rows[f][to_live], i;
+    for (i = 0; i < AOF_SAVE_SHARED_USED; i += SB_CHUNK) {
+        u32 k = AOF_SAVE_SHARED_USED - i < SB_CHUNK ? AOF_SAVE_SHARED_USED - i : SB_CHUNK;
+        chip_read(src + i, buf, k);
+        ksram_kernel_copy(buf, (volatile u8 *)(AOF_SAVE_CHIP + dst + i), k);
+    }
+}
+
+/* Is file f's live block a fresh one for `hero` (as New writes it)? */
+static u32 sb_is_fresh(const struct dir *d, u32 f, u32 hero)
+{
+    struct sb_hdr h;
+    u8 state[0x20];
+    u32 i;
+    if (!(d->live[f] & SHARED_BIT) || !sb_ok(sb_rows[f][1], &h, state))
+        return 0;
+    if (state[HS_ACTIVE] != hero || state[HS_WRITER] != 0xFFu || h.seq != 0)
+        return 0;
+    for (i = 2; i < 0x20u; i++)
+        if (state[i])
+            return 0;
+    return 1;
 }
 
 /* ------------------------------------------------------------------ 3. API (kernel.h) */
@@ -405,8 +572,8 @@ unsigned kernel_save_invalidate_file(unsigned file)
     if (file >= AOF_SAVE_FILES)
         return 0;
     st = dir_get(&d);
-    if (d.live[file] || !healthy(st)) {
-        d.live[file] = 0;
+    if ((d.live[file] & 3u) || !healthy(st)) {
+        d.live[file] &= (u8)SHARED_BIT;      /* the engines' flags only; the shared block is not a game's copy */
         dir_put(&d, st);
     }
     return 1;
@@ -496,8 +663,12 @@ void ksave_recover(void)
     x = PENDING_ENGINE(p);
     if (PENDING_PHASE(p) == PENDING_ROLLBACK && (d.committed[f] & (1u << x)))
         ksave_copy_slot(x, f, 0);
-    else if (PENDING_PHASE(p) == PENDING_FORWARD && (d.committed[f] & (1u << (x ^ 1u))))
-        ksave_copy_slot(x ^ 1u, f, 0);
+    else if (PENDING_PHASE(p) == PENDING_FORWARD) {
+        if (d.committed[f] & (1u << (x ^ 1u)))
+            ksave_copy_slot(x ^ 1u, f, 0);
+        if ((d.committed[f] & SHARED_BIT) && (d.live[f] & SHARED_BIT))
+            ksave_copy_shared(f, 0);
+    }
     d.pending = 0;
     dir_put(&d, st);
 }
@@ -524,7 +695,7 @@ void kernel_save_commit_begin(unsigned engine)
 unsigned kernel_save_commit(unsigned engine)
 {
     struct dir d;
-    u32 st, f, other, need;
+    u32 st, f, other, need, sh;
     if (engine > KERNEL_ENGINE_ARIA)
         return 0;
     st = dir_get(&d);
@@ -535,14 +706,18 @@ unsigned kernel_save_commit(unsigned engine)
     f = d.active;
     other = engine ^ 1u;
     need = d.live[f] & (1u << other);       /* the other engine's state: its live copy, if it has one */
+    sh = d.live[f] & SHARED_BIT;            /* the shared block: its live copy, if valid; else the old one stays */
     d.flags[f] = (u8)(KERNEL_FILE_ADVENTURE | KERNEL_FILE_CHECKPOINT
                       | (engine == KERNEL_ENGINE_ARIA ? KERNEL_FILE_CK_ARIA : 0));
-    d.committed[f] = (u8)((1u << engine) | need);
+    d.committed[f] = (u8)((1u << engine) | need | (sh ? SHARED_BIT : (d.committed[f] & SHARED_BIT)));
     d.saves[f] = (u16)(d.saves[f] + 1u);
-    d.pending = need ? (u8)PENDING(PENDING_FORWARD, f, engine) : 0;
+    d.pending = (need || sh) ? (u8)PENDING(PENDING_FORWARD, f, engine) : 0;
     st = dir_put(&d, st);
-    if (need) {
+    if (need)
         ksave_copy_slot(other, f, 0);       /* live -> committed */
+    if (sh)
+        ksave_copy_shared(f, 0);                  /* live -> committed */
+    if (need || sh) {
         d.pending = 0;
         dir_put(&d, st);
     }
@@ -571,37 +746,61 @@ u32 ksave_view(u32 file, struct ksave_view *v)
     v->flags = d.flags[file];
     v->committed = d.committed[file];
     v->live = d.live[file];
-    v->pad = 0;
+    v->hero = 0;
+    if (d.flags[file] & KERNEL_FILE_ADVENTURE) {
+        struct sb_hdr h;
+        u8 state[0x20];
+        u32 hero = new_hero(&d, file);
+        if ((d.flags[file] & KERNEL_FILE_CHECKPOINT) && (d.committed[file] & SHARED_BIT)
+            && sb_ok(sb_rows[file][0], &h, state))
+            hero = state[HS_ACTIVE];        /* Continue resumes the checkpoint's hero */
+        v->hero = (u8)(hero + 1u);
+    }
     v->saves = d.saves[file];
     return st & (DIR_PRIMARY_OK | DIR_BACKUP_OK | DIR_SAME);
 }
 
-/* A new adventure in `file`: no checkpoint, no committed or live copy; the file becomes active. Returns the start
+/* A new adventure in `file` with `hero`: no checkpoint, no committed copy, no engine's live copy; the shared block's
+ * live copy fresh (that hero active, both records invalid); the file becomes active. Returns that hero's start
  * arrival. (The games' slots are not cleared: nothing names them any more, and each engine starts fresh because no
- * live copy is valid.) */
-u32 ksave_new(u32 file)
+ * live copy is valid.) The block is written first, the directory once after it: a power cut during the block leaves
+ * the directory as it was (the old adventure, whose live block may then not check: its hero calls fall back to its
+ * checkpoint, which is also all a Continue would use), a power cut after it the new adventure whole. */
+u32 ksave_new(u32 file, u32 hero)
 {
     struct dir d;
     u32 st = dir_get(&d);
+    if (hero > KERNEL_HERO_SOMA)
+        hero = AOF_DEFAULT_HERO;
     d.active = (u8)file;
     d.flags[file] = KERNEL_FILE_ADVENTURE;
     d.committed[file] = 0;
     d.live[file] = 0;
     d.saves[file] = 0;
     d.pending = 0;
+    d.heroes = set_new_hero(d.heroes, file, hero);
+    sb_fresh(sb_rows[file][1], hero);
+    d.live[file] = (u8)SHARED_BIT;
     dir_put(&d, st);
-    return AOF_START_ARRIVAL;
+    return hero == KERNEL_HERO_SOMA ? AOF_START_ARRIVAL_SOMA : AOF_START_ARRIVAL_SAMUS;
 }
 
 void ksave_erase(u32 file)
 {
     struct dir d;
     u32 st = dir_get(&d);
+    u8 z[0x10];
+    u32 i;
     d.flags[file] = 0;
     d.committed[file] = 0;
     d.live[file] = 0;
     d.saves[file] = 0;
+    d.heroes = set_new_hero(d.heroes, file, HERO_NONE);
     dir_put(&d, st);
+    for (i = 0; i < sizeof(z); i++)          /* the shared block's headers: neither copy checks any more */
+        z[i] = 0;
+    ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + sb_rows[file][0]), sizeof(z));
+    ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + sb_rows[file][1]), sizeof(z));
 }
 
 /* Restore `file`'s checkpoint and return the entry that continues it: every live copy := its committed copy (or
@@ -613,7 +812,7 @@ u32 ksave_continue(u32 file)
     struct dir d;
     u32 st = dir_get(&d), e;
     if (!(d.flags[file] & KERNEL_FILE_CHECKPOINT))
-        return ksave_new(file);
+        return ksave_new(file, new_hero(&d, file));
     d.active = (u8)file;
     if (d.live[file] || d.pending || !healthy(st)) {
         d.live[file] = 0;
@@ -623,7 +822,11 @@ u32 ksave_continue(u32 file)
     for (e = 0; e <= KERNEL_ENGINE_ARIA; e++)
         if (d.committed[file] & (1u << e))
             ksave_copy_slot(e, file, 1);
-    d.live[file] = d.committed[file];
+    if (d.committed[file] & SHARED_BIT)
+        ksave_copy_shared(file, 1);
+    else
+        sb_fresh(sb_rows[file][1], new_hero(&d, file));   /* a checkpoint made before the shared block existed */
+    d.live[file] = (u8)(d.committed[file] | SHARED_BIT);
     dir_put(&d, st);
     return KERNEL_ARRIVAL((d.flags[file] & KERNEL_FILE_CK_ARIA) ? KERNEL_ENGINE_ARIA : KERNEL_ENGINE_FUSION,
                           KERNEL_LOCAL_CONTINUE);
@@ -638,11 +841,12 @@ u32 ksave_continue(u32 file)
 void ksave_cold_boot(void)
 {
     struct dir d;
-    u32 st;
+    u32 st, hero = AOF_COLD_BOOT_HERO;
     ksave_recover();
     st = dir_get(&d);
-    if (healthy(st) && d.active == 0 && d.live[0] == 0 && d.live[1] == 0 && d.flags[0] == KERNEL_FILE_ADVENTURE
-        && d.committed[0] == 0 && d.saves[0] == 0 && d.pending == 0)
+    if (healthy(st) && d.active == 0 && d.live[0] == SHARED_BIT && d.live[1] == 0
+        && d.flags[0] == KERNEL_FILE_ADVENTURE && d.committed[0] == 0 && d.saves[0] == 0 && d.pending == 0
+        && ((d.heroes & 0xFu) == hero + 1u) && sb_is_fresh(&d, 0, hero))
         return;
     d.active = 0;
     d.live[0] = d.live[1] = 0;
@@ -650,5 +854,114 @@ void ksave_cold_boot(void)
     d.committed[0] = 0;
     d.saves[0] = 0;
     d.pending = 0;
+    d.heroes = set_new_hero(d.heroes, 0, hero);
+    sb_fresh(sb_rows[0][1], hero);          /* block first, directory once (as ksave_new) */
+    d.live[0] = (u8)SHARED_BIT;
     dir_put(&d, st);
+}
+
+/* ------------------------------------------------------------------ 5b. the hero API (kernel.h) */
+
+unsigned kernel_hero_active(void)
+{
+    struct dir d;
+    struct sb_hdr h;
+    u8 state[0x20];
+    u32 row;
+    dir_get(&d);
+    if (sb_source(&d, d.active, &row, &h, state))
+        return state[HS_ACTIVE];
+    return new_hero(&d, d.active);
+}
+
+unsigned kernel_hero_state(void)
+{
+    struct dir d;
+    struct sb_hdr h;
+    u8 state[0x20];
+    u32 row, src;
+    dir_get(&d);
+    src = sb_source(&d, d.active, &row, &h, state);
+    if (!src)
+        return new_hero(&d, d.active) | 0xFFu << 24;
+    return state[HS_ACTIVE] | (u32)(state[HS_FLAGS] & 3u) << 8 | src << 16 | (u32)state[HS_WRITER] << 24;
+}
+
+unsigned kernel_hero_read(unsigned hero, void *buf)
+{
+    struct dir d;
+    struct sb_hdr h;
+    u8 state[0x20];
+    u32 row, i;
+    if (hero > KERNEL_HERO_SOMA)
+        return 0;
+    dir_get(&d);
+    if (sb_source(&d, d.active, &row, &h, state) && (state[HS_FLAGS] & (1u << hero))) {
+        chip_read(row + rec_off[hero], (u8 *)buf, rec_size[hero]);
+        return 1;
+    }
+    for (i = 0; i < rec_size[hero]; i++)
+        ((u8 *)buf)[i] = 0;
+    return 0;
+}
+
+/* The one writer of the live block. rec_hero: the record to store from buf (HERO_NONE: none); active: the hero to
+ * make active (HERO_NONE: unchanged). The live copy is made whole first (from the committed one, or fresh), its bit
+ * is cleared while it is written and set after it is sealed: a power cut in between leaves the bit clear, and the
+ * hero calls then read the committed block (the checkpoint's heroes). */
+static unsigned sb_update(unsigned engine, u32 rec_hero, const void *buf, u32 active)
+{
+    struct dir d;
+    struct sb_hdr h;
+    u8 state[0x20];
+    u32 st, f, row, live, src, seq = 0;
+    if (engine > KERNEL_ENGINE_ARIA)
+        return 0;
+    st = dir_get(&d);
+    if (d.pending && PENDING_PHASE(d.pending) == PENDING_FORWARD) {
+        ksave_recover();                    /* never left pending while an engine runs; settle it to be sure */
+        st = dir_get(&d);
+    }
+    f = d.active;
+    live = sb_rows[f][1];
+    src = sb_source(&d, f, &row, &h, state);
+    if (d.live[f] & SHARED_BIT) {
+        d.live[f] &= (u8)~SHARED_BIT;
+        st = dir_put(&d, st);
+    }
+    if (src == SB_SOURCE_NONE) {
+        sb_fresh(live, new_hero(&d, f));
+        chip_read(live + AOF_SAVE_SHARED_STATE, state, 0x20);
+    } else {
+        seq = h.seq + 1u;
+        if (src == SB_SOURCE_COMMITTED)
+            ksave_copy_shared(f, 1);
+    }
+    if (rec_hero <= KERNEL_HERO_SOMA) {
+        ksram_kernel_copy((const u8 *)buf, (volatile u8 *)(AOF_SAVE_CHIP + live + rec_off[rec_hero]),
+                          rec_size[rec_hero]);
+        state[HS_FLAGS] |= (u8)(1u << rec_hero);
+    }
+    if (active <= KERNEL_HERO_SOMA)
+        state[HS_ACTIVE] = (u8)active;
+    state[HS_WRITER] = (u8)engine;
+    ksram_kernel_copy(state, (volatile u8 *)(AOF_SAVE_CHIP + live + AOF_SAVE_SHARED_STATE), 0x20);
+    ksave_sb_seal(live, seq);
+    d.live[f] |= (u8)SHARED_BIT;
+    dir_put(&d, st);
+    return 1;
+}
+
+unsigned kernel_hero_write(unsigned engine, unsigned hero, const void *buf)
+{
+    if (hero > KERNEL_HERO_SOMA)
+        return 0;
+    return sb_update(engine, hero, buf, HERO_NONE);
+}
+
+unsigned kernel_hero_set_active(unsigned engine, unsigned hero)
+{
+    if (hero > KERNEL_HERO_SOMA)
+        return 0;
+    return sb_update(engine, HERO_NONE, 0, hero);
 }

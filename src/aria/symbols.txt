@@ -50,6 +50,7 @@ aria_player_block           0x0201325C  data    # u8[0x190] slot piece 1 (cvaos 
 aria_equipped_red_soul      0x02013269  data   # u8 equipped red (bullet) soul, 1-based (0 = none) (aos-kb 2.2; cvaos unk_1325C.equippedRedSoul)
 aria_soul_counts            0x0201331C  data    # u8[] soul counts, one nibble per soul, soul 0 in the low nibble of the first byte (aos-kb 2.2)
 
+aria_visitor_hook           0x0203F7F0  data    # u32[2] {magic 0x56495331, function}: written by the Samus unit (src/samus, --hero-units) when she is the hero in this boot; read at an exit and a statue save (crossing.c aria_visitor). Same free area as the next line; zero at every boot.
 aria_adventure_word         0x0203F7FC  data    # u32, this unit's own: ARIA_ADVENTURE_MAGIC while the boot entered the kernel's adventure (an arrival or a continue). Free EWRAM: vanilla Aria never uses 0x0203F000-0x0203F7FF (InitializeGame zeroes all EWRAM at every boot; docs/design/m1-aria-track.md section 12)
 
 # --- IWRAM ------------------------------------------------------------------------------------------------------------

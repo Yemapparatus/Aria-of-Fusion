@@ -48,7 +48,7 @@
 #define PAL_SELECTED 1u
 #define PAL_DIM 2u
 
-enum { LEVEL_FILES, LEVEL_ACTIONS, LEVEL_CONFIRM };
+enum { LEVEL_FILES, LEVEL_ACTIONS, LEVEL_CONFIRM, LEVEL_HERO };
 enum { ACT_NONE, ACT_CONTINUE, ACT_NEW, ACT_ERASE };
 enum { NOTE_NONE, NOTE_ERASED };
 
@@ -68,7 +68,8 @@ struct kfront {
     u16 held;               /* 0x10 keys this frame */
     u16 prev;               /* 0x12 keys last frame */
     u16 rep;                /* 0x14 d-pad repeat counter */
-    u16 pad;                /* 0x16 */
+    u8 hero;                /* 0x16 the hero chosen for New (0 Samus, 1 Soma; 0xFF until chosen) */
+    u8 pad;                 /* 0x17 */
     u32 frames;             /* 0x18 frames since the screen was switched on */
     u32 entry;              /* 0x1C the entry id handed to kernel_launch (0 until then) */
     struct ksave_view files[KERNEL_SAVE_FILES];   /* 0x20, 6 bytes each */
@@ -118,6 +119,11 @@ static const char *summary(const struct ksave_view *v)
     return (v->flags & KERNEL_FILE_CK_ARIA) ? "SAVED IN THE CASTLE" : "SAVED AT A STATION";
 }
 
+static const char *hero_name(u32 h)
+{
+    return h == KERNEL_HERO_SOMA ? "SOMA" : "SAMUS";
+}
+
 static const char *act_name(u32 a)
 {
     return a == ACT_CONTINUE ? "CONTINUE" : a == ACT_NEW ? "NEW" : a == ACT_ERASE ? "ERASE" : "";
@@ -135,6 +141,8 @@ static void render(void)
         u32 y = 4 + 4 * f, here = k->file == f;
         put(2, y, here ? ">" : " ", PAL_SELECTED);
         put(4, y, f ? "FILE 2" : "FILE 1", here ? PAL_SELECTED : PAL_TEXT);
+        if (AOF_HERO_SCREEN && v->hero)
+            put(12, y, hero_name(v->hero - 1u), here ? PAL_TEXT : PAL_DIM);
         put(6, y + 1, summary(v), here ? PAL_TEXT : PAL_DIM);
         if (v->flags & KERNEL_FILE_CHECKPOINT) {
             put(6, y + 2, "SAVES", PAL_DIM);
@@ -151,6 +159,13 @@ static void render(void)
             u32 sel = k->cursor == i;
             put(4, 13 + i, sel ? ">" : " ", PAL_SELECTED);
             put(6, 13 + i, act_name(k->opts[i]), sel ? PAL_SELECTED : PAL_TEXT);
+        }
+    } else if (k->level == LEVEL_HERO) {
+        put(4, 13, "WHICH HERO?", PAL_TEXT);
+        for (i = 0; i < 2; i++) {
+            u32 sel = k->cursor == i;
+            put(4, 14 + i, sel ? ">" : " ", PAL_SELECTED);
+            put(6, 14 + i, hero_name(i), sel ? PAL_SELECTED : PAL_TEXT);
         }
     } else if (k->level == LEVEL_CONFIRM) {
         if (k->confirm == ACT_ERASE) {
@@ -255,6 +270,24 @@ static void choose_file(void)
     k->cursor = 0;
 }
 
+/* New was chosen (and confirmed if the file held an adventure): ask which hero, or, in an image without the hero
+ * question (AOF_HERO_SCREEN 0: checks written before it), begin with the default hero. */
+static void begin_new(void)
+{
+    struct kfront *k = KF;
+    if (!AOF_HERO_SCREEN) {
+        go_black();
+        launch(ksave_new(k->file, AOF_DEFAULT_HERO));
+    }
+    k->level = LEVEL_HERO;
+    k->cursor = AOF_DEFAULT_HERO;   /* the hero whose world the start arrival is in */
+}
+
+static u32 new_index(void)
+{
+    return (KF->files[KF->file].flags & KERNEL_FILE_ADVENTURE) ? 1u : 0u;
+}
+
 static void step(u32 p)
 {
     struct kfront *k = KF;
@@ -282,8 +315,7 @@ static void step(u32 p)
                 go_black();
                 launch(ksave_continue(k->file));
             } else if (a == ACT_NEW && !(k->files[k->file].flags & KERNEL_FILE_ADVENTURE)) {
-                go_black();
-                launch(ksave_new(k->file));
+                begin_new();
             } else {
                 k->confirm = (u8)a;
                 k->level = LEVEL_CONFIRM;
@@ -307,9 +339,22 @@ static void step(u32 p)
                 k->level = LEVEL_FILES;
                 k->note = NOTE_ERASED;
             } else {
-                go_black();
-                launch(ksave_new(k->file));
+                begin_new();
             }
+        }
+        break;
+    case LEVEL_HERO:
+        if (p & KEY_B) {
+            k->level = LEVEL_ACTIONS;
+            k->cursor = (u8)new_index();
+        } else if (p & KEY_UP) {
+            k->cursor = KERNEL_HERO_SAMUS;
+        } else if (p & KEY_DOWN) {
+            k->cursor = KERNEL_HERO_SOMA;
+        } else if (p & KEY_A) {
+            k->hero = k->cursor;
+            go_black();
+            launch(ksave_new(k->file, k->cursor));
         }
         break;
     }
@@ -323,6 +368,7 @@ void kfront_main(u32 request)
     while ((u32)w < FRONT_AREA_END)
         *w++ = 0;
     k->request = (u8)request;
+    k->hero = 0xFFu;
     ksave_recover();
     if (request == KFRONT_RESTORE) {
         /* Death. Room for a short kernel "continue" card here (not decided, not built): it would be drawn now,

@@ -275,6 +275,98 @@ s32 aria_mode_guard(void)
     }
 }
 
+/* The visitor hook (docs/design/m3-samus-in-aria.md). With --hero-units the Samus unit registers a function here when
+ * she is the hero in this boot of Aria (it is set at her create and the word is zero at every boot). The Aria unit
+ * calls it around its own slot writes: VISITOR_HOST before the slot write (Soma's player block back to what it was
+ * when she arrived, decision H2), VISITOR_RECORD to give her record to the kernel (kernel_hero_write). Without hero
+ * units, or with Soma as the hero, the word is zero and nothing is called: the native path is unchanged. */
+#define VISITOR_MAGIC 0x56495331u
+#define VISITOR_HOST 1u
+#define VISITOR_RECORD 2u
+extern volatile u32 aria_visitor_hook[2];
+static unsigned aria_visitor(unsigned ev)
+{
+#if AOF_HERO_UNITS
+    if (aria_visitor_hook[0] == VISITOR_MAGIC && aria_visitor_hook[1])
+        return ((unsigned (*)(unsigned))aria_visitor_hook[1])(ev);
+#else
+    (void)ev;
+#endif
+    return 0;
+}
+
+/* Soma's own record (integration, docs/design/m3-heroes.md 3; kernel contract m3-hero-kernel.md 7.1-7.3), so that
+ * his HP and MP cross onto the station and what the station did to them crosses back. Format as port-hero-records.md
+ * and the hero-rec test unit (src/kernel/testhooks/hero-rec/herorec.c, aria_soma_to_record): header 0x10 (hero id 2,
+ * version 1, payload 0x1A0, CRC-16 CCITT, writer 0xA0), payload the player block 0x0201325C (0x190) and 0x10 zeros.
+ * Written while Soma is the hero (no visitor registered) at an exit after the live slot write and at a statue before
+ * kernel_save_commit_begin. At an arrival only his current HP (block +0x1E) and MP (+0x20) are taken from a valid
+ * record, capped by the block's own maxima (+0x22, +0x24): the station changes nothing else of his (the Soma unit
+ * in Fusion writes only those two, src/soma/hero.c), and the rest of the block is the slot's. */
+/* AOF_NO_NATIVE_RECORD (test images only, never a shipping build): compiled out, so that the checks that compare the
+ * native hero with and without the hero units (soma-native, samus-native-*) keep comparing only the units' own
+ * effect; the record's own cost (kernel calls at an arrival, one frame later to light) is by design. */
+#if AOF_HERO_UNITS && !defined(AOF_NO_NATIVE_RECORD)
+#define SR_HDR 0x10
+#define SR_PAYLOAD 0x1A0
+static u32 sr_crc16(const u8 *p, u32 n)
+{
+    u32 c = 0xFFFF, i, b;
+    for (i = 0; i < n; i++) {
+        c ^= (u32)p[i] << 8;
+        for (b = 0; b < 8; b++)
+            c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+    }
+    return c;
+}
+
+static void soma_native_store(void)
+{
+    u32 r[KERNEL_HERO_SOMA_SIZE / 4];
+    u8 *b = (u8 *)r, *p = b + SR_HDR;
+    const u8 *blk = (const u8 *)aria_player_block;
+    u32 i, c;
+
+    if (aria_visitor_hook[0] == 0x56495331u || kernel_hero_active() != KERNEL_HERO_SOMA)
+        return;
+    for (i = 0; i < 0x190; i++)
+        p[i] = blk[i];
+    for (i = 0x190; i < SR_PAYLOAD; i++)
+        p[i] = 0;
+    c = sr_crc16(p, SR_PAYLOAD);
+    b[0] = 2; b[1] = 1; b[2] = (u8)SR_PAYLOAD; b[3] = (u8)(SR_PAYLOAD >> 8); b[4] = (u8)c; b[5] = (u8)(c >> 8);
+    b[6] = 0xA0;
+    for (i = 7; i < SR_HDR; i++)
+        b[i] = 0;
+    kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_SOMA, b);
+}
+
+static void soma_native_apply(void)
+{
+    u32 r[KERNEL_HERO_SOMA_SIZE / 4];
+    const u8 *b = (const u8 *)r, *p = b + SR_HDR;
+    volatile u16 *blk = (volatile u16 *)aria_player_block;
+    u32 hp, mp;
+
+    if (kernel_hero_active() != KERNEL_HERO_SOMA || !kernel_hero_read(KERNEL_HERO_SOMA, r))
+        return;
+    if (b[0] != 2 || b[1] != 1 || (b[2] | (u32)b[3] << 8) != SR_PAYLOAD
+        || (b[4] | (u32)b[5] << 8) != sr_crc16(p, SR_PAYLOAD))
+        return;
+    hp = p[0x1E] | (u32)p[0x1F] << 8;
+    mp = p[0x20] | (u32)p[0x21] << 8;
+    if (hp > blk[0x22 / 2])
+        hp = blk[0x22 / 2];
+    if (mp > blk[0x24 / 2])
+        mp = blk[0x24 / 2];
+    blk[0x1E / 2] = (u16)hp;
+    blk[0x20 / 2] = (u16)mp;
+}
+#else
+static void soma_native_store(void) {}
+static void soma_native_apply(void) {}
+#endif
+
 /* SaveData_SaveSlotToSram (0x08013620) as every native caller now reaches it (patches.json "save-slot-commit", the
  * native-save commit hook A5 of m1-sram-findings.md 5.1). Outside the kernel's adventure: the vanilla routine,
  * unchanged. In the adventure:
@@ -302,6 +394,10 @@ u32 aria_native_save(s32 slot)
     file = kernel_save_active_file();
     if ((unsigned)slot != COMMITTED_SLOT(file) || (kernel_save_file_state(file) >> 24) != 0)
         return aria_save_slot_raw(slot);
+    /* A visitor (m3-hero-kernel.md 7.3): her record before the commit begins, Soma's block back before the slot. */
+    aria_visitor(VISITOR_RECORD);
+    aria_visitor(VISITOR_HOST);
+    soma_native_store();                            /* or Soma's own record, while he is the hero */
     kernel_save_commit_begin(KERNEL_ENGINE_ARIA);
     r = aria_save_slot_raw(slot);
     if (r == 0)
@@ -316,6 +412,8 @@ void aria_player_init(void *entity)
 {
     unsigned st = aria_game_mode_stage;
 
+    if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK))
+        soma_native_apply();                        /* his HP and MP from his record, before his entity reads them */
     aria_soma_init(entity);
     if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK)) {
         unsigned local = st & ~ARRIVAL_MARK;
@@ -343,10 +441,14 @@ void aria_leave(unsigned target)
      * place in the two-file layout: set_active_file refuses it and the current active file is kept. */
     if (file < KERNEL_SAVE_FILES)
         kernel_save_set_active_file(file);
+    aria_visitor(VISITOR_HOST);                     /* a visitor: Soma's block as he was left (H2) */
     kernel_save_clear_live(KERNEL_ENGINE_ARIA);
     file = kernel_save_active_file();
-    if (aria_save_slot_raw(LIVE_SLOT(file)) == 0)   /* past the A5 hook: a crossing does not save (L2) */
+    if (aria_save_slot_raw(LIVE_SLOT(file)) == 0) { /* past the A5 hook: a crossing does not save (L2) */
+        aria_visitor(VISITOR_RECORD);               /* her record into the live block (m3-hero-kernel.md 7.2) */
+        soma_native_store();                        /* or Soma's own record, while he is the hero */
         kernel_save_mark_live(KERNEL_ENGINE_ARIA);
+    }
     kernel_handover(target);
 }
 
