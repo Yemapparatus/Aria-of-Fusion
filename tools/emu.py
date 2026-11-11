@@ -70,6 +70,11 @@ def heavy_release():
             _HEAVY["fd"] = None
 
 
+# Memory regions dumped at checkpoints: (name, address, length).
+REGIONS = [("ewram", 0x02000000, 0x40000), ("iwram", 0x03000000, 0x8000), ("vram", 0x06000000, 0x18000),
+           ("pal", 0x05000000, 0x400), ("oam", 0x07000000, 0x400)]
+
+
 class RunnerError(RuntimeError):
     pass
 
