@@ -294,6 +294,23 @@ with it. The lead was told so and can say otherwise.
 passage arrivals without the Morph Ball, Soma's health on the station, Samus's damage scale in the castle) stay
 open. The prototypes go on with provisional choices, recorded in the documents that make them.
 
+## Any number of emulator copies (2026-11-11)
+
+Told that the emulator limit had been set to eight for the hero-port stage, on a Reading of the lead's earlier
+permission, and to say if that was wrong, the lead answered:
+
+> You can run as many emulator copies as you want
+
+What this fixes:
+
+- **The rule of one emulator at a time is lifted.** Any number of emulator sessions may run at once on the lead's
+  laptop. This replaces the Readings above that limited the earlier permission to the one-hour push and to a
+  moderate setting.
+
+**Reading:** "as many as you want" is bounded in practice by the machine's 16 processor cores; the local setting is
+`EMU_SLOTS=16`. The 60-second limit on a single emulator session and asking before very long runs such as coverage
+tours are separate rules and still stand.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

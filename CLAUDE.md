@@ -60,9 +60,10 @@ randomized world. Read `README.md` for what exists, `docs/README.md` for where t
 ## Local compute discipline
 
 This runs on the lead's laptop.
-- One heavy job at a time: one build or one emulator run, never in parallel, no sweeps. The emulator drivers
-  enforce it with slot locks; `EMU_SLOTS` in `config.local.env` (default 1) is how many sessions may run at once.
-  Raise it only when the lead allows heavy use of the machine, and put it back afterwards.
+- Emulator sessions may run in parallel: the lead lifted the one-at-a-time rule on 2026-11-11 ("You can run as many
+  emulator copies as you want"). The emulator drivers queue for slots; `EMU_SLOTS` in `config.local.env` is how many
+  run at once (16 on the lead's laptop, its core count; the shipped default is 1, for any other machine).
+  `make test JOBS=10` uses them. No sweeps of long runs all the same.
 - Keep each emulator run to about a minute (`tools/emu.py` kills runner sessions after 60 s). Ask the lead before
   anything longer, such as coverage tours.
 - Every combined-image run uses the runner with `--no-aos`; AoS mode is only for plain or Aria-only images
