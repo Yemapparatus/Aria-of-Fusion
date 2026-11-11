@@ -180,7 +180,7 @@ def crossing(rig, key, src, arrival, name, problems, after_trigger=None):
 def fusion_poke(t, c, base=None):
     """Distinctive Samus state for cycle c, different every cycle, in fields Fusion's save holds. On the MARS base
     also MARS's own progress: major locations and story flags (MiscProgress +8, +0xC) and a minor-location bit."""
-    if base == "mars":
+    if C.base_like(base) == "mars":
         t.write(0x030006B4, 32, 0x00010001 << c)          # MiscProgress major locations
         t.write(0x030006B8, 16, 0x0100 | c)               # MiscProgress story flags
         t.write(0x02037200 + 8 * c, 32, 0x80000001 | (c << 8))   # a minor location collected
@@ -439,7 +439,7 @@ def crossing_progress(check="crossing-progress", base=None):
                 P.append("cycle %d: Samus not placed at the arrival door: %r" % (c, arr["sample"]))
             if arr["sample"]["energy"] != cy["fusion_poked"]["energy"]:
                 P.append("cycle %d: Samus's poked energy not there after the return (%r)" % (c, arr["sample"]))
-            if base == "mars":
+            if C.base_like(base) == "mars":
                 got = {"major": t.read(0x030006B4), "story": t.read(0x030006B8, 16),
                        "minor": t.read(0x02037200 + 8 * c)}
                 cy["mars_progress_after_return"] = {k: "0x%08X" % v for k, v in got.items()}

@@ -179,7 +179,7 @@ def load(path, unit, base_names=None):
         return []
     if base_names is None:
         import fusion_base
-        base_names = fusion_base.names()
+        base_names = fusion_base.data_names()   # a base that is "like" another uses that base's entries
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
     out = []
@@ -287,15 +287,16 @@ def main(argv):
                 print("skip Fusion base %s: %s" % (b, msg))
                 continue
             roms = {"fusion": fusion_base.rom(b, cfg, L), "aria": aria}
+            db = fusion_base.like(b, L)         # whose guards apply; checked against this base's own bytes
             for u in units.discover(L).values():
                 for p in load(u.file("patches.json"), u):
-                    if not applies(p, b) or (p["engine"] == "aria" and b != "vanilla"):
+                    if not applies(p, db) or (p["engine"] == "aria" and b != "vanilla"):
                         continue
-                    g = guard_for(p, b)
+                    g = guard_for(p, db)
                     ok = guard_of(roms[p["engine"]], L.games[p["engine"]]["vanilla_base"], p["at"],
                                   g["len"])["sha1"] == g["sha1"]
                     bad += not ok
-                    print("%-4s %-8s %s" % ("ok" if ok else "BAD", b if p["engine"] == "fusion" else "-", p["what"]))
+                    print("%-4s %-9s %s" % ("ok" if ok else "BAD", b if p["engine"] == "fusion" else "-", p["what"]))
         return 1 if bad else 0
     print(__doc__)
     return 1

@@ -5,15 +5,18 @@
     python3 tools/fusion_base.py check [BASE ...]  # exit 1 unless every named base (default: all) is available
     python3 tools/fusion_base.py write BASE OUT    # write that base's Fusion ROM to OUT (inside build/ only)
 
-"vanilla" is the verified Fusion ROM itself. Every other base is that ROM with a patch applied at build time (today
-MARS's release base patch m4rs.bps, through tools/bps.py). The patch is a local file named by a configuration key
-(config.example.env); it is never committed. It is accepted only if its SHA-1 is the one layout.json records, and the
+"vanilla" is the verified Fusion ROM itself. Every other base is that ROM with a patch applied at build time: MARS's
+release base patch m4rs.bps through tools/bps.py (patch format "bps"), or that patch plus a seed's data written by
+MARS's own per-seed patcher through tools/mars_seed.py (format "mars-patcher"; the seed is a file in seeds/). The
+patch is a local file named by a configuration key (config.example.env); it is never committed. It is accepted only if its SHA-1 is the one layout.json records, and the
 patched ROM only if its size and SHA-1 are the recorded ones, so a different download, a different release or a
 different ROM stops the build with a message instead of building on unknown bytes.
 
 A base has a "family" (vanilla or mars) and build defines (AOF_FUSION_MARS=1 for the mars family) that the hook units
 use to choose code paths; guards and engine symbols per base are data in each unit's patches.json and symbols.txt
-(tools/patchspec.py, tools/units.py). Prints hashes and sizes only, never ROM or patch bytes.
+(tools/patchspec.py, tools/units.py). A base may say "like": another base whose guards and symbols it uses (a seeded
+MARS ROM has the code of the bare MARS base); like() gives that name, and every guard is still checked against the
+base's own bytes. Prints hashes and sizes only, never ROM or patch bytes.
 """
 import hashlib
 import os
@@ -54,6 +57,9 @@ def info(name, L=None):
     rec = dict(bases[name], name=name)
     rec.setdefault("family", VANILLA if name == VANILLA else name)
     rec.setdefault("defines", {})
+    rec.setdefault("like", name)
+    if rec["like"] not in bases:
+        raise BaseError("layout.json: Fusion base %r is like unknown base %r" % (name, rec["like"]))
     if name != VANILLA and not rec.get("patch"):
         raise BaseError("layout.json: Fusion base %r has no patch record" % name)
     return rec
@@ -66,6 +72,16 @@ def defines(name, L=None):
 
 def family(name, L=None):
     return info(name, L)["family"]
+
+
+def like(name, L=None):
+    """The base whose guards (patches.json) and base= symbol lines this base uses: itself unless it says "like"."""
+    return info(name or default(L), L)["like"]
+
+
+def data_names(L=None):
+    """The bases that patches.json and symbols.txt may name: those that are not "like" another base."""
+    return [n for n in names(L) if like(n, L) == n]
 
 
 def patch_path(name, cfg=None, L=None):
@@ -99,17 +115,29 @@ def rom(name=None, cfg=None, L=None):
     if sha != pr["file_sha1"]:
         raise BaseError("Fusion base %r: %s has SHA-1 %s, layout.json expects %s (a different file or release)"
                         % (name, key, sha, pr["file_sha1"]))
-    if pr.get("format", "bps") != "bps":
-        raise BaseError("Fusion base %r: patch format %r is not supported" % (name, pr.get("format")))
+    fmt = pr.get("format", "bps")
     vanilla = verify_roms.verified_rom("fusion", cfg, L)
-    try:
-        out = bps.apply(patch, vanilla)
-    except bps.BpsError as e:
-        raise BaseError("Fusion base %r: %s does not apply: %s" % (name, key, e))
+    if fmt == "bps":
+        try:
+            out = bps.apply(patch, vanilla)
+        except bps.BpsError as e:
+            raise BaseError("Fusion base %r: %s does not apply: %s" % (name, key, e))
+    elif fmt == "mars-patcher":
+        import mars_seed
+        seed = os.path.join(projconfig.ROOT, pr["seed"])
+        out_path = os.path.join(projconfig.BUILD, "mars-seed", name, "fusion.gba")
+        try:
+            out = mars_seed.build(seed, out_path, cfg)
+        except (mars_seed.SeedError, OSError, ValueError) as e:
+            raise BaseError("Fusion base %r: %s" % (name, e))
+    else:
+        raise BaseError("Fusion base %r: patch format %r is not supported" % (name, fmt))
     sha = hashlib.sha1(out).hexdigest()
     if len(out) != int(pr["result_size"]) or sha != pr["result_sha1"]:
         raise BaseError("Fusion base %r: the patched ROM is %d bytes with SHA-1 %s, layout.json expects %d bytes "
-                        "with %s" % (name, len(out), sha, int(pr["result_size"]), pr["result_sha1"]))
+                        "with %s%s" % (name, len(out), sha, int(pr["result_size"]), pr["result_sha1"],
+                                       " (if the seed file was changed on purpose, record the new SHA-1 in "
+                                       "layout.json)" if fmt == "mars-patcher" else ""))
     if len(out) != L.games["fusion"]["size"]:
         raise BaseError("Fusion base %r does not fit Fusion's region" % name)
     return out
@@ -131,8 +159,8 @@ def main(argv):
     if argv[:1] == ["list"] or not argv:
         for n in names(L):
             ok, msg = status(n, L=L)
-            print("%-8s %-8s family %-8s %s" % (n, "ok" if ok else "missing", family(n, L),
-                                               "(default)" if n == default(L) else ""))
+            print("%-10s %-8s family %-8s %s" % (n, "ok" if ok else "missing", family(n, L),
+                                                "(default)" if n == default(L) else ""))
             if not ok:
                 print("         " + msg)
         return 0

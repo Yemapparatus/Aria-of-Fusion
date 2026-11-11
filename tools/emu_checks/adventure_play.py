@@ -88,6 +88,9 @@ A_SUB = 0x02000065
 ARRIVAL_0320 = 0x8003                 # aria/dance-hall-03-20 (links-demo: 03-23 west door ->)
 START, CONTINUE_A, CONTINUE_F = 0x0001, 0x8000 | F.LOCAL_CONTINUE, F.LOCAL_CONTINUE
 SAVE_ROOM = (3, 21)
+# The Fusion base `make demo-mars` builds on (Makefile DEMO_MARS_BASE): MARS with the demo seed, so adventure-mars
+# tests the image the lead plays.
+MARS_DEMO_BASE = "mars-demo"
 WATCH = [("vec", 0x03007FFC, 32), ("f_mode", F.F_MODE, 16), ("a_gs", C.A_GS, 8), ("a_stage", AC.A_STAGE, 8),
          ("a_frame", C.A_FRAME, 32), ("kfront", F.KFRONT_RAM, 32), ("a_menu", C.A_MENU, 8), ("f_sub", FS.SUB1, 16),
          ("f_room", FS.ROOM, 8), ("a_room", C.A_ROOM, 32), ("tok", F.TOKEN, 32), ("f_exit", FS.XING_EXIT, 32)]
@@ -322,10 +325,12 @@ class Heroes:
 
     def __init__(self, base, S):
         self.base, self.S = base, S
-        self.extra = EXTRA_SAVE_STATE.get(base or "vanilla", ())
+        self.extra = EXTRA_SAVE_STATE.get(C.base_like(base), ())
 
     def samus_snapshot(self, t):
-        return FS.snapshot(t, self.extra)
+        # On the MARS family the per-area tank lists of vanilla's save do not exist: MARS's own saved array is in
+        # self.extra (EXTRA_SAVE_STATE), and the vanilla count bytes mean something else there.
+        return FS.snapshot(t, self.extra, vanilla_tanks=C.base_like(self.base) != "mars")
 
     def soma_vs_slot(self, t, chip, f):
         """Soma's save state in RAM against Aria's committed slot of file f: the differing ranges outside the play
@@ -493,9 +498,9 @@ def soft_reset(p, engine, what, P):
 
 def adventure(base=None):
     name = "adventure" + C.base_suffix(base)
-    missing = C.base_missing(base)
-    if missing:
-        return None, {"skipped": missing}
+    na = C.base_unavailable(base)
+    if na:
+        return na
     out = C.out_dir(name)
     S = F.S
     P, res = [], {}
@@ -1016,5 +1021,5 @@ def _m_f_title(img, info, base, fb):
     return "0x08000278: 4 bytes of the %s base restored" % base
 
 
-CHECKS = {"adventure": adventure, "adventure-mars": lambda: adventure("mars"),
+CHECKS = {"adventure": adventure, "adventure-mars": lambda: adventure(MARS_DEMO_BASE),
           "adventure-station": adventure_station}

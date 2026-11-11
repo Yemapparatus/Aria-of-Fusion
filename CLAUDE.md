@@ -71,10 +71,10 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 93 unit tests, rebuild, then 55 emulator checks (~5 min in total; each session is short)
+make test           # 102 unit tests, rebuild, then 56 emulator checks (~5 min in total; each session is short)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the new/continue screen, then Sector 1's west tube room
-make demo-mars      # the same on MARS's base patch (open-world Fusion); `make combined BASE=mars` for variants
+make demo-mars      # the same on MARS's base patch plus the demo seed (base mars-demo); BASE=mars is the bare patch
 make guards         # every patch site's SHA-1 guard against the ROMs
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
 python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
@@ -105,6 +105,12 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   guard per base; `symbols.txt` lines may carry `base=NAME`. The vanilla-based image must stay byte-identical when
   you work on MARS (`make demo` prints its SHA-1). The `mars-*` checks are skipped when the patch file is absent
   and fail when it is the wrong file.
+- A third base, `mars-demo`, is the MARS base plus a seed (`seeds/demo-open.json`) written by MARS's own patcher,
+  which `tools/mars_seed.py` runs in place from the clone named by `MARS_PATCHER` with the Python packages in
+  `.tools/mars-pydeps/` (pinned in `third_party/mars-patcher-pydeps/wheels.json`; `make mars-pydeps` downloads
+  them and must only be run with the lead's approval). It is `"like": "mars"`: it uses that base's guards and
+  symbols, and `patches.json` and `symbols.txt` never name it. If you change a seed file, record the new ROM hash
+  in `layout.json`. Copy nothing from the patcher or its data into the repository.
 - Save points: a statue or station save is a **commit** (the saving engine wraps its own write in
   `kernel_save_commit_begin` and `kernel_save_commit`); death goes to `kernel_restore_entry`, soft reset and any
   route to a native title or file select to `kernel_reset_entry`. A crossing never commits. See
@@ -139,6 +145,7 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 - `src/kernel/`: kernel code shared by both engines (cold boot, hand-over, pending-arrival token, save layer).
 - `src/fusion/`, `src/aria/`: one hook unit per engine (arrival and exit hooks, `symbols.txt`, `patches.json`).
 - `crossings/`: crossing data (arrivals, exits, links).
+- `seeds/`: seed descriptions for the Fusion side (today only the demo's).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
   (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`), the research behind it
   (`m1-sram-findings.md`), the MARS-based variant (`m1-mars-base.md`) and the new/continue screen with save points

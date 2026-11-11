@@ -173,8 +173,9 @@ def mars_arrival():
 ROOM_TUBE, ROOM_20 = 49, 20
 CLIP = (0x0300009C, 0x030000A0)     # gBackgroundsData.pClipDecomp, .clipdataWidth (mf include/structs/bg_clip.h)
 # Room 20's way on (block coordinates; clipdata read from RAM, docs/design/m1-mars-base.md section 9): two columns of
-# bomb blocks (clip value 0x59; missiles and the beam do not break them, a bomb does: measured) at x 7-8, rows 6-7,
-# and behind them a passage one block high (rows 6-7 solid, row 8 open) at x 14-18: Morph Ball and Bombs.
+# Screw Attack blocks (clip value 0x59; missiles and the beam do not break them, bombs only reveal them, a spin jump
+# with Screw Attack breaks them: docs/design/m1-mars-base.md 19.3; the names below date from when they were taken for
+# bomb blocks) at x 7-8, rows 6-7, and behind them a passage one block high (rows 6-7 solid, row 8 open) at x 14-18.
 BOMB_BLOCKS = [(7, 6), (8, 6), (7, 7), (8, 7)]
 BOMB_BLOCK = 0x59
 MORPH_PASSAGE = [(x, y) for x in range(14, 19) for y in (6, 7)]
@@ -202,9 +203,9 @@ def mars_station():
     Pins what was measured (it fails when it changes, so a new base or start state is noticed):
       open:   the tube room's hatch d105 (security level 0, which MARS's default start has: bit 0) into room 20, and
               back through d106; the tube (the crossing, mars-arrival / mars-roundtrip);
-      closed: room 20's way on to rooms 0 and 17 (bomb blocks, then a morph-ball passage): with the defaults
-              (no Morph Ball, no Bombs) a scripted run of running jumps for 300 frames gets no further than the
-              bomb blocks.
+      closed: room 20's way on to rooms 0 and 17 (Screw Attack blocks, then a morph-ball passage): with the defaults
+              (no Screw Attack, no Morph Ball) a scripted run of running jumps for 300 frames gets no further than the
+              blocks.
     Mutation check:mars-station-no-security pokes the security bits to 0 at the arrival: the hatch must stay shut."""
     s = skipped()
     if s:
@@ -241,7 +242,7 @@ def mars_station():
             res["way_on_closed_with_the_defaults"] = far < BOMB_BLOCKS[0][0] * 64 and \
                 all(clip(r, x, y) == BOMB_BLOCK for x, y in BOMB_BLOCKS)
             if not res["way_on_closed_with_the_defaults"]:
-                problems.append("room 20's way on is not as pinned (bomb blocks %r, furthest x %d): the defaults "
+                problems.append("room 20's way on is not as pinned (the blocks %r, furthest x %d): the defaults "
                                 "changed; update docs/design/m1-mars-base.md section 9" % (res["room_20_clip"], far))
             back = walk_shooting(r, "LEFT", 1, ROOM_TUBE, 900)
             res["room_20_to_tube_room_frame"] = back

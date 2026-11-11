@@ -6,11 +6,18 @@ edge and back), saved progress on both sides and the save-chip proofs all hold, 
 vanilla-based image passes. The vanilla-based image is byte-identical to what it was (`make demo`: SHA-1
 `0a3bcf9f90bbd1a6b9a4b486013200bdd582354a`, unchanged).
 
-**What does not hold:** with the base patch's own defaults (no per-seed data), the station is not open from the tube
-room. Samus reaches one further room (room 20) and back; the way on is closed by bomb blocks and a morph-ball passage,
-and MARS's default start has neither Morph Ball nor Bombs. The goal "walk on into two further rooms" is **not met**
-(section 9). MARS's openness comes from its seed data (starting items and location, shuffled items), which needs the
-per-seed patcher (section 11).
+**Update, 2026-11-11 (later the same day; section 19 is the record):** the lead approved the per-seed patcher's
+Python packages, the patcher now runs here, and `make demo-mars` builds on a **seeded** base (`mars-demo`: MARS's base
+patch plus the demo seed `seeds/demo-open.json`). With that seed's starting kit Samus walks from the tube room through
+room 20 into Sector 1's main hall (`mars-open`). Two things in this document were wrong and are corrected in section
+19: the blocks in room 20 are **Screw Attack blocks**, not bomb blocks, and the way from the cave back up into the
+tunnel was not found, so that route looks one-way.
+
+**What does not hold on the bare base** (no per-seed data): the station is not open from the tube room. Samus reaches
+one further room (room 20) and back; the way on is closed by Screw Attack blocks and a morph-ball passage, and MARS's
+default start has neither. The goal "walk on into two further rooms" is **not met** on the bare base (section 9).
+MARS's openness comes from its seed data (starting items and location, shuffled items), which needs the per-seed
+patcher (sections 11 and 19).
 
 All addresses are **vanilla** Fusion (USA, `AMTE`) addresses unless marked **MARS address** (valid in the MARS-patched
 Fusion only). Claims are tagged **VERIFIED** (measured or read in this session; the method is named), **INFERRED** or
@@ -266,14 +273,15 @@ VERIFIED (emulator, `mars-station` and scratch runs; clip values read from RAM, 
 
 - **Open:** the tube room's right-hand hatch (door 105; a blue hatch, level 0, which MARS's default security bit
   mask 0b00001 opens) into **room 20**, and back through door 106 into the tube room. The tube itself is the crossing.
-- **Closed:** everything beyond room 20. Room 20 is a cave: two columns of bomb blocks (clip value 0x59, x 7-8,
-  rows 6-7) right behind the entrance, then a passage one block high (x 14-18) that needs the Morph Ball; the lower
-  exit (door 43 to room 17) lies behind the same passage. The beam and missiles do not break the blocks (missiles
-  poked: VERIFIED); a bomb or a power bomb does. Running jumps for 300 frames get no further than block x 6.
-- **Not reached tonight:** a scripted run with Morph Ball and Bombs poked into gEquipment broke the blocks (they read
-  0x800A afterwards) but the ball still could not roll into them for 150 frames; with those four clip values poked to
-  0 it rolled through. Why destroyed blocks stay solid to the ball here was not found. So no walk into rooms 0, 3 or
-  17 was made, with or without items. **The goal "two further rooms" is not met.**
+- **Closed:** everything beyond room 20. Room 20 is a cave: two columns of blocks (clip value 0x59, x 7-8,
+  rows 6-7) right behind the entrance, then a passage one block high (x 14-18) that needs the Morph Ball; both exits
+  lie behind the same passage. The beam and missiles do not break the blocks (missiles poked: VERIFIED). Running
+  jumps for 300 frames get no further than block x 6.
+- **Corrected on 2026-11-11 (section 19):** this section first called them bomb blocks and said a bomb breaks them.
+  They are **Screw Attack blocks**: a bomb and a power bomb only reveal them (the "0x800A afterwards" seen that night
+  was the revealed block, still solid, which is why the ball could not pass), and a spin jump with Screw Attack
+  breaks them (VERIFIED, screenshots and `mars-open`). On the bare base no walk into rooms 0 or 17 is possible.
+  **The goal "two further rooms" is not met on the bare base.**
 - **For comparison:** the vanilla-based image also reaches room 20 and no further from the tube room (`fusion-
   unlisted-doors`, `crossing-progress`). With the base patch alone, the tube room's surroundings are closed by items,
   not by story. What makes MARS open is its seed data: starting items, starting location and item placement (section
@@ -309,9 +317,9 @@ Everything that makes MARS a randomizer rather than a nonlinear base: starting i
 same format as gEquipment), starting location (`StartingLocationPointer`), major and minor item placement, tank
 amounts, security levels behind hints, elevator and sector-shortcut shuffles, room names, title text, credits. All
 are data the patcher writes at fixed MARS addresses (`main.s` reserved pointers at 0x087FF000). INFERRED (reading).
-For this project the starting items matter first: with Morph Ball and Bombs (or any seed that gives them), room 20
-opens towards Sector 1's hub. Our build could write a few of those data words itself (it would be seed data in our
-own files); that is a decision for the lead, not taken here.
+For this project the starting items matter first. The lead chose the patcher over seed data written by our build
+(2026-11-11, `00-lead-directives.md`); section 19 records the patcher running here and what the demo seed needs:
+not Morph Ball and Bombs, as first written here, but Screw Attack, Morph Ball and Space Jump.
 
 ## 12. Measured crossing times: vanilla-based and MARS-based images
 
@@ -425,3 +433,109 @@ What MARS still does differently (not changed; small and recorded):
 - Nothing else of MARS writes the chip (section 5.4, unchanged).
 
 Section 14 items 2 and 3 are superseded: game over goes to the checkpoint; station saves are checkpoints and were run.
+
+## 19. The seeded base: MARS's patcher runs, and the demo's station opens (2026-11-11)
+
+Done by the orchestrator in an ordinary session, after the lead approved the patcher's Python packages
+(`00-lead-directives.md`, "The MARS patcher's Python packages approved"). Emulator only, as everything else here.
+
+### 19.1 What exists
+
+- **The packages.** Six wheels, pinned by file name, size and SHA-256 in
+  `third_party/mars-patcher-pydeps/wheels.json` (jsonschema 4.26.0, frozendict 2.5.1, attrs 26.1.0, referencing
+  0.37.0, rpds-py 2026.9.1, jsonschema-specifications 2025.9.1; 592,697 bytes together; for CPython 3.12 on x86-64
+  Linux). `make mars-pydeps` (`tools/pydeps.py install`) downloads exactly those files from PyPI into
+  `.tools/mars-pydeps/` (git-ignored), refusing any file whose size or SHA-256 differs; it resolves no dependencies,
+  so nothing unpinned is ever fetched. VERIFIED (installed here; the machine had no pip, which is why the tool
+  exists).
+- **The patcher runs in place.** `tools/mars_seed.py` starts MARS's patcher (the clone at `ref/mars-patcher-py`,
+  commit 3a250c8; config key `MARS_PATCHER`) in a child Python with `-I -B`, with only the package folder and the
+  patcher's `src` on its path, and points its base-patch lookup at the same local `m4rs.bps` the `mars` base uses
+  (the clone does not carry it). A seeded ROM takes about 0.7 s and is byte-identical on every run. Nothing is
+  written inside the clone (`git status` there is clean). VERIFIED.
+- **Seed files are ours.** `seeds/demo-open.json` is a short description (placement "vanilla", starting items, seed
+  hash); the tool builds MARS's patch data from it and from the patcher's own location list, read at build time.
+  None of the patcher's data is copied into this repository.
+- **A third Fusion base, `mars-demo`** (`layout.json` "fusion_bases"): family `mars`, patch format `mars-patcher`,
+  the seed file, and the SHA-1 of the seeded ROM. It says `"like": "mars"`: it uses the `mars` base's guards and
+  `base=` symbol lines, because the patcher changes seed data and not the code our patches touch; every guard is
+  still checked against the seeded ROM's own bytes (`make guards`: all ok on vanilla, mars and mars-demo). The
+  seeded ROM differs from the bare MARS ROM in a few thousand bytes of data. VERIFIED.
+- **`make demo-mars` builds on `mars-demo`** (`DEMO_MARS_BASE`), and `adventure-mars` and the new `mars-open` test
+  exactly that image. The bare `mars` base and all its `mars-*` checks are unchanged.
+
+### 19.2 The schema takes 23 of the patcher's 24 major locations
+
+The patcher's own location list has 24 major sources; its schema requires exactly 23. A source left out keeps the
+base patch's default (the patcher skips it: read in `mf/item_patcher.py`). The demo seed leaves out
+`AUXILIARY_POWER`, the last one, which holds an infant Metroid; `required_metroid_count` is 0. Which one real seeds
+leave out was not found. ASSUMED harmless for the demo.
+
+### 19.3 What room 20 really needs (VERIFIED, scratch runs with the tracer, clip map read from RAM)
+
+Room 20 is 34 by 34 blocks. From the tube room's hatch (left, rows 5-8):
+
+1. **Four Screw Attack blocks** at blocks (7..8, 6..7). A bomb or a power bomb reveals them and leaves them solid;
+   a spin jump with Screw Attack breaks them.
+2. **A tunnel one block high** (row 8, x 14-18): Morph Ball.
+3. The tunnel ends over a **pit**: there is no floor right of x 17 at that height. The ball drops about ten rows
+   onto a platform over lava (row 18).
+4. **The upper exit, door 42** (top right, rows 5-8) leads to room 0, Sector 1's main hall. From the platform it
+   is a climb of ten rows up a shaft: Space Jump (`mars-open` does this).
+5. **The lower exit, door 43** (bottom right, rows 27-30) leads to room 17 and lies below the lava's surface. Not
+   tried.
+
+So the tube room is reached, in the original game's design, only by a late-game Samus: Fusion puts its sector
+shortcuts behind Screw Attack. Starting kits tried, in order: Morph Ball, Bombs, Missiles, Charge Beam, Hi-Jump
+(stopped at the blocks); plus Power Bombs (blocks revealed, not broken); plus Screw Attack (through the blocks and the
+tunnel, then stuck at the bottom of the cave); every ability (out through door 42).
+
+### 19.4 The way back was not found
+
+From the cave to the tube room Samus must enter the tunnel from its right-hand mouth, which is one block high with
+a five-row drop under it. Tried and failed, all scripted: a jump straight up the shaft with a morph in mid-air
+(morphing stops the rise; the ball's own jump tops out about 38 units below the mouth); flying in level with Space
+Jump from the right (the spinning Samus is stopped two blocks short by the overhang at row 6, and a ball released
+there falls below the mouth before it gets under cover). INFERRED from those runs and the clip map: this route is
+one-way, tube room to station, unless a technique not tried here does it. **In the demo, a Samus who has dropped into
+the cave cannot walk back to the castle.** She can still die or use Continue to return to the last save.
+
+Sector 1's save room (room 19) is eleven doors from room 20 by the door table (20, 17, 8, 45, 13, 12, 16, 36, 18,
+28, 21, 19); it was not walked. All 54 rooms of Sector 1 but one are connected to room 20 by doors. VERIFIED (door
+table read with `tools/fusion_doors.py`); whether each door is passable was not checked.
+
+### 19.5 The demo seed
+
+`seeds/demo-open.json`: every item where the original game has it; Samus starts with **every ability**, every
+security level and every map, 99 energy, 10 missiles, 10 power bombs. It is a walkabout kit, not a randomizer
+seed: it exists so the station side of the demo is not one room deep. Change the list and `make demo-mars` tells
+you the new ROM hash to record in `layout.json`.
+
+### 19.6 Checks
+
+- **`mars-open`** (new, about 12 s, the `make demo-mars` image): the screen, New, the kit read from RAM, then the
+  walk of 19.3 into room 0 with the hero's position asserted at each stage. Deliberate breakage
+  `AOF_TEST_MUTATE=check:mars-open-no-screw` (Screw Attack bit cleared after New): FAIL, "stopped at x 417".
+  VERIFIED both ways.
+- **`adventure-mars`** now runs on the seeded demo image. It needed one honest change: on the MARS family the
+  comparison of Samus's save state no longer includes vanilla's per-area tank lists, which MARS replaces with its
+  own saved array (already compared as its own region). With the seed's data the vanilla count bytes are non-zero
+  and pointed the comparison at memory MARS does not save. The vanilla check is unchanged.
+- **Skips:** both checks SKIP when the base patch, the patcher clone or the packages are absent, and FAIL when all
+  are present but the seeded ROM is not the recorded one.
+- Unit tests: `tools/tests/test_mars_seed.py` (seed files, the patch data built from a synthetic location list, the
+  package pins, unsafe archive members, the "like" rule).
+
+### 19.7 Open, for the lead
+
+- **How a tube should work as a crossing.** As the original rooms stand, the lead's own example (walk from Sector 1
+  through a side tube into the Dance Hall) needs Screw Attack and a way up into the tunnel that was not found.
+  Options: (a) edit room 20 through the seed's level edits, which MARS's patcher supports (remove the four blocks,
+  open the tunnel, bridge the pit), so the tube is an ordinary two-way door; (b) keep the rooms and let the
+  randomizer's logic treat tube rooms as late-game, one-way places; (c) put the demo's crossing on a different
+  Fusion exit. Room edits "as far as necessary" are approved; which rooms and how is not decided.
+- **The demo kit.** Every ability is the bluntest way to open the station. A smaller kit works only together with
+  option (a).
+- Not run: the lower exit through the lava, the walk to a Fusion save station, MARS's warp to start on the seeded
+  base, a real randomized seed.
+

@@ -198,6 +198,24 @@ short kernel screen, never through either game's own title or file select. Which
 **Reading:** the choice of builder and verifier agents is for this piece. Day-to-day work stays ordinary
 single-agent sessions unless the lead says otherwise.
 
+## The MARS patcher's Python packages approved (2026-11-11)
+
+Told that the station is closed on both demos because MARS's per-seed patcher cannot run without two Python
+packages, `jsonschema` and `frozendict`, which pull in four more (`attrs`, `referencing`, `rpds-py`,
+`jsonschema-specifications`), all six to go into a git-ignored folder in the project, and that the alternative was
+for our build to write a few MARS starting items itself, the lead chose:
+
+> Approve the packages
+
+What this fixes:
+
+- **Those six packages may be downloaded** from PyPI into the project's git-ignored tools folder, to run MARS's
+  patcher. They are pinned by file and SHA-256 in `third_party/mars-patcher-pydeps/wheels.json` and fetched only by
+  `make mars-pydeps`. This answers that part of question Q2 of the architecture. Nothing else on Q2's list is
+  approved by it.
+- **The Fusion side gets its per-seed data from MARS's own patcher**, as the architecture intended, not from seed
+  data written by our build.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

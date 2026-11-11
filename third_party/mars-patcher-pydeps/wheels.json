@@ -1,0 +1,13 @@
+{
+  "comment": "The Python packages MARS's per-seed patcher (mars-patcher) needs, pinned by wheel file and SHA-256. None of them is included in this repository or in any image: tools/pydeps.py downloads exactly these files from PyPI into .tools/mars-pydeps/ (git-ignored) when the lead runs `make mars-pydeps`. Approved by the lead on 2026-11-11 (docs/design/00-lead-directives.md). The wheels are for CPython 3.12 on x86-64 Linux (rpds-py is a compiled wheel); another platform needs its own rpds-py file here. typing-extensions, which mars-patcher and referencing also name, must already be installed (it ships with most Python installations).",
+  "target": ".tools/mars-pydeps",
+  "python": "cp312, manylinux x86_64",
+  "wheels": [
+    {"name": "jsonschema", "version": "4.26.0", "licence": "MIT", "file": "jsonschema-4.26.0-py3-none-any.whl", "size": 90630, "sha256": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"},
+    {"name": "frozendict", "version": "2.5.1", "licence": "LGPL-3.0-only", "file": "frozendict-2.5.1-py3-none-any.whl", "size": 18055, "sha256": "b6e602e286b912beca1e12615f50eda6c74646b440c8cfde34221adee6c98c5e"},
+    {"name": "attrs", "version": "26.1.0", "licence": "MIT", "file": "attrs-26.1.0-py3-none-any.whl", "size": 67548, "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"},
+    {"name": "referencing", "version": "0.37.0", "licence": "MIT", "file": "referencing-0.37.0-py3-none-any.whl", "size": 26766, "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"},
+    {"name": "rpds-py", "version": "2026.9.1", "licence": "MIT", "file": "rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", "size": 371261, "sha256": "addeda51556dac7c1a2f14cda62db8b621cd12afba3091d03a96c72932387eab"},
+    {"name": "jsonschema-specifications", "version": "2025.9.1", "licence": "MIT", "file": "jsonschema_specifications-2025.9.1-py3-none-any.whl", "size": 18437, "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"}
+  ]
+}

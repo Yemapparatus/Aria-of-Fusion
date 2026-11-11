@@ -81,6 +81,23 @@ def main():
                                                        "missing" if not (mp and os.path.isfile(mp)) else msg))
         print("%-22s %-8s %s" % ("", "", "without it: make demo-mars stops, the mars-* checks are skipped"))
 
+    # Optional: MARS's per-seed patcher and its Python packages (only the seeded Fusion base "mars-demo" needs them).
+    import mars_seed
+    import pydeps
+    try:
+        row("MARS_PATCHER", "ok", os.path.relpath(mars_seed.patcher_dir(cfg), projconfig.ROOT))
+    except mars_seed.SeedError as e:
+        row("MARS_PATCHER", "optional", str(e))
+    if pydeps.installed():
+        row("mars-pydeps", "ok", "%s (the pinned wheels of third_party/mars-patcher-pydeps/wheels.json)"
+            % os.path.relpath(pydeps.target(), projconfig.ROOT))
+    else:
+        row("mars-pydeps", "optional", "not installed; with the lead's approval: make mars-pydeps")
+    ok, msg = fusion_base.status("mars-demo", cfg)
+    row("base mars-demo", "ok" if ok else "optional",
+        "the seeded MARS ROM builds and matches layout.json (make demo-mars, adventure-mars, mars-open)" if ok
+        else "not available here: make demo-mars stops, adventure-mars and mars-open are skipped")
+
     for key, args in (("ARMIPS", []), ("NODE", ["--version"])):
         p = projconfig.path(cfg, key)
         if p and os.access(p, os.X_OK):

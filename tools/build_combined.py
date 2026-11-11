@@ -3,7 +3,7 @@
 
     python3 tools/build_combined.py [--units all|none|fusion|aria|fusion,aria] [--out-dir build/<variant>]
                                     [--cold-boot-arrival ID] [--test-hooks NAME[,NAME]] [--define NAME=VALUE]...
-                                    [--no-save-layer] [--fusion-base vanilla|mars]
+                                    [--no-save-layer] [--fusion-base vanilla|mars|mars-demo]
                                     [--start-arrival ID] [--boot-selector] [--links FILE]
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
@@ -138,6 +138,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     try:
         roms = {"fusion": fbase.rom(base, cfg, L), "aria": verify_roms.verified_rom("aria", cfg, L)}
         base_defs = fbase.defines(base, L)
+        data_base = fbase.like(base, L)     # the base whose guards and symbols apply (itself, or its "like")
     except fbase.BaseError as e:
         raise BuildError(str(e))
     rel_path = os.path.join(projconfig.BUILD, "aria", "aria-relocated.bin")
@@ -220,7 +221,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             extra_src.append(os.path.join(gen, "crossings_%s.s" % u.engine))
         try:
             b = unitlib.build(u, ubase, limit, cfg, L, all_defs, incs, extra_src,
-                              kernel_exports if name != "kernel" else {}, os.path.join(udir, name), base)
+                              kernel_exports if name != "kernel" else {}, os.path.join(udir, name), data_base)
         except unitlib.UnitError as e:
             raise BuildError(str(e))
         b["base"] = ubase
@@ -261,7 +262,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                         raise patchspec.PatchError("unit %s: symbol %s has two values" % (uname, kk))
                     syms[kk] = v
             return patchspec.Context(cfg, syms, os.path.join(udir, uname, "patches"))
-        report = patchspec.apply(pats, roms, L, img, ctx_for, base)
+        report = patchspec.apply(pats, roms, L, img, ctx_for, data_base)
     except patchspec.PatchError as e:
         raise BuildError(str(e))
 
@@ -297,7 +298,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "limitations": (LIMITATIONS + (LIMITATIONS_ARRIVAL if boot == "arrival" else "")) if save_layer
             else LIMITATIONS_NO_SAVE}
     if base != fbase.VANILLA:
-        info["fusion_base"] = {"name": base, "family": fbase.family(base, L),
+        info["fusion_base"] = {"name": base, "family": fbase.family(base, L), "like": data_base,
                                "rom_sha1": hashlib.sha1(roms["fusion"]).hexdigest()}
     with open(os.path.join(out_dir, "combined.json"), "w") as f:
         json.dump(info, f, indent=1)

@@ -93,8 +93,11 @@ LIVE_COPY_FIELDS = [("magic", 0x00, 16), ("gGameCompletion", 0x18, 4), ("byte_03
                     ("sprite globals", 0xD8, 12), ("end marker", 0xF0, 8), ("world data", 0x300, 0xF00)]
 
 
-def world_regions(t):
-    """(name, address, length) of the never-reform blocks and collected tanks the save holds, from the counts."""
+def world_regions(t, vanilla_tanks=True):
+    """(name, address, length) of the never-reform blocks and collected tanks the save holds, from the counts.
+    vanilla_tanks=False leaves the per-area tank lists out: MARS replaces them with one bit array of every minor
+    location (its TanksCollected, saved whole; pass that as an extra region), and the vanilla count bytes and list
+    addresses then mean something else."""
     out = []
     for a in range(8):
         n = t.read(NEVER_REFORM_COUNT + a, 8) * 3
@@ -102,7 +105,7 @@ def world_regions(t):
         slot = a if a == 0 else a + 1
         if n:
             out.append(("gNeverReformBlocks[%d]" % a, 0x02036000 + (slot << 9), n))
-        n = t.read(NEVER_REFORM_COUNT + 8 + a, 8) * 4
+        n = t.read(NEVER_REFORM_COUNT + 8 + a, 8) * 4 if vanilla_tanks else 0
         if n:
             out.append(("gCollectedTanks[%d]" % a, 0x02037200 + (slot << 8), n))
     return out
@@ -121,9 +124,10 @@ def read_region(t, addr, n):
     return bytes(t.read(addr + i, 8) for i in range(n))
 
 
-def snapshot(t, extra=()):
-    """extra: more (name, address, length) regions, e.g. the MARS base's own saved state (mars_base.MARS_SAVE_STATE)."""
-    regs = SAVE_STATE + list(extra) + world_regions(t)
+def snapshot(t, extra=(), vanilla_tanks=True):
+    """extra: more (name, address, length) regions, e.g. the MARS base's own saved state (mars_base.MARS_SAVE_STATE).
+    vanilla_tanks: see world_regions()."""
+    regs = SAVE_STATE + list(extra) + world_regions(t, vanilla_tanks)
     return {"%s@0x%08X" % (nm, a): read_region(t, a, n).hex() for nm, a, n in regs}
 
 

@@ -45,18 +45,22 @@ What works today (all verified by running `make test` on the lead's machine, abo
 - `make demo` builds `build/demo/aria-of-fusion-demo.gba`. In the demo, room 03-23's left door leads beside the
   Dance Hall save room, so a statue is a few steps away (`crossings/links-demo.json`). How to play it and what to
   expect: the top of `docs/design/m1-crossing-prototype.md`.
-- **A variant on open-world Fusion (MARS).** `make demo-mars` builds the same image on MARS's 0.14.1 base patch,
-  read at build time from a local download (`MARS_BASE_PATCH`; never committed) and checked by hash. See
+- **A variant on open-world Fusion (MARS), with the station open.** `make demo-mars` builds the same image on
+  MARS's 0.14.1 base patch plus a demo seed (`seeds/demo-open.json`) written by MARS's own per-seed patcher: every
+  item where the original game has it, and Samus starting with every ability, so she can walk from the tube room
+  into Sector 1's main hall. The base patch and the patcher are local, never committed, and checked by hash. See
   `docs/design/m1-mars-base.md`.
 - 55 emulator checks, the important ones proven by mutation to fail on a broken image, and a "poisoned" Aria-only
   gate image that follows an 11-room scripted route frame for frame like vanilla Aria.
 
 What does **not** exist yet:
 
-- **The station is not open, on either base, and no Fusion save station can be reached in the demo.** On unmodified
-  Fusion the story locks the station. On MARS, the base patch's default start has no Morph Ball or Bombs, which the
-  way on from the tube room needs; opening it takes per-seed data, which the build cannot write yet (the MARS
-  patcher's dependencies are not approved for download). So in the demo every save is a castle statue save.
+- **The tube is a one-way, late-game place on the Fusion side.** The original game puts its sector shortcuts
+  behind Screw Attack blocks, a morph-ball tunnel and a drop into a cave. The MARS demo's kit gets Samus through
+  into the station, but no way back up into the tunnel was found, so a Samus who has gone in cannot walk back to
+  the castle (dying or Continue still returns to the last save). On unmodified Fusion (`make demo`) the station
+  stays locked by the story. No Fusion save station has been walked to; in practice every save in the demos is a
+  castle statue save. Making a tube an ordinary two-way door needs room edits that are not designed yet.
 - **A save file of the original Aria of Sorrow is destroyed** by the combined image (its place on the chip belongs
   to Fusion now), and the screen does not warn about it. An original Fusion save keeps files A and B. Do not use a
   save file you care about.
@@ -87,8 +91,9 @@ castle, Samus on the station) and on to Samus in the castle, Soma on the station
 - **Python 3** (standard library only; 3.12 is what has been run).
 - **The Arm GNU toolchain** (`arm-none-eabi-*`), by default in `.tools/arm-gnu-toolchain-14.3.rel1/bin` (14.3.rel1 is
   what has been run).
-- **Optionally, MARS's 0.14.1 base patch** (`m4rs.bps`, from the MARS release archive) for the open-world Fusion
-  variant; set `MARS_BASE_PATCH` to it. Everything else works without it.
+- **Optionally, for the open-world Fusion variant:** MARS's 0.14.1 base patch (`m4rs.bps`, from the MARS release
+  archive; `MARS_BASE_PATCH`), a clone of MARS's patcher (`MARS_PATCHER`) and its Python packages
+  (`make mars-pydeps`). Everything else works without them.
 - **A headless mGBA runner** (`aos-runner` 1.1.0, from the lead's diamondsoul project) for `make test`.
 - **A host C compiler and the libmgba SDK beside the runner** for the save-chip tracer that some checks use
   (`tools/sram_trace.c`, built into `build/` on first use).
@@ -121,12 +126,13 @@ the repository root. Details: `tools/README.md`.
 | `make aria-reloc` | Relocates Aria by `ARIA_DELTA`; writes `build/aria/aria-relocated.bin` and the poisoned gate image `build/aria/aria-reloc-gate.gba`. |
 | `make combined` (default) | `aria-reloc`, then builds the kernel and the hook units, applies their guarded patches and writes `build/combined.gba` and `build/combined.json`. Variables `UNITS`, `OUT`, `ARRIVAL` and `TESTHOOKS` build variants (see the `Makefile`). |
 | `make demo` | Writes `build/demo/aria-of-fusion-demo.gba`: the combined image with the demo's links (`crossings/links-demo.json`); it powers on to the new/continue screen, and New starts in Sector 1's west tube room. |
-| `make demo-mars` | The same on MARS's base patch: `build/demo/aria-of-fusion-demo-mars.gba`. Needs the local MARS patch (`MARS_BASE_PATCH`). `make combined BASE=mars` builds any variant on it. |
+| `make demo-mars` | The same on MARS's base patch plus the demo seed: `build/demo/aria-of-fusion-demo-mars.gba`. Needs the local MARS patch (`MARS_BASE_PATCH`), the patcher clone (`MARS_PATCHER`) and its Python packages. `make combined BASE=mars` (bare base patch) or `BASE=mars-demo` builds any variant. |
+| `make mars-pydeps` | Downloads the six pinned Python packages MARS's patcher needs into `.tools/mars-pydeps/` (`third_party/mars-patcher-pydeps/wheels.json`). Run it only with the lead's approval. |
 | `make crossings` | Validates `crossings/` and prints the arrival ids and links. |
 | `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
-| `make test-unit` | 93 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
-| `make test-emu` | Rebuilds `combined`, then runs the 55 emulator checks found in `tools/emu_checks/` (the seven `mars-*` checks are skipped if the MARS patch is absent) (`CHECKS="name ..."` runs some). |
+| `make test-unit` | 102 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
+| `make test-emu` | Rebuilds `combined`, then runs the 56 emulator checks found in `tools/emu_checks/` (the checks on a MARS base are skipped if the MARS patch, the patcher or its packages are absent) (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 
 Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla Aria address into the combined image;
@@ -143,6 +149,8 @@ Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla A
 | `src/kernel/` | Kernel code shared by both engines: cold boot, the new/continue screen with its own font, the hand-over, the pending-arrival token, the save layer (save-chip sharing, the directory, save points). |
 | `src/fusion/`, `src/aria/` | One hook unit per engine: arriving in a room and leaving through a listed exit. Each has `symbols.txt` (engine names by vanilla address) and `patches.json` (guarded patch sites). |
 | `crossings/` | Crossing data: each engine's arrivals and exits, and the links between them. |
+| `seeds/` | Seed descriptions for the Fusion side, in this project's own short form; `tools/mars_seed.py` turns one into the data MARS's patcher takes. Today only the demo's. |
+| `third_party/` | fusecv's relink list (included by permission) and the pins of the Python packages MARS's patcher needs (the packages themselves are not included). |
 | `tools/` | Build, layout, ROM check, relocation and emulator-test tools (see `tools/README.md`). |
 | `tools/tests/` | Unit tests. |
 | `tools/romfacts.py`, `tools/spikes/` | Experiment scripts from the research and feasibility studies. Not part of the build. |

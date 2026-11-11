@@ -1,0 +1,19 @@
+{
+  "comment": "The MARS demo's seed (make demo-mars; Fusion base 'mars-demo' in layout.json). Our own description: tools/mars_seed.py turns it into the patch data MARS's patcher takes. It is not a randomized seed: every item stays where the original game has it, and Samus starts with enough to leave the rooms around Sector 1's west tube and to open every security hatch, so the station can be walked. Change 'starting_items' freely; `make demo-mars` then prints the new Fusion ROM hash to record in layout.json.",
+  "name": "demo-open",
+  "seed_hash": "AOFDEMO1",
+  "placement": "vanilla",
+  "omit_major_sources": ["AUXILIARY_POWER"],
+  "omit_comment": "MARS's patcher lists 24 major locations but its schema takes exactly 23; the one left out keeps the base patch's default. AUXILIARY_POWER is the last in its list. ASSUMED harmless: it holds an infant Metroid, and required_metroid_count is 0.",
+  "required_metroid_count": 0,
+  "mars": {
+    "starting_items": {
+      "energy": 99,
+      "missiles": 10,
+      "power_bombs": 10,
+      "abilities": ["MISSILES", "MORPH_BALL", "CHARGE_BEAM", "BOMBS", "HI_JUMP", "SPEED_BOOSTER", "SUPER_MISSILES", "VARIA_SUIT", "ICE_MISSILES", "WIDE_BEAM", "POWER_BOMBS", "SPACE_JUMP", "PLASMA_BEAM", "GRAVITY_SUIT", "DIFFUSION_MISSILES", "WAVE_BEAM", "SCREW_ATTACK", "ICE_BEAM"],
+      "security_levels": [0, 1, 2, 3, 4],
+      "downloaded_maps": [0, 1, 2, 3, 4, 5, 6]
+    }
+  }
+}

@@ -1283,8 +1283,9 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 1. **Scope of fusecv's approval.** *Answered by the lead on 2026-11-11:* the list is fine to commit to this
    repository, credited to fusecv. It is now in `third_party/fusecv-relink/`. See `00-lead-directives.md`. The
    passages of this document that said otherwise were corrected the same day.
-2. **Downloads beyond the approved set.** Python `jsonschema` and `frozendict` to run mars-patcher locally (needed for
-   seeded builds at M3); Pyodide for SP-10; Node packages for the generator and web UI; Randovania's Fusion logic
+2. **Downloads beyond the approved set.** *Partly answered by the lead on 2026-11-11:* the Python packages
+   mars-patcher needs (`jsonschema`, `frozendict` and the four they pull in) are approved and installed, pinned in
+   `third_party/mars-patcher-pydeps/wheels.json`. Still open: Pyodide for SP-10; Node packages for the generator and web UI; Randovania's Fusion logic
    database; the project's own copies of armips and the mGBA runner (AD-18, AD-23, AD-44).
 3. **Room-edit budget for Fusion boundary ends.** *Answered by the lead on 2026-11-11:* yes, as far as necessary
    (AD-37). Still open: are mixed elevator links welcome (AD-38)?

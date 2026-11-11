@@ -131,7 +131,7 @@ def _restore_base_bytes(img, base, fb, at, n):
 @mutation("mars-exitpos", "MARS images: put MARS's own bytes back at 0x08064E38 (patch fusion-mars-exit-pos undone): "
           "an arrival is placed by MARS's SetSamusExitPos at its StartingLocation")
 def _m_exitpos(img, info, base, fb):
-    if base != "mars":
+    if fb.like(base) != "mars":
         return "not applied (base %s)" % base
     _restore_base_bytes(img, base, fb, 0x08064E38, 8)
     return "0x08064E38: 8 bytes of the MARS base restored"
@@ -141,7 +141,7 @@ def _m_exitpos(img, info, base, fb):
           "sent to 0x0807FB48 instead, the routine the vanilla exit uses, which MARS reuses for the opposite copy: "
           "the live copy is never written to the chip")
 def _m_backup(img, info, base, fb):
-    if base != "mars":
+    if fb.like(base) != "mars":
         return "not applied (base %s)" % base
     u = info["units"]["fusion"]
     lo = int(u["base"], 16) - 0x08000000
@@ -264,6 +264,15 @@ def base_opts(base):
     return {} if base in (None, "vanilla") else {"fusion_base": base}
 
 
+def base_like(base):
+    """The base whose guards, symbols and base-keyed expectations apply to `base`: "vanilla" for the default, the
+    base's "like" (layout.json "fusion_bases") otherwise. A seeded MARS base (mars-demo) is like "mars"."""
+    if base in (None, "vanilla"):
+        return "vanilla"
+    import fusion_base
+    return fusion_base.like(base)
+
+
 def base_missing(base):
     """None if the Fusion base can be built here, else the reason (a check that needs it reports a skip)."""
     if base in (None, "vanilla"):
@@ -271,6 +280,34 @@ def base_missing(base):
     import fusion_base
     ok, msg = fusion_base.status(base)
     return None if ok else msg
+
+
+def base_unavailable(base):
+    """How a check that needs Fusion base `base` should end when the base cannot be built here: None if it can be
+    built; (None, {"skipped": why}) when something optional is absent (MARS's base patch, or for a seeded base the
+    patcher clone or its Python packages), which test_emu prints as SKIP; (False, {"problems": [...]}) when everything
+    is present but the base still does not build (a wrong download or a changed seed must not make checks vanish)."""
+    why = base_missing(base)
+    if not why:
+        return None
+    import fusion_base
+    import projconfig
+    absent = []
+    patch = fusion_base.patch_path(base)
+    if not (patch and os.path.isfile(patch)):
+        absent.append("MARS's base patch (MARS_BASE_PATCH)")
+    if (fusion_base.info(base).get("patch") or {}).get("format") == "mars-patcher":
+        import mars_seed
+        import pydeps
+        if not pydeps.installed():
+            absent.append("the patcher's Python packages (make mars-pydeps)")
+        try:
+            mars_seed.patcher_dir(projconfig.load())
+        except mars_seed.SeedError:
+            absent.append("MARS's patcher (MARS_PATCHER)")
+    if absent:
+        return None, {"skipped": "Fusion base %s is not available: missing %s" % (base, ", ".join(absent))}
+    return False, {"problems": ["Fusion base %s should build here but does not: %s" % (base, why)]}
 
 
 def token_layout():

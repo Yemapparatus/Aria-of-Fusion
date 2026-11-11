@@ -39,6 +39,17 @@
                   "file_sha1": "ad9eb9b271d1481d5b1b4634cdcb733ffd6d6601",
                   "result_sha1": "78707cc14d4a0b6137f4013c4618a9df4ec6d072", "result_size": 8388608},
         "defines": {"AOF_FUSION_MARS": 1}
+      },
+      "mars-demo": {
+        "family": "mars",
+        "like": "mars",
+        "comment": "The MARS base with the demo's seed written by MARS's own per-seed patcher (tools/mars_seed.py; seeds/demo-open.json): vanilla item placement, a starting kit that lets Samus leave the rooms around Sector 1's west tube, every security level. 'like' names the base whose guards and symbols this base uses: the patcher changes seed data, not the code our patches touch, and every guard is still checked against this base's own bytes. Needs the patcher (config key MARS_PATCHER) and its Python packages (make mars-pydeps) as well as the base patch.",
+        "release": "0.14.1",
+        "patch": {"format": "mars-patcher", "config_key": "MARS_BASE_PATCH",
+                  "file_sha1": "ad9eb9b271d1481d5b1b4634cdcb733ffd6d6601",
+                  "seed": "seeds/demo-open.json",
+                  "result_sha1": "9274d12314080d4be8b0bc4191edc6fa1c3110d2", "result_size": 8388608},
+        "defines": {"AOF_FUSION_MARS": 1}
       }
     }
   },

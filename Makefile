@@ -28,7 +28,8 @@
 #   SELECTOR  1: no screen; power-on runs the v0 selector (SELECT starts Aria) and rule D3 (default 0)
 #   TESTHOOKS test-only units, e.g. fusion-to-aria (default: none)
 #   SAVE_LAYER 1 (default): the kernel's save layer (docs/design/m1-shared-save.md); 0 leaves it out
-#   BASE      the Fusion base: vanilla (default) or mars (MARS's base patch; docs/design/m1-mars-base.md)
+#   BASE      the Fusion base: vanilla (default), mars (MARS's base patch) or mars-demo (that plus the demo seed);
+#             docs/design/m1-mars-base.md
 #   LINKS     the links file (default crossings/links.json; the demos use crossings/links-demo.json)
 
 PYTHON ?= python3
@@ -40,12 +41,13 @@ SELECTOR ?= 0
 TESTHOOKS ?=
 SAVE_LAYER ?= 1
 BASE ?= vanilla
+DEMO_MARS_BASE ?= mars-demo
 LINKS ?=
 DEMO_LINKS = crossings/links-demo.json
 CHECKS ?=
 TEST_OUT ?= build/test
 
-.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars fusion-bases crossings guards test test-unit \
+.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
 
 all: combined
@@ -78,11 +80,13 @@ demo: aria-reloc
 	@$(PYTHON) -c "import hashlib; print('demo image: build/demo/aria-of-fusion-demo.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo.gba', 'rb').read()).hexdigest())"
 	@echo "how to play it: docs/design/m1-crossing-prototype.md, part A"
 
-# The MARS demo: the same on MARS's base patch and the same links; byte for byte the image adventure-mars tests
-# (variant adventure-demo-mars): compare with `image_sha1` in build/test/adventure-mars/summary.json. The mars-* checks
-# test the MARS build with the default links and the cold-boot arrival instead (variant xing-start-fusion-mars).
+# The MARS demo: the same links on the seeded MARS base (DEMO_MARS_BASE = mars-demo: MARS's base patch plus the seed
+# seeds/demo-open.json, written by MARS's own patcher; needs `make mars-pydeps` once). Byte for byte the image
+# adventure-mars and mars-open test (variant adventure-demo-mars-demo): compare with `image_sha1` in
+# build/test/adventure-mars/summary.json. The mars-* checks of mars_base.py test the bare MARS base (BASE=mars) with
+# the default links and the cold-boot arrival instead (variant xing-start-fusion-mars).
 demo-mars: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --links $(DEMO_LINKS) --fusion-base mars --out-dir build/demo-mars
+	$(PYTHON) tools/build_combined.py --units all --links $(DEMO_LINKS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars
 	mkdir -p build/demo
 	cp build/demo-mars/combined.gba build/demo/aria-of-fusion-demo-mars.gba
 	@$(PYTHON) -c "import hashlib; print('MARS demo image: build/demo/aria-of-fusion-demo-mars.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo-mars.gba', 'rb').read()).hexdigest())"
@@ -90,6 +94,11 @@ demo-mars: aria-reloc
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list
+
+# The Python packages MARS's per-seed patcher needs (third_party/mars-patcher-pydeps/wheels.json): downloads the
+# pinned wheels from PyPI into .tools/mars-pydeps/. Run it only with the lead's approval; nothing else downloads.
+mars-pydeps:
+	$(PYTHON) tools/pydeps.py install
 
 crossings:
 	$(PYTHON) tools/crossings.py check
