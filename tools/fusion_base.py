@@ -125,11 +125,18 @@ def rom(name=None, cfg=None, L=None):
     elif fmt == "mars-patcher":
         import mars_seed
         seed = os.path.join(projconfig.ROOT, pr["seed"])
-        out_path = os.path.join(projconfig.BUILD, "mars-seed", name, "fusion.gba")
+        # One output file per process: several builds may run at the same time (checks in parallel).
+        out_path = os.path.join(projconfig.BUILD, "mars-seed", name, "fusion-%d.gba" % os.getpid())
         try:
             out = mars_seed.build(seed, out_path, cfg)
         except (mars_seed.SeedError, OSError, ValueError) as e:
             raise BaseError("Fusion base %r: %s" % (name, e))
+        finally:
+            for leftover in (out_path, os.path.splitext(out_path)[0] + ".patch-data.json"):
+                try:
+                    os.remove(leftover)
+                except OSError:
+                    pass
     else:
         raise BaseError("Fusion base %r: patch format %r is not supported" % (name, fmt))
     sha = hashlib.sha1(out).hexdigest()
