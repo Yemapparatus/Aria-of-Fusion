@@ -105,7 +105,7 @@ the repository root. Details: `tools/README.md`.
 | `make crossings` | Validates `crossings/` and prints the arrival ids and links. |
 | `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
-| `make test-unit` | 55 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
+| `make test-unit` | 56 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
 | `make test-emu` | Rebuilds `combined`, then runs the 24 emulator checks found in `tools/emu_checks/` (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 

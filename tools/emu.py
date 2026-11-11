@@ -5,6 +5,7 @@ Every session has a hard wall-clock limit (default 60 s) after which the runner 
 never keep the laptop busy. Pass aos=False for anything that is not plain Aria running (Fusion, the combined
 image booting Fusion): the runner's Aria-specific probes would otherwise misfire.
 """
+import fcntl
 import json
 import os
 import struct
@@ -12,6 +13,35 @@ import subprocess
 import threading
 
 import projconfig
+
+# One emulator at a time on this machine (CLAUDE.md, local compute discipline). Every Runner holds an exclusive
+# lock on build/.emu.lock while it lives, so sessions started by different processes queue up instead of running
+# side by side. Within one process the lock is counted, so a check may hold two runners. The operating system
+# drops the lock when the process exits, whatever happened to it.
+_HEAVY = {"fd": None, "n": 0}
+_HEAVY_GUARD = threading.Lock()
+
+
+def heavy_acquire():
+    """Take the machine-wide emulator lock (blocks while another process holds it)."""
+    with _HEAVY_GUARD:
+        if _HEAVY["n"] == 0:
+            os.makedirs(projconfig.BUILD, exist_ok=True)
+            fd = os.open(os.path.join(projconfig.BUILD, ".emu.lock"), os.O_CREAT | os.O_RDWR, 0o644)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            _HEAVY["fd"] = fd
+        _HEAVY["n"] += 1
+
+
+def heavy_release():
+    with _HEAVY_GUARD:
+        if _HEAVY["n"] == 0:
+            return
+        _HEAVY["n"] -= 1
+        if _HEAVY["n"] == 0:
+            fcntl.flock(_HEAVY["fd"], fcntl.LOCK_UN)
+            os.close(_HEAVY["fd"])
+            _HEAVY["fd"] = None
 
 # Memory regions dumped at checkpoints: (name, address, length).
 REGIONS = [("ewram", 0x02000000, 0x40000), ("iwram", 0x03000000, 0x8000), ("vram", 0x06000000, 0x18000),
@@ -26,17 +56,29 @@ class Runner:
     def __init__(self, rom, aos=True, hang_frames=300, timeout=60, cfg=None):
         exe = projconfig.require(cfg or projconfig.load(), "GBA_RUNNER")
         args = [exe, "--rom", rom, "--stdin", "--hang-frames", str(hang_frames)] + ([] if aos else ["--no-aos"])
-        self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, bufsize=1)
+        heavy_acquire()  # waits here while another process runs an emulator; the wall-clock limit starts after
+        self._locked = True
+        try:
+            self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError:
+            self._unlock()
+            raise
         self.timed_out = False
         self._timer = threading.Timer(timeout, self._kill)
         self._timer.start()
         self.ready = self._line()
         self.fail = None  # first watchdog failure reported by the runner (crash, hang, reset, ...)
 
+    def _unlock(self):
+        if self._locked:
+            self._locked = False
+            heavy_release()
+
     def _kill(self):
         self.timed_out = True
         self.p.kill()
+        self._unlock()
 
     def _line(self):
         line = self.p.stdout.readline()
@@ -101,6 +143,7 @@ class Runner:
             self.p.kill()
         finally:
             self._timer.cancel()
+            self._unlock()
         return final
 
 

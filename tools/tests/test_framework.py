@@ -253,5 +253,36 @@ class BuildOptionsTest(unittest.TestCase):
         self.assertEqual(int(L.raw["handover"]["token"], 0), 0x03007FF4)
 
 
+class EmulatorLockTest(unittest.TestCase):
+    """tools/emu.py: one emulator at a time across processes; counted inside one process."""
+
+    def test_lock_is_exclusive_across_processes_and_counted_within_one(self):
+        import subprocess
+        import emu
+        probe = ("import fcntl, os, sys\n"
+                 "fd = os.open(sys.argv[1], os.O_CREAT | os.O_RDWR)\n"
+                 "try:\n"
+                 "    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+                 "    print('free')\n"
+                 "except OSError:\n"
+                 "    print('held')\n")
+        lock = os.path.join(projconfig.BUILD, ".emu.lock")
+
+        def state():
+            return subprocess.run([sys.executable, "-c", probe, lock], capture_output=True, text=True,
+                                  timeout=30).stdout.strip()
+        emu.heavy_acquire()
+        try:
+            emu.heavy_acquire()         # a second holder in the same process must not block
+            self.assertEqual(state(), "held")
+            emu.heavy_release()
+            self.assertEqual(state(), "held")   # still one holder left
+        finally:
+            emu.heavy_release()
+        self.assertEqual(state(), "free")
+        emu.heavy_release()             # an extra release is harmless
+        self.assertEqual(state(), "free")
+
+
 if __name__ == "__main__":
     unittest.main()

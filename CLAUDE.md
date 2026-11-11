@@ -71,7 +71,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 55 unit tests, rebuild, then 24 emulator checks (~66 s in total; each runner session is short)
+make test           # 56 unit tests, rebuild, then 24 emulator checks (~66 s in total; each runner session is short)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: powers on in Sector 1's west tube room
 make guards         # every patch site's SHA-1 guard against the ROMs
