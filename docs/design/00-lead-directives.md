@@ -272,6 +272,28 @@ What this fixes:
 heavy local job at a time unless the lead allows more) are unchanged. The number of emulator sessions allowed at
 once is the configuration key `EMU_SLOTS` (default 1; set to 12 in the lead's local configuration for the push).
 
+## The hero ports continue with agent teams (2026-11-11)
+
+After the one-hour push (all 66 boundary ends working as crossings; first prototypes of Samus in Aria and Soma in
+Fusion as test-only units), asked "Continue the hero ports with agent teams?", the lead answered:
+
+> Yes, continue
+
+What this fixes:
+
+- The hero ports go on being built with agent teams.
+
+**Reading:** no time limit and no "without regard to token use" was attached this time, so the work is staged with
+builders and verifiers as before the push, not fanned out as widely as possible.
+
+**Reading:** the lead's earlier words on the laptop ("I'll allow heavy laptop usage, you are the only process on this
+device currently") are taken to still hold while this work runs, at a moderate setting (`EMU_SLOTS=8`), and to end
+with it. The lead was told so and can say otherwise.
+
+**Reading:** the decisions put to the lead after the push and not answered (which boundaries seeds should prefer,
+passage arrivals without the Morph Ball, Soma's health on the station, Samus's damage scale in the castle) stay
+open. The prototypes go on with provisional choices, recorded in the documents that make them.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
