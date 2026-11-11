@@ -28,9 +28,11 @@ world-interleave and combined-rom reviews, reports 03 and 10 (save and symbol se
 - **Paths** are relative to the repository root. "DS" is the lead's read-only diamondsoul project, outside this
   repository; tools find it through a configured path (for example an environment variable `DIAMONDSOUL_DIR`), never a
   path written into a committed file.
-- **"fusecv's list"** is the Aria relink pointer list in `DS/vendor/fuse/relink-data/relink-data.json`. The lead
-  relays that fusecv approves its use by this project. It is read in place at build time. Neither the list nor any data
-  derived from it is ever written into a committed file.
+- **"fusecv's list"** is the Aria relink pointer list. The lead relays that fusecv approves its use by this project
+  and, on 2026-11-11, that it is fine to commit. A byte-identical copy of
+  `DS/vendor/fuse/relink-data/relink-data.json` is included as `third_party/fusecv-relink/relink-data.json`: fusecv's
+  work, credited to fusecv, not relicensed by this project. The build reads that copy by default and checks its
+  SHA-256. Data derived from the list may be committed.
   - The builder reads **only the `pointerSites` field** of that JSON (a newline-separated text of hex addresses, 36,384
     entries). The other fields, `blSites` (22,896 Thumb BL sites) and `gameConfig.armBranchSites`, are not needed for a
     uniform `ARIA_DELTA`: a relative branch and its target move together (INFERRED).
@@ -77,7 +79,7 @@ time, and a swap changes who that hero is, where it stands.
 
 ```text
 0x08000000  Fusion + MARS base patch (in place, base unchanged)   <- MARS .org addresses stay valid
-0x08800000  Aria, relocated by ARIA_DELTA = +0x800000 using fusecv's list (read in place at build time)
+0x08800000  Aria, relocated by ARIA_DELTA = +0x800000 using fusecv's list (third_party/fusecv-relink/)
 0x09000000  Kernel: boot selector, handoff stub, SRAM driver, CGI projection, veneers
 0x09010000  Samus-in-Aria adapter (+ Samus code, unless option (d) runs Fusion's own Samus in place)
 0x09800000  Soma-in-Fusion code; Soma's art and tables are read in place from the Aria half
@@ -146,8 +148,8 @@ geometry; coverage of fusecv's list over content nobody has toured.
 | D10 | The rule for when a mode allows a swap is not baked in | AD-25, AD-33: predicates, per-room flags and the crossing hero policy are seed data; the engine has mechanisms only. The default policy is the lead's call (Q9) |
 | D11 | One body; no engine work, save space or roadmap time for two bodies | AD-30; section 4.4; no park records anywhere in sections 3, 4 or 9 |
 | D12 | GPL-3.0; the Fusion side builds on MARS | AD-24, AD-18; section 8 |
-| D13 | Nothing without a compatible licence (no Fuse data, Xanthus patches, CopperSoul templates) | Section 8; AD-05 (fusecv's list read in place, never committed); M0 cleanup of list-derived data in report 13 and the combined-rom study; Xanthus-only names kept out of identifiers (preamble) |
-| D14 | fusecv's lists approved; read in place from DS, do not copy into this project | AD-05, AD-06, AD-44; pipeline step 3 (section 6) |
+| D13 | Nothing without a compatible licence (no Fuse data, Xanthus patches, CopperSoul templates) | Section 8; AD-05 (fusecv's relink list is the one exception: included by permission, credited, not relicensed; other Fuse data and logic stay reference-only); Xanthus-only names kept out of identifiers (preamble) |
+| D14 | fusecv's lists approved and fine to commit (lead, 2026-11-11); included in `third_party/fusecv-relink/`, credited to fusecv | AD-05, AD-06, AD-44; pipeline step 3 (section 6) |
 | D15 | Downloads approved only for what was listed | AD-27 (toolchain installed); AD-18, AD-23, AD-44 name what still needs approval; question Q2 |
 | D16 | First playable may change hero at crossings (castle Soma-only, station Samus-only), temporarily | AD-25; milestone M3; the stage gate AD-29 marks such seeds |
 | D17 | Target a 32 MiB ROM for emulators and standard flashcarts | AD-03; section 3.1; flashcart check in milestone M3 |
@@ -574,8 +576,8 @@ SeedSpec + fusion.gba + aria.gba ─► patcher:
  2. Fusion half: MARS on the clean Fusion ROM. Dev builds until Q2: the base patch m4rs.bps (0.14.1) through our
     own standard-library BPS applier. Seeded builds: pinned mars-patcher (commit 3a250c8) with MARS JSON translated
     from SeedSpec; MARS gets only own-group door records (AD-22)
- 3. Aria half: relocate the clean Aria by ARIA_DELTA with the pointerSites field of fusecv's list, read in place
-    from DS at build time (AD-05). The list never enters this repository or any committed file
+ 3. Aria half: relocate the clean Aria by ARIA_DELTA with the pointerSites field of fusecv's list, read from
+    third_party/fusecv-relink/ (AD-05) and checked by SHA-256, count and block bounds against layout.json
  4. Assemble the 32 MiB image per the layout manifest
  5. Base layer: kernel, hooks, ports. Template writes with EXPECT checks at every vanilla or MARS base-patch site;
     refusal of any write outside the allocation map
@@ -586,10 +588,9 @@ SeedSpec + fusion.gba + aria.gba ─► patcher:
  7. Header complement ─► output .gba + spoiler.json
 ```
 
-- **Distribution of step 3 is open.** fusecv's approval as relayed covers using the list; whether it may ship inside a
-  public patcher is unconfirmed (question Q1). Options: (A') the relocation step runs on the lead's DiamondSoul site,
-  where the list already lives; (B) fusecv grants redistribution; (C) our own list (track H) becomes the shipping list.
-  Until Q1 is answered, builds are made only on the lead's machine.
+- **Distribution of step 3 is settled** (lead, 2026-11-11, question Q1): fusecv's list is committed to this
+  repository with credit, so the relocation step runs anywhere the two ROMs are. Our own list (track H) remains
+  optional hardening, for completeness only.
 - **Build split.** The base layer reads base ROMs at assemble time, like MARS. Public CI runs logic and generator tests
   only.
 - **Logic sources.** Randovania's Fusion database (GPL-3.0) through a converter (needs a download approval; fidelity
@@ -681,15 +682,15 @@ What it forces:
    CC-BY-SA-4.0 attribution and share-alike.
 2. **No ROM bytes** in the repository, docs, patches or scripts. Art and data are read from the user's ROMs at patch
    time or referenced in place in the combined image. Generated images and dumps go under `build/` (git-ignored).
-3. **fusecv's list** is read in place from DS at build time, never copied, never committed, and no data derived from it
-   is committed. Credit to fusecv is given in the form fusecv asks for (question Q1).
-4. **Unlicensed material is read for understanding only:** Fuse data and logic, Xanthus's Ghidra labels and patches,
+3. **fusecv's list** is included in `third_party/fusecv-relink/` with fusecv's permission as relayed by the lead (fine
+   to commit, 2026-11-11). It is fusecv's work, credited to fusecv, kept byte-identical (the build checks its SHA-256)
+   and not relicensed by this project. Data derived from it may be committed.
+4. **Unlicensed material is read for understanding only:** Fuse data and logic other than the relink lists, Xanthus's Ghidra labels and patches,
    CopperSoul QoL templates, `ref/mf-zm-info` (no licence). Nothing is copied from them.
-5. **Existing contamination: a required M0 task, not a question.** The project rules already forbid list-derived data
-   in committed files. Report 13 names 7 site addresses derived from fusecv's list (review-combined-rom #6), and the
-   combined-rom study publishes per-filter tables derived from it; both are cleaned in M0 (addresses and tables
-   replaced by a note that they were derived from the list and are reproducible on the lead's machine), and M0's exit
-   criterion checks it. The only open hygiene question is whether documents may use Xanthus's Ghidra labels as names
+5. **List-derived data is no longer contamination.** Report 13 names 7 site addresses derived from fusecv's list
+   (review-combined-rom #6), and the combined-rom study publishes per-filter tables derived from it. Version 3 made
+   their removal an M0 task; the lead's answer of 2026-11-11 allows list-derived data to be committed, so they stay.
+   The only open hygiene question is whether documents may use Xanthus's Ghidra labels as names
    (Q11). Until it is answered, this document uses DSVEdit names, diamondsoul's own symbols, or neutral names plus
    addresses (preamble); report 10 and the soma-in-fusion study still carry GH labels and are marked for the same
    decision.
@@ -740,14 +741,15 @@ AD-30 to AD-44 are version 2's; AD-45 is new in version 3.
 - **Status.** Needs a spike (SP-09, 1-2 d, done in M0).
 
 ### AD-05 Source of the Aria pointer list
-- **Decision.** Use fusecv's list, read in place from DS at build time. Building our own list (data walker, cvaos
-  literal pools, scanner, trace-driven gap closing) is **optional hardening** (track H), off the critical path, worth
-  doing only if Q1 rules out every distribution option or the release gate finds the list incomplete.
+- **Decision.** Use fusecv's list, from the copy included in `third_party/fusecv-relink/` (committed on 2026-11-11
+  with fusecv's permission as relayed by the lead). Building our own list (data walker, cvaos literal pools, scanner,
+  trace-driven gap closing) is **optional hardening** (track H), off the critical path, worth doing only if the
+  release gate finds the list incomplete.
 - **Evidence.** fusecv's list is meant to be complete (ReplaceLink re-lays both blocks, VERIFIED reading) and passes the
   scripted route bit-identically; completeness over all content is INFERRED only. The bit-identical runs used
   `DS/research/fuse-data/addrlist-b.txt`; the `pointerSites` field of `relink-data.json` is byte-identical to it
   (VERIFIED in this version, preamble), and M0 re-runs E3 with the builder reading the JSON.
-- **Status.** Decided by the lead (use). Distribution scope and credit need the lead (Q1).
+- **Status.** Decided by the lead: use (2026-11-10); commit and credit as fusecv (2026-11-11).
 
 ### AD-06 Release gate for relocation
 - **Decision.** Zero poison reads and zero vanilla diff (EWRAM, IWRAM, VRAM, palette, OAM, frame numbers) on the
@@ -1052,8 +1054,8 @@ AD-30 to AD-44 are version 2's; AD-45 is new in version 3.
 
 ### AD-44 Build dependencies outside the repository
 - **Facts.** Builds currently rely on DS's prebuilt armips, `aos-runner-1.1.0` (pass `--no-aos` for anything that is not
-  plain Aria, which includes **every** combined-image run; AoS mode is only for the poisoned Aria-only image) and Node,
-  and on fusecv's list in DS. DS is read-only.
+  plain Aria, which includes **every** combined-image run; AoS mode is only for the poisoned Aria-only image) and Node.
+  DS is read-only. (fusecv's list no longer comes from DS: the build uses the copy in `third_party/fusecv-relink/`.)
 - **Decision.** Tools locate DS through a configured path, execute only its prebuilt binaries, never write inside it and
   never run its npm scripts. Getting the project its own copies of armips and the runner needs a download approval.
 - **Status.** Needs the lead (Q2).
@@ -1130,7 +1132,7 @@ All estimates are effort in aw (judgement); each milestone's figure is the work 
 
 | Milestone | Deliverable | Exit criterion | Effort |
 |---|---|---|---|
-| **M0 Foundations** | Repository skeleton (GPL-3.0 LICENSE draft, README, `.gitignore`); layout manifest (layout A; `ARIA_DELTA` and the kernel base both read from it) and address helper; SP-09; image builder: SHA-1 check, BPS applier for `m4rs.bps`, Aria relocation reading the `pointerSites` field of fusecv's list in place, 32 MiB assembly, kernel boot selector with a dev menu; E3 re-run with the builder reading the JSON; generator skeleton (JSON logic schema, SeedSpec v0); fix `tools/spikes/randomizer-core/fusion_census.py` (remove the 64-entry cap; take the `sEventBasedConnections` length from the decomp's symbol size, review-randomizer-core #5); **hygiene cleanup**: remove the list-derived site addresses from report 13 and the list-derived tables from the combined-rom study (section 8 item 5) | The 32 MiB image boots into each game from the dev menu on `aos-runner` **with `--no-aos` for every combined-image run**; the poisoned Aria-only image (the only image run in AoS mode) passes the existing scripted tour with the JSON-read list (zero poison words, zero diff); no committed file contains ROM bytes or list-derived data | 1-2 aw |
+| **M0 Foundations** | Repository skeleton (GPL-3.0 LICENSE draft, README, `.gitignore`); layout manifest (layout A; `ARIA_DELTA` and the kernel base both read from it) and address helper; SP-09; image builder: SHA-1 check, BPS applier for `m4rs.bps`, Aria relocation reading the `pointerSites` field of fusecv's list, 32 MiB assembly, kernel boot selector with a dev menu; E3 re-run with the builder reading the JSON; generator skeleton (JSON logic schema, SeedSpec v0); fix `tools/spikes/randomizer-core/fusion_census.py` (remove the 64-entry cap; take the `sEventBasedConnections` length from the decomp's symbol size, review-randomizer-core #5); the hygiene cleanup of list-derived data planned here was dropped on 2026-11-11 (section 8 item 5) | The 32 MiB image boots into each game from the dev menu on `aos-runner` **with `--no-aos` for every combined-image run**; the poisoned Aria-only image (the only image run in AoS mode) passes the existing scripted tour with the JSON-read list (zero poison words, zero diff); no committed file contains ROM bytes | 1-2 aw |
 | **M1 One cart, two engines** | SP-01, SP-02, SP-04, SP-18a, SP-25 (resets and game over) integrated: handoff stub, entry hooks, SRAM patches, layout v2, input latch, kernel front end, provisional kernel RAM in both engines with canary checks | Debug-trigger round trips Fusion → Aria → Fusion at 3 doors, the hero controllable at the right door; **measured black time ≤ 1.0 s**; no logo, title, menu or prompt even with L+R held; **soft reset and death from both engines show no native title, file select or prompt**; non-0xFF-seeded SRAM intact after 20 crossings; write trace clean, including "Aria never writes 0x5C00-0x64F7"; native hero records byte-identical after a round trip (SP-18a); death reloads one consistent checkpoint; provisional kernel RAM untouched in the canary runs | 4-7 aw |
 | **M2 The lead's example (first walkable demo)** | SP-21, SP-22: S1 west tube ↔ Dance Hall, both directions, with exit hooks, arrival records and banners; crossing hero policy `bound` (the hero changes at the door) | Samus walks S1 → `03-23` and is Soma in `03-13`; Soma walks back and is Samus in room 49; ≤ 1.0 s black, correct music and banners both ways, 20 repetitions with no divergence. The lead plays it | 2-3 aw |
 | **M3 First playable seed (S1, natives only)** | Generator in native mode; boundary pool from vanilla buffer-class ends plus hatchless promoted pairs (SP-23); foreign pickups both ways (SP-11); CGI; unified save; Two Hearts goal plumbing including both engines' endings (section 4.5); warp-to-start (AD-42); SP-08K; per-seed MARS (needs Q2); stage gate; world-graph page optional | The lead plays one seed from start to both finales on mGBA, and the first finale returns to play while the second ends the adventure; generator self-test passes on 1,000 seeds; save, death and reset tests pass; the image boots on one standard flashcart. **Private builds only** until gate G passes and Q1 allows distribution | 7-12 aw of integration (incl. warp-to-start 1-2 aw); the generator and patcher (10.4) run in parallel from M0 |
@@ -1139,7 +1141,7 @@ All estimates are effort in aw (judgement); each milestone's figure is the work 
 | **M5 Samus in the castle (S2)** | Re-grid implementation (SP-12) on all slope classes; traits; pickups; HUD and quick-menu; hero records; SP-18b for Samus; Aria swap service with SP-14/15/16/19; a crossing hero policy that keeps Samus in the castle (`relay-to-native` or `refuse`); Samus-in-Aria logic tables | Scripted runs over 1:1, 1:2, 1:4 slopes and 8-mod-16 ledges with no float or sink above 1 px; 100 swap round trips with no state drift, including a room whose enemies hold OBJ slots (renders correctly or refuses predictably); Samus crosses both ways with byte-identical records; S2 seeds generate and are beaten | 22-33 aw for the Samus port (the 6-9 agent-month total of 10.4 minus M4; includes the re-grid's 4-6 aw), plus MARS parity, her logic tables and the Aria share of the swap services (10.4) |
 | **M6 Soma on the station, first playable (S3 reduced)** | SP-07, SP-08F, SP-15; proxy; movement; 3 weapon classes; a few souls; combat both ways; pads delegated; HUD; reduced-Soma logic incl. the timed-sequence tags; SP-18b for Soma | Kill a Hornoad; blocked by a Geron with a melee weapon; break a shot block; open an L0 hatch; take damage with i-frames; pass 3 doors, a tube crossing and a delegated elevator; Soma crosses both ways with byte-identical records | 6-9 aw; can start after M1. Fallback A1 (AD-15) 3-5 aw instead, if chosen |
 | **M7 Free swap everywhere** | Fusion swap service (SP-17); quick-menus both engines; per-room flags; promoted-pair room edits per Q3; mixed elevators per SP-24; difficulty tiers; Archipelago | Defined at the M5/M6 review | not estimated until that review |
-| **H Own pointer list** (optional hardening) | Data walker, cvaos literal pools, scanner, trace-driven gap closing | The same gate G, with our list instead of fusecv's | 4-8 aw; only if Q1 or gate G requires it |
+| **H Own pointer list** (optional hardening) | Data walker, cvaos literal pools, scanner, trace-driven gap closing | The same gate G, with our list instead of fusecv's | 4-8 aw; only if gate G requires it |
 
 **Earliest playable things** (calendar, judgement, one agent on the critical path): a dev-menu cart running both games
 (M0, internal only), the lead's own crossing walked both ways (M2, about 7-12 calendar weeks from start), a full
@@ -1172,7 +1174,7 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 | ID | Risk | L | I | Evidence | Mitigation | Gate |
 |---|---|---|---|---|---|---|
 | K1 | fusecv's list misses sites in content nobody has toured; misses corrupt silently in the real image | M | H | completeness INFERRED; 11 of 343 Aria rooms toured | Gate G over coverage tour v1; track H if needed | G |
-| K2 | fusecv's approval does not cover public distribution | M | H | relayed approval, no written scope | Ask now (Q1); option A' on the lead's site; track H | Q1 |
+| K2 | **Closed 2026-11-11** (was: fusecv's approval does not cover public distribution). The lead relays that the list is fine to commit, credited to fusecv. Residual: the permission is relayed, with no written record on file | L | M | lead's answers of 2026-11-10 and 2026-11-11 | Keep the credit and the permission note beside the file; track H if the permission is ever withdrawn | closed |
 | K3 | Fusion warm entry cannot be made invisible, or a crossing exceeds 1 s | M | H | unrun; boot side effects found late | SP-01 first; continue-path vector; RAM templates as optimisation | SP-01 / M1 |
 | K4 | Fusion's save code (erase, repair, backup write, mirror write-back) or Aria's suspend/quicksave writes resist coexistence | M | H | R1/R2; repair semantics unknown; reports 03 and 10 show Aria quicksave slots | Erase patch; backup-write redirect; confine Aria's suspend writes; one-file fallback; write trace | SP-02 |
 | K5 | Coverage gaps hide relocation misses, RAM collisions and mode-dependent branches | H | H | 11 rooms toured | Coverage-state library; runtime censuses | G, SP-08K/A/F |
@@ -1190,7 +1192,7 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 | K17 | MARS updates move hook sites; MARS and our writes collide on door records | M | M | review M3/M4 | Pinned commit; EXPECT checks; AD-22 | SP-11 |
 | K18 | 32 MiB or the SRAM layout fails on a standard flashcart | L-M | M | untested | Flashcart boot in M3 | M3 |
 | K19 | Real BIOS `RegisterRamReset` or timing differs from emulation | L | M | HLE only | Flashcart test | M3 |
-| K20 | Licence or hygiene breach (list-derived data, Xanthus labels, unlicensed refs) | M | H | report 13, combined-rom tables; GH labels in reports | Section 8 rules; cleanup in M0; GH-only names kept out of identifiers | M0 (cleanup), Q11 (labels) |
+| K20 | Licence or hygiene breach (Xanthus labels, unlicensed refs; list-derived data is no longer one, section 8 item 5) | M | H | GH labels in reports | Section 8 rules; GH-only names kept out of identifiers | Q11 (labels) |
 | K21 | Builds depend on DS binaries and on DS's location | M | M | AD-44 | Configured path; own copies after approval | Q2 |
 | K22 | Per-seed MARS cannot run locally (missing Python dependencies) | H | M | VERIFIED not installed | Base patch for dev builds; approval | Q2 |
 | K23 | Effort underestimate stalls the vision before anything is playable | H | M | every review raised the estimates | M2 demo early; natives-only M3; staged heroes | M2, M3 |
@@ -1205,8 +1207,8 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 ## 12. Questions genuinely open for the lead, ranked by what they unblock
 
 1. **Scope of fusecv's approval.** *Answered by the lead on 2026-11-11:* the list is fine to commit to this
-   repository, credited to fusecv. It is now in `third_party/fusecv-relink/`. See `00-lead-directives.md`. Passages of
-   this document that say the list is never committed predate that answer (AD-05).
+   repository, credited to fusecv. It is now in `third_party/fusecv-relink/`. See `00-lead-directives.md`. The
+   passages of this document that said otherwise were corrected the same day.
 2. **Downloads beyond the approved set.** Python `jsonschema` and `frozendict` to run mars-patcher locally (needed for
    seeded builds at M3); Pyodide for SP-10; Node packages for the generator and web UI; Randovania's Fusion logic
    database; the project's own copies of armips and the mGBA runner (AD-18, AD-23, AD-44).
@@ -1229,8 +1231,8 @@ L = likelihood, I = impact (H/M/L). "Gate" is the spike or milestone that retire
 10. **If Soma does not fit Fusion's 32 px tubes** (after SP-15): gate tubes on slide/bat, add a crouch-walk, or edit the
     tube rooms (AD-39)?
 11. **Xanthus's labels:** may documents use Xanthus's Ghidra labels as names for Aria functions and variables, with
-    attribution, or must they stay neutral (section 8 item 5)? (The cleanup of list-derived data is not a question: it
-    is an M0 task under the project rules.)
+    attribution, or must they stay neutral (section 8 item 5)? (List-derived data is not part of this question: the
+    lead's answer of 2026-11-11 allows it to be committed.)
 12. **Spare machine:** can another machine or CI runner host long coverage tours (track G)?
 13. **Soma scope:** soul count for 1.0, real or buffed physics, Samus-only edges versus per-character overlays, and
     whether the A1 "cosmetic proxy" (3-5 aw) is acceptable as a staging fallback if the reduced Soma misses its budget
@@ -1308,7 +1310,7 @@ engines were not located.
 | **Kernel** | Project code at the kernel base (0x09000000 in layout A, from the layout manifest): boot selector and front end, handoff stub, SRAM driver, CGI projection, veneers |
 | **Veneer** | A long-call stub between code regions more than 4 MiB apart |
 | **`ARIA_DELTA`** | The offset of the relocated Aria (0x800000 in layout A) |
-| **fusecv's list / relink list** | The `pointerSites` field of `DS/vendor/fuse/relink-data/relink-data.json`, used to relocate Aria; identical to `DS/research/fuse-data/addrlist-b.txt`; read in place, never committed |
+| **fusecv's list / relink list** | The `pointerSites` field of `DS/vendor/fuse/relink-data/relink-data.json`, used to relocate Aria; identical to `DS/research/fuse-data/addrlist-b.txt`. A byte-identical copy is included as `third_party/fusecv-relink/relink-data.json` by permission, credited to fusecv, and is what the build reads |
 | **Poisoned image** | An Aria-only test image whose old window is filled with a poison pattern, so any missed pointer shows up |
 | **Gate G** | The release gate: zero poison reads and zero vanilla diff over the coverage tour |
 | **Coverage-state library / tour** | Savestates and scripted routes that reach bosses, cutscenes, endings and every room |
@@ -1359,7 +1361,7 @@ engines were not located.
 - AD-40 now needs a spike (clone one transition room, inside SP-21); AD-42 is a design decision with warp-to-start as
   new engine work (1-2 aw, M3).
 - SP-09 moved into M0; the kernel base comes from the layout manifest.
-- Section 8 item 5: list-derived cleanup is an M0 task; Q11 reduced to the Xanthus-label question; GH-only names
+- Section 8 item 5: list-derived cleanup is an M0 task (dropped on 2026-11-11: the lead allows list-derived data); Q11 reduced to the Xanthus-label question; GH-only names
   replaced by neutral names plus addresses, with a provenance column in 4.3.1.
 - Superseded-documents list added to the preamble.
 - Units defined (all table figures are effort in aw/d; calendar only where stated); M5 reconciled with 10.4
@@ -1378,7 +1380,7 @@ engines were not located.
 - review-randomizer-core #5 (`fusion_census.py` cap; `sEventBasedConnections` length): applied as an M0 task.
 - review-randomizer-core #8 (re-estimate with Pyodide, converter fidelity, Aria logic without cvaos): applied in 10.4.
 - review-world-interleave #4, second half (other readers of `sAreaConnections`): applied as an SP-21 deliverable.
-- review-combined-rom #6 (report 13 carries list-derived addresses): applied as a required M0 cleanup.
+- review-combined-rom #6 (report 13 carries list-derived addresses): applied as a required M0 cleanup (dropped on 2026-11-11: the lead allows list-derived data).
 
 **Declined in part.**
 - 4.3.1 step 4: the critic said the snapshot never ran. The swap study (1.2 and its build notes) records that v1 saved

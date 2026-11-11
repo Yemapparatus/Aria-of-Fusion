@@ -123,9 +123,9 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 - When reporting to the lead, say plainly what you ran and what you did not. "Should work" is not "works".
 - Effort figures are in agent-weeks (aw), as in the architecture roadmap.
 
-## Known debt before the first commit
+## Known debt
 
-- Some passages of `docs/design/architecture.md` written before 2026-11-11 (sections 5 and 8 and some decision
-  records) still say fusecv's list must never be copied or committed, and treat list-derived data in report 13 and
-  `feasibility-combined-rom.md` as something to clean up. The lead's decision of 2026-11-11 supersedes them; correct
-  each passage when you next touch it.
+- `docs/design/architecture.md` section 3.2 (the save-chip layout and its patch list) and section 4.1 (the crossing
+  sequence) describe the design before it was built and measured. Where they disagree with
+  `docs/design/m1-sram-findings.md`, `docs/design/m1-shared-save.md` or `docs/design/m1-crossing-prototype.md`, the
+  measured documents win. Bring the two architecture sections into line when the shared-save work has settled.

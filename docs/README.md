@@ -21,7 +21,7 @@ Where a review contradicts the study it reviews, the review's evidence wins.
 |---|---|
 | `00-lead-directives.md` | The lead's decisions with dates and quotes: one integrated world, either hero anywhere, swap at any time, one body, GPL-3.0, fusecv's list approved, first-playable concession, 32 MiB target. Outranks everything. |
 | `architecture.md` | Version 3, the design of record: memory maps, crossing, SRAM sharing, swap, front end, character ports, randomizer pipeline, interleaved world, licence, decision records AD-01 to AD-45, roadmap M0-M7, risks, open questions. |
-| `feasibility-combined-rom.md` | One 32 MiB image holding both games, Aria relocation by a pointer list, and how the engines hand over. Still holds list-derived tables due for cleanup in M0. |
+| `feasibility-combined-rom.md` | One 32 MiB image holding both games, Aria relocation by a pointer list, and how the engines hand over. Holds tables derived from fusecv's list (allowed since 2026-11-11). |
 | `review-combined-rom.md` | Adversarial review of the combined-rom study: holds with changes (SRAM erasure by Fusion's boot, relocation gate, hygiene). |
 | `feasibility-samus-in-aria.md` | Samus with her real Fusion moveset as Aria's player; main risks are collision geometry and Aria's slot-0 player contract. |
 | `review-samus-in-aria.md` | Review of the Samus-in-Aria study: holds with changes. |
@@ -61,7 +61,7 @@ Where a review contradicts the study it reviews, the review's evidence wins.
 | `10-diamondsoul-aos-re-knowledge.md` | Aria reverse-engineering knowledge held in diamondsoul (still uses some Xanthus labels, pending Q11). |
 | `11-diamondsoul-fuse-randomizer.md` | fusecv's randomizer and the engines diamondsoul wraps; what can and cannot be reused. |
 | `12-diamondsoul-tooling-and-tests.md` | diamondsoul's toolchain, headless emulator runner and test infrastructure. |
-| `13-rom-ground-truth.md` | Facts measured directly from both ROMs with `tools/romfacts.py`. Still names a few list-derived addresses due for cleanup in M0. |
+| `13-rom-ground-truth.md` | Facts measured directly from both ROMs with `tools/romfacts.py`. Names a few addresses derived from fusecv's list (allowed since 2026-11-11). |
 
 ## Elsewhere
 
