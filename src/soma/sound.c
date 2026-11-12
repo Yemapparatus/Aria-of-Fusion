@@ -59,11 +59,17 @@ typedef unsigned int u32;
                                    was not read; 2 of 12 swings had a voice in the castle (m4-sound.md 4) */
 #define SONG_VOICE_HURT 411u
 #define SONG_VOICE_DEATH 407u
+#define SONG_BACKDASH  169u     /* m5: measured in vanilla Aria (every ability soul given), each on player 4 on the */
+#define SONG_SLIDE     189u     /* press frame: back-dash, slide (DOWN+A), Hippogryph (UP+L or L in the air) */
+#define SONG_HIPPO     186u
 
 #define SOMA_SND_SWING 0u
 #define SOMA_SND_JUMP  1u
 #define SOMA_SND_LAND  2u
 #define SOMA_SND_HURT  3u
+#define SOMA_SND_BACKDASH 4u
+#define SOMA_SND_SLIDE 5u
+#define SOMA_SND_HIPPO 6u
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -153,6 +159,12 @@ void soma_snd(u32 ev)
         play(SONG_JUMP);
     } else if (ev == SOMA_SND_LAND) {
         play(SONG_LAND);
+    } else if (ev == SOMA_SND_BACKDASH) {
+        play(SONG_BACKDASH);
+    } else if (ev == SOMA_SND_SLIDE) {
+        play(SONG_SLIDE);
+    } else if (ev == SOMA_SND_HIPPO) {
+        play(SONG_HIPPO);
     } else if (ev == SOMA_SND_HURT) {
         play(SONG_HIT);
         SND_LATER = SONG_VOICE_HURT;               /* Aria starts his voice one frame after the hit sound */

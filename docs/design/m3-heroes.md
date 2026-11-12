@@ -115,9 +115,9 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 110 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+`make test`: 164 unit tests and 111 emulator checks (86 before stage 4, 102 after the integration, 106 with the
 verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo`,
-`samus-door-hit-mars-demo` and `soma-abilities-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`samus-door-hit-mars-demo`, `soma-abilities-mars-demo` and `soma-moves-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `soma-moves-mars-demo` (2026-11-12) | His back-dash, slide and Hippogryph on the station: each frame's speed, the animations and their lengths, the sound, the back-dash's jump, the slide not cancelled, the afterimages. Mutation `old` fails it. | Vanilla Aria of Sorrow itself, every ability soul given, measured first in the same run. |
 | `soma-abilities-mars-demo` (2026-11-12) | New as SOMA on the demo image holds the 100% start's souls, and Aria's own back-dash and double jump work with them; New as SAMUS leaves Soma's block as Aria's new game; on the station his double jump comes from his record and he climbs out of room 1/0. Mutations `grant-only`, `no-start`. | The data file's bytes; Aria's own engine in the castle; the room's geometry (the survey's trap). |
 | `samus-door-hit-mars-demo` (2026-11-12) | On the `make demo-mars` image: Samus through `00-06`'s right-hand door into `00-09` and back is not hit, stays in the room she entered, and on the first frame of each room her hurtbox is on her slot. Mutation `stale` fails it. | Soma, the native player, through the same door in the same image (his box and no hit). |
 | `soma-hatch-mars-demo` (2026-11-12) | Soma stopped inside a closing hatch by real keys, and put inside one: never lifted, out by the nearer side of the shut hatch, then free to walk. Mutation `lift` (the old landing code) fails it. | Samus put inside the same closing hatch in the same image (from 975 she leaves left, from 1000 right). |
@@ -214,15 +215,39 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   order, `feasibility-soma-in-fusion.md`):
   | Bit | Ability (soul) | On the station |
   |---|---|---|
-  | 0 | ground back-dash (Grave Keeper) | works, granted to every visitor; our own movement, drawn with the walk stop, no sound, A ignored until it ends (Aria's is measured above) |
-  | 1 | slide (Skeleton Blaze) | works, granted to every visitor (his way through one-block passages); no sound, drawn crouched |
+  | 0 | ground back-dash (Grave Keeper) | works as Aria's since 2026-11-12 (below), granted to every visitor |
+  | 1 | slide (Skeleton Blaze) | works as Aria's since 2026-11-12 (below), granted to every visitor (his way through one-block passages) |
   | 2 | double jump (Malphas) | **works from his record** (built here); its height is the study's figure (Aria's not measured), no sound |
   | 3 | (Kicker Skeleton) | not built: does nothing |
-  | 4 | high jump (Hippogryph) | not built: does nothing |
+  | 4 | high jump (Hippogryph) | works as Aria's since 2026-11-12 (below), from his record |
   | 5 | (Galamoth) | not built: does nothing |
   Guardian and enchanted souls do nothing on the station; of the bullet souls only the Winged Skeleton's spear is built
   (unchanged, "Soma on the station" below). A Soma without the souls keeps the granted back-dash and slide (a decision
   for the lead: Aria gives a new Soma neither, measured above).
+- **Built 2026-11-12: the station's back-dash, slide and Hippogryph copy Aria's** (the lead: "If you're working on the
+  station backdash, it might be efficient to focus on the slide and hippogryph as well"; the blue movement souls are
+  later). Measured first in plain vanilla Aria, every ability soul given (`tools/spikes/backdash/moves.py`; the song
+  ids through Aria's music players): **back-dash** (L) 3.59375 px/frame on the press frame, 0.15625 less a frame (43.1
+  px), animation 21 for 27 frames, Aria's song 169, A on any frame jumps out of it keeping its speed, which then runs
+  out at 0.25 px a frame in the air; **slide** (DOWN+A) 3.125 px/frame, 0.09375 less a frame (53.6 px), animation 31
+  for 33 frames, then crouched (DOWN held) or 10 for 6 frames, song 189, nothing cancels it (A with or without DOWN, a
+  direction, L: tried); **Hippogryph** (ability soul 4: L in the air, or UP+L on the ground) 10 px/frame up on the
+  press frame, then ordinary gravity (up to 216 px), animation 36 for 45 frames, then 12, song 186; **afterimages**
+  on the back-dash and the Hippogryph (not the slide): copies of his body as it is now, one on even frames and two on
+  odd ones, at places he stood 6 - frame/4 (down to 0) and 2 more frames back (a rule fitted to Aria's OAM, INFERRED,
+  not Aria's code). The station now does all of this (`soma.c`, `soma_gfx.c`, `sound.c`; Hippogryph read from his
+  record, `hero.c`; state at 0x03006140, section 6). Check `soma-moves-mars-demo`, Aria measured in the same run:
+  every frame's speed of the six trials equal, the animations and their lengths equal, the sound on the press frame
+  equal, the back-dash's jump on the frame pressed, the slide not cancelled, the afterimages within 2 px or a third
+  of a frame's travel on frames 1-23 (0 frames off; mutation `old` fails it on 19 counts). Looked at: the back-dash
+  with its afterimage on the station beside Aria's. Not the same as Aria, known: the station's OAM shows a frame after
+  its state (Fusion's order, as for every picture of his); from frame 24 of a trail Aria keeps one copy a frame or two
+  back where ours lies on him; Hippogryph is ASSUMED once a flight (Aria's flag read, not tried twice); steering
+  during the Hippogryph and walking during the back-dash were not measured in Aria (the station steers in the air as
+  in any jump, and ignores directions during the back-dash). Found on the way, not repaired: releasing A cuts his rise
+  to -1.0 px/frame on the station (ASSUMED in `soma.c`), where Aria cuts it to -0.25 (measured: the back-dash's jump,
+  -2.23 to -0.02 on the frame A is let go); after that jump Aria shows animation 11, then 50 for 4 frames at the top,
+  then 12; the station 11, then 12.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
@@ -290,7 +315,7 @@ Soma on the station:
   Knife's graphics (Knife, Baselard); other weapons swing with the right animation and timing and hit, with no blade
   shown. The spear's hit box is ASSUMED from the drawing and its strength is a stand-in (4.5 Fusion health a hit). A
   heavy or thrust swing that lands in mid-air keeps the air animation. His fall is faster at the top than Aria's.
-  Slide and back-dash still borrow animations. All of his horizontal movement now starts one frame after the key and
+  Slide, back-dash and Hippogryph draw Aria's own animations since 2026-11-12. All of his horizontal movement now starts one frame after the key and
   ends with a 3.75 px slide, as in Aria: this changes the feel of his walking everywhere.
 - **Life.** His palette does not follow Fusion's fades (not started). A real recharge room, the ship, a real tank or
   ability pickup, green and red X and a Core-X were not met. A real heated, cold, lava or acid room was not walked
@@ -305,7 +330,7 @@ Soma on the station:
   `soma-knock` with the hit 8 frames into the jump). He lies about 2 px off Aria's place when dead. A death in mid-air leaves him in the air.
   One touch of the test room's sprite costs 177 of his 320 HP: a decision for the lead.
 - **Sound.** His attack-voice rule (every sixth swing) is a design value. A landing within 19 frames of a hit sound is
-  refused. No sounds for double jump, slide, back-dash or the spear.
+  refused. No sounds for double jump or the spear (back-dash, slide and Hippogryph have Aria's since 2026-11-12).
 - **World.** Navigation pads seize him if he walks over their middle (on the vanilla demo the briefing ends after
   about 42 s of pressing A: measured by the verification). The platform of 1/41 is reached only from the flat floor to its right. Fusion's pause status screen shows
   Samus's data. The double jump comes from his record since 2026-11-12 (Malphas owned and switched on).
@@ -377,6 +402,7 @@ clears it.
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
+| 0x03006140-0x03006173 | the moves (2026-11-12): afterimage kind and frame, the Hippogryph rise, 12 places of his for the afterimages | `soma.c`, `soma_gfx.c` |
 
 EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion RAM he writes: Samus's position, pose
 and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.

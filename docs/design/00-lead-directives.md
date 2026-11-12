@@ -477,6 +477,21 @@ climbing out of room 1/0; `m3-heroes.md` section 5 lists which ability souls wor
 ability) and every ability soul switched on; his level, HP, MP, items and equipment stay Aria's new game, and New as
 SAMUS is unchanged. On the station a Soma without the souls keeps the back-dash and slide every visitor is granted.
 
+## The station's back-dash, slide and Hippogryph together; blue movement souls later (2026-11-12)
+
+Told that the station's back-dash (no sound, no jump cancel, the walk stop's drawing) was the natural next piece, the
+lead answered:
+
+> That sounds good. If you're working on the station backdash, it might be efficient to focus on the slide and
+> hippogryph as well. They might be similar. We'll have to attend to the blue movement souls later.
+
+What this fixes:
+
+- One piece: Soma's back-dash, slide and Hippogryph high jump on the station copy Aria's (motion, animation and its
+  afterimages, sound, what cancels them), measured in vanilla Aria first. Hippogryph needs its soul from his record
+  (ability bit 4), as the double jump does.
+- The blue (guardian) movement souls are a later piece, not this one.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

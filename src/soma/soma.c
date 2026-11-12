@@ -112,6 +112,21 @@ extern void soma_life_death_begin(void);
 
 #define S (*(volatile struct SomaState *)0x03006000)
 
+/* m5: the moves' state (IWRAM 0x03006140-0x03006173: between the HUD mailbox and life.c, inside the range the unit
+ * already relies on; ASSUMED free on the same evidence; the map in docs/design/m3-heroes.md section 6). soma_gfx.c
+ * draws Aria's afterimages from it. */
+struct Moves {              /* at 0x03006140 */
+    u8 trail;               /* +0 afterimages: 0 none, 1 back-dash, 2 Hippogryph */
+    u8 tframe;              /* +1 frames since the move's press frame (counted by the drawing) */
+    u8 hippo;               /* +2 frames left of the Hippogryph rise */
+    u8 hippoUsed;           /* +3 used in this flight (ASSUMED once a flight, as the double jump) */
+    u16 hist[12][2];        /* +4 his place (Fusion x, y) at each frame of the move, by frame modulo 12 */
+};
+#define MV (*(volatile struct Moves *)0x03006140)
+#define SOMA_SND_BACKDASH 4
+#define SOMA_SND_SLIDE 5
+#define SOMA_SND_HIPPO 6
+
 extern volatile struct SamusData sa_gSamusData;
 extern volatile u16 sa_gEquipment;   /* first field: currentEnergy */
 extern volatile u16 sa_gButtonInput, sa_gChangedInput;
@@ -166,11 +181,17 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define HEIGHT    (28 * 4)          /* 28 px tall */
 #define LOW_H     (14 * 4)          /* crouched / sliding terrain and hurt height: hurt box measured 12x14 / 16x12,
                                        terrain height ASSUMED equal (must be < 16 px for 16 px tunnels) */
-#define SLIDE_V   3200              /* 3.125 px/f (review C2: 53.62 px) */
-#define SLIDE_T   17                /* 17 x 3.125 = 53.1 px; Aria's deceleration not modelled */
-#define BD_V      3676              /* back-dash peak 3.59 px/f (study: 43.1 px in about 22 frames) */
-#define BD_DEC    159               /* linear slow-down: 22 frames sum to 43.2 px. Curve shape ASSUMED */
-#define BD_T      22
+/* m5: the slide, back-dash and Hippogryph as vanilla Aria does them (measured 2026-11-12, tools/spikes/backdash/
+ * moves.py, every ability soul given; docs/design/m3-heroes.md section 5). The speed is set on the press frame and
+ * moves him from the next (Aria's order, as the walk). */
+#define SLIDE_V   3200              /* 3.125 px/f on the press frame */
+#define SLIDE_DEC 96                /* then 0.09375 px/f less a frame: 53.6 px */
+#define SLIDE_T   33                /* animation 31's frames: no control, nothing cancels it (A, a direction, L: tried) */
+#define BD_V      3680              /* 3.59375 px/f (Aria 0x39800) on the press frame */
+#define BD_DEC    160               /* then 0.15625 px/f less a frame, at rest 23 frames on: 43.1 px */
+#define BD_T      27                /* animation 21's frames; A cancels it into a jump that keeps the speed */
+#define HIPPO_VY  (-10240)          /* Hippogryph: 10 px/f up on the press frame, then ordinary gravity */
+#define HIPPO_T   45                /* animation 36's frames; releasing A does not cut the rise */
 #define DJ_VY     (-4198)           /* double jump vy0 -4.1 px/f (study) */
 #define KNOCK_VX  (0x18000 >> 6)    /* 1.5 px/f away: the study's figure, measured in Aria in mid-air (numbers.h) */
 #define KNOCK_VY  (-(0x20000 >> 6)) /* -2.0 px/f: likewise */
@@ -502,6 +523,9 @@ u32 soma_update(void)
         S.vx = 0;
         S.vy = 0;
         S.init = 1;
+        MV.trail = 0;               /* m5: a room load ends a move's afterimages and the Hippogryph rise */
+        MV.hippo = 0;
+        MV.hippoUsed = 0;
         /* Arriving under a low ceiling (a one-block passage, where Samus arrives in morph-ball pose): arrive crouched,
          * as an Aria slide chain ends crouched, rather than standing with the head inside the ceiling. */
         S.move = (row_solid(d->xPosition, d->yPosition - HEIGHT + 4) && !row_solid(d->xPosition, d->yPosition - LOW_H))
@@ -591,6 +615,8 @@ u32 soma_update(void)
     /* Horizontal intent. */
     if (S.knock) {
         S.move = 0;
+        MV.trail = 0;               /* m5: a hit ends a back-dash or Hippogryph, and its afterimages */
+        MV.hippo = 0;
         sc_fr(0);
         sc_cancel();            /* stage 4: a hit ends the attack state */
         if (S.knock == KNOCK_START) {
@@ -612,21 +638,50 @@ u32 soma_update(void)
         S.vx = sc_slow(S.vx);
         sc_fr(1);
 #endif
-    } else if (S.move == 2) {                       /* slide: fixed speed, then crouched */
+    } else if (S.move == 2) {                       /* slide: Aria's slowing speed, then crouched */
         sc_fr(0);
+#ifdef SOMA_MUT_OLD_MOVES   /* the soma-moves check's deliberate breakage: the moves as they were before m5 */
         S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
+        if (S.moveT > 17)
+            S.moveT = 17;
+#else
+        S.vx = (d->direction & KEY_RIGHT) ? S.bdv : -S.bdv;
+        S.bdv = S.bdv > SLIDE_DEC ? S.bdv - SLIDE_DEC : 0;
+#endif
         if (--S.moveT == 0 || !S.grounded) {
-            S.move = 1;
+            /* m5: he ends crouched with DOWN held, else stands up at once (Aria: 31, then 10, not a crouch frame
+             * between), unless a ceiling keeps him down (a one-block passage). */
+            S.move = ((in & KEY_DOWN) || row_solid(x >> 8, (y >> 8) - HEIGHT)) ? 1 : 0;
             S.vx = 0;
         }
     } else if (S.move == 3) {                       /* back-dash: away from the facing, slowing down */
         sc_fr(0);
         S.vx = (d->direction & KEY_RIGHT) ? -S.bdv : S.bdv;
-        S.bdv -= BD_DEC;
-        if (--S.moveT == 0 || S.bdv <= 0) {
+#ifdef SOMA_MUT_OLD_MOVES
+        S.bdv -= 159;
+        if (--S.moveT <= 5 || S.bdv <= 0) {
             S.move = 0;
             S.vx = 0;
+            MV.trail = 0;
         }
+#else
+        S.bdv = S.bdv > BD_DEC ? S.bdv - BD_DEC : 0;
+        if ((nw & KEY_A) && S.grounded) {
+            /* m5: A cancels it into a jump on the frame pressed, keeping the back-dash's speed, which then runs out
+             * at 0.25 px/frame in the air (the ordinary slide to rest: this frame counts as an ordinary one). */
+            S.vy = JUMP_VY;
+            S.djUsed = 0;
+            S.move = 0;
+            S.moveT = 0;
+            MV.trail = 0;
+            sc_fr(1);
+            { extern void soma_snd(u32 ev); soma_snd(1); }
+        } else if (--S.moveT == 0) {
+            S.move = 0;
+            S.vx = 0;
+            MV.trail = 0;
+        }
+#endif
     } else {
         /* stage 4: letting go of the direction slides to rest as in Aria (0.25 px/frame less each frame; measured on
          * the ground and in the air) when the frame before was an ordinary or attack frame; after a knockback, slide
@@ -648,7 +703,7 @@ u32 soma_update(void)
             S.move = 1;
         }
         if (locked) {
-            if (!(in & KEY_A) && S.vy < CUT_VY)
+            if (!(in & KEY_A) && S.vy < CUT_VY && !MV.hippo)
                 S.vy = CUT_VY;
         } else if (S.move == 1) {
             if (in & KEY_RIGHT) d->direction = KEY_RIGHT;
@@ -656,16 +711,35 @@ u32 soma_update(void)
             if ((nw & KEY_A) && S.grounded && (S.abil & 2)) {   /* DOWN+A: slide, also chained from a crouch */
                 S.move = 2;
                 S.moveT = SLIDE_T;
+                S.bdv = SLIDE_V - SLIDE_DEC;
                 S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
+                { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_SLIDE); }
             }
         } else {
             if (in & KEY_RIGHT) { S.vx = WALK; d->direction = KEY_RIGHT; }
             else if (in & KEY_LEFT) { S.vx = -WALK; d->direction = KEY_LEFT; }
+#ifndef SOMA_MUT_OLD_MOVES
+            if ((nw & KEY_L) && (S.abil & 0x10) && !MV.hippoUsed && (!S.grounded || (in & KEY_UP))) {
+                /* m5: Hippogryph (ability soul 4, from his record): L in the air, or UP+L on the ground (Aria's own
+                 * test, cvaos sub_08032AB8(4) in the player code). */
+                S.vy = HIPPO_VY;
+                MV.hippo = HIPPO_T + 1;         /* counted down from this frame on: 45 frames of 36 */
+                MV.hippoUsed = 1;
+                MV.trail = 2;
+                MV.tframe = 0;
+                { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_HIPPO); }
+            } else
+#endif
             if ((nw & KEY_L) && S.grounded && (S.abil & 1)) {
                 S.move = 3;
                 S.moveT = BD_T;
                 S.bdv = BD_V - BD_DEC;   /* this frame moves at the peak; the next one is already slower */
                 S.vx = (d->direction & KEY_RIGHT) ? -BD_V : BD_V;
+#ifndef SOMA_MUT_OLD_MOVES
+                MV.trail = 1;
+                MV.tframe = 0;
+                { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_BACKDASH); }
+#endif
             } else if ((nw & KEY_A) && S.grounded) {
                 S.vy = JUMP_VY;
                 S.djUsed = 0;
@@ -674,7 +748,7 @@ u32 soma_update(void)
                 S.vy = DJ_VY;
                 S.djUsed = 1;
             }
-            if (!(in & KEY_A) && S.vy < CUT_VY)
+            if (!(in & KEY_A) && S.vy < CUT_VY && !MV.hippo)
                 S.vy = CUT_VY;
         }
         if (S.vx == 0 && slide && S.move != 2)
@@ -803,6 +877,15 @@ u32 soma_update(void)
         S.vx = rest(S.vx, SOMA_KNOCK_LAND_DEC);
     }
     S.face = (u8)d->direction;
+    /* m5: the Hippogryph rise lasts its animation; landing ends it and gives it back. */
+    if (MV.hippo && --MV.hippo == 0 && MV.trail == 2)
+        MV.trail = 0;
+    if (S.grounded && MV.hippoUsed) {
+        MV.hippo = 0;
+        MV.hippoUsed = 0;
+        if (MV.trail == 2)
+            MV.trail = 0;
+    }
 
     S.x = x;
     S.y = y;

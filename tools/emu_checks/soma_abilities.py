@@ -10,7 +10,8 @@ soma-abilities-mars-demo   MARS demo base. Three tracer sessions, each under a m
      game (no soul but the opening's red soul 0, no ability switched on): New as Samus is unchanged.
   S  The probe image with the same starts (hero-probe): New as SOMA, his live block written as his record, the
      hand-over to the test arrival s1-room0-ledge-test (Sector 1 room 0, the ledge by its upper-left hatch). His
-     station abilities are read from the record (back-dash, slide, double jump: 7). Real keys: RIGHT off the ledge onto
+     station abilities are read from the record (back-dash, slide, double jump, ability 3 (no move on the
+     station), Hippogryph: 0x1F since 2026-11-12). Real keys: RIGHT off the ledge onto
      the platform 4 blocks below (where a Soma without the double jump is caught: m4-demo-world.md 10.3), then LEFT, a
      jump, A again near the top, onto the ledge, a swing at the hatch, LEFT out into room 11.
 Mutations (SOMA_ABIL_MUTATE): grant-only (the build define SOMA_MUT_ABIL_GRANT_ONLY: the station ignores the record, as
@@ -200,7 +201,8 @@ def soma_abilities(check="soma-abilities-mars-demo", base="mars-demo"):
     want(y.get("room") == [0, 4] and souls[:1] == b"\x01" and not any(souls[1:]) and y.get("ability_on") == 0,
          "Y: after New as SAMUS, Soma's block in 00-04 has souls %s, abilities on 0x%02X (Aria's new game: the "
          "opening's red soul 0 only)", y.get("souls"), y.get("ability_on") or 0)
-    want(s.get("abilities") == 7, "S: station abilities %r from his record (back-dash, slide, double jump: 7)",
+    want(s.get("abilities") == 0x1F, "S: station abilities %r from his record (back-dash, slide, double jump, "
+         "ability 3 (no move), Hippogryph: 0x1F)",
          s.get("abilities"))
     st = s.get("steps") or []
     want(len(st) > 1 and st[1][2] == 0 and st[1][4] > 575 and st[1][5] == 1,

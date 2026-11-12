@@ -58,6 +58,12 @@ extern void sa_SamusUpdateGraphics(void);
 #define S_INIT (SOMA[1])         /* his own state was seeded from gSamusData (soma.c) */
 #define S_RIDE (SOMA[0x26])      /* Samus's code carries his body (an elevator, a pad, the facing pose) */
 #define S_KK (SOMA[0x3E])        /* m5: the hit reaction's kind (soma.c KK_*: 2, 3 in mid-air, 4 landing) */
+/* m5: soma.c struct Moves at 0x03006140: afterimages (+0 kind, +1 frames since the press), the Hippogryph rise (+2),
+ * his place at each frame of the move (+4, 12 x (x, y), by frame modulo 12). */
+#define MV_TRAIL (*(volatile u8 *)0x03006140)
+#define MV_TFRAME (*(volatile u8 *)0x03006141)
+#define MV_HIPPO (*(volatile u8 *)0x03006142)
+#define MVH(i, c) (*(volatile u16 *)(0x03006144 + 4 * (i) + 2 * (c)))
 #define W_CLS (*(volatile u8 *)0x03006041)
 #define S_CROUCH (S_MOVE == 1 || S_MOVE == 2)
 
@@ -88,7 +94,8 @@ struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon
 enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_SWING = 4, AN_SWING_END = 5, AN_CROUCH_DOWN = 9, AN_STAND_UP = 10,
        AN_RISE = 12, AN_FALL = 13, AN_HURT = 14, AN_TURN = 24, AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50,
        AN_DEATH = 51,       /* soma-life: Aria's own death animation, measured (tools/spikes/soma-life/aria_measure.py) */
-       AN_KNOCK_FWD = 16, AN_KNOCK_BACK = 17, AN_KNOCK_LAND = 19 };   /* m5: measured (m5-station.md) */
+       AN_KNOCK_FWD = 16, AN_KNOCK_BACK = 17, AN_KNOCK_LAND = 19,   /* m5: measured (m5-station.md) */
+       AN_BACKDASH = 21, AN_SLIDE = 31, AN_HIPPO = 36 };            /* m5: measured (tools/spikes/backdash/moves.py) */
 
 static const u8 *anim_ptr(unsigned n)
 {
@@ -182,8 +189,17 @@ static void choose(void)
     } else if (S_KNOCK || (a == AN_HURT && !anim_done())) {
         play(AN_HURT);                       /* soma-fix: Aria's own hurt animation (14, measured: tools/spikes/
                                               * soma-all/aria_hurt.py), played to its end (27 frames in Aria) */
+#ifdef SOMA_MUT_OLD_MOVES
     } else if (S_MOVE == 3) {
-        play(AN_STOP);                       /* back-dash: nearest animation (walk stop) */
+        play(AN_STOP);                       /* the soma-moves check's breakage: the walk stop, as before m5 */
+#else
+    } else if (S_MOVE == 3) {
+        play(AN_BACKDASH);                   /* m5: Aria's back-dash animation (21), for its 27 frames */
+    } else if (S_MOVE == 2) {
+        play(AN_SLIDE);                      /* m5: Aria's slide (31), for its 33 frames */
+    } else if (MV_HIPPO && !(C_T && C_T <= C_N)) {
+        play(AN_HIPPO);                      /* m5: Aria's Hippogryph rise (36), 45 frames; 12 follows (below) */
+#endif
     } else if (C_T && C_T <= C_N) {
         play(C_ANIM);                        /* stage 4: the attack state shows Aria's animation for the weapon's class
                                               * and his stance, or the throw's, for exactly its own length */
@@ -201,15 +217,17 @@ static void choose(void)
         else if (a != AN_TAKEOFF && a != AN_JUMP_MOVING)
             play(AN_TAKEOFF);
     } else if (S_CROUCH) {
-        if (a == AN_REC_CROUCH) {
+        if (a == AN_SLIDE) {
+            play(AN_CROUCH);                 /* m5: a slide ends crouched with DOWN held (Aria: 31, then 2) */
+        } else if (a == AN_REC_CROUCH) {
             if (!recovering(a))
                 play(AN_CROUCH);             /* stage 4: after a crouched swing's recovery he is simply crouched */
         } else if (a != AN_CROUCH && a != AN_CROUCH_DOWN)
             play(AN_CROUCH_DOWN);
         else if (a == AN_CROUCH_DOWN && anim_done())
             play(AN_CROUCH);
-    } else if (a == AN_CROUCH || a == AN_CROUCH_DOWN || a == AN_REC_CROUCH) {
-        play(AN_STAND_UP);
+    } else if (a == AN_CROUCH || a == AN_CROUCH_DOWN || a == AN_REC_CROUCH || a == AN_SLIDE) {
+        play(AN_STAND_UP);                   /* m5: and a slide without DOWN (Aria: 31, then 10 for 6 frames) */
     } else if (!A.wasGrounded && !moving && a != AN_FALL) {
         play(AN_FALL);                       /* stage 4: Aria's landing animation (13) when he lands standing */
     } else if (a == AN_FALL && !anim_done() && !moving) {
@@ -466,6 +484,54 @@ void sa_hero_draw(void)
         o[2] = (8 * p) | (prio << 10);
     }
     slot += 2;
+#ifndef SOMA_MUT_OLD_MOVES
+    if (MV_TRAIL && POSE != SPOSE_DYING) {
+        /* m5: Aria's afterimages of the back-dash and the Hippogryph: copies of his body as it is now, at places he
+         * stood earlier in the move. Measured in vanilla Aria (tools/spikes/backdash/moves.py, OAM): from the first
+         * frame he moves, one copy on even frames and two on odd ones, d and d + 2 frames back, d = 6 - frame / 4
+         * down to 0, places before the first moving frame being that frame's. A rule fitted to the measurement
+         * (INFERRED; within a frame of Aria's copies), not Aria's code. */
+        unsigned r = MV_TFRAME, k, n, dl, j, v = MV_TRAIL == 2;
+        /* The Hippogryph (v): the station moves him vertically on the press frame itself (soma.c's vertical order),
+         * Aria from the next, so his history is kept from the press frame and a copy is placed at the distance he
+         * covered between frames r - 1 - d and r - 1, the distance Aria's copy shows. */
+        if (r == (v ? 0u : 1u)) {
+            for (k = 0; k < 12; k++) {
+                MVH(k, 0) = XPOS;
+                MVH(k, 1) = YPOS;
+            }
+        } else if (r >= 1) {
+            MVH(r % 12, 0) = XPOS;
+            MVH(r % 12, 1) = YPOS;
+        }
+        if (r >= 1) {
+            for (n = 0; n < ((r & 1) ? 2u : 1u) && slot + 2 <= 128; n++) {
+                int hy;
+                dl = (r / 4 >= 6 ? 0 : 6 - r / 4) + 2 * n;
+                j = r > dl ? r - dl : 1;
+                if (v) {
+                    unsigned jj = r - 1 > dl ? r - 1 - dl : 0;
+                    hy = (int)YPOS + ((int)MVH(jj % 12, 1) - (int)MVH((r - 1) % 12, 1));
+                } else {
+                    hy = MVH(j % 12, 1);
+                }
+                {
+                    int cx = (MVH(j % 12, 0) >> 2) - (sa_gBg1XPosition >> 2) - 32;
+                    int cy = (hy >> 2) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP;
+                    for (p = 0; p < 2; p++) {
+                        u16 *o = sa_gOamData + 4 * (slot + p);
+                        o[0] = ((cy + 32 * p) & 0xFF) | (1u << 14);
+                        o[1] = (cx & 0x1FF) | hflip | (3u << 14);
+                        o[2] = (8 * p) | (prio << 10);
+                    }
+                    slot += 2;
+                }
+            }
+        }
+        if (r < 255)
+            MV_TFRAME = (u8)(r + 1);
+    }
+#endif
     if (S_ATTACK && slot < 128 && W_CLS == 0 && C_GFX == KNIFE_GFX) {
         /* stage 4: S_ATTACK is 1 on the press frame, so t is the frames since the press, as the table counts. The blade
          * is drawn for the sword class with the Knife's graphics only: other weapons' sheets and their blade offsets

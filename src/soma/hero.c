@@ -56,8 +56,9 @@ struct SomaHero {           /* at 0x03006120 */
 #define R_MAXMP (HDR + 0x24)        /* maxMP      0x02013280 */
 #define R_ABIL_OWN (HDR + 0x136)    /* abilitySoulInventory 0x02013392: one nibble per ability soul, soul 0 low */
 #define R_ABIL_ON (HDR + 0x13A)     /* ability souls switched on 0x02013396: bit n = soul n (cvaos sub_08032AB8) */
-#define STATION_ABILITIES 3         /* the ability souls the station has moves for: 0 back-dash, 1 slide, 2 double
-                                     * jump (soma.c SomaState +0x22 uses Aria's bit order) */
+#define STATION_ABILITIES 5         /* the ability souls read: 0 back-dash, 1 slide, 2 double jump, 4 Hippogryph (m5);
+                                     * 3 is read but has no move on the station (soma.c SomaState +0x22 uses Aria's
+                                     * bit order) */
 
 void soma_hero_store(void);
 extern void sc_resolve(void);
