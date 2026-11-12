@@ -115,8 +115,9 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 108 emulator checks (86 before stage 4, 102 after the integration, 106 with the
-verification's two new checks on two bases, 107 with `soma-knock` and 108 with `soma-hatch-mars-demo` on 2026-11-12). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`make test`: 164 unit tests and 109 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo` and
+`samus-door-hit-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -126,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `samus-door-hit-mars-demo` (2026-11-12) | On the `make demo-mars` image: Samus through `00-06`'s right-hand door into `00-09` and back is not hit, stays in the room she entered, and on the first frame of each room her hurtbox is on her slot. Mutation `stale` fails it. | Soma, the native player, through the same door in the same image (his box and no hit). |
 | `soma-hatch-mars-demo` (2026-11-12) | Soma stopped inside a closing hatch by real keys, and put inside one: never lifted, out by the nearer side of the shut hatch, then free to walk. Mutation `lift` (the old landing code) fails it. | Samus put inside the same closing hatch in the same image (from 975 she leaves left, from 1000 right). |
 | `soma-knock` (2026-11-12) | A hit in mid-air: Aria's knockback frame by frame (animation, sideways and first vertical speeds, the landing's animations, lengths and slowing), facing kept; from behind animation 16 and pushed forwards. On the ground: the walk runs out, no push. Mutation `air-flinch` (the old flinch everywhere) fails it. | Aria's own Soma hit in mid-air and on the ground in `00-03`, measured first in the same run; the hit from behind against the measurement recorded in `m5-station.md`. |
 | `hero-sound-samus`, `-mars`; `hero-sound-soma`, `-mars`; `hero-sound-native`, `-mars` | Each visitor's sounds start with the hero's own headers on the host driver, on the frames and for the lengths the hero's own world has; the host's music and effects are byte for byte undisturbed; the native hero's driver RAM is identical with and without the hero units. | The station (for her) and the castle (for him) without hero units. |
@@ -159,6 +161,21 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   moving was never a trap (his wall probe pushes him out; a back-dash carries him through the door): measured.
   Not done: the vanilla and bare `mars` bases were not run for this (the unit's other checks were, all bases); a
   vertical hatch or a shut hatch against a wall on both sides was not met.
+- **Repaired 2026-11-12: "Samus seems to take damage and be knocked back immediately upon entering the transition,
+  even though there's no enemy there"** (Samus in the castle). Reproduced on the `make demo-mars` image: New as Samus,
+  the real ride into `00-04`, `00-06` by Aria's room request, RIGHT into `00-09`. On the first frame in `00-09`, still
+  in Aria's room change (state 3), Aria's HP word fell 99 to 90 (Aria's red "9" drawn at her place) and her unit gave
+  Fusion's knockback the next frame. Cause, measured: Aria's enemies run on through a room change and test the player
+  hurtbox (IWRAM 0x03001A50); her update returns early while the game is not in play, so her box stayed on the screen
+  place she had at the right edge of `00-06` (x 237 to 249), which in `00-09` is the armour figure standing on the
+  right of the first screen. Native Soma, same image and keys: his box moves with his slot on that frame (x -3 to 9)
+  and he is not hit. Now her update has Aria's own routine put the box on slot 0 on the frames it returns early
+  (`samus.c`). Suspects ruled out: enemy slots left over from the old room (the new room's were in place), her HP word
+  put back at the arrival and read as a drop (the drop was Aria's own damage, the put-back flag clear). Check
+  `samus-door-hit-mars-demo` (both ways through the `00-06`/`00-09` door, Soma as the yardstick; mutation `stale`
+  fails it). VERIFIED. Item 5 below is INFERRED to be this fault at `00-09` (same door, first lit frame, the same 9
+  energy); her arrival 1 to 3 px inside a door is unchanged. Other doors were not walked for this; the repair is not
+  door-specific.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
@@ -176,7 +193,7 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
    absorbed is drawn black (all looked at).
 3. **She cannot break a candle** (no heart, no gold for her: a statue is her only refill in the castle).
 4. **The railing of `00-04`**, the room every crossing arrives in, hides her ball, her bombs and shots fired upwards.
-5. **An enemy beside a castle door knocks her back through it** (`00-06` into `00-09`: she arrives 1 to 3 px inside
+5. **Repaired 2026-11-12 at `00-09`, INFERRED the same fault** (the stale hurtbox above). Was: **An enemy beside a castle door knocks her back through it** (`00-06` into `00-09`: she arrives 1 to 3 px inside
    the room, Soma 7 or 8).
 6. **Soma cannot climb back out of Sector 1's room 1/0**, two doors past his save pad (the step is 4 blocks, his
    jump 3.4); only a death or a soft reset returns him. The survey's model said otherwise.

@@ -741,6 +741,17 @@ void sm_update(u8 *e)
     /* Only in play (Aria's menu/state byte 0x02000064 == 1): not during the arrival's room load. */
     if (*(volatile u8 *)0x02000064u != 1) {
         CTL32(0x2C)++;
+#ifndef SM_MUT_STALE_HURTBOX    /* the samus-door-hit check's deliberate breakage: the box left where it was */
+        /* m5 (the lead's play report of 2026-11-12: hurt and knocked back on entering a room, "even though there's no
+         * enemy there"). Aria's enemies run on through a room change (state 3) and test the player's hurtbox; Soma's
+         * own update keeps it on his slot then (measured at 00-06 into 00-09: his box moves with his slot on the
+         * first frame in the new room), but this update returned here and left hers on the screen place she had in
+         * the old room, where something of the new room could stand (00-09: 9 HP off her on that frame, Fusion's
+         * knockback the next, back through the door). Aria's own routine puts the box on slot 0 as it is now; it
+         * reads slot 0 and writes only the box. Not before her first frame in play of this boot. */
+        if (!(CTL[1] & 1))
+            sm_player_hurtbox();
+#endif
         return;
     }
     v0 = REG_VCOUNT;
