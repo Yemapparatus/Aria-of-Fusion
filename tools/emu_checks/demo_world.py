@@ -27,11 +27,15 @@ S1_ELEV, S1_NAV, S1_SAVE = 41, 2, 1    # Sector 1 rooms: the elevator room, the 
 ROOM_0004, ROOM_0005, ROOM_0036, ROOM_0003, ROOM_0000 = (0, 4), (0, 5), (0, 36), (0, 3), (0, 0)
 
 
+ABILITY_ON = 0x02013396                 # Aria: the ability souls switched on (bit n = ability soul n)
+
+
 def starts():
     """The demo's start arrivals (layout.json front_end), as build_combined options."""
     with open(os.path.join(C.projconfig.ROOT, "layout.json"), encoding="utf-8") as f:
         fe = json.load(f)["front_end"]
-    return {"start_arrival_samus": fe["demo_start_arrival_samus"], "start_arrival_soma": fe["demo_start_arrival_soma"]}
+    return {"start_arrival_samus": fe["demo_start_arrival_samus"], "start_arrival_soma": fe["demo_start_arrival_soma"],
+            "soma_start": fe["demo_soma_start"]}
 
 
 # ---------------------------------------------------------------- keys
@@ -342,8 +346,15 @@ def samus_statue_to_0004(p, P, what, ledges=False):
 
 def soma_start_to_statue(p, P, what):
     """Soma from the castle's first room 00-00: 00-03, 00-05 (dropping to its lower floor), the save room 00-36 and
-    the statue (the castle survey's run A2)."""
+    the statue (the castle survey's run A2).
+
+    2026-11-12: the demos' New as SOMA owns every soul with every ability soul switched on (seeds/soma-demo-100.json).
+    This route was planned for a new Soma without them (a double jump or a sprint carries him elsewhere), so it starts
+    by switching his ability souls off, as Aria's own soul menu can (0x02013396 = 0; the souls stay owned). His record
+    then carries them off, and on the station he has the visitor's granted back-dash and slide only, as before. A
+    poke, not play: the 100% start itself is checked by soma-abilities-mars-demo."""
     t = p.t
+    t.write(ABILITY_ON, 8, 0)
     out = {"00-03": castle_walk(p, "RIGHT", 300)}
     out["00-05"] = castle_walk(p, "RIGHT", 1500, tap="A")
     castle_walk(p, "RIGHT", 100)

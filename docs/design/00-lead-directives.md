@@ -466,6 +466,17 @@ Sorrow with the same keys; repaired only if our image differs (a native regressi
 a new Soma has no back-dash in either (it needs an ability soul). **Reading (to be confirmed by the lead):** the faults
 seen are the station's back-dash, which lacks Aria's sound, jump cancel and animation.
 
+**Addendum (2026-11-12, later the same day).** The lead added, relayed by the coordinating session:
+
+> We'll test the rest of Soma's movement abilities once we get a 100% Soma to test
+
+What this fixes: New as SOMA in both demos starts with a 100% Soma, as the MARS demo's Samus starts with her whole
+kit; his ability souls are read from his record on the station as Aria reads them (the double jump at least), proved by
+climbing out of room 1/0; `m3-heroes.md` section 5 lists which ability souls work on the station.
+**Reading (to be confirmed by the lead):** "100%" is taken as every soul owned once (bullet, guardian, enchanted,
+ability) and every ability soul switched on; his level, HP, MP, items and equipment stay Aria's new game, and New as
+SAMUS is unchanged. On the station a Soma without the souls keeps the back-dash and slide every visitor is granted.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

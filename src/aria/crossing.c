@@ -71,6 +71,8 @@ extern volatile u8 aria_soul_counts[];
 extern volatile u16 aria_disp_bldcnt, aria_disp_bldy;
 extern volatile u8 aria_current_save_slot;
 extern u32 aria_slot_part2[], aria_player_block[], aria_file_header1[];
+extern const u32 aria_soma_start_count;          /* m5: generated (build_combined.py soma_start_asm) */
+extern const unsigned short aria_soma_start[];   /* pairs: player block offset, byte */
 extern volatile u32 aria_adventure_word;
 
 #define GAME_MODE_SAME_MODE (-1)
@@ -143,6 +145,14 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
         aria_set_event_flag(EVENT_OPENING_SEEN);
         aria_soul_counts[0] = (aria_soul_counts[0] & 0xF0) | OPENING_SOUL_COUNT;
         aria_equipped_red_soul = OPENING_RED_SOUL;
+        /* m5: the image's Soma start (data: tools/build_combined.py --soma-start, the demo images' seeds/
+         * soma-demo-100.json; an empty table elsewhere): byte writes on the player block, only when Soma is the hero
+         * of this new game. A new game that a Samus first visit starts here keeps Aria's own. */
+        if (kernel_hero_active() == KERNEL_HERO_SOMA) {
+            unsigned i;
+            for (i = 0; i < aria_soma_start_count; i++)
+                ((volatile u8 *)aria_player_block)[aria_soma_start[2 * i]] = (u8)aria_soma_start[2 * i + 1];
+        }
     }
     /* The file in use is the kernel's active file (decision D5): the statue saves to its committed slot. */
     aria_current_save_slot = COMMITTED_SLOT(file);

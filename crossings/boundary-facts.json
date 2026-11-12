@@ -2282,6 +2282,11 @@
    },
    "disagreement": ""
   },
+  "s1-room0-ledge-test": {
+   "world": "fusion",
+   "kind": "test point",
+   "note": "test point: Sector 1 room 0, the ledge by its upper-left hatch (soma-abilities), not a boundary end"
+  },
   "s1-save-room": {
    "world": "fusion",
    "kind": "test point",

@@ -47,7 +47,7 @@ LINKS ?=
 DEMO_LINKS = crossings/links-demo.json
 # Where New begins in the demos: layout.json front_end.demo_start_arrival_samus / _soma (one source; the heroes checks
 # read the same two).
-DEMO_STARTS = $(shell $(PYTHON) -c "import json; f = json.load(open('layout.json'))['front_end']; print('--start-arrival-samus', f['demo_start_arrival_samus'], '--start-arrival-soma', f['demo_start_arrival_soma'])")
+DEMO_STARTS = $(shell $(PYTHON) -c "import json; f = json.load(open('layout.json'))['front_end']; print('--start-arrival-samus', f['demo_start_arrival_samus'], '--start-arrival-soma', f['demo_start_arrival_soma'], '--soma-start', f['demo_soma_start'])")
 CHECKS ?=
 TEST_OUT ?= build/test
 JOBS ?=

@@ -74,7 +74,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 164 unit tests, rebuild, then 109 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
+make test           # 164 unit tests, rebuild, then 110 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the new/continue screen, then the chosen hero's start
                     # (Samus rides into Sector 1's elevator room 1/41, Soma stands in the castle's first room 00-00)
@@ -172,7 +172,8 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   tiles or a palette row for a hero unit, read that map and add to it** (stage 4 found two RAM ranges claimed twice).
 - `tools/spikes/demo-survey-castle/drive.py` keeps the images it builds and never rebuilds them: remove
   `build/demo-survey-castle/images/` after changing `src/` before trusting its probes.
-- `seeds/`: seed descriptions for the Fusion side (today only the demo's).
+- `seeds/`: seed descriptions: the Fusion side's (the MARS demo's) and the demos' Soma start (`soma-demo-100.json`,
+  every soul; `build_combined.py --soma-start`, applied by the Aria unit only when New starts as Soma).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
   (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`), the research behind it
   (`m1-sram-findings.md`), the MARS-based variant (`m1-mars-base.md`) and the new/continue screen with save points

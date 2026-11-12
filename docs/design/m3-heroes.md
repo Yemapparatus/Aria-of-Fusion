@@ -115,9 +115,9 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 109 emulator checks (86 before stage 4, 102 after the integration, 106 with the
-verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo` and
-`samus-door-hit-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`make test`: 164 unit tests and 110 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo`,
+`samus-door-hit-mars-demo` and `soma-abilities-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `soma-abilities-mars-demo` (2026-11-12) | New as SOMA on the demo image holds the 100% start's souls, and Aria's own back-dash and double jump work with them; New as SAMUS leaves Soma's block as Aria's new game; on the station his double jump comes from his record and he climbs out of room 1/0. Mutations `grant-only`, `no-start`. | The data file's bytes; Aria's own engine in the castle; the room's geometry (the survey's trap). |
 | `samus-door-hit-mars-demo` (2026-11-12) | On the `make demo-mars` image: Samus through `00-06`'s right-hand door into `00-09` and back is not hit, stays in the room she entered, and on the first frame of each room her hurtbox is on her slot. Mutation `stale` fails it. | Soma, the native player, through the same door in the same image (his box and no hit). |
 | `soma-hatch-mars-demo` (2026-11-12) | Soma stopped inside a closing hatch by real keys, and put inside one: never lifted, out by the nearer side of the shut hatch, then free to walk. Mutation `lift` (the old landing code) fails it. | Samus put inside the same closing hatch in the same image (from 975 she leaves left, from 1000 right). |
 | `soma-knock` (2026-11-12) | A hit in mid-air: Aria's knockback frame by frame (animation, sideways and first vertical speeds, the landing's animations, lengths and slowing), facing kept; from behind animation 16 and pushed forwards. On the ground: the walk runs out, no push. Mutation `air-flinch` (the old flinch everywhere) fails it. | Aria's own Soma hit in mid-air and on the ground in `00-03`, measured first in the same run; the hit from behind against the measurement recorded in `m5-station.md`. |
@@ -191,6 +192,37 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   `SOMA_VISITOR_ABILITIES`): it draws the walk stop instead of Aria's animation 21 and its trail, has no sound (below,
   "Soma on the station"), and ignores A until it ends (`soma.c` back-dash branch). Not repaired; the measured figures
   above are its yardstick.
+- **Built 2026-11-12: "We'll test the rest of Soma's movement abilities once we get a 100% Soma to test".** New as
+  SOMA in both demo images now starts with every soul owned once (55 bullet, 24 guardian, 35 enchanted, 6 ability) and
+  every ability soul switched on. Data only: `seeds/soma-demo-100.json`, turned by `tools/build_combined.py
+  --soma-start` into byte writes on his player block that the Aria unit applies after Aria's own new game, only when
+  Soma is that game's hero (`layout.json` `front_end.demo_soma_start`; the Makefile's demo targets and the demo checks
+  pass it, so `make demo` and the `heroes` checks still build the same image). Level, HP, MP, items and equipment stay
+  Aria's new game (a Reading: the souls are what the lead asked to test). On the station his ability souls are read
+  from his record as Aria reads them (owned nibble and switched-on bit, `hero.c`), on top of the visitor's granted
+  back-dash and slide. Check `soma-abilities-mars-demo`: his block holds every byte of the data file and Aria's own
+  back-dash (43.1 px) and double jump (two rises) work in the castle; New as SAMUS leaves Soma's block as Aria's new
+  game; on the station, with his real record, he walks off the ledge of room 1/0 onto the platform 4 blocks below
+  (where the survey caught him), climbs back with the double jump (up to y 484, the ledge is at 575), opens the hatch
+  and walks out into 1/11 (looked at). Mutations `grant-only` (the station ignores the record) and `no-start` fail
+  it. VERIFIED, MARS demo; the vanilla demo builds from the same data (not run there). Test arrival
+  `s1-room0-ledge-test` appended to `crossings/fusion.json` (and its test-point row in `boundary-facts.json`). The
+  `heroes` and `soma-carried` checks replay a castle route planned for a Soma without abilities: they now switch his
+  ability souls off first (a poke, as Aria's soul menu can), so their routes and the station grant are as before.
+  `make demo` and `make demo-mars` still build the images those checks test (SHA-1 equal).
+  **The ability souls on the station, for the lead's testing** (Aria's bits 0-5; soul names INFERRED from DSVEdit's
+  order, `feasibility-soma-in-fusion.md`):
+  | Bit | Ability (soul) | On the station |
+  |---|---|---|
+  | 0 | ground back-dash (Grave Keeper) | works, granted to every visitor; our own movement, drawn with the walk stop, no sound, A ignored until it ends (Aria's is measured above) |
+  | 1 | slide (Skeleton Blaze) | works, granted to every visitor (his way through one-block passages); no sound, drawn crouched |
+  | 2 | double jump (Malphas) | **works from his record** (built here); its height is the study's figure (Aria's not measured), no sound |
+  | 3 | (Kicker Skeleton) | not built: does nothing |
+  | 4 | high jump (Hippogryph) | not built: does nothing |
+  | 5 | (Galamoth) | not built: does nothing |
+  Guardian and enchanted souls do nothing on the station; of the bullet souls only the Winged Skeleton's spear is built
+  (unchanged, "Soma on the station" below). A Soma without the souls keeps the granted back-dash and slide (a decision
+  for the lead: Aria gives a new Soma neither, measured above).
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
@@ -210,7 +242,9 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
 4. **The railing of `00-04`**, the room every crossing arrives in, hides her ball, her bombs and shots fired upwards.
 5. **Repaired 2026-11-12 at `00-09`, INFERRED the same fault** (the stale hurtbox above). Was: **An enemy beside a castle door knocks her back through it** (`00-06` into `00-09`: she arrives 1 to 3 px inside
    the room, Soma 7 or 8).
-6. **Soma cannot climb back out of Sector 1's room 1/0**, two doors past his save pad (the step is 4 blocks, his
+6. **Repaired 2026-11-12 for a Soma with Malphas's soul switched on** (his double jump is read from his record; the
+   demos' New as SOMA has it; `soma-abilities-mars-demo` climbs out). A Soma without it is still caught, as decided.
+   Was: **Soma cannot climb back out of Sector 1's room 1/0**, two doors past his save pad (the step is 4 blocks, his
    jump 3.4); only a death or a soft reset returns him. The survey's model said otherwise.
 7. **Repaired 2026-11-12** (it lands on 1/41's platform: `m5-station.md`). Was: **MARS's "Warp to start?"** (START, L, Yes on the MARS demo) puts either hero in the Main Deck's docking bay,
    outside the demo world.
@@ -274,7 +308,7 @@ Soma on the station:
   refused. No sounds for double jump, slide, back-dash or the spear.
 - **World.** Navigation pads seize him if he walks over their middle (on the vanilla demo the briefing ends after
   about 42 s of pressing A: measured by the verification). The platform of 1/41 is reached only from the flat floor to its right. Fusion's pause status screen shows
-  Samus's data. No double jump (the record's soul bits are not read).
+  Samus's data. The double jump comes from his record since 2026-11-12 (Malphas owned and switched on).
 
 The world: one boundary only; the Main Deck end of Sector 1's elevator is an orphan; nothing was walked beyond the
 routes of section 2 (`m4-demo-world.md` sections 4 and 7).
@@ -542,7 +576,7 @@ Each piece made provisional choices; the stage 4 documents list them in full. Th
 10. One linked boundary in the demo, and which second one to add (`m4-demo-world.md` 7).
 11. **Answered 2026-11-12: yes, she breaks them (not built).** Whether Samus should break candles and take what they drop (today she cannot, so hearts never reach her).
 12. **Answered 2026-11-12: warp to 1/41 (built).** MARS's "Warp to start?" in the MARS demo: switch it off, or make it the demo's own start.
-13. **Answered 2026-11-12: read his double jump (not built).** Room 1/0 for Soma: a one-block room edit, his double jump read from his record, or leave it as a place he
+13. **Answered 2026-11-12: read his double jump (built 2026-11-12, `soma-abilities-mars-demo`).** Room 1/0 for Soma: a one-block room edit, his double jump read from his record, or leave it as a place he
     should not enter.
 14. **Answered 2026-11-12: swing as in Aria (not built).** UP+B with no red soul on the station (Aria swings the weapon); UP+B on an elevator platform (it rides today).
 15. **Answered 2026-11-12: as in the castle, no push of our own (built 2026-11-12, `soma-knock`).** An enemy Soma stands in: keep Aria's flinch in place (a hit every 60 frames) or throw him clear as Fusion does.

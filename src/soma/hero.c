@@ -54,6 +54,10 @@ struct SomaHero {           /* at 0x03006120 */
 #define R_MP (HDR + 0x20)           /* currentMP  0x0201327C */
 #define R_MAXHP (HDR + 0x22)        /* maxHP      0x0201327E */
 #define R_MAXMP (HDR + 0x24)        /* maxMP      0x02013280 */
+#define R_ABIL_OWN (HDR + 0x136)    /* abilitySoulInventory 0x02013392: one nibble per ability soul, soul 0 low */
+#define R_ABIL_ON (HDR + 0x13A)     /* ability souls switched on 0x02013396: bit n = soul n (cvaos sub_08032AB8) */
+#define STATION_ABILITIES 3         /* the ability souls the station has moves for: 0 back-dash, 1 slide, 2 double
+                                     * jump (soma.c SomaState +0x22 uses Aria's bit order) */
 
 void soma_hero_store(void);
 extern void sc_resolve(void);
@@ -113,6 +117,18 @@ void soma_resolve(void)
     SH.arrMp = SOMA_MP;
     sc_resolve();                   /* stage 4 (combat.c): the weapon and red soul equipped in his record */
     SOMA_ABIL = SOMA_VISITOR_ABILITIES;
+#ifndef SOMA_MUT_ABIL_GRANT_ONLY    /* the soma-abilities check's deliberate breakage: the grant only, as before */
+    if (SH.recValid) {
+        /* m5 (the lead's rule: his station behaviour copies the castle's): an ability soul he owns and has switched
+         * on in his record works here as in Aria (sub_08032AB8 asks the same two things). The visitor grant above
+         * (back-dash and slide) stays for a Soma without them: the slide is his only way through Fusion's one-block
+         * passages (numbers.h; a decision for the lead whether a Soma without the souls should lose them). */
+        u32 n;
+        for (n = 0; n < STATION_ABILITIES; n++)
+            if (((REC[R_ABIL_OWN + n / 2] >> (n & 1 ? 4 : 0)) & 0x0F) && (REC[R_ABIL_ON] >> n & 1))
+                SOMA_ABIL |= (u8)(1u << n);
+    }
+#endif
     SH.store = (u32)soma_hero_store;
     SOMA_ON = 1;
 }

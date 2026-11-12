@@ -146,6 +146,8 @@
     "start_arrival_soma": "aria:dance-hall-03-20",
     "demo_start_arrival_samus": "fusion:md-s1-elev-s1",
     "demo_start_arrival_soma": "aria:castle-corridor-00-00",
+    "demo_soma_start": "seeds/soma-demo-100.json",
+    "demo_soma_start_comment": "New as SOMA in the demo images begins with every soul owned and every ability soul switched on (2026-11-12, the lead's 100% Soma; data applied after Aria's new game by the Aria unit; New as SAMUS unchanged). Passed as --soma-start by the Makefile's demo targets and the demo checks (demo_world.starts).",
     "demo_comment": "Where New begins in the demo images (make demo, make demo-mars; docs/design/m4-demo-world.md): Samus rides into Sector 1's elevator room 1/41 (the linked boundary is that elevator, the save room 1/1 two doors to the right), Soma stands in the castle's first room 00-00 (the statue room 00-36 three doors on, the linked transition room 00-04 one more). The Makefile's demo targets and the heroes checks read these two and pass them as --start-arrival-samus / --start-arrival-soma; every other image keeps the defaults above.",
     "heroes_comment": "New asks which hero (docs/design/m3-hero-kernel.md); each hero begins at its own start arrival (build_combined.py --start-arrival-samus / --start-arrival-soma). A start arrival given with --start-arrival (or taken from a cold-boot arrival) replaces the default of the hero whose world it is in, and that hero is the default (the screen's cursor, and the hero of a cold boot unless --cold-boot-hero says otherwise).",
     "local_continue": "0x7FFE",

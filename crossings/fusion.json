@@ -85,7 +85,8 @@
     {"name": "md-lab-elev-md", "comment": "Elevator boundary (docs/design/m2-boundaries-elevators.md): area 0 room 67, entering through elevator door 154 at the top of the shaft; Samus rides down into the room from above on the elevator and stops on the platform (src/fusion/elevator.c). Vanilla partner 1/31/d65. Restricted Lab elevator: an architecture 7.2 exclusion (event-bound); listed so ids are stable, link it only after the lead decides (docs/design/m2-boundaries-elevators.md).",
      "area": 0, "room": 67, "door": 154, "event": 0, "security": 0},
     {"name": "md-lab-elev-s1", "comment": "Elevator boundary (docs/design/m2-boundaries-elevators.md): area 1 room 31, entering through elevator door 65 at the bottom of the shaft; Samus rides up into the room from below on the elevator and stops on the platform (src/fusion/elevator.c). Vanilla partner 0/67/d154. Restricted Lab elevator: an architecture 7.2 exclusion (event-bound); listed so ids are stable, link it only after the lead decides (docs/design/m2-boundaries-elevators.md).",
-     "area": 1, "room": 31, "door": 65, "event": 0, "security": 0}
+     "area": 1, "room": 31, "door": 65, "event": 0, "security": 0},
+    {"name": "s1-room0-ledge-test", "comment": "TEST DATA (2026-11-12, the soma-abilities check): Sector 1 room 0, entering through its upper-left hatch door 1/0/d2 (from 1/11), on the ledge at y 575 the survey found Soma cannot climb back to without a double jump (docs/design/m4-demo-world.md 10.3). Not linked to any exit; appended so earlier ids do not move.", "area": 1, "room": 0, "door": 2, "event": 0, "security": 0}
   ],
   "exits": [
     {"name": "s1-west-tube", "comment": "Leaving Sector 1 tube room 49 through tube door 1/49/d107 (left edge, AREA_CONNECTION; vanilla destination PYR tube 3/38/d86), walking left.",

@@ -1,0 +1,14 @@
+{
+  "comment": "New as SOMA in the demo images starts with a 100% Soma's souls (the lead, 2026-11-12: \"We'll test the rest of Soma's movement abilities once we get a 100% Soma to test\"; docs/design/00-lead-directives.md, the second play report). Data only: tools/build_combined.py --soma-start turns it into byte writes on Aria's player block (0x0201325C, cvaos ewram.h unk_1325C), which the Aria unit applies after Aria's own new-game set-up, only when Soma is the hero of the new game (New as SAMUS, and her first castle visit, are unchanged). Soul ownership is one nibble per soul, soul 0 in the low nibble of the first byte (aos-kb 2.2; 0x0201331C-0x02013394). Soul numbers from DSVEdit's string ranges (constants/aos_constants.rb, read in the lead's diamondsoul checkout): 55 bullet (red), 24 guardian (blue) after one unused entry at index 0, 35 enchanted (yellow), 6 ability. Each soul owned once; every ability soul switched on (0x02013396 bits 0-5). Level, HP, MP, items and equipment stay Aria's new game; the red soul equipped by the opening stays equipped.",
+  "player_block": "0x0201325C",
+  "count": 1,
+  "souls": [
+    {"kind": "red", "offset": "0xC0", "first": 0, "last": 54},
+    {"kind": "blue", "offset": "0xF8", "first": 1, "last": 24},
+    {"kind": "yellow", "offset": "0x112", "first": 0, "last": 34},
+    {"kind": "ability", "offset": "0x136", "first": 0, "last": 5}
+  ],
+  "bytes": [
+    {"offset": "0x13A", "value": "0x3F", "what": "ability souls switched on: bits 0-5"}
+  ]
+}
