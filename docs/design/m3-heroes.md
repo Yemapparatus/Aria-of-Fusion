@@ -252,9 +252,24 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   frames 16, 18, 20); the station kept 11 to the top, now it switches too (`soma_gfx.c`; the other way, a direction
   pressed while rising with 50, was not measured and is not done). `soma-moves-mars-demo` compares the jump's
   vertical speed up to and including the cut frame and the switch (a back-dash jump with A on its 4th and its 15th
-  frame); mutation `old-cut` fails it. Left as it is: when his speed runs out on the very frame the rise ends, Aria
-  keeps 50 for 4 frames at the top because its fall starts slower ("his fall is faster at the top", below); the
-  station shows 12.
+  frame); mutation `old-cut` fails it.
+- **Repaired 2026-11-12 (the lead's order, piece 1): his fall at the top of a jump.** Measured in vanilla Aria
+  (`tools/spikes/backdash/fall.py`: a held jump, jumps let go after 1, 6 and 12 frames, a double jump) and Aria's jump
+  code read (cvaos 0x080193A8-0x080193FE): gravity 0.2266 px/f^2 while his vertical speed is under 0.125, 0.1016 once
+  it is above; a second acceleration (Aria's player entity +0x54) added once the speed is above -0.25, growing 1/64 a
+  frame up to 0.0625 (so the fall settles at 0.164 a frame); letting A go while rising sets it to -0.125 (with the cut
+  to -0.25), holding A between -1.75 and 0.125 lowers it 1/32 a frame to -0.125 (a float at the top); 0 at a jump,
+  -1/16 on the ground and at a knockback. The double jump starts at -4.125 px/f (the station had the study's -4.1).
+  Animations: out of a rising one Aria shows 12 once he falls at 0.25 px/f (the station did at 0), and a double jump
+  rises with its own animation 20. All now the station's (`soma.c`, `soma_gfx.c`; state at 0x03006174, section 6);
+  the double jump also comes back on the ground, not only at a jump. VERIFIED by `soma-moves-mars-demo` (four jumps:
+  the vertical speed on every frame until landing and the animations equal to Aria's in the same run; the back-dash
+  jumps' animations now in full) and `soma-knock` (the knockback's flight: every common air frame's vertical speed
+  equal, it was the first 8); mutation `old-fall` fails all four jumps. The rule as a whole is INFERRED: it reproduces
+  every measured frame, but the second acceleration's own update was measured, not read. Not done: the station still
+  moves him on the frame a speed is set (Aria from the next), so he lands a frame earlier from the same speeds; his
+  terminal speed is still the ASSUMED 6 px/f; a walk off a ledge and the Hippogryph's fall follow the rule but were not
+  measured.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
@@ -321,9 +336,8 @@ Soma on the station:
 - **Combat.** Only one red soul is built. Guardian, passive and ability souls do nothing. Blades are drawn only for the
   Knife's graphics (Knife, Baselard); other weapons swing with the right animation and timing and hit, with no blade
   shown. The spear's hit box is ASSUMED from the drawing and its strength is a stand-in (4.5 Fusion health a hit). A
-  heavy or thrust swing that lands in mid-air keeps the air animation. His fall is faster at the top than Aria's
-  (Aria's gravity starts small at the apex and grows; the station's is constant). His jump cut is Aria's since
-  2026-11-12.
+  heavy or thrust swing that lands in mid-air keeps the air animation. His jump cut and his fall are Aria's since
+  2026-11-12 (above).
   Slide, back-dash and Hippogryph draw Aria's own animations since 2026-11-12. All of his horizontal movement now starts one frame after the key and
   ends with a 3.75 px slide, as in Aria: this changes the feel of his walking everywhere.
 - **Life.** His palette does not follow Fusion's fades (not started). A real recharge room, the ship, a real tank or
@@ -411,7 +425,7 @@ clears it.
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
-| 0x03006140-0x03006173 | the moves (2026-11-12): afterimage kind and frame, the Hippogryph rise, 12 places of his for the afterimages | `soma.c`, `soma_gfx.c` |
+| 0x03006140-0x03006175 | the moves (2026-11-12): afterimage kind and frame, the Hippogryph rise, 12 places of his for the afterimages, Aria's second vertical acceleration (+0x34) | `soma.c`, `soma_gfx.c` |
 
 EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion RAM he writes: Samus's position, pose
 and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.

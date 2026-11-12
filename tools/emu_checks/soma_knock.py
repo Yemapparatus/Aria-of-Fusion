@@ -15,8 +15,8 @@ soma-knock           vanilla base. Two tracer sessions, each under a minute.
     G  after the hit frame he moves by the walking speed running out (A's per-frame x steps); no push.
     F  the hit frame keeps the jump's animation; then Aria's air animation (17 in A) for every air frame; the
        sideways speed, frame by frame in the air, is A's (1.5 px/frame away from the enemy, 1/128 px less a frame),
-       away from the enemy; the vertical speed of the first 8 frames is A's (from the apex on the station's fall is
-       its own: m3-heroes.md section 5, "his fall is faster at the top"); from the landing frame the sideways speed
+       away from the enemy; the vertical speed of every air frame both have is A's (since 2026-11-12 the station
+       falls as Aria does: m3-heroes.md section 5); from the landing frame the sideways speed
        falls by A's step to rest; the landing animations and their lengths are A's (19, then 10), then he stands.
        He keeps his facing.
     B  animation 16 in the air, pushed forwards (away from the enemy), the landing as F; facing kept. A's hit from
@@ -142,7 +142,7 @@ def session_s(img, out, res, want):
 
     def hit(tag, x0, face, keys_before, side, jump):
         """He is put at x0 (Fusion units, 4 per px; soma.c takes his place from Samus's when it changes) facing
-        `face`, his HP refilled; keys_before [(keys, frames)] with the sprite kept away; then (jump: A held, 2 frames
+        `face`, his HP refilled; keys_before [(keys, frames)] with the sprite kept away; then (jump: A held, 1 frame
         rising) the sprite is put `side` units beside him until it hits; then 75 frames with no key."""
         settle()
         t.write(SOMA_HP, 16, 300)
@@ -160,7 +160,7 @@ def session_s(img, out, res, want):
         h0 = rows[0]["hurts"]
         if jump:
             t.keys("A")
-            for _ in range(2):
+            for _ in range(1):
                 park()
                 t.run(1)
                 rows.append(row())
@@ -196,12 +196,13 @@ def session_s(img, out, res, want):
              t.read(F.F_ROOM, 8))
         # Room 21 is narrow where he stands: the closed hatch stops him at x 931, and the soma-life walk ends at 760
         # because the floor ends near 745 (MARS). Aria's knockback from the height of the measured hits is 38 to 43 px
-        # with its landing, more than the 42 px between; so he is hit 2 frames into a standing jump (lower, so a
-        # shorter flight with the same speeds), both air hits start at 775 and push him right.
+        # with its landing, more than the 42 px between; so he is hit 1 frame into a standing jump (lower, so a
+        # shorter flight with the same speeds), both air hits start at 770 and push him right (2026-11-12: with
+        # Aria's fall the flight is longer, 26 frames from 2 frames up, and reached the hatch).
         # B: facing right, a standing jump, the sprite 8 px behind (left of) him: pushed forwards (right)
-        hit("B", 775, KEY_RIGHT, [], -32, True)
+        hit("B", 770, KEY_RIGHT, [], -32, True)
         # F: facing left, a standing jump, the sprite 8 px in front of (left of) him: pushed backwards (right)
-        hit("F", 775, KEY_LEFT, [], -32, True)
+        hit("F", 770, KEY_LEFT, [], -32, True)
         # G: walking left, the sprite 8 px ahead
         trk = hit("G", 925, KEY_LEFT, [("LEFT", 12)], -32, False)
         s["G_dx"] = [round(trk[i + 1]["x"] - trk[i]["x"], 4) for i in range(1, min(7, len(trk) - 1))]
@@ -267,8 +268,9 @@ def soma_knock(check="soma-knock"):
         want(close([aw * v for v in ar["air_vx"][:n]], [sw * v for v in st["air_vx"][:n]]) and n > 0
              and ar["air_vx"][0] * aw > 1.4, "F: sideways speed in the air: Aria %r, station %r", ar["air_vx"][:n],
              st["air_vx"][:n])
-        want(close(ar["air_vy"][:8], st["air_vy"][:8]), "F: vertical speed of the first 8 air frames: Aria %r, "
-             "station %r", ar["air_vy"][:8], st["air_vy"][:8])
+        m = min(len(ar["air_vy"]), len(st["air_vy"]))
+        want(m >= 8 and close(ar["air_vy"][:m], st["air_vy"][:m]), "F: vertical speed of the %d air frames both "
+             "have: Aria %r, station %r", m, ar["air_vy"][:m], st["air_vy"][:m])
         want(ar["runs"][0][1] == 1 and st["runs"][0][1] == 1 and st["runs"][0][0] != AN_KNOCK_BACK,
              "F: the hit frame's animation: Aria %r, station %r", ar["runs"][:1], st["runs"][:1])
         want(ar["runs"][2:4] == st["runs"][2:4] and [x[0] for x in ar["runs"][2:5]] == [AN_LAND, AN_RISE_UP, AN_STAND]

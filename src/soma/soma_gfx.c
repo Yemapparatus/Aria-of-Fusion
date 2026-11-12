@@ -57,6 +57,7 @@ extern void sa_SamusUpdateGraphics(void);
 #define S_MOVE (SOMA[0x23])      /* 0 normal, 1 crouch, 2 slide, 3 back-dash */
 #define S_INIT (SOMA[1])         /* his own state was seeded from gSamusData (soma.c) */
 #define S_RIDE (SOMA[0x26])      /* Samus's code carries his body (an elevator, a pad, the facing pose) */
+#define S_DJ (SOMA[0x25])        /* m5: a double jump was used in this flight (soma.c djUsed, cleared on the ground) */
 #define S_KK (SOMA[0x3E])        /* m5: the hit reaction's kind (soma.c KK_*: 2, 3 in mid-air, 4 landing) */
 /* m5: soma.c struct Moves at 0x03006140: afterimages (+0 kind, +1 frames since the press), the Hippogryph rise (+2),
  * his place at each frame of the move (+4, 12 x (x, y), by frame modulo 12). */
@@ -95,7 +96,7 @@ enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_SWING = 4, AN_SWING_END = 5,
        AN_RISE = 12, AN_FALL = 13, AN_HURT = 14, AN_TURN = 24, AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50,
        AN_DEATH = 51,       /* soma-life: Aria's own death animation, measured (tools/spikes/soma-life/aria_measure.py) */
        AN_KNOCK_FWD = 16, AN_KNOCK_BACK = 17, AN_KNOCK_LAND = 19,   /* m5: measured (m5-station.md) */
-       AN_BACKDASH = 21, AN_SLIDE = 31, AN_HIPPO = 36 };            /* m5: measured (tools/spikes/backdash/moves.py) */
+       AN_BACKDASH = 21, AN_SLIDE = 31, AN_HIPPO = 36, AN_DOUBLE = 20 };            /* m5: measured (tools/spikes/backdash/moves.py) */
 
 static const u8 *anim_ptr(unsigned n)
 {
@@ -210,10 +211,21 @@ static void choose(void)
     } else if (!S_GROUNDED) {
         /* stage 4, as measured in Aria (the unit's older names are off by one): rising plays 50 from a stand and 11
          * with a direction held; from the top on 12 plays; 13 is the landing, on the ground (below). */
+#ifndef SOMA_MUT_OLD_FALL
+        if (S_DJ && S_VY < 0)
+            play(AN_DOUBLE);                 /* m5: Aria's double jump (20) while it rises, held to 0.25 px/f below */
+        else
+#endif
         if (A.wasGrounded && S_VY < 0)
             play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);
+#ifdef SOMA_MUT_OLD_FALL
         else if (S_VY >= 0)
-            play(AN_RISE);
+#else
+        else if (S_VY >= 256 || (S_VY >= 0 && a != AN_TAKEOFF && a != AN_JUMP_MOVING && a != AN_DOUBLE))
+#endif
+            play(AN_RISE);                   /* m5: out of a rising animation Aria shows 12 once he falls at 0.25 px/f
+                                              * (three jumps: 0.273, 0.266, 0.266; at 0.234 and 0.227 not yet); before,
+                                              * at 0 */
 #ifndef SOMA_MUT_OLD_CUT
         else if (a == AN_JUMP_MOVING && !S_VX)
             play(AN_TAKEOFF);                /* m5: rising, 11 gives way to 50 on the frame his horizontal speed runs
@@ -221,7 +233,7 @@ static void choose(void)
                                               * 18, 20). The other way round (a direction pressed while rising with
                                               * 50) was not measured and is not done */
 #endif
-        else if (a != AN_TAKEOFF && a != AN_JUMP_MOVING)
+        else if (a != AN_TAKEOFF && a != AN_JUMP_MOVING && a != AN_DOUBLE)
             play(AN_TAKEOFF);
     } else if (S_CROUCH) {
         if (a == AN_SLIDE) {

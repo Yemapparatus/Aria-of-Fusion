@@ -492,6 +492,20 @@ What this fixes:
   (ability bit 4), as the double jump does.
 - The blue (guardian) movement souls are a later piece, not this one.
 
+## The order of the next pieces (2026-11-12)
+
+Offered a list of what was left (Soma's fall at the top of a jump; on the station the slide after unpausing and his
+loud move sounds; Samus's knockback in the castle, measured against Fusion first; the larger Samus faults in the
+castle; each hero's own pause menu and the suspend; the blue movement souls later), the lead answered:
+
+> Proceed in that order
+
+What this fixes: the queue, one piece at a time, each measured against its own game first, committed and reported:
+1. Soma's fall at the top of a jump on the station; 2. the slide after unpausing and the loudness of his move
+sounds; 3. Samus's knockback in the castle (Fusion's own first); 4. the Samus faults of the second play report
+(candles and soul canisters, stairs and the shinespark, the slowdown, damage numbers, water and the Gravity Suit,
+hidden walls, the boat); 5. each hero's pause menu in the other world, and the suspend; the blue movement souls after.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

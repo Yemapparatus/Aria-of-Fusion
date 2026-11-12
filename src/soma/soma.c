@@ -112,7 +112,7 @@ extern void soma_life_death_begin(void);
 
 #define S (*(volatile struct SomaState *)0x03006000)
 
-/* m5: the moves' state (IWRAM 0x03006140-0x03006173: between the HUD mailbox and life.c, inside the range the unit
+/* m5: the moves' state (IWRAM 0x03006140-0x03006175: between the HUD mailbox and life.c, inside the range the unit
  * already relies on; ASSUMED free on the same evidence; the map in docs/design/m3-heroes.md section 6). soma_gfx.c
  * draws Aria's afterimages from it. */
 struct Moves {              /* at 0x03006140 */
@@ -121,6 +121,7 @@ struct Moves {              /* at 0x03006140 */
     u8 hippo;               /* +2 frames left of the Hippogryph rise */
     u8 hippoUsed;           /* +3 used in this flight (ASSUMED once a flight, as the double jump) */
     u16 hist[12][2];        /* +4 his place (Fusion x, y) at each frame of the move, by frame modulo 12 */
+    s16 ay;                 /* +34 Aria's second vertical acceleration (the fall, above), units of vy */
 };
 #define MV (*(volatile struct Moves *)0x03006140)
 #define SOMA_SND_BACKDASH 4
@@ -198,7 +199,26 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define BD_T      27                /* animation 21's frames; A cancels it into a jump that keeps the speed */
 #define HIPPO_VY  (-10240)          /* Hippogryph: 10 px/f up on the press frame, then ordinary gravity */
 #define HIPPO_T   45                /* animation 36's frames; releasing A does not cut the rise */
-#define DJ_VY     (-4198)           /* double jump vy0 -4.1 px/f (study) */
+#ifdef SOMA_MUT_OLD_FALL
+#define DJ_VY     (-4198)           /* the soma-moves check's breakage: the study's -4.1 px/f */
+#else
+#define DJ_VY     (-4224)           /* m5: double jump -4.125 px/f, measured in vanilla Aria (tools/spikes/backdash) */
+#endif
+/* m5: Aria's fall (measured in vanilla Aria, tools/spikes/backdash/fall.py, and its jump code read, cvaos
+ * 0x080193A8-0x080193FE). Each frame: gravity 0.2266 px/f^2 while his vertical speed is under 0.125 px/f (falling
+ * slowly or rising), 0.1016 once it is above; and once the speed is above -0.25 px/f a second acceleration (Aria's
+ * player entity +0x54) is added, then grows by 1/64 a frame up to 0.0625. Letting A go while rising faster than
+ * -0.25 sets the speed to -0.25 and that acceleration to -0.125; holding A while the speed is between -1.75 and 0.125
+ * lowers it by 1/32 a frame down to -0.125 (the float at the top of a held jump). It is 0 at a jump and -1/16 on the
+ * ground and at a knockback (Aria's own figures). The rule reproduces Aria's speeds frame by frame for a held jump,
+ * jumps let go after 1, 6 and 12 frames, a double jump's top and the knockback (INFERRED as a whole: the second
+ * acceleration's own update was not read, only measured). */
+#define GRAVITY_FALL (0x1A00 >> 6)  /* 0.1016 px/f^2 */
+#define AY_CUT    (-(0x2000 >> 6))  /* -0.125 */
+#define AY_GROUND (-(0x1000 >> 6))  /* -1/16 */
+#define AY_STEP   (0x400 >> 6)      /* 1/64 a frame */
+#define AY_MAX    (0x1000 >> 6)     /* 0.0625 */
+#define AY_FLOAT  (0x800 >> 6)      /* 1/32 a frame while A is held near the top */
 #define KNOCK_VX  (0x18000 >> 6)    /* 1.5 px/f away: the study's figure, measured in Aria in mid-air (numbers.h) */
 #define KNOCK_VY  (-(0x20000 >> 6)) /* -2.0 px/f: likewise */
 #define STEP      (8 * 4)          /* 8 px step-up and slope-follow height: ASSUMED */
@@ -211,6 +231,28 @@ static s32 rest(s32 v, s32 dec)
 }
 
 /* Current box height: HEIGHT standing, LOW_H crouched or sliding. */
+#define MVA (*(volatile s16 *)0x03006174)       /* struct Moves +0x34 (the struct is declared further down) */
+
+/* m5: Aria's jump control in the air (the fall, above): the cut when A is let go while rising, the float when A is
+ * held near the top. Not during the Hippogryph rise (Aria does not cut it: measured). */
+static void air_ctl(u32 in)
+{
+#ifdef SOMA_MUT_OLD_FALL
+    if (!(in & KEY_A) && S.vy < CUT_VY && !(*(volatile u8 *)0x03006142))
+        S.vy = CUT_VY;
+#else
+    if (*(volatile u8 *)0x03006142)             /* MV.hippo */
+        return;
+    if (!(in & KEY_A) && S.vy < CUT_VY) {
+        S.vy = CUT_VY;
+        MVA = AY_CUT;
+    }
+    if ((in & KEY_A) && S.vy >= -1792 && S.vy <= 128) {
+        s32 a = MVA - AY_FLOAT;
+        MVA = (s16)(a < AY_CUT ? AY_CUT : a);
+    }
+#endif
+}
 #define H ((S.move == 1 || S.move == 2) ? LOW_H : HEIGHT)
 
 /* Poses that belong to a scripted sequence Samus's own code runs: elevator 0x17, pads 0x20-0x22, 0x34-0x3B
@@ -632,6 +674,7 @@ u32 soma_update(void)
             S.vx = S.kk == KK_AIR_BACK ? -v : v;
             S.vy = KNOCK_VY;
             S.knock = KNOCK_AIR;
+            MV.ay = AY_GROUND;          /* m5: Aria's knockback starts its second acceleration at -1/16 (measured) */
         } else if (S.knock != KNOCK_AIR) {
             S.knock--;
             if (S.kk == KK_FLINCH)
@@ -680,6 +723,7 @@ u32 soma_update(void)
             S.move = 0;
             S.moveT = 0;
             MV.trail = 0;
+            MV.ay = 0;
             sc_fr(1);
             { extern void soma_snd(u32 ev); soma_snd(1); }
         } else if (--S.moveT == 0) {
@@ -709,8 +753,8 @@ u32 soma_update(void)
             S.move = 1;
         }
         if (locked) {
-            if (!(in & KEY_A) && S.vy < CUT_VY && !MV.hippo)
-                S.vy = CUT_VY;
+            if (!S.grounded)
+                air_ctl(in);
         } else if (S.move == 1) {
             if (in & KEY_RIGHT) d->direction = KEY_RIGHT;
             else if (in & KEY_LEFT) d->direction = KEY_LEFT;
@@ -749,13 +793,15 @@ u32 soma_update(void)
             } else if ((nw & KEY_A) && S.grounded) {
                 S.vy = JUMP_VY;
                 S.djUsed = 0;
+                MV.ay = 0;                  /* m5: Aria's second acceleration is 0 at a jump */
                 { extern void soma_snd(u32 ev); soma_snd(1); }   /* m4 sound (sound.c): his jump */
             } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
                 S.vy = DJ_VY;
                 S.djUsed = 1;
+                MV.ay = 0;                  /* m5: as at a jump (ASSUMED; the double jump's top fits it) */
             }
-            if (!(in & KEY_A) && S.vy < CUT_VY && !MV.hippo)
-                S.vy = CUT_VY;
+            if (!S.grounded || S.vy < 0)
+                air_ctl(in);
         }
         if (S.vx == 0 && slide && S.move != 2)
             S.vx = sc_slow(was);
@@ -822,8 +868,19 @@ u32 soma_update(void)
     /* Vertical: gravity, then floor or ceiling. y is the lowest air sub-pixel row of the feet; the floor is y + 1. */
     {
         s32 was = S.grounded, k, f;
-        if (!S.onSprite || S.vy < 0)
+        if (!S.onSprite || S.vy < 0) {
+#ifdef SOMA_MUT_OLD_FALL
             S.vy += GRAVITY;
+#else
+            s32 v0 = S.vy;
+            S.vy += v0 < 128 ? GRAVITY : GRAVITY_FALL;     /* m5: Aria's fall (above) */
+            if (v0 > -256) {
+                s32 a = MV.ay;
+                S.vy += a;
+                MV.ay = (s16)(a + AY_STEP > AY_MAX ? AY_MAX : a + AY_STEP);
+            }
+#endif
+        }
         if (S.vy > FALL_MAX)
             S.vy = FALL_MAX;
         ny = y + S.vy;
@@ -883,6 +940,10 @@ u32 soma_update(void)
         S.vx = rest(S.vx, SOMA_KNOCK_LAND_DEC);
     }
     S.face = (u8)d->direction;
+    if (S.grounded) {
+        MV.ay = AY_GROUND;              /* m5: Aria keeps -1/16 on the ground (cvaos sub_08018020) */
+        S.djUsed = 0;                   /* m5: the double jump comes back on the ground, not only at a jump */
+    }
     /* m5: the Hippogryph rise lasts its animation; landing ends it and gives it back. */
     if (MV.hippo && --MV.hippo == 0 && MV.trail == 2)
         MV.trail = 0;
