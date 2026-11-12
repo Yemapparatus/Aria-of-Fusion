@@ -73,6 +73,7 @@ struct SomaState {          /* at 0x03006000 */
     u8 rides;               /* +27 handovers started */
     u8 ceil;                /* +28 ceiling hits counted */
     u8 lastRidePose;        /* +29 */
+    u8 unstuck;             /* +2A m5: times he was put out of a solid block (a shut hatch) */
     s32 bdv;                /* +2C back-dash speed, units of vx */
     u16 hp, mp;             /* +30 +32 soma-all: Soma's own HP and MP, shown by hud.c */
     u16 lastEnergy;         /* +34 Fusion's energy at the start of the frame (restored after a hit) */
@@ -532,6 +533,30 @@ u32 soma_update(void)
 
     x = S.x;
     y = S.y;
+#ifndef SOMA_MUT_HATCH_LIFT     /* the soma-hatch check's deliberate breakage: the old lift through a shut hatch */
+    {
+        /* m5 (the lead's play report of 2026-11-12: "trapped between and softlocked" after a hatch). The hatch he
+         * came through closes over about 12 frames after he arrives, and its blocks are passable until it is shut,
+         * so he can stand in it. Once shut, the landing code below lifted him out of it upwards, up to 16 px a frame,
+         * on through the wall above: he ended inside the room's walls. Fusion never lifts Samus there; she leaves by
+         * the nearer side of the block at her own height (measured: put at x 975 she walks out left, at 1000 she is
+         * pushed out right). So: his body's middle inside a solid block puts him just outside it on the nearer side
+         * (the other side if that is solid too), at the same height. Never true in ordinary play: his own collision
+         * keeps his middle out of solid blocks. */
+        s32 xc = x >> 8, bx = xc & ~63, mid = (y >> 8) - H / 2;
+        if (solid(mid, xc)) {
+            s32 l = bx - HALF_W - 1, r = bx + 64 + HALF_W;
+            s32 to = (xc - bx) >= 32 ? r : l;
+            if (solid(mid, to))
+                to = to == r ? l : r;
+            if (!solid(mid, to)) {
+                x = to << 8;
+                S.vx = 0;
+                S.unstuck++;
+            }
+        }
+    }
+#endif
     pv = S.vx;
     locked = sc_tick();
     sc_mp_regen();

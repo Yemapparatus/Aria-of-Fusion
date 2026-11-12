@@ -115,8 +115,8 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 107 emulator checks (86 before stage 4, 102 after the integration, 106 with the
-verification's two new checks on two bases, 107 with `soma-knock` on 2026-11-12). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`make test`: 164 unit tests and 108 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+verification's two new checks on two bases, 107 with `soma-knock` and 108 with `soma-hatch-mars-demo` on 2026-11-12). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -126,6 +126,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `soma-hatch-mars-demo` (2026-11-12) | Soma stopped inside a closing hatch by real keys, and put inside one: never lifted, out by the nearer side of the shut hatch, then free to walk. Mutation `lift` (the old landing code) fails it. | Samus put inside the same closing hatch in the same image (from 975 she leaves left, from 1000 right). |
 | `soma-knock` (2026-11-12) | A hit in mid-air: Aria's knockback frame by frame (animation, sideways and first vertical speeds, the landing's animations, lengths and slowing), facing kept; from behind animation 16 and pushed forwards. On the ground: the walk runs out, no push. Mutation `air-flinch` (the old flinch everywhere) fails it. | Aria's own Soma hit in mid-air and on the ground in `00-03`, measured first in the same run; the hit from behind against the measurement recorded in `m5-station.md`. |
 | `hero-sound-samus`, `-mars`; `hero-sound-soma`, `-mars`; `hero-sound-native`, `-mars` | Each visitor's sounds start with the hero's own headers on the host driver, on the frames and for the lengths the hero's own world has; the host's music and effects are byte for byte undisturbed; the native hero's driver RAM is identical with and without the hero units. | The station (for her) and the castle (for him) without hero units. |
 
@@ -143,7 +144,21 @@ visitor; the bare `mars` base with the new demo world (the unit checks on `mars`
 vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `heroes`.
 
 **The lead's second play report (2026-11-12)** lists 20 more faults and requests, in the lead's words, in
-`00-lead-directives.md` (its newest section); they are not yet sorted into the list below.
+`00-lead-directives.md` (its newest section); they are not yet sorted into the list below. Taken up so far:
+- **Repaired 2026-11-12: "Odd physics with hatch movement, I moved too quickly after a hatch and got trapped between
+  and softlocked"** (Soma on the station). Reproduced on the MARS demo with real keys: the hatch he comes through
+  closes over about 12 frames after the room appears and its blocks stay passable until it is shut; walking back at
+  once (RIGHT for 51 frames from the room change into Sector 1 room 21, then nothing) stops him at x 967, inside it.
+  When it shut, his landing code lifted him out of the solid block upwards, up to 16 px a frame, on through the wall
+  above, to y 575: he walked inside the room's walls (looked at). Samus with the same keys never reaches the hatch
+  in time (her start is slower and her arrival 3 px further in); put inside it she is never lifted and leaves by the
+  nearer side of the block (measured: from x 975 she walks out left, from 1000 she is pushed out right, through the
+  door). Now his body's middle inside a solid block puts him just outside it on the nearer side at the same height
+  (`soma.c`; Samus's code is untouched). Check `soma-hatch-mars-demo` (the real-key case, Soma and Samus each put at
+  1000, Samus at 975; mutation `lift` fails it). VERIFIED. Walking or dashing into a closing hatch while still
+  moving was never a trap (his wall probe pushes him out; a back-dash carries him through the door): measured.
+  Not done: the vanilla and bare `mars` bases were not run for this (the unit's other checks were, all bases); a
+  vertical hatch or a shut hatch against a wall on both sides was not met.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
