@@ -11,7 +11,7 @@ samus-events             through its door into 00-05.
      frame from the crossing to the end of the hold the hardware OAM must hold no entry of Soma's own (an entry on
      his body's tiles, 0x380-0x3FF with bit 4, in OBJ palette row 0: Aria's sprite pass goes on emitting them for
      slot 0, and before the repair they were drawn from HER tiles: a garbled figure at the door for three seconds),
-     and on every frame of the hold it must hold entries of hers (her tiles in her body row 6).
+     and on every frame of the hold it must hold entries of hers (her tiles in her body row, 1 since m5-samus-castle.md, 6 before).
   B  The cost of her fire. In 00-05, after the hold, standing by the door: the beam fired every 8 frames for 240
      frames, three times: as the unit is, with the hit pass and the projectile step as stage 4 was merged (the
      unit's test switch: all 46 entity slots scanned again for every projectile, Fusion's ProjectileUpdate run for
@@ -50,6 +50,7 @@ WPN = 0x0203DD00                        # src/samus/weapons.c: +0x2F test switch
 A_STATE, A_FLAGS, A_FRAME = 0x02000064, 0x0200042C, 0x02000000
 SB = 0x02035800                         # her swap buffer (Fusion IWRAM 0x03000000 + x)
 MUTATIONS = ("old-hold", "slow-fire")
+BODY_ROW = 1                            # her body's OBJ palette row (src/samus DRAW_PAL; 6 before m5-samus-castle.md)
 GAIN_MIN = 10                         # scanlines a frame the repair must save with the seed's beam (measured 30.6)
 
 
@@ -73,7 +74,7 @@ def image(base):
 
 def oam_kinds(t):
     """(entries of Soma's own, entries of hers) the hardware shows: on tiles 0x380-0x3FF, not disabled; his are on
-    his body's tiles (bit 4) in OBJ palette row 0, hers in her body row 6."""
+    his body's tiles (bit 4) in OBJ palette row 0, hers in her body row (BODY_ROW)."""
     d = t.mem(0x07000000, 0x400)
     his = hers = 0
     for i in range(128):
@@ -82,7 +83,7 @@ def oam_kinds(t):
             continue
         if (a2 >> 12) == 0 and (a2 & 0x10):
             his += 1
-        elif (a2 >> 12) == 6:
+        elif (a2 >> 12) == BODY_ROW:
             hers += 1
     return his, hers
 

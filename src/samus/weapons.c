@@ -21,7 +21,7 @@
  * Tiles: Fusion 0x00-0x7F -> Aria 0x380+ (samus.c), 0x80-0xBF -> 0x340+ (samus.c), 0xC0-0x1FF -> a per-frame set
  * of up to 32 single tiles copied from the ROM's common sheet into Aria tiles 0x3D0-0x3DF and 0x3F0-0x3FF (the part
  * of her own window that Fusion uses for its HUD: Fusion tiles 0x50-0x5F and 0x70-0x7F, never written by her body or
- * arm cannon strips), each such OAM entry split into 8x8 entries. Palettes: Fusion row 0 -> Aria 6 (samus.c), 1 -> 5,
+ * arm cannon strips), each such OAM entry split into 8x8 entries. Palettes: Fusion row 0 -> Aria 1 (samus.c; 6 before m5), 1 -> 5,
  * 2 -> SAMUS_PROJ_PAL (15), 3 -> 2, 4 -> 3. No ROM bytes here: everything is read from the image at run time. */
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -95,7 +95,10 @@ typedef int s32;
 #ifndef SAMUS_PROJ_PAL
 #define SAMUS_PROJ_PAL 15u
 #endif
-#define PAL_BODY       6u
+#ifndef SAMUS_BODY_PAL
+#define SAMUS_BODY_PAL 1u               /* m5: her body's row (samus.c DRAW_PAL); it was 6, Aria's effects row */
+#endif
+#define PAL_BODY       SAMUS_BODY_PAL
 #define PAL_ROW1       5u               /* Fusion OBJ row 1: her arm cannon, Screw Attack and Speed Booster colours */
 #define PAL_ROW3       2u               /* Fusion OBJ row 3 (common sheet): missiles, bombs, the bomb's explosion */
 #define PAL_ROW4       3u               /* Fusion OBJ row 4 (common sheet): missile trails and explosions */
@@ -105,6 +108,8 @@ extern void sm_ProjectileUpdate(void);
 extern void sm_ParticleUpdate(void);
 extern const u8 sm_common_gfx[];         /* Fusion sCommonSpritesGfx: OBJ tiles 0x40-0x1FF, 32 bytes each */
 extern const u16 sm_common_pal[];        /* Fusion sCommonSpritesPal: OBJ rows 2-7 */
+extern void sp_start(void);              /* m5 speed (speed.c): cost laps */
+extern void sp_lap(u32 i);
 
 static void dma32(u32 src, u32 dst, u32 bytes)
 {
@@ -172,6 +177,7 @@ void sw_projectile_update(void)
      * zombies: with the whole step run for every effect the castle fell to half speed for as long as any trail,
      * spark or explosion of hers was on the screen. W8(0x38): Fusion's projectile code runs this frame. */
     u32 proj = F8(gSamusData + 0x09) | F8(gSamusData + 0x0C) | F8(gSamusEnvEffect1 + 7);
+    sp_start();                                        /* m5: cost laps 0-3 (speed.c) */
     for (k = 0; k < 16; k++) {
         volatile u8 *p = (volatile u8 *)(gProjectileData + k * 0x20);
         if (!(p[0] & 1))
@@ -207,8 +213,10 @@ void sw_projectile_update(void)
         dma32(0x06010000u + 0x94 * 32, FLARE_SAVE, 0x100);
         dma32(0x06010000u + 0xB4 * 32, FLARE_SAVE + 0x100, 0x100);
     }
+    sp_lap(0);
     if (proj)
         sm_ProjectileUpdate();
+    sp_lap(1);
     if (flare) {
         /* The loader runs on five of the flare's ten frames; on the others Aria's tiles are untouched and her
          * window keeps the last stage. */
@@ -223,6 +231,7 @@ void sw_projectile_update(void)
             W32(0x28)++;
         }
     }
+    sp_lap(2);
     if (!(W8(0x2F) & T_NOPART)) {
         /* Fusion's particle step (mf src/particle.c ParticleUpdate): every handler it can reach from her weapons
          * calls only SoundPlay and SoundStop (gated), the screen shake start (its state is inside her window) and
@@ -237,6 +246,7 @@ void sw_projectile_update(void)
         sm_ParticleUpdate();
         W32(0x34)++;
     }
+    sp_lap(3);
 }
 
 /* Integration (samus-life with samus-weapons): she is dying (inside the swap, every frame of her death, after samus.c
@@ -482,6 +492,7 @@ volatile u16 *sw_oam(volatile u16 *src, u32 n, u32 *count)
                                    {{1, 2}, {1, 4}, {2, 4}, {4, 8}}};
     volatile u16 *out = (volatile u16 *)WPN_OAM;
     u32 i, m = 0, cells = 0, drop = 0;
+    u16 tag[CELLS];                                    /* m5: the cell tags searched on the stack (IWRAM), not in EWRAM */
     for (i = 0; i < n; i++) {
         u16 a0 = src[i * 4], a1 = src[i * 4 + 1], a2 = src[i * 4 + 2];
         u32 t = a2 & 0x3FF, w, h, x, y, c;
@@ -499,13 +510,14 @@ volatile u16 *sw_oam(volatile u16 *src, u32 n, u32 *count)
             for (x = 0; x < w; x++) {
                 u32 ft = t + x + y * 32, px = (a1 & 0x1000) ? w - 1 - x : x, py = (a1 & 0x2000) ? h - 1 - y : y;
                 for (c = 0; c < cells; c++)
-                    if (W16(0x40 + c * 2) == ft)
+                    if (tag[c] == ft)
                         break;
                 if (c == cells) {
                     if (cells >= CELLS || ft >= 0x200) {
                         drop++;
                         continue;
                     }
+                    tag[c] = (u16)ft;
                     W16(0x40 + c * 2) = (u16)ft;
                     dma32((u32)sm_common_gfx + (ft - 0x40) * 32, 0x06010000u + CELL_TILE(c) * 32, 32);
                     cells++;

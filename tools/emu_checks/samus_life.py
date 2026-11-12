@@ -64,6 +64,7 @@ LIFE = 0x0203F600                        # life.c's RAM: +0 dying, +1 test switc
 MP, MAXHP, MAXMP = 0x0201327C, 0x0201327E, 0x02013280
 EXP, ITEM0, LEVEL = 0x0201328C, 0x02013294, 0x02013279
 B_HP, B_MP, B_MAXHP, B_MAXMP = 0x1E, 0x20, 0x22, 0x24
+BODY_ROW = 1                            # her body's OBJ palette row (src/samus DRAW_PAL; 6 before m5-samus-castle.md)
 F_SAMUS, F_GFX, F_ANIM, F_PAL, F_MODE, F_EQ = 0x03001244, 0x0300129C, 0x030012D8, 0x03004D28, 0x03000BDE, 0x03001310
 POSE_DYING = 62
 MUTATIONS = ("no-scale", "old-death", "host-m3", "host-off", "no-statue", "no-menu", "no-hud")
@@ -189,7 +190,7 @@ def dying_rows(t, base, maxf=420):
 def screen_is_hers(t):
     """While she dies in the castle: every sprite entry the hardware shows is one of hers (tile = her buffer's entry
     + 0x380, in order, drawn with the Aria palette row that stands for its Fusion row), the tiles of her window are
-    the graphics her pointers named a frame ago, and OBJ palette rows 6 and 5 are her two rows. Returns a list of what
+    the graphics her pointers named a frame ago, and OBJ palette rows BODY_ROW (1; 6 before m5) and 5 are her two rows. Returns a list of what
     is wrong (empty = right).
     Integration (samus-weapons merged with samus-life): Fusion's OBJ row 1 is Aria's row 5 since stage 4's weapons
     (src/samus/weapons.c PAL_ROW1); samus-life alone showed her second dying row through row 15, her beam row. The
@@ -206,12 +207,12 @@ def screen_is_hers(t):
     want = []
     for i in range(n):
         a0, a1, a2 = struct.unpack_from("<HHH", hers, i * 8)
-        want.append((a0 & 0xFF00, a1 & 0xFE00, (a2 & 0x3FF) + 0x380, 0, {0: 6, 1: 5}.get(a2 >> 12, 15)))
+        want.append((a0 & 0xFF00, a1 & 0xFE00, (a2 & 0x3FF) + 0x380, 0, {0: BODY_ROW, 1: 5}.get(a2 >> 12, 15)))
     if shown != want:
         bad.append("sprite entries shown %r, hers %r" % (shown[:6], want[:6]))
-    if t.mem(0x05000200 + 6 * 32, 32) != t.mem(SB + 0x4D28, 32) or t.mem(0x05000200 + 5 * 32, 32) != t.mem(
+    if t.mem(0x05000200 + BODY_ROW * 32, 32) != t.mem(SB + 0x4D28, 32) or t.mem(0x05000200 + 5 * 32, 32) != t.mem(
             SB + 0x4D48, 32):
-        bad.append("OBJ palette rows 6 and 5 are not her two rows")
+        bad.append("OBJ palette rows %d and 5 are not her two rows" % BODY_ROW)
     return bad
 
 

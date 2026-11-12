@@ -217,6 +217,12 @@ extern volatile u16 *sw_oam(volatile u16 *src, u32 n, u32 *count);
 extern void sw_palettes(void);
 extern void sw_blast_display(u32 drawn);
 extern void sw_dying(void);
+/* m5: the castle's speed while she plays (speed.c, docs/design/m5-samus-speed.md) */
+extern void sp_start(void);
+extern void sp_lap(u32 i);
+extern void sp_update_begin(void);
+extern void sp_update_end(void);
+extern void sp_clip_count(void);
 #define PROJ_SAVE      0x0203D400u      /* 2 KiB + 32: Aria VRAM/palette saved around Fusion's loaders; ASSUMED free */
 #define PROJ_PALBUF    0x0203DC40u      /* her beam palette row (32 bytes) */
 
@@ -526,6 +532,7 @@ static void dma32_fill0(u32 dst, u32 bytes)
 u32 sm_clip_for_samus(u16 ySub, u16 xSub);
 u32 sm_clip(struct CollisionData *c)
 {
+    sp_clip_count();                                   /* m5: queries counted (speed.c) */
     int x = c->tileX * 16 + (c->subPixelX >> 2), y = c->tileY * 16 + (c->subPixelY >> 2);
     unsigned b;
     /* Left of the room's first column is air (Aria's lookup clamps to the room, which kept her 7 px from the left
@@ -738,6 +745,7 @@ void sm_update(u8 *e)
     }
     v0 = REG_VCOUNT;
     seg_v = v0;
+    sp_update_begin();                                 /* m5 (speed.c) */
     keys = ARIA_HELD;
     newk = ARIA_NEW;
     if (CTL[1] & 0x10) {
@@ -937,12 +945,16 @@ void sm_update(u8 *e)
         sw_projectile_update();                        /* m4: Fusion's ProjectileUpdate and particle step */
         if (sw_proj_ran())                             /* verifier: not while only an effect or the blast is left */
             sm_ProjectileDrawAll_False();
+        sp_lap(4);                                     /* m5: cost laps (speed.c) */
     }
     seg(7);
     CTL[0x16] = 4;
+    sp_start();
     sm_SamusDraw();
+    sp_lap(5);
     if ((CTL[0x40] & 0x81) == 1 && sw_proj_ran())
         sm_ProjectileDrawAll_True();
+    sp_lap(6);
     seg(8);
     CTL[0x16] = 0;
     CTL32(0xBC) = 0;
@@ -998,6 +1010,7 @@ void sm_update(u8 *e)
     v1 = REG_VCOUNT;
     cost = (u16)(v1 >= v0 ? v1 - v0 : v1 + 228 - v0);
     CTL16(0x08) = cost;
+    sp_update_end();                                   /* m5 (speed.c) */
     if (cost > CTL16(0x0A))
         CTL16(0x0A) = cost;
     CTL32(0x04)++;
@@ -1005,7 +1018,14 @@ void sm_update(u8 *e)
 
 /* As samus-proto draw_into_aria: her tiles to OBJ tile 0x380 + n, palette to OBJ row 6, OAM in the last entries. */
 #define DRAW_TILE      0x380u
-#define DRAW_PAL       6u
+/* m5 (docs/design/m5-samus-castle.md 1): her body's OBJ palette row. It was 6, which Aria draws its common effects
+ * with (splashes, LEVEL UP, hit sparks): with her in play they took her suit's colours. Row 1 is Soma's weapon row,
+ * which nothing of Aria's draws with while she plays (measured). Row 0 stays his (it marks his entries here and in
+ * the checks). SAMUS_BODY_PAL=6: check mutation only (samus-castle, body-row-6). weapons.c PAL_BODY follows it. */
+#ifndef SAMUS_BODY_PAL
+#define SAMUS_BODY_PAL 1u
+#endif
+#define DRAW_PAL       SAMUS_BODY_PAL
 #define GFX            SB(0x0300129Cu)
 
 /* Her tiles are copied every frame (in VBlank, after Aria's own transfers). With CTL+0x41 bit2 (test) they are

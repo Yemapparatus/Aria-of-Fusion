@@ -87,6 +87,16 @@ merge changed, and each document has a note at its top.
 | `m4-soma-life.md` | Soma's life on the station: the hit's own damage, Aria's flinch and death frames, the room's damage, refills, Samus's kit while he plays. |
 | `m4-sound.md` | Each visiting hero's own sounds through the host game's sound driver, read from the drivers' RAM (nothing was heard). |
 
+## A short repair pass (`design/m5-*.md`, 2026-11-12)
+
+Cut short to save usage; each builder finished one item.
+
+| Document | What it holds |
+|---|---|
+| `m5-samus-speed.md` | Where Samus's frame goes in the castle, measured; one small cut; the remaining cuts, largest first. The slow motion is not repaired. |
+| `m5-samus-castle.md` | Aria's OBJ palette rows measured; her body moved to row 1 so Aria's effects keep their colours; the candle research (not built). |
+| `m5-station.md` | MARS's warp now lands in 1/41 (a seed change); Aria's hit reaction measured (no push on the ground, knocked back in the air); Malphas's bytes found. |
+
 ## Hero ports (`design/port-*.md`, same push)
 
 Prototypes are test-only units under `src/kernel/testhooks/`; no default image includes them. Research documents

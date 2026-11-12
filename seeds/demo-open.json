@@ -1,5 +1,5 @@
 {
-  "comment": "The MARS demo's seed (make demo-mars; Fusion base 'mars-demo' in layout.json). Our own description: tools/mars_seed.py turns it into the patch data MARS's patcher takes. It is not a randomized seed: every item stays where the original game has it, and Samus starts with enough to leave the rooms around Sector 1's west tube and to open every security hatch, so the station can be walked. Change 'starting_items' freely; `make demo-mars` then prints the new Fusion ROM hash to record in layout.json.",
+  "comment": "The MARS demo's seed (make demo-mars; Fusion base 'mars-demo' in layout.json). Our own description: tools/mars_seed.py turns it into the patch data MARS's patcher takes. It is not a randomized seed: every item stays where the original game has it, and Samus starts with enough to leave the rooms around Sector 1's west tube and to open every security hatch, so the station can be walked. Change 'starting_items' freely; `make demo-mars` then prints the new Fusion ROM hash to record in layout.json. 'starting_location' is where MARS's 'Warp to start?' (pause screen, L, Yes) puts the hero in play: Sector 1's elevator room 1/41, standing on the elevator platform where Samus's demo start ends its ride (MARS's patcher writes x = block_x * 64 + 31 = 607 and y = block_y * 64 + 63 = 1023, sub-pixels); the lead's decision of 2026-11-12 (docs/design/m5-station.md 1). It does not move either hero's New start: an arrival is placed at its door by our own hook (docs/design/m1-mars-base.md 6).",
   "name": "demo-open",
   "seed_hash": "AOFDEMO1",
   "placement": "vanilla",
@@ -14,6 +14,7 @@
       "abilities": ["MISSILES", "MORPH_BALL", "CHARGE_BEAM", "BOMBS", "HI_JUMP", "SPEED_BOOSTER", "SUPER_MISSILES", "VARIA_SUIT", "ICE_MISSILES", "WIDE_BEAM", "POWER_BOMBS", "SPACE_JUMP", "PLASMA_BEAM", "GRAVITY_SUIT", "DIFFUSION_MISSILES", "WAVE_BEAM", "SCREW_ATTACK", "ICE_BEAM"],
       "security_levels": [0, 1, 2, 3, 4],
       "downloaded_maps": [0, 1, 2, 3, 4, 5, 6]
-    }
+    },
+    "starting_location": {"area": 1, "room": 41, "block_x": 9, "block_y": 15}
   }
 }

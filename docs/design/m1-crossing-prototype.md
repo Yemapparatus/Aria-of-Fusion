@@ -134,12 +134,11 @@ time. Jumping the pad (Soma) or running across it (Samus) avoids it.
 from there UP is the castle, not the Main Deck. On the MARS demo Samus can go round by the tubes and another sector's
 elevator (by the survey's model; not walked).
 
-**A second way out of this world, on the MARS demo only.** START on the station opens MARS's map screen, and L there
-asks "Warp to start?" (the cursor begins on No). Yes puts whichever hero is in play in the Main Deck's docking bay
-beside Samus's ship, which is MARS's start and not the demo's: Samus with the energy of the station's last record,
-Soma still Soma with the HP he had. Nothing else was seen to break (no title, no menu, the chip's stores all owned),
-but nobody has walked on from there, and for Soma the survey's model makes the way down from the docking bay a
-descent with no way back. Answer No unless you mean it.
+**A way back to the start, on the MARS demo only.** START on the station opens MARS's map screen, and L there
+asks "Warp to start?" (the cursor begins on No). Yes puts whichever hero is in play on the elevator platform of
+Sector 1's room 1/41, where Samus's demo starts: Samus with the energy of the station's last record, Soma still
+Soma with the HP he had. From there RIGHT leads to the save room and UP rides into the castle. This is the way out
+of room 1/0 for a Soma without the double jump. The vanilla demo has no warp.
 
 **For either hero:**
 

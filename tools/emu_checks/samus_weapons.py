@@ -68,7 +68,7 @@ W_SWITCH = {"no-split": 1, "no-blast": 2, "no-contact": 4, "no-particles": 8}
 CTL40_SWITCH = {"old-cannon": 0x20, "old-hits": 0x40}
 SIZES = {(0, 0): (1, 1), (0, 1): (2, 2), (0, 2): (4, 4), (0, 3): (8, 8), (1, 0): (2, 1), (1, 1): (4, 1),
          (1, 2): (4, 2), (1, 3): (8, 4), (2, 0): (1, 2), (2, 1): (1, 4), (2, 2): (2, 4), (2, 3): (4, 8)}
-ARIA_ROW_OF = {0: 6, 1: 5, 2: 15, 3: 2, 4: 3}         # Fusion OBJ palette row -> Aria's (weapons.c)
+ARIA_ROW_OF = {0: 1, 1: 5, 2: 15, 3: 2, 4: 3}         # Fusion OBJ palette row -> Aria's (weapons.c; row 0 -> 6 before m5)
 FUSION_ROW_OF = {v: k for k, v in ARIA_ROW_OF.items()}
 FLARE_TILES = set(range(0x94, 0x9C)) | set(range(0xB4, 0xBC))
 MISSILE_TILES = set(range(0x9C, 0xA0)) | set(range(0xBC, 0xC0))

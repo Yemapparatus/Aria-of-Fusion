@@ -48,7 +48,7 @@
         "patch": {"format": "mars-patcher", "config_key": "MARS_BASE_PATCH",
                   "file_sha1": "ad9eb9b271d1481d5b1b4634cdcb733ffd6d6601",
                   "seed": "seeds/demo-open.json",
-                  "result_sha1": "9274d12314080d4be8b0bc4191edc6fa1c3110d2", "result_size": 8388608},
+                  "result_sha1": "1526a62ffd2d95b8627222c9d135af6ed5ef6282", "result_size": 8388608},
         "defines": {"AOF_FUSION_MARS": 1}
       }
     }

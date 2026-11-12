@@ -149,7 +149,10 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
    118 scanlines of 228 with nine beam parts alive, the draw hook 34 while an effect is drawn, the two HUD counts
    about 20 more in a busy room, the swap 35 on every frame). VERIFIED (`m4-samus-weapons.md` 11.2); the
    orchestrator's own run measured 100 % only where no enemy was near. Needs a performance pass of its own.
-2. **Aria's effects in her suit's colours.** Her body uses OBJ palette row 6, which Aria also draws with: every
+   **2026-11-12:** measured again, not repaired: `m5-samus-speed.md` (the swap 35 scanlines, Fusion's projectile code
+   20 to 35, the draw hook 24 to 37 under effects, her two HUD counts 14) with the remaining cuts in order.
+2. **Repaired 2026-11-12** (her body is on row 1 now: `m5-samus-castle.md`; LEVEL UP and the splashes looked at; the
+   soul ring not seen). Was: **Aria's effects in her suit's colours.** Her body uses OBJ palette row 6, which Aria also draws with: every
    splash of `00-05`'s pool is dark red, LEVEL UP is a black bar with dark red squares, and the ring of a soul being
    absorbed is drawn black (all looked at).
 3. **She cannot break a candle** (no heart, no gold for her: a statue is her only refill in the castle).
@@ -158,11 +161,13 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
    the room, Soma 7 or 8).
 6. **Soma cannot climb back out of Sector 1's room 1/0**, two doors past his save pad (the step is 4 blocks, his
    jump 3.4); only a death or a soft reset returns him. The survey's model said otherwise.
-7. **MARS's "Warp to start?"** (START, L, Yes on the MARS demo) puts either hero in the Main Deck's docking bay,
+7. **Repaired 2026-11-12** (it lands on 1/41's platform: `m5-station.md`). Was: **MARS's "Warp to start?"** (START, L, Yes on the MARS demo) puts either hero in the Main Deck's docking bay,
    outside the demo world.
 8. **Navigation pads seize either hero** who stands on their middle (Samus too); on the vanilla demo Fusion's opening
    briefing then plays for about 42 s of pressing A, every time.
-9. **UP+B with no red soul** swings in Aria and does nothing on the station; **an enemy Soma stands in** hits him
+9. Aria's own reaction to a hit, measured 2026-11-12 (`m5-station.md`): no push on the ground, knocked back about
+   35 to 56 px in the air. The station gives the ground flinch in both cases; by the lead's rule it must copy Aria
+   (not built). **UP+B with no red soul** swings in Aria and does nothing on the station; **an enemy Soma stands in** hits him
    again every 60 frames (Fusion throws Samus clear; Aria's flinch does not move him).
 10. Soma does not flash when he absorbs an X; a blast brightens the HUD's frame.
 
@@ -241,6 +246,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
 | 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells, her OAM list after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4) | `weapons.c` |
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
+| 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
 | 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles | `life.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
@@ -259,7 +265,7 @@ table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her dea
 | Her body and arm cannon (Fusion tiles 0x00-0x7F) | Aria tiles 0x380-0x3FF; within them 0x3C8-0x3CA and 0x3E8-0x3E9 take her dying hair, and 0x3D0-0x3DF and 0x3F0-0x3FF are the 32 single-tile cells for bombs, power bombs and effects (Fusion's HUD part of the window) |
 | Beam, missile and flare graphics (Fusion 0x80-0xBF) | Aria tiles 0x340-0x37F (shared with Aria's slot A where a room uses it) |
 | Aria tiles she borrows and gives back | 0x80-0xBF once per boot; 0x94-0x9B and 0xB4-0xBB around the flare; 0x48-0x4A and 0x68-0x69 around her dying hair |
-| OBJ palette rows | 6 her body (Fusion row 0), 5 her second row (Fusion row 1: arm cannon, Screw Attack, the dying pose's second row), 15 her beam row (Fusion row 2), 2 and 3 the common sheet's rows (Fusion rows 3 and 4). Row 7 is Aria's HUD digits and must stay Aria's (`heroes` asserts it). Free rows left: none of the four the survey found (2, 3, 5, 15) |
+| OBJ palette rows | 1 her body (Fusion row 0; it was 6 until 2026-11-12, which is Aria's effects row), 5 her second row (Fusion row 1: arm cannon, Screw Attack, the dying pose's second row), 15 her beam row (Fusion row 2), 2 and 3 the common sheet's rows (Fusion rows 3 and 4). Row 7 is Aria's HUD digits and must stay Aria's (`heroes` asserts it). Free rows left: none of the four the survey found (2, 3, 5, 15) |
 | Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), cells of rows 1-8; BG0 cells of row 4 |
 | Aria's music players | 1 (any sound of two or more tracks, her dying sound), 2, 4, 5, 6, 7 |
 
@@ -450,6 +456,17 @@ with a script of its own (scratch, not in the repository) and looked at the pict
 Not done by the orchestrating session: the vanilla demo by its own script (only through `heroes`), any mutation, the
 verifiers' speed probes (their figures are taken as measured), anything on hardware, any listening.
 
+### 7.7 The short repair pass (2026-11-12)
+
+Three builders, stopped early to save usage, each committed one item: `stage5/samus-speed` (measurements and one
+small cut), `stage5/samus-castle` (her body on palette row 1), `stage5/station` (MARS's warp to 1/41). Merged without
+conflict. Then, from `make clean`: `make test JOBS=10` (164 unit tests OK, 106 of 106 emulator checks PASS),
+`make guards` (exit 0), `make demo` (SHA-1 39473919cc34e075c882a0ef00f26c2e4a4d42b9) and `make demo-mars`
+(5ecc9016a8961900d84ee55bf60d8ca6d87036e1), each equal to the `image_sha1` of `heroes` and `heroes-mars`. VERIFIED.
+The orchestrating session looked at `heroes-mars`'s `S-10-missile` (her missile in the statue room, her suit's
+colours, the HUD 99, 9, 10). No new check was added and no mutation was run in this pass; the builders' own
+evidence is listed in each `m5` document. No verifier played it.
+
 ## 8. Decisions waiting for the lead
 
 Each piece made provisional choices; the stage 4 documents list them in full. The ones a player will notice:
@@ -464,12 +481,12 @@ Each piece made provisional choices; the stage 4 documents list them in full. Th
 8. Unbuilt red souls do nothing (rather than a stand-in).
 9. Where her sounds and his go in the other driver, and his attack voice on every sixth swing.
 10. One linked boundary in the demo, and which second one to add (`m4-demo-world.md` 7).
-11. Whether Samus should break candles and take what they drop (today she cannot, so hearts never reach her).
-12. MARS's "Warp to start?" in the MARS demo: switch it off, or make it the demo's own start.
-13. Room 1/0 for Soma: a one-block room edit, his double jump read from his record, or leave it as a place he
+11. **Answered 2026-11-12: yes, she breaks them (not built).** Whether Samus should break candles and take what they drop (today she cannot, so hearts never reach her).
+12. **Answered 2026-11-12: warp to 1/41 (built).** MARS's "Warp to start?" in the MARS demo: switch it off, or make it the demo's own start.
+13. **Answered 2026-11-12: read his double jump (not built).** Room 1/0 for Soma: a one-block room edit, his double jump read from his record, or leave it as a place he
     should not enter.
-14. UP+B with no red soul on the station (Aria swings the weapon); UP+B on an elevator platform (it rides today).
-15. An enemy Soma stands in: keep Aria's flinch in place (a hit every 60 frames) or throw him clear as Fusion does.
+14. **Answered 2026-11-12: swing as in Aria (not built).** UP+B with no red soul on the station (Aria swings the weapon); UP+B on an elevator platform (it rides today).
+15. **Answered 2026-11-12: as in the castle, no push of our own (not built).** An enemy Soma stands in: keep Aria's flinch in place (a hit every 60 frames) or throw him clear as Fusion does.
 
 ## 9. Stage 3's independent verification (history, 2026-11-11)
 

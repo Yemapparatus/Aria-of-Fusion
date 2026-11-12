@@ -395,6 +395,8 @@ void sm_life_frame(void)
 #define HUD_PB_DX      84
 #define HUD_PB_DY      10
 #define E32(e, o)      (*(volatile s32 *)((e) + (o)))
+extern void sp_start(void);              /* m5 (speed.c) */
+extern void sp_lap(u32 i);
 void sm_hud_draw(u8 *e)
 {
     u8 save[0x1C];
@@ -403,6 +405,8 @@ void sm_hud_draw(u8 *e)
     sm_hud_draw_digits(e);
     if (!her_plays() || LIFE8(L_DYING))
         return;
+    sp_start();                                        /* m5: laps 8 and 9, her counts (speed.c) */
+    *(volatile unsigned short *)0x0203F3EC = *(volatile unsigned short *)0x04000006u;   /* m5: their scanline */
     mm = HER16(F_EQUIPMENT + 6, 0);
     pm = HER8(F_EQUIPMENT + 9, 0);
     if (!mm && !pm)
@@ -417,6 +421,7 @@ void sm_hud_draw(u8 *e)
         E32(e, 0x44) = y + (HUD_MIS_DY << 16);
         sm_hud_draw_digits(e);
     }
+    sp_lap(9);
     if (pm) {
         sm_hud_set_digits(e, HER8(F_EQUIPMENT + 8, 0));
         E32(e, 0x40) = x + (HUD_PB_DX << 16);
@@ -427,6 +432,7 @@ void sm_hud_draw(u8 *e)
     E32(e, 0x44) = y;
     for (i = 0; i < 0x1C; i++)
         e[0x10 + i] = save[i];
+    sp_lap(8);
 }
 
 /* From her update, in play: the HP display's draw pointer -> sm_hud_draw (it is created again with every room). */
