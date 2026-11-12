@@ -318,6 +318,20 @@ u32 sm_clip_for_samus(u16 ySub, u16 xSub)
     return clip_at(xSub >> 2, ySub >> 2);
 }
 
+#define SNAP_UP        8                 /* px: a 1:1 slope rises 7.5 px over her half-width */
+#define SNAP_DOWN      8                 /* px: running down a 1:1 slope at 5 px a frame, with room */
+#define gPreviousYPosition 0x03001344u   /* mf linker.ld */
+
+/* The first floor-solid row below row y, within n px; -1 if none. */
+static int floor_below(int x, int y, int n)
+{
+    int k;
+    for (k = 1; k <= n; k++)
+        if (floor_solid_px(x, y + k))
+            return y + k;
+    return -1;
+}
+
 /* Replaces SamusCheckCollisionAtPosition (Fusion 0x0800A4E0): same contract, exact on Aria's cells. */
 u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKind)
 {
@@ -326,6 +340,23 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
     u32 clip = clip_at(x, y);
     u32 result = FSLOPE_NONE;
 
+#ifndef SM_MUT_NO_SNAP
+    /* m5 (stair_snap, below): a probe under her centre while she stands on the ground finds Aria's floor within a
+     * step below it. Fusion probes her foot edges first; at each 32 px junction of 00-00's stairs her front edge is in
+     * the solid block under the next run of stair cells, which Fusion takes for a step: it lifts her to that edge's
+     * height with no slope, and its run-off-a-ledge test (mf unk_b3c8, and the end of SamusCheckWalkingSidesCollision)
+     * then finds air under her centre and drops her for a frame (measured: a landing, her speed to 0). */
+    if (xSub == F16(gSamusData + 0x16) && F8(gSamusData + 0x20) == 0 && !floor_solid_px(x, y)) {
+        int f = floor_below(x, y, SNAP_DOWN);
+        if (f >= 0) {
+            *pKind = FCLIP_SOLID;
+            *pNextY = (u16)(f * 4);
+            *pNextX = (u16)((x & ~7) * 4);
+            CTL32(0xDC)++;
+            return FSLOPE_NONE;
+        }
+    }
+#endif
     *pKind = (clip & FCLIP_SOLID_FLAG) ? FCLIP_SOLID : FCLIP_AIR;
     if ((clip & 0xFF) == FCLIP_PASS_THROUGH_BOTTOM)
         *pKind = 16; /* COLLISION_PASS_THROUGH_BOTTOM */
@@ -390,6 +421,69 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
         *pNextX = (u16)((x & ~7) * 4);
     }
     return result;
+}
+
+/* m5 (the lead's decision of 2026-11-12, docs/design/00-lead-directives.md "Samus on Aria's stairs"): on the ground in
+ * the castle her feet follow Aria's floor under her centre. Fusion's walking code probes the floor at her foot edges
+ * (7.5 px either side) and over 16 px blocks, so on Aria's 1:4 stairs (1 px up for 4 across, cells of 8 px) she rode
+ * up to 1 px above where Soma stands, and at each 32 px junction of 00-00's stairs it found air under her for one
+ * frame: one mid-air frame, a landing, and her run (and a shinespark turned into a run) dropped to speed 0 (measured,
+ * tools/spikes/samus-castle/spark_c.py). So while she stands on the ground, Aria's surface under her centre (the top
+ * floor-solid pixel within SNAP_UP above or SNAP_DOWN below her feet) is where her feet go: before Fusion's collision
+ * (with her previous y moved too, so Fusion takes the frame as the sideways move it is and starts its probes from
+ * Aria's surface) and again after it (Fusion's edge probes put her on the edge's height). Further than that is a wall
+ * or a drop, and Fusion's own handling stays. CTL+0xD0 u16 the surface row found last (0xFFFF none), +0xD4 u32
+ * snaps before Fusion's collision that moved her, +0xD8 after it, +0xDC centre probes answered (sm_check_collision_at),
+ * +0xE0 her x and +0xE2 her speed before Fusion's collision, +0xE4 grounded then, +0xE8 backward moves undone. */
+static int aria_surface(int cx, int f)
+{
+    int k;
+    if (floor_solid_px(cx, f)) {
+        for (k = 1; k <= SNAP_UP; k++)
+            if (!floor_solid_px(cx, f - k))
+                return f - k + 1;
+        return -1;
+    }
+    return floor_below(cx, f, SNAP_DOWN);
+}
+
+static void stair_snap(int before)
+{
+    int s, x;
+    u16 y;
+#ifdef SM_MUT_NO_SNAP                   /* the samus-stairs check's deliberate breakage: Fusion's probes alone */
+    return;
+#endif
+    x = F16(gSamusData + 0x16);
+    if (before) {
+        CTL16(0xE0) = (u16)x;
+        CTLS16(0xE2) = (s16)F16(gSamusData + 0x1A);
+        CTL[0xE4] = F8(gSamusData + 0x20) == 0;
+    }
+    if (F8(gSamusData + 0x20) != 0)    /* standingStatus: STANDING_GROUND only */
+        return;
+    if (!before && CTL[0xE4] && CTLS16(0xE2) != 0 && (s16)F16(gSamusData + 0x1A) == CTLS16(0xE2)
+        && (CTLS16(0xE2) > 0 ? x < CTL16(0xE0) : x > CTL16(0xE0))) {
+        /* Running on the ground, her speed kept (a wall sets it to 0), yet moved backwards: Fusion's step-down
+         * alignment (the end of SamusCheckWalkingSidesCollision) puts her back edge at the end of a 16 px block from
+         * the start of the 8 px cell the bridge reports (measured: 5.5 px back at the foot of 00-00's stairs, and
+         * at every junction going down without the snap). Her feet come from Aria's floor below; keep her x. */
+        x = CTL16(0xE0);
+        F16(gSamusData + 0x16) = (u16)x;
+        CTL32(0xE8)++;
+    }
+    y = F16(gSamusData + 0x18);
+    s = aria_surface(x >> 2, (y >> 2) + 1);
+    CTL16(0xD0) = (u16)s;
+    if (s < 0 || (u16)(s * 4 - 1) == y)
+        return;
+    y = (u16)(s * 4 - 1);
+    F16(gSamusData + 0x18) = y;
+    if (before) {
+        F16(gPreviousYPosition) = y;
+        CTL32(0xD4)++;
+    } else
+        CTL32(0xD8)++;
 }
 
 /* Runs inside the swap. Fusion's loaders DMA to OBJ tiles 0x80-0xBF and OBJ palette row 2; those are Aria's, so they
@@ -906,8 +1000,11 @@ void sm_update(u8 *e)
     sm_SamusUpdatePhysics();
     seg(1);
     CTL[0x16] = 2;
-    if (!life_dying)                                   /* m4: Fusion's dying mode runs no collision (mf in_game.c) */
+    if (!life_dying) {                                 /* m4: Fusion's dying mode runs no collision (mf in_game.c) */
+        stair_snap(1);                                 /* m5: her feet on Aria's floor (above) */
         sm_SamusUpdateCollisionData();
+        stair_snap(0);
+    }
     seg(2);
     nx = (F16(gSamusData + 0x16) >> 2) - X_OFF;
     ny = (F16(gSamusData + 0x18) >> 2) - Y_OFF;

@@ -115,9 +115,9 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 113 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+`make test`: 164 unit tests and 114 emulator checks (86 before stage 4, 102 after the integration, 106 with the
 verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo`,
-`samus-door-hit-mars-demo`, `soma-abilities-mars-demo`, `soma-moves-mars-demo`, `samus-candles-mars-demo` and `samus-damage-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`samus-door-hit-mars-demo`, `soma-abilities-mars-demo`, `soma-moves-mars-demo`, `samus-candles-mars-demo`, `samus-damage-mars-demo` and `samus-stairs-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `samus-stairs-mars-demo` (2026-11-12) | Up and down `00-00`'s stairs her feet are Soma's at each x, with no mid-air frame, no step back and her full speed; her shinespark into them ends into a run at the station's speed that carries on past their top. Mutation `nosnap` fails it. | Soma on the same stairs in the same image; Fusion's own spark at 1/41's slope, measured in the same check. |
 | `samus-damage-mars-demo` (2026-11-12) | Aria's damage number for her hit is the HP it took (51 for her MARS beam), not 1. Mutation `one` fails it. | Soma's own hit in the same image: his number is the HP his hit takes. |
 | `samus-candles-mars-demo` (2026-11-12) | Her beam breaks the candle of `00-03` (twice) and the money at full missiles is collected. Mutation `none` fails it. | Soma breaking the same candle natively in the same image. |
 | `soma-moves-mars-demo` (2026-11-12) | His back-dash, slide and Hippogryph on the station: each frame's speed, the animations and their lengths, the sound, the back-dash's jump, the slide not cancelled, the afterimages. Mutation `old` fails it. | Vanilla Aria of Sorrow itself, every ability soul given, measured first in the same run. |
@@ -321,22 +322,43 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   (the yardstick, which also proves the reading of the number's digits); mutation `one` fails it (took 18, showed 1).
   VERIFIED. Not looked at: an enemy with weaknesses or resistances (the record carries no element, as before), hard
   mode (Aria scales attack type 3 by 0.8 there, so her damage would be 0.8 of the figure).
-- **Piece 4, in progress (2026-11-12): "Strange collision with stairs, stairs also cancel a shinespark".** The lead
-  chose the floor snap (directives: her feet follow Aria's exact floor under her centre after her physics, within a
-  step; a stair cell no wall to a sideways move), with her shinespark as at the station's slopes. Measured, nothing
-  built yet:
-  - **The station's rule** (`tools/spikes/samus-castle/spark_st.py`, the vanilla demo, room 1/41's bowl): a sideways
-    spark along the flat bottom meets the rising side and ends into a run at 5 px/frame (vx 160, the Speed Booster's)
-    up the slope and on; a spark started on the slope itself ends at once (pose 37). VERIFIED.
-  - **The castle** (`spark_c.py`, `00-00`'s bottom floor, x 168): the spark meets the stairs at x 312 and turns into
-    the same run at 5 px/frame, as on the station; then at x 343, about 30 px up the stairs, she is in mid-air (pose 4)
-    for one frame on a stair step and her speed drops to 0. VERIFIED. So the "cancel" is the stair collision (the slope
-    study's faults: `port-samus-slopes.md`, a 9 px sink at stair junctions, 1-2 px floats over the stairs' air cells,
-    1:1 slopes off by up to 7.5 px with an 8 px jitter), and the snap should repair both.
-  - Next: keep her grounded over Aria's stair steps and junctions (the floor snap after her physics, reverting the
-    one-frame mid-air pose while she is on stairs and keeping her speed), then a check of her feet against Aria's floor
-    on `00-00`'s 1:4 stairs, `00-05`'s staircases and a 1:1 slope (`bound-00-07`), and of the spark's run up
-    `00-00`'s stairs against the station's run up 1/41's bowl.
+- **Piece 4: "Strange collision with stairs, stairs also cancel a shinespark" (2026-11-12, `samus.c` stair_snap).**
+  The lead chose the floor snap (directives: her feet follow Aria's floor under her centre after her physics, within a
+  step; a stair cell no wall to a sideways move), with her shinespark as at the station's slopes.
+  - **The station's rule, measured first** (`tools/spikes/samus-castle/spark_st.py`, room 1/41's bowl, vanilla and
+    MARS demos alike): a sideways spark along the flat bottom meets the rising side and ends into a run at 5 px/frame
+    (vx 160, the Speed Booster's) up the slope and on; a spark started on the slope itself ends. VERIFIED.
+  - **What was wrong** (`spark_c.py` and a walk, `00-00`'s stairs: 1:4 slope cells over solid blocks, rising 8 px every
+    32 px from x 288 to 415): not only the spark. Even a plain run up the stairs went mid-air for one frame at each
+    32 px junction (x 311, 343, 375), landed standing and lost all its speed. Cause (read in mf `samus.c`, confirmed
+    by a per-frame log): at a junction her front foot edge is inside the solid block under the next run of stair
+    cells; Fusion takes that for a step, lifts her to the edge's height with no slope, and its run-off-a-ledge test
+    (`unk_b3c8`) then finds air under her centre. Her feet rode 1 px above Soma's on most frames; going down, Fusion's
+    step-down alignment (end of `SamusCheckWalkingSidesCollision`) threw her 5.5 to 8 px back at each junction,
+    because the bridge reports Aria's 8 px cells where Fusion assumes 16 px blocks. The spark became the same run and
+    met the same fault at x 343. VERIFIED (logs).
+  - **Built** (three rules, all while she stands on the ground, Fusion's STANDING_GROUND): before and after Fusion's
+    collision her feet go to Aria's surface under her centre when it is within 8 px up or down (before: her previous
+    y moves too, so Fusion takes the frame as the sideways move it is); a probe under her centre finds Aria's floor
+    within 8 px below it (`sm_check_collision_at`), which stops the false run-off-a-ledge; and while she runs with her
+    speed kept, Fusion's collision does not move her backwards (a wall sets her speed to 0 and still stops her).
+    Control bytes `CTL+0xD0` to `+0xEB` count what each rule did (section 6). Further than 8 px is a wall or a drop
+    and Fusion's own handling stays; so a ledge of 8 px or less is now stepped down at once, not fallen from.
+  - **Check `samus-stairs-mars-demo`**: up and down `00-00`'s stairs her feet (slot 0's room y) equal Soma's at the
+    same x on every compared frame (40 up, 32 down), no mid-air frame, no backward move, her full run speed (96)
+    throughout; Fusion's own spark on the station ends into a run at 160 up 1/41's slope (measured in the same check);
+    hers meets the stairs at x 315 and runs on at 160 on the ground past their top. Mutation `nosnap` (Fusion's probes
+    alone) fails it: 3 mid-air frames, feet off on 54 frames, three steps back going down, the spark's run stopped at
+    x 348. VERIFIED.
+  - Also measured, not in the check (probe runs, judged against Aria's surface from the ROM cells): `00-05`'s 1:1
+    slope (x 64 to 95) up and down, 0 px on all 104 ground frames; standing still on the stairs, no jitter; a jump on
+    the stairs lands back on Aria's surface; a spark started on the stairs runs until the stairs rise to its height
+    (24 px) and ends, as on the station's slopes. Her collision step costs up to 26 scanlines (23 without the rules).
+    VERIFIED. Not run: 00-00's long 1:1 ramp (x 352 to 447; Aria's room request would not put her on it), ceilings
+    over stairs, the morph ball on stairs, a spark down stairs.
+  - Found, not repaired: after some test room requests (`aria_room_request`, used only by checks and probes) she
+    stands 16 px into the floor (`00-00` at x 440, the same without the rules). Not seen through a real door; cause
+    not looked at.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
@@ -448,7 +470,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 |---|---|---|
 | 0x02030000-0x020353FF | Aria's IWRAM windows while her swap is in | `samus.c` |
 | 0x02035800-0x0203AE2F | her Fusion IWRAM (the swap buffer) | `samus.c` |
-| 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3) | `samus.c` |
+| 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3; 2026-11-12 +0xD0 to +0xEB the stairs rules' state and counters, stair_snap; +0xEC to +0xFF free) | `samus.c` |
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
