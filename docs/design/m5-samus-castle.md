@@ -64,7 +64,9 @@ it among skeletons (above), and it is how the unit and the checks tell Soma's ow
   heart `sub_08043C10`, money `sub_08043F70`, item `sub_08044054`, `PlaySong` 0x080D7910, `RandomNumberGenerator`
   0x08000A90; a heart only while the MP word is below max MP, else money). A candle's box is its own hitbox entry
   (0x03001A58 + 8 x entity +0x73, +4: -6, -12, 12, 20 measured). A draft that does the candle's hit branch for her
-  weapons is `tools/spikes/samus-castle/candles_draft.c` (not built, not run).
+  weapons is `tools/spikes/samus-castle/candles_draft.c`. **Built 2026-11-12** as `src/samus/candles.c`
+  (`m3-heroes.md` section 5, check `samus-candles-mars-demo`); the call's arguments were checked against Aria's own
+  caller (`sub_08045EE0` passes +0x36 and +0x32, as the draft does).
 - Items 3, 4, 5: not started.
 
 ## 5. Results of the checks

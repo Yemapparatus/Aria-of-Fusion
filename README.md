@@ -66,7 +66,7 @@ mGBA only):
   nobody has listened). Start with `docs/design/m3-heroes.md`; it lists each fault the lead reported with its state,
   and a long list of what still does not work. **The worst open fault: the castle runs at about half speed while
   Samus fires among enemies** (found by the verification of stage 4; `m3-heroes.md` section 5).
-- 164 unit tests and 111 emulator checks, the important ones proven by mutation to fail on a broken image, and a
+- 164 unit tests and 112 emulator checks, the important ones proven by mutation to fail on a broken image, and a
   "poisoned" Aria-only gate image that follows an 11-room scripted route frame for frame like vanilla Aria.
 
 What does **not** exist yet:
@@ -154,7 +154,7 @@ the repository root. Details: `tools/README.md`.
 | `make guards` | Checks every patch site's SHA-1 guard against the ROMs. |
 | `make test` | `test-unit`, then `test-emu`. |
 | `make test-unit` | 164 unit tests on synthetic data; needs no ROMs (one test uses the Arm toolchain and is skipped without it). |
-| `make test-emu` | Rebuilds `combined`, then runs the 111 emulator checks found in `tools/emu_checks/` (the checks on a MARS base are skipped if the MARS patch, the patcher or its packages are absent). `JOBS=N` runs N checks at once when the local configuration allows that many emulator sessions (`EMU_SLOTS`, default 1) (`CHECKS="name ..."` runs some). |
+| `make test-emu` | Rebuilds `combined`, then runs the 112 emulator checks found in `tools/emu_checks/` (the checks on a MARS base are skipped if the MARS patch, the patcher or its packages are absent). `JOBS=N` runs N checks at once when the local configuration allows that many emulator sessions (`EMU_SLOTS`, default 1) (`CHECKS="name ..."` runs some). |
 | `make clean` | Removes the outputs of these targets only. |
 
 Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla Aria address into the combined image;

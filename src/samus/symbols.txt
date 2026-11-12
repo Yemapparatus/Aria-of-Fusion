@@ -68,3 +68,9 @@ sm_fusion_voicesound_resume    0x08003B80  thumb  fusion   # 0x08003B78 after th
 sm_a_gMPlayTable               0x0827CCD8  data   aria     # cvaos gMPlayTable, 8 x 12 B: info RAM, tracks RAM, u8 track count
 sm_a_MPlayStart                0x080D9A64  thumb  aria     # cvaos MPlayStart(info, header)
 sm_a_MPlayStop                 0x080D9B48  thumb  aria     # cvaos MPlayStop(info): the function after MPlayStart (disassembly read)
+sm_aria_candle_update          0x08045EE0  thumb  aria     # cvaos sub_08045EE0: a candle's update (candles.c, m5)
+sm_aria_drop_heart             0x08043C10  thumb  aria     # cvaos sub_08043C10(x, y, value, 0): a heart pickup
+sm_aria_drop_money             0x08043F70  thumb  aria     # cvaos sub_08043F70(x, y, value): a money pickup
+sm_aria_drop_item              0x08044054  thumb  aria     # cvaos sub_08044054(x, y, 2, value, 0): an item pickup
+sm_aria_rand                   0x08000A90  thumb  aria     # cvaos RandomNumberGenerator
+sm_aria_play_song              0x080D7910  thumb  aria     # cvaos PlaySong(id)

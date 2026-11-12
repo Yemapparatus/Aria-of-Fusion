@@ -115,9 +115,9 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 111 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+`make test`: 164 unit tests and 112 emulator checks (86 before stage 4, 102 after the integration, 106 with the
 verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo`,
-`samus-door-hit-mars-demo`, `soma-abilities-mars-demo` and `soma-moves-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`samus-door-hit-mars-demo`, `soma-abilities-mars-demo`, `soma-moves-mars-demo` and `samus-candles-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `samus-candles-mars-demo` (2026-11-12) | Her beam breaks the candle of `00-03` (twice) and the money at full missiles is collected. Mutation `none` fails it. | Soma breaking the same candle natively in the same image. |
 | `soma-moves-mars-demo` (2026-11-12) | His back-dash, slide and Hippogryph on the station: each frame's speed, the animations and their lengths, the sound, the back-dash's jump, the slide not cancelled, the afterimages. Mutation `old` fails it. | Vanilla Aria of Sorrow itself, every ability soul given, measured first in the same run. |
 | `soma-abilities-mars-demo` (2026-11-12) | New as SOMA on the demo image holds the 100% start's souls, and Aria's own back-dash and double jump work with them; New as SAMUS leaves Soma's block as Aria's new game; on the station his double jump comes from his record and he climbs out of room 1/0. Mutations `grant-only`, `no-start`. | The data file's bytes; Aria's own engine in the castle; the room's geometry (the survey's trap). |
 | `samus-door-hit-mars-demo` (2026-11-12) | On the `make demo-mars` image: Samus through `00-06`'s right-hand door into `00-09` and back is not hit, stays in the room she entered, and on the first frame of each room her hurtbox is on her slot. Mutation `stale` fails it. | Soma, the native player, through the same door in the same image (his box and no hit). |
@@ -296,6 +297,19 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   in the air; the castle shows the first step on the hit frame itself, one frame earlier. VERIFIED
   (`tools/spikes/samus-castle/knockback.py`). On the MARS demo her spinning jump has the Screw Attack and kills a
   zombie on contact, so she is hit only out of a spin.
+- **Piece 4, first part (2026-11-12): "Soul canisters and candles can't be broken" (Samus in the castle).** Built from
+  the repair pass's draft (`src/samus/candles.c`, called after her hit pass): a candle her beam, missile, flare, bomb,
+  power bomb blast or damaging pose (Screw Attack, shinespark, Speed Booster) reaches is broken as Aria breaks one
+  (cvaos `sub_08045EE0`/`sub_08045F9C` read; the same Aria routines called with the same arguments, the entity's kind
+  +0x36 and value +0x32): its drop (a heart below full MP, money at full MP, an item), sound 0xA2, then Aria's own
+  update runs the flame and removes it. Her MP word is her missile count, so a heart is a missile refill and money
+  goes to Soma's gold. Check `samus-candles-mars-demo` (the demo image, the candle of `00-03`, her beam straight up):
+  broken twice, the money at full missiles collected (Aria's "$1" banner, looked at), and Soma breaks the same candle
+  natively in the same image; mutation `none` fails it. VERIFIED. Not established: what a heart gives her (it drifts as
+  it falls; one frame of +1 was seen, which may be Aria's MP regeneration, below); "soul canisters": no other
+  breakable kind was found on the demo's route, so the lead's word is read as the candles (a **Reading**). Found on the
+  way, not repaired: Aria's MP regeneration (1 point every 64 frames) also runs while she plays, and through the MP
+  word it gives her a missile every 64 frames in the castle.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
@@ -311,7 +325,7 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
    soul ring not seen). Was: **Aria's effects in her suit's colours.** Her body uses OBJ palette row 6, which Aria also draws with: every
    splash of `00-05`'s pool is dark red, LEVEL UP is a black bar with dark red squares, and the ring of a soul being
    absorbed is drawn black (all looked at).
-3. **She cannot break a candle** (no heart, no gold for her: a statue is her only refill in the castle).
+3. **Repaired 2026-11-12** (the lead's order, piece 4; below). Was: **She cannot break a candle** (no heart, no gold for her: a statue is her only refill in the castle).
 4. **The railing of `00-04`**, the room every crossing arrives in, hides her ball, her bombs and shots fired upwards.
 5. **Repaired 2026-11-12 at `00-09`, INFERRED the same fault** (the stale hurtbox above). Was: **An enemy beside a castle door knocks her back through it** (`00-06` into `00-09`: she arrives 1 to 3 px inside
    the room, Soma 7 or 8).
@@ -416,6 +430,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
 | 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles | `life.c` |
+| 0x0203F7A0-0x0203F7AF | candles (2026-11-12): test switch, the last break's weapon, candles broken, last slot and drop | `candles.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
 
 IWRAM in Aria: only the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,
@@ -649,7 +664,7 @@ Each piece made provisional choices; the stage 4 documents list them in full. Th
 8. Unbuilt red souls do nothing (rather than a stand-in).
 9. Where her sounds and his go in the other driver, and his attack voice on every sixth swing.
 10. One linked boundary in the demo, and which second one to add (`m4-demo-world.md` 7).
-11. **Answered 2026-11-12: yes, she breaks them (not built).** Whether Samus should break candles and take what they drop (today she cannot, so hearts never reach her).
+11. **Answered 2026-11-12: yes, she breaks them (built 2026-11-12, `samus-candles-mars-demo`).** Whether Samus should break candles and take what they drop (today she cannot, so hearts never reach her).
 12. **Answered 2026-11-12: warp to 1/41 (built).** MARS's "Warp to start?" in the MARS demo: switch it off, or make it the demo's own start.
 13. **Answered 2026-11-12: read his double jump (built 2026-11-12, `soma-abilities-mars-demo`).** Room 1/0 for Soma: a one-block room edit, his double jump read from his record, or leave it as a place he
     should not enter.
