@@ -311,6 +311,44 @@ What this fixes:
 `EMU_SLOTS=16`. The 60-second limit on a single emulator session and asking before very long runs such as coverage
 tours are separate rules and still stand.
 
+## A demo world both heroes can roam; the lead's own play report on the heroes (2026-11-11)
+
+After the stage that made either hero playable in either world (New asks SAMUS or SOMA), asked "Run the next stage:
+a demo world both heroes can roam, plus the worst hero faults?", the lead answered:
+
+> Yes, run it
+
+and then, having played the demo, added:
+
+> Other hero faults I noticed:
+>
+> * Samus's weapons don't function in the castle except for the Beam. Screw attack appeared but with funky graphics,
+>   but didn't seem to deal damage. Bombs were corrupted and non effective, power bombs and missiles seemed unfireable
+> * Soma has no end lag when swiping the knife while walking, he continues walking in a funky kinda moonwalk. Trying
+>   to fire a red soul in the station fired a missile instead, and his MP count still corresponded to missiles.
+
+What this fixes:
+
+- The next stage: the demo's links and starts are redone so that both heroes can roam both worlds, and the worst
+  faults of the visiting heroes are repaired.
+- **Samus in the castle must have her whole kit, not only the beam:** missiles, bombs, power bombs and the Screw
+  Attack must fire, be drawn properly and hurt enemies.
+- **Soma on the station must swing as he does in the castle:** a swing on the ground holds him in place until it
+  ends (no sliding walk). **A red soul is a soul, never a missile**, and **his MP is his own**, never a missile
+  count.
+
+**Reading:** the stage is built with agent teams, as the two stages before it (the lead was told the last one took
+twelve agents and two hours when asked).
+
+**Reading (provisional rule for pickups, not the lead's words):** nothing a hero collects is lost. A thing collected
+in a world goes to the hero it is made for, whoever touched it: station tanks, abilities and ammunition expansions
+go to Samus's kit; castle items, gold, souls and experience go to Soma. Drops that refill (X parasites, hearts)
+refill the hero in play. This replaces the earlier provisional rule under which a visitor's finds were thrown away
+or handed to the host's vitals. To be confirmed by the lead.
+
+**Reading (provisional):** while Samus plays the castle, the screen shows her own figures (her energy as on the
+station, not a doubled number), and the pause screen does not present Soma as the hero in play.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
