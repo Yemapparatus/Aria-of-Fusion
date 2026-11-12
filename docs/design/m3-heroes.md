@@ -321,6 +321,22 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   (the yardstick, which also proves the reading of the number's digits); mutation `one` fails it (took 18, showed 1).
   VERIFIED. Not looked at: an enemy with weaknesses or resistances (the record carries no element, as before), hard
   mode (Aria scales attack type 3 by 0.8 there, so her damage would be 0.8 of the figure).
+- **Piece 4, in progress (2026-11-12): "Strange collision with stairs, stairs also cancel a shinespark".** The lead
+  chose the floor snap (directives: her feet follow Aria's exact floor under her centre after her physics, within a
+  step; a stair cell no wall to a sideways move), with her shinespark as at the station's slopes. Measured, nothing
+  built yet:
+  - **The station's rule** (`tools/spikes/samus-castle/spark_st.py`, the vanilla demo, room 1/41's bowl): a sideways
+    spark along the flat bottom meets the rising side and ends into a run at 5 px/frame (vx 160, the Speed Booster's)
+    up the slope and on; a spark started on the slope itself ends at once (pose 37). VERIFIED.
+  - **The castle** (`spark_c.py`, `00-00`'s bottom floor, x 168): the spark meets the stairs at x 312 and turns into
+    the same run at 5 px/frame, as on the station; then at x 343, about 30 px up the stairs, she is in mid-air (pose 4)
+    for one frame on a stair step and her speed drops to 0. VERIFIED. So the "cancel" is the stair collision (the slope
+    study's faults: `port-samus-slopes.md`, a 9 px sink at stair junctions, 1-2 px floats over the stairs' air cells,
+    1:1 slopes off by up to 7.5 px with an 8 px jitter), and the snap should repair both.
+  - Next: keep her grounded over Aria's stair steps and junctions (the floor snap after her physics, reverting the
+    one-frame mid-air pose while she is on stairs and keeping her speed), then a check of her feet against Aria's floor
+    on `00-00`'s 1:4 stairs, `00-05`'s staircases and a 1:1 slope (`bound-00-07`), and of the spark's run up
+    `00-00`'s stairs against the station's run up 1/41's bowl.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies

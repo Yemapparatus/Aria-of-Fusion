@@ -506,6 +506,18 @@ sounds; 3. Samus's knockback in the castle (Fusion's own first); 4. the Samus fa
 (candles and soul canisters, stairs and the shinespark, the slowdown, damage numbers, water and the Gravity Suit,
 hidden walls, the boat); 5. each hero's pause menu in the other world, and the suspend; the blue movement souls after.
 
+## Samus on Aria's stairs: snap to Aria's floor; her shinespark as on the station (2026-11-12)
+
+Offered four ways to repair "Strange collision with stairs, stairs also cancel a shinespark" (switch on the built
+centre option; present Aria's stairs as Fusion slopes; snap her feet to Aria's floor after her physics, with stair
+cells no wall to a sideways move; measure the shinespark against the station first), the lead answered:
+
+> Third option, but yes, match shinespark behavior to the station
+
+What this fixes: on the ground in the castle her feet follow Aria's exact floor under her centre after her own
+physics (within a step), and a stair cell is no wall to her sideways movement. Her shinespark at stairs behaves as her
+shinespark does at the station's slopes: measured there first, then copied.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
