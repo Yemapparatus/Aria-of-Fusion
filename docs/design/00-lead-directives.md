@@ -406,6 +406,55 @@ What this fixes:
 - **Soma's station behaviour copies his castle behaviour** generally, which confirms the Reading above: UP+B with no
   red soul swings his weapon as in Aria.
 
+## The lead's second play report, on the short repair pass's demo (2026-11-12)
+
+The lead played the demo images of commit 0cb1485 and wrote, "(Not in order of priority)":
+
+> Samus in Castle:
+>
+> * All damage values read as 1 when attacking enemies
+> * Soul canisters and candles can't be broken
+> * Strange collision with stairs, stairs also cancel a shinespark.
+> * Noticeable slowdown
+> * No Samus portrait in pause menu
+> * No functioning suspend feature
+> * No ability to access Samus's pause menu from castle
+> * Samus knockback in the castle seems unusual. She receives knockback in the air, but the horizontal momentum seems
+>   to be cancelled early. Is that regular Fusion behavior or something you did?
+> * Strange bug when entering the room that precedes the Creaking Skull boss room. Samus seems to take damage and be
+>   knocked back immediately upon entering the transition, even though there's no enemy there. This happened at
+>   multiple horizontal screen transitions.
+> * Goofy behavior regarding diffusion missiles. If the player attempts to charge a diffusion missile, it won't charge,
+>   however if they keep holding R after firing a missile, then the diffusion missile will charge, however the
+>   charging sprite doesn't stay on Samus's arm cannon, it remains floating in the room wherever it started, and the
+>   audio for that subsequent missile is incorrect when fired.
+> * Samus can't break hidden walls in the castle
+> * Samus can't stand on the boat in Reservoir
+> * No water collision or gravity suit interactions - Samus should float like Soma without gravity suit, with it she
+>   should sink like Soma does with Skula.
+>
+> Soma in the Station:
+>
+> * Soma's moves in the station seem quite loud compared to Samus
+> * Can't access Soma menu while on station
+> * Elevator floor panel not visible during travel
+> * Odd physics with hatch movement, I moved too quickly after a hatch and got trapped between and softlocked
+> * Need a better representation of damage being dealt by Soma to station enemies
+> * Would be easier if test Soma had all abilities, like Samus does.
+> * Movement directly following unpausing had Soma briefly slide across the ground
+
+What this fixes:
+
+- These are faults to repair, one at a time in lean single-agent sessions (the lead asked on the same day to cut
+  usage hard). The list above is the backlog; `docs/design/m3-heroes.md` section 5 points here.
+- **Samus in water** (the lead's rule): without the Gravity Suit she floats as Soma does without Skula's soul; with
+  it she sinks as Soma does with it.
+- **Reading (to be confirmed):** the demo's Soma starts with every ability soul, as the MARS demo's Samus starts with
+  her whole kit. This needs his ability souls read from his record on the station (the double jump first).
+- **Reading:** "Can't access Soma menu while on station" and "No ability to access Samus's pause menu from castle"
+  ask for each hero's own pause menu in the other world; Soma's menu on the station and Samus's in the castle are
+  wanted, not only the host's menu re-labelled.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

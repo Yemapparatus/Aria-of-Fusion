@@ -142,6 +142,9 @@ the builders to the new rules (gold kept, 40 off the word is 40 energy, the stat
 visitor; the bare `mars` base with the new demo world (the unit checks on `mars` pass; the `heroes` checks run on
 vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `heroes`.
 
+**The lead's second play report (2026-11-12)** lists 20 more faults and requests, in the lead's words, in
+`00-lead-directives.md` (its newest section); they are not yet sorted into the list below.
+
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
    in `00-03`: 96 to 98 % before stage 4, about 50 % now whenever a shot or its effect is alive (beam, missile or
