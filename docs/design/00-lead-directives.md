@@ -381,11 +381,30 @@ What this fixes:
   still be caught there (on the MARS demo the warp above is his way out).
 - **Soma being hit on the station:** measure what Aria does to Soma when he is hit (on the ground, in the air, by
   contact and by a projectile). Where Aria knocks him back, the station does the same; if Aria never moves him, a
-  push is added on the station so that he cannot stand in an enemy and be hit again and again.
+  push is added on the station so that he cannot stand in an enemy and be hit again and again. **Superseded the same day by
+  the next section: no push is added.**
 
 **Reading (not the lead's words; to be confirmed):** the lead's "maintain Aria behavior" is read as a rule for Soma
 on the station generally: where Aria has a behaviour for him, the station copies it. So UP+B with no red soul
-swings his weapon as Aria does (decision 14 of `m3-heroes.md` section 8); UP on an elevator platform still rides.
+swings his weapon as Aria does (decision 14 of `m3-heroes.md` section 8); UP on an elevator platform still rides. **Confirmed
+by the lead in the next section.**
+
+## Soma on the station behaves as he does in the castle (2026-11-12)
+
+Told that the station builder would measure Aria's hit reaction and add a push where Aria never moves Soma, the lead
+answered:
+
+> Soma's station behavior should match his castle behavior. If a castle hit doesn't move him, the equivalent station
+> hit shouldn't either
+
+What this fixes:
+
+- **No push of our own.** Each hit Soma takes on the station does what the equivalent hit does in the castle: where
+  Aria moves him, the station moves him the same way; where Aria does not, the station does not, even if an enemy he
+  stands in hits him again after each period of invincibility (Aria's own behaviour). This replaces the "add a push"
+  part of the section above.
+- **Soma's station behaviour copies his castle behaviour** generally, which confirms the Reading above: UP+B with no
+  red soul swings his weapon as in Aria.
 
 ## Process (2026-11-10)
 
