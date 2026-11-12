@@ -74,6 +74,7 @@ struct SomaState {          /* at 0x03006000 */
     u8 ceil;                /* +28 ceiling hits counted */
     u8 lastRidePose;        /* +29 */
     u8 unstuck;             /* +2A m5: times he was put out of a solid block (a shut hatch) */
+    u8 lastFc;              /* +2B m5: Fusion's frame counter at his last update (a pause leaves a gap) */
     s32 bdv;                /* +2C back-dash speed, units of vx */
     u16 hp, mp;             /* +30 +32 soma-all: Soma's own HP and MP, shown by hud.c */
     u16 lastEnergy;         /* +34 Fusion's energy at the start of the frame (restored after a hit) */
@@ -133,6 +134,7 @@ extern volatile u16 sa_gEquipment;   /* first field: currentEnergy */
 extern volatile u16 sa_gButtonInput, sa_gChangedInput;
 extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);
 extern u32 sa_SamusUpdate(void);
+extern volatile u8 sa_gFrameCounter8Bit;   /* m5: Fusion's frame counter (symbols.txt) */
 extern s32 sa_ClipdataCheckCurrentAffectingAtPosition(u16 y, u16 x);
 extern void sa_SamusSetPose(u8 pose);
 extern void sa_SamusUpdateVelocityPosition(void);
@@ -562,6 +564,20 @@ u32 soma_update(void)
     if (!S.init && scripted(d->pose)) {
         S.ride = 2;
         return carried_update();
+    }
+    {
+        /* m5: the first frame back from Fusion's pause reads no key, as Aria's first frame after its menu does
+         * (measured in vanilla Aria: walking, paused, a direction held or let go at the return: he slides one frame
+         * at 0.25 px/frame less, then the key is read). A pause is a gap in Fusion's frame counter between his
+         * updates without Fusion having moved him (a door or a room load moves him: not a pause). */
+        u8 fc = sa_gFrameCounter8Bit;
+#ifndef SOMA_MUT_UNPAUSE_KEYS   /* the soma-moves check's breakage: keys read at once, as before */
+        if (S.init && fc != (u8)(S.lastFc + 1) && d->xPosition == S.lastx && d->yPosition == S.lasty) {
+            in = 0;
+            nw = 0;
+        }
+#endif
+        S.lastFc = fc;
     }
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {

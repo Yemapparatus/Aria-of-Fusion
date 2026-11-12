@@ -270,6 +270,23 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   moves him on the frame a speed is set (Aria from the next), so he lands a frame earlier from the same speeds; his
   terminal speed is still the ASSUMED 6 px/f; a walk off a ledge and the Hippogryph's fall follow the rule but were not
   measured.
+- **Piece 2 (2026-11-12): "Movement directly following unpausing had Soma briefly slide across the ground".** Measured
+  in vanilla Aria: Soma walking, paused (its menu), the direction let go, the menu closed: he slides 5.25 px to rest
+  (1.5 px/frame, 0.25 less a frame) with the walk-stop animation, exactly as the station did. **Aria's own behaviour.**
+  One frame differed: Aria's first frame back reads no key (with a direction held he slides one frame more, then turns
+  or restarts); the station read it at once. Now it does not either (`soma.c`: a gap in Fusion's frame counter between
+  his updates, without Fusion having moved him). Found with it and repaired: Aria's walk stop (25) holds its last
+  frame about 87 frames and a walk starts from it at once (25, 26, 1); the station let it run out, so a walk started
+  within about 1.5 s of stopping was drawn in the stop pose (`soma_gfx.c`). `soma-moves-mars-demo` compares the first
+  10 frames back from a pause (speed and animation) with Aria's; mutation `unpause-keys` fails it.
+- **Piece 2 (2026-11-12): "Soma's moves in the station seem quite loud compared to Samus".** Measured on the MARS demo:
+  his jump and hers play at the same channel volume on Fusion's driver (68 and 65, envelopes 255, master volume 15; his
+  is 67/65 in Aria too), but Aria's recordings are hotter: his jump sample's RMS is 64.1, hers 25.8 (peaks 120 and
+  122). VERIFIED. His sounds on the station now play at 25/64 of their track volume through Fusion's own per-track
+  volume (`sound.c`, `numbers.h` SOMA_SND_VOL; mf `unk_2d90` sets the same byte), which makes his jump as loud as hers
+  (1667 against 1678: channel volume x envelope x RMS, `soma-moves-mars-demo` session Y, within 15 %); mutation `loud`
+  fails it (4361). One figure for all his sounds, so their balance among themselves is Aria's; only the jumps were
+  compared; nobody listened.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies

@@ -69,4 +69,13 @@
 #define SOMA_KNOCK_RISE_FRAMES 6        /* animation 10 */
 #define SOMA_FLINCH_DEC 512             /* 0.5 px/frame */
 
+/* m5 (the lead's play report: "Soma's moves in the station seem quite loud compared to Samus"). Measured on the MARS
+ * demo (2026-11-12): his jump and hers play at the same channel volume on Fusion's driver (68 and 65 of Fusion's
+ * scale, both envelopes 255, master volume 15; his is 67/65 in Aria too), but Aria's recordings are hotter: his jump
+ * sample has an RMS of 64.1 against her 25.8 (peaks 120 and 122). His sounds on the station play at this track volume
+ * (Fusion's own control, mf audio_wrappers.c unk_2d90: 0x40 = as recorded): 25/64 = 0.39 makes his jump as loud as
+ * hers (68 x 64.1 x 0.39 = 65 x 25.8 x 1.0). One figure for all his sounds, so their balance among themselves is
+ * Aria's; only the jumps were compared. */
+#define SOMA_SND_VOL 25
+
 #endif

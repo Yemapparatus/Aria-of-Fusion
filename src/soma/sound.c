@@ -28,13 +28,16 @@
  * Integration: the sound builder had it at 0x03006180-0x0300623F, which life.c (0x03006180) and combat.c (0x03006200)
  * also took; it now follows them (the map: docs/design/m3-heroes.md). Nothing of either game is copied into this
  * file. */
+#include "numbers.h"
+
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 
 #ifndef SOMA_SND_MUTATE
 #define SOMA_SND_MUTATE 0       /* check mutations only: 1 = no sound of his is started (as before this file);
-                                   2 = every sound plays the header of id + 1 (a wrong table) */
+                                   2 = every sound plays the header of id + 1 (a wrong table);
+                                   3 = his sounds at the volume they were recorded at (m5: as before) */
 #endif
 
 #define SND            0x030062C0u
@@ -47,6 +50,7 @@ typedef unsigned int u32;
 #define SND_LAST       (*(volatile u16 *)(SND + 0xA6))            /* the last id started */
 #define SND_DEATHS     (*(volatile u8 *)(SND + 0xA8))             /* her dying sound replaced by his */
 #define SND_SWINGS     (*(volatile u8 *)(SND + 0xA9))             /* swings so far (chooses the attack voice) */
+#define SND_MINE       (*(volatile u8 *)(SND + 0xAA))             /* m5: groups playing a sound of his (volume held) */
 
 #define ARIA_SONGS     495u
 #define COPY_TRACKS    2u
@@ -85,6 +89,26 @@ extern const u8 sa_aria_weapons[];           /* Aria weapon records, 28 B: +0x18
 
 /* Aria player -> Fusion group; 0xFF: not one of his effects (players 0 and 1 are Aria's music and jingles). */
 static const u8 group_of_player[8] = {0xFF, 0xFF, 3, 4, 2, 2, 7, 6};
+
+/* m5: his sounds' volume (numbers.h SOMA_SND_VOL): Fusion's per-track volume byte (TrackVariables +5, 0x40 = as
+ * recorded; mf audio_wrappers.c unk_2d90 is Fusion's own way of setting it), with the recompute flag (+0 bit 2), on
+ * every track of group g while the group plays the header copy he started. 1 = still his. */
+static u32 vol_hold(u32 g)
+{
+    u8 *track = (u8 *)sa_f_sMusicTrackDataRom[g * 3], *v;
+    u32 i, n;
+    if (*(u8 *volatile *)(track + 0x10) != COPY(g) || !(track[0] & 2))
+        return 0;                                  /* another sound took the group, or it ended */
+    n = track[1];
+    v = *(u8 *volatile *)(track + 0x18);
+    for (i = 0; i < n; i++, v += 0x50) {
+        if (v[5] != SOMA_SND_VOL) {
+            v[5] = SOMA_SND_VOL;
+            v[0] |= 4;
+        }
+    }
+    return 1;
+}
 
 /* Aria's effect priorities 40-100 on Fusion's scale 128-255, order kept (port-xsound-proto.md). */
 static u32 fusion_prio(u32 a)
@@ -138,6 +162,10 @@ static void play(u32 id)
     c[3] = (u8)(h[3] & 0x7F);
     SRC(g) = (u32)h;
     sa_f_InitTrack(track, c);
+#if SOMA_SND_MUTATE != 3        /* check mutation only: his sounds as recorded (as before m5) */
+    if (vol_hold(g))
+        SND_MINE |= (u8)(1u << g);
+#endif
     SND_STARTED++;
     SND_LAST = (u16)id;
 #else
@@ -177,6 +205,12 @@ void soma_snd_frame(void)
 #if SOMA_SND_MUTATE == 1
     return;
 #endif
+    if (SND_MINE) {
+        u32 g;
+        for (g = 0; g < 8; g++)
+            if ((SND_MINE >> g & 1) && !vol_hold(g))
+                SND_MINE &= (u8)~(1u << g);
+    }
     if (SND_LATER) {
         u32 id = SND_LATER;
         SND_LATER = 0;

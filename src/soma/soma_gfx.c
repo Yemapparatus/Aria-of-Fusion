@@ -255,7 +255,13 @@ static void choose(void)
         play(AN_TURN);
     } else if (!moving && recovering(a)) {
         /* stage 4: a swing's recovery plays out while he stands; a walk or a turn replaces it at once, as in Aria */
+#ifndef SOMA_MUT_UNPAUSE_KEYS
+    } else if (oneshot_running && a != AN_TAKEOFF && a != AN_SWING && a != AN_SWING_END && !(moving && a == AN_STOP)) {
+        /* m5: a walk interrupts the walk stop (Aria holds 25's last frame about 87 frames and starts the walk from it at
+         * once: 25, 26, 1, measured in vanilla Aria); before, he walked drawn in the stop pose until it ran out */
+#else
     } else if (oneshot_running && a != AN_TAKEOFF && a != AN_SWING && a != AN_SWING_END) {
+#endif
         /* let it finish */
     } else if (moving) {
         if (a == AN_TURN || a == AN_WALK)
