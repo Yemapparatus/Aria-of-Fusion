@@ -349,6 +349,44 @@ or handed to the host's vitals. To be confirmed by the lead.
 **Reading (provisional):** while Samus plays the castle, the screen shows her own figures (her energy as on the
 station, not a doubled number), and the pause screen does not present Soma as the hero in play.
 
+## A repair pass on the slow motion and the faults the verifiers found; four of the open decisions (2026-11-12)
+
+After stage 4, asked "Run a repair pass on the slow motion and the other new faults?", the lead answered:
+
+> Yes, with agents
+
+Then, asked four of the open decisions of `docs/design/m3-heroes.md` section 8 (the options offered are in square
+brackets where the lead picked one):
+
+> Samus can't break castle candles today [...]. Should she break candles and take what drops?
+> **[Yes, she breaks them]**
+
+> In the MARS demo, "Warp to start?" [...] What should it do? **[Warp to Sector 1's lift room]**
+
+> Soma can't climb back out of Sector 1's room 1/0 [...]. How should he get out? **[Read his double jump]**
+
+> On the station, an enemy Soma stands inside hits him again every second [...]. What should happen?
+> "I need clarification. Does a hit still knock Soma back? Like if he gets hit while he's in the air? If so, maintain
+> Aria behavior, if not, add a push"
+
+What this fixes:
+
+- The next piece is a repair pass with agents: the castle's slow motion while Samus fights first, then the faults
+  listed in `m3-heroes.md` section 5 (items 1 to 10).
+- **Samus breaks candles** in the castle with her weapons and takes what they drop (hearts refill the hero in play,
+  as the pickup Reading of 2026-11-11 says; gold goes to Soma's block).
+- **MARS's "Warp to start?"** in the MARS demo puts the hero in play in Sector 1's elevator room 1/41, inside the demo
+  world, instead of the Main Deck's docking bay.
+- **Room 1/0:** no room edit; Soma's double jump is read from his record. A Soma without the double-jump soul can
+  still be caught there (on the MARS demo the warp above is his way out).
+- **Soma being hit on the station:** measure what Aria does to Soma when he is hit (on the ground, in the air, by
+  contact and by a projectile). Where Aria knocks him back, the station does the same; if Aria never moves him, a
+  push is added on the station so that he cannot stand in an enemy and be hit again and again.
+
+**Reading (not the lead's words; to be confirmed):** the lead's "maintain Aria behavior" is read as a rule for Soma
+on the station generally: where Aria has a behaviour for him, the station copies it. So UP+B with no red soul
+swings his weapon as Aria does (decision 14 of `m3-heroes.md` section 8); UP on an elevator platform still rides.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
