@@ -11,15 +11,16 @@ samus-in-aria       An Aria-only front-end image with the hero units and the que
                        one world bit (an event flag) is set; RIGHT through 03-23 door 1: a crossing into 00-00. The
                        live block holds a valid Samus record with exactly her equipment; she arrives in 00-00 as the
                        player with the whole record applied (energy 57, missiles 7/10, every byte of gEquipment
-                       0x00-0x0C as left); Soma's player block in Aria is byte for byte as at A (gold 0, not 4242);
-                       the world bit is kept; the Julius byte is still 0.
-                    C  A statue save as Samus (save room 0:14): one commit; the checkpoint's block names Samus with her
-                       record (energy as at the save); Aria's committed slot holds Soma's block as at A.
-                    D  Energy 33 and gold 999 after the save, then her death (energy 0): Aria's death and the kernel's
-                       restore, Continue at the statue with Samus the player, her energy as at the save (not 33),
-                       Soma's block as at the save.
-                    E  An enemy-hit stand-in: Soma's HP word lowered by 40 while she plays costs her 20 energy (k =
-                       0.5), and the word is back at Soma's max HP the next frame.
+                       0x00-0x0C as left); Soma's player block in Aria is as at A except the four words that hold her
+                       figures while she plays and the gold she collected, which stays (m4-samus-life.md; until m4
+                       the whole block went back and the gold was lost); the world bit is kept; the Julius byte is 0.
+                    C  A statue save as Samus (save room 0:14): one commit; the statue heals her (m4); the
+                       checkpoint's block names Samus with her record (energy as at the save, her maximum).
+                    D  Energy 1 and gold 999 after the save, then a zombie's hit: her own death (m4: slot 0 keeps her
+                       update) and the kernel's restore, Continue at the statue with Samus the player, her energy as
+                       at the save, Soma's block as at the save (gold 4242).
+                    E  Soma's HP word is her energy one for one (m4): 40 off the word is 40 off her energy. The scale
+                       of a real hit (k = 0.5) is inside Aria's DamagePlayer and is checked by samus-life.
                     Every store of the session passes the ownership rules.
 samus-in-aria-mars  The same on the MARS Fusion base (the Fusion patches of the unit are guarded and applied per
                     base).
@@ -202,28 +203,36 @@ def samus_in_aria(base=None):
         eq_after = equip(t)
         want(fr is not None and eq_after[:0x0D] == eq_b[:0x0D],
              "B: she did not arrive as left: before %s after %s", eq_b.hex(), eq_after.hex())
-        # The HP word (block +0x1E) shows her energy while she plays; Soma's value goes back before every slot write.
-        diff = [i for i in range(len(blk_a)) if blk_a[i] != block(t)[i] and i not in (0x1E, 0x1F)]
-        want(not diff, "B: Soma's block changed while Samus played (offsets %r): gold %d",
+        # m4 (docs/design/m4-samus-life.md): the HP and MP words and their maxima (block +0x1E..+0x25) hold her
+        # figures while she plays, and Soma's values go back before every slot write; what she collected (the gold)
+        # stays in his block. Nothing else of the block may change.
+        gold_off = GOLD - PLAYER[0]
+        diff = [i for i in range(len(blk_a)) if blk_a[i] != block(t)[i]
+                and not 0x1E <= i < 0x26 and not gold_off <= i < gold_off + 4]
+        want(not diff and t.read(GOLD) == 4242,
+             "B: Soma's block changed beyond her four words and the gold she collected (offsets %r): gold %d",
              [hex(x) for x in diff[:8]], t.read(GOLD))
         want(t.read(AS.EVENT_FLAGS + 8) & 0x00100400 == 0x00100400, "B: the world bit was not kept")
         want(b["julius"] == 0, "B: Julius byte set")
         t.shot(os.path.join(out, "B-arrived.png"))
-        # E (in 00-00, before the save): the enemy-hit stand-in. Her 57 energy shows as 114 in Soma's HP word.
+        # E (in 00-00, before the save): the HP word IS her energy (m4: one for one, no longer doubled), so 40 taken
+        # off the word is 40 energy. The scale of a real hit is applied inside Aria's DamagePlayer, before the word is
+        # touched, and is proved by samus-life (step C) with a real zombie against what the zombie takes off Soma.
         room_00 = t.read(C.A_ROOM)
         e0, h0 = t.read(EQ, 16), t.read(HP, 16)
         t.write(HP, 16, h0 - 40)
         t.run(2)
         e1 = t.read(EQ, 16)
         f["E"] = {"before": e0, "word_before": h0, "after": e1, "word_after": t.read(HP, 16)}
-        want(h0 == 2 * e0 and e0 - e1 == 20 and t.read(HP, 16) == 2 * e1, "E: a 40 HP hit did not cost 20 energy: %r",
+        want(h0 == e0 and e0 - e1 == 40 and t.read(HP, 16) == e1, "E: 40 off the HP word is not 40 off her energy: %r",
              f["E"])
         t.run(120)
-        # C: statue save
-        energy_c = t.read(EQ, 16)
+        # C: statue save. m4: the statue heals whoever saves, so her energy at the save is her maximum.
         c0 = t.sram()
         sv = aria_statue_save(t)
         t.run(30)
+        energy_c = t.read(EQ, 16)
+        want(energy_c == t.read(EQ + 2, 16), "C: the statue did not heal her (%d of %d)", energy_c, t.read(EQ + 2, 16))
         c1 = t.sram()
         d1 = S.parse_directory(c1)[0]
         hv = S.hero_view(c1, 0)
@@ -255,7 +264,8 @@ def samus_in_aria(base=None):
         t.keys("none")
         f["D_hit_frame"] = hit
         t.shot(os.path.join(out, "D-hit.png"))
-        died, _ = t.until(300, P0, 32, "!=", upd)          # slot 0 handed to Soma's update: Aria's death
+        died, _ = t.until(300, 0x0203F600, 8, "!=", 0)     # m4: her own death (life.c), slot 0 keeps her update
+        want(t.read(P0) == upd, "D: slot 0 was handed to another update at her death (0x%08X)", t.read(P0))
         deaths = t.read(VISV + 0x18)
         booted, _ = t.until(1500, VISV + 4, 8, "==", 0)      # Aria started again (the kernel's restore)
         fr = wait_her(t, upd, 1500)
@@ -267,8 +277,9 @@ def samus_in_aria(base=None):
         want(hit is not None, "D: no enemy reached her in 00-00")
         want(fr is not None and d["energy"] == energy_c, "D: after the death she is not back as saved (%d): %r",
              energy_c, d)
-        want(fr is not None and block(t)[:0x1E] == blk_a[:0x1E] and d["gold"] == 0,
-             "D: Soma's block is not as at the save: gold %d", d["gold"])
+        want(fr is not None and block(t)[:0x1E] == blk_a[:0x1E] and d["gold"] == 4242,
+             "D: Soma's block is not as at the save (gold 4242, collected before it; 999 was after it): gold %d",
+             d["gold"])
         t.shot(os.path.join(out, "D-restored.png"))
         res["steps"] = f
         return f

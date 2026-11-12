@@ -56,6 +56,7 @@ struct SomaHero {           /* at 0x03006120 */
 #define R_MAXMP (HDR + 0x24)        /* maxMP      0x02013280 */
 
 void soma_hero_store(void);
+extern void sc_resolve(void);
 
 static u32 crc16(volatile const u8 *p, u32 n)
 {
@@ -110,6 +111,7 @@ void soma_resolve(void)
     }
     SH.arrHp = SOMA_HP;
     SH.arrMp = SOMA_MP;
+    sc_resolve();                   /* stage 4 (combat.c): the weapon and red soul equipped in his record */
     SOMA_ABIL = SOMA_VISITOR_ABILITIES;
     SH.store = (u32)soma_hero_store;
     SOMA_ON = 1;
@@ -119,8 +121,11 @@ void soma_resolve(void)
  * hooks while Soma is the hero. Writes nothing when his record was not valid at the arrival: the unit cannot build an
  * Aria player block from nothing (level, stats, equipment, souls live there), so a first visit's HP and MP last only
  * until he leaves (docs/design/m3-soma-in-fusion.md 4). */
+extern void soma_life_store(void);   /* life.c: Samus's record, when he collected something of hers (m4-soma-life.md) */
+
 void soma_hero_store(void)
 {
+    soma_life_store();
     if (!SH.recValid || !SOMA_ON)
         return;
     if (!kernel_hero_read(KERNEL_HERO_SOMA, (void *)REC) || !record_ok())

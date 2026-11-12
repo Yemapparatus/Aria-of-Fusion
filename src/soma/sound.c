@@ -1,0 +1,182 @@
+/* The Soma unit's sounds on the station (docs/design/m4-sound.md): Aria's own sound effects for his actions, played by
+ * Fusion's sound driver from Aria's sound data where it lies in the image.
+ *
+ * soma.c calls soma_snd(event) at the frame of the action (a swing starts, a jump, a landing, a hit taken) and
+ * soma_snd_frame() once a frame while he is the hero. Each sound is an Aria song id; its header and Aria music
+ * player come from Aria's own song table (gSongTable, read at run time from the image), and it is started through
+ * Fusion's own InitTrack on the track group that does the same job for Samus (she is not there: one body):
+ *   Aria player 2 (his swing)            -> Fusion group 3 (her weapons)
+ *   Aria players 4, 5 (jump, hit, landing) -> Fusion group 2 (her movement)
+ *   Aria player 6 (his voice)            -> Fusion group 7 (Fusion's voice group)
+ * Which ids: measured in vanilla Aria with Soma in the castle (m4-sound.md 4): B starts the weapon's swing sound
+ * (weapon record +0x18) on player 2 at every swing and, at some swings only (2 of 12 measured), one of his attack
+ * voices 402-404 on player 6; a jump starts 185 on player 4; a landing 187 on player 5; an enemy hit 179 on player 4 and, one frame later, his voice 411 on player 6; the killing hit 179 and, one
+ * frame later, his voice 407.
+ *
+ * The header copy: an Aria header's priority byte (40-100) would lose to every Fusion sound on a priority-checked
+ * group, so the 8 + 4n header bytes are copied to RAM with the priority put on Fusion's scale (128-255) and bit 7 of
+ * the reverb byte cleared; voice group, tracks and samples are used where they lie. One buffer per group.
+ * The track count is guarded: InitTrack zero-fills 0x50 bytes per track and never reads the group's capacity
+ * (port-cross-sound.md), so a header with more tracks than the group holds is refused.
+ *
+ * His death: Fusion's own death runs on Samus's code (soma.c), whose pose handler (mf SamusDying) stops every sound on
+ * its first frame and plays Samus's dying sound on its second, counting in gSamusData.lastWallTouchedMidAir. On that
+ * second frame soma_snd_frame() moves the counter on itself, so her sound is never started, and starts his.
+ *
+ * RAM: IWRAM 0x030062C0-0x0300636F, beyond the unit's other state, inside the range measured free in vanilla Fusion
+ * and that MARS does not allocate (soma.c header); ASSUMED free on the same evidence. Fusion's start-up clears it.
+ * Integration: the sound builder had it at 0x03006180-0x0300623F, which life.c (0x03006180) and combat.c (0x03006200)
+ * also took; it now follows them (the map: docs/design/m3-heroes.md). Nothing of either game is copied into this
+ * file. */
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+
+#ifndef SOMA_SND_MUTATE
+#define SOMA_SND_MUTATE 0       /* check mutations only: 1 = no sound of his is started (as before this file);
+                                   2 = every sound plays the header of id + 1 (a wrong table) */
+#endif
+
+#define SND            0x030062C0u
+#define COPY(g)        ((u8 *)(SND + 16 * (g)))                   /* 8 groups x 16 B: up to 2 track pointers */
+#define SRC(g)         (*(volatile u32 *)(SND + 0x80 + 4 * (g)))   /* the Aria header group g last got from us */
+#define SND_STARTED    (*(volatile u16 *)(SND + 0xA0))
+#define SND_REFUSED    (*(volatile u8 *)(SND + 0xA2))             /* bad id, no group, too many tracks */
+#define SND_LOST       (*(volatile u8 *)(SND + 0xA3))             /* InitTrack's priority rule, or the track busy */
+#define SND_LATER      (*(volatile u16 *)(SND + 0xA4))            /* the voice to start on the next frame, 0 none */
+#define SND_LAST       (*(volatile u16 *)(SND + 0xA6))            /* the last id started */
+#define SND_DEATHS     (*(volatile u8 *)(SND + 0xA8))             /* her dying sound replaced by his */
+#define SND_SWINGS     (*(volatile u8 *)(SND + 0xA9))             /* swings so far (chooses the attack voice) */
+
+#define ARIA_SONGS     495u
+#define COPY_TRACKS    2u
+
+#define SONG_JUMP      185u     /* Aria ids (m4-sound.md 4) */
+#define SONG_LAND      187u
+#define SONG_HIT       179u
+#define SONG_VOICE_ATTACK 402u  /* 402, 403, 404: his three attack voices */
+#define VOICE_EVERY    6u       /* a voice on every sixth swing, the first included: a design value. Aria's own rule
+                                   was not read; 2 of 12 swings had a voice in the castle (m4-sound.md 4) */
+#define SONG_VOICE_HURT 411u
+#define SONG_VOICE_DEATH 407u
+
+#define SOMA_SND_SWING 0u
+#define SOMA_SND_JUMP  1u
+#define SOMA_SND_LAND  2u
+#define SOMA_SND_HURT  3u
+
+extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
+extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
+extern void sa_f_InitTrack(void *track, const u8 *header);
+extern const u8 sa_aria_weapons[];           /* Aria weapon records, 28 B: +0x18 u16 swing sound */
+
+/* soma.c's state: the weapon selector, the dying mark, Samus's pose and SamusDying's counter. */
+#define W_WEAPON       (*(volatile u8 *)0x03006040u)
+#define S_DYING        (*(volatile u8 *)0x03006039u)
+#define F_SAMUS_POSE   (*(volatile u8 *)0x03001245u)             /* gSamusData.pose */
+#define F_DYING_STEP   (*(volatile u16 *)0x03001254u)            /* gSamusData.lastWallTouchedMidAir */
+#define SPOSE_DYING    0x3E
+
+/* Aria player -> Fusion group; 0xFF: not one of his effects (players 0 and 1 are Aria's music and jingles). */
+static const u8 group_of_player[8] = {0xFF, 0xFF, 3, 4, 2, 2, 7, 6};
+
+/* Aria's effect priorities 40-100 on Fusion's scale 128-255, order kept (port-xsound-proto.md). */
+static u32 fusion_prio(u32 a)
+{
+    u32 p;
+    if (a < 40)
+        a = 40;
+    if (a > 100)
+        a = 100;
+    p = 128 + (a - 40) * 127 / 60;
+    return p > 255 ? 255 : p;
+}
+
+static void play(u32 id)
+{
+#if SOMA_SND_MUTATE != 1
+    const u8 *h;
+    u8 *track, *c;
+    u32 g, cap, n, prio, i;
+
+    if (SOMA_SND_MUTATE == 2)
+        id++;
+    if (!id || id >= ARIA_SONGS) {
+        SND_REFUSED++;
+        return;
+    }
+    h = (const u8 *)sa_a_gSongTable[id * 2];
+    g = group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
+    if (g == 0xFF) {
+        SND_REFUSED++;
+        return;
+    }
+    track = (u8 *)sa_f_sMusicTrackDataRom[g * 3];
+    cap = sa_f_sMusicTrackDataRom[g * 3 + 2] & 0xFFFF;
+    n = h[0];
+    if (!n || n > cap || n > COPY_TRACKS) {
+        SND_REFUSED++;                             /* never more tracks than the group holds */
+        return;
+    }
+    prio = fusion_prio(h[2]);
+    /* InitTrack's own tests (mf asm/audio_internal.s 0x080045A8), made here first so that the copy a playing sound
+     * was started from is not written over when InitTrack would not start the new one. */
+    if (track[0x1C] || (track[0x1E] & 1) || ((track[0] & 2) && track[0x1D] && track[3] > prio)) {
+        SND_LOST++;
+        return;
+    }
+    c = COPY(g);
+    for (i = 0; i < 8 + 4 * n; i++)
+        c[i] = h[i];
+    c[2] = (u8)prio;
+    c[3] = (u8)(h[3] & 0x7F);
+    SRC(g) = (u32)h;
+    sa_f_InitTrack(track, c);
+    SND_STARTED++;
+    SND_LAST = (u16)id;
+#else
+    (void)id;
+#endif
+}
+
+/* An action of his, on the frame it happens (soma.c). */
+void soma_snd(u32 ev)
+{
+    if (ev == SOMA_SND_SWING) {
+        const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
+        u32 n = SND_SWINGS;
+        play(rec[0x18] | (u32)rec[0x19] << 8);
+        if (n % VOICE_EVERY == 0)
+            play(SONG_VOICE_ATTACK + (n / VOICE_EVERY) % 3);
+        SND_SWINGS = (u8)(n + 1 < 3 * VOICE_EVERY ? n + 1 : 0);
+    } else if (ev == SOMA_SND_JUMP) {
+        play(SONG_JUMP);
+    } else if (ev == SOMA_SND_LAND) {
+        play(SONG_LAND);
+    } else if (ev == SOMA_SND_HURT) {
+        play(SONG_HIT);
+        SND_LATER = SONG_VOICE_HURT;               /* Aria starts his voice one frame after the hit sound */
+    }
+}
+
+/* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */
+void soma_snd_frame(void)
+{
+#if SOMA_SND_MUTATE == 1
+    return;
+#endif
+    if (SND_LATER) {
+        u32 id = SND_LATER;
+        SND_LATER = 0;
+        play(id);
+    }
+    /* mf SamusDying: counter 0 = stop every sound (left to run: the station's death), 1 = SoundPlay(her dying sound).
+     * At 1 the counter is moved on here, so her sound is not started, and his death sounds are: the hit, then his
+     * voice a frame later, as Aria plays them. */
+    if (S_DYING && F_SAMUS_POSE == SPOSE_DYING && F_DYING_STEP == 1) {
+        F_DYING_STEP = 2;
+        SND_DEATHS++;
+        play(SONG_HIT);
+        SND_LATER = SONG_VOICE_DEATH;
+    }
+}

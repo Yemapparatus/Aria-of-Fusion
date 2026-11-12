@@ -1,5 +1,10 @@
 # M3 Samus in Aria: Samus as a real hero in the castle (stage 2 of "either hero in either world")
 
+> **Superseded in part by stage 4 (2026-11-11).** Her weapons, her death, her figures on the HUD and the pause screen,
+> what she collects, statues and her sounds are now as `m4-samus-weapons.md`, `m4-samus-life.md` and `m4-sound.md`
+> describe; her slot height is Soma's (`Y_OFF` 0, `m3-heroes.md` 7.2), and the unit has ten guarded patches. Sections
+> 4 and 7 below describe the unit before that. The map of what the unit uses today is `m3-heroes.md` section 6.
+
 The shipping Samus unit (`src/samus`) makes Samus the player inside Aria whenever the kernel's active hero is Samus,
 from the first frame of an arrival, a Continue or a restore. It is the test unit `samus-all` (left unchanged under
 `src/kernel/testhooks/samus-all`, `port-samus-all.md`) moved into the shipping image behind the kernel's hero byte,

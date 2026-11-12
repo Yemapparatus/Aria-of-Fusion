@@ -1,0 +1,469 @@
+/* The Soma unit, stage 4: his fighting on the station as Aria has it (docs/design/m4-soma-combat.md).
+ *
+ * Everything here was measured in Aria itself, with Soma in the castle on the same image (tools/spikes/soma-combat/,
+ * check tools/emu_checks/soma_combat.py): numbers below are measured behaviour, never ROM bytes; what Aria keeps as
+ * data (animation lengths, weapon class, soul cost and multiplier, graphics) is read from the Aria half at run time.
+ *
+ *  - The attack state. B (a swing) or UP+B (the red soul) starts it on frame P. It lasts as many frames as the
+ *    animation Aria plays for it (the sum of that animation's own durations, N): P .. P+N-1. Frame P+N is one more
+ *    frame without control (Aria shows the recovery animation's first frame there, or keeps the throw's last); control
+ *    and the next swing come back on P+N+1. On the ground the walk is not continued: the stored velocity falls by
+ *    0.25 px/frame to rest, the same slide as letting go of the direction. No turn, no jump, no crouch change. In the
+ *    air he keeps his motion; a sword-class swing ends when he lands.
+ *  - The weapon is the one equipped in his record (Aria's player block +0x0C), the red soul likewise (+0x0D).
+ *  - The red soul. Only the Winged Skeleton's spear (Aria's red soul 1, the one a new Soma has) is built: Aria's own
+ *    cost and limit from its soul table, its own graphics and palette from the Aria half, its measured flight. A soul
+ *    that is not built does nothing and costs nothing. Nothing of Fusion's is fired: Samus's ammunition is not read
+ *    or written.
+ *  - MP comes back as in Aria: 1 MP every 64 frames, up to his maximum.
+ *
+ * State: IWRAM 0x03006200-0x030062BF (ASSUMED free on the evidence the unit already relies on for 0x03006000-0x0300613F:
+ * Fusion clears it at every start-up and the canary of the soma-in-fusion study stayed intact; MARS allocates from
+ * 0x03005630 upwards about 0x170 bytes). */
+
+#include "numbers.h"
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef signed short s16;
+typedef int s32;
+typedef unsigned u32;
+
+struct Spear {              /* 0x18 bytes */
+    u8 on;                  /* +0 0 free, 1 flying, 2 stopped in the ground or a wall */
+    u8 right;               /* +1 thrown to the right */
+    u8 age;                 /* +2 frames since it stopped */
+    u8 drawn;               /* +3 it has a position to draw (not on the frame it is thrown, as in Aria) */
+    s32 x, y, vy;           /* +4 +8 +C centre, Fusion sub-pixels << 8 (as soma.c's S.x); vertical velocity */
+    s32 dx, dy;             /* +10 +14 the position drawn this frame (Aria draws the position of the frame before) */
+};
+
+struct Cmb {                /* at 0x03006200 */
+    u8 kind;                /* +0 0 none; a swing 1 on the ground, 2 in the air, 3 crouched; the red soul's throw 4 on
+                             * the ground, 5 in the air */
+    u8 anim;                /* +1 Aria animation of the attack state */
+    u8 endAnim;             /* +2 animation of frame P+N: 0xFF keep the last frame, 0xFE none (the ordinary chooser) */
+    u8 n;                   /* +3 N: frames of the attack state */
+    u8 t;                   /* +4 1 on frame P ... N; N + 1 on the frame after; 0 idle */
+    u8 soul;                /* +5 red soul equipped in his record (Aria's index, 0 none) */
+    u8 loaded;              /* +6 1 = weapon and soul were taken from the record in this start-up */
+    u8 start;               /* +7 unused (the animation always starts at its first entry) */
+    u8 fr;                  /* +8 the frame before was an ordinary or attack frame: letting go slides, as in Aria */
+    u8 thrown;              /* +9 souls thrown (diagnostic) */
+    u8 refused;             /* +A UP+B presses that threw nothing (no soul, a soul not built, no MP, too many out) */
+    u8 gfx;                 /* +B the weapon's graphics index (Aria weapon record +0x12): the blade is drawn for 4 */
+    u16 lastCost;           /* +C MP the last throw cost */
+    u16 soulDealt;          /* +E Fusion damage dealt by souls in total */
+    u32 hitMask[6];         /* +10 per spear: sprite slots it has hit */
+    struct Spear sp[6];     /* +28 .. +B7 */
+    signed char ang[6];     /* +B8 per spear: its angle, 1/256 turns, 0 level, positive point down */
+};
+#define C (*(volatile struct Cmb *)0x03006200)
+
+/* soma.c's state and weapon state, hero.c's record facts. */
+#define S_X (*(volatile s32 *)0x03006004)
+#define S_Y (*(volatile s32 *)0x03006008)
+#define S_FRAMES (*(volatile u16 *)0x0300601C)
+#define S_MP (*(volatile u16 *)0x03006032)
+#define W_WEAPON (*(volatile u8 *)0x03006040)
+#define W_FRAC ((volatile u8 *)0x03006048)
+#define SH_RECVALID (*(volatile u8 *)0x03006122)
+#define SH_MAXMP (*(volatile u16 *)0x0300612A)
+#define REC ((volatile u8 *)0x0203E800)          /* hero.c's record buffer, valid inside soma_resolve */
+#define R_WEAPON (0x10 + 0x0C)                   /* player block +0x0C equipped weapon (cvaos ewram.h, MIT) */
+#define R_RED_SOUL (0x10 + 0x0D)                 /* +0x0D equipped red soul, 0 none */
+
+extern const u32 sa_aria_anim_list[];
+extern const u8 sa_aria_weapons[];
+extern const u8 sa_aria_red_souls[];             /* 0x38 x 16 bytes: +6 u16 MP cost, +8 u8 most at once, +0xA u16 multiplier */
+extern volatile u8 sa_gSamusData[];
+extern volatile u8 sa_gSpriteData[];
+extern volatile u8 sa_gBackgroundsData[];
+extern volatile u8 sa_gCurrentClipdataAffectingAction;
+extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);
+extern u32 sa_ClipdataProcess(u16 y, u16 x);
+extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
+extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
+
+#define DIR (*(volatile u16 *)(sa_gSamusData + 0x12))
+#define KEY_RIGHT 0x10
+#define SOLID (1u << 24)
+#define CAA_NONE 0
+#define CAA_MISSILE 8                   /* mf include/constants/clipdata.h */
+#define WEAK_MISSILE 8                  /* Fusion's weakness bit the missile handlers test */
+#define SOUL_WINGED_SKELETON 1
+#define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
+
+/* The spear as Aria flies it (tools/spikes/soma-combat/spear.py): thrown 12 px in front and 27 px above the feet,
+ * 4 px/frame, upward 1 px/frame, 0.125 px/frame^2 down; it stops where its centre comes within 5 px of solid ground
+ * and stays about 34 frames, blinking, before it goes. Units: 1/1024 px. */
+#define PX(n) ((s32)((n) * 1024))
+#define SP_FRONT PX(12)
+#define SP_UP PX(27)
+#define SP_VX PX(4)
+#define SP_VY0 (-PX(1))
+#define SP_G 128
+#define SP_STOP_BELOW 5
+#define SP_TIP 14
+#define SP_STUCK 34
+#define SP_MAX_FLIGHT 180
+#define SP_ANGLE0 (-7)                  /* its angle when first seen, 1/256 turns (it points 7 units up) */
+#define SP_HALF_W 14                    /* hit box half-width, px (ASSUMED from the drawing) */
+#define SP_HALF_H 4
+
+/* The animations Aria plays, by weapon class (rows) and stance (ground, air, crouch), and the recovery animation of
+ * frame P+N (standing, crouched). Measured: Knife and Short Sword (class 0), Broadsword (1), Spear (2). */
+static const u8 SWING_ANIM[3][3] = { { 4, 8, 6 }, { 45, 47, 48 }, { 66, 67, 68 } };
+static const u8 END_ANIM[3][2] = { { 5, 7 }, { 5, 7 }, { 72, 7 } };
+
+/* N: the animation's own length, the sum of its entries' durations, read from Aria's data. */
+static u32 anim_len(u32 n)
+{
+    const u8 *p = (const u8 *)sa_aria_anim_list[n];
+    u32 cnt = p[0] | p[1] << 8, i, sum = 0;
+    for (i = 0; i < cnt; i++)
+        sum += p[4 + 4 * i + 1];
+    return sum > 250 ? 250 : sum;
+}
+
+/* hero.c calls this at the end of soma_resolve while the record buffer still holds his record. Without a valid record
+ * he has the Knife (Aria's weapon 0) and no soul: the unit cannot know more. */
+void sc_resolve(void)
+{
+    u32 w = 0, s = 0;
+    if (SH_RECVALID) {
+        w = REC[R_WEAPON];
+        s = REC[R_RED_SOUL];
+    }
+    W_WEAPON = (u8)(w < 59 ? w : 0);
+    C.soul = (u8)(s < 0x38 ? s : 0);
+    C.gfx = sa_aria_weapons[(u32)W_WEAPON * 28 + 0x12];
+    C.loaded = 1;
+}
+
+/* Start of every frame of soma_update: advance the attack state. Non-zero while control is withheld (P+1 .. P+N). */
+u32 sc_tick(void)
+{
+    if (C.t && ++C.t > (u32)C.n + 1) {
+        C.t = 0;
+        C.kind = 0;
+    }
+    return C.t != 0;
+}
+
+u32 sc_busy(void) { return C.t != 0; }
+
+void sc_cancel(void)
+{
+    C.t = 0;
+    C.kind = 0;
+}
+
+/* The swing clock for the hit window and the blade: 1 on P ... N, else 0. */
+u32 sc_swing_clock(void)
+{
+    return (C.kind >= 1 && C.kind <= 3 && C.t <= C.n) ? C.t : 0;     /* (a throw has no blade and no swing box) */
+}
+
+/* A swing starts (soma.c swing_start): cls is the weapon's class as the unit knows it (0..2), stance 0 ground, 1 air,
+ * 2 crouched. */
+void sc_swing_begin(u32 cls, u32 stance)
+{
+    C.kind = (u8)(1 + stance);
+    C.anim = SWING_ANIM[cls][stance];
+    C.endAnim = stance == 1 ? 0xFE : END_ANIM[cls][stance == 2];
+    C.n = (u8)anim_len(C.anim);
+    C.t = 1;
+}
+
+/* He landed (soma.c, the frame the feet reach ground). Sword class: the swing is over, as measured. The other
+ * classes go on as a ground swing (Aria changes to the ground animation part-way; that change is not built). */
+void sc_landed(u32 cls)
+{
+    if (C.kind == 5) {          /* a throw begun in the air goes on as a ground throw (ASSUMED: not measured) */
+        C.kind = 4;
+        C.endAnim = 0xFF;
+        return;
+    }
+    if (C.kind != 2)
+        return;
+    if (cls == 0) {
+        C.t = 0;
+        C.kind = 0;
+    } else {
+        C.kind = 1;
+        C.endAnim = END_ANIM[cls][0];
+    }
+}
+
+/* True while the attack state holds him on the ground (no walk, turn, jump or crouch change). */
+u32 sc_ground_lock(void) { return C.t && C.kind != 2 && C.kind != 5; }
+
+/* Aria's slide to rest: 0.25 px/frame off the stored velocity. */
+s32 sc_slow(s32 v)
+{
+    if (v > 256)
+        return v - 256;
+    if (v < -256)
+        return v + 256;
+    return 0;
+}
+
+u32 sc_fr(u32 set)
+{
+    u32 was = C.fr;
+    C.fr = (u8)set;
+    return was;
+}
+
+/* MP comes back 1 every 64 frames up to his maximum (measured in Aria with a new Soma: 68 to 80 in 12 x 64 frames). */
+void sc_mp_regen(void)
+{
+    u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP;
+#ifndef SC_MUT_NO_REGEN     /* the soma-combat check's deliberate breakage: no MP comes back (as before stage 4) */
+    if ((S_FRAMES & 63) == 0 && S_MP < max)
+        S_MP++;
+#endif
+}
+
+static int solid(s32 ysub, s32 xsub)
+{
+    if (xsub < 0 || ysub < 0)
+        return xsub < 0;
+    if (ysub >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64)
+        return 1;
+    return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
+}
+
+/* UP+B. Returns 1 when a soul was thrown (the attack state has started). */
+u32 sc_soul_throw(u32 grounded)
+{
+    const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
+    u32 cost, most, i, out = 0, slot = 6;
+    volatile struct Spear *sp;
+    if (C.soul != SOUL_WINGED_SKELETON) {       /* none equipped, or a soul this unit does not have yet */
+        C.refused++;
+        return 0;
+    }
+    cost = rec[6] | rec[7] << 8;
+    most = rec[8];
+    if (most > 6)
+        most = 6;
+    for (i = 0; i < 6; i++) {
+        if (C.sp[i].on)
+            out++;
+        else if (slot == 6)
+            slot = i;
+    }
+    if (S_MP < cost || out >= most || slot == 6) {
+        C.refused++;
+        return 0;
+    }
+    S_MP -= cost;
+    C.lastCost = (u16)cost;
+    C.thrown++;
+    sp = &C.sp[slot];
+    sp->right = (DIR & KEY_RIGHT) != 0;
+    /* from the whole pixel he stands on, as Aria (measured: his x 172.25, the spear's 160.0) */
+    sp->x = ((S_X >> 10) << 10) + (sp->right ? SP_FRONT : -SP_FRONT);
+    sp->y = ((S_Y >> 10) << 10) - SP_UP;
+    sp->vy = SP_VY0;
+    sp->age = 0;
+    sp->drawn = 0;
+    sp->on = 1;
+    C.hitMask[slot] = 0;
+    C.kind = grounded ? 4 : 5;
+    C.anim = AN_THROW;
+    C.endAnim = grounded ? 0xFF : 0xFE;
+    C.n = (u8)anim_len(AN_THROW);
+    C.t = 1;
+    return 1;
+}
+
+/* One flying frame against Fusion's sprites: the soul counts as a missile (port-soma-weapons.md), its strength is
+ * Aria's multiplier for the soul through the unit's scale (numbers.h SOMA_DMG_OUT_K, the remainder kept per sprite
+ * slot with the swings'). One hit per sprite per spear; it flies on (ASSUMED: Aria's rule on a hit was not measured). */
+static void spear_hits(u32 k, volatile struct Spear *sp)
+{
+    const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
+    s32 cx = sp->x >> 8, cy = sp->y >> 8, i;
+    s32 l = cx - SP_HALF_W * 4, r = cx + SP_HALF_W * 4, t = cy - SP_HALF_H * 4, b = cy + SP_HALF_H * 4;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        s32 sy, sx;
+        u32 dmg;
+        if (!(*(volatile u16 *)s & 1) || (C.hitMask[k] & (1u << i)))
+            continue;
+        if (*(volatile u16 *)(s + 0x14) == 0 || s[0x2C])
+            continue;
+        sy = *(volatile u16 *)(s + 2);
+        sx = *(volatile u16 *)(s + 4);
+        if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l)
+            continue;
+        if (sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
+            continue;
+        C.hitMask[k] |= 1u << i;
+        if ((s[0x34] & ((1 << 3) | (1 << 6))) || !(sa_ProjectileGetSpriteWeakness((u8)i) & WEAK_MISSILE))
+            continue;
+        dmg = (rec[10] | rec[11] << 8) + W_FRAC[i];
+        W_FRAC[i] = (u8)(dmg % SOMA_DMG_OUT_K);
+        dmg /= SOMA_DMG_OUT_K;
+        if (dmg == 0)
+            continue;
+        sa_ProjecileDealDamage((u8)i, (u16)dmg);
+        C.soulDealt += dmg;
+    }
+}
+
+/* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
+ * not run while he is carried, so a spear thrown just before would hang in the air, drawn, for the whole ride. */
+void sc_souls_clear(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++)
+        C.sp[k].on = 0;
+}
+
+/* Every frame of soma_update: fly the spears. */
+void sc_souls_step(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &C.sp[k];
+        s32 cx, cy, tip;
+        if (!sp->on)
+            continue;
+        /* What is drawn this frame is where it was before this frame's move. That is Aria's own order on screen (its
+         * OAM shows the entity's place of the frame before), and Fusion shows the OAM written now one frame later:
+         * so on the throw frame the first place is written (seen one frame after the press, as in Aria), and from
+         * then on the place after this frame's move. */
+        if (sp->on == 2) {
+            if (++sp->age > SP_STUCK)
+                sp->on = 0;
+            continue;
+        }
+        if (!sp->drawn) {               /* the frame it is thrown: it has its first position */
+            sp->drawn = 1;
+            sp->dx = sp->x;
+            sp->dy = sp->y;
+            C.ang[k] = SP_ANGLE0;
+            continue;
+        }
+        sp->vy += SP_G;
+        sp->y += sp->vy;
+        sp->x += sp->right ? SP_VX : -SP_VX;
+        cx = sp->x >> 8;
+        cy = sp->y >> 8;
+        tip = cx + (sp->right ? SP_TIP * 4 : -SP_TIP * 4);
+        if (++sp->age > SP_MAX_FLIGHT || cx < 0 || cx >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1C)) * 64
+            || cy < 0) {
+            sp->on = 0;
+            continue;
+        }
+        spear_hits(k, sp);
+        /* Blocks and hatches at its point, as Fusion's missile would treat them. */
+        if (tip >= 0) {
+            sa_gCurrentClipdataAffectingAction = CAA_MISSILE;
+            sa_ClipdataProcess((u16)cy, (u16)tip);
+            sa_gCurrentClipdataAffectingAction = CAA_NONE;
+        }
+        sp->dx = sp->x;
+        sp->dy = sp->y;
+        if (C.ang[k] < 64)
+            C.ang[k]++;                 /* it turns one unit a frame as it flies (past straight down: ASSUMED kept) */
+        if (solid(cy + SP_STOP_BELOW * 4, cx) || solid(cy, tip)) {
+            sp->on = 2;
+            sp->age = 0;
+        }
+    }
+}
+
+/* ---- drawing (called from soma_gfx.c) ----
+ * The spear is the 32 x 32 cell at column 12 of the Winged Skeleton soul's 16 x 4 tile sheet in the Aria half; only the
+ * cell's two middle rows hold pixels (measured: the first and last rows of the cell are empty in Aria's VRAM), so it is
+ * drawn as one 32 x 16 OAM entry from OBJ tiles 0x80-0x83 and 0xA0-0xA3. Those are the first columns of the two tile
+ * rows Fusion keeps Samus's beam graphics in (mf projectile.c, VRAM_OBJ_ADDR_COORDS(0, 4) and (0, 5)); nothing of hers
+ * is fired while he is the hero. The sheet's palette goes to OBJ row 2 through Fusion's own Samus palette buffer
+ * (soma_gfx.c), so Fusion's fades reach it. */
+extern const u8 sa_aria_wskel_sheet[];
+extern u16 sa_gOamData[];
+extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
+#define VRAM_OBJ ((volatile u32 *)0x06010000)
+#define SP_TILE 0x80
+#define SP_PAL_ROW 2
+
+u32 sc_spear_active(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on)
+            return 1;
+    return 0;
+}
+
+/* VBlank (soma_gfx.c sa_hero_transfer): the spear's 8 tiles, while one is out. */
+void sc_transfer(void)
+{
+    u32 r, w;
+    if (!sc_spear_active())
+        return;
+    for (r = 0; r < 2; r++) {
+        const u32 *s = (const u32 *)(sa_aria_wskel_sheet + (r + 1) * 0x200 + 12 * 0x20);
+        volatile u32 *d = VRAM_OBJ + (SP_TILE + 32 * r) * 8;
+        for (w = 0; w < 4 * 8; w++)
+            d[w] = s[w];
+    }
+}
+
+/* floor(256 x sin(2 pi a / 256)) for a = 0..64: the quarter sine in 8.8, mathematics. Aria's own matrix for the spear
+ * holds exactly these values for the angles measured (a = -7 .. 21; the check soma-combat compares the matrix of every
+ * frame with Aria's). */
+static const u16 SIN[65] = {
+    0, 6, 12, 18, 25, 31, 37, 43, 49, 56, 62, 68, 74,
+    80, 86, 92, 97, 103, 109, 115, 120, 126, 131, 136, 142, 147,
+    152, 157, 162, 167, 171, 176, 181, 185, 189, 193, 197, 201, 205,
+    209, 212, 216, 219, 222, 225, 228, 231, 234, 236, 238, 241, 243,
+    244, 246, 248, 249, 251, 252, 253, 254, 254, 255, 255, 255, 256,
+};
+
+/* One OAM entry per spear from `slot` on; returns the next free slot. As Aria draws it: a rotated sprite whose angle
+ * starts 7 units (of 1/256 turn) above level and turns one unit a frame, mirrored when thrown to the left (the drawing
+ * points right). Aria's entry is the whole 32 x 32 cell; this one is its two middle rows with the double-size flag, so
+ * nothing of the turned picture is cut: the same pixels on screen. Matrix 31 - k is used for spear k (the last OAM
+ * matrices; Fusion's own rotating sprites would have to reach them: not seen, ASSUMED free). */
+u32 sc_draw(u32 slot, u32 prio)
+{
+    u32 k, j;
+    for (k = 0; k < 6 && slot < 128; k++) {
+        volatile struct Spear *sp = &C.sp[k];
+        s32 x, y, a, s, c, m[4];
+        u32 idx = 31 - k;
+        u16 *o;
+        if (!sp->on || sp->drawn != 1)
+            continue;
+        if (sp->on == 2 && sp->age >= 2 && !(sp->age & 1))
+            continue;                       /* stopped: it blinks, as in Aria */
+        x = ((sp->dx >> 8) >> 2) - (sa_gBg1XPosition >> 2) - 32;
+        y = ((sp->dy >> 8) >> 2) - (sa_gBg1YPosition >> 2) - 16;
+        if (x <= -64 || x >= 240 || y <= -32 || y >= 160)
+            continue;
+        a = C.ang[k];
+        s = a < 0 ? -(s32)SIN[-a] : (s32)SIN[a];
+        c = SIN[64 - (a < 0 ? -a : a)];
+        m[0] = sp->right ? c : -c;
+#ifdef SC_MUT_SPEAR_BACK        /* the soma-combat check's deliberate breakage: the spear flies butt first */
+        m[0] = -m[0];
+#endif
+        m[1] = s;
+        m[2] = sp->right ? -s : s;
+        m[3] = c;
+        for (j = 0; j < 4; j++)
+            sa_gOamData[(idx * 4 + j) * 4 + 3] = (u16)m[j];
+        o = sa_gOamData + 4 * slot;
+        o[0] = (y & 0xFF) | 0x300 | (1u << 14);                 /* rotated, double size, wide */
+        o[1] = (x & 0x1FF) | (idx << 9) | (2u << 14);            /* 32 x 16 */
+        o[2] = SP_TILE | (prio << 10) | (SP_PAL_ROW << 12);
+        slot++;
+    }
+    return slot;
+}

@@ -146,8 +146,14 @@ extern volatile u32 sm_visitor_hook[2];  /* aria_visitor_hook (src/aria/symbols.
 #define S_X            (*(volatile u16 *)SB(gSamusData + 0x16))
 #define S_Y            (*(volatile u16 *)SB(gSamusData + 0x18))
 #define S_DIR          (*(volatile u16 *)SB(gSamusData + 0x12))
-/* Samus's feet (sub-pixel y / 4) sit 1 px above the floor; slot 0's y sits 3 px above it (samus-dummy FEET). */
-#define Y_OFF          2
+/* Samus's feet (sub-pixel y / 4) sit 1 px above the floor, and so does slot 0's y under Aria's own Soma. Until the
+ * stage 4 integration this was 2 ("slot 0's y sits 3 px above the floor", samus-dummy FEET, measured in one room on
+ * a floor cell with a 2 px base). Measured at the integration on three flat floors with both heroes (00-04, 00-00,
+ * 00-05; a scratch probe, m3-heroes.md section 7.2): Soma's slot y is the floor's top - 1 (159 over a floor at 160)
+ * and hers was 2 px above his (157). That put the wooden door beside every transition room outside the 2 px window
+ * of its own "open" test (vanilla 0x0804DAB4: the door's y within the hero's y .. y + 2), so no such door opened
+ * for her from inside a room (the trap of m4-demo-world.md 4). Her slot y is now her feet's pixel row, as his is. */
+#define Y_OFF          0
 /* Her x is Aria's room x + X_OFF (4 Fusion blocks): Fusion's own code kept her 7 px from the room's left edge
  * (measured at 03-21's left door), so the room is shifted right in her coordinates. */
 #define X_OFF          64
@@ -165,6 +171,17 @@ extern entity_fn const sm_create_orig[2];
 extern void sm_soma_update(u8 *e);
 extern void sm_aria_death_a(u32 n);          /* cvaos sub_08021E50 */
 extern void sm_aria_death_b(u32 n);          /* cvaos sub_0800C5A8 */          /* cvaos sub_0801B0D8: Soma's update (slot 0 in a plain image) */
+
+/* m4: her life in the castle (life.c, docs/design/m4-samus-life.md). */
+extern unsigned sm_life_sync(void);
+extern unsigned sm_life_dying(u8 *e);
+extern void sm_life_host(void);
+extern void sm_life_settle(void);
+extern void sm_life_statue(void);
+extern void sm_life_gfx_before(void);
+extern void sm_life_gfx_after(void);
+extern void sm_life_frame(void);
+extern void sm_life_hud(void);
 
 extern s16 sm_room_x(u8 *e);
 extern s16 sm_room_y(u8 *e);
@@ -188,6 +205,18 @@ extern void sm_ProjectileLoadMissileGraphics(void);
 #define SAMUS_PROJ_PAL 15u             /* SAMUS_PROJ_PAL=7: check mutation only (heroes, proj-pal-7) */
 #endif
 #define PROJ_PAL       SAMUS_PROJ_PAL
+/* m4: her arsenal beyond the plain beam (weapons.c, docs/design/m4-samus-weapons.md) */
+extern void sw_init(void);
+extern void sw_beam_row_base(void);
+extern void sw_projectile_update(void);
+extern u32 sw_alive(void);
+extern u32 sw_proj_ran(void);
+extern void sw_hit_pass(u8 *player);
+extern u16 sw_attr2(u16 a2, u32 prio);
+extern volatile u16 *sw_oam(volatile u16 *src, u32 n, u32 *count);
+extern void sw_palettes(void);
+extern void sw_blast_display(u32 drawn);
+extern void sw_dying(void);
 #define PROJ_SAVE      0x0203D400u      /* 2 KiB + 32: Aria VRAM/palette saved around Fusion's loaders; ASSUMED free */
 #define PROJ_PALBUF    0x0203DC40u      /* her beam palette row (32 bytes) */
 
@@ -363,6 +392,7 @@ static void load_proj_gfx(void)
 {
     dma32(0x06010000u + 0x80 * 32, PROJ_SAVE, 0x800);
     dma32(0x05000200u + 2 * 32, PROJ_SAVE + 0x800, 32);
+    sw_beam_row_base();                                /* m4: Fusion's own colours 5-15 of the beam row */
     sm_ProjectileLoadBeamGraphics();
     sm_ProjectileLoadMissileGraphics();
     dma32(0x06010000u + 0x80 * 32, 0x06010000u + PROJ_TILE * 32, 0x800);
@@ -649,20 +679,28 @@ static void host_save(void)
  *     statue before kernel_save_commit_begin. Returns kernel_hero_write's result (1), or 2 when she is not in play. */
 #define VEV_HOST       1u
 #define VEV_RECORD     2u
+#define VEV_STATUE     3u                /* m4: a statue save is about to be made (before VEV_RECORD): she is healed */
 unsigned sm_visitor_event(unsigned ev)
 {
     if (VIS8(1) != 0 || !VIS8(4))
         return 2;
     if (ev == VEV_HOST) {
         if (VIS8(3)) {
-            dma32(VIS_HOST_BLOCK, ARIA_PLAYER_BLOCK, ARIA_PLAYER_SIZE);
+            /* m4: only what stands for HER goes back to Soma's own values (his HP, MP and their maxima, his
+             * ailments); what she collected stays in his block (life.c). m3 put the whole block back. */
+            sm_life_host();
             VIS32(0xC)++;
             VIS8(5) = 1;
         }
         return 1;
     }
+    if (ev == VEV_STATUE) {                            /* m4: a statue heals whoever saves */
+        sm_life_statue();
+        return 1;
+    }
     if (ev == VEV_RECORD) {
         unsigned r;
+        sm_life_settle();                              /* m4: the words' last changes are hers */
         her_to_record((volatile u8 *)VIS_RECORD, 0);
         r = kernel_hero_write(KERNEL_ENGINE_ARIA, KERNEL_HERO_SAMUS, (const void *)VIS_RECORD);
         VIS32(8)++;
@@ -689,6 +727,7 @@ void sm_update(u8 *e)
 {
     u16 ime, v0, v1, cost, keys, newk;
     s32 rx, ry, nx, ny, sx, sy, ox, oy;
+    unsigned life_hit, life_dying;                     /* m4 */
 
     if (CTL[0] != 1)
         return;
@@ -713,20 +752,17 @@ void sm_update(u8 *e)
      * CTL+0xC0 u32 counts the hand-overs. */
     /* m3: her death. Her energy reached 0 (an enemy hit, below): Soma's HP word goes to 0 and slot 0 to Soma's own
      * update, which runs Aria's death, game over and the kernel's restore (src/aria aria_mode_guard). */
-    if (VIS8(4) && *(volatile u16 *)SB(F_EQUIPMENT) == 0 && !(CTL[0xBB] & 8)) {
-        /* What Aria's DamagePlayer (vanilla 0x08021654, cvaos code_080211F0.c) does when HP reaches 0: HP 0, bit 0x10
-         * of the EWRAM word 0x0200042C, sub_08021E50(7), sub_0800C5A8(0). Its last step, unk_A074_0 = 0 (bit 0 of the EWRAM
-         * byte 0x0200A074, vanilla 0x080217D8-0x080217E6), is not repeated. Measured (verifier): a real zombie hit of 1
-         * point at energy 1 (the word 2 -> 1, not lethal for DamagePlayer) ends in Aria's death and the restore without
-         * it (Soma's update takes the pending hit); with no pending hit (energy set to 0 directly) no death follows
-         * with or without that bit: not reachable in play as built. */
-        ARIA_HP = 0;
-        F32(0x0200042Cu) |= 0x10;
-        sm_aria_death_a(7);
-        sm_aria_death_b(0);
-        *(entity_fn *)e = sm_soma_update;
-        VIS32(0x18)++;
+    /* m4 (life.c, docs/design/m4-samus-life.md): her figures are Aria's HP and MP words one for one; what Aria did to
+     * them since the last frame is taken here (a hit, a potion, a heart). At 0 energy, however it got there, her own
+     * death runs: Fusion's dying pose inside her update, then Aria's own death state and the kernel's restore. Slot 0
+     * is never handed to Soma's update (m3 did that, and drew his death). */
+    life_hit = sm_life_sync();
+    life_dying = sm_life_dying(e);
+    if (life_dying == 2)
         return;
+    if (life_dying) {
+        keys = 0;
+        newk = 0;
     }
     if ((CTL[0xBB] & 4) && ARIA_HP == 0) {
         *(entity_fn *)e = sm_soma_update;
@@ -784,6 +820,7 @@ void sm_update(u8 *e)
             her_from_record((volatile const u8 *)VIS_RECORD);
         else
             her_fresh();
+        sw_init();                                     /* m4: the keys that arm her weapons */
         VIS8(4) = 1;
         VIS8(5) = 1;
         CTLS16(0x20) = (s16)(rx + 100);   /* force the resync below */
@@ -791,7 +828,9 @@ void sm_update(u8 *e)
     if (rx != CTLS16(0x20) || ry != CTLS16(0x22)) {
         /* The engine moved slot 0 (door, room load, or the first frame): Samus goes where slot 0 is. */
         F16(gSamusData + 0x16) = (u16)((rx + X_OFF) * 4);
-        F16(gSamusData + 0x18) = (u16)((ry + Y_OFF) * 4);
+        /* y: the last sub-pixel of slot 0's pixel row, which is where Fusion keeps a standing Samus (a floor's top
+         * - 1 sub-pixel), so that a slot the engine put on a floor is a Samus standing on it. */
+        F16(gSamusData + 0x18) = (u16)((ry + Y_OFF) * 4 + 3);
         CTL32(0x10)++;
     }
     ox = (F16(gSamusData + 0x16) >> 2) - X_OFF;
@@ -809,35 +848,23 @@ void sm_update(u8 *e)
      * itself, and her energy is 0 (her death, above, next frame). VIS8(5) set: the word was just put back to Soma's
      * own value (statue, arrival), not a hit. Soma's real HP is in VIS_HOST_BLOCK and goes back before every slot
      * write. */
-    {
-        u16 maxhp = ARIA_MAXHP, held = VIS16(0x1E);
-        s32 hp = *(volatile s16 *)&ARIA_HP;
-        u32 want;
-        if (!VIS8(5) && hp < (s32)held) {
-            u32 d = (u32)((s32)held - (hp < 0 ? 0 : hp)), loss = d * HIT_K_NUM / HIT_K_DEN;
-            u16 en = F16(F_EQUIPMENT);
-            if (loss < 1)
-                loss = 1;
-            if (hp <= 0)
-                loss = en;                             /* Aria's lethal hit */
-            F16(F_EQUIPMENT) = (u16)(en > loss ? en - loss : 0);
-            F8(F_EQUIPMENT + 0x0F) = F16(F_EQUIPMENT) < 30;
-            VIS16(0x14) = (u16)loss;
-            VIS32(0x10)++;
-            sm_SamusSetPose(SPOSE_HURT_REQUEST);
-            CTL32(0x38)++;
-        }
-        VIS8(5) = 0;
-        want = (u32)F16(F_EQUIPMENT) * HIT_K_DEN / HIT_K_NUM;
-        if (want > maxhp)
-            want = maxhp;
-        if (!want && F16(F_EQUIPMENT))
-            want = 1;
-        if (want)
-            ARIA_HP = (u16)want;                       /* 0 is left to DamagePlayer's own death */
-        VIS16(0x1E) = (u16)want;
-        VIS16(0x1C) = F16(F_EQUIPMENT);
+    /* m4: superseded. The words now hold her figures one for one, the hit is scaled inside Aria's DamagePlayer
+     * (life.s) and read back by sm_life_sync above, before her swap. Left here: Fusion's own answer to the hit, the
+     * hurt pose, which with 0 energy is Fusion's own entry into its death (pose DYING; mf SamusSetHurtPose). */
+    if (life_hit || life_dying == 3) {
+        sm_SamusSetPose(SPOSE_HURT_REQUEST);
+        CTL32(0x38)++;
     }
+    if (life_dying) {
+        /* Fusion's dying mode runs no projectile code (mf in_game.c SUB_GAME_MODE_DYING): none stays alive. */
+        u32 k;
+        for (k = 0; k < 16; k++)
+            F8(0x03000960u + k * 0x20) = 0;
+        F8(gSamusData + 0x09) = 0;
+        F8(gSamusData + 0x0C) = 0;
+        sw_dying();                                    /* integration: nor a blast, an effect or a charge (weapons.c) */
+    } else
+        sm_life_hud();                                 /* the HUD's draw shows her missile and power-bomb counts */
     CTL16(0x34) = ARIA_HP;
     /* Aria's invulnerability counter of the player (slot 0 +0x1E, u8), as Soma's update keeps it (cvaos sub_0801B0D8
      * at 0x0801CCC0-0x0801CD00): down by one a frame; when it reaches 0 the six hit-record bytes +0x74..+0x76 and
@@ -860,7 +887,8 @@ void sm_update(u8 *e)
     sm_SamusUpdatePhysics();
     seg(1);
     CTL[0x16] = 2;
-    sm_SamusUpdateCollisionData();
+    if (!life_dying)                                   /* m4: Fusion's dying mode runs no collision (mf in_game.c) */
+        sm_SamusUpdateCollisionData();
     seg(2);
     nx = (F16(gSamusData + 0x16) >> 2) - X_OFF;
     ny = (F16(gSamusData + 0x18) >> 2) - Y_OFF;
@@ -878,7 +906,16 @@ void sm_update(u8 *e)
         CTL[0x40] &= ~2;
         load_proj_gfx();
     }
+    if (life_dying)
+        sm_life_gfx_before();                          /* m4: Aria's tiles under Fusion's dying-pose VRAM copies */
     sm_SamusCallUpdateGraphics();
+    if (life_dying) {
+        sm_life_gfx_after();
+        /* m4: the dying pose uses two palette rows (mf SamusUpdateGraphics: gSamusPaletteLength 2 rows). Integration:
+         * samus-life showed the second through PROJ_PALBUF (her entries of Fusion row 1 were drawn with PROJ_PAL
+         * then); since samus-weapons, Fusion row 1 is Aria row 5, loaded every drawn frame from her own palette's
+         * second row (weapons.c sw_palettes, sw_attr2), which is that row while she dies. Nothing to do here. */
+    }
     seg(3);
     /* Fusion's order (mf src/in_game.c): graphics, ProjectileUpdate, draw-false, SamusDraw, draw-true.
      * Skipped while nothing is asked of it: no projectile alive, none requested (gSamusData.newProjectile, +0x09) and
@@ -886,7 +923,7 @@ void sm_update(u8 *e)
      * CTL+0x41 bit3 (test) runs them every frame as before. Not covered: the charged-missile particle and power bombs
      * (neither is reachable in this unit: no charge or power bomb equipment is given). */
     if ((CTL[0x40] & 1) && !(CTL[0x41] & 8)) {
-        u32 k, alive = F8(gSamusData + 0x09) | F8(gSamusData + 0x0C);
+        u32 k, alive = F8(gSamusData + 0x09) | F8(gSamusData + 0x0C) | sw_alive();   /* m4: effects, the blast */
         for (k = 0; k < 16 && !alive; k++)
             alive = F8(0x03000960u + k * 0x20) & 1;
         if (!alive)
@@ -897,13 +934,14 @@ void sm_update(u8 *e)
         CTL[0x40] &= ~0x80;
     if ((CTL[0x40] & 0x81) == 1) {
         CTL[0x16] = 5;
-        sm_ProjectileUpdate();
-        sm_ProjectileDrawAll_False();
+        sw_projectile_update();                        /* m4: Fusion's ProjectileUpdate and particle step */
+        if (sw_proj_ran())                             /* verifier: not while only an effect or the blast is left */
+            sm_ProjectileDrawAll_False();
     }
     seg(7);
     CTL[0x16] = 4;
     sm_SamusDraw();
-    if ((CTL[0x40] & 0x81) == 1)
+    if ((CTL[0x40] & 0x81) == 1 && sw_proj_ran())
         sm_ProjectileDrawAll_True();
     seg(8);
     CTL[0x16] = 0;
@@ -912,6 +950,7 @@ void sm_update(u8 *e)
         F8(SOMA_FLAG) = VIS8(6);                       /* Aria's sample back (see swap(1) above) */
     swap(0);
     REG_IME = ime;
+    { extern void sm_snd_frame(void); sm_snd_frame(); }       /* m4 sound (sound.c): the sounds her code asked for */
     seg(4);
 
     /* Slot 0 follows her; the camera follows slot 0 as Soma's update would scroll it (samus-dummy). */
@@ -925,9 +964,11 @@ void sm_update(u8 *e)
         e[0x58] |= 0x40;
     else
         e[0x58] &= ~0x40;
+    if (!life_dying) {                                 /* m4: no scrolling while she dies (Fusion: gDisableScrolling) */
     sm_bg_scroll(1, (sx - 120) << 16, (sy - 112) << 16);
     sm_entities_scroll(1);
     sm_room_stream();
+    }
     /* Soma's animation step uploads his frame's tiles into slot F (tiles 0x390..), which is half of her tile window:
      * measured, her strips 0-1 differed from their source on frames where his animation advanced. It runs only with
      * CTL+0x41 bit4 (test). */
@@ -944,10 +985,15 @@ void sm_update(u8 *e)
     CTLS16(0x22) = (s16)sm_room_y(e);
     seg(5);
 
-    if (CTL[0x40] & 4)
-        hit_aria_enemies();
+    if ((CTL[0x40] & 4) && !life_dying) {              /* integration: the dead hurt nothing */
+        if (CTL[0x40] & 0x40)
+            hit_aria_enemies();                        /* CTL+0x40 bit6 (test): the hit step as before m4 */
+        else
+            sw_hit_pass(e);                            /* m4: per weapon (weapons.c) */
+    }
     seg(6);
     CTL[0x15]++;
+    CTL32(0xC4) = F32(0x02000088u);                    /* the room this frame's list was built in (sm_aria_draw) */
 
     v1 = REG_VCOUNT;
     cost = (u16)(v1 >= v0 ? v1 - v0 : v1 + 228 - v0);
@@ -995,8 +1041,8 @@ static void her_entry(volatile u16 *src, s32 dx, s32 dy, u32 prio, u16 *o0, u16 
     u16 a0 = src[0], a1 = src[1];
     *o0 = (u16)((a0 & 0xFF00) | ((a0 + dy) & 0xFF));
     *o1 = (u16)((a1 & 0xFE00) | ((a1 + dx) & 0x1FF));
-    t = t < 0x80 ? (u16)(t + DRAW_TILE) : (u16)((t - 0x80 + PROJ_TILE) & 0x3FF);
-    *o2 = (u16)(t | (prio << 10) | ((pal ? PROJ_PAL : DRAW_PAL) << 12));
+    (void)t; (void)pal;
+    *o2 = sw_attr2(src[2], prio);                      /* m4: her tiles and palette rows in Aria's (weapons.c) */
 }
 
 /* Soma's own entries, as Aria's sprite pass emitted them for slot 0 this frame: tiles in slot F (0x390-0x39F and the
@@ -1077,9 +1123,47 @@ void sm_aria_draw(void)
     u32 n, i, len;
     s32 dx, dy;
     volatile u16 *src, *shadow, *oam;
-    if (CTL[0] != 1 || *(entity_fn *)PLAYER != (entity_fn)sm_update || CTL[0x15] == 0)
+    if (CTL[0] != 1)
         return;
+    /* m4 (weapons.c): the power bomb's blast gives Aria's blend registers back when her update stops under it.
+     * Integration: before life.c's frame, so that her death, which darkens the screen through the same registers,
+     * has the last word on them (her death also ends the blast: sw_dying, called from her update). */
+    sw_blast_display(*(entity_fn *)PLAYER == (entity_fn)sm_update && CTL[0x15] != 0);
+    if (*(entity_fn *)PLAYER == (entity_fn)sm_update)
+        sm_life_frame();                               /* m4: her death's screen, the pause screen (life.c) */
+    if (*(entity_fn *)PLAYER != (entity_fn)sm_update)
+        return;
+    if (CTL[0x15] == 0) {
+        /* Verifier, stage 4: her update did not run this frame, but Aria's sprite pass may still have emitted Soma's
+         * own entries for slot 0, and nothing replaced them: they were drawn from HER tiles in his colours, a garbled
+         * figure. Measured on the demo's own route: Aria holds the player during its own events (its flags word
+         * 0x0200042C, bits 0x181; slot 0's update is not called) while the wooden door of 00-05 opens, 188 frames
+         * right after the crossing, and the figure stood at the door for those three seconds; one more such frame
+         * is the first lit frame after every door. Now: while Aria is in play in the room her list was built in, her
+         * last list takes their place again, as on a frame of hers (the vanilla game draws its hero standing through
+         * the hold); otherwise his entries are not shown. Not while she dies (life.c has the screen then).
+         * CTL+0xC4 u32: the room her list was built in. CTL+0xC8 u32: frames drawn this way. CTL+0xBB bit3 (test,
+         * the samus-events check's old-hold mutation): his entries are left as they were before this. */
+        u16 *sh = (u16 *)ARIA_OAM;
+        u32 found = 0, redraw;
+        if (*(volatile u8 *)0x0203F600u || !VIS8(4) || (CTL[0xBB] & 8))
+            return;
+        redraw = *(volatile u8 *)0x02000064u == 1 && CTL32(0x04) && CTL32(0xC4) == F32(0x02000088u);
+        for (i = 0; i < 128; i++) {
+            if (sh[i * 4] == 0 && sh[i * 4 + 1] == 0x1E0)
+                break;
+            if (soma_entry(sh[i * 4], sh[i * 4 + 2]) && (sh[i * 4 + 2] >> 12) == 0) {   /* his row, never hers */
+                found = 1;
+                if (!redraw)
+                    *(volatile u16 *)(0x07000000u + i * 8) = 0x0200;
+            }
+        }
+        if (!found || !redraw)
+            return;
+        CTL32(0xC8)++;
+    }
     CTL[0x15] = 0;
+    CTL16(0xCE) = REG_VCOUNT;                          /* CTL+0xCC u8: this hook's cost in scanlines, +0xCD its max */
     if (CTL[0x41] & 0x20)
         PLAYER[0x58] |= 0x20;                          /* test (old placement): Soma's entries not emitted */
     /* As samus-gfx: claim Aria's OBJ slot B (tiles 0x380, slot table 0x02012FF0 + 0xB * 8) when it is free, so
@@ -1099,8 +1183,19 @@ void sm_aria_draw(void)
     gfx_part(1, 0x0C, 0x10, 32);
     gfx_part(2, 0x14, 0x18, 20);
     gfx_part(3, 0x1C, 0x20, 52);
-    gfx_part(4, 0x30, 0x34, 64);
-    gfx_part(5, 0x38, 0x3C, 96);
+    /* m4: the arm cannon strips are gSamusGraphicsInfo +0x2C/+0x30 and +0x34/+0x38 (mf struct SamusGraphicsInfo;
+     * +0x30/+0x34 and +0x38/+0x3C, as read before, are a length and the next pointer, so the strips were never
+     * copied: tiles 64.. and 96.. of her window stayed empty while their sources held graphics, so her arm cannon,
+     * the Screw Attack's effect and the pieces of her death were never drawn. Both stage 4 builders found and
+     * corrected this (m4-samus-weapons.md 2, m4-samus-life.md); the offsets are the same in both. CTL+0x40 bit5
+     * (test, the samus-weapons check's old-cannon mutation): the old fields. */
+    if (CTL[0x40] & 0x20) {
+        gfx_part(4, 0x30, 0x34, 64);
+        gfx_part(5, 0x38, 0x3C, 96);
+    } else {
+        gfx_part(4, 0x2C, 0x30, 64);
+        gfx_part(5, 0x34, 0x38, 96);
+    }
     CTL[0x17] = 0;
     len = *(volatile u16 *)SB(0x03004D88u);
     if (len > 32)
@@ -1111,10 +1206,11 @@ void sm_aria_draw(void)
     }
     dma32(PROJ_PALBUF, 0x020121DCu + PROJ_PAL * 32, 32);
     dma32(PROJ_PALBUF, 0x05000200u + PROJ_PAL * 32, 32);
+    sw_palettes();                                     /* m4: Fusion rows 1, 3 and 4 */
     n = *(volatile u8 *)SB(gNextOamSlot);
-    if (n > 32)
-        n = 32;
-    src = (volatile u16 *)SB(gOamData);
+    if (n > 64)
+        n = 64;
+    src = sw_oam((volatile u16 *)SB(gOamData), n, &n); /* m4: common-sheet entries split into single tiles */
     dx = (s32)CTL16(0x58) - (s32)CAM_X;               /* the scroll since her OAM was built */
     dy = (s32)CTL16(0x5A) - (s32)CAM_Y;
     if (CTL[0x41] & 0x20) {
@@ -1139,6 +1235,9 @@ void sm_aria_draw(void)
         CTL[0xB8] = (u8)(v1 >= v0 ? v1 - v0 : v1 + 228 - v0);   /* its cost in scanlines (CTL+0xB9 max) */
         if (CTL[0xB8] > CTL[0xB9])
             CTL[0xB9] = CTL[0xB8];
+        CTL[0xCC] = (u8)(v1 >= CTL16(0xCE) ? v1 - CTL16(0xCE) : v1 + 228 - CTL16(0xCE));
+        if (CTL[0xCC] > CTL[0xCD])
+            CTL[0xCD] = CTL[0xCC];
     }
     CTL[0x14] = (u8)n;
 }

@@ -24,7 +24,8 @@ the other file's checkpoint never changes); the kernel's copies land exactly in 
 aria-checkpoint), Fusion's energy 0 (as fusion-checkpoint). Hero state is changed by play (the red soul's MP) and by
 RAM pokes (crossing_progress.fusion_poke / aria_poke, mark c), so each mark is recognisable.
 
-adventure       The demo image (`make demo`, byte for byte: both units, the screen, links-demo.json), blank chip.
+adventure       The demo image as it was before the hero units and stage 4's demo world (both units, the screen, no
+                hero question, crossings/links-statue-loop.json: the links `make demo` used until then), blank chip.
                 P1  power on: the screen, FILE 1 and FILE 2 EMPTY, no store. New on FILE 1: entry 0x0001, Samus fresh
                     in the tube room. Samus mark 1; LEFT: crossing into 03-23, a fresh Soma; Soma mark 1 and the red
                     soul; LEFT through 03-23's west door: crossing into 03-20 (Soma resumes mark 1); RIGHT into the save
@@ -75,7 +76,10 @@ from .save_checkpoint import aria_copy_ok, copy_offsets, span, torn_check
 import savelayout  # noqa: E402
 import sram_trace as T  # noqa: E402
 
-DEMO_LINKS = "crossings/links-demo.json"
+# The demo's links of before stage 4 (the statue loop: tube room, 03-23, 03-20, the save room 03-21). The demos now use
+# crossings/links-demo.json (docs/design/m4-demo-world.md; walked by heroes_play); these checks are about the front
+# end and the checkpoint, and keep the links they were written on.
+DEMO_LINKS = "crossings/links-statue-loop.json"
 BLACK_BUDGET = 60                     # frames of black a crossing may show (the lead's "about one second")
 F_VEC = 0x03000BE8                    # Fusion's IRQ handler (IWRAM copy of its ROM code), at 0x03007FFC
 A_VECS = (0x03003CD0, 0x088000FC)     # Aria's IRQ handler in IWRAM, and its start-up's handler in (image) ROM
@@ -85,7 +89,7 @@ F_GAME_OVER = 8
 A_FORBID = {0: "Konami logo", 1: "title", 2: "file select", 7: "intro", 12: "licence logo"}
 A_GAME_OVER = 5
 A_SUB = 0x02000065
-ARRIVAL_0320 = 0x8003                 # aria/dance-hall-03-20 (links-demo: 03-23 west door ->)
+ARRIVAL_0320 = 0x8003                 # aria/dance-hall-03-20 (links-statue-loop: 03-23 west door ->)
 START, CONTINUE_A, CONTINUE_F = 0x0001, 0x8000 | F.LOCAL_CONTINUE, F.LOCAL_CONTINUE
 SAVE_ROOM = (3, 21)
 # The Fusion base `make demo-mars` builds on (Makefile DEMO_MARS_BASE): MARS with the demo seed, so adventure-mars
@@ -404,7 +408,8 @@ def castle_to_tube(p, key, what, P, cap=None):
 
 
 def west_door(p, what, P):
-    """Soma in 03-23: LEFT through its west door (links-demo: a crossing into 03-20); released at the lit room."""
+    """Soma in 03-23: LEFT through its west door (links-statue-loop: a crossing into 03-20); released at the lit
+    room."""
     p.keys("LEFT")
     rows, _ = p.until(lambda r: r["token"] is not None, 400)
     more, _ = p.until(lambda r: r["engine"] == "aria" and r["a_frame"] > 0 and r["a_gs"] == AS.GS_IN_GAME

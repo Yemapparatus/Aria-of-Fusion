@@ -2,8 +2,9 @@
 
 Status (2026-11-11, after the hero ports' integration): the demo is **one adventure across both worlds with one save,
 played by the hero you choose**. Power-on shows the kernel's new/continue screen; New asks SAMUS or SOMA, and that
-hero plays both the station and the castle (`m3-heroes.md`). A castle save statue is a few steps from either start;
-a statue save records both worlds and both heroes; dying, a soft reset and Continue bring everything back as it was
+hero plays both the station and the castle (`m3-heroes.md`). Since stage 4 (`m4-demo-world.md`) the two worlds meet
+at one of their own boundaries, Sector 1's elevator and the castle's hall `00-04`, and each side has a save point
+two rooms from it: a station pad and a castle statue. A save at either records both worlds and both heroes; dying, a soft reset and Continue bring everything back as it was
 at that save, also after a power cycle; two adventure files. Part A is the play guide (A.1-A.2) and the record of
 what was measured. The same demo also builds on MARS's base patch (`make demo-mars`, the one the lead plays; what
 differs: `m1-mars-base.md` section 10). Part B is the stage-1 record of the kernel hand-over and the contract for the
@@ -33,70 +34,165 @@ you care about (A.2).
 2. **New, and the hero.** On FILE 1 press A, then A on NEW. The screen asks which hero: UP for SAMUS, DOWN for SOMA,
    then A. That hero is yours for the whole adventure, in both worlds (no swap yet).
 
+**The world of the demo** (stage 4, `m4-demo-world.md`): one boundary joins the two worlds. **Sector 1's elevator,
+ridden UP, is the castle's hall `00-04`; the left door of `00-04` rides down into Sector 1.** Each side has a save
+point two rooms from the boundary. What follows is the MARS demo (`make demo-mars`); the vanilla demo is the same walk
+with the differences noted at the end.
+
 **As Samus** (she starts on the station):
 
-3. About a third of a second of black, then Samus stands in Sector 1's west tube room. On `make demo-mars` she has the
-   seed's kit (every beam, missile and suit); on `make demo` a new game's (99 energy, nothing else).
-4. **Into the castle.** Walk LEFT into the tube. About half a second of black, and **Samus** stands at the right edge
-   of the Dance Hall room `03-23` (just after the fade she is partly off the right edge of the screen). Her energy,
-   missiles and weapons are the ones she had on the station. She runs, jumps and shoots with Fusion's own controls;
-   her energy is shown in Aria's HP bar and HP box (twice her energy, up to Soma's maximum; just after the crossing the
-   box counts down from Soma's HP to hers for a second or two, as Aria's own box does after a hit). Aria's pause menu
-   (START, closed with B) still shows Soma's portrait and figures. The castle is silent for her shots
-   and jumps (Fusion's sounds are not played in the castle).
-5. **To the statue.** LEFT through `03-23`'s left door: half a second of black, then `03-20`; RIGHT through the
-   ordinary door into the save room `03-21`, the statue in the middle, UP, answer with A: saved. The statue does not
-   heal her.
-6. **Back to the station.** LEFT out of the save room: black, then the tube room, Samus as she left the castle (her
-   energy as the castle left it).
+3. About a third of a second of black, then Fusion's elevator carries her down into Sector 1's elevator room and she
+   stands on its platform (about five seconds). She has the seed's kit (every beam, missile and suit).
+4. **The station's save.** Tap RIGHT once (after a ride she stands facing you and ignores UP and DOWN until you turn
+   her), walk RIGHT and shoot the hatch. Next is the navigation room: **run through without stopping** (the pad in
+   its middle seizes a hero who stands on it: "The navigation pad" below). Shoot the next hatch: the save room. The
+   pad is in the middle and only takes a hero who **lands on its top**: walk down the steps until she stands in
+   front of it and jump straight up. "Save data?", A, "Save complete.", A. One door further right is the recharge
+   room.
+5. **Into the castle.** Back LEFT to the elevator room, jump onto the platform, stand in its middle, UP. The elevator
+   rises (about two and a half seconds), half a second of black, and **Samus** stands at the left edge of the castle's
+   hall `00-04` with the kit and energy she had. The number at the top left is her energy, the lower bar her
+   missiles, and the two small numbers under the bars her missiles and power bombs. START opens Aria's pause screen:
+   it says SAMUS, with her energy, missiles and power bombs (Soma's level and stats are still listed under her name,
+   and its other pages are Soma's things); B closes it.
+6. **Her weapons in the castle** are Fusion's, on Fusion's buttons: B fires the beam (hold it to charge), R held and
+   B a missile, DOWN twice the ball, B in the ball a bomb, R held and B in the ball a power bomb (the screen
+   brightens for two seconds; Fusion's growing ring is not drawn), a running jump the Screw Attack; L is set to aim
+   diagonally (tried in the verification: she aims diagonally up and her shot leaves that way). Each of the others
+   hurt zombies in the checks. SELECT and START stay Aria's. **Try the ball and the bombs one room further on
+   (`00-05`), not in this hall:** the hall's railing is drawn in front of her as it is in front of Soma, and it hides
+   the ball and a bomb almost wholly (at the left edge, where she arrives, wholly; looked at in the verification).
+7. **Back to the station.** Turn and walk LEFT out of the door beside her: black, and the elevator carries her down
+   into Sector 1 with the energy the castle left her.
+8. **Further into the castle, and back.** RIGHT out of `00-04` is `00-05`: its wooden door opens for her as she comes
+   in and closes behind her. Beyond it: a pool (she sinks; enemies in it cost a few points of energy; leave it by the
+   steps on the right), and on the right the save room `00-36`, where the statue saves her and fills her energy,
+   missiles and power bombs (stand in front of it, UP, A). **The way back** (new since the integration of stage 4;
+   before it the wooden door never opened for her from inside and she was shut in; rewritten by the independent
+   verification, which could not repeat the earlier wording): LEFT out of the save room. At the top of the steps a
+   low wall stops her: clear it with a **short hop** (hold A for about a fifth of a second; a tap does not clear it,
+   and a full jump lands her on the staircase above, which leads up into the room and not across). She drops into
+   the pool: walk LEFT along its floor to its left wall (a Merman costs about 3 energy on the way), **jump out with
+   A and LEFT held**, walk LEFT down the mound to the wooden door and stand against it: after about a second it
+   opens and walks her through into `00-04`. LEFT again and she is on the station.
 
 **As Soma** (he starts in the castle):
 
-3. About half a second of black, then Soma stands in `03-20`, the room beside the save room, with a new game's state
-   (level 1, 320 HP, 120 MP on this build).
-4. **The statue** is through the door on the right (`03-21`): UP, answer with A.
-5. **Onto the station.** LEFT out of the save room: half a second of black, and **Soma** stands in Samus's tube room
-   in Sector 1, in his white coat, with his own HP and MP at top left and Fusion's minimap at top right. His HP and MP
-   are as he left the castle. He walks, jumps, attacks with his weapon, throws his soul and has his back-dash and
-   slide. **He cannot leave the tube room**: its other ways need Samus's Morph Ball, Screw Attack and Space Jump, and
-   there is no save station within reach. Enemy hits on him cost HP as Fusion's damage scaled (`m3-soma-in-fusion.md`).
-6. **Back to the castle.** LEFT into the tube: black, `03-23`, Soma with the HP and MP the station left him.
-   From there the loop is `03-23`, left door, `03-20`, save room, out to the station.
+3. About half a second of black, then Soma stands at the door of the castle's first room `00-00`, facing into it, with
+   a new game's state (level 1, 320 HP, 80 MP).
+4. **The statue.** Walk RIGHT out of the door: a long corridor (`00-03`; its wooden door holds him about two seconds
+   under the area's name, and its enemies cost a new Soma about 20 HP), then `00-05`, a tall room. Its stairs lead
+   down to a platform against a pillar, and RIGHT goes no further: **turn round there and walk LEFT off the
+   platform's end.** He drops onto the ledge above the wooden door. Then RIGHT: off the ledge, over the mound,
+   through the pool (he swims) and with a jump over the low wall on its far side; the door at the bottom right is the
+   save room `00-36`. At the statue UP, then A.
+5. **Onto the station.** From the save room walk LEFT across the lower floor of `00-05` (over the pool) to the wooden
+   door in the left wall. Stand against it: after about a second it opens and walks him through into the hall
+   `00-04`. Keep LEFT, out of its left door: half a second of black, and Fusion's elevator carries **Soma** down into
+   Sector 1's elevator room, in his white coat, with his own HP and MP at top left. He walks, jumps, has his
+   back-dash and slide, and fights as in the castle: B swings the weapon he has equipped and holds him where he
+   stands until the swing is over; UP and B throws his red soul (a new Soma has the Winged Skeleton's spear, 12 MP;
+   any other red soul does nothing yet); his MP comes back by itself, 1 about every second. X parasites and recharge
+   pads refill him. A hit costs him far more than it costs Samus (in the checks one touch of the large sprite of
+   Sector 1's room 21 took 177 of his 320 HP; the figure is provisional).
+6. **The station's save, as Soma.** Tap RIGHT, walk RIGHT, open the hatch with a swing (B). In the navigation room
+   **jump over the middle of the pad** (standing or walking on it seizes him and opens MARS's hint screen: about
+   nine seconds of pressing A, "The navigation pad" below). Swing at the next hatch: the save room. From the edge of
+   the floor hop onto the pad's top: "Save data?", A, "Save complete.", A. This is his save like any other: dying
+   anywhere afterwards brings him back to this pad.
+7. **Back to the castle.** LEFT again, the pad jumped again. In the elevator room the platform is higher than he can
+   step: jump onto it **from the flat floor to its right, not from the slope** (a miss drops him into the bowl under
+   the platform; he walks out of it on either side, so walk RIGHT up to the flat floor and jump again). Stand in the
+   middle, UP: the ride, black, and Soma is at the left edge of `00-04` with the HP and MP the station left him.
+8. **Where else he can go.** In the castle the eleven rooms west of the first boss (`00-00` to `00-09`, the save room,
+   the warp room) and the boss room `00-10` itself. Walked in the independent verification beyond the route above:
+   back up from `00-05`'s lower floor (from the top of the low wall a jump onto the small ledge to its right, a jump
+   LEFT onto the staircase, up to the pillar, a jump RIGHT onto the upper staircase), `00-06`, the foot of `00-09`
+   and the boss room `00-10`, where the Creaking Skull fights as in Aria and the door stays shut behind him; and
+   from `00-03` back into `00-00`, where Mina stands. Not walked: `00-02`, the warp room `00-01`, `00-07`, `00-08`.
+   On the station the recharge room one door beyond the save room refills him ("Weapons and energy fully
+   restored."). **Do not step off the ledge of the room beyond it (1/0).** It is a drop he cannot climb back: about
+   50 seconds of jumping in the verification never brought him higher than the platform below the ledge, so the save
+   room, the elevator and the castle are out of reach from there until he dies or you soft-reset (either returns him
+   to his last save; the room's Hornoads cost him 21 HP a touch). Samus climbs back with full jumps on both demos.
+   Save first.
+
+**On the vanilla demo** (`make demo`) the same walks work for both heroes, both saves included, with these
+differences: Samus has a new game's kit and nothing else, so Sector 1's entrance and the castle are all she reaches;
+the elevator ride up takes about four and a half seconds; and the navigation pad opens Fusion's own opening
+briefing instead of MARS's hint (next paragraph).
+
+**The navigation pad** (the room between the elevator and the save room). A hero who stands on the pad's middle is
+seized by it, on both demos and whoever the hero is: Soma whenever he walks over it, Samus when she stops on it (she
+passes if she keeps running). On the MARS demo it opens MARS's hint screen, and about nine seconds of pressing A
+free the hero. On the vanilla demo it opens Fusion's own first briefing (the text about the samples from SR388 and
+"The cause of the explosion is as yet unclear. Investigate."): it does end, after about 42 seconds of pressing A
+(169 presses in the verification's run), and the hero walks on; nothing is changed by it, so it plays again every
+time. Jumping the pad (Soma) or running across it (Samus) avoids it.
+
+**One oddity of this world:** the Main Deck's own Sector 1 elevator still rides down into the same elevator room, but
+from there UP is the castle, not the Main Deck. On the MARS demo Samus can go round by the tubes and another sector's
+elevator (by the survey's model; not walked).
+
+**A second way out of this world, on the MARS demo only.** START on the station opens MARS's map screen, and L there
+asks "Warp to start?" (the cursor begins on No). Yes puts whichever hero is in play in the Main Deck's docking bay
+beside Samus's ship, which is MARS's start and not the demo's: Samus with the energy of the station's last record,
+Soma still Soma with the HP he had. Nothing else was seen to break (no title, no menu, the chip's stores all owned),
+but nobody has walked on from there, and for Soma the survey's model makes the way down from the docking bay a
+descent with no way back. Answer No unless you mean it.
 
 **For either hero:**
 
-7. **Dying.** The game's own death sequence plays (in the castle Aria's fall, also for Samus, who is drawn falling as
-   Soma; on the station Fusion's, also for Soma, whose death is drawn as garbage), then black, and you are back at the
-   last save, both worlds and both heroes as they were there. Before the first save, dying starts the adventure
-   again. No GAME OVER, no title, no menu.
-8. **Soft reset** (in Fusion's world: A+B+START+SELECT; in Aria's: hold A+B+SELECT, then START) goes to the screen.
+9. **Dying.** Each hero dies his or her own death in either world: Samus, Fusion's (the screen goes black round
+   her, then white); Soma, Aria's fall, on the station against Fusion's black and white. Then black, and you are back
+   at the last save, both worlds and both heroes as they were there. Before the first save, dying starts the
+   adventure again. No GAME OVER, no title, no menu.
+10. **Soft reset** (in Fusion's world: A+B+START+SELECT; in Aria's: hold A+B+SELECT, then START) goes to the screen.
    The file line names the hero and where the last save was. A, then CONTINUE: back at the last save.
-9. **Power off and on**, at any moment: the screen shows the file as of its last save; CONTINUE goes there.
-10. **FILE 2** is a second, separate adventure, with either hero. Neither file ever changes the other. ERASE asks first.
+11. **Power off and on**, at any moment: the screen shows the file as of its last save; CONTINUE goes there.
+12. **FILE 2** is a second, separate adventure, with either hero. Neither file ever changes the other. ERASE asks first.
 
 What to look for: black only between rooms at every crossing (the longest about half a second), at a death after the
 game's own death animation, at Continue and at New; never a title, logo, file select, save prompt of the other game,
 GAME OVER screen or menu of either game; the hero who walks into a crossing is the hero who walks out, with the same
 energy or HP and MP.
 
-How sure this is: steps 2-6 for both heroes were walked by the `heroes` and `heroes-mars` checks on exactly these
-images (VERIFIED, mGBA 0.10.5 with its HLE BIOS), and so were a statue save by either hero, Samus dying on the
-station and coming back as Samus at the statue, Soma dying in the castle, a soft reset, Continue, and a power cycle.
-Not run on these images: FILE 2 with the other hero, the visitor's own death in the other world (run by the units'
-checks on test images), hits and shots. Nothing has run on a GBA or a flashcart.
+How sure this is: every numbered step above for Samus (3 to 8, the way back from the statue included, twice: from
+where the statue's save leaves her and from where a restore puts her) and for Soma (3 to 7) was walked with real key
+presses from New by the `heroes` and `heroes-mars` checks on exactly these images (VERIFIED, mGBA 0.10.5 with its
+HLE BIOS). An independent verifier then walked the guide again on both images with keys of its own, left the routes,
+and corrected this guide where it could not repeat it (`m4-demo-world.md` section 10: the way back from the statue,
+the navigation pad, the bowl, the drop in 1/0, the railing of `00-04`, MARS's warp). Also walked by the checks: Samus's missile, bomb, power bomb and Screw Attack in the
+castle's save room; Soma's swing while walking and his red soul in Sector 1's elevator room; Samus dying on the
+station and in the castle and Soma dying in the castle and on the station (the station death by making the room cold
+with a poke: no enemy stands on the route), each coming back at the last save; Aria's soft reset and Continue at the
+statue as Samus; a power cycle and Continue for each hero. Her weapons against enemies, his fighting frame by frame
+against Aria's, and both heroes' sounds are proved by their own checks on other images of the same code
+(`m3-heroes.md` section 4). FILE 2 with the other hero, a visitor killed by an enemy of the other world, a save in
+each world as each hero followed by a death in each world, each game's soft reset and a power cycle were run by the
+verifier on these images (40 cases, all as the guide says). Nobody has listened to anything, and nothing has run on a GBA or a flashcart. The sections below (A.2
+to A.8) are the record of the demo as it was before stage 4: where they speak of the tube room, `03-23`, `03-20` and
+the save room `03-21`, those links are now `crossings/links-statue-loop.json`, kept for the older checks.
 
 **What is wrong or missing with a visiting hero** (`m3-heroes.md` section 5 has the full list):
-- Samus in the castle: her shots and hits are scaled (shot damage x 17, hits on her half the HP drop); she is silent;
-  her death is drawn as Soma's; a hit at or above Soma's max HP kills her outright; statues do not heal her; gold,
-  XP, souls and items she picks up are thrown away (the world remembers they were taken: a boss soul she takes is gone
-  for Soma); some slopes make her float; Aria's HP box shows her energy.
-- Soma on the station: only his HP and MP travel; a tank or ammo he touches is given to Samus; no hurt animation and
-  some borrowed animations; his colours ignore Fusion's fades; no Aria sounds; no double jump; Fusion's pause status
-  screen shows Samus; he is limited to the tube room in this demo.
+- **Samus in the castle, the worst one: the castle slows to about half speed while she fires among enemies** (three
+  zombies in `00-03`: about 50 %; `00-05` on this route: 63 to 97 % depending on the weapon; a room of five skeletons
+  slows under her feet without a shot). Soma is not affected. Measured by the verification of stage 4, not repaired.
+- Samus in the castle, also new from the verification: Merman splashes and Aria's LEVEL UP text are drawn in her
+  suit's colours (dark red, a black bar), and the ring of an absorbed soul black; she cannot break candles; an enemy
+  beside a door can knock her back through it.
+- Samus in the castle: her shots and hits are scaled by provisional figures (shot damage x 17, hits on her half of
+  Aria's); the Speed Booster, ice, wave and wide shots were not tried one by one; ice does not freeze; her sprites
+  can hide behind Aria's foreground; the pause screen has no portrait of her and its other pages are Soma's; some
+  slopes make her float; she sinks in water.
+- Soma on the station: only one red soul is built; a blade is drawn only for the Knife and the Baselard (other
+  weapons swing and hit without one); his colours ignore Fusion's fades; no double jump; Fusion's pause status
+  screen shows Samus; navigation pads seize him if he walks over their middle; heat and cold hurt him whatever suit
+  Samus has.
 - **What crosses and what does not:** Samus's whole kit (energy, missiles, power bombs, weapons, suits, the upgrades
-  MARS counts) crosses both ways. Soma's HP and MP cross both ways; the rest of him never changes on the station. The
-  other world's own hero is left exactly as he or she was: Soma's castle save still holds him as he was when Samus
-  first walked in, and the reverse.
+  MARS counts) crosses both ways. Soma's HP and MP cross both ways, and the station reads his equipped weapon and
+  red soul from his record; the rest of him never changes on the station. What Samus collects in the castle (gold,
+  items, souls, experience) is Soma's; a tank Soma touches on the station is Samus's.
 
 ## A.2 What is kept, what is lost, and what will surprise you (read before playing)
 

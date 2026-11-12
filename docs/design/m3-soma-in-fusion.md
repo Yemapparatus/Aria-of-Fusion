@@ -1,5 +1,10 @@
 # M3 Soma in Fusion: Soma as the visitor hero on the station (stage 2 of "either hero in either world")
 
+> **Superseded in part by stage 4 (2026-11-11).** His swing, red soul and MP, his hurt, death, damage and refills,
+> Samus's kit while he plays, and his sounds are now as `m4-soma-combat.md`, `m4-soma-life.md` and `m4-sound.md`
+> describe; the unit has fourteen guarded patches and its IWRAM reaches 0x0300636F. Sections 4 and 5 below describe
+> the unit before that. The map of what the unit uses today is `m3-heroes.md` section 6.
+
 The Soma unit (`src/soma`) is now a shipping unit: when the kernel says Soma is the active hero, he is the player in
 Fusion from the first lit frame of every arrival, Continue and restore, on all three Fusion bases (vanilla, mars,
 mars-demo). His HP and MP come from his record in the kernel's shared block and go back into it at every exit and

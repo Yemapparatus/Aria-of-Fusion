@@ -154,6 +154,40 @@
         "sha1": "ff102f0db50cb6a1634ca2dcee47f911492cb55b"
       },
       "why": "Gated like SoundPlay: the sound routine at 0x080027A8 (mf audio_wrappers.c 27a8, 0x080027A8-0x080027E7 with its pool) jumps to sm_sound27a8_gate (hook.s). Inside Samus's swap in Aria it returns at once; measured before this gate, her death pose reached 0x08002774 there and, with Fusion's sound state absent, stored into the save chip (samus-in-aria ownership violation). Elsewhere the displaced push, pool load and shifts are re-done and the routine resumes 8 bytes in. Whole-function guard, same bytes on vanilla, mars and mars-demo (checked)."
+    },
+    {
+      "name": "samus-life-aria-damage",
+      "engine": "aria",
+      "at": "0x0802173C",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sm_aria_damage_hook",
+      "guard": {
+        "len": 8,
+        "sha1": "06590bc865a2a2bdd5a416157e4a8ce30d5b1e6d"
+      },
+      "why": "m4 (docs/design/m4-samus-life.md). Inside Aria's DamagePlayer (cvaos sub_08021654, vanilla 0x08021654), where the damage of a hit on the player (r4) has been computed and is about to be clamped to at least 1 and subtracted from the HP word. The hook (life.s sm_aria_damage_hook) re-does the four displaced instructions (cmp, bgt, movs, and the pool load, whose word it reads from the ROM at run time) and in between passes the damage through sm_life_scale_hit (life.c): unchanged while Soma is the player; halved, at least 1, while Samus is (decision H4), because the HP word then holds her energy one for one. Aria's own subtraction, its HP <= 0 test and its damage number then use her real loss, so a hit takes only its scaled damage and kills only when that reaches her energy. r3 carries the jump (the displaced load writes it); r0, r1, r12 and lr are free there; r2 is kept."
+    },
+    {
+      "name": "samus-fusion-voicesound",
+      "engine": "fusion",
+      "at": "0x08003B78",
+      "kind": "asm",
+      "code": [
+        "ldr r3, =sm_voicesound_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
+      ],
+      "bases": [
+        "vanilla",
+        "mars"
+      ],
+      "guard": {
+        "len": 92,
+        "sha1": "f9e7a9836ea25b7af13fdf4d74b5d377d9ee496d"
+      },
+      "why": "m4 sound (docs/design/m4-sound.md). The sound wrapper her hurt pose uses (mf music_wrappers.c unk_3b78, 0x08003B78-0x08003BD3 with its pool; SamusSetHurtPose and the low-energy beep call it instead of SoundPlay) was not gated: inside Samus's swap in Aria it ran against Aria's RAM at Fusion's addresses. It jumps to sm_voicesound_gate (hook.s): inside her swap the id is written down for sound.c, which plays her hurt sound through Aria's driver; elsewhere the displaced push, two shifts and pool load are re-done and the routine resumes at 0x08003B80, so Fusion keeps its sound. r3 is free at the entry (written at 0x08003B7C before any read). Whole-function guard, same bytes on vanilla, mars and mars-demo (checked)."
     }
   ]
 }

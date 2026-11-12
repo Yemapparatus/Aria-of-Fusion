@@ -1,0 +1,568 @@
+/* The Samus unit, her arsenal in the castle beyond the plain beam (docs/design/m4-samus-weapons.md). Called from
+ * samus.c at five places (search "m4:" there): her set-up, the projectile step inside her swap, the hit step after it,
+ * the OAM list and the palettes in the draw hook.
+ *
+ * What was wrong before (measured on the demo of 2026-11-11, m4-samus-weapons.md 2):
+ *   - gButtonAssignments (Fusion 0x03001450) was all zero in her swap buffer, so R never armed a missile or a power
+ *     bomb and L never aimed: missiles and power bombs could not be fired at all;
+ *   - bombs, power bombs and every effect (explosions, the charging glow, hit sparks) use tiles of Fusion's common
+ *     sprite sheet (OBJ tiles 0xC0-0x1FF) and Fusion's OBJ palette rows 3 and 4, which were never brought to Aria: the
+ *     tile number wrapped into Aria's own tiles and the palette was her beam row;
+ *   - Fusion's particle step never ran, so no explosion was ever drawn;
+ *   - the hit step treated every projectile as a shot: a bomb "hit" when laid and was removed;
+ *   - Fusion's power bomb blast (PowerBombExplosionBegin: a palette copy into EWRAM, the haze code, blend registers)
+ *     would have run inside Aria;
+ *   - the charged shot's flare copies tiles into Fusion's OBJ tiles 0x94-0x9B and 0xB4-0xBB, which in Aria are an
+ *     enemy slot's tiles;
+ *   - her arm cannon strips were read from the wrong fields of gSamusGraphicsInfo and her second palette row was never
+ *     loaded, so the arm cannon and the Screw Attack's effect were drawn from stale tiles in her beam colours;
+ *   - contact in the Screw Attack hurt her and not the enemy.
+ *
+ * Tiles: Fusion 0x00-0x7F -> Aria 0x380+ (samus.c), 0x80-0xBF -> 0x340+ (samus.c), 0xC0-0x1FF -> a per-frame set
+ * of up to 32 single tiles copied from the ROM's common sheet into Aria tiles 0x3D0-0x3DF and 0x3F0-0x3FF (the part
+ * of her own window that Fusion uses for its HUD: Fusion tiles 0x50-0x5F and 0x70-0x7F, never written by her body or
+ * arm cannon strips), each such OAM entry split into 8x8 entries. Palettes: Fusion row 0 -> Aria 6 (samus.c), 1 -> 5,
+ * 2 -> SAMUS_PROJ_PAL (15), 3 -> 2, 4 -> 3. No ROM bytes here: everything is read from the image at run time. */
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef signed short s16;
+typedef int s32;
+
+#define SAMUS_BUF      0x02035800u
+#define SB(a)          (SAMUS_BUF + ((a) - 0x03000000u))
+#define CTL            ((volatile u8 *)0x0203B000u)
+#define CTL16(o)       (*(volatile u16 *)(0x0203B000u + (o)))
+#define VIS32(o)       (*(volatile u32 *)(0x0203F400u + 0x1C0 + (o)))
+#define F8(a)          (*(volatile u8 *)(a))
+#define F16(a)         (*(volatile u16 *)(a))
+#define F32(a)         (*(volatile u32 *)(a))
+#define REG_DMA3SAD    (*(volatile u32 *)0x040000D4u)
+#define REG_DMA3DAD    (*(volatile u32 *)0x040000D8u)
+#define REG_DMA3CNT    (*(volatile u32 *)0x040000DCu)
+#define REG_BLDCNT     (*(volatile u16 *)0x04000050u)
+#define REG_BLDY       (*(volatile u16 *)0x04000054u)
+#define CAM_X          (*(volatile u16 *)0x0200A09Au)
+#define CAM_Y          (*(volatile u16 *)0x0200A09Eu)
+#define X_OFF          64
+#define SHOT_S         17                /* the unit's provisional scale (samus.c) */
+
+/* Fusion RAM (vanilla addresses; inside her swap they are live, outside it they are in her buffer) */
+#define gCurrentPowerBomb   0x03000110u
+#define gParticleEffects    0x030007F8u
+#define gProjectileData     0x03000960u
+#define gSamusData          0x03001244u
+#define gSamusEnvEffect1    0x03001300u   /* gSamusEnvironmentalEffects[1] (0x030012F0 + 0x10): +7 externalTimer */
+#define gEquipment          0x03001310u
+#define gButtonAssignments  0x03001450u
+#define gSamusPalette       0x03004D28u
+
+/* The weapons block, EWRAM 0x0203DD00-0x0203DFFF (above the unit's other buffers, which end at 0x0203DC60; ASSUMED
+ * free like them; cleared with EWRAM by Aria's start-up at every boot):
+ *   +0x00 u8  blast phase (0 none, 1 growing, 2 held, 3 shrinking, 4 ending)   +0x01 u8 blast axis (Fusion's
+ *   semi-minor axis, 4..159)   +0x02 u8 frames in the phase   +0x03 u8 the blend registers are ours this frame
+ *   +0x04 s16 blast x (Aria room px)   +0x06 s16 blast y   +0x08 u16 Aria's BLDCNT as found   +0x0A u8 blend level
+ *   +0x0C u32 x2 enemy slots already hit by this blast
+ *   +0x14 u32 contact hits (Screw Attack, Speed Booster, shinespark)   +0x18 u32 bomb hits   +0x1C u32 shot hits
+ *   +0x20 u32 blast hits   +0x24 u32 blasts started   +0x28 u32 flare tile copies   +0x2C u8 single tiles this frame
+ *   +0x2D u8 expanded entries this frame   +0x2E u8 entries dropped (no room)   +0x2F u8 test switches (below)
+ *   +0x30 u16 last weapon type that hit   +0x32 s16 enemy HP after the last hit   +0x34 u32 particle steps run
+ *   +0x38 u8  Fusion's own projectile code ran this frame (verifier, stage 4)
+ *   +0x40 u16[32] the Fusion tile each single-tile cell holds this frame
+ *   +0x100 u16[48 * 4] her OAM list after the split */
+#define WPN            0x0203DD00u
+#define W8(o)          (*(volatile u8 *)(WPN + (o)))
+#define W16(o)         (*(volatile u16 *)(WPN + (o)))
+#define WS16(o)        (*(volatile s16 *)(WPN + (o)))
+#define W32(o)         (*(volatile u32 *)(WPN + (o)))
+#define WPN_OAM        (WPN + 0x100)
+#define OAM_MAX        48u
+/* Test switches, W8(0x2F) (checks set them; never set in play): bit0 no single-tile split (the old mapping of every
+ * tile above 0x7F), bit1 bombs and blasts do not hit, bit2 contact does not hit and she is not protected, bit3 no
+ * particle step. */
+#define T_NOSPLIT      1u
+#define T_NOBLAST      2u
+#define T_NOCONTACT    4u
+#define T_NOPART       8u
+#define T_ALLPROJ      0x10u            /* bit4: Fusion's ProjectileUpdate for every effect, and the enemy slots
+                                         * scanned again for every projectile, as m4 was built (the samus-events
+                                         * check's slow-fire mutation) */
+
+#define DRAW_TILE      0x380u
+#define PROJ_TILE      0x340u
+#define CELL_TILE(c)   (0x3D0u + ((c) & 15u) + (((c) >> 4) << 5))
+#define CELLS          32u
+#ifndef SAMUS_PROJ_PAL
+#define SAMUS_PROJ_PAL 15u
+#endif
+#define PAL_BODY       6u
+#define PAL_ROW1       5u               /* Fusion OBJ row 1: her arm cannon, Screw Attack and Speed Booster colours */
+#define PAL_ROW3       2u               /* Fusion OBJ row 3 (common sheet): missiles, bombs, the bomb's explosion */
+#define PAL_ROW4       3u               /* Fusion OBJ row 4 (common sheet): missile trails and explosions */
+#define ARIA_PALBUF    0x020121DCu      /* Aria's OBJ palette buffer (samus.c writes both it and palette RAM) */
+
+extern void sm_ProjectileUpdate(void);
+extern void sm_ParticleUpdate(void);
+extern const u8 sm_common_gfx[];         /* Fusion sCommonSpritesGfx: OBJ tiles 0x40-0x1FF, 32 bytes each */
+extern const u16 sm_common_pal[];        /* Fusion sCommonSpritesPal: OBJ rows 2-7 */
+
+static void dma32(u32 src, u32 dst, u32 bytes)
+{
+    REG_DMA3SAD = src;
+    REG_DMA3DAD = dst;
+    REG_DMA3CNT = (bytes >> 2) | 0x84000000u;
+    (void)REG_DMA3CNT;
+}
+
+/* ---- her set-up (inside the swap, after SamusInit and her record) ---- */
+void sw_init(void)
+{
+    /* Fusion's own defaults (measured on the station: 0x0100, 0x0200, 0x0004, 0x0008). SELECT and START are left
+     * out: Aria owns them (the pause menu), and Fusion's pause code is not called here. */
+    F16(gButtonAssignments + 0) = 0x0100;              /* armMissiles: R */
+    F16(gButtonAssignments + 2) = 0x0200;              /* diagonalAim: L */
+}
+
+/* The beam row's colours 5-15 come from the common sheet's row 2 in Fusion (the beam loader writes only 0-4); called
+ * by load_proj_gfx (samus.c) before Fusion's loaders run, with Aria's row 2 already saved. */
+void sw_beam_row_base(void)
+{
+    dma32((u32)sm_common_pal, 0x05000200u + 2 * 32, 32);
+}
+
+/* ---- the projectile step (inside the swap; replaces the bare call of Fusion's ProjectileUpdate) ---- */
+#define FLARE_SAVE     0x0203D400u      /* PROJ_SAVE of samus.c: used there once per boot, free afterwards */
+
+static void blast_step(void)
+{
+    u32 ph = W8(0), ax = W8(1);
+    if (!ph)
+        return;
+    /* Fusion's own timing (measured on the station): the axis grows by 3 a frame from 4 to 159, holds 4 frames,
+     * shrinks by 3 a frame back to 4, and the end takes 18 frames more; no second power bomb until then. */
+    if (ph == 1) {
+        ax += 3;
+        if (ax >= 159) {
+            ax = 159;
+            ph = 2;
+            W8(2) = 0;
+        }
+    } else if (ph == 2) {
+        if (++W8(2) >= 4)
+            ph = 3;
+    } else if (ph == 3) {
+        ax = ax > 7 ? ax - 3 : 4;
+        if (ax <= 4) {
+            ph = 4;
+            W8(2) = 0;
+        }
+    } else if (++W8(2) >= 18)
+        ph = 0;
+    W8(0) = (u8)ph;
+    W8(1) = (u8)ax;
+    F8(gCurrentPowerBomb) = ph ? 3 : 0;                /* animationState: Fusion's own "one at a time" test */
+}
+
+void sw_projectile_update(void)
+{
+    u32 k, flare = F8(gSamusData + 0x09) == 5;        /* newProjectile: a charged shot is asked (its flare follows) */
+    /* Verifier, stage 4: Fusion's ProjectileUpdate costs about 20 scanlines of 228 even with no projectile alive
+     * (samus.c), so it runs only while one is alive, asked for or charging (the rule the unit had before m4); while
+     * only an effect or the blast is left, the particle step and the blast run alone. Measured in 00-03 among three
+     * zombies: with the whole step run for every effect the castle fell to half speed for as long as any trail,
+     * spark or explosion of hers was on the screen. W8(0x38): Fusion's projectile code runs this frame. */
+    u32 proj = F8(gSamusData + 0x09) | F8(gSamusData + 0x0C) | F8(gSamusEnvEffect1 + 7);
+    for (k = 0; k < 16; k++) {
+        volatile u8 *p = (volatile u8 *)(gProjectileData + k * 0x20);
+        if (!(p[0] & 1))
+            continue;
+        proj = 1;
+        if (p[0x0F] == 15)
+            flare = 1;
+        /* A power bomb about to go off (fast spin, timer 1): Fusion would call PowerBombExplosionStart, which
+         * copies palette RAM into EWRAM, installs the haze code and takes the blend registers. Here the unit's own
+         * blast starts instead and the projectile ends as Fusion ends it. */
+        if (p[0x0F] == 17 && p[0x12] == 2 && p[0x1E] == 1) {
+            p[0] = 0;
+            if (!W8(0)) {
+                W8(0) = 1;
+                W8(1) = 4;
+                W8(2) = 0;
+                WS16(4) = (s16)(*(volatile u16 *)(p + 0x0A) / 4 - X_OFF);
+                WS16(6) = (s16)(*(volatile u16 *)(p + 0x08) / 4);
+                W32(0x0C) = 0;
+                W32(0x10) = 0;
+                W32(0x24)++;
+                F8(gCurrentPowerBomb + 0x10) = 0;      /* powerBombPlaced, as PowerBombExplosionBegin */
+            }
+        }
+    }
+    blast_step();
+    if (W8(0x2F) & T_ALLPROJ)
+        proj = 1;
+    W8(0x38) = proj != 0;
+    if (flare) {
+        /* Fusion's flare loader DMAs 8 tiles to OBJ tiles 0x94 and 0xB4. Aria's tiles there are kept, the loaded
+         * ones go to her window, Aria's go back. */
+        dma32(0x06010000u + 0x94 * 32, FLARE_SAVE, 0x100);
+        dma32(0x06010000u + 0xB4 * 32, FLARE_SAVE + 0x100, 0x100);
+    }
+    if (proj)
+        sm_ProjectileUpdate();
+    if (flare) {
+        /* The loader runs on five of the flare's ten frames; on the others Aria's tiles are untouched and her
+         * window keeps the last stage. */
+        volatile u32 *v = (volatile u32 *)(0x06010000u + 0x94 * 32), *s = (volatile u32 *)FLARE_SAVE;
+        for (k = 0; k < 0x40 && v[k] == s[k]; k++)
+            ;
+        if (k < 0x40) {
+            dma32(0x06010000u + 0x94 * 32, 0x06010000u + (PROJ_TILE + 0x14) * 32, 0x100);
+            dma32(0x06010000u + 0xB4 * 32, 0x06010000u + (PROJ_TILE + 0x34) * 32, 0x100);
+            dma32(FLARE_SAVE, 0x06010000u + 0x94 * 32, 0x100);
+            dma32(FLARE_SAVE + 0x100, 0x06010000u + 0xB4 * 32, 0x100);
+            W32(0x28)++;
+        }
+    }
+    if (!(W8(0x2F) & T_NOPART)) {
+        /* Fusion's particle step (mf src/particle.c ParticleUpdate): every handler it can reach from her weapons
+         * calls only SoundPlay and SoundStop (gated), the screen shake start (its state is inside her window) and
+         * EscapeUpdate (returns at once: no escape event in her zeroed event counter), except the charged diffusion
+         * missile's explosion, which calls a music routine (mf SoundPlay_3b1c) whose state is not swapped in: that
+         * effect (12) is shown as the plain diffusion explosion (11). */
+        for (k = 0; k < 16; k++) {
+            volatile u8 *q = (volatile u8 *)(gParticleEffects + k * 12);
+            if ((q[0] & 1) && q[2] == 12)
+                q[2] = 11;
+        }
+        sm_ParticleUpdate();
+        W32(0x34)++;
+    }
+}
+
+/* Integration (samus-life with samus-weapons): she is dying (inside the swap, every frame of her death, after samus.c
+ * has cleared her projectile slots). Fusion's dying mode runs no projectile and no particle code (mf in_game.c
+ * SUB_GAME_MODE_DYING), and her death darkens the screen through the blend registers the blast uses: the blast ends
+ * (sw_blast_display then gives the registers back on the next draw, before life.c takes them), no effect stays, and no
+ * second power bomb waits. */
+void sw_dying(void)
+{
+    u32 k;
+    W8(0) = 0;
+    W8(1) = 0;
+    W8(2) = 0;
+    F8(gCurrentPowerBomb) = 0;
+    F8(gCurrentPowerBomb + 0x10) = 0;
+    for (k = 0; k < 16; k++)
+        F8(gParticleEffects + k * 12) = 0;
+    F8(gSamusEnvEffect1 + 7) = 0;
+}
+
+/* Did Fusion's own projectile code run this frame (so that its two draw calls follow in samus.c)? */
+u32 sw_proj_ran(void)
+{
+    return W8(0x38);
+}
+
+/* Anything of hers alive that the projectile step must keep running for (samus.c skips the step otherwise). */
+u32 sw_alive(void)
+{
+    u32 k, a = W8(0) | F8(gSamusEnvEffect1 + 7);
+    for (k = 0; k < 16 && !a; k++)
+        a = F8(gParticleEffects + k * 12) & 1;
+    return a;
+}
+
+/* ---- hits (after the swap: Aria's RAM is live, hers is in her buffer) ---- */
+/* Fusion's damage per projectile type (mf include/constants/projectile.h: NORMAL_BEAM_DAMAGE 2 ... POWER_BOMB_DAMAGE
+ * 50; enum ProjectileType order). The flare's figure depends on the beam (below). The diffusion flake's (10) is the
+ * earlier unit's figure, not found in mf: ASSUMED. */
+static const u8 shot_damage[19] = {2, 2, 3, 3, 3, 10, 10, 15, 9, 9, 10, 30, 40, 45, 45, 6, 8, 50, 10};
+#define CONTACT_DAMAGE 50               /* provisional (m4-samus-weapons.md 6): Fusion kills outright */
+
+static u32 damage_of(u32 t)
+{
+    u32 beams = F8(SB(gEquipment + 0x0A));
+    if (t == 15)                                       /* flare: 6 normal, 9 wide, 12 plasma, 15 wave */
+        return (beams & 8) ? 15 : (beams & 4) ? 12 : (beams & 2) ? 9 : 6;
+    if ((beams & 0x10) && (t == 4 || t == 9))          /* ice beam on the wave shot: 6, charged 12 (damage only) */
+        return t == 4 ? 6 : 12;
+    return t < sizeof shot_damage ? shot_damage[t] : 2;
+}
+
+/* A Fusion particle in her table, as ParticleSet makes it (free slot, else the call is dropped). Positions are hers
+ * (sub-pixels, x with X_OFF). */
+static void particle(u32 y, u32 x, u32 effect)
+{
+    u32 k;
+    for (k = 0; k < 16; k++) {
+        volatile u8 *q = (volatile u8 *)SB(gParticleEffects + k * 12);
+        if (q[0])
+            continue;
+        q[1] = 0; q[2] = (u8)effect; q[3] = 0; q[4] = 0;
+        *(volatile u16 *)(q + 6) = 0;
+        *(volatile u16 *)(q + 8) = (u16)y;
+        *(volatile u16 *)(q + 10) = (u16)x;
+        q[0] = 1;
+        return;
+    }
+}
+
+/* One hit on one Aria enemy, as samus.c did it for a shot (decision H4): the scaled Fusion damage comes off first,
+ * never below 1, then the enemy's own "hit by the player" handler (+0x80) takes its usual >= 1 and runs the death.
+ * Returns 1 when the enemy is dead. */
+static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
+{
+    volatile u16 *hit = (volatile u16 *)(0x0203B000u + 0x50);
+    s32 pre = (s32)fusion_damage * SHOT_S - 1, hp = *(volatile s16 *)(ent + 0x34) - pre;
+    u32 fn = *(volatile u32 *)(ent + 0x80);
+    if (pre > 0) {
+        *(volatile s16 *)(ent + 0x34) = (s16)(hp < 1 ? 1 : hp);
+        VIS32(0x20)++;
+    }
+    hit[0] = 0; hit[1] = 0; hit[2] = CTL16(0x48); hit[3] = 0;
+    if (fn) {
+        ((void (*)(u32, u32, const u16 *))fn)(ent, 0x020004E4u, (const u16 *)hit);
+        CTL[0x4A]++;
+    }
+    CTL[0x46] = *(volatile s16 *)(ent + 0x34) <= 0;
+    CTL16(0x42)++;
+    CTL16(0x44) = *(volatile u16 *)(ent + 0x34);
+    W16(0x30) = (u16)type;
+    WS16(0x32) = *(volatile s16 *)(ent + 0x34);
+    return CTL[0x46];
+}
+
+/* An enemy that can be hit: update pointer set, HP > 0, not flashing. Its box is the unit's ASSUMED one (16 px wide
+ * around its x, 32 px up from its y), in room pixels. */
+static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
+{
+    u32 ent = 0x020004E4u + e * 0x84;
+    s32 ex, ey;
+    if (!*(volatile u32 *)ent || *(volatile s16 *)(ent + 0x34) <= 0 || *(volatile u8 *)(ent + 0x2D))
+        return 0;
+    ex = *(volatile s16 *)(ent + 0x42) + CAM_X;
+    ey = *(volatile s16 *)(ent + 0x46) + CAM_Y;
+    *x0 = ex - 8; *x1 = ex + 8; *y0 = ey - 32; *y1 = ey;
+    return ent;
+}
+
+void sw_hit_pass(u8 *player)
+{
+    u32 i, e, j, ne = 0, ent, pose = F8(SB(gSamusData + 1));
+    s32 x0, y0, x1, y1;
+    u8 live[0x48 - 0x1B + 1];
+    u32 contact = !(W8(0x2F) & T_NOCONTACT) && (pose == 30 || pose == 36 || F8(SB(gSamusData + 6)));
+
+    /* Verifier, stage 4: the room's entities that can be hit at all (update pointer set, HP > 0) are gathered once
+     * a frame, and only when something of hers can hit. m4 walked all 46 slots again for every projectile: measured
+     * 45 scanlines of 228 with nine beam parts alive (three shots of the seed's beam), which with the rest of her
+     * update put the castle at half speed whenever she fired among enemies (m4-samus-weapons.md, Independent
+     * verification). Each test below still reads the entity itself (enemy_box), so an enemy hurt or killed earlier
+     * in the same pass is treated exactly as before. */
+    for (i = 0; i < 16 && !contact; i++) {
+        volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
+        contact = (pr[0] & 1) && pr[0x0F] != 17;
+    }
+    if (!contact && !(W8(0) && W8(0) <= 3))
+        return;
+    contact = !(W8(0x2F) & T_NOCONTACT) && (pose == 30 || pose == 36 || F8(SB(gSamusData + 6)));
+    for (e = 0x1B; e <= 0x48; e++) {
+        ent = 0x020004E4u + e * 0x84;
+        if ((W8(0x2F) & T_ALLPROJ) || (*(volatile u32 *)ent && *(volatile s16 *)(ent + 0x34) > 0))
+            live[ne++] = (u8)e;
+    }
+
+    for (i = 0; i < 16; i++) {
+        volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
+        u32 t = pr[0x0F];
+        s32 px, py, rx = 0, ry = 0;
+        if (!(pr[0] & 1) || t == 17)
+            continue;                                  /* a laid power bomb hurts nothing: its blast does */
+        px = *(volatile u16 *)(pr + 0x0A) / 4 - X_OFF;
+        py = *(volatile u16 *)(pr + 0x08) / 4;
+        if (t == 16) {
+            /* A bomb hurts only on the frame it goes off (Fusion: the exploding stage with "can affect the
+             * environment" set, cleared one frame later), in the reach of its explosion: 16 px each way. */
+            if (pr[0x12] != 3 || !(pr[0] & 0x10) || (W8(0x2F) & T_NOBLAST))
+                continue;
+            rx = 16; ry = 16;
+        } else if (t == 15) {
+            rx = 16; ry = 16;                          /* the flare: Fusion's box is one block each way */
+        }
+        for (j = 0; j < ne; j++) {
+            e = live[j];
+            if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
+                continue;
+            if (px + rx < x0 || px - rx > x1 || py + ry < y0 || py - ry > y1)
+                continue;
+            hit_enemy(ent, damage_of(t), t);
+            CTL[0x47] = (u8)e;
+            if (t == 16) {
+                W32(0x18)++;
+                continue;                              /* one explosion reaches every enemy in its box */
+            }
+            W32(0x1C)++;
+            if (t == 15)
+                continue;
+            /* Fusion's own effect at the point of the hit; the shot ends there unless it is a plasma shot, which
+             * goes through (types 3 and 8). */
+            particle(*(volatile u16 *)(pr + 0x08), *(volatile u16 *)(pr + 0x0A),
+                     t >= 10 ? (t == 10 ? 8 : t == 11 ? 9 : t == 12 ? 10 : 11) : (t % 5 == 0 ? 3 : t % 5 == 1 ? 4 :
+                     t % 5 == 2 ? 5 : 6));
+            if (t != 3 && t != 8)
+                pr[0] = 0;
+            break;
+        }
+    }
+
+    /* The power bomb's blast: Fusion's box (the axis x 7.6 sub-pixels each way across, x 3.8 up and down), every
+     * enemy in it once per blast, Fusion's 50. */
+    if (W8(0) && W8(0) <= 3 && !(W8(0x2F) & T_NOBLAST)) {
+        s32 hx = (s32)W8(1) * 19 / 10, hy = (s32)W8(1) * 19 / 20, bx = WS16(4), by = WS16(6);
+        for (j = 0; j < ne; j++) {
+            u32 bit = (e = live[j]) - 0x1B;
+            volatile u32 *m = (volatile u32 *)(WPN + 0x0C + (bit >> 5) * 4);
+            if ((*m >> (bit & 31)) & 1)
+                continue;
+            if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
+                continue;
+            if (bx + hx < x0 || bx - hx > x1 || by + hy < y0 || by - hy > y1)
+                continue;
+            *m |= 1u << (bit & 31);
+            hit_enemy(ent, shot_damage[17], 17);
+            CTL[0x47] = (u8)e;
+            W32(0x20)++;
+        }
+    }
+
+    /* Contact in a damaging pose (mf SpriteUtilCheckSamusDamagingPose: Screw Attack 30, shinespark 36, or the Speed
+     * Booster counter running): the enemy is hurt and she is not. Aria's own invulnerability counter of the player
+     * (slot 0 +0x1E, kept by samus.c) is held up, so Aria's DamagePlayer does not take the contact. */
+    if (contact) {
+        s32 sx = F16(SB(gSamusData + 0x16)) / 4 - X_OFF, sy = F16(SB(gSamusData + 0x18)) / 4;
+        player[0x1E] = 2;
+        for (j = 0; j < ne; j++) {
+            e = live[j];
+            if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
+                continue;
+            if (sx + 12 < x0 || sx - 12 > x1 || sy < y0 || sy - 40 > y1)
+                continue;
+            if (hit_enemy(ent, CONTACT_DAMAGE, 0x100 | pose))
+                particle((u32)((y0 + 16) * 4), (u32)((x0 + 8 + X_OFF) * 4), pose == 30 ? 0x3D : pose == 36 ? 0x3F : 0x3E);
+            CTL[0x47] = (u8)e;
+            W32(0x14)++;
+        }
+    }
+}
+
+/* ---- drawing (the draw hook, in VBlank) ---- */
+static u32 pal_of(u32 fusion_row)
+{
+    return fusion_row == 0 ? PAL_BODY : fusion_row == 1 ? PAL_ROW1 : fusion_row == 3 ? PAL_ROW3 :
+           fusion_row == 4 ? PAL_ROW4 : SAMUS_PROJ_PAL;
+}
+
+/* attr2 of one of her entries in Aria's terms (her_entry in samus.c). Tiles from 0x200 up are entries sw_oam has
+ * already put on Aria's tiles and rows. */
+u16 sw_attr2(u16 a2, u32 prio)
+{
+    u32 t = a2 & 0x3FF;
+    if (t >= 0x200)
+        return (u16)((a2 & 0xF3FF) | (prio << 10));
+    t = t < 0x80 ? t + DRAW_TILE : (t - 0x80 + PROJ_TILE) & 0x3FF;
+    return (u16)(t | (prio << 10) | (pal_of(a2 >> 12) << 12));
+}
+
+/* Her OAM list for this frame: entries on tiles below 0xC0 pass as they are; an entry on the common sheet (0xC0-0x1FF)
+ * becomes one 8x8 entry per tile, each tile copied from the ROM's sheet to one of the 32 cells. Returns the list and
+ * its length. */
+volatile u16 *sw_oam(volatile u16 *src, u32 n, u32 *count)
+{
+    static const u8 wh[3][4][2] = {{{1, 1}, {2, 2}, {4, 4}, {8, 8}}, {{2, 1}, {4, 1}, {4, 2}, {8, 4}},
+                                   {{1, 2}, {1, 4}, {2, 4}, {4, 8}}};
+    volatile u16 *out = (volatile u16 *)WPN_OAM;
+    u32 i, m = 0, cells = 0, drop = 0;
+    for (i = 0; i < n; i++) {
+        u16 a0 = src[i * 4], a1 = src[i * 4 + 1], a2 = src[i * 4 + 2];
+        u32 t = a2 & 0x3FF, w, h, x, y, c;
+        if (t < 0xC0 || t >= 0x200 || (a0 & 0x100) || (a0 >> 14) == 3 || (W8(0x2F) & T_NOSPLIT)) {
+            if (m < OAM_MAX) {
+                out[m * 4] = a0; out[m * 4 + 1] = a1; out[m * 4 + 2] = a2;
+                m++;
+            } else
+                drop++;
+            continue;
+        }
+        w = wh[a0 >> 14][a1 >> 14][0];
+        h = wh[a0 >> 14][a1 >> 14][1];
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++) {
+                u32 ft = t + x + y * 32, px = (a1 & 0x1000) ? w - 1 - x : x, py = (a1 & 0x2000) ? h - 1 - y : y;
+                for (c = 0; c < cells; c++)
+                    if (W16(0x40 + c * 2) == ft)
+                        break;
+                if (c == cells) {
+                    if (cells >= CELLS || ft >= 0x200) {
+                        drop++;
+                        continue;
+                    }
+                    W16(0x40 + c * 2) = (u16)ft;
+                    dma32((u32)sm_common_gfx + (ft - 0x40) * 32, 0x06010000u + CELL_TILE(c) * 32, 32);
+                    cells++;
+                }
+                if (m >= OAM_MAX) {
+                    drop++;
+                    continue;
+                }
+                out[m * 4] = (u16)((a0 & 0x3C00) | ((a0 + py * 8) & 0xFF));
+                out[m * 4 + 1] = (u16)((a1 & 0x3000) | ((a1 + px * 8) & 0x1FF));
+                out[m * 4 + 2] = (u16)(CELL_TILE(c) | (pal_of(a2 >> 12) << 12));
+                m++;
+            }
+    }
+    W8(0x2C) = (u8)cells;
+    W8(0x2D) = (u8)m;
+    W8(0x2E) = (u8)drop;
+    *count = m;
+    return out;
+}
+
+/* Her other palette rows, every frame she is drawn: Fusion row 1 from her own palette (gSamusPalette + 16 colours),
+ * rows 3 and 4 from the ROM's common sheet palette (rows 2-7 there). */
+void sw_palettes(void)
+{
+    dma32(SB(gSamusPalette) + 32, ARIA_PALBUF + PAL_ROW1 * 32, 32);
+    dma32(SB(gSamusPalette) + 32, 0x05000200u + PAL_ROW1 * 32, 32);
+    dma32((u32)sm_common_pal + 32, ARIA_PALBUF + PAL_ROW3 * 32, 32);
+    dma32((u32)sm_common_pal + 32, 0x05000200u + PAL_ROW3 * 32, 32);
+    dma32((u32)sm_common_pal + 64, ARIA_PALBUF + PAL_ROW4 * 32, 32);
+    dma32((u32)sm_common_pal + 64, 0x05000200u + PAL_ROW4 * 32, 32);
+}
+
+/* The blast on Aria's display: the whole picture (the four backgrounds and the backdrop, not the sprites) brightened
+ * through the blend registers, rising with the blast and falling as it shrinks. `drawn` = her update ran this frame.
+ * Aria's BLDCNT is read when the blast takes the registers and written back when it lets go (or when her update
+ * stops under it: a menu, a door); BLDY is write-only and goes back to 0. */
+void sw_blast_display(u32 drawn)
+{
+    u32 ph = W8(0), lvl;
+    if (!W8(3)) {
+        if (!ph || !drawn)
+            return;
+        W16(8) = REG_BLDCNT;
+        W8(3) = 1;
+    }
+    if (!ph || !drawn) {
+        REG_BLDCNT = W16(8);
+        REG_BLDY = 0;
+        W8(3) = 0;
+        W8(0x0A) = 0;
+        return;
+    }
+    lvl = ph == 4 ? 0 : W8(1) / 12;                    /* 0..13 of 16 with the axis */
+    if (lvl > 12)
+        lvl = 12;
+    W8(0x0A) = (u8)lvl;
+    REG_BLDCNT = 0x00AF;                               /* brightness up: BG0-3 and the backdrop */
+    REG_BLDY = (u16)lvl;
+}

@@ -41,7 +41,8 @@ sm_soundplay_gate:
     ldr     r2, =0x53414D55             @ "UMAS"
     cmp     r3, r2
     bne     1f
-    bx      lr                          @ inside her swap: no Fusion sound
+    ldr     r3, =sm_snd_request         @ m4 sound: inside her swap the id is written down (sound.c), r0 = id
+    bx      r3
 1:  push    {lr}                        @ displaced
     lsls    r0, r0, #16                 @ displaced
     ldr     r3, =sm_fusion_soundplay_lit0
@@ -62,7 +63,8 @@ sm_soundstop_gate:
     ldr     r2, =0x53414D55
     cmp     r3, r2
     bne     1f
-    bx      lr
+    ldr     r3, =sm_snd_stop_request    @ m4 sound: inside her swap the stop is written down (sound.c), r0 = id
+    bx      r3
 1:  push    {lr}                        @ displaced
     lsls    r0, r0, #16                 @ displaced
     ldr     r2, =sm_fusion_soundstop_lit0
@@ -137,7 +139,7 @@ sm_clipforsamus_gate:
 @ and with Fusion's sound state absent it stored into the save chip (offsets 0x04F9 and 0x0521, frame 1757 of the
 @ samus-in-aria check: an ownership violation). Both take no arguments; r0-r3 are free at entry. Outside her swap the
 @ displaced push, the pool load (read from the ROM at run time) and the two shifts are re-done.
-    .macro sm_sound_gate name, lit, resume
+    .macro sm_sound_gate name, lit, resume, request
     .global \name
     .type \name, %function
     .thumb_func
@@ -147,7 +149,12 @@ sm_clipforsamus_gate:
     ldr     r2, =0x53414D55
     cmp     r3, r2
     bne     1f
+    .ifnb \request
+    ldr     r3, =\request               @ m4 sound: inside her swap the request is written down (sound.c)
+    bx      r3
+    .else
     bx      lr                          @ inside her swap: no Fusion sound
+    .endif
 1:  push    {r4, r5, lr}                @ displaced
     ldr     r0, =\lit
     ldr     r0, [r0]                    @ displaced (ldr r0, [pc, #N])
@@ -159,5 +166,32 @@ sm_clipforsamus_gate:
     .size \name, . - \name
     .endm
 
-    sm_sound_gate sm_stopall_gate, sm_fusion_stopall_lit, sm_fusion_stopall_resume
+    sm_sound_gate sm_stopall_gate, sm_fusion_stopall_lit, sm_fusion_stopall_resume, sm_snd_stopall_request
     sm_sound_gate sm_sound27a8_gate, sm_fusion_sound27a8_lit, sm_fusion_sound27a8_resume
+
+@ ---- m4 sound (docs/design/m4-sound.md): the wrapper her hurt pose uses (mf src/music_wrappers.c unk_3b78, Fusion
+@ 0x08003B78: SamusSetHurtPose and the low-energy beep call it, not SoundPlay). It was not gated: measured before this
+@ gate, a hit on her in the castle ran it inside her swap against Aria's RAM at Fusion's addresses (m4-sound.md 2).
+@ Inside her swap the id is written down for sound.c; otherwise the displaced push, two shifts and the pool load (read
+@ from the ROM at run time) are re-done and the routine resumes at 0x08003B80. r1 and r2 are free at that point (r1 is
+@ written at 0x08003B80, r2 at 0x08003B98 or 0x08003BA6, before any read).
+    .global sm_voicesound_gate
+    .type sm_voicesound_gate, %function
+    .thumb_func
+sm_voicesound_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    ldr     r3, =sm_snd_voice_request   @ inside her swap: r0 = id
+    bx      r3
+1:  push    {r4, r5, lr}                @ displaced
+    lsls    r0, r0, #16                 @ displaced
+    lsrs    r3, r0, #16                 @ displaced
+    ldr     r0, =sm_fusion_voicesound_lit
+    ldr     r0, [r0]                    @ displaced (ldr r0, [pc, #28])
+    ldr     r2, =sm_fusion_voicesound_resume
+    bx      r2
+    .pool
+    .size sm_voicesound_gate, . - sm_voicesound_gate

@@ -283,6 +283,7 @@ s32 aria_mode_guard(void)
 #define VISITOR_MAGIC 0x56495331u
 #define VISITOR_HOST 1u
 #define VISITOR_RECORD 2u
+#define VISITOR_STATUE 3u               /* m4-samus-life.md: a statue save follows; the statue heals whoever saves */
 extern volatile u32 aria_visitor_hook[2];
 static unsigned aria_visitor(unsigned ev)
 {
@@ -395,6 +396,7 @@ u32 aria_native_save(s32 slot)
     if ((unsigned)slot != COMMITTED_SLOT(file) || (kernel_save_file_state(file) >> 24) != 0)
         return aria_save_slot_raw(slot);
     /* A visitor (m3-hero-kernel.md 7.3): her record before the commit begins, Soma's block back before the slot. */
+    aria_visitor(VISITOR_STATUE);                   /* m4: she is healed first, so her record holds her healed */
     aria_visitor(VISITOR_RECORD);
     aria_visitor(VISITOR_HOST);
     soma_native_store();                            /* or Soma's own record, while he is the hero */

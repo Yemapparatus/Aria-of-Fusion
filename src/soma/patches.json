@@ -116,6 +116,71 @@
           "sha1": "82a683f3b26aa8f40d5b0b5c250d5dac2065d750"
         }
       }
+    },
+    {
+      "name": "soma-life-take-damage",
+      "engine": "fusion",
+      "at": "0x0800FE18",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_take_damage",
+      "guard": {
+        "len": 8,
+        "sha1": "2bcf650a13a3cd5d8bd105becfc443f03bb87e89"
+      },
+      "why": "Soma unit, soma-life (docs/design/m4-soma-life.md 4): SpriteUtilTakeDamageFromSprite(kbFlag, slot, multiplier), the one routine through which a sprite's or a sprite projectile's contact hurts Samus. r3 is free at entry (three arguments). Switch clear: the routine's own code through sa_TakeDamageFromSprite_orig (life_orig.s). Switch set: the routine still does the arithmetic, on a Samus with no suit bits and a probe energy, so the figure is the hit's own damage; it is taken from Soma's HP and her energy and suit byte are put back. Same 8 bytes on MARS (VERIFIED: tools/spikes/soma-life/dis.py; the guard holds on every base)."
+    },
+    {
+      "name": "soma-life-refill-energy",
+      "engine": "fusion",
+      "at": "0x08012340",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_refill_energy",
+      "guard": {
+        "len": 8,
+        "sha1": "ccf61f7a2142eb2e2b661225d28e70b74917576e"
+      },
+      "why": "Soma unit, soma-life (m4-soma-life.md 6): SpriteUtilRefillEnergy (no arguments, r3 free), the recharge pad's and the ship's energy step. Switch set: his HP by the recorded rule, capped by his record's maximum; returns 1 while filling as the routine does. Switch clear: the routine's own code (sa_RefillEnergy_orig). Same 8 bytes on MARS (VERIFIED)."
+    },
+    {
+      "name": "soma-life-refill-missiles",
+      "engine": "fusion",
+      "at": "0x0801236C",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_refill_missiles",
+      "guard": {
+        "len": 8,
+        "sha1": "8cbc746040c1f431a8f5941617bb4cc9c1f14c80"
+      },
+      "why": "Soma unit, soma-life (m4-soma-life.md 6): SpriteUtilRefillMissiles (no arguments, r3 free). Switch set: his MP. Switch clear: the routine's own code (sa_RefillMissiles_orig). Same 8 bytes on MARS (VERIFIED)."
+    },
+    {
+      "name": "soma-life-refill-power-bombs",
+      "engine": "fusion",
+      "at": "0x08012398",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_refill_power_bombs",
+      "guard": {
+        "len": 8,
+        "sha1": "7209843fed0a78ec25e5b9f330d9f73e5a822510"
+      },
+      "why": "Soma unit, soma-life (m4-soma-life.md 6): SpriteUtilRefillPowerBombs (no arguments, r3 free). Switch set: nothing to fill, returns 0, and Samus's power bombs are left alone. Switch clear: the routine's own code (sa_RefillPowerBombs_orig). Same 8 bytes on MARS (VERIFIED)."
+    },
+    {
+      "name": "soma-life-refill-samus",
+      "engine": "fusion",
+      "at": "0x080123C4",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_refill_samus",
+      "guard": {
+        "len": 8,
+        "sha1": "c937fdb58d19e31497a7c44cea312c6a0c5b49d1"
+      },
+      "why": "Soma unit, soma-life (m4-soma-life.md 5): SpriteUtilRefillSamus(energy, missiles, powerBombs), called when an X is absorbed (yellow, green, red, a Core-X); r3 is free at entry. Switch set: the energy becomes his HP and the missiles his MP by the recorded rule, capped by his record's maxima; Samus's figures are not touched. Switch clear: the routine's own code (sa_RefillSamus_orig). Same 8 bytes at the entry on MARS (VERIFIED; MARS's body differs later, and the stub continues in it)."
     }
   ]
 }

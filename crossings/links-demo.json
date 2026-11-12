@@ -1,9 +1,8 @@
 {
-  "comment": "The demo's links (make demo, make demo-mars; build_combined.py --links crossings/links-demo.json). The lead's pair of crossings/links.json, plus a way to a castle save statue: a fresh Soma cannot walk from 03-23 to any statue (03-13 is closed between room x 471 and 552, measured in the emulator; docs/design/m1-crossing-prototype.md part A), so 03-23's left door leads into 03-20, next to the Dance Hall save room 03-21, and the save room's door leads back to Samus's tube room. Every other image uses crossings/links.json.",
+  "comment": "The demo's links (make demo, make demo-mars; build_combined.py --links crossings/links-demo.json), stage 4 (docs/design/m4-demo-world.md). One boundary, crossed at the worlds' own ends: the top of Sector 1's elevator shaft is the castle's transition room 00-04, entered where the Underground Reservoir would be. Riding UP from Sector 1's elevator room 1/41 arrives at 00-04's left edge, walking right into the Castle Corridor (00-05, the statue room 00-36 two doors on); leaving 00-04 by its left door rides down into 1/41 (the save room 1/1 two doors on). The Main Deck end of that elevator (fusion/md-s1-elev-md) is left unlinked on purpose: it keeps Fusion's own ride down into 1/41, so the world-rule check warns of one orphan. The starts are layout.json front_end demo_start_arrival_samus / _soma. The demo's links until stage 4 are crossings/links-statue-loop.json.",
+  "rules": "world",
   "links": [
-    {"exit": "fusion/s1-west-tube", "arrival": "aria/dance-hall-03-23"},
-    {"exit": "aria/dance-hall-03-23", "arrival": "fusion/s1-west-tube"},
-    {"exit": "aria/dance-hall-03-23-west", "arrival": "aria/dance-hall-03-20"},
-    {"exit": "aria/save-room-03-21", "arrival": "fusion/s1-west-tube"}
+    {"exit": "fusion/md-s1-elev-s1", "arrival": "aria/bound-00-04-left"},
+    {"exit": "aria/bound-00-04-left", "arrival": "fusion/md-s1-elev-s1"}
   ]
 }

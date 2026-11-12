@@ -9,8 +9,8 @@ samus-in-aria-edges
        Soma's block are as before; she is still the player.
     H  a hit (Soma's HP word lowered by 40, the stand-in of samus-in-aria E) and at once RIGHT held through 03-23 door
        1 (a crossing) and on for 60 frames after the arrival: the live block's record has her energy after the hit;
-       Aria's live slot holds Soma's own HP and gold (not the word that showed her energy); she arrives as the player
-       with that energy and moves while RIGHT is held.
+       Aria's live slot holds Soma's own HP (not the word that showed her energy) and the gold she picked up (m4:
+       what she collects stays his); she arrives as the player with that energy and moves while RIGHT is held.
     S  a statue save, then Aria's soft reset (A+B+SELECT, START): the kernel's screen; Continue on FILE 1: Samus at
        the statue with her energy at the save, Soma's block as in the committed slot.
   Session 2 (the chip of session 1), power on:
@@ -124,10 +124,12 @@ def edges(base=None):
                   "soma_hp": soma_hp, "soma_gold": soma_gold, "arrived": fr, "x": [x0, x1],
                   "energy_arrived": t.read(EQ, 16), "upd": "0x%08X" % t.read(P0)}
         t.shot(os.path.join(out, "H-arrived.png"))
-        want(met and e_hit == f["start"]["energy"] - 20, "H: the hit or the crossing did not happen: %r", f["H"])
+        # m4 (m4-samus-life.md): the word is her energy one for one, so the stand-in takes 40; and the gold she
+        # picked up stays in Soma's block and so in Aria's live slot (until m4 it was thrown away).
+        want(met and e_hit == f["start"]["energy"] - 40, "H: the hit or the crossing did not happen: %r", f["H"])
         want(f["H"]["rec_energy"] == e_hit, "H: the live record does not hold her energy after the hit: %r", f["H"])
-        want((f["H"]["live_slot_hp"], f["H"]["live_slot_gold"]) == (soma_hp, soma_gold),
-             "H: Aria's live slot does not hold Soma's own HP and gold: %r", f["H"])
+        want((f["H"]["live_slot_hp"], f["H"]["live_slot_gold"]) == (soma_hp, 4242),
+             "H: Aria's live slot does not hold Soma's own HP and the gold she collected: %r", f["H"])
         want(fr is not None and f["H"]["energy_arrived"] == e_hit and x0 is not None and x1 != x0,
              "H: she did not arrive as the player with her energy, moving under the held key: %r", f["H"])
         # S: statue save, soft reset, Continue

@@ -45,6 +45,9 @@ BASE ?= vanilla
 DEMO_MARS_BASE ?= mars-demo
 LINKS ?=
 DEMO_LINKS = crossings/links-demo.json
+# Where New begins in the demos: layout.json front_end.demo_start_arrival_samus / _soma (one source; the heroes checks
+# read the same two).
+DEMO_STARTS = $(shell $(PYTHON) -c "import json; f = json.load(open('layout.json'))['front_end']; print('--start-arrival-samus', f['demo_start_arrival_samus'], '--start-arrival-soma', f['demo_start_arrival_soma'])")
 CHECKS ?=
 TEST_OUT ?= build/test
 JOBS ?=
@@ -71,14 +74,15 @@ combined: aria-reloc
 		$(if $(LINKS),--links $(LINKS))
 
 # The demo powers on to the kernel's new/continue screen; New asks which hero (docs/design/m3-heroes.md) and that hero
-# plays both worlds (both hero units, --hero-units). Samus begins at fusion:s1-west-tube, Soma at aria:dance-hall-03-20
-# (layout.json front_end.start_arrival_samus / _soma). Its links are crossings/links-demo.json: the lead's pair plus a
-# way to the Dance Hall save statue (03-23's left door -> 03-20 beside the save room 03-21; the save room's door -> the
-# station's tube room). It is byte for byte the image the heroes checks test (variant heroes-demo): compare the SHA-1
-# printed here with `image_sha1` in build/test/heroes/summary.json. The adventure checks test the same links without
-# the hero units and the hero question (the image this target built before 2026-11-11, variant adventure-demo).
+# plays both worlds (both hero units, --hero-units). Since stage 4 (docs/design/m4-demo-world.md) Samus begins in
+# Sector 1's elevator room and Soma in the castle's first room (layout.json front_end.demo_start_arrival_samus /
+# _soma, read below), and the links are crossings/links-demo.json: Sector 1's elevator, ridden up, is the castle's
+# transition room 00-04, and 00-04's left door rides down into Sector 1. It is byte for byte the image the heroes
+# checks test (variant heroes-demo): compare the SHA-1 printed here with `image_sha1` in
+# build/test/heroes/summary.json. The adventure checks test the links of before stage 4
+# (crossings/links-statue-loop.json) without the hero units and the hero question.
 demo: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) --out-dir build/demo
+	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) $(DEMO_STARTS) --out-dir build/demo
 	cp build/demo/combined.gba build/demo/aria-of-fusion-demo.gba
 	@$(PYTHON) -c "import hashlib; print('demo image: build/demo/aria-of-fusion-demo.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo.gba', 'rb').read()).hexdigest())"
 	@echo "how to play it: docs/design/m1-crossing-prototype.md, part A"
@@ -89,7 +93,7 @@ demo: aria-reloc
 # build/test/heroes-mars/summary.json. adventure-mars and mars-open test it without the hero units. The mars-* checks of mars_base.py test the bare MARS base (BASE=mars) with
 # the default links and the cold-boot arrival instead (variant xing-start-fusion-mars).
 demo-mars: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars
+	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) $(DEMO_STARTS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars
 	mkdir -p build/demo
 	cp build/demo-mars/combined.gba build/demo/aria-of-fusion-demo-mars.gba
 	@$(PYTHON) -c "import hashlib; print('MARS demo image: build/demo/aria-of-fusion-demo-mars.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo-mars.gba', 'rb').read()).hexdigest())"

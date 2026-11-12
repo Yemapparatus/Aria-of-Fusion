@@ -1,0 +1,9 @@
+{
+  "comment": "The demo's links until stage 4 (2026-11-11), kept for the checks that are about the front end, the checkpoint and the MARS seed rather than about the demo's world (adventure, adventure-mars, adventure-station, mars-open; build_combined.py --links crossings/links-statue-loop.json). Not a world: two of its links are not boundary ends. The demos now use crossings/links-demo.json. The lead's pair of crossings/links.json, plus a way to a castle save statue: a fresh Soma cannot walk from 03-23 to any statue (03-13 is closed between room x 471 and 552, measured in the emulator; docs/design/m1-crossing-prototype.md part A), so 03-23's left door leads into 03-20, next to the Dance Hall save room 03-21, and the save room's door leads back to Samus's tube room. Every other image uses crossings/links.json.",
+  "links": [
+    {"exit": "fusion/s1-west-tube", "arrival": "aria/dance-hall-03-23"},
+    {"exit": "aria/dance-hall-03-23", "arrival": "fusion/s1-west-tube"},
+    {"exit": "aria/dance-hall-03-23-west", "arrival": "aria/dance-hall-03-20"},
+    {"exit": "aria/save-room-03-21", "arrival": "fusion/s1-west-tube"}
+  ]
+}

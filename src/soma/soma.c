@@ -90,6 +90,10 @@ struct SomaState {          /* at 0x03006000 */
 #define SOMA_HP0 SOMA_FRESH_HP     /* numbers.h */
 #define SOMA_MP0 SOMA_FRESH_MP
 extern void soma_resolve(void);     /* hero.c: once per start-up, sets the switch when the kernel says Soma */
+/* life.c (docs/design/m4-soma-life.md): the hit's own damage, the room's damage, Samus's kit, the death's start. */
+extern u32 soma_life_in_hit(u32 pose);
+extern u32 soma_life_frame(void);
+extern void soma_life_death_begin(void);
 
 
 #define S (*(volatile struct SomaState *)0x03006000)
@@ -269,6 +273,8 @@ static void swing_box(const struct Prof *p, s32 t, s32 *l, s32 *r, s32 *tp, s32 
     y1 = lerp(p->k[i].y1, p->k[i + 1].y1, n, d);
     if (sa_gSamusData.direction & KEY_RIGHT) { *l = x + x0 * 4; *r = x + x1 * 4; }
     else { *l = x - x1 * 4; *r = x - x0 * 4; }
+    if (S.move == 1)
+        y += 13 * 4;            /* stage 4: a crouched swing is 13 px lower (the blade's measured offset in Aria) */
     *tp = y - y1 * 4;
     *bt = y - y0 * 4;
 }
@@ -331,7 +337,39 @@ static void swing_hit(s32 l, s32 r, s32 t, s32 b)
     }
 }
 
-static void swing_start(void)
+/* stage 4 (combat.c, docs/design/m4-soma-combat.md): the attack state's clock, the weapon and soul of his record, the
+ * red soul and his MP. */
+extern u32 sc_tick(void);
+extern void sc_cancel(void);
+extern u32 sc_busy(void);
+extern u32 sc_swing_clock(void);
+extern void sc_swing_begin(u32 cls, u32 stance);
+extern void sc_landed(u32 cls);
+extern u32 sc_ground_lock(void);
+extern s32 sc_slow(s32 v);
+extern u32 sc_fr(u32 set);
+extern void sc_mp_regen(void);
+extern u32 sc_soul_throw(u32 grounded);
+extern void sc_souls_step(void);
+extern void sc_souls_clear(void);
+
+/* Independent verification of stage 4 (docs/design/m4-soma-combat.md 10). Samus's code takes his body: an elevator
+ * ride, a pad's sequence. soma_update does not run again until her pose is an ordinary one, so whatever attack was
+ * in progress would stay as it is, drawn, for the whole time (a swing begun as a navigation pad took him kept the blade
+ * out through the briefing and the facing pose after it). The attack state and the spears end here. */
+static void carried_begin(void)
+{
+#ifndef SOMA_MUT_RIDE_DRAW      /* the soma-carried check's deliberate breakage */
+    W.t = 0;
+    S.attack = 0;
+    sc_cancel();
+    sc_souls_clear();
+#endif
+}
+
+/* stage 4: the weapon is the one equipped in his record (W.weapon, set by combat.c sc_resolve); the swing lasts as
+ * long as the animation Aria plays for the weapon's class and his stance (0 ground, 1 air, 2 crouched). */
+static void swing_start(u32 stance)
 {
     const u8 *rec = sa_aria_weapons + (u32)(W.weapon < 59 ? W.weapon : 0) * 28;
     W.cls = rec[8];
@@ -340,11 +378,16 @@ static void swing_start(void)
         W.cls = CLS_SWORD;      /* fist, gun and whip borrow the sword profile in this unit */
     W.t = 1;
     W.hitMask = 0;
+    sc_swing_begin(W.cls, stance);
+    { extern void soma_snd(u32 ev); soma_snd(0); }      /* m4 sound (sound.c): the weapon's swing sound and his voice */
 }
 
+/* stage 4: the clock is combat.c's (1 on the press frame to the animation's last frame); the box is tested inside the
+ * class's window as before. */
 static void swing_step(void)
 {
     const struct Prof *p = &sProf[W.cls];
+    W.t = (u8)sc_swing_clock();
     if (!W.t)
         return;
     if (W.t >= p->start && W.t <= p->end) {
@@ -352,23 +395,34 @@ static void swing_step(void)
         swing_box(p, W.t, &l, &r, &t, &b);
         swing_hit(l, r, t, b);
     }
-    if (++W.t > p->total)
-        W.t = 0;
 }
 
-/* The thrown soul: one Fusion normal missile from Soma's chest, flying the way he faces. Fusion's own missile code
- * moves it, stops it at walls (CAA_MISSILE on the block it reaches) and damages sprites with the missile handler. */
-static void soul_throw(void)
+/* stage 4: the thrown soul is combat.c's (sc_soul_throw): the red soul equipped in his record, Aria's cost, Aria's
+ * drawing. Before stage 4 this was one Fusion normal missile (ProjectileInit type 10), which also spent one of Samus's
+ * missiles; nothing of Fusion's is fired now. */
+
+/* Samus's own update while her code carries his body. Her weapon keys never reach it: B (fire), R (arm missiles,
+ * power bombs) and SELECT. Found by the independent verification of stage 4: on the frame a ride starts her standing
+ * handler runs with the frame's input, so UP+B on an elevator platform (the red soul's keys) fired her beam as the
+ * ride began. The directions, A and START are hers as before (the facing pose is left with LEFT or RIGHT). The input
+ * words are put back after the call: Fusion's other readers of this frame's input see what the player pressed. */
+#define KEY_R 0x100
+#define KEY_SELECT 4
+#define HER_WEAPON_KEYS (KEY_B | KEY_R | KEY_SELECT)
+static u32 carried_update(void)
 {
-    s32 x = S.x >> 8, y = S.y >> 8;
-    if (S.mp < SOMA_SOUL_MP)
-        return;             /* soma-all: a soul costs 5 MP (ASSUMED figure) */
-    S.mp -= SOMA_SOUL_MP;
-    sa_gSamusData.armCannonDirection = ACD_FORWARD;
-    x += (sa_gSamusData.direction & KEY_RIGHT) ? 12 * 4 : -12 * 4;
-    W.soulSlot = sa_ProjectileInit(PROJ_TYPE_NORMAL_MISSILE, (u16)(y - 20 * 4), (u16)x, 0);
-    if (W.soulSlot != 0xFF)
-        W.souls++;
+#ifndef SOMA_MUT_RIDE_KEYS      /* the soma-carried check's deliberate breakage: her code gets every key */
+    u16 held = sa_gButtonInput, pressed = sa_gChangedInput;
+    u32 req;
+    sa_gButtonInput = held & ~HER_WEAPON_KEYS;
+    sa_gChangedInput = pressed & ~HER_WEAPON_KEYS;
+    req = sa_SamusUpdate();
+    sa_gButtonInput = held;
+    sa_gChangedInput = pressed;
+    return req;
+#else
+    return sa_SamusUpdate();
+#endif
 }
 
 u32 soma_update(void)
@@ -376,12 +430,15 @@ u32 soma_update(void)
     volatile struct SamusData *d = &sa_gSamusData;
     u16 in = sa_gButtonInput, nw = sa_gChangedInput;
     s32 x, y, nx, ny, edge;
+    s32 pv;                 /* stage 4: the velocity the frame before stored; this frame moves by it (Aria's order) */
+    u32 locked;             /* stage 4: the attack state withholds control this frame */
 
     soma_resolve();
     if (!S.on) {
         BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
         return sa_SamusUpdate();
     }
+    { extern void soma_snd_frame(void); soma_snd_frame(); }   /* m4 sound (sound.c): delayed voices, his death sounds */
     /* soma-ship-verify: his HUD also while Samus's code carries the body (an elevator ride-in and the facing pose
      * after it, pads, the loading-save pose). Before this the mailbox was first set below the ride branch, so an
      * elevator arrival showed Samus's ENERGY box until the player pressed a direction. SOMA_MUT_HUD_LATE (a build
@@ -397,7 +454,7 @@ u32 soma_update(void)
         S.lastRidePose = p;
         if (S.ride == 1 || scripted(p)) {
             S.ride = 2;
-            return sa_SamusUpdate();
+            return carried_update();
         }
         S.ride = 0;
         S.init = 0;
@@ -415,7 +472,7 @@ u32 soma_update(void)
     /* Taking over in the middle of one of Samus's scripted sequences (an elevator arrival rides in): let it finish. */
     if (!S.init && scripted(d->pose)) {
         S.ride = 2;
-        return sa_SamusUpdate();
+        return carried_update();
     }
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
@@ -446,22 +503,33 @@ u32 soma_update(void)
     BOX[0] = 1;
     BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);
     BOX[4] = (u8)S.mp; BOX[5] = (u8)(S.mp >> 8);
+    {
+        /* soma-life: Samus's kit at the arrival and the room's own damage (heat, cold, lava, acid). A pose request
+         * goes back to Fusion as SamusUpdate's would (mf SamusUpdatePhysics makes it through the pointer table). */
+        u32 req = soma_life_frame();
+        if (req != SPOSE_NONE)
+            return req;
+    }
 
     x = S.x;
     y = S.y;
+    pv = S.vx;
+    locked = sc_tick();
+    sc_mp_regen();
 
     /* Elevator: Fusion starts a ride from the standing pose on a newly pressed UP or DOWN over an elevator block
      * (mf SamusStanding). Soma hands the body to Samus's own code for the ride: her standing handler sees the
      * same input this frame and returns SPOSE_USING_ELEVATOR. */
-    if (S.grounded && !S.knock && (nw & (KEY_UP | KEY_DOWN))) {
+    if (S.grounded && !S.knock && !locked && (nw & (KEY_UP | KEY_DOWN))) {
         u32 mv = (u32)sa_ClipdataCheckCurrentAffectingAtPosition((u16)((y >> 8) + 4), (u16)(x >> 8)) >> 16;
         if ((mv == 1 && (nw & KEY_DOWN)) || (mv == 2 && (nw & KEY_UP))) {
             S.ride = 1;
             S.rides++;
             S.move = 0;
+            carried_begin();
             d->pose = SPOSE_STANDING;
             d->standingStatus = STANDING_GROUND;
-            return sa_SamusUpdate();
+            return carried_update();
         }
     }
 
@@ -472,19 +540,32 @@ u32 soma_update(void)
         nw = 0;
         S.move = 0;
         W.t = 0;
+        sc_cancel();
+        locked = 0;
     }
 
     /* Horizontal intent. */
     if (S.knock) {
         S.knock--;
         S.move = 0;
+        sc_fr(0);
+        sc_cancel();            /* stage 4: a hit ends the attack state */
+#ifndef SC_MUT_WALK_ON      /* the soma-combat check's deliberate breakage: he keeps walking through a swing (the old fault) */
+    } else if (locked && sc_ground_lock()) {
+        /* stage 4: the attack state on the ground. Aria does not continue the walk: the stored velocity slides to rest
+         * (0.25 px/frame less each frame), and nothing else is taken: no turn, jump, crouch or stand. */
+        S.vx = sc_slow(S.vx);
+        sc_fr(1);
+#endif
     } else if (S.move == 2) {                       /* slide: fixed speed, then crouched */
+        sc_fr(0);
         S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
         if (--S.moveT == 0 || !S.grounded) {
             S.move = 1;
             S.vx = 0;
         }
     } else if (S.move == 3) {                       /* back-dash: away from the facing, slowing down */
+        sc_fr(0);
         S.vx = (d->direction & KEY_RIGHT) ? -S.bdv : S.bdv;
         S.bdv -= BD_DEC;
         if (--S.moveT == 0 || S.bdv <= 0) {
@@ -492,14 +573,29 @@ u32 soma_update(void)
             S.vx = 0;
         }
     } else {
+        /* stage 4: letting go of the direction slides to rest as in Aria (0.25 px/frame less each frame; measured on
+         * the ground and in the air) when the frame before was an ordinary or attack frame; after a knockback, slide
+         * or back-dash the old rule (rest at once) stands. In the air during an attack he keeps his motion and his
+         * facing (locked): the direction held still moves him. */
+        s32 was = S.vx;
+        u32 slide = sc_fr(1);
         S.vx = 0;
-        if (S.move == 1) {                          /* crouched: stand up when DOWN is let go and there is room */
+        if (locked) {
+            if (in & KEY_RIGHT) S.vx = WALK;
+            else if (in & KEY_LEFT) S.vx = -WALK;
+#ifdef SC_MUT_WALK_ON
+            if (S.vx) d->direction = S.vx > 0 ? KEY_RIGHT : KEY_LEFT;
+#endif
+        } else if (S.move == 1) {                   /* crouched: stand up when DOWN is let go and there is room */
             if (!(in & KEY_DOWN) && !row_solid(x >> 8, (y >> 8) - HEIGHT))
                 S.move = 0;
         } else if ((in & KEY_DOWN) && S.grounded) {
             S.move = 1;
         }
-        if (S.move == 1) {
+        if (locked) {
+            if (!(in & KEY_A) && S.vy < CUT_VY)
+                S.vy = CUT_VY;
+        } else if (S.move == 1) {
             if (in & KEY_RIGHT) d->direction = KEY_RIGHT;
             else if (in & KEY_LEFT) d->direction = KEY_LEFT;
             if ((nw & KEY_A) && S.grounded && (S.abil & 2)) {   /* DOWN+A: slide, also chained from a crouch */
@@ -518,6 +614,7 @@ u32 soma_update(void)
             } else if ((nw & KEY_A) && S.grounded) {
                 S.vy = JUMP_VY;
                 S.djUsed = 0;
+                { extern void soma_snd(u32 ev); soma_snd(1); }   /* m4 sound (sound.c): his jump */
             } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
                 S.vy = DJ_VY;
                 S.djUsed = 1;
@@ -525,33 +622,58 @@ u32 soma_update(void)
             if (!(in & KEY_A) && S.vy < CUT_VY)
                 S.vy = CUT_VY;
         }
-        if ((nw & KEY_B) && !W.t && S.move == 0) {
-            if (in & KEY_UP)
-                soul_throw();   /* UP+B throws the soul, as Aria's bullet souls (ASSUMED binding) */
-            else
-                swing_start();
+        if (S.vx == 0 && slide && S.move != 2)
+            S.vx = sc_slow(was);
+        /* stage 4: B swings standing, in the air or crouched (the stance picks Aria's animation); UP+B throws the red
+         * soul of his record, or does nothing. Not while an attack state runs. */
+        if ((nw & KEY_B) && !locked && !sc_busy() && S.move <= 1) {
+            u32 ground = S.grounded && S.vy >= 0;
+            if (in & KEY_UP) {
+#ifdef SC_MUT_MISSILE      /* the check's deliberate breakage: the old thrown soul, Fusion's missile for 5 MP */
+                if (S.mp >= 5) {
+                    S.mp -= 5;
+                    sa_gSamusData.armCannonDirection = ACD_FORWARD;
+                    sa_ProjectileInit(PROJ_TYPE_NORMAL_MISSILE, (u16)((y >> 8) - 20 * 4),
+                                      (u16)((x >> 8) + ((d->direction & KEY_RIGHT) ? 12 * 4 : -12 * 4)), 0);
+                }
+#else
+                if (S.move == 0)
+                    sc_soul_throw(ground);
+#endif
+            } else {
+                swing_start(!ground ? 1 : S.move == 1 ? 2 : 0);
+            }
         }
     }
     swing_step();
+    sc_souls_step();
     S.attack = W.t;
 
-    /* Horizontal move, then the side probes. */
+    /* Horizontal move, then the side probes. stage 4: the move is by the velocity the frame before stored (pv), as
+     * Aria moves (measured: the first frame of a walk sets the velocity and moves nothing); the velocity stored now
+     * is put to rest when a wall is right ahead of it, so that walking into a wall reads as standing, as before. */
     {
         s32 low = S.grounded ? STEP : 4, k;
-        nx = x + S.vx;
-        if (S.vx > 0) {
+        nx = x + pv;
+        if (pv > 0) {
             edge = (nx >> 8) + HALF_W;
             if (wall_at(edge, y >> 8, low)) {
                 nx = (((edge >> 6) << 6) - HALF_W - 1) << 8;
-                S.vx = 0;
+                if (S.vx > 0)
+                    S.vx = 0;
             }
-        } else if (S.vx < 0) {
+        } else if (pv < 0) {
             edge = (nx >> 8) - HALF_W;
             if (wall_at(edge, y >> 8, low)) {
                 nx = ((((edge >> 6) + 1) << 6) + HALF_W) << 8;
-                S.vx = 0;
+                if (S.vx < 0)
+                    S.vx = 0;
             }
         }
+        if (S.vx > 0 && wall_at(((nx + S.vx) >> 8) + HALF_W, y >> 8, low))
+            S.vx = 0;
+        else if (S.vx < 0 && wall_at(((nx + S.vx) >> 8) - HALF_W, y >> 8, low))
+            S.vx = 0;
         x = nx;
         /* Walking into a slope or a low step: lift the feet out of it (at most the step height). */
         if (S.grounded && row_solid(x >> 8, y >> 8)) {
@@ -582,8 +704,14 @@ u32 soma_update(void)
                     if (!row_solid(x >> 8, f - k))
                         break;
                 ny = (f - k) << 8;
+                if (!was && S.vy > GRAVITY) { extern void soma_snd(u32 ev); soma_snd(2); }   /* m4 sound: his landing */
                 S.vy = 0;
                 S.grounded = 1;
+                if (!was) {
+                    sc_landed(W.cls);       /* stage 4: a sword-class swing in the air ends on landing */
+                    W.t = (u8)sc_swing_clock();
+                    S.attack = W.t;
+                }
             } else if (was) {
                 for (k = 1; k <= STEP; k++)     /* walking down a slope: follow it */
                     if (row_solid(x >> 8, f + 1 + k))
@@ -635,8 +763,19 @@ void soma_set_pose(u8 pose)
         return;
     }
     S.lastReqPose = pose;
+    /* soma-life: a request made by Fusion's damage routine while life.c measures the hit; it is made again after. */
+    if ((pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST) && soma_life_in_hit(pose))
+        return;
     if (S.ride) {
         sa_SamusSetPose(pose);
+        if (sa_gSamusData.pose == SPOSE_DYING && !S.dying) {    /* soma-life: killed while Samus's code carried him */
+            S.dying = 1;
+#ifndef SOMA_MUT_DEATH_BLADE
+            S.attack = 0;       /* integration: no blade and no attack state left over in the dying pose */
+            sc_cancel();
+#endif
+            soma_life_death_begin();
+        }
         return;
     }
     /* Scripted poses Fusion's sprites request (save pad 0x20, recharge or security pad 0x21, turn to it 0x22,
@@ -646,6 +785,7 @@ void soma_set_pose(u8 pose)
         S.ride = 1;
         S.rides++;
         S.move = 0;
+        carried_begin();
         sa_SamusSetPose(pose);
         return;
     }
@@ -679,7 +819,13 @@ void soma_set_pose(u8 pose)
         S.knock = 0;
         S.frozen = 0;
         W.t = 0;
+#ifndef SOMA_MUT_DEATH_BLADE    /* the soma-life check's deliberate breakage: a swing in progress stays (death-blade) */
+        S.attack = 0;           /* integration (soma-combat with soma-life): soma_update no longer runs once he is dying,
+                                 * so a swing in progress would leave its blade drawn through the death */
+        sc_cancel();
+#endif
         sa_SamusSetPose(SPOSE_HURT_REQUEST);
+        soma_life_death_begin();        /* soma-life: no piece of Samus's dying graphics, and he falls where he is */
         return;
     }
     if (pose == SPOSE_FROZEN_REQUEST) {
@@ -714,12 +860,22 @@ void soma_set_pose(u8 pose)
         return;
     }
     if (pose == SPOSE_HURT_REQUEST || pose == SPOSE_KNOCKBACK_REQUEST) {
-        /* The contact code has already set direction to face the sprite; knock him away from it. */
-        S.vx = (sa_gSamusData.direction & KEY_RIGHT) ? -KNOCK_VX : KNOCK_VX;
-        S.vy = KNOCK_VY;
-        S.knock = 16;
+        /* soma-life: a hit is Aria's own flinch, as measured in the castle (numbers.h): SOMA_FLINCH_FRAMES without
+         * control and without a push, the hurt animation running (soma_gfx.c plays it while S.knock counts), then
+         * SOMA_IFRAMES of invincibility in all. Fusion's own knockback request (a push with no damage: bosses, the
+         * knockback cold) keeps the push this unit had: the contact code has already set direction to face the
+         * sprite; knock him away from it. */
+        if (pose == SPOSE_KNOCKBACK_REQUEST || SOMA_HURT_PUSH) {
+            S.vx = (sa_gSamusData.direction & KEY_RIGHT) ? -KNOCK_VX : KNOCK_VX;
+            S.vy = KNOCK_VY;
+            S.knock = 16;
+        } else {
+            S.vx = 0;
+            S.knock = SOMA_FLINCH_FRAMES;
+        }
         S.hurts++;
-        sa_gSamusData.invincibilityTimer = IFRAMES;
+        { extern void soma_snd(u32 ev); soma_snd(3); }  /* m4 sound (sound.c): the hit and his voice */
+        sa_gSamusData.invincibilityTimer = SOMA_IFRAMES;
     }
 }
 

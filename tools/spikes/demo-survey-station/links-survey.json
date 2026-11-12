@@ -1,0 +1,10 @@
+{
+  "comment": "Survey input (docs/design/m4-survey-station.md), not a world: the Sector 1 and Sector 2 elevators' sector-side ends and Sector 5's open tube end lead into castle boundary rooms, so that a ride or a walk out of the station as either hero can be watched ending in the castle. Used only by tools/spikes/demo-survey-station/drive.py.",
+  "links": [
+    {"exit": "fusion/md-s1-elev-s1", "arrival": "aria/bound-00-29-left"},
+    {"exit": "fusion/md-s1-elev-md", "arrival": "aria/bound-00-29-left"},
+    {"exit": "fusion/md-s2-elev-s2", "arrival": "aria/bound-00-29-left"},
+    {"exit": "fusion/s3-s5-tube-s5", "arrival": "aria/bound-00-29-left"},
+    {"exit": "aria/bound-00-29-left", "arrival": "fusion/md-s1-elev-s1"}
+  ]
+}

@@ -1,6 +1,8 @@
-"""The MARS demo's station is open: from the tube room into Sector 1 proper, on the image `make demo-mars` builds.
+"""The MARS demo's station is open: from the tube room into Sector 1 proper, on the seeded MARS base `make demo-mars`
+builds on (since stage 4 the demo itself starts elsewhere and has other links, docs/design/m4-demo-world.md; this
+check keeps the image it was written on: no hero units, New in the tube room, crossings/links-statue-loop.json).
 
-mars-open   one tracer session on the demo image (Fusion base "mars-demo": MARS's base patch plus the demo seed
+mars-open   one tracer session on that image (Fusion base "mars-demo": MARS's base patch plus the demo seed
             seeds/demo-open.json, written by MARS's own patcher). The kernel's screen, New, then Samus:
               * starts with the seed's kit (every ability, every security level, every map);
               * shoots the tube room's hatch and enters room 20;

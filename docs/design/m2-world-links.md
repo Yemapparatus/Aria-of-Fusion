@@ -39,7 +39,8 @@ transition rooms `02-13` and `10-07`; and the six one-block passage ends (16 px 
 doors (none is a boundary end, architecture 7.1), the depth tiers (AD-41).
 
 `links.json` passes the world rules with one orphan warning (the PYR tube 3/38/d86 still leads into the Sector 1 tube
-room). `links-demo.json` fails W1 (its castle shortcut uses two non-boundary doors), which is why both stay
+room). `links-demo.json` as it was then (today `links-statue-loop.json`; since stage 4 the demo's own links follow the
+world rules, `m4-demo-world.md`) fails W1 (its castle shortcut uses two non-boundary doors), which is why both stay
 `"rules": "basic"` (the default). VERIFIED by running `world_links.py check` on both.
 
 ## 3. The generator (`world_links.py gen --seed N`)

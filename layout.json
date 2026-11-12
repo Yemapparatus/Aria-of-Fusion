@@ -144,6 +144,9 @@
     "start_arrival": "fusion:s1-west-tube",
     "start_arrival_samus": "fusion:s1-west-tube",
     "start_arrival_soma": "aria:dance-hall-03-20",
+    "demo_start_arrival_samus": "fusion:md-s1-elev-s1",
+    "demo_start_arrival_soma": "aria:castle-corridor-00-00",
+    "demo_comment": "Where New begins in the demo images (make demo, make demo-mars; docs/design/m4-demo-world.md): Samus rides into Sector 1's elevator room 1/41 (the linked boundary is that elevator, the save room 1/1 two doors to the right), Soma stands in the castle's first room 00-00 (the statue room 00-36 three doors on, the linked transition room 00-04 one more). The Makefile's demo targets and the heroes checks read these two and pass them as --start-arrival-samus / --start-arrival-soma; every other image keeps the defaults above.",
     "heroes_comment": "New asks which hero (docs/design/m3-hero-kernel.md); each hero begins at its own start arrival (build_combined.py --start-arrival-samus / --start-arrival-soma). A start arrival given with --start-arrival (or taken from a cold-boot arrival) replaces the default of the hero whose world it is in, and that hero is the default (the screen's cursor, and the hero of a cold boot unless --cold-boot-hero says otherwise).",
     "local_continue": "0x7FFE",
     "local_continue_comment": "The local index of an entry that continues from the checkpoint (KERNEL_LOCAL_CONTINUE): engine << 15 | 0x7FFE. Never an arrival-table index."

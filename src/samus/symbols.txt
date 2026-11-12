@@ -44,3 +44,27 @@ sm_soma_update                 0x0801B0D8  thumb  aria     # cvaos sub_0801B0D8:
 sm_aria_death_a                0x08021E50  thumb  aria     # cvaos sub_08021E50(7): called by DamagePlayer when HP reaches 0
 sm_aria_death_b                0x0800C5A8  thumb  aria     # cvaos sub_0800C5A8(0): the same
 sm_visitor_hook                0x0203F7F0  data   aria     # u32[2] {magic, function}: = aria_visitor_hook of src/aria/symbols.txt
+
+# --- m4, her life in the castle (life.c, life.s; docs/design/m4-samus-life.md). One block; sources: cvaos
+# src/code/code_080211F0.c (sub_08021654 = DamagePlayer) and asm/code/code_08040A38.s, each site disassembled from the
+# vanilla ROM this session (tools/spikes/samus-life/dis.sh).
+sm_aria_dmg_lit                0x0802179C  data   aria     # DamagePlayer's pool word loaded by the displaced `ldr r3` at 0x08021742 (read at run time)
+sm_aria_dmg_resume             0x08021744  thumb  aria     # DamagePlayer after the four displaced instructions at 0x0802173C
+sm_hud_set_digits              0x08042C78  thumb  aria     # cvaos sub_08042C78(entity, value): the HP display's digit codes
+sm_hud_draw_digits             0x08042E98  thumb  aria     # cvaos sub_08042E98(entity): the HP display's draw (entity +4)
+
+# m4 (her arsenal, weapons.c; docs/design/m4-samus-weapons.md). The three are byte-identical on vanilla and on the
+# MARS bases (compared in the built mars-demo image against the vanilla ROM: tools/spikes/samus-weapons).
+sm_ParticleUpdate              0x08073000  thumb  fusion   # mf src/particle.c ParticleUpdate (found by its call of EscapeUpdate 0x08072C48)
+sm_common_gfx                  0x083E419C  data   fusion   # mf sCommonSpritesGfx: OBJ tiles 0x40-0x1FF (the DMA source of 0x08072D6C)
+sm_common_pal                  0x083E40DC  data   fusion   # mf sCommonSpritesPal: OBJ rows 2-7, 0xC0 bytes
+
+# m4 sound (src/samus/sound.c, docs/design/m4-sound.md): Fusion's sound tables and Aria's music players. The two Fusion
+# tables are named by SoundPlay's pool (0x08002730, 0x08002734), which the samus-fusion-soundplay guard covers on every base.
+sm_f_sSoundDataEntries         0x080A8D3C  data   fusion   # 745 x 8 B: header, u16 track group, u16 (mf sSoundDataEntries)
+sm_f_sMusicTrackDataRom        0x080A8CDC  data   fusion   # 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 priority-check flag
+sm_fusion_voicesound_lit       0x08003B9C  data   fusion   # 0x08003B78's pool word (read at run time by the gate)
+sm_fusion_voicesound_resume    0x08003B80  thumb  fusion   # 0x08003B78 after the displaced instructions
+sm_a_gMPlayTable               0x0827CCD8  data   aria     # cvaos gMPlayTable, 8 x 12 B: info RAM, tracks RAM, u8 track count
+sm_a_MPlayStart                0x080D9A64  thumb  aria     # cvaos MPlayStart(info, header)
+sm_a_MPlayStop                 0x080D9B48  thumb  aria     # cvaos MPlayStop(info): the function after MPlayStart (disassembly read)

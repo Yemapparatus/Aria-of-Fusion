@@ -1,7 +1,7 @@
 # Documentation index
 
-The studies, reviews and research below were written in the bootstrap phase (2026-11-10); the `m1-*`, `m2-*` and
-`port-*` documents record what was built and measured on 2026-11-11. Order of authority:
+The studies, reviews and research below were written in the bootstrap phase (2026-11-10); the `m1-*`, `m2-*`,
+`m3-*`, `m4-*` and `port-*` documents record what was built and measured on 2026-11-11. Order of authority:
 `design/00-lead-directives.md` first, then `design/architecture.md`, then the reviews, then the studies, then research.
 Where a review contradicts the study it reviews, the review's evidence wins.
 
@@ -67,10 +67,25 @@ Start with `m2-boundaries.md`.
 
 | Document | One line |
 |---|---|
-| `m3-heroes.md` | One page: New asks which hero and that hero plays both worlds; what is built, how it is tested, and the list of what does not work. Start here. |
+| `m3-heroes.md` | One page, as built after stage 4: New asks which hero and that hero plays both worlds; the lead's reported faults one by one; the demo's links and routes; the map of what the two hero units use (patch sites, RAM, OBJ tiles, palette rows); the stage 4 integration (conflicts, repairs, what was run); the list of what does not work. Start here. |
 | `m3-hero-kernel.md` | The kernel's hero block on the save chip (active hero, one record per hero, live and committed), the hero API, the hero question on the screen, and the two hero units in the build. |
 | `m3-samus-in-aria.md` | The Samus unit (`src/samus`): Fusion's own Samus code as the player in Aria, behind the kernel's active-hero byte. |
 | `m3-soma-in-fusion.md` | The Soma unit (`src/soma`): a new-code Soma as the player in Fusion, on all three Fusion bases. |
+
+## Stage 4: a demo world both heroes can roam, and the heroes' worst faults (`design/m4-*.md`, 2026-11-11)
+
+Six pieces, each built on its own branch and merged on `stage4/integration`; `m3-heroes.md` section 7 says what the
+merge changed, and each document has a note at its top.
+
+| Document | One line |
+|---|---|
+| `m4-demo-world.md` | The demo's links at the worlds' own boundaries (Sector 1's elevator and the castle's `00-04`), a start per hero, what was walked, the traps, and why not a larger world. |
+| `m4-survey-castle.md`, `m4-survey-station.md` | The surveys behind it: starts, boundary ends, saves and traps on each side, with the walked runs. |
+| `m4-samus-weapons.md` | Samus's missiles, bombs, power bombs, Screw Attack and charged shot in the castle: causes, repair, the survey of Aria's sprite space, limits. |
+| `m4-samus-life.md` | Samus's life in the castle: her own death, her figures on the HUD and the pause screen, the hit scale inside Aria's DamagePlayer, what she collects, statues. |
+| `m4-soma-combat.md` | Soma's swing, red soul (the Winged Skeleton's spear) and MP on the station, measured against Aria's own Soma frame by frame. |
+| `m4-soma-life.md` | Soma's life on the station: the hit's own damage, Aria's flinch and death frames, the room's damage, refills, Samus's kit while he plays. |
+| `m4-sound.md` | Each visiting hero's own sounds through the host game's sound driver, read from the drivers' RAM (nothing was heard). |
 
 ## Hero ports (`design/port-*.md`, same push)
 

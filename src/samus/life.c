@@ -1,0 +1,570 @@
+/* The Samus unit, her life in the castle (docs/design/m4-samus-life.md; built with the rest of src/samus). What is
+ * here: her figures in Aria's own words (so Aria's HUD, pause screen, potions, hearts and statue act on HER numbers),
+ * the scale of a hit, her death (Fusion's own death animation, then Aria's own end of a death and the kernel's
+ * restore), what goes back to Soma at an exit or a statue, and the missile and power-bomb counts on the HUD.
+ *
+ * The scheme (m4: replaces the doubled stand-in word of m3). While she plays, four words of Soma's player block are
+ * HERS, one for one:
+ *     HP 0x0201327A = her energy            max HP 0x0201327E = her max energy
+ *     MP 0x0201327C = her missiles          max MP 0x02013280 = her max missiles (at least 1: the bar divides by it)
+ * Soma's own four values wait in the copy of his block taken at her arrival (VIS_HOST_BLOCK, samus.c host_save) and
+ * are written back before every Aria slot write (an exit's live copy, a statue's commit). NOTHING else of his block
+ * is put back: gold, items, souls, experience and the levels it brings, collected while she plays, are his and stay
+ * (the lead's provisional rule of 2026-11-11: nothing a hero collects is lost). Once a frame (sm_life_sync, from her
+ * update) the words are read back: what Aria's own code did to them is hers (a hit, a potion, a heart, the statue),
+ * and a change of a MAX word is a level-up of Soma's and goes to his kept values, not to her.
+ * A hit: Aria's DamagePlayer is hooked at the one place where the damage is known and not yet taken (life.s): while
+ * she plays it is scaled there (decision H4, k = 1/2, at least 1), so Aria subtracts her real loss from her energy,
+ * and "the hit kills" is Aria's own test on her real energy. A hit therefore takes only its scaled damage.
+ * No ROM bytes: addresses, offsets and counts only. Addresses are vanilla. */
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef signed short s16;
+typedef int s32;
+typedef void (*entity_fn)(u8 *e);
+
+#define HIT_K_NUM      1u                /* as samus.c (decision H4): her loss = Aria's damage * 1/2, at least 1 */
+#define HIT_K_DEN      2u
+
+/* The unit's RAM, as samus.c names it. */
+#define VIS            0x0203F400u
+#define VIS_HOST_BLOCK (VIS + 0x000)     /* 0x190: Soma's player block as she found it */
+#define VIS8(o)        (*(volatile u8 *)(VIS + 0x1C0 + (o)))
+#define VIS16(o)       (*(volatile u16 *)(VIS + 0x1C0 + (o)))
+#define VIS32(o)       (*(volatile u32 *)(VIS + 0x1C0 + (o)))
+#define CTL            ((volatile u8 *)0x0203B000u)
+#define CTL32(o)       (*(volatile u32 *)(0x0203B000u + (o)))
+#define SAMUS_BUF      0x02035800u
+#define SB(a)          (SAMUS_BUF + ((a) - 0x03000000u))
+#define HER8(a, in)    (*(volatile u8 *)((in) ? (u32)(a) : SB(a)))
+#define HER16(a, in)   (*(volatile u16 *)((in) ? (u32)(a) : SB(a)))
+#define PLAYER         ((u8 *)0x020004E4u)
+#define ARIA_OAM       0x03000C58u
+#define F_EQUIPMENT    0x03001310u       /* +0 energy, +2 max, +4 missiles, +6 max (u16); +8 power bombs, +9 max (u8) */
+#define F_MONOCHROME   0x03000018u       /* gMonochromeFading: 1 the screen goes dark, 2 it goes white (mf samus.c) */
+#define F_MAIN_MODE    0x03000BDEu       /* gMainGameMode: Fusion's own code sets 8 (game over) when her death ends */
+
+/* This file's own RAM: EWRAM 0x0203F600-0x0203F75F (the pause screen's six tiles end at +0x15F), in the same area
+ * as VIS (the kernel front end's, unused while an engine runs; zeroed by Aria's start-up at every boot). */
+#define LIFE           0x0203F600u
+#define LIFE8(o)       (*(volatile u8 *)(LIFE + (o)))
+#define LIFE16(o)      (*(volatile u16 *)(LIFE + (o)))
+#define LIFE32(o)      (*(volatile u32 *)(LIFE + (o)))
+#define L_DYING        0x00              /* u8: 0 alive, 1 her death animation runs, 2 handed to Aria's death state */
+#define L_TEST         0x01              /* u8 test switches (emulator checks only; zero in play): bit0 the m3 death
+                                          * (Soma's update), bit1 no pause-screen dressing, bit2 the m3 host rule */
+#define L_FRAMES       0x02              /* u16 frames of her death so far */
+#define L_HELD_MP      0x04              /* u16 the MP word as last written (VIS16(0x1E) is the HP word's) */
+#define L_HELD_MAXHP   0x06
+#define L_HELD_MAXMP   0x08
+#define L_OVER         0x0A              /* u8: Fusion's own code said the death is over */
+#define L_HUD_SET      0x0F              /* u8: the HUD's shown figures were started at hers (once per boot) */
+#define L_MENU         0x0B              /* u8: the pause screen's status page was dressed this frame */
+#define L_HEALS        0x10              /* u32 times the HP word rose (potion, statue) */
+#define L_REFILLS      0x14              /* u32 times the MP word rose (heart, statue) */
+#define L_LEVELS       0x18              /* u32 max-word changes passed to Soma (level-ups) */
+#define L_STATUES      0x1C              /* u32 statue refills */
+#define L_SCALED       0x20              /* u32 hits scaled by the DamagePlayer hook */
+#define L_LAST_D       0x24              /* u16 Aria's damage of the last hit, before the scale */
+#define L_HAIR         0x40              /* 0x50: Aria's OBJ tiles kept aside around Fusion's dying-hair copies */
+#define DEATH_ARIA_STAGE 1               /* 0 = through Aria's own fade as well (about 4 s more of black) */
+#define DEATH_LIMIT    480               /* frames: her death ends here even if Fusion's own end never comes */
+
+#define B_HP           0x1E              /* offsets in Aria's player block 0x0201325C */
+#define B_MP           0x20
+#define B_MAXHP        0x22
+#define B_MAXMP        0x24
+#define B_AILMENTS     0x14              /* u16 status bits and three u16 timers, 8 bytes (cvaos unk_13270, unk_13272) */
+#define BLK16(o)       (*(volatile u16 *)(0x0201325Cu + (o)))
+#define HOST16(o)      (*(volatile u16 *)(VIS_HOST_BLOCK + (o)))
+#define ARIA_STATE     (*(volatile u8 *)0x02000064u)   /* 1 in play, 2 Aria's death (cvaos unk_64, sub_0800C8C8) */
+#define ARIA_STAGE     (*(volatile u8 *)0x02000065u)
+#define ARIA_FLAGS     (*(volatile u32 *)0x0200042Cu)
+#define REG_BLDCNT     (*(volatile u16 *)0x04000050u)
+#define REG_BLDY       (*(volatile u16 *)0x04000054u)
+#define REG_DMA3SAD    (*(volatile u32 *)0x040000D4u)
+#define REG_DMA3DAD    (*(volatile u32 *)0x040000D8u)
+#define REG_DMA3CNT    (*(volatile u32 *)0x040000DCu)
+
+extern void sm_update(u8 *e);
+extern void sm_soma_update(u8 *e);
+extern void sm_aria_death_a(u32 n);          /* cvaos sub_08021E50 */
+extern void sm_aria_death_b(u32 n);          /* cvaos sub_0800C5A8 */
+extern void sm_hud_set_digits(u8 *e, s32 value);   /* cvaos sub_08042C78 */
+extern void sm_hud_draw_digits(u8 *e);              /* cvaos sub_08042E98: the HP display's draw */
+
+static void dma32(u32 src, u32 dst, u32 bytes)
+{
+    REG_DMA3SAD = src;
+    REG_DMA3DAD = dst;
+    REG_DMA3CNT = (bytes >> 2) | 0x84000000u;
+    (void)REG_DMA3CNT;
+}
+
+static int her_plays(void)
+{
+    return *(entity_fn *)PLAYER == (entity_fn)sm_update && VIS8(4);
+}
+
+/* From the DamagePlayer hook (life.s): d is Aria's damage of this hit (already >= 1). Soma: unchanged. */
+u32 sm_life_scale_hit(u32 d)
+{
+    u32 loss;
+    if (!her_plays())
+        return d;
+    loss = d * HIT_K_NUM / HIT_K_DEN;
+    if (loss < 1)
+        loss = 1;
+    LIFE16(L_LAST_D) = (u16)d;
+    VIS16(0x14) = (u16)loss;
+    LIFE32(L_SCALED)++;
+    return loss;
+}
+
+/* What Aria's code did to the four words since they were last written. Returns 1 when energy was taken (a hit).
+ * VIS8(5) set: the words hold Soma's own values (her arrival, or just after an exit's or statue's slot write). */
+static unsigned life_pull(int in)
+{
+    unsigned hit = 0;
+    s32 hp, mp, d;
+    u32 i;
+    if (VIS8(5))
+        return 0;
+    d = (s32)BLK16(B_MAXHP) - (s32)LIFE16(L_HELD_MAXHP);
+    if (d) {
+        HOST16(B_MAXHP) = (u16)((s32)HOST16(B_MAXHP) + d);
+        LIFE32(L_LEVELS)++;
+    }
+    d = (s32)BLK16(B_MAXMP) - (s32)LIFE16(L_HELD_MAXMP);
+    if (d) {
+        HOST16(B_MAXMP) = (u16)((s32)HOST16(B_MAXMP) + d);
+        LIFE32(L_LEVELS)++;
+    }
+    hp = (s16)BLK16(B_HP);
+    if (hp != (s32)VIS16(0x1E)) {
+        s32 en = hp < 0 ? 0 : hp, max = HER16(F_EQUIPMENT + 2, in);
+        if (hp < (s32)VIS16(0x1E)) {
+            hit = 1;
+            VIS32(0x10)++;
+        } else
+            LIFE32(L_HEALS)++;
+        HER16(F_EQUIPMENT, in) = (u16)(en > max ? max : en);
+        HER8(F_EQUIPMENT + 0x0F, in) = HER16(F_EQUIPMENT, in) < 30;
+    }
+    mp = (s16)BLK16(B_MP);
+    if (mp != (s32)LIFE16(L_HELD_MP)) {
+        /* Integration (samus-weapons merged): what Aria did to the word is a difference, added to her count as it is
+         * now. Her count is no longer only Aria's to change: she fires missiles inside her swap, after the word was
+         * written, and a heart taken in that same frame would otherwise give the fired missile back. */
+        s32 m = (s32)HER16(F_EQUIPMENT + 4, in) + (mp - (s32)LIFE16(L_HELD_MP)), max = HER16(F_EQUIPMENT + 6, in);
+        if (m < 0)
+            m = 0;
+        if (mp > (s32)LIFE16(L_HELD_MP))
+            LIFE32(L_REFILLS)++;
+        HER16(F_EQUIPMENT + 4, in) = (u16)(m > max ? max : m);
+    }
+    /* Soma's status ailments are not hers: whatever a hit set there goes back to what he had. */
+    for (i = 0; i < 8; i += 2)
+        BLK16(B_AILMENTS + i) = HOST16(B_AILMENTS + i);
+    return hit;
+}
+
+static void life_push(int in)
+{
+    u16 en = HER16(F_EQUIPMENT, in), mm = HER16(F_EQUIPMENT + 6, in);
+    BLK16(B_HP) = en;
+    BLK16(B_MAXHP) = HER16(F_EQUIPMENT + 2, in);
+    BLK16(B_MP) = HER16(F_EQUIPMENT + 4, in);
+    BLK16(B_MAXMP) = mm ? mm : 1;
+    VIS16(0x1E) = en;
+    LIFE16(L_HELD_MP) = BLK16(B_MP);
+    LIFE16(L_HELD_MAXHP) = BLK16(B_MAXHP);
+    LIFE16(L_HELD_MAXMP) = BLK16(B_MAXMP);
+    VIS16(0x1C) = en;
+    VIS8(5) = 0;
+    if (!LIFE8(L_HUD_SET)) {
+        /* Once per boot: Aria's HUD rolls its shown figures (EWRAM 0x02000404 HP, +2 MP, +4 and +6 the maxima; cvaos
+         * unk_404..unk_40A) toward the words, and they start at Soma's: measured, the number counted down from his
+         * 320 to her energy for some seconds after every arrival. They start at hers; the shown maxima one above,
+         * because Aria redraws a bar only when a shown figure moves (cvaos sub_0800DC70), and one step does it. */
+        LIFE8(L_HUD_SET) = 1;
+        *(volatile u16 *)0x02000404u = BLK16(B_HP);
+        *(volatile u16 *)0x02000406u = BLK16(B_MP);
+        *(volatile u16 *)0x02000408u = (u16)(BLK16(B_MAXHP) + 1);
+        *(volatile u16 *)0x0200040Au = (u16)(BLK16(B_MAXMP) + 1);
+    }
+}
+
+/* Once a frame from her update, before her swap (in = 0: her Fusion RAM is in her buffer). 1 = she was hit. */
+unsigned sm_life_sync(void)
+{
+    unsigned hit;
+    if (!VIS8(4) || !VIS8(3))
+        return 0;
+    hit = life_pull(0);
+    life_push(0);
+    return hit;
+}
+
+/* The visitor events (samus.c sm_visitor_event; called by the Aria unit outside her update). Host: an Aria slot
+ * write follows: her last changes are taken from the words, then the four words and the ailments are Soma's own
+ * again. The rest of his block stays as play left it. */
+void sm_life_host(void)
+{
+    u32 i;
+    if (!VIS8(3))
+        return;
+    life_pull(0);
+    if (LIFE8(L_TEST) & 4) {                           /* check mutation only: m3's rule, his whole block back */
+        dma32(VIS_HOST_BLOCK, 0x0201325Cu, 0x190);
+        VIS8(5) = 1;
+        return;
+    }
+    BLK16(B_HP) = HOST16(B_HP);
+    BLK16(B_MP) = HOST16(B_MP);
+    BLK16(B_MAXHP) = HOST16(B_MAXHP);
+    BLK16(B_MAXMP) = HOST16(B_MAXMP);
+    for (i = 0; i < 8; i += 2)
+        BLK16(B_AILMENTS + i) = HOST16(B_AILMENTS + i);
+    VIS8(5) = 1;
+}
+
+/* Before her record is written (an exit or a statue): the words' last changes are hers. */
+void sm_life_settle(void)
+{
+    if (!VIS8(3) || !VIS8(4))
+        return;
+    life_pull(0);
+    if (!VIS8(5))
+        life_push(0);
+}
+
+/* A castle statue heals whoever saves (provisional, m4): her energy, missiles and power bombs are full. Soma's own
+ * HP and MP are not touched by her save. Called before her record is written. */
+void sm_life_statue(void)
+{
+    if (!VIS8(3) || !VIS8(4) || LIFE8(L_DYING))
+        return;
+    life_pull(0);
+    HER16(F_EQUIPMENT, 0) = HER16(F_EQUIPMENT + 2, 0);
+    HER16(F_EQUIPMENT + 4, 0) = HER16(F_EQUIPMENT + 6, 0);
+    HER8(F_EQUIPMENT + 8, 0) = HER8(F_EQUIPMENT + 9, 0);
+    HER8(F_EQUIPMENT + 0x0F, 0) = 0;
+    if (!VIS8(5))
+        life_push(0);
+    LIFE32(L_STATUES)++;
+}
+
+/* Her death. Called once a frame from her update, before her swap, after sm_life_sync. Returns
+ *   0 alive;
+ *   3 her death begins on this frame: the caller asks Fusion for it inside her swap (SamusSetPose(hurt request) with 0
+ *     energy is Fusion's own entry into its death: pose DYING, a drift to the middle of the screen);
+ *   1 her death animation runs: the caller feeds no keys and runs only what Fusion's dying mode runs;
+ *   2 over: Aria's own death state has the frame (cvaos sub_0800C8C8: mute, fade, then game mode 5, where the Aria
+ *     unit calls the kernel's restore); her update does nothing more.
+ * The Aria side of the first frame is what DamagePlayer does when HP reaches 0 (HP 0, bit 0x10 of the flags word,
+ * sub_08021E50(7), sub_0800C5A8(0)), repeated here because energy can reach 0 without a pending Aria hit. */
+unsigned sm_life_dying(u8 *e)
+{
+    if (!VIS8(4))
+        return 0;
+    if (LIFE8(L_DYING) == 2)
+        return 2;
+    if (LIFE8(L_DYING) == 0) {
+        if (HER16(F_EQUIPMENT, 0) != 0)
+            return 0;
+        BLK16(B_HP) = 0;
+        VIS16(0x1E) = 0;
+        ARIA_FLAGS |= 0x10;
+        sm_aria_death_a(7);
+        sm_aria_death_b(0);
+        VIS32(0x18)++;
+        if (LIFE8(L_TEST) & 1) {                       /* check mutation only: the m3 death (Soma's update, his frames) */
+            *(entity_fn *)e = sm_soma_update;
+            LIFE8(L_DYING) = 2;
+            return 2;
+        }
+        LIFE8(L_DYING) = 1;
+        LIFE16(L_FRAMES) = 0;
+        LIFE8(L_OVER) = 0;
+        e[0x1E] = 2;
+        return 3;
+    }
+    LIFE16(L_FRAMES)++;
+    e[0x1E] = 2;                                       /* Aria's invulnerability counter: no hit lands on the dead */
+    if (LIFE8(L_OVER) || LIFE16(L_FRAMES) > DEATH_LIMIT) {
+        LIFE8(L_DYING) = 2;
+        e[0x58] |= 0x20;                               /* Soma's own sprite entries are not emitted */
+        /* Aria's death state at its second stage: the first only mutes the music and fades the screen out over
+         * about 250 frames (measured), and the screen is black already. The second waits for no fade, clears the
+         * game (cvaos sub_0800C7A4) and selects game mode 5, where the Aria unit calls the kernel's restore. */
+        ARIA_STATE = 2;
+        ARIA_STAGE = DEATH_ARIA_STAGE;
+        return 2;
+    }
+    return 1;
+}
+
+/* Inside her swap, around SamusCallUpdateGraphics while she dies. Fusion's dying pose copies two small pieces of
+ * her graphics straight into OBJ VRAM (tiles 0x48 and 0x68 of Fusion's OBJ space: 0x30 bytes at 0x06010900, 0x20 at
+ * 0x06010D00; mf src/samus.c, SamusUpdateGraphics). In Aria those tiles are Aria's, and hers live 0x380 tiles up: so
+ * Aria's are kept aside before, and after, what Fusion wrote is moved to her window and Aria's given back. */
+#define HAIR_A         0x06010900u
+#define HAIR_B         0x06010D00u
+#define HER_TILE       0x380u            /* samus.c DRAW_TILE */
+void sm_life_gfx_before(void)
+{
+    dma32(HAIR_A, LIFE + L_HAIR, 0x30);
+    dma32(HAIR_B, LIFE + L_HAIR + 0x30, 0x20);
+}
+
+void sm_life_gfx_after(void)
+{
+    u32 i, ch = 0;
+    for (i = 0; i < 0x30 && !ch; i += 4)
+        ch = *(volatile u32 *)(HAIR_A + i) != LIFE32(L_HAIR + i);
+    for (i = 0; i < 0x20 && !ch; i += 4)
+        ch = *(volatile u32 *)(HAIR_B + i) != LIFE32(L_HAIR + 0x30 + i);
+    if (ch) {
+        dma32(HAIR_A, HAIR_A + HER_TILE * 32, 0x30);
+        dma32(HAIR_B, HAIR_B + HER_TILE * 32, 0x20);
+        dma32(LIFE + L_HAIR, HAIR_A, 0x30);
+        dma32(LIFE + L_HAIR + 0x30, HAIR_B, 0x20);
+    }
+    if (*(volatile u16 *)F_MAIN_MODE == 8)
+        LIFE8(L_OVER) = 1;
+}
+
+/* Once a frame in VBlank, first thing of the unit's draw hook (samus.c sm_aria_draw), after Aria's own copy of its
+ * shadows to the hardware. While she dies the screen is Fusion's death: the backgrounds go to black (the hardware
+ * brightness registers, written after Aria's copy of its own values, so Aria's shadow is not touched), and no sprite
+ * but hers is shown (every other entry of Aria's OAM shadow is disabled before her entries take Soma's place), in
+ * front of every layer (measured: at Soma's priority 2 the darkened foreground pillars of 03-23 covered her). */
+static int soma_entry(u16 a0, u16 a2)                  /* as samus.c: Soma's own entries of this frame */
+{
+    u16 t = a2 & 0x3FF;
+    return (a0 & 0x300) != 0x200 && t >= 0x380 && (t & 0x10);
+}
+
+void sm_life_menu(void);
+void sm_life_frame(void)
+{
+    u32 d = LIFE8(L_DYING), i, lvl;
+    u16 *sh = (u16 *)ARIA_OAM;
+    if (!d) {
+        sm_life_menu();
+        return;
+    }
+    if ((LIFE8(L_TEST) & 1))
+        return;
+    lvl = (u32)LIFE16(L_FRAMES) / 2;
+    if (lvl > 16 || d == 2)
+        lvl = 16;
+    REG_BLDCNT = 0x00EF;                               /* BG0-3 and the backdrop: brightness decrease; OBJ are left */
+    REG_BLDY = (u16)lvl;
+    if (d == 1 && HER8(F_MONOCHROME, 0) == 2) {
+        REG_BLDCNT = 0x00AF;                           /* Fusion's second half: she fades into a white screen */
+        REG_BLDY = 16;
+    }
+    if (d == 2 || CTL[0x15] == 0) {                    /* her update did not run: nothing is shown */
+        for (i = 0; i < 128; i++)
+            *(volatile u16 *)(0x07000000u + i * 8) = 0x0200;
+        return;
+    }
+    for (i = 0; i < 128; i++) {
+        u16 a0 = sh[i * 4];
+        if (a0 == 0 && sh[i * 4 + 1] == 0x1E0)
+            break;
+        if (!soma_entry(a0, sh[i * 4 + 2]))
+            sh[i * 4] = (u16)((a0 & ~0x0300) | 0x0200);
+        else
+            sh[i * 4 + 2] &= (u16)~0x0C00;             /* her place: priority 0, as Fusion draws its dying Samus */
+    }
+    CTL[0xB4] = 0;                                     /* and when Soma's entries are not found (samus.c) */
+}
+
+/* The HUD. Aria's HP display entity (slots 0x16-0x19; update vanilla 0x0804306C, draw 0x08042E98) shows the HP word,
+ * which is her energy, and its bars show energy and missiles against their maxima: all Aria's own code. Her update
+ * points the entity's draw (entity +4, a RAM pointer; no ROM byte changes) here: Aria's own draw first, then, when
+ * she owns any, the missile count and the power-bomb count with Aria's own digit routines, the way the samus-hud
+ * prototype drew a second number (docs/design/port-samus-hud-proto.md). The entity's digit codes and position are
+ * put back. */
+#define HUD_MIS_DX     57                /* px from the HP number: under the bars (the prototype's place) */
+#define HUD_MIS_DY     10
+#define HUD_PB_DX      84
+#define HUD_PB_DY      10
+#define E32(e, o)      (*(volatile s32 *)((e) + (o)))
+void sm_hud_draw(u8 *e)
+{
+    u8 save[0x1C];
+    s32 x, y;
+    u32 i, mm, pm;
+    sm_hud_draw_digits(e);
+    if (!her_plays() || LIFE8(L_DYING))
+        return;
+    mm = HER16(F_EQUIPMENT + 6, 0);
+    pm = HER8(F_EQUIPMENT + 9, 0);
+    if (!mm && !pm)
+        return;
+    for (i = 0; i < 0x1C; i++)
+        save[i] = e[0x10 + i];
+    x = E32(e, 0x40);
+    y = E32(e, 0x44);
+    if (mm) {
+        sm_hud_set_digits(e, HER16(F_EQUIPMENT + 4, 0));
+        E32(e, 0x40) = x + (HUD_MIS_DX << 16);
+        E32(e, 0x44) = y + (HUD_MIS_DY << 16);
+        sm_hud_draw_digits(e);
+    }
+    if (pm) {
+        sm_hud_set_digits(e, HER8(F_EQUIPMENT + 8, 0));
+        E32(e, 0x40) = x + (HUD_PB_DX << 16);
+        E32(e, 0x44) = y + (HUD_PB_DY << 16);
+        sm_hud_draw_digits(e);
+    }
+    E32(e, 0x40) = x;
+    E32(e, 0x44) = y;
+    for (i = 0; i < 0x1C; i++)
+        e[0x10 + i] = save[i];
+}
+
+/* From her update, in play: the HP display's draw pointer -> sm_hud_draw (it is created again with every room). */
+void sm_life_hud(void)
+{
+    u32 s;
+    for (s = 0x16; s <= 0x19; s++) {
+        volatile u32 *ent = (volatile u32 *)(0x020004E4u + s * 0x84);
+        if (ent[1] == (u32)sm_hud_draw_digits)
+            ent[1] = (u32)sm_hud_draw;
+    }
+}
+
+/* The pause screen (START). Its status page is Aria's own; with the four words hers, its HP and MP rows already
+ * read her energy and her missiles. What still said "Soma" is dressed here, once a frame while that page is up,
+ * straight in VRAM after Aria has drawn it (nothing of Aria's code or data changes, and nothing is kept: the menu
+ * loads its graphics again each time it opens):
+ *   - the portrait (BG1 rows 1-7, columns 1-6) becomes the plain panel cell;
+ *   - the name plate's four tiles (BG1 tiles 0x57-0x5A, which spell his name) are redrawn as "SAMUS" in the plate's
+ *     own two colours, with the 5x7 letters below (our own drawing);
+ *   - when she owns power bombs, a third row under MP: a "PB" label (two of the portrait's tiles, free once the
+ *     portrait is gone), the count and the maximum in the page's own digit tiles (BG0 0x300 + digit) and its slash.
+ * The page is recognized by the name plate's cells; every other page of the menu is left as it is (they list and
+ * use the castle's things, which are Soma's). Measured layout (tools/spikes/samus-life/menudump.py): DISPCNT 0x1300,
+ * BG1 the frame and art, BG0 the numbers. */
+#define REG_DISPCNT    (*(volatile u16 *)0x04000000u)
+#define REG_BG0CNT     (*(volatile u16 *)0x04000008u)
+#define REG_BG1CNT     (*(volatile u16 *)0x0400000Au)
+#define MENU_STATE     6                 /* cvaos unk_64 while the START menu is up */
+#define MENU_PANEL     0x10A4            /* BG1: the plain panel cell */
+#define MENU_NAME_ROW  8
+#define MENU_NAME_TILE 0x57              /* 0x57-0x5A, right to left in the plate's cells 5..2 */
+#define MENU_PB_TILE   0x62              /* two portrait tiles reused for the "PB" label */
+#define MENU_SLASH     0x1090            /* BG1: the slash between a figure and its maximum */
+#define MENU_DIGIT     0x3300            /* BG0: digit d is cell 0x3300 + d, 0x330D is blank */
+#define MENU_BLANK     0x330D
+#define L_MENU_FG      0x0C              /* u8 colour index of the plate's letters */
+#define L_MENU_BG      0x0D              /* u8 colour index of the plate */
+#define L_MENU_PANEL   0x0E              /* u8 colour index of the panel */
+#define L_MENU_TILES   0xA0              /* 6 tiles: "SAMUS" (4), "PB" (2) */
+
+static const u8 life_font[6][7] = {      /* 5x7, bit 4 = the left pixel: S A M U P B */
+    {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}, {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11},
+    {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}, {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E},
+    {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}, {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E},
+};
+
+/* One letter into a strip of 4bpp tiles (tile t, pixel x across the strip, rows 1-7). */
+static void life_glyph(volatile u8 *strip, u32 x, u32 g, u32 fg)
+{
+    u32 r, c;
+    for (r = 0; r < 7; r++)
+        for (c = 0; c < 5; c++)
+            if (life_font[g][r] & (0x10 >> c)) {
+                u32 px = x + c;
+                volatile u8 *b = strip + (px >> 3) * 32 + (r + 1) * 4 + ((px & 7) >> 1);
+                *b = (px & 1) ? (u8)((*b & 0x0F) | (fg << 4)) : (u8)((*b & 0xF0) | fg);
+            }
+}
+
+static void life_menu_number(volatile u16 *row, u32 col, u32 v)
+{
+    row[col] = (u16)(v >= 100 ? MENU_DIGIT + v / 100 % 10 : MENU_BLANK);
+    row[col + 1] = (u16)(v >= 10 ? MENU_DIGIT + v / 10 % 10 : MENU_BLANK);
+    row[col + 2] = (u16)(MENU_DIGIT + v % 10);
+}
+
+void sm_life_menu(void)
+{
+    volatile u16 *bg1, *bg0;
+    volatile u8 *chr, *buf = (volatile u8 *)(LIFE + L_MENU_TILES);
+    u32 i, r, c, pm;
+    if (ARIA_STATE != MENU_STATE) {
+        LIFE8(L_MENU) = 0;
+        return;
+    }
+    if ((REG_DISPCNT & 0x1F00) != 0x1300 || (LIFE8(L_TEST) & 2))
+        return;
+    bg1 = (volatile u16 *)(0x06000000u + ((REG_BG1CNT >> 8) & 0x1F) * 0x800);
+    bg0 = (volatile u16 *)(0x06000000u + ((REG_BG0CNT >> 8) & 0x1F) * 0x800);
+    chr = (volatile u8 *)(0x06000000u + ((REG_BG1CNT >> 2) & 3) * 0x4000);
+    for (i = 0; i < 4; i++)
+        if (bg1[MENU_NAME_ROW * 32 + 2 + i] != (u16)(0x1000 + MENU_NAME_TILE + 3 - i))
+            return;
+    if (!LIFE8(L_MENU)) {
+        /* The plate's colours, from his name's own tiles: the commonest index is the plate, the brightest of the
+         * others the letters; the panel's colour from the panel tile. Then the six tiles are drawn once. */
+        u8 count[16];
+        u32 best = 0, bright = 0, fg = 1, bg;
+        for (i = 0; i < 16; i++)
+            count[i] = 0;
+        for (i = 0; i < 4 * 32; i++) {
+            u8 b = chr[MENU_NAME_TILE * 32 + i];
+            count[b & 15]++;
+            count[b >> 4]++;
+        }
+        for (i = 1; i < 16; i++)
+            if (count[i] > count[best])
+                best = i;
+        bg = best;
+        for (i = 0; i < 16; i++) {
+            u16 col = *(volatile u16 *)(0x05000000u + 16 * 2 + i * 2);
+            u32 v = (col & 31) + ((col >> 5) & 31) + ((col >> 10) & 31);
+            if (count[i] && i != bg && v >= bright) {
+                bright = v;
+                fg = i;
+            }
+        }
+        LIFE8(L_MENU_FG) = (u8)fg;
+        LIFE8(L_MENU_BG) = (u8)bg;
+        LIFE8(L_MENU_PANEL) = chr[(MENU_PANEL & 0x3FF) * 32] & 15;
+        for (i = 0; i < 4 * 32; i++)
+            buf[i] = (u8)(bg | bg << 4);
+        for (i = 4 * 32; i < 6 * 32; i++)
+            buf[i] = (u8)(LIFE8(L_MENU_PANEL) | LIFE8(L_MENU_PANEL) << 4);
+        life_glyph(buf, 1, 0, fg);                     /* S A M U S */
+        life_glyph(buf, 7, 1, fg);
+        life_glyph(buf, 13, 2, fg);
+        life_glyph(buf, 19, 3, fg);
+        life_glyph(buf, 25, 0, fg);
+        life_glyph(buf + 4 * 32, 3, 4, fg);            /* P B */
+        life_glyph(buf + 4 * 32, 9, 5, fg);
+        LIFE8(L_MENU) = 1;
+    }
+    /* The name: the plate's cells keep their tiles (0x5A 0x59 0x58 0x57 left to right), the tiles are redrawn. */
+    for (i = 0; i < 4; i++)
+        dma32((u32)buf + i * 32, (u32)chr + (MENU_NAME_TILE + 3 - i) * 32, 32);
+    for (r = 1; r <= 7; r++)
+        for (c = 1; c <= 6; c++)
+            bg1[r * 32 + c] = MENU_PANEL;
+    pm = HER8(F_EQUIPMENT + 9, 0);
+    if (pm) {
+        dma32((u32)buf + 4 * 32, (u32)chr + MENU_PB_TILE * 32, 64);
+        bg1[4 * 32 + 9] = 0x1000 + MENU_PB_TILE;
+        bg1[4 * 32 + 10] = 0x1000 + MENU_PB_TILE + 1;
+        bg1[4 * 32 + 15] = MENU_SLASH;
+        life_menu_number(bg0 + 4 * 32, 12, HER8(F_EQUIPMENT + 8, 0));
+        life_menu_number(bg0 + 4 * 32, 17, pm);
+    }
+    LIFE8(L_MENU) = 2;
+}

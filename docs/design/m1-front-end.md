@@ -521,7 +521,9 @@ with its HLE BIOS (the save-chip tracer). **Nothing has run on hardware.**
 1. **The two tracks did not break each other.** `make clean` then `make test` with every unit applied, before any
    change of this stage: 93 unit tests OK, 52 emulator checks PASS, 4 min 37 s. VERIFIED.
 2. **The demo has a save point now.** No castle statue can be reached on foot from `03-23` by a new Soma, and no
-   Fusion station from the tube room (17.2). The demo's data was changed, not the engines: `crossings/links-demo.json`
+   Fusion station from the tube room (17.2). (Since stage 4 these links are `crossings/links-statue-loop.json`, kept
+   for the `adventure` checks; the demo's own links are at the worlds' boundaries, `m4-demo-world.md`.) The demo's data
+   was changed, not the engines: `crossings/links-demo.json`
    links `03-23`'s left door to a new arrival `03-20` beside the Dance Hall save room `03-21`, and the save room's door
    back to Samus's tube room. Only the demo images use it (`make demo`, `make demo-mars`, `--links`); every other image
    and check keeps the lead's pair alone. VERIFIED (`adventure`).

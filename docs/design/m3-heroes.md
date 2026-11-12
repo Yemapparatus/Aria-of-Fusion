@@ -1,209 +1,484 @@
 # M3 Either hero in either world: as built
 
-Status (2026-11-11, stage 3 of the hero ports, integration). `make demo` and `make demo-mars` now build images in which
-New asks SAMUS or SOMA and that hero plays both worlds: Samus walks from the station into the castle and is still
-Samus there, Soma walks from the castle onto the station and is still Soma. The hero is chosen at New and kept; there
-is no swap yet. This page says what is built, how it is tested and what does not work. The details live in:
+Status (2026-11-11, after the integration of stage 4). `make demo` and `make demo-mars` build images in which New asks
+SAMUS or SOMA and that hero plays both worlds. Stage 4 gave the demo a world both heroes can roam (one link at the
+worlds' own boundaries, a save on each side) and repaired the faults the lead reported after playing: Samus's missiles,
+bombs, power bombs and Screw Attack work in the castle; Soma's swing holds him, his red soul is a soul and his MP is
+his own. Each visiting hero now dies his or her own death, shows his or her own figures and makes his or her own
+sounds. The hero is chosen at New and kept; there is no swap yet. This page says what is built, how it was tested
+after the merge, and what does not work. **Three verifiers then played the merged demo and found faults no check had
+caught; the worst, still open, is that the castle runs at about half speed while Samus fires among enemies**
+(section 5, "Found by the verification"; section 7.6). The details live in:
 
 - `m3-hero-kernel.md`: the kernel's hero block (active hero, one record per hero, live and committed copies in the
   checkpoint), the API and the hook duties (section 7).
-- `m3-samus-in-aria.md`: the Samus unit (`src/samus`): Fusion's own Samus code run inside Aria.
-- `m3-soma-in-fusion.md`: the Soma unit (`src/soma`): a new-code Soma in place of Samus's update in Fusion.
+- `m3-samus-in-aria.md`, `m3-soma-in-fusion.md`: the two hero units as stage 3 built them. Where they disagree with
+  the stage 4 documents below, those win.
+- `m4-demo-world.md` (the demo's links, starts and routes; `m4-survey-castle.md`, `m4-survey-station.md` behind it),
+  `m4-samus-weapons.md`, `m4-samus-life.md`, `m4-soma-combat.md`, `m4-soma-life.md`, `m4-sound.md`: the six pieces of
+  stage 4, each written on its own branch before the merge. Each carries a short note at its top saying what the
+  integration changed.
 - `port-hero-records.md`: the record format (0x10-byte header with a CRC-16; Samus payload 0x20, Soma 0x1A0).
-- `m1-crossing-prototype.md` part A: the play guide for the lead.
+- `m1-crossing-prototype.md` part A.1: the play guide for the lead.
 
-Everything here ran in mGBA 0.10.5 with its HLE BIOS, through `tools/sram_trace.py`. **Nothing has run on hardware.**
-Claims are tagged VERIFIED (how), INFERRED or ASSUMED. Addresses are vanilla.
+Everything here ran in mGBA 0.10.5 with its HLE BIOS, through `tools/sram_trace.py`. **Nothing has run on hardware,
+and nobody has listened to anything**: the emulator drivers have no audio output, so every statement about sound is
+read from the sound drivers' RAM. Claims are tagged VERIFIED (how), INFERRED or ASSUMED. Addresses are vanilla.
 
 ## 1. What the player gets
 
-- Power-on shows the kernel's screen. NEW asks which hero (SAMUS or SOMA). VERIFIED (`heroes`, both bases).
-- **Samus** starts in Sector 1's west tube room (`fusion:s1-west-tube`). **Soma** starts in the Dance Hall's `03-20`,
-  beside the save room `03-21` (`aria:dance-hall-03-20`, layout.json `front_end.start_arrival_soma`).
-- A crossing keeps the hero (rule of the lead's directive). VERIFIED both ways for both heroes on both demo images
-  (`heroes`, `heroes-mars`: the Samus unit's visitor word is set in the castle; the Soma unit's switch byte is set on
-  the station).
-- **The hero's state crosses with the hero** (section 3): Samus's energy, missiles, power bombs, beam, missile, suit and
-  misc bits, her permanent-upgrade bytes, the highlighted weapon and the ability count; Soma's HP and MP. VERIFIED by
-  `heroes` with marks set in one world and read in the other, both directions, both heroes, both bases; on
-  `mars-demo` the castle Samus has all of the seed's status bits (gEquipment +0x0A..+0x0C = 31, 63, 127).
-- The host world's own hero is not touched while the visitor plays (H2): Aria's slot keeps Soma as he was when Samus
-  arrived; Fusion's slot keeps Samus. VERIFIED by `samus-in-aria` (step B) and `soma-visitor` on their own images, not
-  re-run on the demo image by me.
-- Statue saves, death, soft reset, Continue and a power cycle work for whichever hero is in play, through the kernel's
-  checkpoint. VERIFIED on both demo images by `heroes`: Samus saves at the castle statue as the visitor, the castle
-  world changes, she walks out, dies on the station (Fusion's own death), and the kernel's restore puts Samus at the
-  statue with her energy as saved; Aria's soft reset and Continue give the same. Soma saves at the statue, visits the
-  station, dies in the castle: Soma at the statue with his HP as saved; after a power cycle, Continue gives the same.
-  A death of the visitor in the other world (Samus killed by castle enemies, Soma on the station) is covered by the
-  units' own checks (`samus-in-aria` D, `soma-visitor`) on test images, not on the demo images.
+- Power-on shows the kernel's screen. NEW asks which hero (SAMUS or SOMA). VERIFIED (`heroes`, `heroes-mars`).
+- **Samus** rides Sector 1's elevator into its elevator room 1/41 (`fusion:md-s1-elev-s1`). **Soma** stands in the
+  castle's first room `00-00` (`aria:castle-corridor-00-00`). The starts are `layout.json` `front_end`
+  `demo_start_arrival_samus` and `_soma`.
+- A crossing keeps the hero, and the hero's state crosses with the hero: Samus's energy, missiles, power bombs, beams,
+  missiles, suits, her permanent-upgrade bytes, the highlighted weapon and the ability count; Soma's HP and MP, and
+  now the weapon and red soul equipped in his record. VERIFIED both ways for both heroes on both demo images
+  (`heroes`, `heroes-mars`: marks set in one world and read in the other).
+- A save at the station's pad or at the castle's statue, death, soft reset, Continue and a power cycle work for
+  whichever hero is in play. A statue fills Samus's energy, missiles and power bombs. VERIFIED on both demo images.
+- **Samus in the castle** fires her whole kit (section 1.1), is drawn with her arm cannon, takes half of Aria's damage
+  from her own energy, dies Fusion's own death, and what she collects (gold, items, souls, experience) stays in Soma's
+  block. The HUD shows her energy as the number, her missiles as the lower bar, and her missile and power-bomb counts
+  under the bars; the pause screen says SAMUS with her figures and no portrait.
+- **Soma on the station** swings, throws the Winged Skeleton's spear and regains MP as in the castle, flinches as in
+  the castle, dies with Aria's own death frames, is hurt by the hit's own figure and by the room's heat or cold, and
+  is refilled by X parasites and recharge pads up to his record's maxima. A tank he touches goes to Samus's kit.
+- **Both can now walk both ways.** Samus can walk back out of the castle from the statue: the wooden door beside the
+  transition room opens for her from inside (an integration repair, section 7.2). VERIFIED on both demo images.
 
-## 2. The demo's links (unchanged) and each hero's route
+### 1.1 The lead's reported faults (2026-11-11), one by one
 
-`crossings/links-demo.json` is unchanged; the same four links serve both heroes:
+"Repaired" means: the cause was found, the unit was changed, a check compares the result with what the hero's own
+game does and fails when the repair is taken out (section 4), and the check passes after the merge on the images named.
+
+| The lead's words | State | What was measured after the merge |
+|---|---|---|
+| "power bombs and missiles seemed unfireable" | **Repaired** | Cause: Fusion's button assignments were all zero in her swap, so R armed nothing. On the image `make demo-mars` builds, in the castle's save room, with real keys (`heroes-mars`): R then B fires a diffusion missile (type 13; type 10 on the vanilla demo, where the check first writes her a kit, because New gives her only the beam there), her count goes 10 to 9 and the HUD's word follows; R then B in the ball lays a power bomb, count 10 to 9, the blast starts 128 frames after the check's mark (140 after laying in `samus-weapons`, Fusion's own figure) and lasts 124. `samus-weapons-mars-demo` compares frames to appear, type, distance a frame and every drawn tile and palette row with the same weapon on the station. VERIFIED. |
+| "Bombs were corrupted and non effective" | **Repaired** | Cause: Fusion's common sprite sheet and its palette rows were never brought to Aria, its particle step never ran, and the hit step knew no explosion. A bomb is drawn from its own tiles, goes off on the station's frame (80), throws her up (the bomb jump) and hurts a zombie within 16 px (`samus-weapons*`). On the demo image the bomb is laid and gone again after its time (`heroes*`). VERIFIED. |
+| "Screw attack appeared but with funky graphics, but didn't seem to deal damage" | **Repaired, with a figure of our own** | Cause: her arm cannon strips were read from the wrong fields and her second palette row was never loaded; contact hurt her and not the enemy. The strips in VRAM equal the bytes Fusion's own graphics record names on every compared frame and the palette row equals the station's; contact hurt a zombie with no hit on her in the pose (`samus-weapons*`). The pose is reached with real keys on the demo image (`heroes*`). VERIFIED. The damage of a contact (850 a contact, at most once per 8 frames per enemy) is a provisional figure, not Fusion's rule (Fusion kills weak enemies outright and does nothing to bosses): a decision for the lead. |
+| "Samus's weapons don't function in the castle except for the Beam" | **Repaired** for missiles, bombs, power bombs, the Screw Attack and the charged shot with its flare. **Open**: Speed Booster and shinespark contact, the wide, wave and ice shots one by one, super and ice missiles (same code path, INFERRED, not run); ice does not freeze; the power bomb's blast is a brightened screen, not Fusion's growing ellipse. |
+| "Soma has no end lag when swiping the knife while walking, he continues walking in a funky kinda moonwalk" | **Repaired** | Cause: the unit moved him 1.5 px on every frame of a swing. Now the walk slides to rest (Aria's 0.25 px a frame less), he stands until the swing is over and walks again the frame Aria does. `soma-combat` compares displacement, body tiles and the blade's entry with Aria's own Soma on every frame of 14 Knife blocks (and timing for Broadsword and Spear), on vanilla and mars-demo. On the demo image: 6.75 px in the 29 frames after B with LEFT held (5.25 px of slide and one frame of walk before the press counted), then 12 px in the next 8 (`heroes*`). VERIFIED. |
+| "Trying to fire a red soul in the station fired a missile instead" | **Repaired for the soul a new Soma has; open for every other soul** | UP+B threw Fusion's missile and spent one of Samus's. Now the red soul of his record is thrown: the Winged Skeleton's spear, with Aria's graphics, cost and flight, compared with Aria frame by frame (`soma-combat*`). On the demo image: a spear on screen for 19 frames, no projectile of Fusion's, Samus's missiles 10 before and after (`heroes*`). VERIFIED. Any other red soul, or none, does nothing and costs nothing. The spear was never run against a Fusion enemy, block or hatch (INFERRED working). |
+| "his MP count still corresponded to missiles" | **Repaired** | The number fell 5 a missile and never came back. Now a throw costs Aria's 12 MP and MP comes back 1 every 64 frames up to his maximum, the period measured in the castle in the same run; the HUD changes with his MP and not with Samus's missile count (`soma-combat*`). On the demo image: MP 80 to 69 across a throw (12 off, 1 back), the HUD's mailbox 69 (`heroes*`). VERIFIED. |
+
+The two provisional rules of the directive (Readings, not the lead's words) as built:
+- *Nothing a hero collects is lost.* In the castle, what Samus collects stays in Soma's block and is written with
+  Aria's slot; hearts refill her missiles and potions her energy. On the station, a tank Soma touches changes Samus's
+  kit through Fusion's own code and her record is written at his exit or save; X parasites and recharge pads refill
+  him. VERIFIED by `samus-life` (F) and `soma-life` (R), each with stand-ins: words written as the game's code writes
+  them, a poked pickup, a stand-in recharge pad. The verification then met real ones (section 7.6): Soma a real
+  recharge room, a real yellow X and a real power bomb tank (it went to Samus's kit and her record); Samus a real
+  level-up (Soma's maxima rose, hers did not), a Potion from ITEM USE (her energy 40 to 99) and, in the
+  orchestrator's own run, a Merman's soul from a kill (Aria's own soul box, then Soma's). **Still collected by nobody:
+  a heart, gold or an item as Samus (she cannot break a candle: section 5), a green or red X as Soma.**
+- *The screen shows her own figures.* VERIFIED by `samus-life` (A, B) and looked at (section 7.4). The pause screen's
+  SOUL SET, EQUIP, ITEM USE and ABILITY pages were opened by the verification (clean; they act on Soma's data);
+  CONFIG and ENEMY were not.
+
+## 2. The demo's links and each hero's route
+
+`crossings/links-demo.json` (`"rules": "world"`) has one boundary, both ways:
 
 | Exit | Arrival |
 |---|---|
-| `fusion/s1-west-tube` (the tube) | `aria/dance-hall-03-23` |
-| `aria/dance-hall-03-23` (its right door) | `fusion/s1-west-tube` |
-| `aria/dance-hall-03-23-west` (its left door) | `aria/dance-hall-03-20` |
-| `aria/save-room-03-21` (its only door) | `fusion/s1-west-tube` |
+| `fusion/md-s1-elev-s1` (Sector 1's elevator, ridden UP from room 1/41) | `aria/bound-00-04-left` (the castle's transition room `00-04`, left edge) |
+| `aria/bound-00-04-left` (`00-04`'s left door) | `fusion/md-s1-elev-s1` (the ride down into 1/41) |
 
-- **Samus**: tube room, LEFT into the tube, `03-23` (castle), LEFT through its west door, `03-20`, RIGHT into the save
-  room, the statue, LEFT out of the save room, back in the tube room. VERIFIED by `heroes` (walked, statue reached).
-- **Soma**: `03-20`, RIGHT into the save room, the statue, LEFT out: the station's tube room; LEFT into the tube:
-  `03-23` and on as Samus's route. VERIFIED by `heroes` (walked both crossings).
+`python3 tools/world_links.py check crossings/links-demo.json` passes with one orphan warning (the Main Deck end of
+that elevator is unlinked). The links of before stage 4 are kept as `crossings/links-statue-loop.json` for the
+`adventure*`, `mars-open` and `samus-weapons*` checks.
 
-Why no change: each hero, starting in his or her own world, can walk to a boundary, cross, play in the other world,
-reach the castle statue, and come back, with these links. **Soma on the station cannot leave the tube room**: its other
-ways need Morph Ball, Screw Attack and Space Jump or a security level (`m2-boundary-facts.md`, s1-west-tube row;
-Soma's figures there are Samus's needs translated, not measured), and no Fusion save station is reachable from it on
-either base (`m1-crossing-prototype.md` A.2). So his station visit is the tube room only, and his save is the castle
-statue, before or after the visit. Samus on `mars-demo` has every ability and might reach a station save beyond the
-tube room; that was not walked (ASSUMED reachable, not checked). A link to a station save room for her is the obvious
-next addition, once a walk proves it. Decision for the lead: whether to add one.
+- **Samus**: 1/41, RIGHT through the navigation room 1/2 to the save room 1/1 and its pad; back, onto the platform,
+  UP: `00-04`; RIGHT into `00-05` (the wooden door opens as she comes in), through the pool, the save room `00-36`
+  and its statue; **back** (the verification's route; the integration's keys arrived from one starting pixel only):
+  LEFT into `00-05`, a short hop over the low wall at the top of the steps, LEFT along the pool's floor, a jump out at
+  its left wall, LEFT against the wooden door, which opens and walks her into `00-04`; LEFT out of its door: the ride
+  down into 1/41. VERIFIED by `heroes` and `heroes-mars`, walked with real keys from New, twice (after the statue's
+  save and after a restore).
+- **Soma**: `00-00`, `00-03`, `00-05` (down to its lower floor), `00-36` and the statue; back through `00-05`'s wooden
+  door into `00-04` and out: 1/41; the navigation pad jumped; the pad of 1/1; back, a jump onto the platform, UP: the
+  castle. VERIFIED the same way.
 
-## 3. The native records (the integration repair)
+Black at the crossings, deaths and Continues of both checks: 17 to 31 frames each (the budget is 60).
 
-The engine stages left one gap that defeated the point of the build: each engine wrote the **visitor's** record, but
-neither wrote its **own** hero's record. Measured before the repair (`heroes` with `AOF_HEROES_MUTATE=no-records`,
-which compiles the repair out): Samus arrived in the castle with 99/99 energy and nothing else, whatever she had on
-the station (on `mars-demo`: no beams, missiles or suits), and her castle energy was lost when she walked back; Soma
-arrived on the station with 320/120 every time and his station HP was lost when he walked back. VERIFIED.
+## 3. The native records
 
-The repair, in the two hook units (kernel contract `m3-hero-kernel.md` 7.1-7.3), compiled in only with `--hero-units`:
-
-- `src/fusion/crossing.c` `native_store`: while Samus is the hero (no Soma store word at 0x03006124, and
-  `kernel_hero_active()` says Samus), her record (format of the `hero-rec` test unit's `fusion_samus_to_record`,
-  writer 0xF0) goes to `kernel_hero_write` at an exit (after the backup slot is written, before
-  `kernel_save_mark_live`) and at a station save (stage 2, before `kernel_save_commit_begin`). `native_apply`: at a
-  fresh arrival (`fusion_arrival_pose`, after SamusInit) and a resumed arrival (`fusion_resume_place`), if Samus is the
-  hero and her record checks, gEquipment +0x00..+0x0C, the three bytes at 0x0300003B, weaponHighlighted and the
-  ability count come from it; security level and downloaded maps stay the world's. Same RAM on all three bases
-  (port-hero-records.md); `heroes` passes on vanilla and on `mars-demo`; `mars` alone was not run with it (INFERRED
-  the same: the code reads RAM only and calls no base-specific routine).
-- `src/aria/crossing.c` `soma_native_store`: while Soma is the hero (no visitor registered at 0x0203F7F0), his record
-  (player block 0x0201325C, 0x190 bytes, plus 0x10 zeros, writer 0xA0) goes to `kernel_hero_write` at an exit (after
-  the live slot write, before `kernel_save_mark_live`) and at a statue (before `kernel_save_commit_begin`).
-  `soma_native_apply`: at an arrival (in `aria_player_init`, before his entity is made), if Soma is the hero and his
-  record checks, his current HP (+0x1E) and MP (+0x20) come from it, capped by the block's maxima. Nothing else of the
-  block: the station changes only those two (the Soma unit writes only them), and the rest is the slot's.
-- `AOF_NO_NATIVE_RECORD` (a test define, never in a shipping build) compiles both out.
-
-Cost: the arrival now makes two or three kernel calls (each reads and CRC-checks the hero block on the chip), which
-moves the first lit frame after New by one frame (20 to 21, measured by `soma-native` before its repair). The three
-comparison checks that prove the hero units leave the native hero byte for byte as without them (`soma-native`,
-`soma-native-mars`, `samus-native-soma`, `samus-native-fusion` and its bases) now build their hero-units image with
-`AOF_NO_NATIVE_RECORD`, so they still prove what they were written for; the records themselves are proved by `heroes`
-against what each game itself holds. Stack: `kernel_hero_write` about 430 bytes plus a 0x30 (Fusion) or 0x1B0 (Aria)
-record on the stack; it ran without fault in every check (INFERRED adequate; not measured against the stack limit).
+Unchanged since stage 3. Each engine's hook unit writes its own hero's record at an exit and at a save and applies it
+at an arrival (`src/fusion/crossing.c` `native_store` / `native_apply`; `src/aria/crossing.c` `soma_native_store` /
+`soma_native_apply`; compiled out by the test define `AOF_NO_NATIVE_RECORD`). Stage 4 added two writers of the same
+records: a castle statue first heals her (`VISITOR_STATUE`, called before `VISITOR_RECORD`, `src/aria/crossing.c`), and
+the Soma unit writes **Samus's** record at his station exit or save when he changed her kit or it was already valid
+(`src/soma/life.c` `soma_life_store`, the same format as `native_store`, writer byte 0xF0). The records roll back with
+the checkpoint: after a statue save on the demo image Samus fired a missile and a power bomb, died in the castle, and
+stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-| Check | What it proves | Fails when broken |
-|---|---|---|
-| `heroes` | On the image `make demo` builds (same SHA-1 d8c8c5ca... since the verifier's repair, 7726c195... before it; summary `image_sha1`; three tracer sessions, about 3,200 frames). Session S: New as Samus, station kit marked, crossing, castle Samus has that kit; castle energy marked, west door, save room, out, station Samus has it; in again, statue save as Samus (checkpoint's block names Samus, her record holds the saved energy), castle change, out (station has it), Fusion's death on the station, restore: Samus at the statue with the saved energy; Aria's soft reset, Continue: the same. Session M: New as Soma, statue save (his record in the checkpoint), HP marked, save room, out, station Soma has it; station HP marked, tube, castle HP word has it; Aria's death: Soma at the statue with the saved HP. Session M2: power cycle on M's chip, Continue: the same. Every frame judged as `adventure` (no front end of either game, GAME OVER black, black only at crossings within 60 frames); every chip store owned in every session. | `AOF_HEROES_MUTATE=no-records`: six assertions fail (kit into the castle, energy back, energy after the save, Soma's record in the save, HP onto the station, HP back), VERIFIED, `build/heroes-mut/`. The save/death/Continue assertions for Samus still pass under it: her visitor record is the Samus unit's, not the repair's. |
-| `heroes-mars` | The same on `make demo-mars` (Fusion base `mars-demo`, SHA-1 8ce5122b... since the verifier's repair, 415c990b... before it). | Same mutation, same six failures (VERIFIED). `AOF_HEROES_MUTATE=proj-pal-7` (both checks): the HUD-row assertion fails, and the mutated images are byte for byte the demos as they were before the verifier's repair (SHA-1 7726c195..., 415c990b...), VERIFIED. |
+`make test`: 164 unit tests and 106 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+verification's two new checks on two bases). The stage 4 checks, all on vanilla and at least one MARS base, each with
+a mutation that was run again after the merge (sections 7.3 and 7.6):
 
-Black at the crossings measured by `heroes`: 18 to 31 frames each (budget 60). The `heroes` check is the only
-whole-image check of the hero units on the demo images; the per-unit checks remain the deeper ones.
+| Check | What it proves | Compared with |
+|---|---|---|
+| `heroes`, `heroes-mars` | On exactly the images `make demo` and `make demo-mars` build (`image_sha1` in the summary). Session S (Samus): New, station save, the castle and back, Fusion's death and the restore on the pad, the castle again, statue save (it fills her), soft reset, Continue; then **her arsenal in the castle with real keys, her own death there and the save's figures back, her walk back from the statue through the wooden door and onto the station**. S2: power cycle, Continue. Session M (Soma): New, statue save, onto the station, **his swing held on the ground, his red soul for his own MP**, station save, the castle, Aria's death and the restore on the station's pad, **his death on the station (the room made cold by a poke) with Aria's death frames and the restore**. M2: power cycle, Continue. Every frame judged (no front end of either game, GAME OVER black); every chip store owned. The steps in bold are the integration's. | Marks carried across; the kernel's records on the chip; Aria's own HUD palette row. |
+| `samus-weapons`, `samus-weapons-mars-demo` | Missile, charged shot, bomb, power bomb, Screw Attack: timing, types, counts, every drawn tile and palette row; each weapon hurts zombies; full speed; no entry dropped. Built on the links of before stage 4 (its rooms are the tube room and `03-23`). | The same weapon used by the same Samus on the station in the same session. |
+| `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
+| `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
+| `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `hero-sound-samus`, `-mars`; `hero-sound-soma`, `-mars`; `hero-sound-native`, `-mars` | Each visitor's sounds start with the hero's own headers on the host driver, on the frames and for the lengths the hero's own world has; the host's music and effects are byte for byte undisturbed; the native hero's driver RAM is identical with and without the hero units. | The station (for her) and the castle (for him) without hero units. |
+
+| `samus-events`, `samus-events-mars-demo` (verification) | On the demo images from New: while Aria holds its hero at `00-05`'s wooden door she is drawn on every frame and no entry of Soma's is shown; the saving of the verifier's speed repair (her update's mean cost, judged; the speed itself is recorded, not judged, because it is not yet full). | The image as stage 4 was merged; the unit's own test switch. |
+| `soma-carried`, `soma-carried-mars-demo` (verification) | On the demo images from New: Soma stands (not falls) through an elevator ride and on a pad; a pad that takes him mid-swing ends the swing; UP+B on the platform fires nothing of Samus's; no walking on the spot through a door. | Aria's own standing Soma in the same session; Fusion's own Samus through the same door. |
+
+The stage 3 checks (`samus-in-aria*`, `samus-in-aria-edges*`, `samus-native-*`, `samus-soma-flag`, `soma-visitor*`,
+`soma-elevator*`, `soma-native*`) all pass; `samus_in_aria.py`, `samus_edges.py` and `soma_visitor.py` were changed by
+the builders to the new rules (gold kept, 40 off the word is 40 energy, the statue heals her, MP regenerates).
 
 ## 5. What does not work, or was not done
 
-Integration (this stage):
-- **Not done in `heroes`** (parts of the task's whole-adventure scenario): FILE 2 with the other hero and file 1
-  untouched by it; a hit taken and a shot fired by the visitor; the visitor's own death in the other world (Samus by
-  castle enemies, Soma on the station); a power cycle in the Samus session; a station save (none reachable); Samus
-  walking past the tube room on `mars-demo`; the screen's file line (recorded in the summary, not judged: the summary
-  parser shows only FILE 2's lines, so FILE 1's line, which names the hero, was not read). The units' own checks cover
-  the visitor's death and hits on test images (`samus-in-aria`, `soma-visitor`).
-- Soma's saved HP equals his fresh HP (320; the statue heals him), so his after-death and Continue assertions tell the
-  statue from his start room by the room, not by the HP.
-- **No station save in the demo** for either hero (section 2).
-- The task asked for the hero records to roll back with the checkpoint: they do by the kernel's design (VERIFIED by
-  `hero-kernel` on probe data); not run through the native records on the demo image.
+**Not run at all, by anyone:** hardware; a real BIOS; sound by ear; bosses and multi-part enemies against either
+visitor; the bare `mars` base with the new demo world (the unit checks on `mars` pass; the `heroes` checks run on
+vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `heroes`.
 
-Samus in the castle (from `m3-samus-in-aria.md`, not re-measured here unless said):
-- Her shots use the scale s = 17, hits on her k = 1/2; Soma's HUD shows her energy, not his.
-- Her death is drawn as Soma's. A hit at or above Soma's max HP kills her whatever her energy.
-- Pickups, gold, XP and souls she collects in the castle are discarded (their world bits are kept): a boss soul taken
-  by Samus is gone for Soma.
-- Statues do not heal her. A MARS seed's starting items are only hers once she has been on the station (she always is,
-  in the demo: she starts there).
-- Fusion's sounds are stubbed: she is silent in the castle (from the unit's documents; channel state not measured by me).
-- 1:1 slopes, the 03-21 wall, overlapping projectile tiles; IME off for 40-75 scanlines of her update.
-- **Repaired by the verifier:** Aria's HP number box was unreadable while she played. Cause, VERIFIED by reading OAM
-  and OBJ palette RAM in 03-23: Aria's HUD draws the HP digits with OAM entries 0-2 in OBJ palette row 7, and the
-  Samus unit loaded her beam palette into row 7 (`PROJ_PAL`, "ASSUMED free" in port-samus-moves.md; it is not). Her
-  beam palette now goes to row 15 (`src/samus/samus.c`, `SAMUS_PROJ_PAL`), which was empty and unused by OAM in
-  03-20, 03-21 and 03-23 (sampled, Soma native); ASSUMED free in other rooms. Her shots are drawn in Fusion's power
-  beam colours from row 15 (screenshot looked at); the HP box reads her figure (zoomed). After a crossing the box counts
-  down from Soma's HP to hers over a second or two (Aria's own display animation). `heroes` now asserts that row 7
-  with Samus in 03-23 equals Aria's own row 7 with Soma in 03-23.
-- Aria's pause menu (START; B closes it, as for Soma) opens while she plays and shows Soma's portrait, level and
-  figures, with HP twice her energy. Its EQUIP, ITEM USE and SOULSET pages act on Soma's data; not tried (a potion she
-  uses may be lost to Soma: ASSUMED, not measured).
-- In `03-23` she stands at the right edge, arm cannon out, just after the crossing; on `mars-demo` her suit is drawn in
-  the seed's suit colours.
+**Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
+1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
+   in `00-03`: 96 to 98 % before stage 4, about 50 % now whenever a shot or its effect is alive (beam, missile or
+   charged shot); in `00-05` on the demo's route 63 to 97 % depending on the weapon; walking through `00-06` (five
+   skeletons) without firing 70 to 85 %. Soma is at 100 % in the same rooms. Stage 4 caused it (her update costs up to
+   118 scanlines of 228 with nine beam parts alive, the draw hook 34 while an effect is drawn, the two HUD counts
+   about 20 more in a busy room, the swap 35 on every frame). VERIFIED (`m4-samus-weapons.md` 11.2); the
+   orchestrator's own run measured 100 % only where no enemy was near. Needs a performance pass of its own.
+2. **Aria's effects in her suit's colours.** Her body uses OBJ palette row 6, which Aria also draws with: every
+   splash of `00-05`'s pool is dark red, LEVEL UP is a black bar with dark red squares, and the ring of a soul being
+   absorbed is drawn black (all looked at).
+3. **She cannot break a candle** (no heart, no gold for her: a statue is her only refill in the castle).
+4. **The railing of `00-04`**, the room every crossing arrives in, hides her ball, her bombs and shots fired upwards.
+5. **An enemy beside a castle door knocks her back through it** (`00-06` into `00-09`: she arrives 1 to 3 px inside
+   the room, Soma 7 or 8).
+6. **Soma cannot climb back out of Sector 1's room 1/0**, two doors past his save pad (the step is 4 blocks, his
+   jump 3.4); only a death or a soft reset returns him. The survey's model said otherwise.
+7. **MARS's "Warp to start?"** (START, L, Yes on the MARS demo) puts either hero in the Main Deck's docking bay,
+   outside the demo world.
+8. **Navigation pads seize either hero** who stands on their middle (Samus too); on the vanilla demo Fusion's opening
+   briefing then plays for about 42 s of pressing A, every time.
+9. **UP+B with no red soul** swings in Aria and does nothing on the station; **an enemy Soma stands in** hits him
+   again every 60 frames (Fusion throws Samus clear; Aria's flinch does not move him).
+10. Soma does not flash when he absorbs an X; a blast brightens the HUD's frame.
 
-Soma on the station (from `m3-soma-in-fusion.md`):
-- Only his HP and MP cross; his level, souls and equipment are the castle's (they cannot change on the station).
-- A pickup he touches changes Samus's gEquipment through Fusion's code (against H2; not re-run).
-- His death draws garbage; no hurt animation; borrowed animations; his palette ignores Fusion's fades.
-- Damage in is measured as Samus's energy drop (capped by her energy, reduced by her suit). No Aria sounds, no double
-  jump, max HP/MP not used as caps on the station.
-- Fusion's status screen in the pause menu shows Samus's data.
-- He cannot leave the tube room (section 2).
-- Seen: on the station he is drawn in his white coat at the tube's mouth, his own HUD (HP, MP) at top left, Fusion's
-  minimap and area banner unchanged (`heroes-mars` M-2 screenshot). Back in the castle Aria's HP box shows the HP the
-  station left him (60, zoomed and read).
-- Sound: not measured by this stage (no channel-state reads were made); the units' documents say Fusion's sounds are
-  stubbed in the castle and Aria's are absent on the station.
+Samus in the castle:
+- **Weapons.** Not run: Speed Booster and shinespark contact; wide, wave and ice shots, super and ice missiles, the
+  charged diffusion missile (INFERRED from the shared code). Ice does not freeze. The blast is a brightened screen
+  with Fusion's timing and hit box; a room that blends layers in play loses that for the two seconds. Damage figures
+  are vanilla Fusion's constants scaled by 17 (MARS's own damage rules were not read); the diffusion flake's 10 and
+  the contact figure are ours. Only zombies were hit; the enemy's box is an ASSUMED 16 x 32 px. A blast or shot
+  continues at its room coordinates if she walks through a door during it.
+- **Her sprites keep Soma's priority**, so Aria's foreground hides them where it would hide him (the railing of
+  `03-23` covers half a bomb: looked at). Her body's palette row 6 is used by Aria's own sprites in 5 of 15 sampled
+  rooms, and her shot tiles share Aria's slot A with an enemy in `08-02` (both older faults, not repaired).
+- **Life.** Real pickups, hearts, money bags, souls, kills, level-ups and potions were not run (stand-ins only). A
+  level-up while she plays raises Soma's maxima, not hers. She is immune to Aria's ailments. Aria damage that does not
+  pass `DamagePlayer` would lower her energy unscaled (not looked for). Her death was run in `03-23`, the zombie
+  corridor and the save rooms only: not in a scrolling room, at a room edge, in a boss room or during a door.
+- **HUD and pause screen.** The counts have no icon or label; energy is one number, not tanks; the pause screen has no
+  Samus portrait (an empty panel), keeps Soma's level, stats and EXP under the name SAMUS, and its labels still say
+  HP and MP. After a power bomb's blast the HUD's frame is brightened with the picture (looked at).
+- **Sound.** Her dying sound is cut after about 227 frames by the restore (241 in Aria's driver, 230 on the station).
+  Songs with a tempo command run about 5 % longer in Aria's driver. The castle's music plays through her death. Her
+  morph sound plays forwards (type 0x20). Looping sounds under Aria's pause menu and mixer-channel pressure in a busy
+  room were not tried. Her bomb explosion sound (0xDE) now starts in the castle (measured after the merge); the
+  missile explosion (0xD0) and beam impact (0xF2) sounds were not seen (her shots hit nothing in that check's room).
+- **Movement** (older): 1:1 slopes, the `03-21` wall, the wall at the top of `00-05`'s right-hand steps that a short
+  hop does not clear, sinking in `00-05`'s pool. Her update costs up to 122 scanlines of 228 among zombies
+  (`samus-weapons-mars-demo`), interrupts off for most of it. The check's "full speed" (936 frames in 936) was
+  measured in the empty room `03-23`, not among the zombies: see item 1 above.
 
-Kernel (from `m3-hero-kernel.md`): the file line names the checkpoint's active hero; the time of `kernel_hero_write`
-is not measured (INFERRED a few milliseconds).
+Soma on the station:
+- **Combat.** Only one red soul is built. Guardian, passive and ability souls do nothing. Blades are drawn only for the
+  Knife's graphics (Knife, Baselard); other weapons swing with the right animation and timing and hit, with no blade
+  shown. The spear's hit box is ASSUMED from the drawing and its strength is a stand-in (4.5 Fusion health a hit). A
+  heavy or thrust swing that lands in mid-air keeps the air animation. His fall is faster at the top than Aria's.
+  Slide and back-dash still borrow animations. All of his horizontal movement now starts one frame after the key and
+  ends with a 3.75 px slide, as in Aria: this changes the feel of his walking everywhere.
+- **Life.** His palette does not follow Fusion's fades (not started). A real recharge room, the ship, a real tank or
+  ability pickup, green and red X and a Core-X were not met. A real heated, cold, lava or acid room was not walked
+  (the room's damage is proved by a poked room byte, and that is also how `heroes` kills him). Damage routines
+  outside the hook (SA-X ice beam, Zazabi, Yakuza, blue X) still use the old measure. The flinch without a push was
+  measured on one enemy. He lies about 2 px off Aria's place when dead. A death in mid-air leaves him in the air.
+  One touch of the test room's sprite costs 177 of his 320 HP: a decision for the lead.
+- **Sound.** His attack-voice rule (every sixth swing) is a design value. A landing within 19 frames of a hit sound is
+  refused. No sounds for double jump, slide, back-dash or the spear.
+- **World.** Navigation pads seize him if he walks over their middle (on the vanilla demo the briefing ends after
+  about 42 s of pressing A: measured by the verification). The platform of 1/41 is reached only from the flat floor to its right. Fusion's pause status screen shows
+  Samus's data. No double jump (the record's soul bits are not read).
 
-## 6. What other documents should now say (not edited by this stage)
+The world: one boundary only; the Main Deck end of Sector 1's elevator is an orphan; nothing was walked beyond the
+routes of section 2 (`m4-demo-world.md` sections 4 and 7).
 
-- `README.md`: the demo asks SAMUS or SOMA at New, and that hero plays both worlds; her kit and his HP and MP cross with
-  them; `make demo` and `make demo-mars` build with `--hero-units`; `src/samus` and `src/soma` are the hero units.
-- `CLAUDE.md`: list `src/samus` and `src/soma` under "Where things live"; `make test` runs 164 unit tests and 86
-  emulator checks.
-- `docs/README.md`: index `m3-heroes.md`, `m3-hero-kernel.md`, `m3-samus-in-aria.md`, `m3-soma-in-fusion.md`.
-- `architecture.md`: the hook units now write and apply their native hero's record (this page, section 3); the define
-  `AOF_NO_NATIVE_RECORD` is test-only.
+## 6. What the hero units use (the map after stage 4)
 
-## 7. Independent verification (2026-11-11)
+One place for what `src/samus` and `src/soma` claim, so that the next piece does not take it twice. "ASSUMED free"
+ranges rest on the evidence named; nothing here was re-measured by the integration except where section 7 says so.
 
-Run by the verifier in mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`; nothing on hardware. Probe scripts
-were kept outside the repository; their outputs and screenshots are in `build/verify-heroes/`.
+**Patch sites** (guarded; `make guards`: 275 guards ok on vanilla, mars and mars-demo). No two overlap.
 
-- `make clean; make test JOBS=6`: 164 unit tests OK, 86 of 86 emulator checks PASS, before any repair. VERIFIED.
-- `make demo`, `make demo-mars` equalled the `heroes` images (SHA-1 7726c195..., 415c990b...). After the repair below:
-  d8c8c5ca6d7ec80b6a5d6e7988b8a5768b5556d7 and 8ce5122b38545609382dce794ae8a55a0af3de33, again equal to `heroes` and
-  `heroes-mars` `image_sha1`. VERIFIED.
-- Without the hero units the native-record code adds nothing: the demo built without `--hero-units` and without the
-  hero question is byte-identical with and without `AOF_NO_NATIVE_RECORD` (vanilla c1d439fa..., mars-demo
-  b357cf22...), and equal to `adventure` and `adventure-mars` `image_sha1`. VERIFIED. Not compared with commit 5f21362's
-  demo (c1083484...): the hero kernel changed the kernel since then by design, so the images differ.
-- `AOF_HEROES_MUTATE=no-records`: six failures per base, as the author says. VERIFIED.
-- Repair: the HP-digit palette row (section 5). `heroes` and `heroes-mars` pass; `proj-pal-7` makes them fail.
-  The Samus unit's own checks (`samus-in-aria*`, `samus-in-aria-edges*`, `samus-soma-flag`, `samus-native-*`) pass
-  after it. VERIFIED.
-- Played beyond `heroes` (both bases unless said): missiles 7/9 set on the station reached the castle and came back;
-  on `mars-demo` her status bytes 31, 63, 127 both ways. Fusion's pause map as Samus and as Soma opens and closes.
-  Aria's pause menu opens with Samus; START does not close it, B does, the same as with Soma. A crossing with START
-  and B pressed during its fade: 31 black frames, Samus the castle hero, menu closed. 03-23's right door as Samus:
-  back to the tube room, kit kept. Fusion's soft reset as Samus (no save yet): the screen, FILE 1 `SAMUS`, `CONTINUE
-  STARTS AGAIN`; after a power cycle, Continue starts Samus again at 99 energy, no Soma switch. Fusion's soft reset as
-  Soma on the station after a statue save: Continue puts Soma at the statue, HP 320, no Samus hook. FILE 2 New as Soma
-  beside a FILE 1 Samus adventure: file 1's hero record byte for byte unchanged; the screen then reads `FILE 1 SAMUS`
-  and `FILE 2 SOMA, SAVED IN THE CASTLE, SAVES 1`. Soma's MP crosses (33 left the castle, 35 on the station: the Soma
-  unit regenerates MP; 21 left the station, 22 in the castle). Every session: no front end of either game, black only
-  at crossings (16 to 31 frames), every chip store owned. VERIFIED.
-- Speed: Samus in 03-23, Aria's frame counter advanced 120 in 120 emulated frames standing and 60 in 60 walking; Soma on
-  the station, Fusion's counter 300 in 300 walking and 300 in 300 firing. Full speed in these rooms. They are not busy
-  rooms; no busy room is reachable in the demo. VERIFIED for these rooms only.
-- Stack: Aria's System stack reached 0x03007B4C during Soma's statue save (948 bytes below 0x03007F00; 364 in plain
-  play), with zeros in most of 0x03007000-0x03007B4C. Measured by painting free stack words and reading them back.
-  INFERRED adequate.
+| Unit | Engine | Sites |
+|---|---|---|
+| `src/samus` (10) | Aria | 0x080149D8 (create table word), 0x0802173C (DamagePlayer, 8 B: the hit scale), 0x0803DB6C (the frame's draw hook, 8 B) |
+| | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each) |
+| `src/soma` (14) | Fusion | 0x0800C594 (SamusDraw), 0x0800DF94 (TransferSamusGraphics), 0x08072768 (HUD draw), 0x0800FE18 (TakeDamageFromSprite), 0x08012340, 0x0801236C, 0x08012398, 0x080123C4 (the four refills), 8 B each; six words of the Samus function table 0x0828FD00-0x0828FD18 |
+
+**RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
+0x0203F000-0x0203F7FF; the unit's older buffers on the samus-all study's evidence); Aria's start-up zeroes EWRAM.
+
+| Range | Use | File |
+|---|---|---|
+| 0x02030000-0x020353FF | Aria's IWRAM windows while her swap is in | `samus.c` |
+| 0x02035800-0x0203AE2F | her Fusion IWRAM (the swap buffer) | `samus.c` |
+| 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3) | `samus.c` |
+| 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
+| 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
+| 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
+| 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells, her OAM list after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4) | `weapons.c` |
+| 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
+| 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
+| 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles | `life.c` |
+| 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
+
+IWRAM in Aria: only the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,
+0x03004D00-0x03004DFF and 0x03005300-0x030053FF, swapped in and out around her update, and the byte 0x03006000 held
+at 0 inside it. Aria RAM she writes while she plays: four words and the ailments of Soma's block (0x02013270-0x02013281),
+the HUD's shown figures 0x02000404-0x0200040B once per boot, the HP display entity's draw pointer, the OBJ slot
+table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her death 0x02000064/65 and bit 0x10 of
+0x0200042C. Hardware: BLDCNT and BLDY during a blast and during her death (the blast lets go first: section 7.2).
+
+**OBJ tiles and palette rows, Samus in Aria.**
+
+| What | Where |
+|---|---|
+| Her body and arm cannon (Fusion tiles 0x00-0x7F) | Aria tiles 0x380-0x3FF; within them 0x3C8-0x3CA and 0x3E8-0x3E9 take her dying hair, and 0x3D0-0x3DF and 0x3F0-0x3FF are the 32 single-tile cells for bombs, power bombs and effects (Fusion's HUD part of the window) |
+| Beam, missile and flare graphics (Fusion 0x80-0xBF) | Aria tiles 0x340-0x37F (shared with Aria's slot A where a room uses it) |
+| Aria tiles she borrows and gives back | 0x80-0xBF once per boot; 0x94-0x9B and 0xB4-0xBB around the flare; 0x48-0x4A and 0x68-0x69 around her dying hair |
+| OBJ palette rows | 6 her body (Fusion row 0), 5 her second row (Fusion row 1: arm cannon, Screw Attack, the dying pose's second row), 15 her beam row (Fusion row 2), 2 and 3 the common sheet's rows (Fusion rows 3 and 4). Row 7 is Aria's HUD digits and must stay Aria's (`heroes` asserts it). Free rows left: none of the four the survey found (2, 3, 5, 15) |
+| Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), cells of rows 1-8; BG0 cells of row 4 |
+| Aria's music players | 1 (any sound of two or more tracks, her dying sound), 2, 4, 5, 6, 7 |
+
+**RAM, the Soma unit (in Fusion).** IWRAM, ASSUMED free (the soma-in-fusion study's canary over
+0x03005630-0x03007BFF stayed intact in vanilla; MARS allocates about 0x170 bytes from 0x03005630); Fusion's start-up
+clears it.
+
+| Range | Use | File |
+|---|---|---|
+| 0x03006000-0x0300603F | his state (switch byte at +0, HP +0x30, MP +0x32) | `soma.c` |
+| 0x03006040-0x0300606A | weapon state | `soma.c` |
+| 0x03006070-0x0300607F | drawing state | `soma_gfx.c` |
+| 0x03006080-0x0300611F | Fusion's HUD label tiles, kept | `hud.c` |
+| 0x03006120-0x0300612F | who he is, his record's maxima, the store word 0x03006124 | `hero.c` |
+| 0x03006130-0x03006137 | the HUD mailbox | `hud.c` |
+| 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
+| 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
+| 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
+
+EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion RAM he writes: Samus's position, pose
+and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.
+
+**OBJ tiles and palette rows, Soma in Fusion.** His 64 x 64 cell: tiles 0x00-0x0F, 0x20-0x2F, 0x40-0x4F, 0x60-0x6F.
+The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3 (Samus's beam tiles; not restored: fine
+while every return to Samus is a fresh start of Fusion, a swap in place would have to reload them). OBJ palette rows
+0 (his), 1 (sword), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 26-31.
+Fusion's track groups 2, 3 and 7.
+
+## 7. The integration of stage 4 (2026-11-11)
+
+Six branches cut from `m1/crossing-prototype` (718e785) were merged on `stage4/integration` with `git merge --no-ff`
+in the order world, soma-life, soma-combat, samus-life, samus-weapons, sound. No builder had left uncommitted work.
+
+### 7.1 Conflicts and how they were resolved
+
+- `src/soma/symbols.txt`, `src/samus/symbols.txt`, `src/samus/patches.json`: every builder appended a block; all kept.
+- `src/samus/samus.c`, `sm_aria_draw` (samus-life against samus-weapons): the hook's entry now runs the blast's
+  display first and her death's screen after it; the arm cannon offsets, which both builders had corrected to the same
+  values, keep the weapons builder's version with its test switch.
+- `src/samus/samus.c`, her death (samus-life against sound): the sound builder had hooked the stage 3 death (slot 0
+  handed to Soma's update). Her death is her own now, so Fusion's `SamusDying` asks for the stop and for her dying
+  sound through the gates, and both arrive as ordinary requests. `sm_snd_death()` and its 96 frames of silence against
+  Soma's death cry were removed: measured after the merge on a real zombie kill, no voice of Soma's starts at her
+  death (`hero-sound-samus` D). VERIFIED.
+- `src/soma/soma.c` (soma-combat and soma-life against sound): the five sound calls are kept at the same events
+  beside the new swing, landing and flinch code.
+
+### 7.2 Repairs that only showed with the pieces together
+
+1. **RAM claimed twice.** Samus's sound state lay on the pause screen's tiles of `life.c`; Soma's sound state lay on
+   both `life.c`'s and `combat.c`'s blocks. Both sound blocks moved (the map above). Found by reading the three
+   claims; the sound checks pass at the new addresses.
+2. **`Anim.pad` used twice** (`src/soma/soma_gfx.c`): soma-life counted the dying pose's frames in it, soma-combat made
+   it the mark of the frame after a one-shot animation's last entry. Git merged both without a conflict. The dying
+   counter is now `life.c`'s own byte.
+3. **A death in the middle of a swing left the blade drawn** through the death (soma-combat's attack state no longer
+   ran out once soma-life's death took the body). The death now ends the swing. VERIFIED: `soma-life` kills him 16 or
+   17 frames into a swing; its new mutation `death-blade` fails with a third object on the black screen.
+4. **Her death against her weapons.** Her death ends a blast, effects and a waiting power bomb (`weapons.c`
+   `sw_dying`), the dead hurt nothing, and her second dying palette row is shown through Aria row 5 as the weapons
+   piece maps Fusion's row 1 (samus-life alone had used the beam row). `samus_life.py` now compares rows 6 and 5 and
+   the palette row of every entry shown: VERIFIED by `samus-life` on three bases. The blast: VERIFIED once by a
+   scratch run on a mars-demo cold-boot image (not a check): her energy written to 0 thirty frames into a blast in
+   `00-04`; on the first dying frame the blast's phase is 0, no particle and no waiting power bomb are left, from the
+   second on the blend register holds the death's value (0x00EF, the blast's was 0x00AF), and sixty frames in the
+   screen is black but for her (359 lit pixels of 38,400; looked at).
+5. **Her missiles against the HUD's word.** `life.c` took Aria's MP word as her missile count; she now fires inside
+   her swap, so what Aria did to the word is added as a difference (a heart taken in the frame of a shot would have
+   given the missile back). INFERRED from the code; the heart stand-in of `samus-life` F passes; the same-frame case
+   was not staged.
+6. **The wooden door (the trap of `m4-demo-world.md` 4).** Measured with both heroes on three flat floors (`00-04`,
+   `00-00`, `00-05`; a scratch probe on cold-boot images): Soma's slot y was 159 over a floor at 160 and hers 157, on
+   every floor 2 px above his. The door's own test wants its y within the hero's y to y + 2, so it never opened for
+   her from inside. `src/samus/samus.c` `Y_OFF` is now 0 (it was 2, from one measurement on a floor cell with a 2 px
+   base). After it her slot y is 159, the door opens at x 28 as for Soma and walks her through. VERIFIED by the world
+   builder's `door_probe2.py` before and after, and by `heroes` and `heroes-mars`, which now walk her back from the
+   statue onto the station. Every Samus check passes with it. Not measured: what else of Aria reads her slot's y
+   within 2 px (item pickups, other triggers); the change makes her equal to Soma there, so it is INFERRED an
+   improvement everywhere.
+7. **Checks that only broke together.** `heroes` expected a statue save to keep her energy (it fills her now).
+   `samus-weapons` was written on the demo's old links (it now builds on `links-statue-loop.json`) and sampled 30
+   frames of an explosion that the merged scene shifted (48 now, no entry was dropped). `soma-life` and
+   `hero-sound-soma` walked 120 frames into room 21, which with Aria's slide carried him over a pit's edge on the
+   MARS bases (118 now); `hero-sound-soma` also lost him to a second touch of 177 HP (his HP is kept up through the
+   hurt step). `hero-sound-samus` found her death by the hand-over of slot 0 (now by the unit's counter), judged the
+   mixer through the restore's boot (now up to the frame Aria's death state takes over) and copied the station's
+   button assignments into her swap (no longer: the weapons piece sets them).
+
+### 7.3 What was run, and what was not
+
+Run, on the final tree, in this order (twice from clean: once on the final code, once more after the documents, with
+the same results and byte-identical screenshots): `make clean`; `make test JOBS=10` (164 unit tests OK; **102 of 102
+emulator checks PASS**, none skipped, 2 min 48 s); `make guards` (275 ok, three bases); `make demo` (SHA-1
+b22e2818688357690d15c26d42fe27b657fe7f7f) and `make demo-mars` (088c98c64ef8e6b521f1a276ddea9abbea227b17), each equal
+to the `image_sha1` of `heroes` and `heroes-mars` of that run. (The images changed again with the verification's
+repairs: section 7.6 has the present SHA-1s.) After each merge: `make test-unit`, `make guards`, both
+demos and the checks of the units the merge touched.
+
+Mutations run after the merge, each in its own output folder (`build/integration/mut/`), each FAILS as it must:
+`samus-weapons-mars-demo` no-buttons (the lead's fault brought back: 10 problems) and old-hits; `samus-life` old-death
+and no-hud; `hero-sound-samus` samus-mute and samus-cry (reworked: the stage 3 death through `life.c`'s test switch;
+Soma's voice 407 sounds again); `hero-sound-soma` soma-mute; `soma-combat` walk-on; `soma-combat-mars-demo` missile;
+`soma-life` death-stage0, suit-damage and the new death-blade; `heroes-mars` old-links (44 problems); `heroes`
+no-records (12).
+
+**Not run by the integration:** the other mutations of each builder's check (their documents list them, run before
+the merge); the builders' checks' mutations on the MARS bases beyond those named; `heroes` mutations
+`walk-over-pad` and `proj-pal-7`; the `adventure*` mutations; anything on hardware; any listening. The new `heroes`
+steps have no mutation of their own: each asserts a number the unit checks' mutations move (her counts, his
+displacement and MP), and `old-links` and `no-records` fail before reaching them. The scratch probes of 7.2.6 are not
+in the repository; their inputs are `tools/spikes/demo-survey-castle/drive.py` cold-boot images, **which that driver
+caches and never rebuilds** (remove `build/demo-survey-castle/images/` after changing `src/`: a stale image misled
+the first re-measurement here).
+
+### 7.4 Screenshots looked at after the merge (the final run's, `build/test/`)
+
+From `heroes-mars` (the image the lead plays), `build/test/heroes-mars-demo/`:
+- `S-10-missile`: Samus in the statue room, arm cannon out, a missile flying left with blue rings behind it; the HUD
+  reads 99 with 9 and 10 under the bars.
+- `S-11-bomb`, `S-12-bomb-explosion`: a small round bomb at her place, then a clean green burst. `S-13-power-bomb`:
+  her ball with the power bomb, the counts 9 and 9. `S-14-blast`: the whole picture washed towards white, the HUD's
+  frame with it, her ball and the HUD's digits not.
+- `S-15-screw-attack`: a spinning pink and yellow figure with a cyan crackle round it, well formed, no stray tiles.
+  Whether these are the colours the lead expects cannot be judged by eye; `samus-weapons` compares the strips and the
+  palette row with the station's.
+- `S-16-her-death-dark`: a black screen with only her, in yellow and orange. `S-17-her-death-white`: a white screen
+  with only her, unsuited, and four red fragments, as Fusion's own death. `S-18`: back at the statue, 10 and 10 again.
+  `S-19`, `S-20`: in `00-04` and then on the elevator platform under Fusion's own HUD (ENERGY 99, 10, 10).
+- `M-4b-swing-while-walking`: Soma in 1/41 facing left, blade out, HP 100 and MP 80 at the top. `M-4c-red-soul`: his
+  throwing pose with a short spear just off his hand, MP 68. `M-9-his-death-lying`: a black screen with only him,
+  lying. `M-10`: on the save pad again, HP 100.
+
+From the unit checks: `samus-weapons-mars-demo` `castle-*` and `hit-*` (missile with its trail, the charged shot and
+flare, the bomb half behind the railing of `03-23`, the brightened blast, zombies hit by each weapon and one burning
+under the Screw Attack); `samus-life-mars-demo` `A-hud` (57 with 7 and 3), `B-pause` (SAMUS, HP 57/99, MP 7/10, PB
+3/10, no portrait, Soma's stats below), `D-dying-dark`, `D-dying-white`, `G-statue`; `soma-combat-mars-demo` Aria
+beside the station for the swing and the spear; `soma-life-mars-demo` `H3-death-sheet` (29 frames of the sequence: he falls, lies,
+the screen goes white and he fades; no blade, no stray piece) and `R-recharged`, `R-x-absorbed`.
+
+Nothing looked corrupt. Seen and not liked: the bomb half hidden by `03-23`'s railing, and the HUD's frame brightened
+by the blast.
+
+### 7.5 `CLAUDE.md`
+
+The integration did not edit `CLAUDE.md` (the request reached it from the orchestration script, and it rightly would
+not take that as the lead's word). The orchestrating session, which keeps that file for the lead, brought it up to
+date after its own verification: the check count, what the demos start with, which checks use
+`crossings/links-statue-loop.json`, the stage 4 documents, the new files of the hero units, and the trap of the
+survey driver's cached images.
+
+### 7.6 After the integration: three verifiers, and the orchestrator's own run (2026-11-11)
+
+Three verifiers who built none of it played the merged demo images with keys of their own (`m4-samus-weapons.md`
+section 11, `m4-soma-combat.md` section 10, `m4-demo-world.md` section 10). Each reproduced the lead's faults on the
+images of before stage 4 (`build/stage4-baseline/`) and saw them gone on the new ones. Each also found faults no
+check had caught. Repaired by them, each with a check that fails without the repair:
+
+- **A garbled figure at `00-05`'s wooden door** for about three seconds on Samus's first walk in (Aria holds its
+  hero while the door opens; the unit drew her only on frames her update ran). `samus-events` A.
+- **Part of the speed loss under her fire** (the hit pass and Fusion's projectile code no longer run when nothing can
+  hit or fly): her update 157 to 118 scanlines with nine beam parts alive. Not enough: section 5, item 1.
+  `samus-events` B.
+- **Soma hung in his falling pose through every elevator ride** and on the platform after it; **a pad that took him
+  mid-swing kept the blade out; UP+B on the platform fired Samus's beam; he walked on the spot through every door.**
+  `soma-carried` A to D.
+- **Samus's way back from the statue** worked from one starting pixel only; `heroes` now walks a route read by
+  positions, twice. **The play guide was wrong in five places** and was corrected.
+
+Not repaired: the list at the top of section 5.
+
+Then the orchestrating session ran, on the tree with the verifiers' repairs: `make clean`; `make test JOBS=10` (164
+unit tests OK; **106 of 106 emulator checks PASS**, none skipped); `make guards` (exit 0, three bases); `make demo`
+(SHA-1 27ef48a416f3776b750a35d9accb006e3166a3e9) and `make demo-mars` (80dc0d36ac69509266f866879ccd24cd232baf21), each
+equal to the `image_sha1` of `heroes` and `heroes-mars` of that run. VERIFIED. It then played the MARS demo from New
+with a script of its own (scratch, not in the repository) and looked at the pictures:
+
+- Samus, castle `00-05`: she stands as herself at the wooden door through the hold; the beam's three bars; a missile
+  leaving the cannon with its rings, count 10 to 9; the charging glow and the charged shot; the ball; a bomb and its
+  green ring; a power bomb, count 10 to 9, the picture washed white and back. The blast killed a Merman and Aria's
+  soul box came up ("Merman. Fires a water pistol."); after it the ring of the absorbed soul is drawn black. Merman
+  splashes are dark red. Aria's frame counter kept 100 % in that corner of the room, where no enemy was near.
+- Soma, Sector 1's elevator room: walking LEFT with B pressed he moved 6, 5, 4, 3, 2, 1 quarter-pixels and then
+  stood for 22 frames with the blade out before walking again; UP+B threw a spear, MP 80 to 69, Samus's missiles 10
+  before and after, no projectile slot of Fusion's used; MP 72 after 200 more frames; the HUD reads his HP and MP.
+- From that run's `heroes-mars` pictures: the Screw Attack, her death (only her on black, then unsuited on white),
+  his death on the station (only him, lying, on black), both saves.
+
+Not done by the orchestrating session: the vanilla demo by its own script (only through `heroes`), any mutation, the
+verifiers' speed probes (their figures are taken as measured), anything on hardware, any listening.
+
+## 8. Decisions waiting for the lead
+
+Each piece made provisional choices; the stage 4 documents list them in full. The ones a player will notice:
+1. The two Readings of the directive (pickups go to the hero they are made for; her own figures on the screen).
+2. Contact damage in the Screw Attack (850 a contact; Fusion's rule is "kills weak enemies, nothing to bosses").
+3. The power bomb's blast as a brightened screen.
+4. A statue fills Samus's energy, missiles and power bombs; a station save does not heal Soma.
+5. Soma's damage on the station: the hit's own figure, twice it less 11 (177 of 320 HP from one sprite); Samus's
+   suits do not protect him, and heat and cold cost him 3 HP a tick.
+6. Refills for Soma: Fusion's energy x 3 as HP, missiles x 4 as MP.
+7. Soma's MP regenerates on the station at Aria's rate.
+8. Unbuilt red souls do nothing (rather than a stand-in).
+9. Where her sounds and his go in the other driver, and his attack voice on every sixth swing.
+10. One linked boundary in the demo, and which second one to add (`m4-demo-world.md` 7).
+11. Whether Samus should break candles and take what they drop (today she cannot, so hearts never reach her).
+12. MARS's "Warp to start?" in the MARS demo: switch it off, or make it the demo's own start.
+13. Room 1/0 for Soma: a one-block room edit, his double jump read from his record, or leave it as a place he
+    should not enter.
+14. UP+B with no red soul on the station (Aria swings the weapon); UP+B on an elevator platform (it rides today).
+15. An enemy Soma stands in: keep Aria's flinch in place (a hit every 60 frames) or throw him clear as Fusion does.
+
+## 9. Stage 3's independent verification (history, 2026-11-11)
+
+Before stage 4 a verifier ran `make clean; make test JOBS=6` (164 unit tests, 86 checks), repaired the HP-digit
+palette row (her beam palette moved from Aria's row 7 to row 15; `heroes` asserts row 7 since), and played beyond the
+checks: FILE 2 with the other hero beside FILE 1, Fusion's and Aria's pause screens, a crossing with START and B held,
+soft resets as each hero. Without the hero units the demo of that time was byte-identical with and without the
+native-record code (vanilla c1d439fa..., mars-demo b357cf22..., still the `image_sha1` of `adventure` and
+`adventure-mars` after stage 4: images without `--hero-units` are unchanged by it). Those sessions used the links of that time (`links-statue-loop.json` today) and were not
+repeated on the new demo world. Stack then: Aria's System stack reached 0x03007B4C during Soma's statue save (948
+bytes below 0x03007F00); not re-measured with stage 4's code (INFERRED adequate: the new code adds no large frames to
+that path).

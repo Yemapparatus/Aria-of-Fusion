@@ -74,17 +74,18 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 164 unit tests, rebuild, then 86 emulator checks (~2.5 min with JOBS=10; EMU_SLOTS must be >= JOBS)
+make test           # 164 unit tests, rebuild, then 106 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
-make demo           # build/demo/aria-of-fusion-demo.gba: the new/continue screen, then Sector 1's west tube room
+make demo           # build/demo/aria-of-fusion-demo.gba: the new/continue screen, then the chosen hero's start
+                    # (Samus rides into Sector 1's elevator room 1/41, Soma stands in the castle's first room 00-00)
 make demo-mars      # the same on MARS's base patch plus the demo seed (base mars-demo); BASE=mars is the bare patch
 make guards         # every patch site's SHA-1 guard against the ROMs
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
 python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
 python3 tools/test_emu.py crossing-progress   # the lead's example end to end, with progress kept (~25 s)
-python3 tools/test_emu.py adventure           # the demo image: screen, new, statue save, death, reset, continue
+python3 tools/test_emu.py adventure           # front end and checkpoint on the links of before stage 4: screen, new, statue save, death, reset, continue
 python3 tools/test_emu.py world-tour          # six crossings in a bridged world (crossings/links-world.json)
-python3 tools/test_emu.py heroes heroes-mars  # the demos: New as each hero, both worlds, saves, deaths, Continue
+python3 tools/test_emu.py heroes heroes-mars  # the demos walked from New by each hero: both worlds and back, saves, deaths, her weapons, his fighting (~30 s)
 python3 tools/world_links.py check            # a links file against the world rules; also gen --seed N, graph, ends
 make combined SAVE_LAYER=0 OUT=build/x # an image without the save layer, for frame-exact comparison with vanilla
 ```
@@ -125,7 +126,10 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   `docs/design/m1-front-end.md` for the contract before touching any of it.
 - Images come in three boot kinds: the new/continue screen (the default image and both demos), a built-in cold-boot
   arrival (most checks; it bypasses the screen), and the old SELECT selector (`SELECTOR=1`; what check images
-  default to). `make demo` uses `crossings/links-demo.json`; every other image uses `crossings/links.json`.
+  default to). `make demo` uses `crossings/links-demo.json` and its own starts (`layout.json` `front_end`
+  `demo_start_arrival_samus`, `demo_start_arrival_soma`); `adventure*`, `mars-open` and `samus-weapons*` use
+  `crossings/links-statue-loop.json` (the demo's links of before stage 4); every other image uses
+  `crossings/links.json`.
 - **Drive anything that passes through the kernel screen, a death or a Continue with the tracer
   (`tools/sram_trace.py`), not the plain runner.** The kernel runs its screen and its chip-read loop from work RAM,
   and the plain runner's watchdog reports code running there as a crash and stops.
@@ -162,6 +166,12 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   prototypes the hero units grew from live here (`samus-all`, `soma-all`); their scripts are under
   `tools/spikes/<name>/`.
 - `docs/design/m2-*.md` (boundaries) and `docs/design/port-*.md` (the hero ports): indexed in `docs/README.md`.
+- `docs/design/m4-*.md`: stage 4 (the demo world both heroes can roam, the heroes' repairs after the lead played,
+  their sounds), indexed in `docs/README.md`. `docs/design/m3-heroes.md` is the page to start from: section 5 is
+  what does not work, section 6 the map of what the hero units already use. **Before taking RAM, a patch site, OBJ
+  tiles or a palette row for a hero unit, read that map and add to it** (stage 4 found two RAM ranges claimed twice).
+- `tools/spikes/demo-survey-castle/drive.py` keeps the images it builds and never rebuilds them: remove
+  `build/demo-survey-castle/images/` after changing `src/` before trusting its probes.
 - `seeds/`: seed descriptions for the Fusion side (today only the demo's).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
   (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`), the research behind it

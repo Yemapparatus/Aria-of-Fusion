@@ -51,3 +51,26 @@ sa_TransferSamusGraphics_lit    0x0800E0D4  data   fusion   # the literal word i
 sa_gSamusPalette                0x03004D28  data   fusion   # u16[48], copied to OBJ palette rows by TransferSamusGraphics(TRUE) and on room loads
 sa_gSamusPaletteLength          0x03004D88  data   fusion   # u16, bytes
 sa_gBackgroundsData             0x03000084  data   fusion   # struct BackgroundsData; +0x1E clipdataHeight (blocks)
+# ---- soma-life (docs/design/m4-soma-life.md, life.c, life_orig.s): one block ----
+sa_gSamusAnimationInfo          0x030012D8  data   fusion   # struct SamusAnimationInfo; +0 loadingSave (the dying sequence's stage), +2 currentPaletteRow
+sa_gPermanentUpgrades           0x0300003B  data   fusion   # 3 bytes: gNumberOfCollectedTanks in vanilla, PermanentUpgrades on MARS (port-hero-records.md)
+sa_gAbilityCount                0x0300001B  data   fusion   # u8
+sa_gWeaponHighlighted           0x0300124C  data   fusion   # u8 (gSamusData.weaponHighlighted)
+sa_TakeDamageFromSprite_resume  0x0800FE20  thumb  fusion   # SpriteUtilTakeDamageFromSprite (0x0800FE18) after the displaced 8 bytes
+sa_RefillEnergy_resume          0x08012348  thumb  fusion   # SpriteUtilRefillEnergy (0x08012340) after the displaced 8 bytes
+sa_RefillMissiles_resume        0x08012374  thumb  fusion   # SpriteUtilRefillMissiles (0x0801236C) after the displaced 8 bytes
+sa_RefillPowerBombs_resume      0x080123A0  thumb  fusion   # SpriteUtilRefillPowerBombs (0x08012398) after the displaced 8 bytes
+sa_RefillSamus_resume           0x080123CC  thumb  fusion   # SpriteUtilRefillSamus (0x080123C4) after the displaced 8 bytes
+# stage 4, soma-combat (docs/design/m4-soma-combat.md): one block.
+sa_aria_red_souls               0x080E1598  data   aria     # Aria red soul records, 0x38 x 16 B (DSVEdit "Red Souls"): +6 u16 mana cost, +8 u8 max at once, +0xA u16 DMG multiplier
+sa_aria_wskel_sheet             0x081CC0C8  data   aria     # Winged Skeleton soul's 16 x 4 tile sheet (after its 4-byte header); the spear is the 32 x 32 cell at column 12 (found by matching Aria's VRAM, tools/spikes/soma-combat/spear.py)
+sa_aria_wskel_palette           0x0820B048  data   aria     # its 16 colours (OBJ row 2 in Aria while the spear flies; same script)
+
+# stage 4, independent verification (docs/design/m4-soma-combat.md, section 10): one line.
+sa_gSubGameMode1                0x03000BE0  data   fusion   # s16: 2 = in play; a door transition runs through 3, 0 and 1 (mf in_game.c). Fusion draws Samus on one frame while it is not 2; soma_gfx.c does the same for him
+
+# m4 sound (src/soma/sound.c, docs/design/m4-sound.md): Aria's song table and Fusion's driver. InitTrack's bytes are the
+# same on vanilla and mars (python3 tools/patchspec.py guard fusion 0x080045A8 0xBC --base B: one hash).
+sa_a_gSongTable                0x0827CD38  data   aria     # cvaos gSongTable, 495 x 8 B: header, u16 music player, u16
+sa_f_sMusicTrackDataRom        0x080A8CDC  data   fusion   # mf sMusicTrackDataRom, 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 flag
+sa_f_InitTrack                 0x080045A8  thumb  fusion   # mf InitTrack(track, header)

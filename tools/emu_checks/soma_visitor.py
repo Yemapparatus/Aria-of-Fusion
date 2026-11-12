@@ -248,7 +248,11 @@ def soma_visitor(check="soma-visitor", base=None):
         want(d and d["committed"][0] and d["shared_committed"][0], "D: no checkpoint with a block: %r", d)
         want(cb and cb["active"] == SOMA and cb["valid"]["soma"] and not cb["valid"]["samus"],
              "D: committed block %r", steps["D"])
-        want(crec and int.from_bytes(crec[0x2E:0x30], "little") == 111 and int.from_bytes(crec[0x30:0x32], "little") == 45
+        # stage 4 (m4-soma-combat.md): his MP comes back on the station as in Aria (1 every 64 frames), so the MP
+        # saved is what he had by then: at least the record's 45, at most what he has now.
+        d_mp = crec and int.from_bytes(crec[0x30:0x32], "little")
+        steps["D"]["mp"] = d_mp
+        want(crec and int.from_bytes(crec[0x2E:0x30], "little") == 111 and 45 <= d_mp <= steps["D"]["sh"]["mp"] <= 57
              and not payload_diff(crec, rec0) and crec[4:6] == crc16(crec[0x10:]).to_bytes(2, "little"),
              "D: the committed Soma record is not the visitor as saved")
         want(e0 in cslot, "D: Fusion's committed slot does not hold Samus's gEquipment as she had it")
@@ -293,7 +297,8 @@ def soma_visitor(check="soma-visitor", base=None):
         want(steps["E"]["later"]["hud_box"] == 1, "E: Soma's HUD is not back after the Continue and a step: %r",
              steps["E"]["later"])
         want(8 in modes, "E: Fusion's death state (game mode 8) never came: %r", sorted(modes))
-        want(s["on"] == 1 and (s["hp"], s["mp"]) == (111, 45), "E: after the death %r", s)
+        want(s["on"] == 1 and (s["hp"], s["mp"]) == (111, d_mp), "E: after the death %r (the checkpoint's MP is %r)",
+             s, d_mp)
         want(bytes(t.mem(G_EQUIPMENT, 16)) == e0, "E: Samus's gEquipment after the restore differs from the save's")
 
         # F. the real exit as Soma
@@ -316,7 +321,7 @@ def soma_visitor(check="soma-visitor", base=None):
         want(aid2 is not None and aid2 & 0x8000, "F: LEFT into the tube made no crossing into Aria (%r)", aid2)
         want(lb and lb["active"] == SOMA and lb["valid"]["soma"] and not lb["valid"]["samus"], "F: live block %r",
              steps["F"])
-        want(lrec and (steps["F"]["hp"], steps["F"]["mp"]) == (88, 33) and not payload_diff(lrec, rec0)
+        want(lrec and steps["F"]["hp"] == 88 and 33 <= steps["F"]["mp"] <= 35 and not payload_diff(lrec, rec0)
              and lrec[4:6] == crc16(lrec[0x10:]).to_bytes(2, "little"), "F: the live Soma record is not as he left")
         want(e0 in lslot, "F: Fusion's live slot does not hold Samus's gEquipment unchanged")
         want(wait_aria(), "F: the castle never reached play")
@@ -329,7 +334,7 @@ def soma_visitor(check="soma-visitor", base=None):
         got = bytes(t.mem(HBUF, 0x1B0))
         steps["G"] = {"entry": aid, "switch_first_frame": on_first, "sh": s, "room": t.read(F.F_ROOM, 8)}
         t.shot(os.path.join(out, "G-other-end.png"))
-        want(aid == OTHER_END and on_first == 1 and (s["hp"], s["mp"]) == (88, 33), "G: %r", steps["G"])
+        want(aid == OTHER_END and on_first == 1 and (s["hp"], s["mp"]) == (88, steps["F"]["mp"]), "G: %r", steps["G"])
         want(lrec is not None and got == lrec, "G: the record read differs from the live block's")
         want(bytes(t.mem(G_EQUIPMENT, 16)) == e0, "G: Samus's gEquipment differs from B's")
 

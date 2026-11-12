@@ -41,6 +41,7 @@ extern const u16 sa_aria_sword_palette[];
 extern volatile u16 sa_gSamusPalette[48];
 extern volatile u16 sa_gSamusPaletteLength;
 extern volatile u8 sa_gFrameCounter8Bit;
+extern volatile s16 sa_gSubGameMode1;
 extern void sa_SamusDraw_orig(void);
 extern void sa_TransferSamusGraphics_orig(int update_palette);
 extern void sa_SamusUpdateGraphics(void);
@@ -54,6 +55,8 @@ extern void sa_SamusUpdateGraphics(void);
 #define S_VY (*(volatile s32 *)(SOMA + 0x10))
 #define S_ATTACK (SOMA[0x1A])    /* soma-all: = weapon swing clock W.t, counting UP from 1, 0 idle */
 #define S_MOVE (SOMA[0x23])      /* 0 normal, 1 crouch, 2 slide, 3 back-dash */
+#define S_INIT (SOMA[1])         /* his own state was seeded from gSamusData (soma.c) */
+#define S_RIDE (SOMA[0x26])      /* Samus's code carries his body (an elevator, a pad, the facing pose) */
 #define W_CLS (*(volatile u8 *)0x03006041)
 #define S_CROUCH (S_MOVE == 1 || S_MOVE == 2)
 
@@ -82,7 +85,8 @@ struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon
 #define PAL_OBJ ((volatile u16 *)0x05000200)
 
 enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_SWING = 4, AN_SWING_END = 5, AN_CROUCH_DOWN = 9, AN_STAND_UP = 10,
-       AN_RISE = 12, AN_FALL = 13, AN_HURT = 14, AN_TURN = 24, AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50 };
+       AN_RISE = 12, AN_FALL = 13, AN_HURT = 14, AN_TURN = 24, AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50,
+       AN_DEATH = 51 };     /* soma-life: Aria's own death animation, measured (tools/spikes/soma-life/aria_measure.py) */
 
 static const u8 *anim_ptr(unsigned n)
 {
@@ -92,7 +96,16 @@ static const u8 *anim_ptr(unsigned n)
 }
 
 static unsigned anim_count(unsigned n) { const u8 *a = anim_ptr(n); return a[0] | a[1] << 8; }
-static unsigned anim_done(void) { return A.entry >= anim_count(A.anim); }
+/* stage 4: a one-shot animation is over one frame after its last entry ran out (A.pad, set by step): measured in Aria
+ * for the swing recoveries (5, 7, 72), the turn (24), crouching down (9), standing up (10) and the landing (13), each
+ * shown one frame longer than its durations sum to. The walk start (26) and the take-off are not: Aria leaves them on
+ * the frame their entries run out. */
+static unsigned anim_done(void)
+{
+    if (A.entry < anim_count(A.anim))
+        return 0;
+    return A.anim == 26 || A.anim == 50 || A.pad;
+}
 
 static void play(unsigned n)
 {
@@ -101,6 +114,31 @@ static void play(unsigned n)
     A.anim = n;
     A.entry = 0;
     A.timer = 0;
+    A.pad = 0;
+}
+
+/* stage 4 (combat.c struct Cmb at 0x03006200, docs/design/m4-soma-combat.md): the attack state. */
+#define CMB ((volatile u8 *)0x03006200)
+#define C_KIND (CMB[0])     /* 0 none; swing 1 ground, 2 air, 3 crouched; throw 4 ground, 5 air */
+#define C_ANIM (CMB[1])     /* Aria's animation for it */
+#define C_END (CMB[2])      /* the animation of the frame after it: 0xFF keep the last frame, 0xFE none */
+#define C_N (CMB[3])        /* its length in frames */
+#define C_T (CMB[4])        /* 1 on the press frame ... N, N + 1 the frame after, 0 idle */
+#define C_GFX (CMB[0x0B])   /* the weapon's graphics index in Aria's weapon record */
+extern unsigned sc_draw(unsigned slot, unsigned prio);
+extern void sc_transfer(void);
+extern unsigned sc_spear_active(void);
+extern const u16 sa_aria_wskel_palette[];
+#define AN_JUMP_MOVING 11   /* rising with a direction held */
+#define AN_REC_STAND 5      /* recovery after a standing swing (sword and heavy classes) */
+#define AN_REC_CROUCH 7     /* recovery after a crouched swing */
+#define AN_REC_THRUST 72    /* recovery after a standing thrust */
+
+/* A recovery animation still playing (it runs one frame longer than its entries: 22 frames measured in Aria for
+ * animation 5, whose durations sum to 21; 19 for animation 7, 18; see anim_done). */
+static int recovering(unsigned a)
+{
+    return (a == AN_REC_STAND || a == AN_REC_CROUCH || a == AN_REC_THRUST) && !anim_done();
 }
 
 /* Choose the animation from Soma's own state. One-shot animations (start, stop, turn, take-off, swing, crouch down,
@@ -109,38 +147,71 @@ static void play(unsigned n)
 
 static void choose(void)
 {
-    unsigned dir = DIR & 0x30, moving = S_VX != 0 && !S_KNOCK, a = A.anim;
+    /* stage 4: "moving" is walking speed or more (1.5 px/frame = 1536 in soma.c's units): the slide to rest after the
+     * direction is let go shows the stop animation from its first frame, as in Aria. */
+    unsigned dir = DIR & 0x30, moving = (S_VX >= 1536 || S_VX <= -1536) && !S_KNOCK, a = A.anim;
     int oneshot_running = (a == AN_START || a == AN_STOP || a == AN_TURN || a == AN_TAKEOFF || a == AN_SWING
                            || a == AN_SWING_END || a == AN_CROUCH_DOWN || a == AN_STAND_UP) && !anim_done();
     if (S_FORCE) {
         play(S_FORCE - 1u);
     } else if (POSE == SPOSE_DYING) {
-        play(AN_STAND);                      /* dying: standing while Fusion's sequence runs (the falling frames
-                                              * show a stray piece at his feet in this layout; see port-soma-all.md) */
+#ifdef SOMA_MUT_DEATH_STAND                  /* soma-life check, deliberate breakage: the old standing death */
+        play(AN_STAND);
+#else
+        play(AN_DEATH);                      /* soma-life: Aria's own death frames (knocked off his feet, then lying),
+                                              * played once and held on the last. The stray piece that kept the old
+                                              * code on the standing frame was Samus's hair (life.c
+                                              * soma_life_death_begin), not part of these frames. */
+#endif
+#ifndef SOMA_MUT_RIDE_DRAW                   /* the soma-carried check's deliberate breakage: the old drawing */
+    } else if (S_RIDE || !S_INIT) {
+        /* Independent verification of stage 4: while Samus's code carries his body he stands. soma_update does not
+         * run then, so his own state is whatever the hand-over left: zero after an arrival or a Continue (which read as
+         * "in the air": he hung in the falling pose through the whole elevator ride into Sector 1 and on the platform
+         * until a direction was pressed, and on the save pad after a Continue), or a walk or a swing frozen at the
+         * frame a pad took him (he walked on the spot, or held the blade out, through a navigation briefing). */
+        play(AN_STAND);
+#endif
     } else if (S_KNOCK || (a == AN_HURT && !anim_done())) {
         play(AN_HURT);                       /* soma-fix: Aria's own hurt animation (14, measured: tools/spikes/
                                               * soma-all/aria_hurt.py), played to its end (27 frames in Aria) */
     } else if (S_MOVE == 3) {
         play(AN_STOP);                       /* back-dash: nearest animation (walk stop) */
-    } else if (S_ATTACK) {
-        play(AN_SWING);
-    } else if (a == AN_SWING && anim_done()) {
-        play(AN_SWING_END);
+    } else if (C_T && C_T <= C_N) {
+        play(C_ANIM);                        /* stage 4: the attack state shows Aria's animation for the weapon's class
+                                              * and his stance, or the throw's, for exactly its own length */
+    } else if (C_T && C_END != 0xFE) {
+        if (C_END != 0xFF)
+            play(C_END);                     /* the frame after: the recovery animation starts (0xFF: the throw's last
+                                              * frame stays) */
     } else if (!S_GROUNDED) {
+        /* stage 4, as measured in Aria (the unit's older names are off by one): rising plays 50 from a stand and 11
+         * with a direction held; from the top on 12 plays; 13 is the landing, on the ground (below). */
         if (A.wasGrounded && S_VY < 0)
+            play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);
+        else if (S_VY >= 0)
+            play(AN_RISE);
+        else if (a != AN_TAKEOFF && a != AN_JUMP_MOVING)
             play(AN_TAKEOFF);
-        else if (!(a == AN_TAKEOFF && !anim_done()))
-            play(S_VY < 0 ? AN_RISE : AN_FALL);
     } else if (S_CROUCH) {
-        if (a != AN_CROUCH && a != AN_CROUCH_DOWN)
+        if (a == AN_REC_CROUCH) {
+            if (!recovering(a))
+                play(AN_CROUCH);             /* stage 4: after a crouched swing's recovery he is simply crouched */
+        } else if (a != AN_CROUCH && a != AN_CROUCH_DOWN)
             play(AN_CROUCH_DOWN);
         else if (a == AN_CROUCH_DOWN && anim_done())
             play(AN_CROUCH);
-    } else if (a == AN_CROUCH || a == AN_CROUCH_DOWN) {
+    } else if (a == AN_CROUCH || a == AN_CROUCH_DOWN || a == AN_REC_CROUCH) {
         play(AN_STAND_UP);
+    } else if (!A.wasGrounded && !moving && a != AN_FALL) {
+        play(AN_FALL);                       /* stage 4: Aria's landing animation (13) when he lands standing */
+    } else if (a == AN_FALL && !anim_done() && !moving) {
+        /* the landing plays out */
     } else if (moving && dir != A.lastDir && A.lastDir) {
         play(AN_TURN);
-    } else if (oneshot_running && a != AN_TAKEOFF && a != AN_SWING) {
+    } else if (!moving && recovering(a)) {
+        /* stage 4: a swing's recovery plays out while he stands; a walk or a turn replaces it at once, as in Aria */
+    } else if (oneshot_running && a != AN_TAKEOFF && a != AN_SWING && a != AN_SWING_END) {
         /* let it finish */
     } else if (moving) {
         if (a == AN_TURN || a == AN_WALK)
@@ -156,6 +227,10 @@ static void choose(void)
             play(AN_STAND);
     }
     A.wasGrounded = S_GROUNDED;
+#ifndef SOMA_MUT_RIDE_DRAW
+    if ((S_RIDE || !S_INIT) && POSE != SPOSE_DYING)
+        A.wasGrounded = 1;                   /* carried, he stood: no landing animation when he moves himself again */
+#endif
     A.lastDir = dir;
 }
 
@@ -165,8 +240,10 @@ static void step(void)
     unsigned n = p[0] | p[1] << 8, e;
     if (n == 0)
         return;
-    if (A.entry >= n)
+    if (A.entry >= n) {
         A.entry = (A.anim == AN_STAND || A.anim == AN_WALK || A.anim == AN_CROUCH) ? 0 : n;
+        A.pad = 1;              /* stage 4: the frame after a one-shot's entries ran out (anim_done) */
+    }
     e = A.entry < n ? A.entry : n - 1;
     A.frame = p[4 + 4 * e];
     if (A.entry < n && ++A.timer >= p[4 + 4 * e + 1]) {
@@ -232,6 +309,7 @@ void sa_hero_transfer(int update_palette)
         }
         A.sheet = 1;
     }
+    sc_transfer();              /* stage 4: the thrown soul's tiles, while one is out */
     if (update_palette || SA_MUTATE == 1) {
         unsigned len = sa_gSamusPaletteLength / 2;
         if (len > 48)
@@ -258,6 +336,12 @@ static u16 blend(u16 c, u16 to, unsigned k)
  * the invincibility flash on frames where (gFrameCounter8Bit & 3) <= 1, a frozen tint, and the dying fade to white
  * over the counter's 60 frames. Row 1 holds the sword's palette. Colours of the effects are ours (ASSUMED look). */
 extern void soma_resolve(void);
+/* soma-life (life.c): the dying sequence's stage and palette row (gSamusAnimationInfo +0, +2), the hazard flash. */
+extern volatile u8 sa_gSamusAnimationInfo[];
+#define LIFE_STAGE (sa_gSamusAnimationInfo[0])
+#define LIFE_PALROW (sa_gSamusAnimationInfo[2])
+#define LIFE_HAZFLASH (*(volatile u8 *)0x0300618F)
+#define LIFE_DIE_T (*(volatile u8 *)0x030061A9)    /* struct Life +0x29: frames of the dying pose drawn */
 
 void soma_update_graphics(void)
 {
@@ -268,9 +352,15 @@ void soma_update_graphics(void)
     if (!S_ON)
         return;
     if (pose == SPOSE_DYING) {
-        k = COUNTER >= 60 ? 32 : (COUNTER * 32) / 60;
-        if (!COUNTER && INVINC && (sa_gFrameCounter8Bit & 3) <= 1)
-            k = 20;
+        /* soma-life: his own colours while he falls and lies (Fusion's screen is black, then white); the fade to
+         * white only in the sequence's last stage, where Fusion's counter runs to game mode 8 (mf SamusUpdateGraphics:
+         * currentPaletteRow > 4). Before, the same counter's first use (the half second of stage 0) whitened him and
+         * then snapped back. */
+        k = 0;
+        if (LIFE_STAGE >= 2 && LIFE_PALROW > 4)
+            k = COUNTER >= 60 ? 32 : (COUNTER * 32) / 60;
+    } else if (LIFE_HAZFLASH) {
+        k = 20;                 /* soma-life: the room's own damage ticks (Fusion flashes Samus the same way) */
     } else if (pose == SPOSE_FROZEN || pose == SPOSE_FROZEN_AND_FALLING) {
         to = 0x7F94;          /* pale ice blue */
         k = 18;
@@ -284,19 +374,33 @@ void soma_update_graphics(void)
     sa_gSamusPalette[0] = sa_aria_soma_palette[0];
     sa_gSamusPalette[16] = sa_aria_sword_palette[0];
     sa_gSamusPaletteLength = 64;
+    if (sc_spear_active()) {    /* stage 4: the thrown soul's colours in OBJ row 2 while one is out */
+        for (i = 1; i < 16; i++)
+            sa_gSamusPalette[32 + i] = k ? blend(sa_aria_wskel_palette[i], to, k) : sa_aria_wskel_palette[i];
+        sa_gSamusPalette[32] = sa_aria_wskel_palette[0];
+        sa_gSamusPaletteLength = 96;
+    }
 }
 
-/* The sword's OAM per swing frame, measured in Aria facing left (aria_weapon.py): from frame `from` on, tile (in the
- * Aria sheet: column + 32 * row), shape, size, width, and the offset of its top-left corner from Soma's top part. */
+/* The blade's OAM per swing frame, measured in Aria facing left (stage 4: re-measured against the press frame with
+ * tools/spikes/soma-combat/aria_oam.py; the table of soma-hero counted from 3 frames after the press and was then
+ * stretched over 30 frames): from `from` frames after the press on, tile (in the Aria sheet: column + 32 * row), shape,
+ * size, width, and the offset of its top-left corner from Soma's top part. Nothing is drawn on the press frame. The same
+ * offsets hold in the air; crouched, the blade is 13 px lower. */
 static const struct { u8 from, tile, shape, size, w; signed char dx, dy; } SWING[] = {
-    {0, 0x00, 0, 1, 16, 42, 11},    /* 0x310 16 x 16 */
-    {1, 0x42, 1, 1, 32, 28, 17},    /* 0x352 32 x 8 */
-    {3, 0x02, 1, 1, 32, -10, 15},   /* 0x312 */
-    {6, 0x22, 1, 1, 32, -15, 17},   /* 0x332 */
-    {12, 0x40, 1, 0, 16, 11, 20},   /* 0x350 16 x 8 */
-    {17, 0x60, 1, 0, 16, 33, 20},   /* 0x370 */
+    {1, 0x00, 0, 1, 16, 42, 11},    /* 16 x 16 */
+    {4, 0x42, 1, 1, 32, 28, 17},    /* 32 x 8 */
+    {6, 0x02, 1, 1, 32, -10, 15},
+    {9, 0x22, 1, 1, 32, -15, 17},
+    {15, 0x40, 1, 0, 16, 11, 20},   /* 16 x 8 */
+    {20, 0x60, 1, 0, 16, 33, 20},
 };
-#define SWING_LEN 24
+/* The table's frames are those of the screen (hardware OAM, as measured in Aria). Fusion shows the OAM this routine
+ * writes one frame later (the check soma-combat found the blade one frame late against Aria's when the table was used
+ * as it stands), so the entry for screen frame t + 1 is written on frame t. */
+#define SWING_AHEAD 1
+#define SWING_CROUCH_DY 13
+#define KNIFE_GFX 4             /* the sheet this unit holds is Aria's weapon graphics 4 (Knife, Baselard) */
 
 void sa_hero_draw(void)
 {
@@ -320,8 +424,27 @@ void sa_hero_draw(void)
     int x = (XPOS >> 2) - (sa_gBg1XPosition >> 2) - 32;
     int y = (YPOS >> 2) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP;
     unsigned left = (DIR & 0x20) != 0, hflip = left ? 1u << 12 : 0;
-    choose();
-    step();
+    /* soma-life: Aria shows its death animation at half speed (measured in the castle: each frame of list entry 51
+     * stays twice its listed duration, tools/spikes/soma-life/aria_measure.py), so in the dying pose the animation
+     * steps every second frame. Integration: the frames of the dying pose are counted in life.c's own byte
+     * (LIFE_DIE_T); soma-life counted them in A.pad, which soma-combat made the "one frame after a one-shot's last
+     * entry" mark of anim_done (set by step, cleared by play). */
+    /* Independent verification of stage 4: outside play (a door transition: sub-modes 3, 0 and 1) Fusion keeps Samus
+     * on the frame she had (measured on the demo image: one frame for the 79 frames of a transition); his animation ran
+     * on, so he walked on the spot at every door. His frame is kept the same way. The dying sequence has its own
+     * sub-mode and its own clock (LIFE_DIE_T). */
+#ifndef SOMA_MUT_DOOR_ANIM                  /* the soma-carried check's deliberate breakage: the animation runs on */
+    if (POSE == SPOSE_DYING || sa_gSubGameMode1 == 2)
+#endif
+    {
+        choose();
+        if (POSE != SPOSE_DYING) {
+            LIFE_DIE_T = 0;
+            step();
+        } else if ((LIFE_DIE_T++ & 1) == 0) {
+            step();
+        }
+    }
     A.drawn++;
     /* soma-fix: OAM rule. Fusion's OAM buffer has 128 entries; he needs 2 (3 with the blade). Nothing is written past
      * entry 127: without room for his body he is not drawn this frame, without room for the blade it is left out.
@@ -336,17 +459,18 @@ void sa_hero_draw(void)
         o[2] = (8 * p) | (prio << 10);
     }
     slot += 2;
-    if (S_ATTACK && slot < 128) {
-        /* Swing clock from soma.c's attack counter (24 frames, counting down). */
-        static const u8 total[3] = { 30, 34, 36 };      /* soma.c sProf[].total per class */
-        unsigned t = (S_ATTACK - 1) * SWING_LEN / total[W_CLS < 3 ? W_CLS : 0], i, k = 0;
-        if (t < SWING_LEN) {
+    if (S_ATTACK && slot < 128 && W_CLS == 0 && C_GFX == KNIFE_GFX) {
+        /* stage 4: S_ATTACK is 1 on the press frame, so t is the frames since the press, as the table counts. The blade
+         * is drawn for the sword class with the Knife's graphics only: other weapons' sheets and their blade offsets
+         * are not in this unit yet (docs/design/m4-soma-combat.md). */
+        unsigned t = S_ATTACK - 1u + SWING_AHEAD, i, k = 0;
+        if (t >= SWING[0].from && t < C_N) {
             for (i = 0; i < sizeof SWING / sizeof SWING[0]; i++)
                 if (t >= SWING[i].from)
                     k = i;
             {
                 int wx = left ? x + SWING[k].dx : x + 64 - SWING[k].dx - SWING[k].w;
-                int wy = y + SWING[k].dy;
+                int wy = y + SWING[k].dy + (C_KIND == 3 ? SWING_CROUCH_DY : 0);
                 u16 *o = sa_gOamData + 4 * slot;
                 o[0] = (wy & 0xFF) | (SWING[k].shape << 14);
                 o[1] = (wx & 0x1FF) | hflip | (SWING[k].size << 14);
@@ -355,6 +479,8 @@ void sa_hero_draw(void)
             }
         }
     }
+    if (POSE != SPOSE_DYING)
+        slot = sc_draw(slot, prio);     /* stage 4: the thrown souls */
     if (POSE == SPOSE_DYING) {
         /* The sequence does not clear the entries the HUD and the last ordinary frame left after his (Samus's own
          * dying frames cover them with more parts than his two): hide entries up to 7. */

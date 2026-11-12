@@ -1,0 +1,343 @@
+# M4 Samus's life in the castle: her death, her figures, the pause screen, what she collects, statues
+
+> **After the integration (2026-11-11, `m3-heroes.md` section 7).** Merged with samus-weapons and sound: her second
+> dying palette row is shown through Aria's OBJ row 5 (Fusion's row 1 as the weapons piece maps it), not through
+> the beam row 15, and `samus_life.py` compares rows 6 and 5 and each entry's palette row; what Aria does to the MP
+> word is added to her missile count as a difference (she fires missiles now); her dying sound plays (Fusion's own
+> request through the gates) and is cut by the restore after about 227 frames. `heroes_play.py` reads her energy
+> after the statue's save, as section 10 asked. The decisions of section 7 still wait for the lead.
+
+Stage 4 of the hero ports, builder "samus-life" (2026-11-11). It repairs the parts of `m3-samus-in-aria.md` section 7
+that are about her life rather than her moves or weapons (items 3 to 7 there), under the two provisional rules of the
+newest section of `00-lead-directives.md`: nothing a hero collects is lost, and while Samus plays the castle the screen
+shows her own figures and the pause screen does not present Soma as the hero in play.
+
+Code: `src/samus/life.c`, `src/samus/life.s` (new), small edits in `src/samus/samus.c` and `src/aria/crossing.c`.
+Check: `tools/emu_checks/samus_life.py`. Scratch scripts: `tools/spikes/samus-life/`; their outputs and every
+screenshot named here are under `build/samus-life/` and `build/sl/` (git-ignored).
+
+Everything ran in mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`. **Nothing ran on hardware.** Claims
+are tagged VERIFIED (how), INFERRED or ASSUMED. Addresses are vanilla (Aria USA `A2CE`, Fusion USA `AMTE`). No ROM
+bytes are in the code, the scripts or this page: addresses, offsets, counts and tile numbers only.
+
+## 1. Results in one page
+
+| Asked | Now | How it was checked |
+|---|---|---|
+| Every way of reaching 0 energy ends in a death drawn as Samus | Her death is **Fusion's own death animation**, run inside Aria by her update: the yellow flash on a darkening screen, the drift to the middle, the white screen, the suit coming apart, then black, Aria's own end of a death and the kernel's restore. Slot 0 is never handed to Soma's update | VERIFIED: `samus-life` E (energy written to 0, no hit) and D (a zombie's hit at energy 1): 228 frames whose animation state, graphics pointers and palette rows equal Fusion's own death on the station frame for frame; screenshots looked at (section 4) |
+| A hit takes only its scaled damage | A zombie that takes 7 off Soma takes 3 off her (k = 1/2 as before), and kills only when that reaches her energy | VERIFIED: `samus-life` C against Soma measured in the same image and in an image without the hero units |
+| The HUD shows her energy as the station does, and her missile count | The number in the circle is her energy (57 for 57); the HP bar is energy of max energy; the MP bar is missiles of max missiles; under the bars a missile count and, right of it, a power-bomb count, each only when she owns any | VERIFIED: `samus-life` A (the OAM entries of the number equal those Aria draws for Soma at 57 HP); screenshots |
+| The pause screen does not present Soma | The status page says SAMUS, has no portrait, and its rows read her energy / max, her missiles / max and, when she owns any, power bombs / max. Level, the four stats, ATT, DEF, time, gold, EXP are still there (they are Soma's and the castle's) | VERIFIED: `samus-life` B; screenshot |
+| What she collects stays Soma's | Only his HP, MP, their maxima and his status ailments are put back at an exit or a statue. Gold, items, experience, levels stay in his block and reach the chip | VERIFIED with stand-ins for the pickups (values written as Aria's pickup code writes them): `samus-life` F, G |
+| A heart or other refill refills her | A rise of the MP word (hearts, mana items, the statue) is missiles, capped at her maximum; a rise of the HP word (potions, the statue) is energy, capped | VERIFIED with stand-ins: F |
+| A statue heals whoever saves | Energy, missiles and power bombs are full after a statue save, in RAM and in the checkpoint's record; Soma's own HP and MP are not touched by her save | VERIFIED: G |
+| Kernel contract, commit order, clean write trace | Unchanged order (her record before `kernel_save_commit_begin`); every store of both sessions is owned | VERIFIED: `samus-life` ownership, `samus-in-aria*`, `samus-in-aria-edges*` |
+| Native hero unchanged | Soma with the hero units plays as without them | VERIFIED: `samus-native-soma`, `soma-native*`, and R0/R1 of `samus-life` (a zombie takes 7 off Soma with and without the unit's hook in Aria's damage routine) |
+
+The same check passes on the `mars` and `mars-demo` bases (`samus-life-mars`, `samus-life-mars-demo`). VERIFIED.
+
+Also found and repaired on the way, because her death could not be drawn without it: **her arm cannon was never
+drawn in the castle.** `sm_aria_draw` read the two arm-cannon graphics parts at the wrong offsets of Fusion's
+`gSamusGraphicsInfo` (0x30/0x34 and 0x38/0x3C; they are at 0x2C/0x30 and 0x34/0x38, mf `include/structs/samus.h`).
+VERIFIED: before, tiles 64.. and 96.. of her tile window were all zero while their sources held 25 non-zero bytes each
+(standing, walking, shooting; scratch run in section 8); after, her standing sprite has its arm (screenshot
+`build/samus-life/hud/01-start-x3.png`, looked at). This is the weapons builder's ground: see section 10.
+
+## 2. The scheme: her figures are Aria's words, one for one
+
+m3 kept Soma's HP word at twice her energy (capped at his maximum) and scaled a drop back afterwards. That is why the
+HUD showed 114 for 57 energy, why a hit of his whole HP killed her whatever her energy, and why energy 0 without a
+pending Aria hit did nothing. **I changed the scheme.** While she plays, four words of Soma's player block
+(0x0201325C) are hers:
+
+| Word | Holds |
+|---|---|
+| HP 0x0201327A | her energy |
+| max HP 0x0201327E | her max energy |
+| MP 0x0201327C | her missiles |
+| max MP 0x02013280 | her max missiles (at least 1: Aria's bar code divides by it. ASSUMED needed; not tried with 0) |
+
+Why: every part of Aria that shows or changes a player's vitals then acts on HER numbers with Aria's own code and no
+further hook: the HUD number and bars, the pause screen's rows, potions, hearts, the statue's heal, the "HP reached 0"
+test of a hit. Soma's own four values wait in the copy of his block taken at her arrival (`VIS_HOST_BLOCK`, as m3) and
+are written back before every Aria slot write.
+
+Once a frame, before her swap (`sm_life_sync`), the words are read back: a lower HP word is a hit (Fusion's hurt
+pose), a higher one a heal; a changed MP word is missiles; both are capped by HER maxima. A changed MAX word is not
+hers: it is a level-up of Soma's (Aria adds 12 to max HP and a table value to max MP, cvaos `sub_08033CAC`, read), so
+the difference goes to Soma's kept maxima and the word goes back to hers. Soma's status ailments (block +0x14, 8
+bytes: a hit can set poison, curse or stone) are put back to his own each frame: she cannot be poisoned, cursed or
+petrified. Decision, section 7.
+
+**The scale of a hit.** With the word equal to her energy, the scale cannot be applied after the fact (a hit of 60 at
+energy 57 would be lethal for Aria although it should cost 30). So the one Aria code site of this work is inside
+Aria's `DamagePlayer` (0x08021654), at 0x0802173C, where the damage is known and not yet taken: `sm_aria_damage_hook`
+(life.s) passes it through `sm_life_scale_hit` (life.c): unchanged for Soma, times 1/2 and at least 1 for her
+(`HIT_K_NUM`/`HIT_K_DEN`, unchanged from m3). Aria's subtraction, its `HP <= 0` test and its damage number then use
+her real loss. The present provisional scale is kept; Soma's DEF, resistances and equipment still shape the damage
+before the scale, as in m3 (suits are not applied).
+
+Her record, the kernel calls and their order are as in m3. Internally her energy is still Fusion's `gEquipment`; the
+words are a mirror that Aria's code may write.
+
+## 3. Reproduced first (the tree before this work)
+
+Image built from commit 718e785 (`build/sl/base/images-j0/samus-aria/combined.gba`), script
+`tools/spikes/samus-life/baseline.py`, result `build/samus-life/baseline/result.json`. VERIFIED, each measured:
+
+- Energy 57, missiles 7 of 10: the HUD number settles at **114**, the HP word is 114, the MP word 80 (Soma's), no
+  second row of digits. Screenshot `hud-energy57.png` (looked at: 114 in the circle, a full green MP bar).
+- The pause screen: HP **114/320**, MP 80/80, 42 distinct portrait cells, the name SOMA. Screenshot `pause.png`
+  (looked at: Soma's portrait, SOMA, Lv.01).
+- Energy written to 0 with no hit pending: slot 0 is handed to Soma's update, the HP word is 0, and for 300 frames
+  nothing follows: Aria's state stays 1 (in play), no death, no restore; LEFT still leaves the game in play.
+  Screenshot `energy0-after-300.png` (looked at, enlarged: the room, 0 in the HUD's circle, and Soma standing at
+  the right edge where she stood).
+- A zombie's hit at energy 1 (572 frames after she stops in the corridor): slot 0's update becomes Soma's
+  (0x0801B0D8), and the death drawn is **Soma's**: screenshots `hit-death-010.png`, `-040.png`, `-080.png` (looked at:
+  Soma in his coat thrown back in a spray of red, falling). Then the restore.
+- "A hit at or above Soma's maximum HP kills her whatever her energy" was INFERRED from the m3 code (the word was
+  capped at his maximum); I did not stage a 320-point hit. It cannot happen in the new scheme (section 2).
+
+## 4. Her death
+
+**What runs.** At 0 energy, however it got there (`sm_life_dying`): Aria's side of a death is done as its
+`DamagePlayer` does it (HP word 0, bit 0x10 of 0x0200042C, `sub_08021E50(7)`, `sub_0800C5A8(0)`), and inside her swap
+Fusion is asked for its own death the way Fusion asks itself: `SamusSetPose(hurt request)` with 0 energy sets the
+pose DYING, the drift to the middle of the screen and Fusion's dying sub-mode (mf `SamusSetHurtPose`, read). From
+then on her update runs what Fusion's dying mode runs (mf `in_game.c`, `SUB_GAME_MODE_DYING`: physics, graphics,
+draw; no collision, no projectiles, no keys, no scrolling) until Fusion's own code sets `gMainGameMode` to 8 (game
+over). Then Aria's death state takes the frame (0x02000064 = 2), entered at its second stage (below), which clears
+the game and selects game mode 5, where the Aria unit calls `kernel_restore_entry` exactly as before.
+
+**What is on the screen** (`sm_life_frame`, once a frame from the unit's VBlank hook):
+- the backgrounds go to black over 32 frames, then to white when Fusion's second half begins (its
+  `gMonochromeFading` 2), by writing the hardware brightness registers after Aria's own copy of its shadows (Aria's
+  shadow registers are not touched);
+- no sprite but hers: every other entry of Aria's OAM shadow is disabled before her entries take Soma's place, and
+  she is drawn at priority 0, in front of every layer, as Fusion draws its dying Samus. Measured on the way: at
+  Soma's priority the darkened foreground pillars of 03-23 covered all but a sliver of her
+  (`build/samus-life/death/`, first runs);
+- the dying pose's second palette row goes to OBJ row 15 (her beam row) while she dies, and the two small pieces of
+  her graphics that Fusion's dying pose copies straight into OBJ VRAM (0x30 bytes at 0x06010900, 0x20 at 0x06010D00)
+  are moved to her tile window, Aria's tiles there kept aside and given back.
+
+**Measured.** VERIFIED (`samus-life`, summary `build/sl/final/samus-life/summary.json`):
+- Fusion's own death on the station (R2: energy written to 0 in sector 1's west tube room): 229 frames with the pose
+  DYING until `gMainGameMode` is 8. In the castle: 228, equal to Fusion's frames 2 to 229 in animation frame, phase,
+  palette row, OAM-frame pointer, body and arm-cannon graphics pointers and lengths, and six sampled colours of her two
+  palette rows. The one frame of difference is where the death begins inside the frame: on the station Fusion sets the
+  pose after that frame's graphics step, in the castle before it. Same on the mars and mars-demo bases.
+- 40 and 160 frames into a death from a zombie's hit: the sprite entries the hardware shows are exactly her buffer's
+  entries (tile + 0x380, priority 0), her window's body tiles are the graphics her pointers named, OBJ rows 6 and 15
+  are her two rows. In the dark half 359 pixels of the screen are lit (her alone); in the white half all 38400 are
+  white at the end.
+- START pressed during her death does not open the pause screen (Aria's state stays 1).
+- From energy 0 to the restore's boot of Aria: about 240 frames; to her standing in play again: about 280 (4.6 s).
+- After E she stands at the statue with the saved figures and Soma's gold of the save; after D (no save in that
+  session) the adventure starts again, as the kernel does for Soma.
+
+Screenshots looked at: `build/samus-life/death/sheet-a.png` (24 frames, 12 apart: the room darkening with her in
+yellow and her echo behind her, yellow Samus alone on black for about two seconds, then the white screen with her
+without the suit, fading to nothing, then black) beside `build/samus-life/native-death/sheet.png` (Fusion's own:
+the same sequence); `build/sl/final/samus-life/D-dying-dark.png` and `D-dying-white.png` (the same two halves after a
+real zombie hit in the corridor); `E-restored.png` (Samus at the statue, HUD 99).
+
+**The echo** in the first frames (a second image trailing her drift) is Fusion's own: its death sets her speed to
+half the distance to the middle, the speed-booster counter runs and the echo is drawn (measured on the station: 4 OAM
+entries from frame 2 on, two of them three frames behind, still 4 at frame 24 and 2 at frame 36). Kept as Fusion has
+it.
+
+**Aria's death state is entered at its second stage.** Its first stage only mutes the music and fades the screen
+out, which took about 250 more frames of black (measured, first version); the screen is black already. The second
+stage waits for no fade, runs `sub_0800C7A4` (which stops the music) and selects game mode 5. Skipped with the first
+stage: `sub_0800EB04`, `sub_080235C8`, `sub_0802DFF0` (not read; ASSUMED clean-up of things the kernel's restore
+throws away anyway, since Aria boots afresh) and the mute, so **the castle's music plays through her death** until
+the clear. `DEATH_ARIA_STAGE` in life.c is the switch. Decision, section 7.
+
+## 5. Her figures on the HUD and the pause screen
+
+**HUD.** Aria's HP display entity draws the HP word and the bars with its own code; nothing of it is patched. Her
+update points the entity's draw (entity +4, a RAM pointer; slots 0x16-0x19, created again with every room) at
+`sm_hud_draw`: Aria's own draw first, then her missile count and her power-bomb count with Aria's own digit routines
+(`sub_08042C78`, `sub_08042E98`), 57 and 84 pixels right of the number and 10 below it, the way the `samus-hud`
+prototype drew a second number. Each count appears only when she owns that weapon (max > 0). At an arrival the
+figures Aria's HUD is showing are started at hers (before, the number counted down from Soma's 320 for some seconds:
+measured).
+
+Screenshots looked at (`build/samus-life/hud/`, enlarged): `02-energy57-x3.png` (57 in the circle, the red bar a
+little over half, an empty MP bar: no missiles yet); `04-pb3of10-x3.png` (57, a green bar at 7 of 10, "7" under the
+bar's middle and "3" at its right end); `05-big-x3.png` (four digits fit in the circle, "123" and "3" below).
+Not done: no icon or label says which count is which, and energy is one number, not Fusion's tanks.
+
+**The pause screen** (START; the page's layout was measured with `tools/spikes/samus-life/menudump.py`: BG1 holds the
+frame, the portrait and the name plate as cells; BG0 the numbers as digit cells 0x3300 + d). Its HP and MP rows are
+Aria's own code reading her words. `sm_life_menu` dresses the rest once a frame while that page is up, in VRAM, after
+Aria has drawn it, and only when it sees the name plate's cells (BG1 row 8, tiles 0x57-0x5A):
+- the portrait's cells (BG1 rows 1-7, columns 1-6) become the plain panel cell;
+- the name plate's four tiles are redrawn as SAMUS in the plate's own two colours with a 5x7 font of our own;
+- when she owns power bombs, a third row "PB n/ m" under MP (two of the portrait's tiles carry the label; the digits
+  and the slash are the page's own).
+Nothing of Aria's code or data changes and nothing is kept: the menu loads its graphics again when it opens.
+
+What the page shows now, exactly (screenshot `build/samus-life/menu/12-menu-4-x3.png`, looked at): top left an empty
+dark panel where the portrait was, under it SAMUS and "Lv.01"; in the box HP 57/ 99 with its bar, MP 7/ 10 with its
+bar, PB 3/ 10, then STR 10, CON 12, INT 11, LCK 9, ATT 15, DEF 11, STATUS/GOOD, TIME, RATE, GOLD; below, the menu list
+(SOULSET, EQUIP, ITEM USE, ABILITY, SLEEP, CONFIG, ENEMY) and EXP 0 / NEXT 84. The level, stats, ATT, DEF and EXP are
+Soma's; the labels HP and MP are Aria's art and still say HP and MP. Before: `build/samus-life/baseline/pause.png`.
+
+Opening and closing leaves her energy, missiles, power bombs, Soma's own four values and the rest of his block as
+they were. VERIFIED (`samus-life` B). The other pages (EQUIP, ITEM USE, SOULSET, ABILITY, ENEMY) were **not opened**:
+they are untouched code and act on Soma's things. A potion used from ITEM USE adds to the HP word and caps it at the
+max word (cvaos `sub_08021FEC`, read), which are hers, so it heals her: INFERRED; the check uses the same change of
+the word as a stand-in, not the menu.
+
+## 6. What she collects, and statues
+
+`sm_life_host` (the visitor's "host" event, before every Aria slot write) no longer puts Soma's whole block back. It
+takes her last changes from the words, then writes Soma's own HP, MP, max HP, max MP and ailments. Everything else of
+the block is as play left it and goes into the slot.
+
+VERIFIED (`samus-life` F and G, on the chip): after gold 4242, experience 77, one more of item 0 and a level-up's
+changes (level +1, max HP +12, max MP +4) while she played, the crossing's live slot holds gold 4242, experience 77,
+the item, level 2, HP 320, MP 80, max HP 332, max MP 84; her record holds energy 99, missiles 10, power bombs 3; she
+arrives with the gold still in the block. The statue's committed slot holds HP 320, MP 80 and the gold.
+
+The pickups were stand-ins: the values were written where Aria's pickup, experience and level-up code writes them
+(cvaos `PickupItem` kind 1, `sub_08033CAC`, `sub_08022028`/`sub_08021FEC`, read). **No real heart, money bag, drop,
+soul or kill was collected in a run.** INFERRED that they behave the same, because they write the same words; a soul
+or an item with a side effect on Soma's stats is ASSUMED harmless and not tried.
+
+**Refills (decision).** One for one: a point of MP refill is a missile, a point of HP refill a point of energy,
+capped at her maxima. With no missile tank a heart gives nothing. Power bombs are refilled only by a statue.
+
+**Statues.** Aria's statue fills the HP and MP words to their maxima itself before it saves (measured with the
+`no-statue` mutation: energy and missiles were full without our code), which are hers; `sm_life_statue` (a new
+visitor event 3, called by `aria_native_save` before her record is written) makes that explicit and adds the power
+bombs. Soma's own HP and MP in the saved slot are as he was left: her save does not heal him.
+
+## 7. Decisions the lead may want to overrule
+
+1. **The scheme changed** from the doubled stand-in to "the four words are hers" (section 2). The damage scale stays
+   k = 1/2, at least 1; no suit reduction.
+2. **Her death is Fusion's**, echo and white flash included, on a black and then white screen, with every other
+   sprite and the HUD hidden. About 4 seconds, then about 0.6 s to play.
+3. **Aria's own fade of a death is skipped** (4 more seconds of black saved); the castle music therefore plays
+   through her death and stops at the clear. Muting it at the start is a sound matter (the sound builder's).
+4. **Refill conversion** 1 MP = 1 missile, 1 HP = 1 energy; hearts do nothing for power bombs.
+5. **A statue fills energy, missiles and power bombs** and does not heal Soma when she saves.
+6. **A level-up while she plays raises Soma's maxima, not hers**, and does not change his current HP or MP.
+7. **She is immune to Aria's status ailments** (poison, curse, stone): they are Soma's and are put back each frame.
+8. **The pause screen keeps Soma's level, stats and EXP** under the name SAMUS, with no portrait in place of his.
+   The labels stay HP and MP; power bombs get a PB row.
+9. **The HUD's counts have no icons**; they appear only for weapons she owns.
+10. **The arm-cannon offsets were corrected** in `sm_aria_draw` (section 1), in the weapons builder's ground.
+
+## 8. Costs, RAM, sites
+
+- Unit size: 9772 bytes at 0x09020000 (was 6184). VERIFIED (build info).
+- Per frame: one pass over four words and 8 bytes, and three slots for the HUD's pointer, before her swap; not timed
+  separately (her update's scanline counters were not re-read. ASSUMED a scanline or two). While she dies, the
+  VBlank hook walks Aria's 128 OAM entries once. While the pause page is up, about 200 bytes of VRAM a frame.
+- Aria code patched: **0x0802173C**, 8 bytes, long jump through r3, guard in `src/samus/patches.json`
+  (`samus-life-aria-damage`). Inert for Soma (R0/R1).
+- EWRAM used: **0x0203F600-0x0203F75F** (`LIFE`: state and counters 0x00-0x27, kept tiles 0x40-0x8F, the pause
+  screen's six tiles 0xA0-0x15F), in the area the unit already uses (0x0203F400-0x0203F5FF), zero at every boot of
+  Aria. ASSUMED free as that area is.
+- Aria RAM written while she plays: the four words and the ailments (block +0x14..+0x25), the HUD's shown figures
+  0x02000404-0x0200040B once per boot, the HP display entity's draw pointer, at her death 0x02000064/65 and bit 0x10
+  of 0x0200042C; hardware BLDCNT/BLDY and OAM while she dies; BG0/BG1 cells and six BG tiles while the pause page is
+  up; `PROJ_PALBUF` (her beam palette buffer) while she dies.
+- Test switches (zero in play): `LIFE`+1 bit0 the m3 death, bit1 no pause dressing, bit2 the m3 host rule.
+
+## 9. The check and its mutations
+
+`python3 tools/test_emu.py samus-life` (about 13 s; also `samus-life-mars`, `samus-life-mars-demo`). Five tracer
+sessions: R0 (Soma, image without the hero units: a zombie's hit), R1 (Soma, the test image: HUD at 57 HP, pause
+screen, the same zombie), R2 (Fusion's own death on the station), S1 (A figures, B pause, F collecting and a crossing,
+G statue, E death without a hit and the restore), S2 (C a real hit, D a killing hit and the restore). What is compared
+with the game itself: the HUD's entries with Aria's for Soma; the pause page's cells with Soma's page; the damage with
+what the same zombie takes off Soma; her death with Fusion's own, frame by frame.
+
+`AOF_LIFE_MUTATE=<name> python3 tools/test_emu.py --out build/sl/mut-<name> samus-life`. VERIFIED (2026-11-11, each
+run; results in `build/sl/mut-*/samus-life/summary.json`):
+
+| Mutation | Breaks | Result |
+|---|---|---|
+| `no-scale` | `sm_life_scale_hit` returns at once | FAIL C: the zombie took 7 off her, not 3 |
+| `old-death` | the m3 death (slot 0 to Soma's update) | FAIL E (no death of her own, 0 dying frames, no restore) and D (Soma's update, not her dying pose) |
+| `host-m3` | the m3 rule: his whole block back | FAIL F (live slot gold 0, experience 0, level 1), G (slot gold 0), E |
+| `host-off` | `sm_life_host` does nothing | FAIL F and G: the slots hold HP 99, MP 10, her figures, as Soma's |
+| `no-statue` | `sm_life_statue` does nothing | FAIL G: power bombs 1 of 10 after the save, in RAM and in the record |
+| `no-menu` | the pause page is not dressed | FAIL B: Soma's portrait cells, his name tiles, no PB row |
+| `no-hud` | the HUD's draw is not replaced | FAIL A: no second row of digits |
+
+The older checks changed with the rules (`samus_in_aria.py`, `samus_edges.py`): the gold she picks up is now kept
+(B, D, H), 40 off the word is 40 energy (E, H), the statue heals her (C), and her death keeps her update (D).
+
+### 9.1 The whole suite, and two expected failures
+
+`make test-unit`: 164 tests OK. `make guards`: every guard ok on every base (the new one included).
+`python3 tools/test_emu.py --jobs 3 --out build/test-all` (89 checks, the three new ones included): **87 PASS, 2
+FAIL**: `heroes` and `heroes-mars`, each with the same three problems, all one fact: that check reads her energy
+(a mark, 23) BEFORE the statue save and expects the checkpoint's record, the state after her death and the state
+after Continue to hold 23. With "a statue heals whoever saves" they hold 99, her maximum: `record_energy 99`,
+`energy 99` at the statue after the death, `energy 99` after Continue, room 03-21 each time. Every other assertion
+of both checks passes (the crossings, her kit both ways, the station death and the restore, Soma's sessions, every
+frame judged, ownership). `tools/emu_checks/heroes_play.py` is not this builder's file: **it needs one line moved**,
+`e_save = t.read(EQ_SWAP, 16)` from before `statue(p)` to after it (session S), and its docstring's "her energy as
+saved" then means her healed energy. Not re-run with that change. VERIFIED as far as the summaries show
+(`build/test-all/heroes/summary.json`, `heroes-mars/summary.json`); the cause is INFERRED from the three numbers.
+
+After the final edits of the check file (the reference R0 and the START assertion) `samus-life` on the three bases
+and the seven mutations were run again (`build/sl/final/`, `build/sl/mut-*`); `samus-in-aria` and
+`samus-in-aria-edges` still fail under their own mutation `AOF_SAMUS_MUTATE=visitor-off` (no record, she arrives
+fresh; the live slot holds her figures as Soma's). VERIFIED. `make demo` and `make demo-mars` build (SHA-1 4a5e017a...
+and 69a43d3d...). On the mars-demo image the `heroes-mars` screenshots show her in the castle with her seed's kit:
+`S-2-castle.png` (41 in the circle, the check's mark; 10 and 10 under the bars) and `S-5-saved.png` (99, 10, 10 at
+the statue, her arm cannon drawn), both looked at.
+
+## 10. For the integrator and the other builders
+
+- `src/samus/samus.c`: `sm_update` (two locals; the m3 death block and the m3 HP-word block replaced by calls into
+  life.c; collision, scrolling and the hurt pose made conditional on dying; two calls around
+  `sm_SamusCallUpdateGraphics`), `sm_visitor_event` (host event, new event 3, a settle call), `sm_aria_draw` (one
+  call at the top; the two arm-cannon `gfx_part` offsets). A weapons builder who corrected the same offsets has the
+  same two lines.
+- While she dies her update clears Fusion's projectile slots and writes the dying pose's second palette row into
+  `PROJ_PALBUF`, which `sm_aria_draw` copies to OBJ row 15. A builder who moves her weapon palettes or draws through
+  other rows must keep "entries of Fusion palette row 1 show `PROJ_PALBUF`" true while she dies, or give life.c the new
+  place.
+- `src/aria/crossing.c`: `VISITOR_STATUE` (3), called first in `aria_native_save`.
+- `src/samus/patches.json`, `symbols.txt`: one block each at the end.
+- Any other patch inside Aria's `DamagePlayer` at 0x0802173C-0x08021743 collides.
+- The demo images change (both have the hero units): `heroes` and `heroes-mars` record a new `image_sha1`.
+- `tools/emu_checks/heroes_play.py` must read `e_save` after the statue save (section 9.1); until then `heroes` and
+  `heroes-mars` fail on that one fact.
+- Sound: nothing is muted or played at her death.
+
+What the shared documents should now say:
+- `m3-samus-in-aria.md` section 7: items 3 to 7 are repaired by this page; section 4's rows Damage, Pickups, Saving,
+  Dying, Pause menu are superseded; "Soma's HP word stands for her energy in his units" is no longer true.
+- `m3-heroes.md` section 5, Samus in the castle: her death is her own; the HUD and pause screen show her figures;
+  what she collects stays Soma's; statues heal her; her arm cannon is drawn.
+- `00-lead-directives.md`: the two provisional Readings are built as sections 2, 5 and 6 here say; the decisions of
+  section 7 wait for the lead.
+- `CLAUDE.md` / `README.md`: three more emulator checks (`samus-life`, `-mars`, `-mars-demo`).
+- `docs/README.md`: index this page.
+
+## 11. Not done, or not verified
+
+- Nothing on hardware. The death's brightness writes and the pause dressing depend on running after Aria's VBlank
+  copy; on hardware the order is the same code path but was not measured.
+- No real pickup, drop, soul, kill, level-up or potion from the menu was run (section 6): stand-ins on the words.
+- The pause screen's other pages were not opened. A page other than the status page that shows the name plate's
+  tiles would show SAMUS too (ASSUMED fine); one that shows the portrait's tiles 0x62-0x63 while she owns power bombs
+  would show "PB" in them (not looked for).
+- A hit larger than her energy from a boss, spikes, falling, or any Aria damage that does not pass `DamagePlayer`
+  (not looked for): it would lower the word unscaled, and still kill her through her own death when it reaches 0.
+- Her death in a room that scrolls, at a room's edge, in water, in a boss room, with projectiles alive, or during a
+  door transition: only 03-23, the corridor beyond 00-00 and the save room were run.
+- Max missiles 0 with the max MP word 0 was never tried (the word is held at 1).
+- The music during her death (decision 3). Her sounds: not this piece.
+- No Samus portrait on the pause screen; no energy tanks on the HUD.

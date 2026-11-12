@@ -1,0 +1,401 @@
+/* Soma's life on the station (docs/design/m4-soma-life.md): the damage he takes, what he collects, recharge rooms,
+ * the room's own damage, and Samus's kit while he plays. New code beside soma.c (movement, weapons), soma_gfx.c
+ * (drawing) and hero.c (his record); nothing here runs unless the switch (SomaState +0) is set.
+ *
+ * Hooks (patches.json, block "soma-life"; each is a longjump at the routine's entry, and with the switch clear the
+ * routine's own code runs through a stub in life_orig.s):
+ *   SpriteUtilTakeDamageFromSprite 0x0800FE18 -> soma_take_damage    the hit's own damage, before Samus's suits
+ *   SpriteUtilRefillEnergy         0x08012340 -> soma_refill_energy  a recharge pad's energy step
+ *   SpriteUtilRefillMissiles       0x0801236C -> soma_refill_missiles
+ *   SpriteUtilRefillPowerBombs     0x08012398 -> soma_refill_power_bombs
+ *   SpriteUtilRefillSamus          0x080123C4 -> soma_refill_samus   an absorbed X (yellow, green, red, a Core-X)
+ *
+ * State: struct Life at IWRAM 0x03006180-0x030061BF (ASSUMED free on vanilla and MARS on the same evidence as the
+ * unit's 0x03006000-0x0300613F: m3-soma-in-fusion.md 2; Fusion's start-up clears it with the rest of IWRAM). */
+#include "kernel.h"
+#include "numbers.h"
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef signed short s16;
+typedef int s32;
+typedef unsigned u32;
+
+struct Life {               /* at 0x03006180 */
+    u8 inHit;               /* +00 1 while Fusion's damage routine runs for him (soma_take_damage) */
+    u8 poseReq;             /* +01 the pose that routine asked for through SamusSetPose, 0 none */
+    u16 lastRaw;            /* +02 the last hit's own damage (the sprite's figure x the multiplier), Fusion units */
+    u16 lastCost;           /* +04 what that hit cost him, HP */
+    u8 hits;                /* +06 hits taken through the hook */
+    u8 refills;             /* +07 refill calls that gave him something */
+    u16 lastHpGain;         /* +08 the last refill's HP */
+    u16 lastMpGain;         /* +0A the last refill's MP */
+    u8 hazard;              /* +0C the room's hazard under him this frame (mf HAZARD_*), 0 none */
+    u8 hazT;                /* +0D frames since the last hazard tick */
+    u8 hazKnockT;           /* +0E frames since the last cold knockback */
+    u8 hazFlash;            /* +0F frames of the hazard flash left (soma_gfx.c) */
+    u16 hazTicks;           /* +10 hazard ticks taken */
+    u8 kitInit;             /* +12 1 = Samus's kit was read at this arrival (kit[] holds it) */
+    u8 kitStores;           /* +13 records of hers written by this unit */
+    u8 kit[0x14];           /* +14 her kit at his arrival: gEquipment +0..+0xC, the 3 bytes at 0x0300003B, the ability
+                             *     count, and whether her record was valid */
+    u8 dead;                /* +28 1 = his death began in this start-up (soma_life_death_begin) */
+    u8 dieT;                /* +29 frames of the dying pose drawn (soma_gfx.c sa_hero_draw steps Aria's death animation
+                             *     every second one; integration: this was Anim.pad, which combat.c's anim_done uses) */
+};
+#define L (*(volatile struct Life *)0x03006180)
+
+/* soma.c's state (0x03006000) and hero.c's (0x03006120). */
+#define SOMA_ON (*(volatile u8 *)0x03006000)
+#define SOMA_KNOCK (*(volatile u8 *)0x03006003)
+#define SOMA_HP (*(volatile u16 *)0x03006030)
+#define SOMA_MP (*(volatile u16 *)0x03006032)
+#define SOMA_LAST_ENERGY (*(volatile u16 *)0x03006034)
+#define SOMA_DYING (*(volatile u8 *)0x03006039)
+#define SH_MAXHP (*(volatile u16 *)0x03006128)
+#define SH_MAXMP (*(volatile u16 *)0x0300612A)
+#define BOX ((volatile u8 *)0x03006130)
+
+extern volatile u8 sa_gEquipment[];             /* struct Equipment: +0 energy, +2 max, +4 missiles, +6 max, +8 power
+                                                 * bombs, +9 max, +0xA beams, +0xB weapons, +0xC suit and misc */
+extern volatile u8 sa_gSamusData[];
+extern volatile u8 sa_gSamusAnimationInfo[];    /* +0 loadingSave: the stage of Fusion's dying sequence */
+extern volatile u8 sa_gPermanentUpgrades[];     /* 0x0300003B, 3 bytes (vanilla: collected-tank counters) */
+extern volatile u8 sa_gAbilityCount;            /* 0x0300001B */
+extern volatile u8 sa_gWeaponHighlighted;       /* 0x0300124C */
+extern void sa_TakeDamageFromSprite_orig(u32 kb, u32 slot, u32 mult);
+extern u32 sa_RefillEnergy_orig(void);
+extern u32 sa_RefillMissiles_orig(void);
+extern u32 sa_RefillPowerBombs_orig(void);
+extern void sa_RefillSamus_orig(u32 energy, u32 missiles, u32 powerBombs);
+extern s32 sa_ClipdataCheckCurrentAffectingAtPosition(u16 y, u16 x);
+extern void soma_set_pose(u8 pose);             /* soma.c */
+
+#define EN (*(volatile u16 *)sa_gEquipment)
+#define SUIT (sa_gEquipment[0x0C])
+#define SMF_VARIA_SUIT 0x10
+#define SMF_GRAVITY_SUIT 0x20
+#define SPOSE_DYING 0x3E
+#define SPOSE_KNOCKBACK_REQUEST 0xF9
+#define SPOSE_HURT_REQUEST 0xFA
+#define SPOSE_NONE 0xFF
+#define PROBE_ENERGY 0x7000         /* Samus's energy while Fusion's routine computes the hit: far above any damage */
+
+static void hud_tell(void)
+{
+    BOX[2] = (u8)SOMA_HP; BOX[3] = (u8)(SOMA_HP >> 8);
+    BOX[4] = (u8)SOMA_MP; BOX[5] = (u8)(SOMA_MP >> 8);
+}
+
+/* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1. */
+u32 soma_damage_in(u32 raw)
+{
+    s32 a;
+    if (!raw)
+        return 0;
+    a = (s32)(2 * raw * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - SOMA_DEF;
+    return a < 1 ? 1 : (u32)a;
+}
+
+/* Takes `cost` HP from him. Returns 1 if that killed him (his HP is then 0 and Samus's energy is 0, which is how
+ * Fusion's own SamusSetHurtPose is told that this hurt request is the last one). */
+static u32 lose_hp(u32 cost)
+{
+    if (SOMA_HP > cost) {
+        SOMA_HP -= (u16)cost;
+        hud_tell();
+        return 0;
+    }
+    SOMA_HP = 0;
+    hud_tell();
+    return 1;
+}
+
+/* soma.c asks at a hurt or freeze request: 1 = the request came from inside soma_take_damage, which measures the hit
+ * itself; the request is kept and made again when the routine has returned. */
+u32 soma_life_in_hit(u32 pose)
+{
+    if (!L.inHit)
+        return 0;
+    L.poseReq = (u8)pose;
+    return 1;
+}
+
+/* SpriteUtilTakeDamageFromSprite(kbFlag, spriteSlot, dmgMultiplier), every base. With Soma in play Fusion's own
+ * routine still does the arithmetic (sprite or secondary-sprite table, multiplier), but on a Samus with no suit bits
+ * and a probe energy, so the figure it subtracts is the hit's own damage: not reduced by her Varia or Gravity suit
+ * and not capped by her energy. Her energy and suit byte are put back before anything else runs. */
+void soma_take_damage(u32 kb, u32 slot, u32 mult)
+{
+    u32 e0, s0, raw, cost;
+
+    if (!SOMA_ON) {
+        sa_TakeDamageFromSprite_orig(kb, slot, mult);
+        return;
+    }
+    if (SOMA_DYING)
+        return;
+    e0 = EN;
+    s0 = SUIT;
+#ifndef SOMA_MUT_SUIT_DAMAGE            /* soma-life check, deliberate breakage: her suits and energy decide again */
+    EN = PROBE_ENERGY;
+    SUIT = (u8)(s0 & ~(SMF_VARIA_SUIT | SMF_GRAVITY_SUIT));
+#endif
+    L.inHit = 1;
+    L.poseReq = 0;
+    sa_TakeDamageFromSprite_orig(kb, slot, mult);
+    L.inHit = 0;
+#ifndef SOMA_MUT_SUIT_DAMAGE
+    raw = PROBE_ENERGY - EN;
+#else
+    raw = e0 - EN;
+#endif
+    EN = (u16)e0;
+    SUIT = (u8)s0;
+    cost = soma_damage_in(raw);
+    L.lastRaw = (u16)raw;
+    L.lastCost = (u16)cost;
+    L.hits++;
+    if (lose_hp(cost)) {
+        SOMA_LAST_ENERGY = (u16)(e0 ? e0 : 1);
+        EN = 0;                         /* Fusion's rule: a hurt request with no energy is the death */
+        soma_set_pose(SPOSE_HURT_REQUEST);
+        return;
+    }
+    SOMA_LAST_ENERGY = (u16)e0;         /* nothing left for soma_set_pose's own measure */
+    if (L.poseReq)
+        soma_set_pose(L.poseReq);
+}
+
+/* What a refill gives him: Fusion's energy as HP, its missiles as MP, by the recorded rule (numbers.h), capped by the
+ * maxima of his record. Returns 1 if anything was gained. */
+static u32 gain(u32 energy, u32 missiles)
+{
+    u32 hp = SOMA_HP, mp = SOMA_MP, mhp = SH_MAXHP, mmp = SH_MAXMP, h, m;
+
+#ifdef SOMA_MUT_NO_REFILL               /* soma-life check, deliberate breakage: refills give him nothing */
+    return 0;
+#endif
+    h = hp + energy * SOMA_REFILL_HP_NUM / SOMA_REFILL_HP_DEN;
+    m = mp + missiles * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN;
+    if (h > mhp)
+        h = mhp > hp ? mhp : hp;        /* never lowers him (a record with a maximum under his current figure) */
+    if (m > mmp)
+        m = mmp > mp ? mmp : mp;
+    L.lastHpGain = (u16)(h - hp);
+    L.lastMpGain = (u16)(m - mp);
+    if (h == hp && m == mp)
+        return 0;
+    SOMA_HP = (u16)h;
+    SOMA_MP = (u16)m;
+    L.refills++;
+    hud_tell();
+    return 1;
+}
+
+/* SpriteUtilRefillSamus(energy, missiles, powerBombs): an absorbed X. Yellow gives (10, 0, 0), green (0, 2, 0), red
+ * (500, 100, 10), a Core-X (400, 50, 10) (mf x_parasite_util.c, core_x.c). For Soma: the energy is HP and the
+ * missiles are MP; power bombs have no meaning for him. Samus's figures are not touched. */
+void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs)
+{
+    if (!SOMA_ON) {
+        sa_RefillSamus_orig(energy, missiles, powerBombs);
+        return;
+    }
+    gain(energy & 0xFFFF, missiles & 0xFFFF);
+}
+
+/* A recharge pad's steps (mf recharge_pad.c, gunship.c): each returns 1 while it is still filling, and the pad goes
+ * on to the next figure when it returns 0. Fusion's step is 10; his is 10 by the same rule as an X. An energy pad
+ * fills his HP, an ammunition pad his MP, a pad for both fills both. */
+u32 soma_refill_energy(void)
+{
+    if (!SOMA_ON)
+        return sa_RefillEnergy_orig();
+    return gain(10, 0);
+}
+
+u32 soma_refill_missiles(void)
+{
+    if (!SOMA_ON)
+        return sa_RefillMissiles_orig();
+    return gain(0, 10);
+}
+
+u32 soma_refill_power_bombs(void)
+{
+    if (!SOMA_ON)
+        return sa_RefillPowerBombs_orig();
+    return 0;
+}
+
+/* ---- The room's own damage (mf SamusHazardDamage, which runs inside SamusUpdate and so never ran for him) ----
+ * Decision (m4-soma-life.md 5): Samus's suits do not protect Soma. The room hurts him as it hurts a Samus with no
+ * suit: acid every frame, lava every 3rd, heat and cold every 10th, the knockback cold every 4th with a push every
+ * 88 frames; each tick costs SOMA_HAZARD_HP. Water does nothing. Returns the pose request for Fusion (soma_update
+ * returns it, as SamusUpdate does): SPOSE_HURT_REQUEST when the tick killed him, SPOSE_KNOCKBACK_REQUEST for the cold
+ * push, else SPOSE_NONE. */
+#define HAZARD_LAVA 2
+#define HAZARD_ACID 3
+#define HAZARD_HEAT 4
+#define HAZARD_COLD_KNOCKBACK 5
+#define HAZARD_COLD 6
+
+static u32 hazard_step(void)
+{
+    u32 hz = (u32)sa_ClipdataCheckCurrentAffectingAtPosition(*(volatile u16 *)(sa_gSamusData + 0x18),
+                                                             *(volatile u16 *)(sa_gSamusData + 0x16)) & 0xFF;
+    u32 period = 0, push = 0;
+
+    L.hazard = (u8)hz;
+    if (L.hazFlash)
+        L.hazFlash--;
+    if (hz == HAZARD_ACID)
+        period = 1;
+    else if (hz == HAZARD_LAVA)
+        period = 3;
+    else if (hz == HAZARD_HEAT || hz == HAZARD_COLD)
+        period = 10;
+    else if (hz == HAZARD_COLD_KNOCKBACK)
+        period = 4;
+    if (!period) {
+        L.hazT = 0;
+        L.hazKnockT = 0;
+        return SPOSE_NONE;
+    }
+    if (hz == HAZARD_COLD_KNOCKBACK && ++L.hazKnockT > 87) {
+        L.hazKnockT = 0;
+        push = 1;
+    }
+    if (++L.hazT >= period) {
+        L.hazT = 0;
+        L.hazTicks++;
+        L.hazFlash = 4;
+        if (lose_hp(SOMA_HAZARD_HP)) {
+            SOMA_LAST_ENERGY = (u16)(EN ? EN : 1);
+            EN = 0;
+            return SPOSE_HURT_REQUEST;
+        }
+    }
+    return push ? SPOSE_KNOCKBACK_REQUEST : SPOSE_NONE;
+}
+
+/* ---- Samus's kit while he plays (the lead's provisional rule: a station tank, ability or expansion he touches goes
+ * to her kit, as Fusion's own code does it, and must be in her record) ----
+ * Fusion's and MARS's pickup code writes gEquipment and the bytes at 0x0300003B, whoever touched the item. At his
+ * arrival her kit is read (and, if she has a valid record, loaded from it, as src/fusion/crossing.c native_apply does
+ * for her: the record is the truth of her kit, the slot only its last station copy). At an exit and at a station save
+ * her record is written from RAM when it was valid, or when her kit is no longer what it was at his arrival (he
+ * collected something): so the next time she plays, the arrival's native_apply finds it. Her record stays not valid
+ * when he collected nothing and she has never played: the slot is then still the truth (contract 7.1). */
+#define NR_HDR 0x10
+#define NR_PAYLOAD 0x20
+
+static u32 life_crc16(const u8 *p, u32 n)
+{
+    u32 c = 0xFFFF, i, b;
+    for (i = 0; i < n; i++) {
+        c ^= (u32)p[i] << 8;
+        for (b = 0; b < 8; b++)
+            c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+    }
+    return c;
+}
+
+static void kit_read(volatile u8 *k)
+{
+    u32 i;
+    for (i = 0; i < 0x0D; i++)
+        k[i] = sa_gEquipment[i];
+    for (i = 0; i < 3; i++)
+        k[0x0D + i] = sa_gPermanentUpgrades[i];
+    k[0x10] = sa_gAbilityCount;
+}
+
+static void kit_arrival(void)
+{
+    u32 r[KERNEL_HERO_SAMUS_SIZE / 4];
+    const u8 *b = (const u8 *)r, *p = b + NR_HDR;
+    u32 i, valid;
+
+    valid = kernel_hero_read(KERNEL_HERO_SAMUS, r) && b[0] == 1 && b[1] == 1 && b[2] == NR_PAYLOAD && b[3] == 0
+        && (b[4] | (u32)b[5] << 8) == life_crc16(p, NR_PAYLOAD);
+    if (valid) {
+        for (i = 0; i < 0x0D; i++)
+            sa_gEquipment[i] = p[i];
+        sa_gEquipment[0x0F] = (u8)((p[0] | (u32)p[1] << 8) < 30);
+        for (i = 0; i < 3; i++)
+            sa_gPermanentUpgrades[i] = p[0x10 + i];
+        sa_gAbilityCount = p[0x14];
+    }
+    kit_read(L.kit);
+    L.kit[0x11] = (u8)valid;
+    L.kitInit = 1;
+}
+
+/* Called by hero.c's soma_hero_store (an exit, before kernel_save_mark_live; a station save, before
+ * kernel_save_commit_begin), before his own record is written. */
+void soma_life_store(void)
+{
+    u32 r[KERNEL_HERO_SAMUS_SIZE / 4];
+    u8 *b = (u8 *)r, *p = b + NR_HDR;
+    u8 now[0x11];
+    u32 i, c, changed = 0;
+
+#ifdef SOMA_MUT_NO_KIT_RECORD           /* soma-life check, deliberate breakage: her record is never written */
+    return;
+#endif
+    if (!SOMA_ON || !L.kitInit)
+        return;
+    kit_read((volatile u8 *)now);
+    for (i = 2; i < 0x11; i++)          /* +0, +1 are her current energy: not a thing he can collect */
+        if (now[i] != L.kit[i])
+            changed = 1;
+    if (!changed && !L.kit[0x11])
+        return;
+    for (i = 0; i < 0x10; i++)
+        p[i] = sa_gEquipment[i];
+    for (i = 0; i < 3; i++)
+        p[0x10 + i] = sa_gPermanentUpgrades[i];
+    p[0x13] = sa_gWeaponHighlighted;
+    p[0x14] = sa_gAbilityCount;
+    for (i = 0x15; i < NR_PAYLOAD; i++)
+        p[i] = 0;
+    c = life_crc16(p, NR_PAYLOAD);
+    b[0] = 1; b[1] = 1; b[2] = NR_PAYLOAD; b[3] = 0; b[4] = (u8)c; b[5] = (u8)(c >> 8); b[6] = 0xF0;
+    for (i = 7; i < NR_HDR; i++)
+        b[i] = 0;
+    kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_SAMUS, b);
+    L.kitStores++;
+}
+
+/* Once a frame from soma_update while he moves himself (not while Samus's code carries the body). Returns a pose
+ * request for Fusion or SPOSE_NONE. */
+u32 soma_life_frame(void)
+{
+    if (!L.kitInit)
+        kit_arrival();
+    if (SOMA_DYING)
+        return SPOSE_NONE;
+    return hazard_step();
+}
+
+/* His death begins (soma.c, after Fusion's SamusSetHurtPose made the dying pose). Fusion's sequence runs on Samus's
+ * code as before (black, the sound, the white flash, the counter that ends in game mode 8 and the kernel's restore),
+ * with two changes, both by starting its stage byte (gSamusAnimationInfo.loadingSave) at 1 instead of 0:
+ *   - stage 0 copies two pieces of Samus's own dying graphics (her hair) into OBJ tiles 0x48-0x4A and 0x68-0x69 from
+ *     SamusUpdateGraphics every frame (mf samus.c, case SPOSE_DYING). Those tiles are the lower left corner of his
+ *     64 x 64 cell: that was the stray piece at his feet. From stage 1 on nothing is copied.
+ *   - stage 0 slides the body to the middle of the screen (SamusDying). He falls where he was hit, as in the castle.
+ * The sequence's timing does not read the stage before its own counter ends (SamusDyingGfx), so it is unchanged. */
+void soma_life_death_begin(void)
+{
+    L.dead = 1;
+#ifndef SOMA_MUT_DEATH_STAGE0           /* soma-life check, deliberate breakage: Fusion's stage 0 runs (the hair) */
+    if (sa_gSamusData[1] == SPOSE_DYING) {
+        sa_gSamusAnimationInfo[0] = 1;
+        *(volatile s16 *)(sa_gSamusData + 0x1A) = 0;    /* xVelocity */
+        *(volatile s16 *)(sa_gSamusData + 0x1C) = 0;    /* yVelocity */
+    }
+#endif
+}

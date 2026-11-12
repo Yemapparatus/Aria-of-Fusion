@@ -31,4 +31,28 @@
  * soul (Malphas) and is not granted: the record's soul bits are not read yet. */
 #define SOMA_VISITOR_ABILITIES 0x03
 
+/* ---- soma-life (docs/design/m4-soma-life.md): his life on the station. One block. ----
+ * Refills: Fusion's energy read as HP and its missiles as MP. An X gives Samus 10 energy (yellow) or 2 missiles
+ * (green), a red X 500 and 100, a recharge pad 10 a step (mf x_parasite_util.c, sprite_util.c). x3 and x4 keep the
+ * share of a fresh hero's figure about equal (10 of her 99 energy is 30 of his 320 HP; 2 of her 10 missiles is 8 of
+ * his MP). ASSUMED acceptable; a decision for the lead. Capped by the maxima of his record. */
+#define SOMA_REFILL_HP_NUM 3
+#define SOMA_REFILL_HP_DEN 1
+#define SOMA_REFILL_MP_NUM 4
+#define SOMA_REFILL_MP_DEN 1
+
+/* The room's own damage (heat, cold, lava, acid): HP per tick, at the tick rate Fusion uses for a Samus with no suit
+ * (life.c hazard_step). Samus loses 1 energy of 99 a tick; 3 of 320 kills a fresh Soma in the same time. Her suits
+ * do not protect him (decision, m4-soma-life.md 5). */
+#define SOMA_HAZARD_HP 3
+
+/* Being hurt, measured in Aria (tools/spikes/soma-life/aria_measure.py, castle corridor 00-00, a zombie's touch,
+ * twice): the hurt animation (list index 14) lasts 27 frames, he is not moved (his x changes by 0.5 px and comes
+ * back), and the next hit landed 50 frames after the first with the enemy standing on him. So: 27 frames without
+ * control, no push, 50 frames of invincibility (an upper bound of Aria's). SOMA_HURT_PUSH 1 gives back the push this
+ * unit had before (1.5 px/f for 16 frames with a hop: the study's figure, never measured in Aria). */
+#define SOMA_FLINCH_FRAMES 27
+#define SOMA_IFRAMES 50
+#define SOMA_HURT_PUSH 0
+
 #endif
