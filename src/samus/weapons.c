@@ -317,14 +317,28 @@ static void particle(u32 y, u32 x, u32 effect)
     }
 }
 
-/* One hit on one Aria enemy, as samus.c did it for a shot (decision H4): the scaled Fusion damage comes off first,
- * never below 1, then the enemy's own "hit by the player" handler (+0x80) takes its usual >= 1 and runs the death.
- * Returns 1 when the enemy is dead. */
+/* m5: Aria's damage step (cvaos sub_0806B7D8, read), for a hit record with no element: from attack a and the enemy's
+ * byte +0x3D (d), ((a - d / 2) x (256 - d)) >> 8, at least 1. */
+static s32 aria_damage(s32 a, u32 d)
+{
+    s32 v = ((a - (s32)(d >> 1)) * (256 - (s32)d)) >> 8;
+    return v < 1 ? 1 : v;
+}
+
+/* One hit on one Aria enemy (decision H4: Fusion's damage scaled by SHOT_S). m5 (the lead's play report: "All damage
+ * values read as 1 when attacking enemies"): before, the scaled damage less 1 came off the enemy's HP here and the
+ * enemy's own hit handler (+0x80) was called with an attack-type word 0, whose multiplier in Aria's table (0x080E1320)
+ * is 0: the handler dealt 1 and Aria's number showed 1. Now the handler deals the whole damage itself and Aria shows it:
+ * attack type 3 is Soma's STR word (0x020131EE) x 16 / 16 (cvaos sub_08021530), so that word holds, for the call only,
+ * the attack for which Aria's own step gives the damage (aria_damage, above), and is put back. The handler still runs
+ * the enemy's reaction and its death. SM_MUT_DAMAGE_ONE (the samus-damage check's breakage): the old way. Returns 1 when
+ * the enemy is dead. */
 static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
 {
     volatile u16 *hit = (volatile u16 *)(0x0203B000u + 0x50);
-    s32 pre = (s32)fusion_damage * SHOT_S - 1, hp = *(volatile s16 *)(ent + 0x34) - pre;
     u32 fn = *(volatile u32 *)(ent + 0x80);
+#ifdef SM_MUT_DAMAGE_ONE
+    s32 pre = (s32)fusion_damage * SHOT_S - 1, hp = *(volatile s16 *)(ent + 0x34) - pre;
     if (pre > 0) {
         *(volatile s16 *)(ent + 0x34) = (s16)(hp < 1 ? 1 : hp);
         VIS32(0x20)++;
@@ -334,6 +348,27 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
         ((void (*)(u32, u32, const u16 *))fn)(ent, 0x020004E4u, (const u16 *)hit);
         CTL[0x4A]++;
     }
+#else
+    volatile s16 *str = (volatile s16 *)0x020131EEu;
+    s32 x = (s32)fusion_damage * SHOT_S, a;
+    u32 d = *(volatile u8 *)(ent + 0x3D);
+    if (x < 1)
+        x = 1;
+    a = (x * 256 + (s32)(255 - d)) / (s32)(256 - d) + (s32)(d >> 1);
+    while (a > 1 && aria_damage(a - 1, d) >= x)
+        a--;
+    while (aria_damage(a, d) < x && a < 0x7FFF)
+        a++;
+    VIS32(0x20)++;
+    hit[0] = 0; hit[1] = 0; hit[2] = 3; hit[3] = 0;
+    if (fn) {
+        s16 keep = *str;
+        *str = (s16)a;
+        ((void (*)(u32, u32, const u16 *))fn)(ent, 0x020004E4u, (const u16 *)hit);
+        *str = keep;
+        CTL[0x4A]++;
+    }
+#endif
     CTL[0x46] = *(volatile s16 *)(ent + 0x34) <= 0;
     CTL16(0x42)++;
     CTL16(0x44) = *(volatile u16 *)(ent + 0x34);

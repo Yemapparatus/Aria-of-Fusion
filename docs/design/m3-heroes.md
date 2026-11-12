@@ -115,9 +115,9 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 112 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+`make test`: 164 unit tests and 113 emulator checks (86 before stage 4, 102 after the integration, 106 with the
 verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo`,
-`samus-door-hit-mars-demo`, `soma-abilities-mars-demo`, `soma-moves-mars-demo` and `samus-candles-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`samus-door-hit-mars-demo`, `soma-abilities-mars-demo`, `soma-moves-mars-demo`, `samus-candles-mars-demo` and `samus-damage-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `samus-damage-mars-demo` (2026-11-12) | Aria's damage number for her hit is the HP it took (51 for her MARS beam), not 1. Mutation `one` fails it. | Soma's own hit in the same image: his number is the HP his hit takes. |
 | `samus-candles-mars-demo` (2026-11-12) | Her beam breaks the candle of `00-03` (twice) and the money at full missiles is collected. Mutation `none` fails it. | Soma breaking the same candle natively in the same image. |
 | `soma-moves-mars-demo` (2026-11-12) | His back-dash, slide and Hippogryph on the station: each frame's speed, the animations and their lengths, the sound, the back-dash's jump, the slide not cancelled, the afterimages. Mutation `old` fails it. | Vanilla Aria of Sorrow itself, every ability soul given, measured first in the same run. |
 | `soma-abilities-mars-demo` (2026-11-12) | New as SOMA on the demo image holds the 100% start's souls, and Aria's own back-dash and double jump work with them; New as SAMUS leaves Soma's block as Aria's new game; on the station his double jump comes from his record and he climbs out of room 1/0. Mutations `grant-only`, `no-start`. | The data file's bytes; Aria's own engine in the castle; the room's geometry (the survey's trap). |
@@ -310,6 +311,16 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   breakable kind was found on the demo's route, so the lead's word is read as the candles (a **Reading**). Found on the
   way, not repaired: Aria's MP regeneration (1 point every 64 frames) also runs while she plays, and through the MP
   word it gives her a missile every 64 frames in the castle.
+- **Piece 4 (2026-11-12): "All damage values read as 1 when attacking enemies".** Cause, read and measured: her hit
+  took the scaled damage less 1 off the enemy's HP itself, then called the enemy's own hit handler with attack type 0,
+  whose multiplier in Aria's table (0x080E1320) is 0; Aria's damage step (cvaos `sub_0806B7D8`: ((attack - D/2) x
+  (256 - D)) >> 8, at least 1, D the enemy's +0x3D) then dealt 1, and Aria's number shows what that step deals. Now
+  the handler deals her whole damage: attack type 3 is Soma's STR word (0x020131EE) x 16 / 16, so that word holds, for
+  the call only, the attack for which Aria's own step gives her damage (`weapons.c` hit_enemy). Check
+  `samus-damage-mars-demo`: her beam's hit took 51 HP (3 x 17) and Aria showed 51; Soma's swing took 17 and showed 17
+  (the yardstick, which also proves the reading of the number's digits); mutation `one` fails it (took 18, showed 1).
+  VERIFIED. Not looked at: an enemy with weaknesses or resistances (the record carries no element, as before), hard
+  mode (Aria scales attack type 3 by 0.8 there, so her damage would be 0.8 of the figure).
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
