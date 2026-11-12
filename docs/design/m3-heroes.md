@@ -287,6 +287,15 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   (1667 against 1678: channel volume x envelope x RMS, `soma-moves-mars-demo` session Y, within 15 %); mutation `loud`
   fails it (4361). One figure for all his sounds, so their balance among themselves is Aria's; only the jumps were
   compared; nobody listened.
+- **Piece 3 (2026-11-12), measured, nothing of ours: "Samus knockback in the castle seems unusual. She receives
+  knockback in the air, but the horizontal momentum seems to be cancelled early. Is that regular Fusion behavior or
+  something you did?"** It is Fusion's own. On the station, where she is native (Sector 1 room 21, the room's sprite
+  against her in mid-air): 1.5 px/frame away from the sprite for the 14 frames of her hurt pose (17), 19.5 px in all,
+  then her horizontal speed is 0 at once, still in the air, unless a direction is held. In the castle (the vanilla
+  demo, a zombie of `00-03` hitting her mid-jump): the same 1.5 px/frame for 13 moves, the same 19.5 px, the same stop
+  in the air; the castle shows the first step on the hit frame itself, one frame earlier. VERIFIED
+  (`tools/spikes/samus-castle/knockback.py`). On the MARS demo her spinning jump has the Screw Attack and kills a
+  zombie on contact, so she is hit only out of a spin.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
