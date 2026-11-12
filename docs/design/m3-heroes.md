@@ -244,10 +244,17 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   its state (Fusion's order, as for every picture of his); from frame 24 of a trail Aria keeps one copy a frame or two
   back where ours lies on him; Hippogryph is ASSUMED once a flight (Aria's flag read, not tried twice); steering
   during the Hippogryph and walking during the back-dash were not measured in Aria (the station steers in the air as
-  in any jump, and ignores directions during the back-dash). Found on the way, not repaired: releasing A cuts his rise
-  to -1.0 px/frame on the station (ASSUMED in `soma.c`), where Aria cuts it to -0.25 (measured: the back-dash's jump,
-  -2.23 to -0.02 on the frame A is let go); after that jump Aria shows animation 11, then 50 for 4 frames at the top,
-  then 12; the station 11, then 12.
+  in any jump, and ignores directions during the back-dash).
+  **Repaired the same day, at the lead's word: the jump cut.** Letting A go while rising cut his rise to 1 px/frame on
+  the station (ASSUMED since stage 2); Aria cuts it to 0.25 px/frame, then the frame's gravity (measured: -2.234 to
+  -0.023 on the frame A is let go). Now the station's (`soma.c` CUT_VY): every jump of his that is let go early. And
+  rising, Aria's animation 11 gives way to 50 on the frame his horizontal speed runs out (three back-dash jumps:
+  frames 16, 18, 20); the station kept 11 to the top, now it switches too (`soma_gfx.c`; the other way, a direction
+  pressed while rising with 50, was not measured and is not done). `soma-moves-mars-demo` compares the jump's
+  vertical speed up to and including the cut frame and the switch (a back-dash jump with A on its 4th and its 15th
+  frame); mutation `old-cut` fails it. Left as it is: when his speed runs out on the very frame the rise ends, Aria
+  keeps 50 for 4 frames at the top because its fall starts slower ("his fall is faster at the top", below); the
+  station shows 12.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies
@@ -314,7 +321,9 @@ Soma on the station:
 - **Combat.** Only one red soul is built. Guardian, passive and ability souls do nothing. Blades are drawn only for the
   Knife's graphics (Knife, Baselard); other weapons swing with the right animation and timing and hit, with no blade
   shown. The spear's hit box is ASSUMED from the drawing and its strength is a stand-in (4.5 Fusion health a hit). A
-  heavy or thrust swing that lands in mid-air keeps the air animation. His fall is faster at the top than Aria's.
+  heavy or thrust swing that lands in mid-air keeps the air animation. His fall is faster at the top than Aria's
+  (Aria's gravity starts small at the apex and grows; the station's is constant). His jump cut is Aria's since
+  2026-11-12.
   Slide, back-dash and Hippogryph draw Aria's own animations since 2026-11-12. All of his horizontal movement now starts one frame after the key and
   ends with a 3.75 px slide, as in Aria: this changes the feel of his walking everywhere.
 - **Life.** His palette does not follow Fusion's fades (not started). A real recharge room, the ship, a real tank or

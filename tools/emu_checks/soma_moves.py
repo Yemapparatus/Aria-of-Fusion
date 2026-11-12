@@ -10,16 +10,19 @@ soma-moves-mars-demo   MARS demo base. Two tracer sessions, each under a minute.
      written as his record, the hand-over to s1-room0-ledge-test, RIGHT off the ledge to the bottom floor of Sector 1
      room 0 (flat from x 640 to 1535, open 18 blocks up at blocks 15-16), the room's sprites removed (a poke: nothing
      hits him), x 1020 facing right before each trial.
-  Trials, the same keys in both: back-dash (L); back-dash, A on its 4th frame; slide (DOWN, DOWN+A, DOWN held); slide
+  Trials, the same keys in both: back-dash (L); back-dash, A on its 4th frame (let go 12 frames later); the same with
+  A on its 15th frame; slide (DOWN, DOWN+A, DOWN held); slide
   with A on its 5th frame; Hippogryph from the ground (UP, UP+L); A, then L on the 7th frame (Hippogryph in the air).
 Judged, each against A: the horizontal or vertical speed on every frame of the move (exact: both games' fixed points
 are the same values); the animations and how long each lasts; the sound started on the press frame (an Aria song id:
-A's music player, S's sound unit); the back-dash's jump: rising on the frame A is pressed with A's vertical speed, and
+A's music player, S's sound unit); the back-dash's jump: rising on the frame A is pressed, its vertical speed equal to the frame A is let go (Aria's
+cut), its rising animation and the next one as A's, and
 the back-dash's speed carried and running out as A's; the slide not cancelled by A; the afterimages: on each frame of
 the back-dash and the Hippogryph rise (1-23) the number of copies of his body and their places relative to him
 (within 2 px or a third of that frame's travel: the rule is fitted to Aria's copies, not Aria's code).
-Mutation (SOMA_MOVES_MUTATE=old, the build define SOMA_MUT_OLD_MOVES, never in a shipping build): the moves as they
-were (constant slide, the walk stop for the back-dash, no Hippogryph, no sound, no jump cancel, no afterimages).
+Mutations (SOMA_MOVES_MUTATE, build defines, never in a shipping build): old (SOMA_MUT_OLD_MOVES: the moves as they
+were: constant slide, the walk stop for the back-dash, no Hippogryph, no sound, no jump cancel, no afterimages);
+old-cut (SOMA_MUT_OLD_CUT: the jump cut at 1 px/frame and no change from 11 to 50 when his speed runs out).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -36,7 +39,7 @@ from .soma_life import ARIA_ANIMS, F_X, F_Y, Play
 import layout  # noqa: E402
 import sram_trace as T  # noqa: E402
 
-MUTATIONS = {"old": {"SOMA_MUT_OLD_MOVES": 1}}
+MUTATIONS = {"old": {"SOMA_MUT_OLD_MOVES": 1}, "old-cut": {"SOMA_MUT_OLD_CUT": 1}}
 # Aria (vanilla addresses)
 A_GS, A_MENU, A_LOCK, A_HP = 0x02000010, 0x02000064, 0x0200001B, 0x0201327A
 P0, CAM = 0x020004E4, (0x0200A09A, 0x0200A09E)
@@ -51,6 +54,7 @@ PX = 1024.0
 TRIALS = (
     ("backdash", ((0, "L"), (2, "none")), 40),
     ("backdash_a3", ((0, "L"), (2, "none"), (3, "A"), (15, "none")), 50),
+    ("backdash_a14", ((0, "L"), (2, "none"), (14, "A"), (26, "none")), 50),
     ("slide", ((0, "DOWN"), (2, "DOWN+A"), (4, "DOWN")), 50),
     ("slide_a", ((0, "DOWN"), (2, "DOWN+A"), (4, "DOWN"), (6, "A"), (18, "none")), 50),
     ("hippo", ((0, "UP"), (2, "UP+L"), (4, "none")), 60),
@@ -59,8 +63,8 @@ TRIALS = (
 # Where each trial starts on the station's floor (Fusion x, 4 per px): the back-dashes between the two platforms of
 # row 17 (blocks 15-19), so a jump out of one does not meet them; slides and the Hippogryph in the column open 18
 # blocks up (blocks 15-16).
-S_START = {"backdash": 1240, "backdash_a3": 1240, "slide": 1024, "slide_a": 1024, "hippo": 1024, "hippo_air": 1024}
-PRESS = {"backdash": 0, "backdash_a3": 0, "slide": 2, "slide_a": 2, "hippo": 2, "hippo_air": 6}
+S_START = {"backdash": 1240, "backdash_a3": 1240, "backdash_a14": 1240, "slide": 1024, "slide_a": 1024, "hippo": 1024, "hippo_air": 1024}
+PRESS = {"backdash": 0, "backdash_a3": 0, "backdash_a14": 0, "slide": 2, "slide_a": 2, "hippo": 2, "hippo_air": 6}
 EXPECT_SONG = {"backdash": 169, "slide": 189, "hippo": 186, "hippo_air": 186}
 
 
@@ -285,8 +289,14 @@ def compare(a, s, P, res):
                      av[bad[0]:bad[0] + 4], sv[bad[0]:bad[0] + 4]))
         ra, rs = runs([x["anim"] for x in ar[k0:]]), runs([x["anim"] for x in sr[k0:]])
         r["anims"] = {"aria": ra[:4], "station": rs[:4]}
-        if name == "backdash_a3":
-            ok = len(ra) > 1 and len(rs) > 1 and list(ra[0]) == list(rs[0]) and ra[1][0] == rs[1][0]
+        if name in ("backdash_a3", "backdash_a14"):
+            # the back-dash, then the jump's rising animation for as long as Aria shows it; after a late A (a14) also
+            # the next one's id: 11 gives way to 50 when his speed runs out while he still rises. After an early A (a3)
+            # his speed runs out on the frame the rise ends, where Aria keeps 50 for 4 frames because its fall starts
+            # slower (m3-heroes.md section 5, "his fall is faster at the top"): not compared
+            ok = len(ra) > 1 and len(rs) > 1 and [list(x) for x in ra[:2]] == [list(x) for x in rs[:2]]
+            if name == "backdash_a14":
+                ok = ok and len(ra) > 2 and len(rs) > 2 and ra[2][0] == rs[2][0]
         else:
             ok = [list(x) for x in ra[:2]] == [list(x) for x in rs[:2]] and not (
                 len(ra) > 2 and len(rs) > 2 and ra[2][0] != rs[2][0])
@@ -320,6 +330,15 @@ def compare(a, s, P, res):
             if len(off) > 2 or sum(1 for q in cs[1:24] if q) < 10:
                 P.append("%s: afterimages differ from Aria's on %d frames (first %r: Aria %r, station %r)" % (
                     name, len(off), off[:3], ca[off[0]] if off else None, cs[off[0]] if off else None))
+        if name in ("backdash_a3", "backdash_a14"):
+            # the jump: its vertical speed from the A press to the frame A is let go, the cut included (Aria cuts the
+            # rise to 0.25 px/frame, then the frame's gravity); after it Aria's fall differs (not this piece)
+            a0 = 3 if name == "backdash_a3" else 14
+            va = [round(x["vy"], 5) for x in ar[a0:a0 + 13]]
+            vs = [round(x["vy"], 5) for x in sr[a0:a0 + 13]]
+            r["jump_vy"] = {"aria": va, "station": vs}
+            if any(abs(p - q) > 1e-3 for p, q in zip(va, vs)) or len(va) != len(vs):
+                P.append("%s: the jump's vertical speed, A pressed to A let go: Aria %r, station %r" % (name, va, vs))
         if name == "backdash_a3":
             ra3 = next((i for i, x in enumerate(ar) if x["vy"] < 0), None)
             rs3 = next((i for i, x in enumerate(sr) if x["vy"] < 0), None)

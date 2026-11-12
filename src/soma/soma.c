@@ -176,7 +176,13 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define JUMP_VY   (-(0x4F400 >> 6))
 #define GRAVITY   (0x3A00 >> 6)
 #define FALL_MAX  (0x60000 >> 6)    /* 6 px/f: ASSUMED, Aria's terminal speed not measured */
-#define CUT_VY    (-(0x10000 >> 6)) /* jump released early: vy clamped to -1 px/f. ASSUMED, not measured */
+#ifdef SOMA_MUT_OLD_CUT       /* the soma-moves check's deliberate breakage: the cut as it was (ASSUMED -1 px/f) */
+#define CUT_VY    (-(0x10000 >> 6))
+#else
+#define CUT_VY    (-(0x4000 >> 6))  /* m5: A let go while rising: up speed cut to 0.25 px/f, measured in vanilla Aria
+                                     * (tools/spikes/backdash: -2.234 to -0.023 on the frame A was let go, the cut then
+                                     * the frame's gravity); before m5 -1 px/f, ASSUMED */
+#endif
 #define HALF_W    (6 * 4)           /* 12 px wide */
 #define HEIGHT    (28 * 4)          /* 28 px tall */
 #define LOW_H     (14 * 4)          /* crouched / sliding terrain and hurt height: hurt box measured 12x14 / 16x12,

@@ -214,6 +214,13 @@ static void choose(void)
             play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);
         else if (S_VY >= 0)
             play(AN_RISE);
+#ifndef SOMA_MUT_OLD_CUT
+        else if (a == AN_JUMP_MOVING && !S_VX)
+            play(AN_TAKEOFF);                /* m5: rising, 11 gives way to 50 on the frame his horizontal speed runs
+                                              * out (vanilla Aria after a back-dash's jump, three trials: frames 16,
+                                              * 18, 20). The other way round (a direction pressed while rising with
+                                              * 50) was not measured and is not done */
+#endif
         else if (a != AN_TAKEOFF && a != AN_JUMP_MOVING)
             play(AN_TAKEOFF);
     } else if (S_CROUCH) {
