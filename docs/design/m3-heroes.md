@@ -176,6 +176,21 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
   fails it). VERIFIED. Item 5 below is INFERRED to be this fault at `00-09` (same door, first lit frame, the same 9
   energy); her arrival 1 to 3 px inside a door is unchanged. Other doors were not walked for this; the repair is not
   door-specific.
+- **Measured 2026-11-12, no fault of ours in the castle: "Soma's backdash in the castle is pretty broken too. There's
+  no sound, you can't jump cancel it, and the animation is missing something".** Plain vanilla Aria of Sorrow (the
+  user's ROM, New, the opening played) against the `make demo-mars` image (New as SOMA), Soma in `00-00` at x 200
+  facing right, the same keys (`tools/spikes/backdash/`). A new Soma has **no back-dash at all, in vanilla too**: Aria's
+  ground back-dash needs ability soul 0 (owned in the low nibble of 0x02013392, switched on by bit 0 of 0x02013396), a
+  new game has every ability byte 0, and L (the ability button, 0x0200 in both) does nothing; tried from a stand, held
+  20 frames, with a direction, and every 160 frames along `00-00`, `00-03`, `00-05` in both images. With that soul
+  given in both (a poke), the back-dash is the same in both, frame by frame, in five trials (from a stand; A at frames
+  3, 8 and 14; straight after a walk): 43.1 px back, animation 21 for 27 frames, the same sample on the dash
+  (0x0838A970), A cancels it into a jump on the frame pressed, and the same afterimage trail (looked at side by side,
+  `build/backdash/side-by-side.png`). Only the room's other actors differ (vanilla's opening leaves its own). VERIFIED.
+  **Reading (not confirmed):** the three faults the lead names are the station's back-dash (granted to the visitor,
+  `SOMA_VISITOR_ABILITIES`): it draws the walk stop instead of Aria's animation 21 and its trail, has no sound (below,
+  "Soma on the station"), and ignores A until it ends (`soma.c` back-dash branch). Not repaired; the measured figures
+  above are its yardstick.
 
 **Found by the verification by playing, and not repaired (what the lead will meet; section 7.6):**
 1. **Slow motion when Samus fights in the castle.** Aria's own frame counter against emulated frames, three zombies

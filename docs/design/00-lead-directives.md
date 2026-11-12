@@ -455,6 +455,17 @@ What this fixes:
   ask for each hero's own pause menu in the other world; Soma's menu on the station and Samus's in the castle are
   wanted, not only the host's menu re-labelled.
 
+**Addendum (2026-11-12, later the same day).** The lead added, relayed by the coordinating session:
+
+> Just noticed Soma's backdash in the castle is pretty broken too. There's no sound, you can't jump cancel it, and
+> the animation is missing something
+
+What this fixes: Soma in his own world must behave as in vanilla Aria. First measured against plain vanilla Aria of
+Sorrow with the same keys; repaired only if our image differs (a native regression). Measured the same day
+(`m3-heroes.md` section 5): our castle Soma does what vanilla's does, frame by frame, sound and afterimages included;
+a new Soma has no back-dash in either (it needs an ability soul). **Reading (to be confirmed by the lead):** the faults
+seen are the station's back-dash, which lacks Aria's sound, jump cancel and animation.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
