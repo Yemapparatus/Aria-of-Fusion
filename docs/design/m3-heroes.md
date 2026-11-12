@@ -115,8 +115,8 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 106 emulator checks (86 before stage 4, 102 after the integration, 106 with the
-verification's two new checks on two bases). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`make test`: 164 unit tests and 107 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+verification's two new checks on two bases, 107 with `soma-knock` on 2026-11-12). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -126,6 +126,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `soma-knock` (2026-11-12) | A hit in mid-air: Aria's knockback frame by frame (animation, sideways and first vertical speeds, the landing's animations, lengths and slowing), facing kept; from behind animation 16 and pushed forwards. On the ground: the walk runs out, no push. Mutation `air-flinch` (the old flinch everywhere) fails it. | Aria's own Soma hit in mid-air and on the ground in `00-03`, measured first in the same run; the hit from behind against the measurement recorded in `m5-station.md`. |
 | `hero-sound-samus`, `-mars`; `hero-sound-soma`, `-mars`; `hero-sound-native`, `-mars` | Each visitor's sounds start with the hero's own headers on the host driver, on the frames and for the lengths the hero's own world has; the host's music and effects are byte for byte undisturbed; the native hero's driver RAM is identical with and without the hero units. | The station (for her) and the castle (for him) without hero units. |
 
 | `samus-events`, `samus-events-mars-demo` (verification) | On the demo images from New: while Aria holds its hero at `00-05`'s wooden door she is drawn on every frame and no entry of Soma's is shown; the saving of the verifier's speed repair (her update's mean cost, judged; the speed itself is recorded, not judged, because it is not yet full). | The image as stage 4 was merged; the unit's own test switch. |
@@ -165,10 +166,12 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
    outside the demo world.
 8. **Navigation pads seize either hero** who stands on their middle (Samus too); on the vanilla demo Fusion's opening
    briefing then plays for about 42 s of pressing A, every time.
-9. Aria's own reaction to a hit, measured 2026-11-12 (`m5-station.md`): no push on the ground, knocked back about
-   35 to 56 px in the air. The station gives the ground flinch in both cases; by the lead's rule it must copy Aria
-   (not built). **UP+B with no red soul** swings in Aria and does nothing on the station; **an enemy Soma stands in** hits him
-   again every 60 frames (Fusion throws Samus clear; Aria's flinch does not move him).
+9. **Repaired 2026-11-12** (the hit reaction: `m5-station.md`, check `soma-knock`). A hit in mid-air is now Aria's
+   knockback (thrown away from the enemy and up, animation 17, or 16 from behind; on landing 19 and then 10; no
+   control until he stands) and on the ground the flinch lets his walk run out as Aria does (1.5, 1.0, 0.5 px); both
+   compared frame by frame with Aria's own Soma measured in the same run, VERIFIED. **An enemy Soma stands in** still
+   hits him again after each period of invincibility: that is Aria's own behaviour and stays (the lead's rule, no push
+   of our own). Still open: **UP+B with no red soul** swings in Aria and does nothing on the station.
 10. Soma does not flash when he absorbs an X; a blast brightens the HUD's frame.
 
 Samus in the castle:
@@ -208,8 +211,14 @@ Soma on the station:
 - **Life.** His palette does not follow Fusion's fades (not started). A real recharge room, the ship, a real tank or
   ability pickup, green and red X and a Core-X were not met. A real heated, cold, lava or acid room was not walked
   (the room's damage is proved by a poked room byte, and that is also how `heroes` kills him). Damage routines
-  outside the hook (SA-X ice beam, Zazabi, Yakuza, blue X) still use the old measure. The flinch without a push was
-  measured on one enemy. He lies about 2 px off Aria's place when dead. A death in mid-air leaves him in the air.
+  outside the hook (SA-X ice beam, Zazabi, Yakuza, blue X) still use the old measure. The hit reactions were measured
+  in Aria on zombies and bats by contact only (not a projectile, skeleton, merman or armoured enemy). A hit from
+  behind on the ground was not measured in Aria: the station still turns him to face the enemy there (Fusion's contact
+  code does) and plays the flinch. A hit during a slide or back-dash lets that speed run out at the walk's 0.5 px a
+  frame (not measured in Aria). The knockback's flight uses the station's own fall, so from its apex it differs from
+  Aria's (the fault above, "his fall is faster at the top"): the vertical speeds differ from the 9th air frame on,
+  although a run hit from about Aria's height gave the same 27 air frames as Aria (VERIFIED, an earlier run of
+  `soma-knock` with the hit 8 frames into the jump). He lies about 2 px off Aria's place when dead. A death in mid-air leaves him in the air.
   One touch of the test room's sprite costs 177 of his 320 HP: a decision for the lead.
 - **Sound.** His attack-voice rule (every sixth swing) is a design value. A landing within 19 frames of a hit sound is
   refused. No sounds for double jump, slide, back-dash or the spear.
@@ -486,7 +495,7 @@ Each piece made provisional choices; the stage 4 documents list them in full. Th
 13. **Answered 2026-11-12: read his double jump (not built).** Room 1/0 for Soma: a one-block room edit, his double jump read from his record, or leave it as a place he
     should not enter.
 14. **Answered 2026-11-12: swing as in Aria (not built).** UP+B with no red soul on the station (Aria swings the weapon); UP+B on an elevator platform (it rides today).
-15. **Answered 2026-11-12: as in the castle, no push of our own (not built).** An enemy Soma stands in: keep Aria's flinch in place (a hit every 60 frames) or throw him clear as Fusion does.
+15. **Answered 2026-11-12: as in the castle, no push of our own (built 2026-11-12, `soma-knock`).** An enemy Soma stands in: keep Aria's flinch in place (a hit every 60 frames) or throw him clear as Fusion does.
 
 ## 9. Stage 3's independent verification (history, 2026-11-11)
 

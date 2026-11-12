@@ -57,6 +57,7 @@ extern void sa_SamusUpdateGraphics(void);
 #define S_MOVE (SOMA[0x23])      /* 0 normal, 1 crouch, 2 slide, 3 back-dash */
 #define S_INIT (SOMA[1])         /* his own state was seeded from gSamusData (soma.c) */
 #define S_RIDE (SOMA[0x26])      /* Samus's code carries his body (an elevator, a pad, the facing pose) */
+#define S_KK (SOMA[0x3E])        /* m5: the hit reaction's kind (soma.c KK_*: 2, 3 in mid-air, 4 landing) */
 #define W_CLS (*(volatile u8 *)0x03006041)
 #define S_CROUCH (S_MOVE == 1 || S_MOVE == 2)
 
@@ -86,7 +87,8 @@ struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon
 
 enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_SWING = 4, AN_SWING_END = 5, AN_CROUCH_DOWN = 9, AN_STAND_UP = 10,
        AN_RISE = 12, AN_FALL = 13, AN_HURT = 14, AN_TURN = 24, AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50,
-       AN_DEATH = 51 };     /* soma-life: Aria's own death animation, measured (tools/spikes/soma-life/aria_measure.py) */
+       AN_DEATH = 51,       /* soma-life: Aria's own death animation, measured (tools/spikes/soma-life/aria_measure.py) */
+       AN_KNOCK_FWD = 16, AN_KNOCK_BACK = 17, AN_KNOCK_LAND = 19 };   /* m5: measured (m5-station.md) */
 
 static const u8 *anim_ptr(unsigned n)
 {
@@ -172,6 +174,11 @@ static void choose(void)
          * frame a pad took him (he walked on the spot, or held the blade out, through a navigation briefing). */
         play(AN_STAND);
 #endif
+    } else if (S_KNOCK && S_KK >= 2) {
+        /* m5: Aria's knockback in mid-air (soma.c KK_*): nothing new on the hit frame itself (Aria shows it from the
+         * next), then 17 pushed backwards or 16 forwards, and on landing 19 and then 10 for its last 6 frames. */
+        if (S_KNOCK != 0xFF)
+            play(S_KK == 2 ? AN_KNOCK_BACK : S_KK == 3 ? AN_KNOCK_FWD : S_KNOCK > 6 ? AN_KNOCK_LAND : AN_STAND_UP);
     } else if (S_KNOCK || (a == AN_HURT && !anim_done())) {
         play(AN_HURT);                       /* soma-fix: Aria's own hurt animation (14, measured: tools/spikes/
                                               * soma-all/aria_hurt.py), played to its end (27 frames in Aria) */

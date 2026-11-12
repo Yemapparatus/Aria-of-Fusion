@@ -83,7 +83,20 @@ struct SomaState {          /* at 0x03006000 */
     u8 lastDropped;         /* +3B soma-fix: the last request dropped */
     u8 forceAnim;           /* +3C soma-fix, test only: animation survey (soma_all_gfx.c S_FORCE) */
     u8 lblSaved;            /* +3D soma-fix-verify: hud.c's marker, Fusion's label tiles are in SAVED */
+    u8 kk;                  /* +3E m5: the kind of hit reaction S.knock counts (KK_*; soma_gfx.c draws by it) */
+    u8 face;                /* +3F m5: his facing at the end of his last update (Fusion's contact code turns him) */
 };
+/* m5: hit reactions. FLINCH is Aria's on the ground; AIR_BACK and AIR_FWD are Aria's knockback in mid-air (pushed
+ * backwards, animation 17; pushed forwards, 16), LAND its landing (19, then 10); PUSH is Fusion's own knockback
+ * request (bosses, the knockback cold), the push this unit always had. While AIR_* waits for its first frame S.knock
+ * is KNOCK_START; in the air it is KNOCK_AIR until he lands. */
+#define KK_FLINCH 0
+#define KK_PUSH 1
+#define KK_AIR_BACK 2
+#define KK_AIR_FWD 3
+#define KK_LAND 4
+#define KNOCK_START 0xFF
+#define KNOCK_AIR 0xFE
 
 /* soma-all: the HUD mailbox of hud.c (from soma-hud): flag, then HP and MP halfwords. */
 #define BOX ((volatile u8 *)0x03006130)   /* shipping: the HUD mailbox moved into the unit's IWRAM (m3-soma-in-fusion.md 2) */
@@ -158,10 +171,16 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define BD_DEC    159               /* linear slow-down: 22 frames sum to 43.2 px. Curve shape ASSUMED */
 #define BD_T      22
 #define DJ_VY     (-4198)           /* double jump vy0 -4.1 px/f (study) */
-#define KNOCK_VX  (0x18000 >> 6)    /* -1.5 px/f (study's figure) */
-#define KNOCK_VY  (-(0x20000 >> 6)) /* -2.0 px/f */
+#define KNOCK_VX  (0x18000 >> 6)    /* 1.5 px/f away: the study's figure, measured in Aria in mid-air (numbers.h) */
+#define KNOCK_VY  (-(0x20000 >> 6)) /* -2.0 px/f: likewise */
 #define STEP      (8 * 4)          /* 8 px step-up and slope-follow height: ASSUMED */
 #define IFRAMES   60                /* ASSUMED: Soma's real invincibility time not measured */
+
+/* m5: a velocity brought towards rest by dec, never past it. */
+static s32 rest(s32 v, s32 dec)
+{
+    return v > dec ? v - dec : v < -dec ? v + dec : 0;
+}
 
 /* Current box height: HEIGHT standing, LOW_H crouched or sliding. */
 #define H ((S.move == 1 || S.move == 2) ? LOW_H : HEIGHT)
@@ -546,10 +565,21 @@ u32 soma_update(void)
 
     /* Horizontal intent. */
     if (S.knock) {
-        S.knock--;
         S.move = 0;
         sc_fr(0);
         sc_cancel();            /* stage 4: a hit ends the attack state */
+        if (S.knock == KNOCK_START) {
+            /* m5: the frame after a hit in mid-air (Aria's order: this frame still moves by the velocity stored
+             * before). Away from the enemy: backwards against his facing for AIR_BACK, forwards for AIR_FWD. */
+            s32 v = (d->direction & KEY_RIGHT) ? KNOCK_VX : -KNOCK_VX;
+            S.vx = S.kk == KK_AIR_BACK ? -v : v;
+            S.vy = KNOCK_VY;
+            S.knock = KNOCK_AIR;
+        } else if (S.knock != KNOCK_AIR) {
+            S.knock--;
+            if (S.kk == KK_FLINCH)
+                S.vx = rest(S.vx, SOMA_FLINCH_DEC);    /* m5: on the ground the walk runs out (numbers.h) */
+        }
 #ifndef SC_MUT_WALK_ON      /* the soma-combat check's deliberate breakage: he keeps walking through a swing (the old fault) */
     } else if (locked && sc_ground_lock()) {
         /* stage 4: the attack state on the ground. Aria does not continue the walk: the stored velocity slides to rest
@@ -736,6 +766,19 @@ u32 soma_update(void)
         y = ny;
     }
 
+    /* m5: Aria's knockback in mid-air slows by 1/128 px a frame; from the landing frame on by 0.1875 px a frame, with
+     * the landing's 28 + 6 frames without control (numbers.h). */
+    if (S.knock == KNOCK_AIR) {
+        if (S.grounded) {
+            S.kk = KK_LAND;
+            S.knock = SOMA_KNOCK_LAND_FRAMES + SOMA_KNOCK_RISE_FRAMES;
+        }
+        S.vx = rest(S.vx, S.grounded ? SOMA_KNOCK_LAND_DEC : SOMA_KNOCK_AIR_DEC);
+    } else if (S.knock && S.kk == KK_LAND) {
+        S.vx = rest(S.vx, SOMA_KNOCK_LAND_DEC);
+    }
+    S.face = (u8)d->direction;
+
     S.x = x;
     S.y = y;
     d->xPosition = (u16)(x >> 8);
@@ -864,14 +907,30 @@ void soma_set_pose(u8 pose)
          * control and without a push, the hurt animation running (soma_gfx.c plays it while S.knock counts), then
          * SOMA_IFRAMES of invincibility in all. Fusion's own knockback request (a push with no damage: bosses, the
          * knockback cold) keeps the push this unit had: the contact code has already set direction to face the
-         * sprite; knock him away from it. */
+         * sprite; knock him away from it.
+         * m5 (the lead's rule of 2026-11-12: the station copies the castle; m5-station.md): in mid-air a hit is Aria's
+         * knockback instead. Fusion's contact code turned him to face the enemy; he keeps his own facing, as in Aria,
+         * and is pushed away from it from the next frame on (soma_update). On the ground the flinch no longer stops
+         * him at once: the walk runs out under it, as in Aria. SOMA_MUT_AIR_FLINCH (the soma-knock check's deliberate
+         * breakage) gives back the old flinch everywhere. */
         if (pose == SPOSE_KNOCKBACK_REQUEST || SOMA_HURT_PUSH) {
             S.vx = (sa_gSamusData.direction & KEY_RIGHT) ? -KNOCK_VX : KNOCK_VX;
             S.vy = KNOCK_VY;
             S.knock = 16;
+            S.kk = KK_PUSH;
+#ifndef SOMA_MUT_AIR_FLINCH
+        } else if (!S.grounded) {
+            u16 toward = sa_gSamusData.direction & (KEY_RIGHT | KEY_LEFT);
+            S.kk = (toward & S.face) ? KK_AIR_BACK : KK_AIR_FWD;
+            sa_gSamusData.direction = S.face;
+            S.knock = KNOCK_START;
+#endif
         } else {
+#ifdef SOMA_MUT_AIR_FLINCH
             S.vx = 0;
+#endif
             S.knock = SOMA_FLINCH_FRAMES;
+            S.kk = KK_FLINCH;
         }
         S.hurts++;
         { extern void soma_snd(u32 ev); soma_snd(3); }  /* m4 sound (sound.c): the hit and his voice */

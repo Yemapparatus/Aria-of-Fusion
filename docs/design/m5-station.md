@@ -31,7 +31,33 @@ What the station does today (`src/soma/numbers.h`, stage 4): every hit is the gr
 no push, his speed set to 0 at once), on the ground and in the air. So **in mid-air the station differs from Aria**: it
 should throw him back as above. The lead's rule of 2026-11-12 (relayed by the coordinator: "If a castle hit doesn't
 move him, the equivalent station hit shouldn't either") then means: on the ground no push (as today, with Aria's 3 px
-slide), in the air Aria's knockback. Not built.
+slide), in the air Aria's knockback.
+
+**Built 2026-11-12** (a later single-agent session; `src/soma/soma.c`, `soma_gfx.c`, the figures in `numbers.h`):
+
+- In mid-air a hit leaves the hit frame as it was (Aria shows the reaction from the next frame); then he is thrown away
+  from the enemy at 1.5 px/frame and up at 2.0, the sideways speed falling by 1/128 px a frame, animation 17 when the
+  enemy is in front of him and 16 when it is behind (pushed forwards). Fusion's contact code turns Samus to face the
+  enemy before it reports the hit; he keeps his own facing (Aria's 16 for a hit from behind only makes sense so:
+  INFERRED). From the landing frame animation 19 for 28 frames while the sideways speed falls by 0.1875 px a frame to
+  rest, then 10 for 6 frames, then he stands. No control from the hit to the standing frame (ASSUMED: Aria was
+  measured with no key pressed). The state is two bytes of the unit's own range (`SomaState` +0x3E, +0x3F).
+- On the ground the flinch no longer stops him at once: his speed runs out at 0.5 px a frame (1.5, 1.0, 0.5, 0).
+- Fusion's own knockback request (bosses, the knockback cold) keeps the push the unit had.
+
+Measured again first (`aria_hits.py air`, 2026-11-12): the five mid-air hits as in the table above (the first, in
+`00-03`: animation 17 for 27 frames, 19 for 28, 10 for 6, 38.3 px back). VERIFIED by the check `soma-knock`, which
+measures Aria's own Soma in the same run (a hit in mid-air and one on the ground in `00-03`) and then the station in
+Sector 1 room 21: every sideways speed of the flight, the first 8 vertical speeds, the animations and their lengths
+(17 for 22 frames from the lower test height, then 19 for 28 and 10 for 6) and the 0.1875 px slowing on landing equal
+Aria's; on the ground the steps after the hit are 1.5, 1.0, 0.5, 0 px in both. A hit from behind gives 16, then 19 for
+28 and 10 for 6, and pushes him forwards. With the build define `SOMA_MUT_AIR_FLINCH` (the old flinch everywhere) the
+check fails on the ground, the flight and the hit from behind (run). Screenshots looked at: thrown back in mid-air
+(`build/test/soma-knock/S-F-09.png`) and the landing crouch beside room 21's hatch (`S-B-31.png`).
+
+Not done: from the apex on the flight uses the station's own fall, which is faster at the top than Aria's (an older
+fault, `m3-heroes.md` section 5): the vertical speeds differ from the 9th air frame. A projectile, skeleton, merman,
+armoured enemy, a hit from behind on the ground and a hit during a slide or back-dash were not measured in Aria.
 
 ## 1. MARS's "Warp to start?" goes to Sector 1's elevator room 1/41
 
@@ -81,8 +107,7 @@ closed left hatch ended at x 24, y -1 (above the room's top), out of sight, in o
 
 ## Not done (left for the next piece)
 
-- Item 2: the knockback in mid-air (measured above, not built); a projectile, skeleton, merman and armoured enemy not
-  measured.
+- Item 2: **built 2026-11-12** (above); a projectile, skeleton, merman and armoured enemy not measured.
 - Item 3: Soma's double jump from his record (Malphas is ability soul 2: its count is the low nibble of
   `abilitySoulInventory[1]`, 0x02013393, and it is switched on by bit 2 of 0x02013396, cvaos `ewram.h` and
   `sub_08032AB8`; in his record these are player block +0x137 and +0x13A). The station already has a double jump

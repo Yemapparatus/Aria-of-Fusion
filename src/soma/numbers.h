@@ -55,4 +55,18 @@
 #define SOMA_IFRAMES 50
 #define SOMA_HURT_PUSH 0
 
+/* m5 (docs/design/m5-station.md, the lead's rule of 2026-11-12: the station copies the castle). Aria's hit in mid-air,
+ * measured (tools/spikes/station/aria_hits.py, five hits by contact in 00-03 and 00-05). Values in soma.c's units
+ * (1024 per px). On the frame after the hit he is thrown away from the enemy at 1.5 px/frame and up at 2.0 px/frame
+ * (soma.c KNOCK_VX, KNOCK_VY); in the air the sideways speed falls by 1/128 px each frame. Animation 17 when the push
+ * is backwards (the enemy in front of him), 16 when it is forwards (from behind). On landing animation 19 for 28
+ * frames while the sideways speed falls by 0.1875 px each frame to rest, then animation 10 for 6 frames; then he
+ * stands. No control from the hit to the standing frame (ASSUMED: the measurement pressed nothing). On the ground he
+ * is not pushed: the walking speed he had runs out at 0.5 px each frame (1.5, 1.0, 0.5, 0) under the flinch. */
+#define SOMA_KNOCK_AIR_DEC 8            /* 1/128 px/frame */
+#define SOMA_KNOCK_LAND_DEC 192         /* 0.1875 px/frame */
+#define SOMA_KNOCK_LAND_FRAMES 28       /* animation 19 */
+#define SOMA_KNOCK_RISE_FRAMES 6        /* animation 10 */
+#define SOMA_FLINCH_DEC 512             /* 0.5 px/frame */
+
 #endif
