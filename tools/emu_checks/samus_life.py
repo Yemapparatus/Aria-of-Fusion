@@ -16,7 +16,9 @@ samus-life (and -mars, -mars-demo)
     A  figures: energy 57, missiles 7 of 10, power bombs 3 of 10. Aria's HUD number is drawn with exactly the OAM
        entries Aria draws for Soma at 57 HP (R1): "57", not 114; the HP and MP words are 57 and 7; the second row of
        digits reads 7 and 3 (missiles, power bombs).
-    B  the pause screen: its HP row reads 57/99, its MP row 7/10, a third row 3/10; no cell of Soma's portrait is on
+    B  the pause screen: its HP row reads 57/99, its MP row 7/10, a third row 3/10; her kit rows read what her own
+     equipment words say, and SELECT (with LEFT and RIGHT for the marker) switches an ability off; no cell of Soma's
+     portrait is on
        it (R1: where they are) and the name tiles are not his (R1); closed again, her figures, Soma's own values and
        the rest of his block are as before.
     F  what she collects: gold, experience and an item put into Soma's block, a heart (MP word +2: missiles +2, then
@@ -475,6 +477,21 @@ def samus_life(base=None):
              "%r want %r", pg["kit"], f["B"]["words"], kit_wanted(words))
         want(not any(pg["stat_digits"]), "B: Soma's own figures are still in those rows: %r", pg["stat_digits"])
         want(pg["kit"][0] == "CHG WID --- WAV", "B: the beams her words name are not the ones shown: %r", pg["kit"])
+        # the page's own cursor and toggle (2026-11-13): SELECT switches the ability under the marker, LEFT and RIGHT
+        # walk it; Aria's page ignores all three (its own cursor is UP and DOWN)
+        t.press("SELECT", 4, 20)                    # the marker starts on the first code, CHG
+        pg2 = pause_page(t)
+        after = t.read(eq + 0x0A, 8)
+        t.press("RIGHT", 4, 16)
+        t.press("SELECT", 4, 20)                    # the next one, WID
+        pg3 = pause_page(t)
+        f["B"]["toggled"] = {"beams": ["0x%02X" % after, "0x%02X" % t.read(eq + 0x0A, 8)],
+                             "kit": [pg2["kit"][0], pg3["kit"][0]]}
+        want(after == words[0] - 1 and pg2["kit"][0] == "--- WID --- WAV",
+             "B: SELECT did not switch the first ability off: beams 0x%02X, row %r", after, pg2["kit"][0])
+        want(t.read(eq + 0x0A, 8) == words[0] - 3 and pg3["kit"][0] == "--- --- --- WAV",
+             "B: RIGHT then SELECT did not switch the second one off: beams 0x%02X, row %r",
+             t.read(eq + 0x0A, 8), pg3["kit"][0])
         for i, v in enumerate(kept):
             t.write(eq + 0x0A + i, 8, v)
         want((soma.get("page") or {}).get("kit") == ["", "", "", ""],

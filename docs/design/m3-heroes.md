@@ -204,8 +204,10 @@ castle"** (the lead's second report, piece 5 of their order; they asked for the 
 status page's four stat rows and the ATT and DEF beside them are Soma's and say nothing about her; while she plays
 they now hold twelve of her own abilities, three letters each, from Fusion's own equipment words, with dashes for
 what is switched off (`m4-samus-life.md` 5). Her level and EXP stay Aria's: one level is the party's (decision H2).
-Check `samus-life-mars-demo` B (it pokes a mix of her words and reads the rows off the page), mutation `no-menu`.
-VERIFIED.
+A marker of ours walks the twelve with LEFT and RIGHT and **SELECT switches the one under it** on or off, which
+Fusion's own menu cannot do in play (its status screen only draws; the toggles are in its debug menu).
+Check `samus-life-mars-demo` B (it pokes a mix of her words, reads the rows off the page and switches two abilities
+off with SELECT), mutation `no-menu`. VERIFIED.
 
 **Found, not repaired (2026-11-13): "No functioning suspend feature".** Aria's own suspend is the SLEEP entry of the
 pause menu, and this image refuses it on purpose: the slot it writes is the save layer's live copy, and it returns to

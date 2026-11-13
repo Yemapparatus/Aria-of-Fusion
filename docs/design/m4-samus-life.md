@@ -194,6 +194,19 @@ VAR GRA              the Varia and Gravity suits
 SPJ SCR              Space Jump, Screw Attack
 ```
 
+**She can switch an ability on or off there (2026-11-13).** Aria's status page ignores LEFT, RIGHT, L, R and SELECT
+(measured, `tools/spikes/samus-menu`: only UP and DOWN move its own entry cursor), so the kit rows take them: LEFT
+and RIGHT walk a marker of ours over the twelve codes and **SELECT** switches the one under it in Fusion's own word.
+Her record carries those words across a crossing, so a beam she switches off stays off. Measured: beams 0x1F, SELECT
+on CHG gives 0x1E, RIGHT three times and SELECT gives 0x16, LEFT and SELECT 0x12, the rows following each time, and
+the game resumes normally when the menu closes.
+
+**Fusion's own pause menu has no such toggle** (read 2026-11-13): its status screen only draws
+(`mf src/status_screen.c`, whose handler takes only B, L and R to leave), and the equipment toggles are in its
+**debug** menu (`mf src/menus/pause_debug.c`, `gEquipment.beamStatus ^= ...`). So this page gives her something
+Fusion itself does not have in play. Ownership is recorded nowhere yet, so SELECT can switch an ability on as well
+as off: a convenience of the demo, to revisit when the item logic exists.
+
 The figures those rows held (his) are blanked. One tile holds one letter and is placed in many cells, so the whole
 alphabet costs eighteen tiles: the portrait's own, which no cell of the page refers to once it is blanked
 (0x6E-0x73 and 0x7A-0x85, measured by `tools/spikes/samus-menu/pagedump.py`). They are written on every frame of the

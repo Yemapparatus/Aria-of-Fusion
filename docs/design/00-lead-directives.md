@@ -643,6 +643,31 @@ from the lead: either SLEEP writes the kernel's checkpoint wherever she stands (
 game's save rule), or it writes a one-shot state the kernel's Continue consumes, as vanilla's suspend is consumed on
 load (faithful, and more work: the kernel would hold a suspend state beside the checkpoint).
 
+## The suspend is a one-shot resume; and why the castle's menu is Aria's (2026-11-13)
+
+Asked what SLEEP should do in the adventure, and told what the castle's pause page now shows, the lead answered:
+
+> One shot resume. However I'm not sure about that pause menu implementation? Is it not possible to simply access the
+> actual Fusion menu with toggles while in the castle?
+
+What this fixes:
+
+- **The suspend is a one-shot resume.** SLEEP writes a state the kernel's Continue resumes and then consumes, as
+  vanilla Aria's suspend save is consumed when it is loaded. It is not a save point: the checkpoint a statue or a
+  station save made stays where it was. To be built.
+- **The toggles are now in the castle's own page** (`m4-samus-life.md` 5): LEFT and RIGHT walk a marker over her
+  twelve abilities and SELECT switches one on or off, because Aria's status page ignores those three keys (measured).
+- **Reading, for the lead to confirm: Fusion's own menu cannot be opened in the castle, and has no toggles anyway.**
+  Read from mf's own source on 2026-11-13: its status screen only draws (`src/status_screen.c`), and the equipment
+  toggles are in its **debug** menu (`src/menus/pause_debug.c`). And its pause screen rewrites nearly all of VRAM
+  (BG tiles at 0x06000000, minimap tiles at +0x8000, 32 KiB into OBJ at +0x10000, tilemaps at +0xC000 to +0xF800)
+  and uses EWRAM scratch at fixed Fusion addresses (0x0201C000 for 32 KiB, 0x0200F800, 0x02010000 and the minimap
+  buffer), which in the castle hold Aria's live world: entities, the room, the save layer's live copy. Nothing on a
+  GBA can hold a copy of that while the menu runs. It could only be done the way a crossing is done - write the live
+  copy, hand over to Fusion, run its menu, boot Aria back - which costs a fade each way and reloads the room (its
+  enemies return to their spawns), and its map page would show the station, not the castle. So the castle keeps
+  Aria's menu with her own page in it; the station will keep Fusion's menu with a Soma page in it.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

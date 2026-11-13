@@ -70,6 +70,7 @@ typedef void (*entity_fn)(u8 *e);
 #define L_STATUES      0x1C              /* u32 statue refills */
 #define L_SCALED       0x20              /* u32 hits scaled by the DamagePlayer hook */
 #define L_LAST_D       0x24              /* u16 Aria's damage of the last hit, before the scale */
+#define L_KIT_CUR      0x26              /* u8 which of the twelve kit codes the page's own cursor is on */
 #define L_HAIR         0x40              /* 0x50: Aria's OBJ tiles kept aside around Fusion's dying-hair copies */
 #define DEATH_ARIA_STAGE 1               /* 0 = through Aria's own fade as well (about 4 s more of black) */
 #define DEATH_LIMIT    480               /* frames: her death ends here even if Fusion's own end never comes */
@@ -82,6 +83,7 @@ typedef void (*entity_fn)(u8 *e);
 #define BLK16(o)       (*(volatile u16 *)(0x0201325Cu + (o)))
 #define HOST16(o)      (*(volatile u16 *)(VIS_HOST_BLOCK + (o)))
 #define ARIA_STATE     (*(volatile u8 *)0x02000064u)   /* 1 in play, 2 Aria's death (cvaos unk_64, sub_0800C8C8) */
+#define ARIA_NEW       (*(volatile u16 *)0x02000016u)   /* Aria's newly-pressed keys */
 #define ARIA_STAGE     (*(volatile u8 *)0x02000065u)
 #define ARIA_FLAGS     (*(volatile u32 *)0x0200042Cu)
 #define REG_BLDCNT     (*(volatile u16 *)0x04000050u)
@@ -559,7 +561,9 @@ static const u8 life_font[27][7] = {
     {0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11}, {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11},
     {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04}, {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F},
     {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00},
+    {0x00, 0x08, 0x0C, 0x0E, 0x0C, 0x08, 0x00},    /* 27: the kit cursor, a marker of our own */
 };
+#define GL_CURSOR      27
 
 /* One letter into a strip of 4bpp tiles (tile t, pixel x across the strip, rows 1-7). */
 static void life_glyph(volatile u8 *strip, u32 x, u32 g, u32 fg)
@@ -589,6 +593,10 @@ static void life_glyph(volatile u8 *strip, u32 x, u32 g, u32 fg)
 #define KIT_LETTERS    "CHGWIDPLAVESUMFRJ-"
 #define KIT_TILES_A    0x6E              /* six tiles, then twelve at KIT_TILES_B */
 #define KIT_TILES_B    0x7A
+#define KIT_CUR_TILE   0x64              /* one more of the portrait's own: the cursor marker */
+#define K_LEFT         0x20              /* Aria's newly-pressed word (0x02000016), GBA key bits */
+#define K_RIGHT        0x10
+#define K_SELECT       0x04
 
 static const struct {
     u8 row, col, word, bit;
@@ -618,9 +626,9 @@ static u32 kit_tile(char c)
 static void kit_tiles(volatile u32 *chr, u32 fg, u32 panel)
 {
     u32 i;
-    for (i = 0; KIT_LETTERS[i]; i++) {
-        volatile u32 *t = chr + kit_tile(KIT_LETTERS[i]) * 8;
-        u32 g = GL(KIT_LETTERS[i]), r;
+    for (i = 0; i <= 18; i++) {                        /* the letters, then the cursor marker */
+        volatile u32 *t = chr + (KIT_LETTERS[i] ? kit_tile(KIT_LETTERS[i]) : KIT_CUR_TILE) * 8;
+        u32 g = KIT_LETTERS[i] ? GL(KIT_LETTERS[i]) : (u32)GL_CURSOR, r;
         for (r = 0; r < 8; r++) {
             u32 row = 0, px;
             for (px = 0; px < 8; px++) {
@@ -707,13 +715,35 @@ void sm_life_menu(void)
     /* Her kit in place of Soma's four stat rows and his ATT and DEF (above): the letters of each ability that is
      * switched on, dashes for the rest, and the numbers of those rows blanked. */
     {
-        const u8 w[3] = {HER8(F_EQUIPMENT + 0x0A, 0), HER8(F_EQUIPMENT + 0x0B, 0), HER8(F_EQUIPMENT + 0x0C, 0)};
+        u8 w[3];
+        u32 cur = LIFE8(L_KIT_CUR), k = ARIA_NEW;
+        /* The cursor and the toggles: Aria's status page ignores LEFT, RIGHT, L, R and SELECT (measured,
+         * tools/spikes/samus-menu: only UP and DOWN move its own entry cursor), so LEFT and RIGHT walk a marker of
+         * ours over the twelve abilities and SELECT switches the one under it, in Fusion's own word. Her record
+         * carries those words across a crossing, so a beam she switches off stays off. Fusion's own pause menu has
+         * no such toggle: its status screen only draws (mf src/status_screen.c), and the toggles are in its debug
+         * menu (src/menus/pause_debug.c, read 2026-11-13). Ownership is not recorded anywhere yet, so this can
+         * switch an ability on as well as off: a convenience of the demo, to revisit when the item logic exists. */
+        if (cur >= 12)
+            cur = 0;
+        if (k & K_LEFT)
+            cur = (cur + 11) % 12;
+        if (k & K_RIGHT)
+            cur = (cur + 1) % 12;
+        if (k & K_SELECT)
+            HER8(F_EQUIPMENT + 0x0A + kit_items[cur].word, 0) ^= (u8)(1u << kit_items[cur].bit);
+        LIFE8(L_KIT_CUR) = (u8)cur;
+        w[0] = HER8(F_EQUIPMENT + 0x0A, 0);
+        w[1] = HER8(F_EQUIPMENT + 0x0B, 0);
+        w[2] = HER8(F_EQUIPMENT + 0x0C, 0);
         kit_tiles((volatile u32 *)chr, LIFE8(L_MENU_FG), LIFE8(L_MENU_PANEL));
         for (i = 0; i < 12; i++) {
             u32 on = (w[kit_items[i].word] >> kit_items[i].bit) & 1;
             for (c = 0; c < 3; c++)
                 bg1[(KIT_ROW + kit_items[i].row) * 32 + kit_items[i].col + c] =
                     (u16)(0x1000 + kit_tile(on ? kit_items[i].code[c] : '-'));
+            bg1[(KIT_ROW + kit_items[i].row) * 32 + kit_items[i].col - 1] =
+                (u16)(i == cur ? 0x1000 + KIT_CUR_TILE : MENU_PANEL);
         }
         for (r = KIT_ROW; r <= KIT_ROW + 3; r++)        /* the figures those rows held are Soma's */
             for (c = 12; c <= 24; c++)
