@@ -71,10 +71,10 @@ Mutation `SAMUS_WATER_MUTATE=none` (the unit's test switch 0x0203F7C0 bit 0, wat
 
 ## 4. What this piece did not do
 
-- **Only the float is Aria's.** Fusion's own underwater physics (`gSamusPhysics.slowed`: two thirds gravity, three
+- **Only the float is Aria's, and that is the lead's decision** (2026-11-13, "Leave land speeds";
+  `00-lead-directives.md`). Fusion's own underwater physics (`gSamusPhysics.slowed`: two thirds gravity, three
   eighths of the fall cap, half the horizontal acceleration, no Speed Booster) are **not** switched on in Aria's
-  water. She walks and jumps at her land speeds on the line. The lead's rule asks for Soma's float, which is what is
-  built; whether her movement should also slow under water is an open question for the lead.
+  water: she walks, runs and jumps at her land speeds on the line.
 - **No splash, no sound, no underwater graphics.** Fusion's water effects come from its own environmental-effect
   code, which our arrival does not feed in Aria.
 - **Found, not repaired:** jumping from the water within about 10 px of the left edge of 00-05's one-way platform

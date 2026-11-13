@@ -556,6 +556,18 @@ What this fixes:
   in the order above; "every soul working" on the station is a piece of its own after the pause menus, since soul
   selection needs Aria's menu.
 
+## Samus keeps her land speeds in water (2026-11-13)
+
+Asked, after the water piece was built, whether her movement should also slow under water the way Fusion's own water
+slows her (two thirds gravity, three eighths of the fall cap, half the horizontal acceleration, no Speed Booster), the
+lead answered:
+
+> Leave land speeds
+
+What this fixes: in Aria's water Samus walks, runs and jumps at her land speeds; only the float is Aria's (she rests
+on a line under the surface without the Gravity Suit, and sinks with it). Fusion's `gSamusPhysics.slowed` is not
+switched on in the castle. `docs/design/m5-samus-water.md` section 4 is settled, not open.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
