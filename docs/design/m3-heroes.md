@@ -424,7 +424,7 @@ no yellow soul (Skeleton and Succubus tried); each hero's own pause menu in the 
    splash of `00-05`'s pool is dark red, LEVEL UP is a black bar with dark red squares, and the ring of a soul being
    absorbed is drawn black (all looked at).
 3. **Repaired 2026-11-12** (the lead's order, piece 4; below). Was: **She cannot break a candle** (no heart, no gold for her: a statue is her only refill in the castle).
-4. **The railing of `00-04`**, the room every crossing arrives in, hides her ball, her bombs and shots fired upwards.
+4. **The railing of `00-04`**, the room every crossing arrives in, hides her ball, her bombs and shots fired upwards. **Measured 2026-11-13** (`tools/spikes/samus-castle/railing.py`): in that room Aria's four layers have priorities 0, 1, 2, 3, and **every** entry of hers (body, ball, bomb, beam) is given priority 2, which is the priority her placement takes from Soma's own entries. A sprite is behind a layer of lower priority, so BG0 and BG1 draw in front of all of it. Her body being behind the railing is therefore Aria's own treatment of the player; what is missing is what Aria gives Soma's **weapon** entries in the same room, which the placement does not look at. Next step: read his weapon's own entries there (the probe's Soma half did not reach the room: it returned no entries) and give her projectiles and effects that priority instead of his body's.
 5. **Repaired 2026-11-12 at `00-09`, INFERRED the same fault** (the stale hurtbox above). Was: **An enemy beside a castle door knocks her back through it** (`00-06` into `00-09`: she arrives 1 to 3 px inside
    the room, Soma 7 or 8).
 6. **Repaired 2026-11-12 for a Soma with Malphas's soul switched on** (his double jump is read from his record; the
