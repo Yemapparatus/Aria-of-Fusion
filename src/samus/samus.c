@@ -64,6 +64,7 @@ typedef signed short s16;
 typedef int s32;
 typedef void (*entity_fn)(u8 *e);
 #include "kernel.h"
+#include "iwram.h"
 
 /* m3: decision H4, the numbers, in one place (port-samus-hud-items.md 3.3 and 3.4, as corrected by its verifier).
  * Enemy hit on her: energy loss = max(1, d * HIT_K_NUM / HIT_K_DEN), d = what Aria's DamagePlayer took off Soma's
@@ -213,6 +214,7 @@ extern u32 sw_alive(void);
 extern u32 sw_proj_ran(void);
 extern void sw_hit_pass(u8 *player);
 extern u32 sw_oam(volatile u16 *src, u32 n, u16 *out);
+extern u32 sw_oam_iw(volatile u16 *src, u32 n, u16 *out);
 extern void sw_palettes(void);
 extern void sw_blast_display(u32 drawn);
 extern void sw_dying(void);
@@ -1339,7 +1341,7 @@ static int soma_entry(u16 a0, u16 a2)
  * corridor 00-00. In place: Aria's entries after Soma's move by (n - Soma's count), attr0-1 as one word and attr2;
  * then the shadow goes to OAM by one DMA (attr3 is the shadow's own). Measured: a first version that copied all 128
  * entries through a buffer with volatile accesses cost 44 scanlines in VBlank and halved Aria's frame rate. */
-static void place_in_soma_order(const u16 *src, u32 n, s32 dx, s32 dy)
+IW_BODY void place_body(const u16 *src, u32 n, s32 dx, s32 dy)
 {
     u16 *sh = (u16 *)ARIA_OAM;
     u32 *w = (u32 *)ARIA_OAM, i, end, i0 = 128, ns = 0, prio = CTL[0xB4], drop = 0;
@@ -1386,7 +1388,7 @@ static void place_in_soma_order(const u16 *src, u32 n, s32 dx, s32 dy)
         d[1] = (u16)((src[1] & 0xFE00) | ((src[1] + dx) & 0x1FF));
         d[2] = (u16)((src[2] & 0xF3FF) | (prio << 10));
     }
-    dma32(ARIA_OAM, 0x07000000u, 0x400);
+    iw_dma32(ARIA_OAM, 0x07000000u, 0x400);
     CTL[0xB4] = (u8)prio;
     CTL[0xB5] = (u8)i0;
     CTL[0xB6] = (u8)ns;
@@ -1394,9 +1396,57 @@ static void place_in_soma_order(const u16 *src, u32 n, s32 dx, s32 dy)
     CTL[0x14] = (u8)n;
 }
 
+/* The same, Thumb in the cartridge (the fallback) and ARM in IWRAM (m5-samus-speed.md 9). */
+static void place_in_soma_order(const u16 *src, u32 n, s32 dx, s32 dy)
+{
+    place_body(src, n, dx, dy);
+}
+
+IW_FN void place_in_soma_order_iw(const u16 *src, u32 n, s32 dx, s32 dy)
+{
+    place_body(src, n, dx, dy);
+}
+
+/* m5 (docs/design/m5-samus-speed.md 9): her hot drawing loops (sw_oam, the placement) run from IWRAM when the unit's
+ * range there (unit.json "iwram") holds them. Aria's start-up clears IWRAM, so after every boot and crossing the range
+ * reads all zero: then the image is copied in (from the cartridge, one DMA). Every frame both sentinel words at its
+ * ends must read right before anything there is called (the stack grows down onto the tail, a heap would grow up onto
+ * the head); a range that is neither right nor all zero is someone else's: it is left alone and the cartridge copies
+ * run. CTL+0x6C bit0 (test, the samus-speed check's mutation): the cartridge copies always. CTL+0x6D u8 this frame's
+ * choice (1 IWRAM), CTL16(0x6E) frames that found the range neither right nor zero, CTL32(0x70) copies made,
+ * CTL32(0x74) frames run from IWRAM. */
+__attribute__((section(".iwram_head"), used)) const u32 sm_iw_head = IW_MAGIC;
+__attribute__((section(".iwram_tail"), used)) const u32 sm_iw_tail = ~IW_MAGIC;
+extern u32 __iwram_start[], __iwram_end[], __iwram_load[];
+
+static u32 iw_right(void)
+{
+    return *(volatile const u32 *)&sm_iw_head == IW_MAGIC && *(volatile const u32 *)&sm_iw_tail == ~IW_MAGIC;
+}
+
+u32 sm_iw_ready(void)
+{
+    volatile u32 *p = (volatile u32 *)__iwram_start, *e = (volatile u32 *)__iwram_end;
+    if (CTL[0x6C] & 1)
+        return 0;
+    if (iw_right())
+        return 1;
+    if (!*(volatile const u32 *)&sm_iw_head && !*(volatile const u32 *)&sm_iw_tail)
+        for (; p < e && !*p; p++)
+            ;
+    if (p == e) {
+        iw_dma32((u32)__iwram_load, (u32)__iwram_start, (u32)__iwram_end - (u32)__iwram_start);
+        CTL32(0x70)++;
+        return iw_right();
+    }
+    if (CTL16(0x6E) != 0xFFFF)
+        CTL16(0x6E)++;
+    return 0;
+}
+
 void sm_aria_draw(void)
 {
-    u32 n, i, len;
+    u32 n, i, len, fast;
     s32 dx, dy;
     u16 buf[48 * 3];                                   /* m5: her entries for this frame (sw_oam), on the stack */
     volatile u16 *shadow, *oam;
@@ -1491,7 +1541,11 @@ void sm_aria_draw(void)
     n = *(volatile u8 *)SB(gNextOamSlot);
     if (n > 64)
         n = 64;
-    n = sw_oam((volatile u16 *)SB(gOamData), n, buf);  /* m4: common-sheet entries split into single tiles */
+    fast = sm_iw_ready();                              /* m5: the loops below from IWRAM (sm_iw_ready) */
+    CTL[0x6D] = (u8)fast;
+    if (fast)
+        CTL32(0x74)++;
+    n = IW_PICK(fast, sw_oam_iw, sw_oam)((volatile u16 *)SB(gOamData), n, buf);   /* m4: the common sheet's cells */
     dx = (s32)CTL16(0x58) - (s32)CAM_X;               /* the scroll since her OAM was built */
     dy = (s32)CTL16(0x5A) - (s32)CAM_Y;
     if (CTL[0x41] & 0x20) {
@@ -1510,7 +1564,7 @@ void sm_aria_draw(void)
     }
     {
         u16 v0 = REG_VCOUNT, v1;
-        place_in_soma_order(buf, n, dx, dy);
+        IW_PICK(fast, place_in_soma_order_iw, place_in_soma_order)(buf, n, dx, dy);
         v1 = REG_VCOUNT;
         CTL[0xB8] = (u8)(v1 >= v0 ? v1 - v0 : v1 + 228 - v0);   /* its cost in scanlines (CTL+0xB9 max) */
         if (CTL[0xB8] > CTL[0xB9])

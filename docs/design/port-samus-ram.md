@@ -168,6 +168,8 @@ From control on (session 2), never written by Aria and not code:
   only) but explicitly does not recommend it: report 10's "no reliable free IWRAM" stands until a deeper run, and its
   boss, save and death sessions were not run with this tracer. Until such a run, the agreed home is EWRAM (next
   bullet); the IWRAM stash is an optimisation to measure, not a decision. (Verifier, section 9.)
+  **2026-11-13:** `m5-samus-speed.md` 9 reads why the range is free (it is newlib's heap, from 0x03006004, and the
+  game never allocates) and puts her drawing loops at 0x03006400-0x03006FFF behind sentinel words.
 - **EWRAM 0x02025554-0x0203FFFF (109,228 bytes) and 0x020193F8-0x02025463 (49,260 bytes), never written** by Aria
   after control. This matches the review's canary (C10: 0 bytes overwritten above 0x02025554 in room 0) and extends it
   to ten areas, a menu, the map and damage. Aria reads a few 32-byte rows there (160 and 320 bytes), so it is not

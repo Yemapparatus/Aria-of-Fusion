@@ -381,6 +381,11 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
    more cuts (the swap skips Fusion's sprite table and her unused OAM, the candle and hit passes, a second gate,
    `samus-fusion-blockaction`, her effects drawn as blocks, the placement's loops). 00-05 now 99 to 100 % whatever she
    fires, 00-03 93 to 99 % except her fastest beam (every 15 frames with its ice trails), 80 to 83 %. VERIFIED.
+   **2026-11-13 ("Look for free IWRAM"; `m5-samus-speed.md` section 9):** Aria leaves 0x03006004 up to its stack free
+   (newlib's heap, which nothing in the game allocates from: read from the ROM; never accessed in the earlier RAM
+   maps). Her two drawing loops now run from IWRAM 0x03006400-0x03006CD3 as ARM code, copied in after each boot and
+   guarded by sentinels (the cartridge copies run if the range is ever found taken). Her fastest beam 93.8 %, missiles
+   100 %. Check `samus-speed-mars-demo` (frames from IWRAM, three disturbances), mutations `rom` and `old`. VERIFIED.
 2. **Repaired 2026-11-12** (her body is on row 1 now: `m5-samus-castle.md`; LEVEL UP and the splashes looked at; the
    soul ring not seen). Was: **Aria's effects in her suit's colours.** Her body uses OBJ palette row 6, which Aria also draws with: every
    splash of `00-05`'s pool is dark red, LEVEL UP is a black bar with dark red squares, and the ring of a soul being
@@ -481,7 +486,8 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 |---|---|---|
 | 0x02030000-0x020353FF | Aria's IWRAM windows while her swap is in | `samus.c` |
 | 0x02035800-0x0203AE2F | her Fusion IWRAM (the swap buffer) | `samus.c` |
-| 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3; 2026-11-12 +0xD0 to +0xEB the stairs rules' state and counters, stair_snap; +0xEC/+0xF0 the cell cache's counters, +0xF4 to +0xFF the swap's short path and its test switch) | `samus.c` |
+| 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3; 2026-11-12 +0xD0 to +0xEB the stairs rules' state and counters, stair_snap; +0xEC/+0xF0 the cell cache's counters, +0xF4 to +0xFF the swap's short path and its test switch; 2026-11-13 +0x6C
+to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, copies, frames run) | `samus.c` |
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
@@ -495,9 +501,10 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
 
-IWRAM in Aria: only the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,
+IWRAM in Aria: the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,
 0x03004D00-0x03004DFF and 0x03005300-0x030053FF, swapped in and out around her update, and the byte 0x03006000 held
-at 0 inside it. Aria RAM she writes while she plays: four words and the ailments of Soma's block (0x02013270-0x02013281),
+at 0 inside it; and (2026-11-13) her IWRAM code, 0x03006400-0x03006FFF (unit.json "iwram"; the image 2,260 bytes from
+0x03006400, sentinel words at both ends, copied in only over an all-zero range: `m5-samus-speed.md` 9). Aria RAM she writes while she plays: four words and the ailments of Soma's block (0x02013270-0x02013281),
 the HUD's shown figures 0x02000404-0x0200040B once per boot, the HP display entity's draw pointer, the OBJ slot
 table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her death 0x02000064/65 and bit 0x10 of
 0x0200042C. Hardware: BLDCNT and BLDY during a blast and during her death (the blast lets go first: section 7.2).

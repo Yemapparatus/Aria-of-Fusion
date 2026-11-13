@@ -28,6 +28,7 @@ typedef unsigned short u16;
 typedef unsigned int u32;
 typedef signed short s16;
 typedef int s32;
+#include "iwram.h"
 
 #define SAMUS_BUF      0x02035800u
 #define SB(a)          (SAMUS_BUF + ((a) - 0x03000000u))
@@ -539,10 +540,12 @@ static const u8 pal_tab[16] = {PAL_BODY, PAL_ROW1, SAMUS_PROJ_PAL, PAL_ROW3, PAL
                                SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL,
                                SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL};
 
-u32 sw_oam(volatile u16 *src, u32 n, u16 *out)
-{
-    static const u8 wh[3][4][2] = {{{1, 1}, {2, 2}, {4, 4}, {8, 8}}, {{2, 1}, {4, 1}, {4, 2}, {8, 4}},
+static const u8 oam_wh[3][4][2] = {{{1, 1}, {2, 2}, {4, 4}, {8, 8}}, {{2, 1}, {4, 1}, {4, 2}, {8, 4}},
                                    {{1, 2}, {1, 4}, {2, 4}, {4, 8}}};
+
+IW_BODY u32 oam_body(volatile u16 *src, u32 n, u16 *out)
+{
+    const u8 (*wh)[4][2] = oam_wh;
     u32 i, m = 0, drop = 0, used = 0, nblk = 0, nosplit = W8(0x2F) & T_NOSPLIT, col0 = 0, col1 = 0;
     u16 tag[CELLS];                                    /* the Fusion tile in each cell this frame, 0xFFFF free */
     u16 bkey[16], bcell[16];                           /* blocks this frame: first tile | size << 10, their cell */
@@ -595,8 +598,8 @@ u32 sw_oam(volatile u16 *src, u32 n, u16 *out)
                     c = CELLS;
                 if (c < CELLS) {
                     for (y = 0; y < h; y++) {
-                        dma32((u32)sm_common_gfx + (t + y * 32 - 0x40) * 32, 0x06010000u + CELL_TILE(c + y * 16) * 32,
-                              w * 32);
+                        iw_dma32((u32)sm_common_gfx + (t + y * 32 - 0x40) * 32,
+                                 0x06010000u + CELL_TILE(c + y * 16) * 32, w * 32);
                         for (x = 0; x < w; x++)
                             tag[c + y * 16 + x] = (u16)(t + x + y * 32);
                     }
@@ -638,7 +641,7 @@ u32 sw_oam(volatile u16 *src, u32 n, u16 *out)
                     tag[c] = (u16)ft;
                     if (c + 1 > used)
                         used = c + 1;
-                    dma32((u32)sm_common_gfx + (ft - 0x40) * 32, 0x06010000u + CELL_TILE(c) * 32, 32);
+                    iw_dma32((u32)sm_common_gfx + (ft - 0x40) * 32, 0x06010000u + CELL_TILE(c) * 32, 32);
                 }
                 if (m >= OAM_MAX) {
                     drop++;
@@ -656,6 +659,17 @@ u32 sw_oam(volatile u16 *src, u32 n, u16 *out)
     W8(0x2D) = (u8)m;
     W8(0x2E) = (u8)(drop > 255 ? 255 : drop);
     return m;
+}
+
+/* The same, Thumb in the cartridge (the fallback) and ARM in IWRAM (m5-samus-speed.md 9). */
+u32 sw_oam(volatile u16 *src, u32 n, u16 *out)
+{
+    return oam_body(src, n, out);
+}
+
+IW_FN u32 sw_oam_iw(volatile u16 *src, u32 n, u16 *out)
+{
+    return oam_body(src, n, out);
 }
 
 /* Her other palette rows, every frame she is drawn: Fusion row 1 from her own palette (gSamusPalette + 16 colours),

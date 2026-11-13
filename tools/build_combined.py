@@ -358,8 +358,10 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
         f.write(img)
     rel_ = lambda p: os.path.relpath(p, projconfig.ROOT)  # noqa: E731
     info = {"out": rel_(out), "size": len(img),
-            "units": {n: {"dir": rel_(known[n].dir), "region": known[n].region, "base": "0x%08X" % b["base"],
-                          "bytes": b["size"], "elf": rel_(b["elf"]), "test": known[n].test}
+            "units": {n: dict({"dir": rel_(known[n].dir), "region": known[n].region, "base": "0x%08X" % b["base"],
+                               "bytes": b["size"], "elf": rel_(b["elf"]), "test": known[n].test},
+                              **({"iwram": {k: "0x%08X" % v for k, v in b["iwram"].items()}} if b.get("iwram")
+                                 else {}))
                       for n, b in built.items()},
             "hook_units": list(hook_units), "test_hooks": list(test_hooks),
             "cold_boot_arrival": None if cold == NO_ARRIVAL else "0x%04X" % cold,

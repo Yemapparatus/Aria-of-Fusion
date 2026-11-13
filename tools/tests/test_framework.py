@@ -157,6 +157,27 @@ class UnitDiscoveryTest(unittest.TestCase):
         ks = [os.path.relpath(s, projconfig.ROOT) for s in us["kernel"].sources()]
         self.assertTrue(ks and not any("testhooks" in s for s in ks))
 
+    def test_iwram_range(self):
+        # unit.json "iwram": a word-aligned IWRAM range or nothing (m5-samus-speed.md 9); the Samus unit has one.
+        self.assertIsNone(units.discover(L)["kernel"].iwram)
+        lo, hi = units.discover(L)["samus"].iwram
+        self.assertTrue(0x03000000 <= lo < hi <= 0x03008000)
+        with tempfile.TemporaryDirectory() as d:
+            for iw, ok in (({"start": "0x03006400", "end": "0x03007000"}, (0x03006400, 0x03007000)),
+                           ({"start": "0x03006402", "end": "0x03007000"}, None),
+                           ({"start": "0x02006400", "end": "0x02007000"}, None),
+                           ({"start": "0x03007000", "end": "0x03006400"}, None), ({"start": "0x03006400"}, None)):
+                with open(os.path.join(d, "unit.json"), "w") as f:
+                    json.dump({"name": "t", "engine": "aria", "region": "test_hooks", "iwram": iw}, f)
+                if ok:
+                    self.assertEqual(units.Unit(d).iwram, ok)
+                else:
+                    with self.assertRaises(units.UnitError):
+                        units.Unit(d)
+        # Without a range, IWRAM sections fail the link; with one, they load after .text and are copied out.
+        self.assertIn("SIZEOF(.iwram_none) == 0", units.LINKER_NO_IWRAM)
+        self.assertIn("AT(LOADADDR(.text) + SIZEOF(.text))", units.LINKER_IWRAM)
+
     def test_hook_regions_exist(self):
         names = {r["name"]: r for r in L.regions}
         for n in ("kernel", "test_hooks", "fusion_hooks", "aria_hooks"):

@@ -217,7 +217,83 @@ fails it (9 problems).
 
 - Her fastest beam (every 15 frames, three shots each with an ice trail) is at 80 to 83 %: about 40 entries a frame
   pass through sw_oam and the placement, each about 200 cycles of code run from the cartridge. A further cut would be
-  to run those loops from IWRAM, which needs free IWRAM in Aria (none is known: a study of its own).
+  to run those loops from IWRAM, which needs free IWRAM in Aria (none is known: a study of its own). **Done in section
+  9 (2026-11-13): 93.8 %.**
 - Fusion's own drawing of her shots and trails (ProjectileDraw, the particle code) and Aria's mixer with her sounds:
   both the games' own code.
 - Not measured on the vanilla demo in this pass (her vanilla kit is smaller: fewer projectiles, no ice trail).
+
+## 9. Free IWRAM in Aria, and her drawing loops run from it (2026-11-13)
+
+The lead, after the third pass: "Look for free IWRAM". MARS demo image of this tree; VERIFIED unless marked.
+
+### 9.1 What Aria leaves free
+
+- **The earlier measurements.** `port-samus-ram.md` 5: from control on, through walking, attacks, a menu, the map, damage
+  and ten areas, Aria accessed no byte of 0x03005FC1-0x03007C80 (a per-byte read and write map, every CPU and DMA
+  access). `port-ram-watch.md`: 0x03006000-0x03007AFF stayed zero in six sessions, among them boss rooms, a statue save
+  and a death; the title, file select and opening cutscene write 0x03007B00-0x03007CFF (the deepest stack seen at
+  start-up). Its verifier did not recommend the range "until a deeper run" (bosses, cutscenes, saves, Julius mode,
+  game over), because report 10 says "no reliable free IWRAM".
+- **Why it is free (new, static).** `tools/spikes/aria-iwram/litrefs.py` decodes every pc-relative `ldr` in the first
+  MiB of Aria's ROM: the only addresses its code loads in 0x03005FC1-0x03007EFF are 0x03006000 and 0x03006004, both
+  in newlib code at 0x080DFBCA-0x080E0306 (the stacks' 0x03007F00 and above are the BIOS's). Read there: 0x03006000 is
+  newlib's `errno` (cleared before every `_sbrk`), 0x03006004 is `end`, the first address after Aria's variables,
+  where `_sbrk` starts the heap (its pointer at 0x03002828). So 0x03006004 up to the stack is the C library's heap,
+  used only if Aria calls malloc. `reach.py` and `blcallers.py` walk the callers back: malloc is reached only from
+  inside newlib's printf family (its buffers, and `_dtoa_r` for floating-point conversions), and the game enters that
+  family through `sprintf` (0x080DC354: 17 calls, in debug-text routines at 0x08036DC4-0x080391B4) and an assert's
+  `vsprintf` (0x080D8538, from 0x080D8674). Their formats use only `%d`, `%x` and `%s` (every format string in those
+  routines' literal pools, 25 conversions, and the assert's two strings, read from the ROM), and newlib's string printing allocates nothing for those: no
+  float conversion, so no `_dtoa_r` and no malloc. INFERRED (the newlib reading is from the disassembly; the routines
+  match newlib's layout). Aria therefore has no heap in practice, and the range is free up to its deepest stack.
+- **Not run:** a new play session through bosses, Julius mode or game over. The use below does not depend on it: it
+  checks the range before every use and never writes over anything it did not put there (9.2).
+
+### 9.2 What uses it
+
+- **The range** (`src/samus/unit.json` "iwram"): 0x03006400-0x03006FFF, 3 KiB. Above newlib's `end` by 1 KiB, above
+  the Soma unit's 0x03006000-0x0300636F (Fusion's IWRAM, but Fusion's code runs inside her swap here) and MARS's
+  allocations from 0x03005630 (about 0x170 bytes, `ref/mars-fusion-asm` inc/structs.inc), and 2.75 KiB below the
+  deepest stack seen (0x03007B00). Her image there is 2,260 bytes (0x03006400-0x03006CD3).
+- **The build** (`tools/units.py`): a unit whose unit.json names an "iwram" range gets an output section `.iwram`
+  linked at the range's start and loaded right after its `.text`; the flat binary holds both, the build report names
+  the image (`units.samus.iwram`: start, end, load). A unit without the range fails its link if it has IWRAM code.
+  Nothing may call out of the image (a BL cannot reach the cartridge from IWRAM): such a call fails the link.
+- **The code** (`src/samus/iwram.h`): `sw_oam` (her effects into the common sheet's cells, `weapons.c`) and the
+  placement (`samus.c` place_in_soma_order) are each one body, inlined into a Thumb copy in the cartridge and an ARM
+  copy in IWRAM. Both are leaves (their DMA writes are inline). The draw hook calls the IWRAM copies through a pointer
+  when `sm_iw_ready()` says so.
+- **The guard** (`samus.c` sm_iw_ready, every frame before the calls): the image's first and last words are sentinels.
+  Both right: run from IWRAM. Both zero and the whole image range zero (as Aria's start-up leaves IWRAM, after every
+  boot and crossing): copy the image in (one DMA from the cartridge) and run from it. Anything else (the stack grown
+  down onto the tail, anything written into the range): leave it alone and run the cartridge copies. CTL+0x6C bit 0
+  (test) forces the cartridge copies; CTL+0x6D this frame's choice, CTL16(0x6E) frames that found the range
+  disturbed, CTL32(0x70) copies, CTL32(0x74) frames run from IWRAM.
+
+### 9.3 Measured (`samus-speed-mars-demo`, 00-03, three zombies)
+
+| | third pass (8.3) | IWRAM |
+|---|---|---|
+| beam every 15 frames | 80 to 83 % | 93.8 % |
+| missiles every 27 | 98.8 to 99.6 % | 100 % |
+| standing | 100 % | 100 % |
+| the draw hook, standing / firing beams | 9 / 17 scanlines | 6.6 / 9.9 |
+
+Every frame of the three speed phases ran the IWRAM copies (603 of 603); the image was copied once, after the
+crossing's boot, and never found disturbed in play. Then the check disturbs it as Aria could, 15 frames of walking and
+firing each: the tail word overwritten (the cartridge copies run, the range is left as it was), put back (IWRAM again),
+the range cleared but for one word in its middle (the cartridge copies, nothing written there), cleared (copied in
+again, IWRAM). Aria's frame counter keeps going throughout. Mutations: `rom` (CTL+0x6C bit 0) fails 7 judgments (the
+beam at 80.4 %, the hook at 9.3 and 17.5, no frame from IWRAM); `old` (every cut off) fails 15.
+
+A profile of fast beam fire afterwards (`prof`, 3 × 8 frames): what is left of ours runs from the cartridge and calls
+into the games: the swap 4.4 scanlines a frame, Aria's cell lookups for her collision 2.8, the hit pass 2.7, the candle
+pass 2.4. Moving those needs calls from IWRAM into the cartridge through registers; 812 bytes are left in the range.
+Not done.
+
+### 9.4 Not checked
+
+- The vanilla demo (her vanilla kit is smaller); it runs the same code, and the suite's vanilla checks pass.
+- A boss room, Julius mode, a game over with Samus in the castle. The guard covers a range taken by anything else, but
+  the cost of the cartridge copies would then come back (80 % with fast beams).

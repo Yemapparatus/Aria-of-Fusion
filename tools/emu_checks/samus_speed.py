@@ -12,6 +12,12 @@ ride and crossing into 00-04, then 00-03 (three zombies) by Aria's room request.
   pattern          walking, a shot, a missile, a jump, about 200 frames, with test switch CTL+0xF5 bit 0: every swap
                    compares Aria's sprite list and shadow OAM as the swap leaves them with the pattern Aria's own frame
                    start leaves (cvaos sub_0803DB6C); slow, so after the speed phases.
+  IWRAM            (m5-samus-speed.md 9) her drawing loops run from the unit's IWRAM range (the build report's
+                   units.samus.iwram); each frame of the phases above records which copy ran (CTL+0x6D). Then the range
+                   is disturbed as Aria could: its tail word overwritten (the stack reaching it), then put back; the
+                   whole range cleared (a boot); cleared but for one word in the middle (someone else's data). Each for
+                   a few frames of walking and firing: the cartridge copies must run while the range is not hers, and
+                   nothing there may be written; her IWRAM copy is made again from a clear range only.
 Speed is Aria's frame counter (0x02000000) against emulated frames; costs are the unit's own laps (scanlines of 228).
 Judged: standing at full speed; firing at least 70 % (beam) and 85 % (missiles) (2026-11-12, second pass: 80 to 83 %
 and 99 to 100 %, depending on where the zombies are; the old path halves the frame rate, 50 %); with projectiles alive
@@ -21,8 +27,12 @@ before); the swap into her update at most 11 and out of it at most 15 (17.5 and 
 standing and 21 firing beams (12.6 and 24 before); at most 12 lookups of Aria's cells an update while she stands (28
 before the cache); every swap took the short path and left the pattern exact (0 halfwords differ); her count entries
 the same as Aria's routines make (positions, tiles, palette row, priority).
-Mutation (SAMUS_SPEED_MUTATE=old: test switches CTL+0xBB bits 5, 6 and 7 set from the start, and the build define
-SM_MUT_NO_CELL_CACHE): every cut back as before: the speed and the costs fail.
+Judged also: every frame of the speed phases ran the IWRAM copies; the range was copied in once after the crossing
+and never found disturbed in play; the three disturbances above give the cartridge copies (tail, stray word) or one new
+copy (cleared), Aria's frame counter keeps going, and the range is left as the disturbance left it.
+Mutations: SAMUS_SPEED_MUTATE=old (test switches CTL+0xBB bits 5, 6 and 7 and CTL+0x6C bit 0 set from the start, and
+the build define SM_MUT_NO_CELL_CACHE): every cut back as before: the speed and the costs fail. SAMUS_SPEED_MUTATE=rom
+(CTL+0x6C bit 0 only: the cartridge copies of the drawing loops): the beam's speed and the hook's cost fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -43,7 +53,7 @@ EQ = SB + 0x1310
 A_FRAME = 0x02000000
 
 
-def session(img, out, P, mut):
+def session(img, out, P, mut, iw):
     t = T.Tracer(img, os.path.join(out, "tmp-s"), timeout=60)
     p = AP.Play(t, P)
     res = {}
@@ -55,8 +65,10 @@ def session(img, out, P, mut):
         W.ride_in(p, P, "S: New")
         W.step_off_and_board(p, 0, P, "S: board")
         W.elevator_to_castle(p, P, "S: elevator -> 00-04")
-        if mut:
+        if mut == "old":
             t.write(CTL + 0xBB, 8, t.read(CTL + 0xBB, 8) | 0xE0)
+        if mut in ("old", "rom"):
+            t.write(CTL + 0x6C, 8, 1)
         aria_room_request(t, 0, 3, 60, 159)
         p.run(30)
         for _ in range(300):
@@ -76,7 +88,8 @@ def session(img, out, P, mut):
                         alive = any(t.read(SB + 0x960 + i * 0x20, 8) & 1 for i in range(16))
                         rows.append({"proj": t.read(SPD + 1, 8) if alive else None, "hud": t.read(SPD + 8, 8) +
                                      t.read(SPD + 9, 8), "swap_in": t.read(CTL + 0x60, 8),
-                                     "swap_out": t.read(CTL + 0x64, 8), "hook": t.read(CTL + 0xCC, 8)})
+                                     "swap_out": t.read(CTL + 0x64, 8), "hook": t.read(CTL + 0xCC, 8),
+                                     "iw": t.read(CTL + 0x6D, 8)})
             t.keys("none")
             f1, a1, u1, l1 = t.frame(), t.read(A_FRAME, 32), t.read(CTL + 4, 32), t.read(CTL + 0xF0, 32)
             pj = [r["proj"] for r in rows if r["proj"] is not None]
@@ -86,7 +99,8 @@ def session(img, out, P, mut):
                          "swap_in_mean": round(sum(r["swap_in"] for r in rows) / len(rows), 1),
                          "swap_out_mean": round(sum(r["swap_out"] for r in rows) / len(rows), 1),
                          "hook_mean": round(sum(r["hook"] for r in rows) / len(rows), 1),
-                         "lookups_per_update": round((l1 - l0) / max(1, u1 - u0), 1)}
+                         "lookups_per_update": round((l1 - l0) / max(1, u1 - u0), 1),
+                         "frames_iwram": sum(r["iw"] for r in rows), "frames": len(rows)}
 
         phase("stand", [("none", 30)], 4)
         phase("beam", [("RIGHT+B", 3), ("none", 12)], 16)
@@ -101,6 +115,38 @@ def session(img, out, P, mut):
         t.write(CTL + 0xF5, 8, 0)
         res["pattern"] = {"compared": t.read(CTL + 0xFC, 32), "differ": t.read(CTL + 0xF6, 16),
                           "fallbacks": t.read(CTL + 0xF8, 32)}
+
+        # the IWRAM range: as found in play, then disturbed three ways (m5-samus-speed.md 9); lo-hi is her image
+        # there (the build report's __iwram_start to __iwram_end), its first and last words the sentinels
+        lo, hi = int(iw["start"], 16), int(iw["end"], 16)
+        res["iwram"] = {"range": [iw["start"], iw["end"]], "copies": t.read(CTL + 0x70, 32),
+                        "disturbed": t.read(CTL + 0x6E, 16), "frames_run": t.read(CTL + 0x74, 32)}
+        image = bytes(t.mem(lo, hi - lo))
+
+        def disturbed(name, prepare):
+            prepare()
+            before = bytes(t.mem(lo, hi - lo))
+            c0, d0, a0 = t.read(CTL + 0x70, 32), t.read(CTL + 0x6E, 16), t.read(A_FRAME, 32)
+            seen = []
+            for k, n in (("RIGHT", 6), ("RIGHT+B", 3), ("LEFT", 6)):
+                t.keys(k)
+                for _ in range(n):
+                    t.run(1)
+                    seen.append(t.read(CTL + 0x6D, 8))
+            t.keys("none")
+            after = bytes(t.mem(lo, hi - lo))
+            res["iwram"][name] = {"iwram_frames": sum(seen), "frames": len(seen),
+                                  "copies": t.read(CTL + 0x70, 32) - c0, "disturbed": t.read(CTL + 0x6E, 16) - d0,
+                                  "aria_frames": t.read(A_FRAME, 32) - a0, "left_as_found": after == before,
+                                  "is_image": after == image}
+
+        def fill(a, b, v):
+            for x in range(a, b, 4):
+                t.write(x, 32, v)
+        disturbed("tail", lambda: t.write(hi - 4, 32, 0x0300BEEF))          # the image's last word, its sentinel
+        disturbed("restored", lambda: t.write(hi - 4, 32, int.from_bytes(image[-4:], "little")))
+        disturbed("stray", lambda: (fill(lo, hi, 0), t.write(lo + 0x400, 32, 0x12345678)))
+        disturbed("cleared", lambda: fill(lo, hi, 0))
 
         def counts():
             oam = t.mem(0x07000000, 0x400)
@@ -139,7 +185,7 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "old":
         opts["defines"] = {"SM_MUT_NO_CELL_CACHE": 1}
-    img, _ = C.build_variant("speed-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+    img, info = C.build_variant("speed-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
 
@@ -147,18 +193,33 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
         if not cond:
             P.append(msg % a if a else msg)
 
-    s = session(img, out, P, mut == "old")
+    iw = info["units"]["samus"].get("iwram") or {}
+    s = session(img, out, P, mut, iw)
     res.update(s)
     st, be, mi = s.get("stand") or {}, s.get("beam") or {}, s.get("missiles") or {}
     want(st.get("pct") == 100.0, "stand: Aria ran at %r %% of the frames, not all", st.get("pct"))
-    want((be.get("pct") or 0) >= 70, "beam every 15: Aria at %r %% of the frames (at least 70 wanted)", be.get("pct"))
+    want((be.get("pct") or 0) >= 88, "beam every 15: Aria at %r %% of the frames (at least 88 wanted)", be.get("pct"))
     want((mi.get("pct") or 0) >= 85, "missiles: Aria at %r %% of the frames (at least 85 wanted)", mi.get("pct"))
+    for name, ph in (("stand", st), ("beam", be), ("missiles", mi)):
+        want(ph.get("frames") and ph.get("frames_iwram") == ph["frames"], "%s: %r of %r frames ran her drawing loops "
+             "from IWRAM (all wanted)", name, ph.get("frames_iwram"), ph.get("frames"))
+    iwr = s.get("iwram") or {}
+    want(iwr.get("copies") == 1 and iwr.get("disturbed") == 0, "IWRAM in play: %r copies (1 wanted, after the "
+         "crossing's boot) and %r frames found the range disturbed (0 wanted)", iwr.get("copies"), iwr.get("disturbed"))
+    for name, iwf, cp, same in (("tail", 0, 0, "left_as_found"), ("restored", None, 0, "is_image"),
+                                ("stray", 0, 0, "left_as_found"), ("cleared", None, 1, "is_image")):
+        d = iwr.get(name) or {}
+        n = d.get("frames") or 0
+        want(n and d.get("iwram_frames") == (n if iwf is None else iwf) and d.get("copies") == cp and d.get(same)
+             and d.get("aria_frames", 0) >= n // 2,
+             "IWRAM %s: %r (IWRAM frames %s, %d copies, the range %s, Aria running wanted)", name, d,
+             "all" if iwf is None else iwf, cp, "as left" if same == "left_as_found" else "her image again")
     want(be.get("proj_mean") is not None and be["proj_mean"] <= 16, "beam: Fusion's ProjectileUpdate costs %r "
          "scanlines a frame with a projectile alive (at most 16)", be.get("proj_mean"))
     want((st.get("swap_out_mean") or 99) <= 15, "stand: the swap out of her update costs %r scanlines (at most 15)",
          st.get("swap_out_mean"))
-    want((st.get("hook_mean") or 99) <= 11 and (be.get("hook_mean") or 99) <= 21, "the draw hook costs %r standing "
-         "and %r firing beams (at most 11 and 21)", st.get("hook_mean"), be.get("hook_mean"))
+    want((st.get("hook_mean") or 99) <= 8 and (be.get("hook_mean") or 99) <= 13, "the draw hook costs %r standing "
+         "and %r firing beams (at most 8 and 13)", st.get("hook_mean"), be.get("hook_mean"))
     want((st.get("hud_mean") if st.get("hud_mean") is not None else 99) <= 2, "stand: her HUD counts cost %r "
          "scanlines (at most 2)", st.get("hud_mean"))
     want((st.get("swap_in_mean") or 99) <= 11, "stand: the swap into her update costs %r scanlines (at most 11)",

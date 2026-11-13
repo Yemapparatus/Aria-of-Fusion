@@ -2,5 +2,7 @@
   "comment": "The Samus unit (shipping, not a test unit): the code that runs Samus inside Aria, filled by the engine track (docs/design/m3-hero-kernel.md, 'Contract for the engine agents'). Every .s/.S/.c file under this folder is built for arm7tdmi (C as Thumb with long calls) and linked at the samus_unit region of layout.json. Built into an image only with build_combined.py --hero-units (off by default). engine is null: it names symbols of both games, each line of symbols.txt saying which.",
   "name": "samus",
   "engine": null,
-  "region": "samus_unit"
+  "region": "samus_unit",
+  "iwram": {"start": "0x03006400", "end": "0x03007000",
+            "comment": "Her hot drawing loops run from here as ARM code (iwram.h; docs/design/m5-samus-speed.md 9). Aria never touched 0x03005FC1-0x03007C80 in play (port-samus-ram.md 5, port-ram-watch.md, m5-samus-speed.md 9); the range keeps clear of newlib's heap start 0x03006004, the Soma unit's 0x03006000-0x0300636F and the deepest stack seen, 0x03007B00."}
 }

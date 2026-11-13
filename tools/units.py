@@ -2,7 +2,8 @@
 
 A unit is a folder with a unit.json:
     {"name": "fusion", "engine": "fusion" | "aria" | null, "region": "<layout.json region>",
-     "first": "<symbol that must sit at the unit base>" (optional), "test": true (optional; test-only unit)}
+     "first": "<symbol that must sit at the unit base>" (optional), "test": true (optional; test-only unit),
+     "iwram": {"start": "0x03......", "end": "0x03......"} (optional; code that runs from IWRAM, LINKER_IWRAM)}
 Its sources are every .c, .s and .S file under the folder, except inside sub-folders that hold their own unit.json
 (those are separate units) and inside any "testhooks" sub-folder (test units only). Next to unit.json:
     symbols.txt    engine addresses the unit may name (VANILLA addresses; Aria's are translated):
@@ -56,6 +57,15 @@ class Unit:
         self.region = d["region"]
         self.first = d.get("first")
         self.test = bool(d.get("test"))
+        self.iwram = None
+        if d.get("iwram") is not None:
+            try:
+                lo, hi = int(d["iwram"]["start"], 16), int(d["iwram"]["end"], 16)
+            except (KeyError, TypeError, ValueError):
+                raise UnitError("%s: iwram needs \"start\" and \"end\" as hex strings" % self.rel())
+            if not (0x03000000 <= lo < hi <= 0x03008000) or (lo | hi) & 3:
+                raise UnitError("%s: iwram range 0x%08X-0x%08X is not word-aligned IWRAM" % (self.rel(), lo, hi))
+            self.iwram = (lo, hi)
         if self.engine not in (None, "fusion", "aria"):
             raise UnitError("%s: engine must be fusion, aria or null" % self.rel())
 
@@ -231,6 +241,31 @@ SECTIONS
 ASSERT(SIZEOF(.data) == 0, "unit %(name)s: initialised RAM data is not supported (name RAM by address in symbols.txt)")
 ASSERT(SIZEOF(.bss) == 0, "unit %(name)s: .bss is not supported (name RAM by address in symbols.txt)")
 ASSERT(SIZEOF(.linker_made) == 0, "unit %(name)s: needs a PLT or GOT (position-independent code is not supported)")
+%(iwram)s"""
+
+# Code that runs from IWRAM (unit.json "iwram": {"start", "end"}): sections .iwram_head, .iwram / .iwram.*, .iwram_tail
+# are linked at the range's start and loaded right after .text (the flat binary holds .text, then that image). Nothing
+# copies them: the unit does, from __iwram_load to __iwram_start (__iwram_end - __iwram_start bytes, word-aligned).
+# The image itself may call nothing outside it (no BL can reach ROM from IWRAM); a call that needs one fails the link.
+LINKER_IWRAM = """SECTIONS
+{
+    .iwram 0x%(lo)08X : AT(LOADADDR(.text) + SIZEOF(.text)) {
+        KEEP(*(.iwram_head))
+        *(.iwram .iwram.*)
+        KEEP(*(.iwram_tail))
+        . = ALIGN(4);
+    }
+}
+__iwram_start = ADDR(.iwram);
+__iwram_end = ADDR(.iwram) + SIZEOF(.iwram);
+__iwram_load = LOADADDR(.iwram);
+ASSERT(__iwram_end <= 0x%(hi)08X, "unit %(name)s: its IWRAM code overflows unit.json iwram (ends 0x%(hi)08X)")
+"""
+LINKER_NO_IWRAM = """SECTIONS
+{
+    .iwram_none : { *(.iwram_head .iwram .iwram.* .iwram_tail) }
+}
+ASSERT(SIZEOF(.iwram_none) == 0, "unit %(name)s: IWRAM code needs an iwram range in its unit.json")
 """
 
 
@@ -272,14 +307,17 @@ def build(unit, base, limit, cfg, L, defines, include_dirs, extra_sources, extra
     objs.append(symbol_object(cfg, values, outdir))
     ld = os.path.join(outdir, "unit.ld")
     with open(ld, "w") as f:
-        f.write(LINKER_SCRIPT % {"name": unit.name, "base": base})
+        iw = (LINKER_IWRAM % {"name": unit.name, "lo": unit.iwram[0], "hi": unit.iwram[1]} if unit.iwram
+              else LINKER_NO_IWRAM % {"name": unit.name})
+        f.write(LINKER_SCRIPT % {"name": unit.name, "base": base, "iwram": iw})
     elf, binp = os.path.join(outdir, unit.name + ".elf"), os.path.join(outdir, unit.name + ".bin")
     cmd = [tool("gcc"), "-mcpu=arm7tdmi", "-mthumb", "-nostdlib", "-T", ld, "-Wl,-Map," + os.path.join(outdir, "unit.map"),
            "-Wl,--no-warn-rwx-segments", "-Wl,--orphan-handling=error", "-o", elf] + objs + ["-lgcc"]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         raise UnitError("unit %s: link failed:\n%s" % (unit.name, r.stderr.strip()))
-    subprocess.run([tool("objcopy"), "-O", "binary", "-j", ".text", elf, binp], check=True)
+    subprocess.run([tool("objcopy"), "-O", "binary", "-j", ".text"] + (["-j", ".iwram"] if unit.iwram else [])
+                   + [elf, binp], check=True)
     with open(binp, "rb") as f:
         blob = f.read()
     if base + len(blob) > limit:
@@ -288,5 +326,11 @@ def build(unit, base, limit, cfg, L, defines, include_dirs, extra_sources, extra
     glb = elf_globals(tool("readelf"), elf)
     if unit.first and glb.get(unit.first, (None,))[0] != base:
         raise UnitError("unit %s: %s must be first (at 0x%08X)" % (unit.name, unit.first, base))
-    return {"bin": blob, "elf": elf, "size": len(blob), "globals": glb, "engine_symbols": syms}
+    iwram = None
+    if unit.iwram:
+        txt = subprocess.run([tool("readelf"), "-sW", elf], check=True, capture_output=True, text=True).stdout
+        v = {p[7]: int(p[1], 16) for p in (ln.split() for ln in txt.splitlines())
+             if len(p) >= 8 and p[7] in ("__iwram_start", "__iwram_end", "__iwram_load")}
+        iwram = {"start": v["__iwram_start"], "end": v["__iwram_end"], "load": v["__iwram_load"]}
+    return {"bin": blob, "elf": elf, "size": len(blob), "globals": glb, "engine_symbols": syms, "iwram": iwram}
 
