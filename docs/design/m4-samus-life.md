@@ -201,23 +201,46 @@ Her record carries those words across a crossing, so a beam she switches off sta
 on CHG gives 0x1E, RIGHT three times and SELECT gives 0x16, LEFT and SELECT 0x12, the rows following each time, and
 the game resumes normally when the menu closes.
 
-**Fusion's own pause menu has no such toggle** (read 2026-11-13): its status screen only draws
-(`mf src/status_screen.c`, whose handler takes only B, L and R to leave), and the equipment toggles are in its
-**debug** menu (`mf src/menus/pause_debug.c`, `gEquipment.beamStatus ^= ...`). So this page gives her something
-Fusion itself does not have in play. Ownership is recorded nowhere yet, so SELECT can switch an ability on as well
-as off: a convenience of the demo, to revisit when the item logic exists.
+**Where the same thing is on the station.** *Vanilla* Fusion has no such toggle: its status screen only draws
+(`mf src/status_screen.c`, whose handler takes only B, L and R to leave) and the equipment toggles are in its
+**debug** menu (`mf src/menus/pause_debug.c`). **MARS adds it to the status menu itself**, which is the base the
+demo is built on (the lead, 2026-11-13: "the MARS build of Fusion we are using does include equipment swap built
+into the equipment menu now"; MARS's own changelog, "Added: Equipment enable/disable functionality to the Samus
+status menu", and `ref/mars-fusion-asm/src/nonlinear/item-select.s`, "Repurpose the samus status menu to enable and
+disable upgrades"). So on a MARS base the castle page is the same power as the station's menu, with Aria's own keys.
+
+**What she owns, as against what is on.** MARS records it: its `PermanentUpgrades`
+(Fusion IWRAM **0x0300003B**: +0 beams, +1 explosives, +2 suits, the same bits as `gEquipment`'s three words;
+`ref/mars-fusion-asm/inc/structs.inc`). Her swap carries that range, so the castle sees it: measured 0x1F, 0x3F,
+0x7F on the station and the same in the castle after the demo's crossing. The page shows only what she owns, as
+MARS's menu does, and SELECT switches only those; an ability she does not own is not drawn at all (measured: with
+beams owned 0x0A and all off, the first row shows only WID and WAV, as dashes, and SELECT on CHG changes nothing).
+**Not carried by her kernel record**, though: after an arrival that rebuilds her state from the record (a death, a
+Continue, a cold boot) those three bytes are zero while her kit is whole, and the page then falls back to showing
+all twelve and switching any of them, as it does on a vanilla base. Carrying MARS's upgrades in the record is a
+piece for `port-hero-records.md` and is not done.
 
 The figures those rows held (his) are blanked. One tile holds one letter and is placed in many cells, so the whole
 alphabet costs eighteen tiles: the portrait's own, which no cell of the page refers to once it is blanked
-(0x6E-0x73 and 0x7A-0x85, measured by `tools/spikes/samus-menu/pagedump.py`). They are written on every frame of the
+(the tiles of the six stat labels the page no longer shows: 0x54-0x56, 0x5F-0x61, 0x68-0x6D and 0x74-0x79,
+measured by `tools/spikes/samus-menu/pagedump.py`; the menu's other pages do use the tiles above 0xA5, so those are
+not ours - filling them showed through SOUL SET and EQUIP as a blue frame). They are written on every frame of the
 page, as the PB label is, because Aria loads the portrait again whenever the page opens; **as words, not bytes** (the
 GBA drops an 8-bit write to VRAM: the first version of this drew letters that came out as stripes).
 Not shown: her bombs, Morph Ball, Hi-Jump and Speed Booster (there is no room: the right of the last two rows is
 Aria's divider and its STATUS row). Her level, EXP and the clock stay Aria's, because one level is the party's
 (decision H2). No toggling: Fusion's own menu on the station is where her kit is switched (the lead's own route).
 
-What the page shows now, exactly (screenshot `build/samus-menu/P-page.png`, looked at): top left an empty
-dark panel where the portrait was, under it SAMUS and "Lv.01"; in the box HP 57/ 99 with its bar, MP 7/ 10 with its
+**Her portrait (2026-11-13; the lead: "Can you make a little Samus portrait for the image to complete the pause
+menu?").** A drawing of our own, 32 x 32 px, in the top four rows of the panel Soma's portrait had: her helmet in a
+middle tone of the menu's own palette row (the entry nearest half the brightness of the plate's letters, which on
+this page is its orange) and the visor in the plate's letter colour (white), on the panel. It is kept as 32 rows of
+characters in `life.c` (`por_art`), which is how it can be changed; nothing is copied from either game. Its sixteen
+cells point at the panel's own tiles, free once the kit letters moved to the stat labels' tiles. Looked at:
+`build/samus-menu/P-page.png`.
+
+What the page shows now, exactly (screenshot `build/samus-menu/P-page.png`, looked at): top left her helmet, under it
+SAMUS and "Lv.01"; in the box HP 57/ 99 with its bar, MP 7/ 10 with its
 bar, PB 3/ 10, then her four kit rows, STATUS/GOOD, TIME, RATE, GOLD; below, the menu list
 (SOULSET, EQUIP, ITEM USE, ABILITY, SLEEP, CONFIG, ENEMY) and EXP 0 / NEXT 84. The level and EXP are
 Soma's; the labels HP and MP are Aria's art and still say HP and MP. Before: `build/samus-life/baseline/pause.png`.

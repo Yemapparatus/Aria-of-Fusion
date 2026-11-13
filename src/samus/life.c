@@ -541,6 +541,7 @@ void sm_life_hud(void)
 #define L_MENU_FG      0x0C              /* u8 colour index of the plate's letters */
 #define L_MENU_BG      0x0D              /* u8 colour index of the plate */
 #define L_MENU_PANEL   0x0E              /* u8 colour index of the panel */
+#define L_MENU_MID     0x27              /* u8 the next brightest index of the plate's tiles (the visor) */
 #define L_MENU_TILES   0xA0              /* 6 tiles: "SAMUS" (4), "PB" (2) */
 
 /* Our own 5x7 letters, bit 4 = the left pixel: A to Z, then the dash the kit rows use for what is switched off
@@ -591,9 +592,32 @@ static void life_glyph(volatile u8 *strip, u32 x, u32 g, u32 fg)
 #define KIT_LEFT       9                 /* the stat labels' own cells; the right column is cells 17-23 */
 #define KIT_RIGHT      17
 #define KIT_LETTERS    "CHGWIDPLAVESUMFRJ-"
-#define KIT_TILES_A    0x6E              /* six tiles, then twelve at KIT_TILES_B */
-#define KIT_TILES_B    0x7A
-#define KIT_CUR_TILE   0x64              /* one more of the portrait's own: the cursor marker */
+/* The eighteen letters live in the tiles of the six stat labels this page no longer shows (STR, CON, INT, LCK at
+ * 0x54-0x56, 0x5F-0x61, 0x68-0x6D and ATT, DEF at 0x74-0x79: measured, tools/spikes/samus-menu/pagedump.py), which
+ * leaves the portrait's own forty-two for her portrait. The menu's other pages do use the tiles above 0xA5, so those
+ * are not ours: filling them showed through SOUL SET and EQUIP as a blue frame (measured the same way). */
+static const u8 kit_tile_at[18] = {
+    0x54, 0x55, 0x56, 0x5F, 0x60, 0x61, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79,
+};
+#define KIT_CUR_TILE   0x64              /* one of the portrait's own, below the picture: the cursor marker */
+/* What she owns, as against what is switched on. MARS keeps it beside her live words: its own PermanentUpgrades
+ * (Fusion IWRAM 0x0300003B: +0 beams, +1 explosives, +2 suits, the same bits as gEquipment's three words, read from
+ * ref/mars-fusion-asm/inc/structs.inc on 2026-11-13; measured 0x1F, 0x3F, 0x7F on the station and the same in the
+ * castle, because 0x03000000-0x03000057 is the first range her swap carries). The lead, the same day: "the MARS
+ * build of Fusion we are using does include equipment swap built into the equipment menu now". So on a MARS base the
+ * page shows only what she owns and SELECT switches only those; vanilla Fusion keeps no such record, so there all
+ * twelve are shown and can be switched. */
+#ifdef AOF_FUSION_MARS
+#define KIT_PERM(w)    HER8(0x0300003Bu + (w), 0)
+/* Her kernel record does not carry those three bytes, so after an arrival that rebuilds her state from the record
+ * (a death, a Continue, a cold boot) they are zero while her kit is whole: measured 0x1F, 0x3F, 0x7F after the
+ * demo's crossing from the station and 0 after samus-life's own arrival. With nothing recorded the page falls back
+ * to showing all twelve, as it does on a vanilla base; otherwise it believes the record. (The record should carry
+ * them: a piece for the hero record, noted in m4-samus-life.md 5.) */
+#define KIT_OWNED(w)   ((KIT_PERM(0) | KIT_PERM(1) | KIT_PERM(2)) ? KIT_PERM(w) : 0xFFu)
+#else
+#define KIT_OWNED(w)   0xFFu
+#endif
 #define K_LEFT         0x20              /* Aria's newly-pressed word (0x02000016), GBA key bits */
 #define K_RIGHT        0x10
 #define K_SELECT       0x04
@@ -615,8 +639,8 @@ static u32 kit_tile(char c)
     u32 i;
     for (i = 0; KIT_LETTERS[i]; i++)
         if (KIT_LETTERS[i] == c)
-            return i < 6 ? KIT_TILES_A + i : KIT_TILES_B + i - 6;
-    return KIT_TILES_A;
+            return kit_tile_at[i];
+    return kit_tile_at[0];
 }
 
 /* The eighteen letter tiles, in the box's own background colour, written straight into VRAM: each row of eight
@@ -627,7 +651,7 @@ static void kit_tiles(volatile u32 *chr, u32 fg, u32 panel)
 {
     u32 i;
     for (i = 0; i <= 18; i++) {                        /* the letters, then the cursor marker */
-        volatile u32 *t = chr + (KIT_LETTERS[i] ? kit_tile(KIT_LETTERS[i]) : KIT_CUR_TILE) * 8;
+        volatile u32 *t = chr + (u32)(KIT_LETTERS[i] ? kit_tile(KIT_LETTERS[i]) : KIT_CUR_TILE) * 8;
         u32 g = KIT_LETTERS[i] ? GL(KIT_LETTERS[i]) : (u32)GL_CURSOR, r;
         for (r = 0; r < 8; r++) {
             u32 row = 0, px;
@@ -640,6 +664,69 @@ static void kit_tiles(volatile u32 *chr, u32 fg, u32 panel)
             t[r] = row;
         }
     }
+}
+
+/* Her portrait (2026-11-13; the lead: "Can you make a little Samus portrait for the image to complete the pause
+ * menu?"). Our own drawing, 32 x 32 px in the top four rows of the panel Soma's portrait had, in the page's own
+ * colours: the helmet in a middle tone of the menu's palette, its visor in the plate's letter colour, the rest the
+ * panel. Nothing is copied from either game. The sixteen cells point at the portrait's own tiles, which nothing else on the page uses
+ * now that the kit letters have moved to the stat labels'. */
+#define POR_ROW        1                 /* BG1 rows 1-4, columns 2-5 */
+#define POR_COL        2
+static const u8 por_tile[4][4] = {
+    {0xA1, 0xA0, 0x9F, 0x9E}, {0x98, 0x97, 0x96, 0x95}, {0x8C, 0x8B, 0x8A, 0x89}, {0x84, 0x83, 0x82, 0x81},
+};
+static const char por_art[32][33] = {
+    "................................",
+    "...........##########...........",
+    ".........##############.........",
+    "........################........",
+    "......####################......",
+    "......####################......",
+    ".....#####++++++++++++#####.....",
+    "....#####++++++++++++++#####....",
+    "...#####++++++++++++++++#####...",
+    "...####++++++++++++++++++####...",
+    "...####++++++++++++++++++####...",
+    "..####++++++++++++++++++++####..",
+    "..####++++++++++++++++++++####..",
+    "..####++++++++++++++++++++####..",
+    "..#####+++++++####+++++++#####..",
+    "..#####++++++######++++++#####..",
+    "..######+++##########+++######..",
+    "..#######+############+#######..",
+    "..############################..",
+    "..############################..",
+    "...##########################...",
+    "....########################....",
+    ".....######################.....",
+    "......####################......",
+    ".......##################.......",
+    "........################........",
+    ".........##############.........",
+    "...........##########...........",
+    "............########............",
+    "................................",
+    "................................",
+    "................................",
+};
+
+static void portrait_tiles(volatile u32 *chr, u32 fg, u32 mid, u32 panel)
+{
+    u32 ty, tx, r, px;
+    for (ty = 0; ty < 4; ty++)
+        for (tx = 0; tx < 4; tx++) {
+            volatile u32 *t = chr + (u32)por_tile[ty][tx] * 8;
+            for (r = 0; r < 8; r++) {
+                const char *line = por_art[ty * 8 + r];
+                u32 row = 0;
+                for (px = 0; px < 8; px++) {
+                    char ch = line[tx * 8 + px];
+                    row |= (u32)(ch == '#' ? mid : ch == '+' ? fg : panel) << (px * 4);
+                }
+                t[r] = row;
+            }
+        }
 }
 
 static void life_menu_number(volatile u16 *row, u32 col, u32 v)
@@ -690,6 +777,21 @@ void sm_life_menu(void)
                 fg = i;
             }
         }
+        {                                              /* the helmet's tone: the palette row's own colour nearest
+                                                        * half the brightness of the plate's letters */
+            u16 c0 = *(volatile u16 *)(0x05000000u + 16 * 2 + fg * 2);
+            u32 want = ((c0 & 31) + ((c0 >> 5) & 31) + ((c0 >> 10) & 31)) / 2, mid = fg, near = 0xFFFF;
+            for (i = 1; i < 16; i++) {
+                u16 col = *(volatile u16 *)(0x05000000u + 16 * 2 + i * 2);
+                u32 v = (col & 31) + ((col >> 5) & 31) + ((col >> 10) & 31);
+                u32 d = v > want ? v - want : want - v;
+                if (i != fg && i != (u32)(chr[(MENU_PANEL & 0x3FF) * 32] & 15) && d < near) {
+                    near = d;
+                    mid = i;
+                }
+            }
+            LIFE8(L_MENU_MID) = (u8)mid;
+        }
         LIFE8(L_MENU_FG) = (u8)fg;
         LIFE8(L_MENU_BG) = (u8)bg;
         LIFE8(L_MENU_PANEL) = chr[(MENU_PANEL & 0x3FF) * 32] & 15;
@@ -712,6 +814,10 @@ void sm_life_menu(void)
     for (r = 1; r <= 7; r++)
         for (c = 1; c <= 6; c++)
             bg1[r * 32 + c] = MENU_PANEL;
+    portrait_tiles((volatile u32 *)chr, LIFE8(L_MENU_FG), LIFE8(L_MENU_MID), LIFE8(L_MENU_PANEL));
+    for (r = 0; r < 4; r++)
+        for (c = 0; c < 4; c++)
+            bg1[(POR_ROW + r) * 32 + POR_COL + c] = (u16)(0x1000 + por_tile[r][c]);
     /* Her kit in place of Soma's four stat rows and his ATT and DEF (above): the letters of each ability that is
      * switched on, dashes for the rest, and the numbers of those rows blanked. */
     {
@@ -730,7 +836,7 @@ void sm_life_menu(void)
             cur = (cur + 11) % 12;
         if (k & K_RIGHT)
             cur = (cur + 1) % 12;
-        if (k & K_SELECT)
+        if ((k & K_SELECT) && ((KIT_OWNED(kit_items[cur].word) >> kit_items[cur].bit) & 1))
             HER8(F_EQUIPMENT + 0x0A + kit_items[cur].word, 0) ^= (u8)(1u << kit_items[cur].bit);
         LIFE8(L_KIT_CUR) = (u8)cur;
         w[0] = HER8(F_EQUIPMENT + 0x0A, 0);
@@ -738,10 +844,11 @@ void sm_life_menu(void)
         w[2] = HER8(F_EQUIPMENT + 0x0C, 0);
         kit_tiles((volatile u32 *)chr, LIFE8(L_MENU_FG), LIFE8(L_MENU_PANEL));
         for (i = 0; i < 12; i++) {
-            u32 on = (w[kit_items[i].word] >> kit_items[i].bit) & 1;
+            u32 bit = 1u << kit_items[i].bit, word = kit_items[i].word;
+            u32 owned = (KIT_OWNED(word) & bit) != 0, on = (w[word] & bit) != 0;
             for (c = 0; c < 3; c++)
                 bg1[(KIT_ROW + kit_items[i].row) * 32 + kit_items[i].col + c] =
-                    (u16)(0x1000 + kit_tile(on ? kit_items[i].code[c] : '-'));
+                    (u16)(!owned ? MENU_PANEL : 0x1000 + kit_tile(on ? kit_items[i].code[c] : '-'));
             bg1[(KIT_ROW + kit_items[i].row) * 32 + kit_items[i].col - 1] =
                 (u16)(i == cur ? 0x1000 + KIT_CUR_TILE : MENU_PANEL);
         }

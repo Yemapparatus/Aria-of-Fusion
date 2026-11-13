@@ -136,7 +136,10 @@ def wait_hud(t, want, maxf=900):
 
 # life.c: one tile per letter, 0x6E-0x73 then 0x7A-0x85 for the letters of KIT_LETTERS
 KIT_LETTERS = "CHGWIDPLAVESUMFRJ-"
-KIT_TILE_LETTER = {(0x6E + i if i < 6 else 0x7A + i - 6): c for i, c in enumerate(KIT_LETTERS)}
+KIT_TILE_LETTER = {t: c for t, c in zip((0x54, 0x55, 0x56, 0x5F, 0x60, 0x61, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D,
+                                         0x74, 0x75, 0x76, 0x77, 0x78, 0x79), KIT_LETTERS)}
+# her portrait: life.c por_tile, the sixteen cells of BG1 rows 1-4, columns 2-5, with the page's palette 1
+PORTRAIT = [0xA1, 0xA0, 0x9F, 0x9E, 0x98, 0x97, 0x96, 0x95, 0x8C, 0x8B, 0x8A, 0x89, 0x84, 0x83, 0x82, 0x81]
 # the same twelve abilities the unit draws, in its own order: (row, word 0 beams / 1 weapons / 2 suit, bit, code)
 KIT_ITEMS = [(0, 0, 0, "CHG"), (0, 0, 1, "WID"), (0, 0, 2, "PLA"), (0, 0, 3, "WAV"),
              (1, 0, 4, "ICE"), (1, 1, 1, "SUP"), (1, 1, 2, "IMS"), (1, 1, 3, "DIF"),
@@ -177,7 +180,13 @@ def pause_page(t):
         kit.append(line.rstrip())
     return {"dispcnt": "0x%04X" % t.read(0x04000000, 16), "hp": [num(2, 10, 14), num(2, 16, 19)],
             "mp": [num(3, 10, 14), num(3, 16, 19)], "pb": [num(4, 10, 14), num(4, 16, 19)],
-            "portrait": cells, "kit": kit, "stat_digits": [num(r, 12, 24) for r in range(5, 9)], "name": hashlib.sha1(t.mem(chr1 + 0x57 * 32, 128)).hexdigest(),
+            "portrait": cells,
+            "picture": [struct.unpack_from("<H", m1, ((1 + r) * 32 + 2 + c) * 2)[0] for r in range(4) for c in range(4)],
+            "picture_tiles": sorted({struct.unpack_from("<H", m1, ((1 + r) * 32 + 2 + c) * 2)[0] & 0x3FF
+                                     for r in range(4) for c in range(4)}),
+            "kit": kit, "stat_digits": [num(r, 12, 24) for r in range(5, 9)],
+            "name": hashlib.sha1(t.mem(chr1 + 0x57 * 32, 128)).hexdigest(),
+            "portrait_gfx": hashlib.sha1(b"".join(bytes(t.mem(chr1 + tile * 32, 32)) for tile in PORTRAIT)).hexdigest(),
             "plate": [struct.unpack_from("<H", m1, (8 * 32 + c) * 2)[0] for c in range(1, 7)]}
 
 
@@ -469,6 +478,13 @@ def samus_life(base=None):
              "B: Soma's portrait cells are on her pause screen: %r", f["B"]["portrait_cells"][:6])
         want(pg["name"] != (soma.get("page") or {}).get("name") and pg["plate"] == (soma.get("page") or {}).get(
             "plate"), "B: the name plate still holds Soma's name tiles")
+        # her portrait (2026-11-13): the sixteen cells of the picture point at the panel's own tiles with the page's
+        # palette 1, and what those tiles hold is ours, not the bytes Soma's portrait had
+        f["B"]["picture"] = ["0x%04X" % c for c in pg["picture"]]
+        want(pg["picture"] == [0x1000 + t for t in PORTRAIT],
+             "B: her portrait's cells are %r", f["B"]["picture"][:6])
+        want(pg["portrait_gfx"] != (soma.get("page") or {}).get("portrait_gfx"),
+             "B: the portrait's tiles still hold Soma's own graphics")
         # her kit in place of Soma's STR, CON, INT, LCK, ATT and DEF (2026-11-13): the twelve codes, the letters for
         # what her own words say is on, dashes for the rest, and no figure of his left in those rows
         words = [t.read(SB + (F_EQ - 0x03000000) + 0x0A + i, 8) for i in range(3)]
@@ -492,10 +508,30 @@ def samus_life(base=None):
         want(t.read(eq + 0x0A, 8) == words[0] - 3 and pg3["kit"][0] == "--- --- --- WAV",
              "B: RIGHT then SELECT did not switch the second one off: beams 0x%02X, row %r",
              t.read(eq + 0x0A, 8), pg3["kit"][0])
+        # what she owns, as MARS records it (PermanentUpgrades, Fusion IWRAM 0x0300003B, carried into the castle in
+        # her swap buffer): an ability she does not own is not shown at all and SELECT cannot switch it on. Only the
+        # MARS bases keep that record (the unit reads it under AOF_FUSION_MARS); on vanilla Fusion the page shows and
+        # switches all twelve, and 0x0300003B is one of Fusion's own globals, so it is left alone here.
+        if base:
+            perm = SB + 0x3B
+            kept_perm = [t.read(perm + i, 8) for i in range(3)]
+            t.write(perm, 8, 0x0A)                  # of the beams, only WID and WAV are hers
+            t.write(eq + 0x0A, 8, 0)                # and both are switched off
+            t.run(2)
+            pg4 = pause_page(t)
+            t.press("LEFT", 4, 16)                  # back to the first code, CHG, which she does not own
+            t.press("SELECT", 4, 20)
+            f["B"]["unowned"] = {"row": pg4["kit"][0], "beams_after_select": "0x%02X" % t.read(eq + 0x0A, 8)}
+            want(pg4["kit"][0].strip() == "---     ---" and t.read(eq + 0x0A, 8) == 0,
+                 "B: the abilities she does not own are shown or can be switched on: %r", f["B"]["unowned"])
+            for i, v in enumerate(kept_perm):
+                t.write(perm + i, 8, v)
         for i, v in enumerate(kept):
             t.write(eq + 0x0A + i, 8, v)
-        want((soma.get("page") or {}).get("kit") == ["", "", "", ""],
-             "N: Aria's own Soma has kit rows on his page: %r", (soma.get("page") or {}).get("kit"))
+        # Aria's own Soma keeps his page: his four stat rows still hold his figures (the letter tiles of her kit are
+        # the tiles of his STR, CON, INT, LCK, ATT and DEF labels, so his page cannot be read for kit rows)
+        want(any((soma.get("page") or {}).get("stat_digits") or []),
+             "N: Aria's own Soma's page lost its own figures: %r", (soma.get("page") or {}).get("stat_digits"))
         closed = close_menu(t)
         t.keys("LEFT")                              # away from door 1
         t.run(30)

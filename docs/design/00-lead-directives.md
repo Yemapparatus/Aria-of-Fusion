@@ -657,16 +657,54 @@ What this fixes:
   station save made stays where it was. To be built.
 - **The toggles are now in the castle's own page** (`m4-samus-life.md` 5): LEFT and RIGHT walk a marker over her
   twelve abilities and SELECT switches one on or off, because Aria's status page ignores those three keys (measured).
-- **Reading, for the lead to confirm: Fusion's own menu cannot be opened in the castle, and has no toggles anyway.**
-  Read from mf's own source on 2026-11-13: its status screen only draws (`src/status_screen.c`), and the equipment
-  toggles are in its **debug** menu (`src/menus/pause_debug.c`). And its pause screen rewrites nearly all of VRAM
+- **Fusion's own menu cannot be opened in the castle.** *Corrected the same day by the lead:* "the MARS build of
+  Fusion we are using does include equipment swap built into the equipment menu now. It functions similarly to Zero
+  Mission or the debug menu." So the toggles do exist on the station, in MARS's own status menu (its changelog,
+  "Added: Equipment enable/disable functionality to the Samus status menu"); what has none is *vanilla* Fusion,
+  whose status screen only draws (`mf src/status_screen.c`) and whose toggles are in its debug menu
+  (`src/menus/pause_debug.c`). What still holds is that its pause screen cannot run in the castle: it rewrites
+  nearly all of VRAM
   (BG tiles at 0x06000000, minimap tiles at +0x8000, 32 KiB into OBJ at +0x10000, tilemaps at +0xC000 to +0xF800)
   and uses EWRAM scratch at fixed Fusion addresses (0x0201C000 for 32 KiB, 0x0200F800, 0x02010000 and the minimap
   buffer), which in the castle hold Aria's live world: entities, the room, the save layer's live copy. Nothing on a
   GBA can hold a copy of that while the menu runs. It could only be done the way a crossing is done - write the live
   copy, hand over to Fusion, run its menu, boot Aria back - which costs a fade each way and reloads the room (its
   enemies return to their spawns), and its map page would show the station, not the castle. So the castle keeps
-  Aria's menu with her own page in it; the station will keep Fusion's menu with a Soma page in it.
+  Aria's menu with her own page in it; the station keeps MARS's menu, which already has the toggles, and will get a
+  Soma page beside it.
+- **Her page now follows MARS's own record of what she owns** (`PermanentUpgrades`, Fusion IWRAM 0x0300003B), so it
+  shows and switches only that, as MARS's menu does. Her kernel record does not carry those bytes yet, so after a
+  death, a Continue or a cold boot the page falls back to showing all twelve (`m4-samus-life.md` 5).
+
+## The fourth and fifth play reports: the portrait, and seven more (2026-11-13)
+
+Testing the images of `d03d3f9` (and the MARS correction above), the lead wrote, in several messages:
+
+> * The beam seems to retain a blue sort of wave sprite when all beams are turned off, it should resemble the basic
+>   base beam.
+> * Diffusion missile charge doesn't seem to function under any settings.
+> * Can you make a little Samus portrait for the image to complete the pause menu?
+
+> Also I think we're going to need to work on damage scaling. A single shot from the basic beam seems far too
+> powerful compared to the starting Soma knife at level 1
+
+> Another issue for the queue. There's some weirdness occuring when trying to jump while standing on stairs,
+> sometimes she doesn't really jump
+
+> Also, Samus isn't immobilized during cutscenes
+> Additionally, I just had an odd glitch where I was speedboosting through the Castle Corridor and I was moving rooms
+> and killing enemies so fast that some strange graphics got overwritten onto the screen
+
+What this fixes:
+
+- **Built the same day: her portrait** (`m4-samus-life.md` 5), a drawing of ours in the page's own colours.
+- The rest are the queue, in the lead's own words, to be taken one at a time: her shot's sprite with every beam
+  switched off; the diffusion missile's charge (also in the second report); the damage she deals against Soma's own
+  at level 1 (the scale `s` of `port-samus-hud-items.md` 3, which the study already called "not sane late in the
+  game"); jumping on Aria's stairs; her body during Aria's cutscenes; and the graphics overwritten while she boosts
+  through rooms killing enemies.
+- **Reading (not confirmed):** the damage item is a decision about numbers, not only a repair - what a basic beam
+  should take from a castle enemy against Soma's knife at level 1 - so the lead may want to set the figure.
 
 ## Process (2026-11-10)
 
