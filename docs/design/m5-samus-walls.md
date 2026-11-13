@@ -64,15 +64,16 @@ Mutation `SAMUS_WALLS_MUTATE=none` (the test switch above): 4 judgments fail (he
   each wall's own hitbox entry, so they should follow (INFERRED, not run).
 - Ceilings and floors that break (the same object with a wide, short entry) are not tried, nor a wall broken while
   she is in the morph ball or under water.
-- Whether her shots should be stopped by a wall before it breaks is untouched: her beam passes through it as Soma's
-  thrown souls do.
-- Soul canisters (the lead's third report, "Samus still can't break canisters") are a different entity and are not
-  this piece. Looked for, 2026-11-13: Aria's **candles are entity type 3**, and both subtypes in the castle corridor
+- Whether her shots should be stopped by a wall before it breaks is untouched (section 5): her beam passes through it
+  as Soma's thrown souls do, taking one HP as it goes (section 7).
+- Soul canisters (the lead's third report, "Samus still can't break canisters") are a different entity and were not
+  this piece; section 6 does them. Looked for, 2026-11-13: Aria's **candles are entity type 3**, and both subtypes in the castle corridor
   (0, 44 of them; 1, three) run the **same** update, cvaos 0x08045EE0, which `candles.c` already breaks (VERIFIED:
   00-03 holds one of each, slots 0x1F-0x21, all three on that routine). So neither the canisters nor the "larger
   candle types in Top Floor" of the lead's third report are candles: they are other objects, and which room the lead
   saw them in would say which. The castle corridor's own special objects are ids 0, 2, 7, 8 (the breakable wall), 10,
-  14, 15, 18, 28, 29, 31 and 32 (their update routines are in the list at 0x084F0ED8).
+  14, 15, 18, 28, 29, 31 and 32 (their update routines are in the list at 0x084F0ED8). **Answered** on 2026-11-13 by
+  the lead, and built: the canister is a pickup and the larger candles are objects 14 and 15 (section 6).
 
 ## 5. Her shots and Aria's terrain (2026-11-13, partly done)
 
@@ -104,3 +105,87 @@ the shot itself gets are air and the solid ones belong to another of her project
 
 Until a shot can stop, the second half of the lead's rule (a stopped shot still takes the wall's HP) is not built
 either; the wall's HP today comes from a shot that passes through its box, which is what the check above measures.
+
+## 6. The castle's other breakables: soul canisters, wall torches, large candles (2026-11-13)
+
+The lead's third report ("Samus still can't break canisters", "Samus still couldn't break some larger candle types in
+Top Floor") with the rooms they named when asked: "there's always a grey soul canister for Gravekeeper located in the
+merman room with the water" and "a bunch of large 'objects' that are breakable and act as candles in the first bottom
+room of Top Floor" (`00-lead-directives.md`). Then, on testing: "Flames in merman room by canister still not
+breakable". VERIFIED unless marked.
+
+**What each of them is** (read from the vanilla ROM: `tools/spikes/samus-walls/room_list.py` for a room's entity
+list, `find_walls.py` for the census, `canister_probe.py` for Aria's own hero breaking each one):
+
+| | what it is | its update | where its drop comes from | the castle has |
+|---|---|---|---|---|
+| Soul canister | room entity **type 4** (a pickup), subtype 8 | cvaos **0x08044840** | the soul it holds: `0x0804459C(x, y, +0x36, +0x32, 0)` | the one of 00-05 and one of 09-06 among others |
+| Wall torch | special object **15** | **0x08050E3C** | the candle drop routine `0x08045F9C`, kind from its +0x30 (low byte), value from its +0x32, no y offset | **357** in **74** rooms |
+| Large candle | special object **14** | **0x08050CC0** | the same routine, kind and value from the table at 0x08526370 by its +0x32, y offset -20, and the pieces it breaks into (0x08050A3C) | **374** in **144** rooms |
+| (Candle) | room entity type **3** | 0x08045EE0 | the same routine | the ones `candles.c` already broke |
+
+So every one of them asks `sub_080421AC` the same question a candle does (the overlap mask **0x1E**), which her
+weapons cannot go through, and `candles.c` does what each update does after a hit, with Aria's own routines.
+
+**Why the canister needed a patch and the others did not.** A pickup is not put in the room-entity slots 0x1B-0x48
+that the breakable pass walks: Aria allocates it from the **pool of slots 0x49-0xCF** (the range its own allocator
+call names), where the canister of 00-05 took slot 0x4B. Walking 135 more slots every frame would cost more than the
+whole pass does (`m5-samus-speed.md`), so the canister's **own update is gated** instead
+(`patches.json samus-aria-canister`, `hook.s sm_aria_canister_gate`, guard 8 bytes at 0x08044840): the gate calls
+`sm_canister_hit`, which breaks it when she is the player and a weapon of hers reaches it, and otherwise re-does the
+four displaced instructions and lets Aria's own update run. That costs nothing on the frames no canister is in the
+room. Torches and large candles are special objects, so they are two more branches of the one pass.
+
+**What she does now.** One hit breaks a canister (it has no HP), and Aria's own routines make the soul, play sound
+0xA2, hide the canister, set its timer and remove the glow it links at +0x18. A torch and a large candle break as a
+candle does (drop, sound 0xA2, hidden, the flame's 40 frames), a large candle with its pieces as well. Boxes come
+from each entity's own hitbox entry as before (measured: the canister of 00-05 is -8, -32, 16 x 32 px; the large
+candles of 09-10 are -8, -48, 16 x 48 px).
+
+**The check.** `samus-breakables-mars-demo` (`tools/emu_checks/samus_breakables.py`), two tracer sessions, Aria's own
+Soma then Samus, each in 00-05 (the canister and a torch) and 09-10 (a large candle), each target walked up to and
+attacked until it breaks. Judged: Soma breaks all three (the yardstick); she breaks all three; the entities her
+breaks leave in Aria's pool are the same kinds his leave (the soul, the drop); and the unit counted them. Measured:
+she breaks the canister in 4 frames (Soma 9), the torch in 1 (Soma 21) and a large candle in 12 (Soma 6).
+Mutation `SAMUS_BREAKABLES_MUTATE=none` (the defines `SM_MUT_NO_CANISTERS` and `SM_MUT_NO_CANDLES`): 6 judgments
+fail, the Soma half still passing.
+
+**Not covered.** The lead's "very large 'triple candle' higher up in Top Floor" was not identified as such: every
+special object 14 of the Top Floor now breaks (09-05, 09-06, 09-10 and 09-12 hold them, with three different visuals
+between them), so if the triple candle is one of those it is fixed (INFERRED, the one measured is 09-10's); if it is
+some other object it is still open, and the room would say which. Nothing else in the castle asks
+`sub_08045F9C`: the census above is the whole of it.
+
+## 7. A wall's hits are felt: one hit a shot, and Aria's debris (2026-11-13)
+
+The lead, on the walls: "Breakable walls break now but there's no sound of them cracking or any indication that the
+initial hits do anything" (`00-lead-directives.md`).
+
+**What was wrong.** A hit was counted every frame a weapon of hers reached the wall's box, and her beam crosses a
+32 px box in about six frames, so a single shot took all four of the wall's HP: three cracking sounds in three
+consecutive frames, then the break. Measured on the old code (the check's `burst` mutation, which restores it): the
+HP steps fell on frames 13, 14 and 15.
+
+**What it does now.**
+
+- **One hit per source.** The record at EWRAM 0x0203F7D8 holds, for the last wall reached, the sources that have
+  already taken one of its HP: a bit for each of her 16 projectile slots, one for the power bomb's blast and one for
+  her body. A slot whose shot is gone loses its bit (the live-shot mask the pass takes each frame), so the next shot
+  counts again; the blast and the body lose theirs when they stop reaching it. So one shot is one hit, as one swing
+  of Soma's is one hit. Measured: frames 13, 18 and 24 with her beam fired every 8 frames, against Soma's 35, 65, 95.
+- **Aria's own debris on each hit.** The wall's update loads a graphics descriptor (`0x0803AFB8` with its own pool
+  word), takes an entity from the pool (`0x08000DA0(0x49, 0xCF, update)`, the update from its other pool word) and
+  gives it the wall's layer, order, position and +0x59 bit 1. Both pool words are read at run time, so no ROM byte is
+  written here. Measured: her first hit now puts the same entity kind into Aria's pool as Soma's hit does (the
+  `hit_debris` judgment of `samus-walls-mars-demo`).
+
+The cracking sound 0xD3 and the break sound 0xAB were already Aria's own and are unchanged; what the lead could not
+hear was three of them inside four frames.
+
+**What the pass costs.** The walk itself is below the measurement's resolution:
+`tools/spikes/samus-walls/pass_cost.py` fires her beam in 00-03 for 120 frames with the pass on and off in the same
+session and reads 99.17 % of full speed either way; the phase in which the room's candles actually break reads
+96.67 %, which is Aria's own drop entities, not the walk. `samus-speed-mars-demo` reads 90.8 % for its beam phase
+against the 93.8 % recorded for the IWRAM piece; the check's own note ("80 to 83 %, depending on where the zombies
+are") covers that band, and the pass measurement above says the walk is not it (ASSUMED: the rest is where the
+zombies stand).

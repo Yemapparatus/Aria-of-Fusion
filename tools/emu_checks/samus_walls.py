@@ -11,9 +11,14 @@ update sets (the block at *0x084F0B14 + 0x344, bit from the wall's +0x32), the b
 that stop being solid (the wall's own stamped boxes: that is what opens the way), and whether the entity is gone.
 Judged: in N the wall loses one HP a hit three times and the next hit breaks it, clearing bitmap bytes and setting
 its bit (Aria's own rule, the yardstick); in S the same HP steps, the same bytes cleared, the same bit, the slot
-empty, and the unit counted one wall broken by a weapon of hers in four hits.
-Mutation (SAMUS_WALLS_MUTATE=none: the unit's test switch 0x0203F7A0 bit 1 set from the start): her shots do nothing
-to it: S fails.
+empty, the unit counted one wall broken by a weapon of hers in four hits, her four hits are at least three frames
+apart (one shot takes one HP, not one a frame) and her first hit puts the same debris into Aria's entity pool as his
+does (both are the lead's fourth report of 2026-11-13: "no sound of them cracking or any indication that the initial
+hits do anything").
+Mutations: SAMUS_WALLS_MUTATE=none (the unit's test switch 0x0203F7A0 bit 1 set from the start): her shots do nothing
+to it, S fails. SAMUS_WALLS_MUTATE=burst (the build define SM_MUT_WALL_EVERY_FRAME): a hit counted every frame a shot
+of hers is in the wall's box, as before 2026-11-13; the wall still breaks, but the hits fall on consecutive frames
+and the spacing judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -35,6 +40,12 @@ BITMAP, BITMAP_LEN = 0x0200F0C0, 0x400
 CAN = 0x0203F7A0                  # candles.c: +0 test switches, +0x0A the weapon, +0x0C walls broken, +0x0E hits
 SD = 0x02035800 + 0x1244
 ROOM, AT = (0, 35), (60, 392)
+
+
+def pool(t, delta):
+    """The kinds of entity in Aria's pickup and effect pool (slots 0x49-0xCF), by vanilla update address."""
+    return {"0x%08X" % ((t.read(P0 + e * SLOT, 32) & ~1) - delta)
+            for e in range(0x49, 0xD0) if t.read(P0 + e * SLOT, 32)}
 
 
 def find_wall(t, delta):
@@ -84,7 +95,8 @@ def session(img, out, tag, hero, P, mut):
         res["wall"] = {"slot": slot, "hp": t.read(wall + 0x34, 16), "id": wid, "flag_addr": "0x%08X" % fa,
                        "flag_before": t.read(fa, 32), "bit": wid & 31}
         bm0 = bytes(t.mem(BITMAP, BITMAP_LEN))
-        hp, hits = res["wall"]["hp"], []
+        hp, hits, at, debris = res["wall"]["hp"], [], [], None
+        pool0 = pool(t, delta)
         for k in range(240):
             if hero == 0:
                 t.keys("LEFT+B" if k % 8 < 2 else "LEFT")
@@ -95,12 +107,16 @@ def session(img, out, tag, hero, P, mut):
                 break
             now = t.read(wall + 0x34, 16)
             if now != hp:
+                if debris is None:                     # what the first hit put into Aria's pool: its debris
+                    debris = sorted(set(pool(t, delta)) - set(pool0))
                 hits.append(now)
+                at.append(k)
                 hp = now
         t.keys("none")
         p.run(20)
         bm1 = bytes(t.mem(BITMAP, BITMAP_LEN))
-        res.update({"frames": k + 1, "hp_steps": hits, "gone": t.read(wall, 32) == 0,
+        res.update({"frames": k + 1, "hp_steps": hits, "hit_frames": at, "hit_debris": debris,
+                    "gone": t.read(wall, 32) == 0,
                     "cleared": [i for i in range(BITMAP_LEN) if bm0[i] and not bm1[i]],
                     "stamped": [i for i in range(BITMAP_LEN) if bm1[i] and not bm0[i]],
                     "flag_after": t.read(fa, 32),
@@ -119,6 +135,8 @@ def samus_walls(check="samus-walls-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_WALLS_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
+    if mut == "burst":
+        opts["defines"] = {"SM_MUT_WALL_EVERY_FRAME": 1}
     img, _ = C.build_variant("walls-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -147,6 +165,15 @@ def samus_walls(check="samus-walls-mars-demo", base="mars-demo"):
     want(not s.get("stamped"), "S: breaking it stamped %r into the box bitmap", (s.get("stamped") or [])[:8])
     want(s.get("flag_after") == n.get("flag_after"), "S: the broken-wall word is %r, Soma's %r",
          s.get("flag_after"), n.get("flag_after"))
+    # One hit per shot, not one a frame: a shot of hers flies through the wall's box for several frames, which counted
+    # a hit each before 2026-11-13 ("no sound of them cracking or any indication that the initial hits do anything",
+    # the lead's fourth report), so the three cracks and the break all fell within a few frames of the first shot.
+    want(s.get("hit_debris") and n.get("hit_debris") and set(s["hit_debris"]) & set(n["hit_debris"]),
+         "S: her first hit put %r into Aria's entity pool, Soma's hit %r (the same debris wanted: the hit's own "
+         "indication)", s.get("hit_debris"), n.get("hit_debris"))
+    gaps = [b - a for a, b in zip(s.get("hit_frames") or [], (s.get("hit_frames") or [])[1:])]
+    want(gaps and min(gaps) >= 3, "S: her hits on the wall fell on frames %r (gaps %r): one shot took more than one "
+         "of its HP", s.get("hit_frames"), gaps)
     cnt = s.get("counters") or {}
     want(cnt.get("broken") == 1 and cnt.get("hits") == len(n.get("hp_steps") or []) + 1 and cnt.get("weapon"),
          "S: the unit counted %r (one wall, %r hits, a weapon wanted)", cnt, len(n.get("hp_steps") or []) + 1)

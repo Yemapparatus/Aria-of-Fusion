@@ -127,7 +127,8 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
-| `samus-walls-mars-demo` (2026-11-13) | At 00-35's breakable wall: her beam takes it in the same four hits as Soma's swings (one HP each, the last at HP 0), opening the same boxes of Aria's box bitmap and setting the same broken-wall bit; the unit counts one wall. Mutation `none` fails it. | Aria's own Soma breaking the same wall in the same image. |
+| `samus-walls-mars-demo` (2026-11-13) | At 00-35's breakable wall: her beam takes it in the same four hits as Soma's swings (one HP each, the last at HP 0), one hit a shot and at least three frames apart, each hit putting the same debris into Aria's pool as his, opening the same boxes of Aria's box bitmap and setting the same broken-wall bit; the unit counts one wall. Mutations `none` and `burst` fail it. | Aria's own Soma breaking the same wall in the same image. |
+| `samus-breakables-mars-demo` (2026-11-13) | The castle's other breakables, in the two rooms the lead named: 00-05's soul canister (a pickup, gated on its own update) and one of its wall torches, then one of 09-10's large candles. Each is walked up to and attacked until it breaks; the entities her breaks leave in Aria's pool are the same kinds his leave, and the unit counts them. Mutation `none` fails it. | Aria's own Soma breaking all three in the same image. |
 | `samus-water-mars-demo` (2026-11-13) | In 00-05's pool: without the Gravity Suit her feet rest within 6 px of floating Soma's and clear of the floor, landing sinks her 3 to 14 px and she returns, she walks and jumps from the water; with the suit she rests on the floor where Soma with Skula does. Mutation `none` fails it. | Aria's own Soma in the same pool in the same run, floating and with Skula equipped. |
 | `samus-speed-mars-demo` (2026-11-12) | In 00-03 Aria at full speed while she stands and at least 55 % (beams) and 60 % (missiles) while she fires; each cut's own cost (Fusion's projectile step, her HUD counts, the swap, the cell lookups); the swap's short path leaves Aria's sprite buffers exact on every swap of a phase; her count entries as Aria's routines make them. Mutation `old` fails it. | Aria's own frame counter; Aria's own digit routines in the same session (test switch); Aria's own frame-start pattern. |
 | `samus-stairs-mars-demo` (2026-11-12) | Up and down `00-00`'s stairs her feet are Soma's at each x, with no mid-air frame, no step back and her full speed; her shinespark into them ends into a run at the station's speed that carries on past their top. Mutation `nosnap` fails it. | Soma on the same stairs in the same image; Fusion's own spark at 1/41's slope, measured in the same check. |
@@ -178,11 +179,26 @@ Check `samus-damage-mars-demo`, mutations `one` and `nodef`. VERIFIED.
 (measured), but they still do not stop, and the lead's rule (Wave through, the rest stop, the hit still counting) is
 therefore unfinished: `m5-samus-walls.md` section 5 says what is ruled out and where to pick it up.
 
-**The lead's third play report (2026-11-13)**, on the images of 50e5532, in `00-lead-directives.md` (its newest
-section), not yet repaired: Samus breaks no soul canister and not the larger candles (Top Floor); her damage ignores
-Aria's attack and DEF rule; Graham can be hurt by her only as his fight starts. Soma on the station: Hippogryph does
-not stop at ceilings and gets no refresh in mid-air; only Winged Skeleton of the red souls works there, no blue and
-no yellow soul (Skeleton and Succubus tried); each hero's own pause menu in the other world is wanted (piece 5).
+**Repaired 2026-11-13: soul canisters, wall torches and the Top Floor's large candles** (the lead's third report,
+"Samus still can't break canisters" and "couldn't break some larger candle types in Top Floor", and their fourth,
+"Flames in merman room by canister still not breakable"). A canister is a room entity of type 4, a pickup, so it sits
+in Aria's pool of slots 0x49-0xCF and not in the room-entity slots the breakable pass walks: its own update is gated
+instead (`samus-aria-canister`). Torches are special object 15 (357 of them in 74 rooms) and the large candles object
+14 (374 in 144 rooms); both ask the same drop routine a candle does, and both are branches of the one pass now
+(`m5-samus-walls.md` 6). Check `samus-breakables-mars-demo`, mutation `none`. VERIFIED.
+
+**Repaired 2026-11-13: "Breakable walls break now but there's no sound of them cracking or any indication that the
+initial hits do anything"** (the lead's fourth report). One shot took all four of a wall's HP, a hit a frame, so its
+three cracks fell inside four frames; a hit is now counted once per shot, per blast and per contact, and each hit
+makes Aria's own debris (`m5-samus-walls.md` 7). Measured: her hits land on frames 13, 18 and 24 where they used to
+land on 13, 14 and 15. Check `samus-walls-mars-demo`, mutations `none` and `burst`. VERIFIED.
+
+**The lead's third and fourth play reports (2026-11-13)**, on the images of 50e5532 and of ca15d8a, in
+`00-lead-directives.md` (its two newest sections). Still open from them: Graham can be hurt by her only as his fight
+starts; whether the Top Floor's "very large triple candle" is one of the object 14s now broken
+(`m5-samus-walls.md` 6, Not covered). Soma on the station: Hippogryph does not stop at ceilings and gets no refresh
+in mid-air; only Winged Skeleton of the red souls works there, no blue and no yellow soul (Skeleton and Succubus
+tried); each hero's own pause menu in the other world is wanted (piece 5).
 
 **The lead's second play report (2026-11-12)** lists 20 more faults and requests, in the lead's words, in
 `00-lead-directives.md` (its newest section); they are not yet sorted into the list below. Taken up so far:
@@ -533,6 +549,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
 | 0x0203F7C0-0x0203F7D7 | water (2026-11-13): test switch, the line's state and depth, its sink and speed, her fall and the line's row, counters | `samus.c` |
+| 0x0203F7D8-0x0203F7DF | the breakables' record (2026-11-13): the sources that have taken a wall's HP and which wall, canisters broken, torches and large candles broken | `candles.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
 
 IWRAM in Aria: the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,

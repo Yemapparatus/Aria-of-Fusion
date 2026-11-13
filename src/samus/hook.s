@@ -283,3 +283,32 @@ sm_blockaction_gate:
     bx      r3
     .pool
     .size sm_blockaction_gate, . - sm_blockaction_gate
+
+@ ---- m5 (the lead's third play report, 2026-11-13: soul canisters): the entry of a soul canister's update (cvaos
+@ 0x08044840, patches.json samus-aria-canister). A canister is a room entity of type 4, so it lives in Aria's pickup
+@ pool (slots 0x49-0xCF) and not in the room-entity slots the unit's breakable pass walks; gating its own update costs
+@ nothing on the frames no canister is in the room. sm_canister_hit (candles.c) answers non-zero when it broke it,
+@ on which the update has nothing left to do this frame (the C makes the animation step its own path ends with);
+@ otherwise the four displaced instructions are re-done and the update resumes at 0x08044848. r0 is the canister, so
+@ it is kept across the call; r3 carries the jump (it is dead at the resume point: a bl follows at 0x0804484A).
+    .global sm_aria_canister_gate
+    .type sm_aria_canister_gate, %function
+    .thumb_func
+sm_aria_canister_gate:
+    push    {r0, lr}
+    ldr     r3, =sm_canister_hit
+    bl      2f                          @ C call via r3 (r0 = the canister, the result in r0)
+    cmp     r0, #0
+    pop     {r0, r3}                    @ pop leaves the flags alone; r0 is the canister again
+    mov     lr, r3
+    bne     3f
+    push    {r4, r5, r6, r7, lr}        @ displaced (0x08044840-0x08044847)
+    sub     sp, #24                     @ displaced
+    adds    r6, r0, #0                  @ displaced
+    add     r0, sp, #8                  @ displaced
+    ldr     r3, =sm_aria_canister_resume
+    bx      r3
+2:  bx      r3
+3:  bx      lr
+    .pool
+    .size sm_aria_canister_gate, . - sm_aria_canister_gate

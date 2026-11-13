@@ -89,3 +89,19 @@ sm_aria_map_square             0x08012154  thumb  aria     # (x, y, kind): the m
 sm_aria_map_mark               0x08012048  thumb  aria     # (square): marks it on the map
 sm_aria_wall_flags_ptr         0x084F0B14  data   aria     # -> the block whose +0x344 holds the broken-wall bits
 sm_fusion_clipproc_resume      0x08068BC8  thumb  fusion   # ClipdataProcess after the displaced instructions
+
+# m5 (2026-11-13, candles.c): the castle's other breakables (docs/design/m5-samus-walls.md 6 and 7), read from the
+# ROM. The Top Floor's large candles are special object 14 and the wall torches object 15; both ask the same drop
+# routine a candle does, with their own kind and value. A soul canister is a room entity of type 4 (a pickup), so it
+# lives in Aria's pickup pool and its own update is gated (patches.json samus-aria-canister). The last three are the
+# per-hit debris of a breakable wall, from the hit path of the wall update above.
+sm_aria_bigcandle_update       0x08050CC0  thumb  aria     # special object 14's update: a large candle
+sm_aria_bigcandle_debris       0x08050A3C  thumb  aria     # (object): the pieces it breaks into, from its break path
+sm_aria_bigcandle_drops        0x08526370  data   aria     # 4 B by its +0x32: u8 drop kind, u8 value
+sm_aria_torch_update           0x08050E3C  thumb  aria     # special object 15's update: a wall torch
+sm_aria_canister_resume        0x08044848  thumb  aria     # a soul canister's update after its 8 displaced bytes
+sm_aria_drop_soul              0x0804459C  thumb  aria     # (x, y, kind, value, 0): the soul a canister holds
+sm_aria_entity_new             0x08000DA0  thumb  aria     # (first, last, update): a free slot of Aria's entity pool
+sm_aria_load_gfx               0x0803AFB8  thumb  aria     # (descriptor): loads the graphics an entity needs
+sm_aria_wall_hit_gfx_lit       0x0805014C  data   aria     # the wall update's pool word: the debris descriptor
+sm_aria_wall_hit_update_lit    0x08050150  data   aria     # its pool word: the debris entity's own update

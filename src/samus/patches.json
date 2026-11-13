@@ -243,6 +243,19 @@
         "vanilla",
         "mars"
       ]
+    },
+    {
+      "name": "samus-aria-canister",
+      "engine": "aria",
+      "at": "0x08044840",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sm_aria_canister_gate",
+      "guard": {
+        "len": 8,
+        "sha1": "85824b7ec10a785d009119e6e2f8c01430fb08a9"
+      },
+      "why": "m5, the lead's third play report of 2026-11-13 (\"Samus still can't break canisters\", with the room they named: \"a grey soul canister for Gravekeeper located in the merman room with the water\", 00-05). Entry of a soul canister's update (cvaos 0x08044840). A canister is a room entity of type 4, a pickup, so Aria puts it in the pool of slots 0x49-0xCF (the range its own allocator call names) and not in the room-entity slots 0x1B-0x48 that the unit's breakable pass walks; walking 135 more slots a frame would cost more than the whole pass (m5-samus-speed.md), so its own update is gated instead and sm_canister_hit (candles.c) breaks it there, once a frame for each canister in the room. While Soma is the player, or nothing of hers reaches it, the four displaced instructions are re-done and the update resumes at 0x08044848. r3 carries the jump: r0 is the update's only argument, and r3 is dead at the resume point (the bl at 0x0804484A). hook.s sm_aria_canister_gate."
     }
   ]
 }

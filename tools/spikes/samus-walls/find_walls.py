@@ -40,6 +40,8 @@ print("rooms holding one (sector-room: entities):")
 for sec in range(13):
     sp = u32(tab + 4 * sec)
     for rm in range(64):
+        if not (B <= sp + 4 * rm < B + len(rom) - 4):
+            break
         hp = u32(sp + 4 * rm)
         if not (0x08000000 <= hp < 0x09000000):
             break

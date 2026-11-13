@@ -588,6 +588,33 @@ What this fixes:
 - Overnight: the reported Samus-in-the-castle faults, one at a time, in small runs, each committed with its own check;
   the lead tests the lot in the morning.
 
+## Where the canister is, and what the castle's larger breakables are (2026-11-13)
+
+Asked which room they had seen a soul canister in, the lead answered:
+
+> Non-randomized, there's always a grey soul canister for Gravekeeper located in the merman room with the water, one
+> room after the first Castle Corridor room.
+>
+> There are a bunch of large "objects" that are breakable and act as candles in the first bottom room of Top Floor, and
+> I also encountered a very large "triple candle" higher up in Top Floor that wasn't currently breakable
+
+And, testing the night's work:
+
+> * Flames in merman room by canister still not breakable
+> * Breakable walls break now but there's no sound of them cracking or any indication that the initial hits do anything
+
+What this fixes (`docs/design/m5-samus-walls.md` sections 6 and 7):
+
+- The canister is the one in **00-05**, the pool room with the mermen. It is a room entity of **type 4**, a pickup,
+  which is why the unit's breakable pass never saw it: pickups live in Aria's own pool of slots, not in the room-entity
+  slots. Her weapons now break it through a gate on its own update, and Aria's own routines give the soul.
+- The room's "flames" are its two **wall torches** (special object 15) and the Top Floor's large objects are
+  **special object 14**; both ask the same drop routine a candle does. Her weapons now break both: 357 torches in 74
+  rooms and 374 large candles in 144 rooms of the castle.
+- A breakable wall's first three hits must be felt. Aria throws debris and plays a cracking sound on each of them, and
+  her shots were taking all four of its HP within a few frames of the first shot, so neither was heard or seen: a hit
+  is now counted once per shot (as one swing of Soma's is one hit) and each hit makes Aria's own debris.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

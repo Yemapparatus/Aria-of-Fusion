@@ -1,6 +1,9 @@
-/* The Samus unit: her weapons break Aria's candles and its breakable walls (docs/design/m5-samus-castle.md 4 and
- * docs/design/m5-samus-walls.md; the lead's decision of
- * 2026-11-12, "Yes, she breaks them", and the second play report: "Soul canisters and candles can't be broken").
+/* The Samus unit: her weapons break what Soma's break in the castle (docs/design/m5-samus-castle.md 4 and
+ * docs/design/m5-samus-walls.md; the lead's decision of 2026-11-12, "Yes, she breaks them", and the second play
+ * report: "Soul canisters and candles can't be broken"). Candles and breakable walls first (2026-11-12 and
+ * 2026-11-13), then, on the lead's third and fourth reports of 2026-11-13, the Top Floor's large candles
+ * (special object 14), the castle's wall torches (object 15) and soul canisters (a pickup, gated on its own update:
+ * sm_canister_hit below).
  * One call from her update after her hit pass (samus.c, after weapons.c sw_hit_pass), after her swap: Aria's RAM is
  * live, hers is in her swap buffer. Built from the draft of the repair pass (tools/spikes/samus-castle/candles_draft.c).
  *
@@ -52,6 +55,18 @@ typedef int s32;
 #define C8(o)          (*(volatile u8 *)(CAN + (o)))
 #define C16(o)         (*(volatile u16 *)(CAN + (o)))
 #define C32(o)         (*(volatile u32 *)(CAN + (o)))
+/* m5 (2026-11-13, the lead's fourth report): EWRAM 0x0203F7D8-0x0203F7DF, the free run between the water block and
+ * the Aria unit's hook word (docs/design/m3-heroes.md section 6): +0 u32 the sources that have already taken HP from
+ * the wall whose slot is at +4 (bits 0-15 her projectile slots, 16 the blast, 17 her body), +4 u8 that slot,
+ * +5 u8 canisters broken, +6 u8 large candles and torches broken. */
+#define BRK            0x0203F7D8u
+#define B8(o)          (*(volatile u8 *)(BRK + (o)))
+#define B32(o)         (*(volatile u32 *)(BRK + (o)))
+#define SRC_BLAST      16u
+#define SRC_BODY       17u
+#define VIS            0x0203F400u
+#define VIS8(o)        (*(volatile u8 *)(VIS + 0x1C0 + (o)))
+#define PLAYER         ((u8 *)0x020004E4u)
 #define ARIA_MP        (*(volatile s16 *)0x0201327Cu)
 #define ARIA_MAXMP     (*(volatile u16 *)0x02013280u)
 #define ARIA_JULIUS    (*(volatile u8 *)0x02013266u)
@@ -71,12 +86,34 @@ extern s32 sm_aria_entity_y(u8 *e);                             /* 0x080021A8 */
 extern s32 sm_aria_map_square(s32 x, s32 y, u32 kind);          /* 0x08012154 */
 extern void sm_aria_map_mark(s32 square);                       /* 0x08012048 */
 extern u32 sm_aria_wall_flags_ptr[];                            /* 0x084F0B14 -> the block holding the bits */
+extern void sm_aria_bigcandle_update(u8 *e);                    /* special object 14: a large candle (Top Floor) */
+extern void sm_aria_bigcandle_debris(u8 *e);                    /* 0x08050A3C: the pieces it breaks into */
+extern const u8 sm_aria_bigcandle_drops[];                      /* 0x08526370: 4 B by its +0x32, kind then value */
+extern void sm_aria_torch_update(u8 *e);                        /* special object 15: a wall torch */
+extern u8 *sm_aria_drop_soul(s32 x, s32 y, u32 kind, s32 v, u32 z);  /* 0x0804459C: the soul a canister holds */
+extern u8 *sm_aria_entity_new(u32 first, u32 last, void *update);    /* 0x08000DA0: a free slot of the pool */
+extern void sm_aria_load_gfx(void *descriptor);                 /* 0x0803AFB8 */
+extern u32 sm_aria_wall_hit_gfx_lit[];                          /* the wall update's pool words, read at run time: */
+extern u32 sm_aria_wall_hit_update_lit[];                       /* the debris descriptor, and its own update */
+extern void sm_animate(u8 *e);                                  /* cvaos 0x0803F17C: the sprite animation step */
+extern void sm_update(u8 *e);                                   /* her player update (samus.c) */
 
-/* What sub_08045F9C and sub_08045EE0 do once a candle is hit (above). */
-static void candle_break(u8 *e, u32 slot, u32 by)
+typedef void (*entity_fn)(u8 *e);
+
+/* She is the player: the player slot runs her update and her record has been applied (life.c her_plays). Read from
+ * Aria's own entity loop (the canister gate), where her update may not be the one running. */
+static int her_plays(void)
 {
-    s32 x = *(volatile s16 *)(e + 0x42), y = *(volatile s16 *)(e + 0x46), v = *(volatile s16 *)(e + 0x32);
-    u32 kind = e[0x36], drop = kind;
+    return *(entity_fn *)PLAYER == (entity_fn)sm_update && VIS8(4);
+}
+
+/* The drop sub_08045F9C makes once something has reached a candle: by the kind and value its caller passes, at the
+ * candle's own position with that caller's y offset (0 for a candle and a torch, -20 for a large candle). Returns
+ * the drop for the record (0 heart, 1 money, 2 item, 3 money for a heart at full MP). */
+static u32 candle_drop(u8 *e, s32 dy, u32 kind, s32 v)
+{
+    s32 x = *(volatile s16 *)(e + 0x42), y = *(volatile s16 *)(e + 0x46) + dy;
+    u32 drop = kind;
     if (ARIA_JULIUS && kind) {
         kind = 0;
         v = 0;
@@ -92,6 +129,14 @@ static void candle_break(u8 *e, u32 slot, u32 by)
         sm_aria_drop_money(x, y, v);
     else if (kind == 2)
         sm_aria_drop_item(x, y, 2, v, 0);
+    return drop;
+}
+
+/* The tail every candle-like break shares (sub_08045EE0 and the updates of objects 14 and 15 do the same four
+ * things after the drop): the sound, the body hidden, the flame's timer and state 1, in which its own update runs
+ * the flame out and removes it. */
+static void candle_like_break(u8 *e, u32 slot, u32 by, u32 drop)
+{
     sm_aria_play_song(0xA2);
     e[0x58] |= 0x20;
     e[0x0D] = 0x28;
@@ -102,28 +147,62 @@ static void candle_break(u8 *e, u32 slot, u32 by)
     C8(9) = (u8)drop;
 }
 
+/* What sub_08045F9C and sub_08045EE0 do once a candle is hit (above). */
+static void candle_break(u8 *e, u32 slot, u32 by)
+{
+    candle_like_break(e, slot, by, candle_drop(e, 0, e[0x36], *(volatile s16 *)(e + 0x32)));
+}
+
+/* The Top Floor's large candles (special object 14, update cvaos 0x08050CC0) and the castle's wall torches
+ * (object 15, 0x08050E3C), the lead's third and fourth reports ("larger candle types in Top Floor", "flames in
+ * merman room by canister still not breakable"). Read from the ROM: in state 0 each asks the same drop routine
+ * sub_08045F9C a candle does (the overlap mask 0x1E, so her weapons cannot go through it either), a large candle
+ * with the kind and value its +0x32 names in the table at 0x08526370 and the offset -20, a torch with the low byte
+ * of its +0x30 and its +0x32 at offset 0; then a large candle breaks into pieces (0x08050A3C) and both end as a
+ * candle does. Measured in 09-10 (five large candles in a row, hitbox -8, -48, 16 x 48 px) and in 00-05 (two
+ * torches, the lead's room). */
+static void big_candle_break(u8 *e, u32 slot, u32 by)
+{
+    const u8 *d = sm_aria_bigcandle_drops + ((u32)*(volatile s16 *)(e + 0x32) << 2);
+    u32 drop = candle_drop(e, -20, d[0], d[1]);
+    sm_aria_bigcandle_debris(e);
+    candle_like_break(e, slot, by, drop);
+    B8(6)++;
+}
+
+static void torch_break(u8 *e, u32 slot, u32 by)
+{
+    candle_like_break(e, slot, by, candle_drop(e, 0, (u8)*(volatile s16 *)(e + 0x30),
+                                               *(volatile s16 *)(e + 0x32)));
+    B8(6)++;
+}
+
 /* Does the box (x0..x1, y0..y1, room px) of anything of hers reach the box given? */
 static u32 reaches(s32 cx0, s32 cy0, s32 cx1, s32 cy1, s32 x0, s32 y0, s32 x1, s32 y1)
 {
     return !(x1 < cx0 || x0 > cx1 || y1 < cy0 || y0 > cy1);
 }
 
-/* True while nothing of hers could break anything this frame (m5, the castle's slow motion, m5-samus-speed.md 8):
- * no shot or bomb alive but a laid power bomb, no blast, and she is in no damaging pose. */
-static u32 nothing_of_hers(u32 contact)
+/* Her shots that could break something this frame, one bit each by their slot (a laid power bomb breaks nothing: its
+ * blast does). Zero with no blast and no damaging pose means nothing of hers can break anything, and the room's
+ * slots are not walked at all (m5, the castle's slow motion, m5-samus-speed.md 8). The mask is also what tells a
+ * wall that a shot it has already counted is gone, so the slot may count again (wall_hit). */
+static u32 live_shots(void)
 {
-    u32 i;
-    for (i = 0; i < 16 && !contact; i++) {
+    u32 i, m = 0;
+    for (i = 0; i < 16; i++) {
         volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
-        contact = (pr[0] & 1) && pr[0x0F] != 17;
+        if ((pr[0] & 1) && pr[0x0F] != 17)
+            m |= 1u << i;
     }
-    return !contact && !(F8(WPN) && F8(WPN) <= 3);
+    return m;
 }
 
 /* What of hers reaches the box (room px): her shots and effects by their point (a bomb only on the frame it goes off,
  * the flare and the bomb 16 px each way), the power bomb's blast box, then her body in a damaging pose. Returns the
- * weapon code for the record (the projectile type, 0x200 the blast, 0x100 | pose for contact), or 0. */
-static u32 her_reach(s32 cx0, s32 cy0, s32 cx1, s32 cy1, u32 contact, u32 pose)
+ * weapon code for the record (the projectile type, 0x200 the blast, 0x100 | pose for contact), or 0, and writes to
+ * *src which of hers it was (its slot 0-15, SRC_BLAST or SRC_BODY: what a wall counts its hits by). */
+static u32 her_reach(s32 cx0, s32 cy0, s32 cx1, s32 cy1, u32 contact, u32 pose, u32 *src)
 {
     u32 i;
     for (i = 0; i < 16; i++) {
@@ -140,19 +219,25 @@ static u32 her_reach(s32 cx0, s32 cy0, s32 cx1, s32 cy1, u32 contact, u32 pose)
             r = 16;
         px = *(volatile u16 *)(pr + 0x0A) / 4 - X_OFF;
         py = *(volatile u16 *)(pr + 0x08) / 4;
-        if (reaches(cx0, cy0, cx1, cy1, px - r, py - r, px + r, py + r))
+        if (reaches(cx0, cy0, cx1, cy1, px - r, py - r, px + r, py + r)) {
+            *src = i;
             return t ? t : 0x80;
+        }
     }
     if (F8(WPN) && F8(WPN) <= 3) {
         s32 hx = (s32)F8(WPN + 1) * 19 / 10, hy = (s32)F8(WPN + 1) * 19 / 20;
         s32 bx = *(volatile s16 *)(WPN + 4), by = *(volatile s16 *)(WPN + 6);
-        if (reaches(cx0, cy0, cx1, cy1, bx - hx, by - hy, bx + hx, by + hy))
+        if (reaches(cx0, cy0, cx1, cy1, bx - hx, by - hy, bx + hx, by + hy)) {
+            *src = SRC_BLAST;
             return 0x200;
+        }
     }
     if (contact) {
         s32 sx = F16(SB(gSamusData + 0x16)) / 4 - X_OFF, sy = F16(SB(gSamusData + 0x18)) / 4;
-        if (reaches(cx0, cy0, cx1, cy1, sx - 12, sy - 40, sx + 12, sy))
+        if (reaches(cx0, cy0, cx1, cy1, sx - 12, sy - 40, sx + 12, sy)) {
+            *src = SRC_BODY;
             return 0x100 | pose;
+        }
     }
     return 0;
 }
@@ -182,15 +267,30 @@ static void entity_box(u8 *ent, s32 *x0, s32 *y0, s32 *x1, s32 *y1, s32 fx, s32 
  * reads the wall's own entry in the list at 0x08526064 by its +0x30 and clears the solid boxes it had stamped into
  * the box bitmap 0x0200F0C0), the broken-wall bit set (the block at *0x084F0B14 + 0x344, bit +0x32 of it), its map
  * square marked, and +0x59 bit 3, on which Aria's own code removes it. This does the same for a wall her weapon
- * reaches, once a frame at most; her shots go on through, as Soma's thrown souls do.
- * Not done here: the per-hit debris entity its update makes (cosmetic; it would need Aria's entity allocator).
+ * reaches; her shots go on through, as Soma's thrown souls do.
+ * The debris of each hit is Aria's own too (2026-11-13, the lead's fourth report: "no sound of them cracking or any
+ * indication that the initial hits do anything"): the update's own two pool words, read at run time, name the
+ * graphics it loads and the update of the entity it takes from the pool, whose layer, order, position and +0x59
+ * bit 1 it then sets. A shot that flies through the wall's box for six frames counted six hits before, so the three
+ * cracks and the break all happened within a few frames of the first shot; a hit is now counted once per source
+ * (BRK, sm_breakables below), as one swing of Soma's is one hit.
  * CAN+0x0A u8 the weapon of the last break, +0x0C u16 walls broken, +0x0E u16 hits (the block ends at
  * +0x0F: life.c's own is at 0x0203F7B0). */
 static void wall_hit(u8 *ent, u32 by)
 {
     s16 hp = *(volatile s16 *)(ent + 0x34);
     C16(0x0E)++;
-    if (hp != 0) {                                     /* its update's own order: the sound, then one HP */
+    if (hp != 0) {                                     /* its update's own order: the debris, the sound, one HP */
+        u8 *d;
+        sm_aria_load_gfx((void *)sm_aria_wall_hit_gfx_lit[0]);
+        d = sm_aria_entity_new(0x49, 0xCF, (void *)sm_aria_wall_hit_update_lit[0]);
+        if (d) {
+            d[0x14] = ent[0x14];
+            d[0x5C] = (u8)(ent[0x5C] - 1);
+            *(volatile u16 *)(d + 0x42) = *(volatile u16 *)(ent + 0x42);
+            *(volatile u16 *)(d + 0x46) = *(volatile u16 *)(ent + 0x46);
+            d[0x59] |= 2;
+        }
         sm_aria_play_song(0xD3);
         *(volatile s16 *)(ent + 0x34) = (s16)(hp - 1);
         return;
@@ -212,12 +312,62 @@ static void wall_hit(u8 *ent, u32 by)
     C16(0x0C)++;
 }
 
-/* One pass over the room's 46 entity slots for both breakables (m5: a second pass of its own for the walls cost
- * about 2 % of the frame while she fires, measured by samus-speed-mars-demo). */
+/* A soul canister, from the gate on its own update (hook.s sm_aria_canister_gate, patches.json samus-aria-canister;
+ * the lead's third report, "Samus still can't break canisters", and the room they named: "there's always a grey soul
+ * canister for Gravekeeper located in the merman room with the water", 00-05). It is a room entity of type 4, a
+ * pickup, so Aria keeps it in the pool of slots 0x49-0xCF and not in the room-entity slots the pass below walks.
+ * Read from the ROM: in its state 0 the update asks sub_080421AC for overlaps with Soma's weapon and his soul
+ * projectiles (the mask 0x1E, the same test a candle makes, which her weapons cannot go through) and on a hit
+ * creates the soul it holds (0x0804459C(x, y, kind +0x36, value +0x32, 0)), plays sound 0xA2, copies its +0x30 to
+ * the soul, sets its state +0x0A to 1 and its timer +0x0D to 16, hides itself (+0x58 bit 5) and removes the glow it
+ * links at +0x18 (that entity's +0x59 bit 3); then, hit or not, it runs the animation step and returns. It has no
+ * HP: one hit breaks it (measured with Aria's own Soma in 00-05, state 0 -> 1 on the first swing that reached it;
+ * its hitbox there is -8, -32, 16 x 32 px). Returns non-zero when the break was done here, on which the gate leaves
+ * the rest of the update alone this frame. Test switch CAN+0 bit 2 leaves canisters to Aria. */
+u32 sm_canister_hit(u8 *ent)
+{
+    u32 pose, contact, by, src = 0;
+    s32 cx0, cy0, cx1, cy1;
+    u8 *soul;
+#ifdef SM_MUT_NO_CANISTERS      /* the check's deliberate breakage: her weapons break no canister */
+    return 0;
+#endif
+    if ((C8(0) & 4) || ent[0x0A] != 0 || (ent[0x58] & 0x20) || !her_plays())
+        return 0;
+    pose = F8(SB(gSamusData + 1));
+    contact = pose == 30 || pose == 36 || F8(SB(gSamusData + 6));
+    if (!live_shots() && !contact && !(F8(WPN) && F8(WPN) <= 3))
+        return 0;
+    entity_box(ent, &cx0, &cy0, &cx1, &cy1, -8, -32, 8, 0);
+    by = her_reach(cx0, cy0, cx1, cy1, contact, pose, &src);
+    if (!by)
+        return 0;
+    soul = sm_aria_drop_soul(*(volatile u16 *)(ent + 0x42), *(volatile u16 *)(ent + 0x46), ent[0x36],
+                            *(volatile s16 *)(ent + 0x32), 0);
+    if (soul) {                                        /* its update does nothing more when the pool is full */
+        sm_aria_play_song(0xA2);
+        *(volatile u16 *)(soul + 0x30) = *(volatile u16 *)(ent + 0x30);
+        ent[0x0A] = 1;
+        ent[0x0D] = 16;
+        ent[0x58] |= 0x20;
+        if (*(volatile u32 *)(ent + 0x18))
+            ((volatile u8 *)(*(volatile u32 *)(ent + 0x18)))[0x59] |= 8;
+        C8(0x0A) = (u8)by;
+        B8(5)++;
+    }
+    sm_animate(ent);
+    return 1;
+}
+
+/* One pass over the room's 46 entity slots for every breakable of the castle that is a room entity: candles, large
+ * candles, wall torches and breakable walls (m5: a second pass of its own for the walls cost about 2 % of the frame
+ * while she fires, measured by samus-speed-mars-demo, so there is one walk and each slot is dispatched on its update
+ * routine). Soul canisters are not here: they are pickups, and their own update is gated (above). */
 void sm_breakables(void)
 {
-    u32 e, by, pose = F8(SB(gSamusData + 1));
+    u32 e, by, src = 0, live, pose = F8(SB(gSamusData + 1));
     u32 contact = pose == 30 || pose == 36 || F8(SB(gSamusData + 6));
+    u32 blast = F8(WPN) && F8(WPN) <= 3;
     u32 candles_off = (C8(0) & 1) != 0, walls_off = (C8(0) & 2) != 0;
 #ifdef SM_MUT_NO_CANDLES        /* the samus-candles check's deliberate breakage: her weapons break no candle */
     candles_off = 1;
@@ -227,8 +377,13 @@ void sm_breakables(void)
 #endif
     if (candles_off && walls_off)
         return;
-    if (nothing_of_hers(contact))
+    live = live_shots();
+    if (!live && !blast && !contact)
         return;                                        /* the 46 slots are not walked (3 scanlines a frame) */
+    /* A wall counts a hit once per source: a shot that has already taken one of its HP takes no more while it is
+     * alive, the blast and her body none while they keep reaching it (the record is kept for one wall, the last
+     * one reached: a room holds one). */
+    B32(0) &= live | (blast ? 1u << SRC_BLAST : 0) | (contact ? 1u << SRC_BODY : 0);
     for (e = 0x1B; e <= 0x48; e++) {
         u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
         void (*fn)(u8 *) = *(void (**)(u8 *))ent;
@@ -237,16 +392,39 @@ void sm_breakables(void)
             if (candles_off || ent[0x0A] != 0 || (ent[0x58] & 0x20))
                 continue;                              /* a candle, standing, on the screen (its update shows it) */
             entity_box(ent, &cx0, &cy0, &cx1, &cy1, -6, -12, 6, 8);
-            by = her_reach(cx0, cy0, cx1, cy1, contact, pose);
+            by = her_reach(cx0, cy0, cx1, cy1, contact, pose, &src);
             if (by)
                 candle_break(ent, e, by);
+        } else if (fn == sm_aria_bigcandle_update || fn == sm_aria_torch_update) {
+            if (candles_off || ent[0x0A] != 0 || (ent[0x58] & 0x20))
+                continue;                              /* the same: its update hides it while it is off the screen */
+            entity_box(ent, &cx0, &cy0, &cx1, &cy1, -8, -48, 8, 0);
+            by = her_reach(cx0, cy0, cx1, cy1, contact, pose, &src);
+            if (by) {
+                if (fn == sm_aria_torch_update)
+                    torch_break(ent, e, by);
+                else
+                    big_candle_break(ent, e, by);
+            }
         } else if (fn == sm_aria_wall_update) {
             if (walls_off || ent[0x0A] != 0 || (ent[0x59] & 8))
                 continue;                              /* a wall, not already broken (HP 0 is its last hit) */
             entity_box(ent, &cx0, &cy0, &cx1, &cy1, -16, -32, 16, 0);
-            by = her_reach(cx0, cy0, cx1, cy1, contact, pose);
-            if (by)
-                wall_hit(ent, by);
+            by = her_reach(cx0, cy0, cx1, cy1, contact, pose, &src);
+            if (by) {
+                u32 counted;
+                if (B8(4) != (u8)e) {
+                    B8(4) = (u8)e;
+                    B32(0) = 0;
+                }
+                counted = (B32(0) >> src) & 1;
+#ifdef SM_MUT_WALL_EVERY_FRAME  /* the samus-walls check's second breakage: a hit a frame, as before 2026-11-13 */
+                counted = 0;
+#endif
+                B32(0) |= 1u << src;
+                if (!counted)
+                    wall_hit(ent, by);
+            }
         }
     }
 }
