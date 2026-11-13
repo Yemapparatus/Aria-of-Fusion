@@ -495,9 +495,15 @@ def samus_life(base=None):
         want(pg["kit"][0] == "CHG WID --- WAV", "B: the beams her words name are not the ones shown: %r", pg["kit"])
         # the page's own cursor and toggle (2026-11-13): SELECT switches the ability under the marker, LEFT and RIGHT
         # walk it; Aria's page ignores all three (its own cursor is UP and DOWN)
+        t.write(0x0203B000 + 0x40, 8, t.read(0x0203B000 + 0x40, 8) & ~2)   # the reload flag, clear before the toggle
         t.press("SELECT", 4, 20)                    # the marker starts on the first code, CHG
         pg2 = pause_page(t)
         after = t.read(eq + 0x0A, 8)
+        # her shot's tiles are Fusion's, loaded for the beam she had: a switch must queue them again (CTL+0x40 bit 1),
+        # or the shot keeps the old beam's look (the lead, 2026-11-13)
+        f["B"]["reload_queued"] = (t.read(0x0203B000 + 0x40, 8) & 2) != 0
+        want(f["B"]["reload_queued"], "B: switching a beam did not ask for her shot's graphics again (CTL+0x40 0x%02X)",
+             t.read(0x0203B000 + 0x40, 8))
         t.press("RIGHT", 4, 16)
         t.press("SELECT", 4, 20)                    # the next one, WID
         pg3 = pause_page(t)

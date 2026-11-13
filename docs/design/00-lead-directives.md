@@ -698,8 +698,9 @@ Testing the images of `d03d3f9` (and the MARS correction above), the lead wrote,
 What this fixes:
 
 - **Built the same day: her portrait** (`m4-samus-life.md` 5), a drawing of ours in the page's own colours.
-- The rest are the queue, in the lead's own words, to be taken one at a time: her shot's sprite with every beam
-  switched off; the diffusion missile's charge (also in the second report); the damage she deals against Soma's own
+- **Built the same day: her shot's sprite follows the switch.** Its tiles were loaded once at her arrival, so
+  switching the beams off left the old picture; a switch now asks for them again (`m4-samus-life.md` 5).
+- The rest are the queue, in the lead's own words, to be taken one at a time: the diffusion missile's charge (also in the second report); the damage she deals against Soma's own
   at level 1 (the scale `s` of `port-samus-hud-items.md` 3, which the study already called "not sane late in the
   game"); jumping on Aria's stairs; her body during Aria's cutscenes; and the graphics overwritten while she boosts
   through rooms killing enemies.

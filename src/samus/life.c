@@ -836,8 +836,15 @@ void sm_life_menu(void)
             cur = (cur + 11) % 12;
         if (k & K_RIGHT)
             cur = (cur + 1) % 12;
-        if ((k & K_SELECT) && ((KIT_OWNED(kit_items[cur].word) >> kit_items[cur].bit) & 1))
+        if ((k & K_SELECT) && ((KIT_OWNED(kit_items[cur].word) >> kit_items[cur].bit) & 1)) {
             HER8(F_EQUIPMENT + 0x0A + kit_items[cur].word, 0) ^= (u8)(1u << kit_items[cur].bit);
+            /* Her shot's tiles are Fusion's, loaded once at her arrival for the beam she had then (samus.c
+             * load_proj_gfx, CTL+0x40 bit 1). A switch here changes which beam she fires, so they are loaded again
+             * on her next update, when the menu closes; otherwise the shot keeps the look of the old beam (the
+             * lead, 2026-11-13: "The beam seems to retain a blue sort of wave sprite when all beams are turned
+             * off, it should resemble the basic base beam"). */
+            *(volatile u8 *)(0x0203B000u + 0x40) |= 2;
+        }
         LIFE8(L_KIT_CUR) = (u8)cur;
         w[0] = HER8(F_EQUIPMENT + 0x0A, 0);
         w[1] = HER8(F_EQUIPMENT + 0x0B, 0);

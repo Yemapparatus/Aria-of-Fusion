@@ -201,6 +201,14 @@ Her record carries those words across a crossing, so a beam she switches off sta
 on CHG gives 0x1E, RIGHT three times and SELECT gives 0x16, LEFT and SELECT 0x12, the rows following each time, and
 the game resumes normally when the menu closes.
 
+**Her shot follows the switch (2026-11-13; the lead: "The beam seems to retain a blue sort of wave sprite when all
+beams are turned off, it should resemble the basic base beam").** Her shot's tiles are Fusion's own, loaded once at
+her arrival for the beam she had then (`samus.c load_proj_gfx`, CTL+0x40 bit 1), so a switch on this page left the
+old beam's picture behind. A switch now asks for them again, and her next update - the first frame after the menu
+closes - loads them. Measured: with every beam switched off her shot's tile block changes and the shot is the small
+basic beam (`tools/spikes/samus-menu`, screenshots `BG-beam-full.png` and `BG-beam-none.png`); the check watches the
+flag.
+
 **Where the same thing is on the station.** *Vanilla* Fusion has no such toggle: its status screen only draws
 (`mf src/status_screen.c`, whose handler takes only B, L and R to leave) and the equipment toggles are in its
 **debug** menu (`mf src/menus/pause_debug.c`). **MARS adds it to the status menu itself**, which is the base the
