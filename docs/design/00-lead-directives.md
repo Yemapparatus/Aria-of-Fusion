@@ -518,6 +518,44 @@ What this fixes: on the ground in the castle her feet follow Aria's exact floor 
 physics (within a step), and a stair cell is no wall to her sideways movement. Her shinespark at stairs behaves as her
 shinespark does at the station's slopes: measured there first, then copied.
 
+## The lead's third play report; water and the Gravity Suit next (2026-11-13)
+
+The lead played the demo images of commit 50e5532 (the slowdown's IWRAM pass) and wrote:
+
+> Samus feels great now, nice work. There were still some small issues:
+>
+> * Samus still can't break canisters
+> * Samus still couldn't break some larger candle types in Top Floor particularly
+> * Samus's damage values still have no stat scaling and don't seem to respond to enemy Def stats.
+> * Weird interaction with Graham hitbox. He was hurtable right when his fight started, but then not after.
+>
+> For Soma:
+>
+> * Hippogryph works but not quite correctly. Soma doesn't bonk his head on ceilings correctly, and it appears he
+>   doesn't get a Hippogryph refresh in midair, when he should, just as he does in Aria.
+> * It also looks like Winged Skeleton is the only red soul to work on the station so far. I swapped to Skeleton and it
+>   didn't function. We'll need access to the Aria pause menu from the station (and the Fusion pause menu from the
+>   castle) in some way. We'll also have to get every soul working. Blue souls don't seem to function, and I tried the
+>   succubus yellow soul and it didn't work either.
+>
+> You can go ahead on gravity and water now
+
+What this fixes:
+
+- **Next:** water and the Gravity Suit for Samus in the castle (the rule of 2026-11-12: without the suit she floats as
+  Soma does without Skula's soul; with it she sinks as Soma does with it). Then the rest of piece 4 (hidden walls,
+  the boat) in the order of 2026-11-12.
+- **Reopened from piece 4:** soul canisters, and the larger candles (Top Floor) are not broken by her; her damage must
+  follow Aria's own damage rule (her attack against the enemy's DEF, as Soma's), not a fixed number; Graham can be
+  hurt by her only at the start of his fight.
+- **Soma on the station:** Hippogryph must stop at ceilings and refresh in mid-air as in Aria; every soul must work on
+  the station (red, blue and yellow), not only Winged Skeleton.
+- **Pause menus:** each hero's own pause menu must be reachable in the other world ("in some way": Aria's from the
+  station, Fusion's from the castle). This is piece 5, already in the queue.
+- **Reading (to be confirmed by the lead):** the reopened Samus items and the Soma items are a backlog after piece 4,
+  in the order above; "every soul working" on the station is a piece of its own after the pause menus, since soul
+  selection needs Aria's menu.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

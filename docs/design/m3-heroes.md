@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `samus-water-mars-demo` (2026-11-13) | In 00-05's pool: without the Gravity Suit her feet rest within 6 px of floating Soma's and clear of the floor, landing sinks her 3 to 14 px and she returns, she walks and jumps from the water; with the suit she rests on the floor where Soma with Skula does. Mutation `none` fails it. | Aria's own Soma in the same pool in the same run, floating and with Skula equipped. |
 | `samus-speed-mars-demo` (2026-11-12) | In 00-03 Aria at full speed while she stands and at least 55 % (beams) and 60 % (missiles) while she fires; each cut's own cost (Fusion's projectile step, her HUD counts, the swap, the cell lookups); the swap's short path leaves Aria's sprite buffers exact on every swap of a phase; her count entries as Aria's routines make them. Mutation `old` fails it. | Aria's own frame counter; Aria's own digit routines in the same session (test switch); Aria's own frame-start pattern. |
 | `samus-stairs-mars-demo` (2026-11-12) | Up and down `00-00`'s stairs her feet are Soma's at each x, with no mid-air frame, no step back and her full speed; her shinespark into them ends into a run at the station's speed that carries on past their top. Mutation `nosnap` fails it. | Soma on the same stairs in the same image; Fusion's own spark at 1/41's slope, measured in the same check. |
 | `samus-damage-mars-demo` (2026-11-12) | Aria's damage number for her hit is the HP it took (51 for her MARS beam), not 1. Mutation `one` fails it. | Soma's own hit in the same image: his number is the HP his hit takes. |
@@ -150,6 +151,20 @@ the builders to the new rules (gold kept, 40 off the word is 40 energy, the stat
 **Not run at all, by anyone:** hardware; a real BIOS; sound by ear; bosses and multi-part enemies against either
 visitor; the bare `mars` base with the new demo world (the unit checks on `mars` pass; the `heroes` checks run on
 vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `heroes`.
+
+**Repaired 2026-11-13: "No water collision or gravity suit interactions"** (the lead's second report; the rule of the
+same day). Aria's water measured on its own hero first, then built into the collision bridge: without the Gravity Suit
+she rests on a line 22 px under the surface (9 px of her above it, as Soma's head is), sinks 8 px when she lands on it
+and rises back, walks and jumps from it; with the suit water is air to her and she walks the pool's floor, where Soma
+with Skula walks. `m5-samus-water.md`; check `samus-water-mars-demo`, mutation `none`. VERIFIED. Not done there:
+Fusion's own underwater physics (slowed movement) are not switched on, there is no splash or sound, and a jump within
+about 10 px of 00-05's one-way platform edge is cut short by that platform (found, not repaired).
+
+**The lead's third play report (2026-11-13)**, on the images of 50e5532, in `00-lead-directives.md` (its newest
+section), not yet repaired: Samus breaks no soul canister and not the larger candles (Top Floor); her damage ignores
+Aria's attack and DEF rule; Graham can be hurt by her only as his fight starts. Soma on the station: Hippogryph does
+not stop at ceilings and gets no refresh in mid-air; only Winged Skeleton of the red souls works there, no blue and
+no yellow soul (Skeleton and Succubus tried); each hero's own pause menu in the other world is wanted (piece 5).
 
 **The lead's second play report (2026-11-12)** lists 20 more faults and requests, in the lead's words, in
 `00-lead-directives.md` (its newest section); they are not yet sorted into the list below. Taken up so far:
@@ -499,6 +514,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12): test switch, the last break's weapon, candles broken, last slot and drop | `candles.c` |
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
+| 0x0203F7C0-0x0203F7D7 | water (2026-11-13): test switch, the line's state and depth, its sink and speed, her fall and the line's row, counters | `samus.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
 
 IWRAM in Aria: the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,

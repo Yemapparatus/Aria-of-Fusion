@@ -27,7 +27,8 @@ before); the swap into her update at most 11 and out of it at most 15 (17.5 and 
 standing and 21 firing beams (12.6 and 24 before); at most 12 lookups of Aria's cells an update while she stands (28
 before the cache); every swap took the short path and left the pattern exact (0 halfwords differ); her count entries
 the same as Aria's routines make (positions, tiles, palette row, priority).
-Judged also: every frame of the speed phases ran the IWRAM copies; the range was copied in once after the crossing
+Judged also: every frame of the speed phases ran the IWRAM copies (all but one after a disturbance is undone:
+the frame the copy lands on need not draw her); the range was copied in once after the crossing
 and never found disturbed in play; the three disturbances above give the cartridge copies (tail, stray word) or one new
 copy (cleared), Aria's frame counter keeps going, and the range is left as the disturbance left it.
 Mutations: SAMUS_SPEED_MUTATE=old (test switches CTL+0xBB bits 5, 6 and 7 and CTL+0x6C bit 0 set from the start, and
@@ -210,10 +211,13 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
                                 ("stray", 0, 0, "left_as_found"), ("cleared", None, 1, "is_image")):
         d = iwr.get(name) or {}
         n = d.get("frames") or 0
-        want(n and d.get("iwram_frames") == (n if iwf is None else iwf) and d.get("copies") == cp and d.get(same)
-             and d.get("aria_frames", 0) >= n // 2,
+        # All but one frame when the IWRAM copies must run: the frame a disturbance is undone on may not draw her at
+        # all (Aria holds the player during its own events, and at 30 fps the draw hook can miss a frame), and then
+        # that frame's choice is still the previous phase's.
+        ok = d.get("iwram_frames") == iwf if iwf is not None else (d.get("iwram_frames", 0) >= n - 1)
+        want(n and ok and d.get("copies") == cp and d.get(same) and d.get("aria_frames", 0) >= n // 2,
              "IWRAM %s: %r (IWRAM frames %s, %d copies, the range %s, Aria running wanted)", name, d,
-             "all" if iwf is None else iwf, cp, "as left" if same == "left_as_found" else "her image again")
+             "all but one" if iwf is None else iwf, cp, "as left" if same == "left_as_found" else "her image again")
     want(be.get("proj_mean") is not None and be["proj_mean"] <= 16, "beam: Fusion's ProjectileUpdate costs %r "
          "scanlines a frame with a projectile alive (at most 16)", be.get("proj_mean"))
     want((st.get("swap_out_mean") or 99) <= 15, "stand: the swap out of her update costs %r scanlines (at most 15)",

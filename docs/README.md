@@ -95,6 +95,7 @@ Cut short to save usage; each builder finished one item.
 |---|---|
 | `m5-samus-speed.md` | Where Samus's frame goes in the castle, measured; one small cut; the remaining cuts, largest first. The slow motion is not repaired. |
 | `m5-samus-castle.md` | Aria's OBJ palette rows measured; her body moved to row 1 so Aria's effects keep their colours; the candle research (not built). |
+| `m5-samus-water.md` | Aria's water measured on its own hero, and Samus's float: without the Gravity Suit she rests on a line under the surface as Soma does, with it she sinks to the floor. Check `samus-water-mars-demo`. |
 | `m5-station.md` | MARS's warp now lands in 1/41 (a seed change); Aria's hit reaction measured (no push on the ground, knocked back in the air); Malphas's bytes found. |
 
 ## Hero ports (`design/port-*.md`, same push)

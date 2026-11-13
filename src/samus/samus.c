@@ -307,11 +307,51 @@ static int slope_off(unsigned b, int x)
     return base + (xx >> ((b >> 6) - 1));
 }
 
+/* m5 (water: the lead's rule of 2026-11-12, "Samus should float like Soma without gravity suit, with it she should
+ * sink like Soma does with Skula"; docs/design/m5-samus-water.md). Measured in 00-05's pool (water rows 400-447):
+ * Aria's own Soma without Skula floats with the point 26 px above his feet at the surface; he swims at his walking
+ * speed and jumps out as from the ground; falling in, his speed falls by 0.65625 px a frame each frame, he sinks about
+ * 9 px and rises back at 0.75 px a frame. With Skula he moves as on land (his fall in water is capped near 2.4 px a
+ * frame). So without the Gravity Suit her floor in water is a line FLOAT_DEPTH px under the surface (the ball's
+ * FLOAT_BALL px), one-way like Aria's thin floors: Fusion lands her on it and she stands, walks, runs and jumps from it
+ * as from the ground. Landing on it from the air, the line sinks and rises back as Soma does (WAT_BOB); found below it
+ * (the ball unmorphing, arriving under water) she rises at 0.75 px a frame. With the Gravity Suit (or SA-X's) nothing
+ * changes: water is air to her, as it was. EWRAM 0x0203F7C0-0x0203F7D7 (free: m3-heroes.md section 6). */
+#define WAT            0x0203F7C0u
+#define WAT_SWITCH     (*(volatile u8 *)(WAT + 0))      /* test: bit0 no float (the samus-water check's mutation) */
+#define WAT_STATE      (*(volatile u8 *)(WAT + 1))      /* 0 not on the line, 1 on it, 2 the line sinking or rising */
+#define WAT_DEPTH      (*(volatile u8 *)(WAT + 2))      /* the line's depth this update, px; 0: no float */
+#define WAT_GROUND     (*(volatile u8 *)(WAT + 3))      /* on the ground before Fusion's collision */
+#define WAT_BOB        (*(volatile s16 *)(WAT + 4))     /* the line's extra depth, 1/256 px */
+#define WAT_BOBV       (*(volatile s16 *)(WAT + 6))     /* its speed, 1/256 px a frame, down positive */
+#define WAT_FALL       (*(volatile s16 *)(WAT + 8))     /* her yVelocity before Fusion's collision (1/32 px, up +) */
+#define WAT_LINE       (*(volatile s16 *)(WAT + 0xA))   /* the line's row under her last update (-1 none) */
+#define WAT_FRAMES     (*(volatile u32 *)(WAT + 0xC))   /* updates she stood on the line */
+#define WAT_SINKS      (*(volatile u32 *)(WAT + 0x10))  /* landings that sank the line */
+#define WAT_RISES      (*(volatile u32 *)(WAT + 0x14))  /* rises from below the line */
+#define FLOAT_DEPTH    22               /* px: 9 px of her 31 above the surface (Soma: his head and shoulders) */
+#define FLOAT_BALL     6                /* px: the ball's 15, 9 above */
+#define BOB_SLOW       168              /* 0.65625 px a frame each frame, 1/256 px (Soma's, measured) */
+#define BOB_RISE       192              /* 0.75 px a frame (Soma's, measured) */
+#define BOB_CAP        770              /* 3.0078 px a frame: Aria's own first in-water fall speed, whatever the fall
+                                           (Soma entered 00-05's pool at 3.66 and his next frame was 3.0078, so he
+                                           sank 9.6 px however far he fell; measured, soma_water.py drop) */
+
+static int water(int x, int y)
+{
+    return (cell(x, y) & 8) != 0;
+}
+
+static int float_at(int x, int y)
+{
+    return WAT_DEPTH && water(x, y - WAT_DEPTH - (WAT_BOB >> 8));
+}
+
 static int floor_solid_px(int x, int y)
 {
     unsigned b = cell(x, y);
     if (!(b & ARIA_TOP))
-        return 0;
+        return float_at(x, y);
     if (b == ARIA_FULL16 || !is_slope(b) || (b & ARIA_BOTTOM))
         return 1;
     return (y & 7) >= slope_off(b, x);
@@ -341,7 +381,7 @@ static u32 clip_at(int x, int y)
     }
     if (b & ARIA_BOTTOM)
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
-    if (b & ARIA_TOP)
+    if ((b & ARIA_TOP) || float_at(x, y))
         return FCLIP_PASS_THROUGH_BOTTOM;
     return FCLIP_AIR;
 }
@@ -425,7 +465,7 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
         int top = y, lim = y & ~15;
         while (top > lim && floor_solid_px(x, top - 1)) {
             unsigned c = cell(x, top - 1);
-            if (!is_slope(c) || (c & ARIA_BOTTOM))
+            if ((c & ARIA_TOP) && (!is_slope(c) || (c & ARIA_BOTTOM)))   /* m5: the water's line is not a cell */
                 top = (top - 1) & ~7;
             else
                 top--;
@@ -437,7 +477,7 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
              * without this she walked into a 13 px step in bound-00-07 and stood inside it). */
             int d = 1, found = 0;
             while (d <= 16) {
-                if (!(cell(x, y + d) & ARIA_TOP)) {
+                if (!(cell(x, y + d) & ARIA_TOP) && !WAT_DEPTH) {
                     d += 8 - ((y + d) & 7);            /* a cell with no top: skip to the next cell */
                     continue;
                 }
@@ -518,6 +558,98 @@ static void stair_snap(int before)
         CTL32(0xD4)++;
     } else
         CTL32(0xD8)++;
+}
+
+/* m5 (water, above): the line's depth for her pose, or 0 (the suit, the test switch). Before her physics and again
+ * before Fusion's collision (a pose may change in between). */
+static void float_depth(void)
+{
+    u8 pose = F8(gSamusData + 1);
+    if ((WAT_SWITCH & 1) || (F8(0x03001310u + 0x0C) & 0xA0)) {   /* gEquipment.suitMiscStatus: Gravity, SA-X */
+        WAT_DEPTH = 0;
+        return;
+    }
+    WAT_DEPTH = ((pose >= 0x0C && pose <= 0x10) || pose == 0x12 || pose == 0x14 || pose == 0x3A || pose == 0x3B)
+                ? FLOAT_BALL : FLOAT_DEPTH;                            /* the ball's poses (mf SPOSE_MORPHING..) */
+}
+
+static void float_before(void)
+{
+    float_depth();
+    WAT_FALL = (s16)F16(gSamusData + 0x1C);
+    WAT_GROUND = F8(gSamusData + 0x20) == 0;
+    if (WAT_STATE == 2) {                   /* the line sinks, slows, then rises (Soma's, measured) */
+        s32 b = WAT_BOB + WAT_BOBV, v = WAT_BOBV - BOB_SLOW;
+        WAT_BOBV = (s16)(v < -BOB_RISE ? -BOB_RISE : v);
+        if (b <= 0) {
+            b = 0;
+            WAT_STATE = 1;
+        }
+        WAT_BOB = (s16)b;
+    }
+}
+
+static void float_after(void)
+{
+    int x = F16(gSamusData + 0x16) >> 2, f = (F16(gSamusData + 0x18) >> 2) + 1, p, s;
+    u32 grounded = F8(gSamusData + 0x20) == 0;
+    WAT_LINE = -1;
+    if (!WAT_DEPTH) {
+        WAT_STATE = 0;
+        WAT_BOB = 0;
+        return;
+    }
+    if (!grounded && (s16)F16(gSamusData + 0x1C) > 0 && WAT_STATE) {   /* a jump: the water lets go */
+        WAT_STATE = 0;
+        WAT_BOB = 0;
+    }
+    if (grounded && !(cell(x, f) & ARIA_TOP) && float_at(x, f)) {
+        WAT_LINE = (s16)f;
+        WAT_FRAMES++;
+        if (!WAT_GROUND && WAT_FALL < 0 && WAT_STATE != 2) {           /* she landed on the line: it sinks */
+            s32 v = -WAT_FALL * 8;
+            if (v > BOB_CAP)
+                v = BOB_CAP;
+            if (v > 0) {       /* the first frame is the whole step down, as Aria's is (Soma sank 9.6 px) */
+                WAT_STATE = 2;
+                WAT_BOB = 0;
+                WAT_BOBV = (s16)v;
+                WAT_SINKS++;
+                return;
+            }
+        }
+        if (WAT_STATE != 2)
+            WAT_STATE = 1;
+        return;
+    }
+    p = f - 1 - WAT_DEPTH - (WAT_BOB >> 8);                             /* her float point */
+    if (!water(x, p) || !grounded)      /* in the air she falls as she would: the line waits where she left it */
+        return;
+    /* Deeper than the line (she arrived under water, or unmorphed down there): the line comes to her feet and rises
+     * at Soma's rate, carrying her with it. It never leaves the water: its deepest is the pool's floor (the row below
+     * the water column at her x), so it can never be stamped inside solid ground, where the morph ball rode 14 px
+     * into 00-05's floor before this clamp (measured, tools/spikes/samus-water/samus_water.py ball). */
+    {
+        s32 d, top, bot;
+        for (s = p & ~7; s >= 8 && water(x, s - 8); s -= 8)
+            ;
+        top = s;
+        for (s = p & ~7; water(x, s + 8) && s < 0x3FF8; s += 8)
+            ;
+        bot = s + 8;                                                    /* the first row below the water column */
+        d = (f - (top + WAT_DEPTH)) * 256;
+        if (d > (bot - 1 - top - WAT_DEPTH) * 256)          /* a px above the pool's floor, never level with it */
+            d = (bot - 1 - top - WAT_DEPTH) * 256;
+        if (d <= 0)
+            return;
+        if (WAT_STATE != 2) {
+            WAT_STATE = 2;
+            WAT_BOBV = -BOB_RISE;
+            WAT_RISES++;
+        }
+        if (d > WAT_BOB)
+            WAT_BOB = (s16)d;
+    }
 }
 
 /* Runs inside the swap. Fusion's loaders DMA to OBJ tiles 0x80-0xBF and OBJ palette row 2; those are Aria's, so they
@@ -1152,13 +1284,16 @@ void sm_update(u8 *e)
             e[0x1E] = 2;
     }
     CTL[0x16] = 1;
+    float_depth();                                     /* m5: the water's line for her probes (float_after) */
     sm_SamusUpdatePhysics();
     seg(1);
     CTL[0x16] = 2;
     if (!life_dying) {                                 /* m4: Fusion's dying mode runs no collision (mf in_game.c) */
+        float_before();
         stair_snap(1);                                 /* m5: her feet on Aria's floor (above) */
         sm_SamusUpdateCollisionData();
         stair_snap(0);
+        float_after();
     }
     seg(2);
     nx = (F16(gSamusData + 0x16) >> 2) - X_OFF;
