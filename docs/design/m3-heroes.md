@@ -40,7 +40,8 @@ read from the sound drivers' RAM. Claims are tagged VERIFIED (how), INFERRED or 
 - **Samus in the castle** fires her whole kit (section 1.1), is drawn with her arm cannon, takes half of Aria's damage
   from her own energy, dies Fusion's own death, and what she collects (gold, items, souls, experience) stays in Soma's
   block. The HUD shows her energy as the number, her missiles as the lower bar, and her missile and power-bomb counts
-  under the bars; the pause screen says SAMUS with her figures and no portrait.
+  under the bars; the pause screen says SAMUS with her figures, her kit in place of Soma's stats (switchable there)
+  and a portrait of her, drawn 48 x 48 in fifteen colours of its own (2026-11-13).
 - **Soma on the station** swings, throws the Winged Skeleton's spear and regains MP as in the castle, flinches as in
   the castle, dies with Aria's own death frames, is hurt by the hit's own figure and by the room's heat or cold, and
   is refilled by X parasites and recharge pads up to his record's maxima. A tank he touches goes to Samus's kit.
@@ -497,9 +498,12 @@ Samus in the castle:
   level-up while she plays raises Soma's maxima, not hers. She is immune to Aria's ailments. Aria damage that does not
   pass `DamagePlayer` would lower her energy unscaled (not looked for). Her death was run in `03-23`, the zombie
   corridor and the save rooms only: not in a scrolling room, at a room edge, in a boss room or during a door.
-- **HUD and pause screen.** The counts have no icon or label; energy is one number, not tanks; the pause screen has no
-  Samus portrait (an empty panel), keeps Soma's level, stats and EXP under the name SAMUS, and its labels still say
-  HP and MP. After a power bomb's blast the HUD's frame is brightened with the picture (looked at).
+- **HUD and pause screen.** The counts have no icon or label; energy is one number, not tanks; the pause screen keeps
+  Soma's level and EXP under the name SAMUS and its labels still say HP and MP. (Repaired since: his stats are her
+  kit and she can switch an ability there, and the panel holds her portrait, `m4-samus-life.md` 5.) What she owns is
+  read from MARS's own record but **her kernel record does not carry it**, so after a death, a Continue or a cold
+  boot the page falls back to showing all twelve abilities. After a power bomb's blast the HUD's frame is brightened
+  with the picture (looked at).
 - **Sound.** Her dying sound is cut after about 227 frames by the restore (241 in Aria's driver, 230 on the station).
   Songs with a tempo command run about 5 % longer in Aria's driver. The castle's music plays through her death. Her
   morph sound plays forwards (type 0x20). Looping sounds under Aria's pause menu and mixer-channel pressure in a busy
@@ -568,7 +572,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
-| 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles | `life.c` |
+| 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles (+0x26 the kit's cursor; +0x27 was the portrait's borrowed tone and is free since 2026-11-13) | `life.c` |
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
@@ -592,7 +596,8 @@ table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her dea
 | Beam, missile and flare graphics (Fusion 0x80-0xBF) | Aria tiles 0x340-0x37F (shared with Aria's slot A where a room uses it) |
 | Aria tiles she borrows and gives back | 0x80-0xBF once per boot; 0x94-0x9B and 0xB4-0xBB around the flare; 0x48-0x4A and 0x68-0x69 around her dying hair |
 | OBJ palette rows | 1 her body (Fusion row 0; it was 6 until 2026-11-12, which is Aria's effects row), 5 her second row (Fusion row 1: arm cannon, Screw Attack, the dying pose's second row), 15 her beam row (Fusion row 2), 2 and 3 the common sheet's rows (Fusion rows 3 and 4). Row 7 is Aria's HUD digits and must stay Aria's (`heroes` asserts it). Free rows left: none of the four the survey found (2, 3, 5, 15) |
-| Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), cells of rows 1-8; BG0 cells of row 4 |
+| Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), 0x64 (the kit's cursor marker), the eighteen stat-label tiles 0x54-0x56, 0x5F-0x61, 0x68-0x6D and 0x74-0x79 (the kit's letters), and the portrait's upper 36 tiles 0x6E-0x73, 0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2 (2026-11-13); cells of rows 1-8; BG0 cells of row 4. The tiles above 0xA5 belong to the menu's other pages and are not ours. |
+| Pause screen (BG palette) | **Row 14** while the status page is up: the portrait's own fifteen colours (2026-11-13). No cell of any page of the menu and no cell of a room names rows 5, 9, 11 or 14 (measured, `tools/spikes/samus-menu/palette.py`); the menu loads all sixteen rows when it opens and the room loads them all again when it closes, so the row is ours only while the page is there. |
 | Aria's music players | 1 (any sound of two or more tracks, her dying sound), 2, 4, 5, 6, 7 |
 
 **RAM, the Soma unit (in Fusion).** IWRAM, ASSUMED free (the soma-in-fusion study's canary over

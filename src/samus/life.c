@@ -541,7 +541,6 @@ void sm_life_hud(void)
 #define L_MENU_FG      0x0C              /* u8 colour index of the plate's letters */
 #define L_MENU_BG      0x0D              /* u8 colour index of the plate */
 #define L_MENU_PANEL   0x0E              /* u8 colour index of the panel */
-#define L_MENU_MID     0x27              /* u8 the next brightest index of the plate's tiles (the visor) */
 #define L_MENU_TILES   0xA0              /* 6 tiles: "SAMUS" (4), "PB" (2) */
 
 /* Our own 5x7 letters, bit 4 = the left pixel: A to Z, then the dash the kit rows use for what is switched off
@@ -667,66 +666,141 @@ static void kit_tiles(volatile u32 *chr, u32 fg, u32 panel)
 }
 
 /* Her portrait (2026-11-13; the lead: "Can you make a little Samus portrait for the image to complete the pause
- * menu?"). Our own drawing, 32 x 32 px in the top four rows of the panel Soma's portrait had, in the page's own
- * colours: the helmet in a middle tone of the menu's palette, its visor in the plate's letter colour, the rest the
- * panel. Nothing is copied from either game. The sixteen cells point at the portrait's own tiles, which nothing else on the page uses
- * now that the kit letters have moved to the stat labels'. */
-#define POR_ROW        1                 /* BG1 rows 1-4, columns 2-5 */
-#define POR_COL        2
-static const u8 por_tile[4][4] = {
-    {0xA1, 0xA0, 0x9F, 0x9E}, {0x98, 0x97, 0x96, 0x95}, {0x8C, 0x8B, 0x8A, 0x89}, {0x84, 0x83, 0x82, 0x81},
+ * menu?", and then "are you able to make a more detailed looking Samus menu picture with more colors?"). Our own
+ * drawing, 48 x 48 px in the panel Soma's portrait has, in fifteen colours of its own.
+ *
+ * A cell of the page names the palette row it is drawn with, and the portrait's cells are ours to write, so the
+ * drawing is given a row no cell of any page of the menu and no cell of a room names (row 14, measured in
+ * tools/spikes/samus-menu/palette.py) and the unit writes its own colours into it. The menu loads all sixteen rows
+ * again whenever it opens, and the room loads them all again when it closes (the same spike), so nothing of ours
+ * outlives the page. Index 1 is the panel's own colour, read from the page's palette, so the drawing sits in the
+ * panel without a seam.
+ *
+ * The geometry and every colour are hand-made in tools/spikes/samus-menu/portrait.py, which prints the rows below
+ * and draws a picture of them; nothing is read from either game. */
+#define POR_ROW        1                 /* BG1 rows 1-6, columns 1-6: the upper six rows of the cells of Soma's
+                                          * own portrait. Its seventh row keeps the panel, because three of its
+                                          * tiles are the page's own "PB" label and the kit's cursor marker. */
+#define POR_COL        1
+#define POR_PAL        14                /* the palette row the portrait's cells name */
+static const u8 por_tile[6][6] = {
+    {0xA2, 0xA1, 0xA0, 0x9F, 0x9E, 0x9D}, {0x99, 0x98, 0x97, 0x96, 0x95, 0x94},
+    {0x8D, 0x8C, 0x8B, 0x8A, 0x89, 0x88}, {0x85, 0x84, 0x83, 0x82, 0x81, 0x80},
+    {0x7F, 0x7E, 0x7D, 0x7C, 0x7B, 0x7A}, {0x73, 0x72, 0x71, 0x70, 0x6F, 0x6E},
 };
-static const char por_art[32][33] = {
-    "................................",
-    "...........##########...........",
-    ".........##############.........",
-    "........################........",
-    "......####################......",
-    "......####################......",
-    ".....#####++++++++++++#####.....",
-    "....#####++++++++++++++#####....",
-    "...#####++++++++++++++++#####...",
-    "...####++++++++++++++++++####...",
-    "...####++++++++++++++++++####...",
-    "..####++++++++++++++++++++####..",
-    "..####++++++++++++++++++++####..",
-    "..####++++++++++++++++++++####..",
-    "..#####+++++++####+++++++#####..",
-    "..#####++++++######++++++#####..",
-    "..######+++##########+++######..",
-    "..#######+############+#######..",
-    "..############################..",
-    "..############################..",
-    "...##########################...",
-    "....########################....",
-    ".....######################.....",
-    "......####################......",
-    ".......##################.......",
-    "........################........",
-    ".........##############.........",
-    "...........##########...........",
-    "............########............",
-    "................................",
-    "................................",
-    "................................",
+/* Indices 2 to 15, five bits a channel: the outline; her suit's red from its shadow to its highlight; the lens's
+ * green and the shine on it; the grey of the suit under the helmet; white. */
+static const u16 por_colour[14] = {
+    0x0C22, 0x104B, 0x1472, 0x18D9, 0x15BF,
+    0x2F3F, 0x1501, 0x2623, 0x3B4A, 0x63F7,
+    0x24A5, 0x458B, 0x6693, 0x7FFF,
 };
+/* One character a pixel, each the hex digit of its colour's index: 1 the panel, 2 the outline, 3-7 her red from
+ * dark to light, 8-B the lens, C-E the grey, F white. */
+static const char por_art[48][49] = {
+    "111111111111111111111111111111111111111111111111",
+    "111111111111111111111111111111111111111111111111",
+    "111111111111111111122222222221111111111111111111",
+    "111111111111111112266366663552211111111111111111",
+    "111111111111111227676366663555522111111111111111",
+    "111111111111112677777366663555555211111111111111",
+    "111111111111126777776377773655554421111111111111",
+    "111111111111267777777377773555555442111111111111",
+    "111111111111277777776377773655554442111111111111",
+    "111111111112777777767377773555555444211111111111",
+    "111111111112677777676377773555554444211111111111",
+    "111111111126767776766377773555555444421111111111",
+    "111111111126666766622222222225554444321111111111",
+    "11111111123666762222BBBBBBAA22224444332111111111",
+    "111111111266662228BBBBBBAABBB8822244332111111111",
+    "11111111126662288BBBBBAABBB999988224332111111111",
+    "111111111266228BFFFFAABBBAAAA9999822332111111111",
+    "1111111112622BBBFFFFABBBAAAAAA999982232111111111",
+    "111111111252BBBBBFFBBBAAAAAAAAA99988232111111111",
+    "111111112352BBBAABBBAAAAAAAAAAA99998233211111111",
+    "111111111252BBAABBBAAAAAAAAAAAA99988232111111111",
+    "111111111252AABBBAAAAAAAAAAAAAA98888232111111111",
+    "1111111112522BB999AAAAAAAAAAAA888882232111111111",
+    "1111111112552289999AAAAAAAA888888822332111111111",
+    "111111111245522889999999988888888223332111111111",
+    "111111111123662228899998888888822233321111111111",
+    "111111111123666622228888888822224433321111111111",
+    "111111111123366666622222222224444333321111111111",
+    "111111111112366666366655555543444333211111111111",
+    "111111111112366666366555555543444333211111111111",
+    "111111111111235666365555555443443332111111111111",
+    "111111111111235555355555555443433332111111111111",
+    "111111111111123555555555544444333321111111111111",
+    "111111111111112555555555444444333211111111111111",
+    "111111111111112355555544444433333211111111111111",
+    "111111111111111234444444444444332111111111111111",
+    "111111111111111234444444443333332111111111111111",
+    "2111111111111112D33333333333333C2111111111111112",
+    "622222211111112DDDDEDDDDDDDDDDCCC211111112222226",
+    "655555522111112DEEEEEDDDDDDDDDDCC211111226666665",
+    "55555554422112DDDEEEDEDDDDDDDDDCCC21122666666666",
+    "65555555444212DDEEEEEDDDDDDDDDDCCC21266666666666",
+    "6555555544442DDEEEEEDDDDDDDDDDDCCCD2666666666666",
+    "655555554444DDDEEEEEEDDDDDDDDDDCCCDD666666666666",
+    "555555554444D33EDEDEDD7777DDDDCCC36D666666666666",
+    "55555554444DD333EDEDDD7777DDDDDC356DD66666666665",
+    "55555544444D3333DDDDD666666DDDCC3556D66666665655",
+    "5555554444DD3333DDDDDD6666DDDDCC5566DD6666656555",
+};
+/* Three places of the drawing: enough to tell our tiles from the menu's own, which it loads over them whenever the
+ * page opens (so the drawing is made again only then, not every frame). */
+static const u8 por_probe[3][3] = {{1, 2, 5}, {3, 3, 4}, {5, 1, 6}};   /* tile row, tile column, pixel row */
 
-static void portrait_tiles(volatile u32 *chr, u32 fg, u32 mid, u32 panel)
+static u32 por_word(u32 ty, u32 tx, u32 r)
 {
-    u32 ty, tx, r, px;
-    for (ty = 0; ty < 4; ty++)
-        for (tx = 0; tx < 4; tx++) {
+    const char *line = por_art[ty * 8 + r];
+    u32 px, row = 0;
+    for (px = 0; px < 8; px++) {
+        u32 c = (u8)line[tx * 8 + px];
+        row |= (c <= '9' ? c - '0' : c - 'A' + 10) << (px * 4);
+    }
+    return row;
+}
+
+static void portrait_tiles(volatile u32 *chr)
+{
+    u32 ty, tx, r;
+    for (ty = 0; ty < 6; ty++)
+        for (tx = 0; tx < 6; tx++) {
             volatile u32 *t = chr + (u32)por_tile[ty][tx] * 8;
-            for (r = 0; r < 8; r++) {
-                const char *line = por_art[ty * 8 + r];
-                u32 row = 0;
-                for (px = 0; px < 8; px++) {
-                    char ch = line[tx * 8 + px];
-                    row |= (u32)(ch == '#' ? mid : ch == '+' ? fg : panel) << (px * 4);
-                }
-                t[r] = row;
-            }
+            for (r = 0; r < 8; r++)
+                t[r] = por_word(ty, tx, r);
         }
+}
+
+static int portrait_drawn(volatile u32 *chr)
+{
+    u32 i;
+    for (i = 0; i < 3; i++) {
+        u32 ty = por_probe[i][0], tx = por_probe[i][1], r = por_probe[i][2];
+        if (chr[(u32)por_tile[ty][tx] * 8 + r] != por_word(ty, tx, r))
+            return 0;
+    }
+    return 1;
+}
+
+/* The portrait on the page: its own palette row, its tiles when the menu has loaded its own over them, and its
+ * cells. Its own routine so that a check can take it away (samus-life's "no-portrait" breakage). */
+void sm_life_portrait(volatile u16 *bg1, volatile u8 *chr, u32 panel)
+{
+    volatile u16 *pal = (volatile u16 *)(0x05000000u + POR_PAL * 32);
+    u32 i, r, c;
+    pal[1] = *(volatile u16 *)(0x05000000u + 32 + panel * 2);   /* the page's own panel colour, for the background */
+    for (i = 0; i < 14; i++)
+        pal[2 + i] = por_colour[i];
+    if (!portrait_drawn((volatile u32 *)chr))
+        portrait_tiles((volatile u32 *)chr);
+    for (r = 0; r < 6; r++)
+        for (c = 0; c < 6; c++)
+            bg1[(POR_ROW + r) * 32 + POR_COL + c] = (u16)((POR_PAL << 12) | por_tile[r][c]);
+    for (c = 1; c <= 6; c++)                           /* the row below it keeps the panel: three of its tiles are
+                                                        * the page's own "PB" label and the kit's cursor marker */
+        bg1[7 * 32 + c] = MENU_PANEL;
 }
 
 static void life_menu_number(volatile u16 *row, u32 col, u32 v)
@@ -777,21 +851,6 @@ void sm_life_menu(void)
                 fg = i;
             }
         }
-        {                                              /* the helmet's tone: the palette row's own colour nearest
-                                                        * half the brightness of the plate's letters */
-            u16 c0 = *(volatile u16 *)(0x05000000u + 16 * 2 + fg * 2);
-            u32 want = ((c0 & 31) + ((c0 >> 5) & 31) + ((c0 >> 10) & 31)) / 2, mid = fg, near = 0xFFFF;
-            for (i = 1; i < 16; i++) {
-                u16 col = *(volatile u16 *)(0x05000000u + 16 * 2 + i * 2);
-                u32 v = (col & 31) + ((col >> 5) & 31) + ((col >> 10) & 31);
-                u32 d = v > want ? v - want : want - v;
-                if (i != fg && i != (u32)(chr[(MENU_PANEL & 0x3FF) * 32] & 15) && d < near) {
-                    near = d;
-                    mid = i;
-                }
-            }
-            LIFE8(L_MENU_MID) = (u8)mid;
-        }
         LIFE8(L_MENU_FG) = (u8)fg;
         LIFE8(L_MENU_BG) = (u8)bg;
         LIFE8(L_MENU_PANEL) = chr[(MENU_PANEL & 0x3FF) * 32] & 15;
@@ -811,13 +870,7 @@ void sm_life_menu(void)
     /* The name: the plate's cells keep their tiles (0x5A 0x59 0x58 0x57 left to right), the tiles are redrawn. */
     for (i = 0; i < 4; i++)
         dma32((u32)buf + i * 32, (u32)chr + (MENU_NAME_TILE + 3 - i) * 32, 32);
-    for (r = 1; r <= 7; r++)
-        for (c = 1; c <= 6; c++)
-            bg1[r * 32 + c] = MENU_PANEL;
-    portrait_tiles((volatile u32 *)chr, LIFE8(L_MENU_FG), LIFE8(L_MENU_MID), LIFE8(L_MENU_PANEL));
-    for (r = 0; r < 4; r++)
-        for (c = 0; c < 4; c++)
-            bg1[(POR_ROW + r) * 32 + POR_COL + c] = (u16)(0x1000 + por_tile[r][c]);
+    sm_life_portrait(bg1, chr, LIFE8(L_MENU_PANEL));
     /* Her kit in place of Soma's four stat rows and his ATT and DEF (above): the letters of each ability that is
      * switched on, dashes for the rest, and the numbers of those rows blanked. */
     {

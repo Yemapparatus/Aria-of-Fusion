@@ -27,7 +27,7 @@ bytes are in the code, the scripts or this page: addresses, offsets, counts and 
 | Every way of reaching 0 energy ends in a death drawn as Samus | Her death is **Fusion's own death animation**, run inside Aria by her update: the yellow flash on a darkening screen, the drift to the middle, the white screen, the suit coming apart, then black, Aria's own end of a death and the kernel's restore. Slot 0 is never handed to Soma's update | VERIFIED: `samus-life` E (energy written to 0, no hit) and D (a zombie's hit at energy 1): 228 frames whose animation state, graphics pointers and palette rows equal Fusion's own death on the station frame for frame; screenshots looked at (section 4) |
 | A hit takes only its scaled damage | A zombie that takes 7 off Soma takes 3 off her (k = 1/2 as before), and kills only when that reaches her energy | VERIFIED: `samus-life` C against Soma measured in the same image and in an image without the hero units |
 | The HUD shows her energy as the station does, and her missile count | The number in the circle is her energy (57 for 57); the HP bar is energy of max energy; the MP bar is missiles of max missiles; under the bars a missile count and, right of it, a power-bomb count, each only when she owns any | VERIFIED: `samus-life` A (the OAM entries of the number equal those Aria draws for Soma at 57 HP); screenshots |
-| The pause screen does not present Soma | The status page says SAMUS, has no portrait, and its rows read her energy / max, her missiles / max and, when she owns any, power bombs / max. Level, the four stats, ATT, DEF, time, gold, EXP are still there (they are Soma's and the castle's) | VERIFIED: `samus-life` B; screenshot |
+| The pause screen does not present Soma | The status page says SAMUS, holds a portrait of her (48 x 48, its own palette row), and its rows read her energy / max, her missiles / max and, when she owns any, power bombs / max. The four stats, ATT and DEF are her kit, switchable there; level, time, gold and EXP are still Soma's and the castle's | VERIFIED: `samus-life` B; screenshot |
 | What she collects stays Soma's | Only his HP, MP, their maxima and his status ailments are put back at an exit or a statue. Gold, items, experience, levels stay in his block and reach the chip | VERIFIED with stand-ins for the pickups (values written as Aria's pickup code writes them): `samus-life` F, G |
 | A heart or other refill refills her | A rise of the MP word (hearts, mana items, the statue) is missiles, capped at her maximum; a rise of the HP word (potions, the statue) is energy, capped | VERIFIED with stand-ins: F |
 | A statue heals whoever saves | Energy, missiles and power bombs are full after a statue save, in RAM and in the checkpoint's record; Soma's own HP and MP are not touched by her save | VERIFIED: G |
@@ -174,7 +174,8 @@ Not done: no icon or label says which count is which, and energy is one number, 
 frame, the portrait and the name plate as cells; BG0 the numbers as digit cells 0x3300 + d). Its HP and MP rows are
 Aria's own code reading her words. `sm_life_menu` dresses the rest once a frame while that page is up, in VRAM, after
 Aria has drawn it, and only when it sees the name plate's cells (BG1 row 8, tiles 0x57-0x5A):
-- the portrait's cells (BG1 rows 1-7, columns 1-6) become the plain panel cell;
+- the portrait's cells (BG1 rows 1-7, columns 1-6) hold her own drawing, the seventh row the plain panel cell
+  (below);
 - the name plate's four tiles are redrawn as SAMUS in the plate's own two colours with a 5x7 font of our own;
 - when she owns power bombs, a third row "PB n/ m" under MP (two of the portrait's tiles carry the label; the digits
   and the slash are the page's own).
@@ -229,25 +230,57 @@ all twelve and switching any of them, as it does on a vanilla base. Carrying MAR
 piece for `port-hero-records.md` and is not done.
 
 The figures those rows held (his) are blanked. One tile holds one letter and is placed in many cells, so the whole
-alphabet costs eighteen tiles: the portrait's own, which no cell of the page refers to once it is blanked
-(the tiles of the six stat labels the page no longer shows: 0x54-0x56, 0x5F-0x61, 0x68-0x6D and 0x74-0x79,
-measured by `tools/spikes/samus-menu/pagedump.py`; the menu's other pages do use the tiles above 0xA5, so those are
-not ours - filling them showed through SOUL SET and EQUIP as a blue frame). They are written on every frame of the
-page, as the PB label is, because Aria loads the portrait again whenever the page opens; **as words, not bytes** (the
+alphabet costs eighteen tiles: the tiles of the six stat labels the page no longer shows (0x54-0x56, 0x5F-0x61,
+0x68-0x6D and 0x74-0x79, measured by `tools/spikes/samus-menu/pagedump.py`; the menu's other pages do use the tiles
+above 0xA5, so those are not ours - filling them showed through SOUL SET and EQUIP as a blue frame). They are
+written on every frame of the page, as the PB label is, because Aria loads its own graphics again whenever the page
+opens; **as words, not bytes** (the
 GBA drops an 8-bit write to VRAM: the first version of this drew letters that came out as stripes).
 Not shown: her bombs, Morph Ball, Hi-Jump and Speed Booster (there is no room: the right of the last two rows is
 Aria's divider and its STATUS row). Her level, EXP and the clock stay Aria's, because one level is the party's
 (decision H2). No toggling: Fusion's own menu on the station is where her kit is switched (the lead's own route).
 
 **Her portrait (2026-11-13; the lead: "Can you make a little Samus portrait for the image to complete the pause
-menu?").** A drawing of our own, 32 x 32 px, in the top four rows of the panel Soma's portrait had: her helmet in a
-middle tone of the menu's own palette row (the entry nearest half the brightness of the plate's letters, which on
-this page is its orange) and the visor in the plate's letter colour (white), on the panel. It is kept as 32 rows of
-characters in `life.c` (`por_art`), which is how it can be changed; nothing is copied from either game. Its sixteen
-cells point at the panel's own tiles, free once the kit letters moved to the stat labels' tiles. Looked at:
-`build/samus-menu/P-page.png`.
+menu?", and then "are you able to make a more detailed looking Samus menu picture with more colors?").** A drawing
+of our own, **48 x 48 px in fifteen colours**, in the panel Soma's portrait has. Nothing is copied from either game:
+the shapes are geometry written by hand and every colour is a number chosen by hand, both in
+`tools/spikes/samus-menu/portrait.py`, which prints the rows `life.c` holds and draws a picture of them (no emulator
+needed) at `build/samus-menu/portrait.png`.
 
-What the page shows now, exactly (screenshot `build/samus-menu/P-page.png`, looked at): top left her helmet, under it
+*Its own palette row.* A cell names the palette row it is drawn with, and the portrait's cells are ours to write, so
+the drawing does not have to live in the three tones of the page's own row (what the first version did). Measured
+with `tools/spikes/samus-menu/palette.py` (VERIFIED, 2026-11-13, one tracer session a page): of the sixteen rows,
+the cells of the menu's pages name 1, 2, 3, 4, 6, 7 (status), 8, 10, 12 (SOUL SET), 10 (EQUIP, ABILITY, CONFIG),
+4 and 10 (ITEM USE), 0 and 15 (ENEMY), and the room behind the menu names 0, 1, 2, 4, 6, 13: **rows 5, 9, 11 and 14
+are named by none of them.** The drawing takes **row 14**. It is safe to write because the palette is loaded again
+at both ends: a sentinel put in all sixteen rows in the room is gone when the menu opens, and a sentinel put in all
+sixteen while the menu is up is gone once the room is back (VERIFIED, the same spike), so nothing of ours outlives
+the page. Index 1 of the row is the page's **own panel colour**, read from its palette each frame, so the drawing
+sits in the panel without a seam; indices 2-15 are the outline, her suit's red from shadow to highlight, the lens's
+green and the shine on it, the grey of the suit under the helmet, and white.
+
+*Its canvas.* Soma's portrait is 6 x 7 cells (BG1 rows 1-7, columns 1-6; its tiles are 0x62-0x67, 0x6E-0x73,
+0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2, read off his own page with `tools/spikes/samus-menu`). The drawing takes
+the upper **six** rows, 36 tiles; the seventh keeps the panel, because three of its tiles are the page's own "PB"
+label (0x62, 0x63) and the kit's cursor marker (0x64). That is the whole tile budget of this page: the menu's other
+pages own the tiles above 0xA5, and the eighteen stat-label tiles are the kit's letters.
+
+*How it is kept and drawn.* One character a pixel in `life.c` (`por_art`), each the hex digit of its colour's index
+(1 the panel, 2 the outline, 3-7 red dark to light, 8-B the lens, C-E grey, F white), so a character becomes a
+colour with a subtraction and the drawing is still editable by hand. The menu loads its own portrait over those
+tiles whenever the page opens, so the unit compares three places of the drawing with what it wrote and makes the
+tiles again only when they differ (VERIFIED: opening EQUIP and coming back to the page shows the drawing again,
+`build/samus-menu/portrait-back.png`, looked at). The cells and the palette row are written every frame.
+
+Looked at: `build/samus-menu/portrait.png` (the generator's own picture) and the drawing as the hardware shows it
+(`tools/spikes/samus-menu/portrait_shot.py`, which puts the built image in the castle and keeps `portrait-page.png`,
+`portrait-zoom.png` - the 48 x 48 at 7x - and `portrait-back.png`). On the page: her helmet lit from the upper left
+with its crest, the green lens with two streaks of shine and a white glint, the vents and lip of the chin plate,
+both pauldrons and the suit between them with a small light on it. All fifteen colours of the row are drawn
+(VERIFIED: the check reads the indices in those 36 tiles and finds 1 to 15).
+
+What the page shows now, exactly (the check's own screenshot `build/test/samus-life/B-pause.png`, looked at; the
+same page with the demo's own figures is `build/samus-menu/portrait-page.png`): top left her helmet, under it
 SAMUS and "Lv.01"; in the box HP 57/ 99 with its bar, MP 7/ 10 with its
 bar, PB 3/ 10, then her four kit rows, STATUS/GOOD, TIME, RATE, GOLD; below, the menu list
 (SOULSET, EQUIP, ITEM USE, ABILITY, SLEEP, CONFIG, ENEMY) and EXP 0 / NEXT 84. The level and EXP are
@@ -255,8 +288,12 @@ Soma's; the labels HP and MP are Aria's art and still say HP and MP. Before: `bu
 
 Opening and closing leaves her energy, missiles, power bombs, Soma's own four values and the rest of his block as
 they were, and the kit rows read what her own words say (the check pokes beams 0x0B, weapons 0x0A, suit 0x24 and
-reads "CHG WID --- WAV", "--- SUP --- DIF", "--- GRA", "SPJ ---" off the page). VERIFIED (`samus-life` B). The other pages (EQUIP, ITEM USE, SOULSET, ABILITY, ENEMY) were **not opened**:
-they are untouched code and act on Soma's things. A potion used from ITEM USE adds to the HP word and caps it at the
+reads "CHG WID --- WAV", "--- SUP --- DIF", "--- GRA", "SPJ ---" off the page). VERIFIED (`samus-life` B). The other pages (EQUIP, ITEM USE, SOULSET, ABILITY, ENEMY) are **not dressed by us**:
+they are untouched code and act on Soma's things. They were opened once each while she plays, for the palette
+measurement above (`tools/spikes/samus-menu/palette.py`, a screenshot of each under `build/samus-menu/`): each drew
+its own page. With her palette row written, coming back from EQUIP brings her portrait back and ENEMY - the page
+whose whole background names palette row 0 - draws as it always did (`portrait-back.png`, `portrait-enemy.png`,
+looked at). A potion used from ITEM USE adds to the HP word and caps it at the
 max word (cvaos `sub_08021FEC`, read), which are hers, so it heals her: INFERRED; the check uses the same change of
 the word as a stand-in, not the menu.
 
@@ -296,8 +333,8 @@ bombs. Soma's own HP and MP in the saved slot are as he was left: her save does 
 5. **A statue fills energy, missiles and power bombs** and does not heal Soma when she saves.
 6. **A level-up while she plays raises Soma's maxima, not hers**, and does not change his current HP or MP.
 7. **She is immune to Aria's status ailments** (poison, curse, stone): they are Soma's and are put back each frame.
-8. **The pause screen keeps Soma's level, stats and EXP** under the name SAMUS, with no portrait in place of his.
-   The labels stay HP and MP; power bombs get a PB row.
+8. **The pause screen keeps Soma's level and EXP** under the name SAMUS. His stats are her kit, which she can
+   switch there, and his portrait is hers (2026-11-13). The labels stay HP and MP; power bombs get a PB row.
 9. **The HUD's counts have no icons**; they appear only for weapons she owns.
 10. **The arm-cannon offsets were corrected** in `sm_aria_draw` (section 1), in the weapons builder's ground.
 
@@ -338,6 +375,7 @@ run; results in `build/sl/mut-*/samus-life/summary.json`):
 | `host-off` | `sm_life_host` does nothing | FAIL F and G: the slots hold HP 99, MP 10, her figures, as Soma's |
 | `no-statue` | `sm_life_statue` does nothing | FAIL G: power bombs 1 of 10 after the save, in RAM and in the record |
 | `no-menu` | the pause page is not dressed | FAIL B: Soma's portrait cells, his name tiles, no PB row |
+| `no-portrait` | `sm_life_portrait` does nothing | FAIL B, six judgments (2026-11-13): Soma's portrait cells and his graphics are on her page, her cells and her palette row are not written (the row reads all zero, the background 0x0000 against the page's own panel colour 0x0003), and the row below the picture holds his tiles |
 | `no-hud` | the HUD's draw is not replaced | FAIL A: no second row of digits |
 
 The older checks changed with the rules (`samus_in_aria.py`, `samus_edges.py`): the gold she picks up is now kept

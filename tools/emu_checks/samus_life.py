@@ -69,10 +69,10 @@ B_HP, B_MP, B_MAXHP, B_MAXMP = 0x1E, 0x20, 0x22, 0x24
 BODY_ROW = 1                            # her body's OBJ palette row (src/samus DRAW_PAL; 6 before m5-samus-castle.md)
 F_SAMUS, F_GFX, F_ANIM, F_PAL, F_MODE, F_EQ = 0x03001244, 0x0300129C, 0x030012D8, 0x03004D28, 0x03000BDE, 0x03001310
 POSE_DYING = 62
-MUTATIONS = ("no-scale", "old-death", "host-m3", "host-off", "no-statue", "no-menu", "no-hud")
+MUTATIONS = ("no-scale", "old-death", "host-m3", "host-off", "no-statue", "no-menu", "no-hud", "no-portrait")
 TEST_BITS = {"old-death": 1, "no-menu": 2, "host-m3": 4}
 RET = {"no-scale": "sm_life_scale_hit", "host-off": "sm_life_host", "no-statue": "sm_life_statue",
-       "no-hud": "sm_life_hud"}
+       "no-hud": "sm_life_hud", "no-portrait": "sm_life_portrait"}
 
 
 def mutation():
@@ -138,8 +138,12 @@ def wait_hud(t, want, maxf=900):
 KIT_LETTERS = "CHGWIDPLAVESUMFRJ-"
 KIT_TILE_LETTER = {t: c for t, c in zip((0x54, 0x55, 0x56, 0x5F, 0x60, 0x61, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D,
                                          0x74, 0x75, 0x76, 0x77, 0x78, 0x79), KIT_LETTERS)}
-# her portrait: life.c por_tile, the sixteen cells of BG1 rows 1-4, columns 2-5, with the page's palette 1
-PORTRAIT = [0xA1, 0xA0, 0x9F, 0x9E, 0x98, 0x97, 0x96, 0x95, 0x8C, 0x8B, 0x8A, 0x89, 0x84, 0x83, 0x82, 0x81]
+# her portrait: life.c por_tile, the thirty-six cells of BG1 rows 1-6, columns 1-6, each naming palette row 14
+PORTRAIT = [0xA2, 0xA1, 0xA0, 0x9F, 0x9E, 0x9D, 0x99, 0x98, 0x97, 0x96, 0x95, 0x94,
+            0x8D, 0x8C, 0x8B, 0x8A, 0x89, 0x88, 0x85, 0x84, 0x83, 0x82, 0x81, 0x80,
+            0x7F, 0x7E, 0x7D, 0x7C, 0x7B, 0x7A, 0x73, 0x72, 0x71, 0x70, 0x6F, 0x6E]
+POR_PAL = 14                             # life.c POR_PAL: the palette row the portrait's own cells name
+PANEL_TILE = 0xA4                        # life.c MENU_PANEL: the page's plain panel cell
 # the same twelve abilities the unit draws, in its own order: (row, word 0 beams / 1 weapons / 2 suit, bit, code)
 KIT_ITEMS = [(0, 0, 0, "CHG"), (0, 0, 1, "WID"), (0, 0, 2, "PLA"), (0, 0, 3, "WAV"),
              (1, 0, 4, "ICE"), (1, 1, 1, "SUP"), (1, 1, 2, "IMS"), (1, 1, 3, "DIF"),
@@ -171,6 +175,9 @@ def pause_page(t):
                 s += str(v - 0x3300)
         return s
     cells = [struct.unpack_from("<H", m1, (r * 32 + c) * 2)[0] for r in range(1, 8) for c in range(1, 7)]
+    gfx = b"".join(bytes(t.mem(chr1 + tile * 32, 32)) for tile in PORTRAIT)
+    colours = {b & 15 for b in gfx} | {b >> 4 for b in gfx}
+    panel_index = t.read(chr1 + PANEL_TILE * 32, 8) & 15
     kit = []                                       # her kit over Soma's four stat rows (life.c kit_items)
     for r in range(5, 9):
         line = ""
@@ -181,12 +188,17 @@ def pause_page(t):
     return {"dispcnt": "0x%04X" % t.read(0x04000000, 16), "hp": [num(2, 10, 14), num(2, 16, 19)],
             "mp": [num(3, 10, 14), num(3, 16, 19)], "pb": [num(4, 10, 14), num(4, 16, 19)],
             "portrait": cells,
-            "picture": [struct.unpack_from("<H", m1, ((1 + r) * 32 + 2 + c) * 2)[0] for r in range(4) for c in range(4)],
-            "picture_tiles": sorted({struct.unpack_from("<H", m1, ((1 + r) * 32 + 2 + c) * 2)[0] & 0x3FF
-                                     for r in range(4) for c in range(4)}),
+            "picture": [struct.unpack_from("<H", m1, ((1 + r) * 32 + 1 + c) * 2)[0]
+                        for r in range(6) for c in range(6)],
+            "picture_tiles": sorted({struct.unpack_from("<H", m1, ((1 + r) * 32 + 1 + c) * 2)[0] & 0x3FF
+                                     for r in range(6) for c in range(6)}),
+            "below": [struct.unpack_from("<H", m1, (7 * 32 + 1 + c) * 2)[0] for c in range(6)],
+            "picture_colours": sorted(colours),
+            "portrait_pal": [t.read(0x05000000 + POR_PAL * 32 + i * 2, 16) for i in range(16)],
+            "panel_colour": t.read(0x05000000 + 32 + panel_index * 2, 16),
             "kit": kit, "stat_digits": [num(r, 12, 24) for r in range(5, 9)],
             "name": hashlib.sha1(t.mem(chr1 + 0x57 * 32, 128)).hexdigest(),
-            "portrait_gfx": hashlib.sha1(b"".join(bytes(t.mem(chr1 + tile * 32, 32)) for tile in PORTRAIT)).hexdigest(),
+            "portrait_gfx": hashlib.sha1(gfx).hexdigest(),
             "plate": [struct.unpack_from("<H", m1, (8 * 32 + c) * 2)[0] for c in range(1, 7)]}
 
 
@@ -478,13 +490,28 @@ def samus_life(base=None):
              "B: Soma's portrait cells are on her pause screen: %r", f["B"]["portrait_cells"][:6])
         want(pg["name"] != (soma.get("page") or {}).get("name") and pg["plate"] == (soma.get("page") or {}).get(
             "plate"), "B: the name plate still holds Soma's name tiles")
-        # her portrait (2026-11-13): the sixteen cells of the picture point at the panel's own tiles with the page's
-        # palette 1, and what those tiles hold is ours, not the bytes Soma's portrait had
+        # her portrait (2026-11-13): the thirty-six cells of the picture point at the panel's own tiles and name the
+        # palette row of her own colours; what those tiles hold is ours, not the bytes Soma's portrait had; the row
+        # below the picture keeps the panel, because three of its tiles are the page's "PB" label and the kit's
+        # marker; and the drawing's background is the page's own panel colour, read from the page itself
         f["B"]["picture"] = ["0x%04X" % c for c in pg["picture"]]
-        want(pg["picture"] == [0x1000 + t for t in PORTRAIT],
+        f["B"]["picture_colours"] = pg["picture_colours"]
+        f["B"]["portrait_pal"] = ["0x%04X" % v for v in pg["portrait_pal"]]
+        f["B"]["panel_colour"] = "0x%04X" % pg["panel_colour"]
+        want(pg["picture"] == [(POR_PAL << 12) + t for t in PORTRAIT],
              "B: her portrait's cells are %r", f["B"]["picture"][:6])
         want(pg["portrait_gfx"] != (soma.get("page") or {}).get("portrait_gfx"),
              "B: the portrait's tiles still hold Soma's own graphics")
+        want(len(pg["picture_colours"]) >= 12, "B: the drawing uses %d colours (12 wanted: it is drawn with her own "
+             "palette row, not three tones of the page's): %r", len(pg["picture_colours"]), pg["picture_colours"])
+        want(pg["portrait_pal"][1] == pg["panel_colour"] and pg["panel_colour"] != 0,
+             "B: the drawing's background is 0x%04X, the page's own panel colour 0x%04X",
+             pg["portrait_pal"][1], pg["panel_colour"])
+        want(len({v for i, v in enumerate(pg["portrait_pal"]) if i >= 2}) >= 12,
+             "B: her palette row holds %r", f["B"]["portrait_pal"])
+        want(all(c == 0x1000 + PANEL_TILE for c in pg["below"]),
+             "B: the row below the picture is %r (the panel wanted: its tiles are the page's own labels)",
+             ["0x%04X" % c for c in pg["below"]])
         # her kit in place of Soma's STR, CON, INT, LCK, ATT and DEF (2026-11-13): the twelve codes, the letters for
         # what her own words say is on, dashes for the rest, and no figure of his left in those rows
         words = [t.read(SB + (F_EQ - 0x03000000) + 0x0A + i, 8) for i in range(3)]
