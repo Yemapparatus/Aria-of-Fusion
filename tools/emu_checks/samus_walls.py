@@ -1,11 +1,13 @@
 """Samus breaks Aria's breakable walls (the lead's second play report of 2026-11-12: "Samus can't break hidden walls
 in the castle"; src/samus/candles.c sm_walls; docs/design/m5-samus-walls.md).
 
-samus-walls-mars-demo   The demo image of `make demo-mars`. Two tracer sessions, each under a minute, both at the
+samus-walls-mars-demo   The demo image of `make demo-mars`. Three tracer sessions, each under a minute, all at the
 breakable wall of 00-35 (a room entity whose update is cvaos 0x0805008C, special object 8, HP 3), entered by Aria's
 room request.
   N  New as SOMA (Aria's own hero, the yardstick): he swings at the wall until its slot is empty.
   S  New as SAMUS, the real ride and crossing, then the same room: she fires her beam at it until the same.
+  W  The same as S with the Wave beam cleared (gEquipment.beamStatus bit 3), the lead's rule of 2026-11-13: her shots
+     must stop at the wall and those collisions must still take its HP.
 Each session records, from the wall's first frame to its last: the HP it lost per hit, the broken-wall bit its own
 update sets (the block at *0x084F0B14 + 0x344, bit from the wall's +0x32), the bytes of the box bitmap 0x0200F0C0
 that stop being solid (the wall's own stamped boxes: that is what opens the way), and whether the entity is gone.
@@ -34,6 +36,7 @@ import layout  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 P0, SLOT = 0x020004E4, 0x84
+BEAM = 0x02035800 + 0x131A        # her gEquipment.beamStatus in her swap buffer (bit 3 is the Wave beam)
 WALL_UPDATE = 0x0805008C          # cvaos: a breakable wall's update (special object 8)
 FLAG_LIT = 0x084F0B14             # its update's literal: *(this) + 0x344 + (wall >> 5) * 4, bit (wall & 31)
 BITMAP, BITMAP_LEN = 0x0200F0C0, 0x400
@@ -128,6 +131,57 @@ def session(img, out, tag, hero, P, mut):
     return res
 
 
+def session_wave(img, out, P):
+    """W: the lead's rule of 2026-11-13 with the Wave beam cleared (gEquipment.beamStatus bit 3): her shots must stop
+    at the wall and the collisions must still take its HP. Recorded while it still has HP: the left-most point any
+    live beam of hers reaches, against the wall's own box."""
+    t = T.Tracer(img, os.path.join(out, "tmp-W"), timeout=60)
+    p = AP.Play(t, P)
+    delta = layout.load().aria_delta
+    res = {}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "W: New as SAMUS")
+        W.ride_in(p, P, "W: New")
+        W.step_off_and_board(p, 0, P, "W: board")
+        W.elevator_to_castle(p, P, "W: elevator -> 00-04")
+        to_room(p, t, True)
+        slot, wall = find_wall(t, delta)
+        if wall is None:
+            P.append("W: no breakable wall in room 00-35")
+            return res
+        t.write(BEAM, 8, t.read(BEAM, 8) & ~0x08)      # Wave cleared: her shots must stop at stone
+        t.run(2)
+        wx = t.read(wall + 0x42, 16) + t.read(0x0200A09A, 16)
+        res["beam_bits"] = t.read(BEAM, 8)
+        res["box"] = [wx - 16, wx + 16]
+        hp, hits, leftmost = t.read(wall + 0x34, 16), [], 9999
+        for k in range(240):
+            t.keys("LEFT+B" if k % 8 < 2 else "LEFT")
+            t.run(1)
+            if not t.read(wall, 32):
+                break
+            now = t.read(wall + 0x34, 16)
+            if now != hp:
+                hits.append(now)
+                hp = now
+            if hp:                                     # only while it is still solid: the break opens the way
+                for i in range(16):
+                    pr = 0x02035800 + 0x960 + i * 0x20
+                    if (t.read(pr, 8) & 1) and t.read(pr + 0x0F, 8) < 10:
+                        leftmost = min(leftmost, t.read(pr + 0x0A, 16) / 4.0 - 64)
+        t.keys("none")
+        p.run(20)
+        res.update({"frames": k + 1, "hp_steps": hits, "gone": t.read(wall, 32) == 0, "leftmost_beam": leftmost,
+                    "counters": {"broken": t.read(CAN + 0x0C, 16), "hits": t.read(CAN + 0x0E, 16)}})
+        t.shot(os.path.join(out, "W-after.png"))
+    finally:
+        t.close()
+    return res
+
+
 def samus_walls(check="samus-walls-mars-demo", base="mars-demo"):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -147,7 +201,8 @@ def samus_walls(check="samus-walls-mars-demo", base="mars-demo"):
 
     n = session(img, out, "N", 1, P, False)
     s = session(img, out, "S", 0, P, mut == "none")
-    res.update({"N": n, "S": s})
+    w = session_wave(img, out, P)
+    res.update({"N": n, "S": s, "W": w})
     want(n.get("gone") and n.get("hp_steps") and len(n["hp_steps"]) == 3 and n.get("cleared"),
          "N: Aria's own Soma took %r to break the wall and cleared %r of the box bitmap (3 hits and some bytes "
          "wanted, the yardstick)", n.get("hp_steps"), (n.get("cleared") or [])[:8])
@@ -174,6 +229,14 @@ def samus_walls(check="samus-walls-mars-demo", base="mars-demo"):
     gaps = [b - a for a, b in zip(s.get("hit_frames") or [], (s.get("hit_frames") or [])[1:])]
     want(gaps and min(gaps) >= 3, "S: her hits on the wall fell on frames %r (gaps %r): one shot took more than one "
          "of its HP", s.get("hit_frames"), gaps)
+    # the lead's rule of 2026-11-13: without the Wave beam her shots stop at the wall, and those collisions still
+    # take its HP (with Wave, as her demo kit has it, they pass through and the S session above is that case)
+    want(w.get("gone") and w.get("hp_steps") == n.get("hp_steps"), "W: with Wave cleared her shots took the wall's "
+         "HP %r and gone is %r (Soma's steps %r wanted: a stopped shot must still count)", w.get("hp_steps"),
+         w.get("gone"), n.get("hp_steps"))
+    want(w.get("leftmost_beam") is not None and w.get("box") and w["leftmost_beam"] >= w["box"][0] - 8,
+         "W: with Wave cleared a beam of hers reached room x %r, past the wall's box %r (her shots must stop at it)",
+         w.get("leftmost_beam"), w.get("box"))
     cnt = s.get("counters") or {}
     want(cnt.get("broken") == 1 and cnt.get("hits") == len(n.get("hp_steps") or []) + 1 and cnt.get("weapon"),
          "S: the unit counted %r (one wall, %r hits, a weapon wanted)", cnt, len(n.get("hp_steps") or []) + 1)

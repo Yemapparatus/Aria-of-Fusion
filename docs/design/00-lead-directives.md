@@ -588,6 +588,16 @@ What this fixes:
 - Overnight: the reported Samus-in-the-castle faults, one at a time, in small runs, each committed with its own check;
   the lead tests the lot in the morning.
 
+**Addendum (2026-11-13), the lead on the images of 56ec8b7:**
+
+> From what I can tell, the beam behavior regarding walls seems to be correct now. Wave beam passes through, but
+> contacts the wall when disabled, what do you see that remains to be fixed there?
+
+What this fixes: the stopping half of the rule is settled, and the session's own claim that it was unfinished was a
+bad measurement (`m5-samus-walls.md` 5). The half that was really missing, a stopped shot still taking the wall's HP,
+was built on being asked: with Wave cleared her shots stop at the wall and break it in the same four hits as Soma's
+swings.
+
 ## Where the canister is, and what the castle's larger breakables are (2026-11-13)
 
 Asked which room they had seen a soul canister in, the lead answered:

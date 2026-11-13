@@ -64,8 +64,8 @@ Mutation `SAMUS_WALLS_MUTATE=none` (the test switch above): 4 judgments fail (he
   each wall's own hitbox entry, so they should follow (INFERRED, not run).
 - Ceilings and floors that break (the same object with a wide, short entry) are not tried, nor a wall broken while
   she is in the morph ball or under water.
-- Whether her shots should be stopped by a wall before it breaks is untouched (section 5): her beam passes through it
-  as Soma's thrown souls do, taking one HP as it goes (section 7).
+- Whether her shots are stopped by a wall before it breaks: section 5 (they are, unless the Wave beam is equipped,
+  and either way the shot takes one of its HP).
 - Soul canisters (the lead's third report, "Samus still can't break canisters") are a different entity and were not
   this piece; section 6 does them. Looked for, 2026-11-13: Aria's **candles are entity type 3**, and both subtypes in the castle corridor
   (0, 44 of them; 1, three) run the **same** update, cvaos 0x08045EE0, which `candles.c` already breaks (VERIFIED:
@@ -75,11 +75,13 @@ Mutation `SAMUS_WALLS_MUTATE=none` (the test switch above): 4 judgments fail (he
   14, 15, 18, 28, 29, 31 and 32 (their update routines are in the list at 0x084F0ED8). **Answered** on 2026-11-13 by
   the lead, and built: the canister is a pickup and the larger candles are objects 14 and 15 (section 6).
 
-## 5. Her shots and Aria's terrain (2026-11-13, partly done)
+## 5. Her shots and Aria's terrain: Wave through, the rest stop, the hit still counting (2026-11-13)
 
 The lead, on being told her shots fly through the castle's walls: "Samus's full kit includes Wave beam which is
 supposed to pass through walls however if wave beam is not equipped, shots should collide with walls and stop. I think
-these collisions should still contribute to breaking walls though." (`00-lead-directives.md`.)
+these collisions should still contribute to breaking walls though." (`00-lead-directives.md`.) Then, having played the
+images of 56ec8b7: "From what I can tell, the beam behavior regarding walls seems to be correct now. Wave beam passes
+through, but contacts the wall when disabled".
 
 **What was wrong.** Her body's collision reaches Aria's cells through two gated routines (`ClipdataProcessForSamus`
 0x08068B1C and `SamusCheckCollisionAtPosition` 0x0800A4E0), but her **projectiles** ask a third one,
@@ -88,23 +90,42 @@ and `ProjectileCheckHittingSolid`), which was not gated: inside her swap it read
 image leaves empty, so every shot of hers saw air everywhere. VERIFIED: a beam fired left in 00-35 left the room
 through its wall (room x -62).
 
-**Done.** A third gate, `samus-fusion-clipproc` (`hook.s sm_clipproc_gate`), answers `ClipdataProcess` from the same
-bridge inside her swap, with the same argument order. Measured in 00-35 with a temporary counter in the bridge: while
-she fires, the calls into it go from 240 to 666 in 60 frames and 188 of them answer solid, the last at her gun height
-at the wall's own edge. So her shots now ask Aria about terrain, where before they asked nobody.
+**The gate was the whole fix** (`samus-fusion-clipproc`, `hook.s sm_clipproc_gate`): it answers `ClipdataProcess`
+from the same bridge inside her swap, with the same argument order. The lead's play says so, and the measurement
+agrees once it is made properly (`tools/spikes/samus-walls/wave.py`, in 00-35 with the wall's HP poked high so it
+cannot break, each shot's own life recorded by its slot):
 
-**Not done, and this is where to pick it up.** Her shots still fly on: with her demo kit (beamStatus 0x1F, so a
-**Plasma** shot, type 3) and with Wave cleared (type 2, Wide) alike, the left-most point a live shot reaches is past
-the room's left edge, through stone the bridge answers solid for. So Fusion's beam handler is not acting on the solid
-answer it now gets. What is already ruled out: the projectile status carries
-`PROJ_STATUS_CAN_AFFECT_ENVIRONMENT` (measured 0x3B, 0x79, 0x7B); the gate is applied and is entered (the counts
-above); the bridge answers solid at the wall; the beam handlers do set `CAA_BEAM` and call the vertical check (mf
-`ProjectileWideBeamHandler` and its neighbours). The next step is to log one shot's own queries frame by frame (its
-x, its y and the answer) and compare them with the room's cells at its gun height: the suspicion is that the answers
-the shot itself gets are air and the solid ones belong to another of her projectiles.
+| | where her beams ended (room x; the wall's box is 0 to 32, she fires left from x 60) |
+|---|---|
+| Wave equipped (her demo kit, beamStatus 0x1F) | -53 to -63, out of the room: they pass through, as Fusion's Wave beam does |
+| Wave cleared (0x17) | 20 to 24, the wall's own face: they stop |
 
-Until a shot can stop, the second half of the lead's rule (a stopped shot still takes the wall's HP) is not built
-either; the wall's HP today comes from a shot that passes through its box, which is what the check above measures.
+**The claim of 2026-11-13 that they did not stop was wrong, and the mistake is worth keeping.** That measurement
+reported the left-most point *any* live projectile reached over a phase, and the Wave phase ran first: the shots it
+saw past the wall were Wave shots still in flight when the phase changed. A per-shot record (each slot's run with one
+type, where it appeared and where it was last seen) shows the two cases apart at once. One number over a whole phase
+hid a difference that per-shot numbers make obvious.
+
+**What was really missing: the second half of the rule.** A shot that stops at a wall dies in the frame it arrives,
+and the breakable pass runs once a frame, after Fusion's projectile update: measured, her shots were inside 00-35's
+wall's box on **4 frames of 60** while she fired at it, and the wall lost 2 HP in 120 frames and never broke
+(2026-11-13, with Wave cleared). So the collisions were not contributing to breaking the wall.
+
+A wall now counts its sources instead of asking "what reaches me this frame": `sources_reaching` returns a bit for
+each of her 16 projectile slots, the power bomb's blast and her body, with **10 px of margin** on a shot's point
+(`WALL_MARGIN`: one frame of her beam's flight, measured at about 6 px), and the wall takes one HP for the sources
+that are new since the last frame, at most one hit a frame. A source keeps its bit while it keeps reaching the wall
+and loses it when it stops, so a slot reused by the next shot counts again. Measured with Wave cleared: her shots
+stop at the wall (no beam of hers reaches past room x 26 while it is solid) **and** break it in the same four hits as
+Soma's swings.
+
+**The check.** `samus-walls-mars-demo` has a third session W: the same room with `gEquipment.beamStatus` bit 3
+cleared, judging that the wall takes the same HP steps as Soma's and that no beam of hers passes its box while it is
+solid. Mutations: `none` fails 6 judgments, `burst` (a hit a frame) fails the spacing.
+
+**Still not covered.** Only a breakable wall was measured; whether her shots stop at every kind of Aria terrain
+(slopes, thin floors, the one-way platforms) is not measured, and neither is what a stopped **missile** or charged
+shot does. Nothing was done about her shots in the station's terrain, which is Fusion's own.
 
 ## 6. The castle's other breakables: soul canisters, wall torches, large candles (2026-11-13)
 

@@ -174,10 +174,16 @@ cancelled the enemy's defence out exactly; it now hands over her weapon's own at
 defence off (`m5-samus-castle.md` 6). Measured: attack 51 takes 50 from a defence of 1 and 1 from a defence of 100.
 Check `samus-damage-mars-demo`, mutations `one` and `nodef`. VERIFIED.
 
-**Partly done 2026-11-13: her shots pass through the castle's walls.** Her projectiles ask a third clipdata routine
-(`ClipdataProcess`, 0x08068BC0) that was not gated, so they saw air everywhere; it is gated now and they do ask Aria
-(measured), but they still do not stop, and the lead's rule (Wave through, the rest stop, the hit still counting) is
-therefore unfinished: `m5-samus-walls.md` section 5 says what is ruled out and where to pick it up.
+**Repaired 2026-11-13: her shots pass through the castle's walls** (the lead's rule: Wave through, the rest stop,
+the hit still counting). Her projectiles ask a third clipdata routine (`ClipdataProcess`, 0x08068BC0) that was not
+gated, so they saw air everywhere; gating it was the whole fix for the stopping, which the lead confirmed in play
+("Wave beam passes through, but contacts the wall when disabled") and a per-shot measurement then showed (with Wave
+her beams leave the room, without it they end at the wall's face). The claim the same day that they still did not
+stop was a bad measurement: one number over a whole phase, which caught Wave shots still in flight from the phase
+before. What was really missing was the second half of the rule, since a stopped shot dies in the frame it arrives
+and the pass looks once a frame: a wall now counts its sources with a margin of one frame's flight, so a stopped shot
+takes its HP too (four hits with Wave cleared, as Soma's swings). `m5-samus-walls.md` section 5; check
+`samus-walls-mars-demo` session W.
 
 **Repaired 2026-11-13: soul canisters, wall torches and the Top Floor's large candles** (the lead's third report,
 "Samus still can't break canisters" and "couldn't break some larger candle types in Top Floor", and their fourth,

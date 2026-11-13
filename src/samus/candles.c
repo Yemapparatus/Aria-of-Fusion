@@ -64,6 +64,7 @@ typedef int s32;
 #define B32(o)         (*(volatile u32 *)(BRK + (o)))
 #define SRC_BLAST      16u
 #define SRC_BODY       17u
+#define WALL_MARGIN    10              /* px a wall gives a shot's point: one frame's flight (her beam is 6 px) */
 #define VIS            0x0203F400u
 #define VIS8(o)        (*(volatile u8 *)(VIS + 0x1C0 + (o)))
 #define PLAYER         ((u8 *)0x020004E4u)
@@ -196,6 +197,58 @@ static u32 live_shots(void)
             m |= 1u << i;
     }
     return m;
+}
+
+/* Everything of hers that reaches the box, one bit each by its source (her 16 projectile slots, SRC_BLAST,
+ * SRC_BODY), with `margin` px added to each shot's point. A wall takes its HP by this (sm_breakables below): a shot
+ * of hers that **stops** at a wall dies there in the frame it arrives (measured 2026-11-13: her shots were inside
+ * 00-35's wall's box on 4 frames of 60 while she fired, though every shot reached it), so a wall gives its sources
+ * the margin of one frame's flight and counts each of them once while it keeps reaching. */
+static u32 sources_reaching(s32 cx0, s32 cy0, s32 cx1, s32 cy1, u32 contact, u32 pose, s32 margin)
+{
+    u32 i, m = 0;
+    for (i = 0; i < 16; i++) {
+        volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
+        u32 t = pr[0x0F];
+        s32 px, py, r = margin;
+        if (!(pr[0] & 1) || t == 17)
+            continue;
+        if (t == 16) {
+            if (pr[0x12] != 3 || !(pr[0] & 0x10))
+                continue;                              /* a bomb: on the frame it goes off */
+            r = 16;
+        } else if (t == 15)
+            r = 16;
+        px = *(volatile u16 *)(pr + 0x0A) / 4 - X_OFF;
+        py = *(volatile u16 *)(pr + 0x08) / 4;
+        if (reaches(cx0, cy0, cx1, cy1, px - r, py - r, px + r, py + r))
+            m |= 1u << i;
+    }
+    if (F8(WPN) && F8(WPN) <= 3) {
+        s32 hx = (s32)F8(WPN + 1) * 19 / 10, hy = (s32)F8(WPN + 1) * 19 / 20;
+        s32 bx = *(volatile s16 *)(WPN + 4), by = *(volatile s16 *)(WPN + 6);
+        if (reaches(cx0, cy0, cx1, cy1, bx - hx, by - hy, bx + hx, by + hy))
+            m |= 1u << SRC_BLAST;
+    }
+    if (contact) {
+        s32 sx = F16(SB(gSamusData + 0x16)) / 4 - X_OFF, sy = F16(SB(gSamusData + 0x18)) / 4;
+        if (reaches(cx0, cy0, cx1, cy1, sx - 12, sy - 40, sx + 12, sy))
+            m |= 1u << SRC_BODY;
+    }
+    (void)pose;
+    return m;
+}
+
+/* The weapon code of one source, for the record (the projectile type, 0x200 the blast, 0x100 | pose for contact). */
+static u32 source_weapon(u32 src, u32 pose)
+{
+    u32 t;
+    if (src == SRC_BLAST)
+        return 0x200;
+    if (src == SRC_BODY)
+        return 0x100 | pose;
+    t = ((volatile u8 *)(SAMUS_BUF + 0x960 + src * 0x20))[0x0F];
+    return t ? t : 0x80;
 }
 
 /* What of hers reaches the box (room px): her shots and effects by their point (a bomb only on the frame it goes off,
@@ -407,23 +460,25 @@ void sm_breakables(void)
                     big_candle_break(ent, e, by);
             }
         } else if (fn == sm_aria_wall_update) {
+            u32 now, fresh;
             if (walls_off || ent[0x0A] != 0 || (ent[0x59] & 8))
                 continue;                              /* a wall, not already broken (HP 0 is its last hit) */
             entity_box(ent, &cx0, &cy0, &cx1, &cy1, -16, -32, 16, 0);
-            by = her_reach(cx0, cy0, cx1, cy1, contact, pose, &src);
-            if (by) {
-                u32 counted;
-                if (B8(4) != (u8)e) {
-                    B8(4) = (u8)e;
-                    B32(0) = 0;
-                }
-                counted = (B32(0) >> src) & 1;
+            now = sources_reaching(cx0, cy0, cx1, cy1, contact, pose, WALL_MARGIN);
+            if (B8(4) != (u8)e) {                      /* another wall: its own record (a room holds one) */
+                B8(4) = (u8)e;
+                B32(0) = 0;
+            }
+            fresh = now & ~B32(0);                     /* a source counts once while it keeps reaching the wall */
 #ifdef SM_MUT_WALL_EVERY_FRAME  /* the samus-walls check's second breakage: a hit a frame, as before 2026-11-13 */
-                counted = 0;
+            fresh = now;
 #endif
-                B32(0) |= 1u << src;
-                if (!counted)
-                    wall_hit(ent, by);
+            B32(0) = now;
+            if (fresh) {                               /* one hit a frame, as one swing of Soma's is one hit */
+                for (src = 0; src <= SRC_BODY; src++)
+                    if (fresh & (1u << src))
+                        break;
+                wall_hit(ent, source_weapon(src, pose));
             }
         }
     }
