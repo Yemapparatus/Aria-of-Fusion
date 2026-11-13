@@ -132,6 +132,23 @@ def wait_hud(t, want, maxf=900):
     return h
 
 
+# life.c: one tile per letter, 0x6E-0x73 then 0x7A-0x85 for the letters of KIT_LETTERS
+KIT_LETTERS = "CHGWIDPLAVESUMFRJ-"
+KIT_TILE_LETTER = {(0x6E + i if i < 6 else 0x7A + i - 6): c for i, c in enumerate(KIT_LETTERS)}
+# the same twelve abilities the unit draws, in its own order: (row, word 0 beams / 1 weapons / 2 suit, bit, code)
+KIT_ITEMS = [(0, 0, 0, "CHG"), (0, 0, 1, "WID"), (0, 0, 2, "PLA"), (0, 0, 3, "WAV"),
+             (1, 0, 4, "ICE"), (1, 1, 1, "SUP"), (1, 1, 2, "IMS"), (1, 1, 3, "DIF"),
+             (2, 2, 4, "VAR"), (2, 2, 5, "GRA"), (3, 2, 2, "SPJ"), (3, 2, 3, "SCR")]
+
+
+def kit_wanted(words):
+    """What the kit rows must read for her own equipment words (life.c kit_items)."""
+    rows = [[] for _ in range(4)]
+    for row, word, bit, code in KIT_ITEMS:
+        rows[row].append(code if (words[word] >> bit) & 1 else "---")
+    return [" ".join(r) for r in rows]
+
+
 def pause_page(t):
     """The START menu's status page as VRAM has it: the figures of rows 2-4 (BG0 digit cells 0x3300 + d), the
     portrait's cells (BG1 rows 1-7, columns 1-6) and the name plate's four tiles."""
@@ -149,9 +166,16 @@ def pause_page(t):
                 s += str(v - 0x3300)
         return s
     cells = [struct.unpack_from("<H", m1, (r * 32 + c) * 2)[0] for r in range(1, 8) for c in range(1, 7)]
+    kit = []                                       # her kit over Soma's four stat rows (life.c kit_items)
+    for r in range(5, 9):
+        line = ""
+        for c in range(9, 24):
+            v = struct.unpack_from("<H", m1, (r * 32 + c) * 2)[0] & 0x3FF
+            line += KIT_TILE_LETTER.get(v, " ")
+        kit.append(line.rstrip())
     return {"dispcnt": "0x%04X" % t.read(0x04000000, 16), "hp": [num(2, 10, 14), num(2, 16, 19)],
             "mp": [num(3, 10, 14), num(3, 16, 19)], "pb": [num(4, 10, 14), num(4, 16, 19)],
-            "portrait": cells, "name": hashlib.sha1(t.mem(chr1 + 0x57 * 32, 128)).hexdigest(),
+            "portrait": cells, "kit": kit, "stat_digits": [num(r, 12, 24) for r in range(5, 9)], "name": hashlib.sha1(t.mem(chr1 + 0x57 * 32, 128)).hexdigest(),
             "plate": [struct.unpack_from("<H", m1, (8 * 32 + c) * 2)[0] for c in range(1, 7)]}
 
 
@@ -426,9 +450,15 @@ def samus_life(base=None):
              h["rows"])
         # B: the pause screen
         blk0 = block(t)
+        # a mix of her own equipment words, so the kit rows show letters and dashes side by side (restored below)
+        eq = SB + (F_EQ - 0x03000000)
+        kept = [t.read(eq + 0x0A + i, 8) for i in range(3)]
+        for i, v in enumerate((0x0B, 0x0A, 0x24)):
+            t.write(eq + 0x0A + i, 8, v)
+        t.run(2)
         t.press("START", 4, 60)
         pg = pause_page(t)
-        f["B"] = {k: pg[k] for k in ("dispcnt", "hp", "mp", "pb", "name", "plate")}
+        f["B"] = {k: pg[k] for k in ("dispcnt", "hp", "mp", "pb", "name", "plate", "kit", "stat_digits")}
         f["B"]["portrait_cells"] = sorted({"0x%04X" % c for c in pg["portrait"]})
         t.shot(os.path.join(out, "B-pause.png"))
         want(pg["hp"] == ["57", "99"] and pg["mp"] == ["7", "10"] and pg["pb"] == ["3", "10"],
@@ -437,6 +467,18 @@ def samus_life(base=None):
              "B: Soma's portrait cells are on her pause screen: %r", f["B"]["portrait_cells"][:6])
         want(pg["name"] != (soma.get("page") or {}).get("name") and pg["plate"] == (soma.get("page") or {}).get(
             "plate"), "B: the name plate still holds Soma's name tiles")
+        # her kit in place of Soma's STR, CON, INT, LCK, ATT and DEF (2026-11-13): the twelve codes, the letters for
+        # what her own words say is on, dashes for the rest, and no figure of his left in those rows
+        words = [t.read(SB + (F_EQ - 0x03000000) + 0x0A + i, 8) for i in range(3)]
+        f["B"]["words"] = ["0x%02X" % w for w in words]
+        want(pg["kit"] == kit_wanted(words), "B: the kit rows of her pause screen read %r, her own words "
+             "%r want %r", pg["kit"], f["B"]["words"], kit_wanted(words))
+        want(not any(pg["stat_digits"]), "B: Soma's own figures are still in those rows: %r", pg["stat_digits"])
+        want(pg["kit"][0] == "CHG WID --- WAV", "B: the beams her words name are not the ones shown: %r", pg["kit"])
+        for i, v in enumerate(kept):
+            t.write(eq + 0x0A + i, 8, v)
+        want((soma.get("page") or {}).get("kit") == ["", "", "", ""],
+             "N: Aria's own Soma has kit rows on his page: %r", (soma.get("page") or {}).get("kit"))
         closed = close_menu(t)
         t.keys("LEFT")                              # away from door 1
         t.run(30)

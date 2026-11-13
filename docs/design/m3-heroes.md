@@ -199,6 +199,22 @@ three cracks fell inside four frames; a hit is now counted once per shot, per bl
 makes Aria's own debris (`m5-samus-walls.md` 7). Measured: her hits land on frames 13, 18 and 24 where they used to
 land on 13, 14 and 15. Check `samus-walls-mars-demo`, mutations `none` and `burst`. VERIFIED.
 
+**Repaired 2026-11-13: "Soma's level and stats under her name" and a first "access to Samus's pause menu from
+castle"** (the lead's second report, piece 5 of their order; they asked for the pause menu next on 2026-11-13). The
+status page's four stat rows and the ATT and DEF beside them are Soma's and say nothing about her; while she plays
+they now hold twelve of her own abilities, three letters each, from Fusion's own equipment words, with dashes for
+what is switched off (`m4-samus-life.md` 5). Her level and EXP stay Aria's: one level is the party's (decision H2).
+Check `samus-life-mars-demo` B (it pokes a mix of her words and reads the rows off the page), mutation `no-menu`.
+VERIFIED.
+
+**Found, not repaired (2026-11-13): "No functioning suspend feature".** Aria's own suspend is the SLEEP entry of the
+pause menu, and this image refuses it on purpose: the slot it writes is the save layer's live copy, and it returns to
+the title (`src/aria/patches.json` "sleep-refused", `m1-aria-track.md` 11.1). Measured against plain vanilla Aria the
+same day (`tools/spikes/samus-menu/sleep_vanilla.py`): vanilla refuses it too in the first room, but with its own
+message, "Cannot save until you have saved once in a save room", where ours says "It is not possible to pause at this
+time" for either hero. Giving it back means deciding what a suspend is in the adventure (a checkpoint anywhere, or a
+one-shot resume the kernel consumes as vanilla's is): a question for the lead.
+
 **The lead's third and fourth play reports (2026-11-13)**, on the images of 50e5532 and of ca15d8a, in
 `00-lead-directives.md` (its two newest sections). Still open from them: Graham can be hurt by her only as his fight
 starts; whether the Top Floor's "very large triple candle" is one of the object 14s now broken

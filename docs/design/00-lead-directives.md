@@ -625,6 +625,24 @@ What this fixes (`docs/design/m5-samus-walls.md` sections 6 and 7):
   her shots were taking all four of its HP within a few frames of the first shot, so neither was heard or seen: a hit
   is now counted once per shot (as one swing of Soma's is one hit) and each hit makes Aria's own debris.
 
+## The pause menu first (2026-11-13)
+
+Told what was left for Samus in the castle (her shots and walls, Graham's hitbox, the railing of 00-04, the pause
+menu and the suspend, the diffusion missile, the Reservoir boat, her kit's gaps), the lead answered:
+
+> Pause menu first, then proceed with the rest of your list
+
+What this fixes: piece 5 of the order of 2026-11-12 is taken up now, the castle side first. Built the same day: her
+own kit on the status page in place of Soma's STR, CON, INT, LCK, ATT and DEF (`m4-samus-life.md` 5). Still open
+there: her portrait (the panel is blank), the suspend (below) and Soma's own menu on the station.
+
+**The suspend, measured (2026-11-13).** Aria's suspend is the **SLEEP** entry of its pause menu, and this image
+refuses it on purpose, because the slot it writes is the save layer's live copy and it returns to the title. Vanilla
+Aria refuses it too until the player has saved in a save room, with its own message. Giving it back needs a decision
+from the lead: either SLEEP writes the kernel's checkpoint wherever she stands (a save-anywhere, which changes the
+game's save rule), or it writes a one-shot state the kernel's Continue consumes, as vanilla's suspend is consumed on
+load (faithful, and more work: the kernel would hold a suspend state beside the checkpoint).
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

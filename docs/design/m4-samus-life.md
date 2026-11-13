@@ -180,14 +180,38 @@ Aria has drawn it, and only when it sees the name plate's cells (BG1 row 8, tile
   and the slash are the page's own).
 Nothing of Aria's code or data changes and nothing is kept: the menu loads its graphics again when it opens.
 
-What the page shows now, exactly (screenshot `build/samus-life/menu/12-menu-4-x3.png`, looked at): top left an empty
+**Her kit in place of Soma's stats (2026-11-13; the lead's second report: "Soma's level and stats under her name"
+and "No ability to access Samus's pause menu from castle").** The four rows that held his STR, CON, INT and LCK, and
+the ATT and DEF beside the first two, say nothing about her, so while she plays they hold twelve of her own
+abilities, three letters each, read from Fusion's own words in her swap buffer (`gEquipment.beamStatus` +0x0A,
+`weaponsStatus` +0x0B, `suitMiscStatus` +0x0C; `mf include/constants/samus.h` for the bits): the letters when a bit
+is set, dashes when it is not.
+
+```
+CHG WID PLA WAV      charge, wide, plasma, wave
+ICE SUP IMS DIF      ice beam, super, ice and diffusion missiles
+VAR GRA              the Varia and Gravity suits
+SPJ SCR              Space Jump, Screw Attack
+```
+
+The figures those rows held (his) are blanked. One tile holds one letter and is placed in many cells, so the whole
+alphabet costs eighteen tiles: the portrait's own, which no cell of the page refers to once it is blanked
+(0x6E-0x73 and 0x7A-0x85, measured by `tools/spikes/samus-menu/pagedump.py`). They are written on every frame of the
+page, as the PB label is, because Aria loads the portrait again whenever the page opens; **as words, not bytes** (the
+GBA drops an 8-bit write to VRAM: the first version of this drew letters that came out as stripes).
+Not shown: her bombs, Morph Ball, Hi-Jump and Speed Booster (there is no room: the right of the last two rows is
+Aria's divider and its STATUS row). Her level, EXP and the clock stay Aria's, because one level is the party's
+(decision H2). No toggling: Fusion's own menu on the station is where her kit is switched (the lead's own route).
+
+What the page shows now, exactly (screenshot `build/samus-menu/P-page.png`, looked at): top left an empty
 dark panel where the portrait was, under it SAMUS and "Lv.01"; in the box HP 57/ 99 with its bar, MP 7/ 10 with its
-bar, PB 3/ 10, then STR 10, CON 12, INT 11, LCK 9, ATT 15, DEF 11, STATUS/GOOD, TIME, RATE, GOLD; below, the menu list
-(SOULSET, EQUIP, ITEM USE, ABILITY, SLEEP, CONFIG, ENEMY) and EXP 0 / NEXT 84. The level, stats, ATT, DEF and EXP are
+bar, PB 3/ 10, then her four kit rows, STATUS/GOOD, TIME, RATE, GOLD; below, the menu list
+(SOULSET, EQUIP, ITEM USE, ABILITY, SLEEP, CONFIG, ENEMY) and EXP 0 / NEXT 84. The level and EXP are
 Soma's; the labels HP and MP are Aria's art and still say HP and MP. Before: `build/samus-life/baseline/pause.png`.
 
 Opening and closing leaves her energy, missiles, power bombs, Soma's own four values and the rest of his block as
-they were. VERIFIED (`samus-life` B). The other pages (EQUIP, ITEM USE, SOULSET, ABILITY, ENEMY) were **not opened**:
+they were, and the kit rows read what her own words say (the check pokes beams 0x0B, weapons 0x0A, suit 0x24 and
+reads "CHG WID --- WAV", "--- SUP --- DIF", "--- GRA", "SPJ ---" off the page). VERIFIED (`samus-life` B). The other pages (EQUIP, ITEM USE, SOULSET, ABILITY, ENEMY) were **not opened**:
 they are untouched code and act on Soma's things. A potion used from ITEM USE adds to the HP word and caps it at the
 max word (cvaos `sub_08021FEC`, read), which are hers, so it heals her: INFERRED; the check uses the same change of
 the word as a stand-in, not the menu.

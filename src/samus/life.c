@@ -541,10 +541,24 @@ void sm_life_hud(void)
 #define L_MENU_PANEL   0x0E              /* u8 colour index of the panel */
 #define L_MENU_TILES   0xA0              /* 6 tiles: "SAMUS" (4), "PB" (2) */
 
-static const u8 life_font[6][7] = {      /* 5x7, bit 4 = the left pixel: S A M U P B */
-    {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}, {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11},
-    {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}, {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E},
-    {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}, {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E},
+/* Our own 5x7 letters, bit 4 = the left pixel: A to Z, then the dash the kit rows use for what is switched off
+ * (2026-11-13: the six letters of "SAMUS" and "PB" grew into the alphabet for her kit). */
+#define GL(c)          ((u32)((c) == '-' ? 26 : (c) - 'A'))
+static const u8 life_font[27][7] = {
+    {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}, {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E},
+    {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E}, {0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C},
+    {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}, {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10},
+    {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}, {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11},
+    {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E}, {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C},
+    {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}, {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F},
+    {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}, {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11},
+    {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}, {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10},
+    {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D}, {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11},
+    {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}, {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04},
+    {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}, {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04},
+    {0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11}, {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11},
+    {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04}, {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F},
+    {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00},
 };
 
 /* One letter into a strip of 4bpp tiles (tile t, pixel x across the strip, rows 1-7). */
@@ -558,6 +572,66 @@ static void life_glyph(volatile u8 *strip, u32 x, u32 g, u32 fg)
                 volatile u8 *b = strip + (px >> 3) * 32 + (r + 1) * 4 + ((px & 7) >> 1);
                 *b = (px & 1) ? (u8)((*b & 0x0F) | (fg << 4)) : (u8)((*b & 0xF0) | fg);
             }
+}
+
+/* Her kit on the status page (2026-11-13; the lead's second report: "Soma's level and stats under her name" and
+ * "No ability to access Samus's pause menu from castle"). The four rows holding Soma's STR, CON, INT and LCK, and
+ * the ATT and DEF beside the first two, are his and say nothing about her; while she plays they hold twelve of her
+ * own abilities instead, three letters each, in Fusion's own words (gEquipment.beamStatus +0x0A, weaponsStatus
+ * +0x0B, suitMiscStatus +0x0C, mf include/constants/samus.h): the letters when the bit is set, dashes when it is
+ * not. One tile per letter, placed many times, in tiles of the page's own that no cell of it refers to once the
+ * labels are gone (measured, tools/spikes/samus-menu/pagedump.py: 0x6E-0x73 and 0x7A-0x85); the menu loads its
+ * graphics again every time it opens, so nothing is left behind. Her level, EXP and the clock stay Aria's: one
+ * level is the party's (decision H2). */
+#define KIT_ROW        5                 /* BG1 rows 5-8: STR, CON, INT, LCK (and ATT, DEF at the right of 5 and 6) */
+#define KIT_LEFT       9                 /* the stat labels' own cells; the right column is cells 17-23 */
+#define KIT_RIGHT      17
+#define KIT_LETTERS    "CHGWIDPLAVESUMFRJ-"
+#define KIT_TILES_A    0x6E              /* six tiles, then twelve at KIT_TILES_B */
+#define KIT_TILES_B    0x7A
+
+static const struct {
+    u8 row, col, word, bit;
+    char code[3];
+} kit_items[12] = {
+    {0, KIT_LEFT,  0, 0, {'C', 'H', 'G'}}, {0, KIT_LEFT + 4,  0, 1, {'W', 'I', 'D'}},
+    {0, KIT_RIGHT, 0, 2, {'P', 'L', 'A'}}, {0, KIT_RIGHT + 4, 0, 3, {'W', 'A', 'V'}},
+    {1, KIT_LEFT,  0, 4, {'I', 'C', 'E'}}, {1, KIT_LEFT + 4,  1, 1, {'S', 'U', 'P'}},
+    {1, KIT_RIGHT, 1, 2, {'I', 'M', 'S'}}, {1, KIT_RIGHT + 4, 1, 3, {'D', 'I', 'F'}},
+    {2, KIT_LEFT,  2, 4, {'V', 'A', 'R'}}, {2, KIT_LEFT + 4,  2, 5, {'G', 'R', 'A'}},
+    {3, KIT_LEFT,  2, 2, {'S', 'P', 'J'}}, {3, KIT_LEFT + 4,  2, 3, {'S', 'C', 'R'}},
+};
+
+static u32 kit_tile(char c)
+{
+    u32 i;
+    for (i = 0; KIT_LETTERS[i]; i++)
+        if (KIT_LETTERS[i] == c)
+            return i < 6 ? KIT_TILES_A + i : KIT_TILES_B + i - 6;
+    return KIT_TILES_A;
+}
+
+/* The eighteen letter tiles, in the box's own background colour, written straight into VRAM: each row of eight
+ * 4-bit pixels is composed in a register and stored as one word, because VRAM takes no 8-bit write (the name plate's
+ * tiles above are built in EWRAM and sent by DMA for the same reason). They are the portrait's own tiles, which
+ * Aria loads again whenever the page opens, so they are written on every frame of the page, as the PB label is. */
+static void kit_tiles(volatile u32 *chr, u32 fg, u32 panel)
+{
+    u32 i;
+    for (i = 0; KIT_LETTERS[i]; i++) {
+        volatile u32 *t = chr + kit_tile(KIT_LETTERS[i]) * 8;
+        u32 g = GL(KIT_LETTERS[i]), r;
+        for (r = 0; r < 8; r++) {
+            u32 row = 0, px;
+            for (px = 0; px < 8; px++) {
+                u32 v = panel;
+                if (r >= 1 && px >= 1 && px <= 5 && (life_font[g][r - 1] & (0x10u >> (px - 1))))
+                    v = fg;
+                row |= v << (px * 4);
+            }
+            t[r] = row;
+        }
+    }
 }
 
 static void life_menu_number(volatile u16 *row, u32 col, u32 v)
@@ -615,13 +689,13 @@ void sm_life_menu(void)
             buf[i] = (u8)(bg | bg << 4);
         for (i = 4 * 32; i < 6 * 32; i++)
             buf[i] = (u8)(LIFE8(L_MENU_PANEL) | LIFE8(L_MENU_PANEL) << 4);
-        life_glyph(buf, 1, 0, fg);                     /* S A M U S */
-        life_glyph(buf, 7, 1, fg);
-        life_glyph(buf, 13, 2, fg);
-        life_glyph(buf, 19, 3, fg);
-        life_glyph(buf, 25, 0, fg);
-        life_glyph(buf + 4 * 32, 3, 4, fg);            /* P B */
-        life_glyph(buf + 4 * 32, 9, 5, fg);
+        life_glyph(buf, 1, GL('S'), fg);               /* S A M U S */
+        life_glyph(buf, 7, GL('A'), fg);
+        life_glyph(buf, 13, GL('M'), fg);
+        life_glyph(buf, 19, GL('U'), fg);
+        life_glyph(buf, 25, GL('S'), fg);
+        life_glyph(buf + 4 * 32, 3, GL('P'), fg);      /* P B */
+        life_glyph(buf + 4 * 32, 9, GL('B'), fg);
         LIFE8(L_MENU) = 1;
     }
     /* The name: the plate's cells keep their tiles (0x5A 0x59 0x58 0x57 left to right), the tiles are redrawn. */
@@ -630,6 +704,27 @@ void sm_life_menu(void)
     for (r = 1; r <= 7; r++)
         for (c = 1; c <= 6; c++)
             bg1[r * 32 + c] = MENU_PANEL;
+    /* Her kit in place of Soma's four stat rows and his ATT and DEF (above): the letters of each ability that is
+     * switched on, dashes for the rest, and the numbers of those rows blanked. */
+    {
+        const u8 w[3] = {HER8(F_EQUIPMENT + 0x0A, 0), HER8(F_EQUIPMENT + 0x0B, 0), HER8(F_EQUIPMENT + 0x0C, 0)};
+        kit_tiles((volatile u32 *)chr, LIFE8(L_MENU_FG), LIFE8(L_MENU_PANEL));
+        for (i = 0; i < 12; i++) {
+            u32 on = (w[kit_items[i].word] >> kit_items[i].bit) & 1;
+            for (c = 0; c < 3; c++)
+                bg1[(KIT_ROW + kit_items[i].row) * 32 + kit_items[i].col + c] =
+                    (u16)(0x1000 + kit_tile(on ? kit_items[i].code[c] : '-'));
+        }
+        for (r = KIT_ROW; r <= KIT_ROW + 3; r++)        /* the figures those rows held are Soma's */
+            for (c = 12; c <= 24; c++)
+                bg0[r * 32 + c] = MENU_BLANK;
+        for (c = KIT_LEFT; c <= KIT_LEFT + 6; c++)      /* the gaps between the codes */
+            for (r = KIT_ROW; r <= KIT_ROW + 3; r++)
+                if ((c - KIT_LEFT) == 3)
+                    bg1[r * 32 + c] = MENU_PANEL;
+        for (r = KIT_ROW; r <= KIT_ROW + 1; r++)
+            bg1[r * 32 + KIT_RIGHT + 3] = MENU_PANEL;
+    }
     pm = HER8(F_EQUIPMENT + 9, 0);
     if (pm) {
         dma32((u32)buf + 4 * 32, (u32)chr + MENU_PB_TILE * 32, 64);
