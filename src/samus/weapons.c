@@ -331,9 +331,15 @@ static s32 aria_damage(s32 a, u32 d)
  * enemy's own hit handler (+0x80) was called with an attack-type word 0, whose multiplier in Aria's table (0x080E1320)
  * is 0: the handler dealt 1 and Aria's number showed 1. Now the handler deals the whole damage itself and Aria shows it:
  * attack type 3 is Soma's STR word (0x020131EE) x 16 / 16 (cvaos sub_08021530), so that word holds, for the call only,
- * the attack for which Aria's own step gives the damage (aria_damage, above), and is put back. The handler still runs
- * the enemy's reaction and its death. SM_MUT_DAMAGE_ONE (the samus-damage check's breakage): the old way. Returns 1 when
- * the enemy is dead. */
+ * her attack for this hit, and is put back. The handler still runs the enemy's reaction and its death.
+ * m5 (2026-11-13, the lead's third report: "Samus's damage values still have no stat scaling and don't seem to respond
+ * to enemy Def stats"): the attack handed over is now her weapon's Fusion damage scaled by SHOT_S, and Aria's own step
+ * takes the enemy's defence off it, as it does for Soma. Before, the attack was computed backwards so that Aria's step
+ * would land on exactly that scaled damage, which cancelled the enemy's defence out: every enemy took the same.
+ * W16(0x3C) is the attack of the last hit and W8(0x3E) the defence it met.
+ * SM_MUT_DAMAGE_ONE (the samus-damage check's breakage): the hit of before 2026-11-12, which showed 1.
+ * SM_MUT_DAMAGE_NODEF (its second): the attack computed backwards again, so defence cancels out. Returns 1 when the
+ * enemy is dead. */
 static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
 {
     volatile u16 *hit = (volatile u16 *)(0x0203B000u + 0x50);
@@ -351,15 +357,24 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
     }
 #else
     volatile s16 *str = (volatile s16 *)0x020131EEu;
-    s32 x = (s32)fusion_damage * SHOT_S, a;
+    s32 a = (s32)fusion_damage * SHOT_S;
     u32 d = *(volatile u8 *)(ent + 0x3D);
-    if (x < 1)
-        x = 1;
-    a = (x * 256 + (s32)(255 - d)) / (s32)(256 - d) + (s32)(d >> 1);
-    while (a > 1 && aria_damage(a - 1, d) >= x)
-        a--;
-    while (aria_damage(a, d) < x && a < 0x7FFF)
-        a++;
+    if (a < 1)
+        a = 1;
+    if (a > 0x7FFF)
+        a = 0x7FFF;
+#ifdef SM_MUT_DAMAGE_NODEF      /* the samus-damage check's second breakage: the old way, DEF cancelled out */
+    {
+        s32 x = a;
+        a = (x * 256 + (s32)(255 - d)) / (s32)(256 - d) + (s32)(d >> 1);
+        while (a > 1 && aria_damage(a - 1, d) >= x)
+            a--;
+        while (aria_damage(a, d) < x && a < 0x7FFF)
+            a++;
+    }
+#endif
+    W16(0x3C) = (u16)a;                                /* m5: the attack this hit used, and the enemy's DEF */
+    W8(0x3E) = (u8)d;
     VIS32(0x20)++;
     hit[0] = 0; hit[1] = 0; hit[2] = 3; hit[3] = 0;
     if (fn) {

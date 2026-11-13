@@ -74,3 +74,30 @@ it among skeletons (above), and it is how the unit and the checks tell Soma's ow
 `python3 tools/test_emu.py --jobs 3 --out build/m5-tests samus-weapons-mars-demo samus-life-mars-demo
 samus-events-mars-demo`: all three PASS on the repaired tree (2026-11-12). `make test-unit`: run (result in the
 report). Not run: the whole suite, `heroes*`, the native-hero checks, mutations (left to the integrator's run).
+
+## 6. Her damage against Aria's defence (2026-11-13)
+
+The lead's third play report: "Samus's damage values still have no stat scaling and don't seem to respond to enemy Def
+stats." VERIFIED cause and repair; MARS demo image of this tree.
+
+**What was wrong.** Decision H4 says a hit of hers takes Fusion's damage scaled by `SHOT_S` (17). `weapons.c
+hit_enemy` reached that by handing Aria's handler an attack computed **backwards** from the wanted damage: it
+inverted Aria's own step `((attack - defence / 2) * (256 - defence)) >> 8` (cvaos sub_08021530, read) for the enemy's
+defence, so whatever the enemy's defence was, the damage came out the same. The enemy's defence cancelled out exactly,
+which is what the lead saw.
+
+**The repair.** The attack handed over is now her weapon's Fusion damage scaled by `SHOT_S`, and **Aria's own step
+takes the enemy's defence off it**, as it does for Soma. `W16(0x3C)` holds the attack of the last hit and `W8(0x3E)`
+the defence it met.
+
+**Measured** (`samus-damage-mars-demo`, 00-03): her beam hands over an attack of 51; against the zombie's own defence
+of 1 the hit takes 50 HP and Aria draws 50; with that enemy's defence raised to 100 the same weapon takes 1 and Aria
+draws 1. Both are exactly Aria's own step for that attack and defence.
+
+**The check** now does the second hit against the raised defence and compares both with Aria's step, computed in the
+check from the attack and defence the unit recorded. Mutations: `one` (the pre-2026-11-12 hit) fails 5 judgments;
+`nodef` (the attack computed backwards again) fails the defence judgment, taking 51 both times.
+
+**Reading, for the lead to confirm:** "stat scaling" is read as her weapon's own scale, since Samus has no STR of her
+own: a hit's attack is `shot_damage[weapon] * 17` and nothing of hers raises it as a level raises Soma's. If her
+upgrades should raise it (more beams, more missiles), that is a further piece.

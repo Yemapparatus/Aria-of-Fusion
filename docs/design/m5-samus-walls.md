@@ -67,7 +67,12 @@ Mutation `SAMUS_WALLS_MUTATE=none` (the test switch above): 4 judgments fail (he
 - Whether her shots should be stopped by a wall before it breaks is untouched: her beam passes through it as Soma's
   thrown souls do.
 - Soul canisters (the lead's third report, "Samus still can't break canisters") are a different entity and are not
-  this piece.
+  this piece. Looked for, 2026-11-13: Aria's **candles are entity type 3**, and both subtypes in the castle corridor
+  (0, 44 of them; 1, three) run the **same** update, cvaos 0x08045EE0, which `candles.c` already breaks (VERIFIED:
+  00-03 holds one of each, slots 0x1F-0x21, all three on that routine). So neither the canisters nor the "larger
+  candle types in Top Floor" of the lead's third report are candles: they are other objects, and which room the lead
+  saw them in would say which. The castle corridor's own special objects are ids 0, 2, 7, 8 (the breakable wall), 10,
+  14, 15, 18, 28, 29, 31 and 32 (their update routines are in the list at 0x084F0ED8).
 
 ## 5. Her shots and Aria's terrain (2026-11-13, partly done)
 
