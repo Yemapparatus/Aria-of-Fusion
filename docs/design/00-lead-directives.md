@@ -568,6 +568,26 @@ What this fixes: in Aria's water Samus walks, runs and jumps at her land speeds;
 on a line under the surface without the Gravity Suit, and sinks with it). Fusion's `gSamusPhysics.slowed` is not
 switched on in the castle. `docs/design/m5-samus-water.md` section 4 is settled, not open.
 
+## Her shots and walls: Wave through, the rest stop, and the hits still count (2026-11-13)
+
+Told that her shots pass through the castle's walls, the lead answered:
+
+> Samus's full kit includes Wave beam which is supposed to pass through walls however if wave beam is not equipped,
+> shots should collide with walls and stop. I think these collisions should still contribute to breaking walls though.
+
+And, the same night:
+
+> I'm headed to bed, continue working reported issues regarding Samus in the castle, slowly, one at a time, keeping
+> usage low. I'll report in the morning to test everything you've completed, including the breakable walls
+
+What this fixes:
+
+- In the castle her shots must meet Aria's terrain: a shot stops where a wall is, unless the **Wave beam** is
+  equipped, which passes through as it does on the station. A shot that stops on a **breakable** wall must still take
+  its HP, so a kit without Wave can break walls too.
+- Overnight: the reported Samus-in-the-castle faults, one at a time, in small runs, each committed with its own check;
+  the lead tests the lot in the morning.
+
 ## Process (2026-11-10)
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.

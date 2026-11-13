@@ -88,3 +88,4 @@ sm_aria_entity_y               0x080021A8  thumb  aria     # (entity): the y
 sm_aria_map_square             0x08012154  thumb  aria     # (x, y, kind): the map square, or < 0
 sm_aria_map_mark               0x08012048  thumb  aria     # (square): marks it on the map
 sm_aria_wall_flags_ptr         0x084F0B14  data   aria     # -> the block whose +0x344 holds the broken-wall bits
+sm_fusion_clipproc_resume      0x08068BC8  thumb  fusion   # ClipdataProcess after the displaced instructions

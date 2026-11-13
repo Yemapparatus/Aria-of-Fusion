@@ -68,3 +68,34 @@ Mutation `SAMUS_WALLS_MUTATE=none` (the test switch above): 4 judgments fail (he
   thrown souls do.
 - Soul canisters (the lead's third report, "Samus still can't break canisters") are a different entity and are not
   this piece.
+
+## 5. Her shots and Aria's terrain (2026-11-13, partly done)
+
+The lead, on being told her shots fly through the castle's walls: "Samus's full kit includes Wave beam which is
+supposed to pass through walls however if wave beam is not equipped, shots should collide with walls and stop. I think
+these collisions should still contribute to breaking walls though." (`00-lead-directives.md`.)
+
+**What was wrong.** Her body's collision reaches Aria's cells through two gated routines (`ClipdataProcessForSamus`
+0x08068B1C and `SamusCheckCollisionAtPosition` 0x0800A4E0), but her **projectiles** ask a third one,
+`ClipdataProcess` (mf clipdata.c, vanilla **0x08068BC0**, reached from `ProjectileCheckVerticalCollisionAtPosition`
+and `ProjectileCheckHittingSolid`), which was not gated: inside her swap it read Fusion's own clipdata, which this
+image leaves empty, so every shot of hers saw air everywhere. VERIFIED: a beam fired left in 00-35 left the room
+through its wall (room x -62).
+
+**Done.** A third gate, `samus-fusion-clipproc` (`hook.s sm_clipproc_gate`), answers `ClipdataProcess` from the same
+bridge inside her swap, with the same argument order. Measured in 00-35 with a temporary counter in the bridge: while
+she fires, the calls into it go from 240 to 666 in 60 frames and 188 of them answer solid, the last at her gun height
+at the wall's own edge. So her shots now ask Aria about terrain, where before they asked nobody.
+
+**Not done, and this is where to pick it up.** Her shots still fly on: with her demo kit (beamStatus 0x1F, so a
+**Plasma** shot, type 3) and with Wave cleared (type 2, Wide) alike, the left-most point a live shot reaches is past
+the room's left edge, through stone the bridge answers solid for. So Fusion's beam handler is not acting on the solid
+answer it now gets. What is already ruled out: the projectile status carries
+`PROJ_STATUS_CAN_AFFECT_ENVIRONMENT` (measured 0x3B, 0x79, 0x7B); the gate is applied and is entered (the counts
+above); the bridge answers solid at the wall; the beam handlers do set `CAA_BEAM` and call the vertical check (mf
+`ProjectileWideBeamHandler` and its neighbours). The next step is to log one shot's own queries frame by frame (its
+x, its y and the answer) and compare them with the room's cells at its gun height: the suspicion is that the answers
+the shot itself gets are air and the solid ones belong to another of her projectiles.
+
+Until a shot can stop, the second half of the lead's rule (a stopped shot still takes the wall's HP) is not built
+either; the wall's HP today comes from a shot that passes through its box, which is what the check above measures.

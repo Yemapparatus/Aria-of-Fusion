@@ -114,6 +114,27 @@
       ]
     },
     {
+      "name": "samus-fusion-clipproc",
+      "engine": "fusion",
+      "at": "0x08068BC0",
+      "kind": "asm",
+      "code": [
+        "ldr r3, =sm_clipproc_gate",
+        "bx r3",
+        ".balign 4",
+        ".pool"
+      ],
+      "guard": {
+        "len": 16,
+        "sha1": "a0c7129e72fd021c1b91f0b2e3a7d678f2aa0ab8"
+      },
+      "why": "ClipdataProcess (mf clipdata.c), gated (hook.s sm_clipproc_gate): the routine her projectiles ask about terrain (mf ProjectileCheckHittingSolid and the vertical and horizontal checks), which the ForSamus gate above does not cover, so her shots flew through every wall in the castle (measured 2026-11-13: a beam left room 00-35 through its left wall). Inside Samus's swap in Aria it answers from Aria's collision cells (samus.c sm_clip_for_samus, the same bridge and the same argument order); otherwise the displaced push, the two register moves and the second push are re-done and Fusion's routine resumes at 0x08068BC8. r2 and r3 are free at its entry (r0 and r1 are its arguments; r2 and r3 are first written later). Same bytes on vanilla, mars and mars-demo (guard checked per base).",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
+    },
+    {
       "name": "samus-fusion-stopall",
       "engine": "fusion",
       "at": "0x08002774",

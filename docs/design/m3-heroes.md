@@ -167,6 +167,11 @@ with Skula walks. `m5-samus-water.md`; check `samus-water-mars-demo`, mutation `
 Fusion's own underwater physics (slowed movement) are not switched on, there is no splash or sound, and a jump within
 about 10 px of 00-05's one-way platform edge is cut short by that platform (found, not repaired).
 
+**Partly done 2026-11-13: her shots pass through the castle's walls.** Her projectiles ask a third clipdata routine
+(`ClipdataProcess`, 0x08068BC0) that was not gated, so they saw air everywhere; it is gated now and they do ask Aria
+(measured), but they still do not stop, and the lead's rule (Wave through, the rest stop, the hit still counting) is
+therefore unfinished: `m5-samus-walls.md` section 5 says what is ruled out and where to pick it up.
+
 **The lead's third play report (2026-11-13)**, on the images of 50e5532, in `00-lead-directives.md` (its newest
 section), not yet repaired: Samus breaks no soul canister and not the larger candles (Top Floor); her damage ignores
 Aria's attack and DEF rule; Graham can be hurt by her only as his fight starts. Soma on the station: Hippogryph does

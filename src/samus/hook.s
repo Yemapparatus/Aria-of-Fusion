@@ -134,6 +134,31 @@ sm_clipforsamus_gate:
     .pool
     .size sm_clipforsamus_gate, . - sm_clipforsamus_gate
 
+@ ClipdataProcess (Fusion 0x08068BC0): the routine her projectiles ask about terrain. The 8-byte patch jumps here
+@ through r3 (r0 and r1 are its arguments, y and x in sub-pixels, the same order the bridge takes; r2 and r3 are free
+@ at its entry). Inside her swap the bridge answers, so her shots collide with Aria's walls (the lead, 2026-11-13:
+@ "if wave beam is not equipped, shots should collide with walls and stop"); Fusion's own Wave beam code goes on
+@ through a solid answer by itself.
+    .global sm_clipproc_gate
+    .type sm_clipproc_gate, %function
+    .thumb_func
+sm_clipproc_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    ldr     r3, =sm_clip_for_samus
+    bx      r3
+1:  push    {r4, r5, r6, r7, lr}        @ displaced (0x08068BC0-0x08068BC7)
+    mov     r7, r9
+    mov     r6, r8
+    push    {r6, r7}
+    ldr     r3, =sm_fusion_clipproc_resume
+    bx      r3                          @ r3 is written at 0x08068BD6 before any read
+    .pool
+    .size sm_clipproc_gate, . - sm_clipproc_gate
+
 @ m3: two more of Fusion's sound wrappers (mf src/audio_wrappers.c 0x08002774 "stops every music/sound", 0x080027A8
 @ "to document"), gated the same way. Measured before this gate: her death pose reached 0x08002774 inside her swap,
 @ and with Fusion's sound state absent it stored into the save chip (offsets 0x04F9 and 0x0521, frame 1757 of the
