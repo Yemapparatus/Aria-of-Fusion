@@ -1401,8 +1401,9 @@ void sm_update(u8 *e)
         else
             sw_hit_pass(e);                            /* m4: per weapon (weapons.c) */
         {
-            extern void sm_candles(void);
-            sm_candles();                              /* m5: her weapons break Aria's candles (candles.c) */
+            extern void sm_breakables(void);
+            sm_breakables();                           /* m5: her weapons break Aria's candles and its breakable
+                                                        * walls (candles.c; m5-samus-castle.md 4, m5-samus-walls.md) */
         }
     }
     seg(6);

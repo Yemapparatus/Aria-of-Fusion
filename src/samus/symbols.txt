@@ -76,3 +76,15 @@ sm_aria_drop_money             0x08043F70  thumb  aria     # cvaos sub_08043F70(
 sm_aria_drop_item              0x08044054  thumb  aria     # cvaos sub_08044054(x, y, 2, value, 0): an item pickup
 sm_aria_rand                   0x08000A90  thumb  aria     # cvaos RandomNumberGenerator
 sm_aria_play_song              0x080D7910  thumb  aria     # cvaos PlaySong(id)
+
+# m5 (2026-11-13, walls.c): Aria's breakable walls (docs/design/m5-samus-walls.md). A wall is special object 8 (its
+# update is the routine below); it has HP, and the routines are the ones its own update calls once its HP reaches 0.
+# Named by what they do as read from the ROM; cvaos has no name for them.
+sm_aria_wall_update            0x0805008C  thumb  aria     # a breakable wall's update (special object 8)
+sm_aria_wall_break_effect      0x0804FA88  thumb  aria     # (wall, 0): the breaking effect, from its update's break
+sm_aria_wall_open              0x0804FE20  thumb  aria     # (wall): its entry in the wall list, and the way opened
+sm_aria_entity_x               0x08002188  thumb  aria     # (entity): the x the map routine below wants
+sm_aria_entity_y               0x080021A8  thumb  aria     # (entity): the y
+sm_aria_map_square             0x08012154  thumb  aria     # (x, y, kind): the map square, or < 0
+sm_aria_map_mark               0x08012048  thumb  aria     # (square): marks it on the map
+sm_aria_wall_flags_ptr         0x084F0B14  data   aria     # -> the block whose +0x344 holds the broken-wall bits

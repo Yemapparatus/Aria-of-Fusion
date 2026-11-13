@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `samus-walls-mars-demo` (2026-11-13) | At 00-35's breakable wall: her beam takes it in the same four hits as Soma's swings (one HP each, the last at HP 0), opening the same boxes of Aria's box bitmap and setting the same broken-wall bit; the unit counts one wall. Mutation `none` fails it. | Aria's own Soma breaking the same wall in the same image. |
 | `samus-water-mars-demo` (2026-11-13) | In 00-05's pool: without the Gravity Suit her feet rest within 6 px of floating Soma's and clear of the floor, landing sinks her 3 to 14 px and she returns, she walks and jumps from the water; with the suit she rests on the floor where Soma with Skula does. Mutation `none` fails it. | Aria's own Soma in the same pool in the same run, floating and with Skula equipped. |
 | `samus-speed-mars-demo` (2026-11-12) | In 00-03 Aria at full speed while she stands and at least 55 % (beams) and 60 % (missiles) while she fires; each cut's own cost (Fusion's projectile step, her HUD counts, the swap, the cell lookups); the swap's short path leaves Aria's sprite buffers exact on every swap of a phase; her count entries as Aria's routines make them. Mutation `old` fails it. | Aria's own frame counter; Aria's own digit routines in the same session (test switch); Aria's own frame-start pattern. |
 | `samus-stairs-mars-demo` (2026-11-12) | Up and down `00-00`'s stairs her feet are Soma's at each x, with no mid-air frame, no step back and her full speed; her shinespark into them ends into a run at the station's speed that carries on past their top. Mutation `nosnap` fails it. | Soma on the same stairs in the same image; Fusion's own spark at 1/41's slope, measured in the same check. |
@@ -151,6 +152,12 @@ the builders to the new rules (gold kept, 40 off the word is 40 energy, the stat
 **Not run at all, by anyone:** hardware; a real BIOS; sound by ear; bosses and multi-part enemies against either
 visitor; the bare `mars` base with the new demo world (the unit checks on `mars` pass; the `heroes` checks run on
 vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `heroes`.
+
+**Repaired 2026-11-13: "Samus can't break hidden walls in the castle"** (the lead's second report). A breakable wall
+is a special object with HP 3 whose solid boxes live in Aria's box bitmap; her weapons now take one HP a hit with
+Aria's own sound and run its own break path on the fourth (one pass over the room's slots for candles and walls together), so the same boxes open and the same broken-wall bit is set
+(`m5-samus-walls.md`; check `samus-walls-mars-demo`, mutation `none`). VERIFIED on 00-35's wall; the other 17 are
+INFERRED from the same hitbox rule. Soul canisters are a different entity and are still not broken.
 
 **Repaired 2026-11-13: "No water collision or gravity suit interactions"** (the lead's second report; the rule of the
 same day). Aria's water measured on its own hero first, then built into the collision bridge: without the Gravity Suit
@@ -512,7 +519,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
 | 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles | `life.c` |
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
-| 0x0203F7A0-0x0203F7AF | candles (2026-11-12): test switch, the last break's weapon, candles broken, last slot and drop | `candles.c` |
+| 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
 | 0x0203F7C0-0x0203F7D7 | water (2026-11-13): test switch, the line's state and depth, its sink and speed, her fall and the line's row, counters | `samus.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
