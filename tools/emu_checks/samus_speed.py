@@ -13,11 +13,12 @@ ride and crossing into 00-04, then 00-03 (three zombies) by Aria's room request.
                    compares Aria's sprite list and shadow OAM as the swap leaves them with the pattern Aria's own frame
                    start leaves (cvaos sub_0803DB6C); slow, so after the speed phases.
 Speed is Aria's frame counter (0x02000000) against emulated frames; costs are the unit's own laps (scanlines of 228).
-Judged: standing at full speed; firing at least 55 % (beam) and 60 % (missiles) (2026-11-12: 61 to 70 % and 77 to
-100 %, depending on where the zombies are; the old path halves the frame rate, 50 %); with projectiles alive Fusion's
-ProjectileUpdate costs at most 20 scanlines (15 with two or three shots of three projectiles alive; one shot cost 26
-before, its sprite test walking Fusion's empty sprite table); her two HUD counts at most 2 together (14 before); the
-swap into her update at most 14 (17.5 before); at most 12 lookups of Aria's cells an update while she stands (28
+Judged: standing at full speed; firing at least 70 % (beam) and 85 % (missiles) (2026-11-12, second pass: 80 to 83 %
+and 99 to 100 %, depending on where the zombies are; the old path halves the frame rate, 50 %); with projectiles alive
+Fusion's ProjectileUpdate costs at most 16 scanlines (12 with two or three shots of three projectiles alive; one shot
+cost 26 before, its sprite test walking Fusion's empty sprite table); her two HUD counts at most 2 together (14
+before); the swap into her update at most 11 and out of it at most 15 (17.5 and 17 before); the draw hook at most 11
+standing and 21 firing beams (12.6 and 24 before); at most 12 lookups of Aria's cells an update while she stands (28
 before the cache); every swap took the short path and left the pattern exact (0 halfwords differ); her count entries
 the same as Aria's routines make (positions, tiles, palette row, priority).
 Mutation (SAMUS_SPEED_MUTATE=old: test switches CTL+0xBB bits 5, 6 and 7 set from the start, and the build define
@@ -75,7 +76,7 @@ def session(img, out, P, mut):
                         alive = any(t.read(SB + 0x960 + i * 0x20, 8) & 1 for i in range(16))
                         rows.append({"proj": t.read(SPD + 1, 8) if alive else None, "hud": t.read(SPD + 8, 8) +
                                      t.read(SPD + 9, 8), "swap_in": t.read(CTL + 0x60, 8),
-                                     "swap_out": t.read(CTL + 0x64, 8)})
+                                     "swap_out": t.read(CTL + 0x64, 8), "hook": t.read(CTL + 0xCC, 8)})
             t.keys("none")
             f1, a1, u1, l1 = t.frame(), t.read(A_FRAME, 32), t.read(CTL + 4, 32), t.read(CTL + 0xF0, 32)
             pj = [r["proj"] for r in rows if r["proj"] is not None]
@@ -84,6 +85,7 @@ def session(img, out, P, mut):
                          "hud_mean": round(sum(r["hud"] for r in rows) / len(rows), 1),
                          "swap_in_mean": round(sum(r["swap_in"] for r in rows) / len(rows), 1),
                          "swap_out_mean": round(sum(r["swap_out"] for r in rows) / len(rows), 1),
+                         "hook_mean": round(sum(r["hook"] for r in rows) / len(rows), 1),
                          "lookups_per_update": round((l1 - l0) / max(1, u1 - u0), 1)}
 
         phase("stand", [("none", 30)], 4)
@@ -149,13 +151,17 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
     res.update(s)
     st, be, mi = s.get("stand") or {}, s.get("beam") or {}, s.get("missiles") or {}
     want(st.get("pct") == 100.0, "stand: Aria ran at %r %% of the frames, not all", st.get("pct"))
-    want((be.get("pct") or 0) >= 55, "beam every 15: Aria at %r %% of the frames (at least 55 wanted)", be.get("pct"))
-    want((mi.get("pct") or 0) >= 60, "missiles: Aria at %r %% of the frames (at least 60 wanted)", mi.get("pct"))
-    want(be.get("proj_mean") is not None and be["proj_mean"] <= 20, "beam: Fusion's ProjectileUpdate costs %r "
-         "scanlines a frame with a projectile alive (at most 20)", be.get("proj_mean"))
+    want((be.get("pct") or 0) >= 70, "beam every 15: Aria at %r %% of the frames (at least 70 wanted)", be.get("pct"))
+    want((mi.get("pct") or 0) >= 85, "missiles: Aria at %r %% of the frames (at least 85 wanted)", mi.get("pct"))
+    want(be.get("proj_mean") is not None and be["proj_mean"] <= 16, "beam: Fusion's ProjectileUpdate costs %r "
+         "scanlines a frame with a projectile alive (at most 16)", be.get("proj_mean"))
+    want((st.get("swap_out_mean") or 99) <= 15, "stand: the swap out of her update costs %r scanlines (at most 15)",
+         st.get("swap_out_mean"))
+    want((st.get("hook_mean") or 99) <= 11 and (be.get("hook_mean") or 99) <= 21, "the draw hook costs %r standing "
+         "and %r firing beams (at most 11 and 21)", st.get("hook_mean"), be.get("hook_mean"))
     want((st.get("hud_mean") if st.get("hud_mean") is not None else 99) <= 2, "stand: her HUD counts cost %r "
          "scanlines (at most 2)", st.get("hud_mean"))
-    want((st.get("swap_in_mean") or 99) <= 14, "stand: the swap into her update costs %r scanlines (at most 14)",
+    want((st.get("swap_in_mean") or 99) <= 11, "stand: the swap into her update costs %r scanlines (at most 11)",
          st.get("swap_in_mean"))
     want((st.get("lookups_per_update") or 99) <= 12, "stand: %r lookups of Aria's cells an update (at most 12)",
          st.get("lookups_per_update"))

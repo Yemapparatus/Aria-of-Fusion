@@ -66,6 +66,7 @@ sm_f_sMusicTrackDataRom        0x080A8CDC  data   fusion   # 8 x 12 B: track RAM
 sm_fusion_voicesound_lit       0x08003B9C  data   fusion   # 0x08003B78's pool word (read at run time by the gate)
 sm_fusion_voicesound_resume    0x08003B80  thumb  fusion   # 0x08003B78 after the displaced instructions
 sm_fusion_hitsprite_resume     0x08082890  thumb  fusion   # ProjectileCheckHittingSprite after the displaced push and moves (m5)
+sm_fusion_blockaction_resume   0x0806B42C  thumb  fusion   # BlockApplyClipdataAction after the displaced push, sub sp and shifts (m5)
 sm_a_gMPlayTable               0x0827CCD8  data   aria     # cvaos gMPlayTable, 8 x 12 B: info RAM, tracks RAM, u8 track count
 sm_a_MPlayStart                0x080D9A64  thumb  aria     # cvaos MPlayStart(info, header)
 sm_a_MPlayStop                 0x080D9B48  thumb  aria     # cvaos MPlayStop(info): the function after MPlayStart (disassembly read)

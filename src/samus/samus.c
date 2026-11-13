@@ -212,8 +212,7 @@ extern void sw_projectile_update(void);
 extern u32 sw_alive(void);
 extern u32 sw_proj_ran(void);
 extern void sw_hit_pass(u8 *player);
-extern u16 sw_attr2(u16 a2, u32 prio);
-extern volatile u16 *sw_oam(volatile u16 *src, u32 n, u32 *count);
+extern u32 sw_oam(volatile u16 *src, u32 n, u16 *out);
 extern void sw_palettes(void);
 extern void sw_blast_display(u32 drawn);
 extern void sw_dying(void);
@@ -679,10 +678,21 @@ u32 sm_clip(struct CollisionData *c)
  * scanlines). A few sentinel entries are checked first; if any differs, both ranges are copied as before (CTL+0xF8
  * u32 counts those frames). CTL+0xF4 u8: this swap's choice. Test switch CTL+0xBB bit 7: always copy; CTL+0xF5
  * bit 0: compare the refilled ranges with the whole pattern (below). */
+/* m5, second cut (section 8 of m5-samus-speed.md): two of Fusion's tables inside these ranges are not copied:
+ * gSpriteData (0x03000140-0x0300067F, mf linker.ld) is read only by ProjectileCheckHittingSprite and the hit routines
+ * it calls, which the sprite-test gate (hook.s) keeps from running inside her swap, and Fusion has no sprites in the
+ * castle: it is neither loaded nor saved while the gate is on (test switch CTL+0xBB bit 5 off). gOamData
+ * (0x03000DE8-0x030011E7) is written from slot 0 every frame (gNextOamSlot is set to 0 before her draw): it is not
+ * loaded, and only the entries she wrote this frame are saved (the draw hook reads those). Ranges 1 to 4 below are
+ * those pieces; 1, 3 and 5 hold Aria's sprite buffers (the pattern). */
 static const u16 narrow[][2] = {
-    {0x0000, 0x0058}, {0x0058, 0x0C00}, {0x0DE8, 0x1458}, {0x1458, 0x1500}, {0x4810, 0x4814}, {0x4D00, 0x4E00},
-    {0x5300, 0x5400},
+    {0x0000, 0x0058}, {0x0058, 0x0140}, {0x0140, 0x0680}, {0x0680, 0x0C00}, {0x0DE8, 0x11E8}, {0x11E8, 0x1458},
+    {0x1458, 0x1500}, {0x4810, 0x4814}, {0x4D00, 0x4E00}, {0x5300, 0x5400},
 };
+#define NR_PATTERN(i)  ((i) == 1 || (i) == 2 || (i) == 3 || (i) == 4 || (i) == 5)
+#define NR_SPRITES     2
+#define NR_OAM         4
+#define NR_WAIT        7                 /* 0x03004810, the CTL+0x41 bit1 test */
 #define SPRITE_LIST    ((volatile u32 *)0x03000058u)
 #define SHADOW_OAM     ((volatile u32 *)0x03000C58u)
 
@@ -751,25 +761,31 @@ static void sprites_clear(void)
 
 static void swap(int in)
 {
-    u32 i, a, n, fast;
+    u32 i, a, n, fast, skip_sprites = !(CTL[0xBB] & 0x20) && !(CTL[0xBB] & 0x80);
     if (in)
         CTL[0xF4] = !(CTL[0xBB] & 0x80) && sprites_cleared();
     fast = CTL[0xF4];
     if (in && !fast && !(CTL[0xBB] & 0x80))
         CTL32(0xF8)++;
     for (i = 0; i < sizeof narrow / sizeof narrow[0]; i++) {
-        if (i == 4 && (CTL[0x41] & 2))
+        if (i == NR_WAIT && (CTL[0x41] & 2))
             continue;                                  /* test switch: leave 0x03004810 out (the old defect) */
         a = narrow[i][0];
         n = narrow[i][1] - a;
         if (in) {
-            if (!(fast && (i == 1 || i == 2)))
+            if (!(fast && NR_PATTERN(i)))
                 dma32(IWRAM_WIN + a, ARIA_SAVE + a, n);
-            dma32(SAMUS_BUF + a, IWRAM_WIN + a, n);
+            if (!(i == NR_SPRITES && skip_sprites) && !(i == NR_OAM && !(CTL[0xBB] & 0x80)))
+                dma32(SAMUS_BUF + a, IWRAM_WIN + a, n);
         } else {
-            dma32(IWRAM_WIN + a, SAMUS_BUF + a, n);
-            if (!(fast && (i == 1 || i == 2)))
-                dma32(ARIA_SAVE + a, IWRAM_WIN + a, n);
+            if (i == NR_OAM && !(CTL[0xBB] & 0x80)) {
+                u32 m = F8(gNextOamSlot);
+                n = (m > 128 ? 128 : m) * 8;
+            }
+            if (!(i == NR_SPRITES && skip_sprites) && n)
+                dma32(IWRAM_WIN + a, SAMUS_BUF + a, n);
+            if (!(fast && NR_PATTERN(i)))
+                dma32(ARIA_SAVE + a, IWRAM_WIN + a, narrow[i][1] - a);
         }
     }
     if (!in && fast) {
@@ -958,6 +974,7 @@ static void seg(int i)
         CTL[0x98 + i] = (u8)d;
     seg_v = v;
 }
+
 
 void sm_update(u8 *e)
 {
@@ -1166,7 +1183,7 @@ void sm_update(u8 *e)
         /* m4: the dying pose uses two palette rows (mf SamusUpdateGraphics: gSamusPaletteLength 2 rows). Integration:
          * samus-life showed the second through PROJ_PALBUF (her entries of Fusion row 1 were drawn with PROJ_PAL
          * then); since samus-weapons, Fusion row 1 is Aria row 5, loaded every drawn frame from her own palette's
-         * second row (weapons.c sw_palettes, sw_attr2), which is that row while she dies. Nothing to do here. */
+         * second row (weapons.c sw_palettes, sw_oam), which is that row while she dies. Nothing to do here. */
     }
     seg(3);
     /* Fusion's order (mf src/in_game.c): graphics, ProjectileUpdate, draw-false, SamusDraw, draw-true.
@@ -1303,15 +1320,6 @@ static void gfx_part(int k, u32 ptr_off, u32 len_off, u32 fusion_tile)
 
 /* One of her OAM entries in Aria's terms: moved by the scroll since it was built, tiles mapped (body 0-0x7F ->
  * 0x380+, projectiles 0x80-0xBF -> PROJ_TILE+), her palette rows, the given priority. */
-static void her_entry(volatile u16 *src, s32 dx, s32 dy, u32 prio, u16 *o0, u16 *o1, u16 *o2)
-{
-    u16 t = src[2] & 0x3FF, pal = src[2] >> 12;
-    u16 a0 = src[0], a1 = src[1];
-    *o0 = (u16)((a0 & 0xFF00) | ((a0 + dy) & 0xFF));
-    *o1 = (u16)((a1 & 0xFE00) | ((a1 + dx) & 0x1FF));
-    (void)t; (void)pal;
-    *o2 = sw_attr2(src[2], prio);                      /* m4: her tiles and palette rows in Aria's (weapons.c) */
-}
 
 /* Soma's own entries, as Aria's sprite pass emitted them for slot 0 this frame: tiles in slot F (0x390-0x39F and the
  * rows below, i.e. tile >= 0x380 with bit 4 set; slot table 0x02012FF0 entry 15, base 0x390: measured) and not
@@ -1331,52 +1339,52 @@ static int soma_entry(u16 a0, u16 a2)
  * corridor 00-00. In place: Aria's entries after Soma's move by (n - Soma's count), attr0-1 as one word and attr2;
  * then the shadow goes to OAM by one DMA (attr3 is the shadow's own). Measured: a first version that copied all 128
  * entries through a buffer with volatile accesses cost 44 scanlines in VBlank and halved Aria's frame rate. */
-static void place_in_soma_order(volatile u16 *src, u32 n, s32 dx, s32 dy)
+static void place_in_soma_order(const u16 *src, u32 n, s32 dx, s32 dy)
 {
     u16 *sh = (u16 *)ARIA_OAM;
-    u32 i, end, i0 = 128, ns = 0, prio = CTL[0xB4], drop = 0;
+    u32 *w = (u32 *)ARIA_OAM, i, end, i0 = 128, ns = 0, prio = CTL[0xB4], drop = 0;
     s32 shift, k;
-    for (i = 0; i < 128; i++) {
-        u16 a0 = sh[i * 4], a2 = sh[i * 4 + 2];
-        if (a0 == 0 && sh[i * 4 + 1] == 0x1E0)
-            break;
-        if (i0 == 128 && soma_entry(a0, a2)) {
+    /* m5 (m5-samus-speed.md 8): the same walk as before, in three plain loops over words (the first entry of
+     * Soma's, how many of his follow, the end of the list): it cost 3 to 4 scanlines over Aria's 45 to 56 entries. */
+#define SOMA_W(w0, w1) (((w0) & 0x300) != 0x200 && ((w1) & 0x3FF) >= 0x380 && ((w1) & 0x10))
+    for (i = 0; i < 128 && w[i * 2] != 0x01E00000u; i++)
+        if (SOMA_W(w[i * 2], w[i * 2 + 1])) {
             i0 = i;
-            prio = (a2 >> 10) & 3;
+            prio = (w[i * 2 + 1] >> 10) & 3;
+            break;
         }
-        if (i0 != 128 && i == i0 + ns && soma_entry(a0, a2))
-            ns++;
-    }
+    for (; i < 128 && w[i * 2] != 0x01E00000u && SOMA_W(w[i * 2], w[i * 2 + 1]); i++)
+        ns++;
+    for (; i < 128 && w[i * 2] != 0x01E00000u; i++)
+        ;
+#undef SOMA_W
     end = i;
     if (i0 == 128)
         i0 = CTL[0xB5] < end ? CTL[0xB5] : end;
     shift = (s32)n - (s32)ns;
     if (shift > 0) {
-        for (k = (s32)end - 1; k >= (s32)(i0 + ns); k--) {
-            s32 d = k + shift;
-            if (d >= 128) {
-                drop++;
-                continue;
-            }
-            *(u32 *)(sh + d * 4) = *(u32 *)(sh + k * 4);
-            sh[d * 4 + 2] = sh[k * 4 + 2];
+        u32 *from = w + (end - 1) * 2, *stop = w + (i0 + ns) * 2;
+        k = (s32)end - 1;
+        for (; k + shift >= 128 && from >= stop; k--, from -= 2)
+            drop++;
+        for (; from >= stop; from -= 2) {
+            from[shift * 2] = from[0];
+            ((u16 *)(from + shift * 2))[2] = ((u16 *)from)[2];   /* attr2; attr3 stays the shadow's own */
         }
     } else if (shift < 0) {
-        for (k = (s32)(i0 + ns); k < (s32)end; k++) {
-            *(u32 *)(sh + (k + shift) * 4) = *(u32 *)(sh + k * 4);
-            sh[(k + shift) * 4 + 2] = sh[k * 4 + 2];
+        u32 *from = w + (i0 + ns) * 2, *stop = w + end * 2;
+        for (; from < stop; from += 2) {
+            from[shift * 2] = from[0];
+            ((u16 *)(from + shift * 2))[2] = ((u16 *)from)[2];
         }
-        for (k = (s32)end + shift; k < (s32)end; k++) {
-            sh[k * 4] = 0;
-            sh[k * 4 + 1] = 0x1E0;
-        }
+        for (k = (s32)end + shift; k < (s32)end; k++)
+            w[k * 2] = 0x01E00000u;
     }
-    for (i = 0; i < n && i0 + i < 128; i++) {
-        u16 a0, a1, a2;
-        her_entry(src + i * 4, dx, dy, prio, &a0, &a1, &a2);
-        sh[(i0 + i) * 4] = a0;
-        sh[(i0 + i) * 4 + 1] = a1;
-        sh[(i0 + i) * 4 + 2] = a2;
+    for (i = 0; i < n && i0 + i < 128; i++, src += 3) {   /* m5: sw_oam's entries, in Aria's terms but the place */
+        u16 *d = sh + (i0 + i) * 4;
+        d[0] = (u16)((src[0] & 0xFF00) | ((src[0] + dy) & 0xFF));
+        d[1] = (u16)((src[1] & 0xFE00) | ((src[1] + dx) & 0x1FF));
+        d[2] = (u16)((src[2] & 0xF3FF) | (prio << 10));
     }
     dma32(ARIA_OAM, 0x07000000u, 0x400);
     CTL[0xB4] = (u8)prio;
@@ -1390,7 +1398,8 @@ void sm_aria_draw(void)
 {
     u32 n, i, len;
     s32 dx, dy;
-    volatile u16 *src, *shadow, *oam;
+    u16 buf[48 * 3];                                   /* m5: her entries for this frame (sw_oam), on the stack */
+    volatile u16 *shadow, *oam;
     if (CTL[0] != 1)
         return;
     /* m4 (weapons.c): the power bomb's blast gives Aria's blend registers back when her update stops under it.
@@ -1482,7 +1491,7 @@ void sm_aria_draw(void)
     n = *(volatile u8 *)SB(gNextOamSlot);
     if (n > 64)
         n = 64;
-    src = sw_oam((volatile u16 *)SB(gOamData), n, &n); /* m4: common-sheet entries split into single tiles */
+    n = sw_oam((volatile u16 *)SB(gOamData), n, buf);  /* m4: common-sheet entries split into single tiles */
     dx = (s32)CTL16(0x58) - (s32)CAM_X;               /* the scroll since her OAM was built */
     dy = (s32)CTL16(0x5A) - (s32)CAM_Y;
     if (CTL[0x41] & 0x20) {
@@ -1490,19 +1499,18 @@ void sm_aria_draw(void)
         (void)0;
         shadow = (volatile u16 *)(ARIA_OAM + (128 - n) * 8);
         oam = (volatile u16 *)(0x07000000u + (128 - n) * 8);
-        for (i = 0; i < n * 4; i += 4) {
-            u16 a0, a1, a2;
-            her_entry(src + i, dx, dy, (src[i + 2] >> 10) & 3, &a0, &a1, &a2);
-            shadow[i] = oam[i] = a0;
-            shadow[i + 1] = oam[i + 1] = a1;
-            shadow[i + 2] = oam[i + 2] = a2;
+        for (i = 0; i < n; i++) {
+            u16 *e = buf + i * 3;
+            shadow[i * 4] = oam[i * 4] = (u16)((e[0] & 0xFF00) | ((e[0] + dy) & 0xFF));
+            shadow[i * 4 + 1] = oam[i * 4 + 1] = (u16)((e[1] & 0xFE00) | ((e[1] + dx) & 0x1FF));
+            shadow[i * 4 + 2] = oam[i * 4 + 2] = e[2];
         }
         CTL[0x14] = (u8)n;
         return;
     }
     {
         u16 v0 = REG_VCOUNT, v1;
-        place_in_soma_order(src, n, dx, dy);
+        place_in_soma_order(buf, n, dx, dy);
         v1 = REG_VCOUNT;
         CTL[0xB8] = (u8)(v1 >= v0 ? v1 - v0 : v1 + 228 - v0);   /* its cost in scanlines (CTL+0xB9 max) */
         if (CTL[0xB8] > CTL[0xB9])

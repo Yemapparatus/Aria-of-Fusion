@@ -529,6 +529,54 @@ int main(int argc, char** argv) {
 		} else if (!strcmp(c, "write") && ac >= 4) {
 			wr((uint32_t) strtoul(av[1], NULL, 0), atoi(av[2]), (uint32_t) strtoul(av[3], NULL, 0));
 			reply("");
+		} else if (!strcmp(c, "prof") && ac >= 3) {
+			/* prof N PATH: run N frames one instruction at a time (the held keys as for run) and write the cycles
+			 * spent at each 16-byte block of code addresses ("ADDR CYCLES" lines, the busiest first, at most 400),
+			 * for finding where a frame goes. Cycles are the core's own count across one step (an event processed
+			 * inside a step counts as 1). */
+			uint32_t nf = (uint32_t) strtoul(av[1], NULL, 0);
+			static uint32_t* hist;
+			static uint32_t* other;
+			const uint32_t nb = 0x02000000u >> 4;   /* ROM 0x08000000-0x09FFFFFF */
+			if (!hist) hist = calloc(nb, sizeof *hist);
+			if (!other) other = calloc(0x10000, sizeof *other);   /* other regions: (addr >> 24) << 12 | (addr & 0xFFF0) >> 4 */
+			if (!hist || !other) { reply("\"error\":\"no memory\""); continue; }
+			memset(hist, 0, nb * sizeof *hist);
+			memset(other, 0, 0x10000 * sizeof *other);
+			uint32_t f0 = core->frameCounter(core);
+			uint64_t total = 0;
+			core->setKeys(core, heldKeys);
+			while (core->frameCounter(core) - f0 < nf) {
+				uint32_t pc = instrPc();
+				int32_t c0 = cpu->cycles;
+				core->step(core);
+				int32_t d = cpu->cycles - c0;
+				if (d <= 0 || d > 200) d = 1;
+				if (pc >= 0x08000000u && pc < 0x0A000000u) hist[(pc - 0x08000000u) >> 4] += (uint32_t) d;
+				else other[((pc >> 24) & 0xF) << 12 | ((pc & 0xFFF0u) >> 4)] += (uint32_t) d;
+				total += (uint64_t) d;
+			}
+			frame += nf;
+			FILE* f = fopen(rest(raw, 2), "w");
+			uint32_t put = 0;
+			if (f) {
+				for (int round = 0; round < 400; ++round) {
+					uint32_t best = 0, bi = 0, bo = 0;
+					for (uint32_t i = 0; i < nb; ++i) if (hist[i] > best) { best = hist[i]; bi = i; bo = 0; }
+					for (uint32_t i = 0; i < 0x10000; ++i) if (other[i] > best) { best = other[i]; bi = i; bo = 1; }
+					if (!best) break;
+					if (bo) {
+						fprintf(f, "0x%08X %u\n", ((bi >> 12) << 24) | ((bi & 0xFFFu) << 4), best);
+						other[bi] = 0;
+					} else {
+						fprintf(f, "0x%08X %u\n", 0x08000000u + (bi << 4), best);
+						hist[bi] = 0;
+					}
+					++put;
+				}
+				fclose(f);
+			}
+			reply("\"blocks\":%u,\"cycles\":%llu", put, (unsigned long long) total);
 		} else if (!strcmp(c, "until") && ac >= 6) {
 			uint32_t maxf = (uint32_t) strtoul(av[1], NULL, 0), a = (uint32_t) strtoul(av[2], NULL, 0);
 			int bits = atoi(av[3]);

@@ -205,6 +205,23 @@
         "vanilla",
         "mars"
       ]
+    },
+    {
+      "name": "samus-fusion-blockaction",
+      "engine": "fusion",
+      "at": "0x0806B424",
+      "kind": "longjump",
+      "to": "sm_blockaction_gate",
+      "reg": "r3",
+      "guard": {
+        "len": 8,
+        "sha1": "eb340d48654ee541c23b65e5ce7f1f8147271661"
+      },
+      "why": "m5, the castle's slow motion (docs/design/m5-samus-speed.md 8). BlockApplyClipdataAction (mf block.c, 0x0806B424), called by ClipdataProcess for each projectile's wall test, tests Fusion's hatches and breakable blocks, of which there are none in the castle. It jumps to sm_blockaction_gate (hook.s): inside Samus's swap in Aria it returns 0 at once (test switch CTL+0xBB bit 5 runs it as before); elsewhere the displaced push, sub sp and two shifts are re-done and the routine resumes at 0x0806B42C. r3 is written at 0x0806B432 before any read.",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
     }
   ]
 }

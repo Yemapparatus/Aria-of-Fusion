@@ -1,9 +1,9 @@
-# Stage 5: the castle's slow motion while Samus plays it (four cuts in; full speed while she fights not reached)
+# Stage 5: the castle's slow motion while Samus plays it (cuts in; full speed while she fights rapid beams not reached)
 
-Status (2026-11-12, second pass, section 7): **four cuts are in (a cache of Aria's cells, a gate on Fusion's sprite
-test, her HUD counts drawn by the draw hook, a shorter swap); standing and walking are at full speed, fighting in 00-03
-is at 61 to 79 % (50 % before), not 100 %.** Sections 1 to 6 are the first pass (the measurement); section 7 is what
-the second pass built and measured, and what is left.
+Status (2026-11-12, third pass, section 8): **standing and walking at full speed (00-06 94 to 100 %), the pool of 00-05
+at 99 to 100 % whatever she fires, 00-03 at 93 to 99 % with beams every half second, missiles or the charged shot, and
+at 80 to 83 % with her beam every quarter of a second (50 % before these passes).** Sections 1 to 6 are the first pass
+(the measurement), section 7 the second (four cuts and the check), section 8 the third (a profiler, eight more cuts).
 
 All runs: mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`, the images `make demo-mars` builds (vanilla
 `make demo` before the change only), New as Samus, the real ride and crossing into 00-04, then 00-03 and 00-06 by
@@ -162,3 +162,62 @@ fails.
 - **The hit pass** (5 more under fire).
 - The swap (27) and the stairs rules (2) are smaller now; the rest of her update (physics, graphics, Aria's camera and
   streaming) is about 20 and unchanged.
+
+## 8. The third pass (2026-11-12): a profiler and eight more cuts
+
+The lead: "Keep cutting". MARS demo image of this tree; VERIFIED unless marked.
+
+### 8.1 The profiler
+
+`tools/sram_trace.c` has a new command, `prof N PATH`: N frames run one instruction at a time, the cycles of each step
+added to its 16-byte block of code addresses, written busiest first. `tools/spikes/samus-speed/funcmap.py` names the
+blocks (Fusion from the decomp's notes and labels, Aria from its labels, the units from their ELF symbols);
+`prof.py` takes the profiles below. Cycles spent in DMA are not counted (the steps that start one count only their
+own). What it showed while she fires beams every 15 frames (scanlines of 228 a frame):
+
+| Where | Scanlines | What it is |
+|---|---|---|
+| Aria's sound mixer (m4a SoundMainRAM, IWRAM 0x030028D8; the hot block 0x03002B00) | 17 standing, 29 firing | Aria's own; it mixes up to 8 channels, 5.7 active on average for the music, 7.2 while she fires (6.1 while Soma fights); her Fusion sounds hold one more channel on average. Not cut: limiting her sounds changes what is heard |
+| Aria's interrupt handler, frame start, sprite path | 15 to 25 | Aria's own |
+| her effects in the draw hook (sw_oam) | 11.6 (14.4 with missiles) | ours: about 40 entries and 41 tiles a frame (her beam's three shots and their ice trails) |
+| Fusion's ProjectileDraw, particles | 3.1, about 4 | Fusion's own, drawing her shots and trails |
+| Fusion's hatch test and block action for each shot | 1.3 | nothing in the castle (cut, below) |
+
+### 8.2 What was cut
+
+| Cut | Where | Measured |
+|---|---|---|
+| The swap neither loads nor saves Fusion's sprite table (gSpriteData, 0x03000140-0x0300067F) while the sprite-test gate is on, and does not load her OAM buffer (gOamData, written from slot 0 every frame) and saves only the entries she wrote | `samus.c` swap | her update 57.5 to 52 standing |
+| The candle pass returns at once when nothing of hers can break a candle (no shot alive but a laid power bomb, no blast, no contact pose) | `candles.c` | 3.0 to 0.8 a frame |
+| The hit pass reads each enemy's box once a frame and the enemy itself only when a shot reaches its box (the same hits) | `weapons.c` sw_hit_pass | 10.3 to 9.8 (most of that segment is Aria's own reaction to the hits) |
+| BlockApplyClipdataAction (mf block.c, 0x0806B424) returns 0 at once inside her swap: guarded patch `samus-fusion-blockaction`, `hook.s sm_blockaction_gate`, test switch CTL+0xBB bit 5 as the sprite gate; same bytes on every base | `hook.s`, `patches.json` | ProjectileUpdate 12.4 to 10.5 with fast beams |
+| Her entries go from sw_oam to the placement through a buffer on the stack (IWRAM), already on Aria's tiles and rows, without the per-entry calls (her_entry, sw_attr2, pal_of: removed) | `weapons.c` sw_oam, `samus.c` | the placement 13.6 to 10.6 with 34 entries |
+| The placement walks Aria's list in three plain loops over words and moves the tail through pointers (the same result) | `samus.c` place_in_soma_order | 7.3 to 4.0 standing, 10.6 to 6.6 with fast beams |
+| A common-sheet entry up to 16 tiles wide and 2 tall is copied into the cells as a block of its own shape and drawn as one entry (OBJ VRAM is in 2D layout in both games), one copy a row; the same entry's tiles shared; taller ones split per tile as before, through the same cells | `weapons.c` sw_oam | the hook 18.7 to 17.2 (fast beams), 19.6 to 17.1 (missiles); the cell tags the samus-weapons check reads are kept per cell |
+
+The draw hook in all: 12.3 to 9 standing, 24 to 17 firing.
+
+### 8.3 The speed table now (MARS demo)
+
+| Scenario | start of these passes | after the second pass (7.2) | now |
+|---|---|---|---|
+| 00-03, standing | 94.2 % | 100 % | 100 % |
+| 00-03, beam every 30 | 50 % | 65 % | 92.9 % |
+| 00-03, beam every 15 | 50 % | 61 to 70 % | 80 to 83 % |
+| 00-03, missiles every 27 | 61.3 % | 76.5 to 99.6 % | 98.8 to 99.6 % |
+| 00-03, charged shot every 100 | 50 % | 78.7 % | 96.3 % |
+| 00-05, the pool: missiles / power bomb / beam every 8 | 54 / 86 / 66 % (first pass) | 70 / 98 / 100 % | 99.4 / 98.7 / 100 % |
+| 00-06, walking among five skeletons | 76 to 85 % | 93 to 100 % | 94 to 100 % |
+
+The check `samus-speed-mars-demo` now wants beams at least 70 %, missiles at least 85 %, ProjectileUpdate at most 16,
+the swap in at most 11 and out at most 15, the draw hook at most 11 standing and 21 firing beams; mutation `old` still
+fails it (9 problems).
+
+### 8.4 Left
+
+- Her fastest beam (every 15 frames, three shots each with an ice trail) is at 80 to 83 %: about 40 entries a frame
+  pass through sw_oam and the placement, each about 200 cycles of code run from the cartridge. A further cut would be
+  to run those loops from IWRAM, which needs free IWRAM in Aria (none is known: a study of its own).
+- Fusion's own drawing of her shots and trails (ProjectileDraw, the particle code) and Aria's mixer with her sounds:
+  both the games' own code.
+- Not measured on the vanilla demo in this pass (her vanilla kit is smaller: fewer projectiles, no ice trail).

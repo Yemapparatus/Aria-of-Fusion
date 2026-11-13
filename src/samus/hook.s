@@ -225,3 +225,36 @@ sm_hitsprite_gate:
     bx      r3
     .pool
     .size sm_hitsprite_gate, . - sm_hitsprite_gate
+
+@ ---- m5 (the castle's slow motion, m5-samus-speed.md 8): BlockApplyClipdataAction (mf block.c, Fusion 0x0806B424),
+@ which Fusion's ClipdataProcess calls for each projectile's wall test: it tests Fusion's hatches (her copy of Fusion's
+@ hatch table is empty in the castle) and Fusion's breakable blocks (none: Fusion's clipdata map is the unit's zeroed
+@ table there). Measured 1.3 scanlines a frame with three beam shots alive. Inside her swap it returns 0 (no block
+@ affected) at once, unless test switch CTL+0xBB bit 5 is set; elsewhere the displaced push, sub sp and two shifts
+@ are re-done and it resumes at 0x0806B42C. r3 is written at 0x0806B432 before any read (r0-r2 are its arguments).
+    .global sm_blockaction_gate
+    .type sm_blockaction_gate, %function
+    .thumb_func
+sm_blockaction_gate:
+    push    {r0, r1}
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r0, =0x53414D55
+    cmp     r3, r0
+    bne     1f
+    ldr     r3, =0x0203B0BB
+    ldrb    r3, [r3]
+    lsls    r3, r3, #26                 @ test switch bit 5 to the sign
+    bmi     1f
+    add     sp, #8
+    movs    r0, #0
+    bx      lr                          @ inside her swap: no Fusion block or hatch
+1:  pop     {r0, r1}
+    push    {r4, r5, r6, lr}            @ displaced (0x0806B424-0x0806B42B)
+    sub     sp, #12
+    lsls    r0, r0, #16
+    lsrs    r4, r0, #16
+    ldr     r3, =sm_fusion_blockaction_resume
+    bx      r3
+    .pool
+    .size sm_blockaction_gate, . - sm_blockaction_gate

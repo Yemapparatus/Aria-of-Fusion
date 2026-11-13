@@ -396,6 +396,7 @@ void sw_hit_pass(u8 *player)
     u32 i, e, j, ne = 0, ent, pose = F8(SB(gSamusData + 1));
     s32 x0, y0, x1, y1;
     u8 live[0x48 - 0x1B + 1];
+    s16 box[0x48 - 0x1B + 1][4];                       /* m5: x0, y0, x1, y1 of live[j] at the start of the pass */
     u32 contact = !(W8(0x2F) & T_NOCONTACT) && (pose == 30 || pose == 36 || F8(SB(gSamusData + 6)));
 
     /* Verifier, stage 4: the room's entities that can be hit at all (update pointer set, HP > 0) are gathered once
@@ -416,6 +417,19 @@ void sw_hit_pass(u8 *player)
         if ((W8(0x2F) & T_ALLPROJ) || (*(volatile u32 *)ent && *(volatile s16 *)(ent + 0x34) > 0))
             live[ne++] = (u8)e;
     }
+    /* m5 (the castle's slow motion, m5-samus-speed.md 8): each live enemy's box once a frame, on the stack. Nothing
+     * moves an enemy during the pass, so a shot is tested against these first, and enemy_box (its HP and flashing as
+     * they are now, after the hits earlier in the pass) is read only for a box the shot reaches: the same hits as
+     * reading it for every pair (measured: 10.3 scanlines with three beam shots alive, 3.8 standing). An enemy that
+     * cannot be hit at the start of the pass stays so through it. */
+    for (j = 0; j < ne; j++) {
+        if (!enemy_box(live[j], &x0, &y0, &x1, &y1)) {
+            box[j][0] = 0x7FFF;                        /* never reached */
+            box[j][2] = -0x7FFF;
+            continue;
+        }
+        box[j][0] = (s16)x0; box[j][1] = (s16)y0; box[j][2] = (s16)x1; box[j][3] = (s16)y1;
+    }
 
     for (i = 0; i < 16; i++) {
         volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
@@ -435,6 +449,8 @@ void sw_hit_pass(u8 *player)
             rx = 16; ry = 16;                          /* the flare: Fusion's box is one block each way */
         }
         for (j = 0; j < ne; j++) {
+            if (px + rx < box[j][0] || px - rx > box[j][2] || py + ry < box[j][1] || py - ry > box[j][3])
+                continue;
             e = live[j];
             if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
                 continue;
@@ -507,71 +523,139 @@ static u32 pal_of(u32 fusion_row)
            fusion_row == 4 ? PAL_ROW4 : SAMUS_PROJ_PAL;
 }
 
-/* attr2 of one of her entries in Aria's terms (her_entry in samus.c). Tiles from 0x200 up are entries sw_oam has
- * already put on Aria's tiles and rows. */
-u16 sw_attr2(u16 a2, u32 prio)
-{
-    u32 t = a2 & 0x3FF;
-    if (t >= 0x200)
-        return (u16)((a2 & 0xF3FF) | (prio << 10));
-    t = t < 0x80 ? t + DRAW_TILE : (t - 0x80 + PROJ_TILE) & 0x3FF;
-    return (u16)(t | (prio << 10) | (pal_of(a2 >> 12) << 12));
-}
 
 /* Her OAM list for this frame: entries on tiles below 0xC0 pass as they are; an entry on the common sheet (0xC0-0x1FF)
- * becomes one 8x8 entry per tile, each tile copied from the ROM's sheet to one of the 32 cells. Returns the list and
- * its length. */
-volatile u16 *sw_oam(volatile u16 *src, u32 n, u32 *count)
+ * has its tiles copied from the ROM's sheet into the 32 cells (16 columns by 2 rows of OBJ tiles, 0x3D0 and 0x3F0).
+ * m5 (the castle's slow motion, docs/design/m5-samus-speed.md 8): written into the caller's buffer (on the stack,
+ * IWRAM: three halfwords an entry, attr2 already on Aria's tiles and rows with Fusion's priority bits kept), and an
+ * entry up to 16 tiles wide and 2 tall goes into the cells as a block of its own shape (OBJ VRAM is laid out in two
+ * dimensions, 32 tiles a row, in Fusion and Aria alike), so it stays one entry: one copy per row of tiles, the flips
+ * the hardware's. Measured before: every tile was an entry of its own with its own search and copy, about 41 tiles a
+ * frame with three beam shots and their ice trails, 11.6 scanlines in this function, and as many more entries to
+ * place. Entries that use the same tiles share a block. An entry taller than 2 tiles or reaching past the sheet is
+ * split per tile as before (cells shared by tile). Each cell's tag (WPN+0x40, the Fusion tile it holds) and the count
+ * of cells up to the last one used (+0x2C) are kept for the samus-weapons check. Returns the number of entries. */
+static const u8 pal_tab[16] = {PAL_BODY, PAL_ROW1, SAMUS_PROJ_PAL, PAL_ROW3, PAL_ROW4, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL,
+                               SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL,
+                               SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL, SAMUS_PROJ_PAL};
+
+u32 sw_oam(volatile u16 *src, u32 n, u16 *out)
 {
     static const u8 wh[3][4][2] = {{{1, 1}, {2, 2}, {4, 4}, {8, 8}}, {{2, 1}, {4, 1}, {4, 2}, {8, 4}},
                                    {{1, 2}, {1, 4}, {2, 4}, {4, 8}}};
-    volatile u16 *out = (volatile u16 *)WPN_OAM;
-    u32 i, m = 0, cells = 0, drop = 0;
-    u16 tag[CELLS];                                    /* m5: the cell tags searched on the stack (IWRAM), not in EWRAM */
-    for (i = 0; i < n; i++) {
-        u16 a0 = src[i * 4], a1 = src[i * 4 + 1], a2 = src[i * 4 + 2];
-        u32 t = a2 & 0x3FF, w, h, x, y, c;
-        if (t < 0xC0 || t >= 0x200 || (a0 & 0x100) || (a0 >> 14) == 3 || (W8(0x2F) & T_NOSPLIT)) {
-            if (m < OAM_MAX) {
-                out[m * 4] = a0; out[m * 4 + 1] = a1; out[m * 4 + 2] = a2;
-                m++;
-            } else
+    u32 i, m = 0, drop = 0, used = 0, nblk = 0, nosplit = W8(0x2F) & T_NOSPLIT, col0 = 0, col1 = 0;
+    u16 tag[CELLS];                                    /* the Fusion tile in each cell this frame, 0xFFFF free */
+    u16 bkey[16], bcell[16];                           /* blocks this frame: first tile | size << 10, their cell */
+    for (i = 0; i < CELLS; i++)
+        tag[i] = 0xFFFF;
+    for (i = 0; i < n; i++, src += 4) {
+        u32 a0 = src[0], a1 = src[1], a2 = src[2];
+        u32 t = a2 & 0x3FF, w, h, x, y, c, pal, key;
+        if (t < 0xC0 || t >= 0x200 || (a0 & 0x100) || (a0 >> 14) == 3 || nosplit) {
+            if (m >= OAM_MAX) {
                 drop++;
+                continue;
+            }
+            if (t < 0x200)                             /* Fusion's tiles and rows to Aria's */
+                a2 = (t < 0x80 ? t + DRAW_TILE : (t - 0x80 + PROJ_TILE) & 0x3FF) | (a2 & 0x0C00) |
+                     ((u32)pal_tab[a2 >> 12] << 12);
+            out[m * 3] = (u16)a0;
+            out[m * 3 + 1] = (u16)a1;
+            out[m * 3 + 2] = (u16)a2;
+            m++;
             continue;
         }
         w = wh[a0 >> 14][a1 >> 14][0];
         h = wh[a0 >> 14][a1 >> 14][1];
+        pal = ((u32)pal_tab[a2 >> 12] << 12) | (a2 & 0x0C00);
+        if (h <= 2 && t + (h - 1) * 32 + w - 1 < 0x200 && m < OAM_MAX) {
+            /* as one block */
+            key = t | ((a0 >> 14) << 10) | ((a1 >> 14) << 12);
+            for (c = 0; c < nblk && bkey[c] != key; c++)
+                ;
+            if (c < nblk)
+                c = bcell[c];
+            else {
+                if (h == 2) {
+                    c = col0 > col1 ? col0 : col1;
+                    if (c + w > 16)
+                        c = CELLS;
+                    else
+                        col0 = col1 = c + w;
+                } else if (col0 + w <= 16 && col0 <= col1) {
+                    c = col0;
+                    col0 += w;
+                } else if (col1 + w <= 16) {
+                    c = 16 + col1;
+                    col1 += w;
+                } else if (col0 + w <= 16) {
+                    c = col0;
+                    col0 += w;
+                } else
+                    c = CELLS;
+                if (c < CELLS) {
+                    for (y = 0; y < h; y++) {
+                        dma32((u32)sm_common_gfx + (t + y * 32 - 0x40) * 32, 0x06010000u + CELL_TILE(c + y * 16) * 32,
+                              w * 32);
+                        for (x = 0; x < w; x++)
+                            tag[c + y * 16 + x] = (u16)(t + x + y * 32);
+                    }
+                    if (c + (h - 1) * 16 + w > used)
+                        used = c + (h - 1) * 16 + w;
+                    if (nblk < 16) {
+                        bkey[nblk] = (u16)key;
+                        bcell[nblk++] = (u16)c;
+                    }
+                }
+            }
+            if (c < CELLS) {
+                out[m * 3] = (u16)a0;
+                out[m * 3 + 1] = (u16)a1;
+                out[m * 3 + 2] = (u16)(CELL_TILE(c) | pal);
+                m++;
+                continue;
+            }
+        }
+        /* per tile */
         for (y = 0; y < h; y++)
             for (x = 0; x < w; x++) {
                 u32 ft = t + x + y * 32, px = (a1 & 0x1000) ? w - 1 - x : x, py = (a1 & 0x2000) ? h - 1 - y : y;
-                for (c = 0; c < cells; c++)
-                    if (tag[c] == ft)
-                        break;
-                if (c == cells) {
-                    if (cells >= CELLS || ft >= 0x200) {
+                for (c = 0; c < CELLS && tag[c] != ft; c++)
+                    ;
+                if (c == CELLS) {
+                    if (ft >= 0x200) {
+                        drop++;
+                        continue;
+                    }
+                    if (col1 < 16)
+                        c = 16 + col1++;
+                    else if (col0 < 16)
+                        c = col0++;
+                    else {
                         drop++;
                         continue;
                     }
                     tag[c] = (u16)ft;
-                    W16(0x40 + c * 2) = (u16)ft;
+                    if (c + 1 > used)
+                        used = c + 1;
                     dma32((u32)sm_common_gfx + (ft - 0x40) * 32, 0x06010000u + CELL_TILE(c) * 32, 32);
-                    cells++;
                 }
                 if (m >= OAM_MAX) {
                     drop++;
                     continue;
                 }
-                out[m * 4] = (u16)((a0 & 0x3C00) | ((a0 + py * 8) & 0xFF));
-                out[m * 4 + 1] = (u16)((a1 & 0x3000) | ((a1 + px * 8) & 0x1FF));
-                out[m * 4 + 2] = (u16)(CELL_TILE(c) | (pal_of(a2 >> 12) << 12));
+                out[m * 3] = (u16)((a0 & 0x3C00) | ((a0 + py * 8) & 0xFF));
+                out[m * 3 + 1] = (u16)((a1 & 0x3000) | ((a1 + px * 8) & 0x1FF));
+                out[m * 3 + 2] = (u16)(CELL_TILE(c) | pal);
                 m++;
             }
     }
-    W8(0x2C) = (u8)cells;
+    for (i = 0; i < used; i++)
+        W16(0x40 + i * 2) = tag[i];
+    W8(0x2C) = (u8)used;
     W8(0x2D) = (u8)m;
-    W8(0x2E) = (u8)drop;
-    *count = m;
-    return out;
+    W8(0x2E) = (u8)(drop > 255 ? 255 : drop);
+    return m;
 }
 
 /* Her other palette rows, every frame she is drawn: Fusion row 1 from her own palette (gSamusPalette + 16 colours),

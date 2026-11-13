@@ -107,6 +107,15 @@ void sm_candles(void)
 #endif
     if (C8(0) & 1)
         return;
+    /* m5 (the castle's slow motion, m5-samus-speed.md 8): nothing of hers can break a candle this frame (no shot or
+     * bomb alive but a laid power bomb, no blast, no contact pose): the 46 slots are not walked (3 scanlines a frame). */
+    for (i = 0; i < 16 && !contact; i++) {
+        volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
+        contact = (pr[0] & 1) && pr[0x0F] != 17;
+    }
+    if (!contact && !(F8(WPN) && F8(WPN) <= 3))
+        return;
+    contact = pose == 30 || pose == 36 || F8(SB(gSamusData + 6));
     for (e = 0x1B; e <= 0x48; e++) {
         u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
         volatile u8 *hb;
