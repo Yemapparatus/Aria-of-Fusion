@@ -49,6 +49,9 @@ typedef void (*entity_fn)(u8 *e);
  * as VIS (the kernel front end's, unused while an engine runs; zeroed by Aria's start-up at every boot). */
 #define LIFE           0x0203F600u
 #define LIFE8(o)       (*(volatile u8 *)(LIFE + (o)))
+#define HUDC           0x0203F7B0u      /* m5: her HUD counts for the draw hook (sm_hud_counts) */
+#define HUDC8(o)       (*(volatile u8 *)(HUDC + (o)))
+#define HUDC16(o)      (*(volatile u16 *)(HUDC + (o)))
 #define LIFE16(o)      (*(volatile u16 *)(LIFE + (o)))
 #define LIFE32(o)      (*(volatile u32 *)(LIFE + (o)))
 #define L_DYING        0x00              /* u8: 0 alive, 1 her death animation runs, 2 handed to Aria's death state */
@@ -411,6 +414,20 @@ void sm_hud_draw(u8 *e)
     pm = HER8(F_EQUIPMENT + 9, 0);
     if (!mm && !pm)
         return;
+    if (!(CTL[0xBB] & 0x40)) {
+        /* m5 (the castle's slow motion): Aria's digit routines cost 7 scanlines a count (ten divisions, then every
+         * digit through the entity sprite path). The figures and the place are written down here; the unit's draw
+         * hook (sm_hud_counts, below) adds the same entries to Aria's OAM in this frame's VBlank. Test switch
+         * CTL+0xBB bit 6: Aria's routines as before (the samus-speed check compares the two pictures). */
+        HUDC16(2) = (u16)(E32(e, 0x40) >> 16);
+        HUDC16(4) = (u16)(E32(e, 0x44) >> 16);
+        HUDC16(6) = mm ? HER16(F_EQUIPMENT + 4, 0) : 0xFFFF;
+        HUDC16(8) = pm ? HER8(F_EQUIPMENT + 8, 0) : 0xFFFF;
+        HUDC8(0) = 1;
+        sp_lap(9);
+        sp_lap(8);
+        return;
+    }
     for (i = 0; i < 0x1C; i++)
         save[i] = e[0x10 + i];
     x = E32(e, 0x40);
@@ -433,6 +450,56 @@ void sm_hud_draw(u8 *e)
     for (i = 0; i < 0x1C; i++)
         e[0x10 + i] = save[i];
     sp_lap(8);
+}
+
+/* m5: her counts as entries of Aria's shadow OAM, from the draw hook (samus.c sm_aria_draw) in VBlank, after Aria has
+ * built the shadow of the frame whose sprite pass ran sm_hud_draw. The entries are those Aria's own routines make
+ * (measured in 00-03, OAM dumps of the counts 7, 10 and 123): 8 x 8, tile 0x80 + digit, palette row 7, priority 0,
+ * 5 px apart, at y = Y - 4 and from x = X - 4 - (5n + 1) / 2 for n digits, where (X, Y) is the HP display's place
+ * plus (HUD_MIS_DX, HUD_MIS_DY) or (HUD_PB_DX, HUD_PB_DY). They go after the last entry of Aria's list (not after
+ * the HP digits, where Aria's routine put them: the same picture unless another priority-0 sprite overlaps them),
+ * into the shadow and into OAM, so a hook that returns before its own copy still shows them. EWRAM 0x0203F7B0-BF
+ * (free in the map of m3-heroes.md section 6): +0 u8 written this frame, +2 x, +4 y, +6 missiles, +8 power bombs
+ * (0xFFFF: not owned). */
+static u32 hud_number(u16 *sh, u32 end, s32 cx, s32 cy, u32 v)
+{
+    u8 d[5];
+    u32 n = 0, i;
+    s32 x;
+    do {
+        d[n++] = (u8)(v % 10);
+        v /= 10;
+    } while (v && n < 5);
+    x = cx - 4 - (s32)(5 * n + 1) / 2;
+    for (i = 0; i < n && end < 128; i++, end++) {
+        u16 a0 = (u16)((cy - 4) & 0xFF), a1 = (u16)((x + 5 * (s32)i) & 0x1FF), a2 = (u16)(0x7080 + d[n - 1 - i]);
+        sh[end * 4] = a0;
+        sh[end * 4 + 1] = a1;
+        sh[end * 4 + 2] = a2;
+        *(volatile u16 *)(0x07000000u + end * 8) = a0;
+        *(volatile u16 *)(0x07000000u + end * 8 + 2) = a1;
+        *(volatile u16 *)(0x07000000u + end * 8 + 4) = a2;
+    }
+    return end;
+}
+
+void sm_hud_counts(void)
+{
+    u16 *sh = (u16 *)0x03000C58u;                      /* Aria's shadow OAM */
+    u32 end;
+    s32 x, y;
+    if (!HUDC8(0))
+        return;
+    HUDC8(0) = 0;
+    for (end = 0; end < 128; end++)
+        if (sh[end * 4] == 0 && sh[end * 4 + 1] == 0x1E0)
+            break;
+    x = (s16)HUDC16(2);
+    y = (s16)HUDC16(4);
+    if (HUDC16(6) != 0xFFFF)
+        end = hud_number(sh, end, x + HUD_MIS_DX, y + HUD_MIS_DY, HUDC16(6));
+    if (HUDC16(8) != 0xFFFF)
+        hud_number(sh, end, x + HUD_PB_DX, y + HUD_PB_DY, HUDC16(8));
 }
 
 /* From her update, in play: the HP display's draw pointer -> sm_hud_draw (it is created again with every room). */

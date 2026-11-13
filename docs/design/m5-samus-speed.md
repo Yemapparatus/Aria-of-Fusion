@@ -1,8 +1,9 @@
-# Stage 5: the castle's slow motion while Samus plays it (measured; NOT repaired)
+# Stage 5: the castle's slow motion while Samus plays it (four cuts in; full speed while she fights not reached)
 
-Status (2026-11-12): **the fault is reproduced and measured, the frame is broken down further than before, and one
-small cut is in; the speed bar is not reached.** The piece was stopped early by the lead's usage limit. What follows is
-the measurement, where the frame goes, and the cuts that are left, largest first, for the next session.
+Status (2026-11-12, second pass, section 7): **four cuts are in (a cache of Aria's cells, a gate on Fusion's sprite
+test, her HUD counts drawn by the draw hook, a shorter swap); standing and walking are at full speed, fighting in 00-03
+is at 61 to 79 % (50 % before), not 100 %.** Sections 1 to 6 are the first pass (the measurement); section 7 is what
+the second pass built and measured, and what is left.
 
 All runs: mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`, the images `make demo-mars` builds (vanilla
 `make demo` before the change only), New as Samus, the real ride and crossing into 00-04, then 00-03 and 00-06 by
@@ -104,3 +105,60 @@ written.**
 - Functions touched (no restructuring): `sm_update`, `sm_clip` (samus.c), `sw_projectile_update`, `sw_oam`
   (weapons.c), `sm_hud_draw` (life.c). The samus-castle builder's palette rows, candles, OBJ priority and door work
   touch none of the lines changed here except possibly `sm_hud_draw`'s neighbourhood (two added lines).
+
+## 7. The second pass (2026-11-12): four cuts, a check
+
+The lead's play report ("Noticeable slowdown") and the order of pieces (`00-lead-directives.md`). All figures from the
+MARS demo image of this tree, `tools/spikes/samus-speed/speed.py mars 03|05|06` and the check below. VERIFIED unless
+marked.
+
+### 7.1 What was cut
+
+| Cut | Where | What it saves (scanlines of 228) |
+|---|---|---|
+| A cache of Aria's cells for one update: 16 words at EWRAM 0x0203F760, emptied at the start of every update | `samus.c` cell | Aria's lookup costs about 0.6 a call; her update made 28 a frame standing still (10 before the stairs rules of the same day, which had cost standing in 00-03 its full speed: 100 % to 94 %), now 5 to 7. Collision 18.6 to 10 |
+| ProjectileCheckHittingSprite (mf, 0x08082888) returns at once inside her swap: a guarded 8-byte longjump to `sm_hitsprite_gate` (`hook.s`), patch `samus-fusion-hitsprite`, same bytes on vanilla, mars and mars-demo | `hook.s`, `patches.json` | it walked Fusion's 24 empty sprite slots for each of 16 draw orders every frame a projectile was alive: Fusion's ProjectileUpdate 22 to 3 for one beam projectile, 26 to 7 for three. Fusion has no sprites in the castle; her hits on Aria's enemies are the unit's own hit pass |
+| Her missile and power-bomb counts written straight into Aria's OAM by the draw hook (`sm_hud_counts`), from the figures `sm_hud_draw` writes down (EWRAM 0x0203F7B0) | `life.c`, `samus.c` | 14 a frame (Aria's digit routines: ten divisions, then each digit through the entity sprite path). The entries are the ones Aria's routines make (OAM dumps of the counts 7, 10 and 123: positions, tiles 0x80 + digit, row 7, priority 0), placed after Aria's list instead of after the HP digits |
+| The swap does not save Aria's sprite list (0x03000058) and shadow OAM (0x03000C58) on the way in and writes Aria's cleared pattern back on the way out (DMA of zeros, then the 0xFFFF/index words and the attr1 0x1E0 words, unrolled) | `samus.c` swap | 35 to 27: in 17.5 to 12, out 17 to 15. Aria clears both at every frame start (cvaos sub_0803DB6C) and builds them after the entity updates; they held that pattern in 671 of 671 swaps (arrival, the wooden door of 00-05, fighting, jumping, the pause, a room change). A sentinel check falls back to the full copy if not (none seen) |
+
+Found on the way and repaired before it shipped: the first version of the pattern fill took the zero word for its DMA
+from a local the compiler stored only after starting the DMA, and left non-zero words in Aria's buffers (a full
+comparison found it; the check now runs that comparison on every swap of one phase).
+
+### 7.2 The speed table (MARS demo)
+
+| Scenario | after the stairs rules (start of this pass) | now |
+|---|---|---|
+| 00-03, standing | 94.2 % | 100 % |
+| 00-03, beam every 30 | 50 % | 65 % |
+| 00-03, beam every 15 | 50 % | 61 to 70 % |
+| 00-03, missiles every 27 | 61.3 % | 76.5 to 99.6 % |
+| 00-03, charged shot every 100 | 50 % | 78.7 % |
+| 00-05, the pool: missiles every 27 | 53.7 % (first pass) | 69.8 % |
+| 00-05, the pool: a power bomb and its blast | 85.7 % | 97.9 % |
+| 00-05, beam every 8 | 65.6 % | 100 % |
+| 00-06, walking among five skeletons, four passes | 76 to 85 % | 93 to 100 % |
+
+Ranges are runs of the same scenario on the same image: the zombies' places (and what her shots hit) differ.
+
+### 7.3 The check
+
+`samus-speed-mars-demo` (`tools/emu_checks/samus_speed.py`): in 00-03, standing at full speed; beams at least 55 %,
+missiles at least 60 %; with projectiles alive Fusion's ProjectileUpdate at most 20; her HUD counts at most 2; the swap
+in at most 14; at most 12 cell lookups an update standing; every swap of a 200-frame phase compared in full with Aria's
+pattern (test switch CTL+0xF5 bit 0), none differing, none falling back; her count entries the same as Aria's routines
+make (test switch CTL+0xBB bit 6). Mutation `SAMUS_SPEED_MUTATE=old` (test switches CTL+0xBB bits 5, 6, 7 and the
+build define SM_MUT_NO_CELL_CACHE): 50 % with beams, ProjectileUpdate 36, the counts 13, the swap 18, 28 lookups:
+fails.
+
+### 7.4 Left (where the frame still goes while she fights), largest first
+
+- **The draw hook** (12.6 standing, 26 to 32 under fire): her projectiles' entries on Fusion's common sheet are split
+  into one 8 x 8 entry per tile and every tile is copied from the ROM to VRAM again every frame (sw_oam, about 10);
+  placing her 30-odd entries among Aria's costs about 13 (place_in_soma_order, her_entry per entry). Cuts: keep a tile
+  in its cell across frames; with 1D mapping, copy an effect's tiles into consecutive cells and draw it as one entry.
+- **Her projectiles in Fusion's code**: about 2 a projectile a frame still (ClipdataProcess and its block action for
+  each; not taken apart), the particle step 4 to 9, ProjectileDrawAll_False 4 to 6.
+- **The hit pass** (5 more under fire).
+- The swap (27) and the stairs rules (2) are smaller now; the rest of her update (physics, graphics, Aria's camera and
+  streaming) is about 20 and unchanged.

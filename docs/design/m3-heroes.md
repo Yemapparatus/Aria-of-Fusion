@@ -115,9 +115,9 @@ stood at the statue with 10 and 10 again. VERIFIED (`heroes`, `heroes-mars`).
 
 ## 4. Checks
 
-`make test`: 164 unit tests and 114 emulator checks (86 before stage 4, 102 after the integration, 106 with the
+`make test`: 164 unit tests and 115 emulator checks (86 before stage 4, 102 after the integration, 106 with the
 verification's two new checks on two bases, then on 2026-11-12 `soma-knock`, `soma-hatch-mars-demo`,
-`samus-door-hit-mars-demo`, `soma-abilities-mars-demo`, `soma-moves-mars-demo`, `samus-candles-mars-demo`, `samus-damage-mars-demo` and `samus-stairs-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
+`samus-door-hit-mars-demo`, `soma-abilities-mars-demo`, `soma-moves-mars-demo`, `samus-candles-mars-demo`, `samus-damage-mars-demo`, `samus-stairs-mars-demo` and `samus-speed-mars-demo`). The stage 4 checks, all on vanilla and at least one MARS base, each with
 a mutation that was run again after the merge (sections 7.3 and 7.6):
 
 | Check | What it proves | Compared with |
@@ -127,6 +127,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-life`, `-mars`, `-mars-demo` | Her death frame for frame, her HUD and pause screen, the hit scale, what she collects, the statue. | Fusion's own death on the station; Aria's HUD for Soma at the same figure; a zombie's hit on Soma in an image without the hero units. |
 | `soma-combat`, `soma-combat-mars-demo` | Swing (displacement, body tiles, blade), the spear (entry, matrix, pixels, colours), MP cost and regeneration, nothing of Samus's armed or fired. | Aria's own Soma in the castle, measured first in the same session. |
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
+| `samus-speed-mars-demo` (2026-11-12) | In 00-03 Aria at full speed while she stands and at least 55 % (beams) and 60 % (missiles) while she fires; each cut's own cost (Fusion's projectile step, her HUD counts, the swap, the cell lookups); the swap's short path leaves Aria's sprite buffers exact on every swap of a phase; her count entries as Aria's routines make them. Mutation `old` fails it. | Aria's own frame counter; Aria's own digit routines in the same session (test switch); Aria's own frame-start pattern. |
 | `samus-stairs-mars-demo` (2026-11-12) | Up and down `00-00`'s stairs her feet are Soma's at each x, with no mid-air frame, no step back and her full speed; her shinespark into them ends into a run at the station's speed that carries on past their top. Mutation `nosnap` fails it. | Soma on the same stairs in the same image; Fusion's own spark at 1/41's slope, measured in the same check. |
 | `samus-damage-mars-demo` (2026-11-12) | Aria's damage number for her hit is the HP it took (51 for her MARS beam), not 1. Mutation `one` fails it. | Soma's own hit in the same image: his number is the HP his hit takes. |
 | `samus-candles-mars-demo` (2026-11-12) | Her beam breaks the candle of `00-03` (twice) and the money at full missiles is collected. Mutation `none` fails it. | Soma breaking the same candle natively in the same image. |
@@ -370,6 +371,12 @@ vanilla and `mars-demo`); busy rooms for speed; FILE 2 with the other hero in `h
    orchestrator's own run measured 100 % only where no enemy was near. Needs a performance pass of its own.
    **2026-11-12:** measured again, not repaired: `m5-samus-speed.md` (the swap 35 scanlines, Fusion's projectile code
    20 to 35, the draw hook 24 to 37 under effects, her two HUD counts 14) with the remaining cuts in order.
+   **2026-11-12, the lead's piece 4 ("Noticeable slowdown"): four cuts in, not finished** (`m5-samus-speed.md` section
+   7): a per-update cache of Aria's cells, Fusion's sprite test gated inside her swap (a new guarded patch,
+   `samus-fusion-hitsprite`), her HUD counts drawn by the draw hook, a swap that does not save and copy back Aria's
+   cleared sprite buffers. Standing and walking now at 100 % (00-06: 93 to 100 %), the pool of 00-05 at 70 to 100 %,
+   fighting in 00-03 at 61 to 79 % (was 50 %). Check `samus-speed-mars-demo`, mutation `old`. VERIFIED. Left: the draw
+   hook's handling of her effects (about 20 of its 26 to 32 under fire) and her projectiles in Fusion's code.
 2. **Repaired 2026-11-12** (her body is on row 1 now: `m5-samus-castle.md`; LEVEL UP and the splashes looked at; the
    soul ring not seen). Was: **Aria's effects in her suit's colours.** Her body uses OBJ palette row 6, which Aria also draws with: every
    splash of `00-05`'s pool is dark red, LEVEL UP is a black bar with dark red squares, and the ring of a soul being
@@ -455,12 +462,12 @@ routes of section 2 (`m4-demo-world.md` sections 4 and 7).
 One place for what `src/samus` and `src/soma` claim, so that the next piece does not take it twice. "ASSUMED free"
 ranges rest on the evidence named; nothing here was re-measured by the integration except where section 7 says so.
 
-**Patch sites** (guarded; `make guards`: 275 guards ok on vanilla, mars and mars-demo). No two overlap.
+**Patch sites** (guarded; `make guards`: 278 guards ok on vanilla, mars and mars-demo, 2026-11-12). No two overlap.
 
 | Unit | Engine | Sites |
 |---|---|---|
-| `src/samus` (10) | Aria | 0x080149D8 (create table word), 0x0802173C (DamagePlayer, 8 B: the hit scale), 0x0803DB6C (the frame's draw hook, 8 B) |
-| | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each) |
+| `src/samus` (11) | Aria | 0x080149D8 (create table word), 0x0802173C (DamagePlayer, 8 B: the hit scale), 0x0803DB6C (the frame's draw hook, 8 B) |
+| | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each); the sprite-test gate 0x08082888 (ProjectileCheckHittingSprite, 8 B, 2026-11-12, `m5-samus-speed.md` 7) |
 | `src/soma` (14) | Fusion | 0x0800C594 (SamusDraw), 0x0800DF94 (TransferSamusGraphics), 0x08072768 (HUD draw), 0x0800FE18 (TakeDamageFromSprite), 0x08012340, 0x0801236C, 0x08012398, 0x080123C4 (the four refills), 8 B each; six words of the Samus function table 0x0828FD00-0x0828FD18 |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
@@ -470,7 +477,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 |---|---|---|
 | 0x02030000-0x020353FF | Aria's IWRAM windows while her swap is in | `samus.c` |
 | 0x02035800-0x0203AE2F | her Fusion IWRAM (the swap buffer) | `samus.c` |
-| 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3; 2026-11-12 +0xD0 to +0xEB the stairs rules' state and counters, stair_snap; +0xEC to +0xFF free) | `samus.c` |
+| 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3; 2026-11-12 +0xD0 to +0xEB the stairs rules' state and counters, stair_snap; +0xEC/+0xF0 the cell cache's counters, +0xF4 to +0xFF the swap's short path and its test switch) | `samus.c` |
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
@@ -479,7 +486,9 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
 | 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles | `life.c` |
+| 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12): test switch, the last break's weapon, candles broken, last slot and drop | `candles.c` |
+| 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
 
 IWRAM in Aria: only the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,

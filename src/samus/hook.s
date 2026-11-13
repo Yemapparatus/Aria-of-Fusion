@@ -195,3 +195,33 @@ sm_voicesound_gate:
     bx      r2
     .pool
     .size sm_voicesound_gate, . - sm_voicesound_gate
+
+@ ---- m5 (the castle's slow motion, docs/design/m5-samus-speed.md): ProjectileCheckHittingSprite (mf projectile.c,
+@ Fusion 0x08082888) tests a power bomb, her contact damage and her projectiles against Fusion's sprite table. In the
+@ castle Fusion has no sprites (the table in her swap buffer stays empty; her hits on Aria's enemies are the unit's own
+@ hit pass, weapons.c), yet the routine walks the 24 sprite slots once for each of 16 draw orders every frame Fusion's
+@ ProjectileUpdate runs. Inside her swap it returns at once, unless test switch CTL+0xBB bit 5 is set (then it runs as
+@ before); elsewhere the displaced push and three moves are re-done and it resumes at 0x08082890. It takes no
+@ arguments, so r0-r3 are free at its entry, and r3 is written after 0x08082890 before any read.
+    .global sm_hitsprite_gate
+    .type sm_hitsprite_gate, %function
+    .thumb_func
+sm_hitsprite_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    ldr     r3, =0x0203B0BB
+    ldrb    r3, [r3]
+    lsls    r3, r3, #26                 @ test switch bit 5 to the sign
+    bmi     1f
+    bx      lr                          @ inside her swap: no Fusion sprite to test
+1:  push    {r4, r5, r6, r7, lr}        @ displaced (0x08082888-0x0808288F)
+    mov     r7, sl
+    mov     r6, r9
+    mov     r5, r8
+    ldr     r3, =sm_fusion_hitsprite_resume
+    bx      r3
+    .pool
+    .size sm_hitsprite_gate, . - sm_hitsprite_gate

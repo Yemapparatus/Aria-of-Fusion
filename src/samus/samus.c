@@ -254,13 +254,46 @@ static void dma32(u32 src, u32 dst, u32 bytes);
 #define FKEY_RIGHT (1 << 4)
 #define FKEY_LEFT (1 << 5)
 
+/* m5 (the castle's slow motion, 2026-11-12): a cache of Aria's cells for one update. Each call into Aria's lookup
+ * (sub_08001A00 and sub_08001800, from ROM) costs about 0.6 scanline, and Fusion's collision and the stairs rules
+ * (stair_snap) ask for the same few cells many times a frame (measured: 28 lookups a frame standing still in 00-03).
+ * 16 words at EWRAM 0x0203F760 (free in the map of m3-heroes.md section 6): cell x | cell y << 12 | byte << 24, all
+ * ones empty. Emptied at the start of every update (cell_cache_clear), so a new room or a changed cell (a broken wall)
+ * is read afresh; within one update nothing of Aria's runs between two lookups. The index takes a 4 x 4 block of
+ * cells without a clash, and her ceiling probe (4 cells above her feet) apart from her floor. CTL+0xEC u32 lookups
+ * answered from the cache, +0xF0 u32 lookups made. */
+#define CELL_CACHE     ((volatile u32 *)0x0203F760u)
+
+static void cell_cache_clear(void)
+{
+    u32 i;
+    for (i = 0; i < 16; i++)
+        CELL_CACHE[i] = 0xFFFFFFFFu;
+}
+
 static unsigned cell(int x, int y)
 {
+    u32 cx, cy, k, w;
+    volatile u32 *c;
     /* Her x is Aria's room x + X_OFF (samus-hero); left of the room's first column is air. */
     x -= X_OFF;
     if (x < 0)
         return 0;
-    return sm_aria_collision_at(x, y) & 0xFF;
+    cx = (u32)x >> 3;
+    cy = (u32)y >> 3;
+    k = (cx & 0xFFF) | ((cy & 0xFFF) << 12);
+    c = CELL_CACHE + ((cx & 3) | (((cy + (cy >> 2)) & 3) << 2));
+    w = *c;
+#ifndef SM_MUT_NO_CELL_CACHE
+    if ((w & 0xFFFFFF) == k) {
+        CTL32(0xEC)++;
+        return w >> 24;
+    }
+#endif
+    w = sm_aria_collision_at(x, y) & 0xFF;
+    *c = k | (w << 24);
+    CTL32(0xF0)++;
+    return w;
 }
 static int is_slope(unsigned b) { return (b & ARIA_SLOPE_MASK) != 0; }
 
@@ -635,25 +668,127 @@ u32 sm_clip(struct CollisionData *c)
     return sm_clip_for_samus((u16)(y * 4), (u16)(x * 4));   /* bridge (samus-slopes); X_OFF applied in cell() */
 }
 
-/* The narrowed IWRAM window of samus-proto (CTL+0x1E = 1 there), about 3 KiB. */
+/* The narrowed IWRAM window of samus-proto (CTL+0x1E = 1 there), about 5.4 KiB. m5 (the castle's slow motion): the
+ * first window is cut at 0x58 and the second at 0x1458, so that ranges 1 and 2 are exactly Aria's sprite list
+ * (0x03000058, 256 entries of 12 bytes; this window holds 0x58-0xBFF) and its shadow OAM (0x03000C58, 256 entries;
+ * this window holds entries 50-255). Aria clears both at the start of every frame (cvaos sub_0803DB6C: DMA fills
+ * of 0, then +8 of each list entry 0xFFFF and +0xA its index, attr1 of each shadow entry 0x1E0) and builds them after
+ * the entity updates, so while her update runs they hold that pattern (measured: 671 swaps of 671, through the
+ * arrival, the wooden door of 00-05, fighting, jumping, the pause and a room change). Then they are not saved on the
+ * way in and the pattern is written back on the way out, instead of two 4.6 KiB copies (about 11 of the swap's 35
+ * scanlines). A few sentinel entries are checked first; if any differs, both ranges are copied as before (CTL+0xF8
+ * u32 counts those frames). CTL+0xF4 u8: this swap's choice. Test switch CTL+0xBB bit 7: always copy; CTL+0xF5
+ * bit 0: compare the refilled ranges with the whole pattern (below). */
 static const u16 narrow[][2] = {
-    {0x0000, 0x0C00}, {0x0DE8, 0x1500}, {0x4810, 0x4814}, {0x4D00, 0x4E00}, {0x5300, 0x5400},
+    {0x0000, 0x0058}, {0x0058, 0x0C00}, {0x0DE8, 0x1458}, {0x1458, 0x1500}, {0x4810, 0x4814}, {0x4D00, 0x4E00},
+    {0x5300, 0x5400},
 };
+#define SPRITE_LIST    ((volatile u32 *)0x03000058u)
+#define SHADOW_OAM     ((volatile u32 *)0x03000C58u)
+
+static int sprites_cleared(void)
+{
+    static const u16 list_k[] = {0, 1, 120, 247}, oam_k[] = {50, 51, 160, 255};
+    u32 i, k;
+    for (i = 0; i < 4; i++) {
+        k = list_k[i];
+        if (SPRITE_LIST[k * 3] || SPRITE_LIST[k * 3 + 1] || SPRITE_LIST[k * 3 + 2] != (0xFFFFu | (k << 16)))
+            return 0;
+        k = oam_k[i];
+        if (SHADOW_OAM[k * 2] != 0x01E00000u || SHADOW_OAM[k * 2 + 1])
+            return 0;
+    }
+    return 1;
+}
+
+static void sprites_clear(void)
+{
+    volatile u32 zero = 0;                             /* volatile: stored before the DMA reads it */
+    u32 k, v, *p;
+    u16 *q;
+    /* Zeros by DMA from a word on the stack (IWRAM: a fixed source read costs one cycle), then the words that are not
+     * zero: +8 of list entries 0-247 (0xFFFF and the index) and attr1 of shadow entries 50-255 (0x1E0). Unrolled:
+     * this runs from the ROM, where a loop's own instructions cost more than its stores (measured: 11 scanlines as a
+     * plain loop). */
+    REG_DMA3SAD = (u32)&zero;
+    REG_DMA3DAD = 0x03000058u;
+    REG_DMA3CNT = 0x85000000u | ((0xC00 - 0x58) / 4);
+    REG_DMA3SAD = (u32)&zero;
+    REG_DMA3DAD = 0x03000DE8u;
+    REG_DMA3CNT = 0x85000000u | ((0x1458 - 0xDE8) / 4);
+    v = 0xFFFFu;
+    for (p = (u32 *)0x03000060u, k = 0; k < 248; k += 8, p += 24) {
+        p[0] = v;
+        v += 0x10000u;
+        p[3] = v;
+        v += 0x10000u;
+        p[6] = v;
+        v += 0x10000u;
+        p[9] = v;
+        v += 0x10000u;
+        p[12] = v;
+        v += 0x10000u;
+        p[15] = v;
+        v += 0x10000u;
+        p[18] = v;
+        v += 0x10000u;
+        p[21] = v;
+        v += 0x10000u;
+    }
+    for (q = (u16 *)(0x03000C58u + 50 * 8 + 2), k = 0; k < 25; k++, q += 32) {
+        q[0] = 0x01E0;
+        q[4] = 0x01E0;
+        q[8] = 0x01E0;
+        q[12] = 0x01E0;
+        q[16] = 0x01E0;
+        q[20] = 0x01E0;
+        q[24] = 0x01E0;
+        q[28] = 0x01E0;
+    }
+    for (k = 0; k < 6; k++, q += 4)                    /* entries 250-255 */
+        q[0] = 0x01E0;
+}
 
 static void swap(int in)
 {
-    u32 i, a, n;
+    u32 i, a, n, fast;
+    if (in)
+        CTL[0xF4] = !(CTL[0xBB] & 0x80) && sprites_cleared();
+    fast = CTL[0xF4];
+    if (in && !fast && !(CTL[0xBB] & 0x80))
+        CTL32(0xF8)++;
     for (i = 0; i < sizeof narrow / sizeof narrow[0]; i++) {
-        if (i == 2 && (CTL[0x41] & 2))
+        if (i == 4 && (CTL[0x41] & 2))
             continue;                                  /* test switch: leave 0x03004810 out (the old defect) */
         a = narrow[i][0];
         n = narrow[i][1] - a;
         if (in) {
-            dma32(IWRAM_WIN + a, ARIA_SAVE + a, n);
+            if (!(fast && (i == 1 || i == 2)))
+                dma32(IWRAM_WIN + a, ARIA_SAVE + a, n);
             dma32(SAMUS_BUF + a, IWRAM_WIN + a, n);
         } else {
             dma32(IWRAM_WIN + a, SAMUS_BUF + a, n);
-            dma32(ARIA_SAVE + a, IWRAM_WIN + a, n);
+            if (!(fast && (i == 1 || i == 2)))
+                dma32(ARIA_SAVE + a, IWRAM_WIN + a, n);
+        }
+    }
+    if (!in && fast) {
+        sprites_clear();
+        if (CTL[0xF5] & 1) {
+            /* Test switch CTL+0xF5 bit 0 (the samus-speed check): compare both ranges with the whole pattern as
+             * sub_0803DB6C leaves it; CTL+0xF6 u16 counts the halfwords that differ, +0xFC u32 the swaps compared. */
+            volatile u16 *sl = (volatile u16 *)0x03000058u, *so = (volatile u16 *)0x03000C58u;
+            u32 k, j, bad = 0;
+            for (k = 0; k < 256; k++) {
+                for (j = 0; j < 6; j++)
+                    if (0x58 + k * 12 + j * 2 < 0xC00 && sl[k * 6 + j] != (j == 4 ? 0xFFFF : j == 5 ? k : 0))
+                        bad++;
+                for (j = 0; k >= 50 && j < 4; j++)
+                    if (so[k * 4 + j] != (j == 1 ? 0x1E0 : 0))
+                        bad++;
+            }
+            CTL16(0xF6) += (u16)bad;
+            CTL32(0xFC)++;
         }
     }
 }
@@ -850,6 +985,7 @@ void sm_update(u8 *e)
     }
     v0 = REG_VCOUNT;
     seg_v = v0;
+    cell_cache_clear();                                /* m5: a fresh cache of Aria's cells for this update */
     sp_update_begin();                                 /* m5 (speed.c) */
     keys = ARIA_HELD;
     newk = ARIA_NEW;
@@ -1265,6 +1401,10 @@ void sm_aria_draw(void)
         sm_life_frame();                               /* m4: her death's screen, the pause screen (life.c) */
     if (*(entity_fn *)PLAYER != (entity_fn)sm_update)
         return;
+    {
+        extern void sm_hud_counts(void);
+        sm_hud_counts();                               /* m5: her missile and power-bomb counts (life.c) */
+    }
     if (CTL[0x15] == 0) {
         /* Verifier, stage 4: her update did not run this frame, but Aria's sprite pass may still have emitted Soma's
          * own entries for slot 0, and nothing replaced them: they were drawn from HER tiles in his colours, a garbled

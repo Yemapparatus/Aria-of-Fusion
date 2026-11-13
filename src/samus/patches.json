@@ -188,6 +188,23 @@
         "sha1": "f9e7a9836ea25b7af13fdf4d74b5d377d9ee496d"
       },
       "why": "m4 sound (docs/design/m4-sound.md). The sound wrapper her hurt pose uses (mf music_wrappers.c unk_3b78, 0x08003B78-0x08003BD3 with its pool; SamusSetHurtPose and the low-energy beep call it instead of SoundPlay) was not gated: inside Samus's swap in Aria it ran against Aria's RAM at Fusion's addresses. It jumps to sm_voicesound_gate (hook.s): inside her swap the id is written down for sound.c, which plays her hurt sound through Aria's driver; elsewhere the displaced push, two shifts and pool load are re-done and the routine resumes at 0x08003B80, so Fusion keeps its sound. r3 is free at the entry (written at 0x08003B7C before any read). Whole-function guard, same bytes on vanilla, mars and mars-demo (checked)."
+    },
+    {
+      "name": "samus-fusion-hitsprite",
+      "engine": "fusion",
+      "at": "0x08082888",
+      "kind": "longjump",
+      "to": "sm_hitsprite_gate",
+      "reg": "r3",
+      "guard": {
+        "len": 8,
+        "sha1": "68556727b74ed0a028c79e9259ef6a61482de9f1"
+      },
+      "why": "m5, the castle's slow motion (docs/design/m5-samus-speed.md). ProjectileCheckHittingSprite (mf projectile.c, 0x08082888) walks Fusion's 24 sprite slots for each of 16 draw orders every frame a projectile of hers is alive, though Fusion has no sprites in the castle. It jumps to sm_hitsprite_gate (hook.s): inside Samus's swap in Aria it returns at once (test switch CTL+0xBB bit 5 runs it as before); elsewhere the displaced push {r4-r7, lr} and three moves are re-done and the routine resumes at 0x08082890, so Fusion's own sprites are hit as before. r3 is free at its entry (no arguments) and written after 0x08082890 before any read.",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
     }
   ]
 }

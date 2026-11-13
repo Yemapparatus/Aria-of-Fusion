@@ -1,0 +1,174 @@
+"""The castle's speed while Samus plays it (the lead's play report of 2026-11-12: "Noticeable slowdown";
+docs/design/m5-samus-speed.md; src/samus samus.c cell, swap, weapons via hook.s sm_hitsprite_gate, life.c
+sm_hud_counts).
+
+samus-speed-mars-demo   The demo image of `make demo-mars`. One tracer session, under a minute: New as SAMUS, the real
+ride and crossing into 00-04, then 00-03 (three zombies) by Aria's room request.
+  stand            120 frames, nothing pressed.
+  beam every 15    RIGHT+B for 3 frames, then 12 without, 16 times (her MARS beam: three projectiles a shot).
+  missiles         R held, R+B every 27 frames, 9 times.
+  HUD              her missiles 123 and power bombs 7; the OAM entries of her two counts as the draw hook writes them,
+                   then with test switch CTL+0xBB bit 6 (Aria's own digit routines, as before) for comparison.
+  pattern          walking, a shot, a missile, a jump, about 200 frames, with test switch CTL+0xF5 bit 0: every swap
+                   compares Aria's sprite list and shadow OAM as the swap leaves them with the pattern Aria's own frame
+                   start leaves (cvaos sub_0803DB6C); slow, so after the speed phases.
+Speed is Aria's frame counter (0x02000000) against emulated frames; costs are the unit's own laps (scanlines of 228).
+Judged: standing at full speed; firing at least 55 % (beam) and 60 % (missiles) (2026-11-12: 61 to 70 % and 77 to
+100 %, depending on where the zombies are; the old path halves the frame rate, 50 %); with projectiles alive Fusion's
+ProjectileUpdate costs at most 20 scanlines (15 with two or three shots of three projectiles alive; one shot cost 26
+before, its sprite test walking Fusion's empty sprite table); her two HUD counts at most 2 together (14 before); the
+swap into her update at most 14 (17.5 before); at most 12 lookups of Aria's cells an update while she stands (28
+before the cache); every swap took the short path and left the pattern exact (0 halfwords differ); her count entries
+the same as Aria's routines make (positions, tiles, palette row, priority).
+Mutation (SAMUS_SPEED_MUTATE=old: test switches CTL+0xBB bits 5, 6 and 7 set from the start, and the build define
+SM_MUT_NO_CELL_CACHE): every cut back as before: the speed and the costs fail.
+Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
+"""
+import json
+import os
+
+from . import _common as C
+from . import adventure_play as AP
+from . import demo_world as W
+from . import heroes_play as H
+from .crossing_progress import aria_room_request
+
+import sram_trace as T  # noqa: E402
+
+CTL = 0x0203B000
+SPD = 0x0203F3E0                  # speed.c: +1 the ProjectileUpdate lap, +8 and +9 the HUD count laps
+SB = 0x02035800
+EQ = SB + 0x1310
+A_FRAME = 0x02000000
+
+
+def session(img, out, P, mut):
+    t = T.Tracer(img, os.path.join(out, "tmp-s"), timeout=60)
+    p = AP.Play(t, P)
+    res = {}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "S: New as SAMUS")
+        W.ride_in(p, P, "S: New")
+        W.step_off_and_board(p, 0, P, "S: board")
+        W.elevator_to_castle(p, P, "S: elevator -> 00-04")
+        if mut:
+            t.write(CTL + 0xBB, 8, t.read(CTL + 0xBB, 8) | 0xE0)
+        aria_room_request(t, 0, 3, 60, 159)
+        p.run(30)
+        for _ in range(300):
+            p.run(2)
+            if t.read(0x02000064, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
+                break
+        p.run(200)
+
+        def phase(name, seq, reps):
+            f0, a0, u0, l0 = t.frame(), t.read(A_FRAME, 32), t.read(CTL + 4, 32), t.read(CTL + 0xF0, 32)
+            rows = []
+            for _ in range(reps):
+                for k, n in seq:
+                    t.keys(k)
+                    for _ in range(n):
+                        t.run(1)
+                        alive = any(t.read(SB + 0x960 + i * 0x20, 8) & 1 for i in range(16))
+                        rows.append({"proj": t.read(SPD + 1, 8) if alive else None, "hud": t.read(SPD + 8, 8) +
+                                     t.read(SPD + 9, 8), "swap_in": t.read(CTL + 0x60, 8),
+                                     "swap_out": t.read(CTL + 0x64, 8)})
+            t.keys("none")
+            f1, a1, u1, l1 = t.frame(), t.read(A_FRAME, 32), t.read(CTL + 4, 32), t.read(CTL + 0xF0, 32)
+            pj = [r["proj"] for r in rows if r["proj"] is not None]
+            res[name] = {"pct": round(100.0 * (a1 - a0) / max(1, f1 - f0), 1),
+                         "proj_mean": round(sum(pj) / len(pj), 1) if pj else None,
+                         "hud_mean": round(sum(r["hud"] for r in rows) / len(rows), 1),
+                         "swap_in_mean": round(sum(r["swap_in"] for r in rows) / len(rows), 1),
+                         "swap_out_mean": round(sum(r["swap_out"] for r in rows) / len(rows), 1),
+                         "lookups_per_update": round((l1 - l0) / max(1, u1 - u0), 1)}
+
+        phase("stand", [("none", 30)], 4)
+        phase("beam", [("RIGHT+B", 3), ("none", 12)], 16)
+        t.shot(os.path.join(out, "S-beam.png"))
+        phase("missiles", [("R", 6), ("R+B", 3), ("R", 18)], 9)
+        # the pattern, compared in full on every swap (slow: about 100 scanlines a swap, so after the speed phases)
+        t.write(CTL + 0xF5, 8, 1)
+        for k, n in (("RIGHT", 40), ("RIGHT+B", 3), ("none", 30), ("R+B", 3), ("A", 20), ("LEFT", 60), ("none", 60)):
+            t.keys(k)
+            t.run(n)
+        t.keys("none")
+        t.write(CTL + 0xF5, 8, 0)
+        res["pattern"] = {"compared": t.read(CTL + 0xFC, 32), "differ": t.read(CTL + 0xF6, 16),
+                          "fallbacks": t.read(CTL + 0xF8, 32)}
+
+        def counts():
+            oam = t.mem(0x07000000, 0x400)
+            out = []
+            for i in range(128):
+                a0 = oam[i * 8] | oam[i * 8 + 1] << 8
+                a1 = oam[i * 8 + 2] | oam[i * 8 + 3] << 8
+                a2 = oam[i * 8 + 4] | oam[i * 8 + 5] << 8
+                if (a0 & 0x300) != 0x200 and (a0 & 0xFF) == 16 and (a2 >> 12) == 7 and (a1 & 0x1FF) < 120:
+                    out.append((a0, a1, a2))
+            return sorted(out)
+        t.keys("none")
+        p.run(60)
+        t.write(EQ + 4, 16, 123)
+        t.write(EQ + 8, 8, 7)
+        p.run(4)
+        mine = counts()
+        t.shot(os.path.join(out, "S-hud.png"))
+        t.write(CTL + 0xBB, 8, t.read(CTL + 0xBB, 8) | 0x40)
+        p.run(4)
+        arias = counts()
+        if not mut:
+            t.write(CTL + 0xBB, 8, t.read(CTL + 0xBB, 8) & ~0x40)
+        res["hud"] = {"draw_hook": ["%04X %04X %04X" % e for e in mine], "aria": ["%04X %04X %04X" % e for e in arias]}
+    finally:
+        t.close()
+    return res
+
+
+def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_SPEED_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "old":
+        opts["defines"] = {"SM_MUT_NO_CELL_CACHE": 1}
+    img, _ = C.build_variant("speed-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            P.append(msg % a if a else msg)
+
+    s = session(img, out, P, mut == "old")
+    res.update(s)
+    st, be, mi = s.get("stand") or {}, s.get("beam") or {}, s.get("missiles") or {}
+    want(st.get("pct") == 100.0, "stand: Aria ran at %r %% of the frames, not all", st.get("pct"))
+    want((be.get("pct") or 0) >= 55, "beam every 15: Aria at %r %% of the frames (at least 55 wanted)", be.get("pct"))
+    want((mi.get("pct") or 0) >= 60, "missiles: Aria at %r %% of the frames (at least 60 wanted)", mi.get("pct"))
+    want(be.get("proj_mean") is not None and be["proj_mean"] <= 20, "beam: Fusion's ProjectileUpdate costs %r "
+         "scanlines a frame with a projectile alive (at most 20)", be.get("proj_mean"))
+    want((st.get("hud_mean") if st.get("hud_mean") is not None else 99) <= 2, "stand: her HUD counts cost %r "
+         "scanlines (at most 2)", st.get("hud_mean"))
+    want((st.get("swap_in_mean") or 99) <= 14, "stand: the swap into her update costs %r scanlines (at most 14)",
+         st.get("swap_in_mean"))
+    want((st.get("lookups_per_update") or 99) <= 12, "stand: %r lookups of Aria's cells an update (at most 12)",
+         st.get("lookups_per_update"))
+    pt = s.get("pattern") or {}
+    want(pt.get("compared", 0) >= 100 and pt.get("differ") == 0 and pt.get("fallbacks") == 0, "the swap's short path: "
+         "%r (every swap compared, none differing, none falling back wanted)", pt)
+    hd = s.get("hud") or {}
+    want(hd.get("draw_hook") and len(hd["draw_hook"]) == 4 and hd["draw_hook"] == hd.get("aria"), "HUD: her count "
+         "entries %r, Aria's routines %r (the same four wanted: 1 2 3 and 7)", hd.get("draw_hook"), hd.get("aria"))
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-speed-mars-demo": samus_speed}
