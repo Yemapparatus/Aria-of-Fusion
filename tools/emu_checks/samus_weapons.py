@@ -69,6 +69,7 @@ CTL40_SWITCH = {"old-cannon": 0x20, "old-hits": 0x40}
 SIZES = {(0, 0): (1, 1), (0, 1): (2, 2), (0, 2): (4, 4), (0, 3): (8, 8), (1, 0): (2, 1), (1, 1): (4, 1),
          (1, 2): (4, 2), (1, 3): (8, 4), (2, 0): (1, 2), (2, 1): (1, 4), (2, 2): (2, 4), (2, 3): (4, 8)}
 ARIA_ROW_OF = {0: 1, 1: 5, 2: 15, 3: 2, 4: 3}         # Fusion OBJ palette row -> Aria's (weapons.c; row 0 -> 6 before m5)
+PROJ_TILE = 0x0C0        # src/samus/weapons.c PROJ_TILE: her projectile window (m5 22)
 FUSION_ROW_OF = {v: k for k, v in ARIA_ROW_OF.items()}
 FLARE_TILES = set(range(0x94, 0x9C)) | set(range(0xB4, 0xBC))
 MISSILE_TILES = set(range(0x9C, 0xA0)) | set(range(0xBC, 0xC0))
@@ -111,7 +112,11 @@ class World:
         d = t.mem(0x07000000, 0x400)
         cells = t.mem(WPN + 0x40, 64) if self.castle else b""
         ncell = t.read(WPN + 0x2C, 8) if self.castle else 0
-        vram = t.mem(0x06010000 + 0x340 * 32, 0xC0 * 32) if self.castle else b""
+        # Two regions, read separately: her projectile window (wherever src/samus/weapons.c PROJ_TILE puts it)
+        # and the single-tile cells at 0x3D0-0x3FF. They were one buffer from 0x340 while the window happened
+        # to sit just below the cells; it does not any more (m5 section 22).
+        projv = t.mem(0x06010000 + PROJ_TILE * 32, 0x40 * 32) if self.castle else b""
+        cellv = t.mem(0x06010000 + 0x3D0 * 32, 0x30 * 32) if self.castle else b""
         out = {}
         for i in range(128):
             a0, a1, a2 = (d[i * 8] | d[i * 8 + 1] << 8, d[i * 8 + 2] | d[i * 8 + 3] << 8, d[i * 8 + 4] | d[i * 8 + 5] << 8)
@@ -125,16 +130,20 @@ class World:
                     if self.castle:
                         if row not in FUSION_ROW_OF:
                             continue
-                        if 0x340 <= vt < 0x380:
-                            ft = 0x80 + vt - 0x340
+                        if PROJ_TILE <= vt < PROJ_TILE + 0x40:
+                            ft = 0x80 + vt - PROJ_TILE
+                            o = (vt - PROJ_TILE) * 32
+                            raw = projv[o:o + 32]
                         elif 0x3D0 <= vt < 0x400 and (vt & 0x10):
                             c = (vt & 15) + (((vt - 0x3D0) >> 5) << 4)
                             if c >= ncell:
                                 continue
                             ft = cells[c * 2] | cells[c * 2 + 1] << 8
+                            o = (vt - 0x3D0) * 32
+                            raw = cellv[o:o + 32]
                         else:
                             continue
-                        out[ft] = (FUSION_ROW_OF[row], vram[(vt - 0x340) * 32:(vt - 0x340) * 32 + 32])
+                        out[ft] = (FUSION_ROW_OF[row], raw)
                     else:
                         if vt < 0x80 or vt >= 0x200 or row in (5, 6, 7) or 0xC0 <= vt < 0xE0 and row == 6:
                             continue

@@ -2,8 +2,10 @@
 entered the clock tower ... just the beam itself goes, there's a tiny bit of blue left over";
 docs/design/m5-samus-castle.md 20).
 
-Her beam, missile and flare graphics are Aria OBJ tiles 0x340-0x37F, inside Aria's OBJ slot 10, and they were
-loaded once per arrival. Section 11.2 dropped the unit's claim on Aria's slots so that a boss's run of eight
+Her beam, missile and flare graphics live in Soma's own OBJ slot 1 (tiles 0x0C0-0x0FF). Aria holds Soma's slots
+for as long as she plays and draws nothing from them, so no room and no boss is handed those tiles; what does
+write there is Aria streaming the player's own graphics when a room loads, so the unit loads hers again at every
+room load. Section 11.2 dropped the unit's claim on Aria's slots so that a boss's run of eight
 could fit again, and slot 10 cannot be claimed either (every run of eight in the free range passes through it),
 so a room is free to stream its own tiles over hers. 05-10, the Floating Garden room next to the Clock Tower,
 does: Aria holds slots 0 to 11 there, and her shots came out dark and jagged with a hint of blue left.
@@ -16,13 +18,19 @@ samus-beam-mars-demo   The demo image of `make demo-mars`. One tracer session, u
 No kit is written. Her tiles are loaded once per arrival, before her own record is applied, so a later load
 gives a different set from the arrival's -- an older fault of its own (her shot graphics do not follow a beam
 she picks up), noted in section 20 and not repaired here.
-Judged: Aria really does hold slot 10 in 05-10 (else the room proves nothing) and does not in 00-05; firing in
-05-10 loads her tiles again (they change), and firing in 00-05 does not (no work where none is needed).
+Judged: Aria really does hold slot 10 in 05-10 (else the room proves nothing) and does not in 00-05; and in
+**each** room her projectile window is already exactly what loading it again would give, so nothing has streamed
+over her graphics since the room loaded them. The window is not compared between rooms: Fusion's loaders fill
+only part of it and the rest keeps whatever was in those tiles, which is never drawn.
 The tiles of the two rooms are not compared byte for byte: Fusion's loaders fill only part of the window, and
 the rest keeps whatever Aria had in those tiles, which is room's own. What the bytes look like on screen is in
 the pictures of docs/design/m5-samus-castle.md 20.
-Mutation (SAMUS_BEAM_MUTATE=noreload, the build defines SM_MUT_NO_PROJ_RELOAD: the tiles are loaded once per
-arrival as before): they differ, and the check fails.
+Mutation (SAMUS_BEAM_MUTATE=noreload, the build defines SM_MUT_NO_PROJ_RELOAD): the unit stops loading her
+graphics again at a room load, and Aria's streaming of Soma's own into those slots stands, so the window is no
+longer what loading it would give. It fails.
+SM_MUT_PROJ_TILES_IN_POOL, which puts the window back inside Aria's pool, is **not** a breakage of this check:
+with the room-load reload in place, 05-10 no longer disturbs it either. What that mutation is for is a boss,
+which no check drives (section 22).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import hashlib
@@ -37,7 +45,8 @@ from .crossing_progress import aria_room_request
 
 import sram_trace as T  # noqa: E402
 
-TILES, NBYTES = 0x06010000 + 0x340 * 32, 0x800
+PROJ_TILE = 0x0C0           # src/samus/weapons.c PROJ_TILE: inside Soma's held OBJ slot 1 (m5 22)
+TILES, NBYTES = 0x06010000 + PROJ_TILE * 32, 0x800
 OBJ_TAB = 0x02012FF0
 EQ = 0x02035800 + 0x1310
 SAFE, TAKEN = (0, 5), (5, 10)
@@ -81,8 +90,13 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
             t.run(3)
             t.keys("none")
             t.run(6)
-        d = {"slot10": held, "before firing": before,
-             "after firing": hashlib.sha1(bytes(t.mem(TILES, NBYTES))).hexdigest(),
+        # Nothing may have disturbed her graphics since the room loaded them: force the unit to load them
+        # again (CTL+0x40 bit 1) and the window must come back the same bytes.
+        before_forced = hashlib.sha1(bytes(t.mem(TILES, NBYTES))).hexdigest()
+        t.write(0x0203B040, 8, t.read(0x0203B040, 8) | 2)
+        t.run(3)
+        d = {"slot10": held, "window": before_forced,
+             "window after loading it again": hashlib.sha1(bytes(t.mem(TILES, NBYTES))).hexdigest(),
              "room": W.a_room(t)}
         t.shot(os.path.join(out, "%s.png" % tag))
         res[tag] = d
@@ -109,13 +123,11 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
          "Aria holds slot 10 in %r too, so the two rooms prove nothing", SAFE)
     want(taken.get("slot10") == 1,
          "Aria does not hold slot 10 in %r, so the room cannot take her tiles and proves nothing", TAKEN)
-    want(taken.get("before firing") and taken.get("before firing") != taken.get("after firing"),
-         "in %r, where Aria holds the slot her beam tiles live in, firing did not load them again (%r before and "
-         "after): the room has streamed over them and her shots draw from whatever it left", TAKEN,
-         taken.get("before firing"))
-    want(safe.get("before firing") == safe.get("after firing"),
-         "in %r, where Aria does not hold that slot, firing loaded her tiles again for nothing (%r -> %r)",
-         SAFE, safe.get("before firing"), safe.get("after firing"))
+    for tag, d in (("00-05", safe), ("05-10", taken)):
+        want(d.get("window") == d.get("window after loading it again"),
+             "in %s her projectile window is not what loading it again gives (%r -> %r): something has streamed "
+             "over her graphics since the room loaded them", tag,
+             d.get("window"), d.get("window after loading it again"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

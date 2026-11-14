@@ -1154,25 +1154,33 @@ were freed and the next reload stuck. Two sprites cannot share 64 tiles.
 is why claiming 16 "takes nothing away". **There is no free tile space in Aria's pool**, and no slot that a
 boss's run of eight can avoid: section 11.2 established that for 11, and 10 is no better.
 
-### 22.2 Where they should live, and why it is not built yet
+### 22.2 Where they live now
 
-**Soma's own slots.** Aria holds slots 0 to 3 for Soma for as long as she plays, and nothing of Soma's is drawn
-while she is the hero, so nothing of Aria's is ever handed those tiles -- not even a boss's run of eight, which
-starts above them. That is the one place in OBJ VRAM a boss cannot reach.
+**Soma's own OBJ slot 1** (Aria tiles 0x0C0-0x0FF). Aria holds Soma's slots 0-3 for as long as she plays and
+draws nothing from them, so no room and no boss is ever handed those tiles -- a boss's run of eight is taken
+from above them. 0x000-0x0BF is left clear of her window on purpose: `weapons.c`'s simple OAM path wraps
+Fusion's highest tiles round 0x3FF into it.
 
-**Tried, and backed out** (2026-11-14): `PROJ_TILE` moved to 0x040 and then 0x0C0, with the unit loading her
-graphics again at each room load (Aria streams the player's own into those slots when a room loads, and nothing
-touches them within a room). Her shots drew correctly in 05-10 and in the Clock Tower, and
-`samus-beam-mars-demo` passed with a room-local judgment. **But `samus-weapons` and `samus-weapons-mars-demo`
-failed on her missile, charge and missile-explosion tiles**, and the reason is in `weapons.c`'s own OAM
-rewriting: every Fusion tile from 0x80 up is mapped by `t - 0x80 + PROJ_TILE`, so moving the base moves Fusion's
-**0xC0 and above** as well -- the effect and bomb cells, which have to land in her body's window at 0x380 -- and
-the ones from 0x140 up wrap round 0x3FF into 0x000-0x0BF, which is where the first attempt put her window.
-Splitting the mapping (0x80-0xBF through `PROJ_TILE`, 0xC0 and up through the old base) was not enough: those
-tiles also go through the cell-splitting path, which was not followed to its end.
+One thing does write there: Aria streams the player's own graphics into Soma's slots when a **room loads**.
+Nothing touches them within a room, so the unit loads her projectile graphics again whenever the engine has
+moved her -- a door, a room load, the first frame. The per-shot reload of section 20.3 is gone.
 
-So the move is right and the arithmetic around it is not understood well enough to ship. What is in the build is
-still section 20.3's reload, which the lead's report shows is **not enough against a boss**.
+**The first attempt at this was backed out for the wrong reason.** `samus-weapons` and `samus-weapons-mars-demo`
+failed on her missile, charge and explosion tiles, and that was read as the move breaking the weapon graphics.
+It was not: **the check** reads her tiles and the effect cells at 0x3D0-0x3FF out of **one** buffer that began
+at 0x340, which worked only while her window sat directly below the cells. Rebasing that buffer sent the cell
+lookups outside it. The check reads the two regions separately now, and passes with the window moved.
+
+**Measured**: `samus-weapons` and `samus-weapons-mars-demo` pass -- every tile and palette row her missile,
+charged shot, bomb, power bomb and Screw Attack draw in the castle still equal the same weapon's on the station.
+`samus-beam-mars-demo` judges, in a room that holds Aria's slot 10 and one that does not, that her window is
+already exactly what loading it again would give. Its breakage (`SAMUS_BEAM_MUTATE=noreload`) stops the
+room-load reload and fails. `samus-bosses-mars-demo` reads the same thing with Death in the room.
+
+**What no check reproduces** is the lead's report itself: Death writing over her tiles *during a fight*. With
+the window back inside Aria's pool (`SM_MUT_PROJ_TILES_IN_POOL`) neither check fails, because Death does not
+write there in the frames after the room loads -- only once the fight is under way. The move rests on the slot
+table (22.1) and on the lead's observation, not on a check that reproduces it.
 
 ### 22.3 The half-tangible platforms were a lip I added
 

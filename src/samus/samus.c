@@ -212,7 +212,15 @@ extern void sm_ProjectileDrawAll_False(void);
 extern void sm_ProjectileDrawAll_True(void);
 extern void sm_ProjectileLoadBeamGraphics(void);
 extern void sm_ProjectileLoadMissileGraphics(void);
-#define PROJ_TILE      0x340u           /* Aria OBJ tiles 0x340-0x37F: inside Aria's slot 10 (m5 22) */
+#ifdef SM_MUT_PROJ_TILES_IN_POOL
+#define PROJ_TILE      0x340u           /* the breakage: back inside Aria's slot 10, where a boss takes them */
+#else
+#define PROJ_TILE      0x0C0u           /* m5 section 22: inside Soma's own OBJ slot 1 (tiles 0x080-0x0FF).
+                                         * Aria holds Soma's slots 0-3 for as long as she plays and draws
+                                         * nothing from them, so no room and no boss is ever handed those
+                                         * tiles. 0x000-0x0BF is left clear of her window: the simple OAM path
+                                         * wraps Fusion's highest tiles round 0x3FF into it. */
+#endif
 /* Row 15, not 7: Aria's HUD draws the HP digits (OAM 0-2) with OBJ row 7, so loading her beam palette there made
  * the HP number unreadable (verifier, 2026-11-11: row 7 read 0000 7FFF 1FFF 02FD 253F 0... with Samus in 03-23,
  * Soma's HUD row otherwise). Row 15 was empty and unused by OAM in 03-20, 03-21 and 03-23; ASSUMED free elsewhere
@@ -1530,6 +1538,13 @@ void sm_update(u8 *e)
          * - 1 sub-pixel), so that a slot the engine put on a floor is a Samus standing on it. */
         F16(gSamusData + 0x18) = (u16)((ry + Y_OFF) * 4 + 3);
         CTL32(0x10)++;
+#ifndef SM_MUT_NO_PROJ_RELOAD
+        /* m5 section 22: nothing of Aria's is handed her projectile window now, but Aria does stream the
+         * player's own graphics into Soma's slots when a room loads. Nothing touches them within a room, so
+         * loading hers again whenever the engine has moved her -- a door, a room load, the first frame -- is
+         * both enough and all that is needed: once a room. */
+        CTL[0x40] |= 2;
+#endif
     }
     ox = (F16(gSamusData + 0x16) >> 2) - X_OFF;
     oy = F16(gSamusData + 0x18) >> 2;
@@ -1616,16 +1631,6 @@ void sm_update(u8 *e)
     CTL16(0x5A) = CAM_Y;
     F16(0x03001228u) = (u16)((CAM_X + X_OFF) * 4);
     F16(0x0300122Au) = (u16)(CAM_Y * 4);
-#ifndef SM_MUT_NO_PROJ_RELOAD
-    /* m5 section 20.3: her beam, missile and flare tiles are Aria OBJ tiles 0x340-0x37F, inside Aria's slot 10,
-     * and are loaded once per arrival. Section 11.2 dropped the unit's claim on Aria's slots so that bosses
-     * could be made again, and slot 10 cannot be claimed either, so a room may stream over them. Load them
-     * again when Fusion asks for a new projectile and Aria holds that slot. This is **not enough against a
-     * boss**, which streams its own frames into its slots every frame (section 22.1); moving her window out of
-     * Aria's pool is the repair that needs, and it is not built. */
-    if (F8(gSamusData + 9) && (*(volatile u8 *)(0x02012FF0u + 10 * 8) & 1))
-        CTL[0x40] |= 2;
-#endif
     if (CTL[0x40] & 2) {
         CTL[0x40] &= ~2;
         load_proj_gfx();

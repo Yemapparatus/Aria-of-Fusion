@@ -22,6 +22,10 @@ Judged, against what Aria does for its own hero in the same image and never agai
   - Death's update is in a slot for both heroes, with the same HP, and every entity Aria made for him it made
     for her;
   - the longest free run she leaves Aria is at least eight, which is what a boss asks for.
+Her projectile window is read here too, with Death in the room: it must already be what loading it again would
+give. **No mutation of this check fails that judgment**, including putting the window back inside Aria's pool:
+Death does not write over those tiles in the frames after the room loads, only once the fight is under way,
+which this check does not drive. It is an invariant worth holding, not a reproduction of the lead's report.
 Mutation (SAMUS_BOSSES_MUTATE=claim, the build defines SM_MUT_CLAIM_SLOT): the unit claims her body's slot again,
 the run falls to seven and she loses Death.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -55,7 +59,27 @@ def longest_free(use):
     return max((len(s) for s in use.split("X")), default=0)
 
 
-def visit(t, delta, room, x, y):
+PROJ_TILE = 0x0C0                  # src/samus/weapons.c PROJ_TILE: her projectile window (m5 section 22)
+PROJ_BYTES = 0x800
+
+
+def her_window(t, samus):
+    """Her projectile window against what loading it again gives. A boss holds a run of eight slots and streams
+    its own frames into them every frame, so a window inside Aria's pool is overwritten while the boss lives
+    (the lead, 2026-11-14: her beam gone in the Clock Tower, Death's scythe corrupted, both back when he died).
+    Hers is in Soma's own slot 1, which Aria hands to nobody while she plays."""
+    if not samus:
+        return None
+    import hashlib
+    base = 0x06010000 + PROJ_TILE * 32
+    before = hashlib.sha1(bytes(t.mem(base, PROJ_BYTES))).hexdigest()
+    t.write(0x0203B040, 8, t.read(0x0203B040, 8) | 2)
+    t.run(3)
+    return {"window": before,
+            "window after loading it again": hashlib.sha1(bytes(t.mem(base, PROJ_BYTES))).hexdigest()}
+
+
+def visit(t, delta, room, x, y, samus=False):
     """Put the hero in the room by its header pointer and report what Aria created there."""
     hdr = t.read(C.layout.load().to_combined("aria", ROOM_LIST) + room * 4)
     t.write(C.A_ROOM, 32, 0)                       # so the wait below is for a real re-entry
@@ -75,7 +99,8 @@ def visit(t, delta, room, x, y):
         ents.append("0x%08X" % ((fn & ~1) - delta))
         hp = max(hp, t.read(P0 + e * SLOT + 0x34, 16))
     return {"entered": entered, "updates": sorted(ents), "biggest HP": hp,
-            "death": "0x%08X" % DEATH_UPD in ents, "slots": slot_use(t)}
+            "death": "0x%08X" % DEATH_UPD in ents, "slots": slot_use(t),
+            "her graphics": her_window(t, samus)}
 
 
 def session(img, out, tag, samus, P):
@@ -97,7 +122,7 @@ def session(img, out, tag, samus, P):
             p.run(120)
         res["before"] = {"slots": slot_use(t), "longest free run": longest_free(slot_use(t))}
         for room, x, y in ROOMS:
-            res["room %d" % room] = visit(t, delta, room, x, y)
+            res["room %d" % room] = visit(t, delta, room, x, y, samus)
             t.shot(os.path.join(out, "%s-%d.png" % (tag, room)))
     finally:
         t.close()
@@ -151,6 +176,13 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
     run = longest_free((s.get("before") or {}).get("slots") or "")
     want(run >= 8,
          "S: the longest free run of OBJ slots she leaves Aria is %r; a boss asks for eight", run)
+    g = (s.get("room 157") or {}).get("her graphics") or {}
+    want((s.get("room 157") or {}).get("death"),
+         "S: Death is not in a slot in room 157, so her graphics cannot be judged against a boss")
+    want(g.get("window") and g["window"] == g.get("window after loading it again"),
+         "S: with Death alive, her projectile window is not what loading it again gives (%r -> %r): the boss is "
+         "streaming its own frames over her beam, missile and flare graphics (m5 section 22)",
+         g.get("window"), g.get("window after loading it again"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

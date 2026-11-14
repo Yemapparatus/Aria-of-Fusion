@@ -104,7 +104,15 @@ typedef int s32;
                                          * check's slow-fire mutation) */
 
 #define DRAW_TILE      0x380u
-#define PROJ_TILE      0x340u
+#ifdef SM_MUT_PROJ_TILES_IN_POOL
+#define PROJ_TILE      0x340u           /* the breakage: back inside Aria's slot 10, where a boss takes them */
+#else
+#define PROJ_TILE      0x0C0u           /* m5 section 22: inside Soma's own OBJ slot 1 (tiles 0x080-0x0FF).
+                                         * Aria holds Soma's slots 0-3 for as long as she plays and draws
+                                         * nothing from them, so no room and no boss is ever handed those
+                                         * tiles. 0x000-0x0BF is left clear of her window: the simple OAM path
+                                         * wraps Fusion's highest tiles round 0x3FF into it. */
+#endif
 #define CELL_TILE(c)   (0x3D0u + ((c) & 15u) + (((c) >> 4) << 5))
 #define CELLS          32u
 #ifndef SAMUS_PROJ_PAL
