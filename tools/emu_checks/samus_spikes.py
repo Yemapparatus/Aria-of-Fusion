@@ -12,6 +12,10 @@ plus ARIA_DELTA) rather than by a route:
      same room, 200 frames each.
   S  New as SAMUS, her suits cleared so that her defence is Soma's own at level 1 (life.c DEF_BASE 11), on the
      same two cells.
+Each session then stands on the floor of the Clock Tower's spike corridor (room 159), which is the other kind of
+hurting cell: effect type 0 (0x04), where room 251's is type 1 (0x14). That probe does not pin either hero to a
+cell -- it puts them in the room and lets them land on the spikes -- so its "placed" record is only a note of what
+the unit saw on the way down; what is judged is what each hero loses.
 Judged, against what Aria did to its own hero in the same run and never against a figure of ours:
   - on the spike cell he loses HP in even steps and she loses energy; on the plain cell neither loses anything;
   - the damage Aria computed for her hit (life.c L_LAST_D) is the figure it took off him, because their defences
@@ -45,10 +49,16 @@ X_OFF = 64                         # her own pixels are the room's plus this
 FRAMES = 120                       # three hazard hits at Aria's 50-frame cadence
 # room index, the spike cell (room px, her feet), a plain floor cell of the same room
 SPIKE_ROOM, SPIKE_AT, PLAIN_AT = 251, (36, 172), (12, 28)
+# Aria has two kinds of hurting floor, and they are different cells: 0x14 (effect type 1) in room 251 above, and
+# 0x04 (type 0) on the floor of the Clock Tower's spike corridor, room 159. Both end at the same DamagePlayer in
+# Aria's own hero's code (m5-samus-castle.md 13); the unit hurt her on type 1 and not on type 0 until 2026-11-14,
+# so the spikes the lead met in the Clock Tower still did nothing to her after the first repair.
+TYPE0_ROOM, TYPE0_AT = 159, (120, 143)
 
 
 def spike_byte(b):
-    return (b & 0xC4) == 4 and (b & 0x30) != 0
+    """A cell that hurts: a floor effect of type 0 or 1 (m5-samus-castle.md 13; types 2 and 3 carry)."""
+    return (b & 0xC4) == 4 and ((b & 0x30) >> 4) <= 1
 
 
 def stand(t, hdr, x, y, samus, tries=2):
@@ -146,6 +156,13 @@ def session(img, out, tag, samus, P):
                 t.run(2)
             res[name] = {"placed": placed, **stand_and_watch(t, samus)}
             t.shot(os.path.join(out, "%s-%s.png" % (tag, name)))
+        hdr0 = t.read(C.layout.load().to_combined("aria", ROOM_LIST) + TYPE0_ROOM * 4)
+        placed0 = stand(t, hdr0, TYPE0_AT[0], TYPE0_AT[1], samus)
+        if samus:
+            t.write(EQ + 0x0C, 8, 0)
+            t.run(2)
+        res["type0"] = {"placed": placed0, **stand_and_watch(t, samus)}
+        t.shot(os.path.join(out, "%s-type0.png" % tag))
         if samus:
             # the lead, 2026-11-13: "Just make the hazard do 60 damage with Fusion suit and reduce damage by 20
             # for each suit". So 60, 40 with either one of Varia and Gravity, 20 with both.
@@ -207,6 +224,12 @@ def samus_spikes(check="samus-spikes-mars-demo", base="mars-demo"):
     want(his.get("gaps") and hers.get("gaps") and min(hers["gaps"]) >= min(his["gaps"]) - 2
          and max(hers["gaps"]) <= max(his["gaps"]) + 2,
          "S: her hits are %r frames apart, Aria's own hero's %r", hers.get("gaps"), his.get("gaps"))
+    his0, hers0 = n.get("type0") or {}, s.get("type0") or {}
+    want(his0.get("drops"), "N: Aria's own hero lost nothing on the type 0 floor of room %d (the yardstick): %r",
+         TYPE0_ROOM, his0)
+    want(hers0.get("drops") and set(d for d in hers0["drops"] if d in (60, 40, 20)) == {60},
+         "S: the type 0 floor of room %d cost her %r energy a hit; 60 wanted, as on the type 1 cell",
+         TYPE0_ROOM, hers0.get("drops"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

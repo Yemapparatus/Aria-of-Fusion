@@ -498,7 +498,62 @@ yardstick: he is carried, the word Aria put in his `+0x2C` is its own gear word,
 in the same twenty frames (within a pixel), and the unit counted the frames. Breakage `SAMUS_GEARS_MUTATE=none`
 (`SM_MUT_NO_GEAR`) leaves her standing still while he is carried 10 px -- the lead's symptom.
 
+### 13.1 The Clock Tower's own spikes were still doing nothing to her
+
+The hazard of section 10 was built on a type **1** cell (`0x14`, room 251), which is the only kind that check
+measured, and the rule it shipped was "every type but 0". The spikes the lead actually met -- the floor of the
+Clock Tower's spike corridor, room 159 -- are type **0** (`0x04`), so they still did nothing to her after that
+repair. **Measured**: walking that floor, Aria's own hero loses 35 HP a hit and she lost nothing; with the rule
+corrected she loses the lead's figure (60 in the Fusion suit, 20 with both suits, as section 10.1 sets out).
+
+`samus-spikes-mars-demo` now stands both heroes on that floor as well as on room 251's cell, and judges that Aria
+hurts its own hero there and that she loses 60.
+
 **Still open**: the breakable floor above the spikes (12.2). It is not a floor effect, and Aria's own hero never
 asks an entity whether it is solid (**VERIFIED**: the only terrain its movement reads is `sub_08001A00`, the
 collision byte), so a breakable floor must be terrain that an entity edits. What her bridge makes of those cells
 has not been measured.
+
+## 14. Aria's standable list, and what still holds Soma and not her (2026-11-14)
+
+Aria's hero does not ask the collision map whether an object is solid, and nothing in his movement walks the
+entity array. What he has is a **list**: an object a hero can stand on calls `sub_08021278(self, kind)` every
+frame while the player is within 32 pixels of it, which appends the entity pointer to a list of seven at
+`0x02013170`, its kind byte to `0x020131AC` and bumps the count at `0x020131B4`; his own pose handlers (the code
+between `0x08014xxx` and `0x08018xxx`) read that list. **VERIFIED** (disassembly, and the list read in play).
+
+Nineteen of the special objects register in it: `0x0A`-`0x0D`, `0x12`, `0x13`, `0x19`, `0x1B`, `0x21`, `0x22`,
+`0x29`, `0x2A` and `0x2F`-`0x35` (found by following every object update in the table at `0x084F0ED8` to that
+call). The player pointer they measure against is the word at `0x02013110`, which is slot 0 -- her, while she
+plays -- so the objects do register around her.
+
+**What was wrong.** Nothing of ours read the list, so no object was ever solid for her; and nothing emptied it
+either, because emptying it is the hero's own job. Measured in room 251: standing where Aria's own hero has one
+entry in the list, hers held the same entity **seven times**, the cap, so even a reader would have found a list
+of one repeated platform.
+
+**What the unit does now** (`src/samus/samus.c` `plats_snapshot` and `on_plat`): at the start of her update it
+copies what the objects registered last frame -- when they run -- into boxes in Aria room pixels (the entity's
+position plus its hitbox entry, `0x03001A58 + 8 * entity[0x73]`, bytes +4 to +7), keeps up to four of them, drops
+the repeats, and then empties Aria's list as its hero does. The bridge answers with those boxes: a point inside
+one is floor, and Fusion is told the one-way platform it would be in Fusion (`PASS_THROUGH_BOTTOM`, so she lands
+on top and can jump up through it). `SM_MUT_NO_PLATS` keeps the boxes empty; the list is emptied either way.
+
+**Measured**: her list no longer saturates (one entry where Aria's own hero has one), and the boxes it makes are
+the registering object's own box, moving with it. **Not measured**: a place where this changes where she stands.
+Every candidate found so far turned out to be something else, which is the open thread below.
+
+### 14.1 Room 16: he stands on nothing, and she falls
+
+In room 16, from the same room entry and the same x (120), Aria's own hero stands at room y **105.5** and she
+falls to **143**. At that x:
+
+- every cell from y 96 to 144 reads `0x00` -- air (**measured**, the unit's own reader);
+- nothing is registered in the standable list for either hero there (the room's platforms are at x 304 and
+  beyond, far outside the 32 px the registration asks for).
+
+So something holds him that is neither the collision map nor a standable object. The next thing to look at is
+Aria's room layers: `sub_08001A00` reaches the collision bytes through a per-room structure (`[0x084F0B14] +
+0x94A0`, whose `+8` is the map), and a room can have more than one; the bridge reads one. This is the likeliest
+shape of the lead's *"breakable floor above spikes doesn't respond to Samus, she phases through"*, and it is where
+the next session should start.

@@ -374,8 +374,77 @@ static int float_at(int x, int y)
     return WAT_DEPTH && water(x, y - WAT_DEPTH - (WAT_BOB >> 8));
 }
 
+/* m5 (2026-11-14, docs/design/m5-samus-castle.md 14): Aria's standable list. An object the hero can stand on
+ * registers itself every frame while he is within 32 px of him (cvaos sub_08021278, called by nineteen of the
+ * special objects: 0x0A-0x0D, 0x12, 0x13, 0x19, 0x1B, 0x21, 0x22, 0x29, 0x2A and 0x2F-0x35), and his own pose
+ * handlers read it: that, and not the collision map, is how Aria's hero stands on a platform. Her bridge answers
+ * Fusion's terrain questions from the collision map alone, so no such object was ever under her and she fell
+ * through every one of them (measured in room 251: its object 0x1B holds Aria's own hero at room y 143 and she
+ * sank to 159). The list is also never emptied while she plays, because emptying it is the hero's own job, so it
+ * stood full of one repeated entity.
+ *
+ * The unit takes a copy of the list at the start of her update -- what the objects registered last frame, which
+ * is when they run -- turns each entry into a box in Aria room pixels, and empties Aria's list as its hero does.
+ * The boxes are then part of the bridge's answers: a point inside one is floor, and Fusion is told the one-way
+ * platform it would be in Fusion (PASS_THROUGH_BOTTOM: she lands on top and can jump up through it). */
+#define PLAT_COUNT     (*(volatile u8 *)0x020131B4u)   /* cvaos: how many registered this frame */
+#define PLAT_LIST      ((volatile u32 *)0x02013170u)   /* 7 entity pointers */
+#define PLAT_HITBOX    0x03001A58u                     /* Aria's hitbox table, 8 B an entry; its +4 is the box */
+#define PLAT_MAX       4
+#define PLATS          ((volatile s16 *)0x0203F640u)   /* ours: left, top, right, bottom, in Aria room pixels */
+#define PLATS_N        (*(volatile u8 *)0x0203F660u)
+#define PLATS_FRAMES   (*(volatile u32 *)0x0203F664u)  /* frames a box was in the bridge's answers */
+
+static void plats_snapshot(void)
+{
+    u32 i, k = 0, n = PLAT_COUNT;
+    PLATS_N = 0;
+#ifndef SM_MUT_NO_PLATS
+    if (n > 7)
+        n = 7;
+    for (i = 0; i < n && k < PLAT_MAX; i++) {
+        u32 e = PLAT_LIST[i], j, seen = 0;
+        s32 ex, ey;
+        volatile const signed char *box;
+        if (!e)
+            continue;
+        ex = *(volatile s32 *)(e + 0x40) >> 16;
+        ey = *(volatile s32 *)(e + 0x44) >> 16;
+        box = (volatile const signed char *)(PLAT_HITBOX + 8u * F8(e + 0x73) + 4u);
+        for (j = 0; j < k; j++)                        /* the list repeats while nobody empties it */
+            if (PLATS[j * 4] == (s16)(ex + box[0]) && PLATS[j * 4 + 1] == (s16)(ey + box[1]))
+                seen = 1;
+        if (seen)
+            continue;
+        PLATS[k * 4] = (s16)(ex + box[0]);
+        PLATS[k * 4 + 1] = (s16)(ey + box[1]);
+        PLATS[k * 4 + 2] = (s16)(ex + box[2]);
+        PLATS[k * 4 + 3] = (s16)(ey + box[3]);
+        k++;
+    }
+    PLATS_N = (u8)k;
+    if (k)
+        PLATS_FRAMES++;
+#endif
+    PLAT_COUNT = 0;                                    /* the hero's own job, and he is not running */
+}
+
+/* Her own pixels in, Aria room pixels compared: is this point inside one of the boxes? */
+static u32 on_plat(int x, int y)
+{
+    u32 i;
+    int rx = x - X_OFF;
+    for (i = 0; i < PLATS_N; i++)
+        if (rx >= PLATS[i * 4] && rx <= PLATS[i * 4 + 2] && y >= PLATS[i * 4 + 1] && y <= PLATS[i * 4 + 3])
+            return 1;
+    return 0;
+}
+
 static int floor_solid_px(int x, int y)
 {
+    if (on_plat(x, y))
+        return 1;
+
     unsigned b = cell(x, y);
     if (!(b & ARIA_TOP))
         return float_at(x, y);
@@ -397,6 +466,8 @@ static u32 fusion_slope_type(unsigned b)
 static u32 clip_at(int x, int y)
 {
     unsigned b = cell(x, y);
+    if (on_plat(x, y) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
+        return FCLIP_PASS_THROUGH_BOTTOM;              /* a standable object: Fusion's one-way platform */
     if (b == ARIA_FULL16)
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
     if (is_slope(b)) {
@@ -1391,6 +1462,7 @@ void sm_update(u8 *e)
         sm_SamusSetPose(SPOSE_HURT_REQUEST);
         CTL32(0x38)++;
     }
+    plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
     spike_check();                                     /* m5: Aria's spikes under her feet */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
