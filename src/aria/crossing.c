@@ -70,6 +70,7 @@ extern volatile u8 aria_equipped_red_soul;
 extern volatile u8 aria_soul_counts[];
 extern volatile u16 aria_disp_bldcnt, aria_disp_bldy;
 extern volatile u8 aria_current_save_slot;
+extern volatile u32 aria_cleared_flags;
 extern u32 aria_slot_part2[], aria_player_block[], aria_file_header1[];
 extern const u32 aria_soma_start_count;          /* m5: generated (build_combined.py soma_start_asm) */
 extern const unsigned short aria_soma_start[];   /* pairs: player block offset, byte */
@@ -154,6 +155,16 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
                 ((volatile u8 *)aria_player_block)[aria_soma_start[2 * i]] = (u8)aria_soma_start[2 * i + 1];
         }
     }
+    /* The lead's directive of 2026-11-14, after a deleted scene left the HUD and the music broken: "the Fuse
+     * rando simply immobilizes Soma during cutscenes, but uses the New Game+ behavior where all cutscenes can be
+     * skipped by pressing start". That skip is Aria's own: its scene update lets START end a scene only when bit
+     * 1 of this word is set, which Aria reads from the global save area and sets when a file is cleared. Set on
+     * every arrival, so a scene can always be ended with START whichever hero walked in. Bit 0, the other half
+     * of what clearing a file sets, is left alone: it is what the title and file select read, and this image has
+     * neither. */
+#ifndef ARIA_MUT_NO_SCENE_SKIP
+    aria_cleared_flags |= 2;
+#endif
     /* The file in use is the kernel's active file (decision D5): the statue saves to its committed slot. */
     aria_current_save_slot = COMMITTED_SLOT(file);
     /* The position always comes from the arrival record, never from the save. */

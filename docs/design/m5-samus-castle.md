@@ -1077,3 +1077,58 @@ so that bosses could be created again, so nothing now stops Aria streaming tiles
 her beam, missile and flare graphics live -- and unlike her body, which is copied into the window every frame,
 those are loaded **once** (`CTL+0x40` bit 1, `load_proj_gfx`). If Aria ever does take slot 10 the graphics stay
 broken for good. That is the mechanism to look for when the lead can say where it happens.
+
+
+## 21. The scenes go back in, held and skippable (2026-11-14)
+
+The lead's directive of the same evening, after seeing what section 20 measured:
+
+> Just so you know, the Fuse rando simply immobilizes Soma during cutscenes, but uses the New Game+ behavior
+> where all cutscenes can be skipped by pressing start.
+
+That replaces "The story cutscenes come out". It is the right answer to section 20: a scene that Aria runs and
+ends puts the HUD, the music and the palettes back itself, which the unit could only have done by learning to
+undo each one.
+
+### 21.1 What was built
+
+- **The unit stops deleting scenes.** `scene_check`'s body is behind `SM_MUT_DELETE_SCENES` now, off by default,
+  so the old behaviour is still there for a measurement.
+- **She is held while a scene runs** with nothing new written: she has read Aria's **player** keys since
+  2026-11-13, and `SetPlayerInput` forces those to 0 for as long as anything holds the player. What had been
+  lifting the hold was the unit's own `scene_check`, which is no longer doing anything.
+- **START ends a scene**: Aria's own skip. Its scene update (cvaos `Object20Update`, vanilla 0x0805B510) lets
+  START end a scene when **bit 1 of `gEwramData + 0x60`** is set -- the word Aria reads from the global save area
+  and sets to 3 when a file is cleared. The Aria unit sets that bit at every arrival
+  (`src/aria/crossing.c`, symbol `aria_cleared_flags`). Bit 0, the other half, is left alone: it is what the
+  title and file select read, and this image has neither.
+
+### 21.2 Measured
+
+**VERIFIED** (2026-11-14, the demo image of `make demo-mars`, room 180, Yoko Belnades' scene):
+
+| | Aria's own hero | her |
+|---|---|---|
+| the scene is in a slot while it plays | yes | yes |
+| Aria's hold while it plays | 7 | 7 |
+| the player's keys with RIGHT held, while it plays | 0 | 0 |
+| START presses to end it | **1** | **1** |
+| the scene afterwards, and the hold | gone, 0 | gone, 0 |
+| the player's keys with RIGHT held, afterwards | 0x10 | 0x10 |
+
+And the HUD is **whole** afterwards for both, where a deleted scene left it garbled (section 20.1): pictures in
+`build/test/samus-scenes-mars-demo/`.
+
+`samus-scenes-mars-demo` judges all of the rows above for both heroes. Two breakages:
+`SAMUS_SCENES_MUTATE=delete` (`SM_MUT_DELETE_SCENES`) takes the scene away again and no slot holds it for her;
+`SAMUS_SCENES_MUTATE=noskip` (`ARIA_MUT_NO_SCENE_SKIP`) leaves Aria's bit clear and START ends nothing. Both
+fail, as they must.
+
+The screen is not judged byte for byte between the heroes: their HUDs hold different things (her weapon counters
+against his MP), so their palettes differ for good reasons.
+
+### 21.3 What this does not cover
+
+A scene's **flags** are now set by the scene itself, as they always were for Soma -- the earlier directive's
+worry about a skipped scene's consequences does not arise. Not measured: the music through a skip (the HUD and
+the hold were), and whether any scene in the castle takes longer than one START to end.

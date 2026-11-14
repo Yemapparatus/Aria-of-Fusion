@@ -1,29 +1,34 @@
-"""No story scene holds her (the lead's directive of 2026-11-14, "The story cutscenes come out";
-src/samus/samus.c scene_check; docs/design/m5-samus-castle.md 16).
+"""A story scene plays, holds the hero, and START ends it (the lead's directives of 2026-11-14,
+docs/design/00-lead-directives.md; docs/design/m5-samus-castle.md 20).
 
-Aria's story scenes are special object 0x20, update cvaos sub_0805B510; thirteen rooms hold one, among them
-06-11, where the Clock Tower's Graham scene plays. A scene takes the player's control through Aria's hold
-(A_LOCK 0x0200001B) and gives it back when it is done. With her in play one did not: the lead was left without
-control while Graham walked to the exit for ever.
+The unit used to delete a scene the frame it saw one. Aria's scenes take the HUD down, stop the room's music and
+change the screen's palettes on purpose and put all of it back when they end, so a scene deleted under itself
+left the screen as it found it: the lead met a garbled HUD and a silent Clock Tower. The lead's answer was
+Aria's own: let the scene play, hold the hero as Aria holds its own, and let START end it, which is what Aria
+already does for a cleared file. The Aria unit sets that bit at every arrival.
 
 samus-scenes-mars-demo   The demo image of `make demo-mars`. Two tracer sessions, each under a minute, in room
-161 (reached by its header pointer, the room list at vanilla 0x0850E9AC):
-  N  New as SOMA, Aria's own hero: the yardstick -- the room really does hold a scene, it runs, and it holds him.
-  S  New as SAMUS: the same room.
-Judged, against what Aria does for its own hero in the same image:
-  - N: the scene's own update is in a slot, and Aria's hold on the player is not 0 while it plays;
-  - S: no slot holds that update on any frame watched -- the unit walks the slots every frame, so a scene is gone
-    before it can run even one update of its own. That matters: one update runs the first step of the scene's
-    script, which stops the room's music and takes the screen down for it, and deleting the scene afterwards
-    cannot put either back (the lead, 2026-11-14: "The music stops and the HUD disappears, but Samus isn't
-    immobilized"). Walking the slots one frame in four, as the unit did at first, left a window of three updates,
-    which is why the fault came and went between plays;
-  - S: the unit counted the scene it removed, and the hold it lifted if the scene had already taken her;
-  - S: her keys reach the player (Aria's own player input word is what the pad says).
-Mutation (SAMUS_SCENES_MUTATE=keep, the build defines SM_MUT_KEEP_SCENES): the scene stays for her as it does
-for him, the hold never clears, and the judgments for S fail.
+180 (reached by its header pointer, the room list at vanilla 0x0850E9AC), which holds Yoko Belnades' scene:
+  N  New as SOMA, Aria's own hero: the yardstick -- the room really does hold a scene, it runs, it holds him,
+     START ends it, and the screen it leaves behind is Aria's own answer.
+  S  New as SAMUS: the same room and the same START.
+Judged:
+  - N and S: the scene's own update is in a slot while it plays, and the hero's keys do not reach the player;
+  - N and S: one START press ends it -- no slot holds it afterwards, Aria's hold is 0 and the hero's keys reach
+    the player again;
+The screen a skipped scene leaves is not judged byte for byte against Aria's own hero: the two heroes' HUDs
+hold different things (her weapon counters against his MP), so their palettes differ for good reasons. Each
+session keeps a picture before and after the skip (`N-after.png`, `S-after.png`), and the HUD a *deleted* scene
+left behind is in docs/design/m5-samus-castle.md 20.1. What this check judges is the behaviour the directive
+asks for, and the `delete` mutation is what fails if the unit goes back to taking scenes away.
+Mutations:
+  SAMUS_SCENES_MUTATE=delete  (SM_MUT_DELETE_SCENES) the unit deletes the scene again: no slot holds it for her
+    while it should be playing, and the screen she is left with is not the one Aria's hero gets.
+  SAMUS_SCENES_MUTATE=noskip  (ARIA_MUT_NO_SCENE_SKIP) the Aria unit does not set Aria's cleared bit, so START
+    ends nothing and the scene is still in a slot.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
+import hashlib
 import json
 import os
 
@@ -38,11 +43,10 @@ A_ROOM_REQ = (0x020003F8, 0x020003FC, 0x02000400)
 ROOM_LIST = 0x0850E9AC
 P0, SLOT = 0x020004E4, 0x84
 A_LOCK = 0x0200001B
-PLAYER_KEYS = 0x0200001C                     # cvaos playerHeldInput, what a hold empties
-SCENE_UPDATE = 0x0805B510                    # cvaos sub_0805B510: special object 0x20, a story scene
-SCENES_GONE, HOLDS_LIFTED = 0x0203F668, 0x0203F66C     # samus.c
-ROOM, ENTRY = 161, (120, 120)
-WATCH = 240
+PLAYER_KEYS = 0x0200001C
+SCENE_UPDATE = 0x0805B510
+CLEARED = 0x02000060
+ROOM, ENTRY = 180, (120, 120)
 
 
 def session(img, out, tag, samus, P):
@@ -50,6 +54,19 @@ def session(img, out, tag, samus, P):
     p = AP.Play(t, P)
     delta = C.layout.load().aria_delta
     res = {}
+
+    def scene_in_slot():
+        return any(t.read(P0 + e * SLOT, 32) and (t.read(P0 + e * SLOT, 32) & ~1) - delta == SCENE_UPDATE
+                   for e in range(0x1B, 0x49))
+
+    def keys_reach():
+        t.keys("RIGHT")
+        t.run(8)
+        v = t.read(PLAYER_KEYS, 16)
+        t.keys("none")
+        t.run(2)
+        return v
+
     try:
         t.sram_load(b"\xff" * T.SRAM_SIZE)
         t.cmd("reset")
@@ -62,6 +79,7 @@ def session(img, out, tag, samus, P):
         else:
             H.new_game(p, 1, P, tag + ": New as SOMA")
             p.run(120)
+        res["aria's cleared bit"] = t.read(CLEARED, 32) & 2
         hdr = t.read(C.layout.load().to_combined("aria", ROOM_LIST) + ROOM * 4)
         t.write(C.A_ROOM, 32, 0)
         t.write(A_ROOM_REQ[0], 32, hdr)
@@ -71,33 +89,30 @@ def session(img, out, tag, samus, P):
         t.write(C.A_MENU, 8, 8)
         res["entered"] = t.until(600, C.A_ROOM, 32, "==", hdr)[0]
         for _ in range(200):
-            t.run(2)
+            p.run(2)
             if t.read(C.A_MENU, 8) == 1:
                 break
-        held, locks = 0, []
-        for f in range(WATCH):
-            t.run(1)
-            if any((t.read(P0 + e * SLOT, 32) & ~1) - delta == SCENE_UPDATE
-                   for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32)):
-                held += 1
-            if f % 40 == 0:
-                locks.append(t.read(A_LOCK, 8))
-            if f in (120, 180):
-                t.press("A", 4, 20)
-        res["frames with the scene in a slot"] = held
-        res["the scene is there at the end"] = any(
-            (t.read(P0 + e * SLOT, 32) & ~1) - delta == SCENE_UPDATE
-            for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32))
-        res["aria's hold, every 40 frames"] = locks
-        res["aria's hold at the end"] = t.read(A_LOCK, 8)
-        t.keys("RIGHT")
-        t.run(8)
-        res["the player's keys with RIGHT held"] = t.read(PLAYER_KEYS, 16)
-        t.keys("none")
-        if samus:
-            res["scenes removed"] = t.read(SCENES_GONE, 32)
-            res["holds lifted"] = t.read(HOLDS_LIFTED, 32)
-        t.shot(os.path.join(out, "%s.png" % tag))
+        t.run(80)
+        res["the scene is playing"] = scene_in_slot()
+        res["aria's hold while it plays"] = t.read(A_LOCK, 8)
+        res["the hero's keys while it plays"] = keys_reach()
+        t.shot(os.path.join(out, "%s-during.png" % tag))
+        presses = 0
+        for _ in range(8):
+            t.keys("START")
+            t.run(4)
+            t.keys("none")
+            t.run(20)
+            presses += 1
+            if not scene_in_slot():
+                break
+        t.run(60)
+        res["START presses to end it"] = presses
+        res["the scene is still there"] = scene_in_slot()
+        res["aria's hold after"] = t.read(A_LOCK, 8)
+        res["the hero's keys after"] = keys_reach()
+        res["bg palette after"] = hashlib.sha1(bytes(t.mem(0x05000000, 512))).hexdigest()
+        t.shot(os.path.join(out, "%s-after.png" % tag))
     finally:
         t.close()
     return res
@@ -110,8 +125,10 @@ def samus_scenes(check="samus-scenes-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_SCENES_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    if mut == "keep":
-        opts["defines"] = {"SM_MUT_KEEP_SCENES": 1}
+    if mut == "delete":
+        opts["defines"] = {"SM_MUT_DELETE_SCENES": 1}
+    elif mut == "noskip":
+        opts["defines"] = {"ARIA_MUT_NO_SCENE_SKIP": 1}
     img, _ = C.build_variant("scenes-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -125,28 +142,19 @@ def samus_scenes(check="samus-scenes-mars-demo", base="mars-demo"):
     res.update({"N": n, "S": s})
     want(n.get("entered") and s.get("entered"),
          "a hero did not reach room %d (N %r, S %r)", ROOM, n.get("entered"), s.get("entered"))
-    want(n.get("the scene is there at the end"),
-         "N: Aria's own hero does not have the scene in a slot, so the room is not a fair test: %r", n)
-    want(n.get("aria's hold at the end"),
-         "N: Aria's hold on its own hero is %r, so the scene is not holding anyone and the room proves nothing",
-         n.get("aria's hold at the end"))
-    want((s.get("scenes removed") or 0) >= 1,
-         "S: the unit removed no scene in a room that holds one (N found it), so the room proves nothing: %r", s)
-    want(s.get("frames with the scene in a slot") == 0,
-         "S: a scene was in a slot on %r of the %d frames watched. It must be gone before its own update runs: "
-         "one update is enough for the first step of its script, which stops the room's music and takes the "
-         "screen down, and deleting it after that cannot put them back",
-         s.get("frames with the scene in a slot"), WATCH)
-    want(not s.get("the scene is there at the end"),
-         "S: the scene is still in a slot for her at the end")
-    want(s.get("aria's hold at the end") == 0,
-         "S: Aria's hold on her is %r at the end, and %r through the watch",
-         s.get("aria's hold at the end"), s.get("aria's hold, every 40 frames"))
-    want((s.get("scenes removed") or 0) >= 1,
-         "S: the unit counted %r scenes removed", s.get("scenes removed"))
-    want(s.get("the player's keys with RIGHT held") == 0x10,
-         "S: with RIGHT held the player's own key word is 0x%04X, not RIGHT (0x0010): something still holds her",
-         s.get("the player's keys with RIGHT held") or 0)
+    for tag, d in (("N", n), ("S", s)):
+        want(d.get("the scene is playing"),
+             "%s: no slot held the scene's update while it should have been playing, so %s", tag,
+             "the room proves nothing" if tag == "N" else "the scene was taken away instead of played")
+        want(d.get("the hero's keys while it plays") == 0,
+             "%s: with RIGHT held the player's key word is 0x%04X while the scene plays; the hero must be held",
+             tag, d.get("the hero's keys while it plays") or 0)
+        want(not d.get("the scene is still there") and d.get("aria's hold after") == 0,
+             "%s: START did not end the scene (%r presses, still there %r, hold %r)",
+             tag, d.get("START presses to end it"), d.get("the scene is still there"), d.get("aria's hold after"))
+        want(d.get("the hero's keys after") == 0x10,
+             "%s: after the scene, with RIGHT held, the player's key word is 0x%04X, not RIGHT",
+             tag, d.get("the hero's keys after") or 0)
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

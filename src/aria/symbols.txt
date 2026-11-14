@@ -31,6 +31,9 @@ aria_save_slot              0x08013620  thumb   # SaveData_SaveSlotToSram(slot):
 aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
 
 # --- EWRAM (gEwramData = 0x02000000; the ROM word 0x084F0B14 holds that base) -----------------------------------------
+aria_cleared_flags          0x02000060  data    # u32 gEwramData->unk_60.unk_60, read from the global save area and
+#                                                  set to 3 when a file is cleared. Bit 1 is what the story scenes
+#                                                  test before letting START end one (cvaos Object20Update 0x0805B510)
 aria_game_mode              0x02000010  data    # u8 gameMode (0xD reset, 0xC licence logo, 0 Konami logo, 1 title, 2 file select, 4 in game, 7 intro)
 aria_game_mode_stage        0x02000011  data    # u8 gameModeUpdateStage; mode 4 does not use it, the arrival parks its marker here
 aria_game_mode_sub          0x02000012  data    # u8 unk_12, cleared with the stage on every mode change

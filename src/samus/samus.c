@@ -986,20 +986,24 @@ static u32 spike_cell(u32 b)
     return effect_type(b) <= 1;
 }
 
-/* The lead's directive of 2026-11-14, "The story cutscenes come out": Aria's story scenes are special object
- * 0x20, whose update is cvaos sub_0805B510 (measured: the Clock Tower's Graham scene is one, room 06-11's entity
- * at room (174, 159), and thirteen rooms hold one). A scene written for Soma holds the player still and hands
- * control back when it is done; with her in play one of them did neither, and the lead was left walking nowhere
- * while Graham walked to the exit for ever.
+/* Aria's story scenes are special object 0x20, update cvaos sub_0805B510 (measured: the Clock Tower's Graham
+ * scene is one, room 06-11's entity at room (174, 159), and thirteen rooms hold one).
  *
- * While she is the hero the unit deletes a scene the frame it sees one, through Aria's own EntityDelete so that
- * its graphics go back to Aria, and lifts Aria's hold on the player if that scene had already taken it. Soma's
- * own game is untouched: this runs in her update only. The slots are walked every frame, not one frame in four as
- * at first: a scene that gets even one update of its own runs the first step of its script, and that step stops the
- * room's music and takes the screen down for the scene. Deleting it afterwards cannot put those back, so the lead
- * met a room with no music and no HUD and nothing holding Graham (2026-11-14). One frame in four left a window of
- * up to three updates, which is why it came and went between plays. The walk costs about three scanlines a frame.
- * SCENE+0x00 counts the scenes removed, +0x04 the holds lifted. */
+ * The lead's directive of 2026-11-14 ("The story cutscenes come out") had the unit delete a scene the frame it
+ * saw one. That is **not** what the unit does any more. Aria's scenes take the HUD down, stop the room's music
+ * and change the screen's palettes on purpose, and put all of it back themselves when they end; a scene deleted
+ * under itself never puts anything back, and the lead met a garbled HUD and a silent room (m5-samus-castle.md
+ * 20.1). Deleting it sooner cannot help either, because the damage is done by the scene's own creation, before
+ * there is an entity in a slot to find (20.2).
+ *
+ * The lead's directive of the same day, later: "the Fuse rando simply immobilizes Soma during cutscenes, but
+ * uses the New Game+ behavior where all cutscenes can be skipped by pressing start". So the scenes play, for
+ * either hero. She is held while one runs because she reads Aria's **player** keys, which SetPlayerInput forces
+ * to 0 for as long as anything holds the player (the input block at the top of this file), and Aria's own skip
+ * ends a scene on START, which the Aria unit turns on at every arrival (src/aria/crossing.c).
+ *
+ * SM_MUT_DELETE_SCENES brings the deletion back for a measurement; SCENE+0x00 counts the scenes it removed and
+ * +0x04 the holds it lifted. */
 extern void sm_aria_scene_update(u8 *e);
 extern void sm_aria_entity_delete(u8 *e);
 extern volatile u8 sm_aria_lock;
@@ -1008,7 +1012,7 @@ extern volatile u8 sm_aria_lock;
 
 static void scene_check(void)
 {
-#ifndef SM_MUT_KEEP_SCENES
+#ifdef SM_MUT_DELETE_SCENES
     u32 e, gone = 0;
     for (e = 0x1B; e <= 0x48; e++) {
         u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
