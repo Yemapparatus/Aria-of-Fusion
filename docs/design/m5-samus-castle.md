@@ -490,7 +490,7 @@ debugger returns the same junk for all three (`0x30B8` here). An earlier note in
 drew conclusions from them; that was wrong, and the only register values worth reading are `DISPCNT`, `BLDCNT`,
 `WININ`/`WINOUT` and the DMA control words.
 
-**Vanilla, measured** (2026-11-15, the lead's own Aria ROM in the runner, started by mashing START and A and
+**Vanilla, measured** (2026-11-14, the lead's own Aria ROM in the runner, started by mashing START and A and
 then warped with the same room request the checks use): at a room change out of 06-10, `DISPCNT` stays `0x1F01`
 -- **no window at all** -- and `BLDCNT` goes `0x00FF` then `0x1F40`, and the screen is clean. Our image, at a
 room change out of 00-00, turns window 0 on (`0x3F00`), sets `BLDCNT` to `0x3FFE` and starts the HBlank DMA.
@@ -633,7 +633,7 @@ Aria's room layers: `sub_08001A00` reaches the collision bytes through a per-roo
 shape of the lead's *"breakable floor above spikes doesn't respond to Samus, she phases through"*, and it is where
 the next session should start.
 
-## 15. She is stopped at a wall Aria's own hero walks through (2026-11-14)
+## 15. She is stopped where Aria's own hero walks on (2026-11-14, corrected the same night)
 
 Hunting the lead's breakable floor ("over the spikes ... one right next to the lower save in Clock Tower") found
 something in the way of getting there at all, and it is reproducible.
@@ -677,17 +677,12 @@ hero is doing there is not walking: he has triggered the **door** at that edge, 
 through the wall into 06-14. The door records say as much -- room 06-10's door 0 has the trigger cell (1, 0),
 that is "beyond the right edge" (`python3 tools/aria_doors.py room 06-10`).
 
-So the question is why the trigger does not fire for her, and the answer is that **she is wider than Soma**.
-Measured: with the wall at x 208 she comes to rest with her centre at 184.25, twenty-four pixels short of it; his
-centre reaches 204 and beyond. A trigger cell that sits against a wall is therefore inside her body but never
-under her centre, which is what Aria tests. Doors that are not against a wall work for her: in the same room,
-walking the other way, she goes through the left-hand door while Soma is still in the room.
-
-This is the same shape as the wooden-door fault of section 3 of `m3-heroes.md` (her y was 2 px from his, and the
-door's own two-pixel test never saw her). It is left for the lead: narrowing her collision box changes how she
-plays everywhere, and nudging her onto a trigger is a rule of ours rather than Aria's, so neither should be
-chosen without him. What it costs today is the rooms behind such doors -- 06-14 among them, which is where the
-breakable floor over the spikes is.
+**That reading was wrong, and section 17 has what is really there.** Both parts of it were wrong: there is no
+wall at x 208 (the room's collision map is air from y 112 to 159 all the way to the right edge, and Aria's own
+hero walks that stretch at a steady 1.5 px a frame), and her width has nothing to do with it. The `0x03` her
+reader returned came from probing at **room y 111**, which is a row of the wall above the doorway, not the row
+she walks on; the 24 px are the width of a **hole in the floor** she falls into. Section 17 measures all of it:
+the hole, why Aria's hero crosses it, and the door, which fires at room x 240 for anyone who gets there.
 
 ## 16. No story scene holds her (2026-11-14)
 
@@ -719,3 +714,87 @@ opens a door or gives an item -- loses that too, because the unit deletes the sc
 such flag has been found to matter in the demo world, and none has been looked for. The opening in 00-00 is
 already marked as seen by the arrival, so the scenes there do nothing to delete; the endings in rooms 325 and 342
 are scenes of this kind and would be deleted too if she ever reached them.
+
+## 17. The hole in 06-10's floor, and the two things that carry Aria's hero over it (2026-11-14)
+
+Section 15 said she was stopped by a wall that Aria's own hero walks through, and then that she is too wide for
+a door against a wall. Both were wrong, and this is what is there. It was found by decoding Aria's own collision
+layer and reading its hero's collision routine in `ref/cvaos`, then measuring both heroes in the room.
+
+### 17.1 The room, as Aria's own lookup reads it
+
+**VERIFIED** (2026-11-14), by decoding the layer exactly as cvaos `sub_08001A00`/`sub_08001800` decode it --
+room header, `bgInfo[1].pBgMetadata` (EWRAM 0x0200A094), its width and height (`unk_0`/`unk_1`: 1 means 30 cells
+across and 26 down, otherwise 32 cells per unit), its tile map and, when `unk_2 & 2`, the **RAM** copy of the
+collision table at 0x0200E0D0 and not the ROM one -- and checked against the engine itself: every byte below is
+what her own bridge reports when she is placed on it (23 points along the row). The decoder is a spike,
+`tools/spikes/samus-collision/room_map.py SECTOR ROOM [X0 X1 Y0 Y1]`, which prints any castle room's collision
+layer; it drives the built image because the metadata is built when a room loads, not stored whole in the ROM.
+
+Room 06-10 is 30 x 64 cells, 240 x 512 px. Along the row her feet are on (room y 160-167):
+
+| room x | 128-175 | 176-191 | 192-239 |
+|---|---|---|---|
+| cell | `0x27` the gear floor (effect type 2, it carries) | `0x00` **air** | `0x03` solid |
+
+Above that row, from y 112 to 159, the whole right-hand half is air: the doorway. The room's right edge is at
+x 240, and the door record's trigger cell (1, 0) means "a screen beyond the right edge", so the door fires when a
+hero's own x passes 240.
+
+So there is a **sixteen pixel hole** in the floor between the gear floor and the solid, and nothing above the
+walking row from x 128 to the room's edge.
+
+### 17.2 What each hero does with it
+
+**VERIFIED**, both on the demo image, walking RIGHT from the same place:
+
+| | Aria's own hero | her |
+|---|---|---|
+| over the hole | dips **0.67 px** (frames 39-42, y 111.00 -> 111.67 -> 111.00) and walks on | falls at x 184, straight down |
+| after it | x 241, where the door fires and he is in 06-14 | lands 34 px below, and bounces back to y 171 |
+
+He keeps his footing because **his box is 12 px wide** (x +/- 6: Aria's hitbox table, read live). The hole is 16
+px, so he is unsupported only while his centre is between about 181 and 186 -- five frames, in which Aria's
+gravity takes him 0.67 px down -- and by 186 his right edge is over the solid at 192.
+
+Her footing is decided under **her centre**: the bridge answers Fusion's clipdata from the one cell the query
+names, and `stair_snap`'s `aria_surface` looks for Aria's surface under her centre alone (the lead's decision of
+2026-11-12, "her feet follow Aria's floor under her centre"). A hole narrower than Aria's hero's foot is
+therefore a hole to her and not to him. **This is the shape of the fault, and it is not about her width**: in
+this room she is stopped 24 px short of the door because the hole is 16 px wide and she drops into it.
+
+### 17.3 The other carrier: Aria's floor provider, and the great gear
+
+**VERIFIED** (2026-11-14): Aria has a second way to hold its hero up, beside the collision map and the standable
+list of section 14. A room object may register itself at **0x0201316C** (cvaos `gEwramData->unk_13110.unk_1316C`,
+registered by `sub_08022088`) with a table of five functions at its `+0x10`; the hero's collision asks the
+table's **floor** entry (`+0x08`) beside the map's own answer and keeps whichever surface is higher
+(`ref/cvaos/src/code/code_08014548.c`).
+
+In 06-10 the registered object is at EWRAM 0x0200166C and its floor function is vanilla **0x0805A748**, which is
+not a cell lookup at all: it reads the object's centre (`+0x40`/`+0x44`) and radius (`+0x18`) and answers from
+the **circle** -- 0 where the rim is not over the point, and the distance up to the rim, negative, where it is,
+within a band of 8 px either side of the rim and while |dx| <= radius - 6. Measured live in 06-10: centre room
+(96, 288), radius 64, so the rim's top is at y 224 and it spans x 32 to 160. That is the **great gear**, which is
+what the lead meant by "Samus phased through the vertical gear". Its other three entries (0x0805A838, 0x0805A83C)
+answer 0, so the gear is a floor and a ceiling to Aria's hero and never a wall.
+
+**Tried and backed out** (2026-11-14), so that the next session need not try it again: the bridge was given the
+provider -- `floor_solid_px` and `clip_at` asking the table's floor entry, in Aria's room pixels, only where the
+map says air. It works as far as it goes: dropped on the rim at x 96 she gets four frames of "solid" out of the
+gear's own function while she crosses the band at y 216-232. **She still falls through**, because answering
+"solid" is not enough for Fusion: Fusion lands a falling Samus on the row it computes from its own 16 px block,
+and the bridge hands it no surface row for a shape that is not a cell (`sm_check_collision_at`'s own snap path,
+which does hand one, runs only while she is already standing). Landing her on the gear needs that row, and that
+is the piece to write next. The change was reverted rather than shipped: it costs a ROM call on every air query
+and buys nothing until the row is there.
+
+### 17.4 What to do about the hole
+
+Not done, and deliberately not chosen overnight. The faithful repair is to give her Aria's hero's **foot**: when
+the cell under her centre is air, look for Aria's surface 6 px either side as well, and let her keep her footing
+if either finds one. It must not go into `floor_solid_px` as it stands -- that function answers every query the
+bridge makes, so a foot there would bridge a hole for her shots, her ceiling probes and her walls too, and would
+contradict the lead's "under her centre" decision for the stairs. It belongs in the answer Fusion gets for the
+probe under her feet while she is on the ground, and it needs its own check against Aria's own hero in this room
+(he dips 0.67 px; she should dip no further).
