@@ -557,3 +557,39 @@ Aria's room layers: `sub_08001A00` reaches the collision bytes through a per-roo
 0x94A0`, whose `+8` is the map), and a room can have more than one; the bridge reads one. This is the likeliest
 shape of the lead's *"breakable floor above spikes doesn't respond to Samus, she phases through"*, and it is where
 the next session should start.
+
+## 15. She is stopped at a wall Aria's own hero walks through (2026-11-14)
+
+Hunting the lead's breakable floor ("over the spikes ... one right next to the lower save in Clock Tower") found
+something in the way of getting there at all, and it is reproducible.
+
+**The route.** The Clock Tower's save room is 06-15 (room index 165, found by the object pair `0x1C`/`0x1D` that
+every save room carries). Its neighbour 06-14 (164) holds three `0x32` objects in a row at room y 416, over the
+room's spikes -- the likeliest breakable floor. The way in is from 06-10 (160): its door 0 leads to 06-14
+(`python3 tools/aria_doors.py room 06-10`).
+
+**The block.** Walking RIGHT from the middle of room 160, at room y 111:
+
+| | Aria's own hero | her |
+|---|---|---|
+| x after 30 frames | 177 | 184 |
+| x after 40, 50, 60, 70 frames | 189.5, 204.5, 219.5, 234.5 | 184, 184, 184, 184 |
+| then | through the door into 06-14 | still 184 |
+
+**Measured** on the demo image. Her speed drops to 0 and her pose changes at x 184.25 with no resync of ours
+(`CTL+0x10` steady), so it is Fusion's own collision that stops her, on an answer the bridge gave. Jumping and
+morphing do not get her past. The unit's standable boxes are not involved: the same thing happens with
+`SM_MUT_NO_PLATS`, and the box list is empty there.
+
+**What the cells say.** Placing her along that row, her own reader (Aria's `sub_08001A00`, the same function its
+hero uses) reports air from x 160 to 204 and `0x03` -- top and bottom bits, which the bridge answers as a full
+wall -- from x 208 onwards, at her feet's row and at the rows of her head. The engine pushes her back to x 200
+when she is placed at 204 or beyond. So the bridge says there is a wall from 208, and Aria's own hero walks from
+204 to 234 as if there were none.
+
+**Not established**: why the same byte stops one hero and not the other. The two candidates are that Aria's hero
+reads those cells through a different layer (a room header has three layer records at +0x08, +0x0C and +0x10, and
+`sub_08001A00` can take its bytes either from the room's own map or from a RAM buffer at `0x0200E0D0` depending on
+a flag at the room structure's +2), or that what is there is a step the width of half a cell that Aria walks up
+and Fusion treats as a wall. The next session should settle that first: it blocks her from large parts of the
+Clock Tower, and the breakable floor is behind it.
