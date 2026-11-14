@@ -996,3 +996,51 @@ whole box as its own `PASS_THROUGH_BOTTOM`, which is what lets a fall land on on
 2 px of its live top, on the ground, for 60 of 60 frames -- in a room whose camera is **not** at the origin, so
 the fault cannot hide there again. Its breakage still fails. The judgment that compares the unit's box with the
 registering entity's own box now adds the camera to both sides; before, it agreed with the bug.
+
+## 20. What a removed story scene leaves behind (2026-11-14)
+
+The lead, on the build with section 16.1's repair: *"Graham's cutscene doesn't start in the Clock Tower now, but
+as soon as you enter, the beam graphics mostly disappear. Then once I reached the room with Yoko's scene, the HUD
+graphics and music broke again."*
+
+### 20.1 Yoko's room, and the damage
+
+**VERIFIED** (2026-11-14, `tools/spikes/samus-castle/scene_hud.py`): the Clock Tower holds **two** scene rooms,
+flat rooms **161** (Graham's) and **180**. Room 180 is Yoko Belnades' -- built with `SM_MUT_KEEP_SCENES` it plays,
+portrait and all ("Hello, Soma.").
+
+Her in room 180 on the build as it is: the unit removes the scene (`SCENES_GONE` goes to 1, Aria's hold to 0) and
+**the HUD is left garbled** -- its frame replaced by blocks, its bar gone -- where the same route into any other
+room leaves it whole. Built with the scene left to play, Aria takes the HUD down for the scene and **puts it
+back** when it ends.
+
+So Aria's scenes take the screen down on purpose and restore it themselves, and a scene we delete never gets to
+restore anything.
+
+### 20.2 Why removing it earlier cannot help
+
+Section 16.1 moved the walk to every frame so that a scene never runs an update of its own. It does not: the
+unit's counter shows the scene removed, and no slot holds its update on any frame watched. **The damage is done
+by the scene's creation**, before there is anything in a slot to find. Deleting it sooner than "the frame it
+appears" is not possible.
+
+A repair therefore has to **put back what the scene took down** -- the HUD, the room's music, and whatever BG
+palette the dialogue box left behind (measured: the BG palette hash after a removed scene matches neither the
+room's nor the scene's). The next step is to find Aria's own end-of-scene path: the scene's update dispatches one
+step of a script each frame through the table at vanilla 0x085266D8 indexed by the entity's +0x30, and the step
+that ends a script is what restores the screen. Calling that, rather than deleting the entity under it, is the
+shape the repair should take.
+
+### 20.3 The beam graphics: not reproduced
+
+**Not reproduced** (2026-11-14), on any route tried: her projectile tiles (Aria OBJ tiles 0x340-0x37F) and her
+beam palette row are byte-identical before and after entering five Clock Tower rooms (06-33, 06-00, 06-10,
+06-11, 06-14), over 180 frames in each, and through the **real door** from 00-30 into 06-33 rather than a room
+request. Aria's OBJ slot table never gives slot 10 away in any of them. She fires in 00-05 and in 06-10 and the
+shots draw correctly in both (pictures kept).
+
+The known hazard is still there and is worth stating: section 11.2 dropped the unit's claim on Aria's OBJ slots
+so that bosses could be created again, so nothing now stops Aria streaming tiles over slot 10, which is where
+her beam, missile and flare graphics live -- and unlike her body, which is copied into the window every frame,
+those are loaded **once** (`CTL+0x40` bit 1, `load_proj_gfx`). If Aria ever does take slot 10 the graphics stay
+broken for good. That is the mechanism to look for when the lead can say where it happens.
