@@ -905,3 +905,29 @@ What this fixes:
 - **Reading:** "if that's easier" is about the cost of removal against the cost of making each scene work for
   either hero. Where a scene's flag also gates a door or an item, the flag is still set -- the scene is skipped,
   not its consequences.
+
+## 2026-11-14, later: the cutscenes stay, the hero is held, START skips them
+
+After playing the build whose unit deletes each story scene, and seeing the HUD and the music left broken behind
+one (`m5-samus-castle.md` 20):
+
+> Just so you know, the Fuse rando simply immobilizes Soma during cutscenes, but uses the New Game+ behavior
+> where all cutscenes can be skipped by pressing start. Just a suggestion if it would get rid of these issues
+
+What this fixes:
+
+- **A scene that is deleted never finishes.** Aria's scenes take the HUD down, stop the room's music and change
+  the screen's palettes on purpose, and put all of it back themselves when they end. Deleting the entity under a
+  running scene leaves every one of those changes in place: measured in Yoko's room, the HUD stays garbled
+  (`m5-samus-castle.md` 20.1). Deleting it sooner cannot help, because the damage is done by the scene's own
+  creation, before there is an entity in a slot to find (20.2). Letting Aria run the scene and end it is the only
+  way the screen comes back without the unit learning to undo each thing a scene does.
+- **It answers the original complaint too.** What the directive of earlier today was for was a hero left without
+  control for ever while Graham walked to the exit. A scene that holds the hero and ends -- or that the player
+  ends with START -- does not do that.
+- **Reading:** this replaces the earlier directive of today ("The story cutscenes come out"), it does not sit
+  beside it. The scenes play again, for either hero; the unit stops deleting them; the hero is held while one
+  runs, as Aria holds its own; and START skips a scene, which is what Aria's own New Game+ already does.
+- **Reading:** "the New Game+ behavior" means Aria's own skip, reached by whatever flag Aria tests for a cleared
+  file, not a skip of ours. Found and set, not reimplemented.
+- **Not yet done.** Nothing of this is built yet; the build of 2026-11-14 evening still deletes scenes.
