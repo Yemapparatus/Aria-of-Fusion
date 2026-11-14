@@ -3,8 +3,14 @@ Tower, he didn't spawn"; src/samus/samus.c obj_slots; docs/design/m5-samus-castl
 
 Aria's OBJ VRAM allocator hands out runs of consecutive slots from a table of 17 (cvaos sub_0803D580, slot table
 0x02012FF0). A boss asks for eight in a row and deletes itself when the run is not there: with Soma's four slots
-held for graphics she never draws, and her body's slot claimed, the longest free run was seven, so Death was
-created and deleted in the same frame. The unit now hands Soma's four back once per arrival and claims her own.
+held for graphics she never draws, and her body's slot claimed, the longest free run is seven, so Death is created
+and deleted in the same frame and the Clock Tower stays empty for her.
+
+**This check pins a gap, not a repair.** The hand-back of Soma's four slots that closed it broke Aria's own
+bookkeeping -- the lead met a garbled HUD, damage numbers, candles and enemies -- and was withdrawn on 2026-11-14
+(m5-samus-castle.md 11.1). So the judgments below are what is true today: Aria's own hero gets Death, she does
+not, and her free run is seven. When her windows move out of Aria's way and the run becomes eight, this check is
+meant to fail: rewrite it then to judge the boss she gets.
 
 samus-bosses-mars-demo   The demo image of `make demo-mars`. Two tracer sessions, each under a minute, each
 reaching the room by its header pointer (the room list at vanilla 0x0850E9AC) rather than by a route:
@@ -14,11 +20,11 @@ Judged, against what Aria does for its own hero in the same image and never agai
   - in room 157 both heroes have Death's update (vanilla 0x080BF5FC) in a slot, with the same HP;
   - the rest of Death (its parts' updates) is there for her as it is for him: every update pointer his run has,
     hers has;
-  - in room 251 the two heroes' entity sets match as well, which says the change took nothing away;
-  - her own windows are held in the table (slots 10, 11 and 14; 15 is Aria's own), so nothing streams over her
-    body or her projectiles.
-Mutation (SAMUS_BOSSES_MUTATE=keep-soma-gfx, the build defines SM_MUT_KEEP_SOMA_GFX): Soma's four slots stay held
-for her, the longest free run is seven again, and S loses Death.
+  - in room 251 the two heroes' entity sets match, so ordinary enemies are made for her as they are for him;
+  - her body's window is held in the table (slot 11; 15 is Aria's own), so nothing streams over it;
+  - the longest free run she leaves Aria is seven, one short of a boss's eight: the gap itself.
+Mutation (SAMUS_BOSSES_MUTATE=free-soma-gfx, the build defines SM_MUT_FREE_SOMA_GFX): Soma's four slots are handed
+back as the withdrawn repair did, the run becomes long enough and the gap judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -38,7 +44,7 @@ ROOM_LIST = 0x0850E9AC             # vanilla: the room header pointers, one per 
 P0, SLOT = 0x020004E4, 0x84        # Aria's entity array and the size of a slot
 TAB = 0x02012FF0                   # Aria's OBJ VRAM slot table, 17 entries of 8 bytes, bit 0 = in use
 DEATH_UPD = 0x080BF5FC             # cvaos: Death's update (the boss of room 157)
-HER_SLOTS = (10, 11, 14)           # the slots her windows take (samus.c obj_slots); 15 is Aria's own
+HER_SLOTS = (11,)                  # the slot her body's window takes (samus.c obj_slots)
 ROOMS = ((157, 256, 128), (251, 160, 128))
 FRAMES = 90
 
@@ -107,8 +113,8 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_BOSSES_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    if mut == "keep-soma-gfx":
-        opts["defines"] = {"SM_MUT_KEEP_SOMA_GFX": 1}
+    if mut == "free-soma-gfx":
+        opts["defines"] = {"SM_MUT_FREE_SOMA_GFX": 1}
     img, _ = C.build_variant("bosses-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -125,6 +131,8 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
         his, hers = n.get(key) or {}, s.get(key) or {}
         want(his.get("entered") and hers.get("entered"),
              "%s: a hero did not reach it (N %r, S %r)", key, his.get("entered"), hers.get("entered"))
+        if room == 157:
+            continue                            # the boss gap is judged on its own below
         missing = [u for u in (his.get("updates") or []) if u not in (hers.get("updates") or [])]
         want(not missing, "S, %s: Aria made %r for its own hero and not for her; his set %r, hers %r",
              key, missing, his.get("updates"), hers.get("updates"))
@@ -134,15 +142,18 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
     want((n.get("room 157") or {}).get("death"),
          "N: Death is not in the Clock Tower for Aria's own hero, so the room is not a fair test: %r",
          n.get("room 157"))
-    want((s.get("room 157") or {}).get("death"),
-         "S: Death is not in the Clock Tower for her: %r", s.get("room 157"))
     held = (s.get("room 157") or {}).get("slots") or ""
     for i in HER_SLOTS:
         want(len(held) > i and held[i] == "X",
              "S: her OBJ slot %d is not held in the room (%r), so Aria may stream tiles over her graphics", i, held)
-    want(longest_free((s.get("before") or {}).get("slots") or "") >= 8,
-         "S: the longest free run of OBJ slots before the room is %r; a boss asks for eight",
-         (s.get("before") or {}).get("longest free run"))
+    # the gap, pinned until her windows move (see the head of this file)
+    run = longest_free((s.get("before") or {}).get("slots") or "")
+    want(run == 7,
+         "S: the longest free run of OBJ slots she leaves Aria is %r, not the seven this check pins; if it is now "
+         "eight or more her windows have moved and this check is to be rewritten to judge the boss she gets", run)
+    want(not (s.get("room 157") or {}).get("death"),
+         "S: Death is in the Clock Tower for her, which is more than this check pins: rewrite it to judge the boss "
+         "(m5-samus-castle.md 11.1)")
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

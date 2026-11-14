@@ -537,7 +537,20 @@ copies what the objects registered last frame -- when they run -- into boxes in 
 position plus its hitbox entry, `0x03001A58 + 8 * entity[0x73]`, bytes +4 to +7), keeps up to four of them, drops
 the repeats, and then empties Aria's list as its hero does. The bridge answers with those boxes: a point inside
 one is floor, and Fusion is told the one-way platform it would be in Fusion (`PASS_THROUGH_BOTTOM`, so she lands
-on top and can jump up through it). `SM_MUT_NO_PLATS` keeps the boxes empty; the list is emptied either way.
+on top and can jump up through it).
+
+**All of it is off in the images the lead plays** (2026-11-14): `SM_SAMUS_PLATS` turns it on, and the
+`samus-plats-mars-demo` check builds it in. The lead met a softlock in the Clock Tower's Graham scene on
+the build that had it -- Graham walking to the exit for ever and no control -- and emptying a list of
+Aria's every frame is a change to Aria's own state with no measured use behind it yet. Whether the scene
+is about this list is **not established**; it is off because the risk is not worth carrying while the
+boxes do nothing that has been measured.
+
+The boxes are answered only in `clip_at`, never in `floor_solid_px` (2026-11-14, after the lead's play).
+That one says "is this pixel floor", and `sm_check_collision_at` builds its walls from it, so a box
+answered there is a wall on every side of itself, in mid-air -- a way to pin her in place that is not worth
+the risk while the boxes have no measured use. Fusion's own one-way platform handling is enough to stand
+her on one.
 
 **Measured**: her list no longer saturates (one entry where Aria's own hero has one), and the boxes it makes are
 the registering object's own box, moving with it. **Not measured**: a place where this changes where she stands.

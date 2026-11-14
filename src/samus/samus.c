@@ -397,6 +397,7 @@ static int float_at(int x, int y)
 
 static void plats_snapshot(void)
 {
+#ifdef SM_SAMUS_PLATS
     u32 i, k = 0, n = PLAT_COUNT;
     PLATS_N = 0;
 #ifndef SM_MUT_NO_PLATS
@@ -427,6 +428,12 @@ static void plats_snapshot(void)
         PLATS_FRAMES++;
 #endif
     PLAT_COUNT = 0;                                    /* the hero's own job, and he is not running */
+#else
+    /* Off by default since 2026-11-14 (m5-samus-castle.md 14): the lead met a softlock in the Clock Tower's
+     * Graham scene on the build that had it, and emptying a list of Aria's every frame is a change to Aria's own
+     * state with no measured use behind it yet. SM_SAMUS_PLATS turns it on for a measurement. */
+    PLATS_N = 0;
+#endif
 }
 
 /* Her own pixels in, Aria room pixels compared: is this point inside one of the boxes? */
@@ -434,6 +441,8 @@ static u32 on_plat(int x, int y)
 {
     u32 i;
     int rx = x - X_OFF;
+    if (!PLATS_N)
+        return 0;
     for (i = 0; i < PLATS_N; i++)
         if (rx >= PLATS[i * 4] && rx <= PLATS[i * 4 + 2] && y >= PLATS[i * 4 + 1] && y <= PLATS[i * 4 + 3])
             return 1;
@@ -442,8 +451,9 @@ static u32 on_plat(int x, int y)
 
 static int floor_solid_px(int x, int y)
 {
-    if (on_plat(x, y))
-        return 1;
+    /* The boxes are not answered here. This one says "is this pixel floor" and `sm_check_collision_at` builds its
+     * walls from it, so a box answered here is a wall on every side of itself, in mid-air -- a way to pin her in
+     * place. Fusion's own one-way platform handling in clip_at below is enough to stand her on one. */
 
     unsigned b = cell(x, y);
     if (!(b & ARIA_TOP))
@@ -1697,10 +1707,19 @@ static void gfx_part(int k, u32 ptr_off, u32 len_off, u32 fusion_tile)
 
 static void obj_slots(void)
 {
-    static const u8 hers[3] = {10, 11, 14};
+    /* 2026-11-14, after the lead played: handing Soma's four slots back broke Aria's own bookkeeping. Aria keeps a
+     * record of what is loaded where, and freeing the slots under that record let the next loads land on top of
+     * graphics the record still claimed: the lead met a garbled HUD, damage numbers, candles and enemies. The
+     * slots are left to Aria again (SM_MUT_FREE_SOMA_GFX brings the hand-back back for a measurement), and with
+     * them held a boss's run of eight does not fit, so Death does not spawn again until her windows move out of
+     * Aria's way (m5-samus-castle.md 11.1).
+     *
+     * Claimed here as before: only slot B, her body's. Claiming 10 and 14 as well took two more slots out of
+     * Aria's pool, which is how a boss goes missing, and the lead's report came with "many enemies" broken. */
+    static const u8 hers[1] = {11};
     u32 i, s;
 
-#ifndef SM_MUT_KEEP_SOMA_GFX
+#ifdef SM_MUT_FREE_SOMA_GFX
     if (!(CTL[0x4C] & 1) && (OBJ_USED(0) & OBJ_USED(1) & OBJ_USED(2) & OBJ_USED(3) & 1)) {
         for (i = 0; i < 4; i++)
             OBJ_USED(i) = (u8)(OBJ_USED(i) & ~1u);
@@ -1708,7 +1727,7 @@ static void obj_slots(void)
         CTL32(0x50)++;
     }
 #endif
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < sizeof hers; i++) {
         s = hers[i];
         if (OBJ_USED(s) == 0) {
             OBJ_USED(s) = 1;

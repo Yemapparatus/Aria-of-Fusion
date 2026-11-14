@@ -15,8 +15,9 @@ Judged, against what Aria does for its own hero in the same image:
   - the unit's own copy holds at least one box while the object is registering;
   - the box is the registering entity's own: its left and top are the entity's position plus its hitbox entry,
     within the few pixels the object moves between the copy and the reading.
-Mutation (SAMUS_PLATS_MUTATE=none, the build defines SM_MUT_NO_PLATS): the unit keeps no boxes and the last two
-judgments fail; the list is still emptied, so the first one holds.
+The unit's list work is **off** in the images the lead plays, and this check builds it in (SM_SAMUS_PLATS).
+Mutation (SAMUS_PLATS_MUTATE=none): the image is built as the lead's is, the list saturates at its cap of seven
+and the unit keeps no boxes, so every judgment below fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -107,8 +108,9 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_PLATS_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    if mut == "none":
-        opts["defines"] = {"SM_MUT_NO_PLATS": 1}
+    # The list work is off in the images the lead plays (m5-samus-castle.md 14); this check builds it in.
+    if mut != "none":
+        opts["defines"] = {"SM_SAMUS_PLATS": 1}
     img, _ = C.build_variant("plats-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
