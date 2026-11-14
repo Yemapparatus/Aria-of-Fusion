@@ -56,7 +56,16 @@ typedef int s32;
 #define gParticleEffects    0x030007F8u
 #define gProjectileData     0x03000960u
 #define gSamusData          0x03001244u
-#define gSamusEnvEffect1    0x03001300u   /* gSamusEnvironmentalEffects[1] (0x030012F0 + 0x10): +7 externalTimer */
+#define gSamusEnvEffect1    0x03001300u   /* gSamusEnvironmentalEffects[1] (0x030012F0 + 0x10) */
+#ifdef SM_MUT_CHARGE_AT_7                 /* check mutation (samus-diffusion): the padding byte again */
+#define F_MISSILE_CHARGE    (gSamusEnvEffect1 + 7)
+#else
+#define F_MISSILE_CHARGE    (gSamusEnvEffect1 + 3)   /* its externalTimer: the diffusion missile's charge
+                                          * counter (mf struct SamusEnvironmentalEffect: effect 0,
+                                          * animationDurationCounter 1, currentAnimationFrame 2,
+                                          * externalTimer 3). It was read at +7, which is the struct's
+                                          * padding and always 0 (m4-samus-weapons.md 6, 2026-11-13). */
+#endif
 #define gEquipment          0x03001310u
 #define gButtonAssignments  0x03001450u
 #define gSamusPalette       0x03004D28u
@@ -200,7 +209,7 @@ void sw_projectile_update(void)
      * only an effect or the blast is left, the particle step and the blast run alone. Measured in 00-03 among three
      * zombies: with the whole step run for every effect the castle fell to half speed for as long as any trail,
      * spark or explosion of hers was on the screen. W8(0x38): Fusion's projectile code runs this frame. */
-    u32 proj = F8(gSamusData + 0x09) | F8(gSamusData + 0x0C) | F8(gSamusEnvEffect1 + 7);
+    u32 proj = F8(gSamusData + 0x09) | F8(gSamusData + 0x0C) | F8(F_MISSILE_CHARGE);
     sp_start();                                        /* m5: cost laps 0-3 (speed.c) */
     for (k = 0; k < 16; k++) {
         volatile u8 *p = (volatile u8 *)(gProjectileData + k * 0x20);
@@ -288,7 +297,7 @@ void sw_dying(void)
     F8(gCurrentPowerBomb + 0x10) = 0;
     for (k = 0; k < 16; k++)
         F8(gParticleEffects + k * 12) = 0;
-    F8(gSamusEnvEffect1 + 7) = 0;
+    F8(F_MISSILE_CHARGE) = 0;
 }
 
 /* Did Fusion's own projectile code run this frame (so that its two draw calls follow in samus.c)? */
@@ -300,7 +309,7 @@ u32 sw_proj_ran(void)
 /* Anything of hers alive that the projectile step must keep running for (samus.c skips the step otherwise). */
 u32 sw_alive(void)
 {
-    u32 k, a = W8(0) | F8(gSamusEnvEffect1 + 7);
+    u32 k, a = W8(0) | F8(F_MISSILE_CHARGE);
     for (k = 0; k < 16 && !a; k++)
         a = F8(gParticleEffects + k * 12) & 1;
     return a;

@@ -447,3 +447,36 @@ longer).
 6. Not looked for: wide, wave, ice and plasma shots one by one, super and ice missiles, the Speed Booster and
    shinespark (the seed's beam is all of them at once: type 3 with three parts); bosses; any hold other than the
    wooden door's; her sounds by ear (`hero-sound-samus*` re-run: pass); the bare `mars` base.
+
+## 12. The diffusion missile's charge showed nothing (2026-11-13)
+
+The lead, after playing the demo: *"Diffusion missile charge does not function"*.
+
+**What Fusion does.** While missiles are armed (R) and she owns the Diffusion Missile, Fusion counts the charge up
+by one a frame in `gSamusEnvironmentalEffects[1].externalTimer`, and its projectile step creates the charging
+effect on the single frame that counter **equals 16** (`CHARGE_MISSILE_START_THRESHOLD`, mf `projectile.c`); at
+128 (`CHARGE_MISSILE_THRESHOLD`) the next missile fired is the charged diffusion one. **VERIFIED** (mf source and
+measured on the station in the same image).
+
+**What was wrong.** `externalTimer` is byte **+3** of that struct (`effect` 0, `animationDurationCounter` 1,
+`currentAnimationFrame` 2, `externalTimer` 3; mf `struct SamusEnvironmentalEffect`). The unit read **+7**, which
+is the struct's padding and is always zero. Nothing of the charge itself was lost, because Fusion's own code
+counts it and fires the charged missile; but the unit runs Fusion's projectile step only while something of hers
+is alive, asked for or charging (section 4: the step costs about 20 scanlines of 228), and "charging" was that
+zero byte. So on the one frame the counter reached 16 the step was not running, and the charging glow and its
+sound never appeared: a charge with nothing to show for it. The same byte was read by the "anything alive" test
+and cleared at her death.
+
+**The repair** (`src/samus/weapons.c`, `F_MISSILE_CHARGE`): the three readers use +3. **Measured** on the built
+image: in castle room 00-04 the counter rises 1, 2, 3 ... and `PE_CHARGING_MISSILE` (69) is live from the frame
+the counter reaches 16, as it is for the same Samus on the station; firing after a full charge makes Fusion's
+charged diffusion missile (projectile type 14) in both places.
+
+**Checked**: `samus-diffusion-mars-demo`, one session, the same script of keys on the station (where Fusion itself
+is the engine, and is the yardstick) and in the castle: the counter's first forty frames, the frame the charging
+effect first appears, the counter at the end of the hold and the type fired must match between the two places.
+Breakage `SAMUS_DIFFUSION_MUTATE=padding` (`SM_MUT_CHARGE_AT_7`) reads the padding byte again and fails with the
+lead's symptom: the castle shows no charging effect while the station does.
+
+Still true of the charged diffusion missile: its explosion is drawn as the plain diffusion explosion, because
+Fusion's own handler for the charged one calls a music routine whose state is not swapped in (section 4).
