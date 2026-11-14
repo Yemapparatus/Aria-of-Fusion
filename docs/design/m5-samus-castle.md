@@ -474,11 +474,40 @@ It is not hers and not the speed booster:
 - her own OBJ windows are untouched while it happens (slots 10, 11, 14 held, her projectile tiles unchanged over
   240 frames of speedboosting), so section 11's slot work is not what it is about.
 
-At that moment Aria has window 0 on and `WIN0H = WIN0V = BLDY = 0x30B8`, with `BLDCNT = 0x3FFE` (darken, every
-target) and `DISPCNT = 0x3F00`. `BLDY` keeps only five bits, so that value is a full darken -- which would be
-black, not flesh. **Measured**; what draws the block is **not** established. Worth its own session: the first
-thing to settle is whether vanilla Aria does the same (a plain Aria run at a room change), and the first
-suspicion if it does not is a pointer the relocation misses.
+**What the block is** (2026-11-14, measured): tiles of **BG2**, whose map entries there name palette row 6 and
+tiles `0x100`/`0x111` of its character block -- and those tiles are solid colour index 15, so the block is a
+plain rectangle of one colour. Its colours match BG palette row 6 (the pinks) and row 0 (the greys), read from
+palette RAM in the same frame.
+
+**What is going on around it**: at the room change Aria turns window 0 on (`DISPCNT` `0x1F00` -> `0x3F00`), sets
+`BLDCNT` to `0x3FFE` -- darken, with every layer **except BG0** as the first target -- and starts a DMA on HBlank
+(`DMA0CNT` `0xA2600000`), which is how a window's edges are animated per scanline. About 150 frames later the
+window goes off again and `BLDCNT` returns to `0x0E40`: this is the room-name banner, and it ends. So the block
+shows for two and a half seconds at every room change, not for ever.
+
+Note for whoever picks this up: `WIN0H`, `WIN0V` and `BLDY` are **write-only**, and reading them through the
+debugger returns the same junk for all three (`0x30B8` here). An earlier note in this section read those back and
+drew conclusions from them; that was wrong, and the only register values worth reading are `DISPCNT`, `BLDCNT`,
+`WININ`/`WINOUT` and the DMA control words.
+
+**Vanilla, measured** (2026-11-15, the lead's own Aria ROM in the runner, started by mashing START and A and
+then warped with the same room request the checks use): at a room change out of 06-10, `DISPCNT` stays `0x1F01`
+-- **no window at all** -- and `BLDCNT` goes `0x00FF` then `0x1F40`, and the screen is clean. Our image, at a
+room change out of 00-00, turns window 0 on (`0x3F00`), sets `BLDCNT` to `0x3FFE` and starts the HBlank DMA.
+**The two are not the same transition**, so this is not yet proof; the next step is to drive vanilla out of
+00-00 (the warp used here lands while the opening scene still holds its hero, and he does not walk).
+
+**One real difference did come out of it.** In play, our image has `WININ` and `WINOUT` at **0** where vanilla
+has `0x3D3F` and `0x3B1F`, and Aria's own shadow of them (`0x03002CA0` and `0x03002CA2`, beside the blend shadow
+at `0x03002CA8`) is zero in ours and holds those values in vanilla. Aria's start-up writes them and our arrival
+goes straight to game mode 4, which skips it. When an effect turns window 0 on, the low halves (window 0 and
+"outside") are written and match vanilla's; the high halves -- **window 1** and the **OBJ window** -- stay zero
+in ours. An effect that darkens its plate through window 1 would therefore not darken it here, which is exactly
+what a plate showing raw looks like.
+
+That is worth repairing on its own terms -- our arrival should leave Aria's display shadow as its own start-up
+does -- but it is **not** done here: writing values into Aria's display state without knowing what sets them in
+vanilla is the kind of guess that cost the lead a build on 2026-11-14 (section 11.1).
 
 ## 13. Aria's four floor effects, and the gear floors that carry (2026-11-14)
 
