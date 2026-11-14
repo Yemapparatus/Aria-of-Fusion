@@ -397,43 +397,43 @@ static int float_at(int x, int y)
 
 static void plats_snapshot(void)
 {
-#ifdef SM_SAMUS_PLATS
-    u32 i, k = 0, n = PLAT_COUNT;
-    PLATS_N = 0;
+#ifdef SM_MUT_PLATS_FIXED
+    /* Check mutation: leave the list as it is, so a check can put a box of its own in it and judge the bridge's
+     * answers on their own, without walking a hero to one of Aria's own objects. */
+    return;
+#endif
+    {
+        u32 i, k = 0, n = PLAT_COUNT;
+        PLATS_N = 0;
 #ifndef SM_MUT_NO_PLATS
-    if (n > 7)
-        n = 7;
-    for (i = 0; i < n && k < PLAT_MAX; i++) {
-        u32 e = PLAT_LIST[i], j, seen = 0;
-        s32 ex, ey;
-        volatile const signed char *box;
-        if (!e)
-            continue;
-        ex = *(volatile s32 *)(e + 0x40) >> 16;
-        ey = *(volatile s32 *)(e + 0x44) >> 16;
-        box = (volatile const signed char *)(PLAT_HITBOX + 8u * F8(e + 0x73) + 4u);
-        for (j = 0; j < k; j++)                        /* the list repeats while nobody empties it */
-            if (PLATS[j * 4] == (s16)(ex + box[0]) && PLATS[j * 4 + 1] == (s16)(ey + box[1]))
-                seen = 1;
-        if (seen)
-            continue;
-        PLATS[k * 4] = (s16)(ex + box[0]);
-        PLATS[k * 4 + 1] = (s16)(ey + box[1]);
-        PLATS[k * 4 + 2] = (s16)(ex + box[2]);
-        PLATS[k * 4 + 3] = (s16)(ey + box[3]);
-        k++;
+        if (n > 7)
+            n = 7;
+        for (i = 0; i < n && k < PLAT_MAX; i++) {
+            u32 e = PLAT_LIST[i], j, seen = 0;
+            s32 ex, ey;
+            volatile const signed char *box;
+            if (!e)
+                continue;
+            ex = *(volatile s32 *)(e + 0x40) >> 16;
+            ey = *(volatile s32 *)(e + 0x44) >> 16;
+            box = (volatile const signed char *)(PLAT_HITBOX + 8u * F8(e + 0x73) + 4u);
+            for (j = 0; j < k; j++)                    /* the list repeats while nobody empties it */
+                if (PLATS[j * 4] == (s16)(ex + box[0]) && PLATS[j * 4 + 1] == (s16)(ey + box[1]))
+                    seen = 1;
+            if (seen)
+                continue;
+            PLATS[k * 4] = (s16)(ex + box[0]);
+            PLATS[k * 4 + 1] = (s16)(ey + box[1]);
+            PLATS[k * 4 + 2] = (s16)(ex + box[2]);
+            PLATS[k * 4 + 3] = (s16)(ey + box[3]);
+            k++;
+        }
+        PLATS_N = (u8)k;
+        if (k)
+            PLATS_FRAMES++;
+#endif
+        PLAT_COUNT = 0;                                /* emptying it is the hero's own job, and he is not here */
     }
-    PLATS_N = (u8)k;
-    if (k)
-        PLATS_FRAMES++;
-#endif
-    PLAT_COUNT = 0;                                    /* the hero's own job, and he is not running */
-#else
-    /* Off by default since 2026-11-14 (m5-samus-castle.md 14): the lead met a softlock in the Clock Tower's
-     * Graham scene on the build that had it, and emptying a list of Aria's every frame is a change to Aria's own
-     * state with no measured use behind it yet. SM_SAMUS_PLATS turns it on for a measurement. */
-    PLATS_N = 0;
-#endif
 }
 
 /* Her own pixels in, Aria room pixels compared: is this point inside one of the boxes? */
@@ -441,6 +441,10 @@ static u32 on_plat(int x, int y)
 {
     u32 i;
     int rx = x - X_OFF;
+#ifdef SM_MUT_NO_PLATS                                 /* check breakage: the bridge knows nothing of them */
+    (void)rx;
+    return 0;
+#endif
     if (!PLATS_N)
         return 0;
     for (i = 0; i < PLATS_N; i++)
@@ -451,11 +455,10 @@ static u32 on_plat(int x, int y)
 
 static int floor_solid_px(int x, int y)
 {
-    /* The boxes are not answered here. This one says "is this pixel floor" and `sm_check_collision_at` builds its
-     * walls from it, so a box answered here is a wall on every side of itself, in mid-air -- a way to pin her in
-     * place. Fusion's own one-way platform handling in clip_at below is enough to stand her on one. */
-
-    unsigned b = cell(x, y);
+    unsigned b;
+    if (on_plat(x, y))                                 /* a standable object's top surface is floor */
+        return 1;
+    b = cell(x, y);
     if (!(b & ARIA_TOP))
         return float_at(x, y);
     if (b == ARIA_FULL16 || !is_slope(b) || (b & ARIA_BOTTOM))

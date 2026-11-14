@@ -15,9 +15,11 @@ Judged, against what Aria does for its own hero in the same image:
   - the unit's own copy holds at least one box while the object is registering;
   - the box is the registering entity's own: its left and top are the entity's position plus its hitbox entry,
     within the few pixels the object moves between the copy and the reading.
-The unit's list work is **off** in the images the lead plays, and this check builds it in (SM_SAMUS_PLATS).
-Mutation (SAMUS_PLATS_MUTATE=none): the image is built as the lead's is, the list saturates at its cap of seven
-and the unit keeps no boxes, so every judgment below fails.
+A third session (B) judges what the bridge does with a box, on a second image whose snapshot leaves the list
+alone (SM_MUT_PLATS_FIXED): the check writes a box of its own into the list in 00-00 and drops her over it, and
+she must come to rest above the room's own floor (y 697.75) rather than through it.
+Mutation (SAMUS_PLATS_MUTATE=none, the build defines SM_MUT_NO_PLATS): the unit keeps no boxes and does not
+empty Aria's list, which then saturates at its cap of seven, so every judgment below fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -38,6 +40,11 @@ PLAT_HITBOX = 0x03001A58
 PLATS, PLATS_N = 0x0203F640, 0x0203F660      # samus.c
 ROOM, ENTRY = 251, (120, 100)
 WATCH = 40
+# Session B: a box of the check's own, written into the unit's list on an image whose snapshot leaves it alone
+# (SM_MUT_PLATS_FIXED), so that what the bridge does with a box is judged without walking her to one of Aria's.
+B_ROOM, B_AT, B_BOX = 0, (310, 630), (280, 660, 340, 700)   # 00-00: the floor there is y 697.75
+SD = 0x02035800 + 0x1244                     # her gSamusData in the swap buffer: +0x16 x, +0x18 y
+ARIA_HP = 0x0201327A
 
 
 def s16(v):
@@ -101,6 +108,55 @@ def session(img, out, tag, samus, P):
     return res
 
 
+def held_over_a_box(img, out, P):
+    """Drop her over a box written into the unit's list: does it hold her above the room's floor?"""
+    from .crossing_progress import aria_room_request
+    t = T.Tracer(img, os.path.join(out, "tmp-B"), timeout=60)
+    p = AP.Play(t, P)
+    res = {"box": B_BOX}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "B: New as SAMUS")
+        W.ride_in(p, P, "B: New")
+        W.step_off_and_board(p, 0, P, "B: board")
+        W.elevator_to_castle(p, P, "B: elevator -> 00-04")
+        aria_room_request(t, 0, B_ROOM, 168, 655)
+        p.run(30)
+        for _ in range(200):
+            p.run(2)
+            if t.read(C.A_MENU, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
+                break
+        t.run(30)
+        t.write(ARIA_HP, 16, 900)
+        t.write(0x02035800 + 0x1312, 16, 999)
+        t.write(0x02035800 + 0x1310, 16, 900)
+
+        def put_box():
+            for j, v in enumerate(B_BOX):
+                t.write(PLATS + j * 2, 16, v & 0xFFFF)
+            t.write(PLATS_N, 8, 1)
+
+        for _ in range(8):
+            t.write(SD + 0x16, 16, (B_AT[0] + 64) * 4)
+            t.write(SD + 0x18, 16, B_AT[1] * 4)
+            put_box()
+            t.run(1)
+        ys = []
+        for _ in range(60):
+            put_box()
+            t.run(1)
+            t.write(ARIA_HP, 16, 900)
+            ys.append(t.read(SD + 0x18, 16) / 4.0)
+        res["her y"] = ys[::6]
+        res["settled at"] = ys[-1]
+        t.shot(os.path.join(out, "B.png"))
+    finally:
+        t.close()
+    return res
+
+
 def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -108,9 +164,8 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_PLATS_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    # The list work is off in the images the lead plays (m5-samus-castle.md 14); this check builds it in.
-    if mut != "none":
-        opts["defines"] = {"SM_SAMUS_PLATS": 1}
+    if mut == "none":
+        opts["defines"] = {"SM_MUT_NO_PLATS": 1}
     img, _ = C.build_variant("plats-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -119,9 +174,15 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
         if not cond:
             P.append(msg % a if a else msg)
 
+    fixed = dict(opts)
+    fixed["defines"] = dict(fixed.get("defines") or {})
+    fixed["defines"]["SM_MUT_PLATS_FIXED"] = 1
+    img_b, _ = C.build_variant("plats-box" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                               front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **fixed)
     n = session(img, out, "N", False, P)
     s = session(img, out, "S", True, P)
-    res.update({"N": n, "S": s})
+    b = held_over_a_box(img_b, out, P)
+    res.update({"N": n, "S": s, "B": b})
     want(n.get("entered") and s.get("entered"),
          "a hero did not reach room %d (N %r, S %r)", ROOM, n.get("entered"), s.get("entered"))
     want(s.get("aria's count, highest") is not None
@@ -136,6 +197,9 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
          and abs(box[0] - ent[0]) <= 8 and abs(box[1] - ent[1]) <= 8,
          "S: the unit's first box starts at %r and the registering entity's own box at %r (the object moves a few "
          "pixels a frame, so they are judged within 8)", box[:2], ent)
+    want(b.get("settled at") is not None and b["settled at"] < 690,
+         "B: a box of the check's own at %r did not hold her: she settled at y %r, and the room's floor there is "
+         "697.75", B_BOX, b.get("settled at"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

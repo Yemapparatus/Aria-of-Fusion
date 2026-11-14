@@ -539,12 +539,21 @@ the repeats, and then empties Aria's list as its hero does. The bridge answers w
 one is floor, and Fusion is told the one-way platform it would be in Fusion (`PASS_THROUGH_BOTTOM`, so she lands
 on top and can jump up through it).
 
-**All of it is off in the images the lead plays** (2026-11-14): `SM_SAMUS_PLATS` turns it on, and the
-`samus-plats-mars-demo` check builds it in. The lead met a softlock in the Clock Tower's Graham scene on
-the build that had it -- Graham walking to the exit for ever and no control -- and emptying a list of
-Aria's every frame is a change to Aria's own state with no measured use behind it yet. Whether the scene
-is about this list is **not established**; it is off because the risk is not worth carrying while the
-boxes do nothing that has been measured.
+It was switched off for a day after the lead's play of 2026-11-14 and is **on again** the same evening, with
+two changes, because the lead's next play named what it is for: *"Samus phased through the vertical gear and the
+breakable floor"*. Both of those are special object `0x32`, which is one of the nineteen that register.
+
+- A box is answered as its **top surface only**, the first `PLAT_LIP` (8) pixels of it, never as the block it
+  encloses. The bridge's answers become Fusion's walls as well as its floors, so a whole box answered in
+  `floor_solid_px` is a wall on every side of itself, in mid-air: that is how the first try could pin her beside
+  one. A lip behaves as a floor does -- scanning down for the first solid pixel finds the top, and a probe at her
+  waist beside the box finds nothing.
+- `SM_MUT_NO_PLATS` now also makes the bridge forget the boxes, so a check can break the answer and not just the
+  list.
+
+**Measured**: with a box of a check's own in the list (`SM_MUT_PLATS_FIXED` leaves the list alone so a check can
+write one), she is held at y 671.75 over 00-00's floor at 697.75, and falls to the floor with the breakage. The
+holding place is Fusion's own block boundary below the box's top, not the top itself.
 
 The boxes are answered only in `clip_at`, never in `floor_solid_px` (2026-11-14, after the lead's play).
 That one says "is this pixel floor", and `sm_check_collision_at` builds its walls from it, so a box
