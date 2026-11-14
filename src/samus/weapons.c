@@ -46,7 +46,10 @@ typedef int s32;
 #define CAM_X          (*(volatile u16 *)0x0200A09Au)
 #define CAM_Y          (*(volatile u16 *)0x0200A09Eu)
 #define X_OFF          64
-#define SHOT_S         17                /* the unit's provisional scale (samus.c) */
+#define SHOT_S         3                 /* her weapon scale (the lead, 2026-11-13; m5-samus-castle.md 7): a hit
+                                          * hands Aria the projectile's own Fusion damage times this. Chosen by
+                                          * damage per second against Soma's, not per hit, because she lands about
+                                          * six hits a second to his two. */
 
 /* Fusion RAM (vanilla addresses; inside her swap they are live, outside it they are in her buffer) */
 #define gCurrentPowerBomb   0x03000110u

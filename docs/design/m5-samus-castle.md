@@ -90,7 +90,8 @@ which is what the lead saw.
 takes the enemy's defence off it**, as it does for Soma. `W16(0x3C)` holds the attack of the last hit and `W8(0x3E)`
 the defence it met.
 
-**Measured** (`samus-damage-mars-demo`, 00-03): her beam hands over an attack of 51; against the zombie's own defence
+**Measured** (`samus-damage-mars-demo`, 00-03; at that day's scale of 17, which section 7 lowered to 3, so the
+same hit now hands over 9 and takes 8): her beam hands over an attack of 51; against the zombie's own defence
 of 1 the hit takes 50 HP and Aria draws 50; with that enemy's defence raised to 100 the same weapon takes 1 and Aria
 draws 1. Both are exactly Aria's own step for that attack and defence.
 
@@ -98,6 +99,56 @@ draws 1. Both are exactly Aria's own step for that attack and defence.
 check from the attack and defence the unit recorded. Mutations: `one` (the pre-2026-11-12 hit) fails 5 judgments;
 `nodef` (the attack computed backwards again) fails the defence judgment, taking 51 both times.
 
-**Reading, for the lead to confirm:** "stat scaling" is read as her weapon's own scale, since Samus has no STR of her
-own: a hit's attack is `shot_damage[weapon] * 17` and nothing of hers raises it as a level raises Soma's. If her
-upgrades should raise it (more beams, more missiles), that is a further piece.
+**Reading, confirmed by the lead the same day:** "stat scaling" is her weapon's own scale, since Samus has no STR of
+her own: a hit's attack is `shot_damage[weapon] * SHOT_S` and nothing of hers raises it as a level raises Soma's.
+The lead then settled both halves of that -- the figure (section 7) and the growth: her power comes from her own
+pickups, never from Aria's experience.
+
+## 7. The weapon scale, chosen by damage per second (2026-11-13)
+
+The lead's fifth report: "A single shot from the basic beam seems far too powerful compared to the starting Soma
+knife at level 1." The scale was 17, a figure `port-samus-hud-items.md` 3.4 proposed from median enemy HP and
+already called unsafe. It is now **3**, and the whole of the lead's complaint is in how it was chosen.
+
+**What was measured first** (VERIFIED, one tracer session each on the `mars-demo` image, room 00-03, the same
+zombies, `build/samus-damage-rate/rate.json`; the script is in the session's scratch, its figures below):
+
+| | per hit | hits a second | damage a second |
+|---|---|---|---|
+| Samus, beam, scale 17 | 50 | 6.25 | **312** |
+| Samus, beam, scale 3 | 8 | 6.50 | **52** |
+| Soma, level 1, his own swing | 17 | 0.50 | 8.5 |
+
+Soma's half-second of damage is low because he has to close to melee while she shoots across the room; crediting
+him a connecting swing every 30 frames (`port-soma-combat.md` 2.2 measured 30-46 frames a swing) he would do about
+34 a second. So at 17 she was **nine times his best** and thirty-seven times what he managed; at 3 she is about one
+and a half times his best, which is where a ranged attacker belongs. **A per-hit comparison was the wrong
+instrument**: her beam's cooldown is 6 frames (Fusion's own weapon table) against his 30, and that ratio, not the
+number over an enemy's head, is what the lead felt.
+
+**Why 3 and not a curve.** Soma's attack grows about tenfold over the castle (ATT 15 at level 1 with the Knife --
+STR 10 + its own 5, read off his page -- against roughly 150 with a late sword and STR in the fifties, from Aria's
+weapon table at 0x08505D3C and its STR gain table at 0x080E1DCC). Samus has no level, and the lead decided she
+should not have one: "I think if Samus's damage numbers are doing 1dmg sometimes with the weakest beam, that's ok.
+As she's in a position to fight effectively via range, and she should have other options, missiles, bombs, screw
+attack, etc, or dodging." So her growth is her own pickups and nothing else, and scale 3 puts the ends of the two
+curves in the same place:
+
+| | her damage a second (6.25 hits) | Soma's (2 swings) |
+|---|---|---|
+| start: normal beam against his Knife | 31 | 28 |
+| middle: wide beam against a 70-ATT sword | 162 | 138 |
+| late: ice beam against a 150-ATT sword | 331 | 298 |
+
+Those use Fusion's own per-shot figures (normal 2, charge 4, wide 9, plasma and wave 9, ice 18; charged 10, 20, 45),
+which are the per-projectile damages of `mf include/constants/projectile.h` times the projectiles a shot fires --
+one, two with the Charge Beam, three with the Wide Beam and above (the lead, 2026-11-13). **The unit does not sum
+them**: each projectile is its own hit, as the lead asked, so what an enemy takes depends on how many of the three
+reach it, and against Aria's defence the bare beam does 1 to anything with DEF 20 or more. That is the accepted
+shape: the beam is a chip weapon and her missiles (10 to 45 per projectile, so 29 to 134 a hit) are the answer to
+anything armoured.
+
+Not done: her damage still comes from the unit's own copy of Fusion's per-projectile table (`weapons.c
+shot_damage`), so on a MARS base it does not follow MARS's own stacking rules (`2 + wave + ice + wide` for a beam,
+`10 + 20 + 10 + 5` for a missile: `ref/mars-fusion-asm/src/nonlinear/beam-stacking.s` and `missile-stacking.s`,
+read). Reading her damage from whichever engine is in play is a further piece.

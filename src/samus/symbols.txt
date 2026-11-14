@@ -111,3 +111,8 @@ sm_aria_wall_hit_update_lit    0x08050150  data   aria     # its pool word: the 
 # graphics blobs (0x082C6CD4, 482 B; 0x0828998C, 2 B) and its OAM frame (0x082CAC42, 38 B), which the unit follows
 # at run time. All four ranges hash the same on vanilla, mars and mars-demo (tools/patchspec.py guard, 2026-11-13).
 sm_samus_front_anim            0x082CB6B8  data   fusion   # mf sSamusAnim_OnSavePad_Right: {top, bottom, oam, timer} x 5
+
+# Her own defence (life.c sm_life_defence, docs/design/m4-samus-life.md 5.1): the second site in Aria's DamagePlayer,
+# where the player's currentDEF has just been read.
+sm_aria_def_lit                0x08021794  data   aria     # DamagePlayer's pool word loaded by the displaced `ldr r0` at 0x08021716
+sm_aria_def_resume             0x08021718  thumb  aria     # DamagePlayer after the four displaced instructions at 0x08021710

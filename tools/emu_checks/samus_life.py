@@ -36,6 +36,11 @@ samus-life (and -mars, -mars-demo)
        entries shown are hers, her tiles in VRAM are the graphics those pointers name, the OBJ palette rows hers;
        the screen goes dark, then white, then black (pixel counts); then the kernel's restore: Samus at the statue
        with the saved (full) figures and the gold.
+  S3 (blank chip), New, SAMUS, into the same corridor: her own defence and her suits (2026-11-13). One hit in each
+     of the three suit states (her suit byte poked: none, Varia, Gravity), the defence the unit used recorded. The
+     first hit, in no suit, where her defence equals Soma's own at level 1, gives Aria's 2 * ATK for those zombies;
+     each suited hit is then judged against ARIA'S OWN formula for the defence the unit used (the session checks
+     the player's resist mask is 0, so the plain path runs), never against a record of ours.
   S2 (blank chip), New, SAMUS, into 00-00 among the zombies:
     C  a real hit at energy 500 of 599: Aria's damage for it equals what the same zombie takes off Soma (R1); she
        loses half of it (at least 1), the HP word and her energy agree, she lives.
@@ -51,6 +56,7 @@ Deliberate breakage, AOF_LIFE_MUTATE=<name> (results in the document, section 9)
   no-menu     the pause screen is not dressed                         -> B fails
   no-hud      the HUD's draw is not replaced                          -> A fails (no missile or power-bomb digits)
   no-portrait her portrait is not drawn on the page                   -> B fails (the picture, its palette row)
+  no-defence  sm_life_defence gives Aria's own figure (no suits)       -> S3 fails (the defence of each hit)
 """
 import hashlib
 import os
@@ -76,10 +82,14 @@ F_SAMUS, F_GFX, F_ANIM, F_PAL, F_MODE, F_EQ = 0x03001244, 0x0300129C, 0x030012D8
 F_SUIT = F_EQ + 0x0C                     # mf gEquipment.suitMiscStatus: bit 4 Varia, bit 5 Gravity
 SUIT_PAL = {0x00: 0x0828DD7C, 0x10: 0x0828DD9C, 0x20: 0x0828DDBC}   # mf sSamusPal_Default_Row0_*
 POSE_DYING = 62
-MUTATIONS = ("no-scale", "old-death", "host-m3", "host-off", "no-statue", "no-menu", "no-hud", "no-portrait")
+MUTATIONS = ("no-scale", "old-death", "host-m3", "host-off", "no-statue", "no-menu", "no-hud", "no-portrait",
+             "no-defence")
 TEST_BITS = {"old-death": 1, "no-menu": 2, "host-m3": 4}
 RET = {"no-scale": "sm_life_scale_hit", "host-off": "sm_life_host", "no-statue": "sm_life_statue",
-       "no-hud": "sm_life_hud", "no-portrait": "sm_life_portrait"}
+       "no-hud": "sm_life_hud", "no-portrait": "sm_life_portrait", "no-defence": "sm_life_defence"}
+ARIA_DEF = 0x020131F0                    # cvaos gEwramData currentDEF: the defence Aria's hit on the player uses
+ARIA_RESIST = 0x020131FA                 # its resist mask; while it is 0 the plain path runs (>> 1, not >> 2)
+HER_DEF = {0x00: 11, 0x10: 31, 0x20: 51}  # life.c DEF_BASE, + DEF_VARIA, + DEF_GRAVITY
 
 
 def mutation():
@@ -313,12 +323,14 @@ def her_x(t):
     return (t.read(SB + (F_SAMUS - 0x03000000) + 0x16, 16) >> 2) - 64
 
 
-def zombie_hit(t, maxf=1500):
+def zombie_hit(t, maxf=1500, walk=True):
     """From the 00-00 arrival: RIGHT for 300 frames (through the door into the zombies' corridor and a little way
-    in), then stand until Aria takes something off the HP word. Returns (what was taken, frames waited) or (0, n)."""
-    t.keys("RIGHT")
-    t.run(300)
-    t.keys("none")
+    in), then stand until Aria takes something off the HP word. walk=False waits where she already stands, for a
+    second hit. Returns (what was taken, frames waited) or (0, n)."""
+    if walk:
+        t.keys("RIGHT")
+        t.run(300)
+        t.keys("none")
     h0 = t.read(HP, 16)
     for i in range(maxf // 2):
         t.run(2)
@@ -795,9 +807,63 @@ def samus_life(base=None):
              "D: no restore after her death: %r", f["D"]["after"])
         return f
 
+    def s3(t, ctx):
+        """S3, the suits as her defence (2026-11-13): the same zombies' corridor, one hit in each of the three suit
+        states. Aria's own hit on the player is 2 * ATK - DEF (cvaos sub_08021654, the plain path while the player's
+        resist mask is 0, which the session checks), so the first hit -- in no suit, where her defence equals Soma's
+        own at level 1 -- gives 2 * ATK, and what each suit must then leave follows from Aria's own formula, not
+        from any record of ours. Her suit byte is Fusion's own gEquipment.suitMiscStatus."""
+        f = {}
+        choose(t, 0)
+        wait_her(t, upd)
+        test_switch(t)
+        AS.walk_out(t, LOOP_TARGET)
+        fr = wait_her(t, upd)
+        test_switch(t)
+        want(fr is not None, "S3: she did not arrive in 00-00")
+        t.write(EQ + 2, 16, 599)
+        suit = SB + (F_SUIT - 0x03000000)
+        f["soma_def"] = t.read(ARIA_DEF, 16)
+        f["resist"] = t.read(ARIA_RESIST, 16)
+        f["hits"] = {}
+        want(f["resist"] == 0, "S3: the player's resist mask is 0x%04X, so Aria's halved path may be running and "
+             "these figures cannot be read straight off", f["resist"])
+        for k, bits in enumerate((0x00, 0x10, 0x20)):
+            t.write(suit, 8, (t.read(suit, 8) & ~0x30) | bits)
+            t.write(EQ, 16, 500)
+            t.run(4)
+            took, waited = zombie_hit(t, walk=(k == 0))
+            t.run(2)
+            f["hits"]["0x%02X" % bits] = h = {
+                "aria_damage": t.read(LIFE + 0x24, 16), "defence": t.read(LIFE + 0x27, 8),
+                "suit_byte": "0x%02X" % t.read(suit, 8),
+                "loss": 500 - t.read(EQ, 16), "hp_word": t.read(HP, 16), "word_drop": took, "waited": waited}
+            want(h["defence"] == HER_DEF[bits],
+                 "S3: in the suit 0x%02X her hit was taken through defence %r (%d wanted)",
+                 bits, h["defence"], HER_DEF[bits])
+            want(h["loss"] > 0, "S3: no zombie hit her in the suit 0x%02X: %r", bits, h)
+        t.shot(os.path.join(out, "S3-suits.png"))
+        bare = f["hits"].get("0x00") or {}
+        if bare.get("aria_damage"):
+            twice_atk = bare["aria_damage"] + HER_DEF[0]        # Aria's own 2 * ATK for these zombies
+            f["twice_atk"] = twice_atk
+            for bits in (0x10, 0x20):
+                h = f["hits"].get("0x%02X" % bits) or {}
+                d = max(1, twice_atk - HER_DEF[bits])
+                want(h.get("aria_damage") == d and h.get("loss") == max(1, d // 2),
+                     "S3: in the suit 0x%02X the hit was %r for a loss of %r; Aria's own formula for her defence "
+                     "%d against these zombies (2 * ATK = %d) gives %d, half of it %d",
+                     bits, h.get("aria_damage"), h.get("loss"), HER_DEF[bits], twice_atk, d, max(1, d // 2))
+            # these zombies hit for 2 * ATK = 18, so both suits reach Aria's own floor of 1: the order can only be
+            # judged as "no suit takes less than a worse one", and the figures above are what proves each suit
+            want(f["hits"]["0x10"]["loss"] <= bare["loss"] and f["hits"]["0x20"]["loss"] <= f["hits"]["0x10"]["loss"]
+                 and f["hits"]["0x20"]["loss"] < bare["loss"],
+                 "S3: the suits did not each take at least as much off the hit: %r", f["hits"])
+        return f
+
     run = Run(out, S, owners, P)
     blank = bytes([0xFF]) * S.chip_size
-    for name, body in (("1", s1), ("2", s2)):
+    for name, body in (("1", s1), ("2", s2), ("3", s3)):
         try:
             res["s" + name], _chip = run(tag + "-" + name, run_img, info, blank, body)
         except Exception as e:  # noqa: BLE001

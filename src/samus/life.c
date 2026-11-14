@@ -26,6 +26,15 @@ typedef void (*entity_fn)(u8 *e);
 
 #define HIT_K_NUM      1u                /* as samus.c (decision H4): her loss = Aria's damage * 1/2, at least 1 */
 #define HIT_K_DEN      2u
+/* Her own defence (the lead, 2026-11-13: "each suit should probably come with a boost to Samus's defense stat").
+ * Aria's own hit on the player is (ATK * 4 - DEF * 2) >> 1 through the player's currentDEF (cvaos 0x020131F0), so
+ * her suits are a figure in that word and nothing else: no damage table of our own. DEF_BASE is Soma's own defence
+ * at level 1 (11, read off his page), so she starts level with him; the two suits land on Fusion's own 60 / 30
+ * reduction for a median hit (m4-samus-life.md 5.1). */
+#define DEF_BASE       11u
+#define DEF_VARIA      20u               /* gEquipment.suitMiscStatus bit 4 */
+#define DEF_GRAVITY    40u               /* bit 5, and it stands for both: Fusion's Gravity carries Varia's own
+                                          * protection, and a seed may hand her Gravity first */
 
 /* The unit's RAM, as samus.c names it. */
 #define VIS            0x0203F400u
@@ -71,6 +80,7 @@ typedef void (*entity_fn)(u8 *e);
 #define L_SCALED       0x20              /* u32 hits scaled by the DamagePlayer hook */
 #define L_LAST_D       0x24              /* u16 Aria's damage of the last hit, before the scale */
 #define L_KIT_CUR      0x26              /* u8 which of the twelve kit codes the page's own cursor is on */
+#define L_LAST_DEF     0x27              /* u8 the defence the last hit on her was taken through */
 #define L_HAIR         0x40              /* 0x50: Aria's OBJ tiles kept aside around Fusion's dying-hair copies */
 #define DEATH_ARIA_STAGE 1               /* 0 = through Aria's own fade as well (about 4 s more of black) */
 #define DEATH_LIMIT    480               /* frames: her death ends here even if Fusion's own end never comes */
@@ -125,6 +135,22 @@ u32 sm_life_scale_hit(u32 d)
     VIS16(0x14) = (u16)loss;
     LIFE32(L_SCALED)++;
     return loss;
+}
+
+/* From the DamagePlayer hook (life.s): the defence this hit is taken through. Soma: Aria's own currentDEF, so
+ * nothing changes for him. Samus: her own, which is a base and her suits, so that Aria's own formula gives her
+ * Fusion's suit reduction without a damage table of ours. Anything the castle ever lets her wear can be added here.
+ * Returning the argument unchanged is the samus-life "no-defence" breakage (life.s calls it, the mutation makes it
+ * bx lr), which is exactly "her suits do nothing". */
+s32 sm_life_defence(s32 aria_def)
+{
+    u32 suit;
+    if (!her_plays())
+        return aria_def;
+    suit = HER8(F_EQUIPMENT + 0x0C, 0);
+    aria_def = (s32)(DEF_BASE + ((suit & 0x20u) ? DEF_GRAVITY : (suit & 0x10u) ? DEF_VARIA : 0u));
+    LIFE8(L_LAST_DEF) = (u8)aria_def;
+    return aria_def;
 }
 
 /* What Aria's code did to the four words since they were last written. Returns 1 when energy was taken (a hit).

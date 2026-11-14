@@ -190,6 +190,19 @@
       "why": "m4 (docs/design/m4-samus-life.md). Inside Aria's DamagePlayer (cvaos sub_08021654, vanilla 0x08021654), where the damage of a hit on the player (r4) has been computed and is about to be clamped to at least 1 and subtracted from the HP word. The hook (life.s sm_aria_damage_hook) re-does the four displaced instructions (cmp, bgt, movs, and the pool load, whose word it reads from the ROM at run time) and in between passes the damage through sm_life_scale_hit (life.c): unchanged while Soma is the player; halved, at least 1, while Samus is (decision H4), because the HP word then holds her energy one for one. Aria's own subtraction, its HP <= 0 test and its damage number then use her real loss, so a hit takes only its scaled damage and kills only when that reaches her energy. r3 carries the jump (the displaced load writes it); r0, r1, r12 and lr are free there; r2 is kept."
     },
     {
+      "name": "samus-life-aria-defence",
+      "engine": "aria",
+      "at": "0x08021710",
+      "kind": "longjump",
+      "reg": "r4",
+      "to": "sm_aria_defence_hook",
+      "guard": {
+        "len": 8,
+        "sha1": "e8ef29ad3e2f39df5e761244ed59e29dcb308576"
+      },
+      "why": "m5 (docs/design/m4-samus-life.md 5.1; the lead, 2026-11-13: \"each suit should probably come with a boost to Samus's defense stat\"). Inside Aria's DamagePlayer (cvaos sub_08021654, vanilla 0x08021654), right after the player's own currentDEF (0x020131F0) has been loaded into r0 and before it is doubled and taken off the attack. The hook (life.s sm_aria_defence_hook) asks sm_life_defence (life.c) which defence this hit is taken through -- Aria's own while Soma is the player, so nothing of his changes; hers, a base plus her suits, while Samus is -- and then re-does the four displaced instructions (lsls, subs, asrs and the pool load, whose word it reads from the ROM at run time). Aria's own formula, its resist path and its curse step then all run on that figure, so her suits are Fusion's own reduction with no damage table of ours. r4 carries the jump: it is the one register the four displaced instructions write before reading, so the site may clobber it (r0 may not -- it holds the defence just loaded, which is the whole point of the site). r12 and lr are free there; r1, r2 and r3 are kept and r0 is the value passed on."
+    },
+    {
       "name": "samus-fusion-voicesound",
       "engine": "fusion",
       "at": "0x08003B78",

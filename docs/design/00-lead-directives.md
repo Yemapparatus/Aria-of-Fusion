@@ -707,6 +707,50 @@ What this fixes:
 - **Reading (not confirmed):** the damage item is a decision about numbers, not only a repair - what a basic beam
   should take from a castle enemy against Soma's knife at level 1 - so the lead may want to set the figure.
 
+## Her damage: her own pickups, never Aria's levels; the suits are her defence (2026-11-13)
+
+The lead, on how Samus should grow:
+
+> My best guess is to have Samus ignore traditional Aria style experience and leveling. The randomizer is going to
+> mix-in the various armor, weapons, and accessory pickups with missile, energy, and power bomb tanks, as well as
+> the upgrades for beams, missiles, and movement. We will work this out logically, the same way the MARS rando
+> functions.
+
+On the beam's own figures, correcting a reading of mine:
+
+> It's not 3 beams at once. It's 1 beam by default, 2 with charge beam, and 3 with wide beam and above
+
+On what to build, after the numbers were put to them:
+
+> For defense, that sounds good. For offense, I like those final numbers, but I don't really like the idea of
+> summing the projectiles to one hit, or putting in an artificial cooldown. I think if Samus's damage numbers are
+> doing 1dmg sometimes with the weakest beam, that's ok. As she's in a position to fight effectively via range, and
+> she should have other options, missiles, bombs, screw attack, etc, or dodging, instead
+
+and on the suits:
+
+> In regards to defense, I think we ideally want to try and match the Fusion approach, where the Varia suit and
+> Gravity suit change the damage modifiers of all the enemies. We don't need to write custom damage modifiers, but
+> each suit should probably come with a boost to Samus's defense stat
+
+What this fixes:
+
+- **No levels for Samus.** Her power comes from her own pickups and nothing else. Aria's experience still flows
+  into Soma's block when she kills (it is one body and one world), but it never raises her damage. This also makes
+  the seed logic possible: a randomizer can reason about "has missiles", not about how much the player ground.
+- **Each projectile is its own hit.** No summing a shot's beams into one number and no cooldown of ours. A shot
+  fires one beam, two with the Charge Beam, three with the Wide Beam and above, and what an enemy takes depends on
+  how many reach it. The weakest beam doing 1 damage to an armoured enemy is accepted, on purpose.
+- **Built the same day.** The weapon scale is 3, chosen by damage per second against Soma's rather than per hit
+  (`m5-samus-castle.md` 7: measured, she lands about six hits a second to his two, so at the old 17 she was nine
+  times his best; at 3 she is about one and a half times). Her defence is a stat of her own in Aria's own formula:
+  base 11, Varia +20, Gravity +40, which lands on Fusion's own 60 / 30 reduction without a damage table of ours
+  (`m4-samus-life.md` 5.1, check `samus-life` S3, breakage `no-defence`).
+- **Reading:** "the same way the MARS rando functions" is read as being about placement logic, which is a later
+  piece; nothing here changes what the randomizer places. Her damage still comes from the unit's copy of Fusion's
+  per-projectile table, so it does not yet follow MARS's own stacking rules on a MARS base -- a further piece, named
+  in `m5-samus-castle.md` 7.
+
 ## Her own sprite on the pause page, in the suit she wears (2026-11-13)
 
 The lead, on the hand-made portrait of the previous section:

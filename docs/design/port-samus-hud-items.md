@@ -186,6 +186,9 @@ Treat them as approximate.) Fusion =
 - energy loss = `max(1, round((2·ATK − DEF_samus) × k))`, with DEF_samus = 0. Apply suits as factors, as Fusion does
   (`sSuitDamageReductionPercent`: Varia 0.3-0.9, Gravity 0.1-0.8 by enemy class). The default proposal is the SDRT_60_30
   row: Varia ×0.6, Gravity ×0.3.
+- **As built (2026-11-13): the suits are a defence stat in Aria's own formula** (base 11, Varia +20, Gravity +40),
+  which gives Fusion's 60 / 30 reduction with no table of ours, and k = 1/2 stays until energy tanks are in the
+  pool (`m4-samus-life.md` 5.1). The proposal below is what the study said before that.
 - k = 0.727 makes the median Aria regular hit equal the median Fusion contact hit (48 energy; regular hits then run
   9-124, p90 84). k ≈ 0.3 keeps Soma's 19%-per-hit feel against 99 energy.
 - **Default k = 0.5** as a seed setting. INFERRED, untested in play.
@@ -209,6 +212,10 @@ Treat them as approximate.) Fusion =
 
 - Below s ≈ 12, Aria's DEF subtraction floors the weak beams at 1 damage. That is why s matters more for the
   uncharged beam than for missiles.
+- **As built (2026-11-13): s = 3, set by the lead**, chosen by damage per second against Soma's rather than by
+  median HP (`m5-samus-castle.md` 7 and `00-lead-directives.md`, which outrank this study). Her growth is her own
+  pickups and never Aria's levels, and each projectile of a shot is its own hit. The proposal below is what the
+  study said before that.
 - **Default s = 17** (the median-HP ratio; Fusion's medians are inflated by tiny X parasites). Optionally keep the
   uncharged beam at s ≥ 12 by itself.
 - **Verifier: real enemies through s.** `verify_scale.py` (build/verify-samus-hud-items/verify_scale.json) puts

@@ -136,8 +136,8 @@ edge, the tint, the shake.** Aria's BLDCNT is read when the blast takes the regi
 ends or when her update stops under it (a menu, a door, her death); BLDY cannot be read and goes back to 0. A room
 that blends layers in play loses that for the two seconds of a blast: not sampled.
 
-**The hit step** (`sw_hit_pass`, after the swap), per projectile type, through the enemy's own handler and the scale
-s = 17 as before:
+**The hit step** (`sw_hit_pass`, after the swap), per projectile type, through the enemy's own handler and the
+weapon scale (17 when this was written; the lead set it to 3 on 2026-11-13, `m5-samus-castle.md` 7):
 
 | What | Rule | Fusion's figure (mf `constants/projectile.h`) |
 |---|---|---|
@@ -195,7 +195,8 @@ What the unit took before and still takes, **for the integrator and the lead**:
    him: in 03-23 the railing covers the lowest beam part and half a bomb (seen in the screenshots). Fusion draws its
    effects in front of everything.
 5. **The charged diffusion missile's explosion is the plain one** (its sound call cannot run in the castle).
-6. The scale s = 17 and the enemy box are the unit's earlier provisional ones, untouched.
+6. The scale and the enemy box were the unit's earlier provisional ones, untouched here; the lead set the scale to
+   3 on 2026-11-13 (`m5-samus-castle.md` 7), so the figures above, taken at 17, are that many times too large.
 
 ## 7. Checks
 

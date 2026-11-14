@@ -31,3 +31,32 @@ sm_aria_damage_hook:
 2:  bx      r3
     .pool
     .size sm_aria_damage_hook, . - sm_aria_damage_hook
+
+@ Aria's DamagePlayer again, at 0x08021710: the player's own currentDEF (cvaos 0x020131F0) has just been loaded into
+@ r0 and the next instructions double it, take it off the attack in r3 and halve the result into r4. Displaced
+@ (8 bytes): lsls r0, r0, #1 / subs r3, r3, r0 / asrs r4, r3, #1 / ldr r0, [pc, #124]. The hook asks
+@ sm_life_defence (life.c) which defence this hit is taken through -- Aria's own while Soma is the player, hers
+@ (a base and her suits) while Samus is -- and then re-does the four, so Aria's own formula, its resist path and its
+@ curse step all run on that figure. The pool word of the displaced load is read from its ROM address at run time,
+@ so no ROM byte is here. Live at the site: r0 (the defence just loaded, which is why the jump may not use it),
+@ r1 (gEwramData, read at 0x08021718), r2 (&gEwramData, read at 0x0802172A), r3 (the attack, read again at
+@ 0x08021728), r5-r9. Free: r4 (the jump's register: the displaced code writes it before reading it), r12, lr.
+    .global sm_aria_defence_hook
+    .type sm_aria_defence_hook, %function
+    .thumb_func
+sm_aria_defence_hook:
+    push    {r1, r2, r3}
+    ldr     r3, =sm_life_defence
+    bl      2f
+    pop     {r1, r2, r3}
+    lsls    r0, r0, #1                  @ displaced
+    subs    r3, r3, r0                  @ displaced
+    asrs    r4, r3, #1                  @ displaced
+    ldr     r0, =sm_aria_def_resume
+    mov     r12, r0
+    ldr     r0, =sm_aria_def_lit
+    ldr     r0, [r0]                    @ displaced (ldr r0, [pc, #124])
+    bx      r12
+2:  bx      r3
+    .pool
+    .size sm_aria_defence_hook, . - sm_aria_defence_hook

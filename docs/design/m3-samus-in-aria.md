@@ -120,7 +120,7 @@ Without `--hero-units`, `AOF_HERO_UNITS` is 0 and the two Aria call sites compil
 |---|---|
 | Moves | Fusion's own (walk, jump, morph, roll) as in `port-samus-all.md`; 1:1 slopes still float; she stops at the right wall of 03-21 (not investigated) |
 | Doors, crossings | Aria's doors and the kernel's crossings; she arrives where the arrival record puts the native hero; Aria's door rooms are tall enough for her standing |
-| Combat | her beams and missiles hit any enemy through its +0x80 handler, scaled (s = 17); only zombies were tried; bosses and multi-part enemies may expect a weapon entity |
+| Combat | her beams and missiles hit any enemy through its +0x80 handler, scaled (s = 3 since 2026-11-13, `m5-samus-castle.md` 7); only zombies were tried; bosses and multi-part enemies may expect a weapon entity |
 | Damage | Aria's DamagePlayer, scaled into her energy (k = 0.5); no suits applied |
 | Pickups, experience, gold, souls, level-ups | Aria gives them to Soma's block in RAM, and the block is put back at the next exit or statue save: **all are lost**, while the world bit that says "taken" is kept, so a pickup she takes is gone for good. Left so (H4: switching each off needs its own hook); for the randomizer's logic (H6) |
 | Saving | a statue save is a commit; she is not healed by it (Soma's healing is undone with his block). My choice: Fusion's save stations do not heal either (ASSUMED) |
