@@ -881,3 +881,27 @@ What this fixes:
 
 - The bootstrap phase runs on Fable 5.2 with Ultracode, orchestrating Opus 5.5 agents. Once the project is established, Ultracode is to be switched off; the lead asked to be reminded.
 - The lead's existing Aria of Sorrow project (diamondsoul) may be read for reference. It must not be modified.
+
+## The story cutscenes come out (2026-11-14)
+
+The lead, after the Clock Tower's Graham scene softlocked on one build and then did not play at all on the next:
+
+> Ok so the Graham cutscene didn't occur at all now, which is fine. It might be better to just remove the
+> cutscenes if that's easier.
+
+and, asked whether to write it up rather than do it quietly:
+
+> Yes, write it up
+
+What this fixes:
+
+- **The story scenes are not part of this game.** A randomised run has no story order to tell, the scenes hold
+  the player still while they play, and each one is a way for a hero the scene was not written for to be left
+  without control: the Clock Tower's Graham scene did exactly that on the build of 2026-11-14
+  (`m5-samus-castle.md` 11.1). Taking them out removes a whole class of fault rather than one instance of it.
+- **Reading:** this is about Aria's *story* scenes -- the ones that take control, run dialogue and hand it back.
+  It is not about the opening in 00-00 (already marked as seen by the arrival, `src/aria/crossing.c`), the
+  game-over and ending sequences, or anything of Fusion's; those stay until the lead says otherwise.
+- **Reading:** "if that's easier" is about the cost of removal against the cost of making each scene work for
+  either hero. Where a scene's flag also gates a door or an item, the flag is still set -- the scene is skipped,
+  not its consequences.

@@ -75,6 +75,9 @@ sm_aria_drop_heart             0x08043C10  thumb  aria     # cvaos sub_08043C10(
 sm_aria_drop_money             0x08043F70  thumb  aria     # cvaos sub_08043F70(x, y, value): a money pickup
 sm_aria_drop_item              0x08044054  thumb  aria     # cvaos sub_08044054(x, y, 2, value, 0): an item pickup
 sm_aria_rand                   0x08000A90  thumb  aria     # cvaos RandomNumberGenerator
+sm_aria_scene_update           0x0805B510  thumb  aria     # cvaos sub_0805B510: special object 0x20, a story scene
+sm_aria_entity_delete          0x08000E14  thumb  aria     # cvaos (entity): frees its slot and its graphics
+sm_aria_lock                   0x0200001B  data   aria     # A_LOCK: the priority that holds the player still
 sm_aria_play_song              0x080D7910  thumb  aria     # cvaos PlaySong(id)
 
 # m5 (2026-11-13, walls.c): Aria's breakable walls (docs/design/m5-samus-walls.md). A wall is special object 8 (its

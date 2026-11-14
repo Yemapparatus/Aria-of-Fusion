@@ -951,6 +951,44 @@ static u32 spike_cell(u32 b)
     return effect_type(b) <= 1;
 }
 
+/* The lead's directive of 2026-11-14, "The story cutscenes come out": Aria's story scenes are special object
+ * 0x20, whose update is cvaos sub_0805B510 (measured: the Clock Tower's Graham scene is one, room 06-11's entity
+ * at room (174, 159), and thirteen rooms hold one). A scene written for Soma holds the player still and hands
+ * control back when it is done; with her in play one of them did neither, and the lead was left walking nowhere
+ * while Graham walked to the exit for ever.
+ *
+ * While she is the hero the unit deletes a scene the frame it sees one, through Aria's own EntityDelete so that
+ * its graphics go back to Aria, and lifts Aria's hold on the player if that scene had already taken it. Soma's
+ * own game is untouched: this runs in her update only. The slots are walked one frame in four, which is soon
+ * enough -- a scene needs longer than that to take control, and the walk costs about three scanlines.
+ * SCENE+0x00 counts the scenes removed, +0x04 the holds lifted. */
+extern void sm_aria_scene_update(u8 *e);
+extern void sm_aria_entity_delete(u8 *e);
+extern volatile u8 sm_aria_lock;
+#define SCENES_GONE    (*(volatile u32 *)0x0203F668u)
+#define HOLDS_LIFTED   (*(volatile u32 *)0x0203F66Cu)
+
+static void scene_check(void)
+{
+#ifndef SM_MUT_KEEP_SCENES
+    u32 e, gone = 0;
+    if ((CTL32(0x04) & 3) != 0)                        /* one frame in four */
+        return;
+    for (e = 0x1B; e <= 0x48; e++) {
+        u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
+        if (*(void (**)(u8 *))ent == sm_aria_scene_update) {
+            sm_aria_entity_delete(ent);
+            SCENES_GONE++;
+            gone = 1;
+        }
+    }
+    if (gone && sm_aria_lock) {                        /* it had already taken her: give her back */
+        sm_aria_lock = 0;
+        HOLDS_LIFTED++;
+    }
+#endif
+}
+
 static void spike_check(void)
 {
 #ifndef SM_MUT_NO_SPIKES
@@ -1475,6 +1513,7 @@ void sm_update(u8 *e)
         sm_SamusSetPose(SPOSE_HURT_REQUEST);
         CTL32(0x38)++;
     }
+    scene_check();                                     /* the lead's directive: no story scenes while she plays */
     plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
     spike_check();                                     /* m5: Aria's spikes under her feet */
 #ifdef AOF_FUSION_MARS

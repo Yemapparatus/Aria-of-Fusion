@@ -625,3 +625,34 @@ reads those cells through a different layer (a room header has three layer recor
 a flag at the room structure's +2), or that what is there is a step the width of half a cell that Aria walks up
 and Fusion treats as a wall. The next session should settle that first: it blocks her from large parts of the
 Clock Tower, and the breakable floor is behind it.
+
+## 16. No story scene holds her (2026-11-14)
+
+The lead's directive of the same day, "The story cutscenes come out", after the Clock Tower's Graham scene left
+him without control while Graham walked to the exit for ever.
+
+**What a scene is.** Aria's story scenes are **special object 0x20**, update cvaos `sub_0805B510` (found by
+listing what was in the slots while the scene played in room 06-11, then looking the update up in the object
+table at `0x084F0ED8`). Thirteen rooms hold one: 0, 26, 66, 67, 98, 141, 161, 180, 192, 242, 313, 325 and 342.
+A scene takes the player through Aria's hold (`A_LOCK` `0x0200001B`, the priority byte that empties the player's
+own key word) and gives it back when it is done. **VERIFIED.**
+
+**The repair** (`src/samus/samus.c` `scene_check`): while she is the hero the unit walks the entity slots one
+frame in four and deletes any scene it finds, through Aria's own `EntityDelete` so the scene's graphics go back
+to Aria; if that scene had already taken the player, the hold is lifted. Soma's own game is untouched -- this
+runs in her update only, so a scene still plays for him. `LIFE+0x68` counts the scenes removed, `+0x6C` the holds
+lifted. `SM_MUT_KEEP_SCENES` leaves them alone.
+
+**Measured** in room 161: with Aria's own hero the scene is in a slot and its hold stands at 7 and then 4 for as
+long as the watch runs; with her the slot is empty within a few frames, the hold is 0, and with RIGHT held the
+player's own key word reads RIGHT again. The lead's symptom is what the breakage shows: the hold stays at 4 and
+her key word stays 0x0000.
+
+**Checked**: `samus-scenes-mars-demo`, Soma first as the yardstick (the room really does hold a scene and it
+holds him), then her. Breakage `SAMUS_SCENES_MUTATE=keep`.
+
+**Not done, and the directive's own words cover it**: a scene that sets a story flag on its way out -- one that
+opens a door or gives an item -- loses that too, because the unit deletes the scene rather than running it. No
+such flag has been found to matter in the demo world, and none has been looked for. The opening in 00-00 is
+already marked as seen by the arrival, so the scenes there do nothing to delete; the endings in rooms 325 and 342
+are scenes of this kind and would be deleted too if she ever reached them.
