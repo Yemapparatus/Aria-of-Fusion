@@ -1132,3 +1132,56 @@ against his MP), so their palettes differ for good reasons.
 A scene's **flags** are now set by the scene itself, as they always were for Soma -- the earlier directive's
 worry about a skipped scene's consequences does not arise. Not measured: the music through a skip (the HUD and
 the hold were), and whether any scene in the castle takes longer than one START to end.
+
+## 22. Her shot graphics move out of Aria's pool, and a platform is solid again (2026-11-14)
+
+The lead, on the build of section 20.3: *"I still lost my beam graphics in the Clock Tower. I went to Death and
+fought him, and his scythe graphics were a little corrupted as well, but he seemed to function fine. Once he was
+dead, my beam graphics came back"*, and *"the garden platforms were solid now, but sort of weirdly so, if I
+dropped on from too short a height I'd phase through, they were like half tangible"*.
+
+### 22.1 Why loading her tiles again could not be enough
+
+Section 20.3 loaded her projectile tiles again whenever she fired in a room that held Aria's slot 10. The lead's
+report says what that missed: **a boss streams its own frames into its slots every frame.** Death holds a run of
+eight slots, slot 10 among them, so her tiles were overwritten again the frame after each reload -- and her
+reload was overwriting his, which is the corrupted scythe. Her beam came back when he died because his slots
+were freed and the next reload stuck. Two sprites cannot share 64 tiles.
+
+**VERIFIED** (2026-11-14), Aria's OBJ slot table read in play: sixteen slots with fixed tile bases --
+0x000, 0x080, 0x100, 0x180 (Soma's four), 0x010, 0x090, 0x110, 0x190, then 0x200, 0x280, 0x300, 0x380 and
+0x210, 0x290, 0x310, 0x390. They cover every tile of OBJ VRAM; entries 16 and 17 have base 0 and no tiles, which
+is why claiming 16 "takes nothing away". **There is no free tile space in Aria's pool**, and no slot that a
+boss's run of eight can avoid: section 11.2 established that for 11, and 10 is no better.
+
+### 22.2 Where they should live, and why it is not built yet
+
+**Soma's own slots.** Aria holds slots 0 to 3 for Soma for as long as she plays, and nothing of Soma's is drawn
+while she is the hero, so nothing of Aria's is ever handed those tiles -- not even a boss's run of eight, which
+starts above them. That is the one place in OBJ VRAM a boss cannot reach.
+
+**Tried, and backed out** (2026-11-14): `PROJ_TILE` moved to 0x040 and then 0x0C0, with the unit loading her
+graphics again at each room load (Aria streams the player's own into those slots when a room loads, and nothing
+touches them within a room). Her shots drew correctly in 05-10 and in the Clock Tower, and
+`samus-beam-mars-demo` passed with a room-local judgment. **But `samus-weapons` and `samus-weapons-mars-demo`
+failed on her missile, charge and missile-explosion tiles**, and the reason is in `weapons.c`'s own OAM
+rewriting: every Fusion tile from 0x80 up is mapped by `t - 0x80 + PROJ_TILE`, so moving the base moves Fusion's
+**0xC0 and above** as well -- the effect and bomb cells, which have to land in her body's window at 0x380 -- and
+the ones from 0x140 up wrap round 0x3FF into 0x000-0x0BF, which is where the first attempt put her window.
+Splitting the mapping (0x80-0xBF through `PROJ_TILE`, 0xC0 and up through the old base) was not enough: those
+tiles also go through the cell-splitting path, which was not followed to its end.
+
+So the move is right and the arithmetic around it is not understood well enough to ship. What is in the build is
+still section 20.3's reload, which the lead's report shows is **not enough against a boss**.
+
+### 22.3 The half-tangible platforms were a lip I added
+
+Section 19.2 made only the top 4 px of a standable box answer as floor, on the reasoning that a hero inside the
+box was "pushed back out of it instead of standing on it". That reasoning was wrong -- being pushed up out of a
+platform **is** standing on it -- and the lip is what the lead met: a fall that ended inside the box below the
+lip found air and went through, so the platforms were solid from a long drop and not from a short one.
+
+The whole box is floor again. **Measured** on a Garden platform in 05-01, dropped from 6 px, 20 px and 40 px
+above it: from 6 and 20 she lands and rides it up (her feet on its live top, 97.75/98, 81.75/82, 79.75/80); from
+40 the platform has risen past her before she arrives and she goes by it, which is the platform moving, not the
+floor failing.

@@ -212,7 +212,7 @@ extern void sm_ProjectileDrawAll_False(void);
 extern void sm_ProjectileDrawAll_True(void);
 extern void sm_ProjectileLoadBeamGraphics(void);
 extern void sm_ProjectileLoadMissileGraphics(void);
-#define PROJ_TILE      0x340u           /* Aria OBJ tiles 0x340-0x37F: ASSUMED free (samus-moves) */
+#define PROJ_TILE      0x340u           /* Aria OBJ tiles 0x340-0x37F: inside Aria's slot 10 (m5 22) */
 /* Row 15, not 7: Aria's HUD draws the HP digits (OAM 0-2) with OBJ row 7, so loading her beam palette there made
  * the HP number unreadable (verifier, 2026-11-11: row 7 read 0000 7FFF 1FFF 02FD 253F 0... with Samus in 03-23,
  * Soma's HUD row otherwise). Row 15 was empty and unused by OAM in 03-20, 03-21 and 03-23; ASSUMED free elsewhere
@@ -462,14 +462,14 @@ static u32 on_plat(int x, int y)
     return plat_top(x, y) >= 0;
 }
 
-/* m5 section 19: for the floor probes a standable object is its **top surface**, not its whole box. Answering
- * the whole box made the box solid all the way down, so a hero who ended up inside one was pushed back out of
- * it instead of standing on it. Fusion is still told the whole box is its own one-way platform (clip_at), which
- * is what lets a fall land on it. */
+/* m5 section 22: the whole box is floor, not a lip at its top. A lip was tried (2026-11-14) on the reasoning
+ * that a hero inside the box was "pushed out of it instead of standing on it" -- but being pushed up out of a
+ * platform is exactly standing on it, and the lip is what the lead met as platforms that were "sort of weirdly
+ * solid, if I dropped on from too short a height I'd phase through ... like half tangible": a fall that ends
+ * inside the box below the lip found air. */
 static int plat_floor(int x, int y)
 {
-    int t = plat_top(x, y);
-    return t >= 0 && y <= t + PLAT_LIP;
+    return plat_top(x, y) >= 0;
 }
 
 static int floor_solid_px(int x, int y)
@@ -1617,17 +1617,14 @@ void sm_update(u8 *e)
     F16(0x03001228u) = (u16)((CAM_X + X_OFF) * 4);
     F16(0x0300122Au) = (u16)(CAM_Y * 4);
 #ifndef SM_MUT_NO_PROJ_RELOAD
-    /* m5 section 20: her beam, missile and flare tiles live in Aria OBJ slot 10 and were loaded **once**.
-     * Section 11.2 dropped the unit's claim on Aria's slots so that bosses could be made again, and claiming
-     * slot 10 is no more possible than claiming 11 -- every run of eight in the free range passes through both --
-     * so nothing stops a room streaming its own tiles over hers. 05-10, the Floating Garden room next to the
-     * Clock Tower, does exactly that: Aria holds slots 0 to 11 there and her tiles come out changed, which is
-     * the lead's "as soon as I entered the clock tower ... just the beam itself goes, there's a tiny bit of blue
-     * left over". Loading them again at the room load is too early (Aria streams after it), so they are loaded
-     * again whenever Fusion asks for a new projectile (gSamusData.newProjectile): the frame before the shot
-     * needs them, which is the only frame they have to be right. */
+    /* m5 section 20.3: her beam, missile and flare tiles are Aria OBJ tiles 0x340-0x37F, inside Aria's slot 10,
+     * and are loaded once per arrival. Section 11.2 dropped the unit's claim on Aria's slots so that bosses
+     * could be made again, and slot 10 cannot be claimed either, so a room may stream over them. Load them
+     * again when Fusion asks for a new projectile and Aria holds that slot. This is **not enough against a
+     * boss**, which streams its own frames into its slots every frame (section 22.1); moving her window out of
+     * Aria's pool is the repair that needs, and it is not built. */
     if (F8(gSamusData + 9) && (*(volatile u8 *)(0x02012FF0u + 10 * 8) & 1))
-        CTL[0x40] |= 2;                                /* only where Aria holds the slot they live in */
+        CTL[0x40] |= 2;
 #endif
     if (CTL[0x40] & 2) {
         CTL[0x40] &= ~2;
