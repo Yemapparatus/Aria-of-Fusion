@@ -643,12 +643,22 @@ wall -- from x 208 onwards, at her feet's row and at the rows of her head. The e
 when she is placed at 204 or beyond. So the bridge says there is a wall from 208, and Aria's own hero walks from
 204 to 234 as if there were none.
 
-**Not established**: why the same byte stops one hero and not the other. The two candidates are that Aria's hero
-reads those cells through a different layer (a room header has three layer records at +0x08, +0x0C and +0x10, and
-`sub_08001A00` can take its bytes either from the room's own map or from a RAM buffer at `0x0200E0D0` depending on
-a flag at the room structure's +2), or that what is there is a step the width of half a cell that Aria walks up
-and Fusion treats as a wall. The next session should settle that first: it blocks her from large parts of the
-Clock Tower, and the breakable floor is behind it.
+**What it is** (2026-11-14, later): the stretch from x 208 is the room's right-hand **wall**, and what Aria's own
+hero is doing there is not walking: he has triggered the **door** at that edge, and the door's own code walks him
+through the wall into 06-14. The door records say as much -- room 06-10's door 0 has the trigger cell (1, 0),
+that is "beyond the right edge" (`python3 tools/aria_doors.py room 06-10`).
+
+So the question is why the trigger does not fire for her, and the answer is that **she is wider than Soma**.
+Measured: with the wall at x 208 she comes to rest with her centre at 184.25, twenty-four pixels short of it; his
+centre reaches 204 and beyond. A trigger cell that sits against a wall is therefore inside her body but never
+under her centre, which is what Aria tests. Doors that are not against a wall work for her: in the same room,
+walking the other way, she goes through the left-hand door while Soma is still in the room.
+
+This is the same shape as the wooden-door fault of section 3 of `m3-heroes.md` (her y was 2 px from his, and the
+door's own two-pixel test never saw her). It is left for the lead: narrowing her collision box changes how she
+plays everywhere, and nudging her onto a trigger is a rule of ours rather than Aria's, so neither should be
+chosen without him. What it costs today is the rooms behind such doors -- 06-14 among them, which is where the
+breakable floor over the spikes is.
 
 ## 16. No story scene holds her (2026-11-14)
 
