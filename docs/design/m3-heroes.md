@@ -566,7 +566,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 | 0x02030000-0x020353FF | Aria's IWRAM windows while her swap is in | `samus.c` |
 | 0x02035800-0x0203AE2F | her Fusion IWRAM (the swap buffer) | `samus.c` |
 | 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3; 2026-11-12 +0xD0 to +0xEB the stairs rules' state and counters, stair_snap; +0xEC/+0xF0 the cell cache's counters, +0xF4 to +0xFF the swap's short path and its test switch; 2026-11-13 +0x6C
-to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, copies, frames run) | `samus.c` |
+to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, copies, frames run; 2026-11-13 +0x4C bit0 Soma's OBJ slots handed back, +0x4D her slot claims, +0x50 u32 the hand-backs, `obj_slots`) | `samus.c` |
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
@@ -595,7 +595,8 @@ table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her dea
 | What | Where |
 |---|---|
 | Her body and arm cannon (Fusion tiles 0x00-0x7F) | Aria tiles 0x380-0x3FF; within them 0x3C8-0x3CA and 0x3E8-0x3E9 take her dying hair, and 0x3D0-0x3DF and 0x3F0-0x3FF are the 32 single-tile cells for bombs, power bombs and effects (Fusion's HUD part of the window) |
-| Beam, missile and flare graphics (Fusion 0x80-0xBF) | Aria tiles 0x340-0x37F (shared with Aria's slot A where a room uses it) |
+| Beam, missile and flare graphics (Fusion 0x80-0xBF) | Aria tiles 0x340-0x37F |
+| Aria's OBJ VRAM slots (table 0x02012FF0, 17 of them, bit 0 in use) | hers are 10, 11 and 14 (tiles 0x300-0x37F and 0x380-0x38F and the rows below), claimed by `obj_slots` while she plays; slot 15 (0x390...) is Aria's own, for the frame Soma's animation step uploads. Soma's slots 0-3 are handed back to Aria once per arrival, so a boss's run of eight consecutive slots still fits (`m5-samus-castle.md` 11, 2026-11-13) |
 | Aria tiles she borrows and gives back | 0x80-0xBF once per boot; 0x94-0x9B and 0xB4-0xBB around the flare; 0x48-0x4A and 0x68-0x69 around her dying hair |
 | OBJ palette rows | 1 her body (Fusion row 0; it was 6 until 2026-11-12, which is Aria's effects row), 5 her second row (Fusion row 1: arm cannon, Screw Attack, the dying pose's second row), 15 her beam row (Fusion row 2), 2 and 3 the common sheet's rows (Fusion rows 3 and 4). Row 7 is Aria's HUD digits and must stay Aria's (`heroes` asserts it). Free rows left: none of the four the survey found (2, 3, 5, 15) |
 | Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), 0x64 (the kit's cursor marker), the eighteen stat-label tiles 0x54-0x56, 0x5F-0x61, 0x68-0x6D and 0x74-0x79 (the kit's letters), and the portrait's upper 36 tiles 0x6E-0x73, 0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2, which hold her own sprite (2026-11-13); cells of rows 1-8; BG0 cells of row 4. The tiles above 0xA5 belong to the menu's other pages and are not ours. |

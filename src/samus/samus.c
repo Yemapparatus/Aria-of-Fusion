@@ -1065,6 +1065,8 @@ static void hero_create(u8 *e)
     CTL[0] = 1;
     CTL[1] |= 1;
     CTL[0x40] = 1 | 2 | 4;                             /* projectiles on; load their graphics once; m3: hits on */
+    CTL[0x4C] = 0;                                     /* Aria's OBJ slots: hand Soma's back again (obj_slots) */
+    CTL[0x4D] = 0;
     CTL[0xB4] = 2;                                     /* her priority until Soma's entries are seen */
 }
 
@@ -1554,6 +1556,53 @@ static void gfx_part(int k, u32 ptr_off, u32 len_off, u32 fusion_tile)
         dma16(src, 0x06010000u + (DRAW_TILE + fusion_tile) * 32, len);
 }
 
+/* Aria's OBJ VRAM allocator: a slot table of 17 entries of 8 bytes at 0x02012FF0, bit 0 of each entry's first byte
+ * marking the slot in use. cvaos sub_0803D580 takes a run of *consecutive* slot indices, and sub_0803D8B4 gives a
+ * slot its tile base from a fixed table, so a slot cannot be renumbered. Bases, measured: 0x000, 0x080, 0x100,
+ * 0x180 for slots 0-3, then 0x010, 0x090, 0x110, 0x190, 0x200, 0x280, 0x300, 0x380, 0x210, 0x290, 0x310, 0x390 for
+ * 4-15, each slot sixteen tiles wide and four rows tall. Her windows -- the body at 0x380-0x3FF (the weapon cells
+ * inside it) and the projectiles at 0x340-0x37F -- are therefore slots 10, 11, 14 and 15.
+ *
+ * A boss asks for eight consecutive slots and deletes itself when the run is not there (Death: EnemyDeathCreate
+ * 0x080BF2E8 -> 0x0806E0D0 -> 0x0803B800 -> 0x0803A1E8 -> 0x0803DAB4 -> 0x0803D580, measured). With Soma's four
+ * slots held and slot 11 claimed here, the longest free run was seven, one short, so Death was created and deleted
+ * in the same frame and the Clock Tower stayed empty for her (the lead's play, 2026-11-13).
+ *
+ * While she is the hero Soma's body graphics are loaded but never drawn (his entries are replaced below), so the
+ * unit hands Aria those four slots back, once per arrival, and claims her own three instead (15 is Aria's own, for
+ * the frame Soma's animation step uploads). The longest free run becomes ten: Death takes slots 0-7, whose tiles
+ * are 0x000-0x1FF and hold nothing of hers. Soma's graphics are not loaded again by a later room (measured), and
+ * the next hero in Aria arrives through a room load, which allocates his afresh.
+ *
+ * CTL+0x4C bit0 latches the hand-back (cleared at her create), CTL+0x50 u32 counts it, CTL+0x4D bit k a claim of
+ * her slot k. SM_MUT_KEEP_SOMA_GFX (check mutation): keep his four, as before. */
+#define OBJ_TAB        0x02012FF0u
+#define OBJ_USED(i)    (*(volatile u8 *)(OBJ_TAB + (i) * 8))
+
+static void obj_slots(void)
+{
+    static const u8 hers[3] = {10, 11, 14};
+    u32 i, s;
+
+#ifndef SM_MUT_KEEP_SOMA_GFX
+    if (!(CTL[0x4C] & 1) && (OBJ_USED(0) & OBJ_USED(1) & OBJ_USED(2) & OBJ_USED(3) & 1)) {
+        for (i = 0; i < 4; i++)
+            OBJ_USED(i) = (u8)(OBJ_USED(i) & ~1u);
+        CTL[0x4C] |= 1;
+        CTL32(0x50)++;
+    }
+#endif
+    for (i = 0; i < 3; i++) {
+        s = hers[i];
+        if (OBJ_USED(s) == 0) {
+            OBJ_USED(s) = 1;
+            *(volatile u8 *)(OBJ_TAB + s * 8 + 1) = 1;
+            *(volatile u8 *)(OBJ_TAB + s * 8 + 2) = 1;
+            CTL[0x4D] |= (u8)(1u << i);
+        }
+    }
+}
+
 /* One of her OAM entries in Aria's terms: moved by the scroll since it was built, tiles mapped (body 0-0x7F ->
  * 0x380+, projectiles 0x80-0xBF -> PROJ_TILE+), her palette rows, the given priority. */
 
@@ -1731,13 +1780,7 @@ void sm_aria_draw(void)
     CTL16(0xCE) = REG_VCOUNT;                          /* CTL+0xCC u8: this hook's cost in scanlines, +0xCD its max */
     if (CTL[0x41] & 0x20)
         PLAYER[0x58] |= 0x20;                          /* test (old placement): Soma's entries not emitted */
-    /* As samus-gfx: claim Aria's OBJ slot B (tiles 0x380, slot table 0x02012FF0 + 0xB * 8) when it is free, so
-     * enemies loaded later do not stream their tiles over hers. */
-    if (*(volatile u8 *)(0x02012FF0u + 0xB * 8) == 0) {
-        *(volatile u8 *)(0x02012FF0u + 0xB * 8) = 1;
-        *(volatile u8 *)(0x02012FF0u + 0xB * 8 + 1) = 1;
-        *(volatile u8 *)(0x02012FF0u + 0xB * 8 + 2) = 1;
-    }
+    obj_slots();
     if (CTL32(0x10) != CTL32(0x90)) {
         CTL32(0x90) = CTL32(0x10);
         CTL[0x17] = 1;                                 /* resync since the last draw: copy every part */

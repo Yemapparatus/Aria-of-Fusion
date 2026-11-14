@@ -338,3 +338,52 @@ is half of it; and the unit made as many spike hits as Aria made on him, as far 
 
 Not done: the **breakable floor** above the spikes, and the clock tower's **gears**, which carry Aria's own hero
 because its code rides a moving entity. Neither is a collision-byte effect, so neither is repaired here.
+
+## 11. Why Death never spawned: Aria's OBJ VRAM runs out for her (2026-11-13)
+
+The lead, after playing the demo: *"when I tried to fight Death in the Clock Tower, he didn't spawn"*. He did not
+spawn because Aria could not find room for his graphics.
+
+**What Aria does.** Aria keeps its OBJ VRAM in a table of 17 slots at `0x02012FF0`, eight bytes each, bit 0 of the
+first byte marking a slot in use. An allocation asks for a run of **consecutive** slot indices
+(cvaos `sub_0803D580`), and a slot's tile base comes from a fixed table in ROM (`sub_0803D8B4`), so no slot can be
+renumbered. The bases, read from the table at run time: `0x000`, `0x080`, `0x100`, `0x180` for slots 0-3, then
+`0x010`, `0x090`, `0x110`, `0x190`, `0x200`, `0x280`, `0x300`, `0x380`, `0x210`, `0x290`, `0x310`, `0x390` for
+4-15. Each slot is sixteen tiles wide and four rows tall, so the pair 0/4 covers tiles `0x000-0x07F`, the pair
+11/15 covers `0x380-0x3FF`, and so on. **VERIFIED** (disassembly and the table read in play).
+
+**What Death does.** `EnemyDeathCreate` (vanilla `0x080BF2E8`) asks for his graphics through
+`0x0806E0D0` -> `0x0803B800` -> `0x0803A1E8` -> `0x0803DAB4` -> `0x0803D580`, which for his descriptor is a run of
+**eight** slots; when the allocation returns a failure the create deletes its own entity in the same frame, so
+nothing ever appears in a slot and nothing blinks on the screen. **VERIFIED**: a scratch copy of the demo image
+with the create's branch after the allocation made unconditional put Death in the Clock Tower for her, with his
+own graphics, which says the create ran and only the allocation failed.
+
+**Why it failed for her and not for him.** With her as the hero the table held slots 0-3 (Soma's body graphics,
+loaded by Aria's player create and never drawn while she plays), slot 15 (Aria's own, the frame Soma's animation
+step uploads) and slot 11, which the unit claimed so that enemies loaded later would not stream their tiles over
+her body. The longest free run was then **seven** - one short. With Soma as the hero the same table left slots
+4-14 free and Death took 4-11. **VERIFIED** (the table read in room 157 for both heroes).
+
+**The repair** (`src/samus/samus.c` `obj_slots`, called from her draw hook). While she is the hero:
+
+- Soma's four slots are handed back to Aria **once per arrival** (`CTL+0x4C` bit 0 latches it, cleared at her
+  create). His graphics are loaded but never drawn; Aria does not load them again for a later room (**VERIFIED**:
+  freed once in 00-04, still free after two more room loads), and the next hero to stand in Aria arrives through a
+  room load, which allocates his afresh.
+- Her own windows are claimed instead: slots 10, 11 and 14, which cover her projectiles (`0x340-0x37F`) and her
+  body (`0x380-0x3FF`); slot 15 is Aria's own and is left alone. Before, only slot 11 was claimed, so Aria could
+  and did hand out the slots her projectile tiles live in.
+
+The longest free run becomes **ten**, and Death takes slots 0-7 - tiles `0x000-0x1FF`, which hold nothing of hers.
+**Measured** on the built image: Death in the Clock Tower for both heroes, same HP, with his parts; her slots held.
+
+**Checked**: `samus-bosses-mars-demo`, two sessions (Soma as the yardstick, then her), the Clock Tower (room 157)
+and an ordinary room (251), each reached by its header pointer. Judged against Aria's own hero in the same image:
+every entity update Aria made for him it made for her, the biggest HP in the room is the same, Death's update is
+in a slot for both, her three slots are held, and the free run before the room is at least eight. Breakage
+`SAMUS_BOSSES_MUTATE=keep-soma-gfx` (`SM_MUT_KEEP_SOMA_GFX`) keeps Soma's four slots and fails four judgments,
+with the lead's symptom: no Death.
+
+This may also be behind the lead's *"graphics overwritten while speedboosting through rooms killing enemies"*: her
+projectile window sat in slots Aria was free to hand to an enemy, and that is now claimed. Not yet confirmed.
