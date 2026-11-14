@@ -1227,22 +1227,39 @@ So the trigger is neither of those. The next thing to read is `sub_080421AC` (va
 two heroes' `+0x70` blocks -- hers is `01 01 03 00 00 ...`, his `01 01 03 00 08 ...` -- and the five fields it
 compares at +0, +2, +4, +5 and +6 of each.
 
-### 23.2 The vertical gears are the shape, and the shape would not answer
+### 23.2 The vertical gears are the shape, and it holds her now
 
 **VERIFIED** (2026-11-14, room 06-10): the room registers a shape at `0x0201316C` -- object 0x0200166C, whose
-method table (combined 0x0891868C, vanilla 0x0811868C) holds `{1, ceiling 0x0805A92D, floor 0x0805A749,
-0x0805A839, 0x0805A83D, 0x0805A841}`. Its position reads room (96, 288) and its `+0x18` reads 90.
+method table (vanilla 0x0811868C) holds `{1, ceiling 0x0805A92D, floor 0x0805A749, 0x0805A839, 0x0805A83D,
+0x0805A841}`. That is the great gear, and it is what the lead means by the vertical gears.
 
-The bridge was given that floor function, in `floor_solid_px` **and** in `clip_at` (section 17.3's attempt only
-had the first, which is why it could not land her). She still falls straight through the rim: dropped at the
-gear's centre x she goes 193.5, 212.25, 248.5, 288.5, 328.5, 368.5 and settles at 371, never on the ground.
+**Its floor function would not answer.** Read from its own code (vanilla 0x0805A748): it takes `(object, x, y)`
+with x and y as 16-bit **room** pixels, converts its own camera-relative `+0x40`/`+0x44` to room pixels with the
+16.16 camera words at `0x0200A098`/`0x0200A09C`, bails when the point is below the centre, and otherwise
+measures the point against a radius at `+0x18`. Called from the unit it answered **0 at every point** of a fall
+through the gear -- 566 calls, none solid -- with the point given as room pixels and again camera-relative.
+Why it refuses from here was not established.
 
-Instrumented, the call **is** reached -- the slot, the table and the function pointer are all found and the
-function runs -- and it answers **0 every time**: "the rim is not over this point". Not once in a whole fall
-through the gear's area did it answer solid, with the point given as **camera-relative pixels** and again as
-**camera-relative 16.16**. Section 17.3 reported four to eight negative answers from this same function last
-night, so something about how it is called then and now differs, and that is where the next attempt starts: the
-argument order, what `+0x18` actually is (90 here against the 64 measured last night), and whether the function
-wants the hero entity rather than a point.
+**So the shape is measured from the object's own fields instead**, which the function's own code says how to do:
+centre `(+0x40, +0x44)` plus the 16.16 camera, radius `+0x18` as a **u16** (64 for the great gear; the earlier
+reading of 90 was the field above it). And it is **not a circle to stand on**: Aria's own hero's feet rest on a
+flat line about 62 px above the centre right across the gear (measured at seven x), so the floor is the rim's
+top, flat, for |dx| <= radius - 6.
 
-Nothing of either attempt is in the build.
+The bridge answers that line in `floor_solid_px` **and** in `clip_at` -- section 17.3's attempt had only the
+first, which is why it could never land her.
+
+**Measured**: she comes to rest on the gear, her feet 62.25 px above its centre against Aria's own hero's 62.0
+in the same run. The gear **turns**, so the surface at one x moves: both heroes have been measured resting
+anywhere from 48 to 63 px above the centre at the same x on different runs, and a profile taken across the gear
+is not comparable between two sessions.
+
+`samus-shape-mars-demo` drops each hero over the gear's centre from 10 px above its rim and judges that Aria's
+own hero comes to rest above the centre (else the room proves nothing), that she does too -- which is what she
+did not do before -- and that the two rest within 16 px of each other, which is what the rotation allows. Its
+breakage (`SAMUS_SHAPE_MUTATE=noshape`, `SM_MUT_NO_SHAPE`) leaves the unit knowing nothing of the shape and she
+falls past.
+
+**Two constants are fitted, not derived**, and they are honest about it: the band is 8 px below the line, and
+the line is 10 px below the rim because her feet come to rest at (band start - band width) -- measured by
+varying the band and watching where she settled. The 10 is what puts her feet where Aria's own hero's are.

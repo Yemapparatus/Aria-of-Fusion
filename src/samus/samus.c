@@ -480,10 +480,62 @@ static int plat_floor(int x, int y)
     return plat_top(x, y) >= 0;
 }
 
+/* m5 section 23: Aria's third way of holding a hero up, after the collision map and the standable list. A room
+ * may register a *shape* at 0x0201316C; the Clock Tower's great gear is one. Its object carries a table of five
+ * functions at +0x10 whose third (vanilla 0x0805A748) is its floor, and that function is read here rather than
+ * called: it converts the object's own camera-relative position to room pixels with the 16.16 camera words at
+ * 0x0200A098 and 0x0200A09C, takes the point in room pixels, answers nothing when the point is below the
+ * centre, and otherwise measures the point against the circle of radius +0x18 (u16; 64 for the great gear).
+ * Calling it from here answered 0 at every point of a fall through the gear (section 23.2), so the shape is
+ * measured from the object's own fields instead. It is **not** a circle to stand on: Aria's own hero's feet
+ * rest on a flat line about 62 px above the centre right across the gear (measured at seven x, radius 64), so
+ * the floor is the rim's top, flat, for |dx| <= radius - 6, and solid for the 8 px below it.
+ * SM_MUT_NO_SHAPE leaves the shape alone, which is what the unit did before. */
+#define SHAPE_SLOT     (*(volatile u32 *)0x0201316Cu)
+#define CAM_X16        (*(volatile s32 *)0x0200A098u)
+#define CAM_Y16        (*(volatile s32 *)0x0200A09Cu)
+#define SHAPE_BAND     8
+#define SHAPE_FOOT     10                /* px below the rim where the solid band starts. Her feet come to rest
+                                          * at (band start - band width), measured, so with the band at 8 this
+                                          * puts them on the line Aria's own hero stands on: his feet rest 61 to
+                                          * 63 px above the centre across the gear, hers at 62.25. */
+
+static int shape_surface(int rx, int y)
+{
+#ifdef SM_MUT_NO_SHAPE
+    (void)rx; (void)y;
+    return -1;
+#else
+    u32 obj = SHAPE_SLOT;
+    int cx, cy, r, dx, top;
+    if (!obj)
+        return -1;
+    r = *(volatile u16 *)(obj + 0x18u);
+    if (r < 8)
+        return -1;
+    cx = (int)((*(volatile s32 *)(obj + 0x40u) + CAM_X16) >> 16);
+    cy = (int)((*(volatile s32 *)(obj + 0x44u) + CAM_Y16) >> 16);
+    if (y > cy - 4)                                    /* its own first test: nothing below the centre */
+        return -1;
+    dx = rx - cx;
+    if (dx < 0)
+        dx = -dx;
+    if (dx > r - 6)                                    /* its own |dx| <= radius - 6 */
+        return -1;
+    top = cy - r + SHAPE_FOOT;
+    if (y < top - SHAPE_BAND || y > top + SHAPE_BAND)
+        return -1;
+    CTL32(0xDC)++;                                     /* asks the shape answered (m5 23) */
+    return top;
+#endif
+}
+
 static int floor_solid_px(int x, int y)
 {
     unsigned b;
     if (plat_floor(x, y))                              /* a standable object's top surface is floor */
+        return 1;
+    if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape a room registered (the great gear) */
         return 1;
     b = cell(x, y);
     if (!(b & ARIA_TOP))
@@ -506,6 +558,8 @@ static u32 fusion_slope_type(unsigned b)
 static u32 clip_at(int x, int y)
 {
     unsigned b = cell(x, y);
+    if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape is solid to Fusion as well */
+        return FCLIP_SOLID | FCLIP_SOLID_FLAG;
     if (on_plat(x, y) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
         return FCLIP_PASS_THROUGH_BOTTOM;              /* a standable object: Fusion's one-way platform */
     if (b == ARIA_FULL16)
