@@ -82,6 +82,8 @@ typedef void (*entity_fn)(u8 *e);
 #define L_LAST_D       0x24              /* u16 Aria's damage of the last hit, before the scale */
 #define L_KIT_CUR      0x26              /* u8 which of the twelve kit codes the page's own cursor is on */
 #define L_LAST_DEF     0x27              /* u8 the defence the last hit on her was taken through */
+/* +0x28 u32 spike hits, +0x2C u16 x2 the attack word a spike hands Aria, +0x30 u8 its timer, +0x31 and
+ * +0x32 the cells under her feet: samus.c spike_check (docs/design/m5-samus-castle.md 10). */
 #define L_HAIR         0x40              /* 0x50: Aria's OBJ tiles kept aside around Fusion's dying-hair copies */
 #define DEATH_ARIA_STAGE 1               /* 0 = through Aria's own fade as well (about 4 s more of black) */
 #define DEATH_LIMIT    480               /* frames: her death ends here even if Fusion's own end never comes */

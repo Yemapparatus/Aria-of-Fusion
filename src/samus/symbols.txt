@@ -127,3 +127,8 @@ sm_aria_def_resume             0x08021718  thumb  aria     # DamagePlayer after 
 sm_mars_beam_damage            0x0807617C  thumb  fusion  base=mars  # Beam_CalculateDamage() -> damage
 sm_mars_charged_damage         0x0807EBAC  thumb  fusion  base=mars  # ChargedBeam_CalculateDamage() -> damage
 sm_mars_missile_damage         0x08084898  thumb  fusion  base=mars  # GetMissileDamage(explosive upgrades) -> damage
+
+# Aria's own hit on the player (samus.c spike_check, docs/design/m5-samus-castle.md 10): the routine its spikes and
+# its enemies use. Takes a pointer to {u16 attack, u16 element} and returns at once while the player is still
+# invulnerable, which is what spaces the hits (cvaos sub_08021654, read).
+sm_aria_damage_player          0x08021654  thumb  aria     # cvaos DamagePlayer

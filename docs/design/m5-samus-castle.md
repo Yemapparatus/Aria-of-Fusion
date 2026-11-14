@@ -268,3 +268,53 @@ UP once and then leaves the room's entity list until the room is entered again (
 through the tracer: first UP saves and refills 320 HP, the object is gone afterwards, a second UP does nothing);
 our image does the same, for both heroes, so that part is Aria's own behaviour and not a fault. If saving stayed
 dead for the lead after leaving and coming back, something else is wrong and wants its own measurement.
+
+## 10. Aria's spikes hurt her (2026-11-13)
+
+The lead, playing: "Samus doesn't respond to spikes, she phases through", with "Breakable floor above spikes
+doesn't respond to Samus, she phases through". The spikes are repaired here; the breakable floor is not (below).
+
+**Where spikes live.** Aria's collision byte carries a **floor effect** beside the shape: on a flat cell,
+`(b & 0xC4) == 4` means the cell has one and its type is `(b & 0x30) >> 4` (VERIFIED by reading cvaos
+`src/code/code_08014548.c`, where Aria's own hero latches the type at player +0x50D; our bridge's header already
+recorded the rule). A census of every room (`tools/spikes/samus-collision/aria_rooms.py`) finds exactly four
+values carrying one: **0x04** (type 0, 1096 cells), **0x14** (type 1, 136), **0x27** (type 2, 348) and **0x37**
+(type 3, 284). `samus.c clip_at` turns every cell into solid, slope, pass-through or air, so those bits were lost
+and she walked over them.
+
+**What they do, measured on Aria's own hero.** Each room entered twice -- once standing 150 frames on the effect
+cell, once on a plain floor cell of the same room, because those rooms hold enemies:
+
+| effect | on the effect cell | on a plain cell beside it |
+|---|---|---|
+| 0 (0x04) | nothing | nothing |
+| 1 (0x14) | 105 HP, 3 hits | nothing |
+| 2 (0x27) | 70 HP, 2 hits | nothing |
+| 3 (0x37) | 35 HP, 1 hit | nothing |
+
+So **types 1, 2 and 3 are spikes** and type 0 costs no HP (not identified; not a hazard). A second run settles the
+rule: with his defence left alone (11) a hit takes **35**, with it forced to 31 it takes **15**, with it forced to
+60 it takes **1** -- Aria's own `2 * ATK - DEF` with the attack **23**. And the hits land on frames 8, 58, 108 and
+158: **one every 50 frames**, with his invulnerability counter 0 throughout, so the spacing belongs to the spike.
+
+**The repair** (`samus.c spike_check`, called once a frame from her update): the cell at her feet and the one below
+are read through the same bridge; if either is a spike she is hit through **Aria's own `DamagePlayer`** with the
+attack 23, once every 50 frames. Nothing of the figure is ours: her own defence and her suits, the halving of
+`sm_life_scale_hit`, Aria's damage number and its knockback all follow from using Aria's routine. The timer runs
+whether or not she is on a spike that frame, because the knockback lifts her off one and a timer that reset there
+hurt her again the moment she landed (measured: every 20 frames instead of 50).
+
+**Measured on her** (the same cell, her suits cleared so her defence is Soma's own 11): Aria computes **35**, the
+figure it takes off him, she loses **17** of her energy -- half of it -- and her hits land on frames 44, 94, 144
+and 194: **gaps of 50**, his own cadence. With the demo's suits on (defence 51) the same spike does 1, because 23
+doubled is under her defence: that is the flat-defence model of 5.1 working as designed, and the lead may want
+spikes to ignore some of it.
+
+**Checked**: `samus-spikes-mars-demo`, two sessions in the same room reached by its header pointer (the room list
+at vanilla 0x0850E9AC, entry by index), Soma first as the yardstick. Judged: he loses HP on the spike cell and
+nothing on a plain one; so does she; the damage Aria computed for her is the figure it took off him; her own loss
+is half of it; and the unit made as many spike hits as Aria made on him, as far apart. Breakage
+`SAMUS_SPIKES_MUTATE=none` (`SM_MUT_NO_SPIKES`) fails four of those judgments.
+
+Not done: the **breakable floor** above the spikes, and the clock tower's **gears**, which carry Aria's own hero
+because its code rides a moving entity. Neither is a collision-byte effect, so neither is repaired here.

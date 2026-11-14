@@ -707,6 +707,24 @@ What this fixes:
 - **Reading (not confirmed):** the damage item is a decision about numbers, not only a repair - what a basic beam
   should take from a castle enemy against Soma's knife at level 1 - so the lead may want to set the figure.
 
+## Aria's spikes hurt her (2026-11-13)
+
+The lead, playing: "Samus doesn't respond to spikes, she phases through" (with "Breakable floor above spikes
+doesn't respond to Samus" and "Clock tower gears don't move Samus when she stands on them").
+
+What this fixes:
+
+- **Built the same day.** Aria carries a floor effect in its collision byte, and three of its four types are
+  spikes; the bridge that answers Fusion's terrain questions for her dropped those bits. She is now hit by Aria's
+  own `DamagePlayer` with the attack it uses on its own hero (23), once every 50 frames, which is Aria's own
+  cadence; her defence, her suits, the halving and the damage number all follow (`m5-samus-castle.md` 10, check
+  `samus-spikes-mars-demo`, breakage `none`).
+- **For the lead to weigh:** with both suits her defence is 51 and a spike then does 1, because the attack of 23
+  doubled is under it. That is the flat-defence model working as agreed, but it does make the suits near-immunity
+  to spikes; say if they should ignore part of it.
+- **Not fixed by this:** the breakable floor above the spikes, and the clock tower's gears, which carry Aria's own
+  hero because its code rides a moving entity. Neither is a collision-byte effect.
+
 ## She obeys Aria's hold on the player (2026-11-13)
 
 The lead, playing:

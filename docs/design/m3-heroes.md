@@ -38,7 +38,8 @@ read from the sound drivers' RAM. Claims are tagged VERIFIED (how), INFERRED or 
 - A save at the station's pad or at the castle's statue, death, soft reset, Continue and a power cycle work for
   whichever hero is in play. A statue fills Samus's energy, missiles and power bombs. VERIFIED on both demo images.
 - **Samus in the castle** fires her whole kit (section 1.1), is drawn with her arm cannon, takes half of Aria's
-  damage from her own energy, through a defence of her own that her suits raise (2026-11-13), dies Fusion's own
+  damage from her own energy, through a defence of her own that her suits raise, is hurt by Aria's spikes
+  (2026-11-13), dies Fusion's own
   death, and what she collects (gold, items, souls, experience) stays in Soma's block. The HUD shows her energy as
   the number, her missiles as the lower bar, and her missile and power-bomb counts
   under the bars; the pause screen says SAMUS with her figures, her kit in place of Soma's stats (switchable there)
@@ -573,7 +574,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
-| 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles (+0x26 the kit's cursor; +0x27 the defence her last hit was taken through, 2026-11-13) | `life.c` |
+| 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles (+0x26 the kit's cursor; +0x27 the defence her last hit was taken through; +0x28 spike hits, +0x2C the attack a spike hands Aria, +0x30 its timer, +0x31 and +0x32 the cells under her feet, 2026-11-13) | `life.c` |
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |

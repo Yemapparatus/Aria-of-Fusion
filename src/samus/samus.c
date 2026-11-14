@@ -252,9 +252,18 @@ struct CollisionData {
 static void dma32(u32 src, u32 dst, u32 bytes);
 
 /* ---- The bridge (tools/spikes/samus-collision/aria_clip.c, GPL-3.0-or-later, our own code), on the target ---- */
+/* m5 (2026-11-13, the lead: "Breakable floor above spikes doesn't respond to Samus, she phases through" and
+ * "Samus doesn't respond to spikes, she phases through"): Aria's collision byte carries a floor effect beside the
+ * shape. On a flat cell, bit 2 set means the cell has one, and its type is bits 4-5 (cvaos
+ * src/code/code_08014548.c, where Aria's own hero latches it at player +0x50D). Measured over every room of the
+ * game (tools/spikes/samus-collision/aria_rooms.py) only four values carry one: 0x04, 0x14, 0x27 and 0x37, which
+ * are types 0 to 3. Measured on Aria's own hero, standing 150 frames on each against a plain floor cell of the
+ * same room: types 1, 2 and 3 are spikes and type 0 costs no HP (docs/design/m5-samus-castle.md 10). */
 #define ARIA_TOP       0x01
 #define ARIA_BOTTOM    0x02
-#define ARIA_FLIP_EFF  0x04
+#define ARIA_FLIP_EFF  0x04              /* on a flat cell: this cell has a floor effect, type in bits 4-5 */
+#define ARIA_EFF_MASK  0xC4              /* (b & ARIA_EFF_MASK) == ARIA_FLIP_EFF: a flat cell with an effect */
+#define ARIA_EFF_TYPE  0x30
 #define ARIA_SLOPE_MASK 0xC0
 #define ARIA_FULL16    0xFF
 #define FCLIP_AIR 0
@@ -806,6 +815,55 @@ static void dma32_fill0(u32 dst, u32 bytes)
     (void)REG_DMA3CNT;
 }
 
+/* Spikes (m5-samus-castle.md 10). Aria's own hero takes an attack of **23** from a cell whose floor effect is
+ * type 1, 2 or 3, through Aria's own DamagePlayer: measured on him at three defences, 35 of his HP at 11, 15 at 31
+ * and 1 at 60, which is Aria's own 2 * ATK - DEF with the attack 23. That routine is also what spaces the hits --
+ * it returns while the player is still invulnerable -- so this may be called on every frame she stands on one.
+ * She takes the same hit, so her own defence, her suits, the halving of sm_life_scale_hit and Aria's own damage
+ * number all follow from it. SM_MUT_NO_SPIKES is the samus-castle check's breakage.
+ *
+ * The cadence is Aria's own: standing on one, its hero is hurt on the frames 8, 58, 108 and 158 of a measured
+ * run -- **once every 50 frames** -- and his invulnerability counter stays 0 throughout, so the spacing belongs to
+ * the spike and not to any hurt state. She is hurt on the frame she touches one and every 50 frames she stays.
+ * LIFE+0x28 (life.c's block) counts the hits, LIFE+0x2C is the attack word handed over, LIFE+0x30 the timer. */
+extern void sm_aria_damage_player(volatile u16 *hit);
+#define SPIKE_ATTACK   23
+#define SPIKE_EVERY    50                /* frames between hits, as Aria hurts its own hero (measured) */
+#define SPIKE_HITS     (*(volatile u32 *)0x0203F628u)
+#define SPIKE_WORD     ((volatile u16 *)0x0203F62Cu)
+#define SPIKE_TIMER    (*(volatile u8 *)0x0203F630u)
+#define SPIKE_SEEN     (*(volatile u8 *)0x0203F631u)   /* the cell her feet were in last frame (verifier) */
+#define SPIKE_BELOW    (*(volatile u8 *)0x0203F632u)   /* and the one below them */
+
+static u32 spike_cell(u32 b)
+{
+    return (b & ARIA_EFF_MASK) == ARIA_FLIP_EFF && ((b & ARIA_EFF_TYPE) >> 4) != 0;
+}
+
+static void spike_check(void)
+{
+#ifndef SM_MUT_NO_SPIKES
+    s32 x = (s32)(s16)F16(gSamusData + 0x16) >> 2;     /* her own pixels: room x + X_OFF, and her feet */
+    s32 y = (s32)(s16)F16(gSamusData + 0x18) >> 2;
+    SPIKE_SEEN = (u8)cell(x, y - 1);
+    SPIKE_BELOW = (u8)cell(x, y + 1);
+    /* The timer runs whether or not she is on one this frame: Aria's own hit knocks the hero off the spikes for a
+     * few frames, and a timer that reset there would hurt her again the moment she landed (measured: hits every
+     * 20 frames instead of 50). */
+    if (SPIKE_TIMER)
+        SPIKE_TIMER--;
+    if (!spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW))
+        return;
+    if (SPIKE_TIMER)
+        return;
+    SPIKE_TIMER = SPIKE_EVERY;
+    SPIKE_WORD[0] = SPIKE_ATTACK;
+    SPIKE_WORD[1] = 0;                                 /* no element: Aria's plain path */
+    sm_aria_damage_player(SPIKE_WORD);
+    SPIKE_HITS++;
+#endif
+}
+
 /* As samus-proto rung 3b: Fusion's clipdata queries answered from Aria's collision map (low bits 0-1 = solid). */
 u32 sm_clip_for_samus(u16 ySub, u16 xSub);
 u32 sm_clip(struct CollisionData *c)
@@ -1273,6 +1331,7 @@ void sm_update(u8 *e)
         sm_SamusSetPose(SPOSE_HURT_REQUEST);
         CTL32(0x38)++;
     }
+    spike_check();                                     /* m5: Aria's spikes under her feet */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
                                                         * equipment; the hit pass runs after it and needs the figures */
