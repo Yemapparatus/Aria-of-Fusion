@@ -555,6 +555,22 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
             xi = 7 - xi;
         *pNextX = (u16)(((x & ~7) + xi) * 4);
         result = ((b >> 6) == 1 ? FSLOPE_STEEP : FSLOPE_SLIGHT) | ((b & ARIA_FLIP_EFF) ? FKEY_RIGHT : FKEY_LEFT);
+#ifndef SM_MUT_NO_JUMP_SLOPE
+        /* m5 section 18 (the lead's video of 2026-11-14, "sometimes she doesn't really jump", "most reliably
+         * when jumping while walking up them"): while she is rising, a floor slope must not be named as one.
+         * Fusion's jumping check probes her leading edge at her feet and, when a slope answers there, turns the
+         * jump into a landing on the spot (mf SamusCheckJumpingCollision returns SPOSE_LANDING_REQUEST and puts
+         * her y on that slope's surface). Climbing any staircase her leading edge is inside the next step, so
+         * every jump pressed while running up one was cancelled the frame it started: measured in 00-05, her
+         * pose went STANDING and back to RUNNING with the jump velocity Fusion had just set thrown away.
+         * It only bit while she was moving: standing on the same stairs her leading edge is over the step she is
+         * on, and her jump worked. Aria's own hero is not stopped by the next step either.
+         * Her falling probes are untouched (this is her rising only), so her landings and the slopes she walks
+         * are as they were -- measured: her climb of 00-05's 45 degree staircase is pixel for pixel what it was,
+         * and samus-stairs on 00-00's 1:4 slopes is unchanged. */
+        if ((s16)F16(gSamusData + 0x1C) > 0)
+            result = FSLOPE_NONE;
+#endif
         if (CTL[0x41] & 1) {
             /* Option (CTL+0x2A bit0): Fusion probes slopes at a foot edge (x +-30 sub-px, mf sSamusCollisionOffsets),
              * so she stands at the edge's height, up to 7.5 px off the surface under her centre on a 1:1 slope.

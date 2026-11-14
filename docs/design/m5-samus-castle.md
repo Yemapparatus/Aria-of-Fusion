@@ -831,7 +831,7 @@ probe under her feet while she is on the ground, and it needs its own check agai
 
 The lead's reports of 2026-11-12, *"Jumping while standing on stairs - sometimes she doesn't really jump"*, and
 of 2026-11-14, *"most reliably when jumping while walking up them"*, *"maybe you're walking too slow when you do
-the test jump?"*, with a video. **Reproduced, and its cause measured.** Not repaired.
+the test jump?"*, with a video. **Reproduced, cause found, repaired** (section 18.4).
 
 ### 18.1 The room, and the kind of stairs
 
@@ -871,43 +871,75 @@ SPOSE_RUNNING: the jump is started and then cancelled inside the same frame. Tha
 56 px on this room's flat against Aria's own hero's 48, and every one of eleven jumps pressed while running up
 00-00's 1:4 stairs lifted her.
 
-### 18.3 What cancels it
+### 18.3 What cancels it, exactly
 
-**The floor snap** (`stair_snap`). Built with `SM_MUT_NO_SNAP` -- the snap off -- **all four jumps start**,
-including the one on the stairs.
+**VERIFIED** (2026-11-14) by recording the unit's own frame: her pose and Fusion's input word before
+`SamusUpdatePhysics`, the pose and velocity it chose, the y and previous y the collision step then saw, and the
+pose it left.
 
-**INFERRED** from that and from Fusion's own source: Fusion arms a jump in `SamusRunning` (KEY_A sets
-`forcedMovement` to `FORCED_MOVEMENT_MID_AIR_JUMP`) and then runs `SamusCheckCollisions`, which decides a pose of
-its own from where her feet are and grants that at the end of the step. The snap runs immediately before that
-step and puts her feet **exactly** on Aria's surface, so the collision finds a hero standing on the ground and
-its pose wins over the jump.
+| | the pose handler | the collision step | end of frame |
+|---|---|---|---|
+| running on the flat | pose 3, edge 1 -> pose **0x0A**, yVelocity **214** | saw y 1656 prevY 1663 (UP) | pose 0x0A, y rising 16 q-px a frame |
+| running up the stairs | pose 3, edge 1 -> pose **0x0A**, yVelocity **214** | saw y 1625 prevY 1631 (UP) | **pose 0x00, velocity 0** |
 
-### 18.4 Six repairs tried, all backed out
+So Fusion arms the jump correctly in both cases -- the button edge arrives, `SamusRunning` sets
+`FORCED_MOVEMENT_MID_AIR_JUMP`, `SamusSetMidAirPose` gives her the jump pose and the jump velocity -- and the
+collision step then throws it away on the stairs.
 
-None is in the build. Each is written down with why it fails, so the next session does not pay for them again.
+**The collision step that throws it away is Fusion's own jumping check.** `SamusCheckJumpingCollision` (mf
+samus.c), which runs because she is moving up, probes **her leading edge at her feet**:
 
-1. **Skip the snap on the frame the button edge is seen.** No change. The engine clears the edge inside its own
-   collision step, so the call after that step no longer sees it; latching the frame in the call before it and
-   skipping both calls also changed nothing.
-2. **Hold the snap off for four frames around the press** (counters confirm it did not run). No change -- so it
-   is not only the frames at the press that matter.
-3. **Stop the snap writing `gPreviousYPosition`.** All four jump -- but she stops climbing. That write is what
-   keeps her run alive across a slope (the reason it is there, recorded in `stair_snap`'s own comment).
-4. **Move `gPreviousYPosition` by the snap's own delta** instead of setting it equal to her new y. No change.
-5. **Lift her clear of the surface on the jump frame** (half a pixel, 2 px and 4 px tried). No change.
-6. **Leave the 45 degree cells to Fusion's own steep-slope handling** (no snap on a steep cell). All four jump --
-   and she stops climbing: measured, she walks level into the staircase, her feet at y 413.75 from x 65 to x 80
-   where Aria's surface has dropped to 405.
+```c
+xPosition = gSamusData.xPosition + sSamusCollisionOffsets[collisionType][unk_4];
+result = SamusCheckCollisionAtPosition(xPosition, gSamusData.yPosition, &nextX, &nextY, &var_0);
+if (var_0 != 0 && result != SLOPE_NONE) {
+    gSamusData.slopeType = result;
+    gSamusData.yPosition = nextY;
+    return SPOSE_LANDING_REQUEST;          /* the jump becomes a landing, on the spot */
+}
+```
 
-### 18.5 What 3 and 6 together say, and the next step
+Climbing any staircase, her leading edge is **inside the next step**: it is solid, and the bridge names it a
+floor slope. So the jump is turned into a landing the frame it starts. Standing still on the same stairs her
+leading edge is over the step she is already on, which is why that jump works, and on the flat nothing answers
+as a slope at all.
 
-Repair 6 is the telling one. **Fusion's own steep floor slope spans a 16 px block and rises 16 px; Aria's 45
-degree cell is 8 px and rises 8.** So Fusion cannot carry her up Aria's stairs by itself, which is why the snap
-exists -- and the snap is what cancels the jump. The two cannot both be right while the bridge answers Fusion in
-Aria's 8 px terms.
+### 18.4 The repair
 
-The next thing to measure, and the first real candidate for a repair: `sm_check_collision_at` computes the
-`*pNextX` / `*pNextY` it hands Fusion for a slope cell **on the 8 px cell**. Give Fusion a steep Aria cell in its
-own 16 px terms instead, so that its own slope code both carries her up and starts a jump from the surface; then
-the snap can stop touching steep cells (repair 6) and the jump works with it. `jump45.py` is the test, and it
-takes under a minute.
+**While she is rising, a floor slope is not named as one.** One line in `sm_check_collision_at`: when her
+yVelocity is upward, the slope branch answers `FSLOPE_NONE` instead of a slope type. The cell's solidity
+(`*pKind`) and everything her falling probes see are untouched, so her landings, the slopes she walks and her
+walls are exactly as they were.
+
+**Measured** (2026-11-14, the demo image of `make demo-mars`):
+
+- all four jumps of `jump45.py` now start, the one on the stairs with her slopeType 0x0011 under her, and it
+  rises as far as the same jump on the flat below the staircase;
+- her climb of that staircase is **pixel for pixel what it was** (her feet on the surface at 416, 414, 411,
+  408, 407, 404, 401, 398, 395, 392, 390, 387, 384 as before);
+- `samus-stairs-mars-demo`, which drives 00-00's 1:4 slopes, is unchanged and passes.
+
+The check carries it: `samus-stairs-mars-demo` session J walks her into 00-05 on her own legs, waits the
+room-name banner out and presses the four jumps, judging that each starts and that the one made while running
+up the stairs rises at least four fifths of the one made on the flat below them. Its breakage
+(`SAMUS_STAIRS_MUTATE=jumpslope`, the build define `SM_MUT_NO_JUMP_SLOPE`) names a slope while she rises as
+before, and J fails.
+
+### 18.5 Repairs tried first, and why they were wrong
+
+All were backed out. They are listed because each one looked right.
+
+1. **Skip the floor snap on the frame the button edge is seen**, and **hold it off for four frames** around the
+   press. No change: the snap is not what cancels the jump (the counters show it did not run, and the jump still
+   died).
+2. **Stop the snap writing `gPreviousYPosition`**, and **move that write by the snap's own delta**. The first
+   makes jumps work and stops her climbing -- the write is what keeps her run alive across a slope -- and the
+   second changes nothing. Fusion does see UP in both cases; the cancellation is further on.
+3. **Lift her clear of the surface on the jump frame** (half a pixel, 2 px, 4 px). No change.
+4. **Leave 45 degree cells to Fusion's own slope handling** (no snap on them). Jumps work and she stops
+   climbing: measured, she walks level into the staircase, her feet at y 413.75 from x 65 to x 80 where Aria's
+   surface has dropped to 405. Fusion's own steep floor slope is a 16 px block rising 16 px; Aria's 45 degree
+   cell is 8 px rising 8, so Fusion cannot carry her up Aria's stairs by itself.
+5. **Tell Fusion the cell is a slight slope**, and **tell it the cell is plain solid or plain air**. Neither
+   changed the slopeType she ends up with, because the slope type Fusion keeps comes from
+   `sm_check_collision_at`'s own answer, not from `clip_at`'s -- which is where the repair finally went.
