@@ -589,10 +589,20 @@ room's spikes -- the likeliest breakable floor. The way in is from 06-10 (160): 
 | x after 40, 50, 60, 70 frames | 189.5, 204.5, 219.5, 234.5 | 184, 184, 184, 184 |
 | then | through the door into 06-14 | still 184 |
 
-**Measured** on the demo image. Her speed drops to 0 and her pose changes at x 184.25 with no resync of ours
-(`CTL+0x10` steady), so it is Fusion's own collision that stops her, on an answer the bridge gave. Jumping and
-morphing do not get her past. The unit's standable boxes are not involved: the same thing happens with
-`SM_MUT_NO_PLATS`, and the box list is empty there.
+**Measured** on the demo image, frame by frame (corrected on 2026-11-14; the first reading of this, that a wall
+stops her, was wrong). What happens is this: she runs right along a gear floor (the cell under her reads `0x27`),
+and at x 179 that cell becomes `0x00`. Two frames later her x velocity is **zeroed**, her pose becomes MID_AIR
+and she falls straight down from y 160, keeping x 184.25 all the way. She has run off the end of a floor that is
+not in Aria's collision map -- and Aria's own hero walks that same stretch, x 185 to 234, at a steady y 111.
+
+So the floor he walks on there is invisible to her, which is the shape of the lead's *"she phases through"*. It is
+**not** a standable object either: with the list work built in (`SM_SAMUS_PLATS`) and its boxes answering the
+floor, nothing is registered anywhere near her there and she still runs off at the same pixel.
+
+Her cell reader also returns `0x03` for every x from 208 to 420, which is the signature of Aria's own lookup
+clamping to the edge of its layer, so the bytes the bridge gets for the right-hand part of that room cannot be
+trusted. That is the thread to pull: what the collision layer's width really is, and which of a room header's
+three layer records (+0x08, +0x0C, +0x10) the hero's own code ends up reading.
 
 **What the cells say.** Placing her along that row, her own reader (Aria's `sub_08001A00`, the same function its
 hero uses) reports air from x 160 to 204 and `0x03` -- top and bottom bits, which the bridge answers as a full
