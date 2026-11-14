@@ -1193,3 +1193,56 @@ The whole box is floor again. **Measured** on a Garden platform in 05-01, droppe
 above it: from 6 and 20 she lands and rides it up (her feet on its live top, 97.75/98, 81.75/82, 79.75/80); from
 40 the platform has risen past her before she arrives and she goes by it, which is the platform moving, not the
 floor failing.
+
+## 23. The gears and the breakable floors: measured, neither repaired (2026-11-14)
+
+The lead, after the build of section 22: *"Vertical gears are still intangible"* and *"Breakable floors are now
+solid, but they don't break like they should when Soma stands on them"*. Both were taken; neither is repaired.
+What follows is what was measured, so the next session starts from it.
+
+### 23.1 The breakable floor does nothing at all under her
+
+06-14, next to the Clock Tower's lower save, holds three `0x32` objects at room y 416 (section 15's note). Each
+hero was stood on one and the object's own 0x84 bytes watched for 90 frames. **VERIFIED** (2026-11-14):
+
+- **Aria's own hero**: thirty-three of the object's bytes change, its flags byte `+0x58` goes 0x40 to 0x00 and
+  **its slot empties** -- the floor breaks and the entity is deleted.
+- **her**: **not one byte of the object changes**, and the slot still holds it.
+
+Not "it breaks late" or "it breaks wrongly": nothing happens. The object does register itself as standable for
+her (section 19 made that work, and the unit keeps its box), so `Object32Update` is running -- the registration
+is inside it, a distance test against `gEwramData->unk_13110`'s own +0x40/+0x44. What never happens is the
+break, which `sub_080421AC` decides from the hero's and the object's `+0x70` blocks.
+
+**Two repairs tried and rejected, both measured:**
+
+1. **Slot 0's `+0x74` and `+0x78`.** Aria's own hero has 0x08 and 0x25 there; her stand-in has 0x00 and 0x00
+   (and six other bytes of the slot differ: `+0x0D`, `+0x4D`, `+0x55`-`+0x57`, `+0x6D`). Poking both to Aria's
+   values changed nothing.
+2. **Marking the standable entry as the one she is on.** Aria's hero code tests bit 3 of
+   `unk_131AC[i]` for the entry its hero stands on. Writing her entry back into the list each frame with that
+   bit set, and holding the count at 1, changed nothing.
+
+So the trigger is neither of those. The next thing to read is `sub_080421AC` (vanilla 0x080421AC) against the
+two heroes' `+0x70` blocks -- hers is `01 01 03 00 00 ...`, his `01 01 03 00 08 ...` -- and the five fields it
+compares at +0, +2, +4, +5 and +6 of each.
+
+### 23.2 The vertical gears are the shape, and the shape would not answer
+
+**VERIFIED** (2026-11-14, room 06-10): the room registers a shape at `0x0201316C` -- object 0x0200166C, whose
+method table (combined 0x0891868C, vanilla 0x0811868C) holds `{1, ceiling 0x0805A92D, floor 0x0805A749,
+0x0805A839, 0x0805A83D, 0x0805A841}`. Its position reads room (96, 288) and its `+0x18` reads 90.
+
+The bridge was given that floor function, in `floor_solid_px` **and** in `clip_at` (section 17.3's attempt only
+had the first, which is why it could not land her). She still falls straight through the rim: dropped at the
+gear's centre x she goes 193.5, 212.25, 248.5, 288.5, 328.5, 368.5 and settles at 371, never on the ground.
+
+Instrumented, the call **is** reached -- the slot, the table and the function pointer are all found and the
+function runs -- and it answers **0 every time**: "the rim is not over this point". Not once in a whole fall
+through the gear's area did it answer solid, with the point given as **camera-relative pixels** and again as
+**camera-relative 16.16**. Section 17.3 reported four to eight negative answers from this same function last
+night, so something about how it is called then and now differs, and that is where the next attempt starts: the
+argument order, what `+0x18` actually is (90 here against the 64 measured last night), and whether the function
+wants the hero entity rather than a point.
+
+Nothing of either attempt is in the build.
