@@ -365,28 +365,52 @@ step uploads) and slot 11, which the unit claimed so that enemies loaded later w
 her body. The longest free run was then **seven** - one short. With Soma as the hero the same table left slots
 4-14 free and Death took 4-11. **VERIFIED** (the table read in room 157 for both heroes).
 
-**The repair** (`src/samus/samus.c` `obj_slots`, called from her draw hook). While she is the hero:
+**The repair, twice undone and once remade.** What this section first shipped -- handing Soma's four slots back
+to Aria and claiming three of her own -- is **gone**; 11.1 says why, and 11.2 says what stands in its place.
 
-- Soma's four slots are handed back to Aria **once per arrival** (`CTL+0x4C` bit 0 latches it, cleared at her
-  create). His graphics are loaded but never drawn; Aria does not load them again for a later room (**VERIFIED**:
-  freed once in 00-04, still free after two more room loads), and the next hero to stand in Aria arrives through a
-  room load, which allocates his afresh.
-- Her own windows are claimed instead: slots 10, 11 and 14, which cover her projectiles (`0x340-0x37F`) and her
-  body (`0x380-0x3FF`); slot 15 is Aria's own and is left alone. Before, only slot 11 was claimed, so Aria could
-  and did hand out the slots her projectile tiles live in.
+### 11.1 Handing Soma's slots back broke Aria's bookkeeping (2026-11-14)
 
-The longest free run becomes **ten**, and Death takes slots 0-7 - tiles `0x000-0x1FF`, which hold nothing of hers.
-**Measured** on the built image: Death in the Clock Tower for both heroes, same HP, with his parts; her slots held.
+The lead played that build and found **a garbled HUD, garbled damage numbers, candles and many enemies**, and the
+Clock Tower's Graham scene never ending.
+
+Freeing a slot clears its bit in the allocator's table, but Aria's **record** of what is loaded where is a
+separate thing: `sub_0803AFB8` answers "is this descriptor already loaded?" from that record, and what the
+allocator gives is written into the entity that asked. The hand-back cleared the bits under a record that still
+claimed them, so the next loads landed on top of graphics that record still pointed at, and everything drawn from
+those slots came out of the wrong tiles. **Measured**: in room 161 the HUD's two numbers are blocks of colour
+with the hand-back and read "10 10" without it, on the same image otherwise. `SM_MUT_FREE_SOMA_GFX` brings it
+back for a measurement; nothing ships with it.
+
+The three claims went with it: claiming 10 and 14 as well as 11 took two more slots out of Aria's pool, which is
+how a boss goes missing in the first place.
+
+### 11.2 The claim on her body's slot is what kept the boss out (2026-11-14)
+
+Soma's four slots and Aria's own frame slot (15) leave 4 to 14 free, eleven in a row. **Every** run of eight in
+that range passes through slot 11 -- 4-11, 5-12, 6-13, 7-14 -- and slot 11 is the one the unit claimed for her
+body's left-hand half. So the claim did not merely make Death's room unlucky: it meant **no boss anywhere could
+be made at all**, in any room, for as long as she was the hero.
+
+The claim is gone, and nothing of Aria's pool is claimed any more. The trade is not close:
+
+- Her own sprite is not at risk either way: her six parts are copied into the window **every frame**, so anything
+  written over them is gone again within a frame.
+- What is at risk is the other sprite showing her pixels in the sixteen tiles it shares. **Measured** in room
+  157 with the claim gone: Death is made, and draws his cloak, his skull and his scythe as Aria draws them.
+- The lead's *"graphics overwritten while speedboosting"* is not evidence for the claim: that is the block at
+  every room change (section 12.4), which happens to Aria's own hero and on an image with no hero units.
+
+A move of her windows was considered instead and **dropped**: Aria's own game draws from tiles `0x000`-`0x1FF`
+in ordinary rooms (measured in 0, 160 and 251), so the low slots are not spare; and the only three-slot
+arrangements that leave a boss eight in a row (slots 4-6, or 12-14) cannot hold her windows, because a slot is
+sixteen tiles wide and her sprite's pieces are laid out across a sheet thirty-two wide.
 
 **Checked**: `samus-bosses-mars-demo`, two sessions (Soma as the yardstick, then her), the Clock Tower (room 157)
 and an ordinary room (251), each reached by its header pointer. Judged against Aria's own hero in the same image:
-every entity update Aria made for him it made for her, the biggest HP in the room is the same, Death's update is
-in a slot for both, her three slots are held, and the free run before the room is at least eight. Breakage
-`SAMUS_BOSSES_MUTATE=keep-soma-gfx` (`SM_MUT_KEEP_SOMA_GFX`) keeps Soma's four slots and fails four judgments,
-with the lead's symptom: no Death.
-
-This may also be behind the lead's *"graphics overwritten while speedboosting through rooms killing enemies"*: her
-projectile window sat in slots Aria was free to hand to an enemy, and that is now claimed. Not yet confirmed.
+Death's update is in a slot for both, the biggest HP in the room is the same, every entity Aria made for him it
+made for her, the ordinary room's sets match, and the free run she leaves Aria is at least eight. Breakage
+`SAMUS_BOSSES_MUTATE=claim` (`SM_MUT_CLAIM_SLOT`) claims slot 11 again: the run falls to seven and she loses
+Death.
 
 ## 12. The rest of the lead's play list of 2026-11-13: what was found (2026-11-14)
 

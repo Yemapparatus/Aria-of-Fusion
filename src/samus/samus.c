@@ -1758,7 +1758,22 @@ static void obj_slots(void)
      *
      * Claimed here as before: only slot B, her body's. Claiming 10 and 14 as well took two more slots out of
      * Aria's pool, which is how a boss goes missing, and the lead's report came with "many enemies" broken. */
+    /* 2026-11-14, the third reading of this. Slot 11 is her body's left-hand half, and the unit used to claim it
+     * so that nothing of Aria's would stream tiles over it. The claim is what keeps a boss out: Soma's four
+     * slots and Aria's own frame slot leave 4 to 14 free, and every run of eight in that range passes through
+     * 11, so a claimed 11 means no boss anywhere, for ever. Dropped, because the trade is not close:
+     *   - her own sprite is not at risk either way: her six parts are copied into the window every frame, so
+     *     anything written over them is gone again within a frame;
+     *   - what is at risk is the other sprite showing her pixels in the sixteen tiles it shares, and Death,
+     *     measured in room 157 with the claim gone, draws his cloak, skull and scythe as Aria draws them;
+     *   - the lead's "graphics overwritten while speedboosting" turned out to be the block at every room change
+     *     (section 12.4), which happens to Aria's own hero too, so it is not evidence for this claim.
+     * SM_MUT_CLAIM_SLOT brings it back, and samus-bosses-mars-demo uses that as its breakage. */
+#ifdef SM_MUT_CLAIM_SLOT
     static const u8 hers[1] = {11};
+#else
+    static const u8 hers[1] = {16};                    /* 16 is Aria's spare: claiming it takes nothing away */
+#endif
     u32 i, s;
 
 #ifdef SM_MUT_FREE_SOMA_GFX
