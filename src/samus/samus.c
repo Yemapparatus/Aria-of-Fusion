@@ -1612,6 +1612,19 @@ void sm_update(u8 *e)
     CTL16(0x5A) = CAM_Y;
     F16(0x03001228u) = (u16)((CAM_X + X_OFF) * 4);
     F16(0x0300122Au) = (u16)(CAM_Y * 4);
+#ifndef SM_MUT_NO_PROJ_RELOAD
+    /* m5 section 20: her beam, missile and flare tiles live in Aria OBJ slot 10 and were loaded **once**.
+     * Section 11.2 dropped the unit's claim on Aria's slots so that bosses could be made again, and claiming
+     * slot 10 is no more possible than claiming 11 -- every run of eight in the free range passes through both --
+     * so nothing stops a room streaming its own tiles over hers. 05-10, the Floating Garden room next to the
+     * Clock Tower, does exactly that: Aria holds slots 0 to 11 there and her tiles come out changed, which is
+     * the lead's "as soon as I entered the clock tower ... just the beam itself goes, there's a tiny bit of blue
+     * left over". Loading them again at the room load is too early (Aria streams after it), so they are loaded
+     * again whenever Fusion asks for a new projectile (gSamusData.newProjectile): the frame before the shot
+     * needs them, which is the only frame they have to be right. */
+    if (F8(gSamusData + 9) && (*(volatile u8 *)(0x02012FF0u + 10 * 8) & 1))
+        CTL[0x40] |= 2;                                /* only where Aria holds the slot they live in */
+#endif
     if (CTL[0x40] & 2) {
         CTL[0x40] &= ~2;
         load_proj_gfx();

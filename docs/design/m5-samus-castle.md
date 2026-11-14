@@ -1031,7 +1031,40 @@ step of a script each frame through the table at vanilla 0x085266D8 indexed by t
 that ends a script is what restores the screen. Calling that, rather than deleting the entity under it, is the
 shape the repair should take.
 
-### 20.3 The beam graphics: not reproduced
+### 20.3 The beam graphics: reproduced, and it is the Garden
+
+The lead, asked where: *"Not that entrance, the other one from garden"*, and *"just the beam itself goes, there's
+a tiny bit of blue left over"*. That is the door between the Floating Garden and the Clock Tower (05-10 and
+06-34), and the damage is done in **05-10**, before the Tower.
+
+**VERIFIED** (2026-11-14): in 05-10 Aria holds OBJ slots **0 to 11** -- slot 10 among them, which is where her
+beam, missile and flare tiles live (Aria tiles 0x340-0x37F). Her tiles there read `e0e9643124...` against
+`b9502f2dd4...` in every other room measured, and her shots draw **dark and jagged with a little blue left**,
+which is the lead's words exactly. Five Clock Tower rooms and the Corridor door into 06-33 are all clean, which
+is why the first hunt found nothing: the fault is in the room next door, and the lead meets it on the way in.
+
+The mechanism was already written down and is section 11.2's cost: the unit's claim on Aria's slots was dropped
+so that a boss's run of eight could fit again, and slot 10 cannot be claimed either -- every run of eight in the
+free range passes through 10 and 11 both. Nothing stops a room streaming over her tiles, and unlike her body,
+which is copied into its window every frame, hers were loaded **once per arrival**.
+
+**The repair**: load them again when Fusion asks for a new projectile (`gSamusData.newProjectile`) **and** Aria
+holds slot 10. The frame before a shot needs them is the only frame they have to be right, and a room that never
+takes the slot pays nothing. Loading them at the room load instead is too early -- Aria streams after it
+(measured: the tiles were still wrong).
+
+Measured in 05-10: with the repair her shots draw as clean blue rings; with `SM_MUT_NO_PROJ_RELOAD` they are the
+dark jagged sprites above. `samus-beam-mars-demo` judges that Aria really does hold the slot there, that firing
+loads her tiles again (they change), and that firing in 00-05, where Aria does not hold it, loads nothing.
+
+**Found on the way, not repaired**: a fresh load gives a different set of tiles from the arrival's, because the
+arrival loads them before her own record is applied. Her shot graphics therefore do not follow a beam she picks
+up mid-play; they are whatever her equipment was at the arrival. With this repair they do follow it in any room
+that takes slot 10, and not in any other, which is worse than either answer on its own and should be settled by
+loading them when her beams change.
+
+### 20.4 Before the Garden was named: what had been ruled out
+
 
 **Not reproduced** (2026-11-14), on any route tried: her projectile tiles (Aria OBJ tiles 0x340-0x37F) and her
 beam palette row are byte-identical before and after entering five Clock Tower rooms (06-33, 06-00, 06-10,
