@@ -387,3 +387,64 @@ with the lead's symptom: no Death.
 
 This may also be behind the lead's *"graphics overwritten while speedboosting through rooms killing enemies"*: her
 projectile window sat in slots Aria was free to hand to an enemy, and that is now claimed. Not yet confirmed.
+
+## 12. The rest of the lead's play list of 2026-11-13: what was found (2026-11-14)
+
+The lead's list, after the spikes and the hazard figure were repaired (sections 10 and 10.1), held four more items.
+Two are repaired above and in `m4-samus-weapons.md` 12; these are the other two, plus what the hunt turned up.
+
+### 12.1 The clock tower's gears do not carry her: not found
+
+*"Clock tower gears don't move Samus when she stands on them"*. The gear was **not identified**, so nothing was
+changed (the lead, 2026-11-13: *"Hold out for the rule"*).
+
+What was ruled out, all **VERIFIED**:
+
+- It is not a floor effect of the collision byte. Aria's floor effects are the four values the cells hold
+  (`0x04`, `0x14`, `0x27`, `0x37`); type 0 (`0x04`) is read at vanilla `0x0801B1FC` and dispatched at
+  `0x0801B266`, which is Aria's **stairs** handling, not a push.
+- It is not the pendulums of room 159 (special object 0x34, five of them at y 80, over a floor of spikes): their
+  update is a two-line dispatcher and their room is the spike corridor the lead met in section 10.
+- No special object whose update refers to the player entity (the only ones are 0x12, 0x1A, 0x1C and 0x1E; found
+  by the pool word `0x000004E4` within each update's reach) stands in any Clock Tower room (148-177). Object 0x12,
+  the one that does carry a hero, is in rooms 16, 18, 22, 42, 43, 265, 275 and 276 -- and it **does** carry Aria's
+  own hero in our image (measured in room 16: he rode from room x 296 to 120).
+
+What that leaves, and what the next session should measure: the gear is probably an entity that is **solid**
+without moving the player -- a platform the hero's own code stands on. Her terrain comes from the bridge
+(`sm_check_collision_at`), which answers from Aria's tile map alone, so no entity is solid for her and she falls
+through every one of them. That is one root cause for the gears and for the breakable floor below, and the repair
+is the entity collision the lead approved in principle on 2026-11-13; it needs Aria's own rule for which entities
+are solid, which is still unread.
+
+### 12.2 The breakable floor above the spikes: the same root
+
+*"Breakable floor above spikes doesn't respond to Samus, she phases through"*. Not repaired, same reason: the
+bridge answers Fusion's terrain questions from Aria's tile map, and a breakable floor is an entity. **INFERRED**
+from 12.1; her falling through one has not been measured in that room.
+
+### 12.3 Jumping on the stairs: not reproduced
+
+*"Jumping while standing on stairs - sometimes she doesn't really jump"*. On 00-00's stairs (room x 288 to 415)
+nine standing jumps, one every two steps up the slope, each rose **40 px**, the same as her jump from the flat
+floor of the same room; none was swallowed. **Measured.** Either the fault is elsewhere (another staircase, or a
+jump while running or at a junction, which this script could not drive far enough to show) or it needs the lead to
+say where it happened.
+
+### 12.4 A garbled block at every room change (new, and not hers)
+
+Chasing *"graphics overwritten while speedboosting through rooms killing enemies"* found something larger: a
+flesh-coloured block fills the middle of the screen while the room-name banner is up, **at every room change**.
+It is not hers and not the speed booster:
+
+- it happens for **Aria's own hero** walking (measured: Soma, room 00-00 to the Castle Corridor, frames 271-311
+  after the change);
+- it happens on an image built **without the hero units**;
+- her own OBJ windows are untouched while it happens (slots 10, 11, 14 held, her projectile tiles unchanged over
+  240 frames of speedboosting), so section 11's slot work is not what it is about.
+
+At that moment Aria has window 0 on and `WIN0H = WIN0V = BLDY = 0x30B8`, with `BLDCNT = 0x3FFE` (darken, every
+target) and `DISPCNT = 0x3F00`. `BLDY` keeps only five bits, so that value is a full darken -- which would be
+black, not flesh. **Measured**; what draws the block is **not** established. Worth its own session: the first
+thing to settle is whether vanilla Aria does the same (a plain Aria run at a room change), and the first
+suspicion if it does not is a pointer the relocation misses.
