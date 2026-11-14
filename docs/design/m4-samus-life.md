@@ -341,26 +341,29 @@ right after the load) asks `sm_life_defence` which defence this hit is taken thr
 
 - **Soma**: Aria's own `currentDEF`, unchanged, so nothing of his moves (the check measures this: a zombie takes
   the same off him with the hero units in the image as without them, R0 against R1).
-- **Samus**: `DEF_BASE 11`, plus **20 for the Varia Suit** and **40 for the Gravity Suit** (which stands for both,
-  because Fusion's Gravity carries Varia's protection and a seed may hand her Gravity first). The suit is Fusion's
-  own `gEquipment.suitMiscStatus` bit 4 and bit 5, read from her swap buffer.
+- **Samus**: `DEF_BASE 11`, plus **20 for the Varia Suit and 20 for the Gravity Suit**, independent of each other
+  and adding up, so she has 31 with either one and 51 with both (the lead, 2026-11-13: "Varia and Gravity should
+  each be an independent +20 in the rando", because a seed hands them out as two separate pickups in either order).
+  The suit is Fusion's own `gEquipment.suitMiscStatus` bit 4 and bit 5, read from her swap buffer.
 
 `DEF_BASE` is Soma's own defence at level 1 (11, read off his page), so she starts level with him, and Aria's own
 formula then gives the suits Fusion's own shape: against the median regular enemy (ATK 33, so 2 * ATK = 66) she
-takes 55, 35 and 15 before the halving, which is **1.00, 0.64 and 0.27** -- Fusion's own 60 / 30 suit reduction
-within a few percent, with no damage modifiers written anywhere. The halving of `sm_life_scale_hit` (decision H4)
+takes 55 with no suit, 35 with one and 15 with both, before the halving, which is **1.00, 0.64 and 0.27** --
+Fusion's own 60 / 30 suit reduction within a few percent, with no damage modifiers written anywhere. The halving of `sm_life_scale_hit` (decision H4)
 stays until energy tanks are in the pool, because 99 energy against Soma's 320 HP is the other half of that sum.
 Anything the castle ever lets her wear (Aria's own armour and accessories, which the lead means to mix into the
 pool) is a further term in the same routine.
 
-**Checked** (`samus-life` S3, a session of its own): in the zombies' corridor of 00-00, one hit in each of the three
-suit states, her suit byte set and the defence the unit used recorded. The first hit -- no suit, where her defence
+**Checked** (`samus-life` S3, a session of its own): in the zombies' corridor of 00-00, one hit in each of the four
+suit states -- none, Varia, Gravity, both -- her suit byte set and the defence the unit used recorded. The first hit -- no suit, where her defence
 equals Soma's own -- gives Aria's `2 * ATK` for those zombies (18), and each suit is then judged against **Aria's
 own formula** for the defence the unit used, not against any record of ours; the session also checks the player's
-resist mask is 0, so the plain path is the one running. Measured: defence 11, 31 and 51, and hits of 7, 1 and 1 for
-losses of 3, 1 and 1. Those zombies are weak enough that both suits reach Aria's floor of 1, which is why the order
-can only be judged as "no suit takes less than a worse one"; the figures are what prove each suit. The breakage
-`no-defence` (`sm_life_defence` returns Aria's own figure, so the suits do nothing) fails six of those judgments.
+resist mask is 0, so the plain path is the one running. Measured: defence 11, 31, 31 and 51, and hits of 7, 1, 1 and 1 for
+losses of 3, 1, 1 and 1 -- so either suit alone is worth the same and the two together are the sum of the two
+apart, which the session judges. Those zombies are weak enough that every suited hit reaches Aria's floor of 1,
+which is why the order itself can only be judged as "no suit takes less than a worse one"; the figures are what
+prove each suit. The breakage
+`no-defence` (`sm_life_defence` returns Aria's own figure, so the suits do nothing) fails nine of those judgments.
 
 ## 6. What she collects, and statues
 
@@ -440,7 +443,7 @@ run; results in `build/sl/mut-*/samus-life/summary.json`):
 | `host-off` | `sm_life_host` does nothing | FAIL F and G: the slots hold HP 99, MP 10, her figures, as Soma's |
 | `no-statue` | `sm_life_statue` does nothing | FAIL G: power bombs 1 of 10 after the save, in RAM and in the record |
 | `no-menu` | the pause page is not dressed | FAIL B: Soma's portrait cells, his name tiles, no PB row |
-| `no-defence` | `sm_life_defence` returns Aria's own figure, so her suits do nothing | FAIL S3, six judgments (2026-11-13): the defence of each of the three hits is Soma's own 11, not hers, and the two suited hits take 7 for a loss of 3 where Aria's own formula for her defence gives 1 |
+| `no-defence` | `sm_life_defence` returns Aria's own figure, so her suits do nothing | FAIL S3, nine judgments (2026-11-13): the defence of each of the four hits is Soma's own 11, not hers, and every suited hit takes 7 for a loss of 3 where Aria's own formula for her defence gives 1 |
 | `no-portrait` | `sm_life_portrait` does nothing | FAIL B, ten judgments (2026-11-13): Soma's portrait cells and his graphics are on her page, all 48 rows of the picture differ from the frame composed from the ROM, her palette row is not written (all zero, so the background is 0x0000 against the page's own panel colour 0x0003), it does not match her sprite's palette in any of the three suits, and the row below the picture holds his tiles |
 | `no-hud` | the HUD's draw is not replaced | FAIL A: no second row of digits |
 

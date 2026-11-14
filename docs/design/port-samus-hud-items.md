@@ -186,7 +186,8 @@ Treat them as approximate.) Fusion =
 - energy loss = `max(1, round((2·ATK − DEF_samus) × k))`, with DEF_samus = 0. Apply suits as factors, as Fusion does
   (`sSuitDamageReductionPercent`: Varia 0.3-0.9, Gravity 0.1-0.8 by enemy class). The default proposal is the SDRT_60_30
   row: Varia ×0.6, Gravity ×0.3.
-- **As built (2026-11-13): the suits are a defence stat in Aria's own formula** (base 11, Varia +20, Gravity +40),
+- **As built (2026-11-13): the suits are a defence stat in Aria's own formula** (base 11, Varia +20 and Gravity
+  +20, independent of each other and adding up),
   which gives Fusion's 60 / 30 reduction with no table of ours, and k = 1/2 stays until energy tanks are in the
   pool (`m4-samus-life.md` 5.1). The proposal below is what the study said before that.
 - k = 0.727 makes the median Aria regular hit equal the median Fusion contact hit (48 energy; regular hits then run

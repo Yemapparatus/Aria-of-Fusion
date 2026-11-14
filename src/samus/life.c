@@ -33,8 +33,9 @@ typedef void (*entity_fn)(u8 *e);
  * reduction for a median hit (m4-samus-life.md 5.1). */
 #define DEF_BASE       11u
 #define DEF_VARIA      20u               /* gEquipment.suitMiscStatus bit 4 */
-#define DEF_GRAVITY    40u               /* bit 5, and it stands for both: Fusion's Gravity carries Varia's own
-                                          * protection, and a seed may hand her Gravity first */
+#define DEF_GRAVITY    20u               /* bit 5. The two are independent and add up (the lead, 2026-11-13: "Varia
+                                          * and Gravity should each be an independent +20 in the rando"), because a
+                                          * seed hands them out as two separate pickups in either order */
 
 /* The unit's RAM, as samus.c names it. */
 #define VIS            0x0203F400u
@@ -148,7 +149,7 @@ s32 sm_life_defence(s32 aria_def)
     if (!her_plays())
         return aria_def;
     suit = HER8(F_EQUIPMENT + 0x0C, 0);
-    aria_def = (s32)(DEF_BASE + ((suit & 0x20u) ? DEF_GRAVITY : (suit & 0x10u) ? DEF_VARIA : 0u));
+    aria_def = (s32)(DEF_BASE + ((suit & 0x10u) ? DEF_VARIA : 0u) + ((suit & 0x20u) ? DEF_GRAVITY : 0u));
     LIFE8(L_LAST_DEF) = (u8)aria_def;
     return aria_def;
 }

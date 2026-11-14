@@ -37,7 +37,8 @@ samus-life (and -mars, -mars-demo)
        the screen goes dark, then white, then black (pixel counts); then the kernel's restore: Samus at the statue
        with the saved (full) figures and the gold.
   S3 (blank chip), New, SAMUS, into the same corridor: her own defence and her suits (2026-11-13). One hit in each
-     of the three suit states (her suit byte poked: none, Varia, Gravity), the defence the unit used recorded. The
+     of the four suit states (her suit byte poked: none, Varia, Gravity, both), the defence the unit used
+     recorded; the two suits are independent and equal, and together they add up.  The
      first hit, in no suit, where her defence equals Soma's own at level 1, gives Aria's 2 * ATK for those zombies;
      each suited hit is then judged against ARIA'S OWN formula for the defence the unit used (the session checks
      the player's resist mask is 0, so the plain path runs), never against a record of ours.
@@ -89,7 +90,8 @@ RET = {"no-scale": "sm_life_scale_hit", "host-off": "sm_life_host", "no-statue":
        "no-hud": "sm_life_hud", "no-portrait": "sm_life_portrait", "no-defence": "sm_life_defence"}
 ARIA_DEF = 0x020131F0                    # cvaos gEwramData currentDEF: the defence Aria's hit on the player uses
 ARIA_RESIST = 0x020131FA                 # its resist mask; while it is 0 the plain path runs (>> 1, not >> 2)
-HER_DEF = {0x00: 11, 0x10: 31, 0x20: 51}  # life.c DEF_BASE, + DEF_VARIA, + DEF_GRAVITY
+HER_DEF = {0x00: 11, 0x10: 31, 0x20: 31, 0x30: 51}   # life.c DEF_BASE, + DEF_VARIA and + DEF_GRAVITY, which
+SUITS = (0x00, 0x10, 0x20, 0x30)         # are independent and add up: none, Varia, Gravity, both
 
 
 def mutation():
@@ -828,7 +830,7 @@ def samus_life(base=None):
         f["hits"] = {}
         want(f["resist"] == 0, "S3: the player's resist mask is 0x%04X, so Aria's halved path may be running and "
              "these figures cannot be read straight off", f["resist"])
-        for k, bits in enumerate((0x00, 0x10, 0x20)):
+        for k, bits in enumerate(SUITS):
             t.write(suit, 8, (t.read(suit, 8) & ~0x30) | bits)
             t.write(EQ, 16, 500)
             t.run(4)
@@ -847,17 +849,24 @@ def samus_life(base=None):
         if bare.get("aria_damage"):
             twice_atk = bare["aria_damage"] + HER_DEF[0]        # Aria's own 2 * ATK for these zombies
             f["twice_atk"] = twice_atk
-            for bits in (0x10, 0x20):
+            for bits in SUITS[1:]:
                 h = f["hits"].get("0x%02X" % bits) or {}
                 d = max(1, twice_atk - HER_DEF[bits])
                 want(h.get("aria_damage") == d and h.get("loss") == max(1, d // 2),
                      "S3: in the suit 0x%02X the hit was %r for a loss of %r; Aria's own formula for her defence "
                      "%d against these zombies (2 * ATK = %d) gives %d, half of it %d",
                      bits, h.get("aria_damage"), h.get("loss"), HER_DEF[bits], twice_atk, d, max(1, d // 2))
-            # these zombies hit for 2 * ATK = 18, so both suits reach Aria's own floor of 1: the order can only be
-            # judged as "no suit takes less than a worse one", and the figures above are what proves each suit
-            want(f["hits"]["0x10"]["loss"] <= bare["loss"] and f["hits"]["0x20"]["loss"] <= f["hits"]["0x10"]["loss"]
-                 and f["hits"]["0x20"]["loss"] < bare["loss"],
+            # these zombies hit for 2 * ATK = 18, so every suited hit reaches Aria's own floor of 1: the order can
+            # only be judged as "no suit takes less than a worse one", and the figures above are what proves each.
+            # The two suits are independent and equal, so one alone must give what the other alone gives.
+            want(f["hits"]["0x10"]["defence"] == f["hits"]["0x20"]["defence"]
+                 and f["hits"]["0x10"]["loss"] == f["hits"]["0x20"]["loss"],
+                 "S3: Varia alone and Gravity alone are not worth the same: %r", f["hits"])
+            want(f["hits"]["0x30"]["defence"] - HER_DEF[0] == (f["hits"]["0x10"]["defence"] - HER_DEF[0])
+                 + (f["hits"]["0x20"]["defence"] - HER_DEF[0]),
+                 "S3: the two suits together are not the sum of the two apart: %r", f["hits"])
+            want(all(f["hits"]["0x%02X" % b]["loss"] <= bare["loss"] for b in SUITS[1:])
+                 and f["hits"]["0x30"]["loss"] < bare["loss"],
                  "S3: the suits did not each take at least as much off the hit: %r", f["hits"])
         return f
 

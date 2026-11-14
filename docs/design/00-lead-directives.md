@@ -733,6 +733,10 @@ and on the suits:
 > Gravity suit change the damage modifiers of all the enemies. We don't need to write custom damage modifiers, but
 > each suit should probably come with a boost to Samus's defense stat
 
+and, on the two suits:
+
+> Varia and Gravity should each be an independent +20 in the rando
+
 What this fixes:
 
 - **No levels for Samus.** Her power comes from her own pickups and nothing else. Aria's experience still flows
@@ -744,7 +748,8 @@ What this fixes:
 - **Built the same day.** The weapon scale is 3, chosen by damage per second against Soma's rather than per hit
   (`m5-samus-castle.md` 7: measured, she lands about six hits a second to his two, so at the old 17 she was nine
   times his best; at 3 she is about one and a half times). Her defence is a stat of her own in Aria's own formula:
-  base 11, Varia +20, Gravity +40, which lands on Fusion's own 60 / 30 reduction without a damage table of ours
+  base 11, Varia +20 and Gravity +20 -- each a pickup of its own, so either alone gives 31 and both give 51, which
+  lands on Fusion's own 60 / 30 reduction without a damage table of ours
   (`m4-samus-life.md` 5.1, check `samus-life` S3, breakage `no-defence`).
 - **Reading:** "the same way the MARS rando functions" is read as being about placement logic, which is a later
   piece; nothing here changes what the randomizer places. Her damage still comes from the unit's copy of Fusion's
