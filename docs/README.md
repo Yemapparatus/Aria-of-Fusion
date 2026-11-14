@@ -94,7 +94,7 @@ Cut short to save usage; each builder finished one item.
 | Document | What it holds |
 |---|---|
 | `m5-samus-speed.md` | Where Samus's frame goes in the castle, measured; one small cut; the remaining cuts, largest first. The slow motion is not repaired. |
-| `m5-samus-castle.md` | Aria's OBJ palette rows measured; her body moved to row 1 so Aria's effects keep their colours; the candle research (not built). |
+| `m5-samus-castle.md` | Aria's OBJ palette rows measured; her body moved to row 1 so Aria's effects keep their colours; the candle research (not built); then the lead's play lists of 2026-11-13 and 14: her damage and defence, the Plasma Beam, Aria's hold on the player, the spikes and the hazard figure, why Death could not spawn (sections 11), what the rest of the list turned out to be (12) and Aria's four floor effects, two of which carry (13). Checks `samus-spikes-mars-demo`, `samus-bosses-mars-demo`, `samus-gears-mars-demo`. |
 | `m5-samus-walls.md` | Aria's breakable walls read from the ROM and measured on its own hero; her weapons now break them the same way. Check `samus-walls-mars-demo`. |
 | `m5-samus-water.md` | Aria's water measured on its own hero, and Samus's float: without the Gravity Suit she rests on a line under the surface as Soma does, with it she sinks to the floor. Check `samus-water-mars-demo`. |
 | `m5-station.md` | MARS's warp now lands in 1/41 (a seed change); Aria's hit reaction measured (no push on the ground, knocked back in the air); Malphas's bytes found. |

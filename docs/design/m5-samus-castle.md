@@ -393,16 +393,23 @@ projectile window sat in slots Aria was free to hand to an enemy, and that is no
 The lead's list, after the spikes and the hazard figure were repaired (sections 10 and 10.1), held four more items.
 Two are repaired above and in `m4-samus-weapons.md` 12; these are the other two, plus what the hunt turned up.
 
-### 12.1 The clock tower's gears do not carry her: not found
+### 12.1 The clock tower's gears do not carry her: found and repaired on 2026-11-14 (section 13)
+
+The hunt below ruled out what the gear is not, and section 13 says what it is. The paragraphs are kept because the
+reasoning they record -- that no special object in a Clock Tower room moves the player, and that Aria's own hero
+never asks an entity whether it is solid -- is what sent the search back to the collision byte, where the answer
+was. Its one wrong turn is marked.
+
+### 12.1.1 What was ruled out (2026-11-13)
 
 *"Clock tower gears don't move Samus when she stands on them"*. The gear was **not identified**, so nothing was
 changed (the lead, 2026-11-13: *"Hold out for the rule"*).
 
 What was ruled out, all **VERIFIED**:
 
-- It is not a floor effect of the collision byte. Aria's floor effects are the four values the cells hold
-  (`0x04`, `0x14`, `0x27`, `0x37`); type 0 (`0x04`) is read at vanilla `0x0801B1FC` and dispatched at
-  `0x0801B266`, which is Aria's **stairs** handling, not a push.
+- ~~It is not a floor effect of the collision byte.~~ **Wrong, and section 13 corrects it**: it is exactly that.
+  The dispatcher at vanilla `0x0801B1FC` was read correctly, but its type 0 branch (`0x0801B266`) was taken for
+  stairs when it is one of the two damage branches, and the types that carry (2 and 3) were never followed.
 - It is not the pendulums of room 159 (special object 0x34, five of them at y 80, over a floor of spikes): their
   update is a two-line dispatcher and their room is the spike corridor the lead met in section 10.
 - No special object whose update refers to the player entity (the only ones are 0x12, 0x1A, 0x1C and 0x1E; found
@@ -448,3 +455,50 @@ target) and `DISPCNT = 0x3F00`. `BLDY` keeps only five bits, so that value is a 
 black, not flesh. **Measured**; what draws the block is **not** established. Worth its own session: the first
 thing to settle is whether vanilla Aria does the same (a plain Aria run at a room change), and the first
 suspicion if it does not is a pointer the relocation misses.
+
+## 13. Aria's four floor effects, and the gear floors that carry (2026-11-14)
+
+A cell of Aria's collision map carries a floor effect when `(b & 0xC4) == 4`; its type is `(b & 0x30) >> 4`. Only
+four such bytes exist in the game: `0x04`, `0x14`, `0x27` and `0x37`, one per type. What each does was read in
+Aria's own hero's code, from the dispatcher at vanilla `0x0801B1FC` (**VERIFIED**, disassembly):
+
+| type | cell | branch | what Aria does to its own hero |
+|---|---|---|---|
+| 0 | `0x04` | `0x0801B266` | **hurts**: falls through to the damage at `0x0801B2B6` and `DamagePlayer` (`0x0801B38C`) |
+| 1 | `0x14` | `0x0801B308` | **hurts**: the same damage, by the same call |
+| 2 | `0x27` | `0x0801B3A0` | **carries**: stores `+[0x020004C4]` in the hero's `+0x2C` |
+| 3 | `0x37` | `0x0801B3B4` | **carries**: stores `-[0x020004C4]` in the hero's `+0x2C` |
+
+`0x020004C4` is Aria's own gear speed, a signed 16.16 pixels a frame, and the hero's movement applies what is left
+in `+0x2C`. The attack of the two damage branches is not a constant: it is `0.75 * [0x020131FE] + maxHP / 16`,
+which is why a stronger hero takes more from the same spike (the lead noticed this on 2026-11-13).
+
+**What was wrong.** The unit's `spike_cell` hurt her on every type **but** 0 -- the mirror image of the rule for
+two of the four. So a gear floor (type 2 or 3) hurt her where it carries Aria's own hero, and the type 0 floors
+did nothing to her at all.
+
+**Measured, in room 174 of the Clock Tower** (a gear floor runs along y 111 between room x 87 and 154): standing
+there, Aria's own hero has `+0x2C = -32768` -- its own gear word, exactly -- and is carried left half a pixel a
+frame, losing no HP. She stood in the same place and did not move.
+
+**The repair** (`src/samus/samus.c`, `spike_check` and the push applied in `sm_update`):
+
+- the hazard is types 0 and 1 (`spike_cell` is now `effect_type(b) <= 1`), so the lead's figures of section 10.1
+  are unchanged where they applied and now also apply to the type 0 floors;
+- types 2 and 3 take Aria's own word, `+[0x020004C4]` or `-[0x020004C4]`, and nothing of ours: the unit keeps the
+  16.16 remainder its quarter pixels cannot hold (`LIFE+0x34`) and adds the whole quarter pixels to her x
+  **before** Fusion's own collision runs, so Fusion's walls stop the carry as they stop her walking;
+- the carry runs only while she stands on the ground (`gSamusData.standingStatus`), as Aria's does.
+
+**Measured after the repair**: in the same place she is carried left 0.5 px a frame, as Aria's own hero is, and
+stops where he stops.
+
+**Checked**: `samus-gears-mars-demo`, two sessions in room 174 reached by its header pointer, Soma first as the
+yardstick: he is carried, the word Aria put in his `+0x2C` is its own gear word, she is carried the same distance
+in the same twenty frames (within a pixel), and the unit counted the frames. Breakage `SAMUS_GEARS_MUTATE=none`
+(`SM_MUT_NO_GEAR`) leaves her standing still while he is carried 10 px -- the lead's symptom.
+
+**Still open**: the breakable floor above the spikes (12.2). It is not a floor effect, and Aria's own hero never
+asks an entity whether it is solid (**VERIFIED**: the only terrain its movement reads is `sub_08001A00`, the
+collision byte), so a breakable floor must be terrain that an entity edits. What her bridge makes of those cells
+has not been measured.

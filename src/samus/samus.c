@@ -844,9 +844,27 @@ extern void sm_aria_damage_player(volatile u16 *hit);
 #define SPIKE_SEEN     (*(volatile u8 *)0x0203F631u)   /* the cell her feet were in last frame (verifier) */
 #define SPIKE_BELOW    (*(volatile u8 *)0x0203F632u)   /* and the one below them */
 
+/* m5 (2026-11-14, docs/design/m5-samus-castle.md 13): Aria's four floor-effect types, read from its own hero's
+ * code (cvaos 0x0801B1FC dispatches on (b & 0x30) >> 4 after (b & 0xC4) == 4):
+ *   0 and 1  hurt: both branches end at the same DamagePlayer call (0x0801B266 and 0x0801B308 -> 0x0801B38C).
+ *   2 and 3  carry: 0x0801B3A0 stores +[0x020004C4] in the player's +0x2C and 0x0801B3B4 stores -[0x020004C4];
+ *            that word is Aria's gear speed, 16.16 pixels a frame, and the hero's own movement applies it.
+ * The unit had it the other way about for two of them: it hurt her on every type but 0, so the Clock Tower's gear
+ * floors (type 2, measured as the cell 0x27 under the hero where Aria carries him) hurt her instead of carrying
+ * her, and the type 0 floors did nothing. */
+#define ARIA_GEAR      (*(volatile s32 *)0x020004C4u)  /* cvaos: the gear floor's push, 16.16 px a frame */
+#define GEAR_ACC       (*(volatile s32 *)0x0203F634u)  /* the 16.16 remainder her quarter pixels cannot hold */
+#define GEAR_PUSH      (*(volatile s32 *)0x0203F638u)  /* what this frame's cell asks, in her quarter pixels */
+#define GEAR_FRAMES    (*(volatile u32 *)0x0203F63Cu)  /* frames she was carried */
+
+static u32 effect_type(u32 b)
+{
+    return (b & ARIA_EFF_MASK) == ARIA_FLIP_EFF ? ((b & ARIA_EFF_TYPE) >> 4) : 4;   /* 4: no floor effect */
+}
+
 static u32 spike_cell(u32 b)
 {
-    return (b & ARIA_EFF_MASK) == ARIA_FLIP_EFF && ((b & ARIA_EFF_TYPE) >> 4) != 0;
+    return effect_type(b) <= 1;
 }
 
 static void spike_check(void)
@@ -861,6 +879,29 @@ static void spike_check(void)
      * 20 frames instead of 50). */
     if (SPIKE_TIMER)
         SPIKE_TIMER--;
+    /* The carry first: a gear floor is not a hazard, and the hazard test below must not take it for one. Aria
+     * applies it to the hero it stands on, so it is applied while she is on the ground; what Aria put in its own
+     * word is taken as it is, and only the remainder her quarter pixels cannot hold is kept here. */
+    GEAR_PUSH = 0;
+    {
+        u32 t = effect_type(SPIKE_BELOW);
+        if (t > 3)
+            t = effect_type(SPIKE_SEEN);
+#ifndef SM_MUT_NO_GEAR
+        if ((t == 2 || t == 3) && F8(gSamusData + 0x20) == 0) {
+            s32 v = ARIA_GEAR;
+            if (t == 3)
+                v = -v;
+            GEAR_ACC += v;
+            GEAR_PUSH = GEAR_ACC / 16384;              /* 16.16 pixels -> her quarter pixels */
+            GEAR_ACC -= GEAR_PUSH * 16384;
+            if (GEAR_PUSH)
+                GEAR_FRAMES++;
+        }
+#endif
+        if (t > 1)
+            return;
+    }
     if (!spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW))
         return;
     if (SPIKE_TIMER)
@@ -1390,6 +1431,9 @@ void sm_update(u8 *e)
     CTL[0x16] = 2;
     if (!life_dying) {                                 /* m4: Fusion's dying mode runs no collision (mf in_game.c) */
         float_before();
+        /* m5: the gear floor's carry, before Fusion's collision so that its own walls stop her (spike_check) */
+        if (GEAR_PUSH)
+            F16(gSamusData + 0x16) = (u16)(F16(gSamusData + 0x16) + GEAR_PUSH);
         stair_snap(1);                                 /* m5: her feet on Aria's floor (above) */
         sm_SamusUpdateCollisionData();
         stair_snap(0);
