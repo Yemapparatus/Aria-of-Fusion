@@ -715,6 +715,32 @@ such flag has been found to matter in the demo world, and none has been looked f
 already marked as seen by the arrival, so the scenes there do nothing to delete; the endings in rooms 325 and 342
 are scenes of this kind and would be deleted too if she ever reached them.
 
+### 16.1 A scene must be gone before its own first update (2026-11-14)
+
+The lead, after playing the build of this morning: *"Graham's cutscene in the Clock Tower is broken again. The
+music stops and the HUD disappears, but Samus isn't immobilized ... there's no music in the clock tower"*.
+
+**What was wrong.** The unit walked the slots **one frame in four**, on the reasoning that a scene needs longer
+than that to take control. It does need longer to take control -- but not to do damage. A scene's update
+(`sub_0805B510`) dispatches one step of its own script each frame through the table at vanilla 0x085266D8,
+indexed by the entity's +0x30, and the first step is what stops the room's music and takes the screen down for
+the scene. One update of its own is enough. Deleting the entity afterwards removes the scene but cannot put the
+music or the screen back, so the room is left silent, without its HUD, and with nobody holding Graham -- which
+is what the lead met. One frame in four left a window of up to three updates, so whether a play was damaged
+depended on which frame the scene landed on: it came and went between builds that had not changed.
+
+**What it is now** (`scene_check`): the slots are walked **every frame**, so a scene is deleted in the frame it
+appears and never gets an update of its own. The walk costs about three scanlines a frame.
+
+**Measured** (2026-11-14): `samus-scenes-mars-demo` now judges that no slot holds the scene's update on **any**
+of the 240 frames watched (it was written to judge that a scene appeared and was then removed, which is no
+longer true of a build that removes it first), that the unit counted the scene it removed, and that her keys
+reach the player. Its breakage (`SAMUS_SCENES_MUTATE=keep`) still fails. **What is not measured:** that the
+music and the HUD survive a scene in play. Nothing in this session could make the scene run on the way in -- by
+the room-request route it is removed before it ever updates, on this build and on the one before it -- so the
+repair is judged on the window, not on the symptom. A scene already running and then taken away was measured
+not to break Aria's standable objects in the next room (the lead's intangible platforms are **not** this).
+
 ## 17. The hole in 06-10's floor, and the two things that carry Aria's hero over it (2026-11-14)
 
 Section 15 said she was stopped by a wall that Aria's own hero walks through, and then that she is too wide for
@@ -798,3 +824,71 @@ bridge makes, so a foot there would bridge a hole for her shots, her ceiling pro
 contradict the lead's "under her centre" decision for the stairs. It belongs in the answer Fusion gets for the
 probe under her feet while she is on the ground, and it needs its own check against Aria's own hero in this room
 (he dips 0.67 px; she should dip no further).
+
+## 18. She sinks into the castle's 45 degree staircases (2026-11-14)
+
+The lead's play report of 2026-11-12, *"Jumping while standing on stairs - sometimes she doesn't really jump"*,
+and of 2026-11-14, *"the jumping on stairs problem occurs most reliably when jumping while walking up them"* and
+*"maybe you're walking too slow when you do the test jump? ... the issue was pretty consistent on many different
+sets of stairs"*. Section 12.3 could not reproduce it on 00-00's stairs. It is not those stairs.
+
+### 18.1 Two kinds of staircase, and only one of them was ever tested
+
+Aria's floors come at two steepnesses, and the bridge has only ever been measured on the shallow one.
+
+- **1:4 slopes**, cells whose top two bits are 3: 00-00's stairs, the ones `samus-stairs` drives and section 12.3
+  measured. The surface rises 2 px per 8 px cell.
+- **45 degree staircases**, cells `0x41` and `0x45` (top two bits 1, the bridge's `(b >> 6) == 1` steep case):
+  the Castle Corridor's, and the ones in the lead's video of 2026-11-14. The surface rises a full 8 px per cell.
+
+**VERIFIED** (2026-11-14, room 00-05, the demo image of `make demo-mars`): the long staircase there runs from
+cell 16 at room y 312 up to cell 23 at y 256, one `/45` cell per step, solid `#03` below and right of it.
+
+### 18.2 What each hero does on it
+
+**VERIFIED**, both heroes entered at room (163, 272), a dozen pixels above the same step:
+
+- **Aria's own hero** lands on the surface at (163, **283**) and walks up it one pixel for each pixel across:
+  (184, 262) twenty-one frames later. His feet obey y = 446 - x the whole way.
+- **The bridge's own decode agrees with him**: cell 20 of that staircase holds `0x45`, and `floor_solid_px` makes
+  it solid where `(y & 7) >= 7 - (x & 7)`, so at x 163 (x & 7 = 3) the solid rows are y 284-287 and the surface
+  is y 284, with his feet at 283. So the cells are read correctly; nothing is wrong with the collision lookup.
+- **She** lands at (163, **319.75**) -- thirty-six pixels below him, **inside the solid mass of the staircase** --
+  and then cannot move at all: her x drifts to 152.25 and stays there for forty frames of held RIGHT, her pose
+  running, her speed alternating 0 and 6, and the bridge reporting **no surface at all** (`CTL+0xD0` = 0xFFFF)
+  on every one of those frames.
+
+It is not the entry: placed exactly on his surface at (163, 283) she is at 319.75 by the time the room settles.
+It is not only the staircase: dropped onto the flat ledge at its top (room y 256, feet at 255, where he stands)
+she settles at **287.75** from an entry of y 248 and at **271.75** from y 224 -- one and two **Fusion blocks**
+(16 px) below the ledge, buried, unable to walk. Her landings are on Fusion's 16 px grid, not on Aria's 8 px one.
+
+**Why the jump then looks swallowed.** Buried, she is not standing on anything the bridge can name, and a jump
+pressed there does nothing: measured in the same room, RIGHT with A held sixteen frames moved her twenty-five
+pixels further **down**. That is the lead's "sometimes she doesn't really jump": not a short jump but a hero who
+is not on the ground in the first place. Where she *is* properly on the ground her jump is not short at all --
+on the same room's flat she rose **56 px** in sixteen frames against Soma's 48, and on 00-00's 1:4 stairs seven
+jumps pressed from the ground while running lifted her 16 px each, and four at a slower cadence 24 px against
+his 25 (**VERIFIED**, 2026-11-14). Every jump this session that began from the ground worked.
+
+### 18.3 Two repairs tried and backed out
+
+Neither is in the build; both are written down so they are not tried again blindly.
+
+- **Giving the snap a reach as long as her stride.** Aria's steepest floor is 1:1, so the surface cannot rise by
+  more than she moves sideways; `SNAP_UP` is a fixed 8 px, and at her run of 16 px a frame a 45 degree surface
+  rises twice that. Making the reach her own step (capped at 24 px) changed nothing: by the time a room settles
+  she is already buried deeper than any reach, and `aria_surface` answers -1 as soon as the cell under her centre
+  is solid with no air within the reach, so the snap gives up and never gets her out again.
+- **Swapping the steep slope type handed to Fusion** (`FCLIP_LEFT_STEEP` for `FCLIP_RIGHT_STEEP` in
+  `fusion_slope_type`). No change at all, in either direction.
+
+### 18.4 Where to look next
+
+**INFERRED**, and the first thing to measure next session: Fusion's collision works in **16 px blocks** and takes
+one clipdata value for a block, while the bridge answers per **8 px Aria cell**. A 45 degree staircase changes
+its surface by 8 px within a single Fusion block, so whatever the block is told is wrong for half of it, and
+Fusion resolves the slope across 16 px and puts her a block low -- which is exactly where she lands (16 or 32 px
+below, on the block grid). A 1:4 slope changes by 2 px per cell, so one answer per block is near enough and those
+stairs work. The test is cheap: read what `clip_at` hands Fusion for each cell of the 00-05 staircase, and watch
+which block Fusion's own landing code then chooses.

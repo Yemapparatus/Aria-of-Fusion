@@ -12,7 +12,12 @@ samus-scenes-mars-demo   The demo image of `make demo-mars`. Two tracer sessions
   S  New as SAMUS: the same room.
 Judged, against what Aria does for its own hero in the same image:
   - N: the scene's own update is in a slot, and Aria's hold on the player is not 0 while it plays;
-  - S: no slot holds that update after the first few frames, and the hold is 0;
+  - S: no slot holds that update on any frame watched -- the unit walks the slots every frame, so a scene is gone
+    before it can run even one update of its own. That matters: one update runs the first step of the scene's
+    script, which stops the room's music and takes the screen down for it, and deleting the scene afterwards
+    cannot put either back (the lead, 2026-11-14: "The music stops and the HUD disappears, but Samus isn't
+    immobilized"). Walking the slots one frame in four, as the unit did at first, left a window of three updates,
+    which is why the fault came and went between plays;
   - S: the unit counted the scene it removed, and the hold it lifted if the scene had already taken her;
   - S: her keys reach the player (Aria's own player input word is what the pad says).
 Mutation (SAMUS_SCENES_MUTATE=keep, the build defines SM_MUT_KEEP_SCENES): the scene stays for her as it does
@@ -69,18 +74,17 @@ def session(img, out, tag, samus, P):
             t.run(2)
             if t.read(C.A_MENU, 8) == 1:
                 break
-        seen_scene, locks = False, []
+        held, locks = 0, []
         for f in range(WATCH):
             t.run(1)
             if any((t.read(P0 + e * SLOT, 32) & ~1) - delta == SCENE_UPDATE
                    for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32)):
-                if f < 8:
-                    seen_scene = True
+                held += 1
             if f % 40 == 0:
                 locks.append(t.read(A_LOCK, 8))
             if f in (120, 180):
                 t.press("A", 4, 20)
-        res["the scene was there at the start"] = seen_scene
+        res["frames with the scene in a slot"] = held
         res["the scene is there at the end"] = any(
             (t.read(P0 + e * SLOT, 32) & ~1) - delta == SCENE_UPDATE
             for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32))
@@ -126,8 +130,13 @@ def samus_scenes(check="samus-scenes-mars-demo", base="mars-demo"):
     want(n.get("aria's hold at the end"),
          "N: Aria's hold on its own hero is %r, so the scene is not holding anyone and the room proves nothing",
          n.get("aria's hold at the end"))
-    want(s.get("the scene was there at the start"),
-         "S: the scene was never in a slot for her, so nothing was removed and the room proves nothing: %r", s)
+    want((s.get("scenes removed") or 0) >= 1,
+         "S: the unit removed no scene in a room that holds one (N found it), so the room proves nothing: %r", s)
+    want(s.get("frames with the scene in a slot") == 0,
+         "S: a scene was in a slot on %r of the %d frames watched. It must be gone before its own update runs: "
+         "one update is enough for the first step of its script, which stops the room's music and takes the "
+         "screen down, and deleting it after that cannot put them back",
+         s.get("frames with the scene in a slot"), WATCH)
     want(not s.get("the scene is there at the end"),
          "S: the scene is still in a slot for her at the end")
     want(s.get("aria's hold at the end") == 0,

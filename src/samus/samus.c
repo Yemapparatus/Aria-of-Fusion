@@ -959,8 +959,11 @@ static u32 spike_cell(u32 b)
  *
  * While she is the hero the unit deletes a scene the frame it sees one, through Aria's own EntityDelete so that
  * its graphics go back to Aria, and lifts Aria's hold on the player if that scene had already taken it. Soma's
- * own game is untouched: this runs in her update only. The slots are walked one frame in four, which is soon
- * enough -- a scene needs longer than that to take control, and the walk costs about three scanlines.
+ * own game is untouched: this runs in her update only. The slots are walked every frame, not one frame in four as
+ * at first: a scene that gets even one update of its own runs the first step of its script, and that step stops the
+ * room's music and takes the screen down for the scene. Deleting it afterwards cannot put those back, so the lead
+ * met a room with no music and no HUD and nothing holding Graham (2026-11-14). One frame in four left a window of
+ * up to three updates, which is why it came and went between plays. The walk costs about three scanlines a frame.
  * SCENE+0x00 counts the scenes removed, +0x04 the holds lifted. */
 extern void sm_aria_scene_update(u8 *e);
 extern void sm_aria_entity_delete(u8 *e);
@@ -972,8 +975,6 @@ static void scene_check(void)
 {
 #ifndef SM_MUT_KEEP_SCENES
     u32 e, gone = 0;
-    if ((CTL32(0x04) & 3) != 0)                        /* one frame in four */
-        return;
     for (e = 0x1B; e <= 0x48; e++) {
         u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
         if (*(void (**)(u8 *))ent == sm_aria_scene_update) {
