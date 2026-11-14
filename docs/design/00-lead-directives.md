@@ -707,6 +707,23 @@ What this fixes:
 - **Reading (not confirmed):** the damage item is a decision about numbers, not only a repair - what a basic beam
   should take from a castle enemy against Soma's knife at level 1 - so the lead may want to set the figure.
 
+## The Plasma Beam goes through what it hits (2026-11-13)
+
+The lead, on the beams:
+
+> I think something has gone wrong with the formula regarding the Plasma beam. The rest of the beam upgrades grant
+> a flat damage upgrade, and don't phase through enemies. Plasma beam does phase through enemies, but it then does
+> per-frame damage, so larger enemies take more damage. Can you fix this?
+
+What this fixes:
+
+- **Built the same day.** The unit decided what goes through by the projectile's type; MARS decides it by whether
+  the Plasma Beam is owned, and all its beams are one type, so on a MARS base her plasma went through nothing
+  while MARS's own reduction of the charged shot -- which exists because it goes through -- was still applied. A
+  shot that goes through now hurts every enemy it is inside and keeps hurting them while it is inside them, so a
+  larger enemy takes more (`m5-samus-castle.md` 8.1, check `samus-damage-mars-demo` P, breakage `nopierce`).
+- On a vanilla base the plasma and the wave shots go through, which is what vanilla Fusion itself does.
+
 ## Her damage: her own pickups, never Aria's levels; the suits are her defence (2026-11-13)
 
 The lead, on how Samus should grow:

@@ -313,6 +313,33 @@ u32 sw_alive(void)
 static const u8 shot_damage[19] = {2, 2, 3, 3, 3, 10, 10, 15, 9, 9, 10, 30, 40, 45, 45, 6, 8, 50, 10};
 #define CONTACT_DAMAGE 50               /* provisional (m4-samus-weapons.md 6): Fusion kills outright */
 
+/* Does a shot of hers go through what it hits? (The lead, 2026-11-13: "The rest of the beam upgrades grant a flat
+ * damage upgrade, and don't phase through enemies. Plasma beam does phase through enemies, but it then does
+ * per-frame damage, so larger enemies take more damage.")
+ *   MARS decides it by what she owns, not by the shot: its Beam_HitSprite returns without ending the projectile
+ *   only when the Plasma Beam is owned (ref/mars-fusion-asm/src/nonlinear/beam-stacking.s, read), and its beams
+ *   are all one projectile type, so keying on the type -- which is what this unit did until 2026-11-13 -- meant her
+ *   plasma never went through anything on a MARS base while MARS's own x3/5 charged step, which is there because it
+ *   does, was still taken off her damage.
+ *   Vanilla Fusion decides it by the shot, and both its plasma and its wave shots go through (mf
+ *   ProjectilePlasmaBeamHitSprite and ProjectileWaveBeamHitSprite deal their damage and leave the projectile
+ *   alive, read). Only her beams, never a missile or a bomb. */
+static u32 pierces(u32 t)
+{
+#ifdef SM_MUT_NO_PIERCE                                /* the samus-damage check's fourth breakage */
+    (void)t;
+    return 0;
+#else
+    if (t >= 10)
+        return 0;
+#ifdef AOF_FUSION_MARS
+    return (F8(SB(gEquipment + 0x0A)) & 0x04) != 0;    /* BF_PLASMA_BEAM */
+#else
+    return t == 3 || t == 4 || t == 8 || t == 9;       /* plasma, wave, and their charged shots */
+#endif
+#endif
+}
+
 static u32 damage_of(u32 t)
 {
     u32 beams = F8(SB(gEquipment + 0x0A));
@@ -516,13 +543,17 @@ void sw_hit_pass(u8 *player)
             W32(0x1C)++;
             if (t == 15)
                 continue;
-            /* Fusion's own effect at the point of the hit; the shot ends there unless it is a plasma shot, which
-             * goes through (types 3 and 8). */
+            /* A shot that goes through hurts every enemy it is inside, this frame and every frame it stays
+             * inside them, which is what makes a larger enemy take more from it; and it makes no hit spark,
+             * because Fusion's own piercing hit makes its piercing debris instead (mf
+             * ProjectilePlasmaBeamHitSprite calls ProjectileRandomSpriteDebrisPiercing and no ParticleSet, read).
+             * Leaving the spark out is also what keeps a shot that stays alive among enemies cheap. */
+            if (pierces(t))
+                continue;
             particle(*(volatile u16 *)(pr + 0x08), *(volatile u16 *)(pr + 0x0A),
                      t >= 10 ? (t == 10 ? 8 : t == 11 ? 9 : t == 12 ? 10 : 11) : (t % 5 == 0 ? 3 : t % 5 == 1 ? 4 :
                      t % 5 == 2 ? 5 : 6));
-            if (t != 3 && t != 8)
-                pr[0] = 0;
+            pr[0] = 0;
             break;
         }
     }

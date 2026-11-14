@@ -4,6 +4,10 @@ when attacking enemies"; src/samus/weapons.c hit_enemy; docs/design/m3-heroes.md
 samus-damage-mars-demo   The demo image of `make demo-mars`. Two tracer sessions, each under a minute.
   S  New as SAMUS, the real ride and crossing into 00-04, then 00-03 by Aria's room request: RIGHT with B taps into the
      zombies until a shot hits one.
+  P  the same ride and room, twice over: her beams set to Wide alone and to Wide with Plasma, firing into the
+     zombies for 260 frames each, counting the frames on which an enemy lost HP and, of those, the ones on which
+     no projectile slot of hers was emptied -- a shot that hurt something and stayed alive, which is what going
+     through means.
   N  New as SOMA in the same image, the same room: RIGHT with B taps (his swing) until he hits one (Aria's own hero,
      the yardstick: his number is the HP his hit takes).
 On the first frame an enemy's HP falls: every damage number Aria made that frame (an entity with the update routine
@@ -16,9 +20,11 @@ and both of her hits took exactly what Aria's own damage step gives for the atta
 defence it met (((attack - defence / 2) * (256 - defence)) >> 8, at least 1; cvaos sub_08021530, read), the hit
 against the raised defence taking less than the first.
 Mutations: SAMUS_DAMAGE_MUTATE=one (SM_MUT_DAMAGE_ONE): the old hit (the damage less 1 taken off by the unit, then
-Aria's handler with an attack of 0, which deals 1 and shows 1): S fails. SAMUS_DAMAGE_MUTATE=nodef
+Aria's handler with an attack of 0, which deals 1 and shows 1): S fails. SAMUS_DAMAGE_MUTATE=table
 (SM_MUT_DAMAGE_TABLE): on a MARS base her damage comes from the unit's copy of Fusion's per-type table instead of
-MARS's own routines, as it did until 2026-11-13, so her beam pickups move nothing: the three MARS judgments fail.
+MARS's own routines, as it did until 2026-11-13, so her beam pickups move nothing: the attack judgment fails.
+SAMUS_DAMAGE_MUTATE=nopierce (SM_MUT_NO_PIERCE): no shot of hers goes through what it hits, so P's Plasma
+judgment fails.
 SAMUS_DAMAGE_MUTATE=nodef (SM_MUT_DAMAGE_NODEF): the attack computed backwards from a wanted damage, as it was until 2026-11-13, so the enemy's
 defence cancels out and every enemy takes the same: the defence judgments fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -41,6 +47,7 @@ P0, SLOT = 0x020004E4, 0x84
 WPN = 0x0203DD00                  # weapons.c: +0x39 MARS's beam damage, +0x3A its charged beam, +0x3B its missile,
                                   # +0x3C the attack of the last hit, +0x3E the defence it met
 SB_EQ = 0x02035800 + (0x03001310 - 0x03000000)   # her swap buffer's gEquipment (MARS's SamusUpgrades)
+PROJ_BUF = 0x02035800 + 0x960     # her projectile table in the swap buffer, 16 x 0x20 (status byte first)
 SHOT_S = 3                        # weapons.c SHOT_S: a hit's attack is the projectile's damage times this
 # MARS's own beam rule is 2 + wave + ice + wide (ref/mars-fusion-asm/src/nonlinear/beam-stacking.s, read), with
 # bits 1 wide, 3 wave, 4 ice of gEquipment.beamStatus. Charge (bit 0) is left clear: only-charge has its own x1.5.
@@ -51,6 +58,10 @@ NUM_DIGITS = 0x18                 # the number entity's digits, 11 bytes, 0x0C b
 
 def s16(v):
     return v - 0x10000 if v & 0x8000 else v
+
+
+def live_enemies(t):
+    return [e for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32)]
 
 
 def number_fn():
@@ -71,7 +82,7 @@ def numbers(t, fn, before):
     return sorted(out)
 
 
-def session(img, out, tag, hero, fn, P):
+def session(img, out, tag, hero, fn, P, mode="hits"):
     t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
     p = AP.Play(t, P)
     res = {}
@@ -119,6 +130,45 @@ def session(img, out, tag, hero, fn, P):
                     t.shot(os.path.join(out, "%s-hit%s.png" % (tag, "" if first else "-def")))
                     return r
             return {}
+        if mode == "pierce":
+            # m5 (2026-11-13, the lead: "Plasma beam does phase through enemies, but it then does per-frame
+            # damage, so larger enemies take more damage"). MARS makes a beam shot go through what it hits when
+            # the Plasma Beam is owned, and the shot then hurts what it is inside again on the next frame. Her
+            # mechanism: a shot that does not go through is cleared in the same pass as its hit, so on the frame
+            # it hurts something its slot stops being live. A frame on which an enemy loses HP and no projectile
+            # slot of hers was emptied is therefore a shot that went through what it hit.
+            res = {"pierce": {}}
+            for name, bits in (("plasma", 0x06), ("plain", 0x02)):
+                t.write(SB_EQ + 0x0A, 8, bits)
+                for e in live_enemies(t):
+                    t.write(P0 + e * SLOT + 0x34, 16, 0x3000)
+                t.run(6)
+                hp = {e: s16(t.read(P0 + e * SLOT + 0x34, 16)) for e in live_enemies(t)}
+                was = set()
+                hits = through = 0
+                for f in range(260):
+                    t.keys("RIGHT+B" if f % 10 < 2 else "RIGHT")
+                    t.run(1)
+                    blk = bytes(t.mem(PROJ_BUF, 16 * 0x20))
+                    now = {k for k in range(16) if blk[k * 0x20] & 1}
+                    took = False
+                    for e in list(hp):
+                        if not t.read(P0 + e * SLOT, 32):
+                            continue
+                        v = s16(t.read(P0 + e * SLOT + 0x34, 16))
+                        if 0 < hp[e] - v < 500:
+                            took = True
+                        hp[e] = v
+                    if took:
+                        hits += 1
+                        if not (was - now):            # nothing of hers ended this frame: the shot went through
+                            through += 1
+                    was = now
+                t.keys("none")
+                t.run(10)
+                res["pierce"][name] = {"hits": hits, "through": through}
+                t.shot(os.path.join(out, "P-%s.png" % name))
+            return res
         res = one_hit(True)
         if hero == 0:
             # m5 (2026-11-13): her damage must follow MARS's own rules on a MARS base, not Fusion's per-type
@@ -161,6 +211,8 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
         opts["defines"] = {"SM_MUT_DAMAGE_NODEF": 1}
     elif mut == "table":
         opts["defines"] = {"SM_MUT_DAMAGE_TABLE": 1}
+    elif mut == "nopierce":
+        opts["defines"] = {"SM_MUT_NO_PIERCE": 1}
     img, _ = C.build_variant("damage-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     fn = number_fn()
@@ -172,6 +224,8 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
 
     s = session(img, out, "S", 0, fn, P)
     n = session(img, out, "N", 1, fn, P)
+    pr = session(img, out, "P", 0, fn, P, mode="pierce")
+    res["P"] = pr
     res.update({"S": s, "N": n})
     want(n.get("drops") and n.get("numbers") == n.get("drops"), "N: Soma's hit took %r HP and Aria showed %r",
          n.get("drops"), n.get("numbers"))
@@ -201,6 +255,13 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
          "S: the hit handed over an attack of %r; MARS says her beam is worth %r, which at the scale of %d is %r",
          s.get("attack"), m.get("beam"), SHOT_S, SHOT_S * (m.get("beam") or 0))
     want(m.get("missile"), "S: MARS's own missile damage was never read (the block holds %r)", m.get("missile"))
+    pc = pr.get("pierce") or {}
+    want((pc.get("plasma") or {}).get("through", 0) > 0,
+         "P: with the Plasma Beam owned every hit ended the shot that made it (%r), so her shots are not going "
+         "through what they hit", pc.get("plasma"))
+    want((pc.get("plain") or {}).get("hits", 0) > 0 and (pc.get("plain") or {}).get("through", 1) == 0,
+         "P: without the Plasma Beam a hit left the shot alive (%r); only a shot that goes through does that",
+         pc.get("plain"))
     want(hard.get("numbers") == hard.get("drops"), "S hard: Aria showed %r for a hit that took %r",
          hard.get("numbers"), hard.get("drops"))
     res["problems"] = P

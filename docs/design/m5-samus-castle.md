@@ -192,5 +192,38 @@ own figure back, which must be MARS's 2, 3, 4, 5; and the attack of her hit must
 Breakage `SAMUS_DAMAGE_MUTATE=table` reads the table on a MARS base as the unit did before, and the attack judgment
 fails (9 where MARS wants 15).
 
+### 8.1 What goes through what it hits (the Plasma Beam)
+
+The lead, playing the image of section 8: "I think something has gone wrong with the formula regarding the Plasma
+beam. The rest of the beam upgrades grant a flat damage upgrade, and don't phase through enemies. Plasma beam does
+phase through enemies, but it then does per-frame damage, so larger enemies take more damage."
+
+**What was wrong.** The unit decided whether a shot goes through by its **projectile type** (plasma was types 3 and
+8). MARS decides it by **what she owns**: its `Beam_HitSprite` returns without ending the projectile only when the
+Plasma Beam is owned, and all its beams are one projectile type (VERIFIED by reading
+`ref/mars-fusion-asm/src/nonlinear/beam-stacking.s`, and measured: the type her shots carry on the MARS demo is 2
+whatever beams she has). So on a MARS base her plasma went through nothing -- while MARS's own x3/5 step on the
+charged shot, which is there **because** it goes through, was still being taken off her damage. The two together
+made the Plasma Beam a downgrade.
+
+**The repair.** `weapons.c pierces()`: on a MARS base a beam shot goes through when `gEquipment.beamStatus` has the
+Plasma bit, on a vanilla base when the shot is a plasma or a wave one (mf `ProjectilePlasmaBeamHitSprite` and
+`ProjectileWaveBeamHitSprite` deal their damage and leave the projectile alive; the other beams clear it, read).
+Never a missile or a bomb. A shot that goes through now hurts **every** enemy it is inside -- the pass no longer
+stops at the first -- and, because it stays alive, it hurts them again on every frame it is still inside them,
+which is what makes a larger enemy take more.
+
+A shot that goes through makes **no hit spark**: Fusion's own piercing hit makes piercing debris instead (mf
+`ProjectilePlasmaBeamHitSprite` calls `ProjectileRandomSpriteDebrisPiercing` and no `ParticleSet`, read). That is
+also what keeps it cheap. With the spark still being made on every frame a shot sat inside an enemy, the castle
+held only 87.1 % of its frames with a beam fired every 15 frames (`samus-speed-mars-demo`, which wants 88);
+without it, **96.2 %**, better than before the Plasma repair.
+
+**Checked** (`samus-damage-mars-demo`, session P): the same room twice, her beams set to Wide alone and to Wide
+with Plasma, firing for 260 frames. The mechanism is judged, not the arithmetic: a shot that does not go through is
+cleared in the same pass as its hit, so on the frame it hurts something its slot stops being live. Measured: with
+Plasma, **26 of 26** damaging frames emptied no slot of hers; without it, **0 of 16**. Breakage
+`SAMUS_DAMAGE_MUTATE=nopierce` makes nothing go through, and the Plasma judgment fails (0 of 26).
+
 Not done: the beam flare and the pseudo-screw still take the unit's own figures (MARS has routines for those too),
 and bombs and power bombs are Fusion's constants on both bases.
