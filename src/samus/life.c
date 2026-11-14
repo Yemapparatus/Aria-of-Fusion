@@ -82,6 +82,8 @@ typedef void (*entity_fn)(u8 *e);
 #define L_LAST_D       0x24              /* u16 Aria's damage of the last hit, before the scale */
 #define L_KIT_CUR      0x26              /* u8 which of the twelve kit codes the page's own cursor is on */
 #define L_LAST_DEF     0x27              /* u8 the defence the last hit on her was taken through */
+#define L_HAZARD       0x33              /* u8 the energy a hazard hit is to cost, set by samus.c just before it
+                                          * asks Aria for the hit and taken here; 0 = this hit is an ordinary one */
 /* +0x28 u32 spike hits, +0x2C u16 x2 the attack word a spike hands Aria, +0x30 u8 its timer, +0x31 and
  * +0x32 the cells under her feet: samus.c spike_check (docs/design/m5-samus-castle.md 10). */
 #define L_HAIR         0x40              /* 0x50: Aria's OBJ tiles kept aside around Fusion's dying-hair copies */
@@ -131,6 +133,18 @@ u32 sm_life_scale_hit(u32 d)
     u32 loss;
     if (!her_plays())
         return d;
+    /* A hazard (Aria's spikes: samus.c spike_check) costs a figure of its own, which the lead set on 2026-11-13:
+     * "Just make the hazard do 60 damage with Fusion suit and reduce damage by 20 for each suit". It is the energy
+     * she really loses, so it goes past both Aria's defence step and the halving below; Aria's own subtraction,
+     * its "energy reached 0" test and its damage number all then use it. */
+    if (LIFE8(L_HAZARD)) {
+        loss = LIFE8(L_HAZARD);
+        LIFE8(L_HAZARD) = 0;
+        LIFE16(L_LAST_D) = (u16)d;
+        VIS16(0x14) = (u16)loss;
+        LIFE32(L_SCALED)++;
+        return loss;
+    }
     loss = d * HIT_K_NUM / HIT_K_DEN;
     if (loss < 1)
         loss = 1;

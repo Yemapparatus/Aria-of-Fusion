@@ -822,12 +822,21 @@ static void dma32_fill0(u32 dst, u32 bytes)
  * She takes the same hit, so her own defence, her suits, the halving of sm_life_scale_hit and Aria's own damage
  * number all follow from it. SM_MUT_NO_SPIKES is the samus-castle check's breakage.
  *
+ * What it costs her is **not** Aria's figure: the lead set it on 2026-11-13, "Just make the hazard do 60 damage
+ * with Fusion suit and reduce damage by 20 for each suit", so it is 60 energy in the Fusion suit, 40 with one of
+ * Varia and Gravity and 20 with both. The attack still goes through Aria's own DamagePlayer, for its knockback,
+ * its damage number and its death test; life.c's hook takes the figure from LIFE+0x33 and hands Aria exactly that.
+ *
  * The cadence is Aria's own: standing on one, its hero is hurt on the frames 8, 58, 108 and 158 of a measured
  * run -- **once every 50 frames** -- and his invulnerability counter stays 0 throughout, so the spacing belongs to
  * the spike and not to any hurt state. She is hurt on the frame she touches one and every 50 frames she stays.
  * LIFE+0x28 (life.c's block) counts the hits, LIFE+0x2C is the attack word handed over, LIFE+0x30 the timer. */
 extern void sm_aria_damage_player(volatile u16 *hit);
-#define SPIKE_ATTACK   23
+#define SPIKE_ATTACK   23                /* what Aria hits its own hero with, kept for its knockback and number */
+#define HAZARD_BASE    60                /* her energy, in the Fusion suit */
+#define HAZARD_PER_SUIT 20               /* less this for each of Varia and Gravity */
+#define HAZARD_LOSS    (*(volatile u8 *)0x0203F633u)   /* life.c L_HAZARD */
+#define F_EQUIPMENT_C  0x0300131Cu       /* mf gEquipment.suitMiscStatus, live inside the swap */
 #define SPIKE_EVERY    50                /* frames between hits, as Aria hurts its own hero (measured) */
 #define SPIKE_HITS     (*(volatile u32 *)0x0203F628u)
 #define SPIKE_WORD     ((volatile u16 *)0x0203F62Cu)
@@ -857,6 +866,14 @@ static void spike_check(void)
     if (SPIKE_TIMER)
         return;
     SPIKE_TIMER = SPIKE_EVERY;
+    {
+        u32 suit = F8(F_EQUIPMENT_C), loss = HAZARD_BASE;
+        if (suit & 0x10u)
+            loss -= HAZARD_PER_SUIT;
+        if (suit & 0x20u)
+            loss -= HAZARD_PER_SUIT;
+        HAZARD_LOSS = (u8)(loss < 1 ? 1 : loss);
+    }
     SPIKE_WORD[0] = SPIKE_ATTACK;
     SPIKE_WORD[1] = 0;                                 /* no element: Aria's plain path */
     sm_aria_damage_player(SPIKE_WORD);

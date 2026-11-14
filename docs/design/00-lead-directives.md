@@ -707,6 +707,22 @@ What this fixes:
 - **Reading (not confirmed):** the damage item is a decision about numbers, not only a repair - what a basic beam
   should take from a castle enemy against Soma's knife at level 1 - so the lead may want to set the figure.
 
+## What a hazard costs her (2026-11-13)
+
+The lead, after her suits made spikes do 1:
+
+> Just make the hazard do 60 damage with Fusion suit and reduce damage by 20 for each suit
+
+What this fixes:
+
+- **Built the same day.** A hazard costs her **60** energy in the Fusion suit, **40** with either Varia or
+  Gravity and **20** with both. That is the energy she really loses: it goes past Aria's defence step and past the
+  halving of decision H4, while Aria's own knockback, damage number and death test still run on it
+  (`m5-samus-castle.md` 10.1, check `samus-spikes-mars-demo`). Aria's own hero is untouched: the same spike takes
+  35 off him.
+- **A reading of mine was wrong and is retracted:** the clock tower's 55-damage hits are the room's Harpies, not
+  its spikes, which take 35. That is what made the spikes look as though they ignored defence.
+
 ## Aria's spikes hurt her (2026-11-13)
 
 The lead, playing: "Samus doesn't respond to spikes, she phases through" (with "Breakable floor above spikes

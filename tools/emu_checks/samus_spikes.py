@@ -42,7 +42,7 @@ HER_POS = (SB + 0x1244 + 0x16, SB + 0x1244 + 0x18)   # her gSamusData x and y, s
 SPIKE_HITS, SPIKE_SEEN, SPIKE_BELOW = 0x0203F628, 0x0203F631, 0x0203F632
 LIFE_LAST_D = 0x0203F624           # life.c L_LAST_D: Aria's damage of the last hit on her, before the halving
 X_OFF = 64                         # her own pixels are the room's plus this
-FRAMES = 200
+FRAMES = 120                       # three hazard hits at Aria's 50-frame cadence
 # room index, the spike cell (room px, her feet), a plain floor cell of the same room
 SPIKE_ROOM, SPIKE_AT, PLAIN_AT = 251, (36, 172), (12, 28)
 
@@ -51,9 +51,19 @@ def spike_byte(b):
     return (b & 0xC4) == 4 and (b & 0x30) != 0
 
 
-def stand(t, hdr, x, y, samus):
+def stand(t, hdr, x, y, samus, tries=2):
+    """Up to `tries` whole re-entries: a room change now and then leaves her somewhere else."""
+    for k in range(tries):
+        got = stand_once(t, hdr, x, y, samus)
+        if not samus or (isinstance(got, dict) and got.get("dy") is not None):
+            return got
+    return got
+
+
+def stand_once(t, hdr, x, y, samus):
     """Put the hero in the room and on the cell; returns what the unit saw under her, or None."""
-    t.write(A_ROOM_REQ[0], 32, hdr)
+    t.write(C.A_ROOM, 32, 0)                       # so the wait below is for a real re-entry, not the room she
+    t.write(A_ROOM_REQ[0], 32, hdr)                # is already standing in
     t.write(A_ROOM_REQ[1], 32, 0)
     t.write(A_ROOM_REQ[2], 32, (x & 0xFFFF) | ((y & 0xFFFF) << 16))
     t.write(C.A_MENU + 1, 8, 0)
@@ -62,7 +72,12 @@ def stand(t, hdr, x, y, samus):
     aria_wait_control(t, 900)
     t.run(20)
     if not samus:
+        t.write(HP, 16, 900)
         return True
+    t.write(EQ + 2, 16, 999)                       # her energy first: a hazard hit costs 60, and placing her on
+    t.write(EQ, 16, 900)                           # the spike with 99 would kill her before the watch begins
+    t.write(HP, 16, 900)
+    t.run(2)
     tried = []
     for dy in (0, 4, 8, 12, -4, -8, 16, 20):       # her feet, until the unit reports the cell under them
         for _ in range(6):
@@ -127,10 +142,19 @@ def session(img, out, tag, samus, P):
         for name, (x, y) in (("spike", SPIKE_AT), ("plain", PLAIN_AT)):
             placed = stand(t, hdr, x, y, samus)
             if samus:
-                t.write(EQ + 0x0C, 8, 0)               # no suits: her defence is Soma's own at level 1
+                t.write(EQ + 0x0C, 8, 0)               # no suits, for the figure the lead set
                 t.run(2)
             res[name] = {"placed": placed, **stand_and_watch(t, samus)}
             t.shot(os.path.join(out, "%s-%s.png" % (tag, name)))
+        if samus:
+            # the lead, 2026-11-13: "Just make the hazard do 60 damage with Fusion suit and reduce damage by 20
+            # for each suit". So 60, 40 with either one of Varia and Gravity, 20 with both.
+            res["suits"] = {}
+            for suit, bits in (("varia", 0x10), ("gravity", 0x20), ("both", 0x30)):
+                p2 = stand(t, hdr, x if False else SPIKE_AT[0], SPIKE_AT[1], True)
+                t.write(EQ + 0x0C, 8, bits)
+                t.run(2)
+                res["suits"][suit] = {"placed": p2, "bits": "0x%02X" % bits, **stand_and_watch(t, True)}
     finally:
         t.close()
     return res
@@ -165,14 +189,20 @@ def samus_spikes(check="samus-spikes-mars-demo", base="mars-demo"):
     want(not (s.get("plain") or {}).get("drops"),
          "S: she lost energy standing on a plain floor cell: %r", s.get("plain"))
     one = his.get("drops") and min(his["drops"])
-    want(one and hers.get("aria_damage") == one,
-         "S: Aria made her hit %r; the same spike takes %r off its own hero, and her defence there is his",
-         hers.get("aria_damage"), one)
-    want(one and hers.get("drops") and min(hers["drops"]) == max(1, one // 2),
-         "S: the spike cost her %r energy a hit; half of Aria's own %r wanted (decision H4)",
-         hers.get("drops"), one)
-    want(len(hers.get("spike_frames") or []) == len(his.get("drops") or [0]),
-         "S: the unit made %r spike hits in %d frames; Aria made %r on its own hero in the same room",
+    want(one == 35, "N: the spike takes %r off Aria's own hero; 35 wanted, which is Aria's own 2 * 23 - 11 and "
+         "says nothing of ours changed what it does to him", one)
+    # the lead's figures: 60 in the Fusion suit, less 20 for each of Varia and Gravity
+    want(hers.get("drops") and set(d for d in hers["drops"] if d in (60, 40, 20)) == {60},
+         "S: in the Fusion suit the spike cost her %r energy a hit; 60 wanted", hers.get("drops"))
+    for suit, wanted in (("varia", 40), ("gravity", 40), ("both", 20)):
+        r = (s.get("suits") or {}).get(suit) or {}
+        got = [d for d in (r.get("drops") or []) if d in (60, 40, 20)]
+        want(got and set(got) == {wanted},
+             "S: with %s the spike cost her %r energy a hit; %d wanted", suit, r.get("drops"), wanted)
+    want(abs(len(hers.get("spike_frames") or []) - len(his.get("drops") or [])) <= 1
+         and len(hers.get("spike_frames") or []) >= 2,
+         "S: the unit made %r spike hits in %d frames; Aria made %r on its own hero in the same room (one apart "
+         "is allowed, because she is put on the cell a few frames later than he lands on it)",
          len(hers.get("spike_frames") or []), FRAMES, len(his.get("drops") or []))
     want(his.get("gaps") and hers.get("gaps") and min(hers["gaps"]) >= min(his["gaps"]) - 2
          and max(hers["gaps"]) <= max(his["gaps"]) + 2,

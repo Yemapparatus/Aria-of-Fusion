@@ -304,11 +304,31 @@ attack 23, once every 50 frames. Nothing of the figure is ours: her own defence 
 whether or not she is on a spike that frame, because the knockback lifts her off one and a timer that reset there
 hurt her again the moment she landed (measured: every 20 frames instead of 50).
 
-**Measured on her** (the same cell, her suits cleared so her defence is Soma's own 11): Aria computes **35**, the
-figure it takes off him, she loses **17** of her energy -- half of it -- and her hits land on frames 44, 94, 144
-and 194: **gaps of 50**, his own cadence. With the demo's suits on (defence 51) the same spike does 1, because 23
-doubled is under her defence: that is the flat-defence model of 5.1 working as designed, and the lead may want
-spikes to ignore some of it.
+### 10.1 What a hazard costs her: the lead's own figures (2026-11-13)
+
+Her defence made spikes near-harmless: with both suits it is 51 against the spike's 46, so a hit did 1. The lead
+settled it: **"Just make the hazard do 60 damage with Fusion suit and reduce damage by 20 for each suit"**. So a
+hazard costs her, in energy:
+
+| her suits | energy a hit |
+|---|---|
+| Fusion suit only | **60** |
+| Varia, or Gravity | **40** |
+| both | **20** |
+
+That figure is the energy she really loses: it goes past Aria's defence step **and** past the halving of decision
+H4. `spike_check` works it out from her suit byte and leaves it in `LIFE+0x33`; the `DamagePlayer` hook
+(`sm_life_scale_hit`) takes it in place of its own arithmetic and hands Aria exactly that, so Aria's own
+subtraction, its "energy reached 0" test, its damage number and its knockback all still run, on the lead's
+figure. Aria's own hero is untouched: the same spike takes **35** off him, Aria's own `2 x 23 - 11`.
+
+**Measured** (`samus-spikes-mars-demo`, the same cell, her suit byte set to each of the four states): 60, 40, 40
+and 20, and 35 for Aria's own hero in the same run.
+
+**An earlier reading of this section was wrong and is corrected**: on 2026-11-13 the clock tower's hits were read
+as spikes doing 55, which is what sent the lead to ask about the formula. Those 55s are the room's **Harpies**
+(Aria's `2 x 33 - 11`); with the two of them cleared what is left on the cell is a single 35. The spikes hit for
+less than the enemies around them.
 
 **Checked**: `samus-spikes-mars-demo`, two sessions in the same room reached by its header pointer (the room list
 at vanilla 0x0850E9AC, entry by index), Soma first as the yardstick. Judged: he loses HP on the spike cell and
