@@ -943,3 +943,56 @@ All were backed out. They are listed because each one looked right.
 5. **Tell Fusion the cell is a slight slope**, and **tell it the cell is plain solid or plain air**. Neither
    changed the slopeType she ends up with, because the slope type Fusion keeps comes from
    `sm_check_collision_at`'s own answer, not from `clip_at`'s -- which is where the repair finally went.
+
+
+## 19. Why no platform, gear or breakable floor held her (2026-11-14)
+
+The lead, three plays running: *"Samus phased through the vertical gear and the breakable floor"*, *"The
+platforms in the Garden are intangible, the vertical gears in the Tower are intangible, The breakable floors are
+intangible and don't function"*. Section 14 gave her Aria's standable list and section 3 of the morning's note
+claimed the gears and breakable floors with it. **That claim was wrong, and this is why.**
+
+### 19.1 The fault
+
+`plats_snapshot` turned each registered entity into a box with
+
+```c
+ex = *(volatile s32 *)(e + 0x40) >> 16;
+ey = *(volatile s32 *)(e + 0x44) >> 16;
+```
+
+An entity's `+0x40`/`+0x44` are 16.16 and **camera-relative** -- the project has had that written down since the
+gear work (section 17.3 reads the same fields and adds the camera). The boxes are compared against her **room**
+position in `on_plat`, so every box was out by the camera.
+
+**VERIFIED** (2026-11-14, 05-01, the first Floating Garden room from the Corridor, camera (0, 111)): the room's
+four platforms sit at room boxes (112,116)-(160,128), (208,299)-(256,311), (368,155)-(416,167) and
+(496,260)-(544,272); the unit kept (112,**6**)-(160,**18**), (208,**187**)-..., (368,**43**)-... and
+(496,**150**)-... -- the x right only because that room's camera x is 0, every y out by the camera's 111.
+
+**It was measured in the one room where the fault cannot show.** Room 251, where section 14 measured the list
+working, has its camera at the origin, so there the camera-relative box and the room box are the same thing.
+Every room the lead actually played had its camera somewhere else, so no platform, gear or breakable floor was
+ever where the unit thought it was.
+
+### 19.2 The second half: a box is a surface, not a block
+
+With the camera added, `floor_solid_px` answered **the whole box** as floor, so a hero who ended up inside one
+was pushed back out of it rather than stood on top. A standable object is a one-way platform: its **top** is
+floor. `plat_floor` now answers only the top `PLAT_LIP` (4 px) of a box, while `clip_at` still hands Fusion the
+whole box as its own `PASS_THROUGH_BOTTOM`, which is what lets a fall land on one.
+
+### 19.3 Measured
+
+**VERIFIED** (2026-11-14, the demo image of `make demo-mars`):
+
+- **05-01, a Garden platform**: placed on one, her feet track its live top exactly as it carries her upward --
+  110/109.75, 104/103.75, 98/97.75, 92/91.75, 88/87.75, 85/84.75, 83/82.75, 80/79.75 -- on the ground
+  throughout.
+- **06-14, next to the Clock Tower's lower save (06-15)**: its `0x32` objects at room y 416, the breakable
+  floors. She lands at 415.75 against a box top of 416 and stands on it.
+
+`samus-plats-mars-demo` gains session P, which stands her on one of 05-01's platforms and judges her feet within
+2 px of its live top, on the ground, for 60 of 60 frames -- in a room whose camera is **not** at the origin, so
+the fault cannot hide there again. Its breakage still fails. The judgment that compares the unit's box with the
+registering entity's own box now adds the camera to both sides; before, it agreed with the bug.

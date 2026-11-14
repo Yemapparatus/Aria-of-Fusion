@@ -18,6 +18,11 @@ Judged, against what Aria does for its own hero in the same image:
 A third session (B) judges what the bridge does with a box, on a second image whose snapshot leaves the list
 alone (SM_MUT_PLATS_FIXED): the check writes a box of its own into the list in 00-00 and drops her over it, and
 she must come to rest above the room's own floor (y 697.75) rather than through it.
+A fourth session (P) stands her on one of 05-01's own moving platforms, in a room whose camera is **not** at the
+origin: her feet must stay within 2 px of the platform's live top, on the ground, for most of a minute's worth of
+frames. That is what the unit's camera-relative boxes could not do (m5 section 19): they were right only where
+the camera sits at the origin, which room 251 does, so every room the lead played had its platforms in the wrong
+place.
 Mutation (SAMUS_PLATS_MUTATE=none, the build defines SM_MUT_NO_PLATS): the unit keeps no boxes and does not
 empty Aria's list, which then saturates at its cap of seven, so every judgment below fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -96,8 +101,11 @@ def session(img, out, tag, samus, P):
                     e = t.read(PLAT_LIST, 32)
                     if e:
                         hb = PLAT_HITBOX + 8 * t.read(e + 0x73, 8) + 4
-                        ents = [(t.read(e + 0x40, 32) >> 16) + s8(t.read(hb, 8)),
-                                (t.read(e + 0x44, 32) >> 16) + s8(t.read(hb + 1, 8))]
+                        # +0x40/+0x44 are camera-relative: the camera belongs on them, as it does on the unit's
+                        # own boxes (m5 section 19; without it this judgment passed only because room 251's
+                        # camera sits at the origin).
+                        ents = [(t.read(e + 0x40, 32) >> 16) + s8(t.read(hb, 8)) + t.read(0x0200A09A, 16),
+                                (t.read(e + 0x44, 32) >> 16) + s8(t.read(hb + 1, 8)) + t.read(0x0200A09E, 16)]
         res["aria's count, highest"] = max(counts)
         res["aria's count, each frame"] = counts[:12]
         res["the unit's boxes"] = boxes
@@ -157,6 +165,58 @@ def held_over_a_box(img, out, P):
     return res
 
 
+GARDEN = (5, 1)                  # the first Floating Garden room from the Corridor, camera y 111 there
+
+
+def held_by_a_real_platform(img, out, P):
+    """05-01's moving platforms, in a room whose camera is NOT at the origin: does one of Aria's own standable
+    objects hold her and carry her? (m5 section 19: the unit's boxes were camera-relative, so every room but one
+    with its camera at the origin put them in the wrong place.)"""
+    from . import demo_world as W2
+    t = T.Tracer(img, os.path.join(out, "tmp-P"), timeout=60)
+    p = AP.Play(t, P)
+    res = {}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "P: New as SAMUS")
+        W2.ride_in(p, P, "P: New")
+        W2.step_off_and_board(p, 0, P, "P: board")
+        W2.elevator_to_castle(p, P, "P: elevator -> 00-04")
+        from .crossing_progress import aria_room_request
+        aria_room_request(t, GARDEN[0], GARDEN[1], 120, 120)
+        p.run(30)
+        for _ in range(300):
+            p.run(2)
+            if t.read(C.A_MENU, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
+                break
+        t.run(40)
+        res["camera"] = (t.read(0x0200A09A, 16), t.read(0x0200A09E, 16))
+        res["registrations"] = t.read(PLAT_COUNT, 8)
+        n = t.read(PLATS_N, 8)
+        res["boxes"] = [[s16(t.read(PLATS + i * 8 + j * 2, 16)) for j in range(4)] for i in range(n)]
+        if n:
+            left, top, right = res["boxes"][0][0], res["boxes"][0][1], res["boxes"][0][2]
+            mid = (left + right) // 2
+            for _ in range(6):
+                t.write(SD + 0x16, 16, (mid + 64) * 4)
+                t.write(SD + 0x18, 16, (top - 6) * 4)
+                t.run(1)
+            rows = []
+            for _ in range(60):
+                t.run(1)
+                live = s16(t.read(PLATS + 2, 16)) if t.read(PLATS_N, 8) else None
+                rows.append((t.read(SD + 0x18, 16) / 4.0, t.read(SD + 0x20, 8), live))
+            res["on_it"] = sum(1 for y, st, lt in rows if st == 0 and lt is not None and abs(y + 0.25 - lt) <= 2)
+            res["frames"] = [(round(y, 2), st, lt) for y, st, lt in rows[::10]]
+            res["fell_to"] = rows[-1][0]
+        t.shot(os.path.join(out, "P.png"))
+    finally:
+        t.close()
+    return res
+
+
 def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -197,6 +257,17 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
          and abs(box[0] - ent[0]) <= 8 and abs(box[1] - ent[1]) <= 8,
          "S: the unit's first box starts at %r and the registering entity's own box at %r (the object moves a few "
          "pixels a frame, so they are judged within 8)", box[:2], ent)
+    pl = held_by_a_real_platform(img, out, P)
+    res["P"] = pl
+    want((pl.get("registrations") or 0) >= 1 and pl.get("boxes"),
+         "P: nothing registered as standable in %02d-%02d, so the room proves nothing: %r", GARDEN[0], GARDEN[1], pl)
+    want((pl.get("camera") or (0, 0))[1] != 0,
+         "P: the camera there is at the origin (%r), which is the one case the old fault did not show, so the "
+         "room proves nothing", pl.get("camera"))
+    want((pl.get("on_it") or 0) >= 30,
+         "P: one of Aria's own standable objects held her on only %r of 60 frames (her feet within 2 px of its "
+         "live top, on the ground); frames %r, she ended at y %r",
+         pl.get("on_it"), pl.get("frames"), pl.get("fell_to"))
     want(b.get("settled at") is not None and b["settled at"] < 690,
          "B: a box of the check's own at %r did not hold her: she settled at y %r, and the room's floor there is "
          "697.75", B_BOX, b.get("settled at"))

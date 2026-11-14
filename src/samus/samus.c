@@ -391,6 +391,7 @@ static int float_at(int x, int y)
 #define PLAT_LIST      ((volatile u32 *)0x02013170u)   /* 7 entity pointers */
 #define PLAT_HITBOX    0x03001A58u                     /* Aria's hitbox table, 8 B an entry; its +4 is the box */
 #define PLAT_MAX       4
+#define PLAT_LIP       4                               /* px of a standable object's top that answers as floor */
 #define PLATS          ((volatile s16 *)0x0203F640u)   /* ours: left, top, right, bottom, in Aria room pixels */
 #define PLATS_N        (*(volatile u8 *)0x0203F660u)
 #define PLATS_FRAMES   (*(volatile u32 *)0x0203F664u)  /* frames a box was in the bridge's answers */
@@ -414,8 +415,12 @@ static void plats_snapshot(void)
             volatile const signed char *box;
             if (!e)
                 continue;
-            ex = *(volatile s32 *)(e + 0x40) >> 16;
-            ey = *(volatile s32 *)(e + 0x44) >> 16;
+            /* An entity's +0x40/+0x44 are 16.16 and CAMERA-RELATIVE; the boxes are compared against her room
+             * position, so the camera belongs on them. Without it every box was out by the camera, which is
+             * why this was only ever right in a room whose camera sits at the origin (room 251, where it was
+             * first measured) and wrong in every room the lead actually played: m5 section 19. */
+            ex = (*(volatile s32 *)(e + 0x40) >> 16) + CAM_X;
+            ey = (*(volatile s32 *)(e + 0x44) >> 16) + CAM_Y;
             box = (volatile const signed char *)(PLAT_HITBOX + 8u * F8(e + 0x73) + 4u);
             for (j = 0; j < k; j++)                    /* the list repeats while nobody empties it */
                 if (PLATS[j * 4] == (s16)(ex + box[0]) && PLATS[j * 4 + 1] == (s16)(ey + box[1]))
@@ -437,26 +442,40 @@ static void plats_snapshot(void)
 }
 
 /* Her own pixels in, Aria room pixels compared: is this point inside one of the boxes? */
-static u32 on_plat(int x, int y)
+/* The top of the standable box this point is inside, or -1. */
+static int plat_top(int x, int y)
 {
     u32 i;
     int rx = x - X_OFF;
 #ifdef SM_MUT_NO_PLATS                                 /* check breakage: the bridge knows nothing of them */
     (void)rx;
-    return 0;
+    return -1;
 #endif
-    if (!PLATS_N)
-        return 0;
     for (i = 0; i < PLATS_N; i++)
         if (rx >= PLATS[i * 4] && rx <= PLATS[i * 4 + 2] && y >= PLATS[i * 4 + 1] && y <= PLATS[i * 4 + 3])
-            return 1;
-    return 0;
+            return PLATS[i * 4 + 1];
+    return -1;
+}
+
+static u32 on_plat(int x, int y)
+{
+    return plat_top(x, y) >= 0;
+}
+
+/* m5 section 19: for the floor probes a standable object is its **top surface**, not its whole box. Answering
+ * the whole box made the box solid all the way down, so a hero who ended up inside one was pushed back out of
+ * it instead of standing on it. Fusion is still told the whole box is its own one-way platform (clip_at), which
+ * is what lets a fall land on it. */
+static int plat_floor(int x, int y)
+{
+    int t = plat_top(x, y);
+    return t >= 0 && y <= t + PLAT_LIP;
 }
 
 static int floor_solid_px(int x, int y)
 {
     unsigned b;
-    if (on_plat(x, y))                                 /* a standable object's top surface is floor */
+    if (plat_floor(x, y))                              /* a standable object's top surface is floor */
         return 1;
     b = cell(x, y);
     if (!(b & ARIA_TOP))
