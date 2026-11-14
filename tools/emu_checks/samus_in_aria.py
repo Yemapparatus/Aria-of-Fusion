@@ -139,11 +139,13 @@ def choose(t, hero):
     F.key(t, "A")
 
 
-def _image(base, name):
+def _image(base, name, defines=None):
     opts = C.base_opts(base) if base else {}
-    return C.build_variant(name + C.base_suffix(base), units="aria", front_end=True, hero_screen=True,
-                           hero_units=True, start_arrival=START, start_arrival_samus=START,
-                           defines={"AOF_ARIA_TEST_EXIT_TARGET": LOOP_TARGET}, **opts)
+    d = {"AOF_ARIA_TEST_EXIT_TARGET": LOOP_TARGET}
+    d.update(defines or {})
+    return C.build_variant(name + C.base_suffix(base) + ("-" + "-".join(sorted(defines)) if defines else ""),
+                           units="aria", front_end=True, hero_screen=True, hero_units=True,
+                           start_arrival=START, start_arrival_samus=START, defines=d, **opts)
 
 
 def samus_in_aria(base=None):

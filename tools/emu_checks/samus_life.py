@@ -58,6 +58,7 @@ Deliberate breakage, AOF_LIFE_MUTATE=<name> (results in the document, section 9)
   no-hud      the HUD's draw is not replaced                          -> A fails (no missile or power-bomb digits)
   no-portrait her portrait is not drawn on the page                   -> B fails (the picture, its palette row)
   no-defence  sm_life_defence gives Aria's own figure (no suits)       -> S3 fails (the defence of each hit)
+  raw-keys    her update reads Aria's raw keys, not the player's        -> S3 fails (she walks while Aria holds her)
 """
 import hashlib
 import os
@@ -84,7 +85,7 @@ F_SUIT = F_EQ + 0x0C                     # mf gEquipment.suitMiscStatus: bit 4 V
 SUIT_PAL = {0x00: 0x0828DD7C, 0x10: 0x0828DD9C, 0x20: 0x0828DDBC}   # mf sSamusPal_Default_Row0_*
 POSE_DYING = 62
 MUTATIONS = ("no-scale", "old-death", "host-m3", "host-off", "no-statue", "no-menu", "no-hud", "no-portrait",
-             "no-defence")
+             "no-defence", "raw-keys")
 TEST_BITS = {"old-death": 1, "no-menu": 2, "host-m3": 4}
 RET = {"no-scale": "sm_life_scale_hit", "host-off": "sm_life_host", "no-statue": "sm_life_statue",
        "no-hud": "sm_life_hud", "no-portrait": "sm_life_portrait", "no-defence": "sm_life_defence"}
@@ -353,7 +354,8 @@ def reference_soma(base, out, P, plain=False):
                                     start_arrival_samus=START, defines={"AOF_ARIA_TEST_EXIT_TARGET": LOOP_TARGET},
                                     **opts)
     else:
-        img, info = _image(base, "samus-life")
+        img, info = _image(base, "samus-life",
+                       {"SM_MUT_RAW_KEYS": 1} if mutation() == "raw-keys" else None)
     r = {}
     t = T.Tracer(img, os.path.join(out, "tmp"))
     try:
@@ -446,7 +448,8 @@ def samus_life(base=None):
     out = C.out_dir(tag)
     S = C.savelayout.load()
     owners, P = {}, []
-    img, info = _image(base, "samus-life")
+    img, info = _image(base, "samus-life",
+                       {"SM_MUT_RAW_KEYS": 1} if mutation() == "raw-keys" else None)
     upd = unit_symbol(info, "samus", "sm_update")
     run_img = mutate(img, info, out)
     res = {"base": base or "vanilla", "mutation": mutation()}
@@ -845,6 +848,47 @@ def samus_life(base=None):
                  bits, h["defence"], HER_DEF[bits])
             want(h["loss"] > 0, "S3: no zombie hit her in the suit 0x%02X: %r", bits, h)
         t.shot(os.path.join(out, "S3-suits.png"))
+        # m5 (2026-11-13, the lead: "Samus is not immobilized during cutscenes"). Aria holds the player through
+        # its own sequences with SetPlayerInput (cvaos 0x080009A0), which zeroes the player's own key words and
+        # sets A_LOCK; Aria's own hero reads those words and stands still. Hers must too, or Aria's sequences --
+        # a conversation, a warp, a save -- wait for a hero who has walked away. Judged on a real hold: the save
+        # statue of room 0:14, RIGHT held from the moment UP is pressed.
+        f["hold"] = {}
+        ptr = aria_room_request(t, 0, 14, 0x60, 0x80)
+        t.until(600, C.A_ROOM, 32, "==", ptr)
+        aria_wait_control(t, 1200)
+        t.keys("RIGHT")
+        for _ in range(120):
+            if her_x(t) >= 118:
+                break
+            t.run(1)
+        t.keys("none")
+        t.run(40)
+        t.press("UP", 4, 2)
+        held, keys = [], set()
+        t.keys("RIGHT")                                # held, and A is left alone so the hold lasts
+        for _ in range(150):
+            t.run(1)
+            if t.read(C.A_LOCK, 8):
+                held.append(her_x(t))
+                keys.add(t.read(SB + (0x030011E8 - 0x03000000), 16))
+        t.keys("none")
+        t.run(10)
+        for _ in range(12):                            # then let the save finish
+            t.run(30)
+            if t.read(C.A_LOCK, 8) != 0:
+                t.press("A", 4, 20)
+        f["hold"] = {"frames": len(held), "x": [held[0], held[-1]] if held else None,
+                     "keys": sorted("0x%04X" % v for v in keys)}
+        t.shot(os.path.join(out, "S3-hold.png"))
+        want(f["hold"]["frames"] > 0, "S3: Aria never held the player at the statue, so the hold is unjudged: %r",
+             f["hold"])
+        want(f["hold"]["x"] and f["hold"]["x"][0] == f["hold"]["x"][1],
+             "S3: with RIGHT held she moved from %r to %r while Aria held the player; Aria's own hero stands "
+             "still through its own sequences", (f["hold"]["x"] or [None])[0], (f["hold"]["x"] or [0, None])[1])
+        want(all(int(v, 16) & 0x10 == 0 for v in f["hold"]["keys"] or ["0x0010"]),
+             "S3: her update was handed %r while Aria held the player; RIGHT (0x10) must not reach it",
+             f["hold"]["keys"])
         bare = f["hits"].get("0x00") or {}
         if bare.get("aria_damage"):
             twice_atk = bare["aria_damage"] + HER_DEF[0]        # Aria's own 2 * ATK for these zombies

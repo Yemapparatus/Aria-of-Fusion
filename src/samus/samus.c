@@ -116,8 +116,23 @@ extern volatile u32 sm_visitor_hook[2];  /* aria_visitor_hook (src/aria/symbols.
 #define REG_DMA3DAD    (*(volatile u32 *)0x040000D8u)
 #define REG_DMA3CNT    (*(volatile u32 *)0x040000DCu)
 
-#define ARIA_HELD      (*(volatile u16 *)0x02000014u)
-#define ARIA_NEW       (*(volatile u16 *)0x02000016u)
+/* Aria's input (cvaos struct InputData at 0x02000014). The first two are the keys the hardware gave this frame;
+ * the PLAYER ones are what Aria's own hero is allowed to act on, which SetPlayerInput (cvaos 0x080009A0) forces to
+ * 0 for as long as anything holds the player: a conversation, a cutscene, a warp, a room change. Soma reads the
+ * player pair, so he stands still through all of those; she read the raw pair until 2026-11-13 and walked through
+ * them (the lead: "Samus is not immobilized during cutscenes"), which also left Aria's own sequences waiting for a
+ * player who had wandered off. She reads the player pair now. UpdateInput (0x080008B0) refills both every frame
+ * and clears the override, so a hold lasts only while it is re-asserted. */
+#define ARIA_HELD      (*(volatile u16 *)0x0200001Cu)
+#define ARIA_NEW       (*(volatile u16 *)0x0200001Eu)
+#define ARIA_RAW_HELD  (*(volatile u16 *)0x02000014u)
+#define ARIA_RAW_NEW   (*(volatile u16 *)0x02000016u)
+#ifdef SM_MUT_RAW_KEYS                   /* the samus-castle check's breakage: the raw keys again */
+#undef ARIA_HELD
+#undef ARIA_NEW
+#define ARIA_HELD      ARIA_RAW_HELD
+#define ARIA_NEW       ARIA_RAW_NEW
+#endif
 #define ARIA_OAM       0x03000C58u
 #define CAM_X          (*(volatile u16 *)0x0200A09Au)
 #define CAM_Y          (*(volatile u16 *)0x0200A09Eu)

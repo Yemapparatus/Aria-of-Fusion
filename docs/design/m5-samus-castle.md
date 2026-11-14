@@ -227,3 +227,44 @@ Plasma, **26 of 26** damaging frames emptied no slot of hers; without it, **0 of
 
 Not done: the beam flare and the pseudo-screw still take the unit's own figures (MARS has routines for those too),
 and bombs and power bombs are Fusion's constants on both bases.
+
+## 9. Aria holds the player, and she obeys it now (2026-11-13)
+
+The lead, playing: "I made my way down to the Reservoir, took the warp back to Corridor, talked to Mina for a heal,
+and then tried to use the warp in Corridor again, and it wouldn't respond to my up input", with "I can't save
+either"; and, from the report before it, "Samus is not immobilized during cutscenes". These are one fault.
+
+**What Aria does** (VERIFIED by reading cvaos and the ROM):
+- `SetPlayerInput(priority, keys)` (0x080009A0) writes the **player's** key words, `playerHeldInput` 0x0200001C and
+  `playerNewInput` 0x0200001E, and raises `playerInputPriority` 0x0200001B (the harness's `A_LOCK`). Everything
+  that takes the hero out of the player's hands -- a conversation, a cutscene, a warp, a save, a room change --
+  calls it with 0 keys for as long as it lasts. `UpdateInput` (0x080008B0) refills the **raw** words 0x02000014 and
+  0x02000016 from the hardware every frame and clears the priority, so a hold lasts only while it is re-asserted.
+- Aria's own hero reads the **player** pair, so he stands still through all of it.
+- The **warp point** (special object 0x1F, update 0x08056224) acts only on UP **held**, with the player overlapping
+  it and Aria's game state (0x02000064) at 1. The **save point** (0x1C, 0x0805474C) wants UP **newly pressed** and
+  the overlap. Both read the raw words, so neither can be starved of input: what stops them is state.
+
+**What was wrong.** `samus.c` read the **raw** pair into Fusion's `gButtonInput` and `gChangedInput`. So she walked,
+jumped and shot through every one of Aria's own sequences, and a sequence that waits for the hero to be where it
+left him waits for ever.
+
+**The repair.** One pair of addresses: her update reads 0x0200001C and 0x0200001E, the words Aria's own hero reads.
+`SM_MUT_RAW_KEYS` is the old behaviour.
+
+**Measured** (the mars-demo image, the save statue of room 0:14, RIGHT held from the moment UP is pressed, 150
+frames of hold):
+
+| | keys her update was handed | her room x through the hold |
+|---|---|---|
+| before (raw keys) | 0x0010 (RIGHT) | 118 -> **200**: she walks off the statue mid-save |
+| after (the player's keys) | 0x0040, never RIGHT | 120 -> **120** |
+
+**Checked**: `samus-life` S3 does exactly that and judges all three (that Aria held the player at all, that her x
+did not move, and that RIGHT never reached her update). Breakage `AOF_LIFE_MUTATE=raw-keys` fails two of them.
+
+**What this does not yet explain.** The lead could not save either. A save point in **plain vanilla Aria** answers
+UP once and then leaves the room's entity list until the room is entered again (measured on the user's own ROM
+through the tracer: first UP saves and refills 320 HP, the object is gone afterwards, a second UP does nothing);
+our image does the same, for both heroes, so that part is Aria's own behaviour and not a fault. If saving stayed
+dead for the lead after leaving and coming back, something else is wrong and wants its own measurement.

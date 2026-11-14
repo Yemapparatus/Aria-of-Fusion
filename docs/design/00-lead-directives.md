@@ -707,6 +707,27 @@ What this fixes:
 - **Reading (not confirmed):** the damage item is a decision about numbers, not only a repair - what a basic beam
   should take from a castle enemy against Soma's knife at level 1 - so the lead may want to set the figure.
 
+## She obeys Aria's hold on the player (2026-11-13)
+
+The lead, playing:
+
+> I made my way down to the Reservoir, took the warp back to Corridor, talked to Mina for a heal, and then tried to
+> use the warp in Corridor again, and it wouldn't respond to my up input
+
+and, in the report before it, "Samus is not immobilized during cutscenes".
+
+What this fixes:
+
+- **Built the same day.** Her update read Aria's **raw** key words; Aria's own hero reads the **player's** key
+  words, which everything that takes the hero out of the player's hands -- a conversation, a cutscene, a warp, a
+  save, a room change -- zeroes for as long as it lasts. So she walked through all of them, and a sequence that
+  waits for the hero to stay put waits for ever. She reads the player's words now (`m5-samus-castle.md` 9, check
+  `samus-life` S3, breakage `raw-keys`). Measured: with RIGHT held through a save, she used to walk off the statue
+  (room x 118 to 200) and now does not move at all.
+- **Not the same fault:** a save point answers UP once and then leaves the room until it is entered again. That is
+  **plain vanilla Aria's own behaviour**, measured on the lead's own ROM, and our image does the same for both
+  heroes. If saving stayed dead after leaving the room and coming back, that is a separate fault still to find.
+
 ## The Plasma Beam goes through what it hits (2026-11-13)
 
 The lead, on the beams:
