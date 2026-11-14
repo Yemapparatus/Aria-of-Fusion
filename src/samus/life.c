@@ -666,135 +666,195 @@ static void kit_tiles(volatile u32 *chr, u32 fg, u32 panel)
 }
 
 /* Her portrait (2026-11-13; the lead: "Can you make a little Samus portrait for the image to complete the pause
- * menu?", and then "are you able to make a more detailed looking Samus menu picture with more colors?"). Our own
- * drawing, 48 x 48 px in the panel Soma's portrait has, in fifteen colours of its own.
+ * menu?", then "are you able to make a more detailed looking Samus menu picture with more colors?", and then "Are
+ * you not able to simply copy Samus's facing forward sprite? That would look much better than what you've
+ * invented."). It is her own sprite now: the frame Fusion stands her in facing the screen (mf
+ * sSamusAnim_OnSavePad_Right frame 1, which its elevator animation points at too), read out of the Fusion half
+ * whenever the page draws it, in her own colours. Nothing of either game is kept in this file.
  *
  * A cell of the page names the palette row it is drawn with, and the portrait's cells are ours to write, so the
- * drawing is given a row no cell of any page of the menu and no cell of a room names (row 14, measured in
- * tools/spikes/samus-menu/palette.py) and the unit writes its own colours into it. The menu loads all sixteen rows
- * again whenever it opens, and the room loads them all again when it closes (the same spike), so nothing of ours
- * outlives the page. Index 1 is the panel's own colour, read from the page's palette, so the drawing sits in the
- * panel without a seam.
+ * picture is given a row no cell of any page of the menu and no cell of a room names (row 14, measured in
+ * tools/spikes/samus-menu/palette.py). Index 1 is the page's own panel colour, so she sits in the panel without a
+ * seam, and 2 to 15 are her live palette (mf gSamusPalette, the one her sprite is drawn with, so the picture wears
+ * whatever suit she is in). Her frame uses every index but 1, which is what leaves that one for the panel
+ * (tools/fusion_sprite.py measures it). The menu loads all sixteen rows again whenever it opens, and the room loads
+ * them all again when it closes (the same spike), so nothing of ours outlives the page.
  *
- * The geometry and every colour are hand-made in tools/spikes/samus-menu/portrait.py, which prints the rows below
- * and draws a picture of them; nothing is read from either game. */
+ * Her graphics are not compressed: a blob is two counts in tiles -- the upper and the lower band of that half of
+ * her -- and then 8x8 4bpp tiles, which Fusion sends to OBJ VRAM at tile 0 (body, upper band), 20 (legs, upper), 32
+ * (body, lower) and 52 (legs, lower) of a sheet 32 tiles wide (mf TransferSamusGraphics). The frame's own OAM says
+ * where each piece of her belongs, and its pieces are tile-aligned, so a tile of hers is a cell of the picture.
+ * tools/fusion_sprite.py does the same in Python, and the samus-life check compares what is drawn here with what it
+ * composes from the ROM. The three addresses are the same byte for byte on all three Fusion bases (checked with
+ * tools/patchspec.py guard; docs/design/m4-samus-life.md 5). */
 #define POR_ROW        1                 /* BG1 rows 1-6, columns 1-6: the upper six rows of the cells of Soma's
                                           * own portrait. Its seventh row keeps the panel, because three of its
                                           * tiles are the page's own "PB" label and the kit's cursor marker. */
 #define POR_COL        1
 #define POR_PAL        14                /* the palette row the portrait's cells name */
+#define POR_CELLS      6                 /* the picture is six cells each way, 48 x 48 px */
+#define POR_SIZE       (POR_CELLS * 8)
+#define POR_FRAME      1                 /* her standing frame of that animation */
+#define POR_PIECES     8                 /* at most this many pieces of it are read */
+#define F_SAMUS_PAL    0x03004D28u       /* mf gSamusPalette: her own palette rows while she is in play */
 static const u8 por_tile[6][6] = {
     {0xA2, 0xA1, 0xA0, 0x9F, 0x9E, 0x9D}, {0x99, 0x98, 0x97, 0x96, 0x95, 0x94},
     {0x8D, 0x8C, 0x8B, 0x8A, 0x89, 0x88}, {0x85, 0x84, 0x83, 0x82, 0x81, 0x80},
     {0x7F, 0x7E, 0x7D, 0x7C, 0x7B, 0x7A}, {0x73, 0x72, 0x71, 0x70, 0x6F, 0x6E},
 };
-/* Indices 2 to 15, five bits a channel: the outline; her suit's red from its shadow to its highlight; the lens's
- * green and the shine on it; the grey of the suit under the helmet; white. */
-static const u16 por_colour[14] = {
-    0x0C22, 0x104B, 0x1472, 0x18D9, 0x15BF,
-    0x2F3F, 0x1501, 0x2623, 0x3B4A, 0x63F7,
-    0x24A5, 0x458B, 0x6693, 0x7FFF,
+/* mf sSamusAnim_OnSavePad_Right: frames of {top graphics, bottom graphics, OAM frame, timer}, sixteen bytes each. */
+extern const u8 sm_samus_front_anim[];
+/* [shape][size] -> tiles across and down, the GBA's own OBJ sizes */
+static const u8 por_obj_size[3][4][2] = {
+    {{1, 1}, {2, 2}, {4, 4}, {8, 8}}, {{2, 1}, {4, 1}, {4, 2}, {8, 4}}, {{1, 2}, {1, 4}, {2, 4}, {4, 8}},
 };
-/* One character a pixel, each the hex digit of its colour's index: 1 the panel, 2 the outline, 3-7 her red from
- * dark to light, 8-B the lens, C-E the grey, F white. */
-static const char por_art[48][49] = {
-    "111111111111111111111111111111111111111111111111",
-    "111111111111111111111111111111111111111111111111",
-    "111111111111111111122222222221111111111111111111",
-    "111111111111111112266366663552211111111111111111",
-    "111111111111111227676366663555522111111111111111",
-    "111111111111112677777366663555555211111111111111",
-    "111111111111126777776377773655554421111111111111",
-    "111111111111267777777377773555555442111111111111",
-    "111111111111277777776377773655554442111111111111",
-    "111111111112777777767377773555555444211111111111",
-    "111111111112677777676377773555554444211111111111",
-    "111111111126767776766377773555555444421111111111",
-    "111111111126666766622222222225554444321111111111",
-    "11111111123666762222BBBBBBAA22224444332111111111",
-    "111111111266662228BBBBBBAABBB8822244332111111111",
-    "11111111126662288BBBBBAABBB999988224332111111111",
-    "111111111266228BFFFFAABBBAAAA9999822332111111111",
-    "1111111112622BBBFFFFABBBAAAAAA999982232111111111",
-    "111111111252BBBBBFFBBBAAAAAAAAA99988232111111111",
-    "111111112352BBBAABBBAAAAAAAAAAA99998233211111111",
-    "111111111252BBAABBBAAAAAAAAAAAA99988232111111111",
-    "111111111252AABBBAAAAAAAAAAAAAA98888232111111111",
-    "1111111112522BB999AAAAAAAAAAAA888882232111111111",
-    "1111111112552289999AAAAAAAA888888822332111111111",
-    "111111111245522889999999988888888223332111111111",
-    "111111111123662228899998888888822233321111111111",
-    "111111111123666622228888888822224433321111111111",
-    "111111111123366666622222222224444333321111111111",
-    "111111111112366666366655555543444333211111111111",
-    "111111111112366666366555555543444333211111111111",
-    "111111111111235666365555555443443332111111111111",
-    "111111111111235555355555555443433332111111111111",
-    "111111111111123555555555544444333321111111111111",
-    "111111111111112555555555444444333211111111111111",
-    "111111111111112355555544444433333211111111111111",
-    "111111111111111234444444444444332111111111111111",
-    "111111111111111234444444443333332111111111111111",
-    "2111111111111112D33333333333333C2111111111111112",
-    "622222211111112DDDDEDDDDDDDDDDCCC211111112222226",
-    "655555522111112DEEEEEDDDDDDDDDDCC211111226666665",
-    "55555554422112DDDEEEDEDDDDDDDDDCCC21122666666666",
-    "65555555444212DDEEEEEDDDDDDDDDDCCC21266666666666",
-    "6555555544442DDEEEEEDDDDDDDDDDDCCCD2666666666666",
-    "655555554444DDDEEEEEEDDDDDDDDDDCCCDD666666666666",
-    "555555554444D33EDEDEDD7777DDDDCCC36D666666666666",
-    "55555554444DD333EDEDDD7777DDDDDC356DD66666666665",
-    "55555544444D3333DDDDD666666DDDCC3556D66666665655",
-    "5555554444DD3333DDDDDD6666DDDDCC5566DD6666656555",
-};
-/* Three places of the drawing: enough to tell our tiles from the menu's own, which it loads over them whenever the
- * page opens (so the drawing is made again only then, not every frame). */
-static const u8 por_probe[3][3] = {{1, 2, 5}, {3, 3, 4}, {5, 1, 6}};   /* tile row, tile column, pixel row */
+/* Three cells of the picture she covers whole or nearly: enough to tell her tiles from the menu's own portrait,
+ * which it loads over them whenever the page opens (so the picture is composed again only then, not every frame). */
+static const u8 por_probe[3][3] = {{1, 2, 3}, {2, 3, 4}, {4, 2, 5}};   /* cell row, cell column, pixel row */
 
-static u32 por_word(u32 ty, u32 tx, u32 r)
+static const u32 *por_frame(void)
 {
-    const char *line = por_art[ty * 8 + r];
+    return (const u32 *)(sm_samus_front_anim + POR_FRAME * 16);
+}
+
+/* Where one tile of her OBJ sheet is in the ROM, or 0 for a tile the frame does not fill. */
+static const u8 *por_sheet(u32 t)
+{
+    const u32 *fr = por_frame();
+    const u8 *body = (const u8 *)fr[0], *legs = (const u8 *)fr[1];
+    if (t < 20)
+        return t < body[0] ? body + 2 + t * 32 : 0;
+    if (t < 32)
+        return t - 20 < legs[0] ? legs + 2 + (t - 20) * 32 : 0;
+    if (t < 52)
+        return t - 32 < body[1] ? body + 2 + ((u32)body[0] + t - 32) * 32 : 0;
+    return t - 52 < legs[1] ? legs + 2 + ((u32)legs[0] + t - 52) * 32 : 0;
+}
+
+/* Her frame as a grid of her own tiles: map[row * POR_CELLS + col] is the sheet tile that belongs there, 0xFF where
+ * she is not. Returns 0 if the frame is not one this panel can hold. */
+static u32 por_map(u8 *map, u32 *pcols, u32 *prows)
+{
+    const u16 *oam = (const u16 *)por_frame()[2];
+    u32 n = oam[0], k, i, cols, rows;
+    s32 x0 = 0x7FFF, y0 = 0x7FFF, x1 = -0x7FFF, y1 = -0x7FFF;
+    if (n == 0 || n > POR_PIECES)
+        return 0;
+    for (k = 0; k < n; k++) {
+        const u16 *a = oam + 1 + k * 3;
+        s32 x = (s32)(a[1] & 0x1FF), y = (s32)(a[0] & 0xFF);
+        const u8 *sz;
+        if ((a[0] >> 14) > 2)                          /* the shape the hardware forbids: not a frame we know */
+            return 0;
+        sz = por_obj_size[a[0] >> 14][(a[1] >> 14) & 3];
+        if (x >= 256)
+            x -= 512;
+        if (y >= 128)
+            y -= 256;
+        if (x < x0)
+            x0 = x;
+        if (y < y0)
+            y0 = y;
+        if (x + (s32)sz[0] * 8 > x1)
+            x1 = x + (s32)sz[0] * 8;
+        if (y + (s32)sz[1] * 8 > y1)
+            y1 = y + (s32)sz[1] * 8;
+    }
+    cols = (u32)(x1 - x0) / 8;
+    rows = (u32)(y1 - y0) / 8;
+    if (cols == 0 || rows == 0 || cols > POR_CELLS || rows > POR_CELLS)
+        return 0;
+    for (i = 0; i < POR_CELLS * POR_CELLS; i++)
+        map[i] = 0xFF;
+    for (k = 0; k < n; k++) {
+        const u16 *a = oam + 1 + k * 3;
+        s32 x = (s32)(a[1] & 0x1FF), y = (s32)(a[0] & 0xFF);
+        const u8 *sz = por_obj_size[a[0] >> 14][(a[1] >> 14) & 3];
+        u32 tx, ty;
+        if (x >= 256)
+            x -= 512;
+        if (y >= 128)
+            y -= 256;
+        for (ty = 0; ty < sz[1]; ty++)
+            for (tx = 0; tx < sz[0]; tx++) {
+                u32 c = (u32)(x - x0) / 8 + tx, r = (u32)(y - y0) / 8 + ty;
+                u32 t = (a[2] & 0x3FF) + ty * 32 + tx;
+                if (c < cols && r < rows && t < 0xFF)   /* 0xFF is the panel; her sheet reaches 83 */
+                    map[r * POR_CELLS + c] = (u8)t;
+            }
+    }
+    *pcols = cols;
+    *prows = rows;
+    return 1;
+}
+
+/* One pixel of her, or 0 where she is not drawn. sx and sy are unsigned on purpose: a pixel left of or above her
+ * wraps and fails the test. */
+static u32 por_px(const u8 *map, u32 cols, u32 rows, u32 sx, u32 sy)
+{
+    const u8 *t;
+    u32 m, b;
+    if (sx >= cols * 8 || sy >= rows * 8)
+        return 0;
+    m = map[(sy >> 3) * POR_CELLS + (sx >> 3)];
+    if (m == 0xFF)
+        return 0;
+    t = por_sheet(m);
+    if (t == 0)
+        return 0;
+    b = t[(sy & 7) * 4 + ((sx & 7) >> 1)];
+    return (sx & 1) ? b >> 4 : b & 0x0F;
+}
+
+/* One row of eight pixels of one cell, the panel's own index wherever she is not. */
+static u32 por_word(const u8 *map, u32 cols, u32 rows, u32 ox, u32 oy, u32 cr, u32 cc, u32 r)
+{
     u32 px, row = 0;
     for (px = 0; px < 8; px++) {
-        u32 c = (u8)line[tx * 8 + px];
-        row |= (c <= '9' ? c - '0' : c - 'A' + 10) << (px * 4);
+        u32 v = por_px(map, cols, rows, cc * 8 + px - ox, cr * 8 + r - oy);
+        row |= (v ? v : 1u) << (px * 4);
     }
     return row;
 }
 
-static void portrait_tiles(volatile u32 *chr)
+static void por_compose(volatile u32 *chr, const u8 *map, u32 cols, u32 rows, u32 ox, u32 oy)
 {
-    u32 ty, tx, r;
-    for (ty = 0; ty < 6; ty++)
-        for (tx = 0; tx < 6; tx++) {
-            volatile u32 *t = chr + (u32)por_tile[ty][tx] * 8;
+    u32 cr, cc, r;
+    for (cr = 0; cr < POR_CELLS; cr++)
+        for (cc = 0; cc < POR_CELLS; cc++) {
+            volatile u32 *t = chr + (u32)por_tile[cr][cc] * 8;
             for (r = 0; r < 8; r++)
-                t[r] = por_word(ty, tx, r);
+                t[r] = por_word(map, cols, rows, ox, oy, cr, cc, r);
         }
 }
 
-static int portrait_drawn(volatile u32 *chr)
+static int por_drawn(volatile u32 *chr, const u8 *map, u32 cols, u32 rows, u32 ox, u32 oy)
 {
     u32 i;
     for (i = 0; i < 3; i++) {
-        u32 ty = por_probe[i][0], tx = por_probe[i][1], r = por_probe[i][2];
-        if (chr[(u32)por_tile[ty][tx] * 8 + r] != por_word(ty, tx, r))
+        u32 cr = por_probe[i][0], cc = por_probe[i][1], r = por_probe[i][2];
+        if (chr[(u32)por_tile[cr][cc] * 8 + r] != por_word(map, cols, rows, ox, oy, cr, cc, r))
             return 0;
     }
     return 1;
 }
 
-/* The portrait on the page: its own palette row, its tiles when the menu has loaded its own over them, and its
+/* The portrait on the page: its own palette row, her tiles when the menu has loaded its own over them, and its
  * cells. Its own routine so that a check can take it away (samus-life's "no-portrait" breakage). */
 void sm_life_portrait(volatile u16 *bg1, volatile u8 *chr, u32 panel)
 {
     volatile u16 *pal = (volatile u16 *)(0x05000000u + POR_PAL * 32);
-    u32 i, r, c;
+    u8 map[POR_CELLS * POR_CELLS];
+    u32 cols = 0, rows = 0, ox, oy, i, r, c;
+    if (!por_map(map, &cols, &rows))
+        return;
+    ox = (POR_SIZE - cols * 8) / 2;                    /* she stands in the middle of the panel */
+    oy = (POR_SIZE - rows * 8) / 2;
     pal[1] = *(volatile u16 *)(0x05000000u + 32 + panel * 2);   /* the page's own panel colour, for the background */
-    for (i = 0; i < 14; i++)
-        pal[2 + i] = por_colour[i];
-    if (!portrait_drawn((volatile u32 *)chr))
-        portrait_tiles((volatile u32 *)chr);
+    for (i = 2; i < 16; i++)
+        pal[i] = HER16(F_SAMUS_PAL + i * 2, 0);        /* her own colours, as her sprite is drawn with them */
+    if (!por_drawn((volatile u32 *)chr, map, cols, rows, ox, oy))
+        por_compose((volatile u32 *)chr, map, cols, rows, ox, oy);
     for (r = 0; r < 6; r++)
         for (c = 0; c < 6; c++)
             bg1[(POR_ROW + r) * 32 + POR_COL + c] = (u16)((POR_PAL << 12) | por_tile[r][c]);

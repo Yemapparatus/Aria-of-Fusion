@@ -17,10 +17,12 @@ samus-life (and -mars, -mars-demo)
        entries Aria draws for Soma at 57 HP (R1): "57", not 114; the HP and MP words are 57 and 7; the second row of
        digits reads 7 and 3 (missiles, power bombs).
     B  the pause screen: its HP row reads 57/99, its MP row 7/10, a third row 3/10; her kit rows read what her own
-     equipment words say, and SELECT (with LEFT and RIGHT for the marker) switches an ability off; no cell of Soma's
-     portrait is on
-       it (R1: where they are) and the name tiles are not his (R1); closed again, her figures, Soma's own values and
-       the rest of his block are as before.
+       equipment words say, and SELECT (with LEFT and RIGHT for the marker) switches an ability off; no cell of
+       Soma's portrait is on it (R1: where they are) and the name tiles are not his (R1). Her portrait is her own
+       sprite: the 48 x 48 picture is compared row by row with the frame composed from the Fusion ROM itself
+       (tools/fusion_sprite.py), its palette row with her live palette, and -- with her suit byte set to each of
+       the three suits and put back -- with Fusion's own palette for that suit, which is what makes the picture
+       wear what she wears. Closed again, her figures, Soma's own values and the rest of his block are as before.
     F  what she collects: gold, experience and an item put into Soma's block, a heart (MP word +2: missiles +2, then
        +5: capped at her maximum), a potion (HP word +20: energy +20, then +100: capped), a level-up's max-word
        changes (+12, +4). Through 03-23 door 1 (a crossing): Aria's live slot on the chip holds the gold, experience
@@ -48,6 +50,7 @@ Deliberate breakage, AOF_LIFE_MUTATE=<name> (results in the document, section 9)
   no-statue   sm_life_statue does nothing                             -> G fails (power bombs not refilled)
   no-menu     the pause screen is not dressed                         -> B fails
   no-hud      the HUD's draw is not replaced                          -> A fails (no missile or power-bomb digits)
+  no-portrait her portrait is not drawn on the page                   -> B fails (the picture, its palette row)
 """
 import hashlib
 import os
@@ -61,6 +64,8 @@ from .save_survival import aria_wait_control
 from .samus_in_aria import (EQ, GOLD, HP, LOOP_TARGET, P0, PLAYER, START, VIS, VISV, _image, block, choose,
                             unit_symbol, wait_her)
 
+import fusion_sprite as FS  # noqa: E402
+
 SB = 0x02035800                          # her swap buffer: Fusion IWRAM 0x03000000 + x lives at SB + x
 LIFE = 0x0203F600                        # life.c's RAM: +0 dying, +1 test switches, +2 frames of the death
 MP, MAXHP, MAXMP = 0x0201327C, 0x0201327E, 0x02013280
@@ -68,6 +73,8 @@ EXP, ITEM0, LEVEL = 0x0201328C, 0x02013294, 0x02013279
 B_HP, B_MP, B_MAXHP, B_MAXMP = 0x1E, 0x20, 0x22, 0x24
 BODY_ROW = 1                            # her body's OBJ palette row (src/samus DRAW_PAL; 6 before m5-samus-castle.md)
 F_SAMUS, F_GFX, F_ANIM, F_PAL, F_MODE, F_EQ = 0x03001244, 0x0300129C, 0x030012D8, 0x03004D28, 0x03000BDE, 0x03001310
+F_SUIT = F_EQ + 0x0C                     # mf gEquipment.suitMiscStatus: bit 4 Varia, bit 5 Gravity
+SUIT_PAL = {0x00: 0x0828DD7C, 0x10: 0x0828DD9C, 0x20: 0x0828DDBC}   # mf sSamusPal_Default_Row0_*
 POSE_DYING = 62
 MUTATIONS = ("no-scale", "old-death", "host-m3", "host-off", "no-statue", "no-menu", "no-hud", "no-portrait")
 TEST_BITS = {"old-death": 1, "no-menu": 2, "host-m3": 4}
@@ -177,6 +184,14 @@ def pause_page(t):
     cells = [struct.unpack_from("<H", m1, (r * 32 + c) * 2)[0] for r in range(1, 8) for c in range(1, 7)]
     gfx = b"".join(bytes(t.mem(chr1 + tile * 32, 32)) for tile in PORTRAIT)
     colours = {b & 15 for b in gfx} | {b >> 4 for b in gfx}
+    rows = []                                      # the picture as 48 rows of 48 palette indices, one hex digit each
+    for cy in range(6):
+        for r in range(8):
+            line = ""
+            for cx in range(6):
+                for b in gfx[(cy * 6 + cx) * 32 + r * 4:(cy * 6 + cx) * 32 + r * 4 + 4]:
+                    line += "%X%X" % (b & 15, b >> 4)
+            rows.append(line)
     panel_index = t.read(chr1 + PANEL_TILE * 32, 8) & 15
     kit = []                                       # her kit over Soma's four stat rows (life.c kit_items)
     for r in range(5, 9):
@@ -193,7 +208,7 @@ def pause_page(t):
             "picture_tiles": sorted({struct.unpack_from("<H", m1, ((1 + r) * 32 + 1 + c) * 2)[0] & 0x3FF
                                      for r in range(6) for c in range(6)}),
             "below": [struct.unpack_from("<H", m1, (7 * 32 + 1 + c) * 2)[0] for c in range(6)],
-            "picture_colours": sorted(colours),
+            "picture_colours": sorted(colours), "picture_rows": rows,
             "portrait_pal": [t.read(0x05000000 + POR_PAL * 32 + i * 2, 16) for i in range(16)],
             "panel_colour": t.read(0x05000000 + 32 + panel_index * 2, 16),
             "kit": kit, "stat_digits": [num(r, 12, 24) for r in range(5, 9)],
@@ -490,28 +505,60 @@ def samus_life(base=None):
              "B: Soma's portrait cells are on her pause screen: %r", f["B"]["portrait_cells"][:6])
         want(pg["name"] != (soma.get("page") or {}).get("name") and pg["plate"] == (soma.get("page") or {}).get(
             "plate"), "B: the name plate still holds Soma's name tiles")
-        # her portrait (2026-11-13): the thirty-six cells of the picture point at the panel's own tiles and name the
-        # palette row of her own colours; what those tiles hold is ours, not the bytes Soma's portrait had; the row
-        # below the picture keeps the panel, because three of its tiles are the page's "PB" label and the kit's
-        # marker; and the drawing's background is the page's own panel colour, read from the page itself
+        # her portrait (2026-11-13): it is her own sprite, so what the page draws is compared with the frame
+        # composed from the Fusion ROM itself (tools/fusion_sprite.py), pixel for pixel; the thirty-six cells point
+        # at the panel's own tiles and name the palette row of her colours; that row is her live palette, which is
+        # what makes the picture wear the suit she is in, over the page's own panel colour; and the row below the
+        # picture keeps the panel, because three of its tiles are the page's "PB" label and the kit's marker
+        rom = FS.load_rom()
+        wanted = ["".join("%X" % v for v in row) for row in FS.box(rom)]
+        bad = [i for i, (a, b) in enumerate(zip(pg["picture_rows"], wanted)) if a != b]
         f["B"]["picture"] = ["0x%04X" % c for c in pg["picture"]]
         f["B"]["picture_colours"] = pg["picture_colours"]
+        f["B"]["picture_rows"] = pg["picture_rows"]
+        f["B"]["picture_rows_wanted"] = wanted
         f["B"]["portrait_pal"] = ["0x%04X" % v for v in pg["portrait_pal"]]
         f["B"]["panel_colour"] = "0x%04X" % pg["panel_colour"]
         want(pg["picture"] == [(POR_PAL << 12) + t for t in PORTRAIT],
              "B: her portrait's cells are %r", f["B"]["picture"][:6])
         want(pg["portrait_gfx"] != (soma.get("page") or {}).get("portrait_gfx"),
              "B: the portrait's tiles still hold Soma's own graphics")
-        want(len(pg["picture_colours"]) >= 12, "B: the drawing uses %d colours (12 wanted: it is drawn with her own "
-             "palette row, not three tones of the page's): %r", len(pg["picture_colours"]), pg["picture_colours"])
+        want(not bad, "B: %d of the 48 rows of the picture are not her own sprite as the ROM holds it (first %r: "
+             "%r wanted, %r drawn)", len(bad), bad[:4], wanted[bad[0]] if bad else "",
+             pg["picture_rows"][bad[0]] if bad else "")
+        want(len(pg["picture_colours"]) >= 12, "B: the picture uses %d colours (12 wanted: her own fourteen and the "
+             "panel): %r", len(pg["picture_colours"]), pg["picture_colours"])
         want(pg["portrait_pal"][1] == pg["panel_colour"] and pg["panel_colour"] != 0,
-             "B: the drawing's background is 0x%04X, the page's own panel colour 0x%04X",
+             "B: the picture's background is 0x%04X, the page's own panel colour 0x%04X",
              pg["portrait_pal"][1], pg["panel_colour"])
-        want(len({v for i, v in enumerate(pg["portrait_pal"]) if i >= 2}) >= 12,
-             "B: her palette row holds %r", f["B"]["portrait_pal"])
+        live = [t.read(SB + (F_PAL - 0x03000000) + i * 2, 16) for i in range(16)]
+        f["B"]["samus_pal"] = ["0x%04X" % v for v in live]
+        want(pg["portrait_pal"][2:] == live[2:] and len(set(live[2:])) >= 12,
+             "B: her palette row holds %r, her own sprite's palette %r", f["B"]["portrait_pal"], f["B"]["samus_pal"])
         want(all(c == 0x1000 + PANEL_TILE for c in pg["below"]),
              "B: the row below the picture is %r (the panel wanted: its tiles are the page's own labels)",
              ["0x%04X" % c for c in pg["below"]])
+        # the picture wears the suit she is in: Fusion sets her palette from gEquipment.suitMiscStatus every frame
+        # (mf SamusUpdateGraphics), which this unit calls in the castle too. Her suit byte is put back afterwards.
+        suit = SB + (F_SUIT - 0x03000000)
+        was = t.read(suit, 8)
+        f["B"]["suits"] = {}
+        for bits in (0x00, 0x10, 0x20):
+            t.write(suit, 8, (was & ~0x30) | bits)
+            t.run(4)
+            close_menu(t)
+            t.press("START", 4, 60)
+            row = [t.read(0x05000000 + POR_PAL * 32 + i * 2, 16) for i in range(16)]
+            mine = ["0x%04X" % v for v in row[2:]]
+            f["B"]["suits"]["0x%02X" % bits] = mine
+            hers = ["0x%04X" % v for v in FS.palette(rom, SUIT_PAL[bits])[2:]]
+            want(mine == hers, "B: in the suit 0x%02X her picture's colours are %r, Fusion's own for that suit %r",
+                 bits, mine, hers)
+        t.write(suit, 8, was)
+        t.run(4)
+        close_menu(t)
+        t.press("START", 4, 60)
+        pg = pause_page(t)
         # her kit in place of Soma's STR, CON, INT, LCK, ATT and DEF (2026-11-13): the twelve codes, the letters for
         # what her own words say is on, dashes for the rest, and no figure of his left in those rows
         words = [t.read(SB + (F_EQ - 0x03000000) + 0x0A + i, 8) for i in range(3)]

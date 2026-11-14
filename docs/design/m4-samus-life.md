@@ -27,7 +27,7 @@ bytes are in the code, the scripts or this page: addresses, offsets, counts and 
 | Every way of reaching 0 energy ends in a death drawn as Samus | Her death is **Fusion's own death animation**, run inside Aria by her update: the yellow flash on a darkening screen, the drift to the middle, the white screen, the suit coming apart, then black, Aria's own end of a death and the kernel's restore. Slot 0 is never handed to Soma's update | VERIFIED: `samus-life` E (energy written to 0, no hit) and D (a zombie's hit at energy 1): 228 frames whose animation state, graphics pointers and palette rows equal Fusion's own death on the station frame for frame; screenshots looked at (section 4) |
 | A hit takes only its scaled damage | A zombie that takes 7 off Soma takes 3 off her (k = 1/2 as before), and kills only when that reaches her energy | VERIFIED: `samus-life` C against Soma measured in the same image and in an image without the hero units |
 | The HUD shows her energy as the station does, and her missile count | The number in the circle is her energy (57 for 57); the HP bar is energy of max energy; the MP bar is missiles of max missiles; under the bars a missile count and, right of it, a power-bomb count, each only when she owns any | VERIFIED: `samus-life` A (the OAM entries of the number equal those Aria draws for Soma at 57 HP); screenshots |
-| The pause screen does not present Soma | The status page says SAMUS, holds a portrait of her (48 x 48, its own palette row), and its rows read her energy / max, her missiles / max and, when she owns any, power bombs / max. The four stats, ATT and DEF are her kit, switchable there; level, time, gold and EXP are still Soma's and the castle's | VERIFIED: `samus-life` B; screenshot |
+| The pause screen does not present Soma | The status page says SAMUS, holds her own sprite facing you (read from the Fusion half, its own palette row, in the suit she wears), and its rows read her energy / max, her missiles / max and, when she owns any, power bombs / max. The four stats, ATT and DEF are her kit, switchable there; level, time, gold and EXP are still Soma's and the castle's | VERIFIED: `samus-life` B; screenshot |
 | What she collects stays Soma's | Only his HP, MP, their maxima and his status ailments are put back at an exit or a statue. Gold, items, experience, levels stay in his block and reach the chip | VERIFIED with stand-ins for the pickups (values written as Aria's pickup code writes them): `samus-life` F, G |
 | A heart or other refill refills her | A rise of the MP word (hearts, mana items, the statue) is missiles, capped at her maximum; a rise of the HP word (potions, the statue) is energy, capped | VERIFIED with stand-ins: F |
 | A statue heals whoever saves | Energy, missiles and power bombs are full after a statue save, in RAM and in the checkpoint's record; Soma's own HP and MP are not touched by her save | VERIFIED: G |
@@ -174,7 +174,7 @@ Not done: no icon or label says which count is which, and energy is one number, 
 frame, the portrait and the name plate as cells; BG0 the numbers as digit cells 0x3300 + d). Its HP and MP rows are
 Aria's own code reading her words. `sm_life_menu` dresses the rest once a frame while that page is up, in VRAM, after
 Aria has drawn it, and only when it sees the name plate's cells (BG1 row 8, tiles 0x57-0x5A):
-- the portrait's cells (BG1 rows 1-7, columns 1-6) hold her own drawing, the seventh row the plain panel cell
+- the portrait's cells (BG1 rows 1-7, columns 1-6) hold her own sprite, the seventh row the plain panel cell
   (below);
 - the name plate's four tiles are redrawn as SAMUS in the plate's own two colours with a 5x7 font of our own;
 - when she owns power bombs, a third row "PB n/ m" under MP (two of the portrait's tiles carry the label; the digits
@@ -241,47 +241,77 @@ Aria's divider and its STATUS row). Her level, EXP and the clock stay Aria's, be
 (decision H2). No toggling: Fusion's own menu on the station is where her kit is switched (the lead's own route).
 
 **Her portrait (2026-11-13; the lead: "Can you make a little Samus portrait for the image to complete the pause
-menu?", and then "are you able to make a more detailed looking Samus menu picture with more colors?").** A drawing
-of our own, **48 x 48 px in fifteen colours**, in the panel Soma's portrait has. Nothing is copied from either game:
-the shapes are geometry written by hand and every colour is a number chosen by hand, both in
-`tools/spikes/samus-menu/portrait.py`, which prints the rows `life.c` holds and draws a picture of them (no emulator
-needed) at `build/samus-menu/portrait.png`.
+menu?", then "are you able to make a more detailed looking Samus menu picture with more colors?", and then "Are you
+not able to simply copy Samus's facing forward sprite? That would look much better than what you've invented.").**
+It is **her own sprite**: the frame Fusion stands her in facing the screen, 24 x 40 px in the middle of the panel
+Soma's portrait has, in her own colours, read out of the Fusion half whenever the page draws it. The hand-made
+drawing that came before it (48 x 48 in fifteen colours of our own) is gone, and with it
+`tools/spikes/samus-menu/portrait.py`. No byte of either game is committed: the unit follows Fusion's own data at
+run time, as the rest of this unit does.
 
-*Its own palette row.* A cell names the palette row it is drawn with, and the portrait's cells are ours to write, so
-the drawing does not have to live in the three tones of the page's own row (what the first version did). Measured
-with `tools/spikes/samus-menu/palette.py` (VERIFIED, 2026-11-13, one tracer session a page): of the sixteen rows,
-the cells of the menu's pages name 1, 2, 3, 4, 6, 7 (status), 8, 10, 12 (SOUL SET), 10 (EQUIP, ABILITY, CONFIG),
-4 and 10 (ITEM USE), 0 and 15 (ENEMY), and the room behind the menu names 0, 1, 2, 4, 6, 13: **rows 5, 9, 11 and 14
-are named by none of them.** The drawing takes **row 14**. It is safe to write because the palette is loaded again
-at both ends: a sentinel put in all sixteen rows in the room is gone when the menu opens, and a sentinel put in all
-sixteen while the menu is up is gone once the room is back (VERIFIED, the same spike), so nothing of ours outlives
-the page. Index 1 of the row is the page's **own panel colour**, read from its palette each frame, so the drawing
-sits in the panel without a seam; indices 2-15 are the outline, her suit's red from shadow to highlight, the lens's
-green and the shine on it, the grey of the suit under the helmet, and white.
+*Where she comes from.* mf `sSamusAnim_OnSavePad_Right` (vanilla **0x082CB6B8**), frame 1 - her plain standing
+frame, which Fusion's elevator animation points at as well (the same three blobs), so it is a pose and not a step
+of either animation. Her graphics are **not compressed**: a blob is two counts in tiles - the upper band and the
+lower band of that half of her - and then 8 x 8 4bpp tiles, which Fusion sends to OBJ VRAM at tile 0 (body, upper
+band), 20 (legs, upper), 32 (body, lower) and 52 (legs, lower) of a sheet 32 tiles wide (mf
+`TransferSamusGraphics`, read). The frame's OAM (0x082CAC42, six pieces) says where each piece of her belongs, and
+its pieces are tile-aligned, so a tile of hers is a cell of the picture. The unit reads the animation entry, the
+two blobs and the OAM at run time; `tools/fusion_sprite.py` does the same in Python, and the check compares what
+the page draws with what it composes (below). VERIFIED: the four ranges - the animation entry (16 B), the body
+blob 0x082C6CD4 (482 B), the legs blob 0x0828998C (2 B, empty for this frame) and the OAM (38 B) - hash the same
+on **vanilla, mars and mars-demo** (`python3 tools/patchspec.py guard fusion ADDR LEN --base B`, 2026-11-13), so
+one address serves every base and the picture is the same picture on all of them.
+
+*Its own palette row.* A cell names the palette row it is drawn with, and the portrait's cells are ours to write,
+so the picture does not have to live in the three tones of the page's own row (what the first version did).
+Measured with `tools/spikes/samus-menu/palette.py` (VERIFIED, 2026-11-13, one tracer session a page): of the
+sixteen rows, the cells of the menu's pages name 1, 2, 3, 4, 6, 7 (status), 8, 10, 12 (SOUL SET), 10 (EQUIP,
+ABILITY, CONFIG), 4 and 10 (ITEM USE), 0 and 15 (ENEMY), and the room behind the menu names 0, 1, 2, 4, 6, 13:
+**rows 5, 9, 11 and 14 are named by none of them.** The picture takes **row 14**. It is safe to write because the
+palette is loaded again at both ends: a sentinel put in all sixteen rows in the room is gone when the menu opens,
+and a sentinel put in all sixteen while the menu is up is gone once the room is back (VERIFIED, the same spike),
+so nothing of ours outlives the page. Index 1 of the row is the page's **own panel colour**, read from its palette
+each frame, so she stands in the panel without a seam; her frame uses **every index but 1** (VERIFIED,
+`tools/fusion_sprite.py`: the composed frame uses 2 to 15), which is what leaves that one free.
+
+*It wears the suit she wears* (the lead, 2026-11-13: "If it's possible to have the Samus picture correspond with
+the suit she's wearing, that would be ideal. But if not, just stick with the blue fusion design"). Indices 2-15 are
+read from mf `gSamusPalette` (Fusion IWRAM 0x03004D28, in her swap buffer) - the palette her sprite itself is drawn
+with, which Fusion's `SamusUpdateGraphics` sets from `gEquipment.suitMiscStatus` every frame (mf src/samus.c, read)
+and which this unit calls in the castle every frame too. So the picture follows her suit without the unit knowing
+anything about suits. VERIFIED (`samus-life` B): with her suit byte set to 0x00, 0x10 and 0x20 in turn and put back,
+the picture's fourteen colours are Fusion's own rows for the Fusion suit, Varia and Gravity, read from the ROM
+(0x0828DD7C, 0x0828DD9C, 0x0828DDBC). It also follows the suit **a seed gave her**: on the MARS demo she already has
+the Gravity suit, so she is purple there and blue on the vanilla demo, matching her sprite in the room in each
+(looked at: `build/samus-menu/portrait-zoom.png`, `portrait-zoom-vanilla.png`, `room-zoom.png`, `suit-varia.png`,
+`suit-gravity.png`; `tools/spikes/samus-menu/suit_shot.py` takes those three). The same follows for the palettes
+Fusion swaps in while she charges a beam or speed-boosts: pausing then leaves the picture in those colours, because
+they are the colours her sprite has at that moment. INFERRED from the same routine; not driven in a check.
 
 *Its canvas.* Soma's portrait is 6 x 7 cells (BG1 rows 1-7, columns 1-6; its tiles are 0x62-0x67, 0x6E-0x73,
-0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2, read off his own page with `tools/spikes/samus-menu`). The drawing takes
-the upper **six** rows, 36 tiles; the seventh keeps the panel, because three of its tiles are the page's own "PB"
-label (0x62, 0x63) and the kit's cursor marker (0x64). That is the whole tile budget of this page: the menu's other
-pages own the tiles above 0xA5, and the eighteen stat-label tiles are the kit's letters.
+0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2, read off his own page with `tools/spikes/samus-menu`). The picture
+takes the upper **six** rows, 36 tiles, 48 x 48 px; the seventh keeps the panel, because three of its tiles are the
+page's own "PB" label (0x62, 0x63) and the kit's cursor marker (0x64). That is the whole tile budget of this page:
+the menu's other pages own the tiles above 0xA5, and the eighteen stat-label tiles are the kit's letters. Her frame
+is 3 x 5 of those cells, so it is centred with 12 px of panel to each side and 4 above and below - not a whole cell,
+which is why the unit composes the picture pixel by pixel instead of copying tiles.
 
-*How it is kept and drawn.* One character a pixel in `life.c` (`por_art`), each the hex digit of its colour's index
-(1 the panel, 2 the outline, 3-7 red dark to light, 8-B the lens, C-E grey, F white), so a character becomes a
-colour with a subtraction and the drawing is still editable by hand. The menu loads its own portrait over those
-tiles whenever the page opens, so the unit compares three places of the drawing with what it wrote and makes the
-tiles again only when they differ (VERIFIED: opening EQUIP and coming back to the page shows the drawing again,
-`build/samus-menu/portrait-back.png`, looked at). The cells and the palette row are written every frame.
+*How it is drawn.* The menu loads its own portrait over those tiles whenever the page opens, so the unit compares
+three cells of the picture with what it would write there and composes again only then (VERIFIED: opening EQUIP and
+coming back to the page shows her again, `build/samus-menu/portrait-back.png`, looked at). The cells and the palette
+row are written every frame. Composing costs about 2300 pixels of work once a page-open, inside a menu frame.
 
-Looked at: `build/samus-menu/portrait.png` (the generator's own picture) and the drawing as the hardware shows it
-(`tools/spikes/samus-menu/portrait_shot.py`, which puts the built image in the castle and keeps `portrait-page.png`,
-`portrait-zoom.png` - the 48 x 48 at 7x - and `portrait-back.png`). On the page: her helmet lit from the upper left
-with its crest, the green lens with two streaks of shine and a white glint, the vents and lip of the chin plate,
-both pauldrons and the suit between them with a small light on it. All fifteen colours of the row are drawn
-(VERIFIED: the check reads the indices in those 36 tiles and finds 1 to 15).
+Checked, not only looked at: the check reads the 36 tiles out of VRAM, turns them into 48 rows of palette indices
+and compares them **row for row with the frame it composes from the Fusion ROM itself** (`tools/fusion_sprite.py`),
+so what is judged is her sprite as the game holds it, not our record of it. Looked at as well
+(`tools/spikes/samus-menu/portrait_shot.py [zoom] [vanilla|mars]`, which puts the built image in the castle and
+keeps `portrait-page.png`, `portrait-zoom.png` - the 48 x 48 at 7x -, `portrait-back.png` and `portrait-enemy.png`;
+`tools/spikes/samus-menu/fusion_art.py` is the survey of what pictures of her the Fusion half holds, which is how
+this frame was chosen over the status screen's green schematic and the pause screen's own sprites).
 
 What the page shows now, exactly (the check's own screenshot `build/test/samus-life/B-pause.png`, looked at; the
-same page with the demo's own figures is `build/samus-menu/portrait-page.png`): top left her helmet, under it
-SAMUS and "Lv.01"; in the box HP 57/ 99 with its bar, MP 7/ 10 with its
+same page with the demo's own figures is `build/samus-menu/portrait-page.png`): top left she stands facing you
+in the panel, under her SAMUS and "Lv.01"; in the box HP 57/ 99 with its bar, MP 7/ 10 with its
 bar, PB 3/ 10, then her four kit rows, STATUS/GOOD, TIME, RATE, GOLD; below, the menu list
 (SOULSET, EQUIP, ITEM USE, ABILITY, SLEEP, CONFIG, ENEMY) and EXP 0 / NEXT 84. The level and EXP are
 Soma's; the labels HP and MP are Aria's art and still say HP and MP. Before: `build/samus-life/baseline/pause.png`.
@@ -375,7 +405,7 @@ run; results in `build/sl/mut-*/samus-life/summary.json`):
 | `host-off` | `sm_life_host` does nothing | FAIL F and G: the slots hold HP 99, MP 10, her figures, as Soma's |
 | `no-statue` | `sm_life_statue` does nothing | FAIL G: power bombs 1 of 10 after the save, in RAM and in the record |
 | `no-menu` | the pause page is not dressed | FAIL B: Soma's portrait cells, his name tiles, no PB row |
-| `no-portrait` | `sm_life_portrait` does nothing | FAIL B, six judgments (2026-11-13): Soma's portrait cells and his graphics are on her page, her cells and her palette row are not written (the row reads all zero, the background 0x0000 against the page's own panel colour 0x0003), and the row below the picture holds his tiles |
+| `no-portrait` | `sm_life_portrait` does nothing | FAIL B, ten judgments (2026-11-13): Soma's portrait cells and his graphics are on her page, all 48 rows of the picture differ from the frame composed from the ROM, her palette row is not written (all zero, so the background is 0x0000 against the page's own panel colour 0x0003), it does not match her sprite's palette in any of the three suits, and the row below the picture holds his tiles |
 | `no-hud` | the HUD's draw is not replaced | FAIL A: no second row of digits |
 
 The older checks changed with the rules (`samus_in_aria.py`, `samus_edges.py`): the gold she picks up is now kept

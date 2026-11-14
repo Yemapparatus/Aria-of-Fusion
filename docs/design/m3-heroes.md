@@ -41,7 +41,7 @@ read from the sound drivers' RAM. Claims are tagged VERIFIED (how), INFERRED or 
   from her own energy, dies Fusion's own death, and what she collects (gold, items, souls, experience) stays in Soma's
   block. The HUD shows her energy as the number, her missiles as the lower bar, and her missile and power-bomb counts
   under the bars; the pause screen says SAMUS with her figures, her kit in place of Soma's stats (switchable there)
-  and a portrait of her, drawn 48 x 48 in fifteen colours of its own (2026-11-13).
+  and her own sprite as a portrait, facing you in the suit she wears, read from the Fusion half (2026-11-13).
 - **Soma on the station** swings, throws the Winged Skeleton's spear and regains MP as in the castle, flinches as in
   the castle, dies with Aria's own death frames, is hurt by the hit's own figure and by the room's heat or cold, and
   is refilled by X parasites and recharge pads up to his record's maxima. A tank he touches goes to Samus's kit.
@@ -596,8 +596,8 @@ table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her dea
 | Beam, missile and flare graphics (Fusion 0x80-0xBF) | Aria tiles 0x340-0x37F (shared with Aria's slot A where a room uses it) |
 | Aria tiles she borrows and gives back | 0x80-0xBF once per boot; 0x94-0x9B and 0xB4-0xBB around the flare; 0x48-0x4A and 0x68-0x69 around her dying hair |
 | OBJ palette rows | 1 her body (Fusion row 0; it was 6 until 2026-11-12, which is Aria's effects row), 5 her second row (Fusion row 1: arm cannon, Screw Attack, the dying pose's second row), 15 her beam row (Fusion row 2), 2 and 3 the common sheet's rows (Fusion rows 3 and 4). Row 7 is Aria's HUD digits and must stay Aria's (`heroes` asserts it). Free rows left: none of the four the survey found (2, 3, 5, 15) |
-| Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), 0x64 (the kit's cursor marker), the eighteen stat-label tiles 0x54-0x56, 0x5F-0x61, 0x68-0x6D and 0x74-0x79 (the kit's letters), and the portrait's upper 36 tiles 0x6E-0x73, 0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2 (2026-11-13); cells of rows 1-8; BG0 cells of row 4. The tiles above 0xA5 belong to the menu's other pages and are not ours. |
-| Pause screen (BG palette) | **Row 14** while the status page is up: the portrait's own fifteen colours (2026-11-13). No cell of any page of the menu and no cell of a room names rows 5, 9, 11 or 14 (measured, `tools/spikes/samus-menu/palette.py`); the menu loads all sixteen rows when it opens and the room loads them all again when it closes, so the row is ours only while the page is there. |
+| Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), 0x64 (the kit's cursor marker), the eighteen stat-label tiles 0x54-0x56, 0x5F-0x61, 0x68-0x6D and 0x74-0x79 (the kit's letters), and the portrait's upper 36 tiles 0x6E-0x73, 0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2, which hold her own sprite (2026-11-13); cells of rows 1-8; BG0 cells of row 4. The tiles above 0xA5 belong to the menu's other pages and are not ours. |
+| Pause screen (BG palette) | **Row 14** while the status page is up: the page's panel colour at index 1 and her live palette (mf `gSamusPalette`) at 2-15, so her portrait wears the suit she wears (2026-11-13). No cell of any page of the menu and no cell of a room names rows 5, 9, 11 or 14 (measured, `tools/spikes/samus-menu/palette.py`); the menu loads all sixteen rows when it opens and the room loads them all again when it closes, so the row is ours only while the page is there. |
 | Aria's music players | 1 (any sound of two or more tracks, her dying sound), 2, 4, 5, 6, 7 |
 
 **RAM, the Soma unit (in Fusion).** IWRAM, ASSUMED free (the soma-in-fusion study's canary over

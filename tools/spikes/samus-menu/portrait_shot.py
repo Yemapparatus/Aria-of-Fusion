@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """samus-menu spike: her portrait as the hardware draws it, taken out of a screenshot of the status page.
 
-The drawing itself is made in portrait.py, which needs no emulator. This one puts the built image in the castle,
-opens the page and keeps three pictures under build/samus-menu/:
+The picture itself is her own sprite, composed from the Fusion ROM (tools/fusion_sprite.py, which needs no
+emulator). This one puts the built image in the castle, opens the page and keeps four pictures under
+build/samus-menu/:
   portrait-page.png   the whole page
-  portrait-zoom.png   the drawing alone (BG1 rows 1-6, columns 1-6: 48 x 48 px), enlarged
+  portrait-zoom.png   the picture alone (BG1 rows 1-6, columns 1-6: 48 x 48 px), enlarged
   portrait-back.png   the page again after a visit to EQUIP, which loads the menu's own portrait over our tiles
   portrait-enemy.png  the ENEMY page, whose whole background names palette row 0, with our row 14 written
 It also prints the portrait region's cells and the sixteen colours of the palette row the drawing names.
 
-    python3 tools/spikes/samus-menu/portrait_shot.py [zoom]
+    python3 tools/spikes/samus-menu/portrait_shot.py [zoom] [vanilla|mars]
+
+On a MARS base her suit is whatever the seed gave her, and the portrait wears it, because it is drawn with her
+own live palette; on the vanilla base she is in the Fusion suit she starts the game in.
 """
 import importlib.util
 import os
@@ -50,8 +54,10 @@ def crop(src, dst, x0, y0, w, h, scale):
 
 def main():
     zoom = int(sys.argv[1]) if len(sys.argv) > 1 else 7
+    base = sys.argv[2] if len(sys.argv) > 2 else "mars"
+    tag = "" if base == "mars" else "-" + base
     os.makedirs(OUT, exist_ok=True)
-    s = S.Sess(S.image("mars"), OUT, "POR", timeout=58)
+    s = S.Sess(S.image(base), OUT, "POR", timeout=58)
     t = s.t
 
     def press(keys, hold=4, after=40):
@@ -77,10 +83,11 @@ def main():
         enemy = s.shot("enemy")
     finally:
         s.close()
-    os.rename(page, os.path.join(OUT, "portrait-page.png"))
-    os.rename(back, os.path.join(OUT, "portrait-back.png"))
-    os.rename(enemy, os.path.join(OUT, "portrait-enemy.png"))
-    crop(os.path.join(OUT, "portrait-page.png"), os.path.join(OUT, "portrait-zoom.png"), 8, 8, 48, 48, zoom)
+    os.rename(page, os.path.join(OUT, "portrait-page%s.png" % tag))
+    os.rename(back, os.path.join(OUT, "portrait-back%s.png" % tag))
+    os.rename(enemy, os.path.join(OUT, "portrait-enemy%s.png" % tag))
+    crop(os.path.join(OUT, "portrait-page%s.png" % tag), os.path.join(OUT, "portrait-zoom%s.png" % tag),
+         8, 8, 48, 48, zoom)
     for row in cells:
         print(" ".join(row))
     print("palette row %d: %s" % (POR_PAL, " ".join(pal)))
