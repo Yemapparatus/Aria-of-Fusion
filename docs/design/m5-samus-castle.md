@@ -826,84 +826,88 @@ probe under her feet while she is on the ground, and it needs its own check agai
 (he dips 0.67 px; she should dip no further).
 
 
-## 18. The stairs: what the lead's video settles, and what a bad probe nearly made me claim (2026-11-14)
+
+## 18. The jump the castle's 45 degree stairs swallow (2026-11-14)
 
 The lead's reports of 2026-11-12, *"Jumping while standing on stairs - sometimes she doesn't really jump"*, and
 of 2026-11-14, *"most reliably when jumping while walking up them"*, *"maybe you're walking too slow when you do
-the test jump? ... pretty consistent on many different sets of stairs"*, with a video of the play.
+the test jump?"*, with a video. **Reproduced, and its cause measured.** Not repaired.
 
-### 18.1 What the video gives
+### 18.1 The room, and the kind of stairs
 
-The room is the **Castle Corridor, 00-05**, read off the video frame by frame (the video was decoded with
-GStreamer; the input display is a pad picture whose buttons light, and the two ever pressed are cross and
-square: cross held builds her charge, so cross is fire and square is jump).
+The video is the **Castle Corridor, 00-05**. Its staircases are **45 degrees** -- Aria cells `0x41` and `0x45`,
+the bridge's `(b >> 6) == 1` steep case, rising a full 8 px per 8 px cell. **00-00's stairs, which `samus-stairs`
+drives and section 12.3 measured, are 1:4.** The steep kind had never been tested, which is the whole reason
+section 12.3 found nothing.
 
-Its staircases are **45 degrees** -- Aria cells `0x41` and `0x45`, the bridge's `(b >> 6) == 1` steep case, whose
-surface rises a full 8 px per 8 px cell. **00-00's stairs, the ones `samus-stairs` drives and section 12.3
-measured, are 1:4.** The steep kind had never been tested. That alone explains why section 12.3 found nothing.
+Two things about driving a probe there, both learned the hard way:
 
-### 18.2 Her jump is not short, wherever she is really standing
+- **Walk her in; never put her there by Aria's room request.** The request does not place either hero where it
+  is asked to in this room (asked for y 410 at x 8 it placed Aria's hero at y 159), and where its own choice
+  overlaps the floor she is pushed **down** by whole 16 px Fusion blocks: at (30, 150), over a flat floor whose
+  surface is y 160, Aria's own hero lands on it at 159 and she ends **32 px inside it**, stuck. Three repairs
+  were built against that artefact before it was spotted. 00-00 works by the request only because its entry sits
+  48 px clear above the floor.
+- **Wait out the room-name banner.** Entering 00-05 it holds the player for about four seconds. A probe that
+  does not wait reads a hero who will not move and concludes she is wedged (she is not).
 
-**VERIFIED** (2026-11-14, the demo image of `make demo-mars`):
+### 18.2 The fault, measured
 
-- 00-00's stairs, running: jump pressed from the ground at seven stair junctions, each lifted her **16 px**.
-- 00-00's stairs, a slower cadence that lets her land between jumps: four jumps of **24 px**, against Aria's own
-  hero's **25 px** over the same steps.
-- 00-05's flat: **56 px** in sixteen frames of held A, against his 48.
+`tools/spikes/samus-slopes/jump45.py` walks her in -- New as Samus, the ride, the crossing, the elevator into
+00-04, RIGHT through the door -- waits the banner out, and presses four jumps. **VERIFIED** (2026-11-14, the
+demo image of `make demo-mars`):
 
-Every jump this session that began from the ground worked. If a jump of hers is swallowed, it is because she was
-not on the ground when it was pressed, not because the jump itself is short.
+| where | pose before | the four frames after the press | |
+|---|---|---|---|
+| standing on the flat below the stairs | STANDING | `04 04 04 04` | jumps |
+| running on the flat below them | RUNNING | `0A 0B 1E 1E` | jumps |
+| **running up the 45 degree stairs** | RUNNING | `00 03 03 03` | **nothing** |
+| standing on those stairs | STANDING | `04 04 04 04` | jumps |
 
-### 18.3 The probe that nearly produced a wrong answer
+On the failing press Fusion's own input words show the button arriving (`gButtonInput` 0x11, `gChangedInput` 1)
+and `gSamusData.slopeType` is 0x0011 (SLOPE_STEEP | KEY_RIGHT). Her pose goes to **SPOSE_STANDING** and back to
+SPOSE_RUNNING: the jump is started and then cancelled inside the same frame. That is the lead's
+"sometimes she doesn't really jump", and it is not a short jump -- where she really is on the ground her jump is
+56 px on this room's flat against Aria's own hero's 48, and every one of eleven jumps pressed while running up
+00-00's 1:4 stairs lifted her.
 
-Driving her into 00-05 by Aria's room request makes her look badly broken: entered above a 45 degree step at
-room (163, 272) she ends at (163, 319.75), thirty-six pixels below where Aria's own hero lands from the same
-request, **inside the solid mass of the staircase**, unable to move for forty frames of held RIGHT, with the
-bridge reporting no surface under her at all (`CTL+0xD0` = 0xFFFF).
+### 18.3 What cancels it
 
-**It is not evidence.** The same request at (30, 150) -- over the corridor's plain **flat** floor, whose surface
-is y 160 -- lands Aria's own hero at y 159 and lands her at **191.75**, thirty-two pixels inside it, stuck the
-same way. The room request does not put her where it is asked to in this room (asked for y 410 at x 8 it placed
-Aria's hero at y 159), and when the spot it does choose overlaps the floor she is pushed **down** by whole 16 px
-Fusion blocks instead of being stood on top. In 00-00 the same route works only because the entry it uses sits
-48 px clear above the floor. **Nothing about 00-05's staircases can be concluded from a room request**, and two
-repairs were built and backed out against this false target before the artefact was spotted:
+**The floor snap** (`stair_snap`). Built with `SM_MUT_NO_SNAP` -- the snap off -- **all four jumps start**,
+including the one on the stairs.
 
-- giving the floor snap a reach as long as her stride instead of a fixed 8 px (Aria's steepest floor is 1:1, so
-  the surface cannot rise by more than she moves sideways, and at her run of 16 px a frame the fixed 8 px cannot
-  follow a 45 degree step);
-- handing Fusion the other steep slope type, and then handing it plain solid-or-air per pixel for a steep cell
-  instead of any Fusion slope type at all.
+**INFERRED** from that and from Fusion's own source: Fusion arms a jump in `SamusRunning` (KEY_A sets
+`forcedMovement` to `FORCED_MOVEMENT_MID_AIR_JUMP`) and then runs `SamusCheckCollisions`, which decides a pose of
+its own from where her feet are and grants that at the end of the step. The snap runs immediately before that
+step and puts her feet **exactly** on Aria's surface, so the collision finds a hero standing on the ground and
+its pose wins over the jump.
 
-All three builds behaved **identically, to the pixel**, which is what finally gave the artefact away: changes to
-the collision answers cannot be inert if the collision answers are what is deciding the outcome.
+### 18.4 Six repairs tried, all backed out
 
-The first two are worth trying again against a real target: the reach one is argued from Aria's own geometry, and
-the fixed 8 px genuinely cannot follow a 45 degree surface at running speed.
+None is in the build. Each is written down with why it fails, so the next session does not pay for them again.
 
-### 18.4 What is route-faithful, and it is a fault of its own
+1. **Skip the snap on the frame the button edge is seen.** No change. The engine clears the edge inside its own
+   collision step, so the call after that step no longer sees it; latching the frame in the call before it and
+   skipping both calls also changed nothing.
+2. **Hold the snap off for four frames around the press** (counters confirm it did not run). No change -- so it
+   is not only the frames at the press that matter.
+3. **Stop the snap writing `gPreviousYPosition`.** All four jump -- but she stops climbing. That write is what
+   keeps her run alive across a slope (the reason it is there, recorded in `stair_snap`'s own comment).
+4. **Move `gPreviousYPosition` by the snap's own delta** instead of setting it equal to her new y. No change.
+5. **Lift her clear of the surface on the jump frame** (half a pixel, 2 px and 4 px tried). No change.
+6. **Leave the 45 degree cells to Fusion's own steep-slope handling** (no snap on a steep cell). All four jump --
+   and she stops climbing: measured, she walks level into the staircase, her feet at y 413.75 from x 65 to x 80
+   where Aria's surface has dropped to 405.
 
-**VERIFIED** (2026-11-14), walking her the way the lead does -- New as Samus, the ride, the crossing, the
-elevator into 00-04, then RIGHT on her own legs:
+### 18.5 What 3 and 6 together say, and the next step
 
-She crosses 00-04 at her proper speed, goes through the door, and arrives in 00-05 at room x 4, where she is
-pushed to **x 7 and cannot move at all**: a hundred and forty frames of held RIGHT and twenty of held LEFT move
-her nothing, while Aria's hold on the player is 0 and the pad's RIGHT is reaching Aria's own player word. **A
-jump frees her**, and from then on she walks normally.
+Repair 6 is the telling one. **Fusion's own steep floor slope spans a 16 px block and rises 16 px; Aria's 45
+degree cell is 8 px and rises 8.** So Fusion cannot carry her up Aria's stairs by itself, which is why the snap
+exists -- and the snap is what cancels the jump. The two cannot both be right while the bridge answers Fusion in
+Aria's 8 px terms.
 
-The floor there is y 416 and her feet are at 415.75, which is right; there is nothing in front of her until the
-45 degree step at cell 8. What is behind her is the room's left edge: the bridge answers **air left of the
-room's first column**, and `sm_clip`'s own comment records the measured consequence -- she is kept 7 px from a
-room's left edge (measured in 03-21). She arrives wedged against it.
-
-So the first thing the lead meets on this route is a hero who will not walk until she jumps. That is not the
-stairs, but it is in the same room and it is reached by walking into it, which is how a play goes.
-
-### 18.5 Next, in order
-
-1. Fix the left-edge wedge of 18.4: she arrives at x 4 of a room whose first column the bridge calls air.
-2. Put her on 00-05's 45 degree stairs **by walking her there**, never by a room request, and only then measure
-   whether a 45 degree staircase carries her as it carries Aria's own hero. Section 18.3's repairs are the first
-   two to try once there is a real target.
-3. Only then judge the lead's "sometimes she doesn't really jump": on every surface measured so far, a jump from
-   the ground works.
+The next thing to measure, and the first real candidate for a repair: `sm_check_collision_at` computes the
+`*pNextX` / `*pNextY` it hands Fusion for a slope cell **on the 8 px cell**. Give Fusion a steep Aria cell in its
+own 16 px terms instead, so that its own slope code both carries her up and starts a jump from the surface; then
+the snap can stop touching steep cells (repair 6) and the jump works with it. `jump45.py` is the test, and it
+takes under a minute.
