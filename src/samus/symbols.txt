@@ -116,3 +116,14 @@ sm_samus_front_anim            0x082CB6B8  data   fusion   # mf sSamusAnim_OnSav
 # where the player's currentDEF has just been read.
 sm_aria_def_lit                0x08021794  data   aria     # DamagePlayer's pool word loaded by the displaced `ldr r0` at 0x08021716
 sm_aria_def_resume             0x08021718  thumb  aria     # DamagePlayer after the four displaced instructions at 0x08021710
+
+# MARS's own weapon damage (weapons.c damage_of, docs/design/m5-samus-castle.md 8). On a MARS base Fusion's
+# per-type constants are not what a shot is worth: MARS computes a beam as 2 + wave + ice + wide, its charged shot
+# from the same upgrades, and one stacking missile as 10 + super 20 + ice 10 + diffusion 5
+# (ref/mars-fusion-asm/src/nonlinear/beam-stacking.s and missile-stacking.s, read). The three routines were found
+# in the built base by the byte signature of that source, and each hashes the same on mars and mars-demo
+# (2026-11-13, tools/patchspec.py guard fusion ADDR LEN --base B: 12 B 2baa5390, 12 B ece6e2dc, 16 B
+# 00268928). They read gEquipment (MARS's SamusUpgrades) themselves, so the unit calls them inside the swap.
+sm_mars_beam_damage            0x0807617C  thumb  fusion  base=mars  # Beam_CalculateDamage() -> damage
+sm_mars_charged_damage         0x0807EBAC  thumb  fusion  base=mars  # ChargedBeam_CalculateDamage() -> damage
+sm_mars_missile_damage         0x08084898  thumb  fusion  base=mars  # GetMissileDamage(explosive upgrades) -> damage

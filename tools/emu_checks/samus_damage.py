@@ -17,7 +17,9 @@ defence it met (((attack - defence / 2) * (256 - defence)) >> 8, at least 1; cva
 against the raised defence taking less than the first.
 Mutations: SAMUS_DAMAGE_MUTATE=one (SM_MUT_DAMAGE_ONE): the old hit (the damage less 1 taken off by the unit, then
 Aria's handler with an attack of 0, which deals 1 and shows 1): S fails. SAMUS_DAMAGE_MUTATE=nodef
-(SM_MUT_DAMAGE_NODEF): the attack computed backwards from a wanted damage, as it was until 2026-11-13, so the enemy's
+(SM_MUT_DAMAGE_TABLE): on a MARS base her damage comes from the unit's copy of Fusion's per-type table instead of
+MARS's own routines, as it did until 2026-11-13, so her beam pickups move nothing: the three MARS judgments fail.
+SAMUS_DAMAGE_MUTATE=nodef (SM_MUT_DAMAGE_NODEF): the attack computed backwards from a wanted damage, as it was until 2026-11-13, so the enemy's
 defence cancels out and every enemy takes the same: the defence judgments fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
@@ -36,7 +38,13 @@ from .crossing_progress import aria_room_request
 import sram_trace as T  # noqa: E402
 
 P0, SLOT = 0x020004E4, 0x84
-WPN = 0x0203DD00                  # weapons.c: +0x3C the attack of the last hit, +0x3E the defence it met
+WPN = 0x0203DD00                  # weapons.c: +0x39 MARS's beam damage, +0x3A its charged beam, +0x3B its missile,
+                                  # +0x3C the attack of the last hit, +0x3E the defence it met
+SB_EQ = 0x02035800 + (0x03001310 - 0x03000000)   # her swap buffer's gEquipment (MARS's SamusUpgrades)
+SHOT_S = 3                        # weapons.c SHOT_S: a hit's attack is the projectile's damage times this
+# MARS's own beam rule is 2 + wave + ice + wide (ref/mars-fusion-asm/src/nonlinear/beam-stacking.s, read), with
+# bits 1 wide, 3 wave, 4 ice of gEquipment.beamStatus. Charge (bit 0) is left clear: only-charge has its own x1.5.
+MARS_BEAM = ((0x00, 2), (0x02, 3), (0x0A, 4), (0x1A, 5))
 DEF_POKE = 100                    # the defence the check gives the enemy for its second hit (Aria's own field +0x3D)
 NUM_DIGITS = 0x18                 # the number entity's digits, 11 bytes, 0x0C blank
 
@@ -112,6 +120,20 @@ def session(img, out, tag, hero, fn, P):
                     return r
             return {}
         res = one_hit(True)
+        if hero == 0:
+            # m5 (2026-11-13): her damage must follow MARS's own rules on a MARS base, not Fusion's per-type
+            # constants, or her beam and missile pickups would not move it. The unit asks MARS's own routines
+            # inside the swap and keeps what they say in its block; poking her beam upgrades and reading the
+            # block back is what shows the figure is MARS's and not a table of ours.
+            kept = t.read(SB_EQ + 0x0A, 8)
+            res["mars"] = {"kept": "0x%02X" % kept, "cached": [], "beam": t.read(WPN + 0x39, 8),
+                           "charged": t.read(WPN + 0x3A, 8), "missile": t.read(WPN + 0x3B, 8)}
+            for bits, _ in MARS_BEAM:
+                t.write(SB_EQ + 0x0A, 8, bits)
+                t.run(8)
+                res["mars"]["cached"].append(t.read(WPN + 0x39, 8))
+            t.write(SB_EQ + 0x0A, 8, kept)
+            t.run(8)
         if hero == 0 and res.get("slot"):
             # m5: the same weapon against a higher defence must take less, as Aria's own step does for Soma. The
             # defence is Aria's own field (+0x3D of the entity); the check pokes it, nothing of the image does.
@@ -137,6 +159,8 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
         opts["defines"] = {"SM_MUT_DAMAGE_ONE": 1}
     if mut == "nodef":
         opts["defines"] = {"SM_MUT_DAMAGE_NODEF": 1}
+    elif mut == "table":
+        opts["defines"] = {"SM_MUT_DAMAGE_TABLE": 1}
     img, _ = C.build_variant("damage-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     fn = number_fn()
@@ -168,6 +192,15 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
          and s.get("drops") and hard["drops"][0] < s["drops"][0],
          "S: with the defence raised from %r to %r the same weapon took %r, before %r (less wanted: the enemy's "
          "defence must count)", s.get("defence"), hard.get("defence"), hard.get("drops"), s.get("drops"))
+    m = s.get("mars") or {}
+    want(m.get("cached") == [d for _, d in MARS_BEAM],
+         "S: her beam damage read %r as her beam upgrades went %r; MARS's own rule (2 + wave + ice + wide) wants "
+         "%r, so the unit is not asking MARS for it", m.get("cached"), ["0x%02X" % b for b, _ in MARS_BEAM],
+         [d for _, d in MARS_BEAM])
+    want(m.get("beam") and s.get("attack") == SHOT_S * m["beam"],
+         "S: the hit handed over an attack of %r; MARS says her beam is worth %r, which at the scale of %d is %r",
+         s.get("attack"), m.get("beam"), SHOT_S, SHOT_S * (m.get("beam") or 0))
+    want(m.get("missile"), "S: MARS's own missile damage was never read (the block holds %r)", m.get("missile"))
     want(hard.get("numbers") == hard.get("drops"), "S hard: Aria showed %r for a hit that took %r",
          hard.get("numbers"), hard.get("drops"))
     res["problems"] = P

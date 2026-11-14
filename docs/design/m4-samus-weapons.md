@@ -196,7 +196,9 @@ What the unit took before and still takes, **for the integrator and the lead**:
    effects in front of everything.
 5. **The charged diffusion missile's explosion is the plain one** (its sound call cannot run in the castle).
 6. The scale and the enemy box were the unit's earlier provisional ones, untouched here; the lead set the scale to
-   3 on 2026-11-13 (`m5-samus-castle.md` 7), so the figures above, taken at 17, are that many times too large.
+   3 on 2026-11-13 (`m5-samus-castle.md` 7), so the figures above, taken at 17, are that many times too large. On a
+   MARS base the per-projectile damages in the table below are not used either: MARS's own routines give them
+   (`m5-samus-castle.md` 8).
 
 ## 7. Checks
 

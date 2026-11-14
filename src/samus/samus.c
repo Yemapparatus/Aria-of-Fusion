@@ -210,6 +210,9 @@ extern void sm_ProjectileLoadMissileGraphics(void);
 extern void sw_init(void);
 extern void sw_beam_row_base(void);
 extern void sw_projectile_update(void);
+#ifdef AOF_FUSION_MARS
+extern void sw_mars_damages(void);     /* m5: MARS's own beam and missile damage, read where her Fusion RAM is live */
+#endif
 extern u32 sw_alive(void);
 extern u32 sw_proj_ran(void);
 extern void sw_hit_pass(u8 *player);
@@ -1255,6 +1258,10 @@ void sm_update(u8 *e)
         sm_SamusSetPose(SPOSE_HURT_REQUEST);
         CTL32(0x38)++;
     }
+#ifdef AOF_FUSION_MARS
+    sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
+                                                        * equipment; the hit pass runs after it and needs the figures */
+#endif
     if (life_dying) {
         /* Fusion's dying mode runs no projectile code (mf in_game.c SUB_GAME_MODE_DYING): none stays alive. */
         u32 k;

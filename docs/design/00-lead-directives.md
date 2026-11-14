@@ -751,10 +751,13 @@ What this fixes:
   base 11, Varia +20 and Gravity +20 -- each a pickup of its own, so either alone gives 31 and both give 51, which
   lands on Fusion's own 60 / 30 reduction without a damage table of ours
   (`m4-samus-life.md` 5.1, check `samus-life` S3, breakage `no-defence`).
+- **Her damage follows the engine she is in.** The lead, when this was first left for later: "I don't understand
+  why that final gap still exists, shouldn't that be resolved as part of this issue?" Right: on a MARS base her
+  pickups moved nothing, because MARS replaces Fusion's per-projectile damage with rules of its own. The unit now
+  calls MARS's own three routines inside the swap on a MARS base, and keeps Fusion's table on a vanilla one
+  (`m5-samus-castle.md` 8, check `samus-damage-mars-demo`, breakage `table`).
 - **Reading:** "the same way the MARS rando functions" is read as being about placement logic, which is a later
-  piece; nothing here changes what the randomizer places. Her damage still comes from the unit's copy of Fusion's
-  per-projectile table, so it does not yet follow MARS's own stacking rules on a MARS base -- a further piece, named
-  in `m5-samus-castle.md` 7.
+  piece; nothing here changes what the randomizer places.
 
 ## Her own sprite on the pause page, in the suit she wears (2026-11-13)
 

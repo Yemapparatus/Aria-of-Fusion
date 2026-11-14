@@ -72,6 +72,8 @@ typedef int s32;
  *   +0x2D u8 expanded entries this frame   +0x2E u8 entries dropped (no room)   +0x2F u8 test switches (below)
  *   +0x30 u16 last weapon type that hit   +0x32 s16 enemy HP after the last hit   +0x34 u32 particle steps run
  *   +0x38 u8  Fusion's own projectile code ran this frame (verifier, stage 4)
+ *   +0x39 u8  MARS's own beam damage, +0x3A its charged beam, +0x3B its missile (read inside the swap)
+ *   +0x3C u16 the attack of the last hit   +0x3E u8 the defence it met
  *   +0x40 u16[32] the Fusion tile each single-tile cell holds this frame
  *   +0x100 u16[48 * 4] her OAM list after the split */
 #define WPN            0x0203DD00u
@@ -138,6 +140,24 @@ void sw_beam_row_base(void)
 {
     dma32((u32)sm_common_pal, 0x05000200u + 2 * 32, 32);
 }
+
+#ifdef AOF_FUSION_MARS
+extern u32 sm_mars_beam_damage(void);                  /* MARS Beam_CalculateDamage: no argument, reads gEquipment */
+extern u32 sm_mars_charged_damage(void);               /* MARS ChargedBeam_CalculateDamage */
+extern u32 sm_mars_missile_damage(u32 explosives);     /* MARS GetMissileDamage(gEquipment.weaponsStatus) */
+
+/* Inside the swap, once a frame (called from her update in samus.c, not from the projectile step, which runs only
+ * while a projectile is alive): what MARS says her beam, her charged beam and her missile are worth now. */
+void sw_mars_damages(void)
+{
+    u32 v = sm_mars_beam_damage();
+    W8(0x39) = (u8)(v > 255 ? 255 : v);
+    v = sm_mars_charged_damage();
+    W8(0x3A) = (u8)(v > 255 ? 255 : v);
+    v = sm_mars_missile_damage(F8(gEquipment + 0x0B));
+    W8(0x3B) = (u8)(v > 255 ? 255 : v);
+}
+#endif
 
 /* ---- the projectile step (inside the swap; replaces the bare call of Fusion's ProjectileUpdate) ---- */
 #define FLARE_SAVE     0x0203D400u      /* PROJ_SAVE of samus.c: used there once per boot, free afterwards */
@@ -296,6 +316,18 @@ static const u8 shot_damage[19] = {2, 2, 3, 3, 3, 10, 10, 15, 9, 9, 10, 30, 40, 
 static u32 damage_of(u32 t)
 {
     u32 beams = F8(SB(gEquipment + 0x0A));
+#if defined(AOF_FUSION_MARS) && !defined(SM_MUT_DAMAGE_TABLE)
+    /* MARS's own figures, read inside the swap this frame. A zero means the step has not run yet (her first frame),
+     * and then Fusion's own table stands in. SM_MUT_DAMAGE_TABLE (the samus-damage check's third breakage) reads
+     * the table instead on a MARS base too, which is what the unit did before 2026-11-13: her beam and missile
+     * pickups then move nothing. */
+    if (t < 5 && W8(0x39))
+        return W8(0x39);
+    if (t >= 5 && t < 10 && W8(0x3A))
+        return W8(0x3A);
+    if (t >= 10 && t < 15 && W8(0x3B))
+        return W8(0x3B);
+#endif
     if (t == 15)                                       /* flare: 6 normal, 9 wide, 12 plasma, 15 wave */
         return (beams & 8) ? 15 : (beams & 4) ? 12 : (beams & 2) ? 9 : 6;
     if ((beams & 0x10) && (t == 4 || t == 9))          /* ice beam on the wave shot: 6, charged 12 (damage only) */

@@ -148,7 +148,49 @@ reach it, and against Aria's defence the bare beam does 1 to anything with DEF 2
 shape: the beam is a chip weapon and her missiles (10 to 45 per projectile, so 29 to 134 a hit) are the answer to
 anything armoured.
 
-Not done: her damage still comes from the unit's own copy of Fusion's per-projectile table (`weapons.c
-shot_damage`), so on a MARS base it does not follow MARS's own stacking rules (`2 + wave + ice + wide` for a beam,
-`10 + 20 + 10 + 5` for a missile: `ref/mars-fusion-asm/src/nonlinear/beam-stacking.s` and `missile-stacking.s`,
-read). Reading her damage from whichever engine is in play is a further piece.
+Her damage comes from whichever engine is in play: section 8.
+
+## 8. Her damage follows the engine she is in (2026-11-13)
+
+The lead, when this was first left as a further piece: "I don't understand why that final gap still exists,
+shouldn't that be resolved as part of this issue?" They were right. The decision of section 7 is that her power
+comes from her own pickups; on a MARS base, which is the base the demo and the randomizer use, it did not, because
+the unit read Fusion's per-projectile constants and **MARS does not use them**.
+
+**What MARS does instead** (VERIFIED by reading `ref/mars-fusion-asm/src/nonlinear/beam-stacking.s` and
+`missile-stacking.s`): a beam is `2 + wave + ice + wide`; its charged shot is `5 * (4 + wave + ice + wide)` with a
+x1.5 step when only the Charge Beam is owned and a x3/5 step for Plasma, which pierces; and the four missiles become
+one that stacks, `10 + super 20 + ice 10 + diffusion 5`. Fusion's own table (`2, 2, 3, 3, 3` for the beams, `10, 30,
+40, 45` for the missiles) is right on a vanilla base and wrong on a MARS one.
+
+**What the unit does now.** On a MARS base it calls **MARS's own three routines** rather than copying their
+arithmetic: `Beam_CalculateDamage` (0x0807617C), `ChargedBeam_CalculateDamage` (0x0807EBAC) and
+`GetMissileDamage` (0x08084898), found in the built base by the byte signature of their own source and each hashing
+the same on `mars` and `mars-demo` (`tools/patchspec.py guard`, recorded in `src/samus/symbols.txt`). They read
+`gEquipment` (MARS's `SamusUpgrades`, 0x03001310) themselves, so they are called **inside the swap**, from her
+update in `samus.c`, where her own Fusion RAM is live; what they say is kept in three bytes of the weapons block
+(+0x39, +0x3A, +0x3B) for the hit pass, which runs after the swap. On a vanilla base none of this is compiled and
+the table stands; the vanilla image is byte-identical across this change (`make demo` printed the same SHA-1).
+
+**Measured** (`tools/spikes/samus-menu` style probe in the session's scratch, `mars-demo`, room 00-03, her beam byte
+poked):
+
+| beam upgrades owned | MARS's beam | her charged beam | her missile |
+|---|---|---|---|
+| none | 2 | 10 | 45 |
+| wide, or wave, or ice (any one) | 3 | 12 | 45 |
+| wide + wave | 4 | 15 | 45 |
+| wide + wave + ice | 5 | 17 | 45 |
+| all five (the demo's own kit) | 5 | 10 | 45 |
+
+The last row is MARS's Plasma step: it makes the charged shot pierce, so each projectile of it is worth less. Her
+hit in the demo now hands Aria an attack of 15 (5 x the scale 3) where it handed 9 before, and she does 14 to the
+corridor zombie against Soma's 17, at 87 damage a second against his 8.5 to 34.
+
+**Checked** (`samus-damage-mars-demo`): the session pokes her beam byte through four states and reads the unit's
+own figure back, which must be MARS's 2, 3, 4, 5; and the attack of her hit must be the scale times what MARS said.
+Breakage `SAMUS_DAMAGE_MUTATE=table` reads the table on a MARS base as the unit did before, and the attack judgment
+fails (9 where MARS wants 15).
+
+Not done: the beam flare and the pseudo-screw still take the unit's own figures (MARS has routines for those too),
+and bombs and power bombs are Fusion's constants on both bases.
