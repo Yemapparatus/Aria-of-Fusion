@@ -100,10 +100,10 @@ black until then; the art's 38 KiB is copied word by word from ROM while the dis
 
 The lead: *"Let's add sound, are you able to roll a 50% chance for each game's main menu theme to play?"*
 
-**Reading** (in `00-lead-directives.md`): "each game's main menu theme" is the music each game's **title screen**
-plays -- Fusion's `MUSIC_TITLE` (0x4A, mf `title_screen.c` `PlayMusic(MUSIC_TITLE, 16)`) and Aria's song 27 (cvaos
+**Confirmed by the lead** ("Title song is right"; `00-lead-directives.md`): "each game's main menu theme" is the music
+each game's **title screen** plays -- Fusion's `MUSIC_TITLE` (0x4A, mf `title_screen.c` `PlayMusic(MUSIC_TITLE, 16)`) and Aria's song 27 (cvaos
 `GameModeTitleScreenUpdate`, `PlaySong(MUS_27)`). Aria's own file select plays another song, 14 ("Name Entry" in
-cvaos's list); if the lead meant that one, it is one number in `front.c`. The theme starts with the title and goes on
+cvaos's list), which is not used. The theme starts with the title and goes on
 through the files; it stops when a choice launches the adventure.
 
 ### 6.1 Each game's own driver, run by the kernel
