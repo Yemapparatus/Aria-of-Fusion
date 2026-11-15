@@ -224,6 +224,28 @@ the gear with **0** frames off the ground and her feet **0.00 px** off the circl
 along a Garden platform. Check `samus-shape-mars-demo` (walks, mutations `grace` and `edges`) and
 `samus-plats-mars-demo` session D (mutation `grace`). VERIFIED.
 
+**Repaired 2026-11-15: "sometimes they don't damage if entering while spinning"** (the lead, of Aria's spikes,
+on the image of 6bfaab0). Her hit pass holds Aria's invulnerability counter of the player (slot 0 +0x1E) at 2
+while she is Screw Attacking, shinesparking or boosting, so that Aria does not take her contact with the enemies
+those poses hurt -- and the spike's hit goes to the same `DamagePlayer`, which refuses while the counter is up.
+Measured on room 159's spike floor: twelve hits made due while she was Screw Attacking cost her **80** energy,
+where the repair costs 40 an hit. `weapons.c` now says at WPN+0x3F that the counter it raised is its own (it
+never lowers a longer count, which is Aria's own invulnerability from a real hit), and `spike_check` puts the
+counter back to what was under it for the hazard's own call. Check `samus-spikes-mars-demo` (the fourth probe),
+mutation `screw`. VERIFIED.
+
+**Measured and not reproduced, 2026-11-15: "Garden platforms still moderately intangible" and "Bells in large
+chapel room ... not reliable as platforms"** (the lead, same report). Standing anywhere across a moving platform,
+riding one both ways, walking along one, jumping up through one and landing on it, and standing on a Chapel bell
+all hold her for every frame; where she does fall through -- her feet 8 px or more inside the box -- **Aria's own
+hero falls through in the same place**, because that is below Aria's own standable window. m5 31 has the table
+and what to ask the lead next.
+
+**Open, 2026-11-15: "Yatsustsuna check in Corridor didn't allow a Samus ledge grab"** (the lead, same report).
+Her ledge grab works on Aria's solid ledges (measured, 11 of 12 drops in 00-05) and never on its solid-topped
+one-way ledges (0 of 9) -- which is Fusion's own rule, since Fusion cannot grab its own one-way blocks either.
+The castle's thin perches are mostly that kind. Whether she should grab them is the lead's decision: m5 33.
+
 **Repaired 2026-11-15: "his body was vulnerable during phase 1 when only the scythe should be vulnerable until
 phase 2"** (the lead, of Death). Aria's collision step, which every enemy update calls, skips an entity before
 any box is tested when its byte +0x72 has bit 2 set (vanilla 0x080421AC, read); nothing of ours read that bit,
@@ -591,7 +613,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
-| 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells at +0x40, her OAM list at +0x100 after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4; +0x80 sprites of hers whose tiles crossed a sixteen-column seam of her windows, body or projectile, 2026-11-14, m5 25 and 28) | `weapons.c` |
+| 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells at +0x40, her OAM list at +0x100 after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4; +0x80 sprites of hers whose tiles crossed a sixteen-column seam of her windows, body or projectile, 2026-11-14, m5 25 and 28; **+0x3F** the contact protection it put on Aria's invulnerability counter, read and cleared by `samus.c` `spike_check`, 2026-11-15, m5 32) | `weapons.c` |
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |

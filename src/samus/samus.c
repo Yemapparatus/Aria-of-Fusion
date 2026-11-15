@@ -1198,6 +1198,8 @@ extern void sm_aria_damage_player(volatile u16 *hit);
 #define SPIKE_TIMER    (*(volatile u8 *)0x0203F630u)
 #define SPIKE_SEEN     (*(volatile u8 *)0x0203F631u)   /* the cell her feet were in last frame (verifier) */
 #define SPIKE_BELOW    (*(volatile u8 *)0x0203F632u)   /* and the one below them */
+#define CONTACT_HELD   (*(volatile u8 *)0x0203DD3Fu)   /* weapons.c W8(0x3F): the invulnerability counter of
+                                                        * Aria's player is the unit's contact protection (m5 32) */
 
 /* m5 (2026-11-14, docs/design/m5-samus-castle.md 13): Aria's four floor-effect types, read from its own hero's
  * code (cvaos 0x0801B1FC dispatches on (b & 0x30) >> 4 after (b & 0xC4) == 4):
@@ -1270,6 +1272,8 @@ static void spike_check(void)
 #ifndef SM_MUT_NO_SPIKES
     s32 x = (s32)(s16)F16(gSamusData + 0x16) >> 2;     /* her own pixels: room x + X_OFF, and her feet */
     s32 y = (s32)(s16)F16(gSamusData + 0x18) >> 2;
+    u32 ours = CONTACT_HELD;                           /* m5 32: her hit pass raised Aria's counter last frame */
+    CONTACT_HELD = 0;                                  /* read once, whatever this frame does below */
     SPIKE_SEEN = (u8)cell(x, y - 1);
     SPIKE_BELOW = (u8)cell(x, y + 1);
     /* The timer runs whether or not she is on one this frame: Aria's own hit knocks the hero off the spikes for a
@@ -1315,7 +1319,31 @@ static void spike_check(void)
     }
     SPIKE_WORD[0] = SPIKE_ATTACK;
     SPIKE_WORD[1] = 0;                                 /* no element: Aria's plain path */
-    sm_aria_damage_player(SPIKE_WORD);
+    /* m5 32 (the lead, 2026-11-15: "sometimes they don't damage if entering while spinning it seems?"): her hit
+     * pass holds Aria's invulnerability counter of the player (slot 0 +0x1E) up while she is Screw Attacking,
+     * shinesparking or boosting, so that Aria's DamagePlayer does not take her contact with an enemy
+     * (weapons.c). The spike's hit is handed to that same DamagePlayer, so a hit that fell due in one of those
+     * poses was swallowed: measured, twelve hits over the Clock Tower's spike floor and ten of them refused,
+     * her energy untouched while the unit's own 50-frame timer ran on. Neither game makes the Screw Attack
+     * armour against the floor, so the counter is put back to what was under it for the hazard's own call and
+     * restored afterwards -- unless Aria set its own there, which is a real hit and outranks it. The byte
+     * weapons.c left is cleared here, so a frame without a hit pass cannot leave it standing.
+     * SM_MUT_SCREW_PROOF is the samus-spikes check's breakage: the protection stops the spikes again. */
+    {
+        volatile u8 *pl = (volatile u8 *)0x020004E4u;  /* Aria's player, slot 0 */
+        u8 held = 0;
+#ifndef SM_MUT_SCREW_PROOF
+        if (ours && pl[0x1E] && pl[0x1E] <= 2) {
+            held = pl[0x1E];
+            pl[0x1E] = 0;
+        }
+#else
+        (void)ours;
+#endif
+        sm_aria_damage_player(SPIKE_WORD);
+        if (held && !pl[0x1E])
+            pl[0x1E] = held;
+    }
     SPIKE_HITS++;
 #endif
 }

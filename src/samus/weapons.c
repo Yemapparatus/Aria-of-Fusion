@@ -103,6 +103,16 @@ typedef int s32;
                                          * scanned again for every projectile, as m4 was built (the samus-events
                                          * check's slow-fire mutation) */
 
+/* m5 32 (the lead, 2026-11-15: "Spikes behave a little weird, sometimes they don't damage if entering while
+ * spinning it seems?"): the contact branch below holds Aria's invulnerability counter of the player (slot 0
+ * +0x1E) up while she is in one of Fusion's damaging poses, so that Aria's DamagePlayer does not take her
+ * contact with the enemies she is hurting. Aria's floor goes through that same DamagePlayer (samus.c
+ * spike_check), so the protection was swallowing the spikes as well. The counter is raised only when nothing
+ * longer is already there -- a longer count is Aria's own invulnerability from a hit, and it stands -- and
+ * CONTACT_HELD says so, for the one frame until spike_check reads and clears it. */
+#define CONTACT_HOLD   2u
+#define CONTACT_HELD   W8(0x3F)         /* the counter at +0x1E is the unit's own protection, not Aria's */
+
 /* m5 28, as samus.c: her body window is two claimed slots, each sixteen tiles wide, so Fusion's four rows of
  * thirty-two go in as left half and right half. */
 #ifdef SM_MUT_BODY_IN_POOL
@@ -637,7 +647,11 @@ void sw_hit_pass(u8 *player)
      * (slot 0 +0x1E, kept by samus.c) is held up, so Aria's DamagePlayer does not take the contact. */
     if (contact) {
         s32 sx = F16(SB(gSamusData + 0x16)) / 4 - X_OFF, sy = F16(SB(gSamusData + 0x18)) / 4;
-        player[0x1E] = 2;
+        if (player[0x1E] <= CONTACT_HOLD) {             /* m5 32: ours alone, and the spikes may look past it */
+            CONTACT_HELD = 1;
+            player[0x1E] = (u8)CONTACT_HOLD;
+        } else
+            CONTACT_HELD = 0;                           /* Aria's own invulnerability is longer: it stands */
         for (j = 0; j < ne; j++) {
             e = live[j];
             if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))

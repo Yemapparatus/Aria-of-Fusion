@@ -1774,3 +1774,133 @@ Both are honest consequences of the repair: enemies that Aria protects now live 
 (the 8 byte entry at `0x03001A58 + 8 * ent[0x73]`, two boxes of x, y, w, h: Death's body is 48 x 50 and his
 scythe 16 x 16), and reading it would make her reach the game's own. Not done here; it would change every fight
 she has had so far.
+
+## 31. The Garden's platforms and the Chapel's bells: not reproduced (2026-11-15)
+
+The lead, on the image of `6bfaab0`: *"Garden platforms still moderately intangible"* and *"Bells in large chapel
+room seem similar to platforms, not reliable as platforms"*. Everything below was measured on that image
+(`tools/spikes/samus-castle/garden.py`), and **none of it reproduces the report**: at every place her behaviour is
+Aria's own hero's, measured in the same room in the same run. What is written here is what was ruled out, so that
+the next attempt does not start again from nothing.
+
+### 31.1 What the rooms hold
+
+**VERIFIED** (`garden.py rooms 5 0 10`, `rooms 1 0 18`): every standable object of the Floating Garden is 32 x 12
+px and moves **only up and down**, about 100 px, one pixel a frame; the two in Chapel room 01-03 are 32 x 18 and
+do not move at all. The most any one room registers is four (05-01), which is the unit's own cap (`PLAT_MAX`), so
+nothing was dropped for want of room in its list. No Garden room registers a *shape* (0x0201316C is 0 in all ten),
+so the gear's third mechanism is not involved. Aria's objects there register every frame whatever the hero's
+distance -- she was 140 px away and all four were in the list.
+
+### 31.2 What she does on one, beside Aria's own hero
+
+| | her | Aria's own hero |
+|---|---|---|
+| set on the middle of a moving platform, 150 frames (both directions of travel) | on it for every frame | -- |
+| set at every 4 px across it, including both edges, 150 frames | on it for every frame | -- |
+| her centre 1 px past either edge | falls (the box ends there) | falls (Aria's test is his own single x) |
+| feet 0, 2, 4, 6 px inside the box, released | caught, rides it | caught, rides it |
+| feet 8 and 10 px inside the box, released | falls through to the room's floor | **falls through, the same** |
+| riding one for 240 frames (`samus-plats` D) | 0 frames off the ground | -- |
+| walking along one (`samus-plats` D) | 0 px below its top | -- |
+| jumping up through one and landing on it | lands and rides it up | -- |
+| 150 frames on one of 01-03's bells, at every 4 px across it | on it for every frame | -- |
+
+The two rows that look like a fault are **Aria's own behaviour**: its standable window is the hero's feet from one
+pixel above the object's top to seven below it (`plats_snapshot`, from cvaos 0x08014C62), and a hero whose feet are
+deeper than that is not standing on it. Fusion lands her on a one-way surface only by **crossing** its top
+(`SamusCheckLandingCollision`: `gPreviousYPosition < nextY`), so from inside there is nothing to cross and she
+falls out of the bottom -- and so does Soma, measured at the same two depths in the same room.
+
+The first run in 01-03 looked like a fault (she came off the bell at three of eight places) and was the room's own
+enemies: with Aria's player invulnerability held (the EWRAM word 0x0200042C bit 0) she stands on it everywhere.
+
+### 31.3 What the next attempt should ask the lead
+
+Which room, and what she was doing: walking on one, riding one, jumping to one, or standing while something else
+happened. The behaviour above is solid enough that the report is probably about a place or an action this did not
+try.
+
+## 32. Only Aria's own invulnerability stops a spike (2026-11-15)
+
+The lead, in the same report: *"Spikes behave a little weird, sometimes they don't damage if entering while
+spinning it seems?"*
+
+### 32.1 The mechanism
+
+**VERIFIED** (read, `src/samus/weapons.c` `sw_hit_pass` and `src/samus/samus.c` `spike_check`): her hit pass sets
+Aria's invulnerability counter of the player (slot 0 **+0x1E**) to 2 on every frame she is Screw Attacking
+(pose 30), shinesparking (36) or boosting (`gSamusData.speedboosterCounter`), so that Aria's `DamagePlayer` does
+not take her contact with the enemies those poses hurt. The spike's hit is handed to that **same** `DamagePlayer`
+(`sm_aria_damage_player`), and it refuses while the counter is up. The counter never reaches 0 in those poses:
+`spike_check` runs early in her update, the counter is counted down after it, and the hit pass puts it back to 2
+at the end of the same frame.
+
+The unit's own 50-frame timer is set and its hit counted whether or not Aria takes the hit, so a refused hit also
+bought her 50 frames of quiet.
+
+### 32.2 Measured
+
+`tools/spikes/samus-castle/spikespin.py`, on the Clock Tower's spike floor (room 159), spin-jumping along it with
+the Screw Attack owned. Standing, walking and boosting over the spikes all cost her the expected 40 an hit (Varia
+owned); a hit **made due** while she was Screw Attacking (the unit's timer zeroed on a frame where she was in the
+pose over a hazard cell, which is what a player meets by chance):
+
+| | hits the unit made | energy lost |
+|---|---|---|
+| before | 12, ten of them in the pose with +0x1E at 2 | **80** (only the two outside the pose) |
+| after | 6 | **240**, 40 each |
+
+### 32.3 The repair
+
+`weapons.c` records at `WPN+0x3F` that the counter it raised was its own -- it raises it only when nothing longer
+is already there, because a longer count is Aria's own invulnerability from a real hit and outranks it --
+and `spike_check` reads that byte (and clears it, so a frame without a hit pass cannot leave it standing), puts
+the counter back to what was under it for the hazard's own call, and restores it afterwards unless Aria set its
+own there. Neither game makes the Screw Attack armour against the floor: Fusion's own `ClipdataProcessForSamus`
+hazards hurt her in every pose.
+
+`samus-spikes-mars-demo` gains a fourth probe: she spin-jumps along room 159's spike floor with the unit's timer
+held off except on the frames she is Screw Attacking over a hazard cell, so every hit it makes falls due in that
+state. Judged: at least three fell due that way, the unit made at least as many hits, and **each cost her the
+same 60** that standing on the same floor costs her (the Screw Attack alone owned, so Varia and Gravity do not
+change the figure). `SAMUS_SPIKES_MUTATE=screw` (`SM_MUT_SCREW_PROOF`) is the old behaviour: 11 hits, **nothing**
+off her energy.
+
+## 33. Fusion's ledge grab on Aria's terrain (2026-11-15, open)
+
+The lead, in the same report: *"Yatsustsuna check in Corridor didn't allow a Samus ledge grab"*.
+
+### 33.1 What Fusion asks for
+
+**VERIFIED** (read, mf `SamusCheckCollisions`): holding the direction she faces, with her y velocity not rising
+and in one of the mid-air poses, she grabs a ledge when
+
+* the clip 8 px **below** her feet at her own x is exactly AIR;
+* nothing **solid** 40 px above her feet at her own x;
+* something **solid** 28 px above her feet at her x +- 8 px (`SAMUS_LEDGE_GRAB_X_RANGE`);
+* nothing solid 32 px above her feet there.
+
+"Solid" is `CLIPDATA_TYPE_SOLID_FLAG`, which in Fusion's own clipdata code a `PASS_THROUGH_BOTTOM` block never
+carries (`ref/mf/src/clipdata.c`): **Fusion cannot grab its own one-way platforms either.** The bridge answers
+Aria's solid-topped cells as exactly that one-way type, so she cannot grab them in the castle.
+
+### 33.2 Measured
+
+`tools/spikes/samus-castle/ledge.py`, room 00-05, dropping her past two ledges at four x and three heights each:
+
+| ledge | result |
+|---|---|
+| the full-block ledge at x 96, top y 320 (cells 12-21 solid at row 320, air above) | **grabbed, 11 of 12** (the twelfth was a knockback) |
+| the solid-topped platform at x 448, top y 336 | **never grabbed**, 0 of 9: she falls past it |
+
+So her ledge grab works on Aria's terrain, and only on the cells Fusion would call solid. The castle's thin
+walkways and perches are mostly the other kind: 00-00 has four runs of them, 00-02 five, 00-09 two
+(`tools/spikes/samus-collision/room_map.py`).
+
+### 33.3 The decision for the lead
+
+Whether she should grab Aria's one-way ledges as well. Faithful to both engines, she should not. Against that,
+the castle is built from those ledges where Fusion would use solid blocks, and a check the lead expects her to
+reach by grabbing one is out of her reach. Not changed here; the lead decides, and the room the lead meant has
+not been identified either.

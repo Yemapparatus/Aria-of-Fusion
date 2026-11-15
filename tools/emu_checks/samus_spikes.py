@@ -22,7 +22,14 @@ Judged, against what Aria did to its own hero in the same run and never against 
     are equal there;
   - her own loss is half of it (decision H4), and her hits are as far apart as his (Aria hurts its own hero every
     50 frames on a spike; the unit keeps that cadence).
-Mutation (SAMUS_SPIKES_MUTATE=none, the build defines SM_MUT_NO_SPIKES): she takes nothing: S fails.
+A fourth probe (m5 32) spin-jumps her along room 159's spike floor with the unit's own 50-frame timer held off
+except on the frames she is Screw Attacking over a hazard cell: every hit the unit makes then falls due in one of
+Fusion's damaging poses, and must cost her the same 60 energy that standing on the same floor costs her.
+Mutations:
+  SAMUS_SPIKES_MUTATE=none  (SM_MUT_NO_SPIKES)     she takes nothing: S fails.
+  SAMUS_SPIKES_MUTATE=screw (SM_MUT_SCREW_PROOF)   the contact protection of weapons.c stops the spikes again,
+                                                   as it did until 2026-11-15: the hits are counted and her
+                                                   energy does not move.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -132,6 +139,67 @@ def stand_and_watch(t, samus):
             "hits_counted": t.read(SPIKE_HITS, 32) if samus else None}
 
 
+SD = SB + 0x1244                   # her gSamusData in the swap buffer
+SPIKE_TIMER = 0x0203F630           # samus.c: frames until the next hazard hit
+P0 = 0x020004E4                    # cvaos: Aria's player entity, slot 0 (+0x1E its invulnerability counter)
+SCREW, SPARK = 30, 36              # mf SPOSE_SCREW_ATTACKING, SPOSE_SHINESPARKING
+
+
+def screw_over_spikes(t):
+    """m5 32 (the lead, 2026-11-15: "sometimes they don't damage if entering while spinning it seems?").
+
+    Her hit pass holds Aria's invulnerability counter of the player up while she is in one of Fusion's damaging
+    poses, so that Aria does not take her contact with the enemies she is hurting -- and the spike's hit goes to
+    the same DamagePlayer. She spin-jumps along the Clock Tower's spike floor; the unit's own 50-frame timer is
+    held off except on the frames she is Screw Attacking (or shinesparking, or boosting) over a hazard cell,
+    where it is zeroed, so every hit the unit makes falls due in that state. Each must cost her the same 60 as
+    standing on the same floor costs her."""
+    # mf SMF_SCREW_ATTACK is bit 3 of gEquipment.suitMiscStatus, and Varia (bit 4) and Gravity (bit 5) are what
+    # the hazard figure counts: with the Screw Attack alone it is the lead's 60, as in the Fusion suit.
+    t.write(EQ + 0x0C, 8, 0x08)
+    t.write(EQ + 0x0D, 8, t.read(EQ + 0x0D, 8) | 0x08)
+    t.write(EQ + 2, 16, 999)
+    t.write(EQ, 16, 900)
+    t.write(HP, 16, 900)
+    t.write(SPIKE_HITS, 32, 0)
+    t.write(SPIKE_TIMER, 8, 50)
+    t.run(2)
+    prev, hits0 = t.read(EQ, 16), t.read(SPIKE_HITS, 32)
+    drops, at, forced, poses = [], [], 0, []
+    for key, n in [("RIGHT", 6), ("RIGHT+A", 24), ("RIGHT", 10)] * 6:
+        t.keys(key)
+        for _ in range(n):
+            t.run(1)
+            pose, boost = t.read(SD + 1, 8), t.read(SD + 6, 8)
+            cells = (t.read(SPIKE_SEEN, 8), t.read(SPIKE_BELOW, 8))
+            hot = any(spike_byte(c) for c in cells)
+            damaging = pose in (SCREW, SPARK) or boost
+            if hot and damaging:
+                if t.read(SPIKE_TIMER, 8):
+                    t.write(SPIKE_TIMER, 8, 0)         # a hit falls due now, in this state
+                    forced += 1
+                    at.append({"pose": pose, "boost": boost, "cells": ["0x%02X" % c for c in cells],
+                               "inv": t.read(P0 + 0x1E, 8)})
+            else:
+                t.write(SPIKE_TIMER, 8, 50)            # and at no other time
+            now = t.read(SPIKE_HITS, 32)
+            if now > hits0:
+                poses.append(pose)                     # the pose a frame after the hit (its knockback, often)
+                hits0 = now
+            e = t.read(EQ, 16)
+            if e < prev:
+                drops.append(prev - e)
+            prev = e
+            if e < 300:
+                t.write(EQ, 16, 900)
+                prev = 900
+    t.keys("none")
+    t.run(10)
+    return {"hits": t.read(SPIKE_HITS, 32), "drops": drops, "made due": forced, "made due in": at,
+            "in a damaging pose": sum(1 for h in at if h["pose"] in (SCREW, SPARK) or h["boost"]),
+            "poses a frame after each hit": poses}
+
+
 def session(img, out, tag, samus, P):
     t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
     p = AP.Play(t, P)
@@ -164,6 +232,9 @@ def session(img, out, tag, samus, P):
         res["type0"] = {"placed": placed0, **stand_and_watch(t, samus)}
         t.shot(os.path.join(out, "%s-type0.png" % tag))
         if samus:
+            res["screw"] = screw_over_spikes(t)        # m5 32: a hit due while she is Screw Attacking
+            t.shot(os.path.join(out, "%s-screw.png" % tag))
+        if samus:
             # the lead, 2026-11-13: "Just make the hazard do 60 damage with Fusion suit and reduce damage by 20
             # for each suit". So 60, 40 with either one of Varia and Gravity, 20 with both.
             res["suits"] = {}
@@ -184,8 +255,9 @@ def samus_spikes(check="samus-spikes-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_SPIKES_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    if mut == "none":
-        opts["defines"] = {"SM_MUT_NO_SPIKES": 1}
+    defines = {"none": {"SM_MUT_NO_SPIKES": 1}, "screw": {"SM_MUT_SCREW_PROOF": 1}}.get(mut)
+    if defines:
+        opts["defines"] = defines
     img, _ = C.build_variant("spikes-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -230,6 +302,20 @@ def samus_spikes(check="samus-spikes-mars-demo", base="mars-demo"):
     want(hers0.get("drops") and set(d for d in hers0["drops"] if d in (60, 40, 20)) == {60},
          "S: the type 0 floor of room %d cost her %r energy a hit; 60 wanted, as on the type 1 cell",
          TYPE0_ROOM, hers0.get("drops"))
+    sc = s.get("screw") or {}
+    want((sc.get("in a damaging pose") or 0) >= 3
+         and sc.get("in a damaging pose") == sc.get("made due"),
+         "S: the probe made %r spike hits fall due and only %r of them while she was Screw Attacking, "
+         "shinesparking or boosting, so it proves nothing about those poses: %r",
+         sc.get("made due"), sc.get("in a damaging pose"), sc.get("made due in"))
+    want((sc.get("hits") or 0) >= (sc.get("made due") or 0),
+         "S: %r hits were made due while she was in one of Fusion's damaging poses and the unit made %r",
+         sc.get("made due"), sc.get("hits"))
+    want(sc.get("hits") and len([d for d in (sc.get("drops") or []) if d == 60]) >= sc["hits"],
+         "S: %r spike hits while she was in one of Fusion's damaging poses cost her %r energy; 60 a hit wanted, "
+         "the same as standing on the same floor. Her hit pass holds Aria's invulnerability counter of the "
+         "player up in those poses (weapons.c), and Aria's DamagePlayer then refuses the hazard: the unit counts "
+         "the hit, her energy does not move (m5 32)", sc.get("hits"), sc.get("drops"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
