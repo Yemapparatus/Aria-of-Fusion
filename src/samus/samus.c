@@ -397,12 +397,16 @@ static int float_at(int x, int y)
  * platform it would be in Fusion (PASS_THROUGH_BOTTOM: she lands on top and can jump up through it). */
 #define PLAT_COUNT     (*(volatile u8 *)0x020131B4u)   /* cvaos: how many registered this frame */
 #define PLAT_LIST      ((volatile u32 *)0x02013170u)   /* 7 entity pointers */
+#define PLAT_KIND      ((volatile u8 *)0x020131ACu)    /* one byte an entry: bit1 a rise, bit2 8 px more below */
+#define PLAT_STANDING  (*(volatile u32 *)0x02013190u)  /* cvaos: the standable entity the hero stands on */
 #define PLAT_HITBOX    0x03001A58u                     /* Aria's hitbox table, 8 B an entry; its +4 is the box */
 #define PLAT_MAX       4
 #define PLAT_LIP       4                               /* px of a standable object's top that answers as floor */
 #define PLATS          ((volatile s16 *)0x0203F640u)   /* ours: left, top, right, bottom, in Aria room pixels */
 #define PLATS_N        (*(volatile u8 *)0x0203F660u)
 #define PLATS_FRAMES   (*(volatile u32 *)0x0203F664u)  /* frames a box was in the bridge's answers */
+#define PLAT_ON        (*(volatile u32 *)0x0203F670u)  /* ours: the entity the unit says she stands on (m5 24) */
+#define PLAT_ON_FRAMES (*(volatile u32 *)0x0203F674u)  /* frames it named one */
 
 static void plats_snapshot(void)
 {
@@ -412,15 +416,20 @@ static void plats_snapshot(void)
     return;
 #endif
     {
-        u32 i, k = 0, n = PLAT_COUNT;
+        u32 i, k = 0, n = PLAT_COUNT, on = 0;
+        /* her room position as her last update left it, which is what Aria's own loop tests (its hero has
+         * already moved when the objects run) */
+        int hx = (int)(F16(gSamusData + 0x16) >> 2) - X_OFF;
+        int hy = (int)(F16(gSamusData + 0x18) >> 2);
         PLATS_N = 0;
 #ifndef SM_MUT_NO_PLATS
         if (n > 7)
             n = 7;
-        for (i = 0; i < n && k < PLAT_MAX; i++) {
+        for (i = 0; i < n; i++) {
             u32 e = PLAT_LIST[i], j, seen = 0;
             s32 ex, ey;
-            volatile const signed char *box;
+            int left, right, top, kind, rise, extra;
+            volatile const unsigned char *box;
             if (!e)
                 continue;
             /* An entity's +0x40/+0x44 are 16.16 and CAMERA-RELATIVE; the boxes are compared against her room
@@ -429,22 +438,55 @@ static void plats_snapshot(void)
              * first measured) and wrong in every room the lead actually played: m5 section 19. */
             ex = (*(volatile s32 *)(e + 0x40) >> 16) + CAM_X;
             ey = (*(volatile s32 *)(e + 0x44) >> 16) + CAM_Y;
-            box = (volatile const signed char *)(PLAT_HITBOX + 8u * F8(e + 0x73) + 4u);
+            /* The four bytes at +4 of the hitbox entry are an x offset and a y offset (both signed) and then a
+             * WIDTH and a HEIGHT, not a right and a bottom: cvaos sub_08042030 hands its hero exactly these
+             * four and its own loop (0x08014BE6-0x08014C4C) reads +2 as a width added to the left edge. Read
+             * as offsets they made every box 16 px too wide -- 06-14's three breakable floors, 32 px wide at
+             * x 80, 112 and 136, came out as 64-112, 96-144 and 128-152 where they are 64-96, 96-128 and
+             * 128-144, so they overlapped and each held her a tile past its own right edge (m5 24). */
+            box = (volatile const unsigned char *)(PLAT_HITBOX + 8u * F8(e + 0x73) + 4u);
+            if (F8(e + 0x58) & 0x40) {                 /* as its own loop does: the box is mirrored */
+                right = ex - (int)(signed char)box[0];
+                left = right - (int)box[2];
+            } else {
+                left = ex + (int)(signed char)box[0];
+                right = left + (int)box[2];
+            }
+            top = ey + (int)(signed char)box[1];
+            /* Which one she stands on, by Aria's own window (0x08014C62-0x08014CDA): her x between the box's
+             * edges, her feet from the top line (one pixel above the box) to eight pixels below it, widened by
+             * the entry's own kind byte. Its hero writes that entity to 0x02013190, and a breakable floor's
+             * state machine (sub_08059580 state 0, reached from Object32Update) advances only while that word
+             * is itself -- which is why a breakable floor did nothing at all under her (m5 24). */
+            kind = F8(PLAT_KIND + i);
+            rise = (kind & 2) ? (int)F16(e + 0x4E) + 1 : 0;
+            extra = (kind & 4) ? 8 : 0;
+            if (!on && hx >= left && hx <= right && hy >= top - 1 - rise && hy <= top + 7 + extra)
+                on = e;
+            if (k >= PLAT_MAX)
+                continue;
             for (j = 0; j < k; j++)                    /* the list repeats while nobody empties it */
-                if (PLATS[j * 4] == (s16)(ex + box[0]) && PLATS[j * 4 + 1] == (s16)(ey + box[1]))
+                if (PLATS[j * 4] == (s16)left && PLATS[j * 4 + 1] == (s16)top)
                     seen = 1;
             if (seen)
                 continue;
-            PLATS[k * 4] = (s16)(ex + box[0]);
-            PLATS[k * 4 + 1] = (s16)(ey + box[1]);
-            PLATS[k * 4 + 2] = (s16)(ex + box[2]);
-            PLATS[k * 4 + 3] = (s16)(ey + box[3]);
+            PLATS[k * 4] = (s16)left;
+            PLATS[k * 4 + 1] = (s16)top;
+            PLATS[k * 4 + 2] = (s16)right;
+            PLATS[k * 4 + 3] = (s16)(top + (int)box[3]);
             k++;
         }
         PLATS_N = (u8)k;
         if (k)
             PLATS_FRAMES++;
 #endif
+#ifdef SM_MUT_NO_STANDING
+        on = 0;                                        /* check breakage: nothing is ever named (m5 24) */
+#endif
+        PLAT_ON = on;
+        if (on)
+            PLAT_ON_FRAMES++;
+        PLAT_STANDING = on;                            /* hers while she plays, as its hero writes it */
         PLAT_COUNT = 0;                                /* emptying it is the hero's own job, and he is not here */
     }
 }

@@ -1202,6 +1202,9 @@ What follows is what was measured, so the next session starts from it.
 
 ### 23.1 The breakable floor does nothing at all under her
 
+**Resolved in section 24** (2026-11-14, later the same day): the trigger is the word at `0x02013190`, which is
+the standable object the hero stands on. The guess below that `sub_080421AC` decides the break is wrong.
+
 06-14, next to the Clock Tower's lower save, holds three `0x32` objects at room y 416 (section 15's note). Each
 hero was stood on one and the object's own 0x84 bytes watched for 90 frames. **VERIFIED** (2026-11-14):
 
@@ -1263,3 +1266,109 @@ falls past.
 **Two constants are fitted, not derived**, and they are honest about it: the band is 8 px below the line, and
 the line is 10 px below the rim because her feet come to rest at (band start - band width) -- measured by
 varying the band and watching where she settled. The 10 is what puts her feet where Aria's own hero's are.
+
+## 24. The breakable floors break under her, and every standable box was 16 px too wide (2026-11-14)
+
+The lead, after the build of section 23: *"Breakable floors are now solid, but they don't break like they should
+when Soma stands on them"*. Repaired, with a second defect found on the way.
+
+### 24.1 The one word a breakable floor waits for
+
+Read from the ROM, vanilla addresses (**VERIFIED** 2026-11-14, `tools/spikes/samus-life/dis.sh aria`):
+
+- `Object32Update` (`0x080597DC`) does three things: while its `+0x0A` is 0 it runs its own state machine
+  `sub_08059580`; it registers itself standable (`sub_08021278(obj, 1)`) while the hero's own `+0x40`/`+0x44` are
+  within `0x001FFFFF` (32 px) of its own; and it ends in `sub_080421AC`.
+- `sub_08059580` switches on `+0x0B` through a table of five at `0x080595BC`
+  (`0x080595D0`, `0x080595F4`, `0x08059618`, `0x08059648`, `0x08059674`). **State 0 does nothing at all unless
+  the word at `0x02013190` is this object**; when it is, the state advances, `+0x0D` is zeroed and sound `0x152`
+  plays. States 1 to 4 then count frames in `+0x0D`, step `+0x65` and crumble it away.
+- `0x02013190` is "the standable object the hero is standing on". Aria's own hero writes it inside its standable
+  loop (`0x08014CD6`: `*(0x02013190) = entity`), for the one entry whose box its hero is on, and sets bit 3 of
+  that entry's kind byte (`0x020131AC + i`) if bit 0 is already set.
+
+So section 23.1's reading was right that `sub_080421AC` is in the update, but wrong about where the break is
+decided: it is this one word, and nothing of ours ever wrote it.
+
+**Measured before any code was written** (`tools/spikes/samus-castle/floor32.py`, room 06-14, the middle one of
+its three floors, slot 0x24 at room x 112, y 416, 90 frames each; **VERIFIED** 2026-11-14):
+
+| | states its `+0x0B` reaches | its slot after |
+|---|---|---|
+| Aria's own hero standing on it | 0, 1, 2, 3 then 0 | empty: it broke away |
+| her standing on it | 0 only -- **not one byte of the object changes** | still filled |
+| her, with `0x02013190` poked to the object by the probe each frame | 0, 1, 2, 4 then 0 | empty: it broke away |
+
+The third row is the proof that this word is the whole trigger: nothing else about her was changed.
+
+One thing that reading shows: the word is **set and cleared inside a frame**. Under Aria's own hero it reads 0
+at every frame boundary while he stands on a breakable floor, because its hero writes it in its own update and
+something clears it again before the frame ends. The object reads it in between.
+
+### 24.2 The hitbox entry is an offset and a size, not two corners
+
+The second find, from the same reading. `sub_08042030(out0, out1, ent)` copies the eight bytes of
+`0x03001A58 + 8 * ent[0x73]` into two four-byte halves and hands its caller both; the hero's loop uses the
+second half, which the unit also reads. But the loop reads them as **x offset (signed), y offset (signed),
+width (unsigned), height (unsigned)**:
+
+```
+  flipped (+0x58 bit 6):  right = x - (s8)box[0];  left  = right - (u8)box[2]
+  otherwise:              left  = x + (s8)box[0];  right = left  + (u8)box[2]
+  either way:             top   = y - 1 + (s8)box[1]
+```
+
+The unit read `box[2]` and `box[3]` as a right edge and a bottom edge, so **every standable box it made was as
+much too wide as the box's own left offset**. Measured in 06-14 (**VERIFIED** 2026-11-14): its three floors are
+32, 32 and 16 px wide at room x 80, 112 and 136, which Aria's arithmetic puts at 64-96, 96-128 and 128-144; the
+unit had them at 64-112, 96-144 and 128-152 -- overlapping, and each holding her a whole tile past its own right
+edge. The same was true of every platform and gear in the castle.
+
+### 24.3 What the unit does now
+
+`plats_snapshot` (src/samus/samus.c):
+
+- builds each box with Aria's own arithmetic above, the mirror included, so a box is the width its own hitbox
+  entry gives;
+- tests every registered entry, not only the first four it keeps a box for, against **Aria's own standing
+  window** (`0x08014C62`-`0x08014CDA`): her room x between the box's edges, her feet from the top line (one px
+  above the box) to eight px below it, widened by the entry's kind byte -- bit 1 adds the entity's own `+0x4E`
+  plus one above, bit 2 adds eight below;
+- writes the first entry that answers to `0x02013190` (and to its own record `0x0203F670`, with a frame count at
+  `0x0203F674`), and writes 0 there when none does.
+
+Her position is the one her last update left, which is what Aria's own loop tests too: its hero has already
+moved by the time the objects run.
+
+**Measured after** (`samus-floor-mars-demo`, 150 frames; **VERIFIED** 2026-11-14): the boxes are 96-128 and
+128-144, each the width its own floor's hitbox entry gives; the floor under her reaches states 0, 2, 3, 4 and its
+slot empties, where Aria's own hero takes it through 0, 1, 2, 3, 4 and empties it; the unit named that entity on
+37 of the 150 frames (it is named until the floor is gone, after which she comes down on the neighbour at x 80
+and that one is named).
+
+**Two differences from Aria, both deliberate and neither measured to matter:**
+
+- **The word is not cleared again inside the frame.** Aria sets it in its hero's update and clears it before the
+  frame ends; the unit sets it in her update and leaves it, so between frames it holds the entity rather than 0.
+  Nothing read it wrongly in 150 frames of standing on, breaking and falling off one.
+- **Bit 3 of the kind byte is still not set.** Aria's hero sets it for the entry its hero stands on when bit 0 is
+  already set. Section 23.1 measured that bit on its own to be inert for the break, nothing else measured needs
+  it, and the unit's snapshot drops and reorders entries, so the index to write it at is not the index Aria
+  registered at. If some other standable kind turns out to need it, the entry index has to be kept alongside the
+  box first.
+
+### 24.4 The check
+
+`samus-floor-mars-demo` (`tools/emu_checks/samus_floor.py`), two tracer sessions on the demo image, each under a
+minute, in 06-14 next to the Clock Tower's lower save:
+
+- the room holds its three breakable floors at room y 416, else the room proves nothing;
+- **N** (Aria's own hero) takes the middle one past state 0 and empties its slot -- the yardstick that this is a
+  floor that breaks when stood on;
+- **S** (her, walked in from New through the ride and the crossing) does the same;
+- **S** the unit named that entity, both to Aria and in its own record, while she stood there;
+- **S** every box the unit kept is exactly the width its own floor's hitbox entry gives, which is what the 16 px
+  too wide of 24.2 would fail.
+
+Breakage `SAMUS_FLOOR_MUTATE=nostanding` (`SM_MUT_NO_STANDING`): the unit names nothing, as before, and the floor
+never leaves state 0. **Measured**: the three S judgments fail and the N ones pass.

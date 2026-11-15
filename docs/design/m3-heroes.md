@@ -574,7 +574,9 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
-| 0x0203F600-0x0203F75F | life: state, kept tiles, the pause screen's six tiles (+0x26 the kit's cursor; +0x27 the defence her last hit was taken through; +0x28 spike hits, +0x2C the attack a spike hands Aria, +0x30 its timer, +0x31 and +0x32 the cells under her feet, +0x33 what a hazard is to cost, 2026-11-13; +0x34 the gear floor's 16.16 remainder, +0x38 this frame's push, +0x3C frames carried, 2026-11-14) | `life.c`, `samus.c` |
+| 0x0203F600-0x0203F63F | life: state, kept tiles (+0x26 the kit's cursor; +0x27 the defence her last hit was taken through; +0x28 spike hits, +0x2C the attack a spike hands Aria, +0x30 its timer, +0x31 and +0x32 the cells under her feet, +0x33 what a hazard is to cost, 2026-11-13; +0x34 the gear floor's 16.16 remainder, +0x38 this frame's push, +0x3C frames carried, 2026-11-14) | `life.c`, `samus.c` |
+| 0x0203F640-0x0203F677 | Aria's standable objects (2026-11-14, m5 sections 14, 19, 24): four boxes of four s16 (left, top, right, bottom in Aria room pixels), +0x20 how many, +0x24 frames one was answered, +0x28 scenes deleted and +0x2C holds lifted (m5 21), +0x30 the entity she stands on and +0x34 frames it named one (m5 24) | `samus.c` |
+| 0x0203F6A0-0x0203F75F | life: the pause screen's six tiles | `life.c` |
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
