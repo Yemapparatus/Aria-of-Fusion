@@ -44,11 +44,15 @@ u32 ksave_resume(u32 file);                       /* use the file's one-shot sus
 u32 ksave_new(u32 file, u32 hero);                /* reset the file to a new adventure with that hero; returns
                                                      the hero's start arrival */
 void ksave_erase(u32 file);                       /* reset the file to empty */
+u32 ksave_seq(void);                              /* m6: the directory's write counter (0 without one) */
 void ksave_copy_shared(u32 file, u32 to_live);    /* the shared block's committed <-> live copy (global for tests) */
 void ksave_sb_seal(u32 row, u32 seq);             /* seal a shared block: header and CRC, last (global for tests) */
 
 /* handover.s / front_core.s */
 void kernel_launch(u32 entry) __attribute__((noreturn, long_call));
 void kfront_wait_vblank(void);
+void kfront_wait_vblank_irq(void);                /* m6: VBlankIntrWait, once kfront_irq_on has run */
+void kfront_irq_on(u32 ie);                       /* m6: our IRQ handler, IE = ie, IME = 1, CPSR.I clear (ARM) */
+void kfront_irq_off(void);                        /* m6: IME = 0, IE = 0, CPSR.I set again (ARM) */
 
 #endif

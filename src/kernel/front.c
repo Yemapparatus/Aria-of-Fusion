@@ -76,6 +76,33 @@ struct front_art {
 };
 #define ART ((const struct front_art *)AOF_FRONT_ART)
 
+/* m6: the title's music (docs/design/m6-title-screen.md section 6). Each game's own sound driver, started and run
+ * by the screen while no engine is alive: its RAM (IWRAM below 0x03007E00) is free then. Which one is rolled. */
+extern void kf_fusion_audio_init(void);               /* mf InitializeAudio */
+extern void kf_fusion_play_music(u32 track, u32 prio); /* mf PlayMusic */
+extern void kf_fusion_update_audio(void);             /* mf UpdateAudio */
+extern void kf_aria_audio_init(void);                 /* cvaos InitializeAudio */
+extern void kf_aria_play_song(u32 song);              /* cvaos PlaySong */
+extern void kf_aria_audio_frame(void);                /* cvaos AudioVSync: m4aSoundMain, the players' volumes */
+extern void kf_aria_sound_vsync(void);                /* cvaos m4aSoundVSync */
+#define THEME_NONE 0u
+#define THEME_FUSION 1u
+#define THEME_ARIA 2u
+#define FUSION_TITLE_MUSIC 0x4Au          /* mf MUSIC_TITLE, as its title screen plays it (title_screen.c) */
+#define FUSION_TITLE_PRIORITY 16u
+#define ARIA_TITLE_SONG 27u               /* cvaos MUS_27, as its title screen plays it (GameModeTitleScreenUpdate) */
+#define FUSION_FRAME16 0x03000002u        /* mf gFrameCounter16Bit (IWRAM), left by Fusion before a soft reset */
+#define ARIA_FRAME 0x02000000u            /* cvaos gEwramData->frameCounter, left by Aria before one */
+#define IWRAM_FREE_END 0x03007E00u        /* the IWRAM below the stacks and the BIOS words */
+#define IE_VBLANK 0x0001u
+#define IE_DMA2 0x0400u
+#define REG_SOUNDCNT_L 0x04000080u
+#define REG_SOUNDCNT_H 0x04000082u
+#define REG_SOUNDCNT_X 0x04000084u
+#define REG_DMA1CNT_H 0x040000C6u
+#define REG_DMA2CNT_H 0x040000D2u
+#define REG_TM0CNT_H 0x04000102u
+
 #define KEY_A 0x0001u
 #define KEY_B 0x0002u
 #define KEY_START 0x0008u
@@ -124,12 +151,122 @@ struct kfront {
     struct ksave_view files[KERNEL_SAVE_FILES];   /* 0x20, 6 bytes each */
     u8 drawn;               /* 0x2C m6: the level the layers, the panels and the art's palette are set for, + 1 */
     u8 box_on;              /* 0x2D m6: PRESS START is shown (the art's own tiles in the box) */
+    u8 theme;               /* 0x2E m6: THEME_* rolled for this screen */
+    u8 playing;             /* 0x2F m6: its driver runs (0 again once the choice has stopped it) */
+    u32 roll;               /* 0x30 m6: the roll's value; its top bit chose the theme */
+    u32 seq;                /* 0x34 m6: the directory's write counter it started from */
 };
 _Static_assert(sizeof(struct kfront) <= 0x80, "state block");
 #define KF ((struct kfront *)KFRONT_RAM)
 #define MAPBUF ((u16 *)(KFRONT_RAM + 0x80u))   /* 32 x 20 entries, 0x500 bytes */
 #define FRONT_AREA_END (KFRONT_RAM + 0x80u + MAP_W * ROWS * 2u)
 
+
+/* m6: the roll. The GBA has no source of chance at power-on (an emulator starts every power-on alike), so it starts
+ * from what changes as the adventure is played: the directory's write counter, and the frame counters a game left in
+ * RAM before a soft reset (0 at power-on in mGBA; whatever the RAM holds on hardware). Mixed, then the top bit. */
+static u32 theme_roll(void)
+{
+    struct kfront *k = KF;
+    u32 x;
+    k->seq = ksave_seq();
+    x = k->seq * 0x9E3779B1u;
+    x ^= *(volatile u32 *)ARIA_FRAME;
+    x ^= (u32)*(volatile u16 *)FUSION_FRAME16 << 8;
+    x ^= x >> 15;
+    x *= 0x2C1B3C6Du;
+    x ^= x >> 12;
+    x *= 0x297A2D39u;
+    x ^= x >> 15;
+    k->roll = x;
+    return (x >> 31) ? THEME_ARIA : THEME_FUSION;
+}
+
+/* m6: start the rolled game's driver and its title music. IWRAM below the stacks is cleared first, as each game's
+ * own start-up clears it, so the driver starts from what it finds at power-on whatever ran before. Fusion's driver
+ * then needs the DMA 2 interrupt (its handler restarts the PCM DMA; front_core.s kfront_irq); Aria's m4a needs none
+ * (m4aSoundVSync restarts it, called below at every VBlank). */
+static void sound_start(void)
+{
+    struct kfront *k = KF;
+    volatile u32 *w;
+    k->theme = (u8)theme_roll();
+#ifdef AOF_KFRONT_TEST_THEME                    /* TEST ONLY: the theme forced (1 Fusion, 2 Aria) */
+    k->theme = AOF_KFRONT_TEST_THEME;
+#endif
+#ifdef AOF_KFRONT_TEST_NO_MUSIC                 /* TEST ONLY: the screen as it was before its music (m6) */
+    return;
+#endif
+    for (w = (volatile u32 *)0x03000000u; (u32)w < IWRAM_FREE_END; w++)
+        *w = 0;
+    if (k->theme == THEME_FUSION) {
+        kf_fusion_audio_init();
+        kf_fusion_play_music(FUSION_TITLE_MUSIC, FUSION_TITLE_PRIORITY);
+        kfront_irq_on(IE_VBLANK | IE_DMA2);
+    } else {
+        kf_aria_audio_init();
+        kf_aria_play_song(ARIA_TITLE_SONG);
+    }
+    k->playing = 1;
+}
+
+/* m6: the frame's sound work. At the VBlank, before anything else: Aria's DMA restart. After the VRAM work: the
+ * driver's frame (Fusion's tracks and mixer; Aria's mixer and volumes). */
+static void sound_vblank(void)
+{
+    if (KF->playing && KF->theme == THEME_ARIA)
+        kf_aria_sound_vsync();
+}
+
+static void sound_frame(void)
+{
+    if (!KF->playing)
+        return;
+    if (KF->theme == THEME_FUSION)
+        kf_fusion_update_audio();
+    else
+        kf_aria_audio_frame();
+}
+
+static void wait_vblank(void)
+{
+    if (KF->playing && KF->theme == THEME_FUSION)
+        kfront_wait_vblank_irq();
+    else
+        kfront_wait_vblank();
+}
+
+/* m6: silence, before the choice's save work (which may take frames, while nothing would restart the PCM DMA) and
+ * the hand-over (which stops it all again), in the hand-over's own order (handover.s step 3): the DMAs, then both
+ * FIFOs reset and the routing cleared while the master enable is still on, then the master. go_black calls it at
+ * the start of a VBlank: stopped at whatever cycle a kernel's code happened to reach it, Fusion's driver left the
+ * sound hardware so that the next game's own mixer ran one step differently (measured: soma-native's two images,
+ * whose kernels differ, ended with Fusion's mixer write position 54 and 55; stopped at the VBlank, 55 in both, and
+ * the same after a title of any length, 0 to 8 frames longer). Then the IWRAM the driver used is cleared again, so
+ * what a game finds there does not depend on how long the title ran: Fusion's own start-up keeps parts of
+ * gMusicInfo. */
+static void sound_stop(void)
+{
+    struct kfront *k = KF;
+    volatile u32 *w;
+    if (!k->playing)
+        return;
+#ifdef AOF_KFRONT_TEST_NO_SOUND_STOP            /* TEST ONLY: the driver left running into the save work */
+    return;
+#endif
+    if (k->theme == THEME_FUSION)
+        kfront_irq_off();
+    REG16(REG_DMA1CNT_H) = 0;
+    REG16(REG_DMA2CNT_H) = 0;
+    REG16(REG_SOUNDCNT_H) = 0x8800u;            /* reset FIFO A and FIFO B */
+    REG16(REG_SOUNDCNT_H) = 0;
+    REG16(REG_SOUNDCNT_L) = 0;
+    REG16(REG_SOUNDCNT_X) = 0;                  /* master off */
+    REG16(REG_TM0CNT_H) = 0;
+    for (w = (volatile u32 *)0x03000000u; (u32)w < IWRAM_FREE_END; w++)
+        *w = 0;
+    k->playing = 0;
+}
 
 static void put(u32 x, u32 y, const char *s, u32 pal)
 {
@@ -443,6 +580,9 @@ static void launch(u32 entry)
 static void go_black(void)
 {
     REG16(REG_DISPCNT) = 0;
+    if (KF->playing)                    /* m6: the music stops at a fixed point of the frame, the start of a VBlank, */
+        wait_vblank();                  /* whatever this kernel's code took to get here (sound_stop says why) */
+    sound_stop();
 }
 
 static void choose_file(void)
@@ -588,16 +728,21 @@ void kfront_main(u32 request)
         k->level = LEVEL_TITLE;
 #endif
     render();
-    kfront_wait_vblank();
+    sound_start();
+    wait_vblank();
+    sound_vblank();
     show();
     apply_level();
+    sound_frame();
     k->shown = 1;
     k->magic = KFRONT_MAGIC;
     for (;;) {
         u32 p;
-        kfront_wait_vblank();
+        wait_vblank();
+        sound_vblank();
         show();
         apply_level();
+        sound_frame();
         k->frames++;
         p = poll();
         step(p);

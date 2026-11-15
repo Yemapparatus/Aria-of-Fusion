@@ -103,7 +103,7 @@ Cut short to save usage; each builder finished one item.
 
 | Document | What it holds |
 |---|---|
-| `m6-title-screen.md` | The lead's picture as the screen's title, PRESS START blinking, and the files drawn over it dimmed in framed panels: the conversion to 240 x 160 and 189 colours (`tools/title_art.py`, `art/`), region `front_art`, the three layers, what `frontend-screen` judges pixel for pixel, and what is not done (sound, a fade). |
+| `m6-title-screen.md` | The lead's picture as the screen's title, PRESS START blinking, and the files drawn over it dimmed in framed panels: the conversion to 240 x 160 and 189 colours (`tools/title_art.py`, `art/`), region `front_art`, the three layers, what `frontend-screen` judges pixel for pixel; then its music (6): a 50% roll between Fusion's and Aria's title themes, each played by its own game's driver from the kernel, frame for frame as the game's own title plays it (`frontend-music`). |
 
 ## Hero ports (`design/port-*.md`, same push)
 

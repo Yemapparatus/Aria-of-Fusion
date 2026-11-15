@@ -739,6 +739,16 @@ void kernel_save_commit_abort(unsigned engine)
     dir_put(&d, st);
 }
 
+/* m6: the directory's write counter (0 for a chip with no valid directory), which the screen's music roll starts
+ * from: it moves on every time the adventure writes the directory (New, a save, a crossing's live flag, a death's
+ * restore, Continue), so the roll moves with it. Read only. */
+u32 ksave_seq(void)
+{
+    struct dir d;
+    dir_get(&d);
+    return d.seq;
+}
+
 u32 ksave_view(u32 file, struct ksave_view *v)
 {
     struct dir d;

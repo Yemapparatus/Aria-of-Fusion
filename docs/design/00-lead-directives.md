@@ -949,3 +949,17 @@ What this fixes:
   restyled over the dimmed picture with the same choices and words. The games' own pause menus are not part of it.
 - **Reading:** the picture is the lead's own work, committed as part of the project under its licence
   (`THIRD-PARTY.md`).
+
+## 2026-11-15, later: the title plays one of the two title themes, at even odds
+
+> Let's add sound, are you able to roll a 50% chance for each game's main menu theme to play?
+
+What this fixes:
+
+- **The title was silent.** It now plays Fusion's or Aria's theme, each game's own driver playing its own song
+  (`m6-title-screen.md` 6).
+- **Reading:** "main menu theme" is the music of each game's title screen: Fusion's `MUSIC_TITLE` and Aria's song 27.
+  Aria's file select has a song of its own (14), which this reading does not use.
+- **Reading:** the roll cannot be chance at power-on (the machine starts the same way every time), so it comes from
+  what play changes: the save directory's write counter, and after a soft reset the game's frame counters. Over many
+  sessions it is even; a blank cartridge always starts with Fusion's.

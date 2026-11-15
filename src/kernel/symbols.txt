@@ -22,3 +22,16 @@ aria_verify_sram_core    0x03002141  data   aria   # literal at 0x080D82BC
 # 0x08001080). Translated by the build; the magic is read from the ROM at run time, never copied into a source file.
 aria_sram_magic          0x084F0B18  data   aria
 aria_ewram_data_ptr      0x084F0B14  data   aria
+#
+# m6, the title's music (src/kernel/front.c; docs/design/m6-title-screen.md section 6): each game's own sound driver,
+# run by the kernel's screen while no engine is alive. Fusion (mf src/audio_wrappers.c, src/music_wrappers.c,
+# asm/audio_internal.s; the addresses are those files' own @brief / label comments):
+kf_fusion_audio_init     0x08002298  thumb  fusion   # InitializeAudio
+kf_fusion_play_music     0x08003538  thumb  fusion   # PlayMusic(track, priority)
+kf_fusion_update_audio   0x080047A8  thumb  fusion   # UpdateAudio: the tracks, then the mixer (UpdateMusic)
+kf_fusion_dma2_intr      0x080030B8  thumb  fusion   # Dma2IntrCode: the DMA 2 interrupt's work
+# Aria (cvaos src/code_080D73B8.c @brief comments; asm/m4a0.s label comment):
+kf_aria_audio_init       0x080D7880  thumb  aria     # InitializeAudio: m4aSoundInit, the players silenced
+kf_aria_play_song        0x080D7910  thumb  aria     # PlaySong
+kf_aria_audio_frame      0x080D7900  thumb  aria     # AudioVSync: m4aSoundMain and the players' volumes
+kf_aria_sound_vsync      0x080D8CA8  thumb  aria     # m4aSoundVSync: the PCM DMA's restart at its buffer's end
