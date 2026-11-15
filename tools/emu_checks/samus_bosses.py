@@ -91,14 +91,24 @@ def visit(t, delta, room, x, y, samus=False):
     entered = t.until(600, C.A_ROOM, 32, "==", hdr)[0]
     aria_wait_control(t, 900)
     t.run(FRAMES)
-    ents, hp = [], 0
+    ents, hp, parts, own = [], 0, {}, None
     for e in range(0x1B, 0x49):
         fn = t.read(P0 + e * SLOT, 32)
         if not fn:
             continue
         ents.append("0x%08X" % ((fn & ~1) - delta))
-        hp = max(hp, t.read(P0 + e * SLOT + 0x34, 16))
+        h, idn = t.read(P0 + e * SLOT + 0x34, 16), t.read(P0 + e * SLOT + 0x36, 8)
+        hp = max(hp, h)
+        if h:
+            parts.setdefault(idn, []).append(h)
+        if (fn & ~1) - delta == DEATH_UPD:
+            own = {"slot": "0x%02X" % e, "dna id": idn, "its own HP": h}
+    # Aria splits a boss's HP across the entities that share its DNA id: Death's body carries 2444 and his
+    # scythe 2000, which is the 4444 the DNA table gives id 107 (m5 28.3). "biggest HP" is the body alone, so
+    # the total is reported beside it.
     return {"entered": entered, "updates": sorted(ents), "biggest HP": hp,
+            "Death's own entity": own,
+            "HP by DNA id": {str(k): {"parts": v, "total": sum(v)} for k, v in sorted(parts.items())},
             "death": "0x%08X" % DEATH_UPD in ents, "slots": slot_use(t),
             "her graphics": her_window(t, samus)}
 
@@ -170,6 +180,9 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
     want((n.get("room 157") or {}).get("biggest HP") == (s.get("room 157") or {}).get("biggest HP"),
          "S: the biggest HP in the Clock Tower is %r for her and %r for Aria's own hero",
          (s.get("room 157") or {}).get("biggest HP"), (n.get("room 157") or {}).get("biggest HP"))
+    want((n.get("room 157") or {}).get("HP by DNA id") == (s.get("room 157") or {}).get("HP by DNA id"),
+         "S: the Clock Tower's bosses do not carry the same HP for her as for Aria's own hero: hers %r, his %r",
+         (s.get("room 157") or {}).get("HP by DNA id"), (n.get("room 157") or {}).get("HP by DNA id"))
     missing = [u for u in ((n.get("room 157") or {}).get("updates") or [])
                if u not in ((s.get("room 157") or {}).get("updates") or [])]
     want(not missing, "S, the Clock Tower: Aria made %r for its own hero and not for her", missing)

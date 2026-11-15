@@ -1607,3 +1607,14 @@ there were slots to spare.
 table is full. Nothing measured needs them, and Death is created and keeps his HP, but a second phase that asks
 the allocator for more would have nothing to take. If the lead's next fight still ends at the first scythe, that
 is the first thing to measure.
+
+**Death is two entities, and they split one HP pool.** The lead, 2026-11-14, asked why the check reported 2444
+"when it should be 4444". Both numbers are real and the check's was the partial one. **VERIFIED** (2026-11-14):
+`InitializeEnemyFromDNA` (vanilla `0x0806B04C`) reads a 36-byte row at `[0x0806B0A4] + 36 * ent[0x36]` and puts
+its `+12` into the entity's `+0x34`; the table is at `0x080E9644` and **id 107's HP is 4444**. In room 157 two
+entities carry id 107: slot 0x1E, whose update is Death's own `0x080BF5FC`, with **2444**, and slot 0x21, update
+`0x080BD358`, with **2000**. 2444 + 2000 = 4444. The second is almost certainly the scythe.
+
+That is a lead on the second phase, and it is the same for both heroes at the moment the room loads, so whatever
+goes wrong goes wrong during the fight. The check now reports Death's own entity and the total per DNA id beside
+"biggest HP", and judges that the totals match between the heroes.
