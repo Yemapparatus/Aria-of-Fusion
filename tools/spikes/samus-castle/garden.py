@@ -99,7 +99,10 @@ def arrive(s, samus, x=120, y=120):
     s.t.write(ARIA_HP, 16, 900)
     s.t.write(0x0200042C, 32, s.t.read(0x0200042C, 32) | 1)   # cvaos: the player is held invulnerable (+0x1E = 2)
     if samus:
-        L.give_kit(s.t)
+        if os.environ.get("GARDEN_NO_KIT"):
+            print("  (no kit: suits 0x%02X)" % s.t.read(L.EQ + 0x0C, 8))
+        else:
+            L.give_kit(s.t)
         s.t.write(L.SD + 5, 8, 0xFF)                   # invincibility: these rooms have their own enemies
     s.t.run(20)
 
@@ -309,6 +312,148 @@ def inside_it(room, depths=(0, 2, 4, 6, 8, 10), frames=60, hero="samus", defines
     return res
 
 
+def hop(room, hops=6, hero="samus", defines=None, frames=50, taps=(1, 2, 3, 6, 10, 16)):
+    """The lead, 2026-11-15: "a short hop on the platform while the platform is travelling up". She is set on a
+    moving platform, left to ride until it is on its way up, and then taps A: where does she come down?"""
+    samus = hero == "samus"
+    global ROOM
+    ROOM = room
+    base = os.environ.get("GARDEN_BASE")
+    img, _ = L.build("garden-hop-" + hero + ("-" + base if base else "") + ("-mut" if defines else ""),
+                     hero, base=base, defines=defines)
+    s = L.Sess(img, OUT, "hop-%02d-%02d" % room, timeout=90)
+    res = {"defines": defines, "hops": []}
+    try:
+        arrive(s, samus)
+        b = unit_boxes(s.t) if samus else [x["box"] for x in live_boxes(s.t)]
+        if not b:
+            raise SystemExit("no box in %02d-%02d" % room)
+        mid = (b[0][0] + b[0][2]) // 2
+        put(s.t, mid, b[0][1] - 2, samus)
+        s.t.run(20)
+        for tap in taps[:hops]:
+            # wait until it is travelling up (its top falling), and she is on it
+            for _ in range(200):
+                s.t.run(1)
+                bb = unit_boxes(s.t) if samus else [x["box"] for x in live_boxes(s.t)]
+                if not bb:
+                    continue
+                t0 = bb[0][1]
+                s.t.run(1)
+                bb = unit_boxes(s.t) if samus else [x["box"] for x in live_boxes(s.t)]
+                if bb and bb[0][1] < t0:               # its top is rising
+                    break
+            rows = []
+            s.t.keys("A")
+            s.t.run(tap)
+            s.t.keys("none")
+            for _ in range(frames):
+                s.t.run(1)
+                bb = unit_boxes(s.t) if samus else [x["box"] for x in live_boxes(s.t)]
+                live = bb[0] if bb else None
+                if samus:
+                    x, y = s.t.read(L.SD + 0x16, 16) / 4.0 - 64, s.t.read(L.SD + 0x18, 16) / 4.0
+                    g, pose = s.t.read(L.SD + 0x20, 8), s.t.read(L.SD + 1, 8)
+                else:
+                    x, y = L.hero_xy(s.t)
+                    g = 0 if s.t.read(PLAT_STANDING, 32) else 2
+                    pose = s.t.read(L.P0 + 0x58, 8)
+                rows.append((round(x, 2), round(y, 2), live and live[1], g, pose))
+            last = rows[-1]
+            on = last[2] is not None and abs(last[1] + 0.25 - last[2]) <= 4 and last[3] == 0
+            res["hops"].append({"tap": tap, "back on it": on, "ended": last, "frames": rows})
+            print("  A for %2d frames: back on it %-5s  ended x %.2f y %.2f (its top %s) pose %02X gnd %d"
+                  % (tap, on, last[0], last[1], last[2], last[4], last[3]))
+            if not on:                                 # put her back for the next hop
+                bb = unit_boxes(s.t) if samus else [x["box"] for x in live_boxes(s.t)]
+                if bb:
+                    put(s.t, (bb[0][0] + bb[0][2]) // 2, bb[0][1] - 2, samus)
+                    s.t.run(10)
+    finally:
+        s.close()
+    return res
+
+
+def feet(room, hero="samus", drops=(6, 14, 24), frames=50):
+    """Where each hero's feet come to rest on a standable object, against the box the unit reads: the lead,
+    2026-11-15, "You can see Samus's feet are too low on the bell compared to Soma's"."""
+    samus = hero == "samus"
+    global ROOM
+    ROOM = room
+    img, _ = L.build("garden-feet-" + hero, hero)
+    s = L.Sess(img, OUT, "feet-%02d-%02d-%s" % (room[0], room[1], hero), timeout=90)
+    res = {"hero": hero, "drops": []}
+    try:
+        arrive(s, samus)
+        for h in drops:
+            b = unit_boxes(s.t) if samus else [x["box"] for x in live_boxes(s.t)]
+            if not b:
+                continue
+            left, top, right = b[0][0], b[0][1], b[0][2]
+            put(s.t, (left + right) // 2, top - h, samus)
+            for _ in range(frames):
+                s.t.run(1)
+            bb = unit_boxes(s.t) if samus else [x["box"] for x in live_boxes(s.t)]
+            live = bb[0] if bb else None
+            if samus:
+                x, y = s.t.read(L.SD + 0x16, 16) / 4.0 - 64, s.t.read(L.SD + 0x18, 16) / 4.0
+                g = s.t.read(L.SD + 0x20, 8)
+            else:
+                x, y = L.hero_xy(s.t)
+                g = 0 if s.t.read(PLAT_STANDING, 32) else 2
+            res["drops"].append({"from": h, "box": [left, top, right], "its top now": live and live[1],
+                                 "oam": hero_oam(s.t, samus),
+                                 "cam": [s.t.read(L.CAM_X, 16), s.t.read(L.CAM_Y, 16)],
+                                 "shot": s.shot("feet-%02d-%02d-%s-%d" % (room[0], room[1], hero, h)),
+                                 "feet": y, "below its top": round(y + 0.25 - (live[1] if live else top), 2),
+                                 "x": x, "ground": g})
+            o = res["drops"][-1]["oam"]
+            print("  %-5s dropped %2d px: feet %.2f, its top %s, below its top %+.2f, on the ground %s; "
+                  "its %d OAM entries are drawn %s..%s (bottom %s px below its feet)"
+                  % (hero, h, y, live and live[1], res["drops"][-1]["below its top"], g == 0,
+                     o["entries"], o["drawn top"], o["drawn bottom"],
+                     None if o["drawn bottom"] is None else round(o["drawn bottom"] - y, 2)))
+        s.shot("feet-%02d-%02d-%s" % (room[0], room[1], hero))
+    finally:
+        s.close()
+    return res
+
+
+OAM_W = ((8, 16, 32, 64), (16, 32, 32, 64), (8, 8, 16, 32))
+OAM_H = ((8, 16, 32, 64), (8, 8, 16, 32), (16, 32, 32, 64))
+
+
+def hero_oam(t, samus):
+    """The drawn bounds of the hero's own OAM entries, in Aria room pixels. Hers are the unit's own entries
+    (CTL+0xB5 is where they were placed, CTL+0x14 how many); Soma's are the entries on his tile slot (tile
+    >= 0x380 with bit 4 set, not hidden), which is how samus.c's own draw finds them."""
+    cam = (t.read(L.CAM_X, 16), t.read(L.CAM_Y, 16))
+    lo, hi, n = None, None, 0
+    first = t.read(L.CTL + 0xB5, 8) if samus else 0
+    count = t.read(L.CTL + 0x14, 8) if samus else 128
+    for i in range(128):
+        if samus and not (first <= i < first + count):
+            continue
+        a0 = t.read(0x07000000 + i * 8, 16)
+        a1 = t.read(0x07000000 + i * 8 + 2, 16)
+        a2 = t.read(0x07000000 + i * 8 + 4, 16)
+        if (a0 & 0x300) == 0x200:                      # hidden
+            continue
+        if not samus:
+            tile = a2 & 0x3FF
+            if not (tile >= 0x380 and (tile & 0x10)) or (a2 >> 12) != 0:
+                continue
+        y = a0 & 0xFF
+        h = OAM_H[(a0 >> 14) & 3][(a1 >> 14) & 3]
+        if y > 160:
+            y -= 256
+        top, bot = y + cam[1], y + h + cam[1]
+        lo = top if lo is None else min(lo, top)
+        hi = bot if hi is None else max(hi, bot)
+        n += 1
+    return {"entries": n, "drawn top": lo, "drawn bottom": hi, "cam": list(cam), "first": first}
+
+
 def motion(rooms, hero="samus", frames=100):
     """How each room's standable boxes move: a box that slides sideways is one Aria carries its own hero on."""
     samus = hero == "samus"
@@ -382,6 +527,14 @@ def main():
         who = sys.argv[4] if len(sys.argv) > 4 and "=" not in sys.argv[4] else "samus"
         res = inside_it(rm, defines=defs or None, hero=who)
         with open(os.path.join(OUT, "inside-%02d-%02d-%s%s.json" % (rm[0], rm[1], who, "-mut" if defs else "")), "w") as f:
+            json.dump(res, f, indent=1, default=str)
+        return
+    if mode in ("hop", "feet"):
+        rm = (int(sys.argv[2]), int(sys.argv[3]))
+        who = sys.argv[4] if len(sys.argv) > 4 and "=" not in sys.argv[4] else "samus"
+        res = hop(rm, hero=who, defines=defs or None) if mode == "hop" else feet(rm, hero=who)
+        with open(os.path.join(OUT, "%s-%02d-%02d-%s%s.json" % (mode, rm[0], rm[1], who,
+                                                                "-mut" if defs else "")), "w") as f:
             json.dump(res, f, indent=1, default=str)
         return
     if mode == "motion":

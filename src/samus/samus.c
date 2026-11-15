@@ -536,9 +536,52 @@ static int plat_top(int x, int y)
     return -1;
 }
 
+#define gPreviousYPosition 0x03001344u   /* mf linker.ld */
+
 static u32 on_plat(int x, int y)
 {
     return plat_top(x, y) >= 0;
+}
+
+/* m5 34 (the lead, 2026-11-15: "The most consistent way to reproduce the platform issue is to do a short hop on
+ * the platform while the platform is travelling up"): Aria holds a hero whose feet are inside a standable
+ * object's own window -- from one pixel above its top to seven below it (plats_snapshot above, from cvaos
+ * 0x08014C62) -- however they got there. Fusion lands on a one-way surface only by **crossing** its top: mf
+ * SamusCheckLandingCollision takes the landing when gPreviousYPosition is above the row it answers, and when it
+ * is not, a one-way block (var_0 == 0x10) skips the branch that would push her out, so nothing happens at all.
+ * A platform that rises into her gives no such crossing. Measured in 05-01 (tools/spikes/samus-castle/garden.py
+ * hop): a one-frame tap of A on a platform on its way up left her feet on the very row its top reached the next
+ * frame, and from there she sank through all twelve pixels of it and fell to the room's floor; four of six taps
+ * ended that way.
+ * So when her feet are inside that window and she is not rising, the unit says where she came from: her
+ * previous y goes one pixel above the object's top, which is the crossing Aria sees, and Fusion's own landing
+ * does the rest (its pose, its y, her speed). Her previous y is already the unit's to set -- stair_snap moves it
+ * with her for the same reason. SM_MUT_NO_PLAT_CATCH is the samus-plats check's breakage. */
+#define PLAT_WINDOW    7                 /* px below its top: Aria's own, before the kind byte's own widenings */
+#define PLAT_CAUGHT    (*(volatile u32 *)0x0203F678u)   /* ours: crossings the unit supplied */
+
+static void plat_catch(void)
+{
+#ifndef SM_MUT_NO_PLAT_CATCH
+    int cx, f;
+    u32 i;
+    if (F8(gSamusData + 0x20) == 0)                    /* on the ground: stair_snap carries her */
+        return;
+    if ((s16)F16(gSamusData + 0x1C) > 0)               /* rising: she passes up through it, as Aria's hero does */
+        return;
+    cx = (int)(F16(gSamusData + 0x16) >> 2) - X_OFF;
+    f = (int)(F16(gSamusData + 0x18) >> 2);
+    for (i = 0; i < PLATS_N; i++) {
+        int left = PLATS[i * 4], top = PLATS[i * 4 + 1], right = PLATS[i * 4 + 2];
+        if (cx < left || cx > right || f < top || f > top + PLAT_WINDOW)
+            continue;
+        if (F16(gPreviousYPosition) >= (u16)(top * 4)) {
+            F16(gPreviousYPosition) = (u16)((top - 1) * 4);
+            PLAT_CAUGHT++;
+        }
+        return;
+    }
+#endif
 }
 
 /* m5 section 22: the whole box is floor, not a lip at its top. A lip was tried (2026-11-14) on the reasoning
@@ -724,9 +767,72 @@ u32 sm_clip_for_samus(u16 ySub, u16 xSub)
     return clip_at(xSub >> 2, ySub >> 2);
 }
 
+/* m5 35 (the lead, 2026-11-15: "Yatsustsuna check in Corridor didn't allow a Samus ledge grab", and, when told
+ * what the engines do, "Let her grab them"). Fusion grabs a ledge from mf SamusCheckCollisions, and every one of
+ * its three side questions is asked of CLIPDATA_TYPE_SOLID_FLAG, which a one-way block never carries (mf
+ * src/clipdata.c: PASS_THROUGH_BOTTOM returns its type and no flag) -- so Fusion cannot grab its own one-way
+ * platforms, and she could not grab any of Aria's solid-topped cells, which is what the castle's thin walkways
+ * and perches are made of. Measured (tools/spikes/samus-castle/ledge.py, room 00-05): 11 of 12 drops past the
+ * full-block ledge at x 96 grabbed it, 0 of 9 past the solid-topped platform at x 448.
+ *
+ * The lead's decision is that she grabs those as well. Fusion's own four questions are asked again here, after
+ * its collision, with Aria's one-way surfaces counted as solid, and the pose Fusion would have set is set:
+ *
+ *   the clip 8 px below her feet at her own x is exactly AIR; nothing solid 40 px above her feet at her own x;
+ *   something solid 28 px above her feet at her x +- 8 px (SAMUS_LEDGE_GRAB_X_RANGE less one sub-pixel);
+ *   nothing solid 32 px above her feet there; she is holding the direction she faces and not rising.
+ *
+ * Everything after the grab is Fusion's own code and needs no flag: its hanging handler (SamusHangingOnLedge)
+ * pulls her up when nothing solid is above or beside her, which a one-way ledge answers already. SamusSetPose's
+ * own case for the pose puts her y on Fusion's sixteen pixel grid, so on a ledge whose top is not on one she
+ * hangs up to half a block off; that is Fusion's own arithmetic and is left alone.
+ * 0x0203F67C u32 counts the grabs this added. SM_MUT_NO_ONEWAY_LEDGE is the samus-ledge check's breakage. */
+extern void sm_SamusSetPose(u32 pose);
+extern void sm_snd_request(u32 id);
+#define SPOSE_HANGING_ON_LEDGE 24
+#define LEDGE_GRABS    (*(volatile u32 *)0x0203F67Cu)
+
+static int grab_solid(int xSub, int ySub)
+{
+    int x = xSub >> 2, y = ySub >> 2;
+    u32 c = clip_at(x, y);
+    if (c & FCLIP_SOLID_FLAG)
+        return 1;
+    if ((c & 0xFF) != FCLIP_PASS_THROUGH_BOTTOM)
+        return 0;
+    /* A one-way answer is terrain, a standable object, the registered shape or the water's line. Only the
+     * terrain cell is a ledge: hanging from a moving platform or from the surface of a pool is not what the
+     * lead asked for, and the water's line would catch her every time she fell into one holding a direction. */
+    return (cell(x, y) & ARIA_TOP) != 0;
+}
+
+static void ledge_catch(void)
+{
+#ifndef SM_MUT_NO_ONEWAY_LEDGE
+    u32 pose = F8(gSamusData + 1), dir = F16(gSamusData + 0x12);
+    int x = (int)F16(gSamusData + 0x16), y = (int)F16(gSamusData + 0x18), xo;
+    if (!(pose == 0x04 || pose == 0x05 || pose == 0x0B || pose == 0x15 || pose == 0x16 || pose == 0x1D
+          || pose == 0x1E))                            /* mf: the poses its own grab is open to */
+        return;
+    if (!(F16(gButtonInput) & dir) || (s16)F16(gSamusData + 0x1C) > 0)
+        return;
+    xo = (dir & 0x10) ? 31 : -31;                      /* SAMUS_LEDGE_GRAB_X_RANGE - ONE_SUB_PIXEL */
+    if (clip_at(x >> 2, (y + 0x20) >> 2) != FCLIP_AIR) /* its own first test: air 8 px below her feet */
+        return;
+    if (grab_solid(x, y - 0xA0))                       /* 40 px above her, at her own x */
+        return;
+    if (!grab_solid(x + xo, y - 0x70))                 /* 28 px above her, at the side */
+        return;
+    if (grab_solid(x + xo, y - 0x80))                  /* 32 px above her, at the side */
+        return;
+    LEDGE_GRABS++;
+    sm_SamusSetPose(SPOSE_HANGING_ON_LEDGE);           /* its own case puts her y on the ledge */
+    sm_snd_request(0x82);                              /* mf SOUND_82, as its own grab plays */
+#endif
+}
+
 #define SNAP_UP        8                 /* px: a 1:1 slope rises 7.5 px over her half-width */
 #define SNAP_DOWN      8                 /* px: running down a 1:1 slope at 5 px a frame, with room */
-#define gPreviousYPosition 0x03001344u   /* mf linker.ld */
 
 /* The first floor-solid row below row y, within n px; -1 if none. */
 static int floor_below(int x, int y, int n)
@@ -851,7 +957,18 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
              * without this she walked into a 13 px step in bound-00-07 and stood inside it). */
             int d = 1, found = 0;
             while (d <= 16) {
-                if (!(cell(x, y + d) & ARIA_TOP) && !WAT_DEPTH) {
+                /* m5 34: the skip is an optimisation for terrain -- a cell with no top holds no floor -- and a
+                 * standable object hangs in cells that have none, so it was skipped and never found here. That
+                 * is what Fusion's landing asks for when it re-probes at her previous y (an air point above the
+                 * surface it is landing her on), so a real fall onto a Garden platform answered the top of
+                 * Fusion's own 16 px block instead of the platform's top: measured, she landed 15 px below it,
+                 * which is below the box, and fell away the next frame. It showed only with the Gravity Suit,
+                 * because without it the water's line keeps WAT_DEPTH non-zero and the skip is off. */
+#ifdef SM_MUT_PLAT_SKIP
+                if (!(cell(x, y + d) & ARIA_TOP) && !WAT_DEPTH) {       /* the breakage: the box is skipped */
+#else
+                if (!(cell(x, y + d) & ARIA_TOP) && !WAT_DEPTH && !on_plat(x, y + d)) {
+#endif
                     d += 8 - ((y + d) & 7);            /* a cell with no top: skip to the next cell */
                     continue;
                 }
@@ -1870,8 +1987,10 @@ void sm_update(u8 *e)
         if (GEAR_PUSH)
             F16(gSamusData + 0x16) = (u16)(F16(gSamusData + 0x16) + GEAR_PUSH);
         stair_snap(1);                                 /* m5: her feet on Aria's floor (above) */
+        plat_catch();                                  /* m5 34: a platform that rose into her is a crossing */
         sm_SamusUpdateCollisionData();
         stair_snap(0);
+        ledge_catch();                                 /* m5 35: Aria's one-way ledges are grabbable too */
         float_after();
     }
     seg(2);

@@ -18,6 +18,9 @@ Judged, against what Aria does for its own hero in the same image:
 A third session (B) judges what the bridge does with a box, on a second image whose snapshot leaves the list
 alone (SM_MUT_PLATS_FIXED): the check writes a box of its own into the list in 00-00 and drops her over it, and
 she must come to rest above the room's own floor (y 697.75) rather than through it.
+Sessions N and S each end by **falling** onto one of the Chapel's bells (01-03) from 24 px up, and her feet must
+come to rest where Aria's own hero's do, within a pixel: the lead, 2026-11-15, "You can see Samus's feet are too
+low on the bell compared to Soma's when she's standing on it".
 A fifth session (D) sets her down over one of 05-01's platforms from four heights, judges that she is still
 riding it 40 frames later, and then rides one for 240 frames -- a whole up and down -- counting the frames she
 was off the ground with its box still under her. That was written to reproduce the lead's "I still fell through
@@ -31,13 +34,27 @@ place.
 Session D also **walks** her along a box, which is where Fusion's own rule for a one-way surface bites (m5 29):
 over the frames her x is over the box she must not sink more than 8 px below its live top. The ride above does
 not catch that, because riding is not walking and Fusion's walking check is what asks the question.
+Session D also takes four **short hops** on a platform on its way up, which is the lead's own reproduction of
+2026-11-15 ("The most consistent way to reproduce the platform issue is to do a short hop on the platform while
+the platform is travelling up"): a platform that rises into her near the top of a hop is no crossing of its top,
+and crossing it is the only way Fusion lands on a one-way surface, so she sank through all twelve pixels of it
+and fell to the room's floor. Every hop that found the platform rising, and was not knocked back by the room's
+own enemies, must leave her riding it 50 frames later.
 Mutations:
   SAMUS_PLATS_MUTATE=none  (SM_MUT_NO_PLATS)     the unit keeps no boxes and does not empty Aria's list, which
                                                  then saturates at its cap of seven: every judgment fails.
+  SAMUS_PLATS_MUTATE=nocatch (SM_MUT_NO_PLAT_CATCH)  the crossing is not supplied: the short hops end on the
+                                                 room's floor, 140 px below the platform.
+  SAMUS_PLATS_MUTATE=skip  (SM_MUT_PLAT_SKIP)    the bridge's answer for an air point skips the rows a
+                                                 standable object holds again, as it did until 2026-11-15: a
+                                                 real fall onto one answers the top of Fusion's own 16 px
+                                                 block, so she lands below the box and falls away, and on the
+                                                 Chapel's bell she comes to rest ten pixels inside it.
   SAMUS_PLATS_MUTATE=grace (SM_MUT_EDGE_GRACE)   clip_at answers one-way a pixel above every surface again, as
                                                  it did from 2026-11-14: walking along a box takes her off the
-                                                 ground every frame and she drops 12 px below its top, where
-                                                 the repair holds her at 0.0.
+                                                 ground every frame. (Since m5 34 the catch puts her back on
+                                                 it the next frame, so she no longer drops away from it; the
+                                                 frames Fusion spends calling her mid-air are what shows it.)
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -62,6 +79,7 @@ WATCH = 40
 # (SM_MUT_PLATS_FIXED), so that what the bridge does with a box is judged without walking her to one of Aria's.
 B_ROOM, B_AT, B_BOX = 0, (310, 630), (280, 660, 340, 700)   # 00-00: the floor there is y 697.75
 SD = 0x02035800 + 0x1244                     # her gSamusData in the swap buffer: +0x16 x, +0x18 y
+EQ = 0x02035800 + 0x1310                     # her gEquipment: +0x0C the suits (mf SMF_GRAVITY_SUIT is bit 5)
 ARIA_HP = 0x0201327A
 
 
@@ -71,6 +89,67 @@ def s16(v):
 
 def s8(v):
     return v - 0x100 if v & 0x80 else v
+
+
+BELL = (1, 3)                                # the Chapel's large room: two standable bells, 32 x 18, at y 374
+
+
+def fell_onto_a_bell(t, samus):
+    """m5 34 (the lead, 2026-11-15: "You can see Samus's feet are too low on the bell compared to Soma's when
+    she's standing on it"). Each hero is dropped onto one of 01-03's bells from 24 px up -- a real fall, not a
+    placement -- and where his or her feet come to rest is compared with the other's. Fusion lands on a one-way
+    surface by re-probing at her previous y, an air point above it, and the bridge's answer for an air point
+    skipped the rows a standable object holds, so it answered the top of Fusion's own 16 px block: her feet came
+    to rest ten pixels inside the bell, where Aria's own hero stands on its box."""
+    from .crossing_progress import aria_room_request
+    aria_room_request(t, BELL[0], BELL[1], 120, 120)
+    t.run(30)
+    for _ in range(300):
+        t.run(2)
+        if t.read(C.A_MENU, 8) == 1:
+            break
+    t.run(30)
+    t.write(ARIA_HP, 16, 900)
+    t.write(0x0200042C, 32, t.read(0x0200042C, 32) | 1)   # cvaos: the player held invulnerable
+    if samus:
+        t.write(0x02035800 + 0x1312, 16, 999)
+        t.write(0x02035800 + 0x1310, 16, 900)
+    t.run(10)
+    n = t.read(PLATS_N, 8)
+    if samus and not n:
+        return {"error": "no bell in the unit's list"}
+    if samus:
+        left, top, right = (s16(t.read(PLATS + j * 2, 16)) for j in (0, 1, 2))
+    else:
+        e = t.read(PLAT_LIST, 32)
+        if not e:
+            return {"error": "no bell registered"}
+        hb = PLAT_HITBOX + 8 * t.read(e + 0x73, 8) + 4
+        left = (t.read(e + 0x40, 32) >> 16) + s8(t.read(hb, 8)) + t.read(0x0200A09A, 16)
+        top = (t.read(e + 0x44, 32) >> 16) + s8(t.read(hb + 1, 8)) + t.read(0x0200A09E, 16)
+        right = left + t.read(hb + 2, 8)
+    mid = (left + right) // 2
+    for _ in range(3):
+        if samus:
+            t.write(SD + 0x16, 16, (mid + 64) * 4)
+            t.write(SD + 0x18, 16, (top - 24) * 4)
+            t.write(SD + 0x1A, 16, 0)
+            t.write(SD + 0x1C, 16, 0)
+        else:
+            t.write(P0 + 0x42, 16, (mid - t.read(0x0200A09A, 16)) & 0xFFFF)
+            t.write(P0 + 0x46, 16, (top - 24 - t.read(0x0200A09E, 16)) & 0xFFFF)
+            t.write(P0 + 0x4C, 32, 0)
+        t.run(1)
+    for _ in range(60):
+        t.run(1)
+    if samus:
+        feet = t.read(SD + 0x18, 16) / 4.0
+        ground = t.read(SD + 0x20, 8) == 0
+    else:
+        feet = s16(t.read(P0 + 0x46, 16)) + t.read(0x0200A09E, 16)
+        ground = bool(t.read(0x02013190, 32))
+    return {"box": [left, top, right], "feet": feet, "below its top": round(feet + (0.25 if samus else 0) - top, 2),
+            "on it": ground}
 
 
 def session(img, out, tag, samus, P):
@@ -119,6 +198,7 @@ def session(img, out, tag, samus, P):
                         # camera sits at the origin).
                         ents = [(t.read(e + 0x40, 32) >> 16) + s8(t.read(hb, 8)) + t.read(0x0200A09A, 16),
                                 (t.read(e + 0x44, 32) >> 16) + s8(t.read(hb + 1, 8)) + t.read(0x0200A09E, 16)]
+        res["bell"] = fell_onto_a_bell(t, samus)
         res["aria's count, highest"] = max(counts)
         res["aria's count, each frame"] = counts[:12]
         res["the unit's boxes"] = boxes
@@ -249,7 +329,7 @@ def walked_along_a_platform(t):
         t.write(SD + 0x1C, 16, 0)
         t.run(1)
     t.run(30)
-    rows, hurt, below = [], 0, []
+    rows, hurt, below, air = [], 0, [], 0
     t.cmd("keys RIGHT")
     for _ in range(40):
         t.run(1)
@@ -261,13 +341,66 @@ def walked_along_a_platform(t):
             hurt += 1
         elif box and box[0] <= x <= box[2]:
             below.append(round(y + 0.25 - box[1], 2))  # + is below its top: how far she has sunk
+            air += 0 if ground else 1                  # m5 29: and Fusion must not take her for mid-air
         rows.append((round(x, 2), round(y, 2), box and box[1], int(ground), pose))
     t.cmd("keys none")
     t.run(10)
     return {"box": [left, top, right], "frames": len(rows), "knocked back": hurt,
-            "frames over its box": len(below), "deepest below its top": max(below) if below else None,
+            "frames over its box": len(below), "off the ground over its box": air,
+            "deepest below its top": max(below) if below else None,
             "every 5": rows[::5], "ended": rows[-1],
             "moved": round(t.read(SD + 0x16, 16) / 4.0 - 64 - (left + right) // 2, 2)}
+
+
+def hopped_while_it_rises(t, taps=(1, 2, 4, 8)):
+    """The lead, 2026-11-15: "The most consistent way to reproduce the platform issue is to do a short hop on the
+    platform while the platform is travelling up". Fusion lands on a one-way surface only by **crossing** its top
+    (mf SamusCheckLandingCollision: gPreviousYPosition < nextY), and a platform that rises into her while she
+    hangs at the top of a hop gives no crossing: her feet end on the very row its top reaches next, and from
+    there she sinks through all twelve pixels of it. Aria holds its own hero whose feet are in the object's own
+    window however they got there, and samus.c `plat_catch` gives Fusion the crossing (m5 34).
+
+    Each tap of A is made on a platform on its way up; 50 frames later she must be riding it again."""
+    rows = [{"her suits": t.read(EQ + 0x0C, 8)}]
+    for tap in taps:
+        if not t.read(PLATS_N, 8):
+            rows.append({"tap": tap, "error": "no box under her"})
+            continue
+        left, top, right = (s16(t.read(PLATS + j * 2, 16)) for j in (0, 1, 2))
+        mid = (left + right) // 2
+        for _ in range(4):
+            t.write(SD + 0x16, 16, (mid + 64) * 4)
+            t.write(SD + 0x18, 16, (top - 2) * 4)
+            t.write(SD + 0x1A, 16, 0)                  # her run's momentum would carry her off the box
+            t.write(SD + 0x1C, 16, 0)
+            t.run(1)
+        t.run(12)
+        rising, before = False, None
+        for _ in range(120):                           # wait for it to be on its way up
+            a = s16(t.read(PLATS + 2, 16)) if t.read(PLATS_N, 8) else None
+            t.run(2)
+            b = s16(t.read(PLATS + 2, 16)) if t.read(PLATS_N, 8) else None
+            if a is not None and b is not None and b < a:
+                rising, before = True, b
+                break
+        t.cmd("keys A")
+        t.run(tap)
+        t.cmd("keys none")
+        hurt, trace = 0, []
+        for _ in range(50):
+            t.run(1)
+            pose = t.read(SD + 1, 8)
+            if pose in (0x11, 0x12, 0x13, 0x14):
+                hurt += 1
+            trace.append((round(t.read(SD + 0x16, 16) / 4.0 - 64, 2), round(t.read(SD + 0x18, 16) / 4.0, 2),
+                          s16(t.read(PLATS + 2, 16)) if t.read(PLATS_N, 8) else None,
+                          t.read(SD + 0x20, 8), pose))
+        live = s16(t.read(PLATS + 2, 16)) if t.read(PLATS_N, 8) else None
+        y, g = t.read(SD + 0x18, 16) / 4.0, t.read(SD + 0x20, 8)
+        rows.append({"tap": tap, "it was rising": rising, "its top then": before, "its top now": live,
+                     "her feet": y, "knocked back": hurt, "on the ground": g == 0, "every 2": trace[::2],
+                     "back on it": live is not None and abs(y + 0.25 - live) <= 4 and g == 0})
+    return rows
 
 
 def dropped_onto_a_platform(img, out, P):
@@ -295,6 +428,7 @@ def dropped_onto_a_platform(img, out, P):
             if t.read(C.A_MENU, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
                 break
         t.run(40)
+        t.write(0x0200042C, 32, t.read(0x0200042C, 32) | 1)   # cvaos: the player held invulnerable (+0x1E = 2)
         rows = []
         for h in (2, 6, 12, 24):
             n = t.read(PLATS_N, 8)
@@ -331,6 +465,7 @@ def dropped_onto_a_platform(img, out, P):
                        "every 20": ride[::20], "ended": ride[-1]}
         res["drops"] = rows
         res["walk"] = walked_along_a_platform(t)
+        res["hops"] = hopped_while_it_rises(t)         # m5 34: the lead's own reproduction
         t.shot(os.path.join(out, "D.png"))
     finally:
         t.close()
@@ -344,7 +479,8 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_PLATS_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    defines = {"none": {"SM_MUT_NO_PLATS": 1}, "grace": {"SM_MUT_EDGE_GRACE": 1}}.get(mut)
+    defines = {"none": {"SM_MUT_NO_PLATS": 1}, "grace": {"SM_MUT_EDGE_GRACE": 1},
+               "nocatch": {"SM_MUT_NO_PLAT_CATCH": 1}, "skip": {"SM_MUT_PLAT_SKIP": 1}}.get(mut)
     if defines:
         opts["defines"] = defines
     img, _ = C.build_variant("plats-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
@@ -396,6 +532,12 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
          "D: set down over a Garden platform from %r px she is not on it 40 frames later: %r",
          [r["from"] for r in off], off)
     wk = dr.get("walk") or {}
+    want((wk.get("off the ground over its box") or 0) <= 2,
+         "D: walking along one of %02d-%02d's platforms Fusion takes her for mid-air on %r of the %r frames her "
+         "x is over its box: a surface that answers one-way a pixel above itself puts her inside the platform "
+         "rather than on it, and its own rule then requests mid-air every frame (m5 29) -- %r",
+         GARDEN[0], GARDEN[1], wk.get("off the ground over its box"), wk.get("frames over its box"),
+         wk.get("every 5"))
     want(wk.get("frames over its box", 0) >= 10 and abs(wk.get("moved") or 0) >= 8
          and (wk.get("deepest below its top") or 0) <= 8,
          "D: walking along one of %02d-%02d's platforms she sinks %r px below its top (judged over the %r of %r "
@@ -409,6 +551,21 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
          "D: riding a Garden platform for %r frames she was off the ground with its box still under her on %r "
          "of them -- that is the lead's falling through it a little; %r",
          ride.get("frames"), ride.get("airborne over a box"), ride.get("every 20"))
+    hb, sb = n.get("bell") or {}, s.get("bell") or {}
+    want(hb.get("on it") and sb.get("on it") and hb.get("feet") is not None and sb.get("feet") is not None,
+         "the bell of %02d-%02d did not hold a hero who fell onto it from 24 px up (N %r, S %r), so the room "
+         "proves nothing", BELL[0], BELL[1], hb, sb)
+    want(hb.get("feet") is not None and sb.get("feet") is not None
+         and abs(sb["feet"] + 0.25 - hb["feet"]) <= 1.0,
+         "S: fallen onto the bell of %02d-%02d her feet come to rest at %r and Aria's own hero's at %r (%r px "
+         "and %r px below its box's own top): she stands inside the bell where he stands on it (m5 34)",
+         BELL[0], BELL[1], sb.get("feet"), hb.get("feet"), sb.get("below its top"), hb.get("below its top"))
+    hops = [h for h in (dr.get("hops") or []) if h.get("it was rising") and not h.get("knocked back")]
+    lost = [h for h in hops if not h["back on it"]]
+    want(len(hops) >= 3 and not lost,
+         "D: of %r short hops taken on a Garden platform on its way up, %r ended off it -- a platform that rises "
+         "into her is no crossing of its top, which is the only way Fusion lands on a one-way surface, so she "
+         "sinks through it (m5 34): %r", len(hops), len(lost), dr.get("hops"))
     want(b.get("settled at") is not None and b["settled at"] < 690,
          "B: a box of the check's own at %r did not hold her: she settled at y %r, and the room's floor there is "
          "697.75", B_BOX, b.get("settled at"))

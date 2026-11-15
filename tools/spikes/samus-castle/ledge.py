@@ -38,6 +38,10 @@ LEDGES = {
                                      "from": (330, 336, 342)},
     "00-05 one-way at x 448, top 336": {"room": (0, 5), "x": (436, 440, 444), "key": "RIGHT", "top": 336,
                                         "from": (346, 352, 358)},
+    # the pool (effect cells from row 400), fallen into holding a direction: the water's line answers one-way
+    # like a ledge and must not be grabbed
+    "00-05 pool at x 250": {"room": (0, 5), "x": (240, 250, 260), "key": "RIGHT", "top": 400,
+                            "from": (380, 390, 396)},
 }
 
 

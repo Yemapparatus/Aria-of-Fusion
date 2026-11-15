@@ -234,17 +234,26 @@ never lowers a longer count, which is Aria's own invulnerability from a real hit
 counter back to what was under it for the hazard's own call. Check `samus-spikes-mars-demo` (the fourth probe),
 mutation `screw`. VERIFIED.
 
-**Measured and not reproduced, 2026-11-15: "Garden platforms still moderately intangible" and "Bells in large
-chapel room ... not reliable as platforms"** (the lead, same report). Standing anywhere across a moving platform,
-riding one both ways, walking along one, jumping up through one and landing on it, and standing on a Chapel bell
-all hold her for every frame; where she does fall through -- her feet 8 px or more inside the box -- **Aria's own
-hero falls through in the same place**, because that is below Aria's own standable window. m5 31 has the table
-and what to ask the lead next.
+**Repaired 2026-11-15: "Garden platforms still moderately intangible", "a short hop on the platform while the
+platform is travelling up" and "Samus's feet are too low on the bell compared to Soma's"** (the lead, two
+reports). Two faults, both about Fusion's one rule for landing on a one-way surface -- it lands only by
+**crossing** the surface's top, where Aria holds a hero whose feet are in the object's own window however they
+got there. A platform rising into her is no crossing, so a short hop on one ended with her sinking through all
+twelve pixels of it (four of six taps of A, measured in 05-01); and the bridge's answer for an air point, which
+is what Fusion re-probes to place her, skipped the cells a standable object hangs in, so a real fall onto one
+answered the top of Fusion's own 16 px block -- on the Chapel's bell that is **ten pixels inside it**, where
+Aria's own hero stands on its top. The second showed only with the Gravity Suit, which is why every earlier
+measurement missed it. `plat_catch` supplies the crossing and the air point's walk no longer skips a box.
+Checks `samus-plats-mars-demo` (the bell fall in N and S, session D's hops and its walk), mutations `nocatch`,
+`skip` and `grace`. VERIFIED.
 
-**Open, 2026-11-15: "Yatsustsuna check in Corridor didn't allow a Samus ledge grab"** (the lead, same report).
-Her ledge grab works on Aria's solid ledges (measured, 11 of 12 drops in 00-05) and never on its solid-topped
-one-way ledges (0 of 9) -- which is Fusion's own rule, since Fusion cannot grab its own one-way blocks either.
-The castle's thin perches are mostly that kind. Whether she should grab them is the lead's decision: m5 33.
+**Repaired 2026-11-15 by the lead's decision ("Let her grab them"): "Yatsustsuna check in Corridor didn't allow
+a Samus ledge grab"**. Fusion grabs a ledge only where the block carries its solid flag, which a one-way block
+never does in either engine, and the castle's thin walkways and perches are mostly that kind: measured, 11 of 12
+drops past 00-05's full-block ledge grabbed it and 0 of 9 past its solid-topped one. `ledge_catch` asks Fusion's
+own four questions again after its collision with Aria's one-way **terrain** counted as solid (never a standable
+object, the shape or the water's line) and sets the pose Fusion would have set. Check `samus-ledge-mars-demo`,
+mutation `oneway`. VERIFIED. m5 33 and 35.
 
 **Repaired 2026-11-15: "his body was vulnerable during phase 1 when only the scythe should be vulnerable until
 phase 2"** (the lead, of Death). Aria's collision step, which every enemy update calls, skips an entity before
@@ -618,7 +627,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
 | 0x0203F600-0x0203F63F | life: state, kept tiles (+0x26 the kit's cursor; +0x27 the defence her last hit was taken through; +0x28 spike hits, +0x2C the attack a spike hands Aria, +0x30 its timer, +0x31 and +0x32 the cells under her feet, +0x33 what a hazard is to cost, 2026-11-13; +0x34 the gear floor's 16.16 remainder, +0x38 this frame's push, +0x3C frames carried, 2026-11-14) | `life.c`, `samus.c` |
-| 0x0203F640-0x0203F677 | Aria's standable objects (2026-11-14, m5 sections 14, 19, 24): four boxes of four s16 (left, top, right, bottom in Aria room pixels), +0x20 how many, +0x24 frames one was answered, +0x28 scenes deleted and +0x2C holds lifted (m5 21), +0x30 the entity she stands on and +0x34 frames it named one (m5 24) | `samus.c` |
+| 0x0203F640-0x0203F67F | Aria's standable objects (2026-11-14, m5 sections 14, 19, 24): four boxes of four s16 (left, top, right, bottom in Aria room pixels), +0x20 how many, +0x24 frames one was answered, +0x28 scenes deleted and +0x2C holds lifted (m5 21), +0x30 the entity she stands on and +0x34 frames it named one (m5 24); +0x38 crossings the catch supplied and +0x3C ledge grabs the unit added (2026-11-15, m5 34 and 35) | `samus.c` |
 | 0x0203F6A0-0x0203F75F | life: the pause screen's six tiles | `life.c` |
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |

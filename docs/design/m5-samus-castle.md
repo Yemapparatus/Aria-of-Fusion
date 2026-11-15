@@ -1821,6 +1821,12 @@ Which room, and what she was doing: walking on one, riding one, jumping to one, 
 happened. The behaviour above is solid enough that the report is probably about a place or an action this did not
 try.
 
+**Answered the same day.** The lead: *"The most consistent way to reproduce the platform issue is to do a short
+hop on the platform while the platform is travelling up."* That is section 34, and so is the bell. Every
+measurement above was made with her **placed** on the platform, which leaves Fusion thinking she is on the
+ground, so the unit's own stair rule carried her and Fusion's landing was never asked; and the spike's kit has
+no Gravity Suit, which is what switched off the skip that hid the second fault. Both are repaired there.
+
 ## 32. Only Aria's own invulnerability stops a spike (2026-11-15)
 
 The lead, in the same report: *"Spikes behave a little weird, sometimes they don't damage if entering while
@@ -1904,3 +1910,94 @@ Whether she should grab Aria's one-way ledges as well. Faithful to both engines,
 the castle is built from those ledges where Fusion would use solid blocks, and a check the lead expects her to
 reach by grabbing one is out of her reach. Not changed here; the lead decides, and the room the lead meant has
 not been identified either.
+
+## 34. What a hero has to cross to land on it (2026-11-15)
+
+The lead, on the image of `afab824`: *"The most consistent way to reproduce the platform issue is to do a short
+hop on the platform while the platform is travelling up"* and *"The bells in the chapel are visually incorrect.
+You can see Samus's feet are too low on the bell compared to Soma's when she's standing on it."* They are two
+faults, and both are about Fusion's one rule for landing on a one-way surface.
+
+### 34.1 Fusion lands by crossing, Aria holds by a window
+
+**VERIFIED** (read, mf `SamusCheckLandingCollision`): a landing is taken only when `gPreviousYPosition < nextY`
+-- her previous y above the row the probe answers. On a one-way block (`var_0 == 0x10`) the branch that would
+otherwise push her out of a solid is skipped, so when there is no crossing **nothing happens at all** and she
+keeps falling.
+
+**VERIFIED** (`plats_snapshot`, from cvaos 0x08014C62): Aria asks a window instead -- the hero's feet from one
+pixel above the object's top to seven below it -- and does not care how he got there.
+
+A platform that rises into her is the difference. **Measured** (`tools/spikes/samus-castle/garden.py hop`, room
+05-01): a one-frame tap of A on a platform on its way up left her feet on the very row its top reached the next
+frame; from there she sank through all twelve pixels of it and fell to the room's floor. Four of six taps ended
+that way, 1, 2, 10 and 16 frames of A.
+
+### 34.2 And the air point above it was never answered
+
+The bell is the second fault, and it is older. When the landing **is** taken, Fusion re-probes at her previous y
+-- an air point above the surface -- and adds a block back to what it answers. The bridge's answer for an air
+point (`sm_check_collision_at`) walks down from the point looking for floor, and **skipped any cell with no top
+of its own**: an optimisation for terrain, where a cell with no top holds no floor. A standable object hangs in
+cells that have none, so it was never found there and the answer fell back on the top of Fusion's own 16 px
+block.
+
+It only showed with the **Gravity Suit**, because without it the water's line keeps `WAT_DEPTH` non-zero and the
+skip is switched off -- which is why every spike written for section 31 (its kit has no Gravity Suit) measured
+her landing on the box exactly, and why the lead, whose demo Samus has every suit, saw something else.
+
+**Measured** (`samus-plats-mars-demo`, both heroes dropped onto one of 01-03's bells from 24 px up, a real fall
+rather than a placement):
+
+| | her feet | Aria's own hero's |
+|---|---|---|
+| before | **383.75**, ten pixels inside the bell | 373 |
+| after | 373.75 | 373 |
+
+Ten pixels is the lead's *"Samus's feet are too low on the bell"*; 384 is the 16 px block line below the bell's
+own box top of 374.
+
+### 34.3 The repairs
+
+Two, in `src/samus/samus.c`:
+
+* `plat_catch`, before Fusion's collision: when she is not rising and her feet are inside a standable object's
+  own window, her previous y goes one pixel above that object's top -- the crossing Aria sees -- and Fusion's
+  own landing does the rest (its pose, its y, her speed). Her previous y is already the unit's to set;
+  `stair_snap` moves it with her for the same reason. `SM_MUT_NO_PLAT_CATCH` is the breakage.
+* the air point's walk down no longer skips a cell a standable box holds (`on_plat`). `SM_MUT_PLAT_SKIP` is the
+  breakage.
+
+### 34.4 What is judged
+
+`samus-plats-mars-demo`:
+
+* sessions N and S each **fall** onto one of 01-03's bells from 24 px up, and her feet must come to rest within
+  a pixel of where Aria's own hero's do. `skip` puts her 10 px lower than him;
+* session D takes four **short hops** (A for 1, 2, 4 and 8 frames) on a platform on its way up, and every hop
+  that found it rising and was not knocked back must leave her riding it 50 frames later. `nocatch` and `skip`
+  each end two of them on the room's floor;
+* session D's walk gains a second judgment: over the frames her x is over the box, Fusion must not call her
+  mid-air more than twice. That is what the `grace` mutation of section 27 now shows (10 frames of 27), since
+  the catch above puts her back on the platform the frame after the grace takes her off it.
+
+## 35. Her ledge grab on Aria's one-way ledges (2026-11-15)
+
+Section 33's open question, answered by the lead: *"Let her grab them."*
+
+`ledge_catch` (`src/samus/samus.c`) asks Fusion's own four questions again after its collision, with Aria's
+one-way **terrain** counted as solid, and sets the pose Fusion would have set. What it will not count is a
+standable object, the registered shape or the water's line: hanging from a moving platform is not what was
+asked for, and the water's line would catch her every time she fell into a pool holding a direction.
+
+Everything after the grab is Fusion's own code and needs no flag: its hanging handler pulls her up when nothing
+solid is above or beside her, which a one-way ledge answers already.
+
+**Measured** (`samus-ledge-mars-demo`, room 00-05, twelve drops past the full-block ledge at x 96 and nine past
+the solid-topped platform at x 448): both are grabbed at every drop, and she ends hanging 25 to 45 px below the
+ledge's own top. Holding nothing she grabs neither. `SM_MUT_NO_ONEWAY_LEDGE` grabs the full-block ledge at every
+drop and the one-way ledge at none.
+
+**Known and left alone**: `SamusSetPose`'s own case for the pose puts her y on Fusion's sixteen pixel grid
+(`y = (y & ~0x3F) + 0x0B`, the nearer line), so on an Aria ledge whose top is not on one of those lines she
+hangs up to half a block off. That is Fusion's own arithmetic.
