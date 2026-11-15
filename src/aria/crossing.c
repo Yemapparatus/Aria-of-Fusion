@@ -105,6 +105,27 @@ extern volatile u32 aria_adventure_word;
 #error "the arrival marker holds local indexes up to 0x7F"
 #endif
 
+/* The lead's directive of 2026-11-14, after a deleted scene left the HUD and the music broken: "the Fuse rando
+ * simply immobilizes Soma during cutscenes, but uses the New Game+ behavior where all cutscenes can be skipped by
+ * pressing start". That skip is Aria's own: its scene update lets START end a scene only when bit 1 of this word
+ * is set, which Aria reads from the global save area and sets when a file is cleared. Bit 0, the other half of
+ * what clearing a file sets, is left alone: it is what the title and file select read, and this image has
+ * neither.
+ *
+ * Called at **every** entry into the adventure's play, so that a scene can always be ended with START whichever
+ * hero is in play and however the boot began. Aria's start-up zeroes all of gEwramData (sub_080006CC), so a boot
+ * that continues a checkpoint or resumes a suspend starts with the bit clear exactly as an arrival boot does, and
+ * until 2026-11-15 only the arrival set it: the lead met a scene that no number of STARTs would end after a death
+ * ("I've lost the ability to skip cutscenes with start, leading to a softlock in clock tower"; m5 40, measured by
+ * samus-scenes C). ARIA_MUT_NO_CONTINUE_SKIP is that bug, for the check's mutation; ARIA_MUT_NO_SCENE_SKIP leaves
+ * the bit clear everywhere. */
+static void aria_scene_skip_on(void)
+{
+#ifndef ARIA_MUT_NO_SCENE_SKIP
+    aria_cleared_flags |= 2;
+#endif
+}
+
 /* Resume from the live copy of `file`: Aria's own slot load (SaveData_LoadSlotFromSram), which restores everything a
  * slot holds: the player block (level, HP, MP, experience, gold, items, equipment, souls and their counts, buttons)
  * and EWRAM 0x02000094-0x0200037F (file name, sector/room, play time, map, event flags, warp rooms). Returns 1 when
@@ -155,16 +176,7 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
                 ((volatile u8 *)aria_player_block)[aria_soma_start[2 * i]] = (u8)aria_soma_start[2 * i + 1];
         }
     }
-    /* The lead's directive of 2026-11-14, after a deleted scene left the HUD and the music broken: "the Fuse
-     * rando simply immobilizes Soma during cutscenes, but uses the New Game+ behavior where all cutscenes can be
-     * skipped by pressing start". That skip is Aria's own: its scene update lets START end a scene only when bit
-     * 1 of this word is set, which Aria reads from the global save area and sets when a file is cleared. Set on
-     * every arrival, so a scene can always be ended with START whichever hero walked in. Bit 0, the other half
-     * of what clearing a file sets, is left alone: it is what the title and file select read, and this image has
-     * neither. */
-#ifndef ARIA_MUT_NO_SCENE_SKIP
-    aria_cleared_flags |= 2;
-#endif
+    aria_scene_skip_on();
     /* The file in use is the kernel's active file (decision D5): the statue saves to its committed slot. */
     aria_current_save_slot = COMMITTED_SLOT(file);
     /* The position always comes from the arrival record, never from the save. */
@@ -205,6 +217,9 @@ static void aria_continue(void)
     if (!aria_load_slot(COMMITTED_SLOT(file)))
         kernel_reset_entry();
     aria_file_flags = (aria_file_flags & ~FILE_FLAGS_MASK) | FILE_FLAGS_LOADED;
+#ifndef ARIA_MUT_NO_CONTINUE_SKIP
+    aria_scene_skip_on();                              /* m5 40: as an arrival does, or START ends no scene */
+#endif
     aria_current_save_slot = COMMITTED_SLOT(file);
     aria_entry_room = (u32)aria_room_pointer(aria_cur_sector, aria_cur_room);
     aria_disp_bldcnt = BLDCNT_ALL_DARKEN;
@@ -225,6 +240,9 @@ static void aria_resume_suspend(void)
     if (!aria_resume(file))                            /* the live copy, as a crossing arrival resumes it */
         kernel_reset_entry();
     aria_file_flags = (aria_file_flags & ~FILE_FLAGS_MASK) | FILE_FLAGS_LOADED;
+#ifndef ARIA_MUT_NO_CONTINUE_SKIP
+    aria_scene_skip_on();                              /* m5 40 */
+#endif
     aria_current_save_slot = COMMITTED_SLOT(file);      /* her next statue save is the file's own save, not this */
     aria_entry_room = (u32)aria_room_pointer(aria_cur_sector, aria_cur_room);
     aria_disp_bldcnt = BLDCNT_ALL_DARKEN;

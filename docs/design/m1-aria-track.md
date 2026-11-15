@@ -749,6 +749,10 @@ not run: the kernel only continues an engine whose committed copy it holds).
 Position after Continue: Soma stands at the statue, (123, 143) in room 0:14, facing right, as vanilla's own load of a
 statue save. VERIFIED (E, F, linked).
 
+Like an arrival, this entry calls `aria_scene_skip_on()`: Aria's start-up zeroes `gEwramData`, so the bit its scene
+update reads for START has to be set again in every boot that enters play, this one and the resume of 12.9 included.
+Only the arrival set it until 2026-11-15, and after any death START ended no scene (`m5-samus-castle.md` section 40).
+
 ### 12.7 Death and the backstop
 
 `patches.json` "death-game-over", "guard-mode-konami", "guard-mode-title", "guard-mode-file-select": the jump-table

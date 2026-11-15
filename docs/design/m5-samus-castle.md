@@ -1099,9 +1099,9 @@ undo each one.
   lifting the hold was the unit's own `scene_check`, which is no longer doing anything.
 - **START ends a scene**: Aria's own skip. Its scene update (cvaos `Object20Update`, vanilla 0x0805B510) lets
   START end a scene when **bit 1 of `gEwramData + 0x60`** is set -- the word Aria reads from the global save area
-  and sets to 3 when a file is cleared. The Aria unit sets that bit at every arrival
-  (`src/aria/crossing.c`, symbol `aria_cleared_flags`). Bit 0, the other half, is left alone: it is what the
-  title and file select read, and this image has neither.
+  and sets to 3 when a file is cleared. The Aria unit sets that bit at every entry into the adventure's play
+  (`src/aria/crossing.c`, `aria_scene_skip_on`; at every arrival only until section 40 repaired it). Bit 0, the
+  other half, is left alone: it is what the title and file select read, and this image has neither.
 
 ### 21.2 Measured
 
@@ -2179,3 +2179,50 @@ lead meant the room's door instead, that is a different rule and needs the door 
 **Not covered**: Fusion has no SLEEP of its own, so no suspend is ever made on the station; the kernel's record
 and entry kind are written for either engine, but only Aria's side is built and measured. A suspend made with
 Samus in the castle has not been run.
+
+## 40. START skipped no scene after a death (2026-11-15)
+
+The lead, after playing the image with sections 36-39 in it: *"There's an odd regression though. I've lost the
+ability to skip cutscenes with start, leading to a softlock in clock tower"*.
+
+### 40.1 What was wrong
+
+Section 20's answer to a scene is Aria's own: let it play, let it hold the hero, and let **START** end it, which
+Aria does for a file that has been cleared. The switch is bit 1 of `gEwramData + 0x60` (vanilla `0x02000060`),
+which Aria's scene update reads; the Aria unit set it in `aria_arrive`, at every arrival. **VERIFIED** (read):
+nothing else in the image sets it, and Aria's start-up zeroes all of `gEwramData` (`sub_080006CC`) at every boot.
+
+An arrival is not the only way into the adventure's play. A death and the screen's Continue both reach Aria
+through `KERNEL_LOCAL_CONTINUE` (`ksave_continue`, `aria_continue`), and a suspend through
+`KERNEL_LOCAL_RESUME` (section 39). Neither set the bit. So in every boot that continued -- which is every boot
+after a death -- Aria's scene update read 0, START ended nothing, and a scene that holds the hero held him for
+good: the softlock the lead met. **VERIFIED** (measured, samus-scenes C before the repair): after the
+checkpoint's own Continue the bit is 0, eight START presses leave the scene in its slot, Aria's hold is still 4
+and the player's key word is 0 with RIGHT held.
+
+The Clock Tower is where the lead met it because that is where a scene and a death meet: Death's own scene is
+there, and the room before it is where he is fought.
+
+### 40.2 The repair
+
+`aria_scene_skip_on()` (src/aria/crossing.c) holds the bit and its reasons, and all three entries into the
+adventure's play call it: `aria_arrive`, `aria_continue` and `aria_resume_suspend`. The call in the continue and
+resume paths comes after the slot load, although the load cannot touch the word (a slot holds the player block
+and `0x02000094-0x0200037F`; `0x60` is in neither).
+
+### 40.3 What is judged
+
+`samus-scenes-mars-demo` grew a third session, **C**: New as Soma, a statue save (the warp of
+`save_survival.aria_statue_save`), then Aria's own death sequence, which the kernel answers with the
+checkpoint's Continue entry; then the same room 180 and the same START as sessions N and S. Judged for all
+three sessions now: the bit is set while the hero plays, the scene is in a slot and holds the hero, and START
+ends it. Measured after the repair: **one** press ends it in all three.
+
+Two mutations: `nocontinue` (`ARIA_MUT_NO_CONTINUE_SKIP`) is the bug itself, the bit on arrivals only -- N and S
+pass, C fails with the three problems above; `noskip` (`ARIA_MUT_NO_SCENE_SKIP`) leaves the bit clear everywhere
+and all three sessions fail.
+
+**Not covered**: her own side of a continued boot. Session S is Samus ending a scene with START, session C is a
+continued boot setting the bit, and the two are not run together; the bit is Aria's and neither hero unit reads
+or writes it, so Samus after a death is **INFERRED**, not measured. No Clock Tower scene is driven: room 180
+(Yoko Belnades) is the check's scene room, and the repair is in the entry into play, not in any room.
