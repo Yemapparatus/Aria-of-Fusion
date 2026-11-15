@@ -158,9 +158,12 @@ def screw_over_spikes(t):
     # the hazard figure counts: with the Screw Attack alone it is the lead's 60, as in the Fusion suit.
     t.write(EQ + 0x0C, 8, 0x08)
     t.write(EQ + 0x0D, 8, t.read(EQ + 0x0D, 8) | 0x08)
-    t.write(EQ + 2, 16, 999)
-    t.write(EQ, 16, 900)
-    t.write(HP, 16, 900)
+    # Energy enough for the whole probe (2026-11-15): the probe used to write her energy back to 900 whenever it
+    # fell under 300, and that write races her update -- on the timing of the m5 41-44 build it landed on a frame
+    # where her update put the old figure back, and the probe read a "drop" of 682. With 1999 it never refills.
+    t.write(EQ + 2, 16, 1999)
+    t.write(EQ, 16, 1999)
+    t.write(HP, 16, 1999)
     t.write(SPIKE_HITS, 32, 0)
     t.write(SPIKE_TIMER, 8, 50)
     t.run(2)

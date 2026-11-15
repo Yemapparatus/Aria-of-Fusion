@@ -2,7 +2,9 @@
 entered the clock tower ... just the beam itself goes, there's a tiny bit of blue left over";
 docs/design/m5-samus-castle.md 20).
 
-Her beam, missile and flare graphics live in Soma's own OBJ slot 1 (tiles 0x0C0-0x0FF). Aria holds Soma's slots
+Her beam, missile and flare graphics live in OBJ slot 14, which the unit claims: four strips of sixteen tiles at
+0x310, 0x330, 0x350 and 0x370 (m5 25; until 2026-11-15 this check still read 0x0C0-0x0FF, where they were before
+that section moved them, and so compared tiles that were not hers -- m5 41). Aria holds Soma's slots
 for as long as she plays and draws nothing from them, so no room and no boss is handed those tiles; what does
 write there is Aria streaming the player's own graphics when a room loads, so the unit loads hers again at every
 room load. Section 11.2 dropped the unit's claim on Aria's slots so that a boss's run of eight
@@ -15,9 +17,9 @@ samus-beam-mars-demo   The demo image of `make demo-mars`. One tracer session, u
     that her tiles are loaded afresh there as well: the yardstick, her graphics as Fusion's loaders give them
     for the equipment she has;
   - she is put in 05-10, where Aria does hold slot 10, and fires again.
-No kit is written. Her tiles are loaded once per arrival, before her own record is applied, so a later load
-gives a different set from the arrival's -- an older fault of its own (her shot graphics do not follow a beam
-she picks up), noted in section 20 and not repaired here.
+  - then, still in 05-10, her beam byte is changed in the middle of the room, as a pickup changes it (m5 41, the
+    lead's "Yes" of 2026-11-15): the unit must load her graphics again by itself, so the window changes and is
+    again exactly what loading it would give.
 Judged: Aria really does hold slot 10 in 05-10 (else the room proves nothing) and does not in 00-05; and in
 **each** room her projectile window is already exactly what loading it again would give, so nothing has streamed
 over her graphics since the room loaded them. The window is not compared between rooms: Fusion's loaders fill
@@ -25,9 +27,9 @@ only part of it and the rest keeps whatever was in those tiles, which is never d
 The tiles of the two rooms are not compared byte for byte: Fusion's loaders fill only part of the window, and
 the rest keeps whatever Aria had in those tiles, which is room's own. What the bytes look like on screen is in
 the pictures of docs/design/m5-samus-castle.md 20.
-Mutation (SAMUS_BEAM_MUTATE=noreload, the build defines SM_MUT_NO_PROJ_RELOAD): the unit stops loading her
-graphics again at a room load, and Aria's streaming of Soma's own into those slots stands, so the window is no
-longer what loading it would give. It fails.
+Mutations: SAMUS_BEAM_MUTATE=noreload (SM_MUT_NO_PROJ_RELOAD): the unit stops loading her graphics again at a
+room load, so a room's streaming stands and the window is not what loading it would give; it fails. kit
+(SM_MUT_NO_KIT_RELOAD): a change of kit in the middle of a room loads nothing, and the kit phase fails.
 SM_MUT_PROJ_TILES_IN_POOL, which puts the window back inside Aria's pool, is **not** a breakage of this check:
 with the room-load reload in place, 05-10 no longer disturbs it either. What that mutation is for is a boss,
 which no check drives (section 22).
@@ -45,8 +47,8 @@ from .crossing_progress import aria_room_request
 
 import sram_trace as T  # noqa: E402
 
-PROJ_TILE = 0x0C0           # src/samus/weapons.c PROJ_TILE: inside Soma's held OBJ slot 1 (m5 22)
-TILES, NBYTES = 0x06010000 + PROJ_TILE * 32, 0x800
+STRIPS = (0x310, 0x330, 0x350, 0x370)   # src/samus/weapons.c PROJ_TILE and PROJ_MAP: slot 14's four strips (m5 25)
+KIT_BEAMS, KIT_RELOADS = 0x0203F7E0, 0x0203F7E2
 OBJ_TAB = 0x02012FF0
 EQ = 0x02035800 + 0x1310
 SAFE, TAKEN = (0, 5), (5, 10)
@@ -61,6 +63,8 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "noreload":
         opts["defines"] = {"SM_MUT_NO_PROJ_RELOAD": 1}
+    elif mut == "kit":
+        opts["defines"] = {"SM_MUT_NO_KIT_RELOAD": 1}
     img, _ = C.build_variant("beam-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -72,6 +76,14 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
     t = T.Tracer(img, os.path.join(out, "tmp"), timeout=60)
     p = AP.Play(t, P)
 
+    def window():
+        return hashlib.sha1(b"".join(bytes(t.mem(0x06010000 + s * 32, 16 * 32)) for s in STRIPS)).hexdigest()
+
+    def forced():
+        t.write(0x0203B040, 8, t.read(0x0203B040, 8) | 2)
+        t.run(3)
+        return window()
+
     def visit(sec, rm, tag):
         aria_room_request(t, sec, rm, 120, 120)
         p.run(30)
@@ -81,7 +93,6 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
                 break
         t.run(40)
         held = t.read(OBJ_TAB + 10 * 8, 8) & 1
-        before = hashlib.sha1(bytes(t.mem(TILES, NBYTES))).hexdigest()
         t.keys("RIGHT")
         t.run(6)
         t.keys("none")
@@ -92,11 +103,8 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
             t.run(6)
         # Nothing may have disturbed her graphics since the room loaded them: force the unit to load them
         # again (CTL+0x40 bit 1) and the window must come back the same bytes.
-        before_forced = hashlib.sha1(bytes(t.mem(TILES, NBYTES))).hexdigest()
-        t.write(0x0203B040, 8, t.read(0x0203B040, 8) | 2)
-        t.run(3)
-        d = {"slot10": held, "window": before_forced,
-             "window after loading it again": hashlib.sha1(bytes(t.mem(TILES, NBYTES))).hexdigest(),
+        before_forced = window()
+        d = {"slot10": held, "window": before_forced, "window after loading it again": forced(),
              "room": W.a_room(t)}
         t.shot(os.path.join(out, "%s.png" % tag))
         res[tag] = d
@@ -112,6 +120,15 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
         W.elevator_to_castle(p, P, "elevator -> 00-04")
         safe = visit(SAFE[0], SAFE[1], "safe")
         taken = visit(TAKEN[0], TAKEN[1], "taken")
+        # the kit phase: her beams changed in the middle of the room, as a pickup changes them
+        beams = t.read(EQ + 0x0A, 8)
+        r0 = t.read(KIT_RELOADS, 16)
+        w0 = window()
+        t.write(EQ + 0x0A, 8, 0x00 if beams else 0x1F)
+        t.run(6)
+        w1 = window()
+        res["kit"] = {"beams": [beams, t.read(EQ + 0x0A, 8)], "window before": w0, "window after": w1,
+                      "after loading it again": forced(), "reloads asked": t.read(KIT_RELOADS, 16) - r0}
     finally:
         t.close()
 
@@ -128,6 +145,11 @@ def samus_beam(check="samus-beam-mars-demo", base="mars-demo"):
              "in %s her projectile window is not what loading it again gives (%r -> %r): something has streamed "
              "over her graphics since the room loaded them", tag,
              d.get("window"), d.get("window after loading it again"))
+    k = res.get("kit", {})
+    want(k.get("window before") != k.get("after loading it again"),
+         "the kit change does not change what her graphics load as, so the kit phase proves nothing (%r)", k)
+    want(k.get("window after") == k.get("after loading it again") and k.get("reloads asked", 0) >= 1,
+         "after her beams changed in the room her shot graphics are not what loading them gives (%r)", k)
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

@@ -14,18 +14,27 @@ samus-ledge-mars-demo   The demo image of `make demo-mars`. One tracer session, 
 (tools/spikes/samus-collision/room_map.py):
   * a full-block ledge: cells 12-21 solid at row 320 with air above, so its top is y 320 and its left edge x 96;
   * a solid-topped (one-way) platform: cells 56-59 at row 336, top y 336, left edge x 448.
+Then room 00-03 (m5 44): a one-way ledge whose top, y 72, is 8 px off Fusion's sixteen pixel grid -- the only
+one in the castle's first sector (tools/spikes/samus-castle/ledge_find.py).
 She is dropped past each at three x and two heights, holding the direction that faces it, and must end hanging
-(mf SPOSE_HANGING_ON_LEDGE, pose 24) from **that** ledge: her feet 25 to 45 px below its own top, which is where
-SamusSetPose's own case for the pose leaves her (it puts her y on Fusion's sixteen pixel grid). The control at
-each is the same drop holding nothing: Fusion grabs only while the direction she faces is held.
+(mf SPOSE_HANGING_ON_LEDGE, pose 24) from **that** ledge with her feet exactly 34.75 px below its own top, where
+Fusion's own arithmetic hangs her from its own ledges (SamusSetPose puts her y on its 16 px grid plus 2.75 px;
+the unit's hang_align puts her there on an off-grid ledge too), and stay hanging for at least 30 frames with
+the direction still held. The control at each is the same drop holding nothing: Fusion grabs only while the
+direction she faces is held.
 Judged:
   - the full-block ledge is grabbed at every drop (Fusion's own rule, and the proof that the probe works);
   - the one-way ledge is grabbed at every drop (the repair);
-  - neither is grabbed with no key held.
-Mutation:
+  - 00-03's off-grid ledge is grabbed at every drop and hung from at 34.75 px like the others (m5 44);
+  - every grab holds for 30 frames (the lead's "momentarily grab but then always instantly let go": not
+    reproduced on any of sector 0's 87 grabs measured, ledge_hold.py);
+  - none is grabbed with no key held.
+Mutations:
   SAMUS_LEDGE_MUTATE=oneway (SM_MUT_NO_ONEWAY_LEDGE)   `ledge_catch` is left out, as before 2026-11-15: the
                                                        full-block ledge is still grabbed and the one-way ledge
                                                        never is.
+  SAMUS_LEDGE_MUTATE=hang (SM_MUT_NO_HANG_ALIGN)       Fusion's grid alone: on 00-03's ledge her feet end 26.75
+                                                       px below its top.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -49,7 +58,10 @@ ROOM = (0, 5)
 # (name, the x she is dropped at, the heights she is dropped from, the key that faces it, its own top)
 LEDGES = (("the full-block ledge at x 96, top y 320", (84, 86, 88), (336, 342), "RIGHT", 320),
           ("the one-way ledge at x 448, top y 336", (436, 440, 444), (352, 358), "RIGHT", 336))
-HANGS_BELOW = (25, 45)             # px her feet end below the ledge's own top (mf puts her on its 16 px grid)
+OFF_GRID = (("the off-grid one-way ledge at x 384, top y 72", (375, 378, 380), (88, 94), "RIGHT", 72),)
+OFF_GRID_ROOM = (0, 3)
+HANGS_BELOW = 34.75                # px her feet hang below a ledge's top, as Fusion hangs her from its own
+HOLD = 30                          # frames a grab must hold
 
 
 def let_go(t):
@@ -63,7 +75,7 @@ def let_go(t):
     return t.read(SD + 1, 8)
 
 
-def drop(t, x, y, key, frames=36):
+def drop(t, x, y, key, frames=60):
     before = let_go(t)
     for _ in range(3):
         t.write(SD + 0x16, 16, (x + 64) * 4)
@@ -80,8 +92,9 @@ def drop(t, x, y, key, frames=36):
             hurt += 1
     t.cmd("keys none")
     t.run(4)
+    held = sum(1 for p in poses[poses.index(HANG):] if p == HANG) if HANG in poses else 0
     return {"x": x, "from": y, "key": key or "none", "pose before": before, "knocked back": hurt,
-            "grabbed": before != HANG and HANG in poses,
+            "grabbed": before != HANG and HANG in poses, "held": held,
             "poses": sorted(set(poses)), "ended": [round(t.read(SD + 0x16, 16) / 4.0 - 64, 2),
                                                    round(t.read(SD + 0x18, 16) / 4.0, 2), t.read(SD + 1, 8)]}
 
@@ -116,6 +129,19 @@ def session(img, out, P):
             res[name] = [drop(t, x, y, key) for x in xs for y in heights]
             res[name + " (no key)"] = [drop(t, xs[1], heights[0], "")]
         t.shot(os.path.join(out, "S.png"))
+        let_go(t)
+        aria_room_request(t, OFF_GRID_ROOM[0], OFF_GRID_ROOM[1], 120, 100)
+        p.run(30)
+        for _ in range(300):
+            p.run(2)
+            if t.read(C.A_MENU, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
+                break
+        t.run(30)
+        t.write(0x0200042C, 32, t.read(0x0200042C, 32) | 1)
+        for name, xs, heights, key, top in OFF_GRID:
+            res[name] = [drop(t, x, y, key) for x in xs for y in heights]
+            res[name + " (no key)"] = [drop(t, xs[1], heights[0], "")]
+        t.shot(os.path.join(out, "S-off-grid.png"))
     finally:
         t.close()
     return res
@@ -128,7 +154,7 @@ def samus_ledge(check="samus-ledge-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_LEDGE_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    defines = {"oneway": {"SM_MUT_NO_ONEWAY_LEDGE": 1}}.get(mut)
+    defines = {"oneway": {"SM_MUT_NO_ONEWAY_LEDGE": 1}, "hang": {"SM_MUT_NO_HANG_ALIGN": 1}}.get(mut)
     if defines:
         opts["defines"] = defines
     img, _ = C.build_variant("ledge-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
@@ -141,15 +167,15 @@ def samus_ledge(check="samus-ledge-mars-demo", base="mars-demo"):
 
     s = session(img, out, P)
     res["S"] = s
-    for name, xs, heights, key, top in LEDGES:
+    for name, xs, heights, key, top in LEDGES + OFF_GRID:
         rows = s.get(name) or []
-        ok = [r for r in rows if r["grabbed"] and HANGS_BELOW[0] <= r["ended"][1] - top <= HANGS_BELOW[1]]
+        ok = [r for r in rows if r["grabbed"] and r["held"] >= HOLD and r["ended"][1] - top == HANGS_BELOW]
         hurt = [r for r in rows if r["knocked back"]]
         want(len(rows) == len(xs) * len(heights) and len(ok) >= len(rows) - len(hurt) and len(ok) >= 4,
-             "S: dropped past %s holding %s she grabbed it at %d of %d places (%d of them knocked back by the "
-             "room's own enemies), hanging %d to %d px below its own top: %r", name, key, len(ok), len(rows),
-             len(hurt), HANGS_BELOW[0], HANGS_BELOW[1],
-             [{k: r[k] for k in ("x", "from", "grabbed", "poses", "ended")} for r in rows])
+             "S: dropped past %s holding %s she grabbed it, held on for %d frames and hung %.2f px below its own "
+             "top at %d of %d places (%d of them knocked back by the room's own enemies): %r", name, key, HOLD,
+             HANGS_BELOW, len(ok), len(rows), len(hurt),
+             [{k: r[k] for k in ("x", "from", "grabbed", "held", "ended")} for r in rows])
         ctl = (s.get(name + " (no key)") or [{}])[0]
         want(not ctl.get("grabbed"),
              "S: dropped past %s holding nothing she grabbed it anyway, so the drops above prove nothing about "

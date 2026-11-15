@@ -136,3 +136,6 @@ sm_mars_missile_damage         0x08084898  thumb  fusion  base=mars  # GetMissil
 # its enemies use. Takes a pointer to {u16 attack, u16 element} and returns at once while the player is still
 # invulnerable, which is what spaces the hits (cvaos sub_08021654, read).
 sm_aria_damage_player          0x08021654  thumb  aria     # cvaos DamagePlayer
+# m5 42: Aria's splash when its player enters or leaves water (cvaos src/code_08032E4C.c sub_0803319C: type 0 in,
+# with song 0xC0; type 2 out, with 0xC1; the splash object places itself at the player and finds the surface)
+sm_aria_splash           0x0803319C  thumb  aria

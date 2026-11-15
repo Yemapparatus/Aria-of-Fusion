@@ -3,7 +3,8 @@ unit's counters), phase by phase, in one scenario.
 
   python3 tools/spikes/samus-speed/speed.py KIND SCENARIO [TAG]
     KIND      vanilla | mars (slib.image)
-    SCENARIO  03 (three zombies, Aria's room request), 05 (the demo's own walk from 00-04 into 00-05, then the pool),
+    SCENARIO  00 (the castle corridor: running, and running while firing every 4 frames; m5 43), 03 (three zombies,
+              Aria's room request), 05 (the demo's own walk from 00-04 into 00-05, then the pool),
               06 (five skeletons, room request); a trailing "s" plays Soma instead (03s, 05s, 06s)
 Output: build/samus-speed/<TAG or KIND-SCENARIO>/result.json, screenshots and m.png."""
 import os
@@ -97,6 +98,25 @@ try:
         for nm, k in (("walk right", "RIGHT"), ("walk left", "LEFT"), ("walk right 2", "RIGHT"),
                       ("walk left 2", "LEFT")):
             phase(nm, [(k, 180)], 1, shot_at=90)
+    elif room == "00":
+        # m5 43 (the lead, 2026-11-15: "decent slowdown at max fire rate of the full beam while running"): the
+        # long castle corridor 00-00, running RIGHT with B tapped every 4 frames (the beam's fastest), her MARS kit
+        res["arrived"] = L.goto_room(s, 0, 0, 40, 150, not soma)
+        if not soma:
+            L.kit(t)
+        p.run(120)
+        phase("stand", [("none", 30)], 2)
+        phase("run", [("RIGHT", 120)], 1, shot_at=60)
+        res["back"] = L.goto_room(s, 0, 0, 40, 150, not soma)
+        p.run(60)
+        phase("run firing every 4", [("RIGHT+B", 2), ("RIGHT", 2)], 60, shot_at=120)
+        for sec, rm, x, y in ((0, 3, 40, 159), (0, 6, 40, 150)):
+            res["to_%02d" % rm] = L.goto_room(s, sec, rm, x, y, not soma)
+            p.run(60)
+            phase("%02d run firing every 4" % rm, [("RIGHT+B", 2), ("RIGHT", 2)], 50, shot_at=100)
+            res["back_%02d" % rm] = L.goto_room(s, sec, rm, x, y, not soma)
+            p.run(60)
+            phase("%02d run" % rm, [("RIGHT", 200)], 1)
     elif room == "05":
         res["into_0005"] = L.W.castle_walk(p, "RIGHT", 400)
         p.run(260)                                   # the wooden door's hold

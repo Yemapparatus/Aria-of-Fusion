@@ -17,6 +17,9 @@ with the suit they rest within 2 px of where Soma with Skula rests (the floor); 
 14 px below that rest and she returns to it (Soma's own sink is recorded beside hers); from the rest she walks at her
 walking speed with her feet on the water for at least 20 frames and jumps at least 40 px above it; and she is never
 below the pool's floor (where the morph ball rode 14 px into it before the line was clamped).
+Splash (m5 42, the lead's "Yes", 2026-11-15): Aria's own splash object (cvaos sub_08032FC8) must appear when
+Soma walks in (the yardstick), when she falls in, and when she jumps out; the unit counts both kinds.
+Mutation SAMUS_WATER_MUTATE=nosplash (SM_MUT_NO_SPLASH): no splash for her; the splash judgments fail.
 Mutation (SAMUS_WATER_MUTATE=none: the unit's test switch 0x0203F7C0 bit 0 set from the start, so water is air to her
 as it was before this piece): she rests on the floor without the suit and never sinks or returns: S fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -60,6 +63,18 @@ def to_pool(p, t, samus):
     p.run(40)
 
 
+SPLASH_UPD = 0x08032FC8                 # cvaos sub_08032FC8: Aria's splash object (vanilla)
+SPLASHES = 0x0203F7E9                   # the unit's splash counters: +0 going in, +1 coming out (m5 42)
+
+
+def splash_slots(t):
+    """The slots of Aria's effect pool (0x49-0xCF) holding a splash object."""
+    want = C.layout.load().to_combined("aria", SPLASH_UPD)
+    m = t.mem(0x020004E4 + 0x49 * 0x84, 0x84 * (0xD0 - 0x49))
+    return {0x49 + i for i in range(0xD0 - 0x49)
+            if int.from_bytes(m[i * 0x84:i * 0x84 + 4], "little") & ~1 == want}
+
+
 def clear_enemies(t):
     """00-05's pool has mermen: they knock either hero about and the frames stop being about water. The check empties
     the room's entity slots (its own poke, not the image's doing) before each phase; they come back on their own."""
@@ -97,21 +112,26 @@ def session_n(img, out, P, skula):
         def walk_in(frames=150):
             ys = []
             clear_enemies(t)
+            seen, new = splash_slots(t), 0
             t.keys("LEFT")
             for k in range(frames):
                 t.run(1)
                 ys.append(y())
+                now = splash_slots(t)
+                new += len(now - seen)
+                seen = now
                 if k == 45:
                     t.keys("none")
             t.keys("none")
+            res["splashes"] = new
             return ys
         if skula:
             t.write(YELLOW, 8, 2)                               # Skula (yellow soul 1; the slot holds soul + 1)
             t.run(4)
         to_pool(p, t, False)
         ys = walk_in()
-        res = {"rest": rest_of(ys)[0], "deepest": max(ys), "soul": t.read(YELLOW, 8),
-               "ys": [round(v, 2) for v in ys[-40:]]}
+        res.update({"rest": rest_of(ys)[0], "deepest": max(ys), "soul": t.read(YELLOW, 8),
+                    "ys": [round(v, 2) for v in ys[-40:]]})
         t.shot(os.path.join(out, ("N-skula" if skula else "N-float") + ".png"))
     finally:
         t.close()
@@ -144,17 +164,25 @@ def session_s(img, out, P, suit, mut):
             return {"x": t.read(SD + 0x16, 16) / 4.0 - 64, "y": t.read(SD + 0x18, 16) / 4.0,
                     "vy": s16(t.read(SD + 0x1C, 16)) / 32.0, "st": t.read(SD + 0x20, 8)}
 
+        splashes = {"objects": 0}
+
         def play(seq):
             rows = []
             clear_enemies(t)
+            seen = splash_slots(t)
             for keys, n in seq:
                 t.keys(keys)
                 for _ in range(n):
                     t.run(1)
                     rows.append(row())
+                    now = splash_slots(t)
+                    splashes["objects"] += len(now - seen)
+                    seen = now
             t.keys("none")
             return rows
         fall = play((("LEFT", 45), ("none", 85)))
+        res["splash going in"] = {"objects": splashes["objects"], "counted": t.read(SPLASHES, 8)}
+        splashes["objects"] = 0
         ys = [r["y"] for r in fall]
         rest, held = rest_of(ys)
         res["fall"] = {"rest": rest, "held": held, "deepest": max(ys),
@@ -163,7 +191,9 @@ def session_s(img, out, P, suit, mut):
         t.shot(os.path.join(out, tag + "-rest.png"))
         # The jump first, where she fell in (x about 153): from about x 190 the one-way platform of 00-05 is overhead
         # and her jump stops under it (recorded in m5-samus-water.md as found, not repaired).
+        o0 = t.read(SPLASHES + 1, 8)
         jump = play((("A", 30), ("none", 70)))
+        res["splash coming out"] = {"objects": splashes["objects"], "counted": t.read(SPLASHES + 1, 8) - o0}
         jys = [r["y"] for r in jump]
         res["jump"] = {"highest": min(jys), "back": rest_of(jys)[0], "deepest": max(jys),
                        "sinks": t.read(WAT + 0x10, 32), "x": round(jump[0]["x"], 2)}
@@ -186,6 +216,8 @@ def samus_water(check="samus-water-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_WATER_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
+    if mut == "nosplash":
+        opts["defines"] = {"SM_MUT_NO_SPLASH": 1}
     img, _ = C.build_variant("water-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -224,6 +256,16 @@ def samus_water(check="samus-water-mars-demo", base="mars-demo"):
          "S: after the jump she settled at %r, not back on the water at %r", sj.get("back"), sf.get("rest"))
     want(s.get("deepest_all") is not None and nk is not None and s["deepest_all"] <= nk + 1, "S: she reached %r, "
          "below the pool's floor at %r", s.get("deepest_all"), nk)
+    # m5 42: Aria's own splash, going in (Soma the yardstick) and, for her, coming out of a jump
+    want((n.get("splashes") or 0) >= 1, "N: Aria's own Soma made no splash walking into the pool, so the room proves "
+         "nothing about hers (%r)", n.get("splashes"))
+    si, so = s.get("splash going in") or {}, s.get("splash coming out") or {}
+    want(si.get("objects", 0) >= 1 and si.get("counted", 0) >= 1,
+         "S: falling into the pool made %r splash objects (the unit counted %r), Aria's own Soma %r",
+         si.get("objects"), si.get("counted"), n.get("splashes"))
+    want(so.get("objects", 0) >= 1 and so.get("counted", 0) >= 1,
+         "S: jumping out of the pool made %r splash objects (the unit counted %r)", so.get("objects"),
+         so.get("counted"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

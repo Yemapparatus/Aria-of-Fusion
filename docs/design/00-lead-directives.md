@@ -963,3 +963,31 @@ What this fixes:
 - **Reading:** the roll cannot be chance at power-on (the machine starts the same way every time), so it comes from
   what play changes: the save directory's write counter, and after a soft reset the game's frame counters. Over many
   sessions it is even; a blank cartridge always starts with Fusion's.
+
+## 2026-11-15, evening: Samus in the castle -- the six open items, and what poison and curse do to her
+
+Shown the six faults `m3-heroes.md` 5 and `m5-samus-castle.md` still record (the railings, her shot graphics after
+a beam pickup, poison and curse, water, the slowdown, the ledge hang), with "energy drain for poison, blocked
+missiles for curse" offered:
+
+> 1: Yes
+> 2: Yes
+> 3: Yes. Both suggestions are good
+> 4: Yes
+> 5: Yes, I was still getting decent slowdown at max fire rate of the full beam while running
+> 6: yes. there were also some odd ledges that she would momentarily grab but then always instantly let go.
+
+What this fixes:
+
+- **All six are to be repaired**, in that order.
+- **Poison drains her energy; curse blocks her missiles.** Aria's ailments already stand on her (`m5-samus-castle.md`
+  37); these are what they now do to her, in place of what they do to Soma.
+- **Reading:** the drain runs on Aria's own 600-frame poison clock and takes one energy every 15 frames of it, never
+  her last (a design value: Aria's poison quarters Soma's stats and drains nothing, so there is no figure of its
+  own to copy); "blocks missiles" is her missile button refused for as long as Aria's curse lasts, which also
+  refuses the missile charge and, in the ball, power bombs (to be confirmed).
+- **Not changed: the water's speeds.** Item 4 as offered included Fusion's underwater slowing; the lead had
+  decided "Leave land speeds" on 2026-11-13, and the offer called it a fault by mistake. It stays off until the
+  lead says otherwise (asked, `m5-samus-castle.md` 42.4).
+- **New fault**: ledges she grabs for a moment and always lets go of at once; found by the lead, place not given.
+- **The slowdown** to look at is the full beam at its highest rate of fire while running.

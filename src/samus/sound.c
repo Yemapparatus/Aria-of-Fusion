@@ -62,6 +62,8 @@ typedef unsigned int u32;
 #define OP_VOICE       1u       /* the hurt-pose wrapper: her hurt sound (and Fusion's low-energy beep) */
 #define OP_STOP        2u
 #define OP_STOPALL     3u
+#define OP_ARIA_SONG   4u       /* m5 42: one of Aria's own songs, by Aria's PlaySong (the stone's end) */
+#define OP_ARIA_SPLASH 5u       /* m5 42: Aria's own splash at the player (cvaos sub_0803319C, its type) */
 
 #define FUSION_SOUNDS  745u     /* ids in sSoundDataEntries (port-cross-sound.md 1) */
 #define PLAYER_MULTI   1u
@@ -98,6 +100,13 @@ void sm_snd_request(u32 id)      { request(OP_PLAY, id & 0xFFFF); }
 void sm_snd_voice_request(u32 id) { request(OP_VOICE, id & 0xFFFF); }
 void sm_snd_stop_request(u32 id) { request(OP_STOP, id & 0xFFFF); }
 void sm_snd_stopall_request(void) { request(OP_STOPALL, 0); }
+/* m5 42: what her unit asks of Aria itself from inside the swap, where three of Aria's music players (0, 1, 7) are
+ * swapped out (a PlaySong for a song on one of them would write into her Fusion RAM and be undone by the swap):
+ * done in sm_snd_frame, outside it. */
+void sm_aria_song_request(u32 id)   { request(OP_ARIA_SONG, id & 0x0FFF); }
+void sm_aria_splash_request(u32 type) { request(OP_ARIA_SPLASH, type & 0x0FFF); }
+extern void sm_aria_play_song(u32 id);
+extern void sm_aria_splash(u32 type);
 
 /* Fusion's effect priorities 128-255 on Aria's scale 40-100, order kept (port-xsound-proto.md). */
 static u32 aria_prio(u32 p)
@@ -224,6 +233,10 @@ void sm_snd_frame(void)
             play(op, id);
         else if (op == OP_STOP)
             stop(id);
+        else if (op == OP_ARIA_SONG)
+            sm_aria_play_song(id);
+        else if (op == OP_ARIA_SPLASH)
+            sm_aria_splash(id);
         else
             for (p = 1; p < 8; p++)                /* Fusion stops everything; here only what is hers: the castle's
                                                       music and effects are the castle's */

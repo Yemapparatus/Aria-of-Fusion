@@ -294,6 +294,18 @@ and 92 HP off his 2444 -- which is also why he had no second phase (`m5-samus-ca
 now reads the bit. Check `samus-bosses-mars-demo` (his first phase, mutation `any`). VERIFIED. Still ASSUMED
 there: the 16 x 32 px box the pass uses for every enemy, where Aria gives each its own.
 
+**Repaired 2026-11-15, the lead's six "Yes" of the evening** (`m5-samus-castle.md` 41-45): her shot graphics now
+follow a beam or missile picked up in the middle of a room (41; `samus-beam` also read the wrong tiles since
+section 25 moved them, and reads hers again); poison drains her energy (one each 15 frames of Aria's own 600-frame
+clock, never her last) and curse takes her missile button for as long as Aria's curse lasts, and both now end --
+before, nothing counted them down for her (42, check `samus-ailments-mars-demo`); Aria's own splash and its sound
+when she goes into and out of water (42.3); she hangs 34.75 px below every ledge's top, as Fusion hangs her from
+its own, where Aria's 8 px cells left her 8 px off on an off-grid ledge (44). **Measured, not repaired:** the
+slowdown running with the full beam fired every 4 frames among enemies (74 % in 00-03, 68 % in 00-06; 100 % with no
+enemies or no firing; 43); the railings, where Aria draws its own hero's weapon behind them too (45); grabs that
+let go at once, not reproduced in sector 0's 87 measured grabs (44). Fusion's underwater slowing stays off, by the
+lead's decision of 2026-11-13 (42.4).
+
 **Repaired 2026-11-15 by the lead's decision ("vanila's one shot restore from room entry"): "No functioning
 suspend feature".** SLEEP is allowed in the adventure again: it writes the file's live copy, where vanilla keeps
 its own suspend, the kernel records a one-shot suspend (directory flags bit 3, and bit 4 for the engine), play
@@ -672,6 +684,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F7B0-0x0203F7BF | her HUD counts handed to the draw hook (2026-11-12) | `life.c` |
 | 0x0203F7C0-0x0203F7D7 | water (2026-11-13): test switch, the line's state and depth, its sink and speed, her fall and the line's row, counters | `samus.c` |
 | 0x0203F7D8-0x0203F7DF | the breakables' record (2026-11-13): the sources that have taken a wall's HP and which wall, canisters broken, torches and large candles broken | `candles.c` |
+| 0x0203F7E0-0x0203F7ED | 2026-11-15 (m5 41-44): +0/+1 the beams and weapons her shot tiles were loaded for, +2 u16 the loads a change of kit asked for; +4 u16 energy poison took, +6 u16 frames the curse refused her missile button; +8 she was in water last update, +9/+0A splashes in and out; +0B she hung last update, +0C u16 hangs moved onto Aria's ledges | `samus.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
 
 IWRAM in Aria: the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,

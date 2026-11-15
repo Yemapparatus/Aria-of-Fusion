@@ -2226,3 +2226,133 @@ and all three sessions fail.
 continued boot setting the bit, and the two are not run together; the bit is Aria's and neither hero unit reads
 or writes it, so Samus after a death is **INFERRED**, not measured. No Clock Tower scene is driven: room 180
 (Yoko Belnades) is the check's scene room, and the repair is in the entry into play, not in any room.
+
+## 41. Her shot graphics follow a change of kit (2026-11-15)
+
+The lead: *"Yes"* to section 20's "found, not repaired": her shot graphics did not follow a beam picked up in play.
+Fusion's loaders draw her shot for the beams and missiles she has when they run, and they ran at her arrival, at a
+room load and at a switch on the pause page (`m4-samus-life.md` 5) -- never when a pickup changes her kit in the
+middle of a room. Now, inside her swap, whenever `gEquipment.beamStatus` or `weaponsStatus` differs from what the
+tiles were last loaded for (EWRAM 0x0203F7E0/0x0203F7E1), they are loaded again (0x0203F7E2 counts those loads).
+
+**A check that proved nothing, found on the way.** `samus-beam` read her projectile window at OBJ tiles
+0x0C0-0x0FF, where it was before section 25 moved it into slot 14's four strips (0x310, 0x330, 0x350, 0x370, commit
+`4e76011`). Since then it compared tiles that were not hers, so its "the window is what loading it gives" held
+whatever the unit did. It reads the four strips now; its mutation `noreload` fails it again in both rooms
+(**VERIFIED**, 2026-11-15). Its new kit phase: in 05-10 her beam byte is changed from 0x1F to 0, and within six
+frames the window must change and again be exactly what loading it gives. Mutation `kit`
+(`SM_MUT_NO_KIT_RELOAD`) fails it. **VERIFIED**.
+
+## 42. Poison drains her energy, curse blocks her missiles; Aria's splash (2026-11-15)
+
+The lead, offered "energy drain for poison, blocked missiles for curse": *"Yes. Both suggestions are good"*.
+
+### 42.1 What Aria does
+
+**VERIFIED** (read: cvaos `sub_08021994`, src/code/code_080211F0.c; the table at 0x080E1338 read from the ROM):
+poison and curse are bits 0 and 1 of the status word 0x02013270, each with a counter (0x02013272, 0x02013274) set by
+the hit to **600** frames. Aria's status step takes one off each counter a frame and clears the bit at zero; while
+poisoned its hero's three stats are quartered, and while cursed his MP drains by max/128 every 4 frames and does not
+regenerate. That step is in his update, which does not run for her -- so since section 37 let the ailments stand on
+her, a poisoning or a curse on her **never ended**.
+
+### 42.2 For her
+
+`ailment_step` (src/samus/samus.c), every update: Aria's countdown, as its step does it; and while poisoned her
+energy goes down by one each time the counter reaches a multiple of 15 (`POISON_EVERY`, a design value), never below
+1 -- a whole poisoning takes 39. The energy is taken off her own figure, which life.c then writes to Aria's HP word,
+so the drain is never taken for a hit (no hurt pose). While cursed, the key feed takes her arm-missile button
+(mf `gButtonAssignments.armMissiles`) out of her keys: no missiles, no missile charge, and in the ball no power
+bombs, since Fusion lays those with the same button. **Reading** (directives): power bombs count as missiles.
+
+Check `samus-ailments-mars-demo`, in the save room 00-14 (no enemies), each ailment set as a hit sets it:
+Soma's poison and curse each last 600 frames by Aria's own clock and hers exactly as long; a poisoning takes her
+from 99 to 60 (39) with no hit counted, and from 3 to 1; cursed, her arm button held with B pressed every 12 frames
+for 240 frames fires nothing (10 missiles stay 10, the arm key refused on all 240 frames), and once the curse has
+ended the same keys fire (10 to 7). Mutations `clock` (neither ends; the drain goes on to 1), `poison` and `curse`
+each fail it. **VERIFIED**, 2026-11-15.
+
+### 42.3 Aria's splash, and two of its sounds from inside her swap
+
+*"There's no splash or sound"* when she enters water. **VERIFIED** (measured, `tools/spikes/samus-castle/splash.py`:
+Soma walking into 00-05's pool; read, cvaos src/code/code_08014548.c and src/code_08032E4C.c): Aria's player code
+makes its splash when water is at the player's feet - 8, 5 px to either side: going in while falling faster than
+1.5 px a frame, `sub_0803319C(0)`, which creates the splash object (`sub_08032FC8`, which places itself at the
+player object and finds the surface) and plays song 0xC0; coming out while rising faster than 1.5 px a frame, type 2
+and song 0xC1. `splash_check` asks the same question of her, from the bridge's own water test.
+
+It calls Aria **after** her swap, through her sound queue (sound.c, two new requests: one of Aria's songs, Aria's
+splash). Three of Aria's music players (0, 1 and 7) lie in the IWRAM window the swap exchanges, so a `PlaySong`
+from inside it is safe only for a song on another player. Section 37's stone song (0xAF) was called from inside the
+swap; it is on player 4 and played (measured: with the old call put back, her side still finds it), and it goes
+through the queue now as well.
+
+`samus-water-mars-demo` judges Aria's splash object for Soma walking in (the yardstick), for her falling in and for
+her jumping out; mutation `nosplash` (`SM_MUT_NO_SPLASH`) fails both of hers. **VERIFIED**.
+
+### 42.4 The rest of the water item
+
+* **Fusion's underwater slowing is not switched on.** The lead decided on 2026-11-13, "Leave land speeds"; the
+  list of 2026-11-15 offered it again as a fault, which it is not, and the lead has been asked whether that
+  decision changes.
+* **The cut-short jump at 00-05's platform edge no longer happens.** Measured (`waterjump.py`): from the water near
+  the platform's left edge she now rises 89.75 px (her Hi-Jump) through the one-way platform; the 57.75 px recorded
+  as her ordinary jump was the castle's staircase over the pool's left end stopping her head. Whether Aria's own
+  hero passes up through those stairs from below was not settled: his jump does not reach them from the pool or
+  the platform (`stairs_below.py`).
+
+## 43. The slowdown with the full beam at its fastest, running (2026-11-15, measured, not repaired)
+
+The lead: *"I was still getting decent slowdown at max fire rate of the full beam while running"*. Measured
+(`tools/spikes/samus-speed/speed.py mars 00`, the MARS demo, her full beam, RIGHT held with B every 4 frames):
+
+| Room | Running | Running and firing every 4 frames |
+|---|---|---|
+| 00-00 (no enemies) | 100 % | 100 % (her update 86 scanlines, at most 110) |
+| 00-03 (three zombies) | 100 % | **74 %** (her update 91, at most 111) |
+| 00-06 (five skeletons) | 100 % | **68 %** (91, at most 122) |
+
+While she fires, her update's parts: the swap 22 scanlines (always), her collision 11-13, Fusion's projectile update
+about 14 and its projectile drawing about 7, her hit pass and the breakables 12-15 between them. Measured with
+three probe builds: no hit handed to Aria 78.5 % / 74 %; no hit spark 74 % / 68 %; no breakables pass 83.5 % / 63 % --
+each with a different number of enemies left alive, so none is a clean figure, and none is the whole of it. The
+cost is the sum of Fusion's own projectile code on top of her fixed costs, in rooms whose own enemies already take
+much of the frame. A pass of its own, aimed at Fusion's projectile update and the swap, is what it needs; the
+lead is asked whether to do that next.
+
+## 44. Her hang on Aria's off-grid ledges (2026-11-15)
+
+The lead: *"yes"* to the hang being on Fusion's grid, and *"there were also some odd ledges that she would
+momentarily grab but then always instantly let go"*.
+
+* **The hang.** `SamusSetPose`'s own case for the hanging pose puts her y on Fusion's 16 px grid plus 2.75 px,
+  which on every Fusion ledge is 34.75 px below the ledge's top. Aria's cells are 8 px, and a ledge whose top is
+  8 px off that grid left her 8 px off it: **VERIFIED** on 00-03's one-way ledge at x 384, top y 72 (feet at 98.75,
+  26.75 below it), the one such ledge among sector 0's 114 grabbable edges (`ledge_find.py`). `hang_align` finds
+  the ledge's top at her side on the first frame she hangs and puts her at 34.75 below it; 00-03 now holds her at
+  106.75 and 00-05's two ledges at 354.75 and 370.75, as before.
+* **Grabs that let go.** Not reproduced: 91 drops past sector 0's edges (`ledge_hold.py`), 87 grabs, every one held
+  for 40 frames with the direction held. The lead has been asked where they met it.
+* `samus-ledge-mars-demo` now also drops her past 00-03's ledge, and judges every grab to hang exactly 34.75 px
+  below its ledge and hold for 30 frames. Mutation `hang` (`SM_MUT_NO_HANG_ALIGN`): 26.75 at 00-03; `oneway` as
+  before.
+
+## 45. The railings: she is drawn as Aria draws its own hero (2026-11-15, measured, no change)
+
+Section 4's item 4 said her shots, bombs and ball took the priority of Soma's *body* where they should take his
+*weapon's*. Measured (`tools/spikes/samus-castle/weapon_prio.py`, Soma attacking in four rooms): Aria gives his
+weapon (tiles 0x310-0x37F) **the same** priority as his body in every room -- 2 in 00-04 and 03-23, behind the
+railing layers (BG0 and BG1, priorities 0 and 1), and 1 in 00-00. So his knife disappears behind 00-04's railing as
+her shots do. Nothing was changed; whether to draw her shots and bombs in front of the railing anyway, which Aria
+does not do for its own hero, is the lead's call.
+
+## 46. The spike check's own refill (2026-11-15)
+
+`samus-spikes-mars-demo` failed on the build of sections 41-44, and nothing of the game had changed (a build with
+every one of their switches off showed the same hits): its Screw Attack probe wrote her energy back to 900 whenever
+it fell under 300, and that write races her update; on the new build's frame timing it landed on a frame where her
+update put the old figure back, and the probe read a "drop" of 682. It now starts her at 1999 and never refills.
+Every hit still costs 60. Two things seen on the way, both the probe's and not the game's: the probe clears her
+50-frame spike timer on every frame it counts as "damaging", and the Speed Booster counter keeps that true through
+her hurt pose, so it makes a second hit fall due on the next frame (two 60s a frame apart); and one drop of 22 in
+that room comes from something other than the spikes (not looked into). Its mutation `screw` still fails it.

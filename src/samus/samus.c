@@ -832,6 +832,39 @@ static void ledge_catch(void)
 #endif
 }
 
+/* m5 44 (the lead, 2026-11-15: "yes" to her hang being on Fusion's grid): the hanging pose's own case in
+ * SamusSetPose puts her y on Fusion's 16 px grid plus 2.75 px, which on Fusion's ledges -- every top on that grid --
+ * is always 34.75 px below the ledge's top. Aria's cells are 8 px, and a ledge whose top is 8 px off that grid left
+ * her 8 px off it (measured: 00-03's one-way ledge at x 384, top y 72: her feet at 98.75, 26.75 below it, where
+ * 00-05's two ledges hold her at 34.75). On the first frame she hangs, the ledge's top is found at her side (the
+ * same question as the grab's: solid, or Aria's one-way terrain) and she is put where Fusion's own arithmetic would
+ * have put her on a ledge of its own. Both grabs, Fusion's and ledge_catch's, come through here.
+ * 0x0203F7EB u8 she hung last frame; 0x0203F7EC u16 hangs it moved. SM_MUT_NO_HANG_ALIGN leaves Fusion's grid. */
+#define HUNG_LAST      (*(volatile u8 *)0x0203F7EBu)
+#define HANGS_ALIGNED  (*(volatile u16 *)0x0203F7ECu)
+#define HANG_BELOW_SUB (34 * 4 + 3)                     /* 34.75 px: her feet below a ledge's top, as Fusion hangs */
+
+static void hang_align(void)
+{
+    u32 hung = F8(gSamusData + 1) == SPOSE_HANGING_ON_LEDGE;
+#ifndef SM_MUT_NO_HANG_ALIGN
+    if (hung && !HUNG_LAST) {
+        int x = (int)F16(gSamusData + 0x16), y = (int)F16(gSamusData + 0x18), k;
+        int side = x + ((F16(gSamusData + 0x12) & 0x10) ? 31 : -31);
+        for (k = 40 * 4; k >= 20 * 4; k -= 4)         /* down from 40 px above her feet: the first solid row */
+            if (grab_solid(side, y - k)) {
+                int top = ((y - k) >> 2) << 2, want = top + HANG_BELOW_SUB;
+                if (want != y) {
+                    F16(gSamusData + 0x18) = (u16)want;
+                    HANGS_ALIGNED++;
+                }
+                break;
+            }
+    }
+#endif
+    HUNG_LAST = (u8)hung;
+}
+
 #define ARIA_FOOT      8                 /* px either side: her own half-width, rounded out (m5 38) */
 #define FOOT_FRAMES    (*(volatile u32 *)0x0203F684u)  /* ours: answers his foot gave that her centre did not */
 #define SNAP_UP        8                 /* px: a 1:1 slope rises 7.5 px over her half-width */
@@ -1163,6 +1196,10 @@ static void float_after(void)
     }
 }
 
+#define PROJ_KIT_BEAMS (*(volatile u8 *)0x0203F7E0u)   /* m5 41: the beams her shot tiles were loaded for */
+#define PROJ_KIT_WPNS  (*(volatile u8 *)0x0203F7E1u)   /* m5 41: and the weapons (missile kinds) */
+#define PROJ_KIT_RELOADS (*(volatile u16 *)0x0203F7E2u) /* m5 41: loads a change of kit asked for */
+
 /* Runs inside the swap. Fusion's loaders DMA to OBJ tiles 0x80-0xBF and OBJ palette row 2; those are Aria's, so they
  * are saved first, the loaded tiles and palette copied to PROJ_TILE and PROJ_PALBUF, and Aria's restored. */
 static void load_proj_gfx(void)
@@ -1415,6 +1452,8 @@ static void scene_check(void)
  * Measured: Soma breaks out in 31 frames of mashing and she in 29, where neither does at all standing still.
  * CTL+0xB2 u16 counts the stones she has broken out of. */
 #define ARIA_NEW_KEYS  (*(volatile u16 *)0x0200001Eu)  /* the word Aria's own step reads (gEwramData + 0x1E) */
+extern void sm_aria_song_request(u32 id);              /* sound.c, m5 42: Aria's own songs and splash, played */
+extern void sm_aria_splash_request(u32 type);          /* after the swap through her sound queue */
 #define STONE_COUNT    (*(volatile u16 *)0x02013276u)  /* its counter, set by the hit from the table 0x080E1338 */
 #define STONE_BROKEN   (*(volatile u32 *)0x0203F688u)
 
@@ -1435,7 +1474,71 @@ static void stone_check(void)
     STONE_COUNT = 0;
     ARIA_STATUS = (u16)(ARIA_STATUS & ~4u);
     STONE_BROKEN++;
-    sm_aria_play_song(0xAF);                           /* Aria's own, as its step plays it */
+    /* Aria's own, as its step plays it -- through the sound queue, after the swap (m5 42): three of Aria's music
+     * players (0, 1 and 7) lie in the IWRAM window the swap exchanges, so a PlaySong inside it is safe only for a
+     * song on another player. 0xAF is on player 4 and played either way (measured); the queue makes it so for any. */
+    sm_aria_song_request(0xAF);
+#endif
+}
+
+/* m5 42 (the lead, 2026-11-15: "Yes. Both suggestions are good" -- poison drains her energy, curse blocks her
+ * missiles). Aria's poison and curse are bits 0 and 1 of its status word, each with a counter from the table at
+ * 0x080E1338 (600 frames for both, read from the ROM). Its status step (sub_08021994, run by its hero's update and
+ * so never for her) takes one off each counter a frame and clears the bit at zero, and while the bits stand it
+ * quarters three of Soma's stats (poison) and drains his MP and stops its regeneration (curse). For her, the
+ * countdown is Aria's, here; poison takes her energy, one every POISON_EVERY frames of its counter and never her
+ * last one; curse refuses her missile button (samus.c's key feed, below). */
+#define ARIA_AIL_TIMER(i) (*(volatile s16 *)(0x02013272u + 2u * (i)))
+#define POISON_EVERY   15u                             /* a design value: 39 energy over a whole poisoning */
+#define POISON_DRAINED (*(volatile u16 *)0x0203F7E4u)  /* energy poison has taken from her */
+#define CURSE_REFUSED  (*(volatile u16 *)0x0203F7E6u)  /* frames the curse kept her missile button from her */
+#define F_ENERGY       0x03001310u                     /* mf gEquipment.currentEnergy, inside the swap */
+
+static void ailment_step(void)
+{
+    u32 i;
+#ifndef SM_MUT_NO_AILMENT_CLOCK
+    for (i = 0; i < 2; i++)
+        if (ARIA_AIL_TIMER(i) > 0 && --ARIA_AIL_TIMER(i) <= 0) {
+            ARIA_AIL_TIMER(i) = 0;
+            ARIA_STATUS = (u16)(ARIA_STATUS & ~(1u << i));
+        }
+#else
+    (void)i;
+#endif
+#ifndef SM_MUT_NO_POISON
+    if ((ARIA_STATUS & 1) && (u32)ARIA_AIL_TIMER(0) % POISON_EVERY == 0 && F16(F_ENERGY) > 1) {
+        F16(F_ENERGY) = (u16)(F16(F_ENERGY) - 1);
+        POISON_DRAINED++;
+    }
+#endif
+}
+
+/* m5 42 (the lead, 2026-11-15: "Yes" to "there's no splash or sound" when she enters water): Aria's own rule,
+ * read from its player code (cvaos src/code/code_08014548.c, around its calls of sub_0803319C): water at the
+ * player's feet - 8, 5 px to either side, makes him "in water"; going in while falling faster than 1.5 px a frame
+ * makes Aria's splash type 0 (with song 0xC0), coming out while rising faster than 1.5 px a frame makes type 2
+ * (song 0xC1). The splash object places itself at the player object and finds the surface itself. Her state is
+ * hers; the splash is asked for through the sound queue, after the swap. */
+#define SPLASH_IN      (*(volatile u8 *)0x0203F7E8u)   /* she was in water at her last update */
+#define SPLASHES_IN    (*(volatile u8 *)0x0203F7E9u)   /* splashes going in */
+#define SPLASHES_OUT   (*(volatile u8 *)0x0203F7EAu)   /* splashes coming out */
+#define SPLASH_SPEED   48                              /* 1.5 px a frame, in Fusion's 1/32 px (Aria: 0x18000) */
+static void splash_check(void)
+{
+#ifndef SM_MUT_NO_SPLASH
+    s32 x = (s32)(s16)F16(gSamusData + 0x16) >> 2;
+    s32 y = ((s32)(s16)F16(gSamusData + 0x18) >> 2) - 8;
+    s32 vy = (s16)F16(gSamusData + 0x1C);              /* up positive */
+    u32 in = water(x - 5, y) || water(x + 5, y);
+    if (in && !SPLASH_IN && vy < -SPLASH_SPEED) {
+        sm_aria_splash_request(0);
+        SPLASHES_IN++;
+    } else if (!in && SPLASH_IN && vy > SPLASH_SPEED) {
+        sm_aria_splash_request(2);
+        SPLASHES_OUT++;
+    }
+    SPLASH_IN = (u8)in;
 #endif
 }
 
@@ -1994,6 +2097,15 @@ void sm_update(u8 *e)
     }
     ox = (F16(gSamusData + 0x16) >> 2) - X_OFF;
     oy = F16(gSamusData + 0x18) >> 2;
+#ifndef SM_MUT_NO_CURSE
+    if (ARIA_STATUS & 2) {                             /* m5 42: cursed, no missiles (her arm-missile button, mf */
+        u32 arm = F16(0x03001450u);                    /* gButtonAssignments.armMissiles: missiles, their charge and */
+        if (keys & arm)                                /* in the ball the power bombs) */
+            CURSE_REFUSED++;
+        keys &= ~arm;
+        newk &= ~arm;
+    }
+#endif
     F16(gButtonInput) = keys;
     F16(gChangedInput) = newk;
     CTL16(0x0C) = keys;
@@ -2017,6 +2129,8 @@ void sm_update(u8 *e)
     scene_check();                                     /* the lead's directive: no story scenes while she plays */
     plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
     stone_check();                                     /* m5 37: her way out of a petrification, Aria's own rule */
+    ailment_step();                                    /* m5 42: poison and curse, Aria's clock, her terms */
+    splash_check();                                    /* m5 42: Aria's splash when she goes in or out of water */
     spike_check();                                     /* m5: Aria's spikes under her feet */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
@@ -2065,6 +2179,7 @@ void sm_update(u8 *e)
         sm_SamusUpdateCollisionData();
         stair_snap(0);
         ledge_catch();                                 /* m5 35: Aria's one-way ledges are grabbable too */
+        hang_align();                                  /* m5 44: and she hangs where Fusion would hang her */
         float_after();
     }
     seg(2);
@@ -2080,9 +2195,22 @@ void sm_update(u8 *e)
     CTL16(0x5A) = CAM_Y;
     F16(0x03001228u) = (u16)((CAM_X + X_OFF) * 4);
     F16(0x0300122Au) = (u16)(CAM_Y * 4);
+#ifndef SM_MUT_NO_KIT_RELOAD
+    /* m5 41 (the lead, 2026-11-15: "Yes" to her shot graphics following a beam picked up in play): Fusion's
+     * loaders draw the shot for the beams and missiles she has when they run, and they ran at her arrival, at a
+     * room load and at a switch on the pause page -- not when a pickup changes her kit in the middle of a room. So
+     * whenever her beam or weapon byte differs from what the tiles were loaded for, they are loaded again. */
+    if (F8(0x0300131Au) != PROJ_KIT_BEAMS || F8(0x0300131Bu) != PROJ_KIT_WPNS) {
+        if (!(CTL[0x40] & 2))
+            PROJ_KIT_RELOADS++;
+        CTL[0x40] |= 2;
+    }
+#endif
     if (CTL[0x40] & 2) {
         CTL[0x40] &= ~2;
         load_proj_gfx();
+        PROJ_KIT_BEAMS = F8(0x0300131Au);               /* gEquipment.beamStatus, weaponsStatus */
+        PROJ_KIT_WPNS = F8(0x0300131Bu);
     }
     if (life_dying)
         sm_life_gfx_before();                          /* m4: Aria's tiles under Fusion's dying-pose VRAM copies */
