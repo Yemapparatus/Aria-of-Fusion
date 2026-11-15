@@ -1,14 +1,26 @@
 /* font.c - the kernel's own 5x7 font (drawn for this project; no game or font-file bytes). Upper case, digits and a
  * little punctuation; every other character is blank. Each glyph is seven rows of five columns, '#' = ink. The front
- * end (front.c) turns it into 4bpp tiles at run time: tile n is the character 32 + n, ink is colour 1.
+ * end (front.c) turns it into 4bpp tiles at run time: tile n is the character 32 + n, drawn bold (each row with
+ * itself one pixel to the right) in colour 1 (top four rows) and 2 (bottom three), with a shadow in colour 3 one
+ * pixel down and right.
  * docs/design/m1-front-end.md, "The screen". */
 #include "kernel_front.h"
 
 /* The screen's other data (front.c), here in their own translation unit so the code reads them from ROM and they
  * can be checked and changed in a built image (tools/emu_checks/_common.py mutations k-front-white, k-confirm-yes).
- * Colours (BGR555): the backdrop (black), then the text colour of palette banks 0 (white), 1 (yellow: selected) and
- * 2 (grey). */
-const u16 kfront_palette[4] = {0x0000, 0x7FFF, 0x03FF, 0x4A52};
+ * Colours (BGR555; docs/design/m6-title-screen.md): [0] the backdrop (black). Then three for each text palette bank
+ * -- 0 normal, 1 selected (and the heading), 2 dim -- for a glyph's top four rows, its bottom three and its shadow:
+ * the selected bank is the gold over orange of the art's PRESS START. Then the panels' four (bank 3): the frame's
+ * lit edge (top and left), its shaded edge (bottom and right), the rim inside it and the fill. The panels are
+ * alpha-blended over the art (front.c), so these are their colours before the blend. */
+#define RGB(r, g, b) ((r) | (g) << 5 | (b) << 10)
+const u16 kfront_palette[KFRONT_COLOURS] = {
+    0x0000,
+    RGB(31, 31, 31), RGB(22, 22, 30), RGB(1, 0, 4),
+    RGB(31, 30, 8), RGB(31, 17, 2), RGB(1, 0, 4),
+    RGB(21, 20, 27), RGB(17, 16, 24), RGB(1, 0, 4),
+    RGB(24, 28, 31), RGB(9, 12, 20), RGB(6, 7, 14), RGB(3, 1, 8),
+};
 /* Where the cursor starts in a question (Erase, New over an adventure): 0 = NO. */
 const u8 kfront_confirm_default = 0;
 

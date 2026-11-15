@@ -1,4 +1,5 @@
-"""The kernel's new/continue screen at power-on (docs/design/m1-front-end.md, "The screen").
+"""The kernel's screen at power-on: the title, then the files (docs/design/m1-front-end.md, "The screen";
+docs/design/m6-title-screen.md).
 
 frontend-screen  One tracer session on the front-end image without test hooks (exactly what `make demo` builds:
                  both hook units, no cold-boot arrival, start arrival fusion:s1-west-tube). Power-on over five chips,
@@ -13,17 +14,29 @@ frontend-screen  One tracer session on the front-end image without test hooks (e
                  For each: every frame from power-on until the screen is up is screenshotted; frame 1 may hold whole
                  white rows at the top only (mGBA's power-on forced blank before the cartridge's first instruction,
                  which on this emulator starts at scanline 126-128), every row below it and every later frame must
-                 be black until the screen appears, and from then on the frame must not change. The screen's text
-                 (read from its map in VRAM) must say what the directory says, the display must be BG0 only, the
-                 cursor (yellow) must be on the right file, and the kernel must not have stored anything to the
-                 chip at power-on (no store traced). Keys held at power-on (A+B+START+SELECT, as after Aria's soft
-                 reset) must not act until released.
-                 Then, on the zero chip: A (file 1), A (NEW): every frame from the press until Samus's tube room is
-                 lit must be black (the screen, then black, then the room: nothing else), the hand-over must carry
-                 the start arrival (0x0001), the directory must say "file 1, an adventure, no checkpoint", and
-                 Samus must be in play in room 49. PNGs of each screen are kept beside the summary.
+                 be black until the screen appears. The screen opens on the TITLE (m6): the display is BG0 and BG1
+                 and the frame is, pixel for pixel, the title art the image carries in region front_art, drawn here
+                 from that blob with PRESS START on -- and that blob must be the one tools/title_art.py makes from
+                 art/title.json. The kernel must not have stored anything to the chip at power-on (no store traced).
+                 START goes on to the FILES: their text (read from the map in VRAM) must say what the directory says,
+                 the cursor (selected colour) must be on the right file, the layers are BG0, BG1 and BG2 with BG2
+                 alpha-blended over BG1 (12/16 over 5/16), the art's palette is the blob's at 5/16, the backdrop is
+                 black and the panels' map frames both files.
+                 On the zero chip, more: the title is watched for 80 frames with no key: every frame is the art
+                 with PRESS START on or off, it goes off once for 24 frames and comes back; at the files B goes back
+                 to the title at full brightness, and START returns.
+                 Keys held at power-on (A+B+START+SELECT, as after Aria's soft reset) must not act until released:
+                 the screen stays on the title.
+                 Then, on the zero chip: past the title, A (file 1), A (NEW): every frame from the press until
+                 Samus's tube room is lit must be black (the screen, then black, then the room: nothing else; a
+                 frame of the kernel's own after the choice must be black too), the hand-over must carry the start
+                 arrival (0x0001), the directory must say "file 1, an adventure, no checkpoint", and Samus must be in
+                 play in room 49. PNGs of each screen are kept beside the summary.
 frontend-screen-mars  The same on the image built on MARS's base patch (what `make demo-mars` builds); skipped, not
                  failed, without the local MARS patch.
+Mutations: FRONTEND_SCREEN_MUTATE=no-title (AOF_KFRONT_TEST_NO_TITLE: the screen opens on the files, as before
+m6) fails every power-on; AOF_TEST_MUTATE=k-front-white (the backdrop white) fails the files' backdrop and the frame
+after New.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import hashlib
@@ -34,28 +47,53 @@ from . import _common as C
 from . import frontend_common as F
 
 import sram_trace as T  # noqa: E402
+import title_art as TA  # noqa: E402
 
 FIRST_FRAME_WHITE_ROWS_MAX = 130     # mGBA: the cartridge's first instruction runs at scanline 126-128 of frame 1
-# The screen's colours as BGR555 (docs/design/m1-front-end.md): backdrop black; text white, yellow (selected), grey.
-SCREEN_COLOURS = {"black": 0x0000, "white": 0x7FFF, "yellow": 0x03FF, "grey": 0x4A52}
-MAX_INK = 0.25                       # at most a quarter of the pixels are text
+DISPCNT_TITLE, DISPCNT_FILES = 0x0300, 0x0700          # BG0+BG1; BG0+BG1+BG2
+BLDCNT, BLDALPHA = 0x04000050, 0x04000052
+BLEND = (0x0244, 0x050C)             # alpha, BG2 over BG1; EVA 12, EVB 5
+DIM = 5                              # the art behind the files: each channel * 5 / 16
+PANEL_MAP = 0x0600E800               # screen block 29
+PANEL_TILE0, PANEL_BANK = 64, 3
+BLINK_OFF = 24                       # frames PRESS START is off in every 64
+PALRAM = 0x05000000
 
 
-def rgb888(c):
-    f = lambda v: (v << 3) | (v >> 2)  # noqa: E731 (mGBA's 5-to-8-bit expansion)
-    return f(c & 31), f((c >> 5) & 31), f((c >> 10) & 31)
+def image_art(img):
+    """The title-art blob the image carries at the start of region front_art."""
+    L = C.layout.load()
+    r = next(r for r in L.regions if r["name"] == "front_art")
+    with open(img, "rb") as f:
+        f.seek(L.offset(r["start"]))
+        head = f.read(r["end"] - r["start"])
+    size = int.from_bytes(head[0x1C:0x20], "little")
+    return head[:size] if 0 < size <= len(head) else head[:0x20]
 
 
-def colour_census(px):
-    """{colour name or 'other': pixel count} of a frame."""
-    w, h, rgb = px
-    names = {rgb888(v): k for k, v in SCREEN_COLOURS.items()}
-    out = {}
-    for i in range(0, len(rgb), 3):
-        k = names.get(tuple(rgb[i:i + 3]), "other")
-        out[k] = out.get(k, 0) + 1
-    return out
+def frame_bytes(rows):
+    return b"".join(bytes(p) for r in rows for p in r)
 
+
+def palette_at(t, first, n):
+    return [t.read(PALRAM + 2 * (first + i), 16) for i in range(n)]
+
+
+def dimmed(pal, k):
+    return [((c & 31) * k >> 4) | ((c >> 5 & 31) * k >> 4) << 5 | ((c >> 10 & 31) * k >> 4) << 10 for c in pal]
+
+
+def files_facts(t, art):
+    """The files, as the screen has drawn them: layers, blend, the art's palette, the backdrop, the panels."""
+    a = TA.parse(art)
+    pm = t.mem(PANEL_MAP, 32 * 21 * 2)
+    pe = lambda x, y: pm[(y * 32 + x) * 2] | pm[(y * 32 + x) * 2 + 1] << 8  # noqa: E731
+    corners = [pe(2, 4), pe(28, 7), pe(2, 8), pe(28, 11)]
+    want = [PANEL_TILE0 | PANEL_BANK << 12, (PANEL_TILE0 + 8) | PANEL_BANK << 12] * 2
+    return {"dispcnt": t.read(F.DISPCNT, 16), "blend": [t.read(BLDCNT, 16), t.read(BLDALPHA, 16)],
+            "art_palette_dimmed": palette_at(t, a["first"], a["colours"]) == dimmed(a["palette"], DIM),
+            "backdrop": t.read(PALRAM, 16), "panel_corners": ["0x%04X" % c for c in corners],
+            "panels_frame_both_files": corners == want, "no_choices_panel": pe(2, 13) == 0}
 
 def v1_directory(chip):
     """A version-1 record as yesterday's images wrote it (docs/design/m1-shared-save.md section 3): active file 1,
@@ -84,8 +122,9 @@ def expect_rows(rows, want):
     return {y: {"want": w, "got": rows[y].strip()} for y, w in want.items() if rows[y].strip() != w}
 
 
-def power_on(t, out, tag, chip, held=None):
-    """Power on over `chip`; screenshot every frame until the screen is up. Returns a result dict."""
+def power_on(t, out, tag, chip, art, held=None):
+    """Power on over `chip`; screenshot every frame until the screen is up; judge the title; then (keys not held)
+    on to the files. Returns a result dict."""
     r = {"frames": []}
     t.sram_load(chip)
     if held:
@@ -107,22 +146,28 @@ def power_on(t, out, tag, chip, held=None):
             r["shown_at_frame"] = i
             break
     r["screen_up"] = final is not None
-    if final:
-        t.run(10)
-        later = t.pixels()
-        r["stable"] = later == final
-        r["colours"] = colour_census(final)
-    r["state"] = F.state(t)
-    r["rows"], hi = F.screen(t)
-    r["selected_columns"] = {y: c for y, c in enumerate(hi) if c}
-    r["dispcnt"] = t.read(F.DISPCNT, 16)
+    if final:                                     # the frame that switched the layers on is drawn on the next one
+        t.run(2)
+        final = t.pixels(os.path.join(out, "title-%s.png" % tag))
+    st = F.state(t)
+    r["title"] = {"level": st and st["level"], "dispcnt": t.read(F.DISPCNT, 16),
+                  "is_the_art": final is not None and final[2] == frame_bytes(TA.render(art, True))}
     r["stores_at_power_on"] = t.save_trace(os.path.join(out, "trace-%s.csv" % tag))
     os.remove(os.path.join(out, "trace-%s.csv" % tag))
     r["chip_unchanged"] = t.sram() == chip
     if held:
-        r["level_with_keys_held"] = r["state"]["level"] if r["state"] else None
+        t.run(10)
+        st = F.state(t)
+        r["level_with_keys_held"] = st["level"] if st else None
         t.keys("none")
         t.run(2)
+        return r
+    r["past_title"] = F.pass_title(t)
+    r["state"] = F.state(t)
+    r["rows"], hi = F.screen(t)
+    r["selected_columns"] = {y: c for y, c in enumerate(hi) if c}
+    r["files"] = files_facts(t, art)
+    t.pixels(os.path.join(out, "files-%s.png" % tag))
     return r
 
 
@@ -138,21 +183,61 @@ def judge_power_on(tag, r, problems):
                 problems.append("%s: frame 1 is not white rows at the top over black (%r)" % (tag, rec))
         elif rec["class"] != "black":
             problems.append("%s: frame %d before the screen is %s" % (tag, rec["frame"], rec["class"]))
-    if not r.get("stable"):
-        problems.append("%s: the screen changed with no key pressed" % tag)
-    cc = r.get("colours", {})
-    total = sum(cc.values()) or 1
-    if cc.get("other") or cc.get("black", 0) < total * (1 - MAX_INK):
-        problems.append("%s: the screen is not black with text in its own colours: %r" % (tag, cc))
-    if r["dispcnt"] != F.DISPCNT_BG0:
-        problems.append("%s: DISPCNT 0x%04X, expected BG0 only" % (tag, r["dispcnt"]))
+    ti = r["title"]
+    if ti["level"] != "title" or ti["dispcnt"] != DISPCNT_TITLE or not ti["is_the_art"]:
+        problems.append("%s: the screen did not open on the title art (%r)" % (tag, ti))
     if r["stores_at_power_on"] != 0 or not r["chip_unchanged"]:
         problems.append("%s: the power-on stored to the chip (%d stores)" % (tag, r["stores_at_power_on"]))
+    if "files" not in r:
+        return
+    fi = r["files"]
+    if not r.get("past_title") or fi["dispcnt"] != DISPCNT_FILES or fi["blend"] != list(BLEND):
+        problems.append("%s: past the title the layers are not the files' (%r)" % (tag, fi))
+    if not fi["art_palette_dimmed"] or fi["backdrop"] != 0 or not fi["panels_frame_both_files"] \
+            or not fi["no_choices_panel"]:
+        problems.append("%s: the files are not drawn over the dimmed art in their panels (%r)" % (tag, fi))
 
 
-EMPTY_ROWS = {1: "ARIA OF FUSION", 4: "> FILE 1", 5: "EMPTY", 8: "FILE 2", 9: "EMPTY", 19: "A: CHOOSE"}
+EMPTY_ROWS = {1: "ARIA OF FUSION", 4: "> FILE 1", 5: "EMPTY", 8: "FILE 2", 9: "EMPTY", 19: "A: CHOOSE    B: TITLE"}
 SAVED_ROWS = {1: "ARIA OF FUSION", 4: "FILE 1", 5: "SAVED IN THE CASTLE", 6: "SAVES 12", 8: "> FILE 2",
-              9: "NOT SAVED YET", 10: "CONTINUE STARTS AGAIN", 19: "A: CHOOSE"}
+              9: "NOT SAVED YET", 10: "CONTINUE STARTS AGAIN", 19: "A: CHOOSE    B: TITLE"}
+
+
+def blink_and_back(t, out, art, problems):
+    """On the title (zero chip, no key): 80 frames, each the art with PRESS START on or off; then the files, B back
+    to the title at full brightness, START on again."""
+    on, off = frame_bytes(TA.render(art, True)), frame_bytes(TA.render(art, False))
+    seen, odd = [], []
+    for i in range(80):
+        t.run(1)
+        px = t.pixels()[2]
+        seen.append("on" if px == on else "off" if px == off else "other")
+        if seen[-1] == "off" and "off" not in seen[:-1]:
+            t.pixels(os.path.join(out, "title-off.png"))
+    runs, prev = [], None
+    for c in seen:
+        if c != prev:
+            runs.append([c, 0])
+            prev = c
+        runs[-1][1] += 1
+    r = {"runs": runs}
+    offs = [n for c, n in runs if c == "off"]
+    if "other" in seen or len(offs) != 1 or offs[0] != BLINK_OFF or seen[-1] != "on":
+        problems.append("the title does not blink PRESS START off for %d frames and back: %r" % (BLINK_OFF, runs))
+    a = TA.parse(art)
+    F.pass_title(t)
+    F.key(t, "B")
+    t.run(2)
+    st = F.state(t)
+    r["after_B"] = {"level": st and st["level"], "dispcnt": t.read(F.DISPCNT, 16),
+                    "art_palette_full": palette_at(t, a["first"], a["colours"]) == a["palette"]}
+    F.key(t, "START")
+    st = F.state(t)
+    r["after_START"] = st and st["level"]
+    if r["after_B"] != {"level": "title", "dispcnt": DISPCNT_TITLE, "art_palette_full": True} \
+            or r["after_START"] != "files":
+        problems.append("B at the files and START on the title do not go back and forth: %r" % r)
+    return r
 
 
 def frontend_screen(base=None):
@@ -160,11 +245,20 @@ def frontend_screen(base=None):
     if missing:
         return None, {"skipped": missing}
     out = C.out_dir("frontend-screen" + C.base_suffix(base))
-    img, info = F.image("front-demo" + C.base_suffix(base), **C.base_opts(base))
+    mut = os.environ.get("FRONTEND_SCREEN_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    if mut == "no-title":
+        opts["defines"] = {"AOF_KFRONT_TEST_NO_TITLE": 1}
+    img, info = F.image("front-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), **opts)
     res, problems = {"image_sha1": hashlib.sha1(open(img, "rb").read()).hexdigest(), "boot": info["boot"],
-                     "start_arrival": info["start_arrival"]}, []
+                     "start_arrival": info["start_arrival"], "mutation": mut or None}, []
     if info["boot"] != "front-end" or info["start_arrival"] != "0x0001":
         problems.append("the image is not a front-end image with start arrival 0x0001")
+    art = image_art(img)
+    made, facts = TA.blob()
+    res["art"] = {"bytes": len(art), "sha1": hashlib.sha1(art).hexdigest(), "made": facts}
+    if art != made:
+        problems.append("the image's title art is not the blob tools/title_art.py makes from art/title.json")
     W = T.writers(info)
     pattern = T.pattern(11)
     chips = [("zero", b"\x00" * 0x8000, EMPTY_ROWS, 0), ("ff", b"\xff" * 0x8000, EMPTY_ROWS, 0),
@@ -173,9 +267,11 @@ def frontend_screen(base=None):
     t = F.tracer(img, out)
     try:
         for tag, chip, want, cursor_file in chips:
-            r = power_on(t, out, tag, chip)
+            r = power_on(t, out, tag, chip, art)
             res[tag] = r
             judge_power_on(tag, r, problems)
+            if "rows" not in r:
+                continue
             bad = expect_rows(r["rows"], want)
             if bad:
                 problems.append("%s: screen text differs: %r" % (tag, bad))
@@ -185,10 +281,16 @@ def frontend_screen(base=None):
             if 2 + 4 * cursor_file not in r["selected_columns"].get(4 + 4 * cursor_file, []):
                 problems.append("%s: the cursor is not drawn in the selected colour" % tag)
         # keys held through the power-on (an Aria soft reset with the chord still held) do nothing until released
-        r = power_on(t, out, "keys-held", b"\x00" * 0x8000, held="A+B+START+SELECT")
+        r = power_on(t, out, "keys-held", b"\x00" * 0x8000, art, held="A+B+START+SELECT")
         res["keys_held"] = {k: r[k] for k in ("level_with_keys_held", "screen_up")}
-        if r.get("level_with_keys_held") != "files":
-            problems.append("keys held at power-on acted on the screen")
+        if r.get("level_with_keys_held") != "title":
+            problems.append("keys held at power-on acted on the screen (level %r)" % r.get("level_with_keys_held"))
+        # the title blinks; B and START go between it and the files
+        t.sram_load(b"\x00" * 0x8000)
+        t.cmd("reset")
+        t.clear_trace()
+        F.wait_screen(t, title=True)
+        res["blink"] = blink_and_back(t, out, art, problems)
         # New on file 1, from the zero chip: black only from the press to the tube room
         t.sram_load(b"\x00" * 0x8000)
         t.cmd("reset")
@@ -214,7 +316,8 @@ def frontend_screen(base=None):
                     entry = aid
             if cls != "black" and i > 0:
                 if t.read(F.KFRONT_RAM, 32) == F.KFRONT_MAGIC:
-                    launch.append("screen")
+                    # the kernel's own frames: the screen, until the choice blacks it out (DISPCNT 0)
+                    launch.append("screen" if t.read(F.DISPCNT, 16) else "lit-after-the-choice")
                     continue
                 lit_room = {"frame": i, "fusion_mode": t.read(F.F_MODE, 16), "room": t.read(F.F_ROOM, 8)}
                 t.pixels(os.path.join(out, "new-first-lit.png"))

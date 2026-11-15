@@ -345,9 +345,24 @@ class Heroes:
 
 # ---------------------------------------------------------------- the play steps
 
+def pass_title(p):
+    """m6: on from the title to the files with START, every key released first. The level it was on."""
+    st = F.state(p.t)
+    if st and st["level"] == "title":
+        p.keys("none")
+        p.run(2)
+        p.press("START", 2, 3)
+        p.until(lambda _: (F.state(p.t) or {}).get("level") == "files", 60)
+        p.run(2)
+    return st and st["level"]
+
+
 def wait_screen(p, maxf=200):
+    """Until the screen is up, then on past the title to the files (m6: START, every key released first)."""
     rows, r = p.until(lambda r: r["engine"] == "screen", maxf)
     p.run(3)
+    if r:
+        pass_title(p)
     return r and r["frame"]
 
 
@@ -481,7 +496,8 @@ def samus_dies(p, what, P, dst="fusion"):
 
 
 def soft_reset(p, engine, what, P):
-    """The engine's own soft-reset chord until the kernel's screen; every frame from the chord on black until it."""
+    """The engine's own soft-reset chord until the kernel's screen; every frame from the chord on black until it. The
+    screen must open on its title (m6), which is then passed to the files."""
     if engine == "aria":
         p.keys("A+B+SELECT")
         p.run(3)
@@ -496,6 +512,9 @@ def soft_reset(p, engine, what, P):
     f = {"screen_after": None if n is None else n, "request": st and st["request"]}
     if r is None or lit:
         P.append("%s: no clean way to the screen (lit %r)" % (what, lit[:5]))
+    f["opened_on"] = pass_title(p)               # m6: the title, which the chord held through it did not pass
+    if f["opened_on"] != "title":
+        P.append("%s: the screen opened on %r, not the title" % (what, f["opened_on"]))
     return f
 
 

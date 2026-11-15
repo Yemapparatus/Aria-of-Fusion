@@ -17,8 +17,8 @@ fusion-checkpoint   One tracer session (tools/sram_trace.py: mGBA 0.10.5 with it
                          Aria's live copy L1 (the kernel's roll-forward); Fusion's own stores land in its committed slot
                          only; the kernel's copies land exactly in Aria's committed slot.
                       E  state changed (energy, missiles), Fusion's soft-reset chord: black only until the kernel's
-                         screen (never Fusion's title or file select), no store; the screen says SAVED AT A STATION,
-                         SAVES 1; Continue: entry 0x7FFE, black until Samus fades in standing on the save pad in room
+                         screen (never Fusion's title or file select), no store; the screen opens on its own title
+                         with the chord held (m6) and past it says SAVED AT A STATION, SAVES 1; Continue: entry 0x7FFE, black until Samus fades in standing on the save pad in room
                          19 with the saved state, not the changed one.
                       F  state changed again, death: Fusion's death sequence, then black only (never Fusion's game-over
                          screen), entry 0x7FFE, Samus back on the pad with the saved state.
@@ -334,13 +334,16 @@ def checkpoint_session(base=None):
         w = watch(t, 200, lambda t: F.state(t) is not None, key="A+B+START+SELECT")
         st = F.state(t)
         t.run(2)
+        opened_on = (F.state(t) or {}).get("level")      # m6: the title, which the held chord must not pass
+        F.pass_title(t)
         rows, _ = F.screen(t)
         t.pixels(os.path.join(out, "screen-after-reset.png"))
         e_ = win["E"] = judge_to_black(w, SOFT_RESET, problems, "E")
         want(e_.get("first") is not None and w["met"] is not None and w["met"] - e_["first"] <= 10,
              "E: the screen was not up within 10 frames of the soft reset (%r, %r)", e_.get("first"), w["met"])
         e_.update({"screen": rows[4:8], "request": st and st["request"], "runs": w["runs"],
-                   "stores": n_events() - e0})
+                   "stores": n_events() - e0, "opened_on": opened_on})
+        want(opened_on == "title", "E: the screen opened on %r, not its title", opened_on)
         want(st is not None, "E: the soft reset did not reach the kernel's screen")
         want(e_["stores"] == 0, "E: %d stores between the soft reset and the screen", e_["stores"])
         want(rows[5].strip() == "SAVED AT A STATION" and rows[6].strip() == "SAVES 1", "E: the screen says %r",

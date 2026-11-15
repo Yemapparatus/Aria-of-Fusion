@@ -1,0 +1,8 @@
+{
+ "comment": "The title screen's art (docs/design/m6-title-screen.md; tools/title_art.py). source: the lead's picture, 1536 x 1024, given 2026-11-15 ('I made this for you'). screen: that picture scaled to the GBA's 240 x 160 by `python3 tools/title_art.py prepare art/title-source.webp`; the build reads only this PNG. colours: palette entries the art may use, from first_entry (0-63 are the screen's text and panels). press_start_box: x0, y0, x1, y1 (exclusive) of the picture's PRESS START at 240 x 160, which the screen blinks and the file menu hides.",
+ "source": "art/title-source.webp",
+ "screen": "art/title-240x160.png",
+ "first_entry": 64,
+ "colours": 192,
+ "press_start_box": [80, 134, 162, 153]
+}

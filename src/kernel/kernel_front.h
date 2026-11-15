@@ -25,7 +25,8 @@ typedef unsigned int u32;
 #define KFONT_FIRST 32u
 #define KFONT_GLYPHS 64u
 extern const char kfont_rows[KFONT_GLYPHS][7][6];
-extern const u16 kfront_palette[4];      /* font.c */
+#define KFRONT_COLOURS 14u
+extern const u16 kfront_palette[KFRONT_COLOURS];   /* font.c */
 extern const u8 kfront_confirm_default;  /* font.c */
 
 /* save.c: the front end's view of the directory (docs/design/m1-front-end.md, "The directory"). */

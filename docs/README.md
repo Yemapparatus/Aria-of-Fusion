@@ -99,6 +99,12 @@ Cut short to save usage; each builder finished one item.
 | `m5-samus-water.md` | Aria's water measured on its own hero, and Samus's float: without the Gravity Suit she rests on a line under the surface as Soma does, with it she sinks to the floor. Check `samus-water-mars-demo`. |
 | `m5-station.md` | MARS's warp now lands in 1/41 (a seed change); Aria's hit reaction measured (no push on the ground, knocked back in the air); Malphas's bytes found. |
 
+## The title screen (`design/m6-*.md`, 2026-11-15)
+
+| Document | What it holds |
+|---|---|
+| `m6-title-screen.md` | The lead's picture as the screen's title, PRESS START blinking, and the files drawn over it dimmed in framed panels: the conversion to 240 x 160 and 189 colours (`tools/title_art.py`, `art/`), region `front_art`, the three layers, what `frontend-screen` judges pixel for pixel, and what is not done (sound, a fade). |
+
 ## Hero ports (`design/port-*.md`, same push)
 
 Prototypes are test-only units under `src/kernel/testhooks/`; no default image includes them. Research documents

@@ -5,15 +5,17 @@ frontend-menu  One tracer session on the front-end image with the test unit fron
                front-probe), which runs kernel_reset_entry ("soft reset") and kernel_restore_entry ("death") from
                inside an engine when the check asks, in place of the engine hooks the engine tracks will add. Blank
                chip (all 0x00). In order:
-                 1. the screen: DOWN puts the cursor on FILE 2, UP back on FILE 1, B does nothing at the top level;
-                    A on an empty file offers NEW only; B goes back.
+                 1. the screen (past the title): DOWN puts the cursor on FILE 2, UP back on FILE 1; B at the top
+                    level goes back to the title and START comes back to FILE 1 (m6); A on an empty file offers NEW
+                    only; B goes back.
                  2. New on FILE 2: the hand-over carries the start arrival (0x0001), the directory says file 2 is
                     active and holds an adventure with no checkpoint, Samus is in play in room 49.
                  3. Death before the first save (restore entry): the adventure begins again at the start arrival;
                     the directory still says "file 2, an adventure, no checkpoint"; Samus is in play again.
                  4. Soft reset (reset entry) in play, with A held through it: every frame from the reset to the screen
-                    is black (apart from Samus's last frame); the screen says FILE 2 NOT SAVED YET with the cursor on
-                    it; the held A does nothing until released; then A offers CONTINUE, NEW, ERASE.
+                    is black (apart from Samus's last frame); the screen opens on the title and the held A does
+                    nothing there (m6); released, START shows FILE 2 NOT SAVED YET with the cursor on it; then A
+                    offers CONTINUE, NEW, ERASE.
                  5. Continue without a checkpoint: begins again at the start arrival, nothing else changes.
                  6. Reset; New on FILE 2 (which holds an adventure) asks first, with the cursor on NO; B goes back to
                     the actions; A on NO goes back too; the d-pad held moves the cursor with repeat (from CONTINUE to
@@ -69,9 +71,14 @@ def frontend_menu():
         s = st()
         want(s["file"] == 1 and s["level"] == "files", "1: DOWN did not move to FILE 2: %r", s)
         F.key(t, "UP")
-        F.key(t, "B")
         s = st()
-        want(s["file"] == 0 and s["level"] == "files", "1: UP/B at the top level: %r", s)
+        want(s["file"] == 0 and s["level"] == "files", "1: UP at the top level: %r", s)
+        F.key(t, "B")                       # m6: back to the title, and START comes back
+        s = st()
+        want(s["level"] == "title", "1: B at the top level did not go back to the title: %r", s)
+        F.key(t, "START")
+        s = st()
+        want(s["file"] == 0 and s["level"] == "files", "1: START on the title did not come back to FILE 1: %r", s)
         F.key(t, "A")
         s = st()
         want(s["level"] == "actions" and s["options"] == ["NEW"], "1: an empty file offers %r", s["options"])
@@ -115,15 +122,16 @@ def frontend_menu():
         want(not lit or lit == [0], "4: lit frames other than Samus's last one before the screen: %r", frames)
         t.run(10)
         s = st()
+        want(s["level"] == "title" and s["file"] == 1, "4: with A held, the screen is at %r on file %r",
+             s["level"], s["file"])
+        t.keys("none")
+        t.run(2)
+        want(F.pass_title(t), "4: START did not go on from the title")
         rows, _ = F.screen(t)
         t.pixels(os.path.join(out, "after-reset.png"))
         steps["4_rows"] = rows
-        want(s["level"] == "files" and s["file"] == 1, "4: with A held, the screen is at %r on file %r",
-             s["level"], s["file"])
         want(rows[8].strip() == "> FILE 2" and rows[9].strip() == "NOT SAVED YET" and rows[5].strip() == "EMPTY",
              "4: the screen says %r", rows[4:11])
-        t.keys("none")
-        t.run(2)
         F.key(t, "A")
         s = st()
         want(s["options"] == ["CONTINUE", "NEW", "ERASE"] and s["cursor"] == 0, "4: a file with an adventure offers %r",

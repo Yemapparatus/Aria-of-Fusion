@@ -70,6 +70,10 @@ What the image does at power-on (combined.json "boot"): "front-end" (no cold-boo
 "selector" (the v0 selector). Every unit gets AOF_FRONT_END = 1 only in a front-end image, and AOF_START_ARRIVAL.
 Every unit also gets AOF_START_ARRIVAL_SAMUS, AOF_START_ARRIVAL_SOMA, AOF_DEFAULT_HERO (0 Samus, 1 Soma),
 AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS.
+
+A front-end image also carries the title art (tools/title_art.py from art/title.json; docs/design/m6-title-screen.md)
+at the start of region front_art, whose address every unit gets as AOF_FRONT_ART; combined.json "front_art" gives its
+facts (null in every other image, where the region keeps the fill byte).
 """
 import argparse
 import hashlib
@@ -84,6 +88,7 @@ import layout  # noqa: E402
 import patchspec  # noqa: E402
 import projconfig  # noqa: E402
 import savelayout  # noqa: E402
+import title_art  # noqa: E402
 import units as unitlib  # noqa: E402
 import verify_roms  # noqa: E402
 
@@ -259,6 +264,19 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_START_ARRIVAL_SAMUS": hero_start[0], "AOF_START_ARRIVAL_SOMA": hero_start[1],
                 "AOF_DEFAULT_HERO": default_hero, "AOF_COLD_BOOT_HERO": cold_hero,
                 "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0}
+    # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
+    art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
+    if art_region is None:
+        raise BuildError("layout.json has no front_art region")
+    all_defs["AOF_FRONT_ART"] = art_region["start"]
+    art = None
+    if front:
+        try:
+            art = title_art.blob(os.path.join(projconfig.BUILD, "title-art"))
+        except (title_art.ArtError, OSError) as e:
+            raise BuildError("title art: %s" % e)
+        if len(art[0]) > art_region["end"] - art_region["start"]:
+            raise BuildError("the title art (%d bytes) does not fit region front_art" % len(art[0]))
     for k, v in base_defs.items():
         all_defs[k] = v
     for k, v in (defines or {}).items():
@@ -325,6 +343,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     img[L.offset(ari["base"]):L.offset(ari["base"]) + len(rel)] = rel
     for b in built.values():
         img[L.offset(b["base"]):L.offset(b["base"]) + b["size"]] = b["bin"]
+    if art:
+        o = L.offset(art_region["start"])
+        img[o:o + len(art[0])] = art[0]
 
     # Guarded patches of every applied unit (the kernel's included).
     pats = []
@@ -380,6 +401,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "kernel_boot": "0x%08X" % k["base"], "boot_key_for_aria": L.boot_selector["key"],
             "title": img[0xA0:0xAC].rstrip(b"\0").decode("ascii"), "game_code": img[0xAC:0xB0].decode("ascii"),
             "complement": "0x%02X" % img[0xBD], "save_layer": bool(save_layer),
+            "front_art": dict(art[1], base="0x%08X" % art_region["start"]) if art else None,
             "limitations": (LIMITATIONS + (LIMITATIONS_ARRIVAL if boot == "arrival" else "")) if save_layer
             else LIMITATIONS_NO_SAVE}
     if base != fbase.VANILLA:

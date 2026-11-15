@@ -931,3 +931,21 @@ What this fixes:
 - **Reading:** "the New Game+ behavior" means Aria's own skip, reached by whatever flag Aria tests for a cleared
   file, not a skip of ours. Found and set, not reimplemented.
 - **Not yet done.** Nothing of this is built yet; the build of 2026-11-14 evening still deletes scenes.
+
+## 2026-11-15: an official title screen and menu, from the lead's own art
+
+With a picture attached (now `art/title-source.webp`):
+
+> Sounds good. Can we make an official looking title screen and menu UI now? I made this for you
+
+What this fixes:
+
+- **The image powered on to a list of files on black.** It now opens on the lead's picture with PRESS START, and the
+  files are drawn over it (`m6-title-screen.md`).
+- **Reading:** the picture is the title as drawn, PRESS START included, which blinks; START (or A) goes on to the
+  files and B goes back. A soft reset returns to the title, as a power-on does. A death and a Continue never show it,
+  and neither does a crossing: the rule that no title screen may appear at a crossing is untouched.
+- **Reading:** "menu UI" is the kernel's own screen -- the files, New, Continue, Erase and the hero question --
+  restyled over the dimmed picture with the same choices and words. The games' own pause menus are not part of it.
+- **Reading:** the picture is the lead's own work, committed as part of the project under its licence
+  (`THIRD-PARTY.md`).

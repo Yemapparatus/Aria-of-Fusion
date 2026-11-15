@@ -220,6 +220,12 @@ do nothing, and no store is made.
 
 ## 7. The screen
 
+**As built (2026-11-15, `m6-title-screen.md`):** the screen now opens on a title -- the lead's picture, PRESS START
+blinking -- and START goes on to the files described here, which are drawn over the picture dimmed, in framed
+panels, with the font made bold; B at the files goes back to the title; the files' bottom row reads "A: CHOOSE    B:
+TITLE" and the question's second line starts in column 2. Keys held when the screen comes up keep it on the title.
+Everything else below stands.
+
 **What it shows.** Row 1 "ARIA OF FUSION". For each file: "FILE 1" / "FILE 2", and under it one of: EMPTY; NOT SAVED
 YET with "CONTINUE STARTS AGAIN"; SAVED AT A STATION or SAVED IN THE CASTLE (where the checkpoint was made) with
 "SAVES n". The cursor (a yellow ">") starts on the active file if it holds an adventure, else on file 1. After a

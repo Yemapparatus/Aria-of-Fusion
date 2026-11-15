@@ -26,8 +26,8 @@ aria-checkpoint   An Aria-only front-end image (the Aria unit, the screen at pow
                      31337 and full HP, his whole save state equal to the committed slot; the live copy made equal to
                      it by the kernel; the checkpoint unchanged.
                   F  gold 777, soft reset (A+B+SELECT held, then START): the kernel's screen (request "power-on"), the
-                     held keys do nothing, no store; it says SAVED IN THE CASTLE / SAVES 1. Continue: entry 0xFFFE,
-                     Soma at the statue with gold 31337.
+                     held keys do nothing (it stays on its title, m6), no store; past the title it says SAVED IN THE
+                     CASTLE / SAVES 1. Continue: entry 0xFFFE, Soma at the statue with gold 31337.
                   G  SLEEP from the pause menu (m5 39, the lead's "vanilla's one shot restore"): the "Pause the
                      game?" question opens, YES writes the file's live copy and the kernel's one-shot suspend, play
                      ends at the kernel's screen (which says SUSPENDED), Continue enters Aria with 0xFFFD and Soma
@@ -413,14 +413,15 @@ def aria_checkpoint():
         t.write(AS.GOLD, 32, 777)
         cf0 = t.sram()
         fr = chord_reset(t)
-        up = F.wait_screen(t, 300)
+        up = F.wait_screen(t, 300, title=True)  # m6: the chord still held, the screen must stay on the title
         st = F.state(t)
         t.run(10)
         st2 = F.state(t)
-        rows, _ = F.screen(t)
-        cf1 = t.sram()
         t.keys("none")
         t.run(4)
+        F.pass_title(t)
+        rows, _ = F.screen(t)
+        cf1 = t.sram()
         ff = {"screen_up_frames": up, "request": st and st["request"], "level_with_keys_held": st2 and st2["level"],
               "rows": rows[4:8], "chip_unchanged": cf0 == cf1}
         t.pixels(os.path.join(out, "F-screen.png"))
@@ -438,7 +439,7 @@ def aria_checkpoint():
             ff["continue_to_control"] = ff["control"] - recs[0]["frame"] + 1
         ff["soma"] = AS.facts(t)
         f["F"] = ff
-        if not (up is not None and st and st["request"] == 1 and st2 and st2["level"] == "files"
+        if not (up is not None and st and st["request"] == 1 and st2 and st2["level"] == "title"
                 and ff["chip_unchanged"] and rows[4].strip() == "> FILE 1" and rows[5].strip() == "SAVED IN THE CASTLE"
                 and rows[6].strip() == "SAVES 1" and ff["options"] and ff["options"][0] == "CONTINUE"
                 and ff["tokens"] == ["0x%04X" % CONTINUE_ID] and ff["soma"]["gold"] == 31337
@@ -711,7 +712,7 @@ def aria_checkpoint_linked(base=None):
         to_aria(t)
         c0 = t.sram()
         chord_reset(t)
-        up = F.wait_screen(t, 300)
+        up = F.wait_screen(t, 300, title=True)  # m6: with the chord held the screen must stay on the title
         st = F.state(t)
         t.run(30)
         st2 = F.state(t)
@@ -731,7 +732,7 @@ def aria_checkpoint_linked(base=None):
           and db.get("token") == F.START and db.get("game_over_stages") in ([0], []) and db.get("px_after_fade") == [
               "black"] and db.get("samus_back") and db.get("samus_energy") == 99
           and (db.get("directory") or {}).get("flags", [0])[0] == 1
-          and sr.get("screen_up") is not None and sr.get("request") == 1 and sr.get("level_held") == "files"
+          and sr.get("screen_up") is not None and sr.get("request") == 1 and sr.get("level_held") == "title"
           and sr.get("chip_unchanged") and f.get("to_castle_1")
           and f["save"]["entered"] and f["save"]["control_after"]
           and d.get("flags", [0])[0] == 7 and d.get("committed", [0])[0] == 3 and d.get("saves", [0])[0] == 1

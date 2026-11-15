@@ -24,6 +24,7 @@ import hashlib
 import os
 
 from . import _common as C
+from . import frontend_common as F
 from . import adventure_play as AP
 from . import fusion_save as FS
 
@@ -79,7 +80,7 @@ def mars_open():
         return None
 
     try:
-        t.run(8)
+        F.wait_screen(t, 200)               # the screen, past its title (m6)
         t.press("A", 3, 8)
         t.press("A", 3, 8)                  # FILE 1, NEW
         for _ in range(60):

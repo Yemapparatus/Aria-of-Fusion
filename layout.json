@@ -101,9 +101,16 @@
     {
       "name": "samus_in_aria",
       "start": "0x09030000",
-      "end": "0x09800000",
+      "end": "0x097F0000",
       "owner": "new",
       "note": "Samus engine data hosted by Aria (not used yet)."
+    },
+    {
+      "name": "front_art",
+      "start": "0x097F0000",
+      "end": "0x09800000",
+      "owner": "new",
+      "note": "The title screen's art (tools/title_art.py from art/title.json; docs/design/m6-title-screen.md): one blob at the start, placed by build_combined.py in every front-end image and drawn by the kernel's screen (src/kernel/front.c, AOF_FRONT_ART). Filled with the image's fill byte in every other image. Taken from the end of samus_in_aria on 2026-11-15."
     },
     {
       "name": "fusion_hooks",

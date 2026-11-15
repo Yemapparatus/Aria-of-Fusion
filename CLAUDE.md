@@ -74,9 +74,9 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 165 unit tests, rebuild, then 126 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
+make test           # 172 unit tests, rebuild, then 131 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
-make demo           # build/demo/aria-of-fusion-demo.gba: the new/continue screen, then the chosen hero's start
+make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
                     # (Samus rides into Sector 1's elevator room 1/41, Soma stands in the castle's first room 00-00)
 make demo-mars      # the same on MARS's base patch plus the demo seed (base mars-demo); BASE=mars is the bare patch
 make guards         # every patch site's SHA-1 guard against the ROMs
@@ -172,6 +172,8 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   tiles or a palette row for a hero unit, read that map and add to it** (stage 4 found two RAM ranges claimed twice).
 - `tools/spikes/demo-survey-castle/drive.py` keeps the images it builds and never rebuilds them: remove
   `build/demo-survey-castle/images/` after changing `src/` before trusting its probes.
+- `art/`: the title art (`art/title.json`, the lead's picture and its 240 x 160 PNG), made into the screen's data by
+  `tools/title_art.py` (`docs/design/m6-title-screen.md`).
 - `seeds/`: seed descriptions: the Fusion side's (the MARS demo's) and the demos' Soma start (`soma-demo-100.json`,
   every soul; `build_combined.py --soma-start`, applied by the Aria unit only when New starts as Soma).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
