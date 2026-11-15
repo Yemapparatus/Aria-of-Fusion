@@ -19,6 +19,8 @@ Judged, against what Aria does for its own hero in the same image and never agai
   - the rest of Death (its parts' updates) is there for her as it is for him: every update pointer his run has,
     hers has;
   - in room 251 the two heroes' entity sets match, so ordinary enemies are made for her as they are for him;
+  - firing up at Death in his first phase takes HP off his **scythe**, the part Aria holds in her reach, which
+    is 16 x 16 at its own place and not the one box her pass used to give every entity (m5 36);
   - Death's update is in a slot for both heroes, with the same HP, and every entity Aria made for him it made
     for her;
   - the longest free run she leaves Aria is at least eight, which is what a boss asks for.
@@ -35,6 +37,8 @@ frames. Judged, against Aria's own data in the same frames:
 Mutations:
   SAMUS_BOSSES_MUTATE=claim (SM_MUT_CLAIM_SLOT)  the unit claims her body's slot again, the run falls to seven
                                                  and she loses Death.
+  SAMUS_BOSSES_MUTATE=box16 (SM_MUT_BOX_16x32)   every enemy gets the same 16 x 32 box again, as before
+                                                 2026-11-15: her shots never reach the scythe she is firing at.
   SAMUS_BOSSES_MUTATE=any   (SM_MUT_HIT_ANY)     the hit pass ignores Aria's bit, as it did until 2026-11-15:
                                                  45 hits land on his body in those frames and his 2444 falls.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -56,7 +60,10 @@ ROOM_LIST = 0x0850E9AC             # vanilla: the room header pointers, one per 
 P0, SLOT = 0x020004E4, 0x84        # Aria's entity array and the size of a slot
 TAB = 0x02012FF0                   # Aria's OBJ VRAM slot table, 17 entries of 8 bytes, bit 0 = in use
 DEATH_UPD = 0x080BF5FC             # cvaos: Death's update (the boss of room 157)
-ROOMS = ((157, 256, 128), (251, 160, 128))
+# m5 36: room 251 is visited **first**. Since her weapons reach each enemy's own box, the probe below is a real
+# fight -- she takes the scythe's HP down -- and Aria holds the player while a boss fight is engaged, so a room
+# change asked for afterwards faded out and never arrived (measured: black screen, no entities, no slots).
+ROOMS = ((251, 160, 128), (157, 256, 128))
 FRAMES = 90
 
 
@@ -216,7 +223,8 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_BOSSES_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    defines = {"claim": {"SM_MUT_CLAIM_SLOT": 1}, "any": {"SM_MUT_HIT_ANY": 1}}.get(mut)
+    defines = {"claim": {"SM_MUT_CLAIM_SLOT": 1}, "any": {"SM_MUT_HIT_ANY": 1},
+               "box16": {"SM_MUT_BOX_16x32": 1}}.get(mut)
     if defines:
         opts["defines"] = defines
     img, _ = C.build_variant("bosses-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
@@ -279,6 +287,12 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
              "S: she did not fire at him at all (her projectile step ran %r -> %r, her hits %r -> %r), so his "
              "HP standing still proves nothing", f.get("steps before"), f.get("steps after"),
              f.get("hits before"), f.get("hits after"))
+        scythe = f.get("the scythe's HP while she fired") or []
+        want(scythe and min(scythe) < f["his scythe"]["HP"],
+             "S: firing up at Death in his first phase took nothing off the scythe, which is the part Aria "
+             "holds in her reach: it is 16 x 16 at its own place, and her pass gave every entity the same "
+             "16 x 32 box about its position until 2026-11-15 (m5 36). Its HP was %r and it went %r",
+             f["his scythe"]["HP"], scythe)
         want(f["his body"]["HP"] == f.get("his HP at the end"),
              "S: firing up into Death's body in his first phase took his HP from %r to %r: Aria holds that "
              "entity out of the player's reach (its +0x72 bit 2, m5 30) and her hit pass does not read it, so "

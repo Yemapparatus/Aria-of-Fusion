@@ -153,19 +153,22 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
                 hp = {e: s16(t.read(P0 + e * SLOT + 0x34, 16)) for e in live_enemies(t)}
                 was = set()
                 hits = through = 0
+                shots = t.read(WPN + 0x1C, 32)         # weapons.c: hits her **shots** have landed
                 for f in range(260):
                     t.keys("RIGHT+B" if f % 10 < 2 else "RIGHT")
                     t.run(1)
                     blk = bytes(t.mem(PROJ_BUF, 16 * 0x20))
                     now = {k for k in range(16) if blk[k * 0x20] & 1}
-                    took = False
                     for e in list(hp):
-                        if not t.read(P0 + e * SLOT, 32):
-                            continue
-                        v = s16(t.read(P0 + e * SLOT + 0x34, 16))
-                        if 0 < hp[e] - v < 500:
-                            took = True
-                        hp[e] = v
+                        if t.read(P0 + e * SLOT, 32):
+                            hp[e] = s16(t.read(P0 + e * SLOT + 0x34, 16))
+                    # m5 36: only a hit her **shot** made counts here. Running right for 260 frames she boosts,
+                    # and the contact of a damaging pose takes an enemy's HP without ending any shot, which this
+                    # probe would read as a shot that went through (it did, once, with each enemy's own box:
+                    # the contact box reaches what the one 16 x 32 box did not).
+                    now_shots = t.read(WPN + 0x1C, 32)
+                    took = now_shots > shots
+                    shots = now_shots
                     if took:
                         hits += 1
                         if not (was - now):            # nothing of hers ended this frame: the shot went through

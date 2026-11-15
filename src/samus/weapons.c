@@ -83,6 +83,7 @@ typedef int s32;
  *   +0x38 u8  Fusion's own projectile code ran this frame (verifier, stage 4)
  *   +0x39 u8  MARS's own beam damage, +0x3A its charged beam, +0x3B its missile (read inside the swap)
  *   +0x3C u16 the attack of the last hit   +0x3E u8 the defence it met
+ *   +0x84 u32 boxes published, +0x88 u8 the enemy slot a check wants published, +0x8A s16 x4 its box (m5 36)
  *   +0x40 u16[32] the Fusion tile each single-tile cell holds this frame
  *   +0x100 u16[48 * 4] her OAM list after the split */
 #define WPN            0x0203DD00u
@@ -517,6 +518,21 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
  * frames: once Death's entrance is over his body holds +0x72 = 0x07 (bit 2 set: it cannot be hit) for the whole
  * fight while his scythe drops to 0x01, and an enemy still spawning holds the bit until it is on its feet.
  * SM_MUT_HIT_ANY is the old way, and his body's 2444 HP falls to her beam again. */
+/* m5 36 (the lead, 2026-11-15: "Yes, I've noticed that and it does seem important"): what the player's attack
+ * may reach is the entity's **own** box, and Aria reads it from the hitbox table (cvaos sub_08041BDC calls
+ * sub_080417A0 with 0x03001A5C + 8 * ent[0x73], which is the entry's second four bytes; its first four are the
+ * entity's own attack box, as sub_08041864 shows by comparing one entity's +0 with another's +4). The four
+ * bytes are an x offset and a y offset (both signed) and then a width and a height, laid out from the entity's
+ * position at +0x42/+0x46 and mirrored by +0x58 bit 6 across and bit 7 down; a width or height of exactly 1 is
+ * Aria's own "no box". Read in full from the ROM, those are the edges: left = x + dx, right = left + w - 1.
+ *
+ * Until here every entity was given the same 16 x 32 box about its position, which was both too small and in
+ * the wrong place: measured (tools/spikes/samus-castle/hitboxes.py), the 240 HP enemy of 00-10 is 44 x 52 and
+ * she could only reach a 16 px column of it, 00-05's small flyers are 4 x 4 and she could hit them from 30 px
+ * away, and 00-09's is 31 px tall but sits 15 px lower than the assumed box.
+ * SM_MUT_BOX_16x32 is the samus-boxes check's breakage. */
+#define HITBOX_TABLE   0x03001A58u                     /* cvaos: 8 bytes an entry, +0 its attack, +4 its hurt */
+
 static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 {
     u32 ent = 0x020004E4u + e * 0x84;
@@ -529,7 +545,31 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 #endif
     ex = *(volatile s16 *)(ent + 0x42) + CAM_X;
     ey = *(volatile s16 *)(ent + 0x46) + CAM_Y;
+#ifdef SM_MUT_BOX_16x32
     *x0 = ex - 8; *x1 = ex + 8; *y0 = ey - 32; *y1 = ey;
+#else
+    {
+        volatile const u8 *b = (volatile const u8 *)(HITBOX_TABLE + 8u * F8(ent + 0x73) + 4u);
+        u32 flip = F8(ent + 0x58);
+        s32 w = b[2], h = b[3];
+        if (w == 1 || h == 1)                          /* Aria's own: that entry is no box at all */
+            return 0;
+        if (flip & 0x40) {
+            *x1 = ex - (s32)(signed char)b[0];
+            *x0 = *x1 - w + 1;
+        } else {
+            *x0 = ex + (s32)(signed char)b[0];
+            *x1 = *x0 + w - 1;
+        }
+        if (flip & 0x80) {
+            *y1 = ey - (s32)(signed char)b[1];
+            *y0 = *y1 - h + 1;
+        } else {
+            *y0 = ey + (s32)(signed char)b[1];
+            *y1 = *y0 + h - 1;
+        }
+    }
+#endif
     return ent;
 }
 
@@ -571,6 +611,14 @@ void sw_hit_pass(u8 *player)
             continue;
         }
         box[j][0] = (s16)x0; box[j][1] = (s16)y0; box[j][2] = (s16)x1; box[j][3] = (s16)y1;
+        /* m5 36, for the samus-boxes check: the box the pass is using for one chosen slot, so that a check can
+         * hold it against the entry Aria's own test reads (+0x88 the slot it wants, +0x8A..+0x91 the box,
+         * +0x84 how many times it was published). Four stores on the frames she has something alive. */
+        if (live[j] == W8(0x88)) {
+            W16(0x8A) = (u16)(s16)x0; W16(0x8C) = (u16)(s16)y0;
+            W16(0x8E) = (u16)(s16)x1; W16(0x90) = (u16)(s16)y1;
+            W32(0x84)++;
+        }
     }
 
     for (i = 0; i < 16; i++) {
@@ -659,7 +707,8 @@ void sw_hit_pass(u8 *player)
             if (sx + 12 < x0 || sx - 12 > x1 || sy < y0 || sy - 40 > y1)
                 continue;
             if (hit_enemy(ent, CONTACT_DAMAGE, 0x100 | pose))
-                particle((u32)((y0 + 16) * 4), (u32)((x0 + 8 + X_OFF) * 4), pose == 30 ? 0x3D : pose == 36 ? 0x3F : 0x3E);
+                particle((u32)(((y0 + y1) / 2) * 4), (u32)((((x0 + x1) / 2) + X_OFF) * 4),
+                         pose == 30 ? 0x3D : pose == 36 ? 0x3F : 0x3E);   /* m5 36: its own box's middle */
             CTL[0x47] = (u8)e;
             W32(0x14)++;
         }

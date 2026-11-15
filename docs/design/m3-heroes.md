@@ -247,6 +247,18 @@ measurement missed it. `plat_catch` supplies the crossing and the air point's wa
 Checks `samus-plats-mars-demo` (the bell fall in N and S, session D's hops and its walk), mutations `nocatch`,
 `skip` and `grace`. VERIFIED.
 
+**Repaired 2026-11-15: each enemy's own hitbox** (the lead, of the 16 x 32 box every entity was given:
+"Yes, I've noticed that and it does seem important"; it is also the lead's older "Weird interaction with Graham
+hitbox. He was hurtable right when his fight started, but then not after"). What the player's attack may reach
+is the entity's own box, the second four bytes of its entry at 0x03001A58 + 8 * ent[0x73], laid out from
++0x42/+0x46 and mirrored by +0x58 bits 6 and 7 (cvaos sub_08041BDC through sub_080417A0, read). Measured: 00-10's
+240 HP enemy is 44 x 52 where she could reach a 16 px column of it, 00-05's flyers are 4 x 4 where she could hit
+them from 28 px away, 00-09's sits 15 px below the box it was given, and Death's scythe is 16 x 16 at its own
+place -- she had never been able to touch it. New check `samus-boxes-mars-demo` (every live enemy's box against
+Aria's own, and a beam at a height only its own box holds), mutation `box16`; `samus-bosses-mars-demo` now judges
+that her fire takes HP off Death's scythe. Graham's own fight was not reached, so his case is inferred from the
+mechanism, not measured. VERIFIED. m5 36.
+
 **Repaired 2026-11-15 by the lead's decision ("Let her grab them"): "Yatsustsuna check in Corridor didn't allow
 a Samus ledge grab"**. Fusion grabs a ledge only where the block carries its solid flag, which a one-way block
 never does in either engine, and the castle's thin walkways and perches are mostly that kind: measured, 11 of 12
@@ -622,7 +634,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
-| 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells at +0x40, her OAM list at +0x100 after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4; +0x80 sprites of hers whose tiles crossed a sixteen-column seam of her windows, body or projectile, 2026-11-14, m5 25 and 28; **+0x3F** the contact protection it put on Aria's invulnerability counter, read and cleared by `samus.c` `spike_check`, 2026-11-15, m5 32) | `weapons.c` |
+| 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells at +0x40, her OAM list at +0x100 after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4; +0x80 sprites of hers whose tiles crossed a sixteen-column seam of her windows, body or projectile, 2026-11-14, m5 25 and 28; **+0x3F** the contact protection it put on Aria's invulnerability counter, read and cleared by `samus.c` `spike_check`, and **+0x84/+0x88/+0x8A** the box her hit pass is using for one chosen enemy slot, for the samus-boxes check, 2026-11-15, m5 32 and 36) | `weapons.c` |
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |

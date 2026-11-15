@@ -2001,3 +2001,70 @@ drop and the one-way ledge at none.
 **Known and left alone**: `SamusSetPose`'s own case for the pose puts her y on Fusion's sixteen pixel grid
 (`y = (y & ~0x3F) + 0x0B`, the nearer line), so on an Aria ledge whose top is not on one of those lines she
 hangs up to half a block off. That is Fusion's own arithmetic.
+
+## 36. Each enemy's own box (2026-11-15)
+
+Section 30.3's named follow-up, taken up on the lead's word: *"Yes, I've noticed that and it does seem
+important."*
+
+### 36.1 What Aria reads
+
+**VERIFIED** (read, cvaos `sub_08041BDC` at vanilla 0x08041BDC and `sub_080417A0` at 0x080417A0): what the
+player's attack may reach is the entity's own box, from the hitbox table at **0x03001A58 + 8 * ent[0x73]**. The
+entry is two boxes of four bytes; the collision step hands `0x03001A5C + 8 * ent[0x73]` -- the **second** --
+to the rectangle test, and `sub_08041864` shows why: entity against entity, it compares one's +0 with the
+other's +4, so +0 is what that entity attacks with and +4 is what it may be hit on.
+
+The four bytes are an x offset and a y offset (both signed) and then a width and a height. The box is laid out
+from the entity's position at +0x42/+0x46: `left = x + dx`, `right = left + w - 1`, and the same down, mirrored
+across when +0x58 has bit 6 and down when it has bit 7. A width or a height of exactly 1 is Aria's own "no box
+at all" and the test returns at once.
+
+### 36.2 What one box for all of them cost
+
+Her hit pass gave every entity the same box: her x +- 8 px, from 32 px above its position down to it. Measured
+(`tools/spikes/samus-castle/hitboxes.py`, seven rooms):
+
+| | its own box | the one it was given |
+|---|---|---|
+| 00-10's 240 HP enemy | 44 x 52, from 20 px above the assumed box's top | 16 x 32 |
+| 00-05's small flyers | **4 x 4** | 16 x 32, which reaches 28 px above them |
+| 00-09's slot 1E | 10 x 31, sitting 15 px **lower** than the assumed box | 16 x 32 |
+| 01-03's bell-room enemies | 24 x 48 | 16 x 32 |
+| Death's scythe | 16 x 16 at its own place | 16 x 32 about its position |
+
+So a big enemy swallowed shots everywhere but a 16 px column near its middle, a small one could be hit from
+28 px away, and several could only be hit from the wrong height. The lead's *"Weird interaction with Graham
+hitbox. He was hurtable right when his fight started, but then not after"* (2026-11-13) is the same thing; it
+is not separately verified, because his fight was not reached in this session.
+
+### 36.3 The repair and what is judged
+
+`enemy_box` (`src/samus/weapons.c`) builds Aria's own box, flips included, and returns nothing for an entry
+Aria calls no box. The hit spark of a contact now goes at the box's own middle rather than 8 px in from a
+corner. `SM_MUT_BOX_16x32` is the old box.
+
+New check **`samus-boxes-mars-demo`**, in 00-10 and 06-10:
+
+* for **every** live enemy, the box her pass uses -- published at WPN+0x8A for the slot asked for at WPN+0x88 --
+  is exactly the box Aria's own test would build from the entry, read from the running game in the same frames;
+* she takes HP off 00-10's enemy with a beam fired at a height only its own box holds;
+* and takes none with the same shots when that enemy is held 120 px lower, which is what says the probe can
+  tell a miss.
+
+`samus-bosses-mars-demo` gains the other half of the Death report: firing up at him in his first phase must take
+HP off his **scythe**, which is what Aria holds in her reach. With the old box it took none at all, so his first
+phase could not be ended by her at all -- the body's 2444 was the only thing her shots ever touched, and section
+30 stopped that.
+
+### 36.4 Two checks were leaning on the old box
+
+Both were set-ups, not judgments, and both are now what they always claimed to be.
+
+- **`samus-bosses`** visited Death's room first and room 251 second. Her shots now reach the scythe, so the
+  fight is engaged, and Aria holds the player while a boss fight runs: the room change asked for afterwards
+  faded out and never arrived (measured: a black screen, no entities, no slots). Room 251 is visited first now.
+- **`samus-damage`**'s Plasma probe counted "a shot that went through" as a frame where an enemy lost HP and no
+  projectile of hers ended. Running right for 260 frames she boosts, and the contact of a damaging pose takes
+  HP without ending a shot -- which the real boxes reach where the one box did not, so the plain beam looked
+  like it pierced once in ten. It counts her **shot** hits (WPN+0x1C) now.
