@@ -114,6 +114,8 @@ static const char *summary(const struct ksave_view *v)
 {
     if (!(v->flags & KERNEL_FILE_ADVENTURE))
         return "EMPTY";
+    if (v->flags & KERNEL_FILE_SUSPEND)                /* m5 39: Continue picks this up, once */
+        return "SUSPENDED";
     if (!(v->flags & KERNEL_FILE_CHECKPOINT))
         return "NOT SAVED YET";
     return (v->flags & KERNEL_FILE_CK_ARIA) ? "SAVED IN THE CASTLE" : "SAVED AT A STATION";
@@ -313,7 +315,10 @@ static void step(u32 p)
             u32 a = k->opts[k->cursor];
             if (a == ACT_CONTINUE) {
                 go_black();
-                launch(ksave_continue(k->file));
+                /* m5 39: a one-shot suspend (Aria's SLEEP) is what Continue picks up first; it is consumed as it
+                 * is used, and the file's checkpoint stands behind it for the next death. */
+                launch((k->files[k->file].flags & KERNEL_FILE_SUSPEND) ? ksave_resume(k->file)
+                                                                       : ksave_continue(k->file));
             } else if (a == ACT_NEW && !(k->files[k->file].flags & KERNEL_FILE_ADVENTURE)) {
                 begin_new();
             } else {

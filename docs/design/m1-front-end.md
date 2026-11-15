@@ -69,6 +69,10 @@ and the build generates `AOF_SAVE_<GAME>_{COMMITTED,LIVE}_<f>` and `_SLOT_SIZE` 
   kernel makes Y's committed copy equal to Y's live copy if Y's live copy is valid (else the checkpoint records that Y
   has none), and last writes the record: checkpoint made in X, which engines have a committed copy, the file's save
   count + 1. The kernel journals it (section 3) so a power cut never leaves a mixture.
+- **Suspend (2026-11-15, `m5-samus-castle.md` 39)**: Aria's SLEEP writes the file's live copy and calls
+  `kernel_save_suspend`, which records a one-shot suspend in the directory and flags that live copy valid;
+  play ends at the screen. Continue then prefers the suspend, consumes the record before the hand-over and
+  enters the engine with 0x7FFD. The checkpoint is untouched, so a death after a resume goes to it as before.
 - **Restore (S3)**, at a death and at Continue: for each engine with a committed copy, live := committed, then the
   live flags say exactly which; then the engine the checkpoint names is entered with the entry kind "continue"
   (section 5). That engine loads its committed copy the way its own file select continues a file, at the position
@@ -100,7 +104,7 @@ Two 32-byte copies, primary at chip 0x0100, backup at 0x6D00 (unchanged). Little
 | 0x0E | 1 | **pending commit**: 0 none; else phase (bits 0-1: 1 roll-back, 2 roll-forward), file (bit 2), saving engine (bit 3) |
 | 0x0F | 1 | reserved, 0. Since m3 (2026-11-11): per file f, the hero chosen at New in bits 4f..4f+3, as hero + 1 (0 = not recorded); bit 2 of the live (0x10) and committed (0x14) bytes is the shared block's copy. `m3-hero-kernel.md` 2 |
 | 0x10 | 2 | per file: valid live copies, bit (1 << engine) (unchanged offset and meaning) |
-| 0x12 | 2 | **per file flags**: bit 0 adventure, bit 1 checkpoint, bit 2 checkpoint made in Aria (castle; clear = station) |
+| 0x12 | 2 | **per file flags**: bit 0 adventure, bit 1 checkpoint, bit 2 checkpoint made in Aria (castle; clear = station); since 2026-11-15 bit 3 a one-shot suspend and bit 4 the engine it was made in (set = Aria), `m5-samus-castle.md` 39 |
 | 0x14 | 2 | **per file committed copies** in the checkpoint, bit (1 << engine) |
 | 0x16 | 2 | reserved, 0 |
 | 0x18 | 4 | **per file save count** (u16 each): checkpoints made in this adventure, the file's sequence number |
@@ -177,6 +181,7 @@ The token (3 bytes at IWRAM 0x03007FF4, `m1-crossing-prototype.md` 2.1) is uncha
 | Local index | Kind | Who sends it | What the engine's entry hook must do |
 |---|---|---|---|
 | 1..N | crossing arrival (and **New**: the start arrival) | `kernel_handover` from an exit; the kernel after New or a death before the first save | exactly as today: resume the live copy if `kernel_save_live_valid`, else fresh; position from the arrival record |
+| 0x7FFD (`KERNEL_LOCAL_RESUME`) | **resume the one-shot suspend** (2026-11-15) | the kernel after Continue when the file holds a suspend (`ksave_resume`, which consumes it first) | load your **live** copy of `kernel_save_active_file()` the way your own file select continues a file, at the position that save holds; it is what your own suspend wrote |
 | 0x7FFE (`KERNEL_LOCAL_CONTINUE`) | **continue from the checkpoint** | the kernel after Continue or a death | load your **committed** copy of `kernel_save_active_file()` the way your own file select continues a file, at the position the save holds; the kernel has already made your live copy equal to it |
 | 0 | normal boot (test images only) | test hooks | today's vanilla title path |
 | none pending (`KERNEL_NO_ARRIVAL`) | started with nothing pending | a native reboot path (Fusion's `gRebootGame`, crt0's `b _start`); the v0 selector of a test image | `AOF_FRONT_END` = 1: `kernel_reset_entry()` (never your own title); = 0: today's behaviour |

@@ -205,12 +205,16 @@ def rooms(sector, lo, hi, hero="samus"):
                 counts.append(s.t.read(PLAT_COUNT, 8))
                 boxes.append(unit_boxes(s.t))
             shape = s.t.read(0x0201316C, 32)
+            meta = s.t.read(0x0200A094, 32)            # cvaos bgInfo[1].pBgMetadata: the layer's size in units
+            w8, h8 = s.t.read(meta, 8), s.t.read(meta + 1, 8)
+            size = (0x1E if w8 == 1 else w8 * 32, 0x1A if h8 == 1 else h8 * 32)
             res["%02d-%02d" % (sector, rm)] = {"reached": ok, "count": max(counts),
                                                "kept": max(len(b) for b in boxes), "boxes": boxes[-1],
                                                "shape": shape,
                                                "cam": [s.t.read(L.CAM_X, 16), s.t.read(L.CAM_Y, 16)]}
-            print("%02d-%02d reached %s  registered %d  kept %d  shape %08X  %s"
-                  % (sector, rm, ok, max(counts), max(len(b) for b in boxes), shape, boxes[-1]))
+            res["%02d-%02d" % (sector, rm)]["cells"] = list(size)
+            print("%02d-%02d reached %s  %3d x %3d cells  registered %d  shape %08X  %s"
+                  % (sector, rm, ok, size[0], size[1], max(counts), shape, boxes[-1]))
     finally:
         s.close()
     return res

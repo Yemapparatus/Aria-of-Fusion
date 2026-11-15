@@ -28,13 +28,17 @@ aria-checkpoint   An Aria-only front-end image (the Aria unit, the screen at pow
                   F  gold 777, soft reset (A+B+SELECT held, then START): the kernel's screen (request "power-on"), the
                      held keys do nothing, no store; it says SAVED IN THE CASTLE / SAVES 1. Continue: entry 0xFFFE,
                      Soma at the statue with gold 31337.
-                  G  SLEEP from the pause menu: refused (no "Pause the game?" question), no store, still in play.
+                  G  SLEEP from the pause menu (m5 39, the lead's "vanilla's one shot restore"): the "Pause the
+                     game?" question opens, YES writes the file's live copy and the kernel's one-shot suspend, play
+                     ends at the kernel's screen (which says SUSPENDED), Continue enters Aria with 0xFFFD and Soma
+                     stands where he slept with the gold he had, the record's suspend is gone, and the Continue
+                     after a soft reset is the checkpoint again (gold 31337, not the suspend's 909).
                   From each trigger (New, a death's game-over mode, Continue) to the lit room every frame is black and
                   Aria's game mode is never its logo, title, file select, intro or licence state (0, 1, 2, 7, 12),
                   and mode 5 (game over) lasts at most one frame, black. Frames measured: the save, the death and
                   Continue to control.
-                  H  test variant with the vanilla SLEEP rule (AOF_ARIA_TEST_SLEEP_ALLOWED), Continue, SLEEP, YES: the
-                     native-save hook refuses the write of the odd slot (no store), play goes on.
+                  H  test variant with the gate's rule of before 2026-11-15 (AOF_ARIA_TEST_SLEEP_REFUSED), Continue,
+                     SLEEP: refused with vanilla's message, no question, no store, play goes on.
                   Every store of A-H must pass the ownership rules; the kernel's copies only into the slots they copy.
 aria-checkpoint-linked  The image a player gets (both hook units, the screen, start arrival fusion:s1-west-tube; the
                   Fusion unit as it is in the tree at that moment). New: Samus (energy marked 1) -> Soma, statue save:
@@ -49,6 +53,7 @@ from . import _common as C
 from . import aria_crossing as AC
 from . import aria_save as AS
 from . import frontend_common as F
+import savelayout as SL  # noqa: E402
 from .crossing_progress import aria_room_request
 from .save_survival import aria_statue_save
 
@@ -57,6 +62,7 @@ import sram_trace as T  # noqa: E402
 START_ID = 0x8001                       # aria:dance-hall-03-23, the start arrival of the Aria-only image
 LOOP_TARGET = 0x8002                    # 03-23 door 1 -> castle-corridor-00-00 (test define)
 CONTINUE_ID = 0x8000 | F.LOCAL_CONTINUE
+RESUME_ID = 0x8000 | F.LOCAL_RESUME     # m5 39: the entry that resumes Aria's one-shot suspend
 A_SUB = 0x02000065
 DEATH_SUBMODE = 2                       # in-game sub-mode of the death sequence (cvaos sub_0800C8C8)
 GS_GAME_OVER = 5
@@ -438,30 +444,56 @@ def aria_checkpoint():
                 and ff["tokens"] == ["0x%04X" % CONTINUE_ID] and ff["soma"]["gold"] == 31337
                 and ff["soma"]["player_px"] == list(SAVE_ROOM_XY)):
             P.append("F: soft reset or Continue failed (%r)" % ff)
-        # G: SLEEP is refused
+        # G: SLEEP suspends (m5 39, the lead's "vanilla's one shot restore"): the question opens, YES writes the
+        # file's live copy and the kernel's record, play ends at the kernel's screen, Continue resumes it once,
+        # and the Continue after that is the checkpoint again.
+        t.write(AS.GOLD, 32, 909)               # a figure of its own: the suspend holds it, the checkpoint does not
+        t.run(2)
         cg0 = t.sram()
         q0 = t.read(SLEEP_QUESTION_CURSOR, 16)
         t.press("START", 3, 30)
         for _ in range(4):
             t.press("DOWN", 3, 12)
         t.press("A", 3, 30)
+        fg = {"question_cursor": [q0, t.read(SLEEP_QUESTION_CURSOR, 16)],
+              "gold before": AS.facts(t).get("gold")}
         t.pixels(os.path.join(out, "G-sleep.png"))
-        fg = {"question_cursor": [q0, t.read(SLEEP_QUESTION_CURSOR, 16)]}
-        modes = set()
-        for _ in range(4):
-            t.press("A", 3, 30)
-            modes.add(t.read(C.A_GS, 8))
-        t.press("B", 3, 30)
-        t.press("B", 3, 30)
-        t.run(60)
-        modes.add(t.read(C.A_GS, 8))
-        fg["modes"] = sorted(modes)
-        fg["chip_unchanged"] = cg0 == t.sram()
-        fg["control"] = AS.wait_control(t, 300)
+        t.press("LEFT", 3, 20)                  # the hand starts on NO; LEFT moves it to YES
+        t.press("A", 3, 40)
+        fg["screen_frames"] = F.wait_screen(t, 600)
+        rows, _ = F.screen(t)
+        fg["rows"] = [r.strip() for r in rows[4:7]]
+        d = F.directory(t)
+        fg["directory"] = d
+        fg["suspended"] = bool(d["flags"][0] & SL.FILE_SUSPEND) and bool(d["flags"][0] & SL.FILE_SU_ARIA)
+        fg["chip_changed"] = cg0 != t.sram()
+        t.pixels(os.path.join(out, "G-screen.png"))
+        F.key(t, "A")                           # the file's actions
+        fg["options"] = (F.state(t) or {}).get("options")
+        F.key(t, "A")                           # Continue: the suspend, once
+        fg["entry"] = F.catch_entry(t, 40)
+        fg["control"] = AS.wait_control(t)
+        fg["soma"] = AS.facts(t)
+        fg["suspend_after"] = bool(F.directory(t)["flags"][0] & SL.FILE_SUSPEND)
+        chord_reset(t)                          # and the next Continue is the checkpoint again
+        fg["screen_again"] = F.wait_screen(t, 600)
+        t.keys("none")                          # chord_reset leaves the chord held; the screen acts on a key going down
+        t.run(20)
+        fg["state_again"] = F.state(t)
+        F.key(t, "A")
+        fg["options_again"] = (F.state(t) or {}).get("options")
+        F.key(t, "A")
+        fg["entry_again"] = F.catch_entry(t, 60)
+        fg["control_again"] = AS.wait_control(t)
+        fg["soma_again"] = AS.facts(t)
         f["G"] = fg
-        if not (fg["question_cursor"][1] != 0x95 and fg["modes"] == [AS.GS_IN_GAME] and fg["chip_unchanged"]
-                and fg["control"]):
-            P.append("G: SLEEP was not refused cleanly (%r)" % fg)
+        if not (fg["question_cursor"][1] == 0x95 and fg["screen_frames"] and fg["chip_changed"]
+                and fg["suspended"] and fg["rows"][1] == "SUSPENDED"
+                and fg["entry"] == RESUME_ID and fg["control"] and not fg["suspend_after"]
+                and fg["soma"]["gold"] == 909 and fg["gold before"] == 909
+                and fg["entry_again"] == CONTINUE_ID and fg["control_again"]
+                and fg["soma_again"]["gold"] == 31337):
+            P.append("G: SLEEP did not suspend, resume once and leave the checkpoint behind it (%r)" % fg)
         # I: the backstop. Every vanilla route to Aria's title (game over, the end of the credits, SLEEP) passes game
         # mode 0 (Konami logo); entering it the way those routes do (the mode byte with stage 0) must reach the
         # kernel's screen, with nothing of Aria's logo or title shown
@@ -523,7 +555,7 @@ def aria_checkpoint():
 
     # H: the vanilla SLEEP rule (test define): the native-save hook refuses the odd slot itself
     himg, hinfo = C.build_variant("aria-ck-sleep", units="aria", front_end=True, start_arrival="aria:dance-hall-03-23",
-                                  defines={"AOF_ARIA_TEST_EXIT_TARGET": LOOP_TARGET, "AOF_ARIA_TEST_SLEEP_ALLOWED": 1})
+                                  defines={"AOF_ARIA_TEST_EXIT_TARGET": LOOP_TARGET, "AOF_ARIA_TEST_SLEEP_REFUSED": 1})
 
     def body_h(t, ctx):
         h = {"screen": F.wait_screen(t)}
@@ -538,26 +570,24 @@ def aria_checkpoint():
             t.press("DOWN", 3, 12)
         t.press("A", 3, 40)
         h["question_cursor"] = [q0, t.read(SLEEP_QUESTION_CURSOR, 16)]
-        t.pixels(os.path.join(out, "H-question.png"))
-        modes = set()
-        t.press("LEFT", 3, 20)                  # the hand starts on NO; LEFT moves it to YES
-        t.press("A", 3, 40)
         t.pixels(os.path.join(out, "H-refused.png"))
-        for _ in range(120):
-            t.run(1)
+        modes = set()
+        for _ in range(4):
+            t.press("A", 3, 30)
             modes.add(t.read(C.A_GS, 8))
+        t.press("B", 3, 30)
+        t.press("B", 3, 30)
+        t.run(60)
+        modes.add(t.read(C.A_GS, 8))
         h["modes"] = sorted(modes)
         h["chip_unchanged"] = c0 == t.sram()
-        t.press("A", 3, 30)
-        t.press("B", 3, 30)
-        t.press("B", 3, 30)
         h["control_after"] = AS.wait_control(t, 300)
         return h
     h, _ = run("H-sleep-native-rule", himg, hinfo, chip, body_h)
     res["H"] = h
-    if not (h["entry"] == CONTINUE_ID and h["question_cursor"][1] == 0x95 and h["modes"] == [AS.GS_IN_GAME]
+    if not (h["entry"] == CONTINUE_ID and h["question_cursor"][1] != 0x95 and h["modes"] == [AS.GS_IN_GAME]
             and h["chip_unchanged"] and h["control_after"]):
-        P.append("H: the odd-slot write of SLEEP was not refused by the native-save hook (%r)" % h)
+        P.append("H: with the gate's old rule SLEEP was not refused cleanly (%r)" % h)
     res["ownership"] = owners
     res["problems"] = P
     return not P and info["save_layer"], res

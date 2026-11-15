@@ -206,6 +206,7 @@ extern void sm_entities_scroll(s32 bg);
 extern void sm_room_stream(void);
 extern void sm_animate(u8 *e);
 extern void sm_player_hurtbox(void);
+extern void sm_aria_play_song(u32 id);         /* cvaos PlaySong */
 extern void sm_ProjectileUpdate(void);
 extern int sm_aria_damage_enemy(u32 enemy, u32 attacker, const u16 *hit);   /* cvaos sub_0806E218 */
 extern void sm_ProjectileDrawAll_False(void);
@@ -831,6 +832,8 @@ static void ledge_catch(void)
 #endif
 }
 
+#define ARIA_FOOT      8                 /* px either side: her own half-width, rounded out (m5 38) */
+#define FOOT_FRAMES    (*(volatile u32 *)0x0203F684u)  /* ours: answers his foot gave that her centre did not */
 #define SNAP_UP        8                 /* px: a 1:1 slope rises 7.5 px over her half-width */
 #define SNAP_DOWN      8                 /* px: running down a 1:1 slope at 5 px a frame, with room */
 
@@ -860,6 +863,23 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
      * then finds air under her centre and drops her for a frame (measured: a landing, her speed to 0). */
     if (xSub == F16(gSamusData + 0x16) && F8(gSamusData + 0x20) == 0 && !floor_solid_px(x, y)) {
         int f = floor_below(x, y, SNAP_DOWN);
+#ifndef SM_MUT_NO_FOOT
+        /* m5 38 (section 17.4's repair, 2026-11-15): Aria's own hero stands on a foot 12 px wide -- his own box
+         * in Aria's hitbox table, x +- 6 -- and walks over the 16 px hole in 06-10's floor for 0.67 px of dip,
+         * where she falls in and is stopped 24 px short of the door (m5 17.2). Fusion asks about her own foot
+         * edges at x +- 7.5 px, which over a hole of exactly two of Aria's cells land half a pixel inside it,
+         * and her centre decides the rest (the lead's rule of 2026-11-12). So when there is nothing under her
+         * centre, Aria's surface is looked for at x +- 8 -- her own half-width rounded out to the pixel -- and
+         * the higher of the two is taken. Only this one answer is widened: floor_solid_px is untouched, so her
+         * shots, her ceiling probes and her walls gain no foot, and while anything is under her centre the
+         * stairs rule is exactly as it was. SM_MUT_NO_FOOT is the samus-shape check's breakage. */
+        if (f < 0) {
+            int l = floor_below(x - ARIA_FOOT, y, SNAP_DOWN), r = floor_below(x + ARIA_FOOT, y, SNAP_DOWN);
+            f = (l >= 0 && r >= 0) ? (l < r ? l : r) : (l >= 0 ? l : r);
+            if (f >= 0)
+                FOOT_FRAMES++;
+        }
+#endif
         if (f >= 0) {
             *pKind = FCLIP_SOLID;
             *pNextY = (u16)(f * 4);
@@ -1362,6 +1382,8 @@ static u32 spike_cell(u32 b)
 extern void sm_aria_scene_update(u8 *e);
 extern void sm_aria_entity_delete(u8 *e);
 extern volatile u8 sm_aria_lock;
+#define ARIA_STATUS    (*(volatile u16 *)0x02013270u)  /* cvaos: the player's status bits; bit 2 is stone */
+#define STONE_FRAMES   (*(volatile u32 *)0x0203F680u)  /* ours: frames she was held by it (m5 37) */
 #define SCENES_GONE    (*(volatile u32 *)0x0203F668u)
 #define HOLDS_LIFTED   (*(volatile u32 *)0x0203F66Cu)
 
@@ -1381,6 +1403,39 @@ static void scene_check(void)
         sm_aria_lock = 0;
         HOLDS_LIFTED++;
     }
+#endif
+}
+
+/* m5 37: the end of a petrification is Aria's own rule, read from its status step (cvaos sub_08021994, called
+ * from its hero's update at 0x0801CF9C): while the stone bit is set, the counter at 0x02013276 goes down by the
+ * number of buttons newly pressed this frame among A, B and the four directions (its mask 0xF3 over the word at
+ * gEwramData + 0x1E), and at zero the bit is cleared and its own song plays. That step is not called here,
+ * because the rest of it is Aria's per-frame upkeep for its own hero -- it regenerates MP, which is her missile
+ * count (measured: her missiles refilled as fast as she fired). The rule itself is kept, in her own terms.
+ * Measured: Soma breaks out in 31 frames of mashing and she in 29, where neither does at all standing still.
+ * CTL+0xB2 u16 counts the stones she has broken out of. */
+#define ARIA_NEW_KEYS  (*(volatile u16 *)0x0200001Eu)  /* the word Aria's own step reads (gEwramData + 0x1E) */
+#define STONE_COUNT    (*(volatile u16 *)0x02013276u)  /* its counter, set by the hit from the table 0x080E1338 */
+#define STONE_BROKEN   (*(volatile u32 *)0x0203F688u)
+
+static void stone_check(void)
+{
+#ifndef SM_MUT_NO_STONE
+    u32 k, n;
+    if (!(ARIA_STATUS & 4))
+        return;
+    k = ARIA_NEW_KEYS & 0xF3u;
+    n = (k & 1) + ((k >> 1) & 1) + ((k >> 4) & 1) + ((k >> 5) & 1) + ((k >> 6) & 1) + ((k >> 7) & 1);
+    if (!n)
+        return;
+    if (STONE_COUNT > n) {
+        STONE_COUNT = (u16)(STONE_COUNT - n);
+        return;
+    }
+    STONE_COUNT = 0;
+    ARIA_STATUS = (u16)(ARIA_STATUS & ~4u);
+    STONE_BROKEN++;
+    sm_aria_play_song(0xAF);                           /* Aria's own, as its step plays it */
 #endif
 }
 
@@ -1843,6 +1898,24 @@ void sm_update(u8 *e)
         keys = 0;
         newk = 0;
     }
+    /* m5 37 (the lead, 2026-11-15: "I also want to get petrification working as well"): Aria keeps the player's
+     * status ailments in a word of its own (0x02013270; bit 2 is stone, set by a hit whose attack word carries
+     * it -- the Medusa Head's gaze -- in DamagePlayer at vanilla 0x080218FE, with the counter at 0x02013276
+     * from the table at 0x080E1338). Its own hero reads that bit at the top of his update and goes into his
+     * stone state (0x0801B414, state 0x0F, handler sub_08019BB0), where nothing he presses moves him; the
+     * status step (sub_08021994, called at the end of his update) takes the buttons she presses off that
+     * counter and ends it. Both of those are his update, which does not run for her, and life.c put the
+     * ailments back to Soma's on every hit, so a gaze did nothing at all to her.
+     * Now the ailments stand (life.c), the step is called below as his update calls it, and while the bit is
+     * set she can act no more than he can: she is given no keys. Aria's own double damage while stone
+     * (DamagePlayer, 0x0802172A) comes with it. SM_MUT_NO_STONE leaves her as she was. */
+#ifndef SM_MUT_NO_STONE
+    if (ARIA_STATUS & 4) {
+        keys = 0;
+        newk = 0;
+        STONE_FRAMES++;
+    }
+#endif
     if ((CTL[0xBB] & 4) && ARIA_HP == 0) {
         *(entity_fn *)e = sm_soma_update;
         CTL32(0xC0)++;
@@ -1943,6 +2016,7 @@ void sm_update(u8 *e)
     }
     scene_check();                                     /* the lead's directive: no story scenes while she plays */
     plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
+    stone_check();                                     /* m5 37: her way out of a petrification, Aria's own rule */
     spike_check();                                     /* m5: Aria's spikes under her feet */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
@@ -2147,6 +2221,7 @@ void sm_update(u8 *e)
 #define SAMUS_BODY_PAL 1u
 #endif
 #define DRAW_PAL       SAMUS_BODY_PAL
+#define DRAW_PAL_ROW1  5u                /* weapons.c PAL_ROW1: Fusion's OBJ row 1, the rest of her body (m5 37) */
 #define GFX            SB(0x0300129Cu)
 
 /* Her tiles are copied every frame (in VBlank, after Aria's own transfers). With CTL+0x41 bit2 (test) they are
@@ -2477,6 +2552,26 @@ void sm_aria_draw(void)
     dma32(PROJ_PALBUF, 0x020121DCu + PROJ_PAL * 32, 32);
     dma32(PROJ_PALBUF, 0x05000200u + PROJ_PAL * 32, 32);
     sw_palettes();                                     /* m4: Fusion rows 1, 3 and 4 */
+#ifndef SM_MUT_NO_STONE
+    /* m5 37: stone, as the castle draws it. Aria's own hero turns grey while the status word's bit 2 is set;
+     * hers are the two rows her body is drawn with (her palette's row 0 in DRAW_PAL and row 1 in weapons.c's PAL_ROW1,
+     * m5 25 and 28), greyed in place after they are written, so nothing of her own data is touched and the
+     * frame the bit clears she is herself again. Her projectile rows are left alone: she cannot fire while
+     * she is stone. */
+    if (ARIA_STATUS & 4) {
+        u32 row, i;
+        for (row = 0; row < 2; row++) {
+            u32 r0 = row ? DRAW_PAL_ROW1 : DRAW_PAL;
+            for (i = 1; i < 16; i++) {
+                u32 c = *(volatile u16 *)(0x020121DCu + r0 * 32 + i * 2);
+                u32 g = ((c & 31) + ((c >> 5) & 31) + ((c >> 10) & 31)) / 3;
+                u32 v = g | (g << 5) | (g << 10);
+                *(volatile u16 *)(0x020121DCu + r0 * 32 + i * 2) = (u16)v;
+                *(volatile u16 *)(0x05000200u + r0 * 32 + i * 2) = (u16)v;
+            }
+        }
+    }
+#endif
     n = *(volatile u8 *)SB(gNextOamSlot);
     if (n > 64)
         n = 64;

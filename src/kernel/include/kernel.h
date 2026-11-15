@@ -7,7 +7,8 @@
  *
  * Entry ids (16 bit):  engine << 15 | local index.  Local 0 = "normal boot of that engine" (no arrival point; test
  * images only); 1..N index that engine's arrival table (crossings/<engine>.json, generated into
- * <engine>_arrivals[local - 1]); KERNEL_LOCAL_CONTINUE = "continue from the checkpoint" (load your committed copy,
+ * <engine>_arrivals[local - 1]); KERNEL_LOCAL_RESUME = "resume the suspend" (load your live copy);
+ * KERNEL_LOCAL_CONTINUE = "continue from the checkpoint" (load your committed copy,
  * at the position the save holds). KERNEL_NO_ARRIVAL (0xFFFF) is never a valid id.
  *
  * Build defines every unit gets (tools/build_combined.py): AOF_FRONT_END (1 in an image that powers on to the kernel's
@@ -28,6 +29,9 @@
 #define KERNEL_ARRIVAL_LOCAL(id) ((unsigned)(id) & 0x7FFFu)
 #define KERNEL_NO_ARRIVAL 0xFFFFu
 #define KERNEL_LOCAL_CONTINUE ((unsigned)AOF_LOCAL_CONTINUE)   /* 0x7FFE (layout.json front_end.local_continue) */
+#define KERNEL_LOCAL_RESUME ((unsigned)AOF_LOCAL_RESUME)       /* 0x7FFD: resume a one-shot suspend (m5 39): load
+                                                                * your LIVE copy, which your own suspend wrote, at
+                                                                * the position that save holds */
 
 /* Hand the machine to the engine that owns `arrival` and never return.
  * Callable from ARM or Thumb, from System or IRQ mode (not User mode). Masks interrupts, blanks the display to
@@ -89,6 +93,8 @@ unsigned kernel_save_dir_state(void) __attribute__((long_call));
 #define KERNEL_FILE_ADVENTURE 0x01u     /* the file holds an adventure (New was chosen; not erased since) */
 #define KERNEL_FILE_CHECKPOINT 0x02u    /* it has a checkpoint (a save point was used) */
 #define KERNEL_FILE_CK_ARIA 0x04u       /* the checkpoint was made in Aria (a castle statue); clear: Fusion (a station) */
+#define KERNEL_FILE_SUSPEND 0x08u       /* the file holds a one-shot suspend: Continue resumes it and clears it (m5 39) */
+#define KERNEL_FILE_SU_ARIA 0x10u       /* the suspend was made in Aria; clear: Fusion */
 
 /* A save point in your engine (Thumb C, AAPCS, as the save API above; engine code, not an interrupt handler).
  *   kernel_save_commit_begin(engine)  call after the last store your save makes to anything but your committed copy
@@ -107,6 +113,13 @@ unsigned kernel_save_dir_state(void) __attribute__((long_call));
 void kernel_save_commit_begin(unsigned engine) __attribute__((long_call));
 unsigned kernel_save_commit(unsigned engine) __attribute__((long_call));
 void kernel_save_commit_abort(unsigned engine) __attribute__((long_call));
+
+/* A suspend (Aria's SLEEP, m5 39): call after your own save has written and verified your **live** copy of the
+ * active file. The kernel records a one-shot suspend made in your engine and flags your live copy valid; the
+ * screen's Continue then enters your engine with KERNEL_LOCAL_RESUME and clears the record, so it is used once.
+ * A checkpoint is not touched: a player who dies later, or chooses Continue after resuming, goes to it as before.
+ * Returns 1 (0 for an unknown engine or no adventure in the active file). */
+unsigned kernel_save_suspend(unsigned engine) __attribute__((long_call));
 
 /* A file's record: bits 0-7 flags (KERNEL_FILE_*), 8-15 committed copies (bit 1 << engine), 16-23 valid live
  * copies, 24-31 the pending-commit byte if it concerns this file. 0 for an unknown file. */

@@ -150,9 +150,14 @@ aria_save_slot_raw:
 @ long jump over 0x0804BD8C-0x0804BD93, which held the vanilla rule "SLEEP only after the file has a save":
 @     ldr r0, [r6, #0x18] / cmp r0, #0 / bne 0x0804BDA8 / ldr r0, =0x361
 @ (r6 = the header of the file's slot that sub_08013700 read; +0x18 = its play time). In a boot of the kernel's
-@ adventure SLEEP is always refused, with the message vanilla shows when SLEEP is not allowed now (0x360, the one for
-@ a boss fight), so Aria never writes its odd slot and never returns to its title from play (decision in
-@ docs/design/m1-aria-track.md section 12). Otherwise the vanilla rule, unchanged.
+@ adventure SLEEP is **allowed** (the lead, 2026-11-15: "vanila's one shot restore from room entry"; m5 39): the
+@ vanilla path then writes the file's live copy, where vanilla keeps its own suspend, and leaves play for Aria's
+@ title, which in this image is the kernel's screen. aria_native_save records the one-shot suspend with the kernel.
+@ Vanilla's own condition -- "not before the first save" -- is not asked in the adventure: the suspend writes the
+@ live copy and the kernel's record, neither of which needs a save point first.
+@ Until 2026-11-15 the adventure refused it with vanilla's message 0x360 (m1-aria-track.md 12.9);
+@ AOF_ARIA_TEST_SLEEP_REFUSED is that behaviour, for the aria-checkpoint check's mutation. Outside the adventure
+@ the vanilla rule is unchanged.
 @ Registers: r0, r1, r3 are free here (both resume points load r0 first, r1 is next written by the `bl`); r4 (= 0,
 @ stored by the question path) and r5-r7 are untouched.
     .global aria_sleep_gate
@@ -164,7 +169,11 @@ aria_sleep_gate:
     ldr     r0, [r0]
     ldr     r1, =ARIA_ADVENTURE_MAGIC
     cmp     r0, r1
+.ifdef AOF_ARIA_TEST_SLEEP_REFUSED      @ TEST ONLY: the adventure's rule until 2026-11-15, refused with 0x360
     beq     1f
+.else
+    beq     2f                          @ m5 39: in the adventure SLEEP is allowed, and writes the live copy
+.endif
 .endif
     ldr     r0, [r6, #0x18]             @ vanilla: the file's play time at its last save
     cmp     r0, #0

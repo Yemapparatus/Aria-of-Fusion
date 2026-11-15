@@ -247,6 +247,24 @@ measurement missed it. `plat_catch` supplies the crossing and the air point's wa
 Checks `samus-plats-mars-demo` (the bell fall in N and S, session D's hops and its walk), mutations `nocatch`,
 `skip` and `grace`. VERIFIED.
 
+**Repaired 2026-11-15: petrification** (the lead: "I also want to get petrification working as well"; and the
+older "the cockatrice attack doesn't paralyse Samus"). Aria sets a status bit of its own (0x02013270 bit 2) and a
+counter (0x02013276, 15 from the table at 0x080E1338) when a gaze lands; its hero's update turns that into his
+stone state and its status step takes the buttons pressed off the counter. life.c put Soma's ailments back on
+every hit, so the bit lasted one frame for her, and both halves of Aria's own handling are in his update. Now the
+ailments stand while she plays, she is given no keys while the bit is set, she is greyed in the two rows her body
+is drawn with, and `stone_check` runs Aria's own rule for ending it (the same mask and counter, its own song) --
+not Aria's step itself, which also regenerates MP, which is her missile count. Measured in 06-10: mashing frees
+her in 26 frames and Aria's own hero in 26. Check `samus-stone-mars-demo`, mutations `none` and `wipe`.
+VERIFIED. m5 37.
+
+**Repaired 2026-11-15: the 16 px hole in 06-10's floor** (m5 17's open repair). Aria's own hero crosses it on a
+foot 12 px wide; her footing is decided under her centre, and Fusion's own foot edges land half a pixel inside a
+hole of two of Aria's cells. The one answer Fusion gets for the probe under her feet is widened to x +- 8, her
+own half-width rounded out; `floor_solid_px` is untouched. Measured: she crosses to x 242.5 with 0.00 px of dip
+where Aria's own hero crosses with 0.00. Check `samus-shape-mars-demo` (both heroes walked at the hole),
+mutation `nofoot`. VERIFIED. m5 38.
+
 **Repaired 2026-11-15: each enemy's own hitbox** (the lead, of the 16 x 32 box every entity was given:
 "Yes, I've noticed that and it does seem important"; it is also the lead's older "Weird interaction with Graham
 hitbox. He was hurtable right when his fight started, but then not after"). What the player's attack may reach
@@ -275,6 +293,14 @@ whole first phase and his scythe drops it after his entrance, and firing upward 
 and 92 HP off his 2444 -- which is also why he had no second phase (`m5-samus-castle.md` 30, 28.3). Her hit pass
 now reads the bit. Check `samus-bosses-mars-demo` (his first phase, mutation `any`). VERIFIED. Still ASSUMED
 there: the 16 x 32 px box the pass uses for every enemy, where Aria gives each its own.
+
+**Repaired 2026-11-15 by the lead's decision ("vanila's one shot restore from room entry"): "No functioning
+suspend feature".** SLEEP is allowed in the adventure again: it writes the file's live copy, where vanilla keeps
+its own suspend, the kernel records a one-shot suspend (directory flags bit 3, and bit 4 for the engine), play
+ends at the kernel's screen, which reads SUSPENDED, and Continue consumes the record and enters the engine with
+the new entry kind 0x7FFD, which loads that live copy. The checkpoint is untouched: a death after a resume, or
+the next Continue, is the checkpoint as before. Check `aria-checkpoint` sessions G and H. VERIFIED. m5 39,
+m1-front-end.md 2 and 5, m1-aria-track.md 12.9 (withdrawn). The paragraph below is what stood until then.
 
 **Found, not repaired (2026-11-13): "No functioning suspend feature".** Aria's own suspend is the SLEEP entry of the
 pause menu, and this image refuses it on purpose: the slot it writes is the save layer's live copy, and it returns to
@@ -639,7 +665,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
 | 0x0203F600-0x0203F63F | life: state, kept tiles (+0x26 the kit's cursor; +0x27 the defence her last hit was taken through; +0x28 spike hits, +0x2C the attack a spike hands Aria, +0x30 its timer, +0x31 and +0x32 the cells under her feet, +0x33 what a hazard is to cost, 2026-11-13; +0x34 the gear floor's 16.16 remainder, +0x38 this frame's push, +0x3C frames carried, 2026-11-14) | `life.c`, `samus.c` |
-| 0x0203F640-0x0203F67F | Aria's standable objects (2026-11-14, m5 sections 14, 19, 24): four boxes of four s16 (left, top, right, bottom in Aria room pixels), +0x20 how many, +0x24 frames one was answered, +0x28 scenes deleted and +0x2C holds lifted (m5 21), +0x30 the entity she stands on and +0x34 frames it named one (m5 24); +0x38 crossings the catch supplied and +0x3C ledge grabs the unit added (2026-11-15, m5 34 and 35) | `samus.c` |
+| 0x0203F640-0x0203F68B | Aria's standable objects (2026-11-14, m5 sections 14, 19, 24): four boxes of four s16 (left, top, right, bottom in Aria room pixels), +0x20 how many, +0x24 frames one was answered, +0x28 scenes deleted and +0x2C holds lifted (m5 21), +0x30 the entity she stands on and +0x34 frames it named one (m5 24); +0x38 crossings the catch supplied, +0x3C ledge grabs the unit added, +0x40 frames a petrification held her, +0x44 the foot's answers and +0x48 stones she broke out of (2026-11-15, m5 34, 35, 37 and 38) | `samus.c` |
 | 0x0203F6A0-0x0203F75F | life: the pause screen's six tiles | `life.c` |
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |

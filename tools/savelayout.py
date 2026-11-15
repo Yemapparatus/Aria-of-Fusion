@@ -46,6 +46,7 @@ HERO_FLAG_VALID = (1, 2)              # hero-state byte 2: bit 0 Samus's record 
 SB_HDR_FMT = "<IIHHI"                 # crc32 of 0x04..used, magic, version, used, seq (then 16 reserved bytes, 0)
 WRITER_KERNEL = 0xFF                  # hero-state byte 1 (engine that wrote the block): 0 Fusion, 1 Aria, 0xFF kernel
 FILE_ADVENTURE, FILE_CHECKPOINT, FILE_CK_ARIA = 1, 2, 4   # a file's flags byte
+FILE_SUSPEND, FILE_SU_ARIA = 8, 0x10                      # a one-shot suspend, and the engine it was made in (m5 39)
 PENDING_ROLLBACK, PENDING_FORWARD = 1, 2                  # pending byte: phase in bits 0-1, file bit 2, engine bit 3
 
 

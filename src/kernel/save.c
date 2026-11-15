@@ -803,6 +803,43 @@ void ksave_erase(u32 file)
     ksram_kernel_copy(z, (volatile u8 *)(AOF_SAVE_CHIP + sb_rows[file][1]), sizeof(z));
 }
 
+/* m5 39 (the lead, 2026-11-15: a suspend is "vanilla's one shot restore"): Aria's SLEEP has just written its live
+ * copy of the active file. Record a one-shot suspend made in `engine` and flag that live copy valid. The checkpoint
+ * is not touched. Nothing else of the file changes, so a power cut between the slot write and this one loses the
+ * suspend and leaves the checkpoint whole, which is the safe way round. */
+unsigned kernel_save_suspend(unsigned engine)
+{
+    struct dir d;
+    u32 st = dir_get(&d), f;
+    if (engine > KERNEL_ENGINE_ARIA)
+        return 0;
+    f = d.active;
+    if (f >= AOF_SAVE_FILES || !(d.flags[f] & KERNEL_FILE_ADVENTURE))
+        return 0;
+    d.flags[f] = (u8)((d.flags[f] & ~KERNEL_FILE_SU_ARIA) | KERNEL_FILE_SUSPEND
+                      | (engine == KERNEL_ENGINE_ARIA ? KERNEL_FILE_SU_ARIA : 0));
+    d.live[f] = (u8)(d.live[f] | (1u << engine));
+    dir_put(&d, st);
+    return 1;
+}
+
+/* The screen's Continue when the file holds a suspend: it is **consumed first** (the record is written before the
+ * engine is entered, so a power cut during the hand-over cannot leave it to be used twice), and then the engine it
+ * was made in is entered with KERNEL_LOCAL_RESUME, which loads its live copy. The committed copies and the
+ * checkpoint record are untouched: a death later still goes to the checkpoint. */
+u32 ksave_resume(u32 file)
+{
+    struct dir d;
+    u32 st = dir_get(&d), e;
+    if (file >= AOF_SAVE_FILES || !(d.flags[file] & KERNEL_FILE_SUSPEND))
+        return ksave_continue(file);
+    e = (d.flags[file] & KERNEL_FILE_SU_ARIA) ? KERNEL_ENGINE_ARIA : KERNEL_ENGINE_FUSION;
+    d.active = (u8)file;
+    d.flags[file] &= (u8)~(KERNEL_FILE_SUSPEND | KERNEL_FILE_SU_ARIA);
+    dir_put(&d, st);
+    return KERNEL_ARRIVAL(e, KERNEL_LOCAL_RESUME);
+}
+
 /* Restore `file`'s checkpoint and return the entry that continues it: every live copy := its committed copy (or
  * invalid where the checkpoint has none), then the engine the checkpoint was made in, continuing. Without a
  * checkpoint (never saved): a new adventure in the same file, at the start arrival. The live flags are cleared before

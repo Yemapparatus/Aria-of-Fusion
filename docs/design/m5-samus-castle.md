@@ -2068,3 +2068,114 @@ Both were set-ups, not judgments, and both are now what they always claimed to b
   projectile of hers ended. Running right for 260 frames she boosts, and the contact of a damaging pose takes
   HP without ending a shot -- which the real boxes reach where the one box did not, so the plain beam looked
   like it pierced once in ten. It counts her **shot** hits (WPN+0x1C) now.
+
+## 37. Petrification, as Aria does it (2026-11-15)
+
+The lead: *"I also want to get petrification working as well"*, and, of 2026-11-13, the cockatrice's attack not
+paralysing Samus. They are the same thing.
+
+### 37.1 What Aria does
+
+**VERIFIED** (read from `ref/cvaos` and measured in room 06-10, which carries three Medusa Heads -- DSVEdit's
+enemy type 0x39, DNA id 57):
+
+* a hit whose attack word carries a status sets bits in Aria's **status word 0x02013270** and gives each status
+  its own counter at 0x02013272 + 2 * bit, from the table at 0x080E1338 (DamagePlayer, vanilla 0x080218FE).
+  Stone is bit 2, and its counter starts at **15**;
+* its own hero reads that bit at the top of his update (0x0801B414) and goes into state **0x0F**, whose handler
+  (`sub_08019BB0`, the case at 0x0801CC50) holds him still and leaves the state when the bit clears;
+* the status step at the end of his update (`sub_08021994`) takes the **buttons newly pressed** this frame --
+  A, B and the four directions, its mask 0xF3 over the word at 0x0200001E -- off the counter, and at zero clears
+  the bit and plays song 0xAF;
+* while the bit is set, DamagePlayer **doubles** the damage of a hit (0x0802172A).
+
+Measured with Aria's own hero in 06-10: a gaze petrifies him within 35 frames; with nothing pressed he is stone
+for 886 of 900 frames (it does not time out), and mashing frees him in **31**.
+
+### 37.2 Why none of it reached her
+
+Two reasons, both ours. `life.c` put Soma's status ailments back on **every hit** ("Soma's status ailments are
+not hers"), so the bit the gaze set was gone the next frame -- measured, four gazes in 900 frames, each lasting
+one frame. And both halves of Aria's own handling live in **his update**, which her unit replaces.
+
+### 37.3 What she does now
+
+* the ailments stand while she plays (`life.c`); Soma's own four words still go back to his at every hand-back,
+  so nothing of hers follows him out of the castle;
+* while the stone bit is set she is given no keys at all (`samus.c`), which is what being stone is;
+* `stone_check` runs Aria's own rule for ending it, in her own terms: the same mask, the same counter, the same
+  song. Aria's own step is **not** called -- the rest of it is its hero's per-frame upkeep, and it regenerates MP,
+  which is her missile count (measured: her missiles refilled as fast as she fired);
+* she turns grey while it lasts: the two palette rows her body is drawn with are greyed in place after they are
+  written, so the frame it ends she is herself again. Aria's own HUD already says STONE over her.
+
+**Measured** (`samus-stone-mars-demo`, both heroes in 06-10): the gaze sets the bit for each of them, it holds
+for all 100 frames with nothing pressed, holding a direction moves her 0.0 px where it moves Aria's own hero 1,
+and mashing ends it in **26 frames for each of them**.
+
+Mutations: `none` (`SM_MUT_NO_STONE`) walks her 49.5 px away while stone; `wipe` (`SM_MUT_NO_AILMENTS`) brings
+the old wipe back and the bit is gone in 0 of 100 frames.
+
+**Not covered**: the other two ailments. Poison and curse now stand on her as well, and their own effects are in
+Aria's hero code, so they show in the HUD and do nothing else. Nothing was measured about them.
+
+## 38. Her foot over the hole (2026-11-15)
+
+Section 17.4's repair, built. Aria's own hero walks over the 16 px hole in 06-10's floor on a foot 12 px wide
+(his own box, x +- 6) for 0.67 px of dip; her footing is decided under her centre (the lead's rule of
+2026-11-12), and Fusion's own foot edges at +- 7.5 px land **half a pixel inside** a hole of exactly two of
+Aria's cells, so she fell in and was stopped 24 px short of the room's door.
+
+So the one answer Fusion gets for the probe under her feet, and only that one, is widened: with nothing under
+her centre, Aria's surface is looked for at x +- 8 -- her own half-width rounded out to the pixel -- and the
+higher of the two is taken. `floor_solid_px` is untouched, so her shots, her ceiling probes and her walls gain
+no foot, and while anything is under her centre the stairs rule is exactly as it was.
+
+**Measured** (`samus-shape-mars-demo`, both heroes walked at the hole from x 164): Aria's own hero crosses to
+x 241 with **0.00 px** of dip, and she now crosses to 242.5 with 0.00 px, her foot answering 5 times. With
+`SM_MUT_NO_FOOT` she falls in at x 184.25 and drops 35 px.
+
+## 39. The suspend: vanilla's one-shot restore (2026-11-15)
+
+The lead, on what a suspend should be: *"vanila's one shot restore from room entry"*. `m1-aria-track.md`
+section 12.9's decision (SLEEP refused) is withdrawn.
+
+### 39.1 What was built
+
+* **The gate** (`aria_sleep_gate`): in the adventure SLEEP is allowed. Vanilla's own condition, "not before the
+  first save", is not asked -- the suspend writes the live copy and the kernel's record, neither of which needs
+  a save point first. `AOF_ARIA_TEST_SLEEP_REFUSED` is the old behaviour, for the check.
+* **The write** (`aria_native_save`): the **live** slot 2f + 1 of the active file is where vanilla keeps its own
+  suspend, and Aria's own write of it now stands. Any other odd slot is still refused. A suspend is not a save
+  point: no visitor statue event runs and no checkpoint is touched.
+* **The record** (`kernel_save_suspend`, `save.c`): a one-shot suspend made in that engine, and its live copy
+  flagged valid. A power cut between the slot write and this one loses the suspend and leaves the checkpoint
+  whole, which is the safe way round.
+* **The screen**: a file with a suspend reads SUSPENDED, and Continue takes it. `ksave_resume` consumes the
+  record **before** the hand-over -- so a power cut during it cannot leave the suspend to be used twice -- and
+  enters the engine with the new entry kind **KERNEL_LOCAL_RESUME** (0x7FFD, `layout.json`
+  front_end.local_resume), which the token and the hand-over accept beside the continue entry.
+* **The entry** (`aria_resume_suspend`): Aria loads its **live** copy the way a crossing arrival resumes it, at
+  the room and position that save holds, and goes straight into play with the screen black.
+
+The checkpoint stands behind all of it: a death after a resume, or a Continue once the suspend is spent, is the
+checkpoint as before.
+
+### 39.2 What is judged
+
+`aria-checkpoint` session G, on the image a player gets: the "Pause the game?" question opens; YES writes the
+live copy and the record (the chip changes, the file's flags become ADVENTURE|CHECKPOINT|CK_ARIA|SUSPEND|SU_ARIA)
+and play ends at the kernel's screen, which reads **SUSPENDED**; Continue enters Aria with **0xFFFD** and Soma
+stands where he slept with the gold he had there (909, which the checkpoint does not have); the record's suspend
+is gone; and after a soft reset the next Continue is the checkpoint again (gold 31337). Session H builds the
+gate's old rule (`AOF_ARIA_TEST_SLEEP_REFUSED`) and sees SLEEP refused with no question and no store.
+
+### 39.3 Reading, for the lead to confirm
+
+*"from room entry"* is read as **the room the suspend was made in, loaded afresh** -- the room's own entry, as
+loading any save is -- with Soma or Samus at the position the save holds, which is where they slept. If the
+lead meant the room's door instead, that is a different rule and needs the door to be remembered as well.
+
+**Not covered**: Fusion has no SLEEP of its own, so no suspend is ever made on the station; the kernel's record
+and entry kind are written for either engine, but only Aria's side is built and measured. A suspend made with
+Samus in the castle has not been run.

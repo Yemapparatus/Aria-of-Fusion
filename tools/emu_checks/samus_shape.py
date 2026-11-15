@@ -28,7 +28,11 @@ Judged:
     Aria's own hero walked the same way as the yardstick for the curve;
   - S: put inside the solid band she is **not** held there -- the gear is a one-way platform, as it is for
     Aria's own hero, which is the lead's "I bump my head on the top from the bottom".
+Both sessions also walk their hero at the **16 px hole** in the same room's floor (m5 17.1 and 38), which Aria's
+own hero crosses on his 12 px foot and she used to fall into, stopping 24 px short of the room's door.
 Mutations:
+  SAMUS_SHAPE_MUTATE=nofoot  (SM_MUT_NO_FOOT)       her centre alone decides her footing again: she falls into
+                                                    the hole at x 184 instead of walking over it.
   SAMUS_SHAPE_MUTATE=noshape (SM_MUT_NO_SHAPE)      the unit knows nothing of the shape: she falls past it.
   SAMUS_SHAPE_MUTATE=flat    (SM_MUT_SHAPE_FLAT)    section 23's flat line instead of the circle: the drops
                                                     away from the middle land far off it.
@@ -86,6 +90,10 @@ def feet(t, samus):
     return t.read(SD + 0x18, 16) / 4.0 if samus else float(s16(t.read(P0 + 0x46, 16)) + t.read(CAM_Y, 16))
 
 
+def her_x(t, samus):
+    return t.read(SD + 0x16, 16) / 4.0 - 64 if samus else float(s16(t.read(P0 + 0x42, 16)) + t.read(CAM_X, 16))
+
+
 def put(t, samus, x, y):
     """Set down, not dropped: her y velocity is zeroed with every write, so she never builds up a fall that
     could carry her through the gear's band in one frame."""
@@ -104,6 +112,16 @@ def put(t, samus, x, y):
         t.run(1)
 
 
+STATUS = 0x02013270                # cvaos: the player's status bits; 06-10's Medusa Heads set its stone bit
+
+
+def no_stone(t):
+    """m5 37: this room's Medusa Heads petrify a hero, and since 2026-11-15 they petrify her too -- which is a
+    hold, not a walk. The status word is cleared on every frame of a walk, so what is judged below is the gear
+    and the floor and nothing else."""
+    t.write(STATUS, 16, 0)
+
+
 def one_walk(t, samus, g, dx0, key, frames):
     """One attempt: set down on the arc at dx0, hold a direction, and stop at the first frame a hit throws her
     (06-10 has enemies of its own, and a knockback is not a walk)."""
@@ -113,6 +131,7 @@ def one_walk(t, samus, g, dx0, key, frames):
     t.cmd("keys " + key)
     hurt = 0
     for _ in range(frames):
+        no_stone(t)
         t.run(1)
         gg = shape(t)
         x = (t.read(SD + 0x16, 16) / 4.0 - 64) if samus else float(s16(t.read(P0 + 0x42, 16)) + t.read(CAM_X, 16))
@@ -157,6 +176,42 @@ def walk(t, samus, g, dx0, key, frames=34, tries=3):
     return best
 
 
+HOLE = (176, 191)                  # m5 17.1: the 16 px hole in 06-10's floor, between the gear floor and solid
+HOLE_FROM = (164, 160)             # where each hero is put to walk at it, and the row they walk on
+                                   # (on the gear floor, whose carry drags a hero left a few pixels a frame)
+FOOT_FRAMES = 0x0203F684           # samus.c: answers her foot gave that her centre alone did not
+
+
+def walked_over_the_hole(t, samus, frames=60):
+    """m5 38 (section 17.4): the 16 px hole in 06-10's floor. Aria's own hero crosses it on a foot 12 px wide;
+    her footing is decided under her centre, and Fusion's own foot edges at +- 7.5 px land half a pixel inside
+    a hole of exactly two of Aria's cells, so she fell in and was stopped 24 px short of the room's door."""
+    put(t, samus, HOLE_FROM[0], HOLE_FROM[1])
+    no_stone(t)
+    t.run(10)
+    t.cmd("keys RIGHT")                                # the gear floor under them carries; let it settle first
+    for _ in range(8):
+        no_stone(t)
+        t.run(1)
+    y0 = feet(t, samus)
+    before = t.read(FOOT_FRAMES, 32) if samus else 0
+    rows, room = [], t.read(0x02000088, 32)
+    for _ in range(frames):
+        no_stone(t)
+        t.run(1)
+        if t.read(0x02000088, 32) != room:             # the room's door is 50 px past the hole: stop there
+            break
+        rows.append((round(her_x(t, samus), 2), round(feet(t, samus), 2),
+                     t.read(SD + 0x20, 8) if samus else 0))
+    t.cmd("keys none")
+    t.run(4)
+    near = [r for r in rows if r[0] <= HOLE[1] + 8] or rows                # before the room's door, not past it
+    return {"from": list(HOLE_FROM), "started at": y0, "reached x": max(r[0] for r in rows),
+            "deepest dip": round(max(r[1] for r in near) - y0, 2),
+            "its foot answered": (t.read(FOOT_FRAMES, 32) - before) if samus else None,
+            "every 5": rows[::5]}
+
+
 def session(img, out, tag, samus, P):
     t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
     p = AP.Play(t, P)
@@ -192,6 +247,7 @@ def session(img, out, tag, samus, P):
             res["above the centre"] = gg["cy"] - res["feet"]
             t.shot(os.path.join(out, "%s.png" % tag))
             res["walks"] = [walk(t, samus, gg, -40, "RIGHT")]
+            res["the hole"] = walked_over_the_hole(t, samus)
             return res
         res["walks"] = [walk(t, samus, g, -40, "RIGHT"), walk(t, samus, g, 40, "LEFT")]
         t.shot(os.path.join(out, "%s-walk.png" % tag))
@@ -202,6 +258,7 @@ def session(img, out, tag, samus, P):
             asked0 = t.read(0x0203B0DC, 32)
             tr = []
             for _ in range(45):
+                no_stone(t)                            # m5 37: this room's Medusa Heads hold a hero still
                 t.run(1)
                 tr.append((t.read(SD + 0x18, 16) / 4.0, t.read(SD + 1, 8), t.read(SD + 0x20, 8)))
             gg = shape(t)
@@ -225,8 +282,11 @@ def session(img, out, tag, samus, P):
         put(t, samus, gg["cx"], surf + 6)
         ys = []
         for _ in range(40):
+            no_stone(t)
             t.run(1)
             ys.append(feet(t, samus))
+        # last of all, because crossing it takes her through the room's own door and out of 06-10
+        res["the hole"] = walked_over_the_hole(t, samus)
         res["from inside the band"] = {"put at": surf + 6, "surface": surf, "ended": ys[-1],
                                        # the room's own floor is 16 px under the top of the arc, so "through"
                                        # is anywhere clear of the rim, not a long fall
@@ -245,7 +305,7 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_SHAPE_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    defines = {"noshape": {"SM_MUT_NO_SHAPE": 1}, "flat": {"SM_MUT_SHAPE_FLAT": 1},
+    defines = {"nofoot": {"SM_MUT_NO_FOOT": 1}, "noshape": {"SM_MUT_NO_SHAPE": 1}, "flat": {"SM_MUT_SHAPE_FLAT": 1},
                "solid": {"SM_MUT_SHAPE_SOLID": 1},
                "grace": {"SM_MUT_EDGE_GRACE": 1},
                "edges": {"SM_MUT_SHAPE_EDGES": 1}}.get(mut)
@@ -311,6 +371,20 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
              "S: walking from dx %+r her feet leave the gear's circle by %r px (more than %d): %r",
              w.get("from dx"), w.get("worst off the circle"), SLACK, w.get("off by"))
     want(len(s.get("walks") or []) == 2, "S: she was not walked across the gear (%r)", s.get("walks"))
+    nh, sh = n.get("the hole") or {}, s.get("the hole") or {}
+    ndip = nh.get("deepest dip")
+    sdip = sh.get("deepest dip")
+    want((nh.get("reached x") or 0) >= HOLE[1] + 4 and ndip is not None and ndip <= 2,
+         "N: Aria's own hero does not walk over the 16 px hole at x %r in %02d-%02d (he reached x %r, dipping "
+         "%r px), so the room proves nothing about it: %r", list(HOLE), ROOM[0], ROOM[1], nh.get("reached x"),
+         nh.get("deepest dip"), nh)
+    want((sh.get("reached x") or 0) >= HOLE[1] + 4,
+         "S: walking at the same hole she reached x %r where Aria's own hero reached %r: her footing is decided "
+         "under her centre and Fusion's own foot edges land half a pixel inside a hole of two of Aria's cells, "
+         "so she falls in and is stopped short of the room's door (m5 17.2, 38) -- %r",
+         sh.get("reached x"), nh.get("reached x"), sh)
+    want(sdip is not None and ndip is not None and sdip <= ndip + 2,
+         "S: crossing the hole she dips %r px where Aria's own hero dips %r", sdip, ndip)
     ins = s.get("from inside the band") or {}
     want(ins.get("passed through"),
          "S: put inside the gear's solid band she is held there instead of passing through (%r): it is solid "

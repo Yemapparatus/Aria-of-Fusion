@@ -42,6 +42,14 @@ LEDGES = {
     # like a ledge and must not be grabbed
     "00-05 pool at x 250": {"room": (0, 5), "x": (240, 250, 260), "key": "RIGHT", "top": 400,
                             "from": (380, 390, 396)},
+    # 00-25, the thin vertical room beside the far save room (00-31) and the Graham scene room (00-26): the
+    # lead's Yasutsuna room. Its right wall carries three one-way brackets, at rows 208, 256 and 304.
+    "00-25 bracket at x 192, top 208": {"room": (0, 25), "x": (180, 184, 188), "key": "RIGHT", "top": 208,
+                                        "from": (230, 236, 242)},
+    "00-25 bracket at x 192, top 256": {"room": (0, 25), "x": (180, 184, 188), "key": "RIGHT", "top": 256,
+                                        "from": (278, 284, 290)},
+    "00-25 the left wall's step at x 48, top 192": {"room": (0, 25), "x": (56, 64, 72), "key": "LEFT",
+                                                    "top": 192, "from": (182, 188, 194)},
 }
 
 
@@ -117,8 +125,9 @@ def main():
             continue
         print("==", name)
         for r in rows:
-            print("   x %3d from %3d  grabbed %-5s (pose before %2d) poses %s ended %s"
-                  % (r["x"], r["from"], r["grabbed"], r["pose before"], r["poses"], r["ended"]))
+            print("   x %3d from %3d  grabbed %-5s (before %2d) poses %s ended %s  pulled up %s"
+                  % (r["x"], r["from"], r["grabbed"], r["pose before"], r["poses"], r["ended"],
+                     r.get("pulled up")))
     print("->", os.path.join(OUT, "%s.json" % tag))
 
 

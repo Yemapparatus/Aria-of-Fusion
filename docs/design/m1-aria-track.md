@@ -772,7 +772,14 @@ frames (Aria-only and player images, both Fusion bases): screen up 8 frames afte
 What a soft reset shows before the screen is the BIOS reset (the screen is black in the emulator; on hardware the
 reset passes through forced blank, ASSUMED white for a few hundred cycles as at power-on, `m1-front-end.md` 7).
 
-### 12.9 Decision: SLEEP is refused
+### 12.9 Decision: SLEEP is refused -- **withdrawn 2026-11-15**
+
+**Withdrawn.** The lead's answer to the question this section ends with is *"vanila's one shot restore from room
+entry"*, and that is what is built: SLEEP is allowed in the adventure, writes the file's live copy where vanilla
+keeps its own suspend, records a one-shot suspend with the kernel and leaves play for the kernel's screen, whose
+Continue resumes it once. `docs/design/m5-samus-castle.md` 39 is the build; the paragraphs below are what stood
+until then.
+
 
 `patches.json` "sleep-refused": a long jump over 0x0804BD8C-0x0804BD93 of `sub_0804BD38` (guard 32 bytes, covering
 both resume points and the literal) to `aria_sleep_gate` (`hooks.s`). In the adventure it takes vanilla's refusal path

@@ -39,6 +39,7 @@ struct ksave_view {
 u32 ksave_view(u32 file, struct ksave_view *v);   /* returns the directory state bits (kernel_save_dir_state) */
 void ksave_recover(void);                         /* finish or undo a commit a power cut interrupted */
 u32 ksave_continue(u32 file);                     /* restore the file's checkpoint; returns the entry id */
+u32 ksave_resume(u32 file);                       /* use the file's one-shot suspend (m5 39); returns the entry id */
 u32 ksave_new(u32 file, u32 hero);                /* reset the file to a new adventure with that hero; returns
                                                      the hero's start arrival */
 void ksave_erase(u32 file);                       /* reset the file to empty */

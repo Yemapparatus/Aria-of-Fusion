@@ -214,6 +214,26 @@ static void aria_continue(void)
     aria_game_mode_sub = 0;
 }
 
+/* m5 39, the kernel's "resume the suspend" (local KERNEL_LOCAL_RESUME): the same as the continue above, but the
+ * copy loaded is the **live** one, which SLEEP wrote where vanilla writes its own suspend (the odd slot 2f + 1).
+ * The kernel has already consumed the record, so this runs once; the file's checkpoint is untouched and a death
+ * after it goes there. A live copy that does not load sends the player back to the kernel's screen. */
+static void aria_resume_suspend(void)
+{
+    unsigned file = kernel_save_active_file();
+
+    if (!aria_resume(file))                            /* the live copy, as a crossing arrival resumes it */
+        kernel_reset_entry();
+    aria_file_flags = (aria_file_flags & ~FILE_FLAGS_MASK) | FILE_FLAGS_LOADED;
+    aria_current_save_slot = COMMITTED_SLOT(file);      /* her next statue save is the file's own save, not this */
+    aria_entry_room = (u32)aria_room_pointer(aria_cur_sector, aria_cur_room);
+    aria_disp_bldcnt = BLDCNT_ALL_DARKEN;
+    aria_disp_bldy = BLDY_MAX;
+    aria_game_mode = GAME_MODE_IN_GAME;
+    aria_game_mode_stage = 0;
+    aria_game_mode_sub = 0;
+}
+
 /* A normal Aria boot (title and file select; no arrival), with the save layer only. Vanilla Aria keeps a suspend
  * ("sleep") save in the odd slot 2f + 1: its file select puts the cursor on a used odd slot, loads it in place of
  * the file's own save and then clears it. In the shared layout (decision D1) the odd slot is the file's live copy,
@@ -255,6 +275,11 @@ s32 aria_mode_reset(void)
         if (AOF_SAVE_LAYER && local == KERNEL_LOCAL_CONTINUE) {
             aria_adventure_word = ARIA_ADVENTURE_MAGIC;
             aria_continue();
+            return GAME_MODE_SAME_MODE;
+        }
+        if (AOF_SAVE_LAYER && local == KERNEL_LOCAL_RESUME) {   /* m5 39: the one-shot suspend */
+            aria_adventure_word = ARIA_ADVENTURE_MAGIC;
+            aria_resume_suspend();
             return GAME_MODE_SAME_MODE;
         }
         /* Started with nothing pending in an image that powers on to the kernel's screen: never Aria's own title. */
@@ -400,9 +425,13 @@ static void soma_native_apply(void) {}
  *    kernel_save_commit_abort if Aria's write failed. One commit per call, so one per statue save.
  *    If a commit is already open on this file (a caller that called begin itself, such as the kernel's test probe),
  *    the write is part of it: the plain routine.
- *  - an odd slot (the live copies; vanilla's only in-play writer is SLEEP, which this unit refuses earlier): refused
- *    without a store, so no native writer can overwrite a live copy. The crossing exit writes the live copy through
- *    aria_save_slot_raw, not through here.
+ *  - the **live** slot 2f + 1 of the active file: that is SLEEP, vanilla's own suspend (m5 39, the lead's
+ *    "vanilla's one shot restore"). Aria's own write stands -- the live copy is where vanilla keeps its suspend
+ *    and where the kernel's resume reads it -- and the kernel records a one-shot suspend made in Aria, which the
+ *    screen's Continue uses once and clears. The visitor events are the statue's; a suspend is not a save point,
+ *    so none of them runs and no checkpoint is touched.
+ *  - any other odd slot (another file's live copy): refused without a store, so no native writer can overwrite
+ *    one. The crossing exit writes the live copy through aria_save_slot_raw, not through here.
  *  - any other slot (cannot happen: every boot of the adventure sets currentSaveSlot to 2f): the plain routine. */
 u32 aria_native_save(s32 slot)
 {
@@ -411,9 +440,18 @@ u32 aria_native_save(s32 slot)
 
     if (!aria_in_adventure())
         return aria_save_slot_raw(slot);
-    if (slot & 1)
-        return ARIA_SAVE_REFUSED;
     file = kernel_save_active_file();
+    if (slot & 1) {
+        if ((unsigned)slot != LIVE_SLOT(file))
+            return ARIA_SAVE_REFUSED;
+        aria_visitor(VISITOR_RECORD);               /* m5 39: whoever is the hero, her record goes in the copy */
+        aria_visitor(VISITOR_HOST);
+        soma_native_store();
+        r = aria_save_slot_raw(slot);               /* SLEEP's own write, where vanilla keeps its suspend */
+        if (r == 0)
+            kernel_save_suspend(KERNEL_ENGINE_ARIA);
+        return r;
+    }
     if ((unsigned)slot != COMMITTED_SLOT(file) || (kernel_save_file_state(file) >> 24) != 0)
         return aria_save_slot_raw(slot);
     /* A visitor (m3-hero-kernel.md 7.3): her record before the commit begins, Soma's block back before the slot. */

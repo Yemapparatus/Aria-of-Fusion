@@ -19,6 +19,7 @@ DISPCNT, DISPCNT_BG0 = 0x04000000, 0x0100
 BOX = 0x03007FE0
 TOKEN = 0x03007FF4
 LOCAL_CONTINUE = 0x7FFE
+LOCAL_RESUME = 0x7FFD                 # m5 39: the entry that resumes a one-shot suspend
 START = 0x0001                        # fusion:s1-west-tube, the demo's start arrival
 F_MODE, F_ROOM = 0x03000BDE, 0x0300002D
 A_GS = 0x02000010

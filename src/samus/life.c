@@ -212,9 +212,18 @@ static unsigned life_pull(int in)
             LIFE32(L_REFILLS)++;
         HER16(F_EQUIPMENT + 4, in) = (u16)(m > max ? max : m);
     }
-    /* Soma's status ailments are not hers: whatever a hit set there goes back to what he had. */
+    /* m5 37 (the lead, 2026-11-15: "I also want to get petrification working as well"): Aria's own status
+     * ailments stand while she plays. They were put back to Soma's on every hit until then, which is why a
+     * Medusa Head's gaze did nothing to her and why the cockatrice's attack never held her (the lead,
+     * 2026-11-13). Soma's own four words still go back to his at every hand-back (sm_life_host below), so
+     * nothing of hers follows him out of the castle.
+     * SM_MUT_NO_AILMENTS puts the old wipe back, for the samus-stone check. */
+#ifdef SM_MUT_NO_AILMENTS
     for (i = 0; i < 8; i += 2)
         BLK16(B_AILMENTS + i) = HOST16(B_AILMENTS + i);
+#else
+    (void)i;
+#endif
     return hit;
 }
 
