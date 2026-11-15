@@ -26,8 +26,17 @@ Her projectile window is read here too, with Death in the room: it must already 
 give. **No mutation of this check fails that judgment**, including putting the window back inside Aria's pool:
 Death does not write over those tiles in the frames after the room loads, only once the fight is under way,
 which this check does not drive. It is an invariant worth holding, not a reproduction of the lead's report.
-Mutation (SAMUS_BOSSES_MUTATE=claim, the build defines SM_MUT_CLAIM_SLOT): the unit claims her body's slot again,
-the run falls to seven and she loses Death.
+A third part drives **his first phase** (session S only): she is stood under his body and fires upward for 240
+frames. Judged, against Aria's own data in the same frames:
+  - his body holds +0x72 bit 2 (Aria's "the player's attack cannot reach me", vanilla 0x080421AC) through every
+    round and his scythe does not, else the room proves nothing about what she may hit;
+  - her projectile step ran and she landed at least one hit, else his HP standing still proves nothing;
+  - his HP does not move.
+Mutations:
+  SAMUS_BOSSES_MUTATE=claim (SM_MUT_CLAIM_SLOT)  the unit claims her body's slot again, the run falls to seven
+                                                 and she loses Death.
+  SAMUS_BOSSES_MUTATE=any   (SM_MUT_HIT_ANY)     the hit pass ignores Aria's bit, as it did until 2026-11-15:
+                                                 45 hits land on his body in those frames and his 2444 falls.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -49,6 +58,10 @@ TAB = 0x02012FF0                   # Aria's OBJ VRAM slot table, 17 entries of 8
 DEATH_UPD = 0x080BF5FC             # cvaos: Death's update (the boss of room 157)
 ROOMS = ((157, 256, 128), (251, 160, 128))
 FRAMES = 90
+
+
+def s16(v):
+    return v - 0x10000 if v & 0x8000 else v
 
 
 def slot_use(t):
@@ -113,6 +126,61 @@ def visit(t, delta, room, x, y, samus=False):
             "her graphics": her_window(t, samus)}
 
 
+SCYTHE_UPD = 0x080BD358            # cvaos: the scythe Death fights with in his first phase (m5 28.3, 30)
+HITS = 0x0203B042                  # samus.c CTL+0x42: hits her pass has landed
+STEPS = 0x0203DD00 + 0x34          # weapons.c W32(0x34): her projectile step's runs, so a shot was alive
+HER_SD = 0x02035800 + 0x1244
+CAM_X = 0x0200A09A                  # Aria's camera x in whole pixels
+
+
+def fight_death(t, delta, out, tag):
+    """m5 30 (the lead, 2026-11-15: "It seemed that his body was vulnerable during phase 1 when only the scythe
+    should be vulnerable until phase 2").
+
+    Aria keeps a bit for this: every enemy update ends by calling Aria's collision step (vanilla 0x080421AC),
+    which skips an entity entirely, before any box is tested, when its byte +0x72 has bit 2 set. Measured here
+    over the whole session: Death's body holds that bit for the whole of his first phase while his scythe drops
+    it once his entrance is over. She is stood under his body and fires upward; his HP must not move."""
+    body = scythe = 0
+    for e in range(0x1B, 0x49):
+        fn = t.read(P0 + e * SLOT, 32)
+        if not fn:
+            continue
+        v = (fn & ~1) - delta
+        if v == DEATH_UPD:
+            body = P0 + e * SLOT
+        elif v == SCYTHE_UPD:
+            scythe = P0 + e * SLOT
+    if not body or not scythe:
+        return {"error": "Death's body (0x%08X) or his scythe (0x%08X) is not in a slot"
+                         % (DEATH_UPD, SCYTHE_UPD)}
+    t.run(150)                                         # his entrance: the scythe's own bit clears in it
+    res = {"his body": {"HP": t.read(body + 0x34, 16), "+0x72": t.read(body + 0x72, 8)},
+           "his scythe": {"HP": t.read(scythe + 0x34, 16), "+0x72": t.read(scythe + 0x72, 8)},
+           "hits before": t.read(HITS, 16), "steps before": t.read(STEPS, 32)}
+    rows, flags = [], []
+    for _ in range(12):
+        bx = s16(t.read(body + 0x42, 16)) + t.read(CAM_X, 16)
+        t.write(HER_SD + 0x16, 16, (bx + 64) * 4)      # under him, where her shots go up through his box
+        for _ in range(5):
+            t.cmd("keys UP+B")
+            t.run(2)
+            t.cmd("keys UP")
+            t.run(2)
+        t.cmd("keys none")
+        flags.append((t.read(body + 0x72, 8), t.read(scythe + 0x72, 8)))
+        rows.append((t.read(body + 0x34, 16), t.read(scythe + 0x34, 16), t.read(HITS, 16),
+                     t.read(body + 0x0A, 8), bx))
+    res.update({"hits after": t.read(HITS, 16), "steps after": t.read(STEPS, 32),
+                "his HP while she fired": [r[0] for r in rows],
+                "the scythe's HP while she fired": [r[1] for r in rows],
+                "+0x72 of each (body, scythe)": flags, "every round": rows,
+                "his HP at the end": t.read(body + 0x34, 16),
+                "his states": sorted(set(r[3] for r in rows))})
+    t.shot(os.path.join(out, "%s-death-fight.png" % tag))
+    return res
+
+
 def session(img, out, tag, samus, P):
     t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
     p = AP.Play(t, P)
@@ -134,6 +202,8 @@ def session(img, out, tag, samus, P):
         for room, x, y in ROOMS:
             res["room %d" % room] = visit(t, delta, room, x, y, samus)
             t.shot(os.path.join(out, "%s-%d.png" % (tag, room)))
+            if room == 157 and samus:
+                res["his first phase"] = fight_death(t, delta, out, tag)
     finally:
         t.close()
     return res
@@ -146,8 +216,9 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_BOSSES_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    if mut == "claim":
-        opts["defines"] = {"SM_MUT_CLAIM_SLOT": 1}
+    defines = {"claim": {"SM_MUT_CLAIM_SLOT": 1}, "any": {"SM_MUT_HIT_ANY": 1}}.get(mut)
+    if defines:
+        opts["defines"] = defines
     img, _ = C.build_variant("bosses-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -196,6 +267,23 @@ def samus_bosses(check="samus-bosses-mars-demo", base="mars-demo"):
          "S: with Death alive, her projectile window is not what loading it again gives (%r -> %r): the boss is "
          "streaming its own frames over her beam, missile and flare graphics (m5 section 22)",
          g.get("window"), g.get("window after loading it again"))
+    f = s.get("his first phase") or {}
+    want(not f.get("error") and f.get("his body") and f.get("his scythe"),
+         "S: Death's first phase was not reached (%r)", f)
+    if f.get("his body"):
+        flags = f.get("+0x72 of each (body, scythe)") or []
+        want(flags and all(b & 4 for b, _ in flags) and all(not (c & 4) for _, c in flags),
+             "S: Aria does not hold his body out of reach and his scythe in it through his first phase "
+             "(body, scythe) +0x72 by round: %r -- so the room proves nothing about what she may hit", flags)
+        want(f.get("steps after", 0) > f.get("steps before", 0) and f.get("hits after", 0) >= 1,
+             "S: she did not fire at him at all (her projectile step ran %r -> %r, her hits %r -> %r), so his "
+             "HP standing still proves nothing", f.get("steps before"), f.get("steps after"),
+             f.get("hits before"), f.get("hits after"))
+        want(f["his body"]["HP"] == f.get("his HP at the end"),
+             "S: firing up into Death's body in his first phase took his HP from %r to %r: Aria holds that "
+             "entity out of the player's reach (its +0x72 bit 2, m5 30) and her hit pass does not read it, so "
+             "he can be killed before his second phase -- %r",
+             f["his body"]["HP"], f.get("his HP at the end"), f.get("his HP while she fired"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

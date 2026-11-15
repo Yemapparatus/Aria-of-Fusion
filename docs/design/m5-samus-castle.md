@@ -1557,7 +1557,11 @@ well and the same failure reappeared at `|dx| = 32`.
 **Measured** (`samus-shape-mars-demo`): at the top of the arc her feet now come to rest at 223.75 against the
 circle's 224, where before she slipped to the room's own floor at 239.75. Five of the seven places across the
 gear leave her standing where she was put, and at **every** one of those she is on the circle within a quarter
-of a pixel. `SAMUS_SHAPE_MUTATE=nograce` takes the pixel away and two of them land 16 px low again.
+of a pixel. Taking the pixel away again landed two of them 16 px low.
+
+**Withdrawn the next day.** The pixel of grace is what broke *walking* on the gear, by Fusion's own rule for a
+one-way surface, and it is gone: section 29. What it was for -- her foot edges finding air on a curve -- is
+answered there instead, at her centre.
 
 **Not reproduced**: the lead's *"The Garden platforms seem better but I still fell through a little bit."*
 `samus-plats-mars-demo`'s session D sets her down over one of 05-01's platforms from four heights and then rides
@@ -1618,3 +1622,155 @@ entities carry id 107: slot 0x1E, whose update is Death's own `0x080BF5FC`, with
 That is a lead on the second phase, and it is the same for both heroes at the moment the room loads, so whatever
 goes wrong goes wrong during the fight. The check now reports Death's own entity and the total per DNA id beside
 "biggest HP", and judges that the totals match between the heroes.
+
+## 29. Walking on the gear: Fusion's rule for a one-way surface (2026-11-15)
+
+The lead, after playing the image of 9d94e36: *"Vertical gears: Almost. I can see that they have the curved
+geometry now, but Samus still falls through when she tries to walk on them."*
+
+### 29.1 What Fusion asks
+
+**VERIFIED** (mf `SamusCheckWalkingSidesCollision`, `ref/mf/src/samus.c`, read): while she runs with no slope
+under her, Fusion probes the point one sub-pixel **below** her leading foot edge. When that point is an ordinary
+solid block she stands. When it is a one-way block (`COLLISION_PASS_THROUGH_BOTTOM`, which is what the bridge
+answers for a standable box and for the shape's arc) it asks a second question: the point one sub-pixel
+**above** her feet. If that is one-way as well she is taken to be *inside* the platform rather than on it, and
+the function returns `SPOSE_MID_AIR_REQUEST`. Fusion's own one-way platforms are single blocks, so the row above
+one is air and the second question never fires.
+
+Section 27's pixel of grace made every one-way surface answer one-way **one pixel above itself**, which is
+exactly the row that must be air. So every frame she walked on the gear asked Fusion to take her off the ground.
+
+### 29.2 What that cost on the arc
+
+**Measured** (`tools/spikes/samus-castle/gearwalk.py`, frame by frame in 06-10, the great gear at (96, 288)
+with radius 64): standing still she is held on the circle. The first frame she runs, her pose goes to
+`SPOSE_MID_AIR` and `standingStatus` to mid-air. Fusion's landing then cannot recover her, because a one-way
+block is landed on only by **crossing its top** (`gPreviousYPosition < nextY`, mf `SamusCheckLandingCollision`)
+and she is already below it: she slid down the inside of the gear and out of the bottom of the band, 4 px a
+frame, exactly the lead's report. Widening the band to the whole inside (`SHAPE_BAND=64`) changed nothing,
+which is what ruled the band out as the cause.
+
+Aria's own hero, walked the same way, is the yardstick: he keeps his feet on the circle and **slides back down**
+when the arc gets steeper than he can climb (measured: from dx -40 he climbs to dx -31 and slides back, his feet
+within 4 px of the circle throughout -- he moves in whole pixels).
+
+### 29.3 The repair
+
+Two changes in `src/samus/samus.c`, both small:
+
+1. **The grace is gone** (`PLAT_GRACE` now 0; `SM_MUT_EDGE_GRACE` puts it back). Nothing is answered one-way
+   above its own surface any more.
+2. **Her own probes ask about the arc under her centre** (`shape_surface`, `SM_MUT_SHAPE_EDGES` the old way).
+   Aria asks this surface at its hero's single x; Fusion probes her foot edges as well, and on a convex arc the
+   edge behind her is below the surface her feet are on -- 7 px of it at the flank, far more than a pixel of
+   grace could ever cover. Within her half-width (8 px) the answer is the surface under her centre, which is
+   where her feet are and the one point Aria's own hero asks about.
+
+`stair_snap` then does the rest: while she is on the ground her feet follow Aria's surface under her centre, so
+she rides the curve up and down.
+
+A third change answers the arc's **exact row** to `sm_check_collision_at` instead of the clamp to the top of
+Fusion's 16 px block (`SM_MUT_SHAPE_CLAMPED` the old way). It is argued from mf's own convention rather than
+from a failing check: the air case of that function only tests rows inside cells that have a top, and the gear
+hangs in open air, so without it Fusion is told the block boundary, and `SamusCheckLandingCollision` adds
+`BLOCK_SIZE - ONE_SUB_PIXEL` to that -- a landing quantised to 16 px, which in one session put her 9.75 to
+12.75 px inside the gear at three of the seven drop places. **Measured** (the spike's sweep of fourteen falls
+from 12 and 32 px up at seven x): 11 land on the circle exactly with it, 6 without it. Be plain about this one:
+`samus-shape-mars-demo` passes with and without it, because where a drop lands also depends on her previous y,
+so no check proves it. **INFERRED** from mf's source, with that sweep as support.
+
+### 29.4 What is judged
+
+`samus-shape-mars-demo` now walks her across the gear from each flank (34 frames, the best of three attempts,
+an attempt ending at the first frame one of 06-10's own enemies throws her):
+
+| | frames over the gear | off the ground | worst off the circle | px across |
+|---|---|---|---|---|
+| from dx -40, holding right | 34 | **0** | **0.00** | 75 |
+| from dx +40, holding left | 34 | **0** | **0.00** | 63 |
+| Aria's own hero, from dx -40 | 34 | - | 4.0 | 11 (he slides back) |
+
+`samus-plats-mars-demo`'s session D now walks her along one of 05-01's platforms too, since a standable box is
+one-way for her in the same way: she sinks **0.0 px** below its live top over the 14 frames her x is over it.
+
+Breakages: `SAMUS_SHAPE_MUTATE=grace` puts the pixel back (32 of the 34 frames off the ground),
+`SAMUS_SHAPE_MUTATE=edges` asks at each probe's own x (29 of 34), and `SAMUS_PLATS_MUTATE=grace` sinks her 12 px
+below the Garden platform she walks along. The `nograce` breakage of section 27 is gone with the grace itself.
+
+## 30. Only what Aria says may be hit (2026-11-15)
+
+The lead, in the same report: *"Death: Almost. It seemed that his body was vulnerable during phase 1 when only
+the scythe should be vulnerable until phase 2."*
+
+### 30.1 Aria's own rule
+
+**VERIFIED** (cvaos `sub_080421AC`, vanilla 0x080421AC, read; reached from `EnemyDeathUpdate` 0x080BF5FC and
+from every other enemy update, which call it at the end of their own update unless their +0x3E bit 1 is set):
+Aria keeps two channels apart, each with its own bit of the byte at entity **+0x72**:
+
+- the entity's attack reaching the player: skipped when the player's +0x72 has bit 1, or **the entity's** has
+  bit 1;
+- the player's attack reaching the entity: skipped when the player's +0x72 has bit 1, or **the entity's +0x72
+  has bit 2**.
+
+Only after that gate does it test the boxes (`sub_08041BDC`) and call the entity's own hit handler -- the word
+at +0x80, which in that step's terms is its collision block's +0x70 plus 0x10. The handler itself has no
+invulnerability of its own: Death's (0x080BF4AC) and his scythe's (0x080BF504) both hand straight to the shared
+damage step (0x0806E218), which subtracts the damage, sets the flash counter at +0x2D and answers whether the
+entity died. So **+0x72 bit 2 is the whole of "the player cannot hit me"**, and nothing of ours read it.
+
+### 30.2 Measured
+
+Room 157, Death's fight running (his state machine at +0x0A advancing, his body and his scythe both moving),
+600 frames (`tools/spikes/samus-castle/deathflags.py`):
+
+| | +0x72 | |
+|---|---|---|
+| his body (update 0x080BF5FC, HP 2444) | **0x07** for every frame, entrance and fight alike | bit 2 set: out of reach |
+| his scythe (update 0x080BD358, HP 2000) | 0x05 during his entrance, **0x01** from frame 120 | bit 2 clear: in reach |
+
+An enemy still spawning holds the bit as well (room 251's slot 0x1B at 0x07 with 30 HP, 0x01 once it is on its
+feet), so this is not a boss rule.
+
+Her beam reaches his body easily: he descends to her level (measured, his y from 32 to 178 and back while she
+stood at 191), and a shot aimed upward goes through it. **With the bit ignored, firing upward under him for 240
+frames landed 34 hits and took his 2444 to 2352**; this is also the answer to the earlier report of 28.3, *"he
+doesn't seem to have his second phase. He just dies after his first scythe is broken"* -- his body's HP had been
+draining the whole time.
+
+### 30.3 The repair and what is judged
+
+One test in `enemy_box` (`src/samus/weapons.c`): an entity whose +0x72 has bit 2 cannot be hit, as Aria's own
+step requires. `SM_MUT_HIT_ANY` is the old way.
+
+`samus-bosses-mars-demo` drives his first phase: she is stood under his body and fires upward for 240 frames.
+It judges, from Aria's own data in the same frames, that his body holds bit 2 and his scythe does not (else the
+room proves nothing), that she really fired (her projectile step ran 228 times and 11 hits landed elsewhere),
+and that **his HP does not move**: 2444 at every one of the twelve rounds. `SAMUS_BOSSES_MUTATE=any` takes his
+HP down to 2352 in the same frames.
+
+### 30.4 Two checks were leaning on hits Aria does not allow
+
+The gate made `samus-damage-mars-demo` and `samus-weapons` fail, and both for the same reason: they were built on
+hits Aria itself would have refused. Neither judgment was weakened; both set-ups were put right.
+
+- **`samus-damage`** hit an enemy, then raised *that* enemy's defence and fired again. A hit leaves the enemy
+  flashing (+0x2D) and out of reach (+0x72 bit 2), and the first hit can be the end of it: measured, the slot
+  was empty 16 frames later and another enemy had taken it, with its own defence of 1. The second pass used to
+  land inside that window, on an entity the check had resurrected by writing its HP back. Now **every** live
+  enemy is given the raised defence on every frame of the second pass, so whatever her shot reaches meets it:
+  the hit takes 1 against a defence of 100 where it took 14 against 1.
+- **`samus-weapons`** jumped her into enemies for the Screw Attack's contact. With the gate, the corridor's
+  zombies survive her power bomb's blast while they are rising, so they were still there afterwards: measured,
+  she was hit 13 times in 30 attempts, stayed in the ball for every one of them (poses 0x0D, 0x0E, 0x10 and
+  0x12 only) and never reached the pose the step is about. The step now re-enters corridor 00-00 first, which
+  puts her on her feet among fresh zombies: she reaches the Screw Attack pose for 61 frames over 3 jumps, its
+  contact hurts one, and she is not hurt in the pose.
+
+Both are honest consequences of the repair: enemies that Aria protects now live long enough to fight back.
+
+**Still ASSUMED**: the 16 x 32 px box the hit pass uses for every enemy. Aria gives each entity its own hitbox
+(the 8 byte entry at `0x03001A58 + 8 * ent[0x73]`, two boxes of x, y, w, h: Death's body is 48 x 50 and his
+scythe 16 x 16), and reading it would make her reach the game's own. Not done here; it would change every fight
+she has had so far.

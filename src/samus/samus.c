@@ -605,6 +605,19 @@ static int shape_surface(int rx, int y)
     r = (int)*(volatile s16 *)(obj + 0x18u);
     if (r < 16)
         return -1;
+    /* m5 29: Aria asks this surface at its hero's own single x, and so must she. Fusion probes her foot edges
+     * (+-7.5 px, mf sSamusCollisionOffsets) as well as her centre, and on an arc the edge behind her is below
+     * the surface her feet are on -- 7 px of it out on the flank -- so Fusion's run-off-a-ledge test read air
+     * there and took her off the ground the first frame she walked: the lead's "Samus still falls through when
+     * she tries to walk on them" (2026-11-15). Within her half-width the answer is the surface under her centre,
+     * which is where her feet are and the one point Aria's own hero asks about. */
+#ifndef SM_MUT_SHAPE_EDGES
+    {
+        int hcx = (int)(F16(gSamusData + 0x16) >> 2) - X_OFF;
+        if (rx >= hcx - 8 && rx <= hcx + 8)
+            rx = hcx;
+    }
+#endif
     cx = px16(*(volatile s32 *)(obj + 0x40u) + CAM_X16);
     cy = px16(*(volatile s32 *)(obj + 0x44u) + CAM_Y16);
     if (y > cy - 4)                                    /* its own first test: nothing below the centre */
@@ -657,18 +670,21 @@ static u32 fusion_slope_type(unsigned b)
     return upper ? FCLIP_LEFT_UPPER_SLIGHT : FCLIP_LEFT_LOWER_SLIGHT;
 }
 
-/* m5 27: Fusion asks whether she is still on the ground at her **foot edges**, and her feet come to rest a
- * quarter of a pixel above the floor row that caught her -- so the whole row her feet are on is the row above
- * the floor. On Aria's own terrain that costs nothing, because terrain is blocks and the row above a block's
- * top is inside the block above it only when there is one. On a standable box or the gear's arc there is
- * nothing above, so the edge probes read air and Fusion drops her: the lead's "I still fell through a little
- * bit" on the Garden platforms, and her slipping off the top of the gear's arc (26.3). One pixel of grace, in
- * `clip_at` only, answers that row. The landing itself is not moved by it: that comes from floor_solid_px,
- * which is untouched. */
-#ifdef SM_MUT_NO_EDGE_GRACE
-#define PLAT_GRACE 0
-#else
+/* m5 27 and 29: a pixel of grace above a one-way surface -- the row her feet are on, since her feet come to
+ * rest a quarter of a pixel above the floor row that caught her -- was answered here from 2026-11-14, so that
+ * Fusion's foot-edge probes would not read air there. Fusion's own rule forbids it. Its walking check
+ * (mf SamusCheckWalkingSidesCollision) takes a one-way block one sub-pixel below her feet and then asks for the
+ * row one sub-pixel **above** them: when that is one-way too she is inside the platform rather than on it, and
+ * it requests mid-air. The grace made every surface answer one-way one pixel above itself, so every frame she
+ * walked on the gear took her off the ground, and on the arc Fusion's landing could not catch her again
+ * (a one-way block is landed on only by crossing its top): the lead's "Samus still falls through when she
+ * tries to walk on them" (2026-11-15). What the grace was for -- her foot edges finding air on a curve -- is
+ * answered in shape_surface instead, at her centre, the one x Aria's own hero asks about.
+ * SM_MUT_EDGE_GRACE puts the pixel back, and she walks off the gear's surface into its middle. */
+#ifdef SM_MUT_EDGE_GRACE
 #define PLAT_GRACE 1
+#else
+#define PLAT_GRACE 0
 #endif
 
 static u32 clip_at(int x, int y)
@@ -795,6 +811,32 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
          * that holds it (Fusion's own answer is that block top; walking further lets her climb walls: measured,
          * 480 px up a wall in castle corridor 00-00 with a 64 px limit). Whole flat cells are skipped in one step. */
         int top = y, lim = y & ~15;
+#ifndef SM_MUT_SHAPE_CLAMPED
+        /* m5 29: the shape's arc is a surface of its own -- one row per x, read from the circle -- and neither
+         * answer below fits it. The clamp (never above the top of Fusion's 16 px block holding the point) is
+         * what a wall of terrain cells needs; on the arc it put her landing on the block boundary inside the
+         * gear, up to 13 px below the surface, measured at three of the seven places across it. And the air
+         * case never reached the shape at all: its loop only tests rows inside cells that have a top, and the
+         * gear hangs in open air, so it fell back on the block top. A surface of one row per x cannot be
+         * climbed, so it is answered exactly: its own row for a point on it, and (as the convention below)
+         * that row less Fusion's block for a point in the air above it, which mf SamusCheckLandingCollision
+         * adds back when it lands her from her previous y. */
+        {
+            int srow = shape_surface(x - X_OFF, y), sd;
+            if (srow >= 0) {
+                *pNextY = (u16)(srow * 4);
+                *pNextX = (u16)((x & ~7) * 4);
+                return result;
+            }
+            if (!floor_solid_px(x, y))
+                for (sd = 1; sd <= 16; sd++)
+                    if ((srow = shape_surface(x - X_OFF, y + sd)) >= 0) {
+                        *pNextY = (u16)((srow - 16) * 4);
+                        *pNextX = (u16)((x & ~7) * 4);
+                        return result;
+                    }
+        }
+#endif
         while (top > lim && floor_solid_px(x, top - 1)) {
             unsigned c = cell(x, top - 1);
             if ((c & ARIA_TOP) && (!is_slope(c) || (c & ARIA_BOTTOM)))   /* m5: the water's line is not a cell */

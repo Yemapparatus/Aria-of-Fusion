@@ -212,6 +212,27 @@ Fusion's own menu cannot do in play (its status screen only draws; the toggles a
 Check `samus-life-mars-demo` B (it pokes a mix of her words, reads the rows off the page and switches two abilities
 off with SELECT), mutation `no-menu`. VERIFIED.
 
+**Repaired 2026-11-15: "Samus still falls through when she tries to walk on" the vertical gears** (the lead's
+report on the image of 9d94e36). Fusion takes a hero standing on a one-way surface to be *inside* it, and asks
+for mid-air, when the row one sub-pixel above her feet answers one-way as well (mf
+`SamusCheckWalkingSidesCollision`, read). The pixel of grace added above every surface the day before was
+therefore the fault: every frame she walked on the gear took her off the ground, and a one-way surface is landed
+on only by crossing its top, so she slid down the inside of the gear and out of the bottom. The grace is gone,
+and what it was for -- her foot edges reading air on a convex arc -- is answered where Aria answers it, at her
+centre, the one x its own hero asks about (`m5-samus-castle.md` 29). Measured: she walks 75 px and 63 px across
+the gear with **0** frames off the ground and her feet **0.00 px** off the circle, and she sinks 0.0 px walking
+along a Garden platform. Check `samus-shape-mars-demo` (walks, mutations `grace` and `edges`) and
+`samus-plats-mars-demo` session D (mutation `grace`). VERIFIED.
+
+**Repaired 2026-11-15: "his body was vulnerable during phase 1 when only the scythe should be vulnerable until
+phase 2"** (the lead, of Death). Aria's collision step, which every enemy update calls, skips an entity before
+any box is tested when its byte +0x72 has bit 2 set (vanilla 0x080421AC, read); nothing of ours read that bit,
+so her shots hit whatever had HP. Measured in room 157 with his fight running: his body holds the bit for the
+whole first phase and his scythe drops it after his entrance, and firing upward under him used to take 34 hits
+and 92 HP off his 2444 -- which is also why he had no second phase (`m5-samus-castle.md` 30, 28.3). Her hit pass
+now reads the bit. Check `samus-bosses-mars-demo` (his first phase, mutation `any`). VERIFIED. Still ASSUMED
+there: the 16 x 32 px box the pass uses for every enemy, where Aria gives each its own.
+
 **Found, not repaired (2026-11-13): "No functioning suspend feature".** Aria's own suspend is the SLEEP entry of the
 pause menu, and this image refuses it on purpose: the slot it writes is the save layer's live copy, and it returns to
 the title (`src/aria/patches.json` "sleep-refused", `m1-aria-track.md` 11.1). Measured against plain vanilla Aria the

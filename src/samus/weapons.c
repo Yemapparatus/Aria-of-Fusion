@@ -494,14 +494,29 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
     return CTL[0x46];
 }
 
-/* An enemy that can be hit: update pointer set, HP > 0, not flashing. Its box is the unit's ASSUMED one (16 px wide
- * around its x, 32 px up from its y), in room pixels. */
+/* An enemy that can be hit: update pointer set, HP > 0, not flashing, and Aria's own "I can be hit" bit. Its box
+ * is the unit's ASSUMED one (16 px wide around its x, 32 px up from its y), in room pixels.
+ *
+ * m5 30: every Aria enemy ends its own update by calling Aria's collision step (vanilla 0x080421AC, read) with
+ * the player, and that step keeps two channels apart with two bits of a byte at entity +0x72: before letting the
+ * **player's attack** reach an entity it skips the entity entirely when +0x72 bit 2 is set, and before letting
+ * the entity's attack reach the player it skips it when bit 1 is set. Only then does it test the boxes and call
+ * the entity's own hit handler at +0x80 (which is +0x70 + 0x10 in that step's own terms). Nothing of ours read
+ * that bit, so her shots hit whatever had HP: the lead, 2026-11-15, "It seemed that his body was vulnerable
+ * during phase 1 when only the scythe should be vulnerable until phase 2". Measured in room 157 over 600
+ * frames: once Death's entrance is over his body holds +0x72 = 0x07 (bit 2 set: it cannot be hit) for the whole
+ * fight while his scythe drops to 0x01, and an enemy still spawning holds the bit until it is on its feet.
+ * SM_MUT_HIT_ANY is the old way, and his body's 2444 HP falls to her beam again. */
 static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 {
     u32 ent = 0x020004E4u + e * 0x84;
     s32 ex, ey;
     if (!*(volatile u32 *)ent || *(volatile s16 *)(ent + 0x34) <= 0 || *(volatile u8 *)(ent + 0x2D))
         return 0;
+#ifndef SM_MUT_HIT_ANY
+    if (*(volatile u8 *)(ent + 0x72) & 4)              /* Aria's own gate: the player's attack cannot reach it */
+        return 0;
+#endif
     ex = *(volatile s16 *)(ent + 0x42) + CAM_X;
     ey = *(volatile s16 *)(ent + 0x46) + CAM_Y;
     *x0 = ex - 8; *x1 = ex + 8; *y0 = ey - 32; *y1 = ey;

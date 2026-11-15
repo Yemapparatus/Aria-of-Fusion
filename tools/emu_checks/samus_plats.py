@@ -28,8 +28,16 @@ origin: her feet must stay within 2 px of the platform's live top, on the ground
 frames. That is what the unit's camera-relative boxes could not do (m5 section 19): they were right only where
 the camera sits at the origin, which room 251 does, so every room the lead played had its platforms in the wrong
 place.
-Mutation (SAMUS_PLATS_MUTATE=none, the build defines SM_MUT_NO_PLATS): the unit keeps no boxes and does not
-empty Aria's list, which then saturates at its cap of seven, so every judgment below fails.
+Session D also **walks** her along a box, which is where Fusion's own rule for a one-way surface bites (m5 29):
+over the frames her x is over the box she must not sink more than 8 px below its live top. The ride above does
+not catch that, because riding is not walking and Fusion's walking check is what asks the question.
+Mutations:
+  SAMUS_PLATS_MUTATE=none  (SM_MUT_NO_PLATS)     the unit keeps no boxes and does not empty Aria's list, which
+                                                 then saturates at its cap of seven: every judgment fails.
+  SAMUS_PLATS_MUTATE=grace (SM_MUT_EDGE_GRACE)   clip_at answers one-way a pixel above every surface again, as
+                                                 it did from 2026-11-14: walking along a box takes her off the
+                                                 ground every frame and she drops 12 px below its top, where
+                                                 the repair holds her at 0.0.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -222,6 +230,46 @@ def held_by_a_real_platform(img, out, P):
     return res
 
 
+def walked_along_a_platform(t):
+    """The lead, 2026-11-15, of the Clock Tower's gears: "Samus still falls through when she tries to walk on
+    them". The mechanism is the one-way surface itself, not the gear (m5 29): Fusion's walking check takes a
+    one-way block one sub-pixel below her feet and then asks for the row one sub-pixel **above** them, and when
+    that is one-way too she is inside the platform rather than on it, so it requests mid-air. A standable box is
+    one-way for her in just the same way, so the walk is judged here as well as on the gear.
+
+    She is set on the middle of a box and walks along it: the frames she is off the ground with a box still
+    under her are counted (knockback excluded -- 05-01 has its own enemies)."""
+    n = t.read(PLATS_N, 8)
+    if not n:
+        return {"error": "no box under her"}
+    left, top, right = (s16(t.read(PLATS + j * 2, 16)) for j in (0, 1, 2))
+    for _ in range(4):
+        t.write(SD + 0x16, 16, ((left + right) // 2 + 64) * 4)
+        t.write(SD + 0x18, 16, (top - 2) * 4)
+        t.write(SD + 0x1C, 16, 0)
+        t.run(1)
+    t.run(30)
+    rows, hurt, below = [], 0, []
+    t.cmd("keys RIGHT")
+    for _ in range(40):
+        t.run(1)
+        n = t.read(PLATS_N, 8)
+        box = [s16(t.read(PLATS + j * 2, 16)) for j in (0, 1, 2)] if n else None
+        x, y, pose = t.read(SD + 0x16, 16) / 4.0 - 64, t.read(SD + 0x18, 16) / 4.0, t.read(SD + 1, 8)
+        ground = t.read(SD + 0x20, 8) == 0
+        if pose in (0x11, 0x12, 0x13, 0x14):           # mf SPOSE_GETTING_HURT / _KNOCKED_BACK
+            hurt += 1
+        elif box and box[0] <= x <= box[2]:
+            below.append(round(y + 0.25 - box[1], 2))  # + is below its top: how far she has sunk
+        rows.append((round(x, 2), round(y, 2), box and box[1], int(ground), pose))
+    t.cmd("keys none")
+    t.run(10)
+    return {"box": [left, top, right], "frames": len(rows), "knocked back": hurt,
+            "frames over its box": len(below), "deepest below its top": max(below) if below else None,
+            "every 5": rows[::5], "ended": rows[-1],
+            "moved": round(t.read(SD + 0x16, 16) / 4.0 - 64 - (left + right) // 2, 2)}
+
+
 def dropped_onto_a_platform(img, out, P):
     """The lead, 2026-11-14: "The Garden platforms seem better but I still fell through a little bit." She is
     set down over one of 05-01's platforms from four heights and must still be riding it 40 frames later.
@@ -282,6 +330,7 @@ def dropped_onto_a_platform(img, out, P):
         res["ride"] = {"frames": len(ride), "airborne over a box": air,
                        "every 20": ride[::20], "ended": ride[-1]}
         res["drops"] = rows
+        res["walk"] = walked_along_a_platform(t)
         t.shot(os.path.join(out, "D.png"))
     finally:
         t.close()
@@ -295,8 +344,9 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_PLATS_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    if mut == "none":
-        opts["defines"] = {"SM_MUT_NO_PLATS": 1}
+    defines = {"none": {"SM_MUT_NO_PLATS": 1}, "grace": {"SM_MUT_EDGE_GRACE": 1}}.get(mut)
+    if defines:
+        opts["defines"] = defines
     img, _ = C.build_variant("plats-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -345,6 +395,15 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     want(dr.get("drops") and not off,
          "D: set down over a Garden platform from %r px she is not on it 40 frames later: %r",
          [r["from"] for r in off], off)
+    wk = dr.get("walk") or {}
+    want(wk.get("frames over its box", 0) >= 10 and abs(wk.get("moved") or 0) >= 8
+         and (wk.get("deepest below its top") or 0) <= 8,
+         "D: walking along one of %02d-%02d's platforms she sinks %r px below its top (judged over the %r of %r "
+         "frames her x was over its box; she moved %r px, knocked back for %r): a surface that answers one-way "
+         "a pixel above itself takes her off the ground every frame she walks on it and she drops away from it "
+         "(m5 29) -- %r",
+         GARDEN[0], GARDEN[1], wk.get("deepest below its top"), wk.get("frames over its box"), wk.get("frames"),
+         wk.get("moved"), wk.get("knocked back"), wk.get("every 5"))
     ride = dr.get("ride") or {}
     want(ride.get("frames") and (ride.get("airborne over a box") or 0) <= 4,
          "D: riding a Garden platform for %r frames she was off the ground with its box still under her on %r "

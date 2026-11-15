@@ -23,6 +23,9 @@ Judged:
   - S: and the surface **falls away towards the edge**: her feet at |dx| = 48 are at least 10 px below her feet
     at |dx| = 32, where the circle drops 13 and a flat line drops none. That pair is the lead's "doesn't match
     the curve of their visual geometry";
+  - S: walked across the gear from each flank, she gets across it, her feet stay on the circle, and she is on
+    the ground the whole way (the lead's "Samus still falls through when she tries to walk on them"), with
+    Aria's own hero walked the same way as the yardstick for the curve;
   - S: put inside the solid band she is **not** held there -- the gear is a one-way platform, as it is for
     Aria's own hero, which is the lead's "I bump my head on the top from the bottom".
 Mutations:
@@ -31,10 +34,14 @@ Mutations:
                                                     away from the middle land far off it.
   SAMUS_SHAPE_MUTATE=solid   (SM_MUT_SHAPE_SOLID)   the band is solid from every side, as before: she is held
                                                     inside it instead of passing through.
-  SAMUS_SHAPE_MUTATE=nograce (SM_MUT_NO_EDGE_GRACE) clip_at loses the pixel of grace of m5 27: at the top of
-                                                    the arc she lands for one frame and slips to the room's
-                                                    own floor 16 px below, so two of the seven are off the
-                                                    circle instead of one.
+  SAMUS_SHAPE_MUTATE=grace   (SM_MUT_EDGE_GRACE)    clip_at answers one-way a pixel above the arc again, as it
+                                                    did from 2026-11-14: every frame she walks on the gear
+                                                    takes her off the ground (Fusion's own rule for a one-way
+                                                    surface, m5 29) and she walks off the arc into the middle.
+  SAMUS_SHAPE_MUTATE=edges   (SM_MUT_SHAPE_EDGES)   the arc is asked about at each probe's own x rather than at
+                                                    her centre, as Aria asks it: her trailing foot edge is
+                                                    below the arc on a curve, so she is off the ground for
+                                                    much of the walk.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -97,6 +104,59 @@ def put(t, samus, x, y):
         t.run(1)
 
 
+def one_walk(t, samus, g, dx0, key, frames):
+    """One attempt: set down on the arc at dx0, hold a direction, and stop at the first frame a hit throws her
+    (06-10 has enemies of its own, and a knockback is not a walk)."""
+    put(t, samus, g["cx"] + dx0, circle(g, dx0) - 2)
+    t.run(20)
+    rows, off, air = [], [], 0
+    t.cmd("keys " + key)
+    hurt = 0
+    for _ in range(frames):
+        t.run(1)
+        gg = shape(t)
+        x = (t.read(SD + 0x16, 16) / 4.0 - 64) if samus else float(s16(t.read(P0 + 0x42, 16)) + t.read(CAM_X, 16))
+        y = feet(t, samus)
+        pose = t.read(SD + 1, 8) if samus else 0
+        ground = (t.read(SD + 0x20, 8) == 0) if samus else True
+        if pose in (0x11, 0x12, 0x13, 0x14):           # mf SPOSE_GETTING_HURT / _KNOCKED_BACK: stop there
+            hurt = 1
+            break
+        dx = int(x) - gg["cx"]
+        if abs(dx) <= gg["r"] - 8:                     # over the gear: its own |dx| <= r - 6, less her half-width
+            off.append(round(y + (0.25 if samus else 0) - circle(gg, dx), 2))
+            if not ground:
+                air += 1
+        rows.append((round(x, 2), round(y, 2), dx, circle(gg, dx), int(ground), pose))
+    t.cmd("keys none")
+    t.run(10)
+    xs = [r[2] for r in rows]
+    return {"from dx": dx0, "key": key, "frames": len(rows), "frames over the gear": len(off),
+            "worst off the circle": max((abs(v) for v in off), default=None), "off the ground": air,
+            "stopped by a hit": hurt, "dx from": xs[0] if xs else None, "dx to": xs[-1] if xs else None,
+            "crossed": abs(xs[-1] - xs[0]) if xs else 0, "every 4": rows[::4], "off by": off}
+
+
+def walk(t, samus, g, dx0, key, frames=34, tries=3):
+    """The lead, 2026-11-15: "I can see that they have the curved geometry now, but Samus still falls through
+    when she tries to walk on them." The drops settle her on the arc; walking is a different question, and the
+    answer was Fusion's own rule for a one-way surface (m5 29, mf SamusCheckWalkingSidesCollision): a one-way
+    block one sub-pixel below her feet and another one sub-pixel **above** them means she is inside the platform
+    rather than on it, and it requests mid-air. The pixel of grace of m5 27 made every surface answer one-way a
+    pixel above itself, so every frame she walked on the gear took her off the ground, and Fusion's landing
+    could not catch her again (a one-way block is landed on only by crossing its top): she walked off the arc
+    into the middle of the gear and out of the bottom. The best of a few attempts is kept, because a hit from
+    one of the room's own enemies ends an attempt."""
+    best = None
+    for _ in range(tries):
+        w = one_walk(t, samus, shape(t) or g, dx0, key, frames)
+        if best is None or w["frames over the gear"] > best["frames over the gear"]:
+            best = w
+        if not w["stopped by a hit"]:
+            break
+    return best
+
+
 def session(img, out, tag, samus, P):
     t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
     p = AP.Play(t, P)
@@ -131,7 +191,10 @@ def session(img, out, tag, samus, P):
             res["feet"] = feet(t, samus)
             res["above the centre"] = gg["cy"] - res["feet"]
             t.shot(os.path.join(out, "%s.png" % tag))
+            res["walks"] = [walk(t, samus, gg, -40, "RIGHT")]
             return res
+        res["walks"] = [walk(t, samus, g, -40, "RIGHT"), walk(t, samus, g, 40, "LEFT")]
+        t.shot(os.path.join(out, "%s-walk.png" % tag))
         rows = []
         for dx in DXS:
             gg = shape(t)
@@ -184,7 +247,8 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     defines = {"noshape": {"SM_MUT_NO_SHAPE": 1}, "flat": {"SM_MUT_SHAPE_FLAT": 1},
                "solid": {"SM_MUT_SHAPE_SOLID": 1},
-               "nograce": {"SM_MUT_NO_EDGE_GRACE": 1}}.get(mut)
+               "grace": {"SM_MUT_EDGE_GRACE": 1},
+               "edges": {"SM_MUT_SHAPE_EDGES": 1}}.get(mut)
     if defines:
         opts["defines"] = defines
     img, _ = C.build_variant("shape-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
@@ -226,6 +290,27 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
              "S: the gear's surface does not fall away towards its edge (at |dx| 32 her feet are %r, at 48 %r, "
              "and the circle drops 13 px between them): it is a flat line, not a curve",
              [n["feet"] for n in near], [f["feet"] for f in far])
+    nw = (n.get("walks") or [{}])[0]
+    want((nw.get("frames over the gear") or 0) >= 10 and (nw.get("worst off the circle") or 99) <= SLACK + 2,
+         "N: Aria's own hero walking on the gear does not keep his feet on the circle (worst %r px off over %r "
+         "frames, and he moves in whole pixels), so the circle is not the surface the game itself walks and "
+         "her walk below is judged against the wrong curve", nw.get("worst off the circle"),
+         nw.get("frames over the gear"),
+         nw.get("every 4"))
+    for w in (s.get("walks") or []):
+        want((w.get("frames over the gear") or 0) >= 18 and (w.get("crossed") or 0) >= 20,
+             "S: walking from dx %+r she got %r px along the gear over %r frames of %r (dx %r -> %r, stopped by "
+             "a hit: %r): %r", w.get("from dx"), w.get("crossed"), w.get("frames over the gear"),
+             w.get("frames"), w.get("dx from"), w.get("dx to"), w.get("stopped by a hit"), w.get("every 4"))
+        want((w.get("off the ground") or 0) <= 2,
+             "S: walking from dx %+r she is off the ground for %r of the %r frames she is over the gear: "
+             "Fusion takes her to be inside a one-way platform rather than on it and requests mid-air every "
+             "frame (m5 29) -- %r", w.get("from dx"), w.get("off the ground"), w.get("frames over the gear"),
+             w.get("every 4"))
+        want(w.get("worst off the circle") is not None and w["worst off the circle"] <= SLACK,
+             "S: walking from dx %+r her feet leave the gear's circle by %r px (more than %d): %r",
+             w.get("from dx"), w.get("worst off the circle"), SLACK, w.get("off by"))
+    want(len(s.get("walks") or []) == 2, "S: she was not walked across the gear (%r)", s.get("walks"))
     ins = s.get("from inside the band") or {}
     want(ins.get("passed through"),
          "S: put inside the gear's solid band she is held there instead of passing through (%r): it is solid "

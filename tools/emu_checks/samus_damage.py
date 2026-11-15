@@ -108,10 +108,17 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
 
         def hps():
             return {e: s16(t.read(P0 + e * SLOT + 0x34, 16)) for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32)}
-        def one_hit(first):
+        def one_hit(first, raise_def=False):
             """Fire until an enemy loses HP; the drops, the numbers Aria drew, and (m5) the attack the unit handed
-            over with the defence it met."""
+            over with the defence it met. With raise_def, every live enemy is given DEF_POKE and the HP to
+            survive on every frame of the pass, so whatever her shot reaches meets the raised defence."""
             for f in range(700):
+                if raise_def:
+                    for e in live_enemies(t):
+                        a = P0 + e * SLOT
+                        t.write(a + 0x3D, 8, DEF_POKE)
+                        if s16(t.read(a + 0x34, 16)) < 0x2000:
+                            t.write(a + 0x34, 16, 0x3000)
                 if f % 40 < 30:
                     t.keys("RIGHT+B" if f % 8 < 2 else "RIGHT")
                 else:
@@ -187,12 +194,13 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
         if hero == 0 and res.get("slot"):
             # m5: the same weapon against a higher defence must take less, as Aria's own step does for Soma. The
             # defence is Aria's own field (+0x3D of the entity); the check pokes it, nothing of the image does.
-            ent = P0 + res["slot"] * SLOT
-            res["own_defence"] = t.read(ent + 0x3D, 8)
-            t.write(ent + 0x3D, 8, DEF_POKE)
-            t.write(ent + 0x34, 16, 0x3000)            # enough HP left to survive the second hit
-            t.run(2)
-            res["hard"] = one_hit(False)
+            # The enemy of the first hit cannot be used for it: that hit can be the end of it, and a hit leaves
+            # it flashing (+0x2D) and out of the player's reach (+0x72 bit 2) besides, both of which her pass
+            # reads as Aria's own step does (m5 30), so by the time it can be hit again its slot may hold
+            # another enemy. Every live enemy is given the raised defence on every frame of the second pass
+            # instead, so whatever her next shot reaches meets it.
+            res["own_defence"] = t.read(P0 + res["slot"] * SLOT + 0x3D, 8)
+            res["hard"] = one_hit(False, raise_def=True)
     finally:
         t.close()
     return res

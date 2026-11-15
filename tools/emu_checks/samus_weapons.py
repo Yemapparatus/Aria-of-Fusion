@@ -519,12 +519,32 @@ def castle_hits(t, out, want):
     h1 = hits(t)
     f["power"] = {"before": h0, "after": h1}
     want(h1["blast"] > h0["blast"] and h1["scaled"] > h0["scaled"], "hits: no blast hurt an enemy: %r", f["power"])
-    # Screw Attack: stand up, jump at the nearest enemy until a contact counts; no hit on her while in the pose
-    for k, n in (("UP", 6), ("none", 10), ("UP", 6), ("none", 20)):
-        t.keys(k)
-        t.run(n)
+    # Screw Attack: on her feet, jump at the nearest enemy until a contact counts; no hit on her while in the
+    # pose. m5 30: the corridor is entered again first, because she has to come out of the ball of the power
+    # bomb above and a hit in the ball cancels an unmorph. Since her hits stopped reaching an enemy Aria holds
+    # out of reach, the zombies live through the blast while they rise and were still on her afterwards:
+    # measured, 13 hits on her in 30 attempts, every one of them in the ball (poses 0x0D, 0x0E, 0x10 and 0x12,
+    # mf SPOSE_MORPH_BALL and friends), and the pose this step is about was never reached. A fresh arrival puts
+    # her standing among fresh zombies; UP and her energy below are kept for the case of her landing in the ball.
+    BALL = (0x0D, 0x0E, 0x0F, 0x10, 0x12, 0x14)
+    aria_room_request(t, 0, 0, 496, 620)               # the corridor again: on her feet, with its own zombies
+    t.run(30)
+    for _ in range(300):
+        t.run(2)
+        if t.read(C.A_MENU, 8) == 1 and t.read(VISV + 4, 8) == 1 and t.read(SB + 0x1245, 8) not in BALL:
+            break
+    t.run(30)
+    for _ in range(24):
+        t.write(SB + 0x1310, 16, 1999)
+        if t.read(SB + 0x1245, 8) not in BALL:
+            break
+        t.keys("UP")
+        t.run(6)
+        t.keys("none")
+        t.run(14)
+    f["out of the ball"] = t.read(SB + 0x1245, 8)
     h0 = hits(t)
-    hurt_in_pose, in_pose, jumps = 0, 0, 0
+    hurt_in_pose, in_pose, jumps, poses = 0, 0, 0, set()
     for jumps in range(1, 31):
         k, e = until_enemy(300)
         if k is None:
@@ -536,7 +556,9 @@ def castle_hits(t, out, want):
         was = False
         for _ in range(36):
             t.run(1)
-            now = t.read(SB + 0x1245, 8) == 30
+            pose = t.read(SB + 0x1245, 8)
+            poses.add(pose)
+            now = pose == 30
             tk = t.read(VISV + 0x10)
             in_pose += now
             if was and tk != taken:                     # a hit lands as her hurt pose: judge by the frame before
@@ -547,7 +569,9 @@ def castle_hits(t, out, want):
         if hits(t)["contact"] > h0["contact"]:
             break
     h1 = hits(t)
-    f["screw"] = {"jumps": jumps, "before": h0, "after": h1, "frames_in_pose": in_pose, "hurt_in_pose": hurt_in_pose}
+    f["screw"] = {"jumps": jumps, "before": h0, "after": h1, "frames_in_pose": in_pose,
+                  "hurt_in_pose": hurt_in_pose, "poses": sorted(poses),
+                  "her energy": t.read(SB + 0x1310, 16)}
     t.shot(os.path.join(out, "hit-screw.png"))
     want(h1["contact"] > h0["contact"] and h1["scaled"] > h0["scaled"],
          "hits: no Screw Attack contact hurt an enemy in %d jumps: %r", jumps, f["screw"])
