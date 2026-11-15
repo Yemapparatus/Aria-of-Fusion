@@ -212,6 +212,7 @@ extern void sm_ProjectileDrawAll_False(void);
 extern void sm_ProjectileDrawAll_True(void);
 extern void sm_ProjectileLoadBeamGraphics(void);
 extern void sm_ProjectileLoadMissileGraphics(void);
+extern u32 sm_aria_sqrt(u32 v);                                            /* cvaos 0x080D8158: the BIOS Sqrt */
 /* m5 section 25. An Aria OBJ slot is **sixteen tiles wide and four rows tall** in the 32-tile-wide OBJ grid, so
  * its tiles are four strips of sixteen and not sixty-four in a row. Read from the ROM (cvaos GetVRAMOffset
  * 0x0803D8B4 with the flags halfword at 0x02012FEC, measured 0x0001 in every castle room): the base of slot n is
@@ -550,25 +551,42 @@ static int plat_floor(int x, int y)
     return plat_top(x, y) >= 0;
 }
 
-/* m5 section 23: Aria's third way of holding a hero up, after the collision map and the standable list. A room
- * may register a *shape* at 0x0201316C; the Clock Tower's great gear is one. Its object carries a table of five
- * functions at +0x10 whose third (vanilla 0x0805A748) is its floor, and that function is read here rather than
- * called: it converts the object's own camera-relative position to room pixels with the 16.16 camera words at
- * 0x0200A098 and 0x0200A09C, takes the point in room pixels, answers nothing when the point is below the
- * centre, and otherwise measures the point against the circle of radius +0x18 (u16; 64 for the great gear).
- * Calling it from here answered 0 at every point of a fall through the gear (section 23.2), so the shape is
- * measured from the object's own fields instead. It is **not** a circle to stand on: Aria's own hero's feet
- * rest on a flat line about 62 px above the centre right across the gear (measured at seven x, radius 64), so
- * the floor is the rim's top, flat, for |dx| <= radius - 6, and solid for the 8 px below it.
- * SM_MUT_NO_SHAPE leaves the shape alone, which is what the unit did before. */
+/* m5 sections 23 and 26: Aria's third way of holding a hero up, after the collision map and the standable list.
+ * A room may register a *shape* at 0x0201316C; the Clock Tower's great gear is one. Its object carries a table
+ * of five functions at +0x10 whose third (vanilla 0x0805A748) is its floor, and that function is **read** here
+ * rather than called, because what it answers depends on Aria's own hero. Its whole arithmetic, from the ROM:
+ *
+ *   cx, cy  = its own +0x40/+0x44 (16.16, camera-relative) plus the 16.16 camera words at 0x0200A098/0x0200A09C,
+ *             taken to whole pixels **towards zero**, not arithmetically shifted;
+ *   r       = its +0x18, read as a signed halfword (64 for the great gear);
+ *   nothing is answered when y > cy - 4, nor when |x - cx| > r - 6, nor when the distance from (cx, cy) is
+ *             outside r - 8 .. r + 8, nor **while the hero is not falling** (the hero entity's +0x4C, its y
+ *             velocity, must be >= 0: that is what makes the gear something a hero jumps up through);
+ *   its answer is (cy - y) - sqrt(r * r - dx * dx), which is negative above the surface: so the surface is
+ *             **the circle**, y = cy - sqrt(r * r - dx * dx).
+ *
+ * Section 23 had it as a flat line about 62 px above the centre, from measuring Aria's own hero at seven x on a
+ * turning gear; that reading was wrong, and the lead met it as "their platform doesn't match the curve of their
+ * visual geometry". The curve is answered here instead, with Aria's own square root (the BIOS Sqrt it calls),
+ * solid for SHAPE_BAND px below it -- and only while she is falling, which is Aria's own test read from
+ * Fusion's hero rather than Aria's, and is what stops her bumping her head on it from below.
+ * SM_MUT_NO_SHAPE leaves the shape alone, which is what the unit did before section 23. */
 #define SHAPE_SLOT     (*(volatile u32 *)0x0201316Cu)
 #define CAM_X16        (*(volatile s32 *)0x0200A098u)
 #define CAM_Y16        (*(volatile s32 *)0x0200A09Cu)
-#define SHAPE_BAND     8
-#define SHAPE_FOOT     10                /* px below the rim where the solid band starts. Her feet come to rest
-                                          * at (band start - band width), measured, so with the band at 8 this
-                                          * puts them on the line Aria's own hero stands on: his feet rest 61 to
-                                          * 63 px above the centre across the gear, hers at 62.25. */
+#define SHAPE_EDGE     6                 /* its own |dx| <= radius - 6 */
+#ifndef SHAPE_BAND
+#define SHAPE_BAND     16                /* px of floor below the surface: at least one of Fusion's 16 px
+                                          * blocks, so a landing cannot be snapped past it, and no more than
+                                          * it needs, because everything the bridge calls floor is also a wall
+                                          * to Fusion's side probes (m5 15, 26) */
+#endif
+
+/* Whole pixels from one of Aria's 16.16 positions, rounded towards zero, as the shape's own floor does. */
+static int px16(s32 v)
+{
+    return v >= 0 ? (int)(v >> 16) : -(int)((-v) >> 16);
+}
 
 static int shape_surface(int rx, int y)
 {
@@ -580,20 +598,34 @@ static int shape_surface(int rx, int y)
     int cx, cy, r, dx, top;
     if (!obj)
         return -1;
-    r = *(volatile u16 *)(obj + 0x18u);
-    if (r < 8)
+#ifndef SM_MUT_SHAPE_RISING
+    if ((s16)F16(gSamusData + 0x1C) > 0)               /* its own test, from Fusion's hero: not while she rises */
         return -1;
-    cx = (int)((*(volatile s32 *)(obj + 0x40u) + CAM_X16) >> 16);
-    cy = (int)((*(volatile s32 *)(obj + 0x44u) + CAM_Y16) >> 16);
+#endif
+    r = (int)*(volatile s16 *)(obj + 0x18u);
+    if (r < 16)
+        return -1;
+    cx = px16(*(volatile s32 *)(obj + 0x40u) + CAM_X16);
+    cy = px16(*(volatile s32 *)(obj + 0x44u) + CAM_Y16);
     if (y > cy - 4)                                    /* its own first test: nothing below the centre */
         return -1;
     dx = rx - cx;
     if (dx < 0)
         dx = -dx;
-    if (dx > r - 6)                                    /* its own |dx| <= radius - 6 */
+    if (dx > r - SHAPE_EDGE)                           /* its own |dx| <= radius - 6 */
         return -1;
-    top = cy - r + SHAPE_FOOT;
-    if (y < top - SHAPE_BAND || y > top + SHAPE_BAND)
+#ifdef SM_MUT_SHAPE_FLAT
+    top = cy - r + 10;                                 /* the breakage: section 23's flat line, not the circle */
+#else
+    top = cy - (int)sm_aria_sqrt((u32)(r * r - dx * dx));
+#endif
+    /* Floor from the surface all the way down to the centre, not a thin band at the rim. Aria's own answer is
+     * how far the hero has sunk below the circle, and its hero is pushed back up by that much, so for Aria the
+     * whole inside is solid while he falls. A band of 8 px is thinner than Fusion's 16 px blocks, and that is
+     * what it cost: she would land on the rim and Fusion would snap her to the next block boundary down, which
+     * is below the band, so the gear stopped answering and she fell through -- measured at four of seven
+     * places across the gear (m5 26). */
+    if (y < top || y > top + SHAPE_BAND)
         return -1;
     CTL32(0xDC)++;                                     /* asks the shape answered (m5 23) */
     return top;
@@ -628,8 +660,15 @@ static u32 fusion_slope_type(unsigned b)
 static u32 clip_at(int x, int y)
 {
     unsigned b = cell(x, y);
-    if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape is solid to Fusion as well */
-        return FCLIP_SOLID | FCLIP_SOLID_FLAG;
+    if (shape_surface(x - X_OFF, y) >= 0 && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
+#ifdef SM_MUT_SHAPE_SOLID
+        return FCLIP_SOLID | FCLIP_SOLID_FLAG;         /* the breakage: solid from every side, as section 23 */
+#else
+        return FCLIP_PASS_THROUGH_BOTTOM;              /* m5 26: the shape is a one-way platform, as it is for
+                                                        * Aria's own hero -- she lands on it and jumps up
+                                                        * through it. Solid from every side is the lead's
+                                                        * "I bump my head on the top from the bottom". */
+#endif
     if (on_plat(x, y) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
         return FCLIP_PASS_THROUGH_BOTTOM;              /* a standable object: Fusion's one-way platform */
     if (b == ARIA_FULL16)

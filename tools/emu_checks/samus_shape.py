@@ -1,32 +1,41 @@
-"""The Clock Tower's great gear holds her (the lead's play reports of 2026-11-13, "Samus phased through the
-vertical gear", and of 2026-11-14, "Vertical gears are still intangible"; docs/design/m5-samus-castle.md 23).
+"""The Clock Tower's great gear holds her on its own curve, and she passes up through it (the lead's play
+reports of 2026-11-13, "Samus phased through the vertical gear", of 2026-11-14, "Vertical gears are still
+intangible", and then "The vertical gears are just not quite right. I bump my head on the top from the bottom,
+and their platform doesn't match the curve of their visual geometry"; docs/design/m5-samus-castle.md 23 and 26).
 
 Aria holds a hero up in three ways: the collision map, the standable list (section 14) and a **shape** a room
-registers at 0x0201316C. The great gear in 06-10 is one. Its object carries a table of five functions at +0x10
-whose third is its floor; calling that function from the unit answered 0 at every point of a fall, so the shape
-is measured from the object's own fields instead -- its centre (+0x40/+0x44, camera-relative 16.16, converted
-with the 16.16 camera words at 0x0200A098/0x0200A09C as the function itself does) and its radius (+0x18, u16).
-Aria's own hero's feet rest on a flat line about 62 px above the centre right across the gear, so the floor is
-the rim's top, flat, not the circle's curve.
+registers at 0x0201316C. The great gear in 06-10 is one. Its floor function (vanilla 0x0805A748) is read rather
+than called, and all of its arithmetic is in src/samus/samus.c: the surface is the circle
+y = cy - sqrt(r * r - dx * dx) for |dx| <= r - 6, and it answers nothing while the hero's y velocity is upward,
+which is what makes a gear something a hero jumps up through.
 
 samus-shape-mars-demo   The demo image of `make demo-mars`. Two tracer sessions, each under a minute, in room
-06-10 (reached by Aria's room request), each hero dropped over the gear's centre from 10 px above its rim:
-  N  New as SOMA, Aria's own hero: the yardstick -- where his feet come to rest on it.
-  S  New as SAMUS: the same place.
+06-10 (reached by Aria's room request):
+  N  New as SOMA, Aria's own hero: the yardstick -- that the room really does hold a hero up on the gear.
+  S  New as SAMUS: dropped over the gear at seven x across it, then put inside the solid band.
 Judged:
-  - N: Aria's own hero comes to rest above the gear's centre, so the room really does hold him up there (else
-    the room proves nothing);
-  - S: she comes to rest above the gear's centre too, and within 8 px of where Aria's own hero rests.
-The gear turns, so the surface at one x is not the same from one moment to the next -- both heroes have been
-measured resting anywhere from 48 to 63 px above the centre at the same x on different runs. Only the centre x
-is used and the tolerance is 16 px, which is what that rotation allows; a tighter judgment would be measuring
-the gear's turning, not her. What the check is really for is that she is held **above the centre at all**,
-which is what she was not before.
-Mutation (SAMUS_SHAPE_MUTATE=noshape, the build defines SM_MUT_NO_SHAPE): the unit knows nothing of the shape,
-as before, and she falls past the gear: S fails.
+  - a shape is registered in the room, and its radius is the great gear's (else the room proves nothing);
+  - N: Aria's own hero comes to rest above the gear's centre;
+  - S: at every one of the seven x she is held **above the gear's centre** -- she does not fall past it;
+  - S: at four or more of the seven her feet come to rest **on the circle**, within SLACK px of what
+    cy - sqrt(r * r - dx * dx) says, and at none of them more than 20 px off it. Four and not seven because of
+    the open fault in 26.4: at the top of the arc she lands on the gear for one frame and then slips to the
+    room's own floor 16 px below, because Fusion probes her **foot edges** and there both are below her feet;
+  - S: and the surface **falls away towards the edge**: her feet at |dx| = 48 are at least 10 px below her feet
+    at |dx| = 32, where the circle drops 13 and a flat line drops none. That pair is the lead's "doesn't match
+    the curve of their visual geometry";
+  - S: put inside the solid band she is **not** held there -- the gear is a one-way platform, as it is for
+    Aria's own hero, which is the lead's "I bump my head on the top from the bottom".
+Mutations:
+  SAMUS_SHAPE_MUTATE=noshape (SM_MUT_NO_SHAPE)      the unit knows nothing of the shape: she falls past it.
+  SAMUS_SHAPE_MUTATE=flat    (SM_MUT_SHAPE_FLAT)    section 23's flat line instead of the circle: the drops
+                                                    away from the middle land far off it.
+  SAMUS_SHAPE_MUTATE=solid   (SM_MUT_SHAPE_SOLID)   the band is solid from every side, as before: she is held
+                                                    inside it instead of passing through.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
+import math
 import os
 
 from . import _common as C
@@ -41,10 +50,48 @@ PROV, P0 = 0x0201316C, 0x020004E4
 CAM_X, CAM_Y = 0x0200A09A, 0x0200A09E
 SD = 0x02035800 + 0x1244
 ROOM = (6, 10)
+DXS = (-48, -32, -16, 0, 16, 32, 48)
+SLACK = 3                          # px: how far off the circle a landing may be
+PLATS, PLATS_N = 0x0203F640, 0x0203F660     # samus.c: the standable boxes, so a drop onto one is not judged
+GEAR_R = 64                        # the great gear's radius, read from its own +0x18
 
 
 def s16(v):
     return v - 0x10000 if v & 0x8000 else v
+
+
+def shape(t):
+    obj = t.read(PROV, 32)
+    if not obj:
+        return None
+    return {"obj": obj, "cx": s16(t.read(obj + 0x42, 16)) + t.read(CAM_X, 16),
+            "cy": s16(t.read(obj + 0x46, 16)) + t.read(CAM_Y, 16), "r": s16(t.read(obj + 0x18, 16))}
+
+
+def circle(g, dx):
+    return g["cy"] - int(math.isqrt(max(0, g["r"] * g["r"] - dx * dx)))
+
+
+def feet(t, samus):
+    return t.read(SD + 0x18, 16) / 4.0 if samus else float(s16(t.read(P0 + 0x46, 16)) + t.read(CAM_Y, 16))
+
+
+def put(t, samus, x, y):
+    """Set down, not dropped: her y velocity is zeroed with every write, so she never builds up a fall that
+    could carry her through the gear's band in one frame."""
+    for _ in range(5):
+        if samus:
+            t.write(SD + 0x16, 16, (x + 64) * 4)
+            t.write(SD + 0x18, 16, y * 4)
+            t.write(SD + 0x1C, 16, 0)
+            t.write(SD + 0x1A, 16, 0)
+            t.write(SD + 1, 8, 0x04)                   # MID_AIR: every drop starts from the same state, so one
+            t.write(SD + 3, 8, 0)                      # that lands badly cannot spoil the next
+            t.write(SD + 0x20, 8, 2)
+        else:
+            t.write(P0 + 0x42, 16, (x - t.read(CAM_X, 16)) & 0xFFFF)
+            t.write(P0 + 0x46, 16, (y - t.read(CAM_Y, 16)) & 0xFFFF)
+        t.run(1)
 
 
 def session(img, out, tag, samus, P):
@@ -70,32 +117,56 @@ def session(img, out, tag, samus, P):
             if t.read(0x02000064, 8) == 1 and (not samus or t.read(0x0203F400 + 0x1C0 + 4, 8) == 1):
                 break
         t.run(40)
-        obj = t.read(PROV, 32)
-        res["shape registered"] = bool(obj)
-        if not obj:
+        g = shape(t)
+        res["shape"] = g and {k: v for k, v in g.items() if k != "obj"}
+        if not g:
             return res
-        r = t.read(obj + 0x18, 16)
-        cx = s16(t.read(obj + 0x42, 16)) + t.read(CAM_X, 16)
-        cy = s16(t.read(obj + 0x46, 16)) + t.read(CAM_Y, 16)
-        res["centre"], res["radius"] = (cx, cy), r
-        for _ in range(4):
-            if samus:
-                t.write(SD + 0x16, 16, (cx + 64) * 4)
-                t.write(SD + 0x18, 16, (cy - r - 10) * 4)
-            else:
-                t.write(P0 + 0x42, 16, (cx - t.read(CAM_X, 16)) & 0xFFFF)
-                t.write(P0 + 0x46, 16, (cy - r - 10 - t.read(CAM_Y, 16)) & 0xFFFF)
-            t.run(1)
-        ys = []
-        for _ in range(60):
-            t.run(1)
-            ys.append(t.read(SD + 0x18, 16) / 4.0 if samus
-                      else float(s16(t.read(P0 + 0x46, 16)) + t.read(CAM_Y, 16)))
-        res["feet"] = ys[-1]
-        res["centre y at the end"] = s16(t.read(obj + 0x46, 16)) + t.read(CAM_Y, 16)
-        res["above the centre by"] = res["centre y at the end"] - ys[-1]
-        res["feet every 10 frames"] = [round(v, 2) for v in ys[::10]]
+        if not samus:
+            put(t, samus, g["cx"], circle(g, 0) - 4)
+            t.run(45)
+            gg = shape(t)
+            res["feet"] = feet(t, samus)
+            res["above the centre"] = gg["cy"] - res["feet"]
+            t.shot(os.path.join(out, "%s.png" % tag))
+            return res
+        rows = []
+        for dx in DXS:
+            gg = shape(t)
+            put(t, samus, gg["cx"] + dx, circle(gg, dx) - 12)
+            asked0 = t.read(0x0203B0DC, 32)
+            tr = []
+            for _ in range(45):
+                t.run(1)
+                tr.append((t.read(SD + 0x18, 16) / 4.0, t.read(SD + 1, 8), t.read(SD + 0x20, 8)))
+            gg = shape(t)
+            f = feet(t, samus)
+            boxes = [[s16(t.read(PLATS + i * 8 + j * 2, 16)) for j in range(4)]
+                     for i in range(t.read(PLATS_N, 8))]
+            rx = t.read(SD + 0x16, 16) / 4.0 - 64
+            on_box = [b for b in boxes if b[0] - 8 <= rx <= b[2] + 8]
+            rows.append({"dx": dx, "feet": f, "the circle says": circle(gg, dx), "a box is under her": on_box,
+                         "settled where she was put": t.read(SD + 1, 8) == 0 and abs(rx - (gg["cx"] + dx)) <= 2,
+                         "shape answered": t.read(0x0203B0DC, 32) - asked0,
+                         "off by": round(f - circle(gg, dx), 2), "obj": "0x%08X" % gg["obj"],
+                         "centre": (gg["cx"], gg["cy"]), "r": gg["r"], "pose": t.read(SD + 1, 8),
+                         "x": t.read(SD + 0x16, 16) / 4.0 - 64, "standing": t.read(SD + 0x20, 8),
+                         "trace": [(round(a, 2), round(b, 2), c) for a, b, c in tr] if dx == 0 else []})
+        res["drops"] = rows
+        res["worst"] = max(abs(r["off by"]) for r in rows)
         t.shot(os.path.join(out, "%s.png" % tag))
+        gg = shape(t)
+        surf = circle(gg, 0)
+        put(t, samus, gg["cx"], surf + 6)
+        ys = []
+        for _ in range(40):
+            t.run(1)
+            ys.append(feet(t, samus))
+        res["from inside the band"] = {"put at": surf + 6, "surface": surf, "ended": ys[-1],
+                                       # the room's own floor is 16 px under the top of the arc, so "through"
+                                       # is anywhere clear of the rim, not a long fall
+                                       "passed through": ys[-1] >= surf + 12,
+                                       "every 8": [round(v, 2) for v in ys[::8]]}
+        t.shot(os.path.join(out, "%s-inside.png" % tag))
     finally:
         t.close()
     return res
@@ -108,8 +179,10 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
     mut = os.environ.get("SAMUS_SHAPE_MUTATE", "")
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
-    if mut == "noshape":
-        opts["defines"] = {"SM_MUT_NO_SHAPE": 1}
+    defines = {"noshape": {"SM_MUT_NO_SHAPE": 1}, "flat": {"SM_MUT_SHAPE_FLAT": 1},
+               "solid": {"SM_MUT_SHAPE_SOLID": 1}}.get(mut)
+    if defines:
+        opts["defines"] = defines
     img, _ = C.build_variant("shape-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -121,19 +194,38 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
     n = session(img, out, "N", False, P)
     s = session(img, out, "S", True, P)
     res.update({"N": n, "S": s})
-    want(n.get("shape registered") and s.get("shape registered"),
-         "no shape is registered in %02d-%02d, so the room proves nothing (N %r, S %r)", ROOM[0], ROOM[1],
-         n.get("shape registered"), s.get("shape registered"))
-    want((n.get("above the centre by") or -1) > 0,
-         "N: Aria's own hero does not come to rest above the gear's centre (feet %r, centre %r), so the room "
-         "proves nothing", n.get("feet"), n.get("centre y at the end"))
-    want((s.get("above the centre by") or -1) > 0,
-         "S: she does not come to rest above the gear's centre: her feet end at %r with the centre at %r. She "
-         "has fallen through the gear", s.get("feet"), s.get("centre y at the end"))
-    want(n.get("above the centre by") is not None and s.get("above the centre by") is not None
-         and abs(n["above the centre by"] - s["above the centre by"]) <= 16,
-         "S: she rests %r px above the gear's centre where Aria's own hero rests %r px above it",
-         s.get("above the centre by"), n.get("above the centre by"))
+    want(n.get("shape") and s.get("shape") and s["shape"]["r"] == GEAR_R,
+         "no shape of the great gear's radius %d is registered in %02d-%02d (N %r, S %r), so the room proves "
+         "nothing", GEAR_R, ROOM[0], ROOM[1], n.get("shape"), s.get("shape"))
+    want((n.get("above the centre") or -1) > 0,
+         "N: Aria's own hero does not come to rest above the gear's centre (feet %r, shape %r), so the room "
+         "proves nothing", n.get("feet"), n.get("shape"))
+    want(s.get("drops"), "S: she was never dropped over the gear (%r)", s.get("shape"))
+    if s.get("drops"):
+        centre = s["shape"]["cy"]
+        past = [r for r in s["drops"] if r["feet"] >= centre]
+        want(not past, "S: at %d of the %d places across the gear she is not held above its centre at all -- "
+                       "she falls past it: %r", len(past), len(s["drops"]),
+             [{"dx": r["dx"], "feet": r["feet"]} for r in past])
+        judged = [r for r in s["drops"] if r["settled where she was put"] and not r["a box is under her"]]
+        on = [r for r in judged if abs(r["off by"]) <= SLACK]
+        want(len(on) >= 4, "S: at only %d of the %d places across the gear do her feet come to rest on its "
+                           "circle (within %d px); %r", len(on), len(s["drops"]), SLACK,
+             [{"dx": r["dx"], "feet": r["feet"], "the circle says": r["the circle says"]} for r in judged])
+        bad = [r for r in judged if abs(r["off by"]) > 20]
+        want(not bad, "S: at %d of the %d places her feet end more than 20 px off the gear's circle, which is "
+                      "further than the room's own floor under it: %r", len(bad), len(s["drops"]),
+             [{"dx": r["dx"], "feet": r["feet"], "off by": r["off by"]} for r in bad])
+        near = [r for r in judged if abs(r["dx"]) == 32]
+        far = [r for r in judged if abs(r["dx"]) == 48]
+        want(near and far and min(f["feet"] for f in far) - max(n["feet"] for n in near) >= 10,
+             "S: the gear's surface does not fall away towards its edge (at |dx| 32 her feet are %r, at 48 %r, "
+             "and the circle drops 13 px between them): it is a flat line, not a curve",
+             [n["feet"] for n in near], [f["feet"] for f in far])
+    ins = s.get("from inside the band") or {}
+    want(ins.get("passed through"),
+         "S: put inside the gear's solid band she is held there instead of passing through (%r): it is solid "
+         "from every side, not a platform", ins)
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

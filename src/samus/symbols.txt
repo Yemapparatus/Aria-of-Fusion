@@ -30,6 +30,7 @@ sm_fusion_clipforsamus_resume  0x08068B24  thumb  fusion   # ClipdataProcessForS
 
 sm_aria_frame_resume           0x0803DB74  thumb  aria     # cvaos sub_0803DB6C after its 4 displaced instructions
 sm_aria_collision_at           0x08001A00  thumb  aria     # cvaos sub_08001A00(x px, y px): collision byte of the 8 px cell
+sm_aria_sqrt                   0x080D8158  thumb  aria     # cvaos: the BIOS Sqrt call (svc 8), as the shape's own floor uses
 sm_create_orig                 0x084F10AC  data   aria     # void (*[2])(entity): Soma, Julius create (entry 0 = aria_player_init)
 sm_room_x                      0x08002188  thumb  aria     # GetEntityRoomXPositionInteger(entity)
 sm_room_y                      0x080021A8  thumb  aria     # GetEntityRoomYPositionInteger(entity)

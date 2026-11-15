@@ -1472,3 +1472,66 @@ her body -- which is copied into the window every frame, so the boss loses. That
 quite right either, some of his graphics are broken"*. Section 11.2 rejected claiming slot 11 because it leaves
 no run of eight at all; the answer is to move her body into slots the unit claims, which is 128 tiles and two
 slots, and claiming two of 4 to 14 leaves a run of eight only if they are 4 and 5. Not attempted here.
+
+## 26. The gear is a circle, and a hero jumps up through it (2026-11-14)
+
+The lead, on the build of section 23: *"The vertical gears are just not quite right. I bump my head on the top
+from the bottom, and their platform doesn't match the curve of their visual geometry."* Both are section 23's
+doing, and both are read out of the ROM here rather than fitted.
+
+### 26.1 The shape's floor function, read in full
+
+**VERIFIED** (2026-11-14, `tools/spikes/samus-life/dis.sh aria 0x0805A748`). It takes `(object, x, y)` with x and
+y as 16-bit room pixels and does this, in order:
+
+1. `cx, cy` = its own `+0x40`/`+0x44` (16.16, camera-relative) plus the 16.16 camera words at `0x0200A098` and
+   `0x0200A09C`, taken to whole pixels **towards zero** (it negates, shifts and negates again for a negative),
+   not by an arithmetic shift;
+2. nothing is answered when `y > cy - 4`;
+3. `r` = its `+0x18` read as a **signed halfword** (64 for the great gear);
+4. nothing when `|x - cx| > r - 6`, nor when the distance from `(cx, cy)` -- a real square root, the BIOS one at
+   `0x080D8158` -- is outside `r - 8 .. r + 8`;
+5. **nothing while the hero is not falling**: it reads the hero entity at `0x02013110` and returns 0 when its
+   `+0x4C`, its 16.16 y velocity, is negative. That is point 5 and it is the whole of why section 23.2 got 566
+   calls and 566 zeroes out of it: the unit's stand-in entity does not carry her Fusion velocity there;
+6. its answer is `(cy - y) - sqrt(r * r - dx * dx)`, negative above the surface. **So the surface is the
+   circle**, `y = cy - sqrt(r * r - dx * dx)`, and the answer is how far the hero has sunk into it -- which is
+   what Aria's own hero is pushed back up by.
+
+Section 23's flat line about 62 px above the centre came from measuring Aria's own hero at seven x on a turning
+gear, and was wrong at every x but the middle: at `|dx| = 48` the circle is 22 px lower.
+
+### 26.2 What the unit does now
+
+`shape_surface` is the same arithmetic: the pixel conversion towards zero, the signed radius, `y <= cy - 4`,
+`|dx| <= r - 6`, the circle by Aria's own square root (`sm_aria_sqrt`, the ROM's `svc 8` wrapper, added to
+`symbols.txt`), and **point 5 read from Fusion's hero instead of Aria's** -- her `gSamusData` y velocity, the
+same field section 18's stairs repair reads. Floor for `SHAPE_BAND` (16) px below the surface: at least one of
+Fusion's 16 px blocks, so a landing cannot be snapped past it, and no more, because everything the bridge calls
+floor is also a wall to Fusion's side probes.
+
+`clip_at` answers **`FCLIP_PASS_THROUGH_BOTTOM`**, not solid. That is the head bump: solid from every side is a
+ceiling as well as a floor.
+
+**Measured** (`samus-shape-mars-demo`): dropped at seven x across the gear her feet come to rest within **a
+quarter of a pixel** of the circle at four of them (`|dx|` 32 and 48: 232.75 against 233, 245.75 against 246),
+and the surface falls 13 px between `|dx|` 32 and 48, which a flat line does not. Put **inside** the solid band
+she passes through it; with `SM_MUT_SHAPE_SOLID` she is held at the rim instead. With `SM_MUT_SHAPE_FLAT` only
+two of the seven are on the circle; with `SM_MUT_NO_SHAPE` she falls past the gear at six of the seven.
+
+### 26.3 Open: she slips off the top of the arc
+
+**VERIFIED** (2026-11-14): at `dx` 0 and 16 she lands on the gear for exactly one frame -- pose LANDING, feet at
+223.75 against the circle's 224 -- and is airborne again the next frame, coming to rest on the room's own floor
+at 239.75, sixteen pixels below the arc.
+
+The cause is in the frame trace. Fusion probes her **foot edges**, not her centre, for whether she is still on
+the ground, and her feet come to rest a quarter of a pixel **above** the floor row that caught her, so the whole
+row her feet are on is the row above the surface. Away from the top that costs nothing, because the arc rises on
+one side of her and that edge's probe is below the surface there and answers floor. At the top of the arc the
+surface falls away on **both** sides, so both edge probes are above it and Fusion drops her.
+
+Tried and rejected, measured: making the row above the surface floor as well (`y >= top - 1`) fixes the top and
+moves the same failure out to `|dx| = 32`, because her feet then rest a row higher again. The treadmill is the
+quarter pixel; the fix has to come from the landing, not the floor test. The check judges four of seven on the
+circle and none more than 20 px off, and says so.
