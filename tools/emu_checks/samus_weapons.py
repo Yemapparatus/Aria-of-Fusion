@@ -69,7 +69,8 @@ CTL40_SWITCH = {"old-cannon": 0x20, "old-hits": 0x40}
 SIZES = {(0, 0): (1, 1), (0, 1): (2, 2), (0, 2): (4, 4), (0, 3): (8, 8), (1, 0): (2, 1), (1, 1): (4, 1),
          (1, 2): (4, 2), (1, 3): (8, 4), (2, 0): (1, 2), (2, 1): (1, 4), (2, 2): (2, 4), (2, 3): (4, 8)}
 ARIA_ROW_OF = {0: 1, 1: 5, 2: 15, 3: 2, 4: 3}         # Fusion OBJ palette row -> Aria's (weapons.c; row 0 -> 6 before m5)
-PROJ_TILE = 0x0C0        # src/samus/weapons.c PROJ_TILE: her projectile window (m5 22)
+PROJ_TILE = 0x310        # src/samus/weapons.c PROJ_TILE: her projectile window, the slot the unit
+                         # claims, laid out as Aria lays a slot out -- four strips of sixteen (m5 25)
 FUSION_ROW_OF = {v: k for k, v in ARIA_ROW_OF.items()}
 FLARE_TILES = set(range(0x94, 0x9C)) | set(range(0xB4, 0xBC))
 MISSILE_TILES = set(range(0x9C, 0xA0)) | set(range(0xBC, 0xC0))
@@ -114,8 +115,11 @@ class World:
         ncell = t.read(WPN + 0x2C, 8) if self.castle else 0
         # Two regions, read separately: her projectile window (wherever src/samus/weapons.c PROJ_TILE puts it)
         # and the single-tile cells at 0x3D0-0x3FF. They were one buffer from 0x340 while the window happened
-        # to sit just below the cells; it does not any more (m5 section 22).
-        projv = t.mem(0x06010000 + PROJ_TILE * 32, 0x40 * 32) if self.castle else b""
+        # to sit just below the cells; it does not any more (m5 section 22). The window is four strips of
+        # sixteen tiles, 32 apart, because that is the shape of an Aria OBJ slot (m5 25), so it is read strip
+        # by strip and indexed by the Fusion tile's own place in Fusion's two rows of thirty-two.
+        projv = b"".join(t.mem(0x06010000 + (PROJ_TILE + 32 * k) * 32, 0x10 * 32)
+                         for k in range(4)) if self.castle else b""   # strip by strip, in strip order
         cellv = t.mem(0x06010000 + 0x3D0 * 32, 0x30 * 32) if self.castle else b""
         out = {}
         for i in range(128):
@@ -130,9 +134,11 @@ class World:
                     if self.castle:
                         if row not in FUSION_ROW_OF:
                             continue
-                        if PROJ_TILE <= vt < PROJ_TILE + 0x40:
-                            ft = 0x80 + vt - PROJ_TILE
-                            o = (vt - PROJ_TILE) * 32
+                        if 0 <= (vt - PROJ_TILE) < 0x70 and ((vt - PROJ_TILE) & 31) < 16:
+                            # the inverse of src/samus/weapons.c PROJ_MAP: strip = 2 * (column >> 4) + row
+                            strip, col = (vt - PROJ_TILE) >> 5, (vt - PROJ_TILE) & 15
+                            ft = 0x80 + 32 * (strip & 1) + 16 * (strip >> 1) + col
+                            o = strip * 16 * 32 + col * 32
                             raw = projv[o:o + 32]
                         elif 0x3D0 <= vt < 0x400 and (vt & 0x10):
                             c = (vt & 15) + (((vt - 0x3D0) >> 5) << 4)

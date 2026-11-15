@@ -212,14 +212,42 @@ extern void sm_ProjectileDrawAll_False(void);
 extern void sm_ProjectileDrawAll_True(void);
 extern void sm_ProjectileLoadBeamGraphics(void);
 extern void sm_ProjectileLoadMissileGraphics(void);
+/* m5 section 25. An Aria OBJ slot is **sixteen tiles wide and four rows tall** in the 32-tile-wide OBJ grid, so
+ * its tiles are four strips of sixteen and not sixty-four in a row. Read from the ROM (cvaos GetVRAMOffset
+ * 0x0803D8B4 with the flags halfword at 0x02012FEC, measured 0x0001 in every castle room): the base of slot n is
+ * the u16 at 0x080E2B04 + 2n, which is 0x000, 0x080, 0x100, 0x180, 0x010, 0x090, 0x110, 0x190, 0x200, 0x280,
+ * 0x300, 0x380, 0x210, 0x290, 0x310, 0x390.
+ *
+ * A window of hers that is sixty-four tiles in a row therefore covers two whole rows of the grid -- half of one
+ * slot and half of another. That is what 0x0C0 was: 0x0C0-0x0CF and 0x0E0-0x0EF are slot 1's, but 0x0D0-0x0DF
+ * and 0x0F0-0x0FF are **slot 5's**, which Aria hands out in every castle room measured, and her load wrote over
+ * whatever had it (the lead, 2026-11-14: "broken graphics all over now. The boss doors, many parts of enemy
+ * sprites, canisters, breakable objects" -- reproduced as a wall torch's flame drawn as a beige blob).
+ *
+ * The window is laid out the way Aria lays a slot out instead, four strips of sixteen, and it is one whole slot
+ * that the unit **claims** from Aria's allocator, so Aria can never hand those tiles to anything. Slots 0-3 were
+ * tried first and are not free: Aria draws a wall candle out of slot 2 while she plays, and her window mangled
+ * it (measured, 00-05). The lead's rule (2026-11-14) -- "You should be swapping out Soma specific graphics only,
+ * since he's the only thing guaranteed not to appear while Samus is in use" -- holds for slot 15, where Soma's
+ * own animation frame is uploaded and where her body already lives; it does not hold for the rest of the
+ * player's four, which Aria draws from as well. */
+#define PROJ_SLOT      14u              /* the slot the unit claims for them (base 0x310) */
 #ifdef SM_MUT_PROJ_TILES_IN_POOL
-#define PROJ_TILE      0x340u           /* the breakage: back inside Aria's slot 10, where a boss takes them */
+#define PROJ_TILE      0x0C0u           /* the breakage: sixty-four in a row again, half of it Aria's slot 5 */
+#define PROJ_STRIPS    0
 #else
-#define PROJ_TILE      0x0C0u           /* m5 section 22: inside Soma's own OBJ slot 1 (tiles 0x080-0x0FF).
-                                         * Aria holds Soma's slots 0-3 for as long as she plays and draws
-                                         * nothing from them, so no room and no boss is ever handed those
-                                         * tiles. 0x000-0x0BF is left clear of her window: the simple OAM path
-                                         * wraps Fusion's highest tiles round 0x3FF into it. */
+#define PROJ_TILE      0x310u           /* slot 14, claimed below (strips 0x310, 0x330, 0x350, 0x370) */
+#define PROJ_STRIPS    1
+#endif
+#if PROJ_STRIPS
+/* Fusion's projectile tiles 0x80-0xBF are two rows of thirty-two in Fusion's own OBJ grid; the slot is four
+ * strips of sixteen. A tile's neighbour to the right must stay +1 and its neighbour below must stay +32, so
+ * each Fusion row's left half goes to strips 0 and 1 and its right half to strips 2 and 3: strip
+ * 2 * (column >> 4) + row. Packing it the other way round (strip = 2 * row + half) kept every sprite one tile
+ * tall right and tore every taller one, which samus-weapons caught. */
+#define PROJ_MAP(n)    (PROJ_TILE + ((((((n) >> 4) & 1u) * 2u + ((n) >> 5)) << 5) + ((n) & 15u)))
+#else
+#define PROJ_MAP(n)    ((PROJ_TILE + (n)) & 0x3FFu)
 #endif
 /* Row 15, not 7: Aria's HUD draws the HP digits (OAM 0-2) with OBJ row 7, so loading her beam palette there made
  * the HP number unreadable (verifier, 2026-11-11: row 7 read 0000 7FFF 1FFF 02FD 253F 0... with Samus in 03-23,
@@ -906,12 +934,20 @@ static void float_after(void)
  * are saved first, the loaded tiles and palette copied to PROJ_TILE and PROJ_PALBUF, and Aria's restored. */
 static void load_proj_gfx(void)
 {
+    u32 k;
     dma32(0x06010000u + 0x80 * 32, PROJ_SAVE, 0x800);
     dma32(0x05000200u + 2 * 32, PROJ_SAVE + 0x800, 32);
     sw_beam_row_base();                                /* m4: Fusion's own colours 5-15 of the beam row */
     sm_ProjectileLoadBeamGraphics();
     sm_ProjectileLoadMissileGraphics();
+#if PROJ_STRIPS
+    for (k = 0; k < 64u; k += 16u)                     /* sixteen tiles at a time: each of Fusion's four halves
+                                                        * of a row maps to one strip, in order */
+        dma32(0x06010000u + (0x80 + k) * 32, 0x06010000u + PROJ_MAP(k) * 32, 0x200);
+#else
+    (void)k;
     dma32(0x06010000u + 0x80 * 32, 0x06010000u + PROJ_TILE * 32, 0x800);
+#endif
     dma32(0x05000200u + 2 * 32, PROJ_PALBUF, 32);
     dma32(PROJ_SAVE, 0x06010000u + 0x80 * 32, 0x800);
     dma32(PROJ_SAVE + 0x800, 0x05000200u + 2 * 32, 32);
@@ -1920,10 +1956,12 @@ static void obj_slots(void)
      *   - the lead's "graphics overwritten while speedboosting" turned out to be the block at every room change
      *     (section 12.4), which happens to Aria's own hero too, so it is not evidence for this claim.
      * SM_MUT_CLAIM_SLOT brings it back, and samus-bosses-mars-demo uses that as its breakage. */
+    /* m5 25: PROJ_SLOT is claimed as well, and her projectile window lives in it. Claiming one slot of 4 to 14
+     * (15 is Aria's own, for Soma's frame) still leaves a boss its run of eight: 5-12, 6-13 and 7-14 remain. */
 #ifdef SM_MUT_CLAIM_SLOT
-    static const u8 hers[1] = {11};
+    static const u8 hers[2] = {11, (u8)PROJ_SLOT};
 #else
-    static const u8 hers[1] = {16};                    /* 16 is Aria's spare: claiming it takes nothing away */
+    static const u8 hers[2] = {16, (u8)PROJ_SLOT};     /* 16 is Aria's spare: claiming it takes nothing away */
 #endif
     u32 i, s;
 
@@ -1942,6 +1980,8 @@ static void obj_slots(void)
             *(volatile u8 *)(OBJ_TAB + s * 8 + 1) = 1;
             *(volatile u8 *)(OBJ_TAB + s * 8 + 2) = 1;
             CTL[0x4D] |= (u8)(1u << i);
+            if (s == PROJ_SLOT)
+                CTL[0x40] |= 2;                        /* m5 25: her tiles put back into the slot just taken */
         }
     }
 }

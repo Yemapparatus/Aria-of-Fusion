@@ -104,14 +104,25 @@ typedef int s32;
                                          * check's slow-fire mutation) */
 
 #define DRAW_TILE      0x380u
+/* m5 section 25, as samus.c: an Aria OBJ slot is sixteen tiles wide and four rows tall, so her window is four
+ * strips of sixteen inside one whole slot the unit claims, not sixty-four tiles in a row across half of one of
+ * Aria's. */
 #ifdef SM_MUT_PROJ_TILES_IN_POOL
-#define PROJ_TILE      0x340u           /* the breakage: back inside Aria's slot 10, where a boss takes them */
+#define PROJ_TILE      0x0C0u           /* the breakage: sixty-four in a row again, half of it Aria's slot 5 */
+#define PROJ_STRIPS    0
 #else
-#define PROJ_TILE      0x0C0u           /* m5 section 22: inside Soma's own OBJ slot 1 (tiles 0x080-0x0FF).
-                                         * Aria holds Soma's slots 0-3 for as long as she plays and draws
-                                         * nothing from them, so no room and no boss is ever handed those
-                                         * tiles. 0x000-0x0BF is left clear of her window: the simple OAM path
-                                         * wraps Fusion's highest tiles round 0x3FF into it. */
+#define PROJ_TILE      0x310u           /* slot 14, which samus.c claims (strips 0x310, 0x330, 0x350, 0x370) */
+#define PROJ_STRIPS    1
+#endif
+#if PROJ_STRIPS
+/* Fusion's projectile tiles 0x80-0xBF are two rows of thirty-two in Fusion's own OBJ grid; the slot is four
+ * strips of sixteen. A tile's neighbour to the right must stay +1 and its neighbour below must stay +32, so
+ * each Fusion row's left half goes to strips 0 and 1 and its right half to strips 2 and 3: strip
+ * 2 * (column >> 4) + row. Packing it the other way round (strip = 2 * row + half) kept every sprite one tile
+ * tall right and tore every taller one, which samus-weapons caught. */
+#define PROJ_MAP(n)    (PROJ_TILE + ((((((n) >> 4) & 1u) * 2u + ((n) >> 5)) << 5) + ((n) & 15u)))
+#else
+#define PROJ_MAP(n)    ((PROJ_TILE + (n)) & 0x3FFu)
 #endif
 #define CELL_TILE(c)   (0x3D0u + ((c) & 15u) + (((c) >> 4) << 5))
 #define CELLS          32u
@@ -265,8 +276,10 @@ void sw_projectile_update(void)
         for (k = 0; k < 0x40 && v[k] == s[k]; k++)
             ;
         if (k < 0x40) {
-            dma32(0x06010000u + 0x94 * 32, 0x06010000u + (PROJ_TILE + 0x14) * 32, 0x100);
-            dma32(0x06010000u + 0xB4 * 32, 0x06010000u + (PROJ_TILE + 0x34) * 32, 0x100);
+            /* eight tiles each, Fusion 0x94-0x9B and 0xB4-0xBB: both runs sit inside one strip of sixteen
+             * (columns 4 to 11 of strips 1 and 3), so each is still one copy (m5 25). */
+            dma32(0x06010000u + 0x94 * 32, 0x06010000u + PROJ_MAP(0x14) * 32, 0x100);
+            dma32(0x06010000u + 0xB4 * 32, 0x06010000u + PROJ_MAP(0x34) * 32, 0x100);
             dma32(FLARE_SAVE, 0x06010000u + 0x94 * 32, 0x100);
             dma32(FLARE_SAVE + 0x100, 0x06010000u + 0xB4 * 32, 0x100);
             W32(0x28)++;
@@ -657,9 +670,15 @@ IW_BODY u32 oam_body(volatile u16 *src, u32 n, u16 *out)
                 drop++;
                 continue;
             }
-            if (t < 0x200)                             /* Fusion's tiles and rows to Aria's */
-                a2 = (t < 0x80 ? t + DRAW_TILE : (t - 0x80 + PROJ_TILE) & 0x3FF) | (a2 & 0x0C00) |
+            if (t < 0x200) {                           /* Fusion's tiles and rows to Aria's */
+                /* m5 25: her projectile window is four strips of sixteen, so a sprite whose run of tiles
+                 * crossed a strip's right edge would be torn. None of her weapons does (measured, and the
+                 * count below is judged to stay 0); it is counted rather than assumed. */
+                if (t >= 0x80 && ((t - 0x80) & 15u) + wh[a0 >> 14][a1 >> 14][0] > 16u)
+                    W32(0x80)++;
+                a2 = (t < 0x80 ? t + DRAW_TILE : PROJ_MAP(t - 0x80)) | (a2 & 0x0C00) |
                      ((u32)pal_tab[a2 >> 12] << 12);
+            }
             out[m * 3] = (u16)a0;
             out[m * 3 + 1] = (u16)a1;
             out[m * 3 + 2] = (u16)a2;

@@ -1372,3 +1372,103 @@ minute, in 06-14 next to the Clock Tower's lower save:
 
 Breakage `SAMUS_FLOOR_MUTATE=nostanding` (`SM_MUT_NO_STANDING`): the unit names nothing, as before, and the floor
 never leaves state 0. **Measured**: the three S judgments fail and the N ones pass.
+
+## 25. An Aria OBJ slot is four strips of sixteen, and her window straddled one of Aria's (2026-11-14)
+
+The lead, on the build of section 24: *"The beam does persist throughout the clock tower and after Death. But
+there are broken graphics all over now. The boss doors, many parts of enemy sprites, canisters, breakable
+objects."* Section 22 moved her projectile window out of Aria's pool and into "Soma's own OBJ slot 1". It is not
+in one slot at all, and that is the fault.
+
+### 25.1 The slot geometry, read from the ROM rather than inferred
+
+**VERIFIED** (2026-11-14, `tools/spikes/samus-life/dis.sh aria`): `GetVRAMOffset` (vanilla `0x0803D8B4`) takes a
+slot index and reads the flags halfword at `0x02012FEC`. With bit 0 clear it returns `(flags & 4 ? 0x200 : 0) +
+(flags & 2 ? 0x80 : 0x40) * slot`; with bit 0 **set** -- which is what the castle runs (`0x0001`, measured in six
+rooms with both heroes) -- it returns that offset plus the **u16 at `0x080E2B04 + 2 * slot`**:
+
+| slot | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | 0x000 | 0x080 | 0x100 | 0x180 | 0x010 | 0x090 | 0x110 | 0x190 | 0x200 | 0x280 | 0x300 | 0x380 | 0x210 | 0x290 | 0x310 | 0x390 |
+
+Sixteen slots over 1024 tiles is 64 tiles each, and those bases interleave by 0x10, so **a slot is sixteen tiles
+wide and four rows tall in the 32-tile-wide OBJ grid**: four strips of sixteen at base, base+32, base+64,
+base+96. Section 22.1 had the table right and drew the wrong conclusion from it.
+
+So a window of hers that is **sixty-four tiles in a row** is two whole rows of the grid, which is half of one
+slot and half of another:
+
+- `0x0C0-0x0FF` (section 22's): `0x0C0-0x0CF` and `0x0E0-0x0EF` are slot 1's, but `0x0D0-0x0DF` and
+  `0x0F0-0x0FF` are **slot 5's**, which is Aria's to hand out;
+- `0x340-0x37F` (before that): slots 10 and 14, both Aria's.
+
+### 25.2 Measured, and photographed
+
+**VERIFIED** (2026-11-14, `tools/spikes/samus-castle/slot5.py` and `objtiles.py`):
+
+- Aria holds slot 5 in all three castle rooms measured, and **draws from the half of it her window covered**:
+  OAM entries at tiles `0x0D1`-`0x0D4` in 06-10 and 06-14.
+- Reading the whole of OBJ VRAM in six rooms with Aria's own hero, the strips `0x0D0-0x0DF` and `0x0F0-0x0FF`
+  **differ from room to room** -- Aria streams something new into them at every room load -- while
+  `0x0C0-0x0CF` and `0x0E0-0x0EF` do not.
+- The damage, in a picture: in 06-14 the only pixels that differ between the two builds are the 16x16 of a
+  **wall torch** at the top right, whose flame is drawn as a beige blob with her window at `0x0C0` and as a
+  flame without it (`build/samus-castle/objtiles/slot-collision.png`). That is the lead's "canisters, breakable
+  objects" exactly.
+
+### 25.3 Soma's four slots are not free either
+
+The lead's rule (2026-11-14): *"There should be plenty of Soma-specific graphics you can use for Samus. You
+should be swapping out Soma specific graphics only, since he's the only thing guaranteed not to appear while
+Samus is in use."* That is the right rule, and slots 0-3 are not that.
+
+The window was put in **slot 2** (`0x100`, `0x120`, `0x140`, `0x160`) first, one of the player's four, whose
+contents are the same in all six rooms measured. It still broke something: **VERIFIED** (2026-11-14) Aria draws a
+wall candle in 00-05 out of tile `0x109` -- inside slot 2 -- with both heroes, and her window mangled it
+(`build/samus-castle/slot5/slot2-sprite.png`: the candle's stand drawn as brown and grey blobs). Under Soma, OAM
+also draws from `0x100-0x10F` in room 157 and from `0x140-0x14F` in room 5. The player's slots hold the player's
+sheet, and Aria draws other things out of it.
+
+What *is* Soma-specific is **slot 15** (`0x390` and up), where his own animation frame is uploaded for drawing
+(the unit's own `SOMA_W` test is "tile >= 0x380 with bit 4 set", which is exactly that slot). Her body window
+`0x380-0x3FF` already covers it -- and slot 11 with it, which is the half of her body window that is Aria's, and
+is still open (25.5).
+
+### 25.4 What the unit does now
+
+Her projectile window is **one whole slot that the unit claims**, laid out the way Aria lays a slot out:
+
+- `PROJ_TILE` is `0x310` (slot 14) and `PROJ_MAP(n) = PROJ_TILE + (n & 15) + ((n >> 4) << 5)`, so Fusion's
+  projectile tiles `0x80-0xBF` land in the four strips `0x310`, `0x330`, `0x350`, `0x370`;
+- `load_proj_gfx` copies them a strip of sixteen at a time, and the flare's two eight-tile runs (Fusion
+  `0x94-0x9B` and `0xB4-0xBB`) each sit inside one strip, so each is still one copy;
+- `obj_slots` claims slot 14 alongside Aria's spare 16, and puts her tiles back into it the frame it takes it.
+  Claiming one slot of 4 to 14 (15 is Aria's own) still leaves a boss its run of eight: 5-12, 6-13 and 7-14.
+
+**The packing has to keep both neighbours.** A tile's neighbour to the right is +1 and its neighbour below is
++32, in Fusion's grid and in Aria's alike, so Fusion's two rows of thirty-two have to go into the slot's four
+strips as **strip = 2 * (column >> 4) + row**: each Fusion row's left half to strips 0 and 1, its right half to
+strips 2 and 3. The first version packed them the other way round (strip = 2 * row + half), which keeps every
+sprite one tile tall right and **tears every taller one** -- `samus-weapons` caught it at once, on the charged
+shot, reporting Fusion tiles no station sprite ever drew.
+
+What the packing cannot keep is a sprite whose run of tiles crosses **column 15**, which is a seam in the slot
+and not in Fusion's grid. None of hers does: the unit counts them (weapons block `+0x80`) and the count is **0**
+over every weapon fired in the probe and in both of the check's rooms, and the widest case measured sits exactly
+at the seam (Fusion tile `0x0AE`, two tiles wide, column 14). It is counted rather than assumed, and
+`samus-slots-mars-demo` judges it stays 0.
+
+**Measured after**: Aria's table marks slot 14 in use in all three rooms and the unit's claim bit is set; no OAM
+entry but hers draws from its strips; the wall candle in 00-05 is pixel for pixel what Aria's own hero sees; and
+in both of `samus-slots-mars-demo`'s rooms **every one of the 1024 OBJ tiles outside her own two windows is
+byte-identical to what it holds for Aria's own hero** -- she writes none of Aria's. With the old window
+(`SM_MUT_PROJ_TILES_IN_POOL`) 64 of them differ, from `0x0C0` up.
+
+### 25.5 Still open: her body window
+
+Her body window `0x380-0x3FF` is slots **11 and 15**. Slot 15 is Soma's own frame slot and safe; slot 11 is
+Aria's, and every run of eight a boss can take in 4-14 passes through it, so a boss shares sixteen tiles with
+her body -- which is copied into the window every frame, so the boss loses. That is the lead's *"Death isn't
+quite right either, some of his graphics are broken"*. Section 11.2 rejected claiming slot 11 because it leaves
+no run of eight at all; the answer is to move her body into slots the unit claims, which is 128 tiles and two
+slots, and claiming two of 4 to 14 leaves a run of eight only if they are 4 and 5. Not attempted here.
