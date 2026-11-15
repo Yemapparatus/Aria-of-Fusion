@@ -360,7 +360,14 @@ unsigned sm_life_dying(u8 *e)
  * Aria's are kept aside before, and after, what Fusion wrote is moved to her window and Aria's given back. */
 #define HAIR_A         0x06010900u
 #define HAIR_B         0x06010D00u
-#define HER_TILE       0x380u            /* samus.c DRAW_TILE */
+/* m5 28: her body window is two claimed slots of sixteen columns each (samus.c DRAW_TILE/DRAW_MAP). The two
+ * pieces Fusion's dying pose writes are Fusion tiles 0x48 (1.5 tiles) and 0x68 (1 tile), both in columns 8-9 of
+ * the left half, so each is still one copy. */
+#ifdef SM_MUT_BODY_IN_POOL
+#define HER_MAP(n)     (0x380u + (n))
+#else
+#define HER_MAP(n)     ((((n) & 16u) ? 0x290u : 0x210u) + (((((n) >> 5) & 3u) << 5) + ((n) & 15u)))
+#endif
 void sm_life_gfx_before(void)
 {
     dma32(HAIR_A, LIFE + L_HAIR, 0x30);
@@ -375,8 +382,8 @@ void sm_life_gfx_after(void)
     for (i = 0; i < 0x20 && !ch; i += 4)
         ch = *(volatile u32 *)(HAIR_B + i) != LIFE32(L_HAIR + 0x30 + i);
     if (ch) {
-        dma32(HAIR_A, HAIR_A + HER_TILE * 32, 0x30);
-        dma32(HAIR_B, HAIR_B + HER_TILE * 32, 0x20);
+        dma32(HAIR_A, 0x06010000u + HER_MAP(0x48) * 32, 0x30);
+        dma32(HAIR_B, 0x06010000u + HER_MAP(0x68) * 32, 0x20);
         dma32(LIFE + L_HAIR, HAIR_A, 0x30);
         dma32(LIFE + L_HAIR + 0x30, HAIR_B, 0x20);
     }

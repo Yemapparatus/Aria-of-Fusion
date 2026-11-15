@@ -103,7 +103,16 @@ typedef int s32;
                                          * scanned again for every projectile, as m4 was built (the samus-events
                                          * check's slow-fire mutation) */
 
-#define DRAW_TILE      0x380u
+/* m5 28, as samus.c: her body window is two claimed slots, each sixteen tiles wide, so Fusion's four rows of
+ * thirty-two go in as left half and right half. */
+#ifdef SM_MUT_BODY_IN_POOL
+#define DRAW_TILE      0x380u           /* the breakage: back across Aria's slot 11 */
+#define DRAW_MAP(n)    (DRAW_TILE + (n))
+#else
+#define DRAW_TILE      0x210u
+#define DRAW_TILE_R    0x290u
+#define DRAW_MAP(n)    ((((n) & 16u) ? DRAW_TILE_R : DRAW_TILE) + (((((n) >> 5) & 3u) << 5) + ((n) & 15u)))
+#endif
 /* m5 section 25, as samus.c: an Aria OBJ slot is sixteen tiles wide and four rows tall, so her window is four
  * strips of sixteen inside one whole slot the unit claims, not sixty-four tiles in a row across half of one of
  * Aria's. */
@@ -674,9 +683,9 @@ IW_BODY u32 oam_body(volatile u16 *src, u32 n, u16 *out)
                 /* m5 25: her projectile window is four strips of sixteen, so a sprite whose run of tiles
                  * crossed a strip's right edge would be torn. None of her weapons does (measured, and the
                  * count below is judged to stay 0); it is counted rather than assumed. */
-                if (t >= 0x80 && ((t - 0x80) & 15u) + wh[a0 >> 14][a1 >> 14][0] > 16u)
-                    W32(0x80)++;
-                a2 = (t < 0x80 ? t + DRAW_TILE : PROJ_MAP(t - 0x80)) | (a2 & 0x0C00) |
+                if ((t & 15u) + wh[a0 >> 14][a1 >> 14][0] > 16u)
+                    W32(0x80)++;                       /* body sprites as well as projectiles (m5 28) */
+                a2 = (t < 0x80 ? DRAW_MAP(t) : PROJ_MAP(t - 0x80)) | (a2 & 0x0C00) |
                      ((u32)pal_tab[a2 >> 12] << 12);
             }
             out[m * 3] = (u16)a0;

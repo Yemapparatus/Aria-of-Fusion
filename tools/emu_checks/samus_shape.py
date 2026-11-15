@@ -17,10 +17,9 @@ Judged:
   - a shape is registered in the room, and its radius is the great gear's (else the room proves nothing);
   - N: Aria's own hero comes to rest above the gear's centre;
   - S: at every one of the seven x she is held **above the gear's centre** -- she does not fall past it;
-  - S: at four or more of the seven her feet come to rest **on the circle**, within SLACK px of what
-    cy - sqrt(r * r - dx * dx) says, and at none of them more than 20 px off it. Four and not seven because of
-    the open fault in 26.4: at the top of the arc she lands on the gear for one frame and then slips to the
-    room's own floor 16 px below, because Fusion probes her **foot edges** and there both are below her feet;
+  - S: at five or more of the seven she settles standing where she was put -- 06-10 holds more than the gear,
+    and at a couple of the seven something else of its own takes her -- and at **every** one of those her feet
+    come to rest on the circle, within SLACK px of what cy - sqrt(r * r - dx * dx) says;
   - S: and the surface **falls away towards the edge**: her feet at |dx| = 48 are at least 10 px below her feet
     at |dx| = 32, where the circle drops 13 and a flat line drops none. That pair is the lead's "doesn't match
     the curve of their visual geometry";
@@ -32,6 +31,10 @@ Mutations:
                                                     away from the middle land far off it.
   SAMUS_SHAPE_MUTATE=solid   (SM_MUT_SHAPE_SOLID)   the band is solid from every side, as before: she is held
                                                     inside it instead of passing through.
+  SAMUS_SHAPE_MUTATE=nograce (SM_MUT_NO_EDGE_GRACE) clip_at loses the pixel of grace of m5 27: at the top of
+                                                    the arc she lands for one frame and slips to the room's
+                                                    own floor 16 px below, so two of the seven are off the
+                                                    circle instead of one.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -180,7 +183,8 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
     defines = {"noshape": {"SM_MUT_NO_SHAPE": 1}, "flat": {"SM_MUT_SHAPE_FLAT": 1},
-               "solid": {"SM_MUT_SHAPE_SOLID": 1}}.get(mut)
+               "solid": {"SM_MUT_SHAPE_SOLID": 1},
+               "nograce": {"SM_MUT_NO_EDGE_GRACE": 1}}.get(mut)
     if defines:
         opts["defines"] = defines
     img, _ = C.build_variant("shape-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
@@ -208,14 +212,14 @@ def samus_shape(check="samus-shape-mars-demo", base="mars-demo"):
                        "she falls past it: %r", len(past), len(s["drops"]),
              [{"dx": r["dx"], "feet": r["feet"]} for r in past])
         judged = [r for r in s["drops"] if r["settled where she was put"] and not r["a box is under her"]]
-        on = [r for r in judged if abs(r["off by"]) <= SLACK]
-        want(len(on) >= 4, "S: at only %d of the %d places across the gear do her feet come to rest on its "
-                           "circle (within %d px); %r", len(on), len(s["drops"]), SLACK,
-             [{"dx": r["dx"], "feet": r["feet"], "the circle says": r["the circle says"]} for r in judged])
-        bad = [r for r in judged if abs(r["off by"]) > 20]
-        want(not bad, "S: at %d of the %d places her feet end more than 20 px off the gear's circle, which is "
-                      "further than the room's own floor under it: %r", len(bad), len(s["drops"]),
-             [{"dx": r["dx"], "feet": r["feet"], "off by": r["off by"]} for r in bad])
+        want(len(judged) >= 5, "S: only %d of the %d places across the gear left her standing where she was put "
+                               "(06-10 holds more than the gear), so its curve is barely judged: %r",
+             len(judged), len(s["drops"]), [r["dx"] for r in judged])
+        off = [{"dx": r["dx"], "feet": r["feet"], "the circle says": r["the circle says"], "off by": r["off by"]}
+               for r in judged if abs(r["off by"]) > SLACK]
+        want(not off, "S: at %d of the %d places that left her standing where she was put her feet do not come "
+                      "to rest on the gear's circle (more than %d px off): %r",
+             len(off), len(judged), SLACK, off)
         near = [r for r in judged if abs(r["dx"]) == 32]
         far = [r for r in judged if abs(r["dx"]) == 48]
         want(near and far and min(f["feet"] for f in far) - max(n["feet"] for n in near) >= 10,

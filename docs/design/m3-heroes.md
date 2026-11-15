@@ -570,7 +570,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
-| 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells at +0x40, her OAM list at +0x100 after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4; +0x80 sprites of hers whose tiles crossed a strip of her projectile slot, 2026-11-14, m5 25) | `weapons.c` |
+| 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells at +0x40, her OAM list at +0x100 after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4; +0x80 sprites of hers whose tiles crossed a sixteen-column seam of her windows, body or projectile, 2026-11-14, m5 25 and 28) | `weapons.c` |
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |

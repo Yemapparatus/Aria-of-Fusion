@@ -44,9 +44,10 @@ OBJ_TAB = 0x02012FF0               # cvaos: 17 slot entries of 8 bytes, bit 0 of
 CTL = 0x0203B000
 WPN = 0x0203DD00
 PROJ_SLOT = 14                     # samus.c PROJ_SLOT
+BODY_SLOTS = (12, 13)              # samus.c BODY_SLOT_L / BODY_SLOT_R
 BASES = [0x000, 0x080, 0x100, 0x180, 0x010, 0x090, 0x110, 0x190,
          0x200, 0x280, 0x300, 0x380, 0x210, 0x290, 0x310, 0x390]
-HERS = [(0x310, 0x37F), (0x380, 0x3FF)]     # her projectile slot and her body window (the weapon cells inside it)
+# her own windows: the projectile slot, her body's two slots, and the weapon cells at 0x3D0/0x3F0
 ROOMS = [((6, 14), (160, 380)), ((0, 5), (215, 300))]
 SETTLE = 60
 
@@ -57,7 +58,10 @@ def strips(slot):
 
 
 def hers(tile):
-    return any(a <= tile <= b for a, b in HERS)
+    for sl in (PROJ_SLOT,) + BODY_SLOTS:
+        if any(a <= tile <= b for a, b in strips(sl)):
+            return True
+    return 0x3D0 <= tile <= 0x3DF or 0x3F0 <= tile <= 0x3FF
 
 
 def oam_tiles(t):

@@ -9,7 +9,8 @@ samus-events             through its door into 00-05.
      (0x181 measured) and does not call slot 0's update (measured 188 frames; the check wants at least 60, so that it
      knows it met the hold). The vanilla game draws its hero standing at the door through the hold. So on every lit
      frame from the crossing to the end of the hold the hardware OAM must hold no entry of Soma's own (an entry on
-     his body's tiles, 0x380-0x3FF with bit 4, in OBJ palette row 0: Aria's sprite pass goes on emitting them for
+     his body's tiles, 0x380-0x3FF with bit 4, in OBJ palette row 0 (hers are in her own body row, wherever her
+     window is): Aria's sprite pass goes on emitting them for
      slot 0, and before the repair they were drawn from HER tiles: a garbled figure at the door for three seconds),
      and on every frame of the hold it must hold entries of hers (her tiles in her body row, 1 since m5-samus-castle.md, 6 before).
   B  The cost of her fire. In 00-05, after the hold, standing by the door: the beam fired every 8 frames for 240
@@ -73,15 +74,17 @@ def image(base):
 
 
 def oam_kinds(t):
-    """(entries of Soma's own, entries of hers) the hardware shows: on tiles 0x380-0x3FF, not disabled; his are on
-    his body's tiles (bit 4) in OBJ palette row 0, hers in her body row (BODY_ROW)."""
+    """(entries of Soma's own, entries of hers) the hardware shows, not disabled: his are on his own body's
+    tiles, 0x380-0x3FF with bit 4, in OBJ palette row 0; hers are in her body row (BODY_ROW), wherever her body
+    window is (m5 28 moved it off 0x380 into the two slots the unit claims)."""
     d = t.mem(0x07000000, 0x400)
     his = hers = 0
     for i in range(128):
         a0, a2 = d[i * 8] | d[i * 8 + 1] << 8, d[i * 8 + 4] | d[i * 8 + 5] << 8
-        if (a0 & 0x300) == 0x200 or (a2 & 0x3FF) < 0x380:
+        if (a0 & 0x300) == 0x200:
             continue
-        if (a2 >> 12) == 0 and (a2 & 0x10):
+        t = a2 & 0x3FF
+        if (a2 >> 12) == 0 and t >= 0x380 and (t & 0x10):
             his += 1
         elif (a2 >> 12) == BODY_ROW:
             hers += 1

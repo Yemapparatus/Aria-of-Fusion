@@ -262,9 +262,16 @@ def dying_rows(t, base, maxf=420):
     return out
 
 
+def body_map(n):
+    """src/samus/samus.c DRAW_MAP (m5 28): her body window is two claimed slots of sixteen columns, so Fusion's
+    four rows of thirty-two go in as a left half and a right half."""
+    return (0x290 if (n & 16) else 0x210) + ((((n >> 5) & 3) << 5) + (n & 15))
+
+
 def screen_is_hers(t):
     """While she dies in the castle: every sprite entry the hardware shows is one of hers (tile = her buffer's entry
-    + 0x380, in order, drawn with the Aria palette row that stands for its Fusion row), the tiles of her window are
+    mapped into her body window
+    (m5 28), in order, drawn with the Aria palette row that stands for its Fusion row), the tiles of her window are
     the graphics her pointers named a frame ago, and OBJ palette rows BODY_ROW (1; 6 before m5) and 5 are her two rows. Returns a list of what
     is wrong (empty = right).
     Integration (samus-weapons merged with samus-life): Fusion's OBJ row 1 is Aria's row 5 since stage 4's weapons
@@ -282,7 +289,7 @@ def screen_is_hers(t):
     want = []
     for i in range(n):
         a0, a1, a2 = struct.unpack_from("<HHH", hers, i * 8)
-        want.append((a0 & 0xFF00, a1 & 0xFE00, (a2 & 0x3FF) + 0x380, 0, {0: BODY_ROW, 1: 5}.get(a2 >> 12, 15)))
+        want.append((a0 & 0xFF00, a1 & 0xFE00, body_map(a2 & 0x3FF), 0, {0: BODY_ROW, 1: 5}.get(a2 >> 12, 15)))
     if shown != want:
         bad.append("sprite entries shown %r, hers %r" % (shown[:6], want[:6]))
     if t.mem(0x05000200 + BODY_ROW * 32, 32) != t.mem(SB + 0x4D28, 32) or t.mem(0x05000200 + 5 * 32, 32) != t.mem(
@@ -296,7 +303,14 @@ def tiles_are(t, gfx_prev):
     bad = 0
     for ptr, ln, tile in ((gfx_prev[1], gfx_prev[2], 0), (gfx_prev[3], gfx_prev[4], 32)):
         if ptr and 0 < ln <= 0x400:
-            bad += t.mem(ptr, ln) != t.mem(0x06010000 + (0x380 + tile) * 32, ln)
+            got, n, ft = b"", ln, tile          # the window is runs of sixteen tiles (m5 28)
+            while n:
+                room = (16 - (ft & 15)) * 32
+                m = min(n, room)
+                got += t.mem(0x06010000 + body_map(ft) * 32, m)
+                n -= m
+                ft += m >> 5
+            bad += t.mem(ptr, ln) != got
     return bad
 
 

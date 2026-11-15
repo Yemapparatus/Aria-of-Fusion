@@ -1535,3 +1535,75 @@ Tried and rejected, measured: making the row above the surface floor as well (`y
 moves the same failure out to `|dx| = 32`, because her feet then rest a row higher again. The treadmill is the
 quarter pixel; the fix has to come from the landing, not the floor test. The check judges four of seven on the
 circle and none more than 20 px off, and says so.
+
+## 27. One pixel of grace at her foot edges (2026-11-14)
+
+Section 26.3's open fault, repaired, and it is the same mechanism the lead met on the Garden platforms.
+
+**VERIFIED** (2026-11-14): Fusion asks whether she is still on the ground at her **foot edges**, not under her
+centre, and her feet come to rest a quarter of a pixel **above** the floor row that caught her -- so the whole
+row her feet are on is the row above the floor. On Aria's own terrain that costs nothing: terrain is 16 px
+blocks, and the row above a block's top is inside the block above it. On a standable box or the gear's arc
+there is nothing above, so both edge probes read air and Fusion drops her.
+
+Away from the top of the arc the gear rises on one side of her, that edge's probe is below the surface and
+answers floor, and she stays. At the top the surface falls away on **both** sides, so both edges are above it.
+
+The repair is one pixel of grace **in `clip_at` only**: a point one pixel above a standable box or the shape's
+surface answers as that one-way platform too. `floor_solid_px` is untouched, so the landing itself is not moved
+-- which is what made section 26.3's `y >= top - 1` attempt a treadmill, since that moved her feet up a row as
+well and the same failure reappeared at `|dx| = 32`.
+
+**Measured** (`samus-shape-mars-demo`): at the top of the arc her feet now come to rest at 223.75 against the
+circle's 224, where before she slipped to the room's own floor at 239.75. Five of the seven places across the
+gear leave her standing where she was put, and at **every** one of those she is on the circle within a quarter
+of a pixel. `SAMUS_SHAPE_MUTATE=nograce` takes the pixel away and two of them land 16 px low again.
+
+**Not reproduced**: the lead's *"The Garden platforms seem better but I still fell through a little bit."*
+`samus-plats-mars-demo`'s session D sets her down over one of 05-01's platforms from four heights and then rides
+one for 240 frames -- a whole up and down -- counting the frames she was off the ground with its box still under
+her. It is **0 with the grace and 0 without it**, so that session does not reproduce the report and is cover
+rather than evidence. The grace may well have repaired it, since the mechanism is the same; only the lead's next
+play can say.
+
+## 28. Her body window leaves Aria's slot 11 (2026-11-14)
+
+The lead: *"Death isn't quite right either, some of his graphics are broken."* Section 25.5 named the cause: her
+body window was `0x380-0x3FF`, which is slots **11 and 15**. Slot 15 is Soma's own frame slot and safe; slot 11
+is Aria's, and **every run of eight a boss can take passes through it**, so a boss shared sixteen tiles with a
+body that is copied into its window every frame. The boss lost.
+
+### 28.1 Where it went
+
+Into **two slots the unit claims**, laid out as section 25 lays the projectile window out: Fusion's four rows of
+thirty-two split down the middle, the left-hand sixteen columns of each row into one slot and the right-hand
+sixteen into the other, so a tile's neighbour to the right stays +1 and its neighbour below stays +32.
+
+Which two took measuring. Slots 4 and 5 were tried first and **cannot be claimed**: Aria already holds 0 to 5,
+and often 6 to 9, in every castle room measured, so the claim silently did nothing and her body wrote over
+Aria's tiles -- 248 of them in 06-14 (`samus-slots-mars-demo` caught it). The slots the unit can actually take
+are the high ones. It claims **12 and 13** for the body and **14** for the projectiles, leaving 4 to 11 free.
+
+**Measured**: Death is in the Clock Tower for her with 2444 HP, the same as for Aria's own hero, and the slot
+table shows her three claims held in both of the check's rooms. Her six body parts start at Fusion tiles 0, 32,
+20, 52, 64 and 96 -- two of them inside a run of sixteen -- so `gfx_part` copies each part in pieces that stop
+at the seam, and `life.c`'s two dying-pose pieces (Fusion tiles 0x48 and 0x68) are in columns 8 and 9 and so are
+still one copy each.
+
+### 28.2 The seam, counted
+
+A window of sixteen-column runs tears any sprite whose tiles cross a seam. The unit counts those (weapons block
+`+0x80`), now for body sprites as well as projectiles, and the count is **0** through every weapon, pose and
+Screw Attack frame `samus-weapons` drives, in both worlds, and in both of `samus-slots-mars-demo`'s rooms. Both
+checks judge that it stays 0.
+
+### 28.3 What this does not fix, and one thing to watch
+
+The lead's *"he doesn't seem to have his second phase. He just dies after his first scythe is broken"* is **not
+addressed**. It is not slot pressure: he reported it on a build where the unit claimed only Aria's spare 16, so
+there were slots to spare.
+
+**To watch**: during Death's fight Aria's own hero leaves slots 12, 13 and 14 free; with her three claims the
+table is full. Nothing measured needs them, and Death is created and keeps his HP, but a second phase that asks
+the allocator for more would have nothing to take. If the lead's next fight still ends at the first scythe, that
+is the first thing to measure.

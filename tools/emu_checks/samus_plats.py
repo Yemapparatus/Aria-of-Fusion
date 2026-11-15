@@ -18,6 +18,11 @@ Judged, against what Aria does for its own hero in the same image:
 A third session (B) judges what the bridge does with a box, on a second image whose snapshot leaves the list
 alone (SM_MUT_PLATS_FIXED): the check writes a box of its own into the list in 00-00 and drops her over it, and
 she must come to rest above the room's own floor (y 697.75) rather than through it.
+A fifth session (D) sets her down over one of 05-01's platforms from four heights, judges that she is still
+riding it 40 frames later, and then rides one for 240 frames -- a whole up and down -- counting the frames she
+was off the ground with its box still under her. That was written to reproduce the lead's "I still fell through
+a little bit" (2026-11-14) and **does not**: she is on it for all 240 frames with the edge grace of m5 27 and
+without it alike. It stands as cover, not as a reproduction of that report.
 A fourth session (P) stands her on one of 05-01's own moving platforms, in a room whose camera is **not** at the
 origin: her feet must stay within 2 px of the platform's live top, on the ground, for most of a minute's worth of
 frames. That is what the unit's camera-relative boxes could not do (m5 section 19): they were right only where
@@ -217,6 +222,72 @@ def held_by_a_real_platform(img, out, P):
     return res
 
 
+def dropped_onto_a_platform(img, out, P):
+    """The lead, 2026-11-14: "The Garden platforms seem better but I still fell through a little bit." She is
+    set down over one of 05-01's platforms from four heights and must still be riding it 40 frames later.
+    What this catches is m5 27: Fusion asks whether she is still on the ground at her **foot edges**, and her
+    feet come to rest a quarter of a pixel above the floor row that caught her, so the row her feet are on is
+    the row above the box -- air, unless clip_at gives it a pixel of grace."""
+    t = T.Tracer(img, os.path.join(out, "tmp-D"), timeout=60)
+    p = AP.Play(t, P)
+    res = {}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "D: New as SAMUS")
+        W.ride_in(p, P, "D: New")
+        W.step_off_and_board(p, 0, P, "D: board")
+        W.elevator_to_castle(p, P, "D: elevator -> 00-04")
+        from .crossing_progress import aria_room_request
+        aria_room_request(t, GARDEN[0], GARDEN[1], 120, 120)
+        p.run(30)
+        for _ in range(300):
+            p.run(2)
+            if t.read(C.A_MENU, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
+                break
+        t.run(40)
+        rows = []
+        for h in (2, 6, 12, 24):
+            n = t.read(PLATS_N, 8)
+            if not n:
+                break
+            left, top, right = (s16(t.read(PLATS + j * 2, 16)) for j in (0, 1, 2))
+            mid = (left + right) // 2
+            for _ in range(4):
+                t.write(SD + 0x16, 16, (mid + 64) * 4)
+                t.write(SD + 0x18, 16, (top - h) * 4)
+                t.write(SD + 0x1C, 16, 0)
+                t.run(1)
+            for _ in range(40):
+                t.run(1)
+            live = s16(t.read(PLATS + 2, 16)) if t.read(PLATS_N, 8) else None
+            y = t.read(SD + 0x18, 16) / 4.0
+            rows.append({"from": h, "box top then": top, "its live top": live, "her feet": y,
+                         "on the ground": t.read(SD + 0x20, 8) == 0,
+                         "still on it": live is not None and abs(y + 0.25 - live) <= 3
+                                        and t.read(SD + 0x20, 8) == 0})
+        # then ride one through a whole cycle: a platform that is coming down leaves her feet above its top,
+        # and that is the row the edge probes read (m5 27)
+        ride, air = [], 0
+        for _ in range(240):
+            t.run(1)
+            live = s16(t.read(PLATS + 2, 16)) if t.read(PLATS_N, 8) else None
+            y = t.read(SD + 0x18, 16) / 4.0
+            ground = t.read(SD + 0x20, 8) == 0
+            near = live is not None and abs(y + 0.25 - live) <= 4
+            if near and not ground:
+                air += 1
+            ride.append((round(y, 2), live, int(ground)))
+        res["ride"] = {"frames": len(ride), "airborne over a box": air,
+                       "every 20": ride[::20], "ended": ride[-1]}
+        res["drops"] = rows
+        t.shot(os.path.join(out, "D.png"))
+    finally:
+        t.close()
+    return res
+
+
 def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -259,6 +330,8 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
          "pixels a frame, so they are judged within 8)", box[:2], ent)
     pl = held_by_a_real_platform(img, out, P)
     res["P"] = pl
+    dr = dropped_onto_a_platform(img, out, P)
+    res["D"] = dr
     want((pl.get("registrations") or 0) >= 1 and pl.get("boxes"),
          "P: nothing registered as standable in %02d-%02d, so the room proves nothing: %r", GARDEN[0], GARDEN[1], pl)
     want((pl.get("camera") or (0, 0))[1] != 0,
@@ -268,6 +341,15 @@ def samus_plats(check="samus-plats-mars-demo", base="mars-demo"):
          "P: one of Aria's own standable objects held her on only %r of 60 frames (her feet within 2 px of its "
          "live top, on the ground); frames %r, she ended at y %r",
          pl.get("on_it"), pl.get("frames"), pl.get("fell_to"))
+    off = [r for r in (dr.get("drops") or []) if not r["still on it"]]
+    want(dr.get("drops") and not off,
+         "D: set down over a Garden platform from %r px she is not on it 40 frames later: %r",
+         [r["from"] for r in off], off)
+    ride = dr.get("ride") or {}
+    want(ride.get("frames") and (ride.get("airborne over a box") or 0) <= 4,
+         "D: riding a Garden platform for %r frames she was off the ground with its box still under her on %r "
+         "of them -- that is the lead's falling through it a little; %r",
+         ride.get("frames"), ride.get("airborne over a box"), ride.get("every 20"))
     want(b.get("settled at") is not None and b["settled at"] < 690,
          "B: a box of the check's own at %r did not hold her: she settled at y %r, and the room's floor there is "
          "697.75", B_BOX, b.get("settled at"))

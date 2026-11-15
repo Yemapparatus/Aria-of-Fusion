@@ -194,25 +194,47 @@ def types(rows):
     return sorted({p["type"] for r in rows for p in r["proj"]})
 
 
+def body_map(n):
+    """src/samus/samus.c DRAW_MAP: Fusion's four rows of thirty-two into two slots of sixteen columns (m5 28)."""
+    return (0x290 if (n & 16) else 0x210) + ((((n >> 5) & 3) << 5) + (n & 15))
+
+
+def body_read(w, fusion_tile, nbytes):
+    """Read `nbytes` of her body window from Fusion tile `fusion_tile`, following the window's own layout: in the
+    castle it is runs of sixteen tiles, so a strip of thirty-two is read in two pieces."""
+    t = w.t
+    if not w.castle:
+        return t.mem(0x06010000 + fusion_tile * 32, nbytes)
+    out, n, ft = b"", nbytes, fusion_tile
+    while n:
+        room = (16 - (ft & 15)) * 32
+        m = min(n, room)
+        out += t.mem(0x06010000 + body_map(ft) * 32, m)
+        n -= m
+        ft += m >> 5
+    return out
+
+
 def strips(w):
     """Her arm cannon strips as Fusion's graphics record names them (gSamusGraphicsInfo +0x2C..+0x38), and what VRAM
-    holds where they go (Fusion tiles 0x40 and 0x60; in the castle 0x3C0 and 0x3E0)."""
+    holds where they go (Fusion tiles 0x40 and 0x60, wherever her body window puts them)."""
     t = w.t
     g = t.mem(w.a(0x0300129C), 0x3C)
     top, tl = int.from_bytes(g[0x2C:0x30], "little"), int.from_bytes(g[0x30:0x32], "little")
     bot, bl = int.from_bytes(g[0x34:0x38], "little"), int.from_bytes(g[0x38:0x3A], "little")
-    base = 0x06010000 + (0x380 * 32 if w.castle else 0)
     return {"lens": (tl, bl),
             "want": (t.mem(top, tl) if 0 < tl <= 0x400 else b"") + (t.mem(bot, bl) if 0 < bl <= 0x400 else b""),
-            "vram": (t.mem(base + 0x40 * 32, tl) if 0 < tl <= 0x400 else b"") + (t.mem(base + 0x60 * 32, bl) if
-                                                                                0 < bl <= 0x400 else b"")}
+            "vram": (body_read(w, 0x40, tl) if 0 < tl <= 0x400 else b"")
+                    + (body_read(w, 0x60, bl) if 0 < bl <= 0x400 else b"")}
 
 
 def cost(t):
     """The unit's own counters: her update's cost in scanlines (last, largest), the draw hook's OAM placement
     (largest), her entries after the split and the most dropped for want of room."""
     return {"update_scanlines_max": t.read(CTL + 0x0A, 16), "placement_scanlines_max": t.read(CTL + 0xB9, 8),
-            "entries_now": t.read(WPN + 0x2D, 8), "dropped_now": t.read(WPN + 0x2E, 8)}
+            "entries_now": t.read(WPN + 0x2D, 8), "dropped_now": t.read(WPN + 0x2E, 8),
+            # m5 25 and 28: sprites of hers whose run of tiles crossed a sixteen-column seam of her windows
+            "seam_crossings": t.read(WPN + 0x80, 32)}
 
 
 def brightness(t):
@@ -638,6 +660,9 @@ def weapons(base=None):
         want(cp["brightness"][1] > cp["brightness"][0] + 20 and abs(cp["brightness"][2] - cp["brightness"][0]) <= 2,
              "power bomb: the blast does not brighten the picture and give it back: %r", cp["brightness"])
         ss, cs = st["screw"], ca["screw"]
+        want(ca["cost"].get("seam_crossings") == 0,
+             "a sprite of hers crossed a sixteen-column seam of her windows %r times, which tears it (m5 28); "
+             "every weapon and pose this check drives is counted", ca["cost"].get("seam_crossings"))
         want(30 in ss["poses"] and ss["strips_compared"] > 0 and ss["strips_equal"] == ss["strips_compared"],
              "station: the Screw Attack's strips are not the ones Fusion's record names (the method is wrong): %r", ss)
         want(30 in cs["poses"] and cs["strips_compared"] > 0 and cs["strips_equal"] == cs["strips_compared"]

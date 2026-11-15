@@ -657,10 +657,25 @@ static u32 fusion_slope_type(unsigned b)
     return upper ? FCLIP_LEFT_UPPER_SLIGHT : FCLIP_LEFT_LOWER_SLIGHT;
 }
 
+/* m5 27: Fusion asks whether she is still on the ground at her **foot edges**, and her feet come to rest a
+ * quarter of a pixel above the floor row that caught her -- so the whole row her feet are on is the row above
+ * the floor. On Aria's own terrain that costs nothing, because terrain is blocks and the row above a block's
+ * top is inside the block above it only when there is one. On a standable box or the gear's arc there is
+ * nothing above, so the edge probes read air and Fusion drops her: the lead's "I still fell through a little
+ * bit" on the Garden platforms, and her slipping off the top of the gear's arc (26.3). One pixel of grace, in
+ * `clip_at` only, answers that row. The landing itself is not moved by it: that comes from floor_solid_px,
+ * which is untouched. */
+#ifdef SM_MUT_NO_EDGE_GRACE
+#define PLAT_GRACE 0
+#else
+#define PLAT_GRACE 1
+#endif
+
 static u32 clip_at(int x, int y)
 {
     unsigned b = cell(x, y);
-    if (shape_surface(x - X_OFF, y) >= 0 && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
+    if ((shape_surface(x - X_OFF, y) >= 0 || (PLAT_GRACE && shape_surface(x - X_OFF, y + 1) >= 0))
+        && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
 #ifdef SM_MUT_SHAPE_SOLID
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;         /* the breakage: solid from every side, as section 23 */
 #else
@@ -669,7 +684,7 @@ static u32 clip_at(int x, int y)
                                                         * through it. Solid from every side is the lead's
                                                         * "I bump my head on the top from the bottom". */
 #endif
-    if (on_plat(x, y) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
+    if ((on_plat(x, y) || (PLAT_GRACE && on_plat(x, y + 1))) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
         return FCLIP_PASS_THROUGH_BOTTOM;              /* a standable object: Fusion's one-way platform */
     if (b == ARIA_FULL16)
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
@@ -1913,8 +1928,28 @@ void sm_update(u8 *e)
     CTL32(0x04)++;
 }
 
-/* As samus-proto draw_into_aria: her tiles to OBJ tile 0x380 + n, palette to OBJ row 6, OAM in the last entries. */
-#define DRAW_TILE      0x380u
+/* As samus-proto draw_into_aria: her tiles to her own window, palette to OBJ row 6, OAM in the last entries. */
+/* m5 28: her body window. Like the projectile window (m5 25) it is laid out the way Aria lays a slot out --
+ * Fusion's four rows of thirty-two go into two slots, the left half of each row into one and the right half
+ * into the other, so a tile's neighbour to the right stays +1 and its neighbour below stays +32. The two slots
+ * are **claimed** from Aria's allocator, so nothing of Aria's is ever handed them.
+ *
+ * It used to be 0x380-0x3FF, which is slots 11 and 15. Slot 15 is Soma's own frame slot and safe; slot 11 is
+ * Aria's, and every run of eight a boss can take passes through it, so a boss shared sixteen tiles with a body
+ * that is copied into its window every frame -- the boss lost. That is the lead's "Death isn't quite right
+ * either, some of his graphics are broken" (2026-11-14). */
+#ifdef SM_MUT_BODY_IN_POOL
+#define DRAW_TILE      0x380u           /* the breakage: back across Aria's slot 11, where a boss takes it */
+#define DRAW_MAP(n)    (DRAW_TILE + (n))
+#define BODY_SLOT_L    11u
+#define BODY_SLOT_R    15u
+#else
+#define DRAW_TILE      0x210u           /* slot 12 (0x210): Fusion's left-hand sixteen columns */
+#define DRAW_TILE_R    0x290u           /* slot 13 (0x290): its right-hand sixteen */
+#define DRAW_MAP(n)    ((((n) & 16u) ? DRAW_TILE_R : DRAW_TILE) + (((((n) >> 5) & 3u) << 5) + ((n) & 15u)))
+#define BODY_SLOT_L    12u
+#define BODY_SLOT_R    13u
+#endif
 /* m5 (docs/design/m5-samus-castle.md 1): her body's OBJ palette row. It was 6, which Aria draws its common effects
  * with (splashes, LEVEL UP, hit sparks): with her in play they took her suit's colours. Row 1 is Soma's weapon row,
  * which nothing of Aria's draws with while she plays (measured). Row 0 stays his (it marks his entries here and in
@@ -1944,10 +1979,23 @@ static void gfx_part(int k, u32 ptr_off, u32 len_off, u32 fusion_tile)
      * aligned (measured: body parts at 0x082B75B6 / 0x082B7636 standing), and a 32-bit DMA rounds the source down to
      * a word, which shifted her upper body by 2 bytes (garbled head and arm; verifier, 2026-11-11). CTL+0x41 bit2 is
      * taken; the old 32-bit copy comes back with CTL+0xBB bit0 (test). */
-    if (CTL[0xBB] & 1)
-        dma32(src, 0x06010000u + (DRAW_TILE + fusion_tile) * 32, len);
-    else
-        dma16(src, 0x06010000u + (DRAW_TILE + fusion_tile) * 32, len);
+    {
+        /* m5 28: the window is runs of sixteen tiles, so a part that crosses one is copied in pieces. Fusion's
+         * six parts start at tiles 0, 32, 20, 52, 64 and 96 -- two of them inside a run -- and none is longer
+         * than 0x400 bytes. */
+        u32 n = len, t = fusion_tile, off = 0;
+        while (n) {
+            u32 room = (16u - (t & 15u)) * 32u;
+            u32 m = n < room ? n : room;
+            if (CTL[0xBB] & 1)
+                dma32(src + off, 0x06010000u + DRAW_MAP(t) * 32, m);
+            else
+                dma16(src + off, 0x06010000u + DRAW_MAP(t) * 32, m);
+            off += m;
+            n -= m;
+            t += m >> 5;
+        }
+    }
 }
 
 /* Aria's OBJ VRAM allocator: a slot table of 17 entries of 8 bytes at 0x02012FF0, bit 0 of each entry's first byte
@@ -1995,12 +2043,15 @@ static void obj_slots(void)
      *   - the lead's "graphics overwritten while speedboosting" turned out to be the block at every room change
      *     (section 12.4), which happens to Aria's own hero too, so it is not evidence for this claim.
      * SM_MUT_CLAIM_SLOT brings it back, and samus-bosses-mars-demo uses that as its breakage. */
-    /* m5 25: PROJ_SLOT is claimed as well, and her projectile window lives in it. Claiming one slot of 4 to 14
-     * (15 is Aria's own, for Soma's frame) still leaves a boss its run of eight: 5-12, 6-13 and 7-14 remain. */
+    /* m5 25 and 28: her projectile slot and her body's two are claimed, and her windows live in them. Aria
+     * holds 0-3 for the player, 4 to 6 or so for the room and 15 for Soma's frame, so the slots the unit can
+     * actually take are the high ones: 12, 13 and 14, which leaves 6 to 11 free. Death takes six consecutive
+     * (measured: Aria's own hero's room 157 goes from slots 0-5 held to 0-11). */
 #ifdef SM_MUT_CLAIM_SLOT
-    static const u8 hers[2] = {11, (u8)PROJ_SLOT};
+    static const u8 hers[4] = {11, (u8)PROJ_SLOT, (u8)BODY_SLOT_L, (u8)BODY_SLOT_R};
 #else
-    static const u8 hers[2] = {16, (u8)PROJ_SLOT};     /* 16 is Aria's spare: claiming it takes nothing away */
+    static const u8 hers[4] = {16, (u8)PROJ_SLOT,    /* 16 is Aria's spare: claiming it takes nothing away */
+                               (u8)BODY_SLOT_L, (u8)BODY_SLOT_R};
 #endif
     u32 i, s;
 
