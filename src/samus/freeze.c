@@ -67,13 +67,13 @@ typedef int s32;
 #define FZ_BURSTS      FZ8(0x0E)
 #define FZ_SAVED       FZ8(0x0F)
 /* The lead's freezing notes (2026-11-16): a frozen enemy's parts went on (Triton's trident, a worm's segments), and a
- * whole enemy is frozen now, so the records moved to a larger block of the unit's own: EWRAM 0x0203D300-0x0203D38F,
+ * whole enemy is frozen now, so the records moved to a larger block of the unit's own: EWRAM 0x0203D300-0x0203D3EF, 40 records,
  * between its clipdata tables and its kept tiles, referenced by nothing else (ASSUMED free as the unit's other blocks
  * of 0x0203B000-0x0203DFFF are). The five of before at FZ+0x10 are unused. */
 #define FZ_REC(i)      (0x0203D300u + 6u * (i))
 #define FZ_FULL        FZ8(0x2E)
 #define FZ_AWAY        FZ8(0x2F)
-#define FZ_RECS        24u
+#define FZ_RECS        40u
 
 #define T_NO_FREEZE    1u
 
@@ -233,7 +233,7 @@ static u32 freeze_one(u32 ent);
  * any of the group as its parent, and the entities of its id within 24 px of one of the group, as far as that chain
  * goes. Each part's own update is held as the struck one's is, so nothing of the enemy moves or attacks; each keeps
  * its own timer from the same 240. SM_MUT_FREEZE_ALONE is the check's breakage: only the struck entity. */
-#define GROUP_MAX      12u
+#define GROUP_MAX      40u
 #define GROUP_REACH    24
 static u32 is_entity(u32 a)
 {

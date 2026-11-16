@@ -793,8 +793,8 @@ def freeze_target(t, p, room, x, ids):
                 o[e] = (AP.AC.sx(t.read(a + 0x42, 16)) + t.read(0x0200A09A, 16),
                         AP.AC.sx(t.read(a + 0x46, 16)) + t.read(0x0200A09E, 16), t.read(a + 0x36, 8))
         return o
-    rec = bytes(t.mem(0x0203D300, 24 * 6))
-    frozen = {rec[i * 6 + 4] for i in range(24) if rec[i * 6 + 5]}
+    rec = bytes(t.mem(0x0203D300, 40 * 6))
+    frozen = {rec[i * 6 + 4] for i in range(40) if rec[i * 6 + 5]}
     a = snap()
     p.run(60)
     b = snap()

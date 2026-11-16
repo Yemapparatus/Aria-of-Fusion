@@ -45,8 +45,8 @@ def ents():
 
 
 def frozen():
-    rec = bytes(t.mem(0x0203D300, 24 * 6))
-    return sorted(rec[i * 6 + 4] for i in range(24) if rec[i * 6 + 5])
+    rec = bytes(t.mem(0x0203D300, 40 * 6))
+    return sorted(rec[i * 6 + 4] for i in range(40) if rec[i * 6 + 5])
 
 
 try:

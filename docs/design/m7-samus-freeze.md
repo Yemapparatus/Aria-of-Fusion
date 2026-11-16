@@ -199,11 +199,30 @@ could be frozen.
 `freeze.c`: an entity with HP and a hit handler is a part of an enemy and may be frozen (`enemy_part`; a breakable
 wall has HP but no handler); freezing one freezes the enemy (`freeze_group`): its parent (a +0x1C that is a live
 entity), whatever names one of the group as its parent, and the entities of its id within 24 px of one of the group,
-as far as that chain goes (at most 12); each part's update is held as the struck one's is, so nothing of it moves or
-attacks. The records moved to a larger block of the unit's (EWRAM 0x0203D300-0x0203D38F, 24 records; the five at
+as far as that chain goes (at most 40); each part's update is held as the struck one's is, so nothing of it moves or
+attacks. The records moved to a larger block of the unit's (EWRAM 0x0203D300-0x0203D3EF, 40 records; the five at
 FZ+0x10 are unused).
 
 Check `samus-freeze-parts-mars-demo` (new). VERIFIED (2026-11-16): Triton and his trident frozen; the worm's five
 frozen and still for 60 frames; the Fish Head pillar's seven frozen. Mutation `alone` (`SM_MUT_FREEZE_ALONE`): 1 of 2,
 3 of 5 (each hit freezes only what it struck), 2 of 7; fails. Not measured: Giant Worm (0x3E, the same build as the
 Poison Worm's, INFERRED to behave alike) and Bone Pillar (0x08).
+
+### The audit (the lead: "It might be worth doing a frozen enemy audit on all enemies")
+
+`tools/spikes/samus-mode/freeze_audit.py`: one session per enemy id the castle places (113, the first placement of
+each), New as Samus with the demo's kit, put 48 px left of it, her beam fired RIGHT and UP three times each; then every
+entity of its id or a child of one: how many froze and whether a frozen one moved in 90 frames. Run 2026-11-16
+(build/samus-mode/freeze-audit.json):
+- **Bosses refused**, as built: Creaking Skull, Great Armor, Big Golem, Headhunter, Death, Legion, Balore, Graham,
+  Chaos, Belmont froze nothing.
+- **Groups larger than the first build's 12:** Quetzalcoatl (32 entities, 12 frozen) and Man Eater (15, 12 frozen).
+  The records went to 40 (the block holds 42) and the group with them: Quetzalcoatl then froze 24 of its parts in one
+  run (`freezeparts.py`, 03-02). INFERRED that a snake longer than 40 would still keep its tail going.
+- **"Moved while frozen"** was flagged for Peeping Eye, Wooden Golem, Giant Ghost, Demon Lord and Flame Demon. Re-run
+  with the camera still (`freezeparts.py`), Wooden Golem's twelve and Flame Demon's nine stayed exactly where they
+  froze, and Peeping Eye's frozen parts were killed by her beam within the minute; the audit compared positions to the
+  pixel while she fired upward and the camera moved, so those flags are INFERRED to be the audit's own (a pixel of
+  scroll, a death), not a frozen part moving. Giant Ghost and Demon Lord were not re-run.
+- **Nothing frozen** for many common enemies (Bat, Zombie, Skeleton, ...): the audit's shots did not reach them from
+  where it put her (a flyer above, a corridor wall), not a refusal (none was counted). Not judged by this audit.
