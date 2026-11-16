@@ -358,9 +358,10 @@ u32 sw_alive(void)
 
 /* ---- hits (after the swap: Aria's RAM is live, hers is in her buffer) ---- */
 /* Fusion's damage per projectile type (mf include/constants/projectile.h: NORMAL_BEAM_DAMAGE 2 ... POWER_BOMB_DAMAGE
- * 50; enum ProjectileType order). The flare's figure depends on the beam (below). The diffusion flake's (10) is the
- * earlier unit's figure, not found in mf: ASSUMED. */
-static const u8 shot_damage[19] = {2, 2, 3, 3, 3, 10, 10, 15, 9, 9, 10, 30, 40, 45, 45, 6, 8, 50, 10};
+ * 50; enum ProjectileType order). The flare's figure depends on the beam (below). The diffusion flake's is 1: mf
+ * ProjectileDiffusionFlakeDealDamage takes one from the sprite's health and nothing else (read, 2026-11-15, m7
+ * freezing; it was 10, the earlier unit's figure, ASSUMED). MARS does not change that function. */
+static const u8 shot_damage[19] = {2, 2, 3, 3, 3, 10, 10, 15, 9, 9, 10, 30, 40, 45, 45, 6, 8, 50, 1};
 #define CONTACT_DAMAGE 50               /* provisional (m4-samus-weapons.md 6): Fusion kills outright */
 
 /* Does a shot of hers go through what it hits? (The lead, 2026-11-13: "The rest of the beam upgrades grant a flat
@@ -505,6 +506,90 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
     return CTL[0x46];
 }
 
+/* m7: Fusion's ice missile and flake keep alive a freezable enemy that is not frozen yet when the hit would kill it
+ * (mf ProjectileIceMissileDealDamage, ProjectileDiffusionFlakeDealDamage: health = 1, and the freeze). The hit is
+ * still Aria's whole hit -- its handler, its damage step with the enemy's defence, its number -- but it is made
+ * against a health that cannot run out, so that nothing of the enemy's death starts; what the hit took then comes
+ * off its real health, which stops at 1. SM_MUT_NO_SAVE (check breakage) lets the hit kill it. */
+extern void sf_saved(void);              /* freeze.c */
+
+static void hit_saving(u32 ent, u32 fusion_damage, u32 type)
+{
+    volatile s16 *hp = (volatile s16 *)(ent + 0x34);
+    s32 h0 = *hp, lost;
+#ifdef SM_MUT_NO_SAVE
+    hit_enemy(ent, fusion_damage, type);
+    (void)h0; (void)lost;
+    return;
+#endif
+    *hp = 0x7FFF;
+    hit_enemy(ent, fusion_damage, type);
+    lost = 0x7FFF - *hp;
+    if (h0 - lost < 1) {
+        *hp = 1;
+        sf_saved();
+    } else
+        *hp = (s16)(h0 - lost);
+    CTL[0x46] = 0;
+    CTL16(0x44) = (u16)*hp;
+    WS16(0x32) = *hp;
+}
+
+/* m7 (freeze.c; docs/design/m7-samus-freeze.md): which of her projectiles freeze, by the rule of the engine she is
+ * in. Vanilla Fusion freezes only in its ice functions: the (charged) wave beam's hit with the Ice Beam owned
+ * (mf ProjectileWaveBeamHitSprite and ProjectileChargedWaveBeamHitSprite call ProjectileIceBeamDealDamage; no
+ * other beam's hit reads BF_ICE_BEAM), the ice and diffusion missiles (ProjectileIceMissileHitSprite and
+ * ProjectileDiffusionMissileHitSprite call ProjectileIceMissileDealDamage) and the diffusion flake. MARS stacks
+ * its beams and missiles, and decides by what she owns: every beam and charged beam hit goes to the ice function
+ * with the Ice Beam owned (ref/mars-fusion-asm src/nonlinear/beam-stacking.s Beam_HitSprite and
+ * ChargedBeam_HitSprite), every missile hit with the Ice Missiles owned (missile-stacking.s, the combined missile
+ * hit at 0x080846C4); its flake is vanilla's (the function at 0x08084B60 is left alone). The flare, bombs, power
+ * bombs and contact never freeze. */
+#define ICE_NONE       0u
+#define ICE_BEAM       1u               /* ProjectileIceBeamDealDamage: a kill is a kill */
+#define ICE_MISSILE    2u               /* ProjectileIceMissileDealDamage: a kill of an unfrozen one leaves it at 1 */
+#define ICE_FLAKE      3u               /* ProjectileDiffusionFlakeHitSprite: unfrozen freezable ones only */
+
+extern u32 sf_freezable(u32 ent);        /* freeze.c */
+extern u32 sf_frozen(u32 ent);
+extern void sf_freeze(u32 ent);
+extern void sf_killed(u32 ent);
+extern void sf_burst(void);
+
+static u32 ice_rule(u32 t)
+{
+    u32 beams = F8(SB(gEquipment + 0x0A));
+#ifdef SM_MUT_NO_FREEZE                                /* check breakage: nothing of hers freezes, as before m7 */
+    (void)beams;
+    (void)t;
+    return ICE_NONE;
+#endif
+    if (t == 18)
+        return ICE_FLAKE;
+#ifdef AOF_FUSION_MARS
+    if (t < 10)
+        return (beams & 0x10) ? ICE_BEAM : ICE_NONE;   /* BF_ICE_BEAM */
+    if (t < 15)
+        return (F8(SB(gEquipment + 0x0B)) & 0x04) ? ICE_MISSILE : ICE_NONE;   /* MBF_ICE_MISSILES */
+#else
+    if (t == 4 || t == 9)
+        return (beams & 0x10) ? ICE_BEAM : ICE_NONE;
+    if (t >= 12 && t <= 14)
+        return ICE_MISSILE;
+#endif
+    return ICE_NONE;
+}
+
+/* After a hit: Fusion's rule for what it leaves frozen. `rule` is ice_rule's answer for the projectile (ICE_NONE
+ * for bombs, the blast and contact). */
+static void after_hit(u32 ent, u32 rule)
+{
+    if (*(volatile s16 *)(ent + 0x34) <= 0)
+        sf_killed(ent);                                /* mf: freezeTimer = 0 with the health; its death runs */
+    else if (rule != ICE_NONE && sf_freezable(ent))
+        sf_freeze(ent);                                /* a survivor that can be frozen is, or is frozen again */
+}
+
 /* An enemy that can be hit: update pointer set, HP > 0, not flashing, and Aria's own "I can be hit" bit. Its box
  * is the unit's ASSUMED one (16 px wide around its x, 32 px up from its y), in room pixels.
  *
@@ -605,9 +690,43 @@ static u32 hit_reach_rom(s16 (*box)[4], u32 j, u32 ne, s32 x0, s32 y0, s32 x1, s
     return hit_reach_body(box, j, ne, x0, y0, x1, y1);
 }
 
+/* m7: Fusion's charged diffusion missile on a sprite (mf ProjectileDiffusionMissileHitSprite, the spawnFlakes
+ * branch; MARS's combined missile hit does the same): its explosion, the missile kept as the flakes' invisible
+ * centre (stage 3, no longer able to hit, not drawn; Fusion's own handler ends it after 120 frames) and four flakes
+ * made as ProjectileInitSecondary makes them, a quarter turn apart, in her own projectile table (her buffer: the
+ * pass runs outside the swap). Fusion's own code takes them from there inside her next update. The explosion is
+ * the plain diffusion one (11), as sw_projectile_update shows the charged one (12), whose particle code calls a
+ * music routine that is not swapped in. Until here her hit pass ended the missile, and no flake was ever made by
+ * a hit in the castle. */
+static void burst(volatile u8 *pr)
+{
+    u32 k, n = 0, y = *(volatile u16 *)(pr + 0x08), x = *(volatile u16 *)(pr + 0x0A);
+    particle(y, x, 11);
+    pr[0x12] = 3;                                      /* CHARGED_DIFFUSION_MISSILE_STAGE_DIFFUSION_FLAKES */
+    pr[0x1E] = 0;
+    pr[0] = (u8)((pr[0] & ~0x10u) | 0x04);             /* not CAN_AFFECT_ENVIRONMENT; NOT_DRAWN */
+    for (k = 0; k < 16 && n < 4; k++) {
+        volatile u8 *q = (volatile u8 *)(SAMUS_BUF + 0x960 + k * 0x20);
+        if (q[0] & 1)
+            continue;
+        q[0] = 0x07;                                   /* EXISTS | ON_SCREEN | NOT_DRAWN */
+        q[0x0F] = 18;                                  /* PROJ_TYPE_DIFFUSION_FLAKE */
+        *(volatile u16 *)(q + 0x08) = (u16)y;
+        *(volatile u16 *)(q + 0x0A) = (u16)x;
+        q[0x12] = 0;
+        q[0x11] = 0;
+        q[0x13] = (u8)(n * 0x40);                      /* Q_8_8(0.f), (0.25f), (0.5f), (0.75f) */
+        q[0x1E] = 0;
+        q[0x10] = 0;                                   /* KEY_NONE */
+        q[0x1F] = pr[0x1F];                            /* its primaryProjectileSlot */
+        n++;
+    }
+    sf_burst();                                        /* freeze.c counts them */
+}
+
 void sw_hit_pass(u8 *player)
 {
-    u32 i, e, j, ne = 0, ent, fast, pose = F8(SB(gSamusData + 1));
+    u32 i, e, j, ne = 0, ent, fast, rule, pose = F8(SB(gSamusData + 1));
     s32 x0, y0, x1, y1;
     u8 live[0x48 - 0x1B + 1];
     s16 box[0x48 - 0x1B + 1][4];                       /* m5: x0, y0, x1, y1 of live[j] at the start of the pass */
@@ -668,7 +787,13 @@ void sw_hit_pass(u8 *player)
             rx = 16; ry = 16;
         } else if (t == 15) {
             rx = 16; ry = 16;                          /* the flare: Fusion's box is one block each way */
-        }
+        } else if ((t == 14 || t == 18) && !(pr[0] & 0x10))
+            continue;                                  /* m7: Fusion hits only with a projectile that can affect
+                                                        * its surroundings (mf ProjectileCheckHittingSprite: EXISTS
+                                                        * and CAN_AFFECT_ENVIRONMENT): a charged diffusion missile
+                                                        * that has burst into flakes is their invisible centre, and a
+                                                        * flake not yet set up has no box */
+        rule = ice_rule(t);
         for (j = 0; ; j++) {
             j = IW_PICK(fast, hit_reach_iw, hit_reach_rom)(box, j, ne, px - rx, py - ry, px + rx, py + ry);
             if (j >= ne)
@@ -678,7 +803,23 @@ void sw_hit_pass(u8 *player)
                 continue;
             if (px + rx < x0 || px - rx > x1 || py + ry < y0 || py - ry > y1)
                 continue;
-            hit_enemy(ent, damage_of(t), t);
+            if (rule == ICE_FLAKE) {
+                /* mf ProjectileDiffusionFlakeHitSprite: a flake touches only an enemy that can be frozen and is
+                 * not yet, takes 1 from it (here through Aria's own step), never kills it, freezes it, and goes on:
+                 * no branch of Fusion's ends the flake or makes a spark. */
+                if (sf_frozen(ent) || !sf_freezable(ent))
+                    continue;
+                hit_saving(ent, damage_of(t), t);
+                after_hit(ent, rule);
+                CTL[0x47] = (u8)e;
+                W32(0x1C)++;
+                continue;
+            }
+            if (rule == ICE_MISSILE && !sf_frozen(ent) && sf_freezable(ent))
+                hit_saving(ent, damage_of(t), t);      /* m7: a kill would leave it at 1 HP, frozen */
+            else
+                hit_enemy(ent, damage_of(t), t);
+            after_hit(ent, rule);                      /* m7: frozen (again), or its death runs */
             CTL[0x47] = (u8)e;
             if (t == 16) {
                 W32(0x18)++;
@@ -694,6 +835,10 @@ void sw_hit_pass(u8 *player)
              * Leaving the spark out is also what keeps a shot that stays alive among enemies cheap. */
             if (pierces(t))
                 continue;
+            if (t == 14) {
+                burst(pr);                             /* m7: the charged diffusion missile bursts into flakes */
+                break;
+            }
             particle(*(volatile u16 *)(pr + 0x08), *(volatile u16 *)(pr + 0x0A),
                      t >= 10 ? (t == 10 ? 8 : t == 11 ? 9 : t == 12 ? 10 : 11) : (t % 5 == 0 ? 3 : t % 5 == 1 ? 4 :
                      t % 5 == 2 ? 5 : 6));
@@ -717,6 +862,7 @@ void sw_hit_pass(u8 *player)
                 continue;
             *m |= 1u << (bit & 31);
             hit_enemy(ent, shot_damage[17], 17);
+            after_hit(ent, ICE_NONE);                  /* m7: a frozen one it kills dies */
             CTL[0x47] = (u8)e;
             W32(0x20)++;
         }
@@ -741,6 +887,7 @@ void sw_hit_pass(u8 *player)
             if (hit_enemy(ent, CONTACT_DAMAGE, 0x100 | pose))
                 particle((u32)(((y0 + y1) / 2) * 4), (u32)((((x0 + x1) / 2) + X_OFF) * 4),
                          pose == 30 ? 0x3D : pose == 36 ? 0x3F : 0x3E);   /* m5 36: its own box's middle */
+            after_hit(ent, ICE_NONE);                  /* m7: a frozen one it kills dies */
             CTL[0x47] = (u8)e;
             W32(0x14)++;
         }
@@ -918,6 +1065,10 @@ void sw_palettes(void)
     dma32((u32)sm_common_pal + 32, 0x05000200u + PAL_ROW3 * 32, 32);
     dma32((u32)sm_common_pal + 64, ARIA_PALBUF + PAL_ROW4 * 32, 32);
     dma32((u32)sm_common_pal + 64, 0x05000200u + PAL_ROW4 * 32, 32);
+    {
+        extern void sf_palette(void);
+        sf_palette();                                  /* m7: Fusion's frozen row, while anything is frozen */
+    }
 }
 
 /* The blast on Aria's display: the whole picture (the four backgrounds and the backdrop, not the sprites) brightened

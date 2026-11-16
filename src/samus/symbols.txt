@@ -141,3 +141,7 @@ sm_aria_damage_player          0x08021654  thumb  aria     # cvaos DamagePlayer
 # m5 42: Aria's splash when its player enters or leaves water (cvaos src/code_08032E4C.c sub_0803319C: type 0 in,
 # with song 0xC0; type 2 out, with 0xC1; the splash object places itself at the player and finds the surface)
 sm_aria_splash           0x0803319C  thumb  aria
+# m7 freezing (freeze.c sf_freezable): Aria's enemy table, 36 bytes an entry by enemy id (entity +0x36). Load_Entity
+# (vanilla 0x0800F2F0-0x0800F302) gives an enemy (room entity of type 1) its HP from +0x0C and its update from +4;
+# special objects take theirs from another table (0x084F0ED8). Read only, at run time.
+sm_aria_enemy_table      0x080E9644  data   aria

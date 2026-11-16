@@ -614,6 +614,8 @@ u32 sm_affecting(u16 ySub, u16 xSub)
 #define PLAT_ON        (*(volatile u32 *)0x0203F670u)  /* ours: the entity the unit says she stands on (m5 24) */
 #define PLAT_ON_FRAMES (*(volatile u32 *)0x0203F674u)  /* frames it named one */
 
+extern u32 sf_plats(volatile s16 *plats, u32 k, u32 max, int hx, int hy, u32 pose, u32 charge, u32 boost);
+
 static void plats_snapshot(void)
 {
 #ifdef SM_MUT_PLATS_FIXED
@@ -686,6 +688,13 @@ static void plats_snapshot(void)
         if (k)
             PLATS_FRAMES++;
 #endif
+#ifndef SM_MUT_FROZEN_NOT_SOLID
+        /* m7 (freeze.c; docs/design/m7-samus-freeze.md): a frozen enemy is a surface she stands on, as a frozen
+         * sprite is in Fusion; its box joins these, after Aria's own, unless she is in a pose Fusion passes through
+         * a frozen sprite in. SM_MUT_FROZEN_NOT_SOLID is the samus-freeze check's breakage. */
+        PLATS_N = (u8)sf_plats(PLATS, PLATS_N, PLAT_MAX, hx, hy, F8(gSamusData + 1), F8(gSamusData + 0x0C),
+                               F8(gSamusData + 6));
+#endif
 #ifdef SM_MUT_NO_STANDING
         on = 0;                                        /* check breakage: nothing is ever named (m5 24) */
 #endif
@@ -699,17 +708,39 @@ static void plats_snapshot(void)
 
 /* Her own pixels in, Aria room pixels compared: is this point inside one of the boxes? */
 /* The top of the standable box this point is inside, or -1. */
+/* m7 (freeze.c): the frozen enemies' boxes in the list, PLATS[FROZEN_FIRST] onwards, FROZEN_BOXES of them. Fusion
+ * holds Samus on a frozen sprite when her body box overlaps its box (mf SpriteUtilSamusAndSpriteCollision, its
+ * freezeTimer branch, through SpriteUtilCheckObjectsTouching), not when one point of hers is over it: so a probe
+ * within her stance is answered for her whole body, her live box gSamusData +0x24/+0x28 (drawDistanceLeft and
+ * Right, +-7.5 px standing). Fusion's landing asks at a foot edge only, and over an enemy narrower than her stance --
+ * 00-06's skeleton is 12 px wide where she is 15 -- neither edge is over it while her middle is: measured, she
+ * crossed its top and fell to the floor beside it. SM_MUT_FROZEN_POINT answers it at the probe's point instead. */
+#define FROZEN_FIRST   (*(volatile u8 *)0x0203DC9Cu)
+#define FROZEN_BOXES   (*(volatile u8 *)0x0203DC9Du)
+
 static int plat_top(int x, int y)
 {
-    u32 i;
+    u32 i, f0 = FROZEN_FIRST, f1 = f0 + FROZEN_BOXES;
     int rx = x - X_OFF;
 #ifdef SM_MUT_NO_PLATS                                 /* check breakage: the bridge knows nothing of them */
     (void)rx;
     return -1;
 #endif
-    for (i = 0; i < PLATS_N; i++)
-        if (rx >= PLATS[i * 4] && rx <= PLATS[i * 4 + 2] && y >= PLATS[i * 4 + 1] && y <= PLATS[i * 4 + 3])
+    for (i = 0; i < PLATS_N; i++) {
+        int qx0 = rx, qx1 = rx;
+#ifndef SM_MUT_FROZEN_POINT
+        if (i >= f0 && i < f1) {
+            int cx = (int)(F16(gSamusData + 0x16) >> 2) - X_OFF;
+            int dl = (s16)F16(gSamusData + 0x24) >> 2, dr = (s16)F16(gSamusData + 0x28) >> 2;
+            if (rx >= cx + dl && rx <= cx + dr) {
+                qx0 = cx + dl;
+                qx1 = cx + dr;
+            }
+        }
+#endif
+        if (qx1 >= PLATS[i * 4] && qx0 <= PLATS[i * 4 + 2] && y >= PLATS[i * 4 + 1] && y <= PLATS[i * 4 + 3])
             return PLATS[i * 4 + 1];
+    }
     return -1;
 }
 
@@ -750,6 +781,10 @@ static void plat_catch(void)
     f = (int)(F16(gSamusData + 0x18) >> 2);
     for (i = 0; i < PLATS_N; i++) {
         int left = PLATS[i * 4], top = PLATS[i * 4 + 1], right = PLATS[i * 4 + 2];
+        if (i >= FROZEN_FIRST && i < (u32)FROZEN_FIRST + FROZEN_BOXES) {
+            left -= 7;                                 /* m7: a frozen box holds her whole body (plat_top) */
+            right += 7;
+        }
         if (cx < left || cx > right || f < top || f > top + PLAT_WINDOW)
             continue;
         if (F16(gPreviousYPosition) >= (u16)(top * 4)) {
@@ -1039,6 +1074,65 @@ static void hang_align(void)
     }
 #endif
     HUNG_LAST = (u8)hung;
+}
+
+/* m7 (freeze.c; docs/design/m7-samus-freeze.md): the rest of a frozen sprite's solidity. Fusion's frozen sprite is a
+ * block to Samus on every side (mf sprite_util.c SpriteUtilSamusAndSpriteCollision: for a sprite whose freezeTimer
+ * runs, the freezeTimer branch replaces its contact rule; unless SpriteUtilCheckSamusPassThroughSprite lets her
+ * through). Its top is answered by the bridge (plat_top), as Fusion lands her on it. The other two cases are
+ * Fusion's own, run here after Fusion's collision for her, in its own terms (sub-pixels):
+ *   - her head inside its lowest quarter block: she is put below it (y = its bottom - drawDistanceTop) and a rise
+ *     is stopped, when that place is air;
+ *   - her centre beside it: she is put against its side (x = its left - drawDistanceRight, or its right -
+ *     drawDistanceLeft, by which side its centre is of her previous x) and a move towards it is stopped, when the
+ *     place her edge goes to is air at her feet and a block above them (or she is in the ball);
+ *   - neither when her feet are within six pixels of its top: that is standing on it.
+ * SM_MUT_FROZEN_TOP_ONLY leaves it a one-way top, as the boxes of Aria's standable objects are. */
+#define gPreviousXPosition 0x03001342u   /* mf linker.ld */
+
+static void frozen_push(void)
+{
+#ifndef SM_MUT_FROZEN_TOP_ONLY
+    u32 i, f0 = FROZEN_FIRST, f1 = f0 + FROZEN_BOXES, pose = F8(gSamusData + 1);
+    int sx, sy, dl, dt, dr, db, prev;
+    if (!FROZEN_BOXES)
+        return;
+    sx = F16(gSamusData + 0x16);
+    sy = F16(gSamusData + 0x18);
+    dl = (s16)F16(gSamusData + 0x24);
+    dt = (s16)F16(gSamusData + 0x26);
+    dr = (s16)F16(gSamusData + 0x28);
+    db = (s16)F16(gSamusData + 0x2A);
+    prev = F16(gPreviousXPosition);
+    for (i = f0; i < f1 && i < PLATS_N; i++) {
+        /* its box as Fusion's edges: the first sub-pixel of its left and top pixels, and the boundary after its
+         * right and bottom pixels (the box is inclusive in pixels), so that she is put just outside it either way */
+        int l = (PLATS[i * 4] + X_OFF) * 4, t = PLATS[i * 4 + 1] * 4;
+        int r = (PLATS[i * 4 + 2] + X_OFF + 1) * 4, b = (PLATS[i * 4 + 3] + 1) * 4;
+        if (!(b >= sy + dt && t < sy + db && r >= sx + dl && l < sx + dr))
+            continue;                                  /* mf SpriteUtilCheckObjectsTouching */
+        if (sy - 24 < t)
+            continue;                                  /* QUARTER_BLOCK_SIZE * 1.5: on its top */
+        if (sy + dt + 16 > b) {                        /* samusTop + QUARTER_BLOCK_SIZE > its bottom */
+            int ny = b - dt;
+            if (clip_at(sx >> 2, ny >> 2) == FCLIP_AIR) {
+                F16(gSamusData + 0x18) = (u16)ny;
+                if ((s16)F16(gSamusData + 0x1C) > 0)
+                    F16(gSamusData + 0x1C) = 0;
+            }
+        } else if (sx < l || sx > r) {
+            int on_left = l + (r - l) / 2 >= prev;     /* mf: collisionCenterX >= previousX */
+            int edge = on_left ? l - dr + dl : r - dl + dr;
+            int morph = pose == 0x0C || pose == 0x0D || pose == 0x0E || pose == 0x0F || pose == 0x10 || pose == 0x12;
+            if (clip_at(edge >> 2, sy >> 2) == FCLIP_AIR
+                && (clip_at(edge >> 2, (sy - 64) >> 2) == FCLIP_AIR || morph)) {
+                F16(gSamusData + 0x16) = (u16)(on_left ? l - dr : r - dl);
+                if (F16(gSamusData + 0x12) & (on_left ? 0x10u : 0x20u))
+                    F16(gSamusData + 0x1A) = 0;
+            }
+        }
+    }
+#endif
 }
 
 #define ARIA_FOOT      8                 /* px either side: her own half-width, rounded out (m5 38) */
@@ -2394,6 +2488,7 @@ void sm_update(u8 *e)
         ledge_catch();                                 /* m5 35: Aria's one-way ledges are grabbable too */
         hang_align();                                  /* m5 44: and she hangs where Fusion would hang her */
         float_after();
+        frozen_push();                                 /* m7: a frozen enemy's sides and underside, as Fusion's */
     }
     seg(2);
     nx = (F16(gSamusData + 0x16) >> 2) - X_OFF;

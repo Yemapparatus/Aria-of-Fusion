@@ -144,7 +144,7 @@ weapon scale (17 when this was written; the lead set it to 3 on 2026-11-13, `m5-
 | Beam shots (0-4), charged (5-9) | point against the enemy's box; the shot ends, except plasma (3, 8), which goes through; Fusion's hit spark is put in her particle table | 2, 2, 3, 3, 3; 10, 10, 15, 9, 9; with the ice beam the wave shot is 6, charged 12 |
 | Flare (15) | a 16 px box while it lives | 6 normal, 9 wide, 12 plasma, 15 wave |
 | Missiles (10-14) | point against the box; the missile ends in Fusion's explosion for its type | 10, 30, 40, 45, 45 |
-| Diffusion flake (18) | as a shot | 10: the earlier unit's figure, not found in mf, ASSUMED |
+| Diffusion flake (18) | Fusion's flake rule since 2026-11-15 (`m7-samus-freeze.md`): only an unfrozen enemy that can be frozen, never ended by a hit | 1 (mf `ProjectileDiffusionFlakeDealDamage`, read, VERIFIED; it was 10, the earlier unit's figure, ASSUMED) |
 | Bomb (16) | only on the frame it goes off (Fusion's own flag), every enemy within 16 px | 8 |
 | Power bomb (17) | nothing; the blast above | 50 |
 | Contact in a damaging pose | mf `SpriteUtilCheckSamusDamagingPose`: pose 30 (Screw Attack), 36 (shinespark), or the Speed Booster counter; the enemy is hit and Aria's invulnerability counter of the player (slot 0 +0x1E) is held at 2 | Fusion kills outright; here 50 (section 6) |
