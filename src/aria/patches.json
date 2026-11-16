@@ -125,6 +125,19 @@
         "sha1": "936e4cd16e88192490dd4ef3ece84ad2bdd11d4b"
       },
       "why": "The SLEEP item of the pause menu (sub_0804BD38): in the adventure SLEEP is refused with vanilla's own refusal message, so it never writes the odd slot or returns to the title. The guard covers both resume points (0x0804BD94 and 0x0804BDA8) and the literal 0x361 at 0x0804BDA4."
+    },
+    {
+      "name": "mode-scene-script",
+      "at": "0x0805B598",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_hook_scene_script",
+      "group": "samus-mode",
+      "guard": {
+        "len": 18,
+        "sha1": "73783934668c607456841d53623701e759b9a3ae"
+      },
+      "why": "m7, the Samus playtest mode's way back (mode.c, docs/design/m7-samus-mode.md 8). Object20Update (0x0805B510), the update of every story scene, at its call of the scene's script (0x0805B598-0x0805B5A7): aria_mode_scene makes the call itself, opens the question \"Return to the station?\" when a talk with Mina or Arikado has just ended in 00-00, and answers for the script while it is up. Resumes at 0x0805B5A8 with the result in r0. The guard covers the displaced 8 bytes, the 8 skipped (the rest of the call) and the resume instruction. Only in the mode's images."
     }
   ]
 }

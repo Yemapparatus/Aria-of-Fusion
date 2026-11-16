@@ -345,6 +345,35 @@ fusion_hook_mode_ending:
 2:  bx      r3
     .pool
     .size fusion_hook_mode_ending, . - fusion_hook_mode_ending
+
+@ fusion_hook_gunship_init <- longjump (r1) at 0x0801FC6C, GunshipInit's first test of
+@ `if (!gIsLoadingFile && !gUnk_3000be3 && !gDebugFlag)` (patch fusion-mode-gunship-release; m7-samus-mode.md 8.4).
+@ Displaced: ldr r0, =gIsLoadingFile (its literal at 0x0801FCC0) / ldrb r0, [r0] / lsls r0, r0, #24 / asrs r0, r0, #24.
+@ When the way back's return arrival asked for it (crossing.c FUSION_MODE_RELEASE, 0x03006371), the request is
+@ cleared and the init goes on at 0x0801FC8C, the new game's branch (gunship pose 0x18, Samus SPOSE_ON_SAVE_PAD): the
+@ ship lowers her as at the mode's start. Otherwise the displaced test and on at 0x0801FC74 (`cmp r0, #0`).
+@ Registers: r0 is the test's own; r1 is written before it is read on every path from both resume points
+@ (0x0801FC8C `adds r1, r4, #0`; 0x0801FCE0 and the branch at 0x0801FCEC set it before the store at 0x0801FCF2).
+    .global fusion_hook_gunship_init
+    .type fusion_hook_gunship_init, %function
+    .thumb_func
+fusion_hook_gunship_init:
+    ldr     r0, =0x03006371             @ FUSION_MODE_RELEASE
+    ldrb    r1, [r0]
+    cmp     r1, #0
+    beq     1f
+    movs    r1, #0
+    strb    r1, [r0]
+    ldr     r1, =fusion_gunship_init_newgame
+    bx      r1
+1:  ldr     r0, =gIsLoadingFile         @ displaced
+    ldrb    r0, [r0]                    @ displaced
+    lsls    r0, r0, #24                 @ displaced
+    asrs    r0, r0, #24                 @ displaced
+    ldr     r1, =fusion_gunship_init_resume
+    bx      r1
+    .pool
+    .size fusion_hook_gunship_init, . - fusion_hook_gunship_init
 .endif
 
 .ifdef AOF_FUSION_MARS

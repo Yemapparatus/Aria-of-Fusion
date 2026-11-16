@@ -26,9 +26,21 @@ aria_game_over_update       0x08013FA0  thumb   # GameModeGameOverUpdate: game m
 aria_sleep_refuse_resume    0x0804BD94  thumb   # SLEEP item's start (sub_0804BD38): `bl sub_0804728C` with r0 = the refusal message, then close
 aria_sleep_allow_resume     0x0804BDA8  thumb   # SLEEP item's start: the "Pause the game?" question (vanilla path when the file has a save)
 aria_save_slot              0x08013620  thumb   # SaveData_SaveSlotToSram(slot): lock bit, the three pieces with write+verify, unlock; returns 0 or the failing address
+# m7, the Samus playtest mode's way back (mode.c; docs/design/m7-samus-mode.md 8). Each confirmed by disassembling the vanilla ROM.
+aria_scene_script_resume    0x0805B5A8  thumb   # Object20Update (0x0805B510) after its call of the scene's script: `adds r2, r0, #0` (r0 = the script's result)
+aria_scene_end_talk         0x0805B66C  thumb   # sub_0805B66C(entity, keep): a scene's end of a talk: clears the hold (gEwramData+0x42C bits 0, 9), closes a dialogue box when entity +0xA < 0, keep -> +0x59 bit 3
+aria_play_song              0x080D7910  thumb   # PlaySong(id): a song or a sound effect (cvaos code_080D73B8.c)
+aria_text_base              0x080412DC  thumb   # sub_080412DC(vram): the text engine's glyph area (gEwramData+0x11598)
+aria_text_fg                0x080412F0  thumb   # sub_080412F0(colour): the glyphs' colour index (+0x115C4; dialogue code 08 nn)
+aria_text_bg                0x08041304  thumb   # sub_08041304(colour): the colour index of each glyph cell's other pixels (+0x115C6)
+aria_text_window            0x08040748  thumb   # sub_08040748(x, y, w, h): the text window, in 6-pixel columns and 12-pixel rows
+aria_text_pen_px            0x080406E4  thumb   # sub_080406E4(px, row): the pen at pixel px of text row `row`
+aria_text_draw              0x08041318  thumb   # sub_08041318(text, start): draws text+2+start up to the first code below 0x20 (cvaos code_08039340.c)
 
 # --- ROM data ---------------------------------------------------------------------------------------------------------
 aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
+aria_scene_scripts          0x085266D8  data    # the story scenes' script updates (Object20Update's table, indexed by the entity's +0x30; 3 the opening in 00-00, 27 Arikado there later)
+aria_font_widths            0x080E2B4C  data    # sUnk_080E2B4C: 4 bytes per glyph from 0x20, +1 its width in pixels (sub_08040AB8)
 
 # --- EWRAM (gEwramData = 0x02000000; the ROM word 0x084F0B14 holds that base) -----------------------------------------
 aria_cleared_flags          0x02000060  data    # u32 gEwramData->unk_60.unk_60, read from the global save area and
@@ -52,6 +64,11 @@ aria_player_flags58         0x0200053C  data    # u8 player entity (slot 0, 0x02
 aria_player_block           0x0201325C  data    # u8[0x190] slot piece 1 (cvaos unk_1325C: level, HP/MP, experience, gold, inventories, souls, buttons)
 aria_equipped_red_soul      0x02013269  data   # u8 equipped red (bullet) soul, 1-based (0 = none) (aos-kb 2.2; cvaos unk_1325C.equippedRedSoul)
 aria_soul_counts            0x0201331C  data    # u8[] soul counts, one nibble per soul, soul 0 in the low nibble of the first byte (aos-kb 2.2)
+aria_input_held             0x02000014  data    # u16 inputData.heldInput (cvaos ewram.h)
+aria_input_new              0x02000016  data    # u16 inputData.newInput: pressed this frame
+aria_scene_flags            0x0200042C  data    # u32 gEwramData+0x42C: bit 0 = a scene holds the player (Object20Update then calls SetPlayerInput(1, its script's result))
+aria_text_state             0x02011598  data    # u8[0x30] the text engine's state (unk_11598-unk_115C7: glyph area, pen, window, colours)
+aria_mode_state             0x0203F7F8  data    # u8[4], this unit's own (m7, mode.c): the way back's phase, cursor, fade, scene slot. Between the visitor hook and the adventure word; zero at every boot
 
 aria_visitor_hook           0x0203F7F0  data    # u32[2] {magic 0x56495331, function}: written by the Samus unit (src/samus, --hero-units) when she is the hero in this boot; read at an exit and a statue save (crossing.c aria_visitor). Same free area as the next line; zero at every boot.
 aria_adventure_word         0x0203F7FC  data    # u32, this unit's own: ARIA_ADVENTURE_MAGIC while the boot entered the kernel's adventure (an arrival or a continue). Free EWRAM: vanilla Aria never uses 0x0203F000-0x0203F7FF (InitializeGame zeroes all EWRAM at every boot; docs/design/m1-aria-track.md section 12)

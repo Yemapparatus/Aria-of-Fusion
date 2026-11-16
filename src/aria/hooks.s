@@ -190,6 +190,30 @@ aria_sleep_gate:
     bx      r3
     .size aria_sleep_gate, . - aria_sleep_gate
 
+.if AOF_SAMUS_MODE
+@ ---------------------------------------------------------------------------------------------------------------------
+@ aria_hook_scene_script: m7, the Samus playtest mode's way back (mode.c; docs/design/m7-samus-mode.md 8).
+@ Object20Update (0x0805B510), the update of every story scene, calls its script at 0x0805B596-0x0805B5A7:
+@     ldr r1, =<script table 0x085266D8> / movs r2, #0x30 / ldrsh r0, [r4, r2] / lsls r0, r0, #2 / adds r0, r0, r1 /
+@     ldr r1, [r0] / adds r0, r4, #0 / bl _call_via_r1
+@ and goes on at 0x0805B5A8 (`adds r2, r0, #0`) with the script's result in r0. patches.json "mode-scene-script" (group
+@ samus-mode) puts a long jump (through r3) over 0x0805B598-0x0805B59F; aria_mode_scene(entity) makes the call itself
+@ (or answers in its place while the question is up) and execution goes on at 0x0805B5A8 with its result in r0.
+@ Registers: r4 = the entity (Object20Update's, kept by the AAPCS call), r5 and r6 are kept likewise and not read again
+@ before they are reloaded; r0-r3 are written by the vanilla call too. lr: Object20Update pushed it at its entry and
+@ the vanilla `bl` overwrites it as well. The ldr r1 at 0x0805B596 still runs and is dead.
+    .global aria_hook_scene_script
+    .type aria_hook_scene_script, %function
+    .thumb_func
+aria_hook_scene_script:
+    adds    r0, r4, #0                  @ the scene's entity
+    ldr     r3, =aria_mode_scene
+    bl      .Lcall_r3                   @ r0 = the script's result: the player's keys while the scene holds it
+    ldr     r3, =aria_scene_script_resume
+    bx      r3
+    .size aria_hook_scene_script, . - aria_hook_scene_script
+.endif
+
 .Lcall_r3:
     bx      r3
 

@@ -109,6 +109,8 @@ fusion_elev_samus             0x03001244  data   # gSamusData (struct SamusData,
 fusion_elev_prev_y            0x03001344  data   # gPreviousYPosition (mf linker.ld), u16
 # ---- m7, the Samus playtest mode (crossing.c fusion_mode_*, hooks.s; docs/design/m7-samus-mode.md) ----
 fusion_gunship_refill_resume  0x0801FE80  thumb  # GunshipRefill (mf gunship.c, 0x0801FE78) after its four displaced instructions
+fusion_gunship_init_resume    0x0801FC74  thumb  # GunshipInit (mf gunship.c, 0x0801FC18) at `cmp r0, #0` after its gIsLoadingFile load (m7, patch fusion-mode-gunship-release)
+fusion_gunship_init_newgame   0x0801FC8C  thumb  # GunshipInit, the new game's branch: gunship pose 0x18, Samus SPOSE_ON_SAVE_PAD, beam detection
 ColorFadingStartFinalEscape   0x0806DF04  thumb  # mf color_fading.c: fade to black, then gCurrentCutscene 0x80 (the ending)
 StopAllMusicAndSounds         0x08002774  thumb  # mf audio_wrappers.c
 fusion_mode_ending            0x0800069C  thumb  # case GAME_MODE_ENDING (9): bl EndingHandler 0x08094E84; word 0x0800029C
