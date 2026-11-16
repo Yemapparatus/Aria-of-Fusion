@@ -8,6 +8,12 @@ samus-parts-mars-demo   The demo image of `make demo-mars`. One tracer session, 
   entities with HP. Judged: her shots hit parts (the unit's count at WPN+0x94) and Big Golem's HP falls by at least
   200 (measured 2026-11-16: 1200 -> 213).
 Mutation: SAMUS_PARTS_MUTATE=hp (SM_MUT_HP_ONLY): the pass takes only entities with HP again; no part is hit.
+
+samus-puzzle-mars-demo   The Study's back-dash head (02-18, special object 0x37; the lead: "Simply open the puzzle
+  for her"; src/samus/samus.c puzzle_check). Two sessions: New as SOMA (the yardstick) and New as SAMUS, each put in
+  02-18 at x 100 and walked RIGHT for 150 frames. Judged: Soma is stopped by the shut head (x at most 210, still in
+  02-18), and she passes it (into 02-11, the room beyond, or past x 260).
+Mutation: SAMUS_PUZZLE_MUTATE=shut (SM_MUT_PUZZLE_SHUT): the head is left as it is; she is stopped as Soma is.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -94,4 +100,67 @@ def samus_parts(check="samus-parts-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-parts-mars-demo": samus_parts}
+def walk(img, out, tag, hero):
+    t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
+    p = AP.Play(t, [])
+    res = {}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, hero, [], tag)
+        if hero == 0:
+            W.ride_in(p, [], tag)
+            W.step_off_and_board(p, 0, [], tag)
+            W.elevator_to_castle(p, [], tag)
+        p.run(100)
+        aria_room_request(t, 2, 18, 100, 120)
+        p.run(40)
+        res["start"] = list(W.a_room(t))
+        t.keys("RIGHT")
+        xs = []
+        for f in range(150):
+            p.run(1)
+            if list(W.a_room(t)) != [2, 18]:
+                break
+            xs.append(W.a_x(t))
+            if f == 100:
+                t.shot(os.path.join(out, tag + ".png"))
+        t.keys("none")
+        res["room"] = list(W.a_room(t))
+        res["max_x"] = max(xs) if xs else None
+    finally:
+        t.close()
+    return res
+
+
+def samus_puzzle(check="samus-puzzle-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_PUZZLE_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "shut":
+        opts["defines"] = {"SM_MUT_PUZZLE_SHUT": 1}
+    img, _ = C.build_variant("puzzle-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            P.append(msg % a if a else msg)
+
+    n = res["N"] = walk(img, out, "N", 1)
+    s = res["S"] = walk(img, out, "S", 0)
+    want(n.get("start") == [2, 18] and n.get("room") == [2, 18] and (n.get("max_x") or 999) <= 210,
+         "N: Soma was not stopped by the shut head: %r", n)
+    want(s.get("start") == [2, 18] and (s.get("room") == [2, 11] or (s.get("max_x") or 0) > 260),
+         "S: she did not pass the head: %r", s)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle}

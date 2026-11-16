@@ -87,3 +87,17 @@ Not verified: whether his guard now stops her shots as it stops Soma's (the lead
   10-06: HP 100 to -12, Aria named it "Mimic"). The room of the lead's intangible chests is needed.
 - **Graham** (09-04): Aria's room request put her in his room held by the scene before the fight (Aria's hold 4),
   so his fight was not reached here. Not measured.
+
+## 5. The Study's back-dash puzzle, open for her
+
+**The lead:** "The backdash puzzle in study is impossible with Samus", then "Simply open the puzzle for her". The
+puzzle is 02-18's head (special object 0x37). Read (cvaos `Object37Update`, `sub_0805AA94`): its cells are solid
+while it is shut; it opens (state +0x0B 0 -> 1, sound 0x113, the cells cleared once its +0x18 has risen past 0x2FFF)
+when the hero is more than 48 px away with slot 0's +0x58 bit 6 set (facing left), and shuts again when the hero is
+more than 48 px away facing right. Soma passes it by back-dashing towards it, facing away; she has no such move.
+
+`samus.c` `puzzle_check`: while she plays, the head's update is wrapped (`sm_obj37_wrap`): for the length of its own
+update slot 0 is shown facing left, so it opens as she comes and never shuts on her; the bit is put back at once.
+
+Check `samus-puzzle-mars-demo` (new): Soma walking RIGHT from x 100 is stopped at 199 (the yardstick); she walks
+through into 02-11. VERIFIED (2026-11-16). Mutation `shut` (`SM_MUT_PUZZLE_SHUT`): she is stopped at 200; fails.

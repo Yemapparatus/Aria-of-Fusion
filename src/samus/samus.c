@@ -1824,7 +1824,7 @@ static void splash_check(void)
  * without the Gravity Suit, her position (slot 0's, which follows her) inside a kind-2 zone gives her Fusion's own
  * knock-back (SPOSE_KNOCKBACK_REQUEST, mf SamusSetKnockbackPose: thrown away from where she faces, no energy taken,
  * no invincibility). With the suit she walks through.
- * WFALL+0 u16 throws, +2 test switch (bit 0: never), +4 u16 frames she was inside a push zone.
+ * WFALL+0 u16 throws, +2 test switch (bit 0: never), +4 u16 frames she was inside a push zone (+6 puzzle_check's).
  * SM_MUT_NO_WATERFALL is the check's breakage. */
 #define WFALL          0x0203F698u
 #define WFALL_THROWS   (*(volatile u16 *)WFALL)
@@ -1859,6 +1859,40 @@ static void waterfall_check(void)
             WFALL_THROWS++;
         }
         return;
+    }
+#endif
+}
+
+/* The lead's sixth play report (2026-11-16): "The backdash puzzle in study is impossible with Samus", and the answer,
+ * "Simply open the puzzle for her". The puzzle is 02-18's head (special object 0x37, cvaos Object37Update and
+ * sub_0805AA94, read): its cells are solid while it is shut; it opens (state +0x0B 0 -> 1, sound 0x113, the cells
+ * cleared once its +0x18 has risen past 0x2FFF) when the hero is more than 48 px away **facing away from the screen's
+ * right** (slot 0's +0x58 bit 6, set while the hero faces left), and shuts again when the hero is more than 48 px away
+ * facing right. So it is passed by backing towards it, which Soma's back-dash does and she cannot. While she plays,
+ * the head's update is wrapped: for the length of its own update slot 0 is shown facing left, so it opens as she comes
+ * and never shuts on her. Nothing of hers or of Soma's slot changes otherwise. WFALL+6 u16 heads wrapped.
+ * SM_MUT_PUZZLE_SHUT is the check's breakage. */
+#define PUZZLE_WRAPS   (*(volatile u16 *)(WFALL + 6))
+extern void sm_aria_object37_update(u8 *e);
+static void sm_obj37_wrap(u8 *e)
+{
+    volatile u8 *f = (volatile u8 *)(0x020004E4u + 0x58);
+    u8 keep = *f;
+    *f = keep | 0x40;
+    sm_aria_object37_update(e);
+    *f = (u8)((*f & ~0x40) | (keep & 0x40));
+}
+
+static void puzzle_check(void)
+{
+#ifndef SM_MUT_PUZZLE_SHUT
+    u32 e;
+    for (e = 0x1B; e <= 0x48; e++) {
+        volatile u32 *fn = (volatile u32 *)(0x020004E4u + e * 0x84);
+        if ((*fn | 1) == ((u32)sm_aria_object37_update | 1)) {
+            *fn = (u32)sm_obj37_wrap;
+            PUZZLE_WRAPS++;
+        }
     }
 #endif
 }
@@ -2489,6 +2523,7 @@ void sm_update(u8 *e)
     splash_check();                                    /* m5 42: Aria's splash when she goes in or out of water */
     spike_check();                                     /* m5: Aria's spikes under her feet */
     waterfall_check();                                 /* m7: falling water throws her back without Gravity */
+    puzzle_check();                                    /* m7: the Study's back-dash head opens for her */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
                                                         * equipment; the hit pass runs after it and needs the figures */
