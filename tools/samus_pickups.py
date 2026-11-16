@@ -164,20 +164,28 @@ def find_tank_tiles(from_):
     raise PickupsError("MARS's UpdateTankAnimation pool does not name its item graphics: not a MARS base")
 
 
-def nearest_lut(from_):
-    """For one OBJ palette row only: each colour index of MARS's palette 1 mapped to the nearest colour of palette 0
-    (index 0 stays transparent). Derived from the ROM's colours at build time; never committed."""
+def nearest_lut(from_, to_palette=0):
+    """For one OBJ palette row only: each colour index of MARS's other palette mapped to the nearest colour of the
+    palette the row holds (`to_palette` 0 or 1; index 0 stays transparent). Derived from the ROM's colours at build
+    time; never committed."""
     def pal(a):
         return [struct.unpack_from("<H", from_, a - 0x08000000 + 2 * i)[0] for i in range(16)]
 
     def rgb(c):
         return (c & 31, (c >> 5) & 31, (c >> 10) & 31)
     p0, p1 = pal(COMMON_BG_PAL), pal(ALT_TANK_PAL)
+    src, dst = (p1, p0) if to_palette == 0 else (p0, p1)
     lut = [0]
     for i in range(1, 16):
-        a = rgb(p1[i])
-        lut.append(min(range(1, 16), key=lambda j: sum((x - y) ** 2 for x, y in zip(a, rgb(p0[j])))))
+        a = rgb(src[i])
+        lut.append(min(range(1, 16), key=lambda j: sum((x - y) ** 2 for x, y in zip(a, rgb(dst[j])))))
     return lut
+
+
+def palette1_rooms(pairs):
+    """The rooms of the items MARS draws with palette 1, with each one's flag: where the one row holds palette 1 for
+    as long as that item has not been taken (the lead's session, 2026-11-15)."""
+    return sorted({(int(r["room"][:2]), int(r["room"][3:]), r["flag"]) for r, s in pairs if s["gets"] in PALETTE1})
 
 
 def asm(seed_file, from_, A=None):
@@ -208,10 +216,15 @@ def asm(seed_file, from_, A=None):
               "    .word 0x%08X        @ MARS's own item palette (AltTankPal, tileset 08 row 13): palette 1"
               % ALT_TANK_PAL,
               "    .word 0x%08X        @ MARS's TankIncrementsPointer (the seed's tank figures)" % TANK_INCREMENTS_PTR,
-              "    .global sm_pk_lut", "sm_pk_lut:            @ palette 1 -> nearest palette 0 index (one row only)",
-              "    .byte " + ", ".join("%d" % v for v in nearest_lut(from_)),
+              "    .global sm_pk_lut", "sm_pk_lut:            @ one row only: palette 1 -> nearest of palette 0, then 0 -> 1",
+              "    .byte " + ", ".join("%d" % v for v in nearest_lut(from_, 0)),
+              "    .byte " + ", ".join("%d" % v for v in nearest_lut(from_, 1)),
               "    .global sm_pk_pal1", "sm_pk_pal1:           @ by MARS upgrade id: 1 = drawn with palette 1",
-              "    .byte " + ", ".join("1" if any(UPGRADES[n] == u for n in PALETTE1) else "0" for u in range(32))]
+              "    .byte " + ", ".join("1" if any(UPGRADES[n] == u for n in PALETTE1) else "0" for u in range(32)),
+              "    .global sm_pk_pal1_rooms", "    .balign 4",
+              "sm_pk_pal1_rooms:     @ count, then sector, room, u16 flag: the rooms where the one row holds palette 1"]
+    p1 = palette1_rooms(pairs)
+    lines += ["    .word %d" % len(p1)] + ["    .byte %d, %d\n    .hword %d" % e for e in p1]
     return "\n".join(lines) + "\n", {"pickups": len(pairs), "tank_tiles": "0x%08X" % tiles,
                                     "tank_increments": "0x%08X" % p}
 

@@ -20,7 +20,7 @@
  *     slot 0 descriptor, uploaded by Aria's sub_08012210), the way Aria's sub_0801232C puts an item's icon there, and
  *     drawn by Aria's own sprite routine with the cell's frame (sub_080124F4), so no OBJ tile is taken that Aria's
  *     own pickups would not have used. The colours are MARS's palette 0 (Fusion's common BG row 0) or palette 1
- *     (its AltTankPal), per item as MARS's TankPalettes says, in the OBJ palette rows below;
+ *     (its AltTankPal), per item as MARS's TankPalettes says, in the OBJ palette row below (one for both: see there);
  *   - collected on touch by Aria's own contact rule: the entity is set up as Aria's sub_08044054 sets up an item
  *     (contact type 0xB, a 16 x 16 box at -8, -8), with this file's handler in place of sub_080441F8, and its update
  *     asks Aria's contact test (sub_080421AC) first, as Aria's item update sub_08043DD0 does; it then falls to the
@@ -53,8 +53,10 @@
  *   +0x18 u16 uploads requested   +0x1A u8 cells refused (the cache full)   +0x1B u8 music continued after a jingle
  *   +0x1C u16 the last box's text id   +0x1E u16 jingles started   +0x20 u16 pop-ups started
  *   +0x22 u8 frames the asked-for jingle has not been heard (it is given up after 8: refused or lost)
+ *   +0x23 u8 the palette the one row holds this frame (0 or 1)
  * Zero at every boot of Aria (its start-up clears EWRAM).
- * Entity fields of ours: +0x0A state (bit 0 set up, bit 7 it came out of a canister), +0x0C the frame its tiles show;
+ * Entity fields of ours: +0x0A state (bit 0 set up, bit 7 it came out of a canister), +0x0C the frame its tiles show
+ * (bit 7: drawn for a row holding palette 1);
  * +0x10 is the cache cell (Aria's sub_080124F4 keeps it there), +0x30 the flag, +0x32 and +0x36 the value and kind
  * Aria's create was given. Not +0x0E and +0x0F: Aria's sprite draw (cvaos sub_0803AC40, read 2026-11-15) takes +0x0F
  * as a blink period and +0x0E as its counter, so a non-zero +0x0F draws the sprite one frame in +0x0F + 1 (measured:
@@ -68,9 +70,12 @@ typedef signed short s16;
 typedef int s32;
 typedef void (*entity_fn)(u8 *e);
 
-/* OBJ palette rows for MARS's two palettes. ASSUMED until the lead's session assigns one (asked 2026-11-15): row 14,
- * which m7-samus-mode.md 6 gives to freezing "if one is needed". One row for both: palette 1's items are drawn in
- * palette 0's nearest colours (sm_pk_lut). */
+/* OBJ palette rows for MARS's two palettes. Row 14 as a define until the lead's session names the final one (it is
+ * m7-samus-mode.md 6's row for freezing "if one is needed"; the lead's session, 2026-11-15: "keep building on 14 as a
+ * define"). One row for both, as that session decided: it holds palette 0, except in the rooms of the four items MARS
+ * draws with palette 1 (Super Missiles 02-08, Plasma Beam 06-09, Diffusion Missiles 07-24, Speed Booster 09-00) for as
+ * long as that item has not been taken, where it holds palette 1; an item whose palette the row does not hold is
+ * drawn in the row's nearest colours (sm_pk_lut). Only 09-00's missile tank meets that: a known compromise. */
 #ifndef SM_PK_ROW0
 #define SM_PK_ROW0     14
 #endif
@@ -86,6 +91,8 @@ typedef void (*entity_fn)(u8 *e);
 #define VIS8(o)        (*(volatile u8 *)(0x0203F400u + 0x1C0 + (o)))
 #define FRAME          (*(volatile u32 *)0x02000000u)    /* gEwramData->frameCounter */
 #define FLAGS          ((volatile u32 *)0x02000360u)     /* the collected flags (cvaos unk_360) */
+#define ROOM_NOW       (*(volatile u16 *)0x0200009Eu)     /* Aria's current sector (low byte) and room */
+#define ONE_ROW        (SM_PK_ROW1 == SM_PK_ROW0)
 #define ICON_IDS       ((volatile u8 *)0x020115C8u)      /* cvaos unk_115C8: the icon in each of the 8 cells */
 #define ICON_BUF       0x020115D8u                       /* unk_115D8: cell n at +0x40 n (top) and +0x200 +0x40 n */
 #define ICON_FLAGS     (*(volatile u8 *)0x02011DD9u)     /* unk_11DD9: bit 1 = uploaded this frame */
@@ -112,7 +119,8 @@ typedef void (*entity_fn)(u8 *e);
 extern const u8 sm_pk_table[];        /* generated: by flag index, MARS's upgrade id (0 = Aria's own) */
 extern const u32 sm_pk_mars[];        /* generated: [0] item graphics, [1] palette 0, [2] palette 1, [3] the tank
                                          figures' pointer */
-extern const u8 sm_pk_lut[];          /* generated: palette 1 -> palette 0, for one row */
+extern const u8 sm_pk_lut[];          /* generated, for one row: [0-15] palette 1 -> 0, [16-31] palette 0 -> 1 */
+extern const u32 sm_pk_pal1_rooms[];  /* generated: count, then words of sector, room, u16 flag */
 extern const u8 sm_pk_pal1[];         /* generated: by upgrade id, 1 = palette 1 */
 extern u8 *sm_aria_entity_new(u32 first, u32 last, void *update);       /* 0x08000DA0 EntityCreateInRange */
 extern void sm_aria_icon_frame(u8 *e, u32 cell, s32 pal);              /* 0x080124F4 */
@@ -185,21 +193,43 @@ static void copy32(u32 src, u32 dst, u32 bytes)
         *(volatile u32 *)(dst + i) = *(const volatile u32 *)(src + i);
 }
 
+/* The palette the one row holds in this room: 1 while the room's palette-1 item is there to be taken. */
+static u32 pk_room_palette(void)
+{
+    u32 n = sm_pk_pal1_rooms[0], i, w, f, room = ROOM_NOW;
+    for (i = 1; i <= n; i++) {
+        w = sm_pk_pal1_rooms[i];
+        f = w >> 16;
+        if ((w & 0xFFFF) == room && !((FLAGS[f >> 5] >> (f & 31)) & 1))
+            return 1;
+    }
+    return 0;
+}
+
 /* Once a frame (the first of our entities to update): the rows' colours, and the animation's frame. The rows are
  * written into Aria's palette buffer and the hardware, as her other rows are (samus.c). */
 static void pk_frame(void)
 {
-    u32 f = FRAME;
+    u32 f = FRAME, rp = 0;
     if (PK32(0x10) == f)
         return;
     PK32(0x10) = f;
-    copy32(sm_pk_mars[1], ARIA_PALBUF + SM_PK_ROW0 * 32, 32);
-    copy32(sm_pk_mars[1], 0x05000200u + SM_PK_ROW0 * 32, 32);
-    if (SM_PK_ROW1 != SM_PK_ROW0) {
+    if (ONE_ROW)
+        rp = pk_room_palette();
+    PK8(0x23) = (u8)rp;
+    copy32(sm_pk_mars[1 + rp], ARIA_PALBUF + SM_PK_ROW0 * 32, 32);
+    copy32(sm_pk_mars[1 + rp], 0x05000200u + SM_PK_ROW0 * 32, 32);
+    if (!ONE_ROW) {
         copy32(sm_pk_mars[2], ARIA_PALBUF + SM_PK_ROW1 * 32, 32);
         copy32(sm_pk_mars[2], 0x05000200u + SM_PK_ROW1 * 32, 32);
     }
     PK8(3) = (u8)((f / 5) & 3);
+}
+
+/* What the entity's tiles must show now: the animation frame, and (one row) the palette the row holds. */
+static u32 pk_want(void)
+{
+    return PK8(3) | (ONE_ROW && PK8(0x23) ? 0x80u : 0u);
 }
 
 /* The entity's frame of its item into its cache cell: 2 x 2 tiles, the top two at +0x40 n and the bottom two at
@@ -207,19 +237,20 @@ static void pk_frame(void)
  * (sub_08012210 queues it; the queue reads the buffer at the vertical blank, so a later write this frame is in it). */
 static void pk_tiles(u8 *e, u32 up)
 {
-    u32 cell = e[0x10] & 7, ph = PK8(3), src = sm_pk_mars[0] + up * 512 + ph * 128, i;
+    u32 cell = e[0x10] & 7, ph = PK8(3), src = sm_pk_mars[0] + up * 512 + ph * 128, i, rp = PK8(0x23);
     u32 top = ICON_BUF + cell * 0x40, bot = ICON_BUF + 0x200 + cell * 0x40;
-    if (sm_pk_pal1[up] && SM_PK_ROW1 == SM_PK_ROW0) {
-        for (i = 0; i < 128; i++) {          /* one row: palette 1's indices to palette 0's nearest colours */
+    if (ONE_ROW && sm_pk_pal1[up] != rp) {
+        const u8 *lut = sm_pk_lut + 16 * rp;   /* to the nearest colours of the palette the row holds */
+        for (i = 0; i < 128; i++) {
             u32 b = *(const volatile u8 *)(src + i);
-            b = sm_pk_lut[b & 15] | (u32)sm_pk_lut[b >> 4] << 4;
+            b = lut[b & 15] | (u32)lut[b >> 4] << 4;
             *(volatile u8 *)((i < 64 ? top : bot - 64) + i) = (u8)b;
         }
     } else {
         copy32(src, top, 64);
         copy32(src + 64, bot, 64);
     }
-    e[0x0C] = (u8)ph;
+    e[0x0C] = (u8)pk_want();
     if (PK32(0x14) != FRAME || !(ICON_FLAGS & 2)) {
         PK32(0x14) = FRAME;
         ICON_FLAGS &= (u8)~2;
@@ -361,7 +392,7 @@ void sm_pk_update(u8 *e)
     if (e[0x59] & 8)
         return;
     pk_fall(e);
-    if (e[0x0C] != PK8(3))
+    if (e[0x0C] != pk_want())
         pk_tiles(e, up);
 }
 

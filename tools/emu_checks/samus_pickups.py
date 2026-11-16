@@ -21,7 +21,9 @@ and bit below starts at zero:
         on her bridge with Aria's music (player 0) paused, which goes on again once the jingle is over.
      01-06: the Wide Beam (a weapon spot, flag of the table), drawn as above; touched, the beam bit of her equipment and of
         PermanentUpgrades; her pause page, opened before and after, shows WID only after (the page's owned bits).
-     05-04: a money bag's spot, a Power Bomb Tank, drawn as above: her power bombs and maximum rise by the seed's figure.
+     06-09: the Plasma Beam, which MARS draws with its palette 1: the row holds palette 1 in its room and its tiles
+        are its own frames (one row for both palettes, the lead's session's rule of 2026-11-15).
+     05-04: a money bag's spot, a Power Bomb Tank, drawn as above, the row holding palette 0 again: her power bombs and maximum rise by the seed's figure.
      00-05 again (she left it for 01-06 and 05-04): none of its three comes back (no entity for flags 17, 64 or 1, no
         canister), and the three flags are still set.
   S  the mode's image with SOMA as the hero: in 00-05, 01-06 and 05-04 every room pickup is Aria's own (its update is
@@ -60,7 +62,7 @@ ROW = 14                                               # pickups.c SM_PK_ROW0
 CAM_X, CAM_Y = 0x0200A09A, 0x0200A09E
 PLAYERS = {0: 0x03005360, 1: 0x030053E0}               # Aria's music players 0 (its music) and 1 (gMPlayTable)
 PAUSE = 0x80000000
-U = {"Missiles": 2, "Wide Beam": 14, "Missile Tank": 24, "Energy Tank": 25, "Power Bomb Tank": 26}
+U = {"Missiles": 2, "Wide Beam": 14, "Plasma Beam": 17, "Missile Tank": 24, "Energy Tank": 25, "Power Bomb Tank": 26}
 
 
 def flag_at(room, x, y):
@@ -72,6 +74,7 @@ def flag_at(room, x, y):
 
 
 WIDE = ("01-06", 448, 120)                             # the table: Wide Beam (a weapon spot)
+PLASMA = ("06-09", 720, 120)                           # the table: Plasma Beam, drawn by MARS with palette 1
 PBT = ("05-04", 192, 328)                              # the table: Power Bomb Tank (a money bag's spot)
 
 
@@ -128,7 +131,8 @@ class Image:
         self.tiles = int(info["samus_pickups"]["tank_tiles"], 16) if info.get("samus_pickups") else None
         ptr = struct.unpack_from("<I", self.b, 0x087FF00C - 0x08000000)[0]
         self.incs = list(struct.unpack_from("<5h", self.b, ptr - 0x08000000))
-        self.pal0 = list(struct.unpack_from("<16H", self.b, 0x0840805C - 0x08000000))
+        self.pal0 = list(struct.unpack_from("<16H", self.b, SP.COMMON_BG_PAL - 0x08000000))
+        self.pal1 = list(struct.unpack_from("<16H", self.b, SP.ALT_TANK_PAL - 0x08000000))
 
     def frames(self, up):
         o = self.tiles - 0x08000000 + up * 512
@@ -328,12 +332,32 @@ def mode_session(img, im, out, P, delta, ours, res):
             else:
                 P.append("M: 01-06 has no Fusion item")
 
+        # the one row holds palette 1 in a palette-1 item's room (the Plasma Beam's, 06-09), and palette 0 elsewhere
+        if not to_room(p, t, True, (6, 9), (690, 120)):
+            P.append("M: 06-09 was not entered")
+        else:
+            t.run(8)
+            pf = flag_at(*PLASMA)
+            pl = next((x for x in pool(t, delta, ours) if x["upd"] == "ours" and x["flag"] == pf), None)
+            res["row_06-09"] = [t.read(0x05000200 + ROW * 32 + 2 * i, 16) for i in range(16)]
+            if res["row_06-09"][1:] != im.pal1[1:]:
+                P.append("M: in 06-09 OBJ palette row %d is %r, not MARS's palette 1 %r" % (ROW, res["row_06-09"],
+                                                                                           im.pal1))
+            if not pl:
+                P.append("M: 06-09 has no Fusion item with the Plasma Beam's flag %d" % pf)
+            else:
+                res["drawn_plasma"] = judge_drawn(t, pl, U["Plasma Beam"], im, P, "M 06-09")
+            t.shot(os.path.join(out, "M-plasma.png"))
+
         # a power bomb tank where a money bag was
         if not to_room(p, t, True, (5, 4), (200, 320)):
             P.append("M: 05-04 was not entered")
         else:
             t.run(4)
             res["05-04_pool"] = pool(t, delta, ours)
+            res["row_05-04"] = [t.read(0x05000200 + ROW * 32 + 2 * i, 16) for i in range(16)]
+            if res["row_05-04"][1:] != im.pal0[1:]:
+                P.append("M: in 05-04 OBJ palette row %d is %r, not MARS's palette 0 again" % (ROW, res["row_05-04"]))
             pb = [x for x in res["05-04_pool"] if x["upd"] == "ours" and x["flag"] == flag_at(*PBT)]
             if not pb:
                 P.append("M: 05-04 has no Fusion item")
