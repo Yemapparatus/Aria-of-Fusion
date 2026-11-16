@@ -105,9 +105,12 @@ demo-mars: aria-reloc
 
 # The Samus playtest mode (docs/design/m7-samus-mode.md; layout.json samus_mode): New as Samus starts under her ship
 # in the docking bay; boarding it plays the ship's departure and hands over to the castle's start with Mina and
-# Arikado. Bare MARS base (a new game with nothing), both hero units, the mode's own links (none) and starts.
+# Arikado; Mina's or Arikado's talk offers the way back; every castle room pickup is the Fusion item of the approved
+# table (seeds/samus-pickups.json, docs/design/m7-samus-pickups.md). Bare MARS base (a new game with nothing), both
+# hero units, the mode's own links (none) and starts.
 SAMUS_MODE_ARGS = --units all --hero-units --samus-mode --fusion-base mars --links crossings/links-samus-mode.json \
-	--start-arrival-samus fusion:md-docking-bay-ship --start-arrival-soma aria:castle-corridor-00-00
+	--start-arrival-samus fusion:md-docking-bay-ship --start-arrival-soma aria:castle-corridor-00-00 \
+	--samus-pickups seeds/samus-pickups.json
 samus-mode: aria-reloc
 	$(PYTHON) tools/build_combined.py $(SAMUS_MODE_ARGS) --out-dir build/samus-mode
 	cp build/samus-mode/combined.gba build/samus-mode/aria-of-fusion-samus-mode.gba

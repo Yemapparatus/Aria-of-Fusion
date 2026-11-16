@@ -414,3 +414,17 @@ Breakages, each run (VERIFIED, 2026-11-15):
 
 `samus-mode` takes about 11 s with one emulator.
 
+## 9. The playtest image, all four pieces together (2026-11-16)
+
+The lead said "Yes, merge them": the side sessions' branches are merged into `m1/crossing-prototype` (the way back,
+freezing, the pickups), and `make samus-mode` now builds the mode with the pickups as well (`--samus-pickups
+seeds/samus-pickups.json`; the check `samus-mode` builds the same image). Freezing applies to her in the castle in
+every image (`m7-samus-freeze.md`); the pickups only in the mode's (`m7-samus-pickups.md`).
+
+`make test` on the merged tree: 186 unit tests, 138 of 138 emulator checks. Images: the mode
+`build/samus-mode/aria-of-fusion-samus-mode.gba` SHA-1 b0c78580, demo 7694264e, MARS demo 4af4cb79.
+
+**Not as in vanilla, known:** the opening holds her after its first conversation until START (7); the Energy
+Tank's capsule is drawn grey-green (the items share her rows 2 and 3: `m7-samus-pickups.md` 3).
+**Not run:** a whole playtest by hand; Soma's own return after a whole journey (the way back's note, section 8).
+

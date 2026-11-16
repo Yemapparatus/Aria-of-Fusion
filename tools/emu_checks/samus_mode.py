@@ -206,7 +206,7 @@ def samus_mode(check="samus-mode", base="mars"):
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
     opts = dict(C.base_opts(base))
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma="aria:castle-corridor-00-00",
-                     samus_mode=True))
+                     samus_mode=True, samus_pickups="seeds/samus-pickups.json"))   # as make samus-mode
     if mut:
         opts["defines"] = {MUTATIONS[mut]: 1}
     img, _ = C.build_variant("samus-mode" + ("-mut-" + mut if mut else ""), units="all", front_end=True,
