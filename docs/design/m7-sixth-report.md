@@ -314,3 +314,21 @@ clear: no scene, menu, ride or room change) slot 0's state byte is put back to 0
 Check `samus-warp-mars-demo` (new): the warp, then a statue save in 00-14. VERIFIED (2026-11-16): the warp map
 (Aria's state 7), 01-12 reached, the state byte 0 after 120 frames, and the save wrote the chip. Mutation `keep`
 (`SM_MUT_KEEP_STATE`): the byte stays 0x11 and the statue writes nothing (the lead's report reproduced); fails.
+
+## 17. Legion's intro (the lead's testing notes)
+
+**The lead:** "Legion floor dip is good, but the boss still refuses to spawn." Measured
+(`tools/spikes/samus-mode/`-style runs, both heroes into 07-37 from 07-36): Legion's intro holds the hero (Aria's hold
+byte 8), walks him in with forced RIGHT keys (she walks too: she reads Aria's player keys), then pans the camera up to
+the corpse ball and back before Legion stirs and the hold lets go. For Soma the camera's y went 304 -> 203 and back,
+and the fight began; for her it stayed at 303 and the intro waited for ever. Read (cvaos `sub_0800ED24`, and the hero's
+own follow in `code_0800F1FC.c`): Aria's hero scrolls the room through `sub_0800ED24(0, dx, dy)`, which scrolls, moves
+the entities and streams the room only while the camera lock byte (gEwramData + 0x427) is not above its priority 0, with
+the hero's own offsets (gEwramData + 0x13214 / + 0x13216: 120 and 111). Her update called the scroll, the entities' move
+and the stream directly, past the lock, so it took the camera back from the intro every frame.
+
+`samus.c`: her scroll is `sub_0800ED24(0, ...)` with Aria's offsets (her vertical offset was 112, now Aria's 111).
+
+`samus-legion-mars-demo` now judges the intro to its end: the boss bit, the intro's hold (8), and the hold let go.
+VERIFIED (2026-11-16): Soma held at 454, freed at 1196; she held at 372, freed at 1068. Mutation `camera`
+(`SM_MUT_CAMERA_DIRECT`, the scroll of before): she is never freed (the lead's report); fails.

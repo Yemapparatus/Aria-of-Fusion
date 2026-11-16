@@ -206,6 +206,7 @@ extern void sm_entities_scroll(s32 bg);
 extern void sm_room_stream(void);
 extern void sm_animate(u8 *e);
 extern void sm_player_hurtbox(void);
+extern s32 sm_aria_camera_follow(s32 prio, s32 dx, s32 dy);   /* cvaos sub_0800ED24 */
 static void her_hurtbox(void);
 extern void sm_aria_play_song(u32 id);         /* cvaos PlaySong */
 extern void sm_ProjectileUpdate(void);
@@ -2904,9 +2905,19 @@ void sm_update(u8 *e)
     else
         e[0x58] &= ~0x40;
     if (!life_dying) {                                 /* m4: no scrolling while she dies (Fusion: gDisableScrolling) */
+#ifdef SM_MUT_CAMERA_DIRECT                            /* the samus-legion check's breakage: the scroll of before */
     sm_bg_scroll(1, (sx - 120) << 16, (sy - 112) << 16);
     sm_entities_scroll(1);
     sm_room_stream();
+#else
+    /* The lead's sixth play report (2026-11-16): "Legion ... still refuses to spawn". Aria's hero scrolls the room
+     * through cvaos sub_0800ED24(0, dx, dy) (read: the hero's own follow, code_0800F1FC.c), which scrolls, moves the
+     * entities and streams the room only while the camera lock byte (gEwramData + 0x427) is not above its priority 0;
+     * the offsets are the hero's own (gEwramData + 0x13214, + 0x13216). Legion's intro takes the camera with a higher
+     * lock and pans up the room before Legion moves; she scrolled it straight back every frame (measured: Soma's camera
+     * y 304 -> 203 in the intro, hers stayed at 303, and Legion never began). Her scroll now asks the same gate. */
+    sm_aria_camera_follow(0, (sx - *(volatile s16 *)0x02013214u) << 16, (sy - *(volatile s16 *)0x02013216u) << 16);
+#endif
     }
     /* Soma's animation step uploads his frame's tiles into slot F (tiles 0x390..), which is half of her tile window:
      * measured, her strips 0-1 differed from their source on frames where his animation advanced. It runs only with

@@ -54,10 +54,12 @@ Mutation: SAMUS_CHESTS_MUTATE=shut (SM_MUT_CHEST_SHUT): her fire opens nothing.
 samus-legion-mars-demo   The room before Legion and Legion's own (the lead: "The room right before Legion has a floor
   issue where Samus clips into it", "Legion doesn't spawn and results in a softlock"; src/samus/samus.c
   aria_surface). Two sessions, New as SOMA (the yardstick) and New as SAMUS, each put in 07-36 at x 20 and walked RIGHT
-  for 500 frames into 07-37. Judged: her feet in the dip (x 100-140) at Soma's height there (his: 167, measured in the
-  same check), and in 07-37 Aria's boss bit (0x0200042C bit 1) set for her as for him: Legion's fight begins.
+  into 07-37 (and then no key). Judged: her feet in the dip (x 100-140) at Soma's height there (his: 167, measured in
+  the same check), and in 07-37 Legion's intro runs to its end for her as for him: Aria's boss bit (0x0200042C bit 1),
+  the intro's hold (0x0200001B = 8, measured; the door's 4 comes and goes before it), and the hold let go (the camera's pan up to Legion and back done, the fight on).
 Mutation: SAMUS_LEGION_MUTATE=shallow (SM_MUT_SNAP_SHALLOW): her floor snap reaches 8 px only; she walks the dip 8 px
-  low.
+  low. SAMUS_LEGION_MUTATE=camera (SM_MUT_CAMERA_DIRECT): her scroll of before, past Aria's camera lock; the intro
+  never lets go of her (the lead's "the boss still refuses to spawn").
 
 samus-ride-mars-demo   The Arena's bottom challenge room (08-11: a platform, special object 0x22, at x 64 before twelve
   Beam Skeletons; the lead: "The bottom challenge room of arena doesn't function"; src/samus/samus.c PLAT_SAG and the
@@ -543,14 +545,20 @@ def legion_walk(img, out, tag, hero):
         aria_room_request(t, 7, 36, 20, 120)
         p.run(40)
         t.keys("RIGHT")
-        for f in range(500):
+        for f in range(1900):
             p.run(1)
             room = list(W.a_room(t))
             if room == [7, 36] and 100 <= W.a_x(t) <= 140:
                 v = t.read(P0 + 0x46, 16)
                 res["dip"].append((v - 0x10000 if v & 0x8000 else v) + t.read(0x0200A09E, 16))
-            if room == [7, 37] and t.read(0x0200042C, 8) & 2:
-                res["boss"] = True
+            if room == [7, 37] and t.read(0x0200042C, 8) & 2 and not res["boss"]:
+                res["boss"] = f
+                t.keys("none")
+            if res["boss"] and not res.get("held") and t.read(0x0200001B, 8) == 8:
+                res["held"] = f                         # the intro holds the hero (Aria's hold byte 8; the door's
+                                                        # own hold, 4, comes and goes before it)
+            if res.get("held") and not t.read(0x0200001B, 8):
+                res["freed"] = f                        # and lets go once Legion has risen: the fight
                 t.shot(os.path.join(out, tag + "-legion.png"))
                 break
         t.keys("none")
@@ -570,6 +578,8 @@ def samus_legion(check="samus-legion-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "shallow":
         opts["defines"] = {"SM_MUT_SNAP_SHALLOW": 1}
+    elif mut == "camera":
+        opts["defines"] = {"SM_MUT_CAMERA_DIRECT": 1}
     img, _ = C.build_variant("legion-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -577,8 +587,8 @@ def samus_legion(check="samus-legion-mars-demo", base="mars-demo"):
     s = res["S"] = legion_walk(img, out, "S", 0)
     if not (n["dip"] and s["dip"] and max(s["dip"]) <= max(n["dip"]) + 1 and min(s["dip"]) >= min(n["dip"]) - 1):
         P.append("07-36: her feet in the dip at %r where Soma's are at %r" % (s["dip"], n["dip"]))
-    if not (n["boss"] and s["boss"]):
-        P.append("07-37: Legion's fight did not begin (Soma %r, her %r)" % (n["boss"], s["boss"]))
+    if not (n.get("freed") and s.get("freed")):
+        P.append("07-37: Legion's intro did not end in his fight (Soma %r, her %r)" % (n, s))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
