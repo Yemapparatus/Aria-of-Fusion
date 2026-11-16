@@ -59,3 +59,31 @@ Check `samus-waterfall-mars-demo` (new): Soma thrown back (state 14, never past 
 back (a throw counted, never past x 352, at least 10 px back), Samus with the Gravity Suit into the zone (x 376, no
 throw). VERIFIED (2026-11-16): Soma's furthest 345, hers 344 then back to 314, with Gravity 376. Mutation `none`
 (`SM_MUT_NO_WATERFALL`): she walks to 376 without the suit; fails.
+
+## 4. What she could not touch: objects and parts with no HP
+
+**The lead:** "Big Golem has broken hit boxes, he doesn't shield and is really hard to hit", "Graham is still
+intangible", "The chests containing treasure and rippers are intangible", "The wrecking balls that break walls are
+intangible". Read and measured: her hit pass took only entity slots 0x1B-0x48 with HP > 0. Aria's own collision step
+(cvaos sub_080421AC) calls an entity's +0x80 hit handler whenever the player's attack reaches it and its +0x72 bit 2
+is clear, HP or none. Big Golem (03-19) is a body with 1200 HP and ten parts with no HP and a handler (cvaos
+sub_080AD00C) answering for him (measured: slots 0x1D-0x2A, +0x72 1 where they can be hit, 7 where not).
+
+`weapons.c` `enemy_box`: an entity with no HP is reached too when it has a hit handler, is not an Aria enemy by its
+own id (a dying enemy keeps its handler and its id's update), and is not a breakable `candles.c` answers for (large
+candles, torches, walls); its own handler then decides, as for Soma's weapon. Counter WPN+0x94 (hits on such).
+
+Check `samus-parts-mars-demo` (new): 150 frames of her beam at Big Golem. VERIFIED (2026-11-16): 58 hits, all on
+parts, his HP 1200 -> 213. Mutation `hp` (`SM_MUT_HP_ONLY`, the rule of before): 2 hits, 1200 -> 1158, fails.
+Not verified: whether his guard now stops her shots as it stops Soma's (the lead's "he doesn't shield").
+
+**Not repaired by it, measured:**
+- The **wrecking balls** (special object 0x13 in 09-18 and 08-09): the ball is a child entity in slot 0x53 (outside
+  the slots her pass walks) with **no** hit handler; its update (cvaos sub_0805170C) calls the collision step itself
+  and swings when bit 1 of the answer says the player's attack reached it, pushing away from the player. Her shots are
+  not Aria's attack, so it needs its own answer (as `candles.c` gives candles). Not built.
+- **The chests:** not found. Big candles and coffins (special 0x0E, e.g. 07-55's coffin) break under her fire
+  (measured); the Mimic-type chests (enemy 0x60 in 03-16, 10-06, 11-05, 11-25) have HP and take her hits (measured in
+  10-06: HP 100 to -12, Aria named it "Mimic"). The room of the lead's intangible chests is needed.
+- **Graham** (09-04): Aria's room request put her in his room held by the scene before the fight (Aria's hold 4),
+  so his fight was not reached here. Not measured.

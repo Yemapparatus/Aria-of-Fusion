@@ -89,6 +89,7 @@ typedef int s32;
  *   +0x39 u8  MARS's own beam damage, +0x3A its charged beam, +0x3B its missile (read inside the swap)
  *   +0x3C u16 the attack of the last hit   +0x3E u8 the defence it met
  *   +0x84 u32 boxes published, +0x88 u8 the enemy slot a check wants published, +0x8A s16 x4 its box (m5 36)
+ *   +0x94 u32 hits on entities with no HP of their own (objects and parts: enemy_box, 2026-11-16)
  *   +0x40 u16[32] the Fusion tile each single-tile cell holds this frame
  *   +0x100 u16[48 * 4] her OAM list after the split */
 #define WPN            0x0203DD00u
@@ -479,6 +480,8 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
 {
     volatile u16 *hit = (volatile u16 *)(0x0203B000u + 0x50);
     u32 fn = *(volatile u32 *)(ent + 0x80);
+    if (*(volatile s16 *)(ent + 0x34) <= 0)
+        W32(0x94)++;                                   /* an object or a part (enemy_box) */
 #ifdef SM_MUT_DAMAGE_ONE
     s32 pre = (s32)fusion_damage * SHOT_S - 1, hp = *(volatile s16 *)(ent + 0x34) - pre;
     if (pre > 0) {
@@ -640,12 +643,33 @@ static void after_hit(u32 ent, u32 rule)
  * SM_MUT_BOX_16x32 is the samus-boxes check's breakage. */
 #define HITBOX_TABLE   0x03001A58u                     /* cvaos: 8 bytes an entry, +0 its attack, +4 its hurt */
 
+/* The lead's sixth play report (2026-11-16): the Arena's and Top Floor's treasure chests (special object 0x21,
+ * cvaos Object21Update), the wrecking balls (0x13), Big Golem's shield and Graham "intangible". Each of them takes the
+ * player's attack the way an enemy does (its update calls Aria's collision step, sub_080421AC, which calls its +0x80
+ * handler), but with no HP of its own, and the pass took only entities with HP. Now an entity with no HP is reached
+ * too when it has a hit handler, is not an Aria enemy by its own id (a dying enemy keeps its handler), and is not one
+ * of the breakables candles.c already answers for (large candles, torches, walls); its handler decides, as for
+ * Soma's weapon. SM_MUT_HP_ONLY (a check's breakage) is the rule of before. */
+extern void sm_aria_bigcandle_update(u8 *e);
+extern void sm_aria_torch_update(u8 *e);
+extern void sm_aria_wall_update(u8 *e);
+extern u32 sf_enemy(u32 ent);                            /* freeze.c: an Aria enemy by its id's own update */
+
 static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 {
-    u32 ent = 0x020004E4u + e * 0x84;
+    u32 ent = 0x020004E4u + e * 0x84, fn = *(volatile u32 *)ent;
     s32 ex, ey;
-    if (!*(volatile u32 *)ent || *(volatile s16 *)(ent + 0x34) <= 0 || *(volatile u8 *)(ent + 0x2D))
+    if (!fn || *(volatile u8 *)(ent + 0x2D))
         return 0;
+    if (*(volatile s16 *)(ent + 0x34) <= 0) {
+#ifdef SM_MUT_HP_ONLY
+        return 0;
+#else
+        if (!*(volatile u32 *)(ent + 0x80) || fn == (u32)sm_aria_bigcandle_update || fn == (u32)sm_aria_torch_update
+            || fn == (u32)sm_aria_wall_update || sf_enemy(ent))
+            return 0;
+#endif
+    }
 #ifndef SM_MUT_HIT_ANY
     if (*(volatile u8 *)(ent + 0x72) & 4)              /* Aria's own gate: the player's attack cannot reach it */
         return 0;
@@ -688,7 +712,8 @@ IW_BODY u32 hit_live_body(u8 *live, u32 all)
     u32 e, ne = 0;
     const volatile u8 *ent = (const volatile u8 *)(0x020004E4u + 0x1B * 0x84);
     for (e = 0x1B; e <= 0x48; e++, ent += 0x84)
-        if (all || (*(const volatile u32 *)ent && *(const volatile s16 *)(ent + 0x34) > 0))
+        if (all || (*(const volatile u32 *)ent && (*(const volatile s16 *)(ent + 0x34) > 0
+                                                  || *(const volatile u32 *)(ent + 0x80))))
             live[ne++] = (u8)e;
     return ne;
 }

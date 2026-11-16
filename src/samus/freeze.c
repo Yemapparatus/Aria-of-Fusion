@@ -173,6 +173,11 @@ static u32 aria_enemy(u32 ent)
     return upd == (e[4] | (u32)e[5] << 8 | (u32)e[6] << 16 | (u32)e[7] << 24);
 }
 
+u32 sf_enemy(u32 ent)                                  /* weapons.c: an object with no HP is not an enemy */
+{
+    return aria_enemy(ent);
+}
+
 u32 sf_freezable(u32 ent)
 {
     u32 parent;
