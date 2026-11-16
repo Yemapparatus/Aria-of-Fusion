@@ -692,6 +692,7 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | 0x0203B000-0x0203B0FF | control block and test switches (the verification added +0xC4 the room her list was built in, +0xC8 frames drawn through a hold, +0xCC to +0xCE the draw hook's cost; test switch +0xBB bit 3; 2026-11-12 +0xD0 to +0xEB the stairs rules' state and counters, stair_snap; +0xEC/+0xF0 the cell cache's counters, +0xF4 to +0xFF the swap's short path and its test switch; 2026-11-13 +0x6C
 to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, copies, frames run; 2026-11-13 +0x4C bit0 Soma's OBJ slots handed back, +0x4D her slot claims, +0x50 u32 the hand-backs, `obj_slots`) | `samus.c` |
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
+| 0x0203D300-0x0203D38F | the freeze's records, 24 x 6 bytes (2026-11-16, `m7-samus-freeze.md`, an enemy frozen whole) | `freeze.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC20-0x0203DC27 | the Forbidden Area's chests: the slot marked, chests opened, her sources counted (2026-11-16, `m7-sixth-report.md` 12) | `candles.c` |
 | 0x0203DC28-0x0203DC2B | which repaired objects the room holds (2026-11-16, `m7-sixth-report.md` 15): the bits, frames to the next walk, the room | `samus.c` |

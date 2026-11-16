@@ -82,6 +82,16 @@ samus-ceiling-mars-demo   Spikes in a ceiling (the lead: "there are some spikes 
   hit given (the unit's counters at 0x0203DC2C and 0x0203F628).
 Mutation: SAMUS_CEILING_MUTATE=none (SM_MUT_NO_CEILING_SPIKES): only the cells at her feet are asked; no hit.
 
+samus-freeze-parts-mars-demo   A frozen enemy is frozen whole (the lead's freezing notes: "Poison worm ... still move
+  while frozen", "Frozen Triton still has a hitbox on his trident", "Ice doesn't seem to freeze fish head";
+  src/samus/freeze.c freeze_group, enemy_part). New as SAMUS (the demo's kit: the Ice Beam), one session: 07-14 at
+  x 110 firing RIGHT at Triton (enemy 0x43; his trident a child, +0x1C him); 07-20 at x 430 firing RIGHT at a Poison
+  Worm (0x47: a head and four segments); 07-14 at x 230 firing RIGHT at a Fish Head pillar (0x41: seven heads). Each
+  time the frozen records (EWRAM 0x0203D300) and, over the next 60 frames, every entity of that id or a child of one.
+  Judged: Triton and his trident frozen; the worm's five frozen and none of them moved; at least five of the pillar's
+  heads frozen.
+Mutation: SAMUS_FREEZEPARTS_MUTATE=alone (SM_MUT_FREEZE_ALONE): only the struck entity freezes; fails all three.
+
 Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
   pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -760,6 +770,82 @@ def samus_ceiling(check="samus-ceiling-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-ceiling-mars-demo": samus_ceiling, "samus-warp-mars-demo": samus_warp, "samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+def freeze_target(t, p, room, x, ids):
+    """Fire her beam RIGHT four times from room x; the target's entities (an id in ids, or a child of one) with
+    whether each is frozen at the start of 60 frames and whether it moved during them."""
+    aria_room_request(t, room[0], room[1], x, 380 if room == (7, 14) else 120)
+    p.run(40)
+    t.keys("RIGHT")
+    p.run(3)
+    for _ in range(4):
+        t.keys("B")
+        p.run(2)
+        t.keys("none")
+        p.run(14)
+
+    def snap():
+        sel = {P0 + e * SLOT for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32)
+               and t.read(P0 + e * SLOT + 0x36, 8) in ids}
+        o = {}
+        for e in range(0x1B, 0xD0):
+            a = P0 + e * SLOT
+            if t.read(a, 32) and (a in sel or t.read(a + 0x1C, 32) in sel):
+                o[e] = (AP.AC.sx(t.read(a + 0x42, 16)) + t.read(0x0200A09A, 16),
+                        AP.AC.sx(t.read(a + 0x46, 16)) + t.read(0x0200A09E, 16), t.read(a + 0x36, 8))
+        return o
+    rec = bytes(t.mem(0x0203D300, 24 * 6))
+    frozen = {rec[i * 6 + 4] for i in range(24) if rec[i * 6 + 5]}
+    a = snap()
+    p.run(60)
+    b = snap()
+    return {"room": list(W.a_room(t)), "parts": len(a), "frozen": sum(1 for e in a if e in frozen),
+            "moved": sum(1 for e in a if b.get(e) != a[e]), "ids": sorted({v[2] for v in a.values()})}
+
+
+def samus_freeze_parts(check="samus-freeze-parts-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_FREEZEPARTS_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "alone":
+        opts["defines"] = {"SM_MUT_FREEZE_ALONE": 1}
+    img, _ = C.build_variant("freezeparts-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""),
+                             units="all", front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=90)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
+        p.run(100)
+        res["triton"] = freeze_target(t, p, (7, 14), 110, (0x43,))
+        t.shot(os.path.join(out, "triton.png"))
+        res["worm"] = freeze_target(t, p, (7, 20), 430, (0x47,))
+        t.shot(os.path.join(out, "worm.png"))
+        res["fish_head"] = freeze_target(t, p, (7, 14), 230, (0x41,))
+        t.shot(os.path.join(out, "fish-head.png"))
+    finally:
+        t.close()
+    tr, wo, fh = res["triton"], res["worm"], res["fish_head"]
+    if not (tr["parts"] >= 2 and tr["frozen"] == tr["parts"] and 0 in tr["ids"]):
+        P.append("Triton and his trident were not frozen together: %r" % tr)
+    if not (wo["parts"] >= 5 and wo["frozen"] == wo["parts"] and wo["moved"] == 0):
+        P.append("the Poison Worm was not frozen whole and still: %r" % wo)
+    if not (fh["frozen"] >= 5):
+        P.append("the Fish Head pillar was not frozen: %r" % fh)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-freeze-parts-mars-demo": samus_freeze_parts, "samus-ceiling-mars-demo": samus_ceiling, "samus-warp-mars-demo": samus_warp, "samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}

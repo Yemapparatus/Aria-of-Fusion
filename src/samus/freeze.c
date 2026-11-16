@@ -66,10 +66,14 @@ typedef int s32;
 #define FZ_PL_N        FZ8(0x0D)
 #define FZ_BURSTS      FZ8(0x0E)
 #define FZ_SAVED       FZ8(0x0F)
-#define FZ_REC(i)      (FZ + 0x10u + 6u * (i))
+/* The lead's freezing notes (2026-11-16): a frozen enemy's parts went on (Triton's trident, a worm's segments), and a
+ * whole enemy is frozen now, so the records moved to a larger block of the unit's own: EWRAM 0x0203D300-0x0203D38F,
+ * between its clipdata tables and its kept tiles, referenced by nothing else (ASSUMED free as the unit's other blocks
+ * of 0x0203B000-0x0203DFFF are). The five of before at FZ+0x10 are unused. */
+#define FZ_REC(i)      (0x0203D300u + 6u * (i))
 #define FZ_FULL        FZ8(0x2E)
 #define FZ_AWAY        FZ8(0x2F)
-#define FZ_RECS        5u
+#define FZ_RECS        24u
 
 #define T_NO_FREEZE    1u
 
@@ -173,6 +177,15 @@ static u32 aria_enemy(u32 ent)
     return upd == (e[4] | (u32)e[5] << 8 | (u32)e[6] << 16 | (u32)e[7] << 24);
 }
 
+/* The lead (2026-11-16): "Ice doesn't seem to freeze fish head". Fish Head (enemy 0x41) is a pillar of heads, each its
+ * own entity with the id, HP (280) and a hit handler, but with an update of its own (cvaos 0x080B3AEC) that is not its
+ * table entry's (0x080B3F40, the pillar's base's) -- so no head was an enemy by the rule above (measured in 07-14).
+ * An entity with HP and a hit handler is a part of an enemy too (a breakable wall has HP but no handler). */
+static u32 enemy_part(u32 ent)
+{
+    return F32(ent) && *(volatile s16 *)(ent + 0x34) > 0 && F32(ent + 0x80) != 0;
+}
+
 u32 sf_enemy(u32 ent)                                  /* weapons.c: an object with no HP is not an enemy */
 {
     return aria_enemy(ent);
@@ -184,7 +197,7 @@ u32 sf_freezable(u32 ent)
     if (FZ_TEST & T_NO_FREEZE)
         return 0;
 #ifndef SM_MUT_FREEZE_ANYTHING                         /* check breakage: whatever she hits freezes (the wall) */
-    if (!aria_enemy(ent))
+    if (!aria_enemy(ent) && !enemy_part(ent))
         return 0;
 #endif
 #ifdef SM_MUT_FREEZE_BOSSES                            /* check breakage: bosses freeze too */
@@ -210,7 +223,63 @@ u32 sf_frozen(u32 ent)
 
 /* Freeze it, or start its 240 again (Fusion: freezeTimer = 240 on every freezing hit; the caller has asked
  * sf_freezable). */
+static u32 freeze_one(u32 ent);
+
+/* The lead (2026-11-16): "Poison worm (and I assume giant worm) still move while frozen", "Frozen Triton still has a
+ * hitbox on his trident". An enemy is often several entities, each with its own update: Triton's trident is a child
+ * whose +0x1C is Triton (measured in 07-14: it attacks through its own call of Aria's collision step), a worm's body
+ * is segments of its id 12-14 px apart (07-20: Poison Worm's head and four segments), Fish Head's pillar is heads of
+ * its id 22 px apart. Freezing one freezes the enemy: its parent (a +0x1C that is a live entity), what names it or
+ * any of the group as its parent, and the entities of its id within 24 px of one of the group, as far as that chain
+ * goes. Each part's own update is held as the struck one's is, so nothing of the enemy moves or attacks; each keeps
+ * its own timer from the same 240. SM_MUT_FREEZE_ALONE is the check's breakage: only the struck entity. */
+#define GROUP_MAX      12u
+#define GROUP_REACH    24
+static u32 is_entity(u32 a)
+{
+    return a >= ENT0 && a < ENT_END && !((a - ENT0) % ENT_SIZE) && F32(a);
+}
+
+static void freeze_group(u32 ent)
+{
+#ifndef SM_MUT_FREEZE_ALONE
+    u32 g[GROUP_MAX], n = 0, k, e;
+    g[n++] = ent;
+    for (k = 0; k < n; k++) {
+        u32 m = g[k], par = F32(m + 0x1C);
+        s32 mx = *(volatile s16 *)(m + 0x42), my = *(volatile s16 *)(m + 0x46);
+        if (is_entity(par) && !rec_of(par) && n < GROUP_MAX && !boss_id((volatile const u8 *)par) && freeze_one(par))
+            g[n++] = par;
+        for (e = 0x1B; e < 0xD0 && n < GROUP_MAX; e++) {
+            u32 c = ENT0 + e * ENT_SIZE;
+            s32 dx, dy;
+            if (!F32(c) || rec_of(c) || c == m)
+                continue;
+            dx = *(volatile s16 *)(c + 0x42) - mx;
+            dy = *(volatile s16 *)(c + 0x46) - my;
+            if (F32(c + 0x1C) == m || (F8(c + 0x36) == F8(m + 0x36) && F8(m + 0x36) && dx >= -GROUP_REACH
+                                        && dx <= GROUP_REACH && dy >= -GROUP_REACH && dy <= GROUP_REACH)) {
+                if (freeze_one(c))
+                    g[n++] = c;
+            }
+        }
+    }
+#else
+    (void)ent;
+#endif
+}
+
 void sf_freeze(u32 ent)
+{
+    if (!freeze_one(ent))
+        return;
+    freeze_group(ent);
+    FZ_MADE++;
+    sm_snd_request(SOUND_FREEZE);                      /* mf SoundPlayNotAlreadyPlaying(SOUND_FREEZE_SPRITE) */
+}
+
+/* Freeze one entity, or start its 240 again; 0 when no record was free. */
+static u32 freeze_one(u32 ent)
 {
     u32 i, r = rec_of(ent), free_r = 0;
     if (!r) {
@@ -223,7 +292,7 @@ void sf_freeze(u32 ent)
         }
         if (!free_r) {
             FZ_FULL++;
-            return;
+            return 0;
         }
         r = free_r;
         F16(r) = (u16)F32(ent);
@@ -234,8 +303,7 @@ void sf_freeze(u32 ent)
     }
     F8(r + 5) = FREEZE_TIME;
     row_set((volatile u8 *)ent, ROW_FROZEN);
-    FZ_MADE++;
-    sm_snd_request(SOUND_FREEZE);                      /* mf SoundPlayNotAlreadyPlaying(SOUND_FREEZE_SPRITE) */
+    return 1;
 }
 
 /* A hit has killed it (Fusion: its freezeTimer goes to 0 with its health): its own update runs its death. */

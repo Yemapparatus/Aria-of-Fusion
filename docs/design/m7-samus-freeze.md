@@ -184,3 +184,26 @@ route's Fusion rooms hold no enemy, hence the Hornoad put into 1/41), `survey.py
   needed a row, and settled the same day (2026-11-15): row 14 stays the freeze's, because Fusion's look is a whole row
   of its own colours; the pickups use her common-sheet rows 2 and 3.
 * No patch site, no IWRAM.
+
+## The lead's freezing notes (2026-11-16): an enemy is frozen whole
+
+**The lead:** "Poison worm (and I assume giant worm) still move while frozen", "Frozen Triton still has a hitbox on his
+trident", "Ice doesn't seem to freeze fish head, didn't test on bone pillar". Measured (`tools/spikes/samus-mode/
+freezeparts.py`, entities dumped in 07-14 and 07-20): an Aria enemy is often several entities, each with its own update.
+Triton (enemy 0x43) has a trident, a child entity whose +0x1C is Triton and which attacks through its own call of
+Aria's collision step; a Poison Worm (0x47) is a head and four segments of its id, 12-14 px apart; a Fish Head
+(0x41) is a pillar of seven heads of its id, 22 px apart, each with HP 280 and a hit handler but an update of its own
+(cvaos 0x080B3AEC), not its table entry's (0x080B3F40, the pillar's base), so no head counted as an enemy and none
+could be frozen.
+
+`freeze.c`: an entity with HP and a hit handler is a part of an enemy and may be frozen (`enemy_part`; a breakable
+wall has HP but no handler); freezing one freezes the enemy (`freeze_group`): its parent (a +0x1C that is a live
+entity), whatever names one of the group as its parent, and the entities of its id within 24 px of one of the group,
+as far as that chain goes (at most 12); each part's update is held as the struck one's is, so nothing of it moves or
+attacks. The records moved to a larger block of the unit's (EWRAM 0x0203D300-0x0203D38F, 24 records; the five at
+FZ+0x10 are unused).
+
+Check `samus-freeze-parts-mars-demo` (new). VERIFIED (2026-11-16): Triton and his trident frozen; the worm's five
+frozen and still for 60 frames; the Fish Head pillar's seven frozen. Mutation `alone` (`SM_MUT_FREEZE_ALONE`): 1 of 2,
+3 of 5 (each hit freezes only what it struck), 2 of 7; fails. Not measured: Giant Worm (0x3E, the same build as the
+Poison Worm's, INFERRED to behave alike) and Bone Pillar (0x08).
