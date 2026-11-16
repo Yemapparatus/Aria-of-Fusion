@@ -1225,3 +1225,21 @@ What this fixes (the notes follow the fixed items in the order reported, `m7-six
   does not move it.
 - **The 08-00 canister** (after Balore) gave her the Screw Attack but not the Giant Bat soul, which it was confirmed to
   give as well (`e870ae6`); that was never built.
+
+**The lead's testing notes on the second round of the sixth report, the same day:**
+
+> * Elevator: Good
+> * Giant bat: Good
+> * Chronomage: Good. You can use ice to freeze chronomage and get through, or screw attack to kill it if you're fast
+>   enough. I like that
+> * Wrecking balls are good
+> * Chests are good
+> * Legion floor dip is good, but the boss still refuses to spawn.
+> * Arena challenge room is good, but there are some spikes on the ceilling that don't seem to have a hitbox.
+
+What this fixes:
+
+- **Accepted by the lead:** the elevator, the Giant Bat soul, Chronomage (freezing him, or killing him with the Screw
+  Attack when fast enough: the lead likes both ways), the wrecking balls, the chests, the floor before Legion, the
+  Arena's challenge room.
+- **Still open:** Legion does not spawn for her; the challenge room's ceiling spikes do not hurt her.
