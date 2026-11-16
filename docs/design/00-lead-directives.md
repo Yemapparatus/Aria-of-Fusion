@@ -1158,3 +1158,25 @@ What this fixes:
   soul comes to her with the Screw Attack from the same canister, so the placement table is otherwise unchanged.
 - **Reading (to be confirmed):** since she equips no souls, *owning* the three is what counts for her against
   Graham.
+
+**The lead's answers to the Samus castle session's questions, the same day:**
+
+> 1: Samus can equip souls in the pause menu, they just don't do anything. Can we make it so she has to equip them
+> for true ending? Same as Soma?
+>
+> 2: Correct
+>
+> 3: Simply open the puzzle for her
+>
+> 4.) The Chronomage rewinds in the hallway leading to the Dainslef in quarters
+
+What this fixes:
+
+- **Her true ending is Soma's rule:** Flame Demon, Giant Bat and Succubus **equipped** (in the pause menu, where she
+  can already equip souls that do nothing for her) when Graham is fought. This replaces the Reading above that owning
+  them would count.
+- **Her hurtbox:** the Reading above is confirmed: in every pose her box is no larger than Soma's, and in ball form no
+  larger than his crouching box.
+- **The Study's backdash puzzle is simply open for her.**
+- **The time-stop gate:** Chronomage rewinds in the Inner Quarters hallway that leads to the Dainslef's room (04-00,
+  where her Ice Missiles are in the playtest mode). That is where her Galamoth equivalent is to be measured.
