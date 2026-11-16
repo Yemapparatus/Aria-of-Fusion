@@ -520,3 +520,65 @@ the eight wing parts 3 px left in the room with the camera; fails.
 Not done: Giant Ghost and Demon Lord, the audit's other "moved" flags, were not re-run against this; any other
 frozen part without the bit is covered by the same rule (INFERRED).
 
+## 22. Small tweaks: damage, the jingle, gears, the Grand Cross
+
+**The lead** (`00-lead-directives.md`, 2026-11-16): six notes. Spikes: `bossfight.py` (now with timed writes,
+reads, a hero switch and the tracer's store watch), `platscan.py` (a sector's rooms: standable objects, moving
+objects, shapes), `roomwalk.py`. MARS demo image.
+
+**Her damage** ("Can we scale it so a fully upgraded beam does 20 damage to Chaos core with all eyes down? And a
+fully upgraded missile does 50"). Chaos's core (enemy 0x70, slot 0x1B, 9999 HP) has defence 120 and stays out of
+reach (+0x72 bit 2) while eyes are up; its second form's defence is 20 an eye still up plus that 120 (cvaos
+`sub_080A4C0C`, read; 120 measured), so 120 with all eyes down. MARS's fully upgraded beam is worth 5 (2 + wave +
+ice + wide) and its missile 45 (measured; the demo's kit is fully upgraded: setting every upgrade bit changes
+nothing). Aria's own step gives 20 for an attack of 98 and 50 for 155 against 120, so beams are now x 98/5 and
+missiles x 31/9 (`weapons.c` `shot_attack`; section 1's x 6 and x 3/2 before). Against an ordinary enemy her beam is
+now 97 (a zombie, defence 1), her charged beam's attack 196 (72 against the core). Bombs, power bombs and contact
+keep x 3. Check `samus-damage-mars-demo`, its raised defence now 120: VERIFIED (2026-11-16), her beam's attack 98
+taking exactly 20 and her missile's 155 taking exactly 50, Aria's own number drawn each time.
+
+**The item jingle** ("item pickup jingles are interuptted if another sound occurs during it"). The jingle (Fusion
+0x10, group 0, seven tracks) plays on Aria's five-track player 1, where her sounds of two tracks or more go too; most
+of her weapon sounds have two (group 3: 22 of them; her missile's 0xD0 in group 4). In Fusion the jingle is on its
+own music track group and nothing of hers touches it. Now (`sound.c` `play`): while one of her music groups' sounds
+(0, 1) holds player 1, a sound of another group goes to its group's own player with its first track; and her music
+groups' sounds take priority 0xFF there, above every effect of Aria's (StartSong replaces a song only for one of at
+least its priority). Her own priorities are compared on their Fusion headers. Check `samus-pickups-mars-demo`,
+extended: the Missiles just taken are fired every 8 frames for the jingle's first 120 frames. VERIFIED: a sound of
+two tracks asked for, and the jingle runs its own 416 frames to Aria's music (416 undisturbed). Mutation `jingle`
+(`SM_MUT_JINGLE_OPEN`): the jingle gives way after 118 frames; fails.
+
+**The Reservoir's sideways platforms** ("don't move Samus when she stands on them"). Not reproduced. In sector 7
+(07-00 to 07-55; `platscan.py`) the one object that moves sideways is 07-19's raft (special object 0x2A, cvaos
+`Object2AUpdate`): it goes right at 1 px a frame to about x 435 and back left. Ridden from the start, she is carried
+both ways with it (x 103 -> 451 out, 447 -> 390 back, the raft's own figures), named as the object she stands on
+the whole time; what took her off, twice, was a hit (a fish, a Medusa Head). Its other standable objects (object 0x29
+in 07-19 and 07-29) move up and down and carry her too. VERIFIED (measured). The lead's room or case is asked for.
+(The Clock Tower's 06-06 and 06-23 have the same raft object.)
+
+**The Clock Tower's gears** ("can be dropped down through - shouldn't be able to"). The gears are shapes (the
+object at 0x0201316C: 06-04, 06-05, 06-10, 06-12, 06-13, 06-14, 06-21, 06-22; measured). Her bridge answers a gear's
+surface as Fusion's one-way platform, and Fusion drops through one on A with DOWN held (mf
+`SamusSetForcedMovementForJumpingOrDropping`, `FORCED_MOVEMENT_MID_AIR_DROP`, read): measured on 06-04's gear, she went
+from y 223 to 388, where A alone is a jump back onto it and Soma never goes below the gear (its turning rim carries
+him down to 258). Now (`samus.c`): on a frame A is pressed with DOWN held and a gear's surface is under her feet,
+Fusion is not told of DOWN, and she jumps. Check `samus-gear-drop-mars-demo` (new): Soma and her on 06-04's gear,
+DOWN held with A tapped, 60 frames. VERIFIED: neither below the gear's centre (Soma 258, she 223). Mutation `drop`
+(`SM_MUT_GEAR_DROP`): she falls to 424; fails.
+
+**Julius's Grand Cross** ("doesn't pull Samus"). Julius (enemy 0x6E, 05-06, 6000 HP, defence 80) floats up in state
+8 for his Grand Cross when hurt (measured with his HP written down to 1500). It pulls Aria's hero through the room's
+shape: the cross registers itself at 0x0201316C, and Aria's player code asks the shape for a sideways push every
+frame and adds it to the hero's x (cvaos `sub_08014A04`: entry 5 of the shape's table at +0x10, called with the shape
+and the hero's room x and y + 1; found with the tracer's store watch, which saw the hero's x moved by his own code and
+no store from Julius). The cross's push (`sub_080D23B8`) is 1 px a frame towards it, more while the hero runs.
+Measured: Soma pulled from x 65 to Julius's 156 in 120 frames; she stood at 132. Now her update asks the shape's push
+too (`samus.c`), in the air or not as Aria's does, through the carry's accumulator -- except a gear's push
+(`sub_0805A840`, its turning), which carried her as it carries Soma for 80 frames (x 87 -> 50, his 89 -> 51) and then
+off its rim where he stays on: left out, as before, and not asked for. Check `samus-grand-cross-mars-demo` (new): Soma
+and her in 05-06, Julius's HP written down, no key. VERIFIED: both pulled onto Julius's x (0 px) during state 8.
+Mutation `none` (`SM_MUT_NO_SHAPE_PUSH`): she stays 97 px off; fails.
+
+**The crash after Chaos** ("no big deal as this is a reset anyway"). Not looked into: reaching the ending needs his
+core beaten through its eyes, and the lead ranks it low.
+

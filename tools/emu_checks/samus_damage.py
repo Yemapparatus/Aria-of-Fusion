@@ -13,12 +13,16 @@ samus-damage-mars-demo   The demo image of `make demo-mars`. Two tracer sessions
 On the first frame an enemy's HP falls: every damage number Aria made that frame (an entity with the update routine
 cvaos sub_08042DE8; its digits at +0x18..+0x22, right-aligned, 0x0C blank: read at run time, VERIFIED against the HP)
 is read and compared with the HP each enemy lost.
-Then (m5, 2026-11-13) the enemy's own defence field (+0x3D) is raised to 100 and its HP topped up, and she hits it
-again; then (2026-11-16) the defence is put back, she is given missiles and hits with one (R held).
+Then (m5, 2026-11-13) the enemy's own defence field (+0x3D) is raised and its HP topped up, and she hits it again;
+then (2026-11-16) she is given missiles and hits with one (R held), the defence still raised. The raised defence is
+120 since 2026-11-16: Chaos's core with all its eyes down (cvaos sub_080A4C0C, read; 120 measured), the yardstick of
+the lead's figures ("a fully upgraded beam does 20 damage to Chaos core with all eyes down ... a fully upgraded
+missile does 50"; the demo's kit is fully upgraded).
 Judged: in N the numbers are the HP taken (Aria's own rule, and the digit reading); in S the same, and more than 1;
-and both of her hits took exactly what Aria's own damage step gives for the attack the unit handed over against the
-defence it met (((attack - defence / 2) * (256 - defence)) >> 8, at least 1; cvaos sub_08021530, read), the hit
-against the raised defence taking less than the first.
+and all three of her hits took exactly what Aria's own damage step gives for the attack the unit handed over against
+the defence it met (((attack - defence / 2) * (256 - defence)) >> 8, at least 1; cvaos sub_08021530, read), the hit
+against the raised defence taking less than the first; the attacks are MARS's figures x 98/5 (beams) and x 31/9
+(missiles); against 120 her beam takes 20 and her missile 50.
 Mutations: SAMUS_DAMAGE_MUTATE=one (SM_MUT_DAMAGE_ONE): the old hit (the damage less 1 taken off by the unit, then
 Aria's handler with an attack of 0, which deals 1 and shows 1): S fails. SAMUS_DAMAGE_MUTATE=table
 (SM_MUT_DAMAGE_TABLE): on a MARS base her damage comes from the unit's copy of Fusion's per-type table instead of
@@ -49,13 +53,15 @@ WPN = 0x0203DD00                  # weapons.c: +0x39 MARS's beam damage, +0x3A i
                                   # +0x3C the attack of the last hit, +0x3E the defence it met
 SB_EQ = 0x02035800 + (0x03001310 - 0x03000000)   # her swap buffer's gEquipment (MARS's SamusUpgrades)
 PROJ_BUF = 0x02035800 + 0x960     # her projectile table in the swap buffer, 16 x 0x20 (status byte first)
-SHOT_BEAM = 6                     # weapons.c shot_attack (the lead, 2026-11-16): a beam hit's attack is its damage x 6
-SHOT_MISS = (3, 2)                # and a missile's x 3 / 2 (both were x 3, SHOT_S, before)
+SHOT_BEAM = (98, 5)               # weapons.c shot_attack (the lead, 2026-11-16): a beam hit's attack is its damage x 98/5
+SHOT_MISS = (31, 9)               # and a missile's x 31/9 (x 6 and x 3/2 earlier that day, x 3 before)
+LEAD_BEAM, LEAD_MISSILE = 20, 50  # the lead: a fully upgraded beam does 20 to Chaos's core with all eyes down, a missile 50
 EQ_WEAPONS, EQ_MISSILES = 0x0B, 4 # her gEquipment: weaponsStatus (bit 0 missiles), current missiles
 # MARS's own beam rule is 2 + wave + ice + wide (ref/mars-fusion-asm/src/nonlinear/beam-stacking.s, read), with
 # bits 1 wide, 3 wave, 4 ice of gEquipment.beamStatus. Charge (bit 0) is left clear: only-charge has its own x1.5.
 MARS_BEAM = ((0x00, 2), (0x02, 3), (0x0A, 4), (0x1A, 5))
-DEF_POKE = 100                    # the defence the check gives the enemy for its second hit (Aria's own field +0x3D)
+DEF_POKE = 120                    # the defence the check gives the enemy for its second and third hits (Aria's own field
+                                  # +0x3D): Chaos's core with all eyes down (cvaos sub_080A4C0C, read; 120 measured)
 NUM_DIGITS = 0x18                 # the number entity's digits, 11 bytes, 0x0C blank
 
 
@@ -218,12 +224,11 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
             # The lead's sixth play report (2026-11-16): her missiles hit at half their strength of before, her beams
             # at twice. A missile hit, with her missiles given and armed (R held) and every live enemy's defence put
             # back to the room's own (the zombies of 00-03 share one), so that its drop is a real figure.
-            for e in live_enemies(t):
-                t.write(P0 + e * SLOT + 0x3D, 8, res["own_defence"])
+            # (2026-11-16, the lead's figures) against the raised defence too: Chaos's core with all eyes down.
             t.write(SB_EQ + EQ_WEAPONS, 8, t.read(SB_EQ + EQ_WEAPONS, 8) | 1)
             t.write(SB_EQ + EQ_MISSILES, 16, 50)
             t.run(4)
-            res["missile_hit"] = one_hit(False, arm="R+", name="-missile")
+            res["missile_hit"] = one_hit(False, raise_def=True, arm="R+", name="-missile")
             res["missile_hit"]["missiles_left"] = t.read(SB_EQ + EQ_MISSILES, 16)
     finally:
         t.close()
@@ -288,14 +293,22 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
          "S: her beam damage read %r as her beam upgrades went %r; MARS's own rule (2 + wave + ice + wide) wants "
          "%r, so the unit is not asking MARS for it", m.get("cached"), ["0x%02X" % b for b, _ in MARS_BEAM],
          [d for _, d in MARS_BEAM])
-    want(m.get("beam") and s.get("attack") == SHOT_BEAM * m["beam"],
-         "S: the hit handed over an attack of %r; MARS says her beam is worth %r, which at the beam scale of %d is %r",
-         s.get("attack"), m.get("beam"), SHOT_BEAM, SHOT_BEAM * (m.get("beam") or 0))
+    want(m.get("beam") and s.get("attack") == m["beam"] * SHOT_BEAM[0] // SHOT_BEAM[1],
+         "S: the hit handed over an attack of %r; MARS says her beam is worth %r, which at the beam scale of %d/%d is %r",
+         s.get("attack"), m.get("beam"), SHOT_BEAM[0], SHOT_BEAM[1], (m.get("beam") or 0) * SHOT_BEAM[0] // SHOT_BEAM[1])
+    # The lead's figures, measured on Aria's own step against the core's defence (the demo's kit is fully upgraded:
+    # MARS's beam 5, missile 45).
+    want(m.get("beam") == 5 and hard.get("defence") == DEF_POKE and (hard.get("drops") or [None])[0] == LEAD_BEAM,
+         "S hard: her fully upgraded beam (MARS %r) took %r against Chaos's core's defence %r; the lead wants %d",
+         m.get("beam"), hard.get("drops"), hard.get("defence"), LEAD_BEAM)
+    want(m.get("missile") == 45 and mh.get("defence") == DEF_POKE and (mh.get("numbers") or [None])[0] == LEAD_MISSILE,
+         "S missile: her fully upgraded missile (MARS %r) took %r against Chaos's core's defence %r; the lead wants %d",
+         m.get("missile"), mh.get("numbers"), mh.get("defence"), LEAD_MISSILE)
     want(m.get("missile"), "S: MARS's own missile damage was never read (the block holds %r)", m.get("missile"))
     want(m.get("missile") and mh.get("attack") == m["missile"] * SHOT_MISS[0] // SHOT_MISS[1]
          and mh.get("missiles_left", 50) < 50,
          "S missile: the hit handed over an attack of %r (missiles left %r of 50); MARS says her missile is worth %r, "
-         "which at the missile scale of 3/2 is %r", mh.get("attack"), mh.get("missiles_left"), m.get("missile"),
+         "which at the missile scale of 31/9 is %r", mh.get("attack"), mh.get("missiles_left"), m.get("missile"),
          (m.get("missile") or 0) * SHOT_MISS[0] // SHOT_MISS[1])
     pc = pr.get("pierce") or {}
     want((pc.get("plasma") or {}).get("through", 0) > 0,

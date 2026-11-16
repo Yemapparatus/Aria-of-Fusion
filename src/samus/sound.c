@@ -191,6 +191,16 @@ static void play(u32 op, u32 id)
     h = (const u8 *)sm_f_sSoundDataEntries[id * 2];
     group = sm_f_sSoundDataEntries[id * 2 + 1] & 7;
     player = player_for(op, h, group);
+#ifndef SM_MUT_JINGLE_OPEN
+    /* The lead, 2026-11-16: "It seems that a item pickup jingles are interuptted if another sound occurs during it".
+     * Fusion plays its item jingle (0x10, seven tracks) on its music track group (0) and her sounds on their own
+     * groups, so nothing of hers stops it there. Here the jingle holds Aria's five-track player 1, where her sounds of
+     * two or more tracks go too (her beam's and missile's among them): her next shot ended it. While one of her music
+     * groups' sounds (0, 1) plays there, a sound of another group goes to its group's own player, with its first
+     * track. SM_MUT_JINGLE_OPEN is the check's breakage. */
+    if (player == PLAYER_MULTI && group >= 2 && op != OP_VOICE && ours_playing(PLAYER_MULTI) && GRP1 < 2)
+        player = player_of_group[group];
+#endif
     info = info_of(player);
     cap = sm_a_gMPlayTable[player * 3 + 2] & 0xFF;
     n = h[0];
@@ -211,8 +221,8 @@ static void play(u32 op, u32 id)
     if (cur && !(st & 0x80000000u) && (st & 0xFFFFu)) {
         if (cur == c) {
             /* One of hers: Fusion's rule (InitTrack: only a priority-checked group refuses, when the playing
-             * sound's priority is higher). */
-            if (checked && cur[2] > prio) {
+             * sound's priority is higher), on the priorities of their Fusion headers. */
+            if (checked && aria_prio(((const u8 *)SRC(player))[2]) > prio) {
                 SND_LOST++;
                 return;
             }
@@ -229,7 +239,7 @@ static void play(u32 op, u32 id)
     if (op != OP_VOICE && !SM_MUT_GROUP_SPLIT) {
         u32 o = player == PLAYER_MULTI ? player_of_group[group] : PLAYER_MULTI;
         if (o != player && ours_playing(o) && *group_of(o) == group) {
-            if (checked && copy_of(o)[2] > prio) {
+            if (checked && aria_prio(((const u8 *)SRC(o))[2]) > prio) {
                 SND_LOST++;
                 return;
             }
@@ -242,6 +252,11 @@ static void play(u32 op, u32 id)
         c[i] = h[i];
     c[0] = (u8)n;
     c[2] = (u8)prio;
+#ifndef SM_MUT_JINGLE_OPEN
+    if (player == PLAYER_MULTI && group < 2 && op != OP_VOICE)
+        c[2] = 0xFF;                               /* her music (the jingle) above every effect of Aria's: StartSong
+                                                      replaces a song only for one of at least its priority */
+#endif
     c[3] = (u8)(h[3] & 0x7F);                      /* never the mixer's reverb (port-cross-sound.md) */
     SRC(player) = (u32)h;
     *group_of(player) = (u8)(op == OP_VOICE ? 8 : group);

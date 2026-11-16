@@ -6,7 +6,9 @@ frames of every 8, e.g. "LEFT~B:120"). Every EVERY frames: Aria's hold and game 
 entity slot 0x1B-0x7F that has HP or a hit handler: slot, id (+0x36), HP (+0x34), +0x72, +0x73, +0x0A state, place
 (world), update and handler addresses (vanilla Aria). Her hit counters: weapons.c's enemy hits (WPN+0x90/+0x94).
     ROOM=09-04 AT=x,y SCENE=600 STEPS=... EVERY=10 SHOTS=f,... SLOTS=0x1B-0x7F ONLY=0x1E,... ALL=1 (slots with no HP
-    and no handler too) SKIP=a0809E888,... (update addresses left out)"""
+    and no handler too) SKIP=a0809E888,... (update addresses left out) POKEAT=frame:0xADDR:bits:value,... (writes)
+    WPN=1 (her MARS damages and the last hit's attack and defence) STOREWATCH=0xLO:0xHI (the tracer's store watch on
+    that range for the whole run, to watch.txt)"""
 import os
 import sys
 
@@ -68,6 +70,13 @@ def ents():
 
 
 def line(f):
+    if E("READ"):                                      # READ=0xADDR:bits,...: printed with every line
+        print(f, "read", " ".join("%s=%X" % (a, t.read(int(a, 0), int(b))) for a, b in
+                                  (w.split(":") for w in E("READ").split(","))), flush=True)
+    if E("WPN"):                                       # her MARS damages: beam, charged, missile; last attack
+        print(f, "mars beam %d charged %d missile %d last attack %d def %d" % (
+            t.read(0x0203DD39, 8), t.read(0x0203DD3A, 8), t.read(0x0203DD3B, 8), t.read(0x0203DD3C, 16),
+            t.read(0x0203DD3E, 8)), flush=True)
     print(f, "hold", t.read(0x0200001B, 8), "state", t.read(0x02000064, 8), "room", W.a_room(t), "at", W.a_x(t),
           AP.AC.sx(t.read(W.A_P0 + 0x46, 16)) + t.read(0x0200A09E, 16), "|", " ; ".join(ents()), flush=True)
 
@@ -76,14 +85,20 @@ try:
     t.sram_load(b"\xff" * T.SRAM_SIZE)
     t.cmd("reset")
     t.clear_trace()
-    H.new_game(p, 0, P, "New")
-    W.ride_in(p, P, "r")
-    W.step_off_and_board(p, 0, P, "b")
-    W.elevator_to_castle(p, P, "c")
+    if E("HERO") == "soma":                            # HERO=soma: Aria's own hero, the yardstick
+        H.new_game(p, 1, P, "New")
+    else:
+        H.new_game(p, 0, P, "New")
+        W.ride_in(p, P, "r")
+        W.step_off_and_board(p, 0, P, "b")
+        W.elevator_to_castle(p, P, "c")
     p.run(100)
     aria_room_request(t, sec, rm, at[0], at[1])
     p.run(40)
     f = 0
+    if E("STOREWATCH"):                                # STOREWATCH=0xLO:0xHI: the code storing there, to watch.txt
+        lo_, hi_ = E("STOREWATCH").split(":")
+        t.cmd("watch %s %s %s" % (lo_, hi_, os.path.join(out, "watch.txt")))
     for i in range(int(E("SCENE", "0"))):
         t.keys("A" if i % 8 < 2 else "none")
         p.run(1)
@@ -101,10 +116,22 @@ try:
                 t.keys(k)
             p.run(1)
             f += 1
+            if E("WATCHAT"):                           # WATCHAT=on:off:0xLO:0xHI: the store watch for frames on-off
+                on_, off_, lo_, hi_ = E("WATCHAT").split(":")
+                if f == int(on_):
+                    t.cmd("watch %s %s %s" % (lo_, hi_, os.path.join(out, "watch.txt")))
+                elif f == int(off_):
+                    t.cmd("watch off")
+            for w in [w for w in E("POKEAT", "").split(",") if w]:   # POKEAT=frame:0xADDR:bits:value,...
+                fr, a, b, v = w.split(":")
+                if int(fr) == f:
+                    t.write(int(a, 0), int(b), int(v, 0))
             if f % every == 0:
                 line(f)
             if f in shots:
                 t.shot(os.path.join(out, "f%04d.png" % f))
     t.keys("none")
+    if E("STOREWATCH"):
+        t.cmd("watch off")
 finally:
     t.close()

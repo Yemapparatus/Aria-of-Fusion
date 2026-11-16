@@ -23,6 +23,21 @@ samus-freeze-camera-mars-demo   A frozen Flame Demon (07-13; src/samus/freeze.c 
   position (Aria moves a part placed from its parent only through its own update; the body, +0x59 bit 1 set, is moved
   by Aria's camera step, cvaos sub_08000F60).
 Mutation: SAMUS_FREEZECAM_MUTATE=screen (SM_MUT_FROZEN_ON_SCREEN): the wing parts keep their place on the screen.
+
+samus-gear-drop-mars-demo   A Clock Tower gear (06-04, its shape at 0x0201316C; the lead: "Vertical Gears in clock tower
+  can be dropped down through - shouldn't be able to"; src/samus/samus.c GEAR_NO_DROP). Two sessions, New as SOMA
+  (the yardstick) and New as SAMUS, each put on the gear's top (x 96) and then DOWN held with A pressed for 2 frames
+  of every 12, 60 frames. Judged: Soma stays on the gear (his feet never below its centre, y 288: measured, its
+  turning rim carries him down to 258); and so does she (Fusion's own drop through a one-way platform took her to
+  y 388).
+Mutation: SAMUS_GEARDROP_MUTATE=drop (SM_MUT_GEAR_DROP): Fusion is told of DOWN; she drops through.
+
+samus-grand-cross-mars-demo   Julius's Grand Cross (05-06; the lead: "Julius's Grand Cross doesn't pull Samus";
+  samus.c, the shape's push). Two sessions, New as SOMA (the yardstick) and New as SAMUS, each put in 05-06 at x 60 with
+  Julius's HP written down to 1500 (his Grand Cross, state 8, comes then: measured) and her energy kept up, no key.
+  Judged: in the frames Julius is in state 8, each is pulled to within 16 px of his x (measured: Soma 65 -> 156 in
+  120 frames; she stood at 132).
+Mutation: SAMUS_GRANDCROSS_MUTATE=none (SM_MUT_NO_SHAPE_PUSH): the shape's push is not asked; she is not pulled.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -38,7 +53,7 @@ import sram_trace as T  # noqa: E402
 
 P0, SLOT = 0x020004E4, 0x84
 CAM_X, CAM_Y = 0x0200A09A, 0x0200A09E
-GRAHAM, LEGION, FLAME_DEMON = 0x6F, 0x6C, 0x68
+GRAHAM, LEGION, FLAME_DEMON, JULIUS = 0x6F, 0x6C, 0x68, 0x6E
 
 
 def image(name, base, mut, defines):
@@ -51,18 +66,25 @@ def image(name, base, mut, defines):
     return img
 
 
-def castle(img, out, tag, P):
+def castle(img, out, tag, P, hero=0):
     t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=120)
     p = AP.Play(t, P)
     t.sram_load(b"\xff" * T.SRAM_SIZE)
     t.cmd("reset")
     t.clear_trace()
-    H.new_game(p, 0, P, "New as SAMUS")
-    W.ride_in(p, P, "ride")
-    W.step_off_and_board(p, 0, P, "board")
-    W.elevator_to_castle(p, P, "elevator")
+    if hero == 1:
+        H.new_game(p, 1, P, "New as SOMA")
+    else:
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
     p.run(100)
     return t, p
+
+
+def room_y(t):
+    return AP.AC.sx(t.read(P0 + 0x46, 16)) + t.read(CAM_Y, 16)
 
 
 def slots(t, pred):
@@ -207,5 +229,85 @@ def samus_freeze_camera(check="samus-freeze-camera-mars-demo", base="mars-demo")
     return finish(check, out, res, P)
 
 
+def gear_session(img, out, tag, hero, P):
+    t, p = castle(img, out, tag, P, hero)
+    ys = []
+    try:
+        aria_room_request(t, 6, 4, 96, 150)
+        p.run(60)
+        ys.append(room_y(t))
+        for i in range(60):
+            t.keys("DOWN+A" if i % 12 < 2 else "DOWN")
+            t.run(1)
+            ys.append(room_y(t))
+        t.keys("none")
+        t.shot(os.path.join(out, tag + "-gear.png"))
+    finally:
+        t.close()
+    return {"y_first": ys[0], "y_max": max(ys), "y_last": ys[-1]}
+
+
+def samus_gear_drop(check="samus-gear-drop-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_GEARDROP_MUTATE", "")
+    img = image("geardrop-demo", base, mut, {"drop": "SM_MUT_GEAR_DROP"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    n = res["N"] = gear_session(img, out, "N", 1, P)
+    s = res["S"] = gear_session(img, out, "S", 0, P)
+    limit = 288                                        # the gear's centre (y 288, radius 64): below it is through
+                                                       # (Soma rides its turning rim down to 258, measured)
+    if not (n["y_max"] <= limit):
+        P.append("Soma, the yardstick, went down through the gear: %r" % n)
+    if not (s["y_max"] <= limit):
+        P.append("DOWN with A took her down through the gear (her feet to y %d, Soma's to %d): %r"
+                 % (s["y_max"], n["y_max"], s))
+    return finish(check, out, res, P)
+
+
+def cross_session(img, out, tag, hero, P):
+    t, p = castle(img, out, tag, P, hero)
+    jul = P0 + 0x24 * SLOT
+    res = {"pulled": []}
+    try:
+        aria_room_request(t, 5, 6, 60, 120)
+        p.run(40)
+        for f in range(1300):
+            if f == 460:
+                t.write(jul + 0x34, 16, 1500)          # Julius's HP down: his Grand Cross comes
+            if f % 40 == 0:
+                t.write(0x0201327A, 16, 300 if hero == 1 else 99)   # the hero's HP word kept up
+            t.run(1)
+            if t.read(jul, 32) and t.read(jul + 0x36, 8) == JULIUS and t.read(jul + 0x0A, 8) == 8:
+                jx = AP.AC.sx(t.read(jul + 0x42, 16)) + t.read(CAM_X, 16)
+                res["pulled"].append(abs(W.a_x(t) - jx))
+        t.shot(os.path.join(out, tag + "-cross.png"))
+    finally:
+        t.close()
+    res["frames"] = len(res["pulled"])
+    res["nearest"] = min(res["pulled"]) if res["pulled"] else None
+    res["pulled"] = res["pulled"][::20]
+    return res
+
+
+def samus_grand_cross(check="samus-grand-cross-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_GRANDCROSS_MUTATE", "")
+    img = image("grandcross-demo", base, mut, {"none": "SM_MUT_NO_SHAPE_PUSH"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    n = res["N"] = cross_session(img, out, "N", 1, P)
+    s = res["S"] = cross_session(img, out, "S", 0, P)
+    if not (n["frames"] and n["nearest"] is not None and n["nearest"] <= 16):
+        P.append("Soma, the yardstick, was not pulled to Julius in his Grand Cross: %r" % n)
+    if not (s["frames"] and s["nearest"] is not None and s["nearest"] <= 16):
+        P.append("she was not pulled to Julius in his Grand Cross (nearest %r px; Soma %r): %r"
+                 % (s["nearest"], n["nearest"], s))
+    return finish(check, out, res, P)
+
+
 CHECKS = {"samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
-          "samus-freeze-camera-mars-demo": samus_freeze_camera}
+          "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
+          "samus-grand-cross-mars-demo": samus_grand_cross}

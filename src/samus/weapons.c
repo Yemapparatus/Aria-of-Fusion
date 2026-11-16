@@ -52,9 +52,15 @@ typedef int s32;
                                           * six hits a second to his two. Since the lead's sixth play report
                                           * (2026-11-16) it holds only for her bombs, power bombs and contact
                                           * damage: shot_attack below. */
-#define SHOT_BEAM      6                 /* the lead, 2026-11-16: "Beams need to be like twice as strong" */
-#define SHOT_MISS_NUM  3                 /* and "Missiles need to be like half as strong": x 3/2 */
-#define SHOT_MISS_DEN  2
+/* The lead, 2026-11-16 (after "Beams need to be like twice as strong", x 6, and "Missiles need to be like half as
+ * strong", x 3/2): "Can we scale it so a fully upgraded beam does 20 damage to Chaos core with all eyes down? And a
+ * fully upgraded missile does 50". The core's defence with all eyes down is 120 (cvaos sub_080A4C0C: 20 an eye still
+ * up plus its own 120, read; 120 measured), MARS's fully upgraded beam is worth 5 and its missile 45 (measured), and
+ * Aria's own step gives 20 for an attack of 98 and 50 for 155 against 120: beams x 98/5, missiles x 31/9. */
+#define SHOT_BEAM_NUM  98
+#define SHOT_BEAM_DEN  5
+#define SHOT_MISS_NUM  31
+#define SHOT_MISS_DEN  9
 
 /* Fusion RAM (vanilla addresses; inside her swap they are live, outside it they are in her buffer) */
 #define gCurrentPowerBomb   0x03000110u
@@ -474,8 +480,8 @@ static s32 aria_damage(s32 a, u32 d)
 }
 
 /* The attack a hit of hers hands Aria, from the projectile's Fusion (MARS) damage. The lead's sixth play report
- * (2026-11-16, 00-lead-directives.md): beams twice their strength of before (types 0-9, the charged ones included,
- * and the flare, 15) and missiles half (10-14, and the diffusion flake, 18, the missile's own pieces); bombs (16),
+ * (2026-11-16, 00-lead-directives.md): beams (types 0-9, the charged ones included, and the flare, 15) x 98/5 and
+ * missiles (10-14, and the diffusion flake, 18, the missile's own pieces) x 31/9 (above); bombs (16),
  * power bombs (17) and contact (type 0x100 | pose) keep SHOT_S. The attack is what doubles or halves; Aria's own
  * step then takes the enemy's defence off it, as it does for Soma's.
  * SM_MUT_DAMAGE_SCALE_ONE (the samus-damage check's breakage): one scale for everything, as before. */
@@ -483,7 +489,7 @@ static s32 shot_attack(u32 d, u32 type)
 {
 #ifndef SM_MUT_DAMAGE_SCALE_ONE
     if (type < 10 || type == 15)
-        return (s32)d * SHOT_BEAM;
+        return (s32)d * SHOT_BEAM_NUM / SHOT_BEAM_DEN;
     if (type < 15 || type == 18)
         return (s32)d * SHOT_MISS_NUM / SHOT_MISS_DEN;
 #endif

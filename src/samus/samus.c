@@ -948,6 +948,9 @@ static int plat_floor(int x, int y)
  * Fusion's hero rather than Aria's, and is what stops her bumping her head on it from below.
  * SM_MUT_NO_SHAPE leaves the shape alone, which is what the unit did before section 23. */
 #define SHAPE_SLOT     (*(volatile u32 *)0x0201316Cu)
+extern s32 sm_aria_gear_push(u32 obj, u32 x, u32 y);  /* cvaos sub_0805A840: a gear shape's sideways push */
+#define GEAR_NO_DROP   (*(volatile u8 *)0x0203DFF0u)   /* drops through a gear turned into jumps (the weapons block's +0x2F0) */
+#define SHAPE_PUSHES   (*(volatile u16 *)0x0203DFF2u)  /* frames a shape pushed her sideways (+0x2F2) */
 #define CAM_X16        (*(volatile s32 *)0x0200A098u)
 #define CAM_Y16        (*(volatile s32 *)0x0200A09Cu)
 #define SHAPE_EDGE     6                 /* its own |dx| <= radius - 6 */
@@ -2155,6 +2158,33 @@ static void spike_check(void)
      * applies it to the hero it stands on, so it is applied while she is on the ground; what Aria put in its own
      * word is taken as it is, and only the remainder her quarter pixels cannot hold is kept here. */
     GEAR_PUSH = 0;
+#ifndef SM_MUT_NO_SHAPE_PUSH
+    /* The lead, 2026-11-16: "Julius's Grand Cross doesn't pull Samus". Aria's hero asks the room's registered shape
+     * (0x0201316C, the Clock Tower's gears and Julius's cross register there) for a sideways push every frame and adds
+     * it to his x (cvaos sub_08014A04: entry 5 of the shape's function table at +0x10, called with the shape and the
+     * hero's room x and y + 1, its answer 16.16). The cross's (sub_080D23B8) is 1 px a frame towards it, more when the
+     * hero runs (from slot 0's +0x48, which her unit keeps); measured on Soma in 05-06: x 65 -> 156, Julius's, in 120
+     * frames, where she stood still. Her update never asked. It asks now, in the air or not as Aria's does, through
+     * the carry's accumulator -- except a Clock Tower gear's (sub_0805A840, its turning): measured in 06-04 it carried
+     * her as it carries Soma for 80 frames (x 87 -> 50, his 89 -> 51) and then off its rim where he stays on, so it
+     * is left out, as it was before. SM_MUT_NO_SHAPE_PUSH is the check's breakage. */
+    {
+        u32 obj = SHAPE_SLOT, fn = obj ? *(volatile u32 *)(*(volatile u32 *)(obj + 0x10u) + 0x14u) : 0;
+        if (fn && (fn | 1) != ((u32)sm_aria_gear_push | 1)) {
+            volatile u8 *p0 = (volatile u8 *)0x020004E4u;
+            u32 rx = (u32)((s32)*(volatile s16 *)(p0 + 0x42) + CAM_X) & 0xFFFF;
+            u32 ry = (u32)((s32)*(volatile s16 *)(p0 + 0x46) + CAM_Y + 1) & 0xFFFF;
+            s32 v = ((s32 (*)(u32, u32, u32))fn)(obj, rx, ry), k;
+            if (v) {
+                GEAR_ACC += v;
+                k = GEAR_ACC / 16384;
+                GEAR_ACC -= k * 16384;
+                GEAR_PUSH += k;
+                SHAPE_PUSHES++;
+            }
+        }
+    }
+#endif
 #ifndef SM_MUT_NO_PLAT_CARRY
     /* m7 (the sixth play report, the Arena's ride, PLAT_SAG above): a standable object she stands on carries her by
      * its own x speed (+0x48, 16.16), as it carries Aria's hero; through the gear's accumulator (she cannot be on both
@@ -2162,9 +2192,11 @@ static void spike_check(void)
     if (PLAT_ON && F8(gSamusData + 0x20) == 0) {
         s32 v = *(volatile s32 *)(PLAT_ON + 0x48);
         if (v) {
+            s32 k;
             GEAR_ACC += v;
-            GEAR_PUSH = GEAR_ACC / 16384;
-            GEAR_ACC -= GEAR_PUSH * 16384;
+            k = GEAR_ACC / 16384;
+            GEAR_ACC -= k * 16384;
+            GEAR_PUSH += k;
         }
     }
 #endif
@@ -2177,10 +2209,12 @@ static void spike_check(void)
             s32 v = ARIA_GEAR;
             if (t == 3)
                 v = -v;
+            s32 k;
             GEAR_ACC += v;
-            GEAR_PUSH = GEAR_ACC / 16384;              /* 16.16 pixels -> her quarter pixels */
-            GEAR_ACC -= GEAR_PUSH * 16384;
-            if (GEAR_PUSH)
+            k = GEAR_ACC / 16384;                      /* 16.16 pixels -> her quarter pixels */
+            GEAR_ACC -= k * 16384;
+            GEAR_PUSH += k;
+            if (k)
                 GEAR_FRAMES++;
         }
 #endif
@@ -2747,6 +2781,22 @@ void sm_update(u8 *e)
             CURSE_REFUSED++;
         keys &= ~arm;
         newk &= ~arm;
+    }
+#endif
+#ifndef SM_MUT_GEAR_DROP
+    /* The lead, 2026-11-16: "Vertical Gears in clock tower can be dropped down through - shouldn't be able to". Her
+     * bridge answers a gear's surface (shape_surface) as Fusion's one-way platform, and Fusion drops through one on A
+     * with DOWN held (mf SamusSetForcedMovementForJumpingOrDropping: FORCED_MOVEMENT_MID_AIR_DROP when
+     * SamusCheckStandingOnDropThroughClipdata); measured on 06-04's gear, she fell through it (y 223 -> 388) where A
+     * alone is a jump back onto it. Aria's hero does not drop through a gear. So on a frame A is pressed with DOWN
+     * held while a gear's surface is under her feet, Fusion is not told of DOWN: she jumps. SM_MUT_GEAR_DROP is the
+     * check's breakage. */
+    if ((newk & 1u) && (keys & 0x80u)) {
+        int fx = (int)(F16(gSamusData + 0x16) >> 2) - X_OFF, fy = (int)(F16(gSamusData + 0x18) >> 2);
+        if (shape_surface(fx, fy + 1) >= 0) {
+            keys &= ~0x80u;
+            GEAR_NO_DROP++;
+        }
     }
 #endif
     F16(gButtonInput) = keys;

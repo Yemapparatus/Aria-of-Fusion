@@ -1303,3 +1303,25 @@ What this fixes:
 - Her damage against Graham (and any enemy of high defence) stays Aria's own step: her attack against the enemy's
   defence, as for Soma. No boss-specific scaling.
 
+## 2026-11-16: small tweaks after the repairs of section 21
+
+> Ok excellent, just a couple small tweaks:
+>
+> * It seems that a item pickup jingles are interuptted if another sound occurs during it
+> * Sideways moving platforms in Reservoir don't move Samus when she stands on them
+> * Vertical Gears in clock tower can be dropped down through - shouldn't be able to
+> * Julius's Grand Cross doesn't pull Samus
+> * Game crashes after beating Chaos. no big deal as this is a reset anyway
+> * Missiles and Beams are too weak. Can we scale it so a fully upgraded beam does 20 damage to Chaos core with all
+>   eyes down? And a fully upgraded missile does 50
+
+What this fixes:
+
+- **To repair:** her item jingle is cut off by another sound; the Reservoir's sideways platforms do not carry her;
+  she can drop through the Clock Tower's vertical gears; Julius's Grand Cross does not pull her.
+- **Low priority** (the lead: "no big deal as this is a reset anyway"): the game crashes after Chaos is beaten.
+- **Her damage, a new scale:** a fully upgraded beam does 20 to Chaos's core with all its eyes down, a fully
+  upgraded missile 50. **Reading:** the scale factors of section 1 (beams x 6, missiles x 3/2) are set so that Aria's
+  own damage step lands on those figures against the core's defence, and stay Aria's rule against everything else
+  (the lead's "Keep Aria's rule" of the same day).
+

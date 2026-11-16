@@ -6,7 +6,7 @@ samus-parts-mars-demo   The demo image of `make demo-mars`. One tracer session, 
   a body (enemy 0x45 with its HP, 1200) and parts with no HP whose hit handler (cvaos sub_080AD00C) answers for him;
   Aria's own collision step calls a part's handler when the player's attack reaches it, and her pass used to take only
   entities with HP. Judged: her shots hit parts (the unit's count at WPN+0x94) and Big Golem's HP falls by at least
-  200 (measured 2026-11-16: 1200 -> 213).
+  200 (measured 2026-11-16: 1200 -> 213; with the damage scale of section 22 he dies, 1200 -> -1350).
 Mutation: SAMUS_PARTS_MUTATE=hp (SM_MUT_HP_ONLY): the pass takes only entities with HP again; no part is hit.
 
 samus-puzzle-mars-demo   The Study's back-dash head (02-18, special object 0x37; the lead: "Simply open the puzzle
@@ -165,7 +165,8 @@ def samus_parts(check="samus-parts-mars-demo", base="mars-demo"):
             if f == 75:
                 t.shot(os.path.join(out, "golem.png"))
         t.keys("none")
-        res["hp_after"] = t.read(g + 0x34, 16) if g else None
+        res["hp_after"] = AP.AC.sx(t.read(g + 0x34, 16)) if g else None   # signed: since her damage of 2026-11-16
+                                                                         # he can die in the 150 frames (-1350)
         res["part_hits"] = t.read(WPN + 0x94, 32) - parts0
         res["shot_hits"] = t.read(WPN + 0x1C, 32) - shots0
     finally:

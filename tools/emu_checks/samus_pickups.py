@@ -36,9 +36,13 @@ and bit below starts at zero:
      08-00, on the pillar its canister stands on: broken by her beam, its item is her Screw Attack, and taking it lets
      the canister's own soul out (the seed's "soul"): the unit's count at PK+0x24 rises by one and Aria's soul
      inventory (EWRAM 0x02013260-0x0201339F) changes as the soul is absorbed (measured: two bytes).
+     Then (2026-11-16, the lead: "item pickup jingles are interuptted if another sound occurs during it") the
+     missiles just taken are fired (R held) every 8 frames for the first 120 frames of their jingle: one of her sounds of two tracks is
+     asked for, and the jingle still runs its own length to Aria's music (at least 400 frames; 416 undisturbed).
 Mutations (SAMUS_PICKUPS_MUTATE): noflag (SM_PK_MUT_NO_FLAG: the flag is not set when one is taken) -> the items come
 back in 00-05; aria (SM_PK_MUT_ARIA: every room pickup stays Aria's) -> M fails throughout; nosoul (SM_PK_MUT_NO_SOUL:
-the canister's soul is not let out) -> the 08-00 step fails.
+the canister's soul is not let out) -> the 08-00 step fails; jingle (SM_MUT_JINGLE_OPEN: her sounds go to the
+jingle's player again) -> her missile ends the jingle.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -222,6 +226,22 @@ def SL_oam(t):
     return out
 
 
+MULTI_TRACK = set()     # multi_track(), set by samus_pickups
+JINGLE_FRAMES = 400     # the item jingle to Aria's music, undisturbed: 416 frames (measured 2026-11-16)
+
+
+def multi_track(img):
+    """Fusion's sounds of two tracks or more in group 2-7 (sSoundDataEntries, read from the image): her effects that
+    go to Aria's five-track player."""
+    d = open(img, "rb").read()
+    out = set()
+    for sid in range(745):
+        h, g = struct.unpack_from("<IH", d, 0x080A8D3C + 8 * sid - 0x08000000)
+        if 0x08000000 <= h < 0x0A000000 and g >= 2 and d[h - 0x08000000] >= 2:
+            out.add(sid)
+    return out
+
+
 def sound(t):
     return {"last": t.read(SND + 0x1C, 16), "player": t.read(SND + 0x1E, 8), "started": t.read(SND + 0x14),
             "log": [t.read(SND + 0xC0 + 2 * i, 16) for i in range(16)],
@@ -331,11 +351,27 @@ def mode_session(img, im, out, P, delta, ours, res):
                     s = r["sound"]
                     if 0x10 not in [v & 0xFFF for v in s["log"]] or not int(s["bgm"], 16) & PAUSE:
                         P.append("M: Fusion's item jingle did not start with Aria's music paused: %r" % s)
+                    # (2026-11-16, the lead: "item pickup jingles are interuptted if another sound occurs during
+                    # it") her missiles (just taken) fired every 8 frames for the jingle's first 120 frames: a sound
+                    # of two tracks went to the jingle's player and ended it. Undisturbed it runs 416 frames.
+                    n0 = t.read(SND + 0x1F, 8)
                     for k in range(600):
+                        if k < 60:
+                            t.keys("R+B" if k % 4 == 0 else "R")
+                        elif k == 60:
+                            t.keys("none")
                         t.run(2)
                         if t.read(PK + 0x1B, 8):
                             break
                     res["jingle_frames"] = 2 * k
+                    asked = [t.read(SND + 0xC0 + 2 * (i & 15), 16) & 0xFFF for i in range(n0, t.read(SND + 0x1F, 8))]
+                    res["asked_in_jingle"] = ["0x%X" % v for v in asked]
+                    if not any(v in MULTI_TRACK for v in asked):
+                        P.append("M: none of her sounds of two tracks was asked for during the jingle: %r"
+                                 % res["asked_in_jingle"])
+                    if res["jingle_frames"] < JINGLE_FRAMES:
+                        P.append("M: with her missiles fired, the jingle gave way to Aria's music after %d frames (%d "
+                                 "wanted, its own length)" % (res["jingle_frames"], JINGLE_FRAMES))
                     res["after_jingle"] = sound(t)
                     if not t.read(PK + 0x1B, 8) or int(res["after_jingle"]["bgm"], 16) & PAUSE:
                         P.append("M: Aria's music did not go on after the jingle: %r" % res["after_jingle"])
@@ -497,7 +533,7 @@ def samus_pickups(check="samus-pickups-mars-demo", base="mars-demo"):
     out = C.out_dir(check)
     mut = os.environ.get("SAMUS_PICKUPS_MUTATE", "")
     defs = {"noflag": {"SM_PK_MUT_NO_FLAG": 1}, "aria": {"SM_PK_MUT_ARIA": 1},
-            "nosoul": {"SM_PK_MUT_NO_SOUL": 1}}.get(mut)
+            "nosoul": {"SM_PK_MUT_NO_SOUL": 1}, "jingle": {"SM_MUT_JINGLE_OPEN": 1}}.get(mut)
     sfx = C.base_suffix(base) + ("-mut-" + mut if mut else "")
     common = dict(C.base_opts(base), units="all", cold_boot_arrival="aria:castle-corridor-00-00", hero_units=True)
     img_m, info_m = C.build_variant("pickups-samus" + sfx, cold_boot_hero="samus", samus_pickups=SEED,
@@ -514,6 +550,8 @@ def samus_pickups(check="samus-pickups-mars-demo", base="mars-demo"):
     im = Image(img_m, info_m)
     res["incs"] = im.incs
     res["M"], res["S"], res["P"] = {}, {}, {}
+    global MULTI_TRACK
+    MULTI_TRACK = multi_track(img_m)
     mode_session(img_m, im, out, P, delta, ours["M"], res["M"])
     aria_session(img_s, out, "S", False, P, delta, ours["S"], res["S"])
     aria_session(img_p, out, "P", True, P, delta, ours["M"], res["P"])
