@@ -208,7 +208,7 @@ totals: {'Energy Tank': 20, 'Missile Tank': 52, 'upgrades': 18, 'Power Bomb Tank
 | The way back | a choice in Mina's (or Arikado's) conversation, the handoff to the docking bay | 1 aw |
 | Pickups | the 115 pickups drawn as Fusion items (MARS's own item tiles, read from the MARS-patched ROM at build time), collected into her kit with Fusion's jingle and a box naming the item, Aria's flag kept | 2 aw |
 | Checks and the image | each piece with its check and a mutation; a `make` target for the mode's image | with each piece |
-| Freezing (added 2026-11-15) | her Ice Beam, Ice Missiles and Diffusion Missiles freeze Aria's enemies as Fusion's freeze its own, and a frozen enemy is standable | 1 aw |
+| Freezing (added 2026-11-15) | her Ice Beam, Ice Missiles and Diffusion Missiles freeze Aria's enemies as Fusion's freeze its own, and a frozen enemy is standable | 1 aw; **built** in its side session (`m7-samus-freeze.md`, check `samus-freeze-mars-demo`) |
 
 ## 6. Who builds what, and what each may take (2026-11-15)
 
