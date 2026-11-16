@@ -549,16 +549,26 @@ static void fusion_store_live(void)
  * records are written, as an exit writes them, and Fusion's own fade of the final escape is started
  * (ColorFadingStartFinalEscape: to black, then gCurrentCutscene 0x80, which takes the main loop to its ending). The
  * ending's first cutscene shows the station falling towards SR388 and the ship leaving it (mf ending_cutscene.c,
- * EndingBslCrashing, stage 2); its sub-stage 2 is the flash of the impact. The ending's jump-table word
- * (hooks.s fusion_hook_mode_ending) looks first: when that sub-stage is reached, the picture is faded to black over 16
- * frames, the music stopped, and the kernel hands over to the castle's start (AOF_MODE_DEPART_ARRIVAL), before the
- * impact is ever drawn. A crossing writes no save point; neither does this.
+ * EndingBslCrashing, stage 2). The lead's sixth play report (2026-11-16): "The cutscene video shows the station
+ * crashing when I prefered the beginning when the ship pulls out". The station falls from the scene's first frame and
+ * strikes SR388 (sub-stage 2) about 210 frames in, before the close-up ship has even started to move (it waits 240),
+ * so no cut of the scene shows the ship pulling out without the station: the station's three sprites (the falling
+ * station, its re-entry plasma and its debris, types 1-3 of the scene's sprite table) are ended on every frame as the
+ * scene ends a sprite itself (type 0 and the live bit, +0x18 bit 0, clear: measured, with the type alone cleared the
+ * station is still drawn and run), and the two ships fly out over the planet alone. The
+ * ending's jump-table word (hooks.s fusion_hook_mode_ending) looks first: once neither ship (types 4, 5) is left, the
+ * picture is faded to black over 16 frames, the music stopped, and the kernel hands over to the castle's start
+ * (AOF_MODE_DEPART_ARRIVAL). Without the falling station the scene never reaches its impact. A crossing writes no save
+ * point; neither does this. FUSION_MUT_KEEP_STATION (a check's breakage): the station left in, the hand-over at the
+ * impact, as on 2026-11-15.
  * IWRAM 0x03006370 (free on the station: above the Soma unit's 0x0300636F; Fusion's start-up clears it):
- * MODE_STATE 0 nothing, 1 the ship is leaving, 2 handed over. FUSION_MUT_NO_DEPART (a check's breakage): the refill
+ * MODE_STATE 0 nothing, 1 the ship is leaving, 3 the scene's ships seen, 2 handed over. FUSION_MUT_NO_DEPART (a check's breakage): the refill
  * and the save prompt run as in vanilla Fusion. */
 #define MODE_STATE        (*(volatile u8 *)0x03006370)
 #define CUTSCENE_STAGE    (*(volatile u16 *)(0x03001484 + 0x008))   /* gNonGameplayRam.cutscene.stage */
 #define CUTSCENE_SUBSTAGE (*(volatile u8 *)(0x03001484 + 0x214))    /* gNonGameplayRam.cutscene.subStage */
+#define CUTSCENE_OAM      ((volatile u8 *)(0x03001484 + 0x21C))      /* .oam[20], 0x24 bytes each: +0x10 type, 0
+                                                                      * a free entry (mf structs/cutscene.h) */
 #define REG_BLDCNT_M      (*(volatile u16 *)0x04000050)
 #define REG_BLDY_M        (*(volatile u16 *)0x04000054)
 #define ENDING_BSL_CRASHING 1                         /* EndingHandler's gSubGameMode1 for that cutscene */
@@ -597,8 +607,30 @@ void fusion_mode_depart_frame(void)
 {
     u32 i;
 
-    if (MODE_STATE != 1 || gSubGameMode1 != ENDING_BSL_CRASHING || CUTSCENE_STAGE != 2 || CUTSCENE_SUBSTAGE < 2)
+    if ((MODE_STATE != 1 && MODE_STATE != 3) || gSubGameMode1 != ENDING_BSL_CRASHING || CUTSCENE_STAGE != 2)
         return;
+#ifdef FUSION_MUT_KEEP_STATION
+    if (CUTSCENE_SUBSTAGE < 2)
+        return;
+#else
+    {
+        u32 ships = 0;
+        for (i = 0; i < 20; i++) {
+            volatile u8 *o = CUTSCENE_OAM + i * 0x24;
+            u32 type = o[0x10];
+            if (type >= 1 && type <= 3) {              /* the station, its plasma, its debris */
+                o[0x10] = 0;
+                o[0x18] &= ~1;                         /* and its live bit, which the scene's loops test */
+            } else if (type == 4 || type == 5)         /* the ship, far and close */
+                ships++;
+        }
+        if (ships)
+            MODE_STATE = 3;                            /* the scene is set up: the ships are in it */
+        if (ships || MODE_STATE != 3)
+            return;                                    /* (on the ending's first frames the scene's RAM still holds
+                                                        * what play left there: wait for its own set-up) */
+    }
+#endif
     for (i = 0; i <= 16; i++) {
         mode_vblank_wait();
         REG_BLDCNT_M = 0x00FF;                         /* every layer and the backdrop: brightness decrease */

@@ -276,6 +276,9 @@ through Mina's conversation is section 8.
   with a text of ours, so that "return to the station?" follows it; yes is the handover to `fusion:md-docking-bay-ship`
   (`AOF_MODE_RETURN_ARRIVAL`). Found and built: section 8.
 
+> The departure was changed on 2026-11-16 (the lead's sixth play report): the station is taken out of the scene and the
+> hand-over follows the ship pulling out, `m7-sixth-report.md` 2.
+
 ## 8. Built: the way back, "Return to the station?" (2026-11-15)
 
 The lead's question was "Would it be possible to add an option to return to the station via a dialogue interaction

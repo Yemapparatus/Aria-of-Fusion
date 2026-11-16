@@ -10,9 +10,12 @@ session, under a minute: New as SAMUS on a blank chip.
              pull-up take her, and the step after it is the mode's departure (Fusion IWRAM 0x03006370 = 1), which
              leads into Fusion's ending (game mode 9) without the refill's save prompt (the main loop never leaves
              play for the save screen: gPauseScreenFlag stays 0).
-  departure  The ending's first cutscene runs its stage 2, the station falling towards SR388 and the ship leaving it
-             (sub-stage 1), for at least 120 frames; at sub-stage 2 (the impact) the handover follows within 20
-             frames (the fade), before the impact's own step ever runs.
+  departure  The ending's first cutscene runs its stage 2 with the ship leaving (sub-stage 1) for at least 250 frames
+             (the close-up ship waits 240 before it pulls out), and only the ship: none of the station's sprites
+             (types 1-3 of the scene's table at Fusion IWRAM 0x030016A0, or any other entry with its live bit set)
+             on any frame after the scene's first,
+             its impact (sub-stage 2) never reached, and the hand-over within 20 frames (the fade) of the frame both
+             ships (types 4, 5) have left (the lead's sixth play report, 2026-11-16).
   castle     She arrives in 00-00 where vanilla's new game puts its hero after the prologue (x 168: measured on vanilla,
              tools/spikes/samus-mode/vanilla_start.py), the opening scene holds her within 120 frames (Aria's hold
              0x0200001B non-zero), A presses take its dialogue on, START (Aria's own skip) frees her, and RIGHT then
@@ -39,7 +42,8 @@ Mutations: SAMUS_MODE_MUTATE=nodepart (FUSION_MUT_NO_DEPART: the ship refills an
 fails boarding; seen (ARIA_MUT_OPENING_SEEN: the castle's start marks the opening seen, as every other arrival) fails
 castle; noquestion (ARIA_MUT_NO_QUESTION: a talk ends as in vanilla Aria) fails question; noreturn (ARIA_MUT_NO_RETURN:
 yes answers as no does) fails yes; norelease (FUSION_MUT_NO_RELEASE: the return arrival resumes Fusion's live copy
-and the gunship is left to see a loaded file: it waits over her and takes her aboard again) fails yes.
+and the gunship is left to see a loaded file: it waits over her and takes her aboard again) fails yes; station
+(FUSION_MUT_KEEP_STATION: the station falls and the hand-over comes at its impact, as on 2026-11-15) fails departure.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -61,7 +65,9 @@ VANILLA_START_X = 168
 WAY = 0x0203F7F8                                   # src/aria/mode.c: phase, cursor, frames, the scene's slot
 MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
-             "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE"}
+             "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE",
+             "station": "FUSION_MUT_KEEP_STATION"}
+CS_OAM = 0x03001484 + 0x21C       # mf gNonGameplayRam.cutscene.oam[20], 0x24 each: +0x10 type (0: free)
 
 
 def release(t, maxf=400):
@@ -123,12 +129,13 @@ def board_and_depart(t, out, tag):
         t.run(1)
     t.keys("none")
     board, ending, sub1, sub2, handover, pause = None, None, 0, None, None, 0
+    stage2, station, gone = None, 0, None
     for i in range(900):
         t.run(1)
         fm = t.read(C.F_MODE, 16)
         if fm == 1 and t.read(PAUSE_FLAG, 8):
             pause += 1
-        if board is None and t.read(MODE_STATE, 8) == 1:
+        if board is None and t.read(MODE_STATE, 8) in (1, 3):
             board = i
         if ending is None and fm == 9:
             ending = i
@@ -136,15 +143,28 @@ def board_and_depart(t, out, tag):
             s = t.read(SUBSTAGE, 8)
             if s == 1:
                 sub1 += 1
-                if sub1 == 100 and tag:
-                    t.shot(os.path.join(out, tag))
+                if sub1 in (100, 170, 260, 300) and tag:
+                    t.shot(os.path.join(out, tag % sub1))
             elif s >= 2 and sub2 is None:
                 sub2 = i
+            blk = bytes(t.mem(CS_OAM, 20 * 0x24))
+            types = [blk[k * 0x24 + 0x10] for k in range(20)]
+            live = [blk[k * 0x24 + 0x10] for k in range(20) if blk[k * 0x24 + 0x18] & 1]
+            if stage2 is None and any(ty in (4, 5) for ty in types):
+                stage2 = i                             # the scene's own set-up: its ships are in it
+            # A station sprite: one of its types (1-3), or anything else still live (+0x18 bit 0, which the scene's
+            # loops run and draw by: measured, an entry with only its type cleared is still drawn).
+            if stage2 is not None and i > stage2 and (any(1 <= ty <= 3 for ty in types)
+                                                      or any(ty not in (4, 5) for ty in live)):
+                station += 1
+            if stage2 is not None and gone is None and not any(ty in (4, 5) for ty in types):
+                gone = i
         if fm not in (1, 9) and ending is not None and handover is None:
             handover = i
             break
     return ({"board": board, "ending": ending, "pause_frames": pause},
-            {"leaving_frames": sub1, "impact_substage": sub2, "handover": handover})
+            {"leaving_frames": sub1, "impact_substage": sub2, "handover": handover, "station_frames": station,
+             "ships_gone": gone})
 
 
 def way(t):
@@ -229,7 +249,7 @@ def samus_mode(check="samus-mode", base="mars"):
         res["start"] = release(t)
         res["start"]["entry"] = new.get("entry")
         t.shot(os.path.join(out, "1-released.png"))
-        res["boarding"], res["departure"] = board_and_depart(t, out, "2-departure.png")
+        res["boarding"], res["departure"] = board_and_depart(t, out, "2-departure-%d.png")
         # castle: the opening scene, A, START, RIGHT
         seen, hold_at, xs = 0, None, None
         for i in range(400):
@@ -317,9 +337,9 @@ def samus_mode(check="samus-mode", base="mars"):
     want(bo["board"] is not None and bo["ending"] is not None and 0 <= bo["ending"] - bo["board"] <= 10
          and bo["pause_frames"] == 0, "boarding: the ship did not take her into the departure without its save "
          "prompt: %r", bo)
-    want(de["leaving_frames"] >= 120 and de["impact_substage"] is not None and de["handover"] is not None
-         and 0 <= de["handover"] - de["impact_substage"] <= 20, "departure: not the ship-leaving stage cut at the "
-         "impact with a fade: %r", de)
+    want(de["leaving_frames"] >= 250 and de["impact_substage"] is None and de["station_frames"] == 0
+         and de["handover"] is not None and de["ships_gone"] is not None and 0 <= de["handover"] - de["ships_gone"] <= 20,
+         "departure: not the ship pulling out alone (no station, no impact) cut with a fade once it has gone: %r", de)
     want(ca["room"] == [0, 0] and ca["x"] is not None and abs(ca["x"] - VANILLA_START_X) <= 2
          and ca["hold_after"] is not None and ca["hold_after"] <= 120, "castle: not the opening's own start with "
          "its scene holding her (x %d on vanilla): %r", VANILLA_START_X, ca)
