@@ -35,6 +35,12 @@ samus-hurtbox-mars-demo   Her hurtbox no larger than Soma's (the lead: "Samus is
   (the ball). Each time the player hurtbox Aria laid out (IWRAM 0x03001A50: x0, y0, x1, y1) is read. Judged: hers
   standing is no larger than his standing (width and height), and hers crouching and in the ball no larger than his
   crouching.
+samus-balls-mars-demo   The Top Floor's wrecking ball (09-18: special object 0x13, its ball at x 72, the wall it breaks,
+  special object 9, at x 144; the lead: "build it"; src/samus/candles.c balls). New as SAMUS, 09-18 at x 30 facing
+  the ball, B tapped every 12 frames for 300 frames. Judged: the swing's speed (the parent's +0x50) moved, and the wall
+  entity is gone (its update no longer the wall's: broken), as Soma's swings break it.
+Mutation: SAMUS_BALLS_MUTATE=none (SM_MUT_NO_BALLS): the ball takes nothing from her; the wall stands.
+
 Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
   pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -360,6 +366,62 @@ def samus_hurtbox(check="samus-hurtbox-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+def samus_balls(check="samus-balls-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_BALLS_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "none":
+        opts["defines"] = {"SM_MUT_NO_BALLS": 1}
+    img, _ = C.build_variant("balls-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=60)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
+        p.run(100)
+        aria_room_request(t, 9, 18, 30, 150)
+        p.run(40)
+        res["room"] = list(W.a_room(t))
+        ents = {}
+        for e in range(0x1B, 0x49):
+            if t.read(P0 + e * SLOT, 32) and t.read(P0 + e * SLOT + 0x36, 8) in (0x09, 0x13):
+                ents[t.read(P0 + e * SLOT + 0x36, 8)] = e
+        res["slots"] = ents
+        par, wall = ents.get(0x13), ents.get(0x09)
+        wall_fn = t.read(P0 + wall * SLOT, 32) if wall else None
+        t.keys("RIGHT")
+        p.run(3)
+        speeds = []
+        for f in range(300):
+            t.keys("B" if f % 12 < 2 else "none")
+            p.run(1)
+            if par:
+                speeds.append(t.read(P0 + par * SLOT + 0x50, 32))
+            if f == 150:
+                t.shot(os.path.join(out, "ball.png"))
+        t.keys("none")
+        res["speed_moved"] = len(set(speeds)) > 1
+        res["wall_broken"] = bool(wall) and t.read(P0 + wall * SLOT, 32) != wall_fn
+    finally:
+        t.close()
+    if not (res.get("room") == [9, 18] and res.get("speed_moved") and res.get("wall_broken")):
+        P.append("her fire did not swing the ball into the wall: %r" % res)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}

@@ -444,6 +444,82 @@ IW_BODY u32 kinds_body(u8 *out, u32 a, u32 b, u32 c, u32 d)
 IW_FN u32 kinds_iw(u8 *out, u32 a, u32 b, u32 c, u32 d) { return kinds_body(out, a, b, c, d); }
 static u32 kinds_rom(u8 *out, u32 a, u32 b, u32 c, u32 d) { return kinds_body(out, a, b, c, d); }
 
+/* The lead's sixth play report (2026-11-16): "The wrecking balls that break walls are intangible, like in Top Floor and
+ * Arena", then "build it". A wrecking ball (special object 0x13 in 09-18 and 08-09) is a chain of child entities
+ * and a ball (update cvaos sub_0805170C, read; slot 0x49 on, no hit handler) whose parent holds the swing: +0x48 the
+ * angle, +0x50 its speed. While the hero is within 80 px across and 128 up or down of it, the ball asks Aria's
+ * collision step (sub_080421AC) whether the player's attack reached it; on a hit, with the hero not above it (his y
+ * at least its y), it makes a spark at itself (sub_0806E664, at its position give or take sub_0802D5EC(16) each way),
+ * plays sound 0x69 and pushes the swing: the angle is cut to 16 bits, and the speed gains 0x300 when the ball is
+ * swinging back towards the hero who strikes it from the side it comes from, facing it (the three cases of its code,
+ * below as they are), and loses 0x60 otherwise. Her shots are not Aria's attack, so this does the same for a ball
+ * one of hers reaches, once per source while it stays in the box (the walls' rule), with her as the hero (slot 0
+ * follows her, her facing included). BALL_SEEN holds the sources already counted. SM_MUT_NO_BALLS is the check's
+ * breakage. */
+#define BALL_SEEN      (*(volatile u32 *)0x0203F68Cu)
+extern void sm_aria_ball_update(u8 *e);
+extern void sm_aria_spark(s32 x, s32 y, u32 z);                   /* cvaos sub_0806E664 */
+extern s32 sm_aria_rand_spread(u32 n);                           /* cvaos sub_0802D5EC */
+
+static void ball_hit(u8 *ball)
+{
+    volatile u8 *pl = (volatile u8 *)0x020004E4u;
+    volatile u8 *par = (volatile u8 *)(0x020004E4u + ball[0x2D] * 0x84u);
+    s32 px = *(volatile s16 *)(pl + 0x42), py = *(volatile s16 *)(pl + 0x46);
+    s32 bx = *(volatile s16 *)(ball + 0x42), byy = *(volatile s16 *)(ball + 0x46);
+    u32 angle, side, facing_left = (pl[0x58] >> 6) & 1;
+    s32 speed;
+    if (py < byy)
+        return;
+    {
+        s32 dx = sm_aria_rand_spread(16), dy;
+        dy = sm_aria_rand_spread(16);
+        sm_aria_spark(bx + dx, byy + dy, 0);
+    }
+    sm_aria_play_song(0x69);
+    angle = *(volatile u32 *)(par + 0x48) & 0xFFFF;
+    *(volatile u32 *)(par + 0x48) = angle;
+    speed = *(volatile s32 *)(par + 0x50);
+    side = (angle - 0x4001u) <= 0x7FFEu ? 1 : speed ? 2 : 0;
+    if (side == 0) {
+        if (px < bx)
+            *(volatile u32 *)(par + 0x48) = 0x8000;
+        *(volatile s32 *)(par + 0x50) = speed + 0x300;
+    } else if ((side == 1 && px < bx && !facing_left) || (side == 2 && px > bx && facing_left))
+        *(volatile s32 *)(par + 0x50) = speed + 0x300;
+    else
+        *(volatile s32 *)(par + 0x50) = speed - 0x60;
+}
+
+static void balls(u32 contact, u32 pose)
+{
+#ifndef SM_MUT_NO_BALLS
+    u32 e, now, fresh;
+    s32 px = *(volatile s16 *)(0x020004E4u + 0x42), py = *(volatile s16 *)(0x020004E4u + 0x46);
+    for (e = 0x49; e < 0x80; e++) {
+        u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
+        s32 cx0, cy0, cx1, cy1, bx, by;
+        if (*(void (**)(u8 *))ent != sm_aria_ball_update || ent[0x0A] != 1)
+            continue;
+        bx = *(volatile s16 *)(ent + 0x42);
+        by = *(volatile s16 *)(ent + 0x46);
+        if (bx < px - 0x50 || bx >= px - 0x50 + 0xA0 || by < py - 0x80 || by >= py - 0x80 + 0x100) {
+            BALL_SEEN = 0;
+            continue;                                  /* the ball's own window about the hero */
+        }
+        entity_box(ent, &cx0, &cy0, &cx1, &cy1, -8, -8, 8, 8);
+        now = sources_reaching(cx0, cy0, cx1, cy1, contact, pose, 0);
+        fresh = now & ~BALL_SEEN;
+        BALL_SEEN = now;
+        if (fresh)
+            ball_hit(ent);
+    }
+#else
+    (void)contact;
+    (void)pose;
+#endif
+}
+
 void sm_breakables(void)
 {
     u32 e, k, nk, by, src = 0, live, pose = F8(SB(gSamusData + 1));
@@ -462,6 +538,7 @@ void sm_breakables(void)
     live = live_shots();
     if (!live && !blast && !contact)
         return;                                        /* the 46 slots are not walked (3 scanlines a frame) */
+    balls(contact, pose);
     /* A wall counts a hit once per source: a shot that has already taken one of its HP takes no more while it is
      * alive, the blast and her body none while they keep reaching it (the record is kept for one wall, the last
      * one reached: a room holds one). */

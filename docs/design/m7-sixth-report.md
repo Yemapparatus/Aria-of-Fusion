@@ -159,7 +159,7 @@ against the ball themselves.
 
 | Item | State | Found (VERIFIED by reading or measuring unless marked) | Next |
 |---|---|---|---|
-| Wrecking balls (Top Floor 09-18, Arena 08-09) | not built | The ball is a child entity (slot 0x53, update cvaos `sub_0805170C`) with no hit handler; it calls Aria's collision step itself and swings away from the player when the answer's bit 1 says the player's attack reached it. Her shots are not Aria's attack. | its own answer, as `candles.c` gives candles: her shot in its box -> the swing its code gives (medium) |
+| Wrecking balls (Top Floor 09-18, Arena 08-09) | built, section 11 | | |
 | Chests "containing treasure and rippers" | not found | Coffins and large candles (special 0x0E) break under her fire; the Mimic chests (enemy 0x60: 03-16, 10-06, 11-05, 11-25) take her hits (10-06: HP 100 -> -12, Aria named it "Mimic"); Rippers (enemy 0x4A, only 07-55) have HP and are in her pass. | the room of a chest that stays intangible |
 | Graham | not measured | Aria's room request puts her in 09-04 held by the scene before his fight (Aria's hold 4); his fight was not reached here. The objects-and-parts change (4) may be what he needed (his "hurtable only as the fight starts" fits a body that hands its box to parts), INFERRED. | play, or a way into his fight for a check |
 | True ending (Flame Demon, Giant Bat, Succubus equipped) | not built | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
@@ -190,3 +190,20 @@ through as before. Frozen, he is a solid block (Fusion's rule for frozen sprites
 Check `samus-chrono-mars-demo` (new), from 04-04 towards 04-01, her Speed Booster taken off: R walks on and is rewound
 to 04-04; F fires three ice shots from x 420, walks to him and jumps. VERIFIED (2026-11-16): R rewound (rooms 04-04,
 04-02, 04-04); F one freeze, no rewind, 04-01 reached. Mutation `immune` (`SM_MUT_CHRONO_IMMUNE`): F rewound; fails.
+
+## 11. The wrecking balls
+
+**The lead:** "build it". A wrecking ball (special object 0x13: 09-18 and 08-09) is a chain of child entities and a
+ball (cvaos `sub_0805170C`, read; a slot from 0x49 on, no hit handler) whose parent holds the swing (+0x48 the angle,
++0x50 its speed). While the hero is within 80 px across and 128 px up or down of it, the ball asks Aria's collision
+step whether the player's attack reached it; on a hit, with the hero not above it, it makes a spark, plays sound 0x69
+and pushes the swing (+0x300 to the speed when the hero strikes it from the side it is swinging back to, facing it;
+-0x60 otherwise; the angle cut to 16 bits). The ball then breaks the wall (special object 9) beside it.
+
+`candles.c` `balls` / `ball_hit`: the same for a ball one of her shots (or her blast, or her body in a damaging pose)
+reaches, once per source while it stays in the ball's box (the walls' rule), with her as the hero (slot 0 follows
+her, her facing included). RAM: EWRAM 0x0203F68C-0x0203F68F, the sources already counted.
+
+Check `samus-balls-mars-demo` (new): 09-18, her beam tapped at the ball for 300 frames. VERIFIED (2026-11-16): the
+swing moves and the wall at x 144 is broken (about 160 frames). Mutation `none` (`SM_MUT_NO_BALLS`): the ball still,
+the wall standing; fails. Not measured: the Arena's ball (08-09), the same object.
