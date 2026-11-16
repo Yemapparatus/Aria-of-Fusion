@@ -161,3 +161,4 @@ sm_aria_floor_at               0x08001D94  thumb  aria     # sub_08001D94(x, y) 
 sm_aria_object0c_update        0x080505CC  thumb  aria     # Object0CUpdate (cvaos): the zone object, special 0x0C; compared, never called
 sm_aria_zone_lists             0x085261FC  data   aria     # Object0CUpdate's table of zone lists, indexed by the entity's +0x30
 sm_aria_object37_update        0x0805AE00  thumb  aria     # Object37Update (cvaos): the Study's back-dash head (02-18), special 0x37
+sm_aria_crate_update           0x08033370  thumb  aria     # sub_08033370 (cvaos): the Study's pushable crate (02-10), made by special 0x01

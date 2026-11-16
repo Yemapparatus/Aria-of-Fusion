@@ -101,3 +101,22 @@ update slot 0 is shown facing left, so it opens as she comes and never shuts on 
 
 Check `samus-puzzle-mars-demo` (new): Soma walking RIGHT from x 100 is stopped at 199 (the yardstick); she walks
 through into 02-11. VERIFIED (2026-11-16). Mutation `shut` (`SM_MUT_PUZZLE_SHUT`): she is stopped at 200; fails.
+
+## 6. The Study's pushable crate
+
+**The lead:** "The pushable box puzzle in study is intangible". The crate in 02-10 (made by special object 0x01; its
+update cvaos `sub_08033370`, read) moves itself half a pixel a frame by its push bits (+0x18 bit 0 left, bit 1 right,
+cleared at the end of every update) and stops at walls, steps and a crate on top. What holds Aria's hero against it is
+his own code; her bridge never knew it was there (she walked through and it never moved), and its own side test never
+set its bits for her (measured: the same positions as Soma's, bits never set).
+
+`samus.c` `crate_snapshot` / `crate_at`: once a frame the crates (at most two, slots 0x49 on) are found; a crate is a
+solid 32 x 32 block in her bridge's answers (sides and top); while she holds a direction against its side (her middle
+within 41 px of its middle, her feet within 30 px above its floor) the push bit is set before its update runs, and it
+moves itself with its own sound and stops. The 41 px are the crate's own 25 and Fusion's 16: her side stops on
+Fusion's 16 px block grid (mf `SamusCheckWalkingSidesCollision`), so she stands up to 16 px short of a crate that has
+moved off a grid line (measured: 25 px apart, stuck, with the crate's own 25). Visible: she follows it in steps.
+
+Check `samus-crate-mars-demo` (new): 120 frames of RIGHT from x 190. VERIFIED (2026-11-16): the crate 224 -> 284,
+she never past its edge (Soma's own push in the same walk: 53 px). Mutation `air` (`SM_MUT_CRATE_AIR`): she walks
+through it (43 frames past its edge), fails. RAM: EWRAM 0x0203F7EE-0x0203F7EF, the crates' slots.

@@ -900,10 +900,67 @@ static int shape_surface(int rx, int y)
 #endif
 }
 
+/* The lead's sixth play report (2026-11-16): "The pushable box puzzle in study is intangible". 02-10's crate (made by
+ * special object 0x01, update cvaos sub_08033370, read) moves itself half a pixel a frame away from a hero standing
+ * against one of its sides (within 25 px of its middle, its own floor); what holds Aria's hero against it is his own
+ * code, and her bridge never knew it was there, so she walked through and it never moved. Now a crate is a solid
+ * 32 x 32 block in her bridge's answers (her sides stop at it, her feet stand on it). Its own update moves it by its
+ * push bits (+0x18 bit 0 left, bit 1 right, cleared at the end of every update), which its own side test did not set
+ * for her (measured: the same positions as Soma's, bits never set); so while she holds a direction against a crate's
+ * side (her middle within 41 px of its middle -- its own 25, and see CRATE_REACH -- her feet within 30 px above its
+ * floor, its own test),
+ * the bit is set for it before it runs, and it moves itself, its sound and its stops (walls, steps, a crate on top)
+ * as for Soma. The crates (at most two) are found once a frame among the slots the object makes them in (0x49 on);
+ * CRATES holds their slots. SM_MUT_CRATE_AIR is the check's breakage. */
+#define CRATES         ((volatile u8 *)0x0203F7EEu)    /* two slot numbers, 0 none */
+#define CRATE_REACH    0x290000                        /* 41 px, 16.16: the crate's 25 and Fusion's 16. Her side stops
+                                                        * on Fusion's 16 px grid (mf SamusCheckWalkingSidesCollision
+                                                        * puts her against a block's edge), so as the crate moves half
+                                                        * a pixel a frame she stands up to 16 px short of it until the
+                                                        * next grid line clears (measured: 25 px apart, and stuck) */
+extern void sm_aria_crate_update(u8 *e);
+
+static void crate_snapshot(void)
+{
+    u32 e, k = 0;
+    CRATES[0] = CRATES[1] = 0;
+#ifndef SM_MUT_CRATE_AIR
+    for (e = 0x49; e < 0x60 && k < 2; e++)
+        if ((*(volatile u32 *)(0x020004E4u + e * 0x84) | 1) == ((u32)sm_aria_crate_update | 1)) {
+            volatile u8 *c = (volatile u8 *)(0x020004E4u + e * 0x84);
+            s32 dx = *(volatile s32 *)(c + 0x40) - *(volatile s32 *)(0x020004E4u + 0x40);
+            u32 dy = (u32)(*(volatile s32 *)(c + 0x44) - *(volatile s32 *)(0x020004E4u + 0x44));
+            u32 keys = CTL16(0x0C);
+            CRATES[k++] = (u8)e;
+            if (dy < 0x1E0000) {
+                if ((keys & 0x10) && dx > 0 && dx < CRATE_REACH)
+                    c[0x18] |= 2;                      /* she pushes it right */
+                else if ((keys & 0x20) && dx < 0 && dx > -CRATE_REACH)
+                    c[0x18] |= 1;                      /* left */
+            }
+        }
+#endif
+}
+
+static int crate_at(int x, int y)
+{
+    u32 k;
+    x -= X_OFF;
+    for (k = 0; k < 2 && CRATES[k]; k++) {
+        volatile u8 *e = (volatile u8 *)(0x020004E4u + CRATES[k] * 0x84);
+        int ex = (*(volatile s32 *)(e + 0x40) >> 16) + CAM_X, ey = (*(volatile s32 *)(e + 0x44) >> 16) + CAM_Y;
+        if (x >= ex - 16 && x < ex + 16 && y >= ey - 32 && y < ey)
+            return 1;
+    }
+    return 0;
+}
+
 static int floor_solid_px(int x, int y)
 {
     unsigned b;
     if (plat_floor(x, y))                              /* a standable object's top surface is floor */
+        return 1;
+    if (CRATES[0] && crate_at(x, y))                   /* m7: the Study's crate is a block */
         return 1;
     if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape a room registered (the great gear) */
         return 1;
@@ -945,6 +1002,8 @@ static u32 fusion_slope_type(unsigned b)
 static u32 clip_at(int x, int y)
 {
     unsigned b = cell(x, y);
+    if (CRATES[0] && crate_at(x, y))
+        return FCLIP_SOLID | FCLIP_SOLID_FLAG;
     if ((shape_surface(x - X_OFF, y) >= 0 || (PLAT_GRACE && shape_surface(x - X_OFF, y + 1) >= 0))
         && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
 #ifdef SM_MUT_SHAPE_SOLID
@@ -2518,6 +2577,7 @@ void sm_update(u8 *e)
     }
     scene_check();                                     /* the lead's directive: no story scenes while she plays */
     plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
+    crate_snapshot();                                  /* m7: the Study's pushable crate */
     stone_check();                                     /* m5 37: her way out of a petrification, Aria's own rule */
     ailment_step();                                    /* m5 42: poison and curse, Aria's clock, her terms */
     splash_check();                                    /* m5 42: Aria's splash when she goes in or out of water */

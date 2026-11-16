@@ -14,6 +14,12 @@ samus-puzzle-mars-demo   The Study's back-dash head (02-18, special object 0x37;
   02-18 at x 100 and walked RIGHT for 150 frames. Judged: Soma is stopped by the shut head (x at most 210, still in
   02-18), and she passes it (into 02-11, the room beyond, or past x 260).
 Mutation: SAMUS_PUZZLE_MUTATE=shut (SM_MUT_PUZZLE_SHUT): the head is left as it is; she is stopped as Soma is.
+
+samus-crate-mars-demo   The Study's pushable crate (02-10, made by special object 0x01, cvaos sub_08033370; the lead:
+  "The pushable box puzzle in study is intangible"; src/samus/samus.c crate_snapshot). New as SAMUS, 02-10 at x 190,
+  RIGHT for 120 frames. Judged: the crate moves right by at least 20 px (Soma pushes it 53 px in the same walk,
+  measured) and she never gets past its left edge (her x below the crate's x less 8 on every frame).
+Mutation: SAMUS_CRATE_MUTATE=air (SM_MUT_CRATE_AIR): the crate is air to her again; she walks through it.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -163,4 +169,62 @@ def samus_puzzle(check="samus-puzzle-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle}
+def samus_crate(check="samus-crate-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_CRATE_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "air":
+        opts["defines"] = {"SM_MUT_CRATE_AIR": 1}
+    img, _ = C.build_variant("crate-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=60)
+    p = AP.Play(t, P)
+    crate = P0 + 0x49 * SLOT
+
+    def crate_x():
+        v = t.read(crate + 0x40, 32)
+        return ((v - (1 << 32) if v & 0x80000000 else v) >> 16) + t.read(0x0200A09A, 16)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
+        p.run(100)
+        aria_room_request(t, 2, 10, 190, 150)
+        p.run(40)
+        res["room"] = list(W.a_room(t))
+        res["crate_before"] = crate_x()
+        past = 0
+        t.keys("RIGHT")
+        for f in range(120):
+            p.run(1)
+            if W.a_x(t) >= crate_x() - 8:
+                past += 1
+            if f == 100:
+                t.shot(os.path.join(out, "crate.png"))
+        t.keys("none")
+        res["crate_after"] = crate_x()
+        res["her_x"] = W.a_x(t)
+        res["frames_past_its_edge"] = past
+    finally:
+        t.close()
+    if res.get("room") != [2, 10]:
+        P.append("not in 02-10: %r" % res)
+    if not (res["crate_after"] - res["crate_before"] >= 20 and past == 0):
+        P.append("she did not push the crate (moved %d px, %d frames past its left edge): %r"
+                 % (res["crate_after"] - res["crate_before"], past, res))
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+          "samus-crate-mars-demo": samus_crate}
