@@ -1063,3 +1063,24 @@ What this fixes:
   progression. A fixed placement for this test, not a randomization: the final product shuffles the pickups of both
   games together (the randomizer, later).
 
+**The lead's answers the same night** (asked four questions):
+
+> Ship-leaving shots only
+>
+> Potions, Equipment, food, money bags, soul canisters, books
+>
+> You approve a table
+>
+> Would it be possible to add an option to return to the station via a dialogue interaction with Arikado or Mina?
+
+What this fixes:
+
+- **The departure:** after she boards, Fusion's own shots of the ship leaving the station play (from its ending
+  cutscene), cut before the station falls into SR388; then the castle's start.
+- **What becomes a Fusion pickup:** the castle's potions, equipment, food, money bags, soul canisters and books.
+- **The placement** of her upgrades is a table the lead approves before it is built in.
+- **The way back:** a conversation with Mina or Arikado in the castle offers a return to the station (to be
+  built; asked as "would it be possible": it is, with Aria's own text box and choice).
+- **Reading (to be confirmed):** what the list leaves out stays Aria's: the HP, MP and Heart max-ups, the Magic Seals
+  (the keys of Aria's boss doors), and every soul or item an enemy, a boss or a candle drops.
+

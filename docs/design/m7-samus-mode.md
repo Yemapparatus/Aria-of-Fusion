@@ -1,0 +1,210 @@
+# M7: a playtest mode for Samus in the castle (design, 2026-11-15; the placement table awaits the lead)
+
+The lead's request and answers are in `00-lead-directives.md` ("a playtest mode for Samus in the castle", 2026-11-15,
+night). This document is the plan and the placement table for the lead to approve. Nothing of the mode is built yet.
+
+## 1. The journey, as the games already have it
+
+- **The start: the docking bay, coming down from her ship.** This is Fusion's own new game: the gunship sprite (mf
+  `sprites_AI/gunship.c`, `GunshipInit`) starts in pose 0x18 with her in `SPOSE_ON_SAVE_PAD` when no file is being
+  loaded, and its beam lowers her (VERIFIED, read). The mode's New as Samus enters there instead of the demo's ride
+  into 1/41.
+- **Boarding: Fusion's own sequence.** The gunship is Fusion's save point: standing under it, its beam locks her
+  (`GunshipLockingSamus`), pulls her up (`GunshipPullingSamusUp`), refills her, then asks to save and lowers her again
+  (VERIFIED, read). In the mode the sequence stops after the pull-up: no refill, no save prompt (no prompt may appear
+  at a crossing).
+- **The departure: the ship-leaving shots of Fusion's ending** (the lead's choice). `ending_cutscene.c` draws the ship
+  leaving the station far away and close up (`95830`, `957cc`) inside the cutscene of the station falling into SR388
+  (VERIFIED, read). Only those shots are played, cut before the station reaches the planet; then the engine handoff.
+  This is the least certain piece: the shots are stages of one cutscene, and running them alone is a study of its own.
+- **The arrival: the castle's start, outside, with Mina and Arikado.** Aria's opening room 00-00, where the opening
+  scene holds the hero for its dialogue (the unit already holds her through scenes and START skips them).
+- **The way back** (the lead asked whether it is possible: it is): talking to Mina (or Arikado) offers a return to the
+  station, with Aria's own text box and choice; yes is the engine handoff to the docking bay, coming down from the
+  ship as at the start.
+
+## 2. What becomes a Fusion pickup
+
+The castle's room pickups, read from the user's ROM (`tools/spikes/samus-mode/pickups.py`): **115**, each with its
+own collected flag (EWRAM 0x02000360). By kind (the pickup's subtype; codes as fusecv's, read in the lead's
+diamondsoul notes): money bags 18, consumables (potions, food, books) 36, weapons 28, armour and accessories 23, soul
+canisters 10 (3 blue, 2 yellow, 5 grey). These are what the lead listed. Every pickup becomes a Fusion one; Aria's
+own collected flag still says whether it was taken, so it does not come back.
+
+**Reading (to be confirmed):** the HP, MP and Heart max-ups, the Magic Seals, and what enemies, bosses and candles
+drop stay Aria's (not on the lead's list; the max-ups and seals are not room pickups of this kind).
+
+## 3. Her upgrades and the castle's progression
+
+The ten soul canisters are **vanilla Aria's movement souls** (the soul ids of the canisters, named as in fusecv's
+progression codes): Flying Armor (float), Giant Bat (flight), Black Panther (dash), Undine (walk on water), Skula
+(walk under water), Gravekeeper (back-dash), Skeleton Blaze (slide), Malphas (double jump), Hippogryph (high jump),
+Galamoth (time stop). So the progression is kept where it lives: each canister gets the Fusion upgrade that does the
+same job for her where there is one.
+
+| Soma's soul (canister) | Room | Her upgrade | Why |
+|---|---|---|---|
+| Gravekeeper (back-dash) | 00-05 | Missiles | no gate for her; her first upgrade, as in Fusion |
+| Flying Armor (float) | 00-16 | Charge Beam | float carries Soma over gaps her own jump clears; an early beam |
+| Malphas (double jump) | 02-05 | Hi-Jump | higher ledges |
+| Skeleton Blaze (slide) | 03-10 | Morph Ball | low passages |
+| Undine (walk on water) | 04-10 | Bombs | without the Gravity Suit she floats on water already (2026-11-12) |
+| Skula (walk under water) | 06-17 | Gravity Suit | moves under water as on land |
+| Galamoth (time stop) | 07-22 | Ice Beam | freezing for stopping |
+| Giant Bat (flight) | 08-00 | Screw Attack | late |
+| Black Panther (dash) | 09-00 | Speed Booster | the dash |
+| Hippogryph (high jump) | 09-06 | Space Jump | any height |
+
+The other eight go to equipment spots, area by area, in the order Fusion gives them: Wide Beam (Chapel 01-06), Super
+Missiles (Study 02-08), Varia Suit (Dance Hall 03-16), Ice Missiles (Inner Quarters 04-00), Power Bombs (Floating
+Garden 05-03), Plasma Beam (Clock Tower 06-09), Diffusion Missiles (Reservoir 07-24), Wave Beam (Top Floor 09-02).
+Every upgrade that needs another comes after it (Morph Ball before Bombs and Power Bombs; Missiles before the other
+missiles).
+
+**Tanks** fill the other 97: an energy tank where armour was (20, Fusion's number), a power bomb tank at a consumable
+or money spot from the Floating Garden on (25: before Power Bombs they would hold nothing she can use), a missile
+tank everywhere else (52). Each gives what Fusion's does (energy +100, missiles +5, power bombs +2; MARS's figures
+to be read when it is built).
+
+**What only the playtest can tell:** whether every place Soma reaches with his souls she reaches with this kit in
+the same order (her own jump, wall jump and the morph ball differ from his moves), and whether any of Aria's gates
+asks for something she has no counterpart for (the time stop, the float's longest gaps). The table is the lead's to
+change.
+
+The area names are DSVEdit's order of Aria's twelve sectors (INFERRED; they agree with every room this project has
+worked in).
+
+## 4. The full table
+
+Generated by `tools/spikes/samus-mode/placement.py` (rules in its header; build/samus-mode/placement.json).
+
+| Room | Area | x, y | Was | Becomes |
+|---|---|---|---|---|
+| 00-00 | Castle Corridor | 384, 184 | armour or accessory 38 | Energy Tank |
+| 00-02 | Castle Corridor | 256, 472 | weapon 16 | Missile Tank |
+| 00-02 | Castle Corridor | 456, 584 | weapon 50 | Missile Tank |
+| 00-05 | Castle Corridor | 208, 248 | weapon 3 | Missile Tank |
+| 00-05 | Castle Corridor | 256, 88 | armour or accessory 25 | Energy Tank |
+| 00-05 | Castle Corridor | 256, 376 | Gravekeeper (back-dash) | **Missiles** |
+| 00-09 | Castle Corridor | 48, 1096 | weapon 45 | Missile Tank |
+| 00-11 | Castle Corridor | 48, 144 | consumable 5 | Missile Tank |
+| 00-13 | Castle Corridor | 128, 176 | consumable 0 | Missile Tank |
+| 00-15 | Castle Corridor | 48, 296 | consumable 0 | Missile Tank |
+| 00-15 | Castle Corridor | 720, 296 | armour or accessory 9 | Energy Tank |
+| 00-16 | Castle Corridor | 1136, 104 | Flying Armor (float) | **Charge Beam** |
+| 00-25 | Castle Corridor | 32, 88 | weapon 32 | Missile Tank |
+| 00-35 | Castle Corridor | 208, 152 | consumable 29 | Missile Tank |
+| 00-38 | Castle Corridor | 80, 152 | armour or accessory 21 | Energy Tank |
+| 00-38 | Castle Corridor | 176, 136 | consumable 0 | Missile Tank |
+| 00-39 | Castle Corridor | 176, 104 | armour or accessory 10 | Energy Tank |
+| 00-40 | Castle Corridor | 176, 136 | armour or accessory 30 | Energy Tank |
+| 00-41 | Castle Corridor | 48, 152 | money 4 | Missile Tank |
+| 00-44 | Castle Corridor | 192, 152 | consumable 0 | Missile Tank |
+| 01-01 | Chapel | 48, 120 | consumable 8 | Missile Tank |
+| 01-03 | Chapel | 128, 152 | consumable 6 | Missile Tank |
+| 01-03 | Chapel | 128, 856 | money 3 | Missile Tank |
+| 01-03 | Chapel | 312, 632 | weapon 27 | Missile Tank |
+| 01-03 | Chapel | 320, 152 | consumable 1 | Missile Tank |
+| 01-03 | Chapel | 784, 152 | consumable 5 | Missile Tank |
+| 01-05 | Chapel | 400, 184 | money 3 | Missile Tank |
+| 01-06 | Chapel | 448, 120 | weapon 37 | **Wide Beam** |
+| 01-07 | Chapel | 616, 216 | weapon 40 | Missile Tank |
+| 01-08 | Chapel | 208, 664 | money 5 | Missile Tank |
+| 01-08 | Chapel | 672, 152 | money 3 | Missile Tank |
+| 01-09 | Chapel | 200, 120 | armour or accessory 17 | Energy Tank |
+| 02-00 | Study | 24, 120 | consumable 20 | Missile Tank |
+| 02-01 | Study | 448, 127 | money 3 | Missile Tank |
+| 02-02 | Study | 128, 184 | consumable 9 | Missile Tank |
+| 02-05 | Study | 24, 112 | Malphas (double jump) | **Hi-Jump** |
+| 02-08 | Study | 120, 184 | weapon 34 | **Super Missiles** |
+| 02-09 | Study | 48, 127 | armour or accessory 29 | Energy Tank |
+| 02-10 | Study | 416, 280 | weapon 18 | Missile Tank |
+| 02-11 | Study | 48, 232 | weapon 5 | Missile Tank |
+| 02-14 | Study | 184, 440 | consumable 26 | Missile Tank |
+| 02-17 | Study | 128, 191 | money 3 | Missile Tank |
+| 02-21 | Study | 48, 152 | weapon 4 | Missile Tank |
+| 03-01 | Dance Hall | 120, 184 | armour or accessory 16 | Energy Tank |
+| 03-03 | Dance Hall | 48, 184 | money 3 | Missile Tank |
+| 03-06 | Dance Hall | 40, 344 | weapon 42 | Missile Tank |
+| 03-07 | Dance Hall | 224, 104 | consumable 7 | Missile Tank |
+| 03-08 | Dance Hall | 199, 447 | consumable 1 | Missile Tank |
+| 03-10 | Dance Hall | 120, 176 | Skeleton Blaze (slide) | **Morph Ball** |
+| 03-12 | Dance Hall | 192, 184 | money 3 | Missile Tank |
+| 03-16 | Dance Hall | 48, 184 | armour or accessory 42 | **Varia Suit** |
+| 04-00 | Inner Quarters | 256, 184 | weapon 23 | **Ice Missiles** |
+| 04-00 | Inner Quarters | 358, 159 | consumable 27 | Missile Tank |
+| 04-03 | Inner Quarters | 64, 88 | consumable 6 | Missile Tank |
+| 04-05 | Inner Quarters | 48, 152 | consumable 1 | Missile Tank |
+| 04-09 | Inner Quarters | 192, 191 | armour or accessory 4 | Energy Tank |
+| 04-10 | Inner Quarters | 112, 184 | weapon 9 | Missile Tank |
+| 04-10 | Inner Quarters | 656, 184 | Undine (walk on water) | **Bombs** |
+| 04-18 | Inner Quarters | 384, 184 | consumable 5 | Missile Tank |
+| 05-03 | Floating Garden | 184, 216 | consumable 31 | **Power Bombs** |
+| 05-04 | Floating Garden | 192, 328 | money 5 | Power Bomb Tank |
+| 05-04 | Floating Garden | 832, 328 | money 5 | Power Bomb Tank |
+| 05-09 | Floating Garden | 392, 152 | money 4 | Power Bomb Tank |
+| 05-10 | Floating Garden | 392, 152 | money 4 | Power Bomb Tank |
+| 05-13 | Floating Garden | 392, 152 | money 4 | Power Bomb Tank |
+| 06-03 | Clock Tower | 72, 184 | armour or accessory 6 | Energy Tank |
+| 06-09 | Clock Tower | 720, 120 | weapon 14 | **Plasma Beam** |
+| 06-17 | Clock Tower | 120, 176 | Skula (walk under water) | **Gravity Suit** |
+| 06-21 | Clock Tower | 208, 440 | money 6 | Power Bomb Tank |
+| 06-27 | Clock Tower | 120, 120 | weapon 10 | Missile Tank |
+| 07-00 | Underground Reservoir | 64, 440 | armour or accessory 28 | Energy Tank |
+| 07-01 | Underground Reservoir | 2384, 120 | consumable 4 | Power Bomb Tank |
+| 07-02 | Underground Reservoir | 48, 152 | armour or accessory 18 | Energy Tank |
+| 07-03 | Underground Reservoir | 112, 88 | weapon 11 | Missile Tank |
+| 07-08 | Underground Reservoir | 208, 88 | consumable 6 | Power Bomb Tank |
+| 07-09 | Underground Reservoir | 48, 120 | consumable 18 | Power Bomb Tank |
+| 07-12 | Underground Reservoir | 496, 72 | consumable 7 | Power Bomb Tank |
+| 07-14 | Underground Reservoir | 480, 440 | consumable 2 | Power Bomb Tank |
+| 07-15 | Underground Reservoir | 192, 152 | consumable 2 | Power Bomb Tank |
+| 07-17 | Underground Reservoir | 672, 120 | weapon 8 | Missile Tank |
+| 07-21 | Underground Reservoir | 688, 152 | armour or accessory 22 | Energy Tank |
+| 07-22 | Underground Reservoir | 192, 136 | Galamoth (time stop) | **Ice Beam** |
+| 07-24 | Underground Reservoir | 48, 120 | weapon 49 | **Diffusion Missiles** |
+| 07-25 | Underground Reservoir | 240, 728 | money 5 | Power Bomb Tank |
+| 07-25 | Underground Reservoir | 256, 952 | weapon 55 | Missile Tank |
+| 07-28 | Underground Reservoir | 160, 216 | consumable 28 | Power Bomb Tank |
+| 07-29 | Underground Reservoir | 48, 216 | money 6 | Power Bomb Tank |
+| 07-31 | Underground Reservoir | 400, 88 | armour or accessory 41 | Energy Tank |
+| 07-32 | Underground Reservoir | 176, 120 | weapon 29 | Missile Tank |
+| 07-33 | Underground Reservoir | 472, 152 | consumable 2 | Power Bomb Tank |
+| 07-33 | Underground Reservoir | 416, 1176 | armour or accessory 15 | Energy Tank |
+| 07-34 | Underground Reservoir | 48, 136 | money 6 | Power Bomb Tank |
+| 07-51 | Underground Reservoir | 48, 136 | consumable 1 | Power Bomb Tank |
+| 07-54 | Underground Reservoir | 976, 136 | armour or accessory 43 | Energy Tank |
+| 08-00 | The Arena | 80, 128 | Giant Bat (flight) | **Screw Attack** |
+| 08-02 | The Arena | 464, 408 | weapon 13 | Missile Tank |
+| 08-08 | The Arena | 184, 152 | armour or accessory 27 | Energy Tank |
+| 08-15 | The Arena | 200, 136 | armour or accessory 7 | Energy Tank |
+| 08-16 | The Arena | 200, 136 | weapon 17 | Missile Tank |
+| 08-17 | The Arena | 200, 136 | armour or accessory 39 | Energy Tank |
+| 08-18 | The Arena | 200, 127 | consumable 1 | Power Bomb Tank |
+| 09-00 | Top Floor | 64, 167 | armour or accessory 8 | Missile Tank |
+| 09-00 | Top Floor | 120, 168 | Black Panther (dash) | **Speed Booster** |
+| 09-01 | Top Floor | 88, 423 | consumable 7 | Power Bomb Tank |
+| 09-02 | Top Floor | 128, 103 | weapon 48 | **Wave Beam** |
+| 09-06 | Top Floor | 152, 144 | Hippogryph (high jump) | **Space Jump** |
+| 09-08 | Top Floor | 464, 151 | armour or accessory 36 | Missile Tank |
+| 09-16 | Top Floor | 176, 151 | consumable 7 | Power Bomb Tank |
+| 09-21 | Top Floor | 144, 151 | consumable 2 | Power Bomb Tank |
+| 09-23 | Top Floor | 80, 119 | weapon 15 | Missile Tank |
+| 10-04 | Forbidden Area | 48, 88 | weapon 25 | Missile Tank |
+| 10-06 | Forbidden Area | 208, 88 | weapon 22 | Missile Tank |
+| 11-24 | Chaotic Realm | 48, 184 | consumable 2 | Power Bomb Tank |
+| 11-28 | Chaotic Realm | 176, 184 | consumable 6 | Power Bomb Tank |
+| 11-29 | Chaotic Realm | 24, 120 | consumable 7 | Power Bomb Tank |
+
+totals: {'Energy Tank': 20, 'Missile Tank': 52, 'upgrades': 18, 'Power Bomb Tank': 25} upgrades: 18
+
+## 5. The pieces, once the table is approved
+
+| Piece | What | Estimate |
+|---|---|---|
+| Start | New as Samus enters Fusion's own new game in the docking bay (the gunship lowers her) | 0.5 aw |
+| Boarding and departure | the gunship's pull-up without refill or save prompt, the ending's ship-leaving shots alone, the handoff | 1.5 aw (the shots are the uncertain part) |
+| Arrival | the castle's start in 00-00 with the opening scene of Mina and Arikado, her held through it | 0.5 aw |
+| The way back | a choice in Mina's (or Arikado's) conversation, the handoff to the docking bay | 1 aw |
+| Pickups | the 115 pickups drawn as Fusion items (MARS's own item tiles, read from the MARS-patched ROM at build time), collected into her kit with Fusion's jingle and a box naming the item, Aria's flag kept | 2 aw |
+| Checks and the image | each piece with its check and a mutation; a `make` target for the mode's image | with each piece |
