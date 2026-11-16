@@ -1203,3 +1203,25 @@ What this fixes (the bullets answer the open items in the order they were report
 - **Legion, the floor before it, the Arena's bottom challenge room and saving after a warp:** fix them.
 - **The Space Jump:** a constant, fairly high-pitched scratch under the normal Space Jump sound.
 - **The jingle cut short:** disregarded.
+
+**The lead's playtest notes on the first fixes of the sixth report (image of 2026-11-16, 03:17), the same day:**
+
+> * New damage numbers look good for now, might tweak in future
+> * Looks great
+> * Perfect
+> * Excellent
+> * Fixed
+> * Fixed
+> * Not quite. The elevator floor is tangible now, but there are still gaps on the left and right sides that Samus can
+>   fall through. In addition, her up or down input doesn't cause the elevator to move like it should.
+> * Hurtbox is good now
+> * Giant Bat did not spawn from the canister after Balore in addition to Screw Attack
+
+What this fixes (the notes follow the fixed items in the order reported, `m7-sixth-report.md` 1-8):
+
+- **Accepted by the lead:** the damage figures (for now), the departure, the waterfall, the objects and boss parts,
+  the Study's puzzle and crate, her hurtbox.
+- **The Arena's elevator is not yet right:** she can fall through gaps at its left and right sides, and her UP or DOWN
+  does not move it.
+- **The 08-00 canister** (after Balore) gave her the Screw Attack but not the Giant Bat soul, which it was confirmed to
+  give as well (`e870ae6`); that was never built.
