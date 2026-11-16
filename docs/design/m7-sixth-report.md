@@ -154,3 +154,18 @@ Check `samus-hurtbox-mars-demo` (new): Soma standing and crouching (the yardstic
 ball. VERIFIED (2026-11-16): Soma 12 x 28 and 12 x 14; she 12 x 28, 12 x 14 (pose 7) and 12 x 14 (pose 0x0D). Mutation
 `stand` (`SM_MUT_HURTBOX_STAND`): 12 x 28 crouched and in the ball; fails. Not measured: Death's and Balore's attacks
 against the ball themselves.
+
+## 9. Not done, and what was found
+
+| Item | State | Found (VERIFIED by reading or measuring unless marked) | Next |
+|---|---|---|---|
+| Wrecking balls (Top Floor 09-18, Arena 08-09) | not built | The ball is a child entity (slot 0x53, update cvaos `sub_0805170C`) with no hit handler; it calls Aria's collision step itself and swings away from the player when the answer's bit 1 says the player's attack reached it. Her shots are not Aria's attack. | its own answer, as `candles.c` gives candles: her shot in its box -> the swing its code gives (medium) |
+| Chests "containing treasure and rippers" | not found | Coffins and large candles (special 0x0E) break under her fire; the Mimic chests (enemy 0x60: 03-16, 10-06, 11-05, 11-25) take her hits (10-06: HP 100 -> -12, Aria named it "Mimic"); Rippers (enemy 0x4A, only 07-55) have HP and are in her pass. | the room of a chest that stays intangible |
+| Graham | not measured | Aria's room request puts her in 09-04 held by the scene before his fight (Aria's hold 4); his fight was not reached here. The objects-and-parts change (4) may be what he needed (his "hurtable only as the fight starts" fits a body that hands its box to parts), INFERRED. | play, or a way into his fight for a check |
+| True ending (Flame Demon, Giant Bat, Succubus equipped) | not built | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
+| Chronomage (Galamoth's gate) | measured in part | **Correction:** Chronomage is enemy 0x28, in 04-02 only (x 256), the hallway before 04-01 and 04-00 (the Dainslef's, her Ice Missiles). The earlier spike (`chronomage.py`) watched enemy 0x37, which is Gremlin. Aria's room request into 04-02 is rewound at once for either hero (to x 552, y 49); entering from 04-01 by its door was not managed in the time. | the rewind with her, frozen and not (medium) |
+| Legion not spawning; the floor before it | not started | Legion is enemy 0x6C, in 07-37 (x 256, y 256, var 1). | measure |
+| The Arena's bottom challenge room | not started | | measure |
+| No save after a warp | not started | | needs a warp then a statue |
+| Sound under the Space Jump | not diagnosed | Her sound requests are logged by `sound.c` (EWRAM 0x0203F300); which Fusion sound plays under the spin was not found by reading. | listening, or the lead's description |
+| Major pickup jingle cut short | not started | where it happens was never answered | the lead's room |
