@@ -1143,3 +1143,17 @@ What this fixes:
   true ending needs a condition she can meet. VERIFIED (`docs/research/08-content-and-mechanics.md`, ending rules):
   the true ending asks for Flame Demon, Giant Bat and Succubus equipped against Graham; in this mode Giant Bat's
   canister holds her Screw Attack (`m7-samus-mode.md` 3), and she equips no souls in any case.
+
+**The lead's answer on the true ending, the same day:**
+
+> 3 souls, same as in Aria. Unrandomized, they should be Flame Demon, Giant Bat, Succubus. I was able to get Flame
+> Demon and Succubus, but the Giant Bat canister was replaced by Screw Attack
+
+What this fixes:
+
+- **Her true ending asks for the same three souls as Soma's:** Flame Demon, Giant Bat and Succubus (unrandomized).
+  She could already collect Flame Demon and Succubus in the playtest; Giant Bat's canister (08-00) holds her Screw
+  Attack (`m7-samus-mode.md` 3), so she cannot have it.
+- **Reading (to be confirmed):** since she equips no souls, *owning* the three is what counts for her against
+  Graham; and the Giant Bat soul comes to her with the Screw Attack from the same canister, so the placement table
+  is otherwise unchanged.
