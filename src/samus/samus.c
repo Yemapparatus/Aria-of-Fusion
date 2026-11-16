@@ -615,6 +615,7 @@ u32 sm_affecting(u16 ySub, u16 xSub)
 #define PLAT_ON_FRAMES (*(volatile u32 *)0x0203F674u)  /* frames it named one */
 
 extern u32 sf_plats(volatile s16 *plats, u32 k, u32 max, int hx, int hy, u32 pose, u32 charge, u32 boost);
+extern void sm_aria_object17_update(u8 *e);
 
 static void plats_snapshot(void)
 {
@@ -694,6 +695,34 @@ static void plats_snapshot(void)
          * a frozen sprite in. SM_MUT_FROZEN_NOT_SOLID is the samus-freeze check's breakage. */
         PLATS_N = (u8)sf_plats(PLATS, PLATS_N, PLAT_MAX, hx, hy, F8(gSamusData + 1), F8(gSamusData + 0x0C),
                                F8(gSamusData + 6));
+#endif
+#ifndef SM_MUT_ELEVATOR_AIR
+        /* The lead's sixth play report (2026-11-16): "The Arena elevator is intangible, results in a softlock without
+         * flight". 08-05's elevator (special object 0x17, cvaos Object17Update, read) is not one of the objects that
+         * register in the standable list: Aria's own hero is held on its floor by his own code, 32 px below the
+         * object's position (measured: the object at y 128, his feet at 159), and it moves a floor (256 px) when
+         * the player's keys hold UP or DOWN for three frames while he is on it. Its floor joins her boxes (48 px
+         * wide, its top at the object's y + 32), so she stands on it and rides it; the keys are hers already
+         * (Aria's player keys). SM_MUT_ELEVATOR_AIR is the check's breakage. */
+        if (PLATS_N < PLAT_MAX) {
+            u32 e2;
+            for (e2 = 0x1B; e2 <= 0x48; e2++) {
+                volatile u8 *el = (volatile u8 *)(0x020004E4u + e2 * 0x84);
+                if ((*(volatile u32 *)el | 1) == ((u32)sm_aria_object17_update | 1)) {
+                    int ex = (*(volatile s32 *)(el + 0x40) >> 16) + CAM_X;
+                    int ey = (*(volatile s32 *)(el + 0x44) >> 16) + CAM_Y;
+                    u32 n = PLATS_N;
+                    PLATS[n * 4] = (s16)(ex - 24);
+                    PLATS[n * 4 + 1] = (s16)(ey + 32);
+                    PLATS[n * 4 + 2] = (s16)(ex + 24);
+                    PLATS[n * 4 + 3] = (s16)(ey + 40);
+                    PLATS_N = (u8)(n + 1);
+                    if (!on && hx >= ex - 24 && hx <= ex + 24 && hy >= ey + 31 && hy <= ey + 39)
+                        on = (u32)el;
+                    break;
+                }
+            }
+        }
 #endif
 #ifdef SM_MUT_NO_STANDING
         on = 0;                                        /* check breakage: nothing is ever named (m5 24) */

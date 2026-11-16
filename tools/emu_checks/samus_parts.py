@@ -20,6 +20,14 @@ samus-crate-mars-demo   The Study's pushable crate (02-10, made by special objec
   RIGHT for 120 frames. Judged: the crate moves right by at least 20 px (Soma pushes it 53 px in the same walk,
   measured) and she never gets past its left edge (her x below the crate's x less 8 on every frame).
 Mutation: SAMUS_CRATE_MUTATE=air (SM_MUT_CRATE_AIR): the crate is air to her again; she walks through it.
+
+samus-elevator-mars-demo   The Arena's elevator (08-05, special object 0x17; the lead: "The Arena elevator is
+  intangible, results in a softlock without flight"; src/samus/samus.c plats_snapshot). New as SAMUS, 08-05 at the
+  top (x 120), DOWN for 170 frames, then UP for 200. Judged: she stands on its floor at the top (feet within 2 px of
+  y 159, where Aria's own hero stands, measured), is at the first floor down after DOWN (y 415, within 2 px, the
+  object's own floor 1) and back at the top after UP.
+Mutation: SAMUS_ELEVATOR_MUTATE=air (SM_MUT_ELEVATOR_AIR): its floor is air to her; she falls to the shaft's
+  bottom.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -226,5 +234,58 @@ def samus_crate(check="samus-crate-mars-demo", base="mars-demo"):
     return not P, res
 
 
+def samus_elevator(check="samus-elevator-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_ELEVATOR_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "air":
+        opts["defines"] = {"SM_MUT_ELEVATOR_AIR": 1}
+    img, _ = C.build_variant("elevator-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=60)
+    p = AP.Play(t, P)
+
+    def y():
+        v = t.read(P0 + 0x46, 16)
+        return (v - 0x10000 if v & 0x8000 else v) + t.read(0x0200A09E, 16)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
+        p.run(100)
+        aria_room_request(t, 8, 5, 120, 100)
+        p.run(40)
+        res["room"] = list(W.a_room(t))
+        res["top"] = y()
+        t.keys("DOWN")
+        p.run(170)
+        t.keys("none")
+        p.run(20)
+        res["down"] = y()
+        t.shot(os.path.join(out, "down.png"))
+        t.keys("UP")
+        p.run(200)
+        t.keys("none")
+        p.run(10)
+        res["up"] = y()
+    finally:
+        t.close()
+    if not (res.get("room") == [8, 5] and abs(res["top"] - 159) <= 2 and abs(res["down"] - 415) <= 2
+            and abs(res["up"] - 159) <= 2):
+        P.append("she did not ride the elevator down a floor and back (feet at 159, 415, 159 wanted): %r" % res)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
 CHECKS = {"samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
-          "samus-crate-mars-demo": samus_crate}
+          "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator}

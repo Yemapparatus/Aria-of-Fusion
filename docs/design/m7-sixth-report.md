@@ -120,3 +120,19 @@ moved off a grid line (measured: 25 px apart, stuck, with the crate's own 25). V
 Check `samus-crate-mars-demo` (new): 120 frames of RIGHT from x 190. VERIFIED (2026-11-16): the crate 224 -> 284,
 she never past its edge (Soma's own push in the same walk: 53 px). Mutation `air` (`SM_MUT_CRATE_AIR`): she walks
 through it (43 frames past its edge), fails. RAM: EWRAM 0x0203F7EE-0x0203F7EF, the crates' slots.
+
+## 7. The Arena's elevator
+
+**The lead:** "The Arena elevator is intangible, results in a softlock without flight". 08-05 is a three-screen
+shaft; its elevator (special object 0x17, cvaos `Object17Update`, read) waits at the top and moves one floor (256 px)
+when the player's keys hold UP or DOWN for three frames while the hero is on it (it then holds the player's input,
+SetPlayerInput). It is not one of the objects that register in Aria's standable list; Aria's hero is held on its floor
+by his own code (measured: the object at y 128, his feet at 159), so she fell through it to the shaft's bottom.
+
+`samus.c` `plats_snapshot`: the elevator's floor joins her standable boxes (48 px wide, top at the object's y + 32),
+and the entity is named as the one she stands on, as for Aria's own standables. The keys are hers already (she reads
+Aria's player keys), so she rides it.
+
+Check `samus-elevator-mars-demo` (new): on it at the top, DOWN, then UP. VERIFIED (2026-11-16): her feet at 159, then
+415 (floor 1), then 159 again, as Soma's own ride (measured the same way: 159 -> 415). Mutation `air`
+(`SM_MUT_ELEVATOR_AIR`): she falls to 703, the shaft's bottom; fails.
