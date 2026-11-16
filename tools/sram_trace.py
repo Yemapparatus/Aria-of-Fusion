@@ -152,6 +152,14 @@ class Tracer:
         os.remove(p)
         return d
 
+    def audio_start(self, raw_path):
+        """Record every output sample (s16 left, s16 right, mGBA's own rate) to raw_path until audio_stop()."""
+        return self.cmd("audio start %s" % raw_path)
+
+    def audio_stop(self):
+        """End a recording: {"samples": n, "frame": f, "interval": cycles per sample}."""
+        return self.cmd("audio stop")
+
     def frames(self, n, watch=(), stop=None):
         """Run up to n frames one at a time; per frame a dict: frame, lit (pixels not black), white (pixels white) and
         the value of each (addr, bits) of `watch` under its index ("v": [...]). stop = (addr, bits, op, value) ends

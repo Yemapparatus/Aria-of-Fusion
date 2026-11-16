@@ -379,3 +379,80 @@ mixer's own and covers everything it mixes, so in the noreverb trial Aria's musi
 (INFERRED from Aria's driver mixing all channels into one buffer). The fix that follows depends on what the lead
 hears: no buzz (cut the second track, or play it lower), no reverb (keep the trial's rule), or neither (measure again
 against the native game).
+
+**The lead's answer:** "neither". The two switches are gone from `sound.c` with the fix of section 20, and the trial
+images with them (EWRAM 0x0203DC2E is free again).
+
+## 20. The scratch, found: her Space Jump's noise note
+
+Measured against the native game this time: the tracer gained an `audio` command (mGBA's own output samples, 65536 a
+second, to a file), and `tools/spikes/samus-mode/spinaudio.py` records Samus spinning in the station (Fusion's own
+engine) and in the castle (Aria's driver playing her Fusion sound), the rooms' music faded out, with the hardware's
+PSG registers and Aria's channels frame by frame.
+
+- **Without the Screw Attack her Space Jump plays 0x6F, not 0x70.** Its second track is a noise note (voice 20, the
+  PSG noise channel, key 0x52) with a deep LFO on it. Neither trial touched it: the first changed 0x70 only, and the
+  reverb never reaches a PSG channel. VERIFIED (read: mf `SamusSpaceJumpingGfx` plays 0x6F every second spin, 0x70 is
+  `SamusScrewAttackingGfx`'s; the header and voice read from the image).
+- **The scratch: the noise sat on the highest noise the GBA makes.** In the castle NR43 stayed 0x00 for the whole
+  note; in the station it moved 0x00, 0x80, 0x00, 0x15, ... (one value a frame, about 10 semitones each way).
+  VERIFIED (measured, both). Why, read in both engines: Aria's driver clamps a noise key to its 60-entry table
+  (`MidiKeyToCgbFreq`), so key 0x52 and anything above it is 0x00; Fusion's `GetNoteDelay` reads the table at
+  key - 21 with no clamp, into the bytes after it (`sCgb3Vol`). And Fusion keeps LFOS as (value + 1) / 2 (mf
+  `AudioCommand_LfoSpeed`), so the track's 127 steps the LFO by 64 a tick, onto the triangle's peaks, where Aria's
+  steps by 127, next to its zeros; Fusion's depth is depth + 1 over 128 times 48/256 of a semitone (`unk_48c0`),
+  Aria's 1/64 times 16/256. Aria's vibrato stayed between -1 and +5 semitones, all of it above the clamp.
+- **The note did not end.** Her noise (release 6, from volume 4) went on about 24 frames after her landing, under
+  everything, and her Screw Attack's buzz (release 0xD8) under her next jump. VERIFIED (measured). Two causes, the next
+  two points; a third difference, Fusion's FINE ending a sound's notes at once (mf `AudioCommand_Fine`) where Aria's
+  lets them fade, turned out not to show once those two were fixed: a switch that cut her notes at FINE changed
+  nothing measured in her Space Jump or her Screw Attack (her shot ends the Screw Attack's sound by a stop in both
+  games, her landing by her landing sound, a restart comes before FINE). Not changed.
+- **Her landing did not end it.** In Fusion a sound replaces whatever its track group plays; here her group's sounds
+  of one track and of two or more lie on two Aria players (`play`: the group's own, and the five-track player 1), so
+  her landing (0x74, group 2, player 4) left her Space Jump's 0x6F (group 2, player 1) playing. VERIFIED (measured).
+- **The noise was too loud against the rest of her sound.** Aria's mixer puts sample channels out at about a quarter
+  of Fusion's level (her Screw Attack's sound, all samples, measured 3.9 times quieter: Aria feeds DMA A only,
+  SOUNDCNT_H 0x030E against Fusion's 0x330E, and mixes lower) and PSG notes at the same level (the noise's start
+  volume 4 in both), so in the castle her noise was about 12 dB louder against her own whoosh than in Fusion.
+  VERIFIED (measured, the spectra by band and NR42).
+
+**The fix** (`sound.c`): `sm_snd_mixer` takes the place of Aria's PSG step in its SoundMain (SoundInfo +0x28, put
+there by `sm_snd_frame` whenever it holds Aria's `CgbSound`, which it then calls), so it runs once a sound frame
+after the players' tick and before the PSG registers are written and the frame is mixed. For the channels playing a
+track of one of her sounds (a player holding one of her header copies):
+
+1. her noise note's NR43 is Fusion's: the table read at key - 21 unclamped (`sm_f_sNoiseTable`, read at run time),
+   the key with Fusion's vibrato (its LFO phase kept in the sound block, stepped at each tick of the player's clock
+   with the step in force before that tick's commands, as `UpdateTrack` does; a note's start puts the vibrato out,
+   `unk_13 = 0`). Bend and tune keep Aria's terms (her Space Jump's noise uses neither; her other noise notes were not audited);
+2. her PSG notes play at a quarter (the channel's volumes divided by 4 whenever Aria's driver works them out).
+
+It looks at the four PSG channels only, and at her players only when one of them is busy: a first version that went
+through all sixteen channels cost `samus-speed-mars-demo`'s beam measure 4.6 points (87.1 % of the frames at full
+rate against 91.7 % without the hook, 88 wanted); this one measures 91.7 %. VERIFIED (measured, 2026-11-16).
+
+And `play` asks her other player too: a sound of her group replaces (or yields to, on a checked group, by priority)
+the group's sound on the other player.
+
+Measured after (MARS demo image, `spinaudio.py`): her Space Jump in the castle has the station's shape, every band
+from 0 to 16 kHz 11-14 dB below the station's (Aria's level for samples), frame by frame a steady quarter of it;
+the noise's NR43 sequence is the station's, frame for frame; the noise ends 15 frames after its start, as in the
+station, and in the frame she lands, as in the station. Her Screw Attack's sound follows the station's shape too (a
+quarter, cycle by cycle) and ends at her landing; what remains for a few frames under the landing is Aria's own
+reverb, which every castle sound has (no channel plays then). VERIFIED (measured).
+
+Check `samus-spin-sound-mars-demo` (new): the same Space Jump in the station and in the castle (07-33, where she
+spins without landing at first), every frame NR42, NR43 and her pose; judged, the castle against the station: the
+NR43 sequence of the noise's first 15 frames, the frames until the noise ends, its start volume (the station's over
+4), and the frames from her first landing with the noise sounding until it ends (within one). VERIFIED
+(2026-11-16): station NR43 0x00 0x80 0x00 0x15 0x00 0x80 0x00 0x00 0x15 0x00 0x80 0x00 0x00 0x15 0x00 and the castle
+the same, end 15 and 15, volume 4 and 1, landing 0 and 0. Mutations (`SAMUS_SPIN_MUTATE`): `pitch`
+(`SM_MUT_NOISE_PITCH`), `psg` (`SM_MUT_PSG_FULL`), `group` (`SM_MUT_GROUP_SPLIT`): `pitch` holds the castle's NR43 on 0x00 for all 15
+frames, `psg` starts the castle's noise at 4 (the station's over 4 is 1), `group` ends it 8 frames after her landing
+(the station's 0); each fails its judgment and only that one (VERIFIED, 2026-11-16).
+
+Not done: other sounds of hers with PSG notes were not listened to or measured one by one (the rules above apply to
+all of them); the Screw Attack sound's buzz keeps Aria's sample mixing (no difference found there beyond the level);
+when her shot ends a Screw Attack spin, the castle stops its sound 2 frames before the station does (measured, not
+changed).

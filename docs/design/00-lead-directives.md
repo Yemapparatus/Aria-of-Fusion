@@ -1260,3 +1260,13 @@ What this fixes:
 - **To repair:** Poison Worm (and, the lead assumes, Giant Worm) moves while frozen; a frozen Triton's trident still
   hurts; Fish Head does not freeze (Bone Pillar untested).
 - **To do:** an audit of freezing across all of the castle's enemies.
+
+**The lead's answer on the two listening trials for the Space Jump scratch (no buzz, no reverb), the same day:**
+
+> neither
+
+What this fixes:
+
+- Neither the Screw Attack's buzz nor Aria's reverb is the scratch. **Reading:** the scratch is to be found by
+  measuring against the native game; found and fixed in `m7-sixth-report.md` 20 (her Space Jump's noise note), to be
+  confirmed by the lead's ear.

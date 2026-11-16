@@ -261,6 +261,21 @@ static void installHooks(void) {
 	}
 }
 
+/* "audio start PATH" / "audio stop": every output sample mGBA mixes (left, right, 16 bits each, raw at mGBA's own
+ * sample rate) is appended to PATH while recording, through the core's AV stream. Nothing changes when no recording
+ * is running (no stream is set). Used by spikes that compare what the two engines sound like. */
+static FILE* audioOut;
+static uint32_t audioSamples;
+static void audioFrame(struct mAVStream* st, int16_t left, int16_t right) {
+	(void) st;
+	int16_t lr[2] = { left, right };
+	if (audioOut) {
+		fwrite(lr, sizeof(lr), 1, audioOut);
+		++audioSamples;
+	}
+}
+static struct mAVStream audioStream = { .postAudioFrame = audioFrame };
+
 static void runFrames(uint32_t n) {
 	for (uint32_t i = 0; i < n; ++i) {
 		core->setKeys(core, heldKeys);
@@ -645,6 +660,20 @@ int main(int argc, char** argv) {
 			reply("\"policy\":%d", (int) policy);
 		} else if (!strcmp(c, "policystats")) {
 			reply("\"dropped\":%u,\"moved\":%u", nPolicyDropped, nPolicyMoved);
+		} else if (!strcmp(c, "audio") && ac >= 2) {
+			if (!strcmp(av[1], "start") && ac >= 3) {
+				if (audioOut) fclose(audioOut);
+				audioOut = fopen(rest(raw, 2), "wb");
+				audioSamples = 0;
+				core->setAVStream(core, audioOut ? &audioStream : NULL);
+				reply("\"recording\":%s,\"frame\":%u", audioOut ? "true" : "false", frame);
+			} else if (!strcmp(av[1], "stop")) {
+				core->setAVStream(core, NULL);
+				if (audioOut) fclose(audioOut);
+				audioOut = NULL;
+				reply("\"samples\":%u,\"frame\":%u,\"interval\":%d", audioSamples, frame,
+				      (int) gba->audio.sampleInterval);
+			} else { reply("\"error\":\"bad audio\""); }
 		} else if (!strcmp(c, "shot") && ac >= 2) {
 			writeBmp(rest(raw, 1));
 			reply("");

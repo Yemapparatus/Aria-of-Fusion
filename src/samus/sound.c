@@ -35,7 +35,17 @@
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
+typedef int s32;
 
+#ifndef SM_MUT_GROUP_SPLIT
+#define SM_MUT_GROUP_SPLIT 0    /* check mutation: a sound does not end her group's sound on her other player */
+#endif
+#ifndef SM_MUT_PSG_FULL
+#define SM_MUT_PSG_FULL 0       /* check mutation: her PSG notes at Aria's full PSG level */
+#endif
+#ifndef SM_MUT_NOISE_PITCH
+#define SM_MUT_NOISE_PITCH 0    /* check mutation: her noise notes keep Aria's pitch */
+#endif
 #ifndef SAMUS_SND_MUTATE
 #define SAMUS_SND_MUTATE 0      /* check mutations only: 1 = no request is taken (she is silent, as before this file);
                                    2 = every sound plays the header of id + 1 (a wrong table) */
@@ -56,6 +66,14 @@ typedef unsigned int u32;
 #define COPY1          ((u8 *)(SND + 0x40))                      /* player 1: 8 + 4 * 5 bytes */
 #define COPYN(p)       ((u8 *)(SND + 0x60 + 16 * ((p) - 2)))     /* players 2-7: 8 + 4 bytes each */
 #define LOG_N          (*(volatile u8 *)(SND + 0x1F))            /* requests taken so far (wraps at 256) */
+#define HERS           (*(volatile u16 *)(SND + 0x5C))           /* the PSG channels 1-4 (bits 0-3) that played her
+                                                                    tracks at the last sound frame */
+#define GRP1           (*(volatile u8 *)(SND + 0x5E))            /* the Fusion group of her sound on player 1 */
+#define NOISE_LFO      (*(volatile u8 *)(SND + 0x5F))            /* her noise note's LFO phase, Fusion's steps */
+#define NOISE_SPEED    (*(volatile u8 *)(SND + 0x6D))            /* its step as Fusion keeps it (in player 2's copy */
+#define NOISE_CLOCK    (*(volatile u8 *)(SND + 0x6E))            /* buffer's spare bytes 13-15): the step, the */
+#define NOISE_VIB      (*(volatile u8 *)(SND + 0x6F))            /* player's tick when last seen, vibrato in pitch */
+#define SOUND_INFO     (*(u8 *volatile *)0x03007FF0u)            /* Aria's SoundInfo (cvaos SoundMixerState) */
 #define LOG(i)         (*(volatile u16 *)(SND + 0xC0 + 2 * ((i) & 15)))   /* the last 16 requests, op << 12 | id */
 
 #define OP_PLAY        0u
@@ -75,6 +93,8 @@ extern const u8 sm_f_sMusicTrackDataRom[];   /* Fusion: 8 x 12 B; +0x0A u16 prio
 extern const u32 sm_a_gMPlayTable[];         /* Aria: 8 x 12 B: info, tracks, u8 track count */
 extern void sm_a_MPlayStart(void *info, const u8 *header);
 extern void sm_a_MPlayStop(void *info);
+extern void sm_a_CgbSound(void);             /* Aria: SoundMain's PSG step, reached through SoundInfo +0x28 */
+extern const u8 sm_f_sNoiseTable[];          /* Fusion: key - 21 -> NR43, 60 B (and what lies after it) */
 #ifdef SM_PICKUPS
 extern void sm_pk_sound_frame(u32 jingle_playing);
 #endif
@@ -137,6 +157,13 @@ static int ours_playing(u32 player)
     return *(u8 *volatile *)info == copy_of(player) && !(st & 0x80000000u) && (st & 0xFFFFu);
 }
 
+/* Where the Fusion group of her sound on a player is kept: player 1's in GRP1, players 2-7's in the spare byte of
+ * their copy buffer (8 + 4 bytes used of 16). 8: her hurt sound (OP_VOICE, no group of hers). */
+static volatile u8 *group_of(u32 player)
+{
+    return player == PLAYER_MULTI ? &GRP1 : COPYN(player) + 12;
+}
+
 static u32 player_for(u32 op, const u8 *h, u32 group)
 {
     if (h[0] >= 2 || group == 0)
@@ -146,11 +173,13 @@ static u32 player_for(u32 op, const u8 *h, u32 group)
     return player_of_group[group & 7];
 }
 
+static void stop_player(u32 player);
+
 static void play(u32 op, u32 id)
 {
     const u8 *h;
     u8 *info, *c;
-    u32 group, player, cap, n, prio, st, i;
+    u32 group, player, cap, n, prio, st, i, checked, other;
     const u8 *cur;
 
     if (SAMUS_SND_MUTATE == 2)
@@ -177,11 +206,12 @@ static void play(u32 op, u32 id)
     c = copy_of(player);
     st = *(volatile u32 *)(info + 4);
     cur = *(const u8 *volatile *)info;
+    /* The hurt wrapper plays on a music group, which is not checked. */
+    checked = op == OP_VOICE ? 0 : *(const u16 *)(sm_f_sMusicTrackDataRom + group * 12 + 0x0A);
     if (cur && !(st & 0x80000000u) && (st & 0xFFFFu)) {
         if (cur == c) {
             /* One of hers: Fusion's rule (InitTrack: only a priority-checked group refuses, when the playing
-             * sound's priority is higher). The hurt wrapper plays on a music group, which is not checked. */
-            u32 checked = op == OP_VOICE ? 0 : *(const u16 *)(sm_f_sMusicTrackDataRom + group * 12 + 0x0A);
+             * sound's priority is higher). */
             if (checked && cur[2] > prio) {
                 SND_LOST++;
                 return;
@@ -191,19 +221,30 @@ static void play(u32 op, u32 id)
             return;
         }
     }
-#ifdef SM_SND_TRY_NOBUZZ
-    /* A listening trial for the lead (2026-11-16, "a constant highish pitched scratch behind the normal space jump
-     * sound"): her spin's sound (Fusion 0x70, the Screw Attack's) without its second track, the looping buzz (voice
-     * 49, a sample with its loop flag, bent up as it plays). Built only into the trial image. */
-    if (id == 0x70)
-        n = 1;
-#endif
+    /* Fusion has one track group per group number, so a sound replaces whatever its group plays (or yields to it on a
+     * checked group, as above). Here one group's sounds lie on two players: the five-track one for sounds of two or
+     * more tracks, the group's own for one track. So the other one is asked too (2026-11-16: her landing, 0x74 on
+     * player 4, now ends her Space Jump's 0x6F on player 1 as it does in Fusion, where the noise stopped at once). */
+    other = 0;
+    if (op != OP_VOICE && !SM_MUT_GROUP_SPLIT) {
+        u32 o = player == PLAYER_MULTI ? player_of_group[group] : PLAYER_MULTI;
+        if (o != player && ours_playing(o) && *group_of(o) == group) {
+            if (checked && copy_of(o)[2] > prio) {
+                SND_LOST++;
+                return;
+            }
+            other = o;
+        }
+    }
+    if (other)
+        stop_player(other);
     for (i = 0; i < 8 + 4 * n; i++)
         c[i] = h[i];
     c[0] = (u8)n;
     c[2] = (u8)prio;
     c[3] = (u8)(h[3] & 0x7F);                      /* never the mixer's reverb (port-cross-sound.md) */
     SRC(player) = (u32)h;
+    *group_of(player) = (u8)(op == OP_VOICE ? 8 : group);
     sm_a_MPlayStart(info, c);
     SND_STARTED++;
     SND_LAST = (u16)id;
@@ -231,6 +272,107 @@ static void stop(u32 id)
             stop_player(player);
 }
 
+/* Her noise note's pitch as Fusion's engine sets it (2026-11-16, the lead: "a constant highish pitched scratch behind
+ * the normal space jump sound"; m7-sixth-report.md 20). Aria's driver gives the noise channel MidiKeyToCgbFreq of the
+ * note's key, clamped to its table's 60 entries, plus its vibrato (16 x the LFO's value over 64 of a semitone): her
+ * Space Jump's noise (0x6F, key 0x52) stays on the table's last entry, NR43 0x00, the highest noise there is.
+ * Fusion's (mf UpdateTrack, unk_48c0, GetNoteDelay): the same triangle LFO at half the step, times depth + 1 over
+ * 128, x 48/256 of a semitone (half as deep again), and the table read at key - 21 with no clamp, into the bytes
+ * after it: her Space Jump's noise moves over 0x80, 0x00, 0x15 (measured in the station, about 10 semitones each
+ * way). So the channel's value is put right from the track's own state before Aria's step writes NR43. Bend and tune
+ * keep Aria's terms (her Space Jump's noise uses neither; her other noise notes were not audited). */
+static void noise_pitch(volatile u8 *ch, u32 player, u32 fresh)
+{
+    const volatile u8 *tr = *(const u8 *volatile *)(ch + 0x2C);
+    u32 clock = *(volatile u8 *)(info_of(player) + 0x0C), ticks, f;
+    s32 x = (signed char)tr[0x08] * 256 + tr[0x09], key, ph, v;
+    /* Fusion's LFO, kept here: LFOS kept as (value + 1) / 2 (mf AudioCommand_LfoSpeed), so her Space Jump's 127
+     * steps the phase by 64, onto the triangle's peaks (Aria's by 127, next to its zeros); stepped at the start of
+     * each tick with the step in force before that tick's commands, and only then is the pitch worked out again
+     * with it; a note's start puts the pitch back without vibrato (unk_13 = 0). Ticks: the player's clock. */
+    ticks = fresh ? 0 : (clock - NOISE_CLOCK) & 0xFF;
+    NOISE_CLOCK = (u8)clock;
+    if (fresh)
+        NOISE_VIB = 0;
+    while (ticks--)
+        if (NOISE_SPEED && tr[0x17] && tr[0x18] == 0) {
+            NOISE_LFO = (u8)(NOISE_LFO + NOISE_SPEED);
+            NOISE_VIB = 1;
+        }
+    NOISE_SPEED = (u8)((tr[0x19] + 1) >> 1);
+    if (ch[0] & 0x80)
+        NOISE_VIB = 0;
+    if (tr[0x18] == 0) {
+        x -= 16 * (signed char)tr[0x16];
+        if (NOISE_VIB) {
+            ph = (signed char)NOISE_LFO;
+            v = (signed char)(ph - 0x40) < 0 ? ph : 0x80 - (u8)ph;
+            x += (signed char)((v * (tr[0x17] + 1)) >> 7) * 48;
+        }
+    }
+    key = ch[8] + (x >> 8);
+    if (key > 0x7F)
+        key = 0x7F;
+    else if (key < 0)
+        key = 0;
+    f = *(sm_f_sNoiseTable + key - 0x15);
+    if (*(volatile u32 *)(ch + 0x20) != f) {
+        *(volatile u32 *)(ch + 0x20) = f;
+        ch[0x1D] |= 2;                             /* CGB_CHANNEL_MO_PIT */
+    }
+}
+
+/* Once a sound frame, from inside Aria's SoundMain in the place of its PSG step (SoundInfo +0x28, put there by
+ * sm_snd_frame): after the players' tick, before the PSG registers are written and the frame's samples are mixed.
+ * For the PSG channels playing a track of one of her sounds: their level, her noise note's pitch. Kept short: it runs
+ * in every sound frame (samus-speed-mars-demo's beam every 15 measured it). */
+void sm_snd_mixer(void)
+{
+    u8 *si = SOUND_INFO;
+    volatile u8 *ch, *psg = *(u8 *volatile *)(si + 0x1C);
+    u32 hers = 0, last = HERS, i, p, n = 8, noise = 0, tr, lo[7], hi[7], pl[7];
+    for (i = 0; i < 4; i++) {
+        ch = psg + 0x40 * i;
+        if (!ch[0])
+            continue;
+        if (n == 8) {
+            /* Her players now, once a frame and only with a PSG channel busy: those holding one of her header copies
+             * (a track of player p lies in its track array, 0x50 bytes each). */
+            for (n = 0, p = 1; p < 8; p++)
+                if (*(u8 *volatile *)info_of(p) == copy_of(p)) {
+                    lo[n] = sm_a_gMPlayTable[p * 3 + 1];
+                    hi[n] = lo[n] + 0x50 * (sm_a_gMPlayTable[p * 3 + 2] & 0xFF);
+                    pl[n++] = p;
+                }
+        }
+        if (!n)
+            break;
+        tr = *(volatile u32 *)(ch + 0x2C);
+        for (p = 0; p < n && !(tr >= lo[p] && tr < hi[p]); p++)
+            ;
+        if (p < n) {
+            hers |= 1u << i;
+            if (i == 3)
+                noise = pl[p];
+            /* Her PSG notes at a quarter: Aria's mixer puts sample channels out at about a quarter of the level
+             * Fusion's does (her Screw Attack's sound measured 3.9 times quieter: DMA B off among other things) and
+             * PSG notes at the same level, so her noise drowned her own whoosh. Scaled once for each volume Aria's
+             * driver computes (a note's start, a change), which CgbModVol then makes the envelope's goal of; the
+             * scaled values are kept in the channel's unused bytes 0x0E-0x0F to tell the two apart. */
+            if (!SM_MUT_PSG_FULL && ((ch[0] & 0x80) || ch[2] != ch[0x0E] || ch[3] != ch[0x0F])) {
+                ch[2] = (u8)(ch[2] >> 2);
+                ch[3] = (u8)(ch[3] >> 2);
+                ch[0x0E] = ch[2];
+                ch[0x0F] = ch[3];
+            }
+        }
+    }
+    HERS = (u16)hers;
+    if (noise && !SM_MUT_NOISE_PITCH)
+        noise_pitch(psg + 0xC0, noise, !(last & 8u));
+    sm_a_CgbSound();
+}
+
 /* Once a frame from sm_update, after the swap is undone (Aria's RAM is whole again), interrupts as Aria had them. */
 void sm_snd_frame(void)
 {
@@ -253,24 +395,13 @@ void sm_snd_frame(void)
                 stop_player(p);
     }
     Q_N = 0;
-#ifdef SM_SND_TRY_NOREVERB
-    /* A listening trial for the lead (as SM_SND_TRY_NOBUZZ): Fusion's own engine has no reverb (mf gMusicInfo.reverb
-     * "unused"), Aria's driver mixes every sample channel with its global reverb (SoundInfo +5: 25, measured). While
-     * one of her sounds plays on the five-track player (her spin's among them) the reverb is held at 0, and put back
-     * after. EWRAM 0x0203DC2E: the value put back, bit 7 set while it is held. Built only into the trial image. */
     {
-        volatile u8 *si = *(volatile u8 *volatile *)0x03007FF0u;
-        volatile u8 *keep = (volatile u8 *)0x0203DC2Eu;
-        if (si && ours_playing(PLAYER_MULTI)) {
-            if (!(*keep & 0x80))
-                *keep = (u8)(si[5] | 0x80);
-            si[5] = 0;
-        } else if (si && (*keep & 0x80)) {
-            si[5] = (u8)(*keep & 0x7F);
-            *keep = 0;
-        }
+        /* Her notes' Fusion rules (sm_snd_mixer) in Aria's sound step: put in when the step is Aria's own (after
+         * every boot of Aria's engine; with Soma in play it finds none of hers and only does Aria's). */
+        u8 *si = SOUND_INFO;
+        if (si && *(volatile u32 *)(si + 0x28) == (u32)sm_a_CgbSound)
+            *(volatile u32 *)(si + 0x28) = (u32)sm_snd_mixer;
     }
-#endif
 #ifdef SM_PICKUPS
     /* The playtest mode's pickups (pickups.c): Aria's music waits while Fusion's item jingle plays on player 1. */
     sm_pk_sound_frame(ours_playing(PLAYER_MULTI) && SRC(PLAYER_MULTI) == sm_f_sSoundDataEntries[0x10 * 2]);

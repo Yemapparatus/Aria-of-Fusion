@@ -73,6 +73,8 @@ sm_fusion_physwater_resume     0x08004E84  thumb  fusion   # SamusUpdatePhysics 
 sm_a_gMPlayTable               0x0827CCD8  data   aria     # cvaos gMPlayTable, 8 x 12 B: info RAM, tracks RAM, u8 track count
 sm_a_MPlayStart                0x080D9A64  thumb  aria     # cvaos MPlayStart(info, header)
 sm_a_MPlayStop                 0x080D9B48  thumb  aria     # cvaos MPlayStop(info): the function after MPlayStart (disassembly read)
+sm_a_CgbSound                  0x080D9E64  thumb  aria     # cvaos CgbSound: SoundInfo +0x28 as Aria's m4aSoundInit sets it (read at run time)
+sm_f_sNoiseTable               0x080A53A9  data   fusion   # mf sNoiseTable, 60 B, read past its end as Fusion's GetNoteDelay does (same on MARS)
 sm_aria_candle_update          0x08045EE0  thumb  aria     # cvaos sub_08045EE0: a candle's update (candles.c, m5)
 sm_aria_drop_heart             0x08043C10  thumb  aria     # cvaos sub_08043C10(x, y, value, 0): a heart pickup
 sm_aria_drop_money             0x08043F70  thumb  aria     # cvaos sub_08043F70(x, y, value): a money pickup
