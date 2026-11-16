@@ -265,3 +265,18 @@ leaves its waiting state and carries her from x 64 to 189. Mutation `sag` (`SM_M
 stays at 64; fails. **Not verified:** the ride after it (the d-pad's launches) against Aria's own hero: Aria's room
 request never put Soma on it (he lands beside it), so there is no yardstick; with her, RIGHT also walks her, and she
 walked off it in the one run tried.
+
+### 7.1 The elevator again (the lead's playtest notes)
+
+**The lead:** "Not quite. The elevator floor is tangible now, but there are still gaps on the left and right sides that
+Samus can fall through. In addition, her up or down input doesn't cause the elevator to move like it should." The shaft
+is open from x 64 to 175 (Aria's live cells, read through the emulator); her floor was 48 px (x 96-144), so she fell
+between it and the shaft's sides. Her floor is now the shaft's width (`ELEV_HALF` 56 about the object's x 120). On the
+keys: the object answers UP or DOWN only while the hero is within 32 px of its middle and idle (`sub_08068AD4` about
+the hero, `sub_08021304`: slot 0 state 0, not moving faster than half a pixel a frame). Measured, the same for both:
+from x 92 and 150 DOWN sends it down for her; from x 70 and 170 it does nothing, for her and for Soma alike. So the
+keys follow Aria's own rule; standing on the gaps' side of the floor is the likely reason it did not answer the lead.
+**Reading:** not confirmed by the lead.
+
+`samus-elevator-mars-demo` also stands her near both ends (x 82, 158): VERIFIED at 159 both. Mutation `narrow`
+(`SM_MUT_ELEV_NARROW`, the 48 px floor): she falls at both ends (290, 336); fails.

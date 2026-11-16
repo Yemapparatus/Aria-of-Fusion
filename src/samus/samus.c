@@ -609,6 +609,11 @@ u32 sm_affecting(u16 ySub, u16 xSub)
 #define PLAT_HITBOX    0x03001A58u                     /* Aria's hitbox table, 8 B an entry; its +4 is the box */
 #define PLAT_MAX       4
 #define PLAT_LIP       4                               /* px of a standable object's top that answers as floor */
+#ifndef SM_MUT_ELEV_NARROW
+#define ELEV_HALF      56                              /* the Arena elevator's floor about its middle */
+#else
+#define ELEV_HALF      24                              /* the check's breakage: the first build's width */
+#endif
 /* The lead's sixth play report (2026-11-16): "The bottom challenge room of arena doesn't function". 08-11's platform
  * (special object 0x22, cvaos sub_080568F4, read) starts its ride after the hero has stood on it (the word at
  * 0x02013190 naming it) for 60 frames in a row, and sinks 1 px while he does. Aria's own window (her feet from one
@@ -713,9 +718,13 @@ static void plats_snapshot(void)
          * flight". 08-05's elevator (special object 0x17, cvaos Object17Update, read) is not one of the objects that
          * register in the standable list: Aria's own hero is held on its floor by his own code, 32 px below the
          * object's position (measured: the object at y 128, his feet at 159), and it moves a floor (256 px) when
-         * the player's keys hold UP or DOWN for three frames while he is on it. Its floor joins her boxes (48 px
-         * wide, its top at the object's y + 32), so she stands on it and rides it; the keys are hers already
-         * (Aria's player keys). SM_MUT_ELEVATOR_AIR is the check's breakage. */
+         * the player's keys hold UP or DOWN for three frames while he is on it. Its floor joins her boxes (the shaft's
+         * width, x 64-175 about the object's x 120, measured from the live cells; 48 px at first, which left the gaps
+         * the lead fell through: "there are still gaps on the left and right sides"), its top at the object's y + 32,
+         * so she stands on it and rides it; the keys are hers already (Aria's player keys). Aria's own rule for the
+         * keys stays: the object answers them only while the hero is within 32 px of its middle (sub_08068AD4 about
+         * the hero), and the hero is idle (sub_08021304: slot 0 state 0, not moving faster than half a pixel a
+         * frame). SM_MUT_ELEVATOR_AIR is the check's breakage. */
         if (PLATS_N < PLAT_MAX) {
             u32 e2;
             for (e2 = 0x1B; e2 <= 0x48; e2++) {
@@ -724,12 +733,12 @@ static void plats_snapshot(void)
                     int ex = (*(volatile s32 *)(el + 0x40) >> 16) + CAM_X;
                     int ey = (*(volatile s32 *)(el + 0x44) >> 16) + CAM_Y;
                     u32 n = PLATS_N;
-                    PLATS[n * 4] = (s16)(ex - 24);
+                    PLATS[n * 4] = (s16)(ex - ELEV_HALF);
                     PLATS[n * 4 + 1] = (s16)(ey + 32);
-                    PLATS[n * 4 + 2] = (s16)(ex + 24);
+                    PLATS[n * 4 + 2] = (s16)(ex + ELEV_HALF);
                     PLATS[n * 4 + 3] = (s16)(ey + 40);
                     PLATS_N = (u8)(n + 1);
-                    if (!on && hx >= ex - 24 && hx <= ex + 24 && hy >= ey + 31 && hy <= ey + 39)
+                    if (!on && hx >= ex - ELEV_HALF && hx <= ex + ELEV_HALF && hy >= ey + 31 && hy <= ey + 39)
                         on = (u32)el;
                     break;
                 }

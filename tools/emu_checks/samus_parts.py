@@ -23,11 +23,13 @@ Mutation: SAMUS_CRATE_MUTATE=air (SM_MUT_CRATE_AIR): the crate is air to her aga
 
 samus-elevator-mars-demo   The Arena's elevator (08-05, special object 0x17; the lead: "The Arena elevator is
   intangible, results in a softlock without flight"; src/samus/samus.c plats_snapshot). New as SAMUS, 08-05 at the
-  top (x 120), DOWN for 170 frames, then UP for 200. Judged: she stands on its floor at the top (feet within 2 px of
-  y 159, where Aria's own hero stands, measured), is at the first floor down after DOWN (y 415, within 2 px, the
-  object's own floor 1) and back at the top after UP.
+  top (x 120), DOWN for 170 frames, then UP for 200; then put near its floor's two ends (x 82 and 158, clear of the
+  shaft's sides). Judged: she stands on its floor at the top (feet within 2 px of y 159, where Aria's own hero stands, measured), is at the first
+  floor down after DOWN (y 415, within 2 px, the object's own floor 1), back at the top after UP, and stands at both
+  ends of its floor (the shaft's width, the lead's gaps). Aria's own rule for the keys (within 32 px of its middle)
+  holds for her as for Soma (measured at x 70 and 170: neither moves it).
 Mutation: SAMUS_ELEVATOR_MUTATE=air (SM_MUT_ELEVATOR_AIR): its floor is air to her; she falls to the shaft's
-  bottom.
+  bottom. SAMUS_ELEVATOR_MUTATE=narrow (SM_MUT_ELEV_NARROW): the first build's 48 px floor; she falls at its ends.
 
 samus-hurtbox-mars-demo   Her hurtbox no larger than Soma's (the lead: "Samus is too big in ball form to dodge Death or
   Balore", and in every pose, the ball no larger than his crouching box; src/samus/samus.c her_hurtbox). Two
@@ -281,6 +283,8 @@ def samus_elevator(check="samus-elevator-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "air":
         opts["defines"] = {"SM_MUT_ELEVATOR_AIR": 1}
+    elif mut == "narrow":
+        opts["defines"] = {"SM_MUT_ELEV_NARROW": 1}
     img, _ = C.build_variant("elevator-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -314,10 +318,17 @@ def samus_elevator(check="samus-elevator-mars-demo", base="mars-demo"):
         t.keys("none")
         p.run(10)
         res["up"] = y()
+        # The lead (2026-11-16): "there are still gaps on the left and right sides that Samus can fall through".
+        # The shaft is open from x 64 to 175; she must stand anywhere on it.
+        res["edges"] = []
+        for x in (82, 158):
+            aria_room_request(t, 8, 5, x, 100)
+            p.run(60)
+            res["edges"].append(y())
     finally:
         t.close()
     if not (res.get("room") == [8, 5] and abs(res["top"] - 159) <= 2 and abs(res["down"] - 415) <= 2
-            and abs(res["up"] - 159) <= 2):
+            and abs(res["up"] - 159) <= 2 and all(abs(e - 159) <= 2 for e in res["edges"])):
         P.append("she did not ride the elevator down a floor and back (feet at 159, 415, 159 wanted): %r" % res)
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
