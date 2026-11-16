@@ -9,7 +9,8 @@
 #                      power-on shows the kernel's new/continue screen, New asks SAMUS or SOMA; docs/design/m1-front-end.md and
 #                      docs/design/m1-crossing-prototype.md)
 #   make demo-mars     the same demo on MARS's base patch: build/demo/aria-of-fusion-demo-mars.gba (needs the local
-#                      MARS patch, MARS_BASE_PATCH; docs/design/m1-mars-base.md)
+#                      MARS patch, MARS_BASE_PATCH; docs/design/m1-mars-base.md). PICKUPS=seeds/samus-pickups.json
+#                      adds the Samus playtest mode's pickups (docs/design/m7-samus-pickups.md)
 #   make fusion-bases  list the Fusion bases and whether each can be built here
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
@@ -51,6 +52,8 @@ DEMO_STARTS = $(shell $(PYTHON) -c "import json; f = json.load(open('layout.json
 CHECKS ?=
 TEST_OUT ?= build/test
 JOBS ?=
+# the Samus playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
+PICKUPS ?=
 
 .PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
@@ -93,7 +96,8 @@ demo: aria-reloc
 # build/test/heroes-mars/summary.json. adventure-mars and mars-open test it without the hero units. The mars-* checks of mars_base.py test the bare MARS base (BASE=mars) with
 # the default links and the cold-boot arrival instead (variant xing-start-fusion-mars).
 demo-mars: aria-reloc
-	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) $(DEMO_STARTS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars
+	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) $(DEMO_STARTS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars \
+		$(if $(PICKUPS),--samus-pickups $(PICKUPS))
 	mkdir -p build/demo
 	cp build/demo-mars/combined.gba build/demo/aria-of-fusion-demo-mars.gba
 	@$(PYTHON) -c "import hashlib; print('MARS demo image: build/demo/aria-of-fusion-demo-mars.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo-mars.gba', 'rb').read()).hexdigest())"

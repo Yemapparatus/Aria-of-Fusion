@@ -172,7 +172,7 @@ Address helper: `python3 tools/layout.py aria 0x08002B54` translates a vanilla A
 | `src/fusion/`, `src/aria/` | One hook unit per engine: arriving in a room and leaving through a listed exit. Each has `symbols.txt` (engine names by vanilla address) and `patches.json` (guarded patch sites). |
 | `src/samus/`, `src/soma/` | The hero units: Samus as a hero in Aria (Fusion's own Samus code behind a RAM swap and a collision bridge) and Soma as a hero in Fusion (new code). Built into an image with `--hero-units`; both demos have them. |
 | `crossings/` | Crossing data: each engine's arrivals and exits, and the links between them. |
-| `seeds/` | Seed descriptions for the Fusion side, in this project's own short form; `tools/mars_seed.py` turns one into the data MARS's patcher takes. Today only the demo's. |
+| `seeds/` | Seed descriptions, in this project's own short form: the Fusion side's (`tools/mars_seed.py` turns one into the data MARS's patcher takes), the demos' Soma start, and the Samus playtest mode's pickups (`samus-pickups.json`, `tools/samus_pickups.py`). |
 | `third_party/` | fusecv's relink list (included by permission) and the pins of the Python packages MARS's patcher needs (the packages themselves are not included). |
 | `tools/` | Build, layout, ROM check, relocation and emulator-test tools (see `tools/README.md`). |
 | `tools/tests/` | Unit tests. |

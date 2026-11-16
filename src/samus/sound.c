@@ -75,6 +75,9 @@ extern const u8 sm_f_sMusicTrackDataRom[];   /* Fusion: 8 x 12 B; +0x0A u16 prio
 extern const u32 sm_a_gMPlayTable[];         /* Aria: 8 x 12 B: info, tracks, u8 track count */
 extern void sm_a_MPlayStart(void *info, const u8 *header);
 extern void sm_a_MPlayStop(void *info);
+#ifdef SM_PICKUPS
+extern void sm_pk_sound_frame(u32 jingle_playing);
+#endif
 
 static const u8 player_of_group[8] = {PLAYER_MULTI, PLAYER_MULTI, 4, 2, 5, 6, 7, 7};
 
@@ -243,6 +246,10 @@ void sm_snd_frame(void)
                 stop_player(p);
     }
     Q_N = 0;
+#ifdef SM_PICKUPS
+    /* The playtest mode's pickups (pickups.c): Aria's music waits while Fusion's item jingle plays on player 1. */
+    sm_pk_sound_frame(ours_playing(PLAYER_MULTI) && SRC(PLAYER_MULTI) == sm_f_sSoundDataEntries[0x10 * 2]);
+#endif
 }
 
 /* Her death. Integration (stage 4, samus-life merged with this file): her death is now Fusion's own dying pose run
