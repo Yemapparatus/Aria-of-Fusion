@@ -402,6 +402,13 @@ def castle_hits(t, out, want):
     t.write(SB + 0x1318, 8, 20)
 
     def until_enemy(maxf=600):
+        # The lead's sixth play report (2026-11-16) doubled her beams: zombies now die to the beam and missile steps
+        # and drop souls, whose message holds the scene (measured: "Becomes stronger when poisoned." over the whole
+        # bomb step, she never got into the ball). This step is about hits, not kills: every live enemy is kept
+        # alive by the check.
+        for q in enemies(t):
+            if q["hp"] < 0x2000:
+                t.write(P0 + q["slot"] * 0x84 + 0x34, 16, 0x3000)
         for _ in range(maxf // 10):
             k, e = face_nearest(t)
             if e is not None and abs(e["x"] - her_x(t)) < 110:
@@ -480,6 +487,7 @@ def castle_hits(t, out, want):
         t.run(n)
     h0 = hits(t)
     laid = 0
+    until_enemy(0)                                      # (the enemies kept alive, as above)
     for _ in range(90):
         k, e = face_nearest(t)
         if e is not None and abs(e["x"] - her_x(t)) < 40 and t.read(SB + 0x1245, 8) in (13, 14):
