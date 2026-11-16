@@ -180,5 +180,7 @@ route's Fusion rooms hold no enemy, hence the Hornoad put into 1/41), `survey.py
 
 * EWRAM 0x0203DC90-0x0203DCBF (`freeze.c` header): counters, the frozen boxes' place in her list (+0x0C/+0x0D, read
   by `samus.c`), five records of 6 bytes (the enemy's own update, its slot, its timer).
-* OBJ palette row 14 while anything is frozen.
+* OBJ palette row 14 while anything is frozen. Asked again by the session that started this one when the pickups
+  needed a row, and settled the same day (2026-11-15): row 14 stays the freeze's, because Fusion's look is a whole row
+  of its own colours; the pickups use her common-sheet rows 2 and 3.
 * No patch site, no IWRAM.
