@@ -265,3 +265,14 @@ taking the conversation on, START freeing her and RIGHT moving her. Mutations: `
 **Still to build:** the way back through Mina's conversation; the pickups and the freezing come from the two side
 sessions' branches (section 6).
 
+### 7.1 The way back: what is measured so far (2026-11-15)
+
+- **Talking to Mina works for her.** After the opening (START once its first conversation ends), UP beside Mina (x 120
+  to 139 in 00-00) takes the player through Aria's hold and opens Mina's own dialogue box (her portrait, "Mina
+  Hakuba"); A ends it and the hold is lifted. It is the opening's own scene object (00-00's special object 0x20 with
+  script 3, slot 27 when measured) that runs it: the opening and Mina's later conversation are one scene
+  (`tools/spikes/samus-mode/mina_talk.py`, `HERO=samus`).
+- **Still to find:** where that conversation ends in the scene's script, and Aria's own yes/no prompt (the statue's)
+  with a text of ours, so that "return to the station?" follows it; yes is the handover to `fusion:md-docking-bay-ship`
+  (`AOF_MODE_RETURN_ARRIVAL`).
+
