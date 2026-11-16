@@ -2075,8 +2075,10 @@ static void her_from_record(volatile const u8 *r)
     for (i = 0; i < 0x0D; i++)
         HER(F_EQUIPMENT, 1)[i] = p[i];
     HER(F_EQUIPMENT, 1)[0x0F] = (u8)((p[0] | (unsigned)p[1] << 8) < 30);
+#ifndef SM_MUT_NO_OWNED          /* the heroes checks' breakage: what she owns (MARS) not taken from the record */
     for (i = 0; i < 3; i++)
         HER(F_PERMANENT, 1)[i] = p[0x10 + i];
+#endif
     *HER(F_WEAPON_HL, 1) = p[0x13];
     *HER(F_ABILITY, 1) = p[0x14];
 }

@@ -1032,3 +1032,34 @@ What this fixes: a pass of its own on the castle's speed while she runs and fire
 rooms, with no change to what the game does (every cut is checked against Aria's or the old behaviour);
 `m5-samus-speed.md` section 10 is its record.
 
+## 2026-11-15, night: a playtest mode for Samus in the castle
+
+Told what was left before Samus in the castle could be packaged for a full playtest (her owned upgrades lost after a
+death, a Continue or a cold boot; a coloured block at every room change; the slowdown among many enemies; two reports
+not reproduced; what was never tried; which image and start), the lead answered:
+
+> fix just that first issue, ignore the colored block issue.
+>
+> My thinking for this mode has Samus start at the beginning of the Space Station, descending from her ship. I'd like
+> for Samus to be able to board her ship (if possible, run the animation where the ship leaves the station), then have
+> Samus appear at the start of the Castle, outside with Mina and Arikado.
+>
+> In addition, I'd like all of the Aria pickups to be replaced with Fusion pickups, with upgrades distributed roughly
+> according to the logical progression of vanilla Aria
+
+and, a moment later:
+
+> The final produce will have all the pickups between Aria and Fusion randomized, but the above is what I want for
+> this test of Samus in the castle
+
+What this fixes:
+
+- **Now:** her owned upgrades (MARS's record of what she owns) survive a death, a Continue and a cold boot.
+- **Not now:** the coloured block at room changes (`m5-samus-castle.md` 12.4) is left alone.
+- **A playtest mode for Samus in the castle:** she starts at the beginning of the station, coming down from her ship;
+  she can board the ship again (with Fusion's own animation of the ship leaving, if it can be run); she then arrives
+  at the castle's start, outside, with Mina and Arikado.
+- **In that mode** every pickup of Aria's is a Fusion pickup, her upgrades placed roughly along vanilla Aria's own
+  progression. A fixed placement for this test, not a randomization: the final product shuffles the pickups of both
+  games together (the randomizer, later).
+

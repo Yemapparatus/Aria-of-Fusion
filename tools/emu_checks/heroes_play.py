@@ -54,6 +54,8 @@ Deliberate breakage (AOF_HEROES_MUTATE=NAME, results in m4-demo-world.md section
                  Fusion's own again, UP reaches no castle, and the walk fails.
   walk-over-pad  the check walks Soma over the navigation pad's middle instead of jumping it: the pad seizes him
                  and he does not reach the save room (the trap the play guide warns of).
+  no-owned       SM_MUT_NO_OWNED: her record's owned upgrades (MARS's PermanentUpgrades) are not applied when she
+                 comes back in the castle: S and S2 fail on what she owns (heroes-mars).
   ledge-route    Samus's way back from the statue by the keys of before the independent verification (full jumps
                  timed from the save room's door, the ledge above the wooden door): from where the statue's save
                  leaves her she does not reach 00-04 (demo_world.samus_statue_to_0004, ledges=True).
@@ -74,6 +76,8 @@ import sram_trace as T  # noqa: E402
 
 EQ_FUSION = 0x03001310                 # gEquipment (Fusion IWRAM)
 EQ_SWAP = 0x02035800 + 0x1310          # the same in the Samus unit's swap buffer while Aria runs (outside her swap)
+PERM = 0x02035800 + 0x3B               # MARS's PermanentUpgrades (Fusion IWRAM 0x0300003B: beams, explosives, suits)
+                                       # in her swap buffer: what she owns (m4-samus-life.md 5)
 HOOK = 0x0203F7F0                      # aria_visitor_hook: {0x56495331, function} while Samus is Aria's hero
 SOMA_SWITCH = 0x03006000               # the Soma unit's switch byte in Fusion
 SOMA_HP_F = 0x03006030                 # his HP in Fusion (the Soma unit's state)
@@ -110,6 +114,7 @@ def record(chip, hero):
 MUTATIONS = {"no-records": {"AOF_NO_NATIVE_RECORD": 1},
              "proj-pal-7": {"SAMUS_PROJ_PAL": 7},     # her beam palette back in Aria's HUD-digit row (before 2026-11-11)
              "old-links": None,                        # the links of before stage 4 (no define: another links file)
+             "no-owned": {"SM_MUT_NO_OWNED": 1},      # her record's owned upgrades (MARS) not applied in the castle
              "walk-over-pad": None,                    # the check's own walk: Soma over the navigation pad's middle
              "ledge-route": None}                      # the check's own walk: Samus's old way back from the statue
 
@@ -428,6 +433,7 @@ def heroes(base=None):
     def shot(t, tag):
         t.shot(os.path.join(out, tag + ".png"))
 
+    perm_save = None                            # what she owns at the statue save (S), for S2
     # ---------------- S: Samus. Station save, castle and back, death, castle statue, soft reset, Continue
     s = Session(out, "S", img, info, b"\xff" * T.SRAM_SIZE, P)
     p = s.open()
@@ -497,6 +503,8 @@ def heroes(base=None):
         d = F.S.parse_directory(chip)[0]
         r["save"] = {"energy_before": e_before, "energy": e_save, "max": e_max, "source": src, "active": act,
                      "saves": d and d.get("saves"), "record_energy": _energy_of(rec)}
+        perm_save = list(t.mem(PERM, 3))
+        r["owned"] = {"at the statue save": perm_save}
         shot(t, "S-8-saved")
         want(0 < e_before < e_save == e_max,
              "S: the statue did not fill her energy (before %d, after %d, maximum %d)", e_before, e_save, e_max)
@@ -516,6 +524,7 @@ def heroes(base=None):
         p.run(60)
         r["after_continue"] = {"hook": "0x%08X" % t.read(HOOK, 32), "energy": t.read(EQ_SWAP, 16),
                                "room": AS.facts(t)["cur_sector_room"]}
+        r["owned"]["after the soft reset's Continue"] = list(t.mem(PERM, 3))
         shot(t, "S-9-after-continue")
         want(t.read(HOOK, 32) == 0x56495331 and r["after_continue"]["energy"] == e_save
              and r["after_continue"]["room"] == STATUE_ROOM,
@@ -527,6 +536,12 @@ def heroes(base=None):
         p.run(60)
         r["after_castle_death"] = {"hook": "0x%08X" % t.read(HOOK, 32), "energy": t.read(EQ_SWAP, 16),
                                    "missiles": t.read(EQ_SWAP + 4, 16), "room": AS.facts(t)["cur_sector_room"]}
+        r["owned"]["after her death in the castle"] = list(t.mem(PERM, 3))
+        # What she owns (MARS's PermanentUpgrades, which her pause page shows and switches) must come back with her
+        # from the record: after the soft reset's Continue and after her death, as at the statue save; on the MARS
+        # demo that is her whole kit, not nothing (2026-11-15; the page fell back to all twelve when it was zero).
+        want(all(v == perm_save for v in r["owned"].values()) and (any(perm_save) or base != MARS_DEMO_BASE),
+             "S: what she owns did not come back with her: %r", r["owned"])
         shot(t, "S-18-after-her-castle-death")
         want(t.read(HOOK, 32) == 0x56495331 and r["after_castle_death"]["energy"] == e_save
              and r["after_castle_death"]["missiles"] == m_save and r["after_castle_death"]["room"] == STATUE_ROOM,
@@ -560,6 +575,9 @@ def heroes(base=None):
         p.run(60)
         r2["after"] = {"hook": "0x%08X" % t.read(HOOK, 32), "energy": t.read(EQ_SWAP, 16),
                        "room": AS.facts(t)["cur_sector_room"]}
+        r2["owned after a power cycle's Continue"] = list(t.mem(PERM, 3))
+        want(r2["owned after a power cycle's Continue"] == perm_save, "S2: what she owns after a power cycle's "
+             "Continue is %r, at the statue save %r", r2["owned after a power cycle's Continue"], perm_save)
         shot(t, "S2-continue")
         want(t.read(HOOK, 32) == 0x56495331 and r2["after"]["energy"] == e_save and r2["after"]["room"] == STATUE_ROOM,
              "S2: Continue after a power cycle did not give Samus at the statue with energy %r: %r", e_save,

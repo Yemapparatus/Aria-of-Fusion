@@ -224,10 +224,13 @@ disable upgrades"). So on a MARS base the castle page is the same power as the s
 0x7F on the station and the same in the castle after the demo's crossing. The page shows only what she owns, as
 MARS's menu does, and SELECT switches only those; an ability she does not own is not drawn at all (measured: with
 beams owned 0x0A and all off, the first row shows only WID and WAV, as dashes, and SELECT on CHG changes nothing).
-**Not carried by her kernel record**, though: after an arrival that rebuilds her state from the record (a death, a
-Continue, a cold boot) those three bytes are zero while her kit is whole, and the page then falls back to showing
-all twelve and switching any of them, as it does on a vanilla base. Carrying MARS's upgrades in the record is a
-piece for `port-hero-records.md` and is not done.
+**Carried by her kernel record** (both writers, the castle's `her_to_record` and the station's `native_store`, since
+2026-11-11; payload +0x10..+0x12). *Corrected 2026-11-15:* this paragraph said until then that the bytes were zero
+after a death, a Continue or a cold boot; that was never measured and is not so. Measured on the MARS demo
+(`heroes-mars`): 0x1F, 0x3F, 0x7F at the statue save, after a soft reset's Continue, after her death in the castle
+and after a power cycle's Continue; the check now judges it, and its mutation `no-owned` (`SM_MUT_NO_OWNED`: the
+record's bytes not applied in the castle) fails it. On a vanilla base the bytes are not MARS's record, and the page
+shows all twelve.
 
 The figures those rows held (his) are blanked. One tile holds one letter and is placed in many cells, so the whole
 alphabet costs eighteen tiles: the tiles of the six stat labels the page no longer shows (0x54-0x56, 0x5F-0x61,
