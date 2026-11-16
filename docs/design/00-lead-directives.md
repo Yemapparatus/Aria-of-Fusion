@@ -1098,3 +1098,48 @@ What this fixes:
   own, each in its own worktree, with the RAM and palette they may take assigned in advance (`m7-samus-mode.md` 6);
   the journey (start, boarding, departure, arrival, the way back) stays in the session that started them.
 
+
+## 2026-11-16: the sixth play report, the Samus playtest mode played up to Graham
+
+After a full playthrough of the playtest mode up to Graham, the lead wrote, in two messages:
+
+> * The cutscene video shows the station crashing when I prefered the beginning when the ship pulls out
+> * Sometimes the major pickup jingle gets cut off early
+
+> * The pushable box puzzle in study is intangible
+> * The backdash puzzle in study is impossible with Samus
+> * Big Golem has broken hit boxes, he doesn't shield and is really hard to hit
+> * Samus is too big in ball form to dodge Death or Balore. Can we shrink the hittable size of Samus's hurtbox to the
+>   same as Soma's
+> * Beams need to be like twice as strong
+> * Missiles need to be like half as strong
+> * The waterfall leading to Forbidden should be inaccessible without gravity suit
+> * The chests containing treasure and rippers are intangible
+> * The room right before Legion has a floor issue where Samus clips into it
+> * Legion doesn't spawn and results in a softlock
+> * The Arena elevator is intangible, results in a softlock without flight
+> * The bottom challenge room of arena doesn't function
+> * Can't save after using warp - suspend fixes it
+> * Weird sound in background while using space jump
+> * No Giant bat soul - no True ending in Graham fight
+> * The wrecking balls that break walls are intangible, like in Top Floor and Arena.
+> * Graham is still intangible and can't be beaten
+
+What this fixes:
+
+- **Decided by the lead (numbers):** in the castle her beams do about **twice** their present damage and her missiles
+  about **half**.
+- **Decided by the lead (world rule):** the waterfall that leads to the Forbidden Area cannot be passed by Samus
+  without the Gravity Suit.
+- **The departure** shows the ship pulling out of the station, not the station falling. The directive of 2026-11-15
+  ("cut before the station falls into SR388") is not met by the image played.
+- **Her hurtbox:** what Aria's enemies can hit is no larger than Soma's. **Reading (to be confirmed):** this holds in
+  every pose, and in ball form her box is no larger than Soma's crouching box.
+- **The queue of repairs**, in the lead's words above, one at a time: the pickup jingle cut short; the Study's
+  pushable box; Big Golem's hit boxes and missing shield; the chests; the floor before Legion; Legion not spawning;
+  the Arena's elevator; the Arena's bottom challenge room; saving after a warp; the sound under the Space Jump; the
+  wall-breaking wrecking balls (Top Floor, Arena); Graham.
+- **Questions for the lead, not repairs:** the Study's backdash puzzle needs a way through for her own moves, and the
+  true ending needs a condition she can meet. VERIFIED (`docs/research/08-content-and-mechanics.md`, ending rules):
+  the true ending asks for Flame Demon, Giant Bat and Succubus equipped against Graham; in this mode Giant Bat's
+  canister holds her Screw Attack (`m7-samus-mode.md` 3), and she equips no souls in any case.
