@@ -164,9 +164,17 @@ static void aria_arrive(unsigned local, const struct AriaArrival *a)
         /* What the opening scenes in 00-00 leave behind (measured on vanilla, docs/design/m1-aria-track.md): event
          * flag 0x20 and the first red soul, owned once and equipped. Mode 4 recomputes the stats when it loads the
          * room. */
-        aria_set_event_flag(EVENT_OPENING_SEEN);
-        aria_soul_counts[0] = (aria_soul_counts[0] & 0xF0) | OPENING_SOUL_COUNT;
-        aria_equipped_red_soul = OPENING_RED_SOUL;
+        /* m7 (the Samus playtest mode, docs/design/m7-samus-mode.md 1): an arrival whose record says `opening`
+         * leaves them unseen, so that Aria plays them itself: the castle's start, where vanilla's new game puts the
+         * hero after the prologue. ARIA_MUT_OPENING_SEEN (a check's breakage) marks them seen there as well. */
+#ifndef ARIA_MUT_OPENING_SEEN
+        if (!a->opening)
+#endif
+        {
+            aria_set_event_flag(EVENT_OPENING_SEEN);
+            aria_soul_counts[0] = (aria_soul_counts[0] & 0xF0) | OPENING_SOUL_COUNT;
+            aria_equipped_red_soul = OPENING_RED_SOUL;
+        }
         /* m5: the image's Soma start (data: tools/build_combined.py --soma-start, the demo images' seeds/
          * soma-demo-100.json; an empty table elsewhere): byte writes on the player block, only when Soma is the hero
          * of this new game. A new game that a Samus first visit starts here keeps Aria's own. */

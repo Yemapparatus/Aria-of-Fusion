@@ -480,7 +480,17 @@ static void native_apply(void) {}
  * file C (2) has no live copy in the shared layout, so the current active file is kept and becomes the file in use.
  * Order (kernel contract, m1-shared-save.md section 12): clear the flag, write the copy, verify it, mark it. The
  * committed copy (the main slot) is not written: Sram_BackupCurrentFile_Unused writes the backup slot only. */
+static void fusion_store_live(void);
+
 void fusion_leave(u32 arrival)
+{
+    fusion_store_live();
+    kernel_handover(arrival);
+}
+
+/* An exit's first half (fusion_leave; m7 splits it so that the ship's departure can store at the boarding and hand
+ * over at the end of its cutscene): the live copy of the file in use and the heroes' records, marked live. */
+static void fusion_store_live(void)
 {
     u32 f = gMostRecentSaveFile;
 
@@ -510,8 +520,79 @@ void fusion_leave(u32 arrival)
     native_store();                     /* Samus's own record, while she is the hero */
     if (SramCheck(sSaveDataEwramBackupPointers[f], sSaveDataSramBackupPointers[f], SAVE_FILE_SIZE) == 0)
         kernel_save_mark_live(KERNEL_ENGINE_FUSION);
-    kernel_handover(arrival);
 }
+
+#if AOF_SAMUS_MODE
+/* m7, the Samus playtest mode (docs/design/m7-samus-mode.md 1; the lead, 2026-11-15: "I'd like for Samus to be able
+ * to board her ship (if possible, run the animation where the ship leaves the station), then have Samus appear at the
+ * start of the Castle", and "Ship-leaving shots only").
+ *
+ * Boarding is Fusion's own: standing under the gunship its beam locks her and pulls her up (mf gunship.c,
+ * GunshipLockingSamus, GunshipPullingSamusUp); its next step, GunshipRefill (0x0801FE78), would refill her and ask to
+ * save. In the mode that step is the departure instead (hooks.s fusion_hook_gunship_refill): the live copy and the
+ * records are written, as an exit writes them, and Fusion's own fade of the final escape is started
+ * (ColorFadingStartFinalEscape: to black, then gCurrentCutscene 0x80, which takes the main loop to its ending). The
+ * ending's first cutscene shows the station falling towards SR388 and the ship leaving it (mf ending_cutscene.c,
+ * EndingBslCrashing, stage 2); its sub-stage 2 is the flash of the impact. The ending's jump-table word
+ * (hooks.s fusion_hook_mode_ending) looks first: when that sub-stage is reached, the picture is faded to black over 16
+ * frames, the music stopped, and the kernel hands over to the castle's start (AOF_MODE_DEPART_ARRIVAL), before the
+ * impact is ever drawn. A crossing writes no save point; neither does this.
+ * IWRAM 0x03006370 (free on the station: above the Soma unit's 0x0300636F; Fusion's start-up clears it):
+ * MODE_STATE 0 nothing, 1 the ship is leaving, 2 handed over. FUSION_MUT_NO_DEPART (a check's breakage): the refill
+ * and the save prompt run as in vanilla Fusion. */
+#define MODE_STATE        (*(volatile u8 *)0x03006370)
+#define CUTSCENE_STAGE    (*(volatile u16 *)(0x03001484 + 0x008))   /* gNonGameplayRam.cutscene.stage */
+#define CUTSCENE_SUBSTAGE (*(volatile u8 *)(0x03001484 + 0x214))    /* gNonGameplayRam.cutscene.subStage */
+#define REG_BLDCNT_M      (*(volatile u16 *)0x04000050)
+#define REG_BLDY_M        (*(volatile u16 *)0x04000054)
+#define ENDING_BSL_CRASHING 1                         /* EndingHandler's gSubGameMode1 for that cutscene */
+extern void ColorFadingStartFinalEscape(void);
+extern void StopAllMusicAndSounds(void);
+
+/* 1: the refill and the save prompt are not run (the departure is). */
+u32 fusion_mode_board(void)
+{
+#ifdef FUSION_MUT_NO_DEPART
+    return 0;
+#else
+    if (MODE_STATE == 0) {
+        fusion_store_live();
+        MODE_STATE = 1;
+        ColorFadingStartFinalEscape();
+    }
+    return 1;
+#endif
+}
+
+/* Fusion's own wait (mf agbmain.c): its interrupt handler sets bit 0 of gVBlankRequestFlag at VBlank and never the
+ * BIOS's flag, so VBlankIntrWait would wait for ever here (measured: the first version hung at the cut). */
+#define F_VBLANK_REQUEST (*(volatile u8 *)0x03000BE6)   /* mf gVBlankRequestFlag */
+
+static void mode_vblank_wait(void)
+{
+    F_VBLANK_REQUEST &= ~1;
+    do
+        __asm__ volatile("swi 0x02" ::: "r0", "r1", "r2", "r3", "memory");   /* Halt */
+    while (!(F_VBLANK_REQUEST & 1));
+}
+
+/* Each frame of the ending while she leaves, before Fusion's own step; never returns once it hands over. */
+void fusion_mode_depart_frame(void)
+{
+    u32 i;
+
+    if (MODE_STATE != 1 || gSubGameMode1 != ENDING_BSL_CRASHING || CUTSCENE_STAGE != 2 || CUTSCENE_SUBSTAGE < 2)
+        return;
+    for (i = 0; i <= 16; i++) {
+        mode_vblank_wait();
+        REG_BLDCNT_M = 0x00FF;                         /* every layer and the backdrop: brightness decrease */
+        REG_BLDY_M = (u16)i;
+    }
+    StopAllMusicAndSounds();
+    MODE_STATE = 2;
+    kernel_handover(AOF_MODE_DEPART_ARRIVAL);
+}
+#endif
 
 /* Sram_QuickSave(stage) (vanilla 0x0807F3AC, patch fusion-save-commit = F4): the save of a save station, of the ship
  * and of the debug menu. The message banner calls it once per frame with stages 0, 1, 2, 3 (mf src/sprites_AI/

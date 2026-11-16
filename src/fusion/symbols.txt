@@ -107,3 +107,10 @@ fusion_roomreset_elev_doors   0x08064F0C  thumb  # RoomReset tail: gDisableDoors
 fusion_roomreset_epilogue     0x08064F12  thumb  # RoomReset epilogue (pop {r3-r5} ...); bytes equal in both bases
 fusion_elev_samus             0x03001244  data   # gSamusData (struct SamusData, mf include/structs/samus.h), both bases
 fusion_elev_prev_y            0x03001344  data   # gPreviousYPosition (mf linker.ld), u16
+# ---- m7, the Samus playtest mode (crossing.c fusion_mode_*, hooks.s; docs/design/m7-samus-mode.md) ----
+fusion_gunship_refill_resume  0x0801FE80  thumb  # GunshipRefill (mf gunship.c, 0x0801FE78) after its four displaced instructions
+ColorFadingStartFinalEscape   0x0806DF04  thumb  # mf color_fading.c: fade to black, then gCurrentCutscene 0x80 (the ending)
+StopAllMusicAndSounds         0x08002774  thumb  # mf audio_wrappers.c
+fusion_mode_ending            0x0800069C  thumb  # case GAME_MODE_ENDING (9): bl EndingHandler 0x08094E84; word 0x0800029C
+gCurrentSprite                0x030006BC  data   # mf linker.ld; the literal of GunshipRefill at 0x0801FEBC
+

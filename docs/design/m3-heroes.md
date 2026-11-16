@@ -744,6 +744,7 @@ clears it.
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
+| 0x03006370 | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15) the ship's departure: 0 nothing, 1 leaving, 2 handed over | `src/fusion/crossing.c` |
 | 0x03006140-0x03006175 | the moves (2026-11-12): afterimage kind and frame, the Hippogryph rise, 12 places of his for the afterimages, Aria's second vertical acceleration (+0x34) | `soma.c`, `soma_gfx.c` |
 
 EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion RAM he writes: Samus's position, pose

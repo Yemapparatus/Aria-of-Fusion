@@ -148,6 +148,28 @@
       "to": "fusion_hook_elevator_arrive",
       "guard": {"len": 8, "sha1": "1bf6d318bf08f0c9f3ac1cda3c3b385c3ec0f287"},
       "why": "RoomReset's tail, after Samus is placed at the arrival door and before the riding-pose test. An arrival (a game's first room load in play) placed at an elevator end's exit rides in on the elevator, as Samus does after a vanilla elevator area load, and stops on the platform (src/fusion/elevator.c; docs/design/m2-boundaries-elevators.md). Every other room load is unchanged. Same bytes in the MARS base."
+    },
+    {
+      "name": "fusion-mode-gunship-refill",
+      "at": "0x0801FE78",
+      "kind": "longjump",
+      "to": "fusion_hook_gunship_refill",
+      "reg": "r3",
+      "group": "samus-mode",
+      "guard": {"len": 8, "sha1": "0dbb972e2d01f6781a0f164265d487023e752567"},
+      "why": "m7, the Samus playtest mode only (group samus-mode: build_combined.py --samus-mode). GunshipRefill (mf gunship.c), the step after the gunship's beam has pulled her up: in the mode it is the ship's departure (crossing.c fusion_mode_board: the live copy and records written as at an exit, then Fusion's own final-escape fade, which leads to its ending); the refill and the save prompt are not run. Displaced instructions re-done in hooks.s fusion_hook_gunship_refill; same bytes on vanilla, mars and mars-demo.",
+      "bases": ["vanilla", "mars"]
+    },
+    {
+      "name": "fusion-mode-ending",
+      "at": "0x0800029C",
+      "kind": "word",
+      "symbol": "fusion_hook_mode_ending",
+      "add": -1,
+      "group": "samus-mode",
+      "guard": {"len": 4, "sha1": "2780c3fafd225dee718121737aa3084760e6b360"},
+      "why": "m7, the Samus playtest mode only. AgbMain's jump-table word for GAME_MODE_ENDING (9): while the ship leaves, crossing.c fusion_mode_depart_frame looks at the ending's cutscene before Fusion's own step and, at the sub-stage where the station hits SR388, fades to black and hands over to the castle's start; otherwise vanilla's case 0x0800069C. Even entry, like vanilla's (Thumb 'mov pc, r0' dispatch).",
+      "bases": ["vanilla", "mars"]
     }
   ]
 }

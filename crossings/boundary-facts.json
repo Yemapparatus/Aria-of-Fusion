@@ -1276,6 +1276,11 @@
    "kind": "test point",
    "note": "test point: the new-game room 00-00, not a boundary end"
   },
+  "castle-start-00-00": {
+   "world": "aria",
+   "kind": "test point",
+   "note": "the Samus playtest mode's castle start: 00-00 where vanilla's new game puts its hero, the opening scene left to play (docs/design/m7-samus-mode.md), not a boundary end"
+  },
   "dance-hall-03-20": {
    "world": "aria",
    "kind": "test point",
@@ -2286,6 +2291,11 @@
    "world": "fusion",
    "kind": "test point",
    "note": "test point: Sector 1 room 0, the ledge by its upper-left hatch (soma-abilities), not a boundary end"
+  },
+  "md-docking-bay-ship": {
+   "world": "fusion",
+   "kind": "test point",
+   "note": "the Samus playtest mode's start and way back: Main Deck room 0 under the gunship (docs/design/m7-samus-mode.md), not a boundary end"
   },
   "s1-save-room": {
    "world": "fusion",

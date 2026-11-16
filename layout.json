@@ -146,6 +146,14 @@
     "key": "SELECT",
     "comment": "Address of the kernel's cold-boot entry (src/kernel/boot.s, kernel_boot). With no pending arrival token and no cold-boot arrival built in, it keeps the v0 selector behaviour: this key held at power-on starts Aria, otherwise Fusion. Fusion's init only tests for exactly L+R (its erase-SRAM prompt); Aria treats any key held through its first ~30 frames as a skip of the title intro (harmless; measured). Aria's soft reset (A+B+START+SELECT, BIOS SoftReset to 0x08000000) re-enters the kernel: measured, it returns to Aria while the chord is still held, but boots Fusion if SELECT is released within about a frame. Fusion's soft reset stays inside Fusion."
   },
+  "samus_mode": {
+    "comment": "The Samus playtest mode (docs/design/m7-samus-mode.md; make samus-mode). New as Samus starts under her ship in the docking bay; boarding it plays the ship-leaving shots of Fusion's ending and hands over to the castle's start; Mina's conversation offers the way back. Built on the bare MARS base (a new game with nothing), with its own links (none: the ship and the conversation are the only ways between the worlds).",
+    "base": "mars",
+    "links": "crossings/links-samus-mode.json",
+    "start_arrival_samus": "fusion:md-docking-bay-ship",
+    "depart_arrival": "aria:castle-start-00-00",
+    "return_arrival": "fusion:md-docking-bay-ship"
+  },
   "front_end": {
     "comment": "The kernel's new/continue screen (docs/design/m1-front-end.md). An image built without a cold-boot arrival and with the save layer powers on to it (tools/build_combined.py; --boot-selector gives the v0 selector instead, for tests). start_arrival is where New (and a death before the first save) begins the adventure; --start-arrival overrides it. An image with a cold-boot arrival uses that arrival as its start arrival unless --start-arrival says otherwise.",
     "start_arrival": "fusion:s1-west-tube",

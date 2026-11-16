@@ -303,6 +303,50 @@ fusion_hook_mode_game_over:
     mode_to_front_end fusion_hook_mode_erase_sram, fusion_mode_erase_sram
     mode_to_front_end fusion_hook_mode_file_select, fusion_mode_file_select
 
+.if AOF_SAMUS_MODE
+@ ---------------------------------------------------------------------------------------------------------------
+@ m7, the Samus playtest mode (crossing.c fusion_mode_board, fusion_mode_depart_frame; docs/design/m7-samus-mode.md).
+@ fusion_hook_gunship_refill <- longjump (r3) at 0x0801FE78, GunshipRefill's entry (patch fusion-mode-gunship-refill).
+@ Displaced: push {r4, lr} / ldr r4, =gCurrentSprite (its literal at 0x0801FEBC, 0x030006BC on every base) /
+@ ldrh r0, [r4] / movs r2, #128. r0-r3 are free at a function entry; r3 is written after 0x0801FE80 before any read
+@ (the bl at 0x0801FE88). When the mode takes the ship, the routine returns as its own epilogue would.
+    .global fusion_hook_gunship_refill
+    .type fusion_hook_gunship_refill, %function
+    .thumb_func
+fusion_hook_gunship_refill:
+    push    {r4, lr}                    @ displaced
+    ldr     r4, =gCurrentSprite         @ displaced
+    ldr     r3, =fusion_mode_board
+    bl      2f                          @ C call via r3 (r4 kept by the callee)
+    cmp     r0, #0
+    bne     1f
+    ldrh    r0, [r4]                    @ displaced
+    movs    r2, #128                    @ displaced
+    ldr     r3, =fusion_gunship_refill_resume
+    bx      r3
+1:  pop     {r4}
+    pop     {r0}
+    bx      r0
+2:  bx      r3
+    .pool
+    .size fusion_hook_gunship_refill, . - fusion_hook_gunship_refill
+
+@ fusion_hook_mode_ending <- AgbMain's jump-table word for GAME_MODE_ENDING (9) at 0x0800029C (patch
+@ fusion-mode-ending). Reached by its 'mov pc, r0' dispatch: the departure's check first (returns while the cutscene
+@ goes on; hands over and never returns at its end), then vanilla's case at 0x0800069C.
+    .global fusion_hook_mode_ending
+    .type fusion_hook_mode_ending, %function
+    .thumb_func
+fusion_hook_mode_ending:
+    ldr     r3, =fusion_mode_depart_frame
+    bl      2f
+    ldr     r0, =fusion_mode_ending
+    bx      r0
+2:  bx      r3
+    .pool
+    .size fusion_hook_mode_ending, . - fusion_hook_mode_ending
+.endif
+
 .ifdef AOF_FUSION_MARS
 @ ---------------------------------------------------------------------------------------------------------------
 @ MARS base only (assembled when the build defines AOF_FUSION_MARS: layout.json "fusion_bases"; m1-mars-base.md).

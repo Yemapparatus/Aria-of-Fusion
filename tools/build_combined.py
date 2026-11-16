@@ -69,7 +69,9 @@ What the image does at power-on (combined.json "boot"): "front-end" (no cold-boo
 --boot-selector: the kernel's new/continue screen, docs/design/m1-front-end.md), "arrival" (a cold-boot arrival) or
 "selector" (the v0 selector). Every unit gets AOF_FRONT_END = 1 only in a front-end image, and AOF_START_ARRIVAL.
 Every unit also gets AOF_START_ARRIVAL_SAMUS, AOF_START_ARRIVAL_SOMA, AOF_DEFAULT_HERO (0 Samus, 1 Soma),
-AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS.
+AOF_COLD_BOOT_HERO, AOF_HERO_SCREEN and AOF_HERO_UNITS; and AOF_SAMUS_MODE with the arrival ids
+AOF_MODE_DEPART_ARRIVAL and AOF_MODE_RETURN_ARRIVAL (--samus-mode, the Samus playtest mode: layout.json samus_mode,
+docs/design/m7-samus-mode.md; only such images get the patches of group "samus-mode").
 
 A front-end image also carries the title art (tools/title_art.py from art/title.json; docs/design/m6-title-screen.md)
 at the start of region front_art, whose address every unit gets as AOF_FRONT_ART; combined.json "front_art" gives its
@@ -185,7 +187,7 @@ def parse_units(spec):
 def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True,
           save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
-          hero_units=False):
+          hero_units=False, samus_mode=False):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
 
     front_end: None = the screen whenever possible (save layer on and no cold-boot arrival); False = never (the v0
@@ -232,6 +234,13 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 hero_start.append(start)
             else:
                 hero_start.append(crossings.parse_arrival(fe["start_arrival_" + HERO_NAMES[h]], model))
+        # m7: the Samus playtest mode (layout.json samus_mode; docs/design/m7-samus-mode.md): the ship's departure
+        # and Mina's way back name their arrivals; its patches (group "samus-mode") are applied only in its images.
+        mode_ids = (0, 0)
+        if samus_mode:
+            sm = L.raw["samus_mode"]
+            mode_ids = (crossings.parse_arrival(sm["depart_arrival"], model),
+                        crossings.parse_arrival(sm["return_arrival"], model))
     except crossings.CrossingError as e:
         raise BuildError("crossings: %s" % e)
     local_continue = int(fe["local_continue"], 0)
@@ -263,7 +272,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
                 "AOF_LOCAL_RESUME": local_resume,
                 "AOF_START_ARRIVAL_SAMUS": hero_start[0], "AOF_START_ARRIVAL_SOMA": hero_start[1],
                 "AOF_DEFAULT_HERO": default_hero, "AOF_COLD_BOOT_HERO": cold_hero,
-                "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0}
+                "AOF_HERO_SCREEN": 1 if hero_screen else 0, "AOF_HERO_UNITS": 1 if hero_units else 0,
+                "AOF_SAMUS_MODE": 1 if samus_mode else 0, "AOF_MODE_DEPART_ARRIVAL": mode_ids[0],
+                "AOF_MODE_RETURN_ARRIVAL": mode_ids[1]}
     # m6: the title art, in front-end images (region front_art; the kernel's screen draws it from AOF_FRONT_ART)
     art_region = next((r for r in L.regions if r["name"] == "front_art"), None)
     if art_region is None:
@@ -352,7 +363,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     try:
         for name in order:
             pats += [p for p in patchspec.load(known[name].file("patches.json"), known[name])
-                     if save_layer or p.get("group") != "save"]
+                     if (save_layer or p.get("group") != "save") and (samus_mode or p.get("group") != "samus-mode")]
 
         def ctx_for(uname):
             b = built[uname]
@@ -435,6 +446,7 @@ def main():
     ap.add_argument("--no-hero-screen", action="store_true")
     ap.add_argument("--hero-units", action="store_true")
     ap.add_argument("--soma-start", default=None, help="a seeds/ file: Soma's souls when New starts as Soma")
+    ap.add_argument("--samus-mode", action="store_true", help="the Samus playtest mode (layout.json samus_mode)")
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -448,7 +460,7 @@ def main():
               front_end=False if a.boot_selector else None, start_arrival=a.start_arrival, links=a.links,
               start_arrival_samus=a.start_arrival_samus, start_arrival_soma=a.start_arrival_soma,
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
-              soma_start=a.soma_start)
+              soma_start=a.soma_start, samus_mode=a.samus_mode)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

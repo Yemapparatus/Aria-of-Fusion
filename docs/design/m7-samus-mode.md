@@ -221,3 +221,47 @@ claims what another does (the map of `m3-heroes.md` section 6 is still the recor
 | Freezing | side session, own worktree | 0x0203DC90-0x0203DCBF (48 bytes) | 14, if one is needed (never used by an Aria entry: `m5-samus-castle.md` 1) | its own, in `src/samus` |
 | Pickups | side session, own worktree | 0x0203DCC0-0x0203DCFF (64 bytes) | none without asking: OBJ tiles and rows for the item graphics are its first study | its own, in `src/samus` (the canister gate is already there: `samus-aria-canister`) |
 
+## 7. Built: the start, the boarding, the departure, the castle's start (2026-11-15)
+
+`make samus-mode` builds the mode's image: `build/samus-mode/aria-of-fusion-samus-mode.gba` (bare MARS base, both hero
+units, `build_combined.py --samus-mode`, `layout.json` `samus_mode`, links `crossings/links-samus-mode.json`, none).
+Check `samus-mode` (`tools/emu_checks/samus_mode.py`). VERIFIED unless marked.
+
+- **The start.** A Fusion arrival through door 0 of Main Deck room 0, the no-hatch door under the gunship that is
+  Fusion's own new-game start (`crossings/fusion.json` `md-docking-bay-ship`, read with `tools/fusion_doors.py`). A
+  fresh arrival is Fusion's first room load of a game, so the gunship starts in its new-game pose and lowers her as in
+  Fusion: measured, pose 0x20 on the pad, y 119 to 178 over 60 frames, then 0x39 facing the screen
+  (`tools/spikes/samus-mode/ship_start.py`). No code of ours does this; on the MARS demo base the same arrival gives
+  that seed's kit, which is why the mode is built on the bare MARS base (a new game with 99 energy and nothing).
+- **The boarding and the departure** (`src/fusion/crossing.c` `fusion_mode_board`, `fusion_mode_depart_frame`;
+  `hooks.s`; patches `fusion-mode-gunship-refill` at 0x0801FE78 and `fusion-mode-ending`, the ending's jump-table word
+  at 0x0800029C, both of group `samus-mode`, so only the mode's images have them). Standing under the ship, Fusion's
+  own lock and pull-up take her; the step after, which would refill her and ask to save, writes the live copy and the
+  records as an exit does and starts Fusion's own fade of the final escape, which takes the main loop to its ending.
+  The ending's first cutscene shows the station falling towards SR388 and the ship leaving it; when its sub-stage
+  reaches the impact, the picture is faded to black over 16 frames and the kernel hands over to the castle's start,
+  before the impact is drawn. Measured: boarding at frame 124, the ending at 126, the ship leaving for 189 frames,
+  the impact's sub-stage at 339, the handover at 359. The first version waited with the BIOS's VBlankIntrWait and
+  hung: Fusion's interrupt handler sets its own `gVBlankRequestFlag`, never the BIOS's flag, so the fade waits as
+  Fusion's main loop does. State: Fusion IWRAM 0x03006370.
+- **The castle's start** (`crossings/aria.json` `castle-start-00-00`, with the new arrival field `opening`). Where
+  vanilla's new game puts its hero after the prologue (measured on vanilla, `tools/spikes/samus-mode/vanilla_start.py`:
+  screen (120,141), camera (32,560), facing right; the opening scene holds him about 50 frames later). Every other
+  arrival marks the opening as seen (event flag 0x20 and the first red soul, what the scenes leave behind); this one
+  leaves it unseen, so Aria plays it: the mosaic, then Soma's "Oh...Mmm......" with Arikado, Mina beside her.
+  Measured with her: the hold from her first frame, x 168 as vanilla's hero, A takes the conversation on.
+- **Not yet as vanilla: the end of the opening.** After its first conversation the opening holds her and does not go
+  on; on vanilla the hero is free at that point and the next parts follow. INFERRED: a step of the scene waits for
+  something of Soma's own update (his getting up), which her update does not do. START, Aria's own skip, frees her
+  (measured: she walks on into 00-03). Making the rest of the opening play for her is a study of Aria's scene script.
+
+`samus-mode` judges each part against the games' own figures: Fusion's release (poses 0x20 to 0x39, 60 px), the
+boarding leading into the ending with no save prompt, the ship-leaving stage for at least 120 frames and the handover
+within 20 frames of the impact's sub-stage, vanilla's start x (168) with the scene holding her within 120 frames, A
+taking the conversation on, START freeing her and RIGHT moving her. Mutations: `nodepart`
+(`FUSION_MUT_NO_DEPART`, the ship refills and asks to save as on the station: 4 judgments fail) and `seen`
+(`ARIA_MUT_OPENING_SEEN`, the opening marked seen at the castle's start: she stalls there, 2 fail).
+
+**Still to build:** the way back through Mina's conversation; the pickups and the freezing come from the two side
+sessions' branches (section 6).
+

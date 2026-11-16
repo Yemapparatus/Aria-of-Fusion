@@ -52,7 +52,7 @@ CHECKS ?=
 TEST_OUT ?= build/test
 JOBS ?=
 
-.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars mars-pydeps fusion-bases crossings guards test test-unit \
+.PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
 
 all: combined
@@ -98,6 +98,17 @@ demo-mars: aria-reloc
 	cp build/demo-mars/combined.gba build/demo/aria-of-fusion-demo-mars.gba
 	@$(PYTHON) -c "import hashlib; print('MARS demo image: build/demo/aria-of-fusion-demo-mars.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo-mars.gba', 'rb').read()).hexdigest())"
 	@echo "how to play it: docs/design/m1-crossing-prototype.md, part A, and docs/design/m1-mars-base.md, section 10"
+
+# The Samus playtest mode (docs/design/m7-samus-mode.md; layout.json samus_mode): New as Samus starts under her ship
+# in the docking bay; boarding it plays the ship's departure and hands over to the castle's start with Mina and
+# Arikado. Bare MARS base (a new game with nothing), both hero units, the mode's own links (none) and starts.
+SAMUS_MODE_ARGS = --units all --hero-units --samus-mode --fusion-base mars --links crossings/links-samus-mode.json \
+	--start-arrival-samus fusion:md-docking-bay-ship --start-arrival-soma aria:castle-corridor-00-00
+samus-mode: aria-reloc
+	$(PYTHON) tools/build_combined.py $(SAMUS_MODE_ARGS) --out-dir build/samus-mode
+	cp build/samus-mode/combined.gba build/samus-mode/aria-of-fusion-samus-mode.gba
+	@$(PYTHON) -c "import hashlib; print('Samus mode image: build/samus-mode/aria-of-fusion-samus-mode.gba, SHA-1', hashlib.sha1(open('build/samus-mode/aria-of-fusion-samus-mode.gba', 'rb').read()).hexdigest())"
+	@echo "how to play it: docs/design/m7-samus-mode.md"
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list

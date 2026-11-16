@@ -1,0 +1,4 @@
+{
+ "comment": "The Samus playtest mode's links (docs/design/m7-samus-mode.md, make samus-mode): none. The worlds are joined only by her ship (the docking bay -> aria/castle-start-00-00) and by Mina's conversation in the castle (-> fusion/md-docking-bay-ship); every door keeps its own game's destination.",
+ "links": []
+}

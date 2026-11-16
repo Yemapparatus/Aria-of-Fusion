@@ -74,11 +74,12 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 172 unit tests, rebuild, then 135 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
+make test           # 172 unit tests, rebuild, then 136 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
                     # (Samus rides into Sector 1's elevator room 1/41, Soma stands in the castle's first room 00-00)
 make demo-mars      # the same on MARS's base patch plus the demo seed (base mars-demo); BASE=mars is the bare patch
+make samus-mode     # the Samus playtest mode: start under her ship, board it, the castle's start (docs/design/m7-samus-mode.md)
 make guards         # every patch site's SHA-1 guard against the ROMs
 python3 tools/test_emu.py aria-route   # one emulator check; results in build/test/<check>/summary.json
 python3 tools/test_emu.py --list       # the checks found in tools/emu_checks/
