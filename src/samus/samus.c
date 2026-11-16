@@ -1412,11 +1412,23 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
  * or a drop, and Fusion's own handling stays. CTL+0xD0 u16 the surface row found last (0xFFFF none), +0xD4 u32
  * snaps before Fusion's collision that moved her, +0xD8 after it, +0xDC centre probes answered (sm_check_collision_at),
  * +0xE0 her x and +0xE2 her speed before Fusion's collision, +0xE4 grounded then, +0xE8 backward moves undone. */
+/* The lead's sixth play report (2026-11-16): "The room right before Legion has a floor issue where Samus clips into
+ * it". 07-36's dip has its floor at y 168, 8 px off Fusion's 16 px grid; walking off the slope into it, Fusion's
+ * step-down put her feet on its grid at 176, inside the floor, and SNAP_UP (8 px) did not reach out of it (measured:
+ * she walked the dip at y 175 where Soma walks at 167; the surface found, CTL+0xD0, none). When the pixel of her
+ * feet is itself inside the floor she is embedded, not on a step, and the surface is looked for up to 16 px, half a
+ * block more (Aria's own push out of a floor goes as far). SM_MUT_SNAP_SHALLOW is the check's breakage. */
+#define SNAP_OUT       16
+
 static int aria_surface(int cx, int f)
 {
-    int k;
+    int k, up = SNAP_UP;
     if (floor_solid_px(cx, f)) {
-        for (k = 1; k <= SNAP_UP; k++)
+#ifndef SM_MUT_SNAP_SHALLOW
+        if (floor_solid_px(cx, f - 1))
+            up = SNAP_OUT;                             /* her feet are in the floor */
+#endif
+        for (k = 1; k <= up; k++)
             if (!floor_solid_px(cx, f - k))
                 return f - k + 1;
         return -1;

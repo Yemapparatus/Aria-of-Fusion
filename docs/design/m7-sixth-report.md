@@ -164,7 +164,7 @@ against the ball themselves.
 | Graham | not measured | Aria's room request puts her in 09-04 held by the scene before his fight (Aria's hold 4); his fight was not reached here. The objects-and-parts change (4) may be what he needed (his "hurtable only as the fight starts" fits a body that hands its box to parts), INFERRED. | play, or a way into his fight for a check |
 | True ending (Flame Demon, Giant Bat, Succubus equipped) | not built | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
 | Chronomage (Galamoth's gate) | built, section 10 | | |
-| Legion not spawning; the floor before it | not started | Legion is enemy 0x6C, in 07-37 (x 256, y 256, var 1). | measure |
+| Legion not spawning; the floor before it | built, section 13 | | |
 | The Arena's bottom challenge room | not started | | measure |
 | No save after a warp | not started | | needs a warp then a statue |
 | Sound under the Space Jump | not diagnosed | Her sound requests are logged by `sound.c` (EWRAM 0x0203F300); which Fusion sound plays under the spin was not found by reading. | listening, or the lead's description |
@@ -228,3 +228,20 @@ RAM: EWRAM 0x0203DC20-0x0203DC27 (the slot marked, chests opened, the sources co
 Check `samus-chests-mars-demo` (new): 10-10 and 10-11, her beam tapped at a chest for 120 frames. VERIFIED
 (2026-11-16): the treasure chest opened (coins, by picture), the Ripper chest opened and let out 9 Rippers. Mutation
 `shut` (`SM_MUT_CHEST_SHUT`): nothing opens; fails.
+
+## 13. The floor before Legion, and Legion
+
+**The lead:** "The room right before Legion has a floor issue where Samus clips into it", "Legion doesn't spawn and
+results in a softlock", then "Fix them". 07-36 (before Legion's 07-37) has a dip whose floor is at y 168, 8 px off
+Fusion's 16 px grid (Aria's live cells, read through the emulator: slopes down into it, solid from row 168). Soma walks
+it at y 167. She walked off the slope into it at 175: Fusion's step-down put her feet on its grid at 176, inside the
+floor, and her floor snap (`stair_snap`, `aria_surface`, SNAP_UP 8 px) could not reach out (the surface found: none),
+so she walked the dip 8 px deep and could not climb its far side (stopped at x 168): the softlock. Legion itself
+spawns for her once she gets through (measured below).
+
+`samus.c` `aria_surface`: when the pixel of her feet is itself inside the floor she is embedded, not at a step, and the
+surface is looked for up to 16 px (SNAP_OUT), half a block more than SNAP_UP.
+
+Check `samus-legion-mars-demo` (new): Soma and she walk 07-36 from x 20 into 07-37. VERIFIED (2026-11-16): her feet in
+the dip at 167, Soma's at 167; Aria's boss bit set in 07-37 for both (Legion's fight begins). Mutation `shallow`
+(`SM_MUT_SNAP_SHALLOW`): she walks the dip at 175 and never reaches Legion; fails.

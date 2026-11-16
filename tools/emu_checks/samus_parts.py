@@ -49,6 +49,14 @@ samus-chests-mars-demo   The Forbidden Area's chests (special object 0x18; the l
   out (measured: 9).
 Mutation: SAMUS_CHESTS_MUTATE=shut (SM_MUT_CHEST_SHUT): her fire opens nothing.
 
+samus-legion-mars-demo   The room before Legion and Legion's own (the lead: "The room right before Legion has a floor
+  issue where Samus clips into it", "Legion doesn't spawn and results in a softlock"; src/samus/samus.c
+  aria_surface). Two sessions, New as SOMA (the yardstick) and New as SAMUS, each put in 07-36 at x 20 and walked RIGHT
+  for 500 frames into 07-37. Judged: her feet in the dip (x 100-140) at Soma's height there (his: 167, measured in the
+  same check), and in 07-37 Aria's boss bit (0x0200042C bit 1) set for her as for him: Legion's fight begins.
+Mutation: SAMUS_LEGION_MUTATE=shallow (SM_MUT_SNAP_SHALLOW): her floor snap reaches 8 px only; she walks the dip 8 px
+  low.
+
 Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
   pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -493,6 +501,65 @@ def samus_chests(check="samus-chests-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+def legion_walk(img, out, tag, hero):
+    t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=90)
+    p = AP.Play(t, [])
+    res = {"dip": [], "boss": False}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, hero, [], tag)
+        if hero == 0:
+            W.ride_in(p, [], tag)
+            W.step_off_and_board(p, 0, [], tag)
+            W.elevator_to_castle(p, [], tag)
+        p.run(100)
+        aria_room_request(t, 7, 36, 20, 120)
+        p.run(40)
+        t.keys("RIGHT")
+        for f in range(500):
+            p.run(1)
+            room = list(W.a_room(t))
+            if room == [7, 36] and 100 <= W.a_x(t) <= 140:
+                v = t.read(P0 + 0x46, 16)
+                res["dip"].append((v - 0x10000 if v & 0x8000 else v) + t.read(0x0200A09E, 16))
+            if room == [7, 37] and t.read(0x0200042C, 8) & 2:
+                res["boss"] = True
+                t.shot(os.path.join(out, tag + "-legion.png"))
+                break
+        t.keys("none")
+        res["room"] = list(W.a_room(t))
+        res["dip"] = sorted(set(res["dip"]))
+    finally:
+        t.close()
+    return res
+
+
+def samus_legion(check="samus-legion-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_LEGION_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "shallow":
+        opts["defines"] = {"SM_MUT_SNAP_SHALLOW": 1}
+    img, _ = C.build_variant("legion-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    n = res["N"] = legion_walk(img, out, "N", 1)
+    s = res["S"] = legion_walk(img, out, "S", 0)
+    if not (n["dip"] and s["dip"] and max(s["dip"]) <= max(n["dip"]) + 1 and min(s["dip"]) >= min(n["dip"]) - 1):
+        P.append("07-36: her feet in the dip at %r where Soma's are at %r" % (s["dip"], n["dip"]))
+    if not (n["boss"] and s["boss"]):
+        P.append("07-37: Legion's fight did not begin (Soma %r, her %r)" % (n["boss"], s["boss"]))
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}
