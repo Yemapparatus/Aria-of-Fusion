@@ -161,14 +161,14 @@ against the ball themselves.
 |---|---|---|---|
 | Wrecking balls (Top Floor 09-18, Arena 08-09) | built, section 11 | | |
 | Chests "containing treasure and rippers" | built, section 12 | | |
-| Graham | not measured | Aria's room request puts her in 09-04 held by the scene before his fight (Aria's hold 4); his fight was not reached here. The objects-and-parts change (4) may be what he needed (his "hurtable only as the fight starts" fits a body that hands its box to parts), INFERRED. | play, or a way into his fight for a check |
-| True ending (Flame Demon, Giant Bat, Succubus equipped) | not built | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
+| Graham | the lead: the hitbox repair is enough | Aria's room request puts her in 09-04 held by the scene before his fight (Aria's hold 4); his fight was not reached here. The objects-and-parts change (4) may be what he needed (his "hurtable only as the fight starts" fits a body that hands its box to parts), INFERRED. | play, or a way into his fight for a check |
+| True ending (Flame Demon, Giant Bat, Succubus equipped) | the lead: nothing more to build; the Giant Bat soul now comes with the Screw Attack (`m7-samus-pickups.md` 7) | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
 | Chronomage (Galamoth's gate) | built, section 10 | | |
 | Legion not spawning; the floor before it | built, section 13 | | |
 | The Arena's bottom challenge room | built in part, section 14 | | |
-| No save after a warp | not started | | needs a warp then a statue |
-| Sound under the Space Jump | not diagnosed | Her sound requests are logged by `sound.c` (EWRAM 0x0203F300); which Fusion sound plays under the spin was not found by reading. | listening, or the lead's description |
-| Major pickup jingle cut short | not started | where it happens was never answered | the lead's room |
+| No save after a warp | not built | Aria's save statue (`Object1CUpdate`) offers its prompt only to an idle hero (`sub_08021304`: slot 0 +0x0A = 0, x speed at most half a pixel a frame, +0x10 & 0x30000120 clear); her slot 0 keeps whatever Aria's code writes there, since her update rewrites only its position, so a warp that leaves one of those set would block the statue until a reboot (the suspend). INFERRED, not reproduced: the warp's own writes to the player were not found by reading, and driving the warp map in the emulator was not done. | reproduce with a real warp, then clear what the warp leaves |
+| Sound under the Space Jump | not built | The lead: "a constant highish pitched scratch behind the normal space jump sound". Measured in 00-03 with the Screw Attack: her spin (pose 0x1E) asks for Fusion's sound 0x70 about once every 10 frames (not every frame), and it plays on Aria's five-track effect player, as every sound of more than one track does (`sound.c`); the scratch is INFERRED to be one of its tracks as Aria's driver plays it (a PSG voice, ASSUMED). Not found by ear. | play 0x70 with one track at a time for the lead to hear |
+| Major pickup jingle cut short | disregarded by the lead | | |
 
 ## 10. Chronomage: his rewind takes her, and her ice holds him
 
