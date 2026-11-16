@@ -74,7 +74,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 172 unit tests, rebuild, then 135 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
+make test           # 184 unit tests, rebuild, then 136 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
                     # (Samus rides into Sector 1's elevator room 1/41, Soma stands in the castle's first room 00-00)
@@ -88,6 +88,7 @@ python3 tools/test_emu.py world-tour          # six crossings in a bridged world
 python3 tools/test_emu.py heroes heroes-mars  # the demos walked from New by each hero: both worlds and back, saves, deaths, her weapons, his fighting (~30 s)
 python3 tools/world_links.py check            # a links file against the world rules; also gen --seed N, graph, ends
 make combined SAVE_LAYER=0 OUT=build/x # an image without the save layer, for frame-exact comparison with vanilla
+make demo-mars PICKUPS=seeds/samus-pickups.json  # the MARS demo with the Samus playtest mode's pickups (m7-samus-pickups.md)
 ```
 
 Details of every target and tool: `tools/README.md`. Run `make test` before and after any change to `tools/`,
@@ -175,7 +176,8 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
 - `art/`: the title art (`art/title.json`, the lead's picture and its 240 x 160 PNG), made into the screen's data by
   `tools/title_art.py` (`docs/design/m6-title-screen.md`).
 - `seeds/`: seed descriptions: the Fusion side's (the MARS demo's) and the demos' Soma start (`soma-demo-100.json`,
-  every soul; `build_combined.py --soma-start`, applied by the Aria unit only when New starts as Soma).
+  every soul; `build_combined.py --soma-start`, applied by the Aria unit only when New starts as Soma), and the Samus
+  playtest mode's pickups (`samus-pickups.json`, `build_combined.py --samus-pickups`, `tools/samus_pickups.py`).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
   (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`), the research behind it
   (`m1-sram-findings.md`), the MARS-based variant (`m1-mars-base.md`) and the new/continue screen with save points

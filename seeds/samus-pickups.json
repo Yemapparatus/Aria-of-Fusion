@@ -1,0 +1,811 @@
+{
+ "comment": "The Samus playtest mode's pickups (docs/design/m7-samus-pickups.md): what each castle room pickup becomes while Samus is the hero, in the mode's image only (build_combined.py --samus-pickups). The placement table the lead approved on 2026-11-15 (docs/design/m7-samus-mode.md section 4), written out by `python3 tools/samus_pickups.py gen` from its rules; edit `gets` freely (an item of UPGRADES in tools/samus_pickups.py), then `python3 tools/samus_pickups.py check`. Rows are found by room and position; the build reads each one's collected flag from the ROM. `was` is only a note.",
+ "name": "samus-mode",
+ "pickups": [
+  {
+   "room": "00-00",
+   "x": 384,
+   "y": 184,
+   "was": "armour or accessory 38",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "00-02",
+   "x": 256,
+   "y": 472,
+   "was": "weapon 16",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-02",
+   "x": 456,
+   "y": 584,
+   "was": "weapon 50",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-05",
+   "x": 208,
+   "y": 248,
+   "was": "weapon 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-05",
+   "x": 256,
+   "y": 88,
+   "was": "armour or accessory 25",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "00-05",
+   "x": 256,
+   "y": 376,
+   "was": "Gravekeeper (back-dash)",
+   "gets": "Missiles"
+  },
+  {
+   "room": "00-09",
+   "x": 48,
+   "y": 1096,
+   "was": "weapon 45",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-11",
+   "x": 48,
+   "y": 144,
+   "was": "consumable 5",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-13",
+   "x": 128,
+   "y": 176,
+   "was": "consumable 0",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-15",
+   "x": 48,
+   "y": 296,
+   "was": "consumable 0",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-15",
+   "x": 720,
+   "y": 296,
+   "was": "armour or accessory 9",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "00-16",
+   "x": 1136,
+   "y": 104,
+   "was": "Flying Armor (float)",
+   "gets": "Charge Beam"
+  },
+  {
+   "room": "00-25",
+   "x": 32,
+   "y": 88,
+   "was": "weapon 32",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-35",
+   "x": 208,
+   "y": 152,
+   "was": "consumable 29",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-38",
+   "x": 80,
+   "y": 152,
+   "was": "armour or accessory 21",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "00-38",
+   "x": 176,
+   "y": 136,
+   "was": "consumable 0",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-39",
+   "x": 176,
+   "y": 104,
+   "was": "armour or accessory 10",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "00-40",
+   "x": 176,
+   "y": 136,
+   "was": "armour or accessory 30",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "00-41",
+   "x": 48,
+   "y": 152,
+   "was": "money 4",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "00-44",
+   "x": 192,
+   "y": 152,
+   "was": "consumable 0",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-01",
+   "x": 48,
+   "y": 120,
+   "was": "consumable 8",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-03",
+   "x": 128,
+   "y": 152,
+   "was": "consumable 6",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-03",
+   "x": 128,
+   "y": 856,
+   "was": "money 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-03",
+   "x": 312,
+   "y": 632,
+   "was": "weapon 27",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-03",
+   "x": 320,
+   "y": 152,
+   "was": "consumable 1",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-03",
+   "x": 784,
+   "y": 152,
+   "was": "consumable 5",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-05",
+   "x": 400,
+   "y": 184,
+   "was": "money 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-06",
+   "x": 448,
+   "y": 120,
+   "was": "weapon 37",
+   "gets": "Wide Beam"
+  },
+  {
+   "room": "01-07",
+   "x": 616,
+   "y": 216,
+   "was": "weapon 40",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-08",
+   "x": 208,
+   "y": 664,
+   "was": "money 5",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-08",
+   "x": 672,
+   "y": 152,
+   "was": "money 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "01-09",
+   "x": 200,
+   "y": 120,
+   "was": "armour or accessory 17",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "02-00",
+   "x": 24,
+   "y": 120,
+   "was": "consumable 20",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "02-01",
+   "x": 448,
+   "y": 127,
+   "was": "money 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "02-02",
+   "x": 128,
+   "y": 184,
+   "was": "consumable 9",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "02-05",
+   "x": 24,
+   "y": 112,
+   "was": "Malphas (double jump)",
+   "gets": "Hi-Jump"
+  },
+  {
+   "room": "02-08",
+   "x": 120,
+   "y": 184,
+   "was": "weapon 34",
+   "gets": "Super Missiles"
+  },
+  {
+   "room": "02-09",
+   "x": 48,
+   "y": 127,
+   "was": "armour or accessory 29",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "02-10",
+   "x": 416,
+   "y": 280,
+   "was": "weapon 18",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "02-11",
+   "x": 48,
+   "y": 232,
+   "was": "weapon 5",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "02-14",
+   "x": 184,
+   "y": 440,
+   "was": "consumable 26",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "02-17",
+   "x": 128,
+   "y": 191,
+   "was": "money 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "02-21",
+   "x": 48,
+   "y": 152,
+   "was": "weapon 4",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "03-01",
+   "x": 120,
+   "y": 184,
+   "was": "armour or accessory 16",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "03-03",
+   "x": 48,
+   "y": 184,
+   "was": "money 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "03-06",
+   "x": 40,
+   "y": 344,
+   "was": "weapon 42",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "03-07",
+   "x": 224,
+   "y": 104,
+   "was": "consumable 7",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "03-08",
+   "x": 199,
+   "y": 447,
+   "was": "consumable 1",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "03-10",
+   "x": 120,
+   "y": 176,
+   "was": "Skeleton Blaze (slide)",
+   "gets": "Morph Ball"
+  },
+  {
+   "room": "03-12",
+   "x": 192,
+   "y": 184,
+   "was": "money 3",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "03-16",
+   "x": 48,
+   "y": 184,
+   "was": "armour or accessory 42",
+   "gets": "Varia Suit"
+  },
+  {
+   "room": "04-00",
+   "x": 256,
+   "y": 184,
+   "was": "weapon 23",
+   "gets": "Ice Missiles"
+  },
+  {
+   "room": "04-00",
+   "x": 358,
+   "y": 159,
+   "was": "consumable 27",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "04-03",
+   "x": 64,
+   "y": 88,
+   "was": "consumable 6",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "04-05",
+   "x": 48,
+   "y": 152,
+   "was": "consumable 1",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "04-09",
+   "x": 192,
+   "y": 191,
+   "was": "armour or accessory 4",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "04-10",
+   "x": 112,
+   "y": 184,
+   "was": "weapon 9",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "04-10",
+   "x": 656,
+   "y": 184,
+   "was": "Undine (walk on water)",
+   "gets": "Bombs"
+  },
+  {
+   "room": "04-18",
+   "x": 384,
+   "y": 184,
+   "was": "consumable 5",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "05-03",
+   "x": 184,
+   "y": 216,
+   "was": "consumable 31",
+   "gets": "Power Bombs"
+  },
+  {
+   "room": "05-04",
+   "x": 192,
+   "y": 328,
+   "was": "money 5",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "05-04",
+   "x": 832,
+   "y": 328,
+   "was": "money 5",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "05-09",
+   "x": 392,
+   "y": 152,
+   "was": "money 4",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "05-10",
+   "x": 392,
+   "y": 152,
+   "was": "money 4",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "05-13",
+   "x": 392,
+   "y": 152,
+   "was": "money 4",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "06-03",
+   "x": 72,
+   "y": 184,
+   "was": "armour or accessory 6",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "06-09",
+   "x": 720,
+   "y": 120,
+   "was": "weapon 14",
+   "gets": "Plasma Beam"
+  },
+  {
+   "room": "06-17",
+   "x": 120,
+   "y": 176,
+   "was": "Skula (walk under water)",
+   "gets": "Gravity Suit"
+  },
+  {
+   "room": "06-21",
+   "x": 208,
+   "y": 440,
+   "was": "money 6",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "06-27",
+   "x": 120,
+   "y": 120,
+   "was": "weapon 10",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "07-00",
+   "x": 64,
+   "y": 440,
+   "was": "armour or accessory 28",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "07-01",
+   "x": 2384,
+   "y": 120,
+   "was": "consumable 4",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-02",
+   "x": 48,
+   "y": 152,
+   "was": "armour or accessory 18",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "07-03",
+   "x": 112,
+   "y": 88,
+   "was": "weapon 11",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "07-08",
+   "x": 208,
+   "y": 88,
+   "was": "consumable 6",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-09",
+   "x": 48,
+   "y": 120,
+   "was": "consumable 18",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-12",
+   "x": 496,
+   "y": 72,
+   "was": "consumable 7",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-14",
+   "x": 480,
+   "y": 440,
+   "was": "consumable 2",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-15",
+   "x": 192,
+   "y": 152,
+   "was": "consumable 2",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-17",
+   "x": 672,
+   "y": 120,
+   "was": "weapon 8",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "07-21",
+   "x": 688,
+   "y": 152,
+   "was": "armour or accessory 22",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "07-22",
+   "x": 192,
+   "y": 136,
+   "was": "Galamoth (time stop)",
+   "gets": "Ice Beam"
+  },
+  {
+   "room": "07-24",
+   "x": 48,
+   "y": 120,
+   "was": "weapon 49",
+   "gets": "Diffusion Missiles"
+  },
+  {
+   "room": "07-25",
+   "x": 240,
+   "y": 728,
+   "was": "money 5",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-25",
+   "x": 256,
+   "y": 952,
+   "was": "weapon 55",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "07-28",
+   "x": 160,
+   "y": 216,
+   "was": "consumable 28",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-29",
+   "x": 48,
+   "y": 216,
+   "was": "money 6",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-31",
+   "x": 400,
+   "y": 88,
+   "was": "armour or accessory 41",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "07-32",
+   "x": 176,
+   "y": 120,
+   "was": "weapon 29",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "07-33",
+   "x": 472,
+   "y": 152,
+   "was": "consumable 2",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-33",
+   "x": 416,
+   "y": 1176,
+   "was": "armour or accessory 15",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "07-34",
+   "x": 48,
+   "y": 136,
+   "was": "money 6",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-51",
+   "x": 48,
+   "y": 136,
+   "was": "consumable 1",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "07-54",
+   "x": 976,
+   "y": 136,
+   "was": "armour or accessory 43",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "08-00",
+   "x": 80,
+   "y": 128,
+   "was": "Giant Bat (flight)",
+   "gets": "Screw Attack"
+  },
+  {
+   "room": "08-02",
+   "x": 464,
+   "y": 408,
+   "was": "weapon 13",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "08-08",
+   "x": 184,
+   "y": 152,
+   "was": "armour or accessory 27",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "08-15",
+   "x": 200,
+   "y": 136,
+   "was": "armour or accessory 7",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "08-16",
+   "x": 200,
+   "y": 136,
+   "was": "weapon 17",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "08-17",
+   "x": 200,
+   "y": 136,
+   "was": "armour or accessory 39",
+   "gets": "Energy Tank"
+  },
+  {
+   "room": "08-18",
+   "x": 200,
+   "y": 127,
+   "was": "consumable 1",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "09-00",
+   "x": 64,
+   "y": 167,
+   "was": "armour or accessory 8",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "09-00",
+   "x": 120,
+   "y": 168,
+   "was": "Black Panther (dash)",
+   "gets": "Speed Booster"
+  },
+  {
+   "room": "09-01",
+   "x": 88,
+   "y": 423,
+   "was": "consumable 7",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "09-02",
+   "x": 128,
+   "y": 103,
+   "was": "weapon 48",
+   "gets": "Wave Beam"
+  },
+  {
+   "room": "09-06",
+   "x": 152,
+   "y": 144,
+   "was": "Hippogryph (high jump)",
+   "gets": "Space Jump"
+  },
+  {
+   "room": "09-08",
+   "x": 464,
+   "y": 151,
+   "was": "armour or accessory 36",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "09-16",
+   "x": 176,
+   "y": 151,
+   "was": "consumable 7",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "09-21",
+   "x": 144,
+   "y": 151,
+   "was": "consumable 2",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "09-23",
+   "x": 80,
+   "y": 119,
+   "was": "weapon 15",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "10-04",
+   "x": 48,
+   "y": 88,
+   "was": "weapon 25",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "10-06",
+   "x": 208,
+   "y": 88,
+   "was": "weapon 22",
+   "gets": "Missile Tank"
+  },
+  {
+   "room": "11-24",
+   "x": 48,
+   "y": 184,
+   "was": "consumable 2",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "11-28",
+   "x": 176,
+   "y": 184,
+   "was": "consumable 6",
+   "gets": "Power Bomb Tank"
+  },
+  {
+   "room": "11-29",
+   "x": 24,
+   "y": 120,
+   "was": "consumable 7",
+   "gets": "Power Bomb Tank"
+  }
+ ]
+}

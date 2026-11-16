@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""The Samus playtest mode's pickups (docs/design/m7-samus-pickups.md): every castle room pickup becomes a Fusion item.
+
+    python3 tools/samus_pickups.py gen [OUT]     # write the seed file (default seeds/samus-pickups.json) from the
+                                                 # approved rules (docs/design/m7-samus-mode.md section 4)
+    python3 tools/samus_pickups.py check [SEED]  # the seed file against the user's Aria ROM: every row is one room
+                                                 # pickup, every room pickup has one row, every item is known
+    python3 tools/samus_pickups.py table [SEED]  # the markdown table of m7-samus-mode.md section 4, from the seed
+
+Promoted from the spikes tools/spikes/samus-mode/pickups.py (the ROM reading) and placement.py (the rules), which the
+lead approved on 2026-11-15. The seed file says, for each pickup by its room and position, which Fusion item it
+becomes; it holds no ROM bytes (rooms, positions, the item Aria had there named by kind and number, as the design
+document does). The build (tools/build_combined.py --samus-pickups SEED) reads the collected-flag index of each pickup
+from the ROM at build time and writes the unit's table by that index (asm() below), with the addresses of MARS's own
+item graphics and palettes in the Fusion ROM of the image's base (found and checked here, never copied).
+
+A room pickup is a room entity of type 4 (12 bytes: x, y (s16), index, type, subtype, then two halfwords that become
+the entity's +0x30, its collected flag's bit index into EWRAM 0x02000360, and +0x32, the item). VERIFIED (2026-11-15):
+cvaos sub_0800F1FC case 4 tests that bit before it creates the pickup, and sub_080441F8 sets it when the pickup is
+taken (both read); the flags of the 115 pickups are distinct.
+"""
+import json
+import os
+import struct
+import sys
+from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import projconfig  # noqa: E402
+
+SEED = os.path.join("seeds", "samus-pickups.json")
+FLAGS = 256                       # the unit's table covers flag indexes 0-255 (the castle's run 1-157)
+
+AREA = {0: "Castle Corridor", 1: "Chapel", 2: "Study", 3: "Dance Hall", 4: "Inner Quarters", 5: "Floating Garden",
+        6: "Clock Tower", 7: "Underground Reservoir", 8: "The Arena", 9: "Top Floor", 10: "Forbidden Area",
+        11: "Chaotic Realm"}      # DSVEdit's order of the twelve sectors (INFERRED; checked against rooms we know)
+SOULS = {(6, 1): "Flying Armor (float)", (6, 2): "Giant Bat (flight)", (6, 3): "Black Panther (dash)",
+         (7, 1): "Undine (walk on water)", (7, 2): "Skula (walk under water)", (8, 1): "Gravekeeper (back-dash)",
+         (8, 2): "Skeleton Blaze (slide)", (8, 3): "Malphas (double jump)", (8, 5): "Hippogryph (high jump)",
+         (8, 6): "Galamoth (time stop)"}
+KIND = {1: "money", 2: "consumable", 3: "weapon", 4: "armour or accessory", 6: "blue soul", 7: "yellow soul",
+        8: "grey soul"}
+
+# The approved rules (m7-samus-mode.md 3 and 4; tools/spikes/samus-mode/placement.py).
+MAJORS_AT_CANISTERS = {"00-05": "Missiles", "00-16": "Charge Beam", "02-05": "Hi-Jump", "03-10": "Morph Ball",
+                       "04-10": "Bombs", "06-17": "Gravity Suit", "07-22": "Ice Beam", "08-00": "Screw Attack",
+                       "09-00": "Speed Booster", "09-06": "Space Jump"}
+MAJORS_ELSEWHERE = {("01-06", None): "Wide Beam", ("02-08", None): "Super Missiles", ("03-16", None): "Varia Suit",
+                    ("04-00", 3): "Ice Missiles", ("05-03", None): "Power Bombs", ("06-09", None): "Plasma Beam",
+                    ("07-24", None): "Diffusion Missiles", ("09-02", None): "Wave Beam"}
+PB_FROM_AREA = 5
+ENERGY_TANKS = 20
+
+# MARS's Upgrade enum (ref/mars-fusion-asm/inc/enums.inc, "non-vanilla enums"), which is also the index of each
+# item's graphics in its major-tanks sheet (the UpgradeSprite enum runs in the same order up to 26) and of its entry in
+# TankPalettes (src/randomizer/tank-majors.s). Read 2026-11-15.
+UPGRADES = {"Missiles": 2, "Morph Ball": 3, "Charge Beam": 4, "Bombs": 6, "Hi-Jump": 7, "Speed Booster": 8,
+            "Super Missiles": 10, "Varia Suit": 11, "Ice Missiles": 13, "Wide Beam": 14, "Power Bombs": 15,
+            "Space Jump": 16, "Plasma Beam": 17, "Gravity Suit": 18, "Diffusion Missiles": 20, "Wave Beam": 21,
+            "Screw Attack": 22, "Ice Beam": 23, "Missile Tank": 24, "Energy Tank": 25, "Power Bomb Tank": 26}
+# TankPalettes (tank-majors.s): the items MARS draws with its own second palette; every other one uses palette 0.
+PALETTE1 = {"Speed Booster", "Super Missiles", "Plasma Beam", "Diffusion Missiles"}
+
+# Addresses in a MARS-patched Fusion ROM (MARS addresses; the Fusion half of the image is not relocated).
+MARS_TANK_ANIM = 0x08069A98       # UpdateTankAnimation, .org in tank-majors.s (area 0x6C): its pool names @TankTiles
+MARS_TANK_ANIM_LEN = 0x6C
+DMA3_SAD = 0x040000D4
+TANK_VRAM = 0x06004A00            # the BG tiles MARS animates the room's tanks into, next in the same pool
+COMMON_BG_PAL = 0x0840805C        # Fusion's CommonBGPalette (ref/mars-fusion-asm/mf_u.sym): row 0 is MARS's palette 0
+ALT_TANK_PAL = 0x0846F134 + 0x0D * 32   # tileset 08's palette row 13, where tank-majors.s writes AltTankPal0-F
+TANK_INCREMENTS_PTR = 0x087FF00C  # main.s: ReservedPatcherAddrs 0x087FF000, the fourth reserved pointer
+
+
+class PickupsError(RuntimeError):
+    pass
+
+
+def rom_pickups(A=None):
+    """Every room pickup of the castle, from the user's Aria ROM: room, x, y, subtype, flag, item."""
+    if A is None:
+        import aria_doors
+        A = aria_doors.Aria()
+    rows = []
+    for (sec, rm), hdr in sorted(A.rooms().items()):
+        p, n = A.w(hdr + 0x14), 0
+        while p and struct.unpack_from("<h", A.b, p - 0x08000000)[0] != 0x7FFF and n < 300:
+            ty, sub = A.b[p - 0x08000000 + 5], A.b[p - 0x08000000 + 6]
+            if ty == 4:
+                rows.append({"room": "%02d-%02d" % (sec, rm), "x": struct.unpack_from("<h", A.b, p - 0x08000000)[0],
+                             "y": struct.unpack_from("<h", A.b, p - 0x08000000 + 2)[0], "subtype": sub,
+                             "flag": A.h(p + 8), "item": A.h(p + 10)})
+            p += 12
+            n += 1
+    return rows
+
+
+def was(r):
+    return SOULS.get((r["subtype"], r["item"])) or "%s %d" % (KIND[r["subtype"]], r["item"])
+
+
+def placement(rows):
+    """The approved rules applied to the ROM's pickups, in the ROM's order (m7-samus-mode.md 4)."""
+    out, energy = [], 0
+    for r in rows:
+        sec, room = int(r["room"][:2]), r["room"]
+        gets = None
+        if r["subtype"] in (6, 7, 8):
+            gets = MAJORS_AT_CANISTERS[room]
+        for (rm, sub), m in MAJORS_ELSEWHERE.items():
+            if rm == room and (sub is None or sub == r["subtype"]) and r["subtype"] in (2, 3, 4) and m not in [
+                    o["gets"] for o in out]:
+                gets = m
+        if gets is None:
+            if r["subtype"] == 4 and energy < ENERGY_TANKS:
+                gets, energy = "Energy Tank", energy + 1
+            elif r["subtype"] in (1, 2) and sec >= PB_FROM_AREA:
+                gets = "Power Bomb Tank"
+            else:
+                gets = "Missile Tank"
+        out.append({"room": room, "x": r["x"], "y": r["y"], "was": was(r), "gets": gets})
+    return out
+
+
+def seed_path(path=None):
+    p = path or SEED
+    return p if os.path.isabs(p) else os.path.join(projconfig.ROOT, p)
+
+
+def load(path=None):
+    with open(seed_path(path), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def resolve(seed, rows):
+    """Seed rows matched to the ROM's pickups: [(rom row, seed row)]. PickupsError unless it is one to one."""
+    by_pos = {(r["room"], r["x"], r["y"]): r for r in rows}
+    if len(by_pos) != len(rows):
+        raise PickupsError("two pickups share a room and position in the ROM")
+    out, seen = [], set()
+    for s in seed["pickups"]:
+        key = (s["room"], int(s["x"]), int(s["y"]))
+        if key not in by_pos:
+            raise PickupsError("seed row %s %d, %d is not a room pickup of the ROM" % key)
+        if key in seen:
+            raise PickupsError("seed row %s %d, %d appears twice" % key)
+        if s["gets"] not in UPGRADES:
+            raise PickupsError("seed row %s %d, %d: unknown item %r" % (key + (s["gets"],)))
+        seen.add(key)
+        out.append((by_pos[key], s))
+    missing = sorted(set(by_pos) - seen)
+    if missing:
+        raise PickupsError("%d room pickups have no seed row (first: %s %d, %d)" % ((len(missing),) + missing[0]))
+    return out
+
+
+def find_tank_tiles(from_):
+    """@TankTiles in a MARS-patched Fusion ROM: the pool word after DMA3's source register and before the BG tiles
+    UpdateTankAnimation copies into (both are in its pool; tank-majors.s)."""
+    w = [struct.unpack_from("<I", from_, a - 0x08000000)[0]
+         for a in range(MARS_TANK_ANIM, MARS_TANK_ANIM + MARS_TANK_ANIM_LEN, 4)]
+    for i in range(len(w) - 2):
+        if w[i] == DMA3_SAD and w[i + 2] == TANK_VRAM and 0x08000000 <= w[i + 1] < 0x08800000:
+            return w[i + 1]
+    raise PickupsError("MARS's UpdateTankAnimation pool does not name its item graphics: not a MARS base")
+
+
+def nearest_lut(from_):
+    """For one OBJ palette row only: each colour index of MARS's palette 1 mapped to the nearest colour of palette 0
+    (index 0 stays transparent). Derived from the ROM's colours at build time; never committed."""
+    def pal(a):
+        return [struct.unpack_from("<H", from_, a - 0x08000000 + 2 * i)[0] for i in range(16)]
+
+    def rgb(c):
+        return (c & 31, (c >> 5) & 31, (c >> 10) & 31)
+    p0, p1 = pal(COMMON_BG_PAL), pal(ALT_TANK_PAL)
+    lut = [0]
+    for i in range(1, 16):
+        a = rgb(p1[i])
+        lut.append(min(range(1, 16), key=lambda j: sum((x - y) ** 2 for x, y in zip(a, rgb(p0[j])))))
+    return lut
+
+
+def asm(seed_file, from_, A=None):
+    """The unit's generated data (tools/build_combined.py --samus-pickups): the table by flag index and MARS's
+    addresses. `from_` is the image base's Fusion ROM (a MARS base)."""
+    rows = rom_pickups(A)
+    pairs = resolve(load(seed_file), rows)
+    table = [0] * FLAGS
+    for r, s in pairs:
+        if not 0 < r["flag"] < FLAGS:
+            raise PickupsError("flag %d of %s is outside the table" % (r["flag"], r["room"]))
+        table[r["flag"]] = UPGRADES[s["gets"]]
+    tiles = find_tank_tiles(from_)
+    p = struct.unpack_from("<I", from_, TANK_INCREMENTS_PTR - 0x08000000)[0]
+    if not 0x08000000 <= p < 0x08800000:
+        raise PickupsError("MARS's TankIncrementsPointer (0x%08X) holds no ROM address" % TANK_INCREMENTS_PTR)
+    lines = ["@ Generated by tools/samus_pickups.py from %s. Do not edit." % os.path.relpath(seed_path(seed_file),
+                                                                                          projconfig.ROOT),
+             "@ %d pickups: %s" % (len(pairs), dict(sorted(Counter(s["gets"] for _, s in pairs).items()))),
+             "    .section .rodata.samus_pickups, \"a\", %progbits",
+             "    .global sm_pk_table", "sm_pk_table:          @ by collected-flag index: MARS's upgrade id, 0 = Aria's own"]
+    for i in range(0, FLAGS, 16):
+        lines.append("    .byte " + ", ".join("%d" % v for v in table[i:i + 16]))
+    lines += ["    .global sm_pk_mars", "    .balign 4", "sm_pk_mars:",
+              "    .word 0x%08X        @ MARS's item graphics (@TankTiles: 512 bytes an item, 4 frames of 2 x 2 tiles)"
+              % tiles,
+              "    .word 0x%08X        @ Fusion's CommonBGPalette, row 0: MARS's palette 0" % COMMON_BG_PAL,
+              "    .word 0x%08X        @ MARS's own item palette (AltTankPal, tileset 08 row 13): palette 1"
+              % ALT_TANK_PAL,
+              "    .word 0x%08X        @ MARS's TankIncrementsPointer (the seed's tank figures)" % TANK_INCREMENTS_PTR,
+              "    .global sm_pk_lut", "sm_pk_lut:            @ palette 1 -> nearest palette 0 index (one row only)",
+              "    .byte " + ", ".join("%d" % v for v in nearest_lut(from_)),
+              "    .global sm_pk_pal1", "sm_pk_pal1:           @ by MARS upgrade id: 1 = drawn with palette 1",
+              "    .byte " + ", ".join("1" if any(UPGRADES[n] == u for n in PALETTE1) else "0" for u in range(32))]
+    return "\n".join(lines) + "\n", {"pickups": len(pairs), "tank_tiles": "0x%08X" % tiles,
+                                    "tank_increments": "0x%08X" % p}
+
+
+def table_md(seed):
+    out = ["| Room | Area | x, y | Was | Becomes |", "|---|---|---|---|---|"]
+    for s in seed["pickups"]:
+        g = s["gets"]
+        out.append("| %s | %s | %d, %d | %s | %s |" % (s["room"], AREA[int(s["room"][:2])], s["x"], s["y"], s["was"],
+                                                      g if "Tank" in g else "**%s**" % g))
+    return "\n".join(out)
+
+
+def main(argv):
+    if not argv or argv[0] not in ("gen", "check", "table"):
+        print(__doc__)
+        return 2
+    if argv[0] == "gen":
+        out = seed_path(argv[1] if len(argv) > 1 else None)
+        seed = {"comment": "The Samus playtest mode's pickups (docs/design/m7-samus-pickups.md): what each castle room "
+                           "pickup becomes while Samus is the hero, in the mode's image only (build_combined.py "
+                           "--samus-pickups). The placement table the lead approved on 2026-11-15 "
+                           "(docs/design/m7-samus-mode.md section 4), written out by `python3 tools/samus_pickups.py "
+                           "gen` from its rules; edit `gets` freely (an item of UPGRADES in tools/samus_pickups.py), "
+                           "then `python3 tools/samus_pickups.py check`. Rows are found by room and position; the "
+                           "build reads each one's collected flag from the ROM. `was` is only a note.",
+                "name": "samus-mode", "pickups": placement(rom_pickups())}
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(json.dumps(seed, indent=1) + "\n")
+        print("wrote", os.path.relpath(out, projconfig.ROOT), len(seed["pickups"]), "pickups")
+        return 0
+    seed = load(argv[1] if len(argv) > 1 else None)
+    if argv[0] == "table":
+        print(table_md(seed))
+        return 0
+    try:
+        pairs = resolve(seed, rom_pickups())
+    except PickupsError as e:
+        print("samus pickups: %s" % e)
+        return 1
+    c = Counter(s["gets"] if "Tank" in s["gets"] else "upgrades" for _, s in pairs)
+    ups = Counter(s["gets"] for _, s in pairs if "Tank" not in s["gets"])
+    twice = sorted(u for u, n in ups.items() if n > 1)
+    print("samus pickups ok: %d rows, one per room pickup; %s; %d distinct upgrades%s"
+          % (len(pairs), dict(sorted(c.items())), len(ups), (" (twice: %s)" % ", ".join(twice)) if twice else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

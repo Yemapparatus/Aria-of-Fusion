@@ -6,7 +6,7 @@
                                     [--no-save-layer] [--fusion-base vanilla|mars|mars-demo]
                                     [--start-arrival ID] [--boot-selector] [--links FILE]
                                     [--start-arrival-samus ID] [--start-arrival-soma ID] [--cold-boot-hero HERO]
-                                    [--no-hero-screen] [--hero-units]
+                                    [--no-hero-screen] [--hero-units] [--samus-pickups SEED]
 
 Needs build/aria/aria-relocated.bin from tools/reloc_aria.py (`make aria-reloc`).
 
@@ -43,6 +43,9 @@ Options:
                        passes it unless a check asks for the question).
   --hero-units         build the hero units src/samus (region samus_unit) and src/soma (soma_unit) into the image.
                        Off by default until the engine tracks fill them.
+  --samus-pickups      a seeds/ file (seeds/samus-pickups.json): the Samus playtest mode's pickups, every castle room
+                       pickup a Fusion item while she is the hero (tools/samus_pickups.py; docs/design/m7-samus-pickups.md).
+                       Needs --hero-units and a MARS base. Without it the image is byte for byte what it was.
   --boot-selector      no screen: with no cold-boot arrival, power-on runs the v0 boot selector (SELECT held starts
                        Aria, else Fusion) and the cold-boot rule D3, as before the front end. For test images that
                        need either game's own title and file select. Implied by --no-save-layer.
@@ -87,6 +90,7 @@ import fusion_base as fbase  # noqa: E402
 import layout  # noqa: E402
 import patchspec  # noqa: E402
 import projconfig  # noqa: E402
+import samus_pickups as samus_pickups_lib  # noqa: E402
 import savelayout  # noqa: E402
 import title_art  # noqa: E402
 import units as unitlib  # noqa: E402
@@ -185,8 +189,12 @@ def parse_units(spec):
 def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defines=None, quiet=True,
           save_layer=True, fusion_base=None, front_end=None, start_arrival=None, links=None,
           start_arrival_samus=None, start_arrival_soma=None, cold_boot_hero=None, hero_screen=True, soma_start=None,
-          hero_units=False):
+          hero_units=False, samus_pickups=None):
     """Build one image variant. Returns the info dict also written to <out_dir>/combined.json.
+
+    samus_pickups: a seeds/ file (seeds/samus-pickups.json): the Samus playtest mode's pickups (tools/samus_pickups.py,
+    docs/design/m7-samus-pickups.md). Needs the hero units and a MARS base; defines SM_PICKUPS, adds the generated table
+    to the Samus unit and applies the patches that name SM_PICKUPS. Without it nothing of the mode is in the image.
 
     front_end: None = the screen whenever possible (save layer on and no cold-boot arrival); False = never (the v0
     selector, or the cold-boot arrival); True = required (an error if the image cannot have it)."""
@@ -279,6 +287,17 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             raise BuildError("the title art (%d bytes) does not fit region front_art" % len(art[0]))
     for k, v in base_defs.items():
         all_defs[k] = v
+    pickups_asm = None
+    if samus_pickups not in (None, ""):
+        if not hero_units:
+            raise BuildError("--samus-pickups needs the hero units (--hero-units)")
+        if fbase.family(base, L) != "mars":
+            raise BuildError("--samus-pickups needs a MARS base (its item graphics and figures are MARS's)")
+        try:
+            pickups_asm, pickups_info = samus_pickups_lib.asm(samus_pickups, roms["fusion"])
+        except (samus_pickups_lib.PickupsError, OSError, ValueError, KeyError) as e:
+            raise BuildError("samus pickups: %s" % e)
+        all_defs["SM_PICKUPS"] = 1
     for k, v in (defines or {}).items():
         if k in all_defs:
             raise BuildError("--define %s would override a build setting" % k)
@@ -292,6 +311,9 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
 
     with open(os.path.join(gen, "soma_start_aria.s"), "w") as f:
         f.write(soma_start_asm(soma_start))
+    if pickups_asm:
+        with open(os.path.join(gen, "samus_pickups.s"), "w") as f:
+            f.write(pickups_asm)
 
     known = unitlib.discover(L)
     for t in test_hooks:
@@ -317,6 +339,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             extra_src.append(os.path.join(gen, "crossings_%s.s" % u.engine))
             if u.engine == "aria":
                 extra_src.append(os.path.join(gen, "soma_start_aria.s"))
+        if name == "samus" and pickups_asm:
+            extra_src.append(os.path.join(gen, "samus_pickups.s"))
         try:
             b = unitlib.build(u, ubase, limit, cfg, L, all_defs, incs, extra_src,
                               kernel_exports if name != "kernel" else {}, os.path.join(udir, name), data_base)
@@ -352,7 +376,7 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
     try:
         for name in order:
             pats += [p for p in patchspec.load(known[name].file("patches.json"), known[name])
-                     if save_layer or p.get("group") != "save"]
+                     if (save_layer or p.get("group") != "save") and (not p.get("define") or all_defs.get(p["define"]))]
 
         def ctx_for(uname):
             b = built[uname]
@@ -404,6 +428,8 @@ def build(units="all", out_dir=None, cold_boot_arrival=None, test_hooks=(), defi
             "front_art": dict(art[1], base="0x%08X" % art_region["start"]) if art else None,
             "limitations": (LIMITATIONS + (LIMITATIONS_ARRIVAL if boot == "arrival" else "")) if save_layer
             else LIMITATIONS_NO_SAVE}
+    if pickups_asm:
+        info["samus_pickups"] = dict(pickups_info, seed=rel_(samus_pickups_lib.seed_path(samus_pickups)))
     if base != fbase.VANILLA:
         info["fusion_base"] = {"name": base, "family": fbase.family(base, L), "like": data_base,
                                "rom_sha1": hashlib.sha1(roms["fusion"]).hexdigest()}
@@ -435,6 +461,8 @@ def main():
     ap.add_argument("--no-hero-screen", action="store_true")
     ap.add_argument("--hero-units", action="store_true")
     ap.add_argument("--soma-start", default=None, help="a seeds/ file: Soma's souls when New starts as Soma")
+    ap.add_argument("--samus-pickups", default=None,
+                    help="a seeds/ file: the Samus playtest mode's pickups (needs --hero-units and a MARS base)")
     a = ap.parse_args()
     defs = {}
     for d in a.define:
@@ -448,7 +476,7 @@ def main():
               front_end=False if a.boot_selector else None, start_arrival=a.start_arrival, links=a.links,
               start_arrival_samus=a.start_arrival_samus, start_arrival_soma=a.start_arrival_soma,
               cold_boot_hero=a.cold_boot_hero, hero_screen=not a.no_hero_screen, hero_units=a.hero_units,
-              soma_start=a.soma_start)
+              soma_start=a.soma_start, samus_pickups=a.samus_pickups)
     except BuildError as e:
         raise SystemExit("build_combined: %s" % e)
 

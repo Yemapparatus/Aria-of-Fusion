@@ -1,0 +1,437 @@
+/* The Samus playtest mode's pickups (docs/design/m7-samus-pickups.md; the lead's request of 2026-11-15, "I'd like all
+ * of the Aria pickups to be replaced with Fusion pickups, with upgrades distributed roughly according to the logical
+ * progression of vanilla Aria", and the placement table they approved, m7-samus-mode.md section 4).
+ *
+ * Built only into the mode's image: build_combined.py --samus-pickups SEED defines SM_PICKUPS and adds the generated
+ * table (tools/samus_pickups.py); without it this file compiles to nothing and the two patches that reach it are left
+ * out (patches.json "define"), so every other image is byte for byte what it was.
+ *
+ * While she is the hero, every room pickup the table names is a Fusion item:
+ *   - made instead of Aria's: Aria's room-entity create (cvaos sub_0800F1FC, case 4) tests the pickup's collected
+ *     flag (bit +0x30 of EWRAM 0x02000360) and calls sub_08044054(x, y, kind, value, 1); the gate on that routine
+ *     (pickups_hook.s) asks sm_pk_create, which makes an entity of ours in Aria's pickup pool (slots 0x49-0xCF, the
+ *     range Aria's own call names). The caller then writes the flag's index into it, as into Aria's own;
+ *   - for a soul canister, she breaks it as before (candles.c sm_canister_hit) and the Fusion item is what comes out
+ *     of it instead of the soul (sm_pk_from_canister). Reading: the item appears where the canister stood and she
+ *     takes it by touching it, as every other Fusion item here; it is not flown into her as Aria flies a soul to Soma;
+ *   - drawn as that Fusion item: MARS's own item graphics (@TankTiles of the MARS base in the image's Fusion half,
+ *     4 frames of 2 x 2 tiles, stepped every 5 frames as MARS's UpdateTankAnimation steps them), written into a cell
+ *     of Aria's own item-icon cache (cvaos unk_115C8/unk_115D8: 8 cells, OBJ tiles 0x1C0 and 0x1E0 of the player's
+ *     slot 0 descriptor, uploaded by Aria's sub_08012210), the way Aria's sub_0801232C puts an item's icon there, and
+ *     drawn by Aria's own sprite routine with the cell's frame (sub_080124F4), so no OBJ tile is taken that Aria's
+ *     own pickups would not have used. The colours are MARS's palette 0 (Fusion's common BG row 0) or palette 1
+ *     (its AltTankPal), per item as MARS's TankPalettes says, in the OBJ palette rows below;
+ *   - collected on touch by Aria's own contact rule: the entity is set up as Aria's sub_08044054 sets up an item
+ *     (contact type 0xB, a 16 x 16 box at -8, -8), with this file's handler in place of sub_080441F8, and its update
+ *     asks Aria's contact test (sub_080421AC) first, as Aria's item update sub_08043DD0 does; it then falls to the
+ *     floor as Aria's does;
+ *   - collecting gives her the item by MARS's own figures (life.c sm_life_pickup; ObtainUpgrade in
+ *     ref/mars-fusion-asm/src/nonlinear/common.s): a tank adds the seed's TankIncrements (read through MARS's
+ *     TankIncrementsPointer at run time: 5 missiles, 100 energy, 2 power bombs in this seed, VERIFIED 2026-11-15); an
+ *     upgrade sets its bit in gEquipment and in MARS's PermanentUpgrades, and Missiles and Power Bombs also add the
+ *     seed's data increments (10 and 10);
+ *   - Fusion's own sound: the item jingle (0x10) for an upgrade and the message pop-up (0x14) for a tank, the two
+ *     Fusion's message banner plays (mf sprites_AI/message_banner.c MessageBannerPopUp; MARS's DetermineJingle in
+ *     messages.s keeps the split), through her sound bridge (sound.c). For the jingle Aria's music is paused, as
+ *     Fusion pauses its own (mf unk_38a8), and continued when the jingle is over;
+ *   - a box naming the item: Aria's own item box (sub_0800EF98), with a text id of ours that the text gate answers;
+ *   - Aria's collected flag is set, as sub_080441F8 sets it, so the item never comes back.
+ * Anything not in the table (and every pickup while Soma is the hero) is Aria's own, unchanged: when one of ours finds
+ * it is not hers to be (Soma is the player, or its flag is not in the table) it hands itself back by calling Aria's
+ * own create (the gate lets that call through) and removes itself.
+ *
+ * RAM: EWRAM 0x0203DCC0-0x0203DCFF (given to this stream, m7-samus-mode.md 6; docs/design/m3-heroes.md 6):
+ *   +0x00 u8 test switches (checks only; zero in play): bit0 every pickup stays Aria's (the yardstick), bit1 no item
+ *         box, bit2 no sound
+ *   +0x01 u8 1 while the hand-back calls Aria's own create
+ *   +0x02 u8 the jingle: 1 asked for (Aria's music paused), 2 heard playing; 0 again once Aria's music goes on
+ *   +0x03 u8 the animation frame now (0-3)
+ *   +0x04 u16 room pickups made Fusion items   +0x06 u16 handed back to Aria   +0x08 u16 collected
+ *   +0x0A u16 the flag index of the last one collected   +0x0C u8 the last item given (MARS's upgrade id)
+ *   +0x0D u8 the cache cell last taken   +0x0E u16 canisters whose Fusion item came out
+ *   +0x10 u32 the frame of the last per-frame pass   +0x14 u32 the frame of the last tile upload
+ *   +0x18 u16 uploads requested   +0x1A u8 cells refused (the cache full)   +0x1B u8 music continued after a jingle
+ *   +0x1C u16 the last box's text id   +0x1E u16 jingles started   +0x20 u16 pop-ups started
+ *   +0x22 u8 frames the asked-for jingle has not been heard (it is given up after 8: refused or lost)
+ * Zero at every boot of Aria (its start-up clears EWRAM).
+ * Entity fields of ours: +0x0A state (bit 0 set up, bit 7 it came out of a canister), +0x0C the frame its tiles show;
+ * +0x10 is the cache cell (Aria's sub_080124F4 keeps it there), +0x30 the flag, +0x32 and +0x36 the value and kind
+ * Aria's create was given. Not +0x0E and +0x0F: Aria's sprite draw (cvaos sub_0803AC40, read 2026-11-15) takes +0x0F
+ * as a blink period and +0x0E as its counter, so a non-zero +0x0F draws the sprite one frame in +0x0F + 1 (measured:
+ * the first canister item, marked there, was drawn every other frame).
+ * No ROM bytes: addresses, offsets and counts only. Addresses are vanilla. */
+#ifdef SM_PICKUPS
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef signed short s16;
+typedef int s32;
+typedef void (*entity_fn)(u8 *e);
+
+/* OBJ palette rows for MARS's two palettes. ASSUMED until the lead's session assigns one (asked 2026-11-15): row 14,
+ * which m7-samus-mode.md 6 gives to freezing "if one is needed". One row for both: palette 1's items are drawn in
+ * palette 0's nearest colours (sm_pk_lut). */
+#ifndef SM_PK_ROW0
+#define SM_PK_ROW0     14
+#endif
+#ifndef SM_PK_ROW1
+#define SM_PK_ROW1     SM_PK_ROW0
+#endif
+
+#define PK             0x0203DCC0u
+#define PK8(o)         (*(volatile u8 *)(PK + (o)))
+#define PK16(o)        (*(volatile u16 *)(PK + (o)))
+#define PK32(o)        (*(volatile u32 *)(PK + (o)))
+#define PLAYER         ((u8 *)0x020004E4u)
+#define VIS8(o)        (*(volatile u8 *)(0x0203F400u + 0x1C0 + (o)))
+#define FRAME          (*(volatile u32 *)0x02000000u)    /* gEwramData->frameCounter */
+#define FLAGS          ((volatile u32 *)0x02000360u)     /* the collected flags (cvaos unk_360) */
+#define ICON_IDS       ((volatile u8 *)0x020115C8u)      /* cvaos unk_115C8: the icon in each of the 8 cells */
+#define ICON_BUF       0x020115D8u                       /* unk_115D8: cell n at +0x40 n (top) and +0x200 +0x40 n */
+#define ICON_FLAGS     (*(volatile u8 *)0x02011DD9u)     /* unk_11DD9: bit 1 = uploaded this frame */
+#define ICON_OURS      0xF0u                             /* our cells' ids: Aria's item icons run to 180 */
+#define ARIA_PALBUF    0x020121DCu                       /* Aria's OBJ palette buffer (16 rows) */
+#define CAM_X          (*(volatile s16 *)0x0200A09Au)
+#define CAM_Y          (*(volatile s16 *)0x0200A09Eu)
+#define POOL_FIRST     0x49u
+#define POOL_LAST      0xCFu
+#define TEXT_FIRST     0x7F00u                           /* pickups_hook.s SM_PK_TEXT_FIRST */
+#define SONG_PAUSE_BGM 0x1030u                           /* Aria's AudioCommand MUSIC_PLAYER_STOP(0) */
+#define SONG_GO_BGM    0x1038u                           /* MUSIC_PLAYER_RESUME(0) */
+#define SND_JINGLE     0x10u                             /* Fusion's MUSIC_ITEM_JINGLE */
+#define SND_POPUP      0x14u                             /* Fusion's MUSIC_MESSAGE_POPUP */
+
+/* MARS's Upgrade enum (ref/mars-fusion-asm/inc/enums.inc), the table's values */
+#define U_MISSILES     2u
+#define U_POWER_BOMBS  15u
+#define U_MISSILE_TANK 24u
+#define U_ENERGY_TANK  25u
+#define U_PB_TANK      26u
+#define U_LAST         26u
+
+extern const u8 sm_pk_table[];        /* generated: by flag index, MARS's upgrade id (0 = Aria's own) */
+extern const u32 sm_pk_mars[];        /* generated: [0] item graphics, [1] palette 0, [2] palette 1, [3] the tank
+                                         figures' pointer */
+extern const u8 sm_pk_lut[];          /* generated: palette 1 -> palette 0, for one row */
+extern const u8 sm_pk_pal1[];         /* generated: by upgrade id, 1 = palette 1 */
+extern u8 *sm_aria_entity_new(u32 first, u32 last, void *update);       /* 0x08000DA0 EntityCreateInRange */
+extern void sm_aria_icon_frame(u8 *e, u32 cell, s32 pal);              /* 0x080124F4 */
+extern void sm_aria_icon_upload(void);                                 /* 0x08012210 */
+extern void sm_aria_contact(u8 *e, u32 type, void *handler, u32 arg);  /* 0x0804277C */
+extern void sm_aria_hitbox(u8 *e, u32 box);                            /* 0x08042884 */
+extern void sm_aria_sprite_draw(u8 *e);                                /* 0x0803B9D0 */
+extern void sm_aria_item_box(u32 text_id);                             /* 0x0800EF98 */
+extern u32 sm_aria_overlap(u8 *buf16, u8 *e);                          /* 0x080421AC */
+extern s32 sm_aria_floor_at(s32 x, s32 y);                             /* 0x08001D94 */
+extern u8 *sm_aria_drop_item(s32 x, s32 y, u32 kind, s32 v, u32 room);  /* 0x08044054 (through the gate) */
+extern u8 *sm_aria_drop_soul(s32 x, s32 y, u32 kind, s32 v, u32 z);     /* 0x0804459C */
+extern void sm_aria_play_song(u32 id);                                 /* PlaySong */
+extern void sm_update(u8 *e);
+extern void sm_snd_request(u32 id);
+extern void sm_life_pickup(u32 kind, u32 word, u32 mask, s32 n);       /* life.c */
+
+void sm_pk_update(u8 *e);
+void sm_pk_touch(u8 *e);
+
+/* Each upgrade's bit (MARS's MajorUpgradeInfo, common.s, with the bit enums of enums.inc): the word of gEquipment
+ * (0 beams +0x0A, 1 explosives +0x0B, 2 suits +0x0C; PermanentUpgrades +0, +1, +2 the same) and its mask. */
+static const u8 up_word[U_LAST + 1] = {
+    [2] = 1, [3] = 2, [4] = 0, [6] = 1, [7] = 2, [8] = 2, [10] = 1, [11] = 2, [13] = 1, [14] = 0, [15] = 1,
+    [16] = 2, [17] = 0, [18] = 2, [20] = 1, [21] = 0, [22] = 2, [23] = 0,
+};
+static const u8 up_mask[U_LAST + 1] = {
+    [2] = 0x01, [3] = 0x40, [4] = 0x01, [6] = 0x10, [7] = 0x01, [8] = 0x02, [10] = 0x02, [11] = 0x10, [13] = 0x04,
+    [14] = 0x02, [15] = 0x20, [16] = 0x04, [17] = 0x04, [18] = 0x20, [20] = 0x08, [21] = 0x08, [22] = 0x08,
+    [23] = 0x10,
+};
+
+/* The box's names, in Aria's text format (a two-byte head, the letters, 0x06 0x0A and a zero, as Aria's own item
+ * names are laid out), by upgrade id: text id TEXT_FIRST + id (the gate's table, sm_pk_texts). */
+#define NAME(s)        ("\x01\x00" s "\x06\x0a")
+static const char n_none[] = NAME("?");
+const char *const sm_pk_texts[32] = {
+    n_none, n_none, NAME("Missiles"), NAME("Morph Ball"), NAME("Charge Beam"), n_none, NAME("Bombs"),
+    NAME("Hi-Jump"), NAME("Speed Booster"), n_none, NAME("Super Missiles"), NAME("Varia Suit"), n_none,
+    NAME("Ice Missiles"), NAME("Wide Beam"), NAME("Power Bombs"), NAME("Space Jump"), NAME("Plasma Beam"),
+    NAME("Gravity Suit"), n_none, NAME("Diffusion Missiles"), NAME("Wave Beam"), NAME("Screw Attack"),
+    NAME("Ice Beam"), NAME("Missile Tank"), NAME("Energy Tank"), NAME("Power Bomb Tank"), n_none, n_none, n_none,
+    n_none, n_none,
+};
+
+/* She is the hero: the player slot runs her update. */
+static int pk_her(void)
+{
+    return *(entity_fn *)PLAYER == (entity_fn)sm_update;
+}
+
+static u32 pk_item(const u8 *e)
+{
+    u32 f = *(const volatile u16 *)(e + 0x30), u;
+    if (f >= 256)
+        return 0;
+    u = sm_pk_table[f];
+    return u <= U_LAST ? u : 0;
+}
+
+static u32 pk_row(u32 up)
+{
+    return sm_pk_pal1[up] ? SM_PK_ROW1 : SM_PK_ROW0;
+}
+
+static void copy32(u32 src, u32 dst, u32 bytes)
+{
+    u32 i;
+    for (i = 0; i < bytes; i += 4)
+        *(volatile u32 *)(dst + i) = *(const volatile u32 *)(src + i);
+}
+
+/* Once a frame (the first of our entities to update): the rows' colours, and the animation's frame. The rows are
+ * written into Aria's palette buffer and the hardware, as her other rows are (samus.c). */
+static void pk_frame(void)
+{
+    u32 f = FRAME;
+    if (PK32(0x10) == f)
+        return;
+    PK32(0x10) = f;
+    copy32(sm_pk_mars[1], ARIA_PALBUF + SM_PK_ROW0 * 32, 32);
+    copy32(sm_pk_mars[1], 0x05000200u + SM_PK_ROW0 * 32, 32);
+    if (SM_PK_ROW1 != SM_PK_ROW0) {
+        copy32(sm_pk_mars[2], ARIA_PALBUF + SM_PK_ROW1 * 32, 32);
+        copy32(sm_pk_mars[2], 0x05000200u + SM_PK_ROW1 * 32, 32);
+    }
+    PK8(3) = (u8)((f / 5) & 3);
+}
+
+/* The entity's frame of its item into its cache cell: 2 x 2 tiles, the top two at +0x40 n and the bottom two at
+ * +0x200 + 0x40 n of Aria's cache buffer (Aria's OBJ grid is 32 tiles wide), then the cache's upload once a frame
+ * (sub_08012210 queues it; the queue reads the buffer at the vertical blank, so a later write this frame is in it). */
+static void pk_tiles(u8 *e, u32 up)
+{
+    u32 cell = e[0x10] & 7, ph = PK8(3), src = sm_pk_mars[0] + up * 512 + ph * 128, i;
+    u32 top = ICON_BUF + cell * 0x40, bot = ICON_BUF + 0x200 + cell * 0x40;
+    if (sm_pk_pal1[up] && SM_PK_ROW1 == SM_PK_ROW0) {
+        for (i = 0; i < 128; i++) {          /* one row: palette 1's indices to palette 0's nearest colours */
+            u32 b = *(const volatile u8 *)(src + i);
+            b = sm_pk_lut[b & 15] | (u32)sm_pk_lut[b >> 4] << 4;
+            *(volatile u8 *)((i < 64 ? top : bot - 64) + i) = (u8)b;
+        }
+    } else {
+        copy32(src, top, 64);
+        copy32(src + 64, bot, 64);
+    }
+    e[0x0C] = (u8)ph;
+    if (PK32(0x14) != FRAME || !(ICON_FLAGS & 2)) {
+        PK32(0x14) = FRAME;
+        ICON_FLAGS &= (u8)~2;
+        sm_aria_icon_upload();
+        PK16(0x18)++;
+    }
+}
+
+static void pk_free_cell(u8 *e)
+{
+    u32 cell = e[0x10] & 7;
+    if ((e[0x0A] & 1) && ICON_IDS[cell] == ICON_OURS + cell)
+        ICON_IDS[cell] = 0;
+}
+
+/* Not hers to be: Aria's own pickup in its place (Aria's create, let through by the gate), then this one goes. */
+static void pk_hand_back(u8 *e)
+{
+    s32 x = *(volatile s16 *)(e + 0x42), y = *(volatile s16 *)(e + 0x46), v = *(volatile s16 *)(e + 0x32);
+    u8 *a;
+    PK8(1) = 1;
+    if (e[0x0A] & 0x80)
+        a = sm_aria_drop_soul(x, y + 8, e[0x36], v, 0);
+    else
+        a = sm_aria_drop_item(x, y, e[0x36], v, 1);
+    PK8(1) = 0;
+    if (a)
+        *(volatile u16 *)(a + 0x30) = *(volatile u16 *)(e + 0x30);
+    pk_free_cell(e);
+    e[0x59] |= 8;                        /* removed at the end of the frame, as Aria removes a taken pickup */
+    PK16(6)++;
+}
+
+/* The gate on sub_08044054 (pickups_hook.s), for a room pickup: 1 = not ours (Aria's own code goes on), else the
+ * entity (0 when the pool is full, as Aria returns). Its flag is written by the caller after this returns, so whether
+ * the table names it is the update's first question. */
+u32 sm_pk_create(s32 x, s32 y, u32 kind, s32 value)
+{
+    u8 *e;
+#ifdef SM_PK_MUT_ARIA                    /* the check's deliberate breakage: every room pickup stays Aria's */
+    return 1;
+#endif
+    if ((PK8(0) & 1) || PK8(1) || !pk_her())
+        return 1;
+    e = sm_aria_entity_new(POOL_FIRST, POOL_LAST, (void *)sm_pk_update);
+    if (!e)
+        return 0;
+    *(volatile s16 *)(e + 0x42) = (s16)x;
+    *(volatile s16 *)(e + 0x46) = (s16)y;
+    *(volatile s16 *)(e + 0x32) = (s16)value;
+    e[0x36] = (u8)kind;
+    e[0x0A] = 0;
+    e[0x0C] = 0xFF;
+    e[0x59] |= 2;                        /* placed in the room, as Aria's create marks its own */
+    PK16(4)++;
+    return (u32)e;
+}
+
+/* candles.c sm_canister_hit, when her weapon has broken a canister: the Fusion item the table gives its flag, where
+ * the canister stood, or 0 (then Aria's own soul comes out, as before). */
+u8 *sm_pk_from_canister(u8 *can)
+{
+    u8 *e;
+    if ((PK8(0) & 1) || !pk_item(can))
+        return 0;
+    e = sm_aria_entity_new(POOL_FIRST, POOL_LAST, (void *)sm_pk_update);
+    if (!e)
+        return 0;
+    *(volatile s16 *)(e + 0x42) = *(volatile s16 *)(can + 0x42);
+    *(volatile s16 *)(e + 0x46) = (s16)(*(volatile s16 *)(can + 0x46) - 8);   /* standing on the canister's floor */
+    *(volatile s16 *)(e + 0x32) = *(volatile s16 *)(can + 0x32);
+    *(volatile u16 *)(e + 0x30) = *(volatile u16 *)(can + 0x30);
+    e[0x36] = can[0x36];
+    e[0x0A] = 0x80;
+    e[0x0C] = 0xFF;
+    e[0x59] |= 2;
+    PK16(0x0E)++;
+    return e;
+}
+
+/* Set up as Aria's sub_08044054 sets up an item: a cache cell, the cell's frame in our row, Aria's sprite draw, the
+ * contact rule (type 0xB, the touch handler) and a 16 x 16 box at -8, -8. 0 when the cache has no free cell. */
+static int pk_setup(u8 *e, u32 up)
+{
+    u32 c;
+    for (c = 0; c < 8 && ICON_IDS[c]; c++)
+        ;
+    if (c == 8) {
+        PK8(0x1A)++;
+        return 0;
+    }
+    ICON_IDS[c] = (u8)(ICON_OURS + c);
+    PK8(0x0D) = (u8)c;
+    e[0x5C] = 0x13;
+    sm_aria_icon_frame(e, c, (s32)pk_row(up));
+    *(entity_fn *)(e + 4) = (entity_fn)sm_aria_sprite_draw;
+    sm_aria_contact(e, 0x0B, (void *)sm_pk_touch, 0);
+    e[0x72] |= 4;
+    sm_aria_hitbox(e, 0x1010F8F8u);
+    e[0x0A] |= 1;
+    e[0x0C] = 0xFF;
+    return 1;
+}
+
+/* Down to the floor as Aria's own item falls (sub_08043DD0, kinds 2-4: +0x4C the fall in 16.16, 0x2000 more a frame
+ * up to 0x40000, and sub_08001D94 asked at the sprite's bottom +0x56 in room pixels; read 2026-11-15), so a Fusion
+ * item rests where Aria's own would have rested (measured: 7 px below the room data's y for Aria's). */
+static void pk_fall(u8 *e)
+{
+    s32 vy = *(volatile s32 *)(e + 0x4C), d;
+    *(volatile s32 *)(e + 0x44) += vy;
+    d = (s16)sm_aria_floor_at(*(volatile s16 *)(e + 0x42) + CAM_X,
+                              *(volatile s16 *)(e + 0x46) + CAM_Y + *(volatile s16 *)(e + 0x56));
+    vy += 0x2000;
+    if (vy > 0x40000)
+        vy = 0x40000;
+    if (d) {
+        *(volatile s16 *)(e + 0x46) = (s16)(*(volatile s16 *)(e + 0x46) + d);
+        vy = 0;
+    }
+    *(volatile s32 *)(e + 0x4C) = vy;
+}
+
+void sm_pk_update(u8 *e)
+{
+    u32 up = pk_item(e);
+    u8 buf[16];
+    if (e[0x59] & 8)
+        return;                          /* taken or handed back this frame: nothing more of ours runs for it */
+    if (!up || !pk_her() || (PK8(0) & 1)) {
+        pk_hand_back(e);
+        return;
+    }
+    pk_frame();
+    if (!(e[0x0A] & 1) && !pk_setup(e, up))
+        return;                          /* no cell this frame: asked again next frame */
+    sm_aria_overlap(buf, e);             /* Aria's contact test, as its own item's update begins: on her touch it
+                                            calls sm_pk_touch */
+    if (e[0x59] & 8)
+        return;
+    pk_fall(e);
+    if (e[0x0C] != PK8(3))
+        pk_tiles(e, up);
+}
+
+/* Aria's contact rule calls this when the player touches the item (as it calls sub_080441F8 for its own). */
+void sm_pk_touch(u8 *e)
+{
+    u32 up = pk_item(e), f = *(volatile u16 *)(e + 0x30);
+    const volatile s16 *ti;
+    if (e[0x59] & 8)
+        return;
+    if (!up || !pk_her() || !VIS8(4)) {
+        pk_hand_back(e);
+        return;
+    }
+    e[0x59] |= 8;                        /* as sub_080441F8 does first: the pickup goes at the end of the frame */
+    ti = (const volatile s16 *)*(const volatile u32 *)sm_pk_mars[3];   /* MARS's TankIncrements: missile tank,
+                                                                          energy tank, power bomb tank, missile data,
+                                                                          power bomb data */
+    if (up == U_ENERGY_TANK)
+        sm_life_pickup(1, 0, 0, ti[1]);
+    else if (up == U_MISSILE_TANK)
+        sm_life_pickup(2, 0, 0, ti[0]);
+    else if (up == U_PB_TANK)
+        sm_life_pickup(3, 0, 0, ti[2]);
+    else
+        sm_life_pickup(0, up_word[up], up_mask[up], up == U_MISSILES ? ti[3] : up == U_POWER_BOMBS ? ti[4] : 0);
+    if (!(PK8(0) & 4)) {
+        if (up >= U_MISSILE_TANK) {
+            sm_snd_request(SND_POPUP);
+            PK16(0x20)++;
+        } else {
+            sm_aria_play_song(SONG_PAUSE_BGM);
+            PK8(2) = 1;
+            PK8(0x22) = 0;
+            sm_snd_request(SND_JINGLE);
+            PK16(0x1E)++;
+        }
+    }
+    if (!(PK8(0) & 2)) {
+        sm_aria_item_box(TEXT_FIRST + up);
+        PK16(0x1C) = (u16)(TEXT_FIRST + up);
+    }
+#ifndef SM_PK_MUT_NO_FLAG                /* the check's deliberate breakage: the flag is not set, so it comes back */
+    if (f && !(e[0x0B] & 2))             /* as sub_080441F8 sets it (cvaos 0x08044508) */
+        FLAGS[f >> 5] |= 1u << (f & 31);
+#endif
+    pk_free_cell(e);
+    PK16(8)++;
+    PK16(0x0A) = (u16)f;
+    PK8(0x0C) = (u8)up;
+}
+
+/* sound.c sm_snd_frame, after it has started this frame's sounds: once the item jingle no longer plays on Aria's
+ * five-track player, Aria's music goes on from where it was paused. */
+void sm_pk_sound_frame(u32 jingle_playing)
+{
+    /* Aria's MPlayStart leaves the player's status word at 0 and its driver sets the track bits at its next tick
+     * (cvaos m4a.c, read), so on the frame the jingle starts it does not read as playing yet: it is waited for. */
+    if (PK8(2) == 1) {
+        if (jingle_playing) {
+            PK8(2) = 2;
+            return;
+        }
+        if (++PK8(0x22) < 8)
+            return;
+    } else if (PK8(2) != 2 || jingle_playing)
+        return;
+    PK8(2) = 0;
+    PK8(0x22) = 0;
+    sm_aria_play_song(SONG_GO_BGM);
+    PK8(0x1B)++;
+}
+#endif

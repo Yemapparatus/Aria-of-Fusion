@@ -286,6 +286,34 @@
         "sha1": "85824b7ec10a785d009119e6e2f8c01430fb08a9"
       },
       "why": "m5, the lead's third play report of 2026-11-13 (\"Samus still can't break canisters\", with the room they named: \"a grey soul canister for Gravekeeper located in the merman room with the water\", 00-05). Entry of a soul canister's update (cvaos 0x08044840). A canister is a room entity of type 4, a pickup, so Aria puts it in the pool of slots 0x49-0xCF (the range its own allocator call names) and not in the room-entity slots 0x1B-0x48 that the unit's breakable pass walks; walking 135 more slots a frame would cost more than the whole pass (m5-samus-speed.md), so its own update is gated instead and sm_canister_hit (candles.c) breaks it there, once a frame for each canister in the room. While Soma is the player, or nothing of hers reaches it, the four displaced instructions are re-done and the update resumes at 0x08044848. r3 carries the jump: r0 is the update's only argument, and r3 is dead at the resume point (the bl at 0x0804484A). hook.s sm_aria_canister_gate."
+    },
+    {
+      "name": "samus-pickups-create",
+      "engine": "aria",
+      "at": "0x0804405C",
+      "kind": "longjump",
+      "reg": "r4",
+      "to": "sm_pk_create_gate",
+      "define": "SM_PICKUPS",
+      "guard": {
+        "len": 8,
+        "sha1": "38c5c26c06fd24ba8dd2dbeba74b471b66797765"
+      },
+      "why": "m7, the Samus playtest mode (the lead, 2026-11-15: \"I'd like all of the Aria pickups to be replaced with Fusion pickups\"; the table approved the same night). Only in images built with --samus-pickups (SM_PICKUPS). cvaos sub_08044054(x, y, kind, value, room) makes a pickup entity; Aria's room-entity create (sub_0800F1FC, case 4) calls it with room = 1 for a room pickup whose collected flag is clear and writes the flag's index into what it returns. At 0x0804405C, after the prologue, r4 is free (written before it is read) and carries the jump; the four displaced instructions (mov r8, r0; mov sb, r1; adds r6, r2, #0; adds r5, r3, #0) are re-done in pickups_hook.s sm_pk_create_gate, which asks pickups.c sm_pk_create for a room pickup while she is the hero: an entity of ours is returned through the routine's own epilogue (0x080441DC), or Aria's code resumes at 0x08044064 with its arguments. docs/design/m7-samus-pickups.md."
+    },
+    {
+      "name": "samus-pickups-text",
+      "engine": "aria",
+      "at": "0x08041434",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "sm_pk_text_gate",
+      "define": "SM_PICKUPS",
+      "guard": {
+        "len": 8,
+        "sha1": "8fd36a7a42b6747fae034559b9294788a0604026"
+      },
+      "why": "m7, the playtest mode's pickups: a box naming the Fusion item, Aria's own item box (sub_0800EF98 -> sub_0800E0E8), which shows the string of a text id. Only with SM_PICKUPS. cvaos sub_08041434(id) turns a text id into its string (the table at 0x08506B38 by the language); the gate (pickups_hook.s sm_pk_text_gate) answers the ids 0x7F00-0x7F1F, above every id of Aria's three languages, with the Fusion items' names (pickups.c sm_pk_texts), and otherwise re-does the displaced push {lr}; adds r2, r0, #0; movs r1, #0; ldr r0, =<the ROM word holding gEwramData> (vanilla 0x084F0B14, symbols.txt sm_aria_wall_flags_ptr) and resumes at 0x0804143C. r3 carries the jump: r0 is the only argument and r1-r3 are written before they are read."
     }
   ]
 }

@@ -141,3 +141,16 @@ sm_aria_damage_player          0x08021654  thumb  aria     # cvaos DamagePlayer
 # m5 42: Aria's splash when its player enters or leaves water (cvaos src/code_08032E4C.c sub_0803319C: type 0 in,
 # with song 0xC0; type 2 out, with 0xC1; the splash object places itself at the player and finds the surface)
 sm_aria_splash           0x0803319C  thumb  aria
+# m7, the playtest mode's pickups (pickups.c, pickups_hook.s; docs/design/m7-samus-pickups.md). Used only in images
+# built with --samus-pickups (SM_PICKUPS). cvaos names, read 2026-11-15.
+sm_aria_pickup_resume          0x08044064  thumb  aria     # sub_08044054 (makes a pickup) after its 8 displaced bytes
+sm_aria_pickup_done            0x080441DC  thumb  aria     # sub_08044054's epilogue: returns r4
+sm_aria_text_resume            0x0804143C  thumb  aria     # sub_08041434 (a text id to its string) after 8 bytes
+sm_aria_icon_frame             0x080124F4  thumb  aria     # sub_080124F4(entity, cache cell, palette row)
+sm_aria_icon_upload            0x08012210  thumb  aria     # sub_08012210: the icon cache's upload, once a frame
+sm_aria_contact                0x0804277C  thumb  aria     # sub_0804277C(entity, type, handler, arg): contact rule
+sm_aria_hitbox                 0x08042884  thumb  aria     # sub_08042884(entity, box): its box in 0x03001A58
+sm_aria_sprite_draw            0x0803B9D0  thumb  aria     # sub_0803B9D0: the sprite draw Aria's pickups use
+sm_aria_item_box               0x0800EF98  thumb  aria     # sub_0800EF98(text id): Aria's item box
+sm_aria_overlap                0x080421AC  thumb  aria     # sub_080421AC(buffer, entity): its contact test, calls handlers
+sm_aria_floor_at               0x08001D94  thumb  aria     # sub_08001D94(x, y) in room pixels: the push out of the floor

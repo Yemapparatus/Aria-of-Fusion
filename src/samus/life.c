@@ -313,6 +313,51 @@ void sm_life_statue(void)
     LIFE32(L_STATUES)++;
 }
 
+#ifdef SM_PICKUPS
+/* The playtest mode's pickups (pickups.c; docs/design/m7-samus-pickups.md): what one Fusion item gives her, by
+ * MARS's own rules (ObtainUpgrade, IncrementMissileCount and IncrementPBCount in
+ * ref/mars-fusion-asm/src/nonlinear/common.s, read 2026-11-15), with n the seed's TankIncrements figure:
+ *   kind 0 an upgrade: gEquipment's word `word` (0 beams +0x0A, 1 explosives +0x0B, 2 suits +0x0C) |= mask, and the
+ *          same bit of MARS's PermanentUpgrades (Fusion IWRAM 0x0300003B +word), so her pause page shows it owned;
+ *          Missiles and Power Bombs also add n (the seed's data increments) as a tank does;
+ *   kind 1 energy tank: max energy + n (at most 9999) and her energy filled to it;
+ *   kind 2 missile tank: missiles and max + n (each at most 999);
+ *   kind 3 power bomb tank: power bombs and max + n (each at most 99).
+ * As sm_life_statue: Aria's words are taken first, so what Aria did this frame is hers, and written again after. Called
+ * from Aria's contact pass (outside her swap: her Fusion RAM is in her buffer). */
+static u32 cap_add(u32 v, s32 n, u32 cap)
+{
+    s32 r = (s32)v + n;
+    if (r < 0)
+        r = 0;
+    return (u32)r > cap ? cap : (u32)r;
+}
+
+void sm_life_pickup(u32 kind, u32 word, u32 mask, s32 n)
+{
+    if (!VIS8(3) || !VIS8(4) || LIFE8(L_DYING))
+        return;
+    life_pull(0);
+    if (kind == 1) {
+        HER16(F_EQUIPMENT + 2, 0) = (u16)cap_add(HER16(F_EQUIPMENT + 2, 0), n, 9999);
+        HER16(F_EQUIPMENT, 0) = HER16(F_EQUIPMENT + 2, 0);
+        HER8(F_EQUIPMENT + 0x0F, 0) = HER16(F_EQUIPMENT, 0) < 30;
+    } else if (kind == 2 || (kind == 0 && word == 1 && mask == 0x01)) {
+        HER16(F_EQUIPMENT + 4, 0) = (u16)cap_add(HER16(F_EQUIPMENT + 4, 0), n, 999);
+        HER16(F_EQUIPMENT + 6, 0) = (u16)cap_add(HER16(F_EQUIPMENT + 6, 0), n, 999);
+    } else if (kind == 3 || (kind == 0 && word == 1 && mask == 0x20)) {
+        HER8(F_EQUIPMENT + 8, 0) = (u8)cap_add(HER8(F_EQUIPMENT + 8, 0), n, 99);
+        HER8(F_EQUIPMENT + 9, 0) = (u8)cap_add(HER8(F_EQUIPMENT + 9, 0), n, 99);
+    }
+    if (kind == 0 && word < 3) {
+        HER8(F_EQUIPMENT + 0x0A + word, 0) |= (u8)mask;
+        HER8(0x0300003Bu + word, 0) |= (u8)mask;
+    }
+    if (!VIS8(5))
+        life_push(0);
+}
+#endif
+
 /* Her death. Called once a frame from her update, before her swap, after sm_life_sync. Returns
  *   0 alive;
  *   3 her death begins on this frame: the caller asks Fusion for it inside her swap (SamusSetPose(hurt request) with 0

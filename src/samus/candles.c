@@ -93,6 +93,9 @@ extern void sm_aria_bigcandle_debris(u8 *e);                    /* 0x08050A3C: t
 extern const u8 sm_aria_bigcandle_drops[];                      /* 0x08526370: 4 B by its +0x32, kind then value */
 extern void sm_aria_torch_update(u8 *e);                        /* special object 15: a wall torch */
 extern u8 *sm_aria_drop_soul(s32 x, s32 y, u32 kind, s32 v, u32 z);  /* 0x0804459C: the soul a canister holds */
+#ifdef SM_PICKUPS
+extern u8 *sm_pk_from_canister(u8 *can);                       /* pickups.c */
+#endif
 extern u8 *sm_aria_entity_new(u32 first, u32 last, void *update);    /* 0x08000DA0: a free slot of the pool */
 extern void sm_aria_load_gfx(void *descriptor);                 /* 0x0803AFB8 */
 extern u32 sm_aria_wall_hit_gfx_lit[];                          /* the wall update's pool words, read at run time: */
@@ -396,6 +399,12 @@ u32 sm_canister_hit(u8 *ent)
     by = her_reach(cx0, cy0, cx1, cy1, contact, pose, &src);
     if (!by)
         return 0;
+#ifdef SM_PICKUPS
+    /* The playtest mode's pickups (pickups.c): the Fusion item the table gives this canister comes out of it instead
+     * of the soul (or the soul, when the table names none). */
+    soul = sm_pk_from_canister(ent);
+    if (!soul)
+#endif
     soul = sm_aria_drop_soul(*(volatile u16 *)(ent + 0x42), *(volatile u16 *)(ent + 0x46), ent[0x36],
                             *(volatile s16 *)(ent + 0x32), 0);
     if (soul) {                                        /* its update does nothing more when the pool is full */
