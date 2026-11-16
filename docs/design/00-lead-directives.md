@@ -1267,6 +1267,14 @@ What this fixes:
 
 What this fixes:
 
-- Neither the Screw Attack's buzz nor Aria's reverb is the scratch. **Reading:** the scratch is to be found by
-  measuring against the native game; found and fixed in `m7-sixth-report.md` 20 (her Space Jump's noise note), to be
-  confirmed by the lead's ear.
+- Neither the Screw Attack's buzz nor Aria's reverb is the scratch. The scratch was found by measuring against the
+  native game and fixed in `m7-sixth-report.md` 20 (her Space Jump's noise note).
+
+**The lead, after playing the fix (`m7-sixth-report.md` 20), the same day:**
+
+> Scratch is gone
+
+What this fixes:
+
+- **Accepted by the lead:** her Space Jump's sound (the noise note at Fusion's pitch, her PSG notes at a quarter, her
+  landing ending the spin's sound).

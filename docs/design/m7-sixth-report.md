@@ -385,6 +385,8 @@ images with them (EWRAM 0x0203DC2E is free again).
 
 ## 20. The scratch, found: her Space Jump's noise note
 
+**Accepted by the lead** after playing it: "Scratch is gone" (2026-11-16).
+
 Measured against the native game this time: the tracer gained an `audio` command (mGBA's own output samples, 65536 a
 second, to a file), and `tools/spikes/samus-mode/spinaudio.py` records Samus spinning in the station (Fusion's own
 engine) and in the castle (Aria's driver playing her Fusion sound), the rooms' music faded out, with the hardware's
