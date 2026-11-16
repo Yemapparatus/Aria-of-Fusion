@@ -1812,6 +1812,57 @@ static void splash_check(void)
 #endif
 }
 
+/* The lead's sixth play report (2026-11-16): "The waterfall leading to Forbidden should be inaccessible without
+ * gravity suit". In 07-33 the falling water in front of the way to the Forbidden Area throws Aria's own hero back
+ * (state 14 of his slot, about 26 frames at 3 then 2 px a frame away from it; measured, tools/spikes/samus-mode/
+ * roomwalk.py) unless he rushes with Devil, Curly or Manticore. Aria does it with a zone object (special 0x0C,
+ * cvaos Object0CUpdate, read): its +0x30 picks a list of zones (ROM table 0x085261FC; 16 bytes each, +0 kind, +8 x,
+ * +0x0A y, +0x0C w, +0x0E h in room pixels, kind 3 ends it), and when the player's position is inside one it calls the
+ * kind's handler. Kind 2 is the push (sub_08050510: a hit request of kind 3 from the zone's side), and it is only in
+ * 07-33's list (x 344-392, y 1088-1232; read from the ROM). That handler acts only on a hero whose slot carries Soma's
+ * own movement flags, which hers does not (measured: nothing happens to her), so the unit asks the same question:
+ * without the Gravity Suit, her position (slot 0's, which follows her) inside a kind-2 zone gives her Fusion's own
+ * knock-back (SPOSE_KNOCKBACK_REQUEST, mf SamusSetKnockbackPose: thrown away from where she faces, no energy taken,
+ * no invincibility). With the suit she walks through.
+ * WFALL+0 u16 throws, +2 test switch (bit 0: never), +4 u16 frames she was inside a push zone.
+ * SM_MUT_NO_WATERFALL is the check's breakage. */
+#define WFALL          0x0203F698u
+#define WFALL_THROWS   (*(volatile u16 *)WFALL)
+#define WFALL_SWITCH   (*(volatile u8 *)(WFALL + 2))
+#define WFALL_INSIDE   (*(volatile u16 *)(WFALL + 4))
+extern void sm_aria_object0c_update(void);
+extern const u8 *const sm_aria_zone_lists[];
+static void waterfall_check(void)
+{
+#ifndef SM_MUT_NO_WATERFALL
+    u32 e, pose = F8(gSamusData + 1);
+    const volatile u8 *ent = 0, *z;
+    s32 x, y;
+    if ((WFALL_SWITCH & 1) || (F8(F_EQUIPMENT_C) & 0x20))
+        return;
+    for (e = 0x1B; e <= 0x48 && !ent; e++)
+        if ((*(volatile u32 *)(0x020004E4u + e * 0x84) | 1) == ((u32)sm_aria_object0c_update | 1))
+            ent = (const volatile u8 *)(0x020004E4u + e * 0x84);
+    if (!ent)
+        return;
+    x = ((s32)(s16)F16(gSamusData + 0x16) >> 2) - X_OFF;
+    y = (s32)(s16)F16(gSamusData + 0x18) >> 2;
+    for (z = sm_aria_zone_lists[*(const volatile s16 *)(ent + 0x30)]; *(const u16 *)z != 3; z += 16) {
+        s32 zx = *(const s16 *)(z + 8), zy = *(const s16 *)(z + 0x0A);
+        if (*(const u16 *)z != 2 || x < zx || x > zx + *(const u16 *)(z + 0x0C) || y < zy
+            || y > zy + *(const u16 *)(z + 0x0E))
+            continue;
+        WFALL_INSIDE++;
+        if (pose < 0x11 || pose > 0x14) {              /* not already hurt or thrown (SPOSE_GETTING_HURT..
+                                                        * SPOSE_GETTING_KNOCKED_BACK_IN_MORPH_BALL) */
+            sm_SamusSetPose(0xF9);                     /* SPOSE_KNOCKBACK_REQUEST */
+            WFALL_THROWS++;
+        }
+        return;
+    }
+#endif
+}
+
 static void spike_check(void)
 {
 #ifndef SM_MUT_NO_SPIKES
@@ -2437,6 +2488,7 @@ void sm_update(u8 *e)
     ailment_step();                                    /* m5 42: poison and curse, Aria's clock, her terms */
     splash_check();                                    /* m5 42: Aria's splash when she goes in or out of water */
     spike_check();                                     /* m5: Aria's spikes under her feet */
+    waterfall_check();                                 /* m7: falling water throws her back without Gravity */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
                                                         * equipment; the hit pass runs after it and needs the figures */

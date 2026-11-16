@@ -158,3 +158,5 @@ sm_aria_sprite_draw            0x0803B9D0  thumb  aria     # sub_0803B9D0: the s
 sm_aria_item_box               0x0800EF98  thumb  aria     # sub_0800EF98(text id): Aria's item box
 sm_aria_overlap                0x080421AC  thumb  aria     # sub_080421AC(buffer, entity): its contact test, calls handlers
 sm_aria_floor_at               0x08001D94  thumb  aria     # sub_08001D94(x, y) in room pixels: the push out of the floor
+sm_aria_object0c_update        0x080505CC  thumb  aria     # Object0CUpdate (cvaos): the zone object, special 0x0C; compared, never called
+sm_aria_zone_lists             0x085261FC  data   aria     # Object0CUpdate's table of zone lists, indexed by the entity's +0x30

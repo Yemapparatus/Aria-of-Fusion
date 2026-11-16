@@ -37,3 +37,25 @@ Check `samus-mode`, departure judged anew: at least 250 frames of the leaving su
 or any live entry but the ships) on any frame after the scene's set-up, no impact, the hand-over within 20 frames of
 both ships gone. VERIFIED: 323 frames, 0 station frames, no impact, hand-over 20 frames after. Mutation `station`
 (`FUSION_MUT_KEEP_STATION`, the cut of 2026-11-15): 225 station frames and the impact, fails.
+
+## 3. The waterfall before the Forbidden Area needs the Gravity Suit
+
+**Decided by the lead.** The way into the Forbidden Area runs 07-33 (bottom right) -> 07-27 -> 10-07. In 07-33 the
+falling water above the pool throws Aria's own hero back unless he rushes (Devil, Curly, Manticore). Measured
+(`tools/spikes/samus-mode/roomwalk.py`): Soma walking RIGHT from x 300 is thrown back at x 345 (his slot's state 14,
+about 26 frames at 3 then 2 px a frame); Samus walked through. Read (cvaos): Aria does it with its zone object
+(special 0x0C, `Object0CUpdate`): the entity's +0x30 picks a list of zones in the ROM table at 0x085261FC (16 bytes
+each: kind, then x, y, w, h at +8..+0x0E), and the player's position inside a zone calls the kind's handler. Kind 2
+(`sub_08050510`, a hit request from the zone's side) is the push, and the only kind-2 zone in the castle is 07-33's,
+x 344-392, y 1088-1232 (read from the ROM). The handler acts only on a slot carrying Soma's own movement flags
+(+0x10 bit 22, or 0x02013260 bit 9), which hers does not (measured).
+
+`src/samus/samus.c` `waterfall_check` asks the same question: without the Gravity Suit, her position inside a kind-2
+zone of the room's zone object gives her Fusion's own knock-back (`SPOSE_KNOCKBACK_REQUEST`: thrown away from where
+she faces, no energy taken). With the suit she walks through. The rule follows Aria's data, not a room number.
+RAM: EWRAM 0x0203F698-0x0203F69F (`m3-heroes.md` 6).
+
+Check `samus-waterfall-mars-demo` (new): Soma thrown back (state 14, never past x 352), Samus without suits thrown
+back (a throw counted, never past x 352, at least 10 px back), Samus with the Gravity Suit into the zone (x 376, no
+throw). VERIFIED (2026-11-16): Soma's furthest 345, hers 344 then back to 314, with Gravity 376. Mutation `none`
+(`SM_MUT_NO_WATERFALL`): she walks to 376 without the suit; fails.
