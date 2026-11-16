@@ -166,3 +166,4 @@ sm_aria_object17_update        0x080532E8  thumb  aria     # Object17Update (cva
 sm_aria_ball_update            0x0805170C  thumb  aria     # sub_0805170C (cvaos): a wrecking ball (special 0x13's child)
 sm_aria_spark                  0x0806E664  thumb  aria     # sub_0806E664(x, y, z): a hit spark at screen x, y
 sm_aria_rand_spread            0x0802D5EC  thumb  aria     # sub_0802D5EC(n): a random offset (the ball's spark)
+sm_aria_chest_update           0x08053968  thumb  aria     # Object18Update (cvaos): a treasure chest (10-10, 10-11), special 0x18

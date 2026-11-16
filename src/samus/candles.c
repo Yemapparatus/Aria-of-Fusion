@@ -520,6 +520,86 @@ static void balls(u32 contact, u32 pose)
 #endif
 }
 
+/* The lead's sixth play report (2026-11-16): "The chests containing treasure and rippers are intangible", "In the
+ * bottom of Forbidden Area. There's a long hallway with treasure chests, then in the next room there's a chest
+ * containing a bunch of Rippers": special object 0x18 (two in 10-10, one in 10-11). Its update (cvaos
+ * Object18Update, read) asks Aria's collision step (sub_080421AC) about itself and opens on a player's attack
+ * (the answer's bits 1-4): with its +0x30 set it lets out its Rippers (sub_0805379C), else it spills its treasure.
+ * The collision step tests the player's attack rectangle (IWRAM 0x03001A48, x0 y0 x1 y1 on the screen, which Soma's
+ * swing fills) against the entity's own box, gated by the player's attack kind at slot 0 +0x70 (more than 1) and
+ * +0x72 bit 1, and remembers the kind at the entity's +0x74 so that one swing opens it once (sub_08041BDC).
+ * Her shots are not Aria's attack. So when one of her sources reaches a chest (once per source, the walls' rule),
+ * the chest is marked, and its update -- wrapped while she plays -- runs with a stand-in attack for its own length:
+ * the rectangle laid over the chest's own box, the kind 2 (no counter of Aria's is kept for it), bit 1 clear; then
+ * everything is put back. The chest opens by its own code: its coins, its Rippers, its sound.
+ * CHEST+0 u8 the slot marked, +2 u16 chests opened for her, +4 u32 the sources already counted.
+ * SM_MUT_CHEST_SHUT is the check's breakage. */
+#define CHEST          0x0203DC20u
+#define CHEST_MARK     (*(volatile u8 *)CHEST)
+#define CHEST_OPENED   (*(volatile u16 *)(CHEST + 2))
+#define CHEST_SEEN     (*(volatile u32 *)(CHEST + 4))
+#define ATTACK_RECT    ((volatile s16 *)0x03001A48u)
+extern void sm_aria_chest_update(u8 *e);
+
+static void sm_chest_wrap(u8 *e)
+{
+    volatile u8 *pl = (volatile u8 *)0x020004E4u;
+    u32 slot = ((u32)e - 0x020004E4u) / 0x84u;
+    if (CHEST_MARK == slot && slot) {
+        volatile u8 *hb = (volatile u8 *)(HITBOXES + e[0x73] * 8u + 4);
+        s16 keep[4], cx = *(volatile s16 *)(e + 0x42), cy = *(volatile s16 *)(e + 0x46);
+        u8 k70 = pl[0x70], k72 = pl[0x72];
+        u32 i;
+        for (i = 0; i < 4; i++)
+            keep[i] = ATTACK_RECT[i];
+        ATTACK_RECT[0] = (s16)(cx + (s8)hb[0]);
+        ATTACK_RECT[1] = (s16)(cy + (s8)hb[1]);
+        ATTACK_RECT[2] = (s16)(ATTACK_RECT[0] + hb[2]);
+        ATTACK_RECT[3] = (s16)(ATTACK_RECT[1] + hb[3]);
+        pl[0x70] = 2;
+        pl[0x72] = (u8)(k72 & ~2);
+        e[0x74] = e[0x75] = e[0x76] = 0;
+        sm_aria_chest_update(e);
+        pl[0x70] = k70;
+        pl[0x72] = k72;
+        for (i = 0; i < 4; i++)
+            ATTACK_RECT[i] = keep[i];
+        CHEST_MARK = 0;
+        if (e[0x0A] != 0)
+            CHEST_OPENED++;
+        return;
+    }
+    sm_aria_chest_update(e);
+}
+
+static void chests(u32 contact, u32 pose)
+{
+#ifndef SM_MUT_CHEST_SHUT
+    u32 e, now = 0;
+    for (e = 0x1B; e <= 0x48; e++) {
+        u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
+        void (*fn)(u8 *) = *(void (**)(u8 *))ent;
+        s32 cx0, cy0, cx1, cy1;
+        if (fn == sm_aria_chest_update)
+            *(void (**)(u8 *))ent = fn = sm_chest_wrap;
+        if (fn != sm_chest_wrap || ent[0x0A] != 0)
+            continue;                                  /* a chest, shut */
+        entity_box(ent, &cx0, &cy0, &cx1, &cy1, -12, -24, 12, 0);
+        now = sources_reaching(cx0, cy0, cx1, cy1, contact, pose, 0);
+        if (now & ~CHEST_SEEN)
+            CHEST_MARK = (u8)e;
+        CHEST_SEEN = now;
+        if (now)
+            break;
+    }
+    if (!now)
+        CHEST_SEEN = 0;
+#else
+    (void)contact;
+    (void)pose;
+#endif
+}
+
 void sm_breakables(void)
 {
     u32 e, k, nk, by, src = 0, live, pose = F8(SB(gSamusData + 1));
@@ -539,6 +619,7 @@ void sm_breakables(void)
     if (!live && !blast && !contact)
         return;                                        /* the 46 slots are not walked (3 scanlines a frame) */
     balls(contact, pose);
+    chests(contact, pose);
     /* A wall counts a hit once per source: a shot that has already taken one of its HP takes no more while it is
      * alive, the blast and her body none while they keep reaching it (the record is kept for one wall, the last
      * one reached: a room holds one). */

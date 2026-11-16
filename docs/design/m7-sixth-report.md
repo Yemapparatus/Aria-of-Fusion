@@ -160,7 +160,7 @@ against the ball themselves.
 | Item | State | Found (VERIFIED by reading or measuring unless marked) | Next |
 |---|---|---|---|
 | Wrecking balls (Top Floor 09-18, Arena 08-09) | built, section 11 | | |
-| Chests "containing treasure and rippers" | not found | Coffins and large candles (special 0x0E) break under her fire; the Mimic chests (enemy 0x60: 03-16, 10-06, 11-05, 11-25) take her hits (10-06: HP 100 -> -12, Aria named it "Mimic"); Rippers (enemy 0x4A, only 07-55) have HP and are in her pass. | the room of a chest that stays intangible |
+| Chests "containing treasure and rippers" | built, section 12 | | |
 | Graham | not measured | Aria's room request puts her in 09-04 held by the scene before his fight (Aria's hold 4); his fight was not reached here. The objects-and-parts change (4) may be what he needed (his "hurtable only as the fight starts" fits a body that hands its box to parts), INFERRED. | play, or a way into his fight for a check |
 | True ending (Flame Demon, Giant Bat, Succubus equipped) | not built | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
 | Chronomage (Galamoth's gate) | built, section 10 | | |
@@ -207,3 +207,24 @@ her, her facing included). RAM: EWRAM 0x0203F68C-0x0203F68F, the sources already
 Check `samus-balls-mars-demo` (new): 09-18, her beam tapped at the ball for 300 frames. VERIFIED (2026-11-16): the
 swing moves and the wall at x 144 is broken (about 160 frames). Mutation `none` (`SM_MUT_NO_BALLS`): the ball still,
 the wall standing; fails. Not measured: the Arena's ball (08-09), the same object.
+
+## 12. The Forbidden Area's chests
+
+**The lead:** "In the bottom of Forbidden Area. There's a long hallway with treasure chests, then in the next room
+there's a chest containing a bunch of Rippers": special object 0x18, two in 10-10 (x 1152 and 1408) and one in 10-11
+(x 64, its +0x30 set). Read (cvaos `Object18Create`, `Object18Update`): the chest asks Aria's collision step about
+itself and opens on a player's attack (the answer's bits 1-4): with +0x30 set it lets out its Rippers
+(`sub_0805379C`), otherwise it spills its coins. The collision step (`sub_080421AC`, `sub_08041BDC`) tests the
+player's attack rectangle (IWRAM 0x03001A48, filled by Soma's swing) against the entity's box, gated by the player's
+attack kind (slot 0 +0x70, more than 1) and +0x72 bit 1, and keeps the kind at the entity's +0x74 so one swing opens it
+once.
+
+`candles.c` `chests` / `sm_chest_wrap`: while she plays a chest's update is wrapped; when one of her sources reaches
+its box (once per source) the chest is marked, and its next update runs with a stand-in attack for its own length:
+the rectangle laid over the chest's own box, the kind 2 (no counter of Aria's kept for it), bit 1 clear; everything is
+put back after. The chest opens by its own code: coins, Rippers, sound. Nothing else in the room sees the stand-in.
+RAM: EWRAM 0x0203DC20-0x0203DC27 (the slot marked, chests opened, the sources counted).
+
+Check `samus-chests-mars-demo` (new): 10-10 and 10-11, her beam tapped at a chest for 120 frames. VERIFIED
+(2026-11-16): the treasure chest opened (coins, by picture), the Ripper chest opened and let out 9 Rippers. Mutation
+`shut` (`SM_MUT_CHEST_SHUT`): nothing opens; fails.

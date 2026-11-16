@@ -41,6 +41,14 @@ samus-balls-mars-demo   The Top Floor's wrecking ball (09-18: special object 0x1
   entity is gone (its update no longer the wall's: broken), as Soma's swings break it.
 Mutation: SAMUS_BALLS_MUTATE=none (SM_MUT_NO_BALLS): the ball takes nothing from her; the wall stands.
 
+samus-chests-mars-demo   The Forbidden Area's chests (special object 0x18; the lead: "a long hallway with treasure chests,
+  then in the next room there's a chest containing a bunch of Rippers"; src/samus/candles.c chests). Two sessions,
+  New as SAMUS: in 10-10 at x 1080 facing the chest at x 1152, and in 10-11 at x 140 facing the Ripper chest at x 64,
+  B tapped every 12 frames for 120 frames. Judged: each chest is opened by its own update (the unit's count at EWRAM
+  0x0203DC22, taken when the chest's state leaves 0 in the wrapped update); in 10-11 Rippers (enemy 0x4A) are let
+  out (measured: 9).
+Mutation: SAMUS_CHESTS_MUTATE=shut (SM_MUT_CHEST_SHUT): her fire opens nothing.
+
 Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
   pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -422,6 +430,69 @@ def samus_balls(check="samus-balls-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+def chest_session(img, out, tag, room, at, face):
+    t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
+    p = AP.Play(t, [])
+    res = {}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, [], tag)
+        W.ride_in(p, [], tag)
+        W.step_off_and_board(p, 0, [], tag)
+        W.elevator_to_castle(p, [], tag)
+        p.run(100)
+        aria_room_request(t, room[0], room[1], at[0], at[1])
+        p.run(40)
+        res["room"] = list(W.a_room(t))
+        chest = None
+        for e in range(0x1B, 0x49):
+            if t.read(P0 + e * SLOT, 32) and t.read(P0 + e * SLOT + 0x36, 8) == 0x18:
+                chest = e
+        res["chest"] = chest
+        t.keys(face)
+        p.run(3)
+        for f in range(120):
+            t.keys("B" if f % 12 < 2 else "none")
+            p.run(1)
+            if f == 60:
+                t.shot(os.path.join(out, tag + ".png"))
+        t.keys("none")
+        p.run(30)
+        res["chest_state"] = t.read(P0 + chest * SLOT + 0x0A, 8) if chest else None
+        res["opened"] = t.read(0x0203DC22, 16)
+        res["rippers"] = sum(1 for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32)
+                             and t.read(P0 + e * SLOT + 0x36, 8) == 0x4A and t.read(P0 + e * SLOT + 0x34, 16))
+    finally:
+        t.close()
+    return res
+
+
+def samus_chests(check="samus-chests-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_CHESTS_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "shut":
+        opts["defines"] = {"SM_MUT_CHEST_SHUT": 1}
+    img, _ = C.build_variant("chests-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    a = res["treasure"] = chest_session(img, out, "treasure", (10, 10), (1080, 120), "RIGHT")
+    b = res["rippers"] = chest_session(img, out, "rippers", (10, 11), (140, 380), "LEFT")
+    if not (a.get("opened", 0) >= 1):
+        P.append("10-10: the treasure chest did not open to her fire: %r" % a)
+    if not (b.get("opened", 0) >= 1 and b.get("rippers", 0) >= 1):
+        P.append("10-11: the Ripper chest did not open to her fire and let its Rippers out: %r" % b)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}
