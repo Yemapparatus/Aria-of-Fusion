@@ -75,6 +75,13 @@ samus-warp-mars-demo   Saving after a warp (the lead: "Can't save after using wa
   arrival (the warp leaves 0x11, measured), and the statue save wrote the chip (it differs from before the save).
 Mutation: SAMUS_WARP_MUTATE=keep (SM_MUT_KEEP_STATE): the state byte stays 0x11; the statue offers no save.
 
+samus-ceiling-mars-demo   Spikes in a ceiling (the lead: "there are some spikes on the ceilling that don't seem to have a
+  hitbox", the Arena's challenge room 08-11; src/samus/samus.c spike_check). New as SAMUS, Aria's room request into
+  08-11 just under its ceiling at x 200 (no spikes above: the yardstick) and at x 396 (under its spike cells, row 72,
+  measured), 30 frames each. Judged: none taken at x 200, and at x 396 a spike above her head counted and her spike
+  hit given (the unit's counters at 0x0203DC2C and 0x0203F628).
+Mutation: SAMUS_CEILING_MUTATE=none (SM_MUT_NO_CEILING_SPIKES): only the cells at her feet are asked; no hit.
+
 Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
   pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -710,6 +717,49 @@ def samus_warp(check="samus-warp-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-warp-mars-demo": samus_warp, "samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+def samus_ceiling(check="samus-ceiling-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_CEILING_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "none":
+        opts["defines"] = {"SM_MUT_NO_CEILING_SPIKES": 1}
+    img, _ = C.build_variant("ceiling-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=60)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
+        p.run(100)
+        for name, x in (("plain", 200), ("spikes", 396)):
+            c0, h0 = t.read(0x0203DC2C, 16), t.read(0x0203F628, 32)
+            aria_room_request(t, 8, 11, x, 60)          # (the request's y lands 48 px lower: feet at 108)
+            p.run(30)
+            res[name] = {"room": list(W.a_room(t)), "ceiling": t.read(0x0203DC2C, 16) - c0,
+                         "hits": t.read(0x0203F628, 32) - h0}
+            t.shot(os.path.join(out, name + ".png"))
+            p.run(60)
+    finally:
+        t.close()
+    if res["plain"]["ceiling"] or res["plain"]["hits"]:
+        P.append("under a plain ceiling she was hurt: %r" % res["plain"])
+    if not (res["spikes"]["room"] == [8, 11] and res["spikes"]["ceiling"] and res["spikes"]["hits"]):
+        P.append("under the ceiling's spikes she was not hurt: %r" % res["spikes"])
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-ceiling-mars-demo": samus_ceiling, "samus-warp-mars-demo": samus_warp, "samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}

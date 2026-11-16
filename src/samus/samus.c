@@ -1836,6 +1836,7 @@ extern void sm_aria_damage_player(volatile u16 *hit);
 #define SPIKE_TIMER    (*(volatile u8 *)0x0203F630u)
 #define SPIKE_SEEN     (*(volatile u8 *)0x0203F631u)   /* the cell her feet were in last frame (verifier) */
 #define SPIKE_BELOW    (*(volatile u8 *)0x0203F632u)   /* and the one below them */
+#define CEIL_SPIKES    (*(volatile u16 *)0x0203DC2Cu)  /* frames a ceiling spike above her head was taken (m7) */
 #define CONTACT_HELD   (*(volatile u8 *)0x0203DD3Fu)   /* weapons.c W8(0x3F): the invulnerability counter of
                                                         * Aria's player is the unit's contact protection (m5 32) */
 
@@ -2125,6 +2126,20 @@ static void spike_check(void)
     CONTACT_HELD = 0;                                  /* read once, whatever this frame does below */
     SPIKE_SEEN = (u8)cell(x, y - 1);
     SPIKE_BELOW = (u8)cell(x, y + 1);
+    /* The lead (2026-11-16, of the Arena's challenge room 08-11): "there are some spikes on the ceilling that don't
+     * seem to have a hitbox". Its ceiling (row y 72) is spike cells facing down (type 1, measured: eight of them, air
+     * below); only the cells at and under her feet were asked (and the check returned at once when they held no effect). The cell just above her head (her y plus Fusion's
+     * drawDistanceTop, gSamusData +0x26) is asked too, and a spike there hurts her as one under her feet does.
+     * SM_MUT_NO_CEILING_SPIKES is the check's breakage. */
+#ifndef SM_MUT_NO_CEILING_SPIKES
+    {
+        u32 head = (u8)cell(x, y + ((s32)(s16)F16(gSamusData + 0x26) >> 2) - 1);
+        if (spike_cell(head) && !spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW)) {
+            SPIKE_SEEN = (u8)head;
+            CEIL_SPIKES++;
+        }
+    }
+#endif
     /* The timer runs whether or not she is on one this frame: Aria's own hit knocks the hero off the spikes for a
      * few frames, and a timer that reset there would hurt her again the moment she landed (measured: hits every
      * 20 frames instead of 50). */

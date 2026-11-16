@@ -332,3 +332,16 @@ and the stream directly, past the lock, so it took the camera back from the intr
 `samus-legion-mars-demo` now judges the intro to its end: the boss bit, the intro's hold (8), and the hold let go.
 VERIFIED (2026-11-16): Soma held at 454, freed at 1196; she held at 372, freed at 1068. Mutation `camera`
 (`SM_MUT_CAMERA_DIRECT`, the scroll of before): she is never freed (the lead's report); fails.
+
+## 18. Spikes in a ceiling
+
+**The lead:** "Arena challenge room is good, but there are some spikes on the ceilling that don't seem to have a
+hitbox." 08-11's ceiling holds spike cells facing down (type 1, Aria's live cells: row y 72 at x 384-415 and 736-767,
+air below). Her spike check (`samus.c` `spike_check`) asked only the cells at and under her feet, and returned at
+once when they held no floor effect. Now the cell just above her head (her y plus Fusion's drawDistanceTop,
+gSamusData +0x26: -30 px standing, measured) is asked first, and a spike there hurts her as one under her feet does
+(Aria's own DamagePlayer, the same timer). Counter EWRAM 0x0203DC2C (frames a ceiling spike was taken).
+
+Check `samus-ceiling-mars-demo` (new): dropped in just under the ceiling at x 200 (no spikes) and at x 396 (spikes).
+VERIFIED (2026-11-16): nothing at 200; at 396 a hit and Fusion's knock-back. Mutation `none`
+(`SM_MUT_NO_CEILING_SPIKES`): no hit; fails.
