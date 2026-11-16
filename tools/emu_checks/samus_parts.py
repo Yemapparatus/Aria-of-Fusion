@@ -57,6 +57,13 @@ samus-legion-mars-demo   The room before Legion and Legion's own (the lead: "The
 Mutation: SAMUS_LEGION_MUTATE=shallow (SM_MUT_SNAP_SHALLOW): her floor snap reaches 8 px only; she walks the dip 8 px
   low.
 
+samus-ride-mars-demo   The Arena's bottom challenge room (08-11: a platform, special object 0x22, at x 64 before twelve
+  Beam Skeletons; the lead: "The bottom challenge room of arena doesn't function"; src/samus/samus.c PLAT_SAG and the
+  carry in spike_check). New as SAMUS, put on the platform (x 64), no key for 160 frames. Judged: the platform
+  leaves its waiting state (its +0x0B, after 60 frames of her standing on it) and she is carried with it (her x up by
+  50 px or more while she holds nothing).
+Mutation: SAMUS_RIDE_MUTATE=sag (SM_MUT_PLAT_NO_SAG): the window of before; the platform never starts.
+
 Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
   pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -560,6 +567,55 @@ def samus_legion(check="samus-legion-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+def samus_ride(check="samus-ride-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_RIDE_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "sag":
+        opts["defines"] = {"SM_MUT_PLAT_NO_SAG": 1}
+    img, _ = C.build_variant("ride-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=60)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
+        p.run(100)
+        aria_room_request(t, 8, 11, 64, 100)
+        p.run(40)
+        res["room"] = list(W.a_room(t))
+        plat = None
+        for e in range(0x1B, 0x49):
+            if t.read(P0 + e * SLOT, 32) and t.read(P0 + e * SLOT + 0x36, 8) == 0x22:
+                plat = e
+        res["x0"] = W.a_x(t)
+        states = set()
+        for f in range(160):
+            p.run(1)
+            if plat:
+                states.add(t.read(P0 + plat * SLOT + 0x0B, 8))
+        res["x1"] = W.a_x(t)
+        res["states"] = sorted(states)
+        t.shot(os.path.join(out, "ride.png"))
+    finally:
+        t.close()
+    if not (res.get("room") == [8, 11] and any(s_ for s_ in res["states"] if s_) and res["x1"] - res["x0"] >= 50):
+        P.append("the platform did not start and carry her: %r" % res)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}

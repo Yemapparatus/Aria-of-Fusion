@@ -165,7 +165,7 @@ against the ball themselves.
 | True ending (Flame Demon, Giant Bat, Succubus equipped) | not built | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
 | Chronomage (Galamoth's gate) | built, section 10 | | |
 | Legion not spawning; the floor before it | built, section 13 | | |
-| The Arena's bottom challenge room | not started | | measure |
+| The Arena's bottom challenge room | built in part, section 14 | | |
 | No save after a warp | not started | | needs a warp then a statue |
 | Sound under the Space Jump | not diagnosed | Her sound requests are logged by `sound.c` (EWRAM 0x0203F300); which Fusion sound plays under the spin was not found by reading. | listening, or the lead's description |
 | Major pickup jingle cut short | not started | where it happens was never answered | the lead's room |
@@ -245,3 +245,23 @@ surface is looked for up to 16 px (SNAP_OUT), half a block more than SNAP_UP.
 Check `samus-legion-mars-demo` (new): Soma and she walk 07-36 from x 20 into 07-37. VERIFIED (2026-11-16): her feet in
 the dip at 167, Soma's at 167; Aria's boss bit set in 07-37 for both (Legion's fight begins). Mutation `shallow`
 (`SM_MUT_SNAP_SHALLOW`): she walks the dip at 175 and never reaches Legion; fails.
+
+## 14. The Arena's bottom challenge room
+
+**The lead:** "The bottom challenge room of arena doesn't function", then "Fix them". 08-11 is a corridor of twelve
+Beam Skeletons with a platform at its start (special object 0x22, cvaos `Object22Update`, `sub_080568F4`, read; one of
+Aria's standables). It waits until the word at 0x02013190 (the standable the hero stands on) has named it for 60
+frames in a row, sinking 1 px while it is stood on; then it rides, and in its next state the d-pad sends it off
+(sound 0x15B, 6 px a frame). Measured: under her it never started. Her window for "standing on it" (feet from one
+pixel above its top) lost her on every other frame as it sank, so the count never reached 60 (her feet 155 and 156 by
+turns, the word set on every other frame); and once it rode, nothing carried her sideways (it left her standing in the
+air).
+
+`samus.c`: one pixel more above a standable's top counts as standing on it (`PLAT_SAG`), and a standable she stands on
+carries her by its own x speed (+0x48, through the gear floor's accumulator, in `spike_check`).
+
+Check `samus-ride-mars-demo` (new): she is put on it and holds nothing for 160 frames. VERIFIED (2026-11-16): it
+leaves its waiting state and carries her from x 64 to 189. Mutation `sag` (`SM_MUT_PLAT_NO_SAG`): it never starts; she
+stays at 64; fails. **Not verified:** the ride after it (the d-pad's launches) against Aria's own hero: Aria's room
+request never put Soma on it (he lands beside it), so there is no yardstick; with her, RIGHT also walks her, and she
+walked off it in the one run tried.

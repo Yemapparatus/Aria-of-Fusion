@@ -609,6 +609,17 @@ u32 sm_affecting(u16 ySub, u16 xSub)
 #define PLAT_HITBOX    0x03001A58u                     /* Aria's hitbox table, 8 B an entry; its +4 is the box */
 #define PLAT_MAX       4
 #define PLAT_LIP       4                               /* px of a standable object's top that answers as floor */
+/* The lead's sixth play report (2026-11-16): "The bottom challenge room of arena doesn't function". 08-11's platform
+ * (special object 0x22, cvaos sub_080568F4, read) starts its ride after the hero has stood on it (the word at
+ * 0x02013190 naming it) for 60 frames in a row, and sinks 1 px while he does. Aria's own window (her feet from one
+ * pixel above the top) lost her on every other frame as it sank under her, so the count never reached 60 (measured:
+ * her feet 155 and 156 by turns, the word set on every other frame). One pixel more above the top is allowed, the sag.
+ * SM_MUT_PLAT_NO_SAG is the check's breakage. */
+#ifndef SM_MUT_PLAT_NO_SAG
+#define PLAT_SAG       1
+#else
+#define PLAT_SAG       0
+#endif
 #define PLATS          ((volatile s16 *)0x0203F640u)   /* ours: left, top, right, bottom, in Aria room pixels */
 #define PLATS_N        (*(volatile u8 *)0x0203F660u)
 #define PLATS_FRAMES   (*(volatile u32 *)0x0203F664u)  /* frames a box was in the bridge's answers */
@@ -671,7 +682,7 @@ static void plats_snapshot(void)
             kind = F8(PLAT_KIND + i);
             rise = (kind & 2) ? (int)F16(e + 0x4E) + 1 : 0;
             extra = (kind & 4) ? 8 : 0;
-            if (!on && hx >= left && hx <= right && hy >= top - 1 - rise && hy <= top + 7 + extra)
+            if (!on && hx >= left && hx <= right && hy >= top - 1 - rise - PLAT_SAG && hy <= top + 7 + extra)
                 on = e;
             if (k >= PLAT_MAX)
                 continue;
@@ -2041,6 +2052,19 @@ static void spike_check(void)
      * applies it to the hero it stands on, so it is applied while she is on the ground; what Aria put in its own
      * word is taken as it is, and only the remainder her quarter pixels cannot hold is kept here. */
     GEAR_PUSH = 0;
+#ifndef SM_MUT_NO_PLAT_CARRY
+    /* m7 (the sixth play report, the Arena's ride, PLAT_SAG above): a standable object she stands on carries her by
+     * its own x speed (+0x48, 16.16), as it carries Aria's hero; through the gear's accumulator (she cannot be on both
+     * at once). Measured before: 08-11's platform rode off at 1 px a frame and left her standing in the air. */
+    if (PLAT_ON && F8(gSamusData + 0x20) == 0) {
+        s32 v = *(volatile s32 *)(PLAT_ON + 0x48);
+        if (v) {
+            GEAR_ACC += v;
+            GEAR_PUSH = GEAR_ACC / 16384;
+            GEAR_ACC -= GEAR_PUSH * 16384;
+        }
+    }
+#endif
     {
         u32 t = effect_type(SPIKE_BELOW);
         if (t > 3)
