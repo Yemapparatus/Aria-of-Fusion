@@ -286,10 +286,25 @@ def door_to_station(p, P, what):
 
 def samus_0004_to_statue(p, P, what):
     """Samus from 00-04's left edge: into 00-05 (its wooden door opens as she comes in), through the pool, into the
-    save room 00-36 and to the statue (the castle survey's run B3)."""
+    save room 00-36 and to the statue (the castle survey's run B3).
+
+    Since Fusion's underwater physics are on in Aria's water (m5-samus-water.md 5, 2026-11-15) she is slowed in the
+    pool without the Gravity Suit (the vanilla demo's Samus has none), and a 6-frame tap of A lifts her 9 px from
+    where she floats, short of the pool's right lip (measured, tools/spikes/samus-castle/pool_route.py). So the walk
+    takes her to the pool's right wall by her position and, if Fusion has her slowed there, jumps out with A held, as
+    the way back does at the left wall. With the suit (the MARS demo) she is not slowed, and a held jump from the
+    pool's floor lands her on the staircase above the lip, so there the taps of before do it, as they always did."""
     t = p.t
     out = {"00-05": castle_walk(p, "RIGHT", 300)}
-    castle_walk(p, "RIGHT", 250)
+    hold(p, "RIGHT", lambda r: a_x(t) >= 400, 600)     # over the mound and the platform, to the pool's right wall
+    out["slowed_at_wall"] = t.read(0x02035800 + 0x1330, 8)     # her gSamusPhysics.slowed (the swap buffer)
+    if out["slowed_at_wall"] == 1:
+        for n in range(4):
+            hold(p, "RIGHT+A", lambda r: False, 30)    # out of the water, over the lip
+            hold(p, "RIGHT", lambda r: False, 40)
+            if a_x(t) > 420:
+                break
+        out["jumps_out"] = n + 1
     out["00-36"] = castle_walk(p, "RIGHT", 600, tap="A", th=6, tr=50)
     out["at_statue"] = castle_to_x(p, 116)
     out["room"] = list(a_room(t))

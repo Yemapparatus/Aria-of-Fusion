@@ -412,6 +412,38 @@ static int float_at(int x, int y)
     return WAT_DEPTH && water(x, y - WAT_DEPTH - (WAT_BOB >> 8));
 }
 
+/* m5 47 (the lead, 2026-11-15: "Fusion's underwater physics", in place of 2026-11-13's "Leave land speeds";
+ * docs/design/m5-samus-water.md 5). Fusion slows her in water by itself. SamusUpdatePhysics (mf samus.c) asks
+ * ClipdataCheckCurrentAffectingAtPosition (mf clipdata.c, Fusion 0x08068E70) what is at her feet; HAZARD_WATER
+ * without the Gravity or SA-X suit sets gSamusPhysics.slowed and Fusion's underwater set (two thirds of the gravity,
+ * three eighths of the fall cap, half the horizontal accelerations and caps, the Speed Booster's counter cleared), and
+ * its pose code does the rest (animation timers doubled, its water sounds, a spin for the space jump and the screw
+ * attack, no wall jump, no bomb jump). In the castle that question read the unit's zeroed copy of Fusion's clipdata,
+ * so the answer was always "nothing". That one call is answered here now, inside her swap, from Aria's own cells
+ * (hook.s sm_physwater_gate): water where a cell has its water bit, and never a movement block (Fusion's ladders and
+ * elevators, which Aria has none of). The routine is not patched itself, so everything else that asks it keeps
+ * Fusion's old answer in the castle: above all its environmental effects (SamusUpdateEnvironmentEffect), whose splash
+ * and breathing bubbles would be drawn from Fusion's OBJ tiles, which are Aria's there (Aria's own splash is hers:
+ * splash_check, m5 42). SM_MUT_NO_UNDERWATER (the samus-water check's mutation) answers "nothing" as before.
+ * EWRAM 0x0203F690-0x0203F697 (free: m3-heroes.md section 6). */
+#define UW_ANSWERS     (*(volatile u32 *)0x0203F690u)   /* questions answered "water" */
+#define UW_SLOWED      (*(volatile u32 *)0x0203F694u)   /* updates Fusion's physics ran slowed */
+#define F_PHYS_SLOWED  (*(volatile u8 *)0x03001330u)    /* mf gSamusPhysics.slowed, live inside the swap */
+
+u32 sm_affecting(u16 ySub, u16 xSub)
+{
+#ifndef SM_MUT_NO_UNDERWATER
+    if (water(xSub >> 2, ySub >> 2)) {
+        UW_ANSWERS++;
+        return 1;                       /* mf C_32_2_16(CLIPDATA_MOVEMENT_NONE, HAZARD_WATER) */
+    }
+#else
+    (void)ySub;
+    (void)xSub;
+#endif
+    return 0;
+}
+
 /* m5 (2026-11-14, docs/design/m5-samus-castle.md 14): Aria's standable list. An object the hero can stand on
  * registers itself every frame while he is within 32 px of him (cvaos sub_08021278, called by nineteen of the
  * special objects: 0x0A-0x0D, 0x12, 0x13, 0x19, 0x1B, 0x21, 0x22, 0x29, 0x2A and 0x2F-0x35), and his own pose
@@ -2167,6 +2199,8 @@ void sm_update(u8 *e)
     CTL[0x16] = 1;
     float_depth();                                     /* m5: the water's line for her probes (float_after) */
     sm_SamusUpdatePhysics();
+    if (F_PHYS_SLOWED == 1)
+        UW_SLOWED++;                                   /* m5 47: Fusion's underwater physics ran */
     seg(1);
     CTL[0x16] = 2;
     if (!life_dying) {                                 /* m4: Fusion's dying mode runs no collision (mf in_game.c) */

@@ -71,14 +71,80 @@ Mutation `SAMUS_WATER_MUTATE=none` (the unit's test switch 0x0203F7C0 bit 0, wat
 
 ## 4. What this piece did not do
 
-- **Only the float is Aria's, and that is the lead's decision** (2026-11-13, "Leave land speeds";
-  `00-lead-directives.md`). Fusion's own underwater physics (`gSamusPhysics.slowed`: two thirds gravity, three
-  eighths of the fall cap, half the horizontal acceleration, no Speed Booster) are **not** switched on in Aria's
-  water: she walks, runs and jumps at her land speeds on the line.
-- **No splash, no sound, no underwater graphics.** Fusion's water effects come from its own environmental-effect
-  code, which our arrival does not feed in Aria.
+- ~~Only the float is Aria's~~ (the lead's "Leave land speeds" of 2026-11-13). **Superseded on 2026-11-15**: the
+  lead chose "Fusion's underwater physics"; section 5.
+- ~~No splash, no sound~~: Aria's own splash and its two sounds since 2026-11-15 (`m5-samus-castle.md` 42.3).
+  Fusion's own water graphics (its splash and breathing bubbles) are still not drawn: section 5.
 - **Found, not repaired:** jumping from the water within about 10 px of the left edge of 00-05's one-way platform
   (x about 190) stops her under it, 20 px up instead of 58 (measured; the check jumps where she falls in, at x 153).
   This is the one-way floor's ceiling behaviour in the bridge, not the water, and it needs its own look.
 - **Not measured:** water in any other castle room (the Reservoir's larger pools, water with a current, the boat of
   the lead's list), her death under water, a crossing out of water, and water in the morph ball with the Gravity Suit.
+
+## 5. Fusion's underwater physics (2026-11-15)
+
+The lead, asked whether "Leave land speeds" still held: *"Fusion's underwater physics"* (`00-lead-directives.md`,
+2026-11-15, night).
+
+**How Fusion does it** (VERIFIED, read: mf `src/samus.c` SamusUpdatePhysics, `src/clipdata.c`
+ClipdataCheckCurrentAffectingAtPosition). Every update Fusion asks `ClipdataCheckCurrentAffectingAtPosition`
+(0x08068E70) what is at her feet. For `HAZARD_WATER` without the Gravity or SA-X suit it sets `gSamusPhysics.slowed`
+and its underwater set: two thirds of the gravity, three eighths of the fall cap, half of each horizontal
+acceleration and cap, and the Speed Booster's counter cleared. Its pose code reads the flag for the rest: animation
+timers doubled, its water sounds for steps, crouching, landing and the spin, a spin in place of the space jump and
+the screw attack, no wall jump and no bomb jump. In the castle the question read the unit's zeroed copy of Fusion's
+clipdata, so it never answered water (measured on the image before this change, below).
+
+**For her** (`src/samus/samus.c` `sm_affecting`, `hook.s` `sm_physwater_gate`, patch `samus-fusion-physwater`).
+The one call SamusUpdatePhysics makes (`bl` at 0x08004E7C) goes through a gate: inside her swap it is answered from
+Aria's cells (water where a cell has its water bit, the bit the float reads; never a movement block), and elsewhere
+Fusion's routine is called as before. Everything after that is Fusion's own code. Without the Gravity Suit the float
+of section 2 stays: she rests on the line with her feet in the water, so on it she is slowed; with the suit she sinks
+to the floor and Fusion's own rule leaves her unslowed. The routine itself is not patched, for two reasons:
+
+- **Fusion runs a copy of it.** Fusion copies its clipdata code, this routine with it, into IWRAM (0x03001484 on;
+  this routine's copy at 0x0300162C) and runs that copy on the station. The first build of this piece gated the
+  routine's entry, and `soma-native` (Samus on the station with and without the hero units) found the patched entry
+  in that copy: 12 bytes of IWRAM different, and every terrain test of the station's sprites sent through ROM.
+  Measured, 2026-11-15; with the call gated instead, `soma-native` and `soma-native-mars` pass.
+- **Fusion's environmental effects ask it too** (`SamusUpdateEnvironmentEffect`, from `SamusCallUpdateGraphics`).
+  Given water, they put Fusion's splash (effect 5) in her effect slots, to be drawn from Fusion's OBJ tiles, which
+  are Aria's in the castle (measured on that first build, with its graphics update asking: both sessions); Aria's
+  splash is already hers. With only the physics' call answered they keep the old answer, nothing.
+
+Counters: EWRAM 0x0203F690 questions answered water, 0x0203F694 updates Fusion's physics ran slowed (one each per
+update in the pool: 248 and 248 in the check's S session).
+
+**The heroes route through 00-05.** `heroes` (the vanilla demo, whose Samus has no Gravity Suit) failed after this
+piece: its walk to the statue of 00-36 tapped A for 6 frames, and slowed in the pool a tap lifts her only 9 px from
+her float, short of the pool's right lip, so she hopped at the wall until the walk gave up
+(`tools/spikes/samus-castle/pool_route.py`). With A held she is out at the first jump. The walk
+(`demo_world.samus_0004_to_statue`) now goes to the pool's right wall by her position and, when Fusion has her
+slowed there, jumps out with A held, as its way back already did at the left wall; with the suit (the MARS demo) the
+taps of before still do it, since a held jump from the pool's floor lands her on the staircase above. A player
+without the suit gets out of 00-05's pool on either side with an ordinary held jump.
+
+**Judged** (`samus-water-mars-demo`, against the figures Fusion's own routine wrote in the same run; VERIFIED,
+2026-11-15):
+
+| Judged | Measured |
+|---|---|
+| On 00-04's floor Fusion runs its land set | not slowed; gravity 6, fall cap 128, mid-air x 8 / 48 / 40 (ball), x 6 / 96 |
+| Resting on the water without the suit, slowed, with Fusion's underwater set of those figures | slowed; 4, 48, 4 / 24 / 20, 3 / 48 |
+| Walking on the water: slowed on at least 20 frames, fastest at the underwater cap | 60 of 60 frames; fastest 48 (cap 48, land 96), 38 px in 60 frames |
+| With the Gravity Suit, never slowed in the pool, and faster on its floor | 0 of 290 frames; fastest 96, 78 px in 60 frames |
+| No Fusion water effect (ids 5, 6 and 14) in her effect slots, either suit | none |
+
+The earlier judgments still hold: her rest 421.75 (floating Soma 425.9), the landing's sink 8.0 px, back on the
+line after the jump. The jump's top, 364.0 with and without the suit, is the staircase over the pool's left end
+(`m5-samus-castle.md` 42.4), not her jump.
+
+Mutation `SAMUS_WATER_MUTATE=noslow` (`SM_MUT_NO_UNDERWATER`, the question answered "nothing" as before) fails six
+judgments (never slowed, her land set in the water, 96 on the water, no faster with the suit, no water answer). The
+judgment on Fusion's water effects has no mutation of the final build (the effects code never gets the water answer
+now); it failed on the first build, whose graphics update asked too (above). The image before this piece
+(`a2603ff7`, measured with `tools/spikes/samus-castle/underwater_before.py`): 0 of 290 pool frames slowed, her land
+set in the water, 96 on the water. VERIFIED, 2026-11-15.
+
+**Not measured:** water in other castle rooms, Fusion's underwater sounds by ear (they are Fusion's own calls, through
+her sound bridge), the morph ball and the Speed Booster in the castle's water, and a shinespark from it.

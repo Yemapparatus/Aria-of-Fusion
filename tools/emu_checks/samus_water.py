@@ -20,6 +20,14 @@ below the pool's floor (where the morph ball rode 14 px into it before the line 
 Splash (m5 42, the lead's "Yes", 2026-11-15): Aria's own splash object (cvaos sub_08032FC8) must appear when
 Soma walks in (the yardstick), when she falls in, and when she jumps out; the unit counts both kinds.
 Mutation SAMUS_WATER_MUTATE=nosplash (SM_MUT_NO_SPLASH): no splash for her; the splash judgments fail.
+Fusion's underwater physics (m5 47, the lead's "Fusion's underwater physics", 2026-11-15; m5-samus-water.md 5):
+Fusion's own routine sets her physics from the unit's answer to its water question. Judged against the land set
+Fusion wrote in 00-04 in the same run: on land not slowed; resting in the pool without the suit slowed, with exactly
+Fusion's underwater set of those land figures; walking on the water slowed and at the underwater cap; with the
+Gravity Suit never slowed in the pool and faster on its floor; no Fusion water effect (its splash and breathing
+bubbles, ids 5, 6, 14) in her effect slots. Mutation noslow (SM_MUT_NO_UNDERWATER, the question answered "nothing"
+as before). The effects judgment was shown to fail on a build whose effects code got the water answer too (the first
+design gated the routine itself: Fusion's splash, effect 5, in both sessions; m5-samus-water.md 5).
 Mutation (SAMUS_WATER_MUTATE=none: the unit's test switch 0x0203F7C0 bit 0 set from the start, so water is air to her
 as it was before this piece): she rests on the floor without the suit and never sinks or returns: S fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -39,6 +47,17 @@ SB = 0x02035800
 SD = SB + 0x1244                  # her gSamusData in the swap buffer: +0x16 x, +0x18 y, +0x1C yVelocity, +0x20 status
 EQ = SB + 0x1310                  # her gEquipment: +0x0C suitMiscStatus (bit 5 Gravity Suit)
 WAT = 0x0203F7C0                  # samus.c: +0 test switch, +2 depth, +4 sink (1/256 px), +0xC frames, +0x10 sinks
+PHYS = SB + 0x1330                # her gSamusPhysics: u8 slowed, then s16 yAcceleration, yVelocityCap,
+                                  # midAirXAcceleration, midAirXVelocityCap, midAirMorphedXVelocityCap, xAcceleration,
+                                  # xVelocityCap (mf structs/samus.h)
+PHYS_NAMES = ("yAcceleration", "yVelocityCap", "midAirXAcceleration", "midAirXVelocityCap",
+              "midAirMorphedXVelocityCap", "xAcceleration", "xVelocityCap")
+# Fusion's own underwater set, as SamusUpdatePhysics computes it from its land constants (mf samus.c, read):
+# two thirds of the gravity, three eighths of the fall cap, half of each horizontal figure.
+PHYS_RATIO = (2 / 3, 0.375, 0.5, 0.5, 0.5, 0.5, 0.5)
+ENV = (SB + 0x12F0, SB + 0x1300)  # gSamusEnvironmentalEffects[0], [1]: +0 effect
+ENV_WATER = (5, 6, 14)            # mf ENV_EFFECT_JUMPING_IN_OR_OUT_OF_WATER, _WALKING_IN_OR_OUT_OF_WATER, _BREATHING_BUBBLES
+UW = 0x0203F690                   # samus.c (m5 47): +0 questions answered water, +4 updates run slowed
 A_ENT = 0x020004E4                # Aria's player entity: +0x40 x, +0x44 y, +0x48 vx, +0x4C vy (16.16 px)
 A_CAM = (0x0200A09A, 0x0200A09E)
 YELLOW = 0x0201326B               # Aria's equipped yellow soul (the slot holds the soul + 1; Skula is soul 1)
@@ -138,6 +157,13 @@ def session_n(img, out, P, skula):
     return res
 
 
+def physics(t):
+    """Her gSamusPhysics as Fusion's SamusUpdatePhysics last set it."""
+    m = t.mem(PHYS, 16)
+    return {"slowed": m[0], **{n: int.from_bytes(m[2 + 2 * i:4 + 2 * i], "little", signed=True)
+                              for i, n in enumerate(PHYS_NAMES)}}
+
+
 def session_s(img, out, P, suit, mut):
     """Samus in the same pool, with or without her Gravity Suit."""
     tag = "G" if suit else "S"
@@ -158,11 +184,15 @@ def session_s(img, out, P, suit, mut):
         if not suit:
             t.write(EQ + 0x0C, 8, eq & ~0x20)
         res["suit_bits"] = [eq, t.read(EQ + 0x0C, 8)]
+        t.run(4)
+        res["land physics"] = physics(t)                 # 00-04, on its floor: Fusion's land set (m5 47)
         to_pool(p, t, True)
 
         def row():
             return {"x": t.read(SD + 0x16, 16) / 4.0 - 64, "y": t.read(SD + 0x18, 16) / 4.0,
-                    "vy": s16(t.read(SD + 0x1C, 16)) / 32.0, "st": t.read(SD + 0x20, 8)}
+                    "vy": s16(t.read(SD + 0x1C, 16)) / 32.0, "st": t.read(SD + 0x20, 8),
+                    "vx": s16(t.read(SD + 0x1A, 16)), "slowed": t.read(PHYS, 8),
+                    "env": [t.read(a, 8) for a in ENV]}
 
         splashes = {"objects": 0}
 
@@ -188,6 +218,7 @@ def session_s(img, out, P, suit, mut):
         res["fall"] = {"rest": rest, "held": held, "deepest": max(ys),
                        "sink": round(max(ys) - rest, 2) if rest is not None else None,
                        "frames_on_water": t.read(WAT + 0xC, 32), "sinks": t.read(WAT + 0x10, 32)}
+        res["water physics"] = physics(t)                # at her rest in the pool (m5 47)
         t.shot(os.path.join(out, tag + "-rest.png"))
         # The jump first, where she fell in (x about 153): from about x 190 the one-way platform of 00-05 is overhead
         # and her jump stops under it (recorded in m5-samus-water.md as found, not repaired).
@@ -203,7 +234,13 @@ def session_s(img, out, P, suit, mut):
         res["walk"] = {"x": [round(walk[0]["x"], 2), round(walk[-1]["x"], 2)],
                        "grounded_frames": sum(1 for r in walk if r["st"] == 0),
                        "rest": rest_of([r["y"] for r in walk])[0]}
+        res["walk"].update({"fastest": max(abs(r["vx"]) for r in walk),
+                            "slowed_frames": sum(1 for r in walk if r["slowed"] == 1)})
         res["deepest_all"] = max(max(ys), max(r["y"] for r in walk), max(jys))
+        every = fall + jump + walk
+        res["pool frames slowed"] = [sum(1 for r in every if r["slowed"] == 1), len(every)]
+        res["fusion water effects"] = sorted({e for r in every for e in r["env"] if e in ENV_WATER})
+        res["unit"] = {"water answers": t.read(UW, 32), "updates slowed": t.read(UW + 4, 32)}
     finally:
         t.close()
     return res
@@ -218,6 +255,8 @@ def samus_water(check="samus-water-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "nosplash":
         opts["defines"] = {"SM_MUT_NO_SPLASH": 1}
+    elif mut == "noslow":
+        opts["defines"] = {"SM_MUT_NO_UNDERWATER": 1}
     img, _ = C.build_variant("water-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -266,6 +305,33 @@ def samus_water(check="samus-water-mars-demo", base="mars-demo"):
     want(so.get("objects", 0) >= 1 and so.get("counted", 0) >= 1,
          "S: jumping out of the pool made %r splash objects (the unit counted %r)", so.get("objects"),
          so.get("counted"))
+    # m5 47 (the lead, 2026-11-15: "Fusion's underwater physics"): Fusion's own physics slow her in Aria's water,
+    # judged against the land set Fusion's own routine wrote in 00-04 in this run, not against figures of ours.
+    lp, wp = s.get("land physics") or {}, s.get("water physics") or {}
+    want(lp.get("slowed") == 0, "S: on 00-04's floor Fusion's physics ran slowed (%r): land is not water", lp)
+    want(wp.get("slowed") == 1, "S: resting in the pool without the Gravity Suit Fusion's physics did not run slowed "
+         "(%r)", wp.get("slowed"))
+    off = [n for n, r in zip(PHYS_NAMES, PHYS_RATIO)
+           if lp.get(n) is None or wp.get(n) is None or abs(wp[n] - int(lp[n] * r)) > 1]
+    want(not off, "S: in the water her %s are not Fusion's underwater set of her land figures (land %r, water %r)",
+         off, lp, wp)
+    want(sw.get("slowed_frames", 0) >= 20, "S: walking on the water Fusion's physics ran slowed on %r frames (at least "
+         "20 wanted)", sw.get("slowed_frames"))
+    want(sw.get("fastest") is not None and wp.get("xVelocityCap") is not None and lp.get("xVelocityCap") is not None
+         and wp["xVelocityCap"] - 1 <= sw["fastest"] <= wp["xVelocityCap"] < lp["xVelocityCap"],
+         "S: on the water her fastest was %r, Fusion's underwater cap %r, its land cap %r (the underwater cap wanted)",
+         sw.get("fastest"), wp.get("xVelocityCap"), lp.get("xVelocityCap"))
+    gp, gw = g.get("pool frames slowed") or [None, 0], g.get("walk") or {}
+    want(gp[0] == 0 and gp[1] > 100, "G: with the Gravity Suit Fusion's physics ran slowed on %r of %r frames in the "
+         "pool (none wanted: Fusion's own rule)", gp[0], gp[1])
+    want(gw.get("fastest") is not None and sw.get("fastest") is not None and gw["fastest"] > sw["fastest"],
+         "G: with the suit her fastest on the pool's floor was %r, without it on the water %r (faster wanted)",
+         gw.get("fastest"), sw.get("fastest"))
+    for tag, r in (("S", s), ("G", g)):
+        want(r.get("fusion water effects") == [], "%s: Fusion's own water effects %r appeared in her effect slots "
+             "(drawn from tiles that are Aria's in the castle; Aria's splash is hers)", tag, r.get("fusion water effects"))
+    want((s.get("unit") or {}).get("water answers", 0) > 0, "S: the unit never answered Fusion's question with water "
+         "(%r)", s.get("unit"))
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

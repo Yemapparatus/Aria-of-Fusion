@@ -568,6 +568,9 @@ What this fixes: in Aria's water Samus walks, runs and jumps at her land speeds;
 on a line under the surface without the Gravity Suit, and sinks with it). Fusion's `gSamusPhysics.slowed` is not
 switched on in the castle. `docs/design/m5-samus-water.md` section 4 is settled, not open.
 
+**Superseded on 2026-11-15** ("Fusion's underwater physics", the last section below): Fusion's own underwater
+physics are switched on in Aria's water.
+
 ## Her shots and walls: Wave through, the rest stop, and the hits still count (2026-11-13)
 
 Told that her shots pass through the castle's walls, the lead answered:
@@ -991,3 +994,29 @@ What this fixes:
   lead says otherwise (asked, `m5-samus-castle.md` 42.4).
 - **New fault**: ledges she grabs for a moment and always lets go of at once; found by the lead, place not given.
 - **The slowdown** to look at is the full beam at its highest rate of fire while running.
+
+## 2026-11-15, night: the railings as for Soma, Fusion's underwater physics, curse and power bombs
+
+Asked three things after the evening's batch (whether her shots and bombs should be drawn in front of Aria's railings
+although Aria draws Soma's own weapon behind them; whether "Leave land speeds" still holds for water or Fusion's
+underwater slowing should go on; whether curse should also block power bombs), the lead answered:
+
+> 1. Same as Soma
+> 2. Fusion's underwater physics
+> 3. Yes
+
+What this fixes:
+
+- **The railings: as Aria does for Soma.** Her shots, bombs and ball keep the priority Aria gives its own hero's
+  weapon, which is his body's: behind the railing layers where his knife is behind them (`m5-samus-castle.md` 45).
+  Nothing to change; the item is closed.
+- **Water: Fusion's underwater physics.** This replaces "Leave land speeds" (2026-11-13). In Aria's water Fusion's
+  own routine slows her as it does in Fusion's water: without the Gravity Suit (or SA-X's) two thirds of the gravity,
+  three eighths of the fall cap, half the horizontal accelerations and caps, the Speed Booster's charge lost, and the
+  rest of Fusion's own underwater rules (`m5-samus-water.md` 5). With the Gravity Suit nothing slows her, as in
+  Fusion.
+- **Reading:** "Fusion's underwater physics" is Fusion's movement in water, not its water graphics: the float of
+  2026-11-12 stays (she rests on a line under the surface without the suit and sinks with it), and her splash stays
+  Aria's (the evening's item 4); Fusion's own splash and breathing bubbles are not drawn in the castle.
+- **Confirmed: curse blocks power bombs too.** The evening's Reading stands: while Aria's curse lasts her missile
+  button is refused, which also refuses the missile charge and, in the ball, power bombs (`m5-samus-castle.md` 42.2).

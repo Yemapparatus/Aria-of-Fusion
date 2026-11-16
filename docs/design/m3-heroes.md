@@ -132,7 +132,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `soma-life`, `-mars`, `-mars-demo` | The hit's own damage, the flinch, the death (now killed in the middle of a swing), refills, Samus's kit in her record. | Fusion's stat table read from the ROM; Samus in the same room; on vanilla Aria's own hurt and death frames. |
 | `samus-walls-mars-demo` (2026-11-13) | At 00-35's breakable wall: her beam takes it in the same four hits as Soma's swings (one HP each, the last at HP 0), one hit a shot and at least three frames apart, each hit putting the same debris into Aria's pool as his, opening the same boxes of Aria's box bitmap and setting the same broken-wall bit; the unit counts one wall. Mutations `none` and `burst` fail it. | Aria's own Soma breaking the same wall in the same image. |
 | `samus-breakables-mars-demo` (2026-11-13) | The castle's other breakables, in the two rooms the lead named: 00-05's soul canister (a pickup, gated on its own update) and one of its wall torches, then one of 09-10's large candles. Each is walked up to and attacked until it breaks; the entities her breaks leave in Aria's pool are the same kinds his leave, and the unit counts them. Mutation `none` fails it. | Aria's own Soma breaking all three in the same image. |
-| `samus-water-mars-demo` (2026-11-13) | In 00-05's pool: without the Gravity Suit her feet rest within 6 px of floating Soma's and clear of the floor, landing sinks her 3 to 14 px and she returns, she walks and jumps from the water; with the suit she rests on the floor where Soma with Skula does. Mutation `none` fails it. | Aria's own Soma in the same pool in the same run, floating and with Skula equipped. |
+| `samus-water-mars-demo` (2026-11-13) | In 00-05's pool: without the Gravity Suit her feet rest within 6 px of floating Soma's and clear of the floor, landing sinks her 3 to 14 px and she returns, she walks and jumps from the water; with the suit she rests on the floor where Soma with Skula does. Mutation `none` fails it. Since 2026-11-15 also Fusion's underwater physics (`m5-samus-water.md` 5): slowed on the water without the suit, with exactly Fusion's underwater set, never slowed with it, no Fusion water effect; mutation `noslow`. | Aria's own Soma in the same pool in the same run, floating and with Skula equipped; for the physics, the land set Fusion's own routine wrote in 00-04 in the same run. |
 | `samus-speed-mars-demo` (2026-11-12) | In 00-03 Aria at full speed while she stands and at least 55 % (beams) and 60 % (missiles) while she fires; each cut's own cost (Fusion's projectile step, her HUD counts, the swap, the cell lookups); the swap's short path leaves Aria's sprite buffers exact on every swap of a phase; her count entries as Aria's routines make them. Mutation `old` fails it. | Aria's own frame counter; Aria's own digit routines in the same session (test switch); Aria's own frame-start pattern. |
 | `samus-stairs-mars-demo` (2026-11-12) | Up and down `00-00`'s stairs her feet are Soma's at each x, with no mid-air frame, no step back and her full speed; her shinespark into them ends into a run at the station's speed that carries on past their top. Mutation `nosnap` fails it. | Soma on the same stairs in the same image; Fusion's own spark at 1/41's slope, measured in the same check. |
 | `samus-damage-mars-demo` (2026-11-12) | Aria's damage number for her hit is the HP it took (51 for her MARS beam), not 1. Mutation `one` fails it. | Soma's own hit in the same image: his number is the HP his hit takes. |
@@ -305,6 +305,14 @@ slowdown running with the full beam fired every 4 frames among enemies (74 % in 
 enemies or no firing; 43); the railings, where Aria draws its own hero's weapon behind them too (45); grabs that
 let go at once, not reproduced in sector 0's 87 measured grabs (44). Fusion's underwater slowing stays off, by the
 lead's decision of 2026-11-13 (42.4).
+
+**The lead's three answers of 2026-11-15, night** ("Same as Soma", "Fusion's underwater physics", "Yes"): the
+railings stay as Aria draws its own hero's weapon (closed); curse blocking power bombs is confirmed; and **Fusion's
+underwater physics are on in Aria's water**: the water question of Fusion's physics routine is answered from Aria's
+water cells inside her swap, so without the Gravity Suit she is slowed exactly as in Fusion's water and with it she
+is not; Fusion's own splash and bubbles stay off, Aria's splash is hers (`m5-samus-water.md` 5, check
+`samus-water-mars-demo`, mutation `noslow`). The heroes walk to the statue now jumps out of 00-05's pool with A held
+when she is slowed. VERIFIED.
 
 **Repaired 2026-11-15 by the lead's decision ("vanila's one shot restore from room entry"): "No functioning
 suspend feature".** SLEEP is allowed in the adventure again: it writes the file's live copy, where vanilla keeps
@@ -657,7 +665,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 | Unit | Engine | Sites |
 |---|---|---|
 | `src/samus` (12) | Aria | 0x080149D8 (create table word), 0x0802173C (DamagePlayer, 8 B: the hit scale), 0x0803DB6C (the frame's draw hook, 8 B) |
-| | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each); the sprite-test gate 0x08082888 (ProjectileCheckHittingSprite, 8 B, 2026-11-12, `m5-samus-speed.md` 7); the block-action gate 0x0806B424 (BlockApplyClipdataAction, 8 B, `m5-samus-speed.md` 8) |
+| | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each); the sprite-test gate 0x08082888 (ProjectileCheckHittingSprite, 8 B, 2026-11-12, `m5-samus-speed.md` 7); the block-action gate 0x0806B424 (BlockApplyClipdataAction, 8 B, `m5-samus-speed.md` 8); SamusUpdatePhysics's water question, the call at 0x08004E7C (8 B, 2026-11-15, `m5-samus-water.md` 5) |
 | `src/soma` (14) | Fusion | 0x0800C594 (SamusDraw), 0x0800DF94 (TransferSamusGraphics), 0x08072768 (HUD draw), 0x0800FE18 (TakeDamageFromSprite), 0x08012340, 0x0801236C, 0x08012398, 0x080123C4 (the four refills), 8 B each; six words of the Samus function table 0x0828FD00-0x0828FD18 |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
@@ -678,6 +686,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F400-0x0203F5FF | Soma's block as she found it, her record, state words | `samus.c` |
 | 0x0203F600-0x0203F63F | life: state, kept tiles (+0x26 the kit's cursor; +0x27 the defence her last hit was taken through; +0x28 spike hits, +0x2C the attack a spike hands Aria, +0x30 its timer, +0x31 and +0x32 the cells under her feet, +0x33 what a hazard is to cost, 2026-11-13; +0x34 the gear floor's 16.16 remainder, +0x38 this frame's push, +0x3C frames carried, 2026-11-14) | `life.c`, `samus.c` |
 | 0x0203F640-0x0203F68B | Aria's standable objects (2026-11-14, m5 sections 14, 19, 24): four boxes of four s16 (left, top, right, bottom in Aria room pixels), +0x20 how many, +0x24 frames one was answered, +0x28 scenes deleted and +0x2C holds lifted (m5 21), +0x30 the entity she stands on and +0x34 frames it named one (m5 24); +0x38 crossings the catch supplied, +0x3C ledge grabs the unit added, +0x40 frames a petrification held her, +0x44 the foot's answers and +0x48 stones she broke out of (2026-11-15, m5 34, 35, 37 and 38) | `samus.c` |
+| 0x0203F690-0x0203F697 | Fusion's underwater physics (2026-11-15, `m5-samus-water.md` 5): +0 u32 questions answered water, +4 u32 updates Fusion's physics ran slowed | `samus.c` |
 | 0x0203F6A0-0x0203F75F | life: the pause screen's six tiles | `life.c` |
 | 0x0203F760-0x0203F79F | the cache of Aria's cells for one update (2026-11-12, 16 words) | `samus.c` |
 | 0x0203F7A0-0x0203F7AF | candles (2026-11-12) and walls (2026-11-13): test switches, the last break's weapon, candles broken, last slot and drop, then +0x0A the wall weapon, +0x0C walls broken, +0x0E hits | `candles.c` |

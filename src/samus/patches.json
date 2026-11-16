@@ -258,6 +258,23 @@
       ]
     },
     {
+      "name": "samus-fusion-physwater",
+      "engine": "fusion",
+      "at": "0x08004E7C",
+      "kind": "longjump",
+      "to": "sm_physwater_gate",
+      "reg": "r3",
+      "guard": {
+        "len": 8,
+        "sha1": "450143f1d3eb2a41edc4dc87fbe3eb54c6f92136"
+      },
+      "why": "m5 47, the lead's \"Fusion's underwater physics\" (2026-11-15). SamusUpdatePhysics (mf samus.c) asks ClipdataCheckCurrentAffectingAtPosition (0x08068E70) what is at her feet: HAZARD_WATER without the Gravity or SA-X suit sets gSamusPhysics.slowed and Fusion's underwater physics. In the castle the routine read the unit's zeroed copy of Fusion's clipdata and always answered nothing. This patch replaces that call (bl at 0x08004E7C) and the two instructions after it with a jump to sm_physwater_gate (hook.s): inside Samus's swap in Aria the unit answers from Aria's water cells (samus.c sm_affecting); elsewhere Fusion's routine is called as before. Then adds r1, r0, #0 and movs r0, #255 are re-done and the routine resumes at 0x08004E84; r2 and r3 are dead there on every path. The routine itself is left alone: Fusion copies it into IWRAM and runs it from there on the station, and its environmental effects ask it too. Same bytes on vanilla, mars and mars-demo (guard checked per base).",
+      "bases": [
+        "vanilla",
+        "mars"
+      ]
+    },
+    {
       "name": "samus-aria-canister",
       "engine": "aria",
       "at": "0x08044840",

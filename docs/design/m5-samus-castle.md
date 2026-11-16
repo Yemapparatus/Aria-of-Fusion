@@ -2263,7 +2263,8 @@ energy goes down by one each time the counter reaches a multiple of 15 (`POISON_
 1 -- a whole poisoning takes 39. The energy is taken off her own figure, which life.c then writes to Aria's HP word,
 so the drain is never taken for a hit (no hurt pose). While cursed, the key feed takes her arm-missile button
 (mf `gButtonAssignments.armMissiles`) out of her keys: no missiles, no missile charge, and in the ball no power
-bombs, since Fusion lays those with the same button. **Reading** (directives): power bombs count as missiles.
+bombs, since Fusion lays those with the same button. Power bombs counting as missiles was a Reading; the lead
+confirmed it (*"Yes"*, 2026-11-15, night).
 
 Check `samus-ailments-mars-demo`, in the save room 00-14 (no enemies), each ailment set as a hit sets it:
 Soma's poison and curse each last 600 frames by Aria's own clock and hers exactly as long; a poisoning takes her
@@ -2292,9 +2293,8 @@ her jumping out; mutation `nosplash` (`SM_MUT_NO_SPLASH`) fails both of hers. **
 
 ### 42.4 The rest of the water item
 
-* **Fusion's underwater slowing is not switched on.** The lead decided on 2026-11-13, "Leave land speeds"; the
-  list of 2026-11-15 offered it again as a fault, which it is not, and the lead has been asked whether that
-  decision changes.
+* **Fusion's underwater slowing** was not switched on (the lead's "Leave land speeds", 2026-11-13). Asked again,
+  the lead chose *"Fusion's underwater physics"* (2026-11-15, night): it is on, `m5-samus-water.md` 5.
 * **The cut-short jump at 00-05's platform edge no longer happens.** Measured (`waterjump.py`): from the water near
   the platform's left edge she now rises 89.75 px (her Hi-Jump) through the one-way platform; the 57.75 px recorded
   as her ordinary jump was the castle's staircase over the pool's left end stopping her head. Whether Aria's own
@@ -2343,8 +2343,8 @@ Section 4's item 4 said her shots, bombs and ball took the priority of Soma's *b
 *weapon's*. Measured (`tools/spikes/samus-castle/weapon_prio.py`, Soma attacking in four rooms): Aria gives his
 weapon (tiles 0x310-0x37F) **the same** priority as his body in every room -- 2 in 00-04 and 03-23, behind the
 railing layers (BG0 and BG1, priorities 0 and 1), and 1 in 00-00. So his knife disappears behind 00-04's railing as
-her shots do. Nothing was changed; whether to draw her shots and bombs in front of the railing anyway, which Aria
-does not do for its own hero, is the lead's call.
+her shots do. Nothing was changed. Asked whether to draw her shots and bombs in front of the railing anyway, the
+lead answered *"Same as Soma"* (2026-11-15, night): they stay as Aria draws its own hero's weapon. Closed.
 
 ## 46. The spike check's own refill (2026-11-15)
 
@@ -2356,3 +2356,16 @@ Every hit still costs 60. Two things seen on the way, both the probe's and not t
 50-frame spike timer on every frame it counts as "damaging", and the Speed Booster counter keeps that true through
 her hurt pose, so it makes a second hit fall due on the next frame (two 60s a frame apart); and one drop of 22 in
 that room comes from something other than the spikes (not looked into). Its mutation `screw` still fails it.
+
+## 47. Fusion's underwater physics in Aria's water; the railings and power bombs settled (2026-11-15, night)
+
+The lead's answers to the three questions of sections 42 and 45: *"Same as Soma"* (the railings: closed, section 45),
+*"Fusion's underwater physics"* and *"Yes"* (curse blocks power bombs too: section 42.2).
+
+Fusion's own routine now slows her in Aria's water: the question its physics routine asks of the block at her feet
+(the call of `ClipdataCheckCurrentAffectingAtPosition` at 0x08004E7C) is answered inside her swap from Aria's water
+cells, so without the Gravity Suit she is slowed exactly as in Fusion's water and with it she is not; Fusion's own
+splash and bubbles stay off (Aria's splash is hers, 42.3). The design, the figures, the check and the `heroes`
+route that had to jump out of 00-05's pool with A held are in `m5-samus-water.md` section 5
+(`samus-water-mars-demo`, mutation `noslow`). VERIFIED.
+

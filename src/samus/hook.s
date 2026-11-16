@@ -284,6 +284,39 @@ sm_blockaction_gate:
     .pool
     .size sm_blockaction_gate, . - sm_blockaction_gate
 
+@ ---- m5 47 (the lead, 2026-11-15: "Fusion's underwater physics"): the call in SamusUpdatePhysics (mf samus.c,
+@ 0x08004E7C) of ClipdataCheckCurrentAffectingAtPosition (mf clipdata.c, 0x08068E70), the question of the block at her
+@ feet from which Fusion chooses her land or her underwater physics. The 8-byte patch replaces the bl and the two
+@ instructions after it and jumps here through r3, with r0 her y and r1 her x in sub-pixels, as the bl had them.
+@ Inside her swap in Aria the unit answers from Aria's cells (samus.c sm_affecting); elsewhere Fusion's own routine is
+@ called, as the bl called it. Then the displaced adds and movs are re-done and SamusUpdatePhysics resumes at
+@ 0x08004E84. r2 and r3 are dead there on every path (written at 0x08004EA6/0x08004EB0 or 0x08004EC0/0x08004ECA before
+@ any read); lr was pushed at the routine's entry and the bl wrote it anyway. Only this one call is answered: the
+@ routine itself is not patched, because Fusion copies it with the rest of its clipdata code into IWRAM
+@ (0x03001484 on, its copy at 0x0300162C) and runs it from there on the station (measured: soma-native found the patched
+@ entry in that copy), and because Fusion's environmental effects, which ask it too, would put Fusion's splash and
+@ bubbles on Aria's tiles.
+    .global sm_physwater_gate
+    .type sm_physwater_gate, %function
+    .thumb_func
+sm_physwater_gate:
+    ldr     r3, =SALL_MAGIC_ADDR
+    ldr     r3, [r3]
+    ldr     r2, =0x53414D55
+    cmp     r3, r2
+    bne     1f
+    ldr     r3, =sm_affecting           @ inside her swap: Aria's water
+    b       3f
+1:  ldr     r3, =sm_fusion_affecting    @ elsewhere: Fusion's own routine
+3:  bl      2f                          @ call via r3 (r0 y, r1 x; the answer in r0)
+    adds    r1, r0, #0                  @ displaced (0x08004E80)
+    movs    r0, #255                    @ displaced (0x08004E82)
+    ldr     r3, =sm_fusion_physwater_resume
+    bx      r3
+2:  bx      r3
+    .pool
+    .size sm_physwater_gate, . - sm_physwater_gate
+
 @ ---- m5 (the lead's third play report, 2026-11-13: soul canisters): the entry of a soul canister's update (cvaos
 @ 0x08044840, patches.json samus-aria-canister). A canister is a room entity of type 4, so it lives in Aria's pickup
 @ pool (slots 0x49-0xCF) and not in the room-entity slots the unit's breakable pass walks; gating its own update costs
