@@ -49,7 +49,12 @@ typedef int s32;
 #define SHOT_S         3                 /* her weapon scale (the lead, 2026-11-13; m5-samus-castle.md 7): a hit
                                           * hands Aria the projectile's own Fusion damage times this. Chosen by
                                           * damage per second against Soma's, not per hit, because she lands about
-                                          * six hits a second to his two. */
+                                          * six hits a second to his two. Since the lead's sixth play report
+                                          * (2026-11-16) it holds only for her bombs, power bombs and contact
+                                          * damage: shot_attack below. */
+#define SHOT_BEAM      6                 /* the lead, 2026-11-16: "Beams need to be like twice as strong" */
+#define SHOT_MISS_NUM  3                 /* and "Missiles need to be like half as strong": x 3/2 */
+#define SHOT_MISS_DEN  2
 
 /* Fusion RAM (vanilla addresses; inside her swap they are live, outside it they are in her buffer) */
 #define gCurrentPowerBomb   0x03000110u
@@ -439,7 +444,24 @@ static s32 aria_damage(s32 a, u32 d)
     return v < 1 ? 1 : v;
 }
 
-/* One hit on one Aria enemy (decision H4: Fusion's damage scaled by SHOT_S). m5 (the lead's play report: "All damage
+/* The attack a hit of hers hands Aria, from the projectile's Fusion (MARS) damage. The lead's sixth play report
+ * (2026-11-16, 00-lead-directives.md): beams twice their strength of before (types 0-9, the charged ones included,
+ * and the flare, 15) and missiles half (10-14, and the diffusion flake, 18, the missile's own pieces); bombs (16),
+ * power bombs (17) and contact (type 0x100 | pose) keep SHOT_S. The attack is what doubles or halves; Aria's own
+ * step then takes the enemy's defence off it, as it does for Soma's.
+ * SM_MUT_DAMAGE_SCALE_ONE (the samus-damage check's breakage): one scale for everything, as before. */
+static s32 shot_attack(u32 d, u32 type)
+{
+#ifndef SM_MUT_DAMAGE_SCALE_ONE
+    if (type < 10 || type == 15)
+        return (s32)d * SHOT_BEAM;
+    if (type < 15 || type == 18)
+        return (s32)d * SHOT_MISS_NUM / SHOT_MISS_DEN;
+#endif
+    return (s32)d * SHOT_S;
+}
+
+/* One hit on one Aria enemy (decision H4: Fusion's damage scaled, shot_attack). m5 (the lead's play report: "All damage
  * values read as 1 when attacking enemies"): before, the scaled damage less 1 came off the enemy's HP here and the
  * enemy's own hit handler (+0x80) was called with an attack-type word 0, whose multiplier in Aria's table (0x080E1320)
  * is 0: the handler dealt 1 and Aria's number showed 1. Now the handler deals the whole damage itself and Aria shows it:
@@ -470,7 +492,7 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
     }
 #else
     volatile s16 *str = (volatile s16 *)0x020131EEu;
-    s32 a = (s32)fusion_damage * SHOT_S;
+    s32 a = shot_attack(fusion_damage, type);
     u32 d = *(volatile u8 *)(ent + 0x3D);
     if (a < 1)
         a = 1;

@@ -14,7 +14,7 @@ On the first frame an enemy's HP falls: every damage number Aria made that frame
 cvaos sub_08042DE8; its digits at +0x18..+0x22, right-aligned, 0x0C blank: read at run time, VERIFIED against the HP)
 is read and compared with the HP each enemy lost.
 Then (m5, 2026-11-13) the enemy's own defence field (+0x3D) is raised to 100 and its HP topped up, and she hits it
-again.
+again; then (2026-11-16) the defence is put back, she is given missiles and hits with one (R held).
 Judged: in N the numbers are the HP taken (Aria's own rule, and the digit reading); in S the same, and more than 1;
 and both of her hits took exactly what Aria's own damage step gives for the attack the unit handed over against the
 defence it met (((attack - defence / 2) * (256 - defence)) >> 8, at least 1; cvaos sub_08021530, read), the hit
@@ -24,7 +24,8 @@ Aria's handler with an attack of 0, which deals 1 and shows 1): S fails. SAMUS_D
 (SM_MUT_DAMAGE_TABLE): on a MARS base her damage comes from the unit's copy of Fusion's per-type table instead of
 MARS's own routines, as it did until 2026-11-13, so her beam pickups move nothing: the attack judgment fails.
 SAMUS_DAMAGE_MUTATE=nopierce (SM_MUT_NO_PIERCE): no shot of hers goes through what it hits, so P's Plasma
-judgment fails.
+judgment fails. SAMUS_DAMAGE_MUTATE=scale (SM_MUT_DAMAGE_SCALE_ONE): one scale (x 3) for every weapon, as before the
+lead's sixth play report (2026-11-16: beams x 2, missiles x 1/2): the beam and missile scale judgments fail.
 SAMUS_DAMAGE_MUTATE=nodef (SM_MUT_DAMAGE_NODEF): the attack computed backwards from a wanted damage, as it was until 2026-11-13, so the enemy's
 defence cancels out and every enemy takes the same: the defence judgments fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -48,7 +49,9 @@ WPN = 0x0203DD00                  # weapons.c: +0x39 MARS's beam damage, +0x3A i
                                   # +0x3C the attack of the last hit, +0x3E the defence it met
 SB_EQ = 0x02035800 + (0x03001310 - 0x03000000)   # her swap buffer's gEquipment (MARS's SamusUpgrades)
 PROJ_BUF = 0x02035800 + 0x960     # her projectile table in the swap buffer, 16 x 0x20 (status byte first)
-SHOT_S = 3                        # weapons.c SHOT_S: a hit's attack is the projectile's damage times this
+SHOT_BEAM = 6                     # weapons.c shot_attack (the lead, 2026-11-16): a beam hit's attack is its damage x 6
+SHOT_MISS = (3, 2)                # and a missile's x 3 / 2 (both were x 3, SHOT_S, before)
+EQ_WEAPONS, EQ_MISSILES = 0x0B, 4 # her gEquipment: weaponsStatus (bit 0 missiles), current missiles
 # MARS's own beam rule is 2 + wave + ice + wide (ref/mars-fusion-asm/src/nonlinear/beam-stacking.s, read), with
 # bits 1 wide, 3 wave, 4 ice of gEquipment.beamStatus. Charge (bit 0) is left clear: only-charge has its own x1.5.
 MARS_BEAM = ((0x00, 2), (0x02, 3), (0x0A, 4), (0x1A, 5))
@@ -108,10 +111,11 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
 
         def hps():
             return {e: s16(t.read(P0 + e * SLOT + 0x34, 16)) for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32)}
-        def one_hit(first, raise_def=False):
+        def one_hit(first, raise_def=False, arm="", name=None):
             """Fire until an enemy loses HP; the drops, the numbers Aria drew, and (m5) the attack the unit handed
             over with the defence it met. With raise_def, every live enemy is given DEF_POKE and the HP to
-            survive on every frame of the pass, so whatever her shot reaches meets the raised defence."""
+            survive on every frame of the pass, so whatever her shot reaches meets the raised defence. arm "R+"
+            holds R throughout, which arms her missiles (Fusion's own key)."""
             for f in range(700):
                 if raise_def:
                     for e in live_enemies(t):
@@ -120,21 +124,23 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
                         if s16(t.read(a + 0x34, 16)) < 0x2000:
                             t.write(a + 0x34, 16, 0x3000)
                 if f % 40 < 30:
-                    t.keys("RIGHT+B" if f % 8 < 2 else "RIGHT")
+                    t.keys("RIGHT+" + arm + "B" if f % 8 < 2 else "RIGHT" + ("+" + arm[:-1] if arm else ""))
                 else:
-                    t.keys("B" if f % 8 < 2 else "none")
+                    t.keys(arm + "B" if f % 8 < 2 else (arm[:-1] or "none"))
                 h0 = hps()
                 before = {e for e in range(0x49, 0xD0) if t.read(P0 + e * SLOT, 32) == fn}
                 t.run(1)
                 h1 = hps()
                 hit = [e for e in h0 if e in h1 and h1[e] < h0[e]]
+                if hit and arm and not 10 <= t.read(WPN + 0x30, 16) <= 14:
+                    continue                           # a beam shot still flying: only a missile's hit counts here
                 if hit:
                     r = {"frame": f, "drops": sorted(h0[e] - h1[e] for e in hit), "slot": hit[0],
                          "numbers": numbers(t, fn, before), "attack": t.read(WPN + 0x3C, 16),
-                         "defence": t.read(WPN + 0x3E, 8)}
+                         "defence": t.read(WPN + 0x3E, 8), "type": t.read(WPN + 0x30, 16)}
                     t.keys("none")
                     t.run(2)
-                    t.shot(os.path.join(out, "%s-hit%s.png" % (tag, "" if first else "-def")))
+                    t.shot(os.path.join(out, "%s-hit%s.png" % (tag, name or ("" if first else "-def"))))
                     return r
             return {}
         if mode == "pierce":
@@ -204,6 +210,16 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
             # instead, so whatever her next shot reaches meets it.
             res["own_defence"] = t.read(P0 + res["slot"] * SLOT + 0x3D, 8)
             res["hard"] = one_hit(False, raise_def=True)
+            # The lead's sixth play report (2026-11-16): her missiles hit at half their strength of before, her beams
+            # at twice. A missile hit, with her missiles given and armed (R held) and every live enemy's defence put
+            # back to the room's own (the zombies of 00-03 share one), so that its drop is a real figure.
+            for e in live_enemies(t):
+                t.write(P0 + e * SLOT + 0x3D, 8, res["own_defence"])
+            t.write(SB_EQ + EQ_WEAPONS, 8, t.read(SB_EQ + EQ_WEAPONS, 8) | 1)
+            t.write(SB_EQ + EQ_MISSILES, 16, 50)
+            t.run(4)
+            res["missile_hit"] = one_hit(False, arm="R+", name="-missile")
+            res["missile_hit"]["missiles_left"] = t.read(SB_EQ + EQ_MISSILES, 16)
     finally:
         t.close()
     return res
@@ -224,6 +240,8 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
         opts["defines"] = {"SM_MUT_DAMAGE_TABLE": 1}
     elif mut == "nopierce":
         opts["defines"] = {"SM_MUT_NO_PIERCE": 1}
+    elif mut == "scale":
+        opts["defines"] = {"SM_MUT_DAMAGE_SCALE_ONE": 1}
     img, _ = C.build_variant("damage-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     fn = number_fn()
@@ -248,11 +266,14 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
         """Aria's own damage step (cvaos sub_08021530, read): ((attack - defence / 2) * (256 - defence)) >> 8."""
         return max(1, ((a - d // 2) * (256 - d)) >> 8)
     hard = s.get("hard") or {}
-    for name, r in (("S", s), ("S hard", hard)):
-        want(r.get("attack") and r.get("drops") and r["drops"][0] == aria_step(r["attack"], r.get("defence", 0)),
+    mh = s.get("missile_hit") or {}
+    for name, r, key in (("S", s, "drops"), ("S hard", hard, "drops"), ("S missile", mh, "numbers")):
+        # A missile's hit can be more than the zombie has left (measured: 66 against 17 HP), so its judgment is on
+        # the number Aria drew, which the other two judge equal to the HP taken.
+        want(r.get("attack") and r.get(key) and r[key][0] == aria_step(r["attack"], r.get("defence", 0)),
              "%s: the hit handed Aria an attack of %r against a defence of %r, so Aria's own step gives %r, and it "
-             "took %r", name, r.get("attack"), r.get("defence"),
-             aria_step(r.get("attack") or 0, r.get("defence") or 0), r.get("drops"))
+             "took %r (%s)", name, r.get("attack"), r.get("defence"),
+             aria_step(r.get("attack") or 0, r.get("defence") or 0), r.get(key), key)
     want(hard.get("defence") == DEF_POKE and s.get("defence") is not None and hard.get("drops")
          and s.get("drops") and hard["drops"][0] < s["drops"][0],
          "S: with the defence raised from %r to %r the same weapon took %r, before %r (less wanted: the enemy's "
@@ -262,10 +283,15 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
          "S: her beam damage read %r as her beam upgrades went %r; MARS's own rule (2 + wave + ice + wide) wants "
          "%r, so the unit is not asking MARS for it", m.get("cached"), ["0x%02X" % b for b, _ in MARS_BEAM],
          [d for _, d in MARS_BEAM])
-    want(m.get("beam") and s.get("attack") == SHOT_S * m["beam"],
-         "S: the hit handed over an attack of %r; MARS says her beam is worth %r, which at the scale of %d is %r",
-         s.get("attack"), m.get("beam"), SHOT_S, SHOT_S * (m.get("beam") or 0))
+    want(m.get("beam") and s.get("attack") == SHOT_BEAM * m["beam"],
+         "S: the hit handed over an attack of %r; MARS says her beam is worth %r, which at the beam scale of %d is %r",
+         s.get("attack"), m.get("beam"), SHOT_BEAM, SHOT_BEAM * (m.get("beam") or 0))
     want(m.get("missile"), "S: MARS's own missile damage was never read (the block holds %r)", m.get("missile"))
+    want(m.get("missile") and mh.get("attack") == m["missile"] * SHOT_MISS[0] // SHOT_MISS[1]
+         and mh.get("missiles_left", 50) < 50,
+         "S missile: the hit handed over an attack of %r (missiles left %r of 50); MARS says her missile is worth %r, "
+         "which at the missile scale of 3/2 is %r", mh.get("attack"), mh.get("missiles_left"), m.get("missile"),
+         (m.get("missile") or 0) * SHOT_MISS[0] // SHOT_MISS[1])
     pc = pr.get("pierce") or {}
     want((pc.get("plasma") or {}).get("through", 0) > 0,
          "P: with the Plasma Beam owned every hit ended the shot that made it (%r), so her shots are not going "
