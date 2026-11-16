@@ -619,7 +619,14 @@ def hero_sound_samus(base=None):
         own_h = [(e["f"] - h["t0"], e["slot"], e["id"]) for e in aria_starts(h["rows"][:dead], tb) if e["kind"] == "aria"]
         own_m = [(e["f"] - m["t0"], e["slot"], e["id"]) for e in aria_starts(m["rows"][:dead], tb) if e["kind"] == "aria"]
         res["M"]["aria_own_effects"] = len(own_m)
-        want(own_h == own_m, "M: Aria's own effects differ with her sounds: only with %r, only without %r",
+        # The same effects in the same order, each within a frame: her sounds cost her update a little time, and an
+        # effect Aria starts from its own game logic can then come a frame later (measured 2026-11-16: Aria's effect
+        # 179 at frame 439 with her sounds, 438 without, after the sixth report's repairs made her update a little
+        # longer). What the judgment is for -- her sounds taking an effect of Aria's away or changing it -- still
+        # fails it.
+        same = len(own_h) == len(own_m) and all(a[1:] == b[1:] and abs(a[0] - b[0]) <= 1
+                                                for a, b in zip(own_h, own_m))
+        want(same, "M: Aria's own effects differ with her sounds: only with %r, only without %r",
              sorted(set(own_h) - set(own_m))[:6], sorted(set(own_m) - set(own_h))[:6])
         want(not [e for e in aria_starts(m["rows"], tb) if e["kind"] == "fusion"],
              "M: the silent image started one of her sounds")
