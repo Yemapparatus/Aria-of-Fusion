@@ -1243,3 +1243,20 @@ What this fixes:
   Attack when fast enough: the lead likes both ways), the wrecking balls, the chests, the floor before Legion, the
   Arena's challenge room.
 - **Still open:** Legion does not spawn for her; the challenge room's ceiling spikes do not hurt her.
+
+**The lead's notes on freezing, the same day:**
+
+> Very impressive implementation first of all. Frozen enemies can be a bit jank even in native Fusion, so already
+> you've done well. Some oddities:
+>
+> * Poison worm (and I assume giant worm) still move while frozen
+> * Frozen Triton still has a hitbox on his trident
+> * Ice doesn't seem to freeze fish head, didn't test on bone pillar
+>
+> It might be worth doing a frozen enemy audit on all enemies, there's bound to be some more weirdness
+
+What this fixes:
+
+- **To repair:** Poison Worm (and, the lead assumes, Giant Worm) moves while frozen; a frozen Triton's trident still
+  hurts; Fish Head does not freeze (Bone Pillar untested).
+- **To do:** an audit of freezing across all of the castle's enemies.
