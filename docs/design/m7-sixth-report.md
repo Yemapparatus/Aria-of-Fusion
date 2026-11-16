@@ -136,3 +136,21 @@ Aria's player keys), so she rides it.
 Check `samus-elevator-mars-demo` (new): on it at the top, DOWN, then UP. VERIFIED (2026-11-16): her feet at 159, then
 415 (floor 1), then 159 again, as Soma's own ride (measured the same way: 159 -> 415). Mutation `air`
 (`SM_MUT_ELEVATOR_AIR`): she falls to 703, the shaft's bottom; fails.
+
+## 8. Her hurtbox no larger than Soma's
+
+**The lead:** "Samus is too big in ball form to dodge Death or Balore. Can we shrink the hittable size of Samus's
+hurtbox to the same as Soma's", and the Reading confirmed: in every pose, and in the ball no larger than his crouching
+box. What Aria's enemies hit is the player hurtbox Aria's own routine (cvaos `sub_08042584`) lays out from slot 0's
+entry of the hitbox table (0x03001A58 + 8 x +0x73, its +4: offsets from the feet, width, height). Soma's animation
+writes that entry; it does not run while she plays. Measured in 00-03: her box was Soma's standing box, 12 x 28, in
+every pose, the ball included; his crouching box is 12 x 14.
+
+`samus.c` `her_hurtbox`: before Aria's routine runs, the entry is set for her pose: crouched or in the ball (Fusion's
+crouching poses, morphing to the ball's mid-air, the ball's hurt, knock-back, pull-in and frozen poses) Soma's
+crouching box as measured on him (x -5, y -16, 12 x 14), every other pose his standing box (x -6, y -32, 12 x 28).
+
+Check `samus-hurtbox-mars-demo` (new): Soma standing and crouching (the yardstick), she standing, crouching and in the
+ball. VERIFIED (2026-11-16): Soma 12 x 28 and 12 x 14; she 12 x 28, 12 x 14 (pose 7) and 12 x 14 (pose 0x0D). Mutation
+`stand` (`SM_MUT_HURTBOX_STAND`): 12 x 28 crouched and in the ball; fails. Not measured: Death's and Balore's attacks
+against the ball themselves.

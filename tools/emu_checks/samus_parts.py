@@ -28,6 +28,15 @@ samus-elevator-mars-demo   The Arena's elevator (08-05, special object 0x17; the
   object's own floor 1) and back at the top after UP.
 Mutation: SAMUS_ELEVATOR_MUTATE=air (SM_MUT_ELEVATOR_AIR): its floor is air to her; she falls to the shaft's
   bottom.
+
+samus-hurtbox-mars-demo   Her hurtbox no larger than Soma's (the lead: "Samus is too big in ball form to dodge Death or
+  Balore", and in every pose, the ball no larger than his crouching box; src/samus/samus.c her_hurtbox). Two
+  sessions in 00-03: New as SOMA standing, then DOWN (crouching); New as SAMUS standing, DOWN (crouching), DOWN again
+  (the ball). Each time the player hurtbox Aria laid out (IWRAM 0x03001A50: x0, y0, x1, y1) is read. Judged: hers
+  standing is no larger than his standing (width and height), and hers crouching and in the ball no larger than his
+  crouching.
+Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
+  pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -287,5 +296,70 @@ def samus_elevator(check="samus-elevator-mars-demo", base="mars-demo"):
     return not P, res
 
 
+def boxes(img, out, tag, hero):
+    t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
+    p = AP.Play(t, [])
+    res = {}
+
+    def rect():
+        x0, y0 = t.read(0x03001A50, 16), t.read(0x03001A52, 16)
+        x1, y1 = t.read(0x03001A54, 16), t.read(0x03001A56, 16)
+        return {"w": x1 - x0, "h": y1 - y0, "pose": t.read(0x02035800 + 0x1245, 8) if hero == 0 else None}
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, hero, [], tag)
+        if hero == 0:
+            W.ride_in(p, [], tag)
+            W.step_off_and_board(p, 0, [], tag)
+            W.elevator_to_castle(p, [], tag)
+        p.run(100)
+        aria_room_request(t, 0, 3, 300, 150)
+        p.run(40)
+        res["stand"] = rect()
+        for name in ("crouch", "ball") if hero == 0 else ("crouch",):
+            t.keys("DOWN")
+            p.run(8)
+            t.keys("none" if hero == 0 else "DOWN")
+            p.run(8)
+            res[name] = rect()
+        t.keys("none")
+    finally:
+        t.close()
+    return res
+
+
+def samus_hurtbox(check="samus-hurtbox-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_HURTBOX_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "stand":
+        opts["defines"] = {"SM_MUT_HURTBOX_STAND": 1}
+    img, _ = C.build_variant("hurtbox-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    n = res["N"] = boxes(img, out, "N", 1)
+    s = res["S"] = boxes(img, out, "S", 0)
+
+    def fits(a, b):
+        return a and b and a["w"] <= b["w"] and a["h"] <= b["h"] and a["w"] > 0 and a["h"] > 0
+    if not (n.get("stand", {}).get("h", 0) > n.get("crouch", {}).get("h", 99)):
+        P.append("N: Soma's crouching box is not lower than his standing one: %r" % n)
+    for pose, his in (("stand", "stand"), ("crouch", "crouch"), ("ball", "crouch")):
+        if not fits(s.get(pose), n.get(his)):
+            P.append("S: her %s box %r is larger than Soma's %s box %r" % (pose, s.get(pose), his, n.get(his)))
+    if (s.get("ball") or {}).get("pose") not in (0x0D, 0x0E, 0x10):
+        P.append("S: not in the ball for the ball's box: %r" % s.get("ball"))
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
 CHECKS = {"samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
-          "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator}
+          "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
+          "samus-hurtbox-mars-demo": samus_hurtbox}

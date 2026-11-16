@@ -206,6 +206,7 @@ extern void sm_entities_scroll(s32 bg);
 extern void sm_room_stream(void);
 extern void sm_animate(u8 *e);
 extern void sm_player_hurtbox(void);
+static void her_hurtbox(void);
 extern void sm_aria_play_song(u32 id);         /* cvaos PlaySong */
 extern void sm_ProjectileUpdate(void);
 extern int sm_aria_damage_enemy(u32 enemy, u32 attacker, const u16 *hit);   /* cvaos sub_0806E218 */
@@ -1985,6 +1986,31 @@ static void puzzle_check(void)
 #endif
 }
 
+/* The lead's sixth play report (2026-11-16): "Samus is too big in ball form to dodge Death or Balore. Can we shrink the
+ * hittable size of Samus's hurtbox to the same as Soma's", confirmed the same day: in every pose her box is no larger
+ * than Soma's, and in the ball no larger than his crouching box. What Aria's enemies hit is the player hurtbox Aria's
+ * own routine (cvaos sub_08042584) lays out from slot 0's entry of the hitbox table (0x03001A58 + 8 * +0x73, its +4:
+ * x and y offsets from the feet, width, height). Soma's animation writes that entry for his frame; it does not run
+ * while she plays, so her box was whatever Soma's last frame left: measured in 00-03, his standing box (x -6, y -32,
+ * 12 x 28) in every pose of hers, the ball included. Now the entry is set for her pose before the routine runs:
+ * crouched or in the ball (mf poses CROUCHING..SHOOTING_AND_CROUCHING, MORPHING..MORPH_BALL_MID_AIR, the ball's hurt,
+ * knock-back, pull-in and frozen poses) Soma's crouching box as measured on him (x -5, y -16, 12 x 14), every other
+ * pose his standing box. SM_MUT_HURTBOX_STAND (the check's breakage) leaves the entry as Soma left it. */
+static void her_hurtbox(void)
+{
+#ifndef SM_MUT_HURTBOX_STAND
+    volatile signed char *b = (volatile signed char *)(0x03001A58u + 8u * F8(0x020004E4u + 0x73) + 4u);
+    u32 pose = F8(SB(gSamusData + 1));
+    if ((pose >= 0x07 && pose <= 0x09) || (pose >= 0x0C && pose <= 0x10) || pose == 0x12 || pose == 0x14
+        || pose == 0x1B || pose == 0x32 || pose == 0x33) {
+        b[0] = -5; b[1] = -16; b[2] = 12; b[3] = 14;   /* Soma crouching */
+    } else {
+        b[0] = -6; b[1] = -32; b[2] = 12; b[3] = 28;   /* Soma standing */
+    }
+#endif
+    sm_player_hurtbox();
+}
+
 static void spike_check(void)
 {
 #ifndef SM_MUT_NO_SPIKES
@@ -2444,7 +2470,7 @@ void sm_update(u8 *e)
          * knockback the next, back through the door). Aria's own routine puts the box on slot 0 as it is now; it
          * reads slot 0 and writes only the box. Not before her first frame in play of this boot. */
         if (!(CTL[1] & 1))
-            sm_player_hurtbox();
+            her_hurtbox();
 #endif
         return;
     }
@@ -2768,7 +2794,7 @@ void sm_update(u8 *e)
      * CTL+0x41 bit4 (test). */
     if (CTL[0x41] & 0x10)
         sm_animate(e);
-    sm_player_hurtbox();
+    her_hurtbox();
     /* Soma's entries are emitted by Aria's sprite pass and replaced by hers in sm_aria_draw (his place in OAM and
      * his priority); CTL+0x41 bit5 (test) hides them as before. */
     if (CTL[0x41] & 0x20)
