@@ -339,8 +339,11 @@ VERIFIED (2026-11-16): Soma held at 454, freed at 1196; she held at 372, freed a
 hitbox." 08-11's ceiling holds spike cells facing down (type 1, Aria's live cells: row y 72 at x 384-415 and 736-767,
 air below). Her spike check (`samus.c` `spike_check`) asked only the cells at and under her feet, and returned at
 once when they held no floor effect. Now the cell just above her head (her y plus Fusion's drawDistanceTop,
-gSamusData +0x26: -30 px standing, measured) is asked first, and a spike there hurts her as one under her feet does
-(Aria's own DamagePlayer, the same timer). Counter EWRAM 0x0203DC2C (frames a ceiling spike was taken).
+gSamusData +0x26: -30 px standing, measured) is asked first, and while she is in the air and not already hurt or
+thrown, a spike there hurts her as one under her feet does (Aria's own DamagePlayer, the same timer). The first
+build took it on every frame: in `samus-spikes-mars-demo`'s spike room a floor spike's knock-back lifted her head
+into the spikes above and its third placement found her elsewhere (measured, the check failed; it passes with the
+rule above). Counter EWRAM 0x0203DC2C (frames a ceiling spike was taken).
 
 Check `samus-ceiling-mars-demo` (new): dropped in just under the ceiling at x 200 (no spikes) and at x 396 (spikes).
 VERIFIED (2026-11-16): nothing at 200; at 396 a hit and Fusion's knock-back. Mutation `none`

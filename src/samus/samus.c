@@ -2123,19 +2123,25 @@ static void spike_check(void)
     s32 x = (s32)(s16)F16(gSamusData + 0x16) >> 2;     /* her own pixels: room x + X_OFF, and her feet */
     s32 y = (s32)(s16)F16(gSamusData + 0x18) >> 2;
     u32 ours = CONTACT_HELD;                           /* m5 32: her hit pass raised Aria's counter last frame */
+    u32 ceiling;                                       /* m7: a spike above her head this frame */
     CONTACT_HELD = 0;                                  /* read once, whatever this frame does below */
     SPIKE_SEEN = (u8)cell(x, y - 1);
     SPIKE_BELOW = (u8)cell(x, y + 1);
     /* The lead (2026-11-16, of the Arena's challenge room 08-11): "there are some spikes on the ceilling that don't
      * seem to have a hitbox". Its ceiling (row y 72) is spike cells facing down (type 1, measured: eight of them, air
-     * below); only the cells at and under her feet were asked (and the check returned at once when they held no effect). The cell just above her head (her y plus Fusion's
+     * below); only the cells at and under her feet were asked (and the check returned at once when they held no
+     * effect). The cell just above her head (her y plus Fusion's
      * drawDistanceTop, gSamusData +0x26) is asked too, and a spike there hurts her as one under her feet does.
      * SM_MUT_NO_CEILING_SPIKES is the check's breakage. */
+    ceiling = 0;
 #ifndef SM_MUT_NO_CEILING_SPIKES
     {
         u32 head = (u8)cell(x, y + ((s32)(s16)F16(gSamusData + 0x26) >> 2) - 1);
-        if (spike_cell(head) && !spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW)) {
-            SPIKE_SEEN = (u8)head;
+        u32 pose = F8(gSamusData + 1);
+        if (spike_cell(head) && !spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW)
+            && F8(gSamusData + 0x20) != 0 && !(pose >= 0x11 && pose <= 0x14)) {
+            /* in the air, not being hurt or thrown already: a jump into it, as Aria's hero meets a ceiling */
+            ceiling = 1;                               /* (SPIKE_SEEN stays the cell at her feet: checks read it) */
             CEIL_SPIKES++;
         }
     }
@@ -2178,10 +2184,10 @@ static void spike_check(void)
                 GEAR_FRAMES++;
         }
 #endif
-        if (t > 1)
+        if (t > 1 && !ceiling)
             return;
     }
-    if (!spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW))
+    if (!spike_cell(SPIKE_SEEN) && !spike_cell(SPIKE_BELOW) && !ceiling)
         return;
     if (SPIKE_TIMER)
         return;
