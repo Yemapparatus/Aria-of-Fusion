@@ -655,6 +655,25 @@ extern void sm_aria_torch_update(u8 *e);
 extern void sm_aria_wall_update(u8 *e);
 extern u32 sf_enemy(u32 ent);                            /* freeze.c: an Aria enemy by its id's own update */
 
+/* The lead (2026-11-15, of Galamoth's gate: "Maybe freezing him could work though? that could be cool"; 2026-11-16,
+ * "Yes"). Chronomage (enemy 0x28, only in 04-02) rewinds the hero to 04-04 when he comes within 111 px of him (cvaos
+ * sub_080B6D68, sub_080B6DEC: a TeleportPlayer after his wind-up) unless the hero has the time-stop ability (Galamoth;
+ * Aria's ability bits, 0x02013396, bit 5), which she never has: in the playtest mode Galamoth's canister is her Ice
+ * Beam. Measured in 04-02 (tools/spikes/samus-mode/roomwalk.py): the rewind takes her as it takes Soma. He keeps
+ * +0x72 bit 2, out of the player's reach, so nothing of hers touched him. Now her pass reaches him, and only a
+ * freezing shot does anything there: it freezes him without a hit (his update is held while he is frozen, so he
+ * cannot rewind; freeze.c), and any other shot goes through as before. SM_MUT_CHRONO_IMMUNE is the check's breakage. */
+#define CHRONOMAGE     0x28
+static u32 chronomage(u32 ent)
+{
+#ifdef SM_MUT_CHRONO_IMMUNE
+    (void)ent;
+    return 0;
+#else
+    return *(volatile u8 *)(ent + 0x36) == CHRONOMAGE && sf_enemy(ent);
+#endif
+}
+
 static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 {
     u32 ent = 0x020004E4u + e * 0x84, fn = *(volatile u32 *)ent;
@@ -671,8 +690,8 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 #endif
     }
 #ifndef SM_MUT_HIT_ANY
-    if (*(volatile u8 *)(ent + 0x72) & 4)              /* Aria's own gate: the player's attack cannot reach it */
-        return 0;
+    if ((*(volatile u8 *)(ent + 0x72) & 4) && !chronomage(ent))
+        return 0;                                      /* Aria's own gate: the player's attack cannot reach it */
 #endif
     ex = *(volatile s16 *)(ent + 0x42) + CAM_X;
     ey = *(volatile s16 *)(ent + 0x46) + CAM_Y;
@@ -850,6 +869,17 @@ void sw_hit_pass(u8 *player)
                 continue;
             if (px + rx < x0 || px - rx > x1 || py + ry < y0 || py - ry > y1)
                 continue;
+            if ((*(volatile u8 *)(ent + 0x72) & 4) && chronomage(ent)) {
+                /* out of the player's reach by Aria's own bit: only her ice holds him (above) */
+                if (rule == ICE_NONE || sf_frozen(ent) || !sf_freezable(ent))
+                    continue;
+                sf_freeze(ent);
+                CTL[0x47] = (u8)e;
+                if (rule == ICE_FLAKE || pierces(t))
+                    continue;
+                pr[0] = 0;                             /* the shot ends on him */
+                break;
+            }
             if (rule == ICE_FLAKE) {
                 /* mf ProjectileDiffusionFlakeHitSprite: a flake touches only an enemy that can be frozen and is
                  * not yet, takes 1 from it (here through Aria's own step), never kills it, freezes it, and goes on:

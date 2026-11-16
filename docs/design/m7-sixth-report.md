@@ -163,9 +163,30 @@ against the ball themselves.
 | Chests "containing treasure and rippers" | not found | Coffins and large candles (special 0x0E) break under her fire; the Mimic chests (enemy 0x60: 03-16, 10-06, 11-05, 11-25) take her hits (10-06: HP 100 -> -12, Aria named it "Mimic"); Rippers (enemy 0x4A, only 07-55) have HP and are in her pass. | the room of a chest that stays intangible |
 | Graham | not measured | Aria's room request puts her in 09-04 held by the scene before his fight (Aria's hold 4); his fight was not reached here. The objects-and-parts change (4) may be what he needed (his "hurtable only as the fight starts" fits a body that hands its box to parts), INFERRED. | play, or a way into his fight for a check |
 | True ending (Flame Demon, Giant Bat, Succubus equipped) | not built | Her pause menu equips souls in Aria's own slots, so Aria's own test sees them (INFERRED, not run). Open: whether `scene_check` (no story scenes while she plays) removes the scene the true ending needs after Graham. | after Graham |
-| Chronomage (Galamoth's gate) | measured in part | **Correction:** Chronomage is enemy 0x28, in 04-02 only (x 256), the hallway before 04-01 and 04-00 (the Dainslef's, her Ice Missiles). The earlier spike (`chronomage.py`) watched enemy 0x37, which is Gremlin. Aria's room request into 04-02 is rewound at once for either hero (to x 552, y 49); entering from 04-01 by its door was not managed in the time. | the rewind with her, frozen and not (medium) |
+| Chronomage (Galamoth's gate) | built, section 10 | | |
 | Legion not spawning; the floor before it | not started | Legion is enemy 0x6C, in 07-37 (x 256, y 256, var 1). | measure |
 | The Arena's bottom challenge room | not started | | measure |
 | No save after a warp | not started | | needs a warp then a statue |
 | Sound under the Space Jump | not diagnosed | Her sound requests are logged by `sound.c` (EWRAM 0x0203F300); which Fusion sound plays under the spin was not found by reading. | listening, or the lead's description |
 | Major pickup jingle cut short | not started | where it happens was never answered | the lead's room |
+
+## 10. Chronomage: his rewind takes her, and her ice holds him
+
+**The lead:** "When Chronomage sees you, he instantly reverses time to when you're not in the hall anymore ... Maybe
+freezing him could work though? that could be cool" (2026-11-15), then "Yes" (build it). Chronomage is enemy 0x28,
+only in 04-02 at x 256, the hallway between 04-04 and 04-01 (04-00 beyond: the Dainslef's place, her Ice Missiles).
+Read (cvaos `EnemyChronomageUpdate`, `sub_080B6D68`, `sub_080B6DEC`): when the hero comes within 111 px he winds up
+(animations, sound 0xEC, about 60 frames), then, unless Aria's ability bits (0x02013396) hold bit 5 (Galamoth's) or the
+time-stop word (0x020004BE) is set, he calls TeleportPlayer back to 04-04. He keeps +0x72 bit 2: out of the player's
+reach. Measured (`roomwalk.py`): the rewind takes her as it takes Soma (her ability bits are 0: in the playtest mode
+Galamoth's canister is her Ice Beam); earlier she seemed to pass only because the Speed Booster carried her out of the
+room first. The earlier spike's "Chronomage" (enemy 0x37) was Gremlin.
+
+`weapons.c` `chronomage`: her pass reaches him despite his bit, and only a freezing shot does anything there: it
+freezes him with no hit (his update is held while frozen, `freeze.c`, so he cannot wind up or rewind); other shots go
+through as before. Frozen, he is a solid block (Fusion's rule for frozen sprites): she jumps over him. A freeze lasts
+240 frames (`m7-samus-freeze.md`).
+
+Check `samus-chrono-mars-demo` (new), from 04-04 towards 04-01, her Speed Booster taken off: R walks on and is rewound
+to 04-04; F fires three ice shots from x 420, walks to him and jumps. VERIFIED (2026-11-16): R rewound (rooms 04-04,
+04-02, 04-04); F one freeze, no rewind, 04-01 reached. Mutation `immune` (`SM_MUT_CHRONO_IMMUNE`): F rewound; fails.

@@ -5,7 +5,7 @@ IMG= another.
 
     HERO=samus|soma ROOM=07-27 AT=x,y KEYS=RIGHT FRAMES=300 EVERY=10 SHOTS=60,150 SUIT=0x20 TAG=name
 SUIT (Samus) writes her gEquipment.suitMiscStatus before the walk (0 none, 0x20 Gravity). PRE=KEYS:n,KEYS:n runs key
-steps before the logged walk. WAIT=n frames after the request (40). TAP=n presses KEYS for 2 frames of every n (fire). WATCH=0xADDR:bits,... adds memory reads to each line. Screenshots to build/samus-mode/walk-<hero>-<room><TAG>/."""
+steps before the logged walk. WAIT=n frames after the request (40). TAP=n presses KEYS for 2 frames of every n (fire). WATCH=0xADDR:bits,... adds memory reads to each line. POKE=0xADDR:bits:value,... writes after the arrival. Screenshots to build/samus-mode/walk-<hero>-<room><TAG>/."""
 import os
 import sys
 
@@ -55,6 +55,9 @@ try:
     p.run(int(E("WAIT", "40")))
     if hero == 0 and E("SUIT") is not None:
         t.write(SB_EQ + 0x0C, 8, int(E("SUIT"), 0))
+    for w in [w for w in E("POKE", "").split(",") if w]:
+        a, b, v = w.split(":")
+        t.write(int(a, 0), int(b), int(v, 0))
     print("arrived", W.a_room(t), "x", W.a_x(t), "y", y(), flush=True)
     t.shot(os.path.join(out, "0-arrived.png"))
     for step in [s for s in E("PRE", "").split(",") if s]:
