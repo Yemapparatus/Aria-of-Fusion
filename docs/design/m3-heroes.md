@@ -675,6 +675,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 |---|---|---|
 | `src/samus` (12) | Aria | 0x080149D8 (create table word), 0x0802173C (DamagePlayer, 8 B: the hit scale), 0x0803DB6C (the frame's draw hook, 8 B) |
 | | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each); the sprite-test gate 0x08082888 (ProjectileCheckHittingSprite, 8 B, 2026-11-12, `m5-samus-speed.md` 7); the block-action gate 0x0806B424 (BlockApplyClipdataAction, 8 B, `m5-samus-speed.md` 8); SamusUpdatePhysics's water question, the call at 0x08004E7C (8 B, 2026-11-15, `m5-samus-water.md` 5) |
+| `src/aria` (the Samus playtest mode's way back, group `samus-mode`, 2026-11-15) | Aria | 0x0805B598 (Object20Update's call of the scene script, 8 B; guard 18 B to 0x0805B5A9), `m7-samus-mode.md` 8 |
 | `src/soma` (14) | Fusion | 0x0800C594 (SamusDraw), 0x0800DF94 (TransferSamusGraphics), 0x08072768 (HUD draw), 0x0800FE18 (TakeDamageFromSprite), 0x08012340, 0x0801236C, 0x08012398, 0x080123C4 (the four refills), 8 B each; six words of the Samus function table 0x0828FD00-0x0828FD18 |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
@@ -705,6 +706,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203F7D8-0x0203F7DF | the breakables' record (2026-11-13): the sources that have taken a wall's HP and which wall, canisters broken, torches and large candles broken | `candles.c` |
 | 0x0203F7E0-0x0203F7ED | 2026-11-15 (m5 41-44): +0/+1 the beams and weapons her shot tiles were loaded for, +2 u16 the loads a change of kit asked for; +4 u16 energy poison took, +6 u16 frames the curse refused her missile button; +8 she was in water last update, +9/+0A splashes in and out; +0B she hung last update, +0C u16 hangs moved onto Aria's ledges | `samus.c` |
 | 0x0203F7F0-0x0203F7F7 | the Aria unit's visitor hook word (hers to write) | `src/aria` |
+| 0x0203F7F8-0x0203F7FB | (not the Samus unit's: the Aria unit's, the Samus playtest mode only, 2026-11-15) the way back's question: phase, cursor, frame counter, the scene's slot (`m7-samus-mode.md` 8) | `src/aria/mode.c` |
 
 IWRAM in Aria: the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,
 0x03004D00-0x03004DFF and 0x03005300-0x030053FF, swapped in and out around her update, and the byte 0x03006000 held
@@ -728,6 +730,7 @@ table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her dea
 | Pause screen (BG) | BG1 tiles 0x57-0x5A (the name), 0x62-0x63 (PB), 0x64 (the kit's cursor marker), the eighteen stat-label tiles 0x54-0x56, 0x5F-0x61, 0x68-0x6D and 0x74-0x79 (the kit's letters), and the portrait's upper 36 tiles 0x6E-0x73, 0x7A-0x85, 0x88-0x8D, 0x94-0x99, 0x9D-0xA2, which hold her own sprite (2026-11-13); cells of rows 1-8; BG0 cells of row 4. The tiles above 0xA5 belong to the menu's other pages and are not ours. |
 | Pause screen (BG palette) | **Row 14** while the status page is up: the page's panel colour at index 1 and her live palette (mf `gSamusPalette`) at 2-15, so her portrait wears the suit she wears (2026-11-13). No cell of any page of the menu and no cell of a room names rows 5, 9, 11 or 14 (measured, `tools/spikes/samus-menu/palette.py`); the menu loads all sixteen rows when it opens and the room loads them all again when it closes, so the row is ours only while the page is there. |
 | Aria's music players | 1 (any sound of two or more tracks, her dying sound), 2, 4, 5, 6, 7 |
+| The way back's question (the Aria unit, the Samus playtest mode only, 2026-11-15; `m7-samus-mode.md` 8) | While it is up in 00-00: BG0 glyph tiles 0x06005000-0x060067FF (the save statue's area) and BG0 map cells of rows 5-6 (columns 6-23) and 8-9 (8-12, 17-21), zeroed when it closes; BG rows 13 and 14 as every room holds them (the statue's text palette), not written. No OBJ tile or row. Aria's own save statue draws its Yes/No boxes in **OBJ row 14** (measured in 00-14), so row 14 is not free of Aria entries in a save room |
 
 **RAM, the Soma unit (in Fusion).** IWRAM, ASSUMED free (the soma-in-fusion study's canary over
 0x03005630-0x03007BFF stayed intact in vanilla; MARS allocates about 0x170 bytes from 0x03005630); Fusion's start-up

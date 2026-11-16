@@ -65,6 +65,12 @@ try:
         p.press("UP", 4, 30)
         print("UP at x", W.a_x(t), "lock", t.read(C.A_LOCK, 8), "scenes", scenes(), flush=True)
         t.shot(os.path.join(out, "3-up-%d.png" % target))
+        print("  regs dispcnt %04X shadow %s" % (t.read(0x03002CB0, 16), " ".join(
+            "%04X" % t.read(0x03002C60 + o, 16) for o in range(0, 0x50, 2))), flush=True)
+        print("  bg0cnt %04X text pen %d,%d window %d,%d-%d,%d glyph base %08X fg %d bg %d" % (
+            t.read(0x04000008, 16), t.read(0x020115A0, 16), t.read(0x020115A2, 16), t.read(0x020115AA, 16),
+            t.read(0x020115AC, 16), t.read(0x020115AE, 16), t.read(0x020115B0, 16), t.read(0x02011598, 32),
+            t.read(0x020115C4, 16), t.read(0x020115C6, 16)), flush=True)
         for k in range(12):
             p.press("A", 4, 12)
         print("  after A: lock", t.read(C.A_LOCK, 8), "HP", t.read(C.A_HP, 16), flush=True)

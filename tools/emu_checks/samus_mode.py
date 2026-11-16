@@ -1,5 +1,5 @@
 """The Samus playtest mode's journey (docs/design/m7-samus-mode.md; layout.json samus_mode; make samus-mode): from
-the station's docking bay, under her ship, to the castle's start with Mina and Arikado.
+the station's docking bay, under her ship, to the castle's start with Mina and Arikado, and back.
 
 samus-mode   The mode's image (bare MARS base, both hero units, --samus-mode, the mode's links and starts). One tracer
 session, under a minute: New as SAMUS on a blank chip.
@@ -17,9 +17,26 @@ session, under a minute: New as SAMUS on a blank chip.
              tools/spikes/samus-mode/vanilla_start.py), the opening scene holds her within 120 frames (Aria's hold
              0x0200001B non-zero), A presses take its dialogue on, START (Aria's own skip) frees her, and RIGHT then
              moves her at least 50 px.
+The way back (m7 section 8, src/aria/mode.c; the mode's state bytes at EWRAM 0x0203F7F8):
+  question   Beside Mina (x 128), UP opens her talk (Aria's hold) and A ends it; within 30 frames of the end the question
+             opens (phase 1), on No, held by the scene: RIGHT held for 20 frames moves her by at most 1 px; LEFT moves
+             the cursor to Yes and RIGHT back to No. A picture of it: 6-question.png.
+  no         B closes it (phase 0, the hold lifted within 30 frames), she stays in the castle (Aria, 00-00, no hand-over)
+             and RIGHT moves her at least 20 px.
+  yes        Mina again, LEFT, A: the picture fades (every frame until the hand-over lit, at most 24 of them), then the
+             hand-over to the mode's return arrival (layout.json samus_mode.return_arrival, the start's own arrival:
+             the same entry id New took) as a crossing (AP.judge_window: black until the first lit frame, which is
+             Fusion in play, within the crossing budget of 60 frames; no kernel screen). At the station Fusion's own
+             release again (poses 0x20 -> 0x39, lowered 60 px). The chip: no checkpoint (the directory's save count and
+             committed bytes as before, every committed copy of both games byte for byte) and Aria's live copy written
+             and flagged (an exit's write).
+  again      A second trip: boarding and departure as before, the castle's start resumed from that live copy (no opening:
+             she is free within 120 frames), Arikado there (00-00's later scene, script 27) talked to beside x 132
+             until the question opens, LEFT, A: the station again.
 Mutations: SAMUS_MODE_MUTATE=nodepart (FUSION_MUT_NO_DEPART: the ship refills and asks to save, as on the station)
 fails boarding; seen (ARIA_MUT_OPENING_SEEN: the castle's start marks the opening seen, as every other arrival) fails
-castle.
+castle; noquestion (ARIA_MUT_NO_QUESTION: a talk ends as in vanilla Aria) fails question; noreturn (ARIA_MUT_NO_RETURN:
+yes answers as no does) fails yes.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -28,14 +45,137 @@ import os
 from . import _common as C
 from . import adventure_play as AP
 from . import demo_world as W
+from . import frontend_common as F
 from . import heroes_play as H
 
+import crossings  # noqa: E402  (tools/ is on sys.path through _common)
 import sram_trace as T  # noqa: E402
 
 X, Y, POSE = 0x0300125A, 0x0300125C, 0x03001245     # Fusion gSamusData +0x16, +0x18 (sub-pixels), +1
 SUBMODE, STAGE, SUBSTAGE, MODE_STATE = 0x03000BE0, 0x0300148C, 0x03001698, 0x03006370
 PAUSE_FLAG = 0x03000B84                            # mf gPauseScreenFlag (linker.ld 0x00000b84)
 VANILLA_START_X = 168
+WAY = 0x0203F7F8                                   # src/aria/mode.c: phase, cursor, frames, the scene's slot
+MINA_X, ARIKADO_LATER_X = 128, 132
+MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
+             "noreturn": "ARIA_MUT_NO_RETURN"}
+
+
+def release(t, maxf=400):
+    """Fusion's release under the gunship, from the arrival's first lit frame: the poses in the order they come (pose 0
+    while the arrival is still settling is left out), y when she is first on the pad (0x20) and 30 frames after she
+    faces the screen (0x39), and the frame of each."""
+    poses, y0, f0, f1 = [], None, None, None
+    for i in range(maxf):
+        pose = t.read(POSE, 8)
+        if pose and (not poses or poses[-1] != pose):
+            poses.append(pose)
+        if pose == 0x20 and y0 is None:
+            y0, f0 = t.read(Y, 16) // 4, i
+        if pose == 0x39 and f1 is None:
+            f1 = i
+        if f1 is not None and i >= f1 + 30:
+            break
+        t.run(1)
+    return {"room": [t.read(0x0300002C, 8), t.read(0x0300002D, 8)], "first_pose": poses[0] if poses else None,
+            "last_pose": poses[-1] if poses else None, "y": [y0, t.read(Y, 16) // 4], "on_pad_at": f0,
+            "facing_at": f1, "poses": poses[:8]}
+
+
+def released(st):
+    return (st["room"] == [0, 0] and st["first_pose"] == 0x20 and st["last_pose"] == 0x39 and st["y"][0] is not None
+            and 58 <= st["y"][1] - st["y"][0] <= 61)
+
+
+def board_and_depart(t, out, tag):
+    """Away from the ship and back under it to the same quarter pixel; then the boarding, the ending's ship-leaving
+    stage and the handover, frame by frame."""
+    x0 = t.read(X, 16)
+    t.keys("LEFT")
+    t.run(25)
+    t.keys("none")
+    t.run(50)
+    for _ in range(200):
+        x = t.read(X, 16)
+        if abs(x - x0) <= 4:
+            break
+        t.keys("RIGHT" if x < x0 else "LEFT")
+        t.run(1)
+    t.keys("none")
+    board, ending, sub1, sub2, handover, pause = None, None, 0, None, None, 0
+    for i in range(900):
+        t.run(1)
+        fm = t.read(C.F_MODE, 16)
+        if fm == 1 and t.read(PAUSE_FLAG, 8):
+            pause += 1
+        if board is None and t.read(MODE_STATE, 8) == 1:
+            board = i
+        if ending is None and fm == 9:
+            ending = i
+        if fm == 9 and t.read(SUBMODE, 16) == 1 and t.read(STAGE, 16) == 2:
+            s = t.read(SUBSTAGE, 8)
+            if s == 1:
+                sub1 += 1
+                if sub1 == 100 and tag:
+                    t.shot(os.path.join(out, tag))
+            elif s >= 2 and sub2 is None:
+                sub2 = i
+        if fm not in (1, 9) and ending is not None and handover is None:
+            handover = i
+            break
+    return ({"board": board, "ending": ending, "pause_frames": pause},
+            {"leaving_frames": sub1, "impact_substage": sub2, "handover": handover})
+
+
+def way(t):
+    return {"phase": t.read(WAY, 8), "cursor": t.read(WAY + 1, 8), "lock": t.read(C.A_LOCK, 8),
+            "room": list(W.a_room(t)), "x": W.a_x(t)}
+
+
+def talk(p, x, presses=90):
+    """Beside x, UP, then A (each followed by up to 30 frames) until the question opens; its facts."""
+    t = p.t
+    W.castle_to_x(p, x)
+    p.press("UP", 4, 20)
+    held = t.read(C.A_LOCK, 8)
+    for i in range(presses):
+        p.press("A", 4, 0)
+        for _ in range(30):
+            p.run(1)
+            if t.read(WAY, 8):
+                p.run(12)                          # the question's first frames take no answer (mode.c)
+                return {"talk_held": held, "presses": i + 1, "open": way(t)}
+    return {"talk_held": held, "presses": None, "open": way(t)}
+
+
+def go_yes(p, P, what):
+    """LEFT, A: the fade and the crossing to the station, judged as a crossing."""
+    t = p.t
+    p.press("LEFT", 4, 6)
+    cur = t.read(WAY + 1, 8)
+    p.keys("A")
+    rows = p.run(2)
+    p.keys("none")
+    more, _ = p.until(lambda r: r["token"] is not None, 40)
+    rows += more
+    fade = len(rows)
+    more, _ = p.until(lambda r: r["lit"] and r["engine"] == "fusion" and r["f_mode"] == 1, 300)
+    rows += more
+    f = AP.judge_window(rows, "aria", "fusion", what, P)
+    f.update({"cursor": cur, "frames_to_handover": fade})
+    return f
+
+
+def chip_facts(chip):
+    S = F.S
+    rec = S.parse_directory(chip)[0] or {}
+    committed = []
+    for e in (0, 1):
+        for f in (0, 1):
+            a, n = S.slot(e, f, False)
+            committed.append(chip[a:a + n])
+    return {"saves": rec.get("saves"), "committed": rec.get("committed"), "live": rec.get("live"),
+            "active": rec.get("active")}, committed
 
 
 def samus_mode(check="samus-mode", base="mars"):
@@ -47,13 +187,13 @@ def samus_mode(check="samus-mode", base="mars"):
     opts = dict(C.base_opts(base))
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma="aria:castle-corridor-00-00",
                      samus_mode=True))
-    if mut == "nodepart":
-        opts["defines"] = {"FUSION_MUT_NO_DEPART": 1}
-    elif mut == "seen":
-        opts["defines"] = {"ARIA_MUT_OPENING_SEEN": 1}
+    if mut:
+        opts["defines"] = {MUTATIONS[mut]: 1}
     img, _ = C.build_variant("samus-mode" + ("-mut-" + mut if mut else ""), units="all", front_end=True,
                              hero_screen=True, hero_units=True, links=sm["links"], **opts)
-    res, P = {"mutation": mut or None, "base": base}, []
+    model = crossings.resolve(crossings.load(links=sm["links"]), C.layout.load())
+    return_id = crossings.parse_arrival(sm["return_arrival"], model)
+    res, P = {"mutation": mut or None, "base": base, "return_arrival": "0x%04X" % return_id}, []
 
     def want(cond, msg, *a):
         if not cond:
@@ -65,52 +205,11 @@ def samus_mode(check="samus-mode", base="mars"):
         t.sram_load(b"\xff" * T.SRAM_SIZE)
         t.cmd("reset")
         t.clear_trace()
-        H.new_game(p, 0, P, "New as SAMUS")
-        # start: Fusion's own release
-        poses, ys = [], []
-        for _ in range(150):
-            poses.append(t.read(POSE, 8))
-            ys.append(t.read(Y, 16) // 4)
-            t.run(1)
-        res["start"] = {"room": [t.read(0x0300002C, 8), t.read(0x0300002D, 8)], "first_pose": poses[0],
-                        "last_pose": poses[-1], "y": [ys[0], ys[-1]]}
+        new = H.new_game(p, 0, P, "New as SAMUS")
+        res["start"] = release(t)
+        res["start"]["entry"] = new.get("entry")
         t.shot(os.path.join(out, "1-released.png"))
-        x0 = t.read(X, 16)
-        # boarding: away and back to the same quarter pixel, then stand
-        t.keys("LEFT")
-        t.run(25)
-        t.keys("none")
-        t.run(50)
-        for _ in range(200):
-            x = t.read(X, 16)
-            if abs(x - x0) <= 4:
-                break
-            t.keys("RIGHT" if x < x0 else "LEFT")
-            t.run(1)
-        t.keys("none")
-        board, ending, sub1, sub2, handover, pause = None, None, 0, None, None, 0
-        for i in range(900):
-            t.run(1)
-            fm = t.read(C.F_MODE, 16)
-            if fm == 1 and t.read(PAUSE_FLAG, 8):
-                pause += 1
-            if board is None and t.read(MODE_STATE, 8) == 1:
-                board = i
-            if ending is None and fm == 9:
-                ending = i
-            if fm == 9 and t.read(SUBMODE, 16) == 1 and t.read(STAGE, 16) == 2:
-                s = t.read(SUBSTAGE, 8)
-                if s == 1:
-                    sub1 += 1
-                    if sub1 == 100:
-                        t.shot(os.path.join(out, "2-departure.png"))
-                elif s >= 2 and sub2 is None:
-                    sub2 = i
-            if fm not in (1, 9) and ending is not None and handover is None:
-                handover = i
-                break
-        res["boarding"] = {"board": board, "ending": ending, "pause_frames": pause}
-        res["departure"] = {"leaving_frames": sub1, "impact_substage": sub2, "handover": handover}
+        res["boarding"], res["departure"] = board_and_depart(t, out, "2-departure.png")
         # castle: the opening scene, A, START, RIGHT
         seen, hold_at, xs = 0, None, None
         for i in range(400):
@@ -137,11 +236,62 @@ def samus_mode(check="samus-mode", base="mars"):
         t.keys("none")
         res["castle"]["after_START"] = {"lock": t.read(C.A_LOCK, 8), "moved": W.a_x(t) - x1}
         t.shot(os.path.join(out, "5-free.png"))
+        # the way back: Mina's talk, the question, no
+        q = res["question"] = talk(p, MINA_X)
+        if q["presses"] is not None:
+            x2 = W.a_x(t)
+            t.keys("RIGHT")
+            p.run(20)
+            q["held_lock"] = t.read(C.A_LOCK, 8)
+            t.keys("none")
+            q["held_moved"] = W.a_x(t) - x2
+            q["after_RIGHT"] = t.read(WAY + 1, 8)
+            p.press("LEFT", 4, 6)
+            q["after_LEFT"] = t.read(WAY + 1, 8)
+            t.shot(os.path.join(out, "6-question.png"))
+            p.press("RIGHT", 4, 6)
+            q["after_RIGHT_again"] = t.read(WAY + 1, 8)
+            p.press("B", 4, 0)
+            rows, r = p.until(lambda r: t.read(C.A_LOCK, 8) == 0 and t.read(WAY, 8) == 0, 30)
+            n = res["no"] = {"closed_after": len(rows) if r else None, "state": way(t),
+                             "token": any(r["token"] is not None for r in rows)}
+            t.shot(os.path.join(out, "7-no.png"))
+            x3 = W.a_x(t)
+            t.keys("RIGHT")
+            rows = p.run(30)
+            t.keys("none")
+            n["moved"] = W.a_x(t) - x3
+            n["engine"] = rows[-1]["engine"]
+            n["room"] = list(W.a_room(t))
+            # yes
+            q2 = talk(p, MINA_X)
+            res["yes"] = {"talk": q2}
+            chip0 = t.sram()
+            if q2["presses"] is not None:
+                res["yes"].update(go_yes(p, P, "yes"))
+                res["yes"]["station"] = release(t)
+                t.shot(os.path.join(out, "8-station.png"))
+                d0, c0 = chip_facts(chip0)
+                d1, c1 = chip_facts(t.sram())
+                res["yes"]["chip"] = {"before": d0, "after": d1,
+                                      "committed_same": [a == b for a, b in zip(c0, c1)]}
+                # again: a second trip, Arikado's later scene
+                a = res["again"] = {}
+                a["boarding"], a["departure"] = board_and_depart(t, out, None)
+                rows, r = p.until(lambda r: r["engine"] == "aria" and r["lit"] and r["a_gs"] == 4, 400)
+                a["castle_room"] = list(W.a_room(t))
+                a["arrived"] = r is not None
+                a["free_at"] = p.aria_ctl(120)
+                a["talk"] = talk(p, ARIKADO_LATER_X)
+                t.shot(os.path.join(out, "9-arikado.png"))
+                if a["talk"]["presses"] is not None:
+                    a.update(go_yes(p, P, "again"))
+                    a["station"] = release(t)
     finally:
         t.close()
     st, bo, de, ca = res["start"], res["boarding"], res["departure"], res["castle"]
-    want(st["room"] == [0, 0] and st["first_pose"] == 0x20 and st["last_pose"] == 0x39 and 58 <= st["y"][1] - st["y"][0]
-         <= 61, "start: not Fusion's own release in the docking bay (room, poses 0x20 -> 0x39, lowered 60 px): %r", st)
+    want(released(st), "start: not Fusion's own release in the docking bay (room, poses 0x20 -> 0x39, lowered 60 px): "
+         "%r", st)
     want(bo["board"] is not None and bo["ending"] is not None and 0 <= bo["ending"] - bo["board"] <= 10
          and bo["pause_frames"] == 0, "boarding: the ship did not take her into the departure without its save "
          "prompt: %r", bo)
@@ -153,6 +303,30 @@ def samus_mode(check="samus-mode", base="mars"):
          "its scene holding her (x %d on vanilla): %r", VANILLA_START_X, ca)
     want(ca["after_START"]["lock"] == 0 and ca["after_START"]["moved"] >= 50, "castle: START did not free her after "
          "the first conversation: %r", ca)
+    q = res["question"]
+    want(q["talk_held"] and q["presses"] is not None and q["open"]["phase"] == 1 and q["open"]["cursor"] == 0
+         and q["open"]["room"] == [0, 0] and abs(q.get("held_moved", 99)) <= 1 and q.get("held_lock")
+         and q.get("after_RIGHT") == 0 and q.get("after_LEFT") == 1 and q.get("after_RIGHT_again") == 0,
+         "question: Mina's talk did not end in the question, on No, held, LEFT and RIGHT moving the cursor: %r", q)
+    n = res.get("no", {})
+    want(n.get("closed_after") is not None and not n.get("token") and n.get("moved", 0) >= 20
+         and n.get("engine") == "aria" and n.get("room") == [0, 0], "no: B did not leave her free in the castle: %r",
+         n)
+    y = res.get("yes", {})
+    ch = y.get("chip", {})
+    want(y.get("cursor") == 1 and y.get("entry") == "0x%04X" % return_id and y.get("entry") == st.get("entry")
+         and y.get("frames_to_handover") is not None and y["frames_to_handover"] <= 24
+         and released(y.get("station", {"room": None})), "yes: not the fade and the crossing to her ship's start, "
+         "Fusion lowering her (entry %s, New's %s): %r", "0x%04X" % return_id, st.get("entry"),
+         {k: v for k, v in y.items() if k != "chip"})
+    want(ch and all(ch["committed_same"]) and ch["before"]["saves"] == ch["after"]["saves"]
+         and ch["before"]["committed"] == ch["after"]["committed"] and ch["after"]["live"]
+         and ch["after"]["live"][ch["after"]["active"]] & 2, "yes: the way back saved a checkpoint or did not write "
+         "Aria's live copy: %r", ch)
+    a = res.get("again", {})
+    want(a.get("arrived") and a.get("castle_room") == [0, 0] and a.get("free_at") is not None and a.get("talk", {}).get("presses")
+         and a.get("entry") == "0x%04X" % return_id and released(a.get("station", {"room": None})),
+         "again: the second trip did not end in Arikado's question and the station: %r", a)
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

@@ -262,8 +262,8 @@ taking the conversation on, START freeing her and RIGHT moving her. Mutations: `
 (`FUSION_MUT_NO_DEPART`, the ship refills and asks to save as on the station: 4 judgments fail) and `seen`
 (`ARIA_MUT_OPENING_SEEN`, the opening marked seen at the castle's start: she stalls there, 2 fail).
 
-**Still to build:** the way back through Mina's conversation; the pickups and the freezing come from the two side
-sessions' branches (section 6).
+**Still to build:** the pickups and the freezing come from the two side sessions' branches (section 6). The way back
+through Mina's conversation is section 8.
 
 ### 7.1 The way back: what is measured so far (2026-11-15)
 
@@ -274,5 +274,124 @@ sessions' branches (section 6).
   (`tools/spikes/samus-mode/mina_talk.py`, `HERO=samus`).
 - **Still to find:** where that conversation ends in the scene's script, and Aria's own yes/no prompt (the statue's)
   with a text of ours, so that "return to the station?" follows it; yes is the handover to `fusion:md-docking-bay-ship`
-  (`AOF_MODE_RETURN_ARRIVAL`).
+  (`AOF_MODE_RETURN_ARRIVAL`). Found and built: section 8.
+
+## 8. Built: the way back, "Return to the station?" (2026-11-15)
+
+The lead's question was "Would it be possible to add an option to return to the station via a dialogue interaction
+with Arikado or Mina?" Built in `src/aria/mode.c` (all of it under `AOF_SAMUS_MODE`), reached by one patch of group
+`samus-mode`, so only the mode's images have it; `make demo` and `make demo-mars` are byte-identical to before
+(SHA-1 6f474d72... and 7689bb62..., compared before and after). VERIFIED unless marked.
+
+### 8.1 Where the conversations end
+
+Read in the cvaos disassembly (`ref/cvaos/asm/code/code_08050A3C.s`, `code_08060B98.s`) and measured:
+
+- **The opening's scene, script 3** (`sub_0805CED0`; its create `sub_0805CE28` makes Mina and Arikado as the scene's
+  entities +0x14 and +0x18). After the opening its state is 10: beside Arikado (checked first) or Mina, and UP or B
+  pressed, it takes the hold (`gEwramData+0x42C` bit 0), stops the player and starts that one's dialogue with
+  `sub_08067934` (Mina 0xD, whose whole line is "......", her portrait and name; Arikado 0xE). State 11 waits for
+  `sub_08067A04` to say the dialogue is over, then ends the talk with `sub_0805B66C` (box closed, hold lifted) and goes
+  back to state 10. So "Mina's conversation ends" is script 3 going from 11 to 10.
+- **Mina is there on the first visit only.** Script 3's create deletes the scene once event flag 0x20 (the opening
+  seen) is set, so leaving 00-00 and coming back finds no Mina: the room's other scene object, **script 27**
+  (`sub_08066094`, create `sub_08066024`, needs flag 0x20), is there instead, Arikado alone. Its state 1 waits for
+  UP or B beside him, state 2 for the dialogue's end, state 3 for a walk that follows some talks; both end in state 1
+  through `sub_0805B66C`. His first talk on a later visit is a long story conversation (64 presses of A, measured);
+  later ones are short. Measured with `tools/spikes/samus-mode/mina_later.py`. This matters for the mode: every
+  arrival at the castle's start after the first resumes the live copy, where the flag is set, so only Arikado can
+  offer the way back on those visits.
+
+**Reading** (the lead's words were "Arikado or Mina"; the task named Mina): every conversation with either of them in
+00-00 ends with the question -- Mina's and Arikado's in the opening's scene, and Arikado's on every later visit.
+Without the later one the way back would vanish after the first trip.
+
+**Reading:** whichever hero is in play is asked. A crossing keeps its hero and nothing in `mode.c` looks at who the
+hero is. Measured with Soma too (New as Soma on an image whose Soma start is the castle's start,
+`tools/spikes/samus-mode/way_back.py` `HERO=soma`): the question, No, Yes, and he arrives in the docking bay under the
+ship with his own HUD (only on an image with a fresh Fusion, see 8.4).
+
+### 8.2 The question: Aria's statue prompt with our text
+
+Aria's own yes/no is the save statue's (00-14, special objects 28 and 29; `Object1CUpdate` 0x0805474C, its prompt
+drawn by `sub_08054280`), looked at with `tools/spikes/samus-mode/statue_prompt.py`. It has three parts:
+
+- **the text**: "Save the game?", "Yes" and "No" (strings 0x34A, 0x34B, 0x34D), drawn by Aria's text engine into the
+  glyph area 0x06005000 and shown on BG0 by map cells of BG row 14 (rows 5-6, 8-9);
+- **the boxes**: OBJ sprites from the statue's own graphics set, **in OBJ palette row 14** (measured: the box entries'
+  rows), drawn by a child entity (`sub_080544E8`) that picks the red or the dark box from the statue's cursor;
+- **the keys and sounds** (state 2): LEFT for Yes and RIGHT for No (held keys), A answers, B is No; sound 0xF1 on a
+  move, 0xF0 for No, 0xF3 for a save.
+
+`mode.c` keeps the first and the third and draws the boxes differently. Why: the boxes need the statue's graphics in
+OBJ VRAM, which is short while she is in the castle (`m5-samus-castle.md` 11), and OBJ palette row 14, which section 6
+gives to the freezing stream (this stream has no OBJ row). The text engine draws each glyph cell in two colours, the
+glyph's and a background one (`sub_0803FEA4`: `gEwramData+0x115C4` and `+0x115C6`). So each box is its text's own
+cells, with a run of spaces on the text row above for its top. The BG palette needs nothing new. Every room already
+holds the statue's two rows: BG rows 13 and 14 were measured identical in 00-00 and 00-14, and 00-00's own layers use
+rows 0-5 only. The question box is index 2 (near black) with white text. An option is index 1, which is red in
+row 14 and dark in row 13, so the cursor moves by rewriting the option's map cells between the two rows. The text is
+"Return to the station?" (116 pixels in Aria's font, centred in an 18-cell box), with "Yes" and "No" where the
+statue's are. A picture: `build/test/samus-mode/6-question.png`.
+
+The text engine's state (48 bytes from `gEwramData+0x11598`) is put back after the drawing, and the glyph area and the
+map cells are zeroed when the question closes.
+
+Two choices differ from the statue, both against an answer the player did not mean:
+- the cursor starts on **No** (the statue's on Yes): a talk ends with A, and a second A should not cross the world;
+- A and B do not answer in the question's **first 10 frames**. Arikado's talk closes its box a few frames after its
+  last A, so a player pressing on through it met the question already answered (measured with the frame-by-frame
+  probe behind `way_back.py` `WHO=later`).
+
+### 8.3 How it is reached, and what Yes does
+
+- **The hook** (`hooks.s` `aria_hook_scene_script`, patch `mode-scene-script`, a long jump over 0x0805B598-0x0805B59F
+  in `Object20Update`, guard 18 bytes up to the resume instruction at 0x0805B5A8): `aria_mode_scene(entity)` calls the
+  scene's script itself, through the same table (0x085266D8). When script 3 has just gone from 11 to 10, or script 27
+  from 2 or 3 to 1, in room 00-00, the question opens. While it is up the script does not run (its own trigger would
+  answer UP or B), and the player is held through the scene's own hold. The hook sets bit 0 of `gEwramData+0x42C`
+  again after the talk's end cleared it, and `Object20Update` then calls `SetPlayerInput(1, 0)` every frame.
+- **No** (or B): the boxes are cleared and the talk is ended again with `sub_0805B66C`, as the talk's own end did; the
+  hold is lifted on the next frame (measured: 1 frame) and she walks on.
+- **Yes**: the boxes are cleared, BLDCNT and BLDY (Aria's shadow registers) darken the picture one step a frame from
+  1 to 16, and on the frame after the black one has been shown she leaves through `aria_leave` (crossing.c), exactly
+  as an exit does. The live copy and the hero records are written, nothing is committed, and the kernel hands over to
+  `AOF_MODE_RETURN_ARRIVAL` (`layout.json` `samus_mode.return_arrival`, `fusion:md-docking-bay-ship`, entry 0x0026).
+  Measured: 19 frames from the A press to the hand-over, 17 black frames, the station lit 35 frames after the press.
+  The first version handed over in the same frame as it wrote BLDY 16, so the darkest frame never reached the screen
+  (Soma's picture was still partly lit at the hand-over); it now waits one frame.
+- **RAM**: four bytes at EWRAM 0x0203F7F8, between the Aria unit's visitor hook and its adventure word: phase,
+  cursor, a frame counter (the 10-frame guard, then the fade), the scene's slot.
+
+### 8.4 The station's side of the return (open)
+
+After a whole journey, Yes reaches the docking bay and Fusion does not lower her. Fusion resumes its live copy,
+written when she boarded, so `gIsLoadingFile` is 1 when the room loads. `GunshipInit` (mf `sprites_AI/gunship.c`)
+then takes its idle pose 0x2, not the new-game release 0x18, which only a fresh game gets. She stands under the ship
+(pose 4, y 175). After 36 frames of her standing there `GunshipIdle` locks her on the pad, and the mode's boarding and
+departure run again: Yes sends her straight back to the castle. Measured by the extended check below. The spike
+`way_back.py` showed the release only because its image started Samus in the castle, so Fusion was a fresh game at the
+return. The fix is on the Fusion side: give this arrival the release, either as at a new game or as Fusion's own
+continue at the ship (pose 0x1A with her in `SPOSE_LOADING_SAVE`). That side is the journey's (`src/fusion`), so it is
+asked of the session that owns it.
+
+### 8.5 The check
+
+`samus-mode` goes on after the journey's own parts (the docstring of `tools/emu_checks/samus_mode.py` has the
+details):
+
+- **question**: Mina's talk, then the question on No; RIGHT held for 20 frames does not move her; LEFT gives Yes and
+  RIGHT No.
+- **no**: B closes it within 30 frames and she stays in 00-00, with no hand-over, walking on.
+- **yes**: Mina again, LEFT, A. The fade (at most 24 frames to the hand-over), then a crossing judged as every crossing
+  is: black until Fusion is lit and in play, within the 60-frame budget, no kernel screen. The entry must be the
+  return arrival's and New's own. At the station Fusion must release her as at the start (poses 0x20 to 0x39,
+  lowered 60 px). On the chip, every committed copy of both games and the directory's save count and committed bytes
+  are as before, and Aria's live copy is flagged.
+- **again**: board and depart again, the castle's start resumed with no opening, Arikado's talk, the question, Yes,
+  the station.
+
+Breakages: `noquestion` (`ARIA_MUT_NO_QUESTION`, a talk ends as in vanilla Aria) fails question, no, yes and again;
+`noreturn` (`ARIA_MUT_NO_RETURN`, Yes answers as No does) fails yes and again ("no hand-over"); question and no still
+pass.
 
