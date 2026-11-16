@@ -1,5 +1,5 @@
 {
- "comment": "The Samus playtest mode's pickups (docs/design/m7-samus-pickups.md): what each castle room pickup becomes while Samus is the hero, in the mode's image only (build_combined.py --samus-pickups). The placement table the lead approved on 2026-11-15 (docs/design/m7-samus-mode.md section 4), written out by `python3 tools/samus_pickups.py gen` from its rules; edit `gets` freely (an item of UPGRADES in tools/samus_pickups.py), then `python3 tools/samus_pickups.py check`. Rows are found by room and position; the build reads each one's collected flag from the ROM. `was` is only a note.",
+ "comment": "The Samus playtest mode's pickups (docs/design/m7-samus-pickups.md): what each castle room pickup becomes while Samus is the hero, in the mode's image only (build_combined.py --samus-pickups). The placement table the lead approved on 2026-11-15 (docs/design/m7-samus-mode.md section 4), written out by `python3 tools/samus_pickups.py gen` from its rules; edit `gets` freely (an item of UPGRADES in tools/samus_pickups.py), then `python3 tools/samus_pickups.py check`. `soul: true` on a soul canister's row: its own soul comes out too when she takes the item (the lead, 2026-11-16: the 08-00 canister gives her both the Screw Attack and the Giant Bat soul). Rows are found by room and position; the build reads each one's collected flag from the ROM. `was` is only a note.",
  "name": "samus-mode",
  "pickups": [
   {
@@ -665,7 +665,8 @@
    "x": 80,
    "y": 128,
    "was": "Giant Bat (flight)",
-   "gets": "Screw Attack"
+   "gets": "Screw Attack",
+   "soul": true
   },
   {
    "room": "08-02",

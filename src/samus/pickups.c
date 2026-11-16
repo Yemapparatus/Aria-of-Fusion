@@ -54,6 +54,7 @@
  *   +0x1C u16 the last box's text id   +0x1E u16 jingles started   +0x20 u16 pop-ups started
  *   +0x22 u8 frames the asked-for jingle has not been heard (it is given up after 8: refused or lost)
  *   +0x23 u8 SM_PK_OWN_ROW only: the palette that row holds this frame (0 or 1)
+ *   +0x24 u8 canister souls let out with their item (the seed's "soul", 2026-11-16)
  * Zero at every boot of Aria (its start-up clears EWRAM).
  * Entity fields of ours: +0x0A state (bit 0 set up, bit 7 it came out of a canister), +0x0C the frame its tiles show
  * (SM_PK_OWN_ROW: bit 7, drawn for a row holding palette 1);
@@ -169,12 +170,20 @@ static int pk_her(void)
     return *(entity_fn *)PLAYER == (entity_fn)sm_update;
 }
 
+/* The lead (2026-11-16): the 08-00 canister (Giant Bat's) gives her both the Screw Attack and the Giant Bat soul, and,
+ * after playing, "Giant Bat did not spawn from the canister after Balore in addition to Screw Attack". A table entry
+ * with bit 7 (the seed's "soul": true, tools/samus_pickups.py) marks such a canister: when she takes its item, the
+ * canister's own soul comes out at the item, made by Aria's own routine (sub_0804459C) from the canister's kind and
+ * value as when Soma breaks it, and it flies to the hero and is absorbed as Aria's souls are, its message included.
+ * It carries no collected flag (the item's is set by the take). SM_PK_MUT_NO_SOUL is the check's breakage. */
+#define PK_SOUL_TOO    0x80
+
 static u32 pk_item(const u8 *e)
 {
     u32 f = *(const volatile u16 *)(e + 0x30), u;
     if (f >= 256)
         return 0;
-    u = sm_pk_table[f];
+    u = sm_pk_table[f] & ~PK_SOUL_TOO;
     return u <= U_LAST ? u : 0;
 }
 
@@ -450,6 +459,19 @@ void sm_pk_touch(u8 *e)
 #ifndef SM_PK_MUT_NO_FLAG                /* the check's deliberate breakage: the flag is not set, so it comes back */
     if (f && !(e[0x0B] & 2))             /* as sub_080441F8 sets it (cvaos 0x08044508) */
         FLAGS[f >> 5] |= 1u << (f & 31);
+#endif
+#ifndef SM_PK_MUT_NO_SOUL
+    if ((e[0x0A] & 0x80) && f < 256 && (sm_pk_table[f] & PK_SOUL_TOO)) {
+        u8 *soul;
+        PK8(1) = 1;                      /* Aria's own create, let through by the gate */
+        soul = sm_aria_drop_soul(*(volatile s16 *)(e + 0x42), *(volatile s16 *)(e + 0x46) + 8, e[0x36],
+                                 *(volatile s16 *)(e + 0x32), 0);
+        PK8(1) = 0;
+        if (soul) {
+            *(volatile u16 *)(soul + 0x30) = 0;
+            PK8(0x24)++;                 /* souls let out with an item */
+        }
+    }
 #endif
     pk_free_cell(e);
     PK16(8)++;

@@ -77,6 +77,15 @@ class TestResolve(unittest.TestCase):
         with self.assertRaises(S.PickupsError):
             S.resolve(self.seed, self.rows)
 
+    def test_soul_only_on_a_canister(self):
+        """The seed's "soul" (the canister's own soul comes out too) is refused on a row that is not a soul canister,
+        and taken on one (2026-11-16: the 08-00 canister gives her the Screw Attack and the Giant Bat soul)."""
+        self.seed["pickups"][0]["soul"] = True                     # subtype 4: armour or accessory
+        with self.assertRaises(S.PickupsError):
+            S.resolve(self.seed, self.rows)
+        self.rows[0]["subtype"] = 6                                 # a blue soul canister
+        self.assertEqual(len(S.resolve(self.seed, self.rows)), 2)
+
 
 class TestMarsAddresses(unittest.TestCase):
     def rom(self, pool):

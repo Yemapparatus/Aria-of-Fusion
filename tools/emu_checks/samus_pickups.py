@@ -32,8 +32,13 @@ and bit below starts at zero:
      Aria's, none is the unit's) and the unit made none.
   P  the same rooms on the image without the option (the demo's own build, cold-boot arrival), SAMUS: every room
      pickup is Aria's own, and none is the unit's: what the option changes, and only with it.
+     Then (2026-11-16, the lead: "Giant Bat did not spawn from the canister after Balore in addition to Screw Attack")
+     08-00, on the pillar its canister stands on: broken by her beam, its item is her Screw Attack, and taking it lets
+     the canister's own soul out (the seed's "soul"): the unit's count at PK+0x24 rises by one and Aria's soul
+     inventory (EWRAM 0x02013260-0x0201339F) changes as the soul is absorbed (measured: two bytes).
 Mutations (SAMUS_PICKUPS_MUTATE): noflag (SM_PK_MUT_NO_FLAG: the flag is not set when one is taken) -> the items come
-back in 00-05; aria (SM_PK_MUT_ARIA: every room pickup stays Aria's) -> M fails throughout.
+back in 00-05; aria (SM_PK_MUT_ARIA: every room pickup stays Aria's) -> M fails throughout; nosoul (SM_PK_MUT_NO_SOUL:
+the canister's soul is not let out) -> the 08-00 step fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -66,6 +71,14 @@ PAUSE = 0x80000000
 U = {"Missiles": 2, "Wide Beam": 14, "Plasma Beam": 17, "Missile Tank": 24, "Energy Tank": 25, "Power Bomb Tank": 26}
 
 
+def W_x(t):
+    return sx(t.read(0x020004E4 + 0x42, 16)) + t.read(CAM_X, 16)
+
+
+def W_y(t):
+    return sx(t.read(0x020004E4 + 0x46, 16)) + t.read(CAM_Y, 16)
+
+
 def flag_at(room, x, y):
     """The collected flag of the room pickup at (room, x, y), from the user's Aria ROM (tools/samus_pickups.py)."""
     for r in SP.rom_pickups():
@@ -77,6 +90,8 @@ def flag_at(room, x, y):
 WIDE = ("01-06", 448, 120)                             # the table: Wide Beam (a weapon spot)
 PLASMA = ("06-09", 720, 120)                           # the table: Plasma Beam, drawn by MARS with palette 1
 PBT = ("05-04", 192, 328)                              # the table: Power Bomb Tank (a money bag's spot)
+GIANT_BAT = ("08-00", 80, 128)                         # the table: Screw Attack, and the canister's soul too
+SOULS = (0x02013260, 0x140)                            # Aria's soul inventory and ability bits (gEwramData +0x13260)
 
 
 def sx(v):
@@ -389,6 +404,42 @@ def mode_session(img, im, out, P, delta, ours, res):
                     if (a["pb"], a["pb_max"]) != (b["pb"] + n, b["pb_max"] + n):
                         P.append("M: the power bomb tank gave %d/%d -> %d/%d, not +%d"
                                  % (b["pb"], b["pb_max"], a["pb"], a["pb_max"], n))
+        # m7 (the lead, 2026-11-16: "Giant Bat did not spawn from the canister after Balore in addition to Screw
+        # Attack"): the 08-00 canister's row has "soul": its own soul comes out when she takes the item
+        fgb = flag_at(*GIANT_BAT)
+        if not to_room(p, t, True, (8, 0), (94, 120)):    # on the pillar it stands on, beside it
+            P.append("M: 08-00 was not entered")
+        else:
+            t.run(10)
+            gb = next((x for x in pool(t, delta, ours) if x["flag"] == fgb
+                       and x["upd"] == "0x%08X" % ARIA_CANISTER), None)
+            res["giant_bat"] = {"canister": gb and gb["slot"]}
+            if not gb:
+                P.append("M: 08-00 has no canister of Aria's to break: %r" % pool(t, delta, ours))
+            else:
+                res["giant_bat"]["hit_frames"] = SB_.hit_one(t, P0 + gb["slot"] * SLOT, True, 240)
+                res["giant_bat"]["her"] = [W_x(t), W_y(t)]
+                t.keys("none")
+                t.run(16)
+                souls0 = bytes(t.mem(*SOULS))
+                n0 = t.read(PK + 0x24, 8)
+                r = take(t, p, delta, ours, fgb, P, "M screw attack", res)
+                for k in range(240):
+                    t.run(1)
+                    if bytes(t.mem(*SOULS)) != souls0:
+                        break
+                t.run(30)
+                t.shot(os.path.join(out, "M-giant-bat.png"))
+                souls1 = bytes(t.mem(*SOULS))
+                res["giant_bat"].update({"item": r and r["item"], "souls_let_out": t.read(PK + 0x24, 8) - n0,
+                                         "soul_bytes_changed": [hex(SOULS[0] + i) for i in range(len(souls0))
+                                                                if souls0[i] != souls1[i]], "frames": k})
+                if not (r and r["item"] == SP.UPGRADES["Screw Attack"]):
+                    P.append("M: 08-00's item was not her Screw Attack (%d): %r" % (SP.UPGRADES["Screw Attack"],
+                                                                                    r and r["item"]))
+                if res["giant_bat"]["souls_let_out"] != 1 or not res["giant_bat"]["soul_bytes_changed"]:
+                    P.append("M: the Giant Bat canister's soul did not come out to her with the Screw Attack: %r"
+                             % res["giant_bat"])
         # gone after leaving and coming back
         if not to_room(p, t, True, (0, 5), (215, 300)):
             P.append("M: 00-05 was not entered again")
@@ -445,7 +496,8 @@ def samus_pickups(check="samus-pickups-mars-demo", base="mars-demo"):
         return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = os.environ.get("SAMUS_PICKUPS_MUTATE", "")
-    defs = {"noflag": {"SM_PK_MUT_NO_FLAG": 1}, "aria": {"SM_PK_MUT_ARIA": 1}}.get(mut)
+    defs = {"noflag": {"SM_PK_MUT_NO_FLAG": 1}, "aria": {"SM_PK_MUT_ARIA": 1},
+            "nosoul": {"SM_PK_MUT_NO_SOUL": 1}}.get(mut)
     sfx = C.base_suffix(base) + ("-mut-" + mut if mut else "")
     common = dict(C.base_opts(base), units="all", cold_boot_arrival="aria:castle-corridor-00-00", hero_units=True)
     img_m, info_m = C.build_variant("pickups-samus" + sfx, cold_boot_hero="samus", samus_pickups=SEED,

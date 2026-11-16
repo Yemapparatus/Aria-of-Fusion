@@ -54,6 +54,8 @@ ENERGY_TANKS = 20
 # MARS's Upgrade enum (ref/mars-fusion-asm/inc/enums.inc, "non-vanilla enums"), which is also the index of each
 # item's graphics in its major-tanks sheet (the UpgradeSprite enum runs in the same order up to 26) and of its entry in
 # TankPalettes (src/randomizer/tank-majors.s). Read 2026-11-15.
+CANISTERS = (6, 7, 8)        # room pickup subtypes: blue, yellow and grey soul canisters (m7-samus-mode.md 2)
+SOUL_TOO = 0x80              # in the unit's table: the canister's own soul comes out too, when she takes the item
 UPGRADES = {"Missiles": 2, "Morph Ball": 3, "Charge Beam": 4, "Bombs": 6, "Hi-Jump": 7, "Speed Booster": 8,
             "Super Missiles": 10, "Varia Suit": 11, "Ice Missiles": 13, "Wide Beam": 14, "Power Bombs": 15,
             "Space Jump": 16, "Plasma Beam": 17, "Gravity Suit": 18, "Diffusion Missiles": 20, "Wave Beam": 21,
@@ -150,6 +152,8 @@ def resolve(seed, rows):
             raise PickupsError("seed row %s %d, %d appears twice" % key)
         if s["gets"] not in UPGRADES:
             raise PickupsError("seed row %s %d, %d: unknown item %r" % (key + (s["gets"],)))
+        if s.get("soul") and by_pos[key]["subtype"] not in CANISTERS:
+            raise PickupsError("seed row %s %d, %d: \"soul\" is for a soul canister's row" % key)
         seen.add(key)
         out.append((by_pos[key], s))
     missing = sorted(set(by_pos) - seen)
@@ -242,7 +246,7 @@ def asm(seed_file, from_, A=None):
     for r, s in pairs:
         if not 0 < r["flag"] < FLAGS:
             raise PickupsError("flag %d of %s is outside the table" % (r["flag"], r["room"]))
-        table[r["flag"]] = UPGRADES[s["gets"]]
+        table[r["flag"]] = UPGRADES[s["gets"]] | (SOUL_TOO if s.get("soul") else 0)
     tiles = find_tank_tiles(from_)
     maps = her_row_maps(from_, tiles)
     p = struct.unpack_from("<I", from_, TANK_INCREMENTS_PTR - 0x08000000)[0]
@@ -252,7 +256,8 @@ def asm(seed_file, from_, A=None):
                                                                                           projconfig.ROOT),
              "@ %d pickups: %s" % (len(pairs), dict(sorted(Counter(s["gets"] for _, s in pairs).items()))),
              "    .section .rodata.samus_pickups, \"a\", %progbits",
-             "    .global sm_pk_table", "sm_pk_table:          @ by collected-flag index: MARS's upgrade id, 0 = Aria's own"]
+             "    .global sm_pk_table", "sm_pk_table:          @ by collected-flag index: MARS's upgrade id, 0 = Aria's own;"
+             " bit 7: the canister's own soul too"]
     for i in range(0, FLAGS, 16):
         lines.append("    .byte " + ", ".join("%d" % v for v in table[i:i + 16]))
     lines += ["    .global sm_pk_mars", "    .balign 4", "sm_pk_mars:",

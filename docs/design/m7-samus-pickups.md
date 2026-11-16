@@ -215,3 +215,18 @@ the flag not set when an item is taken): 9 problems, the five flags unset and 00
 - **Not run:** `make test` with the option on other checks (the mode's image is checked only by this check); the
   hand-back path (above); a death or a crossing with an item on the screen; the journey's own start and arrival (the
   other stream's), so the check starts from a cold-boot arrival into 00-00 rather than from the mode's New.
+
+## 7. The 08-00 canister: the Screw Attack and the Giant Bat soul (2026-11-16)
+
+The lead confirmed (`00-lead-directives.md`, sixth play report, `e870ae6`) that the canister of 08-00 (Giant Bat's,
+after Balore) gives her both the Screw Attack and the Giant Bat soul, and after playing: "Giant Bat did not spawn from
+the canister after Balore in addition to Screw Attack" (it had not been built). A seed row may now carry
+`"soul": true` (only on a soul canister's row, `tools/samus_pickups.py` refuses it elsewhere); the generated table
+marks it with bit 7. When she takes such a canister's item, `pickups.c` `sm_pk_touch` lets the canister's own soul out
+at the item through Aria's own routine (`sub_0804459C`, the canister's kind and value), with no collected flag (the
+item's is set by the take); it flies to her and Aria absorbs it as it absorbs a soul for Soma, its message included.
+
+`samus-pickups-mars-demo` gains an 08-00 step. VERIFIED (2026-11-16): broken from the pillar it stands on, its item is
+the Screw Attack (22), taking it lets one soul out and Aria's soul inventory changes (two bytes, 0x02013264 and
+0x02013354) within 43 frames. Mutation `nosoul` (`SM_PK_MUT_NO_SOUL`): no soul, no change; fails. Not checked here:
+Graham's true-ending test against that soul once equipped (the lead's rule: equipped, as for Soma).
