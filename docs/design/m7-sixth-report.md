@@ -348,3 +348,34 @@ rule above). Counter EWRAM 0x0203DC2C (frames a ceiling spike was taken).
 Check `samus-ceiling-mars-demo` (new): dropped in just under the ceiling at x 200 (no spikes) and at x 396 (spikes).
 VERIFIED (2026-11-16): nothing at 200; at 396 a hit and Fusion's knock-back. Mutation `none`
 (`SM_MUT_NO_CEILING_SPIKES`): no hit; fails.
+
+## 19. The scratch behind her Space Jump (two listening trials)
+
+**The lead:** "It's just sorta a constant highish pitched scratch behind the normal space jump sound". What was
+measured (`tools/spikes/samus-mode/spinsound.py`, MARS demo image, Screw Attack on):
+
+- In the air her spin asks for Fusion's sound 0x70 (the Screw Attack's) once and again every 16 frames. VERIFIED
+  (her sound ring, measured).
+- 0x70 is two tracks in Fusion's own data (mf `track_112`): a one-shot (voice 48) and a buzz (voice 49, a sample with
+  its loop flag, bent upwards while it plays). VERIFIED (read). The buzz is part of the native sound, not something
+  the port adds.
+- Both engines mix at 10512 Hz and bend pitch the same way; while she spins none of her channels is taken by an Aria
+  sound. VERIFIED (both engines' sound info read, Aria's channels listed every 12 frames).
+- The one difference found: Aria's mixer runs its reverb (SoundInfo +5: 25, measured) on every sample channel, hers
+  among them; Fusion's engine has none (mf `gMusicInfo.reverb` unused, read). That a reverb on a looping, rising buzz
+  is the scratch the lead hears is INFERRED, not heard.
+
+So two trial images were built for the lead to listen to, each with one switch in `sound.c` (built only with
+`--define`; the normal image is unchanged, VERIFIED: SHA-1 3ee4d343 before and after):
+
+| image (`build/samus-mode/`) | switch | what changes | VERIFIED |
+|---|---|---|---|
+| `aria-of-fusion-samus-mode-try-nobuzz.gba` | `SM_SND_TRY_NOBUZZ` | 0x70 plays its first track only: no buzz | no channel plays the buzz's sample during the spin |
+| `aria-of-fusion-samus-mode-try-noreverb.gba` | `SM_SND_TRY_NOREVERB` | while one of her five-track sounds plays, Aria's reverb is held at 0 (EWRAM 0x0203DC2E keeps the value) | reverb 0 during the spin, 25 again within 12 frames after |
+
+Built as `python3 tools/build_combined.py <make samus-mode's arguments> --define SM_SND_TRY_NOBUZZ=1 --out-dir
+build/samus-mode-try-nobuzz` (and the same for NOREVERB), then copied under the names above. The reverb is the
+mixer's own and covers everything it mixes, so in the noreverb trial Aria's music is also dry while she spins
+(INFERRED from Aria's driver mixing all channels into one buffer). The fix that follows depends on what the lead
+hears: no buzz (cut the second track, or play it lower), no reverb (keep the trial's rule), or neither (measure again
+against the native game).

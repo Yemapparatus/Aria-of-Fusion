@@ -191,6 +191,13 @@ static void play(u32 op, u32 id)
             return;
         }
     }
+#ifdef SM_SND_TRY_NOBUZZ
+    /* A listening trial for the lead (2026-11-16, "a constant highish pitched scratch behind the normal space jump
+     * sound"): her spin's sound (Fusion 0x70, the Screw Attack's) without its second track, the looping buzz (voice
+     * 49, a sample with its loop flag, bent up as it plays). Built only into the trial image. */
+    if (id == 0x70)
+        n = 1;
+#endif
     for (i = 0; i < 8 + 4 * n; i++)
         c[i] = h[i];
     c[0] = (u8)n;
@@ -246,6 +253,24 @@ void sm_snd_frame(void)
                 stop_player(p);
     }
     Q_N = 0;
+#ifdef SM_SND_TRY_NOREVERB
+    /* A listening trial for the lead (as SM_SND_TRY_NOBUZZ): Fusion's own engine has no reverb (mf gMusicInfo.reverb
+     * "unused"), Aria's driver mixes every sample channel with its global reverb (SoundInfo +5: 25, measured). While
+     * one of her sounds plays on the five-track player (her spin's among them) the reverb is held at 0, and put back
+     * after. EWRAM 0x0203DC2E: the value put back, bit 7 set while it is held. Built only into the trial image. */
+    {
+        volatile u8 *si = *(volatile u8 *volatile *)0x03007FF0u;
+        volatile u8 *keep = (volatile u8 *)0x0203DC2Eu;
+        if (si && ours_playing(PLAYER_MULTI)) {
+            if (!(*keep & 0x80))
+                *keep = (u8)(si[5] | 0x80);
+            si[5] = 0;
+        } else if (si && (*keep & 0x80)) {
+            si[5] = (u8)(*keep & 0x7F);
+            *keep = 0;
+        }
+    }
+#endif
 #ifdef SM_PICKUPS
     /* The playtest mode's pickups (pickups.c): Aria's music waits while Fusion's item jingle plays on player 1. */
     sm_pk_sound_frame(ours_playing(PLAYER_MULTI) && SRC(PLAYER_MULTI) == sm_f_sSoundDataEntries[0x10 * 2]);
