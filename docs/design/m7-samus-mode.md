@@ -280,8 +280,8 @@ through Mina's conversation is section 8.
 
 The lead's question was "Would it be possible to add an option to return to the station via a dialogue interaction
 with Arikado or Mina?" Built in `src/aria/mode.c` (all of it under `AOF_SAMUS_MODE`), reached by one patch of group
-`samus-mode`, so only the mode's images have it; `make demo` and `make demo-mars` are byte-identical to before
-(SHA-1 6f474d72... and 7689bb62..., compared before and after). VERIFIED unless marked.
+`samus-mode` (and one on the Fusion side, 8.4), so only the mode's images have it; `make demo` and `make demo-mars`
+are byte-identical to before (SHA-1 6f474d72... and 7689bb62..., compared before and after). VERIFIED unless marked.
 
 ### 8.1 Where the conversations end
 
@@ -309,7 +309,8 @@ Without the later one the way back would vanish after the first trip.
 **Reading:** whichever hero is in play is asked. A crossing keeps its hero and nothing in `mode.c` looks at who the
 hero is. Measured with Soma too (New as Soma on an image whose Soma start is the castle's start,
 `tools/spikes/samus-mode/way_back.py` `HERO=soma`): the question, No, Yes, and he arrives in the docking bay under the
-ship with his own HUD (only on an image with a fresh Fusion, see 8.4).
+ship with his own HUD. That was measured on an image where Fusion is a fresh game at the return, before the repair of
+8.4; Soma's return after a whole journey is not measured.
 
 ### 8.2 The question: Aria's statue prompt with our text
 
@@ -363,17 +364,28 @@ Two choices differ from the statue, both against an answer the player did not me
 - **RAM**: four bytes at EWRAM 0x0203F7F8, between the Aria unit's visitor hook and its adventure word: phase,
   cursor, a frame counter (the 10-frame guard, then the fade), the scene's slot.
 
-### 8.4 The station's side of the return (open)
+### 8.4 The station's side of the return
 
-After a whole journey, Yes reaches the docking bay and Fusion does not lower her. Fusion resumes its live copy,
-written when she boarded, so `gIsLoadingFile` is 1 when the room loads. `GunshipInit` (mf `sprites_AI/gunship.c`)
-then takes its idle pose 0x2, not the new-game release 0x18, which only a fresh game gets. She stands under the ship
-(pose 4, y 175). After 36 frames of her standing there `GunshipIdle` locks her on the pad, and the mode's boarding and
-departure run again: Yes sends her straight back to the castle. Measured by the extended check below. The spike
-`way_back.py` showed the release only because its image started Samus in the castle, so Fusion was a fresh game at the
-return. The fix is on the Fusion side: give this arrival the release, either as at a new game or as Fusion's own
-continue at the ship (pose 0x1A with her in `SPOSE_LOADING_SAVE`). That side is the journey's (`src/fusion`), so it is
-asked of the session that owns it.
+**Found:** after a whole journey Fusion does not lower her at the return arrival. Fusion resumes its live copy, written
+when she boarded, so `gIsLoadingFile` is 1 when the room loads. `GunshipInit` (mf `sprites_AI/gunship.c`,
+0x0801FC18) then takes its idle pose 0x2, not the new-game release 0x18, which only a fresh game gets. She stood under
+the ship (pose 4, y 175), `GunshipIdle` locked her on the pad after 36 frames, and the mode's boarding and departure
+ran again: Yes sent her straight back to the castle. The spike `way_back.py` had not shown it, because its image
+started Samus in the castle and Fusion was a fresh game at the return. The extended check below found it.
+
+**Repaired on the Fusion side** (`src/fusion`, mode only; the session that owns the journey agreed it belongs with this
+feature). When the arrival that resumes is `AOF_MODE_RETURN_ARRIVAL`, `fusion_arrive` sets a request byte
+(`FUSION_MODE_RELEASE`, Fusion IWRAM 0x03006371, next to the departure's 0x03006370; 0x03006371-0x0300637F are the way
+back's). Patch `fusion-mode-gunship-release` (group `samus-mode`) puts a long jump (through r1) over `GunshipInit`'s
+test of `gIsLoadingFile` at 0x0801FC6C. `hooks.s` `fusion_hook_gunship_init` clears the request and goes on at
+0x0801FC8C, the new game's branch (gunship pose 0x18, Samus `SPOSE_ON_SAVE_PAD`). Without a request it re-does the test.
+Nothing global changes: `gIsLoadingFile` and 0x03000BE3 stay as the resumed load set them (the room load and MARS's
+start location read them). The release, not Fusion's own continue at the ship (0x1A), because section 1 promises she
+comes down from the ship as at the start, and the release ends in gunship pose 0x46, which waits until she has walked
+away, so standing still cannot board her again. The guard covers 0x0801FC6C-0x0801FC8F, the same bytes on vanilla, mars
+and mars-demo. Measured: the release after the way back is New's to the frame (poses 0x20 to 0x39, y 119 to 178, facing
+at frame 92). The second boarding then has the first's figures: the boarding at frame 124, the ending at 126, 189 frames
+of the ship leaving, the hand-over at 359.
 
 ### 8.5 The check
 
@@ -386,12 +398,19 @@ details):
 - **yes**: Mina again, LEFT, A. The fade (at most 24 frames to the hand-over), then a crossing judged as every crossing
   is: black until Fusion is lit and in play, within the 60-frame budget, no kernel screen. The entry must be the
   return arrival's and New's own. At the station Fusion must release her as at the start (poses 0x20 to 0x39,
-  lowered 60 px). On the chip, every committed copy of both games and the directory's save count and committed bytes
-  are as before, and Aria's live copy is flagged.
+  lowered 60 px), and in 120 frames standing still after that she must not be boarded again (the departure byte
+  stays 0, Fusion stays in play, never on the pad). On the chip, every committed copy of both games and the
+  directory's save count and committed bytes are as before, and Aria's live copy is flagged.
 - **again**: board and depart again, the castle's start resumed with no opening, Arikado's talk, the question, Yes,
   the station.
 
-Breakages: `noquestion` (`ARIA_MUT_NO_QUESTION`, a talk ends as in vanilla Aria) fails question, no, yes and again;
-`noreturn` (`ARIA_MUT_NO_RETURN`, Yes answers as No does) fails yes and again ("no hand-over"); question and no still
-pass.
+Breakages, each run (VERIFIED, 2026-11-15):
+- `noquestion` (`ARIA_MUT_NO_QUESTION`, a talk ends as in vanilla Aria) fails question, no, yes and again;
+- `noreturn` (`ARIA_MUT_NO_RETURN`, Yes answers as No does) fails yes and again ("no hand-over"), while question and
+  no still pass;
+- `norelease` (`FUSION_MUT_NO_RELEASE`, the return arrival makes no request: the fault of 8.4) fails yes and again;
+- the journey's own `nodepart` and `seen` still fail boarding, departure and castle, and now everything after them
+  too (11 and 7 judgments).
+
+`samus-mode` takes about 11 s with one emulator.
 

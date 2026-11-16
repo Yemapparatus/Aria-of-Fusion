@@ -18,25 +18,28 @@ session, under a minute: New as SAMUS on a blank chip.
              0x0200001B non-zero), A presses take its dialogue on, START (Aria's own skip) frees her, and RIGHT then
              moves her at least 50 px.
 The way back (m7 section 8, src/aria/mode.c; the mode's state bytes at EWRAM 0x0203F7F8):
-  question   Beside Mina (x 128), UP opens her talk (Aria's hold) and A ends it; within 30 frames of the end the question
-             opens (phase 1), on No, held by the scene: RIGHT held for 20 frames moves her by at most 1 px; LEFT moves
-             the cursor to Yes and RIGHT back to No. A picture of it: 6-question.png.
-  no         B closes it (phase 0, the hold lifted within 30 frames), she stays in the castle (Aria, 00-00, no hand-over)
-             and RIGHT moves her at least 20 px.
+  question   Beside Mina (x 128), UP opens her talk (Aria's hold) and A ends it; within 30 frames of the end the
+             question opens (phase 1), on No, held by the scene: RIGHT held for 20 frames moves her by at most 1 px;
+             LEFT moves the cursor to Yes and RIGHT back to No. A picture of it: 6-question.png.
+  no         B closes it (phase 0, the hold lifted within 30 frames), she stays in the castle (Aria, 00-00, no
+             hand-over) and RIGHT moves her at least 20 px.
   yes        Mina again, LEFT, A: the picture fades (every frame until the hand-over lit, at most 24 of them), then the
              hand-over to the mode's return arrival (layout.json samus_mode.return_arrival, the start's own arrival:
              the same entry id New took) as a crossing (AP.judge_window: black until the first lit frame, which is
              Fusion in play, within the crossing budget of 60 frames; no kernel screen). At the station Fusion's own
-             release again (poses 0x20 -> 0x39, lowered 60 px). The chip: no checkpoint (the directory's save count and
-             committed bytes as before, every committed copy of both games byte for byte) and Aria's live copy written
-             and flagged (an exit's write).
-  again      A second trip: boarding and departure as before, the castle's start resumed from that live copy (no opening:
-             she is free within 120 frames), Arikado there (00-00's later scene, script 27) talked to beside x 132
-             until the question opens, LEFT, A: the station again.
+             release again (poses 0x20 -> 0x39, lowered 60 px; src/fusion fusion_hook_gunship_init gives this
+             resumed arrival the new game's release), and then 120 frames with no key in which she is not boarded
+             again (the departure byte stays 0, Fusion stays in play, she is never on the pad). The chip: no
+             checkpoint (the directory's save count and committed bytes as before, every committed copy of both games
+             byte for byte) and Aria's live copy written and flagged (an exit's write).
+  again      A second trip: boarding and departure as before, the castle's start resumed from that live copy (no
+             opening: she is free within 120 frames), Arikado there (00-00's later scene, script 27) talked to beside
+             x 132 until the question opens, LEFT, A: the station again.
 Mutations: SAMUS_MODE_MUTATE=nodepart (FUSION_MUT_NO_DEPART: the ship refills and asks to save, as on the station)
 fails boarding; seen (ARIA_MUT_OPENING_SEEN: the castle's start marks the opening seen, as every other arrival) fails
 castle; noquestion (ARIA_MUT_NO_QUESTION: a talk ends as in vanilla Aria) fails question; noreturn (ARIA_MUT_NO_RETURN:
-yes answers as no does) fails yes.
+yes answers as no does) fails yes; norelease (FUSION_MUT_NO_RELEASE: the return arrival resumes Fusion's live copy
+and the gunship is left to see a loaded file: it waits over her and takes her aboard again) fails yes.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -58,7 +61,7 @@ VANILLA_START_X = 168
 WAY = 0x0203F7F8                                   # src/aria/mode.c: phase, cursor, frames, the scene's slot
 MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
-             "noreturn": "ARIA_MUT_NO_RETURN"}
+             "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE"}
 
 
 def release(t, maxf=400):
@@ -85,6 +88,23 @@ def release(t, maxf=400):
 def released(st):
     return (st["room"] == [0, 0] and st["first_pose"] == 0x20 and st["last_pose"] == 0x39 and st["y"][0] is not None
             and 58 <= st["y"][1] - st["y"][0] <= 61)
+
+
+def stand_still(t, n=120):
+    """n frames with no key after the release: is she boarded again? (the mode's departure byte, Fusion's game mode,
+    the on-the-pad pose)."""
+    t.keys("none")
+    boarded, left_play, on_pad = 0, 0, 0
+    for _ in range(n):
+        t.run(1)
+        boarded += t.read(MODE_STATE, 8) != 0
+        left_play += t.read(C.F_MODE, 16) != 1
+        on_pad += t.read(POSE, 8) == 0x20
+    return {"frames": n, "boarded": boarded, "left_play": left_play, "on_pad": on_pad}
+
+
+def still_free(st):
+    return st is not None and st["boarded"] == 0 and st["left_play"] == 0 and st["on_pad"] == 0
 
 
 def board_and_depart(t, out, tag):
@@ -270,6 +290,7 @@ def samus_mode(check="samus-mode", base="mars"):
             if q2["presses"] is not None:
                 res["yes"].update(go_yes(p, P, "yes"))
                 res["yes"]["station"] = release(t)
+                res["yes"]["still"] = stand_still(t)
                 t.shot(os.path.join(out, "8-station.png"))
                 d0, c0 = chip_facts(chip0)
                 d1, c1 = chip_facts(t.sram())
@@ -287,6 +308,7 @@ def samus_mode(check="samus-mode", base="mars"):
                 if a["talk"]["presses"] is not None:
                     a.update(go_yes(p, P, "again"))
                     a["station"] = release(t)
+                    a["still"] = stand_still(t)
     finally:
         t.close()
     st, bo, de, ca = res["start"], res["boarding"], res["departure"], res["castle"]
@@ -316,16 +338,17 @@ def samus_mode(check="samus-mode", base="mars"):
     ch = y.get("chip", {})
     want(y.get("cursor") == 1 and y.get("entry") == "0x%04X" % return_id and y.get("entry") == st.get("entry")
          and y.get("frames_to_handover") is not None and y["frames_to_handover"] <= 24
-         and released(y.get("station", {"room": None})), "yes: not the fade and the crossing to her ship's start, "
-         "Fusion lowering her (entry %s, New's %s): %r", "0x%04X" % return_id, st.get("entry"),
-         {k: v for k, v in y.items() if k != "chip"})
+         and released(y.get("station", {"room": None})) and still_free(y.get("still")), "yes: not the fade and the "
+         "crossing to her ship's start, Fusion lowering her, and her free under it (entry %s, New's %s): %r",
+         "0x%04X" % return_id, st.get("entry"), {k: v for k, v in y.items() if k != "chip"})
     want(ch and all(ch["committed_same"]) and ch["before"]["saves"] == ch["after"]["saves"]
          and ch["before"]["committed"] == ch["after"]["committed"] and ch["after"]["live"]
          and ch["after"]["live"][ch["after"]["active"]] & 2, "yes: the way back saved a checkpoint or did not write "
          "Aria's live copy: %r", ch)
     a = res.get("again", {})
-    want(a.get("arrived") and a.get("castle_room") == [0, 0] and a.get("free_at") is not None and a.get("talk", {}).get("presses")
-         and a.get("entry") == "0x%04X" % return_id and released(a.get("station", {"room": None})),
+    want(a.get("arrived") and a.get("castle_room") == [0, 0] and a.get("free_at") is not None
+         and a.get("talk", {}).get("presses") and a.get("entry") == "0x%04X" % return_id
+         and released(a.get("station", {"room": None})) and still_free(a.get("still")),
          "again: the second trip did not end in Arikado's question and the station: %r", a)
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:

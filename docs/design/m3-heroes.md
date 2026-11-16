@@ -676,6 +676,7 @@ ranges rest on the evidence named; nothing here was re-measured by the integrati
 | `src/samus` (12) | Aria | 0x080149D8 (create table word), 0x0802173C (DamagePlayer, 8 B: the hit scale), 0x0803DB6C (the frame's draw hook, 8 B) |
 | | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each); the sprite-test gate 0x08082888 (ProjectileCheckHittingSprite, 8 B, 2026-11-12, `m5-samus-speed.md` 7); the block-action gate 0x0806B424 (BlockApplyClipdataAction, 8 B, `m5-samus-speed.md` 8); SamusUpdatePhysics's water question, the call at 0x08004E7C (8 B, 2026-11-15, `m5-samus-water.md` 5) |
 | `src/aria` (the Samus playtest mode's way back, group `samus-mode`, 2026-11-15) | Aria | 0x0805B598 (Object20Update's call of the scene script, 8 B; guard 18 B to 0x0805B5A9), `m7-samus-mode.md` 8 |
+| `src/fusion` (the same, its return arrival) | Fusion | 0x0801FC6C (GunshipInit's test of gIsLoadingFile, 8 B; guard 36 B to 0x0801FC8F, every base), `m7-samus-mode.md` 8.4 |
 | `src/soma` (14) | Fusion | 0x0800C594 (SamusDraw), 0x0800DF94 (TransferSamusGraphics), 0x08072768 (HUD draw), 0x0800FE18 (TakeDamageFromSprite), 0x08012340, 0x0801236C, 0x08012398, 0x080123C4 (the four refills), 8 B each; six words of the Samus function table 0x0828FD00-0x0828FD18 |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
@@ -748,6 +749,7 @@ clears it.
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
 | 0x03006370 | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15) the ship's departure: 0 nothing, 1 leaving, 2 handed over | `src/fusion/crossing.c` |
+| 0x03006371-0x0300637F | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15; given to the way back) 0x03006371 the return arrival's request: 1 = the next GunshipInit gives the new game's release (`m7-samus-mode.md` 8.4); 0x03006372-0x0300637F unused | `src/fusion/crossing.c`, `hooks.s` |
 | 0x03006140-0x03006175 | the moves (2026-11-12): afterimage kind and frame, the Hippogryph rise, 12 places of his for the afterimages, Aria's second vertical acceleration (+0x34) | `soma.c`, `soma_gfx.c` |
 
 EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion RAM he writes: Samus's position, pose

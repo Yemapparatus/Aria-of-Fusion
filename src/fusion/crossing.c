@@ -212,6 +212,12 @@ void fusion_continue(void)
     gMainGameMode = GAME_MODE_IN_GAME;
 }
 
+#if AOF_SAMUS_MODE
+/* m7: 1 = the next GunshipInit gives the new game's release (set by a resumed return arrival, cleared by the hook).
+ * Fusion IWRAM, next to MODE_STATE (0x03006370); Fusion's start-up clears it. */
+#define FUSION_MODE_RELEASE (*(volatile u8 *)0x03006371)
+#endif
+
 /* Called once per start-up, from InitializeGame's epilogue (hooks.s). Takes the pending arrival (the kernel
  * contract asks for exactly one take, after the L+R test at 0x08000824). Entry 0x7FFE (continue) loads the committed
  * copy (fusion_continue). Nothing pending on a front-end image: the kernel's screen. With no arrival record otherwise,
@@ -301,6 +307,16 @@ void fusion_arrive(void)
         fusion_xing_resume = 1;
 #ifdef AOF_FUSION_MARS
         fusion_xing_place = FUSION_PLACE_RESUMED;   /* MARS base: the door tail's exit position (hooks.s) */
+#endif
+#if AOF_SAMUS_MODE
+        /* m7, the way back (docs/design/m7-samus-mode.md 8.4): the return arrival under the ship resumes this live
+         * copy, so GunshipInit would see a loaded file and wait idle over her, then take her aboard again after 36
+         * frames. Ask it for the release it gives a new game instead (hooks.s fusion_hook_gunship_init).
+         * FUSION_MUT_NO_RELEASE (a check's breakage) leaves the request out. */
+#ifndef FUSION_MUT_NO_RELEASE
+        if (KERNEL_ARRIVAL(KERNEL_ENGINE_FUSION, local) == AOF_MODE_RETURN_ARRIVAL)
+            FUSION_MODE_RELEASE = 1;
+#endif
 #endif
     }
 

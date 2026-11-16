@@ -192,8 +192,8 @@ aria_sleep_gate:
 
 .if AOF_SAMUS_MODE
 @ ---------------------------------------------------------------------------------------------------------------------
-@ aria_hook_scene_script: m7, the Samus playtest mode's way back (mode.c; docs/design/m7-samus-mode.md 8). Object20Update
-@ (0x0805B510), the update of every story scene, calls its script at 0x0805B596-0x0805B5A7:
+@ aria_hook_scene_script: m7, the Samus playtest mode's way back (mode.c; docs/design/m7-samus-mode.md 8).
+@ Object20Update (0x0805B510), the update of every story scene, calls its script at 0x0805B596-0x0805B5A7:
 @     ldr r1, =<script table 0x085266D8> / movs r2, #0x30 / ldrsh r0, [r4, r2] / lsls r0, r0, #2 / adds r0, r0, r1 /
 @     ldr r1, [r0] / adds r0, r4, #0 / bl _call_via_r1
 @ and goes on at 0x0805B5A8 (`adds r2, r0, #0`) with the script's result in r0. patches.json "mode-scene-script" (group

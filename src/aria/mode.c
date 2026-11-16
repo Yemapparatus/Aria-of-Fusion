@@ -44,8 +44,8 @@
  *
  * RAM: four bytes of this unit's own, EWRAM 0x0203F7F8 (between the visitor hook and the adventure word; zero at every
  * boot): +0 phase (0 nothing, 1 the question is up, 2 leaving), +1 cursor (1 yes, 0 no), +2 frames since the question
- * opened (up to 10) and then of the fade, +3 the scene's entity slot. VRAM while the question is up: BG0 glyph tiles 0x06005000-0x060067FF (the statue's area) and
- * the map cells of the three boxes; both are zeroed when it closes.
+ * opened (up to 10) and then of the fade, +3 the scene's entity slot. VRAM while the question is up: BG0 glyph tiles
+ * 0x06005000-0x060067FF (the statue's area) and the map cells of the three boxes; both are zeroed when it closes.
  *
  * Breakages for the check (tools/emu_checks/samus_mode.py): ARIA_MUT_NO_QUESTION (the talk ends as in vanilla Aria)
  * and ARIA_MUT_NO_RETURN (yes answers as no does). */
