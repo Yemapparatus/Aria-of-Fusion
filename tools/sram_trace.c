@@ -125,7 +125,22 @@ static uint32_t policyMap(uint32_t addr) {
 	return 0x0E000000u + ((ariaBase + o) & 0x7FFF);
 }
 
+/* "watch LO HI PATH" / "watch off": every store into LO..HI-1 (any region) is written to PATH as a line
+ * "frame pc lr addr width value" while the watch is on, up to WATCH_MAX lines; for finding which code writes a
+ * variable. Off by default: nothing changes without it. */
+#define WATCH_MAX 20000u
+static uint32_t watchLo, watchHi, watchN;
+static FILE* watchOut;
+static void watchStore(uint32_t addr, uint32_t width, uint32_t value) {
+	if (watchOut && addr >= watchLo && addr < watchHi && watchN < WATCH_MAX) {
+		fprintf(watchOut, "%u 0x%08X 0x%08X 0x%08X %u 0x%X\n", frame, instrPc(), (uint32_t) cpu->gprs[ARM_LR], addr,
+		        width, value);
+		++watchN;
+	}
+}
+
 static void record(uint32_t addr, uint32_t width, uint32_t value) {
+	watchStore(addr, width, value);
 	if (!tracing || (addr >> 24) < 0x0E || (addr >> 24) > 0x0F) {
 		return;
 	}
@@ -660,6 +675,19 @@ int main(int argc, char** argv) {
 			reply("\"policy\":%d", (int) policy);
 		} else if (!strcmp(c, "policystats")) {
 			reply("\"dropped\":%u,\"moved\":%u", nPolicyDropped, nPolicyMoved);
+		} else if (!strcmp(c, "watch") && ac >= 2) {
+			if (!strcmp(av[1], "off")) {
+				if (watchOut) fclose(watchOut);
+				watchOut = NULL;
+				reply("\"lines\":%u", watchN);
+			} else if (ac >= 4) {
+				if (watchOut) fclose(watchOut);
+				watchLo = (uint32_t) strtoul(av[1], NULL, 0);
+				watchHi = (uint32_t) strtoul(av[2], NULL, 0);
+				watchN = 0;
+				watchOut = fopen(rest(raw, 3), "w");
+				reply("\"watching\":%s", watchOut ? "true" : "false");
+			} else { reply("\"error\":\"bad watch\""); }
 		} else if (!strcmp(c, "audio") && ac >= 2) {
 			if (!strcmp(av[1], "start") && ac >= 3) {
 				if (audioOut) fclose(audioOut);

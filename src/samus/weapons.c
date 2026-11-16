@@ -90,6 +90,8 @@ typedef int s32;
  *   +0x3C u16 the attack of the last hit   +0x3E u8 the defence it met
  *   +0x84 u32 boxes published, +0x88 u8 the enemy slot a check wants published, +0x8A s16 x4 its box (m5 36)
  *   +0x94 u32 hits on entities with no HP of their own (objects and parts: enemy_box, 2026-11-16)
+ *   +0x98 u8 the pass's tick (once a frame), +0x99 u8 the high slots' walk (HIGH_POS), +0xA0 u8[96] the tick of her last hit on each slot 0x1B-0x7A
+ *   (flash_of; slots 0x7B-0xCF at +0x280 u8[85]), +0x2E0 u32[4] the blast's mask for slots 0x5B-0xCF (blast_bits)
  *   +0x40 u16[32] the Fusion tile each single-tile cell holds this frame
  *   +0x100 u16[48 * 4] her OAM list after the split */
 #define WPN            0x0203DD00u
@@ -98,6 +100,28 @@ typedef int s32;
 #define WS16(o)        (*(volatile s16 *)(WPN + (o)))
 #define W32(o)         (*(volatile u32 *)(WPN + (o)))
 #define WPN_OAM        (WPN + 0x100)
+#define FLASH_FRAMES   8u                /* enemy_box: Aria's damage flash, as long as a hit sets it */
+#define PASS_TICK      W8(0x98)
+#define SLOT_LAST      0xCFu             /* Aria makes a room's enemies and their spawn in slots up to 0xCF */
+#define LIVE_MAX       48u               /* the pass takes at most this many entities a frame */
+#define HIGH_MASK      ((volatile u8 *)0x0203DC2Eu)   /* 17 bytes: slots 0x49-0xCF that held an entity with HP */
+#define HIGH_N         (*(volatile u8 *)0x0203DC3Fu)  /* how many of those bits are set */
+#define HIGH_POS       W8(0x99)                       /* which six of them the next frame looks at */
+
+/* The tick of her last hit on slot e (0x1B-0xCF): enemy_box's flash rule. */
+static volatile u8 *flash_of(u32 e)
+{
+    return (volatile u8 *)(e < 0x7B ? WPN + 0xA0 + e - 0x1B : WPN + 0x280 + e - 0x7B);
+}
+
+/* The word of the power bomb blast's mask that holds slot e's bit (one hit each blast): slots 0x1B-0x5A at +0x0C,
+ * the rest at +0x2E0. */
+static volatile u32 *blast_bits(u32 e, u32 *bit)
+{
+    u32 b = e - 0x1B;
+    *bit = b & 31;
+    return (volatile u32 *)(b < 64 ? WPN + 0x0C + (b >> 5) * 4 : WPN + 0x2E0 + ((b - 64) >> 5) * 4);
+}
 #define OAM_MAX        48u
 /* Test switches, W8(0x2F) (checks set them; never set in play): bit0 no single-tile split (the old mapping of every
  * tile above 0x7F), bit1 bombs and blasts do not hit, bit2 contact does not hit and she is not protected, bit3 no
@@ -276,6 +300,10 @@ void sw_projectile_update(void)
                 WS16(6) = (s16)(*(volatile u16 *)(p + 0x08) / 4);
                 W32(0x0C) = 0;
                 W32(0x10) = 0;
+                W32(0x2E0) = 0;
+                W32(0x2E4) = 0;
+                W32(0x2E8) = 0;
+                W32(0x2EC) = 0;
                 W32(0x24)++;
                 F8(gCurrentPowerBomb + 0x10) = 0;      /* powerBombPlaced, as PowerBombExplosionBegin */
             }
@@ -511,6 +539,11 @@ static u32 hit_enemy(u32 ent, u32 fusion_damage, u32 type)
             a++;
     }
 #endif
+    {
+        u32 slot = (ent - 0x020004E4u) / 0x84;           /* her last hit on this slot (enemy_box's flash rule) */
+        if (slot >= 0x1B && slot <= SLOT_LAST)
+            *flash_of(slot) = PASS_TICK;
+    }
     W16(0x3C) = (u16)a;                                /* m5: the attack this hit used, and the enemy's DEF */
     W8(0x3E) = (u8)d;
     VIS32(0x20)++;
@@ -674,12 +707,25 @@ static u32 chronomage(u32 ent)
 #endif
 }
 
+/* The lead, 2026-11-16: "Graham still only takes one hit before becoming undamageable". +0x2D is Aria's damage flash
+ * (the hit sets it to 8; its draw code tests the low four bits), which her pass takes as "just hit, not yet again".
+ * Aria's own collision step never reads it (an enemy remembers the ids of the last three attacks that hit it, +0x74
+ * to +0x76), and Graham's update never counts it down: measured in 09-04, 8 from her first hit on for the whole
+ * fight, so he took one hit (1500 -> 1499) and no more. Now a flash holds her off for Aria's own 8 frames after her
+ * last hit on that slot and no longer. SM_MUT_FLASH_HOLDS is the check's breakage (the rule of before). */
 static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
 {
     u32 ent = 0x020004E4u + e * 0x84, fn = *(volatile u32 *)ent;
     s32 ex, ey;
-    if (!fn || *(volatile u8 *)(ent + 0x2D))
+    if (!fn)
         return 0;
+#ifdef SM_MUT_FLASH_HOLDS
+    if (*(volatile u8 *)(ent + 0x2D))
+        return 0;
+#else
+    if (*(volatile u8 *)(ent + 0x2D) && (u8)(PASS_TICK - *flash_of(e)) < FLASH_FRAMES)
+        return 0;
+#endif
     if (*(volatile s16 *)(ent + 0x34) <= 0) {
 #ifdef SM_MUT_HP_ONLY
         return 0;
@@ -739,6 +785,52 @@ IW_BODY u32 hit_live_body(u8 *live, u32 all)
 IW_FN u32 hit_live_iw(u8 *live, u32 all) { return hit_live_body(live, all); }
 static u32 hit_live_rom(u8 *live, u32 all) { return hit_live_body(live, all); }
 
+/* The lead, 2026-11-16: "Legion corpse spawns hurt Samus but can't be damaged". Legion makes his corpses (enemy
+ * 0x6C, 200 HP, update cvaos sub_0809F410, hit handler sub_0809F6E0) with EntityCreateInRange(0x49, 0xCF), and
+ * the pass walked only 0x1B-0x48 (measured: corpses in slots 0x4B-0x56). Soma's attack reaches them through each
+ * one's own update. Past 0x48 the pass now takes an entity with HP of its own, while there is room in the list
+ * (from the cartridge: the IWRAM walk has no room left). SM_MUT_LOW_SLOTS is the check's breakage (the walk of
+ * before). */
+static u32 high_live(u8 *live, u32 ne)
+{
+#ifndef SM_MUT_LOW_SLOTS
+    /* Walking all 135 of them every frame cost the pass 3 scanlines (samus-speed-mars-demo: 5.9 -> 8.8), so 6 of
+     * them are looked at each frame (all in 23 frames, HIGH_POS the place) into HIGH_MASK, a bit a slot for an
+     * entity with HP, HIGH_N the bits set; and each frame only the slots it names are taken, each asked again. A new
+     * one is reached at most 23 frames after it is made. */
+    u8 *mask = (u8 *)HIGH_MASK;
+    u32 pos = HIGH_POS, b = pos * 6, b1 = b + 6, i, m, bit, n = HIGH_N;
+    const u8 *x = (const u8 *)(0x020004E4u + (0x49 + b) * 0x84);
+    HIGH_POS = (u8)(pos >= 22 ? 0 : pos + 1);
+    if (b1 > SLOT_LAST + 1 - 0x49)
+        b1 = SLOT_LAST + 1 - 0x49;
+    for (; b < b1; b++, x += 0x84) {
+        bit = 1u << (b & 7);
+        m = mask[b >> 3];
+        if (*(const u32 *)x && *(const s16 *)(x + 0x34) > 0) {
+            if (!(m & bit)) {
+                mask[b >> 3] = (u8)(m | bit);
+                n++;
+            }
+        } else if (m & bit) {
+            mask[b >> 3] = (u8)(m & ~bit);
+            n--;
+        }
+    }
+    HIGH_N = (u8)n;
+    for (i = 0; n && i < 17 && ne < LIVE_MAX; i++) {
+        if (!(m = mask[i]))
+            continue;
+        for (b = 0; b < 8 && ne < LIVE_MAX; b++) {
+            x = (const u8 *)(0x020004E4u + (0x49 + i * 8 + b) * 0x84);
+            if (((m >> b) & 1) && *(const u32 *)x && *(const s16 *)(x + 0x34) > 0)
+                live[ne++] = (u8)(0x49 + i * 8 + b);
+        }
+    }
+#endif
+    return ne;
+}
+
 /* The first j from j0 whose box the reach x0..x1, y0..y1 meets (ne if none): the pass's own test, unchanged. */
 IW_BODY u32 hit_reach_body(s16 (*box)[4], u32 j, u32 ne, s32 x0, s32 y0, s32 x1, s32 y1)
 {
@@ -794,10 +886,11 @@ void sw_hit_pass(u8 *player)
 {
     u32 i, e, j, ne = 0, ent, fast, rule, pose = F8(SB(gSamusData + 1));
     s32 x0, y0, x1, y1;
-    u8 live[0x48 - 0x1B + 1];
-    s16 box[0x48 - 0x1B + 1][4];                       /* m5: x0, y0, x1, y1 of live[j] at the start of the pass */
+    u8 live[LIVE_MAX];
+    s16 box[LIVE_MAX][4];                              /* m5: x0, y0, x1, y1 of live[j] at the start of the pass */
     u32 contact = !(W8(0x2F) & T_NOCONTACT) && (pose == 30 || pose == 36 || F8(SB(gSamusData + 6)));
 
+    PASS_TICK++;                                       /* once a frame: enemy_box's flash rule */
     /* Verifier, stage 4: the room's entities that can be hit at all (update pointer set, HP > 0) are gathered once
      * a frame, and only when something of hers can hit. m4 walked all 46 slots again for every projectile: measured
      * 45 scanlines of 228 with nine beam parts alive (three shots of the seed's beam), which with the rest of her
@@ -815,6 +908,7 @@ void sw_hit_pass(u8 *player)
      * cartridge as they did, so that the comparison still measures what the stage 4 repair saved. */
     fast = sm_iw_ok() && !(W8(0x2F) & T_ALLPROJ);
     ne = IW_PICK(fast, hit_live_iw, hit_live_rom)(live, (W8(0x2F) & T_ALLPROJ) != 0);
+    ne = high_live(live, ne);
     /* m5 (the castle's slow motion, m5-samus-speed.md 8): each live enemy's box once a frame, on the stack. Nothing
      * moves an enemy during the pass, so a shot is tested against these first, and enemy_box (its HP and flashing as
      * they are now, after the hits earlier in the pass) is read only for a box the shot reaches: the same hits as
@@ -929,9 +1023,9 @@ void sw_hit_pass(u8 *player)
     if (W8(0) && W8(0) <= 3 && !(W8(0x2F) & T_NOBLAST)) {
         s32 hx = (s32)W8(1) * 19 / 10, hy = (s32)W8(1) * 19 / 20, bx = WS16(4), by = WS16(6);
         for (j = 0; j < ne; j++) {
-            u32 bit = (e = live[j]) - 0x1B;
-            volatile u32 *m = (volatile u32 *)(WPN + 0x0C + (bit >> 5) * 4);
-            if ((*m >> (bit & 31)) & 1)
+            u32 bit;
+            volatile u32 *m = blast_bits(e = live[j], &bit);
+            if ((*m >> bit) & 1)
                 continue;
             if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
                 continue;

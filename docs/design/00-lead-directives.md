@@ -1278,3 +1278,17 @@ What this fixes:
 
 - **Accepted by the lead:** her Space Jump's sound (the noise note at Fusion's pitch, her PSG notes at a quarter, her
   landing ending the spin's sound).
+
+## 2026-11-16: what remains for Samus (after the sixth report's repairs)
+
+> We're getting close now: Remaining issues:
+>
+> * Frozen flame demon wings move with screen
+> * Graham still only takes one hit before becoming undamageable
+> * Legion corpse spawns hurt Samus but can't be damaged
+
+What this fixes:
+
+- **To repair:** a frozen Flame Demon's wings move with the screen; Graham takes one hit of hers and then no more
+  (reported before as "hurtable right when his fight started, but then not after"); the corpses Legion sheds hurt
+  her but cannot be damaged by her.

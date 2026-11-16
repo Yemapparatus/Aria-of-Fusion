@@ -159,6 +159,11 @@ def session(img, out, P, mut, iw):
 
         def disturbed(name, prepare):
             prepare()
+            # (2026-11-16) the choice byte is written by her draw hook once a game frame and read here once an
+            # emulator frame: at half speed the first read could still hold the scenario before's choice (measured:
+            # "stray" 1 frame of 15 with the range untouched and all 7 of Aria's frames finding it disturbed). Cleared
+            # here so that only this scenario's choices are counted.
+            t.write(CTL + 0x6D, 8, 0)
             before = bytes(t.mem(lo, hi - lo))
             c0, d0, a0 = t.read(CTL + 0x70, 32), t.read(CTL + 0x6E, 16), t.read(A_FRAME, 32)
             seen = []

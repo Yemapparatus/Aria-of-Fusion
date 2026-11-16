@@ -366,6 +366,19 @@ void sm_frozen_update(volatile u8 *ent)
     if (t < FLICKER_BELOW)                             /* mf: the last 46 counts, its own row on the even ones */
         row = (t & 1) ? ROW_FROZEN : (ent[0x2C] & 15u);
     row_set(ent, row);
+#ifndef SM_MUT_FROZEN_ON_SCREEN
+    /* The lead, 2026-11-16: "Frozen flame demon wings move with screen". Aria keeps a position on the screen
+     * (+0x40/+0x44, 16.16) and moves it with the camera only for an entity whose +0x59 bit 1 is set (cvaos
+     * sub_08000F60, every frame: the position less the background's movement, bgInfo[1].xVel/yVel). A part placed
+     * from its parent by its own update has the bit clear (measured: Flame Demon's body +0x59 = 0x03, his eight
+     * wing parts 0x10 and 0x00), and frozen nothing placed it: it stayed where it was on the screen (measured in
+     * 07-13: the camera 3 px left, the body still, the wings 3 px with it). Now the stub moves such a part as
+     * Aria moves the others. SM_MUT_FROZEN_ON_SCREEN is the check's breakage. */
+    if (!(ent[0x59] & 2)) {
+        *(volatile s32 *)(ent + 0x40) -= *(volatile s32 *)0x0200A0A0u;
+        *(volatile s32 *)(ent + 0x44) -= *(volatile s32 *)0x0200A0A4u;
+    }
+#endif
 }
 
 /* The draw hook, every frame she is drawn: Fusion's frozen row into Aria's row 14 while anything is frozen. */

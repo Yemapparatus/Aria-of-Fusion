@@ -458,3 +458,65 @@ Not done: other sounds of hers with PSG notes were not listened to or measured o
 all of them); the Screw Attack sound's buzz keeps Aria's sample mixing (no difference found there beyond the level);
 when her shot ends a Screw Attack spin, the castle stops its sound 2 frames before the station does (measured, not
 changed).
+
+## 21. What remained: Graham, Legion's corpses, the frozen Flame Demon
+
+**The lead** (`00-lead-directives.md`, 2026-11-16): "Frozen flame demon wings move with screen", "Graham still only
+takes one hit before becoming undamageable", "Legion corpse spawns hurt Samus but can't be damaged". Measured with
+`tools/spikes/samus-mode/bossfight.py` (a room, A through a scene, keys, every entity with HP or a hit handler) and
+`freezeparts.py`, MARS demo image.
+
+**Graham.** His fight in 09-04 starts after about 700 frames of A through his scene: a second Graham (enemy 0x6F,
+1500 HP, defence 100, hit handler cvaos `sub_080D4C98`), whose +0x72 bit 2 lets the player's attack reach him only
+in some states (VERIFIED, measured). Her first hit took 1 (1500 -> 1499) and then nothing more, though he stood in
+reach: his +0x2D stayed 8 from that hit on (VERIFIED). +0x2D is Aria's damage flash (its draw code tests the low four
+bits; read), which her pass (`weapons.c` `enemy_box`) took as "just hit, not yet again"; Aria's own collision step
+never reads it (it lets each new attack hit once by the ids of the last three attacks, +0x74-+0x76, `sub_080421AC`,
+read), and Graham's update never counts it down (VERIFIED, measured). Now a set +0x2D holds her off only for Aria's
+own 8 frames after her last hit on that slot (a tick per frame in the weapons block, and her last hit's tick per
+slot); an ordinary enemy counts its flash down within those 8 frames, so nothing changes for it.
+
+What she does to him then is Aria's own rule against his defence of 100 (VERIFIED, measured 2026-11-16): her beam
+(attack 30) 1 a hit, her missile (67) 10, her fully charged beam 24. 1500 HP at those figures is a long fight; the
+damage scale is the lead's (section 1, "might tweak in future").
+
+Check `samus-graham-mars-demo` (new): the scene, then 400 frames of her beam. VERIFIED (2026-11-16): his HP fell 8
+times, 1500 -> 1492. Mutation `flash` (`SM_MUT_FLASH_HOLDS`, the rule of before): one fall (1500 -> 1499); fails.
+
+**Legion's corpses.** Legion makes them with `EntityCreateInRange(0x49, 0xCF)` (read, the maker of `sub_0809F410`):
+enemy 0x6C, 200 HP, their own hit handler (`sub_0809F6E0`). Her pass walked entity slots 0x1B-0x48 only, and the
+corpses lay in 0x4B-0x56 (VERIFIED, measured); Soma's attack reaches them through each one's own update. Now the
+pass also takes, from slots 0x49-0xCF, an entity with HP of its own, while its list (48 a frame) has room; the
+per-slot memory of the flash rule and the power bomb's once-a-blast mask cover those slots too.
+
+The cost, measured by `samus-speed-mars-demo` (VERIFIED, 2026-11-16): walking all 135 extra slots every frame took
+her hit pass from 5.9 to 8.8 scanlines (6.5 wanted) and the beam measure to 82.9 % (88 wanted); her IWRAM code has
+no room left (40 bytes), so the extra walk runs from the cartridge, where even 17 slots a frame cost 1.2 scanlines.
+As built (`weapons.c` `high_live`): 6 of those slots are looked at each frame (all of them in 23 frames) into a
+mask of slots holding an entity with HP, and each frame only the slots the mask names are taken, each asked again;
+a corpse is reached at most 23 frames after Legion makes it. Measured with it: the pass 6.4, the beam measure 91.2 %
+(91.7 % without the extra walk). The same check's "stray" judgment then counted one frame of IWRAM use that had not
+happened (the range untouched, all seven of Aria's frames finding it disturbed): its choice byte is written once a
+game frame and was read once an emulator frame, so at half speed the first read held the scenario before's choice.
+The check now clears the byte before each disturbance (`samus_speed.py`); all four judgments as before.
+
+Check `samus-corpses-mars-demo` (new): into 07-37 from 07-36, Legion's intro, 600 frames of her beam. VERIFIED
+(2026-11-16): corpses in slots 0x4B, 0x4E, 0x50, 0x56, one of them 200 -> 170. Mutation `low` (`SM_MUT_LOW_SLOTS`,
+the walk of before): no corpse loses HP; fails.
+
+**The frozen Flame Demon.** Aria keeps an entity's position on the screen (+0x40/+0x44) and moves it with the camera
+only when its +0x59 bit 1 is set (`sub_08000F60`, every frame: the position less the background's movement,
+bgInfo[1] at 0x0200A0A0/0x0200A0A4; read, and the store found with the tracer's new `watch` command). His body has
+the bit (+0x59 0x03); his eight wing parts do not (0x10, 0x00): their own update places them from the body every
+frame (VERIFIED, measured). Frozen, their update is the unit's stub, so nothing placed them and they stayed where they
+were on the screen: the camera 3 px left, the body still in the room, the wings 3 px with the camera (VERIFIED). Now
+the stub (`freeze.c` `sm_frozen_update`) moves a frozen entity without that bit as Aria's step moves the others. The
+audit's "moved while frozen" for Flame Demon (`m7-samus-freeze.md`) was this, not the audit's own artefact.
+
+Check `samus-freeze-camera-mars-demo` (new): frozen, then 60 frames LEFT and 60 still. VERIFIED (2026-11-16): nine
+parts frozen, the camera 216 -> 213, no part moved in the room. Mutation `screen` (`SM_MUT_FROZEN_ON_SCREEN`):
+the eight wing parts 3 px left in the room with the camera; fails.
+
+Not done: Giant Ghost and Demon Lord, the audit's other "moved" flags, were not re-run against this; any other
+frozen part without the bit is covered by the same rule (INFERRED).
+

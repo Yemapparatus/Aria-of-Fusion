@@ -224,5 +224,9 @@ entity of its id or a child of one: how many froze and whether a frozen one move
   froze, and Peeping Eye's frozen parts were killed by her beam within the minute; the audit compared positions to the
   pixel while she fired upward and the camera moved, so those flags are INFERRED to be the audit's own (a pixel of
   scroll, a death), not a frozen part moving. Giant Ghost and Demon Lord were not re-run.
+  **Corrected 2026-11-16** (the lead: "Frozen flame demon wings move with screen"): Flame Demon's flag was real. His
+  wing parts are not moved by Aria's camera step (+0x59 bit 1 clear: their own update places them), so frozen they
+  kept their place on the screen; the stub now moves such a part (`m7-sixth-report.md` 21, check
+  `samus-freeze-camera-mars-demo`).
 - **Nothing frozen** for many common enemies (Bat, Zombie, Skeleton, ...): the audit's shots did not reach them from
   where it put her (a flyer above, a corridor wall), not a refusal (none was counted). Not judged by this audit.

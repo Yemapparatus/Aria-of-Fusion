@@ -2,7 +2,8 @@
 """samus-mode spike (the lead's freezing notes, 2026-11-16): Samus put in ROOM at AT facing FACE (LEFT|RIGHT), her ice
 beam (the MARS demo's kit) fired FIRE times, then for 60 frames: the frozen records (EWRAM 0x0203D300, 24 x 6 bytes:
 u16 x 2 update, u8 slot, u8 timer) and, for every entity of the ids IDS (hex, comma) or a +0x1C parent among them,
-its slot, id, position at the start and the end of the 60 frames and whether it is frozen. IMG= another image."""
+its slot, id, position at the start and the end of the 60 frames and whether it is frozen. IMG= another image.
+MOVE=KEYS:n,... walks her before the 60 frames (the camera follows): a frozen part must keep its room position."""
 import os
 import sys
 
@@ -62,16 +63,32 @@ try:
     p.run(40)
     t.keys(face)
     p.run(3)
-    for k in range(int(E("FIRE", "4"))):
-        t.keys(E("FIREKEYS", "B"))
+    seq = E("FIRESEQ", "").split(",") if E("FIRESEQ") else [E("FIREKEYS", "B")] * int(E("FIRE", "4"))
+    for k in seq:                                      # FIRESEQ=B,B,UP+B,...: one shot each, as the audit fires
+        t.keys(k)
         p.run(2)
-        t.keys("none")
+        t.keys("UP" if "UP" in k else "none")
         p.run(14)
+    if E("DUMP"):                                      # DUMP=1F,20: those slots' 0x84 bytes before and after
+        for e in [int(v, 16) for v in E("DUMP").split(",")]:
+            print("dump %02X" % e, t.mem(P0 + e * SLOT, 0x84).hex())
     a = ents()
     f0 = frozen()
     t.shot(os.path.join(out, "frozen.png"))
+    c0 = (t.read(0x0200A09A, 16), t.read(0x0200A09E, 16))
+    if E("WATCH"):                                     # WATCH=1F,20: log the code storing to those slots
+        ws = [int(v, 16) for v in E("WATCH").split(",")]
+        t.cmd("watch 0x%X 0x%X %s" % (P0 + min(ws) * SLOT, P0 + (max(ws) + 1) * SLOT, os.path.join(out, "watch.txt")))
+    for step in [x for x in E("MOVE", "").split(",") if x]:   # MOVE=KEYS:n,...: walk her (the camera follows)
+        k, n = step.rsplit(":", 1)
+        t.keys(k)
+        p.run(int(n))
+    t.keys("none")
     p.run(60)
+    if E("WATCH"):
+        t.cmd("watch off")
     b = ents()
+    print("camera", c0, "->", (t.read(0x0200A09A, 16), t.read(0x0200A09E, 16)), "upd", {e: "%08X" % t.read(P0 + e * SLOT, 32) for e in sorted(b)})
     print("room", list(W.a_room(t)), "her", W.a_x(t), "frozen slots", ["%02X" % s for s in f0], "->",
           ["%02X" % s for s in frozen()], "refused", t.read(0x0203DC98, 16), "full", t.read(0x0203DCBE, 8))
     for e in sorted(a):
