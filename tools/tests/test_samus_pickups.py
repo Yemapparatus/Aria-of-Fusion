@@ -96,6 +96,36 @@ class TestMarsAddresses(unittest.TestCase):
             S.find_tank_tiles(self.rom([0] * (S.MARS_TANK_ANIM_LEN // 4)))
 
 
+class TestHerRows(unittest.TestCase):
+    """The build's choice of her common-sheet row for each item, on a synthetic ROM: an item whose colours are all in
+    one row goes to that row with an error of 0."""
+    def test_choice(self):
+        b = bytearray(0x00480000)
+
+        def put_pal(a, cols):
+            for i, c in enumerate(cols):
+                struct.pack_into("<H", b, a - 0x08000000 + 2 * i, c)
+        grey = [0] + [(v << 10) | (v << 5) | v for v in range(1, 31, 2)]        # 15 greys
+        blue = [0] + [(31 << 10) | (v << 5) for v in range(1, 31, 2)]          # 15 blues
+        put_pal(S.COMMON_BG_PAL, blue)                                          # MARS's palette 0: blues
+        put_pal(S.ALT_TANK_PAL, grey)                                           # palette 1: greys
+        put_pal(S.HER_ROWS[0][1], grey)                                         # her row 2: the greys
+        put_pal(S.HER_ROWS[1][1], blue)                                         # her row 3: the blues
+        tiles = 0x08400000
+        for u in range(32):
+            b[tiles - 0x08000000 + 512 * u:tiles - 0x08000000 + 512 * u + 512] = bytes([0x21, 0x43] * 256)
+        m = S.her_row_maps(bytes(b), tiles)
+        tank = m[S.UPGRADES["Energy Tank"]]                                     # palette 0, the blues -> row 3
+        self.assertEqual((tank["row"], tank["max_error"]), (3, 0.0))
+        self.assertEqual(tank["lut"][:5], [0, 1, 2, 3, 4])
+        speed = m[S.UPGRADES["Speed Booster"]]                                  # palette 1, the greys -> row 2
+        self.assertEqual((speed["row"], speed["max_error"]), (2, 0.0))
+
+    def test_colour_error(self):
+        self.assertEqual(S.colour_error(0, 0), 0)
+        self.assertAlmostEqual(S.colour_error(0, 0x7FFF), (3 * 31 * 31) ** 0.5)
+
+
 class TestSeedFile(unittest.TestCase):
     def test_committed_seed(self):
         # the committed seed is the approved table: 115 rows, 20 energy, 52 missile and 25 power bomb tanks, 18 upgrades

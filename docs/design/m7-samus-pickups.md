@@ -27,7 +27,7 @@ python3 tools/test_emu.py samus-pickups-mars-demo       # the check (about a min
   `49256db699d9ba900d35676e864902941dce8ead` (VERIFIED, SHA-1 printed by the targets): every line of new code is under
   `#ifdef SM_PICKUPS` / `.ifdef SM_PICKUPS`, and `tools/patchspec.py` leaves a patch with `"define"` out of an image
   without it (its guard is still checked on every base by `make guards`).
-- With the option the MARS demo is `c7561cd7cb4d42441fbbb58cbfb90dad717bc376` (VERIFIED, the same way).
+- With the option the MARS demo is `a2f1073b2a9023805e770f7ebe68a57749f8f6a3` (VERIFIED, the same way).
 
 ## 2. What Aria does with a room pickup (read, then measured)
 
@@ -77,24 +77,57 @@ While she is the hero (the player slot runs her update), in the mode's image:
   frames as MARS's `UpdateTankAnimation` steps them, and drawn by Aria's own sprite routine with the cell's frame.
   The build finds `@TankTiles` in `UpdateTankAnimation`'s pool (after `DMA3SAD`, before `0x06004A00`):
   `0x08104DCC` in the MARS base (VERIFIED, read at build time; the unit test covers the search). VERIFIED in the
-  check: the tiles in OBJ VRAM at each item's cell are one of the four frames of that item, an OAM entry draws the
-  cell in the mode's row, and the row holds the palette of the room (below). Seen (screenshots,
-  `build/samus-pickups/`): the Energy Tank, Missiles, Wide Beam, Power Bombs and Plasma Beam as MARS draws them.
-- **Colours.** MARS draws an item with one of two palettes (`TankPalettes` in `tank-majors.s`): palette 0, Fusion's
-  common BG row 0 (`CommonBGPalette 0x0840805C`, the same in vanilla and MARS: VERIFIED), for 17 of the 21 items of the
-  table including all three tanks; palette 1, its own `AltTankPal` (tileset 08's row 13, `0x0846F134 + 0x1A0`), for
-  Super Missiles, Speed Booster, Plasma Beam and Diffusion Missiles. The two together have 22 colours (VERIFIED,
-  counted), so one OBJ row cannot hold both. **One row, as the lead's session decided** (2026-11-15: "One row is
-  enough: load the second palette only in the rooms of those four items, and accept the nearest colours for 09-00's
-  missile tank"): the row holds palette 0, except in the rooms of the four (02-08, 06-09, 07-24, 09-00) for as long as
-  that item's flag is clear, where it holds palette 1 (the build lists the rooms and flags from the seed). An item
-  whose palette the row does not hold is drawn in the row's nearest colours (a 16-entry map each way, derived by the
-  build from the two palettes). Only one item meets that: **09-00's missile tank**, beside the Speed Booster's
-  canister, in palette 1's nearest colours until the Speed Booster is taken (by the build's map its blues become
-  greys and its magenta grey and dark red: INFERRED from the map, not seen): a known compromise. VERIFIED by the check: in 06-09 the row is palette 1 and the Plasma Beam's tiles are its
-  own frame (seen: green, as MARS draws it), and in 05-04 the row is palette 0 again. The row is 14 (`SM_PK_ROW0`)
-  until the lead's session names the final one (asked of the freezing session); a second row (`SM_PK_ROW1`) would
-  draw every item in its own palette.
+  check: the tiles in OBJ VRAM at each item's cell are one of the four frames of that item through its colour map,
+  an OAM entry draws the cell in the row the build chose for it, and every pixel's colour as drawn is within that
+  item's largest error (below) of MARS's own colour for it.
+- **Colours: in her own common-sheet rows, through a map.** MARS draws an item with one of two palettes
+  (`TankPalettes` in `tank-majors.s`): palette 0, Fusion's common BG row 0 (`CommonBGPalette 0x0840805C`, the same in
+  vanilla and MARS: VERIFIED), for 17 of the 21 items of the table including all three tanks; palette 1, its own
+  `AltTankPal` (tileset 08's row 13, `0x0846F134 + 0x1A0`), for Super Missiles, Speed Booster, Plasma Beam and
+  Diffusion Missiles. **The items have no OBJ palette row of their own** (the lead's session's decision of
+  2026-11-15: row 14 stays with freezing, which loads Fusion's frozen palette there whenever anything is frozen, and
+  frozen enemies and items will often share the screen). They are drawn in her common-sheet rows, **Aria rows 2 and
+  3**, which `weapons.c` `sw_palettes` fills every frame she is drawn with Fusion's common OBJ rows 3 and 4
+  (`sCommonSpritesPal` rows 1 and 2, `0x083E40DC` + 32 and + 64). For each item the build maps its 16 colour indices
+  to the nearest colours (Euclidean distance in 5-bit RGB units, 0 to 53.7) of each of the two rows and keeps the row
+  whose largest error over the colours the item's four frames use is smaller (then the smaller mean); the unit
+  writes the item's tiles through that map and draws it in that row. Everything is read from the image's Fusion half
+  at build time; nothing is copied. The errors (VERIFIED, computed by the build from the MARS demo ROM; the check
+  judges six items' drawn colours against them, pixel by pixel):
+
+| Item | MARS palette | Her row | Largest error | Mean | Its worst colour (MARS -> drawn) |
+|---|---|---|---|---|---|
+| Missiles | 0 | 2 | 11.7 | 5.8 | (16, 2, 2) -> (8, 8, 8) |
+| Morph Ball | 0 | 2 | 10.6 | 7.6 | (0, 0, 0) -> (4, 4, 9) |
+| Charge Beam | 0 | 3 | 11.4 | 7.7 | (22, 22, 30) -> (15, 31, 31) |
+| Bombs | 0 | 2 | 6.8 | 4.2 | (23, 1, 16) -> (20, 0, 22) |
+| Hi-Jump | 0 | 2 | 11.7 | 6.5 | (16, 2, 2) -> (8, 8, 8) |
+| Speed Booster | 1 | 2 | 10.6 | 6.4 | (0, 0, 0) -> (4, 4, 9) |
+| Super Missiles | 1 | 2 | 10.6 | 5.7 | (0, 0, 0) -> (4, 4, 9) |
+| Varia Suit | 0 | 3 | 11.4 | 7.7 | (22, 22, 30) -> (15, 31, 31) |
+| Ice Missiles | 0 | 2 | 11.7 | 6.7 | (16, 2, 2) -> (8, 8, 8) |
+| Wide Beam | 0 | 3 | 11.4 | 7.7 | (22, 22, 30) -> (15, 31, 31) |
+| Power Bombs | 0 | 2 | 10.6 | 6.0 | (0, 0, 0) -> (4, 4, 9) |
+| Space Jump | 0 | 2 | 10.6 | 5.3 | (0, 0, 0) -> (4, 4, 9) |
+| Plasma Beam | 1 | 2 | 10.6 | 6.4 | (0, 0, 0) -> (4, 4, 9) |
+| Gravity Suit | 0 | 2 | 10.6 | 6.4 | (0, 0, 0) -> (4, 4, 9) |
+| Diffusion Missiles | 1 | 2 | 15.5 | 8.0 | (2, 27, 31) -> (2, 31, 16) |
+| Wave Beam | 0 | 2 | 11.7 | 6.5 | (16, 2, 2) -> (8, 8, 8) |
+| Screw Attack | 0 | 2 | 11.7 | 6.9 | (16, 2, 2) -> (8, 8, 8) |
+| Ice Beam | 0 | 3 | 11.4 | 7.8 | (22, 22, 30) -> (15, 31, 31) |
+| Missile Tank | 0 | 2 | 10.6 | 6.0 | (0, 0, 0) -> (4, 4, 9) |
+| Energy Tank | 0 | 2 | 10.6 | 6.3 | (0, 0, 0) -> (4, 4, 9) |
+| Power Bomb Tank | 0 | 2 | 10.6 | 6.3 | (0, 0, 0) -> (4, 4, 9) |
+
+  **Seen** (screenshots `build/samus-pickups/gallery.png` and the check's, 2026-11-15): the Missiles keep their
+  magenta tip, the Wide Beam its blue body and yellow W, the Power Bombs their magenta and white, the Plasma Beam its
+  green P. **The Energy Tank pays most:** row 2 has no blues, so its blue capsule becomes grey-green and its outline
+  Fusion's dark navy (errors 7 to 9 on the blues, inside its recorded largest error, which is the black outline);
+  row 3 has the blues but no greys and loses on the rim. Black outlines are drawn in that dark navy (4, 4, 9) by
+  every item in row 2. The choice is a define, kept to revisit it: `SM_PK_OWN_ROW` (a row number) draws the items in
+  a row of their own with MARS's exact palettes (palette 1 loaded only in the rooms of its four items while they are
+  there, an item of the other palette in that row's nearest colours); built and checked before this decision (commit
+  `7f99d1d`), not the default, and the check now judges the default only.
 - **Collected on touch, by Aria's own contact rule.** The entity is set up as `sub_08044054` sets up an item
   (`+0x5C = 0x13`, contact type `0xB`, a 16 x 16 box at -8, -8), its update calls `sub_080421AC` first as Aria's does,
   and falls as Aria's does, so it rests where Aria's own would (VERIFIED: 00-05's missile tank at y 255, as Aria's).
@@ -136,13 +169,13 @@ an item by holding her Fusion position on it for 14 frames; the touch itself is 
 
 | Session | What | Measured (2026-11-15) |
 |---|---|---|
-| M, the mode's image, Samus | 00-05: the missile tank (flag 17), the energy tank (64) and the canister (1) | both pickups Fusion items in cache cells 0 and 1, their VRAM tiles a frame of MARS's item, row 14 = MARS's palette 0; the canister Aria's |
+| M, the mode's image, Samus | 00-05: the missile tank (flag 17), the energy tank (64) and the canister (1) | both pickups Fusion items in cache cells 0 and 1, drawn in row 2 (holding Fusion's common OBJ row 3), their VRAM tiles a frame of MARS's item through its map, drawn colours at most 10.6 from MARS's; the canister Aria's |
 | | the missile tank, touched | missiles 0/0 -> 5/5, MP word 5; flag 17 set; box id `0x7F18`; pop-up 0x14 on player 1 |
 | | the energy tank | energy 99/99 -> 199/199, HP words 199/199; flag 64 set; box `0x7F19` |
-| | the canister, broken by her beam (12 frames) | a Fusion item with flag 1 where it stood, drawn (OAM in row 14); touched: weapons 0 -> 0x01, PermanentUpgrades +1 0 -> 0x01, missiles 5/5 -> 15/15; jingle 0x10 with Aria's music paused, continued after about 416 frames |
-| | 01-06: the Wide Beam (flag 42) | beams 0 -> 0x02, PermanentUpgrades +0 0 -> 0x02; her pause page's first row blank before, `WID` after (`samus_life.pause_page`) |
-| | 06-09: the Plasma Beam (flag 31), not taken | row 14 = MARS's palette 1 in its room, its tiles its own frame (no nearest colours) |
-| | 05-04: a money bag's spot (flag 155) | row 14 = palette 0 again; power bombs 0/0 -> 2/2 |
+| | the canister, broken by her beam (12 frames) | a Fusion item with flag 1 where it stood, drawn (OAM in row 2, colours at most 11.7 from MARS's); touched: weapons 0 -> 0x01, PermanentUpgrades +1 0 -> 0x01, missiles 5/5 -> 15/15; jingle 0x10 with Aria's music paused, continued after about 416 frames |
+| | 01-06: the Wide Beam (flag 42) | drawn in row 3, colours at most 11.4 from MARS's; beams 0 -> 0x02, PermanentUpgrades +0 0 -> 0x02; her pause page's first row blank before, `WID` after (`samus_life.pause_page`) |
+| | 06-09: the Plasma Beam (flag 31, a palette-1 item), not taken | drawn in row 2, colours at most 10.6 from MARS's |
+| | 05-04: a money bag's spot (flag 155) | drawn in row 2, colours at most 10.6 from MARS's; power bombs 0/0 -> 2/2 |
 | | 00-05 again, after 01-06 and 05-04 | flags 1, 17 and 64 set, none of the three made again, no canister |
 | S, the mode's image, Soma | 00-05, 01-06, 05-04 | every room pickup Aria's own (its update Aria's), the unit made none |
 | P, the image without the option, Samus | the same rooms | every room pickup Aria's own, the unit made none |
@@ -158,16 +191,18 @@ the flag not set when an item is taken): 9 problems, the five flags unset and 00
 | EWRAM | `0x0203DCC0-0x0203DCFF` (given to this stream, `m7-samus-mode.md` 6): test switches, the jingle's state, counters (`pickups.c` header) |
 | Patch sites (Aria, only with `SM_PICKUPS`) | `0x0804405C` (`sub_08044054` after its prologue, 8 B, r4), `0x08041434` (`sub_08041434`'s entry, 8 B, r3) |
 | OBJ tiles | none of their own: cells of Aria's item-icon cache (tiles `0x1C0-0x1CF`, `0x1E0-0x1EF`), taken as Aria's own pickups take them |
-| OBJ palette row | one row for both palettes (the lead's session's decision); 14 as a define (`SM_PK_ROW0`) until that session names the final row |
-| Entity fields of ours | `+0x0A` state (bit 0 set up, bit 7 from a canister), `+0x0C` the frame shown (bit 7: drawn for a row holding palette 1); Aria's `+0x10` (cell), `+0x30`, `+0x32`, `+0x36` as Aria's items use them |
+| OBJ palette rows | none of their own (the lead's session's decision): her common-sheet rows 2 and 3, as they are; `SM_PK_OWN_ROW` would give them one |
+| Entity fields of ours | `+0x0A` state (bit 0 set up, bit 7 from a canister), `+0x0C` the frame shown (`SM_PK_OWN_ROW`: bit 7, drawn for a row holding palette 1); Aria's `+0x10` (cell), `+0x30`, `+0x32`, `+0x36` as Aria's items use them |
 
 ## 6. Not done, not run, open
 
-- **The final palette row**: 14 is the freezing stream's "if one is needed"; the lead's session asked that stream
-  and will name the row (one define). **09-00's missile tank in nearest colours** is the accepted compromise; it was
-  not seen on the screen (room requests into 09-00 land on a black screen in the probe, not looked into).
+- **The items' exact colours while nothing is frozen** (the lead's session's optional refinement: their exact
+  palette in row 14 whenever freezing is not using it) is **not built**: it needs a "nothing is frozen" signal from
+  the freezing stream, whose code is on another branch. With that signal it is small: the own-row path and both sets
+  of maps exist, and the run-time choice would switch an item's tiles and row the way the own-row path already
+  switches palettes per room.
 - **Seen in the castle: 7 of the 21 items.** The check judges the tiles of five (missile, energy and power bomb tank,
-  Missiles, Wide Beam) byte for byte; `tools/spikes/samus-pickups/gallery.py`, which visits one room of each kind, put
+  Missiles, Wide Beam) and the Plasma Beam byte for byte; `tools/spikes/samus-pickups/gallery.py`, which visits one room of each kind, put
   five on the screen (Energy Tank, Missiles, Wide Beam, Power Bombs, Plasma Beam) and then stopped at the Study's first
   room, where a story scene holds her; the boss room 00-16 (Charge Beam) was not reached either. Every item's tiles
   come from the same code with MARS's own index.

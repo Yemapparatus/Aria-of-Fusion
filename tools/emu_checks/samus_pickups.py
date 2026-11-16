@@ -8,8 +8,10 @@ and bit below starts at zero:
      00-05: two room pickups and the soul canister. Judged before anything is taken: the two are Fusion items (the
         unit's update, their flags 17 and 64, the table's Missile Tank and Energy Tank), each set up in a cell of
         Aria's item-icon cache whose tiles in OBJ VRAM are one of the four frames of that item in MARS's own graphics
-        (read from the image's Fusion half), drawn by an OAM entry at that cell in the mode's palette row, which holds
-        MARS's palette 0 (Fusion's common BG row 0, read from the image); the canister is Aria's.
+        (read from the image's Fusion half) through the item's colour map, drawn by an OAM entry at that cell in the
+        row of hers the build chose for it (Aria row 2 or 3, which must hold Fusion's common OBJ rows 3 and 4, read
+        from the image), every pixel's colour as drawn within the build's largest error for that item of MARS's own
+        colour for it (MARS's palettes read from the image); the canister is Aria's.
         The missile tank, then the energy tank, each touched (she is held on it for a few frames): her missiles and
         their maximum rise by the seed's missile-tank figure (MARS's TankIncrements, read from the image through its
         pointer), her energy maximum by the energy-tank figure with her energy filled to it, and Aria's HUD words
@@ -21,9 +23,9 @@ and bit below starts at zero:
         on her bridge with Aria's music (player 0) paused, which goes on again once the jingle is over.
      01-06: the Wide Beam (a weapon spot, flag of the table), drawn as above; touched, the beam bit of her equipment and of
         PermanentUpgrades; her pause page, opened before and after, shows WID only after (the page's owned bits).
-     06-09: the Plasma Beam, which MARS draws with its palette 1: the row holds palette 1 in its room and its tiles
-        are its own frames (one row for both palettes, the lead's session's rule of 2026-11-15).
-     05-04: a money bag's spot, a Power Bomb Tank, drawn as above, the row holding palette 0 again: her power bombs and maximum rise by the seed's figure.
+     06-09: the Plasma Beam, which MARS draws with its other palette (palette 1), drawn as above.
+     05-04: a money bag's spot, a Power Bomb Tank, drawn as above: her power bombs and maximum rise by the seed's
+        figure.
      00-05 again (she left it for 01-06 and 05-04): none of its three comes back (no entity for flags 17, 64 or 1, no
         canister), and the three flags are still set.
   S  the mode's image with SOMA as the hero: in 00-05, 01-06 and 05-04 every room pickup is Aria's own (its update is
@@ -58,7 +60,6 @@ FLAGS = 0x02000360
 ICON_IDS, ICON_BUF, ICON_VRAM = 0x020115C8, 0x020115D8, 0x06013800
 PK = 0x0203DCC0
 SND = 0x0203F300
-ROW = 14                                               # pickups.c SM_PK_ROW0
 CAM_X, CAM_Y = 0x0200A09A, 0x0200A09E
 PLAYERS = {0: 0x03005360, 1: 0x030053E0}               # Aria's music players 0 (its music) and 1 (gMPlayTable)
 PAUSE = 0x80000000
@@ -125,7 +126,8 @@ def hold_on(t, x, y, frames=14):
 
 
 class Image:
-    """What the check reads from the image itself: MARS's item graphics, palette 0, the seed's tank figures."""
+    """What the check reads from the image itself: MARS's item graphics and palettes, her common-sheet rows (Fusion's
+    common OBJ rows 3 and 4), the seed's tank figures; and the colour maps the build makes from them."""
     def __init__(self, path, info):
         self.b = open(path, "rb").read()
         self.tiles = int(info["samus_pickups"]["tank_tiles"], 16) if info.get("samus_pickups") else None
@@ -133,6 +135,9 @@ class Image:
         self.incs = list(struct.unpack_from("<5h", self.b, ptr - 0x08000000))
         self.pal0 = list(struct.unpack_from("<16H", self.b, SP.COMMON_BG_PAL - 0x08000000))
         self.pal1 = list(struct.unpack_from("<16H", self.b, SP.ALT_TANK_PAL - 0x08000000))
+        self.pal1_items = {SP.UPGRADES[n] for n in SP.PALETTE1}
+        self.her_rows = {r: list(struct.unpack_from("<16H", self.b, a - 0x08000000)) for r, a in SP.HER_ROWS}
+        self.maps = SP.her_row_maps(self.b, self.tiles) if self.tiles else {}
 
     def frames(self, up):
         o = self.tiles - 0x08000000 + up * 512
@@ -145,25 +150,50 @@ def cell_vram(t, cell):
 
 
 def judge_drawn(t, e, up, im, P, tag):
-    """One entity of ours: its cell is ours in Aria's cache, its tiles in VRAM are a frame of MARS's item, an OAM
-    entry draws that cell in the mode's row (when it is on the screen)."""
-    r = {"cell": e["cell"], "cache_id": t.read(ICON_IDS + e["cell"], 8)}
+    """One entity of ours, as the screen has it: its cell is ours in Aria's cache; its tiles in OBJ VRAM are one of
+    the four frames of MARS's item through the item's colour map; the row the build chose for it (2 or 3) holds her
+    common-sheet colours (Fusion's OBJ rows 3 and 4, read from the image); an OAM entry draws the cell in that row
+    (when it is on the screen); and every pixel's colour as drawn is within the build's largest error for the item of
+    MARS's own colour for that pixel (MARS's palette read from the image)."""
+    m = im.maps[up]
+    r = {"cell": e["cell"], "cache_id": t.read(ICON_IDS + e["cell"], 8), "row": m["row"], "max_error": m["max_error"]}
     v = cell_vram(t, e["cell"])
-    fr = im.frames(up)
+    raw = im.frames(up)
+    fr = [remap(f, m["lut"]) for f in raw]
     r["vram_frame"] = fr.index(v) if v in fr else None
     if r["cache_id"] != 0xF0 + e["cell"]:
         P.append("%s: flag %d's cache cell %d holds id %d, not ours" % (tag, e["flag"], e["cell"], r["cache_id"]))
     if r["vram_frame"] is None:
-        P.append("%s: flag %d's tiles in OBJ VRAM (cell %d) are no frame of MARS's item %d" % (tag, e["flag"],
-                                                                                             e["cell"], up))
+        P.append("%s: flag %d's tiles in OBJ VRAM (cell %d) are no frame of MARS's item %d through its colour map"
+                 % (tag, e["flag"], e["cell"], up))
+    row = [t.read(0x05000200 + m["row"] * 32 + 2 * i, 16) for i in range(16)]
+    if row[1:] != im.her_rows[m["row"]][1:]:
+        P.append("%s: OBJ palette row %d is %r, not her common-sheet colours %r" % (tag, m["row"], row,
+                                                                                   im.her_rows[m["row"]]))
+    if r["vram_frame"] is not None:
+        own = im.pal1 if up in im.pal1_items else im.pal0
+        worst = 0.0
+        for a, b in zip(raw[r["vram_frame"]], v):
+            for sh in (0, 4):
+                i, j = (a >> sh) & 15, (b >> sh) & 15
+                if i:
+                    worst = max(worst, SP.colour_error(own[i], row[j]))
+        r["drawn_error"] = round(worst, 1)
+        if worst > m["max_error"] + 0.05:
+            P.append("%s: flag %d is drawn with colours up to %.1f from MARS's own, more than its %.1f"
+                     % (tag, e["flag"], worst, m["max_error"]))
     tile = 0x1C0 + 2 * e["cell"]
     onscreen = -8 <= e["sx"] < 248 and -8 <= e["sy"] < 168
     r["oam"] = [o for o in SL_oam(t) if o["tile"] == tile]
     r["onscreen"] = onscreen
-    if onscreen and not any(o["pal"] == ROW for o in r["oam"]):
+    if onscreen and not any(o["pal"] == m["row"] for o in r["oam"]):
         P.append("%s: flag %d is on the screen at %r but no OAM entry draws its cell (tile 0x%03X) in row %d: %r"
-                 % (tag, e["flag"], (e["sx"], e["sy"]), tile, ROW, r["oam"]))
+                 % (tag, e["flag"], (e["sx"], e["sy"]), tile, m["row"], r["oam"]))
     return r
+
+
+def remap(frame, lut):
+    return bytes(lut[b & 15] | lut[b >> 4] << 4 for b in frame)
 
 
 def SL_oam(t):
@@ -221,9 +251,6 @@ def mode_session(img, im, out, P, delta, ours, res):
         t.run(4)
         pl = pool(t, delta, ours)
         res["00-05_pool"] = pl
-        res["row"] = [t.read(0x05000200 + ROW * 32 + 2 * i, 16) for i in range(16)]
-        if res["row"][1:] != im.pal0[1:]:
-            P.append("M: OBJ palette row %d is %r, not MARS's palette 0 %r" % (ROW, res["row"], im.pal0))
         for flag, up in ((17, U["Missile Tank"]), (64, U["Energy Tank"])):
             e = next((x for x in pl if x["flag"] == flag), None)
             if not e or e["upd"] != "ours":
@@ -332,17 +359,13 @@ def mode_session(img, im, out, P, delta, ours, res):
             else:
                 P.append("M: 01-06 has no Fusion item")
 
-        # the one row holds palette 1 in a palette-1 item's room (the Plasma Beam's, 06-09), and palette 0 elsewhere
+        # an item MARS draws with its other palette (palette 1): the Plasma Beam, 06-09
         if not to_room(p, t, True, (6, 9), (690, 120)):
             P.append("M: 06-09 was not entered")
         else:
             t.run(8)
             pf = flag_at(*PLASMA)
             pl = next((x for x in pool(t, delta, ours) if x["upd"] == "ours" and x["flag"] == pf), None)
-            res["row_06-09"] = [t.read(0x05000200 + ROW * 32 + 2 * i, 16) for i in range(16)]
-            if res["row_06-09"][1:] != im.pal1[1:]:
-                P.append("M: in 06-09 OBJ palette row %d is %r, not MARS's palette 1 %r" % (ROW, res["row_06-09"],
-                                                                                           im.pal1))
             if not pl:
                 P.append("M: 06-09 has no Fusion item with the Plasma Beam's flag %d" % pf)
             else:
@@ -355,9 +378,6 @@ def mode_session(img, im, out, P, delta, ours, res):
         else:
             t.run(4)
             res["05-04_pool"] = pool(t, delta, ours)
-            res["row_05-04"] = [t.read(0x05000200 + ROW * 32 + 2 * i, 16) for i in range(16)]
-            if res["row_05-04"][1:] != im.pal0[1:]:
-                P.append("M: in 05-04 OBJ palette row %d is %r, not MARS's palette 0 again" % (ROW, res["row_05-04"]))
             pb = [x for x in res["05-04_pool"] if x["upd"] == "ours" and x["flag"] == flag_at(*PBT)]
             if not pb:
                 P.append("M: 05-04 has no Fusion item")

@@ -69,6 +69,11 @@ TANK_VRAM = 0x06004A00            # the BG tiles MARS animates the room's tanks 
 COMMON_BG_PAL = 0x0840805C        # Fusion's CommonBGPalette (ref/mars-fusion-asm/mf_u.sym): row 0 is MARS's palette 0
 ALT_TANK_PAL = 0x0846F134 + 0x0D * 32   # tileset 08's palette row 13, where tank-majors.s writes AltTankPal0-F
 TANK_INCREMENTS_PTR = 0x087FF00C  # main.s: ReservedPatcherAddrs 0x087FF000, the fourth reserved pointer
+COMMON_SPRITES_PAL = 0x083E40DC   # Fusion's sCommonSpritesPal (src/samus/symbols.txt sm_common_pal): OBJ rows 2-7
+# Her common-sheet rows in Aria (src/samus/weapons.c sw_palettes, every frame she is drawn): Aria row 2 holds Fusion's
+# OBJ row 3 (sCommonSpritesPal row 1), Aria row 3 its OBJ row 4 (row 2). The items are drawn in one of the two (the
+# lead's session, 2026-11-15: row 14 stays with freezing, the items get no row of their own).
+HER_ROWS = ((2, COMMON_SPRITES_PAL + 32), (3, COMMON_SPRITES_PAL + 64))
 
 
 class PickupsError(RuntimeError):
@@ -182,6 +187,46 @@ def nearest_lut(from_, to_palette=0):
     return lut
 
 
+def _pal(from_, a):
+    return [struct.unpack_from("<H", from_, a - 0x08000000 + 2 * i)[0] for i in range(16)]
+
+
+def _rgb(c):
+    return (c & 31, (c >> 5) & 31, (c >> 10) & 31)
+
+
+def colour_error(a, b):
+    """Distance of two GBA colours in 5-bit RGB units (Euclidean; 0 the same colour, 53.7 black to white)."""
+    return sum((x - y) ** 2 for x, y in zip(_rgb(a), _rgb(b))) ** 0.5
+
+
+def her_row_maps(from_, tiles):
+    """For every MARS upgrade id: the Aria row of hers (2 or 3) whose colours are nearest to the item's own, the map
+    of its 16 indices into that row (index 0 stays transparent), and the largest error over the colours its four
+    frames use. The row is the one with the smaller largest error (then the smaller mean). Colours read from the ROM
+    at build time; never committed."""
+    pals = {0: _pal(from_, COMMON_BG_PAL), 1: _pal(from_, ALT_TANK_PAL)}
+    rows = [(r, _pal(from_, a)) for r, a in HER_ROWS]
+    out = {}
+    for u in range(32):
+        name = next((n for n, v in UPGRADES.items() if v == u), None)
+        own = pals[1 if name in PALETTE1 else 0]
+        g = from_[tiles - 0x08000000 + 512 * u:tiles - 0x08000000 + 512 * (u + 1)] if name else b""
+        used = sorted(({b & 15 for b in g} | {b >> 4 for b in g}) - {0}) or list(range(1, 16))
+        best = None
+        for r, rc in rows:
+            lut = [0] + [min(range(1, 16), key=lambda j: colour_error(own[i], rc[j])) for i in range(1, 16)]
+            errs = [colour_error(own[i], rc[lut[i]]) for i in used]
+            key = (max(errs), sum(errs) / len(errs))
+            if best is None or key < best[0]:
+                worst = max(used, key=lambda i: colour_error(own[i], rc[lut[i]]))
+                best = (key, r, lut, {"from": _rgb(own[worst]), "to": _rgb(rc[lut[worst]])})
+        (mx, mean), r, lut, worst = best
+        out[u] = {"name": name, "row": r, "lut": lut, "max_error": round(mx, 1), "mean_error": round(mean, 1),
+                  "worst": worst}
+    return out
+
+
 def palette1_rooms(pairs):
     """The rooms of the items MARS draws with palette 1, with each one's flag: where the one row holds palette 1 for
     as long as that item has not been taken (the lead's session, 2026-11-15)."""
@@ -199,6 +244,7 @@ def asm(seed_file, from_, A=None):
             raise PickupsError("flag %d of %s is outside the table" % (r["flag"], r["room"]))
         table[r["flag"]] = UPGRADES[s["gets"]]
     tiles = find_tank_tiles(from_)
+    maps = her_row_maps(from_, tiles)
     p = struct.unpack_from("<I", from_, TANK_INCREMENTS_PTR - 0x08000000)[0]
     if not 0x08000000 <= p < 0x08800000:
         raise PickupsError("MARS's TankIncrementsPointer (0x%08X) holds no ROM address" % TANK_INCREMENTS_PTR)
@@ -221,12 +267,19 @@ def asm(seed_file, from_, A=None):
               "    .byte " + ", ".join("%d" % v for v in nearest_lut(from_, 1)),
               "    .global sm_pk_pal1", "sm_pk_pal1:           @ by MARS upgrade id: 1 = drawn with palette 1",
               "    .byte " + ", ".join("1" if any(UPGRADES[n] == u for n in PALETTE1) else "0" for u in range(32)),
-              "    .global sm_pk_pal1_rooms", "    .balign 4",
+              "    .global sm_pk_rows", "sm_pk_rows:           @ by MARS upgrade id: her common-sheet row it is drawn in",
+              "    .byte " + ", ".join("%d" % maps[u]["row"] for u in range(32)),
+              "    .global sm_pk_luts", "sm_pk_luts:           @ by MARS upgrade id: its 16 colour indices in that row"]
+    lines += ["    .byte " + ", ".join("%d" % v for v in maps[u]["lut"]) for u in range(32)]
+    lines += ["    .global sm_pk_pal1_rooms", "    .balign 4",
               "sm_pk_pal1_rooms:     @ count, then sector, room, u16 flag: the rooms where the one row holds palette 1"]
     p1 = palette1_rooms(pairs)
     lines += ["    .word %d" % len(p1)] + ["    .byte %d, %d\n    .hword %d" % e for e in p1]
+    errors = {maps[u]["name"]: {"row": maps[u]["row"], "max": maps[u]["max_error"], "mean": maps[u]["mean_error"],
+                                "worst": maps[u]["worst"]}
+              for u in sorted({UPGRADES[s_["gets"]] for _, s_ in pairs})}
     return "\n".join(lines) + "\n", {"pickups": len(pairs), "tank_tiles": "0x%08X" % tiles,
-                                    "tank_increments": "0x%08X" % p}
+                                    "tank_increments": "0x%08X" % p, "colour_error": errors}
 
 
 def table_md(seed):
