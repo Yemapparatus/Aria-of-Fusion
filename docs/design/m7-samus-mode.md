@@ -1,4 +1,4 @@
-# M7: a playtest mode for Samus in the castle (design, 2026-11-15; the placement table awaits the lead)
+# M7: a playtest mode for Samus in the castle (design, 2026-11-15; the placement table approved by the lead)
 
 The lead's request and answers are in `00-lead-directives.md` ("a playtest mode for Samus in the castle", 2026-11-15,
 night). This document is the plan and the placement table for the lead to approve. Nothing of the mode is built yet.
@@ -208,3 +208,16 @@ totals: {'Energy Tank': 20, 'Missile Tank': 52, 'upgrades': 18, 'Power Bomb Tank
 | The way back | a choice in Mina's (or Arikado's) conversation, the handoff to the docking bay | 1 aw |
 | Pickups | the 115 pickups drawn as Fusion items (MARS's own item tiles, read from the MARS-patched ROM at build time), collected into her kit with Fusion's jingle and a box naming the item, Aria's flag kept | 2 aw |
 | Checks and the image | each piece with its check and a mutation; a `make` target for the mode's image | with each piece |
+| Freezing (added 2026-11-15) | her Ice Beam, Ice Missiles and Diffusion Missiles freeze Aria's enemies as Fusion's freeze its own, and a frozen enemy is standable | 1 aw |
+
+## 6. Who builds what, and what each may take (2026-11-15)
+
+The lead allowed a fan-out. Three streams, each on its own branch; what they share is assigned here so that none
+claims what another does (the map of `m3-heroes.md` section 6 is still the record, each stream adds its own rows):
+
+| Stream | Where | EWRAM it may take | OBJ palette row | Patch sites |
+|---|---|---|---|---|
+| The journey (start, boarding, departure, arrival, the way back) | the session that wrote this, `m1/crossing-prototype` | the Fusion and Aria units' own and the kernel's own areas; none of the Samus unit's | none | Fusion's gunship and new game, Aria's start and Mina's conversation |
+| Freezing | side session, own worktree | 0x0203DC90-0x0203DCBF (48 bytes) | 14, if one is needed (never used by an Aria entry: `m5-samus-castle.md` 1) | its own, in `src/samus` |
+| Pickups | side session, own worktree | 0x0203DCC0-0x0203DCFF (64 bytes) | none without asking: OBJ tiles and rows for the item graphics are its first study | its own, in `src/samus` (the canister gate is already there: `samus-aria-canister`) |
+

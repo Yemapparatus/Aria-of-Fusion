@@ -1084,3 +1084,17 @@ What this fixes:
 - **Reading (to be confirmed):** what the list leaves out stays Aria's: the HP, MP and Heart max-ups, the Magic Seals
   (the keys of Aria's boss doors), and every soul or item an enemy, a boss or a candle drops.
 
+**Approved the same night**, with one more item:
+
+> Approve, build it. Also I just realized ice beam, ice missiles, and diffusion missiles don't freeze enemies and
+> make them standable like Fusion does. Add that to the implementation list. Fan out a bit if needed
+
+What this fixes:
+
+- **The placement table of `m7-samus-mode.md` is approved** as it stands, and the mode is to be built.
+- **Freezing, as Fusion does it:** her Ice Beam, Ice Missiles and Diffusion Missiles freeze Aria's enemies, and a
+  frozen enemy is something she can stand on. Added to the mode's list (it applies to her in the castle generally).
+- **Fan-out allowed** for this work ("a bit, if needed"): the freezing and the pickups go to side sessions of their
+  own, each in its own worktree, with the RAM and palette they may take assigned in advance (`m7-samus-mode.md` 6);
+  the journey (start, boarding, departure, arrival, the way back) stays in the session that started them.
+
