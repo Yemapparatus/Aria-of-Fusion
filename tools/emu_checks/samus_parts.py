@@ -66,6 +66,13 @@ samus-ride-mars-demo   The Arena's bottom challenge room (08-11: a platform, spe
   50 px or more while she holds nothing).
 Mutation: SAMUS_RIDE_MUTATE=sag (SM_MUT_PLAT_NO_SAG): the window of before; the platform never starts.
 
+samus-warp-mars-demo   Saving after a warp (the lead: "Can't save after using warp - suspend fixes it"; src/samus/samus.c
+  idle_state). New as SAMUS: Aria's room request to warp room 01-12 (a visited warp point), then to warp room 00-01;
+  UP opens the warp map (Aria's state 7), LEFT picks 01-12, A warps; then a statue save in 00-14 (samus_life's
+  route). Judged: the warp took her to 01-12, slot 0's state byte (+0x0A) is back to 0 within 120 frames of the
+  arrival (the warp leaves 0x11, measured), and the statue save wrote the chip (it differs from before the save).
+Mutation: SAMUS_WARP_MUTATE=keep (SM_MUT_KEEP_STATE): the state byte stays 0x11; the statue offers no save.
+
 Mutation: SAMUS_HURTBOX_MUTATE=stand (SM_MUT_HURTBOX_STAND): the entry as Soma left it (his standing box) in every
   pose of hers; the ball's judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
@@ -627,6 +634,72 @@ def samus_ride(check="samus-ride-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
+def samus_warp(check="samus-warp-mars-demo", base="mars-demo"):
+    from . import samus_life as SL
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_WARP_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut == "keep":
+        opts["defines"] = {"SM_MUT_KEEP_STATE": 1}
+    img, _ = C.build_variant("warp-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=90)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        H.new_game(p, 0, P, "New as SAMUS")
+        W.ride_in(p, P, "ride")
+        W.step_off_and_board(p, 0, P, "board")
+        W.elevator_to_castle(p, P, "elevator")
+        p.run(100)
+        aria_room_request(t, 1, 12, 120, 120)
+        p.run(120)
+        aria_room_request(t, 0, 1, 120, 120)
+        p.run(120)
+        t.keys("UP")
+        p.run(4)
+        t.keys("none")
+        p.run(60)
+        res["map_state"] = t.read(0x02000064, 8)
+        for k in ("LEFT", "none"):
+            t.keys(k)
+            p.run(6)
+        p.run(20)
+        t.keys("A")
+        p.run(4)
+        t.keys("none")
+        for _ in range(400):
+            p.run(1)
+            if list(W.a_room(t)) == [1, 12] and t.read(0x02000064, 8) == 1:
+                break
+        res["warped_to"] = list(W.a_room(t))
+        p.run(120)
+        res["state_byte"] = t.read(P0 + 0x0A, 8)
+        chip0 = bytes(t.sram())
+        res["save"] = SL.statue_save(t, SL.her_x)
+        t.run(30)
+        res["chip_written"] = bytes(t.sram()) != chip0
+        t.shot(os.path.join(out, "saved.png"))
+    finally:
+        t.close()
+    if res.get("map_state") != 7 or res.get("warped_to") != [1, 12]:
+        P.append("the warp did not take her from 00-01 to 01-12: %r" % res)
+    if res.get("state_byte") != 0:
+        P.append("slot 0's state byte is 0x%02X 120 frames after the warp (0 wanted)" % (res.get("state_byte") or 0))
+    if not res.get("chip_written"):
+        P.append("the statue save after the warp wrote nothing: %r" % res.get("save"))
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-warp-mars-demo": samus_warp, "samus-ride-mars-demo": samus_ride, "samus-legion-mars-demo": samus_legion, "samus-chests-mars-demo": samus_chests, "samus-balls-mars-demo": samus_balls, "samus-parts-mars-demo": samus_parts, "samus-puzzle-mars-demo": samus_puzzle,
           "samus-crate-mars-demo": samus_crate, "samus-elevator-mars-demo": samus_elevator,
           "samus-hurtbox-mars-demo": samus_hurtbox}

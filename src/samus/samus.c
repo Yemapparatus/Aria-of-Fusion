@@ -658,6 +658,24 @@ extern void sm_aria_chest_update(u8 *e);
 extern void sm_chest_wrap(u8 *e);                      /* candles.c */
 static void sm_obj37_wrap(u8 *e);
 
+/* The lead's sixth play report (2026-11-16): "Can't save after using warp - suspend fixes it". Aria's objects put the
+ * hero into states of their own through slot 0's state byte (+0x0A) -- the warp's arrival leaves 0x11 there
+ * (measured: tools/spikes/samus-mode/warp.py, 00-01 to 01-12) -- and Soma's own update brings him back to 0 when it
+ * has run its course. Hers rewrites slot 0's position, not that byte, so it stayed 0x11 for good, and every object
+ * that waits for an idle hero (cvaos sub_08021304: state 0 among its tests) waited for ever: the save statue
+ * (Object1CUpdate) and the Arena's elevator (Object17Update) among them, until a reboot (the suspend) cleared it.
+ * She has no Aria states of her own, so while she is in play with nothing holding her (Aria's state 1, the hold byte
+ * 0x0200001B clear: no scene, menu, ride or room change) the byte is put back to 0. SM_MUT_KEEP_STATE is the check's
+ * breakage. */
+static void idle_state(void)
+{
+#ifndef SM_MUT_KEEP_STATE
+    volatile u8 *st = (volatile u8 *)(0x020004E4u + 0x0A);
+    if (*st && *(volatile u8 *)0x02000064u == 1 && !*(volatile u8 *)0x0200001Bu)
+        *st = 0;
+#endif
+}
+
 static void kinds_scan(void)
 {
     u16 room = *(volatile u16 *)0x0200009Eu;
@@ -2730,6 +2748,7 @@ void sm_update(u8 *e)
         CTL32(0x38)++;
     }
     scene_check();                                     /* the lead's directive: no story scenes while she plays */
+    idle_state();                                      /* m7: a state Aria forced on the hero, ended */
     kinds_scan();                                      /* m7: which repaired objects this room has */
     plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
     crate_snapshot();                                  /* m7: the Study's pushable crate */

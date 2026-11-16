@@ -166,7 +166,7 @@ against the ball themselves.
 | Chronomage (Galamoth's gate) | built, section 10 | | |
 | Legion not spawning; the floor before it | built, section 13 | | |
 | The Arena's bottom challenge room | built in part, section 14 | | |
-| No save after a warp | not built | Aria's save statue (`Object1CUpdate`) offers its prompt only to an idle hero (`sub_08021304`: slot 0 +0x0A = 0, x speed at most half a pixel a frame, +0x10 & 0x30000120 clear); her slot 0 keeps whatever Aria's code writes there, since her update rewrites only its position, so a warp that leaves one of those set would block the statue until a reboot (the suspend). INFERRED, not reproduced: the warp's own writes to the player were not found by reading, and driving the warp map in the emulator was not done. | reproduce with a real warp, then clear what the warp leaves |
+| No save after a warp | built, section 16 | | |
 | Sound under the Space Jump | not built | The lead: "a constant highish pitched scratch behind the normal space jump sound". Measured in 00-03 with the Screw Attack: her spin (pose 0x1E) asks for Fusion's sound 0x70 about once every 10 frames (not every frame), and it plays on Aria's five-track effect player, as every sound of more than one track does (`sound.c`); the scratch is INFERRED to be one of its tracks as Aria's driver plays it (a PSG voice, ASSUMED). Not found by ear. | play 0x70 with one track at a time for the lead to hear |
 | Major pickup jingle cut short | disregarded by the lead | | |
 
@@ -296,3 +296,21 @@ pass leaves out an object with no HP that Aria marks out of the player's reach (
 its hits and dropped souls, and its later steps found nothing to hit (differently from run to run, measured with each
 new repair switched off in turn: not one of them). The check now keeps every live enemy's HP up while it fires, as
 `samus-weapons` does (`b81c549`).
+
+## 16. Saving after a warp
+
+**The lead:** "Can't save after using warp - suspend fixes it". Measured (`tools/spikes/samus-mode/warp.py`: 01-12
+visited, then the warp map from 00-01, LEFT, A, to 01-12): after the warp slot 0's state byte (+0x0A) is 0x11, the
+state of the warp's arrival, and it stays so. Soma's own update brings him back to state 0 once such a state has run
+its course; hers rewrites slot 0's position, never that byte. Aria's objects that wait for an idle hero ask
+`sub_08021304` (state 0, not moving faster than half a pixel a frame, +0x10 & 0x30000120 clear): the save statue
+(`Object1CUpdate`) never offered its save, and the suspend's reboot cleared the byte. The Arena's elevator asks the
+same; **INFERRED:** a forced state left on her this way is a likely reason it did not answer the lead's UP or DOWN
+(section 7.1), not reproduced.
+
+`samus.c` `idle_state`: while she is in play with nothing holding her (Aria's state 1, the hold byte 0x0200001B
+clear: no scene, menu, ride or room change) slot 0's state byte is put back to 0; she has no Aria states of her own.
+
+Check `samus-warp-mars-demo` (new): the warp, then a statue save in 00-14. VERIFIED (2026-11-16): the warp map
+(Aria's state 7), 01-12 reached, the state byte 0 after 120 frames, and the save wrote the chip. Mutation `keep`
+(`SM_MUT_KEEP_STATE`): the byte stays 0x11 and the statue writes nothing (the lead's report reproduced); fails.
