@@ -1,9 +1,10 @@
 # Stage 5: the castle's slow motion while Samus plays it (cuts in; full speed while she fights rapid beams not reached)
 
-Status (2026-11-12, third pass, section 8): **standing and walking at full speed (00-06 94 to 100 %), the pool of 00-05
-at 99 to 100 % whatever she fires, 00-03 at 93 to 99 % with beams every half second, missiles or the charged shot, and
-at 80 to 83 % with her beam every quarter of a second (50 % before these passes).** Sections 1 to 6 are the first pass
-(the measurement), section 7 the second (four cuts and the check), section 8 the third (a profiler, eight more cuts).
+Status (2026-11-15, fourth pass, section 10): **running and firing her full beam at its fastest, 00-03 at 85 % (mean
+of three entries; 72 % before the pass) and 00-00 at full speed with her update 8 scanlines cheaper; among 00-06's
+skeletons still about 70 % (69 % before), where what is left is the swap and Fusion's own code.** Sections 1 to 6 are
+the first pass (the measurement), section 7 the second (four cuts and the check), section 8 the third (a profiler,
+eight more cuts), section 9 her drawing loops in IWRAM, section 10 the fourth (the lead's running and firing case).
 
 All runs: mGBA 0.10.5 with its HLE BIOS through `tools/sram_trace.py`, the images `make demo-mars` builds (vanilla
 `make demo` before the change only), New as Samus, the real ride and crossing into 00-04, then 00-03 and 00-06 by
@@ -297,3 +298,87 @@ Not done.
 - The vanilla demo (her vanilla kit is smaller); it runs the same code, and the suite's vanilla checks pass.
 - A boss room, Julius mode, a game over with Samus in the castle. The guard covers a range taken by anything else, but
   the cost of the cartridge copies would then come back (80 % with fast beams).
+
+## 10. The fourth pass (2026-11-15): running and firing, her full beam at its fastest
+
+The lead, on section 43 of `m5-samus-castle.md` ("decent slowdown at max fire rate of the full beam while running"):
+*"Go ahead with the slowdown pass"*. MARS demo image of this tree; VERIFIED unless marked.
+
+### 10.1 Measured first
+
+`speed.py mars 00` (running RIGHT with B every 4 frames, her MARS kit): 00-00 (no enemy) at 100 % with her update at
+86.3 scanlines; 00-03 at 74 %, 00-06 at 68 %, her update 91 in both. A single run among enemies follows one chain of
+their own behaviour, which any change of timing changes (one probe build gained 9.5 points in 00-03 and lost 5 in
+00-06 for the same 6 scanlines); `speed.py mars rr` therefore enters each room three times, waiting 60, 90 and 120
+frames before 200 frames of the same fire, and takes the mean: 00-03 71.8 % (66, 77.5, 72), 00-06 68.8 % (74, 58,
+74.5). **Soma**, running and attacking in the same six entries: 100 % in all six; the gap is hers.
+
+**The profiler** (`tools/sram_trace.c` `prof`) wrote only the 400 busiest blocks, about a third of a busy frame; it now
+sorts once and writes every block that ran. With the whole frame, `funcmap.py`'s `_intr_main` (27.5 scanlines a frame
+in 00-06) turned out to hold **Aria's cell lookup** (cvaos sub_08001A00 and sub_08001800, which have no label of their
+own in the decomp's assembly): 9.4 scanlines a frame in 00-06, and 8,000 cycles a frame in 00-00, where no enemy calls
+it, for her cache's 15 misses: about 550 cycles a call (her cache misses 7 cells a frame standing, 10 to 15 firing).
+
+### 10.2 What was cut
+
+| Cut | Where | Measured (00-00, running and firing) |
+|---|---|---|
+| **Aria's cells read directly.** A miss of the cell cache no longer calls Aria's routine: the same computation on BG1's metadata (EWRAM 0x0200A094), its metatile map, its collision table and, when bits 6-7 of 0x0200A074 are set (in many rooms: 00-03, 00-05, the save and statue rooms), the bitmap of 16 px blocks at 0x0200F0C0 that makes empty or water cells solid; the flips go to Aria's byte at IWRAM 0x03003CBC as its routine leaves them. A room without a collision table still goes to Aria's routine (it then reads registers it never set). | `samus.c` `aria_cell_fast` | her update 86.3 to 83.7 |
+| **The hit pass's and the breakables pass's walks of the 46 entity slots, and the hit pass's box loop, from IWRAM** as ARM code (`iwram.h`: one body, a cartridge copy as the fallback; `sm_iw_ok`, the guard without copying or counting). The same slots in the same order, so the same hits. | `weapons.c` `hit_live`, `hit_reach`; `candles.c` `kinds` | the hit pass 8.7 to 5.2; her update 83.7 to 80.3 |
+| **The swap's refill of Aria's sprite list and shadow OAM from IWRAM**, rewriting in her OAM range only the entries she drew this update (that range is not loaded at the swap in and only her draws write it, as Fusion's gNextOamSlot counts) | `samus.c` `pattern_iw` | 80.3 to 79.8 (standing 50 to 49) |
+
+The IWRAM image is now 0x03006400-0x03006F6B (2,924 bytes of the 3 KiB range; 148 left).
+
+### 10.3 The speed now
+
+| Scenario | before | now |
+|---|---|---|
+| 00-00, running and firing every 4 frames | 100 %, her update 86.3 | 100 %, 78.5 to 79.8 |
+| 00-03, the same, mean of three entries | 71.8 % (66, 77.5, 72) | **85.2 %** (75, 91, 89.5) |
+| 00-06, the same, mean of three entries | 68.8 % (74, 58, 74.5) | 70.3 % (70.5, 63, 77.5) |
+| 00-03, her update while firing (mean of three) | 92.3 | 84.1 |
+| 00-06, the same | 93.6 | 85.4 |
+| 00-03, standing, beam every 15 (`samus-speed`) | 93.8 % | 95.4 % |
+
+### 10.4 Checks
+
+- **`samus-cells-mars-demo`** (new, `tools/emu_checks/samus_cells.py`): the unit's sweep (test switch EWRAM 0x0203DC60
+  bit 1) looks every cell of a room and two around it up both ways, Aria's routine and the reader, and compares the
+  byte and the flips. Fourteen rooms in nine areas (00-00, 00-03, 00-05, 00-06, 00-14, 00-36, 01-00, 02-00, 03-21,
+  03-23, 04-00, 05-00, 07-00, 08-00), one whole sweep each from its first cell: **no cell differs**, none handed to
+  Aria's routine; 6 slope cells with a horizontal flip and 130 bitmap blocks met; her play in 00-04 made 971 lookups
+  through the reader. Mutations: `noflip` (6 cells differ, in 04-00), `noblocks` (seven rooms differ), `own` (Aria's
+  routine for every lookup: 15 judgments fail).
+- **`samus-speed-mars-demo`** now also runs and fires every 4 frames in 00-00 and wants full speed, her update at most
+  84 scanlines and the hit pass at most 6.5 (measured 78.5 and 5.3); the pattern compare checks the new refill on
+  every swap (108 swaps, none differing). Mutations: `pattern` (`SM_MUT_PATTERN_NO_OAM`, her drawn entries left
+  behind: 3,756 halfwords differ), `old` (19 judgments fail, her update 120 running and firing).
+- The behaviour checks of her weapons, candles, walls, enemy boxes, ledges, stairs, spikes, water, doors and gears
+  pass on this build.
+- **`samus-events`** (B, her update firing as the unit is against the hit pass as stage 4 was merged, test switch
+  `T_ALLPROJ`) fell under its floor of 10 scanlines saved (9.2): that switch's extra cost was the box loop over all 46
+  slots, which now ran from IWRAM in both modes. Under the switch the pass's loops now run from the cartridge, as they
+  did when stage 4 was merged; measured 15.6 saved (30.6 when the check was written: the parts both modes share are
+  cheaper now).
+- **`heroes`** failed once on its way back from the statue: with the new timing a merman knocked her back in 00-05's
+  pool and she grabbed the edge of its middle platform from the water (right: she grabs Aria's one-way ledges), where
+  the walk kept holding LEFT. The walk (`demo_world.samus_statue_to_0004`) now lets go with DOWN and goes on, up to
+  three times, as a player would (`tools/spikes/samus-castle/pool_route.py`, `ROUTE=back`).
+
+### 10.5 What is left, and what it would take
+
+Running and firing among 00-06's skeletons her update is still about 85 scanlines, and the draw hook 9.4: the swap
+21 (mostly DMA between EWRAM and IWRAM), Fusion's projectile update and drawing about 22 with up to 16 shots alive,
+her collision 11 to 13, Fusion's physics 6.5, Aria's scrolling and streaming for her 8 to 9.6, Fusion's graphics 4.
+None of what is left is a cheap cut; each of these needs a decision or a study of its own:
+
+- **More IWRAM.** 148 bytes are left in the range. The cell reader and the cache lookup in IWRAM would save about 2
+  scanlines but need about 300 bytes more, that is moving the range's end towards the deepest stack seen (0x03007B00).
+- **Narrower swap windows.** 0x03004D00-0x03004DFF and 0x03005300-0x030053FF are exchanged whole, four transfers a
+  frame; only some of Fusion's variables in them are used by her update. Narrowing them is a study of which.
+- **Fusion's own hazard routine** still costs 1.3 scanlines a frame in the castle (Fusion's effect code asks it and it
+  reads the unit's zeroed copy of Fusion's clipdata in full). A clipdata size of 0 would make it return at once, but
+  every other Fusion reader of that size would see it too.
+- **Fusion's projectile code** (update and draw) is the game's own work for each shot alive.
+
+Not measured: the vanilla demo (her kit there has no full beam), and a boss room.

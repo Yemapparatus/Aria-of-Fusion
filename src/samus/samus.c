@@ -330,6 +330,150 @@ static void dma32(u32 src, u32 dst, u32 bytes);
  * answered from the cache, +0xF0 u32 lookups made. */
 #define CELL_CACHE     ((volatile u32 *)0x0203F760u)
 
+/* m5 48 (the slowdown pass, the lead's "Go ahead with the slowdown pass", 2026-11-15; m5-samus-speed.md 10): Aria's
+ * cell lookup read directly. Each miss of the cache above called Aria's own routine (cvaos sub_08001A00, which calls
+ * sub_08001800), about 550 cycles from the cartridge (measured: 8,000 cycles a frame for her 15 misses while she fires
+ * in 00-00, where no enemy calls it). It is a short computation on four things of Aria's (read: cvaos code_08001194.c
+ * and its disassembly): BG1's metadata (gEwramData->bgInfo[1].pBgMetadata, EWRAM 0x0200A094: +0 width and +1 height in
+ * screens, +2 flags, +8 the collision table, +0xC the 32 px metatile map), the room clamped to its cells (a one-screen
+ * room is 30 by 26), the metatile's index and its two flips (bits 14 and 15), and the collision byte of the 8 px cell
+ * in the table (bit 1 of the flags picks the table at EWRAM 0x0200E0D0 instead). A slope's byte has bit 2 toggled by
+ * the horizontal flip; the vertical flip is never applied (Aria tests it against a mask it cannot match). Index 0 reads
+ * the byte before the table, as Aria's does. The flips go to Aria's byte at IWRAM 0x03003CBC (gUnk_03002CB0.unk_100C),
+ * as Aria's routine leaves them. While bits 6-7 of EWRAM 0x0200A074 are set (in many rooms: 00-03, 00-05, the save
+ * and statue rooms, measured), an empty or water cell whose 16 px block is marked in the bitmap at EWRAM 0x0200F0C0
+ * (128 words a column of 32 blocks) reads 3, solid both ways (Aria's doors and the like). One case is handed to Aria's
+ * own routine: a room without a collision table, where it reads registers it never set; so is every lookup while test
+ * switch AC_SWITCH bit 0 is set (as before this pass). Bit 1 sweeps the room: each update 64 cells of the room and a
+ * 2-cell margin are looked up both ways and compared, byte and flips (the samus-cells check). */
+#define AC             0x0203DC60u      /* 0x0203DC60-0x0203DC8F, free (m3-heroes.md section 6): below the weapons */
+#define AC_SWITCH      (*(volatile u8 *)(AC + 0x00))   /* test: bit0 Aria's own lookup always, bit1 the sweep */
+#define AC_FALLBACKS   (*(volatile u32 *)(AC + 0x04))  /* lookups handed to Aria's own routine */
+#define AC_COMPARED    (*(volatile u32 *)(AC + 0x08))  /* sweep: cells compared */
+#define AC_DIFFER      (*(volatile u32 *)(AC + 0x0C))  /* sweep: cells that differed (byte or flips) */
+#define AC_SWEEP       (*(volatile u32 *)(AC + 0x10))  /* sweep: the next cell, an index into the room and its margin */
+#define AC_SWEEP_META  (*(volatile u32 *)(AC + 0x14))  /* sweep: the metadata the sweep is in (a new room restarts it) */
+#define AC_ROOMS       (*(volatile u32 *)(AC + 0x18))  /* sweep: whole rooms compared */
+#define AC_LAST_DIFF   (*(volatile u32 *)(AC + 0x1C))  /* sweep: the last cell that differed, cell x | cell y << 16 */
+#define AC_FLIPPED     (*(volatile u32 *)(AC + 0x20))  /* sweep: slope cells whose byte the horizontal flip changed */
+#define AC_BLOCKED     (*(volatile u32 *)(AC + 0x24))  /* sweep: cells the 16 px block bitmap made solid */
+#define AC_MODE_CELLS  (*(volatile u32 *)(AC + 0x28))  /* sweep: cells compared while the bitmap mode was on */
+#define AC_LAST_KIND   (*(volatile u8 *)(AC + 0x2C))   /* the last direct read: bit0 flipped slope, bit1 bitmap block */
+#define ARIA_BG1_META  (*(volatile u32 *)0x0200A094u)
+#define ARIA_A074      (*(volatile u8 *)0x0200A074u)
+#define ARIA_FLIPS     (*(volatile u8 *)0x03003CBCu)
+#define ARIA_BLOCKS    ((const volatile u32 *)0x0200F0C0u)
+
+static unsigned aria_cell_fast(int x, int y)
+{
+    const volatile u8 *m = (const volatile u8 *)ARIA_BG1_META;
+    const u8 *coll = (*(volatile u16 *)(m + 2) & 2) ? (const u8 *)0x0200E0D0u : *(const u8 * const volatile *)(m + 8);
+    const u16 *map = *(const u16 * const volatile *)(m + 0xC);
+    u32 w8 = m[0], h8 = m[1], tile, flip;
+    s32 cx = x >> 3, cy = y >> 3, wc = w8 != 1 ? (s32)(w8 << 5) : 30, hc = h8 != 1 ? (s32)(h8 << 5) : 26, off;
+    unsigned b;
+    if (cx < 0)
+        cx = 0;
+    else if (cx >= wc)
+        cx = wc - 1;
+    if (cy < 0)
+        cy = 0;
+    else if (cy >= hc)
+        cy = hc - 1;
+    tile = map[(u8)((u32)cx >> 2) + (((u32)(u8)((u32)cy >> 2) << 3) * w8)];
+    flip = tile & 0xC000;
+    ARIA_FLIPS = (u8)(flip >> 12);
+    tile &= 0x3FFF;
+    if (!tile)
+        off = -1;
+    else {
+        u32 sx = (u32)cx & 3, sy = (u32)cy & 3;
+        if (flip & 0x4000)
+            sx = 3 - sx;
+        if (flip & 0x8000)
+            sy = 3 - sy;
+        off = (s32)(((tile - 1) << 4) + sx + (sy << 2));
+    }
+    b = coll[off];
+    if ((b & 0xC0) && (flip & 0x4000)) {
+#ifndef SM_MUT_CELL_NO_FLIP      /* the samus-cells check's breakage: a slope's horizontal flip left out */
+        b ^= 4;
+#endif
+        AC_LAST_KIND |= 1;
+    }
+    if ((ARIA_A074 & 0xC0) && (b == 0 || (b & 8))) {
+        u32 bx = (u32)cx >> 1, by = (u32)cy >> 1;
+#ifndef SM_MUT_CELL_NO_BLOCKS    /* the samus-cells check's second breakage: the block bitmap left out */
+        if (ARIA_BLOCKS[by + ((bx >> 5) << 7)] & (1u << (bx & 31))) {
+            b = 3;
+            AC_LAST_KIND |= 2;
+        }
+#else
+        (void)bx;
+        (void)by;
+#endif
+    }
+    return b;
+}
+
+static int aria_cell_own(void)
+{
+    const volatile u8 *m = (const volatile u8 *)ARIA_BG1_META;
+    return !m || !*(volatile u32 *)(m + 8);
+}
+
+static unsigned aria_cell(int x, int y)
+{
+    if ((AC_SWITCH & 1) || aria_cell_own()) {
+        AC_FALLBACKS++;
+        return sm_aria_collision_at(x, y) & 0xFF;
+    }
+    return aria_cell_fast(x, y);
+}
+
+/* The sweep (test switch AC_SWITCH bit 1): 64 cells an update, row by row over the room and two cells around it. */
+static void aria_cell_sweep(void)
+{
+    const volatile u8 *m = (const volatile u8 *)ARIA_BG1_META;
+    u32 w8, h8, wc, hc, n, k;
+    if (!(AC_SWITCH & 2) || aria_cell_own())
+        return;
+    if (AC_SWEEP_META != (u32)m) {
+        AC_SWEEP_META = (u32)m;
+        AC_SWEEP = 0;
+    }
+    w8 = m[0];
+    h8 = m[1];
+    wc = (w8 != 1 ? w8 << 5 : 30) + 4;
+    hc = (h8 != 1 ? h8 << 5 : 26) + 4;
+    n = wc * hc;
+    for (k = 0; k < 64; k++) {
+        u32 i = AC_SWEEP, a, af, b, bf;
+        s32 x = (s32)(i % wc) * 8 - 16 + (s32)(k & 7), y = (s32)(i / wc) * 8 - 16 + (s32)((k >> 3) & 7);
+        a = sm_aria_collision_at(x, y) & 0xFF;
+        af = ARIA_FLIPS;
+        AC_LAST_KIND = 0;
+        b = aria_cell_fast(x, y);
+        bf = ARIA_FLIPS;
+        AC_COMPARED++;
+        if (AC_LAST_KIND & 1)
+            AC_FLIPPED++;
+        if (AC_LAST_KIND & 2)
+            AC_BLOCKED++;
+        if (ARIA_A074 & 0xC0)
+            AC_MODE_CELLS++;
+        if (a != b || af != bf) {
+            AC_DIFFER++;
+            AC_LAST_DIFF = ((u32)(x >> 3) & 0xFFFF) | ((u32)(y >> 3) << 16);
+        }
+        if (++i >= n) {
+            i = 0;
+            AC_ROOMS++;
+        }
+        AC_SWEEP = i;
+    }
+}
+
 static void cell_cache_clear(void)
 {
     u32 i;
@@ -356,7 +500,7 @@ static unsigned cell(int x, int y)
         return w >> 24;
     }
 #endif
-    w = sm_aria_collision_at(x, y) & 0xFF;
+    w = aria_cell(x, y);                               /* m5 48: read directly (above) */
     *c = k | (w << 24);
     CTL32(0xF0)++;
     return w;
@@ -1760,9 +1904,32 @@ static void sprites_clear(void)
         q[0] = 0x01E0;
 }
 
+/* m5 48 (the slowdown pass, m5-samus-speed.md 10): the same refill run from IWRAM as ARM code when the image is in
+ * place (iwram.h): the loops plainly (from IWRAM a loop costs less than its stores), and in her OAM range only the m
+ * entries she drew this update. That range is not loaded at the swap in and nothing but her draws writes it (Fusion's
+ * gNextOamSlot counts them: the swap saves exactly those), so the rest of it still holds the pattern. The samus-speed
+ * check's pattern compare (CTL+0xF5 bit 0) checks every swap against the whole pattern. */
+IW_BODY void pattern_body(u32 m)
+{
+    volatile u32 zero = 0;
+    u32 k, v, *p;
+    u16 *q;
+    iw_fill0((u32)&zero, 0x03000058u, 0xC00 - 0x58);
+    if (m)
+        iw_fill0((u32)&zero, 0x03000DE8u, m * 8);
+    iw_fill0((u32)&zero, 0x030011E8u, 0x1458 - 0x11E8);
+    for (p = (u32 *)0x03000060u, v = 0xFFFFu, k = 0; k < 248; k++, p += 3, v += 0x10000u)
+        *p = v;
+    for (q = (u16 *)(0x03000C58u + 50 * 8 + 2), k = 0; k < m; k++, q += 4)
+        *q = 0x01E0;
+    for (q = (u16 *)(0x03000C58u + 178 * 8 + 2), k = 178; k < 256; k++, q += 4)
+        *q = 0x01E0;
+}
+IW_FN void pattern_iw(u32 m) { pattern_body(m); }
+
 static void swap(int in)
 {
-    u32 i, a, n, fast, skip_sprites = !(CTL[0xBB] & 0x20) && !(CTL[0xBB] & 0x80);
+    u32 i, a, n, fast, m = 128, skip_sprites = !(CTL[0xBB] & 0x20) && !(CTL[0xBB] & 0x80);
     if (in)
         CTL[0xF4] = !(CTL[0xBB] & 0x80) && sprites_cleared();
     fast = CTL[0xF4];
@@ -1780,8 +1947,10 @@ static void swap(int in)
                 dma32(SAMUS_BUF + a, IWRAM_WIN + a, n);
         } else {
             if (i == NR_OAM && !(CTL[0xBB] & 0x80)) {
-                u32 m = F8(gNextOamSlot);
-                n = (m > 128 ? 128 : m) * 8;
+                m = F8(gNextOamSlot);
+                if (m > 128)
+                    m = 128;
+                n = m * 8;
             }
             if (!(i == NR_SPRITES && skip_sprites) && n)
                 dma32(IWRAM_WIN + a, SAMUS_BUF + a, n);
@@ -1790,7 +1959,14 @@ static void swap(int in)
         }
     }
     if (!in && fast) {
-        sprites_clear();
+        if (sm_iw_ok() && !(CTL[0x6C] & 2)) {          /* CTL+0x6C bit1 (test): the cartridge's whole refill */
+#ifdef SM_MUT_PATTERN_NO_OAM                           /* the samus-speed check's breakage: her entries left behind */
+            m = 0;
+#endif
+            ((void (*)(u32))IW_PICK(1, pattern_iw, pattern_iw))(m);
+        }
+        else
+            sprites_clear();
         if (CTL[0xF5] & 1) {
             /* Test switch CTL+0xF5 bit 0 (the samus-speed check): compare both ranges with the whole pattern as
              * sub_0803DB6C leaves it; CTL+0xF6 u16 counts the halfwords that differ, +0xFC u32 the swaps compared. */
@@ -2006,6 +2182,7 @@ void sm_update(u8 *e)
     v0 = REG_VCOUNT;
     seg_v = v0;
     cell_cache_clear();                                /* m5: a fresh cache of Aria's cells for this update */
+    aria_cell_sweep();                                 /* m5 48: test only (AC_SWITCH bit 1) */
     sp_update_begin();                                 /* m5 (speed.c) */
     keys = ARIA_HELD;
     newk = ARIA_NEW;
@@ -2336,8 +2513,10 @@ void sm_update(u8 *e)
             sw_hit_pass(e);                            /* m4: per weapon (weapons.c) */
         {
             extern void sm_breakables(void);
+#ifndef SM_PROBE_NO_BREAKABLES                         /* speed probe only (tools/spikes/samus-speed/probe.py) */
             sm_breakables();                           /* m5: her weapons break Aria's candles and its breakable
                                                         * walls (candles.c; m5-samus-castle.md 4, m5-samus-walls.md) */
+#endif
         }
     }
     seg(6);
@@ -2604,6 +2783,14 @@ extern u32 __iwram_start[], __iwram_end[], __iwram_load[];
 static u32 iw_right(void)
 {
     return *(volatile const u32 *)&sm_iw_head == IW_MAGIC && *(volatile const u32 *)&sm_iw_tail == ~IW_MAGIC;
+}
+
+/* m5 48: for her update's passes (weapons.c sw_hit_pass, candles.c sm_breakables): the IWRAM copies may be called
+ * when the image is in place, without copying it in or counting anything (the draw hook's sm_iw_ready does that, once
+ * a frame, and the samus-speed check counts its choices). */
+u32 sm_iw_ok(void)
+{
+    return !(CTL[0x6C] & 1) && iw_right();
 }
 
 u32 sm_iw_ready(void)

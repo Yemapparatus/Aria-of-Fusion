@@ -1020,3 +1020,15 @@ What this fixes:
   Aria's (the evening's item 4); Fusion's own splash and breathing bubbles are not drawn in the castle.
 - **Confirmed: curse blocks power bombs too.** The evening's Reading stands: while Aria's curse lasts her missile
   button is refused, which also refuses the missile charge and, in the ball, power bombs (`m5-samus-castle.md` 42.2).
+
+## 2026-11-15, night: the slowdown pass
+
+After Fusion's underwater physics went in, the lead said of the slowdown measured in `m5-samus-castle.md` 43 (running
+and firing her full beam at its fastest among enemies):
+
+> Go ahead with the slowdown pass
+
+What this fixes: a pass of its own on the castle's speed while she runs and fires, measured against Soma in the same
+rooms, with no change to what the game does (every cut is checked against Aria's or the old behaviour);
+`m5-samus-speed.md` section 10 is its record.
+

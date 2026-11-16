@@ -60,6 +60,13 @@ struct Event {
 	uint8_t width, value, old, thumb;
 };
 
+/* prof: one block of the profile (the cycles at a 16-byte block of code addresses), sorted busiest first. */
+struct profrow { uint32_t addr, cyc; };
+static int profrow_cmp(const void* a, const void* b) {
+	uint32_t x = ((const struct profrow*) a)->cyc, y = ((const struct profrow*) b)->cyc;
+	return x < y ? 1 : x > y ? -1 : 0;
+}
+
 static struct mCore* core;
 static struct GBA* gba;
 static struct ARMCore* cpu;
@@ -531,9 +538,10 @@ int main(int argc, char** argv) {
 			reply("");
 		} else if (!strcmp(c, "prof") && ac >= 3) {
 			/* prof N PATH: run N frames one instruction at a time (the held keys as for run) and write the cycles
-			 * spent at each 16-byte block of code addresses ("ADDR CYCLES" lines, the busiest first, at most 400),
-			 * for finding where a frame goes. Cycles are the core's own count across one step (an event processed
-			 * inside a step counts as 1). */
+			 * spent at each 16-byte block of code addresses ("ADDR CYCLES" lines, the busiest first; every block
+			 * that ran, since 2026-11-15: it was the top 400, about a third of a busy frame), for finding where a
+			 * frame goes. Cycles are the core's own count across one step (an event processed inside a step counts
+			 * as 1). */
 			uint32_t nf = (uint32_t) strtoul(av[1], NULL, 0);
 			static uint32_t* hist;
 			static uint32_t* other;
@@ -558,24 +566,20 @@ int main(int argc, char** argv) {
 			}
 			frame += nf;
 			FILE* f = fopen(rest(raw, 2), "w");
-			uint32_t put = 0;
-			if (f) {
-				for (int round = 0; round < 400; ++round) {
-					uint32_t best = 0, bi = 0, bo = 0;
-					for (uint32_t i = 0; i < nb; ++i) if (hist[i] > best) { best = hist[i]; bi = i; bo = 0; }
-					for (uint32_t i = 0; i < 0x10000; ++i) if (other[i] > best) { best = other[i]; bi = i; bo = 1; }
-					if (!best) break;
-					if (bo) {
-						fprintf(f, "0x%08X %u\n", ((bi >> 12) << 24) | ((bi & 0xFFFu) << 4), best);
-						other[bi] = 0;
-					} else {
-						fprintf(f, "0x%08X %u\n", 0x08000000u + (bi << 4), best);
-						hist[bi] = 0;
-					}
-					++put;
-				}
-				fclose(f);
+			uint32_t put = 0, n = 0;
+			for (uint32_t i = 0; i < nb; ++i) n += hist[i] != 0;
+			for (uint32_t i = 0; i < 0x10000; ++i) n += other[i] != 0;
+			struct profrow* rows = n ? malloc(n * sizeof *rows) : NULL;
+			if (f && (rows || !n)) {
+				for (uint32_t i = 0; i < nb; ++i)
+					if (hist[i]) { rows[put].addr = 0x08000000u + (i << 4); rows[put].cyc = hist[i]; ++put; }
+				for (uint32_t i = 0; i < 0x10000; ++i)
+					if (other[i]) { rows[put].addr = ((i >> 12) << 24) | ((i & 0xFFFu) << 4); rows[put].cyc = other[i]; ++put; }
+				qsort(rows, put, sizeof *rows, profrow_cmp);
+				for (uint32_t i = 0; i < put; ++i) fprintf(f, "0x%08X %u\n", rows[i].addr, rows[i].cyc);
 			}
+			if (f) fclose(f);
+			free(rows);
 			reply("\"blocks\":%u,\"cycles\":%llu", put, (unsigned long long) total);
 		} else if (!strcmp(c, "until") && ac >= 6) {
 			uint32_t maxf = (uint32_t) strtoul(av[1], NULL, 0), a = (uint32_t) strtoul(av[2], NULL, 0);

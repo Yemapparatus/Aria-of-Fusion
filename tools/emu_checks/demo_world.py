@@ -344,6 +344,14 @@ def samus_statue_to_0004(p, P, what, ledges=False):
         hold(p, "LEFT", lambda r: a_x(t) <= 456, 120)      # against the low wall (the pool's right lip)
         hold(p, "LEFT+A", lambda r: False, 12)             # the hop over it
         hold(p, "LEFT", lambda r: a_x(t) <= 136, 400)      # down into the water and along its floor
+        # A merman's knock-back can leave her hanging from the edge of the pool's middle platform (she grabs Aria's
+        # one-way ledges, also from the water: m5-samus-castle.md 35); holding LEFT then does nothing. As a player
+        # would, she lets go (DOWN) and goes on, up to three times (seen 2026-11-15 after a change of timing).
+        out["let_go"] = 0
+        while a_x(t) > 136 and t.read(0x02035800 + 0x1245, 8) in (24, 25) and out["let_go"] < 3:
+            hold(p, "DOWN", lambda r: False, 6)
+            out["let_go"] += 1
+            hold(p, "LEFT", lambda r: a_x(t) <= 136, 400)
         out["at_pool_wall"] = a_x(t)
         for n in range(4):
             hold(p, "LEFT+A", lambda r: False, 30)         # out of the water, onto the mound

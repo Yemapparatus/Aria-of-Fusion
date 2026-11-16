@@ -573,9 +573,41 @@ static u32 enemy_box(u32 e, s32 *x0, s32 *y0, s32 *x1, s32 *y1)
     return ent;
 }
 
+/* m5 48 (the slowdown pass, m5-samus-speed.md 10): the pass's two loops, run from IWRAM as ARM code when the image is
+ * in place (iwram.h), from the cartridge otherwise; each is one body, so both copies do exactly the same. The walk
+ * gathers the room's entities that can be hit, the box loop finds the next box a shot's reach meets. */
+IW_BODY u32 hit_live_body(u8 *live, u32 all)
+{
+    u32 e, ne = 0;
+    const volatile u8 *ent = (const volatile u8 *)(0x020004E4u + 0x1B * 0x84);
+    for (e = 0x1B; e <= 0x48; e++, ent += 0x84)
+        if (all || (*(const volatile u32 *)ent && *(const volatile s16 *)(ent + 0x34) > 0))
+            live[ne++] = (u8)e;
+    return ne;
+}
+IW_FN u32 hit_live_iw(u8 *live, u32 all) { return hit_live_body(live, all); }
+static u32 hit_live_rom(u8 *live, u32 all) { return hit_live_body(live, all); }
+
+/* The first j from j0 whose box the reach x0..x1, y0..y1 meets (ne if none): the pass's own test, unchanged. */
+IW_BODY u32 hit_reach_body(s16 (*box)[4], u32 j, u32 ne, s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    for (; j < ne; j++)
+        if (!(x1 < box[j][0] || x0 > box[j][2] || y1 < box[j][1] || y0 > box[j][3]))
+            break;
+    return j;
+}
+IW_FN u32 hit_reach_iw(s16 (*box)[4], u32 j, u32 ne, s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    return hit_reach_body(box, j, ne, x0, y0, x1, y1);
+}
+static u32 hit_reach_rom(s16 (*box)[4], u32 j, u32 ne, s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    return hit_reach_body(box, j, ne, x0, y0, x1, y1);
+}
+
 void sw_hit_pass(u8 *player)
 {
-    u32 i, e, j, ne = 0, ent, pose = F8(SB(gSamusData + 1));
+    u32 i, e, j, ne = 0, ent, fast, pose = F8(SB(gSamusData + 1));
     s32 x0, y0, x1, y1;
     u8 live[0x48 - 0x1B + 1];
     s16 box[0x48 - 0x1B + 1][4];                       /* m5: x0, y0, x1, y1 of live[j] at the start of the pass */
@@ -594,11 +626,10 @@ void sw_hit_pass(u8 *player)
     if (!contact && !(W8(0) && W8(0) <= 3))
         return;
     contact = !(W8(0x2F) & T_NOCONTACT) && (pose == 30 || pose == 36 || F8(SB(gSamusData + 6)));
-    for (e = 0x1B; e <= 0x48; e++) {
-        ent = 0x020004E4u + e * 0x84;
-        if ((W8(0x2F) & T_ALLPROJ) || (*(volatile u32 *)ent && *(volatile s16 *)(ent + 0x34) > 0))
-            live[ne++] = (u8)e;
-    }
+    /* T_ALLPROJ is the test switch for the pass as stage 4 was merged (samus-events): then its loops run from the
+     * cartridge as they did, so that the comparison still measures what the stage 4 repair saved. */
+    fast = sm_iw_ok() && !(W8(0x2F) & T_ALLPROJ);
+    ne = IW_PICK(fast, hit_live_iw, hit_live_rom)(live, (W8(0x2F) & T_ALLPROJ) != 0);
     /* m5 (the castle's slow motion, m5-samus-speed.md 8): each live enemy's box once a frame, on the stack. Nothing
      * moves an enemy during the pass, so a shot is tested against these first, and enemy_box (its HP and flashing as
      * they are now, after the hits earlier in the pass) is read only for a box the shot reaches: the same hits as
@@ -638,9 +669,10 @@ void sw_hit_pass(u8 *player)
         } else if (t == 15) {
             rx = 16; ry = 16;                          /* the flare: Fusion's box is one block each way */
         }
-        for (j = 0; j < ne; j++) {
-            if (px + rx < box[j][0] || px - rx > box[j][2] || py + ry < box[j][1] || py - ry > box[j][3])
-                continue;
+        for (j = 0; ; j++) {
+            j = IW_PICK(fast, hit_reach_iw, hit_reach_rom)(box, j, ne, px - rx, py - ry, px + rx, py + ry);
+            if (j >= ne)
+                break;
             e = live[j];
             if (!(ent = enemy_box(e, &x0, &y0, &x1, &y1)))
                 continue;

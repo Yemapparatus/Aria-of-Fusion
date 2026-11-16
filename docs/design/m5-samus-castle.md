@@ -2318,7 +2318,9 @@ three probe builds: no hit handed to Aria 78.5 % / 74 %; no hit spark 74 % / 68 
 each with a different number of enemies left alive, so none is a clean figure, and none is the whole of it. The
 cost is the sum of Fusion's own projectile code on top of her fixed costs, in rooms whose own enemies already take
 much of the frame. A pass of its own, aimed at Fusion's projectile update and the swap, is what it needs; the
-lead is asked whether to do that next.
+lead is asked whether to do that next. **Done the same night** (*"Go ahead with the slowdown pass"*):
+`m5-samus-speed.md` section 10. 00-03 85 % (mean of three entries, 72 % before), her update 8 scanlines cheaper while
+firing; 00-06 about 70 %.
 
 ## 44. Her hang on Aria's off-grid ledges (2026-11-15)
 

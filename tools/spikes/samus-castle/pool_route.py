@@ -5,6 +5,7 @@ her room x and y, pose, Fusion's slowed flag, her x velocity and the keys held. 
 
     python3 tools/spikes/samus-castle/pool_route.py [BASE]
     ROUTE=held python3 tools/spikes/samus-castle/pool_route.py     # a held jump at the pool's right wall instead
+    ROUTE=back python3 tools/spikes/samus-castle/pool_route.py     # the way back from the statue, after its save
 """
 import os
 import sys
@@ -66,6 +67,14 @@ try:
         r["00-36"] = W.castle_walk(p, "RIGHT", 600, tap="A", th=6, tr=50)
         r["at_statue"] = W.castle_to_x(p, 116)
         r["room"] = list(W.a_room(t))
+    elif os.environ.get("ROUTE") == "back":
+        # the heroes check's way back after its statue save: to the statue, the save, then back to 00-04
+        p.run, p.keys = run0, keys0
+        W.samus_0004_to_statue(p, P, "to the statue")
+        W.statue(p)
+        p.run, p.keys = run, keys
+        log.clear()
+        r = W.samus_statue_to_0004(p, P, "back")
     else:
         r = W.samus_0004_to_statue(p, P, "route")
     print(r, P)

@@ -134,6 +134,7 @@ a mutation that was run again after the merge (sections 7.3 and 7.6):
 | `samus-breakables-mars-demo` (2026-11-13) | The castle's other breakables, in the two rooms the lead named: 00-05's soul canister (a pickup, gated on its own update) and one of its wall torches, then one of 09-10's large candles. Each is walked up to and attacked until it breaks; the entities her breaks leave in Aria's pool are the same kinds his leave, and the unit counts them. Mutation `none` fails it. | Aria's own Soma breaking all three in the same image. |
 | `samus-water-mars-demo` (2026-11-13) | In 00-05's pool: without the Gravity Suit her feet rest within 6 px of floating Soma's and clear of the floor, landing sinks her 3 to 14 px and she returns, she walks and jumps from the water; with the suit she rests on the floor where Soma with Skula does. Mutation `none` fails it. Since 2026-11-15 also Fusion's underwater physics (`m5-samus-water.md` 5): slowed on the water without the suit, with exactly Fusion's underwater set, never slowed with it, no Fusion water effect; mutation `noslow`. | Aria's own Soma in the same pool in the same run, floating and with Skula equipped; for the physics, the land set Fusion's own routine wrote in 00-04 in the same run. |
 | `samus-speed-mars-demo` (2026-11-12) | In 00-03 Aria at full speed while she stands and at least 55 % (beams) and 60 % (missiles) while she fires; each cut's own cost (Fusion's projectile step, her HUD counts, the swap, the cell lookups); the swap's short path leaves Aria's sprite buffers exact on every swap of a phase; her count entries as Aria's routines make them. Mutation `old` fails it. | Aria's own frame counter; Aria's own digit routines in the same session (test switch); Aria's own frame-start pattern. |
+| `samus-cells-mars-demo` (2026-11-15) | Her cell reader gives Aria's own lookup's byte and flips for every cell of fourteen rooms and the two cells around each; flipped slopes and the block bitmap are met; her play's lookups go through it. Mutations `noflip`, `noblocks`, `own`. | Aria's own routine (cvaos sub_08001A00), called on the same cell in the same frame. |
 | `samus-stairs-mars-demo` (2026-11-12) | Up and down `00-00`'s stairs her feet are Soma's at each x, with no mid-air frame, no step back and her full speed; her shinespark into them ends into a run at the station's speed that carries on past their top. Mutation `nosnap` fails it. | Soma on the same stairs in the same image; Fusion's own spark at 1/41's slope, measured in the same check. |
 | `samus-damage-mars-demo` (2026-11-12) | Aria's damage number for her hit is the HP it took (51 for her MARS beam), not 1. Mutation `one` fails it. | Soma's own hit in the same image: his number is the HP his hit takes. |
 | `samus-candles-mars-demo` (2026-11-12) | Her beam breaks the candle of `00-03` (twice) and the money at full missiles is collected. Mutation `none` fails it. | Soma breaking the same candle natively in the same image. |
@@ -313,6 +314,14 @@ water cells inside her swap, so without the Gravity Suit she is slowed exactly a
 is not; Fusion's own splash and bubbles stay off, Aria's splash is hers (`m5-samus-water.md` 5, check
 `samus-water-mars-demo`, mutation `noslow`). The heroes walk to the statue now jumps out of 00-05's pool with A held
 when she is slowed. VERIFIED.
+
+**The slowdown pass, 2026-11-15, night** (`m5-samus-speed.md` 10): running and firing her full beam at its fastest,
+00-03 went from 72 % to 85 % (mean of three entries) and her update while firing is about 8 scanlines cheaper in every
+room. Cut: Aria's cells read directly instead of through Aria's routine (about 550 cycles a call; check
+`samus-cells-mars-demo`, every cell of fourteen rooms identical), the hit pass's and breakables pass's slot walks and
+box loop from IWRAM, the swap's refill from IWRAM. **Not repaired:** among 00-06's skeletons she is still at about
+70 % while firing that fast (Soma at 100 %); what is left is the swap and Fusion's own projectile and movement code
+(10.5 lists what each further cut would take). VERIFIED.
 
 **Repaired 2026-11-15 by the lead's decision ("vanila's one shot restore from room entry"): "No functioning
 suspend feature".** SLEEP is allowed in the adventure again: it writes the file's live copy, where vanilla keeps
@@ -680,6 +689,7 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 | 0x0203B100-0x0203D2FF | zeroed clipdata and tables Fusion's code is pointed at | `samus.c` |
 | 0x0203D400-0x0203DC1F | Aria's tiles kept around Fusion's loaders (once per boot), then around the flare's | `samus.c`, `weapons.c` |
 | 0x0203DC40-0x0203DC5F | her beam palette row | `samus.c` |
+| 0x0203DC60-0x0203DC8F | her cell reader (2026-11-15, `m5-samus-speed.md` 10): +0 test switch (bit 0 Aria's routine always, bit 1 the sweep), +4 lookups handed to Aria's routine, +8 cells compared, +0xC differing, +0x10 the sweep's next cell, +0x14 its room's metadata, +0x18 rooms swept, +0x1C the last difference, +0x20 flipped slopes, +0x24 bitmap blocks, +0x28 cells in the bitmap's mode, +0x2C the last read's kind | `samus.c` |
 | 0x0203DD00-0x0203DFFF | the weapons block (blast, counters, the 32 tile cells at +0x40, her OAM list at +0x100 after the split; the verification added +0x38 the frame's enemy list and test switch +0x2F bit 4; +0x80 sprites of hers whose tiles crossed a sixteen-column seam of her windows, body or projectile, 2026-11-14, m5 25 and 28; **+0x3F** the contact protection it put on Aria's invulnerability counter, read and cleared by `samus.c` `spike_check`, and **+0x84/+0x88/+0x8A** the box her hit pass is using for one chosen enemy slot, for the samus-boxes check, 2026-11-15, m5 32 and 36) | `weapons.c` |
 | 0x0203F300-0x0203F3DF | sound: request queue, counters, header copies (**moved by the integration** from 0x0203F700) | `sound.c` |
 | 0x0203F3E0-0x0203F3FF | the speed cost counters (2026-11-12) | `speed.c` |
@@ -699,7 +709,9 @@ to +0x77 her IWRAM code: test switch, this frame's choice, disturbed frames, cop
 IWRAM in Aria: the swap windows 0x03000000-0x03000BFF, 0x03000DE8-0x030014FF, 0x03004810-0x03004813,
 0x03004D00-0x03004DFF and 0x03005300-0x030053FF, swapped in and out around her update, and the byte 0x03006000 held
 at 0 inside it; and (2026-11-13) her IWRAM code, 0x03006400-0x03006FFF (unit.json "iwram"; the image 2,260 bytes from
-0x03006400, sentinel words at both ends, copied in only over an all-zero range: `m5-samus-speed.md` 9). Aria RAM she writes while she plays: four words and the ailments of Soma's block (0x02013270-0x02013281),
+0x03006400, sentinel words at both ends, copied in only over an all-zero range: `m5-samus-speed.md` 9; 2,924 bytes
+since 2026-11-15, with the hit pass's and breakables pass's walks, the box loop and the swap's refill:
+`m5-samus-speed.md` 10). Aria RAM she writes while she plays: four words and the ailments of Soma's block (0x02013270-0x02013281),
 the HUD's shown figures 0x02000404-0x0200040B once per boot, the HP display entity's draw pointer, the OBJ slot
 table's entry B, the OBJ palette buffer's rows below, the OAM shadow; at her death 0x02000064/65 and bit 0x10 of
 0x0200042C. Hardware: BLDCNT and BLDY during a blast and during her death (the blast lets go first: section 7.2).

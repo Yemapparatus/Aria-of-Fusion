@@ -16,8 +16,9 @@ samus-events             through its door into 00-05.
   B  The cost of her fire. In 00-05, after the hold, standing by the door: the beam fired every 8 frames for 240
      frames, three times: as the unit is, with the hit pass and the projectile step as stage 4 was merged (the
      unit's test switch: all 46 entity slots scanned again for every projectile, Fusion's ProjectileUpdate run for
-     every effect), and as the unit is again. Her update's mean cost in scanlines (the unit's own counter, CTL+8)
-     must be lower as the unit is, by at least 10 a frame with the seed's beam (three parts a shot; measured 30.6).
+     every effect, and since m5 48 the pass's loops from the cartridge as they ran then), and as the unit is again. Her update's mean cost in scanlines (the unit's own counter, CTL+8)
+     must be lower as the unit is, by at least 10 a frame with the seed's beam (three parts a shot; measured 30.6,
+     15.6 since m5 48 made the parts both modes share cheaper).
      With the plain beam of the vanilla base the saving is recorded and not judged (one part a shot: measured 8.1,
      within what the room's enemies move it). Standing still, Aria's own frame counter must keep pace with the
      emulator's (the control). This part compares the unit with itself: it guards the repair, it does not prove

@@ -5,7 +5,8 @@ unit's counters), phase by phase, in one scenario.
     KIND      vanilla | mars (slib.image)
     SCENARIO  00 (the castle corridor: running, and running while firing every 4 frames; m5 43), 03 (three zombies,
               Aria's room request), 05 (the demo's own walk from 00-04 into 00-05, then the pool),
-              06 (five skeletons, room request); a trailing "s" plays Soma instead (03s, 05s, 06s)
+              06 (five skeletons, room request), rr (00-03 and 00-06 three times each, running and firing);
+              a trailing "s" plays Soma instead (03s, 05s, 06s)
 Output: build/samus-speed/<TAG or KIND-SCENARIO>/result.json, screenshots and m.png."""
 import os
 import sys
@@ -31,6 +32,7 @@ def phase(name, seq, reps=1, shot_at=None):
         t.write(L.CTL + 0x0A, 16, 0)
         t.write(L.CTL + 0xCD, 8, 0)
     f0 = (t.frame(), t.read(L.A_FRAME, 32))
+    c0 = (t.read(L.CTL + 0xEC, 32), t.read(L.CTL + 0xF0, 32)) if not soma else (0, 0)
     rows = []
     n = 0
     for _ in range(reps):
@@ -47,8 +49,13 @@ def phase(name, seq, reps=1, shot_at=None):
                     rows.append((t.read(L.CTL + 0x08, 16), t.read(L.CTL + 0xCC, 8), list(seg), list(sp)))
     p.keys("none")
     f1 = (t.frame(), t.read(L.A_FRAME, 32))
+    if not soma:      # Aria's cell lookups a frame: answered from the unit's cache, and made (m5 48)
+        c1 = (t.read(L.CTL + 0xEC, 32), t.read(L.CTL + 0xF0, 32))
+        cells = [round((c1[i] - c0[i]) / max(1, n), 1) for i in range(2)]
     r = {"name": name, "emulated": f1[0] - f0[0], "aria": f1[1] - f0[1],
          "pct": round(100.0 * (f1[1] - f0[1]) / max(1, f1[0] - f0[0]), 1), "enemies": len(L.enemies(t))}
+    if not soma:
+        r["cells_cached_made"] = cells
     if rows:
         m = len(rows)
         r["update_mean"] = round(sum(x[0] for x in rows) / m, 1)
@@ -117,6 +124,18 @@ try:
             res["back_%02d" % rm] = L.goto_room(s, sec, rm, x, y, not soma)
             p.run(60)
             phase("%02d run" % rm, [("RIGHT", 200)], 1)
+    elif room == "rr":
+        # m5 48: three entries into 00-03 and three into 00-06, each waiting a different time before 200 frames of
+        # running and firing every 4 frames: one run follows one chain of the enemies' own behaviour, which any change
+        # of timing changes; the mean of three is less of an accident.
+        res["arrived"] = L.goto_room(s, 0, 0, 40, 150, not soma)
+        if not soma:
+            L.kit(t)
+        for sec, rm, x, y in ((0, 3, 40, 159), (0, 6, 40, 150)):
+            for wait in (60, 90, 120):
+                res["to_%02d_%d" % (rm, wait)] = L.goto_room(s, sec, rm, x, y, not soma)
+                p.run(wait)
+                phase("%02d wait %d run firing every 4" % (rm, wait), [("RIGHT+B", 2), ("RIGHT", 2)], 50)
     elif room == "05":
         res["into_0005"] = L.W.castle_walk(p, "RIGHT", 400)
         p.run(260)                                   # the wooden door's hold

@@ -42,6 +42,7 @@ typedef signed char s8;
 typedef signed short s16;
 typedef int s32;
 
+#include "iwram.h"
 #define SAMUS_BUF      0x02035800u
 #define SB(a)          (SAMUS_BUF + ((a) - 0x03000000u))
 #define F8(a)          (*(volatile u8 *)(a))
@@ -416,9 +417,28 @@ u32 sm_canister_hit(u8 *ent)
  * candles, wall torches and breakable walls (m5: a second pass of its own for the walls cost about 2 % of the frame
  * while she fires, measured by samus-speed-mars-demo, so there is one walk and each slot is dispatched on its update
  * routine). Soul canisters are not here: they are pickups, and their own update is gated (above). */
+/* m5 48 (the slowdown pass, m5-samus-speed.md 10): the slots of the room's entities whose update is one of four
+ * (Aria's candle, large candle, torch and wall), in slot order; from IWRAM as ARM code when the image is in place
+ * (iwram.h), from the cartridge otherwise, one body for both. The pass below reads each listed slot's update again
+ * before it uses it, as it did when it walked all 46 itself; breaking one never makes another slot one of the four. */
+IW_BODY u32 kinds_body(u8 *out, u32 a, u32 b, u32 c, u32 d)
+{
+    u32 e, n = 0, f;
+    const volatile u8 *ent = (const volatile u8 *)(0x020004E4u + 0x1B * 0x84);
+    for (e = 0x1B; e <= 0x48; e++, ent += 0x84) {
+        f = *(const volatile u32 *)ent;
+        if (f == a || f == b || f == c || f == d)
+            out[n++] = (u8)e;
+    }
+    return n;
+}
+IW_FN u32 kinds_iw(u8 *out, u32 a, u32 b, u32 c, u32 d) { return kinds_body(out, a, b, c, d); }
+static u32 kinds_rom(u8 *out, u32 a, u32 b, u32 c, u32 d) { return kinds_body(out, a, b, c, d); }
+
 void sm_breakables(void)
 {
-    u32 e, by, src = 0, live, pose = F8(SB(gSamusData + 1));
+    u32 e, k, nk, by, src = 0, live, pose = F8(SB(gSamusData + 1));
+    u8 kind[0x48 - 0x1B + 1];
     u32 contact = pose == 30 || pose == 36 || F8(SB(gSamusData + 6));
     u32 blast = F8(WPN) && F8(WPN) <= 3;
     u32 candles_off = (C8(0) & 1) != 0, walls_off = (C8(0) & 2) != 0;
@@ -437,8 +457,10 @@ void sm_breakables(void)
      * alive, the blast and her body none while they keep reaching it (the record is kept for one wall, the last
      * one reached: a room holds one). */
     B32(0) &= live | (blast ? 1u << SRC_BLAST : 0) | (contact ? 1u << SRC_BODY : 0);
-    for (e = 0x1B; e <= 0x48; e++) {
-        u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
+    nk = IW_PICK(sm_iw_ok(), kinds_iw, kinds_rom)(kind, (u32)sm_aria_candle_update, (u32)sm_aria_bigcandle_update,
+                                                   (u32)sm_aria_torch_update, (u32)sm_aria_wall_update);
+    for (k = 0; k < nk; k++) {
+        u8 *ent = (u8 *)(0x020004E4u + (e = kind[k]) * 0x84);
         void (*fn)(u8 *) = *(void (**)(u8 *))ent;
         s32 cx0, cy0, cx1, cy1;
         if (fn == sm_aria_candle_update) {

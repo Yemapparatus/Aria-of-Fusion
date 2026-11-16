@@ -25,6 +25,15 @@ IW_BODY void iw_dma32(unsigned int src, unsigned int dst, unsigned int bytes)
     (void)*(volatile unsigned int *)0x040000DCu;
 }
 
+IW_BODY void iw_fill0(unsigned int zero_word, unsigned int dst, unsigned int bytes)
+{
+    *(volatile unsigned int *)0x040000D4u = zero_word;
+    *(volatile unsigned int *)0x040000D8u = dst;
+    *(volatile unsigned int *)0x040000DCu = (bytes >> 2) | 0x85000000u;
+    (void)*(volatile unsigned int *)0x040000DCu;
+}
+
 unsigned int sm_iw_ready(void);                  /* samus.c: 1 when the IWRAM copies may be called this frame */
+unsigned int sm_iw_ok(void);                     /* samus.c: the same without copying in or counting (m5 48) */
 
 #endif

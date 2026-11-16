@@ -27,6 +27,8 @@ before); the swap into her update at most 11 and out of it at most 15 (17.5 and 
 standing and 21 firing beams (12.6 and 24 before); at most 12 lookups of Aria's cells an update while she stands (28
 before the cache); every swap took the short path and left the pattern exact (0 halfwords differ); her count entries
 the same as Aria's routines make (positions, tiles, palette row, priority).
+Judged also (m5 48): running RIGHT with B every 4 frames in 00-00 (no enemy, so the costs are the same from run to
+run), Aria at full speed, her update at most 84 scanlines and the hit pass at most 6.5 (86.3 and 8.7 before).
 Judged also: every frame of the speed phases ran the IWRAM copies (all but one after a disturbance is undone:
 the frame the copy lands on need not draw her); the range was copied in once after the crossing
 and never found disturbed in play; the three disturbances above give the cartridge copies (tail, stray word) or one new
@@ -34,6 +36,8 @@ copy (cleared), Aria's frame counter keeps going, and the range is left as the d
 Mutations: SAMUS_SPEED_MUTATE=old (test switches CTL+0xBB bits 5, 6 and 7 and CTL+0x6C bit 0 set from the start, and
 the build define SM_MUT_NO_CELL_CACHE): every cut back as before: the speed and the costs fail. SAMUS_SPEED_MUTATE=rom
 (CTL+0x6C bit 0 only: the cartridge copies of the drawing loops): the beam's speed and the hook's cost fail.
+SAMUS_SPEED_MUTATE=pattern (SM_MUT_PATTERN_NO_OAM, m5 48: the IWRAM refill of the swap leaves her drawn OAM entries
+in Aria's shadow OAM): the pattern judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -107,6 +111,35 @@ def session(img, out, P, mut, iw):
         phase("beam", [("RIGHT+B", 3), ("none", 12)], 16)
         t.shot(os.path.join(out, "S-beam.png"))
         phase("missiles", [("R", 6), ("R+B", 3), ("R", 18)], 9)
+        # m5 48 (the lead, 2026-11-15: "decent slowdown at max fire rate of the full beam while running"): running
+        # with B every 4 frames, her full beam's fastest, in 00-00, where no enemy is, so that her update's cost is
+        # the same from run to run (among enemies it follows their own behaviour, which any change of timing changes).
+        aria_room_request(t, 0, 0, 40, 150)
+        p.run(30)
+        for _ in range(300):
+            p.run(2)
+            if t.read(0x02000064, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
+                break
+        p.run(120)
+        f0, a0, ups, hits = t.frame(), t.read(A_FRAME, 32), [], []
+        for _ in range(50):
+            for k, n in (("RIGHT+B", 2), ("RIGHT", 2)):
+                t.keys(k)
+                for _ in range(n):
+                    t.run(1)
+                    ups.append(t.read(CTL + 0x08, 16))
+                    hits.append(t.read(CTL + 0x66, 8))
+        t.keys("none")
+        res["run firing"] = {"pct": round(100.0 * (t.read(A_FRAME, 32) - a0) / max(1, t.frame() - f0), 1),
+                             "update_mean": round(sum(ups) / len(ups), 1), "update_max": max(ups),
+                             "hit_mean": round(sum(hits) / len(hits), 1)}
+        aria_room_request(t, 0, 3, 60, 159)              # back to 00-03 for the rest (her run ends at 00-00's door)
+        p.run(30)
+        for _ in range(300):
+            p.run(2)
+            if t.read(0x02000064, 8) == 1 and t.read(0x0203F400 + 0x1C0 + 4, 8) == 1:
+                break
+        p.run(200)
         # the pattern, compared in full on every swap (slow: about 100 scanlines a swap, so after the speed phases)
         t.write(CTL + 0xF5, 8, 1)
         for k, n in (("RIGHT", 40), ("RIGHT+B", 3), ("none", 30), ("R+B", 3), ("A", 20), ("LEFT", 60), ("none", 60)):
@@ -186,6 +219,8 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
     opts.update(W.starts())
     if mut == "old":
         opts["defines"] = {"SM_MUT_NO_CELL_CACHE": 1}
+    elif mut == "pattern":
+        opts["defines"] = {"SM_MUT_PATTERN_NO_OAM": 1}
     img, info = C.build_variant("speed-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -201,6 +236,11 @@ def samus_speed(check="samus-speed-mars-demo", base="mars-demo"):
     want(st.get("pct") == 100.0, "stand: Aria ran at %r %% of the frames, not all", st.get("pct"))
     want((be.get("pct") or 0) >= 88, "beam every 15: Aria at %r %% of the frames (at least 88 wanted)", be.get("pct"))
     want((mi.get("pct") or 0) >= 85, "missiles: Aria at %r %% of the frames (at least 85 wanted)", mi.get("pct"))
+    rf = s.get("run firing") or {}
+    want(rf.get("pct") == 100.0 and (rf.get("update_mean") or 999) <= 84 and (rf.get("hit_mean") or 99) <= 6.5,
+         "running and firing every 4 frames in 00-00: Aria at %r %%, her update %r scanlines, the hit pass %r (all of "
+         "the frames, at most 84 and 6.5 wanted; 86.3 and 8.7 before m5 48)", rf.get("pct"), rf.get("update_mean"),
+         rf.get("hit_mean"))
     for name, ph in (("stand", st), ("beam", be), ("missiles", mi)):
         want(ph.get("frames") and ph.get("frames_iwram") == ph["frames"], "%s: %r of %r frames ran her drawing loops "
              "from IWRAM (all wanted)", name, ph.get("frames_iwram"), ph.get("frames"))
