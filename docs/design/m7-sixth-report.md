@@ -478,7 +478,7 @@ slot); an ordinary enemy counts its flash down within those 8 frames, so nothing
 
 What she does to him then is Aria's own rule against his defence of 100 (VERIFIED, measured 2026-11-16): her beam
 (attack 30) 1 a hit, her missile (67) 10, her fully charged beam 24. 1500 HP at those figures is a long fight; the
-damage scale is the lead's (section 1, "might tweak in future").
+damage scale is the lead's (section 1, "might tweak in future"). **Decided by the lead:** "Keep Aria's rule" (2026-11-16).
 
 Check `samus-graham-mars-demo` (new): the scene, then 400 frames of her beam. VERIFIED (2026-11-16): his HP fell 8
 times, 1500 -> 1492. Mutation `flash` (`SM_MUT_FLASH_HOLDS`, the rule of before): one fall (1500 -> 1499); fails.

@@ -1292,3 +1292,14 @@ What this fixes:
 - **To repair:** a frozen Flame Demon's wings move with the screen; Graham takes one hit of hers and then no more
   (reported before as "hurtable right when his fight started, but then not after"); the corpses Legion sheds hurt
   her but cannot be damaged by her.
+
+**The lead, asked whether her damage against Graham's defence of 100 should be raised (beam 1, missile 10, charged
+beam 24 a hit by Aria's own rule; `m7-sixth-report.md` 21), the same day:**
+
+> Keep Aria's rule
+
+What this fixes:
+
+- Her damage against Graham (and any enemy of high defence) stays Aria's own step: her attack against the enemy's
+  defence, as for Soma. No boss-specific scaling.
+
