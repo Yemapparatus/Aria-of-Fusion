@@ -5,7 +5,7 @@ IMG= another.
 
     HERO=samus|soma ROOM=07-27 AT=x,y KEYS=RIGHT FRAMES=300 EVERY=10 SHOTS=60,150 SUIT=0x20 TAG=name
 SUIT (Samus) writes her gEquipment.suitMiscStatus before the walk (0 none, 0x20 Gravity). PRE=KEYS:n,KEYS:n runs key
-steps before the logged walk. WATCH=0xADDR:bits,... adds memory reads to each line. Screenshots to build/samus-mode/walk-<hero>-<room><TAG>/."""
+steps before the logged walk. WAIT=n frames after the request (40). TAP=n presses KEYS for 2 frames of every n (fire). WATCH=0xADDR:bits,... adds memory reads to each line. Screenshots to build/samus-mode/walk-<hero>-<room><TAG>/."""
 import os
 import sys
 
@@ -52,7 +52,7 @@ try:
         W.elevator_to_castle(p, P, "c")
     p.run(100)
     aria_room_request(t, sec, rm, at[0], at[1])
-    p.run(40)
+    p.run(int(E("WAIT", "40")))
     if hero == 0 and E("SUIT") is not None:
         t.write(SB_EQ + 0x0C, 8, int(E("SUIT"), 0))
     print("arrived", W.a_room(t), "x", W.a_x(t), "y", y(), flush=True)
@@ -61,9 +61,15 @@ try:
         k, n = step.rsplit(":", 1)
         t.keys(k)
         p.run(int(n))
+    tap = int(E("TAP", "0"))
     t.keys(keys)
     for i in range(0, frames, every):
-        p.run(every)
+        if tap:
+            for f in range(i, i + every):
+                t.keys(keys if f % tap < 2 else "none")
+                p.run(1)
+        else:
+            p.run(every)
         print(i + every, "room", W.a_room(t), "x", W.a_x(t), "y", y(), "lock", t.read(C.A_LOCK, 8),
               " ".join("%X=%X" % (a, t.read(a, b)) for a, b in watch), flush=True)
         if i + every in shots:
