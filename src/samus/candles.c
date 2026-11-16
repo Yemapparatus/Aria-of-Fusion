@@ -491,10 +491,14 @@ static void ball_hit(u8 *ball)
         *(volatile s32 *)(par + 0x50) = speed - 0x60;
 }
 
+#define KINDS          (*(volatile u8 *)0x0203DC28u)   /* samus.c kinds_scan: bit 4 a wrecking ball, bit 5 a chest */
+
 static void balls(u32 contact, u32 pose)
 {
 #ifndef SM_MUT_NO_BALLS
     u32 e, now, fresh;
+    if (!(KINDS & 0x10))
+        return;
     s32 px = *(volatile s16 *)(0x020004E4u + 0x42), py = *(volatile s16 *)(0x020004E4u + 0x46);
     for (e = 0x49; e < 0x80; e++) {
         u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
@@ -541,7 +545,7 @@ static void balls(u32 contact, u32 pose)
 #define ATTACK_RECT    ((volatile s16 *)0x03001A48u)
 extern void sm_aria_chest_update(u8 *e);
 
-static void sm_chest_wrap(u8 *e)
+void sm_chest_wrap(u8 *e)
 {
     volatile u8 *pl = (volatile u8 *)0x020004E4u;
     u32 slot = ((u32)e - 0x020004E4u) / 0x84u;
@@ -576,6 +580,8 @@ static void chests(u32 contact, u32 pose)
 {
 #ifndef SM_MUT_CHEST_SHUT
     u32 e, now = 0;
+    if (!(KINDS & 0x20))
+        return;
     for (e = 0x1B; e <= 0x48; e++) {
         u8 *ent = (u8 *)(0x020004E4u + e * 0x84);
         void (*fn)(u8 *) = *(void (**)(u8 *))ent;

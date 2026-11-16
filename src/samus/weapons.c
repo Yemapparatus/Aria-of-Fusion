@@ -732,7 +732,7 @@ IW_BODY u32 hit_live_body(u8 *live, u32 all)
     const volatile u8 *ent = (const volatile u8 *)(0x020004E4u + 0x1B * 0x84);
     for (e = 0x1B; e <= 0x48; e++, ent += 0x84)
         if (all || (*(const volatile u32 *)ent && (*(const volatile s16 *)(ent + 0x34) > 0
-                                                  || *(const volatile u32 *)(ent + 0x80))))
+                                                  || (*(const volatile u32 *)(ent + 0x80) && !(ent[0x72] & 4)))))
             live[ne++] = (u8)e;
     return ne;
 }

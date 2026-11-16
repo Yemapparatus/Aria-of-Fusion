@@ -280,3 +280,19 @@ keys follow Aria's own rule; standing on the gaps' side of the floor is the like
 
 `samus-elevator-mars-demo` also stands her near both ends (x 82, 158): VERIFIED at 159 both. Mutation `narrow`
 (`SM_MUT_ELEV_NARROW`, the 48 px floor): she falls at both ends (290, 336); fails.
+
+## 15. Keeping her update as fast as before
+
+The repairs above each walked the room's entity slots every frame (the waterfall's zone object, the Study's head, the
+elevator, the crates, the wrecking balls, the chests), and the hit pass took objects with no HP. `samus-speed-mars-demo`
+caught it: firing every 4 frames in 00-00 her update took 89.7 scanlines (at most 84 wanted) and the hit pass 10.8 (at
+most 6.5), and with a beam every 15 frames Aria ran at 74.2 % of frames (at least 88 wanted). Now `samus.c`
+`kinds_scan` walks the slots once when the room changes and every 16 frames after, noting which of those objects the
+room holds (EWRAM 0x0203DC28-0x0203DC2B), and each repair asks the slots only in a room that has its object; and the hit
+pass leaves out an object with no HP that Aria marks out of the player's reach (+0x72 bit 2). VERIFIED (2026-11-16):
+`samus-speed-mars-demo` passes again.
+
+`samus-damage-mars-demo` (section 1) also failed in the full run: with her beams doubled the zombies of 00-03 died to
+its hits and dropped souls, and its later steps found nothing to hit (differently from run to run, measured with each
+new repair switched off in turn: not one of them). The check now keeps every live enemy's HP up while it fires, as
+`samus-weapons` does (`b81c549`).

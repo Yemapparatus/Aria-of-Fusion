@@ -117,12 +117,17 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
             survive on every frame of the pass, so whatever her shot reaches meets the raised defence. arm "R+"
             holds R throughout, which arms her missiles (Fusion's own key)."""
             for f in range(700):
-                if raise_def:
-                    for e in live_enemies(t):
-                        a = P0 + e * SLOT
+                # Since the lead's sixth play report (2026-11-16) doubled her beams the zombies of 00-03 die to these
+                # hits and drop souls, and the steps after the first found none to hit (measured: the second and
+                # third steps hit nothing in 700 frames, and differently from run to run). The check is about the
+                # figures of a hit, not kills: every live enemy keeps HP enough to live (raise_def also gives it
+                # the raised defence).
+                for e in live_enemies(t):
+                    a = P0 + e * SLOT
+                    if raise_def:
                         t.write(a + 0x3D, 8, DEF_POKE)
-                        if s16(t.read(a + 0x34, 16)) < 0x2000:
-                            t.write(a + 0x34, 16, 0x3000)
+                    if 0 < s16(t.read(a + 0x34, 16)) < 0x2000:
+                        t.write(a + 0x34, 16, 0x3000)
                 if f % 40 < 30:
                     t.keys("RIGHT+" + arm + "B" if f % 8 < 2 else "RIGHT" + ("+" + arm[:-1] if arm else ""))
                 else:

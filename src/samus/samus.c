@@ -634,6 +634,58 @@ u32 sm_affecting(u16 ySub, u16 xSub)
 extern u32 sf_plats(volatile s16 *plats, u32 k, u32 max, int hx, int hy, u32 pose, u32 charge, u32 boost);
 extern void sm_aria_object17_update(u8 *e);
 
+/* m7 (the sixth play report's repairs): which of the special objects those repairs answer for this room holds, found by
+ * one walk of the room's entity slots (0x1B-0x48) when the room changes and every 16 frames after (objects come in
+ * as the camera reaches them), so that each repair asks the slots only in a room that has its object. Before this
+ * each walked them itself every frame (measured: her update 86.3 -> 89.7 scanlines while firing in 00-00, the
+ * samus-speed check). KINDS bits: 0 the zone object (0x0C: the waterfall's push), 1 the Study's head (0x37),
+ * 2 the Arena's elevator (0x17), 3 the crate maker (0x01), 4 a wrecking ball (0x13), 5 a chest (0x18).
+ * EWRAM 0x0203DC28 u8 the bits, +1 u8 frames to the next walk, +2 u16 the room they are for. */
+#define KINDS          (*(volatile u8 *)0x0203DC28u)
+#define KINDS_WAIT     (*(volatile u8 *)0x0203DC29u)
+#define KINDS_ROOM     (*(volatile u16 *)0x0203DC2Au)
+#define K_ZONE  1
+#define K_HEAD  2
+#define K_ELEV  4
+#define K_CRATE 8
+#define K_BALL  0x10
+#define K_CHEST 0x20
+extern void sm_aria_object0c_update(void);
+extern void sm_aria_object37_update(u8 *e);
+extern void sm_aria_object01_update(u8 *e);
+extern void sm_aria_object13_update(u8 *e);
+extern void sm_aria_chest_update(u8 *e);
+extern void sm_chest_wrap(u8 *e);                      /* candles.c */
+static void sm_obj37_wrap(u8 *e);
+
+static void kinds_scan(void)
+{
+    u16 room = *(volatile u16 *)0x0200009Eu;
+    u32 e, k = 0;
+    if (room == KINDS_ROOM && KINDS_WAIT) {
+        KINDS_WAIT--;
+        return;
+    }
+    KINDS_ROOM = room;
+    KINDS_WAIT = 15;
+    for (e = 0x1B; e <= 0x48; e++) {
+        u32 fn = *(volatile u32 *)(0x020004E4u + e * 0x84) | 1;
+        if (fn == ((u32)sm_aria_object0c_update | 1))
+            k |= K_ZONE;
+        else if (fn == ((u32)sm_aria_object37_update | 1) || fn == ((u32)sm_obj37_wrap | 1))
+            k |= K_HEAD;
+        else if (fn == ((u32)sm_aria_object17_update | 1))
+            k |= K_ELEV;
+        else if (fn == ((u32)sm_aria_object01_update | 1))
+            k |= K_CRATE;
+        else if (fn == ((u32)sm_aria_object13_update | 1))
+            k |= K_BALL;
+        else if (fn == ((u32)sm_aria_chest_update | 1) || fn == ((u32)sm_chest_wrap | 1))
+            k |= K_CHEST;
+    }
+    KINDS = (u8)k;
+}
+
 static void plats_snapshot(void)
 {
 #ifdef SM_MUT_PLATS_FIXED
@@ -725,7 +777,7 @@ static void plats_snapshot(void)
          * keys stays: the object answers them only while the hero is within 32 px of its middle (sub_08068AD4 about
          * the hero), and the hero is idle (sub_08021304: slot 0 state 0, not moving faster than half a pixel a
          * frame). SM_MUT_ELEVATOR_AIR is the check's breakage. */
-        if (PLATS_N < PLAT_MAX) {
+        if ((KINDS & K_ELEV) && PLATS_N < PLAT_MAX) {
             u32 e2;
             for (e2 = 0x1B; e2 <= 0x48; e2++) {
                 volatile u8 *el = (volatile u8 *)(0x020004E4u + e2 * 0x84);
@@ -974,6 +1026,8 @@ static void crate_snapshot(void)
 {
     u32 e, k = 0;
     CRATES[0] = CRATES[1] = 0;
+    if (!(KINDS & K_CRATE))
+        return;
 #ifndef SM_MUT_CRATE_AIR
     for (e = 0x49; e < 0x60 && k < 2; e++)
         if ((*(volatile u32 *)(0x020004E4u + e * 0x84) | 1) == ((u32)sm_aria_crate_update | 1)) {
@@ -1951,7 +2005,6 @@ static void splash_check(void)
 #define WFALL_THROWS   (*(volatile u16 *)WFALL)
 #define WFALL_SWITCH   (*(volatile u8 *)(WFALL + 2))
 #define WFALL_INSIDE   (*(volatile u16 *)(WFALL + 4))
-extern void sm_aria_object0c_update(void);
 extern const u8 *const sm_aria_zone_lists[];
 static void waterfall_check(void)
 {
@@ -1959,7 +2012,7 @@ static void waterfall_check(void)
     u32 e, pose = F8(gSamusData + 1);
     const volatile u8 *ent = 0, *z;
     s32 x, y;
-    if ((WFALL_SWITCH & 1) || (F8(F_EQUIPMENT_C) & 0x20))
+    if ((WFALL_SWITCH & 1) || (F8(F_EQUIPMENT_C) & 0x20) || !(KINDS & K_ZONE))
         return;
     for (e = 0x1B; e <= 0x48 && !ent; e++)
         if ((*(volatile u32 *)(0x020004E4u + e * 0x84) | 1) == ((u32)sm_aria_object0c_update | 1))
@@ -1994,7 +2047,6 @@ static void waterfall_check(void)
  * and never shuts on her. Nothing of hers or of Soma's slot changes otherwise. WFALL+6 u16 heads wrapped.
  * SM_MUT_PUZZLE_SHUT is the check's breakage. */
 #define PUZZLE_WRAPS   (*(volatile u16 *)(WFALL + 6))
-extern void sm_aria_object37_update(u8 *e);
 static void sm_obj37_wrap(u8 *e)
 {
     volatile u8 *f = (volatile u8 *)(0x020004E4u + 0x58);
@@ -2008,6 +2060,8 @@ static void puzzle_check(void)
 {
 #ifndef SM_MUT_PUZZLE_SHUT
     u32 e;
+    if (!(KINDS & K_HEAD))
+        return;
     for (e = 0x1B; e <= 0x48; e++) {
         volatile u32 *fn = (volatile u32 *)(0x020004E4u + e * 0x84);
         if ((*fn | 1) == ((u32)sm_aria_object37_update | 1)) {
@@ -2676,6 +2730,7 @@ void sm_update(u8 *e)
         CTL32(0x38)++;
     }
     scene_check();                                     /* the lead's directive: no story scenes while she plays */
+    kinds_scan();                                      /* m7: which repaired objects this room has */
     plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
     crate_snapshot();                                  /* m7: the Study's pushable crate */
     stone_check();                                     /* m5 37: her way out of a petrification, Aria's own rule */
