@@ -1180,3 +1180,26 @@ What this fixes:
 - **The Study's backdash puzzle is simply open for her.**
 - **The time-stop gate:** Chronomage rewinds in the Inner Quarters hallway that leads to the Dainslef's room (04-00,
   where her Ice Missiles are in the playtest mode). That is where her Galamoth equivalent is to be measured.
+
+**The lead's answers to the open items of the sixth report (`m7-sixth-report.md` 9), the same day:**
+
+> * Yes
+> * build it
+> * In the bottom of Forbidden Area. There's a long hallway with treasure chests, then in the next room there's a
+>   chest containing a bunch of Rippers
+> * Fix hitboxes should be enough
+> * Fix them
+> * It's just sorta a constant highish pitched scratch behind the normal space jump sound
+> * disregard
+
+What this fixes (the bullets answer the open items in the order they were reported):
+
+- **Reading:** "Yes" answers the Chronomage item: build her Galamoth equivalent in 04-02 (his rewind applies to her,
+  and freezing him stops it, the lead's own idea of the same day).
+- **The wrecking balls:** build their answer to her fire.
+- **The chests:** in the bottom of the Forbidden Area, a long hallway of treasure chests, then a room with a chest
+  holding Rippers.
+- **Graham and the true ending:** the hitbox repair is taken as enough; nothing more to build for them.
+- **Legion, the floor before it, the Arena's bottom challenge room and saving after a warp:** fix them.
+- **The Space Jump:** a constant, fairly high-pitched scratch under the normal Space Jump sound.
+- **The jingle cut short:** disregarded.
