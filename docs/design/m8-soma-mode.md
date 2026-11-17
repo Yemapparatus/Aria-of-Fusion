@@ -377,3 +377,17 @@ VERIFIED by `soma-mode` page: RIGHT on BULLET shows "-" (a new game's Soma owns 
 record on the chip has the red byte 0; the page again and RIGHT: WINGED SKELETON, and 1 on the chip. INFERRED: the
 chip's rules hold for this write (the same kernel call an exit makes); the write trace was not looked at for it.
 Blue and yellow souls are chosen and kept but do nothing on the station yet (section 5).
+
+## 15. Built: his ability souls on the page (2026-11-17)
+
+Below his weapon, ABILITY and a row for each of Aria's six ability souls (Grave Keeper to Galamoth, strings 0x156
+to 0x15B): its name and ON or OFF when he owns it, "-" when he does not. The cursor walks all nine rows (the three soul
+kinds, then the six); A switches the ability soul under it on or off, as Aria's own menu does (the switch bits at the
+player block's +0x13A). When he leaves the page after a change, his record takes it (section 14) and his abilities on
+the station are worked out again from it (`hero.c` `soma_hero_abilities`, the arrival's own rule, now a function of
+its own: the visitor's grant, then each ability soul owned and switched on). VERIFIED by `soma-mode` again: with
+Skeleton Blaze owned and on, its row reads ON; A turns it OFF; back in play his abilities are 1 and DOWN+A does not
+slide. Looked at: a new game's Soma, every ability row "-" (`build/soma-mode/menu/2-status.png`).
+
+Left of his menu: the weapon, armour and accessory rows (the castle's equipment needs his inventory of items read
+from his record first), healing items, his picture.

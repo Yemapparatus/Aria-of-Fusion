@@ -6,7 +6,8 @@
  * It shows his name, HP and MP, the souls he has equipped (red, blue, yellow) and his weapon; UP and DOWN move a
  * cursor over the three souls' rows and LEFT and RIGHT step through the souls of that kind he owns (and none), which
  * is written to his record when he leaves the page (hero.c soma_hero_rec_commit) and taken by the unit at once
- * (combat.c sc_resolve); all by Aria's own names read from Aria's string table in the image (DSVEdit's text ranges: item names from
+ * (combat.c sc_resolve); the ability souls he owns have a row each, A switching one on or off (hero.c
+ * soma_hero_abilities takes it); all by Aria's own names read from Aria's string table in the image (DSVEdit's text ranges: item names from
  * string 0x5B, weapons from 0x7B, red souls 0xE3, blue 0x11A + n, yellow 0x133, ability 0x156), drawn with the
  * kernel's font (src/kernel/font.c, capitals; lower case is drawn as capitals) on BG0, which the status page leaves
  * off: BG0 is given char base 1 and screen block 12 (tiles 256-319 of char block 1, free on the status page: measured,
@@ -55,7 +56,11 @@ extern void soma_mars_status_resume(void);     /* MARS address 0x0808DF38: its u
 #define PG_CURSOR     (*(volatile u8 *)0x0300613D)
 #define SH_RECVALID   (*(volatile u8 *)0x03006122)   /* hero.c SomaHero +2 */
 extern void soma_hero_rec_commit(void);
+extern void soma_hero_abilities(void);
 extern void sc_resolve(void);
+#define R_ABIL_OWN    (0x10 + 0x136)                 /* the ability souls owned, a nibble each, soul 0 low */
+#define R_ABIL_ON     (0x10 + 0x13A)                 /* switched on, bit n = soul n */
+#define ROWS          9                              /* the cursor's rows: 3 soul kinds, 6 ability souls */
 
 #define KEY_B 0x0002
 #define KEY_START 0x0008
@@ -162,12 +167,29 @@ static unsigned owned(unsigned k, unsigned i)
     return (REC[0x10 + KIND_OWN[k] + i / 2] >> (i & 1 ? 4 : 0)) & 0x0F;
 }
 
+static unsigned abil_owned(unsigned n)
+{
+    return (REC[R_ABIL_OWN + n / 2] >> (n & 1 ? 4 : 0)) & 0x0F;
+}
+
+/* Cursor row k: 0-2 the soul kinds (screen rows 8-10), 3-8 the ability souls 0-5 (screen rows 13-18). */
 static void soul_row(unsigned k)
 {
-    unsigned b = REC[KIND_EQUIP[k]];
-    line(8 + k, KIND_LABEL[k], KIND_NAME[k] + b - KIND_PLUS[k], b == 0);
+    unsigned row = k < 3 ? 8 + k : 10 + k;
+    if (k < 3) {
+        unsigned b = REC[KIND_EQUIP[k]];
+        line(row, KIND_LABEL[k], KIND_NAME[k] + b - KIND_PLUS[k], b == 0);
+    } else {
+        unsigned n = k - 3;
+        if (abil_owned(n)) {
+            line(row, "", 0x156 + n, 0);
+            put_text(22, row, REC[R_ABIL_ON] >> n & 1 ? "ON" : "OFF");
+        } else {
+            line(row, "", 0, 1);
+        }
+    }
     if (PG_CURSOR == k)
-        put_char(1, 8 + k, '>');
+        put_char(1, row, '>');
 }
 
 /* The next soul of kind k he owns in direction d (+1 or -1), with none (byte 0) between the last and the first. */
@@ -206,11 +228,11 @@ static void draw(void)
         put_num(c, 6, SH_MAXMP);
     }
     (void)red; (void)blue; (void)yellow;
-    for (r = 0; r < 3; r++)
+    for (r = 0; r < ROWS; r++)
         soul_row(r);
-    line(12, "WEAPON   ", 0x7B + weapon, 0);
-    put_text(2, 17, "LEFT/RIGHT: CHANGE");
-    put_text(2, 18, "B: BACK");
+    line(11, "WEAPON   ", 0x7B + weapon, 0);
+    put_text(2, 12, "ABILITY");
+    put_text(2, 19, "A: ON/OFF  B: BACK");
 }
 
 static void clear(void)
@@ -242,11 +264,15 @@ void soma_status_page(void)
     MARS_CURSOR = 0;                             /* MARS's cursor stays hidden under the page */
     if (nw & (KEY_UP | KEY_DOWN)) {
         unsigned old = PG_CURSOR;
-        PG_CURSOR = (u8)((PG_CURSOR + (nw & KEY_UP ? 2 : 1)) % 3);
+        PG_CURSOR = (u8)((PG_CURSOR + (nw & KEY_UP ? ROWS - 1 : 1)) % ROWS);
         soul_row(old);
         soul_row(PG_CURSOR);
-    } else if ((nw & (KEY_LEFT | KEY_RIGHT)) && SH_RECVALID) {
+    } else if ((nw & (KEY_LEFT | KEY_RIGHT)) && SH_RECVALID && PG_CURSOR < 3) {
         step(PG_CURSOR, nw & KEY_RIGHT ? 1 : -1);
+        soul_row(PG_CURSOR);
+        PG_DRAWN |= 2;
+    } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR >= 3 && abil_owned(PG_CURSOR - 3u)) {
+        REC[R_ABIL_ON] ^= (u8)(1u << (PG_CURSOR - 3u));   /* A: the ability soul on or off, as Aria's menu does */
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
     }
@@ -255,8 +281,9 @@ void soma_status_page(void)
         REG_BG0CNT = PG_BG0CNT;
         clear();
         if (PG_DRAWN & 2) {
-            soma_hero_rec_commit();              /* his record, and the unit's weapon and red soul from it */
+            soma_hero_rec_commit();              /* his record, and the unit's weapon, red soul and abilities */
             sc_resolve();
+            soma_hero_abilities();
         }
         PG_DRAWN = 0;
         if ((nw & (KEY_B | KEY_L | KEY_R)) && !MARS_BUSY) {

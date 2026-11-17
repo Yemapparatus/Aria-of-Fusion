@@ -69,7 +69,8 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              whose text is now the return's, the width the Samus mode's has (116 px, m7 8.2, within 2). Skeleton Blaze
              is put in his castle record (ability soul 1 owned and switched on, Aria's player block 0x02013392 and
              0x02013396, as Aria's soul menu leaves them), Yes: at the station his abilities are the back-dash and the
-             slide (3), and DOWN+A slides.
+             slide (3), and DOWN+A slides; on his page Skeleton Blaze's row says ON, A turns it OFF, and back in play
+             his abilities are 1 and DOWN+A no longer slides.
 Mutations: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
 slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves; nopage (SOMA_MUT_NO_PAGE: MARS's
 status page for him too) fails page.
@@ -592,6 +593,17 @@ def soma_mode(check="soma-mode", base="mars"):
                 a.update(go_yes(p, P, "again"))
                 a["station"] = release(t)
                 a["moves"] = moves_probe(p)
+                # his page: down to Skeleton Blaze's row (ability soul 1: the cursor's fifth row), A: off
+                p.press("START", 4, 90)
+                p.press("R", 4, 60)
+                for _ in range(4):
+                    p.press("DOWN", 4, 6)
+                a["abil_row"] = page_text(t, 14)
+                p.press("A", 4, 10)
+                a["abil_row_off"] = page_text(t, 14)
+                p.press("B", 4, 60)
+                p.press("START", 4, 90)
+                a["moves_off"] = moves_probe(p)
     finally:
         t.close()
     ca, q = res["castle"], res["question"]
@@ -613,6 +625,12 @@ def soma_mode(check="soma-mode", base="mars"):
          "back-dash alone (abilities 0x01, a back-dash, no slide): %r", m1)
     want(m2.get("abil") == 3 and m2.get("slide"), "moves: with Skeleton Blaze in his record no slide on the station "
          "(abilities 0x03 and a slide wanted): %r", m2)
+    ag = res.get("again", {})
+    m3 = ag.get("moves_off", {})
+    want(ag.get("abil_row", "").startswith(">SKELETON BLAZE") and ag.get("abil_row", "").endswith("ON")
+         and ag.get("abil_row_off", "").endswith("OFF") and m3.get("abil") == 1 and not m3.get("slide"),
+         "page: switching Skeleton Blaze off on his page did not take his slide away: %r",
+         {k: ag.get(k) for k in ("abil_row", "abil_row_off", "moves_off")})
     pg = y.get("page", {})
     want(pg.get("drawn") == 1 and pg.get("shown") == 1 and pg.get("name") == "SOMA CRUZ"
          and "WINGED SKELETON" in pg.get("red", "") and pg.get("after_B", {}).get("drawn") == 0
