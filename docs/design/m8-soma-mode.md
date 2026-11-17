@@ -842,7 +842,7 @@ power bomb does). `src/soma/combat.c` (`mandragora_step`), spike `tools/spikes/s
   makes nothing; gone at frame 69 (Aria 70: the same frame counted from the press). VERIFIED on the vanilla and
   mars-demo bases. Mutation `noblocks` (`SC_MUT_MANDRAGORA_NO_BLOCKS`): all three stay; fails.
 
-Not built: its picture (Aria draws the plant from several parts and whitens the screen: art work for later; on the
+Not built (the picture is drawn since section 36, the white flash still not): its picture (Aria draws the plant from several parts and whitens the screen: art work for later; on the
 station nothing is seen but the blocks breaking), its sound, its harm to enemies in the box (multiplier 400, the
 balance piece). With a new Soma's 80 MP it cannot be used until his maximum MP passes 110 (as in Aria).
 
@@ -869,7 +869,7 @@ check `soma-ghost` and `soma-ghost-mars-demo`.
   71 there: the unit's own 64-frame return may move it by one); R again: off. VERIFIED on the vanilla and mars-demo
   bases. Mutation `noblocks` (`SC_MUT_GHOST_NO_BLOCKS`): the blocks stay and stop him at x 73; fails.
 
-Not built: the ghost's picture (a 32 x 32 cell needs 16 OBJ tiles; which are free on the station beyond Samus's beam
+Not built (the picture is drawn since section 35): the ghost's picture (a 32 x 32 cell needs 16 OBJ tiles; which are free on the station beyond Samus's beam
 rows was not measured), its leaving (it goes at once on the station), what it does to enemies. On the station
 nothing shows that it is out but his MP falling: the picture is the next step for this soul.
 
@@ -1115,7 +1115,7 @@ round. `src/soma/soma.c` (the fall), `src/soma/combat.c` (`guard_step`: R and th
   room's ceiling at the jump's top); the rule that makes them is the code read above (INFERRED to give the same
   figures from the same state).
 
-Not built: the armour's picture and its particles (Aria's own sprite set: OBJ tiles and a palette row, not measured
+Not built (the picture is drawn since section 37): the armour's picture and its particles (Aria's own sprite set: OBJ tiles and a palette row, not measured
 free on the station), what it does to enemies, its sound. Not run by the check: R held through a jump's rise, a long
 fall (Aria's terminal speed under the float not measured; his `FALL_MAX` is ASSUMED), the float on a hit. How far
 it carries him across the station's gaps was not counted (the generator's order assumes it with Hippogryph).
@@ -1251,3 +1251,112 @@ fought). Section 7's "no boss has been fought as Soma" is no longer true: see `m
   VERIFIED there from mf `location_text.c`), and at a new game in the playtest image its clipdata has no tank at the
   spot, so Double Jump (Malphas) placed there cannot be taken at the start (VERIFIED by lane P, `m8-soma-pickups.md`
   11). This waits for the lead.
+
+## 35. Built: the Giant Ghost's picture (2026-11-17, lane E round 2)
+
+Section 26 left the ghost undrawn: on the station only his MP showed it was out. `src/soma/combat.c` (`ghost_draw`,
+`sc_draw_front`, the tiles in `sc_transfer`), `src/soma/soma_gfx.c` (one call before his body); spike
+`tools/spikes/soma-mode/ghost_frames.py` (`FACE=right` for the other facing); check `soma-pictures` (part G) and
+`soma-pictures-mars-demo`.
+
+- **Aria's ghost, read and measured.** `Skill_Witch_GiantGhost_Use` (0x0802F96C, cvaos `code_080211F0.s`, read) is
+  the Witch's and the Giant Ghost's: for the ghost it loads its tiles (vanilla 0x081E0968, a 4-byte header, then a
+  sheet 16 tiles wide), its palette (0x0820B628, header, colours from 0x0820B62C) into OBJ row 3 and its animation set
+  (0x08237464), plays animation 1, and each frame copies his position and his facing (+0x58 bit 6) and scales its
+  picture by +0x28: up 0x2000 a frame from 0 while it comes out, down 0x2000 a frame after R or 0 MP, then deletes
+  itself (`sub_0803E058` builds the matrix). Measured (the spike, the castle room of arrival 0x8001, both facings;
+  VERIFIED): one 32 x 32 entry, always the same cell (the tiles at 0x081E09AC + 0x20 a column + 0x200 a row), in front
+  of his body (a lower OAM index); on the screen frame after the press nothing, then 8 frames of an affine entry
+  scaled 1/8 ... 8/8 (matrix 2048 / k, negative when he faces left), its top 29, 27, 26, 24, 22, 21, 19, 18 px below
+  his body part's top (his body's 64 x 64 cell) and 15 to 17 px right of its left; then a plain entry at (16, 15), its
+  bottom at his feet, its flip against his facing changing every 3 frames with a 1 px step (facing right: (16, unflipped)
+  and (17, flipped); left: (16, flipped) and (15, unflipped)); after R again, on the press frame still plain, then 7
+  frames shrinking 7/8 ... 1/8 the same way and one frame at almost nothing; gone the frame after. Its OBJ mode is 0
+  (opaque). No other entry of his but his body is drawn.
+- **On the station:** the same picture from OBJ tiles 0x88-0x8B/0xA8-0xAB (the cell's top half) and 0x8C-0x8F/0xAC-0xAF
+  (its bottom half), drawn as two 32 x 16 entries (the station's OBJ VRAM is 2D, 32 tiles a row, and lane E holds two
+  of its rows: `m8-orchestration.md` 8); copied from the Aria half every VBlank while it shows. While it grows and
+  shrinks the two halves share one OAM matrix (25: the spears have 26 to 31; mf `sprite.c`, read, gives a rotating sprite
+  the matrix numbered by its own `slot` variable and uses 4 to 7 and 28 to 31 for its other kinds; 25 is ASSUMED free
+  as 26 to 31 were, no rotating sprite having been seen in the rooms he was checked in),
+  each placed where its half of the scaled picture lies. Its colours go to OBJ row 2 as Buer's do (a thrown red soul's
+  win while one is out: ASSUMED rare). The frame count is `struct Pic` +0 (frames out) and +1 (frames of leaving left),
+  in `guard_step`. The body's Screw Attack points (section 26) still stop on the frame of R, as before.
+- **The check** (`tools/emu_checks/soma_pictures.py`, part G; Sector 1's west tube room, facing right): R, 120 frames,
+  R, 30 frames; each frame the hardware OAM: the ghost's entries against his body's entry, their scale, flip and
+  place, compared with Aria's of the same frame from the press: equal on all 150 frames (x within Aria's own 1 px
+  jitter while it grows and shrinks; the frame where Aria shows it at almost nothing is not compared). Its 16 tiles in
+  VRAM are Aria's cell (read from the user's ROM at check time) and row 2 holds its palette. VERIFIED on the vanilla
+  and mars-demo bases. Mutation `noghost` (`SC_MUT_NO_GHOST_PIC`): no ghost drawn; fails on 127 frames (recorded in
+  `build/mut-pictures-noghost`).
+- **Free tiles, measured:** every frame of the check's three parts (about 300 frames in the tube room), no OAM entry of
+  anyone else used tiles 0x88-0x99 or 0xA8-0xB9 (VERIFIED). Fusion itself writes Samus's beam graphics into columns
+  0-19 of these two rows and her missiles into 28-31 when it loads her weapons (mf `projectile.c`
+  `ProjectileLoadBeamGraphics`, read: on a game load and after the pause screen), which is why the unit copies its
+  cells every frame they show rather than once. **Samus untouched:** the check's second session (New with SAMUS, the
+  same room, B four times) draws her beam from her rows and finds none of the souls' tiles in 0x88-0x99/0xA8-0xB9
+  (VERIFIED): nothing of this runs while she is the hero (`sa_hero_transfer` returns through Fusion's own routine).
+
+Not built: what the ghost does to enemies (its own entity in Aria with a box, `sub_08042884(e, 0x2830D8E8)`: the
+balance piece), its sound (song 0x8D on its coming out, read).
+
+## 36. Built: Mandragora's picture (2026-11-17, lane E round 2)
+
+Section 25 left the plant undrawn. `src/soma/combat.c` (`md_draw`, `md_transfer`, the table `MD_PIC`); spike
+`tools/spikes/soma-mode/mandragora_frames.py` (`FACE=right`); check `soma-pictures` (part M).
+
+- **Aria's plant, read and measured.** `SkillMandragoraUse` (0x0802AD78, read) takes its graphics from the red souls'
+  graphics table (vanilla 0x080E13BC + 0x12C: the tiles 0x081D8928, a 4-byte header then a 16 x 4 tile sheet; the
+  palette 0x0820B3E8, colours from 0x0820B3EC, into OBJ row 2; the animation set 0x08234BB4), plays animation 0 while
+  it screams and animation 1 after; every fourth frame it makes a small entity 24 px from it at a random angle
+  (`sub_08045CEC`: its particles), and it fades every palette from white back to normal over 24 frames
+  (`sub_0803D18C` and `sub_0803CDF0` with 31, 31, 31, 24 frames). Measured (thrown left and right; VERIFIED): behind
+  him (higher OAM indices), all entries semi-transparent (OBJ mode 1), centred on the entity: a 16 px stalk of two
+  8 x 16 cells side by side, mirrored (sheet (2, 8) below, (2, 9) above; the two 1 px together or apart by turns),
+  and from the 10th frame a leaf cell four times, mirrored about the centre: 16 x 16 cells for frames 10 to 18 and
+  21 to 26 ((2, 10), (0, 10), (0, 8)), 32 x 32 cells from frame 19 ((0, 4), (0, 0), and (0, 12) of which only two
+  diagonal quarters show by turns); from frame 27 a loop of 10 frames; frames 63 to 70 blink (shown on even frames);
+  nothing after 70. Thrown right, the whole is mirrored (the two diagonals swap). The table `MD_PIC` is this
+  measurement frame by frame (72 frames).
+- **On the station:** the same entries from OBJ tiles 0x90-0x97/0xB0-0xB7 (the frame's leaf cell; a 32 x 32 leaf as two
+  32 x 16 halves, flipped halves swapped when it is upside down) and 0x98-0x99/0xB8-0xB9 (the stalk), the cell of the
+  frame copied every VBlank, its colours in OBJ row 2 (a thrown soul's row). Drawn opaque: Aria's semi-transparency
+  would blend by whatever BLDCNT the station's room holds (rooms set it for their own effects), so it is left out
+  (a difference in look). Its life on the station is now 71 frames (was 70) so that its last picture is on screen
+  70 frames after the press, as in Aria (`soma-mandragora` allows 68 to 71). **Not built: the white flash** (Fusion
+  has no cheap way: a brightness flash needs BLDCNT, which the room owns; Fusion's power bomb has no flash of its own,
+  mf `power_bomb_explosion.c` read) and the particles.
+- **The check** (part M; he turns left, UP+B, 80 frames): each frame the stalk's phase, the leaf's kind and its
+  quarters read back from the hardware OAM, and the leaf's tiles in VRAM, compared with Aria's of the same frame: equal
+  on all 80 (VERIFIED, vanilla and mars-demo). Mutation `nomandragora` (`SC_MUT_NO_MD_PIC`): fails on 66 frames
+  (`build/mut-pictures-nomandragora`).
+
+## 37. Built: Flying Armor's picture (2026-11-17, lane E round 2)
+
+Section 31 left the armour undrawn. `src/soma/combat.c` (`armor_draw`, `armor_cell`); spike
+`tools/spikes/soma-mode/armor_frames.py` (`FACE=right`); check `soma-pictures` (part A).
+
+- **Aria's armour, read and measured.** `SkillFlyingArmorUse` (0x0802E23C, read): its tiles 0x0825E08C (a 4-byte header
+  then the sheet), its palette 0x0825E914 (colours from 0x0825E918) into OBJ row 3, animation 0 of the set 0x0825EAC4;
+  each frame his position and facing. Measured (R held 60 frames standing, both facings; VERIFIED): one 32 x 32 entry in
+  front of him, opaque; nothing on the screen frame after the press, then the sheet's first cell (columns 0-3) for 10
+  frames and its second (columns 4-7) for 10, by turns, to the frame R is let go; its top-left 28 px right of his body
+  part's left and mirrored when he faces left, 4 px right and unmirrored when he faces right; 1 px above his body
+  part's top with the first cell, 2 px with the second. Its particles (`sub_08045B44` every fourth frame) are other
+  entities and not drawn here.
+- **On the station:** from the ghost's OBJ tiles (one blue soul at a time), two 32 x 16 entries, the cell of the frame
+  copied every VBlank, its colours in row 2; the frame count is `struct Pic` +0, counted in `guard_step`'s held-soul
+  branch.
+- **The check** (part A; the blue soul in `struct Guard` set to Flying Armor in place of the ghost, facing left, R held
+  60 frames): place, flip, cell and tiles equal to Aria's on all 70 frames, gone from frame 61 (VERIFIED, vanilla and
+  mars-demo). Mutation `noarmor` (`SC_MUT_NO_ARMOR_PIC`): fails on 60 frames (`build/mut-pictures-noarmor`).
+
+**Taken by sections 35 to 37** (`m3-heroes.md` 6): IWRAM 0x030061EC-0x030061F3 (`struct Pic`: +0 frames out, +1
+leaving, +2 u16 ghost or armour frames drawn, +4 u16 Mandragora frames drawn, +6 the leaf cell for the VBlank's copy,
++7 its facing; `soma-ladder`'s canary now covers 0x030061F4-0x030061FF only); OBJ tiles 0x88-0x99 and 0xA8-0xB9; OAM
+matrix 25; OBJ row 2 shared as before. Free in lane E's tile rows: 0x9A-0x9F and 0xBA-0xBF (the missiles' 0x9C-0x9F
+and 0xBC-0xBF are Fusion's to write when it loads her weapons).
+
+Compared by eye (screenshots `build/test/soma-pictures/G-040.png`, `M-30.png`, `A-015.png` against the spikes' under
+`build/soma-combat/`): the same shapes and colours; on the station the tube room's foreground covers the pictures
+where it covers him (the same priority as his body), and the plant lacks Aria's transparency and white flash.

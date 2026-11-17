@@ -144,7 +144,7 @@ extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lan
 #define MD_UP PX(26)
 #define MD_HALF 64
 #define MD_SCREAM 28
-#define MD_LIFE 70
+#define MD_LIFE 71                      /* m8 36: Aria's picture is last on screen 70 frames after the press */
 #define CAA_POWER_BOMB 9
 
 /* m8 24: Buer (blue soul 4) as Aria runs it (SkillBuerUse 0x0802FF40, its wheels sub_0802FDE4 and the blue souls'
@@ -198,6 +198,18 @@ struct Guard {              /* at 0x030061C4 */
     s32 wx[2], wy[2];       /* +C +14 the wheels' centres drawn, Fusion sub-pixels */
 };
 #define G (*(volatile struct Guard *)0x030061C4)
+/* m8 35, 36 (lane E, round 2): the pictures' state, in lane E's reserve (0x030061EC-0x030061F3; soma-ladder's canary
+ * keeps 0x030061F4-0x030061FF). */
+struct Pic {                /* at 0x030061EC */
+    u8 gage;                /* +0 frames the Giant Ghost has been out (1 on the frame R puts it out; stops at 255) */
+    u8 gleave;              /* +1 frames of its leaving still to show (GH_LEAVE .. 1), 0 none */
+    u16 gdrawn;             /* +2 frames the ghost was drawn (diagnostic) */
+    u16 mdrawn;             /* +4 frames a Mandragora was drawn (diagnostic) */
+    u8 mleaf;               /* +6 the Mandragora leaf cell drawn this frame (MD_PIC kind, 0 none): the VBlank's copy */
+    u8 mright;              /* +7 that Mandragora was made facing right */
+};
+#define PIC (*(volatile struct Pic *)0x030061EC)
+#define GH_LEAVE 8
 #define S_MOVE (*(volatile u8 *)0x03006023)
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
 #define CAA_BOMB 7
@@ -561,6 +573,11 @@ static void guard_step(void)
     u32 k;
     s32 cx, cy;
 
+    if (PIC.gleave)
+        PIC.gleave--;                   /* m8 35: the ghost's leaving, one frame of it a frame */
+    if ((G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_FLYING_ARMOR) || !G.on)
+        PIC.gage = 0;                   /* (m8 37: the armour's picture counts its frames here too) */
+
     if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
         && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR) {
         G.on = 0;
@@ -578,6 +595,8 @@ static void guard_step(void)
             G.drain = 0;
             G.starts++;
         }
+        if (G.blue == SOUL_FLYING_ARMOR && PIC.gage < 255)
+            PIC.gage++;                 /* m8 37: the armour's picture */
         if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : BU_DRAIN)) {
             G.drain = 0;
             if (S_MP <= 1) {
@@ -591,6 +610,8 @@ static void guard_step(void)
     }
     if (sa_gChangedInput & KEY_R) {
         if (!G.on && S_MP > 0) {
+            PIC.gage = 0;               /* m8 35: the ghost's picture starts again (a leaving one is replaced) */
+            PIC.gleave = 0;
             G.on = 1;
             G.rad = 0;
             G.drain = 0;
@@ -616,8 +637,11 @@ static void guard_step(void)
         }
         return;
     }
-    if (G.blue == SOUL_GIANT_GHOST && G.on == 2)
-        G.on = 0;                       /* (the ghost's own leaving is not built: m8 26) */
+    if (G.blue == SOUL_GIANT_GHOST && G.on == 2) {
+        G.on = 0;                       /* its body stops breaking at once (m8 26); its picture shrinks away (m8 35) */
+        PIC.gleave = GH_LEAVE;
+        PIC.gage = 0;
+    }
     if (!G.on)
         return;
     if (G.on == 1) {
@@ -631,6 +655,8 @@ static void guard_step(void)
             }
         }
         if (G.blue == SOUL_GIANT_GHOST) {
+            if (PIC.gage < 255)
+                PIC.gage++;
             ghost_body();
             return;
         }
@@ -821,6 +847,24 @@ extern const u8 sa_aria_slime_tile[];           /* m8 23: its two 8 x 8 tiles, t
 extern const u16 sa_aria_wskel_palette[], sa_aria_slime_palette[], sa_aria_buer_palette[];
 extern const u8 sa_aria_buer_tile[];            /* m8 24: a wheel's 16 x 16 cell: two tiles, two more 0x200 on */
 #define BU_TILE 0x86                            /* 0x86-0x87 and 0xA6-0xA7 */
+/* m8 35: the Giant Ghost's 32 x 32 cell (sa_aria_ghost_tile: four tiles a row, rows 0x200 apart) drawn as two
+ * 32 x 16 entries, its top half from OBJ tiles 0x88-0x8B and 0xA8-0xAB, its bottom half from 0x8C-0x8F and
+ * 0xAC-0xAF (the rest of Samus's beam rows, lane E's: m8-orchestration.md 8). */
+extern const u8 sa_aria_ghost_tile[];
+extern const u16 sa_aria_ghost_palette[];
+/* m8 37: Flying Armor's sheet (rows 0x200 apart): its two 32 x 32 cells at columns 0-3 and 4-7, drawn as the ghost's
+ * are, from the same OBJ tiles (one blue soul at a time). */
+extern const u8 sa_aria_armor_sheet[];
+extern const u16 sa_aria_armor_palette[];
+#define GH_TILE 0x88
+#define GH_MATRIX 25                            /* OAM matrix while it grows and shrinks (the spears have 26-31) */
+/* m8 36: Mandragora's sheet (16 x 4 tiles, rows 0x200 apart, sa_aria_mandragora_sheet): the leaf cell of the frame in
+ * OBJ tiles 0x90-0x97 and 0xB0-0xB7 (a 32 x 32 leaf as two 32 x 16 halves, its top half at 0x90, its bottom at
+ * 0x94; a 16 x 16 leaf at 0x90), the stalk's two 8 x 16 cells at 0x98/0xB8 and 0x99/0xB9. */
+extern const u8 sa_aria_mandragora_sheet[];
+extern const u16 sa_aria_mandragora_palette[];
+#define MDP_LEAF 0x90
+#define MDP_STALK 0x98
 #define SL_TILE 0x84                            /* and 0xA4: beside the spear's, in Samus's beam rows */
 extern u16 sa_gOamData[];
 extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
@@ -834,8 +878,22 @@ u32 sc_spear_active(void)
     for (k = 0; k < 6; k++)
         if (C.sp[k].on)
             return 1;
+    if (PIC.gleave)
+        return 1;                                   /* m8 35: the ghost shrinking away */
     return G.on != 0 && G.blue != SOUL_GIANT_BAT;   /* m8 24: or Buer's wheels (row 2's colours, the tiles); the
                                                      * bat (m8 29) is drawn from his own frames */
+}
+
+/* m8 35: the Giant Ghost's picture is out (growing, out, or shrinking away). */
+static u32 ghost_shown(void)
+{
+    return (G.on == 1 && G.blue == SOUL_GIANT_GHOST) || PIC.gleave;
+}
+
+/* m8 37: Flying Armor's picture is out (R held, MP left: its float is on). */
+static u32 armor_shown(void)
+{
+    return G.on == 1 && G.blue == SOUL_FLYING_ARMOR && !PIC.gleave;
 }
 
 /* The colours of the soul that is out (soma_gfx.c puts them in OBJ row 2). */
@@ -852,7 +910,215 @@ const u16 *sc_soul_palette(void)
 {
     if (!red_out() && G.on && G.blue == SOUL_BUER)
         return sa_aria_buer_palette;            /* m8 24: the wheels' (they share row 2 with a thrown soul's) */
+    if (!red_out() && ghost_shown())
+        return sa_aria_ghost_palette;           /* m8 35: the ghost's, the same way */
+    if (!red_out() && armor_shown())
+        return sa_aria_armor_palette;           /* m8 37: the armour's */
+    if (C.soul == SOUL_MANDRAGORA)
+        return sa_aria_mandragora_palette;      /* m8 36 */
     return C.soul == SOUL_SLIME ? sa_aria_slime_palette : sa_aria_wskel_palette;
+}
+
+/* m8 36: Mandragora's picture, frame by frame as Aria showed it on screen (tools/spikes/soma-mode/mandragora_frames.py,
+ * thrown left, counted from the UP+B press): bit 0 the stalk's phase (its two cells 1 px apart or together), bits 1-3
+ * the leaf cell (MDL_*), 0x80 nothing shown (the press frame and the blinking of its last state). After the table:
+ * nothing. */
+enum { MDL_NONE, MDL_BUD, MDL_SMALL1, MDL_SMALL2, MDL_BIG1, MDL_BIG2, MDL_DIAG_A, MDL_DIAG_B };
+static const u8 MD_PIC[72] = {
+    0x80, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x03, 0x03, 0x03, 0x04, 0x04, 0x04, 0x07, 0x07,
+    0x07, 0x08, 0x08, 0x07, 0x07, 0x08, 0x08, 0x04, 0x04, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x0D, 0x0D, 0x0E,
+    0x0E, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x0D, 0x0D, 0x0E, 0x0E, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x0D,
+    0x0D, 0x0E, 0x0E, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x80, 0x0D, 0x80, 0x0E, 0x80, 0x0B, 0x80, 0x08, 0x80,
+};
+/* Each leaf cell: its sheet row and column (Aria's VRAM tile 0x300 + 32 row + 16 + column), 32 x 32 or 16 x 16. */
+static const u8 MD_LEAF_RC[8][3] = {
+    {0, 0, 0}, {2, 10, 16}, {0, 10, 16}, {0, 8, 16}, {0, 4, 32}, {0, 0, 32}, {0, 12, 32}, {0, 12, 32},
+};
+#define MD_PIC_LAG 0                            /* table frame = the Spear's age + this (measured by soma-pictures) */
+
+static u32 md_code(volatile struct Spear *sp)
+{
+    u32 f = (u32)sp->age + MD_PIC_LAG;
+    return f < sizeof MD_PIC ? MD_PIC[f] : 0x80;
+}
+
+static void md_transfer(void)
+{
+    u32 r, w, k = PIC.mleaf, rows = MD_LEAF_RC[k][2] / 8, cols = MD_LEAF_RC[k][2] / 8;
+    for (r = 0; r < rows; r++) {
+        const u32 *src = (const u32 *)(sa_aria_mandragora_sheet + (MD_LEAF_RC[k][0] + r) * 0x200
+                                       + MD_LEAF_RC[k][1] * 0x20);
+        volatile u32 *d = VRAM_OBJ + (MDP_LEAF + (r & 2) * 2 + 32 * (r & 1)) * 8;
+        for (w = 0; w < cols * 8; w++)
+            d[w] = src[w];
+    }
+    for (r = 0; r < 2; r++)                     /* the stalk: sheet (2 + r, 9) and (2 + r, 8) */
+        for (w = 0; w < 8; w++) {
+            VRAM_OBJ[(MDP_STALK + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_mandragora_sheet + (2 + r) * 0x200
+                                                                       + 9 * 0x20))[w];
+            VRAM_OBJ[(MDP_STALK + 1 + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_mandragora_sheet + (2 + r) * 0x200
+                                                                           + 8 * 0x20))[w];
+        }
+}
+
+/* One OAM entry; returns the next slot. shape/size as the hardware's; flips 1 h, 2 v. */
+static u32 put(u32 slot, s32 x, s32 y, u32 shape, u32 size, u32 tile, u32 flips, u32 prio)
+{
+    u16 *o;
+    if (slot >= 128 || x <= -64 || x >= 240 || y <= -64 || y >= 160)
+        return slot;
+    o = sa_gOamData + 4 * slot;
+    o[0] = (u16)((y & 0xFF) | (shape << 14));
+    o[1] = (u16)((x & 0x1FF) | ((flips & 3) << 12) | (size << 14));
+    o[2] = (u16)(tile | (prio << 10) | (SP_PAL_ROW << 12));
+    return slot + 1;
+}
+
+/* A 32 x 32 cell held as two 32 x 16 halves (top at `tile`, bottom at tile + 4), drawn at (x, y) with flips. */
+static u32 put32(u32 slot, s32 x, s32 y, u32 tile, u32 flips, u32 prio)
+{
+    u32 v = (flips & 2) != 0;
+    slot = put(slot, x, y + (v ? 16 : 0), 1, 2, tile, flips, prio);
+    return put(slot, x, y + (v ? 0 : 16), 1, 2, tile + 4, flips, prio);
+}
+
+/* m8 36: one Mandragora as Aria draws it (behind him): a 16 px stalk (two 8 x 16 cells, mirrored) at its centre in
+ * front of its leaf cell
+ * four times, mirrored about the centre (the two diagonal frames twice); mirrored whole when made facing right
+ * (measured both ways). Drawn opaque: Aria's entries are semi-transparent (OBJ mode 1), which on the station would
+ * blend by whatever the room's BLDCNT holds. */
+static u32 md_draw(volatile struct Spear *sp, u32 slot, u32 prio)
+{
+    u32 c = md_code(sp), k, ph, n, big;
+    s32 ex, ey;
+    static const signed char Q[4][3] = { {-1, -1, 0}, {0, -1, 1}, {-1, 0, 2}, {0, 0, 3} };  /* quadrant x, y, flips */
+#ifdef SC_MUT_NO_MD_PIC        /* the soma-pictures check's breakage: Mandragora is not drawn (as before m8 36) */
+    c = 0x80;
+#endif
+    if (c & 0x80)
+        return slot;
+    k = (c >> 1) & 7;
+    ph = c & 1;
+    PIC.mleaf = (u8)(k ? k : MDL_BUD);          /* (the copy also brings the stalk; MDL_BUD's cell is harmless) */
+    PIC.mright = sp->right;
+    PIC.mdrawn++;
+    ex = ((sp->dx >> 8) >> 2) - (sa_gBg1XPosition >> 2);
+    ey = ((sp->dy >> 8) >> 2) - (sa_gBg1YPosition >> 2);
+    slot = put(slot, ex - 8, ey - 16 + (s32)ph, 2, 0, MDP_STALK, 1, prio);     /* the stalk, in front of the leaves */
+    slot = put(slot, ex, ey - 16 + (s32)ph, 2, 0, MDP_STALK, 0, prio);
+    slot = put(slot, ex - 8, ey - (s32)ph, 2, 0, MDP_STALK + 1, 1, prio);
+    slot = put(slot, ex, ey - (s32)ph, 2, 0, MDP_STALK + 1, 0, prio);
+    if (k) {
+        big = MD_LEAF_RC[k][2] == 32;
+        u32 kk = k;
+        if (sp->right && (k == MDL_DIAG_A || k == MDL_DIAG_B))
+            kk = MDL_DIAG_A + MDL_DIAG_B - k;   /* mirrored: the other diagonal */
+        for (n = 0; n < 4; n++) {
+            u32 q = n, fl;
+            if (kk == MDL_DIAG_A && n != 1 && n != 2)
+                continue;
+            if (kk == MDL_DIAG_B && n != 0 && n != 3)
+                continue;
+            fl = (u32)Q[q][2];
+            if (big)
+                slot = put32(slot, ex + 32 * Q[q][0], ey + 32 * Q[q][1], MDP_LEAF, fl, prio);
+            else
+                slot = put(slot, ex + 16 * Q[q][0], ey + 16 * Q[q][1], 0, 1, MDP_LEAF, fl, prio);
+        }
+    }
+    return slot;
+}
+
+/* m8 35: the Giant Ghost as Aria draws it (tools/spikes/soma-mode/ghost_frames.py, both facings): one 32 x 32 picture
+ * in front of him, its bottom at his feet; on the screen frame after R nothing, then 8 frames growing from 1/8 to its
+ * size (an affine entry, mirrored by his facing, its place by the table below), then plain, flipped against his
+ * facing every 3 frames with the 1 px step Aria's frame gives it; after R again (or 0 MP) 8 frames shrinking the same
+ * way. Places from his body's top-left part (soma_gfx.c's x and y). */
+static const u8 GH_AFF_DY[9] = { 0, 29, 27, 26, 24, 22, 21, 19, 18 };
+#define GH_LAG 0                                /* the screen frame of Aria's table = PIC.gage - this */
+
+static u32 ghost_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
+{
+    u32 k = 0, plain = 0, m = 0, v;
+    s32 x, y;
+    u16 *o;
+#ifdef SC_MUT_NO_GHOST_PIC     /* the soma-pictures check's breakage: the ghost is not drawn (as before m8 35) */
+    return slot;
+#endif
+    if (G.on == 1 && G.blue == SOUL_GIANT_GHOST) {
+        u32 f = PIC.gage > GH_LAG ? PIC.gage - GH_LAG : 0;
+        if (f == 0)
+            return slot;
+        if (f <= 8) {
+            k = f;
+        } else {
+            plain = 1;
+            m = ((f - 7) / 3) & 1;
+        }
+    } else if (PIC.gleave) {
+        k = PIC.gleave - 1;                     /* 7 .. 1, then none */
+        if (k == 0)
+            return slot;
+    } else {
+        return slot;
+    }
+    if (slot + 2 > 128)
+        return slot;
+    PIC.gdrawn++;
+    if (plain) {
+        x = bx + 16 + (m ? (left ? -1 : 1) : 0);
+        return put32(slot, x, by + 15, GH_TILE, (left ^ m) & 1, prio);
+    }
+    /* growing or shrinking: Aria's one 32 x 32 affine entry scaled by k/8 about its centre; here its two halves with
+     * one matrix, each centred where that half of the scaled picture lies */
+    v = 2048 / k;
+    sa_gOamData[(GH_MATRIX * 4 + 0) * 4 + 3] = (u16)(left ? -(s32)v : (s32)v);
+    sa_gOamData[(GH_MATRIX * 4 + 1) * 4 + 3] = 0;
+    sa_gOamData[(GH_MATRIX * 4 + 2) * 4 + 3] = 0;
+    sa_gOamData[(GH_MATRIX * 4 + 3) * 4 + 3] = (u16)v;
+    x = bx + (k < 4 ? (left ? 15 : 16) : (left ? 14 : 17));
+    y = by + GH_AFF_DY[k];
+    for (m = 0; m < 2; m++) {
+        s32 yy = y + 8 + (m ? (s32)k : -(s32)k);
+        if (x <= -32 || x >= 240 || yy <= -16 || yy >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)((yy & 0xFF) | 0x100 | (1u << 14));          /* affine, wide */
+        o[1] = (u16)((x & 0x1FF) | (GH_MATRIX << 9) | (2u << 14)); /* 32 x 16 */
+        o[2] = (u16)((GH_TILE + 4 * m) | (prio << 10) | (SP_PAL_ROW << 12));
+        slot++;
+    }
+    return slot;
+}
+
+/* m8 37: Flying Armor as Aria draws it (tools/spikes/soma-mode/armor_frames.py, both facings): one 32 x 32 picture
+ * in front of him, from the screen frame after R is pressed to the one it is let go on: its first cell for 10 frames,
+ * its second for 10, and so on; the first 1 px lower than the second. Its top-left from his body's: 28 px on and
+ * mirrored when he faces left, 4 px on when right; 1 (2) px above. */
+#define FA_LAG 0                                /* the screen frame of Aria's = PIC.gage - this */
+static u32 armor_cell(void)
+{
+    u32 f = PIC.gage > FA_LAG ? PIC.gage - FA_LAG : 0;
+    return f ? ((f - 1) / 10) & 1 : 0;
+}
+
+static u32 armor_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
+{
+#ifdef SC_MUT_NO_ARMOR_PIC      /* the soma-pictures check's breakage: the armour is not drawn (as before m8 37) */
+    return slot;
+#endif
+    if (!armor_shown() || PIC.gage <= FA_LAG || slot + 2 > 128)
+        return slot;
+    PIC.gdrawn++;
+    return put32(slot, bx + (left ? 28 : 4), by - 1 - (s32)armor_cell(), GH_TILE, left, prio);
+}
+
+/* soma_gfx.c, before his body (Aria draws the ghost and the armour in front of him): bx, by his body's top-left part
+ * on screen. */
+u32 sc_draw_front(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
+{
+    slot = armor_draw(slot, bx, by, left, prio);
+    return ghost_draw(slot, bx, by, left, prio);
 }
 
 /* VBlank (soma_gfx.c sa_hero_transfer): the spear's 8 tiles, while one is out; the Slime's 2. */
@@ -861,6 +1127,19 @@ void sc_transfer(void)
     u32 r, w;
     if (!sc_spear_active())
         return;
+    if (ghost_shown())                          /* m8 35: the ghost's 16 tiles, every frame it shows */
+        for (r = 0; r < 4; r++)
+            for (w = 0; w < 32; w++)
+                VRAM_OBJ[(GH_TILE + (r & 2) * 2 + 32 * (r & 1)) * 8 + w]
+                    = ((const u32 *)(sa_aria_ghost_tile + r * 0x200))[w];
+    if (armor_shown()) {                        /* m8 37: the armour's cell of the frame, in the ghost's tiles */
+        const u8 *src = sa_aria_armor_sheet + armor_cell() * 0x80;
+        for (r = 0; r < 4; r++)
+            for (w = 0; w < 32; w++)
+                VRAM_OBJ[(GH_TILE + (r & 2) * 2 + 32 * (r & 1)) * 8 + w] = ((const u32 *)(src + r * 0x200))[w];
+    }
+    if (PIC.mleaf)
+        md_transfer();
     if (G.on && G.blue == SOUL_BUER)
         for (r = 0; r < 2; r++)
             for (w = 0; w < 16; w++)
@@ -900,6 +1179,7 @@ static const u16 SIN[65] = {
 u32 sc_draw(u32 slot, u32 prio)
 {
     u32 k, j;
+    PIC.mleaf = 0;                      /* m8 36: set again below while a Mandragora shows */
     for (k = 0; G.on && G.blue == SOUL_BUER && k < 2 && slot < 128; k++) {  /* m8 24: Buer's wheels */
         s32 x = (G.wx[k] >> 2) - (sa_gBg1XPosition >> 2) - 8, y = (G.wy[k] >> 2) - (sa_gBg1YPosition >> 2) - 8;
         u16 *o;
@@ -916,8 +1196,13 @@ u32 sc_draw(u32 slot, u32 prio)
         s32 x, y, a, s, c, m[4];
         u32 idx = 31 - k;
         u16 *o;
-        if (!sp->on || sp->drawn != 1 || sp->on == MD_ON)
-            continue;                       /* (a Mandragora has no picture yet: m8 25) */
+        if (sp->on == MD_ON) {
+            if (sp->drawn == 1)
+                slot = md_draw(sp, slot, prio);  /* m8 36 */
+            continue;
+        }
+        if (!sp->on || sp->drawn != 1)
+            continue;
         if (sp->on == SL_ON) {
             /* m8 23: Aria's two 8 x 8 entries, measured at its position (thrown left, flipped): one at (-4, -4), the
              * other at (-1, -5); mirrored when thrown right. Aria's own animation is not followed (one picture). */

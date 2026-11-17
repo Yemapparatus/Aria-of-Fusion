@@ -164,6 +164,7 @@ static void play(unsigned n)
 #define C_T (CMB[4])        /* 1 on the press frame ... N, N + 1 the frame after, 0 idle */
 #define C_GFX (CMB[0x0B])   /* the weapon's graphics index in Aria's weapon record */
 extern unsigned sc_draw(unsigned slot, unsigned prio);
+extern unsigned sc_draw_front(unsigned slot, int bx, int by, unsigned left, unsigned prio);   /* m8 35: the ghost */
 extern void sc_transfer(void);
 extern unsigned sc_spear_active(void);
 extern const u16 *sc_soul_palette(void);
@@ -545,6 +546,8 @@ void sa_hero_draw(void)
     need = 2;
     if (slot + need > 128)
         return;
+    if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
+        slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */
     for (p = 0; p < 2; p++) {
         u16 *o = sa_gOamData + 4 * (slot + p);
         o[0] = ((y + 32 * p) & 0xFF) | (1u << 14);

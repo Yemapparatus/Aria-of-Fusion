@@ -766,7 +766,8 @@ clears it.
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
 | 0x030061C0-0x030061C1 | (m8, 2026-11-17) his page's item row: the item shown, items used | `menu.c` |
 | 0x030061C4-0x030061DF | (m8, 2026-11-17) Buer's wheels: on, blue soul, radius, drain, angle, centre, the wheels drawn | `combat.c` |
-| 0x030061E0-0x030061EB | (m8, 2026-11-17, lane E's reserve) ladders: the kind he holds, frames on it, the climb's cycle and still frames, grabs, lets go and how, frames drawn, pixels moved, the direction held, pull-ups; 0x030061EC-0x030061FF unused (a canary in `soma-ladder`) | `soma.c`, `soma_gfx.c` |
+| 0x030061E0-0x030061EB | (m8, 2026-11-17, lane E's reserve) ladders: the kind he holds, frames on it, the climb's cycle and still frames, grabs, lets go and how, frames drawn, pixels moved, the direction held, pull-ups; 0x030061EC-0x030061F3 the pictures (next row); 0x030061F4-0x030061FF unused (a canary in `soma-ladder`) | `soma.c`, `soma_gfx.c` |
+| 0x030061EC-0x030061F3 | (m8 35-37, 2026-11-17, lane E's reserve, round 2) `struct Pic`, the souls' pictures: frames the Giant Ghost or Flying Armor has been out, frames of the ghost's leaving left, u16 ghost or armour frames drawn, u16 Mandragora frames drawn, the leaf cell for the VBlank's copy, its facing | `combat.c` |
 | 0x03006380-0x03006389 | (m8 29, 2026-11-17, lane E's reserve) the Giant Bat's flight: its phase for the drawing (changing, flying, changing back), frames in it, a direction held, flights begun and ended, how the last end put him, frames flown, frames stopped by a face. Its switch and MP upkeep are `struct Guard`'s (0x030061C4, blue byte 2); drawn from his own frames (Aria's 27-30): no OBJ tiles or palette row; 0x0300638A-0x030063FF unused | `soma.c`, `combat.c`, `soma_gfx.c` |
 | 0x0300638C-0x0300638F | (m8 30, 2026-11-17, lane E's reserve) Black Panther's dash: dashing this frame (Aria's 3 drawn), faster than a walk since a dash (Aria's 25 drawn), frames dashed. Its switch (R held) and MP upkeep are `struct Guard`'s (0x030061C4, blue byte 3); no OBJ tiles, palette row or patch site; 0x0300638A-0x0300638B unused | `soma.c`, `combat.c`, `soma_gfx.c` |
 | 0x03006390-0x03006397 | (m8 32, 2026-11-17, lane E's reserve) water: the yellow soul and Galamoth read from his record (`sc_resolve`), his body's and head's probes in a liquid at the last ordinary frame, standing on water's surface (Undine), falls quartered, frames sunk. No OBJ tiles, palette row or patch site; 0x03006398-0x030063FF unused (soma-panther's canary covers it) | `soma.c`, `combat.c`, `life.c` |
@@ -784,9 +785,9 @@ EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion R
 and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.
 
 **OBJ tiles and palette rows, Soma in Fusion.** His 64 x 64 cell: tiles 0x00-0x0F, 0x20-0x2F, 0x40-0x4F, 0x60-0x6F.
-The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23): 0x84 and 0xA4; Buer's wheels (m8 24): 0x86-0x87 and 0xA6-0xA7 (Samus's beam tiles; not restored: fine
+The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23): 0x84 and 0xA4; Buer's wheels (m8 24): 0x86-0x87 and 0xA6-0xA7; the Giant Ghost and Flying Armor (m8 35, 37): 0x88-0x8F and 0xA8-0xAF; Mandragora (m8 36): 0x90-0x99 and 0xB0-0xB9, measured free of anyone else's entries while he plays and copied every frame they show (Samus's beam tiles; not restored: fine
 while every return to Samus is a fresh start of Fusion, a swap in place would have to reload them). OBJ palette rows
-0 (his), 1 (sword), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 26-31.
+0 (his), 1 (sword), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 25 (the ghost growing and shrinking, m8 35) and 26-31.
 Fusion's track groups 2, 3 and 7.
 
 ## 7. The integration of stage 4 (2026-11-11)

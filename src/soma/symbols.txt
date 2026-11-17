@@ -99,3 +99,12 @@ soma_pk_major_resume            0x08083BB4  thumb  fusion  base=mars     # MARS 
 # Lane B (m8-soma-bosses.md, boss.c): the pads and bosses with Soma
 sa_gCurrentSprite               0x030006BC  data   fusion   # mf gCurrentSprite (struct SpriteData, linker.ld)
 sa_SoundPlayNotAlreadyPlaying   0x08002854  thumb  fusion   # Lane B: mf audio_wrappers.c (u16 sound), Zazabi's hurt sound
+# Lane E round 2 (m8-soma-mode.md 35 to 37): the pictures (combat.c; tools/spikes/soma-mode/ghost_frames.py,
+# mandragora_frames.py and armor_frames.py found them by Aria's VRAM; Mandragora's from its red soul graphics row,
+# 0x080E13BC + 0x12C; Flying Armor's from SkillFlyingArmorUse 0x0802E23C)
+sa_aria_ghost_tile              0x081E09AC  data   aria     # the Giant Ghost's 32 x 32 cell: four tiles a row, rows 0x200 apart
+sa_aria_ghost_palette           0x0820B62C  data   aria     # its 16 colours (OBJ row 3 in Aria)
+sa_aria_mandragora_sheet        0x081D892C  data   aria     # Mandragora's 16 x 4 tile sheet, rows 0x200 apart (after its 4-byte header)
+sa_aria_mandragora_palette      0x0820B3EC  data   aria     # its 16 colours (OBJ row 2 in Aria; after a 4-byte header)
+sa_aria_armor_sheet             0x0825E090  data   aria     # Flying Armor's sheet (after its 4-byte header at 0x0825E08C): two 32 x 32 cells, columns 0-3 and 4-7, rows 0x200 apart
+sa_aria_armor_palette           0x0825E918  data   aria     # its 16 colours (after a 4-byte header at 0x0825E914; OBJ row 3 in Aria)

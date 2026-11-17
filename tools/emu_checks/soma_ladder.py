@@ -17,7 +17,8 @@ soma-ladder           vanilla base; the soma-life image (hero units, the test un
      feet at 146.0 (hers: 146.0, 34 px under the rung row's bottom); RIGHT (he faces left): 6 still frames, then 41
      moving frames of 1 px and 2 still (hers: the same), stopping at the last rung's edge (319.75, hers 319.75);
      DOWN lets go (6) and he lands.
-  Also: the unused tail of lane E's reserve (0x030061EC-0x030061FF) holds a canary the whole session.
+  Also: the unused tail of lane E's reserve (0x030061F4-0x030061FF; 0x030061EC-0x030061F3 is combat.c struct Pic,
+  m8-soma-mode.md 35) holds a canary the whole session.
 soma-ladder-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutation (SOMA_LADDER_MUTATE=noladder, SOMA_MUT_NO_LADDER: no ladders) must make the check fail: nothing is caught.
@@ -31,7 +32,7 @@ from .soma_life import Play, F_X, F_Y, ANIM
 HALL = 0x0002
 LAD = 0x030061E0                  # soma.c struct Ladder: +0 kind, +5 lets, +6 why, +0xB pulls
 SOMA_MOVE = 0x03006023
-CANARY = (0x030061EC, 20)
+CANARY = (0x030061F4, 12)        # (0x030061EC-0x030061F3: combat.c struct Pic, the pictures)
 CLIP = (0x0300009C, 0x030000A0)   # gBackgroundsData.pClipDecomp, .clipdataWidth
 WALL_RUNGS, CEIL_RUNGS = 0x19, 0x18
 PILLAR = [(15, y) for y in range(4, 11)]
@@ -171,7 +172,7 @@ def session(img, out, want):
     finally:
         t.close()
 
-    want(r.get("canary"), "the canary in 0x030061EC-0x030061FF was written")
+    want(r.get("canary"), "the canary in 0x030061F4-0x030061FF was written")
     want(r["W_caught_at"] is not None and abs(r["W_hang"][1] - 262.0) < 0.3 and r.get("W_still"),
          "the wall ladder was not caught and held still beside its wall: %r %r", r["W_caught_at"], r["W_hang"])
     want(r["W_hang"][3] == 131, "not drawn in his hanging frame (131) on the wall ladder: %r", r["W_hang"][3])
