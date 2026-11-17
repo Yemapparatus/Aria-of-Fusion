@@ -199,6 +199,19 @@
         }
       },
       "why": "Soma mode (docs/design/m8-soma-mode.md 13): MARS's status update (MARS address 0x0808DF30, nonlinear/item-select.s SamusStatusMenu_Update, called every frame of the pause screen's status page from the bl at MARS address 0x08077160). Its first eight bytes (push {r4-r7, lr}; r2 = gChangedInput; r4 = 0x03001488) are straight code at a function entry, so r3 is free; soma_status_entry (menu.c) re-does them and goes on at 0x0808DF38 for Samus, and shows his page instead while Soma is the hero. MARS base only: vanilla Fusion has no such menu."
+    },
+    {
+      "name": "soma-pad-detect",
+      "engine": "fusion",
+      "at": "0x0802A0B8",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "boss_pad_detect",
+      "guard": {
+        "len": 8,
+        "sha1": "cbb29592ebbfbd05792c54d3d4bd7483f36ce81c"
+      },
+      "why": "Lane B (docs/design/m8-soma-bosses.md 3, boss.c): NavPadDetectSamus (mf navigation_pad.c), asked by the navigation, data, security, operations-room and recharge pads whether the hero stands on them; a void function, so r3 is free at entry, and lr is the caller's. boss_pad_detect does the vanilla test itself and returns to the caller; with Soma's switch set it also answers no while he moves (his horizontal speed not 0), so a pad takes him only when he stops on it, as Samus at her speed is taken. The function's 0x38 bytes are the same on MARS (VERIFIED, compared in the bare MARS base)."
     }
   ]
 }

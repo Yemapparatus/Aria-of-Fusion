@@ -91,3 +91,5 @@ sa_aria_slime_palette           0x08266498  data   aria     # its 16 colours (OB
 # m8 24 Buer on the station (combat.c guard_step; tools/spikes/soma-mode/buer.py found them by Aria's VRAM)
 sa_aria_buer_tile               0x081E01A8  data   aria     # a wheel's 16 x 16 cell: tiles here and +0x20, then +0x200 and +0x220
 sa_aria_buer_palette            0x0820B608  data   aria     # its 16 colours (OBJ row 3 in Aria)
+# Lane B (m8-soma-bosses.md, boss.c): the pads and bosses with Soma
+sa_gCurrentSprite               0x030006BC  data   fusion   # mf gCurrentSprite (struct SpriteData, linker.ld)

@@ -520,7 +520,16 @@ def session_r(img, info, out, res, want, S):
             a = SPRITES + pad["slot"] * SPR
             t.write(a + 0x1D, 8, PSPRITE_RECHARGE_BOTH)
             t.write(a + 0x24, 8, 0)
-            p.keys((("none", 40), ("RIGHT", 60), ("none", 20), ("A", 10), ("RIGHT+A", 3), ("A", 5), ("none", 10)))
+            # Lane B (m8-soma-bosses.md 3): a pad takes Soma only when he stops on it, so he walks RIGHT to the
+            # pad's middle and stops there (before, 60 frames of RIGHT walked him onto it and the pad took him).
+            p.keys((("none", 40),))
+            t.keys("RIGHT")
+            for _ in range(60):
+                if t.read(F_X, 16) >= pad["x"] - 8:
+                    break
+                t.run(1)
+            t.keys("none")
+            p.keys((("none", 30), ("A", 10), ("RIGHT+A", 3), ("A", 5), ("none", 10)))
             poses, eq_same, seen = set(), True, []
             for f in range(240):
                 t.run(1)
