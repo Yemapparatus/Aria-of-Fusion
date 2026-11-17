@@ -277,3 +277,51 @@ on). Other images keep the back-dash and the slide (`SOMA_VISITOR_ABILITIES` 0x0
 Found on the way, nothing of ours: after the ship lowers him he stands in Fusion's facing pose until LEFT or RIGHT is
 pressed, as after an elevator ride (`m4-survey-station.md` 1); a back-dash or a slide pressed before that does nothing.
 Fusion's own release leaves Samus in the same pose. The check taps RIGHT first.
+
+## 12. His menu: the survey (2026-11-17)
+
+The third piece. Surveyed, not built. Spike `tools/spikes/soma-mode/menu.py` (the mode's image, New as SOMA, the
+station, START, R, pictures in `build/soma-mode/menu/`).
+
+**What there is.** On the station START opens Fusion's pause screen on the map, as for Samus (Fusion game mode 3);
+R on the map opens the status page and L the sleep page (mf `pause_screen_map.c`, read). MARS's base turns the status
+page into its equipment toggles (`ref/mars-fusion-asm/src/nonlinear/item-select.s`, read: "Repurpose the samus status
+menu to enable and disable upgrades"): Fusion's own status layout, its counters row (energy, missiles, power bombs,
+metroids), five boxes of upgrade names (beam, missile, bomb, suit, misc) drawn from the status screen's own graphics
+tiles, Samus's picture in the middle, and the debug menu's cursor, which moves between the boxes' rows, A switching
+one. With Soma as the hero it shows Samus: ENERGY 99 and her empty boxes (VERIFIED, `2-status.png`). B and START bring
+him back to play, still the hero (VERIFIED).
+
+**The page, proposed.** While Soma is the hero, R on the map opens his page in place of hers, in the same frame and
+with the same cursor:
+- the counters row: his HP, MP and level for her energy, missiles, power bombs and metroids;
+- his boxes for hers: BULLET, GUARDIAN and ENCHANT (the equipped red, blue and yellow soul), WEAPON, ARMOR and
+  ACCESSORY, and ABILITY (each owned ability soul, switched on or off as in Aria's own menu); the cursor moves along the
+  rows as MARS's does, LEFT and RIGHT step through what he owns of that kind (souls owned, equipment held), A switches
+  an ability; an ITEM row uses a healing item (Aria's own effect figures, read from its item table);
+- his picture for hers: Aria's own pause-menu portrait of Soma (Aria's ROM; the castle's menu draws it).
+
+**What it needs.**
+- **Text.** Fusion's status names are tiles of its own graphics, not a font. His names (120 souls, the castle's
+  weapons, armour, accessories and items) are Aria's own strings, read from Aria's ROM in the image at run time (the
+  whole cartridge is mapped while Fusion runs) and decoded through Aria's character table (`ref/cvaos/charmap.txt`),
+  drawn with the kernel's font (`src/kernel/font.c`: 64 glyphs, capitals, digits and punctuation, 6 x 7), which the
+  front end already draws on a BG layer. Nothing of Aria's text engine runs on the station.
+- **His record.** What he owns and has equipped is his kernel record (Aria's player block: +0x0C weapon, +0x0D to +0x0F
+  the red, blue and yellow soul, the soul inventories at +0xC0, +0xF8, +0x112, the ability souls at +0x136 and
+  +0x13A; `seeds/soma-demo-100.json`, `src/soma/hero.c`). The page writes his choices there and the Soma unit takes
+  them at once (its weapon and red soul resolve, `combat.c` `sc_resolve`; the abilities, `hero.c`); they leave the
+  station with his record at the next exit or save.
+- **His figures.** Equipment changes his attack and defence, which the station's damage rules still take as constants
+  (`numbers.h` H4); the page's piece reads his equipment's figures from Aria's tables for them, as a step of the
+  balance piece.
+- **VRAM.** The status page's BG tiles and map are the pause screen's own (mf `pause_screen.c`: the status tilemap
+  decompressed into its buffer); his text needs a free run of BG tiles in the pause screen's character block, to be
+  measured with a canary as the units' RAM was.
+
+**A stopgap, if the page is slow to come:** in play, SELECT steps the red soul and L+SELECT the blue through what he
+owns, with the soul's name shown for a second (`feasibility-soma-in-fusion.md` 7, its first version), so that the
+gate souls can be played before the page exists. Not proposed unless the page stalls.
+
+**Estimate:** 2 aw as in section 8 (text and portrait 0.5, the rows and cursor 0.75, his record and the unit's
+re-reading 0.5, items 0.25).
