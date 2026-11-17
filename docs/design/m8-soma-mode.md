@@ -1,0 +1,220 @@
+# M8: a playtest mode for Soma on the station (plan, 2026-11-17)
+
+The lead's request and answers are in `00-lead-directives.md` (2026-11-17, "the Samus mode is done for now; next, the
+Soma mode" and the answers under it). This is the plan and the placement rules for the lead to approve, the mirror of
+`m7-samus-mode.md`. **Approved by the lead as proposed (2026-11-17)**; the decisions of section 9 stand as written
+there. Nothing of the mode is built yet. Claims are tagged as in every design document.
+
+Revised the same day after the lead's corrections: no max-up items (Aria raises maxima by levels; station enemies give
+experience instead), Soma's water rule, the free back-dash, Buer for bomb blocks; and the raised one-block holes
+discussed (4.1).
+
+## 1. The journey
+
+The Samus mode already has every piece; the Soma mode walks it the other way.
+
+- **The start: the castle's start, with Mina and Arikado.** New as SOMA starts in 00-00 through the arrival the Samus
+  mode's departure uses (`aria:castle-start-00-00`, which leaves Aria's opening unseen), so Aria plays its own
+  opening: the mosaic, Soma's line with Arikado, Mina beside them. Today New as SOMA in the playtest image starts
+  through the demo's 00-00 arrival, at the room's door with no opening (`Makefile` `SAMUS_MODE_ARGS`; `opening` 0 in
+  `crossings/aria.json`, where the castle's start has 1; VERIFIED read). One build argument; then measured.
+- **To the station: Mina's (or Arikado's) "Return to the station?"** It is asked of whichever hero is in play
+  (`src/aria/mode.c` never looks at the hero) and was measured with Soma before the Fusion side's release repair:
+  question, No, Yes, and he arrived in the docking bay with his own HUD (`m7-samus-mode.md` 8.1, VERIFIED then). His
+  first trip is Fusion's new game, so the gunship's release runs (`m7-samus-mode.md` 8.4): the ship's beam lowers the
+  hero through Samus's pose code (`SPOSE_ON_SAVE_PAD`). With Soma that has not been looked at since the repair.
+  **Wording:** "Return to the station?" reads oddly on his first trip; "Go to the station?" for a hero who has never
+  been there is one more string (a decision, 9).
+- **Back to the castle: the ship.** Boarding (the gunship's lock and pull-up, which run on Samus's code as Fusion's
+  pads do for him), the ship-leaving shots and the castle's start, where Arikado alone offers the next trip. Never run
+  with Soma. ASSUMED to need repairs of the same kind as the pads needed.
+- **One image** (the lead: "One image is fine, this is just for testing"): `make samus-mode` builds both modes. New as
+  SAMUS is the Samus mode, New as SOMA the Soma mode. The castle's room pickups are Fusion items only while Samus is
+  the hero; with Soma in play they are Aria's own (`m7-samus-pickups.md` 4, VERIFIED). The station mirrors it: its
+  item spots give Soma's things while he is the hero and Samus's own items while she is. Either hero taking a spot
+  clears it for both (Fusion's own collected flag).
+
+## 2. The station's item spots
+
+Read from MARS's location list (`ref/mars-patcher-py/src/mars_patcher/mf/data/locations.json`, VERIFIED read; the
+image's Fusion base is the bare MARS base, whose items are vanilla Fusion's):
+
+- **24 major spots**: the 17 abilities (data rooms and bosses' Core-X), 4 security levels (events, not items: they
+  stay as they are), and 3 event spots (the Boiler, the animals, the auxiliary power) where MARS places Infant
+  Metroids in a seed.
+- **103 minor spots**: 20 Energy Tanks, 49 Missile Tanks, 32 Power Bomb Tanks, 2 MARS metroid spots. By area: Main
+  Deck 15, Sector 1 13, Sector 2 17, Sector 3 16, Sector 4 15, Sector 5 15, Sector 6 12.
+
+What feeds them (the lead: "weapons, armor, accessories, ability soul canisters, healing items, etc. Roughly arranged
+for vanilla power creep and enough movement to allow progression"): **the castle's own room pickups, in vanilla
+Aria's order.** There are 115 (`tools/spikes/samus-mode/pickups.py`, VERIFIED): money 18, consumables 36, weapons 28,
+armour and accessories 23, soul canisters 10; by area Corridor 20, Chapel 12, Study 11, Dance Hall 8, Inner Quarters 8,
+Floating Garden 6, Clock Tower 5, Reservoir 24, Arena 7, Top Floor 9, Forbidden Area 2, Chaotic Realm 3. Dealt in that
+order onto the station's spots in the order Soma first reaches them, that is vanilla Aria's power curve on the
+station. His maximum HP and MP grow by levels, from the experience station enemies give (5).
+
+## 3. The placement rules
+
+### 3.1 The 17 ability spots: his souls
+
+In vanilla Fusion's order (the order of MARS's list). The castle's movement souls and the lead's gate souls take the
+spots of the Samus upgrades that do the same job; the Charge, Wide and Plasma Beams' spots, her damage steps, are his
+weapon steps.
+
+| Fusion spot (room) | Samus got | Soma gets | Why |
+|---|---|---|---|
+| Main Deck data room (0/39) | Missiles | **Slime** (red) | missile blocks (the lead) |
+| Arachnus (0/38) | Morph Ball | **Skeleton Blaze** (slide) | one-block passages, as the Morph Ball's |
+| Charge Core-X (1/40) | Charge Beam | a weapon | his first step up, as the Charge Beam is hers |
+| Sector 2 data room (2/8) | Bombs | **Buer** (blue) | bomb blocks (the lead) |
+| Zazabi (2/18) | Hi-Jump | **Malphas** (double jump) | higher ledges, as in the Samus mode |
+| Serris (4/42) | Speed Booster | **Black Panther** (blue) | Speed Booster blocks (the lead) |
+| Sector 3 data room (3/21) | Super Missiles | **Flying Armor** (blue, float) | gaps |
+| Mega-X (6/13) | Varia Suit | **Galamoth** | heat and cold; lava and acid in part (the Varia Suit's rates, the lead) |
+| Sector 5 data room 1 (5/5) | Ice Missiles | **Undine** (yellow) | walking on water |
+| Wide Core-X (3/25) | Wide Beam | a weapon | a later step |
+| Sector 5 data room 2 (5/5) | Power Bombs | **Mandragora** (red) | Power Bomb blocks (the lead) |
+| Yakuza (0/86) | Space Jump | **Hippogryph** (high jump) | any height, as in the Samus mode |
+| Nettori (2/22) | Plasma Beam | a weapon | a later step |
+| Nightmare (5/20) | Gravity Suit | **Skula** (yellow) | water no longer slows him; with Galamoth, lava and most acid (the lead) |
+| Sector 4 data room (4/4) | Diffusion Missiles | another soul canister, or armour | free: the back-dash is given |
+| Wave Core-X (6/16) | Wave Beam | **Giant Bat** (blue, flight) | late, as flight should be |
+| Ridley (1/27) | Screw Attack | **Giant Ghost** (blue) | Screw Attack blocks (the lead) |
+
+Thirteen souls (Slime, Skeleton Blaze, Buer, Malphas, Black Panther, Flying Armor, Galamoth, Undine, Mandragora,
+Hippogryph, Skula, Giant Bat, Giant Ghost), each of which must work on the station (5). Soul categories from
+diamondsoul's enum table (`docs/re/qol-blobs/enums.json`, VERIFIED): red Slime and Mandragora; blue Buer, Black
+Panther, Flying Armor, Giant Bat and Giant Ghost (one blue at a time, so five of them compete for one place); yellow
+Undine and Skula; Skeleton Blaze, Malphas, Hippogryph and Galamoth are ability souls, on once owned. The weapon
+spots take weapons of the castle's list at that point of its order.
+
+**His moves in the mode** (the lead: "Free back dash, no free slide"): the back-dash every visitor is given stays
+given; the slide comes from his record only, with Skeleton Blaze, so it means to him what the Morph Ball means to
+Samus.
+
+### 3.2 The 103 minor spots and the three event spots
+
+- **Energy Tank spots (20): healing items** (the lead: "healing items to match energy tanks"): the castle's potions
+  and food, in vanilla order.
+- **The other 86 (49 Missile Tank, 32 Power Bomb Tank, 2 metroid and 3 event spots):** the castle's weapons (25,
+  the three of 3.1 apart) and armour and accessories (23), in vanilla order; its remaining consumables (16); and **other
+  soul canisters** in the rest (22). Every soul placed must then work on the station, so which souls is a decision
+  (9); money stays out, since nothing on the station sells.
+- **Order:** each spot's rank is the step of 3.1 after which Soma can first reach it; the castle's items are dealt by
+  rank. A generator (`tools/soma_pickups.py`, the mirror of `tools/samus_pickups.py`) computes the ranks from the
+  station's door graph (`build/hero-gates/fusion_door_graph.json`, `port-hero-gates.md` 6) with the gates of 4 in
+  place of Samus's abilities, writes the seed file and prints the whole table for approval before anything is built.
+
+## 4. The gates (the lead's mapping)
+
+Counts from `port-hero-gates.md` 2 (VERIFIED by its script).
+
+| Gate | Rooms | Soma passes it with | How (proposed) |
+|---|---|---|---|
+| Missile blocks | 11 | Slime (red) | his Slime shot breaks a missile block it touches, as a missile does |
+| Bomb blocks and chains | 41 and 22 | Buer (blue) | a fire wheel breaks a bomb block it touches, as a bomb's blast does. Measured in Aria (00-14, Buer equipped and switched on with R): two wheels circle him, their middles from 48 px above his feet to **8 px below them** and 28 px to either side, MP 80 to 76 in 60 frames; so they reach a block he stands on and blocks beside him (VERIFIED). The Bat's ring, measured first, grows to about 25 px around his middle in 13 frames and is gone by 18, its lowest pixel 1 px above his feet: it cannot reach below him (VERIFIED), which is why the lead chose Buer |
+| Power Bomb blocks | 20 | Mandragora (red) | its scream breaks every Power Bomb block on screen, as a power bomb's blast; and the bomb blocks too, as a power bomb does (a decision, 9) |
+| Screw Attack blocks | 33 (9 of the 14 tube ends) | Giant Ghost (blue) | while the ghost is out, his body breaks a Screw Attack block it touches, as her Screw Attack does by contact (or the ghost's body: a decision, 9) |
+| Speed Booster blocks | 34 | Black Panther (blue) | his body breaks one while he dashes, as hers does while she boosts. The shafts only a shinespark climbs need flight or Hippogryph (the generator's order takes care of it) |
+| One-block passages | about 115 rooms | Skeleton Blaze | the slide (VERIFIED on the station for passages at floor level, `m3-soma-in-fusion.md` 4); the holes that start above the floor: 4.1 |
+| Ladders | 57 | climbing (the lead) | Samus's ladder movement for his body: grab on contact, up and down a wall ladder, along a ceiling one, let go with A or DOWN. **He has no climbing frames in Aria:** a borrowed pose or new art (a decision, 9) |
+| Water | 37 | Skula; Undine | the lead's rule: by default he sinks and moves as Aria moves him under water with Skula (to measure in Aria first); with Skula equipped water does not affect him, as the Gravity Suit frees Samus; Undine lets him walk on the surface, as in Aria (one yellow at a time) |
+| Heat, cold | Sector 3's heated rooms (8, with lava); cold 13 (Main Deck 1, Sector 5 12) | Galamoth | immune |
+| Lava, acid | Sector 1 lava 2, acid 4; Sector 3's 8 | Galamoth; Galamoth and Skula | Fusion's rates, confirmed by the lead: none: acid every frame, lava every 3rd; Galamoth: lava every 5th, acid every 2nd; both: lava none, acid every 4th. His own figure per hurting frame |
+| Shot blocks | 81 | any hit | his swing must count as a beam hit (`feasibility-soma-in-fusion.md`: melee as Fusion's beam-and-bomb weakness); to verify |
+| Hatches | all | any hit, when unlocked | security levels are events and stay as they are |
+
+### 4.1 One-block holes that start above the floor (the lead's concern)
+
+Samus reaches them by morphing in the air at the top of a jump and rolling in (Fusion lets her morph in mid-air), or
+by hanging from the hole's lip and pulling herself in (Fusion has a pose for it). Soma's slide starts only on the
+ground. Ideas:
+
+- **A. A mid-air slide** (recommended): with Skeleton Blaze, DOWN+A in the air puts him into the slide's 16 px body
+  and its forward speed, so at the top of a jump he slides into a hole at that height. It is Samus's mid-air morph
+  with Aria's own slide frames: no new art, the same soul as the slide, and a tunnel he can see he can try.
+- **B. The pull-in from a hang**, Fusion's other way: he grabs a hole's lip and pulls into the slide. Faithful to the
+  station, but he has no ledge grab and no hanging frames in Aria (art, as for ladders).
+- **C. Giant Bat's form**: in Aria the bat fits through small gaps (the randomizers treat the bat as the slide's
+  substitute, `docs/research/08-content-and-mechanics.md`). Faithful to Aria, but late (the Wave Core-X's spot), so it
+  cannot be the only way.
+- **D. Room edits**: a step or a block under a hole (data only; the lead approved edits where necessary). The fewest
+  new mechanics and the most edits.
+
+**First, count them:** from the station's clipdata (the gates script), every one-block passage whose mouth is above
+the floor he stands on beside it, how high, and whether a ceiling over the mouth stops a jump to it; the same for
+one-block-wide vertical shafts, which Samus climbs by bomb-jumping and Soma must climb standing (his body's width
+against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, decided on the count.
+
+## 5. His kit and his growth on the station
+
+- **His menu.** Five of the placed souls are blue and two red, one of each equipped at a time, so he swaps souls all
+  the time: a Soma page in MARS's own menu (the decision of 2026-11-13: the station keeps MARS's menu and gets a Soma
+  page beside it) with his soul set, his equipment and his items. The first piece after the journey.
+- **The souls that must work** are those placed (3.1 and the canisters of 3.2): station enemies drop none, so these are
+  all he can own in the mode. Built today: the back-dash, slide, double jump and Hippogryph (from his record) and the
+  Winged Skeleton's spear (`m3-heroes.md` 5, VERIFIED then). To build: Slime, Buer, Mandragora, Giant Ghost, Black
+  Panther, Flying Armor, Giant Bat, Skula, Undine, Galamoth, and the canisters' souls of 3.2. Every other soul is the
+  randomizer's, later.
+- **Experience** (the lead: "Add experience to killing station enemies"): a station enemy he kills gives experience,
+  and his levels raise his maximum HP, MP and his stats by Aria's own rule (his record holds his experience and level;
+  Aria's level table is in the ROM). Proposed: a Fusion enemy's experience from its own health in Fusion's stat table,
+  times a factor set so that a sector cleared gives about what the castle area of the same rank gives a vanilla Soma;
+  Aria's LEVEL UP shown on the station. A figure for the lead to tune after a first play.
+- **Weapons.** Every weapon is drawn with the Knife's graphics (`m4-soma-combat.md` 7); the castle's 28 weapons need
+  their own graphics and swing classes before they can be placed.
+- **Items.** Potions and the other consumables used from his menu; armour and accessories counted in the damage he
+  takes (his provisional rule, `m4-soma-life.md` 4).
+
+## 6. Faults carried over from the lead's earlier reports
+
+- Hippogryph does not stop at ceilings and gets no refresh in mid-air (2026-11-13).
+- The elevator's floor panel is not drawn during the ride (2026-11-12).
+- No damage numbers on station enemies he hits (2026-11-12).
+- UP+B with no red soul swings his weapon (the lead's rule of 2026-11-12): not established whether it was built.
+- Navigation pads seize either hero; on the vanilla base Adam's briefing never ended with Soma (`m4-survey-station.md`
+  1, VERIFIED then); not tried on MARS.
+
+## 7. Bosses and the story
+
+Eleven of the 17 ability spots are bosses' (Arachnus, the Charge Core-X, Zazabi, Serris, Mega-X, the Wide Core-X,
+Yakuza, Nettori, Nightmare, the Wave Core-X, Ridley), so they are on the path, not an extra. No boss has been fought
+as Soma. Fusion's bosses take damage by weakness flags; the starting rule is the feasibility study's mapping (his
+melee as beam and bombs, heavy swings as a charged beam, red souls as missiles). The ability a Core-X gives goes to
+Samus's equipment today; in the mode it gives the spot's soul. The data rooms' download runs on Samus's pad code; not
+run with Soma. The SA-X's encounters, the Box fights and the ending are a later step (proposed: every area reachable
+and every item boss beaten first; a decision, 9).
+
+## 8. The pieces, once the plan is approved
+
+| Piece | What | Estimate |
+|---|---|---|
+| Journey | his start at the castle's start, the trip to the docking bay (the gunship's release with him), the ship back, the question's text; `soma-mode` check | 1 aw |
+| His moves | the slide from his record only, the back-dash given | 0.25 aw |
+| His menu | a Soma page in MARS's menu: souls, equipment, items | 2 aw |
+| Pickups | `tools/soma_pickups.py` (generator and table), the seed, the station's tanks, data pads and Core-X giving his things while he is the hero, with Aria's item icons and message | 2 aw |
+| Experience | station kills give experience; Aria's levels on the station | 1 aw |
+| Weapons | the castle's 28 weapons drawn and swung on the station | 1 to 1.5 aw |
+| Gate souls | the ten souls of 5 and their block breaking (4); the canisters' souls apart | 3 aw |
+| Water, hazards, ladders, raised holes | the lead's water rule, Fusion's rates, climbing, 4.1 | 2 aw (ladder art apart) |
+| Faults of 6 | | 1.5 aw |
+| Bosses | the eleven item bosses as Soma, then the SA-X and the rest | 2 to 4 aw (not sized: nothing measured) |
+| Balance | his damage and the damage he takes, after a first play | 0.5 aw and the lead's tuning |
+
+About 16 to 19 aw in all, more with every extra soul. **Proposed first slice for the lead to play:** the journey, his
+moves, his menu, the pickups, experience, and the Main Deck and Sectors 1 and 2 as far as Zazabi (Slime, Skeleton
+Blaze, Buer, Malphas, the mid-air slide; the bosses Arachnus, the Charge Core-X and Zazabi), as the Samus mode was
+played in stages.
+
+## 9. Decisions for the lead
+
+1. The ability spots' table (3.1).
+2. The minor spots (3.2): healing items at the 20 Energy Tank spots, then gear, the remaining consumables and about 22
+   other soul canisters; which souls.
+3. The raised holes (4.1): the mid-air slide, with room edits for what it cannot reach, after the count.
+4. Giant Ghost: his body breaks Screw Attack blocks while the ghost is out, or the ghost's body.
+5. Mandragora breaks bomb blocks as well as Power Bomb blocks (as a power bomb does), or only its own.
+6. Ladders: a borrowed pose of his, or new art.
+7. The question's text on his first trip ("Go to the station?").
+8. Experience: from each Fusion enemy's health, scaled to vanilla Aria's curve.
+9. The scope: every area and every item boss first; the SA-X, the Box fights and the ending later.

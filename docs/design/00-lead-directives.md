@@ -1362,3 +1362,124 @@ What this fixes:
   in one step: MARS's plain shot is worth 2 + wave + ice + wide, and its attack becomes (86 x that - 136) / 3, 12 at
   the start and 98 at the end (40 and 69 between); her charged shots, flares and pseudo Screw Attack take the same
   factor of their own figures. Missiles, bombs and contact are unchanged (`m7-sixth-report.md` 23).
+
+## 2026-11-17: the Samus mode is done for now; next, the Soma mode (Soma in the station)
+
+> Ok, let's consider Samus mode good for now and move on to Soma mode - Soma in the station. When selecting Soma,
+> he'll spawn in the first room outside the castle with Mina. The same dialogue option will take him to the Station.
+> What do you have on the to-do list to get Soma fully playable on the station?
+
+What this fixes:
+
+- **The Samus playtest mode is closed for now** (`m7-samus-mode.md`, `m7-sixth-report.md`); its open items (the
+  Reservoir's sideways platforms, the crash after Chaos) wait.
+- **Next: a Soma mode**, the mirror of the Samus mode. New as SOMA starts in the first room outside the castle,
+  where Mina is; her conversation's "Return to the station?" choice (the Samus mode's) takes him to the station.
+  **Reading:** "the first room outside the castle with Mina" is the room the Samus mode's castle start uses, where
+  she arrives from her ship; "fully playable on the station" means the station played through as Soma, as the
+  castle is played through as Samus.
+
+**The lead's answers on the Soma mode, the same day** (asked: one image or two; what the station's item spots give
+him; how he passes the station's gates; then "What are your thoughts on these ideas?"):
+
+> 1: One image is fine, this is just for testing. The final product will be a combined randomizer
+> 2: The station's item spots will give weapons, armor, accessories, ability soul canisters, healing items, etc.
+> Roughly arranged for vanilla power creep and enough movement to allow progression
+> 3:
+>
+> Screw Attack blocks: Giant Ghost Soul
+> Bomb blocks: Bat Soul
+> Speed Booster blocks: Black Panther Soul
+> Power Bomb blocks: Mandragora Soul
+> Missile blocks: Slime Soul
+> Ladders: Allow Soma to climb
+> Water: Skula and Undine
+> Lava, acid or heat, or cold: Galamoth
+
+What this fixes:
+
+- **One playtest image** holds both modes: New as SAMUS is the Samus mode, New as SOMA the Soma mode. It is for
+  testing; the product is the combined randomizer.
+- **The station's item spots give Soma Aria's things:** weapons, armour, accessories, soul canisters, healing items
+  and the like, placed roughly in vanilla's order of power and with movement enough to progress (a placement table,
+  as `m7-samus-mode.md` 3 was for her).
+- **The station's gates, for Soma:** Screw Attack blocks by the Giant Ghost soul (blue); bomb blocks by the Bat soul
+  (red); Speed Booster blocks by the Black Panther soul (blue); Power Bomb blocks by the Mandragora soul (red);
+  missile blocks by the Slime soul (red); ladders climbed by Soma; water by Skula and Undine (yellow); lava, acid,
+  heat and cold by Galamoth (an ability soul, Aria's bit 5). Soul categories VERIFIED from diamondsoul's enum table
+  (`docs/re/qol-blobs/enums.json`, RED, BLUE, YELLOW); Galamoth is in none of them.
+- Still open: whether every soul must work on the station or only those placed there; experience and soul drops
+  from station enemies; how far "fully playable" goes (bosses, SA-X, the ending).
+
+**The lead, the same day, on the hazards:**
+
+> Galamoth alone: Immune to hot rooms, cold rooms, partial damage reduction from lava and acid
+> Galamoth plus Skula: Immune to hot rooms, cold rooms, and lava. Large damage reduction from acid.
+
+What this fixes:
+
+- **Galamoth alone** protects Soma on the station from heat and cold entirely, and from lava and acid in part.
+- **Galamoth with Skula** protects him from heat, cold and lava entirely, and from acid largely.
+- **Confirmed by the lead ("Yes, Fusion's rates"):** this is Fusion's own suit rule with Galamoth as the Varia Suit and Galamoth with
+  Skula as the Gravity Suit, so the figures are Fusion's (mf `SamusHazardDamage`, read): with no protection acid
+  hurts every frame, lava every 3rd frame, cold every 4th (with a knockback about every 1.5 s); with Galamoth heat
+  and cold nothing, lava every 5th frame, acid every 2nd; with both, lava nothing, acid every 4th frame. What one
+  hurting frame costs him stays his own figure (`m4-soma-life.md` 5).
+
+**The lead, the same day, on the plan (`m8-soma-mode.md`):**
+
+> HP Max Up and MP Max Ups aren't items in Aria. HP and MP max is increased via leveling. Add experience to killing
+> station enemies. Those smaller spots can either be healing items to match energy tanks, or other soul canisters
+>
+> I'm a bit concerned about morph holes off the ground, I don't see how Soma will be able to get in them. Discuss
+> ideas to solve.
+>
+> Let's have Soma sink and move slowly by default (match Aria skula movement), and then after he equips skula on the
+> castle, then he can move in the water unaffected like gravity suit. Sound good?
+>
+> Free back dash, no free slide.
+>
+> Bat is not a forward flying weapon, it makes a circle around Soma. I'm not sure if it can hit bomb blocks under him
+> though
+
+What this fixes:
+
+- **No max-up items** (the plan's 3.2 was wrong: Aria raises maximum HP and MP only by levels). **Station enemies give
+  him experience**, and his levels raise his maxima and stats as Aria's do.
+- **The small spots:** healing items where the Energy Tanks were, or other soul canisters.
+- **Water on the station:** by default he sinks and moves slowly, as Aria moves him under water with Skula; with
+  Skula equipped water does not affect him, as the Gravity Suit frees Samus. **Reading:** "equips skula on the
+  castle" is read as having Skula equipped, wherever (the menu is where souls are equipped); the castle's own water
+  stays Aria's.
+- **The back-dash is free on the station; the slide is not** (it comes with Skeleton Blaze).
+- **The Bat soul circles him.** Measured the same day (`m8-soma-mode.md` 4): its ring never reaches below his feet.
+- **To discuss:** how he gets into one-block holes that start above the floor.
+
+**The lead, the same day, after the Bat measurement:**
+
+> Looks like Bat won't work, how about Buer instead?
+
+What this fixes: **Buer's soul (blue) opens bomb blocks on the station**, not the Bat's. Measured the same day
+(`m8-soma-mode.md` 4): Buer's two fire wheels circle him with their middles from 48 px above his feet to 8 px below
+them and 28 px to either side, so they reach a bomb block he stands on.
+
+**The lead, the same day, on the revised plan's nine decisions (`m8-soma-mode.md` 9):**
+
+> Approve as proposed
+
+What this fixes: the Soma mode is built to `m8-soma-mode.md` as revised:
+1. the ability spots' table of 3.1 (Slime, Skeleton Blaze, a weapon, Buer, Malphas, Black Panther, Flying Armor,
+   Galamoth, Undine, a weapon, Mandragora, Hippogryph, a weapon, Skula, a soul or armour, Giant Bat, Giant Ghost);
+2. the minor spots: healing items at the 20 Energy Tank spots, then the castle's gear, its remaining consumables and
+   about 22 other soul canisters, dealt in vanilla order by when he first reaches each spot (the souls themselves are
+   still to be named: the generator's table is shown to the lead before it is built);
+3. the raised one-block holes: a mid-air slide with Skeleton Blaze, and room edits for any it cannot reach, once
+   they are counted;
+4. Giant Ghost: his body breaks Screw Attack blocks while the ghost is out;
+5. Mandragora breaks bomb blocks as well as Power Bomb blocks, as a power bomb does;
+6. ladders: a borrowed pose of his;
+7. the question on his first trip: "Go to the station?";
+8. experience from each Fusion enemy's health, scaled to vanilla Aria's curve, tuned after a first play;
+9. the scope: every area reachable and every item boss beaten first; the SA-X, the Box fights and the ending later.
+The first slice for the lead to play: the journey, his moves, his menu, the pickups, experience, and the Main Deck
+and Sectors 1 and 2 as far as Zazabi.
