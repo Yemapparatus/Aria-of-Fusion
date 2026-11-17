@@ -1483,3 +1483,17 @@ What this fixes: the Soma mode is built to `m8-soma-mode.md` as revised:
 9. the scope: every area reachable and every item boss beaten first; the SA-X, the Box fights and the ending later.
 The first slice for the lead to play: the journey, his moves, his menu, the pickups, experience, and the Main Deck
 and Sectors 1 and 2 as far as Zazabi.
+
+**The lead, the same day, on the extra soul canisters:**
+
+> In regard to the 22 extra souls. We need to get every soul working on the station, it it doesn't matter which 22
+> they are, they may as well either be random or multiple so Soma ends up with all of them
+
+What this fixes:
+
+- **Every soul must work on the station** (the lead's word of 2026-11-13 again), not only those the first plan placed.
+- **The extra canisters give him every soul he does not otherwise get.** **Reading:** "multiple" is taken: each extra
+  canister holds several souls, so that with all of them he owns every soul once. The souls are dealt in vanilla
+  Aria's order (the castle area where each soul's enemy is first met), early souls in early canisters, so the power
+  curve holds; random is the randomizer's, later. The Sector 4 data room's spot (3.1's "another soul or armour") is
+  one more such canister.

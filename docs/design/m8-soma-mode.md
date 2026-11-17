@@ -7,7 +7,8 @@ there. Nothing of the mode is built yet. Claims are tagged as in every design do
 
 Revised the same day after the lead's corrections: no max-up items (Aria raises maxima by levels; station enemies give
 experience instead), Soma's water rule, the free back-dash, Buer for bomb blocks; and the raised one-block holes
-discussed (4.1).
+discussed (4.1). Then, after the approval: every soul must work on the station, and the extra canisters give him every
+soul (3.2, 5).
 
 ## 1. The journey
 
@@ -77,7 +78,7 @@ weapon steps.
 | Yakuza (0/86) | Space Jump | **Hippogryph** (high jump) | any height, as in the Samus mode |
 | Nettori (2/22) | Plasma Beam | a weapon | a later step |
 | Nightmare (5/20) | Gravity Suit | **Skula** (yellow) | water no longer slows him; with Galamoth, lava and most acid (the lead) |
-| Sector 4 data room (4/4) | Diffusion Missiles | another soul canister, or armour | free: the back-dash is given |
+| Sector 4 data room (4/4) | Diffusion Missiles | a canister of several souls (3.2) | free: the back-dash is given |
 | Wave Core-X (6/16) | Wave Beam | **Giant Bat** (blue, flight) | late, as flight should be |
 | Ridley (1/27) | Screw Attack | **Giant Ghost** (blue) | Screw Attack blocks (the lead) |
 
@@ -97,9 +98,16 @@ Samus.
 - **Energy Tank spots (20): healing items** (the lead: "healing items to match energy tanks"): the castle's potions
   and food, in vanilla order.
 - **The other 86 (49 Missile Tank, 32 Power Bomb Tank, 2 metroid and 3 event spots):** the castle's weapons (25,
-  the three of 3.1 apart) and armour and accessories (23), in vanilla order; its remaining consumables (16); and **other
-  soul canisters** in the rest (22). Every soul placed must then work on the station, so which souls is a decision
-  (9); money stays out, since nothing on the station sells.
+  the three of 3.1 apart) and armour and accessories (23), in vanilla order; its remaining consumables (16); and **soul
+  canisters** in the rest (22). Money stays out, since nothing on the station sells.
+- **Every soul** (the lead: "We need to get every soul working on the station ... they may as well either be random
+  or multiple so Soma ends up with all of them"): those 22 and the Sector 4 data room's spot are 23 canisters of
+  several souls each, which together give him every soul nothing else does. Aria has 120 (55 red, 24 blue, 35 yellow,
+  6 ability; `seeds/soma-demo-100.json`, from DSVEdit's ranges); 3.1 gives 13 and a new Soma has the Winged Skeleton
+  (`m4-soma-combat.md` 3.1, VERIFIED), so 106 are left: four or five a canister. They are dealt in vanilla order (the
+  castle area where each soul's enemy is first met; the Gravekeeper and Kicker Skeleton souls by their own castle
+  places), so an early canister holds early souls. Random is the randomizer's, later. A canister of several souls
+  shows one box naming them (to be designed with the pickups).
 - **Order:** each spot's rank is the step of 3.1 after which Soma can first reach it; the castle's items are dealt by
   rank. A generator (`tools/soma_pickups.py`, the mirror of `tools/samus_pickups.py`) computes the ranks from the
   station's door graph (`build/hero-gates/fusion_door_graph.json`, `port-hero-gates.md` 6) with the gates of 4 in
@@ -151,11 +159,12 @@ against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, d
 - **His menu.** Five of the placed souls are blue and two red, one of each equipped at a time, so he swaps souls all
   the time: a Soma page in MARS's own menu (the decision of 2026-11-13: the station keeps MARS's menu and gets a Soma
   page beside it) with his soul set, his equipment and his items. The first piece after the journey.
-- **The souls that must work** are those placed (3.1 and the canisters of 3.2): station enemies drop none, so these are
-  all he can own in the mode. Built today: the back-dash, slide, double jump and Hippogryph (from his record) and the
-  Winged Skeleton's spear (`m3-heroes.md` 5, VERIFIED then). To build: Slime, Buer, Mandragora, Giant Ghost, Black
-  Panther, Flying Armor, Giant Bat, Skula, Undine, Galamoth, and the canisters' souls of 3.2. Every other soul is the
-  randomizer's, later.
+- **Every soul must work on the station** (the lead, 2026-11-13 and again 2026-11-17). Built today: the back-dash,
+  slide, double jump and Hippogryph (from his record) and the Winged Skeleton's spear (`m3-heroes.md` 5, VERIFIED
+  then). First the gate souls (Slime, Buer, Mandragora, Giant Ghost, Black Panther, Flying Armor, Giant Bat, Skula,
+  Undine, Galamoth), then the rest in the canisters' order, so that whatever slice the lead plays gives only souls
+  already built. Before the rest is sized, a survey by kind: many yellow souls only change his stats or resistances,
+  many red souls are a projectile of one shape, and the blue ones are companions with their own behaviour.
 - **Experience** (the lead: "Add experience to killing station enemies"): a station enemy he kills gives experience,
   and his levels raise his maximum HP, MP and his stats by Aria's own rule (his record holds his experience and level;
   Aria's level table is in the ROM). Proposed: a Fusion enemy's experience from its own health in Fusion's stat table,
@@ -195,13 +204,14 @@ and every item boss beaten first; a decision, 9).
 | Pickups | `tools/soma_pickups.py` (generator and table), the seed, the station's tanks, data pads and Core-X giving his things while he is the hero, with Aria's item icons and message | 2 aw |
 | Experience | station kills give experience; Aria's levels on the station | 1 aw |
 | Weapons | the castle's 28 weapons drawn and swung on the station | 1 to 1.5 aw |
-| Gate souls | the ten souls of 5 and their block breaking (4); the canisters' souls apart | 3 aw |
+| Gate souls | the ten souls of 5 and their block breaking (4) | 3 aw |
+| Every other soul | about 105 souls on the station, in the canisters' order; a survey by kind first | not sized: likely the largest piece (8 aw or more, ASSUMED) |
 | Water, hazards, ladders, raised holes | the lead's water rule, Fusion's rates, climbing, 4.1 | 2 aw (ladder art apart) |
 | Faults of 6 | | 1.5 aw |
 | Bosses | the eleven item bosses as Soma, then the SA-X and the rest | 2 to 4 aw (not sized: nothing measured) |
 | Balance | his damage and the damage he takes, after a first play | 0.5 aw and the lead's tuning |
 
-About 16 to 19 aw in all, more with every extra soul. **Proposed first slice for the lead to play:** the journey, his
+About 16 to 19 aw for everything but the other souls, which may double it. **Proposed first slice for the lead to play:** the journey, his
 moves, his menu, the pickups, experience, and the Main Deck and Sectors 1 and 2 as far as Zazabi (Slime, Skeleton
 Blaze, Buer, Malphas, the mid-air slide; the bosses Arachnus, the Charge Core-X and Zazabi), as the Samus mode was
 played in stages.
@@ -209,8 +219,9 @@ played in stages.
 ## 9. Decisions for the lead
 
 1. The ability spots' table (3.1).
-2. The minor spots (3.2): healing items at the 20 Energy Tank spots, then gear, the remaining consumables and about 22
-   other soul canisters; which souls.
+2. The minor spots (3.2): healing items at the 20 Energy Tank spots, then gear, the remaining consumables and 22
+   soul canisters; with the Sector 4 data room's, 23 canisters of several souls that give him every soul (the lead,
+   after the approval).
 3. The raised holes (4.1): the mid-air slide, with room edits for what it cannot reach, after the count.
 4. Giant Ghost: his body breaks Screw Attack blocks while the ghost is out, or the ghost's body.
 5. Mandragora breaks bomb blocks as well as Power Bomb blocks (as a power bomb does), or only its own.
