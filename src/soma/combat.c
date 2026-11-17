@@ -154,6 +154,8 @@ extern void soma_hero_kill(u32 slot);
  * Aria's ordinary MP return going on beside it); at 0 MP, or R again, the radius shrinks 2 px a frame and the
  * wheels go. A wheel's box is 20 x 20 px (sub_08042884(e, 0x1414F6F6)). State at IWRAM 0x030061C4-0x030061DF. */
 #define SOUL_BUER 4
+#define SOUL_GIANT_GHOST 6              /* m8 26 */
+#define CAA_SCREW_ATTACK 12
 #define R_BLUE_SOUL (0x10 + 0x0E)
 #define BU_RAD 28
 #define BU_TURN 0x200
@@ -492,13 +494,44 @@ static void bomb_at(s32 ysub, s32 xsub)
 #endif
 }
 
+/* m8 26: Giant Ghost (blue soul 6), the gate for Screw Attack blocks (the lead's decision 4: "his body breaks Screw
+ * Attack blocks while the ghost is out"). Aria's record has the toggle flag, and the upkeep is the blue souls' own
+ * (1 MP every 12 frames, measured with tools/spikes/soma-mode/ghost.py), so it switches as Buer does. While it is
+ * out, the points just outside his box (12 x 28 px standing, 14 px high crouched or sliding: soma.c) go through
+ * Fusion's ClipdataProcess with the Screw Attack's action, as her spinning body's edges do: three on each side, three
+ * above his head and three under his feet. The ghost itself (Aria's companion, drawn 16 px above his feet) is not
+ * built. */
+static void screw_at(s32 ysub, s32 xsub)
+{
+    if (xsub < 0 || ysub < 0)
+        return;
+#ifndef SC_MUT_GHOST_NO_BLOCKS      /* the soma-ghost check's breakage: his body breaks nothing */
+    sa_gCurrentClipdataAffectingAction = CAA_SCREW_ATTACK;
+    sa_ClipdataProcess((u16)ysub, (u16)xsub);
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+    G.bombs++;
+#endif
+}
+
+static void ghost_body(void)
+{
+    s32 x = S_X >> 8, y = S_Y >> 8, h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4, d;
+    for (d = 0; d < 3; d++) {
+        s32 yy = y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xx = x + (d - 1) * 4 * 4;
+        screw_at(yy, x - 7 * 4);
+        screw_at(yy, x + 7 * 4);
+        screw_at(y - h - 4, xx);
+        screw_at(y + 4, xx);
+    }
+}
+
 /* One frame of Buer (m8 24): the switch, the upkeep, the radius and centre, the wheels and what they touch. */
 static void guard_step(void)
 {
     u32 k;
     s32 cx, cy;
 
-    if (G.blue != SOUL_BUER) {
+    if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST) {
         G.on = 0;
         return;
     }
@@ -517,6 +550,10 @@ static void guard_step(void)
     }
     if (!G.on)
         return;
+    if (G.blue == SOUL_GIANT_GHOST && G.on == 2)
+        G.on = 0;                       /* (the ghost's own leaving is not built: m8 26) */
+    if (!G.on)
+        return;
     if (G.on == 1) {
         if (++G.drain >= BU_DRAIN) {
             G.drain = 0;
@@ -526,6 +563,10 @@ static void guard_step(void)
             } else {
                 S_MP--;
             }
+        }
+        if (G.blue == SOUL_GIANT_GHOST) {
+            ghost_body();
+            return;
         }
         if (G.rad < BU_RAD)
             G.rad++;
@@ -688,7 +729,7 @@ static u32 red_out(void)
 
 const u16 *sc_soul_palette(void)
 {
-    if (!red_out() && G.on)
+    if (!red_out() && G.on && G.blue == SOUL_BUER)
         return sa_aria_buer_palette;            /* m8 24: the wheels' (they share row 2 with a thrown soul's) */
     return C.soul == SOUL_SLIME ? sa_aria_slime_palette : sa_aria_wskel_palette;
 }
@@ -699,7 +740,7 @@ void sc_transfer(void)
     u32 r, w;
     if (!sc_spear_active())
         return;
-    if (G.on)
+    if (G.on && G.blue == SOUL_BUER)
         for (r = 0; r < 2; r++)
             for (w = 0; w < 16; w++)
                 VRAM_OBJ[(BU_TILE + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_buer_tile + r * 0x200))[w];
@@ -738,7 +779,7 @@ static const u16 SIN[65] = {
 u32 sc_draw(u32 slot, u32 prio)
 {
     u32 k, j;
-    for (k = 0; G.on && k < 2 && slot < 128; k++) {     /* m8 24: Buer's wheels, Aria's 16 x 16 cell */
+    for (k = 0; G.on && G.blue == SOUL_BUER && k < 2 && slot < 128; k++) {  /* m8 24: Buer's wheels */
         s32 x = (G.wx[k] >> 2) - (sa_gBg1XPosition >> 2) - 8, y = (G.wy[k] >> 2) - (sa_gBg1YPosition >> 2) - 8;
         u16 *o;
         if (x <= -16 || x >= 240 || y <= -16 || y >= 160)

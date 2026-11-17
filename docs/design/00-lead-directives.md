@@ -1504,3 +1504,11 @@ What this fixes:
 
 What this fixes: the Soma mode's pieces (`m8-soma-mode.md` 8, the first slice's order) are taken one after another
 without asking, each built, checked, documented and committed, until the account's usage reaches 90 %.
+
+**The lead, the same day, while the gate souls were being built:**
+
+> You may surpass the 90% limit, finish this session of work
+
+What this fixes: the stop at 90 % usage is lifted for this session: the piece in progress (Giant Ghost) is finished,
+checked, documented and committed past it. **Reading:** "this session of work" is the session that received it; the
+next session starts from the hand-over (`m8-soma-mode.md` 20 to 26 and the list there).

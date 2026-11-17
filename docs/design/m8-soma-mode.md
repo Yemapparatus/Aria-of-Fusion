@@ -845,3 +845,46 @@ power bomb does). `src/soma/combat.c` (`mandragora_step`), spike `tools/spikes/s
 Not built: its picture (Aria draws the plant from several parts and whitens the screen: art work for later; on the
 station nothing is seen but the blocks breaking), its sound, its harm to enemies in the box (multiplier 400, the
 balance piece). With a new Soma's 80 MP it cannot be used until his maximum MP passes 110 (as in Aria).
+
+## 26. Built: Giant Ghost's soul on the station, his body breaking Screw Attack blocks (2026-11-17)
+
+The fourth gate soul (section 4: "Screw Attack blocks: Giant Ghost Soul"; decision 4: his body breaks them while the
+ghost is out). `src/soma/combat.c` (`ghost_body`, in `guard_step` with Buer), spike `tools/spikes/soma-mode/ghost.py`,
+check `soma-ghost` and `soma-ghost-mars-demo`.
+
+- **Aria's Giant Ghost, measured** (the spike, Dance Hall 03-23): its record in the blue soul table has the toggle
+  flag, as Buer's (+5 = 2); R makes one entity (update 0x0802F96C) that stays at his position, its picture a 32 x
+  32 cell centred 16 px above his feet (tiles at vanilla 0x081E09AC, palette 0x0820B62C); MP 80 to 70 by frame 147
+  (1 every 12 frames, the blue souls' upkeep, with Aria's ordinary return beside it); R again: gone within 10 frames
+  (VERIFIED). What the ghost does to enemies was not read.
+- **On the station:** R with Giant Ghost equipped (blue byte 6) and MP over 0 switches it on, R again or 0 MP off, the
+  drain as Buer's (section 24). While it is out, twelve points just outside his box (12 x 28 px standing, 14 px high
+  crouched or sliding) go through Fusion's `ClipdataProcess` with the Screw Attack's action (CAA_SCREW_ATTACK): three
+  on each side, three above his head, three under his feet. So he walks, jumps or drops through Screw Attack blocks
+  while it is out, as Samus does while she spins (INFERRED: her collision applies the action at her body's edges;
+  not compared point for point).
+- **The check** (`tools/emu_checks/soma_ghost.py`): Giant Ghost owned and equipped, MP 80, Sector 1's west tube
+  room; two Screw Attack blocks (clip value 0x59) put in the cell column right of his at his body's two heights; R,
+  then RIGHT for 40 frames: both broken, he walks on to x 134 (the column ends at 96); MP 72 at frame 143 (Aria 70 to
+  71 there: the unit's own 64-frame return may move it by one); R again: off. VERIFIED on the vanilla and mars-demo
+  bases. Mutation `noblocks` (`SC_MUT_GHOST_NO_BLOCKS`): the blocks stay and stop him at x 73; fails.
+
+Not built: the ghost's picture (a 32 x 32 cell needs 16 OBJ tiles; which are free on the station beyond Samus's beam
+rows was not measured), its leaving (it goes at once on the station), what it does to enemies. On the station
+nothing shows that it is out but his MP falling: the picture is the next step for this soul.
+
+## 27. Where the first slice stands (hand-over, 2026-11-17)
+
+Built and checked (sections 10 to 26): the journey, his moves, the mid-air slide, his page (souls, abilities,
+weapon, armour, accessory, items, level and experience), experience from station kills, and four gate souls:
+Slime (missile blocks), Buer (bomb blocks and chains), Mandragora (Power Bomb and bomb blocks), Giant Ghost (Screw
+Attack blocks). Next, in the plan's order:
+- **The other gate souls** (section 4): Black Panther (his dash breaks Speed Booster blocks), Flying Armor (float),
+  Giant Bat (flight), Skula and Undine (water), Galamoth (heat, cold, lava, acid at Fusion's rates). Each to be read
+  and measured in Aria first, as these were.
+- **Pictures not yet drawn:** Mandragora (section 25), the Giant Ghost (section 26: needs 16 free OBJ tiles,
+  measured first). Buer's flames and the Slime's animation (single frames today).
+- **What the souls do to enemies:** Buer's wheels, Mandragora's box, the Giant Ghost (the balance piece, with the
+  armour and accessories' figures, section 21, and the experience factor, section 20).
+- **The pickups** wait for the lead's approval of the placement table (section 18).
+- Aria's LEVEL UP sign on the station (section 20).
