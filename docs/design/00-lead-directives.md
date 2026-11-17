@@ -1539,3 +1539,12 @@ tank at the spot, so the double jump cannot yet be taken on his first visit. **R
 double jump on his first visit to the Quarantine Bay; round 2 finds out when the tank appears and makes it takeable
 then by a data-only change if there is one (room edits are approved where necessary), reporting what was edited.
 
+**The lead, the same night, asked whether a data-only room edit may put the double jump in the Quarantine Bay at the
+start:**
+
+> Yes, edit it
+
+What this fixes: the Reading above is confirmed. Room 71 is edited, data only and for the Soma mode's image, so that
+Malphas (the double jump) can be taken on his first visit to the Quarantine Bay; what was edited is reported
+(`m8-soma-pickups.md`).
+
