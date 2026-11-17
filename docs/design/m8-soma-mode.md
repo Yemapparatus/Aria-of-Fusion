@@ -732,3 +732,45 @@ mutation `noitem`.
 
 His menu's rows are now all there but his picture (section 12). What the souls, armour and accessories do on the
 station is the gate souls' and the balance pieces' work.
+
+## 23. Built: the Slime soul on the station, breaking missile blocks (2026-11-17)
+
+The first gate soul (section 4: "Missile blocks: Slime Soul"). `src/soma/combat.c` (`slime_step`, the throw, the
+drawing), spike `tools/spikes/soma-mode/slime.py`, check `soma-slime` and `soma-slime-mars-demo`.
+
+- **Aria's Slime, read and measured.** Its use routine is `SkillSlimeUse` (0x0802CFC4) and its step `sub_0802CE20`
+  (cvaos asm `code_080211F0.s`, read): the entity is made 12 px in front of him and 26 px above his feet, moves at
+  3 px a frame (0x30000) at an angle of 0x1000 plus a random 0 to 0x3FF (in 1/65536 turns: 22.5 to 28.1 degrees
+  below level, mirrored to 0x8000 minus that when thrown left), lives 256 frames (0x100), and each frame, after its
+  move, tests 4 px below it (above while rising) and 4 px ahead: a floor or ceiling turns the angle to minus itself,
+  a wall to 0x8000 minus itself; on a sloped floor Aria adds a turn by the slope's kind (0x4000, 0x5556 or 0x63D8,
+  signed). Its record in Aria's red soul table: cost 20 MP, 2 at once, multiplier 140 (read from the image). Measured
+  in Aria (the spike, Dance Hall 03-23 and a second room): velocity (-2.730, 1.242) px a frame thrown left (24.5
+  degrees) and the floor turning it up (VERIFIED, as the code says); in the second room a turn from 155.5 to 64.2
+  degrees, which is the floor's turn with the slope figure 0x63D8 subtracted (155.5 degrees reflected, less 140.6:
+  63.9; INFERRED). Its picture: two 8 x 8 OAM entries in palette row 2, the tiles at vanilla 0x0825F31C and 0x200 after, the
+  palette at 0x08266498 (found by matching Aria's VRAM against the ROM, as the spear's were).
+- **On the station:** the same, in the unit's units (`combat.c`): the throw (UP+B with the Slime equipped, Aria's
+  cost and limit from its table), the move, the two tests with Fusion's solid test (`ClipdataProcessForSamus`), the
+  turns, the life, gone when it leaves the room. The random part of the angle comes from the unit's frame counter
+  (ASSUMED: Aria's generator is not Fusion's). Where Aria pushes it out of a surface by the depth the collision returns,
+  the station steps it back (INFERRED: the same line within a pixel; at a corner it stands one frame). Sloped floors
+  are treated as flat (not built). Its picture is the first frame Aria shows (two tiles at OBJ tiles 0x84 and 0xA4,
+  beside the spear's; the palette in OBJ row 2 through Fusion's Samus palette buffer, as the spear's); Aria's own
+  animation of it is not followed. Sprites it touches take Aria's multiplier through the unit's scale, as the spear's
+  hits (it flies on; ASSUMED, as for the spear).
+- **Missile blocks.** Before each surface test, the test point goes through Fusion's own `ClipdataProcess` with the
+  missile's action (CAA_MISSILE), as the spear's point does: a missile block there breaks (and a hatch opens) before
+  the solid test, so the Slime passes where the block was. VERIFIED by the check.
+- **The check** (`tools/emu_checks/soma_slime.py`, the soma-life image): the Slime owned and equipped in his record,
+  MP 80, Sector 1's west tube room, two missile blocks (clip value 0x54) put on the floor 3 and 4 blocks ahead of him in
+  the room's clipdata in RAM. UP+B: MP 80 to 60 (the table's 20); made at (+12, -26) px from his whole pixel (11.25
+  and -26.75 from his position); 2.98 px a frame at 25.4 degrees; it turns up at the floor (step 19), down again under
+  the tube's ceiling, back off the far wall; the first block's clip value is 0 afterwards (broken; Fusion drew the
+  rubble). VERIFIED on the vanilla and mars-demo bases. Mutation `noblocks` (`SC_MUT_SLIME_NO_BLOCKS`): the blocks
+  stay (0x54) and it turns at the first one; fails.
+- **OBJ tiles** 0x84 and 0xA4 while a Slime is out (`m3-heroes.md` 6).
+
+Not built: sloped surfaces' turns; Aria's animation of the Slime and its last 32 frames (Aria changes its animation
+there); the slime's hit on an enemy beyond the spear's rule; a room's own missile blocks walked to (the check puts
+them in RAM).

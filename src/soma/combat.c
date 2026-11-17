@@ -11,9 +11,9 @@
  *    0.25 px/frame to rest, the same slide as letting go of the direction. No turn, no jump, no crouch change. In the
  *    air he keeps his motion; a sword-class swing ends when he lands.
  *  - The weapon is the one equipped in his record (Aria's player block +0x0C), the red soul likewise (+0x0D).
- *  - The red soul. Only the Winged Skeleton's spear (Aria's red soul 1, the one a new Soma has) is built: Aria's own
- *    cost and limit from its soul table, its own graphics and palette from the Aria half, its measured flight. A soul
- *    that is not built does nothing and costs nothing. Nothing of Fusion's is fired: Samus's ammunition is not read
+ *  - The red soul. The Winged Skeleton's spear (Aria's red soul 1, the one a new Soma has) and the Slime (m8 23, the
+ *    gate soul for missile blocks) are built: Aria's own cost and limit from its soul table, its own graphics and
+ *    palette from the Aria half, its measured or read flight. A soul that is not built does nothing and costs nothing. Nothing of Fusion's is fired: Samus's ammunition is not read
  *    or written.
  *  - MP comes back as in Aria: 1 MP every 64 frames, up to his maximum.
  *
@@ -93,6 +93,7 @@ extern void soma_hero_kill(u32 slot);
 #define CAA_MISSILE 8                   /* mf include/constants/clipdata.h */
 #define WEAK_MISSILE 8                  /* Fusion's weakness bit the missile handlers test */
 #define SOUL_WINGED_SKELETON 1
+#define SOUL_SLIME 32                   /* m8 23: Aria's red soul 31 (string 0xE3 + 31 "Slime"), its equipped byte */
 #define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
 
 /* The spear as Aria flies it (tools/spikes/soma-combat/spear.py): thrown 12 px in front and 27 px above the feet,
@@ -111,6 +112,20 @@ extern void soma_hero_kill(u32 slot);
 #define SP_ANGLE0 (-7)                  /* its angle when first seen, 1/256 turns (it points 7 units up) */
 #define SP_HALF_W 14                    /* hit box half-width, px (ASSUMED from the drawing) */
 #define SP_HALF_H 4
+
+/* m8 23: the Slime as Aria flies it (SkillSlimeUse 0x0802CFC4 and its step sub_0802CE20, cvaos asm code_080211F0.s,
+ * read; tools/spikes/soma-mode/slime.py measured it in two rooms): made 12 px in front of him and 26 px above his feet
+ * (sub_08031EA4(e, 12, -26)), it moves 3 px a frame at an angle of 0x1000 plus a random 0 to 0x3FF (1/65536 turns,
+ * 22.5 to 28.1 degrees below level; 0x8000 - that when thrown to the left). Each frame it moves, then tests 4 px below
+ * (or above, when rising) and 4 px ahead: a floor or ceiling turns the angle to -angle, a wall to 0x8000 - angle.
+ * Aria also turns it by its slope's figure on a sloped floor (not built: Fusion's slopes are treated as flat). It
+ * lives 256 frames and goes when it leaves the room. Its state in struct Spear: on 3, vy = life << 16 | angle. */
+#define SL_FRONT PX(12)
+#define SL_UP PX(26)
+#define SL_HALF 4                       /* px: Aria's +0x52 and +0x56 */
+#define SL_LIFE 256
+#define SL_SPEED 12                     /* 3 px a frame: 1024 x 3 / 256 per unit of the 8.8 sine */
+#define SL_ON 3
 
 /* The animations Aria plays, by weapon class (rows) and stance (ground, air, crouch), and the recovery animation of
  * frame P+N (standing, crouched). Measured: Knife and Short Sword (class 0), Broadsword (1), Spear (2). */
@@ -242,7 +257,7 @@ u32 sc_soul_throw(u32 grounded)
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 cost, most, i, out = 0, slot = 6;
     volatile struct Spear *sp;
-    if (C.soul != SOUL_WINGED_SKELETON) {       /* none equipped, or a soul this unit does not have yet */
+    if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME) {   /* none, or a soul not built yet */
         C.refused++;
         return 0;
     }
@@ -272,6 +287,13 @@ u32 sc_soul_throw(u32 grounded)
     sp->age = 0;
     sp->drawn = 0;
     sp->on = 1;
+    if (C.soul == SOUL_SLIME) {
+        u32 a = 0x1000 + ((S_FRAMES * 0x9E37u) >> 6 & 0x3FF);     /* Aria: 0x1000 + RandomNumberGenerator() & 0x3FF */
+        sp->x = ((S_X >> 10) << 10) + (sp->right ? SL_FRONT : -SL_FRONT);
+        sp->y = ((S_Y >> 10) << 10) - SL_UP;
+        sp->vy = (s32)((u32)SL_LIFE << 16 | (sp->right ? a : 0x8000 - a));
+        sp->on = SL_ON;
+    }
     C.hitMask[slot] = 0;
     C.kind = grounded ? 4 : 5;
     C.anim = AN_THROW;
@@ -287,8 +309,9 @@ u32 sc_soul_throw(u32 grounded)
 static void spear_hits(u32 k, volatile struct Spear *sp)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
-    s32 cx = sp->x >> 8, cy = sp->y >> 8, i;
-    s32 l = cx - SP_HALF_W * 4, r = cx + SP_HALF_W * 4, t = cy - SP_HALF_H * 4, b = cy + SP_HALF_H * 4;
+    s32 cx = sp->x >> 8, cy = sp->y >> 8, i, hw = sp->on == SL_ON ? SL_HALF : SP_HALF_W;
+    s32 hh = sp->on == SL_ON ? SL_HALF : SP_HALF_H;
+    s32 l = cx - hw * 4, r = cx + hw * 4, t = cy - hh * 4, b = cy + hh * 4;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -327,6 +350,80 @@ void sc_souls_clear(void)
         C.sp[k].on = 0;
 }
 
+/* The 8.8 sine of a 1/65536-turn angle, the quarter table interpolated (SIN is below, with the spear's drawing). */
+static const u16 SIN[65];
+static s32 sin16(u32 a)
+{
+    u32 i = (a >> 8) & 0xFF, f = a & 0xFF, q, s0, s1;
+    q = i & 63;
+    if ((i & 64) == 0) {
+        s0 = SIN[q];
+        s1 = SIN[q + 1];
+    } else {
+        s0 = SIN[64 - q];
+        s1 = SIN[63 - q];
+    }
+    s0 = (s0 * (256 - f) + s1 * f) >> 8;
+    return i & 128 ? -(s32)s0 : (s32)s0;
+}
+
+/* Blocks and hatches at a point, as Fusion's missile would treat them (a missile block it touches breaks). */
+static void missile_at(s32 ysub, s32 xsub)
+{
+    if (xsub < 0 || ysub < 0)
+        return;
+#ifndef SC_MUT_SLIME_NO_BLOCKS      /* the soma-slime check's breakage: the Slime breaks nothing */
+    sa_gCurrentClipdataAffectingAction = CAA_MISSILE;
+    sa_ClipdataProcess((u16)ysub, (u16)xsub);
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+#endif
+}
+
+/* One frame of a Slime (m8 23): Aria's move, its surface tests (after a missile block at the test point has had its
+ * chance to break), the turn, the life. */
+static void slime_step(u32 k, volatile struct Spear *sp)
+{
+    u32 a = (u32)sp->vy & 0xFFFF, life = (u32)sp->vy >> 16, hit = 0;
+    s32 vx = SL_SPEED * sin16(a + 0x4000), vy = SL_SPEED * sin16(a), cx, cy, py, px;
+
+    if (!sp->drawn) {
+        sp->drawn = 1;
+        sp->dx = sp->x;
+        sp->dy = sp->y;
+        return;
+    }
+    sp->x += vx;
+    sp->y += vy;
+    cx = sp->x >> 8;
+    cy = sp->y >> 8;
+    if (--life == 0 || cx < 0 || cy < 0 || cx >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1C)) * 64
+        || cy >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64) {
+        sp->on = 0;
+        return;
+    }
+    py = vy >= 0 ? cy + SL_HALF * 4 : cy - SL_HALF * 4;
+    missile_at(py, cx);
+    if (solid(py, cx)) {
+        sp->y -= vy;
+        hit = 2;
+    }
+    if (vx) {
+        px = vx < 0 ? cx - SL_HALF * 4 : cx + SL_HALF * 4;
+        missile_at(cy, px);
+        if (solid(cy, px)) {
+            sp->x -= vx;
+            if (!hit)
+                hit = 1;
+        }
+    }
+    if (hit)
+        a = (hit == 1 ? 0x8000 - a : 0x10000 - a) & 0xFFFF;
+    sp->vy = (s32)(life << 16 | a);
+    spear_hits(k, sp);
+    sp->dx = sp->x;
+    sp->dy = sp->y;
+}
+
 /* Every frame of soma_update: fly the spears. */
 void sc_souls_step(void)
 {
@@ -336,6 +433,10 @@ void sc_souls_step(void)
         s32 cx, cy, tip;
         if (!sp->on)
             continue;
+        if (sp->on == SL_ON) {
+            slime_step(k, sp);
+            continue;
+        }
         /* What is drawn this frame is where it was before this frame's move. That is Aria's own order on screen (its
          * OAM shows the entity's place of the frame before), and Fusion shows the OAM written now one frame later:
          * so on the throw frame the first place is written (seen one frame after the press, as in Aria), and from
@@ -389,6 +490,9 @@ void sc_souls_step(void)
  * is fired while he is the hero. The sheet's palette goes to OBJ row 2 through Fusion's own Samus palette buffer
  * (soma_gfx.c), so Fusion's fades reach it. */
 extern const u8 sa_aria_wskel_sheet[];
+extern const u8 sa_aria_slime_tile[];           /* m8 23: its two 8 x 8 tiles, the second 0x200 after the first */
+extern const u16 sa_aria_wskel_palette[], sa_aria_slime_palette[];
+#define SL_TILE 0x84                            /* and 0xA4: beside the spear's, in Samus's beam rows */
 extern u16 sa_gOamData[];
 extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
@@ -404,12 +508,24 @@ u32 sc_spear_active(void)
     return 0;
 }
 
-/* VBlank (soma_gfx.c sa_hero_transfer): the spear's 8 tiles, while one is out. */
+/* The colours of the soul that is out (soma_gfx.c puts them in OBJ row 2). */
+const u16 *sc_soul_palette(void)
+{
+    return C.soul == SOUL_SLIME ? sa_aria_slime_palette : sa_aria_wskel_palette;
+}
+
+/* VBlank (soma_gfx.c sa_hero_transfer): the spear's 8 tiles, while one is out; the Slime's 2. */
 void sc_transfer(void)
 {
     u32 r, w;
     if (!sc_spear_active())
         return;
+    if (C.soul == SOUL_SLIME) {
+        for (r = 0; r < 2; r++)
+            for (w = 0; w < 8; w++)
+                VRAM_OBJ[(SL_TILE + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_slime_tile + r * 0x200))[w];
+        return;
+    }
     for (r = 0; r < 2; r++) {
         const u32 *s = (const u32 *)(sa_aria_wskel_sheet + (r + 1) * 0x200 + 12 * 0x20);
         volatile u32 *d = VRAM_OBJ + (SP_TILE + 32 * r) * 8;
@@ -444,6 +560,24 @@ u32 sc_draw(u32 slot, u32 prio)
         u16 *o;
         if (!sp->on || sp->drawn != 1)
             continue;
+        if (sp->on == SL_ON) {
+            /* m8 23: Aria's two 8 x 8 entries, measured at its position (thrown left, flipped): one at (-4, -4), the
+             * other at (-1, -5); mirrored when thrown right. Aria's own animation is not followed (one picture). */
+            s32 cx = ((sp->dx >> 8) >> 2) - (sa_gBg1XPosition >> 2), cy = ((sp->dy >> 8) >> 2) - (sa_gBg1YPosition >> 2);
+            for (j = 0; j < 2 && slot < 128; j++) {
+                s32 ox = j ? (sp->right ? -7 : -1) : -4, oy = j ? -5 : -4;
+                x = cx + ox;
+                y = cy + oy;
+                if (x <= -8 || x >= 240 || y <= -8 || y >= 160)
+                    continue;
+                o = sa_gOamData + 4 * slot;
+                o[0] = (u16)(y & 0xFF);
+                o[1] = (u16)((x & 0x1FF) | (sp->right ? 0 : 1u << 12));
+                o[2] = (u16)((SL_TILE + 32 * j) | (prio << 10) | (SP_PAL_ROW << 12));
+                slot++;
+            }
+            continue;
+        }
         if (sp->on == 2 && sp->age >= 2 && !(sp->age & 1))
             continue;                       /* stopped: it blinks, as in Aria */
         x = ((sp->dx >> 8) >> 2) - (sa_gBg1XPosition >> 2) - 32;

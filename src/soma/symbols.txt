@@ -85,3 +85,6 @@ soma_a_lv_con                   0x080E1DE0  data   aria     # u8[20]: CON
 soma_a_lv_int                   0x080E1DF4  data   aria     # u8[20]: INT (levels not divisible by 4)
 soma_a_lv_mp                    0x080E1E08  data   aria     # u8[20]: maximum MP
 soma_a_items                    0x08505B3C  data   aria     # Aria's item records, 32 x 16 B: +8 type, +0xA amount (cvaos sub_0804B36C); m8 his page's items
+# m8 23 the Slime soul on the station (combat.c; tools/spikes/soma-mode/slime.py found them by Aria's VRAM)
+sa_aria_slime_tile              0x0825F31C  data   aria     # its first 8 x 8 tile; the second is 0x200 after it
+sa_aria_slime_palette           0x08266498  data   aria     # its 16 colours (OBJ row 2 in Aria while it flies)

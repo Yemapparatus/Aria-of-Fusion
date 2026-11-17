@@ -775,7 +775,7 @@ EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion R
 and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.
 
 **OBJ tiles and palette rows, Soma in Fusion.** His 64 x 64 cell: tiles 0x00-0x0F, 0x20-0x2F, 0x40-0x4F, 0x60-0x6F.
-The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3 (Samus's beam tiles; not restored: fine
+The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23): 0x84 and 0xA4 (Samus's beam tiles; not restored: fine
 while every return to Samus is a fresh start of Fusion, a swap in place would have to reload them). OBJ palette rows
 0 (his), 1 (sword), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 26-31.
 Fusion's track groups 2, 3 and 7.

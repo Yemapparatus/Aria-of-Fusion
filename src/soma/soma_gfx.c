@@ -138,7 +138,7 @@ static void play(unsigned n)
 extern unsigned sc_draw(unsigned slot, unsigned prio);
 extern void sc_transfer(void);
 extern unsigned sc_spear_active(void);
-extern const u16 sa_aria_wskel_palette[];
+extern const u16 *sc_soul_palette(void);
 #define AN_JUMP_MOVING 11   /* rising with a direction held */
 #define AN_REC_STAND 5      /* recovery after a standing swing (sword and heavy classes) */
 #define AN_REC_CROUCH 7     /* recovery after a crouched swing */
@@ -424,10 +424,11 @@ void soma_update_graphics(void)
     sa_gSamusPalette[0] = sa_aria_soma_palette[0];
     sa_gSamusPalette[16] = sa_aria_sword_palette[0];
     sa_gSamusPaletteLength = 64;
-    if (sc_spear_active()) {    /* stage 4: the thrown soul's colours in OBJ row 2 while one is out */
+    if (sc_spear_active()) {    /* stage 4: the thrown soul's colours in OBJ row 2 while one is out (m8: its own) */
+        const u16 *sp = sc_soul_palette();
         for (i = 1; i < 16; i++)
-            sa_gSamusPalette[32 + i] = k ? blend(sa_aria_wskel_palette[i], to, k) : sa_aria_wskel_palette[i];
-        sa_gSamusPalette[32] = sa_aria_wskel_palette[0];
+            sa_gSamusPalette[32 + i] = k ? blend(sp[i], to, k) : sp[i];
+        sa_gSamusPalette[32] = sp[0];
         sa_gSamusPaletteLength = 96;
     }
 }
