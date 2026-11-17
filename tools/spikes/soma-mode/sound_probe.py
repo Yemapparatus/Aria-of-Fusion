@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""soma-mode spike (research only): which of Aria's songs start, on which frame, while Soma uses a blue soul in the
+castle (docs/design/m8-soma-mode.md 38; the Giant Bat's and Black Panther's sounds). The soma-combat lab's image: New
+as Soma, the soul (SOUL="Giant Bat" default) given and equipped, a hand-over to a castle room, a step LEFT, then a key
+script; per frame the song header of Aria's music players 2-6 (gMPlayTable's info RAM, as
+tools/spikes/hero-sound/aria_probe.py reads it) mapped to song ids through the image's gSongTable; prints every frame
+a player's header changes or its status goes from idle to busy. Writes build/soma-combat/sound-<tag>/sound.json.
+
+    SOUL="Black Panther" python3 tools/spikes/soma-mode/sound_probe.py [ARRIVAL] [SCRIPT]
+
+SCRIPT is "KEYS:frames,..." (KEYS "none" or keys joined with "+").
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "soma-combat"))
+import lab as L  # noqa: E402
+from ghost import string, A_BLUE, A_BLUE_INV  # noqa: E402
+
+INFO = [0x03005360, 0x030053E0, 0x03005420, 0x030054B0, 0x03005460, 0x030052E0, 0x03005320, 0x030053A0]
+SONGS = 0x0827CD38
+DEFAULT = "R:3,none:60,R:3,none:40"
+
+
+def main():
+    arrival = int(sys.argv[1], 0) if len(sys.argv) > 1 else 0x8001
+    script = sys.argv[2] if len(sys.argv) > 2 else DEFAULT
+    steps = [(k, int(n)) for k, n in (s.split(":") for s in script.split(","))]
+    soul_name = os.environ.get("SOUL", "Giant Bat")
+    tag = soul_name.lower().replace(" ", "-")
+    lab = L.Lab("sound-" + tag, None, variant="lab-spear")
+    img = open(lab.img, "rb").read()
+    names = [string(img, lab.delta, 0x11A + i) for i in range(25)]
+    soul = names.index(soul_name)
+    tab = SONGS + lab.delta - 0x08000000
+    ids = {int.from_bytes(img[tab + 8 * i:tab + 8 * i + 4], "little"): i for i in range(495)}
+    watch = [(INFO[p], 32) for p in range(2, 7)] + [(INFO[p] + 4, 32) for p in range(2, 7)] + [(L.A_MP, 16), (L.ENT + 0x42, 16)]
+    t = lab.t
+    rows, events = [], []
+    try:
+        lab.new_soma()
+        lab.aria_goto(arrival)
+        t.write(A_BLUE_INV + soul // 2, 8, t.read(A_BLUE_INV + soul // 2, 8) | (1 << (4 * (soul & 1))))
+        t.write(A_BLUE, 8, soul)
+        t.write(L.A_MP, 16, 80)
+        t.keys("LEFT")
+        t.run(40)
+        t.keys("none")
+        t.run(30)
+        f0 = 0
+        for k, n in steps:
+            t.keys(k)
+            got, _ = t.frames(n, watch)
+            for i, r in enumerate(got):
+                v = r["v"]
+                rows.append({"f": f0 + i, "k": k, "hdr": [ids.get(h, h) for h in v[0:5]], "st": v[5:10],
+                             "mp": v[10], "x": v[11]})
+            f0 += n
+        t.keys("none")
+    finally:
+        lab.close()
+    prev = None
+    for r in rows:
+        for p in range(5):
+            busy = bool(r["st"][p] & 0xFFFF) and not (r["st"][p] & 0x80000000)
+            if prev is not None:
+                pb = bool(prev["st"][p] & 0xFFFF) and not (prev["st"][p] & 0x80000000)
+                if r["hdr"][p] != prev["hdr"][p] or (busy and not pb):
+                    events.append((r["f"], r["k"], p + 2, r["hdr"][p], busy))
+        prev = r
+    lab.save("sound.json", {"soul": soul_name, "script": script, "rows": rows, "events": events})
+    for e in events:
+        print("frame %d keys %s: player %d song %r busy %r" % e, "x", rows[e[0]]["x"])
+
+
+if __name__ == "__main__":
+    main()

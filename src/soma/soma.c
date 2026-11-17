@@ -822,6 +822,7 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
     s32 x = *px, y = *py, pvx, pvy, nx, ny, e, k;
     u32 v = in & (KEY_UP | KEY_DOWN), h = in & (KEY_LEFT | KEY_RIGHT);
     if (!BAT.phase) {               /* the first frame: whatever he was doing ends; the bat hovers where he was */
+        { extern void soma_snd(u32 ev); soma_snd(7); }   /* m8 38: Aria's 0x8F as he changes */
         BAT.phase = 1;
         BAT.t = 0;
         BAT.starts++;
@@ -1022,6 +1023,7 @@ u32 soma_update(void)
     u32 locked;             /* stage 4: the attack state withholds control this frame */
     u32 dash = 0;           /* m8 30: Black Panther's dash set his speed this frame */
     u32 fl;                 /* m8 31: Flying Armor's float lightens this frame's fall */
+    u32 pan_was;            /* m8 38: he dashed the frame before */
 
     soma_resolve();
     if (!S.on) {
@@ -1177,6 +1179,7 @@ u32 soma_update(void)
         locked = 0;
     }
 
+    pan_was = PAN.dash;             /* m8 38: a dash that begins this frame plays its sound */
     PAN.dash = 0;                   /* m8 30: set again below by an ordinary frame that dashes */
     {
         /* m8 29: the Giant Bat. A hit or a freeze ends the flight (ASSUMED: Aria's own test, the player flags
@@ -1403,6 +1406,7 @@ u32 soma_update(void)
     sc_souls_step();
     S.attack = W.t;
     PAN.dash = (u8)dash;
+    if (dash && !pan_was) { extern void soma_snd(u32 ev); soma_snd(8); }  /* m8 38: Aria's 0x9A as his dash begins */
     if (dash) {
         PAN.fast = 1;
         PAN.frames++;

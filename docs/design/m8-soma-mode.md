@@ -1013,7 +1013,7 @@ because his jump is much shorter than hers. Lane E's second piece of the Opus 5.
   once): 2 px instead of 9 after letting go; fails. Recorded in `build/mut-bat-tall`, `build/mut-bat-stop`.
 
 Not built: what touching an enemy does while he is the bat (Aria's contact rule for the bat not measured: Fusion's
-own contact applies to his smaller box); the bat's sound (Aria plays song 0x8F on the change); its time-out when the
+own contact applies to his smaller box); the bat's sound (Aria plays song 0x8F on the change; built in section 38); its time-out when the
 soul is unequipped from his page while flying (he is simply himself again, `bat_fit` applied). Not run by the check:
 a hit or a pad during flight, changing back inside the gap (the crouched case), a room's door flown through.
 
@@ -1070,7 +1070,7 @@ while she boosts). Lane E's third piece of the Opus 5.5 round (`m8-orchestration
   and stop him at x 89.75; fails. `slow` (`SOMA_MUT_PANTHER_SLOW`, the dash at the walk's speed): 1.5 a frame; fails.
   Recorded in `build/mut-panther-noblocks`, `build/mut-panther-slow`.
 
-Not built: the dash's sound (Aria's song 0x9A, when the player's +0x6D is 3, not decoded) and whatever Aria's flag
+Not built: the dash's sound (Aria's song 0x9A, when the player's +0x6D is 3, not decoded; built in section 38) and whatever Aria's flag
 +0x1C does besides the speed (afterimages were not seen in the frames looked at); its harm to enemies. Not run by the
 check: blocks in the floor under a dash or over a dashing jump, a dash in the air, the reforming kind (0x6B,
 `SPEEDBOOST_BLOCK_REFORM`, reformed by Fusion's own timer with Samus's position, which is his). The shafts only a
@@ -1360,3 +1360,31 @@ and 0xBC-0xBF are Fusion's to write when it loads her weapons).
 Compared by eye (screenshots `build/test/soma-pictures/G-040.png`, `M-30.png`, `A-015.png` against the spikes' under
 `build/soma-combat/`): the same shapes and colours; on the station the tube room's foreground covers the pictures
 where it covers him (the same priority as his body), and the plant lacks Aria's transparency and white flash.
+
+## 38. Built: the Giant Bat's and Black Panther's sounds (2026-11-17, lane E round 2)
+
+Sections 29 and 30 left both silent. `src/soma/sound.c` (`SOMA_SND_BAT`, `SOMA_SND_DASH`), two calls in
+`src/soma/soma.c`; spike `tools/spikes/soma-mode/sound_probe.py` (`SOUL=`, a key script); check `soma-sounds` and
+`soma-sounds-mars-demo`.
+
+- **Aria, read and measured.** Both are one-track songs of music player 4 (his movement sounds; read from the song table
+  by `tools/spikes/hero-sound/aria_players.py`): 143 (0x8F, priority 50) and 154 (0x9A, 55). `SkillBlackPantherUse`
+  (0x0802E3DC, read) plays 154 when the player's +0x6D is 3 and its own +0xB is clear, sets +0xB, and clears it again on
+  any frame +0x6D is not 3: once each time that state begins. Measured (the spike, the castle room of arrival 0x8001;
+  VERIFIED): R with the Giant Bat: 143's header on player 4 the frame after the press, nothing as he changes back.
+  Black Panther: LEFT with R from standing: 154 the frame after the press, once through a 20-frame dash; a 6-frame
+  dash begun with a turn: none; one begun with a turn and held: 154 12 frames after the press. So +0x6D = 3 is his
+  dash, entered once a turn is over (INFERRED from those three).
+- **On the station:** the bat's change (`bat_frame`'s first frame) plays 143; a frame whose walk is a dash after one
+  that was not (`PAN.dash` of the frame before) asks for 154, started at the beginning of the next frame (the unit's
+  delayed-sound slot, as his hurt voice), which is the frame Aria starts it. Both through Fusion's track group 2 (her
+  movement group), as his other movement sounds (`m4-sound.md`).
+- **The check** (`tools/emu_checks/soma_sounds.py`; Sector 1's west tube room): per frame sound.c's last id and its
+  header copy and Fusion's group 2 header and status. R with the Giant Bat: 143 started once, on frame 1 from the
+  press, its Aria header copied and group 2 playing the copy; R again: nothing. Black Panther (poked into `struct
+  Guard` +1), R held 10 frames, then RIGHT: 154 once, on frame 11 (the frame after the dash's first). VERIFIED on the
+  vanilla and mars-demo bases. Mutation `none` (`SOMA_SND_MUT_SOULS`): neither starts; fails
+  (`build/mut-sounds-none`).
+
+Not built: a turn holding the dash state off as in Aria (the station's dash after a turn was not compared), the
+splash, the ghost's (0x8D) and Mandragora's (0xDF) sounds.

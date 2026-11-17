@@ -66,6 +66,9 @@ typedef unsigned int u32;
 #define SONG_BACKDASH  169u     /* m5: measured in vanilla Aria (every ability soul given), each on player 4 on the */
 #define SONG_SLIDE     189u     /* press frame: back-dash, slide (DOWN+A), Hippogryph (UP+L or L in the air) */
 #define SONG_HIPPO     186u
+#define SONG_BAT       143u     /* m8 38: measured in vanilla Aria (tools/spikes/soma-mode/sound_probe.py), player 4: */
+#define SONG_DASH      154u     /* the Giant Bat's change (0x8F, one frame after R), Black Panther's dash (0x9A, once
+                                   each time his dash begins: SkillBlackPantherUse 0x0802E3DC, read) */
 
 #define SOMA_SND_SWING 0u
 #define SOMA_SND_JUMP  1u
@@ -74,6 +77,8 @@ typedef unsigned int u32;
 #define SOMA_SND_BACKDASH 4u
 #define SOMA_SND_SLIDE 5u
 #define SOMA_SND_HIPPO 6u
+#define SOMA_SND_BAT   7u       /* m8 38 */
+#define SOMA_SND_DASH  8u
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -193,6 +198,15 @@ void soma_snd(u32 ev)
         play(SONG_SLIDE);
     } else if (ev == SOMA_SND_HIPPO) {
         play(SONG_HIPPO);
+#ifndef SOMA_SND_MUT_SOULS      /* the soma-sounds check's breakage: the souls' sounds are not played (as before m8 38) */
+    } else if (ev == SOMA_SND_BAT) {
+        play(SONG_BAT);
+    } else if (ev == SOMA_SND_DASH) {
+        if (SND_LATER)                             /* (a voice waits: now, a frame early) */
+            play(SONG_DASH);
+        else
+            SND_LATER = SONG_DASH;                 /* Aria's starts the frame after his dash begins (measured) */
+#endif
     } else if (ev == SOMA_SND_HURT) {
         play(SONG_HIT);
         SND_LATER = SONG_VOICE_HURT;               /* Aria starts his voice one frame after the hit sound */
