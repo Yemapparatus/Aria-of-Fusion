@@ -94,6 +94,7 @@ extern void soma_hero_kill(u32 slot);
 #define WEAK_MISSILE 8                  /* Fusion's weakness bit the missile handlers test */
 #define SOUL_WINGED_SKELETON 1
 #define SOUL_SLIME 32                   /* m8 23: Aria's red soul 31 (string 0xE3 + 31 "Slime"), its equipped byte */
+#define SOUL_MANDRAGORA 38              /* m8 25: Aria's red soul 37 */
 #define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
 
 /* The spear as Aria flies it (tools/spikes/soma-combat/spear.py): thrown 12 px in front and 27 px above the feet,
@@ -126,6 +127,23 @@ extern void soma_hero_kill(u32 slot);
 #define SL_LIFE 256
 #define SL_SPEED 12                     /* 3 px a frame: 1024 x 3 / 256 per unit of the 8.8 sine */
 #define SL_ON 3
+
+/* m8 25: Mandragora as Aria runs it (SkillMandragoraUse 0x0802AD78, read; tools/spikes/soma-mode/mandragora.py
+ * measured it): made 16 px in front of him and 26 px above his feet (sub_08031EA4(e, 16, -26)), it does not move; its
+ * box is 128 x 128 px about it (sub_08042884(e, 0x7F7FC0C0)); it screams through its animation (its state 1: frames
+ * 0-27 measured), then waits 32 frames (state 2: to frame 60) and 8 more (state 3) and goes (gone at frame 70). On
+ * the station, the lead's decision 5: what a power bomb breaks, it breaks in its box while it screams: every fourth
+ * frame of the 28 each cell of the box that holds a block goes through Fusion's ClipdataProcess with the power
+ * bomb's action (CAA_POWER_BOMB), which breaks Power Bomb blocks and bomb blocks and starts bomb chains (mf block.c
+ * BlockCheckClipdataAction, read), as Fusion's power bomb treats the cells its blast covers. Its picture, Aria's
+ * white flash and its harm to enemies are not built. In struct Spear: on 4, age its frame. */
+#define MD_ON 4
+#define MD_FRONT PX(16)
+#define MD_UP PX(26)
+#define MD_HALF 64
+#define MD_SCREAM 28
+#define MD_LIFE 70
+#define CAA_POWER_BOMB 9
 
 /* m8 24: Buer (blue soul 4) as Aria runs it (SkillBuerUse 0x0802FF40, its wheels sub_0802FDE4 and the blue souls'
  * upkeep sub_0802DF2C, cvaos asm code_080211F0.s, read; tools/spikes/soma-mode/buer.py measured it): R switches it on
@@ -290,7 +308,7 @@ u32 sc_soul_throw(u32 grounded)
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 cost, most, i, out = 0, slot = 6;
     volatile struct Spear *sp;
-    if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME) {   /* none, or a soul not built yet */
+    if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA) {   /* none, or not built */
         C.refused++;
         return 0;
     }
@@ -326,6 +344,10 @@ u32 sc_soul_throw(u32 grounded)
         sp->y = ((S_Y >> 10) << 10) - SL_UP;
         sp->vy = (s32)((u32)SL_LIFE << 16 | (sp->right ? a : 0x8000 - a));
         sp->on = SL_ON;
+    } else if (C.soul == SOUL_MANDRAGORA) {
+        sp->x = ((S_X >> 10) << 10) + (sp->right ? MD_FRONT : -MD_FRONT);
+        sp->y = ((S_Y >> 10) << 10) - MD_UP;
+        sp->on = MD_ON;
     }
     C.hitMask[slot] = 0;
     C.kind = grounded ? 4 : 5;
@@ -536,6 +558,33 @@ static void guard_step(void)
     G.ang = (u16)(G.ang + (G.right ? BU_TURN : -BU_TURN));
 }
 
+/* One frame of a Mandragora (m8 25): its scream's power bomb action over its box, its life. */
+static void mandragora_step(volatile struct Spear *sp)
+{
+    s32 cx = sp->x >> 8, cy = sp->y >> 8, bx, by, w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C);
+    s32 h = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+
+    if (++sp->age >= MD_LIFE) {
+        sp->on = 0;
+        return;
+    }
+    sp->drawn = 1;
+    sp->dx = sp->x;
+    sp->dy = sp->y;
+    if (sp->age > MD_SCREAM || (sp->age - 1) % 4)
+        return;
+#ifndef SC_MUT_MANDRAGORA_NO_BLOCKS     /* the soma-mandragora check's breakage: it breaks nothing */
+    for (by = (cy - MD_HALF * 4) >> 6; by <= (cy + MD_HALF * 4 - 1) >> 6; by++)
+        for (bx = (cx - MD_HALF * 4) >> 6; bx <= (cx + MD_HALF * 4 - 1) >> 6; bx++)
+            if (bx >= 0 && by >= 0 && bx < w && by < h && clip[by * w + bx]) {
+                sa_gCurrentClipdataAffectingAction = CAA_POWER_BOMB;    /* (ClipdataProcess clears it each call) */
+                sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
+            }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+#endif
+}
+
 /* Every frame of soma_update: fly the spears. */
 void sc_souls_step(void)
 {
@@ -548,6 +597,10 @@ void sc_souls_step(void)
             continue;
         if (sp->on == SL_ON) {
             slime_step(k, sp);
+            continue;
+        }
+        if (sp->on == MD_ON) {
+            mandragora_step(sp);
             continue;
         }
         /* What is drawn this frame is where it was before this frame's move. That is Aria's own order on screen (its
@@ -701,8 +754,8 @@ u32 sc_draw(u32 slot, u32 prio)
         s32 x, y, a, s, c, m[4];
         u32 idx = 31 - k;
         u16 *o;
-        if (!sp->on || sp->drawn != 1)
-            continue;
+        if (!sp->on || sp->drawn != 1 || sp->on == MD_ON)
+            continue;                       /* (a Mandragora has no picture yet: m8 25) */
         if (sp->on == SL_ON) {
             /* m8 23: Aria's two 8 x 8 entries, measured at its position (thrown left, flipped): one at (-4, -4), the
              * other at (-1, -5); mirrored when thrown right. Aria's own animation is not followed (one picture). */

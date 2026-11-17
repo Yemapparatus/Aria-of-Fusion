@@ -813,3 +813,35 @@ drawing), spike `tools/spikes/soma-mode/buer.py`, check `soma-buer` and `soma-bu
 Not built: the wheels' damage to station enemies (Aria hurts what they touch; a figure for the balance piece), their
 flames and animation, the other blue souls (each needs its own behaviour; the ones placed on the station are Black
 Panther, Flying Armor, Giant Bat and Giant Ghost).
+
+## 25. Built: Mandragora's soul on the station, breaking Power Bomb and bomb blocks (2026-11-17)
+
+The third gate soul (section 4: "Power Bomb blocks: Mandragora Soul"; decision 5: it breaks bomb blocks too, as a
+power bomb does). `src/soma/combat.c` (`mandragora_step`), spike `tools/spikes/soma-mode/mandragora.py`, check
+`soma-mandragora` and `soma-mandragora-mars-demo`.
+
+- **Aria's Mandragora, read and measured.** `SkillMandragoraUse` (0x0802AD78, read): made 16 px in front of him and
+  26 px above his feet, it does not move; its box is 128 x 128 px about it (`sub_08042884(e, 0x7F7FC0C0)`); Aria
+  whitens the screen and plays its scream; state 1 lasts its animation, state 2 waits 32 frames, state 3 8 more,
+  then it goes. Measured in Dance Hall 03-23 (the spike, maximum MP and MP set to 200, as its cost is over a new
+  Soma's 80): MP 200 to 90 (cost 110 from Aria's red soul table; one at a time; multiplier 400), the entity at (-16,
+  -26) px from him thrown left, state 1 on frames 0-27, state 2 from 28, state 3 from 61, gone at 70 (VERIFIED).
+- **Fusion's power bomb and the blocks** (mf `block.c`, read): `BlockCheckClipdataAction` breaks a bomb block for
+  any action whose damage types include the power bomb's, and a Power Bomb block for the power bomb's own action
+  (`sBlockWeaknesses`); bomb chains start under it. So the power bomb's action alone gives decision 5.
+- **On the station:** UP+B with Mandragora equipped (red byte 38), Aria's cost and limit; it stands where Aria puts
+  it; while it screams (its first 28 frames), every fourth frame each cell of its box that holds anything goes
+  through Fusion's `ClipdataProcess` with the power bomb's action (CAA_POWER_BOMB), as Fusion's power bomb applies
+  its action to the cells its blast covers; gone at frame 70, so the next can be made then. Found on the way:
+  `ClipdataProcess` clears the action after each call (mf `clipdata.c`, read), so the action is set before every
+  call (the first build set it once and broke only the first block of the box).
+- **The check** (`tools/emu_checks/soma_mandragora.py`): Mandragora owned and equipped, maximum MP and MP 200,
+  Sector 1's west tube room; a Power Bomb block (0x57) 56 px ahead at chest height and a bomb block (0x55) 72 px above
+  him, both inside the box, and a Power Bomb block 100 px ahead, outside it. UP+B: MP 200 to 90; it stands at
+  (+16, -26) px; both blocks inside are broken on its first frame, the one outside stays; a second UP+B at frame 40
+  makes nothing; gone at frame 69 (Aria 70: the same frame counted from the press). VERIFIED on the vanilla and
+  mars-demo bases. Mutation `noblocks` (`SC_MUT_MANDRAGORA_NO_BLOCKS`): all three stay; fails.
+
+Not built: its picture (Aria draws the plant from several parts and whitens the screen: art work for later; on the
+station nothing is seen but the blocks breaking), its sound, its harm to enemies in the box (multiplier 400, the
+balance piece). With a new Soma's 80 MP it cannot be used until his maximum MP passes 110 (as in Aria).
