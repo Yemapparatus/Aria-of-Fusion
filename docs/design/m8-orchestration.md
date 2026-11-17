@@ -73,3 +73,29 @@ Read the lane notes and the integration note in the notes folder, and `git log`.
 the diff and the suite before telling the lead a piece is done. If round 1 was interrupted, start the pieces that are
 left as Opus 5.5 agents with the same briefs (one writer per checkout at a time), then integrate as section 5 says.
 Then start round 2 in the same way, and report to the lead: what was built, the image's SHA-1, what waits for them.
+
+## 8. Round 1 done; round 2 as started (2026-11-17, night)
+
+Round 1 ran as planned: nine agents, every piece committed, both branches merged (`bce0ffc`, `cda38bf`, `44fce04`),
+191 emulator checks green by the integration's own run (`m8-soma-mode.md` 28 to 34, `m8-soma-pickups.md`,
+`m8-soma-bosses.md`; the integration's note in the notes folder). Nobody has played the image yet.
+
+Round 2, again one fresh Opus 5.5 agent a piece, each lane's first agent running the suite before it changes
+anything:
+
+| Lane | Where | Pieces, in order |
+|---|---|---|
+| E, engine | the main checkout | E5 the pictures (Giant Ghost, Mandragora, Flying Armor; then the Slime's animation, Buer's flames, the bat's and the dash's sounds, the ladder's pull-up); E6 the faults of `m8-soma-mode.md` 6 and his sprite loops skipping hidden and projectile-proof sprites; E7 what the souls do to enemies and the balance piece |
+| P, pickups | worktree `.claude/worktrees/soma-r2-pickups`, branch `soma/r2-pickups` | P3 the Quarantine Bay's tank and the gaps the integration carried for this lane; P4 the first slice walked as Soma with real keys, blockers listed by owner |
+| W, weapons | worktree `.claude/worktrees/soma-r2-weapons`, branch `soma/r2-weapons` | W1 the castle's 28 placed weapons drawn; W2 their swing classes |
+| O, other souls | worktree `.claude/worktrees/soma-r2-souls`, branch `soma/r2-souls` | the survey by kind, then the first kind that is data only |
+| I, integration | the main checkout, once lane E has finished | as section 5, for the three branches |
+
+Who may write what, beyond section 2: lane E also has `src/soma/boss.c` this round (no boss lane) but not the swing's
+functions and tables in `soma.c` and `soma_gfx.c`, which are lane W's; lane W puts what it can in a new
+`src/soma/weapons.c`; lane O in a new `src/soma/souls.c` with small marked hooks. Reserved IWRAM: lane E
+0x030061EC-0x030061FF, 0x03006398-0x030063FF and 0x0300648A-0x030064FF; lane P 0x03006500-0x0300653F; lane W
+0x03006540-0x030065BF; lane O 0x030065C0-0x0300663F. OBJ tiles: lane E the rest of Samus's beam rows; lane W the sword
+sheet's own (0x10-0x1F, 0x30-0x3F) and OBJ palette row 1. Round 3, not started: the bosses after Zazabi, the rest of
+the souls in the survey's order, whatever the lead's first play turns up.
+

@@ -1532,3 +1532,10 @@ What this fixes:
   `m8-orchestration.md`; when the Fable allowance is used up, the session goes on with Opus 5.5 on that plan.
 - **The 90 % usage stop is lifted** for this work.
 
+**Correction to the Reading above (round 1, the pickups lane; VERIFIED there against mf's room names,
+`m8-soma-pickups.md` 11):** the Quarantine Bay is Main Deck room 71, not room 7. The seed places Malphas at room 71's
+Missile Tank spot, and what that spot held goes to the Wave Core-X's spot. At a new game that room's clipdata has no
+tank at the spot, so the double jump cannot yet be taken on his first visit. **Reading:** the lead's intent is the
+double jump on his first visit to the Quarantine Bay; round 2 finds out when the tank appears and makes it takeable
+then by a data-only change if there is one (room edits are approved where necessary), reporting what was edited.
+
