@@ -149,9 +149,148 @@ spots).
   0x03006480-0x03006483 (`boss.c`, pads); `CLAUDE.md` and `tools/README.md` gain the check `soma-pads` (one more
   emulator check) and the note that `soma-life`'s recharge step now stops him on the pad; `docs/README.md` an index line for this page.
 
-## 6. Not done
+## 6. Not done (B1)
 
 The vanilla base's briefing with Soma standing on a pad (not the mode's image); the walks inside the rooms between
 0/16 and 0/39 and 0/38 (pokes were used); why he stops 3 blocks early in Arachnus's left corridor; a save pad with him
 in the mode (`m4-survey-station.md` 4: it takes a hero who drops onto it, as before); the Charge Core-X and Zazabi
 (piece B2).
+
+## 7. B2: the Charge Core-X and Zazabi with Soma (2026-11-17)
+
+Piece B2 of the lane. Measured in the mode's image as section 1 says; each boss room was loaded by a poke through one
+of its doors (`drive.py` `warp:A/D`: gCurrentArea, gLastDoorUsed, gSubGameMode1 = 3, as Fusion's door code does;
+VERIFIED, the room loads and play resumes), since the routes there are not his yet. Spike runs are under
+`build/soma-bosses/<tag>/` (c1-c4 the Charge Core-X, z1-z13 Zazabi, a20-a21 Arachnus again).
+
+### 7.1 In short
+
+| Question | Charge Core-X (Sector 1 room 40) | Zazabi (Sector 2 room 18) | Tag |
+|---|---|---|---|
+| Reach it | walked from the room's right door (82) to the Chozo statue; the way to the room not tried | the corridor from its left door (40) meets a 4-block wall (64 px): his jump (52 px) does not clear it; Malphas's double jump does (by 5 sub-pixels) | VERIFIED |
+| Does it start | his swing breaks the statue's fake ball (1 HP, weak to beams): the statue becomes the Core-X (0x56) | Zazabi (0x4B, 100 HP) forms from its waiting Core-X once he is in the arena | VERIFIED |
+| Can it hurt him | yes: 19 a touch (contact 15), its charge shots 49 (30); a level-1 Soma 320 to 165 in the won fight | yes: 59 a touch (its parts' contact 35); about 2,000 HP lost in a 5,300-frame fight. Its grab is dropped (he is never swallowed) | VERIFIED |
+| Can he hurt it | eye (33 HP, missiles only): his spear yes, his swing no. Before the repair 4-5 a spear; after, 11 | not at all before the repair (no Fusion projectile, weakness none); after, 10 an attack into its falling mouth | VERIFIED |
+| Does it end, does its Core-X come | yes: the core goes to its target and one jump from the platform under it absorbs it; Charge Beam bit set; MARS's message frees him after A | yes: ten hits; the High Jump Core-X comes in its shell (40 HP, his spears break it), waits, one jump absorbs it; High Jump bit set; freed after A | VERIFIED |
+
+Built: `boss.c` `boss_k` (his damage scale against bosses, provisional) and `boss_attack` (Zazabi's own damage rule
+for his attacks), called by one marked line each in `soma.c` `swing_hit` and `combat.c` `spear_hits`. Checks
+`soma-boss-charge` and `soma-boss-zazabi`.
+
+### 7.2 Measured
+
+- **The Charge Core-X's room.** Room 40 of Sector 1 holds the Chozo statue (sprite 0x52) at (352, 1920) with its fake
+  ball (secondary 0x27, 1 HP, weak to beam, missiles and power bombs: mf `sSecondarySpriteStats`, read), a Core-X
+  target (0x0E) at (1184, 1472), and no Core-X until the ball breaks (mf `chozo_statue.c`: the ball's death makes the
+  statue load the Charge Beam Core-X; read, and VERIFIED in the room). The Core-X is a shell (0x28, 1 HP, no weakness)
+  and an eye (0x29, 33 HP, weak to missiles only; contact 15 each). It follows the hero at 1.125 blocks above his
+  feet (mf `BeamCoreXMoving`), so it sits on him; his spear starts 12 px in front of him and 27 px up and falls at
+  22.5 to 28 degrees, so it reaches the eye only with the core 100 to 260 sub-pixels in front of him: the spike's
+  fight back-dashes away and throws in that band (`kite`).
+- **His damage before the repair** (K 10 for every sprite, `numbers.h`): the Winged Skeleton's spear has ATK 45 and
+  costs 12 MP (Aria's red soul table, record 1, read); 4 or 5 a landed spear. In 900 frames of the fight: 7 throws
+  (his 80 MP), 22 dealt, the eye at 11, his HP 301 to 40 (VERIFIED, `w4`; again with the mutation, `c4`: 18 dealt,
+  eye alive, MP 9). His MP came back at about 1 every 70 frames (4 to 9 in 360 frames, VERIFIED `w4`): a level-1 Soma loses that fight (INFERRED).
+- **After the repair** (boss K 4): 4 throws, 3 landed, 11 each, the eye dead about 300 frames into the fight; his HP
+  320 to 165 (`c3`), 282 to 214 in the check (VERIFIED). His swings are refused by the eye's weakness, as Samus's
+  beam is (VERIFIED: refusals counted).
+- **The Charge Core-X absorbed.** The freed core goes to its target and waits (pose 0x5E) at about (1205, 1478), above
+  the platform at row 27 (y 1727): one jump of his from there reaches it (his top about 1,407 at the apex), it is
+  absorbed (pose 0x5F), Samus's beamStatus gets bit 0 (Charge Beam), his HP is refilled by its `SpriteUtilRefillSamus`
+  (233 to 320), and MARS's message lets him go after about 21 to 24 presses of A (VERIFIED, `c2`, the check).
+- **Zazabi's room.** Room 18 of Sector 2: from the left door the corridor (rows 5 to 8, floor at y 575) meets a
+  wall of solid blocks at x 6-7 rows 5-12, with a 2-block gap above it (rows 3-4) and the arena beyond (floor at row
+  21, y 1343) (clip values read in RAM, VERIFIED). His single jump reaches y 392 (feet 183 sub-pixels up): stopped.
+  Malphas's double jump (SomaState +0x22 bit 2 set by a poke), RIGHT held: apex y 315, 5 sub-pixels above the wall's
+  top (320); he lands on it and drops into the arena (VERIFIED, `z4`, `z5`). Samus without items has the High Jump
+  only after this room in vanilla; her own jump is higher than his (not measured here). So the lead's move (Malphas at
+  the Quarantine Bay) is what lets him in; with the Giant Bat's flight it would be easy (not tried).
+- **Zazabi forms and hurts him.** Its waiting Core-X (0x44, the High Jump core, in its shell 0x5E of 40 HP) turns into
+  Zazabi once he is in the arena (VERIFIED). Its parts touch for 35 (mf), 59 to him; standing still a level-1 Soma
+  dies in about 1,160 frames (VERIFIED, `z6`: death pose 0x3E, sub-mode 5). Its grab (mf `SSC_ZAZABI_CAN_GRAB`:
+  `SAMUS_SET_POSE(SPOSE_GRABBED_BY_ZAZABI)`, 0x3C) is one of the requests his unit drops (`soma.c` `soma_set_pose`;
+  VERIFIED: S.dropped counted 2, the last 0x3C, in 1,800 frames of the fight): he is never swallowed and takes the
+  mouth's touch as a hit; Zazabi lands and goes on, as when Samus is not caught.
+- **Why he could not hurt it.** Zazabi's health moves only in its own `ZazabiProjectilesCollision` (read): a normal
+  missile or a charged Charge Beam in a box of 1 block either side and 0.75 block plus a pixel above and below its
+  position takes 10, and its idle clamps the health to 80, 60, 40, 0. A missile counts only after
+  `ZazabiEnableProjectilesToPassThrough` cleared its "affects the environment" bit: a projectile flying UP through
+  the mouth's front while the primary falls (poses 0x1B, 0x1C) after the jumps that cannot be hit (work3 0). His
+  attacks are not projectiles, and the sprite loops find no weakness (none) and its parts immune: in 1,800 frames of
+  swinging, nothing (VERIFIED, `z7` before the repair). Traced frame by frame (`z8`): in the open-mouth fall the
+  body's damage box stays above his sword (the box's bottom reaches y 1,154 on the last falling frame; his sword's top
+  is at 1,199); the mouth-front part (secondary 0x5A, slot 0) opens to a box of 80 sub-pixels either side and 64 deep,
+  and comes down onto him (mouth y 808 to 1,282 over about 120 frames), then Zazabi lands (pose 0x1E).
+- **The repair, Zazabi's rule for him** (`boss.c` `boss_attack`): in that same window (primary pose 0x1B or 0x1C,
+  work3 0), an attack of his (a swing frame, a flying soul) whose box meets the mouth-front part's box is one missile:
+  10, Zazabi's hurt flash (ISFT 41) and its hurt sound (0x285 through `SoundPlayNotAlreadyPlaying`, vanilla 0x08002854,
+  the same 0x40 bytes on MARS and the MARS demo, VERIFIED compared), once an attack. So he swings at the open mouth as
+  it comes down on him, where Samus shoots up into it. **Reading:** this is the vanilla window with his reach; the
+  lead may prefer another rule.
+- **The fight after the repair.** With his HP poked to 9,999 and the spike's bot (under it in the window, swinging as
+  the mouth comes within 60 px; else 3 blocks away): ten hits, every health step 10, Zazabi dead after about 5,300
+  frames (ten open-mouth falls, about 650 frames apart), his HP 9,999 to about 7,990 (VERIFIED, `z10`, the check).
+  Samus can land two missiles in one fall (the clamp then takes a phase a fall: INFERRED from the code, not measured),
+  so his fight takes about twice her falls.
+- **Its Core-X.** Zazabi dies, the High Jump Core-X comes in its shell (40 HP, weak to missiles; it follows him at his
+  height like Arachnus's): his spears break it at 11 a landed spear (12 once the per-sprite remainders add up; 45 in
+  all), his swings are refused (VERIFIED, `z11`, the check). The freed core waits at its target (1120, about 1080), 80
+  px above the floor; one jump of his from under it absorbs it (pose 0x5F), Samus's suitMisc gets bit 0 (High Jump),
+  and MARS's message frees him after about 21 presses of A (VERIFIED, `z12`, the check).
+- **Arachnus at boss K 4** (`a21`, put in the arena by a poke as in section 4, HP poked): 1,200 frames of Knife swings
+  landed 15 hits for 18 (1.25 each; at K 10 it was 2 in 600 frames); its core's shell (30 HP) took 11 a spear
+  (VERIFIED). Arachnus's 150 HP is still about 120 Knife swings: section 7.4.
+
+### 7.3 The checks
+
+- **`soma-boss-charge`** (`tools/emu_checks/soma_boss.py`, mode image, MARS only): as its docstring says. Measured: the
+  Core-X formed 145 frames into his swings at the statue; the eye dead 254 frames into the fight, 33 dealt by 3 spears
+  on the boss scale, his HP 282 to 214; absorbed at once on the jump; free after 21 presses; beamStatus 0 to 1.
+  **Mutation** `SOMA_BOSS_MUTATE=k` (`SOMA_MUT_BOSS_K`, bosses on K 10): the eye outlived him (he died 1,085 frames
+  in); fails (VERIFIED).
+- **`soma-boss-zazabi`** (same file): measured: over the wall to (948, 1343); Zazabi dead after 5,319 frames, ten steps
+  of 10, ten hits counted by `boss.c`, none outside the window; his HP 2,006 down; the shell broken in 566 frames (45
+  dealt); absorbed at once; free after 21 presses; suitMisc 0 to 1. **Mutation** `SOMA_BOSS_MUTATE=zazabi`
+  (`SOMA_MUT_ZAZABI`: his attacks pass through as before): 9,000 frames, no hit, 65 frames of his attacks in the
+  mouth's box counted outside the rule; fails (VERIFIED).
+
+### 7.4 His damage against bosses: a provisional figure for the lead
+
+**Provisional: K 4 for bosses** (`boss.c` `BOSS_DMG_OUT_K`; every other sprite keeps `numbers.h` K 10). The bosses and
+cores it covers are Fusion's primary ids 0x3A (Arachnus), 0x4B (Zazabi), 0x3F and 0x44-0x49 (the ability Core-X),
+0x56-0x59 (the beam Core-X), and their secondary sprites. Zazabi's own rule (7.2) is a fixed 10 a hit, as vanilla's,
+and does not use K.
+
+| Figure | K 10 (before) | K 4 (built) | Source | Tag |
+|---|---|---|---|---|
+| His first spear (ATK 45, 12 MP) against a boss | 4.5 | 11.25 | Aria's red soul table | VERIFIED read |
+| Samus's missile against the same | 10 | 10 | mf `NORMAL_MISSILE_DAMAGE` | VERIFIED read |
+| His Knife (ATK 5) against a boss | 0.5 | 1.25 | Aria's weapon table | VERIFIED read |
+| Samus's beam | 2 | 2 | mf `NORMAL_BEAM_DAMAGE` | VERIFIED read |
+| The Charge Core-X's eye (33) | 8 spears, more than his 80 MP; he lost | 3 spears; he won, HP 320 to 165 | `w4`, `c3` | VERIFIED |
+| Arachnus (150) with the Knife | about 300 landed swings | about 120 landed swings | `a21`, section 4 | INFERRED from the measured rate |
+| Arachnus's and the High Jump Core-X's shells (30, 40) | 7, 9 spears | 3, 4 spears | `a21`, `z11` | VERIFIED |
+
+Why 4: it makes his first red soul worth about Samus's missile, which is what the Core-X eyes and shells take, so the
+early Core-X fights cost him about the shots they cost her (3 against her 4 for the Charge Core-X's eye). It does not
+make the Knife a beam: against Arachnus, which Samus fights with missiles and beams, he would still swing about 120
+times. A lower K (2: spear 22, Knife 2.5) halves that but makes the Core-X a single throw or two. A weapon found before
+Arachnus (the placement's Short Sword or Cestus) changes it more than K does. **For the lead to choose**; the balance
+piece (`m8-orchestration.md` 6) may also scale his damage taken from bosses (59 a Zazabi touch against her 35).
+
+### 7.5 What other lanes and the integration must know
+
+- **Lane E:** two marked lines in `soma.c` `swing_hit` and two in `combat.c` `spear_hits` (Lane B comments; the K
+  becomes `boss_k(slot)`, and `boss_attack` is called once per attack frame). Noticed, not changed: his sprite loops
+  (`swing_hit`, `spear_hits`) do not skip sprites with `SPRITE_STATUS_IGNORE_PROJECTILES` (bit 15) or `HIDDEN` (bit 13),
+  which Fusion's projectile code skips (mf `projectile.c`, read): the Charge Core-X's eye can take his spear while it
+  is closed, where Samus's missile cannot (INFERRED from the code; not measured).
+- **Lane P / the placement:** Zazabi's corridor needs Malphas (or the Giant Bat) before Zazabi; the Charge Core-X needs
+  nothing; both cores are reached with one jump. The absorbed core gives Samus's item today (Charge Beam, High Jump);
+  what it gives him is the ability-spot piece.
+- **Integration:** `m3-heroes.md` 6 gains `boss.c`'s RAM 0x03006484-0x03006489 (u16 Zazabi hits, misses outside the
+  window, boss-scale hits) and the symbol `sa_SoundPlayNotAlreadyPlaying` (0x08002854); `CLAUDE.md` and
+  `tools/README.md` gain the checks `soma-boss-charge` and `soma-boss-zazabi` (two more emulator checks); the
+  provisional boss K belongs with the other numbers (`numbers.h`) once the lead decides.
+- **Not done:** the routes to rooms 1/40 and 2/18 (pokes); a level-1 Soma winning Zazabi (it hurts him far more than
+  he can take: the balance piece); Samus's own fight measured for comparison; the eye's closed state for his attacks.

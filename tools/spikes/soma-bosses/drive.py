@@ -225,6 +225,96 @@ def run_steps(t, p, out, steps, log):
                     log.append(("fight %d" % i, st))
                     print("  fight", i, st, flush=True)
             t.keys("none")
+        elif k == "kite":
+            # kite:N:ID[:LO,HI]  N frames against the live sprite of id ID (a secondary's id when it is one): face it;
+            # while it is nearer than LO back-dash away from it (L, facing it); throw the red soul (UP+B) when it is
+            # between LO and HI in front of him. A line every 60 frames.
+            parts = v.split(":")
+            n, sid = int(parts[0]), int(parts[1], 0)
+            lo, hi = (int(z) for z in (parts[2] if len(parts) > 2 else "100,260").split(","))
+            for i in range(n):
+                tg = [z for z in sprites(t) if z["id"] == sid and z["hp"]]
+                kk = "none"
+                if tg and i % 2 == 0:
+                    x = t.read(W.F_X, 16)
+                    dx = tg[0]["x"] - x
+                    face_r = bool(t.read(0x03001256, 16) & 0x10)
+                    want_r = dx > 0
+                    if face_r != want_r:
+                        kk = "RIGHT" if want_r else "LEFT"
+                    elif abs(dx) < lo:
+                        kk = "L"
+                    elif abs(dx) <= hi and (i // 2) % 6 == 0:
+                        kk = "UP+B"
+                t.keys(kk)
+                t.run(1)
+                if i % 60 == 59:
+                    st = state(t)
+                    st["sprites"] = [z for z in sprites(t) if z["hp"]]
+                    st["mp"] = t.read(0x03006032, 16)
+                    log.append(("kite %d" % i, st))
+                    print("  kite", i, st, flush=True)
+            t.keys("none")
+        elif k == "ztrace":
+            # ztrace:N[:K]  N frames holding K (default none): a line for every frame Zazabi (0x4B) is in a jump, fall or
+            # landing pose: its pose, work3, y; the mouth-front part's (roomSlot 0) y, hitbox, contact kind; his y
+            parts = v.split(":")
+            t.keys(parts[1] if len(parts) > 1 else "none")
+            for i in range(int(parts[0])):
+                t.run(1)
+                d = t.mem(0x03000140, 24 * 0x38)
+                zs = [d[j * 0x38:(j + 1) * 0x38] for j in range(24) if d[j * 0x38] & 1 and d[j * 0x38 + 0x1D] == 0x4B
+                      and not d[j * 0x38 + 0x34] & 0x80]
+                if not zs:
+                    continue
+                z = zs[0]
+                if z[0x24] not in (0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20):
+                    continue
+                ms = [d[j * 0x38:(j + 1) * 0x38] for j in range(24) if d[j * 0x38] & 1 and d[j * 0x38 + 0x1D] == 0x5A
+                      and d[j * 0x38 + 0x34] & 0x80 and d[j * 0x38 + 0x1E] == 0]
+                m = ms[0] if ms else bytes(0x38)
+                s16 = lambda b, o: int.from_bytes(b[o:o + 2], "little", signed=True)
+                print("  z f%d pose %02X w3 %d y %d x %d hp %d | mouth y %d x %d box %d..%d %d..%d ssc %d | him x %d y %d hp %d" % (
+                    i, z[0x24], z[0x30], s16(z, 2), s16(z, 4), s16(z, 0x14), s16(m, 2), s16(m, 4), s16(m, 0xA),
+                    s16(m, 0xC), s16(m, 0xE), s16(m, 0x10), m[0x25], t.read(W.F_X, 16), t.read(W.F_Y, 16),
+                    t.read(SOMA_HP, 16)), flush=True)
+            t.keys("none")
+        elif k == "zfight":
+            # zfight:N  N frames against Zazabi: while it falls with its mouth to be hit (pose 0x1B/0x1C, work3 0) get
+            # under it and swing (B) once its mouth is within 60 px above his feet; otherwise keep 3 blocks from it.
+            # Stops when Zazabi is gone. A line every 120 frames.
+            for i in range(int(v)):
+                d = t.mem(0x03000140, 24 * 0x38)
+                zs = [d[j * 0x38:(j + 1) * 0x38] for j in range(24) if d[j * 0x38] & 1 and d[j * 0x38 + 0x1D] == 0x4B
+                      and not d[j * 0x38 + 0x34] & 0x80]
+                ms = [d[j * 0x38:(j + 1) * 0x38] for j in range(24) if d[j * 0x38] & 1 and d[j * 0x38 + 0x1D] == 0x5A
+                      and d[j * 0x38 + 0x34] & 0x80 and d[j * 0x38 + 0x1E] == 0]
+                if not zs:
+                    print("  zfight: Zazabi gone at", i, state(t), flush=True)
+                    break
+                z = zs[0]
+                zx = int.from_bytes(z[4:6], "little")
+                x, y = t.read(W.F_X, 16), t.read(W.F_Y, 16)
+                kk = "none"
+                if z[0x24] in (0x1B, 0x1C) and z[0x30] == 0:
+                    if abs(zx - x) > 24:
+                        kk = "RIGHT" if zx > x else "LEFT"
+                    my = int.from_bytes(ms[0][2:4], "little") if ms else 0
+                    if ms and my >= y - 240 and i % 4 == 0:
+                        kk = "B" if kk == "none" else kk + "+B"
+                elif abs(zx - x) < 192:
+                    kk = "LEFT" if zx > x else "RIGHT"
+                    if x < 600 or x > 1700:
+                        kk = "RIGHT" if x < 600 else "LEFT"
+                t.keys(kk)
+                t.run(1)
+                if i % 120 == 119:
+                    st = state(t)
+                    st["z"] = [z[0x24], z[0x30], int.from_bytes(z[0x14:0x16], "little"), zx]
+                    st["boss"] = [t.read(0x03006484, 16), t.read(0x03006486, 16)]
+                    log.append(("zfight %d" % i, st))
+                    print("  zfight", i, st, flush=True)
+            t.keys("none")
         elif k == "until58":
             for _ in range(int(v)):
                 t.run(1)
@@ -248,6 +338,17 @@ def run_steps(t, p, out, steps, log):
                 t.write(W.F_X, 16, x)
                 t.write(W.F_Y, 16, y)
                 t.run(1)
+        elif k == "rd":
+            # rd:ADDR/B  print a B-bit value
+            a, _, bits = v.partition("/")
+            print("  rd", v, hex(t.read(int(a, 0), int(bits or 8))), flush=True)
+            continue
+        elif k == "cmb":
+            d = t.mem(0x03006200, 0x10)
+            print("  cmb", {"soul": d[5], "thrown": d[9], "refused": d[10], "cost": d[12] | d[13] << 8,
+                            "soulDealt": d[14] | d[15] << 8, "mp": t.read(0x03006032, 16),
+                            "swingDealt": t.read(0x03006066, 16), "blocked": t.read(0x03006062, 8)}, flush=True)
+            continue
         elif k == "equip":
             print("  equip", t.mem(0x03001310, 16).hex(), flush=True)
             continue
@@ -262,8 +363,22 @@ def run_steps(t, p, out, steps, log):
                 log.append(("canary", bad))
             continue
         elif k == "boss":
-            print("  boss", {"seen": t.read(0x03006480, 16), "refused": t.read(0x03006482, 16)}, flush=True)
+            print("  boss", {"seen": t.read(0x03006480, 16), "refused": t.read(0x03006482, 16), "zHits": t.read(0x03006484, 16), "zMissed": t.read(0x03006486, 16), "bossHits": t.read(0x03006488, 16)}, flush=True)
             continue
+        elif k == "warp":
+            # warp:A/D  load area A's room through its door D (as a door does: gCurrentArea, gLastDoorUsed, then
+            # gSubGameMode1 = SUB_GAME_MODE_LOADING_ROOM); waits until play resumes
+            a, d = (int(z) for z in v.split("/"))
+            t.write(AREA, 8, a)
+            t.write(DOOR, 8, d)
+            t.write(0x03004E0C, 16, 0)          # gDoorPositionStart
+            t.write(0x03004E38, 16, 0)          # gSamusDoorPositionOffset
+            t.write(F_SUB, 16, 3)
+            for _ in range(400):
+                t.run(1)
+                if t.read(F_SUB, 16) == 2 and t.read(AREA, 8) == a:
+                    break
+            t.run(10)
         elif k == "poke":
             x, y = (int(z, 0) for z in v.split(","))
             t.write(W.F_X, 16, x)

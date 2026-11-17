@@ -93,3 +93,4 @@ sa_aria_buer_tile               0x081E01A8  data   aria     # a wheel's 16 x 16 
 sa_aria_buer_palette            0x0820B608  data   aria     # its 16 colours (OBJ row 3 in Aria)
 # Lane B (m8-soma-bosses.md, boss.c): the pads and bosses with Soma
 sa_gCurrentSprite               0x030006BC  data   fusion   # mf gCurrentSprite (struct SpriteData, linker.ld)
+sa_SoundPlayNotAlreadyPlaying   0x08002854  thumb  fusion   # Lane B: mf audio_wrappers.c (u16 sound), Zazabi's hurt sound
