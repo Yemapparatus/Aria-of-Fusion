@@ -4,7 +4,7 @@
  * soma-status-page, a long jump over its first eight bytes; soma_status_entry below re-does them for Samus).
  *
  * It shows his name, level, HP and MP, experience, the souls he has equipped (red, blue, yellow), his weapon, armour
- * and accessory (m8 21, LEFT and RIGHT through what he holds); UP and DOWN move a
+ * and accessory (m8 21, LEFT and RIGHT through what he holds), an item to use (m8 22, A); UP and DOWN move a
  * cursor over the three souls' rows and LEFT and RIGHT step through the souls of that kind he owns (and none), which
  * is written to his record when he leaves the page (hero.c soma_hero_rec_commit) and taken by the unit at once
  * (combat.c sc_resolve); the ability souls he owns have a row each, A switching one on or off (hero.c
@@ -60,7 +60,16 @@ extern void soma_hero_abilities(void);
 extern void sc_resolve(void);
 #define R_ABIL_OWN    (0x10 + 0x136)                 /* the ability souls owned, a nibble each, soul 0 low */
 #define R_ABIL_ON     (0x10 + 0x13A)                 /* switched on, bit n = soul n */
-#define ROWS          12                             /* the cursor's rows: 3 soul kinds, 3 equipment, 6 ability souls */
+#define ROWS          13                             /* the cursor's rows: 3 soul kinds, 3 equipment, items, 6 ability souls */
+#define ROW_ITEM      6
+#define ROW_ABIL      7                              /* the first ability soul's cursor row */
+#define PG_ITEM       (*(volatile u8 *)0x030061C0)   /* m8 22: the item row's item */
+#define PG_USED       (*(volatile u8 *)0x030061C1)   /* items used on his pages (diagnostic) */
+#define R_ITEMS       (0x10 + 0x38)                  /* Aria's item counts, 32 */
+#define R_FLAGS       (0x10 + 0x04)                  /* u32; bit 20 makes the HP-losing items heal (cvaos sub_08021E38) */
+#define R_STATUS      (0x10 + 0x14)                  /* u16 his ailments, the bits the cure items clear */
+#define N_ITEMS       32
+extern const u8 soma_a_items[];                      /* Aria's item records, 16 bytes each: +8 type, +0xA amount */
 #define R_LEVEL       (0x10 + 0x1D)
 #define R_EXP         (0x10 + 0x30)                  /* u32 */
 
@@ -187,19 +196,28 @@ static unsigned abil_owned(unsigned n)
     return (REC[R_ABIL_OWN + n / 2] >> (n & 1 ? 4 : 0)) & 0x0F;
 }
 
-/* Cursor row k: 0-2 the soul kinds (screen rows 6-8), 3-5 the weapon, armour and accessory (9-11), 6-11 the ability
- * souls 0-5 (13-18; row 12 is kept for the items). */
+static unsigned rd16(unsigned off) { return REC[off] | (unsigned)REC[off + 1] << 8; }
+
+/* Cursor row k: 0-2 the soul kinds (screen rows 6-8), 3-5 the weapon, armour and accessory (9-11), 6 the items (12),
+ * 7-12 the ability souls 0-5 (13-18). */
 static void soul_row(unsigned k)
 {
-    unsigned row = k < 6 ? 6 + k : 7 + k;
-    if (k < 3) {
+    unsigned row = 6 + k;
+    if (k == ROW_ITEM) {
+        unsigned i = PG_ITEM, n = i < N_ITEMS ? REC[R_ITEMS + i] : 0, c;
+        line(row, "ITEM      ", 0x5B + i, n == 0);
+        if (n) {
+            c = put_text(23, row, " X");
+            put_num(c, row, n);
+        }
+    } else if (k < 3) {
         unsigned b = REC[KIND_EQUIP[k]];
         line(row, KIND_LABEL[k], KIND_NAME[k] + b - KIND_PLUS[k], b == 0);
     } else if (k < 6) {
         unsigned e = k - 3, b = REC[EQ_BYTE[e]];
         line(row, EQ_LABEL[e], EQ_NAME[e] + b, b < EQ_BASE[e] || b >= EQ_BASE[e] + EQ_N[e]);
     } else {
-        unsigned n = k - 6;
+        unsigned n = k - ROW_ABIL;
         if (abil_owned(n)) {
             line(row, "", 0x156 + n, 0);
             put_text(22, row, REC[R_ABIL_ON] >> n & 1 ? "ON" : "OFF");
@@ -225,6 +243,63 @@ static void step(unsigned k, int d)
     REC[KIND_EQUIP[k]] = (u8)(pos ? KIND_FIRST[k] + pos - 1 + KIND_PLUS[k] : 0);
 }
 
+/* The next item he holds in direction d (d 0: the item itself if he holds one, else the next). */
+static void item_step(int d)
+{
+    unsigned i = PG_ITEM < N_ITEMS ? PG_ITEM : 0, tries;
+
+    for (tries = 0; tries < N_ITEMS; tries++) {
+        if (d || tries)
+            i = (i + (d < 0 ? N_ITEMS - 1 : 1)) % N_ITEMS;
+        if (REC[R_ITEMS + i])
+            break;
+    }
+    PG_ITEM = (u8)i;
+}
+
+/* Aria's use of an item, sub_0804B36C (cvaos asm code_08040A38.s, read), on the station's figures: type 0 HP + the
+ * amount if HP is under its maximum; type 1 MP + maximum / (100 / amount) if MP is under its maximum; type 2 clears
+ * the ailment bits of the amount if he has one of them; type 3 HP - the amount, never under 1, if HP is over 1 (type 0
+ * instead when his flags' bit 20 is set: cvaos sub_08021E38); any other type cannot be used. Each capped by the
+ * maximum. Used: the count drops by one (Aria's caller, sub_0804B808). */
+static void item_use(void)
+{
+    unsigned i = PG_ITEM, type, amount, hp = SOMA_HP, mp = SOMA_MP, used = 0;
+    const u8 *it;
+    u32 flags;
+
+    if (i >= N_ITEMS || !REC[R_ITEMS + i])
+        return;
+    it = soma_a_items + i * 16;
+    type = it[8];
+    amount = it[10] | (unsigned)it[11] << 8;
+    flags = rd16(R_FLAGS) | (u32)rd16(R_FLAGS + 2) << 16;
+    if (type == 3 && (flags & 0x100000u))
+        type = 0;
+    if (type == 0 && hp < SH_MAXHP) {
+        hp += amount;
+        SOMA_HP = (u16)(hp > SH_MAXHP ? SH_MAXHP : hp);
+        used = 1;
+    } else if (type == 1 && mp < SH_MAXMP) {
+        unsigned q = amount ? 100 / amount : 0;
+        mp += q ? SH_MAXMP / q : SH_MAXMP;
+        SOMA_MP = (u16)(mp > SH_MAXMP ? SH_MAXMP : mp);
+        used = 1;
+    } else if (type == 2 && (rd16(R_STATUS) & amount)) {
+        unsigned st = rd16(R_STATUS) & ~amount;
+        REC[R_STATUS] = (u8)st;
+        REC[R_STATUS + 1] = (u8)(st >> 8);
+        used = 1;
+    } else if (type == 3 && hp > 1) {
+        SOMA_HP = (u16)(hp > amount + 1 ? hp - amount : 1);
+        used = 1;
+    }
+    if (used) {
+        REC[R_ITEMS + i]--;
+        PG_USED++;
+    }
+}
+
 /* The next weapon, armour or accessory e he holds in direction d (none, 0xFF, between the last and the first where
  * none is a choice: the accessory only): Aria's counts, which include what he wears. */
 static void eq_step(unsigned e, int d)
@@ -241,6 +316,26 @@ static void eq_step(unsigned e, int d)
         REC[EQ_BYTE[e]] = (u8)(EQ_BASE[e] + pos);
     else if (EQ_NONE[e])
         REC[EQ_BYTE[e]] = (u8)EQ_NOTHING;
+}
+
+static void hp_mp_row(void)
+{
+    unsigned c;
+
+    for (c = 1; c < 30; c++)
+        MAP[4 * 32 + c] = (u16)(PAL << 12 | GLYPH0);
+    c = put_text(2, 4, "HP ");
+    c = put_num(c, 4, SOMA_HP);
+    if (SH_MAXHP) {
+        put_char(c++, 4, '/');
+        put_num(c, 4, SH_MAXHP);
+    }
+    c = put_text(16, 4, "MP ");
+    c = put_num(c, 4, SOMA_MP);
+    if (SH_MAXMP) {
+        put_char(c++, 4, '/');
+        put_num(c, 4, SH_MAXMP);
+    }
 }
 
 static void draw(void)
@@ -260,21 +355,11 @@ static void draw(void)
         if (lv < 99)
             put_num(put_text(c + 2, 5, "NEXT "), 5, (lv + 1) * (lv + 2) * (3 * lv + 11) - xp);
     }
-    c = put_text(2, 4, "HP ");
-    c = put_num(c, 4, SOMA_HP);
-    if (SH_MAXHP) {
-        put_char(c++, 4, '/');
-        put_num(c, 4, SH_MAXHP);
-    }
-    c = put_text(16, 4, "MP ");
-    c = put_num(c, 4, SOMA_MP);
-    if (SH_MAXMP) {
-        put_char(c++, 4, '/');
-        put_num(c, 4, SH_MAXMP);
-    }
+    hp_mp_row();
+    item_step(0);
     for (r = 0; r < ROWS; r++)
         soul_row(r);
-    put_text(2, 19, "A: ON/OFF  B: BACK");
+    put_text(2, 19, "A: USE, ON/OFF  B: BACK");
 }
 
 static void clear(void)
@@ -319,8 +404,19 @@ void soma_status_page(void)
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
 #endif
-    } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR >= 6 && abil_owned(PG_CURSOR - 6u)) {
-        REC[R_ABIL_ON] ^= (u8)(1u << (PG_CURSOR - 6u));   /* A: the ability soul on or off, as Aria's menu does */
+    } else if ((nw & (KEY_LEFT | KEY_RIGHT)) && SH_RECVALID && PG_CURSOR == ROW_ITEM) {
+        item_step(nw & KEY_RIGHT ? 1 : -1);
+        soul_row(PG_CURSOR);
+#ifndef SOMA_MUT_NO_ITEM_USE            /* the soma-mode check's breakage: A uses nothing */
+    } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR == ROW_ITEM) {
+        item_use();                              /* A: the item, as Aria's menu uses it */
+        item_step(0);
+        hp_mp_row();
+        soul_row(PG_CURSOR);
+        PG_DRAWN |= 2;
+#endif
+    } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR >= ROW_ABIL && abil_owned(PG_CURSOR - ROW_ABIL)) {
+        REC[R_ABIL_ON] ^= (u8)(1u << (PG_CURSOR - ROW_ABIL));   /* A: the ability soul on or off, as Aria's menu does */
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
     }

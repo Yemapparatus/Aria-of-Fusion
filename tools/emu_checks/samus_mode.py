@@ -76,11 +76,14 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              names (the Knife, Casual Clothes, none), RIGHT on each chooses the held one (names read from the image's
              string table, which names 0xE2 = 0xB6 + 0x2C the Chaos Ring, the accessory numbering's check); after B his
              record on the chip has them (weapon 1, armour 1, accessory 0x19; before: 0, 0 and 0xFF, none) and the unit's
-             weapon is 1; RIGHT past the last accessory is none again.
+             weapon is 1; RIGHT past the last accessory is none again. Two Potions are put among his items and his
+             HP set to 100 on the station: the item row reads POTION X2, A uses one (Aria's rule, sub_0804B36C: the
+             Potion's type and amount read from the image), HP 100 + the amount on the page and in the unit, X1, and
+             after B his record holds 1 Potion and that HP.
 Mutations: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
 slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves; nopage (SOMA_MUT_NO_PAGE: MARS's
 status page for him too) fails page; noairslide (SOMA_MUT_NO_AIR_SLIDE) fails moves; noequip (SOMA_MUT_NO_EQUIP_ROWS: the equipment rows do not choose)
-fails page.
+fails page; noitem (SOMA_MUT_NO_ITEM_USE: A on the item row uses nothing) fails page.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -104,7 +107,8 @@ MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
              "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE",
              "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN", "slide": "SOMA_MUT_MODE_SLIDE",
-             "nopage": "SOMA_MUT_NO_PAGE", "noairslide": "SOMA_MUT_NO_AIR_SLIDE", "noequip": "SOMA_MUT_NO_EQUIP_ROWS"}
+             "nopage": "SOMA_MUT_NO_PAGE", "noairslide": "SOMA_MUT_NO_AIR_SLIDE", "noequip": "SOMA_MUT_NO_EQUIP_ROWS",
+             "noitem": "SOMA_MUT_NO_ITEM_USE"}
 CS_OAM = 0x03001484 + 0x21C       # mf gNonGameplayRam.cutscene.oam[20], 0x24 each: +0x10 type (0: free)
 
 
@@ -622,6 +626,7 @@ def soma_mode(check="soma-mode", base="mars"):
                 t.write(A_BLOCK + 0x58 + EQ_WEAPON, 8, 1)
                 t.write(A_BLOCK + 0x93 + EQ_ARMOR, 8, 1)
                 t.write(A_BLOCK + 0xAC + EQ_ACC - 0x19, 8, 1)
+                t.write(A_BLOCK + 0x38 + 0, 8, 2)                    # m8 22: two Potions (item 0)
                 a.update(go_yes(p, P, "again"))
                 a["station"] = release(t)
                 a["moves"] = moves_probe(p)
@@ -640,8 +645,11 @@ def soma_mode(check="soma-mode", base="mars"):
                 p.run(60)
                 a["air_slide"] = {"started": t.read(AIR_SLIDES, 8) - n0,
                                   "airborne_slide_frames": sum(1 for m, g in air if m == 2 and not g)}
-                # his page: the equipment rows (cursor rows 3-5, screen rows 9-11), RIGHT on each; then down to
-                # Skeleton Blaze's row (ability soul 1: cursor row 7, screen row 14), A: off
+                # his page: the equipment rows (cursor rows 3-5, screen rows 9-11), RIGHT on each; the item row
+                # (cursor row 6, screen row 12): A uses a Potion with his HP at 100; then down to Skeleton Blaze's
+                # row (ability soul 1: cursor row 8, screen row 14), A: off
+                t.write(SOMA_HP_F, 16, 100)
+                p.run(2)
                 p.press("START", 4, 90)
                 p.press("R", 4, 60)
                 eq = a["equip"] = {"before": [page_text(t, 9 + k) for k in range(3)]}
@@ -658,6 +666,10 @@ def soma_mode(check="soma-mode", base="mars"):
                 eq["acc_none"] = page_text(t, 11)
                 p.press("LEFT", 4, 10)
                 p.press("DOWN", 4, 6)
+                it = a["item"] = {"row": page_text(t, 12), "hp_row": page_text(t, 4)}
+                p.press("A", 4, 10)
+                it.update(row_after=page_text(t, 12), hp_row_after=page_text(t, 4), hp=t.read(SOMA_HP_F, 16))
+                p.press("DOWN", 4, 6)
                 p.press("DOWN", 4, 6)
                 a["abil_row"] = page_text(t, 14)
                 p.press("A", 4, 10)
@@ -665,6 +677,7 @@ def soma_mode(check="soma-mode", base="mars"):
                 p.press("B", 4, 60)
                 rec = H.record(t.sram(), 1)[2]
                 eq["record"] = rec and [rec[0x10 + 0x0C], rec[0x10 + 0x10], rec[0x10 + 0x11]]
+                it["record"] = rec and {"potions": rec[0x10 + 0x38], "hp": rec[0x10 + 0x1E] | rec[0x10 + 0x1F] << 8}
                 eq["unit_weapon"] = t.read(W_WEAPON, 8)
                 p.press("START", 4, 90)
                 a["moves_off"] = moves_probe(p)
@@ -709,6 +722,18 @@ def soma_mode(check="soma-mode", base="mars"):
          and eq.get("unit_weapon") == EQ_WEAPON,
          "page: RIGHT on the weapon, armour and accessory rows did not choose what he holds, into his record and "
          "the unit (Aria's names %r): %r", names, eq)
+    it = ag.get("item", {})
+    b = open(img, "rb").read()
+    rec0 = 0x08505B3C + C.layout.load().aria_delta - 0x08000000           # Aria's item 0, the Potion
+    potion = {"type": b[rec0 + 8], "amount": b[rec0 + 0xA] | b[rec0 + 0xB] << 8}
+    res["potion"] = potion
+    want_hp = 100 + potion["amount"]                 # under his maximum (320 for a new game's Soma)
+    want(potion["type"] == 0 and " ".join(it.get("row", "").split()[1:]) == aria_string(img, 0x5B).upper() + " X2"
+         and it.get("row_after", "").endswith(" X1") and it.get("hp") == 100 + potion["amount"]
+         and it.get("hp_row", "").startswith("HP 100/") and it.get("hp_row_after", "").startswith("HP %d/" % want_hp)
+         and it.get("record") == {"potions": 1, "hp": want_hp},
+         "page: A on the item row did not use a Potion by Aria's rule (HP 100 + %r), into his record: %r",
+         potion.get("amount"), it)
     pg = y.get("page", {})
     want(pg.get("drawn") == 1 and pg.get("shown") == 1 and pg.get("name", "").startswith("SOMA CRUZ")
          and pg.get("name", "").endswith("LV 1") and pg.get("exp", "").startswith("EXP 0")

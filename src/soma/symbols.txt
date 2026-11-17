@@ -84,3 +84,4 @@ soma_a_lv_str                   0x080E1DCC  data   aria     # u8[20]: STR added 
 soma_a_lv_con                   0x080E1DE0  data   aria     # u8[20]: CON
 soma_a_lv_int                   0x080E1DF4  data   aria     # u8[20]: INT (levels not divisible by 4)
 soma_a_lv_mp                    0x080E1E08  data   aria     # u8[20]: maximum MP
+soma_a_items                    0x08505B3C  data   aria     # Aria's item records, 32 x 16 B: +8 type, +0xA amount (cvaos sub_0804B36C); m8 his page's items

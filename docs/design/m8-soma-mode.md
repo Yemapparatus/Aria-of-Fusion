@@ -653,14 +653,14 @@ sprite's health at 0 after Fusion's own `ProjectileDealDamage`; the factor in `s
   case. And the demo images are where station enemies are near (the mode's start has none). The demo image's hash
   changes; no other behaviour of the demos does (INFERRED: the code runs only at a kill).
 - **The check** (`tools/emu_checks/soma_exp.py`, the soma-life image with the test unit hero-probe): New as Soma, his
-  record written from Aria's own player block with his experience at 83 (one short of level 2), a hand-over to
-  Sector 1's west tube room (room 49, soma-life's tube room; Sector 1's factor applies), a step, a Hornoad put at
-  his chest (Fusion's own AI sets it up; health then set to 1), his swings until it dies (4 swings with the Knife). Then: the kill gave 3
-  (health 4 x 12 / 16); his record is level 2, maximum HP 332, MP 85, STR 11, CON 13, INT 12, LCK 10, experience 86,
-  as Aria's rule computed by the check with the tables read from the image; his unit's maxima 332 and 85; after the
+  record written from Aria's own player block with his experience at 83 (one short of level 2), a hand-over to Sector
+  1's west tube room (room 49, soma-life's tube room; Sector 1's factor applies), a step, a Hornoad put at his chest
+  (Fusion's own AI sets it up; health then set to 1), his swings until it dies (4 swings with the Knife). Then: the kill
+  gave 3 (health 4 x 12 / 16); his record is level 2, maximum HP 332, MP 85, STR 11, CON 13, INT 12, LCK 10, experience
+  86, as Aria's rule computed by the check with the tables read from the image; his unit's maxima 332 and 85; after the
   real exit (LEFT through the room's crossing) the chip's record holds the same; the chip's write trace is clean.
-  VERIFIED on the vanilla and mars-demo bases. Mutations: `noexp` (`SOMA_MUT_NO_EXP`): nothing awarded, fails;
-  `notkept` (`SOMA_MUT_EXP_NOT_KEPT`): the chip's record is the old one (level 1, experience 83), fails.
+  VERIFIED on the vanilla and mars-demo bases. Mutations: `noexp` (`SOMA_MUT_NO_EXP`): nothing awarded, fails; `notkept`
+  (`SOMA_MUT_EXP_NOT_KEPT`): the chip's record is the old one (level 1, experience 83), fails.
 - **RAM:** 0x03006178-0x0300617F (`m3-heroes.md` 6): the growth flag, levels gained, the last award, kills, the last
   sprite id and area.
 
@@ -705,3 +705,30 @@ His page (sections 13 to 15) now also chooses his weapon, armour and accessory, 
 Not yet: armour and accessories change nothing on the station (his defence is still the constant of `numbers.h`;
 the balance piece reads their figures from Aria's tables, section 12); the items row; his picture. The weapon's own
 graphics are still the Knife's for every weapon (`m4-soma-combat.md` 7).
+
+## 22. Built: his items on his page (2026-11-17)
+
+The page's row 12 (cursor row 6; the ability souls move to cursor rows 7 to 12, screen rows 13 to 18 as before):
+ITEM, the item's name and how many he holds; LEFT and RIGHT step through the items he holds (Aria's counts, player
+block +0x38, 32 items, names from string 0x5B); A uses it. `src/soma/menu.c` `item_use`; check `soma-mode` again,
+mutation `noitem`.
+
+- **Aria's rule** (`sub_0804B36C`, cvaos asm `code_08040A38.s`, read; its caller `sub_0804B808` takes one from the count
+  when it returns "used"). Each item's record is 16 bytes at vanilla 0x08505B3C (read from Aria's half of the image
+  through `symbols.txt`): +8 its type, +0xA its amount. Type 0: if HP is under its maximum, HP + the amount, capped.
+  Type 1: if MP is under its maximum, MP + maximum / (100 / amount), capped (the amount is a share in per cent). Type 2:
+  if he has one of the ailment bits of the amount (player block +0x14), they are cleared. Type 3 (the spoiled food): HP
+  - the amount, never under 1, if HP is over 1; type 0 instead when his flags (+4) have bit 20 (`sub_08021E38` tests
+  that bit, read; which soul or item sets it was not looked at). Other types (the books, the keys) cannot be used. On
+  the station HP and MP are the unit's own (his maxima from his record, section 20).
+- **Not as Aria:** Aria's item sound is not played; Aria's first test (gEwramData + 0x344, bit 20, forbids any item) has
+  no counterpart on the station (ASSUMED: a castle state); the station gives him no ailments, so a cure finds nothing
+  unless his record came with one.
+- **The check** (`soma-mode` again): two Potions put among his items in the castle, his HP set to 100 on the station;
+  the item row reads POTION X2 (Aria's name from the image), A: HP 200/320 on the page and in the unit (the Potion's
+  type 0 and amount 100 read from the image), X1; after B his record on the chip holds one Potion and HP 200.
+  VERIFIED. Mutation `noitem` (`SOMA_MUT_NO_ITEM_USE`): A uses nothing; fails.
+- **RAM:** 0x030061C0 the item row's item, 0x030061C1 items used (`m3-heroes.md` 6).
+
+His menu's rows are now all there but his picture (section 12). What the souls, armour and accessories do on the
+station is the gate souls' and the balance pieces' work.

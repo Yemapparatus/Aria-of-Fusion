@@ -762,6 +762,7 @@ clears it.
 | 0x03006130-0x03006137 | the HUD mailbox | `hud.c` |
 | 0x03006138-0x0300613F | (m8, 2026-11-17) his status page: the pause screen's DISPCNT copy and BG0CNT from before it, the drawn byte, pages shown | `menu.c` |
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
+| 0x030061C0-0x030061C1 | (m8, 2026-11-17) his page's item row: the item shown, items used | `menu.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
 | 0x03006370 | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15) the ship's departure: 0 nothing, 1 leaving, 2 handed over | `src/fusion/crossing.c` |
