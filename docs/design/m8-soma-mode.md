@@ -579,3 +579,23 @@ canisters' mix of red, blue and yellow souls.
 | 121 | Sector 5, room 47 |  | Power Bomb Tank | High Mind Up |
 | 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage |
 | 123 | Sector 5, room 51 |  | Missile Tank | Mana Prism |
+
+## 19. Groundwork: his equipment rows and his experience (2026-11-17)
+
+Read, not built; for the next pieces.
+
+- **Equipment in his record** (cvaos `ewram.h`, Aria's player block from 0x0201325C, read): equipped weapon +0x0C,
+  armour +0x10, accessory +0x11; counts held: items +0x38 (32), weapons +0x58 (59), armour +0x93 (25), accessories
+  +0xAC (20). Aria's new game (`sub_08014548`, read) sets weapon count [0] and armour count [0] to 1 and the equipped
+  bytes to 0: so an equipped byte is the index itself (weapon 0 the Knife, armour 0 Casual Clothes: their names are
+  strings 0x7B and 0xB6, read in the image) and the counts include what he wears. For the accessory, whose count the
+  new game leaves at 0 with the byte 0, whether 0 is "none" or the Cape (string 0xCF) is not established. Names:
+  items from string 0x5B (Potion), weapons 0x7B (Knife to Valmanway), armour 0xB6 (Casual Clothes to Army Jacket),
+  accessories 0xCF (Cape to Chaos Ring): read.
+- **Experience on the station.** His swing (`soma.c`) and his spear (`combat.c`) take a station enemy's health through
+  Fusion's own `ProjectileDealDamage` (0x080835F8), the sprite's health at its +0x14; a kill is that health reaching 0
+  at one of those two calls, so the award needs no new patch. His figures in the record: level +0x1D, HP +0x1E, MP
+  +0x20, maximum HP +0x22 and MP +0x24, STR, CON, INT, LCK +0x26 to +0x2D, experience (u32) +0x30, gold +0x34.
+  Aria's level-up rule is its `sub_08014720` (the one other function that reads the level and the experience: to read
+  next), which the station has to apply itself (none of Aria's code runs there). The amount per kill (decision 8): from
+  the Fusion enemy's own health in its stat table, scaled to vanilla Aria's curve.
