@@ -54,11 +54,34 @@ struct SomaHero {           /* at 0x03006120 */
 #define R_MP (HDR + 0x20)           /* currentMP  0x0201327C */
 #define R_MAXHP (HDR + 0x22)        /* maxHP      0x0201327E */
 #define R_MAXMP (HDR + 0x24)        /* maxMP      0x02013280 */
+#define R_LEVEL (HDR + 0x1D)        /* currentLevel 0x02013279 */
+#define R_STATS (HDR + 0x26)        /* baseStats[4] 0x02013282: STR, CON, INT, LCK */
+#define R_EXP (HDR + 0x30)          /* currentExperience (u32) 0x0201328C */
 #define R_ABIL_OWN (HDR + 0x136)    /* abilitySoulInventory 0x02013392: one nibble per ability soul, soul 0 low */
 #define R_ABIL_ON (HDR + 0x13A)     /* ability souls switched on 0x02013396: bit n = soul n (cvaos sub_08032AB8) */
 #define STATION_ABILITIES 5         /* the ability souls read: 0 back-dash, 1 slide, 2 double jump, 4 Hippogryph (m5);
                                      * 3 is read but has no move on the station (soma.c SomaState +0x22 uses Aria's
                                      * bit order) */
+
+/* m8 experience (docs/design/m8-soma-mode.md 20): IWRAM 0x03006178-0x0300617F (m3-heroes.md 6). */
+struct SomaExp {            /* at 0x03006178 */
+    u8 grown;               /* +0 his record's growth (experience, level, maxima, stats) changed since the arrival */
+    u8 levels;              /* +1 levels gained on the station (diagnostic) */
+    u16 last;               /* +2 experience the last kill gave */
+    u16 kills;              /* +4 kills that gave experience */
+    u8 lastId;              /* +6 sprite id of the last */
+    u8 lastArea;            /* +7 Fusion's area at the last */
+};
+#define E (*(volatile struct SomaExp *)0x03006178)
+#define EXP_MAX 99999999u           /* Aria's cap (0x05F5E0FF; its kill code, cvaos asm code_08060B98.s at _08068450) */
+#define LEVEL_MAX 99
+#define KEEP_N 17                   /* the growth: level (1), maxima and stats (12), experience (4) */
+
+extern volatile u8 sa_gSpriteData[];
+extern const u16 soma_f_primary_stats[];     /* Fusion's sPrimarySpriteStats: 7 halfwords a sprite, health first */
+extern volatile u8 soma_f_current_area;      /* Fusion's gCurrentArea */
+extern const u8 soma_a_lv_str[], soma_a_lv_con[], soma_a_lv_int[], soma_a_lv_mp[];   /* Aria's level tables */
+static const u16 EXP_PER16[7] = SOMA_EXP_PER16;
 
 void soma_hero_store(void);
 void soma_hero_abilities(void);
@@ -77,6 +100,69 @@ static u32 crc16(volatile const u8 *p, u32 n)
 
 static u32 rd16(u32 off) { return REC[off] | (u32)REC[off + 1] << 8; }
 static void wr16(u32 off, u32 v) { REC[off] = (u8)v; REC[off + 1] = (u8)(v >> 8); }
+static u32 rd32(u32 off) { return rd16(off) | rd16(off + 2) << 16; }
+static void wr32(u32 off, u32 v) { wr16(off, v & 0xFFFF); wr16(off + 2, v >> 16); }
+
+/* The growth's bytes in the record, in KEEP_N order. */
+static u32 keep_off(u32 i)
+{
+    return i == 0 ? R_LEVEL : i < 13 ? R_MAXHP + i - 1 : R_EXP + i - 13;
+}
+
+/* Aria's level-up, sub_08033CAC (cvaos code_08033CAC.c, read), on his record: while his level is under 99 and his
+ * experience reaches f(level + 1), f(x) = x (x + 1) (3x + 8): maximum HP + 12; maximum MP, STR and CON from Aria's
+ * tables (indexed by level / 5); INT from its table, but + 1 when the level is divisible by 4; LCK + 1; level + 1.
+ * The tables are Aria's own, read from Aria's ROM in the image. Current HP and MP are left as they are (Aria's rule:
+ * the function touches only the maxima). Returns the levels gained. */
+static u32 level_up(void)
+{
+    u32 n = 0, lv = REC[R_LEVEL], xp = rd32(R_EXP);
+    while (lv < LEVEL_MAX && (lv + 1) * (lv + 2) * (3 * lv + 11) <= xp) {
+        u32 k = lv / 5;
+        wr16(R_MAXHP, rd16(R_MAXHP) + 12);
+        wr16(R_MAXMP, rd16(R_MAXMP) + soma_a_lv_mp[k]);
+        wr16(R_STATS, rd16(R_STATS) + soma_a_lv_str[k]);
+        wr16(R_STATS + 2, rd16(R_STATS + 2) + soma_a_lv_con[k]);
+        wr16(R_STATS + 4, rd16(R_STATS + 4) + ((lv & 3) ? soma_a_lv_int[k] : 1));
+        wr16(R_STATS + 6, rd16(R_STATS + 6) + 1);
+        lv++;
+        n++;
+    }
+    REC[R_LEVEL] = (u8)lv;
+    return n;
+}
+
+/* m8 (the lead, 2026-11-17: "Add experience to killing station enemies"): his swing (soma.c) or his spear (combat.c)
+ * left sprite slot `slot` with health 0. Its experience: the sprite's spawn health in Fusion's own stat table times
+ * the area's factor (numbers.h SOMA_EXP_PER16), at least 1; added to his record as Aria's kill code adds it (capped
+ * at 99,999,999), then Aria's level rule. Secondary sprites (properties bit 7: parts of a primary) give nothing, as
+ * that table does not cover them. Nothing when his record was not valid at the arrival (no level to raise). */
+void soma_hero_kill(u32 slot)
+{
+    volatile u8 *sp = sa_gSpriteData + slot * 0x38;
+    u32 id = sp[0x1D], area = soma_f_current_area, xp;
+
+    if (!SH.recValid || !SOMA_ON || (sp[0x34] & 0x80) || id >= SOMA_F_SPRITES)
+        return;
+#ifdef SOMA_MUT_NO_EXP              /* the soma-exp check's breakage: kills give nothing */
+    return;
+#endif
+    if (area > 6)
+        area = 6;
+    xp = (u32)soma_f_primary_stats[id * 7] * EXP_PER16[area] / 16;
+    if (xp == 0)
+        xp = 1;
+    E.last = (u16)(xp > 0xFFFF ? 0xFFFF : xp);
+    E.lastId = (u8)id;
+    E.lastArea = (u8)area;
+    E.kills++;
+    xp += rd32(R_EXP);
+    wr32(R_EXP, xp > EXP_MAX ? EXP_MAX : xp);
+    E.levels += (u8)level_up();
+    SH.maxHp = (u16)rd16(R_MAXHP);
+    SH.maxMp = (u16)rd16(R_MAXMP);
+    E.grown = 1;
+}
 
 /* His abilities on the station: the visitor's grant, then every ability soul he owns and has switched on in his
  * record. At the arrival (soma_resolve), and again when his page changes a switch (menu.c). */
@@ -169,11 +255,25 @@ extern void soma_life_store(void);   /* life.c: Samus's record, when he collecte
 
 void soma_hero_store(void)
 {
+    u8 keep[KEEP_N];
+    u32 i, grown;
+
     soma_life_store();
     if (!SH.recValid || !SOMA_ON)
         return;
+    /* m8: what the station's kills grew (soma_hero_kill) lives only in REC until now; the read below replaces REC
+     * with the kernel's copy, so the growth is carried across it. */
+    grown = E.grown;
+#ifdef SOMA_MUT_EXP_NOT_KEPT        /* the soma-exp check's breakage: the exit forgets it */
+    grown = 0;
+#endif
+    for (i = 0; i < KEEP_N; i++)
+        keep[i] = REC[keep_off(i)];
     if (!kernel_hero_read(KERNEL_HERO_SOMA, (void *)REC) || !record_ok())
         return;
+    if (grown)
+        for (i = 0; i < KEEP_N; i++)
+            REC[keep_off(i)] = keep[i];
     wr16(R_HP, SOMA_HP);
     wr16(R_MP, SOMA_MP);
     wr16(4, crc16(REC + HDR, PAYLOAD));

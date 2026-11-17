@@ -610,3 +610,63 @@ Read, not built; for the next pieces.
   hit leaves the health at 0 (`soma.c` `W.kills`); the spear's is at `combat.c`'s call. His record's experience and
   level are only rewritten by the store at an exit, which reads the record back from the kernel first (`hero.c`), so
   the piece must keep its changes across that read.
+
+## 20. Built: experience from station kills (2026-11-17)
+
+Plan 5 and decision 8 ("experience from each Fusion enemy's health, scaled to vanilla Aria's curve, tuned after a
+first play"). `src/soma/hero.c` `soma_hero_kill`, called where his swing (`soma.c`) or his spear (`combat.c`) leaves a
+sprite's health at 0 after Fusion's own `ProjectileDealDamage`; the factor in `src/soma/numbers.h`
+`SOMA_EXP_PER16`; spike `tools/spikes/soma-mode/exp_scale.py`; check `soma-exp` and `soma-exp-mars-demo`.
+
+- **The amount.** A killed primary sprite gives its spawn health in Fusion's own stat table (`sPrimarySpriteStats`,
+  read from the image at run time; sprite id at the sprite's +0x1D) times the area's factor / 16, at least 1.
+  Secondary sprites (properties +0x34 bit 7) give nothing: that table does not cover them. VERIFIED by the check.
+- **The factor** (provisional, for the lead to tune). The spike sums, from both ROMs, every non-boss enemy placed in
+  every room once (Fusion: each room's default enemy list and spriteset; Aria: each room's enemy entities and the
+  enemy table's experience at +0x10, where Aria's kill code reads it, cvaos asm `code_08060B98.s` before `_08068450`):
+  station health per area Main Deck 1326, Sectors 1 to 6: 1996, 3179, 2112, 3394, 2783, 855; castle experience
+  Corridor 824, Chapel 756, Study 786, Dance Hall 3158, Inner Quarters 5800, Floating Garden 3346, Clock Tower 5360,
+  Reservoir 27172, Arena 26720, Top Floor 23560, Forbidden Area 6710, Chaotic Realm 37700 (VERIFIED by the script; the
+  boss lists are `enemy_scale.py`'s and the station's by name, INFERRED complete). Fusion's health hardly grows from
+  sector to sector while Aria's experience grows a hundredfold, so one factor cannot follow Aria's curve: each area
+  has its own, the castle areas of the same rank over the area's health, the station's areas in vanilla Fusion's
+  order against the castle's in Aria's (Main Deck = Corridor; Sector 1 = Chapel and Study; 2 = Dance Hall and Inner
+  Quarters; 4 = Floating Garden and Clock Tower; 3 = Reservoir; 6 = Arena and Top Floor; 5 = Forbidden Area and
+  Chaotic Realm): per 16 of health 10, 12, 45, 206, 41, 255, 941 by Fusion's area number. So an area cleared once
+  gives about what its castle areas give a vanilla Soma (INFERRED; the grouping is a choice, ASSUMED to suit the
+  placement table's order, section 18). A Hornoad (health 4) gives 2 on the Main Deck and 3 in Sector 1.
+- **Aria's level rule** (`sub_08033CAC`, cvaos `code_08033CAC.c`, read): while his level is under 99 and his
+  experience reaches f(level + 1), f(x) = x (x + 1) (3x + 8): maximum HP + 12; maximum MP, STR and CON from Aria's
+  tables at 0x080E1E08, 0x080E1DCC, 0x080E1DE0 (by level / 5); INT from 0x080E1DF4, but + 1 when the level is
+  divisible by 4; LCK + 1. The tables are read from Aria's half of the image (`symbols.txt`), not copied. Experience is
+  capped at 99,999,999 as Aria caps it. A level does not refill HP or MP: the function changes only the maxima (read;
+  what Aria's `sub_080455BC`, called after a level gained, does was not read: ASSUMED the LEVEL UP sign). His unit's
+  maxima (`SH`) follow at once, so refills and his page use the new ones.
+- **Kept at the exit.** The growth lives in his record buffer (REC) until he leaves; the store at an exit or a station
+  save re-reads the record from the kernel first (`hero.c`), so it now carries the growth's 17 bytes (level, maxima,
+  stats, experience) across that read when a kill changed them (`SomaExp.grown`). Nothing else of the record changes.
+- **Where:** every image with the hero units, not the mode only. The lead's rule since stage 5 is that his station
+  behaviour copies the castle's, and the record already carries his level and experience between the worlds (a level
+  gained in the castle is his on the station), so a kill counting in one world and not the other would be the odd
+  case. And the demo images are where station enemies are near (the mode's start has none). The demo image's hash
+  changes; no other behaviour of the demos does (INFERRED: the code runs only at a kill).
+- **The check** (`tools/emu_checks/soma_exp.py`, the soma-life image with the test unit hero-probe): New as Soma, his
+  record written from Aria's own player block with his experience at 83 (one short of level 2), a hand-over to
+  Sector 1's west tube room (room 49, soma-life's tube room; Sector 1's factor applies), a step, a Hornoad put at
+  his chest (Fusion's own AI sets it up; health then set to 1), his swings until it dies (4 swings with the Knife). Then: the kill gave 3
+  (health 4 x 12 / 16); his record is level 2, maximum HP 332, MP 85, STR 11, CON 13, INT 12, LCK 10, experience 86,
+  as Aria's rule computed by the check with the tables read from the image; his unit's maxima 332 and 85; after the
+  real exit (LEFT through the room's crossing) the chip's record holds the same; the chip's write trace is clean.
+  VERIFIED on the vanilla and mars-demo bases. Mutations: `noexp` (`SOMA_MUT_NO_EXP`): nothing awarded, fails;
+  `notkept` (`SOMA_MUT_EXP_NOT_KEPT`): the chip's record is the old one (level 1, experience 83), fails.
+- **RAM:** 0x03006178-0x0300617F (`m3-heroes.md` 6): the growth flag, levels gained, the last award, kills, the last
+  sprite id and area.
+
+Found on the way, not changed: his standing slash does not reach a Hornoad on the floor. The slash's box runs from 18
+to 39 px above his feet (`soma.c` sProf, measured in Aria in stage 4), the Hornoad is 16 px tall, so on flat ground he
+must crouch to hit it (the crouched box is 13 px lower). The check puts the Hornoad at his chest. Whether Aria's own
+slash reaches the castle's low enemies standing was not measured; for the lead's first play.
+
+Not done: Aria's LEVEL UP sign on the station; a kill by the spear driven in a check (the same call, INFERRED);
+Aria's x 1.2 for its player block's +4 bit 25 (its kill code applies it; what the bit means is not established); a
+first visit with no valid record gains nothing (no level to raise).

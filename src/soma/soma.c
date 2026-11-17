@@ -143,6 +143,7 @@ extern void sa_SamusUpdateDrawDistance(void);
 extern volatile u8 sa_gSpriteData[];
 extern volatile u8 sa_gBackgroundsData[];   /* +0x1E u16 clipdataHeight in blocks */
 extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
+extern void soma_hero_kill(u32 slot);
 extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* struct SpriteData[24], 0x38 bytes each (mf include/structs/sprite.h) */
 
 #define KEY_A 1
@@ -413,8 +414,10 @@ static void swing_hit(s32 l, s32 r, s32 t, s32 b)
         W.dealt += dmg;
         S.hits++;
         S.lastHitSlot = i;
-        if (*(volatile u16 *)(sp + 0x14) == 0)
+        if (*(volatile u16 *)(sp + 0x14) == 0) {
             W.kills++;
+            soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
+        }
     }
     /* Blocks and hatches: Fusion's own ClipdataProcess with CAA_BEAM, as a beam's collision test does. Three points
      * down the box's leading edge. */

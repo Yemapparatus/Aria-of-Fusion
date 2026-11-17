@@ -84,6 +84,7 @@ extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);
 extern u32 sa_ClipdataProcess(u16 y, u16 x);
 extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
 extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
+extern void soma_hero_kill(u32 slot);
 
 #define DIR (*(volatile u16 *)(sa_gSamusData + 0x12))
 #define KEY_RIGHT 0x10
@@ -312,6 +313,8 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
             continue;
         sa_ProjecileDealDamage((u8)i, (u16)dmg);
         C.soulDealt += dmg;
+        if (*(volatile u16 *)(s + 0x14) == 0)
+            soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
     }
 }
 

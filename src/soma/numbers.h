@@ -82,4 +82,15 @@
  * Aria's; only the jumps were compared. */
 #define SOMA_SND_VOL 25
 
+/* m8 experience (docs/design/m8-soma-mode.md 20; the lead's decision 8: "from each Fusion enemy's health, scaled to
+ * vanilla Aria's curve, tuned after a first play"). A station enemy he kills gives its spawn health in Fusion's stat
+ * table times SOMA_EXP_PER16[Fusion area] / 16, at least 1. Provisional, from tools/spikes/soma-mode/exp_scale.py:
+ * for each area, the castle's experience (every non-boss enemy placed, once) over the area's own enemy health, the
+ * station's areas in vanilla Fusion's order against the castle's in vanilla Aria's: Main Deck = Castle Corridor,
+ * Sector 1 = Chapel and Study, Sector 2 = Dance Hall and Inner Quarters, Sector 4 = Floating Garden and Clock Tower,
+ * Sector 3 = Underground Reservoir, Sector 6 = the Arena and the Top Floor, Sector 5 = the Forbidden Area and the
+ * Chaotic Realm. So an area cleared once gives about what its castle areas give. Indexed by Fusion's area number. */
+#define SOMA_EXP_PER16 { 10, 12, 45, 206, 41, 255, 941 }
+#define SOMA_F_SPRITES 207      /* Fusion's primary sprite ids (mf PSPRITE_END) */
+
 #endif
