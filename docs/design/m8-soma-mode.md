@@ -436,3 +436,146 @@ VERIFIED by `soma-mode` (the second trip, Skeleton Blaze in his record): a jump,
 the air and 10 of the next 10 frames a slide while he is off the ground. Mutation `noairslide`
 (`SOMA_MUT_NO_AIR_SLIDE`): none; fails. Not done: a real raised mouth walked into (the check proves the move, not a
 room); the lidded pockets (section 16) wait for the lead.
+
+## 18. The placement, a first table for the lead (2026-11-17)
+
+`tools/soma_pickups.py table` deals the castle's own room pickups onto the station's spots by the approved rules
+(sections 3.1 and 3.2, and the lead's later word: every soul, the canisters holding several). First version: the
+spots in vanilla Fusion's order (the ability spots in MARS's list order, which is the story's; the others by the
+sector's first visit in vanilla, Main Deck, Sectors 1, 2, 4, 3, 6, 5, then by room), not yet by what Soma can reach
+with his gates, which the generator still has to walk (section 3.2). The castle's 28 weapons, 23 armour and
+accessories and 34 consumables (the two castle maps left out) in vanilla Aria's order (the castle's areas in DSVEdit's
+order, then by room); the weapons at the three weapon spots are the castle's first, middle and last weapon pickups;
+the Energy Tank spots take the 17 HP items and the first 3 MP items; the 24 canisters among the other spots and the
+Sector 4 data room's share the 106 souls not given otherwise, 4 or 5 each, in each kind's index order (ASSUMED to follow
+the castle's enemies), early souls at early spots. Names are Aria's own, read from its string table; nothing of MARS's
+list is copied (the patcher clone is read at run time).
+
+What to look at: whether the weapons and the souls come early enough (the order is the story's, not a walk), and the
+canisters' mix of red, blue and yellow souls.
+
+| # | Where | Spot | Fusion's item | Soma gets |
+|---|---|---|---|---|
+| 1 | Main Deck, room 39 | Main Deck Data | Missiles | Slime (red) |
+| 2 | Main Deck, room 38 | Arachnus | Morph Ball | Skeleton Blaze (ability) |
+| 3 | Sector 1, room 40 | Charge Core X | Charge Beam | weapon: Vjaya |
+| 4 | Sector 2, room 8 | Tro Data | Bombs | Buer (blue) |
+| 5 | Sector 2, room 18 | Zazabi | Hi Jump | Malphas (ability) |
+| 6 | Sector 4, room 42 | Serris | Speed Booster | Black Panther (blue) |
+| 7 | Sector 3, room 21 | Pyr Data | Super Missiles | Flying Armor (blue) |
+| 8 | Sector 6, room 13 | Mega X | Varia Suit | Galamoth (ability) |
+| 9 | Sector 5, room 5 | Arc Data 1 | Ice Missiles | Undine (yellow) |
+| 10 | Sector 3, room 25 | Wide Core X | Wide Beam | weapon: Hrunting |
+| 11 | Sector 5, room 5 | Arc Data 2 | Power Bombs | Mandragora (red) |
+| 12 | Main Deck, room 86 | Yakuza | Space Jump | Hippogryph (ability) |
+| 13 | Sector 2, room 22 | Nettori | Plasma Beam | weapon: Joyeuse |
+| 14 | Sector 5, room 20 | Nightmare | Gravity Suit | Skula (yellow) |
+| 15 | Sector 4, room 4 | Aqa Data | Diffusion Missiles | canister: Harpy, Erinys, Une, Needles, Mimic |
+| 16 | Sector 6, room 16 | Wave Core X | Wave Beam | Giant Bat (blue) |
+| 17 | Sector 1, room 27 | Ridley | Screw Attack | Giant Ghost (blue) |
+| 18 | Main Deck, room 38 |  | Energy Tank | Potion |
+| 19 | Main Deck, room 50 |  | Energy Tank | Potion |
+| 20 | Main Deck, room 84 |  | Energy Tank | Potion |
+| 21 | Sector 1, room 5 |  | Energy Tank | Potion |
+| 22 | Sector 1, room 30 |  | Energy Tank | High Potion |
+| 23 | Sector 1, room 40 |  | Energy Tank | Melon |
+| 24 | Sector 2, room 17 |  | Energy Tank | High Potion |
+| 25 | Sector 2, room 21 |  | Energy Tank | High Potion |
+| 26 | Sector 2, room 54 |  | Energy Tank | Tasty Meat |
+| 27 | Sector 4, room 10 |  | Energy Tank | Pudding |
+| 28 | Sector 4, room 41 |  | Energy Tank | Super Potion |
+| 29 | Sector 3, room 8 |  | Energy Tank | Super Potion |
+| 30 | Sector 3, room 19 |  | Energy Tank | Super Potion |
+| 31 | Sector 3, room 28 |  | Energy Tank | High Potion |
+| 32 | Sector 6, room 26 |  | Energy Tank | High Potion |
+| 33 | Sector 6, room 34 |  | Energy Tank | Super Potion |
+| 34 | Sector 6, room 38 |  | Energy Tank | Super Potion |
+| 35 | Sector 5, room 12 |  | Energy Tank | Mind Up |
+| 36 | Sector 5, room 14 |  | Energy Tank | High Mind Up |
+| 37 | Sector 5, room 34 |  | Energy Tank | Mind Up |
+| 38 | Main Deck, room 7 |  | Missile Tank | armour/accessory: Lucky Charm |
+| 39 | Main Deck, room 17 |  | Power Bomb Tank | weapon: Cestus |
+| 40 | Main Deck, room 35 |  | Missile Tank | canister: Grave Keeper, Bat, Skeleton, Merman |
+| 41 | Main Deck, room 45 |  | Missile Tank | weapon: Short Sword |
+| 42 | Main Deck, room 46 |  | Infant Metroid | armour/accessory: Cape |
+| 43 | Main Deck, room 47 |  | Power Bomb Tank | canister: Zombie Officer, Axe Armor, Iron Golem, Skull Archer |
+| 44 | Main Deck, room 51 |  | Missile Tank | weapon: Lance |
+| 45 | Main Deck, room 54 | Auxiliary Power | Infant Metroid | armour/accessory: Leather Plate |
+| 46 | Main Deck, room 57 |  | Power Bomb Tank | weapon: Yasutsuna |
+| 47 | Main Deck, room 69 |  | Missile Tank | canister: Killer Fish, Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
+| 48 | Main Deck, room 69 | Animals | Infant Metroid | armour/accessory: Armor of Fire |
+| 49 | Main Deck, room 71 |  | Missile Tank | armour/accessory: Copper Plate |
+| 50 | Main Deck, room 72 |  | Missile Tank | armour/accessory: Scarf |
+| 51 | Main Deck, room 73 |  | Missile Tank | canister: Ghost, Witch, Succubus, Siren |
+| 52 | Sector 1, room 17 |  | Missile Tank | Anti-Venom |
+| 53 | Sector 1, room 17 |  | Missile Tank | weapon: Bamboo Sword |
+| 54 | Sector 1, room 17 |  | Missile Tank | canister: Tiny Devil, Flesh Golem, Durga, Tsuchinoko |
+| 55 | Sector 1, room 32 |  | Infant Metroid | weapon: Tallhammer |
+| 56 | Sector 1, room 39 |  | Power Bomb Tank | weapon: Rapier |
+| 57 | Sector 1, room 43 |  | Missile Tank | armour/accessory: Silk Robe |
+| 58 | Sector 1, room 44 |  | Missile Tank | canister: Rock Armor, Final Guard, Student Witch, Giant Worm |
+| 59 | Sector 1, room 47 |  | Power Bomb Tank | Uncurse Potion |
+| 60 | Sector 1, room 50 |  | Missile Tank | weapon: Hammer |
+| 61 | Sector 1, room 52 |  | Power Bomb Tank | canister: Arachne, Wooden Golem, Fleaman, Great Armor, Evil Butcher |
+| 62 | Sector 2, room 6 |  | Missile Tank | armour/accessory: Heart Pendant |
+| 63 | Sector 2, room 9 |  | Missile Tank | weapon: Broadsword |
+| 64 | Sector 2, room 10 |  | Missile Tank | weapon: Whip Sword |
+| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Catoblepas, Lubicant |
+| 66 | Sector 2, room 27 |  | Missile Tank | Ancient Book 1 |
+| 67 | Sector 2, room 31 |  | Missile Tank | weapon: Bastard Sword |
+| 68 | Sector 2, room 33 |  | Missile Tank | canister: Altair, Mudman, Headhunter, Bone Pillar |
+| 69 | Sector 2, room 42 |  | Missile Tank | armour/accessory: Samurai Armor |
+| 70 | Sector 2, room 47 |  | Power Bomb Tank | weapon: Cutall |
+| 71 | Sector 2, room 50 |  | Power Bomb Tank | Mana Prism |
+| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Cockatrice, Werewolf, Basilisk, Cagnazzo |
+| 73 | Sector 2, room 54 |  | Power Bomb Tank | armour/accessory: Sherman Ring |
+| 74 | Sector 2, room 55 |  | Power Bomb Tank | weapon: Dainslef |
+| 75 | Sector 2, room 55 |  | Missile Tank | Ancient Book 2 |
+| 76 | Sector 4, room 6 |  | Power Bomb Tank | canister: Big Golem, Man-Eater, Arc Demon, Ukoback |
+| 77 | Sector 4, room 13 |  | Missile Tank | High Mind Up |
+| 78 | Sector 4, room 13 |  | Missile Tank | armour/accessory: Ninja Suit |
+| 79 | Sector 4, room 15 |  | Missile Tank | canister: Kicker Skeleton, Shadow Knight, Fish Head, Poison Worm |
+| 80 | Sector 4, room 17 |  | Missile Tank | Mind Up |
+| 81 | Sector 4, room 23 |  | Power Bomb Tank | armour/accessory: Pitch Black Suit |
+| 82 | Sector 4, room 24 |  | Power Bomb Tank | weapon: Burtgang |
+| 83 | Sector 4, room 28 |  | Missile Tank | canister: Disc Armor, Creaking Skull, Ectoplasm, Nightmare |
+| 84 | Sector 4, room 33 |  | Missile Tank | weapon: Mystletain |
+| 85 | Sector 4, room 36 |  | Missile Tank | armour/accessory: Pendant |
+| 86 | Sector 4, room 38 |  | Missile Tank | canister: Gargoyle, Dryad, Medusa Head, Ripper, Skeleton Knight |
+| 87 | Sector 4, room 38 |  | Power Bomb Tank | armour/accessory: Elfin Robe |
+| 88 | Sector 4, room 46 |  | Missile Tank | weapon: Rahab's Sword |
+| 89 | Sector 3, room 3 |  | Missile Tank | High Mind Up |
+| 90 | Sector 3, room 6 |  | Missile Tank | canister: Werejaguar, Persephone, Minotaur, Weretiger |
+| 91 | Sector 3, room 8 |  | Power Bomb Tank | Mana Prism |
+| 92 | Sector 3, room 9 |  | Missile Tank | weapon: Milican's Sword |
+| 93 | Sector 3, room 12 |  | Power Bomb Tank | armour/accessory: Armor of Water |
+| 94 | Sector 3, room 19 |  | Missile Tank | canister: Biphron, Golem, Alura Une, Triton |
+| 95 | Sector 3, room 25 | Boiler | Infant Metroid | weapon: Ronginus' Spear |
+| 96 | Sector 3, room 28 |  | Missile Tank | weapon: Handgun |
+| 97 | Sector 3, room 30 |  | Power Bomb Tank | canister: Beam Skeleton, Devil, Skull Millione, White Dragon |
+| 98 | Sector 3, room 33 |  | Missile Tank | Ancient Book 3 |
+| 99 | Sector 3, room 34 |  | Missile Tank | armour/accessory: Rune Ring |
+| 100 | Sector 3, room 35 |  | Power Bomb Tank | weapon: Osafune |
+| 101 | Sector 3, room 35 |  | Power Bomb Tank | canister: Giant Skeleton, Quezlcoatl, Gladiator, Manticore, Demon Lord |
+| 102 | Sector 3, room 37 |  | Power Bomb Tank | armour/accessory: Eversing |
+| 103 | Sector 6, room 0 |  | Missile Tank | armour/accessory: Gold Ring |
+| 104 | Sector 6, room 15 |  | Missile Tank | canister: Gorgon, Flame Demon, Curly, Lightning Doll |
+| 105 | Sector 6, room 18 |  | Power Bomb Tank | weapon: Laevatain |
+| 106 | Sector 6, room 18 |  | Missile Tank | armour/accessory: Black Cloak |
+| 107 | Sector 6, room 24 |  | Missile Tank | armour/accessory: Olrox's Suit |
+| 108 | Sector 6, room 30 |  | Missile Tank | canister: Dead Crusader, Valkyrie, Red Crow, Sky Fish |
+| 109 | Sector 6, room 30 |  | Missile Tank | weapon: Balmung |
+| 110 | Sector 6, room 39 |  | Power Bomb Tank | armour/accessory: Rare Ring |
+| 111 | Sector 6, room 39 |  | Power Bomb Tank | canister: Bomber Armor, Red Minotaur, Lilith, Legion |
+| 112 | Sector 5, room 4 |  | Power Bomb Tank | armour/accessory: Dracula's Tunic |
+| 113 | Sector 5, room 4 |  | Missile Tank | Mana Prism |
+| 114 | Sector 5, room 18 |  | Power Bomb Tank | weapon: Gungner |
+| 115 | Sector 5, room 22 |  | Power Bomb Tank | canister: Imp, Bael, Balore, Killer Doll, Stolas |
+| 116 | Sector 5, room 23 |  | Power Bomb Tank | armour/accessory: Satan's Ring |
+| 117 | Sector 5, room 26 |  | Power Bomb Tank | Mana Prism |
+| 118 | Sector 5, room 30 |  | Missile Tank | weapon: Kaladbolg |
+| 119 | Sector 5, room 33 |  | Missile Tank | canister: Alastor, Nemesis, Ghost Dancer, Killer Mantle |
+| 120 | Sector 5, room 36 |  | Power Bomb Tank | weapon: Claimh Solais |
+| 121 | Sector 5, room 47 |  | Power Bomb Tank | High Mind Up |
+| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage |
+| 123 | Sector 5, room 51 |  | Missile Tank | Mana Prism |
