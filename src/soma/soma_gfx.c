@@ -1,6 +1,6 @@
 /* Soma unit (copied from the test unit soma-all). soma-all: copied from soma-hero, driven by soma-all's soma.c (moves, weapon classes). Slide draws the
  * crouch animation and back-dash the walk-stop animation (nearest found; Aria's own ones not located). Every weapon
- * class draws the swing animation and the short-sword sheet. Original header follows.
+ * class draws the swing animation; lane W draws each weapon with its own graphics (weapons.c). Original header follows.
  * Soma on the station drawn as himself (docs/design/port-soma-hero.md). Built from soma-gfx (the frame
  * format, the two 64 x 32 OAM parts) and driven by soma-proto's state (soma.c in this unit), not by Samus's pose.
  *
@@ -9,11 +9,9 @@
  * take-off, 12 rising, 13 falling, 4 swing, 5 swing recovery, 9 crouch down, 2 crouching, 10 stand up.
  * An animation is {u16 count, u16 flags} then count x {u8 frame, u8 duration, u16 flags}.
  *
- * The starting short sword (tools/spikes/soma-hero/aria_weapon.py): Aria loads a 16 x 4 tile sheet once into OBJ tiles
- * 0x310-0x37F and draws one OAM entry per swing step with palette row 1. The sheet is the 2 KiB blob at vanilla
- * 0x081AC550 (blob 4 of report 10's list, after its 4-byte header); its palette is 16 colours at vanilla 0x082098BC.
- * Columns 0-7 of the sheet are copied to OBJ tiles 0x18-0x1F, 0x38-0x3F (sheet rows 0-1) and, since soma-fix,
- * 0x10-0x17, 0x30-0x37 (rows 2-3; see sheet_tile). The HUD's tiles 0x50-0x7F are left alone. */
+ * The weapon (lane W, weapons.c, docs/design/m8-soma-weapons.md): Aria loads the weapon's 16 x 4 tile sheet into OBJ
+ * VRAM and draws its sprite's parts with palette row 1. Here the tiles of the frame drawn are copied to OBJ tiles
+ * 0x10-0x1F and 0x30-0x3F and row 1 holds the weapon's own palette. The HUD's tiles 0x50-0x7F are left alone. */
 
 /* SA_MUTATE (build_combined.py --define SA_MUTATE=N, test images under build/ only): deliberate breakage that shows
  * the soma-fix checks can fail. 1: palette written every VBlank whatever Fusion asks (the old behaviour);
@@ -36,8 +34,10 @@ extern volatile u8 sa_gSamusData[];
 extern const u8 sa_aria_soma_pages[];
 extern const u16 sa_aria_soma_palette[];
 extern const u32 sa_aria_anim_list[];
-extern const u8 sa_aria_sword_sheet[];
-extern const u16 sa_aria_sword_palette[];
+/* lane W (weapons.c, docs/design/m8-soma-weapons.md): every weapon drawn with its own graphics and palette. */
+extern unsigned sw_draw(unsigned slot, int bx, int by, unsigned left, unsigned prio);
+extern void sw_transfer(void);
+extern const u16 *sw_palette(void);
 extern volatile u16 sa_gSamusPalette[48];
 extern volatile u16 sa_gSamusPaletteLength;
 extern volatile u8 sa_gFrameCounter8Bit;
@@ -102,7 +102,7 @@ struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon
     u16 drawn;              /* frames drawn (debug) */
     u8 lastAnim, pad;
     u8 copied;              /* +0C soma-fix: frame number whose tiles are in VRAM, 0xFF none */
-    u8 sheet;               /* +0D soma-fix: 1 while the sword sheet is in VRAM */
+    u8 sheet;               /* +0D soma-fix: 1 while the sword sheet was in VRAM; unused since lane W (weapons.c) */
     u16 copies;             /* +0E soma-fix: tile copies made (test counter) */
 };
 #define A (*(volatile struct Anim *)0x03006070)
@@ -347,8 +347,7 @@ static void step(void)
 /* TransferSamusGraphics replacement (VBlank). Flag clear: Fusion's own routine, so Samus is Samus.
  * soma-fix: Soma's frame tiles are copied only when the frame changes (2 KiB, about 1/4 of VBlank's DMA time saved
  * on most frames), or when a cheap check finds them overwritten (a room load rewrites OBJ VRAM): the first word of
- * each of the 8 rows is compared with the source. The sword sheet is copied once per take-over and re-checked the
- * same way. The palette is written only when Fusion asks (update_palette), from gSamusPalette, which
+ * each of the 8 rows is compared with the source. The weapon's tiles likewise (weapons.c). The palette is written only when Fusion asks (update_palette), from gSamusPalette, which
  * soma_update_graphics fills with his colours and Fusion's effects: so Fusion's door fades (which run with
  * update_palette 0 and fade the palette RAM) now reach him. */
 static const u32 *frame_src(unsigned n)
@@ -358,12 +357,9 @@ static const u32 *frame_src(unsigned n)
 
 static unsigned frame_tile(unsigned r) { return r < 4 ? 32 * r : 8 + 32 * (r - 4); }
 
-/* soma-fix: where row r, column c of the sword sheet lives in OBJ VRAM. soma-hero put rows 2-3 at tiles 0x58 and 0x78,
- * which are the HUD's missile counter (0x58-0x59 icon, 0x78-0x79 digits): the HUD and the blade overwrote each other.
- * Rows 0-1 stay at 0x18 and 0x38 (columns 24-31 of rows 0-1); rows 2-3 move to 0x10 and 0x30 (columns 16-23 of rows
- * 0-1, where Samus's legs go: not written while he is the hero). Every blade piece lies in one sheet row or in rows
- * 0-1, so the OAM tile number is sheet_tile of the piece's top-left tile. */
-static unsigned sheet_tile(unsigned r, unsigned c) { return r < 2 ? 0x18 + 32 * r + c : 0x10 + 32 * (r - 2) + c; }
+/* lane W: the weapon's tiles, 0x10-0x1F and 0x30-0x3F (columns 16-31 of rows 0-1, where Samus's legs go: not written
+ * while he is the hero; the HUD's 0x50-0x7F below them are left alone), are weapons.c's: it copies the tiles of the
+ * frame drawn (sw_transfer) instead of a sheet copied whole. */
 
 void sa_hero_transfer(int update_palette)
 {
@@ -389,18 +385,7 @@ void sa_hero_transfer(int update_palette)
         A.copied = n;
         A.copies++;
     }
-    ok = A.sheet;
-    for (r = 0; ok && r < 4; r++)
-        ok = VRAM_OBJ[sheet_tile(r, 0) * 8] == ((const u32 *)(sa_aria_sword_sheet + r * 0x200))[0];
-    if (!ok) {
-        for (r = 0; r < 4; r++) {                  /* sword sheet columns 0-7, row r -> sheet_tile(r, 0) */
-            volatile u32 *dst = VRAM_OBJ + sheet_tile(r, 0) * 8;
-            const u32 *s = (const u32 *)(sa_aria_sword_sheet + r * 0x200);
-            for (w = 0; w < 0x100 / 4; w++)
-                dst[w] = s[w];
-        }
-        A.sheet = 1;
-    }
+    sw_transfer();              /* lane W (weapons.c): the weapon's tiles, 0x10-0x1F and 0x30-0x3F */
     sc_transfer();              /* stage 4: the thrown soul's tiles, while one is out */
     if (update_palette || SA_MUTATE == 1) {
         unsigned len = sa_gSamusPaletteLength / 2;
@@ -426,7 +411,7 @@ static u16 blend(u16 c, u16 to, unsigned k)
  * pointers (unused while he is drawn) and her palette, and in the dying pose counts to game mode 8. With the flag set
  * his palette then replaces hers in gSamusPalette, with Fusion's own effects re-stated for him (mf SamusUpdatePalette):
  * the invincibility flash on frames where (gFrameCounter8Bit & 3) <= 1, a frozen tint, and the dying fade to white
- * over the counter's 60 frames. Row 1 holds the sword's palette. Colours of the effects are ours (ASSUMED look). */
+ * over the counter's 60 frames. Row 1 holds the palette of the weapon in his hands (lane W). Colours of the effects are ours (ASSUMED look). */
 extern void soma_resolve(void);
 /* soma-life (life.c): the dying sequence's stage and palette row (gSamusAnimationInfo +0, +2), the hazard flash. */
 extern volatile u8 sa_gSamusAnimationInfo[];
@@ -459,12 +444,15 @@ void soma_update_graphics(void)
     } else if (INVINC && (sa_gFrameCounter8Bit & 3) <= 1) {
         k = 20;
     }
-    for (i = 0; i < 16; i++) {
-        sa_gSamusPalette[i] = k ? blend(sa_aria_soma_palette[i], to, k) : sa_aria_soma_palette[i];
-        sa_gSamusPalette[16 + i] = k ? blend(sa_aria_sword_palette[i], to, k) : sa_aria_sword_palette[i];
+    {
+        const u16 *wp = sw_palette();   /* lane W: row 1 holds the colours of the weapon in his hands */
+        for (i = 0; i < 16; i++) {
+            sa_gSamusPalette[i] = k ? blend(sa_aria_soma_palette[i], to, k) : sa_aria_soma_palette[i];
+            sa_gSamusPalette[16 + i] = k ? blend(wp[i], to, k) : wp[i];
+        }
+        sa_gSamusPalette[16] = wp[0];
     }
     sa_gSamusPalette[0] = sa_aria_soma_palette[0];
-    sa_gSamusPalette[16] = sa_aria_sword_palette[0];
     sa_gSamusPaletteLength = 64;
     if (sc_spear_active()) {    /* stage 4: the thrown soul's colours in OBJ row 2 while one is out (m8: its own) */
         const u16 *sp = sc_soul_palette();
@@ -475,25 +463,8 @@ void soma_update_graphics(void)
     }
 }
 
-/* The blade's OAM per swing frame, measured in Aria facing left (stage 4: re-measured against the press frame with
- * tools/spikes/soma-combat/aria_oam.py; the table of soma-hero counted from 3 frames after the press and was then
- * stretched over 30 frames): from `from` frames after the press on, tile (in the Aria sheet: column + 32 * row), shape,
- * size, width, and the offset of its top-left corner from Soma's top part. Nothing is drawn on the press frame. The same
- * offsets hold in the air; crouched, the blade is 13 px lower. */
-static const struct { u8 from, tile, shape, size, w; signed char dx, dy; } SWING[] = {
-    {1, 0x00, 0, 1, 16, 42, 11},    /* 16 x 16 */
-    {4, 0x42, 1, 1, 32, 28, 17},    /* 32 x 8 */
-    {6, 0x02, 1, 1, 32, -10, 15},
-    {9, 0x22, 1, 1, 32, -15, 17},
-    {15, 0x40, 1, 0, 16, 11, 20},   /* 16 x 8 */
-    {20, 0x60, 1, 0, 16, 33, 20},
-};
-/* The table's frames are those of the screen (hardware OAM, as measured in Aria). Fusion shows the OAM this routine
- * writes one frame later (the check soma-combat found the blade one frame late against Aria's when the table was used
- * as it stands), so the entry for screen frame t + 1 is written on frame t. */
-#define SWING_AHEAD 1
-#define SWING_CROUCH_DY 13
-#define KNIFE_GFX 4             /* the sheet this unit holds is Aria's weapon graphics 4 (Knife, Baselard) */
+/* lane W: the blade's table of stage 4 (the Knife's six OAM entries, measured) is replaced by Aria's own data for
+ * every weapon (weapons.c sw_draw, docs/design/m8-soma-weapons.md), drawn before his body as Aria draws it. */
 
 void sa_hero_draw(void)
 {
@@ -539,12 +510,14 @@ void sa_hero_draw(void)
         }
     }
     A.drawn++;
-    /* soma-fix: OAM rule. Fusion's OAM buffer has 128 entries; he needs 2 (3 with the blade). Nothing is written past
-     * entry 127: without room for his body he is not drawn this frame, without room for the blade it is left out.
+    /* soma-fix: OAM rule. Fusion's OAM buffer has 128 entries; he needs 2 (and the weapon's, up to 8). Nothing is written
+     * past entry 127: without room for his body he is not drawn this frame, without room for the weapon it is left out.
      * soma-fix: no blink; the invincibility flash is in his palette (soma_update_graphics), as Fusion does it. */
     need = 2;
     if (slot + need > 128)
         return;
+    if (POSE != SPOSE_DYING)
+        slot = sw_draw(slot, x, y, left, prio);     /* lane W: the weapon, in front of him (it leaves room for him) */
     for (p = 0; p < 2; p++) {
         u16 *o = sa_gOamData + 4 * (slot + p);
         o[0] = ((y + 32 * p) & 0xFF) | (1u << 14);
@@ -600,26 +573,6 @@ void sa_hero_draw(void)
             MV_TFRAME = (u8)(r + 1);
     }
 #endif
-    if (S_ATTACK && slot < 128 && W_CLS == 0 && C_GFX == KNIFE_GFX) {
-        /* stage 4: S_ATTACK is 1 on the press frame, so t is the frames since the press, as the table counts. The blade
-         * is drawn for the sword class with the Knife's graphics only: other weapons' sheets and their blade offsets
-         * are not in this unit yet (docs/design/m4-soma-combat.md). */
-        unsigned t = S_ATTACK - 1u + SWING_AHEAD, i, k = 0;
-        if (t >= SWING[0].from && t < C_N) {
-            for (i = 0; i < sizeof SWING / sizeof SWING[0]; i++)
-                if (t >= SWING[i].from)
-                    k = i;
-            {
-                int wx = left ? x + SWING[k].dx : x + 64 - SWING[k].dx - SWING[k].w;
-                int wy = y + SWING[k].dy + (C_KIND == 3 ? SWING_CROUCH_DY : 0);
-                u16 *o = sa_gOamData + 4 * slot;
-                o[0] = (wy & 0xFF) | (SWING[k].shape << 14);
-                o[1] = (wx & 0x1FF) | hflip | (SWING[k].size << 14);
-                o[2] = sheet_tile(SWING[k].tile >> 5, SWING[k].tile & 31) | (prio << 10) | (1u << 12);
-                slot++;
-            }
-        }
-    }
     if (POSE != SPOSE_DYING)
         slot = sc_draw(slot, prio);     /* stage 4: the thrown souls */
     if (POSE == SPOSE_DYING) {

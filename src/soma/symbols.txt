@@ -99,3 +99,10 @@ soma_pk_major_resume            0x08083BB4  thumb  fusion  base=mars     # MARS 
 # Lane B (m8-soma-bosses.md, boss.c): the pads and bosses with Soma
 sa_gCurrentSprite               0x030006BC  data   fusion   # mf gCurrentSprite (struct SpriteData, linker.ld)
 sa_SoundPlayNotAlreadyPlaying   0x08002854  thumb  fusion   # Lane B: mf audio_wrappers.c (u16 sound), Zazabi's hurt sound
+# ---- lane W, the castle's weapons drawn (docs/design/m8-soma-weapons.md, weapons.c; read in cvaos sub_080221CC,
+# sub_080224BC, sub_0804311C/sub_0804342C; the lists' pointers are relinked to the Aria half in the combined image) ----
+sa_aria_weapon_gfx              0x084F10C0  data   aria     # cvaos sUnk_084F10C0: weapon graphics by record +0x12 (4-byte header, then a 16 x 4 tile sheet)
+sa_aria_weapon_sprites          0x084F117C  data   aria     # cvaos sUnk_084F117C: weapon sprites by record +0x13 (frames of 12-byte parts, animations)
+sa_aria_weapon_palettes         0x082098BC  data   aria     # the palette set at 0x082098B8 after its 4-byte header: 16 colours by record +0x15
+sa_aria_sine                    0x080E0368  data   aria     # cvaos sSineTable (data_0E0334.h), 0x400 u16: found by its values
+sa_aria_heavy_life              0x080E13B8  data   aria     # cvaos sUnk_080E13B8: a heavy weapon entity's last t by record +0x16
