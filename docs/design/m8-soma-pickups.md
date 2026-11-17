@@ -2,8 +2,10 @@
 
 Lane P of `m8-orchestration.md`. The placement table of `m8-soma-mode.md` 18, approved by the lead with two moves
 (`00-lead-directives.md`, 2026-11-17, evening), made into a seed; a build option that turns the Soma pickups on; and
-the first piece of them built: **the station's tank spots give Soma his things while he is the hero.** The ability
-spots (data rooms, Core-X, the event spots) are the lane's next piece (P2, section 8). Claims are tagged as in every
+the first piece of them built: **the station's tank spots give Soma his things while he is the hero.** The second
+piece (P2, section 10): **the ability spots, a data room's download and a boss's Core-X, give him the spot's soul or
+weapon**, and the event spots through the same call. Section 11 is what the first slice's spots give him in the
+playtest image. Claims are tagged as in every
 design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
@@ -295,9 +297,7 @@ to a tank (`make samus-mode` builds it; its own checks are `samus-mode` and `som
 
 ## 8. Next, and for the integration
 
-- **P2, the ability spots:** the data rooms' downloads and the bosses' Core-X go through MARS's
-  `ObtainMajorLocation` (`nonlinear/data-rooms.s`, `bosses.s`, `story-flags.s`), the same way: measure the calls,
-  hook them the same way, and give the seed's soul or weapon; the three event spots too. The seed already holds them.
+- **P2, the ability spots:** built (section 10).
 - **The integration:** `tools/emu_checks/samus_mode.py` builds the `samus-mode` and `soma-mode` images with the
   options of `make samus-mode` but without `soma_pickups="seeds/soma-pickups.json"` (lane E's file): add it to both
   so that they test the image make builds. `m8-soma-mode.md` 18 should point here for the approved table and note the
@@ -314,3 +314,102 @@ to a tank (`make samus-mode` builds it; its own checks are `samus-mode` and `som
 - `make samus-mode`: SHA-1 6b63c93faea3be55d5391cc8ccaee17e4b6a3ede. `make demo`: 47ba1732...a4296e (was
   0e3bb392...675a3f7739 at the branch point: the veneer order of section 4); `make demo-mars`: 66e28f88...d89c25.
 - Not done by this piece: the playtest image played by hand; the ability spots (P2).
+
+## 10. Built (P2): the ability spots give Soma the spot's soul or weapon
+
+`src/soma/pickups.c` (`soma_pk_major_obtain`), patch `soma-pk-major` (MARS bases, define `SOMA_PICKUPS`), the
+generator's major table (`tools/soma_pickups.py`: `MAJOR_IDS`, `major_table`, `soma_pk_major` in the generated
+data), check `soma-pickups-major`, spike `tools/spikes/soma-pickups/data_pad.py`.
+
+### 10.1 Measured first
+
+- **Where MARS gives an ability.** Every ability and event spot goes through one function, MARS's
+  `ObtainMajorLocation(n)` (`nonlinear/common.s`; MARS address 0x08083BAC in the bare base, the same eight bytes on
+  `mars-demo`: one guard, VERIFIED by `patchspec.py guard`): it sets bit n of `MiscProgress.MajorLocations`
+  (0x030006AC + 8), stores the spot's jingle and calls `ObtainUpgrade` with the spot's upgrade and message, which
+  puts the upgrade in `SamusUpgrades` and `PermanentUpgrades`, sets `ReloadWeaponGfxFlag` (0x03005731) and returns
+  the message number in r0 (VERIFIED, read in `ref/mars-fusion-asm` and disassembled in the image). Its callers
+  (VERIFIED, read): the data rooms (`data-rooms.s`, `CheckOrDownloadDataUpgrade`, from the pad's download step), the
+  ability Core-X's absorption (`bosses.s`, in `CoreXAbility_WaitingAtTarget`: Arachnus, Zazabi, Serris, Mega-X,
+  Yakuza, Nightmare, Ridley; and in `BeamCoreX_FloatingAtTarget`: the Charge, Wide, Plasma and Wave Core-X), the
+  story's consoles (`story-flags.s`: the Boiler, the auxiliary power, the animals, which use the returned message)
+  and the security rooms (`security-unlock.s`). The number is MARS's `MajorLocation` enum (`inc/enums.inc`), the
+  same order as its location list: 0 the Main Deck's data room ... 0x17 the auxiliary power, with the four security
+  levels at 3, 7, 0xA and 0x11 (VERIFIED, both read).
+- **The data pad with Soma** (never run with him before; spike `data_pad.py`, the soma-pickups check's image, the
+  bare MARS base): he reaches the Main Deck's data room by Fusion's own room load from one of its doors (door 90 of
+  the Main Deck, whose room byte is 39: read from MARS's door table, `AreaDoorsPtrs` 0x0879B894, 12-byte entries).
+  Walking LEFT he stops at x 556 beside the pad and a jump carries him over it (VERIFIED: the pad presses as he
+  passes, x 436 at the top of the jump, he lands at 343); with his position written onto the pad (x 480) the pad's
+  own code runs on him as on Samus: the switch presses (sprite 0x1E poses 0x18, 0x1A), it locks him (0x38) and
+  downloads (0x3A), the spot's bit is set and the message is MARS's number 5, the box ("Missile data downloaded.",
+  picture `build/soma-pickups/pad/soma-330.png` at the measurement) waits MARS's 370 frames, A closes it, and RIGHT
+  then walks him away (VERIFIED, without this piece: Samus's missiles went into her kit). So the pad does not seize
+  him for good; what Samus's poses do to his picture while it holds him was not looked at (lane B's).
+- **The Core-X with Soma:** no boss can be fought as him yet (lane B). A Core-X written into a free sprite slot at
+  his middle (pose 0x5E, "waiting at target"; Samus collision `SSC_CORE_X_ABILITY`; a copy of the data pad's slot for
+  a valid animation; not drawn) is taken by Fusion's own sprite-Samus collision, which uses Samus's box (his position,
+  the unit keeps it): the absorption starts, MARS's call gives the spot's bit, and the message box follows
+  (VERIFIED, `data_pad.py ... CORE=0x56 0x5e`, and the check). Seen with it: the Core-X refills Samus's energy
+  (`SpriteUtilRefillSamus(400, 50, 10)`) and his HP and MP rose to 320 and 60 at the box (VERIFIED, the HUD), which is
+  the unit's own reading of the refill (not looked into); and in the data room the Charge Core-X's banner graphics,
+  which its code loads into graphics slot 0, overwrite the data pad's (a poke's side effect: a real Core-X's room
+  has no pad; INFERRED).
+
+### 10.2 Built
+
+- **The hook.** `soma-pk-major` replaces `ObtainMajorLocation`'s first eight bytes (`ldr r3, =MiscProgress; movs r2,
+  #1; lsls r2, r0; ldr r1, [r3, #8]`, r3 free) by a jump to `soma_pk_major_entry`, which calls
+  `soma_pk_major_obtain(n)` and returns its value to MARS's caller. `soma_pk_major_orig` is MARS's function as it was
+  (the eight bytes re-done, then on at 0x08083BB4 through ip: r0 to r3 are all live there); it ends in
+  `ObtainUpgrade`'s return, back to us.
+- **Always MARS's call first.** For either hero MARS's own function runs: the spot's `MajorLocations` bit (the room
+  states, the music and the data room's "already downloaded" read it: without it the pad would give again), its
+  jingle and its message number, returned to the caller. **Samus the hero**, a spot the seed does not name (the four
+  security levels) or his record not valid: that is all, as before. **Soma the hero:** `SamusUpgrades` (16 bytes),
+  `PermanentUpgrades` (4) and `ReloadWeaponGfxFlag` are put back as they were, and the seed's things go into his
+  record exactly as at a tank (section 6: the same `give`, the commit to the kernel, his abilities again after an
+  ability soul, his text in the message box through `soma-pk-message`). The box is the larger message banner
+  (Fusion's sprite 0x21), which draws through the same `RenderMessage`, so the same replacement works (VERIFIED).
+- **The table.** `tools/soma_pickups.py` `MAJOR_IDS` names each of MARS's 24 numbers by area, room and the seed's own
+  spot name (None for the security levels); `major_table` finds the seed rows; `asm` writes `soma_pk_major` (24
+  pairs: first thing, count) beside the minor table, the things in the same list (204 things in all, under the
+  one-byte offsets' 256). The seed is unchanged: 20 of the 24 numbers are named (the 17 ability spots and the three
+  event spots), VERIFIED by the build (`combined.json` `soma_pickups.major_locations` 20).
+- **RAM:** lane P's `struct Pk` (0x03006400) takes its spare bytes: +8 spots given by the major call, +9 the last
+  number, +0xA MARS's major calls seen (either hero), +0xB his fallbacks. No new range, no tiles, no palette rows.
+
+### 10.3 The check `soma-pickups-major`
+
+`tools/emu_checks/soma_pickups_major.py`: bare MARS base, the hero units, hero-probe, `--soma-pickups`; two sessions,
+about 15 s together. VERIFIED, run and passed (`build/test/soma-pickups-major/result.json`):
+
+- **As Soma** (his record from Aria's player block, HP 100, MP 10; the probe's hand-over to Sector 1's west tube
+  room; Fusion's room load from door 90 into the Main Deck's data room; LEFT, his position on the pad):
+  - the download: the spot's bit at frame 45, the box at 210, closed by A at 679; his record changed in exactly one
+    byte, the Slime's nibble (+0xCF, 0x00 to 0x10: red soul 31, the high nibble of +0xC0 + 15); Samus's kit
+    unchanged (`63006300...017f00/00000000` before and after); the box read "Slime" / "Red soul"
+    (`S-1-pad-box.png`); the chip's record holds it; RIGHT then walks him from x 480 to 624.
+  - the Charge Core-X (sprite 0x56, Fusion's beam Core-X code; MARS number 2): one byte, Vjaya's count (+0x68, 0 to
+    1); the box "Vjaya" / "Weapon" (`S-2-charge-box.png`); Samus's kit unchanged; on the chip.
+  - Arachnus's Core-X (sprite 0x3F, the ability Core-X code; number 1): two bytes, Skeleton Blaze's owned nibble
+    (+0x136, 0x00 to 0x10) and its switch (+0x13A, bit 1), as Aria's own pickup leaves them; the box "Skeleton
+    Blaze" / "Ability soul" (`S-3-arachnus-box.png`); on the chip; his abilities then 3.
+  - the write trace clean (no violation).
+- **As Samus** (New as SAMUS, the same hand-over, room load and pad): MARS's own download, her kit
+  `...0000000000.../` to `...0a000a00000000010001...` (her missiles), the spot's bit set; the unit's major counters:
+  one call, nothing given, no fallback.
+- **Mutation** `SOMA_PICKUPS_MAJOR_MUTATE=major` (`SOMA_MUT_PK_MAJOR`: his spots give MARS's item, as before this
+  piece): his record unchanged at all three spots, Samus's missiles, Charge Beam and Morph Ball in her kit, MARS's
+  own texts, the unit's counters 0; fails (VERIFIED, run).
+
+Not checked: a real boss fight (lane B), the event consoles (the same call; the Boiler's and the others' messages are
+MARS's number returned unchanged, ASSUMED right), the Sector 4 data room's canister of five souls at a major spot
+(the line breaking of section 6's message, ASSUMED), the `mars-demo` base (the same bytes and the same code;
+INFERRED), and "his abilities then 3" does not discriminate in this image (the visitor's grant is 3 already; the
+playtest image's mode grant is 1).
+
+### 10.4 Measured state at the commit
+
+`EMU_SLOTS=5 make test JOBS=5` in the lane's worktree: 187 unit tests OK, 176 emulator checks PASS (the 175 of P1 and
+`soma-pickups-major`), none failed or skipped (VERIFIED, run before the commit).

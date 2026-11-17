@@ -95,3 +95,4 @@ sa_aria_buer_palette            0x0820B608  data   aria     # its 16 colours (OB
 soma_mars_obtain_minor          0x08083BD8  thumb  fusion  base=mars     # MARS address: ObtainMinorLocation (nonlinear/common.s), r0 the minor-location index; its jingle, upgrade and message
 soma_pk_tank_resume             0x0806C400  thumb  fusion  base=mars     # MARS address: the tank touch after the call (tank-majors.s @@cont), r1 = TimeStopTimer
 soma_pk_render_resume           0x0807965C  thumb  fusion  base=mars     # MARS address: RenderMessage (messages.s) after its first eight bytes
+soma_pk_major_resume            0x08083BB4  thumb  fusion  base=mars     # MARS address: ObtainMajorLocation (nonlinear/common.s) after its first eight bytes (P2)

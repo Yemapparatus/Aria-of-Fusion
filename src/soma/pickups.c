@@ -38,7 +38,11 @@ struct Pk {                 /* at 0x03006400 */
     u8 fallbacks;           /* +05 spots taken while he played that gave MARS's own item */
     u8 marsIdx;             /* +06 the index MARS's slot lookup gave at the last touch (either hero) */
     u8 spotIdx;             /* +07 the index of the block touched (spot_index), what was used */
-    u8 pad[8];              /* +08 */
+    u8 majors;              /* +08 P2: ability or event spots taken as Soma */
+    u8 lastMajor;           /* +09 the last one's MARS major-location number */
+    u8 majorCalls;          /* +0A P2: MARS's ObtainMajorLocation calls seen (either hero) */
+    u8 majorFallbacks;      /* +0B P2: major spots taken while he played that gave MARS's own */
+    u8 pad[4];              /* +0C */
     u16 text[56];           /* +10 his message: indent, line 1, 0xFE00, indent, line 2, 0xFF00 */
 };
 #define PK (*(volatile struct Pk *)0x03006400)
@@ -53,12 +57,16 @@ struct Pk {                 /* at 0x03006400 */
 #define CUR_AREA      (*(volatile u8 *)0x0300002C)   /* MARS CurrArea (mf gCurrentArea) */
 #define CUR_ROOM      (*(volatile u8 *)0x0300002D)   /* MARS CurrRoom */
 #define LAST_TANK     ((volatile u8 *)0x03004FA4)    /* MARS LastTankCollected: u16 clip value, u8 x, u8 y */
+#define RELOAD_WGFX   (*(volatile u8 *)0x03005731)   /* MARS ReloadWeaponGfxFlag (ObtainUpgrade sets it for a major) */
+#define MAJOR_COUNT   24                             /* MARS's MajorLocation enum, 0 .. AuxiliaryPower 0x17 */
 
 extern const u32 soma_pk_count;                      /* generated (tools/soma_pickups.py asm) */
 extern const u8 soma_pk_minor[];                     /* by minor-location index: first thing, count */
+extern const u8 soma_pk_major[];                     /* P2: by MARS major-location number: first thing, count */
 extern const u8 soma_pk_things[];                    /* kind, index */
 extern const u32 soma_aria_strings[];                /* Aria's English string table (symbols.txt) */
 extern void soma_mars_obtain_minor(u32 idx);         /* MARS ObtainMinorLocation */
+extern u32 soma_pk_major_orig(u32 idx);              /* P2: MARS ObtainMajorLocation as it was; its message */
 extern void soma_hero_rec_commit(void);              /* hero.c */
 extern void soma_hero_abilities(void);               /* hero.c */
 
@@ -170,12 +178,27 @@ static u32 spot_index(u32 idx)
     return idx;
 }
 
+/* The things into his record, committed to the kernel; his abilities again if an ability soul came; his message. */
+static void give_all(const u8 *t, u32 n)
+{
+    u32 i, abil = 0;
+
+    for (i = 0; i < n; i++) {
+        give(t[2 * i], t[2 * i + 1]);
+        abil |= t[2 * i] == 7;
+    }
+    soma_hero_rec_commit();
+    if (abil)
+        soma_hero_abilities();
+    message(t, n);
+    PK.pending = 1;
+}
+
 /* From soma_pk_tank_entry, in place of MARS's ObtainMinorLocation(idx), for either hero. */
 void soma_pk_obtain(u32 idx)
 {
     u8 e[16], p[4];
-    const u8 *t;
-    u32 i, n, abil = 0;
+    u32 i, n;
 
     PK.marsIdx = (u8)idx;
 #ifndef SOMA_MUT_PK_SLOT                /* the soma-pickups check's breakage: MARS's slot index, as before */
@@ -201,19 +224,52 @@ void soma_pk_obtain(u32 idx)
         EQUIP[i] = e[i];
     for (i = 0; i < 4; i++)
         PERM[i] = p[i];
-    t = soma_pk_things + 2 * soma_pk_minor[2 * idx];
-    for (i = 0; i < n; i++) {
-        give(t[2 * i], t[2 * i + 1]);
-        abil |= t[2 * i] == 7;
-    }
-    soma_hero_rec_commit();
-    if (abil)
-        soma_hero_abilities();
-    message(t, n);
-    PK.pending = 1;
+    give_all(soma_pk_things + 2 * soma_pk_minor[2 * idx], n);
     PK.given++;
     PK.lastIdx = (u8)idx;
     PK.lastN = (u8)n;
+}
+
+/* P2 (m8-soma-pickups.md 10). From soma_pk_major_entry, in place of MARS's ObtainMajorLocation(idx) (MARS address
+ * 0x08083BAC, nonlinear/common.s), for either hero: the data rooms' downloads (data-rooms.s
+ * CheckOrDownloadDataUpgrade), the bosses' Core-X when absorbed (bosses.s, in CoreXAbility_WaitingAtTarget and
+ * BeamCoreX_FloatingAtTarget), the story's consoles (story-flags.s: the Boiler, the auxiliary power, the animals) and
+ * the security rooms (security-unlock.s). Returns MARS's message number, as ObtainMajorLocation does (the consoles
+ * use it). MARS's own call always runs: it sets the spot's MajorLocations bit (the rooms' states, the music and the
+ * data room's "already downloaded" read it), its jingle and its message; while Soma is the hero and the seed names the
+ * spot, what it gave Samus (SamusUpgrades, PermanentUpgrades, ReloadWeaponGfxFlag) is put back and the seed's things
+ * go into his record, as at a tank. A security level is no seed row: it stays MARS's, for either hero. */
+u32 soma_pk_major_obtain(u32 idx)
+{
+    u8 e[16], p[4], w;
+    u32 i, n, msg;
+
+    PK.majorCalls++;
+    n = idx < MAJOR_COUNT ? soma_pk_major[2 * idx + 1] : 0;
+#ifdef SOMA_MUT_PK_MAJOR                /* the soma-pickups-major check's breakage: MARS's item, as before P2 */
+    n = 0;
+#endif
+    if (!SOMA_ON || !SH_RECVALID || !n) {
+        if (SOMA_ON && n)
+            PK.majorFallbacks++;
+        return soma_pk_major_orig(idx);
+    }
+    for (i = 0; i < 16; i++)
+        e[i] = EQUIP[i];
+    for (i = 0; i < 4; i++)
+        p[i] = PERM[i];
+    w = RELOAD_WGFX;
+    msg = soma_pk_major_orig(idx);                   /* the bit, the jingle and the message */
+    for (i = 0; i < 16; i++)
+        EQUIP[i] = e[i];
+    for (i = 0; i < 4; i++)
+        PERM[i] = p[i];
+    RELOAD_WGFX = w;
+    give_all(soma_pk_things + 2 * soma_pk_major[2 * idx], n);
+    PK.majors++;
+    PK.lastMajor = (u8)idx;
+    PK.lastN = (u8)n;
+    return msg;
 }
 
 /* From soma_pk_render_entry: MARS's RenderMessage(line, &text) is about to draw a line. */
@@ -260,6 +316,38 @@ __attribute__((naked)) void soma_pk_render_entry(void)
         "ldr r3, =soma_pk_render_resume\n"
         "bx r3\n"
         "9: bx r3\n"
+        ".ltorg\n");
+}
+
+/* Patch soma-pk-major (MARS address 0x08083BAC, ObtainMajorLocation's first eight bytes: ldr r3, =MiscProgress;
+ * movs r2, #1; lsls r2, r0; ldr r1, [r3, #8]), r0 the number, r3 free (it is loaded there). A jump from MARS's
+ * callers' bl: lr is theirs, and soma_pk_major_obtain's return value goes back to them in r0. */
+__attribute__((naked)) void soma_pk_major_entry(void)
+{
+    __asm__ volatile(
+        "push {lr}\n"
+        "ldr r3, =soma_pk_major_obtain\n"
+        "bl 9f\n"
+        "pop {r3}\n"
+        "bx r3\n"
+        "9: bx r3\n"
+        ".ltorg\n");
+}
+
+/* MARS's ObtainMajorLocation as it was: its first eight bytes re-done (MiscProgress at 0x030006AC, MARS's
+ * inc/structs.inc), then on at 0x08083BB4; it ends in ObtainUpgrade's pop {r4-r5, pc}, back to our caller. */
+__attribute__((naked)) u32 soma_pk_major_orig(u32 idx)
+{
+    __asm__ volatile(
+        "ldr r3, =0x030006AC\n"
+        "mov r2, #1\n"
+        "lsl r2, r0\n"
+        "ldr r1, [r3, #8]\n"
+        "push {r0}\n"                                /* r0-r3 are all live at the resume: through ip */
+        "ldr r0, =soma_pk_major_resume\n"
+        "mov ip, r0\n"
+        "pop {r0}\n"
+        "bx ip\n"
         ".ltorg\n");
 }
 

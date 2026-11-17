@@ -237,6 +237,25 @@
         }
       },
       "why": "Lane P, the Soma mode's pickups (docs/design/m8-soma-pickups.md; src/soma/pickups.c): MARS's RenderMessage (nonlinear/messages.s, MARS address 0x08079654; r0 the line, r1 the address of the text pointer). Its first eight bytes (push {r4-r7, lr}; sub sp, #4; adds r6, r1, #0; cmp r0, #1) are straight code at a function entry, r3 free; soma_pk_render_entry puts his message's text in place while it is pending, re-does them and goes on at 0x0807965C. Images built with --soma-pickups only; MARS bases only."
+    },
+    {
+      "name": "soma-pk-major",
+      "engine": "fusion",
+      "at": "0x08083BAC",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_pk_major_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "40643fed9d5eb3892da3de0b2d0bb621f761907f"
+        }
+      },
+      "why": "Lane P2, the Soma mode's ability and event spots (docs/design/m8-soma-pickups.md 10; src/soma/pickups.c): MARS's ObtainMajorLocation (nonlinear/common.s, MARS address 0x08083BAC; r0 the major-location number, called by the data rooms, the bosses' Core-X, the story's consoles and the security rooms). Its first eight bytes (ldr r3, =MiscProgress; movs r2, #1; lsls r2, r0; ldr r1, [r3, #8]) are straight code at a function entry, r3 free; soma_pk_major_entry gives Soma the seed's things while he is the hero (MARS's own call runs for its bit, jingle and message, her kit put back) and returns MARS's message number to the caller. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard)."
     }
   ]
 }
