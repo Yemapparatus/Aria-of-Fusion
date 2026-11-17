@@ -167,6 +167,9 @@ extern void soma_hero_kill(u32 slot);
  * is back on the first frame MP returns while R is still held (measured). The dash itself is soma.c's. */
 #define SOUL_BLACK_PANTHER 3
 #define PANTHER_DRAIN 30
+/* m8 31: Flying Armor (blue soul 1), his float. A held soul as Black Panther (+5 = 1), its +4 is 5: 1 MP every 12
+ * frames held, on the ground too (measured, tools/spikes/soma-mode/hold_soul.py). The float itself is soma.c's. */
+#define SOUL_FLYING_ARMOR 1
 #define CAA_SPEED_BOOST 10
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
@@ -546,11 +549,13 @@ static void guard_step(void)
     s32 cx, cy;
 
     if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
-        && G.blue != SOUL_BLACK_PANTHER) {
+        && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR) {
         G.on = 0;
         return;
     }
-    if (G.blue == SOUL_BLACK_PANTHER) {     /* m8 30: on while R is held and he has MP; 1 MP every 30 frames */
+    if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR) {
+        /* m8 30, 31: a held soul: on while R is held and he has MP; 1 MP every 30 (Black Panther) or 12 (Flying
+         * Armor) frames held, from the frame it came on */
         if (!(sa_gButtonInput & KEY_R) || S_MP == 0) {
             G.on = 0;
             return;
@@ -560,7 +565,7 @@ static void guard_step(void)
             G.drain = 0;
             G.starts++;
         }
-        if (++G.drain >= PANTHER_DRAIN) {
+        if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : BU_DRAIN)) {
             G.drain = 0;
             if (S_MP <= 1) {
                 S_MP = 0;
@@ -691,6 +696,12 @@ void sc_bat_end(void)
 u32 sc_panther(void)
 {
     return G.blue == SOUL_BLACK_PANTHER && G.on;
+}
+
+/* m8 31: Flying Armor is on (R held, MP left): soma.c lightens his fall. */
+u32 sc_float(void)
+{
+    return G.blue == SOUL_FLYING_ARMOR && G.on;
 }
 
 /* m8 30: the blocks his dashing body meets go through Fusion's ClipdataProcess with the speed booster's action, as

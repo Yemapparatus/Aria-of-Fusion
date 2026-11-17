@@ -935,6 +935,19 @@ struct Panther {            /* at 0x0300638C */
 #else
 #define DASH (16 << 8)              /* 4 px a frame */
 #endif
+/* m8 31: Flying Armor, his float (section 3.1: for the gaps). Aria, read (cvaos sub_0801938C, his fall's frame: while
+ * the flag the soul's entity sets each frame, 0x13260 bit 8, is up and he falls faster than 0.15625 px a frame, that
+ * much is taken off his speed before the frame's gravity, sub_08018020) and measured (tools/spikes/soma-mode/
+ * hold_soul.py, castle room of arrival 0x8001, three runs: from a fall 0.656, then 0.633, 0.625, 0.633 and 1/128 px
+ * a frame more each frame: 0.15625 off, then the fall's 0.1016 and its second acceleration; the rise of a jump is
+ * untouched). It acts from the frame after the soul came on (the entity sets the flag after his physics). Walking in
+ * the air is the walk's 1.5. */
+#ifdef SOMA_MUT_FLOAT_NONE          /* the soma-float check's breakage: no float */
+#define FLOAT_LIFT 0
+#else
+#define FLOAT_LIFT (0x2800 >> 6)    /* 0.15625 px/f */
+#endif
+extern u32 sc_float(void);
 extern u32 sc_panther(void);
 extern void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded);
 
@@ -946,6 +959,7 @@ u32 soma_update(void)
     s32 pv;                 /* stage 4: the velocity the frame before stored; this frame moves by it (Aria's order) */
     u32 locked;             /* stage 4: the attack state withholds control this frame */
     u32 dash = 0;           /* m8 30: Black Panther's dash set his speed this frame */
+    u32 fl;                 /* m8 31: Flying Armor's float lightens this frame's fall */
 
     soma_resolve();
     if (!S.on) {
@@ -1070,6 +1084,7 @@ u32 soma_update(void)
     }
 #endif
     pv = S.vx;
+    fl = sc_float();        /* m8 31: as the soul stood after last frame (Aria's float acts the frame after) */
     locked = sc_tick();
     sc_mp_regen();
 
@@ -1381,7 +1396,10 @@ u32 soma_update(void)
 #ifdef SOMA_MUT_OLD_FALL
             S.vy += GRAVITY;
 #else
-            s32 v0 = S.vy;
+            s32 v0;
+            if (fl && S.vy > FLOAT_LIFT)
+                S.vy -= FLOAT_LIFT;                         /* m8 31: Flying Armor, before the gravity (Aria's) */
+            v0 = S.vy;
             S.vy += v0 < 128 ? GRAVITY : GRAVITY_FALL;     /* m5: Aria's fall (above) */
             if (v0 > -256) {
                 s32 a = MV.ay;

@@ -1075,3 +1075,47 @@ Not built: the dash's sound (Aria's song 0x9A, when the player's +0x6D is 3, not
 check: blocks in the floor under a dash or over a dashing jump, a dash in the air, the reforming kind (0x6B,
 `SPEEDBOOST_BLOCK_REFORM`, reformed by Fusion's own timer with Samus's position, which is his). The shafts only a
 shinespark climbs (section 4) still need flight or Hippogryph.
+
+## 31. Built: Flying Armor, his float (2026-11-17)
+
+Section 3.1: Flying Armor (blue) at the Sector 3 data room's spot, for gaps. Lane E's fourth piece of the Opus 5.5
+round. `src/soma/soma.c` (the fall), `src/soma/combat.c` (`guard_step`: R and the upkeep); spike
+`tools/spikes/soma-mode/hold_soul.py` (`SOUL="Flying Armor"`); check `soma-float` and `soma-float-mars-demo`.
+
+- **Aria's Flying Armor, read** (cvaos, VERIFIED read): `SkillFlyingArmorUse` (0x0802E23C) runs the blue souls'
+  upkeep, draws its own picture (a sprite set at vanilla 0x0825E08C, 0x0825E914, 0x0825EAC4), makes a small entity
+  every 4 frames about his body (`sub_08045B44`: its particles) and each frame sets bit 8 of the player flags at
+  0x13260. His fall's frame (`sub_0801938C`, the code before the gravity `sub_08018020`) reads that bit: **while it is
+  up and his vertical speed is over 0x2800 (0.15625 px a frame), 0x2800 is taken off the speed**; then the frame's
+  ordinary gravity runs. So a rise is untouched, and a fall gains 0.1016 + 0.0625 - 0.15625 = 1/128 px a frame once
+  his fall's second acceleration (section 11's `MV.ay`) is at its top.
+- **Measured** (the spike, the soma-combat lab image, the castle room of arrival 0x8001; VERIFIED, three runs): its
+  record: blue byte 1, +4 = 5, +5 = 1 (held, as Black Panther: on while R is held, also on the ground). 1 MP every 12
+  frames held, on the ground too (80 to 79 on the 12th frame). From a fall at 0.539 px a frame with R pressed: 0.656
+  (that frame falls as ever: the entity sets the flag after his physics), 0.633, 0.625, 0.633, then 1/128 more a frame
+  (0.961 when he lands 46 frames on; the plain fall from that height lands in about 20). With R held through a whole
+  jump the rise is the ordinary one; near the top the speed hovers about 0.125 to 0.34 (the subtraction and the
+  faster rising gravity under 0.125 take turns) and then grows by 1/128. R let go: +0.164 a frame again at once. The
+  direction keys move him at the walk's 1.5 in the air, as ever. Animations: his ordinary fall (12): the float has no
+  pose of his own; the armour's picture is the entity's.
+- **On the station:** `guard_step` keeps the soul on while R is held and MP is over 0 (blue byte 1, the same held
+  rule as Black Panther, section 30), 1 MP every 12 frames held. `soma_update` reads it as it stood after the last
+  frame (Aria's one-frame lag) and, before the gravity of an ordinary frame, takes 0.15625 px a frame off a fall
+  faster than that (`FLOAT_LIFT`), as Aria's code does; everything else is his existing fall. Not on a ladder or in
+  the bat (their frames skip the ordinary one). No RAM of its own (the `struct Guard` at 0x030061C4), no OBJ tiles,
+  palette row or patch site.
+- **The check** (`tools/emu_checks/soma_float.py`, the Main Deck's docking hall, arrival 0x0002, his feet put on its
+  floor): two jumps, A held 14 frames then nothing for 14 (his fall's second acceleration at its top). Plain: the fall
+  speed grows by 168/1024 px a frame to the floor, landing 16 frames after the frame R would be pressed; with R: on
+  from the press frame, that frame +168, then +8 (1/128 px) every frame to the floor, landing 28 frames after; MP
+  drained on the 12th and 24th frames held. VERIFIED on the vanilla and mars-demo bases. Mutation `none`
+  (`SOMA_MUT_FLOAT_NONE`, nothing taken off): +168 every frame, lands at 16; fails. Recorded in
+  `build/mut-float-none`. The transition frames of the measurement (0.633, 0.625 ...) depend on the phase of the
+  second acceleration, which the check's jump does not reproduce exactly (Aria's spike bumped its head on the castle
+  room's ceiling at the jump's top); the rule that makes them is the code read above (INFERRED to give the same
+  figures from the same state).
+
+Not built: the armour's picture and its particles (Aria's own sprite set: OBJ tiles and a palette row, not measured
+free on the station), what it does to enemies, its sound. Not run by the check: R held through a jump's rise, a long
+fall (Aria's terminal speed under the float not measured; his `FALL_MAX` is ASSUMED), the float on a hit. How far
+it carries him across the station's gaps was not counted (the generator's order assumes it with Hippogryph).
