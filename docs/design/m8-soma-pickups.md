@@ -1,0 +1,464 @@
+# M8: the Soma mode's pickups (lane P, 2026-11-17)
+
+Lane P of `m8-orchestration.md`. The placement table of `m8-soma-mode.md` 18, approved by the lead with two moves
+(`00-lead-directives.md`, 2026-11-17, evening), made into a seed; a build option that turns the Soma pickups on; and
+the first piece of them built: **the station's tank spots give Soma his things while he is the hero.** The second
+piece (P2, section 10): **the ability spots, a data room's download and a boss's Core-X, give him the spot's soul or
+weapon**, and the event spots through the same call. Section 11 is what the first slice's spots give him in the
+playtest image. Claims are tagged as in every
+design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+MARS ROM, not relocated).
+
+## 1. The lead's two moves, and where the Quarantine Bay is
+
+The lead: "Place Double Jump in the Quarantine Bay, and place Giant Bat at Zazabi." The directives' **Reading** was
+"the Main Deck's hidden Missile Tank spot in room 7". **That room is not the Quarantine Bay.**
+
+- mf `LocationTextGetMainDeck` (`ref/mf/src/location_text.c`) switches on `gCurrentRoom`: room 71 shows
+  `LT_QUARANTINE_BAY`; room 7 shows `LT_MAIN_DECK` (VERIFIED, read). The room's own background confirms it: Main Deck
+  room 71 (`ref/mf/src/data/rooms_data.c`, `sMainDeckRoomEntries[71]`) has `sBg0_QuarantineBaySpotlight`, room 23 the
+  `sBg0_BeforeQuarantineBaySpotlight` (VERIFIED, read).
+- MARS's room numbers are the same numbers: `mars_patcher` `room_entry.py` reads room `n` at the area's room-entry
+  table + n x 0x3C, as `gCurrentRoom` indexes it (VERIFIED, read), and MARS's own minor-location table in the ROM has
+  the same rooms as its location list (VERIFIED, read from the bare MARS base: section 5).
+- MARS's location list has one spot in Main Deck room 71: a Missile Tank at block (6, 9), not hidden (VERIFIED,
+  `locations.json`, read). Room 7's spot is the hidden Missile Tank at block (13, 14).
+
+So **Malphas is at Main Deck room 71's Missile Tank spot (6, 9)**; in the first table that spot held the Copper Plate
+(row 49), which goes to the Wave Core-X's spot, which the Giant Bat left for Zazabi's. Room 7's hidden spot keeps the
+Lucky Charm. No other row moves: the generator's table and the first table (`m8-soma-mode.md` 18) differ in exactly
+rows 5, 16 and 49 (VERIFIED: the two tables compared column by column).
+
+## 2. The approved table
+
+`python3 tools/soma_pickups.py table` writes it from the seed (`build/soma-mode/placement.md`). The rules are those of
+`m8-soma-mode.md` 18 (the spots in vanilla Fusion's order, the castle's room pickups in vanilla Aria's order, the
+souls in four- and five-soul canisters), then the two moves. Every soul but the Winged Skeleton, which a new game's
+Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 ability) (VERIFIED, `check`).
+
+| # | Where | Spot | Fusion's item | Soma gets |
+|---|---|---|---|---|
+| 1 | Main Deck, room 39 | Main Deck data room | Missiles | Slime (red) |
+| 2 | Main Deck, room 38 | Arachnus | Morph Ball | Skeleton Blaze (ability) |
+| 3 | Sector 1, room 40 | Charge Core-X | Charge Beam | weapon: Vjaya |
+| 4 | Sector 2, room 8 | Sector 2 data room | Bombs | Buer (blue) |
+| 5 | Sector 2, room 18 | Zazabi | Hi Jump | Giant Bat (blue) |
+| 6 | Sector 4, room 42 | Serris | Speed Booster | Black Panther (blue) |
+| 7 | Sector 3, room 21 | Sector 3 data room | Super Missiles | Flying Armor (blue) |
+| 8 | Sector 6, room 13 | Mega Core-X | Varia Suit | Galamoth (ability) |
+| 9 | Sector 5, room 5 | Sector 5 data room 1 | Ice Missiles | Undine (yellow) |
+| 10 | Sector 3, room 25 | Wide Core-X | Wide Beam | weapon: Hrunting |
+| 11 | Sector 5, room 5 | Sector 5 data room 2 | Power Bombs | Mandragora (red) |
+| 12 | Main Deck, room 86 | Yakuza | Space Jump | Hippogryph (ability) |
+| 13 | Sector 2, room 22 | Nettori | Plasma Beam | weapon: Joyeuse |
+| 14 | Sector 5, room 20 | Nightmare | Gravity Suit | Skula (yellow) |
+| 15 | Sector 4, room 4 | Sector 4 data room | Diffusion Missiles | canister: Harpy, Erinys, Une, Needles, Mimic |
+| 16 | Sector 6, room 16 | Wave Core-X | Wave Beam | armour/accessory: Copper Plate |
+| 17 | Sector 1, room 27 | Ridley | Screw Attack | Giant Ghost (blue) |
+| 18 | Main Deck, room 38 |  | Energy Tank | Potion |
+| 19 | Main Deck, room 50 |  | Energy Tank | Potion |
+| 20 | Main Deck, room 84 |  | Energy Tank | Potion |
+| 21 | Sector 1, room 5 |  | Energy Tank | Potion |
+| 22 | Sector 1, room 30 |  | Energy Tank | High Potion |
+| 23 | Sector 1, room 40 |  | Energy Tank | Melon |
+| 24 | Sector 2, room 17 |  | Energy Tank | High Potion |
+| 25 | Sector 2, room 21 |  | Energy Tank | High Potion |
+| 26 | Sector 2, room 54 |  | Energy Tank | Tasty Meat |
+| 27 | Sector 4, room 10 |  | Energy Tank | Pudding |
+| 28 | Sector 4, room 41 |  | Energy Tank | Super Potion |
+| 29 | Sector 3, room 8 |  | Energy Tank | Super Potion |
+| 30 | Sector 3, room 19 |  | Energy Tank | Super Potion |
+| 31 | Sector 3, room 28 |  | Energy Tank | High Potion |
+| 32 | Sector 6, room 26 |  | Energy Tank | High Potion |
+| 33 | Sector 6, room 34 |  | Energy Tank | Super Potion |
+| 34 | Sector 6, room 38 |  | Energy Tank | Super Potion |
+| 35 | Sector 5, room 12 |  | Energy Tank | Mind Up |
+| 36 | Sector 5, room 14 |  | Energy Tank | High Mind Up |
+| 37 | Sector 5, room 34 |  | Energy Tank | Mind Up |
+| 38 | Main Deck, room 7 |  | Missile Tank | armour/accessory: Lucky Charm |
+| 39 | Main Deck, room 17 |  | Power Bomb Tank | weapon: Cestus |
+| 40 | Main Deck, room 35 |  | Missile Tank | canister: Grave Keeper, Bat, Skeleton, Merman |
+| 41 | Main Deck, room 45 |  | Missile Tank | weapon: Short Sword |
+| 42 | Main Deck, room 46 |  | Infant Metroid | armour/accessory: Cape |
+| 43 | Main Deck, room 47 |  | Power Bomb Tank | canister: Zombie Officer, Axe Armor, Iron Golem, Skull Archer |
+| 44 | Main Deck, room 51 |  | Missile Tank | weapon: Lance |
+| 45 | Main Deck, room 54 | Auxiliary power | Infant Metroid | armour/accessory: Leather Plate |
+| 46 | Main Deck, room 57 |  | Power Bomb Tank | weapon: Yasutsuna |
+| 47 | Main Deck, room 69 |  | Missile Tank | canister: Killer Fish, Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
+| 48 | Main Deck, room 69 | Animals | Infant Metroid | armour/accessory: Armor of Fire |
+| 49 | Main Deck, room 71 |  | Missile Tank | Malphas (ability) |
+| 50 | Main Deck, room 72 |  | Missile Tank | armour/accessory: Scarf |
+| 51 | Main Deck, room 73 |  | Missile Tank | canister: Ghost, Witch, Succubus, Siren |
+| 52 | Sector 1, room 17 |  | Missile Tank | Anti-Venom |
+| 53 | Sector 1, room 17 |  | Missile Tank | weapon: Bamboo Sword |
+| 54 | Sector 1, room 17 |  | Missile Tank | canister: Tiny Devil, Flesh Golem, Durga, Tsuchinoko |
+| 55 | Sector 1, room 32 |  | Infant Metroid | weapon: Tallhammer |
+| 56 | Sector 1, room 39 |  | Power Bomb Tank | weapon: Rapier |
+| 57 | Sector 1, room 43 |  | Missile Tank | armour/accessory: Silk Robe |
+| 58 | Sector 1, room 44 |  | Missile Tank | canister: Rock Armor, Final Guard, Student Witch, Giant Worm |
+| 59 | Sector 1, room 47 |  | Power Bomb Tank | Uncurse Potion |
+| 60 | Sector 1, room 50 |  | Missile Tank | weapon: Hammer |
+| 61 | Sector 1, room 52 |  | Power Bomb Tank | canister: Arachne, Wooden Golem, Fleaman, Great Armor, Evil Butcher |
+| 62 | Sector 2, room 6 |  | Missile Tank | armour/accessory: Heart Pendant |
+| 63 | Sector 2, room 9 |  | Missile Tank | weapon: Broadsword |
+| 64 | Sector 2, room 10 |  | Missile Tank | weapon: Whip Sword |
+| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Catoblepas, Lubicant |
+| 66 | Sector 2, room 27 |  | Missile Tank | Ancient Book 1 |
+| 67 | Sector 2, room 31 |  | Missile Tank | weapon: Bastard Sword |
+| 68 | Sector 2, room 33 |  | Missile Tank | canister: Altair, Mudman, Headhunter, Bone Pillar |
+| 69 | Sector 2, room 42 |  | Missile Tank | armour/accessory: Samurai Armor |
+| 70 | Sector 2, room 47 |  | Power Bomb Tank | weapon: Cutall |
+| 71 | Sector 2, room 50 |  | Power Bomb Tank | Mana Prism |
+| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Cockatrice, Werewolf, Basilisk, Cagnazzo |
+| 73 | Sector 2, room 54 |  | Power Bomb Tank | armour/accessory: Sherman Ring |
+| 74 | Sector 2, room 55 |  | Power Bomb Tank | weapon: Dainslef |
+| 75 | Sector 2, room 55 |  | Missile Tank | Ancient Book 2 |
+| 76 | Sector 4, room 6 |  | Power Bomb Tank | canister: Big Golem, Man-Eater, Arc Demon, Ukoback |
+| 77 | Sector 4, room 13 |  | Missile Tank | High Mind Up |
+| 78 | Sector 4, room 13 |  | Missile Tank | armour/accessory: Ninja Suit |
+| 79 | Sector 4, room 15 |  | Missile Tank | canister: Kicker Skeleton, Shadow Knight, Fish Head, Poison Worm |
+| 80 | Sector 4, room 17 |  | Missile Tank | Mind Up |
+| 81 | Sector 4, room 23 |  | Power Bomb Tank | armour/accessory: Pitch Black Suit |
+| 82 | Sector 4, room 24 |  | Power Bomb Tank | weapon: Burtgang |
+| 83 | Sector 4, room 28 |  | Missile Tank | canister: Disc Armor, Creaking Skull, Ectoplasm, Nightmare |
+| 84 | Sector 4, room 33 |  | Missile Tank | weapon: Mystletain |
+| 85 | Sector 4, room 36 |  | Missile Tank | armour/accessory: Pendant |
+| 86 | Sector 4, room 38 |  | Missile Tank | canister: Gargoyle, Dryad, Medusa Head, Ripper, Skeleton Knight |
+| 87 | Sector 4, room 38 |  | Power Bomb Tank | armour/accessory: Elfin Robe |
+| 88 | Sector 4, room 46 |  | Missile Tank | weapon: Rahab's Sword |
+| 89 | Sector 3, room 3 |  | Missile Tank | High Mind Up |
+| 90 | Sector 3, room 6 |  | Missile Tank | canister: Werejaguar, Persephone, Minotaur, Weretiger |
+| 91 | Sector 3, room 8 |  | Power Bomb Tank | Mana Prism |
+| 92 | Sector 3, room 9 |  | Missile Tank | weapon: Milican's Sword |
+| 93 | Sector 3, room 12 |  | Power Bomb Tank | armour/accessory: Armor of Water |
+| 94 | Sector 3, room 19 |  | Missile Tank | canister: Biphron, Golem, Alura Une, Triton |
+| 95 | Sector 3, room 25 | Boiler | Infant Metroid | weapon: Ronginus' Spear |
+| 96 | Sector 3, room 28 |  | Missile Tank | weapon: Handgun |
+| 97 | Sector 3, room 30 |  | Power Bomb Tank | canister: Beam Skeleton, Devil, Skull Millione, White Dragon |
+| 98 | Sector 3, room 33 |  | Missile Tank | Ancient Book 3 |
+| 99 | Sector 3, room 34 |  | Missile Tank | armour/accessory: Rune Ring |
+| 100 | Sector 3, room 35 |  | Power Bomb Tank | weapon: Osafune |
+| 101 | Sector 3, room 35 |  | Power Bomb Tank | canister: Giant Skeleton, Quezlcoatl, Gladiator, Manticore, Demon Lord |
+| 102 | Sector 3, room 37 |  | Power Bomb Tank | armour/accessory: Eversing |
+| 103 | Sector 6, room 0 |  | Missile Tank | armour/accessory: Gold Ring |
+| 104 | Sector 6, room 15 |  | Missile Tank | canister: Gorgon, Flame Demon, Curly, Lightning Doll |
+| 105 | Sector 6, room 18 |  | Power Bomb Tank | weapon: Laevatain |
+| 106 | Sector 6, room 18 |  | Missile Tank | armour/accessory: Black Cloak |
+| 107 | Sector 6, room 24 |  | Missile Tank | armour/accessory: Olrox's Suit |
+| 108 | Sector 6, room 30 |  | Missile Tank | canister: Dead Crusader, Valkyrie, Red Crow, Sky Fish |
+| 109 | Sector 6, room 30 |  | Missile Tank | weapon: Balmung |
+| 110 | Sector 6, room 39 |  | Power Bomb Tank | armour/accessory: Rare Ring |
+| 111 | Sector 6, room 39 |  | Power Bomb Tank | canister: Bomber Armor, Red Minotaur, Lilith, Legion |
+| 112 | Sector 5, room 4 |  | Power Bomb Tank | armour/accessory: Dracula's Tunic |
+| 113 | Sector 5, room 4 |  | Missile Tank | Mana Prism |
+| 114 | Sector 5, room 18 |  | Power Bomb Tank | weapon: Gungner |
+| 115 | Sector 5, room 22 |  | Power Bomb Tank | canister: Imp, Bael, Balore, Killer Doll, Stolas |
+| 116 | Sector 5, room 23 |  | Power Bomb Tank | armour/accessory: Satan's Ring |
+| 117 | Sector 5, room 26 |  | Power Bomb Tank | Mana Prism |
+| 118 | Sector 5, room 30 |  | Missile Tank | weapon: Kaladbolg |
+| 119 | Sector 5, room 33 |  | Missile Tank | canister: Alastor, Nemesis, Ghost Dancer, Killer Mantle |
+| 120 | Sector 5, room 36 |  | Power Bomb Tank | weapon: Claimh Solais |
+| 121 | Sector 5, room 47 |  | Power Bomb Tank | High Mind Up |
+| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage |
+| 123 | Sector 5, room 51 |  | Missile Tank | Mana Prism |
+
+## 3. The seed and the generator
+
+- `seeds/soma-pickups.json` (`python3 tools/soma_pickups.py gen`): 123 spots. A spot is its area and room
+  (Fusion's numbers, from 0) and, for one of the 103 tank spots, its block; an ability or event spot is named in our
+  own words (`spot`: "Zazabi", "Sector 4 data room", "Boiler"). `gets` is a list of `[kind, name]`, the kinds `item`,
+  `weapon`, `armor` (Aria's one list of armour and accessories), `red soul`, `blue soul`, `yellow soul`,
+  `ability soul`, the names Aria's own. `fusion` is a note. No ROM byte and nothing of MARS's data is in it: the
+  blocks are the rooms' tank positions, the names Aria's strings, both matched to the ROMs at build time.
+- `check` resolves every name in Aria's string table (DSVEdit's ranges, as his page reads them: items 0x5B, weapons
+  0x7B, armour 0xB6, red souls 0xE3, blue 0x11A + n with n from 1, yellow 0x133, ability 0x156; each name unique in
+  its kind, VERIFIED: the one name twice, Cagnazzo, is blue 0, which is not used), each spot once, and every soul
+  once. Edit the seed freely and run it.
+- The ability souls' row in the first table (`m8-soma-mode.md` 18) is unchanged by the moves; the generator still
+  deals in the story's order, not by a walk of Soma's gates (section 3.2 of the plan): as approved.
+
+## 4. The build option
+
+- `tools/build_combined.py --soma-pickups SEED` (library `build(..., soma_pickups=SEED)`), the mirror of
+  `--samus-pickups`: needs the hero units and a MARS base, defines `SOMA_PICKUPS`, adds the generated table
+  (`build/<out>/gen/soma_pickups.s`, from `tools/soma_pickups.py asm`) to the Soma unit, and applies the Soma unit's
+  patches whose `"define"` is `SOMA_PICKUPS`. `combined.json` gets `soma_pickups` (the minor locations, the things, the
+  ROM's entries no seed row names).
+- `make demo-mars SOMA_PICKUPS=seeds/soma-pickups.json`; **`make samus-mode` now builds the playtest image with both
+  pickups** (`SAMUS_MODE_ARGS`). VERIFIED: it builds; image SHA-1 at this commit in section 9.
+- `src/soma/pickups.c` compiles to nothing without the define, but it is one more object in the Soma unit, and the
+  linker's long-branch veneers come out in another order: 21 bytes of the unit differ in `make demo` and
+  `make demo-mars` (VERIFIED: the same builds with the file moved away give the old hashes; the differing bytes are
+  the veneers at the unit's end, `ldr ip, [pc]; bx ip` and `bx pc` stubs, reordered). No behaviour of those images
+  changes (INFERRED: the same stubs to the same targets).
+
+## 5. MARS's tank code, measured
+
+Read in `ref/mars-fusion-asm` and disassembled in the bare MARS base built here (VERIFIED, both):
+
+- A tank touch (the function around MARS address 0x0806C360, `randomizer/tank-majors.s` patching its 0x0806C3CE
+  area): the touched block's clip value picks a slot (a table at 0x083C93F0: clip 0x24, 0x25, 0x26 are slots 2, 1, 3,
+  and 0x2A-0x2C the hidden ones), `LastTankCollected` (0x03004FA4: u16 clip, u8 x, u8 y) is stored, the slot's
+  minor-location index is read from `RoomTanks` (0x030053DC, 4 bytes a slot, +2 the index) and
+  `ObtainMinorLocation` (MARS address 0x08083BD8, `nonlinear/common.s`) is called at 0x0806C3D8: it stores the
+  location's jingle (`ItemJingleFlag` 0x03005730) and calls `ObtainUpgrade` (0x08083C8C), which adds the upgrade to
+  `SamusUpgrades` (0x03001310, Fusion's `gEquipment`) and `PermanentUpgrades` (0x0300003B) and sets the message
+  (`LastAbility` 0x0300001B). Then the time stop and MARS's message box; when the box closes, `FinishCollectingTank`
+  (0x0806C498) calls `SetTankAsCollected` (0x0806CCF8), which finds the spot's index by area, room and block
+  (`GetItemIndex`) and sets its bit in `TanksCollected` (0x02037200).
+- A minor location is 16 bytes (area, room, index in the room, x, y, upgrade, sprite, message, jingle), the table at
+  the address in `MinorLocationsPointer` (MARS address 0x087FF004). In the bare MARS base it has **104** entries, the
+  location list 103: the ROM's entry 19 is Sector 1 room 25, block (15, 8), an Energy Tank, which the list does not
+  have (VERIFIED, read; what it is was not looked into). The seed does not name it, so it gives MARS's own item to
+  either hero.
+- **The bare MARS base's tanks give the wrong slot.** MARS's patcher rewrites every tank block's clip value to its
+  room slot's (`mars_patcher` `item_patcher.py`, `TANK_CLIP`), but the bare base (`--fusion-base mars`, the playtest
+  image's) keeps vanilla's, which name the vanilla kind of tank, not the slot. Measured: Sector 4 room 23's Power Bomb
+  Tank (clip 0x26, slot 3) with Samus, on the bare base without this piece: `RoomTanks` slot 3 is empty (0xFF), MARS
+  gives nothing, sets message 0x80 and jingle 42 (garbage from past the table's end), the time stop stays at 1000
+  and the game stands still for at least 230 frames; with Soma, the same, and his record buffer (EWRAM 0x0203E800) is
+  overwritten (VERIFIED, `tools/spikes/soma-pickups/touch.py` and the check's mutation `slot`). A Missile Tank that is
+  its room's first tank (clip 0x25, slot 1) gives the right index by chance (INFERRED). The seeded `mars-demo` base
+  is not affected (the patcher wrote the clip values; a real tank on it was VERIFIED in `m4-soma-combat.md` 10.3).
+
+## 6. Built: the tank spots give Soma his things
+
+`src/soma/pickups.c`; patches `soma-pk-tank` and `soma-pk-message` (MARS bases, define `SOMA_PICKUPS`).
+
+- **The index.** `soma-pk-tank` replaces the call at MARS address 0x0806C3D8 (with the two instructions after it)
+  by `soma_pk_tank_entry`, for either hero. It takes the minor-location index of the block touched (area, room and
+  `LastTankCollected`'s block, searched in MARS's own table, as `GetItemIndex` does when the box closes), and MARS's
+  slot index only when none matches. So on the bare base every tank gives its own spot's item, to Samus as well
+  (section 5); on `mars-demo` the two indexes are the same (INFERRED: the patcher's clip values name the right slot).
+- **Samus the hero** (or a spot no seed row names, or his record not valid at the arrival): MARS's own
+  `ObtainMinorLocation`, as before. `src/soma/life.c`'s rule (what he takes goes to her record) still holds in images
+  without the option, and in these images for the unnamed spot.
+- **Soma the hero:** MARS's own call for the jingle and the message box's behaviour, with `SamusUpgrades` (16 bytes)
+  and `PermanentUpgrades` (4 bytes) put back as they were before it: nothing is added to her kit. The spot's things
+  go into his record (hero.c's buffer, Aria's player block at +0x10) as Aria's own room pickup adds them (cvaos
+  `sub_080441F8`, read): an item, weapon or armour count under 9 goes up by one (items +0x38, weapons +0x58, armour
+  and accessories +0x93); a soul's owned nibble likewise while its two groups together are under 9 (red +0xC0,
+  second group +0xDC; blue +0xF8, +0x105; yellow +0x112, +0x124; ability +0x136; cvaos
+  `SoulInventory_AddAmountToSoulTotal`, read), and an ability soul is switched on (+0x13A, as `sub_08032ADC(soul, 1)`
+  there). His record is then committed to the kernel at once (`soma_hero_rec_commit`, the page's call: an exit's
+  write of his record, never a commit), so the next exit's store, which reads the record back from the kernel first,
+  keeps it; and his abilities are worked out again when an ability soul came (`soma_hero_abilities`).
+- **The message.** `soma-pk-message` enters MARS's `RenderMessage` (MARS address 0x08079654, r0 the line, r1 the
+  address of the text pointer) through `soma_pk_render_entry`, which re-does its first eight bytes. While his message
+  is pending, the text pointer is his text, and the second line's call ends it. His text: the things' names, Aria's
+  own (read from Aria's string table in the image at run time, as his page reads them), in Fusion's character codes
+  (space to '?' + 0x20, capitals + 0x40, small letters + 0x60: VERIFIED, "Missile Tank", "Energy Tank" and
+  "acquired." found so encoded in vanilla Fusion's ROM), 26 characters a line, an 8 px gap first; one thing: its name,
+  then its kind ("Armor", "Red soul", ...); several (a canister): the names on both lines, as many as fit. Plain first
+  version (the lead allowed it): MARS's box, jingle and timing; no Aria icon.
+- **The collected flag** is MARS's own, set when the box closes: the spot is gone for both heroes. Nothing of it is
+  changed.
+
+**The check `soma-pickups`** (`tools/emu_checks/soma_pickups.py`; bare MARS base, the hero units, the test unit
+hero-probe, `--soma-pickups seeds/soma-pickups.json`; two sessions, about 40 s):
+- As Soma (his record from Aria's player block, HP 100, MP 10): the probe's hand-over to Sector 4 room 23 (the
+  arrival `s4-s5-tube-s4`), his position written onto the Power Bomb Tank at block (57, 19) (out of his reach on foot
+  from the tube; the touch, the box and the flag are real). The spot is MARS minor location 68 (read from the image);
+  the seed gives the Pitch Black Suit there. Measured: the unit gave one thing for index 68; his record changed in
+  exactly one byte, armour count +0x99, 0 to 1; Samus's kit unchanged (`63006300...017f00/00000000` before and after);
+  the box read "Pitch Black Suit" / "Armor" (the unit's text decoded, two lines replaced; looked at:
+  `build/test/soma-pickups/S-1-box.png`, his HUD above it); MARS's collected bit 68 set when the box closed (frame
+  142); the chip's record 1; after the probe's hand-over to Sector 1's west tube room (it writes no record) his
+  record there, read from the kernel, 1; after LEFT through that room's crossing, a real exit with his store, the
+  chip's record 1; the write trace clean. VERIFIED.
+- As Samus: the same hand-over and position: her maximum power bombs 0 to 2 (MARS's TankIncrements figure, read from
+  the image), the unit's counters 0, the index used 68 (MARS's slot index was 0xFF), the collected bit set. VERIFIED.
+- Lane P's RAM all zero at his arrival; nothing past the text written. VERIFIED.
+- Mutations: `samus` (`SOMA_MUT_PK_SAMUS`, his spot gives MARS's item as before): his record unchanged, her power bombs
+  in her kit (`...0202...`), MARS's text; fails. `slot` (`SOMA_MUT_PK_SLOT`, MARS's slot index as before): nothing
+  given, the game standing in the time stop, his record buffer overwritten, her power bombs 0; fails. VERIFIED, both.
+
+Not checked: a canister of several souls and an ability soul taken (the code is the same loop; ASSUMED right: the
+message's line breaking and `soma_hero_abilities` after Malphas were not run); the `mars-demo` base (the check runs
+on the bare base only, the playtest image's); a hidden tank; the unnamed entry 19; the playtest image itself driven
+to a tank (`make samus-mode` builds it; its own checks are `samus-mode` and `soma-mode`, which build without
+`--soma-pickups`: section 8).
+
+## 7. RAM, patch sites, tiles
+
+- **IWRAM 0x03006400-0x0300647F** (lane P's reserve, `m8-orchestration.md` 3), `struct Pk`: +0 pending, +1 spots
+  given, +2 the last index, +3 its things, +4 lines replaced, +5 fallbacks while he played, +6 MARS's slot index at
+  the last touch, +7 the index used, +0x10 his text (56 halfwords, to 0x0300647F). In `src/` the same addresses are
+  the Samus unit's IWRAM code (`src/samus/unit.json`, 0x03006400-0x03006FFF), which is copied in **in Aria** only,
+  over an all-zero range (`m3-heroes.md` 6); in Fusion nothing else names the range (VERIFIED, `grep`). The two never
+  meet: both engines DMA-fill IWRAM below 0x03007E00 at start-up (`m1-crossing-prototype.md`, VERIFIED there), so
+  what this piece leaves in Fusion is gone before her copy looks (INFERRED). Zero at his arrival and nothing past the
+  text written in the check (VERIFIED, a canary in that sense).
+- **Patch sites** (MARS bases, `SOMA_PICKUPS` only): MARS address 0x0806C3D8, 8 bytes (`soma-pk-tank`, r1); MARS
+  address 0x08079654, 8 bytes (`soma-pk-message`, r3). The same bytes on `mars-demo` (one guard each, VERIFIED).
+- **Symbols** (`symbols.txt`, lane P's block, `base=mars`): `soma_mars_obtain_minor` 0x08083BD8,
+  `soma_pk_tank_resume` 0x0806C400, `soma_pk_render_resume` 0x0807965C.
+- No OBJ tiles, no palette rows, no EWRAM beyond his record buffer (hero.c's).
+
+## 8. Next, and for the integration
+
+- **P2, the ability spots:** built (section 10).
+- **The integration:** `tools/emu_checks/samus_mode.py` builds the `samus-mode` and `soma-mode` images with the
+  options of `make samus-mode` but without `soma_pickups="seeds/soma-pickups.json"` (lane E's file): add it to both
+  so that they test the image make builds. `m8-soma-mode.md` 18 should point here for the approved table and note the
+  Quarantine Bay is room 71; `m3-heroes.md` 6 gets the RAM and patch sites of section 7; `CLAUDE.md` and
+  `tools/README.md` the check count (+1, `soma-pickups`) and the `soma_pickups.py` commands (`gen`, `check`,
+  `table`) and `--soma-pickups` / `SOMA_PICKUPS`; `docs/README.md` an index line for this document.
+- The bare base's tank defect (section 5) is fixed only in images with `--soma-pickups`; any other bare-base image
+  (`BASE=mars`) keeps it. For the lead: whether the playtest image should move to a seeded base, or the fix stay here.
+
+## 9. Measured state at the commit
+
+- `EMU_SLOTS=5 make test JOBS=5` in the lane's worktree: 187 unit tests OK, 175 emulator checks PASS (the 174 before
+  and `soma-pickups`), none failed or skipped (VERIFIED, run before the commit).
+- `make samus-mode`: SHA-1 6b63c93faea3be55d5391cc8ccaee17e4b6a3ede. `make demo`: 47ba1732...a4296e (was
+  0e3bb392...675a3f7739 at the branch point: the veneer order of section 4); `make demo-mars`: 66e28f88...d89c25.
+- Not done by this piece: the playtest image played by hand; the ability spots (P2).
+
+## 10. Built (P2): the ability spots give Soma the spot's soul or weapon
+
+`src/soma/pickups.c` (`soma_pk_major_obtain`), patch `soma-pk-major` (MARS bases, define `SOMA_PICKUPS`), the
+generator's major table (`tools/soma_pickups.py`: `MAJOR_IDS`, `major_table`, `soma_pk_major` in the generated
+data), check `soma-pickups-major`, spike `tools/spikes/soma-pickups/data_pad.py`.
+
+### 10.1 Measured first
+
+- **Where MARS gives an ability.** Every ability and event spot goes through one function, MARS's
+  `ObtainMajorLocation(n)` (`nonlinear/common.s`; MARS address 0x08083BAC in the bare base, the same eight bytes on
+  `mars-demo`: one guard, VERIFIED by `patchspec.py guard`): it sets bit n of `MiscProgress.MajorLocations`
+  (0x030006AC + 8), stores the spot's jingle and calls `ObtainUpgrade` with the spot's upgrade and message, which
+  puts the upgrade in `SamusUpgrades` and `PermanentUpgrades`, sets `ReloadWeaponGfxFlag` (0x03005731) and returns
+  the message number in r0 (VERIFIED, read in `ref/mars-fusion-asm` and disassembled in the image). Its callers
+  (VERIFIED, read): the data rooms (`data-rooms.s`, `CheckOrDownloadDataUpgrade`, from the pad's download step), the
+  ability Core-X's absorption (`bosses.s`, in `CoreXAbility_WaitingAtTarget`: Arachnus, Zazabi, Serris, Mega-X,
+  Yakuza, Nightmare, Ridley; and in `BeamCoreX_FloatingAtTarget`: the Charge, Wide, Plasma and Wave Core-X), the
+  story's consoles (`story-flags.s`: the Boiler, the auxiliary power, the animals, which use the returned message)
+  and the security rooms (`security-unlock.s`). The number is MARS's `MajorLocation` enum (`inc/enums.inc`), the
+  same order as its location list: 0 the Main Deck's data room ... 0x17 the auxiliary power, with the four security
+  levels at 3, 7, 0xA and 0x11 (VERIFIED, both read).
+- **The data pad with Soma** (never run with him before; spike `data_pad.py`, the soma-pickups check's image, the
+  bare MARS base): he reaches the Main Deck's data room by Fusion's own room load from one of its doors (door 90 of
+  the Main Deck, whose room byte is 39: read from MARS's door table, `AreaDoorsPtrs` 0x0879B894, 12-byte entries).
+  Walking LEFT he stops at x 556 beside the pad and a jump carries him over it (VERIFIED: the pad presses as he
+  passes, x 436 at the top of the jump, he lands at 343); with his position written onto the pad (x 480) the pad's
+  own code runs on him as on Samus: the switch presses (sprite 0x1E poses 0x18, 0x1A), it locks him (0x38) and
+  downloads (0x3A), the spot's bit is set and the message is MARS's number 5, the box ("Missile data downloaded.",
+  picture `build/soma-pickups/pad/soma-330.png` at the measurement) waits MARS's 370 frames, A closes it, and RIGHT
+  then walks him away (VERIFIED, without this piece: Samus's missiles went into her kit). So the pad does not seize
+  him for good; what Samus's poses do to his picture while it holds him was not looked at (lane B's).
+- **The Core-X with Soma:** no boss can be fought as him yet (lane B). A Core-X written into a free sprite slot at
+  his middle (pose 0x5E, "waiting at target"; Samus collision `SSC_CORE_X_ABILITY`; a copy of the data pad's slot for
+  a valid animation, its work bytes 0, always active; not drawn) is taken by Fusion's own sprite-Samus collision, which uses Samus's box (his position,
+  the unit keeps it): the absorption starts, MARS's call gives the spot's bit, and the message box follows
+  (VERIFIED, `data_pad.py ... CORE=0x56 0x5e`, and the check). Seen with it: the Core-X refills Samus's energy
+  (`SpriteUtilRefillSamus(400, 50, 10)`) and his HP and MP rose to 320 and 60 at the box (VERIFIED, the HUD), which is
+  the unit's own reading of the refill (not looked into); and in the data room the Charge Core-X's banner graphics,
+  which its code loads into graphics slot 0, overwrite the data pad's (a poke's side effect: a real Core-X's room
+  has no pad; INFERRED).
+
+### 10.2 Built
+
+- **The hook.** `soma-pk-major` replaces `ObtainMajorLocation`'s first eight bytes (`ldr r3, =MiscProgress; movs r2,
+  #1; lsls r2, r0; ldr r1, [r3, #8]`, r3 free) by a jump to `soma_pk_major_entry`, which calls
+  `soma_pk_major_obtain(n)` and returns its value to MARS's caller. `soma_pk_major_orig` is MARS's function as it was
+  (the eight bytes re-done, then on at 0x08083BB4 through ip: r0 to r3 are all live there); it ends in
+  `ObtainUpgrade`'s return, back to us.
+- **Always MARS's call first.** For either hero MARS's own function runs: the spot's `MajorLocations` bit (the room
+  states, the music and the data room's "already downloaded" read it: without it the pad would give again), its
+  jingle and its message number, returned to the caller. **Samus the hero**, a spot the seed does not name (the four
+  security levels) or his record not valid: that is all, as before. **Soma the hero:** `SamusUpgrades` (16 bytes),
+  `PermanentUpgrades` (4) and `ReloadWeaponGfxFlag` are put back as they were, and the seed's things go into his
+  record exactly as at a tank (section 6: the same `give`, the commit to the kernel, his abilities again after an
+  ability soul, his text in the message box through `soma-pk-message`). The box is the larger message banner
+  (Fusion's sprite 0x21), which draws through the same `RenderMessage`, so the same replacement works (VERIFIED).
+- **The table.** `tools/soma_pickups.py` `MAJOR_IDS` names each of MARS's 24 numbers by area, room and the seed's own
+  spot name (None for the security levels); `major_table` finds the seed rows; `asm` writes `soma_pk_major` (24
+  pairs: first thing, count) beside the minor table, the things in the same list (204 things in all, under the
+  one-byte offsets' 256). The seed is unchanged: 20 of the 24 numbers are named (the 17 ability spots and the three
+  event spots), VERIFIED by the build (`combined.json` `soma_pickups.major_locations` 20).
+- **RAM:** lane P's `struct Pk` (0x03006400) takes its spare bytes: +8 spots given by the major call, +9 the last
+  number, +0xA MARS's major calls seen (either hero), +0xB his fallbacks. No new range, no tiles, no palette rows.
+
+### 10.3 The check `soma-pickups-major`
+
+`tools/emu_checks/soma_pickups_major.py`: bare MARS base, the hero units, hero-probe, `--soma-pickups`; two sessions,
+about 15 s together. VERIFIED, run and passed (`build/test/soma-pickups-major/result.json`):
+
+- **As Soma** (his record from Aria's player block, HP 100, MP 10; the probe's hand-over to Sector 1's west tube
+  room; Fusion's room load from door 90 into the Main Deck's data room; LEFT, his position on the pad):
+  - the download: the spot's bit at frame 45, the box at 210, closed by A at 679; his record changed in exactly one
+    byte, the Slime's nibble (+0xCF, 0x00 to 0x10: red soul 31, the high nibble of +0xC0 + 15); Samus's kit
+    unchanged (`63006300...017f00/00000000` before and after); the box read "Slime" / "Red soul"
+    (`S-1-pad-box.png`); the chip's record holds it; RIGHT then walks him from x 480 to 624.
+  - the Charge Core-X (sprite 0x56, Fusion's beam Core-X code; MARS number 2): one byte, Vjaya's count (+0x68, 0 to
+    1); the box "Vjaya" / "Weapon" (`S-2-charge-box.png`); Samus's kit unchanged; on the chip.
+  - Arachnus's Core-X (sprite 0x3F, the ability Core-X code; number 1): two bytes, Skeleton Blaze's owned nibble
+    (+0x136, 0x00 to 0x10) and its switch (+0x13A, bit 1), as Aria's own pickup leaves them; the box "Skeleton
+    Blaze" / "Ability soul" (`S-3-arachnus-box.png`); on the chip; his abilities then 3.
+  - the write trace clean (no violation).
+- **As Samus** (New as SAMUS, the same hand-over, room load and pad): MARS's own download, her kit
+  `...0000000000.../` to `...0a000a00000000010001...` (her missiles), the spot's bit set; the unit's major counters:
+  one call, nothing given, no fallback.
+- **Mutation** `SOMA_PICKUPS_MAJOR_MUTATE=major` (`SOMA_MUT_PK_MAJOR`: his spots give MARS's item, as before this
+  piece): his record unchanged at all three spots, Samus's missiles, Charge Beam and Morph Ball in her kit, MARS's
+  own texts, the unit's counters 0; fails (VERIFIED, run).
+
+Not checked: a real boss fight (lane B), the event consoles (the same call; the Boiler's and the others' messages are
+MARS's number returned unchanged, ASSUMED right), the Sector 4 data room's canister of five souls at a major spot
+(the line breaking of section 6's message, ASSUMED), the `mars-demo` base (the same bytes and the same code;
+INFERRED), and "his abilities then 3" does not discriminate in this image (the visitor's grant is 3 already; the
+playtest image's mode grant is 1).
+
+### 10.4 Measured state at the commit
+
+`EMU_SLOTS=5 make test JOBS=5` in the lane's worktree: 187 unit tests OK, 176 emulator checks PASS (the 175 of P1 and
+`soma-pickups-major`), none failed or skipped (VERIFIED, run before the commit).
+
+## 11. The first slice in the playtest image: what his page shows he got (2026-11-17)
+
+Spike `tools/spikes/soma-pickups/slice.py AREA` on the built playtest image (`make samus-mode` at P2's commit, SHA-1
+19aa3673570976b4f1a1af409ed1d61584914387): New as SOMA on a blank chip, the castle's opening skipped (A, START),
+Mina's "Go to the station?", Yes, Fusion's release under the ship and a RIGHT tap. Then each seed spot of the area:
+Fusion's own room load from one of the spot's room's doors, his position written into the tank's block or onto the
+data pad, or (a boss's spot) its Core-X poked at him in the Main Deck's data room (no boss can be fought yet); every
+box pictured (`build/soma-pickups/slice/<area>-<n>-box.png`); then his page (START, R: `page-<area>.png`) and every
+choosing row stepped round with RIGHT, read back from the page's map (`page-<area>.json`). One run per area, a fresh
+game each: the Main Deck, Sector 1, Sector 2. MARS's two metroid spots and the two event consoles were not taken.
+VERIFIED, all of it, by those runs:
+
+- **The Main Deck** (13 spots tried): given, with their boxes: the data room's Slime; Potion x3; Cestus, Lance,
+  Yasutsuna; the Scarf; the canisters of rooms 35 (Grave Keeper, Bat, Skeleton, Merman), 69 (Killer Fish, Dead
+  Warrior, Blue Crow, Peeping Eye, Zombie Soldier) and 73 (Ghost, Witch, Succubus, Siren). His page: red souls
+  Winged Skeleton, Bat, Skeleton, Merman, Killer Fish, Blue Crow, Zombie Soldier, Ghost, Siren, Slime; blue Witch;
+  yellow Dead Warrior, Peeping Eye, Succubus; weapons Knife, Yasutsuna, Lance, Cestus; armour Casual Clothes;
+  accessory Scarf; Potion x3; ability Grave Keeper ON (the canister of room 35 holds that ability soul, the back-dash).
+  Not given: Arachnus's Skeleton Blaze (below), and the hidden tanks of rooms 7, 45 and 47 (Lucky Charm, Short Sword,
+  a canister): MARS's list marks them hidden; standing in a hidden block does not take it (as for Samus, the block
+  must be shot open first; INFERRED). **The Quarantine Bay's spot (room 71, Malphas) was not taken:** the room's
+  clipdata holds no tank at block (6, 9) at a new game (clip value 0 there and in the blocks around it, read from
+  RAM after the room load), so the double jump the lead moved there is not on the station at the start of the game
+  in this image. When the room gets its tank (a later event's room state, or never on the bare base) was not looked
+  into: **for the lead and the next agent of the lane, this decides whether row 49 works.**
+- **Sector 1** (12 spots): the Charge Core-X's Vjaya (by the poke); Potion, Melon, Anti-Venom; Bamboo Sword, Rapier,
+  Hammer; Silk Robe; the canisters of rooms 17, 44 and 52. Page: red Winged Skeleton, Tiny Devil, Durga, Rock Armor,
+  Student Witch, Arachne, Fleaman, Evil Butcher; blue Final Guard, Great Armor; yellow Flesh Golem, Tsuchinoko, Giant
+  Worm, Wooden Golem; weapons Knife, Vjaya, Bamboo Sword, Hammer, Rapier; armour Casual Clothes, Silk Robe; items
+  Potion, Anti-Venom, Melon. Not given: the hidden tanks of rooms 30 and 47 (High Potion, Uncurse Potion).
+- **Sector 2** (19 spots): the data room's Buer; High Potion, Tasty Meat, Mana Prism, Ancient Book 1; Broadsword,
+  Whip Sword, Bastard Sword, Cutall, Dainslef; Heart Pendant, Samurai Armor, Sherman Ring; the canisters of rooms 25
+  and 33. Page: red Winged Skeleton, Waiter Skeleton, Altair, Mudman; blue Buer, Catoblepas, Bone Pillar; yellow
+  Zombie, Lubicant, Headhunter; six weapons; two accessories, Samurai Armor; four items (the page shows "ANCIENT
+  BOO": its item column is 11 characters). Not given: Zazabi's Giant Bat (below), the hidden tanks of rooms 21, 50
+  (3, 24) and 55 (10, 26).
+- **The ability Core-X poke was not taken up in the playtest image** (Arachnus 0x3F, Zazabi 0x44: the sprite stood,
+  no absorption, in both runs), while the beam Core-X's (Charge, 0x56) was, and both kinds are in the check's image.
+  Not found why; it is a test poke, not the game's way (a real boss fight's Core-X is lane B's), so it says nothing
+  yet about Arachnus's and Zazabi's real spots. The first runs also showed that sprites which are not "always active"
+  stand still while he keeps the facing pose the ship's release leaves him in, until a direction is pressed (the
+  poke now marks itself always active).
+- **A canister of five souls names four in its box:** room 69's box reads "Killer Fish, Dead Warrior / Blue Crow,
+  Peeping Eye" (`0-013-box.png`); the fifth, Zombie Soldier, is given (his page lists it) but not named. The message
+  is cut at two lines of 26 characters (section 6). A fault for the next piece: a third line, shorter names or a
+  count ("+1").
+- His HP read 272/320 at the end of the Sector 1 run (something hurt him on the way; not looked into) and 320/320
+  elsewhere; level 1, experience 0 (no kills).

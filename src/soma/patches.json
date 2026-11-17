@@ -199,6 +199,63 @@
         }
       },
       "why": "Soma mode (docs/design/m8-soma-mode.md 13): MARS's status update (MARS address 0x0808DF30, nonlinear/item-select.s SamusStatusMenu_Update, called every frame of the pause screen's status page from the bl at MARS address 0x08077160). Its first eight bytes (push {r4-r7, lr}; r2 = gChangedInput; r4 = 0x03001488) are straight code at a function entry, so r3 is free; soma_status_entry (menu.c) re-does them and goes on at 0x0808DF38 for Samus, and shows his page instead while Soma is the hero. MARS base only: vanilla Fusion has no such menu."
+    },
+    {
+      "name": "soma-pk-tank",
+      "engine": "fusion",
+      "at": "0x0806C3D8",
+      "kind": "longjump",
+      "reg": "r1",
+      "to": "soma_pk_tank_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "91d2e2c8c0cd425ea4baaf2f3643952a5abb8902"
+        }
+      },
+      "why": "Lane P, the Soma mode's pickups (docs/design/m8-soma-pickups.md; src/soma/pickups.c): MARS's tank touch (randomizer/tank-majors.s, MARS address 0x0806C3D8: bl ObtainMinorLocation; ldr r1, =TimeStopTimer; b 0x0806C400), r0 the minor-location index, r1 loaded next. soma_pk_tank_entry gives Soma the seed's things while he is the hero (MARS's own call otherwise) and goes on at 0x0806C400 with r1 = TimeStopTimer. Images built with --soma-pickups only (define SOMA_PICKUPS); MARS bases only (the same eight bytes on mars-demo: one guard)."
+    },
+    {
+      "name": "soma-pk-message",
+      "engine": "fusion",
+      "at": "0x08079654",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_pk_render_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "b12adb78d2fafa919c28865595a2231bd4a25736"
+        }
+      },
+      "why": "Lane P, the Soma mode's pickups (docs/design/m8-soma-pickups.md; src/soma/pickups.c): MARS's RenderMessage (nonlinear/messages.s, MARS address 0x08079654; r0 the line, r1 the address of the text pointer). Its first eight bytes (push {r4-r7, lr}; sub sp, #4; adds r6, r1, #0; cmp r0, #1) are straight code at a function entry, r3 free; soma_pk_render_entry puts his message's text in place while it is pending, re-does them and goes on at 0x0807965C. Images built with --soma-pickups only; MARS bases only."
+    },
+    {
+      "name": "soma-pk-major",
+      "engine": "fusion",
+      "at": "0x08083BAC",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_pk_major_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "40643fed9d5eb3892da3de0b2d0bb621f761907f"
+        }
+      },
+      "why": "Lane P2, the Soma mode's ability and event spots (docs/design/m8-soma-pickups.md 10; src/soma/pickups.c): MARS's ObtainMajorLocation (nonlinear/common.s, MARS address 0x08083BAC; r0 the major-location number, called by the data rooms, the bosses' Core-X, the story's consoles and the security rooms). Its first eight bytes (ldr r3, =MiscProgress; movs r2, #1; lsls r2, r0; ldr r1, [r3, #8]) are straight code at a function entry, r3 free; soma_pk_major_entry gives Soma the seed's things while he is the hero (MARS's own call runs for its bit, jingle and message, her kit put back) and returns MARS's message number to the caller. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard)."
     }
   ]
 }
