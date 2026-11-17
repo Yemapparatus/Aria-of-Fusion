@@ -391,3 +391,33 @@ slide. Looked at: a new game's Soma, every ability row "-" (`build/soma-mode/men
 
 Left of his menu: the weapon, armour and accessory rows (the castle's equipment needs his inventory of items read
 from his record first), healing items, his picture.
+
+## 16. The raised one-block holes, counted (2026-11-17)
+
+The count section 4.1 asked for, before the mid-air slide is built. Spike `tools/spikes/soma-mode/raised_holes.py`
+(the hero-gates room reader and its model of a one-block passage: a run of two or more free blocks with something solid
+or breakable right above and below; shape only, INFERRED as in `port-hero-gates.md`; the list in
+`build/soma-mode/raised_holes.json`). Each passage's two mouths are judged from the cell outside them:
+
+| Mouth | Count | What Soma needs |
+|---|---|---|
+| closed (solid outside) | 149 | nothing: the passage's other end |
+| at floor level (floor under the outside cell) | 97 | the slide, standing |
+| raised, open above (free outside, free under it, free above it) | 38 | the mid-air slide at a jump's height: drops 1-9+ blocks (5, 5, 4, 6, 3, 4, 2, 1, 8 for 1, 2, ... 9 or more) |
+| raised, lidded (free outside, free under it, a block right above it) | 80 | **more than the mid-air slide**: no upright body fits at the mouth's height there, so only a body one block high reaches it, rising from below |
+
+118 raised mouths in 65 rooms (Main Deck 22, Sectors 1 to 6: 6, 20, 9, 35, 17, 9). The lidded ones are the station's
+ball-only pockets, mostly at the top of a one-block-wide vertical shaft, which Samus climbs as a ball with bombs:
+**75 such shafts in 44 rooms** (three or more free cells with something solid or breakable on both sides). Measured
+in no room by hand; the figures are the model's.
+
+**What this means for decision 3** (the mid-air slide, with room edits for what it cannot reach): the mid-air slide
+reaches the 38 open raised mouths. The 80 lidded ones would be room edits, or a way for his one-block body to rise.
+Ideas for the lead (not decided):
+- **A slide that hops**: in the slide's body he may jump while the ceiling is low (a hop of a block or two), so that he
+  climbs a one-wide shaft and enters a pocket as Samus's ball does with bombs. A new move, no new art (the slide's
+  frames).
+- **Giant Bat's form** fits one-block spaces in Aria; as the plan has it, it comes late (the Wave Core-X's spot), so
+  the pockets on the early route would still need edits.
+- **Room edits** for the pockets on the route (how many lie on the route the placement's order uses is for the
+  generator to say).
