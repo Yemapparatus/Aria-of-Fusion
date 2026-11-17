@@ -949,7 +949,7 @@ frames), `ladder_reach.py` (which of the station's ladders a plain jump reaches)
   Quarantine Bay by the lead's move) adds about 37 px (INFERRED from its -4.125 px/f), enough for the five.
 
 Built but not run by the check: letting go off a wall ladder's foot in mid-air, the jump away, `PREVENTS_CLIMBING`,
-a wall or a ceiling over him while he climbs. Not built: his pull-up frames and its time; B on a ladder; a ladder
+a wall or a ceiling over him while he climbs. Not built: his pull-up frames and its time (built in section 41); B on a ladder; a ladder
 in a real room walked to (no hand-over arrival lies in a room with rungs; the check puts them in RAM); water on a
 ladder (Fusion halves her climb when slowed: his water rule is a later piece).
 
@@ -1449,3 +1449,32 @@ wheels' cell and the flames in `sc_transfer` and `sc_draw`); spike `tools/spikes
 
 Compared by eye: `build/test/soma-pictures/BU-020.png` (a fire wheel and a small flame rising off it). Free in lane
 E's tile rows after this: 0x9D-0x9F and 0xBD-0xBF only (Fusion's missile columns).
+
+## 41. Built: the pull-up onto a wall ladder's top (2026-11-17, lane E round 2)
+
+Section 28 put him on a wall ladder's top at once, crouched; Samus takes 23 to 24 frames. `src/soma/soma.c`
+(`pull_frame`, the ladder's third kind), `src/soma/soma_gfx.c` (its frames); her measurement is section 28's spike
+`tools/spikes/soma-mode/ladder.py` (`HERO=samus`); check `soma-ladder` (extended) and `soma-ladder-mars-demo`.
+
+- **Her pull-up, measured** (the spike's record of her wall climb on the docking hall's poked column, read back from
+  `build/soma-mode/ladder/samus.json`; VERIFIED): from her last climbing place (263.5, 95.0): pose 0x19 one still
+  frame, then 8 frames up 3 px each (to 71.0); pose 0x1A 4 frames at 68.0 (27 px above the start) moving toward the
+  column 2, 1, 1, 1 px; then at 63.75 (the column's top) 1 px a frame on to 247.5; standing (pose 0) the frame after.
+  24 frames in all.
+- **On the station:** where section 28 put him on the top, he now starts the pull-up (`struct Ladder` kind 3, its
+  place and step in `struct Pull`, IWRAM 0x030064C4-0x030064CF, lane E's round-2 reserve) and follows her path frame
+  by frame from his own start (x 262), his steps across stopping at his own end (247.75, so 14.25 px across to her
+  16); on the 24th frame he is on the top, crouched, and Aria's stand-up follows as before. Nothing else runs on him
+  meanwhile (no keys; a hit, a freeze, a hand-over or a room load ends it as any ladder state). Drawn: his two
+  hanging frames by turns while he rises (decision 6's borrowed pose), then his crouch's frame (Aria's frame 16, the
+  first of animation 2) over the edge: no new art.
+- **The check** (`soma_ladder.py` part W): the 24 frames from where the pull-up began are exactly her (dx, dy) with
+  his end, the state is 3 for 23 frames and 0 on the 24th, the frames drawn are 131/143 for the first 9 and 16 for
+  the next 14; then on the top at (247.75, 63.75) and standing, as before. VERIFIED on the vanilla and mars-demo
+  bases. Mutation `nopull` (`SOMA_MUT_NO_PULL`, the old instant placement): fails (`build/mut-ladder-nopull`).
+  Pictures `build/test/soma-ladder/L-pull-05.png` and `L-pull-14.png` were looked at: the docking hall's ceiling
+  graphics cover him there, because the column and the opened roof exist only in the clipdata the check puts in RAM;
+  how the crouch looks over a real ladder's top is not seen (no hand-over arrival lies in a room with rungs).
+
+Not built: her pull-up's refusal under a low ceiling beyond the two cells section 28 already tests; a pull-up onto a
+ceiling (Fusion has none).

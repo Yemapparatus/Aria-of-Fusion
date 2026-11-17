@@ -73,6 +73,7 @@ extern void sa_SamusUpdateGraphics(void);
  * tools/spikes/soma-mode/ladder_frames.py), shown by animation 78's slot: 131 while he hangs, the two by turns every
  * 4 moving frames (Samus's ladder frames last 4) while he climbs or moves along. */
 #define LAD_KIND (*(volatile u8 *)0x030061E0)
+#define PULL_STEP (*(volatile u8 *)0x030064CC)      /* m8 41: soma.c struct Pull +8, the pull-up's step */
 #define LAD_ANIM (*(volatile u8 *)0x030061E7)
 #define AN_LADDER 78
 #define LAD_FRAME_HANG 131
@@ -329,6 +330,8 @@ static void step(void)
     unsigned n = p[0] | p[1] << 8, e;
     if (A.anim == AN_LADDER && LAD_KIND) {
         A.frame = (LAD_ANIM >> 2) & 1 ? LAD_FRAME_MOVE : LAD_FRAME_HANG;
+        if (LAD_KIND == 3 && PULL_STEP >= 10)
+            A.frame = anim_ptr(AN_CROUCH)[4];   /* m8 41: over the top, crouched (his crouch's frame) */
         return;
     }
     if (n == 0)

@@ -558,6 +558,16 @@ struct Ladder {             /* at 0x030061E0 */
 #define LAD (*(volatile struct Ladder *)0x030061E0)
 #define LAD_WALL 1
 #define LAD_CEIL 2
+#define LAD_PULL 3                  /* m8 41: pulling himself up onto a wall ladder's top */
+/* m8 41: the pull-up (lane E's round-2 reserve, IWRAM 0x030064C4-0x030064CF): where it began and ends, its step. */
+struct Pull {               /* at 0x030064C4 */
+    s16 sx, sy, ex, ey;     /* +0 Fusion sub-pixels */
+    u8 step;                /* +8 1 .. PULL_STEPS */
+    u8 n;                   /* +9 pull-ups made this way (diagnostic) */
+    u8 pad[2];
+};
+#define PL (*(volatile struct Pull *)0x030064C4)
+#define PULL_STEPS 24               /* hers: 24 frames (measured, tools/spikes/soma-mode/ladder.py HERO=samus) */
 #define MV_WALL_LADDER 3            /* mf CLIPDATA_MOVEMENT_WALL_LADDER */
 #define MV_NO_CLIMB 4               /* mf CLIPDATA_MOVEMENT_PREVENTS_CLIMBING_INTO_FROM_LADDER */
 #define MV_CEIL_LADDER 5            /* mf CLIPDATA_MOVEMENT_CEILING_LADDER */
@@ -639,6 +649,42 @@ static void ladder_grab(s32 *px, s32 *py, u32 in)
  * floor lands; A lets go, with the other direction held he jumps away (her wall jump), with his own held nothing
  * (as hers). Ceiling: the direction moves him along it (1 px a frame, 41 and two still; turning costs 6 still
  * frames), never past its last rung; A or DOWN lets go. */
+/* m8 41: one frame of the pull-up onto a wall ladder's top: Samus's path, measured on the same cells (ladder.py,
+ * HERO=samus: her poses 0x19 then 0x1A from her last climbing place (263.5, 95) to (247.5, 63.75)): a still frame,
+ * 8 frames up 3 px each, then 4 frames 27 px above her start moving toward the column 2 px and then 1 px a frame,
+ * then on its top (her end height) 1 px a frame on to her end; 24 frames. His start and end are his own (x 262 and
+ * 247.75 on her column), so the steps across stop at his end. He is drawn in his hanging frames while he rises and
+ * crouched from the 10th frame (soma_gfx.c); after the last he is crouched on the top and Aria's stand-up plays. */
+static void pull_frame(s32 *px, s32 *py)
+{
+    u32 st = ++PL.step;
+    s32 x = *px, y = *py, dir = PL.ex < PL.sx ? -1 : 1;
+    if (st >= 2 && st <= 9) {
+        y = PL.sy - 12 * (s32)(st - 1);
+        LAD.anim++;
+    } else if (st >= 10 && st <= 13) {
+        y = PL.sy - 27 * 4;
+    } else if (st >= 14) {
+        y = PL.ey;
+    }
+    if (st >= 10) {
+        s32 dx = st == 10 ? 8 : 4;
+        x += dir * dx;
+        if ((dir < 0 && x < PL.ex) || (dir > 0 && x > PL.ex))
+            x = PL.ex;
+    }
+    if (st >= PULL_STEPS) {
+        x = PL.ex;
+        y = PL.ey;
+        S.move = 1;                     /* crouched: Aria's stand-up follows where there is room */
+        S.grounded = 1;
+        LAD.pulls++;
+        lad_let(5);
+    }
+    *px = x;
+    *py = y;
+}
+
 static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -649,6 +695,12 @@ static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
     S.grounded = 0;
     if (LAD.t < 255)
         LAD.t++;
+    if (LAD.kind == LAD_PULL) {
+        pull_frame(&x, &y);
+        *px = x << 8;
+        *py = y << 8;
+        return;
+    }
     if (LAD.kind == LAD_WALL) {
         s32 dx = face == KEY_RIGHT ? LAD_HAND_DX : -LAD_HAND_DX;
         u32 mv;
@@ -683,12 +735,23 @@ static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
                  * too, after her 23-frame pull-up: measured x 247, y 95 on a column at 240-255 whose top is 96). */
                 s32 col = (x + dx) >> 6, nx = (col << 6) + 31, top = ((y - LAD_HAND_DY) >> 6) + 1, ny = (top << 6) - 1;
                 if (!row_solid(nx, ny - LOW_H) && !row_solid(nx, ny - 4)) {
+#ifndef SOMA_MUT_NO_PULL        /* the soma-ladder check's breakage: put on the top at once (as before m8 41) */
+                    LAD.kind = LAD_PULL;    /* m8 41: her 24-frame pull-up, his body on her path */
+                    PL.sx = (s16)x;
+                    PL.sy = (s16)y;
+                    PL.ex = (s16)nx;
+                    PL.ey = (s16)ny;
+                    PL.step = 0;
+                    PL.n++;
+                    pull_frame(&x, &y);
+#else
                     x = nx;
                     y = ny;
                     S.move = 1;             /* crouched: Aria's stand-up follows where there is room */
                     S.grounded = 1;
                     LAD.pulls++;
                     lad_let(5);
+#endif
                 }
             }
         } else if (in & KEY_DOWN) {

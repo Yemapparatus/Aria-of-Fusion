@@ -8,7 +8,9 @@ soma-ladder           vanilla base; the soma-life image (hero units, the test un
   W  a wall ladder: column 15, rows 4..10, clip value 0x19 (RIGHT_WALL_RUNGS), the hall's roof opened above it. He
      stands right of it facing left; A, then LEFT held: he catches it while falling (his side against the wall, x
      262), hangs still (no gravity) and is drawn in his hanging frame (Aria's frame 131); UP: 1 px a frame, 24 moving
-     frames and one still (hers: the same), his frames 131 and 143 by turns; at the top he is put on the column (x
+     frames and one still (hers: the same), his frames 131 and 143 by turns; at the top he pulls himself up on her
+     path for her 24 frames (m8-soma-mode.md 41: still, 8 x 3 px up, 4 frames 27 px up moving 2, 1, 1, 1 px across,
+     then on the top 1 px a frame to his end), drawn hanging while he rises and crouched after; on the column (x
      247.75, y 63.75, hers after her pull-up: 247.5, 63.75), crouched, and stands.
   D  the same, caught again, DOWN: 1 px a frame with one still frame after 24 (hers), down to the floor (175.75),
      landed (how he left it: 4).
@@ -21,7 +23,8 @@ soma-ladder           vanilla base; the soma-life image (hero units, the test un
   m8-soma-mode.md 35) holds a canary the whole session.
 soma-ladder-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
-Mutation (SOMA_LADDER_MUTATE=noladder, SOMA_MUT_NO_LADDER: no ladders) must make the check fail: nothing is caught.
+Mutations (SOMA_LADDER_MUTATE): noladder (SOMA_MUT_NO_LADDER: no ladders) must make the check fail: nothing is caught;
+nopull (SOMA_MUT_NO_PULL: put on the top at once, as before m8 41) must make it fail at the pull-up.
 """
 import json
 import os
@@ -31,6 +34,7 @@ from .soma_life import Play, F_X, F_Y, ANIM
 
 HALL = 0x0002
 LAD = 0x030061E0                  # soma.c struct Ladder: +0 kind, +5 lets, +6 why, +0xB pulls
+PULL_STEP = 0x030064CC            # soma.c struct Pull +8: the pull-up's step (m8 41)
 SOMA_MOVE = 0x03006023
 CANARY = (0x030061F4, 12)        # (0x030061EC-0x030061F3: combat.c struct Pic, the pictures)
 CLIP = (0x0300009C, 0x030000A0)   # gBackgroundsData.pClipDecomp, .clipdataWidth
@@ -46,6 +50,21 @@ CEIL_TURN = 6
 CEIL_FEET = 146.0
 CEIL_END = 319.75
 TOP = (247.5, 63.75)
+# m8 41: her pull-up from her last climbing place (263.5, 95.0), per frame (dx, dy) in px: a still frame, 8 frames up
+# 3 px, 4 at 27 px up moving across 2, 1, 1, 1 px, then on the top (31.25 up) 1 px a frame; 24 frames, his across
+# stopping at his own end (262 to 247.75: 14.25 px)
+PULL_PATH = ([(0.0, 0.0)] + [(0.0, -3.0 * k) for k in range(1, 9)] + [(-2.0 - k, -27.0) for k in range(4)]
+             + [(max(-6.0 - k, -14.25), -31.25) for k in range(11)])
+ANIM_LIST = 0x08639660             # vanilla Aria: Soma's animation list (soma_gfx.c sa_aria_anim_list)
+
+
+def crouch_frame(img):
+    """The first frame of Aria's crouch (animation 2), read from the image's animation list."""
+    with open(img, "rb") as fh:
+        b = fh.read()
+    o = ANIM_LIST + C.layout.load().aria_delta - 0x08000000 + 4 * 2
+    a = int.from_bytes(b[o:o + 4], "little") - 0x08000000
+    return b[a + 4]
 
 
 def clip_addr(t, bx, by):
@@ -69,6 +88,7 @@ def runs(seq):
 
 
 def session(img, out, want):
+    crouch = crouch_frame(img)
     p = Play(img, out, "tmp-l")
     t = p.t
     r = {}
@@ -92,6 +112,8 @@ def session(img, out, want):
         for _ in range(n):
             t.run(1)
             rec.append((t.read(LAD, 8),) + pos() + (t.read(ANIM + 3, 8),))
+            if rec[-1][0] == 3 and t.read(PULL_STEP, 8) in (5, 14):    # m8 41: pictures of the pull-up
+                t.shot(os.path.join(out, "L-pull-%02d.png" % t.read(PULL_STEP, 8)))
         t.keys("none")
         return rec
 
@@ -127,6 +149,13 @@ def session(img, out, want):
         on = [i for i, f in enumerate(up) if f[0] == 1]
         r["W_up_steps"] = runs(dy[:on[-1] + 1]) if on else []
         r["W_up_frames"] = sorted(set(f[3] for f in up if f[0] == 1))
+        # m8 41: the pull-up (kind 3), on her path from where it began
+        pull = [i for i, f in enumerate(up) if f[0] == 3]
+        if pull:
+            x0, y0 = up[pull[0]][1], up[pull[0]][2]
+            r["P_path"] = [(round(up[i][1] - x0, 2), round(up[i][2] - y0, 2)) for i in range(pull[0], pull[-1] + 2)]
+            r["P_frames"] = [up[i][3] for i in range(pull[0], pull[-1] + 2)]
+            r["P_kinds"] = [up[i][0] for i in range(pull[0], pull[-1] + 2)]
         t.run(15)
         r["W_top"] = pos()
         r["W_after"] = {"kind": t.read(LAD, 8), "why": t.read(LAD + 6, 8), "pulls": t.read(LAD + 0xB, 8),
@@ -181,6 +210,10 @@ def session(img, out, want):
          and st[2][0] == 1.0, "the climb up is not 24 frames of 1 px and one still (hers): %r", st)
     want(set(r["W_up_frames"]) == {131, 143}, "his two hanging frames not shown by turns while climbing: %r",
          r["W_up_frames"])
+    want(r.get("P_path") == PULL_PATH and r.get("P_kinds") == [3] * 23 + [0],
+         "the pull-up is not her 24 frames on her path (his end 247.75): %r %r", r.get("P_path"), r.get("P_kinds"))
+    want(r.get("P_frames") and set(r["P_frames"][:9]) <= {131, 143} and set(r["P_frames"][9:23]) == {crouch},
+         "the pull-up not drawn in his hanging frames, then crouched: %r", r.get("P_frames"))
     want(abs(r["W_top"][0] - 247.75) < 0.3 and abs(r["W_top"][1] - TOP[1]) < 0.3 and r["W_after"]["pulls"] == 1
          and r["W_after"]["kind"] == 0 and r["W_after"]["move"] == 0,
          "not put on the ladder's top and standing (Samus %r): %r %r", TOP, r["W_top"], r["W_after"])
@@ -212,7 +245,7 @@ def soma_ladder(check="soma-ladder", base=None):
     name = "soma-ladder" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
     img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
                              test_hooks="hero-probe",
-                             defines={"SOMA_MUT_NO_LADDER": 1} if mut == "noladder" else None, **C.base_opts(base))
+                             defines={{"noladder": "SOMA_MUT_NO_LADDER", "nopull": "SOMA_MUT_NO_PULL"}[mut]: 1} if mut else None, **C.base_opts(base))
     res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
 
     def want(cond, msg, *a):
