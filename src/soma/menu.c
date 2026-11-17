@@ -3,7 +3,8 @@
  * MARS base only (AOF_FUSION_MARS): the hook is MARS's own status update, MARS address 0x0808DF30 (patch
  * soma-status-page, a long jump over its first eight bytes; soma_status_entry below re-does them for Samus).
  *
- * It shows his name, HP and MP, the souls he has equipped (red, blue, yellow) and his weapon; UP and DOWN move a
+ * It shows his name, level, HP and MP, experience, the souls he has equipped (red, blue, yellow), his weapon, armour
+ * and accessory (m8 21, LEFT and RIGHT through what he holds); UP and DOWN move a
  * cursor over the three souls' rows and LEFT and RIGHT step through the souls of that kind he owns (and none), which
  * is written to his record when he leaves the page (hero.c soma_hero_rec_commit) and taken by the unit at once
  * (combat.c sc_resolve); the ability souls he owns have a row each, A switching one on or off (hero.c
@@ -34,7 +35,6 @@ extern void soma_mars_status_resume(void);     /* MARS address 0x0808DF38: its u
 #define SH_MAXHP      (*(volatile u16 *)0x03006128)  /* hero.c SomaHero +8, +0xA: his record's maxima */
 #define SH_MAXMP      (*(volatile u16 *)0x0300612A)
 #define REC           ((volatile u8 *)0x0203E800)    /* hero.c: his record as read at the arrival; +0x10 Aria's block */
-#define R_WEAPON      (0x10 + 0x0C)
 #define R_RED         (0x10 + 0x0D)
 #define R_BLUE        (0x10 + 0x0E)
 #define R_YELLOW      (0x10 + 0x0F)
@@ -60,7 +60,22 @@ extern void soma_hero_abilities(void);
 extern void sc_resolve(void);
 #define R_ABIL_OWN    (0x10 + 0x136)                 /* the ability souls owned, a nibble each, soul 0 low */
 #define R_ABIL_ON     (0x10 + 0x13A)                 /* switched on, bit n = soul n */
-#define ROWS          9                              /* the cursor's rows: 3 soul kinds, 6 ability souls */
+#define ROWS          12                             /* the cursor's rows: 3 soul kinds, 3 equipment, 6 ability souls */
+#define R_LEVEL       (0x10 + 0x1D)
+#define R_EXP         (0x10 + 0x30)                  /* u32 */
+
+/* m8 (section 21): the equipment rows, cursor rows 3-5. Aria's player block: the equipped byte, the counts held (they
+ * include what he wears), how many there are, the byte of the first, whether "none" (byte 0) is a choice, and the
+ * first name string. Armour and accessories are one list in Aria (the equipped bytes 0-0x18 armour, 0x19-0x2C
+ * accessories: cvaos code_080211F0.c tests the accessory byte against 0x29 and 0x2C, the last being the Chaos Ring's
+ * full MP), named from string 0xB6 on. None is 0xFF (a new game's accessory byte, measured in his record; Aria's
+ * weapon code reads 0xFF as no weapon, cvaos code_080211F0.c). The weapon byte is the index (0 the Knife). */
+#define EQ_NOTHING    0xFFu
+static const u8 EQ_BYTE[3] = {0x10 + 0x0C, 0x10 + 0x10, 0x10 + 0x11};
+static const u16 EQ_COUNT[3] = {0x10 + 0x58, 0x10 + 0x93, 0x10 + 0xAC};
+static const u8 EQ_N[3] = {59, 25, 20}, EQ_BASE[3] = {0, 0, 0x19}, EQ_NONE[3] = {0, 0, 1};
+static const u16 EQ_NAME[3] = {0x7B, 0xB6, 0xB6};
+static const char *const EQ_LABEL[3] = {"WEAPON    ", "ARMOR     ", "ACCESSORY "};
 
 #define KEY_B 0x0002
 #define KEY_START 0x0008
@@ -78,7 +93,7 @@ static const u16 KIND_OWN[3] = {0xC0, 0xF8, 0x112};
 static const u8 KIND_FIRST[3] = {0, 1, 0}, KIND_LAST[3] = {54, 24, 34}, KIND_PLUS[3] = {1, 0, 1};
 static const u8 KIND_EQUIP[3] = {R_RED, R_BLUE, R_YELLOW};
 static const u16 KIND_NAME[3] = {0xE3, 0x11A, 0x133};
-static const char *const KIND_LABEL[3] = {"BULLET   ", "GUARDIAN ", "ENCHANT  "};
+static const char *const KIND_LABEL[3] = {"BULLET    ", "GUARDIAN  ", "ENCHANT   "};
 
 #define CHARBLOCK1    0x06004000u
 #define MAP           ((volatile u16 *)0x06006000)   /* screen block 12: tiles 256-319 of char block 1 */
@@ -125,13 +140,13 @@ static unsigned put_text(unsigned col, unsigned row, const char *s)
 
 static unsigned put_num(unsigned col, unsigned row, unsigned v)
 {
-    char buf[6];
+    char buf[10];
     int n = 0;
 
     do {
         buf[n++] = (char)('0' + v % 10);
         v /= 10;
-    } while (v && n < 5);
+    } while (v && n < 10);
     while (n)
         put_char(col++, row, (u8)buf[--n]);
     return col;
@@ -172,15 +187,19 @@ static unsigned abil_owned(unsigned n)
     return (REC[R_ABIL_OWN + n / 2] >> (n & 1 ? 4 : 0)) & 0x0F;
 }
 
-/* Cursor row k: 0-2 the soul kinds (screen rows 8-10), 3-8 the ability souls 0-5 (screen rows 13-18). */
+/* Cursor row k: 0-2 the soul kinds (screen rows 6-8), 3-5 the weapon, armour and accessory (9-11), 6-11 the ability
+ * souls 0-5 (13-18; row 12 is kept for the items). */
 static void soul_row(unsigned k)
 {
-    unsigned row = k < 3 ? 8 + k : 10 + k;
+    unsigned row = k < 6 ? 6 + k : 7 + k;
     if (k < 3) {
         unsigned b = REC[KIND_EQUIP[k]];
         line(row, KIND_LABEL[k], KIND_NAME[k] + b - KIND_PLUS[k], b == 0);
+    } else if (k < 6) {
+        unsigned e = k - 3, b = REC[EQ_BYTE[e]];
+        line(row, EQ_LABEL[e], EQ_NAME[e] + b, b < EQ_BASE[e] || b >= EQ_BASE[e] + EQ_N[e]);
     } else {
-        unsigned n = k - 3;
+        unsigned n = k - 6;
         if (abil_owned(n)) {
             line(row, "", 0x156 + n, 0);
             put_text(22, row, REC[R_ABIL_ON] >> n & 1 ? "ON" : "OFF");
@@ -206,32 +225,55 @@ static void step(unsigned k, int d)
     REC[KIND_EQUIP[k]] = (u8)(pos ? KIND_FIRST[k] + pos - 1 + KIND_PLUS[k] : 0);
 }
 
+/* The next weapon, armour or accessory e he holds in direction d (none, 0xFF, between the last and the first where
+ * none is a choice: the accessory only): Aria's counts, which include what he wears. */
+static void eq_step(unsigned e, int d)
+{
+    unsigned n = EQ_N[e] + EQ_NONE[e], b = REC[EQ_BYTE[e]], pos, tries;
+
+    pos = b < EQ_BASE[e] || b >= EQ_BASE[e] + EQ_N[e] ? EQ_N[e] : b - EQ_BASE[e];
+    for (tries = 0; tries < n; tries++) {
+        pos = (pos + (d > 0 ? 1 : n - 1)) % n;
+        if (pos == EQ_N[e] || REC[EQ_COUNT[e] + pos])
+            break;
+    }
+    if (pos < EQ_N[e])
+        REC[EQ_BYTE[e]] = (u8)(EQ_BASE[e] + pos);
+    else if (EQ_NONE[e])
+        REC[EQ_BYTE[e]] = (u8)EQ_NOTHING;
+}
+
 static void draw(void)
 {
-    unsigned r, c, red = REC[R_RED], blue = REC[R_BLUE], yellow = REC[R_YELLOW], weapon = REC[R_WEAPON];
+    unsigned r, c, lv = REC[R_LEVEL];
+    u32 xp = REC[R_EXP] | (u32)REC[R_EXP + 1] << 8 | (u32)REC[R_EXP + 2] << 16 | (u32)REC[R_EXP + 3] << 24;
 
     glyphs();
     for (r = 0; r < 32; r++)
         for (c = 0; c < 32; c++)
             MAP[r * 32 + c] = (u16)(r < 2 || r >= 20 || c >= 30 ? CLEAR_TILE : PAL << 12 | GLYPH0);
     put_text(2, 3, "SOMA CRUZ");
-    c = put_text(2, 5, "HP ");
-    c = put_num(c, 5, SOMA_HP);
+    if (SH_RECVALID) {
+        /* m8 (section 21): his level and experience, and what the next level needs (Aria's f(level + 1)) */
+        put_num(put_text(19, 3, "LV "), 3, lv);
+        c = put_num(put_text(2, 5, "EXP "), 5, xp);
+        if (lv < 99)
+            put_num(put_text(c + 2, 5, "NEXT "), 5, (lv + 1) * (lv + 2) * (3 * lv + 11) - xp);
+    }
+    c = put_text(2, 4, "HP ");
+    c = put_num(c, 4, SOMA_HP);
     if (SH_MAXHP) {
-        put_char(c++, 5, '/');
-        put_num(c, 5, SH_MAXHP);
+        put_char(c++, 4, '/');
+        put_num(c, 4, SH_MAXHP);
     }
-    c = put_text(2, 6, "MP ");
-    c = put_num(c, 6, SOMA_MP);
+    c = put_text(16, 4, "MP ");
+    c = put_num(c, 4, SOMA_MP);
     if (SH_MAXMP) {
-        put_char(c++, 6, '/');
-        put_num(c, 6, SH_MAXMP);
+        put_char(c++, 4, '/');
+        put_num(c, 4, SH_MAXMP);
     }
-    (void)red; (void)blue; (void)yellow;
     for (r = 0; r < ROWS; r++)
         soul_row(r);
-    line(11, "WEAPON   ", 0x7B + weapon, 0);
-    put_text(2, 12, "ABILITY");
     put_text(2, 19, "A: ON/OFF  B: BACK");
 }
 
@@ -271,8 +313,14 @@ void soma_status_page(void)
         step(PG_CURSOR, nw & KEY_RIGHT ? 1 : -1);
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
-    } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR >= 3 && abil_owned(PG_CURSOR - 3u)) {
-        REC[R_ABIL_ON] ^= (u8)(1u << (PG_CURSOR - 3u));   /* A: the ability soul on or off, as Aria's menu does */
+#ifndef SOMA_MUT_NO_EQUIP_ROWS         /* the soma-mode check's breakage: the equipment rows do not choose */
+    } else if ((nw & (KEY_LEFT | KEY_RIGHT)) && SH_RECVALID && PG_CURSOR < 6) {
+        eq_step(PG_CURSOR - 3u, nw & KEY_RIGHT ? 1 : -1);
+        soul_row(PG_CURSOR);
+        PG_DRAWN |= 2;
+#endif
+    } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR >= 6 && abil_owned(PG_CURSOR - 6u)) {
+        REC[R_ABIL_ON] ^= (u8)(1u << (PG_CURSOR - 6u));   /* A: the ability soul on or off, as Aria's menu does */
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
     }

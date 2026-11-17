@@ -589,7 +589,9 @@ Read, not built; for the next pieces.
   +0xAC (20). Aria's new game (`sub_08014548`, read) sets weapon count [0] and armour count [0] to 1 and the equipped
   bytes to 0: so an equipped byte is the index itself (weapon 0 the Knife, armour 0 Casual Clothes: their names are
   strings 0x7B and 0xB6, read in the image) and the counts include what he wears. For the accessory, whose count the
-  new game leaves at 0 with the byte 0, whether 0 is "none" or the Cape (string 0xCF) is not established. Names:
+  new game leaves at 0 with the byte 0, whether 0 is "none" or the Cape (string 0xCF) is not established.
+  **Corrected in section 21:** the accessory byte is 0x19 + its index (one list with the armour), and none is 0xFF
+  (measured in his record). Names:
   items from string 0x5B (Potion), weapons 0x7B (Knife to Valmanway), armour 0xB6 (Casual Clothes to Army Jacket),
   accessories 0xCF (Cape to Chaos Ring): read.
 - **Experience on the station.** His swing (`soma.c`) and his spear (`combat.c`) take a station enemy's health through
@@ -670,3 +672,36 @@ slash reaches the castle's low enemies standing was not measured; for the lead's
 Not done: Aria's LEVEL UP sign on the station; a kill by the spear driven in a check (the same call, INFERRED);
 Aria's x 1.2 for its player block's +4 bit 25 (its kill code applies it; what the bit means is not established); a
 first visit with no valid record gains nothing (no level to raise).
+
+## 21. Built: his equipment rows, level and experience on his page (2026-11-17)
+
+His page (sections 13 to 15) now also chooses his weapon, armour and accessory, and shows his level and experience.
+`src/soma/menu.c`; check `soma-mode` (page and again), mutation `noequip`.
+
+- **The layout.** Row 3 SOMA CRUZ and LV; row 4 HP and MP with his maxima; row 5 EXP and NEXT (Aria's f(level + 1)
+  less his experience); rows 6 to 8 the three souls; rows 9 to 11 WEAPON, ARMOR, ACCESSORY; row 12 kept for the items;
+  rows 13 to 18 the six ability souls; the cursor walks the twelve rows. A new game's Soma: LV 1, EXP 0, NEXT 84
+  (VERIFIED, read back from BG0's map).
+- **The numbering**, from Aria's code and his record. The weapon byte (player block +0x0C) is the weapon's index, 0
+  the Knife; the counts held are at +0x58 (59). Armour and accessories are one list in Aria: the armour byte (+0x10)
+  0 to 0x18, the accessory byte (+0x11) 0x19 to 0x2C, the names from string 0xB6 on (cvaos `code_080211F0.c` tests the
+  accessory byte against 0x29 and 0x2C, and 0x2C fills his MP, which is the Chaos Ring's effect; string 0xB6 + 0x2C =
+  0xE2 reads CHAOS RING in the image: VERIFIED by the check); the counts at +0x93 (25) and +0xAC (20, accessory i at
+  byte 0x19 + i). None is 0xFF: a new game's accessory byte in his record is 0xFF (VERIFIED, measured on the chip;
+  section 19 had read 0 there, which was wrong), and Aria's weapon code reads 0xFF as no weapon (read). Section 19's
+  open question is settled: 0 is not "none" but the first of the list.
+- **Choosing.** LEFT and RIGHT on a row step through what he holds of that kind (Aria's counts, which include what he
+  wears); the accessory has none (0xFF) between the last and the first; the weapon and armour always hold one
+  (whether Aria lets him take them off was not looked at: ASSUMED not needed). His record takes the choice when he
+  leaves the page, as the souls' (`hero.c` `soma_hero_rec_commit`), and the unit's weapon follows at once
+  (`combat.c` `sc_resolve`): the swing's class, attack and drawing are the new weapon's.
+- **The check** (`soma-mode` again, before Yes on the second trip): a second weapon (1, the Baselard), armour (1, the
+  Cloth Tunic) and the first accessory (the Cape) are put among what he holds; on his page the three rows read KNIFE,
+  CASUAL CLOTHES and "-"; RIGHT on each: BASELARD, CLOTH TUNIC, CAPE (Aria's names read from the image by the check);
+  RIGHT once more on the accessory: "-"; LEFT: the Cape; after B his record on the chip holds 1, 1 and 0x19 (0, 0 and
+  0xFF before) and the unit's weapon is 1. VERIFIED. Mutation `noequip` (`SOMA_MUT_NO_EQUIP_ROWS`): the rows do not
+  choose; fails.
+
+Not yet: armour and accessories change nothing on the station (his defence is still the constant of `numbers.h`;
+the balance piece reads their figures from Aria's tables, section 12); the items row; his picture. The weapon's own
+graphics are still the Knife's for every weapon (`m4-soma-combat.md` 7).
