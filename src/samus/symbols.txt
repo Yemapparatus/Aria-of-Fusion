@@ -173,3 +173,4 @@ sm_aria_object01_update        0x08033C90  thumb  aria     # Object01Update (cva
 sm_aria_object13_update        0x08051B0C  thumb  aria     # Object13Update (cvaos): a wrecking ball's parent
 sm_aria_camera_follow          0x0800ED24  thumb  aria     # sub_0800ED24(prio, dx, dy): the hero's scroll, refused under a higher camera lock (gEwramData + 0x427)
 sm_aria_gear_push              0x0805A840  thumb  aria     # cvaos sub_0805A840: the Clock Tower gear shape's sideways push (entry 5 of its table)
+sm_aria_boat_side              0x08052180  thumb  aria     # cvaos sub_08052180: 07-25 boat shape's right-side test (entry 3 of its table 0x08118578)

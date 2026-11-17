@@ -35,3 +35,4 @@ kf_aria_audio_init       0x080D7880  thumb  aria     # InitializeAudio: m4aSound
 kf_aria_play_song        0x080D7910  thumb  aria     # PlaySong
 kf_aria_audio_frame      0x080D7900  thumb  aria     # AudioVSync: m4aSoundMain and the players' volumes
 kf_aria_sound_vsync      0x080D8CA8  thumb  aria     # m4aSoundVSync: the PCM DMA's restart at its buffer's end
+kf_aria_mplay_table      0x0827CCD8  data   aria     # gMPlayTable: 8 x 12 B, the players (info RAM first)

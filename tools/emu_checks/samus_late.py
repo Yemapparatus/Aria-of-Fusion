@@ -38,6 +38,55 @@ samus-grand-cross-mars-demo   Julius's Grand Cross (05-06; the lead: "Julius's G
   Judged: in the frames Julius is in state 8, each is pulled to within 16 px of his x (measured: Soma 65 -> 156 in
   120 frames; she stood at 132).
 Mutation: SAMUS_GRANDCROSS_MUTATE=none (SM_MUT_NO_SHAPE_PUSH): the shape's push is not asked; she is not pulled.
+
+samus-julius-crouch-mars-demo   Julius's whip against a crouch (05-06; the lead: "Julius doesn't recognize when Samus
+  is morphed or crouched. When Soma crouches, Julius does a crouching whip attack to counter"; samus.c idle_state).
+  Julius's whip (cvaos sub_080D0334, his state 7, read) asks the hero's flags (sub_080212C8: slot 0 +0x10) and takes
+  his crouching whip, animation 6, when bit 10 (0x400) is set, his standing one, 5, when not. Four sessions after his
+  intro: Soma crouched (the yardstick), Samus crouched, Samus in the ball, Samus standing; each time Julius is put in
+  his whip (+0x0A 7, +0x0B 0) and his animation (+0x6D) read 4 frames later. Judged: 6 for Soma crouched, her
+  crouched and her in the ball, 5 for her standing.
+Mutation: SAMUS_JULIUS_MUTATE=flag (SM_MUT_NO_CROUCH_FLAG): her crouch is not marked; Julius whips standing at her.
+
+samus-freeze-axe-mars-demo   A frozen Minotaur's axe (the lead: "Red minotaur (and I assume regular ones too) axes aren't
+  frozen when frozen with ice"; src/samus/freeze.c freeze_group). New as SAMUS (the demo's kit: the Ice Beam), one
+  session: 02-07 48 px left of the Minotaur (enemy 0x15), then 08-07 48 px left of the Red Minotaur (0x58); each time
+  one shot RIGHT and one UP (one keeps him alive: her beam of 2026-11-16 kills him in three). His axe is entities
+  hung from him by +0x14 (the first's +0x14 him, the next's the first: measured). Judged: he is frozen, at least one
+  entity hangs from him by +0x14, and every one of them is frozen.
+Mutation: SAMUS_FREEZEAXE_MUTATE=owner (SM_MUT_FREEZE_NO_OWNER): +0x14 is not followed; his axe is not frozen.
+samus-spark-hold-mars-demo   Her stored shinespark through a warp and a statue save (the lead: "Can we pause the
+  shinespark timer when warping and saving?"; src/samus/samus.c, after Fusion's step). New as SAMUS, one session:
+  warp room 01-12 visited, then warp room 00-01, the store (gSamusAnimationInfo.shinesparkTimer, Fusion's 180) written,
+  UP on the warp point, LEFT and A on the warp map; then save room 00-14, walked to the statue, the store written
+  again, UP and A through the save. Every frame the store, Aria's hold byte (0x0200001B) and state (0x02000064) are
+  read (A is tapped only while Aria holds her: A on a free Samus with a store sparks it away). Judged, for each: the
+  store falls in no frame that Aria held the player at both its ends (but one step from a value 4 modulo 16, Fusion's
+  sound), Aria did hold her (else the rule is unjudged), and the store is left in the frame Aria lets her go.
+Mutation: SAMUS_SPARKHOLD_MUTATE=runs (SM_MUT_SPARK_RUNS): the store runs down under the hold as before.
+samus-boat-mars-demo   07-25's boat (the lead: "When walking into the tall room in Eastern Reservoir with the boat
+  pushing puzzle, there's a weird clipdata in the doorway that partially blocks Samus" and "That same boat in the above
+  room can't be pushed"; src/samus/samus.c shape_surface, boat_snapshot). New as SAMUS, one session. A: put in 07-25
+  at x 60, LEFT for 150 frames (down beside the boat, on the low ground), then LEFT held with A held 20 frames of
+  every 40 for 240 frames: she leaves through the left doorway into 07-23; then, 30 frames later, RIGHT for up to 400
+  frames (the way into 07-23 takes about 200): she walks back in along the doorway's floor (her feet at y 412 or below while x is 0-31; the floor is 415) and on past x 48
+  (the gear's circle was answered for every registered shape, and the boat's +0x18, its room x 80, made one about it
+  that rose across the doorway: a ramp in it, answered while she stands or falls; measured with it: lifted to y 400
+  and held at x 8-10). B: put in 07-25 again,
+  the same 150 frames LEFT, then RIGHT for 200 frames: the boat (the room's shape at 0x0201316C, its x from +0x40)
+  moves right at least 12 px, or slides off (its state, +0x0A, 2 or more; measured on Soma: 80 -> 98 in 80 frames).
+Mutations: SAMUS_BOAT_MUTATE=circle (SM_MUT_ANY_SHAPE_CIRCLE): A fails; =air (SM_MUT_BOAT_AIR): B fails.
+samus-pseudo-screw-mars-demo   Her pseudo Screw Attack (the lead: "spin jumping into an enemy with a full charge should
+  do damage to that enemy. If the damage is enough to kill, Samus isn't damaged. If it's not enough, it's a trade";
+  src/samus/weapons.c sw_hit_pass). Two sessions, each New as SAMUS, her Screw Attack and Speed Booster taken off
+  (suitMisc 0x75), in 03-05 (its one enemy, a Minotaur, enemy 0x15, 200 HP, defence 12, at x 96; 02-07's has other
+  enemies about, and one of them took the spin): put at x 160, RIGHT tapped (she faces away), B held 90 frames (the
+  charge; the shot it starts with flies away from him), then LEFT, A for 14 frames, B still held, for up to 120
+  frames, until he is hit (measured: 200 -> -690, her energy 99 kept). K: as he is. T: his HP raised to 12288 at the
+  jump's start (a second visit in one session went wrong before the jump: something hurt her while she charged).
+  Judged: K, he dies (HP 0 or below, or his slot emptied) and her energy (Aria's HP word) is what it was; T, he loses
+  HP and she does too, and her pseudo hits counter (the weapons block's +0x2F4) moved in both.
+Mutation: SAMUS_PSEUDO_MUTATE=none (SM_MUT_NO_PSEUDO_SCREW): no pseudo screw; K fails (he lives, she is hurt).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -308,6 +357,340 @@ def samus_grand_cross(check="samus-grand-cross-mars-demo", base="mars-demo"):
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
+def whip_session(img, out, tag, hero, keys, P):
+    """After Julius's intro: the hero's keys (a list of (keys, frames)), then Julius put in his whip; his animation."""
+    t, p = castle(img, out, tag, P, hero)
+    jul = P0 + 0x24 * SLOT
+    try:
+        aria_room_request(t, 5, 6, 60, 120)
+        for f in range(640):
+            if f % 40 == 0:
+                t.write(0x0201327A, 16, 300 if hero == 1 else 99)
+            t.run(1)
+        for k, n in keys:
+            t.keys(k)
+            t.run(n)
+        flags = t.read(P0 + 0x10)
+        t.write(jul + 0x0A, 8, 7)
+        t.write(jul + 0x0B, 8, 0)
+        t.write(jul + 0x0C, 8, 0)
+        t.run(4)
+        anim = t.read(jul + 0x6D, 8)
+        t.shot(os.path.join(out, tag + "-whip.png"))
+        t.keys("none")
+    finally:
+        t.close()
+    return {"flags": "%08X" % flags, "anim": anim}
+
+
+def samus_julius_crouch(check="samus-julius-crouch-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_JULIUS_MUTATE", "")
+    img = image("juliuscrouch-demo", base, mut, {"flag": "SM_MUT_NO_CROUCH_FLAG"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    res["N"] = whip_session(img, out, "N", 1, [("DOWN", 20)], P)
+    res["S"] = whip_session(img, out, "S", 0, [("none", 4), ("DOWN", 20)], P)
+    res["B"] = whip_session(img, out, "B", 0, [("none", 4), ("DOWN", 3), ("none", 6), ("DOWN", 3), ("none", 20)], P)
+    res["U"] = whip_session(img, out, "U", 0, [("none", 20)], P)
+    for k, want, what in (("N", 6, "Soma crouched (the yardstick)"), ("S", 6, "her crouched"),
+                          ("B", 6, "her in the ball"), ("U", 5, "her standing")):
+        if res[k]["anim"] != want:
+            P.append("%s: Julius's whip took animation %r, %d wanted (%r)" % (what, res[k]["anim"], want, res[k]))
+    return finish(check, out, res, P)
+
+
+def axe_target(t, p, room, x, y, eid):
+    aria_room_request(t, room[0], room[1], x, y)
+    p.run(40)
+    t.keys("RIGHT")
+    p.run(3)
+    for keys in ("B", "UP+B"):
+        t.keys(keys)
+        p.run(2)
+        t.keys("UP" if "UP" in keys else "none")
+        p.run(14)
+    t.keys("none")
+    rec = bytes(t.mem(0x0203D300, 40 * 6))
+    frozen = {rec[i * 6 + 4] for i in range(40) if rec[i * 6 + 5]}
+    him = next((e for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32) and t.read(P0 + e * SLOT + 0x36, 8) == eid),
+               None)
+    hung, todo = [], [him] if him is not None else []
+    while todo:
+        m = P0 + todo.pop() * SLOT
+        for e in range(0x1B, 0xD0):
+            a = P0 + e * SLOT
+            if t.read(a, 32) and t.read(a + 0x14, 32) == m and e not in hung:
+                hung.append(e)
+                todo.append(e)
+    return {"room": list(W.a_room(t)), "him": him, "him_frozen": him in frozen,
+            "hung": ["%02X" % e for e in hung], "hung_frozen": ["%02X" % e for e in hung if e in frozen]}
+
+
+def samus_freeze_axe(check="samus-freeze-axe-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_FREEZEAXE_MUTATE", "")
+    img = image("freezeaxe-demo", base, mut, {"owner": "SM_MUT_FREEZE_NO_OWNER"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    t, p = castle(img, out, "S", P)
+    try:
+        res["minotaur"] = axe_target(t, p, (2, 7), 256, 140, 0x15)
+        t.shot(os.path.join(out, "minotaur.png"))
+        res["red_minotaur"] = axe_target(t, p, (8, 7), 176, 52, 0x58)
+        t.shot(os.path.join(out, "red-minotaur.png"))
+    finally:
+        t.close()
+    for k in ("minotaur", "red_minotaur"):
+        r = res[k]
+        if not (r["him_frozen"] and r["hung"] and r["hung_frozen"] == r["hung"]):
+            P.append("%s: frozen %r, his axe's entities %r, of them frozen %r" % (k, r["him_frozen"], r["hung"],
+                                                                                r["hung_frozen"]))
+    return finish(check, out, res, P)
+
+
+SPARK = 0x02035800 + (0x030012DC - 0x03000000)     # gSamusAnimationInfo.shinesparkTimer in her swap buffer
+A_HOLD, A_STATE = 0x0200001B, 0x02000064
+
+
+def spark_rows(t, n, keys_every=None):
+    """n frames, one row a frame: (store, hold, state). keys_every=(key, period): the key held 2 frames of each
+    period while Aria holds the player, for prompts (A on a free Samus with a store would spark it away)."""
+    rows = []
+    while len(rows) < n:
+        m = min(n - len(rows), keys_every[1] if keys_every else n)
+        if keys_every:
+            t.keys(keys_every[0] if t.read(A_HOLD, 8) else "none")
+            r, _ = t.frames(2, watch=((SPARK, 8), (A_HOLD, 8), (A_STATE, 8)))
+            t.keys("none")
+            r2, _ = t.frames(m - 2, watch=((SPARK, 8), (A_HOLD, 8), (A_STATE, 8))) if m > 2 else ([], 0)
+            r += r2
+        else:
+            r, _ = t.frames(m, watch=((SPARK, 8), (A_HOLD, 8), (A_STATE, 8)))
+        rows += [tuple(x["v"]) for x in r]
+    return rows
+
+
+def spark_judge(rows):
+    """The falls of the store in frames held at both ends (but from a value 4 modulo 16), the held frames, and the
+    store in the frame Aria let her go (after it she is free, and the store runs down as Fusion's does)."""
+    falls = held = 0
+    end = None
+    for a, b in zip(rows, rows[1:]):
+        if a[1] and b[1]:
+            held += 1
+            if b[0] < a[0] and (a[0] & 15) != 4:
+                falls += a[0] - b[0]
+        if a[1] and not b[1]:
+            end = b[0]
+    return {"falls": falls, "held": held, "end": end, "start": rows[0][0] if rows else None}
+
+
+def samus_spark_hold(check="samus-spark-hold-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    from .samus_life import her_x
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_SPARKHOLD_MUTATE", "")
+    img = image("sparkhold-demo", base, mut, {"runs": "SM_MUT_SPARK_RUNS"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    t, p = castle(img, out, "S", P)
+    try:
+        aria_room_request(t, 1, 12, 120, 120)
+        p.run(120)
+        aria_room_request(t, 0, 1, 120, 120)
+        p.run(120)
+        t.write(SPARK, 8, 180)
+        t.keys("UP")
+        rows = spark_rows(t, 4)
+        t.keys("none")
+        rows += spark_rows(t, 60)
+        for k in ("LEFT", "none"):
+            t.keys(k)
+            rows += spark_rows(t, 6)
+        rows += spark_rows(t, 20)
+        t.keys("A")
+        rows += spark_rows(t, 4)
+        t.keys("none")
+        rows += spark_rows(t, 300)
+        res["warp"] = dict(spark_judge(rows), room=list(W.a_room(t)))
+        res["warp_rows"] = rows
+        t.shot(os.path.join(out, "warp.png"))
+        aria_room_request(t, 0, 14, 0x60, 0x80)
+        p.run(160)
+        t.keys("RIGHT")
+        for _ in range(120):
+            if her_x(t) >= 118:
+                break
+            t.run(1)
+        t.keys("none")
+        t.run(40)
+        t.write(SPARK, 8, 180)
+        t.keys("UP")
+        rows = spark_rows(t, 4)
+        t.keys("none")
+        rows += spark_rows(t, 360, ("A", 30))
+        res["save"] = dict(spark_judge(rows), room=list(W.a_room(t)))
+        res["save_rows"] = rows
+        t.shot(os.path.join(out, "save.png"))
+    finally:
+        t.close()
+    for k in ("warp", "save"):
+        r = res[k]
+        if not r["held"]:
+            P.append("%s: Aria never held her, so the store's hold is unjudged: %r" % (k, r))
+        elif r["falls"] or not r["end"]:
+            P.append("%s: her stored shinespark fell %d under Aria's hold (%d frames), %r left when it let her go"
+                     % (k, r["falls"], r["held"], r["end"]))
+    return finish(check, out, res, P)
+
+
+def boat_state(t):
+    b = t.read(0x0201316C)
+    if not b:
+        return None
+    return {"x": AP.AC.sx(t.read(b + 0x42, 16)) + t.read(CAM_X, 16), "state": t.read(b + 0x0A, 8)}
+
+
+def samus_boat(check="samus-boat-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_BOAT_MUTATE", "")
+    img = image("boat-demo", base, mut, {"circle": "SM_MUT_ANY_SHAPE_CIRCLE", "air": "SM_MUT_BOAT_AIR"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    t, p = castle(img, out, "S", P)
+    try:
+        aria_room_request(t, 7, 25, 60, 400)
+        p.run(60)
+        t.keys("LEFT")
+        p.run(150)
+        res["a_start"] = [W.a_x(t), room_y(t), list(W.a_room(t))]
+        res["a_boat"] = boat_state(t)
+        path = []
+        for i in range(240):
+            t.keys("LEFT+A" if i % 40 < 20 else "LEFT")
+            p.run(1)
+            if i % 10 == 9:
+                path.append([W.a_x(t), room_y(t)] + list(W.a_room(t)))
+            if W.a_room(t) == (7, 23):
+                break
+        t.keys("none")
+        res["a_path"] = path
+        res["a_room"] = list(W.a_room(t))
+        p.run(30)
+        back = []
+        t.keys("RIGHT")
+        for i in range(400):
+            p.run(1)
+            if W.a_room(t) == (7, 25):
+                back.append([W.a_x(t), room_y(t)])
+                if len(back) % 20 == 10:
+                    t.shot(os.path.join(out, "a-in-%03d.png" % len(back)))
+                if back[-1][0] >= 64:
+                    break
+        t.keys("none")
+        res["a_back"] = back[::8] + back[-1:]
+        res["a_back_door"] = sorted({y for x, y in back if 0 <= x < 32})
+        res["a_back_end"] = back[-1] if back else None
+        aria_room_request(t, 7, 25, 60, 400)
+        p.run(60)
+        t.keys("LEFT")
+        p.run(150)
+        t.keys("none")
+        p.run(30)
+        res["b_start"] = [W.a_x(t), room_y(t)]
+        res["b_boat0"] = b0 = boat_state(t)
+        seen = []
+        t.keys("RIGHT")
+        for i in range(20):
+            p.run(10)
+            seen.append(boat_state(t))
+        t.keys("none")
+        res["b_boat"] = seen
+        t.shot(os.path.join(out, "b-push.png"))
+    finally:
+        t.close()
+    if res["a_room"] != [7, 23]:
+        P.append("A: she did not leave 07-25 through its left doorway: %r" % res["a_path"][-6:])
+    elif not res["a_back_end"] or res["a_back_end"][0] < 48 or any(y < 412 for y in res["a_back_door"]):
+        P.append("A: walking back in from 07-23 she was held or lifted in the doorway: her y there %r, she ended at %r"
+                 % (res["a_back_door"], res["a_back_end"]))
+    moved = [s for s in seen if s is None or s["state"] >= 2 or (b0 and s["x"] - b0["x"] >= 12)]
+    if not b0 or not moved:
+        P.append("B: the boat did not move under her push: from %r, %r" % (b0, seen[-3:]))
+    return finish(check, out, res, P)
+
+
+HER_HP, PSEUDO_HITS = 0x0201327A, 0x0203DFF4
+SB_SUITMISC = 0x02035800 + (0x0300131C - 0x03000000)
+
+
+def pseudo_run(t, p, raise_hp):
+    aria_room_request(t, 3, 5, 160, 140)
+    p.run(40)
+    t.write(SB_SUITMISC, 8, 0x75)
+    t.keys("RIGHT")
+    p.run(2)
+    t.keys("B")
+    p.run(90)
+    him = next((e for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32) and t.read(P0 + e * SLOT + 0x36, 8) == 0x15),
+               None)
+    if him is None:
+        return {"him": None}
+    a = P0 + him * SLOT
+    if raise_hp:
+        t.write(a + 0x34, 16, 12288)
+    r = {"him": "%02X" % him, "hp0": hp(t, a), "her0": t.read(HER_HP, 16), "pseudo0": t.read(PSEUDO_HITS, 8),
+         "poses": []}
+    t.keys("LEFT+A+B")
+    hit_at = None
+    for i in range(120):
+        if i == 14:                                    # a lower jump: held longer she meets the ceiling and passes
+            t.keys("LEFT+B")                           # over him (measured)
+        p.run(1)
+        r["poses"].append(t.read(0x02035800 + (0x03001245 - 0x03000000), 8))
+        if i % 6 == 0:
+            r.setdefault("path", []).append([W.a_x(t), room_y(t), AP.AC.sx(t.read(a + 0x42, 16)) + t.read(CAM_X, 16)])
+        if hit_at is None and (not t.read(a, 32) or hp(t, a) < r["hp0"]):
+            hit_at = i
+        if hit_at is not None and i >= hit_at + 40:
+            break
+    t.keys("none")
+    p.run(20)
+    alive = bool(t.read(a, 32)) and t.read(a + 0x36, 8) == 0x15
+    r.update({"hit_at": hit_at, "alive": alive and hp(t, a) > 0, "hp1": hp(t, a) if alive else None,
+              "her1": t.read(HER_HP, 16), "pseudo1": t.read(PSEUDO_HITS, 8)})
+    r["poses"] = sorted(set(r["poses"]))
+    return r
+
+
+def samus_pseudo_screw(check="samus-pseudo-screw-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_PSEUDO_MUTATE", "")
+    img = image("pseudo-demo", base, mut, {"none": "SM_MUT_NO_PSEUDO_SCREW"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    for tag, raise_hp in (("K", False), ("T", True)):
+        t, p = castle(img, out, tag, P)
+        try:
+            res[tag] = pseudo_run(t, p, raise_hp)
+            t.shot(os.path.join(out, tag + ".png"))
+        finally:
+            t.close()
+    k, tr = res["K"], res["T"]
+    if not k.get("him") or k.get("alive") or k.get("her1") != k.get("her0") or k.get("pseudo1") == k.get("pseudo0"):
+        P.append("K: the spin with a full charge did not kill the Minotaur unhurt: %r" % k)
+    if (not tr.get("him") or not tr.get("alive") or not tr.get("hp1") or tr["hp1"] >= tr["hp0"]
+            or tr.get("her1", 0) >= tr.get("her0", 0) or tr.get("pseudo1") == tr.get("pseudo0")):
+        P.append("T: the spin into a Minotaur it cannot kill was not a trade: %r" % tr)
+    return finish(check, out, res, P)
+
+
+CHECKS = {"samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+          "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}

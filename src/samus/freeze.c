@@ -233,6 +233,16 @@ static u32 freeze_one(u32 ent);
  * any of the group as its parent, and the entities of its id within 24 px of one of the group, as far as that chain
  * goes. Each part's own update is held as the struck one's is, so nothing of the enemy moves or attacks; each keeps
  * its own timer from the same 240. SM_MUT_FREEZE_ALONE is the check's breakage: only the struck entity. */
+/* The lead, 2026-11-16: "Red minotaur (and I assume regular ones too) axes aren't frozen when frozen with ice". The
+ * Minotaur's axe is three entities (id 0, 200 HP each; updates cvaos sub_080B02E0, sub_080B0064, sub_080B0244) hung
+ * from him by +0x14, not +0x1C: the first's +0x14 is the Minotaur, the next's the first (measured in 02-07 and 08-07).
+ * +0x14 is followed as +0x1C is, both ways, but never to the hero or a slot below 0x1B. SM_MUT_FREEZE_NO_OWNER is the
+ * check's breakage. */
+#ifndef SM_MUT_FREEZE_NO_OWNER
+#define OWNER_LINK     1
+#else
+#define OWNER_LINK     0
+#endif
 #define GROUP_MAX      40u
 #define GROUP_REACH    24
 static u32 is_entity(u32 a)
@@ -246,10 +256,13 @@ static void freeze_group(u32 ent)
     u32 g[GROUP_MAX], n = 0, k, e;
     g[n++] = ent;
     for (k = 0; k < n; k++) {
-        u32 m = g[k], par = F32(m + 0x1C);
+        u32 m = g[k], par = F32(m + 0x1C), own = OWNER_LINK ? F32(m + 0x14) : 0;
         s32 mx = *(volatile s16 *)(m + 0x42), my = *(volatile s16 *)(m + 0x46);
         if (is_entity(par) && !rec_of(par) && n < GROUP_MAX && !boss_id((volatile const u8 *)par) && freeze_one(par))
             g[n++] = par;
+        if (is_entity(own) && own >= ENT0 + 0x1B * ENT_SIZE && !rec_of(own) && n < GROUP_MAX
+            && !boss_id((volatile const u8 *)own) && freeze_one(own))
+            g[n++] = own;
         for (e = 0x1B; e < 0xD0 && n < GROUP_MAX; e++) {
             u32 c = ENT0 + e * ENT_SIZE;
             s32 dx, dy;
@@ -257,7 +270,8 @@ static void freeze_group(u32 ent)
                 continue;
             dx = *(volatile s16 *)(c + 0x42) - mx;
             dy = *(volatile s16 *)(c + 0x46) - my;
-            if (F32(c + 0x1C) == m || (F8(c + 0x36) == F8(m + 0x36) && F8(m + 0x36) && dx >= -GROUP_REACH
+            if (F32(c + 0x1C) == m || (OWNER_LINK && F32(c + 0x14) == m)
+                || (F8(c + 0x36) == F8(m + 0x36) && F8(m + 0x36) && dx >= -GROUP_REACH
                                         && dx <= GROUP_REACH && dy >= -GROUP_REACH && dy <= GROUP_REACH)) {
                 if (freeze_one(c))
                     g[n++] = c;

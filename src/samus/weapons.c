@@ -113,6 +113,7 @@ typedef int s32;
 #define HIGH_MASK      ((volatile u8 *)0x0203DC2Eu)   /* 17 bytes: slots 0x49-0xCF that held an entity with HP */
 #define HIGH_N         (*(volatile u8 *)0x0203DC3Fu)  /* how many of those bits are set */
 #define HIGH_POS       W8(0x99)                       /* which six of them the next frame looks at */
+#define PSEUDO_HITS    W8(0x2F4)                      /* frames her pseudo Screw Attack hit something */
 
 /* The tick of her last hit on slot e (0x1B-0xCF): enemy_box's flash rule. */
 static volatile u8 *flash_of(u32 e)
@@ -480,16 +481,58 @@ static s32 aria_damage(s32 a, u32 d)
 }
 
 /* The attack a hit of hers hands Aria, from the projectile's Fusion (MARS) damage. The lead's sixth play report
- * (2026-11-16, 00-lead-directives.md): beams (types 0-9, the charged ones included, and the flare, 15) x 98/5 and
+ * (2026-11-16, 00-lead-directives.md): beams (types 0-9, the charged ones included, and the flare, 15) x 98/5 with
+ * every beam and less before it (beam_attack, below), and
  * missiles (10-14, and the diffusion flake, 18, the missile's own pieces) x 31/9 (above); bombs (16),
  * power bombs (17) and contact (type 0x100 | pose) keep SHOT_S. The attack is what doubles or halves; Aria's own
  * step then takes the enemy's defence off it, as it does for Soma's.
  * SM_MUT_DAMAGE_SCALE_ONE (the samus-damage check's breakage): one scale for everything, as before. */
+/* The lead, 2026-11-16: "Pseudo-screw attack doesn't work - spin jumping into an enemy with a full charge should do
+ * damage to that enemy. If the damage is enough to kill, Samus isn't damaged. If it's not enough, it's a trade".
+ * Fusion's rule (mf SpriteUtilCheckSamusPseudoScrew, ProjectilePseudoScrewHitSprite, read): in a spin jump (poses 0x0A,
+ * 0x0B), a wall jump (0x15, 0x16) or a Space Jump (0x1D) with the beam charged (chargeBeamCounter, gSamusData +0x0C, at
+ * least CHARGE_BEAM_THRESHOLD, 64), every sprite she touches takes the pseudo screw's damage and her charge is spent
+ * (the counter to 0); while she does it, contact does not hurt her, and a sprite it leaves alive hurts her as soon as
+ * the charge is gone. The damage: MARS's own (beam-stacking.s @PseudoScrew_CalculateDamage, read: 15 + 11 x (2 x
+ * (plasma + wave) + ice + wide) / 2, 48 with every beam), Fusion's on a vanilla base (ice or wave 48, plasma 30, wide
+ * 21, charge 14). Handed to Aria as a beam's (her beams' scale): it is her beam's charge spent at once. Type T_PSEUDO. */
+#define T_PSEUDO       19u
+#define CHARGE_THRESHOLD 64u
+static u32 pseudo_damage(void)
+{
+    u32 b = F8(SB(gEquipment + 0x0A));
+#ifdef AOF_FUSION_MARS
+    return 15 + 11 * (2 * (((b >> 2) & 1) + ((b >> 3) & 1)) + ((b >> 4) & 1) + ((b >> 1) & 1)) / 2;
+#else
+    return (b & 0x18) ? 0x30 : (b & 4) ? 0x1E : (b & 2) ? 0x15 : (b & 1) ? 0x0E : 0;
+#endif
+}
+
+/* The lead, 2026-11-16, later: "Weapon scaling felt good at endgame but a bit too strong at early game still. Is it
+ * possible to change the scaling so the starting beam does 10dmg to a Merman, but the full beam remains what it
+ * currently is? Make the base beam weaker but give the upgrades more weight." On a MARS base a plain shot is worth
+ * R = 2 + wave + ice + wide (MARS Beam_CalculateDamage, W8(0x39)): 2 at the start, 5 with every beam. Its attack is
+ * now (86 R - 136) / 3: 12 at the start (the Merman, enemy 3, has defence 3: Aria's step gives ((12 - 1) x 253) >> 8
+ * = 10) and 98 with every beam, as before (20 against Chaos's core); 40 and 69 between. Every beam hit -- charged,
+ * flare, pseudo screw -- takes the same factor of its own figure, (86 R - 136) / 3 R: 6 at the start, 98/5 at the
+ * end. A vanilla base keeps 98/5 (its beams do not stack). SM_MUT_BEAM_FLAT is the check's breakage: 98/5 always. */
+#define BEAM_K         86
+#define BEAM_C         136
+static s32 beam_attack(u32 d)
+{
+#if defined(AOF_FUSION_MARS) && !defined(SM_MUT_BEAM_FLAT)
+    u32 r = W8(0x39);
+    if (r >= 2)
+        return (s32)(d * (BEAM_K * r - BEAM_C) / (3 * r));
+#endif
+    return (s32)d * SHOT_BEAM_NUM / SHOT_BEAM_DEN;
+}
+
 static s32 shot_attack(u32 d, u32 type)
 {
 #ifndef SM_MUT_DAMAGE_SCALE_ONE
-    if (type < 10 || type == 15)
-        return (s32)d * SHOT_BEAM_NUM / SHOT_BEAM_DEN;
+    if (type < 10 || type == 15 || type == T_PSEUDO)
+        return beam_attack(d);
     if (type < 15 || type == 18)
         return (s32)d * SHOT_MISS_NUM / SHOT_MISS_DEN;
 #endif
@@ -895,8 +938,15 @@ void sw_hit_pass(u8 *player)
     u8 live[LIVE_MAX];
     s16 box[LIVE_MAX][4];                              /* m5: x0, y0, x1, y1 of live[j] at the start of the pass */
     u32 contact = !(W8(0x2F) & T_NOCONTACT) && (pose == 30 || pose == 36 || F8(SB(gSamusData + 6)));
+    u32 pseudo = 0, pseudo_hits = 0;
 
-    PASS_TICK++;                                       /* once a frame: enemy_box's flash rule */
+    PASS_TICK++;
+#ifndef SM_MUT_NO_PSEUDO_SCREW
+    if (!contact && !(W8(0x2F) & T_NOCONTACT) && (pose == 0x0A || pose == 0x0B || pose == 0x15 || pose == 0x16
+                                                 || pose == 0x1D)
+        && F8(SB(gSamusData + 0x0C)) >= CHARGE_THRESHOLD)
+        pseudo = pseudo_damage();
+#endif                                       /* once a frame: enemy_box's flash rule */
     /* Verifier, stage 4: the room's entities that can be hit at all (update pointer set, HP > 0) are gathered once
      * a frame, and only when something of hers can hit. m4 walked all 46 slots again for every projectile: measured
      * 45 scanlines of 228 with nine beam parts alive (three shots of the seed's beam), which with the rest of her
@@ -907,7 +957,7 @@ void sw_hit_pass(u8 *player)
         volatile u8 *pr = (volatile u8 *)(SAMUS_BUF + 0x960 + i * 0x20);
         contact = (pr[0] & 1) && pr[0x0F] != 17;
     }
-    if (!contact && !(W8(0) && W8(0) <= 3))
+    if (!contact && !pseudo && !(W8(0) && W8(0) <= 3))
         return;
     contact = !(W8(0x2F) & T_NOCONTACT) && (pose == 30 || pose == 36 || F8(SB(gSamusData + 6)));
     /* T_ALLPROJ is the test switch for the pass as stage 4 was merged (samus-events): then its loops run from the
@@ -1048,7 +1098,7 @@ void sw_hit_pass(u8 *player)
     /* Contact in a damaging pose (mf SpriteUtilCheckSamusDamagingPose: Screw Attack 30, shinespark 36, or the Speed
      * Booster counter running): the enemy is hurt and she is not. Aria's own invulnerability counter of the player
      * (slot 0 +0x1E, kept by samus.c) is held up, so Aria's DamagePlayer does not take the contact. */
-    if (contact) {
+    if (contact || pseudo) {
         s32 sx = F16(SB(gSamusData + 0x16)) / 4 - X_OFF, sy = F16(SB(gSamusData + 0x18)) / 4;
         if (player[0x1E] <= CONTACT_HOLD) {             /* m5 32: ours alone, and the spikes may look past it */
             CONTACT_HELD = 1;
@@ -1061,12 +1111,20 @@ void sw_hit_pass(u8 *player)
                 continue;
             if (sx + 12 < x0 || sx - 12 > x1 || sy < y0 || sy - 40 > y1)
                 continue;
-            if (hit_enemy(ent, CONTACT_DAMAGE, 0x100 | pose))
+            if (pseudo) {
+                hit_enemy(ent, pseudo, T_PSEUDO);      /* (Fusion's debris particle, 0x40, on any hit) */
+                particle((u32)(((y0 + y1) / 2) * 4), (u32)((((x0 + x1) / 2) + X_OFF) * 4), 0x40);
+                pseudo_hits++;
+            } else if (hit_enemy(ent, CONTACT_DAMAGE, 0x100 | pose))
                 particle((u32)(((y0 + y1) / 2) * 4), (u32)((((x0 + x1) / 2) + X_OFF) * 4),
                          pose == 30 ? 0x3D : pose == 36 ? 0x3F : 0x3E);   /* m5 36: its own box's middle */
             after_hit(ent, ICE_NONE);                  /* m7: a frozen one it kills dies */
             CTL[0x47] = (u8)e;
             W32(0x14)++;
+        }
+        if (pseudo_hits) {
+            F8(SB(gSamusData + 0x0C)) = 0;             /* mf: the charge is spent; a survivor's contact is next */
+            PSEUDO_HITS++;
         }
     }
 }

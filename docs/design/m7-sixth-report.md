@@ -582,3 +582,95 @@ Mutation `none` (`SM_MUT_NO_SHAPE_PUSH`): she stays 97 px off; fails.
 **The crash after Chaos** ("no big deal as this is a reset anyway"). Not looked into: reaching the ending needs his
 core beaten through its eyes, and the lead ranks it low.
 
+
+## 23. Notes from a full playthrough, and the beam's scale again
+
+**The lead** (`00-lead-directives.md`, 2026-11-16): seven notes after a full playthrough of the playtest mode, then
+one more on her beam. Spikes: `roomwalk.py`, `warp.py`, `freezeparts.py` (its owner walk). MARS demo image.
+
+**The title music** ("Music doesn't loop on title screen"). Aria's title song (27, on Aria's player 0) ends: its
+seven tracks reach FINE with no GOTO back (read from the image); Aria's own title moves on before it ends. Fusion's
+title song loops by its own GOTO. Now (`src/kernel/front.c` `sound_frame`): when Aria's player 0 has run (its clock
+above 0) and no track is left alive, the song starts again. Check `frontend-music` step L (new): every track ended as
+FINE ends it, 60 frames in; within 12 frames song 27 plays again from its start. VERIFIED. Mutation `no-loop`
+(`AOF_KFRONT_TEST_NO_LOOP`): the player stays silent (no track alive, clock stopped at 45); fails.
+
+**The pseudo Screw Attack** ("spin jumping into an enemy with a full charge should do damage to that enemy. If the
+damage is enough to kill, Samus isn't damaged. If it's not enough, it's a trade"). Fusion's rule (mf
+`SpriteUtilCheckSamusPseudoScrew`, `ProjectilePseudoScrewHitSprite`, read): in a spin jump (poses 0x0A, 0x0B), a wall
+jump (0x15, 0x16) or a Space Jump (0x1D) with the charge full (`chargeBeamCounter` at least 64), what she touches takes
+the pseudo screw's damage and the charge is spent. MARS's figure is 15 + 11 x (2 x (plasma + wave) + ice + wide) / 2
+(48 with every beam; `beam-stacking.s`, read). Her hit pass had no such case. Now (`weapons.c` `sw_hit_pass`): in
+those poses with the charge full, an enemy she touches takes it as a beam hit (type 19), the charge goes to 0, and
+the contact does not hurt her; an enemy left alive then hurts her, as her charge is gone. Check
+`samus-pseudo-screw-mars-demo` (new): 03-05's lone Minotaur (200 HP, defence 12); 02-07's has other enemies about,
+and one of them took the spin. VERIFIED: as he is, he dies (200 -> -690) and her energy stays 99; with his HP raised
+to 12288 he loses 890 and she 5 (99 -> 94). Mutation `none` (`SM_MUT_NO_PSEUDO_SCREW`): he lives both times and she
+is hurt; fails.
+
+**The doorway of the boat room** ("When walking into the tall room in Eastern Reservoir with the boat pushing puzzle,
+there's a weird clipdata in the doorway that partially blocks Samus"). "Eastern Reservoir" is the randomizer's name
+for the Reservoir's east side (diamondsoul's notes on fuse's logic; its "Eastern Boat" items are in 07-17 and 07-25).
+The tall room is 07-25 (2 x 4 screens), its boat special object 0x14 at (80, 440). The boat registers itself as the
+room's shape (0x0201316C), as the Clock Tower's gears do. Her bridge answered every registered shape with the gear's
+own floor, a circle about the shape whose radius is its +0x18; five objects register a shape (cvaos `sub_08022088`'s
+five callers, read: the gear, Julius's cross, the waterfall zone 0x0C, the Arena's elevator 0x17, the boat), and the
+boat keeps its room x there, 80: a circle of 80 px about it, which rose across the room's left doorway like a ramp.
+Now (`samus.c` `shape_surface`) the circle is the gear's only, known by its table's push (entry 5, `sub_0805A840`).
+Check `samus-boat-mars-demo` part A (new): out through the left doorway into 07-23, then back in with RIGHT. VERIFIED:
+she walks in along the doorway's floor (y 415) and on. Mutation `circle` (`SM_MUT_ANY_SHAPE_CIRCLE`): she is lifted
+to y 400 in the doorway and held at x 8-10, the lead's report; fails.
+
+**The boat** ("That same boat in the above room can't be pushed"). The boat (variant 1, cvaos `sub_08052340`, read)
+waits in its state 1 and moves itself a quarter pixel a frame to the right on every frame its +0x14 bit 0 is set,
+clearing +0x14 at the end of its update. The bit is set by its shape table's entry 3 (`sub_08052180`), Aria's hero's
+right-side test, which is also the wall that holds him against it. Measured on Soma: pushed from x 80 to 98 in 80
+frames, it slides off down its slope (state 2), lets the shape go and falls into the water. Her bridge never asked
+the shape's sides: she walked through it. Now (`samus.c` `boat_snapshot`, `boat_at`), while the room's shape is the
+boat, it is a 48 x 20 px box in her bridge's answers (its middle +-24, its y -12 to +8: the hull), and while she
+holds RIGHT on the ground against its left side the bit is set for it before it runs; it is also in Aria's standable
+list, which already carried her across its top. Check `samus-boat-mars-demo` part B: RIGHT from the low ground left
+of it. VERIFIED: it moves (80 -> 92) and slides off. Mutation `air` (`SM_MUT_BOAT_AIR`): it stays at 80; fails.
+
+**The Minotaur's axe** ("Red minotaur (and I assume regular ones too) axes aren't frozen when frozen with ice"). A
+Minotaur's axe is three entities hung from him by +0x14, a chain (the first's +0x14 him, the next's the first:
+measured on both, 02-07's enemy 0x15 and 08-07's 0x58). Her freeze took the enemy and its children by +0x1C only.
+Now (`freeze.c` `freeze_group`) it follows +0x14 too, both ways, to entities only (slot 0x1B or above, not a boss).
+Check `samus-freeze-axe-mars-demo` (new). VERIFIED: both Minotaurs frozen with all three of their axe's entities.
+Mutation `owner` (`SM_MUT_FREEZE_NO_OWNER`): none of them; fails.
+
+**Her shinespark through warps and saves** ("Can we pause the shinespark timer when warping and saving?"). Fusion
+counts a stored shinespark down in `SamusUpdate` (mf: `gSamusAnimationInfo.shinesparkTimer`, 180 frames from the
+crouch, one a frame). Her update runs on while Aria holds the player (the statue's save, the warp's start; Aria's
+other states, the warp map and a room change, run none of her update and the store waits there by itself), so a
+warp used 166 of it and a save 142. Aria's hold is `SetPlayerInput`'s priority (bits 2-7 of 0x0200001B), set by the
+holding object after her update and cleared by `UpdateInput` at the top of the next frame (cvaos `main.c`, read;
+the tracer's store watch: every frame cleared by 0x080008F4 and set by the statue's 0x08054DBF); her update never sees
+it. Her draw hook runs before `UpdateInput` in Aria's main loop, so it copies the hold for her next update
+(`samus.c` `SPARK_HELD`, the weapons block's +0x2F6), and while it is set the frame's step of the timer is taken back
+(but from a value 4 modulo 16, let go one more so that Fusion's sound is not asked every frame). Check
+`samus-spark-hold-mars-demo` (new): the store written to 180 at 00-01's warp point and at 00-14's statue. VERIFIED:
+no fall under the hold; 176 left when the warp lets her go, 178 when the save does (the frames before the hold
+starts are counted as Fusion counts them). Mutation `runs` (`SM_MUT_SPARK_RUNS`): 0 and 25 left; fails.
+
+**Julius and her crouch** ("Julius doesn't recognize when Samus is morphed or crouched. When Soma crouches, Julius does
+a crouching whip attack to counter"). Julius's whip (cvaos `sub_080D0334`, his state 7, read) takes his crouching
+whip (animation 6) when the hero's flags (slot 0 +0x10) have bit 10 set, his standing one (5) when not; Soma's code
+sets it as he crouches. Now (`samus.c` `idle_state`) it is set while she crouches (Fusion's poses 7-9) or is in the
+ball (0x0C-0x10, 0x12), and cleared otherwise. Check `samus-julius-crouch-mars-demo` (new): his whip forced against
+Soma crouched, her crouched, her in the ball and her standing. VERIFIED: 6, 6, 6 and 5. Mutation `flag`
+(`SM_MUT_NO_CROUCH_FLAG`): 5 for her crouched and in the ball; fails.
+
+**Her beam, early and late** ("Is it possible to change the scaling so the starting beam does 10dmg to a Merman, but
+the full beam remains what it currently is? Make the base beam weaker but give the upgrades more weight"). The Merman
+is enemy 3 (20 HP, defence 3: Aria's enemy table at 0x080E9644, read). MARS's plain shot is worth R = 2 + wave + ice +
+wide: 2 at the start, 5 with every beam. Its attack is now (86 R - 136) / 3 (`weapons.c` `beam_attack`): 12 at the
+start, which Aria's step makes 10 against defence 3, and 98 with every beam, as before (20 against Chaos's core); 40
+and 69 between. Her charged shots, flares and pseudo Screw Attack take the same factor of their own figures, (86 R -
+136) / 3 R: 6 at the start, 98/5 with every beam. Missiles, bombs and contact are unchanged. A vanilla Fusion base
+keeps 98/5 (its beams do not stack). Check `samus-damage-mars-demo`, extended: her beams taken away and the enemies
+given defence 3. VERIFIED: attack 12, 10 taken and drawn; the full beam still 20 against 120. Mutation `flat`
+(`SM_MUT_BEAM_FLAT`): attack 39, 37 taken; fails.
+
+Not done: the Reservoir's sideways platforms (section 22) still wait for the lead's case; the crash after Chaos is
+not looked into.

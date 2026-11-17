@@ -151,6 +151,13 @@ extern volatile u32 sm_visitor_hook[2];  /* aria_visitor_hook (src/aria/symbols.
 #define gChangedInput            0x030011ECu
 #define gNextOamSlot             0x030011EEu
 #define gSamusData               0x03001244u
+#define SPARK_TIMER              (*(volatile u8 *)0x030012DCu)  /* gSamusAnimationInfo.shinesparkTimer (live) */
+/* m7: Aria held the player in the frame before this one. Aria's hold is SetPlayerInput's priority (cvaos: bits 2-7
+ * of 0x0200001B), set by the holding object's update, after hers, and cleared by UpdateInput at the top of the next
+ * frame, which then leaves the forced keys in place (cvaos main.c); her update never sees it set (measured: the
+ * statue's save, 2026-11-16). sm_aria_draw runs before UpdateInput (AgbMain), so it copies it here for the next
+ * update. The weapons block's +0x2F6. */
+#define SPARK_HELD               (*(volatile u8 *)0x0203DFF6u)
 #define gPreventMovementTimer    0x03001348u
 #define gTilemapAndClipPointers  0x03004DDCu
 #define gClipdataCodePointer     0x03005318u
@@ -675,6 +682,21 @@ static void idle_state(void)
     if (*st && *(volatile u8 *)0x02000064u == 1 && !*(volatile u8 *)0x0200001Bu)
         *st = 0;
 #endif
+#ifndef SM_MUT_NO_CROUCH_FLAG
+    /* The lead, 2026-11-16: "Julius doesn't recognize when Samus is morphed or crouched. When Soma crouches, Julius
+     * does a crouching whip attack to counter". Aria's hero marks a crouch in his flags word, slot 0 +0x10 bit 10
+     * (+0x11 bit 2; measured on Soma: 0x20 standing, 0x24 crouched, nothing else of his state changing but his
+     * animation). Her update never set it. Now it is set while she crouches (Fusion's poses 7-9) or is in the ball
+     * (0x0C-0x10, 0x12 hurt in it), and cleared otherwise. SM_MUT_NO_CROUCH_FLAG is the check's breakage. */
+    {
+        u32 pose = F8(gSamusData + 1);
+        volatile u8 *fl = (volatile u8 *)(0x020004E4u + 0x11);
+        if ((pose >= 7 && pose <= 9) || (pose >= 0x0C && pose <= 0x10) || pose == 0x12)
+            *fl |= 4;
+        else
+            *fl &= (u8)~4u;
+    }
+#endif
 }
 
 static void kinds_scan(void)
@@ -977,6 +999,18 @@ static int shape_surface(int rx, int y)
     int cx, cy, r, dx, top;
     if (!obj)
         return -1;
+#ifndef SM_MUT_ANY_SHAPE_CIRCLE
+    /* m7 (the lead, 2026-11-16: "When walking into the tall room in Eastern Reservoir with the boat pushing puzzle,
+     * there's a weird clipdata in the doorway that partially blocks Samus"). Five objects register a shape (cvaos
+     * sub_08022088 and its five callers, read): the gear, Julius's cross, the waterfall's zone (0x0C), the Arena's
+     * elevator (0x17) and 07-25's boat (0x14). The circle below is the gear's own floor (its table 0x0811868C);
+     * the others' floors are their own functions or none (the boat's answers 0), and their +0x18 is not a radius:
+     * the boat keeps its room x there, 80, which made a circle of 80 px about it that reached the room's left
+     * doorway. The circle is the gear's only, known by its table's push (entry 5). The mutation answers it for
+     * every shape again. */
+    if ((*(volatile u32 *)(*(volatile u32 *)(obj + 0x10u) + 0x14u) | 1) != ((u32)sm_aria_gear_push | 1))
+        return -1;
+#endif
 #ifndef SM_MUT_SHAPE_RISING
     if ((s16)F16(gSamusData + 0x1C) > 0)               /* its own test, from Fusion's hero: not while she rises */
         return -1;
@@ -1068,6 +1102,52 @@ static void crate_snapshot(void)
 #endif
 }
 
+/* m7 (the lead, 2026-11-16: "That same boat in the above room can't be pushed"). 07-25's boat (special object 0x14,
+ * variant 1: cvaos sub_08052340, read) registers itself as the room's shape (table 0x08118578) and in the standable
+ * list. While it waits (its state 1) it moves itself a quarter pixel a frame to the right in every frame its +0x14
+ * bit 0 is set, and clears +0x14 at the end of its update; the bit is set by its shape's entry 3
+ * (sub_08052180), Aria's hero's right-side test: a probe 16-24 px left of its middle, a few px above its y. Aria's
+ * hero is held by that test as a wall and pushes it 18 px (measured on Soma: x 80 -> 98 in 80 frames), when it
+ * slides off down its slope (state 2) and lets the shape go. Her bridge never asked the shape's sides: she walked
+ * through it and it never moved. Now, while the shape is the boat, it is a box 48 px wide and 20 px tall (its
+ * middle +-24, its y -12 to +8: the hull Soma stands on and is held by) in her bridge's answers, and while she
+ * holds RIGHT on the ground against its left side (its middle less than BOAT_REACH right of hers, her feet 0-16 px
+ * below its y) the bit is set for it before it runs. BOAT_REACH is its 24 and Fusion's 16-px grid (see
+ * CRATE_REACH) and her 8 px of half-width. SM_MUT_BOAT_AIR is the check's breakage: neither, as before. */
+extern s32 sm_aria_boat_side(u32 obj, u32 x, u32 y);  /* cvaos sub_08052180: the boat shape's right-side test */
+#define BOAT           (*(volatile u32 *)0x0203DFF8u)  /* the boat's entity while it is the room's shape (+0x2F8) */
+#define BOAT_PUSHES    (*(volatile u16 *)0x0203DFFCu)  /* frames she set its push bit (+0x2FC) */
+#define BOAT_REACH     0x300000                        /* 48 px, 16.16 */
+
+static void boat_snapshot(void)
+{
+    BOAT = 0;
+#ifndef SM_MUT_BOAT_AIR
+    {
+        u32 obj = SHAPE_SLOT, fn = obj ? *(volatile u32 *)(*(volatile u32 *)(obj + 0x10u) + 0x0Cu) : 0;
+        if (fn && (fn | 1) == ((u32)sm_aria_boat_side | 1)) {
+            s32 dx = *(volatile s32 *)(obj + 0x40u) - *(volatile s32 *)(0x020004E4u + 0x40);
+            u32 dy = (u32)(*(volatile s32 *)(0x020004E4u + 0x44) - *(volatile s32 *)(obj + 0x44u));
+            BOAT = obj;
+            if ((CTL16(0x0C) & 0x10) && dx > 0 && dx < BOAT_REACH && dy < 0x100000) {
+                *(volatile u16 *)(obj + 0x14u) |= 1;   /* she pushes it right */
+                BOAT_PUSHES++;
+            }
+        }
+    }
+#endif
+}
+
+static int boat_at(int x, int y)
+{
+    u32 b = BOAT;
+    int bx, by;
+    x -= X_OFF;
+    bx = (*(volatile s32 *)(b + 0x40u) >> 16) + CAM_X;
+    by = (*(volatile s32 *)(b + 0x44u) >> 16) + CAM_Y;
+    return x >= bx - 24 && x < bx + 24 && y >= by - 12 && y < by + 8;
+}
+
 static int crate_at(int x, int y)
 {
     u32 k;
@@ -1087,6 +1167,8 @@ static int floor_solid_px(int x, int y)
     if (plat_floor(x, y))                              /* a standable object's top surface is floor */
         return 1;
     if (CRATES[0] && crate_at(x, y))                   /* m7: the Study's crate is a block */
+        return 1;
+    if (BOAT && boat_at(x, y))                         /* m7: and 07-25's boat */
         return 1;
     if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape a room registered (the great gear) */
         return 1;
@@ -1128,7 +1210,7 @@ static u32 fusion_slope_type(unsigned b)
 static u32 clip_at(int x, int y)
 {
     unsigned b = cell(x, y);
-    if (CRATES[0] && crate_at(x, y))
+    if ((CRATES[0] && crate_at(x, y)) || (BOAT && boat_at(x, y)))
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
     if ((shape_surface(x - X_OFF, y) >= 0 || (PLAT_GRACE && shape_surface(x - X_OFF, y + 1) >= 0))
         && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
@@ -2628,6 +2710,7 @@ void sm_update(u8 *e)
     u16 ime, v0, v1, cost, keys, newk;
     s32 rx, ry, nx, ny, sx, sy, ox, oy;
     unsigned life_hit, life_dying;                     /* m4 */
+    u8 spark;                                          /* m7: the shinespark store before Fusion's step */
 
     if (CTL[0] != 1)
         return;
@@ -2824,6 +2907,7 @@ void sm_update(u8 *e)
     kinds_scan();                                      /* m7: which repaired objects this room has */
     plats_snapshot();                                  /* m5: what Aria's objects registered as standable */
     crate_snapshot();                                  /* m7: the Study's pushable crate */
+    boat_snapshot();                                   /* m7: and 07-25's boat */
     stone_check();                                     /* m5 37: her way out of a petrification, Aria's own rule */
     ailment_step();                                    /* m5 42: poison and curse, Aria's clock, her terms */
     splash_check();                                    /* m5 42: Aria's splash when she goes in or out of water */
@@ -2864,7 +2948,20 @@ void sm_update(u8 *e)
     }
     CTL[0x16] = 1;
     float_depth();                                     /* m5: the water's line for her probes (float_after) */
+    spark = SPARK_TIMER;
     sm_SamusUpdatePhysics();
+#ifndef SM_MUT_SPARK_RUNS
+    /* m7 (the lead, 2026-11-16: "Can we pause the shinespark timer when warping and saving?"). Fusion counts her
+     * stored shinespark down in SamusUpdate (mf samus.c: gSamusAnimationInfo.shinesparkTimer, 180 frames from the
+     * crouch, one a frame; SOUND_98 when it reads 4 modulo 16). Her update runs on while Aria holds the player
+     * (SetPlayerInput: the statue's save, the warp's start, a scene, a ride), so the store ran out there; Fusion
+     * stops its own counting in its own scenes. While Aria holds her (SPARK_HELD, at the top of this file), the frame's step is taken
+     * back, except from a value 4 modulo 16, which is let go one further so that the sound is not asked again every
+     * frame. Aria's other states (the warp map, a room change) run no update of hers, so the store waits there by
+     * itself. */
+    if (spark && (spark & 15) != 4 && SPARK_HELD && SPARK_TIMER == (u8)(spark - 1))
+        SPARK_TIMER = spark;
+#endif
     if (F_PHYS_SLOWED == 1)
         UW_SLOWED++;                                   /* m5 47: Fusion's underwater physics ran */
     seg(1);
@@ -3321,6 +3418,7 @@ void sm_aria_draw(void)
     volatile u16 *shadow, *oam;
     if (CTL[0] != 1)
         return;
+    SPARK_HELD = *(volatile u8 *)0x0200001Bu & 0xFC;  /* m7: Aria's hold of the frame that ended (SPARK_HELD) */
     /* m4 (weapons.c): the power bomb's blast gives Aria's blend registers back when her update stops under it.
      * Integration: before life.c's frame, so that her death, which darkens the screen through the same registers,
      * has the last word on them (her death also ends the blast: sw_dying, called from her update). */

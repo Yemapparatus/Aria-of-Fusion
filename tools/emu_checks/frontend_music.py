@@ -26,8 +26,12 @@ frontend-music-mars-demo  The same on the MARS demo base (`make demo-mars`); ski
      off at once and stops the sound at the next VBlank, before any save work (src/kernel/front.c go_black, which
      says why it waits); so on the first dark frame the music may still play, and on every later one before the
      hand-over -- the save work's -- the sound master enable, both sound DMAs and IME must be off.
+  L  (2026-11-16, the lead: "Music doesn't loop on title screen") Aria's theme, on its chip: 60 frames in, every
+     track of player 0 is ended as its FINE ends it (song 27 has no GOTO back: read; Fusion's title song loops by
+     its own GOTO): the player falls silent, and within 12 frames song 27 plays again from its start.
 Mutations: FRONTEND_MUSIC_MUTATE=no-music (AOF_KFRONT_TEST_NO_MUSIC) fails F, A and K; fusion-always
-(AOF_KFRONT_TEST_THEME=1) fails R and A; no-stop (AOF_KFRONT_TEST_NO_SOUND_STOP) fails K.
+(AOF_KFRONT_TEST_THEME=1) fails R and A; no-stop (AOF_KFRONT_TEST_NO_SOUND_STOP) fails K; no-loop
+(AOF_KFRONT_TEST_NO_LOOP) fails L.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py). Nothing here was heard.
 """
 import hashlib
@@ -157,7 +161,7 @@ def frontend_music(base=None):
     out = C.out_dir(name)
     mut = os.environ.get("FRONTEND_MUSIC_MUTATE", "")
     defines = {"no-music": {"AOF_KFRONT_TEST_NO_MUSIC": 1}, "fusion-always": {"AOF_KFRONT_TEST_THEME": 1},
-               "no-stop": {"AOF_KFRONT_TEST_NO_SOUND_STOP": 1}}.get(mut)
+               "no-stop": {"AOF_KFRONT_TEST_NO_SOUND_STOP": 1}, "no-loop": {"AOF_KFRONT_TEST_NO_LOOP": 1}}.get(mut)
     opts = dict(C.base_opts(base))
     if defines:
         opts["defines"] = defines
@@ -211,6 +215,35 @@ def frontend_music(base=None):
                      % (tag, game, {k: res[tag][k] for k in ("start_ours", "start_own_title", "frames_compared",
                                                               "frames_differing", "first_differing")}))
         judge_driver(tag, game, mine["driver"], P)
+
+    # L (2026-11-16, the lead: "Music doesn't loop on title screen"): Aria's song 27 ends (FINE, no GOTO: read), and
+    # the screen starts it again. Its end is made here as FINE makes it: every track of player 0 ended (+0 flags 0).
+    L_ = C.layout.load()
+    t = F.tracer(img, out, "tmp-loop")
+    lp = {}
+    try:
+        t.sram_load(chip_with_seq(seq_for[2]))
+        t.cmd("reset")
+        F.wait_screen(t, 200, title=True)
+        t.run(60)
+        tab = L_.to_combined("aria", A_MPLAY_TABLE)
+        info, trk, n = t.read(tab), t.read(tab + 4), t.read(tab + 8, 8)
+        lp["before"] = {"status": "%08X" % t.read(info + 4), "clock": t.read(info + 0x0C)}
+        for i in range(n):
+            t.write(trk + 0x50 * i, 8, 0)
+        rows = []
+        for i in range(12):
+            t.run(1)
+            rows.append((t.read(info + 4) & 0xFFFF, t.read(info + 0x0C),
+                         t.read(info) == t.read(L_.to_combined("aria", A_SONGS) + 8 * A_TITLE)))
+        lp["after"] = rows
+    finally:
+        t.close()
+    res["L"] = lp
+    silent = any(r[0] == 0 for r in rows[:3])
+    again = rows[-1][0] and rows[-1][2] and rows[-1][1] < 12
+    if not (silent and again):
+        P.append("L: Aria's title song, ended, did not start again (%r)" % lp)
 
     # K: kept past the title, stopped at the choice
     L = C.layout.load()

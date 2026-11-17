@@ -72,6 +72,28 @@ try:
     if E("DUMP"):                                      # DUMP=1F,20: those slots' 0x84 bytes before and after
         for e in [int(v, 16) for v in E("DUMP").split(",")]:
             print("dump %02X" % e, t.mem(P0 + e * SLOT, 0x84).hex())
+    if E("NEAR"):                                      # NEAR=px: every entity within px of the first of IDS
+        import layout as _L
+        Lo = _L.load()
+        tgt = next((P0 + e * SLOT for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32)
+                    and t.read(P0 + e * SLOT + 0x36, 8) in ids), None)
+        if tgt:
+            tx = AP.AC.sx(t.read(tgt + 0x42, 16)) + t.read(0x0200A09A, 16)
+            ty = AP.AC.sx(t.read(tgt + 0x46, 16)) + t.read(0x0200A09E, 16)
+            for e in range(0x1B, 0xD0):
+                a = P0 + e * SLOT
+                u = t.read(a, 32)
+                if not u:
+                    continue
+                x = AP.AC.sx(t.read(a + 0x42, 16)) + t.read(0x0200A09A, 16)
+                y = AP.AC.sx(t.read(a + 0x46, 16)) + t.read(0x0200A09E, 16)
+                if abs(x - tx) <= int(E("NEAR")) and abs(y - ty) <= int(E("NEAR")):
+                    g, v = Lo.from_combined(u & ~1)
+                    par = t.read(a + 0x1C, 32)
+                    print("near slot %02X id %02X hp %d upd %s%08X parent %s f72 %X hb %02X @%d,%d" % (
+                        e, t.read(a + 0x36, 8), AP.AC.sx(t.read(a + 0x34, 16)), (g or "x")[0], v,
+                        "%02X" % ((par - P0) // SLOT) if P0 <= par < P0 + 0xD0 * SLOT else "%08X" % par,
+                        t.read(a + 0x72, 8), t.read(a + 0x73, 8), x, y))
     a = ents()
     f0 = frozen()
     t.shot(os.path.join(out, "frozen.png"))

@@ -22,7 +22,10 @@ Judged: in N the numbers are the HP taken (Aria's own rule, and the digit readin
 and all three of her hits took exactly what Aria's own damage step gives for the attack the unit handed over against
 the defence it met (((attack - defence / 2) * (256 - defence)) >> 8, at least 1; cvaos sub_08021530, read), the hit
 against the raised defence taking less than the first; the attacks are MARS's figures x 98/5 (beams) and x 31/9
-(missiles); against 120 her beam takes 20 and her missile 50.
+(missiles); against 120 her beam takes 20 and her missile 50. Last (the lead, later on 2026-11-16: "the starting
+beam does 10dmg to a Merman, but the full beam remains what it currently is"), her beams are taken away (MARS's plain
+shot is then worth 2) and every live enemy given the Merman's defence, 3 (enemy 3 in the ROM's table): one beam hit,
+whose attack is weapons.c beam_attack's, 12, and which takes 10.
 Mutations: SAMUS_DAMAGE_MUTATE=one (SM_MUT_DAMAGE_ONE): the old hit (the damage less 1 taken off by the unit, then
 Aria's handler with an attack of 0, which deals 1 and shows 1): S fails. SAMUS_DAMAGE_MUTATE=table
 (SM_MUT_DAMAGE_TABLE): on a MARS base her damage comes from the unit's copy of Fusion's per-type table instead of
@@ -31,7 +34,8 @@ SAMUS_DAMAGE_MUTATE=nopierce (SM_MUT_NO_PIERCE): no shot of hers goes through wh
 judgment fails. SAMUS_DAMAGE_MUTATE=scale (SM_MUT_DAMAGE_SCALE_ONE): one scale (x 3) for every weapon, as before the
 lead's sixth play report (2026-11-16: beams x 2, missiles x 1/2): the beam and missile scale judgments fail.
 SAMUS_DAMAGE_MUTATE=nodef (SM_MUT_DAMAGE_NODEF): the attack computed backwards from a wanted damage, as it was until 2026-11-13, so the enemy's
-defence cancels out and every enemy takes the same: the defence judgments fail.
+defence cancels out and every enemy takes the same: the defence judgments fail. SAMUS_DAMAGE_MUTATE=flat
+(SM_MUT_BEAM_FLAT): every beam x 98/5, as before the lead's later word that day: the starting beam judgment fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -54,8 +58,15 @@ WPN = 0x0203DD00                  # weapons.c: +0x39 MARS's beam damage, +0x3A i
 SB_EQ = 0x02035800 + (0x03001310 - 0x03000000)   # her swap buffer's gEquipment (MARS's SamusUpgrades)
 PROJ_BUF = 0x02035800 + 0x960     # her projectile table in the swap buffer, 16 x 0x20 (status byte first)
 SHOT_BEAM = (98, 5)               # weapons.c shot_attack (the lead, 2026-11-16): a beam hit's attack is its damage x 98/5
+                                  # with every beam; with fewer, beam_attack below (the lead, later that day)
 SHOT_MISS = (31, 9)               # and a missile's x 31/9 (x 6 and x 3/2 earlier that day, x 3 before)
 LEAD_BEAM, LEAD_MISSILE = 20, 50  # the lead: a fully upgraded beam does 20 to Chaos's core with all eyes down, a missile 50
+LEAD_START, MERMAN_DEF = 10, 3    # and the starting beam 10 to a Merman (enemy 3: its defence, ROM 0x080E9644 + 3 x 0x24 + 0x14)
+
+
+def beam_attack(d, r):
+    """weapons.c beam_attack: a beam hit of figure d when MARS's plain shot is worth r: d x (86 r - 136) / 3 r."""
+    return d * (86 * r - 136) // (3 * r)
 EQ_WEAPONS, EQ_MISSILES = 0x0B, 4 # her gEquipment: weaponsStatus (bit 0 missiles), current missiles
 # MARS's own beam rule is 2 + wave + ice + wide (ref/mars-fusion-asm/src/nonlinear/beam-stacking.s, read), with
 # bits 1 wide, 3 wave, 4 ice of gEquipment.beamStatus. Charge (bit 0) is left clear: only-charge has its own x1.5.
@@ -117,7 +128,7 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
 
         def hps():
             return {e: s16(t.read(P0 + e * SLOT + 0x34, 16)) for e in range(0x1B, 0x49) if t.read(P0 + e * SLOT, 32)}
-        def one_hit(first, raise_def=False, arm="", name=None):
+        def one_hit(first, raise_def=False, arm="", name=None, defence=DEF_POKE):
             """Fire until an enemy loses HP; the drops, the numbers Aria drew, and (m5) the attack the unit handed
             over with the defence it met. With raise_def, every live enemy is given DEF_POKE and the HP to
             survive on every frame of the pass, so whatever her shot reaches meets the raised defence. arm "R+"
@@ -131,7 +142,7 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
                 for e in live_enemies(t):
                     a = P0 + e * SLOT
                     if raise_def:
-                        t.write(a + 0x3D, 8, DEF_POKE)
+                        t.write(a + 0x3D, 8, defence)
                     if 0 < s16(t.read(a + 0x34, 16)) < 0x2000:
                         t.write(a + 0x34, 16, 0x3000)
                 if f % 40 < 30:
@@ -230,6 +241,15 @@ def session(img, out, tag, hero, fn, P, mode="hits"):
             t.run(4)
             res["missile_hit"] = one_hit(False, raise_def=True, arm="R+", name="-missile")
             res["missile_hit"]["missiles_left"] = t.read(SB_EQ + EQ_MISSILES, 16)
+            # The lead, later on 2026-11-16: "the starting beam does 10dmg to a Merman, but the full beam remains
+            # what it currently is". Her beams taken away (MARS's plain shot is then worth 2) and every live enemy
+            # given the Merman's defence: one beam hit.
+            kept = t.read(SB_EQ + 0x0A, 8)
+            t.write(SB_EQ + 0x0A, 8, 0)
+            t.run(8)
+            res["start_beam"] = one_hit(False, raise_def=True, name="-start", defence=MERMAN_DEF)
+            res["start_beam"]["mars_beam"] = t.read(WPN + 0x39, 8)
+            t.write(SB_EQ + 0x0A, 8, kept)
     finally:
         t.close()
     return res
@@ -252,6 +272,8 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
         opts["defines"] = {"SM_MUT_NO_PIERCE": 1}
     elif mut == "scale":
         opts["defines"] = {"SM_MUT_DAMAGE_SCALE_ONE": 1}
+    elif mut == "flat":
+        opts["defines"] = {"SM_MUT_BEAM_FLAT": 1}
     img, _ = C.build_variant("damage-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     fn = number_fn()
@@ -293,6 +315,12 @@ def samus_damage(check="samus-damage-mars-demo", base="mars-demo"):
          "S: her beam damage read %r as her beam upgrades went %r; MARS's own rule (2 + wave + ice + wide) wants "
          "%r, so the unit is not asking MARS for it", m.get("cached"), ["0x%02X" % b for b, _ in MARS_BEAM],
          [d for _, d in MARS_BEAM])
+    sb = s.get("start_beam") or {}
+    want(sb.get("mars_beam") == 2 and sb.get("defence") == MERMAN_DEF and sb.get("type") is not None
+         and sb.get("type") < 10 and (sb.get("drops") or [None])[0] == LEAD_START
+         and sb.get("attack") == beam_attack(2, 2),
+         "S start: her starting beam (MARS %r, attack %r) took %r against the Merman's defence %r; the lead wants %d",
+         sb.get("mars_beam"), sb.get("attack"), sb.get("drops"), sb.get("defence"), LEAD_START)
     want(m.get("beam") and s.get("attack") == m["beam"] * SHOT_BEAM[0] // SHOT_BEAM[1],
          "S: the hit handed over an attack of %r; MARS says her beam is worth %r, which at the beam scale of %d/%d is %r",
          s.get("attack"), m.get("beam"), SHOT_BEAM[0], SHOT_BEAM[1], (m.get("beam") or 0) * SHOT_BEAM[0] // SHOT_BEAM[1])

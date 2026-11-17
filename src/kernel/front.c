@@ -85,6 +85,7 @@ extern void kf_aria_audio_init(void);                 /* cvaos InitializeAudio *
 extern void kf_aria_play_song(u32 song);              /* cvaos PlaySong */
 extern void kf_aria_audio_frame(void);                /* cvaos AudioVSync: m4aSoundMain, the players' volumes */
 extern void kf_aria_sound_vsync(void);                /* cvaos m4aSoundVSync */
+extern const u32 kf_aria_mplay_table[];               /* cvaos gMPlayTable: info, tracks, count, 12 B a player */
 #define THEME_NONE 0u
 #define THEME_FUSION 1u
 #define THEME_ARIA 2u
@@ -224,8 +225,21 @@ static void sound_frame(void)
         return;
     if (KF->theme == THEME_FUSION)
         kf_fusion_update_audio();
-    else
+    else {
         kf_aria_audio_frame();
+#ifndef AOF_KFRONT_TEST_NO_LOOP
+        /* The lead, 2026-11-16: "Music doesn't loop on title screen". Aria's song 27 ends: its seven tracks reach
+         * FINE with no GOTO back (read from the image), and Aria's own title moves on before it ends. Fusion's title
+         * song loops by itself (each track's GOTO before its FINE). So when Aria's player 0, having run (its clock
+         * above 0), has no track left alive, the song starts again. AOF_KFRONT_TEST_NO_LOOP is the check's breakage. */
+        {
+            volatile u8 *info = (volatile u8 *)kf_aria_mplay_table[0];
+            u32 st = *(volatile u32 *)(info + 4);
+            if (*(volatile u32 *)(info + 0x0C) && (!(st & 0xFFFFu) || (st & 0x80000000u)))
+                kf_aria_play_song(ARIA_TITLE_SONG);
+        }
+#endif
+    }
 }
 
 static void wait_vblank(void)

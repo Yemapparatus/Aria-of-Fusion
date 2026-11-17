@@ -1325,3 +1325,40 @@ What this fixes:
   own damage step lands on those figures against the core's defence, and stay Aria's rule against everything else
   (the lead's "Keep Aria's rule" of the same day).
 
+## 2026-11-16: notes from a full playthrough of the playtest mode
+
+> Notes from full playthrough:
+>
+> * Music doesn't loop on title screen
+> * Pseudo-screw attack doesn't work - spin jumping into an enemy with a full charge should do damage to that enemy.
+>   If the damage is enough to kill, Samus isn't damaged. If it's not enough, it's a trade
+> * When walking into the tall room in Eastern Reservoir with the boat pushing puzzle, there's a weird clipdata in the
+>   doorway that partially blocks Samus
+> * That same boat in the above room can't be pushed.
+> * Red minotaur (and I assume regular ones too) axes aren't frozen when frozen with ice
+> * Can we pause the shinespark timer when warping and saving?
+> * Julius doesn't recognize when Samus is morphed or crouched. When Soma crouches, Julius does a crouching whip
+>   attack to counter.
+
+What this fixes:
+
+- **To repair:** the title screen's music does not loop; her pseudo Screw Attack (a spin jump with a full charge)
+  does no damage (Fusion's rule: it hurts the enemy, she is unhurt if it kills, a trade if not); a doorway of the
+  Eastern Reservoir's tall boat room partly blocks her; that room's boat cannot be pushed by her; a frozen Minotaur's
+  axe is not frozen; Julius does not see her crouched or in the ball (he answers Soma's crouch with a crouching whip).
+- **Asked for:** the shinespark timer paused while she warps and while she saves.
+
+
+**The lead, the same day, after the playthrough notes:**
+
+> One more thing. Weapon scaling felt good at endgame but a bit too strong at early game still. Is it possible to
+> change the scaling so the starting beam does 10dmg to a Merman, but the full beam remains what it currently is?
+> Make the base beam weaker but give the upgrades more weight.
+
+What this fixes:
+
+- **Her beam's scale, again:** the starting beam does 10 to a Merman (enemy 3, defence 3); a fully upgraded beam
+  stays as it is (20 to Chaos's core with all eyes down). **Reading:** the scale grows with her beam upgrades, not
+  in one step: MARS's plain shot is worth 2 + wave + ice + wide, and its attack becomes (86 x that - 136) / 3, 12 at
+  the start and 98 at the end (40 and 69 between); her charged shots, flares and pseudo Screw Attack take the same
+  factor of their own figures. Missiles, bombs and contact are unchanged (`m7-sixth-report.md` 23).
