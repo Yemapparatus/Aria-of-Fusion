@@ -3,8 +3,10 @@
  * MARS base only (AOF_FUSION_MARS): the hook is MARS's own status update, MARS address 0x0808DF30 (patch
  * soma-status-page, a long jump over its first eight bytes; soma_status_entry below re-does them for Samus).
  *
- * This first version shows, read-only: his name, HP and MP, the souls he has equipped (red, blue, yellow) and his
- * weapon, by Aria's own names read from Aria's string table in the image (DSVEdit's text ranges: item names from
+ * It shows his name, HP and MP, the souls he has equipped (red, blue, yellow) and his weapon; UP and DOWN move a
+ * cursor over the three souls' rows and LEFT and RIGHT step through the souls of that kind he owns (and none), which
+ * is written to his record when he leaves the page (hero.c soma_hero_rec_commit) and taken by the unit at once
+ * (combat.c sc_resolve); all by Aria's own names read from Aria's string table in the image (DSVEdit's text ranges: item names from
  * string 0x5B, weapons from 0x7B, red souls 0xE3, blue 0x11A + n, yellow 0x133, ability 0x156), drawn with the
  * kernel's font (src/kernel/font.c, capitals; lower case is drawn as capitals) on BG0, which the status page leaves
  * off: BG0 is given char base 1 and screen block 12 (tiles 256-319 of char block 1, free on the status page: measured,
@@ -12,8 +14,8 @@
  * the map are zeroed again, and BG0CNT, BG0's offsets and the pause screen's DISPCNT copy put back, when he leaves the
  * page (B, L or R, which MARS's own update answers the same way, or START).
  *
- * RAM: 0x03006138 u16 the pause screen's DISPCNT copy before the page, 0x0300613A u16 BG0CNT, 0x0300613C u8 1 while
- * the page is drawn, 0x0300613E u16 pages shown (diagnostic). SOMA_MUT_NO_PAGE (the soma-mode check's breakage): his
+ * RAM: 0x03006138 u16 the pause screen's DISPCNT copy before the page, 0x0300613A u16 BG0CNT, 0x0300613C u8 bit 0
+ * the page is drawn, bit 1 something was changed, 0x0300613D u8 the cursor's row, 0x0300613E u16 pages shown. SOMA_MUT_NO_PAGE (the soma-mode check's breakage): his
  * status page is MARS's, as before. */
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -50,11 +52,28 @@ extern void soma_mars_status_resume(void);     /* MARS address 0x0808DF38: its u
 #define PG_BG0CNT     (*(volatile u16 *)0x0300613A)
 #define PG_DRAWN      (*(volatile u8 *)0x0300613C)
 #define PG_SHOWN      (*(volatile u16 *)0x0300613E)
+#define PG_CURSOR     (*(volatile u8 *)0x0300613D)
+#define SH_RECVALID   (*(volatile u8 *)0x03006122)   /* hero.c SomaHero +2 */
+extern void soma_hero_rec_commit(void);
+extern void sc_resolve(void);
 
 #define KEY_B 0x0002
 #define KEY_START 0x0008
 #define KEY_R 0x0100
 #define KEY_L 0x0200
+#define KEY_RIGHT 0x0010
+#define KEY_LEFT 0x0020
+#define KEY_UP 0x0040
+#define KEY_DOWN 0x0080
+
+/* The three soul kinds of the rows: Aria's player block offset of the owned nibbles, the first and last index, the
+ * equipped byte's offset, the byte for index i (i + 1, or i for the blue souls, whose index 0 is unused), the first
+ * name string (DSVEdit's ranges: red 0xE3, blue 0x11A with index 0 unused, yellow 0x133). */
+static const u16 KIND_OWN[3] = {0xC0, 0xF8, 0x112};
+static const u8 KIND_FIRST[3] = {0, 1, 0}, KIND_LAST[3] = {54, 24, 34}, KIND_PLUS[3] = {1, 0, 1};
+static const u8 KIND_EQUIP[3] = {R_RED, R_BLUE, R_YELLOW};
+static const u16 KIND_NAME[3] = {0xE3, 0x11A, 0x133};
+static const char *const KIND_LABEL[3] = {"BULLET   ", "GUARDIAN ", "ENCHANT  "};
 
 #define CHARBLOCK1    0x06004000u
 #define MAP           ((volatile u16 *)0x06006000)   /* screen block 12: tiles 256-319 of char block 1 */
@@ -127,11 +146,42 @@ static void put_string(unsigned col, unsigned row, unsigned id, unsigned maxlen)
 
 static void line(unsigned row, const char *label, unsigned id, int none)
 {
-    unsigned col = put_text(2, row, label);
+    unsigned col, c;
+
+    for (c = 1; c < 30; c++)
+        MAP[row * 32 + c] = (u16)(PAL << 12 | GLYPH0);
+    col = put_text(2, row, label);
     if (none)
         put_text(col, row, "-");
     else
         put_string(col, row, id, 28 - col);
+}
+
+static unsigned owned(unsigned k, unsigned i)
+{
+    return (REC[0x10 + KIND_OWN[k] + i / 2] >> (i & 1 ? 4 : 0)) & 0x0F;
+}
+
+static void soul_row(unsigned k)
+{
+    unsigned b = REC[KIND_EQUIP[k]];
+    line(8 + k, KIND_LABEL[k], KIND_NAME[k] + b - KIND_PLUS[k], b == 0);
+    if (PG_CURSOR == k)
+        put_char(1, 8 + k, '>');
+}
+
+/* The next soul of kind k he owns in direction d (+1 or -1), with none (byte 0) between the last and the first. */
+static void step(unsigned k, int d)
+{
+    unsigned b = REC[KIND_EQUIP[k]], n = KIND_LAST[k] - KIND_FIRST[k] + 2, pos, tries;
+
+    pos = b ? b - KIND_PLUS[k] - KIND_FIRST[k] + 1 : 0;        /* 0 none, 1.. the souls in order */
+    for (tries = 0; tries < n; tries++) {
+        pos = (pos + (d > 0 ? 1 : n - 1)) % n;
+        if (pos == 0 || owned(k, KIND_FIRST[k] + pos - 1))
+            break;
+    }
+    REC[KIND_EQUIP[k]] = (u8)(pos ? KIND_FIRST[k] + pos - 1 + KIND_PLUS[k] : 0);
 }
 
 static void draw(void)
@@ -155,10 +205,11 @@ static void draw(void)
         put_char(c++, 6, '/');
         put_num(c, 6, SH_MAXMP);
     }
-    line(8, "BULLET   ", 0xE3 + red - 1, red == 0);
-    line(9, "GUARDIAN ", 0x11A + blue, blue == 0);
-    line(10, "ENCHANT  ", 0x133 + yellow - 1, yellow == 0);
+    (void)red; (void)blue; (void)yellow;
+    for (r = 0; r < 3; r++)
+        soul_row(r);
     line(12, "WEAPON   ", 0x7B + weapon, 0);
+    put_text(2, 17, "LEFT/RIGHT: CHANGE");
     put_text(2, 18, "B: BACK");
 }
 
@@ -177,6 +228,7 @@ void soma_status_page(void)
     u16 nw = CHANGED;
 
     if (!PG_DRAWN) {
+        PG_CURSOR = 0;
         PG_DISPCNT = PAUSE_DISPCNT;
         PG_BG0CNT = REG_BG0CNT;
         draw();
@@ -188,10 +240,24 @@ void soma_status_page(void)
         PG_SHOWN++;
     }
     MARS_CURSOR = 0;                             /* MARS's cursor stays hidden under the page */
+    if (nw & (KEY_UP | KEY_DOWN)) {
+        unsigned old = PG_CURSOR;
+        PG_CURSOR = (u8)((PG_CURSOR + (nw & KEY_UP ? 2 : 1)) % 3);
+        soul_row(old);
+        soul_row(PG_CURSOR);
+    } else if ((nw & (KEY_LEFT | KEY_RIGHT)) && SH_RECVALID) {
+        step(PG_CURSOR, nw & KEY_RIGHT ? 1 : -1);
+        soul_row(PG_CURSOR);
+        PG_DRAWN |= 2;
+    }
     if (nw & (KEY_B | KEY_L | KEY_R | KEY_START)) {
         PAUSE_DISPCNT = PG_DISPCNT;
         REG_BG0CNT = PG_BG0CNT;
         clear();
+        if (PG_DRAWN & 2) {
+            soma_hero_rec_commit();              /* his record, and the unit's weapon and red soul from it */
+            sc_resolve();
+        }
         PG_DRAWN = 0;
         if ((nw & (KEY_B | KEY_L | KEY_R)) && !MARS_BUSY) {
             MARS_SUB = 0;                        /* MARS's own exit (item-select.s): back to the map */

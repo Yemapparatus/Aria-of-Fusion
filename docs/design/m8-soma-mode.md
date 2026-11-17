@@ -359,3 +359,21 @@ MARS's status page. VERIFIED unless marked; `src/soma/menu.c`, patch `soma-statu
 
 Not yet: choosing (the rows, LEFT and RIGHT through what he owns, writing his record), his abilities, items, his
 picture; a vanilla Fusion base has no such page (the patch is MARS's only).
+
+## 14. Built: choosing his souls on the page (2026-11-17)
+
+His page now chooses. UP and DOWN move a cursor (`>`) over the three soul rows (BULLET, GUARDIAN, ENCHANT); LEFT and
+RIGHT step through the souls of that kind he owns, with none between the last and the first. Owned is Aria's own
+inventory in his record (a nibble a soul: red from the player block's +0xC0, indexes 0-54; blue from +0xF8, 1-24;
+yellow from +0x112, 0-34), the equipped byte the index plus one (the blue's index itself: its index 0 is unused). The
+names follow the same numbering in Aria's string table: string 0x133 is Undine and 0x134 Skula (yellow 1 and 2),
+0x11A the unused blue Cagnazzo, 0x132 Death (blue 24), 0x156 Grave Keeper and 0x15B Galamoth (the ability souls):
+read in the image. When he leaves the page after a change, his record takes it at once (`hero.c`
+`soma_hero_rec_commit`: his HP and MP now, the check, and the kernel's copy through `kernel_hero_write`, an exit's
+write of his record, never a commit), and the unit takes his weapon and red soul from it again (`combat.c`
+`sc_resolve`). Nothing is changed when his record was not valid at the arrival.
+
+VERIFIED by `soma-mode` page: RIGHT on BULLET shows "-" (a new game's Soma owns only the Winged Skeleton); after B his
+record on the chip has the red byte 0; the page again and RIGHT: WINGED SKELETON, and 1 on the chip. INFERRED: the
+chip's rules hold for this write (the same kernel call an exit makes); the write trace was not looked at for it.
+Blue and yellow souls are chosen and kept but do nothing on the station yet (section 5).

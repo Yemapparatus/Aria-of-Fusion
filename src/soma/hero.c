@@ -138,6 +138,21 @@ void soma_resolve(void)
     SOMA_ON = 1;
 }
 
+/* m8 (menu.c, his page): what he has equipped changed in REC; his HP and MP now, the record's check, and the kernel's
+ * copy follow at once (an exit's write of his record, not a commit), so that an exit's store, which reads the record
+ * back from the kernel first, keeps the change. Nothing when his record was not valid at the arrival. */
+void soma_hero_rec_commit(void)
+{
+    if (!SH.recValid || !SOMA_ON)
+        return;
+    wr16(R_HP, SOMA_HP);
+    wr16(R_MP, SOMA_MP);
+    wr16(4, crc16(REC + HDR, PAYLOAD));
+    REC[6] = REC_ENGINE_FUSION;
+    kernel_hero_write(KERNEL_ENGINE_FUSION, KERNEL_HERO_SOMA, (const void *)REC);
+    SH.stores++;
+}
+
 /* Called by Fusion's exit (before kernel_save_mark_live) and save-station commit (before kernel_save_commit_begin)
  * hooks while Soma is the hero. Writes nothing when his record was not valid at the arrival: the unit cannot build an
  * Aria player block from nothing (level, stats, equipment, souls live there), so a first visit's HP and MP last only

@@ -60,7 +60,9 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
   page       START (Fusion's pause, the map), R: his page instead of MARS's status page (src/soma/menu.c; m8 13): it
              is drawn (its byte at 0x0300613C set, its count moved), and the text read back from BG0's map (screen
              block 12, glyph tiles from 320) says SOMA CRUZ on row 3 and WINGED SKELETON (his red soul, a new
-             game's) on row 8; B: the map again, the page's byte clear and its tiles zero; START: in play, still him.
+             game's) on row 8; RIGHT on that row: none ("-"), and after B his record on the chip says none (Aria's
+             player block +0x0D = 0); B: the map again, the page's byte clear and its tiles zero; R and RIGHT again: the
+             Winged Skeleton, in his record after B (1); START: in play, still him.
   board      Away and back under the ship: the boarding, the departure (the ship alone, no impact, the hand-over within
              20 frames of its going) as for Samus.
   again      Back at the castle's start in 00-00, free within 120 frames; Arikado's talk (x 132) ends in the question,
@@ -458,9 +460,19 @@ def page_probe(p):
     p.press("R", 4, 60)
     r = {"drawn": t.read(PG_DRAWN, 8), "shown": t.read(PG_SHOWN, 16) - n0, "name": page_text(t, 3),
          "red": page_text(t, 8)}
+    p.press("RIGHT", 4, 20)                            # his only red soul -> none
+    r["stepped"] = page_text(t, 8)
     p.press("B", 4, 60)
     r["after_B"] = {"drawn": t.read(PG_DRAWN, 8), "tiles_zero": not any(t.mem(PAGE_MAP, 0x1000)),
                     "mode": t.read(C.F_MODE, 16)}
+    rec = H.record(t.sram(), 1)[2]
+    r["record_red"] = rec[0x10 + 0x0D] if rec else None
+    p.press("R", 4, 60)                                # the page again: back to the Winged Skeleton
+    p.press("RIGHT", 4, 20)
+    r["stepped_back"] = page_text(t, 8)
+    p.press("B", 4, 60)
+    rec = H.record(t.sram(), 1)[2]
+    r["record_red_back"] = rec[0x10 + 0x0D] if rec else None
     p.press("START", 4, 90)
     r["after_START"] = {"mode": t.read(C.F_MODE, 16), "switch": t.read(SOMA_SWITCH, 8)}
     return r
@@ -607,6 +619,9 @@ def soma_mode(check="soma-mode", base="mars"):
          and pg.get("after_B", {}).get("tiles_zero") and pg.get("after_B", {}).get("mode") == 3
          and pg.get("after_START", {}).get("mode") == 1 and pg.get("after_START", {}).get("switch") == 1,
          "page: his status page was not his, or not left cleanly: %r", pg)
+    want(pg.get("stepped", "").endswith("BULLET   -") and pg.get("record_red") == 0
+         and "WINGED SKELETON" in pg.get("stepped_back", "") and pg.get("record_red_back") == 1,
+         "page: RIGHT did not step his red soul to none and back, into his record: %r", pg)
     bo, de = res.get("boarding", {}), res.get("departure", {})
     want(bo.get("board") is not None and bo.get("ending") is not None and 0 <= bo["ending"] - bo["board"] <= 10
          and bo.get("pause_frames") == 0, "board: the ship did not take him into the departure: %r", bo)
