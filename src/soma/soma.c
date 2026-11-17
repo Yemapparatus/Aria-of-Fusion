@@ -458,6 +458,10 @@ extern void sc_souls_clear(void);
 static void carried_begin(void)
 {
     *(volatile u8 *)0x030061E0 = 0;     /* m8: a hand-over ends a ladder (struct Ladder, below) */
+    {
+        extern void sc_bat_end(void);
+        sc_bat_end();                   /* m8 29: and a flight (soma_update puts him back as himself after) */
+    }
 #ifndef SOMA_MUT_RIDE_DRAW      /* the soma-carried check's deliberate breakage */
     W.t = 0;
     S.attack = 0;
@@ -745,6 +749,174 @@ static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
     *py = y << 8;
 }
 
+/* ---- m8 29: the Giant Bat, his flight (docs/design/m8-soma-mode.md 29) ----
+ * Measured in Aria with the soul equipped (tools/spikes/soma-mode/bat.py, the castle room of arrival 0x8001, its
+ * collision read from Aria's own 8 x 8 cells): R (combat.c guard_step) changes him into the bat, which hovers where he
+ * was, no gravity; UP or DOWN held flies 2 px a frame up or down, LEFT or RIGHT 2 px a frame across, each axis on its own
+ * (a diagonal is 2 and 2 a frame, not shortened); an axis no longer driven slows by 0.25 px a frame to rest; each
+ * frame moves by the velocity of the frame before (Aria's order, as the walk). A and B do nothing. Its body is 13 px wide and 16 high: a wall stopped it with its middle 6 px from the
+ * wall's face on both sides, a ceiling with its top 15 px above its feet row (two runs: 55 and 55.65 under a ceiling
+ * at 40 on screen), the floor at the feet row, as his: so it passes a gap one block high, exactly. While a wall
+ * stops it the velocity reads 0 and 2 by turns. 1 MP every 2 frames (combat.c). R again or 0 MP: the frame of the
+ * press flies on, the next moves once more by the velocity stored and puts his own body where it fits (under a
+ * ceiling Aria put him lower, his top at the ceiling: 16 and 6.25 px in two runs), then 5 frames still in all (Aria's
+ * 30), then he is himself and falls. State at IWRAM 0x03006380-0x03006389 (lane E's reserve, m8-orchestration.md 3). */
+struct Bat {                /* at 0x03006380 */
+    u8 phase;               /* +0 for the drawing: 0 not a bat, 1 changing (Aria's 29), 2 flying, 3 changing back (30) */
+    u8 t;                   /* +1 frames in the phase */
+    u8 held;                /* +2 a direction drives the flight this frame (Aria shows 28 then, else 27) */
+    u8 starts;              /* +3 flights begun (diagnostic) */
+    u8 ends;                /* +4 flights ended */
+    u8 fit;                 /* +5 how the last end put him: 0 standing where he was, 1 put lower, 2 crouched */
+    u16 frames;             /* +6 frames flown */
+    u16 blocked;            /* +8 frames a wall, the floor or a ceiling stopped it */
+};
+#define BAT (*(volatile struct Bat *)0x03006380)
+#define BAT_V 2048                  /* 2 px a frame */
+#define BAT_HW (6 * 4)              /* its middle to its side */
+#define BAT_TOP (15 * 4)            /* its feet row to its top row: 16 px high */
+#define BAT_CHANGE 10               /* Aria's 29 plays 10 frames before 27 or 28 */
+#define BAT_BACK 5                  /* still frames of the change back */
+extern u32 sc_bat(void);
+extern void sc_bat_end(void);
+
+static int bat_side(s32 xs, s32 yfeet)
+{
+    return solid(yfeet, xs) || solid(yfeet - BAT_TOP / 2, xs) || solid(yfeet - BAT_TOP, xs);
+}
+
+static int bat_row(s32 xc, s32 ys)
+{
+    return solid(ys, xc - BAT_HW) || solid(ys, xc) || solid(ys, xc + BAT_HW);
+}
+
+/* The flight ends: he is himself where the bat was. If his standing body does not fit, as under a ceiling, he is
+ * put lower until it does, up to 16 px (Aria's measured moves, 16 and 6.25 px); where nothing lower fits either (a gap one block high) he is
+ * crouched, which fits (ASSUMED: Aria's rule in such a gap was not measured; the castle has no such gap seen). */
+static void bat_fit(s32 *py, s32 xc)
+{
+    s32 y = *py >> 8, k;
+    BAT.fit = 0;
+    S.vx = 0;
+    S.vy = 0;
+    if (!row_solid(xc, y - HEIGHT))
+        return;
+    for (k = 4; k <= 16 * 4; k += 4)
+        if (!row_solid(xc, y + k) && !row_solid(xc, y + k - HEIGHT) && !row_solid(xc, y + k - HEIGHT / 2)) {
+            *py += k << 8;
+            BAT.fit = 1;
+            return;
+        }
+    S.move = 1;
+    BAT.fit = 2;
+}
+
+static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    s32 x = *px, y = *py, pvx, pvy, nx, ny, e, k;
+    u32 v = in & (KEY_UP | KEY_DOWN), h = in & (KEY_LEFT | KEY_RIGHT);
+    if (!BAT.phase) {               /* the first frame: whatever he was doing ends; the bat hovers where he was */
+        BAT.phase = 1;
+        BAT.t = 0;
+        BAT.starts++;
+        S.vx = 0;
+        S.vy = 0;
+        S.move = 0;
+        S.moveT = 0;
+        AIR_SLIDE = 0;
+        LAD.kind = 0;
+        MV.hippo = 0;
+        MV.trail = 0;
+        W.t = 0;
+        sc_cancel();
+    }
+    if (BAT.t < 255)
+        BAT.t++;
+    if (BAT.phase == 1 && BAT.t >= BAT_CHANGE && on == 1)
+        BAT.phase = 2;
+    pvx = S.vx;
+    pvy = S.vy;
+    S.grounded = 0;
+    BAT.frames++;
+    if (on == 2 && BAT.phase == 3) {    /* changing back: still, then himself */
+        S.vx = 0;
+        S.vy = 0;
+        if (BAT.t >= BAT_BACK) {
+            sc_bat_end();
+            BAT.phase = 0;
+            BAT.ends++;
+        }
+        return;
+    }
+    /* Each axis on its own: driven at 2 px a frame, or slowing to rest (a diagonal is 2 and 2, measured). */
+    if (h == KEY_RIGHT) {
+        S.vx = BAT_V;
+        d->direction = KEY_RIGHT;
+    } else if (h == KEY_LEFT) {
+        S.vx = -BAT_V;
+        d->direction = KEY_LEFT;
+    } else {
+        S.vx = sc_slow(S.vx);
+    }
+    S.vy = v == KEY_UP ? -BAT_V : v == KEY_DOWN ? BAT_V : sc_slow(S.vy);
+#ifdef SOMA_MUT_BAT_STOP            /* the soma-bat check's breakage: letting go stops at once (not Aria's slowing) */
+    if (!h || h == (KEY_LEFT | KEY_RIGHT))
+        S.vx = 0;
+    if (!v || v == (KEY_UP | KEY_DOWN))
+        S.vy = 0;
+#endif
+    if (on == 2) {                  /* the first frame of the change back: it moves by the velocity stored, then
+                                     * stands still, his own body put where it fits (measured: Aria's 30 from here) */
+        S.vx = 0;
+        S.vy = 0;
+    }
+    BAT.held = on == 1 && (v == KEY_UP || v == KEY_DOWN || h == KEY_LEFT || h == KEY_RIGHT);
+    /* Across, then up or down, each stopped at the face it meets. */
+    nx = x + pvx;
+    if (pvx) {
+#ifdef SOMA_MUT_BAT_TALL            /* the soma-bat check's breakage: the bat's body as tall as his standing one */
+        e = (nx >> 8) + (pvx > 0 ? BAT_HW : -BAT_HW);
+        if (bat_side(e, y >> 8) || solid((y >> 8) - HEIGHT, e)) {
+#else
+        e = (nx >> 8) + (pvx > 0 ? BAT_HW : -BAT_HW);
+        if (bat_side(e, y >> 8)) {
+#endif
+            nx = pvx > 0 ? ((((e >> 6) << 6) - BAT_HW - 1) << 8) : (((((e >> 6) + 1) << 6) + BAT_HW) << 8);
+            S.vx = 0;
+            BAT.blocked++;
+        }
+    }
+    x = nx;
+    ny = y + pvy;
+    if (pvy < 0) {
+        e = (ny >> 8) - BAT_TOP;
+        if (bat_row(x >> 8, e)) {
+            ny = (((e >> 6) + 1) << 6) + BAT_TOP;
+            ny <<= 8;
+            S.vy = 0;
+            BAT.blocked++;
+        }
+    } else if (pvy > 0) {
+        e = ny >> 8;
+        if (bat_row(x >> 8, e + 1)) {
+            for (k = 0; k < 64; k++)    /* onto the floor's surface (slopes give any row) */
+                if (!bat_row(x >> 8, e - k))
+                    break;
+            ny = (e - k) << 8;
+            S.vy = 0;
+            BAT.blocked++;
+        }
+    }
+    *px = x;
+    *py = ny;
+    if (on == 2) {
+        bat_fit(py, x >> 8);
+        BAT.phase = 3;
+        BAT.t = 0;
+    }
+}
+
 u32 soma_update(void)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -904,6 +1076,29 @@ u32 soma_update(void)
         W.t = 0;
         sc_cancel();
         locked = 0;
+    }
+
+    {
+        /* m8 29: the Giant Bat. A hit or a freeze ends the flight (ASSUMED: Aria's own test, the player flags
+         * 0x010001A0 in SkillGiantBatUse, was not decoded); however it ended, he is himself again where it was. */
+        u32 bat = sc_bat();
+        if (bat && (S.knock || S.frozen)) {
+            sc_bat_end();
+            bat = 0;
+        }
+        if (!bat && BAT.phase) {        /* ended from outside (a hit, a hand-over, the soul unequipped) */
+            if (BAT.phase != 3)
+                bat_fit(&y, x >> 8);
+            BAT.phase = 0;
+            BAT.ends++;
+        }
+        if (bat) {
+            bat_frame(&x, &y, in, bat);
+            swing_step();
+            sc_souls_step();
+            S.attack = W.t;
+            goto placed;
+        }
     }
 
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
@@ -1205,8 +1400,8 @@ u32 soma_update(void)
 
 #ifndef SOMA_MUT_NO_LADDER
     ladder_grab(&x, &y, in);        /* m8: a ladder caught at the end of an ordinary frame in the air */
-placed:
 #endif
+placed:
     /* m5: Aria's knockback in mid-air slows by 1/128 px a frame; from the landing frame on by 0.1875 px a frame, with
      * the landing's 28 + 6 frames without control (numbers.h). */
     if (S.knock == KNOCK_AIR) {
@@ -1417,7 +1612,7 @@ void soma_draw_distance(void)
         return;
     }
     d->drawDistanceLeft = -HALF_W;
-    d->drawDistanceTop = (S.move == 1 || S.move == 2) ? -LOW_H : -HEIGHT;
+    d->drawDistanceTop = BAT.phase ? -(BAT_TOP + 4) : (S.move == 1 || S.move == 2) ? -LOW_H : -HEIGHT;   /* m8 29 */
     d->drawDistanceRight = HALF_W;
     d->drawDistanceBottom = 0;
     if (d->standingStatus != STANDING_ENEMY)    /* as Fusion's own routine: a sprite's STANDING_ENEMY is kept */

@@ -765,6 +765,7 @@ clears it.
 | 0x030061C0-0x030061C1 | (m8, 2026-11-17) his page's item row: the item shown, items used | `menu.c` |
 | 0x030061C4-0x030061DF | (m8, 2026-11-17) Buer's wheels: on, blue soul, radius, drain, angle, centre, the wheels drawn | `combat.c` |
 | 0x030061E0-0x030061EB | (m8, 2026-11-17, lane E's reserve) ladders: the kind he holds, frames on it, the climb's cycle and still frames, grabs, lets go and how, frames drawn, pixels moved, the direction held, pull-ups; 0x030061EC-0x030061FF unused (a canary in `soma-ladder`) | `soma.c`, `soma_gfx.c` |
+| 0x03006380-0x03006389 | (m8 29, 2026-11-17, lane E's reserve) the Giant Bat's flight: its phase for the drawing (changing, flying, changing back), frames in it, a direction held, flights begun and ended, how the last end put him, frames flown, frames stopped by a face. Its switch and MP upkeep are `struct Guard`'s (0x030061C4, blue byte 2); drawn from his own frames (Aria's 27-30): no OBJ tiles or palette row; 0x0300638A-0x030063FF unused | `soma.c`, `combat.c`, `soma_gfx.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
 | 0x03006370 | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15) the ship's departure: 0 nothing, 1 leaving, 2 handed over | `src/fusion/crossing.c` |

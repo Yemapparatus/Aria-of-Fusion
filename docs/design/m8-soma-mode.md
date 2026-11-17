@@ -952,3 +952,67 @@ Built but not run by the check: letting go off a wall ladder's foot in mid-air, 
 a wall or a ceiling over him while he climbs. Not built: his pull-up frames and its time; B on a ladder; a ladder
 in a real room walked to (no hand-over arrival lies in a room with rungs; the check puts them in RAM); water on a
 ladder (Fusion halves her climb when slowed: his water rule is a later piece).
+
+## 29. Built: the Giant Bat, his flight (2026-11-17)
+
+The lead moved the Giant Bat to Zazabi's spot (`00-lead-directives.md`, 2026-11-17, evening): his early flight,
+because his jump is much shorter than hers. Lane E's second piece of the Opus 5.5 round (`m8-orchestration.md`).
+`src/soma/soma.c` (`bat_frame`, `bat_fit`), `src/soma/combat.c` (`guard_step`: R and the upkeep), `src/soma/soma_gfx.c`
+(his bat frames); spike `tools/spikes/soma-mode/bat.py`; check `soma-bat` and `soma-bat-mars-demo`.
+
+- **Aria's Giant Bat, read** (cvaos `code_080211F0.s`, VERIFIED read): `SkillGiantBatUse` (0x0802EB84) is the soul's
+  entity; each frame it runs the blue souls' upkeep `sub_0802DE5C` (MP every so many frames, the end at 0 MP, and for a
+  soul whose record has the toggle flag, +5 bit 1, the end on a new press of R), ends the bat when the player's flags
+  hold any of 0x010001A0 (not decoded: ASSUMED a hit among them), clamps his velocities to 4 px a frame on its first
+  frame, sets his state byte (+0x0A) to 8 and the flags 0x13260 bit 9 (which `sub_0801B0D8`, his physics, tests) and
+  0x131B8 bits 0-1. The flight itself is his own state 8; its code was not read: the rest was measured.
+- **Measured** (the spike, the soma-combat lab image, New as Soma, Giant Bat given and equipped, the castle room of
+  arrival 0x8001 after a step left; the room's collision read from Aria's own 8 x 8 cells by `sub_08001A00`'s lookup,
+  the camera from `bgInfo[1]`; VERIFIED, four runs):
+  - its record in the blue soul table: blue byte 2, +4 = 30, +5 = 2 (the toggle flag). Buer's and the Giant Ghost's
+    +4 are 5 and their upkeep is 1 MP every 12 frames; the bat's is 1 every 2 frames (80 to 60 in 40 frames), so +4
+    reads as MP a second (INFERRED);
+  - R: he changes on the press frame and hovers where he was (on the ground or in mid-air: a jump's velocity is
+    dropped); no gravity; Aria shows 29 for 10 frames, then 27 still and 28 while a direction is held;
+  - UP, DOWN, LEFT, RIGHT: 2 px a frame on that axis, each axis on its own (UP+LEFT, DOWN+RIGHT, UP+RIGHT fly 2 and 2
+    a frame: a diagonal is not shortened); an axis no longer driven slows by 0.25 px a frame to rest (2, then 1.75 ...
+    0.25: 9 px after the last driven frame); each frame moves by the velocity of the frame before (as his walk);
+  - its body: a wall stopped it with its middle 6 px from the face on either side (x 217.25 against a face at 224,
+    22.25 against one at 16), a ceiling with its feet row 15 px under it (55 and 55.65 and 55.15 under a ceiling at 40
+    on screen), the floor at his own feet row: 13 px wide and 16 px high, so **it passes a gap one block high,
+    exactly** (INFERRED from the faces: no such gap was flown through in the castle). While a face stops it the
+    velocity reads 0 and 2 by turns;
+  - A and B do nothing while he is the bat;
+  - R again (or 0 MP): the press frame flies on (slowing), the next moves once more by the velocity stored, then he is
+    still for 5 frames in all (Aria's 30, state byte 8 with +0x0B 2), then himself and falling. Where his own body
+    does not fit, Aria puts it lower on that next frame, his top at the ceiling (16 px under one ceiling, 6.25 px
+    under another).
+- **On the station:** the same. R with the Giant Bat equipped (blue byte 2) and MP over 0 switches it on
+  (`guard_step`, as Buer and the Giant Ghost), R again or 0 MP to changing back; 1 MP every 2 frames. While it is on,
+  `soma_update` runs `bat_frame` instead of his ordinary frame (as the ladder's): the start ends a slide, back-dash,
+  Hippogryph, ladder or swing and drops his velocity; 2 px a frame per axis, the 0.25 px slowing, the previous
+  frame's velocity moving him; Aria's body of 13 x 16 px against Fusion's clipdata (`ClipdataProcessForSamus`'s solid
+  flag: walls, floors and ceilings, a floor's slope risen onto). Changing back: the next frame moves once more, then
+  `bat_fit` puts his standing body where it fits (lower, up to 16 px, until his head is clear), or crouched where
+  nothing fits (a gap one block high: ASSUMED, Aria's rule there not seen), then 5 still frames, then his ordinary
+  frame. A hit or a freeze ends the flight at once (ASSUMED from the flags above), as does a hand-over to Samus's code
+  (pads, elevators: `carried_begin`); a room load does not. His hurt box (Fusion's draw distance) is the bat's 16 px
+  while he flies. Drawn from his own animations 29, 27, 28 and 30 (Aria's frames of his own sheet, copied as every
+  frame of his): no OBJ tiles and no palette row of its own (VERIFIED by the check's picture: the bat drawn in the
+  tube room).
+- **The check** (`tools/emu_checks/soma_bat.py`): the Giant Bat owned and equipped, MP 80, Sector 1's west tube room
+  (two blocks high), a step right; a wall one block thick put in the clipdata in RAM (clip value 0x10, SOLID) three
+  columns right of him from the tube's ceiling down to the row over the floor, which stays open: a gap one block high.
+  Walking, he stops at it. R: phase 2 after the 10 changing frames, hovering at his feet row. UP: 2 px a frame, x
+  unchanged; let go: 9 px more to rest; DOWN back to the floor; UP+RIGHT: 2 and 2 a frame to the tube's ceiling, which
+  stops the bat with its feet row at 127.0 (15 px under the ceiling's face at 112); RIGHT: 2 px a frame, through the
+  gap to x 183.75; MP 80 to 28 in 107 frames flown (53 drained, 1 returned); R again: 5 still frames, then standing on
+  the floor beyond the wall; R with MP 6, UP: at 0 MP he changes back under the ceiling, is put lower (feet 127 to
+  140) and lands. VERIFIED on the vanilla and mars-demo bases. Mutations: `tall` (`SOMA_MUT_BAT_TALL`, the bat's sides
+  as high as his standing body): the gap stops it at x 105.75; fails. `stop` (`SOMA_MUT_BAT_STOP`, letting go stops at
+  once): 2 px instead of 9 after letting go; fails. Recorded in `build/mut-bat-tall`, `build/mut-bat-stop`.
+
+Not built: what touching an enemy does while he is the bat (Aria's contact rule for the bat not measured: Fusion's
+own contact applies to his smaller box); the bat's sound (Aria plays song 0x8F on the change); its time-out when the
+soul is unequipped from his page while flying (he is simply himself again, `bat_fit` applied). Not run by the check:
+a hit or a pad during flight, changing back inside the gap (the crouched case), a room's door flown through.

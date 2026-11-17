@@ -155,6 +155,12 @@ extern void soma_hero_kill(u32 slot);
  * wheels go. A wheel's box is 20 x 20 px (sub_08042884(e, 0x1414F6F6)). State at IWRAM 0x030061C4-0x030061DF. */
 #define SOUL_BUER 4
 #define SOUL_GIANT_GHOST 6              /* m8 26 */
+/* m8 29: the Giant Bat (blue soul 2), his flight. Its record has the toggle flag as Buer's (+5 = 2), and its +4 is 30
+ * where Buer's and the Giant Ghost's are 5: the upkeep takes 1 MP every 2 frames (measured: 80 to 60 in 40 frames,
+ * tools/spikes/soma-mode/bat.py), so +4 reads as MP a second (60 / 5 = 12 frames for Buer: INFERRED). R switches it
+ * on and off here; the flight itself, its end and its drawing are soma.c's (bat_frame) and soma_gfx.c's. */
+#define SOUL_GIANT_BAT 2
+#define BAT_DRAIN 2
 #define CAA_SCREW_ATTACK 12
 #define R_BLUE_SOUL (0x10 + 0x0E)
 #define BU_RAD 28
@@ -531,7 +537,7 @@ static void guard_step(void)
     u32 k;
     s32 cx, cy;
 
-    if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST) {
+    if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT) {
         G.on = 0;
         return;
     }
@@ -550,6 +556,18 @@ static void guard_step(void)
     }
     if (!G.on)
         return;
+    if (G.blue == SOUL_GIANT_BAT) {     /* m8 29: the upkeep while he flies; at 0 MP he changes back (soma.c) */
+        if (G.on == 1 && ++G.drain >= BAT_DRAIN) {
+            G.drain = 0;
+            if (S_MP <= 1) {
+                S_MP = 0;
+                G.on = 2;
+            } else {
+                S_MP--;
+            }
+        }
+        return;
+    }
     if (G.blue == SOUL_GIANT_GHOST && G.on == 2)
         G.on = 0;                       /* (the ghost's own leaving is not built: m8 26) */
     if (!G.on)
@@ -624,6 +642,19 @@ static void mandragora_step(volatile struct Spear *sp)
             }
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 #endif
+}
+
+/* m8 29: the Giant Bat's switch for soma.c: 0 off, 1 flying, 2 changing back (R again or 0 MP). */
+u32 sc_bat(void)
+{
+    return G.blue == SOUL_GIANT_BAT ? G.on : 0;
+}
+
+/* soma.c: the flight is over (its end ran out, a hit, a hand-over to Samus's code). */
+void sc_bat_end(void)
+{
+    if (G.blue == SOUL_GIANT_BAT)
+        G.on = 0;
 }
 
 /* Every frame of soma_update: fly the spears. */
@@ -714,7 +745,8 @@ u32 sc_spear_active(void)
     for (k = 0; k < 6; k++)
         if (C.sp[k].on)
             return 1;
-    return G.on != 0;                           /* m8 24: or Buer's wheels (row 2's colours, the tiles) */
+    return G.on != 0 && G.blue != SOUL_GIANT_BAT;   /* m8 24: or Buer's wheels (row 2's colours, the tiles); the
+                                                     * bat (m8 29) is drawn from his own frames */
 }
 
 /* The colours of the soul that is out (soma_gfx.c puts them in OBJ row 2). */

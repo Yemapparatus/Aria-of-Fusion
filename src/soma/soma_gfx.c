@@ -78,6 +78,17 @@ extern void sa_SamusUpdateGraphics(void);
 #define LAD_FRAME_HANG 131
 #define LAD_FRAME_MOVE 143
 
+/* m8 29: the Giant Bat (soma.c struct Bat at 0x03006380): +0 phase (0 none, 1 changing, 2 flying, 3 changing back),
+ * +2 a direction drives it. Aria draws the bat from his own animations (measured, tools/spikes/soma-mode/bat.py): 29
+ * while he changes (10 frames), then 27 hovering or 28 with a direction held, 30 while he changes back. They are
+ * frames of his own sheet, so they are drawn as every other frame of his: no OBJ tiles or palette row of their own. */
+#define BAT_PHASE (*(volatile u8 *)0x03006380)
+#define BAT_HELD (*(volatile u8 *)0x03006382)
+#define AN_BAT_HOVER 27
+#define AN_BAT_FLY 28
+#define AN_BAT_CHANGE 29
+#define AN_BAT_BACK 30
+
 struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon state), after soma.c's state; same ASSUMED-free range */
     u8 anim, entry, timer, frame;
     u8 wasGrounded, lastDir, airTime, crouched;
@@ -192,6 +203,8 @@ static void choose(void)
          * frame a pad took him (he walked on the spot, or held the blade out, through a navigation briefing). */
         play(AN_STAND);
 #endif
+    } else if (BAT_PHASE) {
+        play(BAT_PHASE == 1 ? AN_BAT_CHANGE : BAT_PHASE == 3 ? AN_BAT_BACK : BAT_HELD ? AN_BAT_FLY : AN_BAT_HOVER);
 #ifndef SOMA_MUT_NO_LADDER
     } else if (LAD_KIND) {
         play(AN_LADDER);
