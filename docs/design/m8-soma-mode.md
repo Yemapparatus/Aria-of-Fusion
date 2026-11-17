@@ -229,3 +229,33 @@ played in stages.
 7. The question's text on his first trip ("Go to the station?").
 8. Experience: from each Fusion enemy's health, scaled to vanilla Aria's curve.
 9. The scope: every area and every item boss first; the SA-X, the Box fights and the ending later.
+
+## 10. Built: the journey (2026-11-17)
+
+The first piece of the first slice. VERIFIED unless marked; spike `tools/spikes/soma-mode/trip.py` (the trip frame by
+frame with pictures, `BOARD=1` through the boarding), check `soma-mode`.
+
+- **His start** is the castle's start (`layout.json` `samus_mode.start_arrival_soma`, `aria:castle-start-00-00`;
+  the Makefile and the `samus-mode` check take it from there). New as SOMA: 00-00 at x 168, where vanilla's new game
+  puts its hero after the prologue, Aria's opening holds him on its first frame, A through it, START frees him.
+- **To the station: nothing to repair.** Mina's talk ends in the question after 2 presses of A; Yes fades and hands
+  over (19 frames to the hand-over, the station lit 40 frames after the press); the return arrival's entry (0x0026).
+  Fusion's own release runs on its own record as for Samus (pose 0x20, lowered one pixel a frame from y 119 to 178,
+  then 0x39 at frame 91). He is drawn standing in the ship's beam from where the ship's hull stops hiding the hero,
+  as Samus's code carries him on elevators (`soma_gfx.c`, the ride's drawing; Samus is hidden by the hull in the same
+  frames: compared at frame 60); then he walks. The Soma unit is switched on with his own HP (320).
+- **Back: nothing to repair.** Walked away and back under the ship, he is boarded at frame 123 (Fusion's lock and
+  pull-up on Samus's code), the departure follows 2 frames later, the ship leaves alone (323 frames, no station, no
+  impact) and the hand-over comes 20 frames after it has gone; he arrives in 00-00, free, with Arikado there.
+- **"Go to the station?"** (`src/aria/mode.c`): the question's text is the return's only once the station has been
+  visited in this adventure, which the kernel already knows: Fusion's live copy of the active file is valid
+  (`kernel_save_live_valid`), written by the ship's departure, a Fusion exit. New as SOMA has none; Samus starts on
+  the station. Measured by the span of the text's own pixels: 93 px on his first trip, 115 px on Arikado's question
+  after it (the Samus mode's 116, m7 8.2, within the measure). Mutation `always` (`ARIA_MUT_ALWAYS_RETURN`): 115 px
+  on the first trip; fails.
+- **The check `soma-mode`** (`tools/emu_checks/samus_mode.py`, the same image as `samus-mode`): castle, question,
+  yes, board, again, as listed in its docstring. About 25 s with one emulator.
+
+Not done in this piece: a station death or Continue in the mode as Soma (the restore paths are the heroes' own,
+checked elsewhere, not in the mode's image); his ride drawing while the ship pulls him up (he stands, as on every
+ride).

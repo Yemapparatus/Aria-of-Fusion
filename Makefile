@@ -109,7 +109,7 @@ demo-mars: aria-reloc
 # table (seeds/samus-pickups.json, docs/design/m7-samus-pickups.md). Bare MARS base (a new game with nothing), both
 # hero units, the mode's own links (none) and starts.
 SAMUS_MODE_ARGS = --units all --hero-units --samus-mode --fusion-base mars --links crossings/links-samus-mode.json \
-	--start-arrival-samus fusion:md-docking-bay-ship --start-arrival-soma aria:castle-corridor-00-00 \
+	--start-arrival-samus fusion:md-docking-bay-ship --start-arrival-soma aria:castle-start-00-00 \
 	--samus-pickups seeds/samus-pickups.json
 samus-mode: aria-reloc
 	$(PYTHON) tools/build_combined.py $(SAMUS_MODE_ARGS) --out-dir build/samus-mode

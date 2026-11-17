@@ -48,7 +48,8 @@
  * 0x06005000-0x060067FF (the statue's area) and the map cells of the three boxes; both are zeroed when it closes.
  *
  * Breakages for the check (tools/emu_checks/samus_mode.py): ARIA_MUT_NO_QUESTION (the talk ends as in vanilla Aria)
- * and ARIA_MUT_NO_RETURN (yes answers as no does). */
+ * and ARIA_MUT_NO_RETURN (yes answers as no does); for soma-mode, ARIA_MUT_ALWAYS_RETURN (the return's text even
+ * before the station has been visited). */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -115,6 +116,11 @@ extern volatile u8 aria_mode_state[];
 #define O_COLS 5
 
 static const char QUESTION[] = "\x01\x00" "Return to the station?" "\x0A";
+/* m8 (the lead, 2026-11-17, the Soma mode: "Go to the station?" on his first trip). The station has not been visited
+ * in this adventure while Fusion's live copy of the active file is not valid (kernel_save_live_valid: New as SOMA
+ * starts in the castle with none; the ship's departure, a Fusion exit, writes it). Samus starts on the station, so
+ * hers is always the return. ARIA_MUT_ALWAYS_RETURN is the soma-mode check's breakage: the return's text always. */
+static const char QUESTION_GO[] = "\x01\x00" "Go to the station?" "\x0A";
 static const char YES[] = "\x01\x00" "Yes" "\x0A";
 static const char NO[] = "\x01\x00" "No" "\x0A";
 
@@ -206,7 +212,11 @@ static void question_open(unsigned slot)
     aria_text_base((void *)GLYPHS);
     aria_text_window(0, 0, 0x29, 5);
     aria_text_fg(FG);
+#ifdef ARIA_MUT_ALWAYS_RETURN
     box(Q_COL, Q_COLS, 1, QUESTION, BG_BOX);
+#else
+    box(Q_COL, Q_COLS, 1, kernel_save_live_valid(KERNEL_ENGINE_FUSION) ? QUESTION : QUESTION_GO, BG_BOX);
+#endif
     box(YES_COL, O_COLS, 3, YES, BG_OPTION);
     box(NO_COL, O_COLS, 3, NO, BG_OPTION);
     for (i = 0; i < 0x30 / 4; i++)

@@ -44,6 +44,20 @@ castle; noquestion (ARIA_MUT_NO_QUESTION: a talk ends as in vanilla Aria) fails 
 yes answers as no does) fails yes; norelease (FUSION_MUT_NO_RELEASE: the return arrival resumes Fusion's live copy
 and the gunship is left to see a loaded file: it waits over her and takes her aboard again) fails yes; station
 (FUSION_MUT_KEEP_STATION: the station falls and the hand-over comes at its impact, as on 2026-11-15) fails departure.
+soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode.md 1). One tracer session.
+  castle     He starts where vanilla's new game puts its hero after the prologue (00-00, x 168), the opening scene holds
+             him within 120 frames, A through it, START frees him, RIGHT moves him at least 50 px.
+  question   Mina's talk ends in the question, on No; its text is "Go to the station?" (no station visited: Fusion's live
+             copy not valid), judged by the span of the text's own pixels (colour 15) in the question's glyph rows:
+             narrower than the return's by more than 15 px.
+  yes        LEFT, A: the fade and the crossing (judged as every crossing), the return arrival's entry, and Fusion's own
+             release under the ship as for Samus (poses 0x20 -> 0x39, lowered 60 px); he is the hero there (the Soma
+             unit's switch set, his HP his own), and 120 frames with no key do not board him again.
+  board      Away and back under the ship: the boarding, the departure (the ship alone, no impact, the hand-over within
+             20 frames of its going) as for Samus.
+  again      Back at the castle's start in 00-00, free within 120 frames; Arikado's talk (x 132) ends in the question,
+             whose text is now the return's, the width the Samus mode's has (116 px, m7 8.2, within 2).
+Mutation: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -66,7 +80,7 @@ WAY = 0x0203F7F8                                   # src/aria/mode.c: phase, cur
 MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
              "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE",
-             "station": "FUSION_MUT_KEEP_STATION"}
+             "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN"}
 CS_OAM = 0x03001484 + 0x21C       # mf gNonGameplayRam.cutscene.oam[20], 0x24 each: +0x10 type (0: free)
 
 
@@ -225,7 +239,7 @@ def samus_mode(check="samus-mode", base="mars"):
     mut = os.environ.get("SAMUS_MODE_MUTATE", "")
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
     opts = dict(C.base_opts(base))
-    opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma="aria:castle-corridor-00-00",
+    opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json"))   # as make samus-mode
     if mut:
         opts["defines"] = {MUTATIONS[mut]: 1}
@@ -376,4 +390,125 @@ def samus_mode(check="samus-mode", base="mars"):
     return not P, res
 
 
-CHECKS = {"samus-mode": samus_mode}
+GLYPHS = 0x06005000                                # src/aria/mode.c: the question's glyph area, 32 tiles a tile row
+SOMA_SWITCH, SOMA_HP_F = 0x03006000, 0x03006030    # the Soma unit's switch and his HP on the station (heroes_play)
+RETURN_TEXT_PX = 116                               # "Return to the station?" in Aria's font (m7-samus-mode.md 8.2)
+
+
+def question_span(t):
+    """The span in pixels of the question's own text (colour 15) in its glyph rows (text row 1: tile rows 1-2)."""
+    data = bytes(t.mem(GLYPHS + 0x400, 0x800))
+    cols = set()
+    for tr in range(2):
+        for tile in range(32):
+            base = tr * 0x400 + tile * 32
+            for row in range(8):
+                for b in range(4):
+                    v = data[base + row * 4 + b]
+                    if v & 0xF == 15:
+                        cols.add(tile * 8 + 2 * b)
+                    if v >> 4 == 15:
+                        cols.add(tile * 8 + 2 * b + 1)
+    return (max(cols) - min(cols) + 1) if cols else 0
+
+
+def soma_mode(check="soma-mode", base="mars"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_MODE_MUTATE", "")
+    sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
+    opts = dict(C.base_opts(base))
+    opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
+                     samus_mode=True, samus_pickups="seeds/samus-pickups.json"))   # as make samus-mode
+    if mut:
+        opts["defines"] = {MUTATIONS[mut]: 1}
+    img, _ = C.build_variant("samus-mode" + ("-mut-" + mut if mut else ""), units="all", front_end=True,
+                             hero_screen=True, hero_units=True, links=sm["links"], **opts)
+    model = crossings.resolve(crossings.load(links=sm["links"]), C.layout.load())
+    return_id = crossings.parse_arrival(sm["return_arrival"], model)
+    res, P = {"mutation": mut or None, "base": base, "return_arrival": "0x%04X" % return_id}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            P.append(msg % a if a else msg)
+
+    t = T.Tracer(img, os.path.join(out, "tmp"), timeout=100)
+    p = AP.Play(t, P)
+    try:
+        t.sram_load(b"\xff" * T.SRAM_SIZE)
+        t.cmd("reset")
+        t.clear_trace()
+        res["new"] = H.new_game(p, 1, P, "New as SOMA")
+        seen, hold_at, xs = 0, None, None
+        for i in range(400):
+            t.run(1)
+            if t.read(C.A_GS, 8) == 4 and t.read(0x02000064, 8) == 1:
+                seen += 1
+                if xs is None:
+                    xs = W.a_x(t)
+                if hold_at is None and t.read(C.A_LOCK, 8):
+                    hold_at = seen
+                if hold_at is not None and seen > hold_at + 30:
+                    break
+        ca = res["castle"] = {"room": list(W.a_room(t)), "x": xs, "hold_after": hold_at}
+        t.shot(os.path.join(out, "1-castle.png"))
+        for _ in range(30):
+            p.press("A", 4, 12)
+        p.press("START", 4, 20)
+        x1 = W.a_x(t)
+        t.keys("RIGHT")
+        t.run(60)
+        t.keys("none")
+        ca["after_START"] = {"lock": t.read(C.A_LOCK, 8), "moved": W.a_x(t) - x1}
+        q = res["question"] = talk(p, MINA_X)
+        q["span"] = question_span(t)
+        t.shot(os.path.join(out, "2-question.png"))
+        if q["presses"] is not None:
+            y = res["yes"] = go_yes(p, P, "yes")
+            y["station"] = release(t)
+            y["hero"] = {"switch": t.read(SOMA_SWITCH, 8), "hp": t.read(SOMA_HP_F, 16)}
+            t.shot(os.path.join(out, "3-station.png"))
+            y["still"] = stand_still(t)
+            res["boarding"], res["departure"] = board_and_depart(t, out, None)
+            a = res["again"] = {}
+            rows, r = p.until(lambda r: r["engine"] == "aria" and r["lit"] and r["a_gs"] == 4, 400)
+            a["arrived"] = r is not None
+            a["castle_room"] = list(W.a_room(t))
+            a["free_at"] = p.aria_ctl(120)
+            a["talk"] = talk(p, ARIKADO_LATER_X)
+            a["span"] = question_span(t)
+            t.shot(os.path.join(out, "4-arikado.png"))
+    finally:
+        t.close()
+    ca, q = res["castle"], res["question"]
+    want(ca["room"] == [0, 0] and ca["x"] is not None and abs(ca["x"] - VANILLA_START_X) <= 2
+         and ca["hold_after"] is not None and ca["hold_after"] <= 120 and ca["after_START"]["lock"] == 0
+         and ca["after_START"]["moved"] >= 50, "castle: not the opening's own start, held by its scene and freed by "
+         "START: %r", ca)
+    a = res.get("again", {})
+    want(q["presses"] is not None and q["open"]["phase"] == 1 and q["open"]["cursor"] == 0 and q["span"]
+         and a.get("span") and q["span"] + 15 < a["span"], "question: his first question is not the narrower \"Go to "
+         "the station?\" (its text %r px, the return's %r px): %r", q.get("span"), a.get("span"), q)
+    y = res.get("yes", {})
+    want(y.get("cursor") == 1 and y.get("entry") == "0x%04X" % return_id and y.get("frames_to_handover") is not None
+         and y["frames_to_handover"] <= 24 and released(y.get("station", {"room": None})) and still_free(y.get("still"))
+         and y.get("hero", {}).get("switch") == 1, "yes: not the crossing to the ship's start, Fusion lowering him "
+         "and him the hero, free under it: %r", y)
+    bo, de = res.get("boarding", {}), res.get("departure", {})
+    want(bo.get("board") is not None and bo.get("ending") is not None and 0 <= bo["ending"] - bo["board"] <= 10
+         and bo.get("pause_frames") == 0, "board: the ship did not take him into the departure: %r", bo)
+    want(de.get("leaving_frames", 0) >= 250 and de.get("impact_substage") is None and de.get("station_frames") == 0
+         and de.get("handover") is not None and de.get("ships_gone") is not None
+         and 0 <= de["handover"] - de["ships_gone"] <= 20, "board: not the ship leaving alone: %r", de)
+    want(a.get("arrived") and a.get("castle_room") == [0, 0] and a.get("free_at") is not None
+         and a.get("talk", {}).get("presses") and a.get("span") and abs(a["span"] - RETURN_TEXT_PX) <= 2,
+         "again: back at the castle's start, Arikado's question is not the return's (%r px, %d wanted): %r",
+         a.get("span"), RETURN_TEXT_PX, a)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-mode": samus_mode, "soma-mode": soma_mode}
