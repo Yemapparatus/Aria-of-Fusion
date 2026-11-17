@@ -74,7 +74,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 187 unit tests, rebuild, then 186 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
+make test           # 187 unit tests, rebuild, then 191 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
                     # (Samus rides into Sector 1's elevator room 1/41, Soma stands in the castle's first room 00-00)
@@ -180,7 +180,9 @@ Details of every target and tool: `tools/README.md`. Run `make test` before and 
   `tools/title_art.py` (`docs/design/m6-title-screen.md`).
 - `seeds/`: seed descriptions: the Fusion side's (the MARS demo's) and the demos' Soma start (`soma-demo-100.json`,
   every soul; `build_combined.py --soma-start`, applied by the Aria unit only when New starts as Soma), and the Samus
-  playtest mode's pickups (`samus-pickups.json`, `build_combined.py --samus-pickups`, `tools/samus_pickups.py`).
+  playtest mode's pickups (`samus-pickups.json`, `build_combined.py --samus-pickups`, `tools/samus_pickups.py`), and
+  the Soma playtest mode's (`soma-pickups.json`, `build_combined.py --soma-pickups`, `tools/soma_pickups.py`; `make
+  samus-mode` has both).
 - `docs/design/m1-*.md`: M1 as built and measured: the crossing (`m1-crossing-prototype.md`), each engine's side
   (`m1-fusion-track.md`, `m1-aria-track.md`), the shared save (`m1-shared-save.md`), the research behind it
   (`m1-sram-findings.md`), the MARS-based variant (`m1-mars-base.md`) and the new/continue screen with save points

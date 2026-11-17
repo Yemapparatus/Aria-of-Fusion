@@ -1228,3 +1228,26 @@ Not run by the check: a real heated, cold, lava or acid room of the station (the
 hall: INFERRED the same, since Fusion reads it from the same bytes), the knockback cold's push (88 frames; the check
 runs 60), lava and acid as liquids he moves in (section 32 applies the water rule there; not measured), Galamoth
 switched off on his page.
+
+## 34. Integration of round 1: the pickups and the bosses merged (2026-11-17)
+
+Lanes P and B of `m8-orchestration.md` were merged into `m1/crossing-prototype` with `git merge --no-ff`
+(`soma/pickups` at 79a045b, then `soma/bosses` at 9eff6ef). Their write-ups are `m8-soma-pickups.md` (the placement of
+section 18 as `seeds/soma-pickups.json` with the lead's two moves, the build option, the tank, ability and event spots)
+and `m8-soma-bosses.md` (the pads, the story's first rooms walked, Arachnus measured, the Charge Core-X and Zazabi
+fought). Section 7's "no boss has been fought as Soma" is no longer true: see `m8-soma-bosses.md` 7.
+
+- The only conflicts were the two blocks appended at the end of `src/soma/patches.json` and `symbols.txt`; both lanes'
+  blocks are kept (VERIFIED, the file read after the merge). Lane B's hooks in `soma.c` (`swing_hit`) and `combat.c`
+  (`spear_hits`) merged with lane E's work without a conflict.
+- No patch site is claimed twice: the 75 sites of `src/*/patches.json` sorted by engine and address do not overlap
+  (VERIFIED, a script over the files; the test-hook prototypes overlap the units as before and are never built
+  together with them). The RAM rows of both lanes are in `m3-heroes.md` 6 (lane P 0x03006400-0x0300647F, lane B
+  0x03006480-0x03006489), inside their reserves and apart from lane E's (VERIFIED by reading the structs).
+- The `samus-mode` and `soma-mode` checks now build their image with `soma_pickups`, as `make samus-mode` does, so the
+  check's image is the playtest image (VERIFIED: the same SHA-1).
+- `make test JOBS=10`: 187 unit tests, 191 emulator checks, all PASS, none skipped (VERIFIED, run after the merges).
+- **The Quarantine Bay** is Main Deck room 71, not room 7 as the directives' Reading said (`m8-soma-pickups.md`,
+  VERIFIED there from mf `location_text.c`), and at a new game in the playtest image its clipdata has no tank at the
+  spot, so Double Jump (Malphas) placed there cannot be taken at the start (VERIFIED by lane P, `m8-soma-pickups.md`
+  11). This waits for the lead.
