@@ -161,6 +161,14 @@ extern void soma_hero_kill(u32 slot);
  * on and off here; the flight itself, its end and its drawing are soma.c's (bat_frame) and soma_gfx.c's. */
 #define SOUL_GIANT_BAT 2
 #define BAT_DRAIN 2
+/* m8 30: Black Panther (blue soul 3), his dash. Its record has no toggle flag (+5 = 1), so Aria's upkeep keeps it
+ * only while R is held (sub_0802DE5C: the R binding at 0x1339E tested each frame), and its +4 is 2: 1 MP every 30
+ * frames held (measured, tools/spikes/soma-mode/hold_soul.py: 80 to 79 on the 30th frame). At 0 MP it ends, and it
+ * is back on the first frame MP returns while R is still held (measured). The dash itself is soma.c's. */
+#define SOUL_BLACK_PANTHER 3
+#define PANTHER_DRAIN 30
+#define CAA_SPEED_BOOST 10
+#define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
 #define R_BLUE_SOUL (0x10 + 0x0E)
 #define BU_RAD 28
@@ -182,7 +190,7 @@ struct Guard {              /* at 0x030061C4 */
 };
 #define G (*(volatile struct Guard *)0x030061C4)
 #define S_MOVE (*(volatile u8 *)0x03006023)
-extern volatile u16 sa_gChangedInput;
+extern volatile u16 sa_gChangedInput, sa_gButtonInput;
 #define CAA_BOMB 7
 
 /* The animations Aria plays, by weapon class (rows) and stance (ground, air, crouch), and the recovery animation of
@@ -537,8 +545,30 @@ static void guard_step(void)
     u32 k;
     s32 cx, cy;
 
-    if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT) {
+    if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
+        && G.blue != SOUL_BLACK_PANTHER) {
         G.on = 0;
+        return;
+    }
+    if (G.blue == SOUL_BLACK_PANTHER) {     /* m8 30: on while R is held and he has MP; 1 MP every 30 frames */
+        if (!(sa_gButtonInput & KEY_R) || S_MP == 0) {
+            G.on = 0;
+            return;
+        }
+        if (!G.on) {
+            G.on = 1;
+            G.drain = 0;
+            G.starts++;
+        }
+        if (++G.drain >= PANTHER_DRAIN) {
+            G.drain = 0;
+            if (S_MP <= 1) {
+                S_MP = 0;
+                G.on = 0;
+            } else {
+                S_MP--;
+            }
+        }
         return;
     }
     if (sa_gChangedInput & KEY_R) {
@@ -655,6 +685,41 @@ void sc_bat_end(void)
 {
     if (G.blue == SOUL_GIANT_BAT)
         G.on = 0;
+}
+
+/* m8 30: Black Panther is on (R held, MP left): soma.c dashes while a direction is held. */
+u32 sc_panther(void)
+{
+    return G.blue == SOUL_BLACK_PANTHER && G.on;
+}
+
+/* m8 30: the blocks his dashing body meets go through Fusion's ClipdataProcess with the speed booster's action, as
+ * Samus's boosting body treats them (mf SamusCheckScrewSpeedboosterAffectingEnvironment, read): the side he moves
+ * to (three points just outside his box, xs, at his head, middle and knees), the row over his head while he rises,
+ * and the row under his feet, with the ground's action there while he stands (CAA_SPEED_BOOST_GROUND: only speed
+ * booster blocks break under him, as under her). x, y his middle and feet, h his height, Fusion sub-pixels. */
+static void speed_at(s32 ysub, s32 xsub, u32 caa)
+{
+    if (xsub < 0 || ysub < 0)
+        return;
+#ifndef SOMA_MUT_PANTHER_NO_BLOCKS  /* the soma-panther check's breakage: his dash breaks nothing */
+    sa_gCurrentClipdataAffectingAction = (u8)caa;   /* (ClipdataProcess clears it each call) */
+    sa_ClipdataProcess((u16)ysub, (u16)xsub);
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+    G.bombs++;
+#endif
+}
+
+void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
+{
+    s32 d;
+    for (d = 0; d < 3; d++) {
+        s32 xx = x + (d - 1) * 4 * 4;
+        speed_at(y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xs, CAA_SPEED_BOOST);
+        if (rising)
+            speed_at(y - h - 4, xx, CAA_SPEED_BOOST);
+        speed_at(y + 4, xx, grounded ? CAA_SPEED_BOOST_GROUND : CAA_SPEED_BOOST);
+    }
 }
 
 /* Every frame of soma_update: fly the spears. */

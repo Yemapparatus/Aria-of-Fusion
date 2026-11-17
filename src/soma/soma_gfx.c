@@ -89,6 +89,13 @@ extern void sa_SamusUpdateGraphics(void);
 #define AN_BAT_CHANGE 29
 #define AN_BAT_BACK 30
 
+/* m8 30: Black Panther (soma.c struct Panther at 0x0300638C): +0 he dashes this frame, +1 faster than the walk since a
+ * dash. Aria plays 3 while he dashes (on the ground and in the air), the turn (24) when he turns, and the walk's stop
+ * (25) while a dash's speed runs out on the ground (measured, tools/spikes/soma-mode/hold_soul.py). */
+#define PAN_DASH (*(volatile u8 *)0x0300638C)
+#define PAN_FAST (*(volatile u8 *)0x0300638D)
+#define AN_DASH 3
+
 struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon state), after soma.c's state; same ASSUMED-free range */
     u8 anim, entry, timer, frame;
     u8 wasGrounded, lastDir, airTime, crouched;
@@ -235,6 +242,10 @@ static void choose(void)
         if (C_END != 0xFF)
             play(C_END);                     /* the frame after: the recovery animation starts (0xFF: the throw's last
                                               * frame stays) */
+    } else if (PAN_DASH && !(S_GROUNDED && ((a == AN_TURN && !anim_done()) || (dir != A.lastDir && A.lastDir)))) {
+        play(AN_DASH);                       /* m8 30: Black Panther's dash, Aria's 3 (a turn on the ground first) */
+    } else if (PAN_FAST && S_GROUNDED && !S_KNOCK && !PAN_DASH) {
+        play(AN_STOP);                       /* m8 30: the dash's speed running out (Aria: 25 from its first frame) */
     } else if (!S_GROUNDED) {
         /* stage 4, as measured in Aria (the unit's older names are off by one): rising plays 50 from a stand and 11
          * with a direction held; from the top on 12 plays; 13 is the landing, on the ground (below). */

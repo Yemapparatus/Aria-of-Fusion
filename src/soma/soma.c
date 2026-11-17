@@ -917,6 +917,27 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
     }
 }
 
+/* m8 30: Black Panther, his dash (the lead: "Speed Booster blocks: Black Panther Soul"). Aria, measured
+ * (tools/spikes/soma-mode/hold_soul.py, castle room of arrival 0x8001): while the soul is on (R held, combat.c) a
+ * direction held sets his speed to 4 px a frame in place of the walk's 1.5, on the ground and in the air alike (a
+ * jump keeps it), from the frame after the press, as the walk's; let go of R with the direction held and the next
+ * frame walks at 1.5; let go of the direction and the ordinary slide to rest runs (0.25 px a frame less), shown in
+ * the walk's stop (25). Aria plays 3 while he dashes, the turn (24) when he turns. While he dashes his body breaks
+ * Speed Booster blocks (combat.c sc_panther_blocks), as hers do while she boosts. State at IWRAM 0x0300638C. */
+struct Panther {            /* at 0x0300638C */
+    u8 dash;                /* +0 the dash's speed was set this frame (the drawing shows Aria's 3) */
+    u8 fast;                /* +1 faster than the walk since a dash (the drawing shows the stop, 25, on the ground) */
+    u16 frames;             /* +2 frames dashed (diagnostic) */
+};
+#define PAN (*(volatile struct Panther *)0x0300638C)
+#ifdef SOMA_MUT_PANTHER_SLOW        /* the soma-panther check's breakage: the dash at the walk's speed */
+#define DASH WALK
+#else
+#define DASH (16 << 8)              /* 4 px a frame */
+#endif
+extern u32 sc_panther(void);
+extern void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded);
+
 u32 soma_update(void)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -924,6 +945,7 @@ u32 soma_update(void)
     s32 x, y, nx, ny, edge;
     s32 pv;                 /* stage 4: the velocity the frame before stored; this frame moves by it (Aria's order) */
     u32 locked;             /* stage 4: the attack state withholds control this frame */
+    u32 dash = 0;           /* m8 30: Black Panther's dash set his speed this frame */
 
     soma_resolve();
     if (!S.on) {
@@ -1078,6 +1100,7 @@ u32 soma_update(void)
         locked = 0;
     }
 
+    PAN.dash = 0;                   /* m8 30: set again below by an ordinary frame that dashes */
     {
         /* m8 29: the Giant Bat. A hit or a freeze ends the flight (ASSUMED: Aria's own test, the player flags
          * 0x010001A0 in SkillGiantBatUse, was not decoded); however it ended, he is himself again where it was. */
@@ -1221,8 +1244,11 @@ u32 soma_update(void)
                 { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_SLIDE); }
             }
         } else {
-            if (in & KEY_RIGHT) { S.vx = WALK; d->direction = KEY_RIGHT; }
-            else if (in & KEY_LEFT) { S.vx = -WALK; d->direction = KEY_LEFT; }
+            s32 wv = sc_panther() ? DASH : WALK;     /* m8 30: Black Panther's dash */
+            if (in & KEY_RIGHT) { S.vx = wv; d->direction = KEY_RIGHT; }
+            else if (in & KEY_LEFT) { S.vx = -wv; d->direction = KEY_LEFT; }
+            if (S.vx && wv == DASH && sc_panther())
+                dash = 1;
 #ifndef SOMA_MUT_OLD_MOVES
             if ((nw & KEY_L) && (S.abil & 0x10) && !MV.hippoUsed && (!S.grounded || (in & KEY_UP))) {
                 /* m5: Hippogryph (ability soul 4, from his record): L in the air, or UP+L on the ground (Aria's own
@@ -1299,6 +1325,13 @@ u32 soma_update(void)
     swing_step();
     sc_souls_step();
     S.attack = W.t;
+    PAN.dash = (u8)dash;
+    if (dash) {
+        PAN.fast = 1;
+        PAN.frames++;
+    } else if ((in & (KEY_LEFT | KEY_RIGHT)) || (S.vx < WALK && S.vx > -WALK)) {
+        PAN.fast = 0;                   /* a walk, or slower than one: the run-out's 25 plays to its end */
+    }
 
     /* Horizontal move, then the side probes. stage 4: the move is by the velocity the frame before stored (pv), as
      * Aria moves (measured: the first frame of a walk sets the velocity and moves nothing); the velocity stored now
@@ -1306,6 +1339,12 @@ u32 soma_update(void)
     {
         s32 low = S.grounded ? STEP : 4, k;
         nx = x + pv;
+        if (dash) {
+            /* m8 30: what his dashing body meets this frame breaks first, so the dash runs on through it (Fusion
+             * breaks her blocks at her moved body's edges before her collision pushes her out) */
+            s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? HALF_W + 4 : -HALF_W - 4);
+            sc_panther_blocks(nx >> 8, y >> 8, H, xs, S.vy < 0, S.grounded);
+        }
         if (pv > 0) {
             edge = (nx >> 8) + HALF_W;
             if (wall_at(edge, y >> 8, low)) {

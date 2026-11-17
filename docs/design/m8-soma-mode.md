@@ -1016,3 +1016,62 @@ Not built: what touching an enemy does while he is the bat (Aria's contact rule 
 own contact applies to his smaller box); the bat's sound (Aria plays song 0x8F on the change); its time-out when the
 soul is unequipped from his page while flying (he is simply himself again, `bat_fit` applied). Not run by the check:
 a hit or a pad during flight, changing back inside the gap (the crouched case), a room's door flown through.
+
+## 30. Built: Black Panther, his dash breaking Speed Booster blocks (2026-11-17)
+
+The lead: "Speed Booster blocks: Black Panther Soul" (section 4: his body breaks one while he dashes, as hers does
+while she boosts). Lane E's third piece of the Opus 5.5 round (`m8-orchestration.md`). `src/soma/soma.c` (the dash),
+`src/soma/combat.c` (`guard_step`: R and the upkeep; `sc_panther_blocks`), `src/soma/soma_gfx.c` (his frames); spike
+`tools/spikes/soma-mode/hold_soul.py` (`SOUL=` any held blue soul); check `soma-panther` and `soma-panther-mars-demo`.
+
+- **Aria's Black Panther, read** (cvaos `code_080211F0.s`, VERIFIED read): `SkillBlackPantherUse` (0x0802E3DC) is the
+  soul's entity; each frame it runs the blue souls' upkeep `sub_0802DE5C`, sets a sound (song 0x9A) once when the
+  player's +0x6D is 3 (not decoded), and ors its own +0x1C into the player flags at 0x13260, which his physics reads.
+  The upkeep, for a record without the toggle flag (+5 bit 1 clear, as this soul's +5 = 1), ends the entity on the
+  first frame the R binding (0x1339E) is not held. The speed is his own physics', measured.
+- **Measured** (the spike, the soma-combat lab image, New as Soma, Black Panther given and equipped, the castle room
+  of arrival 0x8001 after a step left; VERIFIED, three runs):
+  - its record: blue byte 3, +4 = 2, +5 = 1. MP 80 to 79 on the 30th frame R is held (the entity's own counter from
+    the press frame), so +4 reads as MP a second again (the Giant Bat's 30 is 1 every 2 frames: INFERRED, three
+    souls agree). At 0 MP the entity goes; it is back on the first frame Aria's own return gives 1 MP while R is still
+    held (R held 200 frames with MP 2: on, off at 0, on again at 1): the switch is "R held and MP left", not a press;
+  - R with a direction held: the entity is made on the press frame; that frame moves by the walk's stored 1.5, the
+    next sets 4 px a frame (and moves 1.5), then 4 a frame (walking 1.5, 1.5, then 4). In the air the same: a dash's
+    jump keeps 4 across (the jump itself is the ordinary one, -4.727 after the first frame's gravity), and R with a
+    direction pressed in mid-air sets 4 too. Aria shows animation 3 while he dashes, on the ground and in the air;
+    turning, 24 (6 frames seen, the length not measured: the run was cut by a jump);
+  - R let go, the direction held: two more frames move 4 (the velocity stored), then 1.5;
+  - the direction let go (R held or not): the ordinary slide to rest, 0.25 px a frame less (3.75, 3.5 ...), shown in
+    25 (the walk's stop) on the ground;
+  - what it does to enemies was not measured.
+- **On the station:** the same. `guard_step` keeps the soul on while R is held and MP is over 0 (blue byte 3), 1 MP
+  every 30 frames held from the frame it came on, off at 0 MP or R let go, on again with MP back. In his ordinary
+  frame (`soma_update`, the walk's branch) a direction held while it is on sets 4 px a frame in place of the walk's
+  1.5, on the ground and in the air; the slide to rest, the jump and the order of velocity and move are his existing
+  ones, so the release figures come out as Aria's without code of their own (VERIFIED by the check). Not while he is
+  crouched, swinging (the attack state keeps the walk's speed: ASSUMED, Aria not measured), sliding, back-dashing, on a
+  ladder or a bat. **The gate:** on each frame he dashes, before his move, the cells his moved body meets go through
+  Fusion's `ClipdataProcess` with the speed booster's action (`CAA_SPEED_BOOST`): three points just outside the side
+  he runs to (his head, middle and knees, at his position after this frame's move), three over his head while he
+  rises, and three under his feet with the ground's action (`CAA_SPEED_BOOST_GROUND`, which breaks only speed booster
+  blocks) while he stands. That is Samus's rule (mf `SamusCheckScrewSpeedboosterAffectingEnvironment`, read: her top
+  corners, the moving side's two lower points, her feet with the ground action), with his box; since her collision
+  runs after her move she breaks a block in her way before it stops her, and so does he: a dash runs on through Speed
+  Booster blocks without a stop (VERIFIED). The ClipdataProcess calls set the action before each call (it clears it).
+  Drawn: Aria's 3 while he dashes, the ordinary turn (24) on the ground when he turns, 25 while a dash's speed runs out
+  on the ground (`struct Panther` at 0x0300638C tells the drawing). No OBJ tiles, palette row or patch site.
+- **The check** (`tools/emu_checks/soma_panther.py`): Black Panther owned and equipped, MP 80, Sector 1's west tube
+  room, a step right; two Speed Booster blocks (clip value 0x58, `SPEEDBOOST_BLOCK_NO_REFORM`) put in the clipdata in
+  RAM two columns right of him at his body's two heights. Walking RIGHT (1.5 px a frame) he stops at x 89.75 and they
+  stay. R+RIGHT: on from the press frame; steps 0, 0, then 4 px a frame unbroken through the blocks (both broken) to
+  x 209.75; drawn in 3; MP 80 to 79 on the 30th frame. R let go, RIGHT held: 4, 4, then 1.5. R+LEFT: 24 (the turn),
+  then 3; nothing held: -4, -3.75, -3.5 ... to rest, drawn in 25 throughout. A canary over 0x03006390-0x030063FF stays.
+  VERIFIED on the vanilla and mars-demo bases. Mutations: `noblocks` (`SOMA_MUT_PANTHER_NO_BLOCKS`): the blocks stay
+  and stop him at x 89.75; fails. `slow` (`SOMA_MUT_PANTHER_SLOW`, the dash at the walk's speed): 1.5 a frame; fails.
+  Recorded in `build/mut-panther-noblocks`, `build/mut-panther-slow`.
+
+Not built: the dash's sound (Aria's song 0x9A, when the player's +0x6D is 3, not decoded) and whatever Aria's flag
++0x1C does besides the speed (afterimages were not seen in the frames looked at); its harm to enemies. Not run by the
+check: blocks in the floor under a dash or over a dashing jump, a dash in the air, the reforming kind (0x6B,
+`SPEEDBOOST_BLOCK_REFORM`, reformed by Fusion's own timer with Samus's position, which is his). The shafts only a
+shinespark climbs (section 4) still need flight or Hippogryph.
