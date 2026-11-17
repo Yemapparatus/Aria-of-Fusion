@@ -481,7 +481,7 @@ static void swing_start(u32 stance)
 {
     const u8 *rec = sa_aria_weapons + (u32)(W.weapon < 59 ? W.weapon : 0) * 28;
     W.cls = rec[8];
-    W.atk = rec[10];
+    { extern u32 souls_swing_atk(u32 atk); W.atk = (u8)souls_swing_atk(rec[10]); }  /* Lane O (souls.c): a yellow soul's STR */
     if (W.cls > CLS_THRUST)
         W.cls = CLS_SWORD;      /* fist, gun and whip borrow the sword profile in this unit */
     W.t = 1;

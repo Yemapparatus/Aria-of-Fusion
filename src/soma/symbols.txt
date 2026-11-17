@@ -99,3 +99,6 @@ soma_pk_major_resume            0x08083BB4  thumb  fusion  base=mars     # MARS 
 # Lane B (m8-soma-bosses.md, boss.c): the pads and bosses with Soma
 sa_gCurrentSprite               0x030006BC  data   fusion   # mf gCurrentSprite (struct SpriteData, linker.ld)
 sa_SoundPlayNotAlreadyPlaying   0x08002854  thumb  fusion   # Lane B: mf audio_wrappers.c (u16 sound), Zazabi's hurt sound
+# ---- lane O, the other souls (docs/design/m8-soma-souls.md, souls.c) ----
+soma_a_yellow_souls             0x080E1B08  data   aria     # Aria's yellow soul records, 36 x 12 B indexed by the equipped byte (soul n at n + 1): +0 routine, +6 u16 stat, +8 u32 amount (cvaos sub_08031FC4)
+soma_a_yellow_stat_use          0x0803226C  thumb  aria     # cvaos Skill_SkeletonKnight_..._Gremlin_Use: adds +8 to currentStats[+6] (the 14 stat souls' routine)

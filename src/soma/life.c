@@ -93,7 +93,8 @@ u32 soma_damage_in(u32 raw)
     s32 a;
     if (!raw)
         return 0;
-    a = (s32)(2 * raw * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - SOMA_DEF;
+    { extern u32 souls_def(u32 def);    /* Lane O (souls.c): a yellow soul's CON */
+      a = (s32)(2 * raw * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - (s32)souls_def(SOMA_DEF); }
     return a < 1 ? 1 : (u32)a;
 }
 
