@@ -13,7 +13,7 @@ soma-panther           vanilla base; the soma-life image (hero units, the test u
   the same frame). Let go of R with RIGHT held: two more frames at 4, then 1.5 (Aria's). R+LEFT: the turn (Aria's 24),
   then the dash drawn in Aria's 3; then nothing held: the speed runs out by 0.25 px a frame (3.75, 3.5 ...: Aria's),
   drawn in Aria's 25. A
-  canary in 0x0300638E-0x030063FF (lane E's reserve after the struct) stays.
+  canary in 0x03006398-0x030063FF (lane E's reserve after the structs Panther and Water) stays.
 soma-panther-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_PANTHER_MUTATE) must make the check fail:
@@ -31,7 +31,7 @@ TUBE_ROOM = 0x0001
 PANTHER = 3
 GUARD = 0x030061C4                # combat.c struct Guard: +0 on, +1 blue
 PAN = 0x0300638C                  # soma.c struct Panther: +0 dash, +1 fast, +2 frames
-CANARY = (0x03006390, 0x03006400)
+CANARY = (0x03006398, 0x03006400)   # 0x03006390-0x03006397: soma.c struct Water (m8 32)
 SOMA_S = 0x03006000
 SOMA_MP = 0x03006032
 ANIM = 0x03006070                 # soma_gfx.c struct Anim: +0 Aria's animation shown

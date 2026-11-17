@@ -174,6 +174,10 @@ extern void soma_hero_kill(u32 slot);
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
 #define R_BLUE_SOUL (0x10 + 0x0E)
+#define R_YELLOW_SOUL (0x10 + 0x0F)             /* m8 32: player block +0x0F, the yellow soul equipped */
+#define R_ABIL_OWN (0x10 + 0x136)               /* abilitySoulInventory, a nibble per ability soul, soul 0 low */
+#define R_ABIL_ON (0x10 + 0x13A)                /* ability souls switched on, bit n = soul n */
+#define WTR ((volatile u8 *)0x03006390)         /* soma.c struct Water: +0 yellow, +1 Galamoth */
 #define BU_RAD 28
 #define BU_TURN 0x200
 #define BU_DRAIN 12
@@ -223,6 +227,10 @@ void sc_resolve(void)
     W_WEAPON = (u8)(w < 59 ? w : 0);
     C.soul = (u8)(s < 0x38 ? s : 0);
     G.blue = SH_RECVALID ? REC[R_BLUE_SOUL] : 0;      /* m8 24 */
+    /* m8 32, 33: the yellow soul (Undine, Skula: soma.c's water) and Galamoth, ability soul 5, owned and switched on
+     * as hero.c reads the others (life.c's room damage). */
+    WTR[0] = SH_RECVALID ? REC[R_YELLOW_SOUL] : 0;
+    WTR[1] = (u8)(SH_RECVALID && (REC[R_ABIL_OWN + 2] >> 4 & 0x0F) && (REC[R_ABIL_ON] >> 5 & 1));
     C.gfx = sa_aria_weapons[(u32)W_WEAPON * 28 + 0x12];
     C.loaded = 1;
 }

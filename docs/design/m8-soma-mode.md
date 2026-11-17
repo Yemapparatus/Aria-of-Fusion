@@ -1119,3 +1119,71 @@ Not built: the armour's picture and its particles (Aria's own sprite set: OBJ ti
 free on the station), what it does to enemies, its sound. Not run by the check: R held through a jump's rise, a long
 fall (Aria's terminal speed under the float not measured; his `FALL_MAX` is ASSUMED), the float on a hit. How far
 it carries him across the station's gaps was not counted (the generator's order assumes it with Hippogryph).
+
+## 32. Built: water (Skula, Undine) (2026-11-17)
+
+The lead's rule (`00-lead-directives.md`, 2026-11-17): "Let's have Soma sink and move slowly by default (match Aria
+skula movement), and then after he equips skula on the castle, then he can move in the water unaffected like gravity
+suit"; section 4's row: Undine lets him walk on the surface, as in Aria. Lane E's fifth piece of the Opus 5.5 round
+(`m8-orchestration.md`). `src/soma/soma.c` (the rule, Undine's surface, `struct Water`), `src/soma/combat.c`
+(`sc_resolve`: the yellow soul and Galamoth from his record); spike `tools/spikes/soma-mode/water.py`; check
+`soma-water` and `soma-water-mars-demo`.
+
+- **Where Aria's water was measured** (VERIFIED, the spike): the soma-combat lab image, New as Soma, a hand-over to
+  arrival 0x8022 (the transition room 07-38's left end; the probe's castle ids count from 1, so 0x8022 is
+  `crossings/aria.json`'s 34th arrival), then RIGHT into the Underground Reservoir's room 07-04, whose pool he walks
+  into from the ledge at x 72. The room's fish (update pointers at combined 0x088CB855, and the column at 0x088B3F41
+  and 0x088B3AED) hit him and spoil a run; the spike's `KILL=` moves them below the room every frame. The yellow soul
+  is given and equipped in the player block (+0x0F; inventory +0x112). Aria's yellow records (vanilla 0x080E1B08, 12
+  bytes each, read): Undine sets player flag 0x4000, Skula 0x8000 (`Skill_Undine_Skula_..._Use`, cvaos 0x08032204,
+  ors the record's +8 into 0x13260).
+- **Aria with Skula** (VERIFIED, three runs, fish away): walking under water 1.5 px a frame, as on land; a jump from
+  the pool's floor -4.7266 and +0.2266 a frame while A is held, as on land; the frame his body enters the water (the
+  player entity's +0x10 bit 24 comes on) a fall is quartered and his fall's second acceleration (+0x54) starts again
+  from 0: 2.8438 became 0.8125 = 2.8438 / 4 + 0.1016; then the ordinary fall (+0.1172, +0.1328 ... +0.1641) until his
+  head is under (bit 22 on, about 26 px below the surface), from then +1/128 px a frame (2.3594, 2.3672, 2.3750 ...,
+  2.98 when he reached the floor 80 frames on): 0.15625 taken off before the gravity, the Flying Armor's rule
+  (section 31). The rise of a jump under water is untouched; at its top the same rule takes over (0.2109, 0.1719,
+  0.1484, 0.1719 ... then +1/128). The code read agrees in part (cvaos `sub_08014A04`, 0x08015154-0x08015190: on the
+  frame bit 24 comes on, if the speed is over 0 and flag 0x8000 is up, the speed is shifted right by 2 and +0x54 is
+  cleared; the water probe is `sub_08001F3C` at 5 px either side of his middle, 8 px above his feet, VERIFIED read);
+  where bit 22 and the subtraction are made was not read: the 26 px is INFERRED from the positions (the probe 8 px up
+  came on at feet 186.0, the surface's first row 176; bit 22 at feet 203.1, not at 200.7).
+- **Aria with Undine** (VERIFIED, one run): walking off the ledge he falls 16 px and lands on the water's surface
+  (feet on row 175, the surface's first water row 176, INFERRED from the entry above), +0x10 bit 12 on; walks on it at
+  1.5; DOWN crouches (animation 9) and he stays on it; a jump from it is the ordinary one and he lands on it again.
+- **Aria with no yellow soul** (seen once, not measured further): he swims at the surface (animation 40). Not used:
+  the lead's rule replaces it on the station.
+- **On the station.** Fusion marks its liquids itself (mf `ClipdataCheckCurrentAffectingAtPosition`, read): a block
+  with the water behaviour, or the room's damaging effect below its effect line (water 1, lava 2 and 3, acid 4).
+  Every ordinary frame, where his fall starts (his position after the last frame's move, as Aria's probes read it), he
+  probes 5 px either side of his middle 8 px above his feet and his middle 26 px above them. Unless Skula is equipped:
+  the frame the low probe first finds a liquid, a fall is quartered and `MV.ay` set to 0; while the head probe finds
+  one, a fall faster than 0.15625 px a frame loses that much before the gravity (once, not twice with Flying Armor:
+  ASSUMED, Aria not tried with both). The walk, the jump and everything else are his own (Aria's are the same in
+  water). **Reading:** the rule applies in lava and acid too, since Fusion slows Samus in all three liquids unless she
+  has the Gravity Suit (mf `SamusUpdatePhysics`, read) and Skula is that suit to him; the lead named water only.
+  **Undine:** a falling body whose feet row was out of water and whose next floor row is water under any of his three
+  columns lands on the surface (feet on the last row above the water), as on ground: his landing sound, a sword
+  swing's end, the ground's state, so he walks, crouches, slides and jumps there. Water only, not lava or acid.
+  **Not here:** on a ladder or as the Giant Bat (their frames skip the ordinary one); the splash sound (Aria plays it
+  when he enters faster than 1.5 px a frame: `sub_0803319C(0)`, not built); Fusion halves Samus's climb in water
+  (`m8-soma-mode.md` 28), not his. `struct Water` at 0x03006390-0x03006397 (lane E's reserve): the yellow soul and
+  Galamoth read from his record by `sc_resolve` (at the arrival and after his page changes them), the two probes'
+  last state, on the surface, counters. No OBJ tiles, palette row or patch site.
+- **The check** (`tools/emu_checks/soma_water.py`): three sessions (no yellow soul, Skula, Undine in his record), the
+  Main Deck's docking hall (arrival 0x0002). A walk and a fall from 60 px above the floor in the dry room; then the
+  room is given water 40 px deep in RAM (`gCurrentRoomEntry` +1 `bg0Prop`, +0x12 `effectY`, +0x14 `damagingEffect`
+  1, and `gEffectYPosition`) and the same again. No yellow soul: life.c reads water at his feet; the walk is the dry
+  one (1.5 px a frame); the fall is the dry one until the entry, where 3080 became 874 (= 3080 / 4 + 104, the rule
+  that turns Aria's 2912 into 832), then +120, +136, +152, +168 ... and +8 a frame (1/128 px) for the last six frames
+  to the floor; he lands 9 frames later (39 against 30). Skula: walk and fall the dry ones to the frame, nothing
+  quartered. Undine: the fall ends on the row above the effect line and he stays there 30 frames; on it he walks at
+  1.5 px a frame and crouches with DOWN on the same row. VERIFIED on the vanilla and mars-demo bases. Mutations:
+  `none` (`SOMA_MUT_WATER_NONE`, water does nothing): the no-soul session fails (no entry, the dry landing);
+  `undine` (`SOMA_MUT_UNDINE_NONE`, the surface no floor): the Undine session fails (he sinks to the floor). Recorded
+  in `build/mut-water-none`, `build/mut-water-undine`.
+
+Not run by the check: a real water room of the station (Sector 4's; the room entry's effect was poked in a dry room,
+which is how those rooms mark it: INFERRED to behave the same), a water block (the clipdata behaviour), lava or acid
+as liquids, Undine over a pool narrower than his body, a soul changed on his page while he is in water.

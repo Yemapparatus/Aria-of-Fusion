@@ -949,6 +949,63 @@ struct Panther {            /* at 0x0300638C */
 #endif
 extern u32 sc_float(void);
 extern u32 sc_panther(void);
+/* m8 32: water (the lead, 2026-11-17: "Let's have Soma sink and move slowly by default (match Aria skula movement),
+ * and then after he equips skula on the castle, then he can move in the water unaffected like gravity suit";
+ * "Water: Skula and Undine"). Aria with Skula equipped, measured (tools/spikes/soma-mode/water.py, the Underground
+ * Reservoir's room 07-04 entered from the transition room 07-38, the room's fish moved away; VERIFIED, m8-soma-mode.md
+ * 32): the walk (1.5 px a frame), the jump and its rise are as on land; the frame his body is first in water (Aria's
+ * probe 8 px above his feet, 5 px to either side) a fall's speed is quartered and his fall's second acceleration
+ * starts again from 0; once his head is under (26 px above his feet) a fall faster than 0.15625 px a frame loses that
+ * much before the frame's gravity, as the Flying Armor's float (so it grows by 1/128 px a frame). On the station that
+ * is his movement in water, lava and acid (Fusion's own liquids, the ones that slow Samus without the Gravity Suit:
+ * mf SamusUpdatePhysics) unless Skula is equipped, which frees him as the Gravity Suit frees her. With Undine he
+ * stands and walks on water's surface as in Aria (measured: he lands on it from a fall, walks at 1.5, DOWN crouches
+ * and does not sink). Fusion marks its liquids itself (mf ClipdataCheckCurrentAffectingAtPosition: a water block's
+ * behaviour, or below the room's effect line); his probes ask it. State at IWRAM 0x03006390 (lane E's reserve). */
+struct Water {              /* at 0x03006390 */
+    u8 yellow;              /* +0 the yellow soul equipped in his record (combat.c sc_resolve): 1 Undine, 2 Skula */
+    u8 galamoth;            /* +1 Galamoth (ability soul 5) owned and switched on in his record (sc_resolve; life.c) */
+    u8 wet;                 /* +2 his lower probe was in a liquid at the last ordinary frame */
+    u8 sub;                 /* +3 his head probe likewise */
+    u8 surf;                /* +4 standing on water's surface this frame (Undine) */
+    u8 entries;             /* +5 falls quartered on entering (diagnostic) */
+    u16 sinks;              /* +6 frames the water took 0.15625 off his fall (diagnostic) */
+};
+#define WT (*(volatile struct Water *)0x03006390)
+#define YELLOW_UNDINE 1
+#define YELLOW_SKULA 2
+#define HZ_WATER 1                  /* mf include/constants/clipdata.h HAZARD_* */
+#define HZ_LAVA 2
+#define HZ_ACID 3
+#define WATER_LIFT (0x2800 >> 6)    /* 0.15625 px/f, as the float's */
+#define WET_DY (8 * 4)              /* Aria's probes: 8 px above his feet, 5 px to either side */
+#define WET_DX (5 * 4)
+#define SUB_DY (26 * 4)             /* and 26 px above them (0x1A), his head */
+
+/* A liquid at a point: Fusion's water, lava or acid (its own test), else 0. */
+static u32 liquid(s32 ysub, s32 xsub)
+{
+    u32 h;
+    if (ysub < 0 || xsub < 0)
+        return 0;
+    h = (u32)sa_ClipdataCheckCurrentAffectingAtPosition((u16)ysub, (u16)xsub) & 0xFF;
+    return h == HZ_WATER || h == HZ_LAVA || h == HZ_ACID;
+}
+
+/* Water (only water) under any of his three columns at row ys: Undine's surface. */
+static u32 water_row(s32 xc, s32 ys)
+{
+    s32 d;
+    if (ys < 0)
+        return 0;
+    for (d = -1; d <= 1; d++) {
+        s32 xs = xc + d * (HALF_W - 4);
+        if (xs >= 0 && ((u32)sa_ClipdataCheckCurrentAffectingAtPosition((u16)ys, (u16)xs) & 0xFF) == HZ_WATER)
+            return 1;
+    }
+    return 0;
+}
+
 extern void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded);
 
 u32 soma_update(void)
@@ -1392,13 +1449,32 @@ u32 soma_update(void)
     /* Vertical: gravity, then floor or ceiling. y is the lowest air sub-pixel row of the feet; the floor is y + 1. */
     {
         s32 was = S.grounded, k, f;
+        WT.surf = 0;
         if (!S.onSprite || S.vy < 0) {
 #ifdef SOMA_MUT_OLD_FALL
             S.vy += GRAVITY;
 #else
             s32 v0;
-            if (fl && S.vy > FLOAT_LIFT)
+            u32 wet, sub, skula = WT.yellow == YELLOW_SKULA;
+            /* m8 32: water, as Aria moves him in it with Skula (above): his probes where this frame's fall starts */
+            wet = liquid((y >> 8) - WET_DY, (x >> 8) - WET_DX) || liquid((y >> 8) - WET_DY, (x >> 8) + WET_DX);
+            sub = liquid((y >> 8) - SUB_DY, x >> 8);
+#ifdef SOMA_MUT_WATER_NONE          /* the soma-water check's breakage: water does nothing to him */
+            skula = 1;
+#endif
+            if (!skula && wet && !WT.wet && S.vy > 0) {
+                S.vy >>= 2;                                 /* a fall entering the water: a quarter */
+                MV.ay = 0;
+                WT.entries++;
+            }
+            WT.wet = (u8)wet;
+            WT.sub = (u8)sub;
+            if (fl && S.vy > FLOAT_LIFT) {
                 S.vy -= FLOAT_LIFT;                         /* m8 31: Flying Armor, before the gravity (Aria's) */
+            } else if (!skula && sub && S.vy > WATER_LIFT) {
+                S.vy -= WATER_LIFT;                         /* m8 32: under water, the same rule (one, not both) */
+                WT.sinks++;
+            }
             v0 = S.vy;
             S.vy += v0 < 128 ? GRAVITY : GRAVITY_FALL;     /* m5: Aria's fall (above) */
             if (v0 > -256) {
@@ -1417,10 +1493,18 @@ u32 soma_update(void)
             S.vy = 0;
             S.grounded = 1;
         } else if (S.vy >= 0) {
+            u32 surf = 0;
             f = ny >> 8;
-            if (row_solid(x >> 8, f + 1)) {
+#ifndef SOMA_MUT_UNDINE_NONE        /* the soma-water check's breakage: Undine's surface is not a floor */
+            /* m8 32: Undine: water's surface is a floor for a body that was above it (his feet's row out of water) */
+            if (WT.yellow == YELLOW_UNDINE && !row_solid(x >> 8, f + 1) && !water_row(x >> 8, y >> 8)
+                && water_row(x >> 8, f + 1))
+                surf = 1;
+#endif
+            WT.surf = (u8)surf;
+            if (surf || row_solid(x >> 8, f + 1)) {
                 for (k = 0; k < 64; k++)        /* landed: rise to the surface (slopes give any row) */
-                    if (!row_solid(x >> 8, f - k))
+                    if (surf ? !water_row(x >> 8, f - k) : !row_solid(x >> 8, f - k))
                         break;
                 ny = (f - k) << 8;
                 if (!was && S.vy > GRAVITY) { extern void soma_snd(u32 ev); soma_snd(2); }   /* m4 sound: his landing */

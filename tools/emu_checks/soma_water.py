@@ -1,0 +1,211 @@
+"""Soma in the station's water (docs/design/m8-soma-mode.md 32): src/soma/soma.c (the water rule, Undine's surface),
+combat.c sc_resolve (his yellow soul). The lead's rule (00-lead-directives.md, 2026-11-17): by default he sinks and
+moves as Aria moves him under water with Skula; with Skula equipped water does not affect him; Undine lets him walk
+on the surface.
+
+soma-water           vanilla base; the soma-life image (hero units, the test unit hero-probe). Three tracer sessions,
+  one per yellow soul (none, Skula, Undine) in his record (written from Aria's own player block, the soul owned and
+  equipped), each: New with SOMA, a hand-over to the Main Deck's docking hall (arrival 0x0002), his feet put on its
+  floor. A walk on the floor and a fall from 60 px above it, in the dry room; then the room is given water 40 px
+  deep (the room entry's damaging effect 1 and its effect line poked in RAM, which is how Fusion marks a room's water:
+  mf ClipdataCheckCurrentAffectingAtPosition), and the same walk (under water) and fall again:
+  - none: Fusion reports water at his feet (life.c's hazard byte); the walk is the dry one (1.5 px a frame, Aria's
+    with Skula); the fall is the dry one until his body enters the water, where it becomes a quarter of the frame
+    before's plus the gravity alone (Aria's rule, measured there: 2.8438 to 0.8125 px a frame, which the same rule
+    gives); once his head is under, his fall grows by 1/128 px a frame (Aria's: 8/1024) to the floor; he lands
+    later than in the dry room.
+  - Skula: the walk and the whole fall, landing frame included, are the dry ones; no fall is quartered.
+  - Undine: the fall ends on the water's surface (his feet on the row above the effect line) and he stays on it 30
+    frames; he walks on it at 1.5 px a frame and crouches on it with DOWN without sinking.
+soma-water-mars-demo The same on the MARS demo base (skipped without the MARS patch).
+
+Mutations (SOMA_WATER_MUTATE), each must make the check fail:
+  none     SOMA_MUT_WATER_NONE: water does nothing to him (the none session fails).
+  undine   SOMA_MUT_UNDINE_NONE: Undine's surface is no floor (the Undine session fails).
+"""
+import json
+import os
+
+from . import _common as C
+from . import soma_visitor as V
+from .soma_life import Play, F_X, F_Y, LIFE
+
+HALL = 0x0002
+SOMA_S = 0x03006000               # soma.c struct SomaState: +2 grounded, +4 x, +8 y, +0x10 vy (sub-pixels << 8)
+WATER = 0x03006390                # soma.c struct Water: +0 yellow, +2 wet, +3 sub, +4 surf, +5 entries, +6 sinks
+ROOM_ENTRY = 0x030000A4           # gCurrentRoomEntry (mf linker.ld): +1 bg0Prop, +0x12 effectY, +0x14 damagingEffect
+EFFECT_Y = 0x03000044             # gEffectYPosition
+FLOOR_Y = 11 * 64 - 1             # put there, he stands on the docking hall's floor (as soma-float)
+DEPTH, DROP = 40 * 4, 60 * 4      # the water 40 px deep; his fall from 60 px above the floor
+UNDINE, SKULA = 1, 2
+YELLOW_INV = 0x112                # player block: yellowSoulInventory (cvaos structs/ewram.h 0x1336E)
+GRAVITY_FALL = 104                # 0.1016 px a frame (soma.c, Aria's)
+ARIA_ENTRY = (2912, 832)          # Aria with Skula, measured (water.py): the fall entering, 2.8438 -> 0.8125 px a frame
+ARIA_SUNK = 8                     # and under water, at the top of the second acceleration: + 1/128 px a frame
+MUT_DEFINES = {"none": "SOMA_MUT_WATER_NONE", "undine": "SOMA_MUT_UNDINE_NONE"}
+
+
+def s32(v):
+    return v - (1 << 32) if v & 0x80000000 else v
+
+
+def session(img, out, want, yellow):
+    p = Play(img, out, "tmp-w%d" % yellow)
+    t = p.t
+    r = {"yellow": yellow}
+    tag = {0: "none", SKULA: "Skula", UNDINE: "Undine"}[yellow]
+
+    def place():
+        t.write(F_X, 16, 200 * 4)
+        t.write(F_Y, 16, FLOOR_Y)
+        t.run(10)
+        t.keys("LEFT")
+        t.run(1)
+        t.keys("none")
+        t.run(30)
+
+    def state():
+        return (s32(t.read(SOMA_S + 4, 32)), s32(t.read(SOMA_S + 8, 32)), s32(t.read(SOMA_S + 0x10, 32)),
+                t.read(SOMA_S + 2, 8))
+
+    def walk():
+        t.keys("RIGHT")
+        xs = []
+        for _ in range(20):
+            t.run(1)
+            xs.append(state()[0])
+        t.keys("none")
+        t.run(20)
+        return [b - a for a, b in zip(xs, xs[1:])][4:]
+
+    def drop(height, after=0):
+        """Put him `height` sub-pixels above the floor at rest; his fall to the landing, a row a frame."""
+        t.write(F_X, 16, 200 * 4)
+        t.write(F_Y, 16, r["floor"] - height)
+        rows = []
+        for _ in range(200):
+            t.run(1)
+            st = state()
+            rows.append(st)
+            if st[3] and len(rows) > 2:
+                break
+        for _ in range(after):
+            t.run(1)
+            rows.append(state())
+        return rows
+
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
+        if yellow:
+            block[0x0F] = yellow
+            block[YELLOW_INV + yellow // 2] |= 1 << (4 * (yellow & 1))
+        want(p.put_record(bytes(block), 100, 80) is not None, "%s: the probe could not write his record", tag)
+        aid = p.exit_to(HALL)
+        want(aid == HALL and p.fusion_lit(), "%s: no arrival in the docking hall (%r)", tag, aid)
+        r["unit_yellow"] = t.read(WATER, 8)
+        want(r["unit_yellow"] == yellow, "%s: the unit read yellow soul %d from his record", tag, r["unit_yellow"])
+        place()
+        r["floor"] = state()[1] >> 8
+        r["dry_walk"] = walk()
+        dry = drop(DROP)
+        surface = r["floor"] + 1 - DEPTH
+        r["surface"] = surface
+        place()
+        bg0 = t.read(ROOM_ENTRY + 1, 8)
+        t.write(ROOM_ENTRY + 1, 8, bg0 or 1)
+        t.write(ROOM_ENTRY + 0x12, 16, surface)
+        t.write(ROOM_ENTRY + 0x14, 8, 1)
+        t.write(EFFECT_Y, 16, surface)
+        t.run(5)
+        r["effect_y"] = t.read(EFFECT_Y, 16)
+        r["hazard_at_feet"] = t.read(LIFE + 0x0C, 8)
+        want(r["hazard_at_feet"] == 1 and r["effect_y"] == surface,
+             "%s: Fusion does not report water at his feet (hazard %d, effect line %d)", tag, r["hazard_at_feet"],
+             r["effect_y"])
+        r["wet_walk"] = walk()
+        place()
+        e0 = t.read(WATER + 5, 8)
+        wet = drop(DROP, after=30 if yellow == UNDINE else 0)
+        t.shot(os.path.join(out, "W-%s.png" % tag))
+        r["entries"] = t.read(WATER + 5, 8) - e0
+        r["sinks"] = t.read(WATER + 6, 16)
+        r["dry_vy"] = [row[2] for row in dry]
+        r["wet_vy"] = [row[2] for row in wet]
+        r["wet_y"] = [row[1] >> 8 for row in wet]
+        r["dry_land"], r["wet_land"] = len(dry), len([w for w in wet])
+        want(r["dry_walk"] == [1536] * len(r["dry_walk"]), "%s: the dry walk is not 1.5 px a frame: %r", tag,
+             r["dry_walk"])
+        if yellow == UNDINE:
+            land = next((i for i, row in enumerate(wet) if row[3] and i > 2), None)
+            r["undine_land"] = land
+            want(land is not None and all(row[3] and row[1] >> 8 == surface - 1 for row in wet[land:]),
+                 "Undine: he does not stand on the water's surface (row %d) after the fall: %r", surface - 1,
+                 [(row[1] >> 8, row[3]) for row in wet])
+            r["surf_walk"] = walk()
+            r["surf_walk_y"] = state()[1] >> 8
+            t.keys("DOWN")
+            t.run(10)
+            r["surf_crouch_y"] = state()[1] >> 8
+            r["surf_crouch_move"] = t.read(SOMA_S + 0x23, 8)
+            t.keys("none")
+            t.run(5)
+            want(r["surf_walk"] == [1536] * len(r["surf_walk"]) and r["surf_walk_y"] == surface - 1,
+                 "Undine: the walk on the surface is not 1.5 px a frame on row %d: %r, row %d", surface - 1,
+                 r["surf_walk"], r["surf_walk_y"])
+            want(r["surf_crouch_y"] == surface - 1 and r["surf_crouch_move"] == 1,
+                 "Undine: DOWN on the surface does not crouch on it (row %d, move %d)", r["surf_crouch_y"],
+                 r["surf_crouch_move"])
+        elif yellow == SKULA:
+            want(r["wet_walk"] == r["dry_walk"], "Skula: the walk in water is not the dry one: %r", r["wet_walk"])
+            want(r["wet_vy"] == r["dry_vy"], "Skula: the fall in water is not the dry one:\n dry %r\n wet %r",
+                 r["dry_vy"], r["wet_vy"])
+            want(r["entries"] == 0, "Skula: a fall was quartered (%d)", r["entries"])
+        else:
+            want(r["wet_walk"] == r["dry_walk"], "none: the walk in water is not Aria's (the walk): %r", r["wet_walk"])
+            dv, wv = r["dry_vy"], r["wet_vy"]
+            i = next((k for k in range(min(len(dv), len(wv))) if dv[k] != wv[k]), None)
+            r["entry_frame"] = i
+            want(i is not None and i > 2, "none: the fall in water left the dry one at frame %r", i)
+            if i is not None:
+                want(dv[i - 1] > 0 and wv[i] == (wv[i - 1] >> 2) + GRAVITY_FALL
+                     and ARIA_ENTRY[1] == (ARIA_ENTRY[0] >> 2) + GRAVITY_FALL,
+                     "none: the fall entering the water is not quartered as Aria's (%d -> %d)", wv[i - 1], wv[i])
+                d = [b - a for a, b in zip(wv[i:-1], wv[i + 1:-1])]
+                r["wet_d"] = d
+                want(d[-3:] == [ARIA_SUNK] * 3,
+                     "none: under water his fall does not grow by 1/128 px a frame: %r", d)
+            want(r["entries"] == 1, "none: %d entries quartered, not 1", r["entries"])
+            want(r["wet_land"] > r["dry_land"], "none: he did not land later in water (%d, dry %d)", r["wet_land"],
+                 r["dry_land"])
+    finally:
+        t.close()
+    return r
+
+
+def soma_water(check="soma-water", base=None):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_WATER_MUTATE", "")
+    name = "soma-water" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
+    img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
+                             test_hooks="hero-probe",
+                             defines={MUT_DEFINES[mut]: 1} if mut else None, **C.base_opts(base))
+    res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    for yellow in (0, SKULA, UNDINE):
+        res["Y%d" % yellow] = session(img, out, want, yellow)
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"soma-water": soma_water,
+          "soma-water-mars-demo": lambda: soma_water("soma-water-mars-demo", "mars-demo")}
