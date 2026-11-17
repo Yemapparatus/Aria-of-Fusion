@@ -348,7 +348,7 @@ data), check `soma-pickups-major`, spike `tools/spikes/soma-pickups/data_pad.py`
   him for good; what Samus's poses do to his picture while it holds him was not looked at (lane B's).
 - **The Core-X with Soma:** no boss can be fought as him yet (lane B). A Core-X written into a free sprite slot at
   his middle (pose 0x5E, "waiting at target"; Samus collision `SSC_CORE_X_ABILITY`; a copy of the data pad's slot for
-  a valid animation; not drawn) is taken by Fusion's own sprite-Samus collision, which uses Samus's box (his position,
+  a valid animation, its work bytes 0, always active; not drawn) is taken by Fusion's own sprite-Samus collision, which uses Samus's box (his position,
   the unit keeps it): the absorption starts, MARS's call gives the spot's bit, and the message box follows
   (VERIFIED, `data_pad.py ... CORE=0x56 0x5e`, and the check). Seen with it: the Core-X refills Samus's energy
   (`SpriteUtilRefillSamus(400, 50, 10)`) and his HP and MP rose to 320 and 60 at the box (VERIFIED, the HUD), which is
@@ -413,3 +413,52 @@ playtest image's mode grant is 1).
 
 `EMU_SLOTS=5 make test JOBS=5` in the lane's worktree: 187 unit tests OK, 176 emulator checks PASS (the 175 of P1 and
 `soma-pickups-major`), none failed or skipped (VERIFIED, run before the commit).
+
+## 11. The first slice in the playtest image: what his page shows he got (2026-11-17)
+
+Spike `tools/spikes/soma-pickups/slice.py AREA` on the built playtest image (`make samus-mode` at P2's commit, SHA-1
+19aa3673570976b4f1a1af409ed1d61584914387): New as SOMA on a blank chip, the castle's opening skipped (A, START),
+Mina's "Go to the station?", Yes, Fusion's release under the ship and a RIGHT tap. Then each seed spot of the area:
+Fusion's own room load from one of the spot's room's doors, his position written into the tank's block or onto the
+data pad, or (a boss's spot) its Core-X poked at him in the Main Deck's data room (no boss can be fought yet); every
+box pictured (`build/soma-pickups/slice/<area>-<n>-box.png`); then his page (START, R: `page-<area>.png`) and every
+choosing row stepped round with RIGHT, read back from the page's map (`page-<area>.json`). One run per area, a fresh
+game each: the Main Deck, Sector 1, Sector 2. MARS's two metroid spots and the two event consoles were not taken.
+VERIFIED, all of it, by those runs:
+
+- **The Main Deck** (13 spots tried): given, with their boxes: the data room's Slime; Potion x3; Cestus, Lance,
+  Yasutsuna; the Scarf; the canisters of rooms 35 (Grave Keeper, Bat, Skeleton, Merman), 69 (Killer Fish, Dead
+  Warrior, Blue Crow, Peeping Eye, Zombie Soldier) and 73 (Ghost, Witch, Succubus, Siren). His page: red souls
+  Winged Skeleton, Bat, Skeleton, Merman, Killer Fish, Blue Crow, Zombie Soldier, Ghost, Siren, Slime; blue Witch;
+  yellow Dead Warrior, Peeping Eye, Succubus; weapons Knife, Yasutsuna, Lance, Cestus; armour Casual Clothes;
+  accessory Scarf; Potion x3; ability Grave Keeper ON (the canister of room 35 holds that ability soul, the back-dash).
+  Not given: Arachnus's Skeleton Blaze (below), and the hidden tanks of rooms 7, 45 and 47 (Lucky Charm, Short Sword,
+  a canister): MARS's list marks them hidden; standing in a hidden block does not take it (as for Samus, the block
+  must be shot open first; INFERRED). **The Quarantine Bay's spot (room 71, Malphas) was not taken:** the room's
+  clipdata holds no tank at block (6, 9) at a new game (clip value 0 there and in the blocks around it, read from
+  RAM after the room load), so the double jump the lead moved there is not on the station at the start of the game
+  in this image. When the room gets its tank (a later event's room state, or never on the bare base) was not looked
+  into: **for the lead and the next agent of the lane, this decides whether row 49 works.**
+- **Sector 1** (12 spots): the Charge Core-X's Vjaya (by the poke); Potion, Melon, Anti-Venom; Bamboo Sword, Rapier,
+  Hammer; Silk Robe; the canisters of rooms 17, 44 and 52. Page: red Winged Skeleton, Tiny Devil, Durga, Rock Armor,
+  Student Witch, Arachne, Fleaman, Evil Butcher; blue Final Guard, Great Armor; yellow Flesh Golem, Tsuchinoko, Giant
+  Worm, Wooden Golem; weapons Knife, Vjaya, Bamboo Sword, Hammer, Rapier; armour Casual Clothes, Silk Robe; items
+  Potion, Anti-Venom, Melon. Not given: the hidden tanks of rooms 30 and 47 (High Potion, Uncurse Potion).
+- **Sector 2** (19 spots): the data room's Buer; High Potion, Tasty Meat, Mana Prism, Ancient Book 1; Broadsword,
+  Whip Sword, Bastard Sword, Cutall, Dainslef; Heart Pendant, Samurai Armor, Sherman Ring; the canisters of rooms 25
+  and 33. Page: red Winged Skeleton, Waiter Skeleton, Altair, Mudman; blue Buer, Catoblepas, Bone Pillar; yellow
+  Zombie, Lubicant, Headhunter; six weapons; two accessories, Samurai Armor; four items (the page shows "ANCIENT
+  BOO": its item column is 11 characters). Not given: Zazabi's Giant Bat (below), the hidden tanks of rooms 21, 50
+  (3, 24) and 55 (10, 26).
+- **The ability Core-X poke was not taken up in the playtest image** (Arachnus 0x3F, Zazabi 0x44: the sprite stood,
+  no absorption, in both runs), while the beam Core-X's (Charge, 0x56) was, and both kinds are in the check's image.
+  Not found why; it is a test poke, not the game's way (a real boss fight's Core-X is lane B's), so it says nothing
+  yet about Arachnus's and Zazabi's real spots. The first runs also showed that sprites which are not "always active"
+  stand still while he keeps the facing pose the ship's release leaves him in, until a direction is pressed (the
+  poke now marks itself always active).
+- **A canister of five souls names four in its box:** room 69's box reads "Killer Fish, Dead Warrior / Blue Crow,
+  Peeping Eye" (`0-013-box.png`); the fifth, Zombie Soldier, is given (his page lists it) but not named. The message
+  is cut at two lines of 26 characters (section 6). A fault for the next piece: a third line, shorter names or a
+  count ("+1").
+- His HP read 272/320 at the end of the Sector 1 run (something hurt him on the way; not looked into) and 320/320
+  elsewhere; level 1, experience 0 (no kills).

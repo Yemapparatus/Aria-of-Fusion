@@ -95,7 +95,8 @@ def onto_pad(t):
 
 def core_x(t, sid):
     """Sprite slot CORE_SLOT a Core-X at his middle: a copy of the slot of the data pad (a valid animation), then
-    exists, on screen, not drawn; id, pose waiting at target, hitbox +-32 subpixels, Samus collision 'Core-X ability'."""
+    exists, on screen, not drawn; id, pose waiting at target, hitbox +-32 subpixels, Samus collision 'Core-X ability',
+    its work bytes 0 and always active."""
     b = bytearray(t.mem(SPRITES + 1 * SPR, SPR))
     y, x = t.read(F_Y, 16) - 40, t.read(F_X, 16)
     b[0:2] = (0x0007).to_bytes(2, "little")
@@ -104,7 +105,9 @@ def core_x(t, sid):
         b[o:o + 2] = (v & 0xFFFF).to_bytes(2, "little")
     b[0x1D], b[0x24], b[0x25], b[0x26] = sid, CORE_POSE, SSC_CORE_X_ABILITY, 0
     b[0x27] = b[0x28] = b[0x29] = 0x20
-    b[0x34] = 0
+    b[0x2D:0x32] = bytes(5)                     # work0-work4: the idle drift's table offsets start at 0
+    b[0x34] = 0x01                              # primary, always active (sprites that are not stand still while he
+                                                # keeps the release's facing pose: measured in the playtest image)
     for i in range(0, SPR, 4):
         t.write(SPRITES + CORE_SLOT * SPR + i, 32, int.from_bytes(b[i:i + 4], "little"))
 
