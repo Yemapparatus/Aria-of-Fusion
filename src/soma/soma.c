@@ -144,6 +144,8 @@ extern volatile u8 sa_gSpriteData[];
 extern volatile u8 sa_gBackgroundsData[];   /* +0x1E u16 clipdataHeight in blocks */
 extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
 extern void soma_hero_kill(u32 slot);
+extern u32 boss_k(u32 slot);                                   /* Lane B (boss.c) */
+extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lane B (boss.c) */
 extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* struct SpriteData[24], 0x38 bytes each (mf include/structs/sprite.h) */
 
 #define KEY_A 1
@@ -379,7 +381,9 @@ static void swing_box(const struct Prof *p, s32 t, s32 *l, s32 *r, s32 *tp, s32 
 static void swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
+    u32 k;
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
+    boss_attack(&W.hitMask, l, r, t, b);    /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -404,9 +408,10 @@ static void swing_hit(s32 l, s32 r, s32 t, s32 b)
             W.blocked++;
             continue;
         }
+        k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = W.atk + W.frac[i];
-        W.frac[i] = (u8)(dmg % SOMA_DMG_OUT_K);
-        dmg /= SOMA_DMG_OUT_K;
+        W.frac[i] = (u8)(dmg % k);
+        dmg /= k;
         W.lastDmg = (u8)dmg;
         if (dmg == 0)
             continue;

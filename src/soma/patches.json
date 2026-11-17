@@ -256,6 +256,19 @@
         }
       },
       "why": "Lane P2, the Soma mode's ability and event spots (docs/design/m8-soma-pickups.md 10; src/soma/pickups.c): MARS's ObtainMajorLocation (nonlinear/common.s, MARS address 0x08083BAC; r0 the major-location number, called by the data rooms, the bosses' Core-X, the story's consoles and the security rooms). Its first eight bytes (ldr r3, =MiscProgress; movs r2, #1; lsls r2, r0; ldr r1, [r3, #8]) are straight code at a function entry, r3 free; soma_pk_major_entry gives Soma the seed's things while he is the hero (MARS's own call runs for its bit, jingle and message, her kit put back) and returns MARS's message number to the caller. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard)."
+    },
+    {
+      "name": "soma-pad-detect",
+      "engine": "fusion",
+      "at": "0x0802A0B8",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "boss_pad_detect",
+      "guard": {
+        "len": 8,
+        "sha1": "cbb29592ebbfbd05792c54d3d4bd7483f36ce81c"
+      },
+      "why": "Lane B (docs/design/m8-soma-bosses.md 3, boss.c): NavPadDetectSamus (mf navigation_pad.c), asked by the navigation, data, security, operations-room and recharge pads whether the hero stands on them; a void function, so r3 is free at entry, and lr is the caller's. boss_pad_detect does the vanilla test itself and returns to the caller; with Soma's switch set it also answers no while he moves (his horizontal speed not 0), so a pad takes him only when he stops on it, as Samus at her speed is taken. The function's 0x38 bytes are the same on MARS (VERIFIED, compared in the bare MARS base)."
     }
   ]
 }

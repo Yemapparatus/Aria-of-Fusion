@@ -85,6 +85,8 @@ extern u32 sa_ClipdataProcess(u16 y, u16 x);
 extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
 extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
 extern void soma_hero_kill(u32 slot);
+extern u32 boss_k(u32 slot);                                   /* Lane B (boss.c) */
+extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lane B (boss.c) */
 
 #define DIR (*(volatile u16 *)(sa_gSamusData + 0x12))
 #define KEY_RIGHT 0x10
@@ -394,6 +396,8 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     s32 cx = sp->x >> 8, cy = sp->y >> 8, i, hw = sp->on == SL_ON ? SL_HALF : SP_HALF_W;
     s32 hh = sp->on == SL_ON ? SL_HALF : SP_HALF_H;
     s32 l = cx - hw * 4, r = cx + hw * 4, t = cy - hh * 4, b = cy + hh * 4;
+    u32 kk;
+    boss_attack(&C.hitMask[k], l, r, t, b);     /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -411,9 +415,10 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
         C.hitMask[k] |= 1u << i;
         if ((s[0x34] & ((1 << 3) | (1 << 6))) || !(sa_ProjectileGetSpriteWeakness((u8)i) & WEAK_MISSILE))
             continue;
+        kk = boss_k((u32)i);                /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = (rec[10] | rec[11] << 8) + W_FRAC[i];
-        W_FRAC[i] = (u8)(dmg % SOMA_DMG_OUT_K);
-        dmg /= SOMA_DMG_OUT_K;
+        W_FRAC[i] = (u8)(dmg % kk);
+        dmg /= kk;
         if (dmg == 0)
             continue;
         sa_ProjecileDealDamage((u8)i, (u16)dmg);

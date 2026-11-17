@@ -96,3 +96,6 @@ soma_mars_obtain_minor          0x08083BD8  thumb  fusion  base=mars     # MARS 
 soma_pk_tank_resume             0x0806C400  thumb  fusion  base=mars     # MARS address: the tank touch after the call (tank-majors.s @@cont), r1 = TimeStopTimer
 soma_pk_render_resume           0x0807965C  thumb  fusion  base=mars     # MARS address: RenderMessage (messages.s) after its first eight bytes
 soma_pk_major_resume            0x08083BB4  thumb  fusion  base=mars     # MARS address: ObtainMajorLocation (nonlinear/common.s) after its first eight bytes (P2)
+# Lane B (m8-soma-bosses.md, boss.c): the pads and bosses with Soma
+sa_gCurrentSprite               0x030006BC  data   fusion   # mf gCurrentSprite (struct SpriteData, linker.ld)
+sa_SoundPlayNotAlreadyPlaying   0x08002854  thumb  fusion   # Lane B: mf audio_wrappers.c (u16 sound), Zazabi's hurt sound
