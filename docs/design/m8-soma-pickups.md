@@ -5,7 +5,9 @@ Lane P of `m8-orchestration.md`. The placement table of `m8-soma-mode.md` 18, ap
 the first piece of them built: **the station's tank spots give Soma his things while he is the hero.** The second
 piece (P2, section 10): **the ability spots, a data room's download and a boss's Core-X, give him the spot's soul or
 weapon**, and the event spots through the same call. Section 11 is what the first slice's spots give him in the
-playtest image. Claims are tagged as in every
+playtest image. Section 12 (P3, round 2): **the Quarantine Bay's tank, so that Malphas is taken on his first visit**,
+and the gaps round 1 left (the ability Core-X in the playtest image, the five-soul canister's box, hidden tanks, the
+bare MARS base's tank slot). Claims are tagged as in every
 design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
@@ -462,3 +464,149 @@ VERIFIED, all of it, by those runs:
   count ("+1").
 - His HP read 272/320 at the end of the Sector 1 run (something hurt him on the way; not looked into) and 320/320
   elsewhere; level 1, experience 0 (no kills).
+
+## 12. P3 (round 2): the Quarantine Bay's tank, and the gaps round 1 left
+
+Round 2, lane P's first piece (`m8-orchestration.md` 8), in the lane's worktree (branch `soma/r2-pickups`).
+
+### 12.1 When the Quarantine Bay gets its tank: never, without MARS's per-seed patcher
+
+Measured first (VERIFIED unless tagged):
+
+- **Vanilla Fusion has no item in the Quarantine Bay.** Main Deck room 71's clipdata, decoded from the ROM (Fusion's
+  RLE, `mf room.c RoomRleDecompress`, read), is air at the seed's block (6, 9) and has no tank value anywhere; every
+  other tank spot of MARS's list holds a tank value there (0x62-0x69). The room has no event variant: its room entry
+  (`mf rooms_data.c`, `sMainDeckRoomEntries[71]`) names one clipdata and no spriteset events, the room load reads that
+  one clipdata (`RoomLoadBackgrounds`), and no code in `ref/mf` writes a tank into a room (`BgClipSetClipdataBlockValue`
+  and its kin are called by block code only: read). Its only event is the Quarantine Bay Hornoad's (`hornoad.c`).
+- **The tank is MARS's addition, written per seed.** MARS's location list has "area 0, room 71, block (6, 9),
+  Missile Tank, not hidden" (`mars_patcher/mf/data/locations.json`), its base minimap edits "Add Item to Quarantine
+  Bay", and its per-seed patcher writes every location's tank into its room (`mars_patcher/mf/item_patcher.py`,
+  read: the clip value of the location's slot in its room, 0x62, 0x63, 0x68, and for a visible tank the BG1 block,
+  the tileset's metatile among 0x40-0x4F whose first tile is the slot's tank tile). MARS's own room edit of this room
+  is `room-edits/main-deck/room-47.s` (hex 0x47 = 71: the file names rooms in hex), which only changes its Hornoad.
+  On the bare MARS base (the playtest image's: the patcher never ran) block (6, 9) is clip 0, BG1 0; on the seeded
+  `mars-demo` base it is clip 0x62, BG1 0x46, and that base's room entry points at a new clipdata and BG1 (read from
+  the three bases' ROMs). So **the room never gets its tank on the bare base**, at any event; round 1's reading
+  "clip 0 at a new game" was the whole story.
+- **Of the seed's other tank spots** only MARS's two metroid spots (Main Deck room 46, Sector 1 room 32) lack a tank
+  on the bare base too; they are a sprite's spots, not tanks, and are left as they are (not looked into further).
+
+### 12.2 Built: the tank written into the loaded room
+
+A data-only change in the ROM was looked at first and not taken: the patcher's own way (a new clipdata and BG1 for
+room 71, the room entry's two pointers repointed) needs two `word` patches on those pointers, but every patch's guard
+is checked on every MARS base (`make guards`), the `mars-demo` base uses the bare base's guards (`"like": "mars"`),
+and its two pointers are different there (the patcher repointed them), so no guard serves both; overwriting the old
+data in place would put bytes derived from the ROM into `patches.json`. So the same two values are written at the
+room's load instead, which changes no room data in the ROM:
+
+- **The generator** (`tools/soma_pickups.py room_adds`, part of `asm`): for every seed tank spot (not a metroid spot)
+  whose block in the image base's own room data holds no tank, the tank of its MARS room slot: area, room, block,
+  the clip value (`TANK_CLIPS[slot]`) and the BG1 metatile (from the room's tileset, as the patcher finds it), into
+  the generated table `soma_pk_adds`. On the bare base exactly one: **Main Deck room 71, block (6, 9), clip 0x62, BG1
+  0x46** (VERIFIED, the build's `combined.json` `soma_pickups.room_adds`), the values the patcher wrote on
+  `mars-demo` (VERIFIED, read there); on `mars-demo` none (VERIFIED).
+- **The hook** (`src/soma/pickups.c soma_pk_room_tanks`, patch `soma-pk-room` at MARS address 0x0806CE40, MARS's
+  `RemoveCollectedTanks`, `mf BgClipRemoveCollectedTanks`): the room load calls it once the room's clipdata and BG1
+  are decompressed and before they are drawn (`mf room.c RoomLoad`, read). For a table entry of the loaded room whose
+  block is air it writes the clip value into the loaded clipdata and the metatile into the loaded BG1, then MARS's own
+  function runs as always: it removes the tank when its collected bit is set and otherwise loads the tank's
+  graphics (and moves the BG1 block to its alternate picture, 0x53: measured). **What is edited, exactly: the loaded
+  copy of Main Deck room 71, block (6, 9): clip 0 to 0x62, BG1 0 to 0x46. No ROM byte of the room.** Images built
+  with `--soma-pickups` only (define `SOMA_PICKUPS`: the playtest image); MARS bases only.
+- **For either hero**: the room is the same for both. With Samus the spot gives MARS's own item there (a Missile Tank:
+  MARS's table entry, read; ASSUMED given as at any tank, not run).
+- Measured with Soma (spike `tools/spikes/soma-pickups/quarantine.py` and the check below, the playtest image): Fusion's
+  room load from door 167 (the room's only door) puts him at x 472 px; LEFT with A at each wall carries him over the
+  room's two 2-block pillars (his jump rises 37 px) to the tank in 385 frames; MARS's touch, the box "Malphas" /
+  "Ability soul", his record +0x137 0x00 to 0x01 (Malphas's owned nibble) and +0x13A 0x00 to 0x04 (its switch), his
+  abilities 1 to 5; a jump with a second A press then rises 56 px against 37 (VERIFIED).
+
+### 12.3 The five-soul canister's box: the rest counted
+
+`pickups.c message`: on the second line, room for " +N" is kept while more names follow, and the names that did not
+fit are counted there. Room 69's canister now reads "Killer Fish, Dead Warrior" / "Blue Crow, Peeping Eye +1"
+(VERIFIED, the check below; all five souls are in his record as before). A third line was not tried (MARS's box draws
+two). Every canister of the seed has four or five souls, so at most "+1" (INFERRED from the generator's rule, 4.).
+
+### 12.4 The ability Core-X in the playtest image, and hidden tanks
+
+- **The ability Core-X is taken up in the playtest image** (round 1's slice runs said it stood without absorption):
+  Arachnus's (sprite 0x3F) and Zazabi's (0x44), written at him in the Main Deck's data room as round 1 did, each set
+  MARS's bit within a frame, show the box with the seed's thing (Skeleton Blaze / Ability soul; Giant Bat / Blue
+  soul) and change exactly that thing's bytes of his record (VERIFIED, the check below). Why round 1's runs did not
+  was not found (ASSUMED: something since, such as lane B's merge or the poke's always-active mark, which round 1
+  added after its first runs). A real fight's Core-X is lane B's and lane E's.
+- **Hidden tanks: he can reveal and take them.** Fusion reveals a hidden tank with the beam, bomb, missile and power
+  bomb actions (`mf block.c`, `TANK_WEAKNESS`, read); his sword has no block action, the Winged Skeleton's spear (the
+  soul a new game's Soma has) runs its tip through `ClipdataProcess` with the missile's (`combat.c`, read). Measured on
+  Main Deck room 45's hidden tank (block (4, 6), the seed's Short Sword): three B swings beside it leave it hidden
+  (clip 0x64); a spear thrown standing beside it does not reveal it either (its tip starts past the block: the spear
+  appears 12 px in front, its tip 14 px further, and is first tested after a 4 px move, so beside a wall it is already
+  in the next block); **a spear thrown in a jump from the floor below (x 114 px, thrown when his feet are 130 px or
+  higher) reveals it** (clip 0x64 to 0x801C, MARS's `RevealTank`), and LEFT with jumps then takes it: the box "Short
+  Sword" / "Weapon", his record's count 0 to 1 (VERIFIED, the check). The other souls with those actions (the Slime:
+  missile; Buer: bomb; Mandragora: power bomb) reveal them by the same table (INFERRED, not run); the Giant Ghost
+  (screw attack) and the Black Panther (speed booster) do not (INFERRED, `TANK_WEAKNESS`). For the lead and lane E:
+  the standing throw beside a block missing it is the spear's own geometry, not a pickup fault.
+
+### 12.5 The bare MARS base's tank slot, fixed for every image
+
+Round 1 fixed the wrong-slot defect (section 5) only in images with `--soma-pickups`. Now the Fusion unit fixes it on
+every MARS-base image: `src/fusion/tank_index.c`, patch `fusion-mars-tank-index` at MARS address 0x0806C3CE (MARS's
+slot lookup, 10 bytes, `bases: ["mars"]`, one guard for both MARS bases: VERIFIED by `make guards`), asks MARS's own
+`GetItemIndex` (MARS address 0x08060F62, found as `SetTankAsCollected`'s call: disassembled) for the touched block and
+keeps MARS's slot index only when the block is no location. Images on the vanilla base are unchanged (`make demo`
+SHA-1 14d2e18b3c4dd75eb523d4c0a37f543d5e0486e3, as at the branch point: VERIFIED). On `mars-demo` both indexes are the
+same (INFERRED: the patcher's clip values name the right slot; the suite's `mars-demo` checks are the evidence).
+`pickups.c spot_index` stays (it now finds what MARS was given).
+
+### 12.6 Checks and mutations
+
+All run in the lane's worktree, one at a time, each passing on the built code and failing with its mutation (VERIFIED):
+
+- **`soma-quarantine-bay`** (new; the playtest image's options): New as SOMA, the castle's opening skipped, Mina's
+  question, Yes, the release under the ship; abilities 1. Room 71 by its door: clip 0x62 and a tank picture at (6,
+  9), lane P's add counter 1. Two jumps (one press; two presses): no double jump (both rise 37 px, the unit's flag 0).
+  LEFT with A at the walls: he reaches the tank (frame 385), the box reads "Malphas" / "Ability soul", his souls
+  change in Malphas's nibble and switch only, the block is gone, abilities 5, the chip's record holds it. The room
+  loaded again: no tank (MARS's collected bit). The two jumps again at the door: 37 px and 56 px with the flag set.
+  About 20 s. Mutation `SOMA_QB_MUTATE=room` (`SOMA_MUT_PK_ROOM`: nothing written, the bare room as before): clip 0,
+  no tank reached, no Malphas, no double jump; fails.
+- **`soma-pickups-playtest`** (new; the same image): after the same journey, room 45's hidden tank (the swings, the
+  jump-throw, the take: 12.4), room 69's canister (its position written into the block, as the slice spike does: the
+  box "Killer Fish, Dead Warrior" / "Blue Crow, Peeping Eye +1", the five nibbles), the data room's two ability Core-X
+  (12.4). About 25 s. Mutations (`SOMA_PLAYTEST_MUTATE`): `four` (`SOMA_MUT_PK_FOUR`, the names cut with no count)
+  fails the canister; `major` (`SOMA_MUT_PK_MAJOR`) fails both Core-X; `samus` (`SOMA_MUT_PK_SAMUS`) fails the hidden
+  tank and the canister.
+- **`soma-pickups`** (lane P's, a session added): `bare`, the Samus session on the same options without
+  `--soma-pickups`: her power bombs 0 to 2 and the collected bit set. Mutation `bare` (`FUSION_MUT_TANK_SLOT`): power
+  bombs 0, the box never closed (the time stop); fails. The existing `slot` mutation now also turns the Fusion unit's
+  fix off and still fails.
+
+### 12.7 RAM, patch sites, symbols
+
+- **RAM:** `struct Pk` (0x03006400) +0x0C tanks written into a loaded room, +0x0D the room of the last one (its spare
+  bytes; nothing new). Lane P's round-2 reserve (0x03006500-0x0300653F) is not used. No EWRAM, no OBJ tiles, no
+  palette rows.
+- **Patch sites:** MARS address 0x0806CE40, 8 bytes, `soma-pk-room` (Soma unit, r3, `SOMA_PICKUPS`, MARS bases);
+  MARS address 0x0806C3CE, 10 bytes, `fusion-mars-tank-index` (Fusion unit, r1, every MARS-base image; it ends where
+  `soma-pk-tank` begins, 0x0806C3D8, and the two chain).
+- **Symbols:** Soma unit `soma_pk_room_resume` 0x0806CE48 (`base=mars`); Fusion unit `mars_GetItemIndex` 0x08060F62
+  and `fusion_mars_tank_resume` 0x0806C3D8 (`base=mars`).
+
+### 12.8 Measured state, and what is left
+
+- `EMU_SLOTS=4 make test JOBS=4` in the lane's worktree (with three other lanes' suites running): 187 unit tests OK,
+  192 of 193 emulator checks PASS, `mars-build` FAIL because its list of MARS-only sites did not name the new
+  `fusion-mars-tank-index`; the list was extended (`tools/emu_checks/mars_base.py`) and `mars-build` then PASSED on
+  its own (VERIFIED). The suite was not run again whole after that one-line change to a check.
+- Lane P's first suite of round 2, started before any change, was spoiled by this piece's edits made while it ran
+  (link errors in the images it built after them) and by four suites sharing the laptop; it says nothing.
+- Images: `make samus-mode` SHA-1 b142b94274efd9ee3ea7669ccf8c6a6b70f14b90; `make demo` 14d2e18b... (unchanged);
+  `BASE=mars make demo-mars` 4e4f010e7f64013dc97d5d860a444de7d9fdf855 (VERIFIED, built).
+- Not done: the playtest image walked from the castle to the Quarantine Bay on foot (the checks enter room 71 by
+  Fusion's own room load from its door; whether his short jump gets him there from the ship is P4's first-slice walk);
+  Samus taking the Quarantine Bay's tank in the playtest image (ASSUMED MARS's Missile Tank); MARS's two metroid
+  spots on the bare base; a real boss's Core-X (lanes B and E).

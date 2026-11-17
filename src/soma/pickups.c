@@ -42,7 +42,9 @@ struct Pk {                 /* at 0x03006400 */
     u8 lastMajor;           /* +09 the last one's MARS major-location number */
     u8 majorCalls;          /* +0A P2: MARS's ObtainMajorLocation calls seen (either hero) */
     u8 majorFallbacks;      /* +0B P2: major spots taken while he played that gave MARS's own */
-    u8 pad[4];              /* +0C */
+    u8 adds;                /* +0C P3: tanks written into a loaded room (soma_pk_room_tanks) */
+    u8 addRoom;             /* +0D P3: the room of the last one */
+    u8 pad[2];              /* +0E */
     u16 text[56];           /* +10 his message: indent, line 1, 0xFE00, indent, line 2, 0xFF00 */
 };
 #define PK (*(volatile struct Pk *)0x03006400)
@@ -58,12 +60,16 @@ struct Pk {                 /* at 0x03006400 */
 #define CUR_ROOM      (*(volatile u8 *)0x0300002D)   /* MARS CurrRoom */
 #define LAST_TANK     ((volatile u8 *)0x03004FA4)    /* MARS LastTankCollected: u16 clip value, u8 x, u8 y */
 #define RELOAD_WGFX   (*(volatile u8 *)0x03005731)   /* MARS ReloadWeaponGfxFlag (ObtainUpgrade sets it for a major) */
+#define NONGAMEPLAY   (*(volatile u8 *)0x03000B84)   /* MARS NonGameplayFlag (RemoveCollectedTanks' first test) */
+#define LAYERS        ((volatile u32 *)0x03000084)  /* MARS LevelLayers: per layer u16 *data, u16 stride, u16 rows */
 #define MAJOR_COUNT   24                             /* MARS's MajorLocation enum, 0 .. AuxiliaryPower 0x17 */
 
 extern const u32 soma_pk_count;                      /* generated (tools/soma_pickups.py asm) */
 extern const u8 soma_pk_minor[];                     /* by minor-location index: first thing, count */
 extern const u8 soma_pk_major[];                     /* P2: by MARS major-location number: first thing, count */
 extern const u8 soma_pk_things[];                    /* kind, index */
+extern const u32 soma_pk_add_count;                  /* P3: tanks the base's room data lacks (generated) */
+extern const u8 soma_pk_adds[];                      /* 8 bytes each: area, room, x, y, u16 clip, u16 BG1 */
 extern const u32 soma_aria_strings[];                /* Aria's English string table (symbols.txt) */
 extern void soma_mars_obtain_minor(u32 idx);         /* MARS ObtainMinorLocation */
 extern u32 soma_pk_major_orig(u32 idx);              /* P2: MARS ObtainMajorLocation as it was; its message */
@@ -127,6 +133,12 @@ static u32 aria_name(u32 id, const u8 **s)
     return n;
 }
 
+#ifdef SOMA_MUT_PK_FOUR                 /* the soma-pickups-playtest check's breakage: names cut, no count (P2) */
+#define MUT_FOUR 1
+#else
+#define MUT_FOUR 0
+#endif
+
 static void message(const u8 *t, u32 count)
 {
     u32 n = 0, line = 0, col = 0, k, j, len;
@@ -135,7 +147,8 @@ static void message(const u8 *t, u32 count)
     PK.text[n++] = 0x8008;                           /* MARS's [INDENT]-like gap: 8 px */
     for (k = 0; k < count; k++) {
         len = aria_name(NAME[t[2 * k]] + t[2 * k + 1], &s);
-        if (col && col + 2 + len > LINE_MAX) {
+        /* P3: on the second line, room for " +N" is kept while more names follow (m8-soma-pickups.md 12.3) */
+        if (col && col + 2 + len + (line && k + 1 < count && !MUT_FOUR ? 3 : 0) > LINE_MAX) {
             if (line)
                 break;
             PK.text[n++] = 0xFE00;
@@ -149,6 +162,11 @@ static void message(const u8 *t, u32 count)
         }
         for (j = 0; j < len && col < LINE_MAX; j++, col++)
             n = put(n, s[j]);
+    }
+    if (k < count && !MUT_FOUR) {                    /* P3: the names that did not fit, counted: " +N" */
+        n = put(n, ' ');
+        n = put(n, '+');
+        n = put(n, '0' + (count - k));
     }
     if (!line) {                                     /* one thing: its kind on the second line */
         PK.text[n++] = 0xFE00;
@@ -272,6 +290,41 @@ u32 soma_pk_major_obtain(u32 idx)
     return msg;
 }
 
+/* P3 (m8-soma-pickups.md 12). From soma_pk_room_entry, at the start of MARS's RemoveCollectedTanks (MARS address
+ * 0x0806CE40, optimization/item-check.s; mf BgClipRemoveCollectedTanks), which the room load calls once the room's
+ * clipdata and BG1 are decompressed (mf room.c RoomLoad: RoomLoadBackgrounds, then
+ * RoomRemoveNeverReformBlocksAndCollectedTanks) and before they are drawn. A tank spot the seed names but the base's
+ * room data lacks (MARS's per-seed patcher writes each location's tank into its room; the bare MARS base never ran it:
+ * the Quarantine Bay, Main Deck room 71) gets it here, in the loaded copy only, as that patcher would have written it
+ * (the generator's clip and BG1 values: its room slot's). Only over air, so a room already holding it is unchanged.
+ * Then MARS's own function runs as always: it removes the tank if its collected bit is set (for either hero) and loads
+ * the tank's graphics otherwise. */
+void soma_pk_room_tanks(void)
+{
+    const u8 *a = soma_pk_adds;
+    u32 i, off;
+    volatile u16 *clip, *bg1;
+
+    if (NONGAMEPLAY)
+        return;
+#ifdef SOMA_MUT_PK_ROOM                 /* the soma-quarantine-bay check's breakage: the bare base's room, as before */
+    return;
+#endif
+    for (i = 0; i < soma_pk_add_count; i++, a += 8) {
+        if (a[0] != CUR_AREA || a[1] != CUR_ROOM)
+            continue;
+        clip = (volatile u16 *)LAYERS[6];                       /* LevelLayers_Clipdata (+0x18): data, stride */
+        bg1 = (volatile u16 *)LAYERS[2];                        /* LevelLayers_Bg1 (+0x08) */
+        off = a[3] * (LAYERS[7] & 0xFFFF) + a[2];
+        if (clip[off] != 0)
+            continue;
+        clip[off] = (u16)(a[4] | a[5] << 8);
+        bg1[a[3] * (LAYERS[3] & 0xFFFF) + a[2]] = (u16)(a[6] | a[7] << 8);
+        PK.adds++;
+        PK.addRoom = a[1];
+    }
+}
+
 /* From soma_pk_render_entry: MARS's RenderMessage(line, &text) is about to draw a line. */
 void soma_pk_render(u32 line, const u16 **pp)
 {
@@ -348,6 +401,26 @@ __attribute__((naked)) u32 soma_pk_major_orig(u32 idx)
         "mov ip, r0\n"
         "pop {r0}\n"
         "bx ip\n"
+        ".ltorg\n");
+}
+
+/* Patch soma-pk-room (MARS address 0x0806CE40, RemoveCollectedTanks's first eight bytes: push {r4-r7, lr};
+ * ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0), a void function: r0-r3 free at the entry. */
+__attribute__((naked)) void soma_pk_room_entry(void)
+{
+    __asm__ volatile(
+        "push {lr}\n"
+        "ldr r3, =soma_pk_room_tanks\n"
+        "bl 9f\n"
+        "pop {r3}\n"
+        "mov lr, r3\n"
+        "push {r4, r5, r6, r7, lr}\n"
+        "ldr r0, =0x03000B84\n"                     /* MARS NonGameplayFlag, as the displaced ldr */
+        "ldrb r0, [r0]\n"
+        "cmp r0, #0\n"
+        "ldr r3, =soma_pk_room_resume\n"
+        "bx r3\n"
+        "9: bx r3\n"
         ".ltorg\n");
 }
 

@@ -99,3 +99,5 @@ soma_pk_major_resume            0x08083BB4  thumb  fusion  base=mars     # MARS 
 # Lane B (m8-soma-bosses.md, boss.c): the pads and bosses with Soma
 sa_gCurrentSprite               0x030006BC  data   fusion   # mf gCurrentSprite (struct SpriteData, linker.ld)
 sa_SoundPlayNotAlreadyPlaying   0x08002854  thumb  fusion   # Lane B: mf audio_wrappers.c (u16 sound), Zazabi's hurt sound
+# Lane P3 (m8-soma-pickups.md 12, pickups.c): the Quarantine Bay's tank, written into the loaded room
+soma_pk_room_resume             0x0806CE48  thumb  fusion  base=mars     # MARS address: RemoveCollectedTanks (item-check.s) after its first eight bytes

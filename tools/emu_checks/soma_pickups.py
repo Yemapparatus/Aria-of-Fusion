@@ -22,9 +22,15 @@ soma-pickups   bare MARS base (the playtest image's), front end with the hero qu
          him nothing (lane P's counters stay 0) and the index used is the block's own (on the bare MARS base MARS's
          slot lookup names an empty slot there, m8-soma-pickups.md), and MARS's collected bit is set.
 
+  bare   (P3, m8-soma-pickups.md 12.5) the same as samus on the same options without --soma-pickups, as every other
+         bare-MARS image is built: her power bombs go up by MARS's figure and the collected bit is set (the Fusion
+         unit's tank_index.c gives the touched block's own index there; before it MARS's slot lookup named an empty
+         slot and the game stood in the time stop).
+
 Mutations (SOMA_PICKUPS_MUTATE, each a build define), each must make the check fail:
   samus   his spot gives MARS's item, as before the piece (SOMA_MUT_PK_SAMUS).
-  slot    MARS's own slot index is used, as before the piece (SOMA_MUT_PK_SLOT).
+  slot    MARS's own slot index is used, as before the piece (SOMA_MUT_PK_SLOT; also turns off tank_index.c).
+  bare    the Fusion unit's fix off (FUSION_MUT_TANK_SLOT): the bare session fails (P3).
 """
 import json
 import os
@@ -41,7 +47,7 @@ import savelayout  # noqa: E402
 import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 
-MUT_DEFINES = {"samus": "SOMA_MUT_PK_SAMUS", "slot": "SOMA_MUT_PK_SLOT"}
+MUT_DEFINES = {"samus": "SOMA_MUT_PK_SAMUS", "slot": "SOMA_MUT_PK_SLOT", "bare": "FUSION_MUT_TANK_SLOT"}
 ARRIVAL = "fusion:s4-s5-tube-s4"
 AREA, ROOM, BX, BY = 4, 23, 57, 19      # the seed's tank spot in that room
 PK = 0x03006400                         # pickups.c struct Pk, lane P's reserve to 0x0300647F
@@ -196,8 +202,8 @@ def soma_session(img, info, out, want, S, seed_thing, idx, names):
     return r
 
 
-def samus_session(img, out, want, idx, increment):
-    p = Play(img, out, "tmp-samus")
+def samus_session(img, out, want, idx, increment, pickups=True):
+    p = Play(img, out, "tmp-samus" if pickups else "tmp-bare")
     t = p.t
     r = {}
     try:
@@ -219,7 +225,7 @@ def samus_session(img, out, want, idx, increment):
              increment)
         pk = bytes(t.mem(PK, 0x80))
         r["pk"] = pk[:8].hex()
-        want(pk[0] == 0 and pk[1] == 0 and pk[7] == idx and not any(pk[8:]),
+        want(not pickups or (pk[0] == 0 and pk[1] == 0 and pk[7] == idx and not any(pk[8:])),
              "lane P's RAM while Samus played: %s (wanted nothing given, the spot's index %d)", pk[:8].hex(), idx)
         bit = t.read(TANKS_COLLECTED + idx // 8, 8) >> (idx % 8) & 1
         want(closed is not None and bit == 1, "MARS's collected bit not set for her (%r)", r["box"])
@@ -263,6 +269,13 @@ def soma_pickups(check="soma-pickups", base="mars"):
     res["power_bomb_increment"] = increment
     res["soma"] = soma_session(img, info, out, want, savelayout.load(), (kind, n), idx, names)
     res["samus"] = samus_session(img, out, want, idx, increment)
+    # P3 (m8-soma-pickups.md 12.5): the same image without --soma-pickups (every other bare-MARS image): Samus's tank
+    # gives its own spot's item there too (src/fusion/tank_index.c), no freeze in the time stop.
+    bare, _ = C.build_variant(name + "-bare", units="all", front_end=True, hero_screen=True, hero_units=True,
+                              test_hooks="hero-probe",
+                              defines={MUT_DEFINES[mut]: 1} if mut in MUT_DEFINES else None, **C.base_opts(base))
+    want(minor_index(open(bare, "rb").read()) == idx, "the bare image's minor index differs")
+    res["bare"] = samus_session(bare, out, want, idx, increment, pickups=False)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
