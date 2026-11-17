@@ -209,6 +209,15 @@ struct Pic {                /* at 0x030061EC */
     u8 mright;              /* +7 that Mandragora was made facing right */
 };
 #define PIC (*(volatile struct Pic *)0x030061EC)
+/* m8 39: the Slime's trail, in lane E's reserve (0x03006398-0x030063DB; soma-panther's canary keeps the rest): for at
+ * most two Slimes (Aria's limit) the places drawn on the 8 frames before, newest first. */
+struct Trail {              /* at 0x03006398 */
+    u8 slot[2];             /* +0 the spear (index + 1) each trail belongs to, 0 none */
+    u8 pad[2];
+    u16 x[2][8];            /* +4 world px */
+    u16 y[2][8];            /* +0x24 */
+};
+#define TR (*(volatile struct Trail *)0x03006398)
 #define GH_LEAVE 8
 #define S_MOVE (*(volatile u8 *)0x03006023)
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
@@ -480,6 +489,47 @@ static void missile_at(s32 ysub, s32 xsub)
 
 /* One frame of a Slime (m8 23): Aria's move, its surface tests (after a missile block at the test point has had its
  * chance to break), the turn, the life. */
+/* m8 39: the trail of spear k, or -1. */
+static s32 trail_of(u32 k)
+{
+    u32 i;
+    for (i = 0; i < 2; i++)
+        if (TR.slot[i] == k + 1)
+            return (s32)i;
+    return -1;
+}
+
+static void trail_begin(u32 k, volatile struct Spear *sp)
+{
+    u32 i, j;
+    for (i = 0; i < 2; i++) {
+        u32 o = TR.slot[i];
+        if (!o || o == k + 1 || C.sp[o - 1].on != SL_ON)
+            break;
+    }
+    if (i == 2)
+        return;
+    TR.slot[i] = (u8)(k + 1);
+    for (j = 0; j < 8; j++) {
+        TR.x[i][j] = (u16)((sp->dx >> 8) >> 2);
+        TR.y[i][j] = (u16)((sp->dy >> 8) >> 2);
+    }
+}
+
+static void trail_push(u32 k, volatile struct Spear *sp)
+{
+    s32 i = trail_of(k);
+    u32 j;
+    if (i < 0)
+        return;
+    for (j = 7; j > 0; j--) {
+        TR.x[i][j] = TR.x[i][j - 1];
+        TR.y[i][j] = TR.y[i][j - 1];
+    }
+    TR.x[i][0] = (u16)((sp->dx >> 8) >> 2);
+    TR.y[i][0] = (u16)((sp->dy >> 8) >> 2);
+}
+
 static void slime_step(u32 k, volatile struct Spear *sp)
 {
     u32 a = (u32)sp->vy & 0xFFFF, life = (u32)sp->vy >> 16, hit = 0;
@@ -489,8 +539,10 @@ static void slime_step(u32 k, volatile struct Spear *sp)
         sp->drawn = 1;
         sp->dx = sp->x;
         sp->dy = sp->y;
+        trail_begin(k, sp);             /* m8 39 */
         return;
     }
+    trail_push(k, sp);                  /* m8 39: the place drawn last frame joins the trail */
     sp->x += vx;
     sp->y += vy;
     cx = sp->x >> 8;
@@ -866,6 +918,8 @@ extern const u16 sa_aria_mandragora_palette[];
 #define MDP_LEAF 0x90
 #define MDP_STALK 0x98
 #define SL_TILE 0x84                            /* and 0xA4: beside the spear's, in Samus's beam rows */
+#define SLT_TILE 0x9A                           /* m8 39: and 0xBA, the trail's smallest two cells; its head's
+                                                 * second cell at 0x85, the trail's two larger at 0xA4 and 0xA5 */
 extern u16 sa_gOamData[];
 extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
@@ -1147,9 +1201,12 @@ void sc_transfer(void)
     if (!red_out())
         return;
     if (C.soul == SOUL_SLIME) {
-        for (r = 0; r < 2; r++)
+        /* m8 39: its head's two cells (sheet row 0, columns 0 and 1) and its trail's four (rows 1 and 2) */
+        static const u16 SL_CELLS[6][2] = { {0x000, SL_TILE}, {0x020, SL_TILE + 1}, {0x200, SL_TILE + 32},
+                                           {0x220, SL_TILE + 33}, {0x400, SLT_TILE}, {0x420, SLT_TILE + 32} };
+        for (r = 0; r < 6; r++)
             for (w = 0; w < 8; w++)
-                VRAM_OBJ[(SL_TILE + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_slime_tile + r * 0x200))[w];
+                VRAM_OBJ[SL_CELLS[r][1] * 8 + w] = ((const u32 *)(sa_aria_slime_tile + SL_CELLS[r][0]))[w];
         return;
     }
     for (r = 0; r < 2; r++) {
@@ -1204,21 +1261,21 @@ u32 sc_draw(u32 slot, u32 prio)
         if (!sp->on || sp->drawn != 1)
             continue;
         if (sp->on == SL_ON) {
-            /* m8 23: Aria's two 8 x 8 entries, measured at its position (thrown left, flipped): one at (-4, -4), the
-             * other at (-1, -5); mirrored when thrown right. Aria's own animation is not followed (one picture). */
+            /* m8 23, 39: as Aria draws it (tools/spikes/soma-mode/slime_frames.py): its head, an 8 x 8 cell 4 px left
+             * of and above its place, the sheet's first cell for 10 frames and its second for 10 by turns; and a
+             * trail of 8 cells at the head's places of the 8 frames before (the newest two the largest, then
+             * smaller by twos); flipped when thrown left. */
+            static const u8 DOT[8] = { SL_TILE + 32, SL_TILE + 32, SL_TILE + 33, SL_TILE + 33, SLT_TILE, SLT_TILE,
+                                       SLT_TILE + 32, SLT_TILE + 32 };
             s32 cx = ((sp->dx >> 8) >> 2) - (sa_gBg1XPosition >> 2), cy = ((sp->dy >> 8) >> 2) - (sa_gBg1YPosition >> 2);
-            for (j = 0; j < 2 && slot < 128; j++) {
-                s32 ox = j ? (sp->right ? -7 : -1) : -4, oy = j ? -5 : -4;
-                x = cx + ox;
-                y = cy + oy;
-                if (x <= -8 || x >= 240 || y <= -8 || y >= 160)
-                    continue;
-                o = sa_gOamData + 4 * slot;
-                o[0] = (u16)(y & 0xFF);
-                o[1] = (u16)((x & 0x1FF) | (sp->right ? 0 : 1u << 12));
-                o[2] = (u16)((SL_TILE + 32 * j) | (prio << 10) | (SP_PAL_ROW << 12));
-                slot++;
-            }
+            s32 tr = trail_of(k);
+            u32 age = SL_LIFE - ((u32)sp->vy >> 16), fl = sp->right ? 0 : 1;
+            slot = put(slot, cx - 4, cy - 4, 0, 0, SL_TILE + ((age / 10) & 1), fl, prio);
+#ifndef SC_MUT_SLIME_NO_TRAIL   /* the soma-pictures check's breakage: no trail (as before m8 39) */
+            for (j = 0; tr >= 0 && j < 8; j++)
+                slot = put(slot, (s32)TR.x[tr][j] - (sa_gBg1XPosition >> 2) - 4,
+                           (s32)TR.y[tr][j] - (sa_gBg1YPosition >> 2) - 4, 0, 0, DOT[j], fl, prio);
+#endif
             continue;
         }
         if (sp->on == 2 && sp->age >= 2 && !(sp->age & 1))

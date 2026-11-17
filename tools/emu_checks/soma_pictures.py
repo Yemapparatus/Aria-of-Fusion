@@ -1,5 +1,5 @@
-"""The souls' pictures on the station (docs/design/m8-soma-mode.md 35 to 37): src/soma/combat.c ghost_draw, md_draw,
-armor_draw and their tiles in Samus's beam rows (OBJ tiles 0x88-0x8F, 0xA8-0xAF the Giant Ghost and Flying Armor;
+"""The souls' pictures on the station (docs/design/m8-soma-mode.md 35 to 37, 39): src/soma/combat.c ghost_draw,
+md_draw, armor_draw, the Slime's head and trail, and their tiles in Samus's beam rows (OBJ tiles 0x88-0x8F, 0xA8-0xAF the Giant Ghost and Flying Armor;
 0x90-0x99, 0xB0-0xB9 Mandragora).
 
 soma-pictures           vanilla base; the soma-life image (hero units, the test unit hero-probe). Two tracer sessions.
@@ -20,6 +20,11 @@ soma-pictures           vanilla base; the soma-life image (hero units, the test 
      Aria's (armor_frames.py, facing left): nothing on frame 0, then its first cell for 10 frames, its second for 10
      and so on to frame 60, 28 px on from his body's left, mirrored, 1 (2) px above its top; gone from frame 61. The
      tiles are the sheet's cell of the frame and row 2 holds its colours.
+  S: the Slime put in place of Mandragora (struct Cmb's red soul), thrown right, 60 frames: compared with Aria's
+     (slime_frames.py): nothing on the press frame; its head (an 8 x 8 cell) the sheet's (0, 0) for frames 1-10, (0, 1)
+     for 11-20 and so on; from frame 10 a trail of 8 cells exactly at the head's places of the 8 frames before, the
+     cells (1, 0) twice, (1, 1) twice, (2, 0) twice, (2, 1) twice (before frame 10 at least 7, at the head's earlier
+     places or its first); tiles 0x84, 0x85, 0xA4, 0xA5, 0x9A, 0xBA hold those sheet cells.
   Every frame of the three: no entry of anyone else uses tiles 0x88-0x99 or 0xA8-0xB9 (measured free while he plays).
   Samus: New with SAMUS, the same room as Samus, B pressed a few times: her beam is drawn from her rows, and none of
   rows 4-5's tiles 0x88-0x99/0xA8-0xB9 holds a tile of the ghost's, Mandragora's or the armour's (Samus
@@ -27,7 +32,8 @@ soma-pictures           vanilla base; the soma-life image (hero units, the test 
 soma-pictures-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_PICTURES_MUTATE): noghost (SC_MUT_NO_GHOST_PIC: the ghost not drawn), nomandragora
-(SC_MUT_NO_MD_PIC) and noarmor (SC_MUT_NO_ARMOR_PIC) must each make the check fail.
+(SC_MUT_NO_MD_PIC), noarmor (SC_MUT_NO_ARMOR_PIC) and notrail (SC_MUT_SLIME_NO_TRAIL) must each make the check
+fail.
 """
 import json
 import os
@@ -40,6 +46,12 @@ TUBE_ROOM = 0x0001
 GHOST, MANDRAGORA, MD_BYTE, ARMOR = 6, 37, 38, 1
 GUARD = 0x030061C4                  # combat.c struct Guard: +0 on, +1 the blue soul
 ARIA_ARMOR = 0x0825E090             # vanilla Aria: Flying Armor's sheet (two 32 x 32 cells, rows 0x200 apart)
+ARIA_SLIME = 0x0825F31C             # vanilla Aria: the Slime's sheet (rows 0x200 apart)
+CMB, SOMA_MP, SLIME = 0x03006200, 0x03006032, 32    # combat.c struct Cmb (+5 the red soul); his MP; the Slime's byte
+SL_HEAD = 0x84                      # its head's two cells 0x84, 0x85; its trail's 0xA4, 0xA5, 0x9A, 0xBA
+SL_DOTS = (0xA4, 0xA5, 0x9A, 0xBA)
+SL_DOTS_ORDER = (0xA4, 0xA4, 0xA5, 0xA5, 0x9A, 0x9A, 0xBA, 0xBA)
+SL_VRAM = (0x84, 0x85, 0xA4, 0xA5, 0x9A, 0xBA)     # the sheet's (0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)
 SOMA_ON = 0x03006000
 PIC = 0x030061EC                    # combat.c struct Pic: +0 gage, +1 gleave, +2 gdrawn, +4 mdrawn, +6 mleaf
 ARIA_GHOST, ARIA_MD_SHEET = 0x081E09AC, 0x081D892C    # vanilla Aria: the ghost's cell, Mandragora's sheet (rows 0x200)
@@ -146,7 +158,7 @@ def tiles(t, first, rows, cols):
 def soma_session(img, out, want, rom):
     p = Play(img, out, "tmp-p")
     t = p.t
-    r = {"ghost": [], "md": [], "armor": [], "foreign": 0}
+    r = {"ghost": [], "md": [], "armor": [], "slime": [], "foreign": 0}
     ghost_tiles = None
     gh_src = [rom[ARIA_GHOST - 0x08000000 + rr * 0x200 + c * 0x20:][:32] for rr in range(4) for c in range(4)]
     try:
@@ -307,6 +319,47 @@ def soma_session(img, out, want, rom):
         r["armor_bad_n"] = len(bad)
         want(not bad, "Flying Armor's picture differs from Aria's on %d frames, first %r", len(bad), bad[:3])
         want(r["row2_armor_ok"], "OBJ row 2 does not hold the armour's colours while it is out")
+        # S: the Slime (red 32) in place of Mandragora (struct Cmb +5, the red soul his record gave), thrown right
+        t.write(CMB + 5, 8, SLIME)
+        t.write(SOMA_MP, 16, 200)
+        t.keys("RIGHT")
+        t.run(2)
+        t.keys("none")
+        t.run(30)
+        bad, heads = [], {}
+        sl_src = [rom[ARIA_SLIME - 0x08000000 + o:][:32] for o in (0, 0x20, 0x200, 0x220, 0x400, 0x420)]
+        t.keys("UP+B")
+        for f in range(60):
+            if f == 3:
+                t.keys("none")
+            t.run(1)
+            es = oam(t)
+            hd = [e for e in es if e["tile"] in (SL_HEAD, SL_HEAD + 1) and e["pal"] == 2]
+            dots = [e for e in es if e["tile"] in SL_DOTS and e["pal"] == 2]
+            row = {"f": f, "head": [(e["x"], e["y"], e["tile"], e["h"]) for e in hd],
+                   "dots": [(e["x"], e["y"], e["tile"]) for e in dots]}
+            if f == 0:
+                ok = not hd and not dots
+            else:
+                ok = len(hd) == 1 and hd[0]["tile"] == SL_HEAD + (((f - 1) // 10) & 1) and hd[0]["h"] == 0
+                if ok:
+                    heads[f] = (hd[0]["x"], hd[0]["y"])
+                    want_d = [(heads[max(f - k, 1)][0], heads[max(f - k, 1)][1], SL_DOTS_ORDER[k - 1])
+                              for k in range(1, 9)]
+                    got = [(e["x"], e["y"], e["tile"]) for e in dots]
+                    ok = got == want_d if f >= 10 else all(g in want_d for g in got) and len(got) >= 7
+            if ok and f == 20:
+                got_t = [bytes(t.mem(0x06010000 + tl * 32, 32)) for tl in SL_VRAM]
+                ok = got_t == sl_src
+                row["tiles_ok"] = ok
+            if not ok:
+                bad.append(row)
+            if f == 20:
+                t.shot(os.path.join(out, "S-020.png"))
+            r["slime"].append(row)
+        r["slime_bad"] = bad[:12]
+        r["slime_bad_n"] = len(bad)
+        want(not bad, "the Slime's picture differs from Aria's on %d frames, first %r", len(bad), bad[:3])
         want(r["foreign"] == 0, "%d entries of someone else used tiles 0x88-0x99/0xA8-0xB9 while he played",
              r["foreign"])
     finally:
@@ -348,7 +401,8 @@ def samus_session(img, out, want, rom):
     return r
 
 
-MUT_DEFINES = {"noghost": "SC_MUT_NO_GHOST_PIC", "nomandragora": "SC_MUT_NO_MD_PIC", "noarmor": "SC_MUT_NO_ARMOR_PIC"}
+MUT_DEFINES = {"noghost": "SC_MUT_NO_GHOST_PIC", "nomandragora": "SC_MUT_NO_MD_PIC", "noarmor": "SC_MUT_NO_ARMOR_PIC",
+               "notrail": "SC_MUT_SLIME_NO_TRAIL"}
 
 
 def soma_pictures(check="soma-pictures", base=None):

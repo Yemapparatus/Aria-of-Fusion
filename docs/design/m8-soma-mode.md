@@ -1388,3 +1388,32 @@ Sections 29 and 30 left both silent. `src/soma/sound.c` (`SOMA_SND_BAT`, `SOMA_S
 
 Not built: a turn holding the dash state off as in Aria (the station's dash after a turn was not compared), the
 splash, the ghost's (0x8D) and Mandragora's (0xDF) sounds.
+
+## 39. Built: the Slime's animation and trail (2026-11-17, lane E round 2)
+
+Section 23 drew the Slime as one picture: its head and one more cell at a fixed offset. `src/soma/combat.c` (the
+Slime's branch of `sc_draw`, `trail_begin`, `trail_push`, its cells in `sc_transfer`); spike
+`tools/spikes/soma-mode/slime_frames.py`; check `soma-pictures` (part S).
+
+- **Aria's Slime, measured** (the spike, thrown left in the castle room of arrival 0x8001; VERIFIED): palette row 2,
+  all 8 x 8 entries, flipped when thrown left. Its head is the sheet's cell (0, 0) for screen frames 1 to 10 from the
+  press and (0, 1) for 11 to 20, by turns (its animation's two entries of 10 frames; the entity's +0x6E), 4 px left of
+  and above its place. Behind it a trail of 8 cells, each exactly at the head's screen place of 1, 2, ... 8 frames
+  before (compared over frames 12 to 52: equal to the pixel), the cells (1, 0) for the newest two, (1, 1), (2, 0),
+  (2, 1) for each next two (smaller and smaller); in the first 9 frames one of the 8 is missing on each frame and the
+  rest sit at the head's first place. Section 23's "second entry at (-1, -5)" was the trail's newest cell. The sheet
+  is the one section 23 found (vanilla 0x0825F31C, rows 0x200 apart).
+- **On the station:** the head from OBJ tiles 0x84 and 0x85 (its two cells), the trail from 0xA4, 0xA5, 0x9A and 0xBA,
+  copied while a Slime is out; the head's places of the last 8 frames are kept for at most two Slimes (Aria's limit)
+  in `struct Trail` (IWRAM 0x03006398-0x030063DB, lane E's reserve: the spear each belongs to, then 8 world places
+  each), filled with the first place when it is thrown; 8 trail cells from the first frame (Aria shows 7 in its first
+  9 frames: not copied).
+- **The check** (part S; the red soul in `struct Cmb` set to the Slime, MP 200, thrown right): nothing on the press
+  frame; the head's cell by the 10-frame turns, unflipped; from frame 10 the 8 trail cells in order exactly at the
+  head's places of the 8 frames before, before that at least 7 at its earlier places; the 6 tiles equal the sheet's
+  cells. VERIFIED on the vanilla and mars-demo bases. Mutation `notrail` (`SC_MUT_SLIME_NO_TRAIL`): fails on 59 frames
+  (`build/mut-pictures-notrail`). `soma-panther`'s canary now covers 0x030063DC-0x030063FF.
+
+Compared by eye: `build/test/soma-pictures/S-020.png` (a green blob trailing smaller drops, as Aria's). Free in lane
+E's tile rows after this: 0x9B-0x9F and 0xBB-0xBF (0x9C-0x9F and 0xBC-0xBF are rewritten by Fusion with her missiles
+when it loads her weapons).
