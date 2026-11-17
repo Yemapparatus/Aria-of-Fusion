@@ -53,11 +53,19 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
   yes        LEFT, A: the fade and the crossing (judged as every crossing), the return arrival's entry, and Fusion's own
              release under the ship as for Samus (poses 0x20 -> 0x39, lowered 60 px); he is the hero there (the Soma
              unit's switch set, his HP his own), and 120 frames with no key do not board him again.
+  moves      Under the ship, his moves (the lead: "Free back dash, no free slide"): his abilities on the station are
+             the back-dash only (the Soma unit's state +0x22 = 1: a new game's Soma owns no ability soul); after a
+             RIGHT tap (the facing pose the release leaves him in waits for a direction), L starts a back-dash (state
+             +0x23 = 3) and DOWN+A no slide (never 2). Then back to where the ship let him down.
   board      Away and back under the ship: the boarding, the departure (the ship alone, no impact, the hand-over within
              20 frames of its going) as for Samus.
   again      Back at the castle's start in 00-00, free within 120 frames; Arikado's talk (x 132) ends in the question,
-             whose text is now the return's, the width the Samus mode's has (116 px, m7 8.2, within 2).
-Mutation: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question.
+             whose text is now the return's, the width the Samus mode's has (116 px, m7 8.2, within 2). Skeleton Blaze
+             is put in his castle record (ability soul 1 owned and switched on, Aria's player block 0x02013392 and
+             0x02013396, as Aria's soul menu leaves them), Yes: at the station his abilities are the back-dash and the
+             slide (3), and DOWN+A slides.
+Mutations: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
+slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -80,7 +88,7 @@ WAY = 0x0203F7F8                                   # src/aria/mode.c: phase, cur
 MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
              "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE",
-             "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN"}
+             "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN", "slide": "SOMA_MUT_MODE_SLIDE"}
 CS_OAM = 0x03001484 + 0x21C       # mf gNonGameplayRam.cutscene.oam[20], 0x24 each: +0x10 type (0: free)
 
 
@@ -393,6 +401,53 @@ def samus_mode(check="samus-mode", base="mars"):
 GLYPHS = 0x06005000                                # src/aria/mode.c: the question's glyph area, 32 tiles a tile row
 SOMA_SWITCH, SOMA_HP_F = 0x03006000, 0x03006030    # the Soma unit's switch and his HP on the station (heroes_play)
 RETURN_TEXT_PX = 116                               # "Return to the station?" in Aria's font (m7-samus-mode.md 8.2)
+SOMA_ABIL, SOMA_MOVE = 0x03006022, 0x03006023      # src/soma/soma.c SomaState +0x22 abilities, +0x23 move (3 back-dash, 2 slide)
+ABIL_OWN, ABIL_ON = 0x02013392, 0x02013396         # Aria's player block: ability souls owned (a nibble each), switched on
+
+
+def moves_probe(p):
+    """His abilities on the station, then L (a back-dash?) and DOWN+A (a slide?), the move byte read every frame. A
+    RIGHT tap first: Fusion's facing pose after the ship's release holds him until a direction is pressed, as after an
+    elevator ride (m4-survey-station.md 1)."""
+    t = p.t
+    t.keys("RIGHT")
+    p.run(2)
+    t.keys("none")
+    p.run(20)
+    r = {"abil": t.read(SOMA_ABIL, 8)}
+    for name, seq in (("backdash", (("L", 3),)), ("slide", (("DOWN", 3), ("DOWN+A", 3), ("DOWN", 3)))):
+        seen = set()
+        for k, n in seq:
+            t.keys(k)
+            for _ in range(n):
+                p.run(1)
+                seen.add(t.read(SOMA_MOVE, 8))
+        t.keys("none")
+        for _ in range(20):
+            p.run(1)
+            seen.add(t.read(SOMA_MOVE, 8))
+        r[name] = (3 if name == "backdash" else 2) in seen
+        p.run(20)
+    return r
+
+
+def walk_to(t, x0, maxf=300):
+    """Back to Fusion's x x0 (sub-pixels), within 4: held while far, then one-frame taps (his walk moves 6 sub-pixels a
+    frame once it runs, so held keys overshoot the last few)."""
+    for _ in range(maxf):
+        x = t.read(X, 16)
+        if abs(x - x0) <= 4:
+            break
+        t.keys("RIGHT" if x < x0 else "LEFT")
+        if abs(x - x0) > 32:
+            t.run(1)
+        else:
+            t.run(1)
+            t.keys("none")
+            t.run(8)
+    t.keys("none")
+    t.run(20)
+    return t.read(X, 16)
 
 
 def question_span(t):
@@ -470,6 +525,9 @@ def soma_mode(check="soma-mode", base="mars"):
             y["hero"] = {"switch": t.read(SOMA_SWITCH, 8), "hp": t.read(SOMA_HP_F, 16)}
             t.shot(os.path.join(out, "3-station.png"))
             y["still"] = stand_still(t)
+            xpad = t.read(X, 16)
+            y["moves"] = moves_probe(p)
+            walk_to(t, xpad)
             res["boarding"], res["departure"] = board_and_depart(t, out, None)
             a = res["again"] = {}
             rows, r = p.until(lambda r: r["engine"] == "aria" and r["lit"] and r["a_gs"] == 4, 400)
@@ -479,6 +537,12 @@ def soma_mode(check="soma-mode", base="mars"):
             a["talk"] = talk(p, ARIKADO_LATER_X)
             a["span"] = question_span(t)
             t.shot(os.path.join(out, "4-arikado.png"))
+            if a["talk"]["presses"] is not None:
+                t.write(ABIL_OWN, 8, t.read(ABIL_OWN, 8) | 0x10)     # Skeleton Blaze (ability soul 1) owned
+                t.write(ABIL_ON, 8, t.read(ABIL_ON, 8) | 0x02)       # and switched on
+                a.update(go_yes(p, P, "again"))
+                a["station"] = release(t)
+                a["moves"] = moves_probe(p)
     finally:
         t.close()
     ca, q = res["castle"], res["question"]
@@ -495,6 +559,11 @@ def soma_mode(check="soma-mode", base="mars"):
          and y["frames_to_handover"] <= 24 and released(y.get("station", {"room": None})) and still_free(y.get("still"))
          and y.get("hero", {}).get("switch") == 1, "yes: not the crossing to the ship's start, Fusion lowering him "
          "and him the hero, free under it: %r", y)
+    m1, m2 = y.get("moves", {}), res.get("again", {}).get("moves", {})
+    want(m1.get("abil") == 1 and m1.get("backdash") and not m1.get("slide"), "moves: on his first trip not the "
+         "back-dash alone (abilities 0x01, a back-dash, no slide): %r", m1)
+    want(m2.get("abil") == 3 and m2.get("slide"), "moves: with Skeleton Blaze in his record no slide on the station "
+         "(abilities 0x03 and a slide wanted): %r", m2)
     bo, de = res.get("boarding", {}), res.get("departure", {})
     want(bo.get("board") is not None and bo.get("ending") is not None and 0 <= bo["ending"] - bo["board"] <= 10
          and bo.get("pause_frames") == 0, "board: the ship did not take him into the departure: %r", bo)

@@ -1497,3 +1497,10 @@ What this fixes:
   Aria's order (the castle area where each soul's enemy is first met), early souls in early canisters, so the power
   curve holds; random is the randomizer's, later. The Sector 4 data room's spot (3.1's "another soul or armour") is
   one more such canister.
+
+**The lead, the same day, while the Soma mode's second piece was being checked:**
+
+> Continue working down your list without my input until you hit 90% usage
+
+What this fixes: the Soma mode's pieces (`m8-soma-mode.md` 8, the first slice's order) are taken one after another
+without asking, each built, checked, documented and committed, until the account's usage reaches 90 %.

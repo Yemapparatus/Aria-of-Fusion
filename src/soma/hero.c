@@ -117,7 +117,11 @@ void soma_resolve(void)
     SH.arrHp = SOMA_HP;
     SH.arrMp = SOMA_MP;
     sc_resolve();                   /* stage 4 (combat.c): the weapon and red soul equipped in his record */
+#if AOF_SAMUS_MODE && !defined(SOMA_MUT_MODE_SLIDE)  /* the soma-mode check's breakage: the slide given too */
+    SOMA_ABIL = SOMA_MODE_ABILITIES;
+#else
     SOMA_ABIL = SOMA_VISITOR_ABILITIES;
+#endif
 #ifndef SOMA_MUT_ABIL_GRANT_ONLY    /* the soma-abilities check's deliberate breakage: the grant only, as before */
     if (SH.recValid) {
         /* m5 (the lead's rule: his station behaviour copies the castle's): an ability soul he owns and has switched

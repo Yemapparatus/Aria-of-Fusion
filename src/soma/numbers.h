@@ -30,6 +30,10 @@
  * one-block (16 px) passages: an arrival there starts crouched (14 px) and only a slide moves him. Double jump is a
  * soul (Malphas) and is not granted: the record's soul bits are not read yet. */
 #define SOMA_VISITOR_ABILITIES 0x03
+/* m8 (the lead, 2026-11-17, the Soma mode: "Free back dash, no free slide"): in the playtest mode's image the visitor
+ * is given the back-dash only; the slide comes from his record (Skeleton Blaze, ability soul 1), so it is to him what
+ * the Morph Ball is to Samus (docs/design/m8-soma-mode.md 3.1). Other images keep both. */
+#define SOMA_MODE_ABILITIES 0x01
 
 /* ---- soma-life (docs/design/m4-soma-life.md): his life on the station. One block. ----
  * Refills: Fusion's energy read as HP and its missiles as MP. An X gives Samus 10 energy (yellow) or 2 missiles

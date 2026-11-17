@@ -259,3 +259,21 @@ frame with pictures, `BOARD=1` through the boarding), check `soma-mode`.
 Not done in this piece: a station death or Continue in the mode as Soma (the restore paths are the heroes' own,
 checked elsewhere, not in the mode's image); his ride drawing while the ship pulls him up (he stands, as on every
 ride).
+
+## 11. Built: his moves (2026-11-17)
+
+The lead: "Free back dash, no free slide". In the playtest mode's image the visitor's grant is the back-dash alone
+(`src/soma/numbers.h` `SOMA_MODE_ABILITIES` 0x01, chosen in `hero.c` when the image is built with `AOF_SAMUS_MODE`);
+the slide, like every other ability soul, comes from his record (Skeleton Blaze, ability soul 1, owned and switched
+on). Other images keep the back-dash and the slide (`SOMA_VISITOR_ABILITIES` 0x03). VERIFIED by `soma-mode`, extended:
+
+- **First trip** (a new game's Soma owns no ability soul): his abilities on the station are 0x01; L starts a back-dash
+  (the Soma unit's move byte 3); DOWN+A does not slide (never 2).
+- **Second trip**, with Skeleton Blaze put in his castle record (Aria's player block 0x02013392 and 0x02013396, as
+  Aria's soul menu leaves them): 0x03, and DOWN+A slides.
+- Mutation `slide` (`SOMA_MUT_MODE_SLIDE`, both moves given as elsewhere): the first trip's abilities 0x03 and a slide;
+  fails.
+
+Found on the way, nothing of ours: after the ship lowers him he stands in Fusion's facing pose until LEFT or RIGHT is
+pressed, as after an elevator ride (`m4-survey-station.md` 1); a back-dash or a slide pressed before that does nothing.
+Fusion's own release leaves Samus in the same pose. The check taps RIGHT first.
