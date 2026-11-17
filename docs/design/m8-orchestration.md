@@ -1,0 +1,75 @@
+# M8 orchestration: Opus 5.5 lanes on what remains of the Soma mode (2026-11-17)
+
+The lead asked for it (`00-lead-directives.md`, 2026-11-17, evening): the placement table is approved with two moves,
+Opus 5.5 agents work the remaining items, and when the Fable allowance is used up the session goes on with Opus 5.5 on
+this plan. The 90 % usage stop is lifted. This page is the plan of record for that work. The state of each lane is in
+the lane's notes file, in the notes folder named in every agent's brief (outside the repository).
+
+## 1. Round 1: three lanes at once, then one integration
+
+| Lane | Where | Pieces, in order | Document |
+|---|---|---|---|
+| E, engine | the main checkout, branch `m1/crossing-prototype` | E1 ladders; E2 the Giant Bat (flight); E3 Black Panther, then Flying Armor; E4 water (Skula, Undine), then Galamoth's hazards | `m8-soma-mode.md`, next sections |
+| P, pickups | worktree `.claude/worktrees/soma-pickups`, branch `soma/pickups` | P1 the generator with the lead's two moves, the seed, the build option, the tank spots; P2 the ability spots (data pads, Core-X) | `m8-soma-pickups.md` |
+| B, bosses and pads | worktree `.claude/worktrees/soma-bosses`, branch `soma/bosses` | B1 the story's first steps as Soma (navigation pads, Adam, the data room) and Arachnus; B2 the Charge Core-X and Zazabi | `m8-soma-bosses.md` |
+| I, integration | the main checkout, once lane E has finished | the two branches merged (`git merge --no-ff`), the suite, the playtest image | the notes folder |
+
+Why this cut: the first slice the lead plays (`m8-soma-mode.md` 8: the Main Deck and Sectors 1 and 2 as far as Zazabi)
+needs the pickups, the three bosses, ladders and, with the lead's move, the Giant Bat. The lanes are cut so that their
+files hardly meet. Each piece is one fresh agent, which reads its lane's notes first.
+
+## 2. Who may write what
+
+- **Lane E:** `src/soma/soma.c`, `combat.c`, `soma_gfx.c`, `life.c`, `numbers.h`, `sound.c`; its own new checks
+  (`tools/emu_checks/soma_<piece>.py`) and the `soma-mode` check; `m8-soma-mode.md`, `m3-heroes.md` section 6, and the
+  check counts in `CLAUDE.md` and `tools/README.md`.
+- **Lane P:** `tools/soma_pickups.py`, `seeds/soma-pickups.json`, `tools/build_combined.py`, the `Makefile`, a new
+  `src/soma/pickups.c`, `src/fusion/` where a hook is needed, its own checks and spikes, `m8-soma-pickups.md`. In
+  `src/soma/hero.c`, `menu.c` and `life.c` only small hooks, marked with a comment naming the lane.
+- **Lane B:** a new `src/soma/boss.c`, its own checks (`soma-boss-*`, `soma-pads`) and spikes
+  (`tools/spikes/soma-bosses/`), `m8-soma-bosses.md`. In lane E's files only small marked hooks.
+- **Everyone:** `src/soma/symbols.txt` and `patches.json`: append one block at the end under a comment naming the lane
+  (the merge keeps every block). Lanes P and B do not touch `m8-soma-mode.md`, `m3-heroes.md`, `CLAUDE.md`,
+  `tools/README.md` or `docs/README.md`: they list in their notes what the integration must add there.
+
+## 3. Reserved, so that nothing is claimed twice
+
+Read `m3-heroes.md` section 6 before taking anything. IWRAM reserved per lane (ASSUMED free on the unit's standing
+evidence; search `src/` for the range and put a canary on it once before relying on it): lane E 0x030061E0-0x030061FF
+and 0x03006380-0x030063FF; lane P 0x03006400-0x0300647F; lane B 0x03006480-0x030064FF. OBJ tiles: lane E has the rest
+of Samus's beam rows (0x88-0x9F, 0xA8-0xBF), to be measured free while he plays; OBJ palette row 2 is the thrown
+soul's and Buer's. Anything else (EWRAM, patch sites, tiles, palette rows): measure it free, then write it in the
+lane's notes; lane E also adds its rows to `m3-heroes.md`.
+
+## 4. Rules for every piece
+
+As `CLAUDE.md` has them, and as sections 20 to 26 of `m8-soma-mode.md` show: measure the vanilla game first (Aria's
+code in `ref/cvaos` and a spike in the castle like `tools/spikes/soma-mode/buer.py`; Fusion's in `ref/mf`); build; an
+emulator check with a mutation that fails it, run and recorded; the whole suite green; a section in the lane's
+document with VERIFIED, INFERRED and ASSUMED tags; a commit of the lane's own files only. Never push, stash or reset;
+never switch the main checkout's branch. While three lanes run on the lead's laptop the suite is run as
+`EMU_SLOTS=5 make test JOBS=5`. A piece that cannot be finished leaves a clean tree and its findings in the notes.
+
+## 5. Integration
+
+Once lane E has finished nothing else writes in the main checkout. The integration merges `soma/pickups` and
+`soma/bosses` there with `git merge --no-ff`, each only if its notes say the suite was green at its last commit; keeps
+every lane's blocks where they meet; checks that no RAM, tile or patch site is claimed twice; adds the rows, counts and
+index lines lanes P and B asked for; runs `make test JOBS=10` and `make samus-mode`; commits. If the merged suite
+cannot be made green with reasonable effort, the merge is taken back and the trunk left green. The worktrees and
+branches are kept.
+
+## 6. Round 2, for the orchestrator to start after the integration
+
+In this order unless the lead says otherwise: the pictures not yet drawn (the Giant Ghost, Mandragora; the Slime's
+animation, Buer's flames); the faults of `m8-soma-mode.md` 6; what the souls do to enemies and the balance piece (the
+armour's and accessories' figures, the experience factor, Aria's LEVEL UP sign); the castle's 28 weapons drawn and
+swung; the bosses after Zazabi; every other soul (a survey by kind first). The lidded one-block pockets
+(`m8-soma-mode.md` 16) wait for the lead's choice.
+
+## 7. For the orchestrator who resumes
+
+Read the lane notes and the integration note in the notes folder, and `git log`. A note is a report, not proof: look at
+the diff and the suite before telling the lead a piece is done. If round 1 was interrupted, start the pieces that are
+left as Opus 5.5 agents with the same briefs (one writer per checkout at a time), then integrate as section 5 says.
+Then start round 2 in the same way, and report to the lead: what was built, the image's SHA-1, what waits for them.

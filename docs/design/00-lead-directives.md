@@ -1512,3 +1512,23 @@ without asking, each built, checked, documented and committed, until the account
 What this fixes: the stop at 90 % usage is lifted for this session: the piece in progress (Giant Ghost) is finished,
 checked, documented and committed past it. **Reading:** "this session of work" is the session that received it; the
 next session starts from the hand-over (`m8-soma-mode.md` 20 to 26 and the list there).
+
+## 2026-11-17, evening: the placement table approved with two moves; Opus 5.5 orchestrated on what remains
+
+> Use the final 3% to orchestrate Opus 5.5 to get working on the remaining items. One note about the placement
+> table. Place Double Jump in the Quarantine Bay, and place Giant Bat at Zazabi. Soma's jump is a lot shorter than
+> Samus, so we'll need these to get by. Add that change and the placement table is approved, get to work. Once we run
+> out of Fable usage, resume with Opus 5.5 on the orchestrated plan. Disregard the 90% overall usage limit
+
+What this fixes:
+
+- **The placement table (`m8-soma-mode.md` 18) is approved** with two moves: Malphas (the double jump) at the
+  Quarantine Bay's item spot, and the Giant Bat at Zazabi's spot, where Malphas was. Soma's jump is much shorter than
+  Samus's, so he needs both early. The pickups may now be built.
+- **Reading:** the Quarantine Bay's spot is the Main Deck's hidden Missile Tank spot in room 7 (to be confirmed against
+  mf's room names by the pickups lane); what that spot held in the first table goes to the Wave Core-X's spot, which
+  the Giant Bat leaves, so that nothing is dropped and no other row moves.
+- **Orchestration is asked for** (the rule of `CLAUDE.md`): Opus 5.5 agents work the remaining items in lanes, by
+  `m8-orchestration.md`; when the Fable allowance is used up, the session goes on with Opus 5.5 on that plan.
+- **The 90 % usage stop is lifted** for this work.
+
