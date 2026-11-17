@@ -1,4 +1,4 @@
-"""The souls' pictures on the station (docs/design/m8-soma-mode.md 35 to 37, 39): src/soma/combat.c ghost_draw,
+"""The souls' pictures on the station (docs/design/m8-soma-mode.md 35 to 37, 39, 40): src/soma/combat.c ghost_draw,
 md_draw, armor_draw, the Slime's head and trail, and their tiles in Samus's beam rows (OBJ tiles 0x88-0x8F, 0xA8-0xAF the Giant Ghost and Flying Armor;
 0x90-0x99, 0xB0-0xB9 Mandragora).
 
@@ -20,6 +20,10 @@ soma-pictures           vanilla base; the soma-life image (hero units, the test 
      Aria's (armor_frames.py, facing left): nothing on frame 0, then its first cell for 10 frames, its second for 10
      and so on to frame 60, 28 px on from his body's left, mirrored, 1 (2) px above its top; gone from frame 61. The
      tiles are the sheet's cell of the frame and row 2 holds its colours.
+  BU: Buer put in place of the armour, R, 48 frames: compared with Aria's (buer_frames.py): the wheels' tiles hold the
+     sheet's cell ((f - 1) / 4) mod 8 (its animation); flames: none before frame 4, then 2, and 4 on the two frames
+     after each fourth (two generations of 6 frames), each new one at its wheel's top-left plus 3 to 5 px across; the
+     flame tiles hold Aria's three cells with their colours put on Buer's nearest.
   S: the Slime put in place of Mandragora (struct Cmb's red soul), thrown right, 60 frames: compared with Aria's
      (slime_frames.py): nothing on the press frame; its head (an 8 x 8 cell) the sheet's (0, 0) for frames 1-10, (0, 1)
      for 11-20 and so on; from frame 10 a trail of 8 cells exactly at the head's places of the 8 frames before, the
@@ -32,8 +36,8 @@ soma-pictures           vanilla base; the soma-life image (hero units, the test 
 soma-pictures-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_PICTURES_MUTATE): noghost (SC_MUT_NO_GHOST_PIC: the ghost not drawn), nomandragora
-(SC_MUT_NO_MD_PIC), noarmor (SC_MUT_NO_ARMOR_PIC) and notrail (SC_MUT_SLIME_NO_TRAIL) must each make the check
-fail.
+(SC_MUT_NO_MD_PIC), noarmor (SC_MUT_NO_ARMOR_PIC), notrail (SC_MUT_SLIME_NO_TRAIL) and noflames
+(SC_MUT_BUER_NO_FLAMES: one wheel cell, no flames) must each make the check fail.
 """
 import json
 import os
@@ -47,6 +51,8 @@ GHOST, MANDRAGORA, MD_BYTE, ARMOR = 6, 37, 38, 1
 GUARD = 0x030061C4                  # combat.c struct Guard: +0 on, +1 the blue soul
 ARIA_ARMOR = 0x0825E090             # vanilla Aria: Flying Armor's sheet (two 32 x 32 cells, rows 0x200 apart)
 ARIA_SLIME = 0x0825F31C             # vanilla Aria: the Slime's sheet (rows 0x200 apart)
+ARIA_BUER, ARIA_FLAME, ARIA_FLAME_PAL = 0x081E0168, 0x081C2018, 0x08209A60   # Buer's 8 cells; the flames' 3; row 7
+BUER = 4
 CMB, SOMA_MP, SLIME = 0x03006200, 0x03006032, 32    # combat.c struct Cmb (+5 the red soul); his MP; the Slime's byte
 SL_HEAD = 0x84                      # its head's two cells 0x84, 0x85; its trail's 0xA4, 0xA5, 0x9A, 0xBA
 SL_DOTS = (0xA4, 0xA5, 0x9A, 0xBA)
@@ -158,7 +164,7 @@ def tiles(t, first, rows, cols):
 def soma_session(img, out, want, rom):
     p = Play(img, out, "tmp-p")
     t = p.t
-    r = {"ghost": [], "md": [], "armor": [], "slime": [], "foreign": 0}
+    r = {"ghost": [], "md": [], "armor": [], "buer": [], "slime": [], "foreign": 0}
     ghost_tiles = None
     gh_src = [rom[ARIA_GHOST - 0x08000000 + rr * 0x200 + c * 0x20:][:32] for rr in range(4) for c in range(4)]
     try:
@@ -319,6 +325,55 @@ def soma_session(img, out, want, rom):
         r["armor_bad_n"] = len(bad)
         want(not bad, "Flying Armor's picture differs from Aria's on %d frames, first %r", len(bad), bad[:3])
         want(r["row2_armor_ok"], "OBJ row 2 does not hold the armour's colours while it is out")
+        # BU: Buer (blue 4) in place of the armour: its wheels' animation and its flames
+        t.write(GUARD + 1, 8, BUER)
+        t.run(20)
+        bad = []
+        sheet = [b"".join(rom[ARIA_BUER - 0x08000000 + 0x40 * n + rr * 0x200:][:0x40] for rr in range(2))
+                 for n in range(8)]
+        fpal = [int.from_bytes(rom[ARIA_FLAME_PAL - 0x08000000 + 2 * i:][:2], "little") for i in range(16)]
+        bpal = [int.from_bytes(rom[0x0820B608 - 0x08000000 + 2 * i:][:2], "little") for i in range(16)]
+        cmap = [0] + [min(range(1, 16), key=lambda j: (sum(((fpal[i] >> s_ & 31) - (bpal[j] >> s_ & 31)) ** 2
+                                                           for s_ in (0, 5, 10)), j)) for i in range(1, 16)]
+        fl_want = [bytes(cmap[b & 15] | cmap[b >> 4] << 4 for b in rom[ARIA_FLAME - 0x08000000 + 0x20 * n:][:32])
+                   for n in range(3)]     # 0xA1, 0xA2, 0xA3
+        t.keys("R")
+        for f in range(48):
+            if f == 3:
+                t.keys("none")
+            t.run(1)
+            es = oam(t)
+            wh = [e for e in es if e["tile"] == 0x86 and e["pal"] == 2]
+            fl = [e for e in es if e["tile"] in (0x9B, 0xBB, 0xBC) and e["pal"] == 2]
+            cell = bytes(t.mem(0x06010000 + 0x86 * 32, 64)) + bytes(t.mem(0x06010000 + 0xA6 * 32, 64))
+            n_cell = sheet.index(cell) if cell in sheet else None
+            row = {"f": f, "wheels": [(e["x"], e["y"]) for e in wh], "cell": n_cell,
+                   "flames": [(e["x"], e["y"], e["tile"]) for e in fl]}
+            ok = f == 0 or (len(wh) == 2 and n_cell == ((f - 1) // 4) % 8)
+            nfl = 0 if f < 4 else (4 if f >= 8 and f % 4 in (0, 1) else 2)
+            ok = ok and len(fl) == nfl
+            if ok and f >= 4 and f % 4 == 0:
+                new = [e for e in fl if e["tile"] == 0x9B and any(3 <= e["x"] - w["x"] <= 5 and e["y"] == w["y"]
+                                                                  for w in wh)]
+                row["new"] = len(new)
+                ok = len(new) == 2
+            if ok and f == 20:
+                got = [bytes(t.mem(0x06010000 + tl * 32, 32)) for tl in (0xBC, 0xBB, 0x9B)]
+                ok = got == fl_want
+                row["flame_tiles_ok"] = ok
+            if not ok:
+                bad.append(row)
+            if f == 20:
+                t.shot(os.path.join(out, "BU-020.png"))
+            r["buer"].append(row)
+        t.keys("R")
+        t.run(3)
+        t.keys("none")
+        t.run(30)
+        r["buer_bad"] = bad[:12]
+        r["buer_bad_n"] = len(bad)
+        want(not bad, "Buer's wheels or flames differ from Aria's on %d frames, first %r", len(bad), bad[:3])
+        t.write(GUARD + 1, 8, 0)
         # S: the Slime (red 32) in place of Mandragora (struct Cmb +5, the red soul his record gave), thrown right
         t.write(CMB + 5, 8, SLIME)
         t.write(SOMA_MP, 16, 200)
@@ -402,7 +457,7 @@ def samus_session(img, out, want, rom):
 
 
 MUT_DEFINES = {"noghost": "SC_MUT_NO_GHOST_PIC", "nomandragora": "SC_MUT_NO_MD_PIC", "noarmor": "SC_MUT_NO_ARMOR_PIC",
-               "notrail": "SC_MUT_SLIME_NO_TRAIL"}
+               "notrail": "SC_MUT_SLIME_NO_TRAIL", "noflames": "SC_MUT_BUER_NO_FLAMES"}
 
 
 def soma_pictures(check="soma-pictures", base=None):

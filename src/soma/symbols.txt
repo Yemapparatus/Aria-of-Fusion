@@ -108,3 +108,6 @@ sa_aria_mandragora_sheet        0x081D892C  data   aria     # Mandragora's 16 x 
 sa_aria_mandragora_palette      0x0820B3EC  data   aria     # its 16 colours (OBJ row 2 in Aria; after a 4-byte header)
 sa_aria_armor_sheet             0x0825E090  data   aria     # Flying Armor's sheet (after its 4-byte header at 0x0825E08C): two 32 x 32 cells, columns 0-3 and 4-7, rows 0x200 apart
 sa_aria_armor_palette           0x0825E918  data   aria     # its 16 colours (after a 4-byte header at 0x0825E914; OBJ row 3 in Aria)
+sa_aria_buer_sheet              0x081E0168  data   aria     # Buer's wheel: its 8 animation cells 0x40 apart (two tiles, two more 0x200 on); m8 40
+sa_aria_flame_tile              0x081C2018  data   aria     # Aria's common sheet cells 0xA1, 0xA2, 0xA3 (one tile each): Buer's flames
+sa_aria_flame_palette           0x08209A60  data   aria     # Aria's OBJ row 7 as it holds it in the castle (the flames' colours)

@@ -1417,3 +1417,35 @@ Slime's branch of `sc_draw`, `trail_begin`, `trail_push`, its cells in `sc_trans
 Compared by eye: `build/test/soma-pictures/S-020.png` (a green blob trailing smaller drops, as Aria's). Free in lane
 E's tile rows after this: 0x9B-0x9F and 0xBB-0xBF (0x9C-0x9F and 0xBC-0xBF are rewritten by Fusion with her missiles
 when it loads her weapons).
+
+## 40. Built: Buer's wheels turning and their flames (2026-11-17, lane E round 2)
+
+Section 24 drew each wheel as one still cell and no flames. `src/soma/combat.c` (`flames_begin`, `flames_step`, the
+wheels' cell and the flames in `sc_transfer` and `sc_draw`); spike `tools/spikes/soma-mode/buer_frames.py`; check
+`soma-pictures` (part BU).
+
+- **Aria's wheels and flames, read and measured.** The wheel (`sub_0802FDE4`, read) loads its sheet (vanilla
+  0x081E0164, a 4-byte header, then 16 tiles a row) and plays its animation (set 0x08237304); every fourth frame
+  (its +0xD) it makes a flame (`sub_08045B44`, a common particle) at its place plus a random amount across and 4 px
+  up, its vertical speed -1 px a frame (+0x4C, read) and a further -1/16 passed to the particle (INFERRED an
+  acceleration, from the measured rise). Measured (the spike, R in the castle room of arrival
+  0x8001; VERIFIED): both wheels show the same cell, the sheet's 8 cells (0x40 apart) 4 frames each in order, cell 0
+  on screen frames 1 to 4 from the press; the flames are 8 x 8 entries of Aria's common sheet (vanilla 0x081C2018,
+  0x081C2038, 0x081C2058: its cells 0xA1-0xA3) in Aria's OBJ row 7 (colours at 0x08209A60), behind the wheels: from
+  frame 4, two every fourth frame, each at its wheel's top-left plus 3 to 5 px across, 6 frames long: cell 0xA3 three
+  frames, 0xA2 two, 0xA1 one, rising 0, 1, 2, 3, 4 and 6 px (5 or 6 on the last by the sub-pixel).
+- **On the station:** the wheel's cell of the frame copied into its tiles every VBlank (0x86-0x87/0xA6-0xA7, as
+  before); flames kept in `struct Flames` (IWRAM 0x03006490-0x030064C3, lane E's round-2 reserve: a colour map, the
+  wheels' frame count, four flames) and drawn from OBJ tiles 0x9B (0xA3), 0xBB (0xA2) and 0xBC (0xA1). There is no free
+  palette row for Aria's row 7, so each flame colour is put on the nearest colour of Buer's own palette (row 2: its
+  reds, oranges and white are within a few steps of the flames', VERIFIED by the distances printed while choosing),
+  the map computed when the wheels come out; the random step across is the unit's own (`S_FRAMES` hashed), 0 to 2 px.
+  The flames go with the wheels (Aria's would finish their few frames: ASSUMED unnoticeable).
+- **The check** (part BU; the blue soul in `struct Guard` set to Buer): for 48 frames the wheels' cell is the sheet's
+  ((f - 1) / 4) mod 8; flames none before frame 4, then 2, 4 on the two frames after each fourth; on each fourth frame
+  two new 0xA3 flames at their wheels' top-left plus 3 to 5 px across; the flame tiles hold Aria's cells with the
+  mapped colours. VERIFIED on the vanilla base (and in the suite on mars-demo). Mutation `noflames`
+  (`SC_MUT_BUER_NO_FLAMES`: one still cell, no flames): fails on 47 frames (`build/mut-pictures-noflames`).
+
+Compared by eye: `build/test/soma-pictures/BU-020.png` (a fire wheel and a small flame rising off it). Free in lane
+E's tile rows after this: 0x9D-0x9F and 0xBD-0xBF only (Fusion's missile columns).

@@ -218,6 +218,15 @@ struct Trail {              /* at 0x03006398 */
     u16 y[2][8];            /* +0x24 */
 };
 #define TR (*(volatile struct Trail *)0x03006398)
+/* m8 40: Buer's wheels' animation and flames, in lane E's reserve (0x03006490-0x030064C3). */
+struct Flames {             /* at 0x03006490 */
+    u8 map[16];             /* +0 the flame cells' colours (Aria's OBJ row 7) as the nearest of Buer's (row 2) */
+    u8 age;                 /* +0x10 frames the wheels have been out (1 on the frame R puts them out) */
+    u8 made;                /* +0x11 flames made (diagnostic) */
+    u8 pad[2];
+    struct { s16 x, y; u8 age, on, pad[2]; } f[4];   /* +0x14 world px of the top-left where it began, frames */
+};
+#define FL (*(volatile struct Flames *)0x03006490)
 #define GH_LEAVE 8
 #define S_MOVE (*(volatile u8 *)0x03006023)
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
@@ -619,6 +628,70 @@ static void ghost_body(void)
     }
 }
 
+/* m8 40: Buer's flames as Aria makes them (sub_0802FDE4, read; tools/spikes/soma-mode/buer_frames.py, measured): every
+ * fourth frame each wheel makes one 8 x 8 flame at its drawn top-left plus 3 to 5 px across, which rises 0, 1, 2, 3, 4
+ * and 6 px over its 6 frames, the common sheet's cells 0xA3 (3 frames), 0xA2 (2), 0xA1 (1), in Aria's OBJ row 7;
+ * on the station their colours are put on the nearest of Buer's own (row 2), computed when the wheels come out. */
+extern const u8 sa_aria_flame_tile[];           /* the three cells: 0xA1, 0xA2, 0xA3 of Aria's common sheet */
+extern const u16 sa_aria_flame_palette[];       /* Aria's OBJ row 7 */
+extern const u16 sa_aria_buer_palette[];
+static const u8 FL_RISE[6] = { 0, 1, 2, 3, 4, 6 };
+
+static u32 rgb_d(u16 a, u16 b)
+{
+    s32 r = (s32)(a & 31) - (s32)(b & 31), g = (s32)(a >> 5 & 31) - (s32)(b >> 5 & 31);
+    s32 c = (s32)(a >> 10 & 31) - (s32)(b >> 10 & 31);
+    return (u32)(r * r + g * g + c * c);
+}
+
+static void flames_begin(void)
+{
+    u32 i, j, best, d, bd;
+    FL.age = 0;
+    for (i = 0; i < 4; i++)
+        FL.f[i].on = 0;
+    FL.map[0] = 0;
+    for (i = 1; i < 16; i++) {
+        best = 1;
+        bd = 0xFFFFFFFF;
+        for (j = 1; j < 16; j++) {
+            d = rgb_d(sa_aria_flame_palette[i], sa_aria_buer_palette[j]);
+            if (d < bd) {
+                bd = d;
+                best = j;
+            }
+        }
+        FL.map[i] = (u8)best;
+    }
+}
+
+static void flames_step(void)
+{
+    u32 i, k, n = 0;
+    for (i = 0; i < 4; i++)
+        if (FL.f[i].on && ++FL.f[i].age >= 6)
+            FL.f[i].on = 0;
+    if (FL.age < 255)
+        FL.age++;
+#ifdef SC_MUT_BUER_NO_FLAMES    /* the soma-pictures check's breakage: no flames (as before m8 40) */
+    return;
+#endif
+    if (FL.age & 3)
+        return;
+    for (k = 0; k < 2; k++) {
+        for (i = 0; i < 4 && FL.f[i].on; i++)
+            ;
+        if (i == 4)
+            return;
+        n = (S_FRAMES * 0x9E37u + k * 0x51u) >> 7;     /* Aria: a random 0 to 2 px (sub_0802D5EC) */
+        FL.f[i].x = (s16)((G.wx[k] >> 2) - 8 + 3 + (s32)(n % 3));
+        FL.f[i].y = (s16)((G.wy[k] >> 2) - 8);
+        FL.f[i].age = 0;
+        FL.f[i].on = 1;
+        FL.made++;
+    }
+}
+
 /* One frame of Buer (m8 24): the switch, the upkeep, the radius and centre, the wheels and what they touch. */
 static void guard_step(void)
 {
@@ -671,6 +744,8 @@ static void guard_step(void)
             G.cy = -16 * 256;
             G.right = (DIR & KEY_RIGHT) != 0;
             G.starts++;
+            if (G.blue == SOUL_BUER)
+                flames_begin();         /* m8 40 */
         } else if (G.on == 1) {
             G.on = 2;
         }
@@ -740,6 +815,7 @@ static void guard_step(void)
         bomb_at(wy, wx + BU_HALF * 4);
         bomb_at(wy, wx - BU_HALF * 4);
     }
+    flames_step();                      /* m8 40 */
     G.ang = (u16)(G.ang + (G.right ? BU_TURN : -BU_TURN));
 }
 
@@ -920,6 +996,10 @@ extern const u16 sa_aria_mandragora_palette[];
 #define SL_TILE 0x84                            /* and 0xA4: beside the spear's, in Samus's beam rows */
 #define SLT_TILE 0x9A                           /* m8 39: and 0xBA, the trail's smallest two cells; its head's
                                                  * second cell at 0x85, the trail's two larger at 0xA4 and 0xA5 */
+#define FLM_TILE 0x9B                           /* m8 40: Buer's flames' cells 0xA3 at 0x9B, 0xA2 at 0xBB, 0xA1 at
+                                                 * 0xBC */
+extern const u8 sa_aria_buer_sheet[];           /* m8 40: the wheel's 8 cells, 0x40 apart (two tiles, two more
+                                                 * 0x200 on) */
 extern u16 sa_gOamData[];
 extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
@@ -1194,10 +1274,28 @@ void sc_transfer(void)
     }
     if (PIC.mleaf)
         md_transfer();
-    if (G.on && G.blue == SOUL_BUER)
+    if (G.on && G.blue == SOUL_BUER) {
+        /* m8 40: the wheel's cell of the frame (its animation: the sheet's 8 cells, 4 frames each) and the flames' */
+        const u8 *cell = sa_aria_buer_sheet + 0x40 * ((FL.age ? FL.age - 1u : 0u) / 4 & 7);
+#ifdef SC_MUT_BUER_NO_FLAMES
+        cell = sa_aria_buer_tile;
+#endif
         for (r = 0; r < 2; r++)
             for (w = 0; w < 16; w++)
-                VRAM_OBJ[(BU_TILE + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_buer_tile + r * 0x200))[w];
+                VRAM_OBJ[(BU_TILE + 32 * r) * 8 + w] = ((const u32 *)(cell + r * 0x200))[w];
+        for (r = 0; r < 3; r++) {
+            static const u16 FL_TILE[3] = { FLM_TILE + 33, FLM_TILE + 32, FLM_TILE };    /* 0xA1, 0xA2, 0xA3 */
+            const u8 *src = sa_aria_flame_tile + r * 0x20;
+            for (w = 0; w < 8; w++) {           /* VRAM takes no byte writes: a word of four bytes at a time */
+                u32 q = 0, i;
+                for (i = 0; i < 4; i++) {
+                    u32 b = src[4 * w + i];
+                    q |= (u32)(FL.map[b & 15] | FL.map[b >> 4] << 4) << (8 * i);
+                }
+                VRAM_OBJ[FL_TILE[r] * 8 + w] = q;
+            }
+        }
+    }
     if (!red_out())
         return;
     if (C.soul == SOUL_SLIME) {
@@ -1247,6 +1345,12 @@ u32 sc_draw(u32 slot, u32 prio)
         o[1] = (u16)((x & 0x1FF) | (1u << 14));
         o[2] = (u16)(BU_TILE | (prio << 10) | (SP_PAL_ROW << 12));
         slot++;
+    }
+    for (k = 0; G.on && G.blue == SOUL_BUER && k < 4; k++) {    /* m8 40: the flames, behind the wheels */
+        static const u8 FL_CELL[6] = { FLM_TILE, FLM_TILE, FLM_TILE, FLM_TILE + 32, FLM_TILE + 32, FLM_TILE + 33 };
+        if (FL.f[k].on)
+            slot = put(slot, FL.f[k].x - (sa_gBg1XPosition >> 2), FL.f[k].y - FL_RISE[FL.f[k].age]
+                       - (sa_gBg1YPosition >> 2), 0, 0, FL_CELL[FL.f[k].age], 0, prio);
     }
     for (k = 0; k < 6 && slot < 128; k++) {
         volatile struct Spear *sp = &C.sp[k];
