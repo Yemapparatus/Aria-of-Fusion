@@ -230,27 +230,57 @@ u32 soma_refill_power_bombs(void)
 }
 
 /* ---- The room's own damage (mf SamusHazardDamage, which runs inside SamusUpdate and so never ran for him) ----
- * Decision (m4-soma-life.md 5): Samus's suits do not protect Soma. The room hurts him as it hurts a Samus with no
- * suit: acid every frame, lava every 3rd, heat and cold every 10th, the knockback cold every 4th with a push every
- * 88 frames; each tick costs SOMA_HAZARD_HP. Water does nothing. Returns the pose request for Fusion (soma_update
- * returns it, as SamusUpdate does): SPOSE_HURT_REQUEST when the tick killed him, SPOSE_KNOCKBACK_REQUEST for the cold
- * push, else SPOSE_NONE. */
+ * Samus's suits do not protect Soma (m4-soma-life.md 5); his souls do, as her suits protect her (the lead, 2026-11-17,
+ * "Yes, Fusion's rates"; m8-soma-mode.md 33): Galamoth (ability soul 5, owned and switched on) is the Varia Suit to
+ * him, Galamoth with Skula (yellow 2) equipped the Gravity Suit. Fusion's periods, read (timer > N of CONVERT_SECONDS):
+ *   nothing:           acid every frame, lava every 3rd, heat and cold every 10th, the knockback cold every 4th with
+ *                      a push every 88 frames;
+ *   Galamoth:          acid every 2nd, lava every 5th; heat and cold nothing;
+ *   Galamoth + Skula:  acid every 4th; nothing else.
+ * Skula alone protects from nothing (Fusion's Gravity Suit comes with the Varia's; the lead named the two together).
+ * Each tick costs SOMA_HAZARD_HP. Water does nothing here (soma.c moves him in it). Returns the pose request for
+ * Fusion (soma_update returns it, as SamusUpdate does): SPOSE_HURT_REQUEST when the tick killed him,
+ * SPOSE_KNOCKBACK_REQUEST for the cold push, else SPOSE_NONE. */
 #define HAZARD_LAVA 2
 #define HAZARD_ACID 3
 #define HAZARD_HEAT 4
 #define HAZARD_COLD_KNOCKBACK 5
 #define HAZARD_COLD 6
+#define WTR ((volatile u8 *)0x03006390)     /* soma.c struct Water: +0 yellow soul, +1 Galamoth (combat.c sc_resolve) */
+#define YELLOW_SKULA 2
+
+/* 0 nothing, 1 Galamoth (Varia), 2 Galamoth and Skula (Gravity). */
+static u32 protection(void)
+{
+    u32 g = WTR[1], sk = WTR[0] == YELLOW_SKULA;
+#ifdef SOMA_MUT_HAZARD_NO_GALAMOTH      /* the soma-hazard check's breakage: Galamoth protects nothing */
+    g = 0;
+#endif
+#ifdef SOMA_MUT_HAZARD_NO_SKULA         /* the soma-hazard check's breakage: Skula adds nothing */
+    sk = 0;
+#endif
+    return !g ? 0 : sk ? 2 : 1;
+}
 
 static u32 hazard_step(void)
 {
     u32 hz = (u32)sa_ClipdataCheckCurrentAffectingAtPosition(*(volatile u16 *)(sa_gSamusData + 0x18),
                                                              *(volatile u16 *)(sa_gSamusData + 0x16)) & 0xFF;
-    u32 period = 0, push = 0;
+    u32 period = 0, push = 0, pr;
 
     L.hazard = (u8)hz;
     if (L.hazFlash)
         L.hazFlash--;
-    if (hz == HAZARD_ACID)
+    pr = protection();
+    if (pr == 2) {
+        if (hz == HAZARD_ACID)
+            period = 4;
+    } else if (pr == 1) {
+        if (hz == HAZARD_ACID)
+            period = 2;
+        else if (hz == HAZARD_LAVA)
+            period = 5;
+    } else if (hz == HAZARD_ACID)
         period = 1;
     else if (hz == HAZARD_LAVA)
         period = 3;

@@ -1187,3 +1187,44 @@ suit"; section 4's row: Undine lets him walk on the surface, as in Aria. Lane E'
 Not run by the check: a real water room of the station (Sector 4's; the room entry's effect was poked in a dry room,
 which is how those rooms mark it: INFERRED to behave the same), a water block (the clipdata behaviour), lava or acid
 as liquids, Undine over a pool narrower than his body, a soul changed on his page while he is in water.
+
+## 33. Built: Galamoth and the room's damage at Fusion's rates (2026-11-17)
+
+The lead (`00-lead-directives.md`, 2026-11-17): "Galamoth alone: Immune to hot rooms, cold rooms, partial damage
+reduction from lava and acid. Galamoth plus Skula: Immune to hot rooms, cold rooms, and lava. Large damage reduction
+from acid"; then "Yes, Fusion's rates": Galamoth is the Varia Suit to him, Galamoth with Skula the Gravity Suit. Lane
+E's sixth piece. `src/soma/life.c` (`hazard_step`, `protection`), `src/soma/combat.c` (`sc_resolve` reads Galamoth and
+the yellow soul into `struct Water`, section 32); check `soma-hazard` and `soma-hazard-mars-demo`.
+
+- **Fusion's rule, read** (mf `SamusHazardDamage`, VERIFIED read): a timer counts every frame he is in a hazard and
+  hurts when it passes N (`CONVERT_SECONDS`), then restarts; out of every hazard it is cleared. No suit: acid every
+  frame, lava every 3rd (N 2), heat and cold every 10th (N 9), the knockback cold every 4th (N 3) with a push every
+  1.45 s; Varia: acid every 2nd (N 1), lava every 5th (N 4), heat and both colds nothing; Gravity: acid every 4th
+  (N 3), nothing else. Water is not a hazard there. The rates without protection were already life.c's (`m4-soma-life.md`
+  5); Galamoth and Skula now pick the Varia and Gravity rows. **Reading:** Skula alone protects from nothing (Fusion's
+  Gravity Suit always comes with the Varia's; the lead named the two together); Galamoth counts when owned and
+  switched on in his record, as hero.c reads his other ability souls. Each tick costs him `SOMA_HAZARD_HP` (3) as
+  before; no RAM, tile, palette row or patch site of its own (Galamoth and the yellow soul are `struct Water` +1 and
+  +0, section 32).
+- **MARS differs for Samus** (ref/mars-fusion-asm `src/nonlinear/split-suits.s`, VERIFIED read and measured by the
+  check): MARS rewrites `SamusHazardDamage` with damage a second from a table and the Varia Suit's 0.4 of it, acid
+  under the Gravity Suit as under the Varia. Measured in 60 frames on the mars-demo base: no suit as vanilla (lava 20,
+  acid 60, heat 6, cold 6, knockback cold 15); Varia lava 8, acid 24; Gravity acid 24. Soma keeps vanilla Fusion's
+  rates on every base, as the lead confirmed them; whether he should follow MARS's in the MARS-based playtest image is
+  a question for the lead.
+- **The check** (`tools/emu_checks/soma_hazard.py`): the Main Deck's docking hall, the room entry's damaging effect and
+  effect line poked in RAM for each of lava, acid, heat (effect 3 with its line below him), cold and the knockback
+  cold, 60 frames each, his HP put back to 300 first. Soma in four sessions (nothing; Skula alone; Galamoth;
+  Galamoth and Skula in his record), Samus in three (her suit byte poked: none, Varia, Varia and Gravity). VERIFIED,
+  vanilla base, ticks in 60 frames: Soma with nothing and with Skula alone lava 20, acid 60, heat 6, cold 6,
+  knockback cold 15 (Samus with no suit the same); with Galamoth lava 12, acid 30, the rest 0 (Samus with Varia the
+  same); with both lava 0, acid 15, the rest 0 (Samus with Gravity the same); 3 HP a tick; life.c saw each hazard.
+  mars-demo: his figures the same, hers MARS's (above, recorded, not compared). Mutations: `nogalamoth`
+  (`SOMA_MUT_HAZARD_NO_GALAMOTH`): Galamoth's sessions tick as with nothing; fails. `noskula`
+  (`SOMA_MUT_HAZARD_NO_SKULA`): Galamoth with Skula ticks as Galamoth alone; fails. Recorded in
+  `build/mut-hazard-nogalamoth`, `build/mut-hazard-noskula`.
+
+Not run by the check: a real heated, cold, lava or acid room of the station (the effect was poked into the docking
+hall: INFERRED the same, since Fusion reads it from the same bytes), the knockback cold's push (88 frames; the check
+runs 60), lava and acid as liquids he moves in (section 32 applies the water rule there; not measured), Galamoth
+switched off on his page.
