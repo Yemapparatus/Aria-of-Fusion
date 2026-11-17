@@ -67,6 +67,16 @@ extern void sa_SamusUpdateGraphics(void);
 #define MVH(i, c) (*(volatile u16 *)(0x03006144 + 4 * (i) + 2 * (c)))
 #define W_CLS (*(volatile u8 *)0x03006041)
 #define S_CROUCH (S_MOVE == 1 || S_MOVE == 2)
+/* m8 ladders (soma.c struct Ladder at 0x030061E0): +0 kind (0 none), +7 moving frames drawn. His borrowed pose
+ * (decision 6; docs/design/m8-soma-mode.md 28): Aria has no climbing frames, so he hangs by one raised arm, the two
+ * frames 131 and 143 of Aria's animation 78 (its arm-raised frames, chosen from pictures of every frame,
+ * tools/spikes/soma-mode/ladder_frames.py), shown by animation 78's slot: 131 while he hangs, the two by turns every
+ * 4 moving frames (Samus's ladder frames last 4) while he climbs or moves along. */
+#define LAD_KIND (*(volatile u8 *)0x030061E0)
+#define LAD_ANIM (*(volatile u8 *)0x030061E7)
+#define AN_LADDER 78
+#define LAD_FRAME_HANG 131
+#define LAD_FRAME_MOVE 143
 
 struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon state), after soma.c's state; same ASSUMED-free range */
     u8 anim, entry, timer, frame;
@@ -182,6 +192,10 @@ static void choose(void)
          * frame a pad took him (he walked on the spot, or held the blade out, through a navigation briefing). */
         play(AN_STAND);
 #endif
+#ifndef SOMA_MUT_NO_LADDER
+    } else if (LAD_KIND) {
+        play(AN_LADDER);
+#endif
     } else if (S_KNOCK && S_KK >= 2) {
         /* m5: Aria's knockback in mid-air (soma.c KK_*): nothing new on the hit frame itself (Aria shows it from the
          * next), then 17 pushed backwards or 16 forwards, and on landing 19 and then 10 for its last 6 frames. */
@@ -288,6 +302,10 @@ static void step(void)
 {
     const u8 *p = anim_ptr(A.anim);
     unsigned n = p[0] | p[1] << 8, e;
+    if (A.anim == AN_LADDER && LAD_KIND) {
+        A.frame = (LAD_ANIM >> 2) & 1 ? LAD_FRAME_MOVE : LAD_FRAME_HANG;
+        return;
+    }
     if (n == 0)
         return;
     if (A.entry >= n) {

@@ -888,3 +888,67 @@ Attack blocks). Next, in the plan's order:
   armour and accessories' figures, section 21, and the experience factor, section 20).
 - **The pickups** wait for the lead's approval of the placement table (section 18).
 - Aria's LEVEL UP sign on the station (section 20).
+
+## 28. Built: ladders (2026-11-17)
+
+The lead: "Ladders: Allow Soma to climb"; decision 6: a borrowed pose of his. Lane E's first piece of the Opus 5.5
+round (`m8-orchestration.md`). `src/soma/soma.c` (`ladder_grab`, `ladder_frame`), `src/soma/soma_gfx.c` (the pose),
+spikes `tools/spikes/soma-mode/ladder.py` (Samus and Soma on the same rungs), `ladder_frames.py` (pictures of his
+frames), `ladder_reach.py` (which of the station's ladders a plain jump reaches); check `soma-ladder` and
+`soma-ladder-mars-demo`.
+
+- **Fusion's ladders, read** (mf `samus.c`, `clipdata.c`, `clipdata_types_tilemap.c`; VERIFIED read). Rungs are clip
+  values 0x18 (`CEILING_RUNGS`), 0x19 and 0x1A (`RIGHT_WALL_RUNGS`, `LEFT_WALL_RUNGS`), all solid; their behaviours
+  `CEILING_LADDER` and `WALL_LADDER` come back from `ClipdataCheckCurrentAffectingAtPosition` as movement 5 and 3
+  (4 is `PREVENTS_CLIMBING_INTO_FROM_LADDER`, clip value 9). Samus catches a wall ladder in the air while holding the
+  direction she faces and not rising, nothing solid half a block under her feet, the movement 3 at her hand (31 px
+  above her feet, 7.75 px in front: `SamusCheckCollisions`); a ceiling ladder while UP is held and not rising, the
+  movement 5 two blocks above her feet, and her feet are then put at the block's top plus 1 1/8 blocks. On a wall
+  ladder (`SamusHangingOnVerticalLadder`) UP and DOWN climb; at the top, where her hand finds no rung, she pulls up
+  unless the cell prevents it; going down, a hand off the ladder lets go; A lets go only after 20 frames on it and
+  only with her facing direction not held, and with the other direction held it is her wall jump. On a ceiling
+  ladder (`SamusHangingOnHorizontalLadder`, `SamusMovingOnHorizontalLadder`) the direction moves her along it, never
+  past the last rung, and A lets go. Her ladder poses are 0x26-0x2F.
+- **Measured for her** (the spike, `HERO=samus`: the soma-life image, New as SAMUS, the Main Deck's docking hall,
+  rungs put in its clipdata in RAM: a wall column 15, rows 4-10, the roof above it opened; a ceiling row 6, columns
+  13-19; VERIFIED): on the wall 1 px a frame, 24 moving frames and 1 still, up and down; at the top her 23-frame
+  pull-up ends on the column at x 247.5, y 63.75 (its top 64); down to the floor she lands (pose 6). On the ceiling
+  her feet at y 146.0 (34 px under the rungs' bottom); pressing the way she does not face: 6 still frames (turning
+  4, hanging 1, the moving pose's first 1), then 41 moving frames of 1 px and 2 still; she stops at x 319.75, the
+  last rung's right edge; A lets go.
+- **His frames, chosen from pictures** (`ladder_frames.py` draws every animation of Aria's list for him from the ROM,
+  `build/soma-mode/ladder/`): Aria has no climbing frames. Frames 131 and 143 (animation 78) show him with one arm
+  raised straight up, fist 34 to 39 px above his feet and 10 px in front of his middle, legs drawn up: a hand on a
+  rung above him. He hangs in 131 and climbs or moves along in 131 and 143 by turns every 4 moving frames (her
+  ladder frames last 4). On the ceiling ladder his fist overlaps the rung row by 5 px at her hanging height, so her
+  height is kept; on the wall he faces the wall, his fist over its edge (VERIFIED by the pictures
+  `build/soma-mode/ladder/soma-C-hang.png` and the check's; looked at, a judgement).
+- **On the station** (`soma.c`): her rules with her probe points and figures for his body, at the end of his
+  ordinary air frame (the grabs) and in place of it while he holds on (`ladder_frame`): no gravity, his side against
+  the wall's edge (x 262 against a column at 240-255: his half width is 6 px); UP and DOWN, her 24-and-1 cycle;
+  at the top he is put where she ends (x 247.75, y 63.75), crouched, so that Aria's stand-up plays: **instant**, he
+  has no pull-up frames (hers takes 23 frames); a floor under him going down lands him; DOWN past the ladder's foot
+  lets go; A after 20 frames lets go, with the other direction held it is his jump away (her wall jump), with his
+  facing held nothing (as hers). Ceiling: her 6-still turn, 41-and-2 cycle and stop at the last rung; A or DOWN lets
+  go (DOWN is his: she aims down with it; the lead's "let go with A or DOWN"). A hit, a freeze, a room load or
+  Samus's code taking the body (a pad) ends it. While he holds on B does nothing (she can shoot on ladders; his swing
+  has no ladder animation); thrown souls already out fly on. Holding on gives the double jump back (ASSUMED, as the
+  ground does). RAM 0x030061E0-0x030061EB (lane E's reserve; `m3-heroes.md` 6).
+- **The check** (`tools/emu_checks/soma_ladder.py`, the soma-life image, the same cells as her measurement): wall:
+  caught at x 262.0 and still, drawn in 131; up: 24 frames of 1 px, 1 still, 1 px again, frames 131 and 143; on the
+  top at (247.75, 63.75), standing; down: 23 (counted from the frame after the first), 1 still, 24, 1 still, landed
+  at 175.75; A lets go and he falls. Ceiling: his feet at 146.0, RIGHT: 6 still, 41 of 1 px, 2 still, then on to
+  319.75 and stopped; DOWN lets go and he lands. A canary in 0x030061EC-0x030061FF stays. VERIFIED on the vanilla
+  and mars-demo bases. Mutation `noladder` (`SOMA_MUT_NO_LADDER`): nothing is caught, every part fails; fails.
+- **Which ladders his jump reaches** (`ladder_reach.py`, every room's clipdata; a model of shape only, no ledges or
+  platforms: INFERRED). His plain jump lifts his feet 52 px, hers 67 (measured in the docking hall), so a ceiling
+  ladder is reached from the floor under it when the rungs' bottom is at most 84 px above it (hers 99). Rungs are in
+  55 rooms: of 21 ceiling ladders he reaches 12 from the floor, she 17 (the other five, at 96 px: Sector 1 room 26
+  twice, Sector 2 room 42, Sector 3 room 11 twice); of 78 wall-ladder sides he reaches 40 from their floor, she 46.
+  The rest are reached from above, from ledges or not from the floor at all. The double jump (Malphas, now at the
+  Quarantine Bay by the lead's move) adds about 37 px (INFERRED from its -4.125 px/f), enough for the five.
+
+Built but not run by the check: letting go off a wall ladder's foot in mid-air, the jump away, `PREVENTS_CLIMBING`,
+a wall or a ceiling over him while he climbs. Not built: his pull-up frames and its time; B on a ladder; a ladder
+in a real room walked to (no hand-over arrival lies in a room with rungs; the check puts them in RAM); water on a
+ladder (Fusion halves her climb when slowed: his water rule is a later piece).

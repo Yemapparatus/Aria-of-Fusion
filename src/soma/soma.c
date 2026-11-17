@@ -457,6 +457,7 @@ extern void sc_souls_clear(void);
  * out through the briefing and the facing pose after it). The attack state and the spears end here. */
 static void carried_begin(void)
 {
+    *(volatile u8 *)0x030061E0 = 0;     /* m8: a hand-over ends a ladder (struct Ladder, below) */
 #ifndef SOMA_MUT_RIDE_DRAW      /* the soma-carried check's deliberate breakage */
     W.t = 0;
     S.attack = 0;
@@ -521,6 +522,227 @@ static u32 carried_update(void)
 #else
     return sa_SamusUpdate();
 #endif
+}
+
+/* ---- m8 ladders (docs/design/m8-soma-mode.md 28; the lead: "Ladders: Allow Soma to climb"; decision 6: a borrowed
+ * pose of his). Samus's ladder movement (mf samus.c SamusHangingOnVerticalLadder, SamusHangingOnHorizontalLadder,
+ * SamusMovingOnHorizontalLadder and the grabs in SamusCheckCollisions, read; measured for her on rungs put in the
+ * Main Deck's docking hall, tools/spikes/soma-mode/ladder.py) for his body. The rungs are Fusion's movement clipdata:
+ * a wall ladder (behaviour WALL_LADDER, clip values 0x19 and 0x1A, solid) and a ceiling ladder (CEILING_LADDER, 0x18,
+ * solid), read through ClipdataCheckCurrentAffectingAtPosition's high half as the elevator's are. Probe points and
+ * the snap are Samus's own, in Fusion sub-pixels (4 a pixel, 64 a block).
+ * State at IWRAM 0x030061E0 (lane E's reserve, m8-orchestration.md 3; 0x030061EC-0x030061FF left unused). */
+struct Ladder {             /* at 0x030061E0 */
+    u8 kind;                /* +0 0 none, 1 a wall ladder, 2 a ceiling ladder */
+    u8 t;                   /* +1 frames on it (to 255) */
+    u8 clock;               /* +2 moving frames in the present cycle */
+    u8 wait;                /* +3 still frames left before the next move (the ceiling's turn and cycle gap) */
+    u8 grabs;               /* +4 grabs (diagnostic) */
+    u8 lets;                /* +5 times he left it */
+    u8 why;                 /* +6 how he last left it: 1 jumped away, 2 A, 3 off its foot, 4 landed, 5 pulled up,
+                             * 6 DOWN (ceiling), 7 a hit or a hand-over */
+    u8 anim;                /* +7 moving frames drawn (soma_gfx.c alternates his two hanging frames by it) */
+    u16 moved;              /* +8 pixels climbed or moved along (diagnostic) */
+    u8 lastDir;             /* +A the direction held on the ceiling ladder last frame */
+    u8 pulls;               /* +B pull-ups onto a wall ladder's top */
+};
+#define LAD (*(volatile struct Ladder *)0x030061E0)
+#define LAD_WALL 1
+#define LAD_CEIL 2
+#define MV_WALL_LADDER 3            /* mf CLIPDATA_MOVEMENT_WALL_LADDER */
+#define MV_NO_CLIMB 4               /* mf CLIPDATA_MOVEMENT_PREVENTS_CLIMBING_INTO_FROM_LADDER */
+#define MV_CEIL_LADDER 5            /* mf CLIPDATA_MOVEMENT_CEILING_LADDER */
+#define LAD_GRAB_DX 31              /* SAMUS_LEDGE_GRAB_X_RANGE - 1: the wall grab's hand, in front of his middle */
+#define LAD_GRAB_DY 124             /* BLOCK_SIZE * 2 - PIXEL_SIZE: its height above his feet */
+#define LAD_HAND_DX 32              /* HALF_BLOCK_SIZE: the hand while he hangs on a wall ladder */
+#define LAD_HAND_DY 125             /* BLOCK_SIZE * 2 - PIXEL_SIZE + 1 */
+#define LAD_CEIL_GRAB_DY 128        /* BLOCK_SIZE * 2: the ceiling grab's hand */
+#define LAD_CEIL_DY 144             /* BLOCK_SIZE * 2 + QUARTER_BLOCK_SIZE: the hand while he moves along it */
+#define LAD_STEP 4                  /* 1 px a moving frame on either ladder (measured for her: both) */
+#define LAD_WALL_MOVES 24           /* measured: 24 moving frames, then 1 still, while UP or DOWN is held */
+#define LAD_CEIL_MOVES 41           /* measured: 41 moving frames, then 2 still, while the direction is held */
+#define LAD_CEIL_GAP 2
+#define LAD_CEIL_TURN 6             /* measured: 6 still frames from pressing the other way to the first move */
+#define LAD_A_MIN 20                /* ONE_THIRD_SECOND: A does nothing on a wall ladder before this */
+
+static u32 lad_mv(s32 ysub, s32 xsub)
+{
+    if (ysub < 0 || xsub < 0)
+        return 0;
+    return (u32)sa_ClipdataCheckCurrentAffectingAtPosition((u16)ysub, (u16)xsub) >> 16;
+}
+
+static void lad_let(u32 why)
+{
+    LAD.kind = 0;
+    LAD.lets++;
+    LAD.why = (u8)why;
+    MV.ay = 0;
+}
+
+static void lad_start(u32 kind)
+{
+    LAD.kind = (u8)kind;
+    LAD.t = 0;
+    LAD.clock = 0;
+    LAD.wait = 0;
+    LAD.lastDir = 0;
+    LAD.grabs++;
+    S.vx = 0;
+    S.vy = 0;
+    S.djUsed = 0;               /* ASSUMED: holding on gives the double jump back, as the ground does */
+    MV.trail = 0;
+    MV.hippo = 0;
+    W.t = 0;                    /* an air swing ends on the grab (nothing is drawn of it on a ladder) */
+    S.attack = 0;
+    sc_cancel();
+}
+
+/* The grabs, at the end of an ordinary frame in the air, Samus's rules (mf SamusCheckCollisions): a wall ladder
+ * while the direction he faces is held, not rising, nothing solid half a block under his feet, Fusion's movement
+ * clipdata WALL_LADDER at his hand; a ceiling ladder while UP is held, not rising, CEILING_LADDER two blocks above his
+ * feet, and his feet put where Samus's are, 2 1/8 blocks under the rung row's top (34 px under its bottom). */
+static void ladder_grab(s32 *px, s32 *py, u32 in)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    s32 x = *px >> 8, y = *py >> 8, dx;
+    if (LAD.kind || S.grounded || S.vy < 0 || S.knock || S.move || S.frozen)
+        return;
+    dx = (d->direction & KEY_RIGHT) ? LAD_GRAB_DX : -LAD_GRAB_DX;
+    if ((in & d->direction & (KEY_RIGHT | KEY_LEFT)) && !solid(y + 32, x)
+        && lad_mv(y - LAD_GRAB_DY, x + dx) == MV_WALL_LADDER) {
+        s32 cx = (x + dx) >> 6;
+        x = dx > 0 ? (cx << 6) - HALF_W - 1 : ((cx + 1) << 6) + HALF_W;   /* his side against the ladder's wall */
+        lad_start(LAD_WALL);
+    } else if ((in & KEY_UP) && lad_mv(y - LAD_CEIL_GRAB_DY, x) == MV_CEIL_LADDER) {
+        y = (y & ~63) + 64 + 8;
+        lad_start(LAD_CEIL);
+    } else {
+        return;
+    }
+    *px = x << 8;
+    *py = y << 8;
+}
+
+/* A frame on a ladder, in place of his ordinary movement. Wall: UP and DOWN climb (1 px a frame, 24 frames and one
+ * still); at the top, where his hand finds no rung, he is put on the ledge (crouched, so Aria's stand-up plays),
+ * unless the cell is Fusion's PREVENTS_CLIMBING or he does not fit; DOWN past the ladder's foot lets go, onto the
+ * floor lands; A lets go, with the other direction held he jumps away (her wall jump), with his own held nothing
+ * (as hers). Ceiling: the direction moves him along it (1 px a frame, 41 and two still; turning costs 6 still
+ * frames), never past its last rung; A or DOWN lets go. */
+static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    s32 x = *px >> 8, y = *py >> 8;
+    u32 face = d->direction & (KEY_RIGHT | KEY_LEFT), back = face ^ (KEY_RIGHT | KEY_LEFT);
+    S.vx = 0;
+    S.vy = 0;
+    S.grounded = 0;
+    if (LAD.t < 255)
+        LAD.t++;
+    if (LAD.kind == LAD_WALL) {
+        s32 dx = face == KEY_RIGHT ? LAD_HAND_DX : -LAD_HAND_DX;
+        u32 mv;
+        if ((nw & KEY_A) && LAD.t >= LAD_A_MIN) {
+            if (in & back) {
+                d->direction = (u16)back;
+                S.vy = JUMP_VY;
+                lad_let(1);
+                { extern void soma_snd(u32 ev); soma_snd(1); }
+                return;
+            }
+            if (!(in & face)) {
+                lad_let(2);
+                return;
+            }
+        }
+        mv = lad_mv(y - LAD_HAND_DY, x + dx);
+        if (in & KEY_UP) {
+            if (mv == MV_WALL_LADDER) {
+                if (LAD.clock < LAD_WALL_MOVES) {
+                    LAD.clock++;
+                    if (!row_solid(x, y - LAD_STEP - HEIGHT)) {
+                        y -= LAD_STEP;
+                        LAD.moved++;
+                        LAD.anim++;
+                    }
+                } else {
+                    LAD.clock = 0;
+                }
+            } else if (mv != MV_NO_CLIMB) {
+                /* The top: onto the ladder's column, his middle at its middle, his feet on its top (Samus ends there
+                 * too, after her 23-frame pull-up: measured x 247, y 95 on a column at 240-255 whose top is 96). */
+                s32 col = (x + dx) >> 6, nx = (col << 6) + 31, top = ((y - LAD_HAND_DY) >> 6) + 1, ny = (top << 6) - 1;
+                if (!row_solid(nx, ny - LOW_H) && !row_solid(nx, ny - 4)) {
+                    x = nx;
+                    y = ny;
+                    S.move = 1;             /* crouched: Aria's stand-up follows where there is room */
+                    S.grounded = 1;
+                    LAD.pulls++;
+                    lad_let(5);
+                }
+            }
+        } else if (in & KEY_DOWN) {
+            if (LAD.clock < LAD_WALL_MOVES) {
+                LAD.clock++;
+                y += LAD_STEP;
+                LAD.moved++;
+                LAD.anim++;
+            } else {
+                LAD.clock = 0;
+            }
+            if (row_solid(x, y + 1)) {
+                for (; row_solid(x, y) && y > 0; y--)
+                    ;
+                S.grounded = 1;
+                lad_let(4);
+            } else if (lad_mv(y - LAD_HAND_DY, x + dx) != MV_WALL_LADDER) {
+                lad_let(3);
+            }
+        } else {
+            LAD.clock = 0;
+        }
+    } else {
+        u32 dir = in & (KEY_RIGHT | KEY_LEFT);
+        if ((nw & KEY_A) || (in & KEY_DOWN)) {
+            lad_let((nw & KEY_A) ? 2 : 6);
+            return;
+        }
+        if (dir == (KEY_RIGHT | KEY_LEFT))
+            dir = 0;
+        if (!dir) {
+            LAD.clock = 0;
+            LAD.wait = 0;
+        } else {
+            if (dir != LAD.lastDir) {
+                LAD.clock = 0;
+                LAD.wait = dir != face ? LAD_CEIL_TURN : LAD_CEIL_GAP;
+                d->direction = (u16)dir;
+            }
+            if (LAD.wait) {
+                LAD.wait--;
+            } else {
+                s32 sx = dir == KEY_RIGHT ? LAD_STEP : -LAD_STEP;
+                s32 edge = x + sx + (sx > 0 ? HALF_W : -HALF_W);
+                if (lad_mv(y - LAD_CEIL_DY, x + sx) == MV_CEIL_LADDER) {
+                    if (!wall_at(edge, y, 4)) {
+                        x += sx;
+                        LAD.moved++;
+                    }
+                } else {
+                    x = sx > 0 ? (x | 63) : (x & ~63);          /* as hers: to the last rung's edge, no further */
+                }
+                LAD.anim++;
+                if (++LAD.clock >= LAD_CEIL_MOVES) {
+                    LAD.clock = 0;
+                    LAD.wait = LAD_CEIL_GAP;
+                }
+            }
+        }
+        LAD.lastDir = (u8)dir;
+    }
+    *px = x << 8;
+    *py = y << 8;
 }
 
 u32 soma_update(void)
@@ -597,6 +819,7 @@ u32 soma_update(void)
         MV.trail = 0;               /* m5: a room load ends a move's afterimages and the Hippogryph rise */
         MV.hippo = 0;
         MV.hippoUsed = 0;
+        LAD.kind = 0;               /* m8: a room load ends a ladder */
         /* Arriving under a low ceiling (a one-block passage, where Samus arrives in morph-ball pose): arrive crouched,
          * as an Aria slide chain ends crouched, rather than standing with the head inside the ceiling. */
         S.move = (row_solid(d->xPosition, d->yPosition - HEIGHT + 4) && !row_solid(d->xPosition, d->yPosition - LOW_H))
@@ -682,6 +905,18 @@ u32 soma_update(void)
         sc_cancel();
         locked = 0;
     }
+
+#ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
+    /* m8: on a ladder his frame is the ladder's (ladder_frame); the attack state and the thrown souls run on. */
+    if (LAD.kind && !S.knock && !S.frozen) {
+        ladder_frame(&x, &y, in, nw);
+        swing_step();
+        sc_souls_step();
+        S.attack = W.t;
+        goto placed;
+    }
+    LAD.kind = 0;
+#endif
 
     /* Horizontal intent. */
     if (S.knock) {
@@ -968,6 +1203,10 @@ u32 soma_update(void)
         y = ny;
     }
 
+#ifndef SOMA_MUT_NO_LADDER
+    ladder_grab(&x, &y, in);        /* m8: a ladder caught at the end of an ordinary frame in the air */
+placed:
+#endif
     /* m5: Aria's knockback in mid-air slows by 1/128 px a frame; from the landing frame on by 0.1875 px a frame, with
      * the landing's 28 + 6 frames without control (numbers.h). */
     if (S.knock == KNOCK_AIR) {
@@ -1046,6 +1285,11 @@ void soma_set_pose(u8 pose)
         carried_begin();
         sa_SamusSetPose(pose);
         return;
+    }
+    if ((pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST || pose == SPOSE_KNOCKBACK_REQUEST) && LAD.kind) {
+        LAD.kind = 0;           /* m8: a hit or a freeze knocks him off a ladder, as Samus's hurt pose does */
+        LAD.lets++;
+        LAD.why = 7;
     }
     if (pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST) {
         /* soma-all: the hit is taken from Soma's HP; Fusion's energy is put back (kept untouched). soma-fix: a
