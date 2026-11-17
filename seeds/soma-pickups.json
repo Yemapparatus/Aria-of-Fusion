@@ -1,0 +1,1909 @@
+{
+ "comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item spot gives Soma while he is the hero, in images built with build_combined.py --soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at the Quarantine Bay, the Giant Bat at Zazabi), written out by `python3 tools/soma_pickups.py gen`. A spot is its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul. `fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
+ "name": "soma-mode",
+ "spots": [
+  {
+   "area": 0,
+   "room": 39,
+   "spot": "Main Deck data room",
+   "fusion": "Missiles",
+   "gets": [
+    [
+     "red soul",
+     "Slime"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 38,
+   "spot": "Arachnus",
+   "fusion": "Morph Ball",
+   "gets": [
+    [
+     "ability soul",
+     "Skeleton Blaze"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 40,
+   "spot": "Charge Core-X",
+   "fusion": "Charge Beam",
+   "gets": [
+    [
+     "weapon",
+     "Vjaya"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 8,
+   "spot": "Sector 2 data room",
+   "fusion": "Bombs",
+   "gets": [
+    [
+     "blue soul",
+     "Buer"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 18,
+   "spot": "Zazabi",
+   "fusion": "Hi Jump",
+   "gets": [
+    [
+     "blue soul",
+     "Giant Bat"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 42,
+   "spot": "Serris",
+   "fusion": "Speed Booster",
+   "gets": [
+    [
+     "blue soul",
+     "Black Panther"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 21,
+   "spot": "Sector 3 data room",
+   "fusion": "Super Missiles",
+   "gets": [
+    [
+     "blue soul",
+     "Flying Armor"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 13,
+   "spot": "Mega Core-X",
+   "fusion": "Varia Suit",
+   "gets": [
+    [
+     "ability soul",
+     "Galamoth"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 5,
+   "spot": "Sector 5 data room 1",
+   "fusion": "Ice Missiles",
+   "gets": [
+    [
+     "yellow soul",
+     "Undine"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 25,
+   "spot": "Wide Core-X",
+   "fusion": "Wide Beam",
+   "gets": [
+    [
+     "weapon",
+     "Hrunting"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 5,
+   "spot": "Sector 5 data room 2",
+   "fusion": "Power Bombs",
+   "gets": [
+    [
+     "red soul",
+     "Mandragora"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 86,
+   "spot": "Yakuza",
+   "fusion": "Space Jump",
+   "gets": [
+    [
+     "ability soul",
+     "Hippogryph"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 22,
+   "spot": "Nettori",
+   "fusion": "Plasma Beam",
+   "gets": [
+    [
+     "weapon",
+     "Joyeuse"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 20,
+   "spot": "Nightmare",
+   "fusion": "Gravity Suit",
+   "gets": [
+    [
+     "yellow soul",
+     "Skula"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 4,
+   "spot": "Sector 4 data room",
+   "fusion": "Diffusion Missiles",
+   "gets": [
+    [
+     "red soul",
+     "Harpy"
+    ],
+    [
+     "yellow soul",
+     "Erinys"
+    ],
+    [
+     "red soul",
+     "Une"
+    ],
+    [
+     "red soul",
+     "Needles"
+    ],
+    [
+     "yellow soul",
+     "Mimic"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 16,
+   "spot": "Wave Core-X",
+   "fusion": "Wave Beam",
+   "gets": [
+    [
+     "armor",
+     "Copper Plate"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 27,
+   "spot": "Ridley",
+   "fusion": "Screw Attack",
+   "gets": [
+    [
+     "blue soul",
+     "Giant Ghost"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 38,
+   "x": 53,
+   "y": 10,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Potion"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 50,
+   "x": 54,
+   "y": 8,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Potion"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 84,
+   "x": 14,
+   "y": 10,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Potion"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 5,
+   "x": 27,
+   "y": 10,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Potion"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 30,
+   "x": 15,
+   "y": 8,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "High Potion"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 40,
+   "x": 12,
+   "y": 8,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Melon"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 17,
+   "x": 44,
+   "y": 7,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "High Potion"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 21,
+   "x": 29,
+   "y": 4,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "High Potion"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 54,
+   "x": 4,
+   "y": 5,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Tasty Meat"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 10,
+   "x": 12,
+   "y": 29,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Pudding"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 41,
+   "x": 15,
+   "y": 4,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Super Potion"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 8,
+   "x": 22,
+   "y": 13,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Super Potion"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 19,
+   "x": 43,
+   "y": 10,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Super Potion"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 28,
+   "x": 12,
+   "y": 7,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "High Potion"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 26,
+   "x": 5,
+   "y": 6,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "High Potion"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 34,
+   "x": 14,
+   "y": 8,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Super Potion"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 38,
+   "x": 45,
+   "y": 6,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Super Potion"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 12,
+   "x": 3,
+   "y": 10,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Mind Up"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 14,
+   "x": 13,
+   "y": 3,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "High Mind Up"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 34,
+   "x": 14,
+   "y": 8,
+   "fusion": "Energy Tank",
+   "gets": [
+    [
+     "item",
+     "Mind Up"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 7,
+   "x": 13,
+   "y": 14,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Lucky Charm"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 17,
+   "x": 9,
+   "y": 20,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Cestus"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 35,
+   "x": 14,
+   "y": 65,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "ability soul",
+     "Grave Keeper"
+    ],
+    [
+     "red soul",
+     "Bat"
+    ],
+    [
+     "red soul",
+     "Skeleton"
+    ],
+    [
+     "red soul",
+     "Merman"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 45,
+   "x": 4,
+   "y": 6,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Short Sword"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 46,
+   "x": 9,
+   "y": 8,
+   "fusion": "Infant Metroid",
+   "gets": [
+    [
+     "armor",
+     "Cape"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 47,
+   "x": 4,
+   "y": 3,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "yellow soul",
+     "Zombie Officer"
+    ],
+    [
+     "red soul",
+     "Axe Armor"
+    ],
+    [
+     "yellow soul",
+     "Iron Golem"
+    ],
+    [
+     "red soul",
+     "Skull Archer"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 51,
+   "x": 5,
+   "y": 29,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Lance"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 54,
+   "spot": "Auxiliary power",
+   "fusion": "Infant Metroid",
+   "gets": [
+    [
+     "armor",
+     "Leather Plate"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 57,
+   "x": 12,
+   "y": 10,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Yasutsuna"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 69,
+   "x": 29,
+   "y": 29,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Killer Fish"
+    ],
+    [
+     "yellow soul",
+     "Dead Warrior"
+    ],
+    [
+     "red soul",
+     "Blue Crow"
+    ],
+    [
+     "yellow soul",
+     "Peeping Eye"
+    ],
+    [
+     "red soul",
+     "Zombie Soldier"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 69,
+   "spot": "Animals",
+   "fusion": "Infant Metroid",
+   "gets": [
+    [
+     "armor",
+     "Armor of Fire"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 71,
+   "x": 6,
+   "y": 9,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "ability soul",
+     "Malphas"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 72,
+   "x": 13,
+   "y": 9,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Scarf"
+    ]
+   ]
+  },
+  {
+   "area": 0,
+   "room": 73,
+   "x": 6,
+   "y": 10,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Ghost"
+    ],
+    [
+     "blue soul",
+     "Witch"
+    ],
+    [
+     "yellow soul",
+     "Succubus"
+    ],
+    [
+     "red soul",
+     "Siren"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 17,
+   "x": 8,
+   "y": 6,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "Anti-Venom"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 17,
+   "x": 25,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Bamboo Sword"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 17,
+   "x": 44,
+   "y": 19,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Tiny Devil"
+    ],
+    [
+     "yellow soul",
+     "Flesh Golem"
+    ],
+    [
+     "red soul",
+     "Durga"
+    ],
+    [
+     "yellow soul",
+     "Tsuchinoko"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 32,
+   "x": 29,
+   "y": 9,
+   "fusion": "Infant Metroid",
+   "gets": [
+    [
+     "weapon",
+     "Tallhammer"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 39,
+   "x": 4,
+   "y": 6,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Rapier"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 43,
+   "x": 13,
+   "y": 11,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Silk Robe"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 44,
+   "x": 4,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Rock Armor"
+    ],
+    [
+     "blue soul",
+     "Final Guard"
+    ],
+    [
+     "red soul",
+     "Student Witch"
+    ],
+    [
+     "yellow soul",
+     "Giant Worm"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 47,
+   "x": 10,
+   "y": 2,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "item",
+     "Uncurse Potion"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 50,
+   "x": 6,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Hammer"
+    ]
+   ]
+  },
+  {
+   "area": 1,
+   "room": 52,
+   "x": 13,
+   "y": 7,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "red soul",
+     "Arachne"
+    ],
+    [
+     "yellow soul",
+     "Wooden Golem"
+    ],
+    [
+     "red soul",
+     "Fleaman"
+    ],
+    [
+     "blue soul",
+     "Great Armor"
+    ],
+    [
+     "red soul",
+     "Evil Butcher"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 6,
+   "x": 29,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Heart Pendant"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 9,
+   "x": 13,
+   "y": 4,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Broadsword"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 10,
+   "x": 19,
+   "y": 35,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Whip Sword"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 25,
+   "x": 4,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "yellow soul",
+     "Zombie"
+    ],
+    [
+     "red soul",
+     "Waiter Skeleton"
+    ],
+    [
+     "blue soul",
+     "Catoblepas"
+    ],
+    [
+     "yellow soul",
+     "Lubicant"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 27,
+   "x": 28,
+   "y": 7,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "Ancient Book 1"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 31,
+   "x": 40,
+   "y": 7,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Bastard Sword"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 33,
+   "x": 21,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Altair"
+    ],
+    [
+     "red soul",
+     "Mudman"
+    ],
+    [
+     "yellow soul",
+     "Headhunter"
+    ],
+    [
+     "blue soul",
+     "Bone Pillar"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 42,
+   "x": 5,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Samurai Armor"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 47,
+   "x": 29,
+   "y": 16,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Cutall"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 50,
+   "x": 3,
+   "y": 7,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "item",
+     "Mana Prism"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 50,
+   "x": 3,
+   "y": 24,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "red soul",
+     "Cockatrice"
+    ],
+    [
+     "red soul",
+     "Werewolf"
+    ],
+    [
+     "yellow soul",
+     "Basilisk"
+    ],
+    [
+     "blue soul",
+     "Cagnazzo"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 54,
+   "x": 9,
+   "y": 14,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Sherman Ring"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 55,
+   "x": 7,
+   "y": 4,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Dainslef"
+    ]
+   ]
+  },
+  {
+   "area": 2,
+   "room": 55,
+   "x": 10,
+   "y": 26,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "Ancient Book 2"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 6,
+   "x": 22,
+   "y": 29,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "blue soul",
+     "Big Golem"
+    ],
+    [
+     "red soul",
+     "Man-Eater"
+    ],
+    [
+     "yellow soul",
+     "Arc Demon"
+    ],
+    [
+     "red soul",
+     "Ukoback"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 13,
+   "x": 24,
+   "y": 9,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "High Mind Up"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 13,
+   "x": 38,
+   "y": 15,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Ninja Suit"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 15,
+   "x": 44,
+   "y": 5,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "ability soul",
+     "Kicker Skeleton"
+    ],
+    [
+     "blue soul",
+     "Shadow Knight"
+    ],
+    [
+     "red soul",
+     "Fish Head"
+    ],
+    [
+     "yellow soul",
+     "Poison Worm"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 17,
+   "x": 23,
+   "y": 20,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "Mind Up"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 23,
+   "x": 57,
+   "y": 19,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Pitch Black Suit"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 24,
+   "x": 40,
+   "y": 7,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Burtgang"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 28,
+   "x": 9,
+   "y": 6,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Disc Armor"
+    ],
+    [
+     "blue soul",
+     "Creaking Skull"
+    ],
+    [
+     "yellow soul",
+     "Ectoplasm"
+    ],
+    [
+     "red soul",
+     "Nightmare"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 33,
+   "x": 10,
+   "y": 13,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Mystletain"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 36,
+   "x": 3,
+   "y": 7,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Pendant"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 38,
+   "x": 22,
+   "y": 10,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "yellow soul",
+     "Gargoyle"
+    ],
+    [
+     "red soul",
+     "Dryad"
+    ],
+    [
+     "blue soul",
+     "Medusa Head"
+    ],
+    [
+     "red soul",
+     "Ripper"
+    ],
+    [
+     "yellow soul",
+     "Skeleton Knight"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 38,
+   "x": 42,
+   "y": 5,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Elfin Robe"
+    ]
+   ]
+  },
+  {
+   "area": 4,
+   "room": 46,
+   "x": 4,
+   "y": 10,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Rahab's Sword"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 3,
+   "x": 44,
+   "y": 13,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "High Mind Up"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 6,
+   "x": 5,
+   "y": 17,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Werejaguar"
+    ],
+    [
+     "blue soul",
+     "Persephone"
+    ],
+    [
+     "yellow soul",
+     "Minotaur"
+    ],
+    [
+     "red soul",
+     "Weretiger"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 8,
+   "x": 9,
+   "y": 9,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "item",
+     "Mana Prism"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 9,
+   "x": 42,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Milican's Sword"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 12,
+   "x": 12,
+   "y": 25,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Armor of Water"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 19,
+   "x": 19,
+   "y": 13,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "red soul",
+     "Biphron"
+    ],
+    [
+     "yellow soul",
+     "Golem"
+    ],
+    [
+     "blue soul",
+     "Alura Une"
+    ],
+    [
+     "yellow soul",
+     "Triton"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 25,
+   "spot": "Boiler",
+   "fusion": "Infant Metroid",
+   "gets": [
+    [
+     "weapon",
+     "Ronginus' Spear"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 28,
+   "x": 36,
+   "y": 27,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Handgun"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 30,
+   "x": 4,
+   "y": 13,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "red soul",
+     "Beam Skeleton"
+    ],
+    [
+     "blue soul",
+     "Devil"
+    ],
+    [
+     "red soul",
+     "Skull Millione"
+    ],
+    [
+     "yellow soul",
+     "White Dragon"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 33,
+   "x": 15,
+   "y": 10,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "Ancient Book 3"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 34,
+   "x": 10,
+   "y": 15,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Rune Ring"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 35,
+   "x": 4,
+   "y": 27,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Osafune"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 35,
+   "x": 15,
+   "y": 86,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "red soul",
+     "Giant Skeleton"
+    ],
+    [
+     "yellow soul",
+     "Quezlcoatl"
+    ],
+    [
+     "red soul",
+     "Gladiator"
+    ],
+    [
+     "blue soul",
+     "Manticore"
+    ],
+    [
+     "red soul",
+     "Demon Lord"
+    ]
+   ]
+  },
+  {
+   "area": 3,
+   "room": 37,
+   "x": 15,
+   "y": 3,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Eversing"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 0,
+   "x": 41,
+   "y": 18,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Gold Ring"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 15,
+   "x": 3,
+   "y": 3,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "yellow soul",
+     "Gorgon"
+    ],
+    [
+     "red soul",
+     "Flame Demon"
+    ],
+    [
+     "blue soul",
+     "Curly"
+    ],
+    [
+     "red soul",
+     "Lightning Doll"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 18,
+   "x": 15,
+   "y": 3,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Laevatain"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 18,
+   "x": 29,
+   "y": 20,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Black Cloak"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 24,
+   "x": 29,
+   "y": 9,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "armor",
+     "Olrox's Suit"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 30,
+   "x": 9,
+   "y": 13,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "yellow soul",
+     "Dead Crusader"
+    ],
+    [
+     "red soul",
+     "Valkyrie"
+    ],
+    [
+     "yellow soul",
+     "Red Crow"
+    ],
+    [
+     "blue soul",
+     "Sky Fish"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 30,
+   "x": 19,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Balmung"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 39,
+   "x": 10,
+   "y": 24,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Rare Ring"
+    ]
+   ]
+  },
+  {
+   "area": 6,
+   "room": 39,
+   "x": 33,
+   "y": 10,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "red soul",
+     "Bomber Armor"
+    ],
+    [
+     "red soul",
+     "Red Minotaur"
+    ],
+    [
+     "yellow soul",
+     "Lilith"
+    ],
+    [
+     "red soul",
+     "Legion"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 4,
+   "x": 5,
+   "y": 5,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Dracula's Tunic"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 4,
+   "x": 20,
+   "y": 8,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "Mana Prism"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 18,
+   "x": 3,
+   "y": 3,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Gungner"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 22,
+   "x": 3,
+   "y": 48,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "blue soul",
+     "Imp"
+    ],
+    [
+     "yellow soul",
+     "Bael"
+    ],
+    [
+     "red soul",
+     "Balore"
+    ],
+    [
+     "red soul",
+     "Killer Doll"
+    ],
+    [
+     "yellow soul",
+     "Stolas"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 23,
+   "x": 14,
+   "y": 6,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "armor",
+     "Satan's Ring"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 26,
+   "x": 4,
+   "y": 6,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "item",
+     "Mana Prism"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 30,
+   "x": 23,
+   "y": 7,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "weapon",
+     "Kaladbolg"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 33,
+   "x": 14,
+   "y": 3,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "blue soul",
+     "Alastor"
+    ],
+    [
+     "red soul",
+     "Nemesis"
+    ],
+    [
+     "yellow soul",
+     "Ghost Dancer"
+    ],
+    [
+     "red soul",
+     "Killer Mantle"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 36,
+   "x": 8,
+   "y": 8,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "weapon",
+     "Claimh Solais"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 47,
+   "x": 4,
+   "y": 10,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "item",
+     "High Mind Up"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 50,
+   "x": 13,
+   "y": 8,
+   "fusion": "Power Bomb Tank",
+   "gets": [
+    [
+     "blue soul",
+     "Death"
+    ],
+    [
+     "red soul",
+     "Kyoma Demon"
+    ],
+    [
+     "yellow soul",
+     "Gremlin"
+    ],
+    [
+     "red soul",
+     "Chronomage"
+    ]
+   ]
+  },
+  {
+   "area": 5,
+   "room": 51,
+   "x": 11,
+   "y": 3,
+   "fusion": "Missile Tank",
+   "gets": [
+    [
+     "item",
+     "Mana Prism"
+    ]
+   ]
+  }
+ ]
+}

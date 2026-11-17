@@ -10,7 +10,8 @@
 #                      docs/design/m1-crossing-prototype.md)
 #   make demo-mars     the same demo on MARS's base patch: build/demo/aria-of-fusion-demo-mars.gba (needs the local
 #                      MARS patch, MARS_BASE_PATCH; docs/design/m1-mars-base.md). PICKUPS=seeds/samus-pickups.json
-#                      adds the Samus playtest mode's pickups (docs/design/m7-samus-pickups.md)
+#                      adds the Samus playtest mode's pickups (docs/design/m7-samus-pickups.md); SOMA_PICKUPS=
+#                      seeds/soma-pickups.json the Soma playtest mode's (docs/design/m8-soma-pickups.md)
 #   make fusion-bases  list the Fusion bases and whether each can be built here
 #   make crossings     validate crossings/ and print the arrival ids
 #   make guards        check every unit's patch guards against the ROMs
@@ -54,6 +55,8 @@ TEST_OUT ?= build/test
 JOBS ?=
 # the Samus playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
 PICKUPS ?=
+# the Soma playtest mode's pickups (a seeds/ file; empty: none, and the image is what it was)
+SOMA_PICKUPS ?=
 
 .PHONY: all check-env verify-roms aria-reloc combined demo demo-mars samus-mode mars-pydeps fusion-bases crossings guards test test-unit \
 	test-emu clean
@@ -97,7 +100,7 @@ demo: aria-reloc
 # the default links and the cold-boot arrival instead (variant xing-start-fusion-mars).
 demo-mars: aria-reloc
 	$(PYTHON) tools/build_combined.py --units all --hero-units --links $(DEMO_LINKS) $(DEMO_STARTS) --fusion-base $(DEMO_MARS_BASE) --out-dir build/demo-mars \
-		$(if $(PICKUPS),--samus-pickups $(PICKUPS))
+		$(if $(PICKUPS),--samus-pickups $(PICKUPS)) $(if $(SOMA_PICKUPS),--soma-pickups $(SOMA_PICKUPS))
 	mkdir -p build/demo
 	cp build/demo-mars/combined.gba build/demo/aria-of-fusion-demo-mars.gba
 	@$(PYTHON) -c "import hashlib; print('MARS demo image: build/demo/aria-of-fusion-demo-mars.gba, SHA-1', hashlib.sha1(open('build/demo/aria-of-fusion-demo-mars.gba', 'rb').read()).hexdigest())"
@@ -106,11 +109,12 @@ demo-mars: aria-reloc
 # The Samus playtest mode (docs/design/m7-samus-mode.md; layout.json samus_mode): New as Samus starts under her ship
 # in the docking bay; boarding it plays the ship's departure and hands over to the castle's start with Mina and
 # Arikado; Mina's or Arikado's talk offers the way back; every castle room pickup is the Fusion item of the approved
-# table (seeds/samus-pickups.json, docs/design/m7-samus-pickups.md). Bare MARS base (a new game with nothing), both
-# hero units, the mode's own links (none) and starts.
+# table (seeds/samus-pickups.json, docs/design/m7-samus-pickups.md); and New as Soma is the Soma mode, every station
+# tank spot one of Aria's things while he is the hero (seeds/soma-pickups.json, docs/design/m8-soma-pickups.md). Bare
+# MARS base (a new game with nothing), both hero units, the mode's own links (none) and starts.
 SAMUS_MODE_ARGS = --units all --hero-units --samus-mode --fusion-base mars --links crossings/links-samus-mode.json \
 	--start-arrival-samus fusion:md-docking-bay-ship --start-arrival-soma aria:castle-start-00-00 \
-	--samus-pickups seeds/samus-pickups.json
+	--samus-pickups seeds/samus-pickups.json --soma-pickups seeds/soma-pickups.json
 samus-mode: aria-reloc
 	$(PYTHON) tools/build_combined.py $(SAMUS_MODE_ARGS) --out-dir build/samus-mode
 	cp build/samus-mode/combined.gba build/samus-mode/aria-of-fusion-samus-mode.gba

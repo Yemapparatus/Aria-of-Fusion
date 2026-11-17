@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""The Soma playtest mode's placement (docs/design/m8-soma-mode.md 3 and 18): what each station item spot gives Soma.
+"""The Soma playtest mode's placement (docs/design/m8-soma-mode.md 3 and 18, docs/design/m8-soma-pickups.md): what
+each station item spot gives Soma.
 
-    python3 tools/soma_pickups.py table [OUT]    # the proposed table (default build/soma-mode/placement.md)
+    python3 tools/soma_pickups.py gen [SEED]     # write the seed file (default seeds/soma-pickups.json) from the
+                                                 # approved rules and the lead's two moves (2026-11-17, evening)
+    python3 tools/soma_pickups.py check [SEED]   # the seed against the user's ROMs: every spot once, every name one of
+                                                 # Aria's own, every soul given exactly once
+    python3 tools/soma_pickups.py table [OUT]    # the approved table from the seed (default build/soma-mode/placement.md)
 
-First version, for the lead's review before anything is built: the station's spots (MARS's location list, read from
-the patcher clone named by MARS_PATCHER at run time; nothing of it is copied) in vanilla Fusion's order -- the ability
-spots in MARS's list order (the story's), the others by the sector's first visit in vanilla (Main Deck, Sectors 1, 2,
-4, 3, 6, 5), then by room -- and the castle's own room pickups (tools/samus_pickups.py rom_pickups, the user's Aria
-ROM) in vanilla Aria's order (the castle's areas in DSVEdit's order, then by room), dealt by the approved rules:
+The rules (approved 2026-11-17): the station's spots (MARS's location list, read from the patcher clone named by
+MARS_PATCHER at run time; nothing of it is copied) in vanilla Fusion's order -- the ability spots in MARS's list order
+(the story's), the others by the sector's first visit in vanilla (Main Deck, Sectors 1, 2, 4, 3, 6, 5), then by room --
+and the castle's own room pickups (tools/samus_pickups.py rom_pickups, the user's Aria ROM) in vanilla Aria's order
+(the castle's areas in DSVEdit's order, then by room), dealt as follows:
 - the 17 ability spots: section 3.1's souls, three weapons (the castle's first, middle and last weapon pickups) and
   one soul canister;
 - the 20 Energy Tank spots: healing items (the castle's HP items, then MP items);
@@ -16,48 +21,92 @@ ROM) in vanilla Aria's order (the castle's areas in DSVEdit's order, then by roo
   spread evenly among them;
 - the canisters (those 24 and the Sector 4 data room's) share every soul not given otherwise, four or five each, in
   index order (ASSUMED to follow the enemies' order in the castle).
-Reachability with Soma's gates (section 4) is not modelled yet: the order is the story's, not a walk.
-Prints counts; the table names rooms, Fusion's item and Aria's thing by name (no ROM bytes).
+Then the lead's two moves (00-lead-directives.md, 2026-11-17, evening: "Place Double Jump in the Quarantine Bay, and
+place Giant Bat at Zazabi"): Malphas at the Quarantine Bay's item spot (Main Deck room 71, mf location_text.c; see
+m8-soma-pickups.md 1), the Giant Bat at Zazabi's spot, and what the Quarantine Bay's spot held at the Wave Core-X's
+spot, which the Giant Bat left. No other row moves.
+
+The seed names spots by area, room and (for a tank spot) its block, and things by kind and Aria's own name; the build
+(tools/build_combined.py --soma-pickups SEED) finds each tank spot in the base's own minor-location table (MARS's
+item code, read from the ROM at build time) and each name in Aria's string table, so no ROM byte is in the seed.
 """
 import json
 import os
 import struct
 import sys
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import projconfig  # noqa: E402
 import samus_pickups  # noqa: E402
 
+SEED = os.path.join("seeds", "soma-pickups.json")
 SECTORS = ["Main Deck", "Sector 1", "Sector 2", "Sector 3", "Sector 4", "Sector 5", "Sector 6"]
 VISIT = {0: 0, 1: 1, 2: 2, 4: 3, 3: 4, 6: 5, 5: 6}            # vanilla Fusion's first visits
 STRINGS = 0x08506B38                                          # Aria's English string table
-MAJOR = {"MISSILES": ("soul", "red", 32), "MORPH_BALL": ("soul", "ability", 1), "CHARGE_BEAM": ("weapon", 0),
-         "BOMBS": ("soul", "blue", 4), "HI_JUMP": ("soul", "ability", 2), "SPEED_BOOSTER": ("soul", "blue", 3),
-         "SUPER_MISSILES": ("soul", "blue", 1), "VARIA_SUIT": ("soul", "ability", 5),
-         "ICE_MISSILES": ("soul", "yellow", 1), "WIDE_BEAM": ("weapon", 1), "POWER_BOMBS": ("soul", "red", 38),
-         "SPACE_JUMP": ("soul", "ability", 4), "PLASMA_BEAM": ("weapon", 2), "GRAVITY_SUIT": ("soul", "yellow", 2),
-         "DIFFUSION_MISSILES": ("canister",), "WAVE_BEAM": ("soul", "blue", 2), "SCREW_ATTACK": ("soul", "blue", 6)}
-# Soul numbers as the equipped bytes have them (diamondsoul's enum table, m8 3.1): red Slime 32, Mandragora 38; blue
-# Flying Armor 1, Giant Bat 2, Black Panther 3, Buer 4, Giant Ghost 6; yellow Undine 1, Skula 2; ability Skeleton
-# Blaze 1, Malphas 2, Hippogryph 4, Galamoth 5. Name strings: red 0xE3 + n - 1, blue 0x11A + n, yellow 0x133 + n - 1,
-# ability 0x156 + n.
-NAME_BASE = {"red": 0xE3 - 1, "blue": 0x11A, "yellow": 0x133 - 1, "ability": 0x156}
-SOUL_RANGE = {"red": range(1, 56), "blue": range(1, 25), "yellow": range(1, 36), "ability": range(0, 6)}
+
+# The kinds of thing, as the seed names them: Aria's first name string, how many, the first index used, and the
+# kind's number in the unit's table (src/soma/pickups.c). The index is the one Aria's player block counts by: item,
+# weapon and armour counts at +0x38, +0x58, +0x93 (armour and accessories one list); the souls' owned nibbles at
+# +0xC0 (red), +0xF8 (blue, index 0 unused), +0x112 (yellow), +0x136 (ability). Name strings: DSVEdit's text ranges
+# (m8-soma-mode.md 13-15, 21, 22; read in the image).
+KINDS = {"item": (0x5B, 32, 0, 1), "weapon": (0x7B, 59, 0, 2), "armor": (0xB6, 45, 0, 3),
+         "red soul": (0xE3, 55, 0, 4), "blue soul": (0x11A, 25, 1, 5), "yellow soul": (0x133, 35, 0, 6),
+         "ability soul": (0x156, 6, 0, 7)}
+SOUL_KINDS = ("red soul", "blue soul", "yellow soul", "ability soul")
+
+# The 17 ability spots by the Samus upgrade Fusion has there (MARS's list order is the story's): what Soma gets
+# (m8-soma-mode.md 3.1, with the lead's two moves), and the spot's name in our words.
+MAJOR = {"MISSILES": ("Main Deck data room", ("red soul", 31)), "MORPH_BALL": ("Arachnus", ("ability soul", 1)),
+         "CHARGE_BEAM": ("Charge Core-X", ("weapon", 0)), "BOMBS": ("Sector 2 data room", ("blue soul", 4)),
+         "HI_JUMP": ("Zazabi", ("blue soul", 2)), "SPEED_BOOSTER": ("Serris", ("blue soul", 3)),
+         "SUPER_MISSILES": ("Sector 3 data room", ("blue soul", 1)), "VARIA_SUIT": ("Mega Core-X", ("ability soul", 5)),
+         "ICE_MISSILES": ("Sector 5 data room 1", ("yellow soul", 0)), "WIDE_BEAM": ("Wide Core-X", ("weapon", 1)),
+         "POWER_BOMBS": ("Sector 5 data room 2", ("red soul", 37)), "SPACE_JUMP": ("Yakuza", ("ability soul", 4)),
+         "PLASMA_BEAM": ("Nettori", ("weapon", 2)), "GRAVITY_SUIT": ("Nightmare", ("yellow soul", 1)),
+         "DIFFUSION_MISSILES": ("Sector 4 data room", ("canister",)), "WAVE_BEAM": ("Wave Core-X", ("moved",)),
+         "SCREW_ATTACK": ("Ridley", ("blue soul", 6))}
+EVENTS = {"INFANT_METROID": "Infant Metroid"}
+EVENT_SPOTS = {(0, 54): "Auxiliary power", (0, 69): "Animals", (3, 25): "Boiler"}
+FUSION_NAMES = {"MISSILE_TANK": "Missile Tank", "POWER_BOMB_TANK": "Power Bomb Tank", "ENERGY_TANK": "Energy Tank",
+                "INFANT_METROID": "Infant Metroid"}
+# Souls placed at ability spots before the moves (Malphas, ability 2, was Zazabi's) and the new game's own (red 0, the
+# Winged Skeleton): the canisters share every other soul.
+PLACED = {("red soul", 31), ("ability soul", 1), ("blue soul", 4), ("ability soul", 2), ("blue soul", 3),
+          ("blue soul", 1), ("ability soul", 5), ("yellow soul", 0), ("red soul", 37), ("ability soul", 4),
+          ("yellow soul", 1), ("blue soul", 2), ("blue soul", 6), ("red soul", 0)}
+QUARANTINE_BAY = (0, 71)       # mf location_text.c: Main Deck room 71 shows LT_QUARANTINE_BAY (rooms from 0)
+MALPHAS = ("ability soul", 2)
 HP_ITEMS = {"Potion", "High Potion", "Super Potion", "Melon", "Tasty Meat", "Pudding"}
 MP_ITEMS = {"Mana Prism", "Mind Up", "High Mind Up"}
+
+# MARS addresses (the Fusion half of a MARS-based image is not relocated): ReservedPatcherAddrs (src/main.s) holds
+# MinorLocationTablePointer, then MinorLocationsPointer; a minor location is 16 bytes: area, room, index in the room,
+# block x, block y, upgrade, sprite, message, jingle (inc/structs.inc). Read 2026-11-17.
+MINOR_LOCATIONS_PTR = 0x087FF004
+MINOR_SIZE = 16
+
+
+class PickupsError(RuntimeError):
+    pass
 
 
 def aria_rom():
     return open(projconfig.path(projconfig.load(), "ARIA_ROM"), "rb").read()
 
 
-def string(rom, i):
-    p = struct.unpack_from("<I", rom, STRINGS - 0x08000000 + 4 * i)[0] - 0x08000000
+def string(rom, i, base=0x08000000):
+    p = struct.unpack_from("<I", rom, STRINGS - base + 4 * i)[0] - base
     q = rom[p:p + 40]
     if q[:1] == b"\x01":
         q = q[2:]
     end = min([k for k in (q.find(b"\x06"), q.find(b"\x0a")) if k >= 0] or [len(q)])
     return q[:end].decode("latin1")
+
+
+def names(rom):
+    """{kind: {index: Aria's name}} for every index a thing of that kind can have."""
+    return {k: {i: string(rom, b + i) for i in range(first, n)} for k, (b, n, first, _) in KINDS.items()}
 
 
 def locations():
@@ -66,23 +115,26 @@ def locations():
     return json.load(open(path))
 
 
-def build():
+def placement():
+    """The approved table: a list of spots in the table's order, each {area, room, x, y (tank spots), spot (ability
+    and event spots), fusion, gets: [(kind, index)]}."""
     rom = aria_rom()
     loc = locations()
     rows = samus_pickups.rom_pickups()
     castle = sorted(rows, key=lambda r: (int(r["room"][:2]), int(r["room"][3:]), r["x"], r["y"]))
-    name = lambda r: string(rom, {2: 0x5B, 3: 0x7B, 4: 0xB6}[r["subtype"]] + r["item"])  # noqa: E731
+    nm = names(rom)
+    thing = lambda r: ({2: "item", 3: "weapon", 4: "armor"}[r["subtype"]], r["item"])  # noqa: E731
     weapons = [r for r in castle if r["subtype"] == 3]
     gear = [r for r in castle if r["subtype"] == 4]
-    cons = [r for r in castle if r["subtype"] == 2 and not name(r).startswith("CASTLE MAP")]
-    heal = [r for r in cons if name(r) in HP_ITEMS] + [r for r in cons if name(r) in MP_ITEMS]
+    cons = [r for r in castle if r["subtype"] == 2 and not nm["item"][r["item"]].startswith("CASTLE MAP")]
+    heal = [r for r in cons if nm["item"][r["item"]] in HP_ITEMS] + [r for r in cons if nm["item"][r["item"]] in MP_ITEMS]
     heal = heal[:20]
     other_cons = [r for r in cons if r not in heal]
     major_weapons = [weapons[0], weapons[len(weapons) // 2], weapons[-1]]
     rest_weapons = [w for w in weapons if w not in major_weapons]
-    placed = {(MAJOR[k][1], MAJOR[k][2]) for k in MAJOR if MAJOR[k][0] == "soul"} | {("red", 1)}
-    souls = [(k, n) for k in ("red", "blue", "yellow", "ability") for n in SOUL_RANGE[k] if (k, n) not in placed]
-    souls.sort(key=lambda kn: (list(SOUL_RANGE[kn[0]]).index(kn[1]) / len(SOUL_RANGE[kn[0]]), kn[0]))
+    order = {k: list(range(KINDS[k][2], KINDS[k][1])) for k in SOUL_KINDS}
+    souls = [(k, n) for k in SOUL_KINDS for n in order[k] if (k, n) not in PLACED]
+    souls.sort(key=lambda kn: (order[kn[0]].index(kn[1]) / len(order[kn[0]]), kn[0]))
     majors = [m for m in loc["major_locations"] if not m["original"].startswith("LEVEL_")]
     ability_spots = [m for m in majors if m["original"] in MAJOR]
     event_spots = [m for m in majors if m["original"] not in MAJOR]
@@ -96,52 +148,218 @@ def build():
     can_at = {round((k + 0.5) * len(others) / n_can) for k in range(n_can)} if n_can > 0 else set()
     canisters = n_can + 1                                     # and the Sector 4 data room's
     chunks = [souls[round(k * len(souls) / canisters):round((k + 1) * len(souls) / canisters)] for k in range(canisters)]
-    soul_name = lambda kn: string(rom, NAME_BASE[kn[0]] + kn[1])  # noqa: E731
-    out, ci = [], 0
 
-    def canister():
-        nonlocal ci
-        ci += 1
-        return None                                           # filled below, in the spots' own order
+    def spot(m):
+        s = {"area": m["area"], "room": m["room"]}
+        if "block_x" in m:
+            s.update(x=m["block_x"], y=m["block_y"])
+        else:
+            s["spot"] = MAJOR[m["original"]][0] if m["original"] in MAJOR else EVENT_SPOTS[(m["area"], m["room"])]
+        s["fusion"] = FUSION_NAMES.get(m["original"]) or m["original"].replace("_", " ").title()
+        return s
+    out = []
     for m in ability_spots:
-        g = MAJOR[m["original"]]
-        what = (soul_name((g[1], g[2])) + " (%s)" % g[1] if g[0] == "soul" else
-                "weapon: " + name(major_weapons[g[1]]) if g[0] == "weapon" else canister())
-        out.append((SECTORS[m["area"]], m["room"], m.get("source", ""), m["original"], what))
+        g = MAJOR[m["original"]][1]
+        gets = ([thing(major_weapons[g[1]])] if g[0] == "weapon" else None if g[0] == "canister"
+                else "moved" if g[0] == "moved" else [g])
+        out.append(dict(spot(m), gets=gets))
     for m, h in zip(etanks, heal):
-        out.append((SECTORS[m["area"]], m["room"], "", m["original"], name(h)))
+        out.append(dict(spot(m), gets=[thing(h)]))
     pi = 0
     for k, m in enumerate(others):
         if k in can_at or pi >= len(pool):
-            what = canister()
+            gets = None
         else:
-            r = pool[pi]
+            gets = [thing(pool[pi])]
             pi += 1
-            what = {3: "weapon: ", 4: "armour/accessory: ", 2: ""}[r["subtype"]] + name(r)
-        out.append((SECTORS[m["area"]], m["room"], m.get("source", ""), m["original"], what))
-    order = sorted((i for i, row in enumerate(out) if row[4] is None),
-                   key=lambda i: (VISIT[SECTORS.index(out[i][0])], out[i][1]))
-    for k, i in enumerate(order):
-        out[i] = out[i][:4] + ("canister: " + ", ".join(soul_name(x) for x in chunks[k]),)
-    return out, {"spots": len(out), "souls_left": len(souls), "canisters": canisters, "canisters_used": ci,
-                 "weapons": len(weapons), "gear": len(gear), "consumables": len(cons), "healing_at_etanks": len(heal)}
+        out.append(dict(spot(m), gets=gets))
+    empty = sorted((i for i, row in enumerate(out) if row["gets"] is None),
+                   key=lambda i: (VISIT[out[i]["area"]], out[i]["room"]))
+    for k, i in enumerate(empty):
+        out[i]["gets"] = list(chunks[k])
+    # The lead's two moves (2026-11-17, evening).
+    qb = [r for r in out if (r["area"], r["room"]) == QUARANTINE_BAY and "x" in r]
+    wave = [r for r in out if r.get("spot") == MAJOR["WAVE_BEAM"][0]]
+    if len(qb) != 1 or len(wave) != 1:
+        raise PickupsError("the Quarantine Bay's spot or the Wave Core-X's is not one spot (%d, %d)" % (len(qb), len(wave)))
+    wave[0]["gets"], qb[0]["gets"] = qb[0]["gets"], [MALPHAS]
+    return out
+
+
+def seed_path(path=None):
+    p = path or SEED
+    return p if os.path.isabs(p) else os.path.join(projconfig.ROOT, p)
+
+
+def load(path=None):
+    with open(seed_path(path), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def resolve_gets(seed, rom):
+    """Every seed row's things as (kind, index), by Aria's names; PickupsError on an unknown or doubtful name."""
+    nm = names(rom)
+    by = {k: {} for k in KINDS}
+    for k, d in nm.items():
+        for i, n in d.items():
+            by[k].setdefault(n, []).append(i)
+    out = []
+    for r in seed["spots"]:
+        got = []
+        for kind, name in r["gets"]:
+            if kind not in KINDS:
+                raise PickupsError("%s: unknown kind %r" % (where(r), kind))
+            ix = by[kind].get(name, [])
+            if len(ix) != 1:
+                raise PickupsError("%s: %s %r is %s" % (where(r), kind, name, "not one of Aria's" if not ix else "doubtful"))
+            got.append((kind, ix[0]))
+        out.append(got)
+    return out
+
+
+def where(r):
+    return "%s room %d %s" % (SECTORS[r["area"]], r["room"], r.get("spot") or "(%d, %d)" % (r["x"], r["y"]))
+
+
+def check(seed, rom=None):
+    """The seed against the rules every placement keeps: each spot once; each name Aria's; every soul but the new
+    game's Winged Skeleton given exactly once. Returns counts."""
+    rom = rom or aria_rom()
+    keys = [(r["area"], r["room"], r.get("x"), r.get("y"), r.get("spot")) for r in seed["spots"]]
+    if len(set(keys)) != len(keys):
+        raise PickupsError("a spot appears twice")
+    gets = resolve_gets(seed, rom)
+    souls = Counter(g for gs in gets for g in gs if g[0] in SOUL_KINDS)
+    want = {(k, n) for k in SOUL_KINDS for n in range(KINDS[k][2], KINDS[k][1])} - {("red soul", 0)}
+    twice = sorted(s for s, c in souls.items() if c > 1)
+    missing = sorted(want - set(souls))
+    if twice or missing:
+        raise PickupsError("souls given twice %r, never %r" % (twice, missing))
+    return {"spots": len(keys), "tank_spots": sum(1 for r in seed["spots"] if "x" in r),
+            "kinds": dict(sorted(Counter(g[0] for gs in gets for g in gs).items())), "souls": len(souls)}
+
+
+def table_md(seed, rom=None):
+    rom = rom or aria_rom()
+    nm = names(rom)
+    gets = resolve_gets(seed, rom)
+    out = ["| # | Where | Spot | Fusion's item | Soma gets |", "|---|---|---|---|---|"]
+    for i, (r, g) in enumerate(zip(seed["spots"], gets), 1):
+        if len(g) > 1:
+            what = "canister: " + ", ".join(nm[k][n] for k, n in g)
+        else:
+            k, n = g[0]
+            what = (nm[k][n] + " (%s)" % k.split()[0] if k in SOUL_KINDS else
+                    {"item": "", "weapon": "weapon: ", "armor": "armour/accessory: "}[k] + nm[k][n])
+        out.append("| %d | %s, room %d | %s | %s | %s |" % (i, SECTORS[r["area"]], r["room"], r.get("spot", ""),
+                                                           r["fusion"], what))
+    return "\n".join(out) + "\n"
+
+
+def minor_table(from_, seed, rom=None):
+    """The base's own minor locations (MARS's item code: MinorLocationsPointer), each matched to its seed row by area,
+    room and block. Returns [(index, entry, seed row or None)] for the indexes up to the last matched one, and the
+    things of each matched row. `from_` is the image base's Fusion ROM (a MARS base)."""
+    rom = rom or aria_rom()
+    p = struct.unpack_from("<I", from_, MINOR_LOCATIONS_PTR - 0x08000000)[0]
+    if not 0x08000000 <= p < 0x08800000:
+        raise PickupsError("MARS's MinorLocationsPointer (0x%08X) holds no ROM address: not a MARS base"
+                           % MINOR_LOCATIONS_PTR)
+    tanks = {(r["area"], r["room"], r["x"], r["y"]): k for k, r in enumerate(seed["spots"]) if "x" in r}
+    gets = resolve_gets(seed, rom)
+    entries, found = [], set()
+    for i in range(256):
+        e = from_[p - 0x08000000 + MINOR_SIZE * i:p - 0x08000000 + MINOR_SIZE * (i + 1)]
+        key = (e[0], e[1], e[3], e[4])
+        k = tanks.get(key)
+        if k is not None and k in found:
+            raise PickupsError("%s is in MARS's table twice" % where(seed["spots"][k]))
+        if k is not None:
+            found.add(k)
+        entries.append((i, e, k))
+        if len(found) == len(tanks):
+            break
+    missing = sorted(set(tanks.values()) - found)
+    if missing:
+        raise PickupsError("%d tank spots of the seed are not in MARS's table (first: %s)"
+                           % (len(missing), where(seed["spots"][missing[0]])))
+    return entries, gets
+
+
+def asm(seed_file, from_, rom=None):
+    """The Soma unit's generated data (build_combined.py --soma-pickups): by MARS minor-location index, the offset and
+    count of its things (0 things: Fusion's own item, as before), then the things, two bytes each (kind, index)."""
+    rom = rom or aria_rom()
+    seed = load(seed_file)
+    check(seed, rom)
+    entries, gets = minor_table(from_, seed, rom)
+    things, idx = [], []
+    for i, e, k in entries:
+        if k is None:
+            idx.append((0, 0))
+            continue
+        idx.append((len(things) // 2, len(gets[k])))
+        for kind, n in gets[k]:
+            things += [KINDS[kind][3], n]
+    if len(things) // 2 > 255:
+        raise PickupsError("too many things for the unit's one-byte offsets")
+    lines = ["@ Generated by tools/soma_pickups.py from %s. Do not edit." % os.path.relpath(seed_path(seed_file),
+                                                                                         projconfig.ROOT),
+             "    .section .rodata.soma_pickups, \"a\", %progbits",
+             "    .global soma_pk_count", "    .balign 4", "soma_pk_count:", "    .word %d" % len(idx),
+             "    .global soma_pk_minor",
+             "soma_pk_minor:        @ by MARS minor-location index: first thing, count (0 = Fusion's own item)"]
+    for j in range(0, len(idx), 8):
+        lines.append("    .byte " + ", ".join("%d, %d" % t for t in idx[j:j + 8]))
+    lines += ["    .global soma_pk_things",
+              "soma_pk_things:       @ kind (1 item, 2 weapon, 3 armour, 4-7 red, blue, yellow, ability soul), index"]
+    for j in range(0, len(things), 16):
+        lines.append("    .byte " + ", ".join("%d" % v for v in things[j:j + 16]))
+    unmatched = [{"index": i, "area": e[0], "room": e[1], "x": e[3], "y": e[4]} for i, e, k in entries if k is None]
+    return "\n".join(lines) + "\n", {"minor_locations": len(idx), "things": len(things) // 2,
+                                     "unmatched": unmatched}
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] != "table":
+    if not argv or argv[0] not in ("gen", "check", "table"):
         print(__doc__)
         return 2
-    out, facts = build()
-    path = argv[2] if len(argv) > 2 else os.path.join(projconfig.BUILD, "soma-mode", "placement.md")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if argv[0] == "gen":
+        out = seed_path(argv[1] if len(argv) > 1 else None)
+        rom = aria_rom()
+        nm = names(rom)
+        spots = []
+        for r in placement():
+            spots.append(dict({k: v for k, v in r.items() if k != "gets"},
+                              gets=[[k, nm[k][n]] for k, n in r["gets"]]))
+        seed = {"comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item "
+                           "spot gives Soma while he is the hero, in images built with build_combined.py "
+                           "--soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at "
+                           "the Quarantine Bay, the Giant Bat at Zazabi), written out by `python3 tools/soma_pickups.py "
+                           "gen`. A spot is its area and room (Fusion's room numbers, from 0) and, for a tank spot, its "
+                           "block; `spot` names an ability or event spot. `gets` is a list of [kind, Aria's name]; "
+                           "kinds: item, weapon, armor (armour or accessory), red soul, blue soul, yellow soul, "
+                           "ability soul. `fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py "
+                           "check`.",
+                "name": "soma-mode", "spots": spots}
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(json.dumps(seed, indent=1) + "\n")
+        print("wrote", os.path.relpath(out, projconfig.ROOT), len(spots), "spots")
+        return 0
+    if argv[0] == "check":
+        try:
+            print("soma pickups ok:", check(load(argv[1] if len(argv) > 1 else None)))
+        except PickupsError as e:
+            print("soma pickups: %s" % e)
+            return 1
+        return 0
+    path = argv[1] if len(argv) > 1 else os.path.join(projconfig.BUILD, "soma-mode", "placement.md")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w") as f:
-        f.write("| # | Where | Spot | Fusion's item | Soma gets |\n|---|---|---|---|---|\n")
-        for i, (sec, room, src, orig, what) in enumerate(out, 1):
-            f.write("| %d | %s, room %d | %s | %s | %s |\n" % (i, sec, room, src.replace("_", " ").title(),
-                                                              orig.replace("_", " ").title(), what))
-    print(facts, "->", path)
+        f.write(table_md(load()))
+    print("->", path)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main(sys.argv[1:]))

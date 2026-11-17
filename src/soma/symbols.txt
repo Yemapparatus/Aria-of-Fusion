@@ -91,3 +91,7 @@ sa_aria_slime_palette           0x08266498  data   aria     # its 16 colours (OB
 # m8 24 Buer on the station (combat.c guard_step; tools/spikes/soma-mode/buer.py found them by Aria's VRAM)
 sa_aria_buer_tile               0x081E01A8  data   aria     # a wheel's 16 x 16 cell: tiles here and +0x20, then +0x200 and +0x220
 sa_aria_buer_palette            0x0820B608  data   aria     # its 16 colours (OBJ row 3 in Aria)
+# ---- lane P, the Soma mode's pickups (docs/design/m8-soma-pickups.md, pickups.c; built with --soma-pickups only) ----
+soma_mars_obtain_minor          0x08083BD8  thumb  fusion  base=mars     # MARS address: ObtainMinorLocation (nonlinear/common.s), r0 the minor-location index; its jingle, upgrade and message
+soma_pk_tank_resume             0x0806C400  thumb  fusion  base=mars     # MARS address: the tank touch after the call (tank-majors.s @@cont), r1 = TimeStopTimer
+soma_pk_render_resume           0x0807965C  thumb  fusion  base=mars     # MARS address: RenderMessage (messages.s) after its first eight bytes
