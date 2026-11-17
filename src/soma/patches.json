@@ -181,6 +181,24 @@
         "sha1": "c937fdb58d19e31497a7c44cea312c6a0c5b49d1"
       },
       "why": "Soma unit, soma-life (m4-soma-life.md 5): SpriteUtilRefillSamus(energy, missiles, powerBombs), called when an X is absorbed (yellow, green, red, a Core-X); r3 is free at entry. Switch set: the energy becomes his HP and the missiles his MP by the recorded rule, capped by his record's maxima; Samus's figures are not touched. Switch clear: the routine's own code (sa_RefillSamus_orig). Same 8 bytes at the entry on MARS (VERIFIED; MARS's body differs later, and the stub continues in it)."
+    },
+    {
+      "name": "soma-status-page",
+      "engine": "fusion",
+      "at": "0x0808DF30",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_status_entry",
+      "bases": [
+        "mars"
+      ],
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "18643f0aa8c7ca601c4d4c4194cfbb02efd40716"
+        }
+      },
+      "why": "Soma mode (docs/design/m8-soma-mode.md 13): MARS's status update (MARS address 0x0808DF30, nonlinear/item-select.s SamusStatusMenu_Update, called every frame of the pause screen's status page from the bl at MARS address 0x08077160). Its first eight bytes (push {r4-r7, lr}; r2 = gChangedInput; r4 = 0x03001488) are straight code at a function entry, so r3 is free; soma_status_entry (menu.c) re-does them and goes on at 0x0808DF38 for Samus, and shows his page instead while Soma is the hero. MARS base only: vanilla Fusion has no such menu."
     }
   ]
 }

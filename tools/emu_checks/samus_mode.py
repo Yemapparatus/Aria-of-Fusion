@@ -57,6 +57,10 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              the back-dash only (the Soma unit's state +0x22 = 1: a new game's Soma owns no ability soul); after a
              RIGHT tap (the facing pose the release leaves him in waits for a direction), L starts a back-dash (state
              +0x23 = 3) and DOWN+A no slide (never 2). Then back to where the ship let him down.
+  page       START (Fusion's pause, the map), R: his page instead of MARS's status page (src/soma/menu.c; m8 13): it
+             is drawn (its byte at 0x0300613C set, its count moved), and the text read back from BG0's map (screen
+             block 12, glyph tiles from 320) says SOMA CRUZ on row 3 and WINGED SKELETON (his red soul, a new
+             game's) on row 8; B: the map again, the page's byte clear and its tiles zero; START: in play, still him.
   board      Away and back under the ship: the boarding, the departure (the ship alone, no impact, the hand-over within
              20 frames of its going) as for Samus.
   again      Back at the castle's start in 00-00, free within 120 frames; Arikado's talk (x 132) ends in the question,
@@ -65,7 +69,8 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              0x02013396, as Aria's soul menu leaves them), Yes: at the station his abilities are the back-dash and the
              slide (3), and DOWN+A slides.
 Mutations: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
-slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves.
+slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves; nopage (SOMA_MUT_NO_PAGE: MARS's
+status page for him too) fails page.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -88,7 +93,8 @@ WAY = 0x0203F7F8                                   # src/aria/mode.c: phase, cur
 MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
              "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE",
-             "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN", "slide": "SOMA_MUT_MODE_SLIDE"}
+             "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN", "slide": "SOMA_MUT_MODE_SLIDE",
+             "nopage": "SOMA_MUT_NO_PAGE"}
 CS_OAM = 0x03001484 + 0x21C       # mf gNonGameplayRam.cutscene.oam[20], 0x24 each: +0x10 type (0: free)
 
 
@@ -431,6 +437,35 @@ def moves_probe(p):
     return r
 
 
+PG_DRAWN, PG_SHOWN, PAGE_MAP = 0x0300613C, 0x0300613E, 0x06006000   # src/soma/menu.c
+
+
+def page_text(t, row):
+    """A row of his page, read back from BG0's map: glyph tiles from 320 are the characters from 32."""
+    m = bytes(t.mem(PAGE_MAP + row * 64, 60))
+    out = ""
+    for c in range(30):
+        tile = (m[2 * c] | m[2 * c + 1] << 8) & 0x3FF
+        out += chr(tile - 320 + 32) if 320 <= tile < 384 else " "
+    return out.strip()
+
+
+def page_probe(p):
+    """START, R: his page (drawn, its text); B: the map; START: play."""
+    t = p.t
+    n0 = t.read(PG_SHOWN, 16)
+    p.press("START", 4, 90)
+    p.press("R", 4, 60)
+    r = {"drawn": t.read(PG_DRAWN, 8), "shown": t.read(PG_SHOWN, 16) - n0, "name": page_text(t, 3),
+         "red": page_text(t, 8)}
+    p.press("B", 4, 60)
+    r["after_B"] = {"drawn": t.read(PG_DRAWN, 8), "tiles_zero": not any(t.mem(PAGE_MAP, 0x1000)),
+                    "mode": t.read(C.F_MODE, 16)}
+    p.press("START", 4, 90)
+    r["after_START"] = {"mode": t.read(C.F_MODE, 16), "switch": t.read(SOMA_SWITCH, 8)}
+    return r
+
+
 def walk_to(t, x0, maxf=300):
     """Back to Fusion's x x0 (sub-pixels), within 4: held while far, then one-frame taps (his walk moves 6 sub-pixels a
     frame once it runs, so held keys overshoot the last few)."""
@@ -528,6 +563,8 @@ def soma_mode(check="soma-mode", base="mars"):
             xpad = t.read(X, 16)
             y["moves"] = moves_probe(p)
             walk_to(t, xpad)
+            y["page"] = page_probe(p)
+            t.shot(os.path.join(out, "3b-after-page.png"))
             res["boarding"], res["departure"] = board_and_depart(t, out, None)
             a = res["again"] = {}
             rows, r = p.until(lambda r: r["engine"] == "aria" and r["lit"] and r["a_gs"] == 4, 400)
@@ -564,6 +601,12 @@ def soma_mode(check="soma-mode", base="mars"):
          "back-dash alone (abilities 0x01, a back-dash, no slide): %r", m1)
     want(m2.get("abil") == 3 and m2.get("slide"), "moves: with Skeleton Blaze in his record no slide on the station "
          "(abilities 0x03 and a slide wanted): %r", m2)
+    pg = y.get("page", {})
+    want(pg.get("drawn") == 1 and pg.get("shown") == 1 and pg.get("name") == "SOMA CRUZ"
+         and "WINGED SKELETON" in pg.get("red", "") and pg.get("after_B", {}).get("drawn") == 0
+         and pg.get("after_B", {}).get("tiles_zero") and pg.get("after_B", {}).get("mode") == 3
+         and pg.get("after_START", {}).get("mode") == 1 and pg.get("after_START", {}).get("switch") == 1,
+         "page: his status page was not his, or not left cleanly: %r", pg)
     bo, de = res.get("boarding", {}), res.get("departure", {})
     want(bo.get("board") is not None and bo.get("ending") is not None and 0 <= bo["ending"] - bo["board"] <= 10
          and bo.get("pause_frames") == 0, "board: the ship did not take him into the departure: %r", bo)

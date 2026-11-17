@@ -680,7 +680,7 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | | Fusion | the sound gates 0x0800270C, 0x08002738, 0x08002774, 0x080027A8, 0x08003B78 (whole functions, 44 to 92 B); the collision gates 0x0800A4E0, 0x08068B1C (16 B each); the sprite-test gate 0x08082888 (ProjectileCheckHittingSprite, 8 B, 2026-11-12, `m5-samus-speed.md` 7); the block-action gate 0x0806B424 (BlockApplyClipdataAction, 8 B, `m5-samus-speed.md` 8); SamusUpdatePhysics's water question, the call at 0x08004E7C (8 B, 2026-11-15, `m5-samus-water.md` 5) |
 | `src/aria` (the Samus playtest mode's way back, group `samus-mode`, 2026-11-15) | Aria | 0x0805B598 (Object20Update's call of the scene script, 8 B; guard 18 B to 0x0805B5A9), `m7-samus-mode.md` 8 |
 | `src/fusion` (the same, its return arrival) | Fusion | 0x0801FC6C (GunshipInit's test of gIsLoadingFile, 8 B; guard 36 B to 0x0801FC8F, every base), `m7-samus-mode.md` 8.4 |
-| `src/soma` (14) | Fusion | 0x0800C594 (SamusDraw), 0x0800DF94 (TransferSamusGraphics), 0x08072768 (HUD draw), 0x0800FE18 (TakeDamageFromSprite), 0x08012340, 0x0801236C, 0x08012398, 0x080123C4 (the four refills), 8 B each; six words of the Samus function table 0x0828FD00-0x0828FD18 |
+| `src/soma` (15) | Fusion | MARS bases only (m8, 2026-11-17): MARS address 0x0808DF30 (MARS's status update, his page); 0x0800C594 (SamusDraw), 0x0800DF94 (TransferSamusGraphics), 0x08072768 (HUD draw), 0x0800FE18 (TakeDamageFromSprite), 0x08012340, 0x0801236C, 0x08012398, 0x080123C4 (the four refills), 8 B each; six words of the Samus function table 0x0828FD00-0x0828FD18 |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
 0x0203F000-0x0203F7FF; the unit's older buffers on the samus-all study's evidence); Aria's start-up zeroes EWRAM.
@@ -760,6 +760,7 @@ clears it.
 | 0x03006080-0x0300611F | Fusion's HUD label tiles, kept | `hud.c` |
 | 0x03006120-0x0300612F | who he is, his record's maxima, the store word 0x03006124 | `hero.c` |
 | 0x03006130-0x03006137 | the HUD mailbox | `hud.c` |
+| 0x03006138-0x0300613F | (m8, 2026-11-17) his status page: the pause screen's DISPCNT copy and BG0CNT from before it, the drawn byte, pages shown | `menu.c` |
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |

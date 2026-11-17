@@ -325,3 +325,37 @@ gate souls can be played before the page exists. Not proposed unless the page st
 
 **Estimate:** 2 aw as in section 8 (text and portrait 0.5, the rows and cursor 0.75, his record and the unit's
 re-reading 0.5, items 0.25).
+
+## 13. Built: his page, first version (2026-11-17)
+
+His menu's first step, read-only: while Soma is the hero, R on the pause screen's map opens his page in place of
+MARS's status page. VERIFIED unless marked; `src/soma/menu.c`, patch `soma-status-page` (MARS bases only), check
+`soma-mode` step page, spike `tools/spikes/soma-mode/menu.py` (`HERO=samus` for hers).
+
+- **The hook.** MARS's status update (MARS address 0x0808DF30, `SamusStatusMenu_Update` of `item-select.s`) runs every
+  frame of the status page, called from the pause screen at MARS address 0x08077160, where the `bl` is followed by a
+  branch target, so the call site takes no long jump. Its own first eight bytes are straight code at a function entry
+  (`push {r4-r7, lr}`; r2 = `gChangedInput`, 0x030011EC; r4 = 0x03001488: read from the MARS base built here), so a long
+  jump through r3 replaces them: `soma_status_entry` re-does them and goes on at 0x0808DF38 for Samus (her page is
+  MARS's as before: looked at, `s2-status.png`), and runs his page while the Soma unit's switch is set.
+- **The page.** BG0, which the status page leaves off (DISPCNT 0x7E00: measured), with char base 1 and screen block
+  12 (tiles 256-319 of char block 1, zero on the status page: measured, with tiles 320-383 for the 64 glyphs of the
+  kernel's font) and palette row 15 (index 2 white, 3 black: read). The pause screen writes DISPCNT every VBlank from
+  its own copy (`PAUSE_SCREEN_DATA.dispcnt`, 0x030016EC, read in `PauseScreenVBlank` 0x080768A4) and BG0's offsets from
+  `gBackgroundPositions` (0x030000C8), so the page switches BG0 on (and the windows off) through that copy, sets BG0CNT
+  itself and puts all of it back when he leaves (B, L, R as MARS's own exit does, or START), with its tiles zeroed.
+  MARS's cursor sprite is hidden while it is up.
+- **What it shows:** SOMA CRUZ, HP and MP with his record's maxima, the equipped red, blue and yellow soul and his
+  weapon, by Aria's own names from Aria's English string table in the image (0x08506B38; its pointers are relocated
+  with the rest of Aria: read in the image), DSVEdit's text ranges (red souls from string 0xE3, blue 0x11A + n, yellow
+  from 0x133, weapons from 0x7B). A new game's Soma: HP 320/320, MP 80/80, WINGED SKELETON, no blue or yellow soul,
+  KNIFE (looked at, `build/soma-mode/menu/2-status.png`). That a new Soma's weapon byte 0 is the Knife is the string
+  table's order (string 0x7B is "Knife": read); ASSUMED that the byte counts from it.
+- **The check:** `soma-mode` page: drawn, its text read back from BG0's map (SOMA CRUZ on row 3, WINGED SKELETON on row
+  8), B back to the map with the page's tiles zero, START back in play with him still the hero. Mutation `nopage`
+  (`SOMA_MUT_NO_PAGE`): MARS's page for him; fails.
+- **RAM:** 0x03006138-0x0300613F (free in the Soma unit's map, `m3-heroes.md` 6): the DISPCNT copy and BG0CNT from before
+  the page, the drawn byte, a count of pages shown.
+
+Not yet: choosing (the rows, LEFT and RIGHT through what he owns, writing his record), his abilities, items, his
+picture; a vanilla Fusion base has no such page (the patch is MARS's only).
