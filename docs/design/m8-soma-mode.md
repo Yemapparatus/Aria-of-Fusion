@@ -421,3 +421,18 @@ Ideas for the lead (not decided):
   the pockets on the early route would still need edits.
 - **Room edits** for the pockets on the route (how many lie on the route the placement's order uses is for the
   generator to say).
+
+## 17. Built: the mid-air slide (2026-11-17)
+
+Idea A of section 4.1, as decided (decision 3). In the Soma mode's image, with the slide's soul (Skeleton Blaze, his
+ability bit 1), DOWN+A in the air starts his slide there: the slide's body (one block high), its speed, sound and
+length, as on the ground (`soma.c`, before the double jump, which A alone still is). A slide begun in the air does not
+end on leaving the ground, as a ground slide does; it runs its length in the air and goes on as a slide when it lands,
+ending crouched under a low ceiling as before. So at the top of a jump he slides into a hole whose mouth is open above
+(the 38 of section 16). RAM 0x03006176 (the flag) and 0x03006177 (slides begun in the air), free after the moves'
+block (`m3-heroes.md` 6).
+
+VERIFIED by `soma-mode` (the second trip, Skeleton Blaze in his record): a jump, DOWN+A in the air: one slide begun in
+the air and 10 of the next 10 frames a slide while he is off the ground. Mutation `noairslide`
+(`SOMA_MUT_NO_AIR_SLIDE`): none; fails. Not done: a real raised mouth walked into (the check proves the move, not a
+room); the lidded pockets (section 16) wait for the lead.

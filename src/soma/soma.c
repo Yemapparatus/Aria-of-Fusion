@@ -233,6 +233,10 @@ static s32 rest(s32 v, s32 dec)
 }
 
 /* Current box height: HEIGHT standing, LOW_H crouched or sliding. */
+/* m8 (docs/design/m8-soma-mode.md 17, the Soma mode only): the mid-air slide. 0x03006176 1 while a slide begun in
+ * the air runs (it does not end on leaving the ground), 0x03006177 slides begun in the air (diagnostic). */
+#define AIR_SLIDE (*(volatile u8 *)0x03006176)
+#define AIR_SLIDES (*(volatile u8 *)0x03006177)
 #define MVA (*(volatile s16 *)0x03006174)       /* struct Moves +0x34 (the struct is declared further down) */
 
 /* m5: Aria's jump control in the air (the fall, above): the cut when A is let go while rising, the float when A is
@@ -713,11 +717,12 @@ u32 soma_update(void)
         S.vx = (d->direction & KEY_RIGHT) ? S.bdv : -S.bdv;
         S.bdv = S.bdv > SLIDE_DEC ? S.bdv - SLIDE_DEC : 0;
 #endif
-        if (--S.moveT == 0 || !S.grounded) {
+        if (--S.moveT == 0 || (!S.grounded && !AIR_SLIDE)) {
             /* m5: he ends crouched with DOWN held, else stands up at once (Aria: 31, then 10, not a crouch frame
              * between), unless a ceiling keeps him down (a one-block passage). */
             S.move = ((in & KEY_DOWN) || row_solid(x >> 8, (y >> 8) - HEIGHT)) ? 1 : 0;
             S.vx = 0;
+            AIR_SLIDE = 0;
         }
     } else if (S.move == 3) {                       /* back-dash: away from the facing, slowing down */
         sc_fr(0);
@@ -775,6 +780,7 @@ u32 soma_update(void)
             if (in & KEY_RIGHT) d->direction = KEY_RIGHT;
             else if (in & KEY_LEFT) d->direction = KEY_LEFT;
             if ((nw & KEY_A) && S.grounded && (S.abil & 2)) {   /* DOWN+A: slide, also chained from a crouch */
+                AIR_SLIDE = 0;
                 S.move = 2;
                 S.moveT = SLIDE_T;
                 S.bdv = SLIDE_V - SLIDE_DEC;
@@ -811,6 +817,21 @@ u32 soma_update(void)
                 S.djUsed = 0;
                 MV.ay = 0;                  /* m5: Aria's second acceleration is 0 at a jump */
                 { extern void soma_snd(u32 ev); soma_snd(1); }   /* m4 sound (sound.c): his jump */
+#if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_AIR_SLIDE)  /* the soma-mode check's breakage: no mid-air slide */
+            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && (S.abil & 2)) {
+                /* m8 (the lead, 2026-11-17: the raised one-block holes, m8-soma-mode.md 4.1 idea A): DOWN+A in the air
+                 * with the slide's soul is his slide begun in the air: its body (one block high), its speed and
+                 * sound, its length; it runs on in the air and lands as a slide, so at a jump's height he goes into a
+                 * hole whose mouth is open above (Samus's mid-air morph does that for her). Before the double jump,
+                 * which A alone still is. */
+                S.move = 2;
+                S.moveT = SLIDE_T;
+                S.bdv = SLIDE_V - SLIDE_DEC;
+                S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
+                AIR_SLIDE = 1;
+                AIR_SLIDES++;
+                { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_SLIDE); }
+#endif
             } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
                 S.vy = DJ_VY;
                 S.djUsed = 1;

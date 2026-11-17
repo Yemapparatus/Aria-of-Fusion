@@ -69,11 +69,12 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              whose text is now the return's, the width the Samus mode's has (116 px, m7 8.2, within 2). Skeleton Blaze
              is put in his castle record (ability soul 1 owned and switched on, Aria's player block 0x02013392 and
              0x02013396, as Aria's soul menu leaves them), Yes: at the station his abilities are the back-dash and the
-             slide (3), and DOWN+A slides; on his page Skeleton Blaze's row says ON, A turns it OFF, and back in play
+             slide (3), and DOWN+A slides; a jump and DOWN+A in the air start one slide in the air (its count at
+             0x03006177 moves by 1; three or more frames of slide while not on the ground); on his page Skeleton Blaze's row says ON, A turns it OFF, and back in play
              his abilities are 1 and DOWN+A no longer slides.
 Mutations: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
 slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves; nopage (SOMA_MUT_NO_PAGE: MARS's
-status page for him too) fails page.
+status page for him too) fails page; noairslide (SOMA_MUT_NO_AIR_SLIDE) fails moves.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -97,7 +98,7 @@ MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
              "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE",
              "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN", "slide": "SOMA_MUT_MODE_SLIDE",
-             "nopage": "SOMA_MUT_NO_PAGE"}
+             "nopage": "SOMA_MUT_NO_PAGE", "noairslide": "SOMA_MUT_NO_AIR_SLIDE"}
 CS_OAM = 0x03001484 + 0x21C       # mf gNonGameplayRam.cutscene.oam[20], 0x24 each: +0x10 type (0: free)
 
 
@@ -411,6 +412,7 @@ GLYPHS = 0x06005000                                # src/aria/mode.c: the questi
 SOMA_SWITCH, SOMA_HP_F = 0x03006000, 0x03006030    # the Soma unit's switch and his HP on the station (heroes_play)
 RETURN_TEXT_PX = 116                               # "Return to the station?" in Aria's font (m7-samus-mode.md 8.2)
 SOMA_ABIL, SOMA_MOVE = 0x03006022, 0x03006023      # src/soma/soma.c SomaState +0x22 abilities, +0x23 move (3 back-dash, 2 slide)
+SOMA_GROUNDED, AIR_SLIDES = 0x03006002, 0x03006177  # SomaState +2; the mid-air slides begun (m8 17)
 ABIL_OWN, ABIL_ON = 0x02013392, 0x02013396         # Aria's player block: ability souls owned (a nibble each), switched on
 
 
@@ -593,6 +595,21 @@ def soma_mode(check="soma-mode", base="mars"):
                 a.update(go_yes(p, P, "again"))
                 a["station"] = release(t)
                 a["moves"] = moves_probe(p)
+                # the mid-air slide (m8 17): a jump, then DOWN+A in the air
+                t.keys("A")
+                p.run(6)
+                t.keys("DOWN")
+                p.run(2)
+                n0 = t.read(AIR_SLIDES, 8)
+                t.keys("DOWN+A")
+                air = []
+                for _ in range(10):
+                    p.run(1)
+                    air.append((t.read(SOMA_MOVE, 8), t.read(SOMA_GROUNDED, 8)))
+                t.keys("none")
+                p.run(60)
+                a["air_slide"] = {"started": t.read(AIR_SLIDES, 8) - n0,
+                                  "airborne_slide_frames": sum(1 for m, g in air if m == 2 and not g)}
                 # his page: down to Skeleton Blaze's row (ability soul 1: the cursor's fifth row), A: off
                 p.press("START", 4, 90)
                 p.press("R", 4, 60)
@@ -626,6 +643,9 @@ def soma_mode(check="soma-mode", base="mars"):
     want(m2.get("abil") == 3 and m2.get("slide"), "moves: with Skeleton Blaze in his record no slide on the station "
          "(abilities 0x03 and a slide wanted): %r", m2)
     ag = res.get("again", {})
+    asl = ag.get("air_slide", {})
+    want(asl.get("started") == 1 and asl.get("airborne_slide_frames", 0) >= 3, "moves: DOWN+A in the air with "
+         "Skeleton Blaze did not slide in the air: %r", asl)
     m3 = ag.get("moves_off", {})
     want(ag.get("abil_row", "").startswith(">SKELETON BLAZE") and ag.get("abil_row", "").endswith("ON")
          and ag.get("abil_row_off", "").endswith("OFF") and m3.get("abil") == 1 and not m3.get("slide"),

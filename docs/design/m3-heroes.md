@@ -767,6 +767,7 @@ clears it.
 | 0x03006370 | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15) the ship's departure: 0 nothing, 1 leaving, 2 handed over | `src/fusion/crossing.c` |
 | 0x03006371-0x0300637F | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15; given to the way back) 0x03006371 the return arrival's request: 1 = the next GunshipInit gives the new game's release (`m7-samus-mode.md` 8.4); 0x03006372-0x0300637F unused | `src/fusion/crossing.c`, `hooks.s` |
 | 0x03006140-0x03006175 | the moves (2026-11-12): afterimage kind and frame, the Hippogryph rise, 12 places of his for the afterimages, Aria's second vertical acceleration (+0x34) | `soma.c`, `soma_gfx.c` |
+| 0x03006176-0x03006177 | (m8, 2026-11-17, the Soma mode) the mid-air slide: its flag, slides begun in the air | `soma.c` |
 
 EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion RAM he writes: Samus's position, pose
 and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.
