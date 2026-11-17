@@ -774,3 +774,42 @@ drawing), spike `tools/spikes/soma-mode/slime.py`, check `soma-slime` and `soma-
 Not built: sloped surfaces' turns; Aria's animation of the Slime and its last 32 frames (Aria changes its animation
 there); the slime's hit on an enemy beyond the spear's rule; a room's own missile blocks walked to (the check puts
 them in RAM).
+
+## 24. Built: Buer's soul on the station, breaking bomb blocks (2026-11-17)
+
+The second gate soul (the lead: Buer for the bomb blocks, section 4). `src/soma/combat.c` (`guard_step`, the wheels'
+drawing), spike `tools/spikes/soma-mode/buer.py`, check `soma-buer` and `soma-buer-mars-demo`.
+
+- **Aria's Buer, read and measured.** `SkillBuerUse` (0x0802FF40) makes two wheels (`sub_0802FDE4`) at angles 0 and
+  0x8000 (1/65536 turns) about a centre at his x and 16 px above his feet; the centre moves 0.25 px a frame to 20 px
+  above them (to 8 px above while he crouches); the radius grows 1 px a frame to 28 (0x1C); each wheel sits at the
+  centre plus the radius times (cos, sin) of its angle, then turns 0x200 (a turn in 128 frames), the angle rising when
+  he faced right when it began and falling when left. Its record in Aria's blue soul table (0x080E192C, 12 bytes)
+  has the toggle flag (+5 bit 1): R switches it on and off (the upkeep `sub_0802DF2C` ends it on a new press, or at
+  0 MP). Off, the radius shrinks 2 px a frame and the wheels go. A wheel's box is 20 x 20 px (`sub_08042884(e,
+  0x1414F6F6)`). All read; and measured in Dance Hall 03-23 by the spike: the centre at -16, -17, ... -20 px over the
+  first 15 frames, the radius 1, 4, 7, ... 28 by frame 27, the wheels exactly opposite at 28 px, one MP every 12
+  frames (80 to 70 in 144 frames with Aria's ordinary return of 1 every 64 beside it), and after R the radius 26,
+  20, 14, 8, 2 and gone (VERIFIED). Its picture: a 16 x 16 cell (Aria's OBJ palette row 3), the tiles at vanilla
+  0x081E01A8 (two, and two more 0x200 on), the palette at 0x0820B608 (found by matching Aria's VRAM). Aria also
+  scatters small flames from each wheel every fourth frame (`sub_08045B44`): not built.
+- **On the station:** the same rule each frame of his update (`guard_step`, before the thrown souls): R (pressed) with
+  Buer equipped in his record (blue byte 4) and MP over 0 switches it on, R again or 0 MP off; the drain of 1 MP every
+  12 frames; the radius, the centre (his crouch is the unit's move 1), the turn; then, for each wheel, its centre and
+  the four mid-points of its 20 px box go through Fusion's own `ClipdataProcess` with the bomb's action (CAA_BOMB):
+  a bomb block there breaks, and a bomb chain starts, as a bomb's blast does. The wheels are drawn as Aria's cell
+  (OBJ tiles 0x86-0x87 and 0xA6-0xA7) in OBJ row 2, which they share with a thrown soul's colours (a thrown soul's
+  wins while one is out: ASSUMED rare, as both need MP). At his own drawing depth, so the room's foreground covers
+  them where it covers him (seen in the tube room's floor and pipes).
+- **The check** (`tools/emu_checks/soma_buer.py`): Buer owned and equipped, MP 80, Sector 1's west tube room, a step
+  right; two bomb blocks (clip value 0x55) put in the room's clipdata in RAM: the floor cell beside the one he stands
+  on, and a cell 28 px ahead of him at chest height. R: radius 1, 10, 28, 28 at frames 0, 9, 27, 60; the centre at
+  -20 px; the wheels 56 px apart (27.97 to 28.11 px each from the middle); 0x1400 turned in 10 frames facing right;
+  MP 71 at frame 143 (Aria 70 to 71 there); both blocks broken (clip 0; the floor one at the bottom of the circle, the
+  other as a wheel passes level with the centre); R again: gone 13 frames later. VERIFIED on the vanilla and mars-demo
+  bases. Mutation `noblocks` (`SC_MUT_BUER_NO_BLOCKS`): both blocks stay (0x55); fails.
+- **RAM** 0x030061C4-0x030061DF (`struct Guard`), **OBJ tiles** 0x86-0x87 and 0xA6-0xA7 (`m3-heroes.md` 6).
+
+Not built: the wheels' damage to station enemies (Aria hurts what they touch; a figure for the balance piece), their
+flames and animation, the other blue souls (each needs its own behaviour; the ones placed on the station are Black
+Panther, Flying Armor, Giant Bat and Giant Ghost).

@@ -763,6 +763,7 @@ clears it.
 | 0x03006138-0x0300613F | (m8, 2026-11-17) his status page: the pause screen's DISPCNT copy and BG0CNT from before it, the drawn byte, pages shown | `menu.c` |
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
 | 0x030061C0-0x030061C1 | (m8, 2026-11-17) his page's item row: the item shown, items used | `menu.c` |
+| 0x030061C4-0x030061DF | (m8, 2026-11-17) Buer's wheels: on, blue soul, radius, drain, angle, centre, the wheels drawn | `combat.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
 | 0x03006370 | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15) the ship's departure: 0 nothing, 1 leaving, 2 handed over | `src/fusion/crossing.c` |
@@ -775,7 +776,7 @@ EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion R
 and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.
 
 **OBJ tiles and palette rows, Soma in Fusion.** His 64 x 64 cell: tiles 0x00-0x0F, 0x20-0x2F, 0x40-0x4F, 0x60-0x6F.
-The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23): 0x84 and 0xA4 (Samus's beam tiles; not restored: fine
+The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23): 0x84 and 0xA4; Buer's wheels (m8 24): 0x86-0x87 and 0xA6-0xA7 (Samus's beam tiles; not restored: fine
 while every return to Samus is a fresh start of Fusion, a swap in place would have to reload them). OBJ palette rows
 0 (his), 1 (sword), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 26-31.
 Fusion's track groups 2, 3 and 7.

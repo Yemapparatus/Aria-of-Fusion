@@ -88,3 +88,6 @@ soma_a_items                    0x08505B3C  data   aria     # Aria's item record
 # m8 23 the Slime soul on the station (combat.c; tools/spikes/soma-mode/slime.py found them by Aria's VRAM)
 sa_aria_slime_tile              0x0825F31C  data   aria     # its first 8 x 8 tile; the second is 0x200 after it
 sa_aria_slime_palette           0x08266498  data   aria     # its 16 colours (OBJ row 2 in Aria while it flies)
+# m8 24 Buer on the station (combat.c guard_step; tools/spikes/soma-mode/buer.py found them by Aria's VRAM)
+sa_aria_buer_tile               0x081E01A8  data   aria     # a wheel's 16 x 16 cell: tiles here and +0x20, then +0x200 and +0x220
+sa_aria_buer_palette            0x0820B608  data   aria     # its 16 colours (OBJ row 3 in Aria)

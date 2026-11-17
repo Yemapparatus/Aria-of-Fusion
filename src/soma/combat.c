@@ -127,6 +127,38 @@ extern void soma_hero_kill(u32 slot);
 #define SL_SPEED 12                     /* 3 px a frame: 1024 x 3 / 256 per unit of the 8.8 sine */
 #define SL_ON 3
 
+/* m8 24: Buer (blue soul 4) as Aria runs it (SkillBuerUse 0x0802FF40, its wheels sub_0802FDE4 and the blue souls'
+ * upkeep sub_0802DF2C, cvaos asm code_080211F0.s, read; tools/spikes/soma-mode/buer.py measured it): R switches it on
+ * and off (its record's flag +5 bit 1: a toggle). Two wheels on opposite sides of a centre at his x and 16 px above his
+ * feet, which moves 0.25 px a frame to 20 px above (8 px above while he crouches); the radius grows 1 px a frame to
+ * 28; the wheels turn 0x200 a frame (1/65536 turns: a turn in 128 frames), the angle rising when he faced right at
+ * the start, falling when left; each is drawn where it was before this frame's turn. 1 MP every 12 frames (measured,
+ * Aria's ordinary MP return going on beside it); at 0 MP, or R again, the radius shrinks 2 px a frame and the
+ * wheels go. A wheel's box is 20 x 20 px (sub_08042884(e, 0x1414F6F6)). State at IWRAM 0x030061C4-0x030061DF. */
+#define SOUL_BUER 4
+#define R_BLUE_SOUL (0x10 + 0x0E)
+#define BU_RAD 28
+#define BU_TURN 0x200
+#define BU_DRAIN 12
+#define BU_HALF 10
+#define KEY_R 0x100
+struct Guard {              /* at 0x030061C4 */
+    u8 on;                  /* +0 0 off, 1 out, 2 going */
+    u8 blue;                /* +1 the blue soul equipped in his record (Aria's byte) */
+    u8 rad;                 /* +2 radius, px */
+    u8 drain;               /* +3 frames toward the next MP */
+    u16 ang;                /* +4 the first wheel's angle; the second's is 0x8000 on */
+    s16 cy;                 /* +6 the centre above his feet, 1/256 px (negative) */
+    u8 right;               /* +8 turning with the angle rising */
+    u8 starts;              /* +9 times switched on (diagnostic) */
+    u16 bombs;              /* +A ClipdataProcess calls with the bomb's action (diagnostic) */
+    s32 wx[2], wy[2];       /* +C +14 the wheels' centres drawn, Fusion sub-pixels */
+};
+#define G (*(volatile struct Guard *)0x030061C4)
+#define S_MOVE (*(volatile u8 *)0x03006023)
+extern volatile u16 sa_gChangedInput;
+#define CAA_BOMB 7
+
 /* The animations Aria plays, by weapon class (rows) and stance (ground, air, crouch), and the recovery animation of
  * frame P+N (standing, crouched). Measured: Knife and Short Sword (class 0), Broadsword (1), Spear (2). */
 static const u8 SWING_ANIM[3][3] = { { 4, 8, 6 }, { 45, 47, 48 }, { 66, 67, 68 } };
@@ -153,6 +185,7 @@ void sc_resolve(void)
     }
     W_WEAPON = (u8)(w < 59 ? w : 0);
     C.soul = (u8)(s < 0x38 ? s : 0);
+    G.blue = SH_RECVALID ? REC[R_BLUE_SOUL] : 0;      /* m8 24 */
     C.gfx = sa_aria_weapons[(u32)W_WEAPON * 28 + 0x12];
     C.loaded = 1;
 }
@@ -424,10 +457,90 @@ static void slime_step(u32 k, volatile struct Spear *sp)
     sp->dy = sp->y;
 }
 
+/* Blocks at a point as a bomb's blast treats them (a bomb block or a bomb chain there breaks). */
+static void bomb_at(s32 ysub, s32 xsub)
+{
+    if (xsub < 0 || ysub < 0)
+        return;
+#ifndef SC_MUT_BUER_NO_BLOCKS       /* the soma-buer check's breakage: the wheels break nothing */
+    sa_gCurrentClipdataAffectingAction = CAA_BOMB;
+    sa_ClipdataProcess((u16)ysub, (u16)xsub);
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+    G.bombs++;
+#endif
+}
+
+/* One frame of Buer (m8 24): the switch, the upkeep, the radius and centre, the wheels and what they touch. */
+static void guard_step(void)
+{
+    u32 k;
+    s32 cx, cy;
+
+    if (G.blue != SOUL_BUER) {
+        G.on = 0;
+        return;
+    }
+    if (sa_gChangedInput & KEY_R) {
+        if (!G.on && S_MP > 0) {
+            G.on = 1;
+            G.rad = 0;
+            G.drain = 0;
+            G.ang = 0;
+            G.cy = -16 * 256;
+            G.right = (DIR & KEY_RIGHT) != 0;
+            G.starts++;
+        } else if (G.on == 1) {
+            G.on = 2;
+        }
+    }
+    if (!G.on)
+        return;
+    if (G.on == 1) {
+        if (++G.drain >= BU_DRAIN) {
+            G.drain = 0;
+            if (S_MP <= 1) {
+                S_MP = 0;
+                G.on = 2;
+            } else {
+                S_MP--;
+            }
+        }
+        if (G.rad < BU_RAD)
+            G.rad++;
+        if (S_MOVE == 1) {
+            if (G.cy < -8 * 256)
+                G.cy += 64;
+        } else if (G.cy > -20 * 256) {
+            G.cy -= 64;
+        }
+    } else {
+        if (G.rad <= 2) {
+            G.on = 0;
+            return;
+        }
+        G.rad -= 2;
+    }
+    cx = (S_X >> 10) << 2;                       /* his whole pixel, in Fusion sub-pixels */
+    cy = ((S_Y >> 10) << 2) + (G.cy >> 6);
+    for (k = 0; k < 2; k++) {
+        u32 a = (u32)G.ang + k * 0x8000u;
+        s32 wx = cx + ((s32)G.rad * 4 * sin16(a + 0x4000) >> 8), wy = cy + ((s32)G.rad * 4 * sin16(a) >> 8);
+        G.wx[k] = wx;
+        G.wy[k] = wy;
+        bomb_at(wy, wx);
+        bomb_at(wy + BU_HALF * 4, wx);
+        bomb_at(wy - BU_HALF * 4, wx);
+        bomb_at(wy, wx + BU_HALF * 4);
+        bomb_at(wy, wx - BU_HALF * 4);
+    }
+    G.ang = (u16)(G.ang + (G.right ? BU_TURN : -BU_TURN));
+}
+
 /* Every frame of soma_update: fly the spears. */
 void sc_souls_step(void)
 {
     u32 k;
+    guard_step();
     for (k = 0; k < 6; k++) {
         volatile struct Spear *sp = &C.sp[k];
         s32 cx, cy, tip;
@@ -491,7 +604,9 @@ void sc_souls_step(void)
  * (soma_gfx.c), so Fusion's fades reach it. */
 extern const u8 sa_aria_wskel_sheet[];
 extern const u8 sa_aria_slime_tile[];           /* m8 23: its two 8 x 8 tiles, the second 0x200 after the first */
-extern const u16 sa_aria_wskel_palette[], sa_aria_slime_palette[];
+extern const u16 sa_aria_wskel_palette[], sa_aria_slime_palette[], sa_aria_buer_palette[];
+extern const u8 sa_aria_buer_tile[];            /* m8 24: a wheel's 16 x 16 cell: two tiles, two more 0x200 on */
+#define BU_TILE 0x86                            /* 0x86-0x87 and 0xA6-0xA7 */
 #define SL_TILE 0x84                            /* and 0xA4: beside the spear's, in Samus's beam rows */
 extern u16 sa_gOamData[];
 extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
@@ -505,12 +620,23 @@ u32 sc_spear_active(void)
     for (k = 0; k < 6; k++)
         if (C.sp[k].on)
             return 1;
-    return 0;
+    return G.on != 0;                           /* m8 24: or Buer's wheels (row 2's colours, the tiles) */
 }
 
 /* The colours of the soul that is out (soma_gfx.c puts them in OBJ row 2). */
+static u32 red_out(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on)
+            return 1;
+    return 0;
+}
+
 const u16 *sc_soul_palette(void)
 {
+    if (!red_out() && G.on)
+        return sa_aria_buer_palette;            /* m8 24: the wheels' (they share row 2 with a thrown soul's) */
     return C.soul == SOUL_SLIME ? sa_aria_slime_palette : sa_aria_wskel_palette;
 }
 
@@ -519,6 +645,12 @@ void sc_transfer(void)
 {
     u32 r, w;
     if (!sc_spear_active())
+        return;
+    if (G.on)
+        for (r = 0; r < 2; r++)
+            for (w = 0; w < 16; w++)
+                VRAM_OBJ[(BU_TILE + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_buer_tile + r * 0x200))[w];
+    if (!red_out())
         return;
     if (C.soul == SOUL_SLIME) {
         for (r = 0; r < 2; r++)
@@ -553,6 +685,17 @@ static const u16 SIN[65] = {
 u32 sc_draw(u32 slot, u32 prio)
 {
     u32 k, j;
+    for (k = 0; G.on && k < 2 && slot < 128; k++) {     /* m8 24: Buer's wheels, Aria's 16 x 16 cell */
+        s32 x = (G.wx[k] >> 2) - (sa_gBg1XPosition >> 2) - 8, y = (G.wy[k] >> 2) - (sa_gBg1YPosition >> 2) - 8;
+        u16 *o;
+        if (x <= -16 || x >= 240 || y <= -16 || y >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)(y & 0xFF);
+        o[1] = (u16)((x & 0x1FF) | (1u << 14));
+        o[2] = (u16)(BU_TILE | (prio << 10) | (SP_PAL_ROW << 12));
+        slot++;
+    }
     for (k = 0; k < 6 && slot < 128; k++) {
         volatile struct Spear *sp = &C.sp[k];
         s32 x, y, a, s, c, m[4];
