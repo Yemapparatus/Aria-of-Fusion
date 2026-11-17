@@ -599,3 +599,14 @@ Read, not built; for the next pieces.
   Aria's level-up rule is its `sub_08014720` (the one other function that reads the level and the experience: to read
   next), which the station has to apply itself (none of Aria's code runs there). The amount per kill (decision 8): from
   the Fusion enemy's own health in its stat table, scaled to vanilla Aria's curve.
+- **More for the experience piece** (read the same day): Aria's level-up is `sub_08033CAC` (cvaos `code_08033CAC.c`,
+  decompiled): while the level is under 99 and his experience reaches f(level + 1), f(x) = x (x + 1) (3x + 8): maximum
+  HP + 12, maximum MP, STR and CON from Aria's tables at 0x080E1E08, 0x080E1DCC and 0x080E1DE0 (indexed by level / 5),
+  INT from 0x080E1DF4 (but + 1 on every level divisible by four), LCK + 1, level + 1; to be read from Aria's ROM in the
+  image at run time, not copied. Fusion's enemy health for the amount per kill: `sPrimarySpriteStats` (7 halfwords an
+  enemy, health first), US address 0x082E4D4C (the reference symbol list `ref/mf-zm-info/sym/mf_u.sym`; its rows read
+  as stats in the user's ROM); a sprite's id at +0x1D, its health at +0x14, and `properties` +0x34 bit 7 marks a
+  secondary sprite (mf `sprite.h`), which that table does not cover. The swing's kill is already counted where its
+  hit leaves the health at 0 (`soma.c` `W.kills`); the spear's is at `combat.c`'s call. His record's experience and
+  level are only rewritten by the store at an exit, which reads the record back from the kernel first (`hero.c`), so
+  the piece must keep its changes across that read.
