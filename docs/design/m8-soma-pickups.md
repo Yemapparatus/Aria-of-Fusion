@@ -7,7 +7,8 @@ piece (P2, section 10): **the ability spots, a data room's download and a boss's
 weapon**, and the event spots through the same call. Section 11 is what the first slice's spots give him in the
 playtest image. Section 12 (P3, round 2): **the Quarantine Bay's tank, so that Malphas is taken on his first visit**,
 and the gaps round 1 left (the ability Core-X in the playtest image, the five-soul canister's box, hidden tanks, the
-bare MARS base's tank slot). Claims are tagged as in every
+bare MARS base's tank slot). Section 13 (P4): **the first slice walked as Soma with real keys**: how far he gets by
+himself, and what stops him, by owner. Claims are tagged as in every
 design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
@@ -610,3 +611,132 @@ All run in the lane's worktree, one at a time, each passing on the built code an
   Fusion's own room load from its door; whether his short jump gets him there from the ship is P4's first-slice walk);
   Samus taking the Quarantine Bay's tank in the playtest image (ASSUMED MARS's Missile Tank); MARS's two metroid
   spots on the bare base; a real boss's Core-X (lanes B and E).
+
+## 13. P4 (round 2): the first slice walked as Soma with real keys, and what stops him
+
+Round 2, lane P's second piece (`m8-orchestration.md` 8): how far a new Soma gets by himself in the playtest image
+(`make samus-mode` at P3's commit, SHA-1 b142b94274efd9ee3ea7669ccf8c6a6b70f14b90: New as SOMA, Mina, the station),
+and the list of what stops him, each with its owner.
+
+### 13.1 How he was walked
+
+- **The walker** (`tools/emu_checks/soma_walker.py`, promoted from the spike `tools/spikes/soma-pickups/walk.py`, which
+  keeps the legs). Only keys move him. Per room it reads the loaded clipdata (`gBackgroundsData`, MARS's rooms as they
+  are in RAM, with the sprites' own walls) and each value's kind from the game's own tables
+  (`gTilemapAndClipPointers`: collision type and behaviour; the behaviour numbers it uses were checked against the
+  live table: crumble 0x23, wall rungs 8, elevators 1/2, shot blocks 0x10-0x15 and 0x1B-0x1F; VERIFIED). It plans
+  over the blocks he can stand on: walks, drops and jumps (each checked by a simulation of his flight with soma.c's
+  figures: jump 4.953 px/f, gravity 0.2266 px/f² rising, 0.164 falling (measured on him: 168/256 sub-pixel a frame²),
+  walk 1.5 px/f, box 12 x 28 px; Malphas's second jump 4.125 px/f), Skeleton Blaze's slide through a one-block
+  passage, a wall ladder (jump at it holding the direction, UP). Each step is done with held keys and the same
+  steering as the simulation; his block is read back and the plan made again; a step missed twice is struck out. At
+  a door he walks in swinging (B opens hatches); an elevator's floor door is ridden. When no plan is left it tries,
+  in order: the spear (UP+B, the Winged Skeleton, a missile to Fusion) at a missile gate sprite (Geron 0x41-0x43, the
+  missile hatch 0x75, the Gadoras 0x8F-0x9E), waiting for MP when he has under 12; a swing (then a crouched swing,
+  then the spear) at a shot block beside a block he reaches; at a hatch that stays shut, the spear at the room's
+  stabilizer parasite. Otherwise the goal stops: a block, pictured, with the room's reachable blocks drawn
+  (`build/soma-pickups/walk/<leg>/blocked-A-R.txt`).
+- **Legs**, each one tracer session of at most a minute: New as SOMA on a blank chip and the journey (as the soma-mode
+  check), then the leg's goals. A leg past a block begins with the walk to the Quarantine Bay (Malphas by keys), then
+  a room load through a door (`warp`) and, where the block was the pickup itself, its thing written into his record
+  (`give`); both are pokes and each is listed below with its block. Routes: the door graph of the MARS base with
+  the hatches a new game opens (`gSecurityHatchLevel` 1 at the station, MARS's bitmask: blue; grey hatches open;
+  VERIFIED read) and lane B's rooms.
+
+### 13.2 How far he gets by himself (no poke): the ship to the Main Deck's data room
+
+VERIFIED, the check `soma-walk` (13.4) and the spike's legs `qb`, `data`, several runs, all the same frames:
+
+| Rooms | Frame (from power-on) | What happened |
+|---|---|---|
+| 0/0 docking bay, 0/3 | 1,491 | walked LEFT |
+| 0/6 the shaft | 3,164 | climbed in about 20 jumps (some struck out and planned again) |
+| 0/7, 0/18, 0/16 | 4,065 | walked; he walks over the navigation pad (lane B's repair), no briefing |
+| 0/20, 0/23, 0/71 | 5,686 | 0/20 climbed; 0/23 dropped through; the Quarantine Bay |
+| the tank (6, 9) | 6,119 | box "Malphas" / "Ability soul", abilities 1 to 5 (double jump); HP 320 to 282 (its Hornoads) |
+| 0/23, 0/20, 0/16, 0/18, 0/70, 0/33, 0/21, 0/9, 0/12, 0/61 | 13,240 | the way back and down; HP to 263 |
+| the elevator 0/61 to 0/60, 0/13, 0/32, 0/39 | 16,143 | ridden UP; the data room |
+| the data pad | 16,909 | he stops on it: MARS's major location 0 set, box "Slime" / "Red soul", he is let go |
+
+So **a new Soma walks from the ship to the Quarantine Bay (taking the double jump) and on to the Main Deck's data
+room (taking Slime) on his own**, about 4.7 minutes of play, at level 1. The double jump is used on the way back
+(jumps of 87 px in 0/18, 0/13; INFERRED needed in 0/18's climb, not tried without it).
+
+### 13.3 What stops him, with owners
+
+Each VERIFIED by the leg named (pictures and logs in `build/soma-pickups/walk/<leg>/`), unless tagged.
+
+1. **Arachnus's arena (Main Deck 0/38), both ways in** (`arachnus`, `r10`). From 0/14 (door 89): a one-block passage
+   in 0/14 at blocks (5-6, 6) (and lane B's in 0/38 at x 18): the slide. From 0/10 (door 88): he gets there on his own
+   (0/13's missile hatch: 2 spears; 0/35's Geron 0x42: 7 spears, MP waited for; 0/35's shot blocks swung open; its
+   crumble blocks fallen through; its wall ladder at x 11 climbed; 0/10's Gadora 0x8F: 11 spears), but the corridor
+   from door 88 has the arena's Screw Attack floor (36-37, 19-22) below and an 11-row climb with no ledge above.
+   **Owner: the lead (placement):** Skeleton Blaze, the slide, is Arachnus's own reward; the other ways want the Giant
+   Ghost (Screw Attack blocks) or the Giant Bat (flight, Zazabi's reward). A room edit (0/14's passage opened) or
+   moving Skeleton Blaze before Arachnus would open it. In one `arachnus` run the 0/10 Gadora's room killed him while
+   he waited for MP (HP 320 to 0); in `r10` he passed it with 320 HP.
+2. **The way from the Main Deck to Sectors 1 and 2** (`s1b`, `sector1`, the door graph). Every way without the slide
+   is shut: 0/23 to 0/42 is a one-block passage under speed blocks (17-19, 7) (**slide**, or the Black Panther);
+   0/7 to 0/47 needs shot blocks in the floor under him (20-21, 10) broken (his swing and spear reach only in front:
+   **lane E**) and then speed blocks (Black Panther) and Power Bomb blocks (Mandragora); 0/20 to 0/46 is a yellow
+   (level 3) hatch (MARS's security). **Owner: the lead (placement), as 1.** With Skeleton Blaze given (a poke: his
+   record's ability soul 1 and switch, abilities | 2) he slides through 0/23 and walks 0/42, 0/40 (elevator), 0/34,
+   0/24, 0/28, the elevator to Sector 1 (1/41) and on (13.3.3), or 0/25 and the elevator to Sector 2 (2/29) (13.3.6).
+3. **Missile gates cost him minutes.** A Geron has 30 HP (mf `sPrimarySpriteStats`, read; 30 measured); a spear takes
+   4-5 (30, 26, 21, 17, 12, 8, 3: VERIFIED, 0/35) for 12 MP; he has 80 MP (6 throws) and gets 1 MP back a second
+   (2 MP per 120 frames, measured in 1/3), so the seventh waits about 12 s among the room's enemies. In 1/3 (Geron
+   0x43) one run passed it (HP 183 left), another died waiting. **Owner: lane E (the balance piece: spear damage
+   against Gerons, MP).**
+4. **Sector 1 beyond the Gerons** (`s1c`, `s1d`). In `s1c` (walked on from 1/3) the east hatch of the first
+   stabilizer's room 1/4 stayed shut through 400 frames of walking into it swinging; he swung at its parasite (0x2B,
+   21 HP, weak to the charge beam, missiles, power bombs, screw: mf, read) for six rounds without taking a point (his
+   swing counts as the plain beam) and died to the room's enemies. In `s1d` (a room load into 1/4 by its west door 11,
+   past the 1/3 Geron) the same hatch opened at once and he walked 1/5, 1/6, 1/33 and 1/14 (HP 263, MP 34). Why it
+   stayed shut in `s1c` was not found (ASSUMED: the parasite's lock while he fought in the room). Then **1/14: a gate**
+   (sprite 0x16, Fusion's `PSPRITE_GATE`, block 9, its wall clip 0x800F) shut across the corridor to 1/9 and the
+   Charge Core-X's room 1/40; 160 frames of swings walking into it and three spears from the east side leave it shut
+   (VERIFIED, `build/soma-pickups/walk/gate.png`); its switch is the device on the gate's west top (INFERRED from the
+   picture: struck from the other side or from above). The other way to 1/40 (1/33 to 1/38) is below 1/33's solid
+   floor (rows 23-24) and not reachable from its top (VERIFIED, the room's reachable blocks). **Owner: lane E** (what
+   his attacks do to Fusion's gate switches) **or the route** (the gate's other side); the Charge Core-X was not
+   reached by keys. 1/40 itself is lane B's (reached there by pokes, `m8-soma-bosses.md` 7).
+5. **Sector 2's 2/0: a shot block at his feet** (5-6, 32: clip 0x53, a reforming shot block, on the floor row he stands
+   on, the way down beside it). Neither his swing, nor a crouched swing, nor the spear breaks it, from 1, 2 or 2.5
+   blocks (VERIFIED, a probe with him put there). A shot block in a wall at his body's height breaks with one swing
+   (0/35: four blocks at once, VERIFIED). **Owner: lane E** (an attack that reaches a block at his feet: a crouched
+   swing's box, or Buer's wheel, which reaches 8 px below his feet but is Buer's, the Sector 2 data room's soul) or a
+   room edit.
+6. **Enemies at level 1.** Crossing 2/3 (put past 5 by a room load) took him from 320 to 4 HP (its 0x5A enemies; a run
+   without Malphas died there); 1/3 and 1/4 took 100-140 HP each run. **Owner: lane E (the balance piece: what
+   station enemies do to him, his levels).**
+7. **2/31 to the Sector 2 data room**: from the door he arrives by (16, lower right) the room's upper part, where the
+   data room's door 17 is, is 10 rows up with no ledge in the clipdata (rows 9-12 a shaft from the lower hall).
+   **Owner: the lead (placement) or a room edit**: the Giant Bat (flight) is Zazabi's, after this room. Moving
+   platforms or other sprites there were not looked at (ASSUMED none).
+8. **Zazabi (2/18)** (`zaz`: a room load into 2/23 through its door 53 from 2/0, past 5): he died in 2/23 within 1,450
+   frames (HP 320 to 0, the room's enemies; level 1, Malphas held). Not reached by keys; 6 owns it first.
+
+Not blocks: the navigation pads (walked over), the Main Deck elevator, the area elevators (ridden DOWN), hatches of
+blue and grey (swung open), crumble blocks, the wall ladder in 0/35, the missile hatch in 0/13 (2 spears).
+
+### 13.4 The check `soma-walk`
+
+`tools/emu_checks/soma_walk.py`: the playtest image's options (as `soma-quarantine-bay`), one tracer session, about
+40 s: the journey, then the walker from the ship through the 25 goals of 13.2 with keys only; every room entered in
+order, the Quarantine Bay's box "Malphas" / "Ability soul" with the double jump in his abilities after it, the data
+pad's major location 0 with the box "Slime" / "Red soul". PASS (VERIFIED, 35 s of session). **Mutation**
+`SOMA_WALK_MUTATE=room` (`SOMA_MUT_PK_ROOM`: the Quarantine Bay with no tank): FAIL, the walk stops at goal 9 of 25
+(he stands on the spot, no box, abilities 1; VERIFIED).
+
+### 13.5 RAM, patch sites, tiles
+
+None taken: no source in `src/` changed; the walker only reads (and, in the spike's legs, writes the pokes named
+above). New files: `tools/emu_checks/soma_walker.py` (a helper, no CHECKS), `tools/emu_checks/soma_walk.py`,
+`tools/spikes/soma-pickups/walk.py`. Image SHA-1s unchanged.
+
+### 13.6 For the lead: the decision that opens the slice
+
+Skeleton Blaze (the slide) opens 1 and 2 and half of the way to Arachnus; it now sits at Arachnus, behind itself.
+Options (the lead's): swap it with the data room's Slime (Slime's missile blocks are not on the way measured here;
+INFERRED), or put it in a Main Deck tank spot he reaches (13.2's rooms), or edit 0/14's and 0/23's passages open.
+Then lane E's 3-6 decide how far Sector 1 and 2 go; 7 asks for flight or an edit before Zazabi.
