@@ -560,6 +560,27 @@ static int water(int x, int y)
     return (cell(x, y) & 8) != 0;
 }
 
+/* The lead, 2026-11-18: "make it so Samus has the undine effect while she's running in a speed boost, so she can run
+ * along the surface of the water, but only while in a speed boost". Undine (Aria's yellow soul 1) lets Soma walk on
+ * the water's surface. For her, while Fusion has her speed-boosting (gSamusData.speedboostingCounter, +6, non-zero:
+ * its test of a damaging Speed Booster run; also held through a shinespark), the water's top UNDINE_BAND px are a
+ * one-way floor (undine_cell, asked before a cell's own shape), as an Aria thin floor's cell is: she lands and runs on the surface, her feet out of the water, so
+ * Fusion does not slow her and her run goes on. With the suit or without. The band is only the top of the water, so
+ * with the Gravity Suit on a pool's floor her run stays on the floor. When the run ends (Fusion clears the counter as
+ * soon as her speed drops) the band is gone and she goes into the water as before (the float's line, or the floor).
+ * EWRAM 0x0203D3F0 (the late block: m3-heroes.md 6): +0 the band this update, +2 u16 updates she stood on it.
+ * SM_MUT_NO_UNDINE (the samus-undine check's breakage): never. m7-sixth-report.md 26. */
+#define LATE           0x0203D3F0u
+#define UNDINE_ON      (*(volatile u8 *)(LATE + 0))
+#define UNDINE_FRAMES  (*(volatile u16 *)(LATE + 2))
+#define UNDINE_BAND    8
+
+/* The band at (x, y), whose cell b the caller has read: also over a water cell that is a slope (07-33's pool edge). */
+static int undine_cell(int x, int y, unsigned b)
+{
+    return UNDINE_ON && (b & 8) && !water(x, y - UNDINE_BAND);
+}
+
 static int float_at(int x, int y)
 {
     return WAT_DEPTH && water(x, y - WAT_DEPTH - (WAT_BOB >> 8));
@@ -1173,6 +1194,8 @@ static int floor_solid_px(int x, int y)
     if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape a room registered (the great gear) */
         return 1;
     b = cell(x, y);
+    if (undine_cell(x, y, b))                          /* her Speed Booster run on the water (above float_at) */
+        return 1;
     if (!(b & ARIA_TOP))
         return float_at(x, y);
     if (b == ARIA_FULL16 || !is_slope(b) || (b & ARIA_BOTTOM))
@@ -1224,6 +1247,8 @@ static u32 clip_at(int x, int y)
 #endif
     if ((on_plat(x, y) || (PLAT_GRACE && on_plat(x, y + 1))) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
         return FCLIP_PASS_THROUGH_BOTTOM;              /* a standable object: Fusion's one-way platform */
+    if (undine_cell(x, y, b) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
+        return FCLIP_PASS_THROUGH_BOTTOM;              /* the water's surface while her run lasts (float_at) */
     if (b == ARIA_FULL16)
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
     if (is_slope(b)) {
@@ -1555,9 +1580,10 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
                  * which is below the box, and fell away the next frame. It showed only with the Gravity Suit,
                  * because without it the water's line keeps WAT_DEPTH non-zero and the skip is off. */
 #ifdef SM_MUT_PLAT_SKIP
-                if (!(cell(x, y + d) & ARIA_TOP) && !WAT_DEPTH) {       /* the breakage: the box is skipped */
+                if (!(cell(x, y + d) & (ARIA_TOP | (UNDINE_ON ? 8u : 0u))) && !WAT_DEPTH) {   /* the breakage */
 #else
-                if (!(cell(x, y + d) & ARIA_TOP) && !WAT_DEPTH && !on_plat(x, y + d)) {
+                /* (and while her run lasts, a water cell may hold the water's surface: undine_cell) */
+                if (!(cell(x, y + d) & (ARIA_TOP | (UNDINE_ON ? 8u : 0u))) && !WAT_DEPTH && !on_plat(x, y + d)) {
 #endif
                     d += 8 - ((y + d) & 7);            /* a cell with no top: skip to the next cell */
                     continue;
@@ -1658,6 +1684,9 @@ static void stair_snap(int before)
 static void float_depth(void)
 {
     u8 pose = F8(gSamusData + 1);
+#ifndef SM_MUT_NO_UNDINE
+    UNDINE_ON = F8(gSamusData + 6) != 0;               /* the water's surface while her Speed Booster run lasts */
+#endif
     if ((WAT_SWITCH & 1) || (F8(0x03001310u + 0x0C) & 0xA0)) {   /* gEquipment.suitMiscStatus: Gravity, SA-X */
         WAT_DEPTH = 0;
         return;
@@ -1687,6 +1716,8 @@ static void float_after(void)
     int x = F16(gSamusData + 0x16) >> 2, f = (F16(gSamusData + 0x18) >> 2) + 1, p, s;
     u32 grounded = F8(gSamusData + 0x20) == 0;
     WAT_LINE = -1;
+    if (UNDINE_ON && grounded && undine_cell(x, f, cell(x, f)))
+        UNDINE_FRAMES++;
     if (!WAT_DEPTH) {
         WAT_STATE = 0;
         WAT_BOB = 0;

@@ -720,3 +720,34 @@ VERIFIED (2026-11-18): G (Gravity, walking) thrown twice, never past x 345; B (G
 no throw, from 460 to 228, the counter running 36 frames; K (Gravity, a stored spark, RIGHT from x 40) no throw,
 the spark (poses 0x23, 0x24) to x 472. Mutations: `gravity` (`SM_MUT_WATERFALL_GRAVITY_ONLY`, the suit alone as
 before): G is not thrown; fails. `none`: S and G walk to x 376 (the pool's right wall) unthrown; fails.
+
+## 26. Her Speed Booster run on the water (Undine's effect)
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "make it so Samus has the undine effect while she's running in a
+speed boost, so she can run along the surface of the water, but only while in a speed boost".
+
+Undine (Aria's yellow soul 1) lets Soma walk on the water's surface. Measured (VERIFIED, check below): Soma with Undine
+walks from 07-33's left ground over the whole pool with his feet at y 1183, the ground's height and the row above
+the water. Without it Samus could not run there at all: in the water Fusion slows her without the Gravity Suit, and
+its slowed physics clear the Speed Booster's counter (`m5-samus-water.md` 5), so her run died at the pool's edge
+(measured: the counter stopped at x 67, her feet at 1186).
+
+Now (`src/samus/samus.c` `undine_cell`, `float_depth`): while Fusion has her speed-boosting
+(`gSamusData.speedboostingCounter` non-zero, as in section 25), the water's top 8 px are a one-way floor for her
+bridge, as an Aria thin floor's cell is, asked before a cell's own shape (07-33's pool edge is a water cell that is a
+slope: 0x49, read from the ROM). She lands and runs on the surface with her feet out of the water, so Fusion does not
+slow her and the run goes on; when the run ends (Fusion clears the counter as soon as her speed drops) the band is
+gone and she goes into the water as before: the float's line without the suit, the floor with it. Only the top of
+the water is the band, so with the suit on a pool's floor her run stays on the floor. The bridge's skip of empty cells
+does not skip a water cell while the band exists; a first build that switched the skip off altogether cost frames
+(her spark through 07-33 reached x 406 in 110 frames instead of 472, measured) and was replaced.
+RAM: EWRAM 0x0203D3F0-0x0203D3F3 (`m3-heroes.md` 6).
+
+Check `samus-undine-mars-demo` (new; `tools/emu_checks/samus_waterfall.py`): Soma with Undine as the yardstick, then
+her run from the same ground with the suit (let go after 30 frames) and without it. VERIFIED (2026-11-18): Soma's feet
+at 1183 over the pool; with the suit her feet at 1183 on 25 boosting frames over the pool (the band counted 26), and
+after she let go she went down to the floor, 1215; without the suit at 1183 on 56 frames, never slowed there, and the
+falling water threw her back at x 347 (section 25's second prong). Mutation `none` (`SM_MUT_NO_UNDINE`): with the suit
+she runs down the pool's edge into the water (1191, 1196, ... 1215), without it the counter stops at the edge and she
+floats at 1205, and the falling water is never reached; fails. `samus-waterfall-mars-demo` passes on this build
+(K's spark again to x 472).

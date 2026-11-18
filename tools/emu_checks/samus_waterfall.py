@@ -24,6 +24,21 @@ samus-waterfall-mars-demo   The demo image of `make demo-mars`. Tracer sessions,
      seen, and she gets 16 px past the zone (x 408 or more, or into the next room).
 Mutations: SAMUS_WATERFALL_MUTATE=none (SM_MUT_NO_WATERFALL): S and G walk through; =gravity
 (SM_MUT_WATERFALL_GRAVITY_ONLY): the suit alone lets her through, as before 2026-11-18; G fails.
+
+samus-undine-mars-demo   Her Speed Booster run on the water (the lead, 2026-11-18: "make it so Samus has the undine
+  effect while she's running in a speed boost, so she can run along the surface of the water, but only while in a
+  speed boost"; samus.c undine_cell; m7-sixth-report.md 26). In 07-33, whose left ground is level with the pool's
+  surface. Three sessions from x 40 on that ground, RIGHT:
+  N  New as SOMA with Undine (his yellow soul, 0x0201326B, 1), 110 frames: the yardstick, his feet over the pool's
+     water (x 72-376) at one height (measured: 1183, the ground's).
+  U  New as SAMUS, her whole kit (the Gravity Suit too), her run put in place as in B above, RIGHT for 30 frames and
+     then let go. Judged: while the counter runs over the pool her feet are within 1 px of Soma's on at least 10
+     frames, and the unit's band count (EWRAM 0x0203D3F2) rose by 10 or more; after she lets go the counter stops and
+     she goes 20 px or more under the surface (with the suit, to the pool's floor).
+  R  the same without the Gravity Suit (suitMisc 0x5F), RIGHT held: on the surface as U, and Fusion never slowed her
+     there (the unit's count of slowed updates, 0x0203F694, does not move while the counter runs over the pool), and
+     the falling water throws her back (the waterfall asks the suit as well).
+Mutation: SAMUS_UNDINE_MUTATE=none (SM_MUT_NO_UNDINE): she runs into the water: U and R fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -40,6 +55,12 @@ import sram_trace as T  # noqa: E402
 SB_EQ = 0x02035800 + (0x03001310 - 0x03000000)   # her swap buffer's gEquipment
 WFALL = 0x0203F698                                # samus.c: +0 throws, +4 frames inside a push zone
 ZONE_X, ZONE_END = 344, 392
+CAM_Y = 0x0200A09E
+YELLOW_SOUL = 0x0201326B                          # Soma's yellow soul, its number plus one: 1 Undine (m5-samus-water 1)
+UW_SLOWED = 0x0203F694                            # samus.c: updates Fusion's physics ran slowed (water)
+UNDINE_FRAMES = 0x0203D3F2                        # samus.c: updates she stood on the water's surface (the band)
+POOL = (72, 376)                                  # her x over the pool's water, clear of its walls (x 64-383)
+SURFACE = 1183                                    # feet on the surface level (the ground beside it, the water's top)
 LEFT_AT, RIGHT_AT = (40, 1130), (460, 1130)   # the surface level's ground: left of the pool, right of it
 
 
@@ -47,7 +68,7 @@ SB_SD = 0x02035800 + (0x03001244 - 0x03000000)   # her swap buffer's gSamusData
 SPARK = 0x02035800 + (0x030012DC - 0x03000000)   # gSamusAnimationInfo.shinesparkTimer in her swap buffer
 
 
-def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RIGHT"):
+def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RIGHT", n=None, release=None, soul=None):
     """mode walk: RIGHT for 70 frames. boost: RIGHT, and after 4 frames of running her Speed Booster run is put in
     place (Fusion's run counter, gSamusData +0x0F, 160: past the 140 at which its boost cap applies; her x velocity,
     +0x1A, the boost's cap 0xA0), then RIGHT held: Fusion's own running keeps the boost (its speedboosting counter,
@@ -55,7 +76,7 @@ def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RI
     sideways shinespark."""
     t = T.Tracer(img, os.path.join(out, "tmp-" + tag), timeout=60)
     p = AP.Play(t, [])
-    res = {"xs": [], "states": [], "poses": [], "boost": []}
+    res = {"xs": [], "states": [], "poses": [], "boost": [], "ys": [], "slowed": []}
     try:
         t.sram_load(b"\xff" * T.SRAM_SIZE)
         t.cmd("reset")
@@ -70,10 +91,12 @@ def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RI
         p.run(40)
         if suit is not None:
             t.write(SB_EQ + 0x0C, 8, suit)
+        if soul is not None:
+            t.write(YELLOW_SOUL, 8, soul)
         p.run(4)
         res["room"] = list(W.a_room(t))
         res["x0"] = W.a_x(t)
-        n = 70
+        n0 = 70
         if mode == "boost":
             t.keys(way)
             p.run(4)
@@ -84,7 +107,7 @@ def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RI
             p.run(2)
             t.write(SB_SD + 0x0F, 8, 160)
             t.write(SB_SD + 0x1A, 16, 0xA0 if way == "RIGHT" else 0x10000 - 0xA0)
-            n = 60
+            n0 = 60
         elif mode == "spark":
             t.keys("RIGHT")
             p.run(2)
@@ -93,10 +116,16 @@ def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RI
             t.write(SPARK, 8, 180)
             t.keys("A")
             p.run(1)
-            n = 110
+            n0 = 110
+        res["slowed0"], res["undine0"] = t.read(UW_SLOWED, 32), t.read(UNDINE_FRAMES, 16)
         t.keys(way)
-        for f in range(n):
+        for f in range(n or n0):
+            if f == release:
+                t.keys("none")
+                res["slowed_release"] = t.read(UW_SLOWED, 32)
             p.run(1)
+            res["ys"].append(AP.AC.sx(t.read(W.A_P0 + 0x46, 16)) + t.read(CAM_Y, 16))
+            res["slowed"].append(t.read(UW_SLOWED, 32))
             res["xs"].append(W.a_x(t))
             res["states"].append(t.read(W.A_P0 + 0x0A, 8))
             if hero == 0:
@@ -108,6 +137,7 @@ def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RI
         res["room_end"] = list(W.a_room(t))
         res["throws"] = t.read(WFALL, 16)
         res["inside"] = t.read(WFALL + 4, 16)
+        res["slowed1"], res["undine1"] = t.read(UW_SLOWED, 32), t.read(UNDINE_FRAMES, 16)
     finally:
         t.close()
     xs = res.pop("xs")
@@ -116,6 +146,12 @@ def session(img, out, tag, hero, suit=None, mode="walk", at=(300, 1180), way="RI
     res["last_x"] = xs[-1]
     res["state14"] = 14 in res.pop("states")
     res["path"] = xs[::5]
+    ys = res.pop("ys")
+    res["track"] = list(zip(xs, ys, res["boost"] or [0] * len(xs)))
+    sl = res.pop("slowed")
+    # updates Fusion ran slowed while her run lasted over the pool (each frame's step of the counter)
+    res["slowed_boosting"] = sum(sl[i] - sl[i - 1] for i in range(1, len(sl))
+                                 if res["track"][i][2] and POOL[0] <= xs[i] <= POOL[1])
     res["boosting"] = sum(1 for b in res.pop("boost") if b)
     res["poses"] = sorted(set(res["poses"]))
     return res
@@ -160,4 +196,57 @@ def samus_waterfall(check="samus-waterfall-mars-demo", base="mars-demo"):
     return not P, res
 
 
-CHECKS = {"samus-waterfall-mars-demo": samus_waterfall}
+def over_pool(r, boosting=True):
+    """(x, y) of the frames she was over the pool's water (and, if boosting, with the counter running)."""
+    return [(x, y) for x, y, b in r["track"] if POOL[0] <= x <= POOL[1] and (b or not boosting)]
+
+
+def samus_undine(check="samus-undine-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_UNDINE_MUTATE", "")
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
+    if mut:
+        opts["defines"] = {{"none": "SM_MUT_NO_UNDINE"}[mut]: 1}
+    img, _ = C.build_variant("undine-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
+                             front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
+    res, P = {"mutation": mut or None, "base": base}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            P.append(msg % a if a else msg)
+
+    n = res["N"] = session(img, out, "N", 1, at=LEFT_AT, n=110, soul=1)
+    u = res["U"] = session(img, out, "U", 0, suit=0x7F, mode="boost", at=LEFT_AT, n=60, release=30)
+    r = res["R"] = session(img, out, "R", 0, suit=0x5F, mode="boost", at=LEFT_AT, n=90)
+    for key, x in (("N", n), ("U", u), ("R", r)):
+        want(x.get("room") == [7, 33], "%s: not in 07-33: %r", key, x)
+    ny = sorted(set(y for _, y in over_pool(n, boosting=False)))
+    res["soma_ys"] = ny
+    want(len(ny) == 1, "N: Soma with Undine did not walk the water at one height: %r", ny)
+    surface = ny[0] if ny else SURFACE
+    for key, x, what in (("U", u, "with the Gravity Suit"), ("R", r, "without it")):
+        on = over_pool(x)
+        x["over_pool_boosting"] = len(on)
+        want(len(on) >= 10 and all(abs(y - surface) <= 1 for _, y in on),
+             "%s: %s, boosting over the pool, she was not on the surface (Soma's y %d): %r", key, what, surface, on)
+        want(x.get("undine1", 0) - x.get("undine0", 0) >= 10, "%s: the band counted %r updates", key,
+             x.get("undine1", 0) - x.get("undine0", 0))
+    # U: let go at frame 30; the run ends and she goes into the water (with the suit, to the pool's floor).
+    after = [y for x, y, b in u["track"][31:] if POOL[0] <= x <= POOL[1]]
+    want(after and max(after) >= surface + 20, "U: after her run ended she stayed on the water: %r", u["track"][28:])
+    want(not any(b for _, _, b in u["track"][40:]), "U: the counter still ran after she let go: %r", u["track"][28:])
+    # R: no suit. On the surface Fusion does not slow her and the run lasts to the falling water, which throws her
+    # back (the waterfall asks the suit as well: m7-sixth-report.md 25).
+    want(r.get("slowed_boosting") == 0, "R: Fusion slowed her on the surface %r times", r.get("slowed_boosting"))
+    want(r.get("throws", 0) >= 1 and r["max_x"] < ZONE_X + 8,
+         "R: without the suit her run on the water was not thrown back by the falling water: %r", r)
+    res["problems"] = P
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not P, res
+
+
+CHECKS = {"samus-waterfall-mars-demo": samus_waterfall, "samus-undine-mars-demo": samus_undine}
