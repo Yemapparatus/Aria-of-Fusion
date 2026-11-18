@@ -804,3 +804,32 @@ place on a floor, in the air or in water is not touched. RAM: EWRAM 0x0203D3FA (
 Check `samus-chaos-arrival-mars-demo` (new; `tools/emu_checks/samus_late.py`). VERIFIED (2026-11-18): Soma 208, then
 191; she 208 for the frame before her update, then 191, both at x 80. Mutation `floor` (`SM_MUT_ARRIVE_IN_FLOOR`):
 she stays at 207; fails.
+
+## 29. A Dryad's seeds no longer stunlock her
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "Dryad was able to hit me with seeds and stun me and then hit me
+with more seeds while I was stunned, effectively stunlocking me. Should probably be invulnerable to seeds while
+actively being hit by them".
+
+**What a seed is** (read: cvaos `sub_080AE7E4`; the Dryad is enemy 0x46, `EnemyDryadUpdate`, three of them in 07-20,
+found in the ROM's room entity lists). A seed the Dryad throws that reaches the hero goes to its state 3: for 120
+frames it rides on him (his x, his head's y), and every 16 frames it asks Aria's `sub_08021654` for a hit of kind 2
+with its own attack; then it lets go. `sub_08021654` does nothing while the player's invulnerability counter (slot 0
++0x1E) is set (its first test). Measured in 07-20 at x 250, no key (VERIFIED, 2026-11-18): on Soma, six ticks 16
+frames apart took him from 320 to 0, and he was never thrown (his state 0, then his death); on her, before this
+change, seven hits in 110 frames (99 -> 43), each answered by her unit with Fusion's hurt pose (pose 0x11, the
+knock-back, the invincibility timer back at 48), so she was thrown again before she could act.
+
+**Now** (`src/samus/samus.c` `seed_guard`; `kinds_scan` marks a room holding a Dryad): while a seed rides on her and
+Fusion's invincibility from her last hit still runs (`gSamusData.invincibilityTimer`, held at 48 through the hurt pose
+and counting down after it), slot 0's +0x1E is held, so the seed's ticks do not land; once the hold is over a seed
+still riding may hit her again. While it holds, nothing else of Aria's hits her either (Fusion's own invincibility
+after a hit, which her unit otherwise leaves to Aria). RAM: EWRAM 0x0203D3FC (`m3-heroes.md` 6). Symbols:
+`sm_aria_dryad_update` (0x080AEB8C), `sm_aria_dryad_seed_update` (0x080AE7E4), compared, never called.
+
+Check `samus-dryad-seed-mars-demo` (new; `tools/emu_checks/samus_late.py`). VERIFIED (2026-11-18): Soma, six ticks
+(frames 215 to 295); she, two hits (frames 215 and 295, 99 -> 83), none while the last hit's hold ran, and between
+them she stood free (poses 4, 6, 0). Mutation `stunlock` (`SM_MUT_SEED_STUNLOCK`): seven hits (99 -> 43), six of them
+inside the hold; fails.
+INFERRED: the lead's "while actively being hit" is read as the hit's own hold (the throw and Fusion's invincibility
+after it); a shorter reading (the throw only) would let the third tick in after about 25 frames.

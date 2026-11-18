@@ -669,7 +669,7 @@ extern void sm_aria_object17_update(u8 *e);
  * each walked them itself every frame (measured: her update 86.3 -> 89.7 scanlines while firing in 00-00, the
  * samus-speed check). KINDS bits: 0 the zone object (0x0C: the waterfall's push), 1 the Study's head (0x37),
  * 2 the Arena's elevator (0x17), 3 the crate maker (0x01), 4 a wrecking ball (0x13), 5 a chest (0x18), 6 Chaos's
- * first phase (EnemyChaosUpdate, slot 0x1B).
+ * first phase (EnemyChaosUpdate, slot 0x1B), 7 a Dryad (EnemyDryadUpdate, enemy 0x46).
  * EWRAM 0x0203DC28 u8 the bits, +1 u8 frames to the next walk, +2 u16 the room they are for. */
 #define KINDS          (*(volatile u8 *)0x0203DC28u)
 #define KINDS_WAIT     (*(volatile u8 *)0x0203DC29u)
@@ -681,8 +681,11 @@ extern void sm_aria_object17_update(u8 *e);
 #define K_BALL  0x10
 #define K_CHEST 0x20
 #define K_CHAOS 0x40                                   /* Chaos's first phase (EnemyChaosUpdate): statue_lock */
+#define K_DRYAD 0x80                                   /* a Dryad (EnemyDryadUpdate): seed_guard */
 extern void sm_aria_object0c_update(void);
 extern void sm_aria_chaos_update(void);
+extern void sm_aria_dryad_update(void);
+extern void sm_aria_dryad_seed_update(void);
 extern void sm_aria_chaos_statue_update(void);
 extern void sm_aria_object37_update(u8 *e);
 extern void sm_aria_object01_update(u8 *e);
@@ -750,6 +753,8 @@ static void kinds_scan(void)
             k |= K_CHEST;
         else if (fn == ((u32)sm_aria_chaos_update | 1))
             k |= K_CHAOS;
+        else if (fn == ((u32)sm_aria_dryad_update | 1))
+            k |= K_DRYAD;
     }
     KINDS = (u8)k;
 }
@@ -2213,6 +2218,38 @@ static void waterfall_check(void)
 #define LOCK_ACTING    (*(volatile u8 *)(LATE + 7))
 #define LOCK_FRAMES    (*(volatile u16 *)(LATE + 8))
 #define LIFTS          (*(volatile u16 *)(LATE + 0x0A))  /* m7 28: arrivals lifted out of solid ground */
+
+/* The lead, 2026-11-18: "Dryad was able to hit me with seeds and stun me and then hit me with more seeds while I was
+ * stunned, effectively stunlocking me. Should probably be invulnerable to seeds while actively being hit by them". A
+ * Dryad's seed (cvaos sub_080AE7E4, read) that reaches the hero goes to its state 3: for 120 frames it rides on him
+ * (his x, his head's y) and every 16 frames asks Aria's sub_08021654 for a hit of kind 2 with its own attack. On Soma
+ * that is damage without a throw: he stands and may walk off (measured, 07-20: 320 -> 0 HP in eight ticks of 57, his
+ * state never left 0). Her unit answers every hit with Fusion's own hurt pose (knock-back, and its invincibility
+ * timer), so each tick threw her again before she could act: seven throws in 110 frames (measured, 99 -> 43). Now,
+ * while a seed rides on her and Fusion's invincibility from her last hit runs (gSamusData +5: held at 48 through the
+ * hurt pose, then counting down), Aria's invulnerability counter of the player (slot 0 +0x1E) is held, and
+ * sub_08021654 does nothing while it is set (read: its first test): the seed's ticks do not land until the hit's hold
+ * is over. LATE+0x0C u16 frames held. SM_MUT_SEED_STUNLOCK is the check's breakage. m7-sixth-report.md 29. */
+#define SEED_HELD      (*(volatile u16 *)(LATE + 0x0C))
+static void seed_guard(volatile u8 *e)
+{
+#ifndef SM_MUT_SEED_STUNLOCK
+    u32 k;
+    if (!(KINDS & K_DRYAD) || !F8(gSamusData + 5))   /* mf gSamusData.invincibilityTimer */
+        return;
+    for (k = 0x1B; k <= 0x7F; k++) {
+        const volatile u8 *s = (const volatile u8 *)(0x020004E4u + k * 0x84);
+        if ((*(const volatile u32 *)s | 1) == ((u32)sm_aria_dryad_seed_update | 1) && s[0x0A] == 3) {
+            if (e[0x1E] < 2)
+                e[0x1E] = 2;
+            SEED_HELD++;
+            return;
+        }
+    }
+#else
+    (void)e;
+#endif
+}
 static const u8 lock_bits[3][3] = {                    /* [colour][beams, weapons, suits] */
     {0x01, 0x00, 0x00},                                /* red: BF_CHARGE_BEAM */
     {0x00, 0x00, 0x0C},                                /* blue: SMF_SPACE_JUMP, SMF_SCREW_ATTACK */
@@ -3083,6 +3120,7 @@ void sm_update(u8 *e)
         if (F32(0x0200042Cu) & 1)
             e[0x1E] = 2;
     }
+    seed_guard(e);                                     /* m7 29: a Dryad's seed waits out the hit's hold */
     CTL[0x16] = 1;
     float_depth();                                     /* m5: the water's line for her probes (float_after) */
     spark = SPARK_TIMER;

@@ -110,6 +110,15 @@ samus-chaos-arrival-mars-demo   Her arrival in Chaos's second phase (the lead, 2
   and puts slot 0 at (80, 208), inside the floor (its top y 192); the hero's HP word kept up. Judged after 90 frames
   in 11-22: both taken there, Soma on the floor (measured: 191), and her feet within 1 px of his.
 Mutation: SAMUS_ARRIVAL_MUTATE=floor (SM_MUT_ARRIVE_IN_FLOOR): she stays where slot 0 was put (207); fails.
+samus-dryad-seed-mars-demo   A Dryad's seeds (the lead, 2026-11-18: "Dryad was able to hit me with seeds and stun me
+  and then hit me with more seeds while I was stunned, effectively stunlocking me. Should probably be invulnerable to
+  seeds while actively being hit by them"; src/samus/samus.c seed_guard). Two sessions, New as SOMA (the yardstick)
+  and New as SAMUS, each put by Aria's room request in 07-20 at x 250 (07-20's first Dryad, enemy 0x46, stands at
+  x 320) and left without a key for 330 frames. Every frame: the hero's HP word, whether a seed (cvaos sub_080AE7E4)
+  rides on the hero (its state 3), and her Fusion invincibility timer and pose. Judged: a seed rode on Soma and hit
+  him four times or more (measured: six ticks, 16 frames apart, his state never a throw); a seed rode on her and hit
+  her; and no hit landed on her while Fusion's invincibility from her last hit still ran.
+Mutation: SAMUS_SEED_MUTATE=stunlock (SM_MUT_SEED_STUNLOCK): the seed hits her every 16 frames as before; fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -887,7 +896,58 @@ def samus_chaos_arrival(check="samus-chaos-arrival-mars-demo", base="mars-demo")
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+SB_POSE, SB_INV = 0x02036A45, 0x02036A49            # gSamusData.pose, .invincibilityTimer (her swap buffer)
+
+
+def seed_session(img, out, tag, hero, seed_upd, P):
+    t, p = castle(img, out, tag, P, hero)
+    rows = []
+    try:
+        aria_room_request(t, 7, 20, 250, 140)          # beside 07-20's first Dryad (enemy 0x46 at x 320)
+        for f in range(330):
+            p.run(1)
+            riding = 0
+            for e in range(0x1B, 0x80):
+                a = P0 + e * SLOT
+                if t.read(a, 32) == seed_upd and t.read(a + 0x0A, 8) == 3:
+                    riding = 1
+                    break
+            rows.append((t.read(0x0201327A, 16), riding, t.read(SB_INV, 8) if hero == 0 else 0,
+                         t.read(SB_POSE, 8) if hero == 0 else t.read(P0 + 0x0A, 8)))
+            if f == 200:
+                t.shot(os.path.join(out, tag + ".png"))
+    finally:
+        t.close()
+    hits = [i for i in range(1, len(rows)) if AP.AC.sx(rows[i][0]) < AP.AC.sx(rows[i - 1][0])]
+    res = {"hp0": rows[0][0], "hp1": rows[-1][0], "hits": hits, "riding": sum(r[1] for r in rows),
+           "hits_riding": [i for i in hits if rows[i][1] or rows[i - 1][1]],
+           # a hit landing while Fusion's invincibility from the last hit still ran (the frame before)
+           "hits_in_hold": [i for i in hits if rows[i - 1][2]],
+           "states": sorted(set(r[3] for r in rows))}
+    return res
+
+
+def samus_dryad_seed(check="samus-dryad-seed-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    import layout
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_SEED_MUTATE", "")
+    img = image("seed-demo", base, mut, {"stunlock": "SM_MUT_SEED_STUNLOCK"})
+    seed_upd = layout.load().to_combined("aria", 0x080AE7E4) | 1      # cvaos sub_080AE7E4, a Dryad's seed
+    res, P = {"mutation": mut or None, "base": base}, []
+    n = res["N"] = seed_session(img, out, "N", 1, seed_upd, P)
+    s = res["S"] = seed_session(img, out, "S", 0, seed_upd, P)
+    if not n["riding"] or len(n["hits_riding"]) < 4:
+        P.append("N: no seed rode on Soma and ticked (the yardstick): %r" % n)
+    if not s["riding"] or not s["hits_riding"]:
+        P.append("S: no seed rode on her and hit her: %r" % s)
+    if s["hits_in_hold"]:
+        P.append("S: seeds hit her while the last hit still held her (frames %r): %r" % (s["hits_in_hold"], s))
+    return finish(check, out, res, P)
+
+
+CHECKS = {"samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
           "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}
