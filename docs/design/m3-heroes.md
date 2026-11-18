@@ -602,7 +602,7 @@ tried); each hero's own pause menu in the other world is wanted (piece 5).
    control until he stands) and on the ground the flinch lets his walk run out as Aria does (1.5, 1.0, 0.5 px); both
    compared frame by frame with Aria's own Soma measured in the same run, VERIFIED. **An enemy Soma stands in** still
    hits him again after each period of invincibility: that is Aria's own behaviour and stays (the lead's rule, no push
-   of our own). Still open: **UP+B with no red soul** swings in Aria and does nothing on the station.
+   of our own). **UP+B with no red soul** swings in Aria and, since 2026-11-17, on the station (`m8-soma-mode.md` 45).
 10. Soma does not flash when he absorbs an X; a blast brightens the HUD's frame.
 
 Samus in the castle:
@@ -789,7 +789,8 @@ EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. Fusion R
 and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.
 
 **OBJ tiles and palette rows, Soma in Fusion.** His 64 x 64 cell: tiles 0x00-0x0F, 0x20-0x2F, 0x40-0x4F, 0x60-0x6F.
-The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23, 39): 0x84-0x85, 0xA4-0xA5, 0x9A and 0xBA (its head's two cells and its trail's four); Buer's wheels (m8 24, 40): 0x86-0x87 and 0xA6-0xA7, its flames 0x9B, 0xBB and 0xBC; the Giant Ghost and Flying Armor (m8 35, 37): 0x88-0x8F and 0xA8-0xAF; Mandragora (m8 36): 0x90-0x99 and 0xB0-0xB9, measured free of anyone else's entries while he plays and copied every frame they show (Samus's beam tiles; not restored: fine
+The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23, 39): 0x84-0x85, 0xA4-0xA5, 0x9A and 0xBA (its head's two cells and its trail's four); Buer's wheels (m8 24, 40): 0x86-0x87 and 0xA6-0xA7, its flames 0x9B, 0xBB and 0xBC; the Giant Ghost and Flying Armor (m8 35, 37): 0x88-0x8F and 0xA8-0xAF; Mandragora (m8 36): 0x90-0x99 and 0xB0-0xB9 (and, while Samus's code carries him in the elevator pose, the
+elevator's floor panel in 0x90-0x95 and 0xB0-0xB5: m8 43, souls are cleared for a ride), measured free of anyone else's entries while he plays and copied every frame they show (Samus's beam tiles; not restored: fine
 while every return to Samus is a fresh start of Fusion, a swap in place would have to reload them). OBJ palette rows
 0 (his), 1 (sword), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 25 (the ghost growing and shrinking, m8 35) and 26-31.
 Fusion's track groups 2, 3 and 7.

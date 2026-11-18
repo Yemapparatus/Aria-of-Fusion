@@ -361,7 +361,13 @@ static int solid(s32 ysub, s32 xsub)
     return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
 }
 
-/* UP+B. Returns 1 when a soul was thrown (the attack state has started). */
+#define SPRITE_STATUS_HIDDEN (1u << 13)              /* mf include/constants/sprite.h */
+#define SPRITE_STATUS_IGNORE_PROJECTILES (1u << 15)
+
+/* UP+B. Returns 1 when a soul was thrown (the attack state has started); 2 when nothing is thrown for a reason Aria
+ * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
+ * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
+ * the ordinary attack); 0 for a soul the unit does not have (Aria would throw it). */
 u32 sc_soul_throw(u32 grounded)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
@@ -369,7 +375,7 @@ u32 sc_soul_throw(u32 grounded)
     volatile struct Spear *sp;
     if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA) {   /* none, or not built */
         C.refused++;
-        return 0;
+        return C.soul == 0 ? 2 : 0;
     }
     cost = rec[6] | rec[7] << 8;
     most = rec[8];
@@ -383,7 +389,7 @@ u32 sc_soul_throw(u32 grounded)
     }
     if (S_MP < cost || out >= most || slot == 6) {
         C.refused++;
-        return 0;
+        return 2;
     }
     S_MP -= cost;
     C.lastCost = (u16)cost;
@@ -434,6 +440,13 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
         u32 dmg;
         if (!(*(volatile u16 *)s & 1) || (C.hitMask[k] & (1u << i)))
             continue;
+#ifndef SOMA_MUT_SPEAR_ALL      /* the soma-faults check's breakage: the soul meets every sprite, as before */
+        /* m8 44: as Fusion's projectiles (mf ProjectileCheckHittingSprite: (status & (EXISTS | HIDDEN |
+         * IGNORE_PROJECTILES)) == EXISTS): a hidden sprite, or one that ignores projectiles (the Charge Core-X's closed
+         * eye), is passed through */
+        if (*(volatile u16 *)s & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES))
+            continue;
+#endif
         if (*(volatile u16 *)(s + 0x14) == 0 || s[0x2C])
             continue;
         sy = *(volatile u16 *)(s + 2);

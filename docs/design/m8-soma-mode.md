@@ -178,9 +178,10 @@ against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, d
 ## 6. Faults carried over from the lead's earlier reports
 
 - Hippogryph does not stop at ceilings and gets no refresh in mid-air (2026-11-13). **Repaired: section 42.**
-- The elevator's floor panel is not drawn during the ride (2026-11-12).
-- No damage numbers on station enemies he hits (2026-11-12).
+- The elevator's floor panel is not drawn during the ride (2026-11-12). **Repaired: section 43.**
+- No damage numbers on station enemies he hits (2026-11-12). **Measured, not built: section 46.**
 - UP+B with no red soul swings his weapon (the lead's rule of 2026-11-12): not established whether it was built.
+  **It was not; built: section 45.**
 - Navigation pads seize either hero; on the vanilla base Adam's briefing never ended with Soma (`m4-survey-station.md`
   1, VERIFIED then); not tried on MARS.
 
@@ -1523,3 +1524,80 @@ held jump meets, and the station in the docking hall with a ceiling poked into i
 Not measured: steering during the rise (the castle's rooms with Hippogryph room to spare were not found in this
 piece; in the 0x8001 room RIGHT held for its three rising frames did not move him in Aria, and the station steers as
 in any jump, as `m3-heroes.md` section 5 already says).
+
+## 43. Built: the elevator's floor panel during his ride (2026-11-17, lane E round 2)
+
+The lead's report of 2026-11-12 (section 6): the elevator's floor panel is not drawn while he rides. `src/soma/soma_gfx.c`
+(`panel_on`, `sa_hero_transfer`, `sa_hero_draw`), `src/soma/symbols.txt` (`sa_gSamusGraphicsInfo`, end block); spike
+`tools/spikes/soma-mode/elevator_panel.py` (`HERO=samus|soma`); check `soma-panel` and `soma-panel-mars-demo`.
+
+- **Fusion, read** (mf `SamusDraw`, `TransferSamusGraphics`, `SamusUsingElevatorGfx`, `sArmCannonOam_UsingElevator`;
+  VERIFIED by reading): the panel is not a sprite of the room but Samus's arm-cannon part of her pose
+  SPOSE_USING_ELEVATOR (0x17): `gSamusGraphicsInfo.unk_26` bit 0x2000 makes `SamusDraw` put its entries before her
+  body, one 32 x 8 or 16 x 8 entry of palette row 3 cycling over four frames (timers 1, 1, 2, 2), tiles 0x40-0x45 and
+  0x60-0x65, which `TransferSamusGraphics` fills from `sArmCannonGfx_Elevator_Top`/`_Bottom` (0xC0 bytes each).
+- **Measured** (the spike on the soma-elevator image kind, arrival 0x0018, a ride down; VERIFIED): her ride has 275
+  frames in that pose and the entry on 269 of them (not the room's first 6); OBJ palette row 3 is Fusion's own (the
+  HUD's entries use it too) and fades in with the room. His ride, the same length, had no such entry: his drawing
+  replaces hers whole (`sa_hero_draw`, `sa_hero_transfer`).
+- **Built:** Fusion's `SamusUpdateGraphics` still runs while he is the hero and fills `gSamusGraphicsInfo` for her pose,
+  so while she carries his body in the ride pose his drawing adds her arm-cannon entries before his body, at her
+  place by `SamusDraw`'s rule, with the tiles moved by 0x50 to 0x90-0x95 and 0xB0-0xB5 (the thrown souls' rows,
+  section 36: a ride clears every soul, `carried_begin`), copied from her graphics pointers every VBlank while the
+  pose lasts. Palette row 3 is left as Fusion has it. ASSUMED: nothing of a blue soul's picture is drawn in those
+  tiles during a ride (the ghost and the armour use 0x88-0x8F and 0xA8-0xAF; Buer's flames 0x9B, 0xBB, 0xBC).
+- **The check** (`soma_panel.py`): Samus and Soma each ride the same elevator in the same image; on every frame of
+  the ride his image shows a panel entry exactly when hers does, with her place, shape, size, palette and tile
+  (+0x50); the tiles hold her panel's pixels and palette row 3 is the same (compared on the ride's 60th frame).
+  VERIFIED on the vanilla and mars-demo bases (275 frames each, 0 different). Mutation `none` (`SOMA_MUT_NO_PANEL`)
+  fails on 269 frames and the tiles (`build/mut-panel-none`). Not looked at in a screenshot with the panel on screen
+  (the ride's 60th frame has him at the top edge); the comparison is exact.
+
+## 44. Built: his thrown soul passes the sprites Fusion's projectiles pass (2026-11-17, lane E round 2)
+
+Found by round 1's bosses lane (`m8-soma-bosses.md`): the Charge Core-X's closed eye took his spear. `src/soma/combat.c`
+(`spear_hits`); check `soma-faults` part S.
+
+- **Fusion, read** (mf `ProjectileCheckHittingSprite` and the power bomb's and contact's loops; VERIFIED by reading):
+  a sprite is tested only when `(status & (EXISTS | HIDDEN | IGNORE_PROJECTILES)) == EXISTS` (bits 0, 13, 15) and its
+  health is not 0.
+- **Built:** `spear_hits` (the Winged Skeleton's spear, the Slime, Mandragora) skips a sprite with HIDDEN or
+  IGNORE_PROJECTILES set. **Not changed, for lane W:** the swing's own hit pass (`swing_hit` in `soma.c`, lane W's this
+  round) still lacks the same test; the same two-line test belongs there (see the lane notes).
+- **The check** (part S: Sector 1 room 21, its Zebesian in slot 1 kept on the spear's centre, its health 999, his HP
+  kept): with HIDDEN poked the spear takes nothing, with IGNORE_PROJECTILES nothing, with neither 4 (its health and
+  combat.c's count agree). VERIFIED on the vanilla and mars-demo bases. Mutation `skip` (`SOMA_MUT_SPEAR_ALL`) fails
+  (4 and 5 taken; `build/mut-faults-skip`). The Charge Core-X fight itself (`soma-boss-charge`) passed in the suite
+  with the change.
+
+## 45. Built: UP+B that throws nothing swings his weapon (2026-11-17, lane E round 2)
+
+The lead's rule of 2026-11-12 (`m3-heroes.md` decision 14, "swing as in Aria"): **not built until now** (VERIFIED:
+`sc_soul_throw` returned 0 and `soma.c` did nothing more; `m4-soma-combat.md` 10.4 listed it as found and not
+repaired). `src/soma/combat.c` (`sc_soul_throw` returns 2), `src/soma/soma.c` (the UP+B branch); spike
+`tools/spikes/soma-mode/upb.py`; check `soma-faults` part U.
+
+- **Aria, measured** (the spike in the room of 0x8001; VERIFIED): with no red soul, UP+B is his ordinary swing (state
+  1, animation 4 standing, 8 in the air), no MP; with the Winged Skeleton and MP 0 the same; with MP 12 (its cost) and
+  13 the spear is thrown (MP 0 and 1 after). **Read** (cvaos `src/code_08033CAC.c`, the throw's tests): no soul, a soul
+  of another kind still out, too little MP, as many out as the soul allows, no entity slot: each returns before the
+  throw, and the press is then the ordinary attack (INFERRED for the cases not measured).
+- **Built:** `sc_soul_throw` returns 2 for no red soul, too little MP or too many out; the UP+B branch then starts the
+  swing of his stance (ground or air) and counts it (`struct Fault` +3). A red soul the unit does not have yet still
+  does nothing (Aria would throw it; that is the other souls' work, lane O). Crouched UP+B is not changed (nothing).
+- **The check** (part U, the save room): no soul and MP 0 give the ground swing (combat.c's attack state kind 1 on the
+  press frame, animation 4) with MP unchanged; MP 80 throws (MP 68); the Bat (not built) does nothing. VERIFIED on the
+  vanilla and mars-demo bases. Mutation `upb` (`SOMA_MUT_UPB_NONE`) fails on the first two (`build/mut-faults-upb`).
+  `soma-combat` part E (no soul: nothing thrown, no MP) still holds; its description now says it swings.
+
+## 46. Not built: damage numbers on station enemies (2026-11-17, lane E round 2)
+
+Section 6's third fault. Measured only (spike `tools/spikes/soma-mode/dmgnum.py`, Soma's swing at the zombies of 00-03
+reached by Aria's room request; VERIFIED): Aria's number is an entity with the update routine cvaos `sub_08042DE8`,
+created at the enemy's place by `sub_08042B8C` (graphics set 0x081C15F4 through `sub_0803B800`), its digits at
++0x18..+0x22 (0x0C blank); kind 0 rises 0.5 px a frame, is hidden on every other frame from its 21st frame and is gone
+after its 28th (read and measured: "17" over a zombie). Its OAM entries were not yet told apart from the room's in the
+spike's dump. What building it needs: about ten digit tiles and a palette row on the station (lane E has three free
+tiles in each of its two rows, 0x9D-0x9F and 0xBD-0xBF, which Fusion rewrites on weapon loads), a per-hit hook in the
+swing's hit pass (lane W's `swing_hit`) or a scan of the sprites' health each frame, and the lead's word on which
+figure to show (Fusion's health taken, a few points a hit at `SOMA_DMG_OUT_K` 10, or his Aria-scale damage).

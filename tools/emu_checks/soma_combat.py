@@ -26,8 +26,9 @@ soma-combat             vanilla Fusion base        soma-combat-mars-demo   the M
      R+B, SELECT, DOWN in the air, L, UP+B and a change of her missile count behind his back: her gEquipment is byte
      for byte as set, no Fusion projectile slot is ever in use, her weapon highlight byte stays 0, the HUD's OAM has no
      power-bomb counter, and the MP tiles do not change when her missile count does.
-  E  With no red soul in his record (the byte written 0) UP+B on the station does nothing and costs nothing; with a
-     soul the unit does not have yet (Bat, 2) the same.
+  E  With no red soul in his record (the byte written 0) UP+B on the station throws nothing and costs nothing (since
+     m8-soma-mode.md 45 it swings his weapon there, as Aria does: soma-faults U); with a soul the unit does not have
+     yet (Bat, 2) it does nothing.
   F  Ownership: every chip store of the session from a known writer into its own rows.
 
 Mutations (SOMA_COMBAT_MUTATE, each a build define of the unit; the check must fail):

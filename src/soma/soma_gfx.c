@@ -373,6 +373,33 @@ static unsigned frame_tile(unsigned r) { return r < 4 ? 32 * r : 8 + 32 * (r - 4
  * 0-1, so the OAM tile number is sheet_tile of the piece's top-left tile. */
 static unsigned sheet_tile(unsigned r, unsigned c) { return r < 2 ? 0x18 + 32 * r + c : 0x10 + 32 * (r - 2) + c; }
 
+/* m8 43: the elevator's floor panel. Fusion draws it as Samus's arm-cannon part of the pose SPOSE_USING_ELEVATOR (mf
+ * SamusDraw, gSamusGraphicsInfo.unk_26 & 0x2000, before her body; sArmCannonOam_UsingElevator: one 32 x 8 or 16 x 8
+ * entry, palette row 3, tiles 0x40-0x45 and 0x60-0x65 from sArmCannonGfx_Elevator_Top/Bottom, 0xC0 bytes each,
+ * TransferSamusGraphics). His drawing replaced hers whole, so the ride showed no panel. Fusion's SamusUpdateGraphics
+ * still runs and fills gSamusGraphicsInfo for her pose, so while she carries his body in that pose the same entry is
+ * drawn, its tiles moved to 0x90-0x95 and 0xB0-0xB5 (the thrown souls' rows: a ride clears every soul, soma.c
+ * carried_begin) and copied every VBlank while it lasts. Palette row 3 is Fusion's own (the HUD's), not his. */
+extern volatile u8 sa_gSamusGraphicsInfo[];
+#define GI_UNK26 (*(volatile u16 *)(sa_gSamusGraphicsInfo + 0x26))
+#define GI_AC_OAM (*(const u16 *volatile *)(sa_gSamusGraphicsInfo + 0x28))
+#define GI_AC_TOP (*(const u32 *volatile *)(sa_gSamusGraphicsInfo + 0x2C))
+#define GI_AC_TOP_LEN (*(volatile u16 *)(sa_gSamusGraphicsInfo + 0x30))
+#define GI_AC_BOT (*(const u32 *volatile *)(sa_gSamusGraphicsInfo + 0x34))
+#define GI_AC_BOT_LEN (*(volatile u16 *)(sa_gSamusGraphicsInfo + 0x38))
+#define SPOSE_USING_ELEVATOR 0x17
+#define PANEL_TILE_SHIFT 0x50       /* Fusion's tiles 0x40.. and 0x60.. -> 0x90.. and 0xB0.. */
+#define PANEL_BYTES 0xC0
+
+static unsigned panel_on(void)
+{
+#ifdef SOMA_MUT_NO_PANEL            /* the soma-panel check's breakage: no panel during the ride, as before */
+    return 0;
+#else
+    return POSE == SPOSE_USING_ELEVATOR && (GI_UNK26 & 0x2000) && GI_AC_OAM && GI_AC_TOP && GI_AC_BOT;
+#endif
+}
+
 void sa_hero_transfer(int update_palette)
 {
     unsigned n = A.frame, r, w, i, ok;
@@ -410,6 +437,14 @@ void sa_hero_transfer(int update_palette)
         A.sheet = 1;
     }
     sc_transfer();              /* stage 4: the thrown soul's tiles, while one is out */
+    if (panel_on()) {           /* m8 43: the elevator's floor panel */
+        unsigned nt = GI_AC_TOP_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_TOP_LEN;
+        unsigned nb = GI_AC_BOT_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_BOT_LEN;
+        for (w = 0; w < nt / 4; w++)
+            VRAM_OBJ[(0x40 + PANEL_TILE_SHIFT) * 8 + w] = GI_AC_TOP[w];
+        for (w = 0; w < nb / 4; w++)
+            VRAM_OBJ[(0x60 + PANEL_TILE_SHIFT) * 8 + w] = GI_AC_BOT[w];
+    }
     if (update_palette || SA_MUTATE == 1) {
         unsigned len = sa_gSamusPaletteLength / 2;
         if (len > 48)
@@ -555,6 +590,21 @@ void sa_hero_draw(void)
         return;
     if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
         slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */
+    if (panel_on()) {
+        /* m8 43: the elevator's panel, before his body as SamusDraw puts her arm-cannon part of this pose: its entries
+         * at her position (mf SamusDraw: x, y in pixels from the backgrounds' scroll, y + 2), its tiles moved */
+        const u16 *src = GI_AC_OAM;
+        unsigned n = src[0] & 0xFF, k;
+        int px = (XPOS >> 2) - (sa_gBg1XPosition >> 2), py = (YPOS >> 2) - (sa_gBg1YPosition >> 2) + 2;
+        for (k = 0; k < n && slot + need + 1 <= 128; k++, src += 3) {
+            u16 *o = sa_gOamData + 4 * slot;
+            u16 t = src[3];
+            o[0] = (u16)((src[1] & 0xFF00) | ((src[1] + py) & 0xFF));
+            o[1] = (u16)((src[2] & 0xFE00) | ((src[2] + px) & 0x1FF));
+            o[2] = (u16)((t & 0xF000) | (prio << 10) | ((t & 0x3FF) + PANEL_TILE_SHIFT));
+            slot++;
+        }
+    }
     for (p = 0; p < 2; p++) {
         u16 *o = sa_gOamData + 4 * (slot + p);
         o[0] = ((y + 32 * p) & 0xFF) | (1u << 14);

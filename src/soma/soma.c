@@ -1486,7 +1486,7 @@ u32 soma_update(void)
         if (S.vx == 0 && slide && S.move != 2)
             S.vx = sc_slow(was);
         /* stage 4: B swings standing, in the air or crouched (the stance picks Aria's animation); UP+B throws the red
-         * soul of his record, or does nothing. Not while an attack state runs. */
+         * soul of his record, or swings when Aria would (m8 45). Not while an attack state runs. */
         if ((nw & KEY_B) && !locked && !sc_busy() && S.move <= 1) {
             u32 ground = S.grounded && S.vy >= 0;
             if (in & KEY_UP) {
@@ -1498,8 +1498,13 @@ u32 soma_update(void)
                                       (u16)((x >> 8) + ((d->direction & KEY_RIGHT) ? 12 * 4 : -12 * 4)), 0);
                 }
 #else
-                if (S.move == 0)
-                    sc_soul_throw(ground);
+                if (S.move == 0 && sc_soul_throw(ground) == 2) {
+#ifndef SOMA_MUT_UPB_NONE   /* the soma-faults check's breakage: UP+B that throws nothing does nothing, as before */
+                    /* m8 45: Aria swings the weapon when the throw is refused (no red soul, no MP, too many out) */
+                    FT.noRed++;
+                    swing_start(!ground ? 1 : 0);
+#endif
+                }
 #endif
             } else {
                 swing_start(!ground ? 1 : S.move == 1 ? 2 : 0);
