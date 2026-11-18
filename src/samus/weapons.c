@@ -493,18 +493,29 @@ static s32 aria_damage(s32 a, u32 d)
  * 0x0B), a wall jump (0x15, 0x16) or a Space Jump (0x1D) with the beam charged (chargeBeamCounter, gSamusData +0x0C, at
  * least CHARGE_BEAM_THRESHOLD, 64), every sprite she touches takes the pseudo screw's damage and her charge is spent
  * (the counter to 0); while she does it, contact does not hurt her, and a sprite it leaves alive hurts her as soon as
- * the charge is gone. The damage: MARS's own (beam-stacking.s @PseudoScrew_CalculateDamage, read: 15 + 11 x (2 x
- * (plasma + wave) + ice + wide) / 2, 48 with every beam), Fusion's on a vanilla base (ice or wave 48, plasma 30, wide
- * 21, charge 14). Handed to Aria as a beam's (her beams' scale): it is her beam's charge spent at once. Type T_PSEUDO. */
+ * the charge is gone. Handed to Aria as a beam's (her beams' scale): it is her beam's charge spent at once. Type
+ * T_PSEUDO.
+ * The damage, the lead, 2026-11-18 ("Psuedo screw attack is wayyy too strong. It should be equal in strength to the
+ * damage of one charged beam shot (whatever beam Samus currently has)"): the figure of her charged shot, damage_of of
+ * the charged type Fusion's charged shot would take (mf ProjectileUpdate's charged-beam case, read: wave, else
+ * plasma, else wide, else charge, else normal), which on a MARS base is MARS's own ChargedBeam_CalculateDamage
+ * (W8(0x3A), sw_mars_damages). Until then it was MARS's pseudo screw figure (beam-stacking.s
+ * @PseudoScrew_CalculateDamage: 15 + 11 x (2 x (plasma + wave) + ice + wide) / 2, 48 with every beam; Fusion's 48,
+ * 30, 21 or 14 on a vanilla base), several charged shots' worth; SM_MUT_PSEUDO_FIGURE (the check's breakage) keeps
+ * it. m7-sixth-report.md 24. */
 #define T_PSEUDO       19u
 #define CHARGE_THRESHOLD 64u
 static u32 pseudo_damage(void)
 {
     u32 b = F8(SB(gEquipment + 0x0A));
+#ifdef SM_MUT_PSEUDO_FIGURE
 #ifdef AOF_FUSION_MARS
     return 15 + 11 * (2 * (((b >> 2) & 1) + ((b >> 3) & 1)) + ((b >> 4) & 1) + ((b >> 1) & 1)) / 2;
 #else
     return (b & 0x18) ? 0x30 : (b & 4) ? 0x1E : (b & 2) ? 0x15 : (b & 1) ? 0x0E : 0;
+#endif
+#else
+    return damage_of((b & 8) ? 9 : (b & 4) ? 8 : (b & 2) ? 7 : (b & 1) ? 6 : 5);
 #endif
 }
 

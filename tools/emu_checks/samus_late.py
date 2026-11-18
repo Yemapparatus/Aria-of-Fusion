@@ -78,15 +78,19 @@ samus-boat-mars-demo   07-25's boat (the lead: "When walking into the tall room 
 Mutations: SAMUS_BOAT_MUTATE=circle (SM_MUT_ANY_SHAPE_CIRCLE): A fails; =air (SM_MUT_BOAT_AIR): B fails.
 samus-pseudo-screw-mars-demo   Her pseudo Screw Attack (the lead: "spin jumping into an enemy with a full charge should
   do damage to that enemy. If the damage is enough to kill, Samus isn't damaged. If it's not enough, it's a trade";
-  src/samus/weapons.c sw_hit_pass). Two sessions, each New as SAMUS, her Screw Attack and Speed Booster taken off
-  (suitMisc 0x75), in 03-05 (its one enemy, a Minotaur, enemy 0x15, 200 HP, defence 12, at x 96; 02-07's has other
-  enemies about, and one of them took the spin): put at x 160, RIGHT tapped (she faces away), B held 90 frames (the
-  charge; the shot it starts with flies away from him), then LEFT, A for 14 frames, B still held, for up to 120
-  frames, until he is hit (measured: 200 -> -690, her energy 99 kept). K: as he is. T: his HP raised to 12288 at the
-  jump's start (a second visit in one session went wrong before the jump: something hurt her while she charged).
-  Judged: K, he dies (HP 0 or below, or his slot emptied) and her energy (Aria's HP word) is what it was; T, he loses
-  HP and she does too, and her pseudo hits counter (the weapons block's +0x2F4) moved in both.
-Mutation: SAMUS_PSEUDO_MUTATE=none (SM_MUT_NO_PSEUDO_SCREW): no pseudo screw; K fails (he lives, she is hurt).
+  and 2026-11-18: "It should be equal in strength to the damage of one charged beam shot (whatever beam Samus
+  currently has)"; src/samus/weapons.c sw_hit_pass, pseudo_damage). Three sessions, each New as SAMUS, her Screw
+  Attack and Speed Booster taken off (suitMisc 0x75), in 03-05 (its one enemy, a Minotaur, enemy 0x15, defence 12, at
+  x 96; 02-07's has other enemies about, and one of them took the spin): put at x 160, RIGHT tapped (she faces away),
+  B held 90 frames (the charge; the shot it starts with flies away from him). C, the yardstick: his HP raised to
+  12288, LEFT+B for a frame (she turns), B for 12, then let go: her charged shot hits him; what he lost is one charged
+  shot's worth (measured with the demo's kit, every beam: 181). K: his HP set to that worth, then LEFT, A for 14
+  frames, B still held, for up to 120 frames, until he is hit. T: the same with his HP raised to 12288.
+  Judged: C hits; K, he dies (HP 0 or below, or his slot emptied) and her energy (Aria's HP word) is what it was; T,
+  he loses exactly what C's charged shot took, she loses energy, and her pseudo hits counter (the weapons block's
+  +0x2F4) moved in K and T.
+Mutations: SAMUS_PSEUDO_MUTATE=none (SM_MUT_NO_PSEUDO_SCREW): no pseudo screw; K fails (he lives, she is hurt);
+  =figure (SM_MUT_PSEUDO_FIGURE): MARS's pseudo screw figure, as before; T fails (890 against 181).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -628,7 +632,10 @@ HER_HP, PSEUDO_HITS = 0x0201327A, 0x0203DFF4
 SB_SUITMISC = 0x02035800 + (0x0300131C - 0x03000000)
 
 
-def pseudo_run(t, p, raise_hp):
+W_LAST_ATTACK, W_LAST_TYPE = 0x0203DD3C, 0x0203DD30   # the weapons block's +0x3C (the attack of her last hit), +0x30
+
+
+def pseudo_find(t, p):
     aria_room_request(t, 3, 5, 160, 140)
     p.run(40)
     t.write(SB_SUITMISC, 8, 0x75)
@@ -636,13 +643,42 @@ def pseudo_run(t, p, raise_hp):
     p.run(2)
     t.keys("B")
     p.run(90)
-    him = next((e for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32) and t.read(P0 + e * SLOT + 0x36, 8) == 0x15),
-               None)
+    return next((e for e in range(0x1B, 0xD0) if t.read(P0 + e * SLOT, 32) and t.read(P0 + e * SLOT + 0x36, 8) == 0x15),
+                None)
+
+
+def charged_run(t, p):
+    """C: the yardstick, one charged shot of her beam into him (his HP raised so that it cannot kill)."""
+    him = pseudo_find(t, p)
     if him is None:
         return {"him": None}
     a = P0 + him * SLOT
-    if raise_hp:
-        t.write(a + 0x34, 16, 12288)
+    t.write(a + 0x34, 16, 12288)
+    r = {"him": "%02X" % him, "hp0": hp(t, a), "charged_fig": t.read(0x0203DD3A, 8), "beam_fig": t.read(0x0203DD39, 8)}
+    t.keys("LEFT+B")                                   # turn to him, the charge held
+    p.run(1)
+    t.keys("B")
+    p.run(12)
+    t.keys("none")                                     # the charged shot
+    hit_at = None
+    for i in range(60):
+        p.run(1)
+        if hit_at is None and hp(t, a) < r["hp0"]:
+            hit_at = i
+            p.run(4)
+            break
+    r.update({"hit_at": hit_at, "hp1": hp(t, a), "attack": t.read(W_LAST_ATTACK, 16), "type": t.read(W_LAST_TYPE, 16)})
+    r["lost"] = r["hp0"] - r["hp1"]
+    return r
+
+
+def pseudo_run(t, p, set_hp):
+    him = pseudo_find(t, p)
+    if him is None:
+        return {"him": None}
+    a = P0 + him * SLOT
+    if set_hp:
+        t.write(a + 0x34, 16, set_hp)
     r = {"him": "%02X" % him, "hp0": hp(t, a), "her0": t.read(HER_HP, 16), "pseudo0": t.read(PSEUDO_HITS, 8),
          "poses": []}
     t.keys("LEFT+A+B")
@@ -656,6 +692,8 @@ def pseudo_run(t, p, raise_hp):
             r.setdefault("path", []).append([W.a_x(t), room_y(t), AP.AC.sx(t.read(a + 0x42, 16)) + t.read(CAM_X, 16)])
         if hit_at is None and (not t.read(a, 32) or hp(t, a) < r["hp0"]):
             hit_at = i
+            r["hp_hit"] = hp(t, a) if t.read(a, 32) else None
+            r["attack"], r["type"] = t.read(W_LAST_ATTACK, 16), t.read(W_LAST_TYPE, 16)
         if hit_at is not None and i >= hit_at + 40:
             break
     t.keys("none")
@@ -672,21 +710,29 @@ def samus_pseudo_screw(check="samus-pseudo-screw-mars-demo", base="mars-demo"):
         return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = os.environ.get("SAMUS_PSEUDO_MUTATE", "")
-    img = image("pseudo-demo", base, mut, {"none": "SM_MUT_NO_PSEUDO_SCREW"})
+    img = image("pseudo-demo", base, mut, {"none": "SM_MUT_NO_PSEUDO_SCREW", "figure": "SM_MUT_PSEUDO_FIGURE"})
     res, P = {"mutation": mut or None, "base": base}, []
-    for tag, raise_hp in (("K", False), ("T", True)):
+    for tag in ("C", "K", "T"):
         t, p = castle(img, out, tag, P)
         try:
-            res[tag] = pseudo_run(t, p, raise_hp)
+            if tag == "C":
+                res[tag] = charged_run(t, p)
+            else:
+                lost = res["C"].get("lost") or 0
+                res[tag] = pseudo_run(t, p, 12288 if tag == "T" else max(1, lost))
             t.shot(os.path.join(out, tag + ".png"))
         finally:
             t.close()
-    k, tr = res["K"], res["T"]
+    c, k, tr = res["C"], res["K"], res["T"]
+    if not c.get("him") or c.get("hit_at") is None or not c.get("lost") or c["lost"] <= 0:
+        P.append("C: her charged shot did not hit the Minotaur (no yardstick): %r" % c)
     if not k.get("him") or k.get("alive") or k.get("her1") != k.get("her0") or k.get("pseudo1") == k.get("pseudo0"):
-        P.append("K: the spin with a full charge did not kill the Minotaur unhurt: %r" % k)
-    if (not tr.get("him") or not tr.get("alive") or not tr.get("hp1") or tr["hp1"] >= tr["hp0"]
+        P.append("K: the spin with a full charge did not kill unhurt a Minotaur a charged shot kills: %r" % k)
+    if (not tr.get("him") or not tr.get("alive") or tr.get("hp_hit") is None
             or tr.get("her1", 0) >= tr.get("her0", 0) or tr.get("pseudo1") == tr.get("pseudo0")):
         P.append("T: the spin into a Minotaur it cannot kill was not a trade: %r" % tr)
+    elif c.get("lost") and tr["hp0"] - tr["hp_hit"] != c["lost"]:
+        P.append("T: the spin took %d HP, one charged shot %d" % (tr["hp0"] - tr["hp_hit"], c["lost"]))
     return finish(check, out, res, P)
 
 

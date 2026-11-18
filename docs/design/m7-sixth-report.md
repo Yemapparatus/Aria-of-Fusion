@@ -674,3 +674,24 @@ given defence 3. VERIFIED: attack 12, 10 taken and drawn; the full beam still 20
 
 Not done: the Reservoir's sideways platforms (section 22) still wait for the lead's case; the crash after Chaos is
 not looked into.
+
+## 24. The pseudo Screw Attack, one charged shot strong
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "Psuedo screw attack is wayyy too strong. It should be equal in
+strength to the damage of one charged beam shot (whatever beam Samus currently has)".
+
+Section 23 gave the spin MARS's pseudo screw figure (15 + 11 x (2 x (plasma + wave) + ice + wide) / 2, 48 with every
+beam), through her beams' scale. Her charged shot's own figure is MARS's `ChargedBeam_CalculateDamage` (cached each
+frame by `sw_mars_damages` in the weapons block's +0x3A; 10 with the demo's kit, every beam: measured), so the spin was
+nearly five charged shots. Now (`src/samus/weapons.c` `pseudo_damage`) the spin's figure is `damage_of` of the charged
+type Fusion's own charged shot takes (mf `ProjectileUpdate`'s charged-beam case, read: wave, else plasma, else wide,
+else charge, else normal), which on a MARS base is +0x3A; it still goes to Aria as a beam hit (`shot_attack`'s beam
+scale, `beam_attack`), as a charged shot does, so the attack and Aria's defence step are the same as the shot's.
+INFERRED: on a vanilla Fusion base the figure is that charged type's entry of Fusion's table (not measured: the check
+runs on the MARS demo).
+
+Check `samus-pseudo-screw-mars-demo`, extended: a third session C fires one charged shot into 03-05's Minotaur (his HP
+raised) as the yardstick; K sets his HP to what C took; T compares. VERIFIED (2026-11-18): the charged shot took 181
+(attack 196, type 8); in K the spin killed him from 181 and her energy stayed 99; in T the spin took 181 (attack 196,
+type 19) and she lost 5 (99 -> 94). Mutations: `figure` (`SM_MUT_PSEUDO_FIGURE`, the old figure): T took 890 against
+181; fails. `none` (`SM_MUT_NO_PSEUDO_SCREW`): K and T fail.
