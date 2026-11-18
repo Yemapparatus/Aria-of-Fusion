@@ -1615,3 +1615,38 @@ What this fixes:
 - **The waterfall asks two things:** the Gravity Suit, and a Speed Booster run or a shinespark through it.
 - **She runs on water while she boosts**, as Undine lets Soma walk on it; only while the boost lasts.
 - The second "bigger note" did not come through; to ask.
+
+## 2026-11-18: notes from playing the Soma mode
+
+> * Backdash doesn't cancel a weapon animation like it should. Make sure to check the vanilla Aria behavior for this
+>   one, it's very important.
+> * Are you able to have soul drops resemble breakable canisters as in Aria? with the soul flying out and then flying
+>   into Soma?
+> * Slime persists in the same place after a door transition
+> * Slime only seems to deal damage once, it should be able to hit again on a ricochet
+> * The red soul strength balancing is way too low. Make winged skeleton the strength of a single regular missile and
+>   scale the other red soul strength from there.
+> * Gravekeeper was in the first bundle of souls when we're already starting with backdash
+> * Are we able to have item sprites for the pickups?
+> * Enemies don't seem to drop green X, they should sometimes
+> * The red X that came out of the eye door Gadora was grey
+> * Soma doesn't have his "holding up" pose
+
+What this fixes (each to be measured against vanilla Aria or Fusion before it is built):
+
+- **The back-dash cancels a swing as in Aria** (the lead: "very important"): Aria's own rule measured first (which
+  swings, from which frame, what remains of the swing), then the station made the same.
+- **The Slime goes at a door** as every thrown soul should, and **hits again after a ricochet**, by Aria's own rule for
+  how often it may hit the same enemy.
+- **Red souls' strength:** the Winged Skeleton's spear deals what one of Samus's ordinary missiles deals to the same
+  enemy; every other red soul scales from it by Aria's own multipliers (its soul table's +0xA against the Winged
+  Skeleton's). A figure for the lead to try.
+- **Grave Keeper out of the first canister.** **Reading:** the back-dash is given in this mode, so its soul is no use
+  early; it moves to the last canister and the first canister takes the next soul in the order, no other row moving.
+- **Pickups look like Aria's:** the station's item spots show Aria's own item sprite while Soma is the hero; a soul
+  canister is broken as Aria's are, the soul flying out and then into him. **Reading:** "soul drops" are the
+  canisters he takes on the station (Aria's soul-get effect played for each soul in it).
+- **X parasites for Soma:** enemies sometimes drop green X (Fusion chooses an X's kind from Samus's needs: with Soma
+  the choice reads his MP as her missiles); the red X from a Gadora (the eye door) shows its own red colours.
+- **His holding-up pose:** UP held shows Aria's own pose for it on the station.
+
