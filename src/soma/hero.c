@@ -158,7 +158,13 @@ void soma_hero_kill(u32 slot)
     E.kills++;
     xp += rd32(R_EXP);
     wr32(R_EXP, xp > EXP_MAX ? EXP_MAX : xp);
-    E.levels += (u8)level_up();
+    {
+        extern void sc_level_up(u32 levels);    /* lane E, m8 47 and 50: his figures again, and the LEVEL UP sign */
+        u32 n = level_up();
+        E.levels += (u8)n;
+        if (n)
+            sc_level_up(n);
+    }
     SH.maxHp = (u16)rd16(R_MAXHP);
     SH.maxMp = (u16)rd16(R_MAXMP);
     E.grown = 1;

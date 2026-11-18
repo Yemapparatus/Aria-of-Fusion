@@ -87,13 +87,15 @@ static void hud_tell(void)
     BOX[4] = (u8)SOMA_MP; BOX[5] = (u8)(SOMA_MP >> 8);
 }
 
-/* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1. */
+/* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1. m8 47: DEF is his
+ * own, from his CON and what he wears (combat.c sc_def). */
+extern u32 sc_def(void);
 u32 soma_damage_in(u32 raw)
 {
     s32 a;
     if (!raw)
         return 0;
-    a = (s32)(2 * raw * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - SOMA_DEF;
+    a = (s32)(2 * raw * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - (s32)sc_def();
     return a < 1 ? 1 : (u32)a;
 }
 
@@ -153,6 +155,12 @@ void soma_take_damage(u32 kb, u32 slot, u32 mult)
     EN = (u16)e0;
     SUIT = (u8)s0;
     cost = soma_damage_in(raw);
+    {
+        /* m8 49: a boss's hit through its own scale (numbers.h BOSS_DMG_IN_NUM / DEN, provisional; 1 / 1 now) */
+        extern u32 boss_sprite(u32 slot);
+        if (raw && boss_sprite(slot))
+            cost = soma_damage_in(raw * BOSS_DMG_IN_NUM / BOSS_DMG_IN_DEN);
+    }
     L.lastRaw = (u16)raw;
     L.lastCost = (u16)cost;
     L.hits++;

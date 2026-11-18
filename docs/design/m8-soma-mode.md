@@ -1628,3 +1628,112 @@ better representation of damage being dealt by Soma to station enemies"). `src/s
   (`build/test/soma-faults/N-number.png`, pixels read): the "5" is there, partly under the Zebesian's own entries
   (lower OAM numbers than his). Not checked by an emulator run: a swing's number (the same function through the
   macro; the room's Zebesian is not hurt by swings).
+
+## 47. Built: his attack and defence from what he wears (2026-11-17, lane E round 2)
+
+The balance piece's first half (`m8-orchestration.md` 6, E7; section 12's "His figures", section 21's "Not yet").
+`src/soma/combat.c` (`sc_bal`, `sc_def`, `weapon_worth`, `red_worth`, `blue_worth`, `attack_box`; `sc_swing_begin`
+puts the swing's worth in WeapState +2), `src/soma/life.c` and `soma.c` (damage in with his own DEF), `src/soma/hero.c`
+(one marked line: a level gained computes his figures again), `src/soma/symbols.txt` (`soma_a_armour`,
+`sa_aria_attack_kinds`); spike `tools/spikes/soma-mode/balance.py`; check `soma-balance` parts A, S, W, D.
+
+- **Aria's rule, read** (cvaos asm `sub_0804AD9C`, `sub_0804ACD4`; C `sub_08021C44`, `sub_08021F64`, `sub_08021F84`):
+  for the weapon (player block +0x0C, the weapon table at vanilla 0x08505D3C, 28 bytes a record), the armour (+0x10)
+  and the accessory (+0x11; armour and accessories are one table at 0x085063B0, 20 bytes a record), 0xFF none: their
+  +0xA and +0xB are summed (the equipment's ATK and DEF, Aria's +0x131FC and +0x131FE) and their signed +0xC..+0xF
+  added to STR, CON, INT and LCK; then **ATK = STR + the equipment's ATK** and **DEF = CON / 2 + the equipment's DEF**,
+  never under 0 (VERIFIED read). Aria computes them when its menu closes, not at a room change or a hand-over
+  (VERIFIED: the spike's poked block changed nothing until the menu was opened and closed).
+- **Measured** (the spike, `MODE=stats MENU=1`): a new Soma ATK 15, DEF 11 (STR 10, CON 12, the Knife's ATK 5, Casual
+  Clothes' DEF 5); with STR 20, CON 30, INT 40, the Baselard (ATK 19), armour 2 (DEF 11, CON + 2) and accessory 0x1A
+  (DEF 3, INT + 1): ATK 39, DEF 30, STR 20, CON 32, INT 41, exactly the rule (VERIFIED).
+- **What a hit of his is worth** (`sub_08021530`, read, and measured on 00-03's zombies by their damage numbers): a
+  weapon's swing is ATK x Aria's attack-kind table [3] / 16 (the table read from the image; [3] is 16, so ATK itself):
+  17 at ATK 15 and 42 at ATK 35 against a zombie (its weakness x 1.25 and DEF 1 in `sub_0806B7D8`, read: 18 x 255 / 256
+  and 43 x 255 / 256; VERIFIED). A red soul is (STR x its multiplier / 10 + INT / 4 + 6 x the multiplier) / 16, the
+  multiplier at the soul's record +0xA: the Winged Skeleton's spear (45) 22 at INT 11 and 24 at INT 41 (19 and 20 before
+  the zombie's weakness; VERIFIED). The blue souls' rule is section 48's.
+- **Built:** `sc_bal` reads his base stats and equipped bytes from his record and the two tables from Aria's half of the
+  image, at every resolve (arrival, his page's choices) and after a level gained on the station; his ATK, DEF, STR and
+  INT are `struct Bal` at IWRAM 0x030064D4 (struct Fault +4..+F, lane E's). The swing's worth goes in WeapState +2 when
+  the swing begins (combat.c `sc_swing_begin`, after soma.c's `swing_start` put the weapon's own ATK there; capped at
+  255), so lane W's `swing_hit` divides it by the scale unchanged. Damage in: `2 x c x figure - DEF` with his DEF in
+  place of `numbers.h` `SOMA_DEF` (life.c and soma.c). Without a valid record a new game's figures stand in.
+- **What it changes** (INFERRED from the rule): a new Soma's Knife is now worth 15 (it was the Knife's own 5), 1.5 a
+  swing on the common scale (K 10, which `port-soma-hud-menu.md` 3 chose for ATK 15); the first spear is worth 19 (it
+  was the soul's multiplier, 45), 1.9 a throw; Mandragora 175 (it hurt nothing before). Armour now matters: DEF 30 takes
+  a Hornoad's touch (15) from 19 to 1.
+- **The check** (`soma-balance`, the soma-exp image): A, in the castle the block above and Aria's own menu: Aria's
+  figures read from its RAM (39, 30, 20, 41); S, that block as his record, a hand-over to Sector 1's tube room: the
+  unit's figures are Aria's; W, one swing at a Hornoad: 3 (39 / 10) and WeapState +2 is 39; D, the Hornoad's touch:
+  2 x 15 - 30, so 1. VERIFIED on the vanilla and mars-demo bases. Mutation `const` (`SOMA_MUT_BAL_CONST`: ATK the
+  weapon's own, DEF 11) fails S, W, D (and M) (`build/mut-balance-const`).
+- **Not as Aria** (ASSUMED or not built): the yellow soul's changes to his figures (`sub_08031FC4`, after the menu) and
+  the curse's quartering; Aria's x 0.8 under its flag +0xA1 bit 4 (ASSUMED the hard mode); the armour's resistances
+  (+0x10; Fusion's hits have no element); armour 0x17's one-in-four miss in `sub_08021654`; the swing's worth above
+  255 (a WeapState byte).
+
+## 48. Built: what his souls do to station enemies (2026-11-17, lane E round 2)
+
+The lead's gate souls as weapons. `src/soma/combat.c` (`blue_touch`, `attack_box`, Buer's wheels in `guard_step`, the
+dash in `sc_panther_blocks`, Mandragora's scream in `mandragora_step`); the same spike (`MODE=hit`); check
+`soma-balance` parts B, P, M.
+
+| Soul | Aria (00-03's zombies, their damage numbers; VERIFIED unless said) | On the station |
+|---|---|---|
+| Buer (blue) | its wheels hurt what they touch: 16 at INT 11, 31 at INT 41 (Aria's +0x131C2 is 12 while it is out: 12 + 1 x INT / 2, no weakness); the same zombie every 25 frames (twice) | a wheel's box (10 px either side of its middle) hurts a sprite with Fusion's bomb weakness (beam and bombs) by that worth / K; then not that sprite for 25 frames |
+| Black Panther (blue, held) | his dash hurts: 15 at INT 11 (+0x131C2 8: 8 + 5, x 1.25 the zombie's weakness) | his dashing body hurts a sprite with the speed booster / Screw Attack weakness by that worth / K, 25 frames apart a sprite |
+| Mandragora (red) | its scream hurts each zombie near it once, 174 (the red-soul rule with its multiplier 400: 175), on the throw's first frames | every sprite in its box (64 px either side) with the power bomb weakness, once a throw, through the scream's 28 frames |
+| Giant Ghost (blue) | no damage in three runs (about 1,500 frames with zombies walking into it; +0x131C2 30 while out); he was hurt through it | nothing (its body still breaks Screw Attack blocks, section 26) |
+| Giant Bat (blue) | no damage while flying into zombies; he was hurt | nothing |
+| Winged Skeleton, Slime (red) | section 47's red-soul rule | that rule in place of the multiplier |
+
+- **Reading, for the lead:** the station's weakness for each soul follows the gate it opens (bombs, speed booster,
+  power bomb), as the spear counts as a missile. The 25-frame wait is the measured interval of Buer's hits on one
+  zombie; whether it is the zombie's recovery or the wheel's own was not established (ASSUMED the same for the dash).
+- **The check** (`soma-balance`): B, Buer (Guard +1 poked to 4), R, a Hornoad kept beside him at a wheel's height:
+  five hits of 3 or 4 (32 with INT 41, / 10, remainders carried) in 200 frames, 25 or 39 frames apart; P, Black
+  Panther, RIGHT+R into a Hornoad: one hit of 2 (28 / 10); M, Mandragora (his red soul poked to 38), UP+B: the Hornoad
+  in front lost 20 (200 / 10), once. VERIFIED on both bases. Mutation `harmless` (`SOMA_MUT_SOULS_HARMLESS`) fails B,
+  P and M (`build/mut-balance-harmless`).
+- **RAM:** 0x030063DC-0x030063F3, a byte per sprite slot (the blue souls' wait); soma-panther's canary keeps
+  0x030063F4-0x030063FF.
+
+## 49. Built: the boss scale in `numbers.h`, and what bosses do to him (2026-11-17, lane E round 2)
+
+- **His damage against bosses.** `BOSS_DMG_OUT_K` moves from `boss.c` to `numbers.h`. Lane B's reason for 4 (his first
+  red soul about Samus's missile, 10) took the soul's multiplier (45) as its worth; with Aria's rule (47) a new Soma's
+  spear is worth 19, so **K 2** keeps the reason (9.5 a spear). The Knife is then 7.5 a swing against a boss (it was
+  1.25), which answers lane B's "about 120 swings" against Arachnus with about 20 (INFERRED). PROVISIONAL, for the lead.
+  `soma-boss-charge` now sets the eye's health to what three spears take (28 at K 2; the bot reaches the eye about three
+  times before it settles where the spear cannot reach it, measured) and his HP to 9999, and wants three spears of the
+  rule on the boss scale (VERIFIED: 28 dealt, 3 boss hits). Its mutation `k` (bosses on K 10) still fails it.
+- **What bosses do to him, against Samus in the same fights** (`tools/spikes/soma-bosses/drive.py`, the MARS mode
+  image, each standing still once the boss is out; VERIFIED): the Charge Core-X's touch and shot cost her 15 and 30 of
+  99 energy and him 19 and 49 of 320 HP (2 x figure - 11); she lasted about 370 frames, he about 750. Zazabi did not
+  touch her before its grab (pose 0x3C), which emptied her 99 in about 830 frames, about 1,550 after she landed; his
+  grab is dropped (lane B) and its touches cost him 59, dead about 1,165 frames after landing. **Rule, provisional:**
+  a boss's or its Core-X's hit is its Fusion figure x `numbers.h` `BOSS_DMG_IN_NUM / BOSS_DMG_IN_DEN` before his own rule
+  (life.c, by `boss.c` `boss_sprite`), now **1 / 1**: over the two fights he already lasts about as long as she does
+  (twice as long against the Charge Core-X, three quarters against Zazabi), so no factor is proposed before the lead
+  plays them. Not checked by a mutation (1 / 1 changes nothing).
+
+## 50. Aria's LEVEL UP sign, measured; not built yet (2026-11-17, lane E round 2)
+
+Section 20's "Not done". Measured with `tools/spikes/soma-mode/balance.py` `MODE=levelup` (a new Soma's experience
+set to 83, one short of level 2, his swings at 00-03's zombies; `build/soma-combat/balance-levelup/`), and read:
+
+- After the level is gained Aria calls `sub_080455BC(0)` (cvaos asm, read): an entity drawn by `sub_08045454` from
+  Aria's common sheet (vanilla 0x081C15F4) in OBJ palette row 6, with an OAM affine matrix, and Aria's song 0xBC played
+  once. Its +0x19 is its life, 60 frames (VERIFIED: the entity existed 61 frames, its counter +0x0D 1 to 61). It
+  stands about 32 px over his feet, at his x (120, 111 on screen with him at 120.5, 143; VERIFIED), the word LEVEL UP
+  about 40 x 8 px with sparkles (`sub_08045270`, on every odd frame up to the 39th) around it (looked at:
+  `lv-04.png`, `lv-30.png`). Its scale grows over its first 8 frames and shrinks from its 8th to its 15th by Aria's sine
+  (read; not measured frame by frame).
+- **The game stops while it shows:** on the sign's 2nd frame `sub_0800C5A8(0)` and EwramData +0xA074 bit 0 (read: the
+  menu is refused and the entities other than the sign stand still) until its last, when both are put back (read; the
+  zombie beside him did not move in the pictures, INFERRED).
+- **Why not built in this piece:** it needs about eight OBJ tiles for the word and two or three for the sparkles, and
+  lane E's tile rows have none left (section 46); a row must first be measured free while he plays, and the station's
+  60-frame stop (Fusion's own time-stop, as MARS's item jingle uses) designed. Left for the next agent of the lane,
+  with these figures.

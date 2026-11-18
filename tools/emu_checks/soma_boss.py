@@ -9,15 +9,21 @@ gLastDoorUsed, gSubGameMode1 = loading a room, as a door does): the route there 
 soma-boss-charge   Sector 1 room 40, through its door 82 (the right side).
   ball      He walks LEFT to the Chozo statue (x 500) and swings at it: its fake ball (1 HP) breaks and the statue
             becomes the Charge Beam Core-X (sprite 0x56) within 300 frames.
-  eye       Its eye (secondary 0x29, 33 HP, weak to missiles only) is fought with his red soul (the Winged Skeleton's
-            spear, ATK 45): kept between 100 and 260 sub-pixels in front of him, back-dashing away when nearer. The eye
-            dies within 1,500 frames with him alive; every spear that landed took 11 (45 / BOSS_DMG_OUT_K 4: his souls'
-            Fusion damage counted by combat.c, and boss.c's count of boss hits, agree), and three landed.
+  eye       Its eye (secondary 0x29, 33 HP, weak to missiles only) is fought (3,000 frames at most) with his red soul (the Winged Skeleton's
+            spear): kept between 100 and 260 sub-pixels in front of him, back-dashing away when nearer, his MP refilled
+            when it runs out and his HP set to 9999 (the bot misses about half its throws, and a level-1 Soma's
+            survival there is the lead's balance, m8-soma-mode.md 49). The eye
+            dies with him alive; every spear that landed took its worth by Aria's red-soul rule for a new Soma (19:
+            m8-soma-mode.md 47) / numbers.h BOSS_DMG_OUT_K (2), 9 or 10 with the remainder carried (his souls' Fusion
+            damage counted by combat.c, and boss.c's count of boss hits, agree). The bot reaches the eye about three
+            times before it settles where the spear cannot reach it, so the eye's health is first set to what three
+            spears take (28 for K 2; it was 33, three spears of 11 at lane B's K 4 and the soul's multiplier as its
+            worth); three landed.
   absorb    The Core-X goes to its target and waits (pose 0x5E). From the platform under it he jumps: it is absorbed
             (pose 0x5F), Samus's Charge Beam bit is set (gEquipment +0xA bit 0, what the spot gives today), and after
             MARS's message (A pressed) RIGHT moves him again.
   Mutation: SOMA_BOSS_MUTATE=k (SOMA_MUT_BOSS_K: bosses take his damage on the common scale, K 10) fails eye: the
-            spears take 4 or 5 and the eye outlives the fight's frames.
+            spears take 1 or 2 and the eye outlives the fight's frames.
 
 soma-boss-zazabi   Sector 2 room 18, through its door 40 (the left side). Malphas's double jump is given by a poke of
 his ability flags (the placement gives it at the Quarantine Bay; lane P), and his HP is set to 9999 (the fight measures
@@ -29,7 +35,7 @@ his damage, not his survival: m8-soma-bosses.md 5.2).
             down; otherwise he keeps 3 blocks away. Zazabi dies within 9,000 frames, every one of its health steps was
             10 (ZAZABI_DAMAGE_RECEIVED), and boss.c counted ten hits.
   core      Its Core-X (sprite 0x44, the High Jump core) comes in its shell (secondary 0x5E, 40 HP, weak to missiles):
-            his spears break it (each that lands takes 11, 12 once the remainders carried per sprite add up), MP
+            his spears break it (each that lands takes 9 or 10 on the boss scale, m8-soma-mode.md 49), MP
             refilled when it runs out.
   absorb    The core waits at its target; from under it one jump of his absorbs it (pose 0x5F), Samus's High Jump bit
             is set (gEquipment +0xC bit 0), and after MARS's message RIGHT moves him again.
@@ -97,6 +103,12 @@ def to_station(t, p, P, want):
     SM.go_yes(p, P, "yes")
     rel = SM.release(t)
     want(rel["room"] == [0, 0] and t.read(SOMA_ON, 8), "not at the station as Soma: %r", rel)
+
+
+def numbers_k(name):
+    import re
+    h = open(os.path.join(C.projconfig.ROOT, "src", "soma", "numbers.h")).read()
+    return int(re.search(r"#define %s (\d+)" % name, h).group(1))
 
 
 def warp(t, area, door):
@@ -194,13 +206,25 @@ def charge(t, want, r, out):
     r["formed_after"] = formed
     want(formed is not None, "ball: the statue did not become the Charge Beam Core-X: %r", sprites(t))
     t.run(150)
+    t.write(SOMA_HP, 16, 9999)      # m8 49: the fight measures his damage on the boss scale, not his survival
+    # m8 47, 49: a new Soma's spear (STR 10, INT 11, the soul's multiplier 45) is worth 19 in Aria; on the boss scale
+    # 19 / K with the remainder carried. The bot reaches the eye about three times before it settles in a corner where
+    # the spear does not reach it (measured), so the eye's health is set to what three landed spears take (28 for K 2)
+    worth, k = (10 * 45 // 10 + 11 // 4 + 6 * 45) // 16, numbers_k("BOSS_DMG_OUT_K")
+    eye = find(t, CHARGE_EYE, True)
+    if eye:
+        t.write(SPRITES + eye["i"] * 0x38 + 0x14, 16, min(33, worth * 3 // k))
     d0, b0, hp0 = t.read(SOUL_DEALT, 16), t.read(BOSS + 8, 16), t.read(SOMA_HP, 16)
-    took = kite(t, lambda: find(t, CHARGE_EYE, True) if (find(t, CHARGE_EYE, True) or {}).get("hp") else None, 1500)
+    took = kite(t, lambda: find(t, CHARGE_EYE, True) if (find(t, CHARGE_EYE, True) or {}).get("hp") else None, 3000,
+                refill=True)        # m8 49: four spears must land now; the bot misses about half its throws
     e = r["eye"] = {"frames": took, "dealt": t.read(SOUL_DEALT, 16) - d0, "boss_hits": t.read(BOSS + 8, 16) - b0,
                     "hp": [hp0, t.read(SOMA_HP, 16)], "core": find(t, CHARGE_CORE)}
     t.shot(os.path.join(out, "charge-1-eye.png"))
     want(took is not None and e["hp"][1] > 0, "eye: the eye outlived the fight or killed him: %r", e)
-    want(e["dealt"] == 33 and e["boss_hits"] == 3, "eye: not three spears of 11 on the boss scale: %r", e)
+    e["spear_worth"], e["k"] = worth, k
+    e["rule"] = worth * e["boss_hits"] // k            # (a remainder left in the slot before may add one)
+    want(e["boss_hits"] == 3 and e["dealt"] in (e["rule"], e["rule"] + 1),
+         "eye: the spears on the boss scale did not take %d / %d each: %r", worth, k, e)
     rest = None
     for i in range(600):
         t.run(1)

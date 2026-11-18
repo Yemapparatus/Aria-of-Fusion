@@ -10,16 +10,37 @@
 
 /* Damage in: Fusion's contact damage (as Fusion measured it for Samus: after her suit, capped by her energy) is read
  * as an Aria ATK and Aria's own rule applied: damage = 2 x c x ATK - DEF, at least 1 (DamagePlayer, vanilla Aria
- * 0x08021654). c = SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN = 1.0. DEF is not in the record's player block (Aria computes
- * it from equipment), so a fixed DEF stands in: 11, Soma's DEF at level 1 (port-soma-hud-menu.md 3; ASSUMED for any
- * other level). */
+ * 0x08021654). c = SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN = 1.0. PROVISIONAL, for the lead. m8 47: DEF is his own, as Aria
+ * computes it from his CON and what he wears (combat.c sc_bal); SOMA_DEF is now only a new Soma's (11, measured) and
+ * the figure the soma-balance check's mutation puts back. */
 #define SOMA_DMG_IN_NUM 1
 #define SOMA_DMG_IN_DEN 1
 #define SOMA_DEF 11
 
-/* Damage out: Soma's swing ATK (Aria weapon record +0xA) divided by K = 10 into Fusion health, the remainder carried
- * per sprite slot (soma.c swing_hit). Bosses would want K = 3-5 (not built: one K for every sprite). */
+/* Damage out: what an attack of his is worth in Aria (m8 47: his ATK for a swing, Aria's rules with STR and INT for
+ * his souls; combat.c) divided by K = 10 into Fusion health, the remainder carried per sprite slot. PROVISIONAL, for
+ * the lead: a new Soma's Knife (ATK 15) is 1.5 a swing; a median regular enemy (9 health) takes 6 swings
+ * (port-soma-hud-menu.md 3, which chose 10 for ATK 15). */
 #define SOMA_DMG_OUT_K 10
+
+/* m8 49 (moved from boss.c, lane B's B2): K against bosses and their Core-X (boss.c boss_k). PROVISIONAL, for the lead.
+ * Lane B chose 4 to make his first red soul worth about Samus's missile (10, mf NORMAL_MISSILE_DAMAGE) with the soul's
+ * multiplier (45) as its worth; with Aria's own rule (m8 47) the Winged Skeleton's spear is worth 19 for a new Soma, so
+ * 2 keeps lane B's reason (9.5 a spear). The Knife is then 7.5 a swing against a boss (15 / 2): about one swing every
+ * 30 frames against her beam's 2 a shot, near her uncharged rate (INFERRED, not measured). */
+#ifndef BOSS_DMG_OUT_K
+#define BOSS_DMG_OUT_K 2
+#endif
+
+/* m8 49: the damage a boss or its Core-X does to him (life.c, by boss.c boss_sprite): its Fusion figure x NUM / DEN
+ * before his own rule (2 x figure - DEF). PROVISIONAL, for the lead: 1 / 1, no boss factor. Measured standing still
+ * against Samus in the same fights (tools/spikes/soma-bosses/drive.py, the MARS mode image; m8-soma-mode.md 49): the
+ * Charge Core-X's touch and shot cost her 15 and 30 of 99 energy, him 19 and 49 of 320 HP, and he lasted about 750
+ * frames where she lasted about 370; Zazabi cost her 99 inside its grab after about 1,550 frames, him 59 a touch (its
+ * grab is dropped for him) and he lasted about 1,165. On the two fights he already lasts about as long as she does,
+ * so no factor is proposed until the lead has played them. */
+#define BOSS_DMG_IN_NUM 1
+#define BOSS_DMG_IN_DEN 1
 
 /* The thrown soul's MP cost (soma.c soul_throw). */
 #define SOMA_SOUL_MP 5

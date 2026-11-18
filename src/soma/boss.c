@@ -61,14 +61,10 @@ u8 boss_pad_detect(void)
 
 /* ---- B2 (m8-soma-bosses.md 5): his damage against bosses, and Zazabi ----
  *
- * His damage scale against bosses. soma.c swing_hit and combat.c spear_hits divide his Aria ATK by K into Fusion
- * health (numbers.h SOMA_DMG_OUT_K = 10 for every sprite); boss_k gives them BOSS_DMG_OUT_K instead when the sprite,
- * or the primary sprite a secondary belongs to (SpriteData +0x23), is a boss or a boss's Core-X. PROVISIONAL, for the
- * lead (m8-soma-bosses.md 5.4): 4 makes his first red soul (the Winged Skeleton's spear, ATK 45, 12 MP) worth 11 against
- * a boss, about Samus's missile (10, mf NORMAL_MISSILE_DAMAGE), as the station's bosses are tuned for. */
-#ifndef BOSS_DMG_OUT_K
-#define BOSS_DMG_OUT_K 4
-#endif
+ * His damage scale against bosses. soma.c swing_hit and combat.c attack_box divide what his attack is worth in Aria by
+ * K into Fusion health (numbers.h SOMA_DMG_OUT_K = 10 for every sprite); boss_k gives them BOSS_DMG_OUT_K instead when
+ * the sprite, or the primary sprite a secondary belongs to (SpriteData +0x23), is a boss or a boss's Core-X.
+ * PROVISIONAL, for the lead; the figure and its reason are in numbers.h (m8-soma-mode.md 49). */
 
 extern volatile u8 sa_gSpriteData[];
 extern void sa_SoundPlayNotAlreadyPlaying(u16 sound);
@@ -86,6 +82,16 @@ static u32 boss_id(u32 id)
         || (id >= 0x44 && id <= 0x49)   /* the High Jump (Zazabi's), Speed Booster, Varia, Space Jump, Gravity and
                                          * Screw Attack ability Core-X */
         || (id >= 0x56 && id <= 0x59);  /* the Charge, Wide, Plasma and Wave Beam Core-X */
+}
+
+/* m8 49: the sprite, or the primary a secondary belongs to, is a boss or a boss's Core-X (life.c's damage in). */
+u32 boss_sprite(u32 slot)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    u32 id = s[0x1D];
+    if (s[0x34] & SP_SECONDARY)
+        id = SPR(s[0x23] < 24 ? s[0x23] : 0)[0x1D];
+    return boss_id(id);
 }
 
 u32 boss_k(u32 slot)

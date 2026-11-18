@@ -115,3 +115,7 @@ sa_aria_flame_palette           0x08209A60  data   aria     # Aria's OBJ row 7 a
 sa_gSamusGraphicsInfo           0x0300129C  data   fusion   # struct SamusGraphicsInfo (mf linker.ld): +0x26 unk_26, +0x28 pArmCannonOamFrame, +0x2C/+0x30 top gfx and length, +0x34/+0x38 bottom
 # Lane E round 2 (m8-soma-mode.md 44): Aria's damage number digits (tools/spikes/soma-mode/dmgnum.py found them in VRAM)
 sa_aria_digit_tiles             0x081C1DF8  data   aria     # ten 8 x 8 tiles, 0 to 9, 0x20 apart (Aria's common sheet; colours 0xC and 0xF of its OBJ row 6)
+# Lane E round 2 (m8-soma-mode.md 47): his figures from what he wears and Aria's worth of each attack (combat.c sc_bal;
+# cvaos sub_0804ACD4 and sub_08021530 read them; tools/spikes/soma-mode/balance.py measured the rules)
+soma_a_armour                   0x085063B0  data   aria     # Aria's armour and accessory records, 45 x 20 B: +8 kind, +0xA ATK, +0xB DEF, +0xC..+0xF signed STR CON INT LCK, +0x10 resistances
+sa_aria_attack_kinds            0x080E1320  data   aria     # u16[8]: an attack kind's multiplier in 16ths (sub_08021530); [3] the weapon's

@@ -1776,8 +1776,10 @@ void soma_set_pose(u8 pose)
         u16 dmg = S.lastEnergy > *en ? S.lastEnergy - *en : 0;
         S.lastDmg = dmg;
         if (dmg) {
-            /* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1. */
-            s32 a = (s32)(2 * dmg * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - SOMA_DEF;
+            /* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1; m8 47:
+             * his own DEF (combat.c) */
+            extern u32 sc_def(void);
+            s32 a = (s32)(2 * dmg * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - (s32)sc_def();
             dmg = (u16)(a < 1 ? 1 : a);
         }
         if (dmg) {
