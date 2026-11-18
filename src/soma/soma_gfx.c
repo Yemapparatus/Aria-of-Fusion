@@ -64,6 +64,8 @@ extern void sa_SamusUpdateGraphics(void);
 #define MV_TRAIL (*(volatile u8 *)0x03006140)
 #define MV_TFRAME (*(volatile u8 *)0x03006141)
 #define MV_HIPPO (*(volatile u8 *)0x03006142)
+#define FT_BONK (*(volatile u8 *)0x030064D0)  /* m8 42: soma.c struct Fault +0, the Hippogryph held at a ceiling */
+#define AN_HIPPO_BONK 37    /* m8 42: Aria's animation while held there (state 6), measured */
 #define MVH(i, c) (*(volatile u16 *)(0x03006144 + 4 * (i) + 2 * (c)))
 #define W_CLS (*(volatile u8 *)0x03006041)
 #define S_CROUCH (S_MOVE == 1 || S_MOVE == 2)
@@ -234,6 +236,8 @@ static void choose(void)
         play(AN_BACKDASH);                   /* m5: Aria's back-dash animation (21), for its 27 frames */
     } else if (S_MOVE == 2) {
         play(AN_SLIDE);                      /* m5: Aria's slide (31), for its 33 frames */
+    } else if (FT_BONK) {
+        play(AN_HIPPO_BONK);                 /* m8 42: the Hippogryph held at a ceiling (Aria's state 6) */
     } else if (MV_HIPPO && !(C_T && C_T <= C_N)) {
         play(AN_HIPPO);                      /* m5: Aria's Hippogryph rise (36), 45 frames; 12 follows (below) */
 #endif

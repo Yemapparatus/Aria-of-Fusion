@@ -177,7 +177,7 @@ against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, d
 
 ## 6. Faults carried over from the lead's earlier reports
 
-- Hippogryph does not stop at ceilings and gets no refresh in mid-air (2026-11-13).
+- Hippogryph does not stop at ceilings and gets no refresh in mid-air (2026-11-13). **Repaired: section 42.**
 - The elevator's floor panel is not drawn during the ride (2026-11-12).
 - No damage numbers on station enemies he hits (2026-11-12).
 - UP+B with no red soul swings his weapon (the lead's rule of 2026-11-12): not established whether it was built.
@@ -1478,3 +1478,48 @@ Section 28 put him on a wall ladder's top at once, crouched; Samus takes 23 to 2
 
 Not built: her pull-up's refusal under a low ceiling beyond the two cells section 28 already tests; a pull-up onto a
 ceiling (Fusion has none).
+
+## 42. Built: the Hippogryph at a ceiling and its refresh in mid-air (2026-11-17, lane E round 2)
+
+The lead's report of 2026-11-13 (section 6): "Soma doesn't bonk his head on ceilings correctly, and it appears he
+doesn't get a Hippogryph refresh in midair, when he should, just as he does in Aria." `src/soma/soma.c` (the
+Hippogryph's press, the double jump, the vertical code's ceiling, `struct Fault` +0), `src/soma/soma_gfx.c`
+(animation 37); spike `tools/spikes/soma-mode/hippo.py` (Aria in the room of arrival 0x8001, whose ceiling a
+held jump meets, and the station in the docking hall with a ceiling poked into its clipdata RAM); check
+`soma-hippo` and `soma-hippo-mars-demo` (`tools/emu_checks/soma_hippo.py`).
+
+- **Aria at a ceiling, measured** (the spike, every ability soul owned and on; VERIFIED): the Hippogryph rise
+  (state 5, animation 36, -9.773 px/f on the press frame) that meets a ceiling puts him in **state 6**: against the
+  ceiling, animation 37, vertical speed 0, for the stop's frame and 20 more; the 21st frame after the stop is state 0
+  still at speed 0, and the next one falls at 0.227 px/f drawing 36 once, then 12. Over those 21 frames nothing is
+  taken: A, L, B and RIGHT pressed or held there do nothing (trials `bonkr`, `bonka`); B and the direction work from
+  the next frame. A plain jump at the same ceiling only stops (speed 0.164, no state 6). Where the stop's place lies
+  depends on where the rise reached the ceiling's row (his feet at 72.0 to 72.9 px in seven trials).
+- **Aria's refresh, read and measured** (VERIFIED): the Hippogryph's flag is bit 4 of the player entity's word +0x10
+  (set in cvaos `sub_08019180` with the press, which clears bit 2, the double jump's flag, by its mask 0xFFEFFBFB);
+  the double jump (`sub_080190E0`) sets bit 2 and clears bit 4; and in the ordinary air frame (`sub_08018B98`) bit 4
+  is cleared once his vertical speed is above 0x12000 (1.125 px/f; 0.5 with the entity's bit 22, read, not measured).
+  Measured: the flag still set at 1.117 px/f and cleared at 1.281 in every trial; a second L then starts a second
+  Hippogryph (`hdh`, `dhd`); a double jump after the Hippogryph (`hd`) and a Hippogryph after that double jump before
+  any fall (`hdl`) both work. So in Aria the Hippogryph comes back in mid-air whenever he falls fast enough, and the
+  two moves give each other back.
+- **The station before** (the same spike, VERIFIED): the rise stopped at the ceiling and he fell at once with
+  animation 36 running on; the Hippogryph came back only on landing, and neither move gave the other back.
+- **Built:** the rise meeting a ceiling sets `struct Fault` +0 (IWRAM 0x030064D0, lane E's round-2 reserve) to 21:
+  that frame and the next 20 hold him (speed 0, no keys, no gravity; a hit, a freeze ends it), drawn with animation
+  37; then the ordinary frame, with 36 drawn once more. The press now also sets Aria's second acceleration to 0
+  (Aria's `str r5, [r4, #0x54]`, read; without it his first falling frame after a stop from the ground was 0.164
+  instead of Aria's 0.227). The Hippogryph clears his double jump's flag, the double jump clears the Hippogryph's,
+  and once the rise is over (his 45 frames) a fall faster than 1.125 px/f clears it. Landing still clears both.
+  ASSUMED: the afterimages end at the stop (Aria's were not looked at there); the water variant of the threshold is
+  not built.
+- **The check** (`soma_hippo.py`, docking hall, a ceiling row 6 poked 32 px over his head): G, UP+L from the ground,
+  RIGHT held, A and L pressed while held: speed and place unchanged for the stop's frame and 20 more, animation 37
+  throughout, then 0.227 px/f with 36, then 12, and RIGHT taken; R, the flag cleared on the first frame he falls
+  faster than 1.125 px/f and a second Hippogryph from L the frame after; D, the double jump after the Hippogryph and
+  a Hippogryph after the double jump. VERIFIED on the vanilla and mars-demo bases. Mutation `old`
+  (`SOMA_MUT_HIPPO_OLD`, the Hippogryph as before) fails on all three (`build/mut-hippo-old`).
+
+Not measured: steering during the rise (the castle's rooms with Hippogryph room to spare were not found in this
+piece; in the 0x8001 room RIGHT held for its three rising frames did not move him in Aria, and the station steers as
+in any jump, as `m3-heroes.md` section 5 already says).

@@ -204,6 +204,14 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define BD_T      27                /* animation 21's frames; A cancels it into a jump that keeps the speed */
 #define HIPPO_VY  (-10240)          /* Hippogryph: 10 px/f up on the press frame, then ordinary gravity */
 #define HIPPO_T   45                /* animation 36's frames; releasing A does not cut the rise */
+/* m8 42: the Hippogryph at a ceiling and its refresh (vanilla Aria measured, tools/spikes/soma-mode/hippo.py; cvaos
+ * sub_08019180, sub_080190E0 and sub_08018B98 read). Its rise meeting a ceiling puts him in Aria's state 6: against
+ * the ceiling, still, animation 37, for 20 frames, then one frame more before he falls; nothing is taken meanwhile (A,
+ * L, B and a direction tried). The Hippogryph clears the double jump's flag and the double jump the Hippogryph's,
+ * and in the air once his fall is faster than 1.125 px/f (0x12000, read; 1.117 not yet, 1.281 cleared) the
+ * Hippogryph comes back. */
+#define HIPPO_BONK_T 21             /* the stop's frame and the 20 after it hold him at the ceiling (vy 0) */
+#define HIPPO_REFRESH_VY 1152       /* 1.125 px/f */
 #ifdef SOMA_MUT_OLD_FALL
 #define DJ_VY     (-4198)           /* the soma-moves check's breakage: the study's -4.1 px/f */
 #else
@@ -567,6 +575,15 @@ struct Pull {               /* at 0x030064C4 */
     u8 pad[2];
 };
 #define PL (*(volatile struct Pull *)0x030064C4)
+/* m8 42-45 (E6, the faults of m8-soma-mode.md 6; lane E's round-2 reserve, IWRAM 0x030064D0-0x030064DF). */
+struct Fault {              /* at 0x030064D0 */
+    u8 bonk;                /* +0 frames left of the Hippogryph's stop at a ceiling (Aria's state 6), 0 none */
+    u8 bonks;               /* +1 such stops (diagnostic) */
+    u8 refreshes;           /* +2 Hippogryphs given back in mid-air (diagnostic) */
+    u8 noRed;               /* +3 m8 45: UP+B with no red soul refused (diagnostic) */
+    u8 pad[12];             /* +4 combat.c's (the damage numbers, m8 44) */
+};
+#define FT (*(volatile struct Fault *)0x030064D0)
 #define PULL_STEPS 24               /* hers: 24 frames (measured, tools/spikes/soma-mode/ladder.py HERO=samus) */
 #define MV_WALL_LADDER 3            /* mf CLIPDATA_MOVEMENT_WALL_LADDER */
 #define MV_NO_CLIMB 4               /* mf CLIPDATA_MOVEMENT_PREVENTS_CLIMBING_INTO_FROM_LADDER */
@@ -1267,6 +1284,23 @@ u32 soma_update(void)
         }
     }
 
+    /* m8 42: held against the ceiling after the Hippogryph met it (Aria's state 6); a hit or a freeze ends it. */
+    if (FT.bonk && (S.knock || S.frozen))
+        FT.bonk = 0;
+    if (FT.bonk == 1) {
+        FT.bonk = 0;                /* the first frame he falls again: Aria shows 36 once more, then 12 */
+        MV.hippo = 2;
+    }
+    if (FT.bonk) {
+        FT.bonk--;
+        S.vx = 0;
+        S.vy = 0;
+        swing_step();
+        sc_souls_step();
+        S.attack = W.t;
+        goto placed;
+    }
+
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
     /* m8: on a ladder his frame is the ladder's (ladder_frame); the attack state and the thrown souls run on. */
     if (LAD.kind && !S.knock && !S.frozen) {
@@ -1399,6 +1433,10 @@ u32 soma_update(void)
                 S.vy = HIPPO_VY;
                 MV.hippo = HIPPO_T + 1;         /* counted down from this frame on: 45 frames of 36 */
                 MV.hippoUsed = 1;
+#ifndef SOMA_MUT_HIPPO_OLD          /* the soma-hippo check's breakage: the Hippogryph as before m8 42 */
+                S.djUsed = 0;                   /* m8 42: the double jump comes back (Aria's mask 0xFFEFFBFB) */
+                MV.ay = 0;                      /* m8 42: Aria sets its second acceleration (+0x54) to 0, read */
+#endif
                 MV.trail = 2;
                 MV.tframe = 0;
                 { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_HIPPO); }
@@ -1438,6 +1476,9 @@ u32 soma_update(void)
                 S.vy = DJ_VY;
                 S.djUsed = 1;
                 MV.ay = 0;                  /* m5: as at a jump (ASSUMED; the double jump's top fits it) */
+#ifndef SOMA_MUT_HIPPO_OLD
+                MV.hippoUsed = 0;           /* m8 42: and the Hippogryph comes back (cvaos sub_080190E0) */
+#endif
             }
             if (!S.grounded || S.vy < 0)
                 air_ctl(in);
@@ -1606,6 +1647,17 @@ u32 soma_update(void)
                         break;
                 ny += k << 8;
                 S.vy = 0;
+#ifndef SOMA_MUT_HIPPO_OLD
+                if (MV.hippo) {
+                    /* m8 42: the Hippogryph's rise stops at the ceiling and holds him there (Aria's state 6) */
+                    FT.bonk = HIPPO_BONK_T;
+                    FT.bonks++;
+                    MV.hippo = 0;
+                    if (MV.trail == 2)
+                        MV.trail = 0;   /* ASSUMED: its afterimages end with the rise */
+                    S.vx = 0;
+                }
+#endif
             }
         }
         y = ny;
@@ -1634,7 +1686,15 @@ placed:
     /* m5: the Hippogryph rise lasts its animation; landing ends it and gives it back. */
     if (MV.hippo && --MV.hippo == 0 && MV.trail == 2)
         MV.trail = 0;
+#ifdef SOMA_MUT_HIPPO_OLD
     if (S.grounded && MV.hippoUsed) {
+#else
+    if (!S.grounded && !MV.hippo && !FT.bonk && MV.hippoUsed && S.vy > HIPPO_REFRESH_VY) {
+        MV.hippoUsed = 0;               /* m8 42: falling faster than 1.125 px/f gives it back (Aria) */
+        FT.refreshes++;
+    }
+    if (S.grounded && (MV.hippoUsed || MV.hippo)) {
+#endif
         MV.hippo = 0;
         MV.hippoUsed = 0;
         if (MV.trail == 2)
