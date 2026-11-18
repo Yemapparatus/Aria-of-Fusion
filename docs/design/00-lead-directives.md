@@ -1562,3 +1562,19 @@ What this fixes:
 - **Fuse's item requirements may be copied** into this project (an exception to "reference only, copy nothing" for
   fusecv's logic), on condition that every Aria ability token in them is given a Samus equivalent. Recorded in
   `THIRD-PARTY.md`; nothing else of Fuse is copied.
+
+## 2026-11-18: a ledge grab for Soma
+
+> No, the issue isn't slide, it's that Samus can grab ledges to traverse higher, and Soma can't. Can you add a ledge
+> grab function for Soma so he can get through the room prior to Arachnus (from above)
+
+What this fixes:
+
+- **Soma grabs ledges on the station as Samus does** (Fusion's hanging on a ledge and pulling up), so he climbs where
+  she climbs by ledges. Not a slide or placement problem: the table stays as approved (Skeleton Blaze stays at
+  Arachnus).
+- **The proof is the way into Arachnus's room from above** (the walk's blocker 1, `m8-soma-pickups.md` 13.3: the room
+  before the arena, entered from above), walked with real keys.
+- **Reading:** his pose while hanging is a borrowed one of his, as for the ladders (decision 6); the pull-up follows
+  Samus's own path, as the ladder's pull-up does (`m8-soma-mode.md` 41).
+
