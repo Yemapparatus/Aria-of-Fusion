@@ -364,6 +364,104 @@ static int solid(s32 ysub, s32 xsub)
 #define SPRITE_STATUS_HIDDEN (1u << 13)              /* mf include/constants/sprite.h */
 #define SPRITE_STATUS_IGNORE_PROJECTILES (1u << 15)
 
+/* ---- m8 44: Aria's damage numbers over what he hits ----
+ * Aria (tools/spikes/soma-mode/dmgnum.py, Soma's swing at a zombie of 00-03; cvaos sub_08042B8C makes the number,
+ * sub_08042DE8 moves it, read): its digits are the 8 x 8 tiles of Aria's common sheet at vanilla 0x081C1DF8 + 0x20 x d
+ * (two colours, 0xC an outline and 0xF white, Aria's OBJ row 6), drawn one entry a digit, 5 px apart; it rises 0.5 px
+ * a frame, is hidden on every other frame from its 22nd and is gone after its 27th. On the station the figure is the
+ * health his hit took from the sprite (Fusion's units: a Reading for the lead, section 46 of m8-soma-mode.md). Its
+ * digits are put together into two tiles a number (up to three digits of 5 px), at most three numbers at once in lane
+ * E's free tiles (0x9D-0x9E, 0xBD-0xBE, 0x9F with 0xBF), coloured with the nearest of Fusion's OBJ row 3 (the HUD's;
+ * it does not flash with him), and drawn centred on the middle of the sprite's hitbox (ASSUMED: Aria's own place,
+ * its entity's position, was not related to the enemy's picture). */
+extern const u8 sa_aria_digit_tiles[];
+struct Num {                /* 8 bytes */
+    s16 x;                  /* +0 middle, pixels in the room */
+    s16 y2;                 /* +2 top, half pixels in the room */
+    u16 val;                /* +4 the figure */
+    u8 age;                 /* +6 1 on the frame it is made, 0 none */
+    u8 pad;
+};
+struct Nums {               /* at 0x030064E0 (lane E's round-2 reserve) */
+    struct Num n[3];        /* +0 */
+    u8 cOut, cIn;           /* +18 row-3 colours for Aria's 0xC and 0xF */
+    u8 made;                /* +1A numbers made (diagnostic) */
+    u8 next;                /* +1B the one to replace when all three are out */
+};
+#define NUM (*(volatile struct Nums *)0x030064E0)
+#define NUM_LIFE 27
+#define NUM_BLINK 22
+static const u8 NUM_TILE[3][2] = { { 0x9D, 0x9E }, { 0xBD, 0xBE }, { 0x9F, 0xBF } };
+#define PAL_ROW3 ((volatile u16 *)(0x05000200 + 0x60))
+
+static u32 nearest3(u16 c)
+{
+    u32 i, best = 1, bd = 0xFFFFFFFF;
+    for (i = 1; i < 16; i++) {
+        u16 p = PAL_ROW3[i];
+        s32 dr = (s32)(p & 31) - (s32)(c & 31), dg = (s32)((p >> 5) & 31) - (s32)((c >> 5) & 31);
+        s32 db = (s32)((p >> 10) & 31) - (s32)((c >> 10) & 31);
+        u32 d = (u32)(dr * dr + dg * dg + db * db);
+        if (d < bd) {
+            bd = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static void num_spawn(volatile u8 *s, u32 val)
+{
+    u32 k;
+    volatile struct Num *n;
+#ifdef SOMA_MUT_NO_NUMBERS      /* the soma-faults check's breakage: no numbers, as before */
+    return;
+#endif
+    for (k = 0; k < 3 && NUM.n[k].age; k++)
+        ;
+    if (k == 3) {
+        k = NUM.next;
+        NUM.next = (u8)((k + 1) % 3);
+    }
+    n = &NUM.n[k];
+    n->x = (s16)((*(volatile u16 *)(s + 4) + ((*(volatile s16 *)(s + 0x0E) + *(volatile s16 *)(s + 0x10)) >> 1)) >> 2);
+    n->y2 = (s16)(((*(volatile u16 *)(s + 2) + ((*(volatile s16 *)(s + 0x0A) + *(volatile s16 *)(s + 0x0C)) >> 1)) >> 2) * 2);
+    n->val = (u16)(val > 999 ? 999 : val);
+    n->age = 1;
+    NUM.cOut = (u8)nearest3(0x14C9);    /* Aria's row 6, colour 0xC (read from its OBJ palette in the castle) */
+    NUM.cIn = (u8)nearest3(0x7FFF);     /* colour 0xF */
+    NUM.made++;
+}
+
+u8 sc_deal_damage(u8 slot, u16 damage)
+{
+    volatile u8 *s = sa_gSpriteData + (u32)slot * 0x38;
+    u16 before = *(volatile u16 *)(s + 0x14), after;
+    u8 r = sa_ProjecileDealDamage(slot, damage);
+    after = *(volatile u16 *)(s + 0x14);
+    if (after < before)
+        num_spawn(s, before - after);
+    return r;
+}
+
+static void nums_step(void)
+{
+    u32 k;
+    for (k = 0; k < 3; k++)
+        if (NUM.n[k].age && ++NUM.n[k].age > NUM_LIFE + 1)
+            NUM.n[k].age = 0;
+}
+
+static u32 num_digits(u32 v, u8 *d)
+{
+    u32 n = v >= 100 ? 3 : v >= 10 ? 2 : 1, i;
+    for (i = n; i > 0; i--) {
+        d[i - 1] = (u8)(v % 10);
+        v /= 10;
+    }
+    return n;
+}
+
 /* UP+B. Returns 1 when a soul was thrown (the attack state has started); 2 when nothing is thrown for a reason Aria
  * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
  * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
@@ -423,6 +521,8 @@ u32 sc_soul_throw(u32 grounded)
     return 1;
 }
 
+u8 sc_deal_damage(u8 slot, u16 damage);
+
 /* One flying frame against Fusion's sprites: the soul counts as a missile (port-soma-weapons.md), its strength is
  * Aria's multiplier for the soul through the unit's scale (numbers.h SOMA_DMG_OUT_K, the remainder kept per sprite
  * slot with the swings'). One hit per sprite per spear; it flies on (ASSUMED: Aria's rule on a hit was not measured). */
@@ -464,7 +564,7 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
         dmg /= kk;
         if (dmg == 0)
             continue;
-        sa_ProjecileDealDamage((u8)i, (u16)dmg);
+        sc_deal_damage((u8)i, (u16)dmg);   /* m8 44: and its damage number */
         C.soulDealt += dmg;
         if (*(volatile u16 *)(s + 0x14) == 0)
             soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
@@ -917,6 +1017,7 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 void sc_souls_step(void)
 {
     u32 k;
+    nums_step();                    /* m8 44: the damage numbers' clock */
     guard_step();
     for (k = 0; k < 6; k++) {
         volatile struct Spear *sp = &C.sp[k];
@@ -1269,9 +1370,69 @@ u32 sc_draw_front(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 }
 
 /* VBlank (soma_gfx.c sa_hero_transfer): the spear's 8 tiles, while one is out; the Slime's 2. */
+/* VBlank: each number's two tiles, its digits' columns 2-6 side by side (5 px a digit, as Aria's entries stand). */
+static void nums_transfer(void)
+{
+    u32 k, row, i, c;
+    for (k = 0; k < 3; k++) {
+        u8 d[3];
+        u32 n, px[16];
+        if (!NUM.n[k].age)
+            continue;
+        n = num_digits(NUM.n[k].val, d);
+        for (row = 0; row < 8; row++) {
+            u32 lo = 0, hi = 0;
+            for (c = 0; c < 16; c++)
+                px[c] = 0;
+            for (i = 0; i < n; i++)
+                for (c = 2; c <= 6; c++) {
+                    u32 b = sa_aria_digit_tiles[d[i] * 32 + row * 4 + (c >> 1)], v = (c & 1) ? b >> 4 : b & 15;
+                    if (v == 0xC)
+                        px[5 * i + c - 2] = NUM.cOut;
+                    else if (v == 0xF)
+                        px[5 * i + c - 2] = NUM.cIn;
+                    else if (v)
+                        px[5 * i + c - 2] = NUM.cIn;
+                }
+            for (c = 0; c < 8; c++) {
+                lo |= px[c] << (4 * c);
+                hi |= px[8 + c] << (4 * c);
+            }
+            VRAM_OBJ[NUM_TILE[k][0] * 8 + row] = lo;
+            VRAM_OBJ[NUM_TILE[k][1] * 8 + row] = hi;
+        }
+    }
+}
+
+static u32 nums_draw(u32 slot, u32 prio)
+{
+    u32 k, p;
+    for (k = 0; k < 3; k++) {
+        volatile struct Num *nn = &NUM.n[k];
+        u8 d[3];
+        s32 x, y, w;
+        if (!nn->age || (nn->age >= NUM_BLINK && !(nn->age & 1)))
+            continue;
+        w = 5 * (s32)num_digits(nn->val, d) - 1;
+        x = nn->x - w / 2 - (sa_gBg1XPosition >> 2);
+        y = ((nn->y2 - (nn->age - 1)) >> 1) - (sa_gBg1YPosition >> 2) - 4;
+        if (x <= -16 || x >= 240 || y <= -8 || y >= 160)
+            continue;
+        for (p = 0; p < 2 && slot < 128; p++) {
+            u16 *o = sa_gOamData + 4 * slot;
+            o[0] = (u16)(y & 0xFF);
+            o[1] = (u16)((x + 8 * p) & 0x1FF);
+            o[2] = (u16)(NUM_TILE[k][p] | (prio << 10) | (3u << 12));
+            slot++;
+        }
+    }
+    return slot;
+}
+
 void sc_transfer(void)
 {
     u32 r, w;
+    nums_transfer();                /* m8 44 */
     if (!sc_spear_active())
         return;
     if (ghost_shown())                          /* m8 35: the ghost's 16 tiles, every frame it shows */
@@ -1347,6 +1508,7 @@ static const u16 SIN[65] = {
 u32 sc_draw(u32 slot, u32 prio)
 {
     u32 k, j;
+    slot = nums_draw(slot, prio);   /* m8 44: in front of the souls */
     PIC.mleaf = 0;                      /* m8 36: set again below while a Mandragora shows */
     for (k = 0; G.on && G.blue == SOUL_BUER && k < 2 && slot < 128; k++) {  /* m8 24: Buer's wheels */
         s32 x = (G.wx[k] >> 2) - (sa_gBg1XPosition >> 2) - 8, y = (G.wy[k] >> 2) - (sa_gBg1YPosition >> 2) - 8;

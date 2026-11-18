@@ -774,7 +774,8 @@ clears it.
 | 0x03006398-0x030063DB | (m8 39, 2026-11-17, lane E's reserve, round 2) `struct Trail`: for at most two Slimes the spear each belongs to, then the head's world places of the 8 frames before (u16 x[2][8], y[2][8]) | `combat.c` |
 | 0x03006490-0x030064C3 | (m8 40, 2026-11-17, lane E's reserve, round 2) `struct Flames`: Buer's flames' colour map (16 B), the wheels' frame count, flames made, four flames (world x, y, frames) | `combat.c` |
 | 0x030064C4-0x030064CF | (m8 41, 2026-11-17, lane E's reserve, round 2) `struct Pull`: the pull-up onto a wall ladder's top: s16 start x, y, end x, y (Fusion sub-pixels), its step, pull-ups made | `soma.c`, `soma_gfx.c` |
-| 0x030064D0-0x030064DF | (m8 42-45, 2026-11-17, lane E's reserve, round 2) `struct Fault`: +0 frames left of the Hippogryph held at a ceiling (Aria's state 6), +1 such stops, +2 refreshes in mid-air, +3 UP+B refusals that swing, +4.. the damage numbers' (`combat.c`) | `soma.c`, `soma_gfx.c`, `combat.c` |
+| 0x030064D0-0x030064DF | (m8 42-45, 2026-11-17, lane E's reserve, round 2) `struct Fault`: +0 frames left of the Hippogryph held at a ceiling (Aria's state 6), +1 such stops, +2 refreshes in mid-air, +3 UP+B refusals that swing, +4.. free | `soma.c`, `soma_gfx.c` |
+| 0x030064E0-0x030064FF | (m8 46, 2026-11-17, lane E's reserve, round 2) `struct Nums`: three damage numbers (s16 x, s16 y in half pixels, u16 figure, u8 age), +0x18 their two row-3 colours, +0x1A numbers made, +0x1B the next to replace | `combat.c` |
 | 0x03006400-0x0300647F | (m8 lane P, 2026-11-17, only with `SOMA_PICKUPS`; all of lane P's reserve, `m8-soma-pickups.md`) `struct Pk`: the message pending, counters, MARS's minor index (+6), the index used (+7), majors given, the last message number, major calls, fallbacks (+8 to +0xB); his message's text, 56 u16, from +0x10 to the end. Same addresses as the Samus unit's IWRAM code in Aria, which is Aria's IWRAM, not Fusion's (INFERRED no clash: each engine clears IWRAM at start-up) | `pickups.c` |
 | 0x03006480-0x03006489 | (m8 lane B, 2026-11-17; lane B's reserve 0x03006480-0x030064FF, a canary over it intact, `m8-soma-bosses.md`) `struct Boss`: u16 pads seen, u16 pads refused, u16 Zazabi's hits, u16 its missed attacks, u16 boss hits | `boss.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears | `combat.c` |
@@ -790,7 +791,8 @@ and velocities as before; her equipment only through Fusion's own pickup code; `
 
 **OBJ tiles and palette rows, Soma in Fusion.** His 64 x 64 cell: tiles 0x00-0x0F, 0x20-0x2F, 0x40-0x4F, 0x60-0x6F.
 The sword sheet: 0x10-0x1F and 0x30-0x3F. The spear: 0x80-0x83 and 0xA0-0xA3; the Slime (m8 23, 39): 0x84-0x85, 0xA4-0xA5, 0x9A and 0xBA (its head's two cells and its trail's four); Buer's wheels (m8 24, 40): 0x86-0x87 and 0xA6-0xA7, its flames 0x9B, 0xBB and 0xBC; the Giant Ghost and Flying Armor (m8 35, 37): 0x88-0x8F and 0xA8-0xAF; Mandragora (m8 36): 0x90-0x99 and 0xB0-0xB9 (and, while Samus's code carries him in the elevator pose, the
-elevator's floor panel in 0x90-0x95 and 0xB0-0xB5: m8 43, souls are cleared for a ride), measured free of anyone else's entries while he plays and copied every frame they show (Samus's beam tiles; not restored: fine
+elevator's floor panel in 0x90-0x95 and 0xB0-0xB5: m8 43, souls are cleared for a ride); the damage numbers (m8 46):
+0x9D-0x9F and 0xBD-0xBF, the last of lane E's tiles, measured free of anyone else's entries while he plays and copied every frame they show (Samus's beam tiles; not restored: fine
 while every return to Samus is a fresh start of Fusion, a swap in place would have to reload them). OBJ palette rows
 0 (his), 1 (sword), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 25 (the ghost growing and shrinking, m8 35) and 26-31.
 Fusion's track groups 2, 3 and 7.

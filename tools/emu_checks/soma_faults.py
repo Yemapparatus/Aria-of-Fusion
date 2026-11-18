@@ -1,7 +1,7 @@
-"""Faults of m8-soma-mode.md section 6 and round 1 on the station (docs/design/m8-soma-mode.md 44, 45): UP+B that
+"""Faults of m8-soma-mode.md section 6 and round 1 on the station (docs/design/m8-soma-mode.md 44 to 46): UP+B that
 throws nothing swings his weapon as in Aria; his thrown soul passes sprites Fusion's projectiles pass (hidden, or
-ignoring projectiles: the Charge Core-X's closed eye). src/soma/soma.c (UP+B), src/soma/combat.c (sc_soul_throw,
-spear_hits).
+ignoring projectiles: the Charge Core-X's closed eye); Aria's damage numbers over what he hits. src/soma/soma.c (UP+B,
+the hit's call), src/soma/combat.c (sc_soul_throw, spear_hits, sc_deal_damage and the numbers).
 
 soma-faults           vanilla base; the soma-life image (hero units, the test unit hero-probe).
   U  (one tracer session per case) New with SOMA; his record written from Aria's own player block with the red soul
@@ -17,17 +17,24 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
      ProjectileCheckHittingSprite's test, (status & (EXISTS | HIDDEN | IGNORE_PROJECTILES)) == EXISTS, read). The
      spear takes nothing from it in the first two throws and something in the third (its health and combat.c's soul
      damage count agree).
+  N  (the same session) another spear, the sprite kept on it: its hit makes one damage number (combat.c struct Nums)
+     whose figure is the health it took; in hardware OAM its two entries (palette row 3, lane E's tiles) show on the
+     27 frames after the hit except Aria's 22nd, 24th and 26th, rising 0.5 px a frame (10 px over 20 frames); its
+     tiles hold Aria's digit tiles (read from the image's Aria half) put together as nums_transfer does. Aria, measured
+     (tools/spikes/soma-mode/dmgnum.py, a zombie of 00-03): the number rises 0.5 px a frame, is hidden on its 22nd,
+     24th and 26th frames and is gone after its 27th (cvaos sub_08042DE8, read).
 soma-faults-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_FAULTS_MUTATE): upb (SOMA_MUT_UPB_NONE: UP+B that throws nothing does nothing, as before) fails U;
-skip (SOMA_MUT_SPEAR_ALL: the spear hits every sprite, as before) fails S.
+skip (SOMA_MUT_SPEAR_ALL: the spear hits every sprite, as before) fails S; nonum (SOMA_MUT_NO_NUMBERS: no numbers)
+fails N.
 """
 import json
 import os
 
 from . import _common as C
 from . import soma_visitor as V
-from .soma_life import Play, F_X, F_Y, TO_ROOM21, SAVE_ROOM, ROOM21
+from .soma_life import Play, F_X, F_Y, INVINC, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
 
 SOMA_S = 0x03006000
@@ -36,8 +43,13 @@ CMB = 0x03006200                  # combat.c struct Cmb: +0 kind, +1 anim, +4 t,
 SPEAR0 = CMB + 0x28               # struct Spear sp[0]: +0 on, +4 x, +8 y (sub-pixels << 8)
 ANIM = 0x03006070
 ENEMY = 0x03000140 + 0x38         # Fusion sprite slot 1
+NUMS = 0x030064E0                 # combat.c struct Nums: 3 x 8 (+4 val, +6 age), +0x18 colours, +0x1A made
+NUM_TILES = {0x9D, 0x9E, 0xBD, 0xBE, 0x9F, 0xBF}
+DIGITS = 0x081C1DF8               # vanilla Aria: the damage number's digit tiles (0x20 apart)
+VISIBLE = 27 - 3                  # Aria: 27 frames, hidden on its 22nd, 24th and 26th
+OUT_N = [None]
 HIDDEN, IGNORE = 1 << 13, 1 << 15
-MUTS = {"upb": "SOMA_MUT_UPB_NONE", "skip": "SOMA_MUT_SPEAR_ALL"}
+MUTS = {"upb": "SOMA_MUT_UPB_NONE", "skip": "SOMA_MUT_SPEAR_ALL", "nonum": "SOMA_MUT_NO_NUMBERS"}
 
 
 def s16(v):
@@ -86,6 +98,7 @@ def session_u(img, out, want, soul, mp, label):
 
 
 def session_s(img, out, want):
+    OUT_N[0] = out
     p = Play(img, out, "tmp-s")
     t = p.t
     r = {}
@@ -117,6 +130,7 @@ def session_s(img, out, want):
                 if f == 2:
                     t.keys("none")
                 t.write(SOMA_S + 0x30, 16, 100)     # his HP kept (the sprite's touch is not what is measured)
+                t.write(INVINC, 8, 60)
                 if t.read(sp, 8) == 1 and f >= 6:
                     sy, sx = t.read(sp + 8, 32) >> 8, t.read(sp + 4, 32) >> 8
                     top, bot = s16(t.read(ENEMY + 0x0A, 16)), s16(t.read(ENEMY + 0x0C, 16))
@@ -128,13 +142,95 @@ def session_s(img, out, want):
                 t.write(ENEMY, 16, (st & ~(HIDDEN | IGNORE)) | bits)
                 t.run(1)
             t.write(ENEMY, 16, t.read(ENEMY, 16) & ~(HIDDEN | IGNORE))
-            t.run(10)
+            for _ in range(10):
+                t.write(SOMA_S + 0x30, 16, 100)
+                t.write(INVINC, 8, 60)
+                t.run(1)
             r[label] = {"slot": k, "status": t.read(ENEMY, 16), "id": t.read(ENEMY + 0x1D, 8), "met_frames": met, "health": (h0, t.read(ENEMY + 0x14, 16)),
                         "dealt": t.read(CMB + 0x0E, 16) - d0}
         t.shot(os.path.join(out, "S-end.png"))
+        r["N"] = part_n(t)
     finally:
         t.close()
     return r
+
+
+def compose(digit_tiles, val, c_out, c_in):
+    """The two tiles of a number as nums_transfer puts them together from Aria's digit tiles."""
+    ds = [int(ch) for ch in str(val)]
+    rows = []
+    for row in range(8):
+        px = [0] * 16
+        for i, dg in enumerate(ds):
+            for c in range(2, 7):
+                b = digit_tiles[dg * 32 + row * 4 + (c >> 1)]
+                v = b >> 4 if c & 1 else b & 15
+                if v:
+                    px[5 * i + c - 2] = c_out if v == 0xC else c_in
+        rows.append(px)
+    out = b""
+    for half in (0, 1):
+        for row in range(8):
+            w = 0
+            for c in range(8):
+                w |= rows[row][8 * half + c] << (4 * c)
+            out += w.to_bytes(4, "little")
+    return out
+
+
+def part_n(t):
+    """N: his spear meets the sprite (Fusion's Zebesian takes nothing from a swing: no beam weakness); the number made,
+    drawn and moved as Aria's."""
+    n = {}
+    t.write(ENEMY + 0x14, 16, 999)
+    for k in range(6):
+        t.write(SPEAR0 + 0x18 * k, 8, 0)
+    for _ in range(60):                     # the numbers of part S run out, and the sprite's hurt flash
+        t.write(SOMA_S + 0x30, 16, 100)
+        t.write(INVINC, 8, 60)              # its touch is not what is measured: Fusion's invincibility timer kept
+        t.run(1)
+    t.write(SOMA_MP, 16, 80)
+    made0 = t.read(NUMS + 0x1A, 8)
+    t.keys("UP+B")
+    rows, hit = [], None
+    for f in range(70):
+        if f == 2:
+            t.keys("none")
+        t.write(SOMA_S + 0x30, 16, 100)
+        t.write(INVINC, 8, 60)
+        if t.read(SPEAR0, 8) == 1 and f >= 6 and hit is None:
+            sy, sx = t.read(SPEAR0 + 8, 32) >> 8, t.read(SPEAR0 + 4, 32) >> 8
+            top, bot = s16(t.read(ENEMY + 0x0A, 16)), s16(t.read(ENEMY + 0x0C, 16))
+            lf, rt = s16(t.read(ENEMY + 0x0E, 16)), s16(t.read(ENEMY + 0x10, 16))
+            t.write(ENEMY + 2, 16, (sy - (top + bot) // 2) & 0xFFFF)
+            t.write(ENEMY + 4, 16, (sx - (lf + rt) // 2) & 0xFFFF)
+        h = t.read(ENEMY + 0x14, 16)
+        t.run(1)
+        h2 = t.read(ENEMY + 0x14, 16)
+        if hit is None and h2 < h:
+            hit = {"f": f, "drop": h - h2, "made": t.read(NUMS + 0x1A, 8) - made0,
+                   "num": [t.read(NUMS + 8 * k + 4, 16) for k in range(3)],
+                   "colours": (t.read(NUMS + 0x18, 8), t.read(NUMS + 0x19, 8))}
+        m = bytes(t.mem(0x07000000, 1024))
+        ents = []
+        for i in range(128):
+            a0, a1, a2 = (int.from_bytes(m[i * 8 + q:i * 8 + q + 2], "little") for q in (0, 2, 4))
+            if (a0 & 0x300) != 0x200 and (a2 & 0x3FF) in NUM_TILES and (a2 >> 12) == 3:
+                ents.append((a0 & 0xFF, a1 & 0x1FF, a2 & 0x3FF))
+        rows.append(ents)
+        if hit is not None and f == hit["f"] + 3:
+            n["tiles"] = bytes(t.mem(0x06010000 + 0x9D * 32, 64)).hex()
+            t.shot(os.path.join(OUT_N[0], "N-number.png"))
+    n["hit"], n["rows"] = hit, rows
+    return n
+
+
+def digits_from_image(CC, img):
+    """Aria's ten digit tiles, read from the image (the Aria half, through layout.json)."""
+    delta = CC.layout.load().aria_delta
+    data = open(img, "rb").read()
+    o = DIGITS + delta - 0x08000000
+    return data[o:o + 0x140]
 
 
 def soma_faults(check="soma-faults", base=None):
@@ -174,6 +270,25 @@ def soma_faults(check="soma-faults", base=None):
     q = s.get("plain", {})
     want(q.get("met_frames", 0) >= 5 and q.get("dealt", 0) > 0 and q["health"][0] - q["health"][1] == q["dealt"],
          "S plain: the spear took nothing from the sprite (the yardstick): %r", q)
+    nn = s.get("N", {})
+    hit = nn.get("hit")
+    want(hit and hit["made"] == 1 and hit["drop"] in hit["num"], "N: no number made for his hit, or not the health it "
+         "took: %r", hit)
+    if hit and hit["drop"] in hit["num"]:
+        after = nn["rows"][hit["f"]:]
+        shown = [i for i, e in enumerate(after) if len(e) == 2]
+        res["N_shown"] = shown
+        want(len(shown) == VISIBLE and shown[0] <= 1,
+             "N: the number is not shown as Aria's (%d frames from the hit, hidden on its 22nd, 24th, 26th): %r",
+             VISIBLE, shown)
+        if len(shown) >= 21:
+            y0, y20 = after[shown[0]][0][0], after[shown[0] + 20][0][0] if len(after[shown[0] + 20]) == 2 else None
+            want(y20 is not None and (y0 - y20) & 0xFF == 10, "N: it does not rise 0.5 px a frame: %r, %r", y0, y20)
+        from . import _common as CC
+        dt = digits_from_image(CC, img)
+        exp = compose(dt, hit["drop"], *hit["colours"])
+        res["N_tiles_match"] = nn.get("tiles") == exp.hex()
+        want(res["N_tiles_match"], "N: the number's tiles are not Aria's digits of %d", hit["drop"])
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

@@ -143,6 +143,10 @@ extern void sa_SamusUpdateDrawDistance(void);
 extern volatile u8 sa_gSpriteData[];
 extern volatile u8 sa_gBackgroundsData[];   /* +0x1E u16 clipdataHeight in blocks */
 extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
+/* m8 44: every hit of his goes through combat.c's sc_deal_damage, which deals it as Fusion does and then shows the
+ * health it took as Aria's damage number (the swing's hit pass included, without touching it). */
+extern u8 sc_deal_damage(u8 slot, u16 damage);
+#define sa_ProjecileDealDamage(slot, damage) sc_deal_damage((slot), (damage))
 extern void soma_hero_kill(u32 slot);
 extern u32 boss_k(u32 slot);                                   /* Lane B (boss.c) */
 extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lane B (boss.c) */
@@ -581,7 +585,7 @@ struct Fault {              /* at 0x030064D0 */
     u8 bonks;               /* +1 such stops (diagnostic) */
     u8 refreshes;           /* +2 Hippogryphs given back in mid-air (diagnostic) */
     u8 noRed;               /* +3 m8 45: UP+B with no red soul refused (diagnostic) */
-    u8 pad[12];             /* +4 combat.c's (the damage numbers, m8 44) */
+    u8 pad[12];             /* +4 free */
 };
 #define FT (*(volatile struct Fault *)0x030064D0)
 #define PULL_STEPS 24               /* hers: 24 frames (measured, tools/spikes/soma-mode/ladder.py HERO=samus) */

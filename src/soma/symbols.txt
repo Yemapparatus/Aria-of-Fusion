@@ -113,3 +113,5 @@ sa_aria_flame_tile              0x081C2018  data   aria     # Aria's common shee
 sa_aria_flame_palette           0x08209A60  data   aria     # Aria's OBJ row 7 as it holds it in the castle (the flames' colours)
 # Lane E round 2 (m8-soma-mode.md 43): the elevator's floor panel, Samus's arm-cannon part of her elevator pose
 sa_gSamusGraphicsInfo           0x0300129C  data   fusion   # struct SamusGraphicsInfo (mf linker.ld): +0x26 unk_26, +0x28 pArmCannonOamFrame, +0x2C/+0x30 top gfx and length, +0x34/+0x38 bottom
+# Lane E round 2 (m8-soma-mode.md 44): Aria's damage number digits (tools/spikes/soma-mode/dmgnum.py found them in VRAM)
+sa_aria_digit_tiles             0x081C1DF8  data   aria     # ten 8 x 8 tiles, 0 to 9, 0x20 apart (Aria's common sheet; colours 0xC and 0xF of its OBJ row 6)

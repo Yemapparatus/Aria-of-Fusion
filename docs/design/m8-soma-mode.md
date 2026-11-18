@@ -179,7 +179,7 @@ against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, d
 
 - Hippogryph does not stop at ceilings and gets no refresh in mid-air (2026-11-13). **Repaired: section 42.**
 - The elevator's floor panel is not drawn during the ride (2026-11-12). **Repaired: section 43.**
-- No damage numbers on station enemies he hits (2026-11-12). **Measured, not built: section 46.**
+- No damage numbers on station enemies he hits (2026-11-12). **Built: section 46.**
 - UP+B with no red soul swings his weapon (the lead's rule of 2026-11-12): not established whether it was built.
   **It was not; built: section 45.**
 - Navigation pads seize either hero; on the vanilla base Adam's briefing never ended with Soma (`m4-survey-station.md`
@@ -1590,14 +1590,41 @@ repaired). `src/soma/combat.c` (`sc_soul_throw` returns 2), `src/soma/soma.c` (t
   vanilla and mars-demo bases. Mutation `upb` (`SOMA_MUT_UPB_NONE`) fails on the first two (`build/mut-faults-upb`).
   `soma-combat` part E (no soul: nothing thrown, no MP) still holds; its description now says it swings.
 
-## 46. Not built: damage numbers on station enemies (2026-11-17, lane E round 2)
+## 46. Built: Aria's damage numbers over what he hits (2026-11-17, lane E round 2)
 
-Section 6's third fault. Measured only (spike `tools/spikes/soma-mode/dmgnum.py`, Soma's swing at the zombies of 00-03
-reached by Aria's room request; VERIFIED): Aria's number is an entity with the update routine cvaos `sub_08042DE8`,
-created at the enemy's place by `sub_08042B8C` (graphics set 0x081C15F4 through `sub_0803B800`), its digits at
-+0x18..+0x22 (0x0C blank); kind 0 rises 0.5 px a frame, is hidden on every other frame from its 21st frame and is gone
-after its 28th (read and measured: "17" over a zombie). Its OAM entries were not yet told apart from the room's in the
-spike's dump. What building it needs: about ten digit tiles and a palette row on the station (lane E has three free
-tiles in each of its two rows, 0x9D-0x9F and 0xBD-0xBF, which Fusion rewrites on weapon loads), a per-hit hook in the
-swing's hit pass (lane W's `swing_hit`) or a scan of the sprites' health each frame, and the lead's word on which
-figure to show (Fusion's health taken, a few points a hit at `SOMA_DMG_OUT_K` 10, or his Aria-scale damage).
+Section 6's third fault ("No damage numbers on station enemies he hits"; the lead's report of 2026-11-12, "Need a
+better representation of damage being dealt by Soma to station enemies"). `src/soma/combat.c` (`sc_deal_damage`,
+`struct Nums`, `nums_step`, `nums_transfer`, `nums_draw`), `src/soma/soma.c` (one macro: the hit's call goes through
+`sc_deal_damage`), `src/soma/symbols.txt` (`sa_aria_digit_tiles`); spike `tools/spikes/soma-mode/dmgnum.py`; check
+`soma-faults` part N.
+
+- **Aria, measured and read** (the spike: Soma's swing at a zombie of 00-03, reached by Aria's room request; VERIFIED):
+  the number is an entity with the update routine cvaos `sub_08042DE8`, made by `sub_08042B8C` at the hit's place,
+  its digits at +0x18..+0x22 (right-aligned, 0x0C blank). Kind 0 (his hits) rises 0.5 px a frame, is hidden on every
+  other frame from its 22nd (22, 24, 26) and is gone after its 27th (read; measured on a "17": 27 frames, y 142.5 to
+  129.5). In OAM it is one 8 x 8 entry a digit, 5 px apart, palette row 6, tiles 0x80 + digit; the digit tiles are
+  uncompressed in Aria's ROM at vanilla 0x081C1DF8 + 0x20 x d (found by their bytes), each a 5 px glyph (columns 2-6)
+  in two colours, 0xC (0x14C9, a dark outline) and 0xF (white).
+- **Built:** every hit of his goes through `sc_deal_damage`, which deals it with Fusion's own routine and, when the
+  sprite's health fell, makes a number of the health taken. The swing's hit pass is reached without changing it:
+  `soma.c` defines `sa_ProjecileDealDamage(slot, damage)` as `sc_deal_damage(...)` after its declaration (the swing is
+  lane W's this round); the thrown souls' `spear_hits` calls it directly. At most three numbers at once (the oldest is
+  replaced), `struct Nums` at IWRAM 0x030064E0-0x030064FF (lane E's round-2 reserve). A number's digits are put
+  together into two tiles (up to three digits of 5 px) every VBlank while it lasts, in lane E's last free tiles
+  (0x9D-0x9E, 0xBD-0xBE, 0x9F with 0xBF), coloured with the nearest of Fusion's OBJ palette row 3 (the HUD's: it does
+  not flash with him; Aria's outline comes out grey, 0x4242 in the screenshot, its white white), and drawn in front of
+  his thrown souls, centred over the middle of the sprite's hitbox, rising and blinking by Aria's figures above.
+  **Reading, for the lead:** the figure is the health the hit took on the station (Fusion's units: a few points a
+  swing at `SOMA_DMG_OUT_K` 10, 5 for the spear against a Zebesian), not Aria's figure for his attack; the balance
+  piece (E7) may change what is shown. ASSUMED: where Aria puts the number against the enemy's picture (its entity's
+  place was not related to the zombie's sprite); the station's middle of the hitbox. Fusion rewrites 0x9C-0x9F and
+  0xBC-0xBF when it loads Samus's missile graphics (not while he plays; the tiles are written every frame a number
+  shows anyway).
+- **The check** (part N, Sector 1 room 21, its Zebesian kept on his spear: it takes nothing from a swing, having no
+  beam weakness): the hit made one number whose figure is the health taken (5); its two OAM entries show on frames
+  1-21, 23, 25, 27 after the hit (Fusion shows OAM a frame late: Aria's 27 frames less its 22nd, 24th and 26th), rise
+  10 px over 20 frames, and its tiles are Aria's digits as composed. VERIFIED on the vanilla and mars-demo bases.
+  Mutation `nonum` (`SOMA_MUT_NO_NUMBERS`) fails N (`build/mut-faults-nonum`). Looked at
+  (`build/test/soma-faults/N-number.png`, pixels read): the "5" is there, partly under the Zebesian's own entries
+  (lower OAM numbers than his). Not checked by an emulator run: a swing's number (the same function through the
+  macro; the room's Zebesian is not hurt by swings).
