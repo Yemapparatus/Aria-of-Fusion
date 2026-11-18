@@ -431,3 +431,29 @@ every image (`m7-samus-freeze.md`); the pickups only in the mode's (`m7-samus-pi
 Tank's capsule is drawn grey-green (the items share her rows 2 and 3: `m7-samus-pickups.md` 3).
 **Not run:** a whole playtest by hand; Soma's own return after a whole journey (the way back's note, section 8).
 
+
+## 10. A randomized seed (2026-11-17)
+
+The lead: "Can you make a randomized seed of Samus in the castle that's logically beatable?", and "copying Fuse's
+requirements is allowed if you can assign equivalents to the samus powers" (`00-lead-directives.md`).
+`make samus-random SEED=n` (`tools/samus_random.py n`) writes `seeds/samus-random-n.json`, her 115 castle pickups
+shuffled, and builds `build/samus-random-n/aria-of-fusion-samus-random-n.gba` (the mode's image with that seed in
+place of the approved table; everything else as `make samus-mode`).
+
+- **The logic** is Fuse's normal requirement file (`third_party/fuse-logic/`, copied, credited in `THIRD-PARTY.md`),
+  its 118 locations matched to the castle's 115 pickups by their room entity record (all 115 matched). Each of its Aria
+  tokens is read as what does that job for Samus, section 3's own mapping: Malphas Hi-Jump, Skeleton Blaze Morph Ball,
+  Hippogryph and Giant Bat Space Jump, Black Panther and the rush souls Speed Booster, Skula Gravity Suit, Galamoth Ice
+  Beam; Flying Armor, Undine and Gravekeeper nothing (her jump, her floating, no gate), Kicker Skeleton never (its gate
+  also opens with Hippogryph); the Ancient Books and the ending's three souls are not pickups and count as held. The
+  six items those tokens name are the progression; the other twelve upgrades and the tanks are filler.
+- **The fill:** each progression item in turn goes to a spot reachable with every progression item not yet placed
+  (assumed fill), never to Graham's, Julius's or the Chaotic Realm's spots; the rest at random. A sweep from nothing
+  must then collect all six and reach Graham (Fuse's `dracula` with the souls and books counted as held: the Top Floor
+  and the Space Jump), or the seed is refused.
+- **Stricter than the game, on purpose:** the approved table itself fails this logic (the sweep collects 4 of the 6:
+  with Space Jump for every Hippogryph and Giant Bat gate, the Top Floor and its Space Jump close each other), though
+  the lead played it through. So a seed this tool accepts asks no more of her than the logic says, and possibly less.
+- **Seed 1** (`seeds/samus-random-1.json`): Morph Ball 05-10, Gravity Suit 04-10, Hi-Jump 05-04, Ice Beam 07-32,
+  Speed Booster 03-10, Space Jump 02-17; all 115 spots reachable at the end. Its rows pass `samus_pickups.py check`;
+  the image boots and Fusion's release lowers her under the ship (run once). Not played.

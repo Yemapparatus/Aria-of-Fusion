@@ -1548,3 +1548,17 @@ What this fixes: the Reading above is confirmed. Room 71 is edited, data only an
 Malphas (the double jump) can be taken on his first visit to the Quarantine Bay; what was edited is reported
 (`m8-soma-pickups.md`).
 
+
+## 2026-11-17: a randomized Samus-in-the-castle seed, with Fuse's logic
+
+> Can you make a randomized seed of Samus in the castle that's logically beatable? Lean usage
+
+> copying Fuse's requirements is allowed if you can assign equivalents to the samus powers
+
+What this fixes:
+
+- **A randomized seed of the Samus playtest mode** (her upgrades and tanks shuffled over the castle's room pickups),
+  logically beatable.
+- **Fuse's item requirements may be copied** into this project (an exception to "reference only, copy nothing" for
+  fusecv's logic), on condition that every Aria ability token in them is given a Samus equivalent. Recorded in
+  `THIRD-PARTY.md`; nothing else of Fuse is copied.

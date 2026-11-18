@@ -1,0 +1,256 @@
+.prefer 803 603
+
+.def bat 602
+.def hippogryph 805|bat
+.def malphas 803|hippogryph
+.def slide 802|bat
+.def backdash 801
+.def panther 603
+.def float 601|panther|hippogryph
+.def undine 701
+.def skula 702
+.def swim skula&803|skula&805
+.def rush 612|613|614
+.def kicker 803&804|hippogryph
+
+.def long_jump malphas&float|hippogryph
+
+.def reservoir swim
+.def eastern_reservoir swim&float
+.def cemetary reservoir
+.def forbidden reservoir&undine&rush&malphas
+.def inner_corridor float|malphas
+.def chapel inner_corridor
+.def study chapel
+.def dance_hall long_jump
+.def inner_quarters dance_hall&slide|inner_corridor&long_jump
+.def timestop 806&inner_quarters
+.def floating_garden undine&malphas|hippogryph
+.def top_floor inner_quarters&hippogryph|inner_corridor&hippogryph
+.def clock_tower inner_corridor&hippogryph&swim|floating_garden|top_floor
+.def arena reservoir
+.def dracula top_floor&hippogryph&dracula_bullet&dracula_guardian&dracula_enchanted&21a&21b&21c
+.def julius floating_garden&dracula
+.def chaos julius&swim
+
+.def overhead study|panther
+.def underfoot study|panther
+
+.def ar_eastern_reservoir reservoir&swim&malphas&float
+
+.def inner_corridor_door_1_in float|malphas
+.def inner_corridor_door_1_out *
+.def inner_corridor_door_2_in float|malphas
+.def inner_corridor_door_2_out long_jump
+.def inner_corridor_door_3_in swim&long_jump
+.def inner_corridor_door_3_out swim
+.def inner_corridor_door_4_in float|malphas
+.def inner_corridor_door_4_out undine&malphas|hippogryph
+.def inner_corridor_door_5_in *
+.def inner_corridor_door_5_out long_jump
+.def inner_corridor_door_6_in *
+.def inner_corridor_door_6_out hippogryph
+.def inner_corridor_door_7_in *
+.def inner_corridor_door_7_out hippogryph&swim
+.def inner_corridor_door_8_in *
+.def inner_corridor_door_8_out float|malphas
+
+.def dance_hall_door_1_in *
+.def dance_hall_door_1_out *
+.def dance_hall_door_2_in slide
+.def dance_hall_door_2_out malphas&slide
+
+.def inner_quarters_door_1_in malphas
+.def inner_quarters_door_1_out malphas
+.def inner_quarters_door_2_in malphas
+.def inner_quarters_door_2_out malphas
+.def inner_quarters_door_3_in malphas
+.def inner_quarters_door_3_out malphas
+
+.def top_floor_door_1_in *
+.def top_floor_door_1_out *
+.def top_floor_door_2_in *
+.def top_floor_door_2_out *
+.def top_floor_door_3_in malphas
+.def top_floor_door_3_out hippogryph
+
+.def clock_tower_door_1_in *
+.def clock_tower_door_1_out malphas
+.def clock_tower_door_2_in *
+.def clock_tower_door_2_out malphas
+.def clock_tower_door_3_in malphas&swim
+.def clock_tower_door_3_out swim
+
+.def chapel_door_1_in *
+.def chapel_door_1_out *
+.def chapel_door_2_in *
+.def chapel_door_2_out *
+
+.def study_door_1_in *
+.def study_door_1_out *
+.def study_door_2_in slide
+.def study_door_2_out slide
+
+.def forbidden_door_1_in *
+.def forbidden_door_1_out malphas
+.def forbidden_door_2_in *
+.def forbidden_door_2_out *
+
+.def reservoir_door_1_in swim
+.def reservoir_door_1_out swim&malphas
+.def reservoir_door_2_in swim
+.def reservoir_door_2_out swim&malphas
+.def reservoir_door_3_in *
+.def reservoir_door_3_out undine&rush&malphas
+.def reservoir_door_4_in malphas
+.def reservoir_door_4_out *
+.def reservoir_door_5_in *
+.def reservoir_door_5_out *
+
+.def cemetary_door_1_in *
+.def cemetary_door_1_out *
+
+.def arena_door_1_in malphas
+.def arena_door_1_out *
+
+.def floating_garden_door_1_in *
+.def floating_garden_door_1_out *
+.def floating_garden_door_2_in *
+.def floating_garden_door_2_out *
+
+item_00 malphas
+item_01 hippogryph
+item_02 malphas
+item_03 *
+item_04 *
+item_05 *
+item_06 dance_hall&malphas
+ar_item_06 long_jump
+item_07 *
+item_08 inner_corridor
+item_09 inner_corridor
+item_0a inner_corridor
+item_0b *
+item_0c inner_corridor&bat
+item_0d *
+item_0e inner_corridor&hippogryph
+item_0f inner_corridor
+item_10 inner_corridor&panther|inner_corridor&malphas
+item_11 inner_corridor
+item_12 inner_corridor
+item_13 inner_corridor
+item_14 chapel&malphas
+item_15 chapel&malphas
+item_16 chapel
+item_17 chapel
+item_18 chapel&long_jump
+item_19 chapel
+item_1a chapel&long_jump
+item_1b chapel&hippogryph
+item_1c chapel
+item_1d chapel&overhead
+item_1e chapel
+item_1f chapel
+item_20 study
+item_21 study
+item_22 study
+item_23 study
+item_24 study&malphas
+item_25 study&malphas
+item_26 study&malphas
+item_27 study&backdash
+item_28 study&slide|forbidden
+ar_item_28 study&slide
+item_29 study
+item_2a study
+item_2b dance_hall&malphas
+item_2c dance_hall&malphas
+item_2d dance_hall&slide
+item_2e dance_hall&malphas
+item_2f dance_hall&malphas&slide
+item_30 dance_hall&malphas
+item_31 dance_hall&malphas
+item_32 inner_quarters&hippogryph
+ar_item_32 dance_hall&slide&hippogryph
+item_33 timestop&malphas
+item_34 timestop&malphas
+item_35 inner_quarters&malphas
+item_36 inner_quarters&underfoot&malphas
+item_37 inner_quarters&underfoot&malphas
+item_38 inner_quarters&malphas
+item_39 inner_quarters&malphas
+item_3a inner_quarters&malphas
+item_3b floating_garden&malphas
+item_3c floating_garden&malphas
+item_3d floating_garden&malphas
+item_3e floating_garden&malphas|floating_garden&panther
+item_3f floating_garden&malphas|floating_garden&panther
+item_40 floating_garden&malphas|floating_garden&panther
+item_41 clock_tower&swim&slide&malphas
+item_42 clock_tower&swim&malphas
+item_43 clock_tower&malphas
+item_44 clock_tower&malphas
+item_45 clock_tower
+item_46 *
+ar_item_46 reservoir&swim&malphas
+item_47 *
+ar_item_47 reservoir&swim&malphas
+item_48 undine&malphas|hippogryph
+ar_item_48 reservoir&swim&undine&malphas|reservoir&swim&hippogryph
+item_49 reservoir&swim
+ar_item_49 reservoir&swim&malphas
+item_4a reservoir&swim
+item_4b cemetary
+ar_item_4b reservoir&malphas
+item_4c reservoir&slide
+item_4d reservoir
+ar_item_4d reservoir&swim&malphas
+item_4e reservoir&hippogryph
+item_4f eastern_reservoir&long_jump
+item_50 reservoir
+item_51 cemetary
+item_52 reservoir&hippogryph
+item_53 eastern_reservoir
+item_54 reservoir&hippogryph
+item_55 eastern_reservoir&long_jump|eastern_reservoir&undine&malphas
+item_56 eastern_reservoir&malphas
+item_57 eastern_reservoir&malphas
+item_58 eastern_reservoir&malphas
+item_59 eastern_reservoir&malphas&swim
+item_5a forbidden
+ar_item_5a reservoir&undine&rush&malphas
+item_5b cemetary&malphas
+item_5c cemetary&malphas
+item_5d cemetary&malphas
+item_5e arena
+item_5f arena
+item_60 arena&hippogryph
+item_61 arena
+item_62 arena&slide
+item_63 arena
+item_64 arena
+item_65 dracula
+item_66 dracula
+item_67 top_floor
+item_68 top_floor
+item_69 top_floor
+item_6a top_floor
+item_6b top_floor
+item_6c top_floor
+item_6d top_floor
+ar_item_67 top_floor&hippogryph
+ar_item_68 top_floor&hippogryph
+ar_item_69 top_floor&hippogryph
+ar_item_6a top_floor&hippogryph
+ar_item_6b top_floor&hippogryph
+ar_item_6c top_floor&hippogryph
+ar_item_6d top_floor&hippogryph
+item_6e forbidden&swim
+item_6f forbidden&swim&malphas
+item_70 chaos
+item_71 chaos
+item_72 julius
+item_73 dance_hall&malphas
+item_74 eastern_reservoir&long_jump
+item_75 arena&hippogryph
+enemy_6b clock_tower&malphas

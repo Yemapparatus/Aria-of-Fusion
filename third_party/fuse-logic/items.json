@@ -1,0 +1,477 @@
+{
+ "comment": "Fuse's item locations (fusecv's AoS Randomizer 2), keyed as in logic-defs-b.txt: the room entity record (vanilla Aria USA address) whose item is replaced, and Fuse's area name. Transcribed from the lead's diamondsoul notes (docs/re/fuse-logic.md 4.7). Copied with the lead's permission (2026-11-17); see THIRD-PARTY.md.",
+ "items": {
+  "item_00": {
+   "entity": "0x085109D8",
+   "area": "InnerCorridor"
+  },
+  "item_01": {
+   "entity": "0x08510AEC",
+   "area": "InnerCorridor"
+  },
+  "item_02": {
+   "entity": "0x08510AF8",
+   "area": "InnerCorridor"
+  },
+  "item_03": {
+   "entity": "0x08510BF4",
+   "area": "InnerCorridor"
+  },
+  "item_04": {
+   "entity": "0x08510C0C",
+   "area": "InnerCorridor"
+  },
+  "item_05": {
+   "entity": "0x08510C18",
+   "area": "InnerCorridor"
+  },
+  "item_06": {
+   "entity": "0x08510DD4",
+   "area": "InnerCorridor"
+  },
+  "item_07": {
+   "entity": "0x08510ED0",
+   "area": "InnerCorridor"
+  },
+  "item_08": {
+   "entity": "0x08510F60",
+   "area": "InnerCorridor"
+  },
+  "item_09": {
+   "entity": "0x08510FA8",
+   "area": "InnerCorridor"
+  },
+  "item_0a": {
+   "entity": "0x08511038",
+   "area": "InnerCorridor"
+  },
+  "item_0b": {
+   "entity": "0x08511140",
+   "area": "InnerCorridor"
+  },
+  "item_0c": {
+   "entity": "0x085114C4",
+   "area": "InnerCorridor"
+  },
+  "item_0d": {
+   "entity": "0x08511560",
+   "area": "InnerCorridor"
+  },
+  "item_0e": {
+   "entity": "0x08511614",
+   "area": "InnerCorridor"
+  },
+  "item_0f": {
+   "entity": "0x08511638",
+   "area": "InnerCorridor"
+  },
+  "item_10": {
+   "entity": "0x08511710",
+   "area": "InnerCorridor"
+  },
+  "item_11": {
+   "entity": "0x08511734",
+   "area": "InnerCorridor"
+  },
+  "item_12": {
+   "entity": "0x08511764",
+   "area": "InnerCorridor"
+  },
+  "item_13": {
+   "entity": "0x08511878",
+   "area": "InnerCorridor"
+  },
+  "item_14": {
+   "entity": "0x08512508",
+   "area": "Chapel"
+  },
+  "item_15": {
+   "entity": "0x085125C8",
+   "area": "Chapel"
+  },
+  "item_16": {
+   "entity": "0x085125D4",
+   "area": "Chapel"
+  },
+  "item_17": {
+   "entity": "0x08512604",
+   "area": "Chapel"
+  },
+  "item_18": {
+   "entity": "0x08512610",
+   "area": "Chapel"
+  },
+  "item_19": {
+   "entity": "0x08512664",
+   "area": "Chapel"
+  },
+  "item_1a": {
+   "entity": "0x08512718",
+   "area": "Chapel"
+  },
+  "item_1b": {
+   "entity": "0x0851279C",
+   "area": "Chapel"
+  },
+  "item_1c": {
+   "entity": "0x085128EC",
+   "area": "Chapel"
+  },
+  "item_1d": {
+   "entity": "0x08512934",
+   "area": "Chapel"
+  },
+  "item_1e": {
+   "entity": "0x085129C4",
+   "area": "Chapel"
+  },
+  "item_1f": {
+   "entity": "0x08512A00",
+   "area": "Chapel"
+  },
+  "item_20": {
+   "entity": "0x08513870",
+   "area": "Study"
+  },
+  "item_21": {
+   "entity": "0x085138F4",
+   "area": "Study"
+  },
+  "item_22": {
+   "entity": "0x0851390C",
+   "area": "Study"
+  },
+  "item_23": {
+   "entity": "0x08513AEC",
+   "area": "Study"
+  },
+  "item_24": {
+   "entity": "0x08513BDC",
+   "area": "Study"
+  },
+  "item_25": {
+   "entity": "0x08513BF4",
+   "area": "Study"
+  },
+  "item_26": {
+   "entity": "0x08513C54",
+   "area": "Study"
+  },
+  "item_27": {
+   "entity": "0x08513C6C",
+   "area": "Study"
+  },
+  "item_28": {
+   "entity": "0x08513D08",
+   "area": "Study"
+  },
+  "item_29": {
+   "entity": "0x08513DF8",
+   "area": "Study"
+  },
+  "item_2a": {
+   "entity": "0x08513EB8",
+   "area": "Study"
+  },
+  "item_2b": {
+   "entity": "0x08515158",
+   "area": "DanceHall"
+  },
+  "item_2c": {
+   "entity": "0x085151A0",
+   "area": "DanceHall"
+  },
+  "item_2d": {
+   "entity": "0x085152A8",
+   "area": "DanceHall"
+  },
+  "item_2e": {
+   "entity": "0x085153EC",
+   "area": "DanceHall"
+  },
+  "item_2f": {
+   "entity": "0x085154A0",
+   "area": "DanceHall"
+  },
+  "item_30": {
+   "entity": "0x08515548",
+   "area": "DanceHall"
+  },
+  "item_31": {
+   "entity": "0x085155CC",
+   "area": "DanceHall"
+  },
+  "item_32": {
+   "entity": "0x0851577C",
+   "area": "DanceHall"
+  },
+  "item_33": {
+   "entity": "0x08516824",
+   "area": "InnerQuarters"
+  },
+  "item_34": {
+   "entity": "0x08516830",
+   "area": "InnerQuarters"
+  },
+  "item_35": {
+   "entity": "0x08516968",
+   "area": "InnerQuarters"
+  },
+  "item_36": {
+   "entity": "0x08516AB8",
+   "area": "InnerQuarters"
+  },
+  "item_37": {
+   "entity": "0x08516C98",
+   "area": "InnerQuarters"
+  },
+  "item_38": {
+   "entity": "0x08516D04",
+   "area": "InnerQuarters"
+  },
+  "item_39": {
+   "entity": "0x08516D10",
+   "area": "InnerQuarters"
+  },
+  "item_3a": {
+   "entity": "0x08517148",
+   "area": "InnerQuarters"
+  },
+  "item_3b": {
+   "entity": "0x08517D8C",
+   "area": "FloatingGardens"
+  },
+  "item_3c": {
+   "entity": "0x08517E28",
+   "area": "FloatingGardens"
+  },
+  "item_3d": {
+   "entity": "0x08517F18",
+   "area": "FloatingGardens"
+  },
+  "item_3e": {
+   "entity": "0x08518170",
+   "area": "FloatingGardens"
+  },
+  "item_3f": {
+   "entity": "0x08518230",
+   "area": "FloatingGardens"
+  },
+  "item_40": {
+   "entity": "0x085182FC",
+   "area": "FloatingGardens"
+  },
+  "item_41": {
+   "entity": "0x085199CC",
+   "area": "ClockTower"
+  },
+  "item_42": {
+   "entity": "0x08519CA8",
+   "area": "ClockTower"
+  },
+  "item_43": {
+   "entity": "0x08519F78",
+   "area": "ClockTower"
+  },
+  "item_44": {
+   "entity": "0x0851A0F8",
+   "area": "ClockTower"
+  },
+  "item_45": {
+   "entity": "0x0851A3C8",
+   "area": "ClockTower"
+  },
+  "item_46": {
+   "entity": "0x0851CBF0",
+   "area": "Reservoir"
+  },
+  "item_47": {
+   "entity": "0x0851CD34",
+   "area": "Reservoir"
+  },
+  "item_48": {
+   "entity": "0x0851CD58",
+   "area": "Reservoir"
+  },
+  "item_49": {
+   "entity": "0x0851CE00",
+   "area": "Reservoir"
+  },
+  "item_4a": {
+   "entity": "0x0851D010",
+   "area": "Reservoir"
+  },
+  "item_4b": {
+   "entity": "0x0851D04C",
+   "area": "Reservoir"
+  },
+  "item_4c": {
+   "entity": "0x0851D1E4",
+   "area": "Reservoir"
+  },
+  "item_4d": {
+   "entity": "0x0851D328",
+   "area": "Reservoir"
+  },
+  "item_4e": {
+   "entity": "0x0851D400",
+   "area": "Reservoir"
+  },
+  "item_4f": {
+   "entity": "0x0851D568",
+   "area": "EasternReservoir"
+  },
+  "item_50": {
+   "entity": "0x0851D7FC",
+   "area": "Reservoir"
+  },
+  "item_51": {
+   "entity": "0x0851D820",
+   "area": "Cemetary"
+  },
+  "item_52": {
+   "entity": "0x0851D8E0",
+   "area": "Reservoir"
+  },
+  "item_53": {
+   "entity": "0x0851D97C",
+   "area": "EasternReservoir"
+  },
+  "item_54": {
+   "entity": "0x0851D994",
+   "area": "Reservoir"
+  },
+  "item_55": {
+   "entity": "0x0851DA78",
+   "area": "EasternReservoir"
+  },
+  "item_56": {
+   "entity": "0x0851DACC",
+   "area": "EasternReservoir"
+  },
+  "item_57": {
+   "entity": "0x0851DC28",
+   "area": "EasternReservoir"
+  },
+  "item_58": {
+   "entity": "0x0851DC70",
+   "area": "EasternReservoir"
+  },
+  "item_59": {
+   "entity": "0x0851DCE8",
+   "area": "EasternReservoir"
+  },
+  "item_5a": {
+   "entity": "0x0851DD24",
+   "area": "Reservoir"
+  },
+  "item_5b": {
+   "entity": "0x0851DD78",
+   "area": "Cemetary"
+  },
+  "item_5c": {
+   "entity": "0x0851E258",
+   "area": "Cemetary"
+  },
+  "item_5d": {
+   "entity": "0x0851E324",
+   "area": "Cemetary"
+  },
+  "item_5e": {
+   "entity": "0x0851F1CC",
+   "area": "Arena"
+  },
+  "item_5f": {
+   "entity": "0x0851F280",
+   "area": "Arena"
+  },
+  "item_60": {
+   "entity": "0x0851F5F8",
+   "area": "Arena"
+  },
+  "item_61": {
+   "entity": "0x0851F8B0",
+   "area": "Arena"
+  },
+  "item_62": {
+   "entity": "0x0851F8E0",
+   "area": "Arena"
+  },
+  "item_63": {
+   "entity": "0x0851F904",
+   "area": "Arena"
+  },
+  "item_64": {
+   "entity": "0x0851F940",
+   "area": "Arena"
+  },
+  "item_65": {
+   "entity": "0x08520BAC",
+   "area": "TopFloor"
+  },
+  "item_66": {
+   "entity": "0x08520BB8",
+   "area": "TopFloor"
+  },
+  "item_67": {
+   "entity": "0x08520BD0",
+   "area": "TopFloor"
+  },
+  "item_68": {
+   "entity": "0x08520C30",
+   "area": "TopFloor"
+  },
+  "item_69": {
+   "entity": "0x08520D68",
+   "area": "TopFloor"
+  },
+  "item_6a": {
+   "entity": "0x08520E04",
+   "area": "TopFloor"
+  },
+  "item_6b": {
+   "entity": "0x085211E8",
+   "area": "TopFloor"
+  },
+  "item_6c": {
+   "entity": "0x0852135C",
+   "area": "TopFloor"
+  },
+  "item_6d": {
+   "entity": "0x08521380",
+   "area": "TopFloor"
+  },
+  "item_6e": {
+   "entity": "0x08521C58",
+   "area": "Forbidden"
+  },
+  "item_6f": {
+   "entity": "0x08521D00",
+   "area": "Forbidden"
+  },
+  "item_70": {
+   "entity": "0x08523CBC",
+   "area": "Chaotic"
+  },
+  "item_71": {
+   "entity": "0x08523D94",
+   "area": "Chaotic"
+  },
+  "item_72": {
+   "entity": "0x08523DB8",
+   "area": "Chaotic"
+  },
+  "item_73": {
+   "entity": "0x08515A04",
+   "area": "DanceHall"
+  },
+  "item_74": {
+   "entity": "0x0851D928",
+   "area": "EasternReservoir"
+  },
+  "item_75": {
+   "entity": "0x0851F49C",
+   "area": "Arena"
+  }
+ }
+}

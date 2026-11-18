@@ -112,14 +112,24 @@ demo-mars: aria-reloc
 # table (seeds/samus-pickups.json, docs/design/m7-samus-pickups.md); and New as Soma is the Soma mode, every station
 # tank spot one of Aria's things while he is the hero (seeds/soma-pickups.json, docs/design/m8-soma-pickups.md). Bare
 # MARS base (a new game with nothing), both hero units, the mode's own links (none) and starts.
+SAMUS_PICKUPS ?= seeds/samus-pickups.json
 SAMUS_MODE_ARGS = --units all --hero-units --samus-mode --fusion-base mars --links crossings/links-samus-mode.json \
 	--start-arrival-samus fusion:md-docking-bay-ship --start-arrival-soma aria:castle-start-00-00 \
-	--samus-pickups seeds/samus-pickups.json --soma-pickups seeds/soma-pickups.json
+	--samus-pickups $(SAMUS_PICKUPS) --soma-pickups seeds/soma-pickups.json
 samus-mode: aria-reloc
 	$(PYTHON) tools/build_combined.py $(SAMUS_MODE_ARGS) --out-dir build/samus-mode
 	cp build/samus-mode/combined.gba build/samus-mode/aria-of-fusion-samus-mode.gba
 	@$(PYTHON) -c "import hashlib; print('Samus mode image: build/samus-mode/aria-of-fusion-samus-mode.gba, SHA-1', hashlib.sha1(open('build/samus-mode/aria-of-fusion-samus-mode.gba', 'rb').read()).hexdigest())"
 	@echo "how to play it: docs/design/m7-samus-mode.md"
+
+# A randomized Samus mode (tools/samus_random.py, docs/design/m7-samus-mode.md 10): SEED=n writes
+# seeds/samus-random-n.json, logically beatable by Fuse's item logic with Samus's equivalents, and builds its image.
+SEED ?= 1
+samus-random: aria-reloc
+	$(PYTHON) tools/samus_random.py $(SEED)
+	$(PYTHON) tools/build_combined.py $(subst $(SAMUS_PICKUPS),seeds/samus-random-$(SEED).json,$(SAMUS_MODE_ARGS)) --out-dir build/samus-random-$(SEED)
+	cp build/samus-random-$(SEED)/combined.gba build/samus-random-$(SEED)/aria-of-fusion-samus-random-$(SEED).gba
+	@$(PYTHON) -c "import hashlib; p='build/samus-random-$(SEED)/aria-of-fusion-samus-random-$(SEED).gba'; print('Samus random image:', p, 'SHA-1', hashlib.sha1(open(p, 'rb').read()).hexdigest())"
 
 fusion-bases:
 	$(PYTHON) tools/fusion_base.py list
