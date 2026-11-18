@@ -163,6 +163,7 @@ static void play(unsigned n)
 #define C_N (CMB[3])        /* its length in frames */
 #define C_T (CMB[4])        /* 1 on the press frame ... N, N + 1 the frame after, 0 idle */
 #define C_GFX (CMB[0x0B])   /* the weapon's graphics index in Aria's weapon record */
+#define C_KEEP (CMB[7])     /* lane W, W2: change to C_ANIM keeping the entry and tick (combat.c sc_landed) */
 extern unsigned sc_draw(unsigned slot, unsigned prio);
 extern void sc_transfer(void);
 extern unsigned sc_spear_active(void);
@@ -236,6 +237,11 @@ static void choose(void)
         play(AN_HIPPO);                      /* m5: Aria's Hippogryph rise (36), 45 frames; 12 follows (below) */
 #endif
     } else if (C_T && C_T <= C_N) {
+        if (C_KEEP) {
+            A.anim = C_ANIM;                 /* lane W, W2: a swing in the air that landed goes on with the ground
+                                              * animation at the same entry and tick, as Aria (m8-soma-weapons.md 12) */
+            C_KEEP = 0;
+        }
         play(C_ANIM);                        /* stage 4: the attack state shows Aria's animation for the weapon's class
                                               * and his stance, or the throw's, for exactly its own length */
     } else if (C_T && C_END != 0xFE) {

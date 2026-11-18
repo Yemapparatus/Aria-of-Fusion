@@ -341,9 +341,26 @@ extern volatile u8 sa_gProjectileData[];
 #define CLS_HEAVY 1
 #define CLS_THRUST 2
 
-/* Per-class timing and box, in pixels relative to Soma's feet (x forward, y up). Numbers from the emulator swings
- * in port-soma-combat.md 2.2 (Short Sword, Broadsword, Spear rows): measured behaviour, not ROM bytes. The box moves
- * through `keys` (three key frames, interpolated over the active window). */
+/* Lane W, W2 (docs/design/m8-soma-weapons.md 10-14): the swing's box is Aria's own, frame by frame, from the weapon's
+ * sprite data (weapons.c sw_box), for every class; the three interpolated profiles of stage 4 (port-soma-combat.md
+ * 2.2) are gone. */
+extern u32 sw_box(u32 r, s32 x, s32 y, u32 left, u32 crouched, int (*solid)(s32, s32));
+extern void sw_gun_hit(void);
+#define WS_L (*(volatile s16 *)0x0300658C)      /* weapons.c struct Ws: the live box, Fusion sub-pixels */
+#define WS_R (*(volatile s16 *)0x0300658E)
+#define WS_T (*(volatile s16 *)0x03006590)
+#define WS_B (*(volatile s16 *)0x03006592)
+#define SPR_STATUS_EXISTS 1
+#define SPR_STATUS_HIDDEN (1 << 13)
+#define SPR_STATUS_IGNORE_PROJECTILES (1 << 15)
+
+/* Blocks, hatches and Zazabi's own rule (lane W, W2, m8-soma-weapons.md 12): still stage 4's reach, unchanged. They have
+ * no counterpart in the castle, and with Aria's own box the Knife reaches 28 px where this reaches 39 (from where an
+ * arrival puts him in front of a hatch he would have to step closer first, measured at Sector 1's save room) and meets
+ * Zazabi's falling mouth only as it reaches his head (measured in soma-boss-zazabi: 4 hits in 9,000 frames, not 10).
+ * Left for the lead to choose. Per-class timing and box, in pixels relative to Soma's feet (x forward, y up), from the emulator
+ * swings in port-soma-combat.md 2.2 (Short Sword, Broadsword, Spear rows): measured behaviour, not ROM bytes, through
+ * three key frames interpolated over the active window. */
 struct Key { s16 x0, x1, y0, y1; };
 struct Prof { u8 start, end, total; struct Key k[3]; };
 static const struct Prof sProf[3] = {
@@ -357,7 +374,7 @@ static const struct Prof sProf[3] = {
 
 static s32 lerp(s32 a, s32 b, s32 n, s32 d) { return a + (b - a) * n / d; }
 
-/* The swing box at frame t, in Fusion sub-pixels (4 per px): l, r, top, bottom. */
+/* The stage-4 box at frame t, in Fusion sub-pixels (4 per px): l, r, top, bottom. */
 static void swing_box(const struct Prof *p, s32 t, s32 *l, s32 *r, s32 *tp, s32 *bt)
 {
     s32 span = p->end - p->start, half = span / 2, i, n, d;
@@ -377,19 +394,48 @@ static void swing_box(const struct Prof *p, s32 t, s32 *l, s32 *r, s32 *tp, s32 
     *bt = y - y0 * 4;
 }
 
-/* One active frame of the swing: sprites in the box, then blocks and hatches at its leading edge. */
-static void swing_hit(s32 l, s32 r, s32 t, s32 b)
+/* Zazabi, then blocks and hatches (Fusion's own ClipdataProcess with CAA_BEAM, as a beam's collision test does, at three
+ * points down the box's leading edge), with the stage-4 box inside its class's window (classes past the thrust as the
+ * sword, as before W2). */
+static void swing_clip(void)
+{
+    const struct Prof *p = &sProf[W.cls <= CLS_THRUST ? W.cls : CLS_SWORD];
+    s32 l, r, t, b, xe, k;
+    if (W.t < p->start || W.t > p->end)
+        return;
+    swing_box(p, W.t, &l, &r, &t, &b);
+    boss_attack(&W.hitMask, l, r, t, b);    /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule (lane W:
+                                             * with stage 4's box, as before W2) */
+    xe = (sa_gSamusData.direction & KEY_RIGHT) ? r : l;
+    sa_gCurrentClipdataAffectingAction = CAA_BEAM;
+    for (k = 0; k < 3; k++) {
+        s32 ye = t + (b - t) * k / 2;
+        if (xe >= 0 && ye >= 0) {
+            sa_ClipdataProcess((u16)ye, (u16)xe);
+            W.caaCalls++;
+        }
+    }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+}
+
+/* One live frame of the weapon's box (Aria's, weapons.c): the sprites in it. Returns the sprites it touched (whether
+ * they took damage or not). */
+static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
-    u32 k;
+    u32 k, touched = 0;
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
-    boss_attack(&W.hitMask, l, r, t, b);    /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
         u32 dmg;
         u8 weak;
-        if (!(*(volatile u16 *)sp & 1) || (W.hitMask & (1u << i)))
+        if (W.hitMask & (1u << i))
+            continue;
+        /* lane W: as Fusion's own projectile tests (mf projectile.c): a sprite that is hidden or ignores projectiles
+         * is not there for the swing (the Charge Core-X's closed eye, lane B's note) */
+        if ((*(volatile u16 *)sp & (SPR_STATUS_EXISTS | SPR_STATUS_HIDDEN | SPR_STATUS_IGNORE_PROJECTILES))
+            != SPR_STATUS_EXISTS)
             continue;
         if (*(volatile u16 *)(sp + 0x14) == 0 || sp[0x2C])
             continue;
@@ -400,6 +446,7 @@ static void swing_hit(s32 l, s32 r, s32 t, s32 b)
         if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
             continue;
         W.hitMask |= 1u << i;
+        touched++;
         weak = sa_ProjectileGetSpriteWeakness((u8)i);
         W.lastWeak = weak;
         W.lastSlot = (u8)i;
@@ -424,20 +471,7 @@ static void swing_hit(s32 l, s32 r, s32 t, s32 b)
             soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
         }
     }
-    /* Blocks and hatches: Fusion's own ClipdataProcess with CAA_BEAM, as a beam's collision test does. Three points
-     * down the box's leading edge. */
-    {
-        s32 xe = (sa_gSamusData.direction & KEY_RIGHT) ? r : l, k;
-        sa_gCurrentClipdataAffectingAction = CAA_BEAM;
-        for (k = 0; k < 3; k++) {
-            s32 ye = t + (b - t) * k / 2;
-            if (xe >= 0 && ye >= 0) {
-                sa_ClipdataProcess((u16)ye, (u16)xe);
-                W.caaCalls++;
-            }
-        }
-        sa_gCurrentClipdataAffectingAction = CAA_NONE;
-    }
+    return touched;
 }
 
 /* stage 4 (combat.c, docs/design/m4-soma-combat.md): the attack state's clock, the weapon and soul of his record, the
@@ -480,29 +514,28 @@ static void carried_begin(void)
 static void swing_start(u32 stance)
 {
     const u8 *rec = sa_aria_weapons + (u32)(W.weapon < 59 ? W.weapon : 0) * 28;
-    W.cls = rec[8];
+    W.cls = rec[8];             /* lane W, W2: every class swings as its own (weapons.c); W.cls picks the weakness */
     W.atk = rec[10];
-    if (W.cls > CLS_THRUST)
-        W.cls = CLS_SWORD;      /* fist, gun and whip borrow the sword profile in this unit */
     W.t = 1;
     W.hitMask = 0;
     sc_swing_begin(W.cls, stance);
     { extern void soma_snd(u32 ev); soma_snd(0); }      /* m4 sound (sound.c): the weapon's swing sound and his voice */
 }
 
-/* stage 4: the clock is combat.c's (1 on the press frame to the animation's last frame); the box is tested inside the
- * class's window as before. */
+/* stage 4: the clock is combat.c's (1 on the press frame to the animation's last frame). Lane W, W2: the box is Aria's
+ * weapon entity's at row t - 1 (weapons.c sw_box); the gun's shot stops at the first sprite it touches. */
 static void swing_step(void)
 {
-    const struct Prof *p = &sProf[W.cls];
     W.t = (u8)sc_swing_clock();
-    if (!W.t)
+    if (!W.t) {
+        *(volatile u8 *)0x03006588 = 0;     /* weapons.c struct Ws +0: no live box */
         return;
-    if (W.t >= p->start && W.t <= p->end) {
-        s32 l, r, t, b;
-        swing_box(p, W.t, &l, &r, &t, &b);
-        swing_hit(l, r, t, b);
     }
+    if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
+               *(volatile u8 *)0x03006200 == 3, solid)
+        && swing_hit(WS_L, WS_R, WS_T, WS_B))
+        sw_gun_hit();
+    swing_clip();
 }
 
 /* stage 4: the thrown soul is combat.c's (sc_soul_throw): the red soul equipped in his record, Aria's cost, Aria's

@@ -469,3 +469,186 @@ void sw_transfer(void)
     WD.have = WD.want;
     WD.copies++;
 }
+
+/* ---- W2: the swing classes, as Aria swings them (docs/design/m8-soma-weapons.md 10-14) ----
+ *
+ * Measured in the castle (tools/spikes/soma-weapons-swing/aria_swing.py) and read in cvaos:
+ *  - His animation for a swing: Aria's table of tables (cvaos sub_080233BC, its list sUnk_084F1238), indexed by class
+ *    x 3 + record +0x16 in his stance (ground, crouched, in the air), and by class for the recovery (standing,
+ *    crouched). The five tables lie together in the Aria half from 0x080E1374 (sa_aria_swing_tables): ground +0,
+ *    standing recovery +0x12, crouched +0x18, crouched recovery +0x2A, air +0x30.
+ *  - The weapon's attack box: the weapon entity's (cvaos sub_080221CC for classes 0, 2, 3; sub_080224BC for heavy),
+ *    set only when its sprite frame changes: the new frame's first hit box {s8 x, s8 y, u8 w, u8 h}, or none when the
+ *    frame has no hit box (the frame it starts on never sets one). The entity sits at his place, 13 px lower crouched;
+ *    the heavy one 25 px above (13 crouched) and 1 to 3 px forward (W1's rule). Facing left the box is mirrored:
+ *    x from X - bx - w + 1 to X - bx (cvaos sub_08041688, read). It is gone when the entity is: classes 0, 2, 3 at row
+ *    total - 1, heavy at t = Aria's life table [+0x16].
+ *  - The gun (class 4, cvaos sub_08022A54): a fixed box {-8, -4, 16, 8} live from row 2, 8 px in front of him and 28
+ *    above (16 crouched), moving on 8 px a frame from row 3; it stops (its box gone) at the first wall at its place or
+ *    the first enemy it touches; gone at row total - 1.
+ *  - A swing begun in the air that lands goes on with the ground animation at the same entry and tick when the record's
+ *    +0x10 has bit 0x2000 (cvaos, the attack state's handler at 0x0801C4D4 with sub_08023424); otherwise it ends. */
+
+extern const u8 sa_aria_swing_tables[];
+extern const u32 sa_aria_anim_list[];
+
+struct Ws {                 /* at 0x03006588 (lane W's IWRAM, after struct Wd) */
+    u8 act;                 /* +0 the attack box is live this frame */
+    u8 row;                 /* +1 the row it was computed for (frames since the press) */
+    u8 gun;                 /* +2 the gun's shot: 0 flying (or none), 1 stopped by a wall, 2 stopped by an enemy */
+    u8 frame;               /* +3 the sprite frame whose box is live */
+    s16 l, r, t, b;         /* +4 the box, Fusion sub-pixels, inclusive */
+    u16 frames;             /* +C frames with a live box (diagnostic) */
+    u8 landN;               /* +E N after a landing that went on (diagnostic) */
+    u8 lands;               /* +F landings that went on */
+    u16 ox, oy;             /* +10 his place the box was computed for (Fusion sub-pixels; for the checks) */
+};
+#define WS (*(volatile struct Ws *)0x03006588)
+
+/* The animation of his swing: stance 0 ground, 1 air, 2 crouched (soma.c's order). Valmanway (class 5, not placed on
+ * the station; Aria's table has 0xFF for it) swings as the Knife. */
+u32 sw_anim(u32 stance)
+{
+    const u8 *rec = rec_of(W_WEAPON);
+    u32 cls = rec[8], sub = rec[0x16], i = cls * 3 + sub, a;
+    static const u8 off[3] = { 0x00, 0x30, 0x18 };
+#if SW_MUT == 3
+    { static const u8 old[3][3] = { { 4, 8, 6 }, { 45, 47, 48 }, { 66, 67, 68 } };    /* the unit before W2 */
+      return old[cls == 1 ? 1 : cls == 2 ? 2 : 0][stance]; }
+#else
+    a = i < 18 ? sa_aria_swing_tables[off[stance] + i] : 0xFF;
+    return a == 0xFF ? sa_aria_swing_tables[off[stance] + 1] : a;
+#endif
+}
+
+/* The recovery animation after a standing (crouched = 0) or crouched swing. */
+u32 sw_end_anim(u32 crouched)
+{
+    u32 cls = rec_of(W_WEAPON)[8];
+#if SW_MUT == 3
+    return crouched ? 7 : cls == 2 ? 72 : 5;
+#else
+    return sa_aria_swing_tables[(crouched ? 0x2A : 0x12) + (cls < 6 ? cls : 0)];
+#endif
+}
+
+/* A swing in the air that lands goes on (record +0x10 bit 0x2000). */
+u32 sw_lands_on(void)
+{
+    const u8 *rec = rec_of(W_WEAPON);
+#if SW_MUT == 3
+    return rec[8] != 0;
+#else
+    return (rec[0x11] & 0x20) != 0;
+#endif
+}
+
+/* He landed with a swing that goes on: the ground animation from the entry and tick his air animation reached, and the
+ * attack state's new length. t: the swing clock of this frame (1 on the press); entry, tick: his animation's after the
+ * frame before (soma_gfx.c struct Anim, the same as Aria's +0x6E, +0x6F). This frame ticks that entry once more with
+ * the ground animation's duration, as Aria does after it restores them; the state ends when the entries run out. */
+u32 sw_land_n(u32 anim, u32 t, u32 entry, u32 tick)
+{
+    const u8 *p = (const u8 *)sa_aria_anim_list[anim];
+    u32 cnt = p[0] | p[1] << 8, i, rem;
+    if (entry >= cnt)
+        return t;
+    rem = p[4 + 4 * entry + 1] > tick + 1 ? p[4 + 4 * entry + 1] - tick : 1;
+    for (i = entry + 1; i < cnt; i++)
+        rem += p[4 + 4 * i + 1];
+    rem = t + rem - 1;
+    WS.landN = (u8)(rem > 250 ? 250 : rem);
+    WS.lands++;
+    return WS.landN;
+}
+
+/* The attack box at row r (frames since the press) for his place (x, y: Fusion sub-pixels, his centre and feet),
+ * facing left or not, crouched or not. Returns 1 with the box in WS when it is live. solid(y, x) is soma.c's clipdata
+ * test, for the gun's shot. */
+u32 sw_box(u32 r, s32 x, s32 y, u32 left, u32 crouched, int (*solid)(s32, s32))
+{
+    const u8 *rec = rec_of(W_WEAPON), *sp, *an, *fr, *hb = 0;
+    u32 cls = rec[8], cnt, i, e, tot, acc;
+    s32 ex = 0, ey = 0, bx, by, bw, bh, x0, x1;
+    WS.act = 0;
+    WS.row = (u8)r;
+    WS.ox = (u16)x;
+    WS.oy = (u16)y;
+    if (r == 0)
+        WS.gun = 0;
+    sp = sa_aria_weapon_sprites[rec[0x13]];
+    an = rdp(rdp(sp + 12) + 4 * rec[0x14]);
+    cnt = rd16(an);
+    for (i = 0, tot = 0; i < cnt; i++)
+        tot += an[4 + 4 * i + 1];
+    if (cls == 4) {
+        /* the gun's shot */
+        s32 g = 8 + (r >= 3 ? 8 * ((s32)r - 2) : 0);
+        if (r + 1 >= tot || WS.gun)
+            return 0;
+        ex = x + (left ? -g : g) * 4;
+        ey = y + (-28 + (crouched ? 12 : 0)) * 4;
+        if (solid && solid(ey, ex)) {
+            WS.gun = 1;                 /* Aria: a spark, sound 0x14E, and the box is gone (not drawn here) */
+            return 0;
+        }
+        if (r < 2)
+            return 0;
+        bx = -8; by = -4; bw = 16; bh = 8;
+    } else {
+        if (cls == 1) {
+            u32 b16 = rec[0x16], t = r + 1, per = b16 == 0 ? 5 : 4;
+            s32 off = (s32)(t / per + 1);
+            if (t >= sa_aria_heavy_life[b16])
+                return 0;
+            if (off > 3)
+                off = 3;
+            ex = x + (left ? -off : off) * 4;
+            ey = y + (-25 + (crouched ? 12 : 0)) * 4;
+        } else {
+            if (r + 1 >= tot)
+                return 0;
+            ex = x;
+            ey = y + (crouched ? 13 : 0) * 4;
+        }
+        /* the entry at row r, then the last entry at or before it where the frame changed */
+        for (e = 0, acc = 0; e < cnt; e++) {
+            acc += an[4 + 4 * e + 1];
+            if (r < acc)
+                break;
+        }
+        if (e >= cnt)
+            e = cnt - 1;
+        while (e > 0 && an[4 + 4 * e] == an[4 + 4 * (e - 1)])
+            e--;
+        if (e == 0)
+            return 0;               /* the frame it starts on never sets a box */
+        fr = rdp(sp + 4) + 16 * an[4 + 4 * e];
+        if (!fr[4])
+            return 0;
+        hb = rdp(fr + 8);
+        WS.frame = an[4 + 4 * e];
+        bx = (s8)hb[0]; by = (s8)hb[1]; bw = hb[2]; bh = hb[3];
+#if SW_MUT == 4
+        by += 12;                   /* the box 12 px lower than Aria's (a standing slash that reaches a Hornoad) */
+#endif
+    }
+    if (bw <= 1 || bh <= 1)
+        return 0;                   /* (cvaos sub_08041688: a box 1 px wide or tall touches nothing) */
+    x0 = left ? -bx - bw + 1 : bx;
+    x1 = x0 + bw - 1;
+    WS.l = (s16)(ex + 4 * x0);
+    WS.r = (s16)(ex + 4 * x1 + 3);
+    WS.t = (s16)(ey + 4 * by);
+    WS.b = (s16)(ey + 4 * (by + bh - 1) + 3);
+    WS.act = 1;
+    WS.frames++;
+    return 1;
+}
+
+/* The gun's shot touched an enemy: it stops there (cvaos sub_080234B0, its hit function). */
+void sw_gun_hit(void)
+{
+    if (rec_of(W_WEAPON)[8] == 4)
+        WS.gun = 2;
+}

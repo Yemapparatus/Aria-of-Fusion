@@ -20,8 +20,8 @@ Claims are tagged VERIFIED (measured or read this session, how said), INFERRED o
 - **Heavy weapons (class 1) are turned pictures.** Aria draws them through an OAM matrix; the station has no room for
   their 32 x 32 cells in its two rows of weapon tiles, so the turned picture is computed by the unit with the GBA's
   own sampling and shown as plain halves (section 5.2). VERIFIED equal to the hardware's picture of Aria's entry.
-- Not built: the Handgun's flying shot and Valmanway's whip (other entities and another rule; W2), the swing classes
-  (W2, section 8).
+- Not built by W1: the Handgun's flying shot and Valmanway's whip (other entities and another rule), the swing classes.
+  **W2 (sections 10 to 16) built the swing classes and the Handgun's shot** (its hit, not its picture).
 
 ## 2. Aria's weapons as data (read in cvaos, confirmed in the castle)
 
@@ -162,7 +162,7 @@ blade at the same places, turned the same way), Lance (held across him), Handgun
 the station much of a weapon that leaves the tube room's glass is hidden behind the room's own foreground layer, as
 Samus's beams are there; the pixels compared are the sprites', not the screen's.
 
-## 8. For W2: the swing classes, weapon by weapon
+## 8. For W2: the swing classes, weapon by weapon (as W1 left them; W2 built them, sections 10 to 16)
 
 The station has three swing profiles (`soma.c` `sProf`, `combat.c` `SWING_ANIM`): sword (Aria's animation 4, N 27),
 heavy (45, 31) and thrust (66, 33); fist, gun and whip borrow the sword's. Measured in the castle (the player
@@ -194,3 +194,177 @@ Before this piece, on this worktree's first checkout (lane W's first agent): 187
 PASS. With it: `EMU_SLOTS=4 make test JOBS=4`, 187 unit tests OK, 193 emulator checks PASS (the two new ones), no FAIL,
 no SKIP (VERIFIED). One line of `weapons.c` (struct Wd +E, the palette index noted) changed while that run was going;
 after it `soma-weapon-gfx`, `soma-weapon-gfx-mars-demo`, `soma-combat` and `soma-life` were run again: PASS.
+
+# W2: the swing classes (2026-11-17)
+
+Lane W's second piece (`m8-orchestration.md` 8): every placed weapon swung on the station as Aria swings it: his
+animation and its length in each stance, the weapon's attack box frame by frame, the gun's shot, the landing of a swing
+begun in the air; and the round-1 finding of `m8-soma-mode.md` 20 (does Aria's standing slash reach a low enemy?)
+measured in the castle, with the station made to match. Claims are tagged as above. Addresses are vanilla.
+
+## 10. Result
+
+| | Before W2 (VERIFIED, read in `soma.c` and `combat.c` at 1234fe5) | Now |
+|---|---|---|
+| His animation and the attack state's length | three rows by class only (sword 4, heavy 45, thrust 66 and their air and crouched forms); fist, gun and whip as the sword | Aria's own table by class and record +0x16, read from the Aria half (section 11). Equal to Aria's on every frame of 18 swings (`soma-swing`, section 15) |
+| The weapon's attack box against sprites | three hand-made profiles (`sProf`: three key boxes per class, interpolated over a fixed window) | Aria's own: the weapon sprite's hit box of each frame, placed as Aria places its weapon entity (section 12). Equal to Aria's box table on every frame of the same 18 swings |
+| Blocks, hatches, Zazabi's own rule | `sProf` | **unchanged, still `sProf`** (section 12: with Aria's box every hatch needs a step closer and Zazabi's mouth is met only as it reaches his head; for the lead to choose) |
+| The Handgun | swung as a sword (animation 4, 27 frames), no shot | animation 69 (17 frames) and Aria's shot: a 16 x 8 box flying 8 px a frame from 8 px in front of him, gone at the first wall or enemy (section 13) |
+| A swing begun in the air that lands | sword class ended, the others went on as a ground swing keeping the air animation | by the weapon's record (+0x10 bit 0x2000), as Aria: the ground animation takes over at the same entry and tick and the attack state ends when it runs out, or the swing ends (section 14). Both worlds follow that rule in the check |
+| Sprites hidden or ignoring projectiles | swung at | skipped, as Fusion's own projectile tests do (lane B's note; section 12) |
+| A low enemy (`m8-soma-mode.md` 20) | the station's standing slash ran from 18 to 39 px above his feet | **Aria's standing slash does not reach an enemy lower than 23 px; crouched it does** (measured by effect in the castle, section 16); the station now does exactly the same (`soma-swing-reach`). A Hornoad (16 px) is hit only crouched, in Aria's terms |
+
+## 11. His animation: Aria's table
+
+Read in cvaos (`sub_080233BC`, `src/code/code_080211F0.c`): his attack animation is
+`sUnk_084F1238[stance][class * 3 + record +0x16]` for stance 0 (ground), 1 (crouched), 2 (air), and
+`sUnk_084F1238[3 or 4][class]` for the recovery standing or crouched. The list's five pointers, read in the ROM, all
+point into one 0x48-byte block from 0x080E1374 (ground +0, standing recovery +0x12, crouched +0x18, crouched recovery
++0x2A, air +0x30); `weapons.c` reads that block in the Aria half (`sa_aria_swing_tables`). VERIFIED (ROM read,
+`tools/spikes/soma-weapons-swing/`; the values are not written here).
+
+What it gives for the placed weapons, measured in the castle with `aria_swing.py` (VERIFIED, runs `p1`-`p5`, `c1`-`c3`,
+`a1`-`a3`, `r1` under `build/soma-weapons-swing/`): the ground animations and lengths of section 8's table (57/37,
+54/21, 60/44, 63/24, 69/17), crouched 59, 56, 62, 65, 71, in the air 58, 55, 61, 64, 70; the fist's and the gun's
+standing recovery is 72 (as the thrust's), every crouched recovery 7. Class 5 (Valmanway, not placed) has 0xFF there
+(Aria swings the whip by another path, not measured); the station swings it as the Knife (ASSUMED harmless: no placed
+weapon is class 5).
+
+Built: `sw_anim`, `sw_end_anim` in `weapons.c`, called from `combat.c` `sc_swing_begin` (a marked lane-W hook in place
+of stage 4's `SWING_ANIM` and `END_ANIM`, removed). The attack state's length stays `combat.c`'s: the animation's own
+length, read from Aria's data.
+
+## 12. The attack box
+
+**Aria's rule, read** (cvaos `sub_080221CC` for classes 0, 2, 3; `sub_080224BC` for class 1; `sub_08041688` for the
+test): the weapon entity's attack box lives in the IWRAM box table (0x03001A58, 8 bytes by the entity's +0x73: attack
+box {s8 x, s8 y, u8 w, u8 h}, then the hurt box). It is written only when the entity's sprite frame changes: the new
+frame's first hit box (frame +4 the count, +8 the list), and the entity's collision byte +0x72 bit 1 cleared; a frame
+without a hit box sets that bit (no box). The frame it starts on never sets one. The entity sits at his place, 13 px
+lower crouched; the heavy one at W1's place (25 px above him, 13 crouched, 1 to 3 px forward). Two boxes touch when
+their inclusive ranges overlap; a flipped entity's box runs from X - bx - w + 1 to X - bx; a box 1 px wide or tall
+touches nothing. The entity is gone (no box) at the row its own drawing ends (section 3). All VERIFIED: read, and the box
+table measured per frame in the castle for the 28 placed weapons standing facing left, nine crouched, ten in the air,
+six facing right (`aria_swing.py`), and the station's box equal to it in the check.
+
+**Built** (`weapons.c` `sw_box`, struct Ws): the row's entry in the weapon's animation, back to the last entry whose
+frame differs from the one before, that frame's first hit box, at the entity's place, in Fusion sub-pixels (4 a pixel;
+a pixel row k of Aria's box is sub-pixels 4k to 4k + 3 from his place). `soma.c` `swing_step` tests it against the sprites on
+every frame of the attack state (row = the swing clock - 1) through `swing_hit`, as before with the old box.
+
+**Blocks, hatches and Zazabi keep stage 4's reach (a decision for the lead).** Fusion's blocks and hatches (the
+box's leading edge with `CAA_BEAM`) and lane B's rule for Zazabi (`boss.c` `boss_attack`, the falling mouth) have no
+counterpart in the castle. With Aria's box in their place the first suite run failed 17 checks (VERIFIED,
+`build/laneW-w2-suite1.log`): the hatch of Sector 1's save room that `soma-life`, `soma-knock`, `soma-hatch`,
+`hero-sound-soma` and others swing at from where the arrival puts him is 39 px from him, which stage 4's sword reached
+and Aria's Knife (28 px) does not (VERIFIED, `tools/spikes/soma-weapons-swing/hatch.py`: he stands at 70.5 px, the
+Knife's edge reaches 42.5 px, the hatch's right edge is at 32); and Zazabi took 4 hits in 9,000 frames, not 10, because
+the Knife's box (23 to 32 px up, live 9 frames) meets the falling mouth only on the frame it reaches his head, where its
+touch cancels his swing (VERIFIED, the fight logged frame by frame; varying when the check's player presses B did not
+change it). So `soma.c` `swing_clip` keeps stage 4's box and window for those two, exactly as before W2; sprites take
+Aria's box. If the lead wants Aria's reach for hatches too, the checks that open hatches must step closer first; for
+Zazabi, a player would stand beside the mouth rather than under it (not tried).
+
+**One known difference, not repaired:** the station computes the box from his place before the frame's move, Aria from
+the place after (its weapon entity copies his place after he moves). On the ground and crouched nothing moves during a
+swing; in the air the box is one frame of fall behind (INFERRED: at most his fall speed, a few pixels). The check
+compares the box relative to the place each world used (struct Ws +0x10 keeps the station's).
+
+**Sprites hidden or ignoring projectiles** (lane B's note, round 1): `swing_hit` now skips a sprite unless its status
+has EXISTS and neither HIDDEN (bit 13) nor IGNORE_PROJECTILES (bit 15), as mf `projectile.c`'s own tests do (read).
+Not driven by a check (INFERRED from the code); lane E's E6 covers his other sprite loops, the integration keeps one of
+the two if both touch `swing_hit`.
+
+## 13. The gun's shot
+
+Read in cvaos `sub_08022A54` and measured (Handgun, standing and crouched; VERIFIED): the gun entity's box is a fixed
+{-8, -4, 16, 8} (the word 0x0810FCF8 written whole), off until row 2; the entity starts 8 px in front of him and 28 px
+above (16 crouched) and from row 3 moves on 8 px a frame (112 px by row 15); gone at row 16 (its animation's end). It
+stops, its box gone, when the room is solid at its place (a spark, sound 0x14E) or when it touches an enemy (its hit
+function `sub_080234B0`). It also throws a cartridge case (an entity of its own, `sub_080228F8`, sound 0x14F at its
+bounce) and Aria draws a streak at the muzzle.
+
+Built: `sw_box`'s gun branch, `soma.c` `solid()` for the wall, `sw_gun_hit` after the first sprite touched. Equal to
+Aria's box on every frame in the check (the station's tube room had no wall in the shot's 112 px). **Not verified:** the
+wall stop and the enemy stop on the station (read in Aria, built, not driven). **Not built:** the spark, the case, the
+muzzle streak, the two sounds.
+
+## 14. A swing in the air that lands
+
+Read (cvaos, the attack state's handler from 0x0801C4D4, with `sub_08023424` = record +0x10 & 0x2000): when he lands
+during an air swing of a weapon with that bit, Aria sets the ground animation and puts back the entry and tick the air
+animation had; the tick then runs on with the ground animation's durations, and the attack state ends when its entries
+run out. Without the bit the swing ends on landing. Measured (VERIFIED): Whip Sword, Broadsword, Hammer went on (their
+end frames 37, 35, 46 after a landing on frame 17, each equal to the rule); Short Sword, Bamboo Sword, Mystletain ended.
+So the rule is the weapon's, not the class's: Whip Sword and Balmung (sword class) go on; Bamboo Sword, Osafune,
+Yasutsuna (heavy, bit clear) and every fist end. Stage 4's "sword class ends, the others go on" was the Knife's and the
+Broadsword's case.
+
+Built: `combat.c` `sc_landed` (a marked lane-W hook) asks `sw_lands_on`; if it goes on, `sw_land_n` computes the new
+length from the entry and tick his drawing had (`soma_gfx.c` struct Anim, the same as Aria's +0x6E, +0x6F) and Cmb +7
+(`C_KEEP`) tells `soma_gfx.c` `choose()` to change animation without starting it over. The check follows both worlds'
+own landings (the two jumps differ, `m4-soma-combat.md` 2.3) and holds each to the rule.
+
+## 15. The check: `soma-swing` (and `-mars-demo`)
+
+`tools/emu_checks/soma_swing.py`, the image of `soma-weapon-gfx`. The castle (03-23, Aria's own Soma) and the station
+(Sector 1's tube room; the save room for the air) with the same weapons; per frame from the press for 56 frames: his
+animation (Aria's player entity's animation pointer as an index of its list; the station's drawn animation), the attack
+state, and the weapon's attack box relative to his place (Aria's from the box table and the weapon entity, which
+`gEwramData + 0x1311C` points at; the station's struct Ws). Ground: Short Sword, Whip Sword, Mystletain, Hammer, Bamboo
+Sword, Rapier, Lance, Cestus, Handgun; crouched: Whip Sword, Hammer, Rapier, Handgun: animation and box equal on every
+frame to the end of the attack state, and its length equal. In the air (A let go at the press, so that the swing lands):
+Whip Sword, Hammer, Bamboo Sword, Mystletain, Cestus compared up to either world's landing; then Whip Sword and Hammer
+must go on by the rule of section 14 in both worlds (the castle's own landing is held to the rule too, so the reference
+is what the check was written for) and Bamboo Sword must end on landing in both. Also: the castle's swings used 57, 54,
+60, 63 and 69.
+
+VERIFIED, this session: `soma-swing` PASS (about 25 s), `soma-swing-mars-demo` PASS (15 s). Mutations
+(`SOMA_SWING_MUTATE`, a build define of the unit):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| `classes` (SW_MUT=3) | the station's swing table before W2 (three classes by class only) | FAIL, 28 problems: Whip Sword 27 frames for 37, animation 4 for 57; Mystletain, Hammer, Rapier, Cestus, Handgun likewise (`build/mut-swing-classes/`) |
+| `low` (SW_MUT=4) | every box 12 px lower than Aria's | FAIL, 16 problems: the box of every swing but the gun's differs from frame 3-9 on (`build/mut-swing-low/`) |
+
+## 16. Does the standing slash reach a low enemy? (`soma-swing-reach`, and `-mars-demo`)
+
+**Measured in the castle by effect** (`tools/spikes/soma-weapons-swing/lowhit.py`, then the check): a Zombie of the Castle
+Corridor (cvaos `EnemyZombieUpdate`), live, held on the floor 20 px in front of him; its animation held (else its own
+frame change writes its own box back within the frame: measured, the first try hit through it); its hurt box written to
+8 px wide and H px tall; its health 18 (the byte at +0x34: the Knife took it to 1). The Knife standing: H = 15 no hit,
+22 no hit, 23 hit, 24 and 25 hit; crouched, H = 15 hit. VERIFIED. So Aria's standing slash reaches only what stands
+23 px tall or more (its lowest box row, frame 12's {5, -30, 24, 8}, is 23 px up); a lower enemy must be hit crouched.
+The same is INFERRED for every weapon from its own boxes (the check's 13 ground and crouched swings are equal to Aria's).
+
+**The station:** a Hornoad in the tube room held the same way (frozen, so its AI does not move it within the frame; its
+hitbox written to the same H; his remainder of ATK / K primed so that a touch takes 1 health): the same four answers as
+the castle (no, yes, no, yes). VERIFIED by `soma-swing-reach` PASS (11 s) and `soma-swing-reach-mars-demo` PASS. Mutation
+`low`: FAIL, the station hits the 15 and 22 px enemies standing (`build/mut-swing-reach-low/`).
+
+**What it means for the lead's play:** a Hornoad (Fusion's hitbox 16 px tall) and other low station enemies are not
+reached by a standing slash, as Aria's own low enemies are not; he crouches to hit them. Before W2 the station's
+standing slash reached down to 18 px (stage 4's profile), so this is stricter than what round 1 had, and Aria's. If the
+lead wants the station kinder than the castle here, that is a choice for the lead, not a fault (`m8-soma-mode.md` 20).
+Where the station's floor and his place meet: his place is the row above the floor's first (575 on a floor at 576,
+read), and the Hornoad was held with its place on the floor's row, as a standing sprite has it (INFERRED from Fusion's
+floor alignment); a quarter-pixel either way does not change any of the four answers (the boxes are whole pixels).
+
+## 17. Resources, changes and the suite
+
+- IWRAM 0x03006588-0x0300659B, struct Ws (in lane W's reserve 0x03006540-0x030065BF; 0x0300659C-0x030065BF still free).
+  ASSUMED free on the reserve's standing (no canary run).
+- No OBJ tiles, palette rows, patch sites or Fusion symbols. One Aria symbol appended to lane W's block in
+  `src/soma/symbols.txt`: `sa_aria_swing_tables`.
+- Lane W's files: `weapons.c` (the W2 section at its end), `soma.c`'s swing functions (`swing_hit` now the sprites
+  only and returning how many it touched; `swing_clip` new, blocks, hatches and `boss_attack` with stage 4's `sProf`,
+  `swing_box`, `lerp`, kept for them; `swing_start`, `swing_step`). Marked lane-W hooks in lane E's files: `combat.c`
+  `sc_swing_begin`, `sc_landed` (and its `SWING_ANIM`, `END_ANIM` removed; struct Cmb +7, unused before, is now
+  `C_KEEP`), `soma_gfx.c` `choose()` (the keep branch) and the `C_KEEP` define.
+- Spikes: `tools/spikes/soma-weapons-swing/` (`aria_swing.py`, `station_swing.py`, `lowhit.py`, `enemies.py`).
+- The suite (VERIFIED, this session, `EMU_SLOTS=4 make test JOBS=4`): before W2, at 1234fe5, 187 unit tests OK and 193
+  emulator checks PASS (W1's own run, section 9). With W2's first version (Aria's box for blocks and hatches too) 17
+  checks failed (section 12); with the final version: 187 unit tests OK, 197 emulator checks PASS (the four new ones), no
+  FAIL, no SKIP. The three mutation runs of sections 15 and 16 were made again on the final version: FAIL as recorded.
+- Not done: the gun's wall and enemy stop driven on the station; the gun's spark, case, muzzle streak and sounds;
+  Valmanway's own whip rule; the air box's one frame of lag (section 12); hardware (nothing ran on hardware).
