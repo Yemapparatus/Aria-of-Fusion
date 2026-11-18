@@ -603,7 +603,8 @@ struct Ladder {             /* at 0x030061E0 */
 #define LAD (*(volatile struct Ladder *)0x030061E0)
 #define LAD_WALL 1
 #define LAD_CEIL 2
-#define LAD_PULL 3                  /* m8 41: pulling himself up onto a wall ladder's top */
+#define LAD_PULL 3                  /* m8 41: pulling himself up onto a wall ladder's top (and m8 52: onto a ledge) */
+#define LAD_LEDGE 4                 /* m8 52: hanging on a ledge (Fusion's SPOSE_HANGING_ON_LEDGE) */
 /* m8 41: the pull-up (lane E's round-2 reserve, IWRAM 0x030064C4-0x030064CF): where it began and ends, its step. */
 struct Pull {               /* at 0x030064C4 */
     s16 sx, sy, ex, ey;     /* +0 Fusion sub-pixels */
@@ -618,7 +619,7 @@ struct Fault {              /* at 0x030064D0 */
     u8 bonks;               /* +1 such stops (diagnostic) */
     u8 refreshes;           /* +2 Hippogryphs given back in mid-air (diagnostic) */
     u8 noRed;               /* +3 m8 45: UP+B with no red soul refused (diagnostic) */
-    u8 pad[12];             /* +4 free */
+    u8 pad[12];             /* +4 NOT free: combat.c's struct Bal (m8 47, 48: his ATK at +4) lives here */
 };
 #define FT (*(volatile struct Fault *)0x030064D0)
 #define PULL_STEPS 24               /* hers: 24 frames (measured, tools/spikes/soma-mode/ladder.py HERO=samus) */
@@ -637,6 +638,20 @@ struct Fault {              /* at 0x030064D0 */
 #define LAD_CEIL_GAP 2
 #define LAD_CEIL_TURN 6             /* measured: 6 still frames from pressing the other way to the first move */
 #define LAD_A_MIN 20                /* ONE_THIRD_SECOND: A does nothing on a wall ladder before this */
+
+/* m8 52 (the lead, 2026-11-18: "Samus can grab ledges to traverse higher, and Soma can't"): the ledge grab, Samus's
+ * rules (mf samus.c, read): the grab in SamusCheckCollisions, the snap in SamusSetPose, the hang in
+ * SamusHangingOnLedge. In Fusion sub-pixels (4 a pixel, 64 a block), from his feet and his middle. */
+#define LEDGE_DX 31                 /* SAMUS_LEDGE_GRAB_X_RANGE - 1: the grab's hand, in front of his middle */
+#define LEDGE_NEAR_DY 112           /* BLOCK_SIZE * 2 - QUARTER_BLOCK_SIZE: the ledge's block must be there */
+#define LEDGE_FAR_DY 128            /* BLOCK_SIZE * 2: free above the ledge */
+#define LEDGE_HEAD_DY 160           /* BLOCK_SIZE * 2 + HALF_BLOCK_SIZE: free over him */
+#define LEDGE_SNAP 11               /* EIGHTH_BLOCK_SIZE + PIXEL_SIZE - ONE_SUB_PIXEL: his feet 139 under the top */
+#define HANG_DX 32                  /* SAMUS_LEDGE_GRAB_X_RANGE: hanging, the probes in front of his middle */
+#define HANG_NEAR_DY 144            /* BLOCK_SIZE * 2 + QUARTER_BLOCK_SIZE: the cell over the ledge */
+#define HANG_FAR_DY 208             /* BLOCK_SIZE * 3 + QUARTER_BLOCK_SIZE: the cell over that */
+#define HANG_HOP_VY (-4096)         /* SUB_PIXEL_TO_VELOCITY(QUARTER_BLOCK_SIZE): A alone, a hop of 4 px a frame */
+#define BAT_FLYING (*(volatile u8 *)0x03006380)   /* struct Bat +0 (below): no grab while he is the bat */
 
 static u32 lad_mv(s32 ysub, s32 xsub)
 {
@@ -697,6 +712,105 @@ static void ladder_grab(s32 *px, s32 *py, u32 in)
     *py = y << 8;
 }
 
+/* m8 52: the ledge grab, at the end of an ordinary frame in the air, after the ladders' (Samus's order). Her rule: in
+ * the air, not rising, the direction she faces held, nothing solid half a block under her feet, nothing solid two
+ * and a half blocks over them, the ledge's block in front of her hand (28 px over her feet) and free above it (32 px
+ * over them). Her feet are then put 139 sub-pixels (34.75 px) under the ledge's top, x as it was (against the wall).
+ * His body is Aria's (28 px tall), so the ledge's top is at his raised hands. */
+static void ledge_grab(s32 *px, s32 *py, u32 in)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    s32 x = *px >> 8, y = *py >> 8, dx, y0, yy;
+    if (LAD.kind || S.grounded || S.vy < 0 || S.knock || S.move || S.frozen || BAT_FLYING)
+        return;
+    if (!(in & d->direction & (KEY_RIGHT | KEY_LEFT)))
+        return;
+    dx = (d->direction & KEY_RIGHT) ? LEDGE_DX : -LEDGE_DX;
+    /* Samus falls at most 4 px a frame (mf SAMUS_Y_VELOCITY_CAP, QUARTER_BLOCK_SIZE), the size of the window her test
+     * looks through (LEDGE_FAR_DY - LEDGE_NEAR_DY), so no ledge she falls past goes untested. He falls up to 6 px a
+     * frame (FALL_MAX), so the test is made at her steps over the stretch his feet crossed this frame, from where
+     * they are back towards where they were: the same rule, the same guarantee. */
+    y0 = y - (S.vy >> 8);
+    for (yy = y; ; yy -= 16) {
+        if (yy <= y0 && yy != y)
+            return;
+        if (!solid(yy + 32, x) && !solid(yy - LEDGE_HEAD_DY, x) && solid(yy - LEDGE_NEAR_DY, x + dx)
+            && !solid(yy - LEDGE_FAR_DY, x + dx))
+            break;
+#ifdef SOMA_MUT_LEDGE_ONE_TEST      /* the soma-ledge check's second breakage: one test a frame, as for Samus */
+        return;
+#endif
+    }
+    y = (yy & 63) < 32 ? (yy & ~63) + LEDGE_SNAP : (yy & ~63) + 64 + LEDGE_SNAP;
+    lad_start(LAD_LEDGE);           /* (counted in LAD.grabs with the ladders') */
+    *py = y << 8;
+}
+
+/* m8 52: the pull-up onto the ledge, on lane E's path for the ladder's top (pull_frame, m8 41): from where he hangs to
+ * his feet on the ledge's top (139 + 1 sub-pixels up) and his body on it, his side 1 px past its edge. */
+static void ledge_pull(s32 x, s32 y, s32 dx)
+{
+    s32 col = (x + dx) >> 6;
+    LAD.kind = LAD_PULL;
+    PL.sx = (s16)x;
+    PL.sy = (s16)y;
+    PL.ex = (s16)(dx > 0 ? (col << 6) + HALF_W + 4 : ((col + 1) << 6) - HALF_W - 5);
+    PL.ey = (s16)(y - LEDGE_SNAP - 2 * 64 - 1);
+    PL.step = 0;
+    PL.n++;                         /* (counted with the ladder's pull-ups) */
+}
+
+/* m8 52: a frame hanging on a ledge, Samus's SamusHangingOnLedge: UP pulls up where the cell over the ledge and the
+ * one over him are free, and the cell over that too unless he has the slide (Samus: unless she has the Morph Ball;
+ * else she stays), and lets go where they are not; A with DOWN lets go; A with the other direction jumps away from
+ * the wall (her wall jump; his jump, as from a wall ladder); A with his own direction pulls up where she would; A
+ * otherwise is Fusion's hop (4 px a frame up, then the air); DOWN lets go. Holding on gives the double jump back
+ * (lad_start). Returns 1 when he is still on the ledge or pulling up. */
+static u32 ledge_frame(s32 *px, s32 *py, u32 in, u32 nw)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    s32 x = *px >> 8, y = *py >> 8;
+    u32 face = d->direction & (KEY_RIGHT | KEY_LEFT), back = face ^ (KEY_RIGHT | KEY_LEFT);
+    s32 dx = face == KEY_RIGHT ? HANG_DX : -HANG_DX;
+    u32 over = solid(y - HANG_NEAR_DY, x), near = solid(y - HANG_NEAR_DY, x + dx), far = solid(y - HANG_FAR_DY, x + dx);
+    u32 low = far && !(S.abil & 2);
+    if (nw & KEY_UP) {
+        if (!over && !near) {
+            if (!low)
+                ledge_pull(x, y, dx);
+            return 1;
+        }
+        lad_let(2);
+        return 0;
+    }
+    if (nw & KEY_A) {
+        if (in & KEY_DOWN) {
+            lad_let(2);
+            return 0;
+        }
+        if (in & back) {
+            d->direction = (u16)back;
+            S.vy = JUMP_VY;
+            lad_let(1);
+            { extern void soma_snd(u32 ev); soma_snd(1); }
+            return 0;
+        }
+        if ((in & face) && !over && !near && !low) {
+            ledge_pull(x, y, dx);
+            return 1;
+        }
+        if (!(in & face) || (!over && !near))
+            S.vy = HANG_HOP_VY;
+        lad_let(2);
+        return 0;
+    }
+    if (nw & KEY_DOWN) {
+        lad_let(6);
+        return 0;
+    }
+    return 1;
+}
+
 /* A frame on a ladder, in place of his ordinary movement. Wall: UP and DOWN climb (1 px a frame, 24 frames and one
  * still); at the top, where his hand finds no rung, he is put on the ledge (crouched, so Aria's stand-up plays),
  * unless the cell is Fusion's PREVENTS_CLIMBING or he does not fit; DOWN past the ladder's foot lets go, onto the
@@ -753,6 +867,15 @@ static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
         pull_frame(&x, &y);
         *px = x << 8;
         *py = y << 8;
+        return;
+    }
+    if (LAD.kind == LAD_LEDGE) {           /* m8 52 */
+        ledge_frame(px, py, in, nw);
+        if (LAD.kind == LAD_PULL) {
+            pull_frame(&x, &y);
+            *px = x << 8;
+            *py = y << 8;
+        }
         return;
     }
     if (LAD.kind == LAD_WALL) {
@@ -1707,6 +1830,9 @@ u32 soma_update(void)
 
 #ifndef SOMA_MUT_NO_LADDER
     ladder_grab(&x, &y, in);        /* m8: a ladder caught at the end of an ordinary frame in the air */
+#ifndef SOMA_MUT_NO_LEDGE           /* the soma-ledge check's breakage: no ledge grab */
+    ledge_grab(&x, &y, in);         /* m8 52: then a ledge, as Samus's order has it */
+#endif
 #endif
 placed:
     /* m5: Aria's knockback in mid-air slows by 1/128 px a frame; from the landing frame on by 0.1875 px a frame, with

@@ -1795,3 +1795,56 @@ surveyed by kind; the stat yellow souls).
 - Not done: nobody played the merged image; the walk's legs past the first slice (`m8-soma-pickups.md` 13.3) were not
   re-run with lane E's new balance and lane W's swing (only `soma-walk`, which passes); no new mutation runs other
   than the souls check's.
+
+## 52. Built: the ledge grab, and the way into Arachnus's arena from above (2026-11-18)
+
+The lead (`00-lead-directives.md`, 2026-11-18): "Samus can grab ledges to traverse higher, and Soma can't. Can you add
+a ledge grab function for Soma so he can get through the room prior to Arachnus (from above)". `src/soma/soma.c`
+(`ledge_grab`, `ledge_frame`, `ledge_pull`), check `soma-ledge`.
+
+- **Fusion's rule, read** (mf `samus.c`; Fusion sub-pixels, 4 a pixel, 64 a block). The grab, in
+  `SamusCheckCollisions`: in the air, not rising, the direction she faces held, nothing solid 32 under her feet or 160
+  over them, solid in front of her hand (31 ahead of her middle) 112 over her feet and free 128 over them. Her feet are
+  then put 139 under the ledge's top (`SamusSetPose`: the block's start + 11, or the next block's). Hanging
+  (`SamusHangingOnLedge`, probes 32 ahead): UP pulls up where the cell over the ledge and the one over her are free,
+  unless the cell above that is solid and she has no Morph Ball (then she stays), and lets go where they are not; A
+  with DOWN lets go; A with the other direction is her wall jump; A with her own direction pulls up where UP would; A
+  otherwise is a hop of 4 px a frame (`SUB_PIXEL_TO_VELOCITY(QUARTER_BLOCK_SIZE)`); DOWN lets go.
+- **On the station, for him:** the same tests from his feet and middle, his body Aria's (28 px tall, so the ledge's
+  top is at his raised hands). The Morph Ball's part is his slide (Skeleton Blaze): with it he may pull up into one
+  block of room, crouched. The wall jump is his jump, as from a wall ladder (`m8-soma-mode.md` 28); holding on gives
+  the double jump back, as on a ladder. The pull-up is lane E's path for the ladder's top (Samus's own 24 frames,
+  section 41), ending crouched, Aria's stand-up following. His pose is the ladder's borrowed hanging frame (decision 6).
+  The grab is tried after the ladders' at the end of a frame in the air, as Samus's order has them; no grab while he
+  is the bat, slides, is knocked back or frozen.
+- **One difference, made on purpose.** Samus never falls faster than 4 px a frame (`SAMUS_Y_VELOCITY_CAP`), which is
+  exactly the window her test looks through (128 - 112 sub-pixels), so no ledge she passes goes untested. He falls up
+  to 6 px a frame (`FALL_MAX`), so the test is made at her steps over the stretch his feet crossed in the frame. The
+  same rule and the same guarantee; nothing changes below her speed (INFERRED from the code; the check's catches are
+  all at or near a jump's top).
+- **The way into the arena from above, walked with real keys** (Main Deck 0/38, the room's map is
+  `m8-soma-pickups.md` 13.3 1's). From door 88 a shaft (blocks 34-38) rises 12 rows to the top corridor; its only holds
+  are two one-block notches, (39, 13) and (35, 10), and the corridor's edge (39, 8). Right of the corridor an overhang
+  leaves a two-block gap over a pit. The climb: A with RIGHT at the shaft's right wall, he catches (39, 14)'s top on
+  the way down; A with LEFT (the jump away) and the double jump, (35, 11)'s top; A with RIGHT, (39, 8)'s top; UP onto
+  the corridor; off its end into the pit (the overhang's wall keeps him off its right side until the floor); at the
+  pit's right wall A with RIGHT and the double jump, (49, 11)'s top; UP into the gap, where he stands (Samus, taller,
+  could not); then along the gap and down the room's right shaft into the arena. Without the grab the shaft's floor
+  is as high as he gets (lane P's walk, leg r10).
+- **The check** (`tools/emu_checks/soma_ledge.py`, the playtest image, the double jump poked as the walk gives it by
+  keys in the Quarantine Bay, the room loaded through door 88): each of the four catches has his feet exactly 139
+  sub-pixels under the ledge's top (1035, 843, 651, 843); he stays 10 frames with no key; A with the other direction
+  takes him off; the two pull-ups end with his feet on the ledge's top (511, 703), standing in the gap; the walker
+  takes him to block (52, 30) of the arena; no grab on the journey, 3 grabs and 1 pull-up in the shaft. VERIFIED,
+  about 40 s. Mutation `none` (`SOMA_MUT_NO_LEDGE`): no catch, he stays on the shaft's floor; fails
+  (`build/mut-ledge-none`).
+- **RAM:** none new: the hang is the ladder struct's kind 4 (`struct Ladder`), the pull-up its kind 3 with `struct
+  Pull`. Found on the way: `soma.c` calls `struct Fault`'s bytes +4 to +F free, but they are `combat.c`'s `struct
+  Bal` (his ATK at 0x030064D4: it read 15 when Fusion started with him; `m3-heroes.md` 6 has it right). A first
+  version of this piece counted grabs there and would have written over his ATK; it now counts in `struct Ladder` and
+  `struct Pull`, and the comment in `soma.c` says whose the bytes are.
+
+Not done: the walker (`soma_walker.py`) does not plan with ledges yet, so the check scripts the climb's keys and hands
+over to the walker only below it; Samus's own grab in the same shaft was not run for comparison (her figures are read,
+not measured); Fusion's hop (A alone) and the pull-up into one block with the slide are built but not run by the
+check; Arachnus's fight is lane B's (`m8-soma-bosses.md`).
