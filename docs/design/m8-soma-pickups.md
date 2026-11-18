@@ -5,7 +5,10 @@ Lane P of `m8-orchestration.md`. The placement table of `m8-soma-mode.md` 18, ap
 the first piece of them built: **the station's tank spots give Soma his things while he is the hero.** The second
 piece (P2, section 10): **the ability spots, a data room's download and a boss's Core-X, give him the spot's soul or
 weapon**, and the event spots through the same call. Section 11 is what the first slice's spots give him in the
-playtest image. Claims are tagged as in every
+playtest image. Section 12 (P3, round 2): **the Quarantine Bay's tank, so that Malphas is taken on his first visit**,
+and the gaps round 1 left (the ability Core-X in the playtest image, the five-soul canister's box, hidden tanks, the
+bare MARS base's tank slot). Section 13 (P4): **the first slice walked as Soma with real keys**: how far he gets by
+himself, and what stops him, by owner. Claims are tagged as in every
 design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
@@ -462,3 +465,278 @@ VERIFIED, all of it, by those runs:
   count ("+1").
 - His HP read 272/320 at the end of the Sector 1 run (something hurt him on the way; not looked into) and 320/320
   elsewhere; level 1, experience 0 (no kills).
+
+## 12. P3 (round 2): the Quarantine Bay's tank, and the gaps round 1 left
+
+Round 2, lane P's first piece (`m8-orchestration.md` 8), in the lane's worktree (branch `soma/r2-pickups`).
+
+### 12.1 When the Quarantine Bay gets its tank: never, without MARS's per-seed patcher
+
+Measured first (VERIFIED unless tagged):
+
+- **Vanilla Fusion has no item in the Quarantine Bay.** Main Deck room 71's clipdata, decoded from the ROM (Fusion's
+  RLE, `mf room.c RoomRleDecompress`, read), is air at the seed's block (6, 9) and has no tank value anywhere; every
+  other tank spot of MARS's list holds a tank value there (0x62-0x69). The room has no event variant: its room entry
+  (`mf rooms_data.c`, `sMainDeckRoomEntries[71]`) names one clipdata and no spriteset events, the room load reads that
+  one clipdata (`RoomLoadBackgrounds`), and no code in `ref/mf` writes a tank into a room (`BgClipSetClipdataBlockValue`
+  and its kin are called by block code only: read). Its only event is the Quarantine Bay Hornoad's (`hornoad.c`).
+- **The tank is MARS's addition, written per seed.** MARS's location list has "area 0, room 71, block (6, 9),
+  Missile Tank, not hidden" (`mars_patcher/mf/data/locations.json`), its base minimap edits "Add Item to Quarantine
+  Bay", and its per-seed patcher writes every location's tank into its room (`mars_patcher/mf/item_patcher.py`,
+  read: the clip value of the location's slot in its room, 0x62, 0x63, 0x68, and for a visible tank the BG1 block,
+  the tileset's metatile among 0x40-0x4F whose first tile is the slot's tank tile). MARS's own room edit of this room
+  is `room-edits/main-deck/room-47.s` (hex 0x47 = 71: the file names rooms in hex), which only changes its Hornoad.
+  On the bare MARS base (the playtest image's: the patcher never ran) block (6, 9) is clip 0, BG1 0; on the seeded
+  `mars-demo` base it is clip 0x62, BG1 0x46, and that base's room entry points at a new clipdata and BG1 (read from
+  the three bases' ROMs). So **the room never gets its tank on the bare base**, at any event; round 1's reading
+  "clip 0 at a new game" was the whole story.
+- **Of the seed's other tank spots** only MARS's two metroid spots (Main Deck room 46, Sector 1 room 32) lack a tank
+  on the bare base too; they are a sprite's spots, not tanks, and are left as they are (not looked into further).
+
+### 12.2 Built: the tank written into the loaded room
+
+A data-only change in the ROM was looked at first and not taken: the patcher's own way (a new clipdata and BG1 for
+room 71, the room entry's two pointers repointed) needs two `word` patches on those pointers, but every patch's guard
+is checked on every MARS base (`make guards`), the `mars-demo` base uses the bare base's guards (`"like": "mars"`),
+and its two pointers are different there (the patcher repointed them), so no guard serves both; overwriting the old
+data in place would put bytes derived from the ROM into `patches.json`. So the same two values are written at the
+room's load instead, which changes no room data in the ROM:
+
+- **The generator** (`tools/soma_pickups.py room_adds`, part of `asm`): for every seed tank spot (not a metroid spot)
+  whose block in the image base's own room data holds no tank, the tank of its MARS room slot: area, room, block,
+  the clip value (`TANK_CLIPS[slot]`) and the BG1 metatile (from the room's tileset, as the patcher finds it), into
+  the generated table `soma_pk_adds`. On the bare base exactly one: **Main Deck room 71, block (6, 9), clip 0x62, BG1
+  0x46** (VERIFIED, the build's `combined.json` `soma_pickups.room_adds`), the values the patcher wrote on
+  `mars-demo` (VERIFIED, read there); on `mars-demo` none (VERIFIED).
+- **The hook** (`src/soma/pickups.c soma_pk_room_tanks`, patch `soma-pk-room` at MARS address 0x0806CE40, MARS's
+  `RemoveCollectedTanks`, `mf BgClipRemoveCollectedTanks`): the room load calls it once the room's clipdata and BG1
+  are decompressed and before they are drawn (`mf room.c RoomLoad`, read). For a table entry of the loaded room whose
+  block is air it writes the clip value into the loaded clipdata and the metatile into the loaded BG1, then MARS's own
+  function runs as always: it removes the tank when its collected bit is set and otherwise loads the tank's
+  graphics (and moves the BG1 block to its alternate picture, 0x53: measured). **What is edited, exactly: the loaded
+  copy of Main Deck room 71, block (6, 9): clip 0 to 0x62, BG1 0 to 0x46. No ROM byte of the room.** Images built
+  with `--soma-pickups` only (define `SOMA_PICKUPS`: the playtest image); MARS bases only.
+- **For either hero**: the room is the same for both. With Samus the spot gives MARS's own item there (a Missile Tank:
+  MARS's table entry, read; ASSUMED given as at any tank, not run).
+- Measured with Soma (spike `tools/spikes/soma-pickups/quarantine.py` and the check below, the playtest image): Fusion's
+  room load from door 167 (the room's only door) puts him at x 472 px; LEFT with A at each wall carries him over the
+  room's two 2-block pillars (his jump rises 37 px) to the tank in 385 frames; MARS's touch, the box "Malphas" /
+  "Ability soul", his record +0x137 0x00 to 0x01 (Malphas's owned nibble) and +0x13A 0x00 to 0x04 (its switch), his
+  abilities 1 to 5; a jump with a second A press then rises 56 px against 37 (VERIFIED).
+
+### 12.3 The five-soul canister's box: the rest counted
+
+`pickups.c message`: on the second line, room for " +N" is kept while more names follow, and the names that did not
+fit are counted there. Room 69's canister now reads "Killer Fish, Dead Warrior" / "Blue Crow, Peeping Eye +1"
+(VERIFIED, the check below; all five souls are in his record as before). A third line was not tried (MARS's box draws
+two). Every canister of the seed has four or five souls, so at most "+1" (INFERRED from the generator's rule, 4.).
+
+### 12.4 The ability Core-X in the playtest image, and hidden tanks
+
+- **The ability Core-X is taken up in the playtest image** (round 1's slice runs said it stood without absorption):
+  Arachnus's (sprite 0x3F) and Zazabi's (0x44), written at him in the Main Deck's data room as round 1 did, each set
+  MARS's bit within a frame, show the box with the seed's thing (Skeleton Blaze / Ability soul; Giant Bat / Blue
+  soul) and change exactly that thing's bytes of his record (VERIFIED, the check below). Why round 1's runs did not
+  was not found (ASSUMED: something since, such as lane B's merge or the poke's always-active mark, which round 1
+  added after its first runs). A real fight's Core-X is lane B's and lane E's.
+- **Hidden tanks: he can reveal and take them.** Fusion reveals a hidden tank with the beam, bomb, missile and power
+  bomb actions (`mf block.c`, `TANK_WEAKNESS`, read); his sword has no block action, the Winged Skeleton's spear (the
+  soul a new game's Soma has) runs its tip through `ClipdataProcess` with the missile's (`combat.c`, read). Measured on
+  Main Deck room 45's hidden tank (block (4, 6), the seed's Short Sword): three B swings beside it leave it hidden
+  (clip 0x64); a spear thrown standing beside it does not reveal it either (its tip starts past the block: the spear
+  appears 12 px in front, its tip 14 px further, and is first tested after a 4 px move, so beside a wall it is already
+  in the next block); **a spear thrown in a jump from the floor below (x 114 px, thrown when his feet are 130 px or
+  higher) reveals it** (clip 0x64 to 0x801C, MARS's `RevealTank`), and LEFT with jumps then takes it: the box "Short
+  Sword" / "Weapon", his record's count 0 to 1 (VERIFIED, the check). The other souls with those actions (the Slime:
+  missile; Buer: bomb; Mandragora: power bomb) reveal them by the same table (INFERRED, not run); the Giant Ghost
+  (screw attack) and the Black Panther (speed booster) do not (INFERRED, `TANK_WEAKNESS`). For the lead and lane E:
+  the standing throw beside a block missing it is the spear's own geometry, not a pickup fault.
+
+### 12.5 The bare MARS base's tank slot, fixed for every image
+
+Round 1 fixed the wrong-slot defect (section 5) only in images with `--soma-pickups`. Now the Fusion unit fixes it on
+every MARS-base image: `src/fusion/tank_index.c`, patch `fusion-mars-tank-index` at MARS address 0x0806C3CE (MARS's
+slot lookup, 10 bytes, `bases: ["mars"]`, one guard for both MARS bases: VERIFIED by `make guards`), asks MARS's own
+`GetItemIndex` (MARS address 0x08060F62, found as `SetTankAsCollected`'s call: disassembled) for the touched block and
+keeps MARS's slot index only when the block is no location. Images on the vanilla base are unchanged (`make demo`
+SHA-1 14d2e18b3c4dd75eb523d4c0a37f543d5e0486e3, as at the branch point: VERIFIED). On `mars-demo` both indexes are the
+same (INFERRED: the patcher's clip values name the right slot; the suite's `mars-demo` checks are the evidence).
+`pickups.c spot_index` stays (it now finds what MARS was given).
+
+### 12.6 Checks and mutations
+
+All run in the lane's worktree, one at a time, each passing on the built code and failing with its mutation (VERIFIED):
+
+- **`soma-quarantine-bay`** (new; the playtest image's options): New as SOMA, the castle's opening skipped, Mina's
+  question, Yes, the release under the ship; abilities 1. Room 71 by its door: clip 0x62 and a tank picture at (6,
+  9), lane P's add counter 1. Two jumps (one press; two presses): no double jump (both rise 37 px, the unit's flag 0).
+  LEFT with A at the walls: he reaches the tank (frame 385), the box reads "Malphas" / "Ability soul", his souls
+  change in Malphas's nibble and switch only, the block is gone, abilities 5, the chip's record holds it. The room
+  loaded again: no tank (MARS's collected bit). The two jumps again at the door: 37 px and 56 px with the flag set.
+  About 20 s. Mutation `SOMA_QB_MUTATE=room` (`SOMA_MUT_PK_ROOM`: nothing written, the bare room as before): clip 0,
+  no tank reached, no Malphas, no double jump; fails.
+- **`soma-pickups-playtest`** (new; the same image): after the same journey, room 45's hidden tank (the swings, the
+  jump-throw, the take: 12.4), room 69's canister (its position written into the block, as the slice spike does: the
+  box "Killer Fish, Dead Warrior" / "Blue Crow, Peeping Eye +1", the five nibbles), the data room's two ability Core-X
+  (12.4). About 25 s. Mutations (`SOMA_PLAYTEST_MUTATE`): `four` (`SOMA_MUT_PK_FOUR`, the names cut with no count)
+  fails the canister; `major` (`SOMA_MUT_PK_MAJOR`) fails both Core-X; `samus` (`SOMA_MUT_PK_SAMUS`) fails the hidden
+  tank and the canister.
+- **`soma-pickups`** (lane P's, a session added): `bare`, the Samus session on the same options without
+  `--soma-pickups`: her power bombs 0 to 2 and the collected bit set. Mutation `bare` (`FUSION_MUT_TANK_SLOT`): power
+  bombs 0, the box never closed (the time stop); fails. The existing `slot` mutation now also turns the Fusion unit's
+  fix off and still fails.
+
+### 12.7 RAM, patch sites, symbols
+
+- **RAM:** `struct Pk` (0x03006400) +0x0C tanks written into a loaded room, +0x0D the room of the last one (its spare
+  bytes; nothing new). Lane P's round-2 reserve (0x03006500-0x0300653F) is not used. No EWRAM, no OBJ tiles, no
+  palette rows.
+- **Patch sites:** MARS address 0x0806CE40, 8 bytes, `soma-pk-room` (Soma unit, r3, `SOMA_PICKUPS`, MARS bases);
+  MARS address 0x0806C3CE, 10 bytes, `fusion-mars-tank-index` (Fusion unit, r1, every MARS-base image; it ends where
+  `soma-pk-tank` begins, 0x0806C3D8, and the two chain).
+- **Symbols:** Soma unit `soma_pk_room_resume` 0x0806CE48 (`base=mars`); Fusion unit `mars_GetItemIndex` 0x08060F62
+  and `fusion_mars_tank_resume` 0x0806C3D8 (`base=mars`).
+
+### 12.8 Measured state, and what is left
+
+- `EMU_SLOTS=4 make test JOBS=4` in the lane's worktree (with three other lanes' suites running): 187 unit tests OK,
+  192 of 193 emulator checks PASS, `mars-build` FAIL because its list of MARS-only sites did not name the new
+  `fusion-mars-tank-index`; the list was extended (`tools/emu_checks/mars_base.py`) and `mars-build` then PASSED on
+  its own (VERIFIED). The suite was not run again whole after that one-line change to a check.
+- Lane P's first suite of round 2, started before any change, was spoiled by this piece's edits made while it ran
+  (link errors in the images it built after them) and by four suites sharing the laptop; it says nothing.
+- Images: `make samus-mode` SHA-1 b142b94274efd9ee3ea7669ccf8c6a6b70f14b90; `make demo` 14d2e18b... (unchanged);
+  `BASE=mars make demo-mars` 4e4f010e7f64013dc97d5d860a444de7d9fdf855 (VERIFIED, built).
+- Not done: the playtest image walked from the castle to the Quarantine Bay on foot (the checks enter room 71 by
+  Fusion's own room load from its door; whether his short jump gets him there from the ship is P4's first-slice walk);
+  Samus taking the Quarantine Bay's tank in the playtest image (ASSUMED MARS's Missile Tank); MARS's two metroid
+  spots on the bare base; a real boss's Core-X (lanes B and E).
+
+## 13. P4 (round 2): the first slice walked as Soma with real keys, and what stops him
+
+Round 2, lane P's second piece (`m8-orchestration.md` 8): how far a new Soma gets by himself in the playtest image
+(`make samus-mode` at P3's commit, SHA-1 b142b94274efd9ee3ea7669ccf8c6a6b70f14b90: New as SOMA, Mina, the station),
+and the list of what stops him, each with its owner.
+
+### 13.1 How he was walked
+
+- **The walker** (`tools/emu_checks/soma_walker.py`, promoted from the spike `tools/spikes/soma-pickups/walk.py`, which
+  keeps the legs). Only keys move him. Per room it reads the loaded clipdata (`gBackgroundsData`, MARS's rooms as they
+  are in RAM, with the sprites' own walls) and each value's kind from the game's own tables
+  (`gTilemapAndClipPointers`: collision type and behaviour; the behaviour numbers it uses were checked against the
+  live table: crumble 0x23, wall rungs 8, elevators 1/2, shot blocks 0x10-0x15 and 0x1B-0x1F; VERIFIED). It plans
+  over the blocks he can stand on: walks, drops and jumps (each checked by a simulation of his flight with soma.c's
+  figures: jump 4.953 px/f, gravity 0.2266 px/f² rising, 0.164 falling (measured on him: 168/256 sub-pixel a frame²),
+  walk 1.5 px/f, box 12 x 28 px; Malphas's second jump 4.125 px/f), Skeleton Blaze's slide through a one-block
+  passage, a wall ladder (jump at it holding the direction, UP). Each step is done with held keys and the same
+  steering as the simulation; his block is read back and the plan made again; a step missed twice is struck out. At
+  a door he walks in swinging (B opens hatches); an elevator's floor door is ridden. When no plan is left it tries,
+  in order: the spear (UP+B, the Winged Skeleton, a missile to Fusion) at a missile gate sprite (Geron 0x41-0x43, the
+  missile hatch 0x75, the Gadoras 0x8F-0x9E), waiting for MP when he has under 12; a swing (then a crouched swing,
+  then the spear) at a shot block beside a block he reaches; at a hatch that stays shut, the spear at the room's
+  stabilizer parasite. Otherwise the goal stops: a block, pictured, with the room's reachable blocks drawn
+  (`build/soma-pickups/walk/<leg>/blocked-A-R.txt`).
+- **Legs**, each one tracer session of at most a minute: New as SOMA on a blank chip and the journey (as the soma-mode
+  check), then the leg's goals. A leg past a block begins with the walk to the Quarantine Bay (Malphas by keys), then
+  a room load through a door (`warp`) and, where the block was the pickup itself, its thing written into his record
+  (`give`); both are pokes and each is listed below with its block. Routes: the door graph of the MARS base with
+  the hatches a new game opens (`gSecurityHatchLevel` 1 at the station, MARS's bitmask: blue; grey hatches open;
+  VERIFIED read) and lane B's rooms.
+
+### 13.2 How far he gets by himself (no poke): the ship to the Main Deck's data room
+
+VERIFIED, the check `soma-walk` (13.4) and the spike's legs `qb`, `data`, several runs, all the same frames:
+
+| Rooms | Frame (from power-on) | What happened |
+|---|---|---|
+| 0/0 docking bay, 0/3 | 1,491 | walked LEFT |
+| 0/6 the shaft | 3,164 | climbed in about 20 jumps (some struck out and planned again) |
+| 0/7, 0/18, 0/16 | 4,065 | walked; he walks over the navigation pad (lane B's repair), no briefing |
+| 0/20, 0/23, 0/71 | 5,686 | 0/20 climbed; 0/23 dropped through; the Quarantine Bay |
+| the tank (6, 9) | 6,119 | box "Malphas" / "Ability soul", abilities 1 to 5 (double jump); HP 320 to 282 (its Hornoads) |
+| 0/23, 0/20, 0/16, 0/18, 0/70, 0/33, 0/21, 0/9, 0/12, 0/61 | 13,240 | the way back and down; HP to 263 |
+| the elevator 0/61 to 0/60, 0/13, 0/32, 0/39 | 16,143 | ridden UP; the data room |
+| the data pad | 16,909 | he stops on it: MARS's major location 0 set, box "Slime" / "Red soul", he is let go |
+
+So **a new Soma walks from the ship to the Quarantine Bay (taking the double jump) and on to the Main Deck's data
+room (taking Slime) on his own**, about 4.7 minutes of play, at level 1. The double jump is used on the way back
+(jumps of 87 px in 0/18, 0/13; INFERRED needed in 0/18's climb, not tried without it).
+
+### 13.3 What stops him, with owners
+
+Each VERIFIED by the leg named (pictures and logs in `build/soma-pickups/walk/<leg>/`), unless tagged.
+
+1. **Arachnus's arena (Main Deck 0/38), both ways in** (`arachnus`, `r10`). From 0/14 (door 89): a one-block passage
+   in 0/14 at blocks (5-6, 6) (and lane B's in 0/38 at x 18): the slide. From 0/10 (door 88): he gets there on his own
+   (0/13's missile hatch: 2 spears; 0/35's Geron 0x42: 7 spears, MP waited for; 0/35's shot blocks swung open; its
+   crumble blocks fallen through; its wall ladder at x 11 climbed; 0/10's Gadora 0x8F: 11 spears), but the corridor
+   from door 88 has the arena's Screw Attack floor (36-37, 19-22) below and an 11-row climb with no ledge above.
+   **Owner: the lead (placement):** Skeleton Blaze, the slide, is Arachnus's own reward; the other ways want the Giant
+   Ghost (Screw Attack blocks) or the Giant Bat (flight, Zazabi's reward). A room edit (0/14's passage opened) or
+   moving Skeleton Blaze before Arachnus would open it. In one `arachnus` run the 0/10 Gadora's room killed him while
+   he waited for MP (HP 320 to 0); in `r10` he passed it with 320 HP.
+2. **The way from the Main Deck to Sectors 1 and 2** (`s1b`, `sector1`, the door graph). Every way without the slide
+   is shut: 0/23 to 0/42 is a one-block passage under speed blocks (17-19, 7) (**slide**, or the Black Panther);
+   0/7 to 0/47 needs shot blocks in the floor under him (20-21, 10) broken (his swing and spear reach only in front:
+   **lane E**) and then speed blocks (Black Panther) and Power Bomb blocks (Mandragora); 0/20 to 0/46 is a yellow
+   (level 3) hatch (MARS's security). **Owner: the lead (placement), as 1.** With Skeleton Blaze given (a poke: his
+   record's ability soul 1 and switch, abilities | 2) he slides through 0/23 and walks 0/42, 0/40 (elevator), 0/34,
+   0/24, 0/28, the elevator to Sector 1 (1/41) and on (13.3.3), or 0/25 and the elevator to Sector 2 (2/29) (13.3.6).
+3. **Missile gates cost him minutes.** A Geron has 30 HP (mf `sPrimarySpriteStats`, read; 30 measured); a spear takes
+   4-5 (30, 26, 21, 17, 12, 8, 3: VERIFIED, 0/35) for 12 MP; he has 80 MP (6 throws) and gets 1 MP back a second
+   (2 MP per 120 frames, measured in 1/3), so the seventh waits about 12 s among the room's enemies. In 1/3 (Geron
+   0x43) one run passed it (HP 183 left), another died waiting. **Owner: lane E (the balance piece: spear damage
+   against Gerons, MP).**
+4. **Sector 1 beyond the Gerons** (`s1c`, `s1d`). In `s1c` (walked on from 1/3) the east hatch of the first
+   stabilizer's room 1/4 stayed shut through 400 frames of walking into it swinging; he swung at its parasite (0x2B,
+   21 HP, weak to the charge beam, missiles, power bombs, screw: mf, read) for six rounds without taking a point (his
+   swing counts as the plain beam) and died to the room's enemies. In `s1d` (a room load into 1/4 by its west door 11,
+   past the 1/3 Geron) the same hatch opened at once and he walked 1/5, 1/6, 1/33 and 1/14 (HP 263, MP 34). Why it
+   stayed shut in `s1c` was not found (ASSUMED: the parasite's lock while he fought in the room). Then **1/14: a gate**
+   (sprite 0x16, Fusion's `PSPRITE_GATE`, block 9, its wall clip 0x800F) shut across the corridor to 1/9 and the
+   Charge Core-X's room 1/40; 160 frames of swings walking into it and three spears from the east side leave it shut
+   (VERIFIED, `build/soma-pickups/walk/gate.png`); its switch is the device on the gate's west top (INFERRED from the
+   picture: struck from the other side or from above). The other way to 1/40 (1/33 to 1/38) is below 1/33's solid
+   floor (rows 23-24) and not reachable from its top (VERIFIED, the room's reachable blocks). **Owner: lane E** (what
+   his attacks do to Fusion's gate switches) **or the route** (the gate's other side); the Charge Core-X was not
+   reached by keys. 1/40 itself is lane B's (reached there by pokes, `m8-soma-bosses.md` 7).
+5. **Sector 2's 2/0: a shot block at his feet** (5-6, 32: clip 0x53, a reforming shot block, on the floor row he stands
+   on, the way down beside it). Neither his swing, nor a crouched swing, nor the spear breaks it, from 1, 2 or 2.5
+   blocks (VERIFIED, a probe with him put there). A shot block in a wall at his body's height breaks with one swing
+   (0/35: four blocks at once, VERIFIED). **Owner: lane E** (an attack that reaches a block at his feet: a crouched
+   swing's box, or Buer's wheel, which reaches 8 px below his feet but is Buer's, the Sector 2 data room's soul) or a
+   room edit.
+6. **Enemies at level 1.** Crossing 2/3 (put past 5 by a room load) took him from 320 to 4 HP (its 0x5A enemies; a run
+   without Malphas died there); 1/3 and 1/4 took 100-140 HP each run. **Owner: lane E (the balance piece: what
+   station enemies do to him, his levels).**
+7. **2/31 to the Sector 2 data room**: from the door he arrives by (16, lower right) the room's upper part, where the
+   data room's door 17 is, is 10 rows up with no ledge in the clipdata (rows 9-12 a shaft from the lower hall).
+   **Owner: the lead (placement) or a room edit**: the Giant Bat (flight) is Zazabi's, after this room. Moving
+   platforms or other sprites there were not looked at (ASSUMED none).
+8. **Zazabi (2/18)** (`zaz`: a room load into 2/23 through its door 53 from 2/0, past 5): he died in 2/23 within 1,450
+   frames (HP 320 to 0, the room's enemies; level 1, Malphas held). Not reached by keys; 6 owns it first.
+
+Not blocks: the navigation pads (walked over), the Main Deck elevator, the area elevators (ridden DOWN), hatches of
+blue and grey (swung open), crumble blocks, the wall ladder in 0/35, the missile hatch in 0/13 (2 spears).
+
+### 13.4 The check `soma-walk`
+
+`tools/emu_checks/soma_walk.py`: the playtest image's options (as `soma-quarantine-bay`), one tracer session, about
+40 s: the journey, then the walker from the ship through the 25 goals of 13.2 with keys only; every room entered in
+order, the Quarantine Bay's box "Malphas" / "Ability soul" with the double jump in his abilities after it, the data
+pad's major location 0 with the box "Slime" / "Red soul". PASS (VERIFIED, 35 s of session). **Mutation**
+`SOMA_WALK_MUTATE=room` (`SOMA_MUT_PK_ROOM`: the Quarantine Bay with no tank): FAIL, the walk stops at goal 9 of 25
+(he stands on the spot, no box, abilities 1; VERIFIED).
+
+### 13.5 RAM, patch sites, tiles
+
+None taken: no source in `src/` changed; the walker only reads (and, in the spike's legs, writes the pokes named
+above). New files: `tools/emu_checks/soma_walker.py` (a helper, no CHECKS), `tools/emu_checks/soma_walk.py`,
+`tools/spikes/soma-pickups/walk.py`. Image SHA-1s unchanged.
+
+### 13.6 For the lead: the decision that opens the slice
+
+Skeleton Blaze (the slide) opens 1 and 2 and half of the way to Arachnus; it now sits at Arachnus, behind itself.
+Options (the lead's): swap it with the data room's Slime (Slime's missile blocks are not on the way measured here;
+INFERRED), or put it in a Main Deck tank spot he reaches (13.2's rooms), or edit 0/14's and 0/23's passages open.
+Then lane E's 3-6 decide how far Sector 1 and 2 go; 7 asks for flight or an edit before Zazabi.

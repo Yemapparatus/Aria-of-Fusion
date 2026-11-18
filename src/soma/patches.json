@@ -269,6 +269,25 @@
         "sha1": "cbb29592ebbfbd05792c54d3d4bd7483f36ce81c"
       },
       "why": "Lane B (docs/design/m8-soma-bosses.md 3, boss.c): NavPadDetectSamus (mf navigation_pad.c), asked by the navigation, data, security, operations-room and recharge pads whether the hero stands on them; a void function, so r3 is free at entry, and lr is the caller's. boss_pad_detect does the vanilla test itself and returns to the caller; with Soma's switch set it also answers no while he moves (his horizontal speed not 0), so a pad takes him only when he stops on it, as Samus at her speed is taken. The function's 0x38 bytes are the same on MARS (VERIFIED, compared in the bare MARS base)."
+    },
+    {
+      "name": "soma-pk-room",
+      "engine": "fusion",
+      "at": "0x0806CE40",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_pk_room_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "e83094c3aec59e6cd43f4cf2bac070aa862f70cf"
+        }
+      },
+      "why": "Lane P3, the Quarantine Bay's tank (docs/design/m8-soma-pickups.md 12; src/soma/pickups.c): MARS's RemoveCollectedTanks (optimization/item-check.s, MARS address 0x0806CE40; mf BgClipRemoveCollectedTanks), called by the room load once the room's clipdata and BG1 are decompressed. Its first eight bytes (push {r4-r7, lr}; ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0) are straight code at a void function's entry, r3 free; soma_pk_room_entry writes into the loaded room a seed tank spot's tank the base's room data lacks (the bare base never ran MARS's per-seed patcher: Main Deck room 71), re-does them and goes on at 0x0806CE48. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard; there the generator finds no such spot)."
     }
   ]
 }

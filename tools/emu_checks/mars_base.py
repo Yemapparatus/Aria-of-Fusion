@@ -7,8 +7,8 @@ hardware. Most checks are the vanilla-based checks run with a base parameter; wh
 
 mars-build       No emulator. The MARS demo image (both units, power-on into fusion/s1-west-tube): its Fusion region
                  equals the MARS base ROM (whose SHA-1 layout.json records) except at the patch sites the build reports
-                 and the header word; the MARS-only patch fusion-mars-exit-pos is applied and the vanilla-only
-                 fusion-roomreset-keep-door is not (MARS's own bytes stay at 0x08064B80); every guarded Fusion site of
+                 and the header word; the MARS-only patches fusion-mars-exit-pos and fusion-mars-tank-index are
+                 applied and the vanilla-only fusion-roomreset-keep-door is not (MARS's own bytes stay at 0x08064B80); every guarded Fusion site of
                  the vanilla image is also patched in the MARS image except that one; crossings/fusion.json holds
                  against MARS's door tables (tools/fusion_doors.py check on the MARS ROM).
 mars-arrival     The MARS demo image at power-on: every frame black until the tube room fades in; Samus in area 1 room
@@ -91,7 +91,8 @@ def mars_build():
     res["fusion_sites_mars"] = sorted(names)
     res["vanilla_only"] = sorted(vnames - names)
     res["mars_only"] = sorted(names - vnames)
-    if res["vanilla_only"] != ["fusion-roomreset-keep-door"] or res["mars_only"] != ["fusion-mars-exit-pos"]:
+    if res["vanilla_only"] != ["fusion-roomreset-keep-door"] or res["mars_only"] != ["fusion-mars-exit-pos", "fusion-mars-tank-index"]:
+        # fusion-mars-tank-index: lane P3 of the Soma mode, a tank's own spot on MARS bases (m8-soma-pickups.md 12.5)
         problems.append("site sets differ from the design: vanilla only %r, MARS only %r"
                         % (res["vanilla_only"], res["mars_only"]))
     # every byte of the Fusion region equals the MARS ROM except the reported sites and the header

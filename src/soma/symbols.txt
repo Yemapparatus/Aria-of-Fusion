@@ -119,3 +119,5 @@ sa_aria_digit_tiles             0x081C1DF8  data   aria     # ten 8 x 8 tiles, 0
 # cvaos sub_0804ACD4 and sub_08021530 read them; tools/spikes/soma-mode/balance.py measured the rules)
 soma_a_armour                   0x085063B0  data   aria     # Aria's armour and accessory records, 45 x 20 B: +8 kind, +0xA ATK, +0xB DEF, +0xC..+0xF signed STR CON INT LCK, +0x10 resistances
 sa_aria_attack_kinds            0x080E1320  data   aria     # u16[8]: an attack kind's multiplier in 16ths (sub_08021530); [3] the weapon's
+# Lane P3 (m8-soma-pickups.md 12, pickups.c): the Quarantine Bay's tank, written into the loaded room
+soma_pk_room_resume             0x0806CE48  thumb  fusion  base=mars     # MARS address: RemoveCollectedTanks (item-check.s) after its first eight bytes

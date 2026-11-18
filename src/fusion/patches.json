@@ -180,6 +180,16 @@
       "group": "samus-mode",
       "guard": {"len": 36, "sha1": "aa037c5fb12542310a388c0eef92d1700596110f"},
       "why": "m7, the Samus playtest mode only, the way back (docs/design/m7-samus-mode.md 8.4). GunshipInit (mf gunship.c) at its test of gIsLoadingFile: the return arrival resumes Fusion's live copy, so the ship would wait idle over her and take her aboard again; when that arrival asked for it (crossing.c FUSION_MODE_RELEASE) the init takes the new game's branch at 0x0801FC8C instead, and the ship lowers her as at the mode's start. Displaced instructions re-done in hooks.s fusion_hook_gunship_init; the guard covers the three tests up to the new game's branch, the same bytes on vanilla, mars and mars-demo."
+    },
+    {
+      "name": "fusion-mars-tank-index",
+      "at": "0x0806C3CE",
+      "kind": "longjump",
+      "to": "fusion_hook_mars_tank_index",
+      "reg": "r1",
+      "bases": ["mars"],
+      "guards": {"mars": {"len": 10, "sha1": "381bb2f53302a172c134fa24026b4e77a73446f5"}},
+      "why": "Lane P3 of the Soma mode (docs/design/m8-soma-pickups.md 12.5; src/fusion/tank_index.c). MARS bases only. MARS's tank touch (randomizer/tank-majors.s, MARS address 0x0806C3CE: ldr r1, =RoomTanks; subs r0, r5, #1; lsls r0, r0, #2; adds r1, r1, r0; ldrb r0, [r1, #2]) reads the minor-location index from the room slot the block's clip value names; the bare MARS base keeps vanilla's clip values, so a tank gives another spot's item or, at an empty slot, nothing and a frozen time stop (measured, m8-soma-pickups.md 5). fusion_hook_mars_tank_index asks MARS's GetItemIndex for the touched block (LastTankCollected) instead and goes on at the bl ObtainMinorLocation (0x0806C3D8) with r0 the index; MARS's slot index only when the block is no location. The same ten bytes on mars-demo (one guard), where both give the same index."
     }
   ]
 }

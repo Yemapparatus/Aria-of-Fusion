@@ -303,6 +303,93 @@ def major_table(seed):
     return [None if m is None else rows.get(m) for m in MAJOR_IDS]
 
 
+# P3 (m8-soma-pickups.md 12): a seed tank spot whose block holds no tank in the base's own room data. MARS's per-seed
+# patcher writes every minor location's tank into its room (mars_patcher item_patcher.py, read: the clip value of the
+# location's slot in its room, and a visible tank's BG1 block: the tileset's metatile among 0x40-0x4F whose first tile
+# is the slot's tank tile); the bare MARS base (the playtest image's) never ran it, so a location MARS added to the
+# game has no tank there. Measured: the Quarantine Bay (Main Deck room 71, block (6, 9)), clip 0 and BG1 0 on the bare
+# base, clip 0x62 and BG1 0x46 on the seeded mars-demo base. Fusion addresses (vanilla, the same in MARS's bases):
+ROOM_ENTRIES_PTRS = 0x0879B8BC                 # mf sAreaRoomEntryPointers; 0x3C-byte room entries (mf struct RoomEntryRom)
+TILESETS = 0x083BF888                          # mf sTilesetEntries; 0x14 bytes: graphics, palette, bg gfx, tilemap, ...
+TANK_CLIPS = (0x62, 0x63, 0x68)                # a room's first, second and third tank (visible)
+HIDDEN_TANK_CLIPS = (0x64, 0x65, 0x69)
+TANK_TILES = (0x50, 0x54, 0x58)                # the first tile of that slot's tank metatile
+
+
+def _ptr(rom, a):
+    v = struct.unpack_from("<I", rom, a - 0x08000000)[0]
+    if not 0x08000000 <= v < 0x08000000 + len(rom):
+        raise PickupsError("0x%08X holds no ROM address (0x%08X)" % (a, v))
+    return v
+
+
+def rle_decode(rom, addr):
+    """A room layer as Fusion's RoomRleDecompress (mf room.c) reads it: width, height, then two byte planes (low,
+    high), each a mode byte (1: one-byte counts, else two-byte), then runs (count with the top bit: one value
+    repeated; else that many literal bytes) to a zero count. Returns (width, height, [u16 values])."""
+    o = addr - 0x08000000
+    w, h = rom[o], rom[o + 1]
+    o += 2
+    out = [0] * (w * h)
+    for plane in range(2):
+        one = rom[o] == 1
+        o += 1
+        i = 0
+        while True:
+            if one:
+                n, o = rom[o], o + 1
+                rep, n = n & 0x80, n & 0x7F
+            else:
+                n, o = rom[o] << 8 | rom[o + 1], o + 2
+                rep, n = n & 0x8000, n & 0x7FFF
+            if not n:
+                break
+            for _ in range(n):
+                v = rom[o]
+                if not rep:
+                    o += 1
+                if i < len(out):
+                    out[i] |= v << (8 * plane)
+                i += 1
+            if rep:
+                o += 1
+    return w, h, out
+
+
+def room_layer(rom, area, room, field):
+    """field 0x0C BG1, 0x14 clipdata of a room entry (mf struct RoomEntryRom)."""
+    entry = _ptr(rom, ROOM_ENTRIES_PTRS + 4 * area) + 0x3C * room
+    return entry, rom[entry - 0x08000000], rle_decode(rom, _ptr(rom, entry + field))
+
+
+def tank_metatile(rom, tileset, slot):
+    tilemap = _ptr(rom, TILESETS + 0x14 * tileset + 12) - 0x08000000
+    for i in range(16):
+        if rom[tilemap + 2 + 8 * (0x40 + i)] == TANK_TILES[slot]:
+            return 0x40 + i
+    raise PickupsError("tileset %d has no tank metatile for slot %d" % (tileset, slot))
+
+
+def room_adds(from_, seed, entries):
+    """[(area, room, x, y, clip, bg1)] for every seed tank spot whose block in the base `from_` holds no tank (a
+    visible tank of its MARS room slot is written there at the room's load: pickups.c soma_pk_room_tanks). MARS's
+    metroid spots are left out (on the bare base they hold no tank either: a sprite's spot, not looked into)."""
+    tanks = set(range(0x62, 0x6A))             # every tank clip value of the bases (0x66, 0x67: measured in Sector 4)
+    out = []
+    for i, e, k in entries:
+        if k is None or seed["spots"][k].get("fusion") in EVENTS.values():
+            continue                           # MARS's two metroid spots: not tanks (left as they are; see 12)
+        area, room, slot, x, y = e[0], e[1], e[2], e[3], e[4]
+        _, tileset, (w, h, clip) = room_layer(from_, area, room, 0x14)
+        if clip[y * w + x] in tanks:
+            continue
+        if clip[y * w + x] != 0 or slot >= len(TANK_CLIPS):
+            raise PickupsError("%s: block (%d, %d) holds clip 0x%X, not air: no tank written"
+                               % (where(seed["spots"][k]), x, y, clip[y * w + x]))
+        out.append((area, room, x, y, TANK_CLIPS[slot], tank_metatile(from_, tileset, slot)))
+    return out
+
+
 def asm(seed_file, from_, rom=None):
     """The Soma unit's generated data (build_combined.py --soma-pickups): by MARS minor-location index, the offset and
     count of its things (0 things: Fusion's own item, as before); the same by MARS major-location number (the ability
@@ -342,9 +429,17 @@ def asm(seed_file, from_, rom=None):
               "soma_pk_things:       @ kind (1 item, 2 weapon, 3 armour, 4-7 red, blue, yellow, ability soul), index"]
     for j in range(0, len(things), 16):
         lines.append("    .byte " + ", ".join("%d" % v for v in things[j:j + 16]))
+    adds = room_adds(from_, seed, entries)
+    lines += ["    .global soma_pk_add_count", "    .balign 4", "soma_pk_add_count:", "    .word %d" % len(adds),
+              "    .global soma_pk_adds",
+              "soma_pk_adds:         @ P3: tanks the base's room data lacks: area, room, x, y, clip value, BG1 value"]
+    for a in adds:
+        lines.append("    .byte %d, %d, %d, %d\n    .hword 0x%X, 0x%X" % a)
     unmatched = [{"index": i, "area": e[0], "room": e[1], "x": e[3], "y": e[4]} for i, e, k in entries if k is None]
     return "\n".join(lines) + "\n", {"minor_locations": len(idx), "things": len(things) // 2,
-                                     "major_locations": sum(1 for c in major if c[1]), "unmatched": unmatched}
+                                     "major_locations": sum(1 for c in major if c[1]), "unmatched": unmatched,
+                                     "room_adds": [{"area": a[0], "room": a[1], "x": a[2], "y": a[3],
+                                                    "clip": "0x%X" % a[4], "bg1": "0x%X" % a[5]} for a in adds]}
 
 
 def main(argv):

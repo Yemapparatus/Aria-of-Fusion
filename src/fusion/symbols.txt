@@ -116,3 +116,6 @@ StopAllMusicAndSounds         0x08002774  thumb  # mf audio_wrappers.c
 fusion_mode_ending            0x0800069C  thumb  # case GAME_MODE_ENDING (9): bl EndingHandler 0x08094E84; word 0x0800029C
 gCurrentSprite                0x030006BC  data   # mf linker.ld; the literal of GunshipRefill at 0x0801FEBC
 
+# Lane P3 of the Soma mode (docs/design/m8-soma-pickups.md 12.5, tank_index.c): a tank's own spot on the bare MARS base
+mars_GetItemIndex             0x08060F62  thumb  base=mars  # MARS address: optimization/item-check.s GetItemIndex(x, y), the minor-location index of a block of the current room, or -1 (SetTankAsCollected's bl at 0x0806CCFA)
+fusion_mars_tank_resume       0x0806C3D8  thumb  base=mars  # MARS address: the tank touch's bl ObtainMinorLocation (tank-majors.s), r0 the index
