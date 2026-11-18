@@ -47,7 +47,8 @@ struct Cmb {                /* at 0x03006200 */
     u8 t;                   /* +4 1 on frame P ... N; N + 1 on the frame after; 0 idle */
     u8 soul;                /* +5 red soul equipped in his record (Aria's index, 0 none) */
     u8 loaded;              /* +6 1 = weapon and soul were taken from the record in this start-up */
-    u8 start;               /* +7 unused (the animation always starts at its first entry) */
+    u8 start;               /* +7 lane W, W2: 1 = the next frame drawn changes to C.anim keeping its entry and tick (a
+                             * landing that goes on, sc_landed), 0 = from its first entry */
     u8 fr;                  /* +8 the frame before was an ordinary or attack frame: letting go slides, as in Aria */
     u8 thrown;              /* +9 souls thrown (diagnostic) */
     u8 refused;             /* +A UP+B presses that threw nothing (no soul, a soul not built, no MP, too many out) */
@@ -233,10 +234,9 @@ struct Flames {             /* at 0x03006490 */
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
 #define CAA_BOMB 7
 
-/* The animations Aria plays, by weapon class (rows) and stance (ground, air, crouch), and the recovery animation of
- * frame P+N (standing, crouched). Measured: Knife and Short Sword (class 0), Broadsword (1), Spear (2). */
-static const u8 SWING_ANIM[3][3] = { { 4, 8, 6 }, { 45, 47, 48 }, { 66, 67, 68 } };
-static const u8 END_ANIM[3][2] = { { 5, 7 }, { 5, 7 }, { 72, 7 } };
+/* The animations Aria plays for a swing and its recovery: lane W's weapons.c (sw_anim, sw_end_anim) reads Aria's own
+ * table by class and record +0x16 (m8-soma-weapons.md 10); stage 4's three-class table (Knife and Short Sword, Broadsword,
+ * Spear, measured) was the part of it those weapons use. */
 
 void sc_bal(void);                      /* m8 47, below */
 static u32 weapon_worth(void);
@@ -307,14 +307,19 @@ u32 sc_swing_clock(void)
  * 2 crouched. */
 void sc_swing_begin(u32 cls, u32 stance)
 {
+    /* lane W, W2 (weapons.c, m8-soma-weapons.md 10): Aria's own table by class and record +0x16, not SWING_ANIM */
+    extern u32 sw_anim(u32 stance);
+    extern u32 sw_end_anim(u32 crouched);
     /* m8 47: the swing's worth is Aria's (his ATK, kind 3), in place of the weapon's own ATK that soma.c swing_start
      * put in WeapState +2 just before (swing_hit divides it by the scale) */
     u32 w = weapon_worth();
+    (void)cls;
     W_ATK = (u8)(w > 255 ? 255 : w);
     C.kind = (u8)(1 + stance);
-    C.anim = SWING_ANIM[cls][stance];
-    C.endAnim = stance == 1 ? 0xFE : END_ANIM[cls][stance == 2];
+    C.anim = (u8)sw_anim(stance);
+    C.endAnim = stance == 1 ? 0xFE : (u8)sw_end_anim(stance == 2);
     C.n = (u8)anim_len(C.anim);
+    C.start = 0;
     C.t = 1;
 }
 
@@ -329,12 +334,25 @@ void sc_landed(u32 cls)
     }
     if (C.kind != 2)
         return;
-    if (cls == 0) {
-        C.t = 0;
-        C.kind = 0;
-    } else {
-        C.kind = 1;
-        C.endAnim = END_ANIM[cls][0];
+    {
+        /* lane W, W2 (weapons.c, m8-soma-weapons.md 12): Aria goes on with the ground animation at the same entry and
+         * tick when the weapon's record says so (+0x10 bit 0x2000), whatever its class; otherwise the swing ends */
+        extern u32 sw_lands_on(void);
+        extern u32 sw_anim(u32 stance);
+        extern u32 sw_end_anim(u32 crouched);
+        extern u32 sw_land_n(u32 anim, u32 t, u32 entry, u32 tick);
+        (void)cls;
+        if (!sw_lands_on()) {
+            C.t = 0;
+            C.kind = 0;
+        } else {
+            volatile u8 *an = (volatile u8 *)0x03006070;    /* soma_gfx.c struct Anim: anim, entry, timer */
+            C.kind = 1;
+            C.endAnim = (u8)sw_end_anim(0);
+            C.anim = (u8)sw_anim(0);
+            C.n = (u8)sw_land_n(C.anim, C.t, an[1], an[2]);
+            C.start = 1;            /* soma_gfx.c: change to it keeping the entry and tick */
+        }
     }
 }
 
