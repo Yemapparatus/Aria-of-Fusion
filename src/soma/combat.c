@@ -556,7 +556,11 @@ void sc_bal(void)
     BAL.computed++;
 }
 
-u32 sc_def(void) { return BAL.def; }
+/* Integration of round 2: lane O's yellow stat souls (souls.c souls_def: CON + n gives DEF + n / 2, Aria's rule) on top
+ * of his DEF from what he wears; life.c and soma.c take damage through this. */
+extern u32 souls_def(u32 def);
+extern u32 souls_swing_atk(u32 atk);
+u32 sc_def(void) { return souls_def(BAL.def); }
 
 /* The weapon's worth (kind 3). */
 static u32 weapon_worth(void)
@@ -564,7 +568,8 @@ static u32 weapon_worth(void)
 #ifdef SOMA_MUT_BAL_CONST
     return BAL.atk;
 #endif
-    return (u32)BAL.atk * sa_aria_attack_kinds[3] / 16;
+    /* integration of round 2: lane O's yellow stat souls (souls.c: STR + n gives ATK + n, Aria's ATK = STR + ...) */
+    return souls_swing_atk(BAL.atk) * sa_aria_attack_kinds[3] / 16;
 }
 
 /* A red soul's worth (kind 5), its multiplier m. */
