@@ -294,3 +294,166 @@ piece (`m8-orchestration.md` 6) may also scale his damage taken from bosses (59 
   provisional boss K belongs with the other numbers (`numbers.h`) once the lead decides.
 - **Not done:** the routes to rooms 1/40 and 2/18 (pokes); a level-1 Soma winning Zazabi (it hurts him far more than
   he can take: the balance piece); Samus's own fight measured for comparison; the eye's closed state for his attacks.
+
+## 8. Round 3: Serris, Mega-X and the Wide Core-X with Soma (2026-11-18)
+
+Lane B of round 3 (`m8-orchestration.md` 10): the item bosses after Zazabi in the placement's order (`m8-soma-mode.md`
+3.1 and 18, with the lead's two moves): Serris (Black Panther), Mega-X (Galamoth), the Wide Core-X (a weapon,
+Hrunting); Yakuza, Nettori, Nightmare, the Wave Core-X and Ridley are left (8.6). Measured in the **playtest image**
+(`make samus-mode`'s options: bare MARS base, both hero units, the mode's starts, links, the Samus mode's pickups and
+**Soma's pickups**, so that an absorbed Core-X gives the spot's own thing; round 1 built without Soma's pickups). Each
+boss room is loaded by a door poke (`warp`, as in 7), since the routes are not his yet; the double jump (Malphas, the
+Quarantine Bay's, which `soma-walk` proves he takes by keys) is given by a poke of his ability flags; his HP is set
+to 9,999 once the fight starts, so the checks measure what each does to the other, not a level-1 Soma's survival
+(the balance piece's). Spike: `tools/spikes/soma-bosses/drive.py`, now with `PICKUPS=soma` (the playtest image),
+`IMAGE=NAME` (reuse a built image), `WEAPON=n` (an Aria weapon owned and equipped in the castle before the trip) and
+`REFILL=1` (his MP kept up in `kite`); runs `s1`-`s6` (Serris), `m1`-`m6` (Mega-X), `w1`-`w2` (Wide Core-X) under
+`build/soma-bosses/`.
+
+### 8.1 In short
+
+| Question | Serris (Sector 4 room 42) | Mega-X (Sector 6 room 13) | Wide Core-X (Sector 3 room 25) | Tag |
+|---|---|---|---|---|
+| Reach it | right door (26); LEFT over the platforms; it comes when he stands on the third (blocks 33-35) | left door (25); over the room's platforms; it comes when he passes within 4 blocks of it | right door (50); LEFT down the ledges to the lower floor; the scientist stands there | VERIFIED |
+| Does it start | yes, as for Samus | yes | his swing (a beam to it) turns the scientist into the Wide Core-X | VERIFIED |
+| Can it hurt him | its head's touch 49 (30 in Fusion; 2 x 30 - DEF 11) | the shields 29 (20), Mega-X 69 (40) | 21 a touch (16), 89 (50) | VERIFIED |
+| Can he hurt it | his spear (a missile); before the repair 1 or 2 a spear and Serris never reacted; after, 9 or 10 and it reacts as to a missile | only with a heavy weapon (a charged beam to it); the Knife and the spear take nothing | his spear on the eye, 9 or 10 (150 HP: 16 spears) | VERIFIED |
+| Does it end, does its Core-X come | yes: the Speed Booster Core-X, its shell (50) broken by spears | yes: the Varia Core-X, its shell (180) broken by 19 spears | yes: the eye dies, the core goes to its target | VERIFIED |
+| Does the spot give his thing | absorbed by one jump from the third platform's end: **Black Panther** (blue soul), MARS bit 6 | absorbed by a double jump from the middle block: **Galamoth** (ability soul), bit 9 | absorbed by a double jump from the floor: **Hrunting** (weapon), bit 0xC | VERIFIED |
+
+Built: Serris on `boss.c`'s boss list (8.2). Checks `soma-boss-serris`, `soma-boss-megax`, `soma-boss-wide` (8.5).
+Nothing else needed repairing for these three; Mega-X's weakness is a question for the lead (8.3).
+
+### 8.2 Serris
+
+- **Read** (mf `serris.c`, `sprite_data.c`): Serris (primary 0xA6) 50 HP, contact 30, weak to the charge beam and
+  missiles; its ten parts (0x5B) no weakness and immune. It waits under the floor until the hero stands on the third
+  platform (`SerrisGetCurrentSamusPlatform`: x between 11 and 7 blocks left of its spawn x, y in the platforms' band),
+  then its blocks between the platforms crumble and it arcs through the pool. **On a hit whose stun timer is 16 on the
+  next frame** (`Serris`: `SPRITE_GET_ISFT == 0x10`) it turns immune for 30 frames and then speed-boosts for 7.5 s
+  (`gBossWork5` 450), immune, before it can be hit again. Fusion's `ProjecileDealDamage` (vanilla 0x080835F8) gives a
+  hit of more than 3 the stun timer 17, of 3 the timer 9, of 1 or 2 the timer 5 (read). Dead, it spins for 3 s and
+  becomes the Speed Booster Core-X (0x45, already on the boss list) with its shell (0x5F, 50 HP, contact 30, missiles
+  only). MARS (`nonlinear/bosses.s`, read) spawns Serris only while MajorLocations bit 6 is clear, so a Serris beaten
+  by him stays beaten (INFERRED from the read and the bit seen set).
+- **His touch.** Each touch of its head costs him 49 (VERIFIED: six falls of 49 in the check; 2 x 30 - DEF 11). Samus
+  takes 30 of her 99 (read).
+- **Before the repair** (K 10 for Serris, which was not on the boss list): spike `s5`, the old `kite` bot from the
+  platform, 2,400 frames: 29 throws, 2 landed, Serris 50 to 47, and its properties never showed the immune bit after
+  a hit (VERIFIED). With the round-3 bot and the mutation (below): every spear 1 or 2, the stun timer read 4 the frame
+  after (5, counted down), never the reaction; 629 throws and 7,408 frames to kill it (VERIFIED,
+  `build/mut-r3-serris`). Not a block (it does die) but not Fusion's fight: Serris never speed-boosts for him.
+- **The repair** (`boss.c` `boss_id`): Serris (0xA6) is a boss, so his attacks on it take the boss scale (numbers.h
+  `BOSS_DMG_OUT_K`, 2, PROVISIONAL): a new Soma's spear (worth 19, `m8-soma-mode.md` 47) takes 9 or 10, Samus's
+  missile 10 (mf `NORMAL_MISSILE_DAMAGE`, read), and the stun timer 17 makes Serris react as it does to her missile.
+  His damage taken from it goes through `BOSS_DMG_IN` (1 / 1 now; `life.c` asks `boss_sprite`).
+- **After** (the check): six landed spears, 9, 10, 9, 10, 9 and the last 3 it had left, each followed at once by the
+  immune bit (the speed-boosting phase); Serris dead 4,523 frames into the bot's fight (110 throws); the shell's 50 in
+  984 frames of spears; the core waits at (2018, 385), over the gap left of the third platform, 80 px over the
+  platform's top; one jump left from the platform's end absorbs it (11 frames into the jump, the double jump not
+  needed); the box "Black Panther" / "Blue soul", his record +0xF9 0x00 to 0x10 and nothing else (lane P's rule,
+  `m8-soma-pickups.md` 10), MARS bit 6; after the box RIGHT moves him (VERIFIED). Samus needs 5 missiles (50 / 10,
+  read), he 6 spears.
+- **Seen, not traced (lane E's water):** walked LEFT past the third platform he steps onto the crumbling blocks and
+  falls into the pool; there he stood at y 843 (under the surface) for about 200 frames before sinking to the floor
+  (spike `s3`). The check keeps him on the platform.
+
+### 8.3 Mega-X: only a heavy weapon hurts it (for the lead)
+
+- **Read** (mf `mega_x.c`): the primary is the Varia Core-X (0x46, already on the boss list), waiting until the hero
+  is within 4 blocks of it across and up (`SpriteUtilCheckSamusNearSpriteLeftRight(4 blocks, 4 blocks)`); then
+  Mega-X (secondary 0x78: 100 HP, contact 40, **weak to the charge beam only**) with eight shields circling it (0x4A:
+  1 HP, contact 20, charge beam only); on a hit with the stun timer 16 it is immune for 60 frames. It follows the hero
+  at 5 or 1.125 blocks above him in turn (128 frames each). Dead, it shrinks into the Varia Core-X, whose shell (0x60:
+  180 HP, contact 40, missiles only) is immune for 180 frames after each hit and sends out an X parasite (at most six)
+  as its stun timer ends. Samus: 10 charged Charge Beam shots for Mega-X (`CHARGED_CHARGE_BEAM_DAMAGE` 10), 18
+  missiles for the shell (read).
+- **With the Knife** (a sword, class 0: a beam to Fusion, `soma.c` `swing_hit`): spike `m3`, 1,500 frames of swings
+  at it: 4 refused by its weakness (charge beam only), nothing dealt; it and its shields cost him 214 HP (VERIFIED).
+  His spear is a missile, which Mega-X does not take (read). **So he cannot beat Mega-X without a heavy weapon** (class
+  1, whose swing counts as a charged beam: lane W's and lane E's rule, `soma.c` `swing_hit`).
+- **With the Broadsword** (Aria's weapon 18, class 1; owned and equipped in the castle before the trip, so his record
+  and figures have it: his ATK 30): 15 a landed swing on the boss scale; seven landed (15 x 6, then 10), each followed
+  at once by the 60-frame immunity; Mega-X dead 5,970 frames in (the bot faces it and keeps swinging, B 3 frames in
+  12); eight shields killed; his falls 29 (a shield, 2 x 20 - 11) and 69 (Mega-X, 2 x 40 - 11). The shell: 19 spears,
+  180, in 3,671 frames (VERIFIED, the check).
+- **Reaching the core.** The room's floor (row 25) is 64 px under the middle block (blocks 15-18, row 21, one block
+  thick); the core waits at (1121, 1023), 80 px over that block. From the floor a jump (A 14 frames), let go 4 frames,
+  and the double jump toward the block (16 frames) land him on it (VERIFIED, spike `m6`: three key timings tried, all
+  landed; a single jump does not); then a jump with the double jump under the core absorbs it (16 frames in). The box
+  "Galamoth" / "Ability soul", his record +0x138 0x00 to 0x10 and +0x13A 0x00 to 0x20 (its switch, bit 5), MARS bit 9
+  (VERIFIED).
+- **For the lead.** Mega-X is the Charge Beam's boss in Fusion; the mode's Charge Core-X gives him Vjaya, which is a
+  sword (class 0), not a heavy weapon. The heavy weapons the placement puts before Sector 6 (`m8-soma-mode.md` 18) are
+  Yasutsuna (Main Deck room 57, a Power Bomb Tank), the Bamboo Sword (Sector 1 room 17), the Tallhammer (Sector 1 room
+  32, a metroid spot), the Hammer (Sector 1 room 50, a Power Bomb Tank), the Broadsword (Sector 2 room 9) and
+  Dainslef (Sector 2 room 55, a Power Bomb Tank) (read from the table; whether his walk takes one before Mega-X was not
+  walked). Choices: keep it (a heavy weapon is his charge beam: the generator's logic must then require one before
+  Mega-X), or let any swing count as charged against a sprite weak only to the charge beam, or put a heavy weapon at
+  the Charge Core-X. Nothing was changed.
+
+### 8.4 The Wide Core-X
+
+- **Read** (mf `scientist.c`, `beam_core_x.c`): the room holds the boiler's control pad and an infected scientist
+  (0x53; 1 HP put back every frame; weak to beams, missiles and power bombs). A hit that leaves its stun timer at 5 or
+  more makes it turn and, after 60 frames, become the Wide Core-X (0x57, on the boss list since round 1): its eye
+  (0x55, 150 HP, contact 16, missiles only, passed by projectiles while closed) and shell (0x54). MARS spawns it while
+  MajorLocations bit 0xC is clear (`bosses.s`, read). Samus: 15 missiles (read).
+- **Measured** (the check): his swings turned the scientist into the Wide Core-X 109 frames after he began; the eye
+  took 16 spears (9 and 10 in turn, 152 dealt) and died 2,965 frames in; his falls 21 (its touch, 2 x 16 - 11) and 89
+  (a shot); the core waits at (539, 958), 96 px over the lower floor: a jump with the double jump from under it
+  absorbs it (20 frames in). The box "Hrunting" / "Weapon", his record +0x61 (Hrunting's count) 0x00 to 0x01, MARS bit
+  0xC (VERIFIED). Spike `w2`: the old `kite` bot stuck in the room's corner with the core on him (one spear in 3,000
+  frames), which is why the round-3 bot walks under a core that sits on him when a wall is at his back.
+
+### 8.5 The checks
+
+All three in `tools/emu_checks/soma_boss.py` (the playtest image as `make samus-mode` builds it, MARS only; one tracer
+session each from a blank chip: New as SOMA, Mina's question, Yes, the docking bay; then the door poke). The round-3
+bot (`spear_bot`) throws his red soul when a spear thrown now would meet the target on its present course (the
+spear's path from `combat.c`: 12 px in front, 27 px up, 4 px a frame, falling by 1/8 px a frame more each frame;
+the target's last move kept up), turns to it first, keeps him on a platform when asked, and leaves a Core-X that sits
+on him (a back-dash, or under it to the other side with a wall behind him). Each check reads the seed's thing for the
+spot from lane P's tables and wants exactly that change in his record.
+
+- **`soma-boss-serris`**: on the third platform Serris comes; with the bot (9,000 frames at most) it dies; every
+  step of its health but the last is 4 or more (the boss scale) and each is followed by its immune bit within 40
+  frames (the reaction to a missile); it hurt him; the shell (50) is broken by spears; the core waits, a jump from the
+  platform's end absorbs it; Black Panther in his record, the box, MARS bit 6; he moves after. About 15 s. **Mutation**
+  `SOMA_BOSS_MUTATE=r3` (`SOMA_MUT_BOSS_R3`: Serris off the boss list): steps of 1 and 2, no reaction; fails (VERIFIED,
+  `build/mut-r3-serris`).
+- **`soma-boss-megax`**: the Broadsword equipped in the castle (his record's weapon byte is 18 on the station); over
+  the platforms the Varia Core-X comes; the bot faces Mega-X and swings; Mega-X dies within 9,000 frames, every step
+  but the last 4 or more and followed by the immune bit; the shields and Mega-X hurt him; the shell (180) is broken by
+  spears; onto the middle block by the double jump; the core absorbed; Galamoth in his record, MARS bit 9; he moves
+  after. About 40 s. **Mutation** `SOMA_BOSS_MUTATE=k` (`SOMA_MUT_BOSS_K`: bosses on the common scale): 3 a swing,
+  stun timer 9, no reaction; Mega-X outlives 9,000 frames; fails (VERIFIED, `build/mut-k-megax`).
+- **`soma-boss-wide`**: down to the scientist; his swings make the Wide Core-X; the eye (150) is killed by spears,
+  every step but the last 4 or more; it hurt him; the core waits; a double jump under it absorbs it; Hrunting in his
+  record, MARS bit 0xC; he moves after. About 20 s. **Mutation** `SOMA_BOSS_MUTATE=k`: steps of 1 and 2 (the eye still
+  dies in 8,909 frames); fails (VERIFIED, `build/mut-k-wide`).
+
+### 8.6 Not done, and for the others
+
+- **Left for the lane:** Yakuza (Main Deck room 86, Hippogryph), Nettori (Sector 2 room 22, Joyeuse), Nightmare
+  (Sector 5 room 20, Skula: weakness none in its stats, read: its own damage rule to be read first, as Zazabi's was),
+  the Wave Core-X (Sector 6 room 16) and Ridley (Sector 1 room 27, Giant Ghost). Their primaries (Yakuza 0x51,
+  Nettori 0x54, Nightmare 0xCE, Ridley 0xCB) are not on the boss list yet (the Space Jump, Gravity and Screw Attack
+  Core-X 0x47-0x49 and the Wave Core-X 0x59 are); each joins when it is fought and checked.
+- **Not measured:** the routes to the three rooms (pokes); Samus's own fights (her figures above are read); what the
+  Varia shell's X parasites do to him (lane X's); a level-1 Soma's survival (HP 9,999 in every fight).
+- **For lane E:** Serris's pool (8.2, seen: he stays at y 843 under the surface for about 200 frames after falling
+  in); red souls' strength (E10) changes the spear's worth: the checks want only that a hit is more than 3 (the stun
+  timer 17), so they hold for any spear worth 8 or more at K 2.
+- **For the integration:** no new RAM, tiles, palette rows, patch sites or symbols. `CLAUDE.md` and `tools/README.md`
+  gain three emulator checks (`soma-boss-serris`, `soma-boss-megax`, `soma-boss-wide`); `m3-heroes.md` 6 nothing new;
+  `m8-soma-mode.md` 7 can point here for the three bosses and Mega-X's question (8.3).
+
+### 8.7 Measured state at the commit
+
+`EMU_SLOTS=3 make test JOBS=3` in the lane's worktree with Serris on the list: 187 unit tests OK, 216 emulator checks
+PASS (`soma-boss-serris` among them), none failed or skipped (VERIFIED, run). `soma-boss-megax` and `soma-boss-wide`
+were written while that run went on; with the same `src/` they and the other three boss checks were run again on the
+final tree, all PASS (VERIFIED, `build/r3final`). The lane's first run of round 3 (before any change) stopped on a full
+disk, not on a check (the laptop's disk was full: `build/` of the main checkout holds about 205 GB); the lane's own
+outputs were removed to go on. `make samus-mode` at the commit: SHA-1 a0c83ee55e38fdec238cd6f12d6a23b6377e93a0.

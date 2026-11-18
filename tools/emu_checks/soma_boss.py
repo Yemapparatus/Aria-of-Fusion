@@ -41,6 +41,25 @@ his damage, not his survival: m8-soma-bosses.md 5.2).
             is set (gEquipment +0xC bit 0), and after MARS's message RIGHT moves him again.
   Mutation: SOMA_BOSS_MUTATE=zazabi (SOMA_MUT_ZAZABI: his attacks pass through Zazabi as before the repair) fails
             fight.
+Round 3 (m8-soma-bosses.md 8): the bosses after Zazabi, in the playtest image (Soma's pickups too, so that the
+absorbed Core-X gives the spot's thing; the seed's thing is read from lane P's tables and must be exactly what his
+record gains). HP 9999 once each fight starts; Malphas's double jump poked (the Quarantine Bay's). The bot (spear_bot)
+throws his red soul when a spear thrown now would meet the target on its course.
+
+soma-boss-serris   Sector 4 room 42 through door 26. On the third platform Serris comes; the bot from the platform;
+            Serris dies; every health step but the last 4 or more (the boss scale: Fusion's stun timer 17) and each
+            followed by its immune bit (its speed-boosting phase, as after Samus's missile); it hurt him; the Speed
+            Booster Core-X's shell (50) broken by spears; a jump from the platform's end absorbs the core: Black
+            Panther in his record, the box, MARS bit 6; he moves after.
+            Mutation SOMA_BOSS_MUTATE=r3 (SOMA_MUT_BOSS_R3: Serris off boss.c's list): steps of 1-2, no reaction.
+soma-boss-megax    Sector 6 room 13 through door 25, the Broadsword (heavy: a charged beam to Fusion) equipped in the
+            castle before the trip. Over the platforms the Varia Core-X comes; facing Mega-X he keeps swinging; Mega-X
+            dies, steps 4 or more, each followed by its immune bit; the shell (180) broken by spears; onto the middle
+            block by the double jump, a jump under the core absorbs it: Galamoth, MARS bit 9; he moves after.
+            Mutation SOMA_BOSS_MUTATE=k: 3 a swing, no reaction, Mega-X outlives 9,000 frames.
+soma-boss-wide     Sector 3 room 25 through door 50. Down to the scientist; his swings make it the Wide Core-X; the
+            eye (150) killed by spears, steps 4 or more; the core absorbed by a double jump from the floor: Hrunting,
+            MARS bit 0xC; he moves after. Mutation SOMA_BOSS_MUTATE=k: steps of 1-2.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -76,7 +95,8 @@ def sprites(t):
         if not s[0] & 1:
             continue
         out.append({"i": i, "id": s[0x1D], "sec": bool(s[0x34] & 0x80), "pose": s[0x24], "w3": s[0x30],
-                    "slot0": s[0x1E], "x": s[4] | s[5] << 8, "y": s[2] | s[3] << 8, "hp": s[0x14] | s[0x15] << 8})
+                    "slot0": s[0x1E], "x": s[4] | s[5] << 8, "y": s[2] | s[3] << 8, "hp": s[0x14] | s[0x15] << 8,
+                    "st": s[0] | s[1] << 8, "pr": s[0x34], "isft": s[0x2C] & 0x7F})
     return out
 
 
@@ -87,7 +107,10 @@ def find(t, sid, sec=False, **kw):
     return None
 
 
-def to_station(t, p, P, want):
+def to_station(t, p, P, want, weapon=None):
+    """weapon (round 3): an index of Aria's weapon table, owned and equipped in his player block in the castle before
+    Mina's question (cvaos ewram unk_1325C: +0x0C the equipped weapon, +0x58 + n its count), so that his record, and
+    the unit's figures at the arrival (m8-soma-mode.md 47), have it."""
     t.sram_load(b"\xff" * T.SRAM_SIZE)
     t.cmd("reset")
     H.new_game(p, 1, P, "New as SOMA")
@@ -99,6 +122,9 @@ def to_station(t, p, P, want):
     for _ in range(30):
         p.press("A", 4, 12)
     p.press("START", 4, 20)
+    if weapon is not None:
+        t.write(ARIA_PLAYER + 0x58 + weapon, 8, 1)
+        t.write(ARIA_PLAYER + 0x0C, 8, weapon)
     SM.talk(p, SM.MINA_X)
     SM.go_yes(p, P, "yes")
     rel = SM.release(t)
@@ -332,7 +358,512 @@ def zazabi(t, want, r, out):
     want(r["suit_misc"][1] & 1 and not misc0 & 1, "absorb: the High Jump bit was not set: %r", r["suit_misc"])
 
 
-def run(check, which, mut_define):
+# ---------------------------------------------------------------- round 3 (m8-soma-bosses.md 8): the bosses after Zazabi
+
+PK_SEED = "seeds/soma-pickups.json"
+MAJORS = 0x030006AC + 8                 # MARS MiscProgress.MajorLocations
+REC = 0x0203E800                        # hero.c's record buffer (Aria's player block from +0x10)
+SOMA_DEF = 0x030064D6                   # combat.c struct Bal +2: his DEF (m8-soma-mode.md 47)
+SERRIS, SB_CORE, SB_SHELL = 0xA6, 0x45, 0x5F
+SERRIS_DYING = (0x47, 0x48, 0x49, 0x4A) # mf SERRIS_POSE_DYING_INIT .. TURNING_INTO_X: its death
+SERRIS_PLATFORM = (2140, 2276)          # room 4/42's third platform (blocks 33-35, row 11; feet at y 703), less 7 px a
+                                        # side: Serris comes when he stands there (mf SerrisGetCurrentSamusPlatform)
+MAJOR_SERRIS = 6                        # MARS MajorLocation_Serris
+
+
+def pos(t):
+    return t.read(F_X, 16), t.read(F_Y, 16)
+
+
+def spear_path(x, y, right, n=40):
+    """Where his spear will be (combat.c sc_soul_throw, sc_souls_step), in Fusion sub-pixels: from the whole pixel he
+    stands on, 12 px in front and 27 px up; it stands still on the throw's frame, then moves 4 px a frame forward with a
+    fall speed of -1 px a frame growing by 1/8 px each frame. (frames after the press, x, y)."""
+    sx, sy, vy = (x // 4) * 4 + (48 if right else -48), (y // 4) * 4 - 108, -4.0
+    out = []
+    for f in range(1, n + 1):
+        vy += 0.5
+        sy += vy
+        sx += 16 if right else -16
+        out.append((f + 1, sx, sy))
+    return out
+
+
+def aim(t, tg, prev, right):
+    """Would a spear thrown now, facing right (or not), meet the sprite tg, its last frame's move kept up? Its box
+    (14 x 4 px half-sizes) against the sprite's hitbox, taken as a boss's +-10 px."""
+    x, y = t.read(F_X, 16), t.read(F_Y, 16)
+    vx, vy = (tg["x"] - prev["x"], tg["y"] - prev["y"]) if prev and prev["i"] == tg["i"] else (0, 0)
+    if abs(vx) > 64 or abs(vy) > 64:            # a jump (Serris back at its spawn point): no prediction
+        vx = vy = 0
+    for f, sx, sy in spear_path(x, y, right):
+        if abs(sx - (tg["x"] + vx * f)) < 90 and abs(sy - (tg["y"] + vy * f)) < 50:
+            return f
+    return None
+
+
+def spear_bot(t, target, frames, keep=None, refill=True, room=None, near=120):
+    """A player's way with a fast boss: throw the red soul (UP+B, a fresh press) whenever a spear thrown now would meet
+    target() (a sprite dict, or None once the fight is over), turning to it first; with keep=(lo, hi) he walks back
+    between those x when he strays (a platform). With room=(lo, hi), the floor's ends, a target that sits on him (a
+    Core-X follows him at his height; nearer than `near` sub-pixels across) is left by a back-dash away from it, or,
+    with a wall at his back, by walking under it to the other side. His MP refilled when it runs out (refill).
+    Returns (frames taken or None, throws)."""
+    prev, held, throws, cross = None, False, 0, 0
+    for i in range(frames):
+        tg = target()
+        if tg is None:
+            t.keys("none")
+            return i, throws
+        if refill and t.read(SOMA_MP, 16) < 12:
+            t.write(SOMA_MP, 16, 80)
+        x = t.read(F_X, 16)
+        right = bool(t.read(F_DIR, 16) & 0x10)
+        kk = "none"
+        dx = tg["x"] - x
+        if cross:
+            cross -= 1
+            kk = "RIGHT" if cross_r else "LEFT"
+        elif keep and not keep[0] <= x <= keep[1]:
+            kk = "RIGHT" if x < keep[0] else "LEFT"
+        elif room and abs(dx) < near and tg["x"] > -1000 and i % 2 == 0:
+            if (dx > 0) != right:
+                kk = "RIGHT" if dx > 0 else "LEFT"
+            elif room[0] + 160 < x < room[1] - 160:
+                kk = "L"                                    # the back-dash, away from what he faces
+            else:
+                cross, cross_r = 60, dx > 0                 # a wall behind him: under it to the other side
+        elif not held:
+            want_r = tg["x"] > x
+            if aim(t, tg, prev, want_r) is not None:
+                kk = "UP+B" if want_r == right else ("RIGHT" if want_r else "LEFT")
+        held = kk == "UP+B"
+        throws += held
+        t.keys(kk)
+        t.run(1)
+        prev = tg
+    t.keys("none")
+    return None, throws
+
+
+def watch_health(t, sid, rec, sec=False):
+    """A target() wrapper's bookkeeping: each fall of the sprite's health (the steps) and whether, within 40 frames,
+    it turned immune to projectiles (properties bit 6, a boss's reaction to a missile)."""
+    s = find(t, sid, sec)
+    if s is None:
+        return None
+    f = t.frame()
+    if rec.get("last") is not None and s["hp"] < rec["last"]:
+        rec["steps"].append({"took": rec["last"] - s["hp"], "f": f, "isft": s["isft"], "immune_after": None})
+    for st in rec["steps"]:
+        if st["immune_after"] is None and s["pr"] & 0x40 and f - st["f"] <= 40:
+            st["immune_after"] = f - st["f"]
+    rec["last"] = s["hp"]
+    return s
+
+
+def soma_hits(t, rec):
+    """His HP's falls (the damage he took), for the record: each fall with his DEF."""
+    hp = t.read(SOMA_HP, 16)
+    if rec.get("hp") is not None and hp < rec["hp"]:
+        rec.setdefault("falls", []).append(rec["hp"] - hp)
+    rec["hp"] = hp
+
+
+def spot_thing(spot):
+    """The seed's thing at a major spot (lane P's tables): (kind, index), its two box lines, the bytes it adds."""
+    from . import soma_pickups_major as PM
+    import soma_pickups as SP  # noqa: E402
+    seed = SP.load(PK_SEED)
+    aria = SP.aria_rom()
+    gets, nm = SP.resolve_gets(seed, aria), SP.names(aria)
+    k = [i for i, s in enumerate(seed["spots"]) if s.get("spot") == spot]
+    thing = gets[k[0]][0]
+    return thing, [nm[thing[0]][thing[1]][:26], PM.WORD[thing[0]]], PM.expected_bytes(*thing)
+
+
+def given(t, want, r, tag, spot, bit, exp):
+    """After the absorption: MARS's bit, the box, and his record changed by exactly the spot's thing (lane P's rule,
+    m8-soma-pickups.md 10)."""
+    from . import soma_pickups_major as PM
+    rec0 = r.pop("_rec0")
+    t.run(2)
+    rec1 = bytes(t.mem(REC, 0x200))
+    pk, text = PM.pk_state(t)
+    skip = set(range(0x10 + 0x1E, 0x10 + 0x22))            # current HP and MP (the Core-X refills them)
+    diff = {i: (rec1[i] - rec0[i]) & 0xFF for i in range(0x10, 0x200) if rec0[i] != rec1[i] and i not in skip}
+    r[tag + "_given"] = {"major_bit": bool(t.read(MAJORS, 32) >> bit & 1), "text": text[:2],
+                         "record_changed": {"+0x%X" % (i - 0x10): "%02x->%02x" % (rec0[i], rec1[i]) for i in diff}}
+    want(r[tag + "_given"]["major_bit"], "%s: MARS's MajorLocations bit %d was not set", tag, bit)
+    want(diff == exp[2], "%s: his record changed %r, wanted the spot's %r (%r)", tag, r[tag + "_given"]["record_changed"],
+         {"+0x%X" % (i - 0x10): v for i, v in exp[2].items()}, exp[0])
+    want(text[:2] == exp[1], "%s: the box said %r, wanted %r", tag, text[:2], exp[1])
+
+
+def serris(t, want, r, out):
+    exp = spot_thing("Serris")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 4, 26)
+    want(r["room"] == [4, 42], "the warp did not reach Sector 4 room 42: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)          # Malphas's double jump (the Quarantine Bay's, lane P)
+    hold(t, "LEFT", 10)
+    to_x(t, 2208)
+    started = None
+    for i in range(300):
+        t.run(1)
+        z = find(t, SERRIS)
+        if z and z["pose"] not in (0x55, 0x56):
+            started = i
+            break
+    r["started_after"] = started
+    want(started is not None, "start: Serris did not come with him on the third platform: %r", find(t, SERRIS))
+    me = {"hp": None}
+    t.write(SOMA_HP, 16, 9999)          # m8 49: the fight measures what each does to the other, not his survival
+    hh = {"steps": [], "last": None}
+    b0, d0 = t.read(BOSS + 8, 16), t.read(SOUL_DEALT, 16)
+
+    def head():
+        soma_hits(t, me)
+        s = watch_health(t, SERRIS, hh)
+        if s is None or s["hp"] == 0 or s["pose"] in SERRIS_DYING:
+            return None
+        if s["st"] & 0x8000 or s["pr"] & 0x40:        # under the floor, or immune (its speed-boosting phase)
+            return dict(s, x=-9999)
+        return s
+
+    took, throws = spear_bot(t, head, 9000, keep=SERRIS_PLATFORM)
+    f = r["fight"] = {"frames": took, "throws": throws, "steps": hh["steps"],
+                      "boss_hits": t.read(BOSS + 8, 16) - b0, "dealt": t.read(SOUL_DEALT, 16) - d0,
+                      "his_falls": me.get("falls", []), "his_def": t.read(SOMA_DEF, 16), "at": list(pos(t))}
+    t.shot(os.path.join(out, "serris-1-fight.png"))
+    want(took is not None, "fight: Serris outlived 9,000 frames of his spears: %r", f)
+    want(f["steps"] and all(st["took"] >= 4 for st in f["steps"][:-1]),
+         "fight: a spear took less than 4 (the boss scale; Fusion's stun timer 17 wants more than 3): %r", f["steps"])
+    want(f["steps"] and all(st["immune_after"] is not None for st in f["steps"][:-1]),
+         "fight: Serris did not react to a hit (immune, its speed-boosting phase) as to a missile: %r", f["steps"])
+    want(f["his_falls"], "fight: Serris never hurt him")
+    if took is None:
+        return
+    shell = None
+    for i in range(400):
+        t.run(1)
+        shell = find(t, SB_SHELL, True)
+        if shell:
+            break
+    want(shell is not None, "core: the Speed Booster Core-X's shell did not come: %r", sprites(t))
+    d1 = t.read(SOUL_DEALT, 16)
+    took, throws = spear_bot(t, lambda: (find(t, SB_SHELL, True) if (find(t, SB_SHELL, True) or {}).get("hp")
+                                         else None), 4000)
+    c = r["core"] = {"frames": took, "throws": throws, "dealt": t.read(SOUL_DEALT, 16) - d1, "at": list(pos(t))}
+    want(took is not None and c["dealt"] >= 50, "core: his spears did not break the shell (50): %r", c)
+    if took is None:
+        return
+    rest = None
+    for i in range(900):
+        t.run(1)
+        k = find(t, SB_CORE)
+        if k and k["pose"] == POSE_RESTING:
+            rest = k
+            break
+    r["rest"] = rest and [rest["x"], rest["y"]]
+    want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    # The core waits over the gap left of the third platform (the Serris blocks' place), 80 px over the platform's
+    # top: from the platform's left end a jump to the left with the double jump, steered under it.
+    to_x(t, SERRIS_PLATFORM[0])
+    t.run(4)
+    r["_rec0"] = bytes(t.mem(REC, 0x200))
+    r["absorb"] = absorb_jump(t, rest["x"], "LEFT")
+    want(r["absorb"]["absorbed_after"] is not None, "absorb: the jump did not reach the core: %r", r["absorb"])
+    from . import soma_pickups_major as PM
+    PM.box_cycle(t, MAJOR_SERRIS, os.path.join(out, "serris-2-box.png"), r, "box")
+    given(t, want, r, "serris", "Serris", MAJOR_SERRIS, exp)
+    r["free"] = free_after(t)
+    want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+def free_after(t):
+    """After the message: in play, and RIGHT (or LEFT) moves him. The x moved, or None."""
+    t.run(30)
+    for kk in ("RIGHT", "LEFT"):
+        x0 = t.read(F_X, 16)
+        hold(t, kk, 12)
+        if t.read(F_MODE, 16) == 1 and abs(t.read(F_X, 16) - x0) >= 4:
+            return [kk, t.read(F_X, 16) - x0]
+    return None
+
+
+ARIA_PLAYER = 0x0201325C                # Soma's player block in the castle (cvaos ewram unk_1325C)
+BROADSWORD = 18                         # Aria's weapon 18 (class 1, heavy): the placement's Sector 2 room 9
+VARIA, MEGA_X, MEGA_SHIELD, VARIA_SHELL = 0x46, 0x78, 0x4A, 0x60
+MAJOR_MEGA = 9                          # MARS MajorLocation_MegaCoreX
+
+
+def swing_bot(t, target, frames, reach=1024):
+    """His weapon against a big flying boss: face target() (a sprite dict, or None once the fight is over) and swing
+    (B, 3 frames in 12, as a player keeps swinging) while it is within reach sub-pixels. Returns frames taken or
+    None."""
+    for i in range(frames):
+        tg = target()
+        if tg is None:
+            t.keys("none")
+            return i
+        x, y = pos(t)
+        right = bool(t.read(F_DIR, 16) & 0x10)
+        kk = "none"
+        if (tg["x"] > x) != right:
+            kk = "RIGHT" if tg["x"] > x else "LEFT"
+        elif abs(tg["x"] - x) < reach and abs(tg["y"] - (y - 56)) < reach and i % 12 < 3:
+            kk = "B"
+        t.keys(kk)
+        t.run(1)
+    t.keys("none")
+    return None
+
+
+def megax(t, want, r, out):
+    exp = spot_thing("Mega Core-X")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 6, 25)
+    want(r["room"] == [6, 13], "the warp did not reach Sector 6 room 13: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)          # Malphas's double jump (the Quarantine Bay's, lane P)
+    r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
+    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    # From the left door's ledge (row 21) over the room's platforms (blocks 9-11, then 15-18, then 22-24): the
+    # Varia Core-X comes when he is within 4 blocks of it either way (mf VariaSuitAbilityWaitingToSpawn).
+    to_x(t, 350)
+    came = None
+    for x0, x1 in ((9, 11), (15, 18), (22, 24)):
+        jump_to(t, x0 * 64 + 12, (x1 + 1) * 64 - 12)
+        v = find(t, VARIA)
+        if v and v["pose"] != 0x37:
+            came = list(pos(t))
+            break
+    for i in range(120):
+        v = find(t, VARIA)
+        if came or (v and v["pose"] != 0x37):
+            came = came or list(pos(t))
+            break
+        t.run(1)
+    r["came_at"] = came
+    want(came is not None, "start: the Varia Core-X did not come: %r", find(t, VARIA))
+    me = {"hp": None}
+    t.write(SOMA_HP, 16, 9999)
+    hh = {"steps": [], "last": None}
+    b0, w0, k0 = t.read(BOSS + 8, 16), t.read(0x03006066, 16), t.read(0x03006069, 8)
+
+    def body():
+        soma_hits(t, me)
+        s = watch_health(t, MEGA_X, hh, True)
+        if s is None:
+            hh["last"] = None
+        return None if s is None or s["hp"] == 0 else s
+
+    for i in range(200):                    # it grows to its size first (mf VariaSuitAbilitySpawning)
+        m = find(t, MEGA_X, True)
+        if m and m["st"] & 0x8000 == 0:
+            break
+        t.run(1)
+    took = swing_bot(t, body, 9000)
+    f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
+                      "swing_dealt": t.read(0x03006066, 16) - w0, "kills": t.read(0x03006069, 8) - k0,
+                      "his_falls": me.get("falls", []), "at": list(pos(t))}
+    t.shot(os.path.join(out, "megax-1-fight.png"))
+    want(took is not None, "fight: Mega-X outlived 9,000 frames of his heavy swings: %r", f)
+    want(f["steps"] and all(st["took"] >= 4 for st in f["steps"][:-1]),
+         "fight: a heavy swing took less than 4 (the boss scale): %r", f["steps"])
+    want(f["steps"] and all(st["immune_after"] is not None for st in f["steps"][:-1]),
+         "fight: Mega-X did not react to a hit (immune for 60 frames) as to a charged shot: %r", f["steps"])
+    want(f["his_falls"], "fight: Mega-X and its shields never hurt him")
+    if took is None:
+        return
+    shell = None
+    for i in range(600):
+        t.run(1)
+        shell = find(t, VARIA_SHELL, True)
+        if shell and not shell["st"] & 0x8000:
+            break
+        shell = None
+    want(shell is not None, "core: the Varia Core-X's shell did not open to his attacks: %r", sprites(t))
+    d1, hs = t.read(SOUL_DEALT, 16), {"steps": [], "last": None}
+    took, throws = spear_bot(t, lambda: ((lambda s: None if s is None or s["hp"] == 0 else
+                                          (dict(s, x=-9999) if s["pr"] & 0x40 else s))
+                                         (watch_health(t, VARIA_SHELL, hs, True))),
+                             9000)
+    c = r["core"] = {"frames": took, "throws": throws, "dealt": t.read(SOUL_DEALT, 16) - d1, "steps": len(hs["steps"]),
+                     "at": list(pos(t))}
+    want(took is not None and c["dealt"] >= 180, "core: his spears did not break the shell (180): %r", c)
+    if took is None:
+        return
+    rest = None
+    for i in range(900):
+        t.run(1)
+        k = find(t, VARIA)
+        if k and k["pose"] == POSE_RESTING:
+            rest = k
+            break
+    r["rest"] = rest and [rest["x"], rest["y"]]
+    want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    # Under it: the middle block (15-18, row 21, its top at y 1344) is the floor below the target, 64 px over the pit's
+    # floor: from beside it a jump and the double jump onto it; then from under the core a jump with the double jump.
+    r["onto"] = onto_block(t, 15, 18, 1344)
+    want(r["onto"]["y"] == 1343, "absorb: he did not get onto the block under the core: %r", r["onto"])
+    walk_under(t, rest["x"])
+    r["_rec0"] = bytes(t.mem(REC, 0x200))
+    r["absorb"] = absorb_jump(t, rest["x"], None)
+    want(r["absorb"]["absorbed_after"] is not None, "absorb: the jump did not reach the core: %r", r["absorb"])
+    from . import soma_pickups_major as PM
+    PM.box_cycle(t, MAJOR_MEGA, os.path.join(out, "megax-2-box.png"), r, "box")
+    given(t, want, r, "megax", "Mega-X", MAJOR_MEGA, exp)
+    r["free"] = free_after(t)
+    want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+megax.weapon = BROADSWORD
+
+SCIENTIST, WIDE_CORE, WIDE_EYE = 0x53, 0x57, 0x55
+MAJOR_WIDE = 0xC                        # MARS MajorLocation_WideCoreX
+WIDE_PIT = (192, 959)                   # room 3/25's lower floor (blocks 3-14, row 21's top at y 1344)
+
+
+def wide(t, want, r, out):
+    exp = spot_thing("Wide Core-X")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 3, 50)
+    want(r["room"] == [3, 25], "the warp did not reach Sector 3 room 25: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)          # Malphas's double jump (the Quarantine Bay's, lane P)
+    hold(t, "LEFT", 200)                # from the right door down the ledges into the room's lower part
+    to_x(t, 640)
+    sc = find(t, SCIENTIST)
+    want(sc is not None and pos(t)[1] == 1343, "the scientist is not there, or he is not on its floor: %r %r", sc,
+         pos(t))
+    # mf scientist.c: hit (its stun timer 5 or more), the scientist turns, then becomes the Wide Core-X.
+    formed = None
+    for i in range(400):
+        hold(t, "B" if i % 12 < 3 else "none", 1)
+        if find(t, WIDE_CORE):
+            formed = i
+            break
+    r["formed_after"] = formed
+    want(formed is not None, "start: his swing did not turn the scientist into the Wide Core-X: %r", sprites(t))
+    if formed is None:
+        return
+    me = {"hp": None}
+    t.write(SOMA_HP, 16, 9999)
+    hh = {"steps": [], "last": None}
+    b0, d0 = t.read(BOSS + 8, 16), t.read(SOUL_DEALT, 16)
+
+    def eye():
+        soma_hits(t, me)
+        e = watch_health(t, WIDE_EYE, hh, True)
+        if e is None or e["hp"] == 0:
+            return None if (e is None and hh["last"] is not None) or (e and e["hp"] == 0) else dict(
+                find(t, WIDE_CORE) or {"i": 99, "x": -9999, "y": 0}, x=-9999)
+        if e["st"] & 0x8000:                        # closed: projectiles pass it
+            return dict(e, x=-9999) if abs(e["x"] - pos(t)[0]) >= 120 else e
+        return e
+
+    took, throws = spear_bot(t, eye, 9000, room=WIDE_PIT)
+    f = r["fight"] = {"frames": took, "throws": throws, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
+                      "dealt": t.read(SOUL_DEALT, 16) - d0, "his_falls": me.get("falls", []), "at": list(pos(t))}
+    t.shot(os.path.join(out, "wide-1-fight.png"))
+    want(took is not None, "fight: the eye outlived 9,000 frames of his spears: %r", dict(f, steps=len(f["steps"])))
+    want(f["dealt"] >= 150 and all(st["took"] >= 4 for st in f["steps"][:-1]),
+         "fight: the eye did not take 150 by spears on the boss scale: %r", f)
+    want(f["his_falls"], "fight: the Wide Core-X never hurt him")
+    if took is None:
+        return
+    rest = None
+    for i in range(900):
+        t.run(1)
+        k = find(t, WIDE_CORE)
+        if k and k["pose"] == POSE_RESTING:
+            rest = k
+            break
+    r["rest"] = rest and [rest["x"], rest["y"]]
+    want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    walk_under(t, rest["x"])
+    r["_rec0"] = bytes(t.mem(REC, 0x200))
+    r["absorb"] = absorb_jump(t, rest["x"], None)
+    want(r["absorb"]["absorbed_after"] is not None, "absorb: the jump did not reach the core: %r", r["absorb"])
+    from . import soma_pickups_major as PM
+    PM.box_cycle(t, MAJOR_WIDE, os.path.join(out, "wide-2-box.png"), r, "box")
+    given(t, want, r, "wide", "Wide Core-X", MAJOR_WIDE, exp)
+    r["free"] = free_after(t)
+    want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+def jump_to(t, lo, hi):
+    """A jump (A held 24 frames) steered to land between x lo and hi; until he stands again."""
+    air, still, py = 0, 0, pos(t)[1]
+    for i in range(160):
+        x = pos(t)[0]
+        d = "RIGHT" if x < lo else ("LEFT" if x > hi else None)
+        t.keys("+".join(([d] if d else []) + (["A"] if i < 24 else [])) or "none")
+        t.run(1)
+        y = pos(t)[1]
+        air += y != py
+        still = still + 1 if y == py else 0
+        py = y
+        if air and still >= 3:
+            break
+    t.keys("none")
+    t.run(4)
+
+
+def onto_block(t, b0, b1, top):
+    """From the floor beside blocks b0-b1 (whose top is at y top, about 64 px over him) onto them, as a player does:
+    1.25 blocks from the nearer end, a jump straight up (A 14 frames), let go, and the double jump toward the blocks
+    (Malphas; 4.125 px a frame) held; measured in Mega-X's room (m8-soma-bosses.md 8.2). Facts of the climb."""
+    x = pos(t)[0]
+    left = abs(x - b0 * 64) < abs(x - (b1 + 1) * 64)
+    to_x(t, b0 * 64 - 80 if left else (b1 + 1) * 64 + 80)
+    toward = "RIGHT" if left else "LEFT"
+    for kk, n in (("A", 14), ("none", 4), (toward + "+A", 16), (toward, 30), ("none", 10)):
+        hold(t, kk, n)
+    x, y = pos(t)
+    return {"x": x, "y": y}
+
+
+def walk_under(t, cx):
+    """Walk (and jump down or up a ledge if need be) until his x is within 8 of cx."""
+    for _ in range(4):
+        to_x(t, cx)
+        if abs(pos(t)[0] - cx) <= 8:
+            return
+        jump_to(t, cx - 16, cx + 16)
+
+
+def absorb_jump(t, cx, away):
+    """A jump (A held 12 frames), let go, the second jump (Malphas) held, steering toward x cx; until the core is
+    absorbed (a primary in pose 0x5F) or he lands again. Facts of the jump."""
+    res = {"from": list(pos(t)), "absorbed_after": None}
+    top = pos(t)[1]
+    for i in range(120):
+        x, y = pos(t)
+        top = min(top, y)
+        d = "LEFT" if x > cx + 8 else ("RIGHT" if x < cx - 8 else None)
+        a = i < 12 or 15 <= i < 30
+        t.keys("+".join(([d] if d else []) + (["A"] if a else [])) or "none")
+        t.run(1)
+        if any(s["pose"] == POSE_ABSORBED and not s["sec"] for s in sprites(t)):
+            res["absorbed_after"] = i + 1
+            break
+        if i > 20 and t.read(0x03006002, 8):          # soma.c SomaState +2: on the ground again
+            break
+    t.keys("none")
+    res["top_y"], res["at"] = top, list(pos(t))
+    return res
+
+
+def run(check, which, mut_define, pickups=False):
+    """pickups (round 3): the playtest image as make samus-mode builds it, Soma's pickups too, so that a Core-X gives
+    the spot's soul or weapon (m8-soma-pickups.md 10)."""
     if C.base_unavailable("mars"):
         return C.base_unavailable("mars")
     out = C.out_dir(check)
@@ -341,9 +872,12 @@ def run(check, which, mut_define):
     opts = dict(C.base_opts("mars"))
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json"))
+    if pickups:
+        opts["soma_pickups"] = PK_SEED
     defines = {mut_define[mut]: 1} if mut in mut_define else None
-    img, _ = C.build_variant("soma-boss" + ("-mut-" + mut if defines else ""), units="all", front_end=True,
-                             hero_screen=True, hero_units=True, links=sm["links"], defines=defines, **opts)
+    img, _ = C.build_variant("soma-boss" + ("-pk" if pickups else "") + ("-mut-" + mut if defines else ""),
+                             units="all", front_end=True, hero_screen=True, hero_units=True, links=sm["links"],
+                             defines=defines, **opts)
     res, problems = {"mutation": mut or None}, []
 
     def want(cond, msg, *a):
@@ -354,7 +888,7 @@ def run(check, which, mut_define):
     P = []
     p = AP.Play(t, P)
     try:
-        to_station(t, p, P, want)
+        to_station(t, p, P, want, weapon=getattr(which, "weapon", None))
         which(t, want, res, out)
         res["problems_play"] = P + p.violations
     finally:
@@ -365,7 +899,7 @@ def run(check, which, mut_define):
     return not problems, res
 
 
-MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI"}
+MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_MUT_HEAVY_BEAM"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -376,4 +910,18 @@ def soma_boss_zazabi(check="soma-boss-zazabi"):
     return run(check, zazabi, MUT)
 
 
-CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_zazabi}
+def soma_boss_serris(check="soma-boss-serris"):
+    return run(check, serris, MUT, pickups=True)
+
+
+def soma_boss_megax(check="soma-boss-megax"):
+    return run(check, megax, MUT, pickups=True)
+
+
+def soma_boss_wide(check="soma-boss-wide"):
+    return run(check, wide, MUT, pickups=True)
+
+
+CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_zazabi,
+          "soma-boss-serris": soma_boss_serris, "soma-boss-megax": soma_boss_megax,
+          "soma-boss-wide": soma_boss_wide}
