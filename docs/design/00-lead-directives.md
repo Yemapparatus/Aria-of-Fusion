@@ -1578,3 +1578,40 @@ What this fixes:
 - **Reading:** his pose while hanging is a borrowed one of his, as for the ladders (decision 6); the pull-up follows
   Samus's own path, as the ladder's pull-up does (`m8-soma-mode.md` 41).
 
+
+## 2026-11-18: Samus in the castle, small bugs and two rules
+
+> I have some small bugs in the Samus side of things to report:
+>
+> * Psuedo screw attack is wayyy too strong. It should be equal in strength to the damage of one charged beam shot
+>   (whatever beam Samus currently has)
+> * Samus spawns in to the Chaos Phase 2 too low into the floor
+> * Dryad was able to hit me with seeds and stun me and then hit me with more seeds while I was stunned, effectively
+>   stunlocking me. Should probably be invulnerable to seeds while actively being hit by them
+> * Samus bonks on the ledge at the start of the hallway leading to the waterfall, she should be able to store a
+>   shinespark here.
+>
+> Two bigger notes:
+>
+> * The statues in Chaos Phase 1 need a function for Samus. For Soma they lock up his souls. For Samus let's lock her
+>   abilities.
+
+> Red statue: Samus can't charge her beam
+> Blue statue: Samus can't use Screw Attack or Space Jump
+> Yellow Statue: Samus can't use missiles
+>
+> Also, change the waterfall so the requirement is two-pronged: Must have gravity suit, and must be speed-boosting or
+> shinesparking to get through. In kind with that change, make it so Samus has the undine effect while she's running
+> in a speed boost, so she can run along the surface of the water, but only while in a speed boost
+
+What this fixes:
+
+- **To repair:** her pseudo Screw Attack hits as hard as one charged shot of the beam she has (not more); her arrival
+  in Chaos's second phase stands her in the floor; a Dryad's seeds hit her again while she is stunned by them (she is
+  to take no seed while their hit holds her); she bonks on the ledge at the start of the hallway to the waterfall,
+  where a shinespark should be storable.
+- **Chaos's first phase, its statues lock her abilities** as they lock Soma's souls: the red statue her charge, the
+  blue her Screw Attack and Space Jump, the yellow her missiles.
+- **The waterfall asks two things:** the Gravity Suit, and a Speed Booster run or a shinespark through it.
+- **She runs on water while she boosts**, as Undine lets Soma walk on it; only while the boost lasts.
+- The second "bigger note" did not come through; to ask.
