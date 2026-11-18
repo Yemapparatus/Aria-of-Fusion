@@ -695,3 +695,28 @@ raised) as the yardstick; K sets his HP to what C took; T compares. VERIFIED (20
 (attack 196, type 8); in K the spin killed him from 181 and her energy stayed 99; in T the spin took 181 (attack 196,
 type 19) and she lost 5 (99 -> 94). Mutations: `figure` (`SM_MUT_PSEUDO_FIGURE`, the old figure): T took 890 against
 181; fails. `none` (`SM_MUT_NO_PSEUDO_SCREW`): K and T fail.
+
+## 25. The waterfall: the Gravity Suit and a Speed Booster run or a shinespark
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "change the waterfall so the requirement is two-pronged: Must have
+gravity suit, and must be speed-boosting or shinesparking to get through".
+
+07-33 (read from the ROM, `tools/spikes/samus-water/room_cells.py`; VERIFIED): 512 px wide; the pool x 64-383, its
+surface at y 1184 and its floor at 1216; the falling water x 352-383 above it, down to y 1175; the ground of the
+surface level (feet at 1183) left of x 64 and right of x 384, with the room's exits on that level. Section 3's push
+zone (x 344-392, y 1088-1232) covers the pool's right end and the right side's lip, so the way on, at the surface
+level, crosses it.
+
+Now (`src/samus/samus.c` `waterfall_check`) she passes only with the Gravity Suit **and** while Fusion has her
+speed-boosting (`gSamusData.speedboostingCounter`, +6, non-zero: Fusion's own test of a damaging Speed Booster run,
+mf `SpriteUtilCheckSamusDamagingPose`, read; Fusion holds it at 1 through a shinespark too) or in a shinespark's poses
+(0x23-0x25, the delay before, the spark, the delay after). Otherwise Fusion's knock-back throws her as before. A run
+that ends inside the zone (she stops, or meets a wall) is thrown at once.
+
+Check `samus-waterfall-mars-demo`, extended (sessions N, S as before; G changed; B and K new). Fusion's boost needs
+140 frames of running before its cap rises, and no floor of 07-33 is that long, so B puts her run in place once Fusion
+has her running (its run counter, +0x0F, 160; her x velocity at the boost's cap, 0xA0), and Fusion's running keeps it.
+VERIFIED (2026-11-18): G (Gravity, walking) thrown twice, never past x 345; B (Gravity, the boost, LEFT from x 460)
+no throw, from 460 to 228, the counter running 36 frames; K (Gravity, a stored spark, RIGHT from x 40) no throw,
+the spark (poses 0x23, 0x24) to x 472. Mutations: `gravity` (`SM_MUT_WATERFALL_GRAVITY_ONLY`, the suit alone as
+before): G is not thrown; fails. `none`: S and G walk to x 376 (the pool's right wall) unthrown; fails.

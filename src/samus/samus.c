@@ -2104,8 +2104,14 @@ static void splash_check(void)
  * without the Gravity Suit, her position (slot 0's, which follows her) inside a kind-2 zone gives her Fusion's own
  * knock-back (SPOSE_KNOCKBACK_REQUEST, mf SamusSetKnockbackPose: thrown away from where she faces, no energy taken,
  * no invincibility). With the suit she walks through.
+ * The lead, 2026-11-18: "change the waterfall so the requirement is two-pronged: Must have gravity suit, and must be
+ * speed-boosting or shinesparking to get through". So she passes only with the Gravity Suit AND while Fusion has her
+ * speed-boosting (gSamusData.speedboostingCounter, +6, non-zero: the test of Fusion's own SpriteUtilCheckSamusDamaging-
+ * Pose, mf sprite_util.c, read; Fusion also holds it at 1 through a shinespark) or in a shinespark's poses
+ * (SPOSE_DELAY_BEFORE_SHINESPARKING..SPOSE_DELAY_AFTER_SHINESPARKING, 0x23-0x25); otherwise she is thrown back as
+ * before. m7-sixth-report.md 25.
  * WFALL+0 u16 throws, +2 test switch (bit 0: never), +4 u16 frames she was inside a push zone (+6 puzzle_check's).
- * SM_MUT_NO_WATERFALL is the check's breakage. */
+ * SM_MUT_NO_WATERFALL is the check's breakage; SM_MUT_WATERFALL_GRAVITY_ONLY the second: the suit alone, as before. */
 #define WFALL          0x0203F698u
 #define WFALL_THROWS   (*(volatile u16 *)WFALL)
 #define WFALL_SWITCH   (*(volatile u8 *)(WFALL + 2))
@@ -2117,8 +2123,15 @@ static void waterfall_check(void)
     u32 e, pose = F8(gSamusData + 1);
     const volatile u8 *ent = 0, *z;
     s32 x, y;
-    if ((WFALL_SWITCH & 1) || (F8(F_EQUIPMENT_C) & 0x20) || !(KINDS & K_ZONE))
+    if ((WFALL_SWITCH & 1) || !(KINDS & K_ZONE))
         return;
+#ifdef SM_MUT_WATERFALL_GRAVITY_ONLY
+    if (F8(F_EQUIPMENT_C) & 0x20)
+        return;
+#else
+    if ((F8(F_EQUIPMENT_C) & 0x20) && (F8(gSamusData + 6) || (pose >= 0x23 && pose <= 0x25)))
+        return;                                        /* the suit, and a Speed Booster run or a shinespark */
+#endif
     for (e = 0x1B; e <= 0x48 && !ent; e++)
         if ((*(volatile u32 *)(0x020004E4u + e * 0x84) | 1) == ((u32)sm_aria_object0c_update | 1))
             ent = (const volatile u8 *)(0x020004E4u + e * 0x84);
@@ -2912,7 +2925,7 @@ void sm_update(u8 *e)
     ailment_step();                                    /* m5 42: poison and curse, Aria's clock, her terms */
     splash_check();                                    /* m5 42: Aria's splash when she goes in or out of water */
     spike_check();                                     /* m5: Aria's spikes under her feet */
-    waterfall_check();                                 /* m7: falling water throws her back without Gravity */
+    waterfall_check();                                 /* m7: falling water throws her back (Gravity + boost) */
     puzzle_check();                                    /* m7: the Study's back-dash head opens for her */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own
