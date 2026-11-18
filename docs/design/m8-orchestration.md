@@ -99,3 +99,31 @@ functions and tables in `soma.c` and `soma_gfx.c`, which are lane W's; lane W pu
 sheet's own (0x10-0x1F, 0x30-0x3F) and OBJ palette row 1. Round 3, not started: the bosses after Zazabi, the rest of
 the souls in the survey's order, whatever the lead's first play turns up.
 
+## 9. Round 2 done; round 3 planned, not started (2026-11-18)
+
+Round 2 ran as planned: nine agents, every piece committed, the three branches merged (`ba1bd1f`, `84b51e6`,
+`f7dfecd`, `1fbd7a3`). The orchestrator's own run of `make test JOBS=10` on the merged trunk: 187 unit tests and 214
+emulator checks, all PASS; the playtest image's SHA-1 e48b267d87569d5bfa9410e2f7f1680ff9632ac1, as the integration's
+note says. Lane P's walk (`m8-soma-pickups.md` 13): a new Soma walks by himself from the ship to the Quarantine Bay
+(the double jump) and the Main Deck's data room (Slime), then everything is shut. Nobody has played the image.
+
+Round 3 is not started: the account's weekly usage stood at 98 % when round 2 ended, and a round costs about 6 %. It
+starts when the weekly allowance resets or on the lead's word, with the same rules (sections 2 to 4) and one fresh
+Opus 5.5 agent a piece:
+
+| Lane | Where | Pieces, in order |
+|---|---|---|
+| E, engine | the main checkout | E8 a weapon's attack read as a byte (Burtgang's 306: `combat.c` `sc_bal` and `swing_start` read record +0xA as a byte; Aria's is a halfword); E9 the walk's blockers 3 to 6 of `m8-soma-pickups.md` 13.3 (the Gerons' cost in MP and time, the stabilizer parasite immune to his swing, Sector 1 room 14's gate, the shot block at his feet in 2/0), re-walked with round 2's figures; E10 Aria's LEVEL UP sign (a free OBJ row measured first), the Giant Ghost's and Mandragora's sounds |
+| P, pickups and placement | worktree `.claude/worktrees/soma-r3-pickups`, branch `soma/r3-pickups` | P5 the lead's placement decisions of `m8-soma-pickups.md` 13.6, once given; P6 the walk on, from where the decisions open it, as far as the slice goes; Samus at room 71; MARS's two metroid spots on the bare base |
+| B, bosses | worktree `.claude/worktrees/soma-r3-bosses`, branch `soma/r3-bosses` | the item bosses after Zazabi in the placement's order (Serris, Yakuza, Nettori and on), as round 1 did the first three |
+| O, other souls | worktree `.claude/worktrees/soma-r3-souls`, branch `soma/r3-souls` | the canisters in the survey's order (`m8-soma-souls.md`), the first canister's souls first |
+| W, weapons | worktree `.claude/worktrees/soma-r3-weapons`, branch `soma/r3-weapons` | the guns' spark, case, muzzle and sounds; Valmanway's whip rule; the air box one frame behind |
+| I, integration | the main checkout, once lane E has finished | as section 5 |
+
+Reserved IWRAM beyond what is taken (read `m3-heroes.md` 6 first; lane E has no OBJ tiles left in Samus's beam rows):
+lane P 0x03006660-0x0300669F, lane B 0x030066A0-0x030066FF, lane O 0x03006700-0x0300677F, lane W 0x03006780-0x030067BF,
+lane E 0x030067C0-0x030067FF; each measured free with a canary before use. Waiting for the lead, not for an agent:
+`m8-soma-pickups.md` 13.6 (Skeleton Blaze and Arachnus; Sector 2 room 31), the swing's reach on blocks and hatches
+(`m8-soma-weapons.md`), the damage number's figure and the boss scale (`m8-soma-mode.md` 46 and 47), the lidded
+pockets (`m8-soma-mode.md` 16).
+
