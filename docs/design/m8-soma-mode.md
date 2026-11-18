@@ -171,7 +171,8 @@ against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, d
   times a factor set so that a sector cleared gives about what the castle area of the same rank gives a vanilla Soma;
   Aria's LEVEL UP shown on the station. A figure for the lead to tune after a first play.
 - **Weapons.** Every weapon is drawn with the Knife's graphics (`m4-soma-combat.md` 7); the castle's 28 weapons need
-  their own graphics and swing classes before they can be placed.
+  their own graphics and swing classes before they can be placed. **Drawn and swung since round 2: section 51 and
+  `m8-soma-weapons.md`** (Valmanway's whip rule and the Handgun's shot pictures are left).
 - **Items.** Potions and the other consumables used from his menu; armour and accessories counted in the damage he
   takes (his provisional rule, `m4-soma-life.md` 4).
 
@@ -184,6 +185,14 @@ against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, d
   **It was not; built: section 45.**
 - Navigation pads seize either hero; on the vanilla base Adam's briefing never ended with Soma (`m4-survey-station.md`
   1, VERIFIED then); not tried on MARS.
+- Found by lane P's walk of round 2 (`m8-soma-pickups.md` 13.3, VERIFIED there by the walker), lane E's to answer:
+  the Missile Gerons cost him 7 spears and about 12 s of waiting for MP among enemies (he died once); Sector 1 room
+  4's hatch stays shut (its parasite is immune to his swing) and room 14's gate (sprite 0x16) is not opened by his
+  swing or spear from the east; Sector 2 room 0's shot block at his feet (0x53) is missed by every attack he has
+  (swing, crouch swing, spear); at level 1 Sector 2's enemies nearly kill him (room 3 took 316 of 320 HP, room 23
+  killed him). Since then lane E's E7 changed his attack and defence (section 47) and lane W his swing (section 51):
+  the `soma-walk` check (the ship to the data room) passes on the merged image, but the spike's legs past those blocks
+  were not re-run there (round 2's integration, section 51).
 
 ## 7. Bosses and the story
 
@@ -206,7 +215,7 @@ and every item boss beaten first; a decision, 9).
 | Experience | station kills give experience; Aria's levels on the station | 1 aw |
 | Weapons | the castle's 28 weapons drawn and swung on the station | 1 to 1.5 aw |
 | Gate souls | the ten souls of 5 and their block breaking (4) | 3 aw |
-| Every other soul | about 105 souls on the station, in the canisters' order; a survey by kind first | not sized: likely the largest piece (8 aw or more, ASSUMED) |
+| Every other soul | about 105 souls on the station, in the canisters' order; a survey by kind first | not sized: likely the largest piece (8 aw or more, ASSUMED); **lane O's survey of round 2: about 19 aw (ASSUMED estimates, `m8-soma-souls.md` 2)** |
 | Water, hazards, ladders, raised holes | the lead's water rule, Fusion's rates, climbing, 4.1 | 2 aw (ladder art apart) |
 | Faults of 6 | | 1.5 aw |
 | Bosses | the eleven item bosses as Soma, then the SA-X and the rest | 2 to 4 aw (not sized: nothing measured) |
@@ -440,6 +449,10 @@ room); the lidded pockets (section 16) wait for the lead.
 
 ## 18. The placement, a first table for the lead (2026-11-17)
 
+(Round 2: the table as built is `seeds/soma-pickups.json` (`m8-soma-pickups.md` 2); the Quarantine Bay is Main Deck
+room 71, whose tank is now written into the loaded room so Malphas is taken on his first visit (`m8-soma-pickups.md`
+12); how far a new Soma gets by himself is `m8-soma-pickups.md` 13.)
+
 `tools/soma_pickups.py table` deals the castle's own room pickups onto the station's spots by the approved rules
 (sections 3.1 and 3.2, and the lead's later word: every soul, the canisters holding several). First version: the
 spots in vanilla Fusion's order (the ability spots in MARS's list order, which is the story's; the others by the
@@ -668,7 +681,9 @@ sprite's health at 0 after Fusion's own `ProjectileDealDamage`; the factor in `s
 Found on the way, not changed: his standing slash does not reach a Hornoad on the floor. The slash's box runs from 18
 to 39 px above his feet (`soma.c` sProf, measured in Aria in stage 4), the Hornoad is 16 px tall, so on flat ground he
 must crouch to hit it (the crouched box is 13 px lower). The check puts the Hornoad at his chest. Whether Aria's own
-slash reaches the castle's low enemies standing was not measured; for the lead's first play.
+slash reaches the castle's low enemies standing was not measured; for the lead's first play. **Answered in round 2
+(lane W, `m8-soma-weapons.md` 16):** Aria's standing Knife does not reach them either (below 23 px tall, measured in
+the castle); the station now uses Aria's own box, so it is the same there.
 
 Not done: Aria's LEVEL UP sign on the station; a kill by the spear driven in a check (the same call, INFERRED);
 Aria's x 1.2 for its player block's +4 bit 25 (its kill code applies it; what the bit means is not established); a
@@ -1737,3 +1752,46 @@ set to 83, one short of level 2, his swings at 00-03's zombies; `build/soma-comb
   lane E's tile rows have none left (section 46); a row must first be measured free while he plays, and the station's
   60-frame stop (Fusion's own time-stop, as MARS's item jingle uses) designed. Left for the next agent of the lane,
   with these figures.
+
+## 51. Integration of round 2: pickups, weapons and souls merged (2026-11-17)
+
+Lane E worked in the main checkout (sections 35-50). Lanes P, W and O worked in worktrees; they were merged into
+`m1/crossing-prototype` with `git merge --no-ff`, each after its notes said the suite was green at its last commit
+and its worktree was clean (VERIFIED: `git status` in each), and after its diff was read: `soma/r2-pickups` at 2c76237
+(merge ba1bd1f), `soma/r2-weapons` at 89f9e32 (84b51e6), `soma/r2-souls` at 7db82ba (f7dfecd). Their write-ups are
+`m8-soma-pickups.md` 12-13 (the Quarantine Bay's tank, round 1's gaps, the first slice walked with keys),
+`m8-soma-weapons.md` (the castle's weapons drawn, then swung by class) and `m8-soma-souls.md` (every other soul
+surveyed by kind; the stat yellow souls).
+
+- **Conflicts and how they were resolved** (VERIFIED, each file read after the merge):
+  - `src/soma/symbols.txt`: the blocks appended at the end by lanes E, P, W and O, all kept.
+  - `combat.c` `sc_swing_begin`: lane E's E7 writes the swing's worth (Aria's ATK, `weapon_worth`) into WeapState +2
+    after `soma.c` `swing_start`; lane W replaced the three-class animation table with `weapons.c` `sw_anim` and
+    `sw_end_anim`. Both kept: the worth is written, then lane W's animation and recovery are chosen.
+  - `soma_gfx.c` `sa_hero_draw`: lane E's Giant Ghost (in front of him) and elevator panel, then lane W's weapon
+    (`sw_draw`), then his body. The order of the ghost against the weapon in OAM was not measured in Aria (ASSUMED:
+    the two seldom show together, the ghost being a red soul thrown with UP+B).
+  - `soma.c` `swing_start` and `life.c` `soma_damage_in`: lane O hooked the weapon's own ATK and the constant DEF, which
+    lane E's E7 had replaced by Aria's own figures. Lane O's hooks were moved onto E7's figures instead: `combat.c`
+    `weapon_worth` gives `souls_swing_atk(ATK)` x the weapon kind's 16ths, and `sc_def` gives `souls_def(DEF)`, which
+    `life.c` and `soma.c` take damage through. No double count: E7 reads his stats from the record without the
+    yellow soul (its section 47 says so), and the check below gives Aria's own figures exactly (VERIFIED).
+  - `tools/emu_checks/soma_souls.py`: its yardstick changed with E7 (DEF was 11 + the soul's part, ATK the weapon's +
+    the soul's part); it now wants Aria's own DEF after the soul and Aria's own ATK after the soul with the record's
+    Broadsword in place of the weapon Aria wore. Result: none ATK 30, DEF 11; Triton ATK 46; Dead Crusader DEF 19;
+    Red Crow as none (VERIFIED, `soma-souls-stats`). Its mutation `none` still fails it (VERIFIED, recorded in
+    `build/mut-souls-none-r2i`).
+  - Lane W's `swing_hit` already skips hidden and projectile-proof sprites (lane E's E6 note asked for it) and still
+    calls `sa_ProjecileDealDamage`, which lane E's macro routes to the damage numbers (VERIFIED by reading).
+- **Nothing claimed twice** (VERIFIED): the 77 patch sites of `src/*/patches.json` do not overlap by engine, address,
+  length and base (a script; `fusion-mars-tank-index` ends where `soma-pk-tank` begins); `make guards` all ok. RAM:
+  lane E up to 0x030064FF in its reserve, lane P inside 0x03006400-0x0300647F, lane W 0x03006540-0x0300659B, lane O
+  none; lane W's EWRAM 0x02018000-0x02019BFF is named by no other file in `src/` (grep). OBJ tiles: lane W
+  0x10-0x1F/0x30-0x3F, lane E 0x80-0xBF's soul rows; palette rows: lane W 1, lane E 2 and 3 (read only). The rows are
+  in `m3-heroes.md` 6.
+- `make test JOBS=10`: 187 unit tests OK, 214 emulator checks PASS, none failed or skipped, on the first run after the
+  three merges (VERIFIED). `make samus-mode`: SHA-1 e48b267d87569d5bfa9410e2f7f1680ff9632ac1, the same as the suite's
+  `samus-mode` check image (VERIFIED). `make demo`: 8c23d7a3e2cabb4de157f349f4dbaa88aa3a65fc.
+- Not done: nobody played the merged image; the walk's legs past the first slice (`m8-soma-pickups.md` 13.3) were not
+  re-run with lane E's new balance and lane W's swing (only `soma-walk`, which passes); no new mutation runs other
+  than the souls check's.
