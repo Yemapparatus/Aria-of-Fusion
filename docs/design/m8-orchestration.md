@@ -127,3 +127,28 @@ lane E 0x030067C0-0x030067FF; each measured free with a canary before use. Waiti
 (`m8-soma-weapons.md`), the damage number's figure and the boss scale (`m8-soma-mode.md` 46 and 47), the lidded
 pockets (`m8-soma-mode.md` 16).
 
+## 10. Round 3 as started (2026-11-18): the lead's playtest notes first
+
+Before round 3 started the lead asked for the ledge grab (built in this session, `m8-soma-mode.md` 52) and sent ten
+playtest notes (`00-lead-directives.md`, 2026-11-18). The notes come first; section 9's pieces follow in the same lanes.
+The weekly allowance had reset. Another session (Samus in the castle) writes in the main checkout at the same time, so
+**every lane of round 3 works in a worktree**, the engine's too, and only the integration writes in the main checkout:
+it merges a branch only when the other session's uncommitted files do not meet that branch's, and never commits files
+it did not merge or write.
+
+| Lane | Worktree, branch | Pieces, in order |
+|---|---|---|
+| E, engine | `soma-r3-engine`, `soma/r3-engine` | E8 the back-dash cancelling a swing as Aria does; E9 the Slime: gone at a door, hitting again after a ricochet; E10 red souls' strength (the spear = one missile); E11 his holding-up pose; E12 a weapon's attack read as a byte; E13 the walk's blockers 3-6 and the LEVEL UP sign (section 9) |
+| P, pickups | `soma-r3-pickups`, `soma/r3-pickups` | P5 Grave Keeper out of the first canister; P6 Aria's item sprites at the station's spots; P7 a canister broken as Aria's, the souls flying into him; P8 the walk on past Arachnus's arena |
+| X, X parasites | `soma-r3-x`, `soma/r3-x` | X1 green X for Soma; X2 the Gadora's red X in its colours |
+| B, bosses | `soma-r3-bosses`, `soma/r3-bosses` | the item bosses after Zazabi in the placement's order |
+| O, other souls | `soma-r3-souls`, `soma/r3-souls` | the canisters in the survey's order |
+| I, integration | the main checkout | as section 5, with the rule above |
+
+Who may write what: lane E the movement, swing and thrown-soul code (`soma.c`, `combat.c`, `soma_gfx.c`, `numbers.h`,
+`boss.c` hooks); lane P `tools/soma_pickups.py`, the seed, `src/soma/pickups.c` and the Fusion item hooks; lane X
+`life.c`'s X-parasite part and new hooks for the X's kind and palette; lane B `boss.c`; lane O `souls.c`. Elsewhere only
+small hooks marked with the lane. Shared documents (`m8-soma-mode.md`, `m3-heroes.md`, `CLAUDE.md`, `tools/README.md`,
+`docs/README.md`) are the integration's: lanes list what to add. Reserved IWRAM as section 9 (lane X:
+0x03006800-0x0300683F); read `m3-heroes.md` 6 first: `struct Fault`'s spare bytes are `struct Bal`'s.
+
