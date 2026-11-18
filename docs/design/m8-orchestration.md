@@ -152,3 +152,18 @@ small hooks marked with the lane. Shared documents (`m8-soma-mode.md`, `m3-heroe
 `docs/README.md`) are the integration's: lanes list what to add. Reserved IWRAM as section 9 (lane X:
 0x03006800-0x0300683F); read `m3-heroes.md` 6 first: `struct Fault`'s spare bytes are `struct Bal`'s.
 
+## 11. Which model does what (the lead, 2026-11-18: "Mind your usage")
+
+From round 4 on (round 3 was already running on Opus 5.5), each agent is given the cheapest model that does the piece
+as well:
+
+| Model | Work |
+|---|---|
+| Opus 5.5 | measuring the vanilla game and building what changes behaviour in `src/`; patch sites and RAM claims; the integration's merges where lanes meet; any check that must prove a rule (choosing what to compare with vanilla, the mutation); judging a finding or a note before the lead hears of it |
+| Sonnet 5.5 | well-bounded work on what an Opus piece has settled: extending a check to a case it names, a spike that dumps data on a known plan, generator and seed edits by a stated rule, the walker's runs and their blocker lists, write-ups of measured results, the integration's rows, counts and index lines, running the suite and sorting failures by owner |
+| Haiku 5.5 | lookups: an address or symbol in `ref/`, which file holds a function, a value in a log or summary, a list of files or checks |
+
+Guards, so that quality does not suffer: what a Sonnet or Haiku agent returns that a decision rests on is read by the
+orchestrator or an Opus agent before it is acted on; a Sonnet piece that turns out to need measurement or a new rule
+stops and says so, and the piece goes to Opus; code under `src/` that changes behaviour is not written by Haiku.
+

@@ -1666,3 +1666,12 @@ What this fixes:
 - **"Soul drops" are the canisters he takes on the station** (confirmed): Aria's break and soul-get effect for each.
 - **Green X** (confirmed): the X's kind reads his MP as Samus's missiles, by the refill rule's shares.
 
+## 2026-11-18: mind the usage; cheaper models where quality does not suffer
+
+> Mind your usage, if it helps to delegate simpler tasks to Sonnet 5.5, or even simple lookups to Haiku 5.5, do so.
+> Ensure it doesn't degrade the quality of the final product
+
+What this fixes: orchestrated work chooses the model by the task: Opus 5.5 where judgement or measurement decides the
+result, Sonnet 5.5 for simpler, well-bounded work, Haiku 5.5 for lookups; the product's quality is the limit. The
+rule of thumb is written in `m8-orchestration.md` 11. Round 3, already running on Opus 5.5, is left as it is.
+
