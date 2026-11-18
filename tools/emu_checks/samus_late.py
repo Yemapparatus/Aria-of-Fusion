@@ -103,6 +103,13 @@ samus-chaos-statues-mars-demo   Chaos's statues lock her abilities while they ca
   neither they are as before the fight; her charge stays 0 while the red statue casts and reaches 64 when it does not;
   and after the statues have cast, a frame with none casting has her words as before the fight.
 Mutation: SAMUS_STATUES_MUTATE=none (SM_MUT_NO_STATUE_LOCK): nothing is locked; fails.
+samus-chaos-arrival-mars-demo   Her arrival in Chaos's second phase (the lead, 2026-11-18: "Samus spawns in to the Chaos
+  Phase 2 too low into the floor"; src/samus/samus.c, the resync when the engine moves slot 0). Two sessions, New as
+  SOMA (the yardstick) and New as SAMUS: Aria's room request into 11-20, A tapped through Chaos's scene (300 frames),
+  30 frames, then Chaos's state (slot 0x1B +0x0A) set to 3, his own death sequence, which takes the hero into 11-22
+  and puts slot 0 at (80, 208), inside the floor (its top y 192); the hero's HP word kept up. Judged after 90 frames
+  in 11-22: both taken there, Soma on the floor (measured: 191), and her feet within 1 px of his.
+Mutation: SAMUS_ARRIVAL_MUTATE=floor (SM_MUT_ARRIVE_IN_FLOOR): she stays where slot 0 was put (207); fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -824,7 +831,63 @@ def samus_chaos_statues(check="samus-chaos-statues-mars-demo", base="mars-demo")
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+CHAOS = P0 + 0x1B * SLOT                            # Chaos's first phase (EnemyChaosUpdate)
+
+
+def arrival_session(img, out, tag, hero, P):
+    t, p = castle(img, out, tag, P, hero)
+    res = {"ys": []}
+    try:
+        aria_room_request(t, 11, 20, 120, 120)
+        p.run(40)
+        for i in range(300):                           # his scene
+            t.keys("A" if i % 8 < 2 else "none")
+            p.run(1)
+        t.keys("none")
+        p.run(30)
+        res["chaos_id"] = t.read(CHAOS + 0x36, 8)
+        t.write(CHAOS + 0x0B, 8, 0)
+        t.write(CHAOS + 0x0A, 8, 3)                    # his own death sequence: it takes the hero into 11-22
+        for f in range(900):
+            if f % 40 == 0:
+                t.write(0x0201327A, 16, 300 if hero == 1 else 99)
+            p.run(1)
+            if list(W.a_room(t)) == [11, 22]:
+                res["ys"].append((W.a_x(t), room_y(t)))
+                if len(res["ys"]) >= 90:
+                    break
+        res["room"] = list(W.a_room(t))
+        t.shot(os.path.join(out, tag + ".png"))
+    finally:
+        t.close()
+    ys = res.pop("ys")
+    res["frames_22"] = len(ys)
+    res["first"] = ys[:3]
+    res["settled"] = ys[-1] if ys else None
+    return res
+
+
+def samus_chaos_arrival(check="samus-chaos-arrival-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_ARRIVAL_MUTATE", "")
+    img = image("arrival-demo", base, mut, {"floor": "SM_MUT_ARRIVE_IN_FLOOR"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    n = res["N"] = arrival_session(img, out, "N", 1, P)
+    s = res["S"] = arrival_session(img, out, "S", 0, P)
+    for k, r in (("N", n), ("S", s)):
+        if r.get("room") != [11, 22] or r.get("frames_22", 0) < 60 or r.get("chaos_id") != 0x70:
+            P.append("%s: not taken into Chaos's second phase (11-22): %r" % (k, r))
+    if not P:
+        if n["settled"][1] >= 192:
+            P.append("N: Soma is not on 11-22's floor (its top y 192): %r" % n)
+        if abs(s["settled"][1] - n["settled"][1]) > 1 or abs(s["settled"][0] - n["settled"][0]) > 1:
+            P.append("S: her feet at %r, Soma's at %r" % (s["settled"], n["settled"]))
+    return finish(check, out, res, P)
+
+
+CHECKS = {"samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
           "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}

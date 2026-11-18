@@ -2212,6 +2212,7 @@ static void waterfall_check(void)
 #define LOCK_TAKEN     ((volatile u8 *)(LATE + 4))
 #define LOCK_ACTING    (*(volatile u8 *)(LATE + 7))
 #define LOCK_FRAMES    (*(volatile u16 *)(LATE + 8))
+#define LIFTS          (*(volatile u16 *)(LATE + 0x0A))  /* m7 28: arrivals lifted out of solid ground */
 static const u8 lock_bits[3][3] = {                    /* [colour][beams, weapons, suits] */
     {0x01, 0x00, 0x00},                                /* red: BF_CHARGE_BEAM */
     {0x00, 0x00, 0x0C},                                /* blue: SMF_SPACE_JUMP, SMF_SCREW_ATTACK */
@@ -2962,6 +2963,26 @@ void sm_update(u8 *e)
          * - 1 sub-pixel), so that a slot the engine put on a floor is a Samus standing on it. */
         F16(gSamusData + 0x18) = (u16)((ry + Y_OFF) * 4 + 3);
         CTL32(0x10)++;
+#ifndef SM_MUT_ARRIVE_IN_FLOOR
+        /* The lead, 2026-11-18: "Samus spawns in to the Chaos Phase 2 too low into the floor". Chaos's death
+         * (cvaos EnemyChaosUpdate state 3) takes the hero into 11-22 and puts slot 0 at (80, 208), 16 px inside the
+         * floor (its top is y 192); Soma's own collision lifts him out at once, to 191, on the floor's top (measured,
+         * tools/spikes/samus-mode/bossfight.py), and Fusion's never lifts her out of solid ground, so she stood at 207.
+         * So when the engine has put her feet inside solid ground (Fusion's solid flag at her centre), they go up to the
+         * first pixel row above it within 32 px, where Soma's are. LATE+0x0A u16 lifts. m7-sixth-report.md 28.
+         * SM_MUT_ARRIVE_IN_FLOOR is the check's breakage. */
+        {
+            int fx = rx + X_OFF, fy = ry + Y_OFF, k;
+            if (clip_at(fx, fy) & FCLIP_SOLID_FLAG) {
+                for (k = 1; k <= 32 && (clip_at(fx, fy - k) & FCLIP_SOLID_FLAG); k++)
+                    ;
+                if (k <= 32) {
+                    F16(gSamusData + 0x18) = (u16)((fy - k) * 4 + 3);
+                    LIFTS++;
+                }
+            }
+        }
+#endif
 #ifndef SM_MUT_NO_PROJ_RELOAD
         /* m5 section 22: nothing of Aria's is handed her projectile window now, but Aria does stream the
          * player's own graphics into Soma's slots when a room loads. Nothing touches them within a room, so

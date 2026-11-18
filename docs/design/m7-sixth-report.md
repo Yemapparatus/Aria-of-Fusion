@@ -785,3 +785,22 @@ on no frame did a bit differ from the rule (taken while its colour cast, as befo
 under the red statue and up to 79 elsewhere; her words as before once none cast. Mutation `none`
 (`SM_MUT_NO_STATUE_LOCK`): her words never change and her charge reaches 79 under the red statue; fails.
 Not done: no message or sound tells her a lock is on (Soma has none either: his MP bar empties).
+
+## 28. Her arrival in Chaos's second phase
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "Samus spawns in to the Chaos Phase 2 too low into the floor".
+
+Measured (`tools/spikes/samus-mode/bossfight.py`; VERIFIED, 2026-11-18): Chaos's first phase ends in his own death
+sequence (EnemyChaosUpdate's state 3, reached in the check by setting it), which takes the hero into 11-22 and puts
+slot 0 at (80, 208). 11-22's floor top is y 192 (its cells, read from the ROM), so that is 16 px inside it. Soma's
+own collision lifts him out within a frame: 208, 199, then 191. Her unit takes slot 0's place whenever the engine
+moves it (a door, a room load), with her feet on slot 0's row, and Fusion's collision never lifts her out of solid
+ground: she stood at 207, inside the floor, where she stayed.
+
+Now (`src/samus/samus.c`, that resync): when the engine has put her feet inside solid ground (Fusion's solid flag at
+her centre, `clip_at`), they go up to the first row above it within 32 px, the floor's top, where Soma's are. A
+place on a floor, in the air or in water is not touched. RAM: EWRAM 0x0203D3FA (`m3-heroes.md` 6), the lifts counted.
+
+Check `samus-chaos-arrival-mars-demo` (new; `tools/emu_checks/samus_late.py`). VERIFIED (2026-11-18): Soma 208, then
+191; she 208 for the frame before her update, then 191, both at x 80. Mutation `floor` (`SM_MUT_ARRIVE_IN_FLOOR`):
+she stays at 207; fails.
