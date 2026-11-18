@@ -751,3 +751,37 @@ falling water threw her back at x 347 (section 25's second prong). Mutation `non
 she runs down the pool's edge into the water (1191, 1196, ... 1215), without it the counter stops at the edge and she
 floats at 1205, and the falling water is never reached; fails. `samus-waterfall-mars-demo` passes on this build
 (K's spark again to x 472).
+
+## 27. Chaos's statues lock her abilities
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "The statues in Chaos Phase 1 need a function for Samus. For Soma
+they lock up his souls. For Samus let's lock her abilities. Red statue: Samus can't charge her beam / Blue statue:
+Samus can't use Screw Attack or Space Jump / Yellow Statue: Samus can't use missiles".
+
+**What Aria does** (read: cvaos `EnemyChaosUpdate`, `sub_080A2B90`; measured, `tools/spikes/samus-mode/bossfight.py`
+in 11-20). Chaos's first phase (slot 0x1B) has three statues (slots 0x4C, 0x4F, 0x52; update `sub_080A2B90`, +0x10
+Chaos, +0x22 the index), each with an orb (a child entity, `sub_080A4184`, with its own OBJ palette row: index 0 red,
+1 blue, 2 yellow, read from palette RAM and seen on the screen). Chaos's +0x15 lets them in one by one, and each casts
+its spell from a state of its own (+0x0B: index 0 state 10, `sub_080A32B0`'s three shots, 100 frames; index 1 state
+30, `sub_080A39DC`; index 2 state 20, `sub_080A35A0`, about 250 frames each) back to 0. During `sub_080A35A0` Aria
+takes Soma's MP a point a frame (`sub_08022060(1)` at 0x080A3866, read; the store watch: 0x0201327C falling by one a
+frame), so his souls, which cost MP, are dead while it lasts. A store watch on his block (0x02013100-0x020133FF) and
+Aria's globals (0x02000000-0x020004E0) through the fight found nothing else of his written: no seal flag, no status
+(his ailment word 0x02013270 untouched). VERIFIED (measured, 2026-11-18). So the lock is the spell's: while a statue
+casts. INFERRED: that the lead's "lock up his souls" is this.
+
+**For her** (`src/samus/samus.c` `statue_lock`, run inside her swap each frame; `kinds_scan` marks Chaos's room by his
+update in slot 0x1B, so other rooms walk nothing): while a statue of a colour casts, its abilities are off in Fusion's
+own equipment words, as her pause page's toggles switch them (`m4-samus-life.md` 5): red the Charge Beam
+(`gEquipment.beamStatus` bit 0) and any charge she holds; blue the Space Jump and the Screw Attack (`suitMiscStatus`
+bits 2 and 3); yellow every missile (`weaponsStatus` bits 0-3, mf `MBF_ANY_MISSILE`: Fusion arms no missile without
+them, mf `samus.c`, read). What the lock took is recorded and given back as soon as that colour stops casting or she
+leaves; a bit she switched off herself is not switched on. RAM: EWRAM 0x0203D3F4-0x0203D3F9 (`m3-heroes.md` 6).
+Symbols: `sm_aria_chaos_update` (0x080A4340), `sm_aria_chaos_statue_update` (0x080A2B90), compared, never called.
+
+Check `samus-chaos-statues-mars-demo` (new; `tools/emu_checks/samus_late.py`). VERIFIED (2026-11-18): her kit
+before the fight 0x1F, 0x3F, 0x7F; the red statue cast on 101 frames, the blue on 236, the yellow on 312 within 620;
+on no frame did a bit differ from the rule (taken while its colour cast, as before otherwise); her charge, B held, 0
+under the red statue and up to 79 elsewhere; her words as before once none cast. Mutation `none`
+(`SM_MUT_NO_STATUE_LOCK`): her words never change and her charge reaches 79 under the red statue; fails.
+Not done: no message or sound tells her a lock is on (Soma has none either: his MP bar empties).

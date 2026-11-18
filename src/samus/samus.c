@@ -668,7 +668,8 @@ extern void sm_aria_object17_update(u8 *e);
  * as the camera reaches them), so that each repair asks the slots only in a room that has its object. Before this
  * each walked them itself every frame (measured: her update 86.3 -> 89.7 scanlines while firing in 00-00, the
  * samus-speed check). KINDS bits: 0 the zone object (0x0C: the waterfall's push), 1 the Study's head (0x37),
- * 2 the Arena's elevator (0x17), 3 the crate maker (0x01), 4 a wrecking ball (0x13), 5 a chest (0x18).
+ * 2 the Arena's elevator (0x17), 3 the crate maker (0x01), 4 a wrecking ball (0x13), 5 a chest (0x18), 6 Chaos's
+ * first phase (EnemyChaosUpdate, slot 0x1B).
  * EWRAM 0x0203DC28 u8 the bits, +1 u8 frames to the next walk, +2 u16 the room they are for. */
 #define KINDS          (*(volatile u8 *)0x0203DC28u)
 #define KINDS_WAIT     (*(volatile u8 *)0x0203DC29u)
@@ -679,7 +680,10 @@ extern void sm_aria_object17_update(u8 *e);
 #define K_CRATE 8
 #define K_BALL  0x10
 #define K_CHEST 0x20
+#define K_CHAOS 0x40                                   /* Chaos's first phase (EnemyChaosUpdate): statue_lock */
 extern void sm_aria_object0c_update(void);
+extern void sm_aria_chaos_update(void);
+extern void sm_aria_chaos_statue_update(void);
 extern void sm_aria_object37_update(u8 *e);
 extern void sm_aria_object01_update(u8 *e);
 extern void sm_aria_object13_update(u8 *e);
@@ -744,6 +748,8 @@ static void kinds_scan(void)
             k |= K_BALL;
         else if (fn == ((u32)sm_aria_chest_update | 1) || fn == ((u32)sm_chest_wrap | 1))
             k |= K_CHEST;
+        else if (fn == ((u32)sm_aria_chaos_update | 1))
+            k |= K_CHAOS;
     }
     KINDS = (u8)k;
 }
@@ -2186,6 +2192,71 @@ static void waterfall_check(void)
 #endif
 }
 
+/* The lead, 2026-11-18: "The statues in Chaos Phase 1 need a function for Samus. For Soma they lock up his souls.
+ * For Samus let's lock her abilities. Red statue: Samus can't charge her beam. Blue statue: Samus can't use Screw
+ * Attack or Space Jump. Yellow Statue: Samus can't use missiles". Chaos's first phase (11-20; EnemyChaosUpdate in slot
+ * 0x1B) has three statues (cvaos sub_080A2B90, each with +0x10 Chaos and +0x22 its index), which take turns casting:
+ * a statue's state (+0x0B) is 10, 30 or 20 for index 0, 1 or 2 from the spell's start to its end (sub_080A32B0's
+ * three shots, 100 frames; sub_080A39DC's; sub_080A35A0's, which takes Soma's MP a point a frame while it lasts, so
+ * that his souls, which cost MP, go dead), and 0 between (measured, tools/spikes/samus-mode/bossfight.py; read). Each
+ * holds an orb of its colour (a child entity, cvaos sub_080A4184, its own OBJ palette row): index 0 red, 1 blue,
+ * 2 yellow (measured: the rows' colours and the screen). Nothing of Soma's own block is written by them (a store watch
+ * on 0x02013100-0x020133FF through the fight: his HP and MP only), so his lock is the spell's: while a statue casts,
+ * hers is too. While a statue of that colour casts, its abilities are switched off in Fusion's own equipment words,
+ * as her pause page's toggles do (m4-samus-life.md 5): red the Charge Beam (gEquipment.beamStatus bit 0, and the
+ * charge she holds), blue the Space Jump and the Screw Attack (suitMiscStatus bits 2 and 3), yellow every missile
+ * (weaponsStatus bits 0-3, mf MBF_ANY_MISSILE: Fusion arms none without them). What the lock took is kept and given
+ * back as soon as no statue of that colour casts, or she is out of the room; nothing she has switched off herself is
+ * switched on. LATE+4..+6 the bits taken from the three words, +7 the colours casting this frame (bit per index), +8
+ * u16 frames anything was locked. SM_MUT_NO_STATUE_LOCK is the check's breakage. m7-sixth-report.md 27. */
+#define LOCK_TAKEN     ((volatile u8 *)(LATE + 4))
+#define LOCK_ACTING    (*(volatile u8 *)(LATE + 7))
+#define LOCK_FRAMES    (*(volatile u16 *)(LATE + 8))
+static const u8 lock_bits[3][3] = {                    /* [colour][beams, weapons, suits] */
+    {0x01, 0x00, 0x00},                                /* red: BF_CHARGE_BEAM */
+    {0x00, 0x00, 0x0C},                                /* blue: SMF_SPACE_JUMP, SMF_SCREW_ATTACK */
+    {0x00, 0x0F, 0x00},                                /* yellow: MBF_ANY_MISSILE */
+};
+
+static void statue_lock(void)
+{
+    volatile u8 *eq = (volatile u8 *)(0x03001310u + 0x0A);   /* gEquipment's three words, live inside the swap */
+    u32 e, w, k, acting = 0;
+#ifndef SM_MUT_NO_STATUE_LOCK
+    if (KINDS & K_CHAOS)
+        for (e = 0x49; e <= 0x7F; e++) {
+            const volatile u8 *s = (const volatile u8 *)(0x020004E4u + e * 0x84);
+            u32 st;
+            if ((*(const volatile u32 *)s | 1) != ((u32)sm_aria_chaos_statue_update | 1))
+                continue;
+            st = s[0x0B];
+            if ((st == 10 || st == 20 || st == 30) && s[0x22] < 3)
+                acting |= 1u << s[0x22];
+        }
+#endif
+    LOCK_ACTING = (u8)acting;
+    for (w = 0; w < 3; w++) {
+        u32 want = 0, take, give;
+        for (k = 0; k < 3; k++)
+            if ((acting >> k) & 1)
+                want |= lock_bits[k][w];
+        take = eq[w] & want;
+        give = LOCK_TAKEN[w] & ~want;
+        if (take) {
+            eq[w] = (u8)(eq[w] & ~take);
+            LOCK_TAKEN[w] |= (u8)take;
+        }
+        if (give) {
+            eq[w] = (u8)(eq[w] | give);
+            LOCK_TAKEN[w] &= (u8)~give;
+        }
+    }
+    if (acting & 1)
+        F8(gSamusData + 0x0C) = 0;                     /* mf chargeBeamCounter: a charge held is gone too */
+    if (acting)
+        LOCK_FRAMES++;
+}
+
 /* The lead's sixth play report (2026-11-16): "The backdash puzzle in study is impossible with Samus", and the answer,
  * "Simply open the puzzle for her". The puzzle is 02-18's head (special object 0x37, cvaos Object37Update and
  * sub_0805AA94, read): its cells are solid while it is shut; it opens (state +0x0B 0 -> 1, sound 0x113, the cells
@@ -2957,6 +3028,7 @@ void sm_update(u8 *e)
     splash_check();                                    /* m5 42: Aria's splash when she goes in or out of water */
     spike_check();                                     /* m5: Aria's spikes under her feet */
     waterfall_check();                                 /* m7: falling water throws her back (Gravity + boost) */
+    statue_lock();                                     /* m7 27: Chaos's statues lock her abilities while they cast */
     puzzle_check();                                    /* m7: the Study's back-dash head opens for her */
 #ifdef AOF_FUSION_MARS
     sw_mars_damages();                                 /* m5: inside the swap, so MARS's own routines read her own

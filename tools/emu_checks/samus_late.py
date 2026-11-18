@@ -91,6 +91,18 @@ samus-pseudo-screw-mars-demo   Her pseudo Screw Attack (the lead: "spin jumping 
   +0x2F4) moved in K and T.
 Mutations: SAMUS_PSEUDO_MUTATE=none (SM_MUT_NO_PSEUDO_SCREW): no pseudo screw; K fails (he lives, she is hurt);
   =figure (SM_MUT_PSEUDO_FIGURE): MARS's pseudo screw figure, as before; T fails (890 against 181).
+samus-chaos-statues-mars-demo   Chaos's statues lock her abilities while they cast (the lead, 2026-11-18: "Red statue:
+  Samus can't charge her beam / Blue statue: Samus can't use Screw Attack or Space Jump / Yellow Statue: Samus can't
+  use missiles"; src/samus/samus.c statue_lock). New as SAMUS (the demo's whole kit), Aria's room request into 11-20
+  (Chaos's first phase) at x 120, A tapped through his scene (300 frames), then B held for 620 frames, her energy
+  kept up (Aria's HP word every 40 frames). Every frame: which statues cast (slots 0x49-0x7F holding cvaos
+  sub_080A2B90; a statue casts while its +0x0B is 10, 30 or 20 for its index +0x22 0 red, 1 blue, 2 yellow), her
+  three equipment words (gEquipment +0x0A-+0x0C in her swap buffer) and her charge (gSamusData +0x0C). Judged: each
+  colour cast on 10 frames or more; on every frame a colour cast and had cast the frame before, its bits (red the
+  Charge Beam, blue the Space Jump and Screw Attack, yellow the four missile bits) are off, and on every frame it did
+  neither they are as before the fight; her charge stays 0 while the red statue casts and reaches 64 when it does not;
+  and after the statues have cast, a frame with none casting has her words as before the fight.
+Mutation: SAMUS_STATUES_MUTATE=none (SM_MUT_NO_STATUE_LOCK): nothing is locked; fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -736,7 +748,83 @@ def samus_pseudo_screw(check="samus-pseudo-screw-mars-demo", base="mars-demo"):
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+SB_WORDS = 0x02035800 + (0x0300131A - 0x03000000)   # gEquipment +0x0A beams, +0x0B weapons, +0x0C suits (swap buffer)
+SB_CHARGE = 0x02035800 + (0x03001250 - 0x03000000)  # gSamusData.chargeBeamCounter (+0x0C)
+LOCK = 0x0203D3F4                                   # samus.c LATE+4: the bits taken (3 bytes), +7 the colours casting
+STATUE_STATE = {0: 10, 1: 30, 2: 20}                # a statue's +0x0B while its spell runs, by its index (+0x22)
+LOCK_BITS = {0: (0, 0x01), 1: (2, 0x0C), 2: (1, 0x0F)}   # colour -> (word, bits): charge; SJ+SA; missiles
+
+
+def samus_chaos_statues(check="samus-chaos-statues-mars-demo", base="mars-demo"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    import layout
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_STATUES_MUTATE", "")
+    img = image("statues-demo", base, mut, {"none": "SM_MUT_NO_STATUE_LOCK"})
+    upd = layout.load().to_combined("aria", 0x080A2B90) | 1          # cvaos sub_080A2B90, the statue
+    res, P = {"mutation": mut or None, "base": base}, []
+    t, p = castle(img, out, "S", P)
+    rows = []
+    try:
+        aria_room_request(t, 11, 20, 120, 120)
+        p.run(40)
+        for i in range(300):                           # Chaos's scene
+            t.keys("A" if i % 8 < 2 else "none")
+            p.run(1)
+        words0 = [t.read(SB_WORDS + w, 8) for w in range(3)]
+        t.keys("B")                                    # her charge held through the fight
+        for f in range(620):
+            if f % 40 == 0:
+                t.write(0x0201327A, 16, 99)            # her energy kept up
+            p.run(1)
+            casting = 0
+            for e in range(0x49, 0x80):
+                a = P0 + e * SLOT
+                if t.read(a, 32) == upd:
+                    k = t.read(a + 0x22, 8)
+                    if k < 3 and t.read(a + 0x0B, 8) == STATUE_STATE[k]:
+                        casting |= 1 << k
+            rows.append((casting, [t.read(SB_WORDS + w, 8) for w in range(3)], t.read(SB_CHARGE, 8),
+                         t.read(LOCK + 3, 8)))
+            if f in (200, 260):
+                t.shot(os.path.join(out, "f%03d.png" % f))
+        t.keys("none")
+        p.run(4)
+        words1 = [t.read(SB_WORDS + w, 8) for w in range(3)]
+    finally:
+        t.close()
+    res.update({"words0": words0, "words1": words1, "room": None})
+    cast = {k: [i for i, r in enumerate(rows) if (r[0] >> k) & 1] for k in range(3)}
+    res["cast_frames"] = {k: (len(v), v[:1] + v[-1:]) for k, v in cast.items()}
+    wrong = []
+    for i in range(1, len(rows)):
+        for k, (w, bits) in LOCK_BITS.items():
+            both = (rows[i][0] >> k) & 1 and (rows[i - 1][0] >> k) & 1
+            neither = not (rows[i][0] >> k) & 1 and not (rows[i - 1][0] >> k) & 1
+            have = rows[i][1][w] & bits & words0[w]
+            if both and have:
+                wrong.append((i, k, "on while casting", rows[i][1]))
+            if neither and have != bits & words0[w]:
+                wrong.append((i, k, "off while not casting", rows[i][1]))
+    res["wrong"] = wrong[:12]
+    red = [rows[i][2] for i in cast[0][1:]]
+    other = [r[2] for r in rows if not r[0] & 1]
+    res["charge_red_max"], res["charge_else_max"] = max(red or [None]), max(other or [None])
+    for k, name in ((0, "red"), (1, "blue"), (2, "yellow")):
+        if len(cast[k]) < 10:
+            P.append("the %s statue (index %d) did not cast: %r" % (name, k, res["cast_frames"]))
+    if wrong:
+        P.append("her abilities did not follow the statues: %r" % wrong[:6])
+    if not red or max(red) != 0 or not other or max(other) < 64:
+        P.append("her charge under the red statue: max %r (and %r elsewhere, from 64 a full charge)"
+                 % (res["charge_red_max"], res["charge_else_max"]))
+    if not any(r[0] == 0 and r[1] == words0 for r in rows[max(cast[0] + cast[1] + cast[2] or [0]) // 2:]):
+        P.append("her kit was not given back after the statues cast: %r" % words0)
+    return finish(check, out, res, P)
+
+
+CHECKS = {"samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
           "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}
