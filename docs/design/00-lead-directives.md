@@ -1650,3 +1650,19 @@ What this fixes (each to be measured against vanilla Aria or Fusion before it is
   the choice reads his MP as her missiles); the red X from a Gadora (the eye door) shows its own red colours.
 - **His holding-up pose:** UP held shows Aria's own pose for it on the station.
 
+**The lead, the same day, on the three Readings above:**
+
+> Grave keeper won't be a pickup, soma will start with it by default
+>
+> Correct
+>
+> Exactly
+
+What this fixes:
+
+- **Grave Keeper is not a pickup:** a new Soma in the mode owns it from the start (ability soul 0, the back-dash, owned
+  and switched on in his record, so his page shows it). It leaves the canisters; the first canister takes the next soul
+  in the order, no other row moving. This replaces the Reading that moved it to the last canister.
+- **"Soul drops" are the canisters he takes on the station** (confirmed): Aria's break and soul-get effect for each.
+- **Green X** (confirmed): the X's kind reads his MP as Samus's missiles, by the refill rule's shares.
+
