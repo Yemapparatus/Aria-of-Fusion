@@ -860,3 +860,57 @@ switching each new piece off with its mutation define):
   check now fires them aimed diagonally down (L held, then DOWN: mf `SamusAimCannonStanding`), so each bursts on the
   floor: VERIFIED, 0xD0 with every shot, the jingle 416 frames; its mutation `jingle` still fails (the jingle given
   way after 38 frames).
+
+## 31. Her sideways shinespark rides the castle's slopes (the bonk at 07-20's first ledge)
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "Samus bonks on the ledge at the start of the hallway leading to
+the waterfall, she should be able to store a shinespark here", and, asked where: "The ledge is in 07-20, coming back
+from the waterfall. It blocked a shinespark started horizontally in the warp room heading to the right through the
+doorway."
+
+**What it was** (VERIFIED, 2026-11-18, MARS demo image, scratch spikes driving `sram_trace`, collision read as the
+unit's `aria_cell_fast` reads it). The warp room is 07-40 (one screen, its only door into 07-19's top; its exit
+doorway's sill is 32 px above its floor, so a spark from its floor or its warp platform ends on the wall under the
+doorway). A spark fired right from the sill, RIGHT let go once it starts, crosses 07-19's top on one line and enters
+07-20 at its left end, where the floor (y 160 in Aria's room) carries a mound 16 px high: 1:4 slopes over x 32-95, a
+top at x 96-127, steeper slopes down to x 159. Fusion flies a sideways spark at one height and counts it as mid-air,
+so every frame it asks `SamusCheckLandingCollision` (mf `samus.c`, read); where a slope rises under her feet that is a
+landing, and `SamusSetLandingPose` ends the spark: a Speed Booster run when the spark's direction is held (VERIFIED:
+pose 3, speed 160), else the bonk, `SPOSE_DELAY_AFTER_SHINESPARKING` (VERIFIED: pose 0x25 at x 62, on the mound's
+first slope). Fusion's own rooms keep slopes off its spark lanes; the castle's floors are full of them. Fusion also
+starts a spark from the ground with a hop and flies it 8 px above the floor (VERIFIED: y 151 on 07-20's floor, where
+Soma stands at 159).
+
+**Now** (`src/samus/samus.c` `spark_ride`, before Fusion's collision, beside `stair_snap`): Fusion's line stays. Only
+where Aria's floor rises into the clearance the spark started with does the line rise with it (the surface under her
+centre and under both feet, the highest, within `SNAP_UP` above or `SNAP_DOWN` below, as her feet follow it when she
+runs: m5's stairs rule, `stair_snap`), and past it the line comes down with the floor again, but only as far as it rose,
+never below Fusion's line: over a pit or a slope going down she flies on straight, as Fusion's spark does. A rise of
+more than `SNAP_UP` (8 px) in a frame is a wall and still ends the spark. Only the sideways spark (`forcedMovement` 1);
+the upward and diagonal ones are Fusion's as before. RAM: the late block's +0x0E (the clearance, measured in the delay's
+pose before the spark: 0 with no floor within 16 px) and +0x0F (px the line stands above Fusion's) (`m3-heroes.md` 6).
+
+Measured after the change (VERIFIED, 2026-11-18): the lead's route, from 07-40's sill, RIGHT let go: y 151 through
+07-40 and 07-19 (Fusion's line, unchanged: 07-19's slopes going down and its shaft are passed straight), up the mound
+to 135 (16 px risen, 8 px above its top, where Soma stands at 143), back to 151, and still a spark at x 436 of 07-20.
+From 07-40's floor, its warp platform's 1:1 stairs: up 16 px in four frames, along the platform, down again, then the
+bonk on the wall under the doorway (x 200), as before. In both runs the spark waits 190 frames at its first door: the
+area's name ("Underground Reservoir") is shown there, INFERRED because Aria's room request that put her in the room
+skipped the area's entry; not seen on a walk from outside.
+
+**The lead's choice.** This replaces the spark's half of the stairs decision of 2026-11-12 ("match shinespark
+behavior to the station", which the first `make test` after this change caught: `samus-stairs-mars-demo` held her
+spark to ending into a run at 00-00's stairs). Asked, the lead chose "Spark rides slopes" (`00-lead-directives.md`,
+2026-11-18, "the bonk ledge's place"). `samus-stairs-mars-demo` now judges the ride: her spark stays a spark up
+00-00's stairs and past their top, its height above Soma's feet 7.25 on the flat, 8.25 to 9.25 on the stairs (her
+leading foot on the higher step) and 7.25 past the top (VERIFIED, 2026-11-18); its station session (T, Fusion's own
+rule on her native engine) is kept. New mutation `lands` (`SM_MUT_SPARK_LANDS`): the spark ends into a run at x 315
+on the stairs; fails.
+
+Check `samus-spark-ride-mars-demo` (new; `tools/emu_checks/samus_late.py`): Soma walks 07-20's mound from x 8 (the
+yardstick for the floor: 159, the top 143); her spark from the same place, RIGHT let go once it starts. VERIFIED: on
+the floor 151, at the top 135, risen 16; past the mound 151 again, risen 0; a spark to x 374 in 90 frames, no bonk.
+Mutation `lands` (`SM_MUT_SPARK_LANDS`): the bonk at x 62; fails.
+ASSUMED: a Speed Booster run in 07-20 (the lead's "store a shinespark here") needed no change: the item's first
+measurements (walks and runs put in place from x 8, with and without the Gravity Suit, enemies held off) went over
+the mound without a stop.

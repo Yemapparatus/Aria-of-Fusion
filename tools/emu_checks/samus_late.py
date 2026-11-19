@@ -119,6 +119,15 @@ samus-dryad-seed-mars-demo   A Dryad's seeds (the lead, 2026-11-18: "Dryad was a
   him four times or more (measured: six ticks, 16 frames apart, his state never a throw); a seed rode on her and hit
   her; and no hit landed on her while Fusion's invincibility from her last hit still ran.
 Mutation: SAMUS_SEED_MUTATE=stunlock (SM_MUT_SEED_STUNLOCK): the seed hits her every 16 frames as before; fails.
+samus-spark-ride-mars-demo   Her sideways shinespark over 07-20's first mound (the lead, 2026-11-18: "Samus bonks on the
+  ledge at the start of the hallway leading to the waterfall", in 07-20, "a shinespark started horizontally in the
+  warp room heading to the right"; src/samus/samus.c spark_ride). Two sessions, New as SOMA (the yardstick for the
+  floor) and New as SAMUS, each put by Aria's room request in 07-20 at x 8 (its floor; the mound, 16 px of slopes,
+  x 32-159, 24 px ahead), enemies' hits held off. Soma: RIGHT for 90 frames. She: her whole suit, a shinespark stored
+  (Fusion's 180), A, RIGHT held until the spark's pose (0x24) and let go, 90 frames. Judged: her spark carries past
+  x 200 with no bonk (pose 0x25); her height above the floor stays Fusion's 8 px (151 against Soma's 159) over the
+  mound's top (135 against 143); past it she is back on Fusion's line (151), her line risen 16 at most and 0 again.
+Mutation: SAMUS_SPARKRIDE_MUTATE=lands (SM_MUT_SPARK_LANDS): Fusion's landing ends the spark at x 62; fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -947,7 +956,81 @@ def samus_dryad_seed(check="samus-dryad-seed-mars-demo", base="mars-demo"):
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+SB = 0x02035800 - 0x03000000          # her Fusion IWRAM, as it stands in the swap buffer outside her update
+SPARK_RISE = 0x0203D3FF               # samus.c spark_ride: px her spark's line stands above Fusion's
+
+
+def ride_session(img, out, tag, hero, P):
+    """07-20 at x 8 (its floor; the mound of 1:4 slopes, x 32-159, 16 px high, is 24 px ahead). Soma: RIGHT held for
+    90 frames. Samus: her whole suit, a shinespark stored (Fusion's 180), A, RIGHT held until the spark's pose (0x24,
+    sideways) and then let go, as Fusion needs no key while it lasts; 90 frames. Every frame x, the room y of slot 0
+    and her pose."""
+    t, p = castle(img, out, tag, P, hero)
+    rows = []
+    try:
+        aria_room_request(t, 7, 20, 8, 104)
+        p.run(40)
+        if hero == 0:
+            t.write(SB + 0x0300131C, 8, 0x7F)
+            t.keys("RIGHT")
+            p.run(2)
+            t.keys("none")
+            p.run(12)
+            t.write(SB + 0x030012DC, 8, 180)            # gSamusAnimationInfo.shinesparkTimer
+            t.keys("A")
+            p.run(1)
+        t.keys("RIGHT")
+        held = True
+        for f in range(90):
+            t.write(P0 + 0x1E, 8, 30)                   # no enemy's hit (07-20's Dryads) in the way
+            p.run(1)
+            pose = t.read(SB + 0x03001245, 8) if hero == 0 else 0
+            if held and hero == 0 and pose == 0x24:
+                t.keys("none")
+                held = False
+            rows.append((W.a_x(t), room_y(t), pose, t.read(SPARK_RISE, 8) if hero == 0 else 0))
+            if f == 45:
+                t.shot(os.path.join(out, "%s.png" % tag))
+    finally:
+        t.close()
+    y0 = rows[0][1]
+    top = [r[1] for r in rows if 96 <= r[0] <= 127]
+    res = {"rows": rows, "y0": y0, "top": min(top) if top else None, "rise_max": max(r[3] for r in rows),
+           "rise_after": [r[3] for r in rows if 176 <= r[0] <= 200], "after": [r[1] for r in rows if 176 <= r[0] <= 200]}
+    if hero == 0:
+        sp = [i for i, r in enumerate(rows) if r[2] == 0x24]
+        res["spark_from"] = sp[0] if sp else None
+        res["spark_to_x"] = max(r[0] for r in rows[sp[0]:] if r[2] == 0x24) if sp else None
+        res["bonk_at"] = next((r[0] for r in rows if r[2] == 0x25), None)    # SPOSE_DELAY_AFTER_SHINESPARKING
+    return res
+
+
+def samus_spark_ride(check="samus-spark-ride-mars-demo", base="mars-demo"):
+    """The bonk at 07-20's mound (the lead, 2026-11-18; src/samus/samus.c spark_ride)."""
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_SPARKRIDE_MUTATE", "")
+    img = image("sparkride-demo", base, mut, {"lands": "SM_MUT_SPARK_LANDS"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    n = res["N"] = ride_session(img, out, "N", 1, P)
+    s = res["S"] = ride_session(img, out, "S", 0, P)
+    if n["top"] is None or n["top"] > n["y0"] - 12:
+        P.append("N: Soma did not walk over the mound's top (the yardstick): %r" % n)
+    if s["spark_from"] is None or s["bonk_at"] is not None or (s["spark_to_x"] or 0) < 200:
+        P.append("S: her sideways spark did not carry past the mound to x 200 (bonk at x %r, spark to x %r)"
+                 % (s["bonk_at"], s["spark_to_x"]))
+    elif s["top"] is None or n["top"] is None or n["y0"] - s["y0"] != 8 \
+            or abs((n["top"] - s["top"]) - (n["y0"] - s["y0"])) > 1:
+        P.append("S: her spark did not keep Fusion's 8 px over the mound as over the floor (her y on the floor %r, "
+                 "on the top %r; Soma's %r, %r)" % (s["y0"], s["top"], n["y0"], n["top"]))
+    elif not s["after"] or any(y != s["y0"] for y in s["after"]) or s["rise_max"] != 16 or any(s["rise_after"]):
+        P.append("S: her spark did not come back down to Fusion's line past the mound (ys %r, risen %r of %r)"
+                 % (s["after"], s["rise_after"], s["rise_max"]))
+    return finish(check, out, res, P)
+
+
+CHECKS = {"samus-spark-ride-mars-demo": samus_spark_ride, "samus-dryad-seed-mars-demo": samus_dryad_seed,"samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
           "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}

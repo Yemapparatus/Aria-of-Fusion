@@ -1675,3 +1675,27 @@ What this fixes: orchestrated work chooses the model by the task: Opus 5.5 where
 result, Sonnet 5.5 for simpler, well-bounded work, Haiku 5.5 for lookups; the product's quality is the limit. The
 rule of thumb is written in `m8-orchestration.md` 11. Round 3, already running on Opus 5.5, is left as it is.
 
+
+## 2026-11-18: the bonk ledge's place; the workspace's size
+
+> The ledge is in 07-20, coming back from the waterfall. It blocked a shinespark started horizontally in the warp
+> room heading to the right through the doorway.
+>
+> Can you clean up your workspace a bit? There's over 300GB of files there for a 32MB romhack
+
+Asked whether her spark should then still follow the rule of 2026-11-12 ("match shinespark behavior to the
+station": Fusion's own, a sideways spark ends where it meets a slope, into a Speed Booster run when its direction is
+held, a bonk when not), always end into a run at a slope, or ride the slopes, the lead chose:
+
+> Spark rides slopes
+
+What this fixes:
+
+- **The bonk ledge** of the day's report is 07-20's first mound (16 px of slopes), met by a sideways shinespark from
+  the warp room (07-40) through 07-19.
+- **In the castle a sideways shinespark rides Aria's slopes** (up and back down, keeping its height above the floor
+  and Fusion's straight line otherwise; walls still end it). This replaces, for the spark only, "her shinespark as on
+  the station" of 2026-11-12 (`m7-sixth-report.md` 31); on the station Fusion's own rule stands.
+- **Disk use is to be kept small** (**Reading**: a standing wish, not only the one cleanup). Generated images and test
+  output under `build/` and old worktrees are removed when no longer needed (done 2026-11-18: `build/` from 207 GB to
+  15 GB, `.claude/worktrees/` from 95 GB to 16 GB).
