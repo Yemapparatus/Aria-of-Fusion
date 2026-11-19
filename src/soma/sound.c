@@ -73,6 +73,8 @@ typedef unsigned int u32;
                                    0x0802F96C plays it once, as it sets itself up; player 2) and Mandragora's throw */
 #define SONG_MANDRAGORA 223u    /* (0xDF: SkillMandragoraUse 0x0802AD78, once, as it sets itself up; player 2); both
                                    measured on the frame after the press (tools/spikes/soma-mode/sound_probe.py) */
+#define SONG_LEVELUP   188u     /* m8-soma-engine-r3 8: Aria's LEVEL UP (0xBC: sub_080455BC plays it as the sign is
+                                   made, on the kill's frame; player 2; tools/spikes/soma-mode/levelup.py) */
 
 #define SOMA_SND_SWING 0u
 #define SOMA_SND_JUMP  1u
@@ -85,6 +87,7 @@ typedef unsigned int u32;
 #define SOMA_SND_DASH  8u
 #define SOMA_SND_GHOST 9u       /* m8-soma-engine-r3 7 (combat.c: the ghost comes out; a Mandragora is thrown) */
 #define SOMA_SND_MANDRAGORA 10u
+#define SOMA_SND_LEVELUP 11u    /* m8-soma-engine-r3 8 (combat.c lv_begin) */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -225,6 +228,8 @@ void soma_snd(u32 ev)
         play(id);
 #endif
 #endif
+    } else if (ev == SOMA_SND_LEVELUP) {
+        play(SONG_LEVELUP);                        /* on the frame the sign is made, as Aria's */
     } else if (ev == SOMA_SND_HURT) {
         play(SONG_HIT);
         SND_LATER = SONG_VOICE_HURT;               /* Aria starts his voice one frame after the hit sound */

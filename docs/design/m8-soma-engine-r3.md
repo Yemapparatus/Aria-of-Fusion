@@ -880,3 +880,129 @@ lag-sensitive swing).
 Run as in 1.8, the tree as committed (VERIFIED, this session): 187 unit tests OK, 225 emulator checks PASS, no FAIL, no
 SKIP (no new check names: G and M are parts of `soma-sounds`; section 6's change is in `soma-balance`). This run also
 covers section 6's commit, whose image is the same.
+
+## 8. Aria's LEVEL UP sign on the station (E13, second part)
+
+`m8-soma-mode.md` 50 measured the sign and left it unbuilt: lane E had no OBJ tiles left, and the station's stop was
+to be designed. Built: `src/soma/combat.c` (`struct Lv`, `lv_free_slot`, `lv_begin`, `sc_lv_frame`, `sc_lv_draw`,
+`lv_transfer`; `sc_level_up` begins the sign), `src/soma/soma_gfx.c` (the sign's clock and drawing in `sa_hero_draw`,
+his frame kept while the game stands still), `src/soma/sound.c` (`SOMA_SND_LEVELUP`), `src/soma/symbols.txt` (three
+symbols); spike `tools/spikes/soma-mode/levelup.py`; check `soma-levelup` (and `-mars-demo`).
+
+### 8.1 Aria, read and measured
+
+- **Read** (cvaos asm `code_08040A38.s`; VERIFIED): `sub_080455BC(0)` makes the sign's entity (Aria's common sheet
+  0x081C15F4, the common frame set 0x0820ED60, OBJ row 6, an affine matrix of its own), takes its life from the table
+  0x085251F4 (+1: 60) and plays song 0xBC. Its draw routine `sub_08045454` counts +0x0D up each frame; on 2 it calls
+  `sub_0800C5A8(0)` and sets EwramData +0xA074 bit 0 (Aria's in-game update then runs only the entities that ask for it:
+  everything else stands still; the menu and the select screen are refused); from 3 to 39, on every odd count, it makes
+  a sparkle (`sub_08045270(0x49, 6)`); from 3 it draws itself at the player's x and his y less 32 through a matrix whose
+  scales open out over its first 16 frames; above 52 only on even counts; past 60 it puts both flags back and goes.
+  A sparkle (`sub_08045270`, update `sub_080451F4`): at the player's x and y less 6, velocity 1.5 px a frame at
+  `(RandomNumberGenerator() & 0xFF) << 8` (Aria's sine), acceleration minus a 64th of that, and (+0x1A clear) 1/16 px a
+  frame more upwards every update; 20 frames of life, drawn while its count is 1 to 21.
+- **Measured** (the spike: a new Soma in 00-03 with his experience one short of level 2, swings at a zombie until the
+  sign exists, RIGHT held after; VERIFIED, two runs, and every run of the check's part A):
+  - frame 0 (the kill's): the entity exists (count 1), song 188 starts on player 2;
+  - the world (him, the zombies, the damage number of the killing hit) still runs on frames 0 and 1, stands on 2 to 60
+    (his x the same with RIGHT held; the number's count stays at 2), and runs again on 61;
+  - in the hardware OAM the word is one affine 32 x 16 entry (tile 0x10C: sheet cells (8, 12..15) and (9, 12..15), row
+    6), 16 px right of and 7 px below his body cell's top-left (his x less 16, his feet less 40), on frames 3 to 52 and
+    then 54, 56, 58, 60; its matrix (pa, pd; pb = pc = 0) is (16384, 2048), (5957, 2048), (3449, 2048), (2184, 2048),
+    (1524, 2048), (1129, 2048), (885, 32767), (704, 16384), (579, 3449), (485, 1524), (414, 885), (362, 579),
+    (318, 414), (284, 318) on frames 3 to 16 and the identity from 17 (it opens out sideways, then upwards);
+  - the sparkles: 8 x 8 entries of sheet cell (5, 3) in row 6, one more every other frame from frame 4 to 24 (at most
+    11), then 10 and 11 by turns, then one fewer every other frame to 1 on frames 59 and 60; each shown from 2 to 22
+    frames after it is made, at its entity's place less 4 px (whole pixels); 19 made in all;
+  - the colours: OBJ row 6 is Aria's ROM row at 0x08209A40, the tiles are the sheet's cells (compared byte for byte).
+  The picture: `build/soma-combat/levelup-right/lv-30.png` (the word over his head, white sparkles round his legs).
+
+### 8.2 Built
+
+- **The stop** is Fusion's own: `gPreventMovementTimer` (mf `in_game.c`: while it is not 0 `SamusUpdatePhysics`, so his
+  whole `soma_update`, is not run and the timer counts down; `SpriteUpdate` updates only sprites in pose 0 or always
+  active; `ProcessPauseButtonPress` refuses the pause). `sc_lv_frame` sets it to 60 on the sign's count 2 (frame 1,
+  after his update) and back to 0 on its frame 60, so his update and the sprites stand on frames 2 to 60 and run on 61,
+  as Aria's. His animation is drawn by Fusion's `SamusDraw` every frame: `soma_gfx.c` does not step it while the sign
+  holds the game.
+- **The clock and the pictures** run from `sa_hero_draw` (which Fusion calls every frame, stopped or not): the count as
+  Aria's, the word with the measured matrices in OAM matrix 24 (Fusion's sprites use the matrix of their own slot, 0-23,
+  and 28-31 for others: mf `sprite.c`, read), the sparkles by Aria's rule in closed form from their age (he stands still
+  while they live, so they all start at his feet less 6 px), drawn before everything of his. The station's random angle
+  is its own (a seed from Fusion's frame counter at the kill): the angles are not Aria's, the rule is.
+- **The tiles and colours**: the first five tiles of the highest of Fusion's eight sprite graphics slots that no sprite
+  of the room's set takes (`lv_free_slot`: the set's ids and slots in Fusion's RAM, each sprite's graphics length from
+  mf `sSpritesGraphicsLength`, which a set's sprite fills from its slot on), and that slot's palette row (8 + slot: mf
+  `SpriteLoadSpriteset` loads as many rows as slots). Slot 7 holds Fusion's unused debug sprite in every room
+  (`SpriteLoadSpriteset`), but 17 of Fusion's 130 sets reach it (4 give it a sprite, 13 a longer graphics; counted from
+  mf's tables and the user's ROM; VERIFIED), so it is chosen at the kill. The cells and Aria's row 6 are read from the
+  Aria half at run time and written on every frame the sign is drawn (during the frame: the slot is nobody's).
+- **The sound**: song 188 through `sound.c`, on the kill's frame (Fusion's group 3, his weapons' group: Aria's player 2).
+- **The lag GOTCHA (2.7) again**: the sign's test on every ordinary frame (one byte read in `sa_hero_draw`) made
+  `soma-weapon-gfx-mars-demo`'s Claimh Solais crouched swing lag one frame (VERIFIED: the check failed twice with it and
+  passed with the test removed). `sc_draw_front` now returns at once when no blue soul is on and the ghost is not
+  leaving (what the armour's and the ghost's own tests begin with), which gives the time back: the check passes again
+  (VERIFIED, twice). Nothing of the sign runs on an ordinary frame but that test; its drawing and copies run only on
+  the frames it holds the game.
+
+### 8.3 The check: `soma-levelup` (and `-mars-demo`)
+
+`tools/emu_checks/soma_levelup.py`, the image of `soma-exp`, one tracer session (about 45 s). A, the castle: the spike's
+run, every frame from the sign's first; S, the station: that player block (experience one short of the next level) as
+his record, Sector 1's tube room, a Hornoad with 1 health at his chest and another (the witness) 90 px to the right; B
+until the first dies and his level rises (frame 0: `struct Lv` +0 is 1), RIGHT held 100 frames. Wanted, against part
+A's own measurement (and A against the rule read, so the reference is what it was written for): the word on the same
+frames, at the same place against his body cell and with the same matrix on each; as many sparkles on every frame, and
+every sparkle (both worlds) at the distance from its start that its age gives once its rise is taken out (a matching of
+sparkles to ages, 2 px for the OAM's whole pixels); song 188 on frame 0 in both; on the station his x (RIGHT held) and
+the witness's place and animation counters unchanged over frames 2 to 60 and changing after, `gPreventMovementTimer` 0
+and the sign gone from frame 60, `struct Lv` +3 = 59; the slot taken is the highest the room's set leaves free (the
+check counts it itself from Fusion's RAM and the graphics lengths in the image), its first tiles hold Aria's cells and
+its row Aria's row 6, both as the castle's VRAM and palette held them; `struct Lv` all zero before the kill and a canary
+on 0x0300648F intact.
+
+VERIFIED, this session: `soma-levelup` PASS and `soma-levelup-mars-demo` PASS (the tube room's set leaves slot 7: tiles
+0x3C0-0x3C4, row 15). Mutations (`SOMA_LEVELUP_MUTATE`, each run with its own `--out`):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| `none` (`SOMA_MUT_LV_NONE`) | no sign: the station as before | FAIL, 2 problems: no sign, no stop (`build/mut-levelup-none/`) |
+| `nostop` (`SOMA_MUT_LV_NOSTOP`) | the sign's clock runs, nothing stands still | FAIL, 9 problems: he and the witness move during it, no stop; and (the pictures being drawn only while the game stands) no word, sparkles, tiles or colours (`build/mut-levelup-nostop/`) |
+
+Also run after the change, each PASS: `soma-pictures` (the ghost and the armour through the new early return),
+`soma-weapon-gfx-mars-demo`. The whole suite: 8.6.
+
+### 8.4 Resources
+
+- IWRAM 0x0300648A-0x0300648E, `struct Lv` (+0 the count, +1 the sparkles' seed, +2 signs begun, +3 frames stood
+  still, +4 the slot taken plus one), in lane E's round-2 reserve (0x0300648A-0x0300648F, after lane B's `struct Boss`
+  0x03006480-0x03006489; named by nothing else in `src/` or in the other round-3 worktrees: grep). 0x0300648F free, with
+  the check's canary.
+- OBJ tiles: the first five of a free sprite graphics slot (columns 0-4 of its first row, 0-3 of its second), and that
+  slot's OBJ palette row, only while the sign shows (about a second); slot 7 (0x3C0-0x3C4 and 0x3E0-0x3E3, row 15) in
+  most rooms. OAM matrix 24. Lane P's canisters (round 3, `soma/r3-p`) take slots 6 and 7 during a canister's sequence;
+  the two never meet (no kill while MARS's box holds the game: ASSUMED). Fusion's area banner (`LocationTextLoadGfx`)
+  takes slot 7 and row 15 when the room's set does not hold it, while a sector's name shows; a level gained in those
+  seconds would draw over it (ASSUMED rare: not run).
+- Fusion RAM written: `gPreventMovementTimer` (60 at the sign's count 2, 0 at its end, only when it holds 60 or less).
+- Symbols (lane E's round-3 block at the end of `symbols.txt`): `sa_aria_levelup_tile` 0x081C2778,
+  `sa_aria_effects_palette` 0x08209A40, `sa_gPreventMovementTimer` 0x03001348, `sa_f_sSpritesGraphicsLength`
+  0x082E4A50 (the same place on the MARS base, which changes entry 0x17 in place: VERIFIED by comparing the images).
+- No patch sites. Build defines `SOMA_MUT_LV_NONE`, `SOMA_MUT_LV_NOSTOP`.
+
+### 8.5 Not done, and known differences
+
+- During the stop Fusion still runs its particles, the HUD, the room's palette animation counters it does not stop,
+  and sprites in pose 0 or marked always active; his own palette (a hit's flash) is set every frame by
+  `SamusCallUpdateGraphics` and goes on (Aria's entity, flash included, stands). Aria's other entities that ask to run
+  during it (+0x59 bit 4) were not listed.
+- The word takes his OBJ priority, as Aria's does (1, his): in a room whose foreground covers him (Sector 1's tube) it
+  covers the word too (looked at: `build/test/soma-levelup/S-30.png`).
+- The sparkles' angles are the station's own random ones; Aria's come from its own generator.
+- More than one level from one kill: one sign (Aria makes one for the call; ASSUMED the same).
+- A kill on the frame after another sign began restarts the sign (not measured in Aria).
+
+### 8.6 The suite
+
+Run as in 1.8, the tree as committed (VERIFIED, this session): 187 unit tests OK, 227 emulator checks PASS (the two new
+ones), no FAIL, no SKIP. A first run without the early return of 8.2 failed `soma-weapon-gfx-mars-demo` alone (the lag).

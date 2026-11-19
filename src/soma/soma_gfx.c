@@ -183,6 +183,8 @@ static void play(unsigned n)
 #define C_KEEP (CMB[7])     /* lane W, W2: change to C_ANIM keeping the entry and tick (combat.c sc_landed) */
 extern unsigned sc_draw(unsigned slot, unsigned prio);
 extern unsigned sc_draw_front(unsigned slot, int bx, int by, unsigned left, unsigned prio);   /* m8 35: the ghost */
+extern unsigned sc_lv_frame(void);              /* m8-soma-engine-r3 8: the LEVEL UP sign's clock; 1 while all stands */
+extern unsigned sc_lv_draw(unsigned slot, int bx, int by, unsigned prio);  /* and its pictures (only while it stands) */
 extern void sc_transfer(void);
 extern unsigned sc_spear_active(void);
 extern const u16 *sc_soul_palette(void);
@@ -535,7 +537,7 @@ void soma_update_graphics(void)
 
 void sa_hero_draw(void)
 {
-    unsigned slot, prio, p, need;
+    unsigned slot, prio, p, need, lv;
     if (!S_ON) {
         sa_SamusDraw_orig();            /* soma-fix: flag clear, Samus is drawn by Fusion's own routine */
         return;
@@ -564,8 +566,14 @@ void sa_hero_draw(void)
      * on the frame she had (measured on the demo image: one frame for the 79 frames of a transition); his animation ran
      * on, so he walked on the spot at every door. His frame is kept the same way. The dying sequence has its own
      * sub-mode and its own clock (LIFE_DIE_T). */
+    /* m8-soma-engine-r3 8: the LEVEL UP sign's clock (combat.c); while the game stands still for it his frame is kept,
+     * as Aria keeps his entity still */
+    lv = *(volatile u8 *)0x0300648A ? sc_lv_frame() : 0;  /* (combat.c struct Lv +0: tested here, no call on an
+                                                             * ordinary frame: the lag-sensitive swing, r3 2.7) */
 #ifndef SOMA_MUT_DOOR_ANIM                  /* the soma-carried check's deliberate breakage: the animation runs on */
-    if (POSE == SPOSE_DYING || sa_gSubGameMode1 == 2)
+    if (!lv && (POSE == SPOSE_DYING || sa_gSubGameMode1 == 2))
+#else
+    if (!lv)
 #endif
     {
         choose();
@@ -583,6 +591,8 @@ void sa_hero_draw(void)
     need = 2;
     if (slot + need > 128)
         return;
+    if (lv && slot + need + 2 <= 128)
+        slot = sc_lv_draw(slot, x, y, prio);    /* m8-soma-engine-r3 8: the LEVEL UP sign, in front of all of his */
     if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
         slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */
     if (panel_on()) {

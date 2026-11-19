@@ -272,11 +272,14 @@ void sc_resolve(void)
     sc_bal();                       /* m8 47: his figures from his stats and what he wears */
 }
 
-/* hero.c: a kill raised his level (his stats in REC changed): his figures again. */
+/* hero.c: a kill raised his level (his stats in REC changed): his figures again, and Aria's LEVEL UP sign
+ * (m8-soma-engine-r3 8, lv_begin below). */
+static void lv_begin(void);
 void sc_level_up(u32 levels)
 {
-    (void)levels;
     sc_bal();
+    if (levels)
+        lv_begin();
 }
 
 /* Start of every frame of soma_update: advance the attack state. Non-zero while control is withheld (P+1 .. P+N). */
@@ -1720,10 +1723,237 @@ static u32 armor_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
     return put32(slot, bx + (left ? 28 : 4), by - 1 - (s32)armor_cell(), GH_TILE, left, prio);
 }
 
+/* ---- m8-soma-engine-r3 8 (E13): Aria's LEVEL UP sign on the station ----
+ * Aria (cvaos sub_080455BC, sub_08045454 and sub_08045270, read; tools/spikes/soma-mode/levelup.py, measured): the
+ * frame a kill raises his level makes the sign (its count n is 1 at the end of that frame) and starts song 0xBC. On its
+ * n = 2 the game stops (sub_0800C5A8(0), EwramData +0xA074 bit 0: every entity but the sign and its sparkles stands still,
+ * him included, and the menu is refused) until n passes its life, 60; the world runs again on the frame after. The word
+ * (one 32 x 16 OAM entry, Aria's common sheet cells (8, 12..15) and (9, 12..15), OBJ row 6) is drawn from n = 3 centred
+ * 32 px over his feet, through a matrix that opens it out sideways, then upwards (the measured matrices below), and
+ * from n = 53 on every other frame; a sparkle (sheet cell (5, 3), the same row) is made on every odd n from 3 to 39 at
+ * his feet less 6 px, flying out at 1.5 px a frame at a random angle (one of 256), slowed by a 64th of that every frame
+ * and pulled up by 1/16 px a frame more every frame, 21 frames of it, drawn for those frames. Everything below is that, frame for frame, as the hardware OAM shows it
+ * (both worlds show a frame's OAM on the next).
+ * On the station: the game stands still by Fusion's own rule, gPreventMovementTimer (mf in_game.c: SamusUpdate, so his
+ * whole update, is not run; SpriteUpdate stops the sprites; the pause is refused, mf ProcessPauseButtonPress), set on
+ * n = 2 and put back to 0 on the sign's last frame; soma_gfx.c keeps his animation still meanwhile. The word and the
+ * sparkle take the first five tiles of the highest sprite graphics slot the room's set leaves free (lv_free_slot: slot 7,
+ * the unused debug sprite's, in most rooms) and that slot's palette row, written each VBlank while the sign shows; OAM
+ * matrix 24 (Fusion's sprites take the matrix of their slot, 0-23, and 28-31 for the rest: mf sprite.c). */
+struct Lv {                 /* at 0x0300648A (lane E's reserve; 0x0300648F still free) */
+    u8 n;                   /* +0 the sign's frame count, as Aria's +0x0D: 1 on the frame of the kill, 0 none */
+    u8 seed;                /* +1 the sparkles' angles */
+    u8 shown;               /* +2 signs begun */
+    u8 stops;               /* +3 frames the station stood still for a sign */
+    u8 slot;                /* +4 the sprite graphics slot its pictures take, plus one; 0 none free (no picture) */
+};
+#define LV (*(volatile struct Lv *)0x0300648A)
+#define LV_STOP 2                       /* the n the game stops on (Aria's sub_08045454: n == 2) */
+#define LV_LIFE 60                      /* its +0x19 (table 0x085251F4[0] +1, measured 60) */
+#define LV_BLINK 52                     /* from 53 on, drawn on even n only */
+#define LV_SPARKS 19                    /* odd n 3 .. 39 */
+#define LV_TILE (0x200 + 0x40 * (LV.slot - 1u))    /* the slot's first tiles: columns 0-3 of its two rows */
+#define LV_SPARK_TILE (LV_TILE + 4)
+#define LV_ROW (8 + LV.slot - 1u)                   /* the slot's palette row (mf SpriteLoadPal: row 8 + slot) */
+#define SET_IDS ((volatile u8 *)0x03000680)         /* mf gSpritesetSpriteIds[15] */
+#define SET_SLOTS ((volatile u8 *)0x0300068F)       /* mf gSpritesetSpriteGfxSlots[15] */
+#define DEBUG_SPRITE 0x10                           /* mf PSPRITE_UNUSED_16: an empty entry of the set */
+extern const u32 sa_f_sSpritesGraphicsLength[];     /* by sprite id - 0x10, bytes (0x800 a slot) */
+#define LV_MATRIX 24
+#define LV_BEGUN 0x80                   /* LV.n: made in this frame's update, not yet counted */
+#define LV_RISE 0x1000                  /* a sparkle's upward pull, 1/16 px a frame each frame (sub_080451F4: +0x4C less
+                                         * 0x1000 an update when +0x1A is 0, as sub_08045270 leaves it) */
+extern volatile u16 sa_gPreventMovementTimer;
+extern volatile u8 sa_gFrameCounter8Bit;
+extern const u8 sa_aria_levelup_tile[];           /* the word's cells: four tiles a row, the second row 0x200 on */
+extern const u16 sa_aria_effects_palette[];       /* Aria's OBJ row 6 */
+extern const u16 sa_aria_sine[];
+
+/* The word's matrix (pa, pd; pb and pc are 0) on the frames 3 to 16 it shows, Aria's (measured: the hardware OAM's
+ * matrix 10 in the castle, frame by frame); from 17 on the identity. */
+static const u16 LV_MAT[14][2] = {
+    {16384, 2048}, {5957, 2048}, {3449, 2048}, {2184, 2048}, {1524, 2048}, {1129, 2048}, {885, 32767},
+    {704, 16384}, {579, 3449}, {485, 1524}, {414, 885}, {362, 579}, {318, 414}, {284, 318},
+};
+
+/* cvaos sub_080009E4: the sine of a (0x10000 a turn) in 16.16, from Aria's own quarter table (as weapons.c's). */
+static s32 lv_sine(s32 a)
+{
+    u32 v, neg;
+    a = (a + 8) & 0xFFFF;
+    neg = a & 0x8000;
+    if (neg)
+        a -= 0x8000;
+    if (a & 0x4000)
+        v = (a & 0xFFFFBFF0) ? sa_aria_sine[(0x800F - a) >> 4] : 0x10000;
+    else
+        v = sa_aria_sine[a >> 4];
+    return neg ? -(s32)v : (s32)v;
+}
+
+/* The highest of Fusion's eight sprite graphics slots that no sprite of the room's set takes (mf SpriteLoadSpriteset: a
+ * sprite's graphics fill its slot and, when longer, the slots after it), plus one; 0 when none is free. Slot 7 holds the
+ * unused debug sprite unless the set gives it a sprite or a long graphics reaches it: 17 of Fusion's 130 sets do
+ * (counted from mf's tables), so the slot is chosen at the sign's start. */
+static u32 lv_free_slot(void)
+{
+    u32 s, i, used = 0;
+    for (i = 0; i < 15; i++) {
+        u32 id = SET_IDS[i], first = SET_SLOTS[i] & 7, n;
+        if (id == DEBUG_SPRITE || id < 0x10)
+            continue;
+        n = (sa_f_sSpritesGraphicsLength[id - 0x10] + 0x7FF) >> 11;
+        for (s = first; s < first + n && s < 8; s++)
+            used |= 1u << s;
+    }
+    for (s = 8; s-- > 0;)
+        if (!(used & (1u << s)))
+            return s + 1;
+    return 0;
+}
+
+/* hero.c, a kill that raised his level (sc_level_up): the sign begins on this frame. */
+static void lv_begin(void)
+{
+#ifndef SOMA_MUT_LV_NONE            /* the soma-levelup check's breakage: no sign, as before */
+    extern void soma_snd(u32 ev);
+    LV.seed = (u8)(sa_gFrameCounter8Bit * 0x6B + 0x35);
+    LV.shown++;
+    LV.stops = 0;
+    LV.slot = (u8)lv_free_slot();
+    LV.n = LV_BEGUN;                /* counted to 1 by sc_lv_frame in this frame's drawing */
+    soma_snd(11);                   /* sound.c SOMA_SND_LEVELUP: Aria's 0xBC, on the sign's first frame */
+#endif
+}
+
+/* The sign is over or cut short: the stop it set, if still its own, is lifted. */
+static void lv_end(void)
+{
+    if (LV.n >= LV_STOP && LV.n != LV_BEGUN && sa_gPreventMovementTimer <= LV_LIFE)
+        sa_gPreventMovementTimer = 0;
+    LV.n = 0;
+}
+
+/* soma_gfx.c sa_hero_draw, first thing every frame he is drawn: the sign's clock. Returns 1 while the game stands still
+ * for it (his animation is not stepped). */
+u32 sc_lv_frame(void)
+{
+    u32 n = LV.n;
+    if (!n)
+        return 0;
+    if (sa_gSubGameMode1 != 2) {    /* a door or a death on the sign's first frames: no sign */
+        lv_end();
+        return 0;
+    }
+    n = n == LV_BEGUN ? 1 : n + 1;
+    if (n > LV_LIFE + 1) {
+        lv_end();
+        return 0;
+    }
+    LV.n = (u8)n;
+#ifndef SOMA_MUT_LV_NOSTOP          /* the soma-levelup check's second breakage: the sign, but nothing stops */
+    if (n == LV_STOP)
+        sa_gPreventMovementTimer = LV_LIFE;     /* frames 2 .. 60 stand still; cleared on 60 (n 61) */
+    if (n == LV_LIFE + 1) {
+        if (sa_gPreventMovementTimer <= LV_LIFE)
+            sa_gPreventMovementTimer = 0;       /* the world runs again on the next frame, as Aria's */
+        LV.n = 0;
+    }
+    if (n > LV_STOP) {
+        LV.stops++;
+        return 1;
+    }
+#else
+    if (n == LV_LIFE + 1)
+        LV.n = 0;
+#endif
+    return 0;
+}
+
+static void lv_transfer(void);
+
+/* soma_gfx.c sa_hero_draw, on the frames the game stands still for the sign (n 3 to 60, where it is drawn: nothing on
+ * an ordinary frame, the lag GOTCHA of r3 2.7): the word and the sparkles, in front of all of his, and their tiles and
+ * colours (written here, while the screen draws: the slot is nobody else's and the word first shows on the next frame).
+ * bx, by: his body cell's top-left on screen. */
+u32 sc_lv_draw(u32 slot, s32 bx, s32 by, u32 prio)
+{
+    u32 n = LV.n, j;
+    u16 *o;
+    if (!n || n == LV_BEGUN || !LV.slot)
+        return slot;
+    lv_transfer();
+    if (n >= 3 && n <= LV_LIFE && (n <= LV_BLINK || !(n & 1)) && slot + 1 + 4 <= 128) {
+        s32 x = bx + 16, y = by + 7;    /* (measured: 16 right of his cell and 7 down, the word centred 32 px over his
+                                         * feet) */
+        const u16 *m = n <= 16 ? LV_MAT[n - 3] : 0;
+        sa_gOamData[(LV_MATRIX * 4 + 0) * 4 + 3] = m ? m[0] : 256;
+        sa_gOamData[(LV_MATRIX * 4 + 1) * 4 + 3] = 0;
+        sa_gOamData[(LV_MATRIX * 4 + 2) * 4 + 3] = 0;
+        sa_gOamData[(LV_MATRIX * 4 + 3) * 4 + 3] = m ? m[1] : 256;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)((y & 0xFF) | (1u << 8) | (1u << 14));                     /* affine, wide */
+        o[1] = (u16)((x & 0x1FF) | (LV_MATRIX << 9) | (2u << 14));             /* 32 x 16 */
+        o[2] = (u16)(LV_TILE | (prio << 10) | (LV_ROW << 12));
+        slot++;
+    }
+    for (j = 0; j < LV_SPARKS; j++) {
+        u32 c = 2 + 2 * j, k, a;
+        s32 vx, vy, ax, ay, x, y;
+        if (n < c + 2 || n > c + 22 || slot + 1 + 4 > 128)
+            continue;
+        k = n - 1 - c;
+        if (k > 21)
+            k = 21;
+        a = (u32)(u8)(LV.seed + j * 0x9D) << 8;         /* Aria: (RandomNumberGenerator() & 0xFF) << 8 */
+        vx = lv_sine((s32)a + 0x4000) * 24;
+        vy = lv_sine((s32)a) * 24;
+        vx = (vx < 0 ? vx + 15 : vx) >> 4;              /* 1.5 px a frame, as Aria rounds it */
+        vy = (vy < 0 ? vy + 15 : vy) >> 4;
+        ax = -vx;
+        ay = -vy;
+        ax = (ax < 0 ? ax + 63 : ax) >> 6;              /* a 64th of it less every frame */
+        ay = (ay < 0 ? ay + 63 : ay) >> 6;
+        x = (S_X << 6) + (s32)k * vx + ax * (s32)(k * (k - 1) / 2);     /* 16.16, the world */
+        y = (S_Y << 6) - (6 << 16) + (s32)k * vy + (ay - LV_RISE) * (s32)(k * (k - 1) / 2);
+        x = (x >> 16) - (sa_gBg1XPosition >> 2) - 4;
+        y = (y >> 16) - (sa_gBg1YPosition >> 2) - 4;
+        if (x < -8 || x >= 240 || y < -8 || y >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)(y & 0xFF);
+        o[1] = (u16)(x & 0x1FF);
+        o[2] = (u16)(LV_SPARK_TILE | (prio << 10) | (LV_ROW << 12));
+        slot++;
+    }
+    return slot;
+}
+
+/* The word's 8 tiles, the sparkle's and the row's colours, every frame the sign is drawn. */
+static void lv_transfer(void)
+{
+    u32 r, w;
+    if (!LV.n || !LV.slot)
+        return;
+    for (r = 0; r < 2; r++)
+        for (w = 0; w < 32; w++)
+            VRAM_OBJ[(LV_TILE + 32 * r) * 8 + w] = ((const u32 *)(sa_aria_levelup_tile + r * 0x200))[w];
+    for (w = 0; w < 8; w++)
+        VRAM_OBJ[LV_SPARK_TILE * 8 + w] = ((const u32 *)(sa_aria_flame_tile + 2 * 0x20))[w];   /* cell (5, 3) */
+    for (w = 0; w < 16; w++)
+        ((volatile u16 *)0x05000200)[16 * LV_ROW + w] = sa_aria_effects_palette[w];
+}
+
+
 /* soma_gfx.c, before his body (Aria draws the ghost and the armour in front of him): bx, by his body's top-left part
  * on screen. */
 u32 sc_draw_front(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 {
+    /* m8-soma-engine-r3 8: nothing to draw unless a blue soul is on or the ghost is leaving (the armour and the ghost
+     * test the same first), without two calls: the frame time the LEVEL UP sign's test in soma_gfx.c takes is given
+     * back here (the lag-sensitive swing of r3 2.7) */
+    if (G.on != 1 && !PIC.gleave)
+        return slot;
     if (souls_hidden())
         return slot;                    /* m8-soma-engine-r3 2: none while a door changes the room */
     slot = armor_draw(slot, bx, by, left, prio);
