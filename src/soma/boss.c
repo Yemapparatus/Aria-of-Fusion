@@ -73,9 +73,17 @@ extern void soma_hero_kill(u32 slot);
 #define SPR(i) (sa_gSpriteData + (u32)(i) * 0x38)
 #define SP_SECONDARY 0x80       /* SpriteData +0x34 properties: mf SP_SECONDARY_SPRITE */
 
-/* Fusion's primary sprite ids that are bosses or their cores (mf include/constants/sprite.h). */
+/* Fusion's primary sprite ids that are bosses or their cores (mf include/constants/sprite.h). Round 3
+ * (m8-soma-bosses.md 8): the item bosses after Zazabi join as each is fought. Being on this list matters beyond the
+ * figure: Fusion's ProjecileDealDamage gives a hit of more than 3 the stun timer 17 (5 for 1 or 2), and a boss's own
+ * code may react only to that (Serris goes into its speed-boosting phase on ISFT 16, mf serris.c Serris), so on the
+ * common scale (1 or 2 a spear) Serris never reacts as to a missile. */
 static u32 boss_id(u32 id)
 {
+#ifndef SOMA_MUT_BOSS_R3        /* the round-3 boss checks' deliberate breakage: the later bosses on the common scale */
+    if (id == 0xA6)             /* PSPRITE_SERRIS */
+        return 1;
+#endif
     return id == 0x3A           /* PSPRITE_ARACHNUS */
         || id == 0x4B           /* PSPRITE_ZAZABI */
         || id == 0x3F           /* PSPRITE_MORPH_BALL_ABILITY (Arachnus's Core-X) */
