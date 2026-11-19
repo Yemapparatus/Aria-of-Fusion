@@ -291,6 +291,23 @@ u32 sc_tick(void)
 
 u32 sc_busy(void) { return C.t != 0; }
 
+/* m8-soma-engine-r3 1: the attack state itself runs (frames P .. P+N-1; not the frame after, P+N). */
+u32 sc_attacking(void) { return C.t && C.t <= C.n; }
+
+/* m8-soma-engine-r3 1 (soma.c bd_cancel): L during the attack state. Aria's attack state takes it on a ground swing
+ * (state 1 without its in-air and crouched flags, cvaos 0x0801C618), from the frame after the press to the state's
+ * last (P+1 .. P+N-1; on P+N the state is ending and L is lost), whatever the weapon: measured on all nine swing classes,
+ * and on a swing begun in the air once it has landed and gone on. Not a throw (Aria's state 2) or a crouched swing. The
+ * swing ends here; its blade, box and shot go with it. Returns 1 if it ended. */
+u32 sc_bd_cancel(void)
+{
+    if (C.kind != 1 || !C.t || C.t > C.n)
+        return 0;
+    C.t = 0;
+    C.kind = 0;
+    return 1;
+}
+
 void sc_cancel(void)
 {
     C.t = 0;
