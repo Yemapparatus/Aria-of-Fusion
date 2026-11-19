@@ -4,13 +4,14 @@ Lane O of the Opus 5.5 round 2 (`m8-orchestration.md` 8). The lead wants every s
 (`00-lead-directives.md`, 2026-11-17: "We need to get every soul working on the station"), and the plan asks for a
 survey by kind before the rest of the souls is sized (`m8-soma-mode.md` 5, 8: "not sized: likely the largest piece").
 This page is that survey (sections 1 to 3), the build order it proposes (section 3), and the first kind built (section
-4). Claims are tagged as in every design document: **VERIFIED** (measured or read in this session, how is said),
-**INFERRED**, **ASSUMED**.
+4). Round 3 (2026-11-18) builds the souls canister by canister from section 5 on. Claims are tagged as in every
+design document: **VERIFIED** (measured or read in this session, how is said), **INFERRED**, **ASSUMED**.
 
 Spikes in `tools/spikes/soma-souls/`: `tables.py` (Aria's three soul tables read from the user's ROM, each record's
 routine named from `ref/cvaos`'s labels, each soul's canister), `survey.py` (sections 2 and 3: the table below, from
-the kinds this lane assigned), `yellow_stats.py` (section 4: a stat soul in the castle). Outputs in
-`build/soma-souls/` and `build/soma-combat/yellow-stats/`; nothing of the ROM is kept beyond the figures quoted here.
+the kinds this lane assigned), `yellow_stats.py` (section 4: a stat soul in the castle), `red_soul.py` (section 5:
+any red soul thrown in the castle, frame by frame). Outputs in `build/soma-souls/`, `build/soma-combat/yellow-stats/`
+and `build/soma-combat/red-<name>/`; nothing of the ROM is kept beyond the figures quoted here.
 
 ## 1. Aria's soul tables
 
@@ -92,8 +93,8 @@ less). Kinds as section 2.
 
 | # | Canister | Soul | Kind | Station needs | aw |
 |---|---|---|---|---|---|
-| 1 | Main Deck room 35, block (14, 65) | Bat (red) | P | sound waves straight ahead | 0.20 |
-| 1 | Main Deck room 35, block (14, 65) | Skeleton (red) | P | a bone on an arc (variant 3 of a shared thrower) | 0.20 |
+| 1 | Main Deck room 35, block (14, 65) | Bat (red) | P | a ring of sound about a point over him (measured, section 5; not "straight ahead") | built (5) |
+| 1 | Main Deck room 35, block (14, 65) | Skeleton (red) | P | a bone on an arc (variant 3 of a shared thrower) | built (5) |
 | 1 | Main Deck room 35, block (14, 65) | Merman (red) | P | a water jet | 0.20 |
 | 2 | Main Deck room 47, block (4, 3) | Zombie Officer (yellow) | F | a jump while hurt heals him | 0.05 |
 | 2 | Main Deck room 47, block (4, 3) | Axe Armor (red) | P | a spinning axe on an arc | 0.20 |
@@ -256,3 +257,112 @@ his page (the hook reads what `sc_resolve` read, and his page calls `sc_resolve`
 Unrelated, seen while measuring: Aria's Burtgang (weapon 14) has ATK 306, and `soma.c` keeps the swing's ATK in a
 byte, so on the station it swings for 50 (306 - 256); `souls_swing_atk` caps at 255 but receives the byte's value
 (lane W's swing).
+
+## 5. Built (round 3): the first canister's Bat and Skeleton (2026-11-18)
+
+Lane O of round 3 (`m8-orchestration.md` 10: "the canisters in the survey's order"). The first canister (Main Deck room
+35) holds Grave Keeper, the Bat, the Skeleton and the Merman. Grave Keeper is an ability soul `hero.c` already runs,
+and lane P moves it out of that canister (its P5, the lead's note of 2026-11-18); the Merman is measured (below) and
+not built. Spike `tools/spikes/soma-souls/red_soul.py` (any red soul, by name); code `src/soma/souls.c` (`souls_red_*`)
+with seven marked hooks in `combat.c`; check `soma-souls-red` and `soma-souls-red-mars-demo`.
+
+**How Aria was measured** (VERIFIED, `red_soul.py`, the soma-combat lab's image: New as Soma, the soul owned and
+equipped by a poke of his player block, a hand-over to the room of arrival 0x8001, 40 frames walking LEFT, UP+B; then
+per frame every entity that was not there before, its 16.16 place relative to him, velocity, acceleration, state,
+angle and its hit box from Aria's table at 0x03001A58 + 8 x its +0x73, the hardware OAM and the entity's OAM matrix,
+and at chosen frames the OAM's tiles and palette found in the ROM; outputs in `build/soma-combat/red-<name>/`). Every
+figure below is from those runs unless it says "read". The records (read from the image by the spike): the Bat cost 5
+MP, 3 at once, multiplier 60; the Skeleton 8, 3, 75, +0xE 3; the Merman 14, 1, 65, +0xC 4. Aria plays its throw
+animation 22 for all three, as for the spear.
+
+- **The Bat** (`SkillBatUse` 0x08026C54, read): one entity made at his whole pixel and 26 px above his feet, which
+  never moves (measured: (-0.25, -26) from his 172.25, 111 on every frame); it lives 17 frames (frames 0-16 from the
+  press; Aria deletes it when its animation ends, read). Its hit box is its animation frame's (`sub_08042848`, read),
+  measured: none on frames 0-3, 16 x 16 on 4-9, 32 x 32 on 10-11, 48 x 48 on 12-15, 64 x 64 on 16, centred on it.
+  So it is a ring of sound about a point over his head, not "sound waves straight ahead" as the survey had read from
+  its description (section 3 corrected), and it reaches 6 px below his feet at the most (the survey of the gate souls
+  had measured the same ring, `m8-soma-mode.md` 4). Its picture, Aria's OAM frame by frame (shown one frame after the
+  entity's state): on frames 1-2 one 8 x 8 cell at the centre, flipped; then four quadrants of one cell mirrored about
+  the centre (north-east as drawn, south-east flipped vertically, south-west both ways, north-west horizontally),
+  each cell shown two frames pulled in by 1 to 3 px and two at its place: the 8 x 8 cell of sheet row 1 (frames 3-6),
+  the 16 x 16 cell at column 1 (7-10), the 32 x 32 cells at columns 4 (11-14) and 8 (15-17); nothing on frame 18. Its
+  sheet is Aria's soul graphics entry 3 (the table at 0x080E13BC, 12 bytes an entry: tiles, palette, sprites, each
+  after a 4-byte header; `SkillBatUse` loads entry 3, read); the cells use colours 14 and 15 only (read from the ROM).
+- **The Skeleton** (the shared thrower `Skill_Skeleton_..._BomberArmor_Use` 0x08025784 with variant 3, read): the
+  variant's record in Aria's table at 0x084F12C8 (24 bytes) has vx 0.5, vy -4, gravity 0.125 px a frame, graphics
+  entry 7, frame 0, flags 0x0080 (turning only: no collision, no bounce, no blast) and a turn of 2816 / 65536 a frame
+  (+0x14). The bone is made 8 px in front of him and 26 px above his feet (whole pixels: 164.0 from his 172.25) and
+  does not move on its first frame; then each frame vy += 0.125 and it moves (measured: -29.875, -33.625, -37.25 ...
+  exactly). Its angle is (frame + 1) x 2816, negative thrown left (0xF500 on frame 0). It passes through walls. It goes
+  the frame after its whole-pixel place on screen is more than 48 px outside the screen (`sub_0806D128(e, 4)` and the
+  margins at 0x08118D08, read; measured: below the screen at 215 on frame 87, gone on 88). Its picture: one 16 x 16
+  affine OAM entry (not double size, so its corners are cut as it turns) 8 px up and left of its place, the cell at its
+  sheet's start (entry 7); its matrix for angle a thrown left is (-cos a, -sin a, -sin a, cos a) in 8.8 from Aria's
+  sine, measured on frames 1-5 as (-246, 68, 68, 246), (-219, 131, 131, 219), (-176, 185, 185, 176), (-120, 225, 225,
+  120), (-56, 249, 249, 56), and at frames 20, 40, 60, 80 the same rule. Its hit box 16 x 16 centred (read:
+  `sub_08042884(e, 0x1010F8F8)`); a hit sets its +0x20 and nothing else for this variant (read: the blast is variant
+  flag 0x100), so it flies on.
+- **The Merman** (`SkillMermanUse` 0x08026F74 and its drops `sub_08026DB8`, read; measured, not built): one entity at
+  his whole pixel and 26 px up that follows him and lives its animation's length (gone on frame 5), and five drops
+  made with it (graphics entry 0, the Winged Skeleton's sheet), at vx 1 to 5 px a frame forward, slowed by a 128th of
+  their first speed each frame (measured), a 16 x 16 box each; each leaves a splash once, and after 16 frames (read:
+  their +0xD counts 16 down) they move by another routine (`sub_0806D3D8`, not read: ASSUMED a fall under their
+  0.125 px gravity, +0x54), and go 32 px off the screen (margin 3, read). Its picture is a
+  16 x 8 cell per drop (tiles at 0x081CC148, found by the spike) and a 16 x 16 cell for the mouth.
+
+**On the station** (`souls.c`; VERIFIED by the check unless said):
+
+- combat.c's six `struct Spear` slots hold these souls too, so Aria's cost and "most at once" are taken from the
+  record by `sc_soul_throw` as for the spear, the souls are cleared for a ride with the others, and a door clearing
+  them (lane E's E9) will clear these. A slot whose `on` is 0x10 or more is souls.c's: the Bat 0x10, the bone 0x11.
+  Which soul is which is Aria's own record: a red soul is the Bat when its record's routine is `SkillBatUse`, the
+  bone when it is the thrower's with variant 3 (`souls_red_kind`); the bone's figures are read from the variant's
+  record and its graphics through Aria's soul graphics table (`symbols.txt`: `soma_a_red_bat_use`,
+  `soma_a_red_thrower_use`, `soma_a_thrower`, `soma_a_soul_gfx`). No soul is named in the code.
+- **The Bat:** made at his whole pixel, 26 px up, for 17 frames; its box by its age as measured; each frame the box
+  exists it goes through `combat.c` `sc_red_hits` (the spear's rule: a missile's weakness, Aria's red-soul worth, one
+  hit a sprite a throw); each frame the box grows, the cells it covers that hold anything go through Fusion's
+  `ClipdataProcess` with the missile's action, as the spear's point and the Slime's do. **Reading, for the lead:** a red
+  soul is a missile to the station's blocks and hatches (`m8-soma-mode.md` 7's rule), so the Bat breaks missile blocks
+  within its ring; the Slime, the gate soul for them, comes before this canister in the placement (the Main Deck data
+  room against Main Deck room 35), and the spear already breaks them at its point.
+- **The bone:** made 8 px in front and 26 px up, flying by the variant's figures in the station's units (1/1024 px:
+  vx 512, vy -4096, gravity 128: exact), turning as Aria's, through walls; its centre goes through `ClipdataProcess`
+  with the missile's action each frame (a missile block it passes breaks), its 16 x 16 box through `sc_red_hits`; it
+  goes the frame after its place is 48 px off the screen (the screen being Fusion's camera).
+- **Their pictures:** drawn from `sc_draw` in OBJ row 2 (the thrown soul's row; `sc_soul_palette` gives the sheet's
+  colours while one is out). The Bat's cell of its age is copied each VBlank into OBJ tiles 0x90-0x97 and 0xB0-0xB7 (a
+  32 x 32 cell as two 32 x 16 halves, as the Giant Ghost's), only the newest Bat drawn (its 17 frames end within the
+  throw's own animation, so two never show at once in practice: INFERRED). The bone's cell in 0x80-0x81 and 0xA0-0xA1,
+  one affine entry with OAM matrix 31 - slot, as the spear's. Both tile ranges are the spear's and Mandragora's: red
+  souls are thrown one at a time, so they are time-shared (a soul thrown, then another equipped on his page while it
+  flies, ends the first: `souls_red_step`).
+- **The check** (`tools/emu_checks/soma_souls_red.py`, the soma-life image; New as Soma with the Bat, MP 80, Sector 1
+  room 21 by soma-faults S's walk, its sprite in slot 1 at health 999 kept on the soul). B: MP 80 to 75; slot 0 is the
+  Bat from the press frame to frame 16, at (224, 597) = his whole pixel and 26 up, unmoving; the sprite on it loses 2
+  once, on frame 4, as combat.c counted; a missile block put where only the 48 px box reaches breaks on frame 12 (16
+  on mars-demo, where the air cell found was one only the last box reaches), one out of reach stays; hardware OAM on
+  frames 1-17 is exactly Aria's measured list relative to the centre, nothing on 18; the OBJ tiles hold Aria's cell on
+  the five frames a new cell first shows; OBJ row 2 is the sheet's colours. S (his red soul poked to the Skeleton):
+  MP 80 to 72; the bone's place relative to his whole pixel on every frame of its flight equals Aria's arithmetic from
+  the variant read from the image, which equals Aria's measured first six places; its OAM entry is the 16 x 16 affine
+  one 8 px up-left of its place of the frame before; its matrix on frames 1-5 is Aria's measured five; it goes on frame
+  88, the frame after it is 48 px below the screen (87); a missile block on its path breaks; the sprite loses 3 once.
+  VERIFIED on the vanilla and mars-demo bases (about 25 s each). Mutations, each recorded failing in
+  `build/mut-souls-red-<name>/`: `none` (`SOULS_MUT_RED_NONE`, the souls not built: 15 problems), `noblocks`
+  (`SOULS_MUT_RED_NO_BLOCKS`: both blocks stay), `flat` (`SOULS_MUT_BONE_FLAT`, the bone not turned: its matrix).
+- **Two checks changed:** `soma-faults` U and `soma-combat` E used the Bat as "a red soul the unit does not have";
+  they now use Ukoback (byte 28, canister 12).
+- **Taken:** no RAM (the slot holds everything: the bone's angle is its age's); OBJ tiles 0x80-0x81, 0xA0-0xA1,
+  0x90-0x97 and 0xB0-0xB7 shared with the spear and Mandragora while one of these souls is the one equipped; OBJ row
+  2 as every thrown soul; OAM matrices 26-31 as the spear's; no patch site. Lane O's IWRAM reserve
+  (0x03006700-0x0300677F) is still unused.
+
+Not built: their sounds (Aria plays song 0xE2 for the Bat on its throw and the variant's +0x10, 0xE6, for the bone;
+`sound.c` is lane E's, and the spear's own throw sound is not played on the station either); the Merman; the
+thrower's other variants (Rock Armor 0, Waiter Skeleton 1, Bomber Armor 2, Giant Skeleton 4, Zombie Soldier 5: their
+flags ask for bounces, blasts and frame boxes); the bone thrown right (its matrix (cos, sin, -sin, cos) INFERRED from
+the left one and Aria's flip, not measured); how often Aria lets one Bat or bone hit the same enemy (one hit a throw,
+the spear's rule, ASSUMED; lane E's E9 measures Aria's rule for the Slime). Their damage on the station is the red
+souls' rule of `m8-soma-mode.md` 47 through `sc_red_hits`, which repeats `spear_hits`' two lines: lane E's E10 (the
+red souls' strength) should change both alike.

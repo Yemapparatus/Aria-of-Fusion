@@ -667,7 +667,9 @@ u32 sc_soul_throw(u32 grounded)
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 cost, most, i, out = 0, slot = 6;
     volatile struct Spear *sp;
-    if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA) {   /* none, or not built */
+    extern u32 souls_red_kind(u32 soul);            /* Lane O (souls.c, m8-soma-souls.md 5): the other red souls */
+    if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA
+        && !souls_red_kind(C.soul)) {               /* none, or not built */
         C.refused++;
         return C.soul == 0 ? 2 : 0;
     }
@@ -707,6 +709,9 @@ u32 sc_soul_throw(u32 grounded)
         sp->x = ((S_X >> 10) << 10) + (sp->right ? MD_FRONT : -MD_FRONT);
         sp->y = ((S_Y >> 10) << 10) - MD_UP;
         sp->on = MD_ON;
+    } else if (souls_red_kind(C.soul)) {            /* Lane O (souls.c): its place and kind */
+        extern void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy);
+        souls_red_begin(sp, C.soul, (S_X >> 10) << 10, (S_Y >> 10) << 10);
     }
     C.hitMask[slot] = 0;
     C.kind = grounded ? 4 : 5;
@@ -731,6 +736,18 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     s32 l = cx - hw * 4, r = cx + hw * 4, t = cy - hh * 4, b = cy + hh * 4;
     boss_attack(&C.hitMask[k], l, r, t, b);     /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
     C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE, &C.hitMask[k], 0);
+}
+
+/* Lane O (souls.c, m8-soma-souls.md 5): slot k's box l..r, t..b (Fusion sub-pixels) against Fusion's sprites by the
+ * spear's rule (spear_hits: the two are kept alike). Returns the Fusion damage dealt. */
+u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
+{
+    const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
+    u32 d;
+    boss_attack(&C.hitMask[k], l, r, t, b);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE, &C.hitMask[k], 0);
+    C.soulDealt += (u16)d;
+    return d;
 }
 
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
@@ -1211,6 +1228,11 @@ void sc_souls_step(void)
             mandragora_step(k, sp);
             continue;
         }
+        if (sp->on >= 0x10) {                       /* Lane O (souls.c): the other red souls */
+            extern void souls_red_step(u32 k, volatile struct Spear *sp);
+            souls_red_step(k, sp);
+            continue;
+        }
         /* What is drawn this frame is where it was before this frame's move. That is Aria's own order on screen (its
          * OAM shows the entity's place of the frame before), and Fusion shows the OAM written now one frame later:
          * so on the throw frame the first place is written (seen one frame after the press, as in Aria), and from
@@ -1341,6 +1363,12 @@ const u16 *sc_soul_palette(void)
         return sa_aria_ghost_palette;           /* m8 35: the ghost's, the same way */
     if (!red_out() && armor_shown())
         return sa_aria_armor_palette;           /* m8 37: the armour's */
+    {                                           /* Lane O (souls.c): the other red souls' */
+        extern const u16 *souls_red_palette(u32 soul);
+        const u16 *p = souls_red_palette(C.soul);
+        if (p)
+            return p;
+    }
     if (C.soul == SOUL_MANDRAGORA)
         return sa_aria_mandragora_palette;      /* m8 36 */
     return C.soul == SOUL_SLIME ? sa_aria_slime_palette : sa_aria_wskel_palette;
@@ -1651,6 +1679,11 @@ void sc_transfer(void)
     }
     if (!red_out())
         return;
+    {                                           /* Lane O (souls.c): the other red souls' tiles */
+        extern u32 souls_red_transfer(u32 soul, volatile struct Spear *sp0);
+        if (souls_red_transfer(C.soul, C.sp))
+            return;
+    }
     if (C.soul == SOUL_SLIME) {
         /* m8 39: its head's two cells (sheet row 0, columns 0 and 1) and its trail's four (rows 1 and 2) */
         static const u16 SL_CELLS[6][2] = { {0x000, SL_TILE}, {0x020, SL_TILE + 1}, {0x200, SL_TILE + 32},
@@ -1714,6 +1747,11 @@ u32 sc_draw(u32 slot, u32 prio)
         if (sp->on == MD_ON) {
             if (sp->drawn == 1)
                 slot = md_draw(sp, slot, prio);  /* m8 36 */
+            continue;
+        }
+        if (sp->on >= 0x10) {                   /* Lane O (souls.c): the other red souls */
+            extern u32 souls_red_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio);
+            slot = souls_red_draw(k, C.sp, slot, prio);
             continue;
         }
         if (!sp->on || sp->drawn != 1)
