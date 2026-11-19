@@ -220,3 +220,26 @@ START opens Fusion's map) fails it from its main step on (VERIFIED, run here).
 - `make samus-mode` SHA-1 c2d1794239eca56f15543b687a53c03fb27b4994, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` 6951d5e94f42c7aa81128e1d1c43bcb110866183.
 - Nobody has played it.
+
+## 6. The lead's notes after playing it (2026-11-19)
+
+The lead's words are in `00-lead-directives.md` ("2026-11-19: playtest notes after the menu", on the branch of the
+session that took the batch's other notes). Check `soma-menu` (its new steps); VERIFIED unless marked.
+
+| Note | State |
+|---|---|
+| "Items in a category aren't shown until the category is selected with A" | Built. SOULSET and EQUIP draw the slot's list while the slot column is chosen, as Aria's (section 1's screenshots: the list band shows the souls before A); A then moves the hand into it on "---". Check step `before A` (BG0 cells (3, 10) and (3, 11) map the list's fields with the slot column active); mutation `lista` (blank until A). |
+| "category ordering should have a basis in the most recent soul or item used before" | Built, as Aria's four recently used of each kind (player block +0x174 HAND, +0x178 BODY, +0x17C ACCESSORY, +0x180 red, +0x184 blue, +0x188 yellow; 0xFF empty): a list is "---", then those of the four he still has, then the rest in index order (`sub_08049148`, read); equipping updates them by Aria's rule (`sub_0804AED4`, `sub_080498A0`, read: the one put away goes in front, the new one leaves when it was his last, the oldest drops when four are kept). Aria keeps none for items, so ITEM USE stays in index order. Check step `recent` (two red souls equipped in turn: the list then leads with the first, the recent bytes 0xFF 0xFF 3 1); mutation `recent`. |
+| "Graphics are breaking after visiting the menu ... still there, but invisible" | Fixed. Fusion's `gSpriteGfxBackup` is 0x8000 B and `PauseScreenInit` saves all of OBJ VRAM into it (mf `globals.h`, `pause_screen.c`, read); his menu saved 0x4000, so the room's sprite graphics above 0x06014000 came back from whatever an earlier pause had left there (measured in Sector 2 room 20: OBJ VRAM 0x06014000-0x06017FFF changed by his menu as the room's first pause, not by Fusion's map; with Fusion's map first the buffer held the room's, which is why section 2's test missed it). Now 0x8000. Check step `first` (his menu as the room's first pause: all of OBJ VRAM and its palette as before, his own animating tiles aside); mutation `backup16`. |
+| (found on the way) Blue souls one off | Fixed. Aria counts every soul kind at nibble byte - 1 (`SoulInventory_GetSoulTotal` called with byte - 1 by its list builder and its equip, read; the survey's castle list showed bytes 3, 4, 5 for nibbles 2, 3, 4), but the station took blue soul b's nibble to be b: `pickups.c` `give` (so a Buer picked up on the station read as Witch in the castle), the old page's tables and this menu's first version; the pickup checks' rule (`soma_pickups_major.py` `expected_bytes`) and `soma-canister-break`'s model of Aria's taking (`give_model`) shared the error, as they compared with the code's own rule. All now byte - 1. Red and yellow were right. A record already holding a station-given blue soul keeps it one nibble high (ASSUMED harmless for the lead's playtests: new games each time). |
+
+### 6.1 State at the commit
+
+- `soma-menu` PASS with its new steps; mutations `backup16`, `lista`, `recent` and `nomenu` each FAIL at their own
+  step (VERIFIED, run here). `soma-pickups-playtest`, `soma-pickups-major`, `soma-pickups`, `soma-mode` PASS with the
+  blue numbering; `soma-canister-break` PASS after its model took it (re-run after the suite).
+- The suite: 197 unit tests OK; 247 of 248 emulator checks PASS; `soma-weapon-gfx-mars-demo` FAILs, the known failure
+  of `m8-soma-mode.md` 58.2 (where code lands).
+- `make samus-mode` SHA-1 e7a0c868ab0c18493482d7fa119f73bf94086843, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` ff262832e448a286aa83c5f1a8570488cc4d05d4.
+- Nobody has played it.

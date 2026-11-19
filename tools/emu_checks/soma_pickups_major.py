@@ -58,6 +58,8 @@ def expected_bytes(kind, n):
     if kind in OFF:
         return {0x10 + OFF[kind] + n: 1}
     base = NIB[kind][0]
+    if kind == "blue soul":
+        n -= 1          # Aria's SoulInventory_GetSoulTotal: blue byte b at nibble b - 1 (m9-soma-menu.md 4), not b
     out = {0x10 + base + n // 2: 0x10 if n & 1 else 0x01}
     if kind == "ability soul":
         out[0x10 + 0x13A + n // 8] = out.get(0x10 + 0x13A + n // 8, 0) + (1 << (n & 7))

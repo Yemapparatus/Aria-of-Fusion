@@ -96,12 +96,13 @@ static const char *const EQ_LABEL[3] = {"WEAPON    ", "ARMOR     ", "ACCESSORY "
 #define KEY_DOWN 0x0080
 
 /* The three soul kinds of the rows: Aria's player block offset of the owned nibbles, the first and last index, the
- * equipped byte's offset, the byte for index i (i + 1, or i for the blue souls, whose index 0 is unused), the first
- * name string (DSVEdit's ranges: red 0xE3, blue 0x11A with index 0 unused, yellow 0x133). */
+ * equipped byte's offset, the byte for index i (i + 1 for every kind: Aria's SoulInventory_GetSoulTotal takes byte - 1
+ * for the blue souls too, m9-soma-menu.md 4; this page read blue byte b at nibble b before), the first name string
+ * for index 0 (red 0xE3, blue 0x11B, yellow 0x133: name 0xE2, 0x11A, 0x132 + the byte). */
 static const u16 KIND_OWN[3] = {0xC0, 0xF8, 0x112};
-static const u8 KIND_FIRST[3] = {0, 1, 0}, KIND_LAST[3] = {54, 24, 34}, KIND_PLUS[3] = {1, 0, 1};
+static const u8 KIND_FIRST[3] = {0, 0, 0}, KIND_LAST[3] = {54, 23, 34}, KIND_PLUS[3] = {1, 1, 1};
 static const u8 KIND_EQUIP[3] = {R_RED, R_BLUE, R_YELLOW};
-static const u16 KIND_NAME[3] = {0xE3, 0x11A, 0x133};
+static const u16 KIND_NAME[3] = {0xE3, 0x11B, 0x133};
 static const char *const KIND_LABEL[3] = {"BULLET    ", "GUARDIAN  ", "ENCHANT   "};
 
 #define CHARBLOCK1    0x06004000u

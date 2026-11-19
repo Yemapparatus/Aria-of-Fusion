@@ -2376,3 +2376,11 @@ The lead after 61: "I do want the plain and slash effects, add that and merge th
 - The suite (`make test JOBS=10`): 197 unit tests OK, 250 emulator checks PASS, none failed or skipped (VERIFIED).
 - `make samus-mode` SHA-1 a7dfffe3dc31a328071aae8266002e86500864b8, byte for byte the image `soma-fixes-1119f` passes on (VERIFIED). `make demo` 557ecd677038a76993d2d4536bc245ec6dc51c7e.
 - Nobody has played this image.
+
+### 62.2 The menu's fixes merged
+
+The lead: "Yes, merge it" (99541a5, his menu after the lead's play: lists before A, recently used first, sprites kept
+after it, blue souls numbered as Aria's; `m9-soma-menu.md` 6), merged here without conflicts; nothing of
+`m1/crossing-prototype` after it (its Ice Missiles work) is in this merge. After it: 197 unit tests OK, 250 emulator checks
+PASS, none failed or skipped (VERIFIED, `make test JOBS=10`). `make samus-mode` SHA-1
+1e8ca52f5221946979db14148555a9c6ff17102e, `make demo` 8eac4482b4b391732bad5b6698bfdf3945458c79. Nobody has played this image.
