@@ -99,6 +99,20 @@ extern void sa_SamusUpdateGraphics(void);
 #define PAN_FAST (*(volatile u8 *)0x0300638D)
 #define AN_DASH 3
 
+/* m8-soma-engine-r3 5: his holding-up pose. soma.c struct Up at 0x030067E2: +0 bit 6 he stood with UP held this
+ * frame (Aria's standing path counting), bit 7 the pose shows; +1 the low byte of soma.c's frame count (+0x1C) when
+ * +0 was written, so that a frame whose update did not reach the standing path does not read an old one. Aria plays
+ * 23 (frames 58, 57, 56, 20, 56, 57: he turns his back, his coat swinging), once, holding its last frame; it takes
+ * the place of whatever the standing path would show (the walk's stop, the stand-up, a swing's recovery, the
+ * landing), and a landing with UP held shows the stand, not the landing (measured: tools/spikes/soma-mode/hold_up.py). */
+#define UP_N (*(volatile u8 *)0x030067E2)
+#define UP_STAMP (*(volatile u8 *)0x030067E3)
+#define S_FRAMES8 (SOMA[0x1C])
+#define UP_HELD 0x40
+#define UP_POSE 0x80
+#define AN_UP 23
+#define UP_NOW() (UP_STAMP == S_FRAMES8 ? UP_N : 0u)    /* read only where the standing branches need it */
+
 struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon state), after soma.c's state; same ASSUMED-free range */
     u8 anim, entry, timer, frame;
     u8 wasGrounded, lastDir, airTime, crouched;
@@ -295,10 +309,14 @@ static void choose(void)
             play(AN_CROUCH_DOWN);
         else if (a == AN_CROUCH_DOWN && anim_done())
             play(AN_CROUCH);
+    } else if (UP_NOW() & UP_POSE) {
+        play(AN_UP);                         /* m8-soma-engine-r3 5: UP held standing, the count at 4 (soma.c up_step) */
     } else if (a == AN_CROUCH || a == AN_CROUCH_DOWN || a == AN_REC_CROUCH || a == AN_SLIDE) {
         play(AN_STAND_UP);                   /* m5: and a slide without DOWN (Aria: 31, then 10 for 6 frames) */
     } else if (!A.wasGrounded && !moving && a != AN_FALL) {
-        play(AN_FALL);                       /* stage 4: Aria's landing animation (13) when he lands standing */
+        /* stage 4: Aria's landing animation (13) when he lands standing; m8-soma-engine-r3 5: with UP held on the
+         * landing frame Aria shows the stand instead (measured) */
+        play((UP_NOW() & UP_HELD) ? AN_STAND : AN_FALL);
     } else if (a == AN_FALL && !anim_done() && !moving) {
         /* the landing plays out */
     } else if (moving && dir != A.lastDir && A.lastDir) {

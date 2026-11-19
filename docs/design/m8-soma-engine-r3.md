@@ -585,3 +585,190 @@ No IWRAM, OBJ tiles, palette rows, patch sites or symbols. The constants are in 
 
 Run as in 1.8. With this piece (VERIFIED, this session, the tree as committed): 187 unit tests OK, 223 emulator checks
 PASS (the two new ones; `soma-balance` and `soma-boss-charge` on the new rule), no FAIL, no SKIP.
+
+## 5. His holding-up pose (E11)
+
+The lead: "Soma doesn't have his 'holding up' pose". Before this piece the station drew nothing for UP: standing with UP
+held he stood (Aria's 0, the stand), and everything else UP touches went on as without it (VERIFIED: the new check with
+the mutation `none`, which is the station of before, shows the stand, the walk's stop, the stand-up and the swing's
+recovery on every frame where Aria shows the pose; 26 problems, 5.5). **Reading:** the lead's "holding up pose" is the
+only thing UP alone shows in Aria: animation 23, in which he turns his back to the screen, his coat swinging (the pictures: `build/soma-mode/ladder/anim-023.png`, drawn by
+`tools/spikes/soma-mode/ladder_frames.py`). No other animation of the list is played by UP (VERIFIED: every trial of 5.2).
+
+### 5.1 In short
+
+| | Aria (measured) | The station before | Now |
+|---|---|---|---|
+| UP held, standing, no direction | the stand for 4 frames, then 23 from the 5th frame, played once and held on its last frame | the stand | as Aria, frame by frame |
+| UP held 1 to 4 frames | nothing | nothing | nothing |
+| UP let go | the stand at once | | as Aria |
+| UP with LEFT or RIGHT | he walks (or turns) as without UP; the pose's count is kept | | as Aria |
+| UP alone again after such a walk | the pose at once, his slide to rest going on under it | | as Aria |
+| a walk, then UP alone | the walk's stop (25) for 4 frames, then the pose | | as Aria |
+| crouched with DOWN and UP | crouched (DOWN wins); UP alone then: the stand-up (10) for 5 frames, then the pose | | as Aria |
+| UP+B | the red soul's throw, as ever; the pose after it (at once if it showed before) | the throw | as Aria |
+| UP+L | nothing (no back-dash); the pose goes on | nothing | as Aria |
+| a jump with UP held, landing with it held | the jump as ever; the pose on the landing frame | the landing (13) | as Aria |
+| a landing with UP held, the count not at 4 | the stand (not the landing, 13) for 4 frames, then the pose | the landing | as Aria |
+| a back-dash with UP held from its 9th frame | the back-dash, the stand on its frames 27 to 29, the pose from 30 | the back-dash, the stand | as Aria |
+| a swing, UP from its 4th frame | the swing, its recovery (5) on frames 27 to 31, the pose from 32 | the recovery | as Aria |
+
+His speed, place, box and keys are as without UP in every case (VERIFIED: travel compared on every frame, 5.5; the box
+word Aria sets with the pose is the stand's, 5.3).
+
+### 5.2 Aria, measured in the castle
+
+The spike `tools/spikes/soma-mode/hold_up.py` (the soma-combat lab's image: New as Soma, a hand-over to 03-23, the
+back-dash's soul given, as `bdcancel.py`): for every trial he is walked to x 122 (the arrival's 222 less 100; the room is
+one screen wide and its right door is the crossing to the station, so the trials walk LEFT) facing left, left calm 60
+frames, then the trial's key script; per frame his state, flags, animation, entry, tick, the entry's frame, place, speed
+and the camera. Outputs `build/soma-combat/hold-up/hold_up.json` and pictures. All VERIFIED, 24 trials in four runs (the
+first run's walks went out by 03-23's left door and were shortened and run again), then all 24 once more in one session,
+with the same animations and lengths (frame 0 the trial's first frame):
+
+- **The pose** (`stand`: UP held 90 frames): animation 0 on frames 0 to 3, animation 23 from frame 4 (entry 0, tick 1);
+  its entries (Aria's list, read at run time) are frames 58 for 6, 57 for 2, 56 for 2, 20 for 6, 56 for 9 and 57 for 1;
+  the entity's entry reaches its last on frame 28 and stays there (tick 0), the animation's end flag (0x200000) is set
+  from frame 30, nothing restarts it; let go on frame 90, animation 0 at once (entry 0, tick 1). On the screen (his
+  body's tiles in OBJ VRAM named against his sheet, the check's measure, 5.5) 58 shows 6 frames, 57 2, 56 2, 20 6, 56 9,
+  then 57 stays: the list's durations exactly. The player's state is 0 throughout and his place does not move.
+- **Short presses** (`tap`, `tap4`: UP for 1 and 4 frames): animation 0 throughout.
+- **Walking** (`walk`: LEFT 20, UP+LEFT 20, LEFT 10): 26, then 1, the speed 1.5 px a frame throughout: UP neither stops
+  nor slows the walk; let go, the stop (25). `upleft` (UP+LEFT from a stand, then UP alone): the walk, then 25 for 4
+  frames and the pose. `walkup` (LEFT 20, then UP alone): 25 on frames 20 to 23 (his speed -1.25, -1.0, -0.75, -0.5),
+  the pose on frame 24 with -0.25, at rest on 25: the slide to rest goes on under the pose.
+- **From the pose** (`upwalk`: UP 30, UP+LEFT 30, UP 30): the pose, the walk (26 from the first frame of UP+LEFT), and
+  the pose again on the first frame of UP alone (frame 60, his speed -1.25): the count was kept through the walk.
+  `turn` (UP+RIGHT from the pose): the turn (24, 11 frames), the walk (1), the pose at once on UP alone, the turn back
+  with UP+LEFT.
+- **Jumps.** `jump` (the pose, then UP+A): the jump as ever (50 for 16 frames, then 12; 03-23's ceiling stops his rise on
+  its 11th frame), and the pose on the landing frame, with UP+A still held. `air` (A, then UP+A in the air, then UP):
+  on the landing frame the stand (0), not the landing (13), for 4 frames, then the pose. `land` and `upa` (UP released
+  for the jump, held again in the air) the same. `land0` (no UP): the landing 13 for 38 frames, then 0. `landlate` (UP
+  3 frames after the landing): 13 goes on for 4 frames more, the pose on the landing's 7th frame. `airrel` (the pose,
+  UP+A, then A alone and nothing in the air, UP again before the landing): the pose on the landing frame: the air keeps
+  the count.
+- **Crouching** (`crouch`: DOWN 20, DOWN+UP 20, UP): crouched throughout DOWN+UP (9, then 2: DOWN wins); UP alone: the
+  stand-up (10) on frames 40 to 44, the pose from 45 (the stand-up alone shows 6 frames, `upcrouch`'s end). `upcrouch`
+  (the pose, then UP+DOWN): the crouch at once.
+- **The throw** (`upb`: the pose, UP+B): state 2 for 23 frames (animation 22 for 24), the pose again on the frame after
+  the state ended; `upb0` (UP+B from a stand, UP held): the throw, then 0 for 3 frames, the pose on the 27th frame from
+  the press.
+- **UP+L** (`upl`, no Hippogryph): no back-dash; the pose goes on.
+- **The swing** (`swingup`: B, UP from frame 4): state 1 on frames 0 to 26, the recovery (5) on frames 27 to 31, the pose
+  from 32 (the recovery alone lasts 22 frames: stage 4's measurement, `soma_gfx.c`).
+- **The back-dash** (`bd`: L, UP from its frame 9; `bdup`: UP from its frame 23): 21 on frames 0 to 26 (its flag clears
+  on 26), 0 on 27 to 29, the pose from 30 in both. `bdafter` (UP after the back-dash): as from a stand.
+
+### 5.3 Aria's code (cvaos, read)
+
+State 0 (0x0801BA98, the player's ground and air state; VERIFIED, read in `asm/code/code_08014548.s`): after the
+back-dash's L test (0x0801BB9A), DOWN held (or the flag 0x8000, or the player block's bit 0) takes the crouch path
+(0x0801BEE2), which never touches the count. Otherwise (0x0801BF84) LEFT or RIGHT held takes the walk, which never
+touches it either. With neither (0x0801C108):
+
+- crouched (flag 0x400: the frame he rises): the count, entity +0x2A, goes to 0;
+- UP held: a count of 3 or less goes up by one and nothing else happens on that frame; at 4, unless the global flag
+  0x131B8 bit 0x800 is set (it blocks every animation change of his: `sub_08021438`, `sub_08014628`, read) or the
+  animation is 23 already, animation 23 is set (`sub_0803F2C8(entity, 0x17, 3, 0)`), his box from 0x080E12F8 (the word
+  the stand uses), the pending request +0x20 cleared to 0xFF, the end flag 0x200000 cleared, and his palette index from
+  the table 0x080E126C (byte 23 is 0, the stand's: VERIFIED read in the ROM);
+- UP not held: the count goes to 0;
+- then (0x0801C1A6) the common standing tail: the walk's stop requested when he is still faster than 1 px a frame, the
+  stand when nothing is pending (0x0801C1DE), the stand-up requested after a crouch (0x0801C254). With the count below 4
+  this tail runs as without UP: hence the stop and the stand-up on the counting frames (measured).
+
+The throw (UP with the attack key newly pressed, 0x0801C298) and the jump (0x1339A's key, after 0x0801C2C8) come after
+the count, so they count the frame they start on (measured: `upb0` counts its press frame, `upa`'s jump frame without UP
+puts the count back to 0). The other states (1 the swing, 2 the throw, the air path of state 0) do not touch the count.
+**INFERRED** from the timings: Aria's back-dash runs its last frame (26, its flag clearing) through this path, and the
+frame a landing happens on is already this path (the pose on the landing frame). Why a landing with UP held shows the
+stand and not the landing (13) was not read; it is measured, and built as measured.
+
+### 5.4 Built (`soma.c`, `soma_gfx.c`)
+
+- **`soma.c` `struct Up`** (0x030067E2: +0 the count in bits 0-2, bit 6 "he stood with UP held this frame", bit 7 "the
+  pose shows this frame"; +1 the low byte of his frame count when +0 was written) and **`up_step(in, rose)`**, Aria's
+  rule above. It is called where the station runs Aria's standing path: in the ordinary frame on the ground after the
+  crouch's own test (not locked by an attack, `S.move` 0, no direction held; `rose` on the frame he rises from a crouch),
+  before the jump and the throw are taken; in a back-dash's last two frames (26 and 27, `S.moveT` 2 or 1 before its
+  count, when Aria's flag is already clear), so that the station's frames 26 to 29 count as Aria's do; and on the
+  landing frame (the station reads his keys before his fall lands him, so the ordinary frame of the landing ran in the
+  air), unless an attack, a knockback or a slide is running or a direction is held.
+- **`soma_gfx.c` `choose()`**: animation 23 when bit 7 is set this frame (the stamp matching his frame count), after the
+  crouch branch and before the stand-up, the landing, the turn, a swing's recovery, the stop and the stand; and on a
+  landing with bit 6 set, the stand instead of the landing. Everything drawn before that branch keeps its place: his
+  death, Samus's code carrying him (elevators, pads), the Giant Bat, ladders and ledges, knockbacks, the back-dash, the
+  slide, the Hippogryph, the attack state (the throw, the swing and the frame after them), Black Panther's dash and its
+  run-out, the air. The animation runs by the unit's ordinary `step()`: the pose's six entries once, then its last frame
+  held (a one-shot).
+- **What UP does elsewhere is untouched** (VERIFIED by reading the code paths and by the checks named in 5.5): a newly
+  pressed UP over an elevator block hands his body to Samus's code before the ordinary frame runs; a ladder or a ledge
+  (the climb, the pull-up) runs its own frame and skips the ordinary one; UP+B starts the throw after the count; UP+L is
+  the Hippogryph with its soul and nothing without it (round 3, 1.4); in the air UP still catches a ceiling ladder.
+- Read only where it is needed: the gfx test reads the two bytes only on frames that reach the standing branches (not
+  during an attack: the lag-sensitive `soma-weapon-gfx-mars-demo` swing, 2.7's GOTCHA, passes).
+
+### 5.5 The check: `soma-uppose` (and `-mars-demo`)
+
+`tools/emu_checks/soma_uppose.py`, the image of `soma-bdcancel` (front end, hero question, both hero units, hero-probe).
+The castle (03-23, x = the arrival's less 60, Aria's own Soma with the back-dash's soul) and the station (Sector 1's tube
+room for the trials on the ground, its save room for the jumps) run the same 15 key scripts facing left. Per frame in
+each world: his animation, **the frame of his sheet on the screen** (his body's tiles in OBJ VRAM, at Aria's two 64 x 32
+entries in palette row 0 and at the unit's tiles 0x000/0x008, each matched against the 148 frames of his sheet read from
+the image: VRAM after frame f holds the drawing of frame f - 1 in both worlds), whether a swing or a throw runs, his
+travel. Every frame must be equal in the two worlds (the screen's frame is not compared where both drew the stand the
+frame before, whose looping frames run in the phase the time before the trial left them). The jumps are compared in the
+air by their animations while both rise alike (03-23's ceiling stops Aria's rise on its 11th frame), and from each
+world's own landing frame on in full. The castle must show the pose from the frames measured in 5.2 and the animations
+measured on chosen frames, and Aria's animation 23 must hold the frames 58, 57, 56, 20, 56, 57 (read from the image),
+so that the reference is what the check was written for. Trials: `stand`, `tap3`, `walk-up`, `up-walk-up`, `turn`,
+`crouch`, `throw`, `throw0`, `swing-up`, `bd-up`, `up-l` (ground); `jump-up`, `air-up`, `land`, `land-late` (air). A
+canary over 0x030067E4-0x030067FF must stay intact through the ground trials.
+
+VERIFIED, this session: `soma-uppose` PASS (about 12 s), `soma-uppose-mars-demo` PASS: the pose from the same frame in
+every trial (stand 4, walk-up 24, up-walk-up 4, turn 4, crouch 45, throw 4, throw0 27, swing-up 32, bd-up 30, up-l 4; from
+the landing: jump-up 0, air-up 4, land-late 7; tap3 and land none), and on the screen 58 for 6 frames, 57 for 2, 56 for
+2, 20 for 6, 56 for 9, then 57, in both worlds. The landing frames: castle 38 (58 for `jump-up`), station 51 to 74 (the
+save room's ceiling lets his jump run its whole height). Mutations (`SOMA_UPPOSE_MUTATE`, a build define of the unit; each
+run with its own `--out`):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| `none` (`SOMA_MUT_UP_NONE`) | no pose: the station as before | FAIL, 26 problems: no pose in any trial where Aria shows it (`build/mut-uppose-none/`) |
+| `now` (`SOMA_MUT_UP_NOW`) | the pose on UP's first frame, without the count of 4 | FAIL, 27 problems: the pose 4 frames early in every trial, and in `tap3` (`build/mut-uppose-now/`) |
+
+Also run after the change, each PASS: `soma-weapon-gfx-mars-demo`, `soma-bdcancel`, `soma-moves-mars-demo`, `soma-ladder`,
+`soma-faults` (UP+B that throws nothing), `soma-hippo` (UP+L), `soma-elevator`. The whole suite: 5.8.
+
+**Found on the way** (VERIFIED by the same VRAM measure): the unit's `struct Anim` +3 holds the entry before its tick
+and Aria's entity the entry after it, so the two differ by a frame at every change of entry inside an animation, but the
+screen does not: Aria draws a frame from the entry it held before its tick, and both worlds' VRAM show the same frame on
+the same frame. A check that compares the two internal frame bytes would see a difference that is not on the screen.
+
+### 5.6 Resources
+
+- IWRAM 0x030067E2-0x030067E3, `struct Up` (+0 the count and this frame's two bits, +1 the stamp), in lane E's round-3
+  reserve (`m8-orchestration.md` 9). Searched first: nothing in `src/` or `tools/emu_checks/` named the two bytes
+  (`soma-bdcancel`'s canary starts at 0x030067E4). `soma-uppose` keeps a canary on 0x030067E4-0x030067FF (intact,
+  VERIFIED). Lane E's round-3 reserve is now full (0x030067C0-0x030067E3 taken, 0x030067E4-0x030067FF the canaries' and
+  free).
+- No OBJ tiles (animation 23's frames are frames of his own sheet, drawn as every other), palette rows (Aria's palette
+  index for 23 is the stand's), patch sites or symbols. Build defines `SOMA_MUT_UP_NONE`, `SOMA_MUT_UP_NOW`.
+
+### 5.7 Not done, and known differences
+
+- **Not measured in Aria, built by the rule** (INFERRED from the code read in 5.3): UP during a knockback, in the Giant
+  Bat, on a ladder or a ledge (the station draws those first, as before), during Black Panther's run-out (the station
+  draws the run-out's stop until it ends, then the pose: ASSUMED Aria's request for 25 behaves alike), under water, at
+  a door (the count is kept through a room change on the station; Aria's entity +0x2A ASSUMED kept too), after a pause.
+- **A landing on a sprite** (a save pad, a platform, a frozen enemy: soma.c's `onSprite` path) does not count on its
+  landing frame, so there the pose comes a frame later than from a floor (INFERRED from the code; not driven).
+- **Aria's 0x131B8 bit 0x800** (no animation change at all while it is set) has no station counterpart (ASSUMED never
+  set while he plays freely; not identified further).
+- Why a landing with UP held shows the stand rather than 13 was measured, not read (5.3).
+
+### 5.8 The suite
+
+Run as in 1.8. With this piece (VERIFIED, this session, the tree as committed): 187 unit tests OK, 225 emulator checks
+PASS (the two new ones), no FAIL, no SKIP.
