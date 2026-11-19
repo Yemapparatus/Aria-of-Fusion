@@ -212,6 +212,9 @@ static void give_all(const u8 *t, u32 n)
     PK.pending = 1;
 }
 
+static void cb_start(u32 idx, const u8 *t, u32 n);   /* P7 (section 16), below */
+static void cb_room(void);
+
 /* From soma_pk_tank_entry, in place of MARS's ObtainMinorLocation(idx), for either hero. */
 void soma_pk_obtain(u32 idx)
 {
@@ -242,6 +245,7 @@ void soma_pk_obtain(u32 idx)
         EQUIP[i] = e[i];
     for (i = 0; i < 4; i++)
         PERM[i] = p[i];
+    cb_start(idx, soma_pk_things + 2 * soma_pk_minor[2 * idx], n);  /* P7: before the give (which souls are new) */
     give_all(soma_pk_things + 2 * soma_pk_minor[2 * idx], n);
     PK.given++;
     PK.lastIdx = (u8)idx;
@@ -325,6 +329,972 @@ void soma_pk_room_tanks(void)
     }
 }
 
+/* P6 (m8-soma-pickups.md 15): while Soma is the hero, a tank spot the seed names shows Aria's own picture of what it
+ * gives, in place of MARS's tank: Aria's icon for an item, weapon, armour or accessory (from Aria's own icon sheets in
+ * the image, as cvaos sub_0801232C cuts them), or the upper half of Aria's soul canister for souls (made at build time,
+ * soma_pk_canisters). Fusion's tank logic is untouched: the spot is still MARS's BG1 tank of its room slot k, whose
+ * tiles 0x50 + 4k (VRAM 0x06004A00 + 0x80 k) MARS fills from its own item graphics every 5 frames
+ * (UpdateTankAnimation, randomizer/tank-majors.s); only what those tiles hold and which palette row they are drawn in
+ * change. The row is the tileset's spare one that MARS's alternate metatiles 0x53 + k name (MARS loads its second
+ * item palette there): it is given Aria's OBJ row 6, which every Aria icon names and the canister pictures are mapped
+ * to, and the visible tank's BG1 block is switched to that metatile as MARS's LoadTankGfx switches its own alternate
+ * items; a hidden one is drawn so when revealed, because the slot's sprite is set to one MARS gives that palette
+ * (RevealTank reads it). Samus the hero (or a spot no seed row names): MARS's tank, as before. Set up at the room's
+ * load (soma_pk_room_pictures, after MARS's RemoveCollectedTanks); kept by the animation step (soma_pk_anim), which
+ * draws the slot itself instead of MARS's DMA and writes the row again (into the palette RAM in play, into Fusion's
+ * gBackgroundPalette2 while a fade owns it, as Fusion's AnimatedPaletteUpdate does).
+ * RAM: lane P's round-3 reserve, struct Px at IWRAM 0x03006660-0x0300669F (m8-orchestration.md 9). */
+struct Px {                 /* at 0x03006660 */
+    u8 slots;               /* +00 bit k: room slot k shows his picture (set at the room's load) */
+    u8 pic[3];              /* +01 each slot's picture code (soma_pk_pic) */
+    u8 row;                 /* +04 the spare BG row (MARS's alternate metatiles' row) */
+    u8 rooms;               /* +05 rooms set up with a picture */
+    u8 switched;            /* +06 visible tanks switched to the alternate metatile */
+    u8 skipped;             /* +07 slots with a picture whose tileset lacks the alternate metatile (none expected) */
+    u16 draws;              /* +08 slots drawn by the animation step */
+    u16 palWrites;          /* +0A rows written */
+    u8 broken;              /* +0C P7: bit k: room slot k's canister is broken (its tiles blank until the room's load) */
+};
+#define PX (*(volatile struct Px *)0x03006660)
+#define ROOM_TANKS    ((volatile u8 *)0x030053DC)    /* MARS RoomTanks: 3 x {delay, frame, location index, sprite} */
+#define TILEMAP       (*(const u16 *const volatile *)0x03004DDC) /* MARS TilemapAndClipdataPtrs +0: metatiles */
+#define SUBMODE1      (*(volatile u16 *)0x03000BE0)  /* MARS SubGameMode1 (mf gSubGameMode1) */
+#define PALRAM        ((volatile u16 *)0x05000000)
+#define BG_PAL2       ((volatile u16 *)0x02035400)   /* mf gBackgroundPalette2: the palette a fade works towards */
+#define TANK_VRAM     0x06004A00u                    /* MARS's tank tiles: slot k at + 0x80 k */
+#define ALT_META      0x53                           /* MARS's alternate tank metatiles 0x53 + k */
+#define SPRITE_ALT    1                              /* MARS UpgradeSprite_SecurityLevel0: TankPalettes 1 */
+#define PIC_CANISTER  0xF0
+
+extern const u8 soma_pk_pic[];                       /* P6, generated: by minor-location index, the picture */
+extern const u8 soma_pk_canisters[];                 /* P6, generated: four 0x80-byte pictures */
+extern const u8 soma_pk_aria_icons0[], soma_pk_aria_icons1[], soma_pk_aria_icons2[];   /* Aria's icon sheets */
+extern const u16 soma_pk_aria_row6[];                /* Aria's OBJ row 6, the icons' colours */
+
+static void copy32(volatile u32 *d, const u32 *s, u32 n)
+{
+    while (n--)
+        *d++ = *s++;
+}
+
+static void draw_slot(u32 k)
+{
+    u32 code = PX.pic[k], q;
+    volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * k);
+    const u8 *s;
+
+    if (code >= PIC_CANISTER) {
+        copy32(d, (const u32 *)(soma_pk_canisters + 0x80 * (code - PIC_CANISTER)), 32);
+        return;
+    }
+    q = code - 1;
+    s = (q >> 6) == 0 ? soma_pk_aria_icons0 : (q >> 6) == 1 ? soma_pk_aria_icons1 : soma_pk_aria_icons2;
+    q &= 63;
+    s += 4 + ((q >> 3) << 10) + ((q & 7) << 6);      /* cvaos sub_0801232C: after the sheet's 4-byte header */
+    copy32(d, (const u32 *)s, 16);                   /* top left, top right */
+    copy32(d + 16, (const u32 *)(s + 0x200), 16);    /* bottom left, bottom right */
+}
+
+static void put_row(u32 both)
+{
+    u32 i, row = PX.row;
+
+    for (i = 1; i < 16; i++) {
+        if (both || SUBMODE1 == 2)
+            PALRAM[16 * row + i] = soma_pk_aria_row6[i];
+        if (both || SUBMODE1 != 2)
+            BG_PAL2[16 * row + i] = soma_pk_aria_row6[i];
+    }
+    PX.palWrites++;
+}
+
+/* After MARS's RemoveCollectedTanks (soma_pk_room_entry): RoomTanks holds each uncollected tank's minor-location index
+ * by its room slot (LoadTankGfx), the room's BG1 is decompressed and not yet drawn, its palette loaded. */
+void soma_pk_room_pictures(void)
+{
+    const u16 *tm = TILEMAP;
+    const u8 *m;
+    volatile u16 *bg1;
+    u32 k, idx, code, off;
+
+    if (NONGAMEPLAY)                                 /* MARS's function did nothing: neither do we */
+        return;
+    PX.slots = 0;
+    PX.broken = 0;
+    for (k = 0; k < 3; k++)
+        PX.pic[k] = 0;
+#ifdef SOMA_MUT_PK_PIC                  /* the soma-pickup-pictures check's breakage: MARS's tanks, as before P6 */
+    return;
+#endif
+    if (!SOMA_ON || !SH_RECVALID)
+        return;
+    for (k = 0; k < 3; k++) {
+        idx = ROOM_TANKS[4 * k + 2];
+        code = idx < soma_pk_count ? soma_pk_pic[idx] : 0;
+        if (!code)
+            continue;
+        if ((tm[4 * (ALT_META + k)] & 0x3FF) != 0x50 + 4 * k) {
+            PX.skipped++;
+            continue;
+        }
+        PX.pic[k] = (u8)code;
+        PX.slots |= (u8)(1u << k);
+        PX.row = (u8)(tm[4 * (ALT_META + k)] >> 12);
+        ROOM_TANKS[4 * k + 3] = SPRITE_ALT;
+        m = MINORS + 16 * idx;
+        bg1 = (volatile u16 *)LAYERS[2];
+        off = m[4] * (LAYERS[3] & 0xFFFF) + m[3];
+        if ((u32)(bg1[off] - 0x40) < 0x10) {         /* a visible tank (MARS's LoadTankGfx's own test) */
+            bg1[off] = (u16)(ALT_META + k);
+            PX.switched++;
+        }
+        draw_slot(k);
+    }
+    if (PX.slots) {
+        put_row(1);
+        PX.rooms++;
+    }
+    cb_room();                                       /* P7: a canister's animations ready before he can break it */
+}
+
+/* From soma_pk_anim_entry, in MARS's UpdateTankAnimation at the step that would copy slot k's next frame: 1 when the
+ * slot is his (drawn here, MARS's copy skipped), 0 for MARS's own. */
+u32 soma_pk_anim(u32 k)
+{
+    if (k > 2 || !(PX.slots & (1u << k)))
+        return 0;
+    if (PX.broken & (1u << k)) {                     /* P7: a broken canister shows nothing until the room's load */
+        volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * k);
+        u32 i;
+        for (i = 0; i < 32; i++)
+            d[i] = 0;
+        PX.draws++;
+        return 1;
+    }
+    draw_slot(k);
+    put_row(0);
+    PX.draws++;
+    return 1;
+}
+
+/* P7 (m8-soma-pickups.md 16): a canister of souls taken as Soma is broken as Aria breaks its soul canisters, and each
+ * of its souls flies out and into him as Aria's soul flies into him; then MARS's box, as before. Measured in the castle
+ * (tools/spikes/soma-pickups/canister_break.py) and read in cvaos:
+ *   - the break (sub_08044840 state 1): the canister is hidden at once, Aria's song 0xA2 plays, and on each of the 17
+ *     frames after it that is odd, nine in all, a puff (sub_0806D5C0, sub_0806E524: the common frame set's animation
+ *     0, Aria's OBJ row 7, flipped across at random) appears within 4 px of a point 24 px above the canister's foot and
+ *     rises half a pixel a frame until its animation ends;
+ *   - the soul (sub_0804459C, sub_080446D4: animation 6, the row of its kind) leaves the canister on the break frame
+ *     heading away from him (atan2 to 8 px plus up to 8 px more above his feet, plus a half turn), at 3 px a frame;
+ *     every frame it turns toward a point 16 px above his feet by a step that grows 0x2A a frame (to 0x4000), its speed
+ *     grows 0x1800 a frame (to 8 px), and every second frame it leaves a sparkle (sub_08045B44 with particle kind 8,
+ *     sub_080450C8: its own row) within 16 px of it, moving at minus a quarter of its speed and accelerating by a
+ *     sixty-fourth of it;
+ *   - when it touches him the soul is taken (sub_080441F8): for a soul he had, Aria's burst at him (sub_08045164: the
+ *     frame set's animation 12, row 6, 16 px above his feet) with song 0xBF; for a new one songs 0xBE and, a frame
+ *     later, 0xBC, Aria's window (the station has MARS's box instead) and then the same burst.
+ * On the station: the record takes the souls at the touch as before; the canister's picture (P6's) is blanked at the
+ * break;
+ * the puffs at the spot block's middle (where the picture's soul is: 24 px above the canister's foot when its upper
+ * half is the block); the souls come out of the block's foot one after another, SOUL_GAP frames apart, each heading
+ * away from where Aria's Soma stood when he broke it (HIT_REACH behind him: on the station he stands at it) and then on
+ * Aria's path toward him; at each soul's taking Aria's burst at him and its songs; MARS's box (spawned at the touch) is
+ * held, before it loads its graphics or pops up, until the last particle is gone, then shown as before. Fusion's
+ * PreventMovementTimer is kept running meanwhile (he stands still, as for the box). So that no frame of Fusion's runs
+ * late (measured: the frame counter), the animations, frames, cells and colours are made at the room's load (cb_room)
+ * and the cells' tiles are put, CB_PUT_CELLS a frame, over the frames after the touch: the break comes 4 to 6 frames
+ * after it; anything not made at the load is made then, a part a frame (cb_prep). Everything is drawn from Aria's own
+ * data in the image at run time: the common frame set's animations and frames (12-byte parts), its sheet's cells, its
+ * OBJ rows 6-9; ArcTan2 is the BIOS's, as Aria's is; the sine is Aria's table (lane W's sa_aria_sine). The cells are put,
+ * their colours remapped, into Fusion's sprite slot 7 (OBJ tiles 0x3C0-0x3FF, row 15: the unused debug sprite's in every
+ * room, mf SpriteLoadSpriteset; the box takes slots 6 and 7 and rows 14 and 15 when it loads, after the release) and,
+ * when no sprite of the room's set has slot 6, slot 6 too (0x380-0x3BF, row 14): checked at the touch against the room's
+ * sprite set (mf gSpritesetSpriteIds, gSpritesetSpriteGfxSlots), and measured unused by any OAM entry in the 15 rooms
+ * with a canister whose sprites showed in the survey (tools/spikes/soma-pickups/obj_free.py). Each row holds up to 15
+ * colours, exact while they fit, the rest put on the nearest (Cb.maxErr2).
+ * RAM: EWRAM 0x0201A000-0x0201AFFF (struct Cb), inside the 12 KiB port-ram-watch.md measured never written
+ * (0x02018000-0x0201AFFF), after lane W's 0x02018000-0x02019BFF. */
+typedef signed int s32;
+typedef signed short s16;
+typedef signed char s8;
+
+#define CB_SOULS      5
+#define CB_PUFFS      9
+#define CB_SPARKS     32
+#define CB_INST       10                             /* animations by row: souls x 4, sparkles x 4, puffs, burst */
+#define CB_FRAMES     64
+#define CB_PARTS      160
+#define CB_CELLS      64                             /* 8 bytes each: struct Cb to +0xE5C */
+#define CB_ENTRIES    24                             /* entries of an animation kept (the soul's has 23) */
+#define CB_PREP_FRAMES 2                             /* new frames read a frame while preparing */
+#define CB_PUT_CELLS  8                              /* cells put in tiles a frame while preparing */
+#define JOB_SOUL      1                              /* cb_prep's jobs */
+#define JOB_TRAIL     2
+#define JOB_PUFF      3
+#define JOB_BURST     4
+#define JOB_PAL       5
+#define JOB_CELLS     6
+#define SOUL_GAP      8                              /* design value: frames between souls leaving the canister */
+#define HIT_REACH     (40 << 16)                     /* where Aria's Soma stood when he broke it: 41 px away (measured) */
+#define SONG_BREAK    0xA2                           /* Aria's songs, measured (player 3; the rest player 2) */
+#define SONG_NEW      0xBE
+#define SONG_NEW2     0xBC
+#define SONG_HAD      0xBF
+#define ANIM_PUFF     0
+#define ANIM_SOUL     6
+#define ANIM_BURST    12
+#define PARTICLE_TRAIL 8
+#define I_SOUL        0                              /* instance numbers: + row - 6 */
+#define I_TRAIL       4
+#define I_PUFF        8
+#define I_BURST       9
+#define CB_OAM_LAST   100                            /* entries past this are left to him (his body, weapon, souls) */
+#define CB_TIMEOUT    900
+#define BANNER_ID     0x21                           /* mf PSPRITE_MESSAGE_BANNER */
+#define DEBUG_ID      0x10                           /* mf PSPRITE_UNUSED_16: an unused entry of the room's set */
+#define BANNER_GFX    1                              /* mf MessageBanner poses: 1 loading its graphics (workY 9 down) */
+#define BANNER_POPUP  2                              /* 2 pop-up (work1 counts 8 down) */
+#define BANNER_HOLD   0x3F                           /* a pose MessageBanner has no case for: nothing runs */
+#define PMT           (*(volatile u16 *)0x03001348)  /* mf gPreventMovementTimer (MARS TimeStopTimer) */
+#define F_XPOS        (*(volatile u16 *)0x0300125A)  /* mf gSamusData.xPosition, 4 a pixel: his middle */
+#define F_YPOS        (*(volatile u16 *)0x0300125C)  /* yPosition: his feet */
+#define F_DIR         (*(volatile u16 *)0x03001256)  /* direction: 0x20 he faces left */
+#define SPRITES       ((volatile u8 *)0x03000140)    /* mf gSpriteData[24], 0x38 each: +0 status, +0x1D id, +0x24 pose */
+#define SET_IDS       ((volatile u8 *)0x03000680)    /* mf gSpritesetSpriteIds[15] */
+#define SET_SLOTS     ((volatile u8 *)0x0300068F)    /* mf gSpritesetSpriteGfxSlots[15] */
+#define OBJ_VRAM      0x06010000u
+#define OBJ_PAL       ((volatile u16 *)0x05000200)
+#define SOMA_HALF_W   6                              /* soma.c HALF_W: his box, 12 x 28 px */
+#define SOMA_H        28
+
+struct CbSoul {             /* 36 bytes */
+    s32 x, y;               /* +00 room pixels, 16.16 */
+    s32 vx, vy;             /* +08 */
+    s32 spd;                /* +10 */
+    u16 ang, turn;          /* +14 Aria's +0x18, +0x1C */
+    u16 age;                /* +18 frames flown */
+    u8 st;                  /* +1A 0 waiting, 1 flying, 2 taken */
+    u8 var;                 /* +1B its Aria row less 6 */
+    u8 isNew;               /* +1C not his before this canister */
+    u8 d;                   /* +1D Aria's +0x0D: a sparkle when even */
+    u8 out;                 /* +1E it has been outside his box */
+    u8 launch;              /* +1F the frame of the sequence it leaves */
+    u8 e, left;             /* +20 its animation's entry, frames left of it */
+    u8 pad[2];
+};
+struct CbPuff { s32 x, y; u8 on, e, left, hf; };                /* 12 */
+struct CbSpark { s32 x, y, vx, vy, ax, ay; u8 on, var, e, left; };   /* 28 */
+struct CbBurst { u8 on, e, left, pad; };
+struct CbAnim { u8 n, loop, pad[2]; u8 frm[CB_ENTRIES]; u8 dur[CB_ENTRIES]; };   /* 52: frm our frame slots */
+struct CbFrm { u8 n, first, f, inst; };                          /* parts at first .. first + n - 1 */
+struct CbPart { s8 x, y; u8 big, flip; u16 tile; };             /* flip: bit 1 across, bit 0 up and down */
+struct CbCell { u32 key; u16 tile, used; };     /* key: sheet x, y, wh, row; used: the colour indices of the sheet cell */
+struct Cb {                 /* at 0x0201A000 */
+    u8 on;                  /* +00 1 while a sequence runs (to its last particle) */
+    u8 n;                   /* +01 souls */
+    u8 launched;            /* +02 */
+    u8 arrived;             /* +03 */
+    u16 t;                  /* +04 frames since the break */
+    u8 slot;                /* +06 the room tank slot of the canister (0xFF: not his picture) */
+    u8 banner;              /* +07 MARS's box's sprite slot (0xFF: not found) */
+    u8 held;                /* +08 1 while the box is held, 2 once released */
+    u8 puffs;               /* +09 puffs made */
+    u16 sparks;             /* +0A sparkles made */
+    u8 bursts;              /* +0C */
+    u8 cells;               /* +0D cells put in tiles */
+    u8 palN;                /* +0E colours used in row 15 (+ row 14's) */
+    u8 failed;              /* +0F cells or parts that did not fit */
+    u32 rng;                /* +10 Aria's generator's rule, on the unit's own seed */
+    s32 bx, by;             /* +14 +18 the spot block's middle (16.16): the puffs; the souls 8 px lower */
+    u16 maxErr2;            /* +1C largest colour error, squared (5-bit units) */
+    u16 oamMax;             /* +1E most entries drawn in a frame */
+    u16 starts;             /* +20 sequences begun */
+    u16 releases;           /* +22 boxes released */
+    u16 entries;            /* +24 entries drawn this frame */
+    u16 lastSong;           /* +26 the last of Aria's songs started */
+    u16 songs;              /* +28 songs started */
+    u8 timeouts;            /* +2A souls counted taken at CB_TIMEOUT */
+    u8 prep;                /* +2B the preparation's next part (cb_prep), 0 once done */
+    u16 pending;            /* +2C a song for the next frame (0xBC after 0xBE) */
+    u8 heldFrames;          /* +2E frames the box was held (to 255) */
+    u8 heldPose;            /* +2F the box's pose when held */
+    u16 pal[2][16];         /* +30 rows 15 and 14 */
+    u8 map[4][16];          /* +70 Aria's rows 6-9: index -> ours */
+    u16 mask[4];            /* +B0 the indices each row's cells use */
+    u8 rowOf[4];            /* +B8 our OBJ row for each of Aria's rows */
+    u8 tileLo;              /* +BC 0x380 >> 4 (slots 6 and 7) or 0x3C0 >> 4 (slot 7) */
+    u8 frames, parts;       /* +BD +BE */
+    u8 prepAt;              /* +BF cb_prep's place in its part */
+    u32 used[4];            /* +C0 the tile rows 28-31 given out, a bit a tile */
+    u8 jobs[12];            /* +D0 the preparation's jobs (cb_prep): kind << 4 | Aria's row less 6 */
+    u8 nJobs;               /* +DC */
+    u8 prepE;               /* +DD the entry or cell the job goes on from */
+    u8 ready;               /* +DE kinds prepared at the room's load (cb_room), 0 none */
+    u8 readyAt;             /* +DF their job list's tiles job */
+    struct CbSoul s[CB_SOULS];      /* +E0 */
+    struct CbPuff p[CB_PUFFS];      /* +194 */
+    struct CbBurst b[CB_SOULS];     /* +200 */
+    struct CbSpark k[CB_SPARKS];    /* +214 */
+    struct CbAnim a[CB_INST];       /* +594 */
+    struct CbFrm fr[CB_FRAMES];     /* +79C */
+    struct CbPart pt[CB_PARTS];     /* +89C */
+    struct CbCell c[CB_CELLS];      /* +C5C, to +E5C */
+};
+#define CB (*(struct Cb *)0x0201A000)
+typedef char cb_fits[(sizeof(struct Cb) <= 0x1000 && __builtin_offsetof(struct Cb, s) == 0xE0
+                      && __builtin_offsetof(struct Cb, p) == 0x194 && __builtin_offsetof(struct Cb, a) == 0x594
+                      && __builtin_offsetof(struct Cb, c) == 0xC5C && sizeof(struct CbCell) == 8) ? 1 : -1];
+
+extern const u16 sa_aria_sine[];                     /* lane W's: cvaos sSineTable, 0x400 u16 */
+extern const u8 soma_pk_aria_common[];               /* Aria's common sheet past its 4-byte header: 16 tiles a row */
+extern const u8 soma_pk_aria_frames[];               /* Aria's common frame set: u16 frames, u16 animations, frames, -, animations */
+extern const u8 soma_pk_aria_particles[];            /* cvaos 0x085251A8: 8 bytes a particle kind, +4 its animation */
+extern u16 sa_gOamData[];
+extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
+extern volatile u8 sa_gFrameCounter8Bit;
+extern void soma_snd_id(u32 id);                     /* sound.c (lane P's hook): one of Aria's songs, as his play */
+
+static u32 cb_rand(void)                             /* cvaos RandomNumberGenerator's rule */
+{
+    CB.rng = (CB.rng >> 8) * 0x3243F6ADu + 0x1B0CB175u;
+    return CB.rng;
+}
+
+static s32 aria_sin(u32 a)                           /* cvaos sub_080009E4 */
+{
+    a = (a + 8) & 0xFFFF;
+    if (a & 0x8000) {
+        a -= 0x8000;
+        if (a & 0x4000)
+            return (a & 0xFFFFBFF0u) ? -(s32)sa_aria_sine[(0x800F - a) >> 4] : -0x10000;
+        return -(s32)sa_aria_sine[a >> 4];
+    }
+    if (a & 0x4000)
+        return (a & 0xFFFFBFF0u) ? (s32)sa_aria_sine[(0x800F - a) >> 4] : 0x10000;
+    return sa_aria_sine[a >> 4];
+}
+
+__attribute__((naked)) static u32 bios_atan2(s32 x, s32 y)
+{
+    (void)x, (void)y;
+    __asm__ volatile("swi 0x0A\n"
+                     "bx lr\n");
+}
+
+static s32 int16(s32 v) { return v < 0 ? -((-v) >> 16) : v >> 16; }   /* cvaos sub_0802D344's rounding */
+
+static u32 aim(const struct CbSoul *s, s32 tx, s32 ty)              /* cvaos sub_0802D344 */
+{
+    s16 dx = (s16)(int16(tx) - (s16)(s->x >> 16)), dy = (s16)(int16(ty) - (s16)(s->y >> 16));
+    return bios_atan2(dx, dy) & 0xFFFF;
+}
+
+static u32 turn_to(const struct CbSoul *s, s32 tx, s32 ty, u32 ang, u32 step)   /* cvaos sub_0802D408 */
+{
+    s32 d = (s32)aim(s, tx, ty) - (s32)ang;
+    if (d > 0)
+        ang = d <= 0x7FFF ? ang + step : ang - step;
+    else
+        ang = d >= -0x8000 ? ang - step : ang + step;
+    return ang & 0xFFFF;
+}
+
+static const u8 *ptr_at(const u8 *p) { return (const u8 *)(u32)(p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24); }
+
+static const u8 *anim_of(u32 n) { return ptr_at(ptr_at(soma_pk_aria_frames + 0xC) + 4 * n); }
+
+static const u16 *aria_row(u32 var)                  /* Aria's OBJ rows 6, 7, 8 and 9 (row 9 lies 0x80 on in the ROM) */
+{
+    return soma_pk_aria_row6 + (var == 3 ? 64 : 16 * var);
+}
+
+/* A tile (big: a 2 x 2 block) of the tile rows given us, 0 when none is left. */
+static u32 tile_get(u32 big)
+{
+    u32 r, c, r0 = CB.tileLo == (0x380 >> 4) ? 0 : 2;
+    for (r = r0; r < 4; r += big ? 2 : 1)
+        for (c = 0; c < 32; c += big ? 2 : 1) {
+            u32 m = big ? 3u << c : 1u << c;
+            if (big ? (CB.used[r] & m) || (CB.used[r + 1] & m) : (CB.used[r] & m))
+                continue;
+            CB.used[r] |= m;
+            if (big)
+                CB.used[r + 1] |= m;
+            return 0x380 + 32 * r + c;
+        }
+    return 0;
+}
+
+/* One of Aria's frames, for one of Aria's rows (var), as our frame slot: its parts with their tiles (each cell once a
+ * row), the colours its cells use noted. 0xFF when it does not fit. */
+static u32 frame_slot(u32 f, u32 var, u32 inst)
+{
+    const u8 *fr = ptr_at(soma_pk_aria_frames + 4) + 16 * f, *pp = ptr_at(fr + 12), *src;
+    u32 i, j, k, np = fr[5], w, h, wh, b, tx, ty, key;
+    u8 seen[16];
+    struct CbPart *q;
+    if (CB.frames >= CB_FRAMES || CB.parts + np > CB_PARTS) {
+        CB.failed++;
+        return 0xFF;
+    }
+    i = CB.frames++;
+    CB.fr[i].f = (u8)f, CB.fr[i].inst = (u8)inst, CB.fr[i].first = CB.parts, CB.fr[i].n = 0;
+    for (j = 0; j < np; j++, pp += 12) {
+        w = pp[6], h = pp[7];
+        if (!((w == 8 && h == 8) || (w == 16 && h == 16)))
+            continue;
+        wh = (w >> 3) | (h >> 3) << 4;
+        key = pp[4] | pp[5] << 8 | wh << 16 | var << 24;
+        for (k = 0; k < CB.cells && CB.c[k].key != key; k++)
+            ;
+        if (k == CB.cells) {
+            u32 m;
+            if (CB.cells >= CB_CELLS) {
+                CB.failed++;
+                continue;
+            }
+            CB.c[k].tile = (u16)tile_get(w == 16);
+            if (!CB.c[k].tile) {
+                CB.failed++;
+                continue;
+            }
+            for (m = 0; m < CB.cells && (CB.c[m].key & 0xFFFFFF) != (key & 0xFFFFFF); m++)
+                ;
+            if (m < CB.cells) {                      /* the same cell of another row: its colours are known */
+                CB.c[k].used = CB.c[m].used;
+            } else {
+                for (b = 0; b < 16; b++)
+                    seen[b] = 0;
+                for (ty = 0; ty < h >> 3; ty++)
+                    for (tx = 0; tx < w >> 3; tx++) {
+                        src = soma_pk_aria_common + 32 * (((pp[5] >> 3) + ty) * 16 + (pp[4] >> 3) + tx);
+                        for (b = 0; b < 32; b++)
+                            seen[src[b] & 15] = seen[src[b] >> 4] = 1;
+                    }
+                CB.c[k].used = 0;
+                for (b = 1; b < 16; b++)
+                    if (seen[b])
+                        CB.c[k].used |= (u16)(1u << b);
+            }
+            CB.cells++;
+            CB.c[k].key = key;
+            CB.mask[var] |= CB.c[k].used;
+        }
+        q = &CB.pt[CB.parts++];
+        q->x = (s8)pp[0], q->y = (s8)pp[1], q->big = w == 16, q->flip = pp[10], q->tile = CB.c[k].tile;
+        CB.fr[i].n++;
+    }
+    return i;
+}
+
+/* An animation of Aria's common frame set ({u16 count, u16 flags}, then {u8 frame, u8 frames shown, u16}) for one of
+ * Aria's rows, as instance `inst`: its entries' frame slots and lengths. */
+static u32 anim_prep(u32 inst, const u8 *a, u32 var, u32 loop)   /* a part: 1 once all its entries are done */
+{
+    u32 n = a[0] | a[1] << 8, i, j, made = 0;
+    struct CbAnim *an = &CB.a[inst];
+    if (n > CB_ENTRIES)
+        n = CB_ENTRIES;
+    an->n = (u8)n, an->loop = (u8)loop;
+    for (i = CB.prepE; i < n; i++) {
+        for (j = 0; j < i && a[4 + 4 * j] != a[4 + 4 * i]; j++)   /* a frame met before: its slot again */
+            ;
+        if (j < i) {
+            an->frm[i] = an->frm[j];
+        } else {
+            if (made == CB_PREP_FRAMES)
+                break;
+            an->frm[i] = (u8)frame_slot(a[4 + 4 * i], var, inst);
+            made++;
+        }
+        an->dur[i] = a[5 + 4 * i] ? a[5 + 4 * i] : 1;
+    }
+    CB.prepE = (u8)(i < n ? i : 0);
+    return i >= n;
+}
+
+/* One frame of an animation on: 0 past its end (a looping one starts again). */
+static u32 anim_next(u32 inst, u8 *e, u8 *left)
+{
+    const struct CbAnim *an = &CB.a[inst];
+    if (--*left)
+        return 1;
+    if (++*e >= an->n) {
+        if (!an->loop)
+            return 0;
+        *e = 0;
+    }
+    *left = an->dur[*e];
+    return 1;
+}
+
+static void build_palette(u32 rows)
+{
+    static const u8 order[15] = {8, 9, 10, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 1};
+    u32 o, v, i, c, r, best, bd, d, n[2] = {1, 1};
+    s32 dr, dg, db;
+    u16 *pal;
+    CB.maxErr2 = 0;
+    for (v = 0; v < 4; v++)                          /* two rows: Aria's 6 and 7 in row 15, 8 and 9 in row 14 */
+        CB.rowOf[v] = (u8)(rows == 2 && v >= 2 ? 1 : 0);
+    for (o = 0; o < 15; o++)
+        for (v = 0; v < 4; v++) {
+            if (!(CB.mask[v] >> order[o] & 1))
+                continue;
+            r = CB.rowOf[v];
+            pal = CB.pal[r];
+            c = aria_row(v)[order[o]];
+            for (i = 1; i < n[r] && pal[i] != c; i++)
+                ;
+            if (i < n[r]) {
+                CB.map[v][order[o]] = (u8)i;
+                continue;
+            }
+            if (n[r] < 16) {
+                pal[n[r]] = (u16)c;
+                CB.map[v][order[o]] = (u8)n[r]++;
+                continue;
+            }
+            for (i = 1, best = 1, bd = 0xFFFF; i < 16; i++) {
+                dr = (s32)(c & 31) - (s32)(pal[i] & 31);
+                dg = (s32)(c >> 5 & 31) - (s32)(pal[i] >> 5 & 31);
+                db = (s32)(c >> 10 & 31) - (s32)(pal[i] >> 10 & 31);
+                d = (u32)(dr * dr + dg * dg + db * db);
+                if (d < bd)
+                    bd = d, best = i;
+            }
+            CB.map[v][order[o]] = (u8)best;
+            if (bd > CB.maxErr2)
+                CB.maxErr2 = (u16)bd;
+        }
+    CB.palN = (u8)(n[0] + (rows == 2 ? n[1] - 1 : 0));
+    for (r = 0; r < 2; r++)
+        for (i = n[r]; i < 16; i++)
+            CB.pal[r][i] = 0;
+}
+
+static void put_cells(u32 from, u32 to)            /* each cell's tiles, its colours put on its row's */
+{
+    u32 i, ty, tx, b, w;
+    const u8 *src, *m;
+    volatile u16 *dst;
+    for (i = from; i < to && i < CB.cells; i++) {
+        u32 key = CB.c[i].key, sx = key & 0xFF, sy = key >> 8 & 0xFF, wh = key >> 16 & 0xFF;
+        m = CB.map[key >> 24];
+        w = wh & 15;
+        for (ty = 0; ty < (wh >> 4); ty++)
+            for (tx = 0; tx < w; tx++) {
+                src = soma_pk_aria_common + 32 * (((sy >> 3) + ty) * 16 + (sx >> 3) + tx);
+                dst = (volatile u16 *)(OBJ_VRAM + 32 * (CB.c[i].tile + 32 * ty + tx));
+                for (b = 0; b < 32; b += 2)
+                    *dst++ = (u16)(m[src[b] & 15] | m[src[b] >> 4] << 4 | m[src[b + 1] & 15] << 8 | m[src[b + 1] >> 4] << 12);
+            }
+    }
+}
+
+static const u8 KIND_VAR[4] = {1, 0, 2, 3};          /* soul type (red, blue, yellow, ability) -> Aria row 7, 6, 8, 9 */
+
+/* Sprite slot s (OBJ tiles 0x200 + 0x40 s, row 8 + s) is given to no sprite of the room's set. */
+static u32 set_slot_free(u32 s)
+{
+    u32 i;
+    for (i = 0; i < 15; i++)
+        if (SET_IDS[i] != DEBUG_ID && SET_SLOTS[i] == s)
+            return 0;
+    return 1;
+}
+
+static void cb_prep(void);
+
+/* The kinds (a bit each, Aria's row less 6) of the souls a spot gives. */
+static u32 cb_kinds(const u8 *t, u32 n)
+{
+    u32 i, m = 0;
+    for (i = 0; i < n; i++)
+        if (t[2 * i] >= 4 && t[2 * i] <= 7)
+            m |= 1u << KIND_VAR[t[2 * i] - 4];
+    return m;
+}
+
+/* The preparation's jobs for the kinds of mask m: each kind's soul and sparkle, the puffs, the burst, the colours, the
+ * cells' tiles. */
+static void cb_jobs(u32 m)
+{
+    u32 v;
+    CB.nJobs = 0;
+    for (v = 0; v < 4; v++)
+        if (m >> v & 1) {
+            CB.jobs[CB.nJobs++] = (u8)(JOB_SOUL << 4 | v);
+            CB.jobs[CB.nJobs++] = (u8)(JOB_TRAIL << 4 | v);
+        }
+    CB.jobs[CB.nJobs++] = JOB_PUFF << 4;
+    CB.jobs[CB.nJobs++] = JOB_BURST << 4;
+    CB.jobs[CB.nJobs++] = JOB_PAL << 4;
+    CB.jobs[CB.nJobs++] = JOB_CELLS << 4;
+    CB.cells = 0;
+    CB.prep = 1, CB.prepAt = 0, CB.prepE = 0;
+}
+
+/* At the room's load (soma_pk_room_pictures; the screen is dark, no frame to keep): every job but the tiles done for the
+ * kinds of the room's canisters, with slots 6 and 7 (whether the room's set leaves slot 6 is known only once its
+ * sprites are loaded: cb_start checks it). */
+static void cb_room(void)
+{
+    u32 k, idx, m = 0;
+    CB.on = 0, CB.ready = 0;
+    for (k = 0; k < 3; k++) {
+        idx = ROOM_TANKS[4 * k + 2];
+        if (idx < soma_pk_count && soma_pk_pic[idx] >= PIC_CANISTER)
+            m |= cb_kinds(soma_pk_things + 2 * soma_pk_minor[2 * idx], soma_pk_minor[2 * idx + 1]);
+    }
+    if (!m)
+        return;
+    CB.tileLo = 0x380 >> 4;
+    cb_jobs(m);
+    while (CB.prep && CB.jobs[CB.prepAt] >> 4 != JOB_CELLS)
+        cb_prep();
+    CB.ready = (u8)m;
+    CB.readyAt = CB.prepAt;
+}
+
+/* From soma_pk_obtain, while Soma is the hero, at the touch of a spot the seed names (before its things are given). */
+static void cb_start(u32 idx, const u8 *t, u32 n)
+{
+    u32 i, k, own, kind, rows;
+#ifdef SOMA_MUT_PK_BREAK                /* the soma-canister-break check's breakage: no break, as before P7 */
+    return;
+#endif
+    if (idx >= soma_pk_count || soma_pk_pic[idx] < PIC_CANISTER || CB.on)
+        return;
+    if (!set_slot_free(7))                           /* not expected: the room's set gives slot 7 a sprite (nothing */
+        return;                                      /* drawn; the box as before P7) */
+    CB.n = 0;
+    for (i = 0; i < n && CB.n < CB_SOULS; i++) {
+        kind = t[2 * i];
+        if (kind < 4 || kind > 7)
+            continue;
+        own = nib(0x10 + OWN[kind], t[2 * i + 1]) + (OWN2[kind] ? nib(0x10 + OWN2[kind], t[2 * i + 1]) : 0);
+        k = CB.n++;
+        CB.s[k].st = 0, CB.s[k].var = KIND_VAR[kind - 4], CB.s[k].isNew = own == 0;
+        CB.s[k].launch = (u8)(SOUL_GAP * k), CB.s[k].age = 0, CB.s[k].out = 0;
+    }
+    if (!CB.n)
+        return;
+    CB.launched = CB.arrived = CB.puffs = CB.bursts = CB.held = CB.heldFrames = 0;
+    CB.sparks = CB.t = CB.timeouts = CB.pending = 0;
+    CB.banner = CB.slot = 0xFF;
+    for (i = 0; i < CB_PUFFS; i++)
+        CB.p[i].on = 0;
+    for (i = 0; i < CB_SPARKS; i++)
+        CB.k[i].on = 0;
+    for (i = 0; i < CB_SOULS; i++)
+        CB.b[i].on = 0;
+    CB.rng = 0x1B0CB175u ^ (u32)sa_gFrameCounter8Bit << 16 ^ (u32)LAST_TANK[2] << 8 ^ LAST_TANK[3];
+    CB.bx = (s32)(LAST_TANK[2] * 16 + 8) << 16;
+    CB.by = (s32)(LAST_TANK[3] * 16 + 8) << 16;
+    for (k = 0; k < 3; k++)
+        if (ROOM_TANKS[4 * k + 2] == idx && (PX.slots & (1u << k)))
+            CB.slot = (u8)k;
+    rows = set_slot_free(6) ? 2 : 1;                 /* slot 6 (and row 14) too, when the room's set leaves it */
+    k = cb_kinds(t, n);
+    if (CB.ready && rows == 2 && (k & ~CB.ready) == 0) {
+        CB.prep = 1, CB.prepAt = CB.readyAt, CB.prepE = 0;   /* made at the room's load: only the tiles are left */
+    } else {
+        CB.tileLo = (u8)((rows == 2 ? 0x380 : 0x3C0) >> 4);
+        cb_jobs(k);                                  /* the rest over the next frames (cb_prep): the touch's frame */
+    }                                                /* has little time left */
+    CB.ready = 0;
+    CB.starts++;
+    CB.oamMax = 0;
+    CB.on = 1;
+}
+
+/* The preparation, a part a frame (soma_pk_draw), before the break, so that no frame of Fusion's runs late: the jobs
+ * cb_start listed (each kind's soul and sparkle animations, the puffs', the burst's), CB_PREP_FRAMES new frames a
+ * frame (the cells of a frame met for another kind are not read again); then the colours; then the cells' tiles,
+ * CB_PUT_CELLS a frame. Then 0: the break on the next frame. */
+static void cb_prep(void)
+{
+    u32 j = CB.jobs[CB.prepAt], v = j & 15, done = 1;
+    if (CB.prepAt == 0 && CB.prepE == 0 && !CB.cells) {
+        u32 i;
+        for (i = 0; i < 4; i++)
+            CB.used[i] = 0, CB.mask[i] = 0;
+        CB.frames = CB.parts = CB.failed = 0;
+    }
+    switch (j >> 4) {
+    case JOB_SOUL:
+        done = anim_prep(I_SOUL + v, anim_of(ANIM_SOUL), v, 1);
+        break;
+    case JOB_TRAIL:
+        done = anim_prep(I_TRAIL + v, ptr_at(soma_pk_aria_particles + 8 * PARTICLE_TRAIL + 4), v, 0);
+        break;
+    case JOB_PUFF:
+        done = anim_prep(I_PUFF, anim_of(ANIM_PUFF), 1, 0);      /* the puffs: Aria's row 7 */
+        break;
+    case JOB_BURST:
+        done = anim_prep(I_BURST, anim_of(ANIM_BURST), 0, 0);    /* the burst: row 6 */
+        break;
+    case JOB_PAL:
+        build_palette(CB.tileLo == (0x380 >> 4) ? 2 : 1);
+        break;
+    default:                                         /* JOB_CELLS */
+        put_cells(CB.prepE, CB.prepE + CB_PUT_CELLS);
+        CB.prepE += CB_PUT_CELLS;
+        done = CB.prepE >= CB.cells;
+        if (done)
+            CB.prepE = 0;
+        break;
+    }
+    if (done && ++CB.prepAt >= CB.nJobs)
+        CB.prep = 0;
+}
+
+static void cb_song(u32 id)
+{
+    soma_snd_id(id);
+    CB.lastSong = (u16)id;
+    CB.songs++;
+}
+
+static void cb_spark(const struct CbSoul *s)        /* cvaos sub_080446D4's sparkle */
+{
+    u32 i;
+    s32 v;
+    struct CbSpark *k;
+    for (i = 0; i < CB_SPARKS && CB.k[i].on; i++)
+        ;
+    if (i == CB_SPARKS)
+        return;
+    k = &CB.k[i];
+    k->x = s->x + (s32)(cb_rand() & 0x1FFFFF) - 0x100000;
+    k->y = s->y + (s32)(cb_rand() & 0x1FFFFF) - 0x100000;
+    v = s->vx;
+    k->ax = (v < 0 ? v + 0x3F : v) >> 6;
+    v = s->vy;
+    k->ay = (v < 0 ? v + 0x3F : v) >> 6;
+    v = -s->vx;
+    k->vx = (v < 0 ? v + 3 : v) >> 2;
+    v = -s->vy;
+    k->vy = (v < 0 ? v + 3 : v) >> 2;
+    k->var = s->var, k->e = 0, k->left = CB.a[I_TRAIL + s->var].dur[0], k->on = 1;
+    CB.sparks++;
+}
+
+static volatile u8 *cb_banner(void)
+{
+    u32 i;
+    volatile u8 *s;
+    if (CB.banner == 0xFF)
+        for (i = 0; i < 24; i++) {
+            s = SPRITES + 0x38 * i;
+            if ((s[0] & 1) && s[0x1D] == BANNER_ID) {
+                CB.banner = (u8)i;
+                break;
+            }
+        }
+    if (CB.banner == 0xFF)
+        return 0;
+    s = SPRITES + 0x38 * CB.banner;
+    return (s[0] & 1) && s[0x1D] == BANNER_ID ? s : 0;
+}
+
+/* MARS's box (mf MessageBanner, spawned at the touch) is held before it loads its graphics (pose 1, workY 9 not yet
+ * counted: they take sprite slots 6 and 7 and rows 14 and 15, ours) or before it pops up (pose 2, work1 8 not yet
+ * counted), and given its pose back once the last particle is gone (cb_step): then it runs as before. */
+static volatile u8 *cb_hold(void)
+{
+    volatile u8 *bn = cb_banner();
+    if (bn && CB.held == 0 && ((bn[0x24] == BANNER_GFX && bn[6] == 9 && !bn[7])
+                               || (bn[0x24] == BANNER_POPUP && bn[0x2E] == 8))) {
+        CB.heldPose = bn[0x24];
+        bn[0x24] = BANNER_HOLD;
+        CB.held = 1;
+    }
+    if (CB.held == 1 && CB.heldFrames < 255)
+        CB.heldFrames++;
+    return bn;
+}
+
+static void cb_step(void)
+{
+    s32 hx = (s32)(F_XPOS >> 2) << 16, feet = (s32)(F_YPOS >> 2) << 16, sx, sy;
+    u32 i, in, busy = 0;
+    struct CbSoul *s;
+    volatile u8 *bn;
+
+    if (CB.pending) {
+        cb_song(CB.pending);
+        CB.pending = 0;
+    }
+    if (CB.t == 0) {                                 /* the break: P6's picture of the canister gone, Aria's song */
+        if (CB.slot < 3 && (PX.slots & (1u << CB.slot))) {
+            volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * CB.slot);
+            PX.broken |= (u8)(1u << CB.slot);
+            for (i = 0; i < 32; i++)
+                d[i] = 0;
+        }
+        cb_song(SONG_BREAK);
+    }
+    for (i = 0; i < CB_PUFFS; i++)                   /* the puffs made before rise */
+        if (CB.p[i].on) {
+            CB.p[i].y -= 0x8000;
+            CB.p[i].on = (u8)anim_next(I_PUFF, &CB.p[i].e, &CB.p[i].left);
+        }
+    if ((CB.t & 1) && CB.t <= 17 && CB.puffs < CB_PUFFS) {   /* cvaos sub_08044840 state 1, sub_0806D5C0 */
+        struct CbPuff *q = &CB.p[CB.puffs++];
+        q->x = CB.bx + (s32)(cb_rand() & 0x7FFFF) - 0x40000;
+        q->y = CB.by + (s32)(cb_rand() & 0x7FFFF) - 0x40000;
+        q->hf = (u8)(cb_rand() & 1);
+        q->e = 0, q->left = CB.a[I_PUFF].dur[0], q->on = 1;
+    }
+    for (i = 0; i < CB_SPARKS; i++)
+        if (CB.k[i].on) {
+            struct CbSpark *k = &CB.k[i];
+            k->x += k->vx, k->y += k->vy;
+            k->vx += k->ax, k->vy += k->ay;
+            k->on = (u8)anim_next(I_TRAIL + k->var, &k->e, &k->left);
+        }
+    for (i = 0; i < CB_SOULS; i++)
+        if (CB.b[i].on)
+            CB.b[i].on = (u8)anim_next(I_BURST, &CB.b[i].e, &CB.b[i].left);
+    for (i = 0; i < CB.n; i++) {
+        s = &CB.s[i];
+        if (s->st == 0 && CB.t >= s->launch) {       /* cvaos sub_0804459C: away from where he struck it */
+            s->x = CB.bx, s->y = CB.by + 0x80000;
+            s->ang = (u16)((aim(s, CB.bx - (F_DIR & 0x20 ? -HIT_REACH : HIT_REACH),
+                                feet - 0x80000 - (s32)((cb_rand() & 0x7F) << 12)) + 0x8000) & 0xFFFF);
+            s->turn = 0, s->spd = 0x30000, s->d = 200, s->age = 0, s->st = 1;
+            s->e = 0, s->left = CB.a[I_SOUL + s->var].dur[0];
+            CB.launched++;
+        } else if (s->st == 1) {
+            anim_next(I_SOUL + s->var, &s->e, &s->left);
+        }
+        if (s->st != 1)
+            continue;
+        s->ang = (u16)turn_to(s, hx, feet - 0x100000, s->ang, s->turn);   /* cvaos sub_080446D4 */
+        s->turn = (u16)(s->turn + 0x2A > 0x4000 ? 0x4000 : s->turn + 0x2A);
+        s->spd = s->spd + 0x1800 > 0x80000 ? 0x80000 : s->spd + 0x1800;
+        s->vx = (aria_sin(s->ang + 0x4000) >> 8) * (s->spd >> 8);
+        s->vy = (aria_sin(s->ang) >> 8) * (s->spd >> 8);
+        s->x += s->vx, s->y += s->vy;
+        sx = s->x >> 16, sy = s->y >> 16;
+        in = sx - (hx >> 16) < SOMA_HALF_W + 8 && (hx >> 16) - sx < SOMA_HALF_W + 8
+            && sy - 8 < (feet >> 16) && sy + 8 > (feet >> 16) - SOMA_H;
+        if (!in)
+            s->out = 1;
+        if (!(s->d & 1))
+            cb_spark(s);
+        s->d--;
+        s->age++;
+        if ((in && s->out) || s->age > CB_TIMEOUT) { /* taken (cvaos sub_080441F8) */
+            if (!(in && s->out))
+                CB.timeouts++;
+            s->st = 2;
+            CB.arrived++;
+            CB.b[i].on = 1, CB.b[i].e = 0, CB.b[i].left = CB.a[I_BURST].dur[0];
+            CB.bursts++;
+            if (s->isNew) {
+                cb_song(SONG_NEW);
+                CB.pending = SONG_NEW2;
+            } else {
+                cb_song(SONG_HAD);
+            }
+        }
+    }
+    for (i = 0; i < CB_SOULS; i++)
+        busy |= CB.b[i].on;
+    for (i = 0; i < CB_PUFFS; i++)
+        busy |= CB.p[i].on;
+    for (i = 0; i < CB_SPARKS; i++)
+        busy |= CB.k[i].on;
+    bn = cb_hold();
+    if (CB.arrived == CB.n && !busy && !CB.pending) {
+        if (bn && CB.held == 1 && bn[0x24] == BANNER_HOLD)
+            bn[0x24] = CB.heldPose;
+        CB.held = 2;
+        CB.releases++;
+        if (PMT < 96)
+            PMT = 96;                                /* MARS's own figure at the touch, until the box holds him */
+        CB.on = 0;
+    } else if (PMT < 30) {
+        PMT = 30;
+    }
+    CB.t++;
+}
+
+static u32 cb_put(u32 slot, s32 x, s32 y, u32 inst, u32 e, u32 hf, u32 prio)
+{
+    u32 fs = CB.a[inst].frm[e], j, w, fl, row;
+    s32 px, py;
+    const struct CbPart *q;
+    if (fs >= CB.frames)
+        return slot;
+    row = 15 - CB.rowOf[inst < I_PUFF ? inst & 3 : inst == I_PUFF ? 1 : 0];
+    q = &CB.pt[CB.fr[fs].first];
+    for (j = 0; j < CB.fr[fs].n && slot < CB_OAM_LAST; j++, q++) {
+        w = q->big ? 16 : 8;
+        fl = q->flip;
+        px = x + q->x, py = y + q->y;
+        if (hf) {
+            px = x - q->x - (s32)w;
+            fl ^= 2;
+        }
+        if (px <= -(s32)w || px >= 240 || py <= -(s32)w || py >= 160)
+            continue;
+        sa_gOamData[4 * slot] = (u16)((u32)py & 0xFF);
+        sa_gOamData[4 * slot + 1] = (u16)(((u32)px & 0x1FF) | (fl & 2 ? 1u << 12 : 0) | (fl & 1 ? 1u << 13 : 0)
+                                          | (q->big ? 1u << 14 : 0));
+        sa_gOamData[4 * slot + 2] = (u16)(q->tile | prio << 10 | row << 12);
+        slot++;
+    }
+    return slot;
+}
+
+/* From soma_gfx.c's sa_hero_draw (lane P's hook), once a frame while he is the hero, before his own entries (so in
+ * front of him): the sequence's step, then its entries. Returns the next free entry. */
+u32 soma_pk_draw(u32 slot, u32 prio)
+{
+    s32 cx = sa_gBg1XPosition >> 2, cy = sa_gBg1YPosition >> 2;
+    u32 i, s0 = slot;
+    if (!CB.on) {
+        if (CB.entries)
+            CB.entries = 0;
+        return slot;
+    }
+    if (CB.prep) {
+        cb_hold();
+        if (PMT < 30)
+            PMT = 30;
+        cb_prep();
+        return slot;
+    }
+    cb_step();
+    for (i = 1; i < 16; i++) {
+        OBJ_PAL[16 * 15 + i] = CB.pal[0][i];
+        if (CB.tileLo == (0x380 >> 4))
+            OBJ_PAL[16 * 14 + i] = CB.pal[1][i];
+    }
+    for (i = 0; i < CB_SPARKS; i++)
+        if (CB.k[i].on)
+            slot = cb_put(slot, (CB.k[i].x >> 16) - cx, (CB.k[i].y >> 16) - cy, I_TRAIL + CB.k[i].var, CB.k[i].e, 0,
+                          prio);
+    for (i = 0; i < CB.n; i++)
+        if (CB.s[i].st == 1)
+            slot = cb_put(slot, (CB.s[i].x >> 16) - cx, (CB.s[i].y >> 16) - cy, I_SOUL + CB.s[i].var, CB.s[i].e, 0,
+                          prio);
+    for (i = 0; i < CB_SOULS; i++)
+        if (CB.b[i].on)
+            slot = cb_put(slot, (F_XPOS >> 2) - cx, (F_YPOS >> 2) - 16 - cy, I_BURST, CB.b[i].e, 0, prio);
+    for (i = 0; i < CB_PUFFS; i++)
+        if (CB.p[i].on)
+            slot = cb_put(slot, (CB.p[i].x >> 16) - cx, (CB.p[i].y >> 16) - cy, I_PUFF, CB.p[i].e, CB.p[i].hf, prio);
+    CB.entries = (u16)(slot - s0);
+    if (CB.entries > CB.oamMax)
+        CB.oamMax = CB.entries;
+    return slot;
+}
+
 /* From soma_pk_render_entry: MARS's RenderMessage(line, &text) is about to draw a line. */
 void soma_pk_render(u32 line, const u16 **pp)
 {
@@ -405,22 +1375,53 @@ __attribute__((naked)) u32 soma_pk_major_orig(u32 idx)
 }
 
 /* Patch soma-pk-room (MARS address 0x0806CE40, RemoveCollectedTanks's first eight bytes: push {r4-r7, lr};
- * ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0), a void function: r0-r3 free at the entry. */
+ * ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0), a void function: r0-r3 free at the entry. P6: MARS's function
+ * is called (its pop {r4-r7, pc} comes back here), then soma_pk_room_pictures. */
 __attribute__((naked)) void soma_pk_room_entry(void)
 {
     __asm__ volatile(
         "push {lr}\n"
         "ldr r3, =soma_pk_room_tanks\n"
         "bl 9f\n"
+        "bl 3f\n"                                   /* MARS's RemoveCollectedTanks, returning here */
+        "ldr r3, =soma_pk_room_pictures\n"
+        "bl 9f\n"
         "pop {r3}\n"
-        "mov lr, r3\n"
-        "push {r4, r5, r6, r7, lr}\n"
+        "bx r3\n"
+        "3: push {r4, r5, r6, r7, lr}\n"
         "ldr r0, =0x03000B84\n"                     /* MARS NonGameplayFlag, as the displaced ldr */
         "ldrb r0, [r0]\n"
         "cmp r0, #0\n"
         "ldr r3, =soma_pk_room_resume\n"
         "bx r3\n"
         "9: bx r3\n"
+        ".ltorg\n");
+}
+
+/* Patch soma-pk-anim (P6; MARS address 0x08069AD8 in UpdateTankAnimation's loop, eight bytes: ldr r1, =0x06004A00;
+ * lsls r0, r3, #7; adds r1, r0; str r1, [r2, #4], the copy's destination; DMA3's source is already set). r1 is free
+ * (loaded there), r0 too (computed there); r2 DMA3, r3 the slot, r4 its RoomTanks entry are live. His slot: drawn by
+ * soma_pk_anim, MARS's copy skipped (on at 0x08069AE6, the loop's step). MARS's: the displaced instructions, then on
+ * at 0x08069AE0 (the copy's start). lr is free: UpdateTankAnimation pushed it. */
+__attribute__((naked)) void soma_pk_anim_entry(void)
+{
+    __asm__ volatile(
+        "push {r2, r3}\n"
+        "mov r0, r3\n"
+        "ldr r1, =soma_pk_anim\n"
+        "bl 9f\n"
+        "pop {r2, r3}\n"
+        "cmp r0, #0\n"
+        "bne 1f\n"
+        "ldr r1, =0x06004A00\n"
+        "lsl r0, r3, #7\n"
+        "add r1, r1, r0\n"
+        "str r1, [r2, #4]\n"
+        "ldr r0, =soma_pk_anim_resume\n"
+        "bx r0\n"
+        "1: ldr r0, =soma_pk_anim_skip\n"
+        "bx r0\n"
+        "9: bx r1\n"
         ".ltorg\n");
 }
 

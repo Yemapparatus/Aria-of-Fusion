@@ -236,6 +236,15 @@ void soma_snd(u32 ev)
     }
 }
 
+#ifdef SOMA_PICKUPS
+/* Lane P, round 3 (P7, m8-soma-pickups.md 16): one of Aria's songs by its id, as his own sounds are played (pickups.c:
+ * a canister's break and its souls taken). */
+void soma_snd_id(u32 id)
+{
+    play(id);
+}
+#endif
+
 /* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */
 void soma_snd_frame(void)
 {

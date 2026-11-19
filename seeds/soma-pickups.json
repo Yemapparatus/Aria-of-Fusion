@@ -1,5 +1,5 @@
 {
- "comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item spot gives Soma while he is the hero, in images built with build_combined.py --soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at the Quarantine Bay, the Giant Bat at Zazabi), written out by `python3 tools/soma_pickups.py gen`. A spot is its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul. `fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
+ "comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item spot gives Soma while he is the hero, in images built with build_combined.py --soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at the Quarantine Bay, the Giant Bat at Zazabi), and Grave Keeper in the last canister (the lead's note of 2026-11-18), written out by `python3 tools/soma_pickups.py gen`. A spot is its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul. `fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
  "name": "soma-mode",
  "spots": [
   {
@@ -516,10 +516,6 @@
    "fusion": "Missile Tank",
    "gets": [
     [
-     "ability soul",
-     "Grave Keeper"
-    ],
-    [
      "red soul",
      "Bat"
     ],
@@ -530,6 +526,10 @@
     [
      "red soul",
      "Merman"
+    ],
+    [
+     "yellow soul",
+     "Zombie Officer"
     ]
    ]
   },
@@ -567,10 +567,6 @@
    "fusion": "Power Bomb Tank",
    "gets": [
     [
-     "yellow soul",
-     "Zombie Officer"
-    ],
-    [
      "red soul",
      "Axe Armor"
     ],
@@ -581,6 +577,10 @@
     [
      "red soul",
      "Skull Archer"
+    ],
+    [
+     "red soul",
+     "Killer Fish"
     ]
    ]
   },
@@ -629,10 +629,6 @@
    "y": 29,
    "fusion": "Missile Tank",
    "gets": [
-    [
-     "red soul",
-     "Killer Fish"
-    ],
     [
      "yellow soul",
      "Dead Warrior"
@@ -1889,6 +1885,10 @@
     [
      "red soul",
      "Chronomage"
+    ],
+    [
+     "ability soul",
+     "Grave Keeper"
     ]
    ]
   },

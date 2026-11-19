@@ -8,8 +8,10 @@ weapon**, and the event spots through the same call. Section 11 is what the firs
 playtest image. Section 12 (P3, round 2): **the Quarantine Bay's tank, so that Malphas is taken on his first visit**,
 and the gaps round 1 left (the ability Core-X in the playtest image, the five-soul canister's box, hidden tanks, the
 bare MARS base's tank slot). Section 13 (P4): **the first slice walked as Soma with real keys**: how far he gets by
-himself, and what stops him, by owner. Claims are tagged as in every
-design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+himself, and what stops him, by owner. Round 3 (the lead's notes from playing the Soma mode, 2026-11-18): section 14
+(P5), **Grave Keeper moves to the last canister**; section 15 (P6), **the station's item spots show Aria's own pictures
+while Soma is the hero**; section 16 (P7), **a canister he takes is broken as Aria's are, its souls flying out and into
+him**; section 17 (P8), **the walker climbs by ledges, and the walk goes on past Arachnus's arena**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -36,7 +38,8 @@ rows 5, 16 and 49 (VERIFIED: the two tables compared column by column).
 
 `python3 tools/soma_pickups.py table` writes it from the seed (`build/soma-mode/placement.md`). The rules are those of
 `m8-soma-mode.md` 18 (the spots in vanilla Fusion's order, the castle's room pickups in vanilla Aria's order, the
-souls in four- and five-soul canisters), then the two moves. Every soul but the Winged Skeleton, which a new game's
+souls in four- and five-soul canisters), then the two moves, and (round 3, section 14) Grave Keeper moved to the last
+canister: rows 40, 43, 47 and 122 are as section 14 has them. Every soul but the Winged Skeleton, which a new game's
 Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 ability) (VERIFIED, `check`).
 
 | # | Where | Spot | Fusion's item | Soma gets |
@@ -80,14 +83,14 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 37 | Sector 5, room 34 |  | Energy Tank | Mind Up |
 | 38 | Main Deck, room 7 |  | Missile Tank | armour/accessory: Lucky Charm |
 | 39 | Main Deck, room 17 |  | Power Bomb Tank | weapon: Cestus |
-| 40 | Main Deck, room 35 |  | Missile Tank | canister: Grave Keeper, Bat, Skeleton, Merman |
+| 40 | Main Deck, room 35 |  | Missile Tank | canister: Bat, Skeleton, Merman, Zombie Officer |
 | 41 | Main Deck, room 45 |  | Missile Tank | weapon: Short Sword |
 | 42 | Main Deck, room 46 |  | Infant Metroid | armour/accessory: Cape |
-| 43 | Main Deck, room 47 |  | Power Bomb Tank | canister: Zombie Officer, Axe Armor, Iron Golem, Skull Archer |
+| 43 | Main Deck, room 47 |  | Power Bomb Tank | canister: Axe Armor, Iron Golem, Skull Archer, Killer Fish |
 | 44 | Main Deck, room 51 |  | Missile Tank | weapon: Lance |
 | 45 | Main Deck, room 54 | Auxiliary power | Infant Metroid | armour/accessory: Leather Plate |
 | 46 | Main Deck, room 57 |  | Power Bomb Tank | weapon: Yasutsuna |
-| 47 | Main Deck, room 69 |  | Missile Tank | canister: Killer Fish, Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
+| 47 | Main Deck, room 69 |  | Missile Tank | canister: Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
 | 48 | Main Deck, room 69 | Animals | Infant Metroid | armour/accessory: Armor of Fire |
 | 49 | Main Deck, room 71 |  | Missile Tank | Malphas (ability) |
 | 50 | Main Deck, room 72 |  | Missile Tank | armour/accessory: Scarf |
@@ -162,7 +165,7 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 119 | Sector 5, room 33 |  | Missile Tank | canister: Alastor, Nemesis, Ghost Dancer, Killer Mantle |
 | 120 | Sector 5, room 36 |  | Power Bomb Tank | weapon: Claimh Solais |
 | 121 | Sector 5, room 47 |  | Power Bomb Tank | High Mind Up |
-| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage |
+| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage, Grave Keeper |
 | 123 | Sector 5, room 51 |  | Missile Tank | Mana Prism |
 
 ## 3. The seed and the generator
@@ -740,3 +743,562 @@ Skeleton Blaze (the slide) opens 1 and 2 and half of the way to Arachnus; it now
 Options (the lead's): swap it with the data room's Slime (Slime's missile blocks are not on the way measured here;
 INFERRED), or put it in a Main Deck tank spot he reaches (13.2's rooms), or edit 0/14's and 0/23's passages open.
 Then lane E's 3-6 decide how far Sector 1 and 2 go; 7 asks for flight or an edit before Zazabi.
+
+## 14. P5 (round 3): Grave Keeper in the last canister
+
+The lead's note of 2026-11-18: "Gravekeeper was in the first bundle of souls when we're already starting with
+backdash". The directives' **Reading** (`00-lead-directives.md`, the last entry): Grave Keeper (the back-dash's ability
+soul) moves to the last canister and the first canister takes the next soul in the order, no other row moving.
+
+### 14.1 Measured first
+
+- **A new Soma of this mode does not own Grave Keeper's soul**: the back-dash is the mode's grant (`m8-soma-mode.md`
+  3.1, "Free back dash"), not his record's. His record's Grave Keeper nibble (+0x136, low) and switch (+0x13A, bit 0)
+  were 0 when the last canister was taken and 1 after (VERIFIED, `soma-pickups-playtest`, the record's diff). So the
+  first canister gave him nothing he could use early (round 1's slice: "ability Grave Keeper ON" after room 35).
+- **The deal**: the canisters (24 tank spots and the Sector 4 data room's) share the souls in one order, four or five
+  each (section 2). Grave Keeper, ability soul 0, is first in that order, so it was in the first canister, Main Deck room
+  35 (VERIFIED, `tools/soma_pickups.py placement`, read).
+
+### 14.2 Built
+
+`tools/soma_pickups.py` `grave_keeper_to_last` (after the lead's two moves in `placement()`): Grave Keeper leaves its
+canister for the last one in the deal's order (Sector 5 room 50); the canister it left takes the first soul of the next
+canister, which takes the first of the one after, and so on until a canister of five souls gives one up and keeps four.
+**Reading** (mine, of "no other row moving"): no row that is not on that way moves, and no canister falls below four
+souls (the approved rule "four or five a canister"); taken literally, the first canister taking the next soul moves
+the row it comes from, so the way stops at the first canister that can spare one. `placement(grave_keeper_last=False)`
+gives the table as before (the check's mutation). The seed regenerated (`gen`), `check` passes: 123 spots, 119 souls
+each given once (VERIFIED). Four rows changed (VERIFIED, the seeds compared row by row):
+
+| # | Where | Before | Now |
+|---|---|---|---|
+| 40 | Main Deck, room 35 | Grave Keeper, Bat, Skeleton, Merman | Bat, Skeleton, Merman, Zombie Officer |
+| 43 | Main Deck, room 47 | Zombie Officer, Axe Armor, Iron Golem, Skull Archer | Axe Armor, Iron Golem, Skull Archer, Killer Fish |
+| 47 | Main Deck, room 69 | Killer Fish, Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier | Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
+| 122 | Sector 5, room 50 | Death, Kyoma Demon, Gremlin, Chronomage | Death, Kyoma Demon, Gremlin, Chronomage, Grave Keeper |
+
+Canisters now: 19 of four souls, 6 of five (VERIFIED, counted in the seed). Room 69's canister, which section 12.3's
+"+1" was measured on, holds four souls now; the box's count is checked on room 50's instead (14.3). For lane O: the
+survey's first canister is Bat, Skeleton, Merman, Zombie Officer; Killer Fish is in the second.
+
+### 14.3 Checked
+
+`soma-pickups-playtest` (lane P's): its canister step took room 69's five; it now takes two (VERIFIED, run and passed):
+- **first**: Main Deck room 35 (door 78), his position written into block (14, 65): the box "Bat, Skeleton, Merman" /
+  "Zombie Officer"; his record changed in exactly those four souls' nibbles (+0xC0 01 to 11, +0xC1 00 to 11, +0x113 00
+  to 01); Grave Keeper's nibble and switch unchanged.
+- **canister**: Sector 5 room 50 (door 115), block (13, 8): the box "Death, Kyoma Demon" / "Gremlin, Chronomage +1"
+  (Grave Keeper the one counted); his record changed in the five souls' bytes, Grave Keeper's nibble (+0x136 00 to 01)
+  and its switch (+0x13A 00 to 01) among them.
+- The box is now judged by the names it lists in the seed's order and the count of the rest (`box_names`), not by a
+  fixed split into two names a line.
+- **Mutation `gk`** (`SOMA_PLAYTEST_MUTATE=gk`: the image built with `placement(grave_keeper_last=False)`): FAIL on both
+  steps: the first canister's box "Grave Keeper, Bat" / "Skeleton, Merman" and Grave Keeper's bytes in his record; the
+  last canister's box without the "+1" (VERIFIED, run). `four` still fails (on the last canister's box); `major` and
+  `samus` are unchanged steps (not re-run).
+- Unit tests (`tools/tests/test_soma_pickups.py`, five, no ROMs): the rule on a synthetic table, the case with Grave
+  Keeper absent, the failure with no canister of five; and two for section 15.
+
+## 15. P6 (round 3): Aria's pictures at the station's item spots
+
+The lead's note of 2026-11-18: "Are we able to have item sprites for the pickups?" The brief: while Soma is the hero
+the station's item spots show Aria's own sprite for what the seed puts there, Aria's item icons for weapons, armour,
+accessories and items and a soul canister's own picture, in place of Fusion's tank graphic; Samus sees Fusion's tanks;
+Fusion's tank logic kept.
+
+### 15.1 Measured first
+
+**How Fusion draws a tank** (VERIFIED, read in `ref/mf` `bg_clip.c` and `room.c` and MARS's `tank-majors.s` and
+`item-check.s`, and disassembled in the bare MARS base):
+- A tank is a block of the room: its clipdata value (the touch, the reveal, the collected flag) and a BG1 metatile of
+  2 x 2 tiles. A room has up to three tank slots; slot k's tiles are BG tiles 0x50 + 4k to 0x53 + 4k, VRAM
+  0x06004A00 + 0x80 k, in the order top left, top right, bottom left, bottom right; its metatiles are 0x40-0x4F in BG
+  row 0 (Fusion's common row; read from the tilesets' metatile tables).
+- MARS fills those tiles: `RemoveCollectedTanks` (MARS address 0x0806CE40) calls `LoadTankGfx` for each uncollected
+  minor location of the room, which records the location's index and upgrade sprite in `RoomTanks` (IWRAM 0x030053DC,
+  4 bytes a slot) and copies its first frame; `UpdateTankAnimation` (MARS address 0x08069A98, at vanilla's
+  `AnimatedGraphicsUpdateTanks`) copies each slot's next frame every 5 frames by DMA3 from `@TankTiles` (0x08104DCC,
+  512 bytes an upgrade sprite, four frames). `LoadTankGfx` writes its first frame to slot 0's tiles whatever the slot
+  (its destination adds the sprite shifted right 7: read), so the animation step is what puts a slot right (INFERRED).
+- MARS's second item palette: for an upgrade sprite whose `TankPalettes` byte is 1, `LoadTankGfx` switches the visible
+  tank's BG1 block to metatile 0x53 + k and `RevealTank` reveals a hidden one as that metatile; 0x53-0x55 name the
+  same tiles in the tileset's spare row (13, 14 or 15 by tileset), which MARS's base patch fills with its
+  `AltTankPal`. Every tileset of a room holding a seed tank spot has them (VERIFIED, by the build: `alt_rows`, on the
+  bare and the seeded MARS base).
+- Mapping Aria's icon colours into a tank's own row 0 would cost up to 17.4 (mean 7.4) in 5-bit RGB units (VERIFIED,
+  computed): not taken.
+
+**How Aria draws its room pickups** (VERIFIED, `tools/spikes/soma-pickups/aria_icons.py`: Soma, Aria's own hero, on a
+cold-boot arrival into the castle on the bare MARS base image, Aria's room request into 00-05 and 01-06; OAM, OBJ
+palette and VRAM read; cvaos `sub_08044054`, `sub_0801232C`, `sub_08044980`, `sub_08032B14` read):
+- An item, weapon or armour pickup is one 16 x 16 OBJ entry from Aria's icon cache (tile 0x1C0 in both rooms) in **OBJ
+  row 6**. Its record (consumables 0x08505B3C + 16 n, weapons 0x08505D3C + 28 n, armour 0x085063B0 + 20 n) names the
+  icon at +2 and the row at +3: **every one of the 136 records names row 6**. The icons are cut from three uncompressed
+  sheets (0x081C5E00, 0x081C7E04, 0x081C9E08; a 4-byte head, 16 tiles a row): icon n's top two tiles at
+  `((q >> 3) << 10) + ((q & 7) << 6)`, its bottom two 0x200 further, q = (n - 1) & 63 (sub_0801232C). Row 6's sixteen
+  colours, as the castle holds them, are at 0x08209A40 in the ROM. The sheets rendered with row 6 show every icon
+  (`build/soma-pickups/aria-icons/sheet.png`).
+- A soul canister is two entities: its body, an 8 x 32 OBJ column drawn twice (the left half flipped) in **OBJ row 8**,
+  and its soul, a 16 x 16 cell in front of it in the row its kind names (`sUnk_080E1CD0`: red 7, blue 6, yellow 8,
+  ability 9; 00-05's is an ability canister, row 9); and three 8 x 8 sparkles. Both are cells of Aria's common sheet,
+  uncompressed at 0x081C15F8, 16 tiles a row (the body column at row 8, column 9; the soul at rows 5-6, columns 9-10:
+  found in the ROM by the VRAM tiles' bytes). The soul sways 2 px to either side of the body's middle, one row down:
+  offsets (-2, 1) and (2, 1) only, over 64 frames (VERIFIED, the check). The glass is drawn see-through in the castle
+  (seen; Aria's blending, not reproduced). A canister is 16 x 32: two of the station's blocks.
+
+**The spare row is free in those rooms** (VERIFIED, `tools/spikes/soma-pickups/alt_row.py`: every layer of the 88
+rooms with a seed tank spot on the bare base decoded as the room load reads them, run-length metatile maps and LZ77
+tilemaps): in 86 rooms nothing but 0x53-0x55 names it; in two (4/23 and 5/50, tilesets 0x2F and 0x43, spare row 14)
+BG0's LZ77 tilemap names it in 960 cells, all of tile 0x3FF, the blank tile Fusion zeroes at each room load
+(`RoomLoadTileset` fills VRAM 0xFFE0; INFERRED blank, BG0's character base not read). Fusion's animated palettes
+write row 15 only (`AnimatedPaletteUpdate`, read); no tileset whose spare row is 15 has one (VERIFIED, the scan).
+
+**The pause screen** (VERIFIED, `tools/spikes/soma-pickups/pause.py`, Main Deck room 73): closing it reloads the tank
+tiles and the room's palette; the screen is black 3 and 6 frames after START, the picture's tiles are back at frame 10
+(the next animation step), the spare row holds row 6 in Fusion's `gBackgroundPalette2` from frame 10 and in the
+palette RAM from frame 18, when the fade-in ends. Frames 7-9, the fade-in's first, show the reloaded tiles (not looked
+at as pictures).
+
+### 15.2 Built
+
+`src/soma/pickups.c` (`soma_pk_room_pictures`, `soma_pk_anim`), patch `soma-pk-anim`, the existing `soma-pk-room` site
+now also calling `soma_pk_room_pictures` after MARS's function, the generator's pictures (`tools/soma_pickups.py`:
+`picture`, `canister_pictures`, `alt_rows`; generated `soma_pk_pic`, `soma_pk_canisters`).
+
+- **What each spot shows** (the generator, `soma_pk_pic`, one byte by MARS minor-location index): a spot of one item,
+  weapon, armour or accessory shows Aria's icon (its record's +2); a spot of souls (the 24 canisters and the Quarantine
+  Bay's Malphas) shows a canister in its first soul's kind's colours; MARS's two metroid spots and the unnamed entry 19
+  show MARS's own (no tank there or no seed row). In the playtest image: 76 icons, 25 canisters, 3 none (VERIFIED, the
+  build's `combined.json` `soma_pickups.pictures`); the same on `mars-demo` (VERIFIED, generated).
+- **The canister picture** (the generator, at build time from the user's ROM; build output only): its upper 16 rows
+  (one block), the body's column and its flipped copy with the soul in front, one row down, at the middle of its sway;
+  every colour mapped to the nearest of Aria's row 6, so one row serves every picture of a room. Largest errors over the
+  colours used (5-bit RGB units): the body 8.2 (mean 4.4); the soul red 7.0 (3.8), blue 0 (its row is row 6), yellow
+  8.2 (5.3), ability 8.7 (5.3) (VERIFIED, computed by the build). **Reading:** a canister of several kinds shows its
+  first soul's; the lower half (the stem and base) is not shown: a spot is one block, and the block above is a wall at 9
+  of the 25 soul spots (VERIFIED, read from the rooms).
+- **At the room's load** (`soma_pk_room_pictures`, after MARS's `RemoveCollectedTanks` returns), only while Soma is
+  the hero with a valid record: for each slot whose location the seed gives a picture, the slot is marked his, its
+  `RoomTanks` sprite set to 1 (MARS's security level 0, `TankPalettes` 1, so `RevealTank` reveals a hidden one as the
+  spare-row metatile), a visible tank's BG1 block (0x40-0x4F, `LoadTankGfx`'s own test) set to 0x53 + k, and the
+  picture copied into the slot's tiles; then Aria's row 6 (from the image's Aria half) is written into the spare row of
+  the palette RAM and of `gBackgroundPalette2`. Samus the hero: nothing (MARS's tanks).
+- **Each animation step** (`soma-pk-anim` at MARS address 0x08069AD8 in `UpdateTankAnimation`'s loop, where the copy's
+  destination is set): a slot of his is drawn by `soma_pk_anim` (the picture again, the row again: into the palette RAM
+  in play, `SubGameMode1` 2, else into `gBackgroundPalette2`, as `AnimatedPaletteUpdate` does) and MARS's copy is
+  skipped; any other slot gets MARS's copy as before. So a reload of the tiles or the palette (the pause screen) is
+  mended within one step.
+- **Fusion's tank logic is unchanged**: the clipdata, the touch, MARS's message and collected flag, `RevealTank`, the
+  removal at the next load. The icons' tiles are read from Aria's own sheets in the image at run time; only the four
+  canister pictures (512 bytes) are made at build time.
+- `make demo` unchanged: 503dd7db1ce78cf2be08144466ba2aadd1192b55 at the branch point and with this piece (VERIFIED,
+  both built). `make samus-mode`: f9b6fa68ed4acaffe14a4f4c6e570c50129c811f at the branch point,
+  4a9b9e907b165c486212a8867ef442eca5a36685 with P5 and P6 (VERIFIED, built); `BASE=mars make demo-mars` (no
+  `--soma-pickups`): f96b346049938e76aafe14c7e99c25eb5cf57ace.
+
+### 15.3 The check `soma-pickup-pictures`
+
+`tools/emu_checks/soma_pickup_pictures.py`: the hero image with `--soma-pickups` (bare MARS base, hero units,
+hero-probe, as `soma-pickups` builds it); two tracer sessions, about 50 s. VERIFIED, run and passed:
+- **S, Soma.** In the castle, Aria's own hero: 00-05's canister drawn by Aria for 64 frames (body halves in row 8, the
+  soul in row 9, offsets (-2, 1) and (2, 1)); Aria's own icon cell 0 equals its sheet's icon cut as `sub_0801232C`
+  cuts it. Then the probe's hand-over to the station and Fusion's room load into:
+  - Sector 2 room 54 (door 132): two slots, 0 the Tasty Meat (item) and 1 the Sherman Ring (armour): each slot's tiles
+    are Aria's icon of the seed's thing (its id from Aria's record in the image), the BG1 blocks 0x53 and 0x54, the
+    spare row 15 holds Aria's row 6 exactly as the castle held it, and the screen (Soma put two blocks beside each, the
+    camera still for 10 frames) shows every pixel of each icon in Aria's colour (126 and 94 pixels judged, 0 wrong).
+    After 90 frames the tiles are the same and the unit drew the slots 36 times.
+  - Main Deck room 73 (door 170): the canister of Ghost, Witch, Succubus, Siren (red): the red canister picture, BG1
+    0x53, 156 pixels on the screen, 0 wrong.
+  - Main Deck room 71 (door 167, the Quarantine Bay): Malphas's ability canister against Aria's own in 00-05 with its
+    soul at the middle of its sway: the same shape (no pixel transparent in one and not the other), every colour
+    within 8.66 of Aria's (the build's largest, 8.7); 156 pixels on the screen, 0 wrong.
+  - Main Deck room 45 (door 102): the hidden tank, revealed by his spear in a jump (`soma-pickups-playtest`'s
+    `hidden_step`): its slot's sprite 1, its BG1 block then 0x53, its tiles the Short Sword's icon; then taken as
+    before.
+  - Lane P's round-3 RAM past `struct Px` (0x03006670-0x0300669F, a canary written at the arrival) unchanged.
+- **M, Samus** (New as SAMUS, the station), Sector 2 room 54: the unit's slots 0; both slots' tiles a frame of MARS's
+  own sprite (25 and 26: the Energy and Power Bomb Tanks, from `@TankTiles` read in the image), BG1 0x48 and 0x49
+  (MARS's tank metatiles), the spare row the tileset's own palette.
+- **Mutation `pic`** (`SOMA_PICTURES_MUTATE=pic`, `SOMA_MUT_PK_PIC`: no picture set up, MARS's tanks for him as before
+  this piece): FAIL, 19 problems (no slot his, the tiles MARS's, BG1 0x48/0x49 and 0x46, the spare row MARS's, the
+  screen pixels, the unit's draws 0) (VERIFIED, run).
+- Pictures looked at: `build/test/soma-pickup-pictures/S-2-54-slot1.png` (the Sherman Ring in its room),
+  `S-qb.png` (the canister on the Quarantine Bay's floor beside a Hornoad).
+
+### 15.4 RAM, patch sites, tiles, palette rows
+
+- **RAM:** lane P's round-3 reserve (`m8-orchestration.md` 9), `struct Px` at IWRAM 0x03006660-0x0300666B: +0 the
+  slots that are his, +1 their picture codes (3), +4 the spare row, +5 rooms set up, +6 metatiles switched, +7 slots
+  skipped (a tileset without the alternate metatiles: none expected), +8 draws (u16), +0xA row writes (u16).
+  0x0300666C-0x0300669F unused (the check's canary covers 0x03006670-0x0300669F). Nothing else in `src/` names
+  0x03006600-0x030067FF (VERIFIED, grep).
+- **Patch sites:** MARS address 0x08069AD8, 8 bytes, `soma-pk-anim` (Soma unit, r1, `SOMA_PICKUPS`, MARS bases, one
+  guard for both: VERIFIED by `make guards`). The `soma-pk-room` site (0x0806CE40) is unchanged; its entry now calls
+  MARS's function as a subroutine and then `soma_pk_room_pictures`.
+- **Symbols** (`symbols.txt`, lane P's round-3 block): `soma_pk_anim_resume` 0x08069AE0 and `soma_pk_anim_skip`
+  0x08069AE6 (`base=mars`); Aria's `soma_pk_aria_icons0`-`2` and `soma_pk_aria_row6`.
+- **BG tiles and rows** (Fusion, only in a room where a spot shows his picture, only while he is the hero): MARS's own
+  tank tiles 0x50-0x5B of the slots that are his, and the tileset's spare BG row (13, 14 or 15), which MARS's own
+  second item palette uses. No OBJ tiles, no OBJ palette row, no EWRAM.
+
+### 15.5 Not done, and for the lead
+
+- **A canister in one block**: its upper half. The whole canister (two blocks, the stem and base too), its glass seen
+  through, its sparkles, and breaking it as Aria does with the souls flying into him are P7's (`m8-orchestration.md`
+  10).
+- The hero changing in place in a room (not possible today: a return to Samus is a fresh start of Fusion,
+  `m3-heroes.md` 6) would keep his pictures until the room is loaded again (INFERRED from the code).
+- Not run: the `mars-demo` base with Soma (the same code and data; the generated pictures are the same: VERIFIED by
+  generation only), a tank in water or in the dark rooms (the spare row is not dimmed differently from the room;
+  ASSUMED), every one of the 101 spots on the screen (four rooms looked at).
+- The suite at this commit: 15.6.
+
+### 15.6 Measured state at the commit
+
+- The whole suite in the lane's worktree, `EMU_SLOTS=3`, three jobs: `make test-unit` 192 unit tests OK (187 and the
+  five of `test_soma_pickups.py`), `make combined`, then all 216 emulator checks (the 215 before and
+  `soma-pickup-pictures`) in four runs of 54 with `tools/test_emu.py --jobs 3`, each run's images removed before the
+  next because the disk stood at 97-100 % full with five lanes' suites: 216 PASS, none failed or skipped (VERIFIED,
+  run before the commit). The lane's first suite, before any change, failed on a full disk and proves nothing.
+- Mutations run one at a time: `soma-pickup-pictures` `pic`, `soma-pickups-playtest` `gk` and `four`: each FAIL
+  (VERIFIED).
+
+## 16. P7 (round 3): a canister broken as Aria's, its souls flying into him
+
+The lead's note of 2026-11-18: "Are you able to have soul drops resemble breakable canisters as in Aria? with the soul
+flying out and then flying into Soma?" The directives' **Reading** (`00-lead-directives.md`, the last entry): "soul
+drops" are the canisters he takes on the station; each is broken as Aria's soul canisters are and each soul in it flies
+out and then into him, as Aria shows a soul taken. The brief: the record takes the souls as now; the box as now.
+
+### 16.1 Measured first: Aria's canister, broken by Aria's own Soma
+
+Spike `tools/spikes/soma-pickups/canister_break.py` (the `make demo-mars` image with the hero units; New as SOMA,
+Aria's room request into 00-05, Soma walked to its soul canister swinging until it broke; then 300 frames of Aria's
+pickup pool, the player, every OAM entry, Aria's music players' song ids; `NEW=1` clears the soul's owned nibble first;
+`build/soma-pickups/canister-break/`), and cvaos read (`sub_08044840`, `sub_0804459C`, `sub_080446D4`, `sub_080441F8`,
+`sub_0806D5C0`, `sub_0806E524`, `sub_08045B44`, `sub_080450C8`, `sub_08045164`, `sub_08045654`, `sub_0802D408`,
+`sub_080009E4`). VERIFIED unless tagged:
+
+- **The break** (`sub_08044840`, the hit seen in its state 0): its state goes to 1, it is hidden on that frame (+0x58
+  bit 5; not drawn from the next), Aria's song 0xA2 starts (music player 3), and its soul entity is made at its foot.
+  On the 9 odd frames 1 to 17 after the break (its counter 16 down to 0, a puff when even) a puff (`sub_0806D5C0`:
+  within 4 px across and 4 px up or down of a point 24 px above its foot; flipped across at random) that rises half a
+  pixel a frame and is gone when its animation ends: measured, 9 puffs on frames 1, 3, ..., 17, within 3.7 px across
+  and 22.3 to 27.2 px above the foot.
+- **Aria's common frame set** (vanilla 0x0820ED60, read as the entities read it): a header of u16 frames (126), u16
+  animations (23), a pointer to the frames (16 bytes each: +5 the parts, +0xC a pointer to 12-byte parts: s8 x, s8 y,
+  two bytes, the cell's x and y in the sheet in pixels, w, h, two bytes, flips (bit 1 across, bit 0 up and down), one
+  byte), a pointer, a pointer to the animations ({u16 count, u16 flags}, then {u8 frame, u8 frames shown, u16}). Its
+  sheet is Aria's common sheet (0x081C15F4: a 4-byte header, then 16 tiles a row; the same one P6 and lane E's flames
+  read). The puff is its animation 0 (frames 12-16, 3+4+6+4+3 frames: cells (0,12), (1,12), (0,13), (1,13), (6,5),
+  8 x 8, Aria's OBJ row 7); the flying soul animation 6 (23 entries, 128 frames: frames 41-44 spin by flips (a 16 x 16
+  ring at cell (2,6) and an 8 x 8 core at (1,7)), slowing; then 45-48, two more cells), in the row of its kind (red 7,
+  blue 6, yellow 8, ability 9); the burst animation 12 (frames 57-62, 17 frames: cells (4,10), (4,11) and a 16 x 16 at
+  (5,10), four mirrored quarters of a growing ring), row 6. The sparkle is particle kind 8 of the table at
+  0x085251A8 (its +4 an animation: frames 0x49, 0x36, 0x35, 0x34 for 2, 4, 4, 2 frames: cells (3,5), (2,5), (1,5),
+  (0,5)), in its soul's row. Every cell uses only colours 1, 8, 9, 10 and 15 of its row (computed from the sheet).
+  Aria's OBJ rows 6, 7, 8 and 9 as the castle holds them are at 0x08209A40, 0x08209A60, 0x08209A80 and 0x08209AC0
+  (found by their colours; row 9 lies 0x80 on).
+- **The soul** (`sub_0804459C`, `sub_080446D4`): it leaves heading away from him (`ArcTan2`, the BIOS's, to 8 px plus
+  up to 127/16 px more above his feet, plus 0x8000) at 3 px a frame; every frame it turns toward 16 px above his feet by
+  a step (`sub_0802D408`) that grows 0x2A a frame up to 0x4000, its speed grows 0x1800 a frame up to 8 px, its
+  velocity is Aria's sine of the angle (`sub_080009E4`, the quarter table `sSineTable`) times the speed; on every
+  second frame it leaves a sparkle within 16 px of it, its speed minus a quarter of the soul's and its acceleration a
+  sixty-fourth of it. Measured frame by frame: speed 3.09375, 3.1875, ... (0x1800 a frame) and turn step 42, 84, ...
+  from the break frame; with Soma 41 px away it looped out to 263, 22 (off the screen) and was taken 55 frames after
+  the break.
+- **The taking** (`sub_080441F8`): for a soul new to him (`NEW=1`) song 0xBE on the frame it is taken and 0xBC on the
+  next (player 2); Aria then stops the game for its window (00-05's ability soul: "Grave Keeper", "Backdash by
+  pressing L") while `sub_08045654` draws converging sparkles (`sub_08045350`) for 48 frames; after at least 64 frames
+  and A or B, the burst at him (`sub_08045164`, 16 px above his feet, following him) with song 0xBF. For a soul he had
+  (the demo image's Soma owns every soul): only the burst and 0xBF, on the frame it is taken.
+- Not measured: whether Aria lets him move while the soul flies (a `MOVE=LEFT` run was not made). ASSUMED he may; the
+  soul homes on him either way.
+
+### 16.2 Measured first: what the station leaves for it
+
+- **Fusion's sprite slot 7** (OBJ tiles 0x3C0-0x3FF, OBJ row 15): `SpriteLoadSpriteset` (mf `sprite.c`, read) puts the
+  unused debug sprite there in every room; the area banner and the escape's digits are its only other users (read).
+  **Slot 6** (0x380-0x3BF, row 14) is a room's sprite's only in sets that give it one (MARS's tank-majors.s names those
+  sets). **MARS's box** (mf `MessageBanner`, read; spawned at the touch for a tank) loads its graphics into slots 6 and 7
+  and its palette into rows 14 and 15 (`sMessageBannerGfx` 4 KiB, `sMessageBannerPal` 32 colours) in its pose 1, nine
+  frames from its first update, unless the room's set holds it.
+- Spike `tools/spikes/soma-pickups/obj_free.py` (the hero image; the 25 rooms with a canister spot loaded as Soma, 90
+  frames each, every OAM entry): no entry used OBJ rows 1, 2, 4, 5, 7, 13, 14 or 15, nor a tile of 0x380-0x3FF, in the
+  15 rooms where the room's sprites showed; in the 10 rooms of Sectors 4-6 only his own entries showed (not looked
+  into). His HUD uses rows 3 and 6 (minimap); OAM is Fusion's 2D mapping.
+- **The frame budget**: the first build did all the preparation at the touch: Fusion's frame counter (mf
+  `gFrameCounter8Bit`) stood still for one or two frames (a late frame). MARS's own box also runs late once it loads
+  its graphics (measured with the `nobreak` mutation: frames 13 and 15 after the touch in Sector 5 room 50).
+
+### 16.3 Built
+
+`src/soma/pickups.c` (P7: `struct Cb`, `cb_room`, `cb_start`, `cb_prep`, `cb_step`, `soma_pk_draw`), hooks marked for
+lane P in `src/soma/soma_gfx.c` (`sa_hero_draw` calls `soma_pk_draw` before his own entries) and `src/soma/sound.c`
+(`soma_snd_id`, one of Aria's songs as his own are played), both under `SOMA_PICKUPS`; `symbols.txt` (lane P7's block:
+`soma_pk_aria_common`, `soma_pk_aria_frames`, `soma_pk_aria_particles`; lane W's `sa_aria_sine` used).
+
+- **When:** a tank spot whose picture (P6) is a canister, taken while Soma is the hero (`soma_pk_obtain`): the souls go
+  into his record at the touch as before (the box's text too). Spots that give souls through MARS's majors (data rooms,
+  Core-X) are not canisters and are unchanged; Samus's tanks are MARS's.
+- **The station's sequence** (`cb_step`, once a frame from his draw): the break (P6's picture blanked, song 0xA2), the
+  puffs on the odd frames 1-17 at the spot block's middle (the picture's soul; 24 px above the canister's foot when the
+  block is its upper half), the souls leaving from the block's foot SOUL_GAP (8) frames apart, each on Aria's rule as
+  16.1 has it (the unit's own copy of Aria's generator rule for the random parts), heading first away from where
+  Aria's Soma stood when he broke it: HIT_REACH (40 px, the one measurement) behind him along his facing, because on
+  the station he stands at the canister when he takes it; its sparkles; at each soul's taking (its 16 x 16 inside his
+  12 x 28 box, once it has been out of it) Aria's burst at him, with 0xBE then 0xBC for a soul new to him or 0xBF for
+  one he had. Then MARS's box: held from its first update (pose 1 before it loads its graphics, or pose 2 before it pops
+  up) in a pose MessageBanner has no case for, unseen, until the last particle is gone, then given its pose back: it
+  loads, pops up with the jingle and his text, waits and closes as before. Fusion's `PreventMovementTimer` is kept at
+  30 or more meanwhile, so he stands still as he does for the box.
+- **Drawn from Aria's data in the image at run time** (no picture made at build time): the animations and frames of
+  16.1, the sheet's cells copied into the free slots' tiles with their colour indices remapped, Aria's rows' colours
+  in rows 15 and 14. Rows: Aria's 6 and 7 (blue, red, the puffs, the burst) in row 15, 8 and 9 (yellow, ability) in
+  row 14; only the colours the cells use, each once; exact while a row has room (both canisters run need 15 and 20,
+  exact). When the room's set gives slot 6 a sprite: slot 7 and row 15 alone, the colours past 15 put on the nearest
+  (`Cb.maxErr2`), cells that do not fit not drawn (`Cb.failed`; a canister of four kinds needs 71 tiles). When the set
+  gives slot 7 a sprite (not expected): no sequence, the box as before P7.
+- **No late frame:** the animations, frames, cells and colours are made at the room's load (`cb_room`, from
+  `soma_pk_room_pictures`, while the screen is dark) for the kinds of the room's canisters; after the touch the cells'
+  tiles are put 8 a frame (`cb_prep`), so the break comes 4 to 6 frames after the touch; whatever the load did not make
+  (a canister of other kinds, slot 6 taken) is made then, two new frames a frame.
+- Design values (for the lead): SOUL_GAP 8 frames, HIT_REACH 40 px, the souls from the block's foot and the puffs at
+  its middle, the take box, a soul counted taken after 900 frames.
+- **Readings**: MARS's box stands for Aria's window, so the new soul's pause and converging sparkles are not drawn and
+  its burst comes at once (Aria's after the window); the souls of one canister leave one after another (Aria's canister
+  holds one).
+
+### 16.4 The check `soma-canister-break`
+
+`tools/emu_checks/soma_canister_break.py`: the hero image with `--soma-pickups` (as `soma-pickup-pictures`); one tracer
+session, about 20 s. VERIFIED, run and passed:
+- **A, the castle (Aria's own, the yardstick):** 00-05's canister (an ability soul, made new to him) broken by his
+  swings: 9 puffs on frames 1-17 within 4 px across of its foot's x and 24 +- 5 px above it; the soul's speed and turn
+  step on each of its frames (55 of them); 0xA2 playing at the break, 0xBE then 0xBC at the taking; its ring cell as
+  drawn (OAM entry at its place, VRAM) and Aria's rows 6-9 (read before the break: the window dims them).
+- **S, the station:** the probe's hand-over, Fusion's room load, Soma beside the spot until the camera stands still,
+  then onto it. Main Deck room 73 (Ghost, Witch, Succubus, Siren: red, blue, yellow, red): the picture there until the
+  break and blank from it; 0xA2 started through Fusion's track group 4 at the break (its header Aria's); puffs on the
+  same frames as A's, the first within 4 px of the block's middle, rising half a pixel a frame; the souls leaving at
+  0, 8, 16, 24; each soul's speed and turn step on its first 30 frames equal to A's; all four taken inside his box,
+  four bursts; 0xBE then 0xBC through group 3 at each taking; sparkles drawn while souls fly on the screen; the box
+  held unseen (pose 0x3F, status not drawn) on every frame of the sequence, released, then shown (pose 0x18, drawn)
+  with "Ghost, Witch, Succubus" / "Siren", closed with A; his record changed exactly as Aria's own taking changes it
+  (a model of `sub_080441F8` on the record before); no frame of Fusion's late from the touch to the release; rows 14
+  and 15 hold, for every index the cells use, exactly A's colours; each kind's ring cell in OBJ VRAM equal pixel for
+  pixel to A's in that kind's colours. Sector 5 room 50 (Death, Kyoma Demon, Gremlin, Chronomage, Grave Keeper: four
+  kinds): the same, five souls, 20 colours over the two rows, exact; Grave Keeper (ability soul 0, the soul A's
+  canister gave him) taken as one he had: 0xBF through group 3. Lane P's EWRAM past `struct Cb`
+  (0x0201AE80-0x0201AFFF, a canary) unchanged.
+- **Mutation `nobreak`** (`SOMA_BREAK_MUTATE=nobreak`, `SOMA_MUT_PK_BREAK`: no sequence, as before P7): FAIL, 6
+  problems (no souls taken by the unit, no break, Fusion's frames late as MARS's box loads at once) (VERIFIED, run).
+- **Looked at** against Aria's (the spike's crops of 00-05 beside the check's pictures `S-0-73-f007.png` to
+  `S-0-73-f066.png`; `tools/spikes/soma-pickups/break_station.py` writes a canister's frames and the unit's state frame
+  by frame, `ROOM=area/room/door/x/y`): the same orange puffs, the same ringed orbs in their kinds' colours trailing
+  sparkles, the white ring at him at each taking. The puffs are at his shins (the station's canister is one block
+  tall), Aria's at the canister's glass.
+
+### 16.5 RAM, tiles, rows, patch sites
+
+- **EWRAM** 0x0201A000-0x0201AFFF (lane P, P7): `struct Cb` to 0x0201AE5B, the rest the check's canary. Inside the
+  12 KiB `port-ram-watch.md` measured never written in Fusion (0x02018000-0x0201AFFF), after lane W's
+  0x02018000-0x02019BFF; nothing else in `src/` names 0x0201A000-0x0201AFFF (grep). ASSUMED free on every route, as lane
+  W's.
+- **IWRAM**: `struct Px` +0x0C (0x0300666C), the broken canisters' slots (lane P's round-3 reserve).
+- **OBJ tiles and rows, only from the touch to the box's release:** sprite slot 7 (tiles 0x3C0-0x3FF, row 15) and,
+  when the room's set leaves it, slot 6 (0x380-0x3BF, row 14). MARS's box loads its own there after the release.
+- **OAM**: up to entry 100, before his own entries (in front of him).
+- **Fusion RAM written:** `gPreventMovementTimer` (kept at 30 or more while the box is held), the box sprite's pose.
+- **Patch sites:** none new. Hooks: `soma_gfx.c` `sa_hero_draw` and `sound.c` `soma_snd_id` (lane E's files, marked,
+  `SOMA_PICKUPS` only). `make demo` unchanged: 503dd7db1ce78cf2be08144466ba2aadd1192b55 (VERIFIED, built).
+
+### 16.6 Not done, and for the lead
+
+- The whole canister (its lower half, its glass seen through, its idle sparkles) is still P6's one block.
+- Aria's new-soul pause and converging sparkles; the window is MARS's box.
+- Whether Aria lets him move while the soul flies (16.1); on the station he stands, as for the box.
+- A canister of four kinds in a room whose set gives slot 6 a sprite (one row, 64 tiles): not run.
+- The ability spots that give souls through MARS's majors are not canisters (no break).
+- Not run: the `mars-demo` base with Soma; all 25 canisters (two run).
+
+### 16.7 Measured state at the commit
+
+- The whole suite in the lane's worktree, `EMU_SLOTS=3`, three jobs: `make test-unit` 192 unit tests OK, `make
+  combined`, then all 217 emulator checks (the 216 before and `soma-canister-break`) in four runs with
+  `tools/test_emu.py --jobs 3`, each run's images removed before the next (the disk stood at 99-100 % with five lanes'
+  suites): 217 PASS, none failed or skipped (VERIFIED, run before the commit). `soma-pickups-playtest`,
+  `soma-quarantine-bay` and `soma-pickup-pictures` (which take or draw canisters) passed with the sequence in place.
+- Mutation `soma-canister-break` `nobreak`: FAIL (VERIFIED, run).
+
+## 17. P8 (round 3): the walker climbs by ledges, and the walk on past Arachnus's arena
+
+Round 3, lane P's fourth piece (`m8-orchestration.md` 10). The lead's ledge grab (`00-lead-directives.md`,
+2026-11-18; `m8-soma-mode.md` 52) opened Arachnus's arena from above, but only by a scripted climb: the walker of
+section 13 could not plan with ledges. This piece teaches it Fusion's rule as `soma.c` has it, so that it plans climbs
+by ledges itself, then walks on (Arachnus, Sector 1 and the Charge Core-X, Sector 2's data room, Zazabi) and lists
+what stops a new Soma, by owner, as section 13 did. Everything is measured in the playtest image (`make samus-mode` at
+4f1f6ce, SHA-1 53e100a29ecf5c341f4ec705e9aa927c4089531c, the same at this commit: no source in `src/` changed).
+
+### 17.1 Measured first
+
+- **The rule, read** (`src/soma/soma.c` `ledge_grab`, `ledge_frame`, `ledge_pull`, `pull_frame`; mf `samus.c` as
+  `m8-soma-mode.md` 52 reads it; VERIFIED read): at the end of a frame in the air, not rising, the direction he faces
+  held; tested at 4 px steps over the stretch his feet crossed that frame: nothing solid 8 px under his feet nor 40 px
+  over them at his middle, solid 28 px over his feet and free 32 px over them 7.75 px in front of his middle. His
+  feet are then put 34.75 px under the ledge's top. Hanging: UP pulls up (24 frames, ending crouched on the ledge's
+  top) where the block over the ledge and the one over him are free and the one above that is free or he has the
+  slide; A with the other direction is his jump away from the wall (the double jump given back); A alone a hop of
+  4 px a frame; DOWN lets go. The frame of the key moves nothing (`ladder_frame` returns before his movement).
+- **Fusion's hatches on the bare MARS base** (read: `ref/mars-fusion-asm` `security-unlock.s` at MARS 0x0806CBAC; RAM
+  read in the image, `gHatchData` 0x03004DEC, 4 bytes a hatch, `gHatchDoorIds` 0x03004E04; VERIFIED): a hatch opens
+  when bit `lockType` of MARS's `SamusUpgrades` +0xD (0x0300131D) is set; a new game has 1 there (grey hatches only;
+  section 13.1 called it blue: wrong). Blue hatches (lock type 1) wait for MARS's level 1, which the Sector 2 security
+  room gives (2/26, MARS major location 3, `locations.json` "LEVEL_1"; its pad is the security pad, sprite 0x1C, at
+  (1504, 1344)). Blue on the slice's way: 2/31's door 17 and 2/8's door 19 (the Sector 2 data room's), 2/5's door 58
+  and 2/26's door 59 (the security room's lower door; its upper door, 2/5's 60, is grey). 0/38's door 88 is lock type
+  5, locked while Arachnus's event runs.
+- **His spear against a Geron** (0/35's 0x42, 30 HP; spike probe, the room loaded through its door 79, the double jump
+  poked; VERIFIED): from 2, 3 or 4 blocks, standing, every throw lands, 1 or 2 a throw (E7's worth 19 at K 10, the
+  remainder carried: 30, 29, 27, 25 ... 11 in ten throws), 11 MP each. The Geron's position reads 127 sub-pixels
+  over his feet, so the walker's rule "above his chest: throw in a jump" sent its spears over it: 2 dealt in 19
+  throws over 9,000 frames (VERIFIED, leg `p8self` before the fix).
+- **The raised one-block mouth at 0/38 (18, 26)** (the pillar's open block on the arena's left way out, a mouth open
+  above in `m8-soma-mode.md` 16's terms; the hall's floor is row 30): the mid-air slide (`m8-soma-mode.md` 17) from a
+  double jump whose A is held k frames, LEFT held, DOWN+A at the top. k 1, 2, 3: tops 440.25, 436.5, 433.25 px, he
+  stops at the pillar; k 4: top 430.0 px (2 px over the mouth's floor), through (VERIFIED twice: the probe and leg
+  `mdout`). The window is about 3 px of the jump's top: A held exactly 4 frames (67 ms) on the double jump. INFERRED
+  hard for a player's hand; the first raised mouth ever walked into (section 17 of `m8-soma-mode.md` proved the move
+  in open air only).
+
+### 17.2 Built: the walker's ledges (`tools/emu_checks/soma_walker.py`)
+
+- **The model.** `grab_at` is the rule above, made inside the flight simulation (`fly`, which replaces `sim`), so a
+  flight may end on a ledge. The plan's nodes are the blocks he stands in and the ledges he hangs on (`("h", x, y,
+  d)`, the ledge's block, d +1 when it is to his right; `Room.ledges` lists every block the rule can catch).
+  From a ledge (`hang_edges`, `hang_ways`): UP's pull-up where the rule allows it; the jump away (A with the other
+  direction), the hop (A alone) and DOWN, each a simulated flight from where he hangs, the double jump given back.
+  Flights from a floor aim also at ledges near him (`ledges_near`); a flight aimed at a block that ends on a ledge is
+  kept as a way to that ledge. Repeated simulations are shared (the same launch, keys and target column give the same
+  flight), which made planning faster than before.
+- **The keys.** `Walker.node` reads the ledge he hangs on (`struct Ladder` kind 4, his facing, his feet); a flight
+  stops on a ledge caught; `pull` presses UP and waits for him to stand; from a ledge the first frame is the key that
+  leaves it, then the same steering as from a floor.
+- **Also changed:** a slide passage may be up to 9 blocks long (slides chained from the crouch; the arena's floor
+  passage is 6); the spear throws the other way (standing or in a jump) after a throw that took nothing; how long it
+  keeps at one missile gate is the leg's figure (`patience`, 3,000 frames as before by default); new goals for the
+  legs: `fight` (a boss formed, swung at), `shell` (a Core-X's shell, lane B's `kite`), `core` (the freed Core-X
+  jumped into, MARS's message closed) and `mouth` (17.1's raised mouth, k from 1 up: asked for, not planned).
+- **soma-walk unchanged in what it proves:** PASS, the data pad reached at frame 16,174 (16,909 before: the ledge model
+  finds shorter ways), HP 240 (VERIFIED, run).
+
+### 17.3 The check `soma-walk-ledge`
+
+`tools/emu_checks/soma_walk_ledge.py`, the playtest image's options (as `soma-walk`), one tracer session, about 20 s:
+the journey, the double jump poked (`soma-walk` proves it is taken by keys), then two rooms walked by the walker
+alone, with no scripted key:
+
+| Room | Through | Goal | Walked (VERIFIED, run) |
+|---|---|---|---|
+| 0/38 Arachnus's | door 88 | arena block (52, 30) | 799 frames: a jump onto (39, 14), the jump away to (35, 11), again to (39, 8), the pull-up, the drop into the pit, a jump onto (49, 11), the pull-up into the gap under the overhang, down the right shaft; 4 grabs, 2 pull-ups |
+| 2/31 | door 16 | block (4, 8), at the data room's door | 567 frames: two jumps at (27, 13) missed and planned again, the third caught it, the jump away to (23, 9), the pull-up, on to the door; 2 grabs, 1 pull-up |
+
+It wants each goal reached in that room, a jump onto a ledge, the jumps away and pull-ups named, and Fusion's grab and
+pull-up counted in `soma.c` (`struct Ladder` +4, `struct Pull` +9). **Mutations** (VERIFIED, run, both FAIL):
+`SOMA_WALK_LEDGE_MUTATE=none` (`SOMA_MUT_NO_LEDGE`, the image without the grab): eight planned catches at (39, 14)
+missed and struck out, no plan from (38, 18), no grab (`build/mut-walk-ledge-none`; in that run the game left play
+after the second room load and showed the castle's start: not looked into); `noplan` (the walker without its ledge
+model): no plan at the shaft's foot nor in 2/31 (`build/mut-walk-ledge-noplan`).
+
+### 17.4 How far a new Soma gets by himself now
+
+Leg `p8self` (`tools/spikes/soma-pickups/walk.py`; keys only, no poke, the spear's patience 9,000 frames; VERIFIED):
+
+| Rooms | Frame | What happened |
+|---|---|---|
+| the ship to the Main Deck data room | 16,174 | as `soma-walk`: Malphas at the Quarantine Bay, Slime at the data pad, HP 240 |
+| 0/32, 0/13 | 16,726 | the missile hatch (0x75): 2 spears |
+| 0/35 | 17,362 | the Geron 0x42: 17 spears (1 took nothing), 8,470 frames waiting for MP; a shot block swung open |
+| 0/10 | 27,893 | HP 249 of 320 |
+| Arachnus's door (0/10 door 86) | 30,918 | the eye door (Gadora 0x8F, health read 1): 5 spears, none counted; its sprite went, the hatch stayed shut; he died there (HP 249 to 0) |
+
+So **by himself a new Soma now reaches Arachnus's door, about 7.7 minutes of play** (section 13: the data room). In
+round 2 the same door took 11 spears and was passed (13.3 1, leg `r10`); what changed was not traced.
+
+### 17.5 Past that, leg by leg
+
+Each leg one tracer session; every poke named (the double jump: his abilities |= 4, `soma-walk` proves it by keys;
+Skeleton Blaze: the `give slide` goal; MARS's level 1: 0x0300131D = 3). VERIFIED, logs and pictures in
+`build/soma-pickups/walk/<leg>/`.
+
+- **`arach`** (the double jump): door 88, the climb by ledges, the arena at frame 1,953; Arachnus formed 217 frames
+  later; swinging the Knife (the walker's `fight`) he took Arachnus from 150 to 105 and died (320 HP lost, about
+  1,400 frames). Its shell and core were not reached.
+- **`mdout`** (and Skeleton Blaze, Arachnus's reward, since he cannot win): out of the arena by its 6-block floor
+  passage (the slide), the hall, the raised mouth (18, 26) with k 4 (17.1), 0/14 at frame 3,205; there the way to 0/21
+  is a mouth at the top of a shaft (0/14 columns 40-44): the passage over the wall at row 3, under a solid row 2, is
+  **lidded** (`m8-soma-mode.md` 16: no upright body fits at its height). No plan. There is no other way out of 0/38 and
+  0/14 (door 88's hatch locked by the event; the door graph below: nothing from the arena to doors 88 or 200).
+- **`s1`** (the double jump and the slide; a room load into 0/28 through door 58): the elevator ridden to Sector 1,
+  1/41, 1/2, 1/1, 1/11, 1/0, 1/3 at frame 4,772; the Geron 0x43 went after 41 spears, but he died meanwhile (frame
+  8,827).
+- **`s1d8`** (the same; a room load into 1/4 through door 11, past 1/3): the stabilizer's hatch stayed shut while he
+  speared its parasite (13 spears, 8,590 frames waiting for MP, the parasite alive), then let him through (why not
+  traced); 1/5, 1/6, 1/33, 1/14 at frame 13,909 (HP 254): the gate (0x16), no plan, as 13.3 4. The Charge Core-X was not
+  reached.
+- **`s2a`** (the double jump and the slide; a room load into 0/25 through door 52): the elevator to Sector 2, 2/2,
+  2/1, 2/37, 2/0 at frame 4,117; the shot block at his feet (6, 32), behaviour 0x15, not broken by swing or spear (13.3
+  5): no plan to 2/3 or 2/4.
+- **`s2c`** (the same; a room load into 2/4 through door 11, past it): 2/4 (HP 320 to 162), 2/5; the security room's
+  grey door (60) is up a three-block-wide shaft with Zoros (0x5A); 22 of his 25 jumps there rose 19 px (the other three
+  87) and missed, and were struck out: no plan. Why they stopped at 19 px was not traced (a ceiling beside the shaft
+  at the launch, which the simulation passes and the game does not, or the Zoros: ASSUMED one of these; the walker
+  does not fight what is in its way).
+- **`s2ledge`, `s2data`** (the double jump; a room load into 2/31 through door 16): the climb to the data room's door
+  by ledges (13.3 7 opened); the door is blue; with MARS's level 1 poked (what 2/26 gives) the data room at frame 1,911
+  and its pad: the box "Buer" / "Blue soul" (frame 2,678).
+- **`s2b`** (the double jump, the slide, level 1; a room load into 2/8): 2/31, 2/3 (HP 320 to 4, its enemies, 13.3 6),
+  2/0 at frame 2,740; section 13's way on to Zazabi, 2/0's door 3 to 2/23, is a one-block door at (31, 28) at the end
+  of a passage reached up a one-wide shaft (column 28) through a Power Bomb block (clip 0x57, behaviour 0x19, at
+  (28, 29)): Mandragora and a lidded pocket. No plan. **Zazabi was not reached.**
+- **The door graph** (spike `tools/spikes/soma-pickups/doorgraph.py`: every room of areas 0, 1 and 2 read once in the
+  image, 194 rooms, and planned offline door to door with the walker's planner; hatches as open, sprites as at the
+  read, no enemies; INFERRED as a model): from Sector 2's elevator there is no way to 2/18 even with the sprites'
+  walls, shot blocks and bomb blocks (Buer's) taken as open and the slide and the double jump given: 2/0's two ways
+  on (door 3 to 2/23, door 32 to 2/27) are one-block doors where no upright body stands. From the arena no way to
+  doors 88 or 200 with the slide.
+
+### 17.6 What stops him, with owners (section 13.3 brought up to date)
+
+- **The lead (lidded pockets, `m8-soma-mode.md` 16, waiting since round 1):** 0/14's lidded mouth, the only way out of
+  Arachnus's arena and 0/14 after the fight; 2/0's one-wide shaft and Power Bomb block on section 13's way to 2/23
+  and Zazabi. Also 0/38's raised mouth at (18, 26): walkable, but only with the double jump's A held for 4 frames (a
+  room edit there, or a forgiving rule for the mid-air slide at a mouth, would make it fair).
+- **Lane B:** Arachnus at level 1 with the Knife (150 to 105, he died).
+- **Lane E:** missile gates' cost (0/35: 17 spears and 8,470 frames; 1/3: 41 spears and he died; E10 makes the spear
+  one missile); Arachnus's eye door in 0/10 (5 spears counted nothing, he died at the door); 1/4's parasite (13
+  spears, alive); 1/14's gate; 2/0's shot block at his feet; enemy damage at level 1 (2/3: 320 to 4; 2/4: to 162; 1/3:
+  dead).
+- **Lane P (the walker, not done):** it does not fight what is in its way (2/5's Zoros); it enters raised mouths only
+  when a leg asks (`mouth`), not by its plan; it has no Buer for bomb blocks or Mandragora for Power Bomb blocks; the
+  door graph is an offline model.
+- **Opened by this piece:** 0/38 from above by the walker's own plan; 2/31's data room door, and with MARS's level 1
+  the Sector 2 data room's Buer by keys.
+
+### 17.7 RAM, patch sites, tiles
+
+None: no source in `src/` changed. Files: `tools/emu_checks/soma_walker.py` (the model and the goals),
+`tools/emu_checks/soma_walk_ledge.py` (the check), `tools/spikes/soma-pickups/walk.py` (legs `ledge`, `p8a`,
+`p8self`, `arach`, `mdout`, `s1`, `s1d8`, `s2a`, `s2c`, `s2ledge`, `s2data`, `s2b`),
+`tools/spikes/soma-pickups/doorgraph.py`. Image SHA-1s unchanged (`make samus-mode` 53e100a29ecf5c341f4ec705e9aa927c4089531c).
+
+### 17.8 Measured state at the commit
+
+- The whole suite in the lane's worktree, `EMU_SLOTS=3`, three jobs: `make test-unit` 192 unit tests OK, `make
+  combined`, then all 218 emulator checks (the 217 before and `soma-walk-ledge`) in four runs of `tools/test_emu.py
+  --jobs 3`, each run's images removed before the next (the disk stood at 99-100 % with five lanes at work): 218 PASS,
+  none failed or skipped (VERIFIED, run on the files committed). `soma-walk` and `soma-ledge`, which use the walker,
+  passed with the new model.
+- Mutations of `soma-walk-ledge`: `none` and `noplan` FAIL (VERIFIED, run; 17.3).

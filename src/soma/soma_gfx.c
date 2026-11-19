@@ -588,6 +588,13 @@ void sa_hero_draw(void)
     /* soma-fix: OAM rule. Fusion's OAM buffer has 128 entries; he needs 2 (and the weapon's, up to 8). Nothing is written
      * past entry 127: without room for his body he is not drawn this frame, without room for the weapon it is left out.
      * soma-fix: no blink; the invincibility flash is in his palette (soma_update_graphics), as Fusion does it. */
+#ifdef SOMA_PICKUPS
+    {   /* lane P, round 3 (P7, m8-soma-pickups.md 16): a broken canister's puffs and souls, in front of him */
+        extern unsigned soma_pk_draw(unsigned slot, unsigned prio);
+        if (POSE != SPOSE_DYING)
+            slot = soma_pk_draw(slot, prio);
+    }
+#endif
     need = 2;
     if (slot + need > 128)
         return;

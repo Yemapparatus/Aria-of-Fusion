@@ -13,9 +13,14 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
             new game's Soma has; combat.c runs its tip through ClipdataProcess with the missile's action): the block
             is revealed (clip no longer 0x64). Then LEFT with jumps: he takes it, the box reads "Short Sword" /
             "Weapon", his record's Short Sword count (+0x58 + 3) goes 0 -> 1.
-  canister  Main Deck room 69 (door 162), the canister of five souls at block (29, 29) (his position written into
-            the block, as the slice spike does: it lies far up the room): the box's first line "Killer Fish, Dead
-            Warrior", its second "Blue Crow, Peeping Eye +1" (the fifth counted, P3), all five owned nibbles set.
+  first     (2026-11-18, m8-soma-pickups.md 14) Main Deck room 35 (door 78), the first canister of the deal, at block
+            (14, 65) (his position written into the block, as the slice spike does): its four souls (Bat, Skeleton,
+            Merman, Zombie Officer since Grave Keeper went to the last canister) named in the box in the seed's order,
+            their owned nibbles set and nothing else of his record changed: Grave Keeper's nibble and switch stay 0.
+  canister  Sector 5 room 50 (door 115), the last canister of the deal, at block (13, 8): five souls, Grave Keeper
+            last (the lead's note of 2026-11-18). The box names them in the seed's order on two lines and counts the
+            ones that did not fit (" +N", P3); all five owned nibbles set and Grave Keeper switched on, nothing else.
+            (Until 2026-11-18 this step took Main Deck room 69's canister, then the one of five souls.)
   core-x    The Main Deck's data room (door 90), LEFT 40 frames, then the ability Core-X written at him (as the
             soma-pickups-major check and the slice spike poke it: no boss is fought here), Arachnus's (sprite 0x3F,
             MARS number 1) and then Zazabi's (0x44, number 5): each sets MARS's bit, the box reads the seed's thing
@@ -23,7 +28,9 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
             bytes only (Skeleton Blaze's nibble and switch; the Giant Bat's nibble).
 Mutations (SOMA_PLAYTEST_MUTATE): four (SOMA_MUT_PK_FOUR: names cut at two lines with no count, as round 1) fails
 canister; major (SOMA_MUT_PK_MAJOR: his ability spots give MARS's item) fails core-x; samus (SOMA_MUT_PK_SAMUS: his
-tank spots give MARS's item) fails hidden and canister.
+tank spots give MARS's item) fails hidden, first and canister; gk (the image built with the table as before the
+lead's note, Grave Keeper in the first canister: tools/soma_pickups.py placement(grave_keeper_last=False)) fails
+first and canister.
 """
 import json
 import os
@@ -41,7 +48,8 @@ import sram_trace as T  # noqa: E402
 MUT_DEFINES = {"four": "SOMA_MUT_PK_FOUR", "major": "SOMA_MUT_PK_MAJOR", "samus": "SOMA_MUT_PK_SAMUS"}
 S_MP = 0x03006032
 HIDDEN = (45, 102, 4, 6)                 # room, a door of it, the block
-CANISTER = (69, 162, 29, 29)
+FIRST = (0, 35, 78, 14, 65)              # area, room, a door of it, the block: the deal's first canister
+CANISTER = (5, 50, 115, 13, 8)           # the deal's last canister (Grave Keeper's since 2026-11-18)
 DATA_ROOM, DATA_DOOR = 39, 90
 CORES = [(0x3F, 1, "Arachnus"), (0x44, 5, "Zazabi")]
 WORD = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red soul", "blue soul": "Blue soul",
@@ -51,7 +59,8 @@ WORD = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red s
 def doors_ok(rom):
     p = struct.unpack_from("<I", rom, Q.AREA_DOORS - 0x08000000)[0] - 0x08000000
     return all(rom[p + 12 * d] and rom[p + 12 * d + 1] == r
-               for r, d in ((HIDDEN[0], HIDDEN[1]), (CANISTER[0], CANISTER[1]), (DATA_ROOM, DATA_DOOR)))
+               for r, d in ((HIDDEN[0], HIDDEN[1]), (DATA_ROOM, DATA_DOOR))) and all(
+        Q.door_room(rom, a, d) == r for a, r, d, _, _ in (FIRST, CANISTER))
 
 
 def text(t):
@@ -88,7 +97,7 @@ def want_bytes(things):
     return out
 
 
-def hidden_step(t, out, want, things):
+def hidden_step(t, out, want, things, revealed=None):
     r = {"loaded": Q.load_room_from(t, 0, HIDDEN[1])}
     bx, by = HIDDEN[2], HIDDEN[3]
     r["clip_at_load"] = Q.block(t, 0x18, bx, by)
@@ -134,6 +143,8 @@ def hidden_step(t, out, want, things):
     r["thrown_at"], r["mp"] = thrown, [mp0, t.read(S_MP, 16)]
     r["clip_after_throw"] = Q.block(t, 0x18, bx, by)
     t.shot(os.path.join(out, "1-hidden-revealed.png"))
+    if revealed:                                         # soma-pickup-pictures judges the revealed tank's picture
+        revealed(t)
     want(thrown is not None and r["mp"][1] < mp0, "no spear thrown in the jump: %r", r)
     want(r["clip_after_throw"] != 0x64, "the spear did not reveal the hidden tank")
     rec0 = rec(t)
@@ -149,23 +160,33 @@ def hidden_step(t, out, want, things):
     return r
 
 
-def canister_step(t, out, want, things, names):
-    r = {"loaded": Q.load_room_from(t, 0, CANISTER[1])}
-    want(r["loaded"] == [0, CANISTER[0]], "not in room 69: %r", r["loaded"])
+def box_names(lines, names):
+    """The box's two lines as a canister's: the names listed in order, then " +N" for the ones that did not fit."""
+    joined, more = ", ".join(lines), 0
+    if " +" in joined:
+        joined, n = joined.rsplit(" +", 1)
+        more = int(n) if n.isdigit() else -1
+    listed = joined.split(", ")
+    return listed == names[:len(listed)] and len(listed) + more == len(names) and (more == 0) == (len(listed) == len(names))
+
+
+def canister_step(t, out, want, spot, things, names, tag):
+    area, room, door, x, y = spot
+    r = {"loaded": Q.load_room_from(t, area, door)}
+    want(r["loaded"] == [area, room], "%s: not in room %d/%d: %r", tag, area, room, r["loaded"])
     rec0 = rec(t)
     for _ in range(3):
-        t.write(Q.F_X, 16, CANISTER[2] * 64 + 32)
-        t.write(Q.F_Y, 16, (CANISTER[3] + 1) * 64 - 1)
+        t.write(Q.F_X, 16, x * 64 + 32)
+        t.write(Q.F_Y, 16, (y + 1) * 64 - 1)
         t.run(1)
-    r["touched"], r["closed"], r["text"] = take(t, 120, lambda f: "none", os.path.join(out, "2-canister-box.png"))
+    r["touched"], r["closed"], r["text"] = take(t, 120, lambda f: "none", os.path.join(out, "2-%s-box.png" % tag))
     t.run(10)
     r["record"] = diff(rec0, rec(t))
-    line1 = ", ".join(names[:2])
-    line2 = ", ".join(names[2:4]) + " +%d" % (len(names) - 4)
-    want(r["touched"] is not None and r["closed"] is not None, "the canister was not taken: %r", r)
-    want((r["text"] or [])[:2] == [line1, line2], "the canister's box %r, wanted %r", r["text"], [line1, line2])
+    r["names"] = names
+    want(r["touched"] is not None and r["closed"] is not None, "%s: the canister was not taken: %r", tag, r)
+    want(box_names((r["text"] or [])[:2], names), "%s: the canister's box %r does not list %r", tag, r["text"], names)
     want({int(k, 16): int(v[-2:], 16) - int(v[:2], 16) for k, v in r["record"].items()} == want_bytes(things),
-         "the canister changed his record %r", r["record"])
+         "%s: the canister changed his record %r", tag, r["record"])
     return r
 
 
@@ -212,7 +233,12 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
         return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = os.environ.get("SOMA_PLAYTEST_MUTATE", "")
-    img, info = Q.build_image(check, mut, MUT_DEFINES, base)
+    seed_file = SEED
+    if mut == "gk":                          # the table as before the lead's note of 2026-11-18
+        seed_file = os.path.join(out, "seed-mut-gk.json")
+        with open(seed_file, "w", encoding="utf-8") as f:
+            json.dump(SP.seed_doc(SP.placement(grave_keeper_last=False)), f, indent=1)
+    img, info = Q.build_image(check, mut, MUT_DEFINES, base, seed=seed_file)
     res, P = {"mutation": mut or None, "base": base}, []
 
     def want(cond, msg, *a):
@@ -220,7 +246,7 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
             P.append(msg % a if a else msg)
 
     rom = open(img, "rb").read()
-    want(doors_ok(rom), "a door of rooms 45, 69 or 39 is not where this check reads it")
+    want(doors_ok(rom), "a door of Main Deck rooms 45, 35 or 39 or Sector 5 room 50 is not where this check reads it")
     seed = SP.load(SEED)
     aria = SP.aria_rom()
     gets = SP.resolve_gets(seed, aria)
@@ -231,9 +257,13 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
         want(len(k) == 1, "the seed row %r", kw)
         return gets[k[0]] if k else []
     hid = row(area=0, room=HIDDEN[0], x=HIDDEN[2], y=HIDDEN[3])
-    can = row(area=0, room=CANISTER[0], x=CANISTER[2], y=CANISTER[3])
+    first = row(area=FIRST[0], room=FIRST[1], x=FIRST[3], y=FIRST[4])
+    can = row(area=CANISTER[0], room=CANISTER[1], x=CANISTER[3], y=CANISTER[4])
     cores = {spot: row(spot=spot) for _, _, spot in CORES}
-    want(len(can) == 5, "the room 69 canister is not five souls: %r", can)
+    want(len(first) == 4 and SP.GRAVE_KEEPER not in first, "the first canister is not four souls without Grave Keeper: %r",
+         first)
+    want(len(can) == 5 and can[-1] == SP.GRAVE_KEEPER, "the last canister is not five souls ending with Grave Keeper: %r",
+         can)
     if P:
         res["problems"] = P
         return False, res
@@ -243,7 +273,8 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     try:
         res["journey"] = Q.journey(t, p, P, want)
         res["hidden"] = hidden_step(t, out, want, hid)
-        res["canister"] = canister_step(t, out, want, can, [nm[k][i] for k, i in can])
+        res["first"] = canister_step(t, out, want, FIRST, first, [nm[k][i] for k, i in first], "first")
+        res["canister"] = canister_step(t, out, want, CANISTER, can, [nm[k][i] for k, i in can], "canister")
         res["core_x"] = core_step(t, out, want, cores, core_names)
     finally:
         t.close()

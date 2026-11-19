@@ -22,6 +22,8 @@ from emu_checks.soma_walker import ex, run_leg  # noqa: E402
 
 ZAZ_DOOR = 53                     # Sector 2 door 53: room 23's door from room 0 (read from the MARS base)
 QB = ex(0, 3, 6, 7, 18, 16, 20, 23, 71) + [("tank", 6, 9)]
+DATA = ex(0, 23, 20, 16, 18, 70, 33, 21, 9, 12, 61) + [("cell", 9, 18), ("ride", "UP", 0, 60)] + ex(0, 13, 32, 39) \
+    + [("padat", 7, 10, 0)]                     # the Quarantine Bay to the data room (as the soma-walk check)
 LEGS = {
     # the ship to the Quarantine Bay (lane B's room order), and Malphas
     "qb": {"goals": ex(0, 3, 6, 7, 18, 16) + [("pad",)] + ex(0, 20, 23, 71) + [("tank", 6, 9)]},
@@ -51,6 +53,46 @@ LEGS = {
     "zaz": {"pre": QB + [("give", "slide")], "warp": (2, ZAZ_DOOR), "goals": ex(2, 32, 19, 17, 18)},
     "r10": {"pre": QB, "warp": (0, 84), "goals": ex(0, 38) + [("cell", 52, 30)]},
     "nav": {"goals": ex(0, 3, 6, 7, 18, 16) + [("pad",)]},
+    # P8 (round 3): the walker plans the climb by ledges (Arachnus's room from door 88, the double jump poked)
+    "ledge": {"give": [(0x03006022, 8, 5)], "warp": (0, 88), "goals": [("cell", 52, 30)]},
+    # P8: a new Soma by himself, keys only, from the ship through the data room and over the ledges into the arena
+    "p8a": {"goals": QB + DATA + ex(0, 32, 13, 35, 10, 38) + [("cell", 52, 30)]},
+    # P8: Arachnus fought as he comes in from above (the double jump poked): its fight, its core's shell, the core
+    "arach": {"give": [(0x03006022, 8, 5)], "warp": (0, 88),
+              "goals": [("cell", 52, 30), ("fight", 0x3A, 4000), ("shell", 0x1B, 2400), ("core", 1)]},
+    # P8: Arachnus's reward given (Skeleton Blaze, a poke: he cannot win the fight, leg arach), out of the arena by
+    # its left door (the slide) and through the Main Deck to the elevator down to Sector 1
+    "mdout": {"give": [(0x03006022, 8, 5)], "pre": [("give", "slide")], "warp": (0, 88), "patience": 9000,
+              "goals": [("cell", 52, 30), ("cell", 21, 30), ("mouth", 18, 26, -1)]
+              + ex(0, 14, 21, 33, 70, 18, 16, 20, 23, 42, 40, 34, 24, 28)
+              + [("ride", "DOWN", 1, 41)]},
+    # P8: Sector 1 from its elevator to the Charge Core-X (slide and double jump poked)
+    "s1": {"give": [(0x03006022, 8, 5)], "pre": [("give", "slide")], "warp": (0, 58), "patience": 9000,
+           "goals": [("ride", "DOWN", 1, 41)] + ex(1, 2, 1, 11, 0, 3, 4, 5, 6, 33, 14, 9, 10, 40)},
+    # P8: Sector 2 from its elevator: the security room (MARS's level 1, blue hatches), then the data room (Buer)
+    "s2a": {"give": [(0x03006022, 8, 5)], "pre": [("give", "slide")], "warp": (0, 52), "patience": 9000,
+            "goals": [("ride", "DOWN", 2, 29)] + ex(2, 2, 1, 37, 0, 4, 5, 26) + [("padat", 23, 20, 3)]
+            + ex(2, 5, 4, 0, 3, 31, 8) + [("padat", 7, 10, 4)]},
+    # P8: past 1/3's Geron (a room load into 1/4 through its door 11): 1/14's gate, the Charge Core-X's room 1/40
+    "s1d8": {"give": [(0x03006022, 8, 5)], "pre": [("give", "slide")], "warp": (1, 11), "patience": 9000,
+             "goals": ex(1, 5, 6, 33, 14, 9, 10, 40)},
+    # P8: past 2/0's shot block at his feet (a room load into 2/4 through its door 11): the security room 2/26 and its
+    # pad (MARS's level 1), then back through 2/0 to 2/3, 2/31 and the data room 2/8 (Buer)
+    "s2c": {"give": [(0x03006022, 8, 5)], "pre": [("give", "slide")], "warp": (2, 11), "patience": 9000,
+            "goals": [("door", 12), ("door", 60), ("padat", 23, 20, 3)] + ex(2, 5, 4, 0, 3, 31, 8)
+            + [("padat", 7, 10, 4)]},
+    # P8: from the Sector 2 data room (a room load, its door 19; blue hatches by a poke of MARS's security mask,
+    # SamusUpgrades +0xD bit 1, what the security room gives) to
+    # Zazabi: 2/0's one-block tunnel to 2/23 (the slide), 2/32, 2/19, 2/17, 2/18
+    "s2b": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide")], "warp": (2, 19),
+            "patience": 9000, "goals": ex(2, 31, 3, 0, 23, 32, 19, 17, 18)},
+    # P8: Sector 2 room 31's climb to the data room by ledges (m8-soma-pickups.md 13.3 7), the double jump poked
+    "s2ledge": {"give": [(0x03006022, 8, 5)], "warp": (2, 16), "goals": ex(2, 8) + [("padat", 7, 10, 4)]},
+    # the same with MARS's level 1 (blue hatches) given by a poke, as the security room 2/26 gives it
+    "s2data": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "warp": (2, 16),
+               "goals": ex(2, 8) + [("padat", 7, 10, 4)]},
+    # P8: a new Soma by himself as p8a, with the walker's patience at missile gates raised to 9,000 frames
+    "p8self": {"patience": 9000, "goals": QB + DATA + ex(0, 32, 13, 35, 10, 38) + [("cell", 52, 30)]},
     "shaft": {"goals": ex(0, 3, 6, 7)},
 }
 
