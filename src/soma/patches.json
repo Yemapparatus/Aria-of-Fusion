@@ -288,6 +288,19 @@
         }
       },
       "why": "Lane P3, the Quarantine Bay's tank (docs/design/m8-soma-pickups.md 12; src/soma/pickups.c): MARS's RemoveCollectedTanks (optimization/item-check.s, MARS address 0x0806CE40; mf BgClipRemoveCollectedTanks), called by the room load once the room's clipdata and BG1 are decompressed. Its first eight bytes (push {r4-r7, lr}; ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0) are straight code at a void function's entry, r3 free; soma_pk_room_entry writes into the loaded room a seed tank spot's tank the base's room data lacks (the bare base never ran MARS's per-seed patcher: Main Deck room 71), re-does them and goes on at 0x0806CE48. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard; there the generator finds no such spot)."
+    },
+    {
+      "name": "soma-x-kind",
+      "engine": "fusion",
+      "at": "0x080617C4",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_x_kind",
+      "guard": {
+        "len": 8,
+        "sha1": "960ad22120d557aa650dc2737bbe276530582e17"
+      },
+      "why": "Lane X, round 3 (docs/design/m8-soma-x.md 1; src/soma/xpar.c): XParasiteDetermineColor(type, spriteId) (mf x_parasite_util.c; MARS's DetermineXParasiteType), which chooses a new X's kind from the sprite's yellow, green and red shares and Samus's energy and missiles. r3 is free at entry (two arguments; r3 is written at 0x080617D6 before it is read). Switch clear: the routine's own code through sa_XParasiteDetermineColor_orig (xpar_orig.s). Switch set: the same routine runs on his HP and MP read as her energy and missiles by the refill rule's shares, her figures put back after it. Same 8 bytes on the MARS bases (VERIFIED: tools/spikes/soma-life/dis.py; MARS's own hijack of the routine is at 0x080617E6, after them)."
     }
   ]
 }

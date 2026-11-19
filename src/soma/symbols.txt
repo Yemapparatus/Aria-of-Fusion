@@ -132,3 +132,5 @@ sa_aria_swing_tables            0x080E1374  data   aria     # lane W, W2: cvaos 
 # ---- lane O, the other souls (docs/design/m8-soma-souls.md, souls.c) ----
 soma_a_yellow_souls             0x080E1B08  data   aria     # Aria's yellow soul records, 36 x 12 B indexed by the equipped byte (soul n at n + 1): +0 routine, +6 u16 stat, +8 u32 amount (cvaos sub_08031FC4)
 soma_a_yellow_stat_use          0x0803226C  thumb  aria     # cvaos Skill_SkeletonKnight_..._Gremlin_Use: adds +8 to currentStats[+6] (the 14 stat souls' routine)
+# ---- lane X, round 3: the X parasites with Soma (docs/design/m8-soma-x.md, xpar.c) ----
+sa_XParasiteDetermineColor_resume 0x080617CC  thumb  fusion   # XParasiteDetermineColor (0x080617C4) after the displaced 8 bytes (xpar_orig.s)
