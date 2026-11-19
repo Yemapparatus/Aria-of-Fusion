@@ -572,8 +572,16 @@ void sc_bal(void)
         if (eq[i] == 0xFF || eq[i] >= (i ? 45u : 59u))
             continue;
         r = i ? soma_a_armour + eq[i] * 20 : sa_aria_weapons + eq[i] * 28;
+        /* m8-soma-engine-r3 6 (E12): +0xA and +0xB are two bytes, ATK and DEF, for weapons too (cvaos sub_0804ACD4:
+         * ldrb +0xA, ldrb +0xB; measured: Burtgang's 50 and 1 make a new Soma's ATK 60 and DEF 13), not one halfword
+         * (306 for Burtgang) */
+#ifndef SOMA_MUT_BAL_HALFWORD   /* the soma-balance check's third breakage: the weapon's +0xA read as a halfword */
         a += r[0xA];
         d += r[0xB];
+#else
+        a += i ? r[0xA] : (r[0xA] | r[0xB] << 8);
+        d += i ? r[0xB] : 0;
+#endif
         for (j = 0; j < 4; j++)
             st[j] += (signed char)r[0xC + j];
     }

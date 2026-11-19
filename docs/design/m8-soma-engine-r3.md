@@ -772,3 +772,54 @@ the same frame. A check that compares the two internal frame bytes would see a d
 
 Run as in 1.8. With this piece (VERIFIED, this session, the tree as committed): 187 unit tests OK, 225 emulator checks
 PASS (the two new ones), no FAIL, no SKIP.
+
+## 6. A weapon's attack: a byte, as Aria reads it (E12)
+
+`m8-orchestration.md` 9 (from lane O's note in `m8-soma-souls.md`, "Aria's Burtgang (weapon 14) has ATK 306"): `combat.c`
+`sc_bal` and `soma.c` `swing_start` read a weapon record's +0xA as a byte, and Aria's was said to be a halfword. **It is
+not: Aria reads +0xA and +0xB as two bytes, the weapon's ATK and its DEF, and the station already did the same.** No
+change to what the image does; the check now proves it with Burtgang.
+
+### 6.1 Aria, read and measured
+
+- **Read** (cvaos asm `code_08040A38.s`, `sub_0804ACD4`, the sum of what he wears; VERIFIED): for the weapon (record at
+  vanilla 0x08505D3C + 28 x index) and for the armour and accessory (0x085063B0 + 20 x index) alike it does `ldrb r3,
+  [r1, #0xa]` into the equipment's ATK and `ldrb r3, [r1, #0xb]` into its DEF, then the signed bytes +0xC..+0xF into STR,
+  CON, INT and LCK. cvaos's own struct for the weapon record (`include/code/code_080211F0.h`, `struct Unk_08023368`)
+  has bytes up to +0x10, no halfword at +0xA. No reader of +0xA as a halfword was found: within 40 lines after each of
+  the 45 loads of 0x08505D3C in cvaos's asm, the only loads at +0xA or +0xB from the record's register are
+  `sub_0804ACD4`'s two `ldrb` (searched with grep; three other `ldrb [r4, #0xb]` there read another struct).
+- **The records** (read from the user's ROM; VERIFIED): weapon 14's +0xA is 50 and its +0xB is 1 (read together as a
+  halfword: 306, lane O's figure); it also has CON + 2 at +0xD. Every other weapon's +0xB is 0, so Burtgang is the only
+  weapon where the two readings differ.
+- **Measured** (`tools/spikes/soma-mode/balance.py`, `MODE=hit WEAPON=14 MENU=1`: a new Soma in the castle with
+  Burtgang equipped, Aria's pause menu opened and closed; VERIFIED): the equipment's ATK (EwramData +0x131FC) 50, its
+  DEF (+0x131FE) 6 (Burtgang's 1 and Casual Clothes' 5), CON 14, **ATK 60** (STR 10 + 50), **DEF 13** (14 / 2 + 6). So
+  Burtgang is a 50-attack sword that also gives 1 DEF and 2 CON, not a 306-attack one.
+
+### 6.2 The station
+
+`sc_bal` (E7, section 47 of `m8-soma-mode.md`) reads `r[0xA]` into his ATK and `r[0xB]` into his DEF for the weapon as for
+the rest, and `weapon_worth` puts ATK x Aria's kind-3 multiplier / 16 in WeapState +2 when a swing begins
+(`sc_swing_begin`, after `swing_start`'s `rec[10]`, which it overwrites): Aria's rule exactly (VERIFIED by reading, and by
+the check below). Lane O's "swings for 50 (306 - 256)" was the right figure for the wrong reason. Changed in the source:
+a comment in `sc_bal` and a mutation define, `SOMA_MUT_BAL_HALFWORD` (the weapon's +0xA read with +0xB as a halfword and
+its +0xB not counted as DEF: what the brief proposed). The default build's code is unchanged (VERIFIED: `combat.c`
+compiled with the unit's flags at the last commit and now, the two `.text` sections have the same SHA-1).
+
+### 6.3 The check: `soma-balance` with Burtgang
+
+`tools/emu_checks/soma_balance.py` part A now equips Burtgang (weapon 14) in place of the Baselard (weapon 1, ATK 19, no
+DEF or stat bytes), so that the record's +0xB and +0xD are in play; and it wants Aria's equipment ATK (+0x131FC) to equal
+the weapon's +0xA byte read from the image. VERIFIED, this session: `soma-balance` PASS (Aria ATK 70, DEF 32, STR 20, INT
+41 with STR 20, CON 30, INT 40, Burtgang, armour 2 and accessory 0x1A; the station's `struct Bal` the same four; the
+swing's worth 70 in WeapState +2, the Hornoad's 7), `soma-balance-mars-demo` PASS. Mutation `halfword`
+(`SOMA_BALANCE_MUTATE=halfword`): FAIL, 3 problems: the station's ATK 326 and DEF 31 against Aria's 70 and 32, the
+swing's worth 255 (capped) and the Hornoad's 25 against 7 (`build/mut-balance-halfword/`). The mutations `const` and
+`harmless` are unchanged.
+
+### 6.4 Not done
+
+- The swing's worth is still capped at 255 (WeapState +2 is a byte; `m8-soma-mode.md` 47's list): a weapon's ATK is at
+  most 130 (weapon 39, read), so only a high STR with yellow STR souls reaches it (INFERRED).
+- `m8-soma-souls.md` (lane O's) still says Burtgang has ATK 306: for the integration to correct.
