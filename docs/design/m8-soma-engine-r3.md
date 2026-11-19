@@ -327,5 +327,112 @@ a build define of the unit, its own `--out`):
 
 Run as in 1.8 (the disk still nearly full: about 3 GB free). With this piece (VERIFIED, this session, the tree as
 committed): 187 unit tests OK, 219 emulator checks PASS (the two new ones), no FAIL, no SKIP. The first version's run
-(2.3) had 218 PASS and `soma-weapon-gfx-mars-demo` FAIL; it was run alone three times, failing with the first version
-and passing with HEAD's `combat.c`, before the change that made the room test run only at Fusion's re-seed.
+(2.3) had 218 PASS and `soma-weapon-gfx-mars-demo` FAIL; that check was then run alone four times, twice with the first
+version (FAIL both) and twice with HEAD's `combat.c` (PASS both), before the change that made the room test run only at
+Fusion's re-seed.
+
+## 3. The Slime hitting again (E9, second half)
+
+The lead: "Slime only seems to deal damage once, it should be able to hit again on a ricochet". Before this piece a Slime
+met each sprite once a throw (`combat.c` `spear_hits`: one bit per sprite slot per thrown soul, `m8-soma-mode.md` 23's
+"ASSUMED: Aria's rule on a hit was not measured"); a ricochet back through the same enemy did nothing (VERIFIED: the
+check below with the old rule, mutation `once`: one hit in 130 frames held on a Hornoad, one in the ricochet trial).
+
+### 3.1 Aria, read (cvaos asm `code_08040A38.s`, `code_080211F0.s`, `src/code_080009A0.c`)
+
+- Every entity that hits or is hit has a part at +0x70: +0x70 its attack kind, +0x72 flags (bit 2: it never receives a
+  hit, bit 1: it never gives one), +0x74..+0x76 a list of three attack kinds that have hit it, +0x78..+0x7A their waits,
+  +0x7C and +0x80 what to call when it gives or takes a hit. `SkillSlimeUse` sets the Slime's with `sub_0804277C(e, 5, 0,
+  0)` (kind 5, the red souls' kind in Aria's damage table `sub_08021530`; no calls) and flags 5 (it gives, never takes).
+- `sub_08042088` (a pair of entities): A takes a hit from B when A may take and B may give, B's kind is not in A's list
+  and the list has room, and their boxes meet (`sub_08041864`). `sub_08041864` then writes B's kind into A's list with a
+  wait of the per-kind byte at EwramData +0x1307C (kind 3), +0x1307D (kind 5), +0x1307E (6), +0x1307F (9), or the
+  table 0x080E33F0 for the others, plus one.
+- `sub_08000B64` runs every entity's update and right after it `sub_080426B0`, which counts its list's waits down and
+  takes a kind out of the list when its wait reaches 0.
+- `SkillSlimeUse` sets +0x1307D to 15 when the Slime is thrown (`sub_08042A54(1, 0xF)`, 0x0802D08A). Other calls of
+  `sub_08042A54(1, n)` in that file set it to figures from 4 to 60 (read; which soul each belongs to was not traced): the
+  last red soul thrown decides.
+- So the wait belongs to the enemy and to the kind, not to the Slime: a Slime may hit the same enemy again 16 frames
+  after its last hit, whatever it did in between; a bounce (`sub_0802CE20`, which turns its angle and plays its sound)
+  changes nothing of it; two Slimes out share it.
+
+### 3.2 Aria, measured in the castle
+
+The spike `tools/spikes/soma-mode/soul_door.py` `MODE=hit` (the lab's image, a room request to 00-03, the Slime given and
+equipped, MP 400, the nearest zombie on the screen faced, UP+B; per frame the zombie's HP, its list and waits, the
+Slime's place, the damage numbers made, EwramData +0x1307D). VERIFIED, two runs:
+
+- `POKE=1` (the Slime's place written onto the zombie every frame and the zombie's HP held at 999): hits on frames 2, 18,
+  34, ... 146, every 16 frames, 60 each, as long as it was held (10 hits); on each hit frame the zombie's list held kind
+  5 with wait 15 (inserted at 16 and counted once after its update), down to 1, then empty on the frame before the next
+  hit; +0x1307D was 15 throughout.
+- `POKE=hp` (the Slime free, the zombie's HP held): one hit as it passed (frame 19), its kind out of the list again on
+  frame 34 while the Slime was long past; the Slime went on and ended more than 64 px off the screen (2.6).
+
+### 3.3 Built (`combat.c`)
+
+- A wait per sprite slot for the red souls (`RW`, IWRAM 0x030067C8-0x030067DF), as Aria's enemies keep one per kind:
+  the Slime's hit sets it to `SL_REHIT` (16: Aria's 15 + 1) and no Slime meets that sprite again until it has run out.
+  It is counted down at the start of the souls' step, before anything meets anything, so a hit on frame f allows the next
+  on frame f + 16, as in Aria (VERIFIED by the check). The count runs only while a wait does (`RW_LEFT`, 0x030067E0): an
+  ordinary frame costs one test (section 2.3's finding about lane W's heaviest swing).
+- `attack_box` takes the wait array (`CD` for the blue souls, as before; `RW` for the Slime) besides the per-throw mask.
+- **The flash.** Since stage 4 his attacks have skipped a sprite while its hit flash runs (Fusion's
+  `invincibilityStunFlashTimer`, which `ProjecileDealDamage` sets to 5, 9 or 17 frames by the damage, read). Fusion's own
+  projectiles do not (`ProjectileCheckHittingSprite` skips only the power-bomb stun, bit 7, read), and with it the Slime
+  hit every 17 frames on the station against Aria's 16 (VERIFIED: the mutation `flash`). The Slime now ignores a flash of
+  17 frames or less; the power-bomb stun and longer windows (lane B's boss windows of 41 frames, `boss.c`) still hold it
+  back. Every other attack is as before.
+- A room change clears the waits (section 2: the new room's sprites are new).
+- Not changed: the spear and Mandragora meet a sprite once a throw; Zazabi's own rule (`boss_attack`, lane B) still
+  takes the Slime once a throw.
+
+### 3.4 The check: `soma-slimehits` (and `-mars-demo`)
+
+`tools/emu_checks/soma_slimehits.py`, the image of `soma-slime` (front end, hero question, both hero units, hero-probe),
+one tracer session:
+
+- **A, the castle (the reference):** as the spike's `POKE=1` run, 130 frames: at least 6 hits, every one 16 frames after
+  the one before, or the check fails (the reference must be what the check was written for).
+- **H, the station, held:** Sector 1's tube room, a Hornoad made beside him and held (place, health 999, its touch kept
+  off him), the Slime thrown and its place written onto the Hornoad's middle every frame: as many hits as the castle's
+  in the same span from the first, at the castle's gaps.
+- **R, the station, a ricochet, nothing written to the Slime:** a wall of solid blocks (clip value 0x10, mf
+  `CLIPDATA_SOLID`) put in the tube's clipdata in RAM 7 blocks ahead of him, so that the far hatch (which a Slime opens,
+  changing the room for the next throw) is not reached; the flight recorded once with no sprite near (R0, the unit's frame
+  counter set before the throw so that its random angle repeats); two of its places at least 20 frames apart within 5 px
+  of each other with the Slime 30 px or more away between (it turned back at the wall); the same throw again (R1, the
+  same flight, checked) with the Hornoad's middle held between those places: a hit on each pass, none under 16 frames
+  apart.
+
+VERIFIED, this session: `soma-slimehits` PASS (castle gaps 16 x 8; H hits on frames 1, 17, ... 129, gaps 16 x 8; R1 hits
+on frames 6 and 52, the passes of frames 11 and 57, then 132 and 184 after more bounces), `soma-slimehits-mars-demo`
+PASS. Mutations (`SOMA_SLIMEHITS_MUTATE`, a build define of the unit, each with its own `--out`):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| `once` (`SC_MUT_SLIME_ONCE`) | one hit a sprite a throw, as before | FAIL, 2 problems: H one hit; R one hit, on the first pass only (`build/mut-slimehits-once/`) |
+| `flash` (`SC_MUT_SLIME_FLASH`) | the hit flash holds the Slime back as it holds his other attacks | FAIL, 1 problem: H hits every 17 frames (`build/mut-slimehits-flash/`) |
+
+### 3.5 Resources
+
+- IWRAM 0x030067C8-0x030067DF (`RW`, a byte per sprite slot), 0x030067E0 (`RW_LEFT`), 0x030067E1 (`RW_HITS`, the Slime's
+  hits, diagnostic), in lane E's round-3 reserve; 0x030067E2-0x030067E3 free. `soma-bdcancel`'s canary now covers
+  0x030067E4-0x030067FF.
+- No OBJ tiles, palette rows, patch sites or symbols.
+
+### 3.6 Not done, and known differences
+
+- The spear's and Mandragora's waits were not measured (their use routines are among the other calls of 3.1, not
+  traced), and both keep one hit a sprite a throw. Aria's list is one per enemy for all red souls; the station's `RW`
+  serves the Slime only (one red soul is equipped at a time, so a spear and a Slime are not out together).
+- Aria's list holds three kinds; a fourth kind cannot hit until one leaves. Not modelled (the station's waits are per
+  kind of soul and never full).
+- Zazabi (`boss_attack`, lane B) takes a Slime once a throw.
+- The Slime's end 64 px off the screen (2.6) shortens its ricochets in Aria; the station's Slime bounces on unseen.
+
+### 3.7 The suite
+
+Run as in 1.8. With this piece (VERIFIED, this session, the tree as committed): 187 unit tests OK, 221 emulator checks
+PASS (the two new ones; `soma-bdcancel` with its canary moved), no FAIL, no SKIP.

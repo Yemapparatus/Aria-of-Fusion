@@ -65,7 +65,8 @@ SOMA_S, W_WEAPON, CMB, WS = 0x03006000, 0x03006040, 0x03006200, 0x03006588
 S_MP = 0x03006032
 SND_SRC = 0x030062C0 + 0x80      # sound.c: the Aria song header each group last got, the count started, the last id
 BDC = 0x030067C0                  # soma.c struct Bdc (lane E, round 3)
-CANARY0, CANARY1 = 0x030067C8, 0x03006800
+CANARY0, CANARY1 = 0x030067E4, 0x03006800   # (0x030067C4-0x030067E3: combat.c struct Door and the red souls' wait,
+#                                              m8-soma-engine-r3 2 and 3)
 F_X = 0x0300125A
 CASTLE, TUBE, SAVE_ROOM = 0x8001, 0x0001, 0x0003
 PAYLOAD = 0x1A0
@@ -377,7 +378,7 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
         t.shot(os.path.join(out, "B-tube-end.png"))
         canary = t.mem(CANARY0, CANARY1 - CANARY0)
         want(all(canary[i:i + 4] == bytes.fromhex("3cc3a55a") for i in range(0, len(canary), 4)),
-             "the canary over 0x030067C8-0x030067FF was written: %s", canary.hex())
+             "the canary over 0x%08X-0x%08X was written: %s", CANARY0, CANARY1 - 1, canary.hex())
         # ---- the air trials in Sector 1's save room (the tube's ceiling is too low for a jump: soma-swing's choice)
         want(to_station(SAVE_ROOM), "no station arrival as Soma (save room)")
         for name, w, before, plan, frames in TRIALS:

@@ -529,6 +529,20 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
 };
 #define BAL (*(volatile struct Bal *)0x030064D4)
 #define CD ((volatile u8 *)0x030063DC)  /* 24 bytes: frames before a blue soul's touch hurts that sprite slot again */
+/* m8-soma-engine-r3 3: the red souls' own wait per sprite slot, as Aria's enemies keep one per attack kind (kind 5, the
+ * red souls; kind 6, the blue, is CD above) in their hit lists; in lane E's round-3 reserve. Counted down only while
+ * one runs (RW_LEFT), so that an ordinary frame costs one test (lane W's heaviest swing is within a few cycles of
+ * Fusion's frame: m8-soma-engine-r3 2.3). */
+#define RW ((volatile u8 *)0x030067C8)          /* 24 bytes: frames before a red soul meets that sprite slot again */
+#define RW_LEFT (*(volatile u8 *)0x030067E0)    /* frames before every wait of RW has run out */
+#define RW_HITS (*(volatile u8 *)0x030067E1)    /* the Slime's hits (diagnostic) */
+/* Aria: an enemy a red soul meets is not met by a red soul again for EwramData +0x1307D + 1 frames (sub_08041864 puts
+ * the kind in its hit list with that wait; sub_08042088 skips a kind in the list; sub_080426B0 counts it down after the
+ * enemy's every update; cvaos asm code_08040A38.s, read), and the Slime's throw sets +0x1307D to 15 (SkillSlimeUse:
+ * sub_08042A54(1, 0xF), read). Measured (tools/spikes/soma-mode/soul_door.py MODE=hit): a Slime held on a zombie hits it
+ * every 16 frames for as long as it is held; a bounce changes nothing. */
+#define SL_REHIT 16
+#define SL_FLASH_MAX 17                 /* the longest flash Fusion's ProjecileDealDamage gives a hit sprite */
 #define BLUE_TOUCH_COOL 25              /* m8 48: Buer's wheels hurt one zombie every 25 frames (measured twice) */
 #define BUER_BASE 12                    /* m8 48: Aria's +0x131C2 while Buer is out (measured) */
 #define PANTHER_BASE 8                  /* m8 48: and while Black Panther is held */
@@ -605,16 +619,17 @@ static u32 blue_worth(u32 b)
 }
 
 /* One attack's frame against Fusion's sprites in the box l..r, t..b (Fusion sub-pixels): each sprite it meets that a
- * projectile could meet, once per bit of *mask (when given) or once per `cool` frames (when not), is hurt by
+ * projectile could meet, once per bit of *mask (when given) or once per `cool` frames of wait[slot] (when not), is hurt by
  * `worth` through the unit's scale if its weakness has a bit of `weak` and it is not immune, as Fusion's projectiles
  * do. Its experience on a kill (hero.c). Returns the Fusion damage dealt. */
-static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, u32 cool)
+static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
+                      u32 cool)
 {
     u32 i, kk, dmg, all = 0;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
-        if (!(*(volatile u16 *)s & 1) || (mask && (*mask & (1u << i))) || (!mask && CD[i]))
+        if (!(*(volatile u16 *)s & 1) || (mask && (*mask & (1u << i))) || (!mask && wait[i]))
             continue;
 #ifndef SOMA_MUT_SPEAR_ALL      /* the soma-faults check's breakage: the soul meets every sprite, as before */
         /* m8 44: as Fusion's projectiles (mf ProjectileCheckHittingSprite: (status & (EXISTS | HIDDEN |
@@ -623,7 +638,17 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (*(volatile u16 *)s & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES))
             continue;
 #endif
-        if (*(volatile u16 *)(s + 0x14) == 0 || s[0x2C])
+        if (*(volatile u16 *)(s + 0x14) == 0)
+            continue;
+        /* His attacks have waited out a sprite's flash since stage 4 (its invincibilityStunFlashTimer). Fusion's own
+         * projectiles do not (mf ProjectileCheckHittingSprite: only its power-bomb stun, bit 7, read), and Aria's wait
+         * alone times the Slime's next hit (m8-soma-engine-r3 3): the flash of an ordinary hit (Fusion's
+         * ProjecileDealDamage sets 5, 9 or 17, read) does not hold it back, a longer window (lane B's bosses) does. */
+#ifndef SC_MUT_SLIME_FLASH         /* the soma-slimehits check's second breakage: the flash holds the Slime back too */
+        if (s[0x2C] && (wait != RW || (s[0x2C] & 0x80) || (s[0x2C] & 0x7F) > SL_FLASH_MAX))
+#else
+        if (s[0x2C])
+#endif
             continue;
         sy = *(volatile u16 *)(s + 2);
         sx = *(volatile u16 *)(s + 4);
@@ -633,8 +658,13 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             continue;
         if (mask)
             *mask |= 1u << i;
-        else
-            CD[i] = (u8)cool;
+        else {
+            wait[i] = (u8)cool;
+            if (wait == RW) {
+                RW_LEFT = (u8)cool;
+                RW_HITS++;
+            }
+        }
         if ((s[0x34] & ((1 << 3) | (1 << 6))) || !(sa_ProjectileGetSpriteWeakness((u8)i) & weak))
             continue;
         kk = boss_k(i);                     /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
@@ -658,7 +688,7 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak)
 #ifdef SOMA_MUT_SOULS_HARMLESS  /* the soma-balance check's breakage: the souls hurt nothing, as before */
     return;
 #endif
-    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, BLUE_TOUCH_COOL);
+    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, BLUE_TOUCH_COOL);
     if (d) {
         BAL.blueDealt += (u16)d;
         BAL.blueHits++;
@@ -738,8 +768,10 @@ u8 sc_deal_damage(u8 slot, u16 damage);
 
 /* One flying frame against Fusion's sprites: the soul counts as a missile (port-soma-weapons.md), its strength is
  * Aria's rule for a red soul (m8 47: STR, INT and the soul's multiplier) through the unit's scale (numbers.h
- * SOMA_DMG_OUT_K, the remainder kept per sprite slot with the swings'). One hit per sprite per spear; it flies on
- * (ASSUMED: Aria's rule on a hit was not measured). */
+ * SOMA_DMG_OUT_K, the remainder kept per sprite slot with the swings'). It flies on. The Slime may meet a sprite again
+ * once Aria's wait for the red souls has run out (m8-soma-engine-r3 3: SL_REHIT frames, the wait kept per sprite slot
+ * for every Slime out, as Aria keeps it in the enemy); the spear and Mandragora meet a sprite once a throw (not
+ * measured against Aria's wait). */
 static void spear_hits(u32 k, volatile struct Spear *sp)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
@@ -747,7 +779,13 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     s32 hh = sp->on == SL_ON ? SL_HALF : SP_HALF_H;
     s32 l = cx - hw * 4, r = cx + hw * 4, t = cy - hh * 4, b = cy + hh * 4;
     boss_attack(&C.hitMask[k], l, r, t, b);     /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
-    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE, &C.hitMask[k], 0);
+#ifndef SC_MUT_SLIME_ONCE         /* the soma-slimehits check's breakage: one hit a sprite a throw, as before */
+    if (sp->on == SL_ON) {
+        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE, 0, RW, SL_REHIT);
+        return;
+    }
+#endif
+    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE, &C.hitMask[k], 0, 0);
 }
 
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
@@ -1135,7 +1173,7 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
     C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
                                    red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
                                              | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
-                                   WEAK_POWER_BOMB, &C.hitMask[k], 0);
+                                   WEAK_POWER_BOMB, &C.hitMask[k], 0, 0);
 #endif
     if ((sp->age - 1) % 4)
         return;
@@ -1255,8 +1293,11 @@ static void souls_room_change(s32 dx, s32 dy)
         FL.f[k].on = 0;
     for (k = 0; k < 3; k++)
         NUM.n[k].age = 0;
-    for (k = 0; k < 24; k++)
+    for (k = 0; k < 24; k++) {
         CD[k] = 0;
+        RW[k] = 0;                      /* m8-soma-engine-r3 3 */
+    }
+    RW_LEFT = 0;
 }
 
 /* soma.c, when Fusion has moved him (its re-seed: a room load, a door, an elevator, a sprite he stands on); ox, oy his
@@ -1286,6 +1327,13 @@ void sc_souls_step(void)
     for (k = 0; k < 24; k++)
         if (CD[k])
             CD[k]--;                /* m8 48: the blue souls' touch, per sprite slot */
+    if (RW_LEFT) {                  /* m8-soma-engine-r3 3: the red souls' wait (Aria's counts down after the enemy's
+                                     * update; the station's before the souls meet anything: the same 16 frames) */
+        RW_LEFT--;
+        for (k = 0; k < 24; k++)
+            if (RW[k])
+                RW[k]--;
+    }
     guard_step();
     for (k = 0; k < 6; k++) {
         volatile struct Spear *sp = &C.sp[k];
