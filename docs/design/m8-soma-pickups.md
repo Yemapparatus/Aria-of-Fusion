@@ -1452,3 +1452,77 @@ which `soma-canister-break` measures frame by frame against Aria's), in two chec
   (0x802C), so the check takes the box's sprite going as its close (the other rooms clear it).
 - Not covered: the Sector 4 and Sector 5 data rooms' souls (MARS's majors, `soma-pickups-major`'s way; no break); a
   canister walked to with keys.
+
+## 21. The Mind Up near Sector 5's Mimic: a hidden tank revealed from the wrong slot (round 4)
+
+The lead's note of 2026-11-19: "The mind up in sector 5 near the mimic tank is missing its graphic".
+
+### 21.1 Measured first
+
+- **Which spot:** of the station's rooms only Sector 5 room 12 and Sector 6 room 24 have Fusion's Mimic tanks (sprites
+  0xAD and 0xAE, an X as an Energy or Missile Tank) in their sprite set (VERIFIED, every room's sets read from the bare
+  MARS base). Sector 5 room 12's spot (3, 10) is MARS's **hidden** Energy Tank (`locations.json`), the seed's Mind Up
+  (row 35), in the floor under two breakable blocks at the room's left; its Mimic waits on the floor at block 6.
+- **Why no picture** (spike `tools/spikes/soma-pickups/room_look.py`, the hero image, Soma by Fusion's room load;
+  VERIFIED): at the load the unit's slot 0 holds the Mind Up's icon (`Px` slots 1, picture 6; `RoomTanks` slot 0 the
+  location, index 79), the block is hidden (clip 0x65, BG1 0xBE). MARS's `RevealTank` (`randomizer/tank-majors.s`,
+  MARS address 0x08104D04, the same bytes on both MARS bases) takes the room slot from the block's behaviour: hidden
+  energy, missile, power bomb are slots 1, 0, 2, the slots MARS's per-seed patcher gives those clip values. The bare
+  base keeps vanilla's values, so the revealed block was drawn from slot 1 (BG1 0x54, clip 0x801D), which holds no item:
+  no picture. The touch still gave the Mind Up (the Fusion unit's tank-index fix, 12.5, finds the spot by its block).
+  Room 45's hidden tank (12.4, 15.3) is a hidden Missile Tank in its room's slot 0, which is why it showed.
+
+### 21.2 Built
+
+`src/fusion/tank_index.c` `fusion_mars_reveal_slot`, patch `fusion-mars-reveal-slot` (Fusion unit, MARS address
+0x08104D10, 8 bytes, `bases: ["mars"]`, one guard for both MARS bases: VERIFIED by `make guards`; symbol
+`fusion_mars_reveal_resume` 0x08104D18): MARS's `GetItemIndex` for the revealed block, and the room slot that holds
+that index; MARS's slot when the block is no location. Every image on a MARS base (Samus's hidden tanks there showed
+another slot's MARS sprite the same way; INFERRED, not run), like the touch fix. `make demo` (vanilla base) unchanged
+(VERIFIED, the SHA-1 at the commit, 23). `mars-build`'s list of MARS-only sites names it.
+
+### 21.3 Checked
+
+**`soma-pickup-reveal`** (new; the hero image with `--soma-pickups`, one session, about 15 s): Soma with Mandragora
+equipped in Sector 5 room 12 (its Mimic put away: it waits where he stands and hurt him so that he could not throw), on
+the floor at block 6 facing left, UP+B: the scream's power-bomb action reveals the tank on its first frame; clip 0x801C
+and BG1 0x53 (slot 0), slot 0's tiles Aria's Mind Up icon before and 60 frames after; walked onto, the box "Mind Up" /
+"Item" and his count 0 to 1. PASS (VERIFIED; `build/test/soma-pickup-reveal/S-revealed.png`: the icon at the spot).
+**Mutation** `SOMA_REVEAL_MUTATE=mars` (`FUSION_MUT_REVEAL_SLOT`): clip 0x801D, BG1 0x54; FAIL (VERIFIED).
+
+## 22. Sector 5's Kagos wake with petrification (round 4)
+
+The lead's note of 2026-11-19: "Kagos in sector 5 didn't activate after the data room. Their activation should be tied
+to aquisision of petrify".
+
+### 22.1 Measured first
+
+- Fusion's room load picks a room's sprite data by its events: the default, the first event's or the second's (mf
+  `RoomEntryRom` +0x20 to +0x34; MARS's spriteset code at 0x080648DA calls its `CheckEvent` for each). Sector 5 rooms
+  8, 24 and 39 change at event 0x3A, Fusion's `EVENT_ICE_MISSILE_DATA_DOWNLOADED` (VERIFIED, the room entries read
+  from both MARS bases). Room 39's default data places its two Kagos (sprite 0x22) uninfected (placement properties
+  0x12: mf `SSP_UNINFECTED_OR_BOSS`, which `KagoInit` makes the short, solid, harmless form); the event's places the one
+  at (9, 8) as an X (0x22: the tall form that hurts and throws its insects), and adds Zeelas and X; room 24's and room
+  8's event data move or add other sprites (VERIFIED, read).
+- **MARS answers event 0x3A with 0 always** (`nonlinear/room-states.s` `@@case_3A`, "downloaded ice missiles ...
+  maybe split S5-18 and S5-27": read), so on MARS's bases the Kagos never wake, for either hero; the Soma mode's 5/5
+  download (his Ice Missiles: Undine, Catoblepas, Cockatrice, 2) changes nothing there (VERIFIED: the check's first
+  step and its mutation).
+
+### 22.2 Built
+
+`src/soma/pickups.c` `soma_pk_event_kago`, patch `soma-pk-event` (Soma unit, MARS address 0x08087A04, `CheckEvent`'s
+first 8 bytes, `SOMA_PICKUPS`, MARS bases, one guard for both; symbol `soma_pk_event_resume` 0x08087A0C): event 0x3A
+holds while Soma is the hero with a valid record once his record owns Catoblepas (blue soul 9) or Cockatrice (red soul
+21); every other event, and 0x3A for Samus, is MARS's own (its eight bytes re-done, the literal it loads read from the
+ROM at run time). **Readings** (for the lead): "petrify" is owning either soul (not having it equipped); Samus keeps
+MARS's rule, so the Kagos never wake for her (tying hers to the Ice Missiles would be the same hook).
+
+### 22.3 Checked
+
+**`soma-kago`** (new; the hero image with `--soma-pickups`, one session, about 15 s): rooms 24 and 39 by Fusion's room
+load, the active Kagos (sprite 0x22 spawned with properties 0x2y) counted against what the sprite data places (read
+from the image: the default's none, the event's one in room 39): neither soul: none; Cockatrice in his record: room
+39's Kago active (`build/test/soma-kago/cockatrice-5-39.png`: the green column across the corridor); Catoblepas alone:
+the same. PASS (VERIFIED). **Mutation** `SOMA_KAGO_MUTATE=mars` (`SOMA_MUT_PK_KAGO`: MARS's answer): no active Kago
+with either soul; FAIL (VERIFIED).

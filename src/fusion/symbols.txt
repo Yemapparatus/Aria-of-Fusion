@@ -119,3 +119,5 @@ gCurrentSprite                0x030006BC  data   # mf linker.ld; the literal of 
 # Lane P3 of the Soma mode (docs/design/m8-soma-pickups.md 12.5, tank_index.c): a tank's own spot on the bare MARS base
 mars_GetItemIndex             0x08060F62  thumb  base=mars  # MARS address: optimization/item-check.s GetItemIndex(x, y), the minor-location index of a block of the current room, or -1 (SetTankAsCollected's bl at 0x0806CCFA)
 fusion_mars_tank_resume       0x0806C3D8  thumb  base=mars  # MARS address: the tank touch's bl ObtainMinorLocation (tank-majors.s), r0 the index
+# Lane P, round 4 (docs/design/m8-soma-pickups.md 21, tank_index.c): a revealed hidden tank drawn from its own spot's slot
+fusion_mars_reveal_resume     0x08104D18  thumb  base=mars  # MARS address: RevealTank (tank-majors.s) at movs r5, r0, r0 the room tank slot

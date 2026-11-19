@@ -152,6 +152,8 @@ soma_pk_aria_row6               0x08209A40  data   aria     # Aria's OBJ row 6 a
 soma_pk_aria_common             0x081C15F8  data   aria     # Aria's common sheet (cvaos 0x081C15F4) past its 4-byte header: 16 tiles a row; the puffs', souls', sparkles' and burst's cells
 soma_pk_aria_frames             0x0820ED60  data   aria     # Aria's common frame set (cvaos sub_0803B924's 0x0820ED60): u16 frames, u16 animations, frames (16 B: +5 parts, +0xC 12-byte parts), -, animations
 soma_pk_aria_particles          0x085251A8  data   aria     # cvaos 0x085251A8: particle kinds, 8 B, +4 the animation (sub_08045B44, sub_080450C8); kind 8 a soul's sparkle
+# Lane P, round 4 (m8-soma-pickups.md 22, pickups.c): Sector 5's Kagos wake with petrification
+soma_pk_event_resume            0x08087A0C  thumb  fusion  base=mars     # MARS address: CheckEvent (room-states.s) after its first eight bytes (movs r2, #0x10)
 # ---- lane X, round 3: the X parasites with Soma (docs/design/m8-soma-x.md, xpar.c) ----
 sa_XParasiteDetermineColor_resume 0x080617CC  thumb  fusion   # XParasiteDetermineColor (0x080617C4) after the displaced 8 bytes (xpar_orig.s)
 # ---- lane O, round 3: the first canister's red souls (m8-soma-souls.md 5, souls.c souls_red_*) ----

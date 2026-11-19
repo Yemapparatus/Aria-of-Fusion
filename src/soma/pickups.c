@@ -1518,4 +1518,58 @@ __attribute__((naked)) void soma_pk_anim_entry(void)
         ".ltorg\n");
 }
 
+
+/* Lane P, round 4 (m8-soma-pickups.md 22): Sector 5's Kagos wake when Soma gains petrification. Fusion's room load
+ * picks a room's sprite data by its events (mf RoomLoad; MARS's spriteset code at 0x080648DA calls CheckEvent for the
+ * second, then the first); Sector 5 rooms 24 and 39 place their Kagos (and room 8 moves its sprites) only once event
+ * 0x3A, Fusion's EVENT_ICE_MISSILE_DATA_DOWNLOADED, holds, and MARS's CheckEvent (nonlinear/room-states.s, MARS address
+ * 0x08087A04) answers that event with 0 always ("maybe split S5-18 and S5-27"), so they never came, for either hero.
+ * The lead, 2026-11-19: "Kagos in sector 5 didn't activate after the data room. Their activation should be tied to
+ * aquisision of petrify". While Soma is the hero with a valid record, the event holds once his record owns Catoblepas
+ * (blue soul 9, its nibble at byte - 1) or Cockatrice (red soul 21), the souls that petrify (his Ice Missiles,
+ * m8-soma-mode.md 61); otherwise MARS's answer. Returns 1 or 0, or 2 for MARS's own. */
+#define EV_ICE_MISSILES 0x3A
+u32 soma_pk_event_kago(void)
+{
+#ifdef SOMA_MUT_PK_KAGO                 /* the soma-kago check's breakage: MARS's answer, as before */
+    return 2;
+#endif
+    if (!SOMA_ON || !SH_RECVALID)
+        return 2;
+    return nib(0x10 + OWN[5], 9 - 1) + nib(0x10 + OWN2[5], 9 - 1) + nib(0x10 + OWN[4], 21) + nib(0x10 + OWN2[4], 21)
+        ? 1 : 0;
+}
+
+/* Patch soma-pk-event (MARS address 0x08087A04, CheckEvent's first eight bytes: cmp r0, #0x6D; bhi @@case_default;
+ * adds r1, r0, #0; ldr r3, =@@eventCases), r0 the event, lr its caller's (CheckEvent ends in bx lr; its callers keep
+ * nothing in r0-r3 across it: "registers are not preserved"). Event 0x3A asks soma_pk_event_kago; MARS's own for the
+ * rest (and for 0x3A when it says 2): the eight bytes re-done (the literal read where MARS's ldr reads it, 0x08087A38),
+ * on at 0x08087A0C. */
+__attribute__((naked)) void soma_pk_event_entry(void)
+{
+    __asm__ volatile(
+        "cmp r0, #0x3A\n"
+        "bne 1f\n"
+        "push {r0, lr}\n"
+        "ldr r3, =soma_pk_event_kago\n"
+        "bl 9f\n"
+        "cmp r0, #2\n"
+        "bne 2f\n"
+        "pop {r0, r3}\n"
+        "mov lr, r3\n"
+        "1: cmp r0, #0x6D\n"
+        "bhi 3f\n"
+        "add r1, r0, #0\n"
+        "ldr r3, =0x08087A38\n"
+        "ldr r3, [r3]\n"
+        "ldr r2, =soma_pk_event_resume\n"
+        "bx r2\n"
+        "3: mov r0, #0\n"
+        "bx lr\n"
+        "2: pop {r1, r3}\n"
+        "bx r3\n"
+        "9: bx r3\n"
+        ".ltorg\n");
+}
+
 #endif
