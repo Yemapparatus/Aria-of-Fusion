@@ -1909,3 +1909,29 @@ What this fixes:
   on L as now). Samus keeps Fusion's buttons.
 - **The first version has Aria's main page (his status) and SOULSET, EQUIP, ITEM USE and ABILITY**, in Aria's look
   and with Aria's controls; SLEEP, CONFIG and ENEMY are left out. The lead plays it when all five are there.
+
+## 2026-11-19: playtest notes during the menu work
+
+> * BOX's hitbox is hittable from the side via phase through. The weak point should only be hittable from above
+> * Damage scaling for enemies seems to be off. Some enemies hit really hard, some hit for almost nothing. Need more
+>   balance and to respond to Soma's defense values
+> * Pause menu must include Soma's stat values
+> * Frozen Blue X don't do enough damage, and there's a crazy buzzing sound when they hit Soma. They should immobilize
+>   him temporarily, as they do Samus. They also need to momentarily stop moving when hit by a weapon
+> * Sword swipes don't immediately and reliably break beam blocks, there's often a delay
+> * No sound effect when drinking a potion from the menu
+> * Mega-X is very problematic. Make it vulnerable to any weapon. Also needs to take knockback as it does when hit with
+>   Samus charge, and the little spines circling the core need to respond as they do to Samus.
+
+What this fixes:
+
+- **His menu shows his stat values** and **using a potion from it plays Aria's sound**: both are part of the Aria-style
+  menu (`m9-soma-menu.md`; Aria's main page shows STR CON INT LCK, ATT DEF).
+- **BOX's weak point takes his hits only from above**, as it does Samus's (not through its side).
+- **Enemies' damage to him is rebalanced and answers his DEF** (the spread between enemies is too wide).
+- **Frozen blue X hurt him properly, hold him still for a moment as they do Samus, and stop for a moment when his weapon
+  hits them**; the buzzing sound at their touch goes.
+- **A swing breaks a beam block at once and every time.**
+- **Mega-X takes any weapon**, is knocked back as a charged beam knocks it, and its circling spines answer his hits as
+  they answer Samus's.
+- Order (**Reading**): after the menu, as the lead's "Menu first" has it, unless the lead starts them apart.
