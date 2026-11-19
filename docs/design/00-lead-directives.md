@@ -1861,3 +1861,25 @@ What this fixes:
   spits him out). No other attack frees him.
 - **Without Buer he dies** if he is eaten, as Samus does without bombs.
 - **He is drawn inside the mouth** while held.
+
+## 2026-11-19: advanced souls break Super Missile Gerons; the menu first
+
+> Give advanced red souls the ability to break Super Missile Gerons. This will be part of the logic. Souls that can
+> break Super Missile Gerons will be:
+>
+> Balore, Beam Skeleton, Bomber Armor, Demon Lord, Disc Armor, Flame Demon, Giant Skeleton, Gladiator, Killer Mantle,
+> Legion, Lightning Doll, Nightmare, Red Minotaur, Skull Millione, Valkyrie, Werejaguar, Weretiger
+>
+> Also Shadow Knight (blue soul)
+>
+> Menu first
+
+(The lead's list was one name a line; joined here.)
+
+What this fixes:
+
+- **These 17 red souls and the blue soul Shadow Knight hurt Super Missile Gerons** (Fusion's super-missile weakness);
+  the other red souls keep the missile weakness only. The seed's logic counts one of them where Fusion asks for Super
+  Missiles at a Geron. Fusion has no Super Missile blocks (its missile blocks take any missile), so blocks are
+  unchanged (`m8-soma-mode.md` 57).
+- **Order of work: his Aria-style menu first**, then these souls and Zazabi's grab (the 2026-11-19 answers above).
