@@ -1,6 +1,7 @@
 /* Soma unit, lane X of round 3 (docs/design/m8-soma-x.md): Fusion's X parasites while Soma is the hero. Beside life.c,
- * which gives him what an absorbed X holds (soma_refill_samus); nothing here changes anything unless the switch
- * (SomaState +0) is set.
+ * which gives him what an absorbed X holds (soma_refill_samus); nothing here reads or writes anything unless the
+ * switch (SomaState +0) is set. That matters: Samus in the castle runs Fusion's own code with the switch held at 0,
+ * and there 0x03006800 is her IWRAM code (m3-heroes.md 6), not struct XLane.
  *
  * 1. The X's kind (m8-soma-x.md 1). When a sprite dies into an X, Fusion's XParasiteDetermineColor (vanilla 0x080617C4,
  *    MARS's DetermineXParasiteType) rolls 1-1024 against the sprite's yellow, green and red shares (sPrimarySpriteStats
@@ -14,8 +15,17 @@
  *      than one of her units is missing); every missile kind owned (he always has MP); no power bombs (MARS's
  *      guaranteed red X for a Samus with full energy and missiles, power bombs owned and none left never comes).
  *
- * State: struct XLane at IWRAM 0x03006800-0x03006807 (lane X's reserve 0x03006800-0x0300683F, m8-orchestration.md 9;
- * the rest unused). Fusion's start-up clears it with the rest of IWRAM. */
+ * 2. The red X's colours (m8-soma-x.md 2). Fusion draws the red X in OBJ palette row 2 (its colours 11-15; Samus's
+ *    beams use 1-4 of the same row), loaded when play begins (mf in_game.c: the common sprite palette's six rows into
+ *    rows 2-7) and, for the beams' colours, at each room load. His thrown soul and the blue souls' pictures borrow row
+ *    2 while they are out (soma_gfx.c through Fusion's Samus palette buffer, combat.c sc_spear_active); nothing put
+ *    Fusion's colours back when they were gone, so a red X met after a spear was drawn in the spear's greys.
+ *    soma_x_row2 (a hook in soma_gfx.c soma_update_graphics, reached only with the switch set) keeps row 2 as Fusion
+ *    had it when it is first borrowed and writes it back the first frame nothing borrows it. A return to Samus on the
+ *    station is a fresh start of Fusion today, whose in-game start loads row 2 itself.
+ *
+ * State: struct XLane at IWRAM 0x03006800-0x03006827 (lane X's reserve 0x03006800-0x0300683F, m8-orchestration.md 9;
+ * 0x03006828-0x0300683F unused, the soma-x checks' canary). Fusion's start-up clears it with the rest of IWRAM. */
 #include "numbers.h"
 
 typedef unsigned char u8;
@@ -23,9 +33,11 @@ typedef unsigned short u16;
 typedef unsigned u32;
 
 struct XLane {              /* at 0x03006800 */
-    u8 pad0, pad1;          /* +00 unused */
+    u8 borrowed;            /* +00 1 while a soul of his holds OBJ row 2 (row2 then holds Fusion's colours) */
+    u8 gaveBack;            /* +01 times Fusion's row 2 was written back */
     u16 kinds;              /* +02 X kinds chosen on his figures */
     u16 lastE, lastM;       /* +04 the last choice's energy and missiles as Fusion read them, +06 */
+    u16 row2[16];           /* +08 Fusion's OBJ row 2 when it was first borrowed */
 };
 #define XL (*(volatile struct XLane *)0x03006800)
 
@@ -34,7 +46,8 @@ struct XLane {              /* at 0x03006800 */
 #define SOMA_MP (*(volatile u16 *)0x03006032)
 #define SH_MAXHP (*(volatile u16 *)0x03006128)
 #define SH_MAXMP (*(volatile u16 *)0x0300612A)
-#define MBF_ANY_MISSILE 0x0F        /* mf: missiles, super, ice, diffusion (MARS reads bit 0); no bombs, no power bombs */
+#define PAL_ROW2 ((volatile u16 *)0x05000240)
+#define MBF_ANY_MISSILE 0x0F        /* mf: missiles, super, ice, diffusion (MARS reads bit 0); no power bombs */
 
 extern volatile u8 sa_gEquipment[];             /* +0 energy, +2 max, +4 missiles, +6 max, +8 power bombs, +9 max,
                                                  * +0xA beams, +0xB weapons (missile kinds, bombs, power bombs) */
@@ -81,4 +94,33 @@ void soma_x_kind(u32 type, u32 spriteId)
     }
 #endif
     sa_XParasiteDetermineColor_orig(type, spriteId);
+}
+
+/* Called from soma_gfx.c soma_update_graphics while he is the hero (never with the switch clear: see the head): with 1
+ * on the first frame a soul of his is drawn from row 2 (that frame's palette buffer holds its colours for the VBlank's
+ * copy), with 0 on the first frame nothing borrows it (soma_gfx.c reads +0 itself, so a frame with nothing to change
+ * costs one load: the station's heaviest swings are close to a frame's time, and soma-weapon-gfx-mars-demo found one
+ * frame more of a crouched Claimh Solais when the call was made every frame). The write back goes straight
+ * into palette RAM: once nothing borrows the row his palette buffer's copy stops at row 1 (soma_gfx.c sets its
+ * length to 64 bytes), so nothing writes over it. */
+void soma_x_row2(u32 borrowing)
+{
+    u32 i;
+#ifdef SOMA_MUT_X_ROW2_KEPT             /* the soma-x-red check's breakage: the soul's colours stay, as before */
+    return;
+#endif
+    if (borrowing) {
+        if (!XL.borrowed) {
+            for (i = 0; i < 16; i++)
+                XL.row2[i] = PAL_ROW2[i];
+            XL.borrowed = 1;
+        }
+        return;
+    }
+    if (XL.borrowed) {
+        for (i = 0; i < 16; i++)
+            PAL_ROW2[i] = XL.row2[i];
+        XL.borrowed = 0;
+        XL.gaveBack++;
+    }
 }

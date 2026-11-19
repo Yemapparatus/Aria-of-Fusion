@@ -172,6 +172,8 @@ extern unsigned sc_draw_front(unsigned slot, int bx, int by, unsigned left, unsi
 extern void sc_transfer(void);
 extern unsigned sc_spear_active(void);
 extern const u16 *sc_soul_palette(void);
+extern void soma_x_row2(unsigned borrowing);    /* lane X, round 3 (xpar.c): Fusion's OBJ row 2 given back */
+#define X_ROW2_BORROWED (*(volatile u8 *)0x03006800)  /* lane X: xpar.c struct XLane +0 */
 #define AN_JUMP_MOVING 11   /* rising with a direction held */
 #define AN_REC_STAND 5      /* recovery after a standing swing (sword and heavy classes) */
 #define AN_REC_CROUCH 7     /* recovery after a crouched swing */
@@ -509,6 +511,10 @@ void soma_update_graphics(void)
             sa_gSamusPalette[32 + i] = k ? blend(sp[i], to, k) : sp[i];
         sa_gSamusPalette[32] = sp[0];
         sa_gSamusPaletteLength = 96;
+        if (!X_ROW2_BORROWED)
+            soma_x_row2(1);     /* lane X, round 3 (m8-soma-x.md 2): Fusion's row 2 kept on the first frame */
+    } else if (X_ROW2_BORROWED) {
+        soma_x_row2(0);         /* lane X: given back the first frame nothing borrows it (the red X's colours) */
     }
 }
 

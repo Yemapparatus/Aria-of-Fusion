@@ -37,30 +37,58 @@ soma-x-kind-mars   The same on the bare MARS base (the playtest image's; skipped
                    the Hornoad's red share to 12 in 1024 and adds a guaranteed red X for a Samus with full energy and
                    missiles, power bombs owned and none left; the Soma rule gives him no power bombs.
 
+soma-x-red         The playtest image (as soma-walk builds it: bare MARS base, both modes' pickups). Two tracer
+                   sessions:
+  R  New as SOMA, the journey to the station (soma_walker.to_station), Main Deck room 10 loaded through its door 84
+     (the room of the Gadora at Arachnus's hatch, the one the lead met; soma_walker.warp). Measured: OBJ palette row 2
+     at the arrival (Fusion's: its common sprite palette, mf in_game.c, and Samus's beam colours at 0-4,
+     ProjectileLoadBeamGraphics); while his thrown soul is out (the soul's colours: soma_gfx.c borrows the row); 90
+     frames after it is gone (Fusion's again). Then the Gadora's eye is set to 1 HP and his spear kills it
+     (soma_walker.spear_at): the Gadora becomes a red X (samusCollision 0x11); once no soul of his is out, the X's OAM
+     entry names row 2 and row 2 holds Fusion's colours, as at the arrival and as Samus has them (Y).
+  Y  New as SAMUS (the Samus mode's start under her ship), the same room through the Gadora's own door 86 (she
+     arrives beside it, so it is on screen); the Gadora's eye is set to 0 HP (her beam cannot hurt it): the same red X,
+     its OAM row and row 2's colours.
+  The tail of lane X's IWRAM reserve (0x03006828-0x0300683F) holds a pattern written at the arrival to the end of R
+  (a canary: nothing else writes there).
+
 Mutations (SOMA_X_MUTATE, each a build define), each must make its check fail:
   hers      soma-x-kind: the X's kind is chosen on Samus's figures as before (SOMA_MUT_X_KIND_HERS): K full gives
             yellow.
+  kept      soma-x-red: row 2 keeps the soul's colours after it is gone, as before (SOMA_MUT_X_ROW2_KEPT): the red X
+            is drawn in them.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
 import os
 
 from . import _common as C
+from . import adventure_play as AP
+from . import heroes_play as H
+from . import samus_mode as M
 from . import soma_visitor as V
+from . import soma_walker as SW
 from .samus_freeze import spawn
 from .soma_life import Play, SPRITES, SPR, F_X, F_Y, G_EQ
+from .soma_quarantine_bay import build_image
 
-MUT_DEFINES = {"hers": "SOMA_MUT_X_KIND_HERS"}
+import sram_trace as T  # noqa: E402
+
+MUT_DEFINES = {"hers": "SOMA_MUT_X_KIND_HERS", "kept": "SOMA_MUT_X_ROW2_KEPT"}
 TUBE_ROOM = 0x0001                # fusion:s1-west-tube, Sector 1 room 49 (as soma-exp)
 HORNOAD = 0x12                    # mf PSPRITE_HORNOAD
+GADORA_ARACHNUS = 0x8F            # mf PSPRITE_GADORA_ARACHNUS
+GADORA_EYE = 0x47                 # mf SSPRITE_GADORA_EYE (secondary)
 X_ID = 0x38                       # mf PSPRITE_X_PARASITE
 YELLOW, GREEN, RED = 0x0F, 0x10, 0x11       # mf SSC_YELLOW_X_PARASITE_SPAWN_ON_ROOM_LOAD, SSC_GREEN_, SSC_RED_
 NAMES = {YELLOW: "yellow", GREEN: "green", RED: "red"}
 SOMA_ON, SOMA_HP, SOMA_MP = 0x03006000, 0x03006030, 0x03006032
 SH = 0x03006120                   # hero.c SomaHero: +8 max HP, +0xA max MP
 STATS = 0x082E4D4C                # Fusion's sPrimarySpriteStats (vanilla address; the same in the MARS bases)
+PAL_ROW2 = 0x05000240
 XL = 0x03006800                   # xpar.c struct XLane (lane X's reserve 0x03006800-0x0300683F)
 CANARY, CANARY_N = 0x03006828, 0x18
+SPEARS, GUARD = 0x03006228, 0x030061C4   # combat.c struct Cmb +0x28 (the six spears), struct Guard
 N = 12                            # kills a case
 MISSILE_BITS = 0x0F               # mf MBF_ANY_MISSILE (MARS reads bit 0 alone)
 
@@ -274,5 +302,162 @@ def soma_x_kind(check="soma-x-kind", base=None):
     return not problems, res
 
 
+# ---------------------------------------------------------------- the Gadora's red X
+
+def row2(t):
+    m = bytes(t.mem(PAL_ROW2, 32))
+    return [m[2 * i] | m[2 * i + 1] << 8 for i in range(16)]
+
+
+def sprite_list(t):
+    m = bytes(t.mem(SPRITES, 24 * SPR))
+    out = []
+    for i in range(24):
+        s = m[i * SPR:(i + 1) * SPR]
+        if s[0] & 1:
+            out.append({"slot": i, "id": s[0x1D], "secondary": bool(s[0x34] & 0x80), "pose": s[0x24],
+                        "collision": s[0x25], "health": s[0x14] | s[0x15] << 8, "parent": s[0x23],
+                        "x": s[4] | s[5] << 8, "y": s[2] | s[3] << 8})
+    return out
+
+
+def x_oam(t):
+    """The OAM entries of the X's 16 x 16 frames (mf sXParasiteOam_*: tiles 0x1C0-0x1CA): (tile, palette row)."""
+    m = bytes(t.mem(0x07000000, 0x400))
+    out = []
+    for i in range(128):
+        a0, a2 = m[8 * i] | m[8 * i + 1] << 8, m[8 * i + 4] | m[8 * i + 5] << 8
+        if a0 & 0x0300 == 0x0200:                   # not drawn
+            continue
+        if 0x1C0 <= a2 & 0x3FF <= 0x1CB:
+            out.append({"slot": i, "tile": a2 & 0x3FF, "row": a2 >> 12})
+    return out
+
+
+def soul_out(t):
+    """His thrown soul or a blue soul is out (the borrowers of row 2, combat.c sc_spear_active): a spear's on byte
+    (struct Cmb +0x28, six of 0x18 bytes) or Buer's and the other blue souls' switch (struct Guard +0, 0x030061C4)."""
+    m = bytes(t.mem(SPEARS, 6 * 0x18))
+    return any(m[0x18 * k] for k in range(6)) or t.read(GUARD, 8) != 0
+
+
+def gadora(t):
+    ss = sprite_list(t)
+    g = [s for s in ss if not s["secondary"] and s["id"] == GADORA_ARACHNUS]
+    eye = [s for s in ss if s["secondary"] and s["id"] == GADORA_EYE and g and s["parent"] == g[0]["slot"]]
+    return (g[0] if g else None), (eye[0] if eye else None)
+
+
+def red_session(img, out, want, hero):
+    t = T.Tracer(img, os.path.join(out, "tmp-" + hero), timeout=110)
+    P, r, log = [], {}, {}
+    p = AP.Play(t, P)
+    w = SW.Walker(t, out, log)
+    tag = "R" if hero == "soma" else "Y"
+    try:
+        if hero == "soma":
+            r["release"] = SW.to_station(t, p, P)
+        else:
+            H.new_game(p, 0, P, "New as SAMUS")
+            r["release"] = M.release(t)
+            t.keys("RIGHT")
+            t.run(2)
+            t.keys("none")
+            t.run(20)
+        SW.warp(t, 0, 84 if hero == "soma" else 86)    # she arrives beside the Gadora (on screen), he walks there
+        t.run(30)
+        r["at_arrival"] = [t.read(F_X, 16), t.read(F_Y, 16)]
+        r["room"] = "%d/%d" % (t.read(SW.AREA, 8), t.read(SW.ROOM, 8))
+        r["on"] = t.read(SOMA_ON, 8)
+        want(r["room"] == "0/10" and r["on"] == (1 if hero == "soma" else 0), "%s: not %s in 0/10: %r %r", tag,
+             hero, r["room"], r["on"])
+        g, eye = gadora(t)
+        r["gadora"] = g
+        r["eye"] = eye
+        want(g is not None and eye is not None, "%s: no Gadora with its eye in 0/10", tag)
+        r["row2_arrival"] = row2(t)
+        if hero == "soma":
+            r["reserve_at_arrival"] = bytes(t.mem(XL, 0x40)).hex()
+            for i in range(CANARY_N):
+                t.write(CANARY + i, 8, 0xA5 ^ i)
+            t.keys("UP+B")                          # his red soul, thrown where he faces
+            t.run(3)
+            t.keys("none")
+            t.run(8)
+            r["row2_soul_out"] = row2(t)
+            r["borrowing"] = soul_out(t)
+            t.shot(os.path.join(out, "R-soul-out.png"))
+            for _ in range(240):
+                t.run(1)
+                if not soul_out(t):
+                    break
+            t.run(90)
+            r["row2_after_soul"] = row2(t)
+            want(r["row2_soul_out"] != r["row2_arrival"], "R: the thrown soul did not borrow row 2 (%r)",
+                 r["row2_soul_out"])
+            want(r["row2_after_soul"] == r["row2_arrival"], "R: row 2 after the soul is gone is not Fusion's: %r, at the "
+                 "arrival %r", r["row2_after_soul"], r["row2_arrival"])
+            if eye:
+                t.write(SPRITES + eye["slot"] * SPR + 0x14, 16, 1)
+            e = {}
+            r["killed"] = SW.spear_at(t, w, GADORA_ARACHNUS, e)
+            r["spear"] = e.get("spear")
+            r["at"] = [t.read(F_X, 16), t.read(F_Y, 16)]
+            want(r["killed"], "R: his spear did not kill the Gadora: %r", e)
+        else:
+            if eye:
+                t.write(SPRITES + eye["slot"] * SPR + 0x14, 16, 0)
+        xs = []
+        for f in range(400):
+            t.run(1)
+            xs = [s for s in sprite_list(t) if s["id"] == X_ID and not s["secondary"] and s["pose"] in (0x5C, 0x5D)]
+            if xs and (hero != "soma" or not soul_out(t)):
+                break
+        t.run(2)
+        r["x"] = xs
+        r["x_frames"] = f
+        r["x_oam"] = x_oam(t)
+        r["row2_red_x"] = row2(t)
+        t.shot(os.path.join(out, tag + "-red-x.png"))
+        want(len(xs) == 1 and xs[0]["collision"] == RED, "%s: the Gadora did not become one red X: %r", tag, xs)
+        want(r["x_oam"] and all(o["row"] == 2 for o in r["x_oam"]), "%s: the X's OAM entries are not row 2: %r", tag,
+             r["x_oam"])
+        want(r["row2_red_x"] == r["row2_arrival"], "%s: row 2 under the red X is not Fusion's: %r, at the arrival %r",
+             tag, r["row2_red_x"], r["row2_arrival"])
+        if hero == "soma":
+            r["canary"] = bytes(t.mem(CANARY, CANARY_N)) == bytes(0xA5 ^ i for i in range(CANARY_N))
+            r["reserve_at_end"] = bytes(t.mem(XL, 0x40)).hex()
+            want(r["canary"], "R: the canary at 0x03006828-0x0300683F was written by someone: %s", r["reserve_at_end"])
+    finally:
+        t.close()
+    return r
+
+
+def soma_x_red(check="soma-x-red"):
+    if C.base_unavailable("mars"):
+        return C.base_unavailable("mars")
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_X_MUTATE", "")
+    img, info = build_image(check, mut, MUT_DEFINES, "mars")
+    res, problems = {"mutation": mut or None, "base": "mars"}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res["R"] = red_session(img, out, want, "soma")
+    res["Y"] = red_session(img, out, want, "samus")
+    rr, yy = res["R"], res["Y"]
+    want(rr.get("row2_arrival") == yy.get("row2_arrival"), "row 2 at the arrival differs: Soma %r, Samus %r",
+         rr.get("row2_arrival"), yy.get("row2_arrival"))
+    want(rr.get("row2_red_x") == yy.get("row2_red_x"), "row 2 under the red X differs: Soma %r, Samus %r",
+         rr.get("row2_red_x"), yy.get("row2_red_x"))
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
 CHECKS = {"soma-x-kind": soma_x_kind,
-          "soma-x-kind-mars": lambda: soma_x_kind("soma-x-kind-mars", "mars")}
+          "soma-x-kind-mars": lambda: soma_x_kind("soma-x-kind-mars", "mars"),
+          "soma-x-red": soma_x_red}
