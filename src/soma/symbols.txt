@@ -139,3 +139,7 @@ soma_pk_aria_icons0             0x081C5E00  data   aria     # Aria's item icon s
 soma_pk_aria_icons1             0x081C7E04  data   aria     # icons 65-128
 soma_pk_aria_icons2             0x081C9E08  data   aria     # icons 129-192
 soma_pk_aria_row6               0x08209A40  data   aria     # Aria's OBJ row 6 as the castle holds it: every item icon's colours (tools/spikes/soma-pickups/aria_icons.py)
+# Lane P7, round 3 (m8-soma-pickups.md 16, pickups.c): a canister broken as Aria breaks its soul canisters (tools/spikes/soma-pickups/canister_break.py)
+soma_pk_aria_common             0x081C15F8  data   aria     # Aria's common sheet (cvaos 0x081C15F4) past its 4-byte header: 16 tiles a row; the puffs', souls', sparkles' and burst's cells
+soma_pk_aria_frames             0x0820ED60  data   aria     # Aria's common frame set (cvaos sub_0803B924's 0x0820ED60): u16 frames, u16 animations, frames (16 B: +5 parts, +0xC 12-byte parts), -, animations
+soma_pk_aria_particles          0x085251A8  data   aria     # cvaos 0x085251A8: particle kinds, 8 B, +4 the animation (sub_08045B44, sub_080450C8); kind 8 a soul's sparkle
