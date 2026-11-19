@@ -1,8 +1,9 @@
 """The waterfall before the Forbidden Area throws Samus back unless she has the Gravity Suit and is speed-boosting or
 shinesparking (the lead's sixth play report, 2026-11-16: "The waterfall leading to Forbidden should be inaccessible
 without gravity suit"; and 2026-11-18: "change the waterfall so the requirement is two-pronged: Must have gravity suit,
-and must be speed-boosting or shinesparking to get through"; src/samus/samus.c waterfall_check;
-docs/design/m7-sixth-report.md 3 and 25).
+and must be speed-boosting or shinesparking to get through"; and the same day: "the waterfall needs to be a one-way
+passage if you don't have the requirements": from the Forbidden Area's side, the right, she walks through;
+src/samus/samus.c waterfall_check; docs/design/m7-sixth-report.md 3, 25 and 34).
 
 samus-waterfall-mars-demo   The demo image of `make demo-mars`. Tracer sessions, each under a minute, each put in
   07-33 by Aria's room request. The room (512 px wide): the pool, x 64-383, its floor at y 1216 and its surface at
@@ -14,16 +15,20 @@ samus-waterfall-mars-demo   The demo image of `make demo-mars`. Tracer sessions,
   S  New as SAMUS, her suits taken off, the same walk: thrown back (the unit's count of throws at EWRAM 0x0203F698
      rises), never past x 352, and at least 10 px back from the furthest she got.
   G  the same with the Gravity Suit alone: thrown back as S.
-  B  her whole kit (suitMisc 0x7F), on the right side's ground (x 460), LEFT: once Fusion has her running, her Speed
+  B  her whole kit (suitMisc 0x7F), on the left side's ground (x 40), RIGHT: once Fusion has her running, her Speed
      Booster run is put in place (Fusion's run counter, gSamusData +0x0F, 160, past the 140 of its boost cap; her x
-     velocity -0xA0, the boost's cap: the room is too short for the 140 frames of run-up), and Fusion's own running
-     keeps it (its speedboosting counter, +6, counts). Judged: no throw, she gets 16 px past the zone (x below 328),
-     and the counter ran on at least 20 frames.
+     velocity 0xA0, the boost's cap: the room is too short for the 140 frames of run-up), and Fusion's own running
+     keeps it (its speedboosting counter, +6, counts; over the pool she runs on its surface, samus-undine). Judged: no
+     throw, she gets 16 px past the zone (x 408 or more, or into the next room), and the counter ran on at least 20
+     frames. (Until the one-way rule B ran from the right side, LEFT; that side now passes with no requirement.)
   K  her whole kit, on the left side's ground (x 40): a shinespark stored (gSamusAnimationInfo.shinesparkTimer, 180),
      A, then RIGHT held: Fusion's own sideways shinespark at the surface level. Judged: no throw, the spark pose (0x24)
      seen, and she gets 16 px past the zone (x 408 or more, or into the next room).
+  F  her suits taken off, on the right side's ground (x 460), LEFT for 110 frames: the way back from the Forbidden
+     Area. Judged: no throw, and she gets 16 px past the zone (x below 328).
 Mutations: SAMUS_WATERFALL_MUTATE=none (SM_MUT_NO_WATERFALL): S and G walk through; =gravity
-(SM_MUT_WATERFALL_GRAVITY_ONLY): the suit alone lets her through, as before 2026-11-18; G fails.
+(SM_MUT_WATERFALL_GRAVITY_ONLY): the suit alone lets her through, as before 2026-11-18; G fails; =bothways
+(SM_MUT_WATERFALL_BOTH_WAYS): thrown back from either side, as before the one-way rule; F fails.
 
 samus-undine-mars-demo   Her Speed Booster run on the water (the lead, 2026-11-18: "make it so Samus has the undine
   effect while she's running in a speed boost, so she can run along the surface of the water, but only while in a
@@ -165,7 +170,8 @@ def samus_waterfall(check="samus-waterfall-mars-demo", base="mars-demo"):
     opts = dict(C.base_opts(base))
     opts.update(W.starts())
     if mut:
-        opts["defines"] = {{"none": "SM_MUT_NO_WATERFALL", "gravity": "SM_MUT_WATERFALL_GRAVITY_ONLY"}[mut]: 1}
+        opts["defines"] = {{"none": "SM_MUT_NO_WATERFALL", "gravity": "SM_MUT_WATERFALL_GRAVITY_ONLY",
+                            "bothways": "SM_MUT_WATERFALL_BOTH_WAYS"}[mut]: 1}
     img, _ = C.build_variant("waterfall-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -177,16 +183,20 @@ def samus_waterfall(check="samus-waterfall-mars-demo", base="mars-demo"):
     n = res["N"] = session(img, out, "N", 1)
     s = res["S"] = session(img, out, "S", 0, suit=0)
     g = res["G"] = session(img, out, "G", 0, suit=0x20)
-    b = res["B"] = session(img, out, "B", 0, suit=0x7F, mode="boost", at=RIGHT_AT, way="LEFT")
+    b = res["B"] = session(img, out, "B", 0, suit=0x7F, mode="boost", at=LEFT_AT, n=90)
     k = res["K"] = session(img, out, "K", 0, suit=0x7F, mode="spark", at=LEFT_AT)
-    for key, r in (("N", n), ("S", s), ("G", g), ("B", b), ("K", k)):
+    f = res["F"] = session(img, out, "F", 0, suit=0, at=RIGHT_AT, way="LEFT", n=110)
+    for key, r in (("N", n), ("S", s), ("G", g), ("B", b), ("K", k), ("F", f)):
         want(r.get("room") == [7, 33], "%s: not in 07-33: %r", key, r)
     want(n.get("state14") and n["max_x"] < ZONE_X + 8, "N: Soma was not thrown back by the falling water: %r", n)
     for key, r, what in (("S", s, "without the Gravity Suit"), ("G", g, "with the Gravity Suit, walking")):
         want(r.get("throws", 0) >= 1 and r["max_x"] < ZONE_X + 8 and r["max_x"] - r["last_x"] >= 10,
              "%s: %s she was not thrown back before the zone (x %d): %r", key, what, ZONE_X, r)
-    want(b.get("throws") == 0 and b["min_x"] < ZONE_X - 16 and b.get("boosting", 0) >= 20,
+    want(b.get("throws") == 0 and (b["max_x"] >= ZONE_END + 16 or b["room"] != b["room_end"])
+         and b.get("boosting", 0) >= 20,
          "B: with the Gravity Suit on a Speed Booster run she did not pass the falling water: %r", b)
+    want(f.get("throws") == 0 and f["min_x"] < ZONE_X - 16,
+         "F: from the Forbidden Area's side, with no suit, she did not pass the falling water: %r", f)
     want(k.get("throws") == 0 and (k["max_x"] >= ZONE_END + 16 or k["room"] != k["room_end"])
          and 0x24 in k.get("poses", []),
          "K: with the Gravity Suit in a shinespark she did not pass the falling water: %r", k)

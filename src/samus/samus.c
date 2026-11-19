@@ -574,6 +574,7 @@ static int water(int x, int y)
 #define UNDINE_ON      (*(volatile u8 *)(LATE + 0))
 #define UNDINE_FRAMES  (*(volatile u16 *)(LATE + 2))
 #define UNDINE_BAND    8
+#define HOLD_WAITS     (*(volatile u16 *)(LATE + 0x0E))   /* m7 33: frames her run waited under a hold */
 
 /* The band at (x, y), whose cell b the caller has read: also over a water cell that is a slope (07-33's pool edge).
  * Inlined, and asked only where a cell would otherwise be air or a slope, with its water bit first, so that a query
@@ -1694,74 +1695,6 @@ static void stair_snap(int before)
         CTL32(0xD8)++;
 }
 
-/* The lead's sixth play report (2026-11-18): "Samus bonks on the ledge at the start of the hallway leading to the
- * waterfall", and, asked where: "The ledge is in 07-20, coming back from the waterfall. It blocked a shinespark
- * started horizontally in the warp room heading to the right through the doorway." Fusion keeps a sideways
- * shinespark at one height and counts it as mid-air (mf samus.c: SamusCheckLandingCollision, asked every frame of
- * it), so a slope that rises under her feet is a landing, and a landing ends the spark (mf SamusSetLandingPose: a
- * run when the spark's direction is held, else the bonk, SPOSE_DELAY_AFTER_SHINESPARKING). Fusion's rooms keep
- * slopes off its spark lanes; the castle's floors are full of them, and 07-20's first is the 16 px mound of 1:4
- * slopes 32 px in from the door: a spark from the warp room (07-40) through 07-19 bonked there (measured, RIGHT let
- * go: pose 0x25 at x 62). Fusion starts a spark from the ground with a hop and flies it 8 px above the floor
- * (measured: y 151 over 07-20's floor, where Soma stands at 159). So Fusion's straight line stays, and only where
- * Aria's floor rises into the clearance the spark started with does the line rise with it, as her feet do when she
- * runs (stair_snap's rule: the surface under her centre, within SNAP_UP above or SNAP_DOWN below; and under both
- * feet, the highest, so that Fusion's probe of either foot finds no slope to land on); past it, it comes down with
- * the floor again, but only as far as it rose, never below the line Fusion gave it (a spark over a pit or a slope
- * going down flies on straight, as Fusion's does). Before Fusion's collision, with her previous y moved too. A rise
- * further than SNAP_UP in a frame is a wall and still ends the spark. EWRAM (the late block): +0x0E u8 the clearance
- * (her feet above the floor when the spark is asked for, in the delay's pose SPOSE_DELAY_BEFORE_SHINESPARKING; 0
- * with no floor within SPARK_REACH), +0x0F u8 px the line now stands above Fusion's. SM_MUT_SPARK_LANDS (the
- * samus-spark-ride check's breakage): Fusion's own rule. m7-sixth-report.md 31. */
-#define SPARK_GAP      (*(volatile u8 *)(LATE + 0x0E))
-#define SPARK_RISE     (*(volatile u8 *)(LATE + 0x0F))
-#define SPARK_REACH    16                /* px: a floor further below her than this at the start is none */
-
-static void spark_ride(void)
-{
-    u8 pose = F8(gSamusData + 1);
-    int x, f, k, e, s, d;
-    u16 y;
-#ifdef SM_MUT_SPARK_LANDS
-    return;
-#endif
-    if (pose != 0x24 || F8(gSamusData + 3) != 1) {     /* mf FORCED_MOVEMENT_SIDEWARDS_SHINESPARK */
-        if (pose == 0x23) {                            /* SPOSE_DELAY_BEFORE_SHINESPARKING: how far above the */
-            x = F16(gSamusData + 0x16) >> 2;           /* floor Fusion holds her (its hop: 8 px, measured) */
-            f = (F16(gSamusData + 0x18) >> 2) + 1;
-            for (d = 0; d < SPARK_REACH && !floor_solid_px(x, f + d); d++)
-                ;
-            SPARK_GAP = (u8)(d < SPARK_REACH ? d : 0);
-            SPARK_RISE = 0;
-        }
-        return;
-    }
-    x = F16(gSamusData + 0x16) >> 2;
-    y = F16(gSamusData + 0x18);
-    f = (y >> 2) + 1 + SPARK_GAP;                      /* the floor her clearance keeps */
-    s = aria_surface(x, f);
-    for (k = -ARIA_FOOT; k <= ARIA_FOOT; k += 2 * ARIA_FOOT) {
-        e = aria_surface(x + k, f);
-        if (e >= 0 && e >= f - SNAP_UP && (s < 0 || e < s))
-            s = e;                                     /* the highest under her (a foot against a block's face, */
-    }                                                  /* more than SNAP_UP, is a wall and is left out) */
-    if (s < 0)
-        return;                                        /* nothing under her line: on, straight */
-    d = f - s;                                         /* > 0 the floor rose into it, < 0 it fell away */
-    if (!d)
-        return;
-    if (d < 0) {
-        d = -d < SPARK_RISE ? d : -(int)SPARK_RISE;    /* down only as far as she rose */
-        if (!d)
-            return;
-    }
-    k = SPARK_RISE + d;
-    SPARK_RISE = (u8)(k > 0xFF ? 0xFF : k);
-    y = (u16)(y - d * 4);
-    F16(gSamusData + 0x18) = y;
-    F16(gPreviousYPosition) = y;
-}
-
 /* m5 (water, above): the line's depth for her pose, or 0 (the suit, the test switch). Before her physics and again
  * before Fusion's collision (a pose may change in between). */
 static void float_depth(void)
@@ -2224,12 +2157,20 @@ static void splash_check(void)
  * Pose, mf sprite_util.c, read; Fusion also holds it at 1 through a shinespark) or in a shinespark's poses
  * (SPOSE_DELAY_BEFORE_SHINESPARKING..SPOSE_DELAY_AFTER_SHINESPARKING, 0x23-0x25); otherwise she is thrown back as
  * before. m7-sixth-report.md 25.
- * WFALL+0 u16 throws, +2 test switch (bit 0: never), +4 u16 frames she was inside a push zone (+6 puzzle_check's).
- * SM_MUT_NO_WATERFALL is the check's breakage; SM_MUT_WATERFALL_GRAVITY_ONLY the second: the suit alone, as before. */
+ * The lead, 2026-11-18: "the waterfall needs to be a one-way passage if you don't have the requirements. Currently I
+ * can't get back through from the other side". The way into the Forbidden Area runs out of 07-33 on the right (its
+ * bottom-right door, 07-27, 10-07), so she is thrown back only when she came into the zone from its left: on every
+ * frame outside it the side of its centre she stands on is kept (WFALL+3 bit 0, the far side), and from the far side
+ * she walks through, with the requirements or without.
+ * WFALL+0 u16 throws, +2 test switch (bit 0: never), +3 u8 bit 0 she was last outside the zone on its far side, +4 u16
+ * frames she was inside a push zone (+6 puzzle_check's). SM_MUT_NO_WATERFALL is the check's breakage;
+ * SM_MUT_WATERFALL_GRAVITY_ONLY the second: the suit alone, as before; SM_MUT_WATERFALL_BOTH_WAYS the third: thrown
+ * back from either side, as before the one-way rule. */
 #define WFALL          0x0203F698u
 #define WFALL_THROWS   (*(volatile u16 *)WFALL)
 #define WFALL_SWITCH   (*(volatile u8 *)(WFALL + 2))
 #define WFALL_INSIDE   (*(volatile u16 *)(WFALL + 4))
+#define WFALL_FAR      (*(volatile u8 *)(WFALL + 3))
 extern const u8 *const sm_aria_zone_lists[];
 static void waterfall_check(void)
 {
@@ -2239,13 +2180,6 @@ static void waterfall_check(void)
     s32 x, y;
     if ((WFALL_SWITCH & 1) || !(KINDS & K_ZONE))
         return;
-#ifdef SM_MUT_WATERFALL_GRAVITY_ONLY
-    if (F8(F_EQUIPMENT_C) & 0x20)
-        return;
-#else
-    if ((F8(F_EQUIPMENT_C) & 0x20) && (F8(gSamusData + 6) || (pose >= 0x23 && pose <= 0x25)))
-        return;                                        /* the suit, and a Speed Booster run or a shinespark */
-#endif
     for (e = 0x1B; e <= 0x48 && !ent; e++)
         if ((*(volatile u32 *)(0x020004E4u + e * 0x84) | 1) == ((u32)sm_aria_object0c_update | 1))
             ent = (const volatile u8 *)(0x020004E4u + e * 0x84);
@@ -2254,11 +2188,25 @@ static void waterfall_check(void)
     x = ((s32)(s16)F16(gSamusData + 0x16) >> 2) - X_OFF;
     y = (s32)(s16)F16(gSamusData + 0x18) >> 2;
     for (z = sm_aria_zone_lists[*(const volatile s16 *)(ent + 0x30)]; *(const u16 *)z != 3; z += 16) {
-        s32 zx = *(const s16 *)(z + 8), zy = *(const s16 *)(z + 0x0A);
-        if (*(const u16 *)z != 2 || x < zx || x > zx + *(const u16 *)(z + 0x0C) || y < zy
-            || y > zy + *(const u16 *)(z + 0x0E))
+        s32 zx = *(const s16 *)(z + 8), zy = *(const s16 *)(z + 0x0A), zw = *(const u16 *)(z + 0x0C);
+        if (*(const u16 *)z != 2)
             continue;
+        if (x < zx || x > zx + zw || y < zy || y > zy + *(const u16 *)(z + 0x0E)) {
+            WFALL_FAR = (u8)(x > zx + zw / 2);         /* outside: the side she stands on */
+            continue;
+        }
         WFALL_INSIDE++;
+#ifndef SM_MUT_WATERFALL_BOTH_WAYS
+        if (WFALL_FAR & 1)
+            return;                                    /* from the Forbidden Area's side: one way */
+#endif
+#ifdef SM_MUT_WATERFALL_GRAVITY_ONLY
+        if (F8(F_EQUIPMENT_C) & 0x20)
+            return;
+#else
+        if ((F8(F_EQUIPMENT_C) & 0x20) && (F8(gSamusData + 6) || (pose >= 0x23 && pose <= 0x25)))
+            return;                                    /* the suit, and a Speed Booster run or a shinespark */
+#endif
         if (pose < 0x11 || pose > 0x14) {              /* not already hurt or thrown (SPOSE_GETTING_HURT..
                                                         * SPOSE_GETTING_KNOCKED_BACK_IN_MORPH_BALL) */
             sm_SamusSetPose(0xF9);                     /* SPOSE_KNOCKBACK_REQUEST */
@@ -2971,6 +2919,28 @@ void sm_update(u8 *e)
         newk = keys & ~CTL16(0x1A);
         CTL16(0x1A) = keys;
     }
+#ifndef SM_MUT_BOOST_ENDS_IN_HOLD
+    /* The lead, 2026-11-18: "Can you make it so Shinespark charge and speed booster persist when going through area
+     * transition doors?". The wooden door beside each of the castle's transition rooms holds the hero while it opens
+     * and closes, and Aria gives the hero no keys while it holds him (SetPlayerInput, above). Measured at 00-05's
+     * door (tools/spikes/samus-mode, a scratch walker; MARS demo): going in, the 188 frames of its opening run no
+     * update of hers, so her run waited there, but the 40 frames of its closing do, with no keys: Fusion skidded her
+     * (SPOSE_SKIDDING) and the Speed Booster run was gone; going out, the hold begins as she reaches the door, and her
+     * run was gone in a frame. A stored shinespark already waits under any hold (SPARK_HELD, above). So while Aria
+     * holds her with no keys and Fusion has her speed-boosting (gSamusData.speedboostingCounter, +6, held at 1
+     * through a shinespark too) or in a shinespark's poses (0x23-0x25), her frame is not run, as on the door's own
+     * opening frames: her run, its speed and its counters wait as they are and go on when Aria gives her keys again
+     * (its walk through the door, or the player's); her last figure is drawn meanwhile (sm_aria_draw). Any hold, not
+     * only a door's: a cutscene that stops her mid-run lets her run on after it. LATE+0x0E u16 frames waited.
+     * SM_MUT_BOOST_ENDS_IN_HOLD (the samus-door-boost check's breakage): her frame runs with no keys, as before. */
+    if (!keys && SPARK_HELD && !(CTL[1] & 1)) {
+        u8 hp = *(volatile u8 *)SB(gSamusData + 1);
+        if (*(volatile u8 *)SB(gSamusData + 6) || (hp >= 0x23 && hp <= 0x25)) {
+            HOLD_WAITS++;
+            return;
+        }
+    }
+#endif
     /* CTL+0xBB bit2 (test, off by default): at HP 0 slot 0 is handed to Soma's own update (vanilla 0x0801B0D8, the
      * update a plain image has in slot 0), which runs Aria's death (state 0x10), game over and the kernel's restore.
      * Measured (verifier, 2026-11-11): without it she stands at HP 0 and play goes on; with it Aria's game over
@@ -3228,7 +3198,6 @@ void sm_update(u8 *e)
         if (GEAR_PUSH)
             F16(gSamusData + 0x16) = (u16)(F16(gSamusData + 0x16) + GEAR_PUSH);
         stair_snap(1);                                 /* m5: her feet on Aria's floor (above) */
-        spark_ride();                                  /* m7 31: and a sideways spark's, on the ground */
         plat_catch();                                  /* m5 34: a platform that rose into her is a crossing */
         sm_SamusUpdateCollisionData();
         stair_snap(0);

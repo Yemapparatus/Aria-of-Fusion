@@ -863,6 +863,8 @@ switching each new piece off with its mutation define):
 
 ## 31. Her sideways shinespark rides the castle's slopes (the bonk at 07-20's first ledge)
 
+**Undone the same day at the lead's word (section 32).** Kept as the record of what was measured.
+
 **The lead** (`00-lead-directives.md`, 2026-11-18): "Samus bonks on the ledge at the start of the hallway leading to
 the waterfall, she should be able to store a shinespark here", and, asked where: "The ledge is in 07-20, coming back
 from the waterfall. It blocked a shinespark started horizontally in the warp room heading to the right through the
@@ -914,3 +916,61 @@ Mutation `lands` (`SM_MUT_SPARK_LANDS`): the bonk at x 62; fails.
 ASSUMED: a Speed Booster run in 07-20 (the lead's "store a shinespark here") needed no change: the item's first
 measurements (walks and runs put in place from x 8, with and without the Gravity Suit, enemies held off) went over
 the mound without a stop.
+
+## 32. Section 31 undone: her spark ends at a slope as Fusion's does
+
+**The lead** (`00-lead-directives.md`, 2026-11-18, "the slope ride undone"): "Samus should hit the slope and
+transition into a running speed boost. Maybe we should undo that one", and, asked about the case where the spark's
+direction is not held: "Fusion's rule exactly". So `spark_ride` (section 31) is removed with its check
+(`samus-spark-ride-mars-demo`) and its two bytes of the late block (+0x0E, +0x0F free again); `samus-stairs-mars-demo`
+judges Fusion's rule at 00-00's stairs again, as before section 31. At 07-20's mound her spark ends into a Speed
+Booster run when RIGHT is held (VERIFIED, section 31: pose 3, speed 160) and bonks when it is not (pose 0x25 at
+x 62), as Fusion's does at its own slopes.
+
+## 33. Her Speed Booster run and a stored shinespark through the castle's area doors
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "Can you make it so Shinespark charge and speed booster persist
+when going through area transition doors?" **Reading:** the wooden doors beside the castle's transition rooms (not the
+crossings to the station).
+
+**What happened** (VERIFIED, 2026-11-18, MARS demo, a scratch walker over Aria's room request; 00-05's door beside
+the transition room 00-04). The door holds the hero while it opens and closes. Aria gives the hero no keys while it
+holds him (`SetPlayerInput`; she reads the player's keys since m5, so that she stands through scenes). Going in
+(00-04, RIGHT): the 188 frames of the opening run no update of the hero, so her run waited there; Aria then walks her
+5 frames, and the 40 frames of the closing run her update with no keys: Fusion skidded her (pose 0x1F) and the run was
+gone. Going out (00-05, LEFT): the hold begins as she reaches the door (x 24) and her update runs with no keys for its
+64 frames: the run was gone in one frame, and Aria's walk through the door took her out at walking speed. A stored
+shinespark already lasted through both (157 frames left before, 155 after going in; 156 in 00-04 going out): it waits
+under any hold since section 16 (`SPARK_HELD`).
+
+**Now** (`src/samus/samus.c` `sm_update`, before her swap): while Aria holds her with no keys and Fusion has her
+speed-boosting (`speedboostingCounter`, held at 1 through a shinespark too) or in a shinespark's poses (0x23-0x25), her
+frame is not run, as on the door's own opening frames: the run, its speed and its counters wait and go on when Aria
+gives keys again (its walk through the door, or the player's), and her last figure is drawn meanwhile. Any hold, not
+only a door's: a scene that stops her mid-run lets her run on after it. RAM: the late block's +0x0E u16 frames waited
+(`m3-heroes.md` 6).
+
+Check `samus-door-boost-mars-demo` (new; `tools/emu_checks/samus_late.py`). VERIFIED (2026-11-18): in, 40 frames
+waited, then running at 160 with the counter at 47 in 00-05; out, 65 frames waited at the door, then running at -160
+with the counter at 18 in 00-04; store, 60 frames stored at x 200 of 00-04, 35 left once the door let her go in
+00-05; no skid. Mutations: `ends` (`SM_MUT_BOOST_ENDS_IN_HOLD`): in standing at x 72, out at -90 with the counter 0;
+fails. `spark` (`SM_MUT_SPARK_RUNS`): 0 left; fails.
+Not covered: the crossings between the castle and the station (an engine handoff; her run is not carried there);
+a sideways shinespark flown into a closed door (it ends on the door as on any wall, Fusion's rule).
+
+## 34. The waterfall is one way without the requirements
+
+**The lead** (`00-lead-directives.md`, 2026-11-18): "the waterfall needs to be a one-way passage if you don't have
+the requirements. Currently I can't get back through from the other side".
+
+The way into the Forbidden Area leaves 07-33 by its bottom-right door (07-27, then 10-07; section 3), so the far side
+is the right. `waterfall_check` (`src/samus/samus.c`) now keeps, on every frame she is outside the push zone, which
+side of its centre she stands on (WFALL+3 bit 0); when she comes into the zone from the far side she walks through,
+with the Gravity Suit and a run or without; from the pool's side the rule of section 25 stands. The zone and its data
+are Aria's (section 3); the far side being the right is this zone's (the only kind-2 zone in the castle).
+
+Check `samus-waterfall-mars-demo`, extended: F, no suit, from the right side's ground (x 460) LEFT for 110 frames;
+and B (the Gravity Suit and a Speed Booster run) now runs from the left side, RIGHT, since the right side no longer
+asks for anything. VERIFIED (2026-11-18): F walked to x 307 with no throw; B passed to x 472, the counter on 90
+frames; S and G still thrown back from the pool's side (x 344, 345). Mutation `bothways`
+(`SM_MUT_WATERFALL_BOTH_WAYS`): F thrown three times, held at x 391-414; fails.

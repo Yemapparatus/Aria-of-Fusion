@@ -1,9 +1,7 @@
 """Samus on Aria's stairs, and her shinespark at them (the lead's play report of 2026-11-12: "Strange collision with
 stairs, stairs also cancel a shinespark"; the lead's decision the same day, docs/design/00-lead-directives.md: her feet
 follow Aria's floor under her centre, a stair cell is no wall to her, her spark at stairs as at the station's slopes;
-src/samus/samus.c stair_snap; docs/design/m3-heroes.md section 5). The spark's rule in the castle was changed by the
-lead on 2026-11-18 (00-lead-directives.md, "the bonk ledge's place"; docs/design/m7-sixth-report.md 31; samus.c
-spark_ride): a sideways spark rides Aria's slopes instead of ending at them as Fusion's does on the station.
+src/samus/samus.c stair_snap; docs/design/m3-heroes.md section 5).
 
 samus-stairs-mars-demo   The demo image of `make demo-mars`. Three tracer sessions, each under a minute.
   N  New as SOMA, 00-00 by Aria's room request (x 168 on the bottom floor), RIGHT up the stairs (1:4 slope cells from
@@ -11,15 +9,13 @@ samus-stairs-mars-demo   The demo image of `make demo-mars`. Three tracer sessio
      each x.
   T  New as SAMUS, the ride into 1/41 (the station, where she is native): from the flat bottom of the room's bowl a
      sideways shinespark (a stored spark poked into gSamusAnimationInfo.shinesparkTimer, mf 0x030012DC, the same on
-     MARS: mars-fusion-asm inc/structs.inc) to the right. It meets the rising side and ends into a run (Fusion's own
-     rule, which stands on the station: her native engine, where spark_ride does not run).
+     MARS: mars-fusion-asm inc/structs.inc) to the right. It meets the rising side and ends into a run: her speed then
+     (Fusion's own rule) is the yardstick, and she keeps it up the slope.
   S  New as SAMUS, the real ride and crossing into 00-04, then 00-00 at the same place as N: RIGHT up the stairs, a
      stop, LEFT down them; then 00-00 again and the same sideways spark as in T, to the right into the stairs.
 Judged: up and down, on every frame on the stairs, her feet (slot 0's room y) equal Soma's at the same x, she is on
-the ground (no mid-air frame), never moves against her run and keeps her full run speed; her spark stays a spark up
-the stairs and past their top (x 420), its height above the floor (against Soma's feet at the same x) on the stairs
-what it was on the flat before them, or up to 3 px more (her leading foot is on the higher step), and past the top
-what it was before them (measured: 7.25, 9.25 on the stairs, 7.25 past the top).
+the ground (no mid-air frame), never moves against her run and keeps her full run speed; her spark ends into a run at
+the station's speed where it meets the stairs and she runs on at that speed on the ground past their top (x 420).
   J  New as SAMUS, walked on her own legs into 00-05 (the room of the lead's video of 2026-11-14, whose
      staircases are 45 degrees where 00-00's are 1:4) and four jumps pressed there: standing on the flat below
      the stairs, running on that flat, running up the stairs and standing on them. Each must start (a jumping
@@ -30,9 +26,7 @@ Mutation (SAMUS_STAIRS_MUTATE=jumpslope, the build defines SM_MUT_NO_JUMP_SLOPE:
 while she is rising, as before, so Fusion's jumping check turns the jump into a landing): J fails.
 Mutation (SAMUS_STAIRS_MUTATE=nosnap, the build define SM_MUT_NO_SNAP: Fusion's probes alone, as before): at each
 32 px junction one mid-air frame and a landing at speed 0, her feet 1 px above his, and going down a step back at
-each junction: S fails.
-Mutation (SAMUS_STAIRS_MUTATE=lands, the build define SM_MUT_SPARK_LANDS: Fusion's landing rule for the spark, as
-before 2026-11-18): her spark ends into a run where it meets the stairs: S fails.
+each junction; the spark's run stops on the stairs: S fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -273,8 +267,6 @@ def samus_stairs(check="samus-stairs-mars-demo", base="mars-demo"):
         opts["defines"] = {"SM_MUT_NO_SNAP": 1}
     elif mut == "jumpslope":
         opts["defines"] = {"SM_MUT_NO_JUMP_SLOPE": 1}
-    elif mut == "lands":
-        opts["defines"] = {"SM_MUT_SPARK_LANDS": 1}
     img, _ = C.build_variant("stairs-demo" + C.base_suffix(base) + ("-mut-" + mut if mut else ""), units="all",
                              front_end=True, hero_screen=True, hero_units=True, links=W.LINKS, **opts)
     res, P = {"mutation": mut or None, "base": base}, []
@@ -296,37 +288,19 @@ def samus_stairs(check="samus-stairs-mars-demo", base="mars-demo"):
          "(run %r)", trun[:4])
     res["up"] = judge_walk("S up", s.get("up") or [], feet, want)
     res["down"] = judge_walk("S down", s.get("down") or [], feet, want)
-    slog = s.get("spark") or []
-    i0 = next((i for i, d in enumerate(slog) if d["pose"] == POSE_SPARKING), None)
-    sp = slog[i0:] if i0 is not None else []
-    upto = []
-    for d in sp:                                       # the spark's frames until past the stairs' top
-        upto.append(d)
-        if d["x4"] / 4 - 64 > TOP_X:
-            break
-    reached = bool(upto) and upto[-1]["x4"] / 4 - 64 > TOP_X and all(d["pose"] == POSE_SPARKING for d in upto)
-
-    def clear(d):                                      # her height above Soma's feet at her x (within 3 px)
-        x = d["x4"] / 4 - 64
-        near = [int(k) for k in feet if abs(int(k) - x) <= 3]
-        if not near:
-            return None
-        k = min(near, key=lambda k: abs(k - x))
-        return feet[str(k)][0] - d["y4"] / 4
-
-    flat = [c for c in (clear(d) for d in sp if d["x4"] / 4 - 64 < STAIRS[0] - 8) if c is not None]  # (a foot)
-    c0 = flat[0] if flat else None
-    on = [(d["x4"] / 4 - 64, clear(d)) for d in sp if STAIRS[0] <= d["x4"] / 4 - 64 <= STAIRS[1]]
-    top = [(d["x4"] / 4 - 64, clear(d)) for d in sp if TOP_X <= d["x4"] / 4 - 64 <= TOP_X + 25]
-    want(reached, "S: her spark did not stay a spark up the stairs and past their top (x %d): %r", TOP_X,
-         [(d["x4"] / 4 - 64, d["y4"] / 4, d["vx"], d["pose"]) for d in upto if d["pose"] != POSE_SPARKING][:3])
-    want(c0 is not None and all(c == c0 for c in flat) and on and top
-         and all(c is not None and c0 <= c <= c0 + 3 for _, c in on)
-         and all(c is not None and abs(c - c0) <= 1 for _, c in top),
-         "S: her spark's height above the floor did not hold (on the flat %r, on the stairs %r, past the top %r)",
-         flat[:3], on[:6], top[:4])
-    res["spark"] = {"station_speed": v_st, "clearance_flat": c0, "on_stairs": on, "past_top": top,
-                    "reached": reached, "end": sp and (sp[-1]["x4"] / 4 - 64, sp[-1]["y4"] / 4, sp[-1]["pose"])}
+    run = run_after_spark(s.get("spark") or [])
+    first = run[0] if run else None
+    met = first and STAIRS[0] <= first["x4"] / 4 - 64 <= STAIRS[0] + 40   # where the stairs reach her spark's height
+    upto = [d for d in run if d["x4"] / 4 - 64 <= TOP_X]
+    reached = any(d["x4"] / 4 - 64 > TOP_X for d in run)
+    want(met, "S: her spark did not end into a run where it met the stairs (first frame of the run %r)", first)
+    want(v_st is not None and upto and all(d["vx"] == v_st and d["standing"] == 0 for d in upto) and reached,
+         "S: after the spark she did not run on at the station's speed %r on the ground past the stairs' top (x %d): "
+         "%r", v_st, TOP_X, [(d["x4"] / 4 - 64, d["y4"] / 4, d["vx"], d["pose"]) for d in upto
+                            if d["vx"] != v_st or d["standing"]][:5])
+    res["spark"] = {"station_speed": v_st, "met_at": first and (first["x4"] / 4 - 64, first["y4"] / 4),
+                    "frames_to_top": len(upto), "past_top": reached,
+                    "end": run and (run[-1]["x4"] / 4 - 64, run[-1]["y4"] / 4, run[-1]["vx"], run[-1]["pose"])}
     res["logs"] = {k: [(d["x4"] / 4 - 64, d["y4"] / 4, d["vx"], d["pose"], d["standing"]) + tuple(d.get("slot", ()))
                        for d in v] for k, v in s.items()}
     j = session_j(img, out, P)
