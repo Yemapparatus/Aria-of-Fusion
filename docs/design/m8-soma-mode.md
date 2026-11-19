@@ -2470,3 +2470,15 @@ The placement checks gave him each spot's things by a poke, which is why it was 
 - `make samus-mode` SHA-1 2b0a9ef98ac9be04d8314f115875b54262fa89d2, byte for byte the image `soma-stone` passes on
   (VERIFIED); `make demo` d11760492806b819bf9c7e4459e51fa7cf5a9af9 (unchanged: the demo carries no Soma pickups).
 - Not walked: reaching the Wide Core-X as Soma by himself (the check warps there). Nobody has played it.
+
+## 63. Round 4, lane E: the engine pieces (2026-11-19)
+
+Lane E of round 4 (`m8-orchestration.md` 12; the lead's notes of 2026-11-19), written up in `m8-soma-engine-r4.md`.
+Branch `claude/r4-engine-24bb03`. One row a piece, as it lands:
+
+| Piece | State | What and where |
+|---|---|---|
+| E14: the Slime's end 64 px off the screen | **Built, checked** | Aria's rule read (cvaos `sub_0806D128(e, 6)`, 64 px each way) and measured; the station by Fusion's camera. `m8-soma-engine-r4.md` 1, `soma-slimehits` part E (`-mars-demo`), mutation `edge` |
+| E15: the spear's and Mandragora's re-hit waits | **Spear built, checked; Mandragora as Aria's already** | Measured in Aria: the spear hits a held zombie every 21 frames, in flight and stuck in the ground; Mandragora once a throw (its box lives only while it screams, its wait 61). The spear now waits per sprite slot and hurts while stuck. `m8-soma-engine-r4.md` 2, `soma-slimehits` part P, mutation `spear` |
+| No damage numbers on the station (section 46) | **Built, checked** | The numbers are compiled out (kept behind the mutation define); Aria's own in the castle stay (a Reading). `m8-soma-engine-r4.md` 3, `soma-faults` part N, mutation `num` |
+

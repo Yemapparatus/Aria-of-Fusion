@@ -24,12 +24,12 @@ Trials (in each world: a hand-over to the room, the soul given and equipped in h
               its offset from him is the same, to the 1/1024 px, as on the last frame of play in the save room.
   mandragora  Mandragora thrown facing the door; LEFT through at once.
               Castle: alive on the last frame of play in 03-23, gone on the first in 03-13. Station: the same.
-  buer        Buer switched on (R), 30 frames, then LEFT through; on the station a damage number is also kept alive
-              (written) while he walks to the hatch.
+  buer        Buer switched on (R), 30 frames, then LEFT through. (Until round 4 a damage number was also kept alive
+              on the station while he walked to the hatch; the station has no numbers since: m8-soma-engine-r4.md 3.)
               Castle: Buer's entity and its two wheels live on into 03-13; the flames (entities of slot 0x49 on, made
               while Buer was out) are gone on the first frame of play there. Station: Buer still out on the first
               frame of play in room 21 and its wheels drawn on the frames after; on the first frame after the room change
-              no damage number and no flame but the wheels' new ones (within 48 px of him).
+              no flame but the wheels' new ones (within 48 px of him).
 
 soma-souldoor (vanilla Fusion base), soma-souldoor-mars-demo (the MARS demo base; skipped without it).
 Mutations (SOMA_SOULDOOR_MUTATE, a build define of the unit; the check must fail):
@@ -247,12 +247,6 @@ def run_check(img, out, want):
                                 t.write(o + 0x10, 32, (sx - 20 * PX) & 0xFFFFFFFF)
                                 t.write(o + 0x14, 32, (sy - 2 * PX) & 0xFFFFFFFF)
                                 t.write(o + 2, 8, 0)
-                    if step == "walk" and play_old and name == "buer":
-                        sx, sy = t.read(S_X, 32) >> 10, t.read(S_Y, 32) >> 10
-                        t.write(NUMS + 0, 16, sx)
-                        t.write(NUMS + 2, 16, ((sy - 40) * 2) & 0xFFFF)
-                        t.write(NUMS + 4, 16, 7)
-                        t.write(NUMS + 6, 8, 2)
                     t.run(1)
                     f += 1
                     r = station_row(t)
@@ -368,14 +362,12 @@ def judge(castle, station, fn, want):
                  a["guard"], b["guard"])
             want(any(a["flames"]) or any(any(r["flames"]) for r in rows[:last_old + 1]),
                  "station buer: no flames before the hatch")
-            want(any(a["nums"]), "station buer: the number written was not out before the hatch")
             # the first frame his souls were moved into room 21: no number, and any flame one the wheels made there
             c = next((r for r in rows[tr0:] if r["door"][1] == ROOM21), b)
             far = [xy for on, xy in zip(c["flames"], c["flame_at"]) if on and (
                 abs(xy[0] - (c["sx"] >> 10)) > 48 or abs(xy[1] - (c["sy"] >> 10)) > 64)]
             info["flames_first_step"] = [c["flames"], c["flame_at"], (c["sx"] >> 10, c["sy"] >> 10)]
-            want(not far and not any(c["nums"]),
-                 "station buer: a flame of the save room or a number in room 21 (%r, %r)", far, c["nums"])
+            want(not far, "station buer: a flame of the save room in room 21 (%r)", far)
             wheels = [r["f"] for r in rows[first_new + 1:] if any(o[0] == BU_TILE for o in r["oam"])]
             want(len(wheels) >= 20, "station buer: its wheels not drawn in room 21 (%d frames)", len(wheels))
     return res

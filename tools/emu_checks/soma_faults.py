@@ -17,17 +17,18 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
      ProjectileCheckHittingSprite's test, (status & (EXISTS | HIDDEN | IGNORE_PROJECTILES)) == EXISTS, read). The
      spear takes nothing from it in the first two throws and something in the third (its health and combat.c's soul
      damage count agree).
-  N  (the same session) another spear, the sprite kept on it: its hit makes one damage number (combat.c struct Nums)
-     whose figure is the health it took; in hardware OAM its two entries (palette row 3, lane E's tiles) show on the
-     27 frames after the hit except Aria's 22nd, 24th and 26th, rising 0.5 px a frame (10 px over 20 frames); its
-     tiles hold Aria's digit tiles (read from the image's Aria half) put together as nums_transfer does. Aria, measured
-     (tools/spikes/soma-mode/dmgnum.py, a zombie of 00-03): the number rises 0.5 px a frame, is hidden on its 22nd,
-     24th and 26th frames and is gone after its 27th (cvaos sub_08042DE8, read).
+  N  (the same session) another spear, the sprite kept on it. Round 4 (the lead, 2026-11-19: "Remove visible damage
+     numbers"; docs/design/m8-soma-engine-r4.md 3): its hit takes health and makes no damage number: combat.c's count
+     of numbers made (struct Nums +0x1A) stays, and no hardware OAM entry of the numbers' tiles (palette row 3, lane E's
+     tiles 0x9D-0x9E, 0xBD-0xBE, 0x9F, 0xBF) shows in the 27 frames after the hit. Under the mutation `num` the
+     numbers of m8-soma-mode.md 46 come back and are judged as they were built (Aria's figures: the number rises 0.5 px
+     a frame, is hidden on its 22nd, 24th and 26th frames and is gone after its 27th, cvaos sub_08042DE8, read; its
+     tiles Aria's digits): the yardstick that the part still sees a number when there is one.
 soma-faults-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_FAULTS_MUTATE): upb (SOMA_MUT_UPB_NONE: UP+B that throws nothing does nothing, as before) fails U;
-skip (SOMA_MUT_SPEAR_ALL: the spear hits every sprite, as before) fails S; nonum (SOMA_MUT_NO_NUMBERS: no numbers)
-fails N.
+skip (SOMA_MUT_SPEAR_ALL: the spear hits every sprite, as before) fails S; num (SOMA_MUT_NUMBERS: the numbers of
+m8-soma-mode.md 46, as before round 4) fails N.
 """
 import json
 import os
@@ -49,7 +50,7 @@ DIGITS = 0x081C1DF8               # vanilla Aria: the damage number's digit tile
 VISIBLE = 27 - 3                  # Aria: 27 frames, hidden on its 22nd, 24th and 26th
 OUT_N = [None]
 HIDDEN, IGNORE = 1 << 13, 1 << 15
-MUTS = {"upb": "SOMA_MUT_UPB_NONE", "skip": "SOMA_MUT_SPEAR_ALL", "nonum": "SOMA_MUT_NO_NUMBERS"}
+MUTS = {"upb": "SOMA_MUT_UPB_NONE", "skip": "SOMA_MUT_SPEAR_ALL", "num": "SOMA_MUT_NUMBERS"}
 
 
 def s16(v):
@@ -141,6 +142,8 @@ def session_s(img, out, want):
                 st = t.read(ENEMY, 16)
                 t.write(ENEMY, 16, (st & ~(HIDDEN | IGNORE)) | bits)
                 t.run(1)
+            for kk in range(6):                     # round 4 (E15): a stuck spear hurts on; it goes before the bits
+                t.write(SPEAR0 + 0x18 * kk, 8, 0)   # are cleared, so that only the throw under them is judged
             t.write(ENEMY, 16, t.read(ENEMY, 16) & ~(HIDDEN | IGNORE))
             for _ in range(10):
                 t.write(SOMA_S + 0x30, 16, 100)
@@ -273,9 +276,12 @@ def soma_faults(check="soma-faults", base=None):
          "S plain: the spear took nothing from the sprite (the yardstick): %r", q)
     nn = s.get("N", {})
     hit = nn.get("hit")
-    want(hit and hit["made"] == 1 and hit["drop"] in hit["num"], "N: no number made for his hit, or not the health it "
-         "took: %r", hit)
-    if hit and hit["drop"] in hit["num"]:
+    shown = [i for i, e in enumerate(nn.get("rows", [])[hit["f"]:hit["f"] + 30]) if e] if hit else []
+    res["N_entries"] = shown
+    want(hit and hit["drop"] > 0 and hit["made"] == 0 and not shown,
+         "N: his hit made a damage number on the station (made %r, numbers' OAM entries on frames %r after it): %r",
+         hit and hit["made"], shown, hit)
+    if mut == "num" and hit and hit["drop"] in hit["num"]:     # the numbers as built in m8 46 (the yardstick)
         after = nn["rows"][hit["f"]:]
         shown = [i for i, e in enumerate(after) if len(e) == 2]
         res["N_shown"] = shown

@@ -89,6 +89,7 @@ extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
 extern void soma_hero_kill(u32 slot);
 extern u32 boss_k(u32 slot);                                   /* Lane B (boss.c) */
 extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lane B (boss.c) */
+extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, sub-pixels (round 4, E14) */
 
 #define DIR (*(volatile u16 *)(sa_gSamusData + 0x12))
 #define KEY_RIGHT 0x10
@@ -133,6 +134,12 @@ extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lan
 #define SL_LIFE 256
 #define SL_SPEED 12                     /* 3 px a frame: 1024 x 3 / 256 per unit of the 8.8 sine */
 #define SL_ON 3
+/* Round 4, E14 (m8-soma-engine-r3.md 2.2, 2.6; m8-soma-engine-r4.md 1): Aria's Slime is deleted in its own update, after
+ * its move, when sub_0806D128(e, 6) finds it outside the screen by more than entry 6 of the table 0x08118D08, 64 px each
+ * way (read, the table read from the user's ROM: its x under -64 or over 240 + 64, its y under -64 or over 160 + 64,
+ * the screen place of its middle); measured: alive at a screen x of -63, gone at the next step. The station's screen is
+ * Fusion's camera (gBg1XPosition, gBg1YPosition). The room's edge (as before) also ends it. */
+#define SL_OFF 64
 
 /* m8 25: Mandragora as Aria runs it (SkillMandragoraUse 0x0802AD78, read; tools/spikes/soma-mode/mandragora.py
  * measured it): made 16 px in front of him and 26 px above his feet (sub_08031EA4(e, 16, -26)), it does not move; its
@@ -469,13 +476,21 @@ static u32 nearest3(u16 c)
     return best;
 }
 
+/* Round 4 (the lead, 2026-11-19: "Remove visible damage numbers"; m8-soma-engine-r4.md 3): no number is made on the
+ * station. The numbers of m8 46 are kept only behind SOMA_MUT_NUMBERS, the soma-faults check's breakage (part N), so
+ * that nothing of them runs on an ordinary frame (their step, copy and drawing are left out with them); Aria's own
+ * numbers in the castle are Aria's and stay. */
 static void num_spawn(volatile u8 *s, u32 val)
 {
     u32 k;
     volatile struct Num *n;
-#ifdef SOMA_MUT_NO_NUMBERS      /* the soma-faults check's breakage: no numbers, as before */
+#ifndef SOMA_MUT_NUMBERS        /* the soma-faults check's breakage: the numbers of m8 46, as before round 4 */
+    (void)s;
+    (void)val;
+    (void)k;
+    (void)n;
     return;
-#endif
+#else
     for (k = 0; k < 3 && NUM.n[k].age; k++)
         ;
     if (k == 3) {
@@ -490,6 +505,7 @@ static void num_spawn(volatile u8 *s, u32 val)
     NUM.cOut = (u8)nearest3(0x14C9);    /* Aria's row 6, colour 0xC (read from its OBJ palette in the castle) */
     NUM.cIn = (u8)nearest3(0x7FFF);     /* colour 0xF */
     NUM.made++;
+#endif
 }
 
 u8 sc_deal_damage(u8 slot, u16 damage)
@@ -506,6 +522,9 @@ u8 sc_deal_damage(u8 slot, u16 damage)
 static void nums_step(void)
 {
     u32 k;
+#ifndef SOMA_MUT_NUMBERS
+    return;
+#endif
     for (k = 0; k < 3; k++)
         if (NUM.n[k].age && ++NUM.n[k].age > NUM_LIFE + 1)
             NUM.n[k].age = 0;
@@ -551,6 +570,12 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
  * sub_08042A54(1, 0xF), read). Measured (tools/spikes/soma-mode/soul_door.py MODE=hit): a Slime held on a zombie hits it
  * every 16 frames for as long as it is held; a bounce changes nothing. */
 #define SL_REHIT 16
+/* Round 4, E15 (m8-soma-engine-r4.md 2): the spear's hit entity (cvaos sub_08025F70, made by SkillWingedSkeletonUse) sets
+ * the wait to 20 (sub_08042A54(1, 0x14), read); measured (tools/spikes/soma-mode/rehit.py, a zombie of 00-03 kept in its
+ * box): a hit every 21 frames, in flight and as long as the spear stands stuck in the ground. Mandragora sets 60
+ * (sub_08042A54(1, 0x3C), read) and its box gives hits only while it screams (28 frames, measured: its +0x72 bit 1 set
+ * from its state 2), so it meets an enemy once a throw, as the station's mask has it; and only one is out at a time. */
+#define SP_REHIT 21
 #define SL_FLASH_MAX 17                 /* the longest flash Fusion's ProjecileDealDamage gives a hit sprite */
 #define BLUE_TOUCH_COOL 25              /* m8 48: Buer's wheels hurt one zombie every 25 frames (measured twice) */
 #define BUER_BASE 12                    /* m8 48: Aria's +0x131C2 while Buer is out (measured) */
@@ -762,7 +787,8 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         else {
             wait[i] = (u8)cool;
             if (wait == RW) {
-                RW_LEFT = (u8)cool;
+                if (RW_LEFT < cool)
+                    RW_LEFT = (u8)cool;     /* round 4: the longest wait running (the spear's 21, the Slime's 16) */
                 RW_HITS++;
             }
         }
@@ -937,8 +963,8 @@ u8 sc_deal_damage(u8 slot, u16 damage);
  * Samus's normal missile takes, from bosses too (red_worth, ON_MISSILE: m8-soma-engine-r3 4; the remainder kept per
  * sprite slot with the swings'). It flies on. The Slime may meet a sprite again
  * once Aria's wait for the red souls has run out (m8-soma-engine-r3 3: SL_REHIT frames, the wait kept per sprite slot
- * for every Slime out, as Aria keeps it in the enemy); the spear and Mandragora meet a sprite once a throw (not
- * measured against Aria's wait). */
+ * for every Slime out, as Aria keeps it in the enemy); round 4 (E15): the spear likewise after SP_REHIT frames, in
+ * flight and stuck; Mandragora meets a sprite once a throw (Aria's own result, mandragora_step). */
 static void spear_hits(u32 k, volatile struct Spear *sp)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
@@ -950,6 +976,12 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     if (sp->on == SL_ON) {
         C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0,
                                        RW, SL_REHIT);
+        return;
+    }
+#endif
+#ifndef SC_MUT_SPEAR_ONCE         /* the soma-slimehits check's breakage (part P): one hit a sprite a throw, as before */
+    if (sp->on != SL_ON) {
+        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, SP_REHIT);
         return;
     }
 #endif
@@ -1099,6 +1131,15 @@ static void slime_step(u32 k, volatile struct Spear *sp)
         sp->on = 0;
         return;
     }
+#ifndef SC_MUT_SLIME_ROOM_EDGE    /* the soma-slimehits check's breakage (part E): only the room's edge, as before */
+    {
+        s32 sx = (cx >> 2) - (sa_gBg1XPosition >> 2), sy = (cy >> 2) - (sa_gBg1YPosition >> 2);
+        if (sx < -SL_OFF || sx > 240 + SL_OFF || sy < -SL_OFF || sy > 160 + SL_OFF) {
+            sp->on = 0;
+            return;
+        }
+    }
+#endif
     py = vy >= 0 ? cy + SL_HALF * 4 : cy - SL_HALF * 4;
     missile_at(py, cx);
     if (solid(py, cx)) {
@@ -1592,8 +1633,10 @@ static void souls_room_change(s32 dx, s32 dy)
     TR.slot[1] = 0;
     for (k = 0; k < 4; k++)
         FL.f[k].on = 0;
+#ifdef SOMA_MUT_NUMBERS
     for (k = 0; k < 3; k++)
         NUM.n[k].age = 0;
+#endif
     for (k = 0; k < 24; k++) {
         CD[k] = 0;
         RW[k] = 0;                      /* m8-soma-engine-r3 3 */
@@ -1671,6 +1714,11 @@ void sc_souls_step(void)
         if (sp->on == 2) {
             if (++sp->age > SP_STUCK)
                 sp->on = 0;
+#ifndef SC_MUT_SPEAR_ONCE
+            else if (sp->age < SP_STUCK)
+                spear_hits(k, sp);      /* round 4, E15: Aria's spear hurts while it stands stuck (its hit entity
+                                         * lives to the frame before the spear goes, measured) */
+#endif
             continue;
         }
         if (!sp->drawn) {               /* the frame it is thrown: it has its first position */
@@ -2252,6 +2300,9 @@ u32 sc_draw_front(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 static void nums_transfer(void)
 {
     u32 k, row, i, c;
+#ifndef SOMA_MUT_NUMBERS
+    return;
+#endif
     for (k = 0; k < 3; k++) {
         u8 d[3];
         u32 n, px[16];
@@ -2285,6 +2336,9 @@ static void nums_transfer(void)
 static u32 nums_draw(u32 slot, u32 prio)
 {
     u32 k, p;
+#ifndef SOMA_MUT_NUMBERS
+    return slot;
+#endif
     for (k = 0; k < 3; k++) {
         volatile struct Num *nn = &NUM.n[k];
         u8 d[3];
