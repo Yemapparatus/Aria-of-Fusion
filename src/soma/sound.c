@@ -69,6 +69,12 @@ typedef unsigned int u32;
 #define SONG_BAT       143u     /* m8 38: measured in vanilla Aria (tools/spikes/soma-mode/sound_probe.py), player 4: */
 #define SONG_DASH      154u     /* the Giant Bat's change (0x8F, one frame after R), Black Panther's dash (0x9A, once
                                    each time his dash begins: SkillBlackPantherUse 0x0802E3DC, read) */
+#define SONG_GHOST     141u     /* m8-soma-engine-r3 7: the Giant Ghost's coming out (0x8D: Skill_Witch_GiantGhost_Use
+                                   0x0802F96C plays it once, as it sets itself up; player 2) and Mandragora's throw */
+#define SONG_MANDRAGORA 223u    /* (0xDF: SkillMandragoraUse 0x0802AD78, once, as it sets itself up; player 2); both
+                                   measured on the frame after the press (tools/spikes/soma-mode/sound_probe.py) */
+#define SONG_LEVELUP   188u     /* m8-soma-engine-r3 8: Aria's LEVEL UP (0xBC: sub_080455BC plays it as the sign is
+                                   made, on the kill's frame; player 2; tools/spikes/soma-mode/levelup.py) */
 
 #define SOMA_SND_SWING 0u
 #define SOMA_SND_JUMP  1u
@@ -79,6 +85,9 @@ typedef unsigned int u32;
 #define SOMA_SND_HIPPO 6u
 #define SOMA_SND_BAT   7u       /* m8 38 */
 #define SOMA_SND_DASH  8u
+#define SOMA_SND_GHOST 9u       /* m8-soma-engine-r3 7 (combat.c: the ghost comes out; a Mandragora is thrown) */
+#define SOMA_SND_MANDRAGORA 10u
+#define SOMA_SND_LEVELUP 11u    /* m8-soma-engine-r3 8 (combat.c lv_begin) */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -206,12 +215,35 @@ void soma_snd(u32 ev)
             play(SONG_DASH);
         else
             SND_LATER = SONG_DASH;                 /* Aria's starts the frame after his dash begins (measured) */
+    } else if (ev == SOMA_SND_GHOST || ev == SOMA_SND_MANDRAGORA) {
+        /* m8-soma-engine-r3 7: Aria's soul entity plays its song in its first update, the frame after the press
+         * (measured); the station makes them on the press frame, so the song waits a frame, as the dash's */
+        u32 id = ev == SOMA_SND_GHOST ? SONG_GHOST : SONG_MANDRAGORA;
+#ifndef SOMA_SND_MUT_NOW        /* the soma-sounds check's second breakage: on the press frame, a frame early */
+        if (SND_LATER)
+            play(id);
+        else
+            SND_LATER = (u16)id;
+#else
+        play(id);
 #endif
+#endif
+    } else if (ev == SOMA_SND_LEVELUP) {
+        play(SONG_LEVELUP);                        /* on the frame the sign is made, as Aria's */
     } else if (ev == SOMA_SND_HURT) {
         play(SONG_HIT);
         SND_LATER = SONG_VOICE_HURT;               /* Aria starts his voice one frame after the hit sound */
     }
 }
+
+#ifdef SOMA_PICKUPS
+/* Lane P, round 3 (P7, m8-soma-pickups.md 16): one of Aria's songs by its id, as his own sounds are played (pickups.c:
+ * a canister's break and its souls taken). */
+void soma_snd_id(u32 id)
+{
+    play(id);
+}
+#endif
 
 /* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */
 void soma_snd_frame(void)

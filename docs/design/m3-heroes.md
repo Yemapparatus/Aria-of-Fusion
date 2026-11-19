@@ -685,6 +685,9 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, 2026-11-17, `m8-soma-pickups.md`) | Fusion | MARS bases only: MARS address 0x0806C3D8 (the tank touch's call of ObtainMinorLocation, `soma-pk-tank`), MARS address 0x08079654 (RenderMessage, `soma-pk-message`), MARS address 0x08083BAC (ObtainMajorLocation, `soma-pk-major`), MARS address 0x0806CE40 (RemoveCollectedTanks, `soma-pk-room`: the Quarantine Bay's tank written into the loaded room, round 2 P3, `m8-soma-pickups.md` 12), 8 B each; `"define": "SOMA_PICKUPS"`, so they are in the playtest mode's image only |
 | `src/fusion` (m8 lane P, round 2, 2026-11-17, `m8-soma-pickups.md` 12.5) | Fusion | MARS bases only, every image on them: MARS address 0x0806C3CE (the tank touch's slot lookup, 10 B, `fusion-mars-tank-index`, `tank_index.c`), ending where `soma-pk-tank` begins (0x0806C3D8): the two chain, no overlap (the integration's script over all 77 sites of `src/*/patches.json`, 2026-11-17) |
 | `src/soma` (m8 lanes W and O, round 2) | Fusion | none (lane W's swing and drawing and lane O's `souls.c` run from the unit's existing hooks) |
+| `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 3, 2026-11-18, `m8-soma-pickups.md` 15) | Fusion | MARS bases only: MARS address 0x08069AD8 (MARS's UpdateTankAnimation, where the tank frame's copy is aimed, 8 B, `soma-pk-anim`: a slot that shows his picture is drawn by `pickups.c`, MARS's copy skipped) |
+| `src/soma` (m8 lane X, round 3, 2026-11-18, `m8-soma-x.md` 1) | Fusion | 0x080617C4 (XParasiteDetermineColor, 8 B, every base: with his switch set, the X's kind is chosen on his HP and MP; `soma-x-kind`). The integration of round 3: the 79 sites of `src/*/patches.json` do not overlap by engine, base, address and guard length (a script), and `make guards` gives 321 ok |
+| `src/soma` (m8 lanes E, B and O, round 3) | Fusion | none |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
 0x0203F000-0x0203F7FF; the unit's older buffers on the samus-all study's evidence); Aria's start-up zeroes EWRAM.
@@ -782,10 +785,21 @@ clears it.
 | 0x030064E0-0x030064FF | (m8 46, 2026-11-17, lane E's reserve, round 2) `struct Nums`: three damage numbers (s16 x, s16 y in half pixels, u16 figure, u8 age), +0x18 their two row-3 colours, +0x1A numbers made, +0x1B the next to replace | `combat.c` |
 | 0x03006400-0x0300647F | (m8 lane P, 2026-11-17, only with `SOMA_PICKUPS`; all of lane P's reserve, `m8-soma-pickups.md`) `struct Pk`: the message pending, counters, MARS's minor index (+6), the index used (+7), majors given, the last message number, major calls, fallbacks (+8 to +0xB), tanks written into a loaded room and its room (+0xC, +0xD, round 2 P3); his message's text, 56 u16, from +0x10 to the end. Same addresses as the Samus unit's IWRAM code in Aria, which is Aria's IWRAM, not Fusion's (INFERRED no clash: each engine clears IWRAM at start-up) | `pickups.c` |
 | 0x03006480-0x03006489 | (m8 lane B, 2026-11-17; lane B's reserve 0x03006480-0x030064FF, a canary over it intact, `m8-soma-bosses.md`) `struct Boss`: u16 pads seen, u16 pads refused, u16 Zazabi's hits, u16 its missed attacks, u16 boss hits | `boss.c` |
+| 0x0300648A-0x0300648E | (m8 lane E, round 3, 2026-11-18, `m8-soma-engine-r3.md` 8; lane E's round-2 reserve) `struct Lv`: +0 the LEVEL UP sign's frame count, +1 its sparkles' seed, +2 signs begun, +3 frames the station stood still for one, +4 the sprite graphics slot its pictures take, plus one; 0x0300648F unused (`soma-levelup`'s canary) | `combat.c`, `soma_gfx.c` |
 | 0x03006200-0x030062BF | combat: the attack state, the spears (round 2, lane W: `struct Cmb` +7 is `C_KEEP`, a swing in the air that landed goes on with the ground animation at the same entry and tick, `combat.c` `sc_landed` and `soma_gfx.c` `choose`) | `combat.c`, `soma_gfx.c` |
 | 0x03006540-0x03006587 | (m8 lane W, round 2, 2026-11-17, `m8-soma-weapons.md`; lane W's reserve 0x03006540-0x030065BF) `struct Wd`: the weapon drawn (on, weapon, kind, pieces, sprite frame, row, ready, dropped), counters, the palette shown, what the tiles must hold and hold (+0x10, +0x14), the piece list (+0x18), the first OAM slot, the unpacked parts' sheets and places (+0x3C to +0x47) | `weapons.c` |
 | 0x03006588-0x0300659B | (m8 lane W, round 2, W2) `struct Ws`: +0 the box live, +1 its row, +2 the gun's shot (flying, stopped by a wall or an enemy), +3 the frame, +4..+0xB the weapon's attack box (s16 left, right, top, bottom, Fusion sub-pixels; read by `soma.c` `swing_hit`), +0xC frames live, +0xE/+0xF landings that went on, +0x10 his place it was computed for; 0x0300659C-0x030065BF of lane W's reserve unused | `weapons.c`, `soma.c` |
 | 0x030065C0-0x0300663F | (lane O's reserve, round 2) unused: `souls.c` has no RAM of its own; it reads `struct Water` +0 (0x03006390, the yellow soul equipped) | `souls.c` |
+| 0x03006660-0x0300666C | (m8 lane P, round 3, 2026-11-18, only with `SOMA_PICKUPS`; lane P's reserve 0x03006660-0x0300669F) `struct Px`: his pictures at the station's item spots to +0x0B (`m8-soma-pickups.md` 15), +0x0C the slots of the canisters broken in the room (16); 0x0300666D-0x0300669F unused (the canary of 0x03006670-0x0300669F in lane P's checks) | `pickups.c` |
+| 0x030066A0-0x030066FF | (lane B's reserve, round 3) unused: lane B took no RAM in round 3 | `boss.c` |
+| 0x03006700-0x0300677F | (lane O's reserve, round 3) unused: lane O's red souls (the Bat, the bone, the Merman) keep their state in `combat.c`'s spear slots (`struct Cmb`, kinds 0x10-0x12; the Merman's drops' bits at a slot's +0xC) | `souls.c` |
+| 0x03006780-0x030067BF | (lane W's reserve, round 3) unused: lane W did not run in round 3 | |
+| 0x030067C0-0x030067C3 | (m8 lane E, round 3, 2026-11-18, `m8-soma-engine-r3.md` 1; lane E's reserve 0x030067C0-0x030067FF) `struct Bdc`: +0 Aria's back-dash flag, +1 swings cancelled into a back-dash, +2 swings or throws begun out of one, +3 the attack clock at the last cancel | `soma.c` |
+| 0x030067C4-0x030067C7 | (lane E, round 3, `m8-soma-engine-r3.md` 2) `struct Door`: the area and room Fusion last placed him in, room changes seen, souls a room change ended | `combat.c` |
+| 0x030067C8-0x030067E1 | (lane E, round 3, `m8-soma-engine-r3.md` 3) the red souls' wait: a byte per Fusion sprite slot (24 B, frames before a red soul meets that slot again; the Slime's 16), +0x18 frames before every wait has run out, +0x19 the Slime's hits | `combat.c` |
+| 0x030067E2-0x030067E3 | (lane E, round 3, `m8-soma-engine-r3.md` 5) `struct Up`: +0 the holding-up count (bits 0-2), UP counted this frame (bit 6), the pose (bit 7); +1 the low byte of his frame count when +0 was written | `soma.c`, `soma_gfx.c` |
+| 0x030067E4-0x030067FF | (lane E's round-3 reserve) unused: the canary of `soma-bdcancel` and `soma-uppose` | |
+| 0x03006800-0x03006827 | (m8 lane X, round 3, 2026-11-18, `m8-soma-x.md`; lane X's reserve 0x03006800-0x0300683F) `struct XLane`: +0 OBJ row 2 borrowed by a soul, +1 times given back, +2 u16 X kinds chosen on his figures, +4/+6 u16 the energy and missiles last read, +8 u16[16] Fusion's row 2 kept while a soul borrows it; 0x03006828-0x0300683F unused (the soma-x checks' canary). Nothing of the unit may touch it with his switch clear: in Aria the same addresses hold Samus's IWRAM code (lane X found it, `m8-soma-x.md` 2.3) | `xpar.c`, `soma_gfx.c` |
 | 0x030062C0-0x0300636F | sound: header copies, counters (**moved by the integration** from 0x03006180) | `sound.c` |
 | 0x03006370 | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15) the ship's departure: 0 nothing, 1 leaving, 2 handed over | `src/fusion/crossing.c` |
 | 0x03006371-0x0300637F | (not the Soma unit's: the Fusion unit's, the Samus playtest mode only, 2026-11-15; given to the way back) 0x03006371 the return arrival's request: 1 = the next GunshipInit gives the new game's release (`m7-samus-mode.md` 8.4); 0x03006372-0x0300637F unused | `src/fusion/crossing.c`, `hooks.s` |
@@ -796,8 +810,16 @@ clears it.
 EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. EWRAM 0x02018000-0x02019BFF (m8 lane W,
 round 2, `weapons.c`): the heavy weapon's turned picture (1 KiB) and two unpacked weapon parts (3 KiB each), inside
 the range `port-ram-watch.md` measured free, 0x02018000-0x0201AFFF (ASSUMED still free on every route: measured
-there, not re-measured by the integration); nothing else in `src/` names it (the integration's grep, 2026-11-17). Fusion RAM he writes: Samus's position, pose
-and velocities as before; her equipment only through Fusion's own pickup code; `gSamusAnimationInfo` +0 at his death.
+there, not re-measured by the integration); nothing else in `src/` names it (the integration's grep, 2026-11-17). EWRAM
+0x0201A000-0x0201AFFF (m8 lane P, round 3, only with `SOMA_PICKUPS`, `pickups.c` `struct Cb` to 0x0201AE5B, a canary
+over 0x0201AE80-0x0201AFFF in `soma-canister-break`): a broken canister's sequence (its tiles prepared at the room's
+load, its souls), in the same measured-free range after lane W's; nothing else in `src/` names it (the integration's
+grep, 2026-11-18). Fusion RAM he writes: Samus's position, pose
+and velocities as before; her equipment only through Fusion's own pickup code, and her first 12 bytes of
+`gEquipment` while Fusion chooses an X's kind on his figures, given back at once (lane X, round 3);
+`gSamusAnimationInfo` +0 at his death; `gPreventMovementTimer` (0x03001348) while the LEVEL UP sign stands the world
+still (lane E, round 3) and while a broken canister's souls fly to him (lane P, round 3), and the canister box
+sprite's pose (+0x24) while it is held.
 
 **OBJ tiles and palette rows, Soma in Fusion.** His 64 x 64 cell: tiles 0x00-0x0F, 0x20-0x2F, 0x40-0x4F, 0x60-0x6F.
 The weapon (round 2, lane W, `weapons.c`): 0x10-0x1F and 0x30-0x3F, the tiles of the weapon's frame drawn, copied
@@ -807,6 +829,27 @@ elevator's floor panel in 0x90-0x95 and 0xB0-0xB5: m8 43, souls are cleared for 
 while every return to Samus is a fresh start of Fusion, a swap in place would have to reload them). OBJ palette rows
 0 (his), 1 (the weapon in his hands, its own colours: lane W, round 2), 2 (the spear, while one is out), all through Fusion's Samus palette buffer. OAM matrices 25 (the ghost growing and shrinking, m8 35) and 26-31.
 Fusion's track groups 2, 3 and 7.
+
+Round 3 (2026-11-18), added by the integration from the lanes' notes:
+- **Lane O's red souls** take tiles inside the spear's and Mandragora's, time-shared because one red soul is equipped
+  at a time: the Skeleton's bone 0x80-0x81 and 0xA0-0xA1, the Bat's cell 0x90-0x97 and 0xB0-0xB7, the Merman's mouth
+  0x90-0x91 and 0xB0-0xB1 and its drops 0x92-0x95; row 2; the bone's OAM matrix is 31 - slot, as the spear's.
+- **Row 2 is given back**: the first frame no soul borrows it, Fusion's own colours are written back (lane X, X2), so
+  a red X drawn from it after a soul is gone shows Fusion's red. While a soul is out a red X still shows the soul's
+  colours (`m8-soma-x.md` 2).
+- **The LEVEL UP sign** (lane E): the first five tiles of the highest sprite graphics slot the room's set leaves free
+  (slot 7, tiles 0x3C0-0x3C4 and 0x3E0-0x3E3, in most rooms) and that slot's palette row (8 + slot), only while the
+  sign shows (about 1 s); OAM matrix 24.
+- **A broken canister** (lane P, only with `SOMA_PICKUPS`): tiles 0x3C0-0x3FF and row 15 (sprite slot 7, Fusion's
+  unused debug sprite's), and 0x380-0x3BF and row 14 when the room's set leaves slot 6 free, only from the touch to
+  the box's release (MARS's box loads its own graphics there right after); OAM entries up to 100, before his body.
+  The sign and the canister share slot 7 at different times (INFERRED: each stops the world, so no kill raises a
+  level during a canister's sequence and no canister is touched while the sign shows; not checked). Lane E counted
+  17 of Fusion's 130 sprite sets that reach slot 7; the sign's free-slot test reads the set, the canister's checks
+  only the slot's index (for lane P).
+- **His pictures at the item spots** (lane P, only with `SOMA_PICKUPS`, while he is the hero, only in rooms that show
+  one): BG tiles 0x50-0x5B of the tank slots (VRAM 0x06004A00 on) and the tileset's spare BG palette row (13, 14 or
+  15), which gets Aria's OBJ row 6.
 
 ## 7. The integration of stage 4 (2026-11-11)
 

@@ -17,6 +17,8 @@ Steps (keys are the tracer's names, joined by +):
     A:N          (as any key) ...
     mash:K:N     press K every 12 frames for N presses, a line when the mode changes
 Environment: DEFINES=NAME[,NAME] builds the image with those C defines (mutations); BASE=mars (default) or vanilla.
+Round 3: PICKUPS=soma (the playtest image, Soma's pickups too), IMAGE=NAME (reuse build/soma-bosses/images/NAME),
+WEAPON=n (Aria's weapon n owned and equipped in the castle before the trip), REFILL=1 (kite keeps his MP up).
 """
 import json
 import os
@@ -57,13 +59,21 @@ DOORS = _Lazy()
 
 
 def build(tag, defines=None, base=None):
+    """The mode's image. Round 3: PICKUPS=soma builds the playtest image as make samus-mode does (Soma's pickups too,
+    so a Core-X gives the spot's soul or weapon); IMAGE=NAME reuses build/soma-bosses/images/NAME if it is there."""
     sm = json.load(open(os.path.join(TOOLS, "..", "layout.json")))["samus_mode"]
     opts = dict(C.base_opts(base or os.environ.get("BASE", "mars")))
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json"))
+    if os.environ.get("PICKUPS") == "soma":
+        opts["soma_pickups"] = "seeds/soma-pickups.json"
     if defines:
         opts["defines"] = {d: 1 for d in defines}
-    return C.build_variant("soma-bosses-" + tag, units="all", front_end=True, hero_screen=True, hero_units=True,
+    name = os.environ.get("IMAGE") or ("soma-bosses-" + tag)
+    keep = os.path.join(C.out_root(), "images", name, "combined.gba")
+    if os.environ.get("IMAGE") and os.path.exists(keep):
+        return keep, None
+    return C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
                            links=sm["links"], **opts)
 
 
@@ -104,6 +114,12 @@ def to_station(t, p, P):
     for _ in range(30):
         p.press("A", 4, 12)
     p.press("START", 4, 20)
+    if os.environ.get("WEAPON"):
+        # round 3: a weapon of Aria's table (its index) owned and equipped in his player block before the trip (cvaos
+        # ewram unk_1325C: +0x0C the equipped weapon, +0x58 + n the count; m8-soma-mode.md 47): his record takes it
+        n = int(os.environ["WEAPON"], 0)
+        t.write(0x0201325C + 0x58 + n, 8, 1)
+        t.write(0x0201325C + 0x0C, 8, n)
     res["question"] = SM.talk(p, SM.MINA_X)
     res["yes"] = SM.go_yes(p, P, "yes")
     res["release"] = SM.release(t)
@@ -235,6 +251,8 @@ def run_steps(t, p, out, steps, log):
             for i in range(n):
                 tg = [z for z in sprites(t) if z["id"] == sid and z["hp"]]
                 kk = "none"
+                if os.environ.get("REFILL") and t.read(0x03006032, 16) < 12:     # round 3: his MP kept up
+                    t.write(0x03006032, 16, 80)
                 if tg and i % 2 == 0:
                     x = t.read(W.F_X, 16)
                     dx = tg[0]["x"] - x
@@ -427,6 +445,7 @@ def run_steps(t, p, out, steps, log):
 def main():
     tag, steps = sys.argv[1], sys.argv[2:]
     defines = [d for d in os.environ.get("DEFINES", "").split(",") if d]
+    C.set_out(os.path.join(TOOLS, "..", "build", "soma-bosses"))      # round 3: not build/test, where a suite may run
     img, _ = build(tag, defines)
     out = os.path.join(TOOLS, "..", "build", "soma-bosses", tag)
     os.makedirs(out, exist_ok=True)

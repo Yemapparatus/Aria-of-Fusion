@@ -132,3 +132,28 @@ sa_aria_swing_tables            0x080E1374  data   aria     # lane W, W2: cvaos 
 # ---- lane O, the other souls (docs/design/m8-soma-souls.md, souls.c) ----
 soma_a_yellow_souls             0x080E1B08  data   aria     # Aria's yellow soul records, 36 x 12 B indexed by the equipped byte (soul n at n + 1): +0 routine, +6 u16 stat, +8 u32 amount (cvaos sub_08031FC4)
 soma_a_yellow_stat_use          0x0803226C  thumb  aria     # cvaos Skill_SkeletonKnight_..._Gremlin_Use: adds +8 to currentStats[+6] (the 14 stat souls' routine)
+# ---- lane E, round 3 (m8-soma-engine-r3.md 8): Aria's LEVEL UP sign on the station (combat.c; measured with
+# tools/spikes/soma-mode/levelup.py, read in cvaos sub_080455BC / sub_08045454 / sub_08045270) ----
+sa_aria_levelup_tile            0x081C2778  data   aria     # Aria's common sheet (0x081C15F4, 4-byte header) cells (8, 12..15): the word LEVEL UP's top row; (9, 12..15) 0x200 on
+sa_aria_effects_palette         0x08209A40  data   aria     # Aria's OBJ row 6 as the castle holds it (the sign's, its sparkles' and the damage numbers' colours)
+sa_gPreventMovementTimer        0x03001348  data   fusion   # u16 (mf linker.ld): while non-zero SamusUpdate is not run and the sprites stand (mf in_game.c, sprite.c), the pause is refused
+sa_f_sSpritesGraphicsLength     0x082E4A50  data   fusion   # mf sSpritesGraphicsLength (u32 by sprite id - 0x10; found by its values): the same place on the MARS base, which changes one entry (0x17) in place
+# Lane P6, round 3 (m8-soma-pickups.md 15, pickups.c): Aria's pictures at the station's item spots
+soma_pk_anim_resume             0x08069AE0  thumb  fusion  base=mars     # MARS address: UpdateTankAnimation (tank-majors.s) at the copy's start, after soma-pk-anim's eight bytes
+soma_pk_anim_skip               0x08069AE6  thumb  fusion  base=mars     # MARS address: UpdateTankAnimation's loop step (adds r4, #4), the copy skipped
+soma_pk_aria_icons0             0x081C5E00  data   aria     # Aria's item icon sheet 0 (icons 1-64): a 4-byte header, then 16 tiles a row (cvaos sub_0801232C)
+soma_pk_aria_icons1             0x081C7E04  data   aria     # icons 65-128
+soma_pk_aria_icons2             0x081C9E08  data   aria     # icons 129-192
+soma_pk_aria_row6               0x08209A40  data   aria     # Aria's OBJ row 6 as the castle holds it: every item icon's colours (tools/spikes/soma-pickups/aria_icons.py)
+# Lane P7, round 3 (m8-soma-pickups.md 16, pickups.c): a canister broken as Aria breaks its soul canisters (tools/spikes/soma-pickups/canister_break.py)
+soma_pk_aria_common             0x081C15F8  data   aria     # Aria's common sheet (cvaos 0x081C15F4) past its 4-byte header: 16 tiles a row; the puffs', souls', sparkles' and burst's cells
+soma_pk_aria_frames             0x0820ED60  data   aria     # Aria's common frame set (cvaos sub_0803B924's 0x0820ED60): u16 frames, u16 animations, frames (16 B: +5 parts, +0xC 12-byte parts), -, animations
+soma_pk_aria_particles          0x085251A8  data   aria     # cvaos 0x085251A8: particle kinds, 8 B, +4 the animation (sub_08045B44, sub_080450C8); kind 8 a soul's sparkle
+# ---- lane X, round 3: the X parasites with Soma (docs/design/m8-soma-x.md, xpar.c) ----
+sa_XParasiteDetermineColor_resume 0x080617CC  thumb  fusion   # XParasiteDetermineColor (0x080617C4) after the displaced 8 bytes (xpar_orig.s)
+# ---- lane O, round 3: the first canister's red souls (m8-soma-souls.md 5, souls.c souls_red_*) ----
+soma_a_red_bat_use              0x08026C54  thumb  aria     # cvaos SkillBatUse: the Bat soul's routine (its record's +0)
+soma_a_red_thrower_use          0x08025784  thumb  aria     # cvaos Skill_Skeleton_ZombieSoldier_..._BomberArmor_Use: the shared thrower (its records' +0; +0xE the variant)
+soma_a_red_merman_use           0x08026F74  thumb  aria     # cvaos SkillMermanUse: the Merman soul's routine (its record's +0); its drops sub_08026DB8
+soma_a_thrower                  0x084F12C8  data   aria     # the thrower's variants, 24 B: +0 vx, +4 vy, +8 gravity (16.16), +0xC graphics entry, +0xD frame, +0x12 flags, +0x14 turn a frame (read in the routine above)
+soma_a_soul_gfx                 0x080E13BC  data   aria     # soul graphics, 12 B an entry: tiles, palette, sprites (pointers, each to a 4-byte header); the Bat entry 3, the bone the variant's +0xC
