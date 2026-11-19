@@ -31,6 +31,29 @@
 #ifndef BOSS_DMG_OUT_K
 #define BOSS_DMG_OUT_K 2
 #endif
+/* Since m8-soma-engine-r3 4 (E10) BOSS_DMG_OUT_K is his swings' and blue souls' scale against bosses only: his red souls
+ * take from a boss's sprite what they take from any other (below), as Samus's missile does. */
+
+/* m8-soma-engine-r3 4 (E10; the lead, 2026-11-18: "The red soul strength balancing is way too low. Make winged skeleton
+ * the strength of a single regular missile and scale the other red soul strength from there"). PROVISIONAL, for the
+ * lead. A red soul's hit takes, from any sprite weak to it (bosses' included), Aria's own figure for the soul (combat.c
+ * red_worth: STR x m / 10 + INT / 4 + 6m, m its multiplier, the soul record's +0xA) over that figure for the Winged
+ * Skeleton's spear (m 45) at SOMA_RED_AT_STR and SOMA_RED_AT_INT (a new Soma's: 45 + 2 + 270 = 317), times
+ * SOMA_RED_MISSILE, what Samus's normal missile takes from a sprite weak to missiles (mf NORMAL_MISSILE_DAMAGE, passed
+ * to ProjecileDealDamage by ProjectileNormalMissileHitSprite; MARS's MissileDamage is 10 too; measured 10 from Sector 1
+ * room 21's Zebesian by the soma-redsouls check). The remainder is kept per sprite slot. For a new Soma (STR 10,
+ * INT 11) a hit takes:
+ *   Winged Skeleton's spear (45)  10.0    (Aria 19 a hit; the station took 1.9 before)
+ *   Slime (140)                   31.0    (Aria 61; was 6.1), every 16 frames while it touches
+ *   Mandragora (400)              88.4    (Aria 175; was 17.5), once a throw, from sprites weak to power bombs
+ *   lane O's red souls (round 3, its branch), by the same rule: Bat (60) 13.3, Skeleton (75) 16.6, Merman (65) 14.4
+ * so each is the spear's figure times the ratio of the multipliers, but for Aria's INT / 4 (Mandragora 88.4 against
+ * 400 / 45 x 10 = 88.9). They grow with his STR and INT as in Aria: at STR 20, INT 41 the spear takes 11.7, Mandragora
+ * 101.3. Reading, for the lead: the anchor is a new Soma, so that his levels still make his souls stronger; to keep
+ * the spear at one missile whatever his level, the anchor would be his own STR and INT instead. */
+#define SOMA_RED_MISSILE 10
+#define SOMA_RED_AT_STR 10      /* a new Soma's STR and INT (cvaos sub_08033CAC; measured, m8-soma-mode.md 47) */
+#define SOMA_RED_AT_INT 11
 
 /* m8 49: the damage a boss or its Core-X does to him (life.c, by boss.c boss_sprite): its Fusion figure x NUM / DEN
  * before his own rule (2 x figure - DEF). PROVISIONAL, for the lead: 1 / 1, no boss factor. Measured standing still

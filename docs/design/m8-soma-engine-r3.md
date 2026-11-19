@@ -436,3 +436,152 @@ PASS. Mutations (`SOMA_SLIMEHITS_MUTATE`, a build define of the unit, each with 
 
 Run as in 1.8. With this piece (VERIFIED, this session, the tree as committed): 187 unit tests OK, 221 emulator checks
 PASS (the two new ones; `soma-bdcancel` with its canary moved), no FAIL, no SKIP.
+
+## 4. Red souls' strength: the spear is one missile (E10)
+
+The lead: "The red soul strength balancing is way too low. Make winged skeleton the strength of a single regular missile
+and scale the other red soul strength from there." Before this piece (VERIFIED, read in `combat.c` at a38d5f6, and
+measured by the new check with the old rule, mutation `old`) a red soul's hit took Aria's figure for it (`m8-soma-mode.md`
+47: the red-soul rule, / 16) divided by the unit's scale, K 10 for an ordinary sprite and `BOSS_DMG_OUT_K` 2 for a boss's:
+a new Soma's spear 1.9 a hit (1 from Sector 1 room 21's Zebesian), the Slime 6.1, Mandragora 17.5, where Samus's
+normal missile takes 10. Against bosses the spear was already 9.5 (lane B's and E7's reason for K 2).
+
+### 4.1 In short
+
+| A new Soma (STR 10, INT 11), one hit | Aria's figure (sixteenths; / 16) | The station before | Now (measured from the ground Zebesian) |
+|---|---|---|---|
+| Samus's normal missile | | 10 | 10 (measured, both bases) |
+| Winged Skeleton's spear (multiplier 45) | 317; 19 | 1.9 (1 measured) | **10.0** (10) |
+| Slime (140) | 982; 61 | 6.1 (7, 6, 6, 6) | **31.0** (30, 31, 31, 31, every 16 frames) |
+| Mandragora (400) | 2802; 175 | 17.5 (17) | **88.4** (88) |
+| The same against a boss's sprite | | spear 9.5, Slime 30.5, Mandragora 87.5 (K 2) | the same figures to the boss scale's half: spear 10 (measured on the Charge Core-X's eye), Slime 30.5, Mandragora 88 |
+
+So a red soul now takes what its share of Samus's missile is: Aria's own figure for the soul over Aria's figure for a
+new Soma's spear, times the missile's 10, from every sprite weak to it, bosses' included. It grows with his STR and INT
+as Aria's does (at STR 20, INT 41: the spear 11.7, Mandragora 101.3).
+
+### 4.2 Fusion, read and measured
+
+- **Read** (VERIFIED, `ref/mf`): `ProjectileNormalMissileHitSprite` (`src/projectile.c`) gives a sprite that is neither
+  solid for projectiles nor immune and whose weakness has `WEAKNESS_MISSILES` the hit `ProjecileDealDamage(slot, 10)`
+  (`NORMAL_MISSILE_DAMAGE` 10, `include/constants/projectile.h`); `ProjecileDealDamage` takes the figure from its health
+  with no modifier. The projectile loop calls it for every sprite whose pose is below `SPRITE_POSE_TURNING_INTO_X`. Of
+  the decompiled sprites only Zazabi has a missile rule of its own (`zazabi.c`, `ZAZABI_DAMAGE_RECEIVED` 10; no other
+  sprite file names `PROJ_TYPE_NORMAL_MISSILE`, grep). So a normal missile takes 10 from any sprite weak to missiles, a
+  boss's included (INFERRED for sprites whose code is not decompiled).
+- **MARS** (VERIFIED, read: `ref/mars-fusion-asm` `src/nonlinear/missile-stacking.s`, `inc/constants.inc`
+  `MissileDamage equ 10`): the normal missile takes 10 there too; the super, ice and diffusion upgrades add 20, 10 and 5.
+- **Measured** (the check below, part Y; VERIFIED on both bases): Samus in Sector 1 room 21, her normal missile (type 10,
+  `gProjectileData` +0xF) took 10 from the room's ground Zebesian (sprite 0x73: 90 HP, weak to the charge beam, missiles,
+  power bombs and the speed booster, mf `sprite_data.c`). On the MARS demo seed she owns every missile upgrade and her
+  missile is then a diffusion one (type 13, seen while the check was written), so the check gives her the launcher bit
+  alone.
+
+### 4.3 Aria, read and measured
+
+- **Read** (VERIFIED, `ref/cvaos` `src/code/code_080211F0.c` `sub_08021530`): kind 5 (the red souls) is worth
+  (STR x m / 10 + INT / 4 + 4m + 2m) / 16, m the soul's record +0xA; x 0.8 under the flag +0xA1 bit 4 (ASSUMED the hard
+  mode, as in `m8-soma-mode.md` 47); another branch under +0x4CC bit 6 (not followed, ASSUMED another mode).
+- **The multipliers** (VERIFIED, read from the Aria ROM's red soul table, vanilla 0x080E1598, 16 bytes a record): the
+  Winged Skeleton (equipped byte 1) 45, the Slime (32) 140, Mandragora (38) 400; lane O's round-3 souls (its branch) the
+  Bat (2) 60, the Skeleton (3) 75, the Merman (4) 65.
+- **Measured** (VERIFIED, this session: `tools/spikes/soma-mode/soul_door.py` `MODE=hit`, the soma-combat lab's image,
+  New as Soma, a room request to 00-03, the nearest zombie's HP held at 999; outputs
+  `build/soma-combat/souldoor-e10-hit-{spear,slime,mandragora}/`): the spear took 22 in one hit; the Slime, held on the
+  zombie (`POKE=1`), 60 every 16 frames, six hits in 90 frames; Mandragora 174 (999 to 825). `balance.py MODE=hit RED=1`
+  gave the spear's 22 again (`build/soma-combat/balance-e10-spear/`); its runs with the Slime and Mandragora met no zombie
+  (the script threw before any came near) and are not counted. Through the zombie's own figures (x 1.25 on the spear's
+  kind, x 255 / 256, `m8-soma-mode.md` 47's reading of `sub_0806B7D8`) these are the rule's 19, 61 and 175 (INFERRED: the
+  zombie's part was read in round 2, not again).
+- So in Aria a new Soma's Slime is 3.10 spears and Mandragora 8.84 (before Aria's / 16, which makes them 61 / 19 and
+  175 / 19 in the dealt figures); the multipliers' own ratios are 3.11 and 8.89.
+
+### 4.4 Built (`combat.c`, `numbers.h`)
+
+- `red_worth(m)`: Aria's figure in sixteenths (without its / 16, so nothing is lost) x `SOMA_RED_MISSILE` x
+  `SOMA_DMG_OUT_K` / the spear's figure at `SOMA_RED_AT_STR`, `SOMA_RED_AT_INT` (317; the spear's multiplier read from the
+  image when it is computed). On the common scale (K 10) a new Soma's spear is then exactly 10; the other souls are
+  Aria's own proportion to it; his STR and INT (`struct Bal`, Aria's rule with what he wears) raise them as in Aria.
+- `attack_box`: every red soul's call (the spear and the Slime in `spear_hits`, Mandragora's scream) passes `ON_MISSILE`
+  (0x100) with its weakness. On a boss's sprite (`boss_k` other than `SOMA_DMG_OUT_K`) the worth is first put on that
+  scale (x kk / 10), so a red soul takes the same Fusion figure from a boss as from any other sprite, as the missile does,
+  and the remainder kept for the slot stays in that slot's own unit (a boss slot's swings carry halves). So against a
+  boss the figure is kept to a half (INFERRED from the arithmetic: the Slime 30.5 a hit there, not 31.0; Mandragora 88;
+  the spear exactly 10). The weakness test reads `weak`'s low byte.
+- `numbers.h`: `SOMA_RED_MISSILE` 10, `SOMA_RED_AT_STR` 10, `SOMA_RED_AT_INT` 11, with the table of what each built red
+  soul takes; **PROVISIONAL, for the lead**. `BOSS_DMG_OUT_K`'s note: it is now the scale of his swings and blue souls
+  against bosses only.
+- Not changed: which sprites a red soul can hurt (the spear and the Slime those weak to missiles; Mandragora those weak to
+  power bombs), how often (once a throw; the Slime every 16 frames, section 3), Zazabi's own rule (`boss.c`
+  `boss_attack`: any attack of his in its window is one missile, 10), the damage numbers (they show the health taken,
+  now 10 for the spear). Build define of the check's breakage: `SOMA_MUT_RED_OLD` (the rule of before).
+
+### 4.5 What it changes (INFERRED from the rule and the figures above)
+
+- Against ordinary enemies his red souls are about five times stronger: a ground Zebesian (90 HP) takes nine spears, as
+  it takes nine of Samus's missiles; a Hornoad (4 HP) one. The spear costs 12 MP (Aria's record +6), the Slime 20,
+  Mandragora 110.
+- Against bosses nothing changes to speak of (9.5 to 10 a spear): lane B's boss scale had already made the spear about
+  one missile there. `BOSS_DMG_OUT_K` still scales his swings and blue souls against bosses.
+- The souls lane O built in round 3 (its branch: the Bat, the Skeleton, the Merman) take 13.3, 16.6 and 14.4 a hit for a
+  new Soma by the same rule, once their calls pass `ON_MISSILE` (4.8).
+
+### 4.6 The checks
+
+**`soma-redsouls` (and `-mars-demo`)**, new: `tools/emu_checks/soma_redsouls.py`, the image of `soma-faults` (front end,
+hero question, both hero units, hero-probe), two tracer sessions:
+
+- **Y, the yardstick:** New as SAMUS, the probe's hand-over to Sector 1's save room and the walk into room 21 (as
+  `soma-life`'s yardstick); the launcher bit alone and ten missiles; R held, then B; on every frame the Zebesian's hitbox
+  middle is written onto her missile's place (`gProjectileData`, vanilla 0x03000960) and its health held at 999: what the
+  hit took is the missile's figure, M.
+- **S:** New as SOMA, his record from Aria's own new-game block with the Winged Skeleton's soul (his `struct Bal` STR 10,
+  INT 11, checked), the same hand-over and walk; the spear thrown and the Zebesian held on its middle: the hit takes M.
+- **R:** the Slime (his red soul poked to 32), held 60 frames: every hit is M x Aria's figure for the Slime / the
+  spear's (the multipliers read from the image), rounded down or up, their sum within 1 of the count times that, at least
+  three hits.
+- **D:** Mandragora (38): one hit, M x its figure / the spear's, rounded down or up.
+
+VERIFIED, this session: `soma-redsouls` PASS (Y: type 10, 10; S: 10; R: 30, 31, 31, 31 on frames 1, 17, 33, 49, against
+30.98; D: 88 against 88.39), `soma-redsouls-mars-demo` PASS with the same figures. Mutation `SOMA_REDSOULS_MUTATE=old`
+(`SOMA_MUT_RED_OLD`, the rule of before): FAIL, 3 problems: S took 1, R 7, 6, 6, 6, D 17 (`build/mut-redsouls-old/`).
+
+**Changed to the new rule:**
+
+- `soma-balance` part M (Mandragora with STR 20, INT 41): the Hornoad's loss is now 10 x 3210 / 317 = 101.26, rounded down
+  or up, the figures read from the image and `numbers.h` (measured 101; PASS). Its mutations are unchanged in kind
+  (`harmless` still hurts nothing).
+- `soma-boss-charge` part eye (lane B's check): the eye's health is set to three spears' 30 and every spear must take
+  `SOMA_RED_MISSILE` (measured: 30 in three boss hits, 1,178 frames; PASS). Mutations, run: `SOMA_BOSS_MUTATE=red`
+  (`SOMA_MUT_RED_OLD`, added to its table): FAIL, 28 in three spears and the eye outlived the fight
+  (`build/mut-boss-red-e10/`); `SOMA_BOSS_MUTATE=k` (bosses on K 10): still FAIL, but only through `boss.c`'s count of
+  boss hits (0); the spears took 30 in the same 1,178 frames (`build/mut-boss-k-e10/`). The check's description says so.
+
+### 4.7 Resources
+
+No IWRAM, OBJ tiles, palette rows, patch sites or symbols. The constants are in `numbers.h`.
+
+### 4.8 Not done, readings, and what the other lanes must know
+
+- **Reading, for the lead:** the anchor is a new Soma, so his levels still make his red souls stronger, as in Aria (the
+  spear 11.7 at STR 20, INT 41). To keep the spear at exactly one missile whatever his level, the anchor would be his own
+  STR and INT instead (one line in `red_worth`).
+- **Reading:** "scale the other red soul strength from there" is taken as Aria's own figure for each soul against the
+  spear's at his STR and INT: the multipliers' ratio but for Aria's small INT / 4 term (Mandragora 88.4 where 400 / 45 x
+  10 would give 88.9).
+- **Lane O (its branch, not merged here):** `souls.c`'s red souls call `combat.c` `sc_red_hits`, which repeats
+  `spear_hits`' call. At the merge it must pass `WEAK_MISSILE | ON_MISSILE` (and section 3's wait arguments) as
+  `spear_hits` does; without `ON_MISSILE` their hits on a boss's sprite would take five times the figure.
+- **Lane B (its branch, round 3):** its Serris, Mega-X and Wide Core-X fights are fought with spears; under this rule a
+  spear takes 10 from those bosses whether or not they are on `boss.c`'s boss list (its reason for Serris on the list,
+  Fusion's stun timer 17 for a hit of more than 3, is met either way), so its `SOMA_MUT_BOSS_R3` can fail only through
+  `boss.c`'s count, as `k` does here. Its checks' figures "more than 3 a spear" still hold.
+- Not as Aria (unchanged): the x 0.8 flag, the curse, lane O's yellow STR souls (they feed his swing, not `struct Bal`'s
+  STR, so not his red souls: round 2's integration note).
+- Not followed: Samus's stronger missiles (super 30, ice 40, diffusion 45 in vanilla; MARS adds them up). The lead named
+  "a single regular missile".
+
+### 4.9 The suite
+
+Run as in 1.8. With this piece (VERIFIED, this session, the tree as committed): 187 unit tests OK, 223 emulator checks
+PASS (the two new ones; `soma-balance` and `soma-boss-charge` on the new rule), no FAIL, no SKIP.

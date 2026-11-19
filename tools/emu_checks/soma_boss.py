@@ -13,17 +13,21 @@ soma-boss-charge   Sector 1 room 40, through its door 82 (the right side).
             spear): kept between 100 and 260 sub-pixels in front of him, back-dashing away when nearer, his MP refilled
             when it runs out and his HP set to 9999 (the bot misses about half its throws, and a level-1 Soma's
             survival there is the lead's balance, m8-soma-mode.md 49). The eye
-            dies with him alive; every spear that landed took its worth by Aria's red-soul rule for a new Soma (19:
-            m8-soma-mode.md 47) / numbers.h BOSS_DMG_OUT_K (2), 9 or 10 with the remainder carried (his souls' Fusion
-            damage counted by combat.c, and boss.c's count of boss hits, agree). The bot reaches the eye about three
-            times before it settles where the spear cannot reach it, so the eye's health is first set to what three
-            spears take (28 for K 2; it was 33, three spears of 11 at lane B's K 4 and the soul's multiplier as its
-            worth); three landed.
+            dies with him alive; every spear that landed took what Samus's normal missile takes, numbers.h
+            SOMA_RED_MISSILE (10), from the boss's sprite as from any other (lane E's E10, m8-soma-engine-r3.md 4: a new
+            Soma's spear is one missile; before it, Aria's 19 / BOSS_DMG_OUT_K 2) (his souls' Fusion damage counted by
+            combat.c, and boss.c's count of boss hits, agree). The bot reaches the eye about three times before it
+            settles where the spear cannot reach it, so the eye's health is first set to what three spears take (30;
+            28 for E7's 19 / K 2, 33 for lane B's K 4 and the soul's multiplier as its worth); three landed.
   absorb    The Core-X goes to its target and waits (pose 0x5E). From the platform under it he jumps: it is absorbed
             (pose 0x5F), Samus's Charge Beam bit is set (gEquipment +0xA bit 0, what the spot gives today), and after
             MARS's message (A pressed) RIGHT moves him again.
-  Mutation: SOMA_BOSS_MUTATE=k (SOMA_MUT_BOSS_K: bosses take his damage on the common scale, K 10) fails eye: the
-            spears take 1 or 2 and the eye outlives the fight's frames.
+  Mutation: SOMA_BOSS_MUTATE=red (SOMA_MUT_RED_OLD: the red souls' rule before E10, Aria's 19 / K 2) fails eye: the
+            spears take 9 and 10 by turns (28 in three) and the eye outlives the fight's frames. SOMA_BOSS_MUTATE=k
+            (SOMA_MUT_BOSS_K: bosses on the common scale, K 10) still fails eye, but only by boss.c's count of boss
+            hits (0): since E10 a red soul takes the missile's figure from bosses and others alike (under k the three
+            spears still took 30 in the same 1,178 frames), and K matters only to his swings and blue souls against
+            bosses.
 
 soma-boss-zazabi   Sector 2 room 18, through its door 40 (the left side). Malphas's double jump is given by a poke of
 his ability flags (the placement gives it at the Quarantine Bay; lane P), and his HP is set to 9999 (the fight measures
@@ -35,7 +39,7 @@ his damage, not his survival: m8-soma-bosses.md 5.2).
             down; otherwise he keeps 3 blocks away. Zazabi dies within 9,000 frames, every one of its health steps was
             10 (ZAZABI_DAMAGE_RECEIVED), and boss.c counted ten hits.
   core      Its Core-X (sprite 0x44, the High Jump core) comes in its shell (secondary 0x5E, 40 HP, weak to missiles):
-            his spears break it (each that lands takes 9 or 10 on the boss scale, m8-soma-mode.md 49), MP
+            his spears break it (each that lands takes Samus's missile's 10, m8-soma-engine-r3.md 4), MP
             refilled when it runs out.
   absorb    The core waits at its target; from under it one jump of his absorbs it (pose 0x5F), Samus's High Jump bit
             is set (gEquipment +0xC bit 0), and after MARS's message RIGHT moves him again.
@@ -207,10 +211,11 @@ def charge(t, want, r, out):
     want(formed is not None, "ball: the statue did not become the Charge Beam Core-X: %r", sprites(t))
     t.run(150)
     t.write(SOMA_HP, 16, 9999)      # m8 49: the fight measures his damage on the boss scale, not his survival
-    # m8 47, 49: a new Soma's spear (STR 10, INT 11, the soul's multiplier 45) is worth 19 in Aria; on the boss scale
-    # 19 / K with the remainder carried. The bot reaches the eye about three times before it settles in a corner where
-    # the spear does not reach it (measured), so the eye's health is set to what three landed spears take (28 for K 2)
-    worth, k = (10 * 45 // 10 + 11 // 4 + 6 * 45) // 16, numbers_k("BOSS_DMG_OUT_K")
+    # m8-soma-engine-r3 4 (lane E's E10): a new Soma's spear (STR 10, INT 11) takes what Samus's normal missile takes,
+    # numbers.h SOMA_RED_MISSILE, from a boss's sprite as from any other. The bot reaches the eye about three times
+    # before it settles in a corner where the spear does not reach it (measured), so the eye's health is set to what
+    # three landed spears take (30)
+    worth, k = numbers_k("SOMA_RED_MISSILE"), 1
     eye = find(t, CHARGE_EYE, True)
     if eye:
         t.write(SPRITES + eye["i"] * 0x38 + 0x14, 16, min(33, worth * 3 // k))
@@ -224,7 +229,7 @@ def charge(t, want, r, out):
     e["spear_worth"], e["k"] = worth, k
     e["rule"] = worth * e["boss_hits"] // k            # (a remainder left in the slot before may add one)
     want(e["boss_hits"] == 3 and e["dealt"] in (e["rule"], e["rule"] + 1),
-         "eye: the spears on the boss scale did not take %d / %d each: %r", worth, k, e)
+         "eye: the spears did not take Samus's missile's %d (/ %d) each: %r", worth, k, e)
     rest = None
     for i in range(600):
         t.run(1)
@@ -365,7 +370,7 @@ def run(check, which, mut_define):
     return not problems, res
 
 
-MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI"}
+MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "red": "SOMA_MUT_RED_OLD"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):

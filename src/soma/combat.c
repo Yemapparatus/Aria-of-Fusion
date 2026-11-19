@@ -517,7 +517,8 @@ static void nums_step(void)
  * Not as Aria: the yellow soul's changes to his figures (sub_08031FC4) and the curse's quartering are not applied (no
  * yellow soul of the station changes them yet: ASSUMED; the station gives no curse); Aria's x 0.8 of its flag
  * +0x60+0xA1 bit 4 is not applied (ASSUMED the hard mode). On the station the Aria figure goes through the unit's scale
- * (numbers.h SOMA_DMG_OUT_K, boss.c's for bosses) into Fusion health, with the remainder kept per sprite. */
+ * (numbers.h SOMA_DMG_OUT_K, boss.c's for bosses) into Fusion health, with the remainder kept per sprite; a red soul's
+ * is first scaled to Samus's missile (red_worth, m8-soma-engine-r3 4). */
 extern const u8 soma_a_armour[];                /* Aria's armour and accessory records, 45 x 20 B */
 extern const u16 sa_aria_attack_kinds[];        /* Aria's attack-kind multipliers, 16ths (sub_08021530's table) */
 struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E's) */
@@ -549,6 +550,8 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
 #define WEAK_BEAM_BOMBS 2               /* mf WEAKNESS_BEAM_BOMBS */
 #define WEAK_POWER_BOMB 0x10            /* mf WEAKNESS_POWER_BOMB */
 #define WEAK_SPEED_SCREW 0x20           /* mf WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK */
+#define ON_MISSILE 0x100                /* E10: with `weak` to attack_box, a red soul's worth (red_worth), which takes the
+                                         * same Fusion figure from a boss's sprite as from any other */
 
 static u32 rd16r(u32 off) { return REC[off] | (u32)REC[off + 1] << 8; }
 
@@ -603,13 +606,26 @@ static u32 weapon_worth(void)
     return souls_swing_atk(BAL.atk) * sa_aria_attack_kinds[3] / 16;
 }
 
-/* A red soul's worth (kind 5), its multiplier m. */
+/* A red soul's worth (kind 5), its multiplier m, on the swing's scale (what SOMA_DMG_OUT_K turns into Fusion health).
+ * m8-soma-engine-r3 4 (E10; the lead, 2026-11-18: "Make winged skeleton the strength of a single regular missile and
+ * scale the other red soul strength from there"): Aria's own figure for the soul (sub_08021530, read: STR x m / 10 +
+ * INT / 4 + 4m + 2m, in sixteenths; here before Aria's / 16, so that nothing is lost) over that figure for the Winged
+ * Skeleton's spear of a new Soma (numbers.h SOMA_RED_AT_STR, SOMA_RED_AT_INT; the spear's multiplier read from the
+ * image: 317), times what Samus's normal missile takes (numbers.h SOMA_RED_MISSILE). So a new Soma's spear is one
+ * missile, every other red soul Aria's own proportion to the spear, and they grow with his STR and INT as in Aria.
+ * attack_box takes it, with ON_MISSILE, as the same Fusion figure from a boss's sprite (a missile takes 10 from it too). */
 static u32 red_worth(u32 m)
 {
+    u32 ms, ref;
 #ifdef SOMA_MUT_BAL_CONST
     return m;
 #endif
+#ifdef SOMA_MUT_RED_OLD         /* the soma-redsouls check's breakage: Aria's figure / 16 through K, as before E10 */
     return ((u32)BAL.str * m / 10 + (BAL.intl >> 2) + m * 4 + m * 2) / 16;
+#endif
+    ms = sa_aria_red_souls[SOUL_WINGED_SKELETON * 16 + 10] | sa_aria_red_souls[SOUL_WINGED_SKELETON * 16 + 11] << 8;
+    ref = SOMA_RED_AT_STR * ms / 10 + (SOMA_RED_AT_INT >> 2) + ms * 6;
+    return ((u32)BAL.str * m / 10 + (BAL.intl >> 2) + m * 4 + m * 2) * (SOMA_RED_MISSILE * SOMA_DMG_OUT_K) / ref;
 }
 
 /* A blue soul's worth (kind 6), its base b. */
@@ -621,7 +637,8 @@ static u32 blue_worth(u32 b)
 /* One attack's frame against Fusion's sprites in the box l..r, t..b (Fusion sub-pixels): each sprite it meets that a
  * projectile could meet, once per bit of *mask (when given) or once per `cool` frames of wait[slot] (when not), is hurt by
  * `worth` through the unit's scale if its weakness has a bit of `weak` and it is not immune, as Fusion's projectiles
- * do. Its experience on a kill (hero.c). Returns the Fusion damage dealt. */
+ * do (with ON_MISSILE in `weak`, a red soul's worth: the same Fusion figure from a boss's sprite, E10). Its experience on
+ * a kill (hero.c). Returns the Fusion damage dealt. */
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool)
 {
@@ -665,10 +682,18 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 RW_HITS++;
             }
         }
-        if ((s[0x34] & ((1 << 3) | (1 << 6))) || !(sa_ProjectileGetSpriteWeakness((u8)i) & weak))
+        if ((s[0x34] & ((1 << 3) | (1 << 6))) || !(sa_ProjectileGetSpriteWeakness((u8)i) & weak & 0xFF))
             continue;
         kk = boss_k(i);                     /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
-        dmg = worth + W_FRAC[i];
+        dmg = worth;
+#ifndef SOMA_MUT_RED_OLD
+        /* E10: a red soul takes its missile's figure from a boss's sprite too (Fusion's missile takes 10 from any
+         * sprite weak to it, mf ProjectileNormalMissileHitSprite): its worth is put on the boss's scale first, so
+         * that the remainder kept for the slot stays in that slot's own unit */
+        if ((weak & ON_MISSILE) && kk != SOMA_DMG_OUT_K)
+            dmg = worth * kk / SOMA_DMG_OUT_K;
+#endif
+        dmg += W_FRAC[i];
         W_FRAC[i] = (u8)(dmg % kk);
         dmg /= kk;
         if (dmg == 0)
@@ -767,8 +792,9 @@ u32 sc_soul_throw(u32 grounded)
 u8 sc_deal_damage(u8 slot, u16 damage);
 
 /* One flying frame against Fusion's sprites: the soul counts as a missile (port-soma-weapons.md), its strength is
- * Aria's rule for a red soul (m8 47: STR, INT and the soul's multiplier) through the unit's scale (numbers.h
- * SOMA_DMG_OUT_K, the remainder kept per sprite slot with the swings'). It flies on. The Slime may meet a sprite again
+ * Aria's rule for a red soul (m8 47: STR, INT and the soul's multiplier) scaled so that a new Soma's spear takes what
+ * Samus's normal missile takes, from bosses too (red_worth, ON_MISSILE: m8-soma-engine-r3 4; the remainder kept per
+ * sprite slot with the swings'). It flies on. The Slime may meet a sprite again
  * once Aria's wait for the red souls has run out (m8-soma-engine-r3 3: SL_REHIT frames, the wait kept per sprite slot
  * for every Slime out, as Aria keeps it in the enemy); the spear and Mandragora meet a sprite once a throw (not
  * measured against Aria's wait). */
@@ -781,11 +807,13 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     boss_attack(&C.hitMask[k], l, r, t, b);     /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
 #ifndef SC_MUT_SLIME_ONCE         /* the soma-slimehits check's breakage: one hit a sprite a throw, as before */
     if (sp->on == SL_ON) {
-        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE, 0, RW, SL_REHIT);
+        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE | ON_MISSILE, 0,
+                                       RW, SL_REHIT);
         return;
     }
 #endif
-    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE, &C.hitMask[k], 0, 0);
+    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE | ON_MISSILE,
+                                   &C.hitMask[k], 0, 0);
 }
 
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
@@ -1169,11 +1197,12 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
         return;
 #ifndef SOMA_MUT_SOULS_HARMLESS     /* the soma-balance check's breakage: the souls hurt nothing, as before */
     /* m8 48: its scream hurts every sprite in its box once, as a power bomb's blast (Aria: the red soul's rule with
-     * its multiplier 400; 174 to a zombie on the throw's first frame, measured) */
+     * its multiplier 400; 174 to a zombie on the throw's first frame, measured); E10: on the red souls' missile
+     * scale, 88.4 for a new Soma (m8-soma-engine-r3 4) */
     C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
                                    red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
                                              | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
-                                   WEAK_POWER_BOMB, &C.hitMask[k], 0, 0);
+                                   WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
 #endif
     if ((sp->age - 1) % 4)
         return;

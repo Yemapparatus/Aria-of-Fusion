@@ -15,8 +15,10 @@ soma-balance             vanilla base. Image: front end with the hero question, 
   B          Buer (Guard +1 poked to 4), R: the Hornoad beside him at a wheel's height is hurt by the wheels, each hit
              (12 + 1 x INT / 2 + remainder) / 10, the hits at least 25 frames apart, at least three in 200 frames.
   P          Black Panther (Guard +1 poked to 3), RIGHT+R: his dash into a Hornoad in front takes (8 + 1 x INT / 2) / 10.
-  M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses Aria's red-soul worth with
-             the soul's multiplier (read from the image) / 10, once.
+  M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses, once, Aria's red-soul
+             figure with the soul's multiplier (read from the image) on the red souls' missile scale
+             (m8-soma-engine-r3.md 4: x numbers.h SOMA_RED_MISSILE / the Winged Skeleton's figure at SOMA_RED_AT_STR and
+             SOMA_RED_AT_INT), rounded down or up (the remainder kept for the slot).
 soma-balance-mars-demo   The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_BALANCE_MUTATE, each a build define), each must make the check fail:
@@ -24,7 +26,9 @@ Mutations (SOMA_BALANCE_MUTATE, each a build define), each must make the check f
   harmless  the souls hurt nothing (SOMA_MUT_SOULS_HARMLESS): B, P and M fail.
 """
 import json
+import math
 import os
+import re
 
 from . import _common as C
 from . import soma_visitor as V
@@ -48,6 +52,11 @@ K = 10                             # numbers.h SOMA_DMG_OUT_K (a Hornoad is not 
 
 def u16(t, a):
     return t.read(a, 16)
+
+
+def numbers():
+    h = open(os.path.join(C.projconfig.ROOT, "src", "soma", "numbers.h")).read()
+    return {k: int(v) for k, v in re.findall(r"#define (SOMA_RED_\w+) (\d+)", h)}
 
 
 def session(img, out, want):
@@ -200,10 +209,14 @@ def session(img, out, want):
         place(40, 20, 400)
         log = []
         run_with("UP+B", 80, 40, 20, log=log)
-        m = rd(RED_SOULS + 38 * 16 + 10)
-        mw = (aria["str"] * m // 10 + (aria["int"] >> 2) + 6 * m) // 16
-        r["M"] = {"log": log, "multiplier": m, "worth": mw}
-        want(len(log) == 1 and log[0][1] in (mw // K, mw // K + 1), "M: the scream's hits %r (worth %d)", log, mw)
+        m, ms = rd(RED_SOULS + 38 * 16 + 10), rd(RED_SOULS + 1 * 16 + 10)
+        mw = aria["str"] * m // 10 + (aria["int"] >> 2) + 6 * m         # Aria's figure, in sixteenths
+        n = numbers()
+        ref = n["SOMA_RED_AT_STR"] * ms // 10 + (n["SOMA_RED_AT_INT"] >> 2) + 6 * ms
+        fig = n["SOMA_RED_MISSILE"] * mw / ref
+        r["M"] = {"log": log, "multiplier": m, "aria_x16": mw, "spear_x16": ref, "figure": fig}
+        want(len(log) == 1 and math.floor(fig) <= log[0][1] <= math.ceil(fig), "M: the scream's hits %r (figure %.2f)",
+             log, fig)
         t.shot(os.path.join(out, "B-end.png"))
     finally:
         t.close()
