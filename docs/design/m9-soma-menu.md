@@ -132,7 +132,7 @@ the anchor (tx * 8 + 6, ty * 8 + 3) + (-15 + w, -10), w swinging -4 to +4 over 3
 compares (rises in palette 9, falls in 8). MP USE: red soul byte b, s16 at 0x080E1598 + 16 b + 6; blue, u8 at
 0x080E192C + 12 b + 4.
 
-**Not surveyed:** SLEEP, CONFIG and ENEMY (left out by the lead); the item-icon system (not decoded); the four-entry
+**Not surveyed:** SLEEP, CONFIG and ENEMY (left out by the lead); the item-icon system (decoded later, section 7); the four-entry
 soul lists Aria shows first in SOULSET (empty in the lab; their writer not traced).
 
 ## 4. Built: the five pages (2026-11-19)
@@ -179,24 +179,23 @@ marked.
   BG palette as they were (the room's animated row 1 aside) and BG VRAM changed only in the scratch areas his menu and
   Fusion's map use (VERIFIED, `soma-menu` room). The music plays lowered meanwhile and comes back with the in-game fade
   in (`color_fading.c`, read), as after Fusion's map.
-- **Not as Aria** (open): no item icons (Aria's icon system, `sub_08044E94`, not decoded); RATE is blank (the station
-  has no map rate in his record); the status word is always GOOD (the station gives him no ailment); the red orb's
+- **Not as Aria** (open): RATE is blank (the castle's map is not in his record: section 7); the red orb's
   flame frames are not flipped as Aria's; the carousel's turn is 8 frames of straight movement (Aria's path not
   measured); the yellow slot's line is INFERRED from the red and blue ones; Aria's four recently used souls are not
-  listed first in SOULSET; SLEEP, CONFIG and ENEMY are left out (the lead). The old text page (R on the station's map,
-  `menu.c`) is still there.
+  listed first in SOULSET (built since: 6); SLEEP, CONFIG and ENEMY are left out (the lead). The old text page (R on
+  the station's map, `menu.c`) is still there (asked of the lead: 7.5).
 
 ## 5. The plan
 
 | Piece | What | State |
 |---|---|---|
 | Plumbing | START and SELECT, the pause's entry and exit, the backup | Built (2) |
-| Art | Aria's menu frames, panels, labels, bars, portrait, read from Aria's ROM in the image at run time | Built (4); item icons open |
+| Art | Aria's menu frames, panels, labels, bars, portrait, read from Aria's ROM in the image at run time | Built (4); item icons built (7) |
 | Text | Aria's font and its drawing of names, descriptions and numbers into BG tiles | Built (4) |
 | Main page | his status and the list, the hand, the help line | Built (4); RATE blank |
 | SOULSET | the slots, the two-column list, the preview, the description and MP use | Built (4) |
-| EQUIP | the same for weapon, armour, accessory | Built (4); no icons |
-| ITEM USE | the items and their use | Built (4); no icons |
+| EQUIP | the same for weapon, armour, accessory | Built (4); icons (7) |
+| ITEM USE | the items and their use | Built (4); icons (7) |
 | ABILITY | the ability souls on and off | Built (4) |
 | Controls | Aria's key repeat and sounds | Built (4) |
 | Check | `soma-menu`: each page drawn, its controls, his record and the unit taking the change | Built (5.1) |
@@ -253,4 +252,98 @@ session that took the batch's other notes). Check `soma-menu` (its new steps); V
   failure of `m8-soma-mode.md` 58.2.
 - `make samus-mode` SHA-1 dcc31940067e9455402d8cdb2ef54491cf05958c, byte for byte the image `soma-menu` and
   `soma-fixes-1119e` pass on in that run (VERIFIED); `make demo` 3f6e6fb7898bf7e75ba196d2762ca7596f88f89e.
+- Nobody has played it.
+
+## 7. Round 4, lane M: item icons, the opening, the status word (2026-11-19)
+
+The lead's round 4 list: "Add item icons in menu"; "There's a small flash when entering the menu. Not a big deal but
+worth mentioning if it's an easy fix"; RATE and the status word if cheap (section 4's "not as Aria"). `src/soma/amenu.c`,
+symbols `soma_am_icons0`-`2` and `soma_am_icon_pal`; check `soma-menu` (its new steps). VERIFIED unless marked.
+
+### 7.1 Item icons
+
+**Aria's icon system, decoded** (read in `ref/cvaos` and the ROM; addresses vanilla Aria):
+
+- `sub_08048804(x, y, kind, id)` (the description box's icon) and `sub_080488FC(x, y, kind, id, slot)` (EQUIP's
+  slots) take the record from `sub_08044E94(kind, id)`: kind 2 an item (0x08505B3C + 16 id), 3 a weapon (0x08505D3C +
+  28 id), 4 armour or an accessory (0x085063B0 + 20 id). The record's **+2 is the icon** (1 on; 0 none) and **+3 the
+  OBJ palette row**, which is 6 in all 32 items, the weapons and the 45 armour and accessory records (read).
+- `sub_0801232C(icon)` keeps an 8-cell cache (EWRAM `unk_115C8`, the icon in each, and a 0x400-byte tile buffer queued
+  to OBJ VRAM 0x06013800: in the menu, OBJ tiles 0x1C0 + 2 k over 0x1E0 + 2 k, as measured). Icon n lives in sheet
+  (n - 1) / 64 of the table `sUnk_084F1060`: 0x081C5E00, 0x081C7E04, 0x081C9E08, each raw 4bpp tiles behind a 4-byte
+  header, eight 16 x 16 icons a row of 0x400 bytes, the icon's top two tiles at (i & 7) * 0x40 and its bottom two
+  0x200 further (i = (n - 1) & 63).
+- The palette: Aria's play loads OBJ rows 4-9 and 14 from the record 0x082099FC (`sub_0800C5D8`, the row table
+  `sUnk_084F0DD8`), so **OBJ row 6 is that record's row 2**; the survey's dumps hold exactly those 32 bytes in OBJ row 6
+  on EQUIP and ITEM USE (compared here).
+- Places: `sub_0804A0B4` puts the slots' icons at (112, 50 + 16 k), drawn 8 left and 16 up: OAM (104, 34), (104, 50),
+  (104, 66), as the survey measured the first two; the description's at OAM (20, 132). EQUIP's description shows the
+  slot's item while the slot column is chosen and the entry's while the list is open, none for "---" (the survey's
+  dumps `16-equip`, `17-equip-down`, `18-equip-list`); ITEM USE's the item under the hand.
+
+**Built**: the menu loads OBJ row 6 from that record's row 2 as it opens and, as EQUIP and ITEM USE are drawn, copies
+each icon from the image's copy of Aria's sheets into its own cache cell (HAND, BODY, ACCESSORY, the description:
+tiles 0x1C0, 0x1C2, 0x1C4, 0x1C6 over 0x1E0-0x1E7, only when the icon changes) and puts 16 x 16 OBJ in row 6 at Aria's
+places. Aria shares a cell when two places show the same icon; here each place has its own (the picture is the same).
+OBJ VRAM and the OBJ palette are the room's again after the menu (the existing `first` and `room` steps, with the icons
+on). Seen: `build/test/soma-menu/E-equip.png` shows the Knife, Casual Clothes and the Cape beside the three slots and
+the Knife in the description box, as Aria's screenshot `16-equip`.
+
+Check steps `icons equip` (Knife, Casual Clothes and the Cape worn; each OBJ's four tiles the pixels of that item's icon
+in the image's sheets, found by its record; OBJ row 6 Aria's; no other icon) and `icons item` (the Potion);
+mutation `noicons` (`SOMA_MUT_NO_ICONS`) fails both.
+
+### 7.2 The flash as it opens
+
+Measured (tracer `frames`, the playtest image, Main Deck room 8): Fusion fades the room out to black, then the
+four frames in which his menu unpacked its graphics were **entirely white** (38400 of 38400 pixels; DISPCNT 0x0080):
+the menu drew in forced blank, which the GBA shows white. Then six black frames and the fade in. The fix: black by
+brightness from the first frame, as Aria's frame 0 (BLDCNT 0x00FF, BLDY 16, DISPCNT 0 while it draws). The black
+frames are now counted in V-blanks from the moment it opens, the unpacking's lag frames included, so that, as Aria's,
+the menu is black for six frames (frame 0 and 5 more) and fades in on the seventh (it was ten frames before, white and
+black); the black frames between pages count the same way (3 V-blanks from the load: measured, main page to EQUIP,
+the fade out over 7 frames, then 4 black frames (the fade's last and three), then 6 of fade in; Aria's are the fade's
+last and 2-3 loading frames, section 3). The V-blank counter
+lives in the menu's working RAM and counts only while the menu's flag holds (the callback may run once more after the
+menu has handed `gNonGameplayRam` back). Closing was measured too: fade out, five black frames, Fusion's fade in; no
+white frame.
+
+Check step `flash` (from the frame his menu begins, six frames with no white pixel and black, then lit); mutation
+`flash` (`SOMA_MUT_OPEN_FLASH`, forced blank as before) fails it (white 37920, 38400, 38400, 38400 in the first four).
+
+### 7.3 The status word
+
+Aria's `sub_080471E4`: the player block's +0x14 (his ailments): bit 0 word 2, else bit 1 word 3, else bit 2 word 1,
+else GOOD, four BG0 art cells from 0x30A + 16 * word (read). Built as Aria's on the main page, SOULSET and ITEM USE
+(four cells where three were drawn). The station gives him no ailment (nothing in the unit sets a bit of +0x14:
+searched; the old page's cure items clear them),
+so it shows one he brings from the castle, and a cure item on ITEM USE clears it. Check step `status` (bit 0 set: cells
+(12..15, 9) are 0x32A-0x32D); mutation `good` (`SOMA_MUT_STATUS_GOOD`) fails it.
+
+### 7.4 RATE: not built
+
+Aria's `sub_08011E24` counts the bits of the castle map's explored rooms (its save data, `gEwramData` + 0x60 + 0xB4:
+2 x 40 words) and prints count * 1000 / 848 in tenths of a percent at cells (23, 9) and (25, 9) (read). His record
+(0x1B0 bytes: a 16-byte header and Aria's player block) does not hold the map; it is in Aria's rows of the save chip,
+which a unit cannot read (the kernel exports no chip read for the units, and reads of the chip must run from RAM). Not
+cheap, so RATE stays blank. Which map's rate the station should show (the castle's, the station's, or both) would be
+the lead's to choose.
+
+### 7.5 The old page: asked
+
+The lead: "Samus equip menu still has the old black and white soma menu". Read in `menu.c`: the old text page replaces
+MARS's status page (R on Fusion's map, the page of Samus's equipment) only while Soma is the hero
+(`soma_status_entry` tests the switch byte); with Samus as the hero R shows MARS's own page. **Reading**: with Soma,
+SELECT opens the map and R then shows the old page where the lead expects Samus's equipment page. Asked of the lead
+through the coordinating session (remove it so R shows MARS's page for both heroes; R opens his new menu; R does
+nothing for him); nothing changed until the answer.
+
+### 7.6 State at the commit
+
+- `soma-menu` PASS with its new steps; mutations `noicons`, `flash` and `good` each FAIL at their own steps only
+  (VERIFIED, run here).
+- The suite: 201 unit tests OK; 249 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo` FAILs, the known failure
+  of `m8-soma-mode.md` 58.2.
+- `make samus-mode` SHA-1 177d10cc9fbc382002a7fcac9e36e389ded4a977, byte for byte the image `soma-menu` passes on in
+  that run (VERIFIED); `make demo` e370e652e142540698d47ec20794ecb352a3a31d.
 - Nobody has played it.

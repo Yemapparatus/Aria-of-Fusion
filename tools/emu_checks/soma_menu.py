@@ -7,7 +7,12 @@ soma-menu  The playtest image (as soma-fixes-1118 builds it). One tracer session
            palette as they were, the BG palette but for the room's animated row 1 (the lead, 2026-11-19: the Gadora and
            the ice X gone after a pause: his menu saved only 16 KiB of the 32 Fusion's pause saves).
   settle   SELECT, B: Fusion's own map, not his menu (struct Am +2 menus opened unchanged); back in play.
-  main     START: his menu (Am +7 page 0) in Aria's registers (DISPCNT 0x1300 shadow), BG0's four main-page labels
+  flash    START (his record's status bit 0 set first): from the frame his menu begins (Am +2 counted) six black
+           frames, none white, then lit: Aria's frame 0 and 5 black (m9 3). The first version drew in forced blank,
+           which the GBA shows white (4 frames measured): the lead's "small flash when entering the menu".
+  status   the main page's status word at cells (12..15, 9) is Aria's word 2 (BG0 art 0x32A-0x32D) for status bit 0
+           (Aria's sub_080471E4), not GOOD; the bit is cleared again after.
+  main     his menu (Am +7 page 0) in Aria's registers (DISPCNT 0x1300 shadow), BG0's four main-page labels
            (tiles 0x340, 0x350, 0x360, 0x370 at cells (2, 12..15)), the hand (OAM tile 30, palette 13), his STR and
            ATT as BG0 digits where Aria prints them (right columns 14 and 24, row 5) equal to the figures the unit
            derives (combat.c struct Bal +4 STR, +0 ATK).
@@ -20,10 +25,14 @@ soma-menu  The playtest image (as soma-fixes-1118 builds it). One tracer session
   recent   A, DOWN, DOWN, A: a second red soul equipped; A: the list now leads (after "---") with the soul equipped
            before it, not in index order (Aria's four recently used, player block +0x180; the lead, 2026-11-19:
            "category ordering should have a basis in the most recent soul or item used before").
-  equip    B, DOWN, A: EQUIP (page 2); A: the HAND list; DOWN; A: the weapon byte is the entry's ("---", then the
-           weapons he holds in index order).
-  item     B, DOWN, A: ITEM USE (page 3): A on the Potion: HP 150 + its amount (Aria's item record), its count one
-           less, the song 0xF8.
+  icons equip  B, DOWN, A: EQUIP (page 2): a 16 x 16 OBJ in palette 6 at (104, 34 + 16 k) for each slot holding an
+           item and at (20, 132) for the HAND's, and nowhere else, each the pixels of that item's icon in the image's
+           copy of Aria's icon sheets (the record's +2); OBJ row 6 Aria's (the common palette record's row 2). Places
+           as Aria's OAM was measured (m9 3).
+  equip    A: the HAND list; DOWN; A: the weapon byte is the entry's ("---", then the weapons he holds in index
+           order).
+  icons item  B, DOWN, A: ITEM USE (page 3) opens on the Potion: its icon, Aria's, at (20, 132), the only one.
+  item     A on the Potion: HP 150 + its amount (Aria's item record), its count one less, the song 0xF8.
   ability  B, DOWN, A: ABILITY (page 4): A on ability soul 0 flips bit 0 of +0x13A, the song 0xF4.
   close    B, B: back in play (sub-mode 2) within 60 frames; the kernel's copy of his record (the chip) holds the red
            soul, weapon, Potion count and ability bit; the unit took the weapon (WeapState +0) and the red soul
@@ -34,10 +43,13 @@ soma-menu  The playtest image (as soma-fixes-1118 builds it). One tracer session
 
 Mutations (SOMA_MENU_MUTATE): nomenu (SOMA_MUT_NO_AMENU: START opens Fusion's map for him, as before) fails main;
 backup16 (SOMA_MUT_BACKUP_16K: 16 KiB of OBJ VRAM saved, as before) fails first; lista (SOMA_MUT_LIST_ON_A: a slot's
-list blank until A, as before) fails before A; recent (SOMA_MUT_NO_RECENT: index order only) fails recent.
+list blank until A, as before) fails before A; recent (SOMA_MUT_NO_RECENT: index order only) fails recent; noicons
+(SOMA_MUT_NO_ICONS: no icons, as before) fails icons equip and icons item; flash (SOMA_MUT_OPEN_FLASH: forced blank
+while it opens, as before) fails flash; good (SOMA_MUT_STATUS_GOOD: always GOOD, as before) fails status.
 """
 import json
 import os
+import struct
 
 from . import _common as C
 from . import adventure_play as AP
@@ -49,7 +61,8 @@ from .soma_fixes_1119b import door_to
 import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"nomenu": "SOMA_MUT_NO_AMENU", "backup16": "SOMA_MUT_BACKUP_16K", "lista": "SOMA_MUT_LIST_ON_A",
-               "recent": "SOMA_MUT_NO_RECENT"}
+               "recent": "SOMA_MUT_NO_RECENT", "noicons": "SOMA_MUT_NO_ICONS", "flash": "SOMA_MUT_OPEN_FLASH",
+               "good": "SOMA_MUT_STATUS_GOOD"}
 WK_LIST = 0x03001484 + 16                # amenu.c struct Wk +0x10: the list's entries (Wk +5 their count)
 WK_COUNT = 0x03001484 + 5
 REC = 0x0203E800
@@ -76,6 +89,8 @@ def give(t):
         t.write(PB + 0x58 + w, 8, 1)
     for a in (1, 2):
         t.write(PB + 0x93 + a, 8, 1)
+    t.write(PB + 0xAC, 8, 1)                         # accessory 0x19, worn: EQUIP's third icon (m9 7)
+    t.write(PB + 0x11, 8, 0x19)
     t.write(PB + 0x38, 8, 3)
     t.write(PB + 0x136, 8, 0x11)
     t.write(SOMA_HP, 16, 150)
@@ -106,6 +121,49 @@ def room_diff(before, after):
             "bg_blocks": sorted({i // 1024 for i in range(0x10000) if before["bg"][i] != after["bg"][i]})}
 
 
+ICON_SHEETS = (0x081C5E00, 0x081C7E04, 0x081C9E08)   # vanilla Aria: the item icon sheets (cvaos sub_0801232C)
+ICON_PAL = 0x082099FC                                 # the common OBJ palette record; its row 2 is OBJ row 6
+RECORDS = {"weapon": (0x08505D3C, 28), "armour": (0x085063B0, 20), "item": (0x08505B3C, 16)}
+
+
+def aria_offset(a):
+    lay = C.layout.load()
+    return lay.offset(lay.to_combined("aria", a))
+
+
+def icon_pixels(rom, kind, i):
+    """The 128 bytes of the icon of Aria's record `kind` i, from the image's copy of Aria's sheets (its +2 the icon,
+    1 on): the top two tiles, then the bottom two (0x200 on)."""
+    base, size = RECORDS[kind]
+    n = rom[aria_offset(base + size * i + 2)]
+    k = (n - 1) & 63
+    s = aria_offset(ICON_SHEETS[(n - 1) >> 6]) + 4 + (k >> 3) * 0x400 + (k & 7) * 0x40
+    return rom[s:s + 64] + rom[s + 0x200:s + 0x240]
+
+
+def shown_icons(t):
+    """The 16 x 16 OBJ in palette 6 on the screen: {(x, y): their four tiles as the 2D map lays them}."""
+    oam, vram, r = t.mem(0x07000000, 1024), t.mem(0x06010000, 0x8000), {}
+    for i in range(128):
+        a0, a1, a2 = struct.unpack_from("<HHH", oam, 8 * i)
+        if (a0 >> 8) & 3 == 2 or a0 >> 14 or a1 >> 14 != 1 or a2 >> 12 != 6:
+            continue
+        tl = a2 & 0x3FF
+        r[(a1 & 0x1FF, a0 & 0xFF)] = b"".join(vram[(tl + d) * 32:(tl + d + 1) * 32] for d in (0, 1, 32, 33))
+    return r
+
+
+def icons_step(t, rom, expect):
+    """m9 7: the icons shown against `expect` {(x, y): (kind, index)}, and OBJ row 6 against Aria's."""
+    got = shown_icons(t)
+    row = aria_offset(ICON_PAL) + 4 + 2 * 32
+    res = {"at": sorted(got), "want_at": sorted(expect),
+           "same": {"%d,%d" % xy: got.get(xy) == icon_pixels(rom, *ki) for xy, ki in expect.items()},
+           "row6": bytes(t.mem(0x05000200 + 6 * 32, 32)) == rom[row:row + 32]}
+    res["ok"] = set(got) == set(expect) and all(res["same"].values()) and res["row6"] and bool(expect)
+    return res
+
+
 def session(img, out, want):
     t = T.Tracer(img, os.path.join(out, "tmp"), timeout=150)
     P, r = [], {}
@@ -129,7 +187,28 @@ def session(img, out, want):
         press(t, "B", 80)
         want(am(t)["opened"] == n0 and t.read(SUBMODE, 16) == 2, "settle: SELECT did not open Fusion's map: %r", r)
 
-        press(t, "START", 30)
+        # m9 7: a status bit he brought from the castle shows Aria's word; the opening is black, never white
+        t.write(PB + 0x14, 8, 1)
+        t.keys("START")
+        rows, _ = t.frames(2, watch=((AM + 2, 16),))
+        t.keys("none")
+        rows2, _ = t.frames(28, watch=((AM + 2, 16),))
+        rows += rows2
+        f0 = next((x["frame"] for x in rows if x["v"][0] != n0), -1)     # the frame his menu began (Am +2 counted)
+        opening = [x for x in rows if f0 <= x["frame"] < f0 + 6]
+        black = 0
+        for x in rows:
+            if x["frame"] >= f0 >= 0:
+                if x["lit"]:
+                    break
+                black += 1
+        r["flash"] = fl = {"menu_first": f0, "white": [x["white"] for x in opening], "black": black}
+        want(len(opening) == 6 and max(fl["white"]) == 0 and black == 6,
+             "flash: his menu's opening is not black for Aria's 6 frames (frame 0 and 5 more; forced blank shows "
+             "white): %r", fl)
+        r["status"] = st = [t.read(MAP0 + 2 * (9 * 32 + 12 + k), 16) & 0x3FF for k in range(4)]
+        want(st == [0x32A, 0x32B, 0x32C, 0x32D], "status: status bit 0 does not show Aria's word 2: %r", st)
+        t.write(PB + 0x14, 8, 0)
         a = r["main"] = {"am": am(t), "labels": [t.read(MAP0 + 2 * ((12 + i) * 32 + 2), 16) for i in range(4)],
                          "oam0": [t.read(0x07000000 + k * 2, 16) for k in range(3)],
                          "str": [t.read(MAP0 + 2 * (5 * 32 + c), 16) & 0x3FF for c in (13, 14)],
@@ -184,6 +263,15 @@ def session(img, out, want):
         press(t, "B", 30)
         press(t, "DOWN", 8)
         press(t, "A", 30)
+        # m9 7: EQUIP's icons, Aria's: each slot's item at (104, 34 + 16 k), the HAND's in the description box
+        slots = [t.read(PB + o, 8) for o in (0x0C, 0x10, 0x11)]
+        ex = {(104, 34 + 16 * k): ("weapon" if k == 0 else "armour", b) for k, b in enumerate(slots) if b != 0xFF}
+        if slots[0] != 0xFF:
+            ex[(20, 132)] = ("weapon", slots[0])
+        r["icons_equip"] = ie = icons_step(t, rom, ex)
+        ie["slots"] = slots
+        t.shot(os.path.join(out, "E-equip.png"))
+        want(ie["ok"], "icons equip: EQUIP's item icons are not Aria's at Aria's places: %r", ie)
         press(t, "A", 12)
         press(t, "DOWN", 8)
         e = am(t)
@@ -197,7 +285,9 @@ def session(img, out, want):
         press(t, "B", 30)
         press(t, "DOWN", 8)
         press(t, "A", 30)
-        amount = rom[ITEMS + 0x00800000 - 0x08000000 + 0xA] | rom[ITEMS + 0x00800000 - 0x08000000 + 0xB] << 8
+        amount = rom[aria_offset(ITEMS + 0xA)] | rom[aria_offset(ITEMS + 0xB)] << 8
+        r["icons_item"] = ii = icons_step(t, rom, {(20, 132): ("item", 0)})   # the list opens on the Potion
+        want(ii["ok"], "icons item: ITEM USE's Potion icon is not Aria's at (20, 132): %r", ii)
         press(t, "A", 8)
         r["item"] = it = {"am": am(t), "hp": t.read(SOMA_HP, 16), "potions": t.read(PB + 0x38, 8),
                           "snd": t.read(SND_LAST, 16), "amount": amount}
