@@ -980,3 +980,69 @@ void souls_cato_transfer(void)
 }
 
 const u16 *souls_cato_palette(void) { return soma_a_cato_palette; }
+
+/* ==== Lane O2, round 4 (docs/design/m8-soma-souls.md 8 on): blue, yellow and ability souls ====
+ *
+ * IWRAM 0x030065C0-0x030065FF (the first half of lane O's round-2 reserve; m3-heroes.md 6): struct O2 below. */
+struct O2 {                 /* at 0x030065C0 */
+    u8 igKept;              /* +0 hits Iron Golem kept from moving him (diagnostic) */
+    u8 zoUps;               /* +1 air knockbacks Zombie Officer ended (diagnostic) */
+    u8 pad[0x3E];           /* +2 the pieces below */
+};
+#define O2 (*(volatile struct O2 *)0x030065C0)
+
+/* ---- Kind 3 (m8-soma-souls.md 8): the yellow souls that set a flag ----
+ * Twelve yellow souls share one routine (vanilla 0x08032204, cvaos Skill_Undine_..._ArcDemon_Use), which ORs the
+ * record's +8 into gEwramData + 0x13260 while the soul is equipped; the code that tests each bit does the soul's work.
+ * As for the stat souls, nothing here names a soul: the equipped yellow soul's bits are its record's +8 when its
+ * record's routine is that one (Undine and Skula are lane E's, by their own bytes, m8-soma-mode.md 32). */
+extern void soma_a_yellow_flag_use(void);               /* cvaos Skill_Undine_..._ArcDemon_Use */
+#define YF_IRON_GOLEM 0x00020000u                       /* tested by Aria's hurt code at 0x0801B536 (read) */
+#define YF_ZOMBIE_OFFICER 0x00400000u                   /* tested by the air knockback's state, 0x08019A34 (read) */
+
+/* The equipped yellow soul's flag bits (Aria's +8), 0 when it is not a flag soul. */
+u32 souls_yellow_flags(void)
+{
+    const u8 *r;
+    u32 e = YELLOW_EQUIPPED;
+    if (e == 0 || e > YELLOW_SOULS)
+        return 0;
+    r = soma_a_yellow_souls + e * 12;
+    if ((rd32(r) | 1) != ((u32)soma_a_yellow_flag_use | 1))
+        return 0;
+    return rd32(r + 8);
+}
+
+/* Iron Golem (soma.c soma_set_pose, lane O2 hook). Aria (0x0801B536, read): an ordinary hit (not Aria's hit kinds 2
+ * and 3) with the flag set and not the Giant Bat's (0x200) takes HP, sets the hurt flash and 30 frames of invincibility
+ * (+0x78 = 0x1E), and leaves his state alone: no flinch on the ground, no knockback in the air. Measured
+ * (tools/spikes/soma-souls/o2_hits.py, the zombie of 00-00): walking, he stays in his walk (its stop, animation 25,
+ * when the key is let go); in a jump he goes on rising and falling as before; the zombie's next touch came 30 frames
+ * after the first (50 without the soul). 1 when the hit is to leave him as he is. */
+u32 souls_iron_golem(void)
+{
+#ifdef SOULS_MUT_IG_NONE        /* the soma-souls-flags check's breakage: Iron Golem does nothing */
+    return 0;
+#endif
+    if (!(souls_yellow_flags() & YF_IRON_GOLEM))
+        return 0;
+    O2.igKept++;
+    return 1;
+}
+
+/* Zombie Officer (soma.c's knockback, lane O2 hook). Aria (sub_080199A0 0x08019A34, read): in the air knockback
+ * (state 13, airborne), the flag set and the jump key newly pressed: vertical speed and its second acceleration 0,
+ * the jump's sound (0xB9), back to the ordinary state; the sideways speed is kept. Measured (o2_hits.py): A on the
+ * 7th frame of the knockback, vertical speed 0.227 then 0.344, 0.477, 0.625 (his ordinary fall from 0), the sideways
+ * speed -1.445 then running out by 0.25 a frame; A in the ground flinch (state 12) did nothing; A held from before the
+ * hit did nothing. Called only in the air knockback with A newly pressed; 1 when he comes out of it. */
+u32 souls_zombie_officer(void)
+{
+#ifdef SOULS_MUT_ZO_NONE        /* the soma-souls-flags check's breakage: Zombie Officer does nothing */
+    return 0;
+#endif
+    if (!(souls_yellow_flags() & YF_ZOMBIE_OFFICER))
+        return 0;
+    O2.zoUps++;
+    return 1;
+}

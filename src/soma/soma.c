@@ -1966,6 +1966,21 @@ u32 soma_update(void)
             if (S.kk == KK_FLINCH)
                 S.vx = rest(S.vx, SOMA_FLINCH_DEC);    /* m5: on the ground the walk runs out (numbers.h) */
         }
+        if (S.knock == KNOCK_AIR && (nw & KEY_A)) {
+            /* Lane O2 (m8-soma-souls.md 8): Zombie Officer. A newly pressed in the air knockback ends it, as Aria's
+             * knockback state does (souls.c): vertical speed and its second acceleration 0, this frame's knockback
+             * slowing, the jump's sound; this frame's A is spent (no double jump on it). */
+            extern u32 souls_zombie_officer(void);
+            extern void soma_snd(u32 ev);
+            if (souls_zombie_officer()) {
+                S.knock = 0;
+                S.vy = 0;
+                MV.ay = 0;
+                S.vx = rest(S.vx, SOMA_KNOCK_AIR_DEC);
+                nw &= (u16)~KEY_A;
+                soma_snd(1);            /* his jump's sound: Aria's 0xB9 (sound.c SONG_JUMP) */
+            }
+        }
 #ifndef SC_MUT_WALK_ON      /* the soma-combat check's deliberate breakage: he keeps walking through a swing (the old fault) */
     } else if (locked && sc_ground_lock()) {
         /* stage 4: the attack state on the ground. Aria does not continue the walk: the stored velocity slides to rest
@@ -2610,6 +2625,20 @@ void soma_set_pose(u8 pose)
          * and is pushed away from it from the next frame on (soma_update). On the ground the flinch no longer stops
          * him at once: the walk runs out under it, as in Aria. SOMA_MUT_AIR_FLINCH (the soma-knock check's deliberate
          * breakage) gives back the old flinch everywhere. */
+        {
+            /* Lane O2 (m8-soma-souls.md 8): Iron Golem. An ordinary hit (not Fusion's push without damage) takes his HP
+             * (above) and leaves him in his state, with Aria's 30 frames of invincibility; not while he is the Giant
+             * Bat (Aria tests the bat's flag with it). Fusion's contact code turned him to face the sprite: he keeps
+             * his own facing, as in Aria. */
+            extern u32 souls_iron_golem(void);
+            if (pose == SPOSE_HURT_REQUEST && !BAT.phase && souls_iron_golem()) {
+                sa_gSamusData.direction = S.face;
+                S.hurts++;
+                { extern void soma_snd(u32 ev); soma_snd(3); }
+                sa_gSamusData.invincibilityTimer = SOMA_IG_IFRAMES;
+                return;
+            }
+        }
         if (pose == SPOSE_KNOCKBACK_REQUEST || SOMA_HURT_PUSH) {
             S.vx = (sa_gSamusData.direction & KEY_RIGHT) ? -KNOCK_VX : KNOCK_VX;
             S.vy = KNOCK_VY;

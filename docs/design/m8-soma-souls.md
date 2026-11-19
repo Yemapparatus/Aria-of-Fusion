@@ -411,3 +411,65 @@ The first canister's last soul (section 5 has Aria's measurement). `src/soma/sou
   as well (recorded in `build/mut-souls-red-none/`, `-noblocks/`).
 
 Not built: the Merman's splashes (`sub_0802DAD4`, one a drop at its +0xD = +0xB: a visual only), its sound (0xED).
+
+## 8. Built (round 4, lane O2): the second canister's yellow souls, Iron Golem and Zombie Officer (2026-11-19)
+
+Lane O2 of round 4 (`00-lead-directives.md`, 2026-11-19, "continue building souls"; the brief: canister 2's yellow
+souls first, "Zombie Officer stays a yellow soul he equips"). Code `src/soma/souls.c` (block "Lane O2"), two marked
+hooks in `soma.c`, `numbers.h` `SOMA_IG_IFRAMES`; check `soma-souls-flags` (`-mars-demo`); spike
+`tools/spikes/soma-souls/o2_hits.py`.
+
+**Aria, read** (VERIFIED, `ref/cvaos` at `bc23d84`): both souls are records of the flag routine
+(`Skill_Undine_..._ArcDemon_Use`, 0x08032204), which ORs the record's +8 into `gEwramData + 0x13260` (Iron Golem
+0x20000, Zombie Officer 0x400000; section 1's table). Iron Golem's bit is tested in the player's hurt switch
+(0x0801B536): for the ordinary hit kinds (not 2 and 3) with the bit set and the Giant Bat's 0x200 clear, the hit sets
+the hurt flash (+0x74 = 8) and 30 frames of invincibility (+0x78 = 0x1E) and returns, leaving his state alone.
+Zombie Officer's is tested in the air knockback's state routine (`sub_080199A0`, 0x08019A34): airborne, the bit set and
+the jump key (`jumpButton`, 0x1339A) newly pressed: vertical speed (+0x4C) and its second acceleration (+0x54) 0, his
+state 0, song 0xB9 (his jump's). The survey's readings (section 3: "a jump while hurt heals him", "no flinch") are
+replaced by these.
+
+**Aria, measured** (VERIFIED, `o2_hits.py`, the soma-combat lab's image, a fresh New for each run, the castle's
+00-00 by arrival 0x8002 and a walk RIGHT into its zombie, which touches him on the 355th frame; jumps begun on frames
+348-352 meet it in the air):
+
+| Run | What follows the touch |
+|---|---|
+| no soul, ground | state 12 for 26 frames (flinch, animation 14), the walk run out 0.5 a frame; next touch 50 frames after the first |
+| no soul, air | state 13 (air knockback, animation 17): -1.492, -1.773 px a frame, then the knockback's rule (lane E's, `numbers.h`) |
+| Iron Golem, ground | state 0 throughout: the walk's stop (animation 25), 1.25, 1.0 ... 0 px a frame with no key; next touch 30 frames after the first |
+| Iron Golem, air | state 0 throughout: no knockback; he goes on rising and falling (the jump cut as A was let go) |
+| Zombie Officer, air, A on the 7th frame | state 0 on that frame; vertical speed 0.227, 0.344, 0.477, 0.625, 0.789 px a frame from that frame (his ordinary fall from 0); sideways -1.445 on it, then 0.25 less a frame |
+| Zombie Officer, ground, A on the 7th frame | nothing: the flinch runs its 26 frames |
+| Zombie Officer, air, A held from the jump | nothing (A not newly pressed) |
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- `souls_yellow_flags()` reads the equipped yellow soul's +8 when its record's routine is the flag routine (the
+  symbol `soma_a_yellow_flag_use`); no soul is named in the code, as for the stat souls.
+- **Iron Golem** (`soma.c` `soma_set_pose`, hook "Lane O2"): a hurt request (not Fusion's push without damage, not
+  while he is the Giant Bat) takes his HP as before, plays the hit's sound, keeps his facing and sets Fusion's
+  invincibility timer to 30 (`SOMA_IG_IFRAMES`), and returns: no flinch, no air knockback, a swing goes on. The check:
+  the room's sprite held on him touches him again after 30 frames (Aria's 30), his knock counter never set, and in a
+  jump no knockback and no knockback speed. **Reading:** Fusion's push without damage (bosses, the knockback cold) is
+  not one of Aria's ordinary hits, so it still pushes him.
+- **Zombie Officer** (`soma.c`'s knockback, hook "Lane O2"): in the air knockback, A newly pressed ends it: vertical
+  speed and second acceleration 0, that frame's knockback slowing, his jump's sound asked for, and A spent for that
+  frame (no double jump on it). The check: none's air knockback runs on through the same A; with the soul his knock
+  counter is 0 from the press frame and his vertical speed is Aria's five figures exactly (232, 352, 488, 640, 808 in
+  1/1024 px); a sound is asked of sound.c on that frame. The jump's song is mostly refused there by Fusion's
+  `InitTrack` rule: the touch's own sound (179) still plays on the same group, as for any jump that soon after a hit.
+- **Found, not changed (lane E's):** with no soul the station lets the held sprite touch him again after 60 frames,
+  not Aria's 50 (VERIFIED by the check's none and Zombie Officer sessions). Fusion stops counting its invincibility
+  timer while Samus's pose is `SPOSE_GETTING_HURT` (mf `samus.c`, read: `if (pose != SPOSE_GETTING_HURT && timer)
+  timer--`); INFERRED: the station's hurt request leaves that pose set for about 10 frames. `soma-life` asks only
+  for "at most 50 at the hit".
+- **Taken:** IWRAM 0x030065C0-0x030065C1 (`struct O2` +0 Iron Golem's kept hits, +1 Zombie Officer's recoveries; the
+  struct takes lane O2's claim 0x030065C0-0x030065FF, the first half of lane O's round-2 reserve). No OBJ tiles, palette
+  row or patch site.
+- **Mutations** (`SOMA_FLAGS_MUTATE`), each recorded failing: `ig` (`SOULS_MUT_IG_NONE`; the Iron Golem session: touch
+  again after 60, the flinch, the air knockback: 5 problems, `build/mut-flags-ig/`), `zo` (`SOULS_MUT_ZO_NONE`; the
+  knockback runs on, vertical speed -424 ... at the press, no sound, no recovery: 4 problems, `build/mut-flags-zo/`).
+
+Not done: Aria's hurt flash (+0x74) is the station's ordinary hit drawing either way (not compared); Zombie Officer
+in water (Aria's knockback under water not measured).
