@@ -574,6 +574,7 @@ static int water(int x, int y)
 #define UNDINE_ON      (*(volatile u8 *)(LATE + 0))
 #define UNDINE_FRAMES  (*(volatile u16 *)(LATE + 2))
 #define UNDINE_BAND    8
+#define HOLD_WAITS     (*(volatile u16 *)(LATE + 0x0E))   /* m7 33: frames her run waited under a hold */
 
 /* The band at (x, y), whose cell b the caller has read: also over a water cell that is a slope (07-33's pool edge).
  * Inlined, and asked only where a cell would otherwise be air or a slope, with its water bit first, so that a query
@@ -2156,12 +2157,20 @@ static void splash_check(void)
  * Pose, mf sprite_util.c, read; Fusion also holds it at 1 through a shinespark) or in a shinespark's poses
  * (SPOSE_DELAY_BEFORE_SHINESPARKING..SPOSE_DELAY_AFTER_SHINESPARKING, 0x23-0x25); otherwise she is thrown back as
  * before. m7-sixth-report.md 25.
- * WFALL+0 u16 throws, +2 test switch (bit 0: never), +4 u16 frames she was inside a push zone (+6 puzzle_check's).
- * SM_MUT_NO_WATERFALL is the check's breakage; SM_MUT_WATERFALL_GRAVITY_ONLY the second: the suit alone, as before. */
+ * The lead, 2026-11-18: "the waterfall needs to be a one-way passage if you don't have the requirements. Currently I
+ * can't get back through from the other side". The way into the Forbidden Area runs out of 07-33 on the right (its
+ * bottom-right door, 07-27, 10-07), so she is thrown back only when she came into the zone from its left: on every
+ * frame outside it the side of its centre she stands on is kept (WFALL+3 bit 0, the far side), and from the far side
+ * she walks through, with the requirements or without.
+ * WFALL+0 u16 throws, +2 test switch (bit 0: never), +3 u8 bit 0 she was last outside the zone on its far side, +4 u16
+ * frames she was inside a push zone (+6 puzzle_check's). SM_MUT_NO_WATERFALL is the check's breakage;
+ * SM_MUT_WATERFALL_GRAVITY_ONLY the second: the suit alone, as before; SM_MUT_WATERFALL_BOTH_WAYS the third: thrown
+ * back from either side, as before the one-way rule. */
 #define WFALL          0x0203F698u
 #define WFALL_THROWS   (*(volatile u16 *)WFALL)
 #define WFALL_SWITCH   (*(volatile u8 *)(WFALL + 2))
 #define WFALL_INSIDE   (*(volatile u16 *)(WFALL + 4))
+#define WFALL_FAR      (*(volatile u8 *)(WFALL + 3))
 extern const u8 *const sm_aria_zone_lists[];
 static void waterfall_check(void)
 {
@@ -2171,13 +2180,6 @@ static void waterfall_check(void)
     s32 x, y;
     if ((WFALL_SWITCH & 1) || !(KINDS & K_ZONE))
         return;
-#ifdef SM_MUT_WATERFALL_GRAVITY_ONLY
-    if (F8(F_EQUIPMENT_C) & 0x20)
-        return;
-#else
-    if ((F8(F_EQUIPMENT_C) & 0x20) && (F8(gSamusData + 6) || (pose >= 0x23 && pose <= 0x25)))
-        return;                                        /* the suit, and a Speed Booster run or a shinespark */
-#endif
     for (e = 0x1B; e <= 0x48 && !ent; e++)
         if ((*(volatile u32 *)(0x020004E4u + e * 0x84) | 1) == ((u32)sm_aria_object0c_update | 1))
             ent = (const volatile u8 *)(0x020004E4u + e * 0x84);
@@ -2186,11 +2188,25 @@ static void waterfall_check(void)
     x = ((s32)(s16)F16(gSamusData + 0x16) >> 2) - X_OFF;
     y = (s32)(s16)F16(gSamusData + 0x18) >> 2;
     for (z = sm_aria_zone_lists[*(const volatile s16 *)(ent + 0x30)]; *(const u16 *)z != 3; z += 16) {
-        s32 zx = *(const s16 *)(z + 8), zy = *(const s16 *)(z + 0x0A);
-        if (*(const u16 *)z != 2 || x < zx || x > zx + *(const u16 *)(z + 0x0C) || y < zy
-            || y > zy + *(const u16 *)(z + 0x0E))
+        s32 zx = *(const s16 *)(z + 8), zy = *(const s16 *)(z + 0x0A), zw = *(const u16 *)(z + 0x0C);
+        if (*(const u16 *)z != 2)
             continue;
+        if (x < zx || x > zx + zw || y < zy || y > zy + *(const u16 *)(z + 0x0E)) {
+            WFALL_FAR = (u8)(x > zx + zw / 2);         /* outside: the side she stands on */
+            continue;
+        }
         WFALL_INSIDE++;
+#ifndef SM_MUT_WATERFALL_BOTH_WAYS
+        if (WFALL_FAR & 1)
+            return;                                    /* from the Forbidden Area's side: one way */
+#endif
+#ifdef SM_MUT_WATERFALL_GRAVITY_ONLY
+        if (F8(F_EQUIPMENT_C) & 0x20)
+            return;
+#else
+        if ((F8(F_EQUIPMENT_C) & 0x20) && (F8(gSamusData + 6) || (pose >= 0x23 && pose <= 0x25)))
+            return;                                    /* the suit, and a Speed Booster run or a shinespark */
+#endif
         if (pose < 0x11 || pose > 0x14) {              /* not already hurt or thrown (SPOSE_GETTING_HURT..
                                                         * SPOSE_GETTING_KNOCKED_BACK_IN_MORPH_BALL) */
             sm_SamusSetPose(0xF9);                     /* SPOSE_KNOCKBACK_REQUEST */
@@ -2903,6 +2919,28 @@ void sm_update(u8 *e)
         newk = keys & ~CTL16(0x1A);
         CTL16(0x1A) = keys;
     }
+#ifndef SM_MUT_BOOST_ENDS_IN_HOLD
+    /* The lead, 2026-11-18: "Can you make it so Shinespark charge and speed booster persist when going through area
+     * transition doors?". The wooden door beside each of the castle's transition rooms holds the hero while it opens
+     * and closes, and Aria gives the hero no keys while it holds him (SetPlayerInput, above). Measured at 00-05's
+     * door (tools/spikes/samus-mode, a scratch walker; MARS demo): going in, the 188 frames of its opening run no
+     * update of hers, so her run waited there, but the 40 frames of its closing do, with no keys: Fusion skidded her
+     * (SPOSE_SKIDDING) and the Speed Booster run was gone; going out, the hold begins as she reaches the door, and her
+     * run was gone in a frame. A stored shinespark already waits under any hold (SPARK_HELD, above). So while Aria
+     * holds her with no keys and Fusion has her speed-boosting (gSamusData.speedboostingCounter, +6, held at 1
+     * through a shinespark too) or in a shinespark's poses (0x23-0x25), her frame is not run, as on the door's own
+     * opening frames: her run, its speed and its counters wait as they are and go on when Aria gives her keys again
+     * (its walk through the door, or the player's); her last figure is drawn meanwhile (sm_aria_draw). Any hold, not
+     * only a door's: a cutscene that stops her mid-run lets her run on after it. LATE+0x0E u16 frames waited.
+     * SM_MUT_BOOST_ENDS_IN_HOLD (the samus-door-boost check's breakage): her frame runs with no keys, as before. */
+    if (!keys && SPARK_HELD && !(CTL[1] & 1)) {
+        u8 hp = *(volatile u8 *)SB(gSamusData + 1);
+        if (*(volatile u8 *)SB(gSamusData + 6) || (hp >= 0x23 && hp <= 0x25)) {
+            HOLD_WAITS++;
+            return;
+        }
+    }
+#endif
     /* CTL+0xBB bit2 (test, off by default): at HP 0 slot 0 is handed to Soma's own update (vanilla 0x0801B0D8, the
      * update a plain image has in slot 0), which runs Aria's death (state 0x10), game over and the kernel's restore.
      * Measured (verifier, 2026-11-11): without it she stands at HP 0 and play goes on; with it Aria's game over

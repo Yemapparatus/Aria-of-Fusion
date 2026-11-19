@@ -119,6 +119,20 @@ samus-dryad-seed-mars-demo   A Dryad's seeds (the lead, 2026-11-18: "Dryad was a
   him four times or more (measured: six ticks, 16 frames apart, his state never a throw); a seed rode on her and hit
   her; and no hit landed on her while Fusion's invincibility from her last hit still ran.
 Mutation: SAMUS_SEED_MUTATE=stunlock (SM_MUT_SEED_STUNLOCK): the seed hits her every 16 frames as before; fails.
+samus-door-boost-mars-demo   Her Speed Booster run and a stored shinespark through an area door (the lead, 2026-11-18:
+  "Can you make it so Shinespark charge and speed booster persist when going through area transition doors?";
+  src/samus/samus.c, the wait under Aria's hold in sm_update). The wooden door of 00-05, beside the transition room
+  00-04, holds the hero while it opens (188 frames, no update of the hero) and closes (40 frames, no keys); going out
+  of 00-05 the hold begins as the hero reaches it. Three sessions, New as SAMUS, her whole suit:
+  in     00-04 at x 40, her run put in place (as samus-waterfall's B), RIGHT 330 frames into 00-05;
+  out    00-05 at x 90, the same run LEFT, 110 frames into 00-04 (no longer: 00-04's left edge is the crossing);
+  store  00-04 at x 200, a shinespark stored with 60 frames left, RIGHT 330 frames into 00-05.
+  Judged: in and out, her run waited under the hold (the unit's count, EWRAM 0x0203D3FE, 30 frames or more), no skid
+  (mf SPOSE_SKIDDING, 0x1F), and on the first ten frames in the next room after the holds she runs (pose 3) at the
+  boost's cap (+-160) with the counter running; store, the stored spark is still there then (measured: 35 frames).
+Mutations: SAMUS_DOORBOOST_MUTATE=ends (SM_MUT_BOOST_ENDS_IN_HOLD): her frames run with no keys under the hold, as
+before: the run ends (in: standing at x 72; out: -90, the counter 0); in and out fail. =spark (SM_MUT_SPARK_RUNS, the
+store counting down under any hold, as before section 16 of m7-sixth-report.md): 0 left; store fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -947,7 +961,86 @@ def samus_dryad_seed(check="samus-dryad-seed-mars-demo", base="mars-demo"):
     return finish(check, out, res, P)
 
 
-CHECKS = {"samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
+SB = 0x02035800 - 0x03000000          # her Fusion IWRAM, as it stands in the swap buffer outside her update
+SD = SB + 0x03001244                  # gSamusData: +1 pose, +6 speedboosting counter, +0x1A x velocity
+STORE = SB + 0x030012DC               # gSamusAnimationInfo.shinesparkTimer: the stored shinespark
+HOLD_WAITS = 0x0203D3FE               # samus.c: frames her run waited under Aria's hold
+EVENTS = 0x0200042C                   # Aria's events word (bits 0x101 while the wooden door holds the hero)
+
+
+def door_session(img, out, tag, P, mode):
+    """00-05's wooden door (the area door beside the transition room 00-04). in: put in 00-04 at x 40, RIGHT; once
+    Fusion has her running, her Speed Booster run put in place (run counter 160, speed 0xA0, as samus-waterfall's B);
+    RIGHT held 330 frames, into 00-05 (the door holds her while it opens, 188 frames, and while it closes, 40). out: put
+    in 00-05 at x 90 on the mound by the door, the same run LEFT, 110 frames, into 00-04 (the hold begins as she reaches
+    the door; not longer: 00-04's left edge is the crossing to the station, and the castle's RAM is not hers there). store: put in 00-04 at x 200, a shinespark stored with 60 frames left, RIGHT held 330 frames, into
+    00-05. Every frame: room, x, pose, speed, the boost counter, the store, Aria's events bits and hold."""
+    t, p = castle(img, out, tag, P)
+    rows = []
+    way = "LEFT" if mode == "out" else "RIGHT"
+    try:
+        aria_room_request(t, 0, 5 if mode == "out" else 4, *((90, 360) if mode == "out" else
+                                                                   (200, 64) if mode == "store" else (40, 64)))
+        p.run(60)
+        t.write(SB + 0x0300131C, 8, 0x7F)
+        w0 = t.read(HOLD_WAITS, 16)
+        if mode == "store":
+            t.write(STORE, 8, 60)
+        else:
+            t.keys(way)
+            p.run(4)
+            for _ in range(20):
+                if t.read(SD + 1, 8) == 3:                 # mf SPOSE_RUNNING
+                    break
+                p.run(1)
+            p.run(2)
+            t.write(SD + 0x0F, 8, 160)
+            t.write(SD + 0x1A, 16, 0xA0 if way == "RIGHT" else 0x10000 - 0xA0)
+        t.keys(way)
+        for f in range(110 if mode == "out" else 330):
+            p.run(1)
+            rows.append((list(W.a_room(t)), W.a_x(t), t.read(SD + 1, 8), AP.AC.sx(t.read(SD + 0x1A, 16)),
+                         t.read(SD + 6, 8), t.read(STORE, 8), t.read(EVENTS, 32) & 0x101, t.read(0x0200001B, 8) & 0xFC))
+        waits = (t.read(HOLD_WAITS, 16) - w0) & 0xFFFF
+    finally:
+        t.close()
+    dest = [0, 4] if mode == "out" else [0, 5]
+    there = [i for i, r in enumerate(rows) if r[0] == dest]
+    held = [i for i in there if rows[i][6] or rows[i][7]]
+    free = [i for i in there if i > (held[-1] if held else -1)]    # in the room, Aria's holds over
+    after = [rows[i] for i in free[:10]]
+    return {"waits": waits, "arrived": bool(there), "held_frames": len(held), "after": after,
+            "skids": sum(1 for r in rows if r[2] == 0x1F),             # mf SPOSE_SKIDDING
+            "store_left": after[0][5] if after else None, "rows": rows}
+
+
+def samus_door_boost(check="samus-door-boost-mars-demo", base="mars-demo"):
+    """Her Speed Booster run and a stored shinespark through an area door (the lead, 2026-11-18)."""
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SAMUS_DOORBOOST_MUTATE", "")
+    img = image("doorboost-demo", base, mut, {"ends": "SM_MUT_BOOST_ENDS_IN_HOLD", "spark": "SM_MUT_SPARK_RUNS"})
+    res, P = {"mutation": mut or None, "base": base}, []
+    for mode in ("in", "out"):
+        r = res[mode] = door_session(img, out, mode, P, mode)
+        sign = 1 if mode == "in" else -1
+        ok = (r["arrived"] and r["after"] and r["skids"] == 0
+              and all(a[2] == 3 and a[3] == sign * 160 and a[4] for a in r["after"]))
+        ok = ok and r["waits"] >= 30 and (mode == "out" or r["held_frames"] >= 30)
+        if not ok:
+            P.append("%s: her Speed Booster run did not go on through the door (waits %r, held %r, skids %r, first "
+                     "frames after the hold %r)" % (mode, r["waits"], r["held_frames"], r["skids"], r["after"][:3]))
+    r = res["store"] = door_session(img, out, "store", P, "store")
+    if not (r["arrived"] and r["held_frames"] >= 30 and (r["store_left"] or 0) > 0):
+        P.append("store: her stored shinespark (60 frames at the start) did not last through the door (left %r, held "
+                 "%r)" % (r["store_left"], r["held_frames"]))
+    for k in ("in", "out", "store"):
+        res[k].pop("rows")
+    return finish(check, out, res, P)
+
+
+CHECKS = {"samus-door-boost-mars-demo": samus_door_boost, "samus-dryad-seed-mars-demo": samus_dryad_seed, "samus-chaos-arrival-mars-demo": samus_chaos_arrival, "samus-chaos-statues-mars-demo": samus_chaos_statues, "samus-pseudo-screw-mars-demo": samus_pseudo_screw, "samus-boat-mars-demo": samus_boat, "samus-spark-hold-mars-demo": samus_spark_hold,
           "samus-freeze-axe-mars-demo": samus_freeze_axe, "samus-julius-crouch-mars-demo": samus_julius_crouch, "samus-graham-mars-demo": samus_graham, "samus-corpses-mars-demo": samus_corpses,
           "samus-freeze-camera-mars-demo": samus_freeze_camera, "samus-gear-drop-mars-demo": samus_gear_drop,
           "samus-grand-cross-mars-demo": samus_grand_cross}
