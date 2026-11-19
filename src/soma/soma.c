@@ -1412,6 +1412,7 @@ u32 soma_update(void)
     }
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
+        s32 ox = S.x, oy = S.y;         /* m8-soma-engine-r3 2: his place before, for his souls (sc_room_moved) */
         S.x = (s32)d->xPosition << 8;
         /* soma-fix: a position above the room (an elevator rides in from y < 0) is a small negative number. */
         S.y = (s32)(d->yPosition >= 0xC000 ? (s32)d->yPosition - 0x10000 : (s32)d->yPosition) << 8;
@@ -1423,6 +1424,10 @@ u32 soma_update(void)
         MV.hippo = 0;
         MV.hippoUsed = 0;
         LAD.kind = 0;               /* m8: a room load ends a ladder */
+        {
+            extern void sc_room_moved(s32 ox, s32 oy);
+            sc_room_moved(ox, oy);  /* m8-soma-engine-r3 2: a new room ends or moves his thrown souls as Aria's */
+        }
         /* Arriving under a low ceiling (a one-block passage, where Samus arrives in morph-ball pose): arrive crouched,
          * as an Aria slide chain ends crouched, rather than standing with the head inside the ceiling. */
         S.move = (row_solid(d->xPosition, d->yPosition - HEIGHT + 4) && !row_solid(d->xPosition, d->yPosition - LOW_H))

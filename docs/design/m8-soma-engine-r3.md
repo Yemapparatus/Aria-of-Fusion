@@ -196,3 +196,136 @@ The laptop's disk was full when this lane started (the first `make test` failed 
 run as `make test`'s parts with three checks at a time and each check's images removed once it had run (the runner and
 the checks unchanged). Before the change: 187 unit tests OK, 215 emulator checks PASS. With it (VERIFIED, this session,
 the tree as committed): 187 unit tests OK, 217 emulator checks PASS (the two new ones), no FAIL, no SKIP.
+
+## 2. His souls at a door (E9, first half)
+
+The lead: "Slime persists in the same place after a door transition". Before this piece the station did nothing to a
+thrown soul at a door: `combat.c`'s table of thrown souls was neither cleared nor moved when Fusion loaded the next room,
+so a Slime went on bouncing at the same room coordinates in the new room, and through the door's fade every soul was
+drawn at its old place against the new room's scroll (VERIFIED: the check below with the old behaviour put back, its
+mutation `none`: a Slime in room 21 for the 30 frames looked at, its picture on every frame of the fade, Mandragora alive
+in room 21, the spear left at its old room coordinates, 182 px across and 480 px up from its place relative to him).
+
+### 2.1 In short
+
+| | Aria (measured) | The station before | Now |
+|---|---|---|---|
+| A soul's picture while the room changes | none from the transition's second frame | drawn at its old place | none |
+| The Slime, Mandragora | gone at their first update in the new room | go on at the old coordinates | end at the first step in the new room |
+| The Slime's trail, Buer's flames, the damage numbers | gone at the transition's start | go on | end at the first step in the new room |
+| The Winged Skeleton's spear | goes on, its offset from him kept | goes on at the old coordinates | goes on, its offset from him kept |
+| Buer's wheels, the Giant Ghost | go on around him | go on around him (drawn at the old place through the fade) | go on around him |
+
+### 2.2 Aria, measured in the castle
+
+The spike `tools/spikes/soma-mode/soul_door.py` (`MODE=door`; the soma-combat lab's image: New as Soma, a hand-over to
+the Dance Hall's transition room 03-23, arrival 0x8001, whose left door 0 to 03-13 is an ordinary Aria door in that
+image's links): the soul given and equipped in his player block, MP 400, a walk LEFT to near the door, the soul thrown or
+switched on, LEFT through the door; per frame the room pointer, Aria's sub-mode (EwramData +0x64), his place, MP and
+every entity slot in use (update pointer, place, +0x59). `POKEREL=20` holds a thrown soul 20 px ahead of him (its x
+written while he walks), so that it meets the door with him. Outputs `build/soma-combat/souldoor-<tag>/`. All VERIFIED,
+these runs (`door-slime` thrown away from the door; `slime-ahead` thrown at it; `slime-held`, `spear-held`,
+`mandragora-held`; `buer`; `ghost`):
+
+- **The transition.** Aria's sub-mode goes from 1 to 3 on the frame he passes x 0; on its third frame the screen place
+  of the player and of every entity it keeps jumps by the same +240 px (the player -0.2 to 239.8, the held Slime -22 to
+  218, the spear -19 to 221: each kept entity's offset from him exactly kept); the room pointer changes 9 frames later;
+  the entities' first update in 03-13 (he moves again) comes 12 frames after the jump, one frame before the sub-mode is
+  1 again (the same in all four castle trials of the check, 2.4).
+- **Effects** (entity slots 0x49 on): the Slime's trail (slot 73) and Buer's flames (slots 73-76) are gone on the
+  transition's second frame. The damage numbers are made in the same range (`sub_08042B8C`: `EntityCreateInRange(0x49,
+  0xCF)`, read), so they go the same way (INFERRED: no enemy in 03-23 to make one).
+- **Drawn or not.** Every soul entity's +0x59 bit 2 is set while it is drawn and clear from the transition's second frame
+  (the Slime 0x7 to 0x3, the spear's 0x16 to 0x12, Mandragora 0x7 to 0x3, Buer's wheels 0x7 to 0x3, the Giant Ghost 0x87
+  to 0x83), and set again at the first update in the new room for those that go on.
+- **The Slime and Mandragora** are deleted at their first update in 03-13 (both runs, held or not). `SkillSlimeUse` ends
+  with the reason (cvaos asm `code_080211F0.s` 0x0802D174, read): the Slime is deleted when `sub_0806D128(e, 6)` says it
+  is outside the screen by more than table 0x08118D08's entry 6 (64 px each way, the table read from the image) or when
+  its +0x59 bit 2 is clear, that is when it was not drawn. So no Slime ever reaches a new room. Mandragora's entity goes
+  the same way (measured; its code not read).
+- **The spear** (two entities, slots 2 and 3) goes on in 03-13, shifted with him, drawn again from its first update.
+  **Buer** (its entity and both wheels) and **the Giant Ghost** go on around him; Buer's MP upkeep pauses through the
+  transition (MP 396 throughout) and goes on after.
+- Found on the way (`slime-ahead`): a Slime thrown at the door was deleted when its screen x passed -64 (alive at -63),
+  while he was still in 03-23: Aria's Slime ends 64 px off the screen, the station's at the room's edge (section 23 of
+  `m8-soma-mode.md`, "gone when it leaves the room"). Not changed here (2.6).
+
+### 2.3 Built (`combat.c`, one call in `soma.c`)
+
+- `struct Door` (IWRAM 0x030067C4-0x030067C7): the area and room Fusion last placed him in (Fusion's `gCurrentArea`,
+  `gCurrentRoom`, 0x0300002C and 0x0300002D, the same bytes on MARS: `pickups.c`), two counters.
+- `soma.c`'s re-seed (the branch of `soma_update` that runs when Fusion has moved Samus: a room load, a door, an
+  elevator, a sprite he stands on) now calls `sc_room_moved(ox, oy)` with his place before. When the room is another,
+  `souls_room_change(dx, dy)`: the Slime and Mandragora end (and the Slime's trail with them), a spear in flight or
+  stopped is moved by his own move (so its offset from him is kept, as Aria's shift keeps it) and its hit mask is
+  cleared (the new room's sprites are new, as Aria's enemies are), the flames and the damage numbers end, the blue souls'
+  wait per sprite slot is cleared. Buer's wheels need nothing: they are placed from his position every step.
+- `souls_hidden()`: while Fusion is out of play (`gSubGameMode1` not 2: a door's fade-out 3, the load 0, the fade-in 1),
+  `sc_draw` (the thrown souls, Buer's wheels and flames, the numbers) and `sc_draw_front` (the Giant Ghost, Flying
+  Armor) draw nothing.
+- Nothing new runs on an ordinary frame but that one test of the sub-mode. **A first version** tested the room on every
+  frame in `sc_souls_step` and `sc_draw` and kept his place there; with it `soma-weapon-gfx-mars-demo` failed (Claimh
+  Solais crouched: 4 frames' pictures differ). Measured (the check's station frames with Fusion's frame counter added,
+  this version against HEAD's `combat.c`, the same keys): one lag frame (the counter did not advance on the swing's 10th
+  frame) with the first version and none with HEAD's. So lane W's heaviest swing on the MARS base runs within a few
+  cycles of Fusion's frame (VERIFIED; for lane W and the integration: anything added to every frame can tip it).
+  His place before a room change also needed the re-seed's own value: the step's place was a frame old on the frame he
+  meets the door's edge (VERIFIED: with it the spear came out 1.5 px off, his last frame's walk).
+- Mutation `SOMA_MUT_SOULS_DOOR` (the check's breakage): no room change rule and no hiding, as before.
+
+Fusion's door on the station (VERIFIED by the check's frames, the save room's left hatch into room 21): 39 frames of
+fade-out (sub-mode 3), the room byte changes on the 40th, 4 or 5 frames of load (0), 57 of fade-in (1); his update
+already runs during the load or the fade-in (`struct Door` held room 21 from the 43rd frame), so the rule is applied
+before the new room is shown. Hardware OAM still holds the souls' entries on the fade's first two frames (the drawing of
+a frame reaches OAM later) and none from the third, which is Aria's second-frame rule within the display's own lag.
+
+### 2.4 The check: `soma-souldoor` (and `-mars-demo`)
+
+`tools/emu_checks/soma_souldoor.py`, the image of `soma-bdcancel` (front end, hero question, both hero units,
+hero-probe). One tracer session: four trials in the castle (03-23's left door) and the same four on the station (Sector
+1's save room 19, its left hatch shot open with his swing, LEFT into room 21); the castle is held to the measurement of
+2.2, the station to the rule:
+
+- `slime`: castle, the Slime alive on the last frame of play in 03-23, its trail gone from the transition's second frame,
+  the Slime not drawn from then, gone on the first frame of play in 03-13. Station (thrown away from the hatch, so that
+  it bounces about the save room behind him): out on the last frame of play in room 19; no OBJ tile 0x80-0xBF (the
+  souls' and the numbers') in OAM from the fade's third frame to the end; no Slime and no trail in room 21.
+- `spear` (held 20 px ahead on the floor, stopped): castle, its entities go on with their offsets kept; station, out on
+  both sides and its offset from him, to the 1/1024 px, the same on the last frame of play in room 19 and the first
+  frame after the room change (`struct Door` holding room 21).
+- `mandragora`: gone in the new room, in both worlds.
+- `buer`: castle, Buer and both wheels go on, no flame does; station, Buer still out in room 21 and its wheels drawn on
+  at least 20 of the 30 frames after, no number (one kept alive by writing it while he walks to the hatch) and no flame
+  but the wheels' new ones (within 48 px of him) on the first frame after the room change.
+
+VERIFIED, this session: `soma-souldoor` PASS (about 11 s), `soma-souldoor-mars-demo` PASS. Mutation (`SOMA_SOULDOOR_MUTATE`,
+a build define of the unit, its own `--out`):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| `none` (`SOMA_MUT_SOULS_DOOR`) | the station as before | FAIL, 8 problems: every trial's souls drawn through the fade; the Slime in room 21; the spear's offset; Mandragora alive in room 21; the save room's flames and the number in room 21 (`build/mut-souldoor-none/`) |
+
+### 2.5 Resources
+
+- IWRAM 0x030067C4-0x030067C7, `struct Door` (+0 area, +1 room, +2 room changes seen, +3 souls ended by one), in lane
+  E's round-3 reserve. Searched first: nothing in `src/` or `tools/emu_checks/` named the range (`soma-bdcancel`'s
+  canary starts at 0x030067C8).
+- No OBJ tiles, palette rows, patch sites or symbols.
+
+### 2.6 Not done, and known differences
+
+- **The Slime's end off the screen** (2.2): Aria's ends 64 px outside the screen, the station's at the room's edge. In a
+  room wider than the screen a station Slime bounces on out of sight for its 256 frames. A small change in `slime_step`
+  (the screen from `gBg1XPosition`), left for the next piece so that this one stays the lead's note.
+- **A pause.** Fusion's pause fades through sub-mode 3 as a door does, so the souls are not drawn during the pause's fades
+  either; Aria's pause was not measured (its Slime may also end there, by the drawn flag).
+- **Bat and Flying Armor** are his body or drawn from it; not measured at a door (the armour's picture is hidden through
+  the fade with the ghost's, INFERRED the same as Aria's ghost).
+- The damage numbers' end at a door is INFERRED from their slot range (2.2), not measured.
+
+### 2.7 The suite
+
+Run as in 1.8 (the disk still nearly full: about 3 GB free). With this piece (VERIFIED, this session, the tree as
+committed): 187 unit tests OK, 219 emulator checks PASS (the two new ones), no FAIL, no SKIP. The first version's run
+(2.3) had 218 PASS and `soma-weapon-gfx-mars-demo` FAIL; it was run alone three times, failing with the first version
+and passing with HEAD's `combat.c`, before the change that made the room test run only at Fusion's re-seed.

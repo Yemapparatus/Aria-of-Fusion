@@ -1206,6 +1206,78 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
     }
 }
 
+/* ---- m8-soma-engine-r3 2: a room change (a door) as Aria treats its souls (tools/spikes/soma-mode/soul_door.py,
+ * measured in the castle through 03-23's left door; cvaos read). Aria shifts every entity it keeps by the screen's
+ * shift, so a kept soul keeps its place relative to him; it deletes the effects (entity slots 0x49 on: the Slime's
+ * trail, Buer's flames, the damage numbers, all made by EntityCreateInRange(0x49, 0xCF)) at the transition's start;
+ * no soul is drawn while the room changes (each one's drawn flag, +0x59 bit 2, is clear through the transition); and
+ * the Slime and Mandragora delete themselves at their first update in the new room because that flag is clear
+ * (SkillSlimeUse's end, read), while the Winged Skeleton's spear, Buer's wheels and the Giant Ghost carry on. So on the
+ * station: while Fusion is out of play (a door's fade and load, sub-modes 3, 0 and 1) nothing of a soul is drawn;
+ * when soma.c finds him moved by Fusion into another room (its re-seed, which runs during the load or the fade-in) the
+ * Slime (and its trail) and Mandragora end, a spear keeps its offset from him, the flames and the numbers end, and the
+ * sprite slots' waits are cleared (the new room's sprites are new, as Aria's enemies, whose hit lists hold the waits,
+ * are). Nothing of this runs on an ordinary frame: lane W's heaviest swings are within a few cycles of Fusion's frame
+ * (a check of an earlier version, with a test on every frame, saw one frame lost there). State in lane E's round-3
+ * reserve. */
+struct Door {               /* at 0x030067C4 */
+    u8 area, room;          /* +0 +1 the room he was last placed in by Fusion (mf gCurrentArea, gCurrentRoom) */
+    u8 changes;             /* +2 room changes seen (diagnostic) */
+    u8 ended;               /* +3 souls ended by a room change (diagnostic) */
+};
+#define DR (*(volatile struct Door *)0x030067C4)
+#define CUR_AREA (*(volatile u8 *)0x0300002C)   /* mf gCurrentArea, gCurrentRoom (linker.ld; MARS's CurrArea and */
+#define CUR_ROOM (*(volatile u8 *)0x0300002D)   /* CurrRoom are the same bytes: pickups.c) */
+extern volatile s16 sa_gSubGameMode1;
+
+static void souls_room_change(s32 dx, s32 dy)
+{
+    u32 k;
+    DR.changes++;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &C.sp[k];
+        if (!sp->on)
+            continue;
+        if (sp->on == SL_ON || sp->on == MD_ON) {
+            sp->on = 0;
+            DR.ended++;
+            continue;
+        }
+        sp->x += dx;
+        sp->y += dy;
+        sp->dx += dx;
+        sp->dy += dy;
+        C.hitMask[k] = 0;
+    }
+    TR.slot[0] = 0;
+    TR.slot[1] = 0;
+    for (k = 0; k < 4; k++)
+        FL.f[k].on = 0;
+    for (k = 0; k < 3; k++)
+        NUM.n[k].age = 0;
+    for (k = 0; k < 24; k++)
+        CD[k] = 0;
+}
+
+/* soma.c, when Fusion has moved him (its re-seed: a room load, a door, an elevator, a sprite he stands on); ox, oy his
+ * place before, as S_X and S_Y. */
+void sc_room_moved(s32 ox, s32 oy)
+{
+#ifndef SOMA_MUT_SOULS_DOOR     /* the soma-souldoor check's breakage: the souls go on in the new room, as before */
+    if (CUR_AREA != DR.area || CUR_ROOM != DR.room)
+        souls_room_change(S_X - ox, S_Y - oy);
+#endif
+    DR.area = CUR_AREA;
+    DR.room = CUR_ROOM;
+}
+
+/* Nothing of a soul is drawn this frame (soma_gfx.c draws him while a door changes the room). */
+#ifdef SOMA_MUT_SOULS_DOOR      /* the soma-souldoor check's breakage: the souls drawn through a door, as before */
+#define souls_hidden() 0
+#else
+#define souls_hidden() (sa_gSubGameMode1 != 2)
+#endif
+
 /* Every frame of soma_update: fly the spears. */
 void sc_souls_step(void)
 {
@@ -1561,6 +1633,8 @@ static u32 armor_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
  * on screen. */
 u32 sc_draw_front(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
 {
+    if (souls_hidden())
+        return slot;                    /* m8-soma-engine-r3 2: none while a door changes the room */
     slot = armor_draw(slot, bx, by, left, prio);
     return ghost_draw(slot, bx, by, left, prio);
 }
@@ -1704,8 +1778,10 @@ static const u16 SIN[65] = {
 u32 sc_draw(u32 slot, u32 prio)
 {
     u32 k, j;
-    slot = nums_draw(slot, prio);   /* m8 44: in front of the souls */
     PIC.mleaf = 0;                      /* m8 36: set again below while a Mandragora shows */
+    if (souls_hidden())
+        return slot;                    /* m8-soma-engine-r3 2: nothing of a soul while a door changes the room */
+    slot = nums_draw(slot, prio);   /* m8 44: in front of the souls */
     for (k = 0; G.on && G.blue == SOUL_BUER && k < 2 && slot < 128; k++) {  /* m8 24: Buer's wheels */
         s32 x = (G.wx[k] >> 2) - (sa_gBg1XPosition >> 2) - 8, y = (G.wy[k] >> 2) - (sa_gBg1YPosition >> 2) - 8;
         u16 *o;
