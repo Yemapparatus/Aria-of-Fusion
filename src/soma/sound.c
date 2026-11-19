@@ -278,6 +278,12 @@ void soma_snd_id(u32 id)
 }
 #endif
 
+/* m9 his menu (amenu.c): one of Aria's songs by its id (the menu's 0xEF-0xF8, on Aria's player 5). */
+void soma_snd_menu(u32 id)
+{
+    play(id);
+}
+
 /* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */
 void soma_snd_frame(void)
 {

@@ -28,11 +28,12 @@ typedef unsigned u32;
 extern const u8 soma_a_yellow_souls[];                   /* Aria's yellow soul table (symbols.txt, lane O) */
 extern void soma_a_yellow_stat_use(void);                /* the stat souls' shared routine */
 
-/* The amount the equipped yellow soul adds to `stat`, 0 if it is not a stat soul of that stat. */
-static u32 yellow_stat(u32 stat)
+/* The amount yellow soul e adds to `stat`, 0 if it is not a stat soul of that stat (m9: amenu.c's figures, for any
+ * yellow soul the menu shows). */
+u32 souls_yellow_stat(u32 e, u32 stat)
 {
     const u8 *r;
-    u32 e = YELLOW_EQUIPPED, fn;
+    u32 fn;
 #ifdef SOULS_MUT_STATS_NONE     /* the soma-souls-stats check's deliberate breakage: the stat souls do nothing */
     return 0;
 #endif
@@ -43,6 +44,12 @@ static u32 yellow_stat(u32 stat)
     if ((fn | 1) != ((u32)soma_a_yellow_stat_use | 1) || (u32)(r[6] | r[7] << 8) != stat)
         return 0;
     return (u32)r[8] | (u32)r[9] << 8;                   /* +8 is a u32; every amount is under 0x10000 */
+}
+
+/* The amount the equipped yellow soul adds to `stat`. */
+static u32 yellow_stat(u32 stat)
+{
+    return souls_yellow_stat(YELLOW_EQUIPPED, stat);
 }
 
 /* combat.c weapon_worth (lane O hook; was soma.c swing_start before round 2's integration): the swing's ATK with the yellow soul's STR (Aria: ATK = STR + equipment). */

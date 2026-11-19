@@ -74,11 +74,12 @@ TRIALS = (
     ("jump_tap", ((0, "A"), (1, "none")), 40),
     ("jump_hold6", ((0, "A"), (6, "none")), 50),
     ("jump_double", ((0, "A"), (22, "none"), (24, "A"), (50, "none")), 80),
-    # walking right, paused, LEFT held from inside the pause and on: Aria closes its menu with B, Fusion's pause with
-    # START. Fusion's pause fades out for about 12 frames while play goes on, so LEFT comes once both are paused.
+    # walking right, paused, LEFT held from inside the pause and on: Aria closes its menu with B, and so does his
+    # menu on the station since m9 (START opens his Aria-style menu, which, as Aria's, does not close on START).
+    # Fusion's pause fades out for about 12 frames while play goes on, so LEFT comes once both are paused.
     ("unpause", {"A": ((0, "RIGHT"), (20, "RIGHT+START"), (22, "RIGHT"), (40, "LEFT"), (112, "LEFT+B"), (114, "LEFT"),
                        (170, "none")),
-                 "S": ((0, "RIGHT"), (20, "RIGHT+START"), (22, "RIGHT"), (40, "LEFT"), (112, "LEFT+START"),
+                 "S": ((0, "RIGHT"), (20, "RIGHT+START"), (22, "RIGHT"), (40, "LEFT"), (112, "LEFT+B"),
                        (114, "LEFT"), (170, "none"))}, 180),
 )
 JUMPS = ("jump", "jump_tap", "jump_hold6", "jump_double")

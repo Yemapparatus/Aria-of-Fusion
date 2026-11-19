@@ -2152,6 +2152,6 @@ The notes in `00-lead-directives.md` (2026-11-19, the fourth). One batch as 55 h
   here).
 - The suite: 197 unit tests OK, 245 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`).
 - `make samus-mode` SHA-1 8518cf7395502961b332d9734abf101e8df6d9d1, byte for byte the image `soma-fixes-1118` and
-  `soma-fixes-1119b` pass on (VERIFIED). `make demo` 3e771812e19cf9df2b2c19a5836945662c25d015: changed, as the demos
-  carry the Soma unit.
+  `soma-fixes-1119b` pass on (VERIFIED). `make demo`: changed, as the demos carry the Soma unit (the hash first written
+  here, 3e771812..., is the title art's, misread from the build's report; corrected 2026-11-19, `m9-soma-menu.md` 5.2).
 - Nobody has played this image.

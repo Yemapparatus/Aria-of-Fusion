@@ -163,3 +163,19 @@ soma_a_soul_gfx                 0x080E13BC  data   aria     # soul graphics, 12 
 sa_ProcessPauseButtonPress_resume 0x08068878 thumb fusion  # m9 his menu: ProcessPauseButtonPress after the 8 bytes its longjump displaces (orig.s)
 sa_PauseScreenHandler_resume    0x08076600  thumb  fusion   # m9 his menu: PauseScreenHandler after the 8 bytes its longjump displaces (orig.s)
 sa_ResetFreeOam                 0x08000ADC  thumb  fusion   # mf init_helpers.c: clears gOamData past gNextOamSlot
+# ---- m9 his menu in Aria's look (amenu.c, docs/design/m9-soma-menu.md 3; the survey's addresses, vanilla) ----
+soma_am_bg_gfx                  0x0815E02C  data   aria     # GFX record: +4 the menu's BG1 tiles (LZ77, 0x2004 B, a 4-byte header first)
+soma_am_art_gfx                 0x0827B200  data   aria     # GFX record: +4 BG0's art (digits 0x300, bars 0x330, labels; the same format)
+soma_am_obj_gfx                 0x082052D8  data   aria     # GFX record: +4 the OBJ sheet (hand, titles, orbs; the same format)
+soma_am_pal                     0x080E5C20  data   aria     # palette record: BG rows 0-15 from +4
+soma_am_obj_pal                 0x0820C2C0  data   aria     # palette record: 6 rows from +4 (OBJ rows 14, 13, 10, 11, 12 from rows 0-4)
+soma_am_page_main               0x0815E940  data   aria     # BG1 page map records: +4 the block set (LZ77), +0xC a pointer to the 8 x 8 blocks
+soma_am_page_soul               0x0815E790  data   aria
+soma_am_page_equip              0x0815E8B0  data   aria
+soma_am_page_item               0x0815E820  data   aria
+soma_am_page_abil               0x0815E700  data   aria
+soma_am_font_l                  0x0850A136  data   aria     # the large font: 14 B a glyph (12 rows, 1bpp), character - 0x20
+soma_am_font_lw                 0x080E2B4C  data   aria     # its widths: 4 B a glyph (bits dropped on the left, width)
+soma_am_font_s                  0x08509876  data   aria     # the small font: 10 B a glyph (8 rows)
+soma_am_font_sw                 0x080E2EC0  data   aria     # its widths
+soma_am_blue_souls              0x080E192C  data   aria     # blue soul records, 12 B: +4 u8 the MP use (the survey; tools/spikes/soma-mode/bat.py BLUE_SOULS)

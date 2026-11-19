@@ -89,7 +89,7 @@ BG0 everything that changes, OBJ the hand, the page titles, SOULSET's orbs and b
 | BG1 tiles | GFX record 0x0815E02C (data at its +4) | BIOS LZ77, 0x2004 bytes, the first 4 a header | 0x06000000 |
 | BG0 art (digits 0x300-0x309, blank 0x30D, labels, bars, arrows) | GFX record 0x0827B200 | the same | 0x0600A000 (BG0 tiles 0x300-0x3FF) |
 | BG1 block set (4 x 4 tiles a block) | 0x085F51A8 | LZ77: a 4-byte header, then 115 blocks of 16 map entries | |
-| BG1 page maps | records 0x0815E940 main, 0x0815E790 SOULSET, 0x0815E8B0 EQUIP, 0x0815E820 ITEM USE, 0x0815E700 ABILITY | u8 width, u8 height (screens), u16 flags, +4 the block set, +0xC 8 x 8 u16 blocks (number + 1; bit 14 h-flip, bit 15 v-flip; 0 empty) | screen block 29 |
+| BG1 page maps | records 0x0815E940 main, 0x0815E790 SOULSET, 0x0815E8B0 EQUIP, 0x0815E820 ITEM USE, 0x0815E700 ABILITY | u8 width, u8 height (screens), u16 flags, +4 the block set, +0xC a pointer to 8 x 8 u16 blocks (number + 1; bit 14 h-flip, bit 15 v-flip; 0 empty) | screen block 29 |
 | BG palette rows 0-15 | record 0x080E5C20 | +4, 32 bytes a row | BG palette |
 | OBJ sheet (128 x 128 px) | GFX record 0x082052D8 | LZ77, 0x2000 bytes | OBJ tile 16 on, 16 tiles a row of the 32-tile 2D map |
 | OBJ palettes | record 0x0820C2C0 | rows 2, 3, 4, 1, 0 | OBJ rows 10-14 |
@@ -132,17 +132,88 @@ compares (rises in palette 9, falls in 8). MP USE: red soul byte b, s16 at 0x080
 **Not surveyed:** SLEEP, CONFIG and ENEMY (left out by the lead); the item-icon system (not decoded); the four-entry
 soul lists Aria shows first in SOULSET (empty in the lab; their writer not traced).
 
-## 4. The plan
+## 4. Built: the five pages (2026-11-19)
+
+`src/soma/amenu.c` (about 1100 lines), symbols `soma_am_*` in `src/soma/symbols.txt`, `souls.c` `souls_yellow_stat`
+(the stat a given yellow soul adds, for the preview) and `sound.c` `soma_snd_menu`. Check `soma-menu`; spike
+`tools/spikes/soma-menu/pages.py` (every page, a screenshot a step, `build/soma-menu/pages/`). VERIFIED by those unless
+marked.
+
+- **Drawn from Aria's ROM in the image at run time**, nothing copied into the repository: on opening, the OBJ sheet,
+  BG1's tiles and BG0's art are unpacked with the BIOS's LZ77 (into the free 0x0600C000 first, behind their 4-byte
+  headers) and copied to where Aria puts them; the palettes from Aria's records; each page's BG1 map rebuilt from its
+  record and the block set (kept unpacked at 0x0600C000 while the menu is up). The pointers inside Aria's records are
+  relocated in the image (checked: each record's +4 points into Aria's region), so they are followed as they are. The
+  page records' +0xC is a pointer to the block map, not the map (the first try drew the blocks in the wrong places).
+- **Text**: Aria's two fonts drawn here by its rule (each glyph's set pixels colour index 1, the BG0 map entry's row
+  the colour) into fields of BG0 tiles 0x200-0x2FF (one field per name, list entry and description; Aria's own canvas
+  overlaps its art at 0x300 and is reloaded per page, which these fields need not be). Strings, descriptions and the
+  button pictures of 0x0B-0x0E (ABILITY's "Backdash by pressing (L).") as Aria. Numbers, bars (tile 0x330 + 8 - the
+  pixels filled: read in the art), the level's two-row digits, the labels and arrows are Aria's BG0 art tiles at
+  Aria's cells.
+- **Pages** as Aria's (section 3's layout): the main page (portrait, name, level, HP and MP with bars, STR CON INT LCK,
+  ATT DEF, STATUS GOOD, TIME, GOLD, EXP and NEXT, the four entries, the help line); SOULSET (the three slots, the
+  carousel of orbs, the selected slot's name in its colour, the stats before and after with Aria's arrows and colours,
+  the two-column list with counts and scroll arrows, the description, the MP USE box); EQUIP (the slot header, the
+  three names, ATT DEF STR CON INT LCK before and after, the list, the description); ITEM USE (HP and MP with bars,
+  the list, the description); ABILITY (six names, ON/OFF, the description). The OBJ titles, the hand (Aria's swing),
+  the orbs (affine at 3/4 and 1/2) and the bracket and line are placed as Aria's OAM was measured.
+- **Controls** as section 3 (A held key: at once, after 32 frames, every 6; Aria's list moves, L and R by pages; the
+  main page wraps over its four entries; B closes it and START does nothing in it, as Aria's (so `soma-moves`' unpause
+  trial now closes the station's pause with B, as its Aria half does); Aria's sounds 0xF1, 0xF3, 0xF0, 0xF4, 0xF8,
+  0xEF), and the timings: 5 black
+  frames and a fade in of 3/16 a frame on opening, a fade out, 2-4 frames and a fade in between pages, a fade out on
+  closing.
+- **His record**: what he equips, uses and switches is written to his record at once (Aria's player block in REC) and,
+  on closing, committed as his old page did (`hero.c` `soma_hero_rec_commit`, `combat.c` `sc_resolve`, `hero.c`
+  `soma_hero_abilities`): the unit takes the weapon and red soul at once (VERIFIED by `soma-menu` close). A soul's count
+  is the sum of its two nibbles (Aria's rule; the old page read one). The figures are the station's own (`combat.c`
+  `sc_bal`'s rule with the yellow stat soul: ATT = STR + the equipment's ATK, DEF = CON / 2 + its DEF), so what the
+  page shows is what the station uses; the preview computes them for the candidate. Equipment counts include what he
+  wears (Aria's `sub_0804AED4` only keeps its recent-items list: read), so equipping changes only the slot's byte; "---"
+  takes it off (0xFF), as Aria; the station swings the Knife without a weapon (`combat.c` `sc_resolve`).
+- **The room afterwards**: after a pause of either kind has settled, his menu leaves OBJ VRAM's first 16 KiB and the
+  BG palette as they were (the room's animated row 1 aside) and BG VRAM changed only in the scratch areas his menu and
+  Fusion's map use (VERIFIED, `soma-menu` room). The music plays lowered meanwhile and comes back with the in-game fade
+  in (`color_fading.c`, read), as after Fusion's map.
+- **Not as Aria** (open): no item icons (Aria's icon system, `sub_08044E94`, not decoded); RATE is blank (the station
+  has no map rate in his record); the status word is always GOOD (the station gives him no ailment); the red orb's
+  flame frames are not flipped as Aria's; the carousel's turn is 8 frames of straight movement (Aria's path not
+  measured); the yellow slot's line is INFERRED from the red and blue ones; Aria's four recently used souls are not
+  listed first in SOULSET; SLEEP, CONFIG and ENEMY are left out (the lead). The old text page (R on the station's map,
+  `menu.c`) is still there.
+
+## 5. The plan
 
 | Piece | What | State |
 |---|---|---|
 | Plumbing | START and SELECT, the pause's entry and exit, the backup | Built (2) |
-| Art | Aria's menu frames, panels, labels, bars, portrait, icons, read from Aria's ROM in the image at run time | Open |
-| Text | Aria's font and its drawing of names, descriptions and numbers into BG tiles | Open |
-| Main page | his status and the list, the hand, the help line | Open |
-| SOULSET | the slots, the two-column list, the preview, the description and MP use | Open |
-| EQUIP | the same for weapon, armour, accessory | Open |
-| ITEM USE | the items and their use | Open |
-| ABILITY | the ability souls on and off | Open |
-| Controls | Aria's key repeat and sounds | Open |
-| Check | `soma-menu`: each page drawn, its controls, his record and the unit taking the change | Open |
+| Art | Aria's menu frames, panels, labels, bars, portrait, read from Aria's ROM in the image at run time | Built (4); item icons open |
+| Text | Aria's font and its drawing of names, descriptions and numbers into BG tiles | Built (4) |
+| Main page | his status and the list, the hand, the help line | Built (4); RATE blank |
+| SOULSET | the slots, the two-column list, the preview, the description and MP use | Built (4) |
+| EQUIP | the same for weapon, armour, accessory | Built (4); no icons |
+| ITEM USE | the items and their use | Built (4); no icons |
+| ABILITY | the ability souls on and off | Built (4) |
+| Controls | Aria's key repeat and sounds | Built (4) |
+| Check | `soma-menu`: each page drawn, its controls, his record and the unit taking the change | Built (5.1) |
+
+### 5.1 The check
+
+`soma-menu` (`tools/emu_checks/soma_menu.py`, the playtest image, about 40 s): SELECT opens Fusion's map, not his
+menu; START opens his main page in Aria's registers, labels and hand, with STR and ATT where Aria prints them equal to
+the unit's figures; SOULSET equips the third red entry by Aria's list rule (worked out in the check from his record)
+with 0xF4; EQUIP the third weapon entry; ITEM USE a Potion (HP + Aria's amount, the count one less, 0xF8); ABILITY
+switches soul 0 (0xF4); closing returns to play with the kernel's copy of his record holding all four and the unit
+holding the weapon and red soul; the room as it was after a second visit. Mutation `nomenu` (`SOMA_MUT_NO_AMENU`:
+START opens Fusion's map) fails it from its main step on (VERIFIED, run here).
+
+### 5.2 State at the commit (2026-11-19)
+
+- `soma-menu` PASS; its mutation `nomenu` FAILs from its main step on (VERIFIED, run here).
+- The suite: 197 unit tests OK, 246 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`). On
+  the way: a first run failed 75 checks (leftover IWRAM, section 2), a second `soma-weapon-gfx-mars-demo` (a frame's
+  cycles, section 2), a third `soma-moves-mars-demo` (its unpause trial closed with START, section 4).
+- `make samus-mode` SHA-1 c2d1794239eca56f15543b687a53c03fb27b4994, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 6951d5e94f42c7aa81128e1d1c43bcb110866183.
+- Nobody has played it.
