@@ -160,3 +160,6 @@ soma_a_red_thrower_use          0x08025784  thumb  aria     # cvaos Skill_Skelet
 soma_a_red_merman_use           0x08026F74  thumb  aria     # cvaos SkillMermanUse: the Merman soul's routine (its record's +0); its drops sub_08026DB8
 soma_a_thrower                  0x084F12C8  data   aria     # the thrower's variants, 24 B: +0 vx, +4 vy, +8 gravity (16.16), +0xC graphics entry, +0xD frame, +0x12 flags, +0x14 turn a frame (read in the routine above)
 soma_a_soul_gfx                 0x080E13BC  data   aria     # soul graphics, 12 B an entry: tiles, palette, sprites (pointers, each to a 4-byte header); the Bat entry 3, the bone the variant's +0xC
+sa_ProcessPauseButtonPress_resume 0x08068878 thumb fusion  # m9 his menu: ProcessPauseButtonPress after the 8 bytes its longjump displaces (orig.s)
+sa_PauseScreenHandler_resume    0x08076600  thumb  fusion   # m9 his menu: PauseScreenHandler after the 8 bytes its longjump displaces (orig.s)
+sa_ResetFreeOam                 0x08000ADC  thumb  fusion   # mf init_helpers.c: clears gOamData past gNextOamSlot

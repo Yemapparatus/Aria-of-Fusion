@@ -36,3 +36,31 @@ sa_TransferSamusGraphics_orig:
     bx      r3
 
     .pool
+
+@ m9 his menu (amenu.c, docs/design/m9-soma-menu.md). Both entries are the same on every base (VERIFIED,
+@ tools/spikes/soma-life/dis.py on vanilla, mars and mars-demo).
+@ ProcessPauseButtonPress (vanilla 0x08068870, no argument): push {r4, lr}; movs r4, #1; ldr r0, [pc, #52] (the literal
+@ at 0x080688AC: &gPreventMovementTimer); ldrh r0, [r0]; continues at 0x08068878 (cmp r0, #0). r3 is free.
+    .global sa_ProcessPauseButtonPress_orig
+    .thumb_func
+sa_ProcessPauseButtonPress_orig:
+    push    {r4, lr}
+    movs    r4, #1
+    ldr     r0, =sa_gPreventMovementTimer
+    ldrh    r0, [r0]
+    ldr     r3, =sa_ProcessPauseButtonPress_resume
+    bx      r3
+
+@ PauseScreenHandler (vanilla 0x080765F8, no argument): push {r4-r7, lr}; sub sp, #4; ldr r0, [pc, #28] (the literal
+@ at 0x0807661C: &gNextOamSlot); movs r1, #0; continues at 0x08076600 (strb r1, [r0]). r3 is free.
+    .global sa_PauseScreenHandler_orig
+    .thumb_func
+sa_PauseScreenHandler_orig:
+    push    {r4, r5, r6, r7, lr}
+    sub     sp, #4
+    ldr     r0, =sa_gNextOamSlot
+    movs    r1, #0
+    ldr     r3, =sa_PauseScreenHandler_resume
+    bx      r3
+
+    .pool

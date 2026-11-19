@@ -122,13 +122,13 @@
     {
       "name": "soma_unit",
       "start": "0x09810000",
-      "end": "0x09820000",
+      "end": "0x09850000",
       "owner": "new",
-      "note": "Soma unit (src/soma): the shipping code that runs Soma inside Fusion. Built in only with build_combined.py --hero-units (off by default until the engine track fills it; docs/design/m3-hero-kernel.md). 64 KiB: the test unit soma-all it grows from is 0x16E4 bytes (measured 2026-11-11)."
+      "note": "Soma unit (src/soma): the shipping code that runs Soma inside Fusion. Built in only with build_combined.py --hero-units (off by default until the engine track fills it; docs/design/m3-hero-kernel.md). 64 KiB: the test unit soma-all it grows from is 0x16E4 bytes (measured 2026-11-11). Grown to 256 KiB on 2026-11-19 for his Aria-style menu (docs/design/m9-soma-menu.md): the unit was 53548 bytes before it."
     },
     {
       "name": "soma_in_fusion",
-      "start": "0x09820000",
+      "start": "0x09850000",
       "end": "0x09FFFF00",
       "owner": "new",
       "note": "Soma engine data hosted by Fusion (not used yet)."

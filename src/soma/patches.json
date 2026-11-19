@@ -320,6 +320,32 @@
         "sha1": "960ad22120d557aa650dc2737bbe276530582e17"
       },
       "why": "Lane X, round 3 (docs/design/m8-soma-x.md 1; src/soma/xpar.c): XParasiteDetermineColor(type, spriteId) (mf x_parasite_util.c; MARS's DetermineXParasiteType), which chooses a new X's kind from the sprite's yellow, green and red shares and Samus's energy and missiles. r3 is free at entry (two arguments; r3 is written at 0x080617D6 before it is read). Switch clear: the routine's own code through sa_XParasiteDetermineColor_orig (xpar_orig.s). Switch set: the same routine runs on his HP and MP read as her energy and missiles by the refill rule's shares, her figures put back after it. Same 8 bytes on the MARS bases (VERIFIED: tools/spikes/soma-life/dis.py; MARS's own hijack of the routine is at 0x080617E6, after them)."
+    },
+    {
+      "name": "soma-menu-press",
+      "engine": "fusion",
+      "at": "0x08068870",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_pause_press",
+      "guard": {
+        "len": 8,
+        "sha1": "f4af2c3fcac61725951dd52105f115d70989144a"
+      },
+      "why": "m9 his menu (docs/design/m9-soma-menu.md; src/soma/amenu.c): ProcessPauseButtonPress (mf process_pause_press.c, no argument, r3 free at entry), called by InGameHandler when the pause button is pressed in play. soma_pause_press runs it (sa_ProcessPauseButtonPress_orig, orig.s) and, when it accepts the pause while Soma is the hero, notes whether START (his menu) or SELECT (the station's map) asked. Same 8 bytes on every base (VERIFIED, tools/spikes/soma-life/dis.py)."
+    },
+    {
+      "name": "soma-menu-screen",
+      "engine": "fusion",
+      "at": "0x080765F8",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "soma_pause_screen",
+      "guard": {
+        "len": 8,
+        "sha1": "1b98423de4da7febeaceef240da44bd622b21e84"
+      },
+      "why": "m9 his menu (docs/design/m9-soma-menu.md; src/soma/amenu.c): PauseScreenHandler (mf pause_screen.c, no argument, r3 free at entry), run every frame of game mode MAP_SCREEN. soma_pause_screen runs his menu in its place when START opened the pause for Soma, else Fusion's own (sa_PauseScreenHandler_orig, orig.s); his menu leaves as Fusion's ordinary unpause does (flag 2 kept, TRUE returned), so the in-game init restores the sprite graphics it backed up and reloads the room. Same 8 bytes on every base (VERIFIED)."
     }
   ]
 }

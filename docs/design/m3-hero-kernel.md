@@ -160,7 +160,7 @@ stage press A on New and read the file lines as "FILE 1" exactly; some of them b
 | Unit | Folder | Region (`layout.json`) | Size |
 |---|---|---|---|
 | samus | `src/samus` (runs inside Aria) | `samus_unit` 0x09020000-0x0902FFFF (64 KiB); `samus_in_aria` now starts at 0x09030000 for data | the test unit samus-all is 0xDC8 bytes (measured from a build today) |
-| soma | `src/soma` (runs inside Fusion) | `soma_unit` 0x09810000-0x0981FFFF (64 KiB); `soma_in_fusion` now starts at 0x09820000 | soma-all is 0x16E4 bytes |
+| soma | `src/soma` (runs inside Fusion) | `soma_unit` 0x09810000-0x0984FFFF (256 KiB since 2026-11-19, `m9-soma-menu.md`; 64 KiB before); `soma_in_fusion` now starts at 0x09850000 | soma-all is 0x16E4 bytes |
 
 Each has `unit.json` (engine null: the unit names symbols of both games), `symbols.txt` (two routines and two RAM
 words of the two games as placeholders), an empty `patches.json` and a skeleton C file whose only function is never

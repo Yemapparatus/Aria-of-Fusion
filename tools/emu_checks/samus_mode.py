@@ -61,7 +61,7 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              the back-dash only (the Soma unit's state +0x22 = 1: a new game's Soma owns Grave Keeper alone); after a
              RIGHT tap (the facing pose the release leaves him in waits for a direction), L starts a back-dash (state
              +0x23 = 3) and DOWN+A no slide (never 2). Then back to where the ship let him down.
-  page       START (Fusion's pause, the map), R: his page instead of MARS's status page (src/soma/menu.c; m8 13): it
+  page       SELECT (Fusion's pause, the map: his way to it since m9), R: his page instead of MARS's status page (src/soma/menu.c; m8 13): it
              is drawn (its byte at 0x0300613C set, its count moved), and the text read back from BG0's map (screen
              block 12, glyph tiles from 320) says SOMA CRUZ and LV 1 on row 3, EXP 0 on row 5 and WINGED SKELETON (his
              red soul, a new game's) on row 6; RIGHT on that row: none ("-"), and after B his record on the chip says none (Aria's
@@ -495,7 +495,7 @@ def page_probe(p):
     """START, R: his page (drawn, its text); B: the map; START: play."""
     t = p.t
     n0 = t.read(PG_SHOWN, 16)
-    p.press("START", 4, 90)
+    p.press("SELECT", 4, 90)                           # m9: SELECT is his way to the station's map (START his menu)
     p.press("R", 4, 60)
     r = {"drawn": t.read(PG_DRAWN, 8), "shown": t.read(PG_SHOWN, 16) - n0, "name": page_text(t, 3),
          "red": page_text(t, 6), "hp_mp": page_text(t, 4), "exp": page_text(t, 5)}
@@ -670,7 +670,7 @@ def soma_mode(check="soma-mode", base="mars"):
                 # row (ability soul 1: cursor row 8, screen row 14), A: off
                 t.write(SOMA_HP_F, 16, 100)
                 p.run(2)
-                p.press("START", 4, 90)
+                p.press("SELECT", 4, 90)               # m9: the map is on SELECT for him
                 p.press("R", 4, 60)
                 eq = a["equip"] = {"before": [page_text(t, 9 + k) for k in range(3)]}
                 rec = H.record(t.sram(), 1)[2]

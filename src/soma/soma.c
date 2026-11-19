@@ -1541,7 +1541,11 @@ u32 soma_update(void)
         BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
         return sa_SamusUpdate();
     }
-#ifndef SOMA_MUT_NO_DATA_COPY       /* the soma-fixes-1120 check's breakage: Fusion's copy stays stale */
+    if (nw & 0x0004) {      /* m9 his menu (amenu.c): SELECT pauses on the station's map, as START does for Samus */
+        extern void soma_select_pause(void);
+        soma_select_pause();
+    }
+#ifndef SOMA_MUT_NO_DATA_COPY       /* the soma-fixes-1119b check's breakage: Fusion's copy stays stale */
     /* The lead's fourth notes (2026-11-19): a jump from a Zoro cocoon in Sector 2 room 46 gained no height. Fusion's
      * SpriteUtilSamusStandingOnSprite (mf sprite_util.c) puts the body back on a sprite's top unless it rose since
      * the frame began, which it reads from gSamusDataCopy; Samus's SamusCopyData fills that at the start of her
