@@ -2000,3 +2000,22 @@ What this fixes:
 - **Confirmed by the lead** ("Yes, all three", asked whether Undine stays there with them): the Ice Missiles' place
   (5/5) gives him **Undine, Catoblepas and Cockatrice**; the two leave their Sector 2 canisters.
 - **Reading (to be confirmed):** in the castle the two souls keep Aria's own stone.
+
+## 2026-11-19: Mandragora at the Wide Core-X, with Hrunting
+
+The lead found the Sector 5 data room's pad down on a return, so the Soma mode's "Sector 5 data room 2" spot, where
+Mandragora was placed (`m8-soma-pickups.md` row 11), is never given. VERIFIED (read
+`ref/mars-fusion-asm/src/nonlinear/data-rooms.s`): MARS picks a data room's one download by the area alone; area 5
+gives `MajorLocation_ARCData`, and `MajorLocation_ARCData2` ("second sector 5 download") is listed only under area
+7, which no room of play uses (INFERRED; MARS's Archipelago client calls it "ARC Data Room 2 -- Unused",
+`docs/research/02-fusion-randomizers.md` 6). Asked where Mandragora goes instead, the lead answered:
+
+> Wide Core-X, with Hrunting
+
+What this fixes:
+
+- **The Wide Core-X (Sector 3, room 25) gives him Hrunting and Mandragora.** In MARS's location order (vanilla's)
+  the second Sector 5 download came right after the Wide Core-X, so his Power Bomb blocks open at about the same
+  point as Samus's did.
+- **No spot of the Soma mode may be `ARCData2`.** The placement checks gave him each spot's things by a poke, not by
+  walking there, which is why this was not seen.
