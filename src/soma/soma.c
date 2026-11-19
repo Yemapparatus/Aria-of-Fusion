@@ -130,6 +130,7 @@ struct Moves {              /* at 0x03006140 */
 #define SOMA_SND_HIPPO 6
 
 extern volatile struct SamusData sa_gSamusData;
+extern volatile struct SamusData sa_gSamusDataCopy;   /* Samus's data at the start of her frame (SamusCopyData) */
 extern volatile u16 sa_gEquipment;   /* first field: currentEnergy */
 extern volatile u16 sa_gButtonInput, sa_gChangedInput;
 extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);
@@ -530,7 +531,7 @@ static void swing_clip(void)
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
-    u32 k, touched = 0;
+    u32 k, touched = 0, landed = 0;
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
@@ -562,6 +563,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             W.blocked++;
             continue;
         }
+        landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = W.atk + W.frac[i];
         W.frac[i] = (u8)(dmg % k);
@@ -577,6 +579,10 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             W.kills++;
             soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
         }
+    }
+    if (landed) {                           /* the lead, 2026-11-19: the weapon's element sound (sound.c) */
+        extern void soma_snd(u32 ev);
+        soma_snd(13);                       /* sound.c SOMA_SND_ELEMENT */
     }
     return touched;
 }
@@ -1177,8 +1183,8 @@ static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
  * at 40 on screen), the floor at the feet row, as his: so it passes a gap one block high, exactly. While a wall
  * stops it the velocity reads 0 and 2 by turns. 1 MP every 2 frames (combat.c). R again or 0 MP: the frame of the
  * press flies on, the next moves once more by the velocity stored and puts his own body where it fits (under a
- * ceiling Aria put him lower, his top at the ceiling: 16 and 6.25 px in two runs), then 5 frames still in all (Aria's
- * 30), then he is himself and falls. State at IWRAM 0x03006380-0x03006389 (lane E's reserve, m8-orchestration.md 3). */
+ * ceiling Aria put him lower, his top at the ceiling: 16 and 6.25 px in two runs), then 5 frames of Aria's 30 (still,
+ * or on across at 2 px a frame with LEFT or RIGHT held: m8-soma-mode.md 57), then he is himself and falls. State at IWRAM 0x03006380-0x03006389 (lane E's reserve, m8-orchestration.md 3). */
 struct Bat {                /* at 0x03006380 */
     u8 phase;               /* +0 for the drawing: 0 not a bat, 1 changing (Aria's 29), 2 flying, 3 changing back (30) */
     u8 t;                   /* +1 frames in the phase */
@@ -1194,7 +1200,7 @@ struct Bat {                /* at 0x03006380 */
 #define BAT_HW (6 * 4)              /* its middle to its side */
 #define BAT_TOP (15 * 4)            /* its feet row to its top row: 16 px high */
 #define BAT_CHANGE 10               /* Aria's 29 plays 10 frames before 27 or 28 */
-#define BAT_BACK 5                  /* still frames of the change back */
+#define BAT_BACK 5                  /* frames of the change back (still unless LEFT or RIGHT is held) */
 extern u32 sc_bat(void);
 extern void sc_bat_end(void);
 
@@ -1239,8 +1245,10 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
         BAT.phase = 1;
         BAT.t = 0;
         BAT.starts++;
+#ifdef SOMA_MUT_BAT_STILL_CHANGE    /* the soma-fixes-1120 check's breakage: the changes hold him still, as before */
         S.vx = 0;
         S.vy = 0;
+#endif
         S.move = 0;
         S.moveT = 0;
         AIR_SLIDE = 0;
@@ -1261,6 +1269,25 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
     if (on == 2 && BAT.phase == 3) {    /* changing back: still, then himself */
         S.vx = 0;
         S.vy = 0;
+#ifndef SOMA_MUT_BAT_STILL_CHANGE
+        /* The lead's fourth notes (2026-11-19): the change back "feels less smooth than the Aria movement". Aria,
+         * measured again (tools/spikes/soma-mode/bat.py, room of arrival 0x8001): with LEFT or RIGHT held he goes on
+         * across at 2 px a frame through the whole change back (animation 30) and then walks on at 1.5; only with no
+         * direction held (or UP or DOWN) is he still. Up and down stop either way. His own body meets the walls. */
+        if (h == KEY_RIGHT || h == KEY_LEFT) {
+            S.vx = h == KEY_RIGHT ? BAT_V : -BAT_V;
+            d->direction = h;
+        }
+        if (pvx) {
+            nx = x + pvx;
+            e = (nx >> 8) + (pvx > 0 ? HALF_W : -HALF_W);
+            if (wall_at(e, y >> 8, 4)) {
+                nx = pvx > 0 ? ((((e >> 6) << 6) - HALF_W - 1) << 8) : (((((e >> 6) + 1) << 6) + HALF_W) << 8);
+                S.vx = 0;
+            }
+            *px = nx;
+        }
+#endif
         if (BAT.t >= BAT_BACK) {
             sc_bat_end();
             BAT.phase = 0;
@@ -1287,9 +1314,25 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
 #endif
     if (on == 2) {                  /* the first frame of the change back: it moves by the velocity stored, then
                                      * stands still, his own body put where it fits (measured: Aria's 30 from here) */
+#ifdef SOMA_MUT_BAT_STILL_CHANGE
         S.vx = 0;
+#else
+        if (h != KEY_RIGHT && h != KEY_LEFT)
+            S.vx = 0;               /* LEFT or RIGHT held: on across at 2 px a frame (above) */
+#endif
         S.vy = 0;
     }
+#ifndef SOMA_MUT_BAT_STILL_CHANGE
+    if (BAT.phase == 1 && BAT.t == 1) {
+        /* The first frame (the lead's notes of 2026-11-19, measured as above): it moves by the velocity he had (a
+         * walk's 1.5, a jump's rise), then the bat's own: 2 px a frame on an axis held, else 0 (a jump's rise ends
+         * there; the bat hovers). With a direction held it flies on through the change (animation 29), as here. */
+        if (h != KEY_RIGHT && h != KEY_LEFT)
+            S.vx = 0;
+        if (v != KEY_UP && v != KEY_DOWN)
+            S.vy = 0;
+    }
+#endif
     BAT.held = on == 1 && (v == KEY_UP || v == KEY_DOWN || h == KEY_LEFT || h == KEY_RIGHT);
     /* Across, then up or down, each stopped at the face it meets. */
     nx = x + pvx;
@@ -1330,7 +1373,13 @@ static void bat_frame(s32 *px, s32 *py, u32 in, u32 on)
     *px = x;
     *py = ny;
     if (on == 2) {
+        s32 across = S.vx;
         bat_fit(py, x >> 8);
+#ifndef SOMA_MUT_BAT_STILL_CHANGE
+        S.vx = across;              /* bat_fit stops him; a direction held goes on across (above) */
+#else
+        (void)across;
+#endif
         BAT.phase = 3;
         BAT.t = 0;
     }
@@ -1492,6 +1541,17 @@ u32 soma_update(void)
         BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
         return sa_SamusUpdate();
     }
+#ifndef SOMA_MUT_NO_DATA_COPY       /* the soma-fixes-1120 check's breakage: Fusion's copy stays stale */
+    /* The lead's fourth notes (2026-11-19): a jump from a Zoro cocoon in Sector 2 room 46 gained no height. Fusion's
+     * SpriteUtilSamusStandingOnSprite (mf sprite_util.c) puts the body back on a sprite's top unless it rose since
+     * the frame began, which it reads from gSamusDataCopy; Samus's SamusCopyData fills that at the start of her
+     * update and nothing filled it for him, so a stale copy from higher up the room cancelled every jump. As hers. */
+    {
+        u32 i;
+        for (i = 0; i < sizeof(struct SamusData); i++)
+            ((volatile u8 *)&sa_gSamusDataCopy)[i] = ((volatile u8 *)d)[i];
+    }
+#endif
     { extern void soma_snd_frame(void); soma_snd_frame(); }   /* m4 sound (sound.c): delayed voices, his death sounds */
     /* soma-ship-verify: his HUD also while Samus's code carries the body (an elevator ride-in and the facing pose
      * after it, pads, the loading-save pose). Before this the mailbox was first set below the ride branch, so an
@@ -2157,6 +2217,14 @@ placed:
     } else if (S.knock && S.kk == KK_LAND) {
         S.vx = rest(S.vx, SOMA_KNOCK_LAND_DEC);
     }
+#ifndef SOMA_MUT_AIR_IFRAMES_OFF    /* the soma-fixes-1120 check's breakage: SOMA_IFRAMES only, as before */
+    /* The lead's fourth notes (2026-11-19): "Give Soma i-frames until he touches the ground and regains movement" (hit
+     * once, he fell down a long shaft and two more enemies on the way killed him before control came back). An air
+     * hit's knockback lasts until he lands, then 28 + 6 frames on the ground (Aria's); Fusion's invincibility timer is
+     * kept from running out before those end. Fusion counts it down by one a frame outside his update. */
+    if ((S.knock == KNOCK_START || S.knock == KNOCK_AIR || (S.knock && S.kk == KK_LAND)) && d->invincibilityTimer < 2)
+        d->invincibilityTimer = 2;
+#endif
     S.face = (u8)d->direction;
     if (S.grounded) {
         MV.ay = AY_GROUND;              /* m5: Aria keeps -1/16 on the ground (cvaos sub_08018020) */

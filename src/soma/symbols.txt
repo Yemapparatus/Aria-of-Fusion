@@ -2,6 +2,7 @@
 # docs/design/port-soma-all.md, where each was checked on the three Fusion bases). VANILLA addresses; the build translates Aria's.
 # A Fusion line valid on one base only takes base=NAME (a MARS address when the base is mars or mars-demo).
 sa_gSamusData                   0x03001244  data   fusion   # struct SamusData
+sa_gSamusDataCopy               0x03001270  data   fusion   # struct SamusData; SamusCopyData's copy at the frame's start
 sa_gButtonInput                 0x030011E8  data   fusion   # u16 held keys
 sa_gChangedInput                0x030011EC  data   fusion   # u16 newly pressed keys
 sa_gSpriteData                  0x03000140  data   fusion   # struct SpriteData[24], 0x38 each
@@ -22,6 +23,7 @@ sa_ProjectileGetSpriteWeakness  0x08083044  thumb  fusion   # (slot) -> weakness
 sa_ProjectileInit               0x080811BC  thumb  fusion   # (type, y, x, part) -> slot or 0xFF
 sa_gProjectileData              0x03000960  data   fusion   # struct ProjectileData[16]
 sa_aria_weapons                 0x08505D3C  data   aria     # Aria weapon records, 59 x 28 B: +8 class, +0xA ATK (port-soma-combat.md 2.1)
+sa_aria_hit_songs               0x08526D0C  data   aria     # Aria's hit sounds, 4 B each, the song at +2, by element index (cvaos sub_0806B7D8 0x0806BA0A)
 sa_gSamusOnTopOfBackgrounds    0x0300001A  data   fusion   # u8
 sa_gOamData                    0x03000DE8  data   fusion   # OAM shadow
 sa_gNextOamSlot                0x030011EE  data   fusion   # u8

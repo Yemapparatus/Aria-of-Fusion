@@ -1811,3 +1811,38 @@ What this fixes:
   beam does).
 - Zazabi's grab, the stun, the bat's momentum, the cocoons, the two weapons' sounds and Serris's lag wait for the
   lead (`m8-soma-mode.md` 56).
+
+## 2026-11-19: the fourth playtest notes of the Soma mode (answers to the third)
+
+> * Check Fusion's behavior for Zazabi grab and bomb release for Samus and compare. Discuss
+> * I think I described this zoro corpse problem poorly. Soma can stand on them fine, but if he presses jump while
+>   standing on them, he doesn't gain any height. Standing on one cancels his jump
+> * That 5 frame hold when Soma changes back feels wrong. Are you sure this matches Aria? It feels less smooth than
+>   the Aria movement
+> * Give Soma i-frames until he touches the ground and regains movement. I got combo'd on my last test in a long
+>   vertical section. I was hit once, fell down the long tube, and hit two more enemies on the way down, killing me
+>   before I ever even regained control. We'll leave Zombie Officer as a true yellow soul ability to be equipped at
+>   will.
+> * Not the swing sound. Rahab is an ice element weapon that makes an icy sound when hitting enemies (unless they
+>   resist ice) . Mysteltain is a holy element weapon that makes a holy sound cue when hitting an enemy (unless resist
+>   holy). We will discuss enemy resistances later. They will be roughly tied to sector location
+> * Proceed
+
+> It'll be a high priority for you to construct a smoothly controlled menu screen for Soma. Menuing to swap between
+> souls in Aria is very streamlined, and this mode will require a lot of soul swapping, so a smooth and easily usable
+> menu will be essential
+
+> As similar to the Aria menu as possible
+
+What this fixes:
+
+- **A jump from a Zoro cocoon rises** as from any floor (the cocoons stay solid to stand on).
+- **After a hit he is invincible until he has landed and control is back** (in the air and in water); the hit's
+  ordinary invincibility still holds on the ground. Zombie Officer stays a yellow soul he equips; it is not used for
+  this.
+- **The bat's change and change back keep his motion as Aria's do** (re-measured: a direction held carries him on).
+- **A weapon's element plays its hit sound** (Rahab's Sword ice, Mystletain holy), by Aria's rule; Fusion's enemies
+  have no weaknesses or resistances yet, which the lead will discuss later ("roughly tied to sector location").
+- **Zazabi's grab** is for discussion (Fusion's rule written up in `m8-soma-mode.md` 57), not built.
+- **His menu is the next high priority**: a soul-swapping screen as close to Aria's own menu as possible, smooth to
+  control. This raises the 2026-11-18 point ("an Aria-style page") to the next piece of work.

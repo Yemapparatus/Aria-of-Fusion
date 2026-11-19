@@ -92,11 +92,13 @@ typedef unsigned int u32;
 #define SOMA_SND_MANDRAGORA 10u
 #define SOMA_SND_LEVELUP 11u    /* m8-soma-engine-r3 8 (combat.c lv_begin) */
 #define SOMA_SND_BUER  12u      /* the lead, 2026-11-18: "Buer doesn't have a sound effect when activated" (combat.c) */
+#define SOMA_SND_ELEMENT 13u    /* the lead, 2026-11-19: a weapon's element sound as it hits (soma.c swing_hit) */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
 extern void sa_f_InitTrack(void *track, const u8 *header);
-extern const u8 sa_aria_weapons[];           /* Aria weapon records, 28 B: +0x18 u16 swing sound */
+extern const u8 sa_aria_weapons[];           /* Aria weapon records, 28 B: +0x10 u16 elements, +0x18 u16 swing sound */
+extern const u16 sa_aria_hit_songs[];        /* Aria's hit sounds, 4 B each: the u16 at +2 the song, by element index */
 
 /* soma.c's state: the weapon selector, the dying mark, Samus's pose and SamusDying's counter. */
 #define W_WEAPON       (*(volatile u8 *)0x03006040u)
@@ -201,6 +203,28 @@ void soma_snd(u32 ev)
         if (n % VOICE_EVERY == 0)
             play(SONG_VOICE_ATTACK + (n / VOICE_EVERY) % 3);
         SND_SWINGS = (u8)(n + 1 < 3 * VOICE_EVERY ? n + 1 : 0);
+#ifndef SOMA_SND_MUT_ELEMENT    /* the soma-fixes-1120 check's breakage: no element sound, as before */
+    } else if (ev == SOMA_SND_ELEMENT) {
+        /* The lead's fourth notes (2026-11-19): "Rahab is an ice element weapon that makes an icy sound when hitting
+         * enemies (unless they resist ice) ... Mysteltain is a holy element weapon that makes a holy sound cue".
+         * Aria's rule (cvaos sub_0806B7D8, 0x0806B956-0x0806BA1C, read; measured with tools/spikes/soma-mode/
+         * elem_sound.py: Mystletain 166, the Short Sword on a zombie weak to Slash 158, all on player 3): the hit's
+         * song is entry n of 0x08526D0C, n from the elements (the weapon's +0x10): Holy 6, else the highest of Dark 5,
+         * Thunder 4, Water 3, Flame 2; Slash alone or none 0 (its 164). Aria takes the enemy's weak elements first and
+         * a hit all of whose elements are resisted keeps 0; the station's enemies have neither yet (the lead: "We
+         * will discuss enemy resistances later"), so the weapon's own elements choose. n below 2 plays nothing here:
+         * a plain hit keeps the station's own sounds, as before. */
+        const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
+        u32 el = (rec[0x10] | (u32)rec[0x11] << 8) & 0x3F, n = 0, b;
+        if (el & 0x20)
+            n = 6;
+        else
+            for (b = 4; b >= 1 && !n; b--)
+                if (el & (1u << b))
+                    n = b + 1;
+        if (n >= 2)
+            play(sa_aria_hit_songs[2 * n + 1]);
+#endif
     } else if (ev == SOMA_SND_JUMP) {
         play(SONG_JUMP);
     } else if (ev == SOMA_SND_LAND) {

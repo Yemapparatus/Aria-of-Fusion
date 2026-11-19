@@ -2109,3 +2109,49 @@ The notes in `00-lead-directives.md` (2026-11-19). Built in one batch as the lea
 - `make samus-mode` SHA-1 23b346904246ceada7fa8972fda0bc8b3d1eef55, byte for byte the image `soma-fixes-1118` passes
   on (VERIFIED). `make demo` 659fb757077b161b2c7da16f79ad4deffa316730: changed, as the demos carry the Soma unit.
 - Nobody has played this image.
+
+## 57. The lead's fourth playtest notes (2026-11-19, answers to 56)
+
+The notes in `00-lead-directives.md` (2026-11-19, the fourth). One batch as 55 has it: probes in
+`tools/spikes/soma-mode/notes_1119b.py` (the cocoons), `bat.py` (re-run with new key scripts) and `elem_sound.py`
+(new); the new behaviour in the check `soma-fixes-1119b` (`tools/README.md`).
+
+| Note | State |
+|---|---|
+| A jump from a Zoro cocoon gains no height | Built. Fusion's `SpriteUtilSamusStandingOnSprite` (mf `sprite_util.c`, read) puts the body back on a sprite's top unless its y rose since the frame began, which it reads from `gSamusDataCopy` (0x03001270); Samus's `SamusCopyData` fills it at the start of her update and nothing filled it for him, so a stale copy cancelled jumps where his y was below it. Now `soma.c` `soma_update` copies `gSamusData` there first, as hers (the only other reader is that y test: read). Sector 2 room 46 (the shaft after Zazabi): of its seven cocoons, two he stood on gave a rise of 0 before, 207 and 208 units after (one other is under a ceiling 20 units over his head: 21) (VERIFIED, probe and check step `cocoon`; mutation `copy` fails it). Room 30's cocoon worked before only because the stale y was below it there. |
+| I-frames until he lands and has control | Built. `soma.c` (after `placed:`): while an air hit's knockback runs (to his landing and the landing's 28 + 6 frames) Fusion's invincibility timer is kept at 2 at least; it then runs out within 2 frames. On the ground the hit's 50 frames are unchanged. Room 46, its longest clear column (25 blocks): a knockback of 85 frames (51 in the air) never reaches 0 (VERIFIED, check step `fall`; mutation `iframes`: it reaches 0 in the landing). Zombie Officer stays a yellow soul (the lead). |
+| The 5-frame hold at the change back feels wrong | Changed. Re-measured in Aria (`bat.py`, room of arrival 0x8001): with no direction held the change back is still for 6 frames (as built); with LEFT or RIGHT held he goes on across at 2 px a frame through it (animation 30) and walks on at 1.5 at once; UP and DOWN stop either way. The change in: the R frame moves by what he had (a walk's 1.5, a jump's rise), then the bat flies at 2 px a frame in the held direction through its animation 29; a jump's rise ends at once (built before as slowing by 0.25 a frame). 2026-11-17's measurement had no direction held. `soma.c` `bat_frame` does both now (his own body meets walls in the change back). Check step `bat` (Main Deck room 8, LEFT held: 8 units a frame through the change back; mutation `bat`: still). |
+| Rahab's ice and Mystletain's holy hit sounds | Built. Aria's rule (cvaos `sub_0806B7D8`, 0x0806B956-0x0806BA1C, read): a hit's song is entry n of the table at 0x08526D0C (u16 at +2): Holy 6 (166), else the highest of Dark 5 (160), Thunder 4 (168), Water 3 (165, ice), Flame 2 (161); a Slash weakness 1 (158), otherwise 0 (164). The enemy's weak elements choose first; a hit all of whose elements it resists keeps 0. Measured in Aria on 00-03's zombies (`elem_sound.py`, all on player 3): Mystletain 166, the Short Sword 158 and Rahab's Sword 158 (zombies are weak to Slash). Rahab's Sword is Slash + Water (0x5), Mystletain Slash + Holy (0x21) (records +0x10, read). `sound.c` `SOMA_SND_ELEMENT` from `soma.c` `swing_hit`: the weapon's own elements choose (the station's enemies have no weaknesses or resistances yet; the lead will set them by sector), and only n of 2 or more plays: a plain hit keeps the station's own sounds. Check step `element` (a Hornoad: 166, 165, none for the Short Sword; mutation `element`). |
+| Zazabi's grab and the bomb's release | For discussion (57.1). Not built. |
+| His menu | The next high priority (the lead): a soul-swapping screen as close to Aria's menu as possible. Not begun. |
+
+### 57.1 Zazabi's grab in Fusion (read: mf `zazabi.c`, `sprite_util.c`, `projectile.c`, `samus.c`)
+
+- **The grab.** While Zazabi falls with its mouth open, the mouth's front part is `SSC_ZAZABI_CAN_GRAB` (in its
+  phases at 100, 80 and 60 health; not in its last, at 40). Touching it asks `SPOSE_GRABBED_BY_ZAZABI` of Samus; the
+  part then hurts on touch and ignores her for 15 frames. While it falls she is held in the mouth (her position the
+  part's, 32 units lower).
+- **Eaten.** Landed with her held, Zazabi runs its eating steps: every 8 frames 1 energy and 8 frames of invincibility,
+  a chewing sound every 16.
+- **The release.** The grabbed pose takes B as the morph ball does: with bombs she lays one. A bomb's blast touching her
+  while held sets Zazabi's flag (`gBossWork0`), and it spits her out: a bomb bounce away from its middle, 20 frames of
+  invincibility. Nothing else frees her; without bombs she is eaten until her energy is gone (INFERRED: its last eating
+  step waits for the flag only; not run). Vanilla Fusion gives bombs before Zazabi.
+- **Soma now.** `soma.c` drops the grab request (a pose with no meaning for him), so the open mouth only hurts him and
+  Zazabi, landing with nobody held, goes back to its idle (INFERRED from the code; not run).
+- **What building it takes** (a proposal, ASSUMED about 0.3 aw): honour the request as a held state (his body pinned to
+  the mouth as hers, his HP taken at Fusion's rate on his scale), and let Buer's wheels coming out (R) set the flag as
+  a bomb's blast does, Zazabi then spitting him with a knockback-like bounce and 20 frames of invincibility. Questions
+  for the lead: Buer alone, or also his other attacks? Without Buer (the seed may give it after Zazabi: its spot is
+  Fusion's bombs, the Sector 2 data room), a way out (a time limit, mashing) or a death as Samus's? Drawn inside the
+  mouth, or hidden?
+
+### 57.2 State at the commit
+
+- `soma-fixes-1119b` PASS; its mutations `copy`, `iframes`, `bat`, `element` each FAIL at their own step (VERIFIED, run
+  here).
+- The suite: 197 unit tests OK, 245 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`).
+- `make samus-mode` SHA-1 8518cf7395502961b332d9734abf101e8df6d9d1, byte for byte the image `soma-fixes-1118` and
+  `soma-fixes-1119b` pass on (VERIFIED). `make demo` 3e771812e19cf9df2b2c19a5836945662c25d015: changed, as the demos
+  carry the Soma unit.
+- Nobody has played this image.
