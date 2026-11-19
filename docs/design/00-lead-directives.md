@@ -1846,3 +1846,18 @@ What this fixes:
 - **Zazabi's grab** is for discussion (Fusion's rule written up in `m8-soma-mode.md` 57), not built.
 - **His menu is the next high priority**: a soul-swapping screen as close to Aria's own menu as possible, smooth to
   control. This raises the 2026-11-18 point ("an Aria-style page") to the next piece of work.
+
+## 2026-11-19: Zazabi's grab for Soma (answers to `m8-soma-mode.md` 57.1)
+
+> * Only Buer should free him
+> * He dies without Buer if he gets eaten
+> * Drawn inside the mouth
+
+What this fixes:
+
+- **Zazabi grabs Soma as it grabs Samus** (its open mouth while it falls, every phase but its last) and eats him once
+  it lands.
+- **Only Buer frees him**: Buer's wheels coming out while he is held do what a bomb's blast does for Samus (Zazabi
+  spits him out). No other attack frees him.
+- **Without Buer he dies** if he is eaten, as Samus does without bombs.
+- **He is drawn inside the mouth** while held.
