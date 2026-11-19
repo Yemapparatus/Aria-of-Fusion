@@ -51,6 +51,7 @@ sa_TransferSamusGraphics_lit    0x0800E0D4  data   fusion   # the literal word i
 sa_gSamusPalette                0x03004D28  data   fusion   # u16[48], copied to OBJ palette rows by TransferSamusGraphics(TRUE) and on room loads
 sa_gSamusPaletteLength          0x03004D88  data   fusion   # u16, bytes
 sa_gBackgroundsData             0x03000084  data   fusion   # struct BackgroundsData; +0x1E clipdataHeight (blocks)
+sa_gTilemapAndClipPointers      0x03004DDC  data   fusion   # struct TilemapAndClipPointers; +8 pClipBehaviors (u16 a clip value)
 # ---- soma-life (docs/design/m4-soma-life.md, life.c, life_orig.s): one block ----
 sa_gSamusAnimationInfo          0x030012D8  data   fusion   # struct SamusAnimationInfo; +0 loadingSave (the dying sequence's stage), +2 currentPaletteRow
 sa_gPermanentUpgrades           0x0300003B  data   fusion   # 3 bytes: gNumberOfCollectedTanks in vanilla, PermanentUpgrades on MARS (port-hero-records.md)

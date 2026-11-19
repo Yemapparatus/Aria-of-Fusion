@@ -7,8 +7,10 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
                         reached by Fusion's own room load from one of its doors (read from the image):
   hidden    Main Deck room 45 (door 102), the hidden tank at block (4, 6) (MARS's list: hidden; the seed's Short
             Sword): its clip is the hidden tank's (0x64) at the load. He walks LEFT and jumps up the two steps to
-            stand beside it; three B swings there leave it hidden (his sword has no block action: Fusion's
-            TANK_WEAKNESS is beam, bomb, missile and power bomb, mf block.c, read). Back on the floor below (x >= 110
+            stand beside it; three B swings there reveal it (since 2026-11-19 a swing acts with the beam's
+            action at all three points of its front, and Fusion's TANK_WEAKNESS is beam, bomb, missile and power
+            bomb, mf block.c, read: as her beam does; m8-soma-mode.md 56); its clip is put back to 0x64 for the
+            spear. Back on the floor below (x >= 110
             px), a jump with UP+B thrown when his feet are 130 px or higher (the Winged Skeleton's spear, the soul a
             new game's Soma has; combat.c runs its tip through ClipdataProcess with the missile's action): the block
             is revealed (clip no longer 0x64). Then LEFT with jumps: he takes it, the box reads "Short Sword" /
@@ -120,7 +122,9 @@ def hidden_step(t, out, want, things, revealed=None):
         t.keys("none")
         t.run(36)
     r["clip_after_swings"] = Q.block(t, 0x18, bx, by)
-    want(r["clip_after_swings"] == 0x64, "his swings revealed the hidden tank (clip %#x)", r["clip_after_swings"])
+    want(r["clip_after_swings"] != 0x64, "his swings left the hidden tank hidden (clip %#x)", r["clip_after_swings"])
+    data, stride = t.read(Q.LAYERS + 0x18, 32), t.read(Q.LAYERS + 0x18 + 4, 16)
+    t.write(data + 2 * (by * stride + bx), 16, 0x64)     # hidden again, for the spear below
     t.keys("RIGHT")
     t.run(20)
     t.keys("none")

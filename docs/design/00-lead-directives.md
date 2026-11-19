@@ -1780,3 +1780,34 @@ What this fixes:
 - **Small fixes are done fast** (**Reading**): no lanes or workflow for them; batched in one session, the affected
   checks while working and one full suite per batch, a mutation only where a check guards new behaviour, a row per fix
   in the design document instead of a section.
+
+## 2026-11-19: the third playtest of the Soma mode
+
+> * Hitting R again while crouched with Buer on should turn it off
+> * Buer doesn't activate bomb pillars like bombs do.
+> * Zazabi doesn't grab Soma when he lands on him. Buer should release him like bombs do
+> * The slug corpses on the way out of sector 2 after killing Zazabi can't be jumped on
+> * Bat movement loses momentum when transform/untransforming. Compare to Aria mechanics and match
+> * Soma should unstun in mid air after a certain amount of time, he's falling for too long and getting stunlocked,
+>   but in air and water. Maybe apply Zombie Officer effect? Compare to Samus mechanic and discuss
+> * Bat shouldn't work underwater
+> * Panther shouldn't work underwater
+> * Rahab and mysletain don't have their sound effects
+> * the sword should be able to break beam blocks. It coudn't break the hidden block in the sector 4 save room for
+>   example.
+> * The Serris fight is pretty laggy, especially if Slime is thrown
+> * Panther isn't consistently breaking speed booster blocks
+> * There's some text overflow from the most recent pickup into the recharge room text box
+
+> Work on these issues overnight. Try to keep usage to just another percent or so.
+
+What this fixes:
+
+- **R in a crouch with Buer's wheels out puts them away**, with no hop; with them away it hops as before.
+- **Buer's wheels are the station's bomb for pillars** (as for blocks): they set off Fusion's pillars.
+- **No Giant Bat and no Black Panther in water**, whatever yellow soul he has.
+- **A swing breaks beam blocks at every height of its front**, standing and in the air too (**Reading**: this answers
+  the choice left open on 2026-11-18, `m8-soma-mode.md` 55; swings now reveal hidden tanks and open hatches as her
+  beam does).
+- Zazabi's grab, the stun, the bat's momentum, the cocoons, the two weapons' sounds and Serris's lag wait for the
+  lead (`m8-soma-mode.md` 56).

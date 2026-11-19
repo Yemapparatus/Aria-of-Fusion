@@ -1329,6 +1329,14 @@ void soma_pk_render(u32 line, const u16 **pp)
         PK.text[n++] = 0x8008;
         for (c = "HP and MP refilled"; *c; c++)
             n = put(n, *c);
+#ifndef SOMA_MUT_RECHARGE_ONE_LINE  /* the soma-fixes-1118 check's breakage: one line, the second left to old tiles */
+        /* Fusion's box has two lines: a second of spaces, so that it does not show what was there before (the lead,
+         * 2026-11-19: "text overflow from the most recent pickup into the recharge room text box") */
+        PK.text[n++] = 0xFE00;
+        PK.text[n++] = 0x8008;
+        while (n < 2 + 18 + 2 + LINE_MAX)
+            n = put(n, ' ');
+#endif
         PK.text[n] = 0xFF00;
         *pp = (const u16 *)&PK.text[0];
         PK.renders++;

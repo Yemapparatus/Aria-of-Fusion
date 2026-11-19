@@ -142,6 +142,7 @@ extern void sa_SamusCheckCollisions(void);
 extern void sa_SamusUpdateDrawDistance(void);
 extern volatile u8 sa_gSpriteData[];
 extern volatile u8 sa_gBackgroundsData[];   /* +0x1E u16 clipdataHeight in blocks */
+extern volatile u8 sa_gTilemapAndClipPointers[];   /* +8 pClipBehaviors */
 extern u8 sa_ProjecileDealDamage(u8 slot, u16 damage);
 /* m8 44: every hit of his goes through combat.c's sc_deal_damage, which deals it as Fusion does and then shows the
  * health it took as Aria's damage number (the swing's hit pass included, without touching it). */
@@ -466,6 +467,19 @@ static u32 clip_at(s32 ysub, s32 xsub)
     return (*(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18))[by * w + bx];
 }
 
+/* A cell a beam's action can change by its clip: one with a behaviour (a block), or a tilemap clip (a hidden tank's,
+ * 0x801C), as mf BlockApplyClipdataAction reads them; a plain wall or floor (behaviour 0) has none. (Hatches are found
+ * by position, mf BgClipCheckProjectileHitHatch: the top point's call, made whatever the cell, keeps opening them.) */
+static u32 acts_at(s32 ysub, s32 xsub)
+{
+    u32 c = clip_at(ysub, xsub);
+    if (!c)
+        return 0;
+    if (c & 0x8000)
+        return 1;
+    return (*(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8))[c] != 0;
+}
+
 /* Zazabi, then blocks and hatches (Fusion's own ClipdataProcess with CAA_BEAM, as a beam's collision test does, at three
  * points down the box's leading edge), with the stage-4 box inside its class's window (classes past the thrust as the
  * sword, as before W2). */
@@ -481,22 +495,25 @@ static void swing_clip(void)
     xe = (sa_gSamusData.direction & KEY_RIGHT) ? r : l;
     for (k = 0; k < 3; k++) {
         s32 ye = t + (b - t) * k / 2;
-        /* Only the calls that can act are made: standing the lower points had no action (nothing to do), and an air
-         * cell has nothing to break. The weapon's drawing runs close to the frame (m8-soma-weapons.md 5.2): the two
-         * extra calls of a crouched swing cost the MARS demo base a frame (soma-weapon-gfx-mars-demo, measured). */
+        /* Only the calls that can act are made below the top point: a cell with no block (acts_at). The weapon's
+         * drawing runs close to the frame (m8-soma-weapons.md 5.2): two extra calls on air cost the MARS demo base a
+         * frame (soma-weapon-gfx-mars-demo), and on a plain wall the Hammer's air swing (soma-swing-mars-demo; both
+         * measured). */
+#ifdef SOMA_MUT_SWING_TOP_ONLY      /* the soma-fixes-1118 check's breakage: standing, only the top point, as before */
         if (k && S.move != 1)
             break;
-        if (k && clip_at(ye, xe) == 0)
+#endif
+        if (k && !acts_at(ye, xe))
             continue;
         if (xe >= 0 && ye >= 0) {
             /* Fusion's ClipdataProcess clears the action each call, so with it set once only the top point ever
              * acted (since stage 4), and a crouched swing never broke a block at floor level (the lead, 2026-11-18:
-             * "Swords can't hit floor level blocks while crouching"; tools/spikes/soma-mode/notes_1118.py). A
-             * crouched swing now acts at all three points. Standing and in the air only the top point acts, as
-             * before: all three there change more than was asked (hidden tanks revealed by swings, Mega-X's fight
-             * past soma-boss-megax's budget; m8-soma-mode.md 55, a choice for the lead). */
+             * "Swords can't hit floor level blocks while crouching"; tools/spikes/soma-mode/notes_1118.py). Every
+             * swing now acts at all three points: crouched since 2026-11-18, standing and in the air since the lead's
+             * "the sword should be able to break beam blocks" (2026-11-19: the hidden block of Sector 4's save room
+             * lies at his feet on its ledge, below a standing swing's top point; m8-soma-mode.md 56). */
 #ifndef SOMA_MUT_SWING_CAA_ONCE     /* the soma-fixes-1118 check's breakage: the action set once, as before */
-            if (k == 0 || S.move == 1)
+            if (1)
 #else
             if (k == 0)
 #endif
@@ -1377,14 +1394,17 @@ struct Water {              /* at 0x03006390 */
 #define YELLOW_UNDINE 1
 #define YELLOW_SKULA 2
 
-/* The Buer hop (above, at HOP_ON): R pressed, on the ground, Buer equipped with MP, not in water without Skula. */
-static u32 hop_wanted(u32 nw)
+/* The Buer hop (above, at HOP_ON): R pressed, on the ground, Buer equipped with MP, not in water without Skula.
+ * crouched: from a crouch R hops only while the wheels are off; with them on it puts them away (the lead,
+ * 2026-11-19: "Hitting R again while crouched with Buer on should turn it off"; combat.c guard_step). */
+static u32 hop_wanted(u32 nw, u32 crouched)
 {
 #if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_HOP)     /* the soma-buer-hop check's breakage: no hop */
-    extern u32 sc_buer_hop(void);
-    return (nw & KEY_R) && S.grounded && sc_buer_hop() && !(WT.wet && WT.yellow != YELLOW_SKULA);
+    extern u32 sc_buer_hop(u32 crouched);
+    return (nw & KEY_R) && S.grounded && sc_buer_hop(crouched) && !(WT.wet && WT.yellow != YELLOW_SKULA);
 #else
     (void)nw;
+    (void)crouched;
     return 0;
 #endif
 }
@@ -1644,7 +1664,11 @@ u32 soma_update(void)
         /* m8 29: the Giant Bat. A hit or a freeze ends the flight (ASSUMED: Aria's own test, the player flags
          * 0x010001A0 in SkillGiantBatUse, was not decoded); however it ended, he is himself again where it was. */
         u32 bat = sc_bat();
-        if (bat && (S.knock || S.frozen)) {
+        if (bat && (S.knock || S.frozen
+#ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the bat flies in water, as before */
+                    || liquid((y >> 8) - WET_DY, x >> 8)    /* the lead, 2026-11-19: "Bat shouldn't work underwater" */
+#endif
+                    )) {
             sc_bat_end();
             bat = 0;
         }
@@ -1724,7 +1748,7 @@ u32 soma_update(void)
             sc_fr(1);
         }
 #endif
-    } else if (S.move == 2 && (HOP_ON || hop_wanted(nw))) {     /* the Buer hop (above, at HOP_ON) */
+    } else if (S.move == 2 && (HOP_ON || hop_wanted(nw, 0))) {     /* the Buer hop (above, at HOP_ON) */
         sc_fr(0);
         if (!HOP_ON)
             hop_begin(in, d);
@@ -1847,7 +1871,7 @@ u32 soma_update(void)
                 S.bdv = SLIDE_V - SLIDE_DEC;
                 S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
                 { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_SLIDE); }
-            } else if (hop_wanted(nw)) {
+            } else if (hop_wanted(nw, 1)) {
                 hop_begin(in, d);
             }
         } else {
@@ -1966,7 +1990,16 @@ u32 soma_update(void)
         if (dash) {
             /* m8 30: what his dashing body meets this frame breaks first, so the dash runs on through it (Fusion
              * breaks her blocks at her moved body's edges before her collision pushes her out) */
-            s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? HALF_W + 4 : -HALF_W - 4);
+            /* the lead, 2026-11-19: "Panther isn't consistently breaking speed booster blocks". The probe is a
+             * frame's dash ahead of his edge: the look-ahead below puts his speed to rest when the next frame's move
+             * meets a wall, so a probe only 1 px past the edge stopped short of a block 1-4 px ahead and never broke
+             * it (measured, tools/spikes/soma-mode/notes_1119.py: Main Deck room 8, a column 3 blocks ahead). */
+#ifndef SOMA_MUT_PANTHER_SHORT      /* the soma-fixes-1118 check's breakage: the probe 1 px past his edge, as before */
+            s32 ahead = HALF_W + 4 + (DASH >> 8);
+#else
+            s32 ahead = HALF_W + 4;
+#endif
+            s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? ahead : -ahead);
             sc_panther_blocks(nx >> 8, y >> 8, H, xs, S.vy < 0, S.grounded);
         }
         if (pv > 0) {

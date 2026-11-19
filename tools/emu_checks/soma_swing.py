@@ -98,6 +98,9 @@ def aria_frame(t, ptrs):
     return row
 
 
+STEP_IN = int(os.environ.get("SWING_STEP_IN", "14"))   # frames RIGHT in the save room before the air runs
+
+
 def station_frame(t):
     s = t.mem(SOMA_S, 0x80)
     c = t.mem(CMB, 8)
@@ -270,6 +273,11 @@ def soma_swing(check="soma-swing", base=None):
         t.shot(os.path.join(out, "B-tube-end.png"))
         want(to_station(block, SAVE_ROOM, False), "no station arrival as Soma (save room)")
         for w, stance in AIR:
+            if w == BAMBOO:     # 2026-11-19: an air swing acts at all three points of its front, and the beam's
+                t.keys("RIGHT")  # action opens a hatch as her beam does: Bamboo's at the arrival's place opened the
+                t.run(STEP_IN)  # left one. Further right the Hammer's first frame is a lag frame on the MARS demo
+                t.keys("none")  # base with the old swing as well (measured): the step comes after the Hammer.
+                t.run(20)
             t.write(W_WEAPON, 8, w)
             t.keys("LEFT")
             t.run(3)

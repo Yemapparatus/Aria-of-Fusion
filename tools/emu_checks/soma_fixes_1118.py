@@ -20,11 +20,29 @@ soma-fixes-1118  The playtest image (as soma-ledge builds it). One tracer sessio
             under the hole: DOWN, R with RIGHT held: he lands in the hole, crouched under its lid. An A jump with RIGHT
             from the same place does not get in (the control: his upright body meets the ceiling first).
 
+The third notes (2026-11-19, m8-soma-mode.md 56) added to the same session:
+  swing     a standing swing also breaks shot blocks at floor level and waist height (all three points act).
+  hop       R in a crouch with the wheels out puts them away (Guard +0 not 1) and he does not hop; R standing then
+            turns them on and off.
+  recharge  the box's second line is blank (Fusion showed old characters there with a one-line text).
+  panther   Black Panther (blue soul 3) at block 9 of the lower floor, a column of two speed booster blocks (clip
+            0x58) two blocks to his left: R+LEFT 45 frames breaks both.
+  wet       the room given water 40 px over his feet (soma-water's way): R with the Giant Bat does nothing (Guard +0
+            0, Bat phase 0), R+LEFT with the panther walks (< 40 px in 20 frames).
+  pillar    Sector 2 room 11 (Fusion's door load): put on its waiting pillar (sprite 0xA7), Buer on: the pillar is
+            extending (pose 2) and solid (SSC_SOLID) within 60 frames.
+
 Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the check fail):
   caa       SOMA_MUT_SWING_CAA_ONCE: the action set once a frame, as before: swing fails.
   hop       SOMA_MUT_NO_HOP: no hop: hop fails.
   sound     SOMA_SND_MUT_BUER: Buer silent: hop fails (its songs).
   recharge  SOMA_MUT_RECHARGE_TEXT: Fusion's own text: recharge fails.
+  top       SOMA_MUT_SWING_TOP_ONLY: standing, only the top point acts: swing fails.
+  roff      SOMA_MUT_BUER_R_OFF: R in a crouch hops with the wheels out: hop fails.
+  wet       SOMA_MUT_WET_SOULS: the bat and the panther work in water: wet fails.
+  oneline   SOMA_MUT_RECHARGE_ONE_LINE: the recharge text on one line: recharge fails.
+  pillar    SOMA_MUT_BUER_NO_PILLAR: the wheels leave pillars alone: pillar fails.
+  panther   SOMA_MUT_PANTHER_SHORT: the dash's probe 1 px past his edge: panther fails.
 """
 import json
 import os
@@ -39,9 +57,12 @@ import fusion_doors  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"caa": "SOMA_MUT_SWING_CAA_ONCE", "hop": "SOMA_MUT_NO_HOP", "sound": "SOMA_SND_MUT_BUER",
-               "recharge": "SOMA_MUT_RECHARGE_TEXT"}
+               "recharge": "SOMA_MUT_RECHARGE_TEXT", "top": "SOMA_MUT_SWING_TOP_ONLY", "roff": "SOMA_MUT_BUER_R_OFF",
+               "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE",
+               "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT"}
 CLIP = (0x0300009C, 0x030000A0)          # gBackgroundsData.pClipDecomp, .clipdataWidth
 SHOT_BLOCK = 0x50
+SPEED_BLOCK = 0x58                       # mf behaviour SPEED_BOOST_BLOCK_NO_REFORM (the MARS ROM's behaviour table)
 REC = 0x0203E800
 BLUE = REC + 0x10 + 0x0E                 # Aria's player block +0x0E: the blue soul equipped
 BLUE_OWN = REC + 0x10 + 0xF8             # the blue souls' owned nibbles
@@ -51,6 +72,13 @@ HOP = 0x030066A0                         # soma.c: +0 on, +1 off the ground, +2 
 MOVE = 0x03006023                        # SomaState +0x23: 0 standing, 1 crouched, 2 slide (the hop's body)
 SND_STARTED, SND_LAST = 0x03006360, 0x03006366
 SONG_BUER2 = 0x92
+BAT, PANTHER = 2, 3                      # blue souls: the Giant Bat, Black Panther
+WET = 0x03006392                         # soma.c struct Water +2: his lower probe in a liquid
+BAT_PHASE = 0x03006380                   # soma.c struct Bat +0 phase (0: not a bat)
+ROOM_ENTRY = 0x030000A4                  # gCurrentRoomEntry: +1 bg0Prop, +0x12 effectY, +0x14 damagingEffect
+EFFECT_Y = 0x03000044                    # gEffectYPosition
+SPRITES, PILLAR = 0x03000140, 0xA7       # mf gSpriteData (0x38 each); PSPRITE_PILLAR
+SOMA_S = 0x03006000                      # soma.c struct SomaState: +4 x, +8 y, +0x10 vy (sub-pixels << 8)
 
 
 def clip_addr(t, bx, by):
@@ -88,6 +116,15 @@ def swing(t, want):
     press(t, "", "B", 44)
     t.run(10)
     r["standing_head"] = t.read(clip_addr(t, *cells["head"]), 16)
+    low = {"floor": (c, row), "waist": (c, row - 1)}        # 2026-11-19: a standing swing acts at all three points
+    for v in low.values():
+        t.write(clip_addr(t, *v), 16, SHOT_BLOCK)
+    press(t, "", "B", 44)
+    t.run(10)
+    r["standing_low"] = {k: t.read(clip_addr(t, *v), 16) for k, v in low.items()}
+    for v in low.values():
+        t.write(clip_addr(t, *v), 16, 0)
+    want(0 in r["standing_low"].values(), "swing: a standing swing broke no block below head height: %r", r)
     for v in cells.values():
         t.write(clip_addr(t, *v), 16, 0)
     r["cells"] = cells
@@ -132,11 +169,145 @@ def hop_free(t, out, want):
     want(2 in moves, "hop: not in the slide's body: %r", r)
     want(r["wheels_on"] == 1, "hop: Buer's wheels did not stay on: %r", r)
     want(r["songs"]["started"] >= 2 and r["songs"]["last"] == SONG_BUER2, "hop: Buer's songs not started: %r", r)
-    # R again standing turns the wheels off (Buer's own rule, unchanged)
+    # 2026-11-19: R in a crouch with the wheels on puts them away, and he does not hop
     t.run(20)
+    t.keys("DOWN")
+    t.run(12)
+    hops0 = t.read(HOP + 2, 8)
+    press(t, "DOWN", "R", 30)
+    r["crouch_R"] = {"wheels": t.read(GUARD, 8), "hops": t.read(HOP + 2, 8) - hops0, "move": t.read(MOVE, 8)}
+    t.keys("none")
+    t.run(20)
+    want(r["crouch_R"]["wheels"] != 1 and r["crouch_R"]["hops"] == 0,
+         "hop: R in a crouch with the wheels on did not put them away without a hop: %r", r)
+    # R standing turns them on and off (Buer's own rule, unchanged)
     press(t, "", "R", 30)
     r["wheels_after_standing_R"] = t.read(GUARD, 8)
-    want(r["wheels_after_standing_R"] != 1, "hop: R standing did not put Buer's wheels away: %r", r)
+    press(t, "", "R", 30)
+    r["wheels_after_second_R"] = t.read(GUARD, 8)
+    want(r["wheels_after_standing_R"] == 1 and r["wheels_after_second_R"] != 1,
+         "hop: R standing did not turn Buer's wheels on and then off: %r", r)
+    return r
+
+
+def pillar(t, out, want):
+    """2026-11-19: Buer's wheels set off Fusion's pillar (sprite 0xA7) as a bomb does. Sector 2 room 11 (loaded by
+    Fusion from its door, read from the image), its pillar waiting (pose 1, no collision); he is put on its place
+    (Fusion's x and y and the unit's own), Buer on with R: within 60 frames it is extending (pose 2) and solid
+    (SSC_SOLID), what mf PillarIdle does on a bomb's touch."""
+    r = {}
+    rom = fusion_base.rom("mars")
+    door = next(d for d in fusion_doors.doors(rom, 2) if d["room"] == 11)
+    SW.warp(t, 2, door["index"])
+    t.run(20)
+
+    def pil():
+        for i in range(24):
+            s = bytes(t.mem(SPRITES + 0x38 * i, 0x38))
+            if s[0] & 1 and s[0x1D] == PILLAR:
+                return {"x": s[4] | s[5] << 8, "y": s[2] | s[3] << 8, "pose": s[0x24], "ssc": s[0x25]}
+        return None
+    r["room"] = "%d/%d" % (t.read(SW.AREA, 8), t.read(SW.ROOM, 8))
+    r["before"] = q = pil()
+    want(q is not None and q["pose"] == 1 and q["ssc"] == 0, "pillar: no waiting pillar in 2/11: %r", r)
+    if q is None:
+        return r
+    t.write(SW.F_X, 16, q["x"])
+    t.write(SW.F_Y, 16, q["y"] - 8)
+    t.write(SOMA_S + 4, 32, q["x"] << 8)
+    t.write(SOMA_S + 8, 32, (q["y"] - 8) << 8)
+    t.write(SOMA_S + 0x10, 32, 0)
+    t.run(30)
+    give_buer(t)
+    t.write(GUARD, 8, 0)
+    t.run(3)
+    press(t, "", "R", 60)
+    r["wheels"] = t.read(GUARD, 8)
+    r["after"] = a = pil()
+    t.shot(os.path.join(out, "P-pillar.png"))
+    want(a is not None and a["pose"] == 2 and a["ssc"] == 1, "pillar: Buer's wheels did not set off the pillar: %r", r)
+    return r
+
+
+def panther(t, out, want):
+    """2026-11-19: Black Panther's dash breaks a speed booster column ahead of it. On Main Deck room 8's lower floor
+    (feet row 10), put at block 9; a column of two speed booster blocks (clip 0x58, mf behaviour
+    SPEED_BOOST_BLOCK_NO_REFORM) two blocks to his left at rows 10 and 9; R+LEFT for 45 frames: both are broken (before,
+    the dash stopped 3 px short of it and broke neither: tools/spikes/soma-mode/notes_1119.py)."""
+    r = {}
+    t.write(BLUE_OWN + PANTHER // 2, 8, t.read(BLUE_OWN + PANTHER // 2, 8) | (1 << (4 * (PANTHER & 1))))
+    t.write(BLUE, 8, PANTHER)
+    t.write(GUARD + 1, 8, PANTHER)
+    t.write(GUARD, 8, 0)
+    t.write(SW.SOMA_MP, 16, 80)
+    x0, y0 = 9 * 64 + 32, 10 * 64 + 63
+    t.write(SW.F_X, 16, x0)
+    t.write(SW.F_Y, 16, y0)
+    t.write(SOMA_S + 4, 32, x0 << 8)
+    t.write(SOMA_S + 8, 32, y0 << 8)
+    t.write(SOMA_S + 0x10, 32, 0)
+    t.write(SOMA_S + 0x0C, 32, 0)
+    press(t, "", "LEFT", 20)
+    cells = [(7, 10), (7, 9)]
+    r["before"] = [t.read(clip_addr(t, *c), 16) for c in cells]
+    for c in cells:
+        t.write(clip_addr(t, *c), 16, SPEED_BLOCK)
+    t.keys("R+LEFT")
+    t.run(45)
+    t.keys("none")
+    t.run(10)
+    r["after"] = [t.read(clip_addr(t, *c), 16) for c in cells]
+    r["at"] = pos(t)
+    for c, v in zip(cells, r["before"]):
+        t.write(clip_addr(t, *c), 16, v)
+    want(r["before"] == [0, 0], "panther: the cells of the column are not air: %r", r)
+    want(r["after"] == [0, 0], "panther: the dash did not break the speed booster column: %r", r)
+    return r
+
+
+def wet_souls(t, out, want):
+    """2026-11-19: no Giant Bat and no Black Panther in water. The room is given water 40 px over his feet (as the
+    soma-water check gives it: the room entry's effect and line poked); R with the bat equipped does nothing, and R
+    held with RIGHT and the panther equipped walks (1.5 px a frame), it does not dash."""
+    r = {}
+    t.keys("none")
+    t.run(10)
+    feet = t.read(SW.F_Y, 16)
+    surface = feet + 1 - 40 * 4
+    saved = [t.read(ROOM_ENTRY + 1, 8), t.read(ROOM_ENTRY + 0x12, 16), t.read(ROOM_ENTRY + 0x14, 8), t.read(EFFECT_Y, 16)]
+    t.write(ROOM_ENTRY + 1, 8, saved[0] or 1)
+    t.write(ROOM_ENTRY + 0x12, 16, surface)
+    t.write(ROOM_ENTRY + 0x14, 8, 1)
+    t.write(EFFECT_Y, 16, surface)
+    t.run(10)
+    r["wet"] = t.read(WET, 8)
+    for soul, name in ((BAT, "bat"), (PANTHER, "panther")):
+        t.write(BLUE_OWN + soul // 2, 8, t.read(BLUE_OWN + soul // 2, 8) | (1 << (4 * (soul & 1))))
+        t.write(BLUE, 8, soul)
+        t.write(GUARD + 1, 8, soul)
+        t.write(GUARD, 8, 0)
+        t.write(SW.SOMA_MP, 16, 80)
+        t.run(5)
+        x0 = t.read(SW.F_X, 16)
+        if soul == BAT:
+            press(t, "", "R", 20)
+            r[name] = {"on": t.read(GUARD, 8), "bat_phase": t.read(BAT_PHASE, 8)}
+        else:
+            t.keys("R+LEFT")
+            t.run(20)
+            r[name] = {"on": t.read(GUARD, 8), "px_in_20": (x0 - t.read(SW.F_X, 16)) / 4}
+            t.keys("none")
+            t.run(10)
+    t.shot(os.path.join(out, "W-wet.png"))
+    t.write(ROOM_ENTRY + 1, 8, saved[0])
+    t.write(ROOM_ENTRY + 0x12, 16, saved[1])
+    t.write(ROOM_ENTRY + 0x14, 8, saved[2])
+    t.write(EFFECT_Y, 16, saved[3])
+    t.write(BLUE, 8, 0)
+    t.write(GUARD + 1, 8, 0)
+    want(r["wet"] == 1, "wet: the room's water did not reach him: %r", r)
+    want(r["bat"]["on"] == 0 and r["bat"]["bat_phase"] == 0, "wet: the Giant Bat came on in water: %r", r)
+    want(r["panther"]["on"] == 0 and r["panther"]["px_in_20"] < 40, "wet: Black Panther dashed in water: %r", r)
     return r
 
 
@@ -201,7 +372,8 @@ def recharge(t, out, want):
     r["maxima"] = [t.read(0x03006128, 16), t.read(0x0300612A, 16)]     # hero.c SomaHero +8 maxHp, +0xA maxMp
     want(r["hp_mp"] == r["maxima"], "recharge: the pad did not fill his HP and MP: %r", r)
     want(r["room"] == "0/8" and seen is not None, "recharge: no recharge box in 0/8: %r", r)
-    want(r["text"] == ["HP and MP refilled"], "recharge: the box does not read 'HP and MP refilled': %r", r)
+    want(len(r["text"]) == 2 and r["text"][0] == "HP and MP refilled" and not r["text"][1].strip(),
+         "recharge: the box does not read 'HP and MP refilled' over a blank line: %r", r)
     return r
 
 
@@ -248,6 +420,9 @@ def session(img, out, want):
         r["hop"] = hop_free(t, out, want)
         r["pocket_jump"] = pocket(t, out, want, False)
         r["pocket_hop"] = pocket(t, out, want, True)
+        r["panther"] = panther(t, out, want)
+        r["wet"] = wet_souls(t, out, want)
+        r["pillar"] = pillar(t, out, want)
         h, j = r["pocket_hop"], r["pocket_jump"]
         cols = h["built"]["hole_cols"]
         want(cols[0] <= h["end_cell"][0] <= cols[1] and h["end_cell"][1] == h["built"]["mouth_row"] and h["grounded"]

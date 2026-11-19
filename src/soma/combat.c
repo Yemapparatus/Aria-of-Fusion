@@ -231,6 +231,7 @@ struct Flames {             /* at 0x03006490 */
 #define FL (*(volatile struct Flames *)0x03006490)
 #define GH_LEAVE 8
 #define S_MOVE (*(volatile u8 *)0x03006023)
+#define WT_WET (*(volatile u8 *)0x03006392)    /* soma.c struct Water +2: his lower probe in a liquid */
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
 #define CAA_BOMB 7
 
@@ -1083,6 +1084,8 @@ static void flames_step(void)
 }
 
 /* One frame of Buer (m8 24): the switch, the upkeep, the radius and centre, the wheels and what they touch. */
+static void pillar_touch(s32 l, s32 r, s32 t, s32 b);    /* below, at mandragora_step */
+
 static void guard_step(void)
 {
     u32 k;
@@ -1101,7 +1104,11 @@ static void guard_step(void)
     if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR) {
         /* m8 30, 31: a held soul: on while R is held and he has MP; 1 MP every 30 (Black Panther) or 12 (Flying
          * Armor) frames held, from the frame it came on */
-        if (!(sa_gButtonInput & KEY_R) || S_MP == 0) {
+        if (!(sa_gButtonInput & KEY_R) || S_MP == 0
+#ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the panther dashes in water, as before */
+            || (G.blue == SOUL_BLACK_PANTHER && WT_WET)  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
+#endif
+            ) {
             G.on = 0;
             return;
         }
@@ -1124,7 +1131,11 @@ static void guard_step(void)
         return;
     }
     if (sa_gChangedInput & KEY_R) {
-        if (!G.on && S_MP > 0) {
+        if (!G.on && S_MP > 0
+#ifndef SOMA_MUT_WET_SOULS
+            && !(G.blue == SOUL_GIANT_BAT && WT_WET)      /* no bat in water (soma.c ends one that flies into it) */
+#endif
+            ) {
             PIC.gage = 0;               /* m8 35: the ghost's picture starts again (a leaving one is replaced) */
             PIC.gleave = 0;
             G.on = 1;
@@ -1143,8 +1154,13 @@ static void guard_step(void)
                 extern void soma_snd(u32 ev);
                 soma_snd(9);            /* m8-soma-engine-r3 7: Aria's 0x8D as it comes out (sound.c SOMA_SND_GHOST) */
             }
-        } else if (G.on == 1 && !(G.blue == SOUL_BUER && (S_MOVE == 1 || S_MOVE == 2))) {
-            G.on = 2;                   /* (R in the slide's body with Buer is the hop: the wheels stay, soma.c) */
+        } else if (G.on == 1 && !(G.blue == SOUL_BUER && (S_MOVE == 2
+#ifdef SOMA_MUT_BUER_R_OFF
+                                                             || S_MOVE == 1
+#endif
+                                                             ))) {
+            G.on = 2;                   /* (R in the slide's body with Buer is the hop: the wheels stay, soma.c; R in a
+                                         * crouch puts them away, the lead 2026-11-19) */
         }
     }
     if (!G.on)
@@ -1213,9 +1229,45 @@ static void guard_step(void)
         bomb_at(wy, wx - BU_HALF * 4);
         /* m8 48: and a sprite it touches, as a bomb's blast (Aria: 12 + 1 x INT / 2 a touch, every 25 frames a zombie) */
         blue_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4, BUER_BASE, WEAK_BEAM_BOMBS);
+        pillar_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4);
     }
     flames_step();                      /* m8 40 */
     G.ang = (u16)(G.ang + (G.right ? BU_TURN : -BU_TURN));
+}
+
+/* 2026-11-19, the lead: "Buer doesn't activate bomb pillars like bombs do". Fusion's pillar (sprite 0xA7, mf
+ * sprites_AI/pillar.c, read) waits hidden in its pose 1 until a bomb, a wave beam or a power bomb touches its box
+ * (PillarProjectileCollision), then PillarIdle makes it a solid platform that extends. A wheel of Buer's, the
+ * station's bomb, does the same: what PillarIdle does on that touch is done here (its fields, its sound 0x1C2). */
+#define PSPRITE_PILLAR 0xA7
+extern void sa_SoundPlayNotAlreadyPlaying(u16 sound);   /* mf audio_wrappers.c (boss.c's) */
+#define SOUND_PILLAR_EXTENDING 0x1C2
+static void pillar_touch(s32 l, s32 r, s32 t, s32 b)
+{
+    u32 i;
+#ifdef SOMA_MUT_BUER_NO_PILLAR      /* the soma-fixes-1118 check's breakage: the wheels leave pillars as before */
+    return;
+#endif
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        s32 y, x;
+        if (!(s[0] & 1) || s[0x1D] != PSPRITE_PILLAR || (s[0x34] & 0x80) || s[0x24] != 1)
+            continue;
+        y = *(volatile u16 *)(s + 2);
+        x = *(volatile u16 *)(s + 4);
+        if (y + *(volatile s16 *)(s + 0xA) > b || y + *(volatile s16 *)(s + 0xC) < t
+            || x + *(volatile s16 *)(s + 0xE) > r || x + *(volatile s16 *)(s + 0x10) < l)
+            continue;
+        *(volatile u16 *)(s + 0x14) = 1;                /* health */
+        s[0x26] = 0;                                    /* ignoreSamusCollisionTimer */
+        s[0x2C] = 0;                                    /* invincibilityStunFlashTimer */
+        s[0x25] = 1;                                    /* samusCollision = SSC_SOLID */
+        s[0x24] = 2;                                    /* pose: extending */
+        *(volatile u16 *)s &= (u16)~(4u | 0x8000u);     /* not NOT_DRAWN, not IGNORE_PROJECTILES */
+        s[0x2E] = 16;                                   /* work1 */
+        s[0x34] |= 8;                                   /* SP_SOLID_FOR_PROJECTILES */
+        sa_SoundPlayNotAlreadyPlaying(SOUND_PILLAR_EXTENDING);
+    }
 }
 
 /* One frame of a Mandragora (m8 25): its scream's power bomb action over its box, its life. */
@@ -1264,8 +1316,14 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
 
 /* m8 29: the Giant Bat's switch for soma.c: 0 off, 1 flying, 2 changing back (R again or 0 MP). */
 /* The Buer hop (soma.c hop_wanted): Buer is the blue soul equipped and he has MP for its wheels. */
-u32 sc_buer_hop(void)
+u32 sc_buer_hop(u32 crouched)
 {
+#ifndef SOMA_MUT_BUER_R_OFF     /* the soma-fixes-1118 check's breakage: R in a crouch hops with the wheels on */
+    if (crouched && G.on)
+        return 0;
+#else
+    (void)crouched;
+#endif
     return G.blue == SOUL_BUER && S_MP > 0;
 }
 

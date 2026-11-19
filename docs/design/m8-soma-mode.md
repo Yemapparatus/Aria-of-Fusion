@@ -2080,3 +2080,32 @@ session, no lanes (the lead: "Streamline your workflow"). Check `soma-fixes-1118
   on (VERIFIED). `make demo` 44bd92799fc09d053d44cd148638aa1c690eb704: changed, as the demos carry the Soma unit (the
   swing, the X's HP, Mandragora, Buer's sound; the hop and the recharge text are the mode's only).
 - Nobody has played this image.
+
+## 56. The lead's third playtest notes (2026-11-19, overnight)
+
+The notes in `00-lead-directives.md` (2026-11-19). Built in one batch as the lead asked of small fixes (55): probes in
+`tools/spikes/soma-mode/notes_1119.py`, the new behaviour in `soma-fixes-1118`'s new steps (`tools/README.md`).
+
+| Note | State |
+|---|---|
+| R again in a crouch with Buer on turns it off | Built. `soma.c` `hop_wanted(nw, crouched)`, `combat.c` `sc_buer_hop`, `guard_step`: from a crouch R hops only while the wheels are away; with them out it puts them away (no hop); in the slide's body R still hops with them out. Check step `hop` (crouch R: wheels off, no hop, still crouched; then R standing on and off); mutation `roff` fails it (VERIFIED). |
+| Buer doesn't set off bomb pillars | Built. `combat.c` `pillar_touch`: a wheel's box touching a waiting pillar (sprite 0xA7, pose 1) does what mf `PillarIdle` does on a bomb's touch (its fields, sound 0x1C2; `sprites_AI/pillar.c`, read). Sector 2 room 11: the pillar extends and is solid, he stands on it (VERIFIED, probe and check step `pillar`; mutation `pillar` leaves it waiting). Pillars found in Sector 2 rooms 9, 11, 25, 42 and Sector 3 room 8 (VERIFIED, a scan of every door's room). |
+| Zazabi doesn't grab him; Buer should free him | Not built. Fusion's grab holds Samus in its mouth until a bomb; giving Soma that state is a piece of its own (his body held, drawn, released by the wheels). For the lead to schedule. |
+| The slug corpses after Zazabi can't be jumped on | Not reproduced. The Zoro cocoons (sprite 0x89, `SSC_SOLID`, mf `zoro_cocoon.c`) in Sector 2 room 30: dropped onto one's top, he lands and stays on it (VERIFIED, probe). From below or the side Fusion pushes the body off them, as it does Samus's. After the Kihunters leave, the husks (0x8A) are `SSC_NONE`, not solid for her either (read). The room is needed to go further. |
+| The bat loses momentum at the change and back | Not changed: Aria does the same as measured on 2026-11-17 (29: the change drops a jump's velocity and the bat hovers; the change back is still 5 frames, then he falls), and the station follows it. The case the lead saw (a direction held? a run?) is needed to measure it again. |
+| He stays stunned too long in a long fall or in water | Not changed; for discussion. His knock-back in the air lasts until he lands (`KNOCK_AIR`, Aria's rule, VERIFIED in `soma.c`), so a long fall or a slow sink keeps him in it. Options: end it after a fixed time in the air (the time to be measured on Samus's hurt pose, not measured here), or make it Zombie Officer's (its Aria effect not read here). |
+| No bat in water; no panther in water | Built. `combat.c` `guard_step` refuses both while his lower probe is in a liquid; `soma.c` ends a bat that flies into one. Check step `wet` (the room given water as `soma-water` gives it): R with the bat does nothing, R+LEFT with the panther walks 28.5 px in 20 frames, not a dash; mutation `wet` fails it (VERIFIED). |
+| Rahab's Sword and Mystletain have no sound | Not reproduced. Vanilla Aria plays 0xC9 and a voice for both, as for the Short Sword (their records +0x18, read; measured); on the station a swing of either in their own rooms (Sector 4 rooms 33 and 36) starts 0xC9 (VERIFIED, the sound counters). Whether it is heard over Sector 4's music was not checked. What was missing (the swing, a hit, the pickup) is needed. |
+| The sword should break beam blocks (Sector 4's save room) | Built. `soma.c` `swing_clip`: every swing now acts at all three points of its front (crouched since 55). The lower points call Fusion only on a cell with a block (`acts_at`: a behaviour, or a tilemap clip such as a hidden tank's), so plain walls cost nothing: two calls on solid cells lost the MARS demo base a frame in `soma-swing-mars-demo` and lengthened `soma-boss-megax` past its budget (measured). Sector 4's save room (4/22, block (15, 8)): a jump swing now breaks it (before: not); a standing one from the floor did before too (VERIFIED, probe `ledge`). Swings now reveal hidden tanks (`soma-pickups-playtest` changed to expect it) and open hatches (`soma-swing` steps right before Bamboo Sword's air run). Check step `swing` (a standing swing breaks blocks at floor level and waist height); mutation `top` fails it (VERIFIED). |
+| Serris's fight lags, more with the Slime | Not looked at. Needs a lag-frame count in Serris's room with and without the Slime to find the cost (the souls' per-sprite tests scale with Serris's many sprites: ASSUMED). |
+| The panther doesn't always break speed booster blocks | Built. `soma.c`: the dash's probe is a frame's dash (4 px) further ahead. The walk's look-ahead put his speed to rest when the next move met a wall, so the probe, 1 px past his edge, stopped 1-4 px short of a column ahead and broke nothing (measured: Main Deck room 8, a column 3 blocks ahead, stopped 3 px short). Now a column, a waist block and a floor-level block break; dashing from right beside a floor-level block he still steps onto it instead (seen in the probe, not changed). Check step `panther`; mutation `panther` fails it (VERIFIED). |
+| Text from the last pickup in the recharge box | Built. `pickups.c` `soma_pk_render`: the recharge text has a second line of spaces; with one line Fusion's box showed old characters on its second line, with or without a pickup before (seen in 55's screenshot). Check step `recharge` (the second line blank); mutation `oneline` fails it (VERIFIED). |
+
+### 56.1 State at the commit
+
+- Mutations of `soma-fixes-1118` new here: `top`, `roff`, `wet`, `oneline`, `pillar`, `panther`, each FAIL at its own
+  step (VERIFIED, run here); the check unmutated PASS.
+- The suite: 197 unit tests OK, 244 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`).
+- `make samus-mode` SHA-1 23b346904246ceada7fa8972fda0bc8b3d1eef55, byte for byte the image `soma-fixes-1118` passes
+  on (VERIFIED). `make demo` 659fb757077b161b2c7da16f79ad4deffa316730: changed, as the demos carry the Soma unit.
+- Nobody has played this image.
