@@ -36,8 +36,10 @@ his damage, not his survival: m8-soma-bosses.md 5.2).
             52) and down into the arena (y 1343).
   fight     Zazabi (sprite 0x4B, 100 HP) forms. While it falls with its mouth to be hit (pose 0x1B or 0x1C, work3 0,
             mf ZazabiEnableProjectilesToPassThrough's window) he gets under it and swings as the open mouth comes
-            down; otherwise he keeps 3 blocks away. Zazabi dies within 9,000 frames, every one of its health steps was
-            10 (ZAZABI_DAMAGE_RECEIVED), and boss.c counted ten hits.
+            down; otherwise he keeps 3 blocks away. Since m8 58 Zazabi grabs him as it grabs Samus: while held he is
+            given Buer and presses R (only Buer frees him), and Buer is taken away when he is spat out. Zazabi dies
+            within 9,000 frames, every one of its health steps was 10 (ZAZABI_DAMAGE_RECEIVED), and boss.c counted ten
+            hits.
   core      Its Core-X (sprite 0x44, the High Jump core) comes in its shell (secondary 0x5E, 40 HP, weak to missiles):
             his spears break it (each that lands takes Samus's missile's 10, m8-soma-engine-r3.md 4), MP
             refilled when it runs out.
@@ -89,6 +91,8 @@ EQUIP = 0x03001310                                       # mf gEquipment: +0xA b
 SOMA_ON, SOMA_ABIL, SOMA_HP, SOMA_MP = 0x03006000, 0x03006022, 0x03006030, 0x03006032
 SOUL_DEALT = 0x0300620E                                  # combat.c struct Cmb +0xE
 BOSS = 0x03006480                                        # boss.c struct Boss: +4 zHits, +6 zMissed, +8 bossHits
+GUARD, SOMA_MP = 0x030061C4, 0x03006032                  # combat.c struct Guard (+0 on, +1 blue soul); his MP
+ZAZ = 0x03006790                                         # soma.c struct Zaz +0: Zazabi holds him (m8 58)
 SUB_LOADING_ROOM, SUB_PLAYING = 3, 2
 POSE_ABSORBED, POSE_RESTING = 0x5F, 0x5E
 CHARGE_CORE, CHARGE_EYE = 0x56, 0x29
@@ -301,6 +305,7 @@ def zazabi(t, want, r, out):
     want(formed is not None, "fight: Zazabi did not form: %r", sprites(t))
     steps, last, h0 = [], None, t.read(BOSS + 4, 16)
     died = None
+    grabs, held = 0, False
     for i in range(9000):
         z = find(t, ZAZABI)
         if z is None or z["hp"] == 0:
@@ -314,6 +319,23 @@ def zazabi(t, want, r, out):
         x = t.read(F_X, 16)
         y = t.read(F_Y, 16)
         kk = "none"
+        if t.read(ZAZ, 8):
+            # m8 58 (the lead, 2026-11-19): Zazabi grabs him as it grabs Samus, and only Buer frees him: Buer given and
+            # R pressed while held; taken away again once he is spat out (below), so the fight is his swings' alone
+            grabs += 1 if not held else 0
+            held = True
+            t.write(REC + 0x10 + 0xF8 + 2, 8, t.read(REC + 0x10 + 0xF8 + 2, 8) | 1)
+            t.write(REC + 0x10 + 0x0E, 8, 4)
+            t.write(GUARD + 1, 8, 4)
+            t.write(SOMA_MP, 16, 200)
+            t.keys("R" if i % 8 == 0 else "none")
+            t.run(1)
+            continue
+        if held:
+            held = False
+            t.write(REC + 0x10 + 0x0E, 8, 0)
+            t.write(GUARD + 1, 8, 0)
+            t.write(GUARD, 8, 0)
         if z["pose"] in (0x1B, 0x1C) and z["w3"] == 0:
             if abs(z["x"] - x) > 24:
                 kk = "RIGHT" if z["x"] > x else "LEFT"
@@ -329,7 +351,7 @@ def zazabi(t, want, r, out):
     t.keys("none")
     if last and died is not None:
         steps.append(last)
-    f = r["fight"] = {"frames": died, "steps": steps, "his_hits": t.read(BOSS + 4, 16) - h0,
+    f = r["fight"] = {"frames": died, "steps": steps, "his_hits": t.read(BOSS + 4, 16) - h0, "grabs": grabs,
                       "outside_window": t.read(BOSS + 6, 16), "hp_lost": 9999 - t.read(SOMA_HP, 16)}
     t.shot(os.path.join(out, "zazabi-1-fight.png"))
     want(died is not None and f["his_hits"] == 10 and all(s == 10 for s in steps),

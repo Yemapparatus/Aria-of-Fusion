@@ -113,6 +113,19 @@ static u32 lose_hp(u32 cost)
     return 1;
 }
 
+/* m9 (the lead, 2026-11-19: Zazabi's grab; soma.c zaz_held): `cost` HP taken while Zazabi eats him. Returns
+ * SPOSE_HURT_REQUEST with Samus's energy 0 when that killed him (Fusion's own death follows, as a hazard's), else
+ * SPOSE_NONE. */
+u32 soma_life_drain(u32 cost)
+{
+    if (lose_hp(cost)) {
+        SOMA_LAST_ENERGY = (u16)(EN ? EN : 1);
+        EN = 0;
+        return SPOSE_HURT_REQUEST;
+    }
+    return SPOSE_NONE;
+}
+
 /* soma.c asks at a hurt or freeze request: 1 = the request came from inside soma_take_damage, which measures the hit
  * itself; the request is kept and made again when the routine has returned. */
 u32 soma_life_in_hit(u32 pose)

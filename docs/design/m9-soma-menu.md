@@ -47,8 +47,11 @@ Aria's internals (graphics, font, layout, controls and timing, sounds): section 
   accepted by `ProcessPauseButtonPress`, sub-mode 3, flag 2) while play is on (sub-mode 2). Fusion's pause button is
   not changed: its map screen closes on that button too (`pause_screen.c`), so SELECT added to it would close MARS's
   map, where SELECT changes the map. A first version that added SELECT to the button every frame from `soma_update`
-  cost `soma-weapon-gfx-mars-demo` a frame (weapon 25's swing on the MARS demo base is within a few cycles of Fusion's
-  frame; it passed with that call removed and passes with the key test: VERIFIED). His menu backs up the sprite
+  failed `soma-weapon-gfx-mars-demo`; it passed with that call removed and passes with the key test (VERIFIED). The
+  reading first written here, that the call's cycles cost a frame, is not the cause: the session of the BOX and
+  Mega-X fixes found by A/B builds that the check follows where code lands in the unit (it passes because the station
+  happens to lag on the swing's first frame, which lines its picture up with Aria's; an unused function linked in, with
+  no cost per frame, flips it), `m8-soma-mode.md` 58.2 of that branch. So any change to the unit's code can flip it. His menu backs up the sprite
   graphics as `PauseScreenInit` does, puts its own V-blank in `gVBlankCallback`, fades in from black and out to black
   (BLDY), and leaves as the ordinary unpause does. Both entries are the same bytes on vanilla, mars and mars-demo
   (`tools/spikes/soma-life/dis.py`): one guard each.
@@ -212,8 +215,8 @@ START opens Fusion's map) fails it from its main step on (VERIFIED, run here).
 
 - `soma-menu` PASS; its mutation `nomenu` FAILs from its main step on (VERIFIED, run here).
 - The suite: 197 unit tests OK, 246 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`). On
-  the way: a first run failed 75 checks (leftover IWRAM, section 2), a second `soma-weapon-gfx-mars-demo` (a frame's
-  cycles, section 2), a third `soma-moves-mars-demo` (its unpause trial closed with START, section 4).
+  the way: a first run failed 75 checks (leftover IWRAM, section 2), a second `soma-weapon-gfx-mars-demo` (code
+  placement, section 2), a third `soma-moves-mars-demo` (its unpause trial closed with START, section 4).
 - `make samus-mode` SHA-1 c2d1794239eca56f15543b687a53c03fb27b4994, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` 6951d5e94f42c7aa81128e1d1c43bcb110866183.
 - Nobody has played it.

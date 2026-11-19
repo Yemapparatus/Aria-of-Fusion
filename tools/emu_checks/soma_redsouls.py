@@ -21,13 +21,14 @@ sessions, each under a minute, blank chip:
      hit takes M x Aria's figure for the Slime / the spear's (the multipliers read from the image), give or take the
      remainder kept per sprite slot (each hit the figure rounded down or up, the hits' sum within 1 of the count times
      the figure), at least three hits.
-  D  (the same session) Mandragora (byte 38; the Zebesian is weak to power bombs), held on its middle: one hit, M x
-     Aria's figure for Mandragora / the spear's, rounded down or up.
+  D  (the same session) Mandragora (byte 38; the Zebesian is weak to power bombs), held on its middle: one hit of
+     exactly 50, Fusion's power bomb's (the lead, 2026-11-19: "give Mandragora the same damage power as a power bomb";
+     m8-soma-mode.md 58; before, M x Aria's figure for Mandragora / the spear's).
 soma-redsouls-mars-demo   The same on the MARS demo base (its missile measured there; skipped without the MARS patch).
 
 Mutation (SOMA_REDSOULS_MUTATE, a build define of the unit; it must make the check fail):
   old   SOMA_MUT_RED_OLD: the rule of before (Aria's figure / 16 through the swing's scale K 10, bosses through theirs):
-        the spear takes 1 or 2, the Slime about 6, Mandragora about 17; S, R and D fail.
+        the spear takes 1 or 2, the Slime about 6; S and R fail (Mandragora's 50 no longer goes through that rule).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -219,9 +220,8 @@ def judge(res, rd, want):
          "R: the Slime's hits %r; each should be %.2f (the missile's %d x %d / %d), rounded down or up", sl,
          fig[SLIME], m_fig, wn[SLIME], wn[SPEAR])
     md = s.get("D", [])
-    want(len(md) == 1 and near(md[0][1], fig[MANDRAGORA]),
-         "D: Mandragora's hits %r; one of %.2f (the missile's %d x %d / %d) wanted", md, fig[MANDRAGORA], m_fig,
-         wn[MANDRAGORA], wn[SPEAR])
+    want(len(md) == 1 and md[0][1] == 50,
+         "D: Mandragora's hits %r; one of 50 (Fusion's power bomb) wanted", md)
 
 
 def soma_redsouls(check="soma-redsouls", base=None):

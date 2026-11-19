@@ -1196,6 +1196,36 @@ struct Bat {                /* at 0x03006380 */
     u16 blocked;            /* +8 frames a wall, the floor or a ceiling stopped it */
 };
 #define BAT (*(volatile struct Bat *)0x03006380)
+
+/* ---- m9 Zazabi's grab (the lead, 2026-11-19: "Only Buer should free him", "He dies without Buer if he gets eaten",
+ * "Drawn inside the mouth"; docs/design/m8-soma-mode.md 57.1 and 58) ----
+ * Fusion (mf zazabi.c, sprite_util.c, projectile.c, samus.c, read): the falling Zazabi's open mouth asks
+ * SPOSE_GRABBED_BY_ZAZABI of the body and holds it in the mouth (it writes Samus's place); landed with her held it eats
+ * her, 1 energy every 8 frames (SpriteUtilTakeConstantDamageFromZazabi); a bomb's blast on her while held sets
+ * gBossWork0 and it spits her out (SamusBombBounce: forcedMovement 10 right or 12 left, then a mid-air request; 20
+ * frames of invincibility). Here the request is honoured: he is held where Fusion puts him, crouched (drawn where the
+ * mouth is), Fusion's pose GRABBED kept so Zazabi goes on as with Samus; the energy it takes from her is given back
+ * and taken from his HP instead (ZAZ_HP a point; his death when it runs out, as a hazard's); Buer's wheels coming out
+ * (R, combat.c guard_step: MP permitting) are the bomb's blast; the spit throws him by Aria's air knockback the way
+ * Fusion throws her. Nothing else frees him. State at 0x03006790-0x03006797 (lane W's round-3 reserve, m3-heroes.md 6). */
+struct Zaz {                /* at 0x03006790 */
+    u8 on;                  /* +0 held */
+    u8 grabs;               /* +1 grabs (diagnostic) */
+    u8 spits;               /* +2 times spat out */
+    u8 drains;              /* +3 drains turned into HP */
+    u16 energy;             /* +4 Samus's energy as it was when he was grabbed (kept) */
+    u16 frames;             /* +6 frames held */
+};
+#define ZG (*(volatile struct Zaz *)0x03006790)
+#define BOSS_WORK0 (*(volatile u8 *)0x030007F1)     /* mf gBossWork0: Zazabi spits when set */
+#define GUARD_ON (*(volatile u8 *)0x030061C4)       /* combat.c struct Guard +0: Buer's wheels out (1) */
+#define GUARD_BLUE (*(volatile u8 *)0x030061C5)     /* +1 the blue soul equipped */
+#define BLUE_BUER 4
+#define SPOSE_GRABBED_BY_ZAZABI 0x3C
+#define FORCED_BOMB_RIGHT 10
+#define FORCED_BOMB_LEFT 12
+#define ZAZ_HP 3            /* ASSUMED, for the lead: his HP for each point of energy Fusion takes (a new Soma's 320
+                             * to her 99), so eating him lasts about as long as it lasts her */
 #define BAT_V 2048                  /* 2 px a frame */
 #define BAT_HW (6 * 4)              /* its middle to its side */
 #define BAT_TOP (15 * 4)            /* its feet row to its top row: 16 px high */
@@ -1524,6 +1554,38 @@ static void bd_attack(u32 in)
     }
 }
 
+/* One frame held by Zazabi (soma_update; the grab's rule above struct Zaz). */
+static u32 zaz_held(volatile struct SamusData *d)
+{
+    extern u32 soma_life_drain(u32 cost);
+    extern void sc_souls_step(void);
+    u16 en = *(volatile u16 *)&sa_gEquipment;
+    ZG.frames++;
+    if (en < ZG.energy) {           /* SpriteUtilTakeConstantDamageFromZazabi took her energy: his HP instead */
+        u32 n = ZG.energy - en, req;
+        *(volatile u16 *)&sa_gEquipment = ZG.energy;
+        ZG.drains++;
+        req = soma_life_drain(n * ZAZ_HP);
+        if (req != SPOSE_NONE)
+            return req;
+    }
+    S.vx = 0;
+    S.vy = 0;
+    S.grounded = 0;
+    S.x = (s32)d->xPosition << 8;   /* where Zazabi put him (its mouth) */
+    S.y = (s32)d->yPosition << 8;
+    S.lastx = d->xPosition;
+    S.lasty = d->yPosition;
+    sc_souls_step();                /* R: Buer's wheels (combat.c guard_step), MP permitting */
+    if (GUARD_ON == 1 && GUARD_BLUE == BLUE_BUER)
+        BOSS_WORK0 = 1;             /* as a bomb's blast on her while held (mf projectile.c): it spits him */
+    d->pose = SPOSE_GRABBED_BY_ZAZABI;
+    d->xVelocity = 0;
+    d->yVelocity = 0;
+    d->standingStatus = STANDING_MID_AIR;
+    return SPOSE_NONE;
+}
+
 u32 soma_update(void)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -1652,6 +1714,10 @@ u32 soma_update(void)
         if (req != SPOSE_NONE)
             return req;
     }
+#ifndef SOMA_MUT_NO_ZAZABI_GRAB
+    if (ZG.on)
+        return zaz_held(d);
+#endif
 
     x = S.x;
     y = S.y;
@@ -2279,6 +2345,51 @@ void soma_set_pose(u8 pose)
         return;
     }
     S.lastReqPose = pose;
+#ifndef SOMA_MUT_NO_ZAZABI_GRAB     /* the soma-fixes-1119d check's breakage: the grab is dropped, as before */
+    if (pose == SPOSE_GRABBED_BY_ZAZABI && !S.dying) {
+        extern void sc_bat_end(void);
+        ZG.on = 1;
+        ZG.grabs++;
+        ZG.frames = 0;
+        ZG.energy = *(volatile u16 *)&sa_gEquipment;
+        if (BAT.phase) {
+            sc_bat_end();
+            BAT.phase = 0;
+        }
+        sc_cancel();
+        S.vx = 0;
+        S.vy = 0;
+        S.knock = 0;
+        S.frozen = 0;
+        S.move = 1;                 /* crouched in the mouth */
+        S.moveT = 0;
+        LAD.kind = 0;
+        MV.hippo = 0;
+        sa_gSamusData.pose = SPOSE_GRABBED_BY_ZAZABI;
+        return;
+    }
+    if (ZG.on) {
+        volatile struct SamusData *dz = &sa_gSamusData;
+        u32 f = dz->forcedMovement;
+        if (pose == SPOSE_MID_AIR_REQUEST && (f == FORCED_BOMB_RIGHT || f == FORCED_BOMB_LEFT)) {
+            /* the spit (SamusBombBounce): Aria's air knockback forwards, the way Fusion throws her */
+            ZG.on = 0;
+            ZG.spits++;
+            dz->forcedMovement = 0;
+            dz->direction = f == FORCED_BOMB_RIGHT ? KEY_RIGHT : KEY_LEFT;
+            S.face = (u8)dz->direction;
+            S.move = 0;
+            S.grounded = 0;
+            S.kk = KK_AIR_FWD;
+            S.knock = KNOCK_START;
+            dz->pose = SPOSE_MID_AIR;
+            return;
+        }
+        if (!(pose == SPOSE_HURT_REQUEST && *(volatile u16 *)&sa_gEquipment == 0))
+            return;                 /* nothing else moves him while it holds him */
+        ZG.on = 0;                  /* eaten: his death goes on below */
+    }
+#endif
     /* soma-life: a request made by Fusion's damage routine while life.c measures the hit; it is made again after. */
     if ((pose == SPOSE_HURT_REQUEST || pose == SPOSE_FROZEN_REQUEST) && soma_life_in_hit(pose))
         return;

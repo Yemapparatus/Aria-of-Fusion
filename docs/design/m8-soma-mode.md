@@ -2155,3 +2155,28 @@ The notes in `00-lead-directives.md` (2026-11-19, the fourth). One batch as 55 h
   `soma-fixes-1119b` pass on (VERIFIED). `make demo`: changed, as the demos carry the Soma unit (the hash first written
   here, 3e771812..., is the title art's, misread from the build's report; corrected 2026-11-19, `m9-soma-menu.md` 5.2).
 - Nobody has played this image.
+
+## 58. The Super Missile souls, Mandragora as a power bomb, Zazabi's grab (2026-11-19)
+
+The lead's decisions in `00-lead-directives.md` (2026-11-19: "advanced souls break Super Missile Gerons", "Mandragora as
+a power bomb", "Zazabi's grab for Soma"), built after his menu (`m9-soma-menu.md`). Check `soma-fixes-1119d`; spike
+`tools/spikes/soma-mode/zazabi_grab.py`.
+
+| Decision | State |
+|---|---|
+| The 17 advanced red souls hurt Super Missile Gerons | Built as a rule. `combat.c` `red_weak`: a red soul's hit carries Fusion's super-missile weakness (mf `WEAKNESS_SUPER_MISSILES`) besides the missile's when the soul is one of the lead's 17 (Aria's bytes 30 Disc Armor, 31 Nightmare, 35 Werejaguar, 36 Weretiger, 39 Beam Skeleton, 40 Skull Millione, 41 Giant Skeleton, 42 Gladiator, 43 Demon Lord, 44 Flame Demon, 45 Lightning Doll, 46 Valkyrie, 47 Bomber Armor, 48 Red Minotaur, 49 Legion, 50 Balore, 53 Killer Mantle: name string 0xE2 + byte, read). The Super Missile Gerons (sprites 0x78-0x7F, 90 health) are weak to super missiles, power bombs and the speed booster, not to missiles (mf `sPrimarySpriteStats`, read), so no other red soul hurts them. Their worth stays their own. **None of the 17 throws anything on the station yet** (`m8-soma-souls.md`: each a piece of 0.1-0.4 aw; UP+B swings his weapon meanwhile), so the Gerons are not yet breakable in play; the rule is in the one path every red soul's hit takes (`spear_hits`, `sc_red_hits`), so each soul has it when it is built. The check carries it by a Winged Skeleton spear whose soul is set to Balore in flight: 90 to 0 (VERIFIED; mutation `super`: untouched). Shadow Knight (blue) is not built either (`m8-soma-souls.md`: his shadow fighting beside him, 0.40 aw). |
+| Mandragora as a power bomb | Built. `combat.c` Mandragora's scream: Fusion's power bomb's 50 a hit (mf `ProjectilePowerBombDealDamage`, read: 0x32) to a sprite weak to power bombs, once a throw, from a boss's sprite too; before, its red-soul worth (88.4 on the missile scale for a new Soma). A Hornoad at 400 loses exactly 50 once (VERIFIED; mutation `pb`). Super Missile Gerons are weak to power bombs, so Mandragora hurts them: two screams (INFERRED from their 90). |
+| Zazabi grabs him; only Buer frees him; without Buer he dies; drawn in the mouth | Built. `soma.c` `soma_set_pose`, `zaz_held`, struct Zaz (0x03006790, `m3-heroes.md` 6), `life.c` `soma_life_drain`. Fusion's grab request (`SPOSE_GRABBED_BY_ZAZABI`, 0x3C) is honoured: he is held where Fusion puts him, crouched, Fusion's pose kept, so Zazabi goes on as with Samus (57.1). The energy its eating takes from her (1 every 8 frames) is given back and taken from his HP instead, 3 HP a point (ASSUMED: a new Soma's 320 to her 99, so it lasts about as long; the lead may want another figure); his HP run out is Fusion's death, as a hazard's. R with Buer (MP permitting, `combat.c` `guard_step`) is the bomb's blast: `gBossWork0` set, Zazabi spits him, and its `SamusBombBounce` throws him by Aria's air knockback forwards the way Fusion throws her, with the air-hit invincibility to his landing. Nothing else frees him. Measured in Sector 2 room 18 (`soma-fixes-1119d`): grabbed with Fusion's pose 0x3C; 150 frames held: 13 drains, HP 300 to 261, her energy 99 kept; R with Buer: spat after 23 frames; a second grab without Buer at HP 7: his death after 17 frames (VERIFIED; mutation `grab`: never grabbed). Drawn: he is drawn where Fusion puts Samus and in her place in the draw order, so he shows in its mouth while it falls holding him and is hidden by its body once it lands (seen in the spike's screenshots); that it hides Samus the same way is INFERRED (not measured). |
+
+### 58.1 State at the commit
+
+- `soma-fixes-1119d` PASS; its mutations `super`, `pb`, `grab` each FAIL at their own step (VERIFIED, run here).
+- Checks changed for the decisions: `soma-redsouls` and `soma-balance` (both bases) now want Mandragora's 50;
+  `soma-boss-zazabi`'s fight frees him with Buer when Zazabi grabs him (6 grabs in its fight, Zazabi dead after his ten
+  hits at frame 6375).
+- The suite: 197 unit tests OK; 246 of 247 emulator checks PASS (the five above re-run after the first full run).
+  `soma-weapon-gfx-mars-demo` FAILs, as recorded on the BOX and Mega-X fixes' branch (its 58.2): it follows where code
+  lands in the unit, not this batch's behaviour (`m9-soma-menu.md` 2); a session is at that check's own fix.
+- `make samus-mode` SHA-1 ef9ba45321a908557513ac543e3185d96b717608, byte for byte the image `soma-fixes-1119d` passes
+  on (VERIFIED); `make demo` 2aa71935032266fc8a2dd1f42debc5a8361c89ac. The BOX and Mega-X fixes' branch is not in it.
+- Nobody has played it.

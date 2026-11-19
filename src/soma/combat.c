@@ -96,9 +96,11 @@ extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lan
 #define CAA_NONE 0
 #define CAA_MISSILE 8                   /* mf include/constants/clipdata.h */
 #define WEAK_MISSILE 8                  /* Fusion's weakness bit the missile handlers test */
+#define WEAK_SUPER 4                    /* mf WEAKNESS_SUPER_MISSILES */
 #define SOUL_WINGED_SKELETON 1
 #define SOUL_SLIME 32                   /* m8 23: Aria's red soul 31 (string 0xE3 + 31 "Slime"), its equipped byte */
 #define SOUL_MANDRAGORA 38              /* m8 25: Aria's red soul 37 */
+#define MD_PB_DAMAGE 50                 /* mf ProjectilePowerBombDealDamage: 0x32 a blast */
 #define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
 
 /* The spear as Aria flies it (tools/spikes/soma-combat/spear.py): thrown 12 px in front and 27 px above the feet,
@@ -640,6 +642,29 @@ static u32 red_worth(u32 m)
     return ((u32)BAL.str * m / 10 + (BAL.intl >> 2) + m * 4 + m * 2) * (SOMA_RED_MISSILE * SOMA_DMG_OUT_K) / ref;
 }
 
+/* The lead, 2026-11-19 ("Give advanced red souls the ability to break Super Missile Gerons. This will be part of the
+ * logic"): these red souls' hits carry Fusion's super-missile weakness besides the missile's, so they hurt a Super
+ * Missile Geron (mf sPrimarySpriteStats: weak to super missiles, power bombs, the speed booster; not to missiles) as
+ * Samus's super missile does. Aria's equipped bytes (name string 0xE2 + byte): Disc Armor, Nightmare, Werejaguar,
+ * Weretiger, Beam Skeleton, Skull Millione, Giant Skeleton, Gladiator, Demon Lord, Flame Demon, Lightning Doll,
+ * Valkyrie, Bomber Armor, Red Minotaur, Legion, Balore, Killer Mantle. Their worth stays their own (red_worth). None of
+ * the 17 throws anything on the station yet (m8-soma-souls.md: each a piece to build); the rule is in the one path
+ * every red soul's hit takes, so each has it when it is built. The blue Shadow Knight is the lead's 18th: not built. */
+static const u8 SUPER_SOULS[17] = {30, 31, 35, 36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 53};
+
+static u32 red_weak(void)
+{
+    u32 i;
+#ifndef SOMA_MUT_NO_SUPER_SOULS     /* the soma-fixes-1119d check's breakage: no red soul hurts a Super Missile Geron */
+    for (i = 0; i < sizeof(SUPER_SOULS); i++)
+        if (C.soul == SUPER_SOULS[i])
+            return WEAK_MISSILE | WEAK_SUPER | ON_MISSILE;
+#else
+    (void)i;
+#endif
+    return WEAK_MISSILE | ON_MISSILE;
+}
+
 /* A blue soul's worth (kind 6), its base b. */
 static u32 blue_worth(u32 b)
 {
@@ -826,12 +851,12 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     boss_attack(&C.hitMask[k], l, r, t, b);     /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
 #ifndef SC_MUT_SLIME_ONCE         /* the soma-slimehits check's breakage: one hit a sprite a throw, as before */
     if (sp->on == SL_ON) {
-        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE | ON_MISSILE, 0,
+        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0,
                                        RW, SL_REHIT);
         return;
     }
 #endif
-    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE | ON_MISSILE,
+    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(),
                                    &C.hitMask[k], 0, 0);
 }
 
@@ -844,7 +869,7 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
     boss_attack(&C.hitMask[k], l, r, t, b);
-    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), WEAK_MISSILE | ON_MISSILE, &C.hitMask[k], 0, 0);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0);
     C.soulDealt += (u16)d;
     return d;
 }
@@ -1289,11 +1314,18 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
 #ifndef SOMA_MUT_SOULS_HARMLESS     /* the soma-balance check's breakage: the souls hurt nothing, as before */
     /* m8 48: its scream hurts every sprite in its box once, as a power bomb's blast (Aria: the red soul's rule with
      * its multiplier 400; 174 to a zombie on the throw's first frame, measured); E10: on the red souls' missile
-     * scale, 88.4 for a new Soma (m8-soma-engine-r3 4) */
+     * scale, 88.4 for a new Soma (m8-soma-engine-r3 4). The lead, 2026-11-19 ("give Mandragora the same damage power
+     * as a power bomb"): Fusion's power bomb's 50 to a sprite weak to it (mf ProjectilePowerBombDealDamage, read),
+     * from a boss's sprite too (ON_MISSILE puts it on the boss's scale first). */
+#ifndef SOMA_MUT_MANDRAGORA_RED     /* the soma-fixes-1119d check's breakage: its red-soul worth, as before */
+    C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
+                                   MD_PB_DAMAGE * SOMA_DMG_OUT_K, WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
+#else
     C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
                                    red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
                                              | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
                                    WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
+#endif
 #endif
     if ((sp->age - 1) % 4)
         return;

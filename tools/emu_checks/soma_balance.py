@@ -17,10 +17,9 @@ soma-balance             vanilla base. Image: front end with the hero question, 
   B          Buer (Guard +1 poked to 4), R: the Hornoad beside him at a wheel's height is hurt by the wheels, each hit
              (12 + 1 x INT / 2 + remainder) / 10, the hits at least 25 frames apart, at least three in 200 frames.
   P          Black Panther (Guard +1 poked to 3), RIGHT+R: his dash into a Hornoad in front takes (8 + 1 x INT / 2) / 10.
-  M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses, once, Aria's red-soul
-             figure with the soul's multiplier (read from the image) on the red souls' missile scale
-             (m8-soma-engine-r3.md 4: x numbers.h SOMA_RED_MISSILE / the Winged Skeleton's figure at SOMA_RED_AT_STR and
-             SOMA_RED_AT_INT), rounded down or up (the remainder kept for the slot).
+  M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses, once, exactly 50, Fusion's
+             power bomb's (the lead, 2026-11-19; m8-soma-mode.md 58). Before: Aria's red-soul figure with the soul's
+             multiplier on the red souls' missile scale (m8-soma-engine-r3.md 4), which the result still records.
 soma-balance-mars-demo   The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_BALANCE_MUTATE, each a build define), each must make the check fail:
@@ -225,8 +224,9 @@ def session(img, out, want):
         ref = n["SOMA_RED_AT_STR"] * ms // 10 + (n["SOMA_RED_AT_INT"] >> 2) + 6 * ms
         fig = n["SOMA_RED_MISSILE"] * mw / ref
         r["M"] = {"log": log, "multiplier": m, "aria_x16": mw, "spear_x16": ref, "figure": fig}
-        want(len(log) == 1 and math.floor(fig) <= log[0][1] <= math.ceil(fig), "M: the scream's hits %r (figure %.2f)",
-             log, fig)
+        # the lead, 2026-11-19: Mandragora hurts as Fusion's power bomb (50), not by Aria's red-soul figure (m8 58)
+        want(len(log) == 1 and log[0][1] == 50, "M: the scream's hits %r (a power bomb's 50 wanted; the red-soul "
+             "figure would be %.2f)", log, fig)
         t.shot(os.path.join(out, "B-end.png"))
     finally:
         t.close()
