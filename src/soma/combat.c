@@ -1389,9 +1389,17 @@ void sc_souls_step(void)
 {
     u32 k;
     nums_step();                    /* m8 44: the damage numbers' clock */
-    for (k = 0; k < 24; k++)
-        if (CD[k])
-            CD[k]--;                /* m8 48: the blue souls' touch, per sprite slot */
+    /* m8 48: the blue souls' touch, per sprite slot. The integration of round 3: tested four slots a word (CD is
+     * word-aligned), so that a frame with no wait running costs six tests, not 24: with every lane's per-frame work
+     * merged, lane W's crouched Claimh Solais swing on the MARS demo base lost a frame (soma-weapon-gfx-mars-demo; the
+     * swing is within a few cycles of Fusion's frame, m8-soma-engine-r3 2.3). The same waits, counted the same way. */
+    for (k = 0; k < 6; k++)
+        if (((volatile u32 *)CD)[k]) {
+            u32 j;
+            for (j = 4 * k; j < 4 * k + 4; j++)
+                if (CD[j])
+                    CD[j]--;
+        }
     if (RW_LEFT) {                  /* m8-soma-engine-r3 3: the red souls' wait (Aria's counts down after the enemy's
                                      * update; the station's before the souls meet anything: the same 16 frames) */
         RW_LEFT--;
@@ -2160,6 +2168,8 @@ u32 sc_draw(u32 slot, u32 prio)
         s32 x, y, a, s, c, m[4];
         u32 idx = 31 - k;
         u16 *o;
+        if (!sp->on)
+            continue;                   /* the integration of round 3: an empty slot at once (the frame time above) */
         if (sp->on == MD_ON) {
             if (sp->drawn == 1)
                 slot = md_draw(sp, slot, prio);  /* m8 36 */

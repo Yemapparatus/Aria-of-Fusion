@@ -44,8 +44,10 @@ soma-x-red         The playtest image (as soma-walk builds it: bare MARS base, b
      at the arrival (Fusion's: its common sprite palette, mf in_game.c, and Samus's beam colours at 0-4,
      ProjectileLoadBeamGraphics); while his thrown soul is out (the soul's colours: soma_gfx.c borrows the row); 90
      frames after it is gone (Fusion's again). Then the Gadora's eye is set to 1 HP and his spear kills it
-     (soma_walker.spear_at): the Gadora becomes a red X (samusCollision 0x11); once no soul of his is out, the X's OAM
-     entry names row 2 and row 2 holds Fusion's colours, as at the arrival and as Samus has them (Y).
+     (soma_walker.spear_at): the Gadora becomes a red X (samusCollision 0x11) in its own sprite slot; once no soul of
+     his is out, the OAM entries drawn about that X name row 2 and row 2 holds Fusion's colours, as at the arrival and
+     as Samus has them (Y). (Round 3's integration: with lane E's E10 spear and lane P's P8 walker his spears may kill
+     another sprite of the room on the way, whose X, yellow in row 4, is recorded as x_others and not judged.)
   Y  New as SAMUS (the Samus mode's start under her ship), the same room through the Gadora's own door 86 (she
      arrives beside it, so it is on screen); the Gadora's eye is set to 0 HP (her beam cannot hurt it): the same red X,
      its OAM row and row 2's colours.
@@ -86,6 +88,7 @@ SOMA_ON, SOMA_HP, SOMA_MP = 0x03006000, 0x03006030, 0x03006032
 SH = 0x03006120                   # hero.c SomaHero: +8 max HP, +0xA max MP
 STATS = 0x082E4D4C                # Fusion's sPrimarySpriteStats (vanilla address; the same in the MARS bases)
 PAL_ROW2 = 0x05000240
+BG1X, BG1Y = 0x03001228, 0x0300122A      # mf gBg1XPosition, gBg1YPosition (sub-pixels)
 XL = 0x03006800                   # xpar.c struct XLane (lane X's reserve 0x03006800-0x0300683F)
 CANARY, CANARY_N = 0x03006828, 0x18
 SPEARS, GUARD = 0x03006228, 0x030061C4   # combat.c struct Cmb +0x28 (the six spears), struct Guard
@@ -322,16 +325,27 @@ def sprite_list(t):
 
 
 def x_oam(t):
-    """The OAM entries of the X's 16 x 16 frames (mf sXParasiteOam_*: tiles 0x1C0-0x1CA): (tile, palette row)."""
+    """The OAM entries of the X's 16 x 16 frames (mf sXParasiteOam_*: tiles 0x1C0-0x1CA): (tile, palette row, and the
+    entry's top-left on screen)."""
     m = bytes(t.mem(0x07000000, 0x400))
     out = []
     for i in range(128):
-        a0, a2 = m[8 * i] | m[8 * i + 1] << 8, m[8 * i + 4] | m[8 * i + 5] << 8
+        a0, a1, a2 = m[8 * i] | m[8 * i + 1] << 8, m[8 * i + 2] | m[8 * i + 3] << 8, m[8 * i + 4] | m[8 * i + 5] << 8
         if a0 & 0x0300 == 0x0200:                   # not drawn
             continue
         if 0x1C0 <= a2 & 0x3FF <= 0x1CB:
-            out.append({"slot": i, "tile": a2 & 0x3FF, "row": a2 >> 12})
+            y, x = a0 & 0xFF, a1 & 0x1FF
+            out.append({"slot": i, "tile": a2 & 0x3FF, "row": a2 >> 12, "x": x - 512 if x >= 256 else x,
+                        "y": y - 256 if y >= 160 else y})
     return out
+
+
+def near_x(t, oam, s, reach=12):
+    """The OAM entries of x_oam drawn about sprite s (their 16 x 16 middles within reach px of its place on screen).
+    The integration of round 3: since lane E's E10 his spear may kill another sprite of the room on the way, whose X
+    is drawn too (yellow, row 4); the check is about the Gadora's."""
+    sx, sy = (s["x"] - t.read(BG1X, 16)) // 4, (s["y"] - t.read(BG1Y, 16)) // 4
+    return [o for o in oam if abs(o["x"] + 8 - sx) <= reach and abs(o["y"] + 8 - sy) <= reach]
 
 
 def soul_out(t):
@@ -407,21 +421,29 @@ def red_session(img, out, want, hero):
         else:
             if eye:
                 t.write(SPRITES + eye["slot"] * SPR + 0x14, 16, 0)
-        xs = []
+        # the Gadora's X takes the Gadora's sprite slot (VERIFIED in both sessions: slot and parent are the Gadora's);
+        # another X of the room (a sprite his spears killed on the way, possible since E10) is not the check's
+        gslot = g["slot"] if g else -1
+        xs, others = [], []
         for f in range(400):
             t.run(1)
-            xs = [s for s in sprite_list(t) if s["id"] == X_ID and not s["secondary"] and s["pose"] in (0x5C, 0x5D)]
+            every = [s for s in sprite_list(t) if s["id"] == X_ID and not s["secondary"] and s["pose"] in (0x5C, 0x5D)]
+            xs = [s for s in every if s["slot"] == gslot or s["parent"] == gslot]
+            others = [s for s in every if s not in xs]
             if xs and (hero != "soma" or not soul_out(t)):
                 break
         t.run(2)
         r["x"] = xs
+        r["x_others"] = others
         r["x_frames"] = f
         r["x_oam"] = x_oam(t)
+        now = [s for s in sprite_list(t) if s["slot"] == gslot and s["id"] == X_ID]
+        r["x_oam_gadora"] = near_x(t, r["x_oam"], now[0]) if now else []
         r["row2_red_x"] = row2(t)
         t.shot(os.path.join(out, tag + "-red-x.png"))
         want(len(xs) == 1 and xs[0]["collision"] == RED, "%s: the Gadora did not become one red X: %r", tag, xs)
-        want(r["x_oam"] and all(o["row"] == 2 for o in r["x_oam"]), "%s: the X's OAM entries are not row 2: %r", tag,
-             r["x_oam"])
+        want(r["x_oam_gadora"] and all(o["row"] == 2 for o in r["x_oam_gadora"]),
+             "%s: the Gadora's X's OAM entries are not row 2: %r (all X entries %r)", tag, r["x_oam_gadora"], r["x_oam"])
         want(r["row2_red_x"] == r["row2_arrival"], "%s: row 2 under the red X is not Fusion's: %r, at the arrival %r",
              tag, r["row2_red_x"], r["row2_arrival"])
         if hero == "soma":

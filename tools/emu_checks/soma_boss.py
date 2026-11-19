@@ -55,7 +55,10 @@ soma-boss-serris   Sector 4 room 42 through door 26. On the third platform Serri
             followed by its immune bit (its speed-boosting phase, as after Samus's missile); it hurt him; the Speed
             Booster Core-X's shell (50) broken by spears; a jump from the platform's end absorbs the core: Black
             Panther in his record, the box, MARS bit 6; he moves after.
-            Mutation SOMA_BOSS_MUTATE=r3 (SOMA_MUT_BOSS_R3: Serris off boss.c's list): steps of 1-2, no reaction.
+            Mutation SOMA_BOSS_MUTATE=r3 (SOMA_MUT_BOSS_R3: Serris off boss.c's list): steps of 1-2, no reaction
+            (lane B's measurement, before lane E's E10). Since E10 (merged in round 3's integration) a red soul takes
+            Samus's missile's 10 from any sprite, so the mutation's steps are 10 and Serris reacts; it fails by
+            boss.c's count of boss hits (0), which the fight now also wants to cover every step.
 soma-boss-megax    Sector 6 room 13 through door 25, the Broadsword (heavy: a charged beam to Fusion) equipped in the
             castle before the trip. Over the platforms the Varia Core-X comes; facing Mega-X he keeps swinging; Mega-X
             dies, steps 4 or more, each followed by its immune bit; the shell (180) broken by spears; onto the middle
@@ -63,7 +66,8 @@ soma-boss-megax    Sector 6 room 13 through door 25, the Broadsword (heavy: a ch
             Mutation SOMA_BOSS_MUTATE=k: 3 a swing, no reaction, Mega-X outlives 9,000 frames.
 soma-boss-wide     Sector 3 room 25 through door 50. Down to the scientist; his swings make it the Wide Core-X; the
             eye (150) killed by spears, steps 4 or more; the core absorbed by a double jump from the floor: Hrunting,
-            MARS bit 0xC; he moves after. Mutation SOMA_BOSS_MUTATE=k: steps of 1-2.
+            MARS bit 0xC; he moves after. Mutation SOMA_BOSS_MUTATE=k: steps of 1-2 (lane B, before E10); since E10
+            the spears take 10 on either scale and the mutation fails by boss.c's count of boss hits (0).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -546,6 +550,10 @@ def serris(t, want, r, out):
          "fight: a spear took less than 4 (the boss scale; Fusion's stun timer 17 wants more than 3): %r", f["steps"])
     want(f["steps"] and all(st["immune_after"] is not None for st in f["steps"][:-1]),
          "fight: Serris did not react to a hit (immune, its speed-boosting phase) as to a missile: %r", f["steps"])
+    # the integration of round 3: since lane E's E10 a red soul takes the missile's figure (10) from any sprite, so the
+    # steps above hold with Serris on boss.c's list or off it; boss.c's own count says the list took it
+    want(f["steps"] and f["boss_hits"] >= len(f["steps"]),
+         "fight: boss.c did not count his hits on Serris as a boss's (its list): %r", f)
     want(f["his_falls"], "fight: Serris never hurt him")
     if took is None:
         return
@@ -778,6 +786,10 @@ def wide(t, want, r, out):
     want(took is not None, "fight: the eye outlived 9,000 frames of his spears: %r", dict(f, steps=len(f["steps"])))
     want(f["dealt"] >= 150 and all(st["took"] >= 4 for st in f["steps"][:-1]),
          "fight: the eye did not take 150 by spears on the boss scale: %r", f)
+    # the integration of round 3: with lane E's E10 the spears take 10 a hit on either scale; boss.c's own count says
+    # the eye was on the boss scale
+    want(f["steps"] and f["boss_hits"] >= len(f["steps"]),
+         "fight: boss.c did not count his hits on the eye as a boss's: %r", dict(f, steps=len(f["steps"])))
     want(f["his_falls"], "fight: the Wide Core-X never hurt him")
     if took is None:
         return
