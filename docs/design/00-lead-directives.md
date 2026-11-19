@@ -1997,6 +1997,6 @@ What this fixes:
 - **They are his Ice Missiles in the mode's progression.** VERIFIED (`m8-soma-mode.md`, upgrade table): the Ice
   Missiles' place, Sector 5 data room 1 (5/5), gives him Undine today, and Catoblepas and Cockatrice sit in the
   grey-soul canisters of Sector 2 rooms 25 and 50.
-- **Reading (to be confirmed):** both souls come to him at the Ice Missiles' place (5/5), leaving their Sector 2
-  canisters; whether Undine stays there with them is asked of the lead. In the castle the two souls keep Aria's own
-  stone.
+- **Confirmed by the lead** ("Yes, all three", asked whether Undine stays there with them): the Ice Missiles' place
+  (5/5) gives him **Undine, Catoblepas and Cockatrice**; the two leave their Sector 2 canisters.
+- **Reading (to be confirmed):** in the castle the two souls keep Aria's own stone.
