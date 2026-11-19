@@ -132,3 +132,9 @@ sa_aria_swing_tables            0x080E1374  data   aria     # lane W, W2: cvaos 
 # ---- lane O, the other souls (docs/design/m8-soma-souls.md, souls.c) ----
 soma_a_yellow_souls             0x080E1B08  data   aria     # Aria's yellow soul records, 36 x 12 B indexed by the equipped byte (soul n at n + 1): +0 routine, +6 u16 stat, +8 u32 amount (cvaos sub_08031FC4)
 soma_a_yellow_stat_use          0x0803226C  thumb  aria     # cvaos Skill_SkeletonKnight_..._Gremlin_Use: adds +8 to currentStats[+6] (the 14 stat souls' routine)
+# ---- lane E, round 3 (m8-soma-engine-r3.md 8): Aria's LEVEL UP sign on the station (combat.c; measured with
+# tools/spikes/soma-mode/levelup.py, read in cvaos sub_080455BC / sub_08045454 / sub_08045270) ----
+sa_aria_levelup_tile            0x081C2778  data   aria     # Aria's common sheet (0x081C15F4, 4-byte header) cells (8, 12..15): the word LEVEL UP's top row; (9, 12..15) 0x200 on
+sa_aria_effects_palette         0x08209A40  data   aria     # Aria's OBJ row 6 as the castle holds it (the sign's, its sparkles' and the damage numbers' colours)
+sa_gPreventMovementTimer        0x03001348  data   fusion   # u16 (mf linker.ld): while non-zero SamusUpdate is not run and the sprites stand (mf in_game.c, sprite.c), the pause is refused
+sa_f_sSpritesGraphicsLength     0x082E4A50  data   fusion   # mf sSpritesGraphicsLength (u32 by sprite id - 0x10; found by its values): the same place on the MARS base, which changes one entry (0x17) in place

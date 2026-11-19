@@ -206,6 +206,41 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define BD_V      3680              /* 3.59375 px/f (Aria 0x39800) on the press frame */
 #define BD_DEC    160               /* then 0.15625 px/f less a frame, at rest 23 frames on: 43.1 px */
 #define BD_T      27                /* animation 21's frames; A cancels it into a jump that keeps the speed */
+/* m8-soma-engine-r3 1 (the lead, 2026-11-18: "Backdash doesn't cancel a weapon animation like it should"): the back-dash
+ * and the swing as Aria interleaves them. Measured in the castle (tools/spikes/soma-mode/bdcancel.py: L on every frame
+ * of a swing of each of the nine swing classes, crouched, in the air, during a throw; B on every frame of a back-dash)
+ * and read in cvaos (the player's state 0 at 0x0801BB9A and its attack state 1 at 0x0801C618 make the same test: L newly
+ * pressed, UP not held, ability soul 0, and none of the player's flags 0x10008402: in the air, crouched, Aria's
+ * back-dash flag). L on any frame of a ground swing after the press frame and before the attack state's last (P+1 ..
+ * P+N-1) ends the swing that frame (its blade, its box, the gun's shot) and starts a back-dash whose first move is 3.75
+ * px (Aria's 0x3C000: the attack state does not take the back-dash's first 0.15625 off on that frame, as state 0 does).
+ * B (UP+B) on any frame of a back-dash starts the swing (the throw) at once, the back-dash's speed sliding to rest under
+ * it at 0.25 px a frame, as does B pressed with L. Aria's back-dash flag lasts the back-dash's 26 frames, and to the end
+ * of a swing begun in them; while it is set L does nothing (and the afterimages go on). */
+#define BD_V_CANCEL 3840            /* 3.75 px/f (Aria 0x3C000) */
+struct Bdc {                        /* at 0x030067C0 (lane E's round-3 reserve, 0x030067C0-0x030067FF) */
+    u8 flag;                        /* +0 Aria's back-dash flag (its player entity +0x10 bit 28) */
+    u8 cancels;                     /* +1 swings cancelled into a back-dash (diagnostic) */
+    u8 outs;                        /* +2 swings or throws begun out of a back-dash (diagnostic) */
+    u8 lastT;                       /* +3 combat.c's attack clock at the last cancel (diagnostic) */
+};
+#define BDC (*(volatile struct Bdc *)0x030067C0)
+/* m8-soma-engine-r3 5: his holding-up pose (the lead: "Soma doesn't have his 'holding up' pose"). Aria's state 0
+ * (cvaos 0x0801C108, read; measured with tools/spikes/soma-mode/hold_up.py) counts, in the player entity's +0x2A, the
+ * frames UP is held while he stands on the ground with no direction held and not crouched, up to 4; such a frame
+ * without UP, or the frame he rises from a crouch, puts the count back to 0; the walk, the air, a crouch with DOWN
+ * held, a swing, a throw and a back-dash's frames before its last two leave it as it is. A standing frame that finds
+ * the count already at 4 shows animation 23 (he turns his back, his coat swinging; it plays once and holds its last
+ * frame). Nothing else changes: his speed (a walk's slide to rest goes on under it), his box, his keys. soma.c keeps
+ * the count and says on which frames he stood with UP held and on which the pose shows; soma_gfx.c draws it. */
+struct Up {                         /* at 0x030067E2 (lane E's round-3 reserve) */
+    u8 n;                           /* +0 bits 0-2 the count (0..4); bit 6 UP counted this frame; bit 7 the pose */
+    u8 stamp;                       /* +1 the low byte of S.frames when +0 was written (soma_gfx.c trusts +0's bits 6
+                                     * and 7 only on that frame) */
+};
+#define UPH (*(volatile struct Up *)0x030067E2)
+#define UP_HELD 0x40
+#define UP_POSE 0x80
 #define HIPPO_VY  (-10240)          /* Hippogryph: 10 px/f up on the press frame, then ordinary gravity */
 #define HIPPO_T   45                /* animation 36's frames; releasing A does not cut the rise */
 /* m8 42: the Hippogryph at a ceiling and its refresh (vanilla Aria measured, tools/spikes/soma-mode/hippo.py; cvaos
@@ -513,6 +548,7 @@ static void carried_begin(void)
         extern void sc_bat_end(void);
         sc_bat_end();                   /* m8 29: and a flight (soma_update puts him back as himself after) */
     }
+    BDC.flag = 0;                       /* m8-soma-engine-r3 1: and Aria's back-dash flag */
 #ifndef SOMA_MUT_RIDE_DRAW      /* the soma-carried check's deliberate breakage */
     W.t = 0;
     S.attack = 0;
@@ -532,6 +568,83 @@ static void swing_start(u32 stance)
     W.hitMask = 0;
     sc_swing_begin(W.cls, stance);
     { extern void soma_snd(u32 ev); soma_snd(0); }      /* m4 sound (sound.c): the weapon's swing sound and his voice */
+}
+
+/* m8-soma-engine-r3 5 (above, at struct Up): a frame of Aria's standing path (on the ground, no direction held, not
+ * crouched; the caller decides). rose: the frame he rises from a crouch (the count goes back to 0). */
+static void up_step(u32 in, u32 rose)
+{
+    u32 n = UPH.n & 7, f = 0;
+#ifdef SOMA_MUT_UP_NONE             /* the soma-uppose check's breakage: no holding-up pose, as before */
+    in &= ~KEY_UP;
+#endif
+    if (rose || !(in & KEY_UP)) {
+        n = 0;
+    } else {
+        f = UP_HELD;
+#ifdef SOMA_MUT_UP_NOW              /* the soma-uppose check's breakage: the pose on UP's first frame, no count */
+        n = 4;
+#endif
+        if (n < 4)
+            n++;
+        else
+            f |= UP_POSE;
+    }
+    UPH.n = (u8)(n | f);
+    UPH.stamp = (u8)S.frames;
+}
+
+/* m8-soma-engine-r3 1 (above, at BD_V_CANCEL): Aria's back-dash test, the same in its state 0 and its attack state. */
+static u32 bd_wanted(u32 in, u32 nw)
+{
+#ifdef SOMA_MUT_BDC_FLAG            /* the soma-bdcancel check's breakage: no back-dash flag */
+    return (nw & KEY_L) && !(in & KEY_UP) && (S.abil & 1);
+#else
+    return (nw & KEY_L) && !(in & KEY_UP) && (S.abil & 1) && !BDC.flag;
+#endif
+}
+
+/* A back-dash begins this frame: v its speed now (it moves him from the next frame, Aria's order), next the speed the
+ * frame after; its 27 frames, Aria's flag, the afterimages and the sound. */
+static void bd_begin(s32 v, s32 next)
+{
+    S.move = 3;
+    S.moveT = BD_T;
+    S.bdv = next;
+    S.vx = (sa_gSamusData.direction & KEY_RIGHT) ? -v : v;
+    BDC.flag = 1;
+#ifndef SOMA_MUT_OLD_MOVES
+    MV.trail = 1;
+    MV.tframe = 0;
+    { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_BACKDASH); }
+#endif
+}
+
+/* L during a ground swing (combat.c sc_bd_cancel says whether the attack state takes it): the swing ends now and the
+ * back-dash begins. Returns 1 if it did. */
+static u32 bd_cancel(u32 in, u32 nw)
+{
+#ifdef SOMA_MUT_BDC_NONE            /* the soma-bdcancel check's breakage: L does nothing during a swing, as before */
+    (void)in;
+    (void)nw;
+    return 0;
+#else
+    extern u32 sc_bd_cancel(void);
+    u8 t = *(volatile u8 *)0x03006204;      /* combat.c struct Cmb +4, the attack clock (diagnostic) */
+    if (!S.grounded || !bd_wanted(in, nw) || !sc_bd_cancel())
+        return 0;
+    BDC.cancels++;
+    BDC.lastT = t;
+    W.t = 0;                        /* the blade, its box and the gun's shot go this frame (swing_step) */
+    S.attack = 0;
+    sc_fr(0);
+#ifdef SOMA_MUT_BDC_SPEED           /* the soma-bdcancel check's breakage: the ordinary back-dash's first speed */
+    bd_begin(BD_V, BD_V - BD_DEC);
+#else
+    bd_begin(BD_V_CANCEL, BD_V);
+#endif
+    return 1;
+#endif
 }
 
 /* stage 4: the clock is combat.c's (1 on the press frame to the animation's last frame). Lane W, W2: the box is Aria's
@@ -1254,6 +1367,22 @@ static u32 water_row(s32 xc, s32 ys)
 
 extern void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded);
 
+/* m8-soma-engine-r3 1: B or UP+B during a back-dash (on the ground): the swing, or the red soul's throw and the swing
+ * when the throw is refused, as the ordinary frame's B does (m8 45). */
+static void bd_attack(u32 in)
+{
+    if (in & KEY_UP) {
+        if (sc_soul_throw(1) == 2) {
+#ifndef SOMA_MUT_UPB_NONE
+            FT.noRed++;
+            swing_start(0);
+#endif
+        }
+    } else {
+        swing_start(0);
+    }
+}
+
 u32 soma_update(void)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -1264,6 +1393,7 @@ u32 soma_update(void)
     u32 dash = 0;           /* m8 30: Black Panther's dash set his speed this frame */
     u32 fl;                 /* m8 31: Flying Armor's float lightens this frame's fall */
     u32 pan_was;            /* m8 38: he dashed the frame before */
+    u32 bd_now = 0;         /* m8-soma-engine-r3 1: a back-dash began this frame */
 
     soma_resolve();
     if (!S.on) {
@@ -1322,6 +1452,7 @@ u32 soma_update(void)
     }
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
+        s32 ox = S.x, oy = S.y;         /* m8-soma-engine-r3 2: his place before, for his souls (sc_room_moved) */
         S.x = (s32)d->xPosition << 8;
         /* soma-fix: a position above the room (an elevator rides in from y < 0) is a small negative number. */
         S.y = (s32)(d->yPosition >= 0xC000 ? (s32)d->yPosition - 0x10000 : (s32)d->yPosition) << 8;
@@ -1329,9 +1460,14 @@ u32 soma_update(void)
         S.vy = 0;
         S.init = 1;
         MV.trail = 0;               /* m5: a room load ends a move's afterimages and the Hippogryph rise */
+        BDC.flag = 0;               /* m8-soma-engine-r3 1: and Aria's back-dash flag */
         MV.hippo = 0;
         MV.hippoUsed = 0;
         LAD.kind = 0;               /* m8: a room load ends a ladder */
+        {
+            extern void sc_room_moved(s32 ox, s32 oy);
+            sc_room_moved(ox, oy);  /* m8-soma-engine-r3 2: a new room ends or moves his thrown souls as Aria's */
+        }
         /* Arriving under a low ceiling (a one-block passage, where Samus arrives in morph-ball pose): arrive crouched,
          * as an Aria slide chain ends crouched, rather than standing with the head inside the ceiling. */
         S.move = (row_solid(d->xPosition, d->yPosition - HEIGHT + 4) && !row_solid(d->xPosition, d->yPosition - LOW_H))
@@ -1390,6 +1526,16 @@ u32 soma_update(void)
     pv = S.vx;
     fl = sc_float();        /* m8 31: as the soul stood after last frame (Aria's float acts the frame after) */
     locked = sc_tick();
+    {
+        /* m8-soma-engine-r3 1: a swing (a throw) begun in a back-dash has ended: Aria clears its back-dash flag, and
+         * the afterimages end with it (they go on through the swing: measured) */
+        extern u32 sc_attacking(void);
+        if (BDC.flag && S.move != 3 && !sc_attacking()) {
+            BDC.flag = 0;
+            if (MV.trail == 1)
+                MV.trail = 0;
+        }
+    }
     sc_mp_regen();
 
     /* Elevator: Fusion starts a ride from the standing pose on a newly pressed UP or DOWN over an elevator block
@@ -1414,6 +1560,7 @@ u32 soma_update(void)
         in = 0;
         nw = 0;
         S.move = 0;
+        BDC.flag = 0;               /* m8-soma-engine-r3 1 */
         W.t = 0;
         sc_cancel();
         locked = 0;
@@ -1477,6 +1624,7 @@ u32 soma_update(void)
     if (S.knock) {
         S.move = 0;
         MV.trail = 0;               /* m5: a hit ends a back-dash or Hippogryph, and its afterimages */
+        BDC.flag = 0;               /* m8-soma-engine-r3 1: and Aria's back-dash flag */
         MV.hippo = 0;
         sc_fr(0);
         sc_cancel();            /* stage 4: a hit ends the attack state */
@@ -1496,9 +1644,13 @@ u32 soma_update(void)
 #ifndef SC_MUT_WALK_ON      /* the soma-combat check's deliberate breakage: he keeps walking through a swing (the old fault) */
     } else if (locked && sc_ground_lock()) {
         /* stage 4: the attack state on the ground. Aria does not continue the walk: the stored velocity slides to rest
-         * (0.25 px/frame less each frame), and nothing else is taken: no turn, jump, crouch or stand. */
-        S.vx = sc_slow(S.vx);
-        sc_fr(1);
+         * (0.25 px/frame less each frame), and nothing else is taken: no turn, jump, crouch or stand. m8-soma-engine-r3
+         * 1: except L, which ends a swing (not a throw, not a crouched swing) and starts a back-dash, as Aria's attack
+         * state does (bd_cancel). */
+        if (!bd_cancel(in, nw)) {
+            S.vx = sc_slow(S.vx);
+            sc_fr(1);
+        }
 #endif
     } else if (S.move == 2) {                       /* slide: Aria's slowing speed, then crouched */
         sc_fr(0);
@@ -1526,6 +1678,7 @@ u32 soma_update(void)
             S.move = 0;
             S.vx = 0;
             MV.trail = 0;
+            BDC.flag = 0;
         }
 #else
         S.bdv = S.bdv > BD_DEC ? S.bdv - BD_DEC : 0;
@@ -1538,12 +1691,34 @@ u32 soma_update(void)
             S.moveT = 0;
             MV.trail = 0;
             MV.ay = 0;
+            BDC.flag = 0;           /* m8-soma-engine-r3 1 */
             sc_fr(1);
             { extern void soma_snd(u32 ev); soma_snd(1); }
-        } else if (--S.moveT == 0) {
+#ifndef SOMA_MUT_BDC_NONE           /* the soma-bdcancel check's breakage: B does nothing during a back-dash, as before */
+        } else if ((nw & KEY_B) && S.grounded && !sc_busy()) {
+            /* m8-soma-engine-r3 1: B (UP+B) on any frame of a back-dash starts the swing (the throw) now, with the speed
+             * this frame already has, which then slides to rest under it (the attack state's 0.25 px a frame). Aria's
+             * flag stays to the swing's end unless the back-dash is ending (measured: B on its frame 25 keeps it, on
+             * frame 26, the last of its animation, not; S.moveT is 28 - k on its frame k before the count below). */
+            BDC.flag = (u8)(S.moveT > 2);
+            if (!BDC.flag)
+                MV.trail = 0;
             S.move = 0;
-            S.vx = 0;
-            MV.trail = 0;
+            S.moveT = 0;
+            BDC.outs++;
+            bd_attack(in);
+#endif
+        } else {
+            /* m8-soma-engine-r3 5: its last two frames (26 and 27; Aria's flag is clear from 26) are Aria's standing
+             * path already: UP held through a back-dash shows the pose from its frame 30, as measured */
+            if (S.moveT <= 2 && S.grounded && !(in & (KEY_LEFT | KEY_RIGHT)))
+                up_step(in, 0);
+            if (--S.moveT == 0) {
+                S.move = 0;
+                S.vx = 0;
+                MV.trail = 0;
+                BDC.flag = 0;       /* m8-soma-engine-r3 1: the back-dash's end clears Aria's flag */
+            }
         }
 #endif
     } else {
@@ -1553,6 +1728,7 @@ u32 soma_update(void)
          * facing (locked): the direction held still moves him. */
         s32 was = S.vx;
         u32 slide = sc_fr(1);
+        u32 rose = 0;               /* m8-soma-engine-r3 5: he rises from a crouch this frame */
         S.vx = 0;
         if (locked) {
             if (in & KEY_RIGHT) S.vx = WALK;
@@ -1561,11 +1737,16 @@ u32 soma_update(void)
             if (S.vx) d->direction = S.vx > 0 ? KEY_RIGHT : KEY_LEFT;
 #endif
         } else if (S.move == 1) {                   /* crouched: stand up when DOWN is let go and there is room */
-            if (!(in & KEY_DOWN) && !row_solid(x >> 8, (y >> 8) - HEIGHT))
+            if (!(in & KEY_DOWN) && !row_solid(x >> 8, (y >> 8) - HEIGHT)) {
                 S.move = 0;
+                rose = 1;
+            }
         } else if ((in & KEY_DOWN) && S.grounded) {
             S.move = 1;
         }
+        /* m8-soma-engine-r3 5: Aria's standing path counts UP (struct Up) before its jump and its throw are taken */
+        if (!locked && S.grounded && S.move == 0 && !(in & (KEY_LEFT | KEY_RIGHT)))
+            up_step(in, rose);
         if (locked) {
             if (!S.grounded)
                 air_ctl(in);
@@ -1602,16 +1783,11 @@ u32 soma_update(void)
                 { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_HIPPO); }
             } else
 #endif
-            if ((nw & KEY_L) && S.grounded && (S.abil & 1)) {
-                S.move = 3;
-                S.moveT = BD_T;
-                S.bdv = BD_V - BD_DEC;   /* this frame moves at the peak; the next one is already slower */
-                S.vx = (d->direction & KEY_RIGHT) ? -BD_V : BD_V;
-#ifndef SOMA_MUT_OLD_MOVES
-                MV.trail = 1;
-                MV.tframe = 0;
-                { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_BACKDASH); }
-#endif
+            if (S.grounded && bd_wanted(in, nw)) {
+                /* this frame moves at the peak; the next one is already slower. m8-soma-engine-r3 1: Aria's own test
+                 * (bd_wanted): UP+L without the Hippogryph is not a back-dash, as before it was */
+                bd_begin(BD_V, BD_V - BD_DEC);
+                bd_now = 1;
             } else if ((nw & KEY_A) && S.grounded) {
                 S.vy = JUMP_VY;
                 S.djUsed = 0;
@@ -1647,6 +1823,15 @@ u32 soma_update(void)
             S.vx = sc_slow(was);
         /* stage 4: B swings standing, in the air or crouched (the stance picks Aria's animation); UP+B throws the red
          * soul of his record, or swings when Aria would (m8 45). Not while an attack state runs. */
+#ifndef SOMA_MUT_BDC_NONE
+        if (bd_now && (nw & KEY_B) && !locked && !sc_busy()) {
+            /* m8-soma-engine-r3 1: B with L on the same frame: Aria swings, keeping the back-dash's first speed, which
+             * slides to rest under the swing; its flag (and afterimages) last to the swing's end */
+            S.move = 0;
+            S.moveT = 0;
+            BDC.outs++;
+        }
+#endif
         if ((nw & KEY_B) && !locked && !sc_busy() && S.move <= 1) {
             u32 ground = S.grounded && S.vy >= 0;
             if (in & KEY_UP) {
@@ -1792,6 +1977,10 @@ u32 soma_update(void)
                     sc_landed(W.cls);       /* stage 4: a sword-class swing in the air ends on landing */
                     W.t = (u8)sc_swing_clock();
                     S.attack = W.t;
+                    /* m8-soma-engine-r3 5: Aria's landing frame is already its standing path (the pose on the landing
+                     * frame when the count stood at 4, measured); his input was read in the air this frame */
+                    if (!locked && !S.knock && S.move == 0 && !(in & (KEY_LEFT | KEY_RIGHT)))
+                        up_step(in, 0);
                 }
             } else if (was) {
                 for (k = 1; k <= STEP; k++)     /* walking down a slope: follow it */

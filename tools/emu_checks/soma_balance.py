@@ -3,7 +3,9 @@ combat.c sc_bal, attack_box, blue_touch, Mandragora's scream; life.c's damage in
 
 soma-balance             vanilla base. Image: front end with the hero question, the hero units and the test unit
                          hero-probe (as soma-exp). One tracer session, blank chip, under a minute:
-  A (Aria)   New with SOMA. In the castle his player block gets STR 20, CON 30, INT 40, the Baselard (weapon 1), the
+  A (Aria)   New with SOMA. In the castle his player block gets STR 20, CON 30, INT 40, Burtgang (weapon 14: its
+             record's +0xA 50 and +0xB 1 are its ATK and DEF bytes, its +0xD CON + 2; m8-soma-engine-r3.md 6; until
+             E12 the Baselard, weapon 1, with neither), the
              Cloth Tunic's neighbour armour 2 and the accessory 0x1A, all held; Aria's own pause menu is opened and
              closed, which makes Aria compute his figures (cvaos sub_0804AD9C): its ATK, DEF, STR and INT are read from
              its RAM (+0x131EE, +0x131F0, +0x131F2, +0x131F6). The comparison is with the vanilla game, not our record.
@@ -15,16 +17,22 @@ soma-balance             vanilla base. Image: front end with the hero question, 
   B          Buer (Guard +1 poked to 4), R: the Hornoad beside him at a wheel's height is hurt by the wheels, each hit
              (12 + 1 x INT / 2 + remainder) / 10, the hits at least 25 frames apart, at least three in 200 frames.
   P          Black Panther (Guard +1 poked to 3), RIGHT+R: his dash into a Hornoad in front takes (8 + 1 x INT / 2) / 10.
-  M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses Aria's red-soul worth with
-             the soul's multiplier (read from the image) / 10, once.
+  M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses, once, Aria's red-soul
+             figure with the soul's multiplier (read from the image) on the red souls' missile scale
+             (m8-soma-engine-r3.md 4: x numbers.h SOMA_RED_MISSILE / the Winged Skeleton's figure at SOMA_RED_AT_STR and
+             SOMA_RED_AT_INT), rounded down or up (the remainder kept for the slot).
 soma-balance-mars-demo   The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_BALANCE_MUTATE, each a build define), each must make the check fail:
   const     the constants of before: ATK the weapon's own, DEF 11 (SOMA_MUT_BAL_CONST): S, W and D fail.
   harmless  the souls hurt nothing (SOMA_MUT_SOULS_HARMLESS): B, P and M fail.
+  halfword  the weapon's +0xA read as a halfword with +0xB (Burtgang 306), its +0xB not counted as DEF
+            (SOMA_MUT_BAL_HALFWORD): S and W fail.
 """
 import json
+import math
 import os
+import re
 
 from . import _common as C
 from . import soma_visitor as V
@@ -33,7 +41,9 @@ from .soma_exp import C_spawn, TUBE_ROOM, HORNOAD
 
 import layout  # noqa: E402
 
-MUT_DEFINES = {"const": "SOMA_MUT_BAL_CONST", "harmless": "SOMA_MUT_SOULS_HARMLESS"}
+MUT_DEFINES = {"const": "SOMA_MUT_BAL_CONST", "harmless": "SOMA_MUT_SOULS_HARMLESS",
+               "halfword": "SOMA_MUT_BAL_HALFWORD"}
+WEAPON = 14                        # Burtgang (m8-soma-engine-r3.md 6)
 EW = 0x02000000                    # Aria's gEwramData (the lab's addresses)
 BAL = 0x030064D4                   # combat.c struct Bal: +0 atk, +2 def, +4 str, +6 int, +8 blueDealt, +A hits
 W_ATK = 0x03006042                 # soma.c WeapState +2
@@ -50,6 +60,11 @@ def u16(t, a):
     return t.read(a, 16)
 
 
+def numbers():
+    h = open(os.path.join(C.projconfig.ROOT, "src", "soma", "numbers.h")).read()
+    return {k: int(v) for k, v in re.findall(r"#define (SOMA_RED_\w+) (\d+)", h)}
+
+
 def session(img, out, want):
     p = Play(img, out, "tmp-b")
     t = p.t
@@ -63,8 +78,8 @@ def session(img, out, want):
         pb = V.ARIA_PLAYER
         for i, v in enumerate((20, 30, 40, 9)):
             t.write(pb + 0x26 + 2 * i, 16, v)
-        t.write(pb + 0x58 + 1, 8, 1)
-        t.write(pb + 0x0C, 8, 1)
+        t.write(pb + 0x58 + WEAPON, 8, 1)
+        t.write(pb + 0x0C, 8, WEAPON)
         t.write(pb + 0x93 + 2, 8, 1)
         t.write(pb + 0x10, 8, 2)
         t.write(pb + 0xAC + 0x1A - 0x19, 8, 1)
@@ -76,6 +91,10 @@ def session(img, out, want):
                 "int": u16(t, EW + 0x131F6)}
         r["A_aria"] = aria
         want(aria["atk"] > 20 and aria["def"] > 11, "A: Aria did not take the equipment (%r)", aria)
+        wrec = rd(0x08505D3C + WEAPON * 28 + 0xA, 1), rd(0x08505D3C + WEAPON * 28 + 0xB, 1)
+        r["A_weapon"] = {"a": wrec[0], "b": wrec[1], "eq_atk": u16(t, EW + 0x131FC), "eq_def": u16(t, EW + 0x131FE)}
+        want(u16(t, EW + 0x131FC) == wrec[0], "A: Aria's equipment ATK %d, the weapon's +0xA byte %d",
+             u16(t, EW + 0x131FC), wrec[0])
         block = bytearray(t.mem(pb, 0x190))
         want(p.put_record(bytes(block), 300, 120) is not None, "the probe could not write his record")
         aid = p.exit_to(TUBE_ROOM)
@@ -200,10 +219,14 @@ def session(img, out, want):
         place(40, 20, 400)
         log = []
         run_with("UP+B", 80, 40, 20, log=log)
-        m = rd(RED_SOULS + 38 * 16 + 10)
-        mw = (aria["str"] * m // 10 + (aria["int"] >> 2) + 6 * m) // 16
-        r["M"] = {"log": log, "multiplier": m, "worth": mw}
-        want(len(log) == 1 and log[0][1] in (mw // K, mw // K + 1), "M: the scream's hits %r (worth %d)", log, mw)
+        m, ms = rd(RED_SOULS + 38 * 16 + 10), rd(RED_SOULS + 1 * 16 + 10)
+        mw = aria["str"] * m // 10 + (aria["int"] >> 2) + 6 * m         # Aria's figure, in sixteenths
+        n = numbers()
+        ref = n["SOMA_RED_AT_STR"] * ms // 10 + (n["SOMA_RED_AT_INT"] >> 2) + 6 * ms
+        fig = n["SOMA_RED_MISSILE"] * mw / ref
+        r["M"] = {"log": log, "multiplier": m, "aria_x16": mw, "spear_x16": ref, "figure": fig}
+        want(len(log) == 1 and math.floor(fig) <= log[0][1] <= math.ceil(fig), "M: the scream's hits %r (figure %.2f)",
+             log, fig)
         t.shot(os.path.join(out, "B-end.png"))
     finally:
         t.close()

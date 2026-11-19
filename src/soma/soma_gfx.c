@@ -99,6 +99,20 @@ extern void sa_SamusUpdateGraphics(void);
 #define PAN_FAST (*(volatile u8 *)0x0300638D)
 #define AN_DASH 3
 
+/* m8-soma-engine-r3 5: his holding-up pose. soma.c struct Up at 0x030067E2: +0 bit 6 he stood with UP held this
+ * frame (Aria's standing path counting), bit 7 the pose shows; +1 the low byte of soma.c's frame count (+0x1C) when
+ * +0 was written, so that a frame whose update did not reach the standing path does not read an old one. Aria plays
+ * 23 (frames 58, 57, 56, 20, 56, 57: he turns his back, his coat swinging), once, holding its last frame; it takes
+ * the place of whatever the standing path would show (the walk's stop, the stand-up, a swing's recovery, the
+ * landing), and a landing with UP held shows the stand, not the landing (measured: tools/spikes/soma-mode/hold_up.py). */
+#define UP_N (*(volatile u8 *)0x030067E2)
+#define UP_STAMP (*(volatile u8 *)0x030067E3)
+#define S_FRAMES8 (SOMA[0x1C])
+#define UP_HELD 0x40
+#define UP_POSE 0x80
+#define AN_UP 23
+#define UP_NOW() (UP_STAMP == S_FRAMES8 ? UP_N : 0u)    /* read only where the standing branches need it */
+
 struct Anim {               /* soma-all: at 0x03006070 (0x03006040 is the weapon state), after soma.c's state; same ASSUMED-free range */
     u8 anim, entry, timer, frame;
     u8 wasGrounded, lastDir, airTime, crouched;
@@ -169,6 +183,8 @@ static void play(unsigned n)
 #define C_KEEP (CMB[7])     /* lane W, W2: change to C_ANIM keeping the entry and tick (combat.c sc_landed) */
 extern unsigned sc_draw(unsigned slot, unsigned prio);
 extern unsigned sc_draw_front(unsigned slot, int bx, int by, unsigned left, unsigned prio);   /* m8 35: the ghost */
+extern unsigned sc_lv_frame(void);              /* m8-soma-engine-r3 8: the LEVEL UP sign's clock; 1 while all stands */
+extern unsigned sc_lv_draw(unsigned slot, int bx, int by, unsigned prio);  /* and its pictures (only while it stands) */
 extern void sc_transfer(void);
 extern unsigned sc_spear_active(void);
 extern const u16 *sc_soul_palette(void);
@@ -295,10 +311,14 @@ static void choose(void)
             play(AN_CROUCH_DOWN);
         else if (a == AN_CROUCH_DOWN && anim_done())
             play(AN_CROUCH);
+    } else if (UP_NOW() & UP_POSE) {
+        play(AN_UP);                         /* m8-soma-engine-r3 5: UP held standing, the count at 4 (soma.c up_step) */
     } else if (a == AN_CROUCH || a == AN_CROUCH_DOWN || a == AN_REC_CROUCH || a == AN_SLIDE) {
         play(AN_STAND_UP);                   /* m5: and a slide without DOWN (Aria: 31, then 10 for 6 frames) */
     } else if (!A.wasGrounded && !moving && a != AN_FALL) {
-        play(AN_FALL);                       /* stage 4: Aria's landing animation (13) when he lands standing */
+        /* stage 4: Aria's landing animation (13) when he lands standing; m8-soma-engine-r3 5: with UP held on the
+         * landing frame Aria shows the stand instead (measured) */
+        play((UP_NOW() & UP_HELD) ? AN_STAND : AN_FALL);
     } else if (a == AN_FALL && !anim_done() && !moving) {
         /* the landing plays out */
     } else if (moving && dir != A.lastDir && A.lastDir) {
@@ -517,7 +537,7 @@ void soma_update_graphics(void)
 
 void sa_hero_draw(void)
 {
-    unsigned slot, prio, p, need;
+    unsigned slot, prio, p, need, lv;
     if (!S_ON) {
         sa_SamusDraw_orig();            /* soma-fix: flag clear, Samus is drawn by Fusion's own routine */
         return;
@@ -546,8 +566,14 @@ void sa_hero_draw(void)
      * on the frame she had (measured on the demo image: one frame for the 79 frames of a transition); his animation ran
      * on, so he walked on the spot at every door. His frame is kept the same way. The dying sequence has its own
      * sub-mode and its own clock (LIFE_DIE_T). */
+    /* m8-soma-engine-r3 8: the LEVEL UP sign's clock (combat.c); while the game stands still for it his frame is kept,
+     * as Aria keeps his entity still */
+    lv = *(volatile u8 *)0x0300648A ? sc_lv_frame() : 0;  /* (combat.c struct Lv +0: tested here, no call on an
+                                                             * ordinary frame: the lag-sensitive swing, r3 2.7) */
 #ifndef SOMA_MUT_DOOR_ANIM                  /* the soma-carried check's deliberate breakage: the animation runs on */
-    if (POSE == SPOSE_DYING || sa_gSubGameMode1 == 2)
+    if (!lv && (POSE == SPOSE_DYING || sa_gSubGameMode1 == 2))
+#else
+    if (!lv)
 #endif
     {
         choose();
@@ -565,6 +591,8 @@ void sa_hero_draw(void)
     need = 2;
     if (slot + need > 128)
         return;
+    if (lv && slot + need + 2 <= 128)
+        slot = sc_lv_draw(slot, x, y, prio);    /* m8-soma-engine-r3 8: the LEVEL UP sign, in front of all of his */
     if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
         slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */
     if (panel_on()) {
