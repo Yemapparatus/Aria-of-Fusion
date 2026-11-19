@@ -243,3 +243,14 @@ session that took the batch's other notes). Check `soma-menu` (its new steps); V
 - `make samus-mode` SHA-1 e7a0c868ab0c18493482d7fa119f73bf94086843, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` ff262832e448a286aa83c5f1a8570488cc4d05d4.
 - Nobody has played it.
+
+### 6.2 Merged with the fixes of `m8-soma-mode.md` 60 (2026-11-19)
+
+- The lead's word: "merge the fixes branch and rebuild the playtest image". `refs/heads/claude/jolly-moser-e4c7cf`
+  (e9fc955) merged without conflict; the merge was concluded in the main checkout by commit 31cbfb9 (two parents,
+  99541a5 and e9fc955), whose message is another session's directives entry.
+- The suite on it: 197 unit tests OK; 248 of 249 emulator checks PASS; `soma-weapon-gfx-mars-demo` FAILs, the known
+  failure of `m8-soma-mode.md` 58.2.
+- `make samus-mode` SHA-1 dcc31940067e9455402d8cdb2ef54491cf05958c, byte for byte the image `soma-menu` and
+  `soma-fixes-1119e` pass on in that run (VERIFIED); `make demo` 3f6e6fb7898bf7e75ba196d2762ca7596f88f89e.
+- Nobody has played it.
