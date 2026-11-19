@@ -188,3 +188,6 @@ soma_a_cato_sheet               0x081E297C  data   aria     # Catoblepas's cloud
 soma_a_cato_palette             0x0820B6BC  data   aria     # its 16 colours (after a 4-byte header at 0x0820B6B8; OBJ row 3 in Aria)
 soma_a_cato_sprite              0x08237884  data   aria     # its sprite (frames +4, animations +12; the cloud is animation 0)
 soma_a_cato_vy                  0x080E1A64  data   aria     # 3 x s32 16.16: the clouds' vertical speeds less 0.5, by turns (SkillCatoblepasUse +0x26)
+# m8-soma-mode.md 63 (61 on its branch): the element hit graphics (elemfx.c)
+sa_aria_fx_sprite               0x0820ED60  data   aria     # Aria's common effects' sprite (cvaos sub_0806B5DC): +4 frames (16 B), +12 animations
+sa_aria_common_sheet            0x081C15F8  data   aria     # Aria's common sheet's cells (0x081C15F4 after its 4-byte header): 16 tiles a row, rows 0x200 apart

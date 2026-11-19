@@ -455,6 +455,10 @@ void sa_hero_transfer(int update_palette)
     }
     sw_transfer();              /* lane W (weapons.c): the weapon's tiles, 0x10-0x1F and 0x30-0x3F */
     sc_transfer();              /* stage 4: the thrown soul's tiles, while one is out */
+    {
+        extern void soma_efx_transfer(void);
+        soma_efx_transfer();    /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics' tiles and colours */
+    }
     if (panel_on()) {           /* m8 43: the elevator's floor panel */
         unsigned nt = GI_AC_TOP_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_TOP_LEN;
         unsigned nb = GI_AC_BOT_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_BOT_LEN;
@@ -611,6 +615,10 @@ void sa_hero_draw(void)
         return;
     if (lv && slot + need + 2 <= 128)
         slot = sc_lv_draw(slot, x, y, prio);    /* m8-soma-engine-r3 8: the LEVEL UP sign, in front of all of his */
+    if (POSE != SPOSE_DYING) {
+        extern unsigned soma_efx_draw(unsigned slot, unsigned prio);
+        slot = soma_efx_draw(slot, prio);       /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics */
+    }
     if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
         slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */
     if (panel_on()) {

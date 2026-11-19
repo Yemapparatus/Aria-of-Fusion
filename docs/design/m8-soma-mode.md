@@ -2229,6 +2229,16 @@ emulator frame, the playtest image, MARS demo base):
   **A piece of its own:** draw the heavy weapon's picture a frame after its computation on purpose, as Aria shows it,
   instead of through a lag, and make `turn32` cheaper; then the check holds whatever moves.
 
+**Resolved (2026-11-19, `m8-soma-weapons.md` 18).** Measured on the check's own image and runs, the reading above was not
+right: without a lag the station shows Aria's turn step on Aria's frame (vanilla: equal on every frame, no lag in the
+swing), and the MARS demo base failed because the press frame lagged, which put the station a frame **behind** Aria
+from the next frame on (VERIFIED, `tools/spikes/soma-weapon-timing/timing.py`). So nothing was shifted on purpose: the
+lag was removed. The turn and the unpack run as ARM code from IWRAM 0x03006840-0x03006BFF, a turn already in the buffer
+is not made again, and a heavy weapon's first parts are unpacked before the press. Both checks pass, also with 0x126
+bytes added to `amenu.c` and with 0x80A bytes added to `soma_gfx.c` (each tried, then removed). The heaviest swing frame
+has about 20 scanlines spare on the MARS demo base. The lag probe above, before against after: Main Deck room 8 10 and 9
+lags, the tube room 7 and 1; after, 0 in all four (VERIFIED).
+
 ## 59. The Super Missile souls, Mandragora as a power bomb, Zazabi's grab (2026-11-19)
 
 The lead's decisions in `00-lead-directives.md` (2026-11-19: "advanced souls break Super Missile Gerons", "Mandragora as
@@ -2271,10 +2281,10 @@ graphics are not built yet (60.1). Check `soma-fixes-1119e` (`tools/README.md`);
 | His menu: a category's items only after A; the cursor on the last used | Not here: the menu's session, the lead's words forwarded (`m9-soma-menu.md`). |
 | Sprites invisible after his menu (the Gadora, the blue X) | Not here: the menu's session, the lead's words forwarded. |
 | The low-health alarm plays all the time; only under 30 HP | Built. Fusion's alarm (mf `SamusCheckPlayLowHealthSound`: song 0x8D every 16 frames while `gEquipment.lowHealth`) followed Samus's flag, which her energy sets (its HUD at an energy change, `life.c` `kit_arrival` from her record). Now Samus's function table word for it (0x0828FD14, patch `soma-low-health`, every base) leads to `life.c` `soma_low_health`: with Soma the hero the flag is his HP under 30 for the call, hers put back after. Check step `alarm` (her flag on, his HP 300: no alarm in 70 frames; his HP 20: 4; mutation `alarm`: 5 with her flag at HP 300, the lead's "permanently playing", VERIFIED). Why her flag was on in the lead's play was not looked for: with this it no longer matters while he plays. |
-| A weapon's element shows its hit graphic (Rahab's ice puff) | Not built (60.1). |
+| A weapon's element shows its hit graphic (Rahab's ice puff) | Built after this commit, on the lead's word (63); read in 60.1. |
 | With Galamoth the blue X avoid him; absorbed for health, not held | Built. Galamoth is his Varia Suit (33). Fusion's blue X read Samus's Varia bit (mf `blue_x.c`): with it the absorption takes nothing and asks no hurt, gives 30 energy with its own sprite and sound, and on MARS the blue X flee (MARS's `story-flags.s` puts the Varia bit in place of `EventCheckAfter_ReachedTopOfRoomAfterVaria`, read). The blue X's entry of the primary sprites' AI table (0x0879A46C, patch `soma-blue-x`, every base) leads to `xpar.c` `soma_blue_x`: with Soma the hero and Galamoth on, Fusion's own AI runs with the Varia bit set and her energy at 0, what it gives is his (1 HP an energy unit, as an X's), her kit is put back after the call. Check step `galamoth` (one spawned 50 px away flies off; one held on him: HP 200 to 230, no hurt, her energy 99 and suit byte unchanged on every frame; mutation `galamoth`: it comes to him and drains, VERIFIED). On the vanilla base the flee follows Fusion's event, not the bit (INFERRED; the Soma mode is MARS-based). |
 
-### 60.1 The element hit graphics, read (not built)
+### 60.1 The element hit graphics, read (built in 63 and 64)
 
 Aria's hit (cvaos `sub_0806B7D8`, after its `PlaySong`): `sub_0806B658` takes the point between the weapon's and the
 enemy's boxes, and `EntityCreateInRange(0x49, 0xCF, sub_0806B5DC)` makes the effect there (+0x42, +0x46), its element
@@ -2470,3 +2480,150 @@ The placement checks gave him each spot's things by a poke, which is why it was 
 - `make samus-mode` SHA-1 2b0a9ef98ac9be04d8314f115875b54262fa89d2, byte for byte the image `soma-stone` passes on
   (VERIFIED); `make demo` d11760492806b819bf9c7e4459e51fa7cf5a9af9 (unchanged: the demo carries no Soma pickups).
 - Not walked: reaching the Wide Core-X as Soma by himself (the check warps there). Nobody has played it.
+
+## 63. Built: the element hit graphics (2026-11-19)
+
+(Sections 63 and 64 were 61 and 62 on their own branch, `refs/heads/claude/jolly-moser-e4c7cf`; renumbered at round 4's
+integration, 65, beside the trunk's 61 and 62.)
+
+The lead's note of 60 ("Rahab's sword needs its visual ice "puff" when hitting non-resistant enemies. Check this for
+all elements, each has a unique graphic to go with their sound effect"), built after 60's commit on the lead's word.
+`src/soma/elemfx.c` (one call from `soma.c` `swing_hit`, two from `soma_gfx.c`: the drawing and the VBlank's copy;
+`combat.c` `sc_lv_free_slot`); check `soma-fixes-1119f`; spike `tools/spikes/soma-mode/elem_fx.py`.
+
+- **Aria, measured in the castle** (`elem_fx.py`: Soma on 00-03's zombies, the hardware OAM's entries whose tiles
+  equal cells of the common sheet; VERIFIED): Rahab's Sword on a zombie (weak to Slash) shows Slash's effect (60.1's
+  animation 13, palette row 8), Vjaya (its attribute 0x08 is Thunder, not Dark) Thunder's (animation 16, row 6). Each
+  part's cell, size, place from the effect's point, flip (the effect's random one, mirrored, and the part's own) and
+  each sprite frame's duration are the sprite's data; the effect shows first on the frame of the hit's damage number.
+  Aria's OBJ rows 6, 7 and 8 are the ROM's 0x08209A40, 0x08209A60 and 0x08209A80 (the 32 bytes found there). So the
+  elements' bits are 0x01 Slash, 0x02 Flame, 0x04 Ice, 0x08 Thunder, 0x10 Dark, 0x20 Holy, as Aria's code orders them.
+- **Built:** on each sprite his blade hurts or blocks (`swing_hit`'s landed hits) with a weapon whose element index n is
+  2 or more (sound.c's rule: the weapon's elements; the station's enemies have no weaknesses yet), an effect at Aria's
+  point (`sub_0806B658`: across, the middle of where the blade's box and the sprite's meet; down, the middle of the
+  blade's box; inside the sprite's box), flipped by the frame counter's low bit (Aria: its random number). It is drawn
+  from the hit's frame with Aria's animation n, its parts as OAM entries in front of his parts (priority one over his,
+  so in front of the station's sprites as Aria's is in front of its enemy), its tiles copied from Aria's common sheet
+  into columns 8-31 of the free sprite graphics slot the LEVEL UP sign uses (the sign takes 0-4) when its frame changes,
+  Aria's row in that slot's palette row while it is out; at most two at once; gone when its animation ends or the room
+  changes. Plain and Slash hits (n 0 and 1) have effects in Aria too and are not drawn, as their sound is not played.
+  Per frame with none out: two loads in the drawing and two in the VBlank.
+- **The check** (`soma-fixes-1119f`): Laevatain (flame), Rahab's Sword (ice), Vjaya (thunder), Kaladbolg (dark),
+  Mystletain (holy) each swung once at a held Hornoad: on every frame of each animation the entries, their tiles in VRAM
+  and the palette row are Aria's data (read from the ROM by the check, not from the unit), and the point is Aria's rule
+  on the blade's box and the Hornoad's; nothing after (VERIFIED, all five; 40, 34, 25, 18 and 37 frames). The ice puff
+  was looked at in the check's picture: in front of the Hornoad. Mutation `fx` (`SOMA_MUT_NO_ELEMENT_FX`): no effect,
+  FAIL (VERIFIED).
+- **Not done:** his souls' hits (Aria's red souls have elements too) draw nothing; the effect is not drawn while the
+  LEVEL UP sign shows a different row (its colours there) or while a broken canister's pictures are out; with no free
+  sprite graphics slot in the room there is none (INFERRED rare: 17 of Fusion's 130 sets reach slot 7).
+
+### 63.1 State at the commit
+
+- `soma-fixes-1119f` PASS (about 25 s); its mutation `fx` FAIL (VERIFIED, run here).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 249 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo`
+  FAILS, 58.2's known failure (its fix is on its own branch, not in this one).
+- `make samus-mode` SHA-1 8d0045ebceb73e7daafa52e0bb0690d8550d0665, byte for byte the image `soma-fixes-1119f` passes on
+  (VERIFIED; the check run again alone after the suite). `make demo` 84e922c4dde87cf09c4d31c7d967ac497b898faf.
+- Nobody has played this image.
+
+## 64. The plain hit effect; the heavy weapon's fix merged (2026-11-19)
+
+The lead after 63: "I do want the plain and slash effects, add that and merge the heavy weapons commit as well"
+(`00-lead-directives.md`).
+
+- **Aria's rule, read** (cvaos `sub_0806B7D8`, 0x0806B9C8-0x0806BA06): for an enemy with no weak element (and none
+  resisted) n is Holy 6, else the highest of Dark 5, Thunder 4, Ice 3, Flame 2, else the scan's 1 for Slash, which is
+  then made 0: a weapon with no element but Slash, or none, shows the plain effect (animation 7, row 8). Slash's own
+  effect (13, row 8) comes from the other branch, for an enemy weak to Slash (the castle's zombies: 63's measurement).
+- **Built:** `elemfx.c` draws an effect for every hit of his blade (n 0 too), by that rule. The station's enemies have
+  no weaknesses yet, so plain hits show the plain effect and Slash's waits for them (**Reading**, in the directives).
+  Sounds unchanged: only n of 2 or more plays its element's song (`sound.c`); plain hits keep the station's own.
+- **The check** (`soma-fixes-1119f`): the Knife and the Broadsword (a heavy weapon) each draw the plain effect, every one
+  of its 8 frames Aria's data at Aria's point (VERIFIED). Mutation `plain` (`SOMA_MUT_NO_PLAIN_FX`, element hits only):
+  FAIL for those two only (VERIFIED).
+- **The merge:** 68b45fc (the heavy weapon's turn and unpack as ARM code from IWRAM 0x03006840-0x03006BFF, struct Wc
+  0x0300659C-0x030065AB; `m8-soma-weapons.md` 18) merged here. Conflicts in documents only (the check counts, the tools
+  table, 58.2's resolution note placed after 58.2). After it `soma-weapon-gfx`, `soma-weapon-gfx-mars-demo` and
+  `soma-fixes-1119f` PASS (VERIFIED); 58.2's known failure is gone.
+
+### 64.1 State at the commit
+
+- `soma-fixes-1119f` PASS; its mutations `fx` and `plain` FAIL (VERIFIED, run here).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 250 emulator checks PASS, none failed or skipped (VERIFIED).
+- `make samus-mode` SHA-1 a7dfffe3dc31a328071aae8266002e86500864b8, byte for byte the image `soma-fixes-1119f` passes on (VERIFIED). `make demo` 557ecd677038a76993d2d4536bc245ec6dc51c7e.
+- Nobody has played this image.
+
+### 64.2 The menu's fixes merged
+
+The lead: "Yes, merge it" (99541a5, his menu after the lead's play: lists before A, recently used first, sprites kept
+after it, blue souls numbered as Aria's; `m9-soma-menu.md` 6), merged here without conflicts; nothing of
+`m1/crossing-prototype` after it (its Ice Missiles work) is in this merge. After it: 197 unit tests OK, 250 emulator checks
+PASS, none failed or skipped (VERIFIED, `make test JOBS=10`). `make samus-mode` SHA-1
+1e8ca52f5221946979db14148555a9c6ff17102e, `make demo` 8eac4482b4b391732bad5b6698bfdf3945458c79. Nobody has played this image.
+
+## 65. Integration of round 4 (2026-11-19)
+
+Round 4 (`m8-orchestration.md` 12; the lead's order in `00-lead-directives.md`, 2026-11-19, "Soma's round 4 with
+parallel lanes") runs every lane in its own worktree, branched from `m1/crossing-prototype` at 2a4a866 (10d44e6 with
+the Doppelganger's entry). The integration merges in its own worktree, branch `claude/r4-integration-d11520`, cut
+from 10d44e6, with `git merge --no-ff`; it does not merge into `m1/crossing-prototype` and does not push (the lead
+merges the branch). Shared documents (this one, `m3-heroes.md`, `CLAUDE.md`, `tools/README.md`, `docs/README.md`) are
+the integration's; lanes list what to add.
+
+| Branch, at | Merge | What |
+|---|---|---|
+| `claude/jolly-moser-e4c7cf` 508cd9e | this section's commit | the playtest fixes after e9fc955: the element hit graphics (63), the plain hit effect and the heavy weapon's turn from IWRAM (64; 68b45fc of `claude/angry-pike-7ae57d`, `m8-soma-weapons.md` 18), the menu's merge (64.2) |
+
+### 65.1 The fixes branch
+
+- **The heavy weapon's commit comes with it.** The fixes branch had merged 68b45fc (the tip of
+  `claude/angry-pike-7ae57d`; nothing of that branch is beyond it, VERIFIED `git log`) at 9fa6361, on the lead's word
+  "merge the heavy weapons commit as well" (`00-lead-directives.md`, "the plain and Slash hit effects; the heavy
+  weapon's fix merged", about 14:44). The integration's brief said to leave `angry-pike` unmerged after the lead's
+  "Play as is", which was said earlier that afternoon (about 14:00, in another session; INFERRED from that session's
+  last activity); the later word is followed. To leave it out would mean taking 9fa6361 back out of the fixes branch.
+- **Section numbers.** Both sides had added a 61 and a 62. The trunk keeps its 61 (the Ice Missiles) and 62
+  (Mandragora at the Wide Core-X); the fixes branch's 61 and 62 are 63 and 64 here, and every reference to them was
+  changed (`elemfx.c`, `soma.c`, `soma_gfx.c`, `combat.c`, `symbols.txt`, `soma_fixes_1119f.py`, `tools/README.md`,
+  `m3-heroes.md`, the directives).
+- **Conflicts** (each read after the merge): `CLAUDE.md` and `tools/README.md`'s counts; `tools/README.md`'s check
+  rows (`soma-stone` and `soma-fixes-1119f` both kept); the directives (the fixes branch's entry placed by time, after
+  the Ice Missiles' entry and before Mandragora's move); `m3-heroes.md` 6 (below); `symbols.txt` (both blocks kept);
+  this document (above). Code merged without conflict.
+- **Where they meet** (VERIFIED, `m3-heroes.md` 6 and the addresses in `src/soma/` compared): IWRAM struct Efx
+  0x030066C8-0x030066E5 (63) and struct Breath 0x03006700-0x0300675B (61), with lane B's old reserve
+  0x030066E6-0x030066FF and lane O's 0x0300675C-0x0300677F between and after them unused; the unit's IWRAM code
+  0x03006840-0x03006BFF and struct Wc 0x0300659C-0x030065AB (64). OBJ tiles: Cockatrice's and Catoblepas's in
+  0x80-0x95 and 0xA0-0xB5 (row 2); the element effects in columns 8-31 of the LEVEL UP sign's slot (slot 7's
+  0x3C8-0x3DF and 0x3E8-0x3FF in most rooms) and that slot's row. Nothing is claimed twice.
+- **The lead's "Add the elemental hit graphics" (60.1):** built for his blade's hits by 63 and 64 (Flame, Ice,
+  Thunder, Dark, Holy and the plain effect; `soma-fixes-1119f` with mutations `fx` and `plain`). **Open:** his souls'
+  hits (Aria's red souls have elements) draw none; Slash's own effect waits for the station's enemies to have
+  weaknesses (the lead: "We will discuss enemy resistances later").
+
+### 65.2 The per-frame budget on MARS
+
+Measured with `tools/spikes/soma-weapon-timing/timing.py mars-demo` (its default runs: Claimh Solais standing, the
+Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on the merged code (VERIFIED, run here):
+
+- `SW_PROF`: the heaviest swing frame (the frame after the press, standing) enters the heavy draw at line 169 and
+  leaves it at 192 (scanlines from the V-blank's start); crouched 157 to 180. The fixes branch's tip (508cd9e) and
+  68b45fc alone give the same lines (192 and 191): the trunk's work since 99541a5 (the Ice Missiles, Mandragora's
+  move) adds nothing measurable to a swing frame.
+- `SW_BURN` (about 100 turns to a scanline, on every heavy frame): 500 and 1000 no lag; 1500 a lag (14 station frames
+  off Aria's); 2000 30 frames off, on the merge, on 508cd9e and on 68b45fc alike.
+- **So the margin is about 10 to 15 scanlines** (12,000 to 18,000 cycles) on the MARS demo base's heaviest swing
+  frame, not the 20 that `m8-soma-weapons.md` 18.4 recorded; the same on 68b45fc, so it was never 20 in these runs
+  (INFERRED: how 18.4's +20 was run is not written; its note there). Per-frame work that lanes add to his swing
+  frames eats it; `soma-weapon-gfx-mars-demo` reports the station a frame behind when it runs out.
+
+### 65.3 State at the merge
+
+- The suite (`make test JOBS=10`): 201 unit tests OK; 251 emulator checks PASS, none failed or skipped (VERIFIED).
+  `soma-weapon-gfx-mars-demo` passes: 58.2's known failure is gone on this line too (the trunk's 61.4 and 62.1
+  recorded it failing). The run took about 12 minutes, with four other lanes' emulators on the laptop at once.
+- `make samus-mode` SHA-1 749f829fe2509d00aee40dec576a7a5b35ec6fe7, byte for byte the image `soma-fixes-1119f`,
+  `soma-stone`, `soma-menu` and `soma-fixes-1119e` pass on (VERIFIED). `make demo`
+  f56acdf2dcbf22274470d1f293830cd9df7ba6c3.
+- Nobody has played this image.

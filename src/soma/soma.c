@@ -649,6 +649,10 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if (any)
             boss_any_weapon_hit();
         landed++;
+        {
+            extern void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b);
+            soma_efx_hit((u32)i, l, r, t, b);   /* m8-soma-mode.md 63 (elemfx.c): Aria's element hit graphic */
+        }
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = W.atk + W.frac[i];
         W.frac[i] = (u8)(dmg % k);

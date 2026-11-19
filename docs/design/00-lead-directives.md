@@ -2001,6 +2001,20 @@ What this fixes:
   (5/5) gives him **Undine, Catoblepas and Cockatrice**; the two leave their Sector 2 canisters.
 - **Reading (to be confirmed):** in the castle the two souls keep Aria's own stone.
 
+## 2026-11-19: the plain and Slash hit effects; the heavy weapon's fix merged
+
+After `m8-soma-mode.md` 63 (element hits only; 61 on its own branch):
+
+> I do want the plain and slash effects, add that and merge the heavy weapons commit as well
+
+What this fixes:
+
+- **Every hit of his blade shows Aria's hit effect**, the plain one when the weapon has no element (Aria's for an enemy
+  with no weak element). **Reading:** Slash's own effect is Aria's for an enemy weak to Slash; the station's enemies have
+  no weaknesses yet (the lead: "We will discuss enemy resistances later"), so it comes with them.
+- **The heavy weapon's turn from IWRAM (68b45fc, `m8-soma-weapons.md` 18) is merged** with the batches of
+  `m8-soma-mode.md` 58-60 and 63.
+
 ## 2026-11-19: Mandragora at the Wide Core-X, with Hrunting
 
 The lead found the Sector 5 data room's pad down on a return, so the Soma mode's "Sector 5 data room 2" spot, where

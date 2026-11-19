@@ -2099,6 +2099,12 @@ static u32 lv_free_slot(void)
     return 0;
 }
 
+/* m8-soma-mode.md 63: elemfx.c's effects take the same slot (its columns 8-31). */
+u32 sc_lv_free_slot(void)
+{
+    return lv_free_slot();
+}
+
 /* hero.c, a kill that raised his level (sc_level_up): the sign begins on this frame. */
 static void lv_begin(void)
 {
