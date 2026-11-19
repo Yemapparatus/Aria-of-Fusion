@@ -357,6 +357,9 @@ def bluex():
               "low", t.read(0x0300131F, 8))
         if os.environ.get("EN0"):
             t.write(0x03001310, 16, int(os.environ["EN0"]))
+        if os.environ.get("GAL"):
+            t.write(0x03006391, 8, 1)               # struct Water +1: Galamoth on (combat.c sc_resolve's)
+            t.write(0x03006030, 16, 200)
         slot = spawn(t, 0x74, y - 80, x + 120)
         t.keys(os.environ.get("KEYS", "RIGHT"))
         last = None
@@ -366,6 +369,8 @@ def bluex():
             row = (t.read(0x03001245, 8), t.read(SW.F_X, 16), t.read(0x03001310, 16), t.read(0x0300131F, 8),
                    t.read(0x03006030, 16), sp[0x24], sp[0] & 1, t.read(0x03001249, 8), t.read(0x03006038, 8),
                    t.read(0x03006003, 8))
+            if os.environ.get("GAL"):
+                row = row + (sp[2] | sp[3] << 8, sp[4] | sp[5] << 8, t.read(0x0300131C, 8))
             if os.environ.get("EN0"):
                 row = row + (t.read(0x03006360, 16), t.read(0x03006366, 16))
             if row != last:

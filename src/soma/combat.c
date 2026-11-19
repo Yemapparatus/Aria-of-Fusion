@@ -758,12 +758,20 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
     return all;
 }
 
-/* A blue soul's touch (Buer's wheels, the dash): counted for the checks. */
+/* A blue soul's touch (Buer's wheels, the dash): counted for the checks. m8-soma-mode.md 60 (the lead, 2026-11-19:
+ * "Make Blue souls valid damage options for enemies and bosses"): it hurts every sprite some weapon of Samus's can
+ * hurt (any weakness of mf WEAKNESS_CHARGE_BEAM to WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK), bosses on their own scale
+ * (boss.c boss_k), no longer only those weak to the gate the soul opens (48); a sprite with no weakness (the blue X,
+ * Zazabi's body) or immune takes nothing, as from Samus. */
+#define WEAK_ANY 0x3F
 static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak)
 {
     u32 d;
 #ifdef SOMA_MUT_SOULS_HARMLESS  /* the soma-balance check's breakage: the souls hurt nothing, as before */
     return;
+#endif
+#ifndef SOMA_MUT_BLUE_GATE_ONLY     /* the soma-fixes-1119e check's breakage: the gate's weakness only, as before */
+    weak = WEAK_ANY;
 #endif
     d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, BLUE_TOUCH_COOL);
     if (d) {

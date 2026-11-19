@@ -527,6 +527,30 @@ u32 soma_life_frame(void)
     return hazard_step();
 }
 
+/* m8-soma-mode.md 60 (the lead, 2026-11-19: "The low-health alarm is permanently playing now. It should only play if
+ * player health is less than 30HP"). Fusion's alarm (mf samus.c SamusCheckPlayLowHealthSound: song 0x8D every 16
+ * frames while gEquipment.lowHealth, not while dying or held) reads Samus's flag, which her energy sets (mf hud.c, at an
+ * energy update; life.c kit_arrival from her record), so while he played it followed her energy. Reached through
+ * sSamusPlayLowHealthSoundFunctionPointer (patches.json "soma-low-health"): with Soma the hero the flag is his HP under
+ * SOMA_LOW_HP for the call, Samus's own put back after it. */
+#define LOW_HEALTH (sa_gEquipment[0x0F])
+#define SOMA_LOW_HP 30
+extern void sa_SamusCheckPlayLowHealthSound(void);
+void soma_low_health(void)
+{
+    u8 keep;
+    if (!SOMA_ON) {
+        sa_SamusCheckPlayLowHealthSound();
+        return;
+    }
+    keep = LOW_HEALTH;
+#ifndef SOMA_MUT_LOW_HEALTH_HERS        /* the soma-fixes-1119e check's breakage: her flag decides, as before */
+    LOW_HEALTH = (u8)(SOMA_HP < SOMA_LOW_HP);
+#endif
+    sa_SamusCheckPlayLowHealthSound();
+    LOW_HEALTH = keep;
+}
+
 /* His death begins (soma.c, after Fusion's SamusSetHurtPose made the dying pose). Fusion's sequence runs on Samus's
  * code as before (black, the sound, the white flash, the counter that ends in game mode 8 and the kernel's restore),
  * with two changes, both by starting its stage byte (gSamusAnimationInfo.loadingSave) at 1 instead of 0:

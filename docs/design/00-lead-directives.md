@@ -1952,3 +1952,51 @@ What this fixes:
   knockback). **Reading:** its circling shields too, as his weapons hurt them.
 - **The batch is committed with `soma-weapon-gfx-mars-demo` failing**, recorded as a known failure (`m8-soma-mode.md`
   58): the heavy weapon's picture timing on the MARS demo base is a piece of its own.
+
+## 2026-11-19: playtest notes after the menu
+
+> * Make Blue souls valid damage options for enemies and bosses
+> * There's a couple small menu discrepancies. Compare to vanilla Aria. Items in a category aren't shown until the
+>   category is selected with A. Also category ordering should have a basis in the most recent soul or item used
+>   before. This allows for smooth and quick menuing
+> * Graphics are breaking after vising the menu. The Gadora and the ice X disappeared after pausing and unpausing. They
+>   were still there, but invisible.
+> * The low-health alarm is permanently playing now. It should only play if player health is less than 30HP
+> * Rahab's sword needs its visual ice "puff" when hitting non-resistant enemies. Check this for all elements, each has
+>   a unique graphic to go with their sound effect
+> * After obtaining Galamoth, Ice-X should avoid Soma, and he should absorb them like normal X and gain extra health
+>   without being stunned. Compare to vanilla Fusion behavior
+
+What this fixes:
+
+- **His blue souls hurt enemies and bosses.** **Reading:** the blue souls that hurt in Aria (Buer's wheels, Black
+  Panther's dash) hurt every station sprite and boss that takes damage, not only those with the Fusion weakness of the
+  gate they open (`m8-soma-mode.md` 48); the Giant Ghost and the Giant Bat, which hurt nothing in Aria (measured, 48),
+  stay harmless.
+- **His menu as Aria's**: a category's items show only once the category is chosen with A, and the cursor starts on
+  the soul or item used last; **the station's sprites keep their pictures after his menu** (the Gadora and the blue X
+  were invisible after it). The menu's (`m9-soma-menu.md`, its session).
+- **Fusion's low-health alarm sounds only while his HP is under 30** (Samus's energy no longer decides it while he
+  plays).
+- **A weapon's element shows its hit graphic** as in Aria (Rahab's Sword's ice puff, each element its own), with the
+  element's hit sound (`m8-soma-mode.md` 57).
+- **With Galamoth (his Varia Suit, `m8-soma-mode.md` 33) the blue X flee from him and he absorbs them as other X**,
+  gaining health and not held; as Fusion's blue X do with Samus once she has the Varia Suit.
+
+## 2026-11-19: his Ice Missiles are Catoblepas and Cockatrice, with Fusion's freeze
+
+> Just had an idea. There should be some logical equivalent to ice missiles, enabling Soma to freeze enemies and use
+> them as platforms. Award Catoblepas and Cockatrice souls as the ice missile equivalent, and impart Fusion's freezing
+> effect instead.
+
+What this fixes:
+
+- **On the station, Catoblepas's and Cockatrice's stone is Fusion's freeze:** an enemy they catch is frozen as
+  Fusion's Ice Missiles freeze it, and he can stand on it, in place of Aria's petrification. This settles the open
+  choice of `m8-soma-souls.md` ("its stone: Fusion's freeze, or nothing").
+- **They are his Ice Missiles in the mode's progression.** VERIFIED (`m8-soma-mode.md`, upgrade table): the Ice
+  Missiles' place, Sector 5 data room 1 (5/5), gives him Undine today, and Catoblepas and Cockatrice sit in the
+  grey-soul canisters of Sector 2 rooms 25 and 50.
+- **Reading (to be confirmed):** both souls come to him at the Ice Missiles' place (5/5), leaving their Sector 2
+  canisters; whether Undine stays there with them is asked of the lead. In the castle the two souls keep Aria's own
+  stone.
