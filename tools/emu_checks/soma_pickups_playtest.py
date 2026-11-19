@@ -55,8 +55,7 @@ FIRST = (0, 35, 78, 14, 65)              # area, room, a door of it, the block: 
 CANISTER = (1, 52, 113, 13, 7)           # a canister of five souls (Sector 5 room 50's has four since 2026-11-18)
 DATA_ROOM, DATA_DOOR = 39, 90
 CORES = [(0x3F, 1, "Arachnus"), (0x44, 5, "Zazabi")]
-WORD = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red soul", "blue soul": "Blue soul",
-        "yellow soul": "Yellow soul", "ability soul": "Ability soul"}
+WORD = SP.WORDS
 
 
 def doors_ok(rom):
@@ -271,7 +270,7 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     if P:
         res["problems"] = P
         return False, res
-    core_names = {s: [nm[c[0][0]][c[0][1]], WORD[c[0][0]]] for s, c in cores.items()}
+    core_names = {s: [nm[c[0][0]][c[0][1]], SP.kind_word(*c[0])] for s, c in cores.items()}
     t = T.Tracer(img, os.path.join(out, "tmp"), timeout=100)
     p = AP.Play(t, P)
     try:

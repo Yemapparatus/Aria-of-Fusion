@@ -48,8 +48,7 @@ PAD_X = 480                             # the data pad sprite's x (subpixels), a
 MISC_MAJORS = 0x030006AC + 8            # MARS MiscProgress.MajorLocations (u32 bits by major-location number)
 OFF = {"item": 0x38, "weapon": 0x58, "armor": 0x93}
 NIB = {"red soul": (0xC0, 0), "blue soul": (0xF8, 0), "yellow soul": (0x112, 0), "ability soul": (0x136, 0)}
-WORD = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red soul", "blue soul": "Blue soul",
-        "yellow soul": "Yellow soul", "ability soul": "Ability soul"}
+WORD = SP.WORDS
 CORES = [("charge", 0x56, 2, "Charge Core-X"), ("arachnus", 0x3F, 1, "Arachnus")]   # sprite id, MARS number, spot
 CORE_POSE, SSC_CORE_X_ABILITY, CORE_SLOT = 0x5E, 0x0C, 20
 
@@ -272,7 +271,7 @@ def soma_pickups_major(check="soma-pickups-major", base="mars"):
         if problems:
             break
         things[spot] = gets[k[0]][0]
-        names[spot] = [nm[things[spot][0]][things[spot][1]][:26], WORD[things[spot][0]]]
+        names[spot] = [nm[things[spot][0]][things[spot][1]][:26], SP.kind_word(*things[spot])]
     if problems:
         res["problems"] = problems
         return False, res

@@ -1726,3 +1726,57 @@ What this fixes:
 - **The waterfall is one way without the requirements:** from the Forbidden Area's side she passes it with or
   without them; towards it she still needs the Gravity Suit and a Speed Booster run or a shinespark
   (`m7-sixth-report.md` 34).
+
+## 2026-11-18: the second playtest of the Soma mode; the Buer hop; streamline the work
+
+> Notes from testing:
+>
+> * Red souls feel good so far
+> * Haven't gotten to Mega X
+> * No big deal on the red X
+>
+> Things I noticed:
+>
+> * The canister graphic is weird looking. If you're not able to reproduce the actual canister, then maybe something
+>   else that matches the Red/Blue/Yellow/Gray of each soul?
+> * The Core-X doesn't spawn more X when hit with a sword (it doesn't damage it, as intended, but it should spawn x
+>   pickups)
+> * Do any other red souls besides Winged Skeleton break missile blocks? If not, let's make it so all red souls can
+>   break missile blocks instead
+> * The scarf was listed as armor when it's an accessory
+> * Add the text descriptions from Aria to the pickups, and center the text in the boxes.
+> * Is is possible to make the color of the text boxes match the color of the souls picked up? If so, remove the "blue
+>   soul" description and do that instead
+> * Soma can't attack while hanging from a ladder or a ledge, he should be able to, as Samus does
+> * Yellow X give 30HP currently, it should be 10
+> * Soma doesn't seem to slow down in water
+> * The menu is functional but really tough to look at and not as easy to menu as Aria's. Can you make it look nicer
+>   or integrate it into the Samus equipment menu?
+> * Change text upon using recharge station to "HP and MP refilled"
+> * Swords can't hit floor level blocks while crouching
+> * Buer doesn't have a sound effect when activated (not a huge deal but would be nice)
+>
+> Most importantly, I hit a softlock in Sector 2 after picking up Buer because the game assumes that Bombs gives Samus
+> the ability to bomb herself in morph ball and get a little jump in ball form to get through little tunnels. What do
+> you suggest as a suitible equivalent to get Soma through these gaps? I don't want to do a room edit
+
+> Also, your last workflow took 2 hours just to do a simple X change. That's way too long for something like that.
+> Streamline your workflow please
+
+Offered a hop in the slide's body as Samus's bomb bounce (owned and A, equipped and R, or free), and for the menu an
+Aria-style page or Samus's menu, the lead chose:
+
+> Equipped, R
+
+> Aria-style page (Recommended)
+
+What this fixes:
+
+- **The Buer hop**: with Buer the equipped blue soul, R in the slide's one-block body (crouched or sliding) bounces
+  Soma up by Samus's bomb bounce, in that body, so he can get into the station's one-block holes with a lid over them.
+  Buer's own rule runs with it (its wheels, their MP). No room edits for these gaps (`m8-soma-mode.md` 55).
+- **His menu becomes an Aria-style page** (look and navigation as Aria's equipment menu), not part of Samus's.
+- **All red souls break missile blocks.** Red X colours stay as they are ("no big deal").
+- **Small fixes are done fast** (**Reading**): no lanes or workflow for them; batched in one session, the affected
+  checks while working and one full suite per batch, a mutation only where a check guards new behaviour, a row per fix
+  in the design document instead of a section.

@@ -262,7 +262,7 @@ def soma_pickups(check="soma-pickups", base="mars"):
         return False, res
     kind, n = things[0]
     nm = SP.names(aria)[kind][n]                                      # Aria's name (the user's Aria ROM)
-    names = [nm[:26], {"item": "Item", "weapon": "Weapon", "armor": "Armor"}[kind]]
+    names = [nm[:26], SP.kind_word(kind, n)]
     res["spot"] = {"minor_index": idx, "gets": [kind, nm]}
     inc_p = struct.unpack_from("<I", rom, TANK_INCREMENTS_PTR - 0x08000000)[0] - 0x08000000
     increment = struct.unpack_from("<h", rom, inc_p + 2 * 2)[0]       # (Tank_PowerBombs - 1) x 2: MARS's enum, 3

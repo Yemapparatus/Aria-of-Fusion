@@ -287,6 +287,21 @@ static s32 rest(s32 v, s32 dec)
  * the air runs (it does not end on leaving the ground), 0x03006177 slides begun in the air (diagnostic). */
 #define AIR_SLIDE (*(volatile u8 *)0x03006176)
 #define AIR_SLIDES (*(volatile u8 *)0x03006177)
+/* The Buer hop (the lead, 2026-11-18: Samus's bomb jump for him, "Equipped, R"): with Buer the equipped blue soul, R
+ * in the slide's one-block body on the ground (crouched or sliding) bounces him up in that body, as a bomb under the
+ * Morph Ball bounces Samus (mf samus.c SamusBombBounce and its mid-air pose: from the ground yVelocity
+ * SAMUS_BOMB_BOUNCE_Y_VELOCITY x 2 = 4 px/f, xVelocity 1.25 px/f toward a direction held; her gravity takes it 171
+ * sub-pixels, 42.75 px: computed from the code, not measured). His own gravity: HOP_VY is the speed that gives him the
+ * same rise (checked by soma-buer-hop). He moves 1.25 px/f with a direction held, keeps the low body to the landing, and
+ * so goes into a one-block hole at the hop's height (the station's lidded pockets, m8-soma-mode.md 16). Buer's own
+ * rule runs too (combat.c guard_step: R brings its wheels, which cost MP; no hop at 0 MP); in water without Skula
+ * none, as Samus's bomb does not bounce her there (gSamusPhysics.slowed). struct Hop at 0x030066A0 (lane B's unused
+ * reserve, m3-heroes.md 6): +0 on, +1 off the ground since it began, +2 hops begun. */
+#define HOP_ON     (*(volatile u8 *)0x030066A0)
+#define HOP_AIR    (*(volatile u8 *)0x030066A1)
+#define HOP_COUNT  (*(volatile u8 *)0x030066A2)
+#define HOP_VY     (-4520)          /* 4.41 px/f: his rise of 43 px under GRAVITY */
+#define HOP_VX     1280             /* 1.25 px/f */
 #define MVA (*(volatile s16 *)0x03006174)       /* struct Moves +0x34 (the struct is declared further down) */
 
 /* m5: Aria's jump control in the air (the fall, above): the cut when A is let go while rising, the float when A is
@@ -441,6 +456,16 @@ static void swing_box(const struct Prof *p, s32 t, s32 *l, s32 *r, s32 *tp, s32 
     *bt = y - y0 * 4;
 }
 
+/* The clip value of the block at a point (Fusion sub-pixels; gBackgroundsData +0x18 pClipDecomp, +0x1C width, +0x1E
+ * height), 0 outside the room. */
+static u32 clip_at(s32 ysub, s32 xsub)
+{
+    s32 bx = xsub >> 6, by = ysub >> 6, w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C);
+    if (xsub < 0 || ysub < 0 || bx >= w || by >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)))
+        return 0;
+    return (*(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18))[by * w + bx];
+}
+
 /* Zazabi, then blocks and hatches (Fusion's own ClipdataProcess with CAA_BEAM, as a beam's collision test does, at three
  * points down the box's leading edge), with the stage-4 box inside its class's window (classes past the thrust as the
  * sword, as before W2). */
@@ -454,10 +479,28 @@ static void swing_clip(void)
     boss_attack(&W.hitMask, l, r, t, b);    /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule (lane W:
                                              * with stage 4's box, as before W2) */
     xe = (sa_gSamusData.direction & KEY_RIGHT) ? r : l;
-    sa_gCurrentClipdataAffectingAction = CAA_BEAM;
     for (k = 0; k < 3; k++) {
         s32 ye = t + (b - t) * k / 2;
+        /* Only the calls that can act are made: standing the lower points had no action (nothing to do), and an air
+         * cell has nothing to break. The weapon's drawing runs close to the frame (m8-soma-weapons.md 5.2): the two
+         * extra calls of a crouched swing cost the MARS demo base a frame (soma-weapon-gfx-mars-demo, measured). */
+        if (k && S.move != 1)
+            break;
+        if (k && clip_at(ye, xe) == 0)
+            continue;
         if (xe >= 0 && ye >= 0) {
+            /* Fusion's ClipdataProcess clears the action each call, so with it set once only the top point ever
+             * acted (since stage 4), and a crouched swing never broke a block at floor level (the lead, 2026-11-18:
+             * "Swords can't hit floor level blocks while crouching"; tools/spikes/soma-mode/notes_1118.py). A
+             * crouched swing now acts at all three points. Standing and in the air only the top point acts, as
+             * before: all three there change more than was asked (hidden tanks revealed by swings, Mega-X's fight
+             * past soma-boss-megax's budget; m8-soma-mode.md 55, a choice for the lead). */
+#ifndef SOMA_MUT_SWING_CAA_ONCE     /* the soma-fixes-1118 check's breakage: the action set once, as before */
+            if (k == 0 || S.move == 1)
+#else
+            if (k == 0)
+#endif
+                sa_gCurrentClipdataAffectingAction = CAA_BEAM;
             sa_ClipdataProcess((u16)ye, (u16)xe);
             W.caaCalls++;
         }
@@ -1333,6 +1376,35 @@ struct Water {              /* at 0x03006390 */
 #define WT (*(volatile struct Water *)0x03006390)
 #define YELLOW_UNDINE 1
 #define YELLOW_SKULA 2
+
+/* The Buer hop (above, at HOP_ON): R pressed, on the ground, Buer equipped with MP, not in water without Skula. */
+static u32 hop_wanted(u32 nw)
+{
+#if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_HOP)     /* the soma-buer-hop check's breakage: no hop */
+    extern u32 sc_buer_hop(void);
+    return (nw & KEY_R) && S.grounded && sc_buer_hop() && !(WT.wet && WT.yellow != YELLOW_SKULA);
+#else
+    (void)nw;
+    return 0;
+#endif
+}
+
+static void hop_begin(u32 in, volatile struct SamusData *d)
+{
+    S.vy = HOP_VY;
+    S.move = 2;                         /* the slide's body, one block high, to the landing */
+    S.moveT = 0;
+    S.bdv = 0;
+    S.djUsed = 0;
+    MV.ay = 0;                          /* as at a jump */
+    AIR_SLIDE = 1;
+    HOP_ON = 1;
+    HOP_AIR = 0;
+    HOP_COUNT++;
+    S.vx = (in & KEY_RIGHT) ? HOP_VX : (in & KEY_LEFT) ? -HOP_VX : 0;
+    if (S.vx)
+        d->direction = S.vx > 0 ? KEY_RIGHT : KEY_LEFT;
+}
 #define HZ_WATER 1                  /* mf include/constants/clipdata.h HAZARD_* */
 #define HZ_LAVA 2
 #define HZ_ACID 3
@@ -1652,6 +1724,21 @@ u32 soma_update(void)
             sc_fr(1);
         }
 #endif
+    } else if (S.move == 2 && (HOP_ON || hop_wanted(nw))) {     /* the Buer hop (above, at HOP_ON) */
+        sc_fr(0);
+        if (!HOP_ON)
+            hop_begin(in, d);
+        S.vx = (in & KEY_RIGHT) ? HOP_VX : (in & KEY_LEFT) ? -HOP_VX : 0;
+        if (S.vx)
+            d->direction = S.vx > 0 ? KEY_RIGHT : KEY_LEFT;
+        if (!S.grounded)
+            HOP_AIR = 1;
+        else if (HOP_AIR) {                         /* landed: crouched where a ceiling keeps him down or DOWN held */
+            S.move = ((in & KEY_DOWN) || row_solid(x >> 8, (y >> 8) - HEIGHT)) ? 1 : 0;
+            S.vx = 0;
+            AIR_SLIDE = 0;
+            HOP_ON = 0;
+        }
     } else if (S.move == 2) {                       /* slide: Aria's slowing speed, then crouched */
         sc_fr(0);
 #ifdef SOMA_MUT_OLD_MOVES   /* the soma-moves check's deliberate breakage: the moves as they were before m5 */
@@ -1760,6 +1847,8 @@ u32 soma_update(void)
                 S.bdv = SLIDE_V - SLIDE_DEC;
                 S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
                 { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_SLIDE); }
+            } else if (hop_wanted(nw)) {
+                hop_begin(in, d);
             }
         } else {
             s32 wv = sc_panther() ? DASH : WALK;     /* m8 30: Black Panther's dash */

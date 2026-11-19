@@ -109,6 +109,16 @@ class PickupsError(RuntimeError):
     pass
 
 
+FIRST_ACCESSORY = 0x19                  # Aria's armour list: 0-0x18 armour, accessories from 0x19 (src/soma/menu.c EQ_*)
+WORDS = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red soul", "blue soul": "Blue soul",
+         "yellow soul": "Yellow soul", "ability soul": "Ability soul"}
+
+
+def kind_word(kind, n):
+    """The word the Soma unit's box writes under one thing's name (src/soma/pickups.c message)."""
+    return "Accessory" if kind == "armor" and n >= FIRST_ACCESSORY else WORDS[kind]
+
+
 def aria_rom():
     return open(projconfig.path(projconfig.load(), "ARIA_ROM"), "rb").read()
 

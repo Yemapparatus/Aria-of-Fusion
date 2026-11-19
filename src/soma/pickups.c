@@ -171,7 +171,10 @@ static void message(const u8 *t, u32 count)
     if (!line) {                                     /* one thing: its kind on the second line */
         PK.text[n++] = 0xFE00;
         PK.text[n++] = 0x8008;
-        for (s = (const u8 *)WORD[count == 1 ? t[0] : 0]; *s; s++)
+        /* Aria's armour list holds both: 0-0x18 armour, 0x19 on accessories (menu.c EQ_*; the lead, 2026-11-18: "The
+         * scarf was listed as armor when it's an accessory") */
+        for (s = (const u8 *)(count == 1 && t[0] == 3 && t[1] >= 0x19 ? "Accessory" : WORD[count == 1 ? t[0] : 0]);
+             *s; s++)
             n = put(n, *s);
     }
     PK.text[n] = 0xFF00;
@@ -1295,11 +1298,42 @@ u32 soma_pk_draw(u32 slot, u32 prio)
     return slot;
 }
 
+/* A recharge pad's box (mf recharge_pad.c RechargePadRetracting: TrySpawnMessageBanner 15 ammunition, 16 energy, 17
+ * both; the type is the banner sprite's roomSlot, +0x1E) is up. */
+static u32 recharge_box(void)
+{
+    u32 i;
+    volatile u8 *s;
+    for (i = 0; i < 24; i++) {
+        s = SPRITES + 0x38 * i;
+        if ((s[0] & 1) && s[0x1D] == BANNER_ID && s[0x1E] >= 15 && s[0x1E] <= 17)
+            return 1;
+    }
+    return 0;
+}
+
 /* From soma_pk_render_entry: MARS's RenderMessage(line, &text) is about to draw a line. */
 void soma_pk_render(u32 line, const u16 **pp)
 {
-    if (!PK.pending)
+    const char *c;
+    u32 n;
+
+    if (!PK.pending) {
+        /* the lead, 2026-11-18: 'Change text upon using recharge station to "HP and MP refilled"' */
+#ifdef SOMA_MUT_RECHARGE_TEXT        /* the soma-fixes-1118 check's breakage: Fusion's own text */
         return;
+#endif
+        if (!SOMA_ON || !recharge_box())
+            return;
+        n = 0;
+        PK.text[n++] = 0x8008;
+        for (c = "HP and MP refilled"; *c; c++)
+            n = put(n, *c);
+        PK.text[n] = 0xFF00;
+        *pp = (const u16 *)&PK.text[0];
+        PK.renders++;
+        return;
+    }
     *pp = (const u16 *)&PK.text[0];
     PK.renders++;
     if (line >= 2)

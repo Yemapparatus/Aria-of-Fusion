@@ -73,6 +73,9 @@ typedef unsigned int u32;
                                    0x0802F96C plays it once, as it sets itself up; player 2) and Mandragora's throw */
 #define SONG_MANDRAGORA 223u    /* (0xDF: SkillMandragoraUse 0x0802AD78, once, as it sets itself up; player 2); both
                                    measured on the frame after the press (tools/spikes/soma-mode/sound_probe.py) */
+#define SONG_BUER      421u     /* 0x1A5 and 0x92: SkillBuerUse (cvaos 0x0802FF40, read) plays both as its wheels are
+                                 * set up; started on the press frame here (Aria's frame not measured) */
+#define SONG_BUER2     146u
 #define SONG_LEVELUP   188u     /* m8-soma-engine-r3 8: Aria's LEVEL UP (0xBC: sub_080455BC plays it as the sign is
                                    made, on the kill's frame; player 2; tools/spikes/soma-mode/levelup.py) */
 
@@ -88,6 +91,7 @@ typedef unsigned int u32;
 #define SOMA_SND_GHOST 9u       /* m8-soma-engine-r3 7 (combat.c: the ghost comes out; a Mandragora is thrown) */
 #define SOMA_SND_MANDRAGORA 10u
 #define SOMA_SND_LEVELUP 11u    /* m8-soma-engine-r3 8 (combat.c lv_begin) */
+#define SOMA_SND_BUER  12u      /* the lead, 2026-11-18: "Buer doesn't have a sound effect when activated" (combat.c) */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -227,6 +231,11 @@ void soma_snd(u32 ev)
 #else
         play(id);
 #endif
+#endif
+#ifndef SOMA_SND_MUT_BUER       /* the soma-fixes-1118 check's breakage: Buer silent, as before */
+    } else if (ev == SOMA_SND_BUER) {
+        play(SONG_BUER);
+        play(SONG_BUER2);
 #endif
     } else if (ev == SOMA_SND_LEVELUP) {
         play(SONG_LEVELUP);                        /* on the frame the sign is made, as Aria's */

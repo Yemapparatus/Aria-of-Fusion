@@ -84,6 +84,15 @@ class TestStart(unittest.TestCase):
             self.writes([red(1)])
 
 
+class TestKindWord(unittest.TestCase):
+    def test_accessory(self):           # the lead, 2026-11-18: "The scarf was listed as armor when it's an accessory"
+        self.assertEqual(S.kind_word("armor", 0x18), "Armor")
+        self.assertEqual(S.kind_word("armor", 0x19), "Accessory")
+        self.assertEqual(S.kind_word("armor", 30), "Accessory")      # the Scarf
+        self.assertEqual(S.kind_word("weapon", 30), "Weapon")
+        self.assertEqual(S.kind_word("blue soul", 4), "Blue soul")
+
+
 class TestPictures(unittest.TestCase):
     def test_colour_lut(self):
         black, white, red_, blue = 0, 0x7FFF, 0x001F, 0x7C00

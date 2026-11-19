@@ -80,7 +80,7 @@ ARIA_ANIMS, ARIA_PAGES = 0x08639660, 0x081604A8          # vanilla Aria: Soma's 
 AN_HURT, AN_DEATH = 14, 51
 PSPRITE_X = 56                    # mf include/constants/sprite.h, enum PrimarySpriteId
 PSPRITE_SAVE_PAD, PSPRITE_RECHARGE_BOTH = 31, 42
-DEF, HP_NUM, MP_NUM = 11, 3, 4    # src/soma/numbers.h
+DEF, HP_NUM, MP_NUM, X_HP_NUM = 11, 3, 4, 1    # src/soma/numbers.h (X_HP_NUM: an X's energy as HP)
 SAVE_ROOM, TUBE_ROOM, ROOM21 = 0x0003, 0x0001, 21
 # Integration (soma-combat merged with soma-life): his walk now starts one frame after the key and ends with Aria's
 # 3.75 px slide, so the 120 frames of LEFT this walk had put him 15 sub-pixels further into room 21, and on the MARS
@@ -818,7 +818,7 @@ def soma_life(check="soma-life", base=None):
     want(bool(sam), "Y: Samus absorbed no X: %r", y.get("absorbed"))
     if first and first[0] in sam:
         de, dm = sam[first[0]]
-        want((de <= 0 or first[1] == de * HP_NUM) and (dm <= 0 or first[2] == dm * MP_NUM),
+        want((de <= 0 or first[1] == de * X_HP_NUM) and (dm <= 0 or first[2] == dm * MP_NUM),
              "R/Y: an X of collision type %d gave Samus %r and Soma %r (the rule: energy x %d as HP, missiles x %d as "
              "MP)", first[0], (de, dm), first[1:], HP_NUM, MP_NUM)
     elif first:

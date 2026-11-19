@@ -175,17 +175,17 @@ void soma_take_damage(u32 kb, u32 slot, u32 mult)
         soma_set_pose(L.poseReq);
 }
 
-/* What a refill gives him: Fusion's energy as HP, its missiles as MP, by the recorded rule (numbers.h), capped by the
- * maxima of his record. Returns 1 if anything was gained. */
-static u32 gain(u32 energy, u32 missiles)
+/* What a refill gives him: hpAdd HP and mpAdd MP (the caller's rule, numbers.h), capped by the maxima of his record.
+ * Returns 1 if anything was gained. */
+static u32 gain(u32 hpAdd, u32 mpAdd)
 {
     u32 hp = SOMA_HP, mp = SOMA_MP, mhp = SH_MAXHP, mmp = SH_MAXMP, h, m;
 
 #ifdef SOMA_MUT_NO_REFILL               /* soma-life check, deliberate breakage: refills give him nothing */
     return 0;
 #endif
-    h = hp + energy * SOMA_REFILL_HP_NUM / SOMA_REFILL_HP_DEN;
-    m = mp + missiles * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN;
+    h = hp + hpAdd;
+    m = mp + mpAdd;
     if (h > mhp)
         h = mhp > hp ? mhp : hp;        /* never lowers him (a record with a maximum under his current figure) */
     if (m > mmp)
@@ -210,7 +210,7 @@ void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs)
         sa_RefillSamus_orig(energy, missiles, powerBombs);
         return;
     }
-    gain(energy & 0xFFFF, missiles & 0xFFFF);
+    gain((energy & 0xFFFF) * SOMA_X_HP_NUM, (missiles & 0xFFFF) * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN);
 }
 
 /* A recharge pad's steps (mf recharge_pad.c, gunship.c): each returns 1 while it is still filling, and the pad goes
@@ -220,14 +220,14 @@ u32 soma_refill_energy(void)
 {
     if (!SOMA_ON)
         return sa_RefillEnergy_orig();
-    return gain(10, 0);
+    return gain(10 * SOMA_REFILL_HP_NUM / SOMA_REFILL_HP_DEN, 0);
 }
 
 u32 soma_refill_missiles(void)
 {
     if (!SOMA_ON)
         return sa_RefillMissiles_orig();
-    return gain(0, 10);
+    return gain(0, 10 * SOMA_REFILL_MP_NUM / SOMA_REFILL_MP_DEN);
 }
 
 u32 soma_refill_power_bombs(void)

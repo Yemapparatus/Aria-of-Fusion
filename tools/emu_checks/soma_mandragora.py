@@ -6,11 +6,12 @@ soma-mandragora      vanilla base; the soma-life image (hero units, the test uni
   equipped, maximum MP and MP 200 (its cost is 110); a hand-over to Sector 1's west tube room (as soma-exp), a step
   right. Three blocks are put in the room's clipdata in RAM: a Power Bomb block (0x57) 56 px ahead of him at chest
   height and a bomb block (0x55) in the ceiling 72 px above him, both inside Aria's 128 x 128 box about the
-  Mandragora (made 16 px ahead and 26 px up), and a Power Bomb block 100 px ahead, outside it. UP+B, 90 frames.
+  Mandragora (made 16 px ahead and 26 px up), and a Power Bomb block 100 px ahead, outside it; and a missile block
+  (0x54) 40 px ahead and 40 px up, inside the box (the lead, 2026-11-18: every red soul breaks missile blocks). UP+B, 90 frames.
   Compared with Aria (SkillMandragoraUse, read; tools/spikes/soma-mode/mandragora.py, measured): MP 200 to 90 (the
   table's 110); it stands 16 px ahead and 26 px up; it is gone by frame 70 (Aria: 70), and a second UP+B meanwhile
-  makes nothing (one at a time); the two blocks inside its box are broken within its scream (28 frames), the one
-  outside is not.
+  makes nothing (one at a time); the three blocks inside its box are broken within its scream (28 frames), the
+  one outside is not.
 soma-mandragora-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutation (SOMA_MANDRAGORA_MUTATE=noblocks, SC_MUT_MANDRAGORA_NO_BLOCKS: it breaks nothing) must make the check fail.
@@ -27,7 +28,7 @@ MANDRAGORA, MD_BYTE = 37, 38
 CMB = 0x03006200                  # combat.c struct Cmb: +9 thrown, +0x28 the six projectiles (0x18 each)
 SOMA_MP = 0x03006032
 CLIP = (0x0300009C, 0x030000A0)   # gBackgroundsData.pClipDecomp, .clipdataWidth
-PB_BLOCK, BOMB_BLOCK = 0x57, 0x55
+PB_BLOCK, BOMB_BLOCK, MISSILE_BLOCK = 0x57, 0x55, 0x54
 
 
 def clip_addr(t, bx, by):
@@ -53,8 +54,9 @@ def session(img, out, want):
         t.keys("none")
         t.run(20)
         x, y = t.read(F_X, 16) // 4, t.read(F_Y, 16) // 4
-        cells = [((x + 56) // 16, (y - 8) // 16), ((x + 16) // 16, (y - 72) // 16), ((x + 100) // 16, (y - 8) // 16)]
-        kinds = [PB_BLOCK, BOMB_BLOCK, PB_BLOCK]
+        cells = [((x + 56) // 16, (y - 8) // 16), ((x + 16) // 16, (y - 72) // 16), ((x + 100) // 16, (y - 8) // 16),
+                 ((x + 40) // 16, (y - 40) // 16)]
+        kinds = [PB_BLOCK, BOMB_BLOCK, PB_BLOCK, MISSILE_BLOCK]
         r["him"], r["cells"] = (x, y), cells
         r["cells_before"] = [t.read(clip_addr(t, cx, cy), 16) for cx, cy in cells]
         for (cx, cy), k in zip(cells, kinds):
@@ -88,7 +90,8 @@ def session(img, out, want):
         want(pos is not None and abs(pos[0] - 16) <= 1 and abs(pos[1] + 26) <= 1, "not 16 px ahead and 26 px up: %r",
              pos)
         want(r["gone_at"] is not None and 68 <= r["gone_at"] <= 71, "it did not go at frame 70: %r", r["gone_at"])
-        want(r["cells_after"][:2] == [0, 0] and r["cells_after"][2] == PB_BLOCK and broke is not None and broke < 28,
+        want(r["cells_after"][:2] == [0, 0] and r["cells_after"][2] == PB_BLOCK and r["cells_after"][3] == 0
+             and broke is not None and broke < 28,
              "the blocks in its box were not broken in its scream, or the one outside was: %r -> %r (at %r)",
              r["cells_poked"], r["cells_after"], broke)
     finally:

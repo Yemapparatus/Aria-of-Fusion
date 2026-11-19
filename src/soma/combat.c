@@ -1134,14 +1134,17 @@ static void guard_step(void)
             G.cy = -16 * 256;
             G.right = (DIR & KEY_RIGHT) != 0;
             G.starts++;
-            if (G.blue == SOUL_BUER)
+            if (G.blue == SOUL_BUER) {
+                extern void soma_snd(u32 ev);
                 flames_begin();         /* m8 40 */
+                soma_snd(12);           /* sound.c SOMA_SND_BUER: Aria's 0x1A5 and 0x92 (the lead, 2026-11-18) */
+            }
             if (G.blue == SOUL_GIANT_GHOST) {
                 extern void soma_snd(u32 ev);
                 soma_snd(9);            /* m8-soma-engine-r3 7: Aria's 0x8D as it comes out (sound.c SOMA_SND_GHOST) */
             }
-        } else if (G.on == 1) {
-            G.on = 2;
+        } else if (G.on == 1 && !(G.blue == SOUL_BUER && (S_MOVE == 1 || S_MOVE == 2))) {
+            G.on = 2;                   /* (R in the slide's body with Buer is the hop: the wheels stay, soma.c) */
         }
     }
     if (!G.on)
@@ -1248,12 +1251,24 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
             if (bx >= 0 && by >= 0 && bx < w && by < h && clip[by * w + bx]) {
                 sa_gCurrentClipdataAffectingAction = CAA_POWER_BOMB;    /* (ClipdataProcess clears it each call) */
                 sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
+                /* a red soul breaks missile blocks too (the lead, 2026-11-18: "let's make it so all red souls can break
+                 * missile blocks"), as every other red soul's touch does (missile_at, souls.c missile_box) */
+                if (clip[by * w + bx]) {
+                    sa_gCurrentClipdataAffectingAction = CAA_MISSILE;
+                    sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
+                }
             }
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 #endif
 }
 
 /* m8 29: the Giant Bat's switch for soma.c: 0 off, 1 flying, 2 changing back (R again or 0 MP). */
+/* The Buer hop (soma.c hop_wanted): Buer is the blue soul equipped and he has MP for its wheels. */
+u32 sc_buer_hop(void)
+{
+    return G.blue == SOUL_BUER && S_MP > 0;
+}
+
 u32 sc_bat(void)
 {
     return G.blue == SOUL_GIANT_BAT ? G.on : 0;

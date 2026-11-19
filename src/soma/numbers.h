@@ -88,6 +88,10 @@
 #define SOMA_REFILL_HP_DEN 1
 #define SOMA_REFILL_MP_NUM 4
 #define SOMA_REFILL_MP_DEN 1
+/* An absorbed X's energy as HP (the lead, 2026-11-18: "Yellow X give 30HP currently, it should be 10"): one HP an
+ * energy unit, so a yellow X gives 10 HP (a red X 500, a Core-X 400, both capped by his maximum). Its missiles stay
+ * SOMA_REFILL_MP_NUM MP each; the recharge pads keep SOMA_REFILL_HP_NUM. */
+#define SOMA_X_HP_NUM 1
 
 /* The room's own damage (heat, cold, lava, acid): HP per tick, at the tick rate Fusion uses for a Samus with no suit
  * (life.c hazard_step). Samus loses 1 energy of 99 a tick; 3 of 320 kills a fresh Soma in the same time. Her suits

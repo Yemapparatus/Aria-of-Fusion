@@ -2020,3 +2020,63 @@ different times (53.2). The rows are in `m3-heroes.md` 6.
   worktrees were removed after the check that each was clean and merged (about 16 GB, nearly all test output; the
   branches are kept). Round 4's plan, not started: `m8-orchestration.md` 12.
 - **Not done**: nobody has played this image. The other notes stand as 53.1 records them.
+
+## 55. The lead's second playtest notes (2026-11-18, evening): the first batch
+
+The notes and the two choices are in `00-lead-directives.md` (2026-11-18, "the second playtest"). Built in one
+session, no lanes (the lead: "Streamline your workflow"). Check `soma-fixes-1118` (the playtest image, Main Deck room
+8, one session, about 20 s) and spike `tools/spikes/soma-mode/notes_1118.py`.
+
+| Note | State | What was done, and how it is known |
+|---|---|---|
+| Red souls break missile blocks | built | Five of the six red souls that work on the station already broke them (the spear's point, the Slime, the Bat, the Skeleton's bone, the Merman's drops; `soma-slime`, `soma-souls-red`). Mandragora's scream now breaks missile blocks in its box as well as Power Bomb and bomb blocks (`combat.c` `mandragora_step`; `soma-mandragora` now puts a missile block in its box: broken, VERIFIED). The other red souls throw nothing yet (not built, 5) |
+| The scarf named "Armor" | built | The box says "Accessory" for Aria's armour list from 0x19 on (`pickups.c` `message`; `soma_pickups.kind_word`, unit test `TestKindWord`) |
+| Yellow X gives 30 HP | built | An X's energy is now 1 HP a unit (`numbers.h` `SOMA_X_HP_NUM`): a yellow X gives 10 HP. Its missiles stay 4 MP each; the recharge pads keep 3 HP a unit (`soma-life` R/Y, VERIFIED) |
+| Recharge text | built | While a recharge pad's box (banner 15, 16 or 17) is up, its text is "HP and MP refilled" (`pickups.c` `soma_pk_render`; images with the mode's pickups only). `soma-fixes-1118` recharge: banner 16, the text, HP and MP filled from 100/20 to his maxima (VERIFIED; mutation `recharge` FAIL) |
+| Crouched swings miss floor-level blocks | built | The cause: Fusion's `ClipdataProcess` clears the action after each call, and the swing set it once for its three test points down the box's leading edge, so since stage 4 only the top point ever broke a block (measured: a shot block one block ahead at floor level stayed after a crouched swing; spike). A crouched swing now sets it for each point (`soma.c` `swing_clip`). **Standing and in the air only the top point still acts**: with all three there, the suite showed swings revealing room 45's hidden tank, Mega-X's fight running past `soma-boss-megax`'s 9,000 frames and `soma-swing`'s air case changing (VERIFIED, the suite and an A/B run); that is more than the note asked, so it is a choice for the lead. The two extra calls also cost a frame on the MARS demo base (`soma-weapon-gfx-mars-demo`: the weapon one frame late; the drawing runs close to the frame, `m8-soma-weapons.md` 5.2), so calls that cannot act are no longer made (the lower points standing; an air cell): fewer calls than before the change. `soma-fixes-1118` swing: two floor-level blocks broken by one crouched swing, a head-height block by a standing one (VERIFIED; mutation `caa` FAIL) |
+| Buer has no sound | built | Aria's `SkillBuerUse` (cvaos 0x0802FF40, read) plays songs 0x1A5 and 0x92 as its wheels are set up; the station plays both when R brings the wheels (`sound.c` `SOMA_SND_BUER`), on the press frame (Aria's frame not measured). VERIFIED by `soma-fixes-1118` (mutation `sound` FAIL) |
+| The Sector 2 softlock (bomb jumps) | built: the Buer hop | Below |
+| Canister graphic | not yet | |
+| Core-X spawns no X when hit by a sword | not yet | |
+| Aria's descriptions, centred text, box colour by soul | not yet | The colour is very likely possible (the box's palette is in RAM while it is up): ASSUMED, to try |
+| Attack while hanging (ladder, ledge) | not yet | |
+| No slowdown in water | not yet | Built in section 32 as Aria with Skula moves him (walk 1.5 px a frame): probably too close to his walk on land to see. To measure |
+| The menu | not yet | The lead chose an Aria-style page |
+
+### 55.1 The Buer hop
+
+- **Samus's rule, read** (mf `samus.c` `SamusBombBounce` and the mid-air ball pose): a bomb under the ball on the
+  ground gives her `SAMUS_BOMB_BOUNCE_Y_VELOCITY` x 2 (4 px a frame up) and 1.25 px a frame toward a direction held;
+  none in water without the Gravity Suit (`gSamusPhysics.slowed`). Her gravity (0.75 sub-pixel a frame per frame,
+  `VELOCITY_TO_SUB_PIXEL` truncating) takes it 171 sub-pixels, **42.75 px** (INFERRED: summed from the code, not
+  measured in Fusion).
+- **His** (`soma.c` `hop_wanted`, `hop_begin`, and the slide branch): with Buer the equipped blue soul and MP over 0,
+  R on the ground in the slide's body (crouched or sliding) starts the hop: up at 4.41 px a frame (`HOP_VY`, the
+  speed that gives his gravity the same rise), 1.25 px a frame while a direction is held, the one-block body kept to
+  the landing, then crouched where a ceiling keeps him down (or DOWN is held), else standing. Buer's own rule runs too:
+  R brings its wheels and their MP upkeep (`combat.c` `guard_step`; R in that body never puts them away, R standing
+  does). None in water without Skula, as hers. The mode's images only (`AOF_SAMUS_MODE`).
+- **Measured** (`soma-fixes-1118` hop, Main Deck room 8; VERIFIED): DOWN, R: he rises **41 px** and lands where he
+  began, in the slide's body all the way; the wheels on after it, both songs started; R standing puts them away. A
+  lidded pocket built in RAM beside him (a ceiling three blocks over the floor, a one-block hole one block under it on
+  his right, a wall under the hole): DOWN, R with RIGHT held puts him in the hole, crouched under its lid; an A jump
+  with RIGHT from the same place does not (his upright body meets the ceiling). Mutation `hop` (`SOMA_MUT_NO_HOP`):
+  FAIL, no rise, not in the hole.
+- **Its reach** (INFERRED from the rise and section 16's survey): a hole whose floor is up to about two and a half
+  blocks over the floor beside it. Of the survey's 80 lidded mouths, 25 have a drop of one or two blocks; the others
+  are higher. Which of those Samus climbs with bombs and which with the Hi-Jump's ball jump was not looked at, and the
+  hop was **not tried at the lead's Sector 2 spot** (where exactly it was is not known here).
+- RAM: `struct Hop` at 0x030066A0-0x030066A2 (from lane B's unused reserve; `m3-heroes.md` 6). No patch site, OBJ
+  tiles or palette row.
+
+### 55.2 State at the commit
+
+- Mutations of `soma-fixes-1118`: `caa`, `hop`, `sound`, `recharge`, each FAIL at its own step only (VERIFIED, run
+  here; `caa` again after the swing was narrowed).
+- The suite: 197 unit tests OK, 244 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`). The
+  first run, before the swing was narrowed, failed six checks (55, the swing row); an A/B run with the old swing passed
+  the three that were not plainly the swing's.
+- `make samus-mode` SHA-1 909daa780d8f5e6c1e7d7ac29e40200f75624b5f, byte for byte the image `soma-fixes-1118` passes
+  on (VERIFIED). `make demo` 44bd92799fc09d053d44cd148638aa1c690eb704: changed, as the demos carry the Soma unit (the
+  swing, the X's HP, Mandragora, Buer's sound; the hop and the recharge text are the mode's only).
+- Nobody has played this image.
