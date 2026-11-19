@@ -14,6 +14,20 @@ A goal list (run_goals) is walked from wherever he is:
   ("spear", ID)             throw his red soul (UP+B) at the sprite of id ID until it is gone
   ("warp", AREA, DOOR)      Fusion's own room load through door DOOR (a leg's start: written down as a poke)
   ("give", "slide")         Skeleton Blaze written into his record (what a blocked pickup gives: a poke)
+  ("fight", ID, N)          wait for the sprite of id ID (a boss forming), then swing at it for at most N frames
+  ("shell", ID, N)          throw his red soul at the secondary sprite of id ID (a Core-X's shell) for at most N
+                            frames, backing off when it comes near (lane B's kite, tools/emu_checks/soma_boss.py)
+  ("core", BIT)             the freed Core-X waiting at its target: under it, a jump (and the double jump) into it,
+                            until MARS's major location BIT is set; then A until MARS's message lets him go
+  ("mouth", X, Y, D)        a raised one-block mouth at block (X, Y), entered moving D (-1 left): from the floor below
+                            beside it, a jump whose top puts his feet 2 px over the mouth's floor (the first jump's A
+                            held k frames, or the double jump's), then the mid-air slide (DOWN+A, Skeleton Blaze;
+                            m8-soma-mode.md 17) into it; k from 1 up until he is through (not planned: asked for)
+
+The ledge grab (m8-soma-pickups.md 17): Fusion's rule as src/soma/soma.c ledge_grab has it is part of the flight
+simulation (grab_at), so a flight may end on a ledge; the plan's nodes are the blocks he stands in and the ledges he
+hangs on (("h", x, y, d): the ledge's block, d +1 when it is to his right), and from a ledge it plans UP's pull-up,
+the jump away from the wall (A with the other direction, the double jump given back), the hop (A alone) and DOWN.
 
 The walking: the room's clipdata in RAM (gBackgroundsData: MARS's rooms as loaded), its blocks' kinds from the game's
 own collision and behaviour tables; a plan over the blocks he can stand on (walks; drops and jumps checked by a
@@ -47,6 +61,9 @@ MAJORS = 0x030006AC + 8                 # MARS MiscProgress.MajorLocations (tool
 REC = 0x0203E800
 SAMUS_ON = 0x03006000
 S_GROUND, S_VY = 0x03006002, 0x03006010     # src/soma/soma.c SomaState +2 grounded, +0x10 vy (sub-px << 8)
+LAD_KIND = 0x030061E0                       # soma.c struct Ladder +0: 1 wall, 2 ceiling, 3 pulling up, 4 on a ledge
+F_DIR = 0x03001256                          # gSamusData.direction (KEY_RIGHT 0x10, KEY_LEFT 0x20): his facing
+PLAN_LEDGES = True                          # the soma-walk-ledge check's walker mutation sets it False
 
 DOORS = {}
 
@@ -143,6 +160,26 @@ class Room:
             return False
         return f == "slope" or self.c(x, y + 1) in ("solid", "slope", "plat")
 
+    def free(self, x, y):              # a block the ledge rule reads as not solid (strict: air or an open door)
+        return self.c(x, y) in ("air", "door")
+
+    def ledges(self):
+        """Every ledge Fusion's rule can catch in this room (soma.c ledge_grab, m8-soma-mode.md 52): hang nodes
+        ("h", cx, L, d): block (cx, L) solid, the block over it free, and his column cx - d free from the row over the
+        ledge to the one under his feet while he hangs (rows L-1 .. L+2; his feet 34.75 px under the ledge's top)."""
+        if "_ledges" not in self.__dict__:
+            out = []
+            for L in range(1, self.h):
+                for cx in range(self.w):
+                    if self.c(cx, L) != "solid" or not self.free(cx, L - 1):
+                        continue
+                    for d in (-1, 1):
+                        hc = cx - d
+                        if 0 <= hc < self.w and all(self.free(hc, r) for r in range(L - 1, L + 3)):
+                            out.append(("h", cx, L, d))
+            self._ledges = out
+        return self._ledges
+
     def draw(self, marks=()):
         sym = {"solid": "#", "air": ".", "slope": "/", "plat": "=", "door": "H"}
         rows = []
@@ -155,7 +192,7 @@ class Room:
                     if 0 <= x < self.w and 0 <= y < self.h:
                         rows[y][x] = "D"
         for ch, cells in marks:
-            for (x, y) in cells:
+            for (x, y) in [c_ for c_ in cells if len(c_) == 2]:
                 if 0 <= x < self.w and 0 <= y < self.h:
                     rows[y][x] = ch
         return ["%3d %s" % (y, "".join(r)) for y, r in enumerate(rows)]
@@ -184,17 +221,51 @@ def ground_under(rm, nx, ny):
     return None
 
 
-def sim(rm, lx, cell, target, jump, steer, dj):
-    """His flight from launch x lx (px) standing in block `cell`, steering to the target block's middle; returns the
-    block he lands in (or None). steer: 0 at once, 1 once his feet are above the target's floor (or past his top)."""
-    x, y0 = lx, (cell[1] + 1) * 16.0
-    y = y0
-    vy = -VY0 if jump else 0.0
+HAND, HANG_FEET, HOP_VY = 7.75, 34.75, 4.0     # soma.c LEDGE_DX 31 sub-px; his feet 139 sub-px under the ledge's
+                                               # top while he hangs (LEDGE_SNAP); HANG_HOP_VY 16 sub-px a frame
+
+
+def grab_at(rm, x, ny, y, d):
+    """Fusion's ledge test as soma.c ledge_grab makes it at the end of a frame in the air (not rising, the direction he
+    faces held: d), at her 4 px steps over the stretch his feet crossed this frame (y to ny): nothing solid 8 px under
+    his feet nor 40 px over them, the ledge's block 28 px over his feet in front of his hand (7.75 px ahead of his
+    middle) and free 32 px over them. Returns the hang node ("h", cx, L, d) or None."""
+    if not d or not PLAN_LEDGES:
+        return None
+    hx = x + d * HAND
+    bx, hb = int(x // 16), int(hx // 16)
+    yy = ny
+    while True:
+        if yy <= y and yy != ny:
+            return None
+        if rm.free(bx, int((yy + 8) // 16)) and rm.free(bx, int((yy - 40) // 16)) \
+                and rm.c(hb, int((yy - 28) // 16)) == "solid" and rm.free(hb, int((yy - 32) // 16)):
+            return ("h", hb, int((yy - 28) // 16), d)
+        yy -= 4
+
+
+def hang_xy(h):
+    """Where he hangs on ledge node h: his middle against the ledge's wall, his feet 34.75 px under its top."""
+    _, cx, L, d = h
+    return (cx * 16 - HALF - 0.25 if d > 0 else (cx + 1) * 16 + HALF), L * 16 + HANG_FEET
+
+
+def fly(rm, start, x, y, target, steer, use_dj, jump=True):
+    """His flight with soma.c's figures, frame by frame, steering to the target block's middle; returns the block he
+    lands in, the ledge he catches (a hang node, Fusion's rule: grab_at) or None.
+    start "stand": from his feet at (x, y) on a floor, a jump (jump) or a drop walked off the edge (not jump);
+    "hjump" (on a ledge, A with the other direction: his jump, away from the wall), "hop" (A alone: 4 px a frame up),
+    "letgo" (DOWN): the frame of the key moves nothing, then the air. steer: 0 at once, 1 once his feet are above the
+    target's floor (or past his top). use_dj: the double jump at the top (holding on gives it back)."""
     tc = target[0] * 16 + 8
     tfloor = (target[1] + 1) * 16
-    dj_done = not dj
-    rising = jump
-    airborne = jump
+    if start == "stand":
+        vy = -VY0 if jump else 0.0
+        airborne = rising = jump
+    else:
+        vy = {"hjump": -VY0, "hop": -HOP_VY, "letgo": 0.0}[start]
+        jump = airborne = rising = start != "letgo"
+    dj_done = not use_dj
     for f in range(240):
         if not airborne:                              # walking on the start floor toward the edge
             d = 1 if tc > x else -1
@@ -206,7 +277,7 @@ def sim(rm, lx, cell, target, jump, steer, dj):
                 airborne = True
             continue
         go = steer == 0 or (y < tfloor - 1) or (not rising)
-        if not jump and f < 2:
+        if start == "stand" and not jump and f < 2:
             go = True
         d = 0
         if go and abs(x - tc) > 3:
@@ -242,47 +313,133 @@ def sim(rm, lx, cell, target, jump, steer, dj):
                 return (int(x // 16), row - 1)
             if hits(rm, x, ny):
                 return None
+            h = grab_at(rm, x, ny, y, d)
+            if h:
+                return h
         y = ny
         if y > (rm.h + 2) * 16:
             return None
     return None
 
 
+def sim(rm, lx, cell, target, jump, steer, dj):
+    """His flight from launch x lx (px) standing in block `cell` (fly from a floor)."""
+    return fly(rm, "stand", lx, (cell[1] + 1) * 16.0, target, steer, dj, jump)
+
+
+def ledges_near(rm, x, y, J):
+    """Ledges whose top his hand may reach from feet in row y: within 8 columns, from J + 3 rows above down."""
+    return [h for h in rm.ledges() if abs(h[1] - x) <= 8 and y - J - 3 <= h[2] <= y + 12]
+
+
 def jump_ways(rm, x, y, J, dj):
-    """Every flight from standing block (x, y): {landing block: (launch px, jump, steer, target block)}."""
+    """Every flight from standing block (x, y): {landing block or hang node: (launch px, jump, steer, use_dj,
+    steering target)}. A flight aimed at one block may end on a ledge (Fusion's grab): that is a way too."""
     out = {}
+    memo = {}
     los = [x * 16 + 8, x * 16 + 3, x * 16 + 13]
+    targets = []
     for x2 in range(x - 7, x + 8):
         for y2 in range(y - J - 1, y + 40):
-            if (x2, y2) == (x, y) or not rm.stand(x2, y2) or (x2, y2) in out:
+            if (x2, y2) == (x, y) or not rm.stand(x2, y2):
                 continue
             if abs(x2 - x) <= 1 and y2 == y:
                 continue
-            for jump in (True, False):
-                if not jump and (y2 <= y or x2 == x):
+            targets.append(((x2, y2), (x2, y2)))
+    targets += [(h, (h[1], h[2] - 1)) for h in ledges_near(rm, x, y, J)]
+    for goal, aim in targets:
+        if goal in out:
+            continue
+        hang = len(goal) == 4
+        done = False
+        for jump in (True, False):
+            if not jump and (aim[1] <= y or aim[0] == x):
+                continue
+            for lx in los:
+                if not jump and lx != los[0]:
                     continue
-                done = False
-                for lx in los:
-                    if not jump and lx != los[0]:
-                        continue
-                    for steer in (0, 1):
-                        for use_dj in ((False, True) if (dj and jump) else (False,)):
-                            land = sim(rm, lx, (x, y), (x2, y2), jump, steer, use_dj)
-                            if land == (x2, y2):
-                                out[(x2, y2)] = (lx, jump, steer, use_dj)
-                                done = True
-                                break
-                        if done:
+                for steer in (0, 1):
+                    for use_dj in ((False, True) if (dj and jump) else (False,)):
+                        tc = aim[0] * 16 + 8
+                        key = (lx, jump, steer, use_dj, tc, (aim[1] + 1) * 16 if steer and jump else None)
+                        if key not in memo:
+                            memo[key] = sim(rm, lx, (x, y), aim, jump, steer, use_dj)
+                        land = memo[key]
+                        if land and len(land) == 4 and land not in out:
+                            out[land] = (lx, jump, steer, use_dj, aim)
+                        if land == goal:
+                            out[goal] = (lx, jump, steer, use_dj, aim)
+                            done = True
                             break
                     if done:
                         break
                 if done:
                     break
+            if done:
+                break
     return out
 
 
+def hang_ways(rm, h, J, dj):
+    """Every flight from ledge node h: {landing block or hang node: (start, steer, use_dj, steering target)}; start
+    "hjump" (A with the direction away from the wall), "hop" (A alone) or "letgo" (DOWN)."""
+    out, memo = {}, {}
+    hx, hy = hang_xy(h)
+    fx, fy = int(hx // 16), int(hy // 16)
+    targets = []
+    for x2 in range(fx - 7, fx + 8):
+        for y2 in range(fy - J - 1, fy + 30):
+            if rm.stand(x2, y2):
+                targets.append(((x2, y2), (x2, y2)))
+    targets += [(g, (g[1], g[2] - 1)) for g in ledges_near(rm, fx, fy, J) if g != h]
+    for goal, aim in targets:
+        if goal in out:
+            continue
+        done = False
+        for start in ("hjump", "hop", "letgo"):
+            if start == "hjump" and (aim[0] - fx) * h[3] > 0:
+                continue                                  # the jump away goes away from the wall
+            for steer in (0, 1):
+                for use_dj in ((False, True) if (dj and start != "letgo") else (False,)):
+                    tc = aim[0] * 16 + 8
+                    key = (start, steer, use_dj, tc, (aim[1] + 1) * 16 if steer and start != "letgo" else None)
+                    if key not in memo:
+                        memo[key] = fly(rm, start, hx, hy, aim, steer, use_dj)
+                    land = memo[key]
+                    if land and land != h and len(land) == 4 and land not in out:
+                        out[land] = (start, steer, use_dj, aim)
+                    if land == goal:
+                        out[goal] = (start, steer, use_dj, aim)
+                        done = True
+                        break
+                if done:
+                    break
+            if done:
+                break
+    return out
+
+
+def hang_edges(rm, h, J, banned, dj=False, slide=False):
+    """Moves from ledge node h: UP's pull-up onto the ledge's top where Fusion's rule lets him (the block over the
+    ledge and the one over him free, and the one over that free unless he has the slide), and the flights."""
+    _, cx, L, d = h
+    out = []
+    if rm.free(cx - d, L - 1) and rm.free(cx, L - 1) and (rm.free(cx, L - 2) or slide) and rm.stand(cx, L - 1):
+        out.append(("pull", (cx, L - 1), 3.0, None))
+    cache = rm.__dict__.setdefault("ways", {})
+    key = (h, dj)
+    if key not in cache:
+        cache[key] = hang_ways(rm, h, J, dj)
+    hx, hy = hang_xy(h)
+    for g, how in cache[key].items():
+        gx, gy = (g[1], g[2] + 2) if len(g) == 4 else g
+        cost = 3.0 + 0.5 * abs(gx - hx // 16) + 0.3 * abs(gy - hy // 16)
+        out.append((how[0], g, cost, how))
+    return [e for e in out if (e[0], h, e[1]) not in banned]
+
+
 def edges(rm, x, y, J, banned, dj=False, slide=False):
-    """Moves from standing block (x, y): (kind, (x2, y2), cost, how)."""
+    """Moves from standing block (x, y): (kind, (x2, y2) or a hang node, cost, how)."""
     out = []
     for dx in (-1, 1):
         for dy in (0, -1, 1):                              # level, or a slope's step
@@ -291,9 +448,9 @@ def edges(rm, x, y, J, banned, dj=False, slide=False):
             if rm.stand(x + dx, y + dy) and rm.head_ok(x + dx, y - 1 + min(dy, 0)):
                 out.append(("walk", (x + dx, y + dy), 1.0, None))
     if slide:                                               # Skeleton Blaze: DOWN+A through a one-block passage
-        for dx in (-1, 1):
+        for dx in (-1, 1):                                  # (slides chained from the crouch: up to 9 blocks long)
             tun = 0
-            for k in range(1, 6):
+            for k in range(1, 12):
                 cx = x + dx * k
                 if rm.c(cx, y) not in ("air", "door"):
                     break
@@ -302,7 +459,7 @@ def edges(rm, x, y, J, banned, dj=False, slide=False):
                         out.append(("slide", (cx, y), 4.0 + k, (dx,)))
                     break
                 tun += 1
-                if tun > 3:
+                if tun > 9:
                     break
     for dx in (-1, 1):                                     # a wall ladder beside him: jump, catch, climb, pull up
         cx = x + dx
@@ -319,16 +476,17 @@ def edges(rm, x, y, J, banned, dj=False, slide=False):
     if key not in cache:
         cache[key] = jump_ways(rm, x, y, J, dj)
     for g, how in cache[key].items():
-        cost = (3.0 if how[1] else 2.0) + 0.5 * abs(g[0] - x) + 0.3 * abs(g[1] - y)
+        gx, gy = (g[1], g[2] + 2) if len(g) == 4 else g
+        cost = (3.0 if how[1] else 2.0) + 0.5 * abs(gx - x) + 0.3 * abs(gy - y)
         out.append(("jump" if how[1] else "drop", g, cost, how))
     return [e for e in out if (e[0], (x, y), e[1]) not in banned]
 
 
 def plan(rm, start, goals, J, banned, dj=False, slide=False):
     """Dijkstra from start to any goal block: [(kind, from, to, how), ...] or None; also the reached set."""
-    dist, prev, q = {start: 0.0}, {}, [(0.0, start)]
+    dist, prev, q, n_ = {start: 0.0}, {}, [(0.0, 0, start)], 0
     while q:
-        d, s = heapq.heappop(q)
+        d, _, s = heapq.heappop(q)
         if d > dist.get(s, 1e9):
             continue
         if s in goals:
@@ -338,12 +496,14 @@ def plan(rm, start, goals, J, banned, dj=False, slide=False):
                 path.append((k, p, s, how))
                 s = p
             return path[::-1], set(dist)
-        for k, n, c, how in edges(rm, s[0], s[1], J, banned, dj, slide):
+        es = hang_edges(rm, s, J, banned, dj, slide) if len(s) == 4 else edges(rm, s[0], s[1], J, banned, dj, slide)
+        for k, n, c, how in es:
             nd = d + c
             if nd < dist.get(n, 1e9):
                 dist[n] = nd
                 prev[n] = (k, s, how)
-                heapq.heappush(q, (nd, n))
+                n_ += 1
+                heapq.heappush(q, (nd, n_, n))
     return None, set(dist)
 
 
@@ -388,6 +548,17 @@ class Walker:
     def cell(self):
         x, y = self.pos()
         return x // 64, y // 64
+
+    def hanging(self):
+        return self.t.read(LAD_KIND, 8) == 4
+
+    def node(self):
+        """Where the plan starts: his feet's block, or the ledge he hangs on ("h", cx, L, d)."""
+        if not self.hanging():
+            return self.cell()
+        x, y = self.pos()
+        d = 1 if self.t.read(F_DIR, 16) & 0x10 else -1
+        return ("h", (x + 31 * d) // 64, (y - 139) // 64, d)
 
     def J(self):
         return 4 if self.dj() else 3
@@ -441,7 +612,7 @@ class Walker:
         t.keys(d)
         t.run(2)
         n = 0
-        for n in range(4):
+        for n in range(6):
             t.keys("DOWN")
             t.run(2)
             t.keys("DOWN+A")
@@ -482,25 +653,40 @@ class Walker:
         self.settle(60)
         return {"caught": caught, "frames": i}
 
-    def flight(self, s, g, how):
-        """Do one simulated flight: walk to the launch x, then the same keys as the simulation (A held while rising,
-        a second A at the top for the double jump, the direction toward the target's middle)."""
+    def flight(self, s, g, how, start="stand"):
+        """Do one simulated flight: walk to the launch x (from a floor), then the same keys as the simulation (A held
+        while rising, a second A at the top for the double jump, the direction toward the steering target's middle).
+        From a ledge (start "hjump", "hop", "letgo") the first frame is the key that leaves it: A with the direction
+        away from the wall, A alone, DOWN. Ends when he lands or catches a ledge."""
         t = self.t
-        lx, jump, steer, use_dj = how
-        lxs = int(lx * 4)
-        for _ in range(90):
-            cx = t.read(F_X, 16)
-            if abs(cx - lxs) <= 3:
-                break
-            t.keys("RIGHT" if cx < lxs else "LEFT")
+        first = None
+        if start == "stand":
+            lx, jump, steer, use_dj = how[:4]
+            aim = how[4] if len(how) > 4 else g
+            lxs = int(lx * 4)
+            for _ in range(90):
+                cx = t.read(F_X, 16)
+                if abs(cx - lxs) <= 3:
+                    break
+                t.keys("RIGHT" if cx < lxs else "LEFT")
+                t.run(1)
+            t.keys("none")
             t.run(1)
-        t.keys("none")
-        t.run(1)
-        tc = (g[0] * 16 + 8) * 4
-        tfloor = (g[1] + 1) * 64
+        else:
+            _, steer, use_dj, aim = how
+            jump = start != "letgo"
+            first = {"hjump": ("LEFT" if s[3] > 0 else "RIGHT") + "+A", "hop": "A", "letgo": "DOWN"}[start]
+        tc = (aim[0] * 16 + 8) * 4
+        tfloor = (aim[1] + 1) * 64
         py = t.read(F_Y, 16)
         y0, top, air, rising, dj_at, started = py, py, 0, jump, None, False
         for i in range(260):
+            if first:
+                t.keys(first)
+                t.run(1)
+                first = None
+                air = 1
+                continue
             cx, cy = t.read(F_X, 16), t.read(F_Y, 16)
             vy = t.read(S_VY, 32)
             vy = vy - (1 << 32) if vy & 0x80000000 else vy
@@ -526,6 +712,8 @@ class Walker:
             if os.environ.get("JDEBUG"):
                 print("   f", i, "+".join(ks), t.read(F_X, 16), ny, vy, flush=True)
             top = min(top, ny)
+            if self.hanging():                         # a ledge caught (Fusion's rule): the flight ends there
+                break
             grounded = t.read(S_GROUND, 8)
             if not grounded:
                 air += 1
@@ -541,7 +729,24 @@ class Walker:
                 break
         t.keys("none")
         self.settle(60)
-        return {"rise_px": (y0 - top) // 4, "dj": dj_at is not None}
+        return {"rise_px": (y0 - top) // 4, "dj": dj_at is not None, "hang": self.hanging()}
+
+    def pull(self):
+        """On a ledge: UP, Fusion's pull-up onto its top (24 frames), then still until he stands."""
+        t = self.t
+        n0 = t.read(0x030064CD, 8)                  # soma.c struct Pull +9: pull-ups made
+        t.keys("UP")
+        for i in range(4):
+            t.run(1)
+            if t.read(LAD_KIND, 8) == 3:
+                break
+        t.keys("none")
+        for i in range(80):
+            t.run(1)
+            if t.read(LAD_KIND, 8) == 0 and t.read(S_GROUND, 8):
+                break
+        self.settle(30)
+        return {"pulled": t.read(0x030064CD, 8) != n0}
 
     def go(self, goals, how, what, max_steps=120):
         """Walk to any of the goal blocks (a set). Returns (ok, info)."""
@@ -557,16 +762,17 @@ class Walker:
                         break
                 if not self.in_play() or Room(t).r != rm.r:
                     return False, {"why": "not in play", "sub": t.read(F_SUB, 16)}
-            s = self.cell()
+            s = self.node()
             if s in goals:
                 return True, {"steps": steps, "jumps": jumps}
-            if not rm.stand(*s):
+            if len(s) == 2 and not rm.stand(*s):
                 # in a spot the model does not call standable (a slope's edge, a hatch): try its neighbours
                 for alt in ((s[0], s[1] - 1), (s[0] - 1, s[1]), (s[0] + 1, s[1]), (s[0], s[1] + 1)):
                     if rm.stand(*alt):
                         s = alt
                         break
             path, reached = plan(rm, s, goals, self.J(), banned, self.dj(), bool(self.t.read(ABIL, 8) & 2))
+            reached = {n for n in reached if len(n) == 2}
             if not path:
                 self.blocked(rm, reached, goals, what)
                 self.last_reached = reached
@@ -589,12 +795,20 @@ class Walker:
                 r = self.climb(a, b, how)
                 exp = b
                 jumps.append([k, list(a), list(b), r])
+            elif k == "pull":
+                r = self.pull()
+                exp = b
+                jumps.append([k, list(a), list(b), r])
+            elif k in ("hjump", "hop", "letgo"):
+                r = self.flight(a, b, how, k)
+                exp = b
+                jumps.append([k, list(a), list(b), r["rise_px"], r["dj"]])
             else:
                 r = self.flight(a, b, how)
                 exp = b
                 jumps.append([k, list(a), list(b), r["rise_px"], r["dj"]])
             steps += 1
-            now = self.cell()
+            now = self.node()
             jumps.append(["hp", t.read(SOMA_HP, 16), [hex(a_) for a_, _, _ in sprites_at(t)][:8]])
             if now != exp:
                 n = fails.get((a, b), 0) + 1
@@ -745,9 +959,9 @@ def spear_at(t, w, sid, e):
         return False
     t.keys("RIGHT" if side < 0 else "LEFT")
     t.run(2)
-    thrown, waited, i = 0, 0, 0
+    thrown, waited, i, flip, missed = 0, 0, 0, False, 0
     trace = e.setdefault("spear_trace", [])
-    while i < 3000 and spr() is not None:
+    while i < SPEAR_PATIENCE and spr() is not None:
         if i % 120 == 0:
             trace.append([i, t.read(SOMA_HP, 16), t.read(SOMA_MP, 16), list(w.cell()), spr(True),
                           [(hex(a), b // 64, c // 64) for a, b, c in sprites_at(t)]])
@@ -758,7 +972,9 @@ def spear_at(t, w, sid, e):
             i += 10
             continue
         sp_ = spr()
-        if sp_ and sp_[1] < t.read(F_Y, 16) - 112:      # above his chest: jump, throw near the top
+        hp_before = spr(True)
+        high = bool(sp_ and sp_[1] < t.read(F_Y, 16) - 112)   # above his chest: jump, throw near the top
+        if high != flip:
             face = "LEFT" if side > 0 else "RIGHT"
             t.keys(face + "+A")
             t.run(1)
@@ -776,13 +992,18 @@ def spear_at(t, w, sid, e):
             t.run(27)
             i += 30
         thrown += 1
+        if spr() is not None and spr(True) == hp_before:   # it took nothing: the other way next time (standing or
+            missed += 1                                    # in a jump; a Geron's position reads above his chest
+            flip = not flip                                # while his standing throw hits it: measured, 0/35)
     t.keys("none")
     t.run(20)
-    e["spear"] = {"thrown": thrown, "waited_for_mp": waited, "gone": spr() is None, "mp": t.read(SOMA_MP, 16)}
+    e["spear"] = {"thrown": thrown, "missed": missed, "waited_for_mp": waited, "gone": spr() is None,
+                  "mp": t.read(SOMA_MP, 16)}
     return spr() is None
 
 
 MISSILE_GATES = {0x41, 0x42, 0x43, 0x75} | set(range(0x8F, 0x9F))   # mf: Geron (missile), missile hatch, Gadoras
+SPEAR_PATIENCE = 3000             # frames of throwing (and waiting for MP) at one missile gate; a leg may raise it
 
 
 def spear_block(t, w, e, kinds=BEH_SHOT):
@@ -901,6 +1122,149 @@ def fight_at(t, w, sid, e, maxf=2400):
     return rec["gone"]
 
 
+def core_at(t, w, bit, e, maxf=2400):
+    """The freed Core-X: wait until it rests at its target (pose 0x5E), walk under it, jump into it (the double jump
+    at the top) until MARS's major location bit is set, then A until MARS's message lets him go."""
+    def core():
+        d = t.mem(0x03000140, 24 * 0x38)
+        for i in range(24):
+            b_ = d[i * 0x38:(i + 1) * 0x38]
+            if b_[0] & 1 and not b_[0x34] & 0x80 and b_[0x24] in (0x5E, 0x5F):
+                return b_[4] | b_[5] << 8, b_[2] | b_[3] << 8, b_[0x24]
+        return None
+    rec = {"tries": 0}
+    for f in range(900):
+        if core() or t.read(MAJORS, 32) >> bit & 1:
+            break
+        t.run(1)
+    rec["rest_after"] = f
+    n = 0
+    while n < maxf and not (t.read(MAJORS, 32) >> bit & 1):
+        c = core()
+        if not c:
+            t.run(10)
+            n += 10
+            continue
+        rm = Room(t)
+        cx, cy = c[0] // 64, c[1] // 64
+        goals = {(cx + k, y) for k in (0, -1, 1) for y in range(cy, cy + 8) if rm.stand(cx + k, y)}
+        ok, info = w.go(goals, None, "core") if goals else (False, {"why": "no block under it"})
+        rec["walk"] = info
+        if not ok:
+            break
+        rec["tries"] += 1
+        f0 = t.frame()
+        t.keys("A")
+        t.run(18)
+        t.keys("none")
+        t.run(2)
+        t.keys("A")
+        t.run(20)
+        t.keys("none")
+        for i in range(60):
+            if t.read(MAJORS, 32) >> bit & 1:
+                break
+            t.run(1)
+        n += t.frame() - f0
+        if rec["tries"] > 8:
+            break
+    rec["taken"] = bool(t.read(MAJORS, 32) >> bit & 1)
+    if rec["taken"]:
+        for i in range(80):                            # MARS's message: A until a step moves him
+            t.keys("A")
+            t.run(3)
+            t.keys("none")
+            t.run(9)
+            x0 = t.read(F_X, 16)
+            t.keys("RIGHT")
+            t.run(6)
+            t.keys("none")
+            if w.in_play() and t.read(F_X, 16) != x0:
+                rec["free_after"] = i + 1
+                break
+    rec["text"] = box_text(t)
+    e["core"] = rec
+    return rec["taken"] and rec.get("free_after") is not None
+
+
+def mouth_at(t, w, hx, hy, d, e):
+    """A mid-air slide into the raised one-block mouth (hx, hy), moving d: from a floor block 2-3 columns before it, a
+    jump with the direction held whose top puts his feet 2 px over the mouth's floor, then DOWN+A at the top. The top
+    is set by how long A is held (the first jump's, or the double jump's when the mouth is higher than a jump); k
+    frames, from 1 up, until he is past the mouth (measured on the first one walked, 0/38 (18, 26): a top of 433.25 px
+    stopped at the pillar, 430.0 went through)."""
+    rm = Room(t)
+    want = (hy + 1) * 16 - 2.0
+    stands = [(hx - d * k, y) for k in (2, 3) for y in range(hy + 1, hy + 10) if rm.stand(hx - d * k, y)]
+    rec = {"tries": []}
+    e["mouth"] = rec
+    if not stands:
+        rec["why"] = "no floor before it"
+        return False
+    key = "LEFT" if d < 0 else "RIGHT"
+    for k in range(1, 12):
+        ok, info = w.go(set(stands), None, "mouth")
+        if not ok:
+            rec["why"] = info.get("why")
+            return False
+        st = w.cell()
+        lx = (st[0] * 16 + 8) * 4
+        for _ in range(60):
+            x = t.read(F_X, 16)
+            if abs(x - lx) <= 2:
+                break
+            t.keys("RIGHT" if x < lx else "LEFT")
+            t.run(1)
+        t.keys(key)
+        t.run(1)
+        t.keys("none")
+        t.run(4)
+        feet = (st[1] + 1) * 16.0
+        dj = feet - want > 52 and w.dj()            # higher than a jump (54 px): the double jump's A is the one held
+        phase, top, slid, f0 = 0, 9999.0, None, 0
+        for f in range(120):
+            vy = t.read(S_VY, 32)
+            vy = vy - (1 << 32) if vy & 0x80000000 else vy
+            y = t.read(F_Y, 16) / 4.0
+            top = min(top, y)
+            ks = [key]
+            if phase == 0:                          # the first jump: full, or k frames when it is the one cut
+                if not dj and f >= k:
+                    phase = 3
+                else:
+                    ks.append("A")
+                    if dj and f > 3 and vy >= 0:
+                        phase, f0 = 1, f
+            elif phase == 1:                        # A let go one frame
+                phase = 2
+                f0 = f
+            elif phase == 2:                        # the double jump, A held k frames
+                if f - f0 <= k:
+                    ks.append("A")
+                else:
+                    phase = 3
+            elif phase == 3:
+                if vy >= 0 and y >= want - 1.5:
+                    ks += ["DOWN", "A"]
+                    phase, slid = 4, round(y, 2)
+            else:
+                ks.append("DOWN")
+            t.keys("+".join(ks))
+            t.run(1)
+            if t.read(S_GROUND, 8) and f > 10 and phase >= 3:
+                break
+        t.keys("none")
+        t.run(40)
+        c = w.cell()
+        rec["tries"].append({"k": k, "top": top, "slid": slid, "dj": dj, "end": list(c)})
+        if (c[0] - hx) * d > 0 or (c[0] == hx and c[1] == hy):
+            rec["through_with"] = k
+            return True
+        if top < want - 4:                          # higher than the mouth already: more A only goes higher
+            break
+    return False
+
+
 def sprite_ids(t):
     d = t.mem(0x03000140, 24 * 0x38)
     return [d[i * 0x38 + 0x1D] for i in range(24) if d[i * 0x38] & 1]
@@ -914,6 +1278,8 @@ def run_leg(name, leg, img, out, timeout=110, quiet=False):
     p = AP.Play(t, P)
     w = Walker(t, out, log)
     t0 = time.time()
+    global SPEAR_PATIENCE
+    SPEAR_PATIENCE = leg.get("patience", 3000)
     try:
         log["release"] = to_station(t, p, P)
         log["start"] = state(t)
@@ -1072,6 +1438,31 @@ def run_leg(name, leg, img, out, timeout=110, quiet=False):
                     t.write(rec + 0x13A, 8, t.read(rec + 0x13A, 8) | 0x02)
                     t.write(ABIL, 8, t.read(ABIL, 8) | 0x02)
                 ok = True
+            elif g[0] == "fight":
+                for i in range(1500):                     # a boss forms (Arachnus: about 870 frames after he comes)
+                    if g[1] in sprite_ids(t):
+                        break
+                    t.run(1)
+                e["formed_after"] = i
+                hp0 = t.read(SOMA_HP, 16)
+                ok = g[1] in sprite_ids(t) and fight_at(t, w, g[1], e, g[2])
+                e["hp_lost"] = hp0 - t.read(SOMA_HP, 16)
+                ok = ok and w.in_play() and t.read(SOMA_HP, 16) > 0     # not "gone" because he died
+            elif g[0] == "shell":
+                from . import soma_boss as B
+                for i in range(600):
+                    if B.find(t, g[1], True):
+                        break
+                    t.run(1)
+                d0 = t.read(0x0300620E, 16)
+                took = B.kite(t, lambda: B.find(t, g[1], True) if (B.find(t, g[1], True) or {}).get("hp") else None,
+                              g[2])
+                e["shell"] = {"frames": took, "dealt": t.read(0x0300620E, 16) - d0, "mp": t.read(SOMA_MP, 16)}
+                ok = took is not None
+            elif g[0] == "core":
+                ok = core_at(t, w, g[1], e)
+            elif g[0] == "mouth":
+                ok = mouth_at(t, w, g[1], g[2], g[3], e)
             elif g[0] == "pad":
                 for i in range(60):
                     t.keys("A")

@@ -11,7 +11,7 @@ bare MARS base's tank slot). Section 13 (P4): **the first slice walked as Soma w
 himself, and what stops him, by owner. Round 3 (the lead's notes from playing the Soma mode, 2026-11-18): section 14
 (P5), **Grave Keeper moves to the last canister**; section 15 (P6), **the station's item spots show Aria's own pictures
 while Soma is the hero**; section 16 (P7), **a canister he takes is broken as Aria's are, its souls flying out and into
-him**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+him**; section 17 (P8), **the walker climbs by ledges, and the walk goes on past Arachnus's arena**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -1132,3 +1132,173 @@ session, about 20 s. VERIFIED, run and passed:
   suites): 217 PASS, none failed or skipped (VERIFIED, run before the commit). `soma-pickups-playtest`,
   `soma-quarantine-bay` and `soma-pickup-pictures` (which take or draw canisters) passed with the sequence in place.
 - Mutation `soma-canister-break` `nobreak`: FAIL (VERIFIED, run).
+
+## 17. P8 (round 3): the walker climbs by ledges, and the walk on past Arachnus's arena
+
+Round 3, lane P's fourth piece (`m8-orchestration.md` 10). The lead's ledge grab (`00-lead-directives.md`,
+2026-11-18; `m8-soma-mode.md` 52) opened Arachnus's arena from above, but only by a scripted climb: the walker of
+section 13 could not plan with ledges. This piece teaches it Fusion's rule as `soma.c` has it, so that it plans climbs
+by ledges itself, then walks on (Arachnus, Sector 1 and the Charge Core-X, Sector 2's data room, Zazabi) and lists
+what stops a new Soma, by owner, as section 13 did. Everything is measured in the playtest image (`make samus-mode` at
+4f1f6ce, SHA-1 53e100a29ecf5c341f4ec705e9aa927c4089531c, the same at this commit: no source in `src/` changed).
+
+### 17.1 Measured first
+
+- **The rule, read** (`src/soma/soma.c` `ledge_grab`, `ledge_frame`, `ledge_pull`, `pull_frame`; mf `samus.c` as
+  `m8-soma-mode.md` 52 reads it; VERIFIED read): at the end of a frame in the air, not rising, the direction he faces
+  held; tested at 4 px steps over the stretch his feet crossed that frame: nothing solid 8 px under his feet nor 40 px
+  over them at his middle, solid 28 px over his feet and free 32 px over them 7.75 px in front of his middle. His
+  feet are then put 34.75 px under the ledge's top. Hanging: UP pulls up (24 frames, ending crouched on the ledge's
+  top) where the block over the ledge and the one over him are free and the one above that is free or he has the
+  slide; A with the other direction is his jump away from the wall (the double jump given back); A alone a hop of
+  4 px a frame; DOWN lets go. The frame of the key moves nothing (`ladder_frame` returns before his movement).
+- **Fusion's hatches on the bare MARS base** (read: `ref/mars-fusion-asm` `security-unlock.s` at MARS 0x0806CBAC; RAM
+  read in the image, `gHatchData` 0x03004DEC, 4 bytes a hatch, `gHatchDoorIds` 0x03004E04; VERIFIED): a hatch opens
+  when bit `lockType` of MARS's `SamusUpgrades` +0xD (0x0300131D) is set; a new game has 1 there (grey hatches only;
+  section 13.1 called it blue: wrong). Blue hatches (lock type 1) wait for MARS's level 1, which the Sector 2 security
+  room gives (2/26, MARS major location 3, `locations.json` "LEVEL_1"; its pad is the security pad, sprite 0x1C, at
+  (1504, 1344)). Blue on the slice's way: 2/31's door 17 and 2/8's door 19 (the Sector 2 data room's), 2/5's door 58
+  and 2/26's door 59 (the security room's lower door; its upper door, 2/5's 60, is grey). 0/38's door 88 is lock type
+  5, locked while Arachnus's event runs.
+- **His spear against a Geron** (0/35's 0x42, 30 HP; spike probe, the room loaded through its door 79, the double jump
+  poked; VERIFIED): from 2, 3 or 4 blocks, standing, every throw lands, 1 or 2 a throw (E7's worth 19 at K 10, the
+  remainder carried: 30, 29, 27, 25 ... 11 in ten throws), 11 MP each. The Geron's position reads 127 sub-pixels
+  over his feet, so the walker's rule "above his chest: throw in a jump" sent its spears over it: 2 dealt in 19
+  throws over 9,000 frames (VERIFIED, leg `p8self` before the fix).
+- **The raised one-block mouth at 0/38 (18, 26)** (the pillar's open block on the arena's left way out, a mouth open
+  above in `m8-soma-mode.md` 16's terms; the hall's floor is row 30): the mid-air slide (`m8-soma-mode.md` 17) from a
+  double jump whose A is held k frames, LEFT held, DOWN+A at the top. k 1, 2, 3: tops 440.25, 436.5, 433.25 px, he
+  stops at the pillar; k 4: top 430.0 px (2 px over the mouth's floor), through (VERIFIED twice: the probe and leg
+  `mdout`). The window is about 3 px of the jump's top: A held exactly 4 frames (67 ms) on the double jump. INFERRED
+  hard for a player's hand; the first raised mouth ever walked into (section 17 of `m8-soma-mode.md` proved the move
+  in open air only).
+
+### 17.2 Built: the walker's ledges (`tools/emu_checks/soma_walker.py`)
+
+- **The model.** `grab_at` is the rule above, made inside the flight simulation (`fly`, which replaces `sim`), so a
+  flight may end on a ledge. The plan's nodes are the blocks he stands in and the ledges he hangs on (`("h", x, y,
+  d)`, the ledge's block, d +1 when it is to his right; `Room.ledges` lists every block the rule can catch).
+  From a ledge (`hang_edges`, `hang_ways`): UP's pull-up where the rule allows it; the jump away (A with the other
+  direction), the hop (A alone) and DOWN, each a simulated flight from where he hangs, the double jump given back.
+  Flights from a floor aim also at ledges near him (`ledges_near`); a flight aimed at a block that ends on a ledge is
+  kept as a way to that ledge. Repeated simulations are shared (the same launch, keys and target column give the same
+  flight), which made planning faster than before.
+- **The keys.** `Walker.node` reads the ledge he hangs on (`struct Ladder` kind 4, his facing, his feet); a flight
+  stops on a ledge caught; `pull` presses UP and waits for him to stand; from a ledge the first frame is the key that
+  leaves it, then the same steering as from a floor.
+- **Also changed:** a slide passage may be up to 9 blocks long (slides chained from the crouch; the arena's floor
+  passage is 6); the spear throws the other way (standing or in a jump) after a throw that took nothing; how long it
+  keeps at one missile gate is the leg's figure (`patience`, 3,000 frames as before by default); new goals for the
+  legs: `fight` (a boss formed, swung at), `shell` (a Core-X's shell, lane B's `kite`), `core` (the freed Core-X
+  jumped into, MARS's message closed) and `mouth` (17.1's raised mouth, k from 1 up: asked for, not planned).
+- **soma-walk unchanged in what it proves:** PASS, the data pad reached at frame 16,174 (16,909 before: the ledge model
+  finds shorter ways), HP 240 (VERIFIED, run).
+
+### 17.3 The check `soma-walk-ledge`
+
+`tools/emu_checks/soma_walk_ledge.py`, the playtest image's options (as `soma-walk`), one tracer session, about 20 s:
+the journey, the double jump poked (`soma-walk` proves it is taken by keys), then two rooms walked by the walker
+alone, with no scripted key:
+
+| Room | Through | Goal | Walked (VERIFIED, run) |
+|---|---|---|---|
+| 0/38 Arachnus's | door 88 | arena block (52, 30) | 799 frames: a jump onto (39, 14), the jump away to (35, 11), again to (39, 8), the pull-up, the drop into the pit, a jump onto (49, 11), the pull-up into the gap under the overhang, down the right shaft; 4 grabs, 2 pull-ups |
+| 2/31 | door 16 | block (4, 8), at the data room's door | 567 frames: two jumps at (27, 13) missed and planned again, the third caught it, the jump away to (23, 9), the pull-up, on to the door; 2 grabs, 1 pull-up |
+
+It wants each goal reached in that room, a jump onto a ledge, the jumps away and pull-ups named, and Fusion's grab and
+pull-up counted in `soma.c` (`struct Ladder` +4, `struct Pull` +9). **Mutations** (VERIFIED, run, both FAIL):
+`SOMA_WALK_LEDGE_MUTATE=none` (`SOMA_MUT_NO_LEDGE`, the image without the grab): eight planned catches at (39, 14)
+missed and struck out, no plan from (38, 18), no grab (`build/mut-walk-ledge-none`; in that run the game left play
+after the second room load and showed the castle's start: not looked into); `noplan` (the walker without its ledge
+model): no plan at the shaft's foot nor in 2/31 (`build/mut-walk-ledge-noplan`).
+
+### 17.4 How far a new Soma gets by himself now
+
+Leg `p8self` (`tools/spikes/soma-pickups/walk.py`; keys only, no poke, the spear's patience 9,000 frames; VERIFIED):
+
+| Rooms | Frame | What happened |
+|---|---|---|
+| the ship to the Main Deck data room | 16,174 | as `soma-walk`: Malphas at the Quarantine Bay, Slime at the data pad, HP 240 |
+| 0/32, 0/13 | 16,726 | the missile hatch (0x75): 2 spears |
+| 0/35 | 17,362 | the Geron 0x42: 17 spears (1 took nothing), 8,470 frames waiting for MP; a shot block swung open |
+| 0/10 | 27,893 | HP 249 of 320 |
+| Arachnus's door (0/10 door 86) | 30,918 | the eye door (Gadora 0x8F, health read 1): 5 spears, none counted; its sprite went, the hatch stayed shut; he died there (HP 249 to 0) |
+
+So **by himself a new Soma now reaches Arachnus's door, about 7.7 minutes of play** (section 13: the data room). In
+round 2 the same door took 11 spears and was passed (13.3 1, leg `r10`); what changed was not traced.
+
+### 17.5 Past that, leg by leg
+
+Each leg one tracer session; every poke named (the double jump: his abilities |= 4, `soma-walk` proves it by keys;
+Skeleton Blaze: the `give slide` goal; MARS's level 1: 0x0300131D = 3). VERIFIED, logs and pictures in
+`build/soma-pickups/walk/<leg>/`.
+
+- **`arach`** (the double jump): door 88, the climb by ledges, the arena at frame 1,953; Arachnus formed 217 frames
+  later; swinging the Knife (the walker's `fight`) he took Arachnus from 150 to 105 and died (320 HP lost, about
+  1,400 frames). Its shell and core were not reached.
+- **`mdout`** (and Skeleton Blaze, Arachnus's reward, since he cannot win): out of the arena by its 6-block floor
+  passage (the slide), the hall, the raised mouth (18, 26) with k 4 (17.1), 0/14 at frame 3,205; there the way to 0/21
+  is a mouth at the top of a shaft (0/14 columns 40-44): the passage over the wall at row 3, under a solid row 2, is
+  **lidded** (`m8-soma-mode.md` 16: no upright body fits at its height). No plan. There is no other way out of 0/38 and
+  0/14 (door 88's hatch locked by the event; the door graph below: nothing from the arena to doors 88 or 200).
+- **`s1`** (the double jump and the slide; a room load into 0/28 through door 58): the elevator ridden to Sector 1,
+  1/41, 1/2, 1/1, 1/11, 1/0, 1/3 at frame 4,772; the Geron 0x43 went after 41 spears, but he died meanwhile (frame
+  8,827).
+- **`s1d8`** (the same; a room load into 1/4 through door 11, past 1/3): the stabilizer's hatch stayed shut while he
+  speared its parasite (13 spears, 8,590 frames waiting for MP, the parasite alive), then let him through (why not
+  traced); 1/5, 1/6, 1/33, 1/14 at frame 13,909 (HP 254): the gate (0x16), no plan, as 13.3 4. The Charge Core-X was not
+  reached.
+- **`s2a`** (the double jump and the slide; a room load into 0/25 through door 52): the elevator to Sector 2, 2/2,
+  2/1, 2/37, 2/0 at frame 4,117; the shot block at his feet (6, 32), behaviour 0x15, not broken by swing or spear (13.3
+  5): no plan to 2/3 or 2/4.
+- **`s2c`** (the same; a room load into 2/4 through door 11, past it): 2/4 (HP 320 to 162), 2/5; the security room's
+  grey door (60) is up a three-block-wide shaft with Zoros (0x5A); 22 of his 25 jumps there rose 19 px (the other three
+  87) and missed, and were struck out: no plan. Why they stopped at 19 px was not traced (a ceiling beside the shaft
+  at the launch, which the simulation passes and the game does not, or the Zoros: ASSUMED one of these; the walker
+  does not fight what is in its way).
+- **`s2ledge`, `s2data`** (the double jump; a room load into 2/31 through door 16): the climb to the data room's door
+  by ledges (13.3 7 opened); the door is blue; with MARS's level 1 poked (what 2/26 gives) the data room at frame 1,911
+  and its pad: the box "Buer" / "Blue soul" (frame 2,678).
+- **`s2b`** (the double jump, the slide, level 1; a room load into 2/8): 2/31, 2/3 (HP 320 to 4, its enemies, 13.3 6),
+  2/0 at frame 2,740; section 13's way on to Zazabi, 2/0's door 3 to 2/23, is a one-block door at (31, 28) at the end
+  of a passage reached up a one-wide shaft (column 28) through a Power Bomb block (clip 0x57, behaviour 0x19, at
+  (28, 29)): Mandragora and a lidded pocket. No plan. **Zazabi was not reached.**
+- **The door graph** (spike `tools/spikes/soma-pickups/doorgraph.py`: every room of areas 0, 1 and 2 read once in the
+  image, 194 rooms, and planned offline door to door with the walker's planner; hatches as open, sprites as at the
+  read, no enemies; INFERRED as a model): from Sector 2's elevator there is no way to 2/18 even with the sprites'
+  walls, shot blocks and bomb blocks (Buer's) taken as open and the slide and the double jump given: 2/0's two ways
+  on (door 3 to 2/23, door 32 to 2/27) are one-block doors where no upright body stands. From the arena no way to
+  doors 88 or 200 with the slide.
+
+### 17.6 What stops him, with owners (section 13.3 brought up to date)
+
+- **The lead (lidded pockets, `m8-soma-mode.md` 16, waiting since round 1):** 0/14's lidded mouth, the only way out of
+  Arachnus's arena and 0/14 after the fight; 2/0's one-wide shaft and Power Bomb block on section 13's way to 2/23
+  and Zazabi. Also 0/38's raised mouth at (18, 26): walkable, but only with the double jump's A held for 4 frames (a
+  room edit there, or a forgiving rule for the mid-air slide at a mouth, would make it fair).
+- **Lane B:** Arachnus at level 1 with the Knife (150 to 105, he died).
+- **Lane E:** missile gates' cost (0/35: 17 spears and 8,470 frames; 1/3: 41 spears and he died; E10 makes the spear
+  one missile); Arachnus's eye door in 0/10 (5 spears counted nothing, he died at the door); 1/4's parasite (13
+  spears, alive); 1/14's gate; 2/0's shot block at his feet; enemy damage at level 1 (2/3: 320 to 4; 2/4: to 162; 1/3:
+  dead).
+- **Lane P (the walker, not done):** it does not fight what is in its way (2/5's Zoros); it enters raised mouths only
+  when a leg asks (`mouth`), not by its plan; it has no Buer for bomb blocks or Mandragora for Power Bomb blocks; the
+  door graph is an offline model.
+- **Opened by this piece:** 0/38 from above by the walker's own plan; 2/31's data room door, and with MARS's level 1
+  the Sector 2 data room's Buer by keys.
+
+### 17.7 RAM, patch sites, tiles
+
+None: no source in `src/` changed. Files: `tools/emu_checks/soma_walker.py` (the model and the goals),
+`tools/emu_checks/soma_walk_ledge.py` (the check), `tools/spikes/soma-pickups/walk.py` (legs `ledge`, `p8a`,
+`p8self`, `arach`, `mdout`, `s1`, `s1d8`, `s2a`, `s2c`, `s2ledge`, `s2data`, `s2b`),
+`tools/spikes/soma-pickups/doorgraph.py`. Image SHA-1s unchanged (`make samus-mode` 53e100a29ecf5c341f4ec705e9aa927c4089531c).
+
+### 17.8 Measured state at the commit
+
+- The whole suite in the lane's worktree, `EMU_SLOTS=3`, three jobs: `make test-unit` 192 unit tests OK, `make
+  combined`, then all 218 emulator checks (the 217 before and `soma-walk-ledge`) in four runs of `tools/test_emu.py
+  --jobs 3`, each run's images removed before the next (the disk stood at 99-100 % with five lanes at work): 218 PASS,
+  none failed or skipped (VERIFIED, run on the files committed). `soma-walk` and `soma-ledge`, which use the walker,
+  passed with the new model.
+- Mutations of `soma-walk-ledge`: `none` and `noplan` FAIL (VERIFIED, run; 17.3).
