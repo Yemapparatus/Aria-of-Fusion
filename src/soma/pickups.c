@@ -96,6 +96,8 @@ static void give(u32 kind, u32 i)
             (*c)++;
         return;
     }
+    if (kind == 5 && i)
+        i--;                    /* m9: a blue soul's nibble is its byte - 1, as Aria's (m9-soma-menu.md 4) */
     if (nib(0x10 + OWN[kind], i) + (OWN2[kind] ? nib(0x10 + OWN2[kind], i) : 0) < 9) {
         volatile u8 *b = REC + 0x10 + OWN[kind] + i / 2;
         *b = (u8)(*b + (i & 1 ? 0x10 : 0x01));
@@ -976,7 +978,10 @@ static void cb_start(u32 idx, const u8 *t, u32 n)
         kind = t[2 * i];
         if (kind < 4 || kind > 7)
             continue;
-        own = nib(0x10 + OWN[kind], t[2 * i + 1]) + (OWN2[kind] ? nib(0x10 + OWN2[kind], t[2 * i + 1]) : 0);
+        {
+            u32 ix = t[2 * i + 1] - (kind == 5 && t[2 * i + 1] ? 1 : 0);   /* m9: a blue soul at byte - 1 (give) */
+            own = nib(0x10 + OWN[kind], ix) + (OWN2[kind] ? nib(0x10 + OWN2[kind], ix) : 0);
+        }
         k = CB.n++;
         CB.s[k].st = 0, CB.s[k].var = KIND_VAR[kind - 4], CB.s[k].isNew = own == 0;
         CB.s[k].launch = (u8)(SOUL_GAP * k), CB.s[k].age = 0, CB.s[k].out = 0;

@@ -31,8 +31,9 @@ def give(t):
     for b in (1, 3, 4, 7, 12, 30, 38):                 # red soul bytes: nibble b - 1 at +0xC0
         i = b - 1
         t.write(PB + 0xC0 + i // 2, 8, t.read(PB + 0xC0 + i // 2, 8) | (1 << (4 * (i & 1))))
-    for b in (2, 3, 4, 13):                            # blue: nibble b at +0xF8
-        t.write(PB + 0xF8 + b // 2, 8, t.read(PB + 0xF8 + b // 2, 8) | (1 << (4 * (b & 1))))
+    for b in (2, 3, 4, 13):                            # blue: nibble b - 1 at +0xF8 (Aria's)
+        i = b - 1
+        t.write(PB + 0xF8 + i // 2, 8, t.read(PB + 0xF8 + i // 2, 8) | (1 << (4 * (i & 1))))
     for b in (1, 4):                                   # yellow: nibble b - 1 at +0x112
         i = b - 1
         t.write(PB + 0x112 + i // 2, 8, t.read(PB + 0x112 + i // 2, 8) | (1 << (4 * (i & 1))))

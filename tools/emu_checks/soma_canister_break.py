@@ -128,14 +128,16 @@ OWN2 = {"red soul": 0xDC, "blue soul": 0x105, "yellow soul": 0x124}
 
 def give_model(rec, things):
     """His player block (Aria's, from +0x10 of his record) after the things are given as Aria's own room pickup gives
-    them (cvaos sub_080441F8; pickups.c give): a count under 9 up by one; a soul's owned nibble likewise while its two
-    nibbles total under 9; an ability soul also switched on (+0x13A)."""
+    them (cvaos sub_080441F8; pickups.c give): a count under 9 up by one; a soul's owned nibble (index byte - 1 for
+    every kind, blue too) likewise while its two nibbles total under 9; an ability soul also switched on (+0x13A)."""
     b = bytearray(rec)
     for kind, i in things:
         if kind not in OWN2 and kind != "ability soul":
             if b[OWN[kind] + i] < 9:
                 b[OWN[kind] + i] += 1
             continue
+        if kind == "blue soul":
+            i -= 1          # Aria's SoulInventory_GetSoulTotal: blue soul b at nibble b - 1 (m9-soma-menu.md 6), not b
         nib = (b[OWN[kind] + i // 2] >> (4 * (i & 1))) & 15
         nib2 = (b[OWN2[kind] + i // 2] >> (4 * (i & 1))) & 15 if kind in OWN2 else 0
         if nib + nib2 < 9:

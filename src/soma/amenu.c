@@ -8,7 +8,7 @@
  * notes that START asked, soma_pause_screen (in place of PauseScreenHandler) runs his menu instead of the map when it
  * did, and soma_select_pause starts Fusion's own pause, the map, for SELECT. His menu does what Fusion's pause screen
  * does to leave the room intact (mf pause_screen.c PauseScreenInit, in_game.c InitAndLoadGenerics, read): the sprite
- * graphics (the first 16 KiB of OBJ VRAM) are copied to gSpriteGfxBackup first; it leaves with gPauseScreenFlag still
+ * graphics (all 32 KiB of OBJ VRAM) are copied to gSpriteGfxBackup first; it leaves with gPauseScreenFlag still
  * 2 and TRUE returned, and the in-game init copies them back and reloads the room's graphics and the clipdata code in
  * gNonGameplayRam, which the menu uses as its working RAM meanwhile.
  *
@@ -54,7 +54,7 @@ typedef int s32;
 #define VBLANK_CB  (*(void (*volatile *)(void))0x030019C4)   /* gVBlankCallback */
 #define NEXT_OAM   (*(volatile u8 *)0x030011EE)     /* gNextOamSlot */
 #define OAM_BUF    ((volatile u16 *)0x03000DE8)     /* gOamData */
-#define GFX_BACKUP 0x0201C000u                      /* gSpriteGfxBackup, 0x4000 B */
+#define GFX_BACKUP 0x0201C000u                      /* gSpriteGfxBackup, 0x8000 B */
 #define MAGIC 0xA5          /* this RAM is not cleared at boot: a flag counts only with this value */
 
 #define REG_DISPCNT  (*(volatile u16 *)0x04000000)
@@ -302,11 +302,12 @@ static const u8 SOULS[3] = {0x38, 0x19, 0x24};      /* red, blue, yellow bytes 1
 static const u8 SLOT_BYTE[3] = {0x0D, 0x0E, 0x0F};
 static const u16 SOUL_NAME[3] = {0xE2, 0x11A, 0x132}, SOUL_DESC[3] = {0x1E3, 0x21B, 0x233};
 
-/* Aria's SoulInventory_GetSoulTotal (0x080326B8): the nibble of both groups. Red and yellow byte b is index b - 1;
- * blue byte b is index b. */
+/* Aria's SoulInventory_GetSoulTotal (0x080326B8): the nibble of both groups, index byte - 1 for every kind (its list
+ * builder sub_08049148 and its equip sub_080498A0 pass byte - 1, read; the survey's castle list showed bytes 3, 4, 5
+ * for nibbles 2, 3, 4 set). The first version read blue byte b at nibble b, as the station's pickups wrote it. */
 static u32 soul_count(u32 kind, u32 b)
 {
-    u32 i = kind == 1 ? b : b - 1, n0 = PB[OWN0[kind] + i / 2], n1 = PB[OWN1[kind] + i / 2];
+    u32 i = b - 1, n0 = PB[OWN0[kind] + i / 2], n1 = PB[OWN1[kind] + i / 2];
     u32 s = (i & 1) ? 4 : 0;
     if (kind == 3)
         return (n0 >> s) & 0xF;
@@ -589,26 +590,90 @@ static void preview(u32 col, const u32 *rows, u32 candidate, u32 show)
     }
 }
 
+/* Aria's four recently used of each kind (player block +0x174 HAND, +0x178 BODY, +0x17C ACCESSORY, +0x180 red,
+ * +0x184 blue, +0x188 yellow; 0xFF empty): its lists show them first, after "---" (sub_08049148, read; the lead,
+ * 2026-11-19: "category ordering should have a basis in the most recent soul or item used before"). */
+#define RECENT_EQUIP 0x174
+#define RECENT_SOUL 0x180
+
+static u32 listed(u32 v)
+{
+    u32 i;
+    for (i = 0; i < W.count; i++)
+        if (W.list[i] == v)
+            return 1;
+    return 0;
+}
+
+static u32 equip_count(u32 s, u32 i)
+{
+    return s == 0 ? (i < 59 ? PB[0x58 + i] : 0) : i < 0x19 ? PB[0x93 + i] : i < 45 ? PB[0xAC + i - 0x19] : 0;
+}
+
 static void soul_list_build(void)
 {
-    u32 k = AM.slot, b;
+    u32 k = AM.slot, b, j;
     W.count = 0;
     W.list[W.count++] = NONE;
+#ifndef SOMA_MUT_NO_RECENT          /* the soma-menu check's breakage: index order only, as before */
+    for (j = 0; j < 4; j++) {
+        b = PB[RECENT_SOUL + 4 * k + j];
+        if (b && b < SOULS[k] && soul_count(k, b) && !listed(b))
+            W.list[W.count++] = (u8)b;
+    }
+#else
+    (void)j;
+#endif
     for (b = 1; b < SOULS[k] && W.count < LIST_MAX; b++)
-        if (soul_count(k, b))
+        if (soul_count(k, b) && !listed(b))
             W.list[W.count++] = (u8)b;
 }
 
 static void equip_list_build(void)
 {
-    u32 s = AM.slot, i, first = s == 2 ? 0x19 : 0, n = s == 0 ? 59 : s == 1 ? 25 : 45;
+    u32 s = AM.slot, i, j, first = s == 2 ? 0x19 : 0, n = s == 0 ? 59 : s == 1 ? 25 : 45;
     W.count = 0;
     W.list[W.count++] = NONE;
-    for (i = first; i < n && W.count < LIST_MAX; i++) {
-        u32 c = s == 0 ? PB[0x58 + i] : i < 0x19 ? PB[0x93 + i] : PB[0xAC + i - 0x19];
-        if (c)
+#ifndef SOMA_MUT_NO_RECENT
+    for (j = 0; j < 4; j++) {
+        i = PB[RECENT_EQUIP + 4 * s + j];
+        if (i >= first && i < n && equip_count(s, i) && !listed(i))
             W.list[W.count++] = (u8)i;
     }
+#else
+    (void)j;
+#endif
+    for (i = first; i < n && W.count < LIST_MAX; i++)
+        if (equip_count(s, i) && !listed(i))
+            W.list[W.count++] = (u8)i;
+}
+
+/* Aria's update of a four-entry list on equipping `now` in place of `was` (sub_0804AED4 for equipment, sub_080498A0
+ * for souls, read): `now` leaves it when it was his last one, `was` leaves it, the rest are pushed to its end in their
+ * order, and `was` goes in front of them (the oldest dropped when all four were taken). Nothing for "none". */
+static void recent_update(u32 off, u32 was, u32 now, u32 now_last, u32 none)
+{
+    u8 keep[4];
+    u32 i, n = 0;
+    volatile u8 *l = PB + off;
+    for (i = 0; i < 4; i++) {
+        u32 v = l[i];
+        if (v == 0xFF || (v == now && now_last) || v == was)
+            continue;
+        keep[n++] = (u8)v;
+    }
+    if (was == none) {
+        for (i = 0; i < 4; i++)
+            l[i] = (u8)(i + n >= 4 ? keep[i + n - 4] : 0xFF);
+        return;
+    }
+    if (n == 4)
+        n = 3;                          /* full: the oldest goes */
+    for (i = 0; i < 4; i++)
+        l[i] = 0xFF;
+    l[3 - n] = (u8)was;
+    for (i = 0; i < n; i++)
+        l[4 - n + i] = keep[i];
 }
 
 static void item_list_build(void)
@@ -644,11 +709,19 @@ static void draw_soul(void)
         list_rows(10, 3, 10, 13, 17, 10, 27, P_SOUL);
         desc(0x2A0, 7, 15, 22, 3, e == NONE ? 0x34F : SOUL_DESC[AM.slot] + e);
     } else {
+        /* the slot's list shown before A, as Aria's (the lead, 2026-11-19: "Items in a category aren't shown until
+         * the category is selected with A") */
+#ifndef SOMA_MUT_LIST_ON_A          /* the soma-menu check's breakage: blank until A, as before */
+        soul_list_build();
+        W.top = 0;
+        list_rows(10, 3, 10, 13, 17, 10, 27, P_SOUL);
+#else
         u32 r;
         for (r = 0; r < 4; r++) {
             blank(3, 10 + r, 11);
             blank(17, 10 + r, 11);
         }
+#endif
         e = PB[SLOT_BYTE[AM.slot]];
         desc(0x2A0, 7, 15, 22, 3, e ? SOUL_DESC[AM.slot] + e : 0x34F);
         e = e ? e : NONE;
@@ -683,11 +756,17 @@ static void draw_equip(void)
     if (AM.inList) {
         list_rows(11, 3, 9, 13, 17, 9, 27, P_EQUIP);
     } else {
+#ifndef SOMA_MUT_LIST_ON_A
+        equip_list_build();
+        W.top = 0;
+        list_rows(11, 3, 9, 13, 17, 9, 27, P_EQUIP);
+#else
         u32 r;
         for (r = 0; r < 4; r++) {
             blank(3, 11 + r, 11);
             blank(17, 11 + r, 11);
         }
+#endif
         e = PB[AM.slot == 0 ? 0x0C : AM.slot == 1 ? 0x10 : 0x11];
     }
     desc(0x2A0, 5, 16, 24, 3, e == NONE ? 0x350 : (AM.slot ? 0x1B7 : 0x17C) + e);
@@ -894,9 +973,14 @@ static void input(void)
         if (nw & KEY_A) {
             u32 e = cur_entry();
             if (AM.page == P_SOUL) {
-                PB[SLOT_BYTE[AM.slot]] = (u8)(e == NONE ? 0 : e);
+                u32 was = PB[SLOT_BYTE[AM.slot]], now = e == NONE ? 0 : e;
+                if (now != was)
+                    recent_update(RECENT_SOUL + 4 * AM.slot, was, now, now && soul_count(AM.slot, now) == 1, 0);
+                PB[SLOT_BYTE[AM.slot]] = (u8)now;
             } else {
-                u32 off = AM.slot == 0 ? 0x0C : AM.slot == 1 ? 0x10 : 0x11;
+                u32 off = AM.slot == 0 ? 0x0C : AM.slot == 1 ? 0x10 : 0x11, was = PB[off];
+                if (e != was)
+                    recent_update(RECENT_EQUIP + 4 * AM.slot, was, e, e != NONE && equip_count(AM.slot, e) == 1, NONE);
                 PB[off] = (u8)e;        /* "---" takes it off (0xFF), as Aria (the station swings the Knife then: sc_resolve) */
             }
             commit();
@@ -998,7 +1082,16 @@ static void vblank(void)
 
 static void open(void)
 {
-    dma32(0x06010000u, GFX_BACKUP, 0x4000); /* as PauseScreenInit: the room's sprite graphics, put back on leaving */
+    /* As PauseScreenInit: all of OBJ VRAM into gSpriteGfxBackup (0x8000 B, mf globals.h), which Fusion puts back on
+     * leaving. The lead, 2026-11-19: "The Gadora and the ice X disappeared after pausing and unpausing": the first
+     * version saved only the first 16 KiB, and the room's sprite graphics above it came back from whatever an earlier
+     * pause had left in the buffer (measured: Sector 2 room 20, OBJ VRAM 0x06014000-0x06017FFF changed by his menu,
+     * not by Fusion's map). */
+#ifndef SOMA_MUT_BACKUP_16K         /* the soma-menu check's breakage: 16 KiB, as before */
+    dma32(0x06010000u, GFX_BACKUP, 0x8000);
+#else
+    dma32(0x06010000u, GFX_BACKUP, 0x4000);
+#endif
     AM.dispcnt = 0x0080;                    /* forced blank while it is drawn */
     REG_DISPCNT = 0x0080;
     VBLANK_CB = vblank;
