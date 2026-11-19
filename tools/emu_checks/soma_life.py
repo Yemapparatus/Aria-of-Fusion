@@ -6,8 +6,9 @@ soma-life            vanilla base. Image: front end with the hero question, the 
   H  New with SOMA, his record written (HP 300, MP 20), hand-over to s1-save-room, the left hatch, the next room
      (Sector 1 room 21), whose large sprite is moved onto him.
        H1 the hit. The damage the hook measured is that sprite's own figure in Fusion's stat table (read from the ROM
-          through the routine's own literals), times 1 or 2; his HP drops by Aria's rule on it (2 x D - DEF); Samus's
-          gEquipment is byte for byte unchanged on every frame. He flinches as Aria shows it: the frames drawn and how
+          through the routine's own literals), times 1 or 2; his HP drops by Aria's rule on it (2 x D - DEF, D on the
+          area's scale since m8-soma-mode.md 58: soma_damage_rule.py); Samus's gEquipment is byte for byte unchanged
+          on every frame. He flinches as Aria shows it: the frames drawn and how
           long each stays equal Aria's own hurt animation (list entry 14, read from the Aria half), he is not moved,
           and Fusion's invincibility timer starts at no more than 50.
        H2 the same sprite hits again, now with Samus given the Varia and Gravity bits and 20 energy (pokes that stand
@@ -57,6 +58,9 @@ import zlib
 from . import _common as C
 from . import frontend_common as F
 from . import soma_visitor as V
+from . import soma_damage_rule as R
+
+DRAIN_MARK = 0x030066A8                 # life.c struct Drain +4: her energy the unit compares with (m8-soma-mode.md 58)
 
 import layout  # noqa: E402
 import savelayout  # noqa: E402
@@ -362,7 +366,7 @@ def session_h(img, info, out, res, want, S):
                        "second_hit_after": next((i - first for i, r in enumerate(rows) if r["hits"] == 2), None)}
             want(raw1 is None or raw1 in figures, "H1: the damage %r is not a figure of Fusion's stat table %r", raw1,
                  figures)
-            want(any(cost1 == max(1, 2 * d - DEF) for d in figures), "H1: his HP dropped by %d, not Aria's rule on a "
+            want(any(cost1 == R.cost_here(t, d, DEF) for d in figures), "H1: his HP dropped by %d, not Aria's rule on a "
                  "table figure %r", cost1, figures)
             want(eq_same, "H1: Samus's gEquipment changed while he was hit")
             # Aria holds the animation one frame past its listed 26 (session A measures 27 frames of it), on its
@@ -376,6 +380,7 @@ def session_h(img, info, out, res, want, S):
         # H2: the same sprite, Samus kitted and wounded
         t.write(SOMA_HP, 16, 300)
         t.write(G_EQ, 16, 20)
+        t.write(DRAIN_MARK, 16, 20)             # m8-soma-mode.md 58: this poke is not a sprite's drain (life.c)
         t.write(G_EQ + 0x0C, 8, e0[0x0C] | 0x30)
         e1 = bytes(t.mem(G_EQ, 16))
         n0 = t.read(LIFE + 6, 8)
@@ -391,11 +396,12 @@ def session_h(img, info, out, res, want, S):
         want(lf["hits"] > n0, "H2: no second hit")
         want(lf["lastRaw"] in figures, "H2: with Samus in the Varia and Gravity suits and 20 energy the damage is %d, "
              "not a figure of Fusion's table %r (her suits or her energy decided it)", lf["lastRaw"], figures)
-        want(lf["lastCost"] == max(1, 2 * lf["lastRaw"] - DEF) and h["H2"]["hp"] == 300 - lf["lastCost"],
+        want(lf["lastCost"] == R.cost_here(t, lf["lastRaw"], DEF) and h["H2"]["hp"] == 300 - lf["lastCost"],
              "H2: cost %r for damage %r, HP %r", lf["lastCost"], lf["lastRaw"], h["H2"]["hp"])
         want(bytes(t.mem(G_EQ, 16)) == e1, "H2: Samus's gEquipment changed (energy and suits must stay hers)")
         # H3: the death
         t.write(G_EQ, 16, int.from_bytes(e0[0:2], "little"))
+        t.write(DRAIN_MARK, 16, int.from_bytes(e0[0:2], "little"))
         t.write(G_EQ + 0x0C, 8, e0[0x0C])
         # Integration (soma-combat merged): he is killed in the middle of a swing, so that a blade left drawn through
         # the death would be caught below as a third object. The timing is the check's own: the sprite is held off
