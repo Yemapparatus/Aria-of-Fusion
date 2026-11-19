@@ -1006,3 +1006,24 @@ Also run after the change, each PASS: `soma-pictures` (the ghost and the armour 
 
 Run as in 1.8, the tree as committed (VERIFIED, this session): 187 unit tests OK, 227 emulator checks PASS (the two new
 ones), no FAIL, no SKIP. A first run without the early return of 8.2 failed `soma-weapon-gfx-mars-demo` alone (the lag).
+
+## 9. The walk's blockers 3 to 6 of `m8-soma-pickups.md` 13.3, against the present figures (E13, third part)
+
+`m8-orchestration.md` 9 gave lane E the blockers lane P's walk of round 2 found for the engine, to be walked again with
+the figures of since (E7's balance, lane W's swings, E10's red souls). **Measured, nothing built**: what is left of
+them is a route, a walker's aim or a decision for the lead, not an engine fault. Spike
+`tools/spikes/soma-mode/blockers.py` (new); lane P's walk spike (`tools/spikes/soma-pickups/walk.py`, legs `s1c` and
+`s2b`) on this branch's playtest image (`make samus-mode` at 6d4c261, SHA-1 d7cb68b70562f0b1ccddbdba1fe0b4bb278af999).
+
+| Blocker (round 2) | Now (how measured) | Owner |
+|---|---|---|
+| 3. A Missile Geron costs 7 spears and about 12 s of waiting for MP | **3 spears, 34 MP: no wait** (80 MP). VERIFIED: the spike put a Geron (0x43, 30 health, mf stats) on the tube room's floor 7 blocks before him; three standing throws took 10, 10, 10 (E10: the spear is one missile), MP 80 to 46. At 1, 2, 3 and 5 blocks the throws passed over it (the spear's arc), and in leg `s1c` the round-2 walker threw 51 spears at 1/3's Geron without one meeting it (its throws are aimed for the old figures; lane P's round-3 walker alternates standing and jump throws for this, `soma/r3-p`) | the walker (lane P) |
+| 4a. Sector 1 room 4's hatch stays shut; its stabilizer parasite takes nothing from his swing | The parasite (0x2B, 21 health) is weak to the charge beam, missiles, power bombs and the Screw Attack, not the plain beam (mf `sprite_data.c`, read): his ordinary swing is the plain beam and takes nothing, as Samus's plain beam takes nothing; the spear (a missile) takes 10 a hit through the same `attack_box` as the Geron's (INFERRED: 3 spears), and a heavy weapon's swing counts as the charged beam (lane W). A parasite put alone in the tube room went away by itself before any hit (not a measurement) | the walker: spear the parasite (lane P) |
+| 4b. Sector 1 room 14's gate (0x16) is not opened from the east by his swing or spear | The gate opens when its switch, a secondary sprite with 1 health, dies; the switch is weak to the beam and bombs only (`WEAKNESS_BEAM_BOMBS`), and its box is 29 to 37 px beside the gate on the switch's side and 48 to 64 px over the gate's foot (mf `gate.c` `GateSwitchInit`, `sprite_data.c`, read); the gate itself is solid clipdata. So from the far side nothing reaches it, Samus's beam included, and the spear (a missile) never opens it; his swing (the beam) does once he is on the switch's side and the box reaches 48 px up, a jump's swing (INFERRED: not run) | the route (lane P): reach 1/14 from the switch's side |
+| 5. Sector 2 room 0's shot block in the floor row at his feet is missed by every attack | Not changed: no attack of his reaches below his feet but Buer's wheels (8 px below them, `m8-soma-mode.md` 4), and Buer is the Sector 2 data room's soul, past this block. Samus's way is a shot aimed down from a jump (Fusion's diagonal aim) or a bomb; Aria's Soma has neither. Whether his swing's box reaches blocks as Aria's box or as stage 4's is the lead's open question (`m8-orchestration.md` 9, `m8-soma-weapons.md`) | the lead (the swing's reach on blocks), or a room edit |
+| 6. At level 1 Sector 2's enemies nearly kill him (2/3: 320 to 4 HP) | **The same**: leg `s2b` (a room load into 2/3), 320 to 4 HP in about 1,000 frames, four touches of its Zoros (0x5A: 45 damage, mf stats) at 2 x 45 - 11 = 79 each (VERIFIED, the leg's HP trace: 320, 241, 162, 83, 4). E7 changed nothing for a new Soma (his DEF 11 is the old constant). Against Samus the touch is 45 of her 99 energy, 79 of his 320 HP: he survives four, she two. The walker walks into them without fighting (lane P's note: "does not fight what is in its way") | the walker (lane P); the figure is the lead's provisional rule (`m4-soma-life.md` 5) |
+
+Not done: blocker 4b and 5 not walked with keys after the reading; 6's rule not changed (no decision). The LEVEL UP sign
+(section 8) now stops the game for a second at each level a walk gains; whether the two legs gained one was not
+recorded (their logs keep no level), and `soma-walk` passes with it (8.6). Nothing of `src/` changed for this section:
+the image is section 8's, so the suite of 8.6 stands for it.
