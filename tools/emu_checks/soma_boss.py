@@ -67,8 +67,9 @@ soma-boss-megax    Sector 6 room 13 through door 25, the Broadsword (heavy: a ch
             block by the double jump, a jump under the core absorbs it: Galamoth, MARS bit 9; he moves after.
             Mutation SOMA_BOSS_MUTATE=k: 3 a swing, no reaction, Mega-X outlives 9,000 frames.
 soma-boss-wide     Sector 3 room 25 through door 50. Down to the scientist; his swings make it the Wide Core-X; the
-            eye (150) killed by spears, steps 4 or more; the core absorbed by a double jump from the floor: Hrunting,
-            MARS bit 0xC; he moves after. Mutation SOMA_BOSS_MUTATE=k: steps of 1-2 (lane B, before E10); since E10
+            eye (150) killed by spears, steps 4 or more; the core absorbed by a double jump from the floor: Hrunting
+            and (since 2026-11-19, m8-soma-mode.md 62) Mandragora, MARS bit 0xC; he moves after. Mutation
+            SOMA_BOSS_MUTATE=k: steps of 1-2 (lane B, before E10); since E10
             the spears take 10 on either scale and the mutation fails by boss.c's count of boss hits (0).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
@@ -502,15 +503,26 @@ def soma_hits(t, rec):
 
 
 def spot_thing(spot):
-    """The seed's thing at a major spot (lane P's tables): (kind, index), its two box lines, the bytes it adds."""
+    """The seed's things at a major spot (lane P's tables): [(kind, index)], the box's two lines, the bytes they add.
+    One thing: its name and its kind; several (the Wide Core-X's Hrunting and Mandragora since 2026-11-19,
+    m8-soma-mode.md 62): their names joined by ", " on the first line and an empty second, as pickups.c message()
+    writes them while they fit one line."""
     from . import soma_pickups_major as PM
     import soma_pickups as SP  # noqa: E402
     seed = SP.load(PK_SEED)
     aria = SP.aria_rom()
     gets, nm = SP.resolve_gets(seed, aria), SP.names(aria)
     k = [i for i, s in enumerate(seed["spots"]) if s.get("spot") == spot]
-    thing = gets[k[0]][0]
-    return thing, [nm[thing[0]][thing[1]][:26], PM.WORD[thing[0]]], PM.expected_bytes(*thing)
+    things = gets[k[0]]
+    adds = {}
+    for t in things:
+        for o, v in PM.expected_bytes(*t).items():
+            adds[o] = adds.get(o, 0) + v
+    if len(things) == 1:
+        lines = [nm[things[0][0]][things[0][1]][:26], PM.WORD[things[0][0]]]
+    else:
+        lines = [", ".join(nm[a][b] for a, b in things), ""]
+    return things, lines, adds
 
 
 def given(t, want, r, tag, spot, bit, exp):

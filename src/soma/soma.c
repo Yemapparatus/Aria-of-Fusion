@@ -1661,6 +1661,17 @@ static u32 zaz_held(volatile struct SamusData *d)
     return SPOSE_NONE;
 }
 
+/* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
+ * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
+ * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
+ * walk or a crouch). From a crouch he stands: not where a ceiling keeps him down. */
+extern u32 sc_busy(void);
+u32 soma_breath_ok(void)
+{
+    return S.grounded && !S.knock && !S.frozen && !S.ride && !ZG.on && !LAD.kind && !BAT.phase && !FT.bonk
+           && !sc_busy() && (S.move == 0 || (S.move == 1 && !row_solid(S.x >> 8, (S.y >> 8) - HEIGHT)));
+}
+
 u32 soma_update(void)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -1672,6 +1683,7 @@ u32 soma_update(void)
     u32 fl;                 /* m8 31: Flying Armor's float lightens this frame's fall */
     u32 pan_was;            /* m8 38: he dashed the frame before */
     u32 bd_now = 0;         /* m8-soma-engine-r3 1: a back-dash began this frame */
+    u32 cato;               /* m8 61: Catoblepas's breath holds him this frame */
 
     soma_resolve();
     if (!S.on) {
@@ -1834,6 +1846,18 @@ u32 soma_update(void)
         }
     }
     sc_mp_regen();
+
+    /* m8-soma-mode.md 61: Catoblepas's breath (souls.c, set by the souls' step of a frame before): Aria's state 10
+     * takes no key (no walk, turn, jump, crouch, swing or throw: measured) and stands him up from a crouch; this frame
+     * still moves by the velocity stored before, as Aria (one more step on the frame after R while walking, measured),
+     * and stores none (below). */
+    cato = *(volatile u8 *)0x03006700;      /* souls.c struct Breath +0 */
+    if (cato) {
+        in = 0;
+        nw = 0;
+        if (S.move == 1)
+            S.move = 0;
+    }
 
     /* Elevator: Fusion starts a ride from the standing pose on a newly pressed UP or DOWN over an elevator block
      * (mf SamusStanding). Soma hands the body to Samus's own code for the ride: her standing handler sees the
@@ -2139,6 +2163,8 @@ u32 soma_update(void)
         }
         if (S.vx == 0 && slide && S.move != 2)
             S.vx = sc_slow(was);
+        if (cato)
+            S.vx = 0;                   /* m8 61: breathing, he does not slide to rest: he stops (Aria, measured) */
         /* stage 4: B swings standing, in the air or crouched (the stance picks Aria's animation); UP+B throws the red
          * soul of his record, or swings when Aria would (m8 45). Not while an attack state runs. */
 #ifndef SOMA_MUT_BDC_NONE
@@ -2410,6 +2436,12 @@ placed:
         d->pose = S.grounded ? SPOSE_FROZEN : SPOSE_FROZEN_AND_FALLING;   /* as Fusion's pose for readers */
     d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
     d->speedboostingCounter = 0;
+    /* m8-soma-mode.md 61: Catoblepas the blue soul (struct Guard +1) and no breath yet: it may begin now that he has
+     * moved (landed), as Aria's soul update follows the player's (combat.c sc_cato_late) */
+    if (*(volatile u8 *)0x030061C5 == 9 && !*(volatile u8 *)0x030061C4) {
+        extern void sc_cato_late(void);
+        sc_cato_late();
+    }
     return SPOSE_NONE;
 }
 

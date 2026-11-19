@@ -75,7 +75,8 @@ what the souls do to enemies beyond damage (lane E's E7), the bosses' reactions,
 
 Notes on meanings that are a choice for the lead (ASSUMED readings, not decided):
 - **Stone and webs**: Cockatrice's and Catoblepas's stone and Arachne's web could hold an enemy as Fusion's Ice
-  Missile freezes it, or do only their damage.
+  Missile freezes it, or do only their damage. **Decided for the stone** (the lead, 2026-11-19): Fusion's freeze;
+  both built, `m8-soma-mode.md` 61. Arachne's web: still open.
 - **Peeping Eye**: Aria shows breakable walls; the station's hidden blocks (shot, bomb, Screw Attack) could be drawn
   as their kind while it is equipped, as Fusion's scan does.
 - **Witch, Dead Warrior**: Fusion's enemy shots are secondary sprites; sending them back is a rule to write.
@@ -124,13 +125,13 @@ less). Kinds as section 2.
 | 7 | Sector 1 room 52, block (13, 7) | Evil Butcher (red) | P | thrown knives | 0.20 |
 | 8 | Sector 2 room 25, block (4, 8) | Zombie (yellow) | N | stronger when poisoned; nothing poisons on the station | 0.02 |
 | 8 | Sector 2 room 25, block (4, 8) | Waiter Skeleton (red) | P | a dish on an arc (variant 1); shares Aria's routine with the souls above | 0.10 |
-| 8 | Sector 2 room 25, block (4, 8) | Catoblepas (blue) | P | a cloud breathed before him | 0.20 |
+| 8 | Sector 2 room 25, block (4, 8) | Catoblepas (blue) | P | a cloud breathed before him | built (`m8-soma-mode.md` 61: Fusion's freeze; since moved to the Ice Missiles' spot) |
 | 8 | Sector 2 room 25, block (4, 8) | Lubicant (yellow) | F | ATK grows as his HP falls | 0.05 |
 | 9 | Sector 2 room 33, block (21, 8) | Altair (red) | C | eagles that fly at enemies | 0.40 |
 | 9 | Sector 2 room 33, block (21, 8) | Mudman (red) | P | mud (variant 7 of Arachne's); shares Aria's routine with the souls above | 0.10 |
 | 9 | Sector 2 room 33, block (21, 8) | Headhunter (yellow) | F | ATK grows with the souls he has | 0.05 |
 | 9 | Sector 2 room 33, block (21, 8) | Bone Pillar (blue) | C | a pillar that breathes flame | 0.40 |
-| 10 | Sector 2 room 50, block (3, 24) | Cockatrice (red) | P | a beam (its stone: Fusion's freeze, or nothing) | 0.20 |
+| 10 | Sector 2 room 50, block (3, 24) | Cockatrice (red) | P | a beam (its stone: Fusion's freeze, the lead's choice) | built (`m8-soma-mode.md` 61; since moved to the Ice Missiles' spot) |
 | 10 | Sector 2 room 50, block (3, 24) | Werewolf (red) | P | a fountain of fire before him | 0.20 |
 | 10 | Sector 2 room 50, block (3, 24) | Basilisk (yellow) | F | DEF up, ATK down | 0.05 |
 | 10 | Sector 2 room 50, block (3, 24) | Cagnazzo (blue) | C | a fist that punches | 0.40 |

@@ -182,3 +182,9 @@ soma_am_blue_souls              0x080E192C  data   aria     # blue soul records,
 # m8-soma-mode.md 60: the low-health alarm (life.c soma_low_health)
 sa_SamusCheckPlayLowHealthSound 0x0800C134  thumb  fusion   # mf SamusCheckPlayLowHealthSound: the alarm every 16 frames while gEquipment.lowHealth (MARS's CheckPlayLowHealthSound, same address)
 sa_BlueX                        0x08041744  thumb  fusion   # mf BlueX, the blue X's AI (xpar.c soma_blue_x; the AI table entry 0x0879A46C, every base)
+# m8-soma-mode.md 61: the station's Ice Missiles, Cockatrice and Catoblepas (souls.c)
+soma_a_red_cockatrice_use       0x0802968C  thumb  aria     # cvaos SkillCockatriceUse: Cockatrice's routine (its record's +0; m8-soma-mode.md 61); its eye sub_08029568, its drawing sub_0802DBD0
+soma_a_cato_sheet               0x081E297C  data   aria     # Catoblepas's cloud sheet, 16 tiles a row, rows 0x200 apart (after its 4-byte header at 0x081E2978; SkillCatoblepasUse, read)
+soma_a_cato_palette             0x0820B6BC  data   aria     # its 16 colours (after a 4-byte header at 0x0820B6B8; OBJ row 3 in Aria)
+soma_a_cato_sprite              0x08237884  data   aria     # its sprite (frames +4, animations +12; the cloud is animation 0)
+soma_a_cato_vy                  0x080E1A64  data   aria     # 3 x s32 16.16: the clouds' vertical speeds less 0.5, by turns (SkillCatoblepasUse +0x26)

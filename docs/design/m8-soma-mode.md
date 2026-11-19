@@ -72,9 +72,9 @@ weapon steps.
 | Serris (4/42) | Speed Booster | **Black Panther** (blue) | Speed Booster blocks (the lead) |
 | Sector 3 data room (3/21) | Super Missiles | **Flying Armor** (blue, float) | gaps |
 | Mega-X (6/13) | Varia Suit | **Galamoth** | heat and cold; lava and acid in part (the Varia Suit's rates, the lead) |
-| Sector 5 data room 1 (5/5) | Ice Missiles | **Undine** (yellow) | walking on water |
-| Wide Core-X (3/25) | Wide Beam | a weapon | a later step |
-| Sector 5 data room 2 (5/5) | Power Bombs | **Mandragora** (red) | Power Bomb blocks (the lead) |
+| Sector 5 data room 1 (5/5) | Ice Missiles | **Undine** (yellow), and since 2026-11-19 **Catoblepas** (blue) and **Cockatrice** (red) | walking on water; Fusion's freeze (61) |
+| Wide Core-X (3/25) | Wide Beam | a weapon, and since 2026-11-19 **Mandragora** (red) | a later step; Power Bomb blocks (62) |
+| Sector 5 data room 2 (5/5) | Power Bombs | nothing since 2026-11-19 (was **Mandragora**): MARS never gives it (62) | |
 | Yakuza (0/86) | Space Jump | **Hippogryph** (high jump) | any height, as in the Samus mode |
 | Nettori (2/22) | Plasma Beam | a weapon | a later step |
 | Nightmare (5/20) | Gravity Suit | **Skula** (yellow) | water no longer slows him; with Galamoth, lava and most acid (the lead) |
@@ -494,9 +494,9 @@ canisters' mix of red, blue and yellow souls.
 | 6 | Sector 4, room 42 | Serris | Speed Booster | Black Panther (blue) |
 | 7 | Sector 3, room 21 | Pyr Data | Super Missiles | Flying Armor (blue) |
 | 8 | Sector 6, room 13 | Mega X | Varia Suit | Galamoth (ability) |
-| 9 | Sector 5, room 5 | Arc Data 1 | Ice Missiles | Undine (yellow) |
-| 10 | Sector 3, room 25 | Wide Core X | Wide Beam | weapon: Hrunting |
-| 11 | Sector 5, room 5 | Arc Data 2 | Power Bombs | Mandragora (red) |
+| 9 | Sector 5, room 5 | Arc Data 1 | Ice Missiles | Undine (yellow); since 2026-11-19 with Catoblepas (blue), Cockatrice (red) (61) |
+| 10 | Sector 3, room 25 | Wide Core X | Wide Beam | weapon: Hrunting; since 2026-11-19 with Mandragora (red) (62) |
+| 11 | Sector 5, room 5 | Arc Data 2 | Power Bombs | Mandragora (red); since 2026-11-19 nothing: MARS never gives it (62) |
 | 12 | Main Deck, room 86 | Yakuza | Space Jump | Hippogryph (ability) |
 | 13 | Sector 2, room 22 | Nettori | Plasma Beam | weapon: Joyeuse |
 | 14 | Sector 5, room 20 | Nightmare | Gravity Suit | Skula (yellow) |
@@ -550,14 +550,14 @@ canisters' mix of red, blue and yellow souls.
 | 62 | Sector 2, room 6 |  | Missile Tank | armour/accessory: Heart Pendant |
 | 63 | Sector 2, room 9 |  | Missile Tank | weapon: Broadsword |
 | 64 | Sector 2, room 10 |  | Missile Tank | weapon: Whip Sword |
-| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Catoblepas, Lubicant |
+| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Catoblepas, Lubicant (Catoblepas to row 9 since 2026-11-19, 61) |
 | 66 | Sector 2, room 27 |  | Missile Tank | Ancient Book 1 |
 | 67 | Sector 2, room 31 |  | Missile Tank | weapon: Bastard Sword |
 | 68 | Sector 2, room 33 |  | Missile Tank | canister: Altair, Mudman, Headhunter, Bone Pillar |
 | 69 | Sector 2, room 42 |  | Missile Tank | armour/accessory: Samurai Armor |
 | 70 | Sector 2, room 47 |  | Power Bomb Tank | weapon: Cutall |
 | 71 | Sector 2, room 50 |  | Power Bomb Tank | Mana Prism |
-| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Cockatrice, Werewolf, Basilisk, Cagnazzo |
+| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Cockatrice, Werewolf, Basilisk, Cagnazzo (Cockatrice to row 9 since 2026-11-19, 61) |
 | 73 | Sector 2, room 54 |  | Power Bomb Tank | armour/accessory: Sherman Ring |
 | 74 | Sector 2, room 55 |  | Power Bomb Tank | weapon: Dainslef |
 | 75 | Sector 2, room 55 |  | Missile Tank | Ancient Book 2 |
@@ -2296,3 +2296,177 @@ comparing pictures with Aria's as `soma-weapon-gfx` does.
 - `make samus-mode` SHA-1 a95d063fa3ee5138b43a2165117b275dafe5c184, byte for byte the image `soma-fixes-1119e` passes
   on (VERIFIED). `make demo` 690cefa98eccdd915788c9c8771ae1a87fc4057e.
 - Nobody has played this image.
+
+## 61. Catoblepas and Cockatrice, the station's Ice Missiles (2026-11-19)
+
+The lead's decisions in `00-lead-directives.md` (2026-11-19: "His Ice Missiles: Catoblepas and Cockatrice" and "The Ice
+Missiles' place gives him Undine, Catoblepas and Cockatrice"): on the station what their stone catches is frozen as
+Fusion's Ice Missiles freeze it, and he can stand on it; the Ice Missiles' spot gives the two with Undine. Code
+`src/soma/souls.c` (the two souls), `combat.c` (`ON_FREEZE`, the hooks), `soma.c` (`soma_breath_ok`, the breath's
+hold), `soma_gfx.c` (his animation 53); placement `tools/soma_pickups.py` (`ice_souls_to_data_room`) and
+`seeds/soma-pickups.json`; check `soma-stone`; spike `tools/spikes/soma-souls/stone.py` (outputs in
+`build/soma-combat/stone-*/`). In the castle nothing changes: the two keep Aria's own stone (the recording session's
+**Reading**, not yet confirmed by the lead; no castle code was touched).
+
+### 61.1 Aria, measured and read
+
+How: `stone.py` on the soma-combat lab's image (New as Soma, the soul owned and equipped by a poke of his player block,
+a hand-over to the room of arrival 0x8001, 40 frames walking LEFT, then a key script; per frame every new entity, his
+state and animation, MP, Aria's OAM with its affine bits and matrices; tiles and colours found in the ROM at chosen
+frames). VERIFIED by those runs unless said; "read" is cvaos (`SkillCockatriceUse` 0x0802968C, its eye `sub_08029568`,
+its drawing `sub_0802DBD0`; `SkillCatoblepasUse` 0x08030E64, its clouds `sub_08030D6C`; the matrix `sub_0803E058`,
+`sub_0803E968`, `sub_0803E86C`, `sub_0803E8FC`; the move `sub_0806D3D8`).
+
+- **Cockatrice** (red byte 22; its record: 24 MP, one at once, multiplier 134). UP+B: MP 80 to 56. A beam entity at 8 px
+  in front of him and 26 px above his feet, his own fraction kept (164.25 for his 172.25), following him each frame,
+  for 32 updates (its +0xD counts 32 down; it goes at the 33rd): its angle 0x5840 on the press frame thrown left
+  (0x27C0 right), 64 a frame toward the level, 0x6000 (0x2000) at the last. Each update its 16 x 16 box is at one
+  point of eight along the beam, (32 - age) & 7 steps of Aria's 32 px step (32 cos, 32 sin of the angle, whole pixels
+  toward 0): read, and the box bytes measured on every frame agree. Aria keeps the box's offset in a signed byte, so
+  the two farthest points wrap off the beam (point 7 thrown left measured as bytes 122, -82, not -134, 174: INFERRED
+  from the bytes that the hit there lands off the beam; not measured with an enemy). Its wait for the red souls is 60
+  frames (`sub_08042A54(1, 0x3C)`, read): once a throw. Its picture: an eye (the entry's sprite, animation 0, at the
+  beam's whole pixel, never flipped: 34 frames of 9 cells, its last frames gone with the beam) and eight 32 px pieces
+  of one 32 x 32 cell (soul graphics entry 27, column 12; its rows 0 and 3 blank, rows 1 and 2 one tile each, the same
+  along the beam), an affine entry each with one matrix: Aria's for the angle, squashed across by s = sin((32 - age) /
+  64 turn) (`sub_0803E058`: pa cos, pb sin, pc -sin / s, pd cos / s through its own reciprocal and product), placed by
+  the forward matrix [cos, -sin, s sin, s cos] (so the squash moves the pieces too) from the beam's place lowered by 8
+  - 8s. Measured: matrix 0 on the 32 frames after the press, -143, 211, -27007, -18303 on the first (s = 0) to -179,
+  182, -950, -934 on the last thrown left; the pieces' places on every frame (`soma-stone` holds the tables). Its sound:
+  Aria's 0xCD for the beam's life (read).
+- **Catoblepas** (blue byte 9; its record +4 15, +5 1: held). With R held on the ground he breathes: Aria's state 10
+  and animation 53 from the first frame; LEFT, RIGHT, DOWN, A, B and UP+B do nothing meanwhile (no move, turn, crouch,
+  jump, swing or throw); from a crouch he stands into it; from a walk he moves one more step (by his stored speed) on
+  the next frame and stops; during a swing it waits for the swing's end; in the air nothing happens and on landing
+  with R held it starts that frame. MP: 1 every 4 frames from the 4th frame (60 / 15); at 0 it ends, and comes back
+  on the frame MP returns with R still held. Letting go of R: the breath and every cloud end that frame; his animation
+  stays 53 that frame and the next. A cloud every 5 frames from the first (its emitter's +0xD), 16 px in front of him
+  and 28 px above his feet (whole pixels), its speed 1.5 px a frame forward plus his own (a cloud made while walking:
+  -3.0156 measured) and 0.5 px down plus 0, -0.125, 0.125 by turns (Aria's table at 0x080E1A64, read), each frame 1/64
+  px a frame faster forward and 1/128 down, moved once on the frame it is made, through walls (`sub_0806D3D8`: no
+  collision, read), for 25 frames, its 20 x 20 box (-10, -10) live throughout; the places of every cloud on 70 frames
+  equal that closed form to the 1/65536 px. The blue souls' touch with base 10 (`+0x131C2`, read) and their wait 30
+  (`sub_08042A54(2, 0x1E)`, read; Buer's 24 was measured as a hit every 25 frames, m8 48). Its picture: the cloud
+  sprite's animation 0 (8 frames of 3, 3, 3, 4, 4, 3, 2, 2: three 16 x 16 cells, then a 32 x 32 cell three ways
+  flipped and two more), mirrored facing left; Aria's OBJ row 3. Its sound: 0x8E every second cloud (read).
+
+### 61.2 Built on the station
+
+- **The freeze** (`combat.c` `attack_box` with `ON_FREEZE`, Fusion's `ProjectileIceMissileHitSprite` and
+  `ProjectileIceMissileDealDamage`, read): only a sprite weak to freezing (`WEAKNESS_CAN_BE_FROZEN`) freezes. Solid for
+  projectiles: frozen, not hurt, no sound. Weak to freezing and not to what the soul hurts (a Ripper): frozen, not hurt.
+  Hurt by the soul: hurt and frozen, and a hit that would kill it while not frozen leaves it 1 health and frozen; a
+  frozen one it would kill dies. Frozen is Fusion's own: freezeTimer 240, standingOnSprite 0, paletteRow 15 -
+  (spritesetGfxSlot + frozenPaletteRowOffset), `SOUND_FREEZE_SPRITE` (0x146) if not already playing, the flash 17.
+  Fusion's sprite code counts it down (one every second frame: 240 lasts 480 frames, measured), thaws it and makes it
+  a platform meanwhile; the unit already stood on Fusion's frozen and solid sprites (`soma.c`, STANDING_ENEMY), and he
+  does on these (VERIFIED, `stand`). A sprite immune to projectiles is left alone. What each soul hurts is its own
+  rule: Cockatrice a red soul's (missiles, its Aria worth, `m8-soma-engine-r3.md` 4), Catoblepas a blue soul's (any
+  weakness, 60).
+- **Cockatrice** (`souls.c`, red kind 0x13 in combat.c's spear slots, so its cost, its "one at once", a ride's and a
+  door's clearing are the other red souls'): its beam as 61.1, following him (his x with its fraction, his feet's whole
+  pixel: the station's feet stand on quarter pixels, Aria's on whole ones). Each frame the point's box goes through
+  `sc_stone_hits` (the red souls' rule with the freeze, once a throw) and breaks missile blocks in its cells, as every
+  red soul's. **Reading, for the lead:** the box's points stay on the beam (Aria's two wrapped points are not
+  reproduced): on level ground most points are inside the floor, so its reach there is about 30 px in front of him at
+  his feet and the eye above his hand; thrown from above it reaches 224 px along the beam. Drawn from `sc_draw`: the
+  eye's parts from Aria's sprite data in the image, and the eight pieces as 32 x 16 entries (the cell's two drawn
+  rows) with the double-size flag at Aria's 32 x 32 entry's centre, with Aria's own matrix (OAM matrix 31 - slot):
+  the same pixels (its rows 0 and 3 are blank; the box's clipping is the same height, wider by up to a pixel where the
+  turned cell overhangs its 32 px). Not built: its sound.
+- **Catoblepas** (`souls.c` `souls_cato_step`, from combat.c `guard_step` while it is the blue soul; struct Breath):
+  the breath as 61.1, its start test `soma.c` `soma_breath_ok` (on the ground; not hurt, frozen, carried, held by
+  Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash; from a crouch only where he can
+  stand). `soma.c` holds him while he breathes (no key taken; his stored speed still moves him that frame, then none
+  is stored) and tries the start again at the end of his frame (`combat.c` `sc_cato_late`), because the station's
+  souls step runs before his move and Aria's soul update after the player's: so the breath starts on the landing frame,
+  as Aria's. Clouds by Aria's closed form from their making; their boxes through `sc_cloud_touch` (the blue souls'
+  touch, base 10, a wait of 31 frames a sprite, the freeze); no blocks. `soma_gfx.c` plays animation 53 while he
+  breathes and two frames after. A room change, a ride, the blue soul changed on his page: the breath and its clouds
+  end. Drawn from `sc_draw`, the cloud sprite's frames from the image: a 16 x 16 cell in one of three places, a 32 x 32
+  one as two 32 x 16 halves in one of two (a vertical flip swaps the halves); at most two of each show at once while
+  he breathes (clouds 5 frames apart: the two last 32 x 32 cells are never out together, INFERRED from the frame
+  lengths). **Reading:** the clouds take the souls' rows' tiles and row 2, so while a red soul thrown before the breath
+  is still out they are not drawn (their boxes still act), as row 2 then holds the red soul's colours (the rule
+  `sc_soul_palette` already had). Not built: its sound.
+- **Placement** (`tools/soma_pickups.py` `ice_souls_to_data_room`, after Grave Keeper's step; `seeds/soma-pickups.json`
+  regenerated): Sector 5 data room 1 (MARS's major location 11) gives Undine, Catoblepas and Cockatrice, in that order;
+  Sector 2 room 25's canister keeps Zombie, Waiter Skeleton and Lubicant, room 50's Werewolf, Basilisk and Cagnazzo
+  (three souls each now; no other row moves). `layout.json` keeps no hash of this seed (the playtest image's SHA-1 is
+  printed by `make samus-mode`, 61.4). A canister's picture is its first soul's kind (`m8-soma-pickups.md` 15): both
+  stay red and yellow as before (Werewolf red, Zombie yellow).
+
+### 61.3 The check `soma-stone`
+
+The playtest image, one session (Main Deck room 8, block 8), about 12 s: `cock`, `freeze`, `stand`, `cato`, `air`
+and `place`, each judged against Aria's measured tables or Fusion's rule (`tools/README.md`; the steps in the check's
+docstring). VERIFIED there: Cockatrice's beam matrix and first pieces equal Aria's on all 32 frames thrown left and
+right, its eye's entries too, its tiles and colours Aria's; the Hornoad at its first point is hit on frame 7 and left
+1 health, frozen; a missile block at point 2 breaks on frame 6; the frozen Hornoad hit again dies; a Ripper is frozen
+and not hurt, its row the frozen one, Fusion's freezing sound started once; a missile-only Mimic tank is hurt (200 to
+171) and not frozen; he falls onto a Ripper Catoblepas froze in mid-air and stands on it (his feet 1 sub-pixel from its
+top, STANDING_ENEMY); held, Catoblepas breathes on every frame, MP falls on frames 3, 7, ... 39, 8 clouds in 40
+frames, no key moves, turns or crouches him, the clouds' entries equal Aria's measured ones on all of frames 1-40
+(cells identified by their tiles against Aria's sheet), row 2 the cloud's colours, a Hornoad in their path frozen and
+hurt on frames 0 and 31; let go, the clouds are gone the next frame and animation 53 stays two frames; R from a jump
+starts the breath on the landing frame, none in the air. The image's tables give the three souls at major 11 and
+neither soul at the two canisters. **Not played:** the 5/5 download itself. On the bare MARS base (the playtest
+image's) no door record of Sector 5 names room 5 or 6: vanilla's doors 11-13 and 80 (room 6) and 52 (room 5) read 255
+in every field, and door 89 (room 5 in vanilla) sits in room 16, where doors 83 and 90 lead (VERIFIED: the records
+read with `tools/fusion_doors.py`'s parser on both bases). So the check cannot load the data room through a door.
+**Open, for the lead:** whether the Sector 5 data room (Undine and Mandragora's spot before this change, now these
+two's as well) can be reached in play on the bare base was not looked into here (ASSUMED: MARS's per-seed patcher or
+its own room changes give a way in; not checked). The giving is `pickups.c` `give_all`, every spot's.
+
+Mutations (`SOMA_STONE_MUTATE`), each recorded failing in `build/mut-stone-<name>/`: `freeze` (STONE_MUT_NO_FREEZE: 6
+problems, in cock, freeze, stand and cato), `cock` (STONE_MUT_NO_COCK: 10, cock and freeze), `cato`
+(STONE_MUT_NO_CATO: 11, stand, cato and air), `flat` (STONE_MUT_BEAM_FLAT: the beam's matrix on 31 frames each way),
+`cloud` (STONE_MUT_CLOUD_FLAT: the clouds on all 40 frames), `place` (the table as before, `placement(ice_souls=False)`:
+both of place's tests). VERIFIED, run here.
+
+Taken (`m3-heroes.md` 6): IWRAM 0x03006700-0x0300675B (`struct Breath`, lane O's round-3 reserve); OBJ tiles 0x90-0x95
+and 0xB0-0xB5 for Cockatrice (inside the red souls' time-shared range), 0x80-0x95 and 0xA0-0xB5 for the clouds (the
+souls' rows, while no red soul is out); OBJ row 2; OAM matrix 31 - slot. No patch site. Symbols: `soma_a_red_cockatrice_use`,
+`soma_a_cato_sheet`, `soma_a_cato_palette`, `soma_a_cato_sprite`, `soma_a_cato_vy` (Aria's, read in the image).
+
+### 61.4 State at the commit
+
+- `soma-stone` PASS (about 12 s); its mutations `freeze`, `cock`, `cato`, `flat`, `cloud`, `place` each FAIL at their
+  own steps (VERIFIED, run here; results in `build/mut-stone-<name>/`).
+- The suite (`make test JOBS=10`): 199 unit tests OK; 249 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo`
+  FAILS, 58.2's known failure (Claimh Solais's picture, crouched and standing, on 12 and 13 of 44 frames).
+- `make samus-mode` SHA-1 da2ef35bb941c517932981bde26a104ef51b417a, byte for byte the image `soma-stone` passes on
+  (VERIFIED); `make demo` d11760492806b819bf9c7e4459e51fa7cf5a9af9.
+- Not done: the two souls' sounds (Aria's 0xCD and 0x8E); Aria's wrapped box points (a Reading, 61.2); the clouds
+  while a red soul is out (not drawn, 61.2); the castle (untouched, the Reading of the decision's session). Nobody
+  has played it.
+
+## 62. Mandragora at the Wide Core-X, with Hrunting (2026-11-19)
+
+The lead's decision in `00-lead-directives.md` (2026-11-19, "Mandragora at the Wide Core-X, with Hrunting"): Sector 5
+data room 2 (MARS's `ARCData2`, major location 13), where Mandragora was placed, is never given in play: MARS's data
+rooms pick their one download by the area alone, area 5 gives `ARCData`, and `ARCData2` is listed only under area 7,
+which no room of play uses (VERIFIED by that entry's session, read in `ref/mars-fusion-asm/src/nonlinear/data-rooms.s`).
+The placement checks gave him each spot's things by a poke, which is why it was not seen.
+
+- **Built (data only):** `tools/soma_pickups.py` `mandragora_to_wide_core`, after the Ice Missiles' step and run on
+  every placement: Mandragora leaves Sector 5 data room 2 for the Wide Core-X (Sector 3 room 25, major location 12),
+  after Hrunting. The data room's row stays (the table's rows and numbers do not move) and gives nothing; `check`
+  refuses any thing there ("No spot of the Soma mode may be ARCData2"). `seeds/soma-pickups.json` regenerated; the
+  tables of `m8-soma-pickups.md` 2 and of 3.1 and 18 here updated in those rows. Two unit tests.
+- **Measured** (`soma-boss-wide`, which absorbs the Wide Core-X as Soma; its `spot_thing` now takes a spot's several
+  things): MARS's bit 0xC set; his record gains Hrunting (+0x61, 0 to 1) and Mandragora's owned nibble (+0xD2, 0x00 to
+  0x10) and nothing else; the box reads "Hrunting, Mandragora" with an empty second line (`pickups.c` `message`: names
+  joined while they fit a line, the kind only for one thing). VERIFIED, run here.
+- Where Power Bomb blocks open for him: in MARS's (vanilla's) location order the second Sector 5 download came right
+  after the Wide Core-X, so about where Samus's did (the decision's own reasoning; reachability not walked).
+- Checks run for it: `soma-boss-wide`, `soma-boss-serris`, `soma-boss-megax`, `soma-stone`, `soma-pickups-playtest`,
+  `soma-pickups-major`, `soma-mode`: PASS. The suite at the commit: 62.1.
+
+### 62.1 State at the commit
+
+- The suite (`make test JOBS=10`): 201 unit tests OK; 249 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo`
+  FAILS, 58.2's known failure (the same frames as at 61.4).
+- `make samus-mode` SHA-1 2b0a9ef98ac9be04d8314f115875b54262fa89d2, byte for byte the image `soma-stone` passes on
+  (VERIFIED); `make demo` d11760492806b819bf9c7e4459e51fa7cf5a9af9 (unchanged: the demo carries no Soma pickups).
+- Not walked: reaching the Wide Core-X as Soma by himself (the check warps there). Nobody has played it.
