@@ -193,6 +193,13 @@ against 16 px, not measured). Proposed: A, with D for any hole A cannot reach, d
   killed him). Since then lane E's E7 changed his attack and defence (section 47) and lane W his swing (section 51):
   the `soma-walk` check (the ship to the data room) passes on the merged image, but the spike's legs past those blocks
   were not re-run there (round 2's integration, section 51).
+- **Round 3 (2026-11-18, section 53):** lane E re-measured those blockers against the present figures
+  (`m8-soma-engine-r3.md` 9): the Gerons are settled by E10 (three spears of 10 kill a Missile Geron for 34 MP, no
+  wait); room 4's parasite is immune to the plain beam by Fusion's own stats, Samus's too; room 14's gate switch cannot
+  be reached from the far side by anyone (a route matter, lane P); the shot block at his feet in 2/0 waits for the
+  lead's swing-reach decision or a room edit; Sector 2's Zoros still take 316 of 320 HP (the provisional damage rule).
+  Lane P's walk of round 3 (`m8-soma-pickups.md` 17) found the Gadora at Arachnus's door (0/10): five spears counted
+  nothing there and he died; past Arachnus the lidded mouths of section 16 are now on the slice's way (0/14, 2/0).
 
 ## 7. Bosses and the story
 
@@ -203,6 +210,10 @@ melee as beam and bombs, heavy swings as a charged beam, red souls as missiles).
 Samus's equipment today; in the mode it gives the spot's soul. The data rooms' download runs on Samus's pad code; not
 run with Soma. The SA-X's encounters, the Box fights and the ending are a later step (proposed: every area reachable
 and every item boss beaten first; a decision, 9).
+
+**Round 3 (2026-11-18, section 53):** Serris, Mega-X and the Wide Core-X were fought and won as Soma, each Core-X
+giving the seed's thing (`m8-soma-bosses.md` 8). Mega-X is hurt only by a charged beam, so only a heavy weapon's swing
+hurts it; the Charge Core-X gives a sword: a question for the lead (8.3).
 
 ## 8. The pieces, once the plan is approved
 
@@ -431,6 +442,11 @@ Ideas for the lead (not decided):
   the pockets on the early route would still need edits.
 - **Room edits** for the pockets on the route (how many lie on the route the placement's order uses is for the
   generator to say).
+
+**Round 3 (2026-11-18):** lane P's walk (`m8-soma-pickups.md` 17) meets them on the first slice's way: after
+Arachnus, 0/14's way on is a lidded mouth (no way out of 0/38 and 0/14 with Skeleton Blaze); Zazabi's room 2/0 is left
+only by one-block doors (door 3 at the top of a one-wide shaft through a Power Bomb block); and 0/38's raised mouth
+takes the double jump's A held exactly 4 frames (a 3 px window). Still the lead's choice.
 
 ## 17. Built: the mid-air slide (2026-11-17)
 
@@ -790,6 +806,10 @@ drawing), spike `tools/spikes/soma-mode/slime.py`, check `soma-slime` and `soma-
 Not built: sloped surfaces' turns; Aria's animation of the Slime and its last 32 frames (Aria changes its animation
 there); the slime's hit on an enemy beyond the spear's rule; a room's own missile blocks walked to (the check puts
 them in RAM).
+
+**Round 3 (2026-11-18):** the "once a throw" above is superseded for the Slime: it hits a sprite again 16 frames on,
+as Aria's wait for the red souls has it, and a ricochet hits on both passes (`m8-soma-engine-r3.md` 3); at a door it
+ends, as Aria's does (2); its animation and trail were built in section 39.
 
 ## 24. Built: Buer's soul on the station, breaking bomb blocks (2026-11-17)
 
@@ -1404,6 +1424,7 @@ Sections 29 and 30 left both silent. `src/soma/sound.c` (`SOMA_SND_BAT`, `SOMA_S
 
 Not built: a turn holding the dash state off as in Aria (the station's dash after a turn was not compared), the
 splash, the ghost's (0x8D) and Mandragora's (0xDF) sounds.
+**Round 3 (2026-11-18):** the ghost's and Mandragora's sounds are built (`m8-soma-engine-r3.md` 7).
 
 ## 39. Built: the Slime's animation and trail (2026-11-17, lane E round 2)
 
@@ -1604,6 +1625,10 @@ repaired). `src/soma/combat.c` (`sc_soul_throw` returns 2), `src/soma/soma.c` (t
   press frame, animation 4) with MP unchanged; MP 80 throws (MP 68); the Bat (not built) does nothing. VERIFIED on the
   vanilla and mars-demo bases. Mutation `upb` (`SOMA_MUT_UPB_NONE`) fails on the first two (`build/mut-faults-upb`).
   `soma-combat` part E (no soul: nothing thrown, no MP) still holds; its description now says it swings.
+- **Round 3 (2026-11-18):** the Bat is built (lane O, `m8-soma-souls.md` 5), so the checks' example of a soul not
+  built is now Ukoback (28). Lane O measured in Aria that with the Merman's drops out a second UP+B (frame 30) neither
+  throws nor swings (`m8-soma-souls.md` 6), against this section's INFERRED "as many out as the soul allows ... the
+  ordinary attack"; the station still swings there. For lane E to measure for the other souls and settle.
 
 ## 46. Built: Aria's damage numbers over what he hits (2026-11-17, lane E round 2)
 
@@ -1732,6 +1757,10 @@ dash in `sc_panther_blocks`, Mandragora's scream in `mandragora_step`); the same
   (life.c, by `boss.c` `boss_sprite`), now **1 / 1**: over the two fights he already lasts about as long as she does
   (twice as long against the Charge Core-X, three quarters against Zazabi), so no factor is proposed before the lead
   plays them. Not checked by a mutation (1 / 1 changes nothing).
+- **Round 3 (2026-11-18):** the red souls' figures above (and "K 2 keeps the reason") are superseded by
+  `m8-soma-engine-r3.md` 4: a new Soma's spear takes what Samus's normal missile takes (10) from any sprite weak to
+  it, bosses included, every other red soul Aria's own proportion to it; `BOSS_DMG_OUT_K` now scales only his swings
+  and blue souls against bosses.
 
 ## 50. Aria's LEVEL UP sign, measured; not built yet (2026-11-17, lane E round 2)
 
@@ -1752,6 +1781,8 @@ set to 83, one short of level 2, his swings at 00-03's zombies; `build/soma-comb
   lane E's tile rows have none left (section 46); a row must first be measured free while he plays, and the station's
   60-frame stop (Fusion's own time-stop, as MARS's item jingle uses) designed. Left for the next agent of the lane,
   with these figures.
+- **Round 3 (2026-11-18): built** (`m8-soma-engine-r3.md` 8): the word, its sparkles and the stop, frame by frame as
+  Aria's, in the highest sprite graphics slot the room leaves free.
 
 ## 51. Integration of round 2: pickups, weapons and souls merged (2026-11-17)
 
@@ -1844,7 +1875,128 @@ a ledge grab function for Soma so he can get through the room prior to Arachnus 
   version of this piece counted grabs there and would have written over his ATK; it now counts in `struct Ladder` and
   `struct Pull`, and the comment in `soma.c` says whose the bytes are.
 
-Not done: the walker (`soma_walker.py`) does not plan with ledges yet, so the check scripts the climb's keys and hands
+Not done: the walker (`soma_walker.py`) does not plan with ledges yet (round 3: it does now, `m8-soma-pickups.md` 17), so the check scripts the climb's keys and hands
 over to the walker only below it; Samus's own grab in the same shaft was not run for comparison (her figures are read,
 not measured); Fusion's hop (A alone) and the pull-up into one block with the slide are built but not run by the
 check; Arachnus's fight is lane B's (`m8-soma-bosses.md`).
+
+## 53. Integration of round 3: the lead's playtest notes of 2026-11-18 (2026-11-18)
+
+Round 3 (`m8-orchestration.md` 10) put every lane in a worktree, the engine's too, because another session (Samus in
+the castle) wrote in the main checkout. The integration therefore merged in its own worktree: branch `soma/r3-i`, cut
+from `m1/crossing-prototype` at 66d2dc0, the five branches merged into it with `git merge --no-ff`, the trunk then
+brought to it by a fast-forward, which keeps the other session's staged and unstaged files as they are (`git merge`
+refuses any non-fast-forward merge while the index holds staged changes: VERIFIED in a scratch repository, as is the
+fast-forward that keeps them). Merged, each after its diff was read, its worktree found clean and its notes saying the
+suite was green at its last commit (VERIFIED: `git status` in each worktree; lane E's last commit, 1b29aee, is a
+document and a spike after the green 6d4c261), and none of its files among the other session's uncommitted ones
+(VERIFIED, the two lists compared):
+
+| Branch, at | Merge | Lane's write-up |
+|---|---|---|
+| `soma/r3-e` 1b29aee | 54fb176 | `m8-soma-engine-r3.md` (new): E8-E13 |
+| `soma/r3-p` 937598c | 1684dc7 | `m8-soma-pickups.md` 14-17 |
+| `soma/r3-x` e832793 | 5d4cd38 | `m8-soma-x.md` (new) |
+| `soma/r3-b` a7e689d | c7262cc | `m8-soma-bosses.md` 8 |
+| `soma/r3-o` e236094 | 90268e5 | `m8-soma-souls.md` 5-6 |
+
+Then d7b2271, the integration's own repairs where the lanes met (53.2).
+
+### 53.1 The lead's ten notes, one by one
+
+| # | The note (2026-11-18) | State | What and where |
+|---|---|---|---|
+| 1 | Backdash doesn't cancel a weapon animation | **Built, checked** | Aria measured first (288 ground trials over the nine swing classes; the attack state's L test read): L ends a ground swing from the frame after the press to the attack state's last and starts a back-dash at 3.75 px; not crouched, in the air, in a throw or with UP; B during a back-dash swings at once. `m8-soma-engine-r3.md` 1, `soma-bdcancel` (`-mars-demo`), three mutations |
+| 2 | Soul drops as Aria's breakable canisters, the soul flying out and into Soma | **Built, checked** (lane P, P7) | A canister taken as Soma breaks as Aria's (song, puffs), each soul flies into him on Aria's homing rule with its sparkles and burst, MARS's box after. `m8-soma-pickups.md` 16, `soma-canister-break`. Two of 25 canisters run; Aria's new-soul pause not drawn |
+| 3 | Slime persists after a door | **Built, checked** | Aria measured at a door: the Slime and Mandragora end, kept souls move with him, nothing is drawn through the change. `m8-soma-engine-r3.md` 2, `soma-souldoor` (`-mars-demo`) |
+| 4 | Slime hits only once; should hit again on a ricochet | **Built, checked** | Aria's red-soul wait per enemy read (15 + 1 frames) and measured (a held Slime hits every 16 frames); the station the same, a real ricochet hitting on both passes. `m8-soma-engine-r3.md` 3, `soma-slimehits` (`-mars-demo`) |
+| 5 | Red souls too weak; the Winged Skeleton = one regular missile, the rest scaled from it | **Built, checked; a figure for the lead** | Fusion's missile read and measured (10); a new Soma's spear now takes 10 from any sprite weak to missiles, bosses included, the Slime 31 a hit and Mandragora 88 by Aria's own figures, lane O's Bat 13.3, bone 16.6 and Merman 14.4 by the same rule (INFERRED, lane E's arithmetic; not measured on the merged image); they grow with his STR and INT. `m8-soma-engine-r3.md` 4 (its Readings in 4.8), `soma-redsouls` (`-mars-demo`) |
+| 6 | Grave Keeper in the first bundle though he starts with the back-dash | **Partly: not as the lead last decided** | Lane P moved it to the last canister (Sector 5 room 50; four rows changed, `m8-soma-pickups.md` 14, `soma-pickups-playtest` mutation `gk`). The lead's later answer (`00-lead-directives.md`: he owns it from the start, it is no pickup) reached the lane after that piece and is **not built**: a new Soma's record still lacks it, and room 50's canister holds it |
+| 7 | Item sprites for the pickups | **Built, checked** (lane P, P6) | While Soma is the hero each station tank spot shows Aria's own item icon, or a soul canister's upper half in its first soul's colours. `m8-soma-pickups.md` 15, `soma-pickup-pictures` |
+| 8 | Enemies don't drop green X | **Built, checked** (lane X, X1) | Fusion's own choice runs on his HP and MP read as her energy and missiles: green X come as they come for Samus. `m8-soma-x.md` 1, `soma-x-kind` (`-mars`) |
+| 9 | The Gadora's red X was grey | **Built, checked** (lane X, X2) | His soul borrowed OBJ row 2 and nothing gave Fusion's colours back; now given back the first frame no soul borrows it. While a soul is out a red X still shows the soul's colours (for the lead). `m8-soma-x.md` 2, `soma-x-red` |
+| 10 | No "holding up" pose | **Built, checked** | Aria measured and read: UP held standing still counts four frames, then animation 23 plays once. `m8-soma-engine-r3.md` 5, `soma-uppose` (`-mars-demo`) |
+
+Also built in round 3, from section 9's list: a weapon's ATK read as a byte, proven with Burtgang (`m8-soma-engine-r3.md`
+6); the Giant Ghost's and Mandragora's sounds (7); Aria's LEVEL UP sign (8); the walk's blockers re-measured (9;
+section 6 above); Serris, Mega-X and the Wide Core-X fought as Soma (`m8-soma-bosses.md` 8); the first canister's red
+souls, the Bat, the bone and the Merman (`m8-soma-souls.md` 5-6); the walker's ledges and the walk on past Arachnus
+(`m8-soma-pickups.md` 17).
+
+### 53.2 Where the lanes met
+
+- **Conflicts** (VERIFIED, each file read after the merge): the blocks appended at the end of `src/soma/symbols.txt`
+  (lanes E, P, X, O) and `src/soma/patches.json` (P's `soma-pk-anim`, X's `soma-x-kind`), all kept; `soma_boss.py`'s
+  mutation table (E's `red`, B's `r3` and `heavy`), every key kept; `combat.c` `sc_soul_throw`, where lane E's
+  Mandragora sound and lane O's red souls' branch met, both kept. No symbol name is defined twice but for the
+  per-base pairs that were there before.
+- **Lane O's red souls on E10's scale.** Lane O's `sc_red_hits` (the spear's rule for a box) called `attack_box` with
+  the arguments of before E9 and E10. It now passes `WEAK_MISSILE | ON_MISSILE` and no wait array, as `spear_hits`
+  does, so the Bat, the bone and the Merman's drops take their missile-scaled figure from a boss's sprite as from any
+  other (lane E's note asked for it; without `ON_MISSILE` a boss would take five times that). E9's door rule moves
+  lane O's souls with him at a door (they are not the Slime or Mandragora); what Aria does with them at a door was
+  not measured (ASSUMED as the spear).
+- **Frame time.** With every lane's per-frame work in one image, `soma-weapon-gfx-mars-demo`'s crouched Claimh Solais
+  swing drew 21 frames against Aria's 20 (VERIFIED, the merged suite): the swing is within a few cycles of Fusion's
+  frame, as lanes E and X had warned. `combat.c` gives the time back without changing what anything does:
+  `sc_souls_step` tests the blue souls' 24 waits four a word (six tests on a frame with none running) and `sc_draw`
+  skips an empty spear slot at once. The check passes again (VERIFIED). Any more per-frame work may tip it again.
+- **The boss checks after E10.** Since E10 a red soul takes Samus's missile's 10 from any sprite, so lane B's mutations
+  `r3` (Serris off `boss.c`'s list) and `k` (the Wide Core-X on the common scale) gave steps of 10 and passed the
+  steps' tests (VERIFIED: 10, 10, 10 under each). `soma-boss-serris` and `soma-boss-wide` now also want `boss.c`'s count
+  of boss hits to cover every step, as `soma-boss-charge` does since E10; both mutations fail by it (VERIFIED,
+  `build/mut-boss-r3-r3i`, `build/mut-boss-k-r3i` in the integration's worktree). Lane B's `heavy` names a define no
+  source tests: it changes nothing (left for lane B).
+- **`soma-x-red` after E10 and P8.** With E10's spear and lane P's P8 walker (alternating throws) the spears also
+  killed another sprite of room 0/10, whose yellow X (row 4) failed "one X, every X entry in row 2". The check now
+  judges the X in the Gadora's own sprite slot and the OAM entries drawn about it; the other X is recorded. Its
+  mutation `kept` still fails (VERIFIED, `build/mut-x-kept-r3i`).
+- **Sprite slot 7.** The LEVEL UP sign and a broken canister both take sprite slot 7's tiles and row 15, at different
+  times (INFERRED: each stops the world; not checked). The sign's free-slot test reads the room's sprite set; P7's
+  checks the slot's index only, and 17 of Fusion's 130 sets reach slot 7 (lane E's count): for lane P.
+
+### 53.3 Nothing claimed twice
+
+The 79 patch sites of `src/*/patches.json` do not overlap by engine, base, address and guard length (VERIFIED, a
+script); `make guards`: 321 ok. RAM, read from the structs and a grep of `src/` (VERIFIED): lane E 0x030067C0-0x030067E3
+and 0x0300648A-0x0300648E; lane P 0x03006660-0x0300666C and EWRAM 0x0201A000-0x0201AFFF; lane X 0x03006800-0x03006827;
+lanes B and O none. Each range is named only by its lane's files. OBJ tiles and rows: lane O's red souls inside the
+spear's and Mandragora's tiles (one red soul equipped at a time), row 2; the sign and the canister share slot 7 at
+different times (53.2). The rows are in `m3-heroes.md` 6.
+
+### 53.4 The suite and the image
+
+- Before any merge, the trunk at 66d2dc0 in the integration's worktree: `make test JOBS=10`, 187 unit tests OK and 220
+  emulator checks PASS, none failed or skipped (VERIFIED).
+- After the five merges: 192 unit tests OK (lane P's five new ones), 241 of 243 emulator checks PASS; the two that
+  failed, `soma-weapon-gfx-mars-demo` and `soma-x-red`, are 53.2's frame time and Gadora's X (VERIFIED). After d7b2271:
+  192 unit tests OK, 243 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`).
+- `make samus-mode` at d7b2271: SHA-1 538d9e0332714cdbd2143574238ebe9a493fa2b0, the same as the suite's `samus-mode`
+  check image (VERIFIED). `make demo`: e23cfb20284c49b596ec9caf2c22aa8867fa00cc.
+- The other session's two commits of the same evening (916dfbc, ce1d812: her area doors, the waterfall one way, the
+  slope ride undone) were merged into `soma/r3-i` before the trunk took it, and the suite run again on the result:
+
+### 53.5 For the lead
+
+- **Grave Keeper from the start** (note 6) is not built: today the last canister (Sector 5 room 50) holds it and a new
+  Soma's record does not. The next piece is lane P's: give it in his starting record in the mode, take it out of the
+  canisters, the first canister keeping its round-3 contents.
+- **Red souls' strength** (note 5): a figure to try in play. Its Readings (`m8-soma-engine-r3.md` 4.8): anchored at a
+  new Soma, so his levels still raise it; against a boss the red figure is the same missile's 10.
+- **Mega-X** is hurt only by a charged beam, so only a heavy weapon's swing hurts it; the Charge Core-X gives a sword
+  (`m8-soma-bosses.md` 8.3: the generator to require a heavy weapon before Mega-X, any swing to count as charged
+  against charge-only sprites, or a heavy weapon at the Charge Core-X).
+- **The lidded pockets** (section 16) are now on the first slice's way past Arachnus and Zazabi (lane P's walk).
+- **A red X while a soul is out** shows that soul's colours (row 2 is lent; `m8-soma-x.md` 2): every OBJ row is in use
+  while he plays.
+- Still waiting from before: Skeleton Blaze's placement against Arachnus's arena, Sector 2 room 31, the swing's reach
+  on blocks and hatches, the damage number's figure and the boss scale (section 51; `soma-integration` notes).
+
+### 53.6 Not done
+
+- Nobody has played the merged image. Lane P's walk was not re-run on it past `soma-walk`, `soma-walk-ledge` and the
+  checks (which pass).
+- Not measured in Aria and so not built: what a door does to lane O's red souls (they move with him, 53.2); the
+  spear's and Mandragora's own re-hit waits (once a throw); the Slime's end 64 px off the screen
+  (`m8-soma-engine-r3.md` 2.6); whether a second UP+B swings while a soul's drops are out (section 45).
+- No new mutation runs beyond 53.2's three; the lanes recorded theirs.
