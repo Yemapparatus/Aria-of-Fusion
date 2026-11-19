@@ -1975,6 +1975,9 @@ different times (53.2). The rows are in `m3-heroes.md` 6.
   check image (VERIFIED). `make demo`: e23cfb20284c49b596ec9caf2c22aa8867fa00cc.
 - The other session's two commits of the same evening (916dfbc, ce1d812: her area doors, the waterfall one way, the
   slope ride undone) were merged into `soma/r3-i` before the trunk took it, and the suite run again on the result:
+  192 unit tests OK, 243 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10` at bf11637).
+  There `make samus-mode` gives SHA-1 664c48a5f6a98412b5855c945a4dcc9b9f55964e, the suite's `samus-mode` check image
+  (VERIFIED), and `make demo` b0b4d094e864b3d9b576bf2db4b698d8d7e74a71.
 
 ### 53.5 For the lead
 
