@@ -10,7 +10,7 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
      cost is 12), UP+B is his ordinary swing (state 1, animation 4 standing; 8 in the air) and costs nothing; with
      MP 12 and 13 the spear is thrown. On the station: no soul and MP 0 start the ground swing (combat.c's attack
      state kind 1 on the press frame, the swing's animation 4), MP unchanged; MP 80 throws (kind 4, MP 68); a red soul
-     the unit does not have (the Bat, 2) does nothing (it would be thrown in Aria; not this piece's).
+     the unit does not have (Ukoback, 28; the Bat until lane O's round 3) does nothing (it would be thrown in Aria).
   S  New with SOMA, the Winged Skeleton and MP 80; the save room, the left hatch, Sector 1 room 21 (soma-life's walk).
      Its sprite in slot 1 is kept on the spear's centre every frame after UP+B, with its status bit HIDDEN (1 << 13),
      then IGNORE_PROJECTILES (1 << 15) set, then neither: Fusion's projectiles skip a sprite with either bit (mf
@@ -249,7 +249,8 @@ def soma_faults(check="soma-faults", base=None):
             problems.append(msg % a if a else msg)
 
     u = {}
-    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("unbuilt", 2, 80)):
+    # lane O, round 3: the Bat (2) is built now (souls.c); Ukoback (28, canister 12 of m8-soma-souls.md 3) is not
+    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("unbuilt", 28, 80)):
         u[label] = session_u(img, out, want, soul, mp, label)
     res["U"] = u
     for label in ("none", "nomp"):
