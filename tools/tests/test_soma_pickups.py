@@ -1,0 +1,72 @@
+"""Unit tests for tools/soma_pickups.py, the Soma playtest mode's pickups (no ROMs needed: synthetic rows and colours).
+docs/design/m8-soma-pickups.md 14 (Grave Keeper in the last canister) and 15 (the spots' pictures)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import soma_pickups as S  # noqa: E402
+
+GK = S.GRAVE_KEEPER
+
+
+def red(n):
+    return ("red soul", n)
+
+
+class TestGraveKeeperLast(unittest.TestCase):
+    def table(self):
+        out = [{"gets": [("weapon", 3)]},                                   # not a canister: never touched
+               {"gets": [GK, red(1), red(2), red(3)]},                       # the first canister
+               {"gets": [red(4), red(5), red(6), red(7)]},
+               {"gets": [red(8), red(9), red(10), red(11), red(12)]},        # five: it gives one up
+               {"gets": [red(13), red(14), red(15), red(16)]},
+               {"gets": [red(17), red(18), red(19), red(20)]}]               # the last canister
+        return out, [1, 2, 3, 4, 5]
+
+    def test_moves(self):
+        out, can = self.table()
+        S.grave_keeper_to_last(out, can)
+        self.assertEqual(out[0]["gets"], [("weapon", 3)])
+        self.assertEqual(out[1]["gets"], [red(1), red(2), red(3), red(4)])  # the next soul in the order
+        self.assertEqual(out[2]["gets"], [red(5), red(6), red(7), red(8)])
+        self.assertEqual(out[3]["gets"], [red(9), red(10), red(11), red(12)])
+        self.assertEqual(out[4]["gets"], [red(13), red(14), red(15), red(16)])  # past the five: unchanged
+        self.assertEqual(out[5]["gets"], [red(17), red(18), red(19), red(20), GK])
+        souls = [g for r in out[1:] for g in r["gets"]]
+        self.assertEqual(sorted(souls), sorted([GK] + [red(n) for n in range(1, 21)]))
+        self.assertTrue(all(4 <= len(out[i]["gets"]) <= 5 for i in can))
+
+    def test_already_last_or_absent(self):
+        out, can = self.table()
+        out[1]["gets"].remove(GK)
+        out[1]["gets"].append(red(0))
+        before = [list(r["gets"]) for r in out]
+        S.grave_keeper_to_last(out, can)
+        self.assertEqual([r["gets"] for r in out], before)
+
+    def test_no_five_fails(self):
+        out, can = self.table()
+        out[3]["gets"].pop()
+        with self.assertRaises(S.PickupsError):
+            S.grave_keeper_to_last(out, can)
+
+
+class TestPictures(unittest.TestCase):
+    def test_colour_lut(self):
+        black, white, red_, blue = 0, 0x7FFF, 0x001F, 0x7C00
+        lut, worst, mean = S.colour_lut([0, red_, 0x0018, blue, white] + [0] * 11,
+                                        [0x1234, black, red_, white, blue] + [black] * 11, used=[1, 2, 3, 4])
+        self.assertEqual(lut[:5], [0, 2, 2, 4, 3])
+        self.assertAlmostEqual(worst, 7.0)
+        self.assertAlmostEqual(mean, 7.0 / 4)
+
+    def test_tiles_of_order(self):
+        px = [[(1 if x < 8 else 2) if y < 8 else (3 if x < 8 else 4) for x in range(16)] for y in range(16)]
+        b = S._tiles_of(px)
+        self.assertEqual(len(b), 128)
+        self.assertEqual([b[32 * t] for t in range(4)], [0x11, 0x22, 0x33, 0x44])   # TL, TR, BL, BR
+
+
+if __name__ == "__main__":
+    unittest.main()

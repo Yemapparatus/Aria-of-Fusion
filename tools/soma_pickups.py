@@ -77,6 +77,7 @@ PLACED = {("red soul", 31), ("ability soul", 1), ("blue soul", 4), ("ability sou
           ("yellow soul", 1), ("blue soul", 2), ("blue soul", 6), ("red soul", 0)}
 QUARANTINE_BAY = (0, 71)       # mf location_text.c: Main Deck room 71 shows LT_QUARANTINE_BAY (rooms from 0)
 MALPHAS = ("ability soul", 2)
+GRAVE_KEEPER = ("ability soul", 0)   # the back-dash's soul (DSVEdit's ability range: 0x156 + 0, "Grave Keeper")
 HP_ITEMS = {"Potion", "High Potion", "Super Potion", "Melon", "Tasty Meat", "Pudding"}
 MP_ITEMS = {"Mana Prism", "Mind Up", "High Mind Up"}
 
@@ -125,9 +126,10 @@ def locations():
     return json.load(open(path))
 
 
-def placement():
+def placement(grave_keeper_last=True):
     """The approved table: a list of spots in the table's order, each {area, room, x, y (tank spots), spot (ability
-    and event spots), fusion, gets: [(kind, index)]}."""
+    and event spots), fusion, gets: [(kind, index)]}. grave_keeper_last=False: the table as before the lead's note of
+    2026-11-18 (Grave Keeper in the first canister; the soma-pickups-playtest check's mutation `gk`)."""
     rom = aria_rom()
     loc = locations()
     rows = samus_pickups.rom_pickups()
@@ -193,7 +195,31 @@ def placement():
     if len(qb) != 1 or len(wave) != 1:
         raise PickupsError("the Quarantine Bay's spot or the Wave Core-X's is not one spot (%d, %d)" % (len(qb), len(wave)))
     wave[0]["gets"], qb[0]["gets"] = qb[0]["gets"], [MALPHAS]
+    if grave_keeper_last:
+        grave_keeper_to_last(out, empty)
     return out
+
+
+def grave_keeper_to_last(out, canisters):
+    """The lead's note of 2026-11-18 ("Gravekeeper was in the first bundle of souls when we're already starting with
+    backdash") and its Reading (00-lead-directives.md): Grave Keeper (the back-dash's ability soul, which a new Soma
+    of this mode already has the move of) goes to the last canister, and the first canister takes the next soul in the
+    order, no other row moving. `canisters` are the canister rows' indexes in the deal's order. The canister Grave
+    Keeper left takes the first soul of the next one, which takes the first of the one after, and so on until a
+    canister of five souls gives one up and keeps four: so every canister still holds four or five souls in the deal's
+    order, and only the rows on that way and the last canister change (m8-soma-pickups.md 14)."""
+    first = next((k for k, i in enumerate(canisters) if GRAVE_KEEPER in out[i]["gets"]), None)
+    if first is None or first == len(canisters) - 1:
+        return
+    out[canisters[first]]["gets"].remove(GRAVE_KEEPER)
+    k = first
+    while len(out[canisters[k]]["gets"]) < 4 and k + 1 < len(canisters) - 1:
+        nxt = out[canisters[k + 1]]["gets"]
+        out[canisters[k]]["gets"].append(nxt.pop(0))
+        k += 1
+    if len(out[canisters[k]]["gets"]) < 4:
+        raise PickupsError("no canister of five souls after the first to keep four in each")
+    out[canisters[-1]]["gets"].append(GRAVE_KEEPER)
 
 
 def seed_path(path=None):
@@ -390,6 +416,141 @@ def room_adds(from_, seed, entries):
     return out
 
 
+# P6 (m8-soma-pickups.md 15): what each tank spot looks like while Soma is the hero. Measured first (VERIFIED,
+# tools/spikes/soma-pickups/aria_icons.py and cvaos, read): Aria draws a room pickup's icon from one of three sheets
+# (cvaos sub_0801232C: icon n from 1, sheet (n - 1) >> 6 after its 4-byte header, 16 tiles a row, an icon's top two
+# tiles at +((q >> 3) << 10) + ((q & 7) << 6) and its bottom two 0x200 further, q = (n - 1) & 63), the icon id at +2
+# and the palette at +3 of the thing's record (cvaos sub_08044054); every consumable, weapon and armour names OBJ row
+# 6, whose colours are at 0x08209A40 in the ROM. A soul canister (cvaos sub_08044980) is two sprites from Aria's common
+# sheet (0x081C15F4, its tiles after a 4-byte header, 16 a row): its body, an 8 x 32 column at sheet row 8, column 9,
+# drawn twice (the left half flipped) in OBJ row 8; and its soul, a 16 x 16 cell at rows 5-6, columns 9-10, in front,
+# in the row its kind names (cvaos sUnk_080E1CD0: red 7, blue 6, yellow 8, ability 9). Fusion's tank is BG1: a
+# metatile of 2 x 2 tiles of its room slot k (tiles 0x50 + 4 k, VRAM 0x06004A00 + 0x80 k), which MARS's tank code
+# fills from its own item graphics every 5 frames (UpdateTankAnimation); MARS's alternate metatiles 0x53 + k show
+# the same tiles in the tileset's spare row, which MARS loads with its own second item palette (tank-majors.s).
+ICON_SHEETS = (0x081C5E00, 0x081C7E04, 0x081C9E08)
+ICON_TABLES = {"item": (0x08505B3C, 16), "weapon": (0x08505D3C, 28), "armor": (0x085063B0, 20)}
+ARIA_OBJ_ROWS = {6: 0x08209A40, 7: 0x08209A60, 8: 0x08209A80, 9: 0x08209AC0}
+COMMON_SHEET = 0x081C15F8                      # Aria's common sheet's tiles (after the 4-byte header at 0x081C15F4)
+SOUL_ROWS = 0x080E1CD0                         # cvaos sUnk_080E1CD0: the canister soul's OBJ row by kind
+CANISTER_BODY_ROW = 8                          # sub_08044980: sub_0803B924(canister, ..., 8)
+PIC_CANISTER = 0xF0                            # picture codes: 1-180 an icon id; 0xF0 + kind a canister (0 red ... 3 ability)
+ALT_METATILE = 0x53                            # MARS's alternate tank metatiles 0x53, 0x54, 0x55 (slot 0, 1, 2)
+
+
+def _u16s(rom, a, n):
+    return list(struct.unpack_from("<%dH" % n, rom, a - 0x08000000))
+
+
+def _rgb(c):
+    return (c & 31, (c >> 5) & 31, (c >> 10) & 31)
+
+
+def colour_lut(src, dst, used=range(1, 16)):
+    """Each of src's 16 colours (index 0 transparent) to the nearest of dst's 1-15: (lut, largest error, mean
+    error) over the indices `used`, errors in 5-bit RGB units (0 to 53.7)."""
+    lut, errs = [0], {}
+    for i, c in enumerate(src[1:], 1):
+        e, k = min((sum((a - b) ** 2 for a, b in zip(_rgb(c), _rgb(d))) ** 0.5, k) for k, d in enumerate(dst) if k)
+        lut.append(k)
+        errs[i] = e
+    es = [errs[i] for i in used if i] or [0.0]
+    return lut, max(es), sum(es) / len(es)
+
+
+def _tile_px(rom, a):
+    """8 x 8 pixels (rows of colour indices) of the 4bpp tile at ROM address a."""
+    b = rom[a - 0x08000000:a - 0x08000000 + 32]
+    return [[(b[y * 4 + x // 2] >> (4 * (x & 1))) & 15 for x in range(8)] for y in range(8)]
+
+
+def _tiles_of(px):
+    """16 x 16 pixels as four 4bpp tiles in the order of a tank metatile's: top left, top right, bottom left, bottom
+    right (MARS's metatiles 0x53 + k: tiles 0x50 + 4 k .. + 3 in that order)."""
+    out = bytearray()
+    for ty in (0, 8):
+        for tx in (0, 8):
+            for y in range(8):
+                for x in range(0, 8, 2):
+                    out.append(px[ty + y][tx + x] | px[ty + y][tx + x + 1] << 4)
+    return bytes(out)
+
+
+def icon_id(rom, kind, n):
+    base, size = ICON_TABLES[kind]
+    a = base - 0x08000000 + size * n
+    if rom[a + 3] != 6:
+        raise PickupsError("%s %d's icon names OBJ row %d, not 6" % (kind, n, rom[a + 3]))
+    return rom[a + 2]
+
+
+def canister_pictures(rom):
+    """The four canister pictures (red, blue, yellow, ability), 0x80 bytes each, and their colour maps' errors: the
+    canister's upper 16 rows as Aria draws it (its body's column flipped on the left, the soul in front, one row
+    down, as the castle spike saw them in 00-05), every colour mapped to the nearest of Aria's OBJ row 6."""
+    row6 = _u16s(rom, ARIA_OBJ_ROWS[6], 16)
+    col = [_tile_px(rom, COMMON_SHEET + 0x20 * (16 * r + 9)) for r in (8, 9)]
+    body = [row for t in col for row in t]                        # 8 wide, 16 high
+    soul = [[0] * 16 for _ in range(16)]
+    for r in (0, 1):
+        for c in (0, 1):
+            t = _tile_px(rom, COMMON_SHEET + 0x20 * (16 * (5 + r) + 9 + c))
+            for y in range(8):
+                soul[8 * r + y][8 * c:8 * c + 8] = t[y]
+    bused = {v for r in body for v in r} - {0}
+    sused = {v for r in soul for v in r} - {0}
+    blut, berr, bmean = colour_lut(_u16s(rom, ARIA_OBJ_ROWS[CANISTER_BODY_ROW], 16), row6, bused)
+    pics, errs = [], []
+    for kind in range(4):
+        srow = rom[SOUL_ROWS - 0x08000000 + kind]
+        if srow not in ARIA_OBJ_ROWS:
+            raise PickupsError("the canister soul of kind %d names OBJ row %d, not one measured" % (kind, srow))
+        slut, serr, smean = colour_lut(_u16s(rom, ARIA_OBJ_ROWS[srow], 16), row6, sused)
+        px = [[0] * 16 for _ in range(16)]
+        for y in range(16):
+            for x in range(16):
+                b = body[y][7 - x] if x < 8 else body[y][x - 8]
+                s = soul[y - 1][x] if y >= 1 else 0
+                px[y][x] = slut[s] if s else blut[b] if b else 0
+        pics.append(_tiles_of(px))
+        errs.append({"kind": SOUL_KINDS[kind], "soul_row": srow, "body_max": round(berr, 1), "body_mean": round(bmean, 1),
+                     "soul_max": round(serr, 1), "soul_mean": round(smean, 1)})
+    return pics, errs
+
+
+def picture(rom, things):
+    """A tank spot's picture code: the icon of its one item, weapon or armour; a canister of its first soul's kind."""
+    kind, n = things[0]
+    if kind in ICON_TABLES and len(things) == 1:
+        return icon_id(rom, kind, n)
+    if kind in SOUL_KINDS:
+        return PIC_CANISTER + SOUL_KINDS.index(kind)
+    raise PickupsError("no picture for %r" % (things,))
+
+
+def alt_rows(from_, seed, entries):
+    """{tileset: its spare row} for every tileset of a room holding a seed tank spot: MARS's alternate metatiles
+    0x53 + k must be tiles 0x50 + 4 k .. + 3 in one row (the bare and seeded MARS bases hold them for every tileset of
+    a tank room: VERIFIED by this build)."""
+    rows = {}
+    for i, e, k in entries:
+        if k is None:
+            continue
+        ts = from_[_ptr(from_, ROOM_ENTRIES_PTRS + 4 * e[0]) + 0x3C * e[1] - 0x08000000]
+        tm = _ptr(from_, TILESETS + 0x14 * ts + 12) + 2
+        got = set()
+        for s in range(3):
+            v = _u16s(from_, tm + 8 * (ALT_METATILE + s), 4)
+            if [x & 0x3FF for x in v] != [0x50 + 4 * s + j for j in range(4)]:
+                raise PickupsError("%s: tileset 0x%X has no alternate tank metatile for slot %d"
+                                   % (where(seed["spots"][k]), ts, s))
+            got |= {x >> 12 for x in v}
+        if len(got) != 1:
+            raise PickupsError("tileset 0x%X's alternate tank metatiles name rows %r" % (ts, sorted(got)))
+        rows[ts] = got.pop()
+    return rows
+
+
 def asm(seed_file, from_, rom=None):
     """The Soma unit's generated data (build_combined.py --soma-pickups): by MARS minor-location index, the offset and
     count of its things (0 things: Fusion's own item, as before); the same by MARS major-location number (the ability
@@ -435,11 +596,50 @@ def asm(seed_file, from_, rom=None):
               "soma_pk_adds:         @ P3: tanks the base's room data lacks: area, room, x, y, clip value, BG1 value"]
     for a in adds:
         lines.append("    .byte %d, %d, %d, %d\n    .hword 0x%X, 0x%X" % a)
+    # P6: the pictures (m8-soma-pickups.md 15)
+    pics = [0 if k is None or seed["spots"][k].get("fusion") in EVENTS.values() else picture(rom, gets[k])
+            for i, e, k in entries]
+    canisters, canister_errs = canister_pictures(rom)
+    rows = alt_rows(from_, seed, entries)
+    lines += ["    .global soma_pk_pic",
+              "soma_pk_pic:          @ P6: by minor-location index, the picture while Soma is the hero: 0 Fusion's own,"
+              " 1-180 Aria's icon, 0xF0 + kind a canister"]
+    for j in range(0, len(pics), 16):
+        lines.append("    .byte " + ", ".join("0x%02X" % v for v in pics[j:j + 16]))
+    lines += ["    .global soma_pk_canisters", "    .balign 4",
+              "soma_pk_canisters:    @ P6: four canister pictures (red, blue, yellow, ability), 4 tiles each, in Aria's"
+              " OBJ row 6 (made from the user's Aria ROM at build time)"]
+    for c in canisters:
+        for j in range(0, len(c), 16):
+            lines.append("    .byte " + ", ".join("0x%02X" % v for v in c[j:j + 16]))
     unmatched = [{"index": i, "area": e[0], "room": e[1], "x": e[3], "y": e[4]} for i, e, k in entries if k is None]
     return "\n".join(lines) + "\n", {"minor_locations": len(idx), "things": len(things) // 2,
                                      "major_locations": sum(1 for c in major if c[1]), "unmatched": unmatched,
                                      "room_adds": [{"area": a[0], "room": a[1], "x": a[2], "y": a[3],
-                                                    "clip": "0x%X" % a[4], "bg1": "0x%X" % a[5]} for a in adds]}
+                                                    "clip": "0x%X" % a[4], "bg1": "0x%X" % a[5]} for a in adds],
+                                     "pictures": {"icons": sum(1 for v in pics if 0 < v < PIC_CANISTER),
+                                                  "canisters": sum(1 for v in pics if v >= PIC_CANISTER),
+                                                  "none": sum(1 for v in pics if not v),
+                                                  "by_index": pics,
+                                                  "canister_colours": canister_errs,
+                                                  "alt_rows": {"0x%02X" % t: r for t, r in sorted(rows.items())}}}
+
+
+def seed_doc(rows, rom=None):
+    """The seed file's contents for a placement() table: things by Aria's names."""
+    nm = names(rom or aria_rom())
+    spots = [dict({k: v for k, v in r.items() if k != "gets"}, gets=[[k, nm[k][n]] for k, n in r["gets"]])
+             for r in rows]
+    return {"comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item "
+                       "spot gives Soma while he is the hero, in images built with build_combined.py "
+                       "--soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at "
+                       "the Quarantine Bay, the Giant Bat at Zazabi), and Grave Keeper in the last canister (the "
+                       "lead's note of 2026-11-18), written out by `python3 tools/soma_pickups.py gen`. A spot is "
+                       "its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` "
+                       "names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, "
+                       "weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul. "
+                       "`fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
+            "name": "soma-mode", "spots": spots}
 
 
 def main(argv):
@@ -448,25 +648,10 @@ def main(argv):
         return 2
     if argv[0] == "gen":
         out = seed_path(argv[1] if len(argv) > 1 else None)
-        rom = aria_rom()
-        nm = names(rom)
-        spots = []
-        for r in placement():
-            spots.append(dict({k: v for k, v in r.items() if k != "gets"},
-                              gets=[[k, nm[k][n]] for k, n in r["gets"]]))
-        seed = {"comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item "
-                           "spot gives Soma while he is the hero, in images built with build_combined.py "
-                           "--soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at "
-                           "the Quarantine Bay, the Giant Bat at Zazabi), written out by `python3 tools/soma_pickups.py "
-                           "gen`. A spot is its area and room (Fusion's room numbers, from 0) and, for a tank spot, its "
-                           "block; `spot` names an ability or event spot. `gets` is a list of [kind, Aria's name]; "
-                           "kinds: item, weapon, armor (armour or accessory), red soul, blue soul, yellow soul, "
-                           "ability soul. `fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py "
-                           "check`.",
-                "name": "soma-mode", "spots": spots}
+        seed = seed_doc(placement())
         with open(out, "w", encoding="utf-8") as f:
             f.write(json.dumps(seed, indent=1) + "\n")
-        print("wrote", os.path.relpath(out, projconfig.ROOT), len(spots), "spots")
+        print("wrote", os.path.relpath(out, projconfig.ROOT), len(seed["spots"]), "spots")
         return 0
     if argv[0] == "check":
         try:

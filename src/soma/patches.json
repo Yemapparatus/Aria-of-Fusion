@@ -288,6 +288,25 @@
         }
       },
       "why": "Lane P3, the Quarantine Bay's tank (docs/design/m8-soma-pickups.md 12; src/soma/pickups.c): MARS's RemoveCollectedTanks (optimization/item-check.s, MARS address 0x0806CE40; mf BgClipRemoveCollectedTanks), called by the room load once the room's clipdata and BG1 are decompressed. Its first eight bytes (push {r4-r7, lr}; ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0) are straight code at a void function's entry, r3 free; soma_pk_room_entry writes into the loaded room a seed tank spot's tank the base's room data lacks (the bare base never ran MARS's per-seed patcher: Main Deck room 71), re-does them and goes on at 0x0806CE48. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard; there the generator finds no such spot)."
+    },
+    {
+      "name": "soma-pk-anim",
+      "engine": "fusion",
+      "at": "0x08069AD8",
+      "kind": "longjump",
+      "reg": "r1",
+      "to": "soma_pk_anim_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "92a1c9115bc4e44751f8ffe6b2691d83271d2c24"
+        }
+      },
+      "why": "Lane P6, Aria's pictures at the station's item spots (docs/design/m8-soma-pickups.md 15; src/soma/pickups.c): MARS's UpdateTankAnimation (randomizer/tank-majors.s, MARS address 0x08069A98, at vanilla's AnimatedGraphicsUpdateTanks) copies each room slot's next tank frame every 5 frames. At 0x08069AD8, 4-aligned and no branch target inside (the loop's targets are 0x08069A9E, AB0, AB4, AD2 and AE6), its eight bytes (ldr r1, =0x06004A00; lsls r0, r3, #7; adds r1, r0; str r1, [r2, #4]) set the copy's destination; r0 and r1 are loaded there, r2 (DMA3), r3 (the slot) and r4 (its RoomTanks entry) are live. soma_pk_anim_entry draws a slot that shows his picture itself and goes on at 0x08069AE6 (MARS's copy skipped), or re-does the eight bytes and goes on at 0x08069AE0. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard)."
     }
   ]
 }

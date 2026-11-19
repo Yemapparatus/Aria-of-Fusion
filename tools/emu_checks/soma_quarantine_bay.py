@@ -81,12 +81,13 @@ def load_room(t):
     return load_room_from(t, QB_AREA, QB_DOOR)
 
 
-def build_image(check, mut, defines, base):
-    """The playtest image (the options of make samus-mode, as the soma-mode check builds it), with a mutation."""
+def build_image(check, mut, defines, base, seed=SEED):
+    """The playtest image (the options of make samus-mode, as the soma-mode check builds it), with a mutation (a
+    define, or another seed file: soma-pickups-playtest's gk)."""
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
     opts = dict(C.base_opts(base))
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
-                     samus_mode=True, samus_pickups="seeds/samus-pickups.json", soma_pickups=SEED))
+                     samus_mode=True, samus_pickups="seeds/samus-pickups.json", soma_pickups=seed))
     if mut in defines:
         opts["defines"] = {defines[mut]: 1}
     return C.build_variant(check + ("-mut-" + mut if mut else ""), units="all", front_end=True, hero_screen=True,

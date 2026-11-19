@@ -132,3 +132,10 @@ sa_aria_swing_tables            0x080E1374  data   aria     # lane W, W2: cvaos 
 # ---- lane O, the other souls (docs/design/m8-soma-souls.md, souls.c) ----
 soma_a_yellow_souls             0x080E1B08  data   aria     # Aria's yellow soul records, 36 x 12 B indexed by the equipped byte (soul n at n + 1): +0 routine, +6 u16 stat, +8 u32 amount (cvaos sub_08031FC4)
 soma_a_yellow_stat_use          0x0803226C  thumb  aria     # cvaos Skill_SkeletonKnight_..._Gremlin_Use: adds +8 to currentStats[+6] (the 14 stat souls' routine)
+# Lane P6, round 3 (m8-soma-pickups.md 15, pickups.c): Aria's pictures at the station's item spots
+soma_pk_anim_resume             0x08069AE0  thumb  fusion  base=mars     # MARS address: UpdateTankAnimation (tank-majors.s) at the copy's start, after soma-pk-anim's eight bytes
+soma_pk_anim_skip               0x08069AE6  thumb  fusion  base=mars     # MARS address: UpdateTankAnimation's loop step (adds r4, #4), the copy skipped
+soma_pk_aria_icons0             0x081C5E00  data   aria     # Aria's item icon sheet 0 (icons 1-64): a 4-byte header, then 16 tiles a row (cvaos sub_0801232C)
+soma_pk_aria_icons1             0x081C7E04  data   aria     # icons 65-128
+soma_pk_aria_icons2             0x081C9E08  data   aria     # icons 129-192
+soma_pk_aria_row6               0x08209A40  data   aria     # Aria's OBJ row 6 as the castle holds it: every item icon's colours (tools/spikes/soma-pickups/aria_icons.py)

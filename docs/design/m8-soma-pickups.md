@@ -8,8 +8,9 @@ weapon**, and the event spots through the same call. Section 11 is what the firs
 playtest image. Section 12 (P3, round 2): **the Quarantine Bay's tank, so that Malphas is taken on his first visit**,
 and the gaps round 1 left (the ability Core-X in the playtest image, the five-soul canister's box, hidden tanks, the
 bare MARS base's tank slot). Section 13 (P4): **the first slice walked as Soma with real keys**: how far he gets by
-himself, and what stops him, by owner. Claims are tagged as in every
-design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+himself, and what stops him, by owner. Round 3 (the lead's notes from playing the Soma mode, 2026-11-18): section 14
+(P5), **Grave Keeper moves to the last canister**; section 15 (P6), **the station's item spots show Aria's own pictures
+while Soma is the hero**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -36,7 +37,8 @@ rows 5, 16 and 49 (VERIFIED: the two tables compared column by column).
 
 `python3 tools/soma_pickups.py table` writes it from the seed (`build/soma-mode/placement.md`). The rules are those of
 `m8-soma-mode.md` 18 (the spots in vanilla Fusion's order, the castle's room pickups in vanilla Aria's order, the
-souls in four- and five-soul canisters), then the two moves. Every soul but the Winged Skeleton, which a new game's
+souls in four- and five-soul canisters), then the two moves, and (round 3, section 14) Grave Keeper moved to the last
+canister: rows 40, 43, 47 and 122 are as section 14 has them. Every soul but the Winged Skeleton, which a new game's
 Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 ability) (VERIFIED, `check`).
 
 | # | Where | Spot | Fusion's item | Soma gets |
@@ -80,14 +82,14 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 37 | Sector 5, room 34 |  | Energy Tank | Mind Up |
 | 38 | Main Deck, room 7 |  | Missile Tank | armour/accessory: Lucky Charm |
 | 39 | Main Deck, room 17 |  | Power Bomb Tank | weapon: Cestus |
-| 40 | Main Deck, room 35 |  | Missile Tank | canister: Grave Keeper, Bat, Skeleton, Merman |
+| 40 | Main Deck, room 35 |  | Missile Tank | canister: Bat, Skeleton, Merman, Zombie Officer |
 | 41 | Main Deck, room 45 |  | Missile Tank | weapon: Short Sword |
 | 42 | Main Deck, room 46 |  | Infant Metroid | armour/accessory: Cape |
-| 43 | Main Deck, room 47 |  | Power Bomb Tank | canister: Zombie Officer, Axe Armor, Iron Golem, Skull Archer |
+| 43 | Main Deck, room 47 |  | Power Bomb Tank | canister: Axe Armor, Iron Golem, Skull Archer, Killer Fish |
 | 44 | Main Deck, room 51 |  | Missile Tank | weapon: Lance |
 | 45 | Main Deck, room 54 | Auxiliary power | Infant Metroid | armour/accessory: Leather Plate |
 | 46 | Main Deck, room 57 |  | Power Bomb Tank | weapon: Yasutsuna |
-| 47 | Main Deck, room 69 |  | Missile Tank | canister: Killer Fish, Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
+| 47 | Main Deck, room 69 |  | Missile Tank | canister: Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
 | 48 | Main Deck, room 69 | Animals | Infant Metroid | armour/accessory: Armor of Fire |
 | 49 | Main Deck, room 71 |  | Missile Tank | Malphas (ability) |
 | 50 | Main Deck, room 72 |  | Missile Tank | armour/accessory: Scarf |
@@ -162,7 +164,7 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 119 | Sector 5, room 33 |  | Missile Tank | canister: Alastor, Nemesis, Ghost Dancer, Killer Mantle |
 | 120 | Sector 5, room 36 |  | Power Bomb Tank | weapon: Claimh Solais |
 | 121 | Sector 5, room 47 |  | Power Bomb Tank | High Mind Up |
-| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage |
+| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage, Grave Keeper |
 | 123 | Sector 5, room 51 |  | Missile Tank | Mana Prism |
 
 ## 3. The seed and the generator
@@ -740,3 +742,224 @@ Skeleton Blaze (the slide) opens 1 and 2 and half of the way to Arachnus; it now
 Options (the lead's): swap it with the data room's Slime (Slime's missile blocks are not on the way measured here;
 INFERRED), or put it in a Main Deck tank spot he reaches (13.2's rooms), or edit 0/14's and 0/23's passages open.
 Then lane E's 3-6 decide how far Sector 1 and 2 go; 7 asks for flight or an edit before Zazabi.
+
+## 14. P5 (round 3): Grave Keeper in the last canister
+
+The lead's note of 2026-11-18: "Gravekeeper was in the first bundle of souls when we're already starting with
+backdash". The directives' **Reading** (`00-lead-directives.md`, the last entry): Grave Keeper (the back-dash's ability
+soul) moves to the last canister and the first canister takes the next soul in the order, no other row moving.
+
+### 14.1 Measured first
+
+- **A new Soma of this mode does not own Grave Keeper's soul**: the back-dash is the mode's grant (`m8-soma-mode.md`
+  3.1, "Free back dash"), not his record's. His record's Grave Keeper nibble (+0x136, low) and switch (+0x13A, bit 0)
+  were 0 when the last canister was taken and 1 after (VERIFIED, `soma-pickups-playtest`, the record's diff). So the
+  first canister gave him nothing he could use early (round 1's slice: "ability Grave Keeper ON" after room 35).
+- **The deal**: the canisters (24 tank spots and the Sector 4 data room's) share the souls in one order, four or five
+  each (section 2). Grave Keeper, ability soul 0, is first in that order, so it was in the first canister, Main Deck room
+  35 (VERIFIED, `tools/soma_pickups.py placement`, read).
+
+### 14.2 Built
+
+`tools/soma_pickups.py` `grave_keeper_to_last` (after the lead's two moves in `placement()`): Grave Keeper leaves its
+canister for the last one in the deal's order (Sector 5 room 50); the canister it left takes the first soul of the next
+canister, which takes the first of the one after, and so on until a canister of five souls gives one up and keeps four.
+**Reading** (mine, of "no other row moving"): no row that is not on that way moves, and no canister falls below four
+souls (the approved rule "four or five a canister"); taken literally, the first canister taking the next soul moves
+the row it comes from, so the way stops at the first canister that can spare one. `placement(grave_keeper_last=False)`
+gives the table as before (the check's mutation). The seed regenerated (`gen`), `check` passes: 123 spots, 119 souls
+each given once (VERIFIED). Four rows changed (VERIFIED, the seeds compared row by row):
+
+| # | Where | Before | Now |
+|---|---|---|---|
+| 40 | Main Deck, room 35 | Grave Keeper, Bat, Skeleton, Merman | Bat, Skeleton, Merman, Zombie Officer |
+| 43 | Main Deck, room 47 | Zombie Officer, Axe Armor, Iron Golem, Skull Archer | Axe Armor, Iron Golem, Skull Archer, Killer Fish |
+| 47 | Main Deck, room 69 | Killer Fish, Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier | Dead Warrior, Blue Crow, Peeping Eye, Zombie Soldier |
+| 122 | Sector 5, room 50 | Death, Kyoma Demon, Gremlin, Chronomage | Death, Kyoma Demon, Gremlin, Chronomage, Grave Keeper |
+
+Canisters now: 19 of four souls, 6 of five (VERIFIED, counted in the seed). Room 69's canister, which section 12.3's
+"+1" was measured on, holds four souls now; the box's count is checked on room 50's instead (14.3). For lane O: the
+survey's first canister is Bat, Skeleton, Merman, Zombie Officer; Killer Fish is in the second.
+
+### 14.3 Checked
+
+`soma-pickups-playtest` (lane P's): its canister step took room 69's five; it now takes two (VERIFIED, run and passed):
+- **first**: Main Deck room 35 (door 78), his position written into block (14, 65): the box "Bat, Skeleton, Merman" /
+  "Zombie Officer"; his record changed in exactly those four souls' nibbles (+0xC0 01 to 11, +0xC1 00 to 11, +0x113 00
+  to 01); Grave Keeper's nibble and switch unchanged.
+- **canister**: Sector 5 room 50 (door 115), block (13, 8): the box "Death, Kyoma Demon" / "Gremlin, Chronomage +1"
+  (Grave Keeper the one counted); his record changed in the five souls' bytes, Grave Keeper's nibble (+0x136 00 to 01)
+  and its switch (+0x13A 00 to 01) among them.
+- The box is now judged by the names it lists in the seed's order and the count of the rest (`box_names`), not by a
+  fixed split into two names a line.
+- **Mutation `gk`** (`SOMA_PLAYTEST_MUTATE=gk`: the image built with `placement(grave_keeper_last=False)`): FAIL on both
+  steps: the first canister's box "Grave Keeper, Bat" / "Skeleton, Merman" and Grave Keeper's bytes in his record; the
+  last canister's box without the "+1" (VERIFIED, run). `four` still fails (on the last canister's box); `major` and
+  `samus` are unchanged steps (not re-run).
+- Unit tests (`tools/tests/test_soma_pickups.py`, five, no ROMs): the rule on a synthetic table, the case with Grave
+  Keeper absent, the failure with no canister of five; and two for section 15.
+
+## 15. P6 (round 3): Aria's pictures at the station's item spots
+
+The lead's note of 2026-11-18: "Are we able to have item sprites for the pickups?" The brief: while Soma is the hero
+the station's item spots show Aria's own sprite for what the seed puts there, Aria's item icons for weapons, armour,
+accessories and items and a soul canister's own picture, in place of Fusion's tank graphic; Samus sees Fusion's tanks;
+Fusion's tank logic kept.
+
+### 15.1 Measured first
+
+**How Fusion draws a tank** (VERIFIED, read in `ref/mf` `bg_clip.c` and `room.c` and MARS's `tank-majors.s` and
+`item-check.s`, and disassembled in the bare MARS base):
+- A tank is a block of the room: its clipdata value (the touch, the reveal, the collected flag) and a BG1 metatile of
+  2 x 2 tiles. A room has up to three tank slots; slot k's tiles are BG tiles 0x50 + 4k to 0x53 + 4k, VRAM
+  0x06004A00 + 0x80 k, in the order top left, top right, bottom left, bottom right; its metatiles are 0x40-0x4F in BG
+  row 0 (Fusion's common row; read from the tilesets' metatile tables).
+- MARS fills those tiles: `RemoveCollectedTanks` (MARS address 0x0806CE40) calls `LoadTankGfx` for each uncollected
+  minor location of the room, which records the location's index and upgrade sprite in `RoomTanks` (IWRAM 0x030053DC,
+  4 bytes a slot) and copies its first frame; `UpdateTankAnimation` (MARS address 0x08069A98, at vanilla's
+  `AnimatedGraphicsUpdateTanks`) copies each slot's next frame every 5 frames by DMA3 from `@TankTiles` (0x08104DCC,
+  512 bytes an upgrade sprite, four frames). `LoadTankGfx` writes its first frame to slot 0's tiles whatever the slot
+  (its destination adds the sprite shifted right 7: read), so the animation step is what puts a slot right (INFERRED).
+- MARS's second item palette: for an upgrade sprite whose `TankPalettes` byte is 1, `LoadTankGfx` switches the visible
+  tank's BG1 block to metatile 0x53 + k and `RevealTank` reveals a hidden one as that metatile; 0x53-0x55 name the
+  same tiles in the tileset's spare row (13, 14 or 15 by tileset), which MARS's base patch fills with its
+  `AltTankPal`. Every tileset of a room holding a seed tank spot has them (VERIFIED, by the build: `alt_rows`, on the
+  bare and the seeded MARS base).
+- Mapping Aria's icon colours into a tank's own row 0 would cost up to 17.4 (mean 7.4) in 5-bit RGB units (VERIFIED,
+  computed): not taken.
+
+**How Aria draws its room pickups** (VERIFIED, `tools/spikes/soma-pickups/aria_icons.py`: Soma, Aria's own hero, on a
+cold-boot arrival into the castle on the bare MARS base image, Aria's room request into 00-05 and 01-06; OAM, OBJ
+palette and VRAM read; cvaos `sub_08044054`, `sub_0801232C`, `sub_08044980`, `sub_08032B14` read):
+- An item, weapon or armour pickup is one 16 x 16 OBJ entry from Aria's icon cache (tile 0x1C0 in both rooms) in **OBJ
+  row 6**. Its record (consumables 0x08505B3C + 16 n, weapons 0x08505D3C + 28 n, armour 0x085063B0 + 20 n) names the
+  icon at +2 and the row at +3: **every one of the 136 records names row 6**. The icons are cut from three uncompressed
+  sheets (0x081C5E00, 0x081C7E04, 0x081C9E08; a 4-byte head, 16 tiles a row): icon n's top two tiles at
+  `((q >> 3) << 10) + ((q & 7) << 6)`, its bottom two 0x200 further, q = (n - 1) & 63 (sub_0801232C). Row 6's sixteen
+  colours, as the castle holds them, are at 0x08209A40 in the ROM. The sheets rendered with row 6 show every icon
+  (`build/soma-pickups/aria-icons/sheet.png`).
+- A soul canister is two entities: its body, an 8 x 32 OBJ column drawn twice (the left half flipped) in **OBJ row 8**,
+  and its soul, a 16 x 16 cell in front of it in the row its kind names (`sUnk_080E1CD0`: red 7, blue 6, yellow 8,
+  ability 9; 00-05's is an ability canister, row 9); and three 8 x 8 sparkles. Both are cells of Aria's common sheet,
+  uncompressed at 0x081C15F8, 16 tiles a row (the body column at row 8, column 9; the soul at rows 5-6, columns 9-10:
+  found in the ROM by the VRAM tiles' bytes). The soul sways 2 px to either side of the body's middle, one row down:
+  offsets (-2, 1) and (2, 1) only, over 64 frames (VERIFIED, the check). The glass is drawn see-through in the castle
+  (seen; Aria's blending, not reproduced). A canister is 16 x 32: two of the station's blocks.
+
+**The spare row is free in those rooms** (VERIFIED, `tools/spikes/soma-pickups/alt_row.py`: every layer of the 88
+rooms with a seed tank spot on the bare base decoded as the room load reads them, run-length metatile maps and LZ77
+tilemaps): in 86 rooms nothing but 0x53-0x55 names it; in two (4/23 and 5/50, tilesets 0x2F and 0x43, spare row 14)
+BG0's LZ77 tilemap names it in 960 cells, all of tile 0x3FF, the blank tile Fusion zeroes at each room load
+(`RoomLoadTileset` fills VRAM 0xFFE0; INFERRED blank, BG0's character base not read). Fusion's animated palettes
+write row 15 only (`AnimatedPaletteUpdate`, read); no tileset whose spare row is 15 has one (VERIFIED, the scan).
+
+**The pause screen** (VERIFIED, `tools/spikes/soma-pickups/pause.py`, Main Deck room 73): closing it reloads the tank
+tiles and the room's palette; the screen is black 3 and 6 frames after START, the picture's tiles are back at frame 10
+(the next animation step), the spare row holds row 6 in Fusion's `gBackgroundPalette2` from frame 10 and in the
+palette RAM from frame 18, when the fade-in ends. Frames 7-9, the fade-in's first, show the reloaded tiles (not looked
+at as pictures).
+
+### 15.2 Built
+
+`src/soma/pickups.c` (`soma_pk_room_pictures`, `soma_pk_anim`), patch `soma-pk-anim`, the existing `soma-pk-room` site
+now also calling `soma_pk_room_pictures` after MARS's function, the generator's pictures (`tools/soma_pickups.py`:
+`picture`, `canister_pictures`, `alt_rows`; generated `soma_pk_pic`, `soma_pk_canisters`).
+
+- **What each spot shows** (the generator, `soma_pk_pic`, one byte by MARS minor-location index): a spot of one item,
+  weapon, armour or accessory shows Aria's icon (its record's +2); a spot of souls (the 24 canisters and the Quarantine
+  Bay's Malphas) shows a canister in its first soul's kind's colours; MARS's two metroid spots and the unnamed entry 19
+  show MARS's own (no tank there or no seed row). In the playtest image: 76 icons, 25 canisters, 3 none (VERIFIED, the
+  build's `combined.json` `soma_pickups.pictures`); the same on `mars-demo` (VERIFIED, generated).
+- **The canister picture** (the generator, at build time from the user's ROM; build output only): its upper 16 rows
+  (one block), the body's column and its flipped copy with the soul in front, one row down, at the middle of its sway;
+  every colour mapped to the nearest of Aria's row 6, so one row serves every picture of a room. Largest errors over the
+  colours used (5-bit RGB units): the body 8.2 (mean 4.4); the soul red 7.0 (3.8), blue 0 (its row is row 6), yellow
+  8.2 (5.3), ability 8.7 (5.3) (VERIFIED, computed by the build). **Reading:** a canister of several kinds shows its
+  first soul's; the lower half (the stem and base) is not shown: a spot is one block, and the block above is a wall at 9
+  of the 25 soul spots (VERIFIED, read from the rooms).
+- **At the room's load** (`soma_pk_room_pictures`, after MARS's `RemoveCollectedTanks` returns), only while Soma is
+  the hero with a valid record: for each slot whose location the seed gives a picture, the slot is marked his, its
+  `RoomTanks` sprite set to 1 (MARS's security level 0, `TankPalettes` 1, so `RevealTank` reveals a hidden one as the
+  spare-row metatile), a visible tank's BG1 block (0x40-0x4F, `LoadTankGfx`'s own test) set to 0x53 + k, and the
+  picture copied into the slot's tiles; then Aria's row 6 (from the image's Aria half) is written into the spare row of
+  the palette RAM and of `gBackgroundPalette2`. Samus the hero: nothing (MARS's tanks).
+- **Each animation step** (`soma-pk-anim` at MARS address 0x08069AD8 in `UpdateTankAnimation`'s loop, where the copy's
+  destination is set): a slot of his is drawn by `soma_pk_anim` (the picture again, the row again: into the palette RAM
+  in play, `SubGameMode1` 2, else into `gBackgroundPalette2`, as `AnimatedPaletteUpdate` does) and MARS's copy is
+  skipped; any other slot gets MARS's copy as before. So a reload of the tiles or the palette (the pause screen) is
+  mended within one step.
+- **Fusion's tank logic is unchanged**: the clipdata, the touch, MARS's message and collected flag, `RevealTank`, the
+  removal at the next load. The icons' tiles are read from Aria's own sheets in the image at run time; only the four
+  canister pictures (512 bytes) are made at build time.
+- `make demo` unchanged: 503dd7db1ce78cf2be08144466ba2aadd1192b55 at the branch point and with this piece (VERIFIED,
+  both built). `make samus-mode`: f9b6fa68ed4acaffe14a4f4c6e570c50129c811f at the branch point,
+  4a9b9e907b165c486212a8867ef442eca5a36685 with P5 and P6 (VERIFIED, built); `BASE=mars make demo-mars` (no
+  `--soma-pickups`): f96b346049938e76aafe14c7e99c25eb5cf57ace.
+
+### 15.3 The check `soma-pickup-pictures`
+
+`tools/emu_checks/soma_pickup_pictures.py`: the hero image with `--soma-pickups` (bare MARS base, hero units,
+hero-probe, as `soma-pickups` builds it); two tracer sessions, about 50 s. VERIFIED, run and passed:
+- **S, Soma.** In the castle, Aria's own hero: 00-05's canister drawn by Aria for 64 frames (body halves in row 8, the
+  soul in row 9, offsets (-2, 1) and (2, 1)); Aria's own icon cell 0 equals its sheet's icon cut as `sub_0801232C`
+  cuts it. Then the probe's hand-over to the station and Fusion's room load into:
+  - Sector 2 room 54 (door 132): two slots, 0 the Tasty Meat (item) and 1 the Sherman Ring (armour): each slot's tiles
+    are Aria's icon of the seed's thing (its id from Aria's record in the image), the BG1 blocks 0x53 and 0x54, the
+    spare row 15 holds Aria's row 6 exactly as the castle held it, and the screen (Soma put two blocks beside each, the
+    camera still for 10 frames) shows every pixel of each icon in Aria's colour (126 and 94 pixels judged, 0 wrong).
+    After 90 frames the tiles are the same and the unit drew the slots 36 times.
+  - Main Deck room 73 (door 170): the canister of Ghost, Witch, Succubus, Siren (red): the red canister picture, BG1
+    0x53, 156 pixels on the screen, 0 wrong.
+  - Main Deck room 71 (door 167, the Quarantine Bay): Malphas's ability canister against Aria's own in 00-05 with its
+    soul at the middle of its sway: the same shape (no pixel transparent in one and not the other), every colour
+    within 8.66 of Aria's (the build's largest, 8.7); 156 pixels on the screen, 0 wrong.
+  - Main Deck room 45 (door 102): the hidden tank, revealed by his spear in a jump (`soma-pickups-playtest`'s
+    `hidden_step`): its slot's sprite 1, its BG1 block then 0x53, its tiles the Short Sword's icon; then taken as
+    before.
+  - Lane P's round-3 RAM past `struct Px` (0x03006670-0x0300669F, a canary written at the arrival) unchanged.
+- **M, Samus** (New as SAMUS, the station), Sector 2 room 54: the unit's slots 0; both slots' tiles a frame of MARS's
+  own sprite (25 and 26: the Energy and Power Bomb Tanks, from `@TankTiles` read in the image), BG1 0x48 and 0x49
+  (MARS's tank metatiles), the spare row the tileset's own palette.
+- **Mutation `pic`** (`SOMA_PICTURES_MUTATE=pic`, `SOMA_MUT_PK_PIC`: no picture set up, MARS's tanks for him as before
+  this piece): FAIL, 19 problems (no slot his, the tiles MARS's, BG1 0x48/0x49 and 0x46, the spare row MARS's, the
+  screen pixels, the unit's draws 0) (VERIFIED, run).
+- Pictures looked at: `build/test/soma-pickup-pictures/S-2-54-slot1.png` (the Sherman Ring in its room),
+  `S-qb.png` (the canister on the Quarantine Bay's floor beside a Hornoad).
+
+### 15.4 RAM, patch sites, tiles, palette rows
+
+- **RAM:** lane P's round-3 reserve (`m8-orchestration.md` 9), `struct Px` at IWRAM 0x03006660-0x0300666B: +0 the
+  slots that are his, +1 their picture codes (3), +4 the spare row, +5 rooms set up, +6 metatiles switched, +7 slots
+  skipped (a tileset without the alternate metatiles: none expected), +8 draws (u16), +0xA row writes (u16).
+  0x0300666C-0x0300669F unused (the check's canary covers 0x03006670-0x0300669F). Nothing else in `src/` names
+  0x03006600-0x030067FF (VERIFIED, grep).
+- **Patch sites:** MARS address 0x08069AD8, 8 bytes, `soma-pk-anim` (Soma unit, r1, `SOMA_PICKUPS`, MARS bases, one
+  guard for both: VERIFIED by `make guards`). The `soma-pk-room` site (0x0806CE40) is unchanged; its entry now calls
+  MARS's function as a subroutine and then `soma_pk_room_pictures`.
+- **Symbols** (`symbols.txt`, lane P's round-3 block): `soma_pk_anim_resume` 0x08069AE0 and `soma_pk_anim_skip`
+  0x08069AE6 (`base=mars`); Aria's `soma_pk_aria_icons0`-`2` and `soma_pk_aria_row6`.
+- **BG tiles and rows** (Fusion, only in a room where a spot shows his picture, only while he is the hero): MARS's own
+  tank tiles 0x50-0x5B of the slots that are his, and the tileset's spare BG row (13, 14 or 15), which MARS's own
+  second item palette uses. No OBJ tiles, no OBJ palette row, no EWRAM.
+
+### 15.5 Not done, and for the lead
+
+- **A canister in one block**: its upper half. The whole canister (two blocks, the stem and base too), its glass seen
+  through, its sparkles, and breaking it as Aria does with the souls flying into him are P7's (`m8-orchestration.md`
+  10).
+- The hero changing in place in a room (not possible today: a return to Samus is a fresh start of Fusion,
+  `m3-heroes.md` 6) would keep his pictures until the room is loaded again (INFERRED from the code).
+- Not run: the `mars-demo` base with Soma (the same code and data; the generated pictures are the same: VERIFIED by
+  generation only), a tank in water or in the dark rooms (the spare row is not dimmed differently from the room;
+  ASSUMED), every one of the 101 spots on the screen (four rooms looked at).
+- The suite at this commit: 15.6.
+
+### 15.6 Measured state at the commit
+
+- The whole suite in the lane's worktree, `EMU_SLOTS=3`, three jobs: `make test-unit` 192 unit tests OK (187 and the
+  five of `test_soma_pickups.py`), `make combined`, then all 216 emulator checks (the 215 before and
+  `soma-pickup-pictures`) in four runs of 54 with `tools/test_emu.py --jobs 3`, each run's images removed before the
+  next because the disk stood at 97-100 % full with five lanes' suites: 216 PASS, none failed or skipped (VERIFIED,
+  run before the commit). The lane's first suite, before any change, failed on a full disk and proves nothing.
+- Mutations run one at a time: `soma-pickup-pictures` `pic`, `soma-pickups-playtest` `gk` and `four`: each FAIL
+  (VERIFIED).

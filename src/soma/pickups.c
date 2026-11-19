@@ -325,6 +325,143 @@ void soma_pk_room_tanks(void)
     }
 }
 
+/* P6 (m8-soma-pickups.md 15): while Soma is the hero, a tank spot the seed names shows Aria's own picture of what it
+ * gives, in place of MARS's tank: Aria's icon for an item, weapon, armour or accessory (from Aria's own icon sheets in
+ * the image, as cvaos sub_0801232C cuts them), or the upper half of Aria's soul canister for souls (made at build time,
+ * soma_pk_canisters). Fusion's tank logic is untouched: the spot is still MARS's BG1 tank of its room slot k, whose
+ * tiles 0x50 + 4k (VRAM 0x06004A00 + 0x80 k) MARS fills from its own item graphics every 5 frames
+ * (UpdateTankAnimation, randomizer/tank-majors.s); only what those tiles hold and which palette row they are drawn in
+ * change. The row is the tileset's spare one that MARS's alternate metatiles 0x53 + k name (MARS loads its second
+ * item palette there): it is given Aria's OBJ row 6, which every Aria icon names and the canister pictures are mapped
+ * to, and the visible tank's BG1 block is switched to that metatile as MARS's LoadTankGfx switches its own alternate
+ * items; a hidden one is drawn so when revealed, because the slot's sprite is set to one MARS gives that palette
+ * (RevealTank reads it). Samus the hero (or a spot no seed row names): MARS's tank, as before. Set up at the room's
+ * load (soma_pk_room_pictures, after MARS's RemoveCollectedTanks); kept by the animation step (soma_pk_anim), which
+ * draws the slot itself instead of MARS's DMA and writes the row again (into the palette RAM in play, into Fusion's
+ * gBackgroundPalette2 while a fade owns it, as Fusion's AnimatedPaletteUpdate does).
+ * RAM: lane P's round-3 reserve, struct Px at IWRAM 0x03006660-0x0300669F (m8-orchestration.md 9). */
+struct Px {                 /* at 0x03006660 */
+    u8 slots;               /* +00 bit k: room slot k shows his picture (set at the room's load) */
+    u8 pic[3];              /* +01 each slot's picture code (soma_pk_pic) */
+    u8 row;                 /* +04 the spare BG row (MARS's alternate metatiles' row) */
+    u8 rooms;               /* +05 rooms set up with a picture */
+    u8 switched;            /* +06 visible tanks switched to the alternate metatile */
+    u8 skipped;             /* +07 slots with a picture whose tileset lacks the alternate metatile (none expected) */
+    u16 draws;              /* +08 slots drawn by the animation step */
+    u16 palWrites;          /* +0A rows written */
+};
+#define PX (*(volatile struct Px *)0x03006660)
+#define ROOM_TANKS    ((volatile u8 *)0x030053DC)    /* MARS RoomTanks: 3 x {delay, frame, location index, sprite} */
+#define TILEMAP       (*(const u16 *const volatile *)0x03004DDC) /* MARS TilemapAndClipdataPtrs +0: metatiles */
+#define SUBMODE1      (*(volatile u16 *)0x03000BE0)  /* MARS SubGameMode1 (mf gSubGameMode1) */
+#define PALRAM        ((volatile u16 *)0x05000000)
+#define BG_PAL2       ((volatile u16 *)0x02035400)   /* mf gBackgroundPalette2: the palette a fade works towards */
+#define TANK_VRAM     0x06004A00u                    /* MARS's tank tiles: slot k at + 0x80 k */
+#define ALT_META      0x53                           /* MARS's alternate tank metatiles 0x53 + k */
+#define SPRITE_ALT    1                              /* MARS UpgradeSprite_SecurityLevel0: TankPalettes 1 */
+#define PIC_CANISTER  0xF0
+
+extern const u8 soma_pk_pic[];                       /* P6, generated: by minor-location index, the picture */
+extern const u8 soma_pk_canisters[];                 /* P6, generated: four 0x80-byte pictures */
+extern const u8 soma_pk_aria_icons0[], soma_pk_aria_icons1[], soma_pk_aria_icons2[];   /* Aria's icon sheets */
+extern const u16 soma_pk_aria_row6[];                /* Aria's OBJ row 6, the icons' colours */
+
+static void copy32(volatile u32 *d, const u32 *s, u32 n)
+{
+    while (n--)
+        *d++ = *s++;
+}
+
+static void draw_slot(u32 k)
+{
+    u32 code = PX.pic[k], q;
+    volatile u32 *d = (volatile u32 *)(TANK_VRAM + 0x80 * k);
+    const u8 *s;
+
+    if (code >= PIC_CANISTER) {
+        copy32(d, (const u32 *)(soma_pk_canisters + 0x80 * (code - PIC_CANISTER)), 32);
+        return;
+    }
+    q = code - 1;
+    s = (q >> 6) == 0 ? soma_pk_aria_icons0 : (q >> 6) == 1 ? soma_pk_aria_icons1 : soma_pk_aria_icons2;
+    q &= 63;
+    s += 4 + ((q >> 3) << 10) + ((q & 7) << 6);      /* cvaos sub_0801232C: after the sheet's 4-byte header */
+    copy32(d, (const u32 *)s, 16);                   /* top left, top right */
+    copy32(d + 16, (const u32 *)(s + 0x200), 16);    /* bottom left, bottom right */
+}
+
+static void put_row(u32 both)
+{
+    u32 i, row = PX.row;
+
+    for (i = 1; i < 16; i++) {
+        if (both || SUBMODE1 == 2)
+            PALRAM[16 * row + i] = soma_pk_aria_row6[i];
+        if (both || SUBMODE1 != 2)
+            BG_PAL2[16 * row + i] = soma_pk_aria_row6[i];
+    }
+    PX.palWrites++;
+}
+
+/* After MARS's RemoveCollectedTanks (soma_pk_room_entry): RoomTanks holds each uncollected tank's minor-location index
+ * by its room slot (LoadTankGfx), the room's BG1 is decompressed and not yet drawn, its palette loaded. */
+void soma_pk_room_pictures(void)
+{
+    const u16 *tm = TILEMAP;
+    const u8 *m;
+    volatile u16 *bg1;
+    u32 k, idx, code, off;
+
+    if (NONGAMEPLAY)                                 /* MARS's function did nothing: neither do we */
+        return;
+    PX.slots = 0;
+    for (k = 0; k < 3; k++)
+        PX.pic[k] = 0;
+#ifdef SOMA_MUT_PK_PIC                  /* the soma-pickup-pictures check's breakage: MARS's tanks, as before P6 */
+    return;
+#endif
+    if (!SOMA_ON || !SH_RECVALID)
+        return;
+    for (k = 0; k < 3; k++) {
+        idx = ROOM_TANKS[4 * k + 2];
+        code = idx < soma_pk_count ? soma_pk_pic[idx] : 0;
+        if (!code)
+            continue;
+        if ((tm[4 * (ALT_META + k)] & 0x3FF) != 0x50 + 4 * k) {
+            PX.skipped++;
+            continue;
+        }
+        PX.pic[k] = (u8)code;
+        PX.slots |= (u8)(1u << k);
+        PX.row = (u8)(tm[4 * (ALT_META + k)] >> 12);
+        ROOM_TANKS[4 * k + 3] = SPRITE_ALT;
+        m = MINORS + 16 * idx;
+        bg1 = (volatile u16 *)LAYERS[2];
+        off = m[4] * (LAYERS[3] & 0xFFFF) + m[3];
+        if ((u32)(bg1[off] - 0x40) < 0x10) {         /* a visible tank (MARS's LoadTankGfx's own test) */
+            bg1[off] = (u16)(ALT_META + k);
+            PX.switched++;
+        }
+        draw_slot(k);
+    }
+    if (PX.slots) {
+        put_row(1);
+        PX.rooms++;
+    }
+}
+
+/* From soma_pk_anim_entry, in MARS's UpdateTankAnimation at the step that would copy slot k's next frame: 1 when the
+ * slot is his (drawn here, MARS's copy skipped), 0 for MARS's own. */
+u32 soma_pk_anim(u32 k)
+{
+    if (k > 2 || !(PX.slots & (1u << k)))
+        return 0;
+    draw_slot(k);
+    put_row(0);
+    PX.draws++;
+    return 1;
+}
+
 /* From soma_pk_render_entry: MARS's RenderMessage(line, &text) is about to draw a line. */
 void soma_pk_render(u32 line, const u16 **pp)
 {
@@ -405,22 +542,53 @@ __attribute__((naked)) u32 soma_pk_major_orig(u32 idx)
 }
 
 /* Patch soma-pk-room (MARS address 0x0806CE40, RemoveCollectedTanks's first eight bytes: push {r4-r7, lr};
- * ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0), a void function: r0-r3 free at the entry. */
+ * ldr r0, =NonGameplayFlag; ldrb r0, [r0]; cmp r0, #0), a void function: r0-r3 free at the entry. P6: MARS's function
+ * is called (its pop {r4-r7, pc} comes back here), then soma_pk_room_pictures. */
 __attribute__((naked)) void soma_pk_room_entry(void)
 {
     __asm__ volatile(
         "push {lr}\n"
         "ldr r3, =soma_pk_room_tanks\n"
         "bl 9f\n"
+        "bl 3f\n"                                   /* MARS's RemoveCollectedTanks, returning here */
+        "ldr r3, =soma_pk_room_pictures\n"
+        "bl 9f\n"
         "pop {r3}\n"
-        "mov lr, r3\n"
-        "push {r4, r5, r6, r7, lr}\n"
+        "bx r3\n"
+        "3: push {r4, r5, r6, r7, lr}\n"
         "ldr r0, =0x03000B84\n"                     /* MARS NonGameplayFlag, as the displaced ldr */
         "ldrb r0, [r0]\n"
         "cmp r0, #0\n"
         "ldr r3, =soma_pk_room_resume\n"
         "bx r3\n"
         "9: bx r3\n"
+        ".ltorg\n");
+}
+
+/* Patch soma-pk-anim (P6; MARS address 0x08069AD8 in UpdateTankAnimation's loop, eight bytes: ldr r1, =0x06004A00;
+ * lsls r0, r3, #7; adds r1, r0; str r1, [r2, #4], the copy's destination; DMA3's source is already set). r1 is free
+ * (loaded there), r0 too (computed there); r2 DMA3, r3 the slot, r4 its RoomTanks entry are live. His slot: drawn by
+ * soma_pk_anim, MARS's copy skipped (on at 0x08069AE6, the loop's step). MARS's: the displaced instructions, then on
+ * at 0x08069AE0 (the copy's start). lr is free: UpdateTankAnimation pushed it. */
+__attribute__((naked)) void soma_pk_anim_entry(void)
+{
+    __asm__ volatile(
+        "push {r2, r3}\n"
+        "mov r0, r3\n"
+        "ldr r1, =soma_pk_anim\n"
+        "bl 9f\n"
+        "pop {r2, r3}\n"
+        "cmp r0, #0\n"
+        "bne 1f\n"
+        "ldr r1, =0x06004A00\n"
+        "lsl r0, r3, #7\n"
+        "add r1, r1, r0\n"
+        "str r1, [r2, #4]\n"
+        "ldr r0, =soma_pk_anim_resume\n"
+        "bx r0\n"
+        "1: ldr r0, =soma_pk_anim_skip\n"
+        "bx r0\n"
+        "9: bx r1\n"
         ".ltorg\n");
 }
 
