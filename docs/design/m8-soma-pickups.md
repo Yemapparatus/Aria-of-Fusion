@@ -1372,3 +1372,83 @@ The lead, answering the Reading of section 14: "Grave keeper won't be a pickup, 
 - Not checked: New as SAMUS in this image leaves Grave Keeper out of the castle's player block. The writes are behind
   the Aria unit's hero test (INFERRED from `src/aria/crossing.c`, the same test the demos' `--soma-start` relies on);
   no check of this image reads her castle block for it, and no mutation of that test was run.
+
+## 19. P9 (round 4): the break's sprite slots counted with the sprites' graphics lengths
+
+Round 4, lane P (`m8-orchestration.md` 12). Section 16's break took sprite slot 7, and slot 6 too, when no sprite of
+the room's set **started** in it. A sprite's graphics fill its slot and, when longer, the slots after it (mf
+`SpriteLoadSpriteset`: `sSpritesGraphicsLength` bytes from OBJ VRAM 0x06014000 + 0x800 x slot, and as many palette
+rows), so the test missed sets whose long graphics reach slot 6 or 7 (lane E counted 17 of Fusion's 130 sets reaching
+slot 7, `m8-soma-mode.md` 53.2).
+
+### 19.1 Measured first
+
+The canister rooms' sets, read from the bare MARS base (`sSpritesetPointers` at 0x0879ADD8, found in
+`SpriteLoadSpriteset`'s literal pool at 0x0800F76C; room entries' sets at +0x24, +0x2C, +0x34; the lengths at
+0x082E4A50) and from Fusion's RAM after each room load in the check below (VERIFIED, both, the same):
+
+| Room | Set | What takes slots 4-7 | Free slots | Before P9 | Now |
+|---|---|---|---|---|---|
+| Main Deck 69 (the animals) | 74 | 0xB8 at slot 4, 0x2000 bytes: slots 4-7 | none | break in slots 7 and 6, over the animals' graphics | no break, the box as before P7 |
+| Sector 4 room 6 | 53 | 0x3C at 4 (4-5), 0x8B at 6 (6-7) | none | break in slot 7 (6 started), over 0x8B's second half | no break |
+| Sector 4 room 28 (default set) | 14 | 0x23 at 4 (4-5), 0x3C at 6 (6-7) | none | break in slot 7, over 0x3C's second half | no break |
+| Main Deck 35 | 25 | 0x37 at 2 (2-4), the box 0x21 at 5 (5-6), the Gerons at 7 | 1 | no break (slot 7 started) | break in slot 1, row 9 |
+| Sector 3 room 19 | 62 | 0x21 at 4 (4-5), 0xA4 at 6 | 7 | break in slot 7 | the same |
+| the other 20 | | | 7 and 6 | slots 7 and 6 | the same |
+
+The four rooms whose sets hold MARS's box (0x21) draw it from its own slot; in the others it loads into slots 6 and 7
+after the release, as before.
+
+### 19.2 Built
+
+`src/soma/pickups.c`: `set_free_slots` counts every slot a sprite's graphics fill (lane E's `lv_free_slot` rule; the
+same `sa_f_sSpritesGraphicsLength` symbol); `pick_slots` takes the two highest free slots, packed in `Cb.slots` (+0xBC,
+which held `tileLo`: bits 0-3 the first slot, whose row takes Aria's rows 6 and 7, or all four alone; bits 4-7 the
+second, rows 8 and 9; 0xF none); none free: no break. The tiles (`tile_get`), the palette rows (`cb_put`,
+`soma_pk_draw`) and the preparation (`build_palette`'s one or two rows) follow the slots taken; the room's load still
+prepares for slots 7 and 6, and the touch redoes it for any other choice. **The preparation's order changed:** the
+puffs, the burst, each kind's soul, then each kind's sparkle (it was soul and sparkle by kind, then the puffs and the
+burst), so that in a room that leaves one slot the cells that do not fit are sparkles, never a soul, a puff or the
+burst: Sector 3 room 19 (three kinds, one slot) lost 12 cells in the old order, the puffs' and the burst's among them,
+and loses none in the new (VERIFIED, `soma-canisters-a`, both orders run). `struct CbAnim` +2 counts each animation's
+cells that did not fit (it was padding).
+
+### 19.3 Checked
+
+`soma-canisters-a` and `-b` (section 20) judge every canister's slots against the set as the check reads it from
+Fusion's RAM and the image, and the OBJ tiles of every slot the set takes (but the box's own, which its text is drawn
+into) the same at the box as at the touch; `soma-canister-break` now also wants slots 7 and 6 in its two rooms. PASS
+(VERIFIED). **Mutation** `SOMA_CANISTERS_MUTATE=slot7` (`SOMA_MUT_PK_SLOT7`: a sprite counts in the slot it starts in
+only, as before): FAIL in all four rooms of 19.1 that changed: Main Deck 69 and Sector 4 rooms 6 and 28 broken with
+the set's slots 6 or 5 drawn over, Main Deck 35 breaking in slots 6 (the box's) and 4 over slot 4's tiles, Sector 3
+room 19 in slots 7 and 5 (VERIFIED, `build/mut-canisters-slot7`).
+
+### 19.4 For the lead
+
+Three canisters (Main Deck room 69, Sector 4 rooms 6 and 28) now open without the break: their rooms' sprites take
+every sprite slot, and drawing the break there showed garbage on those sprites (the animals in room 69). Ways to give
+them the break, not built: borrow a slot whose sprites are off the screen and load their graphics back after; or put
+the break's cells in OBJ tiles below 0x200 that nothing uses while the box stands (not surveyed).
+
+## 20. P11 (round 4): every canister taken, its souls and its box
+
+Section 16's check took two canisters. `tools/emu_checks/soma_canisters.py` takes the other 23 of the seed's tank
+canisters (the 24 of four or five souls and the Quarantine Bay's Malphas, less Main Deck 73 and Sector 1 room 52,
+which `soma-canister-break` measures frame by frame against Aria's), in two checks of one session each:
+`soma-canisters-a` the Main Deck and Sectors 1-3 (13), `soma-canisters-b` Sectors 4-6 (10), about 30 s each.
+
+- **How each is taken:** the probe's hand-over to the station (his record from Aria's player block, HP 320), then per
+  canister Fusion's own room load from a door of its room (the first door of MARS's door table whose room is it),
+  Soma two blocks beside the spot until the camera stands still, then onto it. Six spots are hidden (Main Deck 47,
+  Sector 2 room 50, Sector 4 room 6, Sector 6 rooms 15 and 30, Sector 5 room 33): revealed by writing the clipdata
+  MARS's `RevealTank` writes (0x801C + the room's tank slot).
+- **Judged:** his record changed exactly as Aria's own taking would change it (`give_model`); the box lists the seed's
+  souls in order with the rest counted; the break per section 19 (its slots, every soul flown and taken, a burst
+  each, no cell lost but sparkles in a one-slot room); the set's tiles untouched.
+- **Measured (VERIFIED, both PASS):** 20 breaks, three rooms with none (19.1); every box as the seed: e.g. "Kicker
+  Skeleton" / "Shadow Knight +2" (Sector 4 room 15: two long names fill the lines), "Malphas" / "Ability soul". The
+  box shows 95-147 frames after the touch with a break, 28-29 frames without. **Sector 4 room 28's canister is under
+  water:** Fusion's finish writes the water value back into the block and leaves it in MARS's `LastTankCollected`
+  (0x802C), so the check takes the box's sprite going as its close (the other rooms clear it).
+- Not covered: the Sector 4 and Sector 5 data rooms' souls (MARS's majors, `soma-pickups-major`'s way; no break); a
+  canister walked to with keys.

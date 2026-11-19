@@ -425,15 +425,16 @@ def colours_and_cells(t, want, r, cbm, castle_r, exact, tag):
     pal = {14: [palb[2 * i] | palb[2 * i + 1] << 8 for i in range(16)],
            15: [palb[32 + 2 * i] | palb[33 + 2 * i] << 8 for i in range(16)]}
     masks = [cbm[0xB0 + 2 * v] | cbm[0xB1 + 2 * v] << 8 for v in range(4)]
-    row_of = [15 - cbm[0xB8 + v] for v in range(4)]
+    slots = cbm[0xBC]                    # P9: bits 0-3 the first sprite slot taken, 4-7 the second (0xF none)
+    want(slots == 0x67, "%s: the break took sprite slots %02x, not 7 and 6 (the room's set leaves both)", tag, slots)
+    row_of = [8 + ((slots >> 4) if cbm[0xB8 + v] else (slots & 15)) for v in range(4)]
     worst = 0
     for v in range(4):
         for i in range(1, 16):
             if masks[v] >> i & 1:
                 a, c = rgb(rows[6 + v][i]), rgb(pal[row_of[v]][cbm[0x70 + 16 * v + i]])
                 worst = max(worst, sum((x - y) ** 2 for x, y in zip(a, c)))
-    r["worst_err2"], r["rows_used"], r["tile_lo"] = worst, sorted({row_of[v] for v in range(4) if masks[v]}), \
-        cbm[0xBC] << 4
+    r["worst_err2"], r["rows_used"], r["slots"] = worst, sorted({row_of[v] for v in range(4) if masks[v]}), slots
     if exact:
         want(worst == 0, "%s: rows 14-15's colours differ from Aria's rows (worst %d squared)", tag, worst)
     else:

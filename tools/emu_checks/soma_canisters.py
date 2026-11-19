@@ -1,0 +1,290 @@
+"""Every canister of the Soma mode's seed taken as Soma on the station: its souls, its box, its break and the sprite
+graphics slots the break takes (src/soma/pickups.c P7, P9; docs/design/m8-soma-pickups.md 19 and 20).
+
+soma-canisters-a   The canisters of the Main Deck and Sectors 1-3 (13; Main Deck room 73's and Sector 1 room 52's are
+soma-canisters-b   soma-canister-break's, which measures the break frame by frame against Aria's) and those of Sectors
+                   4-6 (10). The hero image with --soma-pickups, as soma-canister-break builds it (the bare MARS base,
+                   the hero units, the test unit hero-probe). One tracer session each: New with SOMA, the probe's
+                   hand-over to the station with his record from Aria's player block, then for each canister Fusion's
+                   own room load from a door of its room, a hidden one revealed as MARS's RevealTank reveals it (clip
+                   0x801C + the room's tank slot), Soma beside the spot until the camera stands still, then onto it.
+                   Judged per canister, from the touch until MARS's box has closed (A pressed once it waits):
+                     - his record changed as Aria's own taking changes it (the model of cvaos sub_080441F8 on the
+                       record before; soma_canister_break.give_model);
+                     - the box lists the seed's souls in the seed's order, the rest counted ("+N");
+                     - P9: the sprite graphics slots the room's set leaves free, counted here from Fusion's RAM
+                       (gSpritesetSpriteIds, gSpritesetSpriteGfxSlots) and the graphics lengths in the image
+                       (sSpritesGraphicsLength): when one is free, the break ran in the two highest (Cb.slots), every
+                       soul flew out and was taken (Cb arrived and bursts = the souls), every cell of the souls', the
+                       puffs' and the burst's animations fitted, and the sparkles' too unless only one slot is free
+                       (Sector 3 room 19); when none is, no break (Cb.starts unchanged) and the box as before P7;
+                     - P9: the OBJ tiles of every slot the room's set takes (but the box's own, which its text is
+                       drawn into) the same at the box's release as at the touch (the world stands still between).
+Mutation (SOMA_CANISTERS_MUTATE=slot7, SOMA_MUT_PK_SLOT7: only the slot a sprite starts in counts, as before P9):
+Main Deck room 69's animals (slots 4-7) and Sector 4 rooms 6 and 28 (slot 6 to 7) are drawn over, and Main Deck room
+35's break takes slot 6, its box's; the check fails.
+Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
+"""
+import json
+import os
+import struct
+
+from . import _common as C
+from . import soma_quarantine_bay as Q
+from . import soma_visitor as V
+from .soma_life import Play
+from .soma_pickups import decode, PK, REC
+from .soma_pickups_playtest import box_names, diff
+from .soma_canister_break import give_model, ARRIVAL
+
+import crossings  # noqa: E402
+import layout  # noqa: E402
+import soma_pickups as SP  # noqa: E402
+import sram_trace as T  # noqa: E402
+
+SEED = "seeds/soma-pickups.json"
+MUT_DEFINES = {"slot7": "SOMA_MUT_PK_SLOT7"}
+CB = 0x0201A000                           # pickups.c struct Cb: +0 on, +1 n, +2 launched, +3 arrived, +0xC bursts,
+                                          # +0xD cells, +0xF failed, +0x20 starts, +0x22 releases, +0xBC slots
+PX = 0x03006660
+SET_IDS, SET_SLOTS = 0x03000680, 0x0300068F    # mf gSpritesetSpriteIds, gSpritesetSpriteGfxSlots
+GFX_LEN = 0x082E4A50                      # mf sSpritesGraphicsLength (u32 by sprite id - 0x10)
+DEBUG_ID, BANNER_ID = 0x10, 0x21
+MINORS_PTR = 0x087FF004                   # MARS MinorLocationsPointer: 16-byte minor locations
+ROOM_TANKS = 0x030053DC                   # MARS RoomTanks: 3 x {delay, frame, location index, sprite}
+DONE = {(0, 73), (1, 52)}                 # soma-canister-break's
+GROUPS = {"a": (0, 1, 2, 3), "b": (4, 5, 6)}
+
+
+def u32(b, o):
+    return struct.unpack_from("<I", b, o)[0]
+
+
+def set_usage(t, img):
+    """The slots the room's set takes (a bit a slot; a sprite's graphics from its slot over as many as their length
+    fills, mf SpriteLoadSpriteset) and the banner's own slots."""
+    ids, slots = bytes(t.mem(SET_IDS, 15)), bytes(t.mem(SET_SLOTS, 15))
+    used, banner = 0, 0
+    for i in range(15):
+        if ids[i] == DEBUG_ID or ids[i] < 0x10:
+            continue
+        n = (u32(img, GFX_LEN - 0x08000000 + 4 * (ids[i] - 0x10)) + 0x7FF) >> 11
+        for s in range(slots[i] & 7, min(8, (slots[i] & 7) + n)):
+            used |= 1 << s
+            if ids[i] == BANNER_ID:
+                banner |= 1 << s
+    return used, banner, [(ids[i], slots[i]) for i in range(15) if ids[i] != DEBUG_ID]
+
+
+def expected_slots(used):
+    free = [s for s in range(7, -1, -1) if not used >> s & 1]
+    if not free:
+        return None
+    return free[0] | ((free[1] if len(free) > 1 else 0xF) << 4)
+
+
+def slot_tiles(t, mask):
+    return {s: bytes(t.mem(0x06014000 + 0x800 * s, 0x800)) for s in range(8) if mask >> s & 1}
+
+
+def door_into(rom, area, room):
+    for d in range(256):
+        try:
+            if Q.door_room(rom, area, d) == room:
+                return d
+        except struct.error:
+            break
+    return None
+
+
+def minor_index(img, area, room, x, y):
+    tab = u32(img, MINORS_PTR - 0x08000000) - 0x08000000
+    for i in range(140):
+        e = img[tab + 16 * i:tab + 16 * i + 16]
+        if (e[0], e[1], e[3], e[4]) == (area, room, x, y):
+            return i
+    return None
+
+
+def take(t, img, rom, want, spot, things, names, hidden):
+    area, room, bx, by = spot
+    tag = "%d/%d" % (area, room)
+    door = door_into(rom, area, room)
+    r = {"room": tag, "door": door}
+    if door is None:
+        want(False, "%s: no door of the room found", tag)
+        return r
+    r["loaded"] = Q.load_room_from(t, area, door)
+    want(r["loaded"] == [area, room], "%s: not in the room: %r", tag, r["loaded"])
+    if r["loaded"] != [area, room]:
+        return r
+    t.run(10)
+    idx = minor_index(img, area, room, bx, by)
+    k = [j for j in range(3) if t.read(ROOM_TANKS + 4 * j + 2, 8) == idx]
+    r["idx"], r["tank_slot"] = idx, k[0] if k else None
+    if hidden:                                   # revealed as MARS's RevealTank reveals it (clip 0x801C + slot)
+        want(bool(k), "%s: the hidden spot %r has no room tank slot", tag, idx)
+        if k:
+            data, stride = t.read(Q.LAYERS + 0x18, 32), t.read(Q.LAYERS + 0x18 + 4, 16)
+            r["hidden_clip"] = t.read(data + 2 * (by * stride + bx), 16)
+            t.write(data + 2 * (by * stride + bx), 16, 0x801C + k[0])
+    used, banner, ents = set_usage(t, img)
+    r["set"] = ["%02x@%d" % e for e in ents]
+    r["used"], r["banner_slots"] = used, banner
+    r["want_slots"] = expected_slots(used)
+    rec0 = bytes(t.mem(REC + 0x10, 0x190))
+    cb0 = bytes(t.mem(CB, 0x24))
+    side = next((d for d in (-2, 2, -3, 3, -1, 1) if Q.block(t, 0x18, bx + d, by) == 0), -2)
+    t.write(Q.F_X, 16, (bx + side) * 64 + 32)
+    t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+    t.run(10)
+    still, last = 0, None
+    for _ in range(120):
+        t.run(1)
+        cam = (t.read(0x03001228, 16), t.read(0x0300122A, 16))
+        still = still + 1 if cam == last else 0
+        last = cam
+        if still >= 8:
+            break
+    for _ in range(3):
+        t.write(Q.F_X, 16, bx * 64 + 32)
+        t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+        t.run(1)
+        if t.read(Q.LAST_TANK, 16):
+            break
+    touched, tiles0, tiles1, shown, closed, text, cb_on = None, None, None, None, None, None, None
+    keep = used & ~banner
+    banner_i = None
+    for f in range(900):
+        lt = t.read(Q.LAST_TANK, 16)
+        if touched is None and lt:
+            touched = f
+            tiles0 = slot_tiles(t, keep)
+        if touched is not None:
+            hdr = bytes(t.mem(CB, 0x24))
+            if hdr[0]:
+                cb_on = f - touched
+            if banner_i is None:
+                spr = bytes(t.mem(Q.SPRITES, 24 * Q.SPR))
+                b = [i for i in range(24) if spr[i * Q.SPR] & 1 and spr[i * Q.SPR + 0x1D] == BANNER_ID]
+                banner_i = b[0] if b else None
+            pose = t.read(Q.SPRITES + Q.SPR * banner_i + 0x24, 8) if banner_i is not None else None
+            if os.environ.get("SOMA_CANISTERS_SHOTS"):
+                r.setdefault("trace", []).append((f - touched, lt, pose, t.read(Q.SPRITES + Q.SPR * banner_i, 16)
+                                                  if banner_i is not None else None, t.read(0x03001348, 16),
+                                                  t.read(0x03000BE0, 16)))
+            if pose == 0x18 and shown is None:
+                shown = f - touched
+                tiles1 = slot_tiles(t, keep)    # the box released and up: the world stood still since the touch
+                text = decode([t.read(PK + 0x10 + 2 * i, 16) for i in range(56)])
+            gone = banner_i is not None and not t.read(Q.SPRITES + Q.SPR * banner_i, 16) & 1
+            if f - touched > 5 and shown is not None and (not lt or gone):   # under water Fusion's finish leaves
+                closed = f - touched                                         # the block's water value there
+                break
+            if os.environ.get("SOMA_CANISTERS_SHOTS") and (f - touched) % 60 == 0:
+                t.shot(os.path.join(C.out_dir("soma-canisters-shots"), "%d-%d-f%03d.png" % (area, room, f - touched)))
+            t.keys("A" if shown is not None and f % 20 == 10 else "none")
+        t.run(1)
+    t.keys("none")
+    t.run(10)
+    rec1 = bytes(t.mem(REC + 0x10, 0x190))
+    cb1 = bytes(t.mem(CB, 0x594 + 52 * 10))
+    fails = [cb1[0x594 + 52 * i + 2] for i in range(10)]   # struct CbAnim +2 by instance: souls 0-3, sparkles 4-7,
+                                                            # puffs 8, burst 9
+    r.update({"touched": touched, "shown": shown, "closed": closed, "text": text})
+    want(touched is not None and shown is not None and closed is not None,
+         "%s: not taken, or its box not shown and closed (%r, %r, %r)", tag, touched, shown, closed)
+    model = give_model(rec0, things)
+    r["rec"] = diff(rec0, rec1)
+    want(diff(model, rec1) == {}, "%s: his record changed %r, not as Aria's own taking would (%r)", tag, r["rec"],
+         diff(rec0, model))
+    want(text is not None and (text[0] == names[0] if len(names) == 1 else box_names(text[:2], names)),
+         "%s: the box %r does not list %r", tag, text, names)
+    starts = (cb1[0x20] | cb1[0x21] << 8) - (cb0[0x20] | cb0[0x21] << 8)
+    r.update({"starts": starts, "slots": cb1[0xBC], "n": cb1[1], "arrived": cb1[3], "bursts": cb1[0xC],
+              "cells": cb1[0xD], "failed": cb1[0xF], "palN": cb1[0xE], "maxErr2": cb1[0x1C] | cb1[0x1D] << 8,
+              "timeouts": cb1[0x2A], "anim_fails": fails})
+    souls = len([1 for kd, _ in things if kd.endswith("soul")])
+    if r["want_slots"] is None:
+        want(starts == 0, "%s: the room's set takes every slot, yet a break ran (slots %02x)", tag, cb1[0xBC])
+    else:
+        want(starts == 1 and cb1[0xBC] == r["want_slots"], "%s: the break took slots %02x (%d begun), the set "
+             "leaves %02x free: %02x wanted", tag, cb1[0xBC], starts, ~used & 0xFF, r["want_slots"])
+        want(cb1[1] == souls and cb1[3] == souls and cb1[0xC] == souls and cb1[0x2A] == 0,
+             "%s: %d souls flew, %d taken, %d bursts, %d timed out, of %d", tag, cb1[1], cb1[3], cb1[0xC],
+             cb1[0x2A], souls)
+        one = cb1[0xBC] >> 4 == 0xF
+        want(sum(fails[:4]) + fails[8] + fails[9] == 0 and (one or sum(fails[4:8]) == 0) and sum(fails) == cb1[0xF],
+             "%s: cells that did not fit by animation %r (%d in all; sparkles may lose some only in a room that "
+             "leaves one slot)", tag, fails, cb1[0xF])
+    if tiles0 is not None and tiles1 is not None:
+        bad = [s for s in tiles0 if tiles0[s] != tiles1[s]]
+        r["set_slots_drawn_over"] = bad
+        want(not bad, "%s: the OBJ tiles of the set's slots %r changed between the touch and the box", tag, bad)
+    return r
+
+
+def soma_canisters(check, group, base="mars"):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_CANISTERS_MUTATE", "")
+    img_path, info = C.build_variant(check + ("-mut-" + mut if mut else ""), units="all", front_end=True,
+                                     hero_screen=True, hero_units=True, test_hooks="hero-probe", soma_pickups=SEED,
+                                     defines={MUT_DEFINES[mut]: 1} if mut in MUT_DEFINES else None,
+                                     **C.base_opts(base))
+    img = open(img_path, "rb").read()
+    rom = img                                    # the Fusion half of a MARS-based image is the MARS ROM in place
+    delta = layout.load().aria_delta
+    res, problems = {"mutation": mut or None, "base": base, "group": group}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    seed = SP.load(SEED)
+    aria = SP.aria_rom()
+    gets = SP.resolve_gets(seed, aria)
+    nm = SP.names(aria)
+    hid = {(m["area"], m["room"], m["block_x"], m["block_y"]): m.get("hidden")
+           for m in SP.locations()["minor_locations"]}
+    specs = []
+    for i, s in enumerate(seed["spots"]):
+        souls = [g for g in s["gets"] if g[0].endswith("soul")]
+        if s.get("x") is None or not souls or (s["area"], s["room"]) in DONE or s["area"] not in GROUPS[group]:
+            continue
+        spot = (s["area"], s["room"], s["x"], s["y"])
+        specs.append((spot, gets[i], [nm[a][b] for a, b in gets[i]], bool(hid.get(spot))))
+    only = os.environ.get("SOMA_CANISTERS_ONLY")         # a debugging aid: "area/room,..."
+    if only:
+        specs = [x for x in specs if "%d/%d" % x[0][:2] in only.split(",")]
+    res["canisters"] = len(specs)
+    want(only or len(specs) == {"a": 13, "b": 10}[group], "%d canisters in group %s", len(specs), group)
+    p = Play.__new__(Play)
+    p.t = T.Tracer(img_path, os.path.join(out, "tmp"), timeout=110)
+    p.delta, p.pages = delta, {}
+    t = p.t
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
+        want(p.put_record(bytes(block), 320, 80) is not None, "the probe could not write his record")
+        model = crossings.resolve(crossings.load(), layout.load())
+        aid = p.exit_to(crossings.parse_arrival(ARRIVAL, model))
+        want(aid is not None and p.fusion_lit(), "no arrival on the station (%r)", aid)
+        res["rooms"] = []
+        for spot, things, names, hidden in specs:
+            r = take(t, img, rom, want, spot, things, names, hidden)
+            res["rooms"].append(r)
+            if r.get("shown") is None:
+                t.shot(os.path.join(out, "fail-%d-%d.png" % spot[:2]))
+    finally:
+        t.close()
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=lambda o: o.hex() if isinstance(o, bytes) else str(o))
+    return not problems, res
+
+
+CHECKS = {"soma-canisters-a": lambda: soma_canisters("soma-canisters-a", "a"),
+          "soma-canisters-b": lambda: soma_canisters("soma-canisters-b", "b")}

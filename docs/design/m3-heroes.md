@@ -858,7 +858,10 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   The sign and the canister share slot 7 at different times (INFERRED: each stops the world, so no kill raises a
   level during a canister's sequence and no canister is touched while the sign shows; not checked). Lane E counted
   17 of Fusion's 130 sprite sets that reach slot 7; the sign's free-slot test reads the set, the canister's checks
-  only the slot's index (for lane P).
+  only the slot's index (for lane P). **Since round 4 (lane P, P9, `m8-soma-pickups.md` 19)** the canister's test counts the
+  graphics lengths too and takes the two highest free slots (7 and 6 in 20 of 25 canister rooms; slot 1 and row 9 in
+  Main Deck room 35; slot 7 alone in Sector 3 room 19; none, so no break, in Main Deck room 69 and Sector 4 rooms 6
+  and 28).
 - **His pictures at the item spots** (lane P, only with `SOMA_PICKUPS`, while he is the hero, only in rooms that show
   one): BG tiles 0x50-0x5B of the tank slots (VRAM 0x06004A00 on) and the tileset's spare BG palette row (13, 14 or
   15), which gets Aria's OBJ row 6.

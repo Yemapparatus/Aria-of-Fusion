@@ -511,12 +511,13 @@ u32 soma_pk_anim(u32 k)
  * after it; anything not made at the load is made then, a part a frame (cb_prep). Everything is drawn from Aria's own
  * data in the image at run time: the common frame set's animations and frames (12-byte parts), its sheet's cells, its
  * OBJ rows 6-9; ArcTan2 is the BIOS's, as Aria's is; the sine is Aria's table (lane W's sa_aria_sine). The cells are put,
- * their colours remapped, into Fusion's sprite slot 7 (OBJ tiles 0x3C0-0x3FF, row 15: the unused debug sprite's in every
- * room, mf SpriteLoadSpriteset; the box takes slots 6 and 7 and rows 14 and 15 when it loads, after the release) and,
- * when no sprite of the room's set has slot 6, slot 6 too (0x380-0x3BF, row 14): checked at the touch against the room's
- * sprite set (mf gSpritesetSpriteIds, gSpritesetSpriteGfxSlots), and measured unused by any OAM entry in the 15 rooms
- * with a canister whose sprites showed in the survey (tools/spikes/soma-pickups/obj_free.py). Each row holds up to 15
- * colours, exact while they fit, the rest put on the nearest (Cb.maxErr2).
+ * their colours remapped, into the two highest of Fusion's sprite graphics slots that the room's set leaves free (P9,
+ * set_free_slots: in most rooms slot 7, OBJ tiles 0x3C0-0x3FF and row 15, the unused debug sprite's, mf
+ * SpriteLoadSpriteset, and slot 6, 0x380-0x3BF and row 14; the box takes slots 6 and 7 and rows 14 and 15 when it loads,
+ * after the release), checked at the touch against the room's sprite set (mf gSpritesetSpriteIds,
+ * gSpritesetSpriteGfxSlots) and the sprites' graphics lengths; one slot when only one is free (Main Deck room 35: slot
+ * 1), none (no break, the box as before) when the set takes all eight. Each row holds up to 15 colours, exact while
+ * they fit, the rest put on the nearest (Cb.maxErr2).
  * RAM: EWRAM 0x0201A000-0x0201AFFF (struct Cb), inside the 12 KiB port-ram-watch.md measured never written
  * (0x02018000-0x0201AFFF), after lane W's 0x02018000-0x02019BFF. */
 typedef signed int s32;
@@ -590,7 +591,8 @@ struct CbSoul {             /* 36 bytes */
 struct CbPuff { s32 x, y; u8 on, e, left, hf; };                /* 12 */
 struct CbSpark { s32 x, y, vx, vy, ax, ay; u8 on, var, e, left; };   /* 28 */
 struct CbBurst { u8 on, e, left, pad; };
-struct CbAnim { u8 n, loop, pad[2]; u8 frm[CB_ENTRIES]; u8 dur[CB_ENTRIES]; };   /* 52: frm our frame slots */
+struct CbAnim { u8 n, loop, fail, pad; u8 frm[CB_ENTRIES]; u8 dur[CB_ENTRIES]; };   /* 52: frm our frame slots;
+                                                                                  * fail: its cells that did not fit (P9) */
 struct CbFrm { u8 n, first, f, inst; };                          /* parts at first .. first + n - 1 */
 struct CbPart { s8 x, y; u8 big, flip; u16 tile; };             /* flip: bit 1 across, bit 0 up and down */
 struct CbCell { u32 key; u16 tile, used; };     /* key: sheet x, y, wh, row; used: the colour indices of the sheet cell */
@@ -627,7 +629,8 @@ struct Cb {                 /* at 0x0201A000 */
     u8 map[4][16];          /* +70 Aria's rows 6-9: index -> ours */
     u16 mask[4];            /* +B0 the indices each row's cells use */
     u8 rowOf[4];            /* +B8 our OBJ row for each of Aria's rows */
-    u8 tileLo;              /* +BC 0x380 >> 4 (slots 6 and 7) or 0x3C0 >> 4 (slot 7) */
+    u8 slots;               /* +BC P9: the sprite graphics slots taken: bits 0-3 the first (its row holds Aria's rows 6
+                             * and 7, or all four alone), bits 4-7 the second (rows 8 and 9), 0xF none */
     u8 frames, parts;       /* +BD +BE */
     u8 prepAt;              /* +BF cb_prep's place in its part */
     u32 used[4];            /* +C0 the tile rows 28-31 given out, a bit a tile */
@@ -713,10 +716,15 @@ static const u16 *aria_row(u32 var)                  /* Aria's OBJ rows 6, 7, 8 
     return soma_pk_aria_row6 + (var == 3 ? 64 : 16 * var);
 }
 
-/* A tile (big: a 2 x 2 block) of the tile rows given us, 0 when none is left. */
+#define SLOT_A        (CB.slots & 15u)                /* P9: the first slot taken (0-7) */
+#define SLOT_B        (CB.slots >> 4)                 /* the second, 0xF none */
+#define SLOTS_DEFAULT 0x67                           /* slots 7 and 6 (the unused debug sprite's, and the next) */
+
+/* A tile (big: a 2 x 2 block) of the tile rows given us, 0 when none is left: tile rows 0 and 1 are the second slot's,
+ * 2 and 3 the first's (OBJ tiles 0x200 + 0x40 slot, 32 a row in Fusion's 2D mapping). */
 static u32 tile_get(u32 big)
 {
-    u32 r, c, r0 = CB.tileLo == (0x380 >> 4) ? 0 : 2;
+    u32 r, c, r0 = SLOT_B < 8 ? 0 : 2;
     for (r = r0; r < 4; r += big ? 2 : 1)
         for (c = 0; c < 32; c += big ? 2 : 1) {
             u32 m = big ? 3u << c : 1u << c;
@@ -725,7 +733,7 @@ static u32 tile_get(u32 big)
             CB.used[r] |= m;
             if (big)
                 CB.used[r + 1] |= m;
-            return 0x380 + 32 * r + c;
+            return 0x200 + 0x40 * (r < 2 ? SLOT_B : SLOT_A) + 32 * (r & 1) + c;
         }
     return 0;
 }
@@ -740,6 +748,7 @@ static u32 frame_slot(u32 f, u32 var, u32 inst)
     struct CbPart *q;
     if (CB.frames >= CB_FRAMES || CB.parts + np > CB_PARTS) {
         CB.failed++;
+        CB.a[inst].fail++;
         return 0xFF;
     }
     i = CB.frames++;
@@ -756,11 +765,13 @@ static u32 frame_slot(u32 f, u32 var, u32 inst)
             u32 m;
             if (CB.cells >= CB_CELLS) {
                 CB.failed++;
+                CB.a[inst].fail++;
                 continue;
             }
             CB.c[k].tile = (u16)tile_get(w == 16);
             if (!CB.c[k].tile) {
                 CB.failed++;
+                CB.a[inst].fail++;
                 continue;
             }
             for (m = 0; m < CB.cells && (CB.c[m].key & 0xFFFFFF) != (key & 0xFFFFFF); m++)
@@ -840,7 +851,8 @@ static void build_palette(u32 rows)
     s32 dr, dg, db;
     u16 *pal;
     CB.maxErr2 = 0;
-    for (v = 0; v < 4; v++)                          /* two rows: Aria's 6 and 7 in row 15, 8 and 9 in row 14 */
+    for (v = 0; v < 4; v++)                          /* two rows: Aria's 6 and 7 in the first slot's, 8 and 9 in the
+                                                      * second's (rows 15 and 14 with slots 7 and 6) */
         CB.rowOf[v] = (u8)(rows == 2 && v >= 2 ? 1 : 0);
     for (o = 0; o < 15; o++)
         for (v = 0; v < 4; v++) {
@@ -899,14 +911,44 @@ static void put_cells(u32 from, u32 to)            /* each cell's tiles, its col
 
 static const u8 KIND_VAR[4] = {1, 0, 2, 3};          /* soul type (red, blue, yellow, ability) -> Aria row 7, 6, 8, 9 */
 
-/* Sprite slot s (OBJ tiles 0x200 + 0x40 s, row 8 + s) is given to no sprite of the room's set. */
-static u32 set_slot_free(u32 s)
+/* P9: the sprite graphics slots (OBJ tiles 0x200 + 0x40 s, row 8 + s) the room's set leaves free, a bit a slot. A
+ * sprite's graphics fill its slot and, when longer, the slots after it (mf SpriteLoadSpriteset: sSpritesGraphicsLength
+ * bytes from VRAM_OBJ + 0x4000 + slot * 0x800, and as many rows of palette), as combat.c's lv_free_slot (the LEVEL UP
+ * sign's) counts them. Until P9 only the slot each sprite starts in was tested, so the long graphics of Main Deck room
+ * 69's animals (slots 4-7), of Sector 4 room 6's and room 28's sprites in slot 6 (6-7) were drawn over (m8-soma-pickups.md
+ * 19). An entry the set loads nothing for (its slot 8, kept as 0) counts from slot 0: never a free slot lost above it
+ * (no graphics is 7 slots long). */
+extern const u32 sa_f_sSpritesGraphicsLength[];     /* lane E's symbol: by sprite id - 0x10, bytes */
+static u32 set_free_slots(void)
 {
-    u32 i;
-    for (i = 0; i < 15; i++)
-        if (SET_IDS[i] != DEBUG_ID && SET_SLOTS[i] == s)
-            return 0;
-    return 1;
+    u32 i, s, used = 0;
+    for (i = 0; i < 15; i++) {
+        u32 id = SET_IDS[i], first = SET_SLOTS[i] & 7, n;
+        if (id == DEBUG_ID || id < 0x10)
+            continue;
+#ifdef SOMA_MUT_PK_SLOT7                /* the soma-canister-slots check's breakage: the slot it starts in only, as before */
+        n = 1;
+#else
+        n = (sa_f_sSpritesGraphicsLength[id - 0x10] + 0x7FF) >> 11;
+#endif
+        for (s = first; s < first + n && s < 8; s++)
+            used |= 1u << s;
+    }
+    return ~used & 0xFF;
+}
+
+/* The two highest free slots (SLOT_A, SLOT_B as CB.slots packs them; 0xF none), 0xFF when none is free. */
+static u32 pick_slots(void)
+{
+    u32 f = set_free_slots(), s, a = 0xF, b = 0xF;
+    for (s = 8; s-- > 0;)
+        if (f >> s & 1) {
+            if (a == 0xF)
+                a = s;
+            else if (b == 0xF)
+                b = s;
+        }
+    return a == 0xF ? 0xFF : (b << 4 | a);
 }
 
 static void cb_prep(void);
@@ -921,19 +963,21 @@ static u32 cb_kinds(const u8 *t, u32 n)
     return m;
 }
 
-/* The preparation's jobs for the kinds of mask m: each kind's soul and sparkle, the puffs, the burst, the colours, the
- * cells' tiles. */
+/* The preparation's jobs for the kinds of mask m: the puffs, the burst, each kind's soul, each kind's sparkle, the
+ * colours, the cells' tiles. In that order (P9) so that in a room whose set leaves one slot (64 tiles) the cells that
+ * do not fit are the last kinds' sparkles (Sector 3 room 19, three kinds: 12 cells), never a soul, a puff or the burst. */
 static void cb_jobs(u32 m)
 {
     u32 v;
     CB.nJobs = 0;
-    for (v = 0; v < 4; v++)
-        if (m >> v & 1) {
-            CB.jobs[CB.nJobs++] = (u8)(JOB_SOUL << 4 | v);
-            CB.jobs[CB.nJobs++] = (u8)(JOB_TRAIL << 4 | v);
-        }
     CB.jobs[CB.nJobs++] = JOB_PUFF << 4;
     CB.jobs[CB.nJobs++] = JOB_BURST << 4;
+    for (v = 0; v < 4; v++)
+        if (m >> v & 1)
+            CB.jobs[CB.nJobs++] = (u8)(JOB_SOUL << 4 | v);
+    for (v = 0; v < 4; v++)
+        if (m >> v & 1)
+            CB.jobs[CB.nJobs++] = (u8)(JOB_TRAIL << 4 | v);
     CB.jobs[CB.nJobs++] = JOB_PAL << 4;
     CB.jobs[CB.nJobs++] = JOB_CELLS << 4;
     CB.cells = 0;
@@ -954,7 +998,7 @@ static void cb_room(void)
     }
     if (!m)
         return;
-    CB.tileLo = 0x380 >> 4;
+    CB.slots = SLOTS_DEFAULT;                        /* the room's set is not loaded yet: cb_start checks */
     cb_jobs(m);
     while (CB.prep && CB.jobs[CB.prepAt] >> 4 != JOB_CELLS)
         cb_prep();
@@ -965,14 +1009,15 @@ static void cb_room(void)
 /* From soma_pk_obtain, while Soma is the hero, at the touch of a spot the seed names (before its things are given). */
 static void cb_start(u32 idx, const u8 *t, u32 n)
 {
-    u32 i, k, own, kind, rows;
+    u32 i, k, own, kind, slots;
 #ifdef SOMA_MUT_PK_BREAK                /* the soma-canister-break check's breakage: no break, as before P7 */
     return;
 #endif
     if (idx >= soma_pk_count || soma_pk_pic[idx] < PIC_CANISTER || CB.on)
         return;
-    if (!set_slot_free(7))                           /* not expected: the room's set gives slot 7 a sprite (nothing */
-        return;                                      /* drawn; the box as before P7) */
+    slots = pick_slots();                            /* P9: none free (every slot the set's, Main Deck room 69 and */
+    if (slots == 0xFF)                               /* Sector 4 rooms 6 and 28): nothing drawn, the box as before P7 */
+        return;
     CB.n = 0;
     for (i = 0; i < n && CB.n < CB_SOULS; i++) {
         kind = t[2 * i];
@@ -1003,12 +1048,11 @@ static void cb_start(u32 idx, const u8 *t, u32 n)
     for (k = 0; k < 3; k++)
         if (ROOM_TANKS[4 * k + 2] == idx && (PX.slots & (1u << k)))
             CB.slot = (u8)k;
-    rows = set_slot_free(6) ? 2 : 1;                 /* slot 6 (and row 14) too, when the room's set leaves it */
     k = cb_kinds(t, n);
-    if (CB.ready && rows == 2 && (k & ~CB.ready) == 0) {
+    if (CB.ready && slots == SLOTS_DEFAULT && (k & ~CB.ready) == 0) {
         CB.prep = 1, CB.prepAt = CB.readyAt, CB.prepE = 0;   /* made at the room's load: only the tiles are left */
     } else {
-        CB.tileLo = (u8)((rows == 2 ? 0x380 : 0x3C0) >> 4);
+        CB.slots = (u8)slots;
         cb_jobs(k);                                  /* the rest over the next frames (cb_prep): the touch's frame */
     }                                                /* has little time left */
     CB.ready = 0;
@@ -1028,6 +1072,8 @@ static void cb_prep(void)
         u32 i;
         for (i = 0; i < 4; i++)
             CB.used[i] = 0, CB.mask[i] = 0;
+        for (i = 0; i < CB_INST; i++)
+            CB.a[i].fail = 0;
         CB.frames = CB.parts = CB.failed = 0;
     }
     switch (j >> 4) {
@@ -1044,7 +1090,7 @@ static void cb_prep(void)
         done = anim_prep(I_BURST, anim_of(ANIM_BURST), 0, 0);    /* the burst: row 6 */
         break;
     case JOB_PAL:
-        build_palette(CB.tileLo == (0x380 >> 4) ? 2 : 1);
+        build_palette(SLOT_B < 8 ? 2 : 1);
         break;
     default:                                         /* JOB_CELLS */
         put_cells(CB.prepE, CB.prepE + CB_PUT_CELLS);
@@ -1238,7 +1284,7 @@ static u32 cb_put(u32 slot, s32 x, s32 y, u32 inst, u32 e, u32 hf, u32 prio)
     const struct CbPart *q;
     if (fs >= CB.frames)
         return slot;
-    row = 15 - CB.rowOf[inst < I_PUFF ? inst & 3 : inst == I_PUFF ? 1 : 0];
+    row = 8 + (CB.rowOf[inst < I_PUFF ? inst & 3 : inst == I_PUFF ? 1 : 0] ? SLOT_B : SLOT_A);
     q = &CB.pt[CB.fr[fs].first];
     for (j = 0; j < CB.fr[fs].n && slot < CB_OAM_LAST; j++, q++) {
         w = q->big ? 16 : 8;
@@ -1279,9 +1325,9 @@ u32 soma_pk_draw(u32 slot, u32 prio)
     }
     cb_step();
     for (i = 1; i < 16; i++) {
-        OBJ_PAL[16 * 15 + i] = CB.pal[0][i];
-        if (CB.tileLo == (0x380 >> 4))
-            OBJ_PAL[16 * 14 + i] = CB.pal[1][i];
+        OBJ_PAL[16 * (8 + SLOT_A) + i] = CB.pal[0][i];
+        if (SLOT_B < 8)
+            OBJ_PAL[16 * (8 + SLOT_B) + i] = CB.pal[1][i];
     }
     for (i = 0; i < CB_SPARKS; i++)
         if (CB.k[i].on)
