@@ -2155,3 +2155,76 @@ The notes in `00-lead-directives.md` (2026-11-19, the fourth). One batch as 55 h
   `soma-fixes-1119b` pass on (VERIFIED). `make demo`: changed, as the demos carry the Soma unit (the hash first written
   here, 3e771812..., is the title art's, misread from the build's report; corrected 2026-11-19, `m9-soma-menu.md` 5.2).
 - Nobody has played this image.
+
+## 58. The lead's playtest notes during the menu work (2026-11-19)
+
+The notes in `00-lead-directives.md` (2026-11-19, "playtest notes during the menu work"). Five of the seven are built here,
+in one batch as 55 has it; the other two (his stat values on the menu, the potion's sound) belong to his Aria-style menu
+(`m9-soma-menu.md`), built in another session. Probes in `tools/spikes/soma-mode/notes_1119c.py` (`rooms`, `damage`,
+`box`, `swingblock`, `bluex`); the new behaviour in the check `soma-fixes-1119c` (`tools/README.md`).
+
+| Note | State |
+|---|---|
+| B.O.X. is hit from the side "via phase through"; only from above, as for Samus | Built. B.O.X. (Sector 3 room 23; B.O.X. 2 is Sector 6 room 16, read from the rooms' sprite lists) comes out with `gEventCounter` at its rumble (39; measured on the MARS base). Its weak point is its centre part (`SSPRITE_BOX_PART` slot 6), weak to the charge beam and missiles only (mf `sprite_data.c`, read): his heavy weapons and his red souls hurt it, a plain sword never did. It sits between its two front leg covers, immune to projectiles, which reach higher than the centre (measured: covers 144 sub-pixels tall beside a centre 112 tall, their tops over its top most frames; the brain and the launcher over it are passed by or immune to projectiles). Fusion's shots meet sprites in draw order and every beam and missile stops at the first it touches (mf `projectile.c` `ProjectileCheckHittingSprite` and the hit handlers, read), so from the side the covers take Samus's shots. His blade and his souls met every sprite in their box: the covers refused the hit (immune) and the centre behind them took it. Now `boss.c` `boss_shielded` (from `soma.c` `swing_hit` and `combat.c` `attack_box`): a sprite in the box is hidden when a sprite the box also meets, solid for or immune to projectiles, starts nearer to him across (the way he faces; a thrown soul's way away from him) and covers, top to bottom, the part of the hidden sprite the box meets. Check step `box` (the Broadsword held in the air beside B.O.X.): from the side through the left cover the centre takes 0 (mutation `shield`: 10); with the blade meeting only the centre's top it takes 10 (VERIFIED). **Reading:** the rule is Fusion's for every armoured sprite, not B.O.X.'s alone; B.O.X. 2 has the same parts (mf `box_2.c`, read) and was not run. |
+| Enemy damage is unbalanced and must answer his DEF | Built, **provisional, for the lead**. Before: 2 x Fusion's figure - DEF (47). Fusion's contact figures barely grow from area to area (the median enemy kind 42 to 63 in every area) and spread from 3 to 120 inside one; Aria's enemies' ATK grows by area (the Corridor's median 14, the late castle's 52) and spreads less (VERIFIED: the spike's `damage`, Fusion's placed enemies in every room list against Aria's placed enemies by area, the pairs of `SOMA_EXP_PER16`). A new Soma (DEF 11) took 19 to 181 in the Main Deck, where the Corridor's enemies take 1 to 43 of him. **The rule chosen:** a sprite's figure is read as an Aria ATK by its area: the area's lowest, median and highest enemy figure map onto the lowest, median and highest ATK of the castle areas it stands for, straight lines between (proportional below the lowest, above the highest), then Aria's own 2 x ATK - DEF, at least 1 (`numbers.h` `SOMA_DMG_IN_KNOTS`, `life.c` `soma_damage_in`). Bosses keep their rule (49). What it gives (the spike, INFERRED from the rule; lowest / median / highest kind): see the table below. Check step `damage` (a Zebesian, figure 94, in the Main Deck): 41 at DEF 11, 22 at DEF 30 (before 177 and 158; mutation `dmg`). The checks that compared a hit with 2 x figure - DEF (`soma-life`, `soma-balance`, `soma-souls-stats`) now use `soma_damage_rule.py`, which reads the knots from `numbers.h`. |
+| Frozen blue X: too little damage, a buzzing sound; hold him as they do Samus; stop when his weapon hits them | Built. Samus, measured (MARS base, no Varia, a blue X spawned beside her in Main Deck room 8): it sticks to her and takes 3 energy a frame for 23 frames (99 to 30) while she runs on, then asks a hurt: knocked back (pose 0x11, 19 frames pushed back, then in the air until she lands: 34 frames without control). With Soma, measured before: the drain lowered Samus's energy for good (99 to 33) and cost him 1 HP (`soma.c` took a new measure of her energy every frame, so only the last frame's 3 counted); with her energy near 0 (poked to 8) Fusion asked a hurt on every drain frame and his hit song and voice started twice a frame for 20 frames: **the buzz** (VERIFIED). Now (`life.c` `struct Drain`, `drain_step`, `soma_drain_cost`): what a sprite takes from her energy itself (the blue X; also Zazabi's and Yakuza's constant damage, the SA-X's ice beam) is summed while it goes on and charged to him by the rule above as one hit, a part each frame; her energy is put back every frame. One hurt at its end: his flinch on the ground (27 frames without control), his knockback to the landing in the air. A swing or a soul that meets a blue X sets its stun timer as Fusion's beam does to a sprite it cannot hurt (`boss.c` `boss_not_weak`), and the blue X's own code stops it (pose 8) for 240 frames after (mf `blue_x.c` `BlueXCheckStun`, read). Check steps `drain` (Main Deck: her energy 99 again every frame, at most 3 under it; his HP down by the rule's figure for 69, 22 at DEF 11; one hurt, two songs; the flinch after; mutation `drain`: 1 HP and her energy left at 33) and `stun` (pose 8 at once, still for 60 frames; mutation `stun`). In Sector 6, where the blue X are before Mega-X, a drain costs 162 at DEF 11 and 143 at DEF 30 (INFERRED from the rule). **Reading:** "immobilize him as they do Samus" is read as her knockback at the drain's end (she is not held during it: measured); the stun is the blue X's only (other sprites a swing cannot hurt are passed as Aria's blade passes them). |
+| A swing doesn't break a beam block at once or every time | Built. Blocks followed stage 4's box at three points of its front inside its window (`soma.c` `swing_clip`), not the blade drawn. Measured (`swingblock`: a shot block at each spot, standing, crouched, in the air; eight weapons): the drawn blade's box (Aria's, `weapons.c` `sw_box`, the one sprites meet) covered a block two frames before it broke (the Knife, the Short Sword, Vjaya, the Handgun at waist height), up to eight frames (the Broadsword in the air, two blocks ahead), or for the whole swing without breaking it (the Bastard Sword and Vjaya two blocks ahead, the Broadsword at his feet, the Spear in the air). Now every frame the blade's box is live, each cell it covers that holds a block or a tank is acted on (Fusion's `ClipdataProcess`, `CAA_BEAM`; `soma.c` `blade_cell`: mf behaviours 16-52, or a reforming block's or a tank's tilemap clip); a box the same as the frame before's is not gone over again; stage 4's points stay for what they reach beyond it (hatches, blocks past the blade), not again for a cell the blade did that frame. After: for the Knife, the Bastard Sword, the Broadsword and the Spear every block the blade covers breaks on the blade's first frame over it (VERIFIED, the probe). Check step `swing` (Vjaya: a block 160 sub-pixels ahead, past stage 4's reach of 156, breaks on the blade's first frame; the Knife one block ahead likewise; mutation `blade`: Vjaya's never breaks). |
+| Mega-X: any weapon; knocked back as by her charged beam; its spines answer his hits | Built. Mega-X (`SSPRITE_MEGA_X`) and its eight shields (`SSPRITE_MEGA_X_SHIELD`) are weak to the charge beam only, which only his heavy weapons counted as (`m8-soma-bosses.md` 8.3). `boss.c` `boss_any_weapon`: against them any weapon of his counts as a charged beam. Through Fusion's `ProjecileDealDamage` a hit of more than 3 sets the stun timer 17, on whose 16 Mega-X plays its hurt sound, turns immune for 60 frames and sets the Varia Core-X's speeds that throw it away from the hero (mf `mega_x.c`, read): the knockback of her charged shot; a shield (1 health) is destroyed as by her charged shot. Check step `megax` (Sector 6 room 13, the Knife: Mega-X 100 to 93, stun 16 seen, the knockback speeds 0x50 set; the shield the blade meets destroyed; mutation `megax`: nothing). "Any weapon" is any of his Aria weapons. **His red souls too** (the lead, 2026-11-19, after the batch: "Allow red souls to damage Mega Core X as well"): `combat.c` `attack_box` lets a red soul hurt Mega-X and its shields by its own figure on the boss scale (the spear 10, what Samus's missile takes); check step `megax`'s soul part (a spear from beside it: Mega-X 85 to 75, stun 16 seen; mutation `souls` fails it only, VERIFIED). **Reading:** the shields too, as for his weapons; the blue souls keep Fusion's weaknesses. The seed generator has no rule asking for a heavy weapon before Mega-X (read), so nothing changes there. |
+| His stat values on the menu; the potion's sound | Not here: his menu's (`m9-soma-menu.md`), another session. |
+
+The damage rule, what each area's lowest, middle and highest enemy kind costs him (the spike's `damage`, the kinds placed
+in the area, bosses left out; INFERRED from the rule):
+
+| Area | DEF 11: before | DEF 11: now | DEF 30: before | DEF 30: now | The castle areas' own, DEF 11; DEF 30 |
+|---|---|---|---|---|---|
+| Main Deck | 19 / 145 / 181 | 1 / 29 / 43 | 1 / 126 / 162 | 1 / 10 / 24 | 1 / 17 / 43; 1 / 1 / 24 |
+| Sector 1 | 1 / 73 / 189 | 1 / 23 / 53 | 1 / 54 / 170 | 1 / 4 / 34 | 1 / 23 / 53; 1 / 4 / 34 |
+| Sector 2 | 5 / 77 / 161 | 15 / 39 / 95 | 1 / 58 / 142 | 1 / 20 / 76 | 15 / 39 / 95; 1 / 20 / 76 |
+| Sector 4 | 9 / 79 / 229 | 27 / 57 / 119 | 1 / 60 / 210 | 8 / 38 / 100 | 27 / 59 / 119; 8 / 40 / 100 |
+| Sector 3 | 45 / 89 / 145 | 1 / 73 / 119 | 26 / 70 / 126 | 1 / 54 / 100 | 1 / 73 / 119; 1 / 54 / 100 |
+| Sector 6 | 1 / 85 / 109 | 45 / 93 / 139 | 1 / 66 / 90 | 26 / 74 / 120 | 45 / 93 / 139; 26 / 74 / 120 |
+| Sector 5 | 1 / 101 / 229 | 13 / 96 / 159 | 1 / 82 / 210 | 1 / 77 / 140 | 13 / 93 / 159; 1 / 74 / 140 |
+
+- **RAM:** `struct Drain` 0x030066A4-0x030066B3 and `struct Fx` 0x030066B4-0x030066C7 (with the blade's last box),
+  from lane B's unused reserve (`m3-heroes.md` 6). No patch site, OBJ tiles or palette row.
+- **The frame on the MARS demo base.** Each ordinary frame of his now compares Fusion's energy with the drain's mark
+  (`life.c` `soma_life_frame`: nothing more unless it changed); the shield test runs only for a sprite the attack would
+  hurt or stop; the blade's pass skips air first. To pay for these, `boss.c` `boss_attack` no longer searches the 24
+  sprite slots for Zazabi outside Sector 2 (its only area; it ran on every swing frame). `soma-boss-zazabi` PASS after
+  it (VERIFIED).
+- **The checks that poke her energy:** `soma-life` (H2) writes Samus's energy to 20 to show it does not decide his hit;
+  it now writes the drain's mark too (`life.c` `struct Drain` +4), as its poke is not a sprite's drain.
+- **Not done:** with Samus's own energy under 30 when he arrives, `life.c` `kit_arrival` sets Fusion's low-health flag
+  from her record, and Fusion's alarm would sound while he plays (INFERRED from mf `samus.c`
+  `SamusCheckPlayLowHealthSound`; not run). The blue X's drain no longer lowers her energy, so it no longer leads there.
+
+### 58.1 State at the commit
+
+- `soma-fixes-1119c` PASS (about 20 s); its mutations `blade`, `dmg`, `drain`, `stun`, `shield`, `megax`, `souls` each
+  FAIL (VERIFIED, run here on the final code): each at its own step, but `dmg` also fails `drain` (the drain is charged
+  by the same rule) and `megax` also the soul part (`boss_any_weapon` serves both).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 245 of 246 emulator checks PASS, **`soma-weapon-gfx-mars-demo`
+  FAILS**, none skipped (VERIFIED; the check's soul part was made to press the throw again after this run, check only).
+- `make samus-mode` SHA-1 dbbc786bd02ba599b5ff57b2d9141bc6f56fa605, byte for byte the image `soma-fixes-1119c` passes
+  on (VERIFIED). `make demo` 05827ce7371cc220e1d71ce2b2676f19830b7643: changed, as the demos carry the Soma unit.
+- Nobody has played this image.
+
+### 58.2 The known failure: `soma-weapon-gfx-mars-demo` (committed so, the lead's word)
+
+The check compares the station's weapon picture with Aria's frame by frame; on this batch Claimh Solais (a heavy
+weapon, its turned picture computed in software, `weapons.c` `turn32`) shows a frame **ahead** of Aria's on the MARS demo
+base (C 25 and C 25 crouched). Measured (`tools/spikes/soma-mode/notes_1119c.py lag`: Fusion's frame counter per
+emulator frame, the playtest image, MARS demo base):
+
+- Claimh Solais already overruns the frame with the code before this batch: a standing swing lags 7 times in Sector 1's
+  tube room and 10 times in Main Deck room 8, crouched 1 and 8; this batch's code the same counts (VERIFIED, both).
+- The check passed before because the station lagged on the swing's first frame, which lines Aria's picture (shown a
+  frame later than the station draws it without lag) up with the station's. Whether that first frame lags follows where
+  code lands in the ROM, not how much runs: the code before this batch with this batch's `life.c` alone fails; that
+  `life.c` with its new per-frame compare taken out but its function kept linked fails; without the function it passes;
+  `turn32` at the same address offset passed in one build and failed in another (VERIFIED, eleven builds). A
+  output-identical speed-up of `turn32` (words outside the part not sampled) made the vanilla base's check fail the same
+  way, the station a frame ahead (tried, not kept).
+- So any code added to the Soma unit can flip it (his menu's `amenu.c` links first and moves everything after it).
+  **A piece of its own:** draw the heavy weapon's picture a frame after its computation on purpose, as Aria shows it,
+  instead of through a lag, and make `turn32` cheaper; then the check holds whatever moves.

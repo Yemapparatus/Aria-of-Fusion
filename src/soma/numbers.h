@@ -12,7 +12,8 @@
  * as an Aria ATK and Aria's own rule applied: damage = 2 x c x ATK - DEF, at least 1 (DamagePlayer, vanilla Aria
  * 0x08021654). c = SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN = 1.0. PROVISIONAL, for the lead. m8 47: DEF is his own, as Aria
  * computes it from his CON and what he wears (combat.c sc_bal); SOMA_DEF is now only a new Soma's (11, measured) and
- * the figure the soma-balance check's mutation puts back. */
+ * the figure the soma-balance check's mutation puts back. m8 58: the figure is first read as an Aria ATK by the area
+ * he is in (SOMA_DMG_IN_KNOTS, below); bosses' hits are not. */
 #define SOMA_DMG_IN_NUM 1
 #define SOMA_DMG_IN_DEN 1
 #define SOMA_DEF 11
@@ -140,5 +141,24 @@
  * Chaotic Realm. So an area cleared once gives about what its castle areas give. Indexed by Fusion's area number. */
 #define SOMA_EXP_PER16 { 10, 12, 45, 206, 41, 255, 941 }
 #define SOMA_F_SPRITES 207      /* Fusion's primary sprite ids (mf PSPRITE_END) */
+
+/* m8-soma-mode.md 58 (the lead, 2026-11-19: "Damage scaling for enemies seems to be off. Some enemies hit really hard,
+ * some hit for almost nothing. Need more balance and to respond to Soma's defense values"). PROVISIONAL, for the lead.
+ * Fusion's contact figures hardly grow from area to area (the median enemy kind 42 to 63 everywhere) and spread from 3
+ * to 120 inside one area, where Aria's enemies' ATK grows by area (the Corridor's median 14, the late castle's 52) and
+ * spreads less; 2 x figure - DEF (above) cost a new Soma 19 to 181 in the Main Deck (the Corridor's enemies: 1 to 43).
+ * Now a sprite's figure (life.c soma_damage_in) is read as an Aria ATK by its area: the area's lowest, median and
+ * highest figure (the enemy kinds placed there, tools/spikes/soma-mode/notes_1119c.py damage) map onto the lowest,
+ * median and highest ATK of the castle areas it stands for (SOMA_EXP_PER16's pairs: Main Deck = Castle Corridor,
+ * Sector 1 = Chapel and Study, ...), straight lines between, proportional below the lowest and above the highest; then
+ * Aria's own rule 2 x ATK - DEF, at least 1. Per Fusion area: F low, F median, F high, ATK low, ATK median, ATK high.
+ * Bosses keep BOSS_DMG_IN (2 x figure - DEF). */
+#define SOMA_DMG_IN_KNOTS { { 15, 63, 96, 6, 14, 27 }, { 4, 42, 100, 6, 17, 32 }, { 8, 44, 86, 13, 25, 53 }, \
+                            { 28, 50, 78, 6, 42, 65 }, { 10, 45, 120, 19, 34, 65 }, { 3, 53, 120, 12, 52, 85 }, \
+                            { 3, 48, 60, 28, 52, 75 } }
+/* m8-soma-mode.md 58: what sprites take from Fusion's energy themselves (the blue X's drain, 3 a frame for 23 frames;
+ * Zazabi's and Yakuza's constant damage) is summed while it goes on and charged to him by the rule above as one hit,
+ * a part each frame; a gap of this many frames ends the sum. */
+#define SOMA_DRAIN_GAP 16
 
 #endif

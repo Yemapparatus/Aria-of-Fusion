@@ -145,8 +145,12 @@ static s32 meets(volatile u8 *s, s32 l, s32 r, s32 t, s32 b)
 
 u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b)
 {
+    extern volatile u8 soma_f_current_area;    /* Fusion's gCurrentArea */
     u32 i, j;
-    if (*mask & HIT_ZAZABI)
+    /* m8-soma-mode.md 58: Zazabi is only ever in Sector 2 (its room's event spawns it); elsewhere its search of the 24
+     * sprite slots is not made. It ran on every swing frame, and the MARS demo base has almost no time to spare in
+     * his heaviest swings (soma-weapon-gfx-mars-demo): the frames it took pay for that note's own few. */
+    if (*mask & HIT_ZAZABI || soma_f_current_area != 2)
         return 0;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = SPR(i), *m = 0;
@@ -185,4 +189,125 @@ u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b)
         B.zMissed++;            /* frames an attack met the mouth outside the window */
     }
     return 0;
+}
+
+/* ---- m8-soma-mode.md 58: the lead's playtest notes of 2026-11-19 during the menu work ----
+ * State: struct Fx at IWRAM 0x030066B4-0x030066C7 (lane B's unused reserve; m3-heroes.md 6), counters for the checks
+ * and (+0xC) the blade's box soma.c swing_clip last went over. */
+struct Fx {                 /* at 0x030066B4 */
+    u16 shielded;           /* +0 frames an attack of his met a sprite a nearer armoured one hid (boss_shielded) */
+    u16 anyWeapon;          /* +2 hits on Mega-X or its shields a heavy weapon would not have made (boss_any_weapon) */
+    u16 stuns;              /* +4 blue X his attacks stopped (boss_not_weak) */
+    u16 bladeCalls;         /* +6 ClipdataProcess calls made for the blade's own box (soma.c swing_clip) */
+    u8 lastShield;          /* +8 the slot of the last sprite that hid another */
+    u8 lastHidden;          /* +9 the slot it hid */
+    u16 spare;              /* +A */
+    s16 blade[4];           /* +C soma.c swing_clip: the blade's box (l, r, t, b) it last went over */
+};
+#define FX (*(volatile struct Fx *)0x030066B4)
+#define SP_SOLID_FOR_PROJECTILES 0x08
+#define SP_IMMUNE_TO_PROJECTILES 0x40
+#define SPR_STATUS_SEEN 0x2001          /* EXISTS | HIDDEN (bit 13) */
+#define SPR_STATUS_IGNORE_PROJ 0x8000
+
+/* 1. B.O.X. "is hittable from the side via phase through" (the lead). Fusion's projectiles meet sprites in draw order
+ * and stop at the first they touch (mf projectile.c ProjectileCheckHittingSprite: every beam and missile handler
+ * clears the projectile, whatever the sprite's weakness), so an armoured sprite in front shields what lies behind it:
+ * B.O.X.'s weak point (its centre part, SSPRITE_BOX_PART 6) sits between its two front leg covers, which are immune to
+ * projectiles and reach higher than the centre (measured, Sector 3 room 23: covers 144 sub-pixels tall beside a centre
+ * 112 tall), so Samus's shots reach it only from above. His blade is one box and met every sprite in it: the covers
+ * refused the hit (immune) and the centre behind them took it. Now a sprite in the box is hidden from it when another
+ * sprite the box meets, solid for or immune to projectiles (SpriteData +0x34 bits 3, 6) and not passed by them, starts
+ * nearer to him across (from his x outward: the way he faces, or a thrown soul's away from him) and covers, top to
+ * bottom, the part
+ * of the hidden sprite the box meets. A part left uncovered above or below is reached, as Fusion's shot at that height
+ * would reach it. l, r, t, b: the attack's box (Fusion sub-pixels). */
+u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
+{
+    volatile u8 *s = SPR(slot);
+    s32 hx = SAMUS_X, tl, tr, tt, tb, j, right;
+    s32 sy = *(volatile u16 *)(s + 2), sx = *(volatile u16 *)(s + 4);
+#ifdef SOMA_MUT_NO_SHIELD           /* the soma-fixes-1119c check's breakage: the box meets what lies behind, as before */
+    return 0;
+#endif
+    tl = sx + *(volatile s16 *)(s + 0x0E);
+    tr = sx + *(volatile s16 *)(s + 0x10);
+    tt = sy + *(volatile s16 *)(s + 0x0A);
+    tb = sy + *(volatile s16 *)(s + 0x0C);
+    if (tl < l) tl = l;
+    if (tr > r) tr = r;
+    if (tt < t) tt = t;
+    if (tb > b) tb = b;
+    /* the attack's way: away from him when the box lies to one side of him (a thrown soul), else his facing (a blade
+     * whose box reaches behind him early in its arc) */
+    right = l > hx ? 1 : r < hx ? 0 : (*(volatile u16 *)(sa_gSamusData + 0x12) & 0x10) != 0;   /* direction */
+    for (j = 0; j < 24; j++) {
+        volatile u8 *q = SPR(j);
+        s32 qy, qx, ql, qr, qt, qb;
+        if (j == (s32)slot || (*(volatile u16 *)q & (SPR_STATUS_SEEN | SPR_STATUS_IGNORE_PROJ)) != 1
+            || !(q[0x34] & (SP_SOLID_FOR_PROJECTILES | SP_IMMUNE_TO_PROJECTILES)) || *(volatile u16 *)(q + 0x14) == 0)
+            continue;
+        qy = *(volatile u16 *)(q + 2);
+        qx = *(volatile u16 *)(q + 4);
+        ql = qx + *(volatile s16 *)(q + 0x0E);
+        qr = qx + *(volatile s16 *)(q + 0x10);
+        qt = qy + *(volatile s16 *)(q + 0x0A);
+        qb = qy + *(volatile s16 *)(q + 0x0C);
+        if (ql > r || qr < l || qt > b || qb < t || qt > tt || qb < tb)
+            continue;
+        if (right ? (ql > l ? ql : l) < tl : (qr < r ? qr : r) > tr) {
+            FX.shielded++;
+            FX.lastShield = (u8)j;
+            FX.lastHidden = (u8)slot;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* 5. Mega-X (the lead: "Make it vulnerable to any weapon. Also needs to take knockback as it does when hit with Samus
+ * charge, and the little spines circling the core need to respond as they do to Samus"). Mega-X (SSPRITE_MEGA_X 0x78)
+ * and its eight shields (SSPRITE_MEGA_X_SHIELD 0x4A), of the Varia Core-X (PSPRITE_VARIA_SUIT_ABILITY 0x46), are weak
+ * to the charge beam only (mf sprite_data.c), which only his heavy weapons counted as (m8-soma-bosses.md 8.3). Any
+ * weapon now counts as a charged beam against them, so a swing does what Samus's charged shot does: through Fusion's
+ * ProjecileDealDamage a hit of more than 3 sets the stun timer 17, on whose 16 Mega-X (mf mega_x.c MegaX, poses 0x39
+ * and 0x3A) plays its hurt sound, turns immune for 60 frames and sets the Varia Core-X's speeds for the knockback away
+ * from the hero; a shield (1 health) is destroyed as by her charged shot. */
+u32 boss_any_weapon(u32 slot)
+{
+    volatile u8 *s = SPR(slot);
+#ifdef SOMA_MUT_MEGAX_HEAVY_ONLY    /* the soma-fixes-1119c check's breakage: heavy weapons only, as before */
+    return 0;
+#endif
+    if (!(s[0x34] & SP_SECONDARY) || (s[0x1D] != 0x78 && s[0x1D] != 0x4A))
+        return 0;
+    return SPR(s[0x23] < 24 ? s[0x23] : 0)[0x1D] == 0x46;
+}
+
+void boss_any_weapon_hit(void)
+{
+    FX.anyWeapon++;
+}
+
+/* 3. The blue X (PSPRITE_BLUE_X 0x74) "need to momentarily stop moving when hit by a weapon" (the lead). Its weakness is
+ * none; Fusion's beam on a sprite it cannot hurt calls ProjectileSetIsftForSolid (the stun timer 2 unless higher), and
+ * the blue X's own BlueXCheckStun stops it on any stun timer (pose 8) for 240 frames after the timer runs out (mf
+ * blue_x.c). His attack that meets one, not weak to it, now does the same. Other sprites not weak to his attacks are
+ * passed as before (Aria's blade passes through). */
+void boss_not_weak(u32 slot)
+{
+    volatile u8 *s = SPR(slot);
+#ifdef SOMA_MUT_BLUEX_NO_STUN       /* the soma-fixes-1119c check's breakage: the blue X goes on, as before */
+    return;
+#endif
+    if ((s[0x34] & SP_SECONDARY) || s[0x1D] != 0x74)
+        return;
+    if ((s[0x2C] & 0x7F) < 2)
+        s[0x2C] = (u8)((s[0x2C] & 0x80) | 2);
+    FX.stuns++;
+}
+
+void boss_blade_call(void)
+{
+    FX.bladeCalls++;
 }

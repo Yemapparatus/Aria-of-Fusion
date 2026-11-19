@@ -9,7 +9,7 @@ soma-souls-stats     vanilla base; the soma-life image (hero units, the test uni
      soul. (Not through a hand-over: that restores Aria's player block from the kernel's copy and undoes the poke.)
   S  His record written from that player block, a hand-over to s1-save-room and the walk to Sector 1 room 21 (as
      soma-life). The unit reads the soul from his record. The room's large sprite is put on him: the HP he loses is
-     Aria's rule 2 x raw - DEF with DEF = Aria's own DEF after the soul in A (since round 2's integration his DEF is
+     Aria's rule 2 x raw - DEF (on the area's scale since m8-soma-mode.md 58: soma_damage_rule.py) with DEF = Aria's own DEF after the soul in A (since round 2's integration his DEF is
      Aria's figure for his record, lane E's combat.c sc_bal, and souls.c adds the soul's part). Then the sprite is put
      in front of him and he swings (B) the record's Broadsword (a heavy swing: the sprite takes only what counts as a
      charged beam), Fusion's invincibility timer held so that nothing hurts him from here on: the swing's ATK is
@@ -28,6 +28,7 @@ import os
 
 from . import _common as C
 from . import soma_visitor as V
+from . import soma_damage_rule as R
 from .soma_life import Play, SOMA_HP, LIFE, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21
 from . import frontend_common as F
 
@@ -90,7 +91,7 @@ def session(img, out, want, tag, soul, delta):
         # integration of round 2 (lane E's E7, combat.c sc_bal): his DEF is Aria's own figure for the record, so with
         # the soul it is Aria's DEF after the soul (the record's armour is Aria's)
         want_def = r["aria_after"][1]
-        r["want_cost"] = max(1, 2 * r["raw"] - want_def)
+        r["want_cost"] = R.cost_here(t, r["raw"], want_def)
         want(t.read(LIFE + 6, 8) == 1, "%s: the sprite did not hit him once (%d)", tag, t.read(LIFE + 6, 8))
         want(r["cost"] == r["want_cost"], "%s: a hit of %d cost %d HP, not 2 x %d - DEF %d = %d (Aria's DEF + %d)",
              tag, r["raw"], r["cost"], r["raw"], want_def, r["want_cost"], r["aria_d_def"])

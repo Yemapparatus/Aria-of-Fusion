@@ -481,13 +481,80 @@ static u32 acts_at(s32 ysub, s32 xsub)
     return (*(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8))[c] != 0;
 }
 
+#define BLADE_LAST ((volatile s16 *)0x030066C0)  /* m8 58: the blade's box last gone over (boss.c struct Fx +0xC) */
+
+/* m8-soma-mode.md 58: a cell the blade's own box passes to Fusion: a block or a tank (mf ClipBehavior 16-52,
+ * CLIP_BEHAVIOR_BLOCK_START to _END with the tanks inside it), or a tilemap clip of a reforming block (5-13) or a tank
+ * (0x1C-0x1E). beh: the room's behaviour table (gTilemapAndClipPointers +8). */
+static u32 blade_cell(u32 c, const u16 *beh)
+{
+    if (c & 0x8000) {
+        c &= 0x7FFF;
+        return (c >= 5 && c <= 13) || (c >= 0x1C && c <= 0x1E);
+    }
+    return beh[c] >= 16 && beh[c] <= 52;
+}
+
 /* Zazabi, then blocks and hatches (Fusion's own ClipdataProcess with CAA_BEAM, as a beam's collision test does, at three
  * points down the box's leading edge), with the stage-4 box inside its class's window (classes past the thrust as the
  * sword, as before W2). */
 static void swing_clip(void)
 {
     const struct Prof *p = &sProf[W.cls <= CLS_THRUST ? W.cls : CLS_SWORD];
-    s32 l, r, t, b, xe, k;
+    s32 l, r, t, b, xe, k, bx0 = 1, bx1 = 0, by0 = 1, by1 = 0;
+    /* m8-soma-mode.md 58 (the lead, 2026-11-19: "Sword swipes don't immediately and reliably break beam blocks, there's
+     * often a delay"). The points below follow stage 4's box, which is not the blade drawn: measured
+     * (tools/spikes/soma-mode/notes_1119c.py swingblock), the drawn blade's own box (Aria's, weapons.c sw_box, the one
+     * sprites meet) covered a shot block 2 to 8 frames before a point broke it, or for its whole swing without one
+     * breaking it (the Bastard Sword two blocks ahead, the Broadsword at his feet, the Spear in the air). Now every
+     * frame the blade's box is live, each cell it covers that a beam's action can change (acts_at) is acted on, with
+     * Fusion's ClipdataProcess and CAA_BEAM as below; stage 4's points stay for what they reach beyond it (hatches,
+     * whose call is made whatever the cell, and blocks the blade does not reach), not again for a cell done here. */
+#ifndef SOMA_MUT_SWING_BLADE_OFF    /* the soma-fixes-1119c check's breakage: stage 4's points only, as before */
+    if (*(volatile u8 *)0x03006588 && W.t) {        /* weapons.c struct Ws +0: the box is live this frame */
+        /* Only cells with a block or a tank are passed to Fusion (blade_cell): a heavy weapon's box covers up to 25
+         * cells, and the MARS demo base has almost no time to spare in his heaviest swings (soma-weapon-gfx-mars-demo,
+         * Claimh Solais, measured: a few dozen instructions more a frame cost it a frame). So the room's tables are
+         * read once, air is passed over first, and a box the same as the frame before's (the blade's rows last two
+         * frames) is not gone over again: what it covers was acted on then. */
+        extern void boss_blade_call(void);
+        s32 l0 = WS_L, r0 = WS_R, t0 = WS_T, b0 = WS_B;
+        bx0 = l0 >> 6;
+        bx1 = r0 >> 6;
+        by0 = t0 >> 6;
+        by1 = b0 >> 6;
+        if (W.t == 1 || BLADE_LAST[0] != l0 || BLADE_LAST[1] != r0 || BLADE_LAST[2] != t0 || BLADE_LAST[3] != b0) {
+            const u16 *clip = *(const u16 *volatile *)(sa_gBackgroundsData + 0x18);
+            const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+            s32 cw = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), ch = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+            s32 cx, cy;
+            BLADE_LAST[0] = (s16)l0;
+            BLADE_LAST[1] = (s16)r0;
+            BLADE_LAST[2] = (s16)t0;
+            BLADE_LAST[3] = (s16)b0;
+            for (cy = by0 < 0 ? 0 : by0; cy <= by1 && cy < ch; cy++) {
+                const u16 *row = clip + cy * cw;
+                for (cx = bx0 < 0 ? 0 : bx0; cx <= bx1 && cx < cw; cx++) {
+                    u32 c = row[cx];
+                    s32 px, py;
+                    if (!c || !blade_cell(c, beh))
+                        continue;
+                    px = cx * 64 + 32;
+                    py = cy * 64 + 32;
+                    if (px < l0) px = l0;
+                    if (px > r0) px = r0;
+                    if (py < t0) py = t0;
+                    if (py > b0) py = b0;
+                    sa_gCurrentClipdataAffectingAction = CAA_BEAM;
+                    sa_ClipdataProcess((u16)py, (u16)px);
+                    W.caaCalls++;
+                    boss_blade_call();
+                }
+            }
+            sa_gCurrentClipdataAffectingAction = CAA_NONE;
+        }
+    }
+#endif
     if (W.t < p->start || W.t > p->end)
         return;
     swing_box(p, W.t, &l, &r, &t, &b);
@@ -506,6 +573,9 @@ static void swing_clip(void)
 #endif
         if (k && !acts_at(ye, xe))
             continue;
+        if (k && (xe >> 6) >= bx0 && (xe >> 6) <= bx1 && (ye >> 6) >= by0 && (ye >> 6) <= by1
+            && blade_cell(clip_at(ye, xe), *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8)))
+            continue;                       /* m8 58: the blade's box acted on this cell this frame */
         if (xe >= 0 && ye >= 0) {
             /* Fusion's ClipdataProcess clears the action each call, so with it set once only the top point ever
              * acted (since stage 4), and a crouched swing never broke a block at floor level (the lead, 2026-11-18:
@@ -531,8 +601,12 @@ static void swing_clip(void)
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
-    u32 k, touched = 0, landed = 0;
+    u32 k, touched = 0, landed = 0, any, armour;
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
+    extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);
+    extern u32 boss_any_weapon(u32 slot);
+    extern void boss_any_weapon_hit(void);
+    extern void boss_not_weak(u32 slot);
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -553,16 +627,27 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             continue;
         if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
             continue;
+        weak = sa_ProjectileGetSpriteWeakness((u8)i);
+        /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
+        any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
+        armour = sp[0x34] & ((1 << 3) | (1 << 6));
+        /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
+         * demo base has almost no time to spare in his heaviest swings) */
+        if (!armour && ((weak & need) || any || sp[0x1D] == 0x74) && boss_shielded((u32)i, l, r, t, b))
+            continue;
         W.hitMask |= 1u << i;
         touched++;
-        weak = sa_ProjectileGetSpriteWeakness((u8)i);
         W.lastWeak = weak;
         W.lastSlot = (u8)i;
         /* As Fusion's beam handlers: solid-for-projectiles (bit 3) or immune (bit 6) take nothing. */
-        if ((sp[0x34] & ((1 << 3) | (1 << 6))) || !(weak & need)) {
+        if (armour || !((weak & need) || any)) {
             W.blocked++;
+            if (!armour)
+                boss_not_weak((u32)i);      /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;
         }
+        if (any)
+            boss_any_weapon_hit();
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = W.atk + W.frac[i];
@@ -2319,13 +2404,12 @@ void soma_set_pose(u8 pose)
         S.lastDmg = dmg;
         if (dmg) {
             /* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1; m8 47:
-             * his own DEF (combat.c) */
-            extern u32 sc_def(void);
-            s32 a = (s32)(2 * dmg * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - (s32)sc_def();
-            dmg = (u16)(a < 1 ? 1 : a);
-        }
-        if (dmg) {
-            if (S.hp > dmg) { S.hp -= dmg; *en = S.lastEnergy; }
+             * his own DEF (combat.c). m8-soma-mode.md 58: through life.c's drain sum (a routine that writes her energy
+             * itself: the blue X's last frame joins what its drain took before), on the areas' scale; her energy is
+             * put back even when this part costs nothing more */
+            extern u32 soma_drain_cost(u32 raw);
+            u16 c = (u16)soma_drain_cost(dmg);
+            if (S.hp > c) { S.hp -= c; *en = S.lastEnergy; }
             else { S.hp = 0; *en = 0; }
         }
         BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);

@@ -88,15 +88,114 @@ static void hud_tell(void)
 }
 
 /* H4 (numbers.h): Fusion's damage read as an Aria ATK, Aria's rule 2 x c x ATK - DEF, at least 1. m8 47: DEF is his
- * own, from his CON and what he wears (combat.c sc_def). */
+ * own, from his CON and what he wears (combat.c sc_def). m8-soma-mode.md 58: the figure is first put on the castle's
+ * scale by the area he is in (numbers.h SOMA_DMG_IN_KNOTS); a boss's hit is not (soma_damage_boss). */
 extern u32 sc_def(void);
+extern volatile u8 soma_f_current_area;         /* Fusion's gCurrentArea */
+static const u8 sKnots[7][6] = SOMA_DMG_IN_KNOTS;
+
+/* The Aria ATK x 16 a Fusion figure stands for in this area: straight lines between the area's three knots,
+ * proportional below the lowest and above the highest. */
+static u32 aria_atk16(u32 f)
+{
+    u32 a = soma_f_current_area;
+    const u8 *k = sKnots[a < 7 ? a : 0];
+    if (f <= k[0])
+        return f * k[3] * 16 / k[0];
+    if (f <= k[1])
+        return k[3] * 16 + (f - k[0]) * (u32)(k[4] - k[3]) * 16 / (u32)(k[1] - k[0]);
+    if (f <= k[2])
+        return k[4] * 16 + (f - k[1]) * (u32)(k[5] - k[4]) * 16 / (u32)(k[2] - k[1]);
+    return f * k[5] * 16 / k[2];
+}
+
 u32 soma_damage_in(u32 raw)
 {
     s32 a;
     if (!raw)
         return 0;
+#ifdef SOMA_MUT_DMG_IN_OLD          /* the soma-fixes-1119c check's breakage: 2 x Fusion's figure - DEF, as before */
     a = (s32)(2 * raw * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - (s32)sc_def();
+#else
+    a = (s32)((2 * aria_atk16(raw * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) + 8) / 16) - (s32)sc_def();
+#endif
     return a < 1 ? 1 : (u32)a;
+}
+
+/* m8 49: a boss's or its Core-X's hit, on its own scale (numbers.h BOSS_DMG_IN), by 2 x figure - DEF. */
+static u32 soma_damage_boss(u32 raw)
+{
+    s32 a;
+    if (!raw)
+        return 0;
+    a = (s32)(2 * (raw * BOSS_DMG_IN_NUM / BOSS_DMG_IN_DEN) * SOMA_DMG_IN_NUM / SOMA_DMG_IN_DEN) - (s32)sc_def();
+    return a < 1 ? 1 : (u32)a;
+}
+
+/* ---- m8-soma-mode.md 58: what sprites take from Fusion's energy themselves ----
+ * The blue X's drain (mf blue_x.c BlueXAbsorbed: 3 a frame while it shrinks on her, 23 frames, then a hurt request),
+ * Zazabi's and Yakuza's constant damage and the SA-X's ice beam write gEquipment.currentEnergy without
+ * SpriteUtilTakeDamageFromSprite. Before, soma.c took a new measure of her energy every frame, so a drain cost him
+ * only what its last frame took (1 HP for a blue X), and her energy stayed drained: with it near 0 the blue X asked a
+ * hurt every frame (his hit sound and voice started twice a frame: the lead's "crazy buzzing sound"). Now what such a
+ * routine takes is summed while it goes on (frames less than SOMA_DRAIN_GAP apart) and charged to him by
+ * soma_damage_in as one hit, the part not yet charged each frame; her energy is put back each frame. */
+struct Drain {              /* at 0x030066A4 (lane B's unused reserve; m3-heroes.md 6) */
+    u16 raw;                /* +0 Fusion energy taken so far by the drain going on */
+    u16 charged;            /* +2 HP charged for it so far */
+    u16 lastE;              /* +4 her energy after his last ordinary frame (put back) */
+    u16 frame;              /* +6 his frame count (SomaState +0x1C) when energy was last taken */
+    u16 drains;             /* +8 parts charged */
+    u16 lastCost;           /* +A HP the last drain has cost in all */
+};
+#define DR (*(volatile struct Drain *)0x030066A4)
+#define SOMA_FRAMES (*(volatile u16 *)0x0300601C)
+static u32 lose_hp(u32 cost);
+
+/* raw more of Fusion's energy taken by a drain (or by one routine's hit): the HP to take now. A gap of
+ * SOMA_DRAIN_GAP of his frames ends the sum. */
+u32 soma_drain_cost(u32 raw)
+{
+    u32 all, c, f = SOMA_FRAMES;
+#ifdef SOMA_MUT_DRAIN_OLD           /* the soma-fixes-1119c check's breakage: each part on its own, as before */
+    return soma_damage_in(raw);
+#endif
+    if ((u16)(f - DR.frame) >= SOMA_DRAIN_GAP) {
+        DR.raw = 0;
+        DR.charged = 0;
+    }
+    DR.frame = (u16)f;
+    DR.raw = (u16)(DR.raw + raw > 0xFFFF ? 0xFFFF : DR.raw + raw);
+    all = soma_damage_in(DR.raw);
+    c = all > DR.charged ? all - DR.charged : 0;
+    DR.charged = (u16)all;
+    DR.lastCost = (u16)all;
+    DR.drains++;
+    return c;
+}
+
+/* Her energy changed since his last ordinary frame (soma_life_frame compares, nothing more, every frame: the MARS demo
+ * base has almost no time to spare in his heaviest swings, soma-weapon-gfx-mars-demo). Lower: a routine of Fusion's
+ * own took it; charged and put back. Higher (a tank): kept. Only his ordinary frames compare: a ride on Samus's code
+ * in between leaves what it took to be charged after it; a hand-over starts Fusion afresh (IWRAM cleared) and his
+ * arrival sets the mark (soma_life_frame). Returns SPOSE_HURT_REQUEST when it killed him. */
+static u32 drain_changed(u32 e)
+{
+    u32 req = SPOSE_NONE;
+#ifndef SOMA_MUT_DRAIN_OLD
+    if (e < DR.lastE) {
+        u32 c = soma_drain_cost(DR.lastE - e);
+        EN = DR.lastE;
+        SOMA_LAST_ENERGY = DR.lastE;
+        if (lose_hp(c)) {
+            SOMA_LAST_ENERGY = (u16)(EN ? EN : 1);
+            EN = 0;
+            req = SPOSE_HURT_REQUEST;
+        }
+    }
+#endif
+    DR.lastE = EN;
+    return req;
 }
 
 /* Takes `cost` HP from him. Returns 1 if that killed him (his HP is then 0 and Samus's energy is 0, which is how
@@ -156,10 +255,11 @@ void soma_take_damage(u32 kb, u32 slot, u32 mult)
     SUIT = (u8)s0;
     cost = soma_damage_in(raw);
     {
-        /* m8 49: a boss's hit through its own scale (numbers.h BOSS_DMG_IN_NUM / DEN, provisional; 1 / 1 now) */
+        /* m8 49: a boss's hit through its own scale (numbers.h BOSS_DMG_IN_NUM / DEN, provisional; 1 / 1 now); m8 58:
+         * not through the areas' scale */
         extern u32 boss_sprite(u32 slot);
         if (raw && boss_sprite(slot))
-            cost = soma_damage_in(raw * BOSS_DMG_IN_NUM / BOSS_DMG_IN_DEN);
+            cost = soma_damage_boss(raw);
     }
     L.lastRaw = (u16)raw;
     L.lastCost = (u16)cost;
@@ -411,10 +511,19 @@ void soma_life_store(void)
  * request for Fusion or SPOSE_NONE. */
 u32 soma_life_frame(void)
 {
-    if (!L.kitInit)
+    u32 req, e;
+    if (!L.kitInit) {
         kit_arrival();
+        DR.lastE = EN;                  /* m8 58: the mark her energy is compared with */
+    }
     if (SOMA_DYING)
         return SPOSE_NONE;
+    e = EN;
+    if (e != DR.lastE) {
+        req = drain_changed(e);
+        if (req != SPOSE_NONE)
+            return req;
+    }
     return hazard_step();
 }
 
