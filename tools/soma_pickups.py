@@ -30,7 +30,11 @@ Grave Keeper leaves the canisters (the first canister takes the next soul in the
 the seed's `start`: what a new Soma of the mode owns from New (m8-soma-pickups.md 18).
 Then the lead's decision of 2026-11-19 ("Award Catoblepas and Cockatrice souls as the ice missile equivalent";
 "Yes, all three"): the Ice Missiles' spot (Sector 5 data room 1) gives Undine, Catoblepas and Cockatrice, and the two
-leave their canisters (Sector 2 rooms 25 and 50), no other row moving (m8-soma-mode.md 61).
+leave their canisters (Sector 2 rooms 25 and 50), no other row moving (m8-soma-mode.md 61). And the lead's decision of
+the same day ("Wide Core-X, with Hrunting"): Mandragora leaves Sector 5 data room 2, which MARS never gives (its data
+rooms pick their one download by the area, and ARCData2 is listed only under area 7, which no room of play uses:
+mars-fusion-asm src/nonlinear/data-rooms.s, read), for the Wide Core-X with Hrunting; that spot keeps its row and
+gives nothing, and `check` refuses anything there.
 
 The seed names spots by area, room and (for a tank spot) its block, and things by kind and Aria's own name; the build
 (tools/build_combined.py --soma-pickups SEED) finds each tank spot in the base's own minor-location table (MARS's
@@ -84,6 +88,8 @@ PLACED = {("red soul", 31), ("ability soul", 1), ("blue soul", 4), ("ability sou
 QUARANTINE_BAY = (0, 71)       # mf location_text.c: Main Deck room 71 shows LT_QUARANTINE_BAY (rooms from 0)
 MALPHAS = ("ability soul", 2)
 GRAVE_KEEPER = ("ability soul", 0)   # the back-dash's soul (DSVEdit's ability range: 0x156 + 0, "Grave Keeper")
+MANDRAGORA = ("red soul", 37)
+NEVER_GIVEN = "Sector 5 data room 2"      # MARS's ARCData2: never downloaded in play (the lead, 2026-11-19)
 ICE_SOULS = (("blue soul", 9), ("red soul", 21))   # Catoblepas, Cockatrice (0x11A + 9, 0xE3 + 21): the Ice Missiles'
 START = [GRAVE_KEEPER]              # a new Soma of the mode owns these from New (the lead, 2026-11-18)
 # Where Aria's player block keeps a soul kind's owned nibbles (one per soul, soul 0 low) and the ability souls' switch
@@ -222,7 +228,22 @@ def placement(grave_keeper_out=True, ice_souls=True):
         grave_keeper_out_of(out, empty)
     if ice_souls:
         ice_souls_to_data_room(out)
+    mandragora_to_wide_core(out)
     return out
+
+
+def mandragora_to_wide_core(out):
+    """The lead's decision of 2026-11-19 ("Wide Core-X, with Hrunting"): Mandragora leaves Sector 5 data room 2, which
+    MARS never gives, for the Wide Core-X, after its weapon; the data room's row stays, giving nothing."""
+    never = [r for r in out if r.get("spot") == NEVER_GIVEN]
+    wide = [r for r in out if r.get("spot") == MAJOR["WIDE_BEAM"][0]]
+    if len(never) != 1 or len(wide) != 1:
+        raise PickupsError("Sector 5 data room 2 or the Wide Core-X is not one spot (%d, %d)" % (len(never), len(wide)))
+    if MANDRAGORA in never[0]["gets"]:
+        never[0]["gets"].remove(MANDRAGORA)
+        wide[0]["gets"].append(MANDRAGORA)
+    if never[0]["gets"]:
+        raise PickupsError("Sector 5 data room 2 still gives %r" % (never[0]["gets"],))
 
 
 def ice_souls_to_data_room(out):
@@ -332,6 +353,9 @@ def check(seed, rom=None):
     keys = [(r["area"], r["room"], r.get("x"), r.get("y"), r.get("spot")) for r in seed["spots"]]
     if len(set(keys)) != len(keys):
         raise PickupsError("a spot appears twice")
+    if any(r.get("spot") == NEVER_GIVEN and r["gets"] for r in seed["spots"]):
+        raise PickupsError("%s gives something, but MARS never gives that spot (ARCData2; the lead, 2026-11-19)"
+                           % NEVER_GIVEN)
     gets = resolve_gets(seed, rom)
     start = resolve_start(seed, rom)
     if len(set(start)) != len(start):
@@ -354,7 +378,13 @@ def table_md(seed, rom=None):
     gets = resolve_gets(seed, rom)
     out = ["| # | Where | Spot | Fusion's item | Soma gets |", "|---|---|---|---|---|"]
     for i, (r, g) in enumerate(zip(seed["spots"], gets), 1):
-        if len(g) > 1:
+        if not g:
+            what = "nothing (MARS never gives this spot)"
+        elif len(g) > 1 and r.get("spot") and r["spot"] != MAJOR["DIFFUSION_MISSILES"][0]:
+            what = ", ".join(nm[k][n] + " (%s)" % k.split()[0] if k in SOUL_KINDS else
+                             {"item": "", "weapon": "weapon: ", "armor": "armour/accessory: "}[k] + nm[k][n]
+                             for k, n in g)
+        elif len(g) > 1:
             what = "canister: " + ", ".join(nm[k][n] for k, n in g)
         else:
             k, n = g[0]
@@ -707,9 +737,11 @@ def seed_doc(rows, rom=None, start=None):
                        "spot gives Soma while he is the hero, in images built with build_combined.py "
                        "--soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at "
                        "the Quarantine Bay, the Giant Bat at Zazabi), Grave Keeper not a pickup but owned from New "
-                       "(the lead, 2026-11-18), and Catoblepas and Cockatrice at the Ice Missiles' spot with Undine "
-                       "(the lead, 2026-11-19), written out by `python3 tools/soma_pickups.py gen`. `start`: the souls "
-                       "a new Soma of the mode owns from New (each once, an ability soul switched on), written on "
+                       "(the lead, 2026-11-18), Catoblepas and Cockatrice at the Ice Missiles' spot with Undine and "
+                       "Mandragora at the Wide Core-X with Hrunting, Sector 5 data room 2 (which MARS never gives) "
+                       "giving nothing (the lead, 2026-11-19), written out by `python3 tools/soma_pickups.py gen`. "
+                       "`start`: the souls a new Soma of the mode owns from New (each once, an ability soul switched "
+                       "on), written on "
                        "his record by the Aria unit after Aria's own new game. A spot is "
                        "its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` "
                        "names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, "

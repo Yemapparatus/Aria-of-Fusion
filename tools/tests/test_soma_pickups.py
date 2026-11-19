@@ -1,6 +1,7 @@
 """Unit tests for tools/soma_pickups.py, the Soma playtest mode's pickups (no ROMs needed: synthetic rows and colours).
 docs/design/m8-soma-pickups.md 14 and 17 (Grave Keeper out of the canisters, owned from New) and 15 (the spots'
-pictures); docs/design/m8-soma-mode.md 61 (Catoblepas and Cockatrice at the Ice Missiles' spot)."""
+pictures); docs/design/m8-soma-mode.md 61 (Catoblepas and Cockatrice at the Ice Missiles' spot) and 62 (Mandragora
+at the Wide Core-X)."""
 import os
 import sys
 import unittest
@@ -85,6 +86,28 @@ class TestIceSouls(unittest.TestCase):
         out[3]["gets"].remove(S.ICE_SOULS[1])
         with self.assertRaises(S.PickupsError):
             S.ice_souls_to_data_room(out)
+
+
+class TestMandragora(unittest.TestCase):
+    """The lead's decision of 2026-11-19: Mandragora at the Wide Core-X, Sector 5 data room 2 (never given) empty."""
+
+    def table(self):
+        return [{"spot": S.MAJOR["WIDE_BEAM"][0], "gets": [("weapon", 31)]},
+                {"spot": S.NEVER_GIVEN, "gets": [S.MANDRAGORA]},
+                {"gets": [red(3)]}]
+
+    def test_moved(self):
+        out = self.table()
+        S.mandragora_to_wide_core(out)
+        self.assertEqual(out[0]["gets"], [("weapon", 31), S.MANDRAGORA])
+        self.assertEqual(out[1]["gets"], [])
+        self.assertEqual(out[2]["gets"], [red(3)])
+
+    def test_never_given_spot_must_stay_empty(self):
+        out = self.table()
+        out[1]["gets"].append(red(4))
+        with self.assertRaises(S.PickupsError):
+            S.mandragora_to_wide_core(out)
 
 
 class TestStart(unittest.TestCase):

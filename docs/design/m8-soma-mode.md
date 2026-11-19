@@ -73,8 +73,8 @@ weapon steps.
 | Sector 3 data room (3/21) | Super Missiles | **Flying Armor** (blue, float) | gaps |
 | Mega-X (6/13) | Varia Suit | **Galamoth** | heat and cold; lava and acid in part (the Varia Suit's rates, the lead) |
 | Sector 5 data room 1 (5/5) | Ice Missiles | **Undine** (yellow), and since 2026-11-19 **Catoblepas** (blue) and **Cockatrice** (red) | walking on water; Fusion's freeze (61) |
-| Wide Core-X (3/25) | Wide Beam | a weapon | a later step |
-| Sector 5 data room 2 (5/5) | Power Bombs | **Mandragora** (red) | Power Bomb blocks (the lead) |
+| Wide Core-X (3/25) | Wide Beam | a weapon, and since 2026-11-19 **Mandragora** (red) | a later step; Power Bomb blocks (62) |
+| Sector 5 data room 2 (5/5) | Power Bombs | nothing since 2026-11-19 (was **Mandragora**): MARS never gives it (62) | |
 | Yakuza (0/86) | Space Jump | **Hippogryph** (high jump) | any height, as in the Samus mode |
 | Nettori (2/22) | Plasma Beam | a weapon | a later step |
 | Nightmare (5/20) | Gravity Suit | **Skula** (yellow) | water no longer slows him; with Galamoth, lava and most acid (the lead) |
@@ -494,9 +494,9 @@ canisters' mix of red, blue and yellow souls.
 | 6 | Sector 4, room 42 | Serris | Speed Booster | Black Panther (blue) |
 | 7 | Sector 3, room 21 | Pyr Data | Super Missiles | Flying Armor (blue) |
 | 8 | Sector 6, room 13 | Mega X | Varia Suit | Galamoth (ability) |
-| 9 | Sector 5, room 5 | Arc Data 1 | Ice Missiles | Undine (yellow) |
-| 10 | Sector 3, room 25 | Wide Core X | Wide Beam | weapon: Hrunting |
-| 11 | Sector 5, room 5 | Arc Data 2 | Power Bombs | Mandragora (red) |
+| 9 | Sector 5, room 5 | Arc Data 1 | Ice Missiles | Undine (yellow); since 2026-11-19 with Catoblepas (blue), Cockatrice (red) (61) |
+| 10 | Sector 3, room 25 | Wide Core X | Wide Beam | weapon: Hrunting; since 2026-11-19 with Mandragora (red) (62) |
+| 11 | Sector 5, room 5 | Arc Data 2 | Power Bombs | Mandragora (red); since 2026-11-19 nothing: MARS never gives it (62) |
 | 12 | Main Deck, room 86 | Yakuza | Space Jump | Hippogryph (ability) |
 | 13 | Sector 2, room 22 | Nettori | Plasma Beam | weapon: Joyeuse |
 | 14 | Sector 5, room 20 | Nightmare | Gravity Suit | Skula (yellow) |
@@ -550,14 +550,14 @@ canisters' mix of red, blue and yellow souls.
 | 62 | Sector 2, room 6 |  | Missile Tank | armour/accessory: Heart Pendant |
 | 63 | Sector 2, room 9 |  | Missile Tank | weapon: Broadsword |
 | 64 | Sector 2, room 10 |  | Missile Tank | weapon: Whip Sword |
-| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Catoblepas, Lubicant |
+| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Catoblepas, Lubicant (Catoblepas to row 9 since 2026-11-19, 61) |
 | 66 | Sector 2, room 27 |  | Missile Tank | Ancient Book 1 |
 | 67 | Sector 2, room 31 |  | Missile Tank | weapon: Bastard Sword |
 | 68 | Sector 2, room 33 |  | Missile Tank | canister: Altair, Mudman, Headhunter, Bone Pillar |
 | 69 | Sector 2, room 42 |  | Missile Tank | armour/accessory: Samurai Armor |
 | 70 | Sector 2, room 47 |  | Power Bomb Tank | weapon: Cutall |
 | 71 | Sector 2, room 50 |  | Power Bomb Tank | Mana Prism |
-| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Cockatrice, Werewolf, Basilisk, Cagnazzo |
+| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Cockatrice, Werewolf, Basilisk, Cagnazzo (Cockatrice to row 9 since 2026-11-19, 61) |
 | 73 | Sector 2, room 54 |  | Power Bomb Tank | armour/accessory: Sherman Ring |
 | 74 | Sector 2, room 55 |  | Power Bomb Tank | weapon: Dainslef |
 | 75 | Sector 2, room 55 |  | Missile Tank | Ancient Book 2 |
@@ -2440,3 +2440,33 @@ souls' rows, while no red soul is out); OBJ row 2; OAM matrix 31 - slot. No patc
 - Not done: the two souls' sounds (Aria's 0xCD and 0x8E); Aria's wrapped box points (a Reading, 61.2); the clouds
   while a red soul is out (not drawn, 61.2); the castle (untouched, the Reading of the decision's session). Nobody
   has played it.
+
+## 62. Mandragora at the Wide Core-X, with Hrunting (2026-11-19)
+
+The lead's decision in `00-lead-directives.md` (2026-11-19, "Mandragora at the Wide Core-X, with Hrunting"): Sector 5
+data room 2 (MARS's `ARCData2`, major location 13), where Mandragora was placed, is never given in play: MARS's data
+rooms pick their one download by the area alone, area 5 gives `ARCData`, and `ARCData2` is listed only under area 7,
+which no room of play uses (VERIFIED by that entry's session, read in `ref/mars-fusion-asm/src/nonlinear/data-rooms.s`).
+The placement checks gave him each spot's things by a poke, which is why it was not seen.
+
+- **Built (data only):** `tools/soma_pickups.py` `mandragora_to_wide_core`, after the Ice Missiles' step and run on
+  every placement: Mandragora leaves Sector 5 data room 2 for the Wide Core-X (Sector 3 room 25, major location 12),
+  after Hrunting. The data room's row stays (the table's rows and numbers do not move) and gives nothing; `check`
+  refuses any thing there ("No spot of the Soma mode may be ARCData2"). `seeds/soma-pickups.json` regenerated; the
+  tables of `m8-soma-pickups.md` 2 and of 3.1 and 18 here updated in those rows. Two unit tests.
+- **Measured** (`soma-boss-wide`, which absorbs the Wide Core-X as Soma; its `spot_thing` now takes a spot's several
+  things): MARS's bit 0xC set; his record gains Hrunting (+0x61, 0 to 1) and Mandragora's owned nibble (+0xD2, 0x00 to
+  0x10) and nothing else; the box reads "Hrunting, Mandragora" with an empty second line (`pickups.c` `message`: names
+  joined while they fit a line, the kind only for one thing). VERIFIED, run here.
+- Where Power Bomb blocks open for him: in MARS's (vanilla's) location order the second Sector 5 download came right
+  after the Wide Core-X, so about where Samus's did (the decision's own reasoning; reachability not walked).
+- Checks run for it: `soma-boss-wide`, `soma-boss-serris`, `soma-boss-megax`, `soma-stone`, `soma-pickups-playtest`,
+  `soma-pickups-major`, `soma-mode`: PASS. The suite at the commit: 62.1.
+
+### 62.1 State at the commit
+
+- The suite (`make test JOBS=10`): 201 unit tests OK; 249 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo`
+  FAILS, 58.2's known failure (the same frames as at 61.4).
+- `make samus-mode` SHA-1 2b0a9ef98ac9be04d8314f115875b54262fa89d2, byte for byte the image `soma-stone` passes on
+  (VERIFIED); `make demo` d11760492806b819bf9c7e4459e51fa7cf5a9af9 (unchanged: the demo carries no Soma pickups).
+- Not walked: reaching the Wide Core-X as Soma by himself (the check warps there). Nobody has played it.

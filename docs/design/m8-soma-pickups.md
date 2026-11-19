@@ -37,8 +37,11 @@ rows 5, 16 and 49 (VERIFIED: the two tables compared column by column).
 
 ## 2. The approved table
 
-(2026-11-19: Catoblepas and Cockatrice left the canisters of rows 65 and 72 for the Ice Missiles' spot, row 9, with
-Undine: the lead's decision, `m8-soma-mode.md` 61. The rows below are the table as approved on 2026-11-17.)
+(2026-11-19, the lead's decisions: Catoblepas and Cockatrice left the canisters of rows 65 and 72 for the Ice
+Missiles' spot, row 9, with Undine (`m8-soma-mode.md` 61); Mandragora left row 11, Sector 5 data room 2, which MARS
+never gives (its data rooms download by the area alone and ARCData2 is listed only under area 7), for the Wide Core-X
+with Hrunting, row 10 (`m8-soma-mode.md` 62). Those rows are updated below; the others are as approved on
+2026-11-17.)
 
 `python3 tools/soma_pickups.py table` writes it from the seed (`build/soma-mode/placement.md`). The rules are those of
 `m8-soma-mode.md` 18 (the spots in vanilla Fusion's order, the castle's room pickups in vanilla Aria's order, the
@@ -56,9 +59,9 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 6 | Sector 4, room 42 | Serris | Speed Booster | Black Panther (blue) |
 | 7 | Sector 3, room 21 | Sector 3 data room | Super Missiles | Flying Armor (blue) |
 | 8 | Sector 6, room 13 | Mega Core-X | Varia Suit | Galamoth (ability) |
-| 9 | Sector 5, room 5 | Sector 5 data room 1 | Ice Missiles | Undine (yellow) |
-| 10 | Sector 3, room 25 | Wide Core-X | Wide Beam | weapon: Hrunting |
-| 11 | Sector 5, room 5 | Sector 5 data room 2 | Power Bombs | Mandragora (red) |
+| 9 | Sector 5, room 5 | Sector 5 data room 1 | Ice Missiles | Undine (yellow), Catoblepas (blue), Cockatrice (red) |
+| 10 | Sector 3, room 25 | Wide Core-X | Wide Beam | weapon: Hrunting, Mandragora (red) |
+| 11 | Sector 5, room 5 | Sector 5 data room 2 | Power Bombs | nothing (MARS never gives this spot) |
 | 12 | Main Deck, room 86 | Yakuza | Space Jump | Hippogryph (ability) |
 | 13 | Sector 2, room 22 | Nettori | Plasma Beam | weapon: Joyeuse |
 | 14 | Sector 5, room 20 | Nightmare | Gravity Suit | Skula (yellow) |
@@ -112,14 +115,14 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 62 | Sector 2, room 6 |  | Missile Tank | armour/accessory: Heart Pendant |
 | 63 | Sector 2, room 9 |  | Missile Tank | weapon: Broadsword |
 | 64 | Sector 2, room 10 |  | Missile Tank | weapon: Whip Sword |
-| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Catoblepas, Lubicant |
+| 65 | Sector 2, room 25 |  | Missile Tank | canister: Zombie, Waiter Skeleton, Lubicant |
 | 66 | Sector 2, room 27 |  | Missile Tank | Ancient Book 1 |
 | 67 | Sector 2, room 31 |  | Missile Tank | weapon: Bastard Sword |
 | 68 | Sector 2, room 33 |  | Missile Tank | canister: Altair, Mudman, Headhunter, Bone Pillar |
 | 69 | Sector 2, room 42 |  | Missile Tank | armour/accessory: Samurai Armor |
 | 70 | Sector 2, room 47 |  | Power Bomb Tank | weapon: Cutall |
 | 71 | Sector 2, room 50 |  | Power Bomb Tank | Mana Prism |
-| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Cockatrice, Werewolf, Basilisk, Cagnazzo |
+| 72 | Sector 2, room 50 |  | Power Bomb Tank | canister: Werewolf, Basilisk, Cagnazzo |
 | 73 | Sector 2, room 54 |  | Power Bomb Tank | armour/accessory: Sherman Ring |
 | 74 | Sector 2, room 55 |  | Power Bomb Tank | weapon: Dainslef |
 | 75 | Sector 2, room 55 |  | Missile Tank | Ancient Book 2 |
