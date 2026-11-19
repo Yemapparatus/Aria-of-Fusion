@@ -1883,3 +1883,13 @@ What this fixes:
   Missiles at a Geron. Fusion has no Super Missile blocks (its missile blocks take any missile), so blocks are
   unchanged (`m8-soma-mode.md` 57).
 - **Order of work: his Aria-style menu first**, then these souls and Zazabi's grab (the 2026-11-19 answers above).
+
+## 2026-11-19: Mandragora as a power bomb
+
+> Also, give Mandragora the same damage power as a power bomb
+
+What this fixes:
+
+- **Mandragora's scream hurts a sprite as Fusion's power bomb does**: 50 health a hit to a sprite weak to power bombs
+  (mf `ProjectilePowerBombDealDamage`), in place of its Aria worth on the station's scale. Batched with the Super
+  Missile Geron souls, after the menu.
