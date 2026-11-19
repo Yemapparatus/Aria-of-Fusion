@@ -23,7 +23,7 @@ sessions, each under a minute, blank chip:
      the figure), at least three hits.
   D  (the same session) Mandragora (byte 38; the Zebesian is weak to power bombs), held on its middle: one hit of
      exactly 50, Fusion's power bomb's (the lead, 2026-11-19: "give Mandragora the same damage power as a power bomb";
-     m8-soma-mode.md 58; before, M x Aria's figure for Mandragora / the spear's).
+     m8-soma-mode.md 59; before, M x Aria's figure for Mandragora / the spear's).
 soma-redsouls-mars-demo   The same on the MARS demo base (its missile measured there; skipped without the MARS patch).
 
 Mutation (SOMA_REDSOULS_MUTATE, a build define of the unit; it must make the check fail):

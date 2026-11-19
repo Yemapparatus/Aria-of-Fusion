@@ -1935,3 +1935,20 @@ What this fixes:
 - **Mega-X takes any weapon**, is knocked back as a charged beam knocks it, and its circling spines answer his hits as
   they answer Samus's.
 - Order (**Reading**): after the menu, as the lead's "Menu first" has it, unless the lead starts them apart.
+
+## 2026-11-19: red souls hurt Mega-X too
+
+Told while the batch of `m8-soma-mode.md` 58 was being finished (its soma-weapon-gfx-mars-demo failure to be noted, not
+fixed there):
+
+> Commit, note it
+>
+> Allow red souls to damage Mega Core X as well. That boss will be extremely annoying to fight with few ranged options
+
+What this fixes:
+
+- **His red souls hurt Mega-X** (Fusion's charge-beam-only boss), each soul by its own figure on the boss scale (the
+  spear what Samus's missile takes, 10), with Mega-X's reaction to a charged shot (its hurt sound, 60 frames immune, the
+  knockback). **Reading:** its circling shields too, as his weapons hurt them.
+- **The batch is committed with `soma-weapon-gfx-mars-demo` failing**, recorded as a known failure (`m8-soma-mode.md`
+  58): the heavy weapon's picture timing on the MARS demo base is a piece of its own.

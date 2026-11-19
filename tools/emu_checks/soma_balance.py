@@ -13,12 +13,13 @@ soma-balance             vanilla base. Image: front end with the hero question, 
              (combat.c struct Bal) are Aria's four.
   W          A Hornoad at his chest (health 200): one swing takes floor(ATK x Aria's kind-3 multiplier / 16 / 10) (the
              multiplier read from the image), the swing's worth in WeapState +2 is that ATK.
-  D          The Hornoad's touch: what it cost him is 2 x its damage - Aria's DEF (life.c's last hit).
+  D          The Hornoad's touch: what it cost him is 2 x its damage - Aria's DEF (life.c's last hit; the damage on
+             the area's scale since m8-soma-mode.md 58: soma_damage_rule.py).
   B          Buer (Guard +1 poked to 4), R: the Hornoad beside him at a wheel's height is hurt by the wheels, each hit
              (12 + 1 x INT / 2 + remainder) / 10, the hits at least 25 frames apart, at least three in 200 frames.
   P          Black Panther (Guard +1 poked to 3), RIGHT+R: his dash into a Hornoad in front takes (8 + 1 x INT / 2) / 10.
   M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses, once, exactly 50, Fusion's
-             power bomb's (the lead, 2026-11-19; m8-soma-mode.md 58). Before: Aria's red-soul figure with the soul's
+             power bomb's (the lead, 2026-11-19; m8-soma-mode.md 59). Before: Aria's red-soul figure with the soul's
              multiplier on the red souls' missile scale (m8-soma-engine-r3.md 4), which the result still records.
 soma-balance-mars-demo   The same on the MARS demo base (skipped without the MARS patch).
 
@@ -35,6 +36,7 @@ import re
 
 from . import _common as C
 from . import soma_visitor as V
+from . import soma_damage_rule as R
 from .soma_life import Play, SPRITES, SOMA_HP, F_X, F_Y
 from .soma_exp import C_spawn, TUBE_ROOM, HORNOAD
 
@@ -163,8 +165,8 @@ def session(img, out, want):
             if t.read(LIFE + 6, 8) != h0[6]:
                 break
         raw, cost = u16(t, LIFE + 2), u16(t, LIFE + 4)
-        r["D"] = {"raw": raw, "cost": cost, "want": max(1, 2 * raw - aria["def"]), "hits": t.read(LIFE + 6, 8) - h0[6]}
-        want(r["D"]["hits"] >= 1 and cost == max(1, 2 * raw - aria["def"]), "D: his hit %r", r["D"])
+        r["D"] = {"raw": raw, "cost": cost, "want": R.cost_here(t, raw, aria["def"]), "hits": t.read(LIFE + 6, 8) - h0[6]}
+        want(r["D"]["hits"] >= 1 and cost == r["D"]["want"], "D: his hit %r", r["D"])
         t.run(70)                                    # his flinch and invincibility
         t.write(SOMA_HP, 16, 300)
 
@@ -224,7 +226,7 @@ def session(img, out, want):
         ref = n["SOMA_RED_AT_STR"] * ms // 10 + (n["SOMA_RED_AT_INT"] >> 2) + 6 * ms
         fig = n["SOMA_RED_MISSILE"] * mw / ref
         r["M"] = {"log": log, "multiplier": m, "aria_x16": mw, "spear_x16": ref, "figure": fig}
-        # the lead, 2026-11-19: Mandragora hurts as Fusion's power bomb (50), not by Aria's red-soul figure (m8 58)
+        # the lead, 2026-11-19: Mandragora hurts as Fusion's power bomb (50), not by Aria's red-soul figure (m8 59)
         want(len(log) == 1 and log[0][1] == 50, "M: the scream's hits %r (a power bomb's 50 wanted; the red-soul "
              "figure would be %.2f)", log, fig)
         t.shot(os.path.join(out, "B-end.png"))

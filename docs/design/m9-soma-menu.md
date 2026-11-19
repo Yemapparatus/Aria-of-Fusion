@@ -51,7 +51,7 @@ Aria's internals (graphics, font, layout, controls and timing, sounds): section 
   reading first written here, that the call's cycles cost a frame, is not the cause: the session of the BOX and
   Mega-X fixes found by A/B builds that the check follows where code lands in the unit (it passes because the station
   happens to lag on the swing's first frame, which lines its picture up with Aria's; an unused function linked in, with
-  no cost per frame, flips it), `m8-soma-mode.md` 58.2 of that branch. So any change to the unit's code can flip it. His menu backs up the sprite
+  no cost per frame, flips it), `m8-soma-mode.md` 58.2. So any change to the unit's code can flip it. His menu backs up the sprite
   graphics as `PauseScreenInit` does, puts its own V-blank in `gVBlankCallback`, fades in from black and out to black
   (BLDY), and leaves as the ordinary unpause does. Both entries are the same bytes on vanilla, mars and mars-demo
   (`tools/spikes/soma-life/dis.py`): one guard each.

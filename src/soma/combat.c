@@ -676,10 +676,13 @@ static u32 blue_worth(u32 b)
  * `worth` through the unit's scale if its weakness has a bit of `weak` and it is not immune, as Fusion's projectiles
  * do (with ON_MISSILE in `weak`, a red soul's worth: the same Fusion figure from a boss's sprite, E10). Its experience on
  * a kill (hero.c). Returns the Fusion damage dealt. */
+extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);    /* boss.c, m8-soma-mode.md 58 */
+extern void boss_not_weak(u32 slot);
+extern u32 boss_any_weapon(u32 slot);
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool)
 {
-    u32 i, kk, dmg, all = 0;
+    u32 i, kk, dmg, all = 0, sw;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -710,6 +713,15 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             continue;
         if (sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
             continue;
+        sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : sa_ProjectileGetSpriteWeakness((u8)i) & weak & 0xFF;
+#ifndef SOMA_MUT_MEGAX_NO_SOULS     /* the soma-fixes-1119c check's breakage: his souls do not hurt Mega-X, as before */
+        /* the lead, 2026-11-19 ("Allow red souls to damage Mega Core X as well"): a red soul hurts Mega-X and its
+         * shields (boss.c boss_any_weapon), charge-beam-only to Fusion, by its own figure on the boss scale */
+        if (!sw && (weak & ON_MISSILE) && !(s[0x34] & ((1 << 3) | (1 << 6))) && boss_any_weapon(i))
+            sw = 1;
+#endif
+        if ((sw || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b))
+            continue;                       /* m8-soma-mode.md 58 (boss.c): an armoured sprite nearer hides it */
         if (mask)
             *mask |= 1u << i;
         else {
@@ -719,8 +731,11 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 RW_HITS++;
             }
         }
-        if ((s[0x34] & ((1 << 3) | (1 << 6))) || !(sa_ProjectileGetSpriteWeakness((u8)i) & weak & 0xFF))
+        if (!sw) {
+            if (!(s[0x34] & ((1 << 3) | (1 << 6))))
+                boss_not_weak(i);           /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;
+        }
         kk = boss_k(i);                     /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = worth;
 #ifndef SOMA_MUT_RED_OLD

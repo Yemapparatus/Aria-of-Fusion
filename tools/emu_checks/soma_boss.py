@@ -36,7 +36,7 @@ his damage, not his survival: m8-soma-bosses.md 5.2).
             52) and down into the arena (y 1343).
   fight     Zazabi (sprite 0x4B, 100 HP) forms. While it falls with its mouth to be hit (pose 0x1B or 0x1C, work3 0,
             mf ZazabiEnableProjectilesToPassThrough's window) he gets under it and swings as the open mouth comes
-            down; otherwise he keeps 3 blocks away. Since m8 58 Zazabi grabs him as it grabs Samus: while held he is
+            down; otherwise he keeps 3 blocks away. Since m8 59 Zazabi grabs him as it grabs Samus: while held he is
             given Buer and presses R (only Buer frees him), and Buer is taken away when he is spat out. Zazabi dies
             within 9,000 frames, every one of its health steps was 10 (ZAZABI_DAMAGE_RECEIVED), and boss.c counted ten
             hits.
@@ -92,7 +92,7 @@ SOMA_ON, SOMA_ABIL, SOMA_HP, SOMA_MP = 0x03006000, 0x03006022, 0x03006030, 0x030
 SOUL_DEALT = 0x0300620E                                  # combat.c struct Cmb +0xE
 BOSS = 0x03006480                                        # boss.c struct Boss: +4 zHits, +6 zMissed, +8 bossHits
 GUARD, SOMA_MP = 0x030061C4, 0x03006032                  # combat.c struct Guard (+0 on, +1 blue soul); his MP
-ZAZ = 0x03006790                                         # soma.c struct Zaz +0: Zazabi holds him (m8 58)
+ZAZ = 0x03006790                                         # soma.c struct Zaz +0: Zazabi holds him (m8 59)
 SUB_LOADING_ROOM, SUB_PLAYING = 3, 2
 POSE_ABSORBED, POSE_RESTING = 0x5F, 0x5E
 CHARGE_CORE, CHARGE_EYE = 0x56, 0x29
@@ -320,7 +320,7 @@ def zazabi(t, want, r, out):
         y = t.read(F_Y, 16)
         kk = "none"
         if t.read(ZAZ, 8):
-            # m8 58 (the lead, 2026-11-19): Zazabi grabs him as it grabs Samus, and only Buer frees him: Buer given and
+            # m8 59 (the lead, 2026-11-19): Zazabi grabs him as it grabs Samus, and only Buer frees him: Buer given and
             # R pressed while held; taken away again once he is spat out (below), so the fight is his swings' alone
             grabs += 1 if not held else 0
             held = True

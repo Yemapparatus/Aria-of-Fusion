@@ -1,4 +1,4 @@
-"""The lead's decisions of 2026-11-19 after the fourth notes (docs/design/m8-soma-mode.md 58): the advanced red souls
+"""The lead's decisions of 2026-11-19 after the fourth notes (docs/design/m8-soma-mode.md 59): the advanced red souls
 hurt Super Missile Gerons, Mandragora hurts as a power bomb, Zazabi grabs Soma and only Buer frees him.
 
 soma-fixes-1119d  The playtest image (as soma-fixes-1118 builds it). One tracer session on a blank chip: New as SOMA,
@@ -12,8 +12,9 @@ soma-fixes-1119d  The playtest image (as soma-fixes-1118 builds it). One tracer 
               is thrown on the station yet, so the spear carries the rule here: combat.c's red_weak is the one path
               every red soul's hit takes.
   zazabi      Sector 2 room 18 as soma-boss-zazabi walks there: he waits below Zazabi (HP kept up) until it grabs him
-              (struct Zaz +0, Fusion's pose 0x3C); held 150 frames: his HP fell by 3 a drain and Samus's energy did
-              not; Buer given, R: spat out within 60 frames (Zaz +2) into the air knockback; Buer taken away, HP 7, a
+              (struct Zaz +0, Fusion's pose 0x3C); held 150 frames: his HP fell (life.c's drain rule, m8-soma-mode.md
+              58, charges Zazabi's eating) and Samus's energy did not (put back each frame: at most 1 low on the frame
+              read); Buer given, R: spat out within 60 frames (Zaz +2) into the air knockback; Buer taken away, HP 7, a
               second grab: his death (Fusion's pose 0x3E) within 120 frames, Zaz +0 clear.
 
 Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the check fail):
@@ -198,8 +199,8 @@ def session(img, out, want):
         bq, eq = z.get("buer", {}), z.get("eaten", {})
         want(bq.get("grabbed_after") is not None and bq.get("pose") == 0x3C, "zazabi: Zazabi did not grab him: %r", z)
         h = bq.get("held", {})
-        want(h and h["drains"] > 0 and h["hp"] == 300 - 3 * h["drains"] and h["energy"][0] == h["energy"][1]
-             and h["pose"] == 0x3C, "zazabi: held, the drain is not his HP's: %r", h)
+        want(h and h["hp"] < 300 and h["energy"][1] >= h["energy"][0] - 1 and h["pose"] == 0x3C,
+             "zazabi: held, the eating is not taken from his HP: %r", h)
         want(bq.get("freed_after") is not None and bq["after"]["zg"]["spits"] >= 1, "zazabi: Buer did not free him: %r",
              bq)
         want(eq.get("grabbed_after") is not None and eq.get("died_after") is not None and not eq["after"]["zg"]["on"],
