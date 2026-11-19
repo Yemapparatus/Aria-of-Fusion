@@ -2019,3 +2019,79 @@ What this fixes:
   point as Samus's did.
 - **No spot of the Soma mode may be `ARCData2`.** The placement checks gave him each spot's things by a poke, not by
   walking there, which is why this was not seen.
+
+## 2026-11-19: Soma's round 4 with parallel lanes; answers on his open questions; playtest notes
+
+Given an overview of what is open for Soma (`m8-soma-mode.md` 53.5, 55-60; `m8-orchestration.md` 12), the lead
+answered:
+
+> Responses to your overview:
+>
+> * Require a heavy weapon before Mega X
+> * Build Zazabi grab and buer release. Low priority so you can backburner it for now
+> * Swings are fine for now
+> * Red soul strength is fine for now, I'll take notes on it as I play. We need the rest of them built first
+> * Remove visible damage numbers
+>
+> Execute Round 4. Ignore the usage limit and use parallel lanes.
+>
+> * Add the elemental hit graphics
+> * Add item icons in menu
+> * add the canister graphic (color coded) - I've noticed that many item check locations are only 1 tile, so let me
+>   know if the canister is too big and looks off
+> * add core-x weapon spawning x
+> * add aria soul descriptions and box colors
+> * Add ladder and ledge attacking
+> * Fix water slowdown
+> * Build level up sign
+> * continue building souls
+> * add shadow knight
+>
+> Other notes from my playtesting:
+>
+> * Soma's position seems to reset when going through vertical room transitions, this is making it hard to make some
+>   jumps
+> * Can you make Panther flciker like it does in Aria?
+> * Change Galamoth description on pickup and menu to "Resist the effects of cold and heat"
+> * Disallow weapons to hit wave gates from behind, this behavior should only be allowed for red souls that phase
+>   through walls. We'll add this as a logical equivalent to wave beam.
+> * There's a small flash when entering the menu. Not a big deal but worth mentioning if it's an easy fix
+> * The mind up in sector 5 near the mimic tank is missing its graphic
+> * Samus equip menu still has the old black and white soma menu
+> * Kagos in sector 5 didn't activate after the data room. Their activation should be tied to aquisision of petrify
+> * Can you make Soma look like he's climbing when he's on ladders (vertical and overhead)
+> * We haven't seen dive-kick yet. Let's have it be a random soul in the pool. It's a + down in midair should override
+>   the midair slide we implemented (the player can turn divekick off if they need to use it). We'll have to make sure
+>   Soma can divekick off enemies the same way he does in Aria
+> * Shinespark blocks that are hit from straight below: These should be separated logically from horizontal
+>   shinespark blocks since Panther can't hit them.  Let's have Hip
+
+(The last note arrived cut off; its end is asked of the lead.)
+
+What this fixes:
+
+- **Mega-X needs a heavy weapon first** (`m8-soma-bosses.md` 8.3, the first of its three choices). **Reading:** the
+  Soma mode's fixed placement gives a heavy weapon before Mega-X, and the randomizer's logic will ask for one there.
+- **Zazabi's grab and Buer's release** (`m8-soma-mode.md` 57.1) are to be built, at low priority, after round 4.
+- **Unchanged for now:** the swings' block points (standing and in the air, only the top point acts) and the red
+  souls' strength; the remaining red souls are built first.
+- **No damage numbers on the station:** the numbers built in `m8-soma-mode.md` 46 come out. **Reading:** this is his
+  hits on the station; Aria's own numbers in the castle stay.
+- **Round 4 runs now, in parallel lanes, the usage limit set aside for it by the lead:** `m8-orchestration.md` 12's
+  lanes, plus: each element's hit graphic (`m8-soma-mode.md` 60.1); item icons in his menu; the canister graphic,
+  coloured by its souls, with a report to the lead if it looks too big at the one-tile spots; a sword's hit on a Core-X
+  spawning an X; Aria's soul descriptions and box colours; attacking from a ladder and a ledge; his slowdown in water;
+  the LEVEL UP sign (`m8-soma-mode.md` 50); the rest of the souls; Shadow Knight.
+- **Playtest repairs in the same round:** his position reset at vertical room changes; Black Panther's flicker as in
+  Aria; Galamoth's text "Resist the effects of cold and heat" (pickup box and menu); the small flash as his menu opens
+  (if easy); the Mind Up near Sector 5's Mimic tank drawn without its graphic; "Samus equip menu still has the old
+  black and white soma menu" (to be read with the lead: **Reading**, the menu page reached while Samus is the hero
+  still shows the earlier black-and-white Soma page); his climbing look on ladders, vertical and overhead.
+- **Logic rules:** no weapon of his hits a wave gate from behind; only the red souls that pass through walls may, and
+  they are his logical Wave Beam. Sector 5's Kagos wake when he gains petrification (Catoblepas or Cockatrice, the
+  2026-11-19 entry above), not at the data room. Shinespark blocks struck from straight below are a gate apart from
+  the horizontal ones, which Black Panther breaks; what breaks them was cut off ("Let's have Hip": **Reading**,
+  Hippogryph), to be confirmed.
+- **The dive kick** is an ability placed as one soul of the pool at random. **Reading:** down and A in the air gives
+  it in place of the air slide built earlier while it is on, it can be switched off as the ability souls are, and he
+  rebounds off enemies as in Aria (to be measured there).
