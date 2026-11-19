@@ -575,10 +575,13 @@ static int water(int x, int y)
 #define UNDINE_FRAMES  (*(volatile u16 *)(LATE + 2))
 #define UNDINE_BAND    8
 
-/* The band at (x, y), whose cell b the caller has read: also over a water cell that is a slope (07-33's pool edge). */
-static int undine_cell(int x, int y, unsigned b)
+/* The band at (x, y), whose cell b the caller has read: also over a water cell that is a slope (07-33's pool edge).
+ * Inlined, and asked only where a cell would otherwise be air or a slope, with its water bit first, so that a query
+ * pays nothing for it on solid ground: as a call on every query it cost 1.4 scanlines of her update (the samus-speed
+ * check: 85.0 against 83.6). */
+static inline __attribute__((always_inline)) int undine_cell(int x, int y, unsigned b)
 {
-    return UNDINE_ON && (b & 8) && !water(x, y - UNDINE_BAND);
+    return (b & 8) && UNDINE_ON && !water(x, y - UNDINE_BAND);   /* the cell's bit first: no RAM read for most */
 }
 
 static int float_at(int x, int y)
@@ -687,6 +690,7 @@ extern void sm_aria_chaos_update(void);
 extern void sm_aria_dryad_update(void);
 extern void sm_aria_dryad_seed_update(void);
 extern void sm_aria_chaos_statue_update(void);
+extern void sm_aria_chaos2_update(void);
 extern void sm_aria_object37_update(u8 *e);
 extern void sm_aria_object01_update(u8 *e);
 extern void sm_aria_object13_update(u8 *e);
@@ -1205,11 +1209,11 @@ static int floor_solid_px(int x, int y)
     if (shape_surface(x - X_OFF, y) >= 0)              /* m5 23: the shape a room registered (the great gear) */
         return 1;
     b = cell(x, y);
-    if (undine_cell(x, y, b))                          /* her Speed Booster run on the water (above float_at) */
-        return 1;
-    if (!(b & ARIA_TOP))
-        return float_at(x, y);
+    if (!(b & ARIA_TOP))                               /* (m7 26: her Speed Booster run on the water, undine_cell) */
+        return float_at(x, y) || ((b & 8) && undine_cell(x, y, b));
     if (b == ARIA_FULL16 || !is_slope(b) || (b & ARIA_BOTTOM))
+        return 1;
+    if ((b & 8) && undine_cell(x, y, b))               /* a water slope under the band: 07-33's pool edge */
         return 1;
     return (y & 7) >= slope_off(b, x);
 }
@@ -1258,21 +1262,21 @@ static u32 clip_at(int x, int y)
 #endif
     if ((on_plat(x, y) || (PLAT_GRACE && on_plat(x, y + 1))) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
         return FCLIP_PASS_THROUGH_BOTTOM;              /* a standable object: Fusion's one-way platform */
-    if (undine_cell(x, y, b) && b != ARIA_FULL16 && !(b & ARIA_BOTTOM))
-        return FCLIP_PASS_THROUGH_BOTTOM;              /* the water's surface while her run lasts (float_at) */
     if (b == ARIA_FULL16)
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
     if (is_slope(b)) {
         if (b & ARIA_BOTTOM)
             return FCLIP_SOLID | ((y & 7) <= slope_off(b, x) ? FCLIP_SOLID_FLAG : 0);
+        if ((b & 8) && undine_cell(x, y, b))
+            return FCLIP_PASS_THROUGH_BOTTOM;          /* m7 26: a water slope under her run's band */
         if (b & ARIA_TOP)
             return fusion_slope_type(b) | ((y & 7) >= slope_off(b, x) ? FCLIP_SOLID_FLAG : 0);
         return FCLIP_AIR;
     }
     if (b & ARIA_BOTTOM)
         return FCLIP_SOLID | FCLIP_SOLID_FLAG;
-    if ((b & ARIA_TOP) || float_at(x, y))
-        return FCLIP_PASS_THROUGH_BOTTOM;
+    if ((b & ARIA_TOP) || float_at(x, y) || ((b & 8) && undine_cell(x, y, b)))
+        return FCLIP_PASS_THROUGH_BOTTOM;              /* (m7 26: or the water's surface while her run lasts) */
     return FCLIP_AIR;
 }
 
@@ -1582,6 +1586,7 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
              * Answer (the exact floor top within 16 px below) - 16 px, so that sum is the exact step top (measured:
              * without this she walked into a 13 px step in bound-00-07 and stood inside it). */
             int d = 1, found = 0;
+            unsigned topmask = ARIA_TOP | (UNDINE_ON ? 8u : 0u);   /* m7 26: a water cell may hold her run's band */
             while (d <= 16) {
                 /* m5 34: the skip is an optimisation for terrain -- a cell with no top holds no floor -- and a
                  * standable object hangs in cells that have none, so it was skipped and never found here. That
@@ -1591,10 +1596,9 @@ u32 sm_check_collision_at(u16 xSub, u16 ySub, u16 *pNextX, u16 *pNextY, u16 *pKi
                  * which is below the box, and fell away the next frame. It showed only with the Gravity Suit,
                  * because without it the water's line keeps WAT_DEPTH non-zero and the skip is off. */
 #ifdef SM_MUT_PLAT_SKIP
-                if (!(cell(x, y + d) & (ARIA_TOP | (UNDINE_ON ? 8u : 0u))) && !WAT_DEPTH) {   /* the breakage */
+                if (!(cell(x, y + d) & topmask) && !WAT_DEPTH) {       /* the breakage: the box is skipped */
 #else
-                /* (and while her run lasts, a water cell may hold the water's surface: undine_cell) */
-                if (!(cell(x, y + d) & (ARIA_TOP | (UNDINE_ON ? 8u : 0u))) && !WAT_DEPTH && !on_plat(x, y + d)) {
+                if (!(cell(x, y + d) & topmask) && !WAT_DEPTH && !on_plat(x, y + d)) {
 #endif
                     d += 8 - ((y + d) & 7);            /* a cell with no top: skip to the next cell */
                     continue;
@@ -2260,6 +2264,10 @@ static void statue_lock(void)
 {
     volatile u8 *eq = (volatile u8 *)(0x03001310u + 0x0A);   /* gEquipment's three words, live inside the swap */
     u32 e, w, k, acting = 0;
+    if (!(KINDS & K_CHAOS) && !(*(volatile u32 *)(LATE + 4) & 0xFFFFFFu)) {
+        LOCK_ACTING = 0;                               /* (the cost: nothing to do outside his room, nothing taken) */
+        return;
+    }
 #ifndef SM_MUT_NO_STATUE_LOCK
     if (KINDS & K_CHAOS)
         for (e = 0x49; e <= 0x7F; e++) {
@@ -3005,12 +3013,17 @@ void sm_update(u8 *e)
          * (cvaos EnemyChaosUpdate state 3) takes the hero into 11-22 and puts slot 0 at (80, 208), 16 px inside the
          * floor (its top is y 192); Soma's own collision lifts him out at once, to 191, on the floor's top (measured,
          * tools/spikes/samus-mode/bossfight.py), and Fusion's never lifts her out of solid ground, so she stood at 207.
-         * So when the engine has put her feet inside solid ground (Fusion's solid flag at her centre), they go up to the
-         * first pixel row above it within 32 px, where Soma's are. LATE+0x0A u16 lifts. m7-sixth-report.md 28.
-         * SM_MUT_ARRIVE_IN_FLOOR is the check's breakage. */
+         * So when the engine has put her feet inside solid ground (Fusion's solid flag at her centre) in Chaos's
+         * second phase (a slot 0x1B-0x48 holding EnemyChaos2Update: 0x1C in 11-22, measured), they go up to the
+         * first pixel row above it within 32 px, where Soma's are. Only there: the emulator checks' room requests
+         * also sink her 16 px into a floor, and samus-damage, samus-pickups and samus-speed were measured with her
+         * so (a first build that lifted her at every arrival moved all three). LATE+0x0A u16 lifts.
+         * m7-sixth-report.md 28. SM_MUT_ARRIVE_IN_FLOOR is the check's breakage. */
         {
-            int fx = rx + X_OFF, fy = ry + Y_OFF, k;
-            if (clip_at(fx, fy) & FCLIP_SOLID_FLAG) {
+            int fx = rx + X_OFF, fy = ry + Y_OFF, k, chaos2 = 0;
+            for (k = 0x1B; k <= 0x48 && !chaos2; k++)
+                chaos2 = (*(volatile u32 *)(0x020004E4u + k * 0x84) | 1) == ((u32)sm_aria_chaos2_update | 1);
+            if (chaos2 && (clip_at(fx, fy) & FCLIP_SOLID_FLAG)) {
                 for (k = 1; k <= 32 && (clip_at(fx, fy - k) & FCLIP_SOLID_FLAG); k++)
                     ;
                 if (k <= 32) {

@@ -165,6 +165,7 @@ sm_aria_zone_lists             0x085261FC  data   aria     # Object0CUpdate's ta
 sm_aria_object37_update        0x0805AE00  thumb  aria     # Object37Update (cvaos): the Study's back-dash head (02-18), special 0x37
 sm_aria_chaos_update           0x080A4340  thumb  aria     # EnemyChaosUpdate (cvaos): Chaos's first phase (11-20); compared, never called
 sm_aria_chaos_statue_update    0x080A2B90  thumb  aria     # sub_080A2B90 (cvaos): a statue of Chaos's first phase; compared, never called
+sm_aria_chaos2_update          0x080A6ED4  thumb  aria     # EnemyChaos2Update (cvaos): Chaos's second phase (11-22, slot 0x1B); compared, never called
 sm_aria_dryad_update           0x080AEB8C  thumb  aria     # EnemyDryadUpdate (cvaos): the Dryad, enemy 0x46; compared, never called
 sm_aria_dryad_seed_update      0x080AE7E4  thumb  aria     # sub_080AE7E4 (cvaos): a Dryad's seed (state 3: on the hero); compared, never called
 sm_aria_crate_update           0x08033370  thumb  aria     # sub_08033370 (cvaos): the Study's pushable crate (02-10), made by special 0x01

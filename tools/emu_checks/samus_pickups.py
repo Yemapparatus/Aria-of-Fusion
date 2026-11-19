@@ -37,7 +37,8 @@ and bit below starts at zero:
      the canister's own soul out (the seed's "soul"): the unit's count at PK+0x24 rises by one and Aria's soul
      inventory (EWRAM 0x02013260-0x0201339F) changes as the soul is absorbed (measured: two bytes).
      Then (2026-11-16, the lead: "item pickup jingles are interuptted if another sound occurs during it") the
-     missiles just taken are fired (R held) every 8 frames for the first 120 frames of their jingle: one of her sounds of two tracks is
+     missiles just taken are fired (R held, aimed diagonally down with L and DOWN, so that each bursts on the floor)
+     every 8 frames for the first 120 frames of their jingle: one of her sounds of two tracks (the burst, 0xD0) is
      asked for, and the jingle still runs its own length to Aria's music (at least 400 frames; 416 undisturbed).
 Mutations (SAMUS_PICKUPS_MUTATE): noflag (SM_PK_MUT_NO_FLAG: the flag is not set when one is taken) -> the items come
 back in 00-05; aria (SM_PK_MUT_ARIA: every room pickup stays Aria's) -> M fails throughout; nosoul (SM_PK_MUT_NO_SOUL:
@@ -354,10 +355,17 @@ def mode_session(img, im, out, P, delta, ours, res):
                     # (2026-11-16, the lead: "item pickup jingles are interuptted if another sound occurs during
                     # it") her missiles (just taken) fired every 8 frames for the jingle's first 120 frames: a sound
                     # of two tracks went to the jingle's player and ended it. Undisturbed it runs 416 frames.
+                    # (2026-11-18) Aimed diagonally down (L held first, then DOWN: mf SamusAimCannonStanding, with no
+                    # crouch since her cannon already points diagonally up), so that each missile bursts on the floor
+                    # at once: its burst (0xD0) is the sound of two tracks. Fired straight ahead, as before, the
+                    # burst came only when a missile met something near her, which a frame's difference in the
+                    # scenario's timing took away (measured: only 0xCE/0xCF, fire and thrust, asked).
                     n0 = t.read(SND + 0x1F, 8)
                     for k in range(600):
-                        if k < 60:
-                            t.keys("R+B" if k % 4 == 0 else "R")
+                        if k < 3:
+                            t.keys("R+L")
+                        elif k < 60:
+                            t.keys("R+L+DOWN+B" if k % 4 == 0 else "R+L+DOWN")
                         elif k == 60:
                             t.keys("none")
                         t.run(2)

@@ -740,7 +740,10 @@ slow her and the run goes on; when the run ends (Fusion clears the counter as so
 gone and she goes into the water as before: the float's line without the suit, the floor with it. Only the top of
 the water is the band, so with the suit on a pool's floor her run stays on the floor. The bridge's skip of empty cells
 does not skip a water cell while the band exists; a first build that switched the skip off altogether cost frames
-(her spark through 07-33 reached x 406 in 110 frames instead of 472, measured) and was replaced.
+(her spark through 07-33 reached x 406 in 110 frames instead of 472, measured) and was replaced. The band's test is
+inlined and asked only where a cell would otherwise be air or a slope, water bit first: as a call on every query it
+cost 1.4 scanlines of her update (`samus-speed-mars-demo`: 85.0 running and firing in 00-00, 83.6 before this work,
+at most 84 wanted); now 84.0, and its beam case 84.6 % of Aria's frames, as before (VERIFIED, 2026-11-18).
 RAM: EWRAM 0x0203D3F0-0x0203D3F3 (`m3-heroes.md` 6).
 
 Check `samus-undine-mars-demo` (new; `tools/emu_checks/samus_waterfall.py`): Soma with Undine as the yardstick, then
@@ -798,8 +801,14 @@ moves it (a door, a room load), with her feet on slot 0's row, and Fusion's coll
 ground: she stood at 207, inside the floor, where she stayed.
 
 Now (`src/samus/samus.c`, that resync): when the engine has put her feet inside solid ground (Fusion's solid flag at
-her centre, `clip_at`), they go up to the first row above it within 32 px, the floor's top, where Soma's are. A
-place on a floor, in the air or in water is not touched. RAM: EWRAM 0x0203D3FA (`m3-heroes.md` 6), the lifts counted.
+her centre, `clip_at`) in Chaos's second phase (a slot 0x1B-0x48 holding `EnemyChaos2Update`, 0x080A6ED4: slot 0x1C
+in 11-22, measured), they go up to the first row above it within 32 px, the floor's top, where Soma's are. Only
+there: the first build lifted her at every arrival inside ground, and `make test` showed that the checks' own room
+requests (`aria_room_request`) also put slot 0 16 px into a floor (00-03: y 207 under a floor top of 192), with
+`samus-damage`, `samus-pickups` and `samus-speed` measured on her standing there; lifted, `samus-damage`'s P session
+found its zombies under her shots (0 hits) and `samus-pickups` lost its Screw Attack step. ASSUMED: that in play
+(doors, warps) Aria does not put slot 0 inside ground elsewhere; a general lift would mean re-measuring those checks.
+RAM: EWRAM 0x0203D3FA (`m3-heroes.md` 6), the lifts counted. Symbol `sm_aria_chaos2_update`, compared, never called.
 
 Check `samus-chaos-arrival-mars-demo` (new; `tools/emu_checks/samus_late.py`). VERIFIED (2026-11-18): Soma 208, then
 191; she 208 for the frame before her update, then 191, both at x 80. Mutation `floor` (`SM_MUT_ARRIVE_IN_FLOOR`):
@@ -833,3 +842,21 @@ them she stood free (poses 4, 6, 0). Mutation `stunlock` (`SM_MUT_SEED_STUNLOCK`
 inside the hold; fails.
 INFERRED: the lead's "while actively being hit" is read as the hit's own hold (the throw and Fusion's invincibility
 after it); a shorter reading (the throw only) would let the third tick in after about 25 frames.
+
+## 30. What `make test` found after sections 24-29
+
+The suite (187 unit tests, 219 emulator checks with the four new ones) failed three checks after these sections,
+each traced (VERIFIED, 2026-11-18, by builds of the tree before section 24 exported to a scratch folder, and by
+switching each new piece off with its mutation define):
+
+- `samus-damage-mars-demo` and `samus-pickups-mars-demo` (its Screw Attack step): section 28's lift at every arrival
+  (above). Narrowed to Chaos's second phase.
+- `samus-speed-mars-demo`: section 26's band test as a call on every collision query (above). Inlined and moved.
+- `samus-pickups-mars-demo`, its jingle step: after the Missiles are taken, her missiles are fired during the jingle
+  to show that a sound of two tracks does not end it; the only such sound among them is the missile's burst (0xD0),
+  which came only when a missile met something near her. Any change of a frame in the scenario's timing (sections
+  26 and 27 each gave one: the pool's items one pixel lower in their bob at the same step) left only fire and thrust
+  (0xCE, 0xCF) and failed it, on a tree whose new code never ran there (the band off, no statue, no Dryad). The
+  check now fires them aimed diagonally down (L held, then DOWN: mf `SamusAimCannonStanding`), so each bursts on the
+  floor: VERIFIED, 0xD0 with every shot, the jingle 416 frames; its mutation `jingle` still fails (the jingle given
+  way after 38 frames).
