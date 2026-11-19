@@ -2582,7 +2582,8 @@ the integration's; lanes list what to add.
   "merge the heavy weapons commit as well" (`00-lead-directives.md`, "the plain and Slash hit effects; the heavy
   weapon's fix merged", about 14:44). The integration's brief said to leave `angry-pike` unmerged after the lead's
   "Play as is", which was said earlier that afternoon (about 14:00, in another session; INFERRED from that session's
-  last activity); the later word is followed. To leave it out would mean taking 9fa6361 back out of the fixes branch.
+  last activity); the later word is followed. **Confirmed by the lead**, asked at the integration whether 68b45fc
+  stays in the integration branch: "Keep it".
 - **Section numbers.** Both sides had added a 61 and a 62. The trunk keeps its 61 (the Ice Missiles) and 62
   (Mandragora at the Wide Core-X); the fixes branch's 61 and 62 are 63 and 64 here, and every reference to them was
   changed (`elemfx.c`, `soma.c`, `soma_gfx.c`, `combat.c`, `symbols.txt`, `soma_fixes_1119f.py`, `tools/README.md`,
