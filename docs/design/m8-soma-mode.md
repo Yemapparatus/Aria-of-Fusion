@@ -2229,6 +2229,16 @@ emulator frame, the playtest image, MARS demo base):
   **A piece of its own:** draw the heavy weapon's picture a frame after its computation on purpose, as Aria shows it,
   instead of through a lag, and make `turn32` cheaper; then the check holds whatever moves.
 
+**Resolved (2026-11-19, `m8-soma-weapons.md` 18).** Measured on the check's own image and runs, the reading above was not
+right: without a lag the station shows Aria's turn step on Aria's frame (vanilla: equal on every frame, no lag in the
+swing), and the MARS demo base failed because the press frame lagged, which put the station a frame **behind** Aria
+from the next frame on (VERIFIED, `tools/spikes/soma-weapon-timing/timing.py`). So nothing was shifted on purpose: the
+lag was removed. The turn and the unpack run as ARM code from IWRAM 0x03006840-0x03006BFF, a turn already in the buffer
+is not made again, and a heavy weapon's first parts are unpacked before the press. Both checks pass, also with 0x126
+bytes added to `amenu.c` and with 0x80A bytes added to `soma_gfx.c` (each tried, then removed). The heaviest swing frame
+has about 20 scanlines spare on the MARS demo base. The lag probe above, before against after: Main Deck room 8 10 and 9
+lags, the tube room 7 and 1; after, 0 in all four (VERIFIED).
+
 ## 59. The Super Missile souls, Mandragora as a power bomb, Zazabi's grab (2026-11-19)
 
 The lead's decisions in `00-lead-directives.md` (2026-11-19: "advanced souls break Super Missile Gerons", "Mandragora as

@@ -23,9 +23,16 @@ equipped-weapon byte.
 soma-weapon-gfx             vanilla Fusion base
 soma-weapon-gfx-mars-demo   the MARS demo base (skipped without it)
 
+The heavy weapon's time (m8-soma-weapons.md 18): the comparison is frame by frame from the press, so a station frame
+that runs past its V-blank (a lag: the whole station a frame behind Aria from then on) fails it. The turns must have
+run from IWRAM (weapons.c struct Wc +A, the last heavy frame's choice), with the range never found holding something
+else (+F); where a picture differs, the castle frame it equals is reported (behind or ahead).
+
 Mutations (SOMA_WEAPON_GFX_MUTATE, a build define of the unit; the check must fail):
   knife     SW_MUT=1: every weapon drawn with the Knife's sheet (the fault of m4-soma-combat.md 7).
   unturned  SW_MUT=2: heavy weapons drawn without their turn.
+  lag       SW_MUT=5: a heavy swing's press frame runs past its V-blank (the lag of m8-soma-mode.md 58.2).
+  rom       SW_MUT=6: the turns never run from IWRAM (the cartridge's loops).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -43,6 +50,8 @@ CMD_HERO_WRITE, CMD_HERO_EXIT = 9, 11
 SOMA, NO_HERO = 1, 5
 SOMA_ON, SOMA_X, W_WEAPON = 0x03006000, 0x03006004, 0x03006040
 WD = 0x03006540                   # weapons.c struct Wd: +7 pieces left out, +8 frames drawn
+WC = 0x0300659C                   # weapons.c struct Wc: +A the last heavy frame ran from IWRAM, +B parts unpacked ahead,
+                                  # +C turns not made again, +E copies into IWRAM, +F frames that found the range foreign
 VRAM_OBJ, OAM, PAL_OBJ = 0x06010000, 0x07000000, 0x05000200
 CASTLE, TUBE = 0x8001, 0x0001     # aria:dance-hall-03-23, fusion:s1-west-tube
 PAYLOAD = 0x1A0
@@ -50,7 +59,7 @@ FRAMES = 44
 SHORT_SWORD, LANCE, GUNGNER, CESTUS, HANDGUN, CLAIMH, HAMMER = 3, 45, 48, 50, 55, 25, 34
 RUNS = [(SHORT_SWORD, False), (LANCE, False), (GUNGNER, False), (CESTUS, False), (HANDGUN, False), (CLAIMH, False),
         (HAMMER, False), (SHORT_SWORD, True), (CLAIMH, True)]
-MUTATIONS = {"knife": 1, "unturned": 2}
+MUTATIONS = {"knife": 1, "unturned": 2, "lag": 5, "rom": 6}
 DIMS = {(0, 0): (8, 8), (0, 1): (16, 16), (0, 2): (32, 32), (0, 3): (64, 64), (1, 0): (16, 8), (1, 1): (32, 8),
         (1, 2): (32, 16), (1, 3): (64, 32), (2, 0): (8, 16), (2, 1): (8, 32), (2, 2): (16, 32), (2, 3): (32, 64)}
 
@@ -278,9 +287,15 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
             station[(w, crouch)] = swing(t, "fusion", crouch, out, "%d%s" % (w, "c" if crouch else ""))
             if (w, crouch) == (CLAIMH, False):
                 t.shot(os.path.join(out, "B-station-claimh-end.png"))
+                wc = bytes(t.mem(WC, 0x10))
+                res["claimh_iwram"] = {"iwram": wc[0xA], "ahead": wc[0xB], "skipped": wc[0xC] | wc[0xD] << 8,
+                                       "copies": wc[0xE], "foreign": wc[0xF]}
         res["dropped"] = t.read(WD + 7, 8) - dropped0
         res["station_frames_drawn"] = t.read(WD + 8, 16)
         want(res["dropped"] == 0, "B: weapons.c left %d pieces out", res["dropped"])
+        iw = res.get("claimh_iwram", {})
+        want(iw.get("iwram") == 1 and iw.get("copies", 0) >= 1 and iw.get("foreign") == 0,
+             "B: Claimh Solais's turns did not run from IWRAM (weapons.c struct Wc: %r)", iw)
     finally:
         t.close()
 
@@ -299,9 +314,13 @@ def soma_weapon_gfx(check="soma-weapon-gfx", base=None):
                       "pixels_first_frame": len(a[1]["px"]) if len(a) > 1 else 0}
         want(drawn_a >= 10 and all(r["body"] for r in a), "C %s: Aria drew the weapon on only %d frames (the reference "
              "is not a swing)", label, drawn_a)
+        if bad:     # the castle frames whose picture the station's first differing frame shows (a lag: earlier ones)
+            cmp[label]["station_first_differing_equals_aria"] = [g for g, x in enumerate(a)
+                                                                 if s[bad[0]]["px"] and x["px"] == s[bad[0]]["px"]]
         want(not bad, "C %s: the weapon's picture differs from Aria's on %d of %d frames, first %r (Aria %d pixels, "
-             "station %d)", label, len(bad), FRAMES, bad[:5], len(a[bad[0]]["px"]) if bad else 0,
-             len(s[bad[0]]["px"]) if bad else 0)
+             "station %d; the station's equals Aria's frames %r)", label, len(bad), FRAMES, bad[:5],
+             len(a[bad[0]]["px"]) if bad else 0, len(s[bad[0]]["px"]) if bad else 0,
+             cmp[label].get("station_first_differing_equals_aria", [])[:3])
         want(not order and not order_a, "C %s: the weapon is not in front of his body (station frames %r, Aria %r)",
              label, order[:3], order_a[:3])
         want(not tiles, "C %s: the station's weapon uses OBJ tiles outside 0x10-0x1F, 0x30-0x3F: %r", label, tiles)
