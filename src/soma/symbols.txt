@@ -182,3 +182,6 @@ soma_am_blue_souls              0x080E192C  data   aria     # blue soul records,
 # m8-soma-mode.md 60: the low-health alarm (life.c soma_low_health)
 sa_SamusCheckPlayLowHealthSound 0x0800C134  thumb  fusion   # mf SamusCheckPlayLowHealthSound: the alarm every 16 frames while gEquipment.lowHealth (MARS's CheckPlayLowHealthSound, same address)
 sa_BlueX                        0x08041744  thumb  fusion   # mf BlueX, the blue X's AI (xpar.c soma_blue_x; the AI table entry 0x0879A46C, every base)
+# m8-soma-mode.md 61: the element hit graphics (elemfx.c)
+sa_aria_fx_sprite               0x0820ED60  data   aria     # Aria's common effects' sprite (cvaos sub_0806B5DC): +4 frames (16 B), +12 animations
+sa_aria_common_sheet            0x081C15F8  data   aria     # Aria's common sheet's cells (0x081C15F4 after its 4-byte header): 16 tiles a row, rows 0x200 apart

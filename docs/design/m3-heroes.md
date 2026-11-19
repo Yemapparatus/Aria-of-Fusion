@@ -796,7 +796,8 @@ clears it.
 | 0x030066A3 | (lane B's reserve, round 3) unused | |
 | 0x030066A4-0x030066B3 | (2026-11-19, `m8-soma-mode.md` 58; from lane B's unused reserve) `struct Drain`: what sprites take from Fusion's energy themselves (the blue X's drain), summed and charged to him: +0 u16 energy taken so far, +2 u16 HP charged for it, +4 u16 her energy after his last ordinary frame (the mark compared each frame and put back), +6 u16 his frame count when energy was last taken, +8 u16 parts charged, +0xA u16 the last drain's whole cost; +0xC-+0xF unused | `life.c` |
 | 0x030066B4-0x030066C7 | (2026-11-19, `m8-soma-mode.md` 58) `struct Fx`: +0 u16 frames an attack met a sprite a nearer armoured one hid, +2 u16 hits on Mega-X or its shields a heavy weapon would not have made, +4 u16 blue X stopped, +6 u16 ClipdataProcess calls for the blade's own box, +8 the last hiding sprite's slot, +9 the slot it hid, +0xA unused, +0xC s16[4] the blade's box `swing_clip` last went over | `boss.c`, `soma.c` |
-| 0x030066C8-0x030066FF | (lane B's reserve, round 3) unused | |
+| 0x030066C8-0x030066E5 | (2026-11-19, `m8-soma-mode.md` 61) `struct Efx`, the element hit graphics: two records of 12 B (+0 on, +1 the element, +2 the flip, +3 the sprite frame, +4/+6 s16 the place in world pixels, +8 its clock, +9 the frame whose tiles are in VRAM, +0xA the sprite graphics slot plus one, +0xB the room), +0x18 made, +0x19 dropped, +0x1A OAM entries last frame, +0x1B frames copied, +0x1C the last element | `elemfx.c` |
+| 0x030066E6-0x030066FF | (lane B's reserve, round 3) unused | |
 | 0x03006700-0x0300677F | (lane O's reserve, round 3) unused: lane O's red souls (the Bat, the bone, the Merman) keep their state in `combat.c`'s spear slots (`struct Cmb`, kinds 0x10-0x12; the Merman's drops' bits at a slot's +0xC) | `souls.c` |
 | 0x03006780-0x0300678F | (m9, 2026-11-19, from lane W's unused round-3 reserve) `struct Am`, his menu: +0 the flag that START opened it (0xA5 only: the RAM is not cleared at boot), +1 its step, +2 menus opened, +4 the DISPCNT its V-blank writes, +6 the fade, +7 the page, +8 frames shown, +A his record changed, +B items used, +C to +F the list cursor, slot, list open, main cursor. While the menu is up its working state is in Fusion's `gNonGameplayRam` (0x03001484, 1344 B), which the pause screen owns then (`m9-soma-menu.md` 2) | `amenu.c` |
 | 0x03006790-0x03006797 | (m8 59, 2026-11-19, from lane W's round-3 reserve) `struct Zaz`, Zazabi's grab: +0 held, +1 grabs, +2 spits, +3 drains turned into HP, +4 Samus's energy kept while held, +6 frames held | `soma.c` |
@@ -844,6 +845,11 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
 - **Row 2 is given back**: the first frame no soul borrows it, Fusion's own colours are written back (lane X, X2), so
   a red X drawn from it after a soul is gone shows Fusion's red. While a soul is out a red X still shows the soul's
   colours (`m8-soma-x.md` 2).
+- **The element hit graphics** (2026-11-19, `m8-soma-mode.md` 61): columns 8-31 of the two tile rows of the LEVEL UP
+  sign's slot (the highest sprite graphics slot the room's set leaves free: slot 7, tiles 0x3C8-0x3DF and 0x3E8-0x3FF,
+  in most rooms) and that slot's palette row (Aria's row 6, 7 or 8 written there), only while an effect is out (at most
+  40 frames after a hit); none while the sign shows a row other than its own or while a broken canister's pictures are
+  out (`elemfx.c`). OAM entries in front of his parts, priority one over his.
 - **The LEVEL UP sign** (lane E): the first five tiles of the highest sprite graphics slot the room's set leaves free
   (slot 7, tiles 0x3C0-0x3C4 and 0x3E0-0x3E3, in most rooms) and that slot's palette row (8 + slot), only while the
   sign shows (about 1 s); OAM matrix 24.

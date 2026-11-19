@@ -2271,10 +2271,10 @@ graphics are not built yet (60.1). Check `soma-fixes-1119e` (`tools/README.md`);
 | His menu: a category's items only after A; the cursor on the last used | Not here: the menu's session, the lead's words forwarded (`m9-soma-menu.md`). |
 | Sprites invisible after his menu (the Gadora, the blue X) | Not here: the menu's session, the lead's words forwarded. |
 | The low-health alarm plays all the time; only under 30 HP | Built. Fusion's alarm (mf `SamusCheckPlayLowHealthSound`: song 0x8D every 16 frames while `gEquipment.lowHealth`) followed Samus's flag, which her energy sets (its HUD at an energy change, `life.c` `kit_arrival` from her record). Now Samus's function table word for it (0x0828FD14, patch `soma-low-health`, every base) leads to `life.c` `soma_low_health`: with Soma the hero the flag is his HP under 30 for the call, hers put back after. Check step `alarm` (her flag on, his HP 300: no alarm in 70 frames; his HP 20: 4; mutation `alarm`: 5 with her flag at HP 300, the lead's "permanently playing", VERIFIED). Why her flag was on in the lead's play was not looked for: with this it no longer matters while he plays. |
-| A weapon's element shows its hit graphic (Rahab's ice puff) | Not built (60.1). |
+| A weapon's element shows its hit graphic (Rahab's ice puff) | Built after this commit, on the lead's word (61); read in 60.1. |
 | With Galamoth the blue X avoid him; absorbed for health, not held | Built. Galamoth is his Varia Suit (33). Fusion's blue X read Samus's Varia bit (mf `blue_x.c`): with it the absorption takes nothing and asks no hurt, gives 30 energy with its own sprite and sound, and on MARS the blue X flee (MARS's `story-flags.s` puts the Varia bit in place of `EventCheckAfter_ReachedTopOfRoomAfterVaria`, read). The blue X's entry of the primary sprites' AI table (0x0879A46C, patch `soma-blue-x`, every base) leads to `xpar.c` `soma_blue_x`: with Soma the hero and Galamoth on, Fusion's own AI runs with the Varia bit set and her energy at 0, what it gives is his (1 HP an energy unit, as an X's), her kit is put back after the call. Check step `galamoth` (one spawned 50 px away flies off; one held on him: HP 200 to 230, no hurt, her energy 99 and suit byte unchanged on every frame; mutation `galamoth`: it comes to him and drains, VERIFIED). On the vanilla base the flee follows Fusion's event, not the bit (INFERRED; the Soma mode is MARS-based). |
 
-### 60.1 The element hit graphics, read (not built)
+### 60.1 The element hit graphics, read (built in 61)
 
 Aria's hit (cvaos `sub_0806B7D8`, after its `PlaySong`): `sub_0806B658` takes the point between the weapon's and the
 enemy's boxes, and `EntityCreateInRange(0x49, 0xCF, sub_0806B5DC)` makes the effect there (+0x42, +0x46), its element
@@ -2295,4 +2295,47 @@ comparing pictures with Aria's as `soma-weapon-gfx` does.
   FAILS, 58.2's known failure (its fix, Claimh Solais's turn from IWRAM, is on its own branch and not in this one).
 - `make samus-mode` SHA-1 a95d063fa3ee5138b43a2165117b275dafe5c184, byte for byte the image `soma-fixes-1119e` passes
   on (VERIFIED). `make demo` 690cefa98eccdd915788c9c8771ae1a87fc4057e.
+- Nobody has played this image.
+
+## 61. Built: the element hit graphics (2026-11-19)
+
+The lead's note of 60 ("Rahab's sword needs its visual ice "puff" when hitting non-resistant enemies. Check this for
+all elements, each has a unique graphic to go with their sound effect"), built after 60's commit on the lead's word.
+`src/soma/elemfx.c` (one call from `soma.c` `swing_hit`, two from `soma_gfx.c`: the drawing and the VBlank's copy;
+`combat.c` `sc_lv_free_slot`); check `soma-fixes-1119f`; spike `tools/spikes/soma-mode/elem_fx.py`.
+
+- **Aria, measured in the castle** (`elem_fx.py`: Soma on 00-03's zombies, the hardware OAM's entries whose tiles
+  equal cells of the common sheet; VERIFIED): Rahab's Sword on a zombie (weak to Slash) shows Slash's effect (60.1's
+  animation 13, palette row 8), Vjaya (its attribute 0x08 is Thunder, not Dark) Thunder's (animation 16, row 6). Each
+  part's cell, size, place from the effect's point, flip (the effect's random one, mirrored, and the part's own) and
+  each sprite frame's duration are the sprite's data; the effect shows first on the frame of the hit's damage number.
+  Aria's OBJ rows 6, 7 and 8 are the ROM's 0x08209A40, 0x08209A60 and 0x08209A80 (the 32 bytes found there). So the
+  elements' bits are 0x01 Slash, 0x02 Flame, 0x04 Ice, 0x08 Thunder, 0x10 Dark, 0x20 Holy, as Aria's code orders them.
+- **Built:** on each sprite his blade hurts or blocks (`swing_hit`'s landed hits) with a weapon whose element index n is
+  2 or more (sound.c's rule: the weapon's elements; the station's enemies have no weaknesses yet), an effect at Aria's
+  point (`sub_0806B658`: across, the middle of where the blade's box and the sprite's meet; down, the middle of the
+  blade's box; inside the sprite's box), flipped by the frame counter's low bit (Aria: its random number). It is drawn
+  from the hit's frame with Aria's animation n, its parts as OAM entries in front of his parts (priority one over his,
+  so in front of the station's sprites as Aria's is in front of its enemy), its tiles copied from Aria's common sheet
+  into columns 8-31 of the free sprite graphics slot the LEVEL UP sign uses (the sign takes 0-4) when its frame changes,
+  Aria's row in that slot's palette row while it is out; at most two at once; gone when its animation ends or the room
+  changes. Plain and Slash hits (n 0 and 1) have effects in Aria too and are not drawn, as their sound is not played.
+  Per frame with none out: two loads in the drawing and two in the VBlank.
+- **The check** (`soma-fixes-1119f`): Laevatain (flame), Rahab's Sword (ice), Vjaya (thunder), Kaladbolg (dark),
+  Mystletain (holy) each swung once at a held Hornoad: on every frame of each animation the entries, their tiles in VRAM
+  and the palette row are Aria's data (read from the ROM by the check, not from the unit), and the point is Aria's rule
+  on the blade's box and the Hornoad's; nothing after (VERIFIED, all five; 40, 34, 25, 18 and 37 frames). The ice puff
+  was looked at in the check's picture: in front of the Hornoad. Mutation `fx` (`SOMA_MUT_NO_ELEMENT_FX`): no effect,
+  FAIL (VERIFIED).
+- **Not done:** his souls' hits (Aria's red souls have elements too) draw nothing; the effect is not drawn while the
+  LEVEL UP sign shows a different row (its colours there) or while a broken canister's pictures are out; with no free
+  sprite graphics slot in the room there is none (INFERRED rare: 17 of Fusion's 130 sets reach slot 7).
+
+### 61.1 State at the commit
+
+- `soma-fixes-1119f` PASS (about 25 s); its mutation `fx` FAIL (VERIFIED, run here).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 249 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo`
+  FAILS, 58.2's known failure (its fix is on its own branch, not in this one).
+- `make samus-mode` SHA-1 8d0045ebceb73e7daafa52e0bb0690d8550d0665, byte for byte the image `soma-fixes-1119f` passes on
+  (VERIFIED; the check run again alone after the suite). `make demo` 84e922c4dde87cf09c4d31c7d967ac497b898faf.
 - Nobody has played this image.
