@@ -1982,3 +1982,17 @@ What this fixes:
   element's hit sound (`m8-soma-mode.md` 57).
 - **With Galamoth (his Varia Suit, `m8-soma-mode.md` 33) the blue X flee from him and he absorbs them as other X**,
   gaining health and not held; as Fusion's blue X do with Samus once she has the Varia Suit.
+
+## 2026-11-19: the plain and Slash hit effects; the heavy weapon's fix merged
+
+After `m8-soma-mode.md` 61 (element hits only):
+
+> I do want the plain and slash effects, add that and merge the heavy weapons commit as well
+
+What this fixes:
+
+- **Every hit of his blade shows Aria's hit effect**, the plain one when the weapon has no element (Aria's for an enemy
+  with no weak element). **Reading:** Slash's own effect is Aria's for an enemy weak to Slash; the station's enemies have
+  no weaknesses yet (the lead: "We will discuss enemy resistances later"), so it comes with them.
+- **The heavy weapon's turn from IWRAM (68b45fc, `m8-soma-weapons.md` 18) is merged** with the batches of
+  `m8-soma-mode.md` 58-61.

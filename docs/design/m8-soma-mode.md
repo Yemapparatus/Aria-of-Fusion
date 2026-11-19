@@ -2349,3 +2349,30 @@ all elements, each has a unique graphic to go with their sound effect"), built a
 - `make samus-mode` SHA-1 8d0045ebceb73e7daafa52e0bb0690d8550d0665, byte for byte the image `soma-fixes-1119f` passes on
   (VERIFIED; the check run again alone after the suite). `make demo` 84e922c4dde87cf09c4d31c7d967ac497b898faf.
 - Nobody has played this image.
+
+## 62. The plain hit effect; the heavy weapon's fix merged (2026-11-19)
+
+The lead after 61: "I do want the plain and slash effects, add that and merge the heavy weapons commit as well"
+(`00-lead-directives.md`).
+
+- **Aria's rule, read** (cvaos `sub_0806B7D8`, 0x0806B9C8-0x0806BA06): for an enemy with no weak element (and none
+  resisted) n is Holy 6, else the highest of Dark 5, Thunder 4, Ice 3, Flame 2, else the scan's 1 for Slash, which is
+  then made 0: a weapon with no element but Slash, or none, shows the plain effect (animation 7, row 8). Slash's own
+  effect (13, row 8) comes from the other branch, for an enemy weak to Slash (the castle's zombies: 61's measurement).
+- **Built:** `elemfx.c` draws an effect for every hit of his blade (n 0 too), by that rule. The station's enemies have
+  no weaknesses yet, so plain hits show the plain effect and Slash's waits for them (**Reading**, in the directives).
+  Sounds unchanged: only n of 2 or more plays its element's song (`sound.c`); plain hits keep the station's own.
+- **The check** (`soma-fixes-1119f`): the Knife and the Broadsword (a heavy weapon) each draw the plain effect, every one
+  of its 8 frames Aria's data at Aria's point (VERIFIED). Mutation `plain` (`SOMA_MUT_NO_PLAIN_FX`, element hits only):
+  FAIL for those two only (VERIFIED).
+- **The merge:** 68b45fc (the heavy weapon's turn and unpack as ARM code from IWRAM 0x03006840-0x03006BFF, struct Wc
+  0x0300659C-0x030065AB; `m8-soma-weapons.md` 18) merged here. Conflicts in documents only (the check counts, the tools
+  table, 58.2's resolution note placed after 58.2). After it `soma-weapon-gfx`, `soma-weapon-gfx-mars-demo` and
+  `soma-fixes-1119f` PASS (VERIFIED); 58.2's known failure is gone.
+
+### 62.1 State at the commit
+
+- `soma-fixes-1119f` PASS; its mutations `fx` and `plain` FAIL (VERIFIED, run here).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 250 emulator checks PASS, none failed or skipped (VERIFIED).
+- `make samus-mode` SHA-1 a7dfffe3dc31a328071aae8266002e86500864b8, byte for byte the image `soma-fixes-1119f` passes on (VERIFIED). `make demo` 557ecd677038a76993d2d4536bc245ec6dc51c7e.
+- Nobody has played this image.

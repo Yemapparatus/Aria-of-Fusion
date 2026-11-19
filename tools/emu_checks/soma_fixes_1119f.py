@@ -5,17 +5,20 @@ soma-fixes-1119f  The playtest image (as soma-fixes-1118 builds it). One tracer 
   Mina's question, Yes, the station, Main Deck room 8, block 8, facing right; a Hornoad held at his chest (soma-fixes-
   1119b's element step), its health kept up.
   fx      For each element weapon (Aria's Laevatain 13 flame, Rahab's Sword 11 ice, Vjaya 16 thunder, Kaladbolg 15
-          dark, Mystletain 10 holy) one swing; from the frame the Hornoad's health falls, per frame, the station's OAM
+          dark, Mystletain 10 holy) and two without one (the Knife 0, the Broadsword 18: the plain effect, n 0, Aria's
+          for an enemy with no weak element; the lead: "I do want the plain and slash effects") one swing; from the frame the Hornoad's health falls, per frame, the station's OAM
           entries of the effect (palette row 8 + the free sprite graphics slot, tiles in that slot's columns 8-31) are
           compared with what Aria's own data in the ROM gives for that frame (read here, independently of
-          src/soma/elemfx.c): the animation of entry n of 0x08526D0C (n by the weapon's elements, as sound.c), each
+          src/soma/elemfx.c): the animation of entry n of 0x08526D0C (n by the weapon's elements, cvaos 0x0806B9C8), each
           sprite frame for its duration, its parts' sizes and places from the effect's point (mirrored by its flip), each
           entry's tiles in OBJ VRAM equal to the common sheet's cells, its flips, and the palette row's colours equal to
           Aria's OBJ row (entry n +1; 0x08209A40 + 32 per row from 6). The point is Aria's (cvaos sub_0806B658) from the
           blade's box (weapons.c struct Ws) and the Hornoad's on the hit's frame. Nothing is drawn after the animation.
           The format was measured against Aria in the castle for Slash and Thunder (tools/spikes/soma-mode/elem_fx.py).
 
-Mutation (SOMA_FIXES_MUTATE=fx, define SOMA_MUT_NO_ELEMENT_FX: no hit graphic, as before): fx fails.
+Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the check fail):
+  fx      SOMA_MUT_NO_ELEMENT_FX: no hit graphic, as before: fx fails.
+  plain   SOMA_MUT_NO_PLAIN_FX: element hits only (n 2 or more): fx fails for the Knife and the Broadsword.
 """
 import json
 import os
@@ -32,12 +35,13 @@ from .soma_exp import C_spawn, HORNOAD
 import sram_trace as T  # noqa: E402
 import verify_roms  # noqa: E402
 
-MUT_DEFINES = {"fx": "SOMA_MUT_NO_ELEMENT_FX"}
+MUT_DEFINES = {"fx": "SOMA_MUT_NO_ELEMENT_FX", "plain": "SOMA_MUT_NO_PLAIN_FX"}
 FX = 0x030066C8                         # elemfx.c struct Efx: two records of 12 B, +0x18 made
 WS = 0x03006588                         # weapons.c struct Ws: +0 live, +4 l, r, t, b
 B = 0x08000000
 HIT_TABLE, FX_SPRITE, SHEET, ROWS = 0x08526D0C, 0x0820ED60, 0x081C15F8, 0x08209A40
-WEAPONS = ((13, "flame"), (11, "ice"), (16, "thunder"), (15, "dark"), (10, "holy"))
+WEAPONS = ((13, "flame"), (11, "ice"), (16, "thunder"), (15, "dark"), (10, "holy"), (0, "plain"),
+           (18, "plain-heavy"))
 SHAPES = {(0, 0): (8, 8), (0, 1): (16, 16), (1, 0): (16, 8), (2, 0): (8, 16)}
 
 

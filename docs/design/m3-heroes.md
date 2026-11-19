@@ -850,7 +850,7 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
 - **The element hit graphics** (2026-11-19, `m8-soma-mode.md` 61): columns 8-31 of the two tile rows of the LEVEL UP
   sign's slot (the highest sprite graphics slot the room's set leaves free: slot 7, tiles 0x3C8-0x3DF and 0x3E8-0x3FF,
   in most rooms) and that slot's palette row (Aria's row 6, 7 or 8 written there), only while an effect is out (at most
-  40 frames after a hit); none while the sign shows a row other than its own or while a broken canister's pictures are
+  40 frames after a hit; since `m8-soma-mode.md` 62 every hit of his blade makes one); none while the sign shows a row other than its own or while a broken canister's pictures are
   out (`elemfx.c`). OAM entries in front of his parts, priority one over his.
 - **The LEVEL UP sign** (lane E): the first five tiles of the highest sprite graphics slot the room's set leaves free
   (slot 7, tiles 0x3C0-0x3C4 and 0x3E0-0x3E3, in most rooms) and that slot's palette row (8 + slot), only while the

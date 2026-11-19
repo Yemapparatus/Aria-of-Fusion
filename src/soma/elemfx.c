@@ -7,10 +7,12 @@
  * box) and EntityCreateInRange(0x49, 0xCF, sub_0806B5DC) makes the effect there, its element index n at +0x14, a random
  * flip (+0x58 bit 6). sub_0806B5DC draws the sprite 0x0820ED60 (Aria's common effects: +4 frames, +12 animations, the
  * weapons' layout, weapons.c) from the common sheet 0x081C15F4 with the animation and the OBJ palette row of entry n of
- * 0x08526D0C (+0 animation, +1 row), and is gone when the animation ends. n as sound.c's element sound has it: Holy 6,
- * else the highest of Dark 5, Thunder 4, Ice 3, Flame 2 (the weapon's bits 0x20, 0x10, 0x08, 0x04, 0x02); 1 Slash and
- * 0 plain have their own effects in Aria too, not drawn here, as their sound is not played (the station's hits keep
- * Fusion's sounds). Measured in the castle (tools/spikes/soma-mode/elem_fx.py): the parts' cells, places, sizes,
+ * 0x08526D0C (+0 animation, +1 row), and is gone when the animation ends. n by Aria's rule for an enemy with no weak or
+ * resisted element (the station's, until the lead gives them some; 0x0806B9C8-0x0806BA06, read): Holy 6, else the
+ * highest of Dark 5, Thunder 4, Ice 3, Flame 2 (the weapon's bits 0x20, 0x10, 0x08, 0x04, 0x02), else 0, the plain
+ * effect (a Slash-only weapon's 1 is made 0 there; Slash's own effect, 1, is for an enemy weak to Slash). Every hit
+ * draws its effect (the lead, 2026-11-19: "I do want the plain and slash effects"); only n of 2 or more plays its
+ * element's sound (sound.c), plain hits keeping the station's own sounds. Measured in the castle (tools/spikes/soma-mode/elem_fx.py): the parts' cells, places, sizes,
  * flips and each frame's duration are the sprite's, row 8 for Slash and row 6 for Thunder, shown first on the frame
  * of the hit's damage number.
  *
@@ -79,7 +81,7 @@ struct Efx {                /* at 0x030066C8 */
 
 static const u8 *rdp(const u8 *p) { return (const u8 *)(p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24); }
 
-/* The element index of the weapon in his hands (sound.c SOMA_SND_ELEMENT's rule); below 2 none. */
+/* The effect index of the weapon in his hands on an enemy with no weak or resisted element (cvaos 0x0806B9C8). */
 static u32 element(void)
 {
     const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
@@ -105,7 +107,11 @@ void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b)
     return;
 #endif
     n = element();
-    if (n < 2 || CANISTER_ON)
+#ifdef SOMA_MUT_NO_PLAIN_FX         /* the soma-fixes-1119f check's breakage: element hits only, as before */
+    if (n < 2)
+        return;
+#endif
+    if (CANISTER_ON)
         return;
     for (k = 0; k < FX_MAX && FX.e[k].on; k++)
         ;
