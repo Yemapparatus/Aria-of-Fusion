@@ -1893,3 +1893,19 @@ What this fixes:
 - **Mandragora's scream hurts a sprite as Fusion's power bomb does**: 50 health a hit to a sprite weak to power bombs
   (mf `ProjectilePowerBombDealDamage`), in place of its Aria worth on the station's scale. Batched with the Super
   Missile Geron souls, after the menu.
+
+## 2026-11-19: his menu's buttons and first pages
+
+Asked: which buttons open Soma's Aria-style menu and the station map, and which of Aria's pages the first version has.
+The lead chose:
+
+> Aria's buttons: START opens his Aria menu; SELECT opens the station's map (Fusion's pause screen).
+>
+> All four at once: main page, SOULSET, EQUIP, ITEM USE and ABILITY together before you play it.
+
+What this fixes:
+
+- **While Soma is the hero, START opens his menu, SELECT the station's map** (Fusion's pause screen, its sleep page
+  on L as now). Samus keeps Fusion's buttons.
+- **The first version has Aria's main page (his status) and SOULSET, EQUIP, ITEM USE and ABILITY**, in Aria's look
+  and with Aria's controls; SLEEP, CONFIG and ENEMY are left out. The lead plays it when all five are there.
