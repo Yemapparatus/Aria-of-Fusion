@@ -135,5 +135,6 @@ soma_a_yellow_stat_use          0x0803226C  thumb  aria     # cvaos Skill_Skelet
 # ---- lane O, round 3: the first canister's red souls (m8-soma-souls.md 5, souls.c souls_red_*) ----
 soma_a_red_bat_use              0x08026C54  thumb  aria     # cvaos SkillBatUse: the Bat soul's routine (its record's +0)
 soma_a_red_thrower_use          0x08025784  thumb  aria     # cvaos Skill_Skeleton_ZombieSoldier_..._BomberArmor_Use: the shared thrower (its records' +0; +0xE the variant)
+soma_a_red_merman_use           0x08026F74  thumb  aria     # cvaos SkillMermanUse: the Merman soul's routine (its record's +0); its drops sub_08026DB8
 soma_a_thrower                  0x084F12C8  data   aria     # the thrower's variants, 24 B: +0 vx, +4 vy, +8 gravity (16.16), +0xC graphics entry, +0xD frame, +0x12 flags, +0x14 turn a frame (read in the routine above)
 soma_a_soul_gfx                 0x080E13BC  data   aria     # soul graphics, 12 B an entry: tiles, palette, sprites (pointers, each to a 4-byte header); the Bat entry 3, the bone the variant's +0xC

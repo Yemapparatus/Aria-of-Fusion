@@ -63,7 +63,8 @@ u32 souls_def(u32 def)
  * combat.c keeps every thrown red soul in its six struct Spear slots (Cmb +0x28), counted against the soul's "most at
  * once" and its MP cost by sc_soul_throw from Aria's red soul table, cleared for a ride. A slot whose `on` is SO_FIRST
  * or more is this file's: combat.c's hooks (each marked "Lane O") hand it here to be begun (souls_red_begin), stepped
- * (souls_red_step) and drawn (souls_red_draw), and its tiles and colours put in (souls_red_transfer, souls_red_palette).
+ * (souls_red_step) and drawn (souls_red_draw), and its tiles and colours put in (souls_red_transfer,
+ * souls_red_palette).
  * Its hits go through combat.c sc_red_hits, the spear's rule (spear_hits): a missile's weakness, Aria's red-soul worth,
  * one hit a sprite a throw. Blocks and hatches it touches are treated as a missile treats them, as the spear's point
  * and the Slime's are (a Reading: Fusion's missile is what a red soul is to the station, m8-soma-mode.md 7).
@@ -82,15 +83,22 @@ u32 souls_def(u32 def)
  *    0x084F12C8 (+0 vx 0.5, +4 vy -4, +8 gravity 0.125 px a frame: each frame vy += g, then the move), turning by its
  *    +0x14 (2816 / 65536 of a turn a frame; its flags +0x12 0x80), through walls (its flags ask no collision), with
  *    the 16 x 16 box centred on it (sub_08042884(e, 0x1010F8F8)); it goes the frame after its whole-pixel place on
- *    screen is more than 48 px outside it (sub_0806D128(e, 4): the margins at 0x08118D08, read). Its picture: the 16 x 16
- *    cell at its sheet's start, an affine OAM entry (not double size) 8 px up and left of its place, Aria's matrix for
- *    its angle (measured: pa -cos, pb -sin, pc -sin, pd cos thrown left, from Aria's sine).
+ *    screen is more than 48 px outside it (sub_0806D128(e, 4): the margins at 0x08118D08, read). Its picture: the
+ *    16 x 16 cell at its sheet's start, an affine OAM entry (not double size) 8 px up and left of its place, Aria's
+ *    matrix for its angle (measured: pa -cos, pb -sin, pc -sin, pd cos thrown left, from Aria's sine).
+ *  - The Merman (SkillMermanUse 0x08026F74 and its drops sub_08026DB8, read; measured): a mouth at his whole pixel and
+ *    26 px up that follows him for 5 frames (no box), and five drops made 6 px in front of him, 26 px up, at 1 to 5 px
+ *    a frame, each slowed by a 128th of its first speed a frame; after 16 frames their boxes (16 x 16) go and they
+ *    fall at 0.125 px a frame per frame; each goes the frame after it is 32 px off the screen (sub_0806D128(e, 3)).
+ *    Graphics entry 0 (the Winged Skeleton's sheet): the mouth's 16 x 16 cell and the drops' two 16 x 8 cells.
  *
  * OBJ tiles (red souls are one at a time, so these share the spear's and Mandragora's, which cannot be out while
- * another red soul is equipped): the bone 0x80-0x81 and 0xA0-0xA1; the Bat's cell 0x90-0x97 and 0xB0-0xB7. OBJ row 2,
+ * another red soul is equipped): the bone 0x80-0x81 and 0xA0-0xA1; the Bat's cell 0x90-0x97 and 0xB0-0xB7; the
+ * Merman's mouth 0x90-0x91 and 0xB0-0xB1, its drops 0x92-0x95. OBJ row 2,
  * as every thrown soul's. OAM matrix 31 - slot, as the spear's. No RAM of its own: the slot holds all of it (the bone's
- * angle is its age's: (age + 1) x the turn). Not built: their sounds (Aria plays 0xE2 for the Bat, the variant's +0x10
- * 0xE6 for the bone), the thrower's other variants. */
+ * angle is its age's: (age + 1) x the turn; the Merman's drops are closed forms of its age, +0xC their gone and
+ * marked bits). Not built: their sounds (Aria plays 0xE2 for the Bat, the variant's +0x10 0xE6 for the bone, 0xED for
+ * the Merman), the Merman's splashes, the thrower's other variants. */
 
 typedef signed short s16;
 typedef int s32;
@@ -107,6 +115,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define SO_FIRST 0x10
 #define SO_BAT 0x10
 #define SO_BONE 0x11
+#define SO_MERMAN 0x12
 #define THROW_BONE 3                                     /* the thrower's variant the Skeleton's record names (+0xE) */
 #define BAT_GFX 3                                        /* SkillBatUse loads soul graphics entry 3 (its +0x24, read) */
 #define BAT_LIFE 17
@@ -114,8 +123,20 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define BONE_FRONT 8
 #define BONE_UP 26
 #define BONE_MARGIN 48                                   /* sub_0806D128(e, 4) */
+#define MER_FRONT 6                                      /* SkillMermanUse: sub_08031EA4(e, him, 6, -26) */
+#define MER_UP 26
+#define MER_DROPS 5
+#define MER_FLY 16                                       /* the drops' +0xD counts 16 down */
+#define MER_MOUTH 5                                      /* the mouth's animation: frames 0-4 */
+#define MER_MARGIN 32                                    /* sub_0806D128(e, 3) */
+#define S_X (*(volatile s32 *)0x03006004)                /* soma.c's state: his place (the mouth follows it) */
+#define S_Y (*(volatile s32 *)0x03006008)
 #define T_BONE 0x80
 #define T_BAT 0x90
+#define T_MER_MOUTH 0x90                                 /* and 0x91, 0xB0, 0xB1 */
+#define T_MER_DROP_A 0x92                                /* and 0x93: its drops' first cell */
+#define T_MER_DROP_B 0x94                                /* and 0x95: their second */
+#define MER_GFX 0                                        /* SkillMermanUse loads soul graphics entry 0 (read) */
 #define PAL_ROW 2
 #define CAA_NONE 0
 #define CAA_MISSILE 8                                    /* mf include/constants/clipdata.h */
@@ -124,6 +145,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 extern const u8 sa_aria_red_souls[];                     /* combat.c's: Aria's red soul records, 16 B */
 extern void soma_a_red_bat_use(void);                    /* cvaos SkillBatUse */
 extern void soma_a_red_thrower_use(void);                /* cvaos Skill_Skeleton_..._BomberArmor_Use */
+extern void soma_a_red_merman_use(void);                 /* cvaos SkillMermanUse */
 extern const u8 soma_a_thrower[];                        /* the thrower's variants, 24 B (cvaos 0x084F12C8) */
 extern const u8 soma_a_soul_gfx[];                       /* soul graphics, 12 B: tiles, palette, sprites (0x080E13BC) */
 extern const u16 sa_aria_sine[];                         /* cvaos sSineTable: a quarter sine in 0.16, 0x400 entries */
@@ -143,7 +165,7 @@ u32 souls_red_kind(u32 soul)
 {
     const u8 *r;
     u32 fn;
-#ifdef SOULS_MUT_RED_NONE       /* the soma-souls-red check's breakage: these souls are not built (they throw nothing) */
+#ifdef SOULS_MUT_RED_NONE       /* the soma-souls-red check's breakage: these souls are not built (nothing thrown) */
     return 0;
 #endif
     if (soul == 0 || soul >= 0x38)
@@ -154,6 +176,8 @@ u32 souls_red_kind(u32 soul)
         return SO_BAT;
     if (fn == ((u32)soma_a_red_thrower_use | 1) && rd16(r + 0xE) == THROW_BONE)
         return SO_BONE;
+    if (fn == ((u32)soma_a_red_merman_use | 1))
+        return SO_MERMAN;
     return 0;
 }
 
@@ -171,6 +195,9 @@ void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
     if (kind == SO_BAT) {
         sp->x = hx;
         sp->y = hy - PX(BAT_UP);
+    } else if (kind == SO_MERMAN) {
+        sp->x = hx + (sp->right ? PX(MER_FRONT) : -PX(MER_FRONT));    /* where the drops start */
+        sp->y = hy - PX(MER_UP);
     } else {
         sp->x = hx + (sp->right ? PX(BONE_FRONT) : -PX(BONE_FRONT));
         sp->y = hy - PX(BONE_UP);
@@ -203,6 +230,21 @@ static u32 bat_half(u32 age)
     return age < 4 ? 0 : age < 10 ? 8 : age < 12 ? 16 : age < 16 ? 24 : 32;
 }
 
+/* The Merman's five drops (measured: each its own entity in Aria, sub_08026DB8): drop i (0-4) starts at
+ * (i + 1) px a frame forward and slows by a 128th of that a frame (exact in 1/1024 px: 1024 (i + 1) and 8 (i + 1));
+ * Aria moves it once a frame, twice on frame 16 (its last flying frame's move and its first falling one's), and from
+ * frame 16 it falls, 0.125 px a frame per frame. Their place by the slot's age, closed form. */
+static s32 mer_drop_x(volatile struct Spear *sp, u32 i)
+{
+    s32 n = (s32)sp->age + (sp->age >= MER_FLY ? 2 : 1), d = (s32)(i + 1) * (-1024 * n + 4 * n * (n + 1));
+    return sp->x + (sp->right ? -d : d);
+}
+static s32 mer_drop_y(volatile struct Spear *sp)
+{
+    s32 m = sp->age >= MER_FLY ? (s32)sp->age - (MER_FLY - 1) : 0;
+    return sp->y + 64 * m * (m + 1);
+}
+
 /* One frame of slot k (sc_souls_step, lane O hook). */
 void souls_red_step(u32 k, volatile struct Spear *sp)
 {
@@ -225,6 +267,40 @@ void souls_red_step(u32 k, volatile struct Spear *sp)
                 missile_box(l << 8, r << 8, t << 8, b << 8);
             sc_red_hits(k, l, r, t, b);
         }
+        return;
+    }
+    if (sp->on == SO_MERMAN) {
+        u32 i, gone = (u32)sp->vy & 0x1F, marked = (u32)sp->vy >> 8 & 0x1F;
+        if (sp->drawn)
+            sp->age++;
+        sp->drawn = 1;
+        gone |= marked;                             /* off the screen at the end of the frame before: gone now */
+        marked = 0;
+        {
+            s32 y = mer_drop_y(sp), lo = 0x7FFFFFFF, hi = -0x7FFFFFFF, sy = (y >> 10) - (sa_gBg1YPosition >> 2);
+            for (i = 0; i < MER_DROPS; i++) {
+                s32 x, sx;
+                if (gone >> i & 1)
+                    continue;
+                x = mer_drop_x(sp, i);
+                lo = x < lo ? x : lo;
+                hi = x > hi ? x : hi;
+                sx = (x >> 10) - (sa_gBg1XPosition >> 2);
+                if (sx < -MER_MARGIN || sx > 240 + MER_MARGIN || sy < -MER_MARGIN || sy > 160 + MER_MARGIN)
+                    marked |= 1u << i;
+            }
+            /* Their 16 x 16 boxes until they fall, and their middles as missiles. They fly in one row, the next
+             * within 15 px of each other (n - n^2 / 256 px at most, n <= 17), and the first to leave the screen are
+             * the outermost, so the boxes of those left make one box, and every cell between the outer middles
+             * holds one: one call each, not five (five made the MARS base lose frames: soma-souls-red M). */
+            if (sp->age < MER_FLY && lo <= hi) {
+                missile_box(lo, hi + 1, y, y + 1);
+                sc_red_hits(k, (lo >> 8) - 8 * 4, (hi >> 8) + 8 * 4, (y >> 8) - 8 * 4, (y >> 8) + 8 * 4);
+            }
+        }
+        sp->vy = (s32)(gone | marked << 8);
+        if (gone == 0x1F && sp->age >= MER_MOUTH)
+            sp->on = 0;
         return;
     }
     /* the bone */
@@ -286,7 +362,7 @@ static u32 put(u32 slot, s32 x, s32 y, u32 shape, u32 size, u32 tile, u32 flips,
  * how far each quadrant is pulled in, px. */
 static const u8 BAT_PIC[BAT_LIFE] = { 0x00, 0x00, 0x11, 0x11, 0x10, 0x10, 0x22, 0x22, 0x20, 0x20, 0x32, 0x32, 0x30,
                                       0x30, 0x43, 0x43, 0x40 };
-static const u8 BAT_CELL[5][3] = { {0, 0, 8}, {1, 0, 8}, {0, 1, 16}, {0, 4, 32}, {0, 8, 32} };   /* sheet row, col, px */
+static const u8 BAT_CELL[5][3] = { {0, 0, 8}, {1, 0, 8}, {0, 1, 16}, {0, 4, 32}, {0, 8, 32} };  /* row, col, px */
 
 /* The newest Bat out (its slot + 1), 0 none: the one drawn (they cannot overlap in practice: its 17 frames are within
  * the throw's own animation). */
@@ -332,6 +408,22 @@ u32 souls_red_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
         }
         return slot;
     }
+    if (sp->on == SO_MERMAN) {
+        u32 i, out = (u32)sp->vy & 0x1F, fl = sp->right ? 0 : 1;
+        out |= (u32)sp->vy >> 8 & 0x1F;             /* (a drop marked off the screen is not drawn, as in Aria) */
+        if (sp->age < MER_MOUTH) {                  /* the mouth, at his whole pixel and 26 px up */
+            s32 mx = (S_X >> 10) - (sa_gBg1XPosition >> 2), my = (S_Y >> 10) - MER_UP - (sa_gBg1YPosition >> 2);
+            u32 late = sp->age >= 3;                /* its second frame: flipped vertically, 1 px higher */
+            slot = put(slot, mx + (sp->right ? 0 : -16), my - 8 - (s32)late, 0, 1, T_MER_MOUTH, fl | late << 1,
+                       prio);
+        }
+        for (i = 0; i < MER_DROPS; i++)
+            if (!(out >> i & 1))
+                slot = put(slot, (mer_drop_x(sp, i) >> 10) - (sa_gBg1XPosition >> 2) - 8,
+                           (mer_drop_y(sp) >> 10) - (sa_gBg1YPosition >> 2) - 5, 1, 0,
+                           (sp->age >> 1 & 1) ? T_MER_DROP_A : T_MER_DROP_B, fl, prio);
+        return slot;
+    }
     if (sp->on == SO_BONE && slot < 128) {
         u32 idx = 31 - k, j;
         s32 a = ((s32)sp->age + 1) * (s16)rd16(variant(THROW_BONE) + 0x14) * (sp->right ? 1 : -1), c, s, m[4];
@@ -372,6 +464,17 @@ u32 souls_red_transfer(u32 soul, volatile struct Spear *sp0)
                 VRAM_OBJ[(T_BONE + 32 * r) * 8 + w] = ((const u32 *)(sheet + r * 0x200))[w];
         return 1;
     }
+    if (kind == SO_MERMAN) {
+        /* the mouth: the 16 x 16 cell at sheet row 2, column 6; the drops: 16 x 8 cells at rows 0 and 1, column 4 */
+        static const u16 CELLS[8][2] = { {0x4C0, T_MER_MOUTH}, {0x4E0, T_MER_MOUTH + 1}, {0x6C0, T_MER_MOUTH + 32},
+                                         {0x6E0, T_MER_MOUTH + 33}, {0x080, T_MER_DROP_A}, {0x0A0, T_MER_DROP_A + 1},
+                                         {0x280, T_MER_DROP_B}, {0x2A0, T_MER_DROP_B + 1} };
+        const u8 *sheet = gfx(MER_GFX, 0);
+        for (r = 0; r < 8; r++)
+            for (w = 0; w < 8; w++)
+                VRAM_OBJ[CELLS[r][1] * 8 + w] = ((const u32 *)(sheet + CELLS[r][0]))[w];
+        return 1;
+    }
     if (kind == SO_BAT) {
         const u8 *sheet = gfx(BAT_GFX, 0), *src;
         u32 b = bat_newest(sp0), c, rows;
@@ -399,5 +502,7 @@ const u16 *souls_red_palette(u32 soul)
         return (const u16 *)gfx(rd16(variant(THROW_BONE) + 0xC) & 0xFF, 1);
     if (kind == SO_BAT)
         return (const u16 *)gfx(BAT_GFX, 1);
+    if (kind == SO_MERMAN)
+        return (const u16 *)gfx(MER_GFX, 1);
     return 0;
 }

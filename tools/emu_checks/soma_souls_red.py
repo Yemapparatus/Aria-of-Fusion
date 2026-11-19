@@ -1,5 +1,5 @@
-"""Lane O, the other souls (docs/design/m8-soma-souls.md 5): the first canister's red souls on the station, thrown with
-UP+B. src/soma/souls.c (souls_red_*) and its hooks in combat.c (marked "Lane O").
+"""Lane O, the other souls (docs/design/m8-soma-souls.md 5, 6): the first canister's red souls on the station, thrown
+with UP+B. src/soma/souls.c (souls_red_*) and its hooks in combat.c (marked "Lane O").
 
 soma-souls-red       vanilla base; the soma-life image (hero units, the test unit hero-probe). One tracer session: New
   with SOMA; his record written from Aria's own player block with the Bat (red soul 1, byte 2) owned and equipped and
@@ -28,6 +28,14 @@ soma-souls-red       vanilla base; the soma-life image (hero units, the test uni
      [-219, 131, 131, 219], [-176, 185, 185, 176], [-120, 225, 225, 120], [-56, 249, 249, 56]); it goes the frame after
      its whole-pixel place on screen is more than 48 px below it; the block on its path breaks; the sprite kept on it
      loses health once; its tiles are the cell at its sheet's start (gfx entry 7, the variant's +0xC).
+  M  The Merman (his red soul poked to byte 4; m8-soma-souls.md 6). A missile block on the last drop's path (its cell
+     at frame 8). UP+B: MP falls by 14; slot 0 is the Merman from the press frame until the frame after its last drop
+     is 32 px off the screen (each drop's place by Aria's arithmetic, which equals Aria's measured drops at frames 0,
+     1, 15, 16, 17, 30 and 45); hardware OAM on frames 1-20 is exactly the five 16 x 8 drops (8 px left and 5 px up of
+     their places of the frame before, flipped, the two cells by turns every two frames) and on frames 1-5 the 16 x 16
+     mouth at his whole pixel (16 px left, 34 up; on 4-5 flipped both ways, 35 up); the OBJ tiles and row 2 are its
+     (Aria's soul graphics entry 0); the sprite kept on the middle drop loses health once; the block breaks. Every
+     frame of the slot is a frame of its age (a lost frame fails it: five calls a frame lost frames on mars-demo).
 soma-souls-red-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_SOULS_RED_MUTATE), each must make the check fail:
@@ -54,8 +62,8 @@ MISSILE_BLOCK = 0x54
 RED_SOULS = 0x080E1598            # vanilla Aria: red soul records, 16 B (+6 cost)
 SOUL_GFX = 0x080E13BC             # vanilla Aria: soul graphics, 12 B (tiles, palette, sprites; 4-byte headers)
 THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B
-BAT, SKELETON = 2, 3              # equipped bytes
-SO_BAT, SO_BONE = 0x10, 0x11
+BAT, SKELETON, MERMAN = 2, 3, 4   # equipped bytes
+SO_BAT, SO_BONE, SO_MERMAN = 0x10, 0x11, 0x12
 T_BAT, T_BONE = 0x90, 0x80
 MUTS = {"none": "SOULS_MUT_RED_NONE", "noblocks": "SOULS_MUT_RED_NO_BLOCKS", "flat": "SOULS_MUT_BONE_FLAT"}
 
@@ -71,6 +79,21 @@ BAT_HALF = [0, 0, 0, 0, 8, 8, 8, 8, 8, 8, 16, 16, 24, 24, 24, 24, 32]           
 BONE_ARIA = [(-8.0, -26.0), (-8.5, -29.875), (-9.0, -33.625), (-9.5, -37.25), (-10.0, -40.75), (-10.5, -44.125)]
 BONE_MTX = [[-246, 68, 68, 246], [-219, 131, 131, 219], [-176, 185, 185, 176], [-120, 225, 225, 120],
             [-56, 249, 249, 56]]
+
+
+# (red_soul.py Merman): its five drops' places relative to his whole pixel at frames 0, 1, 15, 16, 17, 30, 45
+MER_ARIA = {0: [-6.9922, -7.9844, -8.9766, -9.9688, -10.9609], 1: [-7.9766, -9.9531, -11.9297, -13.9062, -15.8828],
+            15: [-20.9375, -35.875, -50.8125, -65.75, -80.6875], 16: [-22.6641, -39.3281, -55.9922, -72.6562, -89.3203],
+            17: [-23.5156, -41.0312, -58.5469, -76.0625, -93.5781], 30: [-33.875, -61.75, -89.625, -117.5, -145.375],
+            45: [-44.1875, -82.375, -120.5625, -158.75, -196.9375]}
+MER_ARIA_Y = {0: -26.0, 1: -26.0, 15: -26.0, 16: -25.875, 17: -25.625, 30: -11.0, 45: 32.125}
+
+
+def mer_drop(i, a):
+    """Drop i's place relative to his whole pixel at frame a, thrown left (Aria's arithmetic, m8-soma-souls.md 6)."""
+    n = a + (2 if a >= 16 else 1)
+    m = a - 15 if a >= 16 else 0
+    return -6 + (i + 1) * (-1024 * n + 4 * n * (n + 1)) / 1024, -26 + 64 * m * (m + 1) / 1024
 
 
 def s16(v):
@@ -367,6 +390,93 @@ def part_s(p, img, want):
     return r
 
 
+def part_m(p, img, out, want):
+    t = p.t
+    r = {}
+    clear_slots(t)
+    t.write(CMB + 5, 8, MERMAN)
+    t.write(SOMA_MP, 16, 80)
+    for _ in range(4):
+        hold_him(t)
+        t.run(1)
+    hx, hy = him(t)
+    r["him"] = (hx, hy)
+    want(all(abs(mer_drop(i, a)[0] - MER_ARIA[a][i]) < 1e-3 and abs(mer_drop(i, a)[1] - MER_ARIA_Y[a]) < 1e-3
+             for a in MER_ARIA for i in range(5)), "M: Aria's arithmetic does not give Aria's measured drops")
+    # a missile block on the last drop's path at frame 8
+    bx, by = int(hx + mer_drop(4, 8)[0]) // 16, int(hy + mer_drop(4, 8)[1]) // 16
+    cell_free = t.read(clip_addr(t, bx, by), 16) == 0
+    r["cell"] = (bx, by, cell_free)
+    if cell_free:
+        t.write(clip_addr(t, bx, by), 16, MISSILE_BLOCK)
+    t.write(ENEMY + 0x14, 16, 999)
+    mp0, d0 = t.read(SOMA_MP, 16), t.read(CMB + 0x0E, 16)
+    sy0 = t.read(BG1Y, 16) >> 2
+    sx0 = t.read(BG1X, 16) >> 2
+    rows, oam_bad = [], []
+    t.keys("UP+B")
+    for f in range(70):
+        if f == 2:
+            t.keys("none")
+        hold_him(t)
+        if f <= 14:                                  # the sprite kept on the middle drop while it flies
+            mx, my = mer_drop(2, f)
+            keep_on(t, int((hx + mx) * 4), int((hy + my) * 4))
+        h_before = t.read(ENEMY + 0x14, 16)
+        t.run(1)
+        sp = bytes(t.mem(SPEAR0, 0x18))
+        row = {"f": f, "on": sp[0], "age": sp[2], "mp": t.read(SOMA_MP, 16), "gone": sp[0x0C],
+               "hit": h_before - t.read(ENEMY + 0x14, 16), "cell": t.read(clip_addr(t, bx, by), 16)}
+        if 1 <= f <= 20:                             # OAM: the state of the frame before, all on screen
+            a = f - 1
+            exp = [(int(hx + mer_drop(i, a)[0]) - 8 - sx0, int(hy + mer_drop(i, a)[1]) - 5 - sy0, 16, 8,
+                    T_BAT + (4 if (a >> 1) & 1 == 0 else 2), 1) for i in range(5)]
+            if a < 5:
+                exp.append((hx - 16 - sx0, hy - 26 - 8 - (1 if a >= 3 else 0) - sy0, 16, 16, T_BAT,
+                            3 if a >= 3 else 1))
+            got = sorted(e[:6] for e in oam_row2(t))
+            if got != sorted(exp):
+                oam_bad.append((f, got, sorted(exp)))
+        if f == 6:
+            t.shot(os.path.join(out, "M-merman.png"))
+            sheet = gfx_entry(img, p.delta, 0, 0)
+            r["tiles_ok"] = ([bytes(t.mem(0x06010000 + (T_BAT + o) * 32, 32)) for o in (0, 1, 32, 33, 2, 3, 4, 5)]
+                             == [bytes(img[sheet + o:sheet + o + 32]) for o in (0x4C0, 0x4E0, 0x6C0, 0x6E0, 0x80, 0xA0,
+                                                                                0x280, 0x2A0)])
+            pal_at = gfx_entry(img, p.delta, 0, 1)
+            r["palette_ok"] = bytes(t.mem(0x05000200 + 0x42, 30)) == bytes(img[pal_at + 2:pal_at + 32])
+        rows.append(row)
+    r["rows"] = rows[:24]
+    want(mp0 - rows[1]["mp"] == 14, "M: UP+B did not throw the Merman for its cost (14): MP %d -> %d", mp0,
+         rows[1]["mp"])
+    want(rows[0]["on"] == SO_MERMAN, "M: slot 0 is not the Merman on the press frame: %r", rows[0])
+    # each drop goes the frame after its whole-pixel place is 32 px off the screen; the slot when all have gone
+    gone_at = []
+    for i in range(5):
+        off = next(a for a in range(200) if not (-32 <= int(hx + mer_drop(i, a)[0]) - sx0 <= 272
+                                                 and -32 <= int(hy + mer_drop(i, a)[1]) - sy0 <= 192))
+        gone_at.append(off + 1)
+    end = max(gone_at + [5])
+    life = [row["f"] for row in rows if row["on"] == SO_MERMAN]
+    r["gone_at"], r["life_end"] = gone_at, life[-1] + 1 if life else None
+    want(life == list(range(end)), "M: the slot is not out until its last drop goes (frame %d): %r", end,
+         (life[:1], life[-1:]))
+    r["oam_bad"] = oam_bad[:2]
+    want(not oam_bad, "M: the station's picture is not Aria's (five 16 x 8 drops 8 px left and 5 up of their places, "
+         "the 16 x 16 mouth on frames 1-5) on %d frames: %r", len(oam_bad), oam_bad[:1])
+    want(r.get("tiles_ok") and r.get("palette_ok"), "M: the tiles or colours are not the Merman's: %r",
+         (r.get("tiles_ok"), r.get("palette_ok")))
+    hits = [(row["f"], row["hit"]) for row in rows if row["hit"]]
+    r["hits"], r["dealt"] = hits, t.read(CMB + 0x0E, 16) - d0
+    want(len(hits) == 1 and hits[0][0] <= 1 and hits[0][1] == r["dealt"] > 0, "M: the sprite on a drop is not hit "
+         "once at once by what combat.c dealt: %r, dealt %d", hits, r["dealt"])
+    if cell_free:
+        broke = next((row["f"] for row in rows if row["cell"] == 0), None)
+        r["block_broke"] = broke
+        want(broke is not None and broke <= 9, "M: the missile block on the last drop's path did not break: %r", broke)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r")
@@ -392,6 +502,7 @@ def session(img_path, out, want):
             t.run(1)
         res["S"] = part_s(p, img, want)
         t.shot(os.path.join(out, "S-end.png"))
+        res["M"] = part_m(p, img, out, want)
     finally:
         t.close()
     return res

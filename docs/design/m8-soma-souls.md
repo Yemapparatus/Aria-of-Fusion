@@ -95,7 +95,7 @@ less). Kinds as section 2.
 |---|---|---|---|---|---|
 | 1 | Main Deck room 35, block (14, 65) | Bat (red) | P | a ring of sound about a point over him (measured, section 5; not "straight ahead") | built (5) |
 | 1 | Main Deck room 35, block (14, 65) | Skeleton (red) | P | a bone on an arc (variant 3 of a shared thrower) | built (5) |
-| 1 | Main Deck room 35, block (14, 65) | Merman (red) | P | a water jet | 0.20 |
+| 1 | Main Deck room 35, block (14, 65) | Merman (red) | P | a jet of five drops before him (section 6) | built (6) |
 | 2 | Main Deck room 47, block (4, 3) | Zombie Officer (yellow) | F | a jump while hurt heals him | 0.05 |
 | 2 | Main Deck room 47, block (4, 3) | Axe Armor (red) | P | a spinning axe on an arc | 0.20 |
 | 2 | Main Deck room 47, block (4, 3) | Iron Golem (yellow) | F | no flinch when hit; shares Aria's routine with the souls above | 0.02 |
@@ -262,9 +262,9 @@ byte, so on the station it swings for 50 (306 - 256); `souls_swing_atk` caps at 
 
 Lane O of round 3 (`m8-orchestration.md` 10: "the canisters in the survey's order"). The first canister (Main Deck room
 35) holds Grave Keeper, the Bat, the Skeleton and the Merman. Grave Keeper is an ability soul `hero.c` already runs,
-and lane P moves it out of that canister (its P5, the lead's note of 2026-11-18); the Merman is measured (below) and
-not built. Spike `tools/spikes/soma-souls/red_soul.py` (any red soul, by name); code `src/soma/souls.c` (`souls_red_*`)
-with seven marked hooks in `combat.c`; check `soma-souls-red` and `soma-souls-red-mars-demo`.
+and lane P moves it out of that canister (its P5, the lead's note of 2026-11-18); the Merman is measured below and
+built in section 6. Spike `tools/spikes/soma-souls/red_soul.py` (any red soul, by name); code `src/soma/souls.c`
+(`souls_red_*`) with seven marked hooks in `combat.c`; check `soma-souls-red` and `soma-souls-red-mars-demo`.
 
 **How Aria was measured** (VERIFIED, `red_soul.py`, the soma-combat lab's image: New as Soma, the soul owned and
 equipped by a poke of his player block, a hand-over to the room of arrival 0x8001, 40 frames walking LEFT, UP+B; then
@@ -302,13 +302,13 @@ animation 22 for all three, as for the spear.
   120), (-56, 249, 249, 56), and at frames 20, 40, 60, 80 the same rule. Its hit box 16 x 16 centred (read:
   `sub_08042884(e, 0x1010F8F8)`); a hit sets its +0x20 and nothing else for this variant (read: the blast is variant
   flag 0x100), so it flies on.
-- **The Merman** (`SkillMermanUse` 0x08026F74 and its drops `sub_08026DB8`, read; measured, not built): one entity at
-  his whole pixel and 26 px up that follows him and lives its animation's length (gone on frame 5), and five drops
-  made with it (graphics entry 0, the Winged Skeleton's sheet), at vx 1 to 5 px a frame forward, slowed by a 128th of
-  their first speed each frame (measured), a 16 x 16 box each; each leaves a splash once, and after 16 frames (read:
-  their +0xD counts 16 down) they move by another routine (`sub_0806D3D8`, not read: ASSUMED a fall under their
-  0.125 px gravity, +0x54), and go 32 px off the screen (margin 3, read). Its picture is a
-  16 x 8 cell per drop (tiles at 0x081CC148, found by the spike) and a 16 x 16 cell for the mouth.
+- **The Merman** (`SkillMermanUse` 0x08026F74 and its drops `sub_08026DB8`, read; measured; built in section 6): one
+  entity at his whole pixel and 26 px up that follows him and lives its animation's length (gone on frame 5), and five
+  drops made with it (graphics entry 0, the Winged Skeleton's sheet), at vx 1 to 5 px a frame forward, slowed by a
+  128th of their first speed each frame, a 16 x 16 box each; each leaves a splash once, and after 16 frames (read:
+  their +0xD counts 16 down) they fall under their 0.125 px gravity (+0x54; measured, section 6), and go 32 px off
+  the screen (margin 3, read). Its picture is a 16 x 8 cell per drop (tiles at 0x081CC148, found by the spike) and a
+  16 x 16 cell for the mouth.
 
 **On the station** (`souls.c`; VERIFIED by the check unless said):
 
@@ -359,10 +359,52 @@ animation 22 for all three, as for the spear.
   (0x03006700-0x0300677F) is still unused.
 
 Not built: their sounds (Aria plays song 0xE2 for the Bat on its throw and the variant's +0x10, 0xE6, for the bone;
-`sound.c` is lane E's, and the spear's own throw sound is not played on the station either); the Merman; the
+`sound.c` is lane E's, and the spear's own throw sound is not played on the station either); the
 thrower's other variants (Rock Armor 0, Waiter Skeleton 1, Bomber Armor 2, Giant Skeleton 4, Zombie Soldier 5: their
 flags ask for bounces, blasts and frame boxes); the bone thrown right (its matrix (cos, sin, -sin, cos) INFERRED from
 the left one and Aria's flip, not measured); how often Aria lets one Bat or bone hit the same enemy (one hit a throw,
 the spear's rule, ASSUMED; lane E's E9 measures Aria's rule for the Slime). Their damage on the station is the red
 souls' rule of `m8-soma-mode.md` 47 through `sc_red_hits`, which repeats `spear_hits`' two lines: lane E's E10 (the
 red souls' strength) should change both alike.
+
+## 6. Built (round 3): the first canister's Merman (2026-11-18)
+
+The first canister's last soul (section 5 has Aria's measurement). `src/soma/souls.c` (the Merman's branches of
+`souls_red_*`), one more symbol (`soma_a_red_merman_use`, its routine), the check `soma-souls-red`'s part M.
+
+- **Aria, measured further** (`red_soul.py Merman --frames 90 --again 30`; VERIFIED): the five drops' places follow one
+  closed form of the frame a: with n = a + 1 moves (a + 2 from frame 16, when Aria moves a drop twice: its last flying
+  move and its first falling one, read: `sub_0806D430` then `sub_0806D3D8` in the same frame), drop i (0-4) is at
+  -6 + (i + 1)(-n + n(n + 1) / 256) px from his whole pixel thrown left, and from frame 16 it falls by
+  0.125 m(m + 1) / 2 px, m = a - 15 (its +0x54 gravity); this equals the measured places of all five at frames 0, 1,
+  15, 16, 17, 30 and 45 to the 1/1024 px. Their hit boxes (16 x 16) are on from frame 0 to 15 and off from 16 (their
+  +0x72 bit 1, as for the Bat's empty frames). They are drawn 8 px left and 5 px up of their places, flipped thrown
+  left, the cell of sheet row 1 on frames 1-2 and row 0 on 3-4, by turns (all five alike); the mouth on frames 1-5,
+  16 px left and 8 px up of his whole pixel 26 px up, flipped, and on frames 4-5 flipped both ways 1 px higher. The
+  last two drops on screen went on frames 49 and 58 there. **A second UP+B on frame 30, the throw's animation over and
+  the drops still out, threw nothing and did not swing** (MP and animation unchanged): the drops count against the
+  record's "1 at once" (INFERRED from that and from each drop's deletion lowering Aria's count +0x131BE, read), and
+  Aria's refusal here is not the ordinary attack, against `m8-soma-mode.md` 45's reading for "as many out" (INFERRED
+  there; lane E's rule, not changed here: on the station the refused UP+B swings).
+- **On the station:** one `struct Spear` slot (0x12) for the whole Merman, so the drops count against "1 at once" as in
+  Aria. The drops' places are the closed form of the slot's age (no RAM); +0xC holds which drops have gone and which
+  were off the screen at the end of the frame before (gone now, as Aria's state 3). Each frame while they fly, their
+  boxes go through `sc_red_hits` and their middles through `ClipdataProcess` with the missile's action, merged into one
+  call each: the drops fly in one row, each within 15 px of the next (16 x 16 boxes overlapping), and the outermost
+  leave the screen first, so the union is one box and every cell between the outer middles holds a middle (INFERRED
+  from the closed form). The first build made five calls of each a frame: on the mars-demo base the game then lost
+  frames (the slot's age stood still on frames 3 and 5 of the check, VERIFIED), which the merged calls do not.
+  The mouth follows his place each frame (soma.c's state, as Aria's parent follows him) and is drawn from its
+  16 x 16 cell; thrown right its place mirrored (16 px right of the left one; INFERRED, not measured).
+  OBJ tiles 0x90-0x91 and 0xB0-0xB1 (the mouth), 0x92-0x95 (the drops' two cells): inside the Bat's, the same
+  time-share. OBJ row 2: graphics entry 0's colours (the Winged Skeleton's palette).
+- **Hits:** one hit a sprite a throw for the five drops together (the slot's mask, the spear's rule). In Aria each drop
+  is its own entity and may hit an enemy the others hit (not measured: ASSUMED one hit, as for the other red souls).
+- **The check** (part M, after B and S in the same session; his red soul poked to the Merman, byte 4): MP 80 to 66;
+  the slot lives from the press frame to the frame after its last drop is 32 px off the screen (58 there, 44 for the
+  fastest drop on mars-demo); hardware OAM on frames 1-20 is exactly the five drops and the mouth as measured; the
+  tiles and row 2 are entry 0's; the sprite kept on the middle drop loses 3 once; a missile block on the last drop's
+  path breaks on frame 8. VERIFIED on the vanilla and mars-demo bases. Mutations `none` and `noblocks` fail part M
+  as well (recorded in `build/mut-souls-red-none/`, `-noblocks/`).
+
+Not built: the Merman's splashes (`sub_0802DAD4`, one a drop at its +0xD = +0xB: a visual only), its sound (0xED).
