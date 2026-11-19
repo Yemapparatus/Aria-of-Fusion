@@ -107,7 +107,7 @@ def station_row(t):
             "flame_at": [(int.from_bytes(fl[8 * i:8 * i + 2], "little", signed=True),
                           int.from_bytes(fl[8 * i + 2:8 * i + 4], "little", signed=True)) for i in range(4)],
             "nums": [nm[8 * i + 6] for i in range(3)], "guard": t.read(GUARD, 8), "door": list(t.mem(DOOR, 4)),
-            "oam": soul_oam(t)}
+            "oam": soul_oam(t), "svx": s32(bytes(t.mem(S_X + 8, 4)), 0)}
 
 
 def run_check(img, out, want):
@@ -350,7 +350,9 @@ def judge(castle, station, fn, want):
             for k in ks:
                 want(b["sp"][k]["on"] in (1, 2), "station spear: spear %d did not live on into room 21", k)
                 o0 = (a["sp"][k]["x"] - a["sx"], a["sp"][k]["y"] - a["sy"])
-                o1 = (b["sp"][k]["x"] - b["sx"], b["sp"][k]["y"] - b["sy"])
+                # round 4 (m8-soma-engine-r4.md 4): his speed goes on through a door, so on that frame he also moves by
+                # the speed he had (struct SomaState +0xC, kept); his place at the room change is his place less it
+                o1 = (b["sp"][k]["x"] - (b["sx"] - a["svx"]), b["sp"][k]["y"] - b["sy"])
                 info["offsets"] = [o0, o1]
                 want(o0 == o1, "station spear: spear %d's offset from him %r before the hatch, %r after", k, o0, o1)
         elif name == "mandragora":

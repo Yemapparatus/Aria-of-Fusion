@@ -110,3 +110,56 @@ unchanged) and no OAM entry of the numbers' tiles in the 27 frames after it. VER
 problem: a number made, its entries on frames 1-21, 23, 25 and 27 after the hit, as built in round 2
 (`build/mut-faults-num/`). `soma-souldoor` no longer writes a number into struct Nums before the hatch (there is none
 to end at a door); PASS.
+
+## 4. His speed through a vertical room change (the lead's "position seems to reset")
+
+The lead, 2026-11-19: "Soma's position seems to reset when going through vertical room transitions, this is making it
+hard to make some jumps".
+
+### 4.1 Fusion, read and measured
+
+- **Read** (mf `room.c` `RoomReset`, `connection.c` `ConnectionCheckEnterDoor`, `bg_clip.c`; VERIFIED): a door puts the
+  body at the destination door's own arrival point (x = its `xStart` block + `xExit` + 8 px, y = its row below `yEnd` +
+  `yExit` - 1 sub-pixel, less the offset kept at a hatch; at a NO_HATCH door, the vertical ones, no offset), so **Fusion
+  centres Samus on a vertical door too**; nothing on the door's path writes her velocities. Vertical doors are clip rows
+  of the behaviours VERTICAL_UP_TRANSITION and VERTICAL_DOWN_TRANSITION, tested every other frame
+  (`BgClipCheckTouchingSpecialClipdata`) at points a quarter and three quarters of the body's height above its feet.
+- **Measured** (spike `tools/spikes/soma-mode/vdoor.py`; the check below; VERIFIED): Samus falling through Sector 1 room
+  21's pit (its cover opened in RAM) into room 51 at 4800 (his units, sub-pixels << 8 a frame; her yVelocity -150) goes
+  on at 5184 (-162: two frames of her gravity); her x from 670 to door 111's 1664. Soma the same fall: 4256 before, 0
+  after (296 a frame later), his x likewise centred. Samus put at rest at a vertical door's arrival point (the Main
+  Deck's room 34 through door 75, a warp as `soma-boss` does it) is sent back through the door at once and goes to
+  and fro between rooms 34 and 40 (looked at in the spike's rows): a body at rest in a vertical door's row goes back.
+- **So** his re-seed (`soma.c`: Fusion moved the body, his state is set from it) zeroed his speed at every room change:
+  a jump up through a vertical door arrived at rest, fell back into the door and came out in the room below again (the
+  "reset" the lead saw); a fall restarted from rest. The centring is Fusion's own and the same for Samus.
+
+### 4.2 Built (`soma.c` `soma_update`, the re-seed)
+
+When the room changed under him (gCurrentArea or gCurrentRoom differs from combat.c's struct Door, the room he was last
+placed in) and his state was already seeded, his speed (`S.vx`, `S.vy`), his fall's second acceleration and the
+Hippogryph's rise (`MV.hippo`, `MV.hippoUsed`) go on; his place is Fusion's, as before. Every other re-seed (a first
+seed, an arrival, an elevator, a sprite moving him) is as before. Aria's player entity keeps its own speed across a
+room's edge (INFERRED: Aria's rooms scroll into each other; not measured for this piece). No RAM, tiles or patch sites.
+
+### 4.3 The check: `soma-vdoor` (and `-mars-demo`)
+
+`tools/emu_checks/soma_vdoor.py`, two tracer sessions (about 20 s): D, Samus then Soma falling from room 21 into room
+51 (the reference: her speed kept); U, Soma in the Main Deck's room 24, on the floor of its shaft, the Hippogryph (UP+L)
+through its top door 50 into room 34: his rise on his first update there is his rise before less a frame's gravity
+(-6760 to -6296), his feet go 87 px above door 76's arrival point, and when he falls back through door 76 into room 24
+he goes on down its shaft.
+
+VERIFIED, this session: `soma-vdoor` PASS, `soma-vdoor-mars-demo` PASS (the MARS bases leave room 21's pit open: the
+walk stops short of it). Mutation `SOMA_VDOOR_MUTATE=reset` (`SOMA_MUT_VDOOR_RESET`, a door stops him as before): FAIL, 4
+problems: D (4088 before, 296 after), U's rise (352 in room 34), U's height (none), and back in room 24 he stood at
+door 50's arrival point and was sent up again (`build/mut-vdoor-reset/`).
+
+Changed with it: `soma-souldoor`'s spear (its offset from him across the hatch): on the frame of the room change he now
+also moves by the speed he walked with, so the offset is taken from his place less that move.
+
+### 4.4 Not done
+
+- A slide or a back-dash still ends at a door (the re-seed's crouch-or-stand rule, as before).
+- Not walked by the lead's own route: which jumps were hard was not named; the shafts of the Main Deck (rooms 24, 34,
+  40) and Sector 1's pit are the cases run.

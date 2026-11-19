@@ -1758,16 +1758,33 @@ u32 soma_update(void)
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
         s32 ox = S.x, oy = S.y;         /* m8-soma-engine-r3 2: his place before, for his souls (sc_room_moved) */
+        /* Round 4 (the lead, 2026-11-19: "Soma's position seems to reset when going through vertical room transitions,
+         * this is making it hard to make some jumps"; m8-soma-engine-r4.md 4). Fusion's door puts the body at the door's
+         * own arrival point (mf RoomReset: x the door's, y the door's less the offset kept at a hatch) and keeps its
+         * speed (nothing of the door's path writes gSamusData's velocities; measured: Samus falls through Sector 1 room
+         * 21's pit into room 51 at -156 and goes on at -162). This re-seed zeroed his: arriving at rest in a vertical
+         * door's row, Fusion sent him straight back through the door (as it does Samus put there at rest, measured),
+         * so a jump up through one fell back and a fall restarted from rest. At a door (the room changed under him, his
+         * state already seeded) his speed, his fall's second acceleration and the Hippogryph's rise go on, as Aria's
+         * player entity keeps its own across a room's edge. */
+        u32 door = S.init && (*(volatile u8 *)0x0300002C != *(volatile u8 *)0x030067C4
+                              || *(volatile u8 *)0x0300002D != *(volatile u8 *)0x030067C5);
+        /* (mf gCurrentArea, gCurrentRoom against combat.c struct Door +0, +1: the room he was last placed in) */
+#ifdef SOMA_MUT_VDOOR_RESET         /* the soma-vdoor check's breakage: a door stops him, as before round 4 */
+        door = 0;
+#endif
         S.x = (s32)d->xPosition << 8;
         /* soma-fix: a position above the room (an elevator rides in from y < 0) is a small negative number. */
         S.y = (s32)(d->yPosition >= 0xC000 ? (s32)d->yPosition - 0x10000 : (s32)d->yPosition) << 8;
-        S.vx = 0;
-        S.vy = 0;
+        if (!door) {
+            S.vx = 0;
+            S.vy = 0;
+            MV.hippo = 0;
+            MV.hippoUsed = 0;
+        }
         S.init = 1;
         MV.trail = 0;               /* m5: a room load ends a move's afterimages and the Hippogryph rise */
         BDC.flag = 0;               /* m8-soma-engine-r3 1: and Aria's back-dash flag */
-        MV.hippo = 0;
-        MV.hippoUsed = 0;
         LAD.kind = 0;               /* m8: a room load ends a ladder */
         {
             extern void sc_room_moved(s32 ox, s32 oy);
