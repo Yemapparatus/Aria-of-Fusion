@@ -7,6 +7,10 @@ tools/spikes/hero-sound/aria_probe.py reads it) mapped to song ids through the i
 a player's header changes or its status goes from idle to busy. Writes build/soma-combat/sound-<tag>/sound.json.
 
     SOUL="Black Panther" python3 tools/spikes/soma-mode/sound_probe.py [ARRIVAL] [SCRIPT]
+    RED=38 MP=200 TAG=mandragora python3 tools/spikes/soma-mode/sound_probe.py 0x8001 "UP+B:3,none:80"
+
+RED=n (round 3, m8-soma-engine-r3.md 7) gives and equips Aria's red soul byte n (38 Mandragora) as well; TAG names the
+output folder (default: the blue soul's name); MP=n his MP (and maximum) before the script.
 
 SCRIPT is "KEYS:frames,..." (KEYS "none" or keys joined with "+").
 """
@@ -29,7 +33,7 @@ def main():
     script = sys.argv[2] if len(sys.argv) > 2 else DEFAULT
     steps = [(k, int(n)) for k, n in (s.split(":") for s in script.split(","))]
     soul_name = os.environ.get("SOUL", "Giant Bat")
-    tag = soul_name.lower().replace(" ", "-")
+    tag = os.environ.get("TAG", soul_name.lower().replace(" ", "-"))
     lab = L.Lab("sound-" + tag, None, variant="lab-spear")
     img = open(lab.img, "rb").read()
     names = [string(img, lab.delta, 0x11A + i) for i in range(25)]
@@ -44,7 +48,14 @@ def main():
         lab.aria_goto(arrival)
         t.write(A_BLUE_INV + soul // 2, 8, t.read(A_BLUE_INV + soul // 2, 8) | (1 << (4 * (soul & 1))))
         t.write(A_BLUE, 8, soul)
-        t.write(L.A_MP, 16, 80)
+        if "RED" in os.environ:
+            red = int(os.environ["RED"], 0)
+            t.write(L.A_RED_INV + red - 1, 8, 1)
+            t.write(L.A_RED, 8, red)
+        mp = int(os.environ.get("MP", "80"), 0)       # MP=200 for Mandragora (its cost 110)
+        if mp > 80:
+            t.write(L.A_MP + 4, 16, mp)
+        t.write(L.A_MP, 16, mp)
         t.keys("LEFT")
         t.run(40)
         t.keys("none")

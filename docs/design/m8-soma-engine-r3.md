@@ -823,3 +823,60 @@ swing's worth 255 (capped) and the Hornoad's 25 against 7 (`build/mut-balance-ha
 - The swing's worth is still capped at 255 (WeapState +2 is a byte; `m8-soma-mode.md` 47's list): a weapon's ATK is at
   most 130 (weapon 39, read), so only a high STR with yellow STR souls reaches it (INFERRED).
 - `m8-soma-souls.md` (lane O's) still says Burtgang has ATK 306: for the integration to correct.
+
+## 7. The Giant Ghost's and Mandragora's sounds (E13, first part)
+
+`m8-soma-mode.md` 35 and 38 left both silent on the station ("its sound (song 0x8D on its coming out, read)"; "the
+ghost's (0x8D) and Mandragora's (0xDF) sounds"). Built as the Giant Bat's (section 38 there): `src/soma/sound.c`
+(`SOMA_SND_GHOST`, `SOMA_SND_MANDRAGORA`), one call each in `src/soma/combat.c`.
+
+### 7.1 Aria, read and measured
+
+- **Read** (cvaos asm `code_080211F0.s`; VERIFIED): `Skill_Witch_GiantGhost_Use` (0x0802F96C) calls `PlaySong(0x8D)` once,
+  in the branch that sets the Giant Ghost up (its tiles, palette and animation set loaded, its box 0x2830D8E8);
+  `SkillMandragoraUse` (0x0802AD78) calls `PlaySong(0xDF)` once, in its state 0 (the set-up, before its white fade).
+  Neither routine plays anything else (the only other `PlaySong` in the ghost's routine, 0x97, is the Witch's branch).
+- **The songs** (Aria's `gSongTable` at vanilla 0x0827CD38, read from the user's ROM; VERIFIED): 141 (0x8D) and 223
+  (0xDF) are one-track songs of music player 2, the player of his swing (priorities 50 and 65), so on the station they
+  go through Fusion's track group 3, her weapons' group (sound.c's map, `m4-sound.md`).
+- **Measured** (`tools/spikes/soma-mode/sound_probe.py`, the castle room of arrival 0x8001; VERIFIED): with the Giant
+  Ghost, R: song 141 on player 2 on the frame after the press; R again (it leaves): nothing. With Mandragora (`RED=38
+  MP=200`; the spike now takes a red soul and MP), UP+B: song 223 on player 2 on the frame after the press, nothing
+  else. (With 80 MP, below Mandragora's cost of 110, Aria swings instead: the Knife's 201 and a voice, 403.)
+
+### 7.2 Built
+
+- `sound.c`: `SONG_GHOST` 141 and `SONG_MANDRAGORA` 223; events 9 and 10 put the song in the unit's one-frame delay
+  (`SND_LATER`, the dash's way, or at once if a voice already waits), because the station makes the ghost and the
+  Mandragora on the press frame and Aria's entity plays it in its first update, the frame after. Under the same
+  `SOMA_SND_MUT_SOULS` as the bat's and the dash's.
+- `combat.c`: `guard_step` asks for event 9 when the Giant Ghost comes on (R with MP); `sc_soul_throw` asks for event 10
+  when a Mandragora is thrown (after its MP is taken). Nothing runs on ordinary frames (2.7's GOTCHA).
+
+### 7.3 The check: `soma-sounds` parts G and M
+
+`tools/emu_checks/soma_sounds.py` (both bases), after its B and D: G, the blue soul set to the Giant Ghost (6), R: song
+141 started once, on the frame after the press, its Aria header the one copied for group 3, and group 3 playing the
+copy; R again: nothing of his. M, the red soul set to Mandragora (38), MP 120, UP+B: song 223 the same way, and MP
+below 20 after (it was thrown). VERIFIED, this session: `soma-sounds` PASS and `soma-sounds-mars-demo` PASS. Mutations
+(`SOMA_SOUNDS_MUTATE`):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| `none` (`SOMA_SND_MUT_SOULS`) | none of the four souls' sounds | FAIL, 4 problems: B, D, G, M (`build/mut-sounds-none-r3/`) |
+| `now` (`SOMA_SND_MUT_NOW`, new) | the ghost's and Mandragora's on the press frame | FAIL, 2 problems: G and M started on frame 0 (`build/mut-sounds-now-r3/`) |
+
+Also run after the change, each PASS: `soma-ghost`, `soma-mandragora-mars-demo`, `soma-weapon-gfx-mars-demo` (the
+lag-sensitive swing).
+
+### 7.4 Resources and not done
+
+- No RAM (sound.c's own `SND_LATER`), OBJ tiles, palette rows, patch sites or symbols. Build define `SOMA_SND_MUT_NOW`.
+- Not built: Mandragora's white flash, particles and transparency (`m8-soma-mode.md` 36), the armour's particles; a
+  sound for the Flying Armor, Buer or the spear and the Slime (not looked for in Aria).
+
+### 7.5 The suite
+
+Run as in 1.8, the tree as committed (VERIFIED, this session): 187 unit tests OK, 225 emulator checks PASS, no FAIL, no
+SKIP (no new check names: G and M are parts of `soma-sounds`; section 6's change is in `soma-balance`). This run also
+covers section 6's commit, whose image is the same.

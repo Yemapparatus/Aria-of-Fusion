@@ -784,9 +784,11 @@ u32 sc_soul_throw(u32 grounded)
         sp->vy = (s32)((u32)SL_LIFE << 16 | (sp->right ? a : 0x8000 - a));
         sp->on = SL_ON;
     } else if (C.soul == SOUL_MANDRAGORA) {
+        extern void soma_snd(u32 ev);
         sp->x = ((S_X >> 10) << 10) + (sp->right ? MD_FRONT : -MD_FRONT);
         sp->y = ((S_Y >> 10) << 10) - MD_UP;
         sp->on = MD_ON;
+        soma_snd(10);                   /* m8-soma-engine-r3 7: Aria's 0xDF (sound.c SOMA_SND_MANDRAGORA) */
     }
     C.hitMask[slot] = 0;
     C.kind = grounded ? 4 : 5;
@@ -1112,6 +1114,10 @@ static void guard_step(void)
             G.starts++;
             if (G.blue == SOUL_BUER)
                 flames_begin();         /* m8 40 */
+            if (G.blue == SOUL_GIANT_GHOST) {
+                extern void soma_snd(u32 ev);
+                soma_snd(9);            /* m8-soma-engine-r3 7: Aria's 0x8D as it comes out (sound.c SOMA_SND_GHOST) */
+            }
         } else if (G.on == 1) {
             G.on = 2;
         }
