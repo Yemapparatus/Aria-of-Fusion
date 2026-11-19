@@ -2095,3 +2095,28 @@ What this fixes:
 - **The dive kick** is an ability placed as one soul of the pool at random. **Reading:** down and A in the air gives
   it in place of the air slide built earlier while it is on, it can be switched off as the ability souls are, and he
   rebounds off enemies as in Aria (to be measured there).
+
+**The lead, the same evening:**
+
+> Instead have Hippogryph break those shinespark blocks and add that to the logic.
+>
+> * There was a crazy amount of lag in the big room full of Novas prior to the Wide Beam X. I think it was called by
+>   all the Novas
+> * Implement the Doppelganger feature from Dawn of Sorrow and the Coppersoul QoL. You should be able to message the
+>   Diamondsoul workspace and get the code for that feature pretty easily
+
+What this fixes:
+
+- **Hippogryph breaks the shinespark blocks struck from straight below**, and the logic says so (the Reading above,
+  confirmed). Black Panther keeps the horizontal ones.
+- **The lag in the big room of Novas before the Wide Core-X** (Sector 3) is a repair for round 4: measured first
+  (the lead's guess, all the Novas at once, is ASSUMED until then).
+- **The Doppelganger:** two soul sets, A and B, swapped on the fly as in Dawn of Sorrow. VERIFIED (read
+  `<diamondsoul>/docs/re/qol-options.json`, `enableDoppelganger`): in the CopperSoul QoL patch SELECT swaps the
+  sets, UP+SELECT opens the map, and Left/Right in the soul menu switches between A and B.
+- **Not copied:** VERIFIED (read `<diamondsoul>/README.md` credits and `docs/QOL-ENGINE.md`): diamondsoul's QoL
+  engine writes CopperSoul's own pre-assembled code templates, extracted from dacoyaqi's patcher, which has no
+  licence. The lead's licence entry above (2026-11-11) names "no CopperSoul QoL templates", and `THIRD-PARTY.md`
+  lists them as read for understanding only. So the code is not taken from diamondsoul; how the feature is built is
+  asked of the lead (our own code from the behaviour above, or dacoyaqi's permission as fusecv gave for the relink
+  list).
