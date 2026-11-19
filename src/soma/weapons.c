@@ -20,7 +20,14 @@
  * Resources (lane W, m8-orchestration.md 8): OBJ tiles 0x10-0x1F and 0x30-0x3F (16 columns by 2 rows), OBJ palette row
  * 1 (through soma_gfx.c's palette buffer), IWRAM 0x03006540-0x03006587 (struct Wd), EWRAM 0x02018000-0x02019BFF (the
  * turned picture, 1 KiB, and two parts unpacked in transparent fields, 2 x 3 KiB; inside the 12 KiB block
- * port-ram-watch.md measured free in Fusion, 0x02018000-0x0201AFFF). */
+ * port-ram-watch.md measured free in Fusion, 0x02018000-0x0201AFFF).
+ *
+ * The heavy weapon's time (m8-soma-weapons.md 18): a turned picture costs the frame it is drawn on, and a frame that
+ * runs past its V-blank (a lag) puts the whole station a frame behind Aria from then on, his swing included (measured:
+ * without a lag the station shows the same turn step as Aria on every frame, t = 1 on the frame after the press). The
+ * turn and the unpack run as ARM code from IWRAM (weapons_iw.s, 0x03006840 on, unit.json "iwram") when the range holds
+ * this image; a turn whose picture the buffer already holds is not made again; the parts of a heavy weapon's first
+ * frame are unpacked on the frames before the press. IWRAM 0x0300659C-0x030065AB: struct Wc, their state. */
 
 #include "numbers.h"
 
@@ -32,9 +39,25 @@ typedef int s32;
 typedef unsigned u32;
 
 /* SW_MUT (build define, test images only): 1 every weapon drawn with the Knife's sheet (the fault this piece repairs);
- * 2 heavy weapons drawn unturned. */
+ * 2 heavy weapons drawn unturned; 5 a heavy swing's first frame runs past its V-blank (an empty loop of a frame's
+ * length: the lag that put the station a frame behind Aria); 6 the IWRAM copies never used (the cartridge's loops). */
 #ifndef SW_MUT
 #define SW_MUT 0
+#endif
+
+/* SW_PROF (spike images only, tools/spikes/soma-weapon-timing/): the scanline (REG_VCOUNT) at the steps of a heavy draw,
+ * in lane W's unused IWRAM 0x030065B0-0x030065B6. SW_BURN=n (spike images only): n more turns of an empty loop on every
+ * heavy frame, to find how much time the frame has left. SW_ROM (spike images only): as before this piece, the
+ * cartridge's loops, nothing unpacked ahead, every turn made. */
+#ifdef SW_PROF
+#define PROF(i) (((volatile u8 *)0x030065B0)[i] = *(volatile u8 *)0x04000006)
+#else
+#define PROF(i) ((void)0)
+#endif
+#if defined(SW_ROM) || SW_MUT == 6
+#define SW_FAST 0
+#else
+#define SW_FAST 1
 #endif
 
 extern const u8 sa_aria_weapons[];                  /* records, 59 x 28 B */
@@ -89,7 +112,55 @@ struct Wd {                 /* at 0x03006540 (lane W's IWRAM, 0x03006540-0x03006
 };
 #define WD (*(volatile struct Wd *)0x03006540)
 
+struct Wc {                 /* at 0x0300659C (lane W's unused reserve after struct Ws; m8-soma-weapons.md 18) */
+    u32 key[2];             /* +0 the picture SW_BUF's columns 0-7 and 8-15 hold (turn_key), 0 none */
+    u8 gen[2];              /* +8 each SW_TEX field's unpacks, counted (a field's content changes with it) */
+    u8 iw;                  /* +A the last heavy frame's loops ran from IWRAM */
+    u8 ahead;               /* +B parts unpacked on a frame before the press */
+    u16 skipped;            /* +C turns not made: the buffer held the picture */
+    u8 iwCopies;            /* +E times the IWRAM image was copied in */
+    u8 foreign;             /* +F frames (a heavy draw or an unpack ahead) that found the IWRAM range neither this
+                             * image nor all zero */
+};
+#define WC (*(volatile struct Wc *)0x0300659C)
+
 static const u8 *rec_of(u32 w) { return sa_aria_weapons + (w < 59 ? w : 0) * 28; }
+
+/* The IWRAM copies (weapons_iw.s): copied in from the cartridge when the range reads all zero (Fusion's start-up clears
+ * IWRAM below 0x03007E00, so after every boot and crossing); called only while both sentinel words read right (a
+ * range that is neither is someone else's: then the cartridge's loops run). As the Samus unit's in Aria (samus.c
+ * sm_iw_ready); the two never meet, as each engine's start-up clears IWRAM. */
+#define SW_IW_MAGIC 0x57495753u                     /* "SWIW": .iwram_head; .iwram_tail holds its complement */
+__attribute__((section(".iwram_head"), used)) const u32 sw_iw_head = SW_IW_MAGIC;
+__attribute__((section(".iwram_tail"), used)) const u32 sw_iw_tail = ~SW_IW_MAGIC;
+extern u32 __iwram_start[], __iwram_end[], __iwram_load[];
+extern void sw_turn_iw(const u8 *tex, volatile u32 *buf, s32 pa, s32 pb, s32 pc, s32 pd);
+extern void sw_unpack_iw(const u8 *sheet, u32 txty, volatile u8 *out);
+
+static u32 sw_iw_ready(void)
+{
+    volatile u32 *p = (volatile u32 *)__iwram_start, *e = (volatile u32 *)__iwram_end;
+    const u32 *src = (const u32 *)__iwram_load;
+    if (!SW_FAST)
+        return 0;
+    if (*(volatile const u32 *)&sw_iw_head == SW_IW_MAGIC && *(volatile const u32 *)&sw_iw_tail == ~SW_IW_MAGIC)
+        return 1;
+    if (!*(volatile const u32 *)&sw_iw_head && !*(volatile const u32 *)&sw_iw_tail)
+        for (; p < e && !*p; p++)
+            ;
+    if (p != e) {
+        if (WC.foreign != 0xFF)
+            WC.foreign++;
+        return 0;
+    }
+    for (p = (volatile u32 *)__iwram_start; p < e; p++)    /* (no DMA: Fusion's V-blank uses DMA 3 too) */
+        *p = *src++;
+    WC.iwCopies++;
+    return *(volatile const u32 *)&sw_iw_head == SW_IW_MAGIC && *(volatile const u32 *)&sw_iw_tail == ~SW_IW_MAGIC;
+}
+
+/* Called through a register only (a BL from the cartridge cannot reach IWRAM, and IWRAM code is ARM). */
+#define IW_CALL(fn) ({ __typeof__(&(fn)) f_ = &(fn); __asm__("" : "+r"(f_)); f_; })
 
 /* Row 1's colours: the palette of the weapon in his hands (soma_gfx.c soma_update_graphics). */
 const u16 *sw_palette(void)
@@ -171,17 +242,35 @@ static const u16 NIB[256] = { NB64(0), NB64(64), NB64(128), NB64(192) };
  * a part with the frame before or keeps it (a frame change unpacks one part, not two: the station lagged a frame at
  * every frame change of Claimh Solais when both were unpacked, measured). avoid: the field the frame's other part
  * holds. */
-static u32 tex_field(const u8 *sheet, u32 tx, u32 ty, u32 avoid)
+static u32 tex_held(const u8 *sheet, u32 tx, u32 ty)
 {
-    u32 y, x, k;
+    u32 k;
     for (k = 0; k < 2; k++)
         if (WD.texSheet[k] == (u32)sheet && WD.texPos[k] == (ty << 8 | tx))
             return k;
+    return 2;
+}
+
+static u32 tex_field(const u8 *sheet, u32 tx, u32 ty, u32 avoid, u32 fast)
+{
+    u32 y, x, k = tex_held(sheet, tx, ty);
+    if (k < 2)
+        return k;
     k = avoid == 0 ? 1 : 0;
     if (!WD.texSheet[k]) {      /* the border is cleared once a start-up (Fusion clears IWRAM, so struct Wd, then) */
         volatile u32 *f = (volatile u32 *)(SW_TEX + k * TEX_FIELD);
         for (x = 0; x < TEX_FIELD / 4; x++)
             f[x] = 0;
+    }
+    WC.gen[k]++;
+    for (x = 0; x < 2; x++)     /* the turned pictures made from this field's old content are not this field's now */
+        if (WC.key[x] && ((WC.key[x] >> 18) & 1) == k)
+            WC.key[x] = 0;
+    if (fast) {
+        IW_CALL(sw_unpack_iw)(sheet, ty << 8 | tx, SW_TEX + k * TEX_FIELD + TEX_PAD);
+        WD.texSheet[k] = (u32)sheet;
+        WD.texPos[k] = (u16)(ty << 8 | tx);
+        return k;
     }
     for (y = 0; y < 32; y++) {
         const u32 *src = (const u32 *)(sheet + ((ty + y) >> 3) * 0x200 + (tx >> 3) * 32 + ((ty + y) & 7) * 4);
@@ -235,6 +324,57 @@ static __attribute__((noinline)) void turn32(const u8 *tex, volatile u32 *buf, s
 }
 #undef PX
 
+/* The turned picture of the part in field k into the buffer's columns col.. col + 7, from IWRAM when fast, unless those
+ * columns hold it already: the same field's same unpack turned by the same angle the same way (the last steps of a
+ * heavy swing keep their angle, and a frame keeps its parts; measured, m8-soma-weapons.md 18). */
+static void turn_part(u32 k, u32 col, s32 ang, u32 left, s32 pa, s32 pb, s32 pc, s32 pd, u32 fast)
+{   /* key: which field, the angle and the facing (tex_field clears a key whose field it unpacks again) */
+    u32 b = col >> 3, key = 1u << 20 | k << 18 | left << 17 | ((u32)ang & 0xFFFF);
+    const u8 *tex = (const u8 *)(SW_TEX + k * TEX_FIELD + TEX_PAD);
+#ifndef SW_ROM
+    if (b < 2 && WC.key[b] == key) {
+        WC.skipped++;
+        return;
+    }
+#endif
+    if (fast)
+        IW_CALL(sw_turn_iw)(tex, SW_BUF + col * 8, pa, pb, pc, pd);
+    else
+        turn32(tex, SW_BUF + col * 8, pa, pb, pc, pd);
+    WD.renders++;
+    if (b < 2)
+        WC.key[b] = key;
+}
+
+/* An idle frame (no swing) with a heavy weapon in his hands: one part of the first frame of its animation unpacked if
+ * neither field holds it, so that the press frame turns the parts only (that frame unpacked both parts and ran past
+ * its V-blank on the MARS demo base, measured). */
+static void unpack_ahead(void)
+{
+    const u8 *rec = rec_of(W_WEAPON), *sp, *an, *fr, *parts, *sheet;
+    u32 np, i, held[2] = { 2, 2 };
+    if (rec[8] != 1)
+        return;
+    sp = sa_aria_weapon_sprites[rec[0x13]];
+    sheet = sa_aria_weapon_gfx[SW_MUT == 1 ? 4 : rec[0x12]] + 4;
+    an = rdp(rdp(sp + 12) + 4 * rec[0x14]);
+    fr = rdp(sp + 4) + 16 * an[4];
+    np = fr[5];
+    parts = rdp(fr + 12);
+    for (i = 0; i < np && i < 2; i++) {
+        const u8 *p = parts + 12 * i;
+        if (p[6] != 32 || p[7] != 32)
+            return;
+        held[i] = tex_held(sheet, p[4], p[5]);
+    }
+    for (i = 0; i < np && i < 2; i++)
+        if (held[i] == 2) {     /* one a frame, beside the other part's field */
+            tex_field(sheet, parts[12 * i + 4], parts[12 * i + 5], held[i ^ 1], sw_iw_ready());
+            WC.ahead++;
+            return;
+        }
+}
+
 /* soma_gfx.c sa_hero_draw, before his body (Aria draws the weapon in front of him: its OAM entry comes first). bx, by:
  * his body cell's top-left on screen; left: he faces left. Writes the weapon's entries from slot, leaving room for his
  * body's two; returns the next slot. */
@@ -249,6 +389,10 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
     WD.firstSlot = (u8)slot;
     if (!s || C_KIND < 1 || C_KIND > 3) {
         WD.want = 0;
+#ifndef SW_ROM
+        if (!s)
+            unpack_ahead();
+#endif
         return slot;
     }
     r = s - 1;
@@ -351,10 +495,24 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
         u32 b16 = rec[0x16], t = r + 1, last = b16 == 0 ? 16 : 12, per = b16 == 0 ? 5 : 4;
         s32 step = b16 == 0 ? 0x980 : 0xCC0, ang, off, sn, cs, pa, pb, pc, pd, m0, m1, m2, m3, ex, ey;
         u32 field = 2;          /* the SW_TEX field of the frame's part before, 2 none */
+        u32 fast, hold1;        /* the field that holds the frame's second part already, 2 none */
         if (t >= sa_aria_heavy_life[b16]) {
             WD.want = 0;
             return slot;
         }
+        PROF(0);
+#ifdef SW_BURN
+        for (i = 0; i < SW_BURN; i++)
+            __asm__ volatile("");
+#endif
+#if SW_MUT == 5
+        if (t == 1)             /* the mutation: about a frame's worth of cycles on the press frame */
+            for (i = 0; i < 40000; i++)
+                __asm__ volatile("");
+#endif
+        fast = sw_iw_ready();
+        WC.iw = (u8)fast;
+        hold1 = np > 1 ? tex_held(sheet, parts[12 + 4], parts[12 + 5]) : 2;
         ang = -0x3000 + (s32)(t < last - 1 ? t : last - 1) * step;
         off = (s32)(t / per + 1);
         if (off > 3)
@@ -402,9 +560,11 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
             vy = (py << 16) + (s32)(h << 15);
             X = trunc16(m0 * (vx >> 8) + m1 * (vy >> 8) - (s32)(w << 15) + ex);
             Y = trunc16(m2 * (vx >> 8) + m3 * (vy >> 8) - (s32)(h << 15) + ey);
-            field = tex_field(sheet, p[4], p[5], field);
-            turn32((const u8 *)(SW_TEX + field * TEX_FIELD + TEX_PAD), SW_BUF + (u32)cols[0] * 8, pa, pb, pc, pd);
-            WD.renders++;
+            PROF(1 + 2 * i);
+            field = tex_field(sheet, p[4], p[5], i == 0 ? hold1 : field, fast);
+            PROF(2 + 2 * i);
+            turn_part(field, (u32)cols[0], ang, left, pa, pb, pc, pd, fast);
+            PROF(3 + 2 * i);
             for (b = 0; b < bands; b++) {
                 WD.p[n].sx = (u8)(0x80 | (cols[0] + b * w8));
                 WD.p[n].sy = 0;
@@ -417,6 +577,7 @@ u32 sw_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
         }
         WD.n = (u8)n;
         WD.want = WD.weapon << 16 | f << 8 | r;
+        PROF(6);
     }
     WD.ready = 1;
     if (n) {

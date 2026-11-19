@@ -2,5 +2,7 @@
   "comment": "The Soma unit (shipping, not a test unit): the code that runs Soma inside Fusion, filled by the engine track (docs/design/m3-hero-kernel.md, 'Contract for the engine agents'). Every .s/.S/.c file under this folder is built for arm7tdmi (C as Thumb with long calls) and linked at the soma_unit region of layout.json. Built into an image only with build_combined.py --hero-units (off by default). engine is null: it names symbols of both games, each line of symbols.txt saying which.",
   "name": "soma",
   "engine": null,
-  "region": "soma_unit"
+  "region": "soma_unit",
+  "iwram": {"start": "0x03006840", "end": "0x03006C00",
+            "comment": "A heavy weapon's turn and unpack as ARM code (weapons_iw.s; docs/design/m8-soma-weapons.md 18), copied in by weapons.c sw_iw_ready when the range reads all zero. Above lane X's 0x03006800-0x0300683F, inside the IWRAM the soma-in-fusion canary found untouched in vanilla (0x03005630-0x03007BFF) and far above what MARS allocates from 0x03005630; Fusion's start-up clears it (below 0x03007E00)."}
 }

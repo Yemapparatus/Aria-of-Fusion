@@ -380,7 +380,8 @@ def bluex():
 
 
 def lag():
-    """MARS demo base (BASE=...), Main Deck room 8: Claimh Solais (Aria's weapon 25) swung standing and crouched; per
+    """MARS demo base (BASE=...), Main Deck room 8 (ROOM=area,room), DEFINE=name builds the unit with that define:
+    Claimh Solais (Aria's weapon 25, WEAPON=...) swung standing and crouched; per
     emulator frame Fusion's frame counter (a main loop that missed a VBlank does not count it), the swing clock and the
     weapon's turned picture state (weapons.c struct Wd +8 frames drawn)."""
     from emu_checks import adventure_play as AP
@@ -390,7 +391,8 @@ def lag():
     import sram_trace as T
     base = os.environ.get("BASE", "mars-demo")
     tag = os.environ.get("TAG", "")
-    img, _ = build_image("p1119c-lag" + tag, "", {}, base)
+    define = os.environ.get("DEFINE", "")       # a unit define (m8-soma-weapons.md 18: SW_ROM, the loops as before)
+    img, _ = build_image("p1119c-lag" + tag, "d" if define else "", {"d": define} if define else {}, base)
     out = os.path.join(ROOT, "build", "probe-1119c-lag" + tag)
     os.makedirs(out, exist_ok=True)
     t = T.Tracer(img, os.path.join(out, "tmp"), timeout=110)
