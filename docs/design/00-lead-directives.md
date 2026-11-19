@@ -1699,3 +1699,30 @@ What this fixes:
 - **Disk use is to be kept small** (**Reading**: a standing wish, not only the one cleanup). Generated images and test
   output under `build/` and old worktrees are removed when no longer needed (done 2026-11-18: `build/` from 207 GB to
   15 GB, `.claude/worktrees/` from 95 GB to 16 GB).
+
+## 2026-11-18: the slope ride undone; her area doors; the waterfall one way
+
+> Can you make it so Shinespark charge and speed booster persist when going through area transition doors?
+>
+> Also, the waterfall needs to be a one-way passage if you don't have the requirements. Currently I can't get back
+> through from the other side
+>
+> Also I'm not sure about that slope change we just made. Samus should hit the slope and transition into a running
+> speed boost. Maybe we should undo that one
+
+Asked what should happen at a slope when the spark's direction is not held (a boosted run always, or Fusion's rule:
+a run only when held, else the bonk), the lead chose:
+
+> Fusion's rule exactly
+
+What this fixes:
+
+- **The slope ride is undone.** In the castle her sideways shinespark ends at a slope as Fusion's does: a Speed
+  Booster run when its direction is held, the bonk when not; the stairs decision of 2026-11-12 stands again
+  (`m7-sixth-report.md` 31, 32).
+- **Her Speed Booster run and a stored shinespark go through the castle's area doors** (the wooden doors beside the
+  transition rooms, which hold the hero while they open and close). **Reading:** "area transition doors" are those
+  doors, not the crossings between the castle and the station (`m7-sixth-report.md` 33).
+- **The waterfall is one way without the requirements:** from the Forbidden Area's side she passes it with or
+  without them; towards it she still needs the Gravity Suit and a Speed Booster run or a shinespark
+  (`m7-sixth-report.md` 34).

@@ -863,6 +863,8 @@ switching each new piece off with its mutation define):
 
 ## 31. Her sideways shinespark rides the castle's slopes (the bonk at 07-20's first ledge)
 
+**Undone the same day at the lead's word (section 32).** Kept as the record of what was measured.
+
 **The lead** (`00-lead-directives.md`, 2026-11-18): "Samus bonks on the ledge at the start of the hallway leading to
 the waterfall, she should be able to store a shinespark here", and, asked where: "The ledge is in 07-20, coming back
 from the waterfall. It blocked a shinespark started horizontally in the warp room heading to the right through the
@@ -914,3 +916,13 @@ Mutation `lands` (`SM_MUT_SPARK_LANDS`): the bonk at x 62; fails.
 ASSUMED: a Speed Booster run in 07-20 (the lead's "store a shinespark here") needed no change: the item's first
 measurements (walks and runs put in place from x 8, with and without the Gravity Suit, enemies held off) went over
 the mound without a stop.
+
+## 32. Section 31 undone: her spark ends at a slope as Fusion's does
+
+**The lead** (`00-lead-directives.md`, 2026-11-18, "the slope ride undone"): "Samus should hit the slope and
+transition into a running speed boost. Maybe we should undo that one", and, asked about the case where the spark's
+direction is not held: "Fusion's rule exactly". So `spark_ride` (section 31) is removed with its check
+(`samus-spark-ride-mars-demo`) and its two bytes of the late block (+0x0E, +0x0F free again); `samus-stairs-mars-demo`
+judges Fusion's rule at 00-00's stairs again, as before section 31. At 07-20's mound her spark ends into a Speed
+Booster run when RIGHT is held (VERIFIED, section 31: pose 3, speed 160) and bonks when it is not (pose 0x25 at
+x 62), as Fusion's does at its own slopes.

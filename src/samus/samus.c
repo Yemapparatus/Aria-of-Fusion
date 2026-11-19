@@ -1694,74 +1694,6 @@ static void stair_snap(int before)
         CTL32(0xD8)++;
 }
 
-/* The lead's sixth play report (2026-11-18): "Samus bonks on the ledge at the start of the hallway leading to the
- * waterfall", and, asked where: "The ledge is in 07-20, coming back from the waterfall. It blocked a shinespark
- * started horizontally in the warp room heading to the right through the doorway." Fusion keeps a sideways
- * shinespark at one height and counts it as mid-air (mf samus.c: SamusCheckLandingCollision, asked every frame of
- * it), so a slope that rises under her feet is a landing, and a landing ends the spark (mf SamusSetLandingPose: a
- * run when the spark's direction is held, else the bonk, SPOSE_DELAY_AFTER_SHINESPARKING). Fusion's rooms keep
- * slopes off its spark lanes; the castle's floors are full of them, and 07-20's first is the 16 px mound of 1:4
- * slopes 32 px in from the door: a spark from the warp room (07-40) through 07-19 bonked there (measured, RIGHT let
- * go: pose 0x25 at x 62). Fusion starts a spark from the ground with a hop and flies it 8 px above the floor
- * (measured: y 151 over 07-20's floor, where Soma stands at 159). So Fusion's straight line stays, and only where
- * Aria's floor rises into the clearance the spark started with does the line rise with it, as her feet do when she
- * runs (stair_snap's rule: the surface under her centre, within SNAP_UP above or SNAP_DOWN below; and under both
- * feet, the highest, so that Fusion's probe of either foot finds no slope to land on); past it, it comes down with
- * the floor again, but only as far as it rose, never below the line Fusion gave it (a spark over a pit or a slope
- * going down flies on straight, as Fusion's does). Before Fusion's collision, with her previous y moved too. A rise
- * further than SNAP_UP in a frame is a wall and still ends the spark. EWRAM (the late block): +0x0E u8 the clearance
- * (her feet above the floor when the spark is asked for, in the delay's pose SPOSE_DELAY_BEFORE_SHINESPARKING; 0
- * with no floor within SPARK_REACH), +0x0F u8 px the line now stands above Fusion's. SM_MUT_SPARK_LANDS (the
- * samus-spark-ride check's breakage): Fusion's own rule. m7-sixth-report.md 31. */
-#define SPARK_GAP      (*(volatile u8 *)(LATE + 0x0E))
-#define SPARK_RISE     (*(volatile u8 *)(LATE + 0x0F))
-#define SPARK_REACH    16                /* px: a floor further below her than this at the start is none */
-
-static void spark_ride(void)
-{
-    u8 pose = F8(gSamusData + 1);
-    int x, f, k, e, s, d;
-    u16 y;
-#ifdef SM_MUT_SPARK_LANDS
-    return;
-#endif
-    if (pose != 0x24 || F8(gSamusData + 3) != 1) {     /* mf FORCED_MOVEMENT_SIDEWARDS_SHINESPARK */
-        if (pose == 0x23) {                            /* SPOSE_DELAY_BEFORE_SHINESPARKING: how far above the */
-            x = F16(gSamusData + 0x16) >> 2;           /* floor Fusion holds her (its hop: 8 px, measured) */
-            f = (F16(gSamusData + 0x18) >> 2) + 1;
-            for (d = 0; d < SPARK_REACH && !floor_solid_px(x, f + d); d++)
-                ;
-            SPARK_GAP = (u8)(d < SPARK_REACH ? d : 0);
-            SPARK_RISE = 0;
-        }
-        return;
-    }
-    x = F16(gSamusData + 0x16) >> 2;
-    y = F16(gSamusData + 0x18);
-    f = (y >> 2) + 1 + SPARK_GAP;                      /* the floor her clearance keeps */
-    s = aria_surface(x, f);
-    for (k = -ARIA_FOOT; k <= ARIA_FOOT; k += 2 * ARIA_FOOT) {
-        e = aria_surface(x + k, f);
-        if (e >= 0 && e >= f - SNAP_UP && (s < 0 || e < s))
-            s = e;                                     /* the highest under her (a foot against a block's face, */
-    }                                                  /* more than SNAP_UP, is a wall and is left out) */
-    if (s < 0)
-        return;                                        /* nothing under her line: on, straight */
-    d = f - s;                                         /* > 0 the floor rose into it, < 0 it fell away */
-    if (!d)
-        return;
-    if (d < 0) {
-        d = -d < SPARK_RISE ? d : -(int)SPARK_RISE;    /* down only as far as she rose */
-        if (!d)
-            return;
-    }
-    k = SPARK_RISE + d;
-    SPARK_RISE = (u8)(k > 0xFF ? 0xFF : k);
-    y = (u16)(y - d * 4);
-    F16(gSamusData + 0x18) = y;
-    F16(gPreviousYPosition) = y;
-}
-
 /* m5 (water, above): the line's depth for her pose, or 0 (the suit, the test switch). Before her physics and again
  * before Fusion's collision (a pose may change in between). */
 static void float_depth(void)
@@ -3228,7 +3160,6 @@ void sm_update(u8 *e)
         if (GEAR_PUSH)
             F16(gSamusData + 0x16) = (u16)(F16(gSamusData + 0x16) + GEAR_PUSH);
         stair_snap(1);                                 /* m5: her feet on Aria's floor (above) */
-        spark_ride();                                  /* m7 31: and a sideways spark's, on the ground */
         plat_catch();                                  /* m5 34: a platform that rose into her is a crossing */
         sm_SamusUpdateCollisionData();
         stair_snap(0);
