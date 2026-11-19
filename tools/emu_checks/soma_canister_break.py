@@ -31,9 +31,11 @@ units, the test unit hero-probe). One tracer session, about 50 s:
          before (its text the four names) and closed with A; his record took the four souls (as before P7);
        - nothing drawn by the unit after the release; lane P's EWRAM past struct Cb (0x0201A800-0x0201A8FF, a canary
          written at the arrival) unchanged.
-     Then Sector 5 room 50 (door 115), the canister of five souls of four kinds (Grave Keeper last, which A gave him: an
-     owned soul, so Aria's 0xBF): five souls taken, five bursts, row 15 holding at most 15 colours with the largest
-     error the unit reports (Cb.maxErr2) and every used colour within it of Aria's.
+     Then Sector 1 room 52 (door 113), a canister of five souls of three kinds (red, yellow, red, blue, red), its last
+     (Evil Butcher) made his before the touch (its owned nibble put in his record: an owned soul, so Aria's 0xBF; until
+     2026-11-18 this was Sector 5 room 50's canister with Grave Keeper last, which A gave him, and Grave Keeper is no
+     longer a pickup): five souls taken, five bursts, row 15 holding at most 15 colours with the largest error the unit
+     reports (Cb.maxErr2) and every used colour within it of Aria's.
 Mutation (SOMA_BREAK_MUTATE=nobreak, SOMA_MUT_PK_BREAK: no break, the box at once, as before P7): S fails throughout.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
@@ -69,7 +71,7 @@ CANARY = (0x0201AE80, 0x180)
 PX = 0x03006660
 SND = 0x030062C0                          # sound.c: +0x80 + 4 g the Aria header group g last got
 SLOT_VRAM = 0x06004A00
-ROOMS = [(0, 73, 170, 6, 10), (5, 50, 115, 13, 8)]
+ROOMS = [(0, 73, 170, 6, 10), (1, 52, 113, 13, 7)]
 SOUL_GAP = 8
 DIMS = {0: ([8, 16, 32, 64], [8, 16, 32, 64]), 1: ([16, 32, 32, 64], [8, 8, 16, 32]),
         2: ([8, 8, 16, 32], [16, 32, 32, 64])}
@@ -509,6 +511,10 @@ def soma_canister_break(check="soma-canister-break", base="mars"):
         res["rooms"] = []
         for (spot, things, names), exact in zip(specs, (True, False)):
             tag = "%d-%d" % (spot[0], spot[1])
+            if not exact and things:                 # the last soul made his: Aria's 0xBF for an owned one
+                kind, i = things[-1]
+                a = REC + 0x10 + OWN[kind] + i // 2
+                t.write(a, 8, t.read(a, 8) + (0x10 if i & 1 else 1))
             got = station_room(t, img, delta, header_of, out, want, spot, things, names, cr, tag)
             if isinstance(got, tuple):
                 r, cbm = got
@@ -516,6 +522,10 @@ def soma_canister_break(check="soma-canister-break", base="mars"):
             else:
                 r = got
             r.pop("seen", None)
+            if not exact:
+                last = (r.get("rows_sample") or [{}])[-1].get("souls", [])
+                r["owned_taken"] = sum(1 for sl in last if not sl.get("new"))
+                want(r["owned_taken"] == 1, "%s: not one soul of his among the five (%r)", tag, r["owned_taken"])
             res["rooms"].append(r)
         res["canary"] = bytes(t.mem(*CANARY)).hex()
         want(res["canary"] == "5a" * CANARY[1], "lane P's EWRAM past struct Cb was written")

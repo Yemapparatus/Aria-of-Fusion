@@ -9,7 +9,8 @@ playtest image. Section 12 (P3, round 2): **the Quarantine Bay's tank, so that M
 and the gaps round 1 left (the ability Core-X in the playtest image, the five-soul canister's box, hidden tanks, the
 bare MARS base's tank slot). Section 13 (P4): **the first slice walked as Soma with real keys**: how far he gets by
 himself, and what stops him, by owner. Round 3 (the lead's notes from playing the Soma mode, 2026-11-18): section 14
-(P5), **Grave Keeper moves to the last canister**; section 15 (P6), **the station's item spots show Aria's own pictures
+(P5), **Grave Keeper moves to the last canister** (replaced by section 18: **Grave Keeper is his from New, not a
+pickup**); section 15 (P6), **the station's item spots show Aria's own pictures
 while Soma is the hero**; section 16 (P7), **a canister he takes is broken as Aria's are, its souls flying out and into
 him**; section 17 (P8), **the walker climbs by ledges, and the walk goes on past Arachnus's arena**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
@@ -165,7 +166,7 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 119 | Sector 5, room 33 |  | Missile Tank | canister: Alastor, Nemesis, Ghost Dancer, Killer Mantle |
 | 120 | Sector 5, room 36 |  | Power Bomb Tank | weapon: Claimh Solais |
 | 121 | Sector 5, room 47 |  | Power Bomb Tank | High Mind Up |
-| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage, Grave Keeper |
+| 122 | Sector 5, room 50 |  | Power Bomb Tank | canister: Death, Kyoma Demon, Gremlin, Chronomage |
 | 123 | Sector 5, room 51 |  | Missile Tank | Mana Prism |
 
 ## 3. The seed and the generator
@@ -746,6 +747,9 @@ Then lane E's 3-6 decide how far Sector 1 and 2 go; 7 asks for flight or an edit
 
 ## 14. P5 (round 3): Grave Keeper in the last canister
 
+**Replaced (2026-11-18, section 18):** the lead answered that Grave Keeper is no pickup: a new Soma owns it from New,
+and it leaves the last canister. The first canister keeps this section's contents.
+
 The lead's note of 2026-11-18: "Gravekeeper was in the first bundle of souls when we're already starting with
 backdash". The directives' **Reading** (`00-lead-directives.md`, the last entry): Grave Keeper (the back-dash's ability
 soul) moves to the last canister and the first canister takes the next soul in the order, no other row moving.
@@ -1302,3 +1306,63 @@ None: no source in `src/` changed. Files: `tools/emu_checks/soma_walker.py` (the
   none failed or skipped (VERIFIED, run on the files committed). `soma-walk` and `soma-ledge`, which use the walker,
   passed with the new model.
 - Mutations of `soma-walk-ledge`: `none` and `noplan` FAIL (VERIFIED, run; 17.3).
+
+## 18. Grave Keeper his from New, not a pickup (2026-11-18, after round 3)
+
+The lead, answering the Reading of section 14: "Grave keeper won't be a pickup, soma will start with it by default"
+(`00-lead-directives.md`, 2026-11-18). This replaces section 14's move to the last canister.
+
+### 18.1 Measured first
+
+- **In the castle, Aria's own back-dash needs Grave Keeper.** On the playtest image built without it (the check's
+  mutation `nogk`: the table as before the lead's note, Aria's new game alone), New as Soma, freed by START in 00-00:
+  his player block holds Grave Keeper neither owned nor switched on (0x02013392 low nibble 0, 0x02013396 bit 0 clear),
+  and L moves him 0 px. With it (this section's build), L moves him 43 px to the left (VERIFIED, `soma-mode`, both
+  runs), Aria's 43.1 px (`m3-heroes.md` 5). This agrees with Aria's code, whose back-dash test reads ability soul 0
+  (cvaos 0x0801BB9A and 0x0801C618, read by lane E, `m8-soma-engine-r3.md` 1). On the station the back-dash was
+  already his (`m8-soma-mode.md` 3.1, "Free back dash": the Soma unit's grant), so the soul only changes the castle.
+- **Where the canisters stood**: after section 14, Grave Keeper was in the last canister (row 122, Sector 5 room 50,
+  five souls), and the first canister (row 40) was Bat, Skeleton, Merman, Zombie Officer (VERIFIED, the seed).
+
+### 18.2 Built
+
+- **Out of the canisters**: `tools/soma_pickups.py` `grave_keeper_out_of` (it replaces `grave_keeper_to_last`): Grave
+  Keeper leaves its canister, the canister takes the next soul in the order as in section 14, and it goes nowhere.
+  Against the seed of section 14 one row changes (VERIFIED, the seeds compared row by row): row 122, Sector 5 room 50,
+  now Death, Kyoma Demon, Gremlin, Chronomage. Rows 40, 43 and 47 keep section 14's contents. Canisters now: 20 of
+  four souls, 5 of five (VERIFIED, counted).
+- **His from New**: the seed has a `start` list, the souls a new Soma of the mode owns from New, here only Grave
+  Keeper. `check` counts them as given (119 souls: 118 in the spots and 1 in `start`, each once) and refuses a soul in
+  both. `start_writes()` turns the list into byte writes on Aria's player block (each soul's owned nibble 1, an ability
+  soul's switch bit set; here +0x136 = 0x01 and +0x13A = 0x01). `tools/build_combined.py` puts them in the Aria unit's
+  generated start table (`soma_start_asm`) before any `--soma-start` file's bytes, which replace them byte for byte.
+  The Aria unit already applies that table after Aria's own new-game set-up, and only when Soma is the hero of the new
+  game (`src/aria/crossing.c`, m5's `--soma-start` for the demos); no code in `src/` changed.
+  - **Reading** (mine): "start with it" means owned once and switched on, as the soul page would show it after taking
+    it in Aria; not a count above one.
+  - It is refused if it would write +0xC0, which holds the opening's Winged Skeleton (red souls 0 and 1 share that
+    byte). This is a guard for later seeds; Grave Keeper does not touch +0xC0.
+- `placement(grave_keeper_out=False)` with `seed_doc(start=[])` gives the table as before the lead's note: the checks'
+  mutations `gk` and `nogk`.
+
+### 18.3 Checked
+
+- `soma-mode` gains a step `grave`: in 00-00 after START, Grave Keeper owned and switched on, and L back-dashes him
+  40-46 px to the left within 40 frames (measured -43). Mutation `nogk` FAILS on that step alone (owned 0, on 0, 0 px)
+  (VERIFIED, run).
+- `soma-pickups-playtest`: a step `start` (at the station after the journey, his record has Grave Keeper's nibble and
+  switch from New: owned 1, on 1); `first` unchanged; `canister` moved from room 50 (four souls now) to **Sector 1
+  room 52** (door 113, block (13, 7)), five souls whose box reads "Arachne, Wooden Golem" / "Fleaman, Great Armor +1"
+  (VERIFIED, run and passed). Mutation `gk` FAILS on `start` and `first`; `four` FAILS on `canister` (the box without
+  "+1") (VERIFIED, both run). `major` and `samus` were not re-run.
+- `soma-canister-break`: its second canister moved from room 50 (five souls of four kinds with Grave Keeper last) to
+  the same Sector 1 room 52 canister: five souls of three kinds (red, yellow, red, blue, red). No canister has four
+  kinds any more, since the ability souls left the canisters. The last of its souls (Evil Butcher) is put in his record
+  before the touch, so one soul taken is his and plays Aria's 0xBF, as Grave Keeper did; the check now also asks that
+  exactly one soul is his (VERIFIED, run and passed; 1 owned). Mutation `nobreak` FAILS in both rooms (VERIFIED, run).
+- Unit tests (`tools/tests/test_soma_pickups.py`, nine now): the rule with Grave Keeper going nowhere, a last canister
+  of five giving one up, the start's byte writes (Grave Keeper's two bytes, nibbles and switches for several souls,
+  the refusal at +0xC0).
+- Not checked: New as SAMUS in this image leaves Grave Keeper out of the castle's player block. The writes are behind
+  the Aria unit's hero test (INFERRED from `src/aria/crossing.c`, the same test the demos' `--soma-start` relies on);
+  no check of this image reads her castle block for it, and no mutation of that test was run.

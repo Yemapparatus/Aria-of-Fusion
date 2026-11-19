@@ -167,3 +167,27 @@ Guards, so that quality does not suffer: what a Sonnet or Haiku agent returns th
 orchestrator or an Opus agent before it is acted on; a Sonnet piece that turns out to need measurement or a new rule
 stops and says so, and the piece goes to Opus; code under `src/` that changes behaviour is not written by Haiku.
 
+
+## 12. Round 3 done; round 4 planned, not started (2026-11-18, night)
+
+Round 3 merged at 62db874 (`m8-soma-mode.md` 53); the one note it left (Grave Keeper his from New) was built after it
+in the main checkout (`m8-soma-pickups.md` 18, `m8-soma-mode.md` 54). Its six worktrees were removed after the check
+that each was clean and merged (about 16 GB, nearly all test output); the branches `soma/r3-*` are kept.
+
+Round 4 is what round 3 left that waits on no decision of the lead's, with each piece's model by section 11. Every
+lane works in its own worktree and removes its images when done (the lead's wish to keep the disk small); the lead's
+open questions (`m8-soma-mode.md` 53.5) are not chosen by any lane.
+
+| Lane | Piece | Model | Done when |
+|---|---|---|---|
+| B | B4: Yakuza and Nettori fought as Soma (boss.c's rules as for Serris, Mega-X and the Wide Core-X), each measured against Fusion's own fight with Samus | Opus | a check per boss with a mutation; Nightmare, the Wave Core-X and Ridley listed as next |
+| B | B5: `soma_boss.py`'s `heavy` mutation key, which names no define | Sonnet | the key names a define that breaks the heavy-weapon rule, and the mutation fails |
+| O | O4: canister 2's souls (Zombie Officer, Iron Golem: yellow flags; Axe Armor, Skull Archer: red), measured in Aria first | Opus | each built and checked, as O2 and O3 were |
+| E | E14: the Slime's end 64 px off the screen (Aria's rule is measured and read, `m8-soma-engine-r3.md` 2.6) | Opus | built; `soma-slimehits` or a new check proves it with a mutation |
+| E | E15: the spear's and Mandragora's re-hit waits, measured in Aria (each hits a sprite once a throw on the station today) | Opus | measured; built if Aria's differ |
+| P | P9: `set_slot_free(7)` checks only the index (17 of 130 sprite sets reach slot 7): the fix, with the check's case | Opus | built and checked with a mutation |
+| P | P10: the walker on past 1/3, 2/5 and Zazabi, its blockers listed by owner as `m8-soma-pickups.md` 13.3 does | Sonnet | the list in `m8-soma-pickups.md`; anything that needs a new rule goes back to Opus |
+| P | P11: the other 23 canisters taken by `soma-canister-break`'s station step (every canister's souls and box) | Sonnet | a check that runs them all within a minute, or two checks |
+| I | Integration: merges, where lanes meet, the per-frame budget on MARS (`soma-weapon-gfx-mars-demo` is at the edge), rows and counts, the suite, the image | Opus (rows and counts Sonnet) | `make test` green, `make samus-mode`'s SHA-1 recorded |
+
+Lookups any lane needs (an address in `ref/`, which file holds a function) go to Haiku.

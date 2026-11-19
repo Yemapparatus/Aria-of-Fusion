@@ -13,14 +13,17 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
             new game's Soma has; combat.c runs its tip through ClipdataProcess with the missile's action): the block
             is revealed (clip no longer 0x64). Then LEFT with jumps: he takes it, the box reads "Short Sword" /
             "Weapon", his record's Short Sword count (+0x58 + 3) goes 0 -> 1.
+  start     (2026-11-18, m8-soma-pickups.md 18: "Grave keeper won't be a pickup, soma will start with it by default")
+            at the station after the journey, his record holds Grave Keeper owned once and switched on (+0x136 low
+            nibble 1, +0x13A bit 0), from New: the seed's `start`, written by the Aria unit after Aria's new game.
   first     (2026-11-18, m8-soma-pickups.md 14) Main Deck room 35 (door 78), the first canister of the deal, at block
             (14, 65) (his position written into the block, as the slice spike does): its four souls (Bat, Skeleton,
-            Merman, Zombie Officer since Grave Keeper went to the last canister) named in the box in the seed's order,
-            their owned nibbles set and nothing else of his record changed: Grave Keeper's nibble and switch stay 0.
-  canister  Sector 5 room 50 (door 115), the last canister of the deal, at block (13, 8): five souls, Grave Keeper
-            last (the lead's note of 2026-11-18). The box names them in the seed's order on two lines and counts the
-            ones that did not fit (" +N", P3); all five owned nibbles set and Grave Keeper switched on, nothing else.
-            (Until 2026-11-18 this step took Main Deck room 69's canister, then the one of five souls.)
+            Merman, Zombie Officer since Grave Keeper left the canisters) named in the box in the seed's order, their
+            owned nibbles set and nothing else of his record changed.
+  canister  Sector 1 room 52 (door 113), a canister of five souls at block (13, 7). The box names them in the seed's
+            order on two lines and counts the ones that did not fit (" +N", P3); all five owned nibbles set, nothing
+            else. (Until 2026-11-18 this step took Main Deck room 69's canister, then Sector 5 room 50's while it
+            held five souls with Grave Keeper.)
   core-x    The Main Deck's data room (door 90), LEFT 40 frames, then the ability Core-X written at him (as the
             soma-pickups-major check and the slice spike poke it: no boss is fought here), Arachnus's (sprite 0x3F,
             MARS number 1) and then Zazabi's (0x44, number 5): each sets MARS's bit, the box reads the seed's thing
@@ -29,8 +32,8 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
 Mutations (SOMA_PLAYTEST_MUTATE): four (SOMA_MUT_PK_FOUR: names cut at two lines with no count, as round 1) fails
 canister; major (SOMA_MUT_PK_MAJOR: his ability spots give MARS's item) fails core-x; samus (SOMA_MUT_PK_SAMUS: his
 tank spots give MARS's item) fails hidden, first and canister; gk (the image built with the table as before the
-lead's note, Grave Keeper in the first canister: tools/soma_pickups.py placement(grave_keeper_last=False)) fails
-first and canister.
+lead's note, Grave Keeper in the first canister and no `start`: tools/soma_pickups.py placement(grave_keeper_out=False),
+seed_doc(start=[])) fails start and first.
 """
 import json
 import os
@@ -49,7 +52,7 @@ MUT_DEFINES = {"four": "SOMA_MUT_PK_FOUR", "major": "SOMA_MUT_PK_MAJOR", "samus"
 S_MP = 0x03006032
 HIDDEN = (45, 102, 4, 6)                 # room, a door of it, the block
 FIRST = (0, 35, 78, 14, 65)              # area, room, a door of it, the block: the deal's first canister
-CANISTER = (5, 50, 115, 13, 8)           # the deal's last canister (Grave Keeper's since 2026-11-18)
+CANISTER = (1, 52, 113, 13, 7)           # a canister of five souls (Sector 5 room 50's has four since 2026-11-18)
 DATA_ROOM, DATA_DOOR = 39, 90
 CORES = [(0x3F, 1, "Arachnus"), (0x44, 5, "Zazabi")]
 WORD = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red soul", "blue soul": "Blue soul",
@@ -237,7 +240,7 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     if mut == "gk":                          # the table as before the lead's note of 2026-11-18
         seed_file = os.path.join(out, "seed-mut-gk.json")
         with open(seed_file, "w", encoding="utf-8") as f:
-            json.dump(SP.seed_doc(SP.placement(grave_keeper_last=False)), f, indent=1)
+            json.dump(SP.seed_doc(SP.placement(grave_keeper_out=False), start=[]), f, indent=1)
     img, info = Q.build_image(check, mut, MUT_DEFINES, base, seed=seed_file)
     res, P = {"mutation": mut or None, "base": base}, []
 
@@ -246,7 +249,7 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
             P.append(msg % a if a else msg)
 
     rom = open(img, "rb").read()
-    want(doors_ok(rom), "a door of Main Deck rooms 45, 35 or 39 or Sector 5 room 50 is not where this check reads it")
+    want(doors_ok(rom), "a door of Main Deck rooms 45, 35 or 39 or Sector 1 room 52 is not where this check reads it")
     seed = SP.load(SEED)
     aria = SP.aria_rom()
     gets = SP.resolve_gets(seed, aria)
@@ -262,8 +265,9 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     cores = {spot: row(spot=spot) for _, _, spot in CORES}
     want(len(first) == 4 and SP.GRAVE_KEEPER not in first, "the first canister is not four souls without Grave Keeper: %r",
          first)
-    want(len(can) == 5 and can[-1] == SP.GRAVE_KEEPER, "the last canister is not five souls ending with Grave Keeper: %r",
-         can)
+    want(len(can) == 5 and SP.GRAVE_KEEPER not in can, "the canister is not five souls without Grave Keeper: %r", can)
+    want(seed.get("start") == [["ability soul", nm["ability soul"][SP.GRAVE_KEEPER[1]]]], "the seed's start is not "
+         "Grave Keeper alone: %r", seed.get("start"))
     if P:
         res["problems"] = P
         return False, res
@@ -272,6 +276,10 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     p = AP.Play(t, P)
     try:
         res["journey"] = Q.journey(t, p, P, want)
+        r0 = rec(t)
+        res["start"] = {"owned": r0[0x136] & 0x0F, "on": r0[0x13A] & 1}
+        want(res["start"] == {"owned": 1, "on": 1}, "start: his record at the station does not hold Grave Keeper owned "
+             "and switched on from New: %r", res["start"])
         res["hidden"] = hidden_step(t, out, want, hid)
         res["first"] = canister_step(t, out, want, FIRST, first, [nm[k][i] for k, i in first], "first")
         res["canister"] = canister_step(t, out, want, CANISTER, can, [nm[k][i] for k, i in can], "canister")

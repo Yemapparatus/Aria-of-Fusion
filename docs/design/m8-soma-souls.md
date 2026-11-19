@@ -256,7 +256,9 @@ the swing's ATK through `boss_k`, so the soul counts there, INFERRED); INT and L
 his page (the hook reads what `sc_resolve` read, and his page calls `sc_resolve` on a change: INFERRED, not run).
 Unrelated, seen while measuring: Aria's Burtgang (weapon 14) has ATK 306, and `soma.c` keeps the swing's ATK in a
 byte, so on the station it swings for 50 (306 - 256); `souls_swing_atk` caps at 255 but receives the byte's value
-(lane W's swing).
+(lane W's swing). **Corrected (2026-11-18, `m8-soma-engine-r3.md` 6):** Burtgang's ATK is 50, not 306. Aria reads
+a weapon's attack as one byte (+0xA); the next byte (+0xB) is Burtgang's DEF, 1, and the two read as one halfword
+make 306. Aria's own menu shows ATK 60 with STR 10. The station's 50 was the right figure for the wrong reason.
 
 ## 5. Built (round 3): the first canister's Bat and Skeleton (2026-11-18)
 

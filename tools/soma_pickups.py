@@ -25,6 +25,9 @@ Then the lead's two moves (00-lead-directives.md, 2026-11-17, evening: "Place Do
 place Giant Bat at Zazabi"): Malphas at the Quarantine Bay's item spot (Main Deck room 71, mf location_text.c; see
 m8-soma-pickups.md 1), the Giant Bat at Zazabi's spot, and what the Quarantine Bay's spot held at the Wave Core-X's
 spot, which the Giant Bat left. No other row moves.
+Then the lead's decision of 2026-11-18 ("Grave keeper won't be a pickup, soma will start with it by default"):
+Grave Keeper leaves the canisters (the first canister takes the next soul in the order, no other row moving) and is
+the seed's `start`: what a new Soma of the mode owns from New (m8-soma-pickups.md 18).
 
 The seed names spots by area, room and (for a tank spot) its block, and things by kind and Aria's own name; the build
 (tools/build_combined.py --soma-pickups SEED) finds each tank spot in the base's own minor-location table (MARS's
@@ -78,6 +81,10 @@ PLACED = {("red soul", 31), ("ability soul", 1), ("blue soul", 4), ("ability sou
 QUARANTINE_BAY = (0, 71)       # mf location_text.c: Main Deck room 71 shows LT_QUARANTINE_BAY (rooms from 0)
 MALPHAS = ("ability soul", 2)
 GRAVE_KEEPER = ("ability soul", 0)   # the back-dash's soul (DSVEdit's ability range: 0x156 + 0, "Grave Keeper")
+START = [GRAVE_KEEPER]              # a new Soma of the mode owns these from New (the lead, 2026-11-18)
+# Where Aria's player block keeps a soul kind's owned nibbles (one per soul, soul 0 low) and the ability souls' switch
+START_AT = {"red soul": 0xC0, "blue soul": 0xF8, "yellow soul": 0x112, "ability soul": 0x136}
+ABILITY_ON = 0x13A
 HP_ITEMS = {"Potion", "High Potion", "Super Potion", "Melon", "Tasty Meat", "Pudding"}
 MP_ITEMS = {"Mana Prism", "Mind Up", "High Mind Up"}
 
@@ -126,9 +133,9 @@ def locations():
     return json.load(open(path))
 
 
-def placement(grave_keeper_last=True):
+def placement(grave_keeper_out=True):
     """The approved table: a list of spots in the table's order, each {area, room, x, y (tank spots), spot (ability
-    and event spots), fusion, gets: [(kind, index)]}. grave_keeper_last=False: the table as before the lead's note of
+    and event spots), fusion, gets: [(kind, index)]}. grave_keeper_out=False: the table as before the lead's note of
     2026-11-18 (Grave Keeper in the first canister; the soma-pickups-playtest check's mutation `gk`)."""
     rom = aria_rom()
     loc = locations()
@@ -195,31 +202,30 @@ def placement(grave_keeper_last=True):
     if len(qb) != 1 or len(wave) != 1:
         raise PickupsError("the Quarantine Bay's spot or the Wave Core-X's is not one spot (%d, %d)" % (len(qb), len(wave)))
     wave[0]["gets"], qb[0]["gets"] = qb[0]["gets"], [MALPHAS]
-    if grave_keeper_last:
-        grave_keeper_to_last(out, empty)
+    if grave_keeper_out:
+        grave_keeper_out_of(out, empty)
     return out
 
 
-def grave_keeper_to_last(out, canisters):
+def grave_keeper_out_of(out, canisters):
     """The lead's note of 2026-11-18 ("Gravekeeper was in the first bundle of souls when we're already starting with
-    backdash") and its Reading (00-lead-directives.md): Grave Keeper (the back-dash's ability soul, which a new Soma
-    of this mode already has the move of) goes to the last canister, and the first canister takes the next soul in the
+    backdash") and his decision the same day ("Grave keeper won't be a pickup, soma will start with it by default"):
+    Grave Keeper (the back-dash's ability soul) leaves the canisters, and the first canister takes the next soul in the
     order, no other row moving. `canisters` are the canister rows' indexes in the deal's order. The canister Grave
     Keeper left takes the first soul of the next one, which takes the first of the one after, and so on until a
     canister of five souls gives one up and keeps four: so every canister still holds four or five souls in the deal's
-    order, and only the rows on that way and the last canister change (m8-soma-pickups.md 14)."""
+    order, and only the rows on that way change (m8-soma-pickups.md 14, 18). He owns it from New instead (START)."""
     first = next((k for k, i in enumerate(canisters) if GRAVE_KEEPER in out[i]["gets"]), None)
-    if first is None or first == len(canisters) - 1:
+    if first is None:
         return
     out[canisters[first]]["gets"].remove(GRAVE_KEEPER)
     k = first
-    while len(out[canisters[k]]["gets"]) < 4 and k + 1 < len(canisters) - 1:
+    while len(out[canisters[k]]["gets"]) < 4 and k + 1 < len(canisters):
         nxt = out[canisters[k + 1]]["gets"]
         out[canisters[k]]["gets"].append(nxt.pop(0))
         k += 1
     if len(out[canisters[k]]["gets"]) < 4:
         raise PickupsError("no canister of five souls after the first to keep four in each")
-    out[canisters[-1]]["gets"].append(GRAVE_KEEPER)
 
 
 def seed_path(path=None):
@@ -253,26 +259,60 @@ def resolve_gets(seed, rom):
     return out
 
 
+def resolve_start(seed, rom):
+    """The seed's `start` (souls a new Soma owns from New) as (kind, index), by Aria's names."""
+    got = resolve_gets({"spots": [{"area": 0, "room": 0, "spot": "start", "gets": seed.get("start", [])}]}, rom)[0]
+    for kind, n in got:
+        if kind not in SOUL_KINDS:
+            raise PickupsError("start: %s is not a soul (only souls are given from New)" % kind)
+        if (kind, n) == ("red soul", 0):
+            raise PickupsError("start: the Winged Skeleton is the new game's own")
+    return got
+
+
+def start_writes(seed, rom=None):
+    """Byte writes (offset in Aria's player block, value) for the seed's `start`: each soul owned once (its nibble 1),
+    an ability soul also switched on. The Aria unit makes them after Aria's own new-game set-up, only when New starts
+    as Soma (src/aria/crossing.c; build_combined.py soma_start_asm). Aria's new game owns no soul there but the
+    opening's Winged Skeleton (red 0, low nibble of +0xC0), so each byte is written whole from 0 and +0xC0 is never
+    written."""
+    rom = rom or aria_rom()
+    cells = {}
+    for kind, n in resolve_start(seed, rom):
+        o = START_AT[kind] + n // 2
+        cells[o] = cells.get(o, 0) | (1 << (4 if n & 1 else 0))
+        if kind == "ability soul":
+            cells[ABILITY_ON] = cells.get(ABILITY_ON, 0) | (1 << n)
+    if START_AT["red soul"] in cells:
+        raise PickupsError("start: red soul 1 shares its byte with the opening's Winged Skeleton")
+    return sorted(cells.items())
+
+
 def where(r):
     return "%s room %d %s" % (SECTORS[r["area"]], r["room"], r.get("spot") or "(%d, %d)" % (r["x"], r["y"]))
 
 
 def check(seed, rom=None):
     """The seed against the rules every placement keeps: each spot once; each name Aria's; every soul but the new
-    game's Winged Skeleton given exactly once. Returns counts."""
+    game's Winged Skeleton and the seed's `start` (owned from New) given exactly once. Returns counts."""
     rom = rom or aria_rom()
     keys = [(r["area"], r["room"], r.get("x"), r.get("y"), r.get("spot")) for r in seed["spots"]]
     if len(set(keys)) != len(keys):
         raise PickupsError("a spot appears twice")
     gets = resolve_gets(seed, rom)
+    start = resolve_start(seed, rom)
+    if len(set(start)) != len(start):
+        raise PickupsError("start: a soul named twice")
     souls = Counter(g for gs in gets for g in gs if g[0] in SOUL_KINDS)
+    souls.update(start)
     want = {(k, n) for k in SOUL_KINDS for n in range(KINDS[k][2], KINDS[k][1])} - {("red soul", 0)}
     twice = sorted(s for s, c in souls.items() if c > 1)
     missing = sorted(want - set(souls))
     if twice or missing:
         raise PickupsError("souls given twice %r, never %r" % (twice, missing))
     return {"spots": len(keys), "tank_spots": sum(1 for r in seed["spots"] if "x" in r),
-            "kinds": dict(sorted(Counter(g[0] for gs in gets for g in gs).items())), "souls": len(souls)}
+            "kinds": dict(sorted(Counter(g[0] for gs in gets for g in gs).items())), "souls": len(souls),
+            "start": len(start)}
 
 
 def table_md(seed, rom=None):
@@ -625,21 +665,24 @@ def asm(seed_file, from_, rom=None):
                                                   "alt_rows": {"0x%02X" % t: r for t, r in sorted(rows.items())}}}
 
 
-def seed_doc(rows, rom=None):
-    """The seed file's contents for a placement() table: things by Aria's names."""
+def seed_doc(rows, rom=None, start=None):
+    """The seed file's contents for a placement() table and a start list (default START): things by Aria's names."""
     nm = names(rom or aria_rom())
     spots = [dict({k: v for k, v in r.items() if k != "gets"}, gets=[[k, nm[k][n]] for k, n in r["gets"]])
              for r in rows]
     return {"comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item "
                        "spot gives Soma while he is the hero, in images built with build_combined.py "
                        "--soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at "
-                       "the Quarantine Bay, the Giant Bat at Zazabi), and Grave Keeper in the last canister (the "
-                       "lead's note of 2026-11-18), written out by `python3 tools/soma_pickups.py gen`. A spot is "
+                       "the Quarantine Bay, the Giant Bat at Zazabi), and Grave Keeper not a pickup but owned from New "
+                       "(the lead, 2026-11-18), written out by `python3 tools/soma_pickups.py gen`. `start`: the souls "
+                       "a new Soma of the mode owns from New (each once, an ability soul switched on), written on "
+                       "his record by the Aria unit after Aria's own new game. A spot is "
                        "its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` "
                        "names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, "
                        "weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul. "
                        "`fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
-            "name": "soma-mode", "spots": spots}
+            "name": "soma-mode", "start": [[k, nm[k][n]] for k, n in (START if start is None else start)],
+            "spots": spots}
 
 
 def main(argv):

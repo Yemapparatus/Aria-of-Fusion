@@ -1,5 +1,6 @@
 """Unit tests for tools/soma_pickups.py, the Soma playtest mode's pickups (no ROMs needed: synthetic rows and colours).
-docs/design/m8-soma-pickups.md 14 (Grave Keeper in the last canister) and 15 (the spots' pictures)."""
+docs/design/m8-soma-pickups.md 14 and 17 (Grave Keeper out of the canisters, owned from New) and 15 (the spots'
+pictures)."""
 import os
 import sys
 import unittest
@@ -14,7 +15,7 @@ def red(n):
     return ("red soul", n)
 
 
-class TestGraveKeeperLast(unittest.TestCase):
+class TestGraveKeeperOut(unittest.TestCase):
     def table(self):
         out = [{"gets": [("weapon", 3)]},                                   # not a canister: never touched
                {"gets": [GK, red(1), red(2), red(3)]},                       # the first canister
@@ -24,32 +25,63 @@ class TestGraveKeeperLast(unittest.TestCase):
                {"gets": [red(17), red(18), red(19), red(20)]}]               # the last canister
         return out, [1, 2, 3, 4, 5]
 
-    def test_moves(self):
+    def test_out(self):
         out, can = self.table()
-        S.grave_keeper_to_last(out, can)
+        S.grave_keeper_out_of(out, can)
         self.assertEqual(out[0]["gets"], [("weapon", 3)])
         self.assertEqual(out[1]["gets"], [red(1), red(2), red(3), red(4)])  # the next soul in the order
         self.assertEqual(out[2]["gets"], [red(5), red(6), red(7), red(8)])
         self.assertEqual(out[3]["gets"], [red(9), red(10), red(11), red(12)])
         self.assertEqual(out[4]["gets"], [red(13), red(14), red(15), red(16)])  # past the five: unchanged
-        self.assertEqual(out[5]["gets"], [red(17), red(18), red(19), red(20), GK])
+        self.assertEqual(out[5]["gets"], [red(17), red(18), red(19), red(20)])  # the last: no Grave Keeper
         souls = [g for r in out[1:] for g in r["gets"]]
-        self.assertEqual(sorted(souls), sorted([GK] + [red(n) for n in range(1, 21)]))
+        self.assertEqual(sorted(souls), sorted(red(n) for n in range(1, 21)))
         self.assertTrue(all(4 <= len(out[i]["gets"]) <= 5 for i in can))
+
+    def test_five_in_the_last(self):
+        out, can = self.table()
+        out[3]["gets"].pop()                       # no five before the last: the last gives one up
+        out[5]["gets"].append(red(21))
+        S.grave_keeper_out_of(out, can)
+        self.assertEqual(out[5]["gets"], [red(18), red(19), red(20), red(21)])
+        self.assertTrue(all(len(out[i]["gets"]) == 4 for i in can))
 
     def test_already_last_or_absent(self):
         out, can = self.table()
         out[1]["gets"].remove(GK)
         out[1]["gets"].append(red(0))
         before = [list(r["gets"]) for r in out]
-        S.grave_keeper_to_last(out, can)
+        S.grave_keeper_out_of(out, can)
         self.assertEqual([r["gets"] for r in out], before)
 
     def test_no_five_fails(self):
         out, can = self.table()
         out[3]["gets"].pop()
         with self.assertRaises(S.PickupsError):
-            S.grave_keeper_to_last(out, can)
+            S.grave_keeper_out_of(out, can)
+
+
+class TestStart(unittest.TestCase):
+    """The seed's `start` as byte writes on Aria's player block (no ROM: the names are resolved by a stand-in)."""
+
+    def writes(self, souls):
+        real = S.resolve_start
+        S.resolve_start = lambda seed, rom: souls
+        try:
+            return S.start_writes({}, rom=b"")
+        finally:
+            S.resolve_start = real
+
+    def test_grave_keeper(self):
+        self.assertEqual(self.writes([GK]), [(0x136, 0x01), (0x13A, 0x01)])
+
+    def test_nibbles_and_switches(self):
+        self.assertEqual(self.writes([("ability soul", 3), ("ability soul", 2), ("blue soul", 5)]),
+                         [(0xFA, 0x10), (0x137, 0x11), (0x13A, 0x0C)])
+
+    def test_opening_byte_refused(self):
+        with self.assertRaises(S.PickupsError):
+            self.writes([red(1)])
 
 
 class TestPictures(unittest.TestCase):

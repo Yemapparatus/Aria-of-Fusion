@@ -47,6 +47,10 @@ and the gunship is left to see a loaded file: it waits over her and takes her ab
 soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode.md 1). One tracer session.
   castle     He starts where vanilla's new game puts its hero after the prologue (00-00, x 168), the opening scene holds
              him within 120 frames, A through it, START frees him, RIGHT moves him at least 50 px.
+  grave      (the lead, 2026-11-18: "soma will start with it by default"; m8-soma-pickups.md 18) There his player block
+             holds Grave Keeper owned once and switched on (0x02013392 low nibble 1, 0x02013396 bit 0), and L, with no
+             other key, back-dashes him: Aria's own back-dash (its test reads ability soul 0, cvaos 0x0801BB9A),
+             40-46 px to the left (Aria's 43.1 px, m3-heroes.md 5) within 40 frames.
   question   Mina's talk ends in the question, on No; its text is "Go to the station?" (no station visited: Fusion's live
              copy not valid), judged by the span of the text's own pixels (colour 15) in the question's glyph rows:
              narrower than the return's by more than 15 px.
@@ -54,7 +58,7 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              release under the ship as for Samus (poses 0x20 -> 0x39, lowered 60 px); he is the hero there (the Soma
              unit's switch set, his HP his own), and 120 frames with no key do not board him again.
   moves      Under the ship, his moves (the lead: "Free back dash, no free slide"): his abilities on the station are
-             the back-dash only (the Soma unit's state +0x22 = 1: a new game's Soma owns no ability soul); after a
+             the back-dash only (the Soma unit's state +0x22 = 1: a new game's Soma owns Grave Keeper alone); after a
              RIGHT tap (the facing pose the release leaves him in waits for a direction), L starts a back-dash (state
              +0x23 = 3) and DOWN+A no slide (never 2). Then back to where the ship let him down.
   page       START (Fusion's pause, the map), R: his page instead of MARS's status page (src/soma/menu.c; m8 13): it
@@ -80,7 +84,9 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              HP set to 100 on the station: the item row reads POTION X2, A uses one (Aria's rule, sub_0804B36C: the
              Potion's type and amount read from the image), HP 100 + the amount on the page and in the unit, X1, and
              after B his record holds 1 Potion and that HP.
-Mutations: SOMA_MODE_MUTATE=always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
+Mutations: SOMA_MODE_MUTATE=nogk (the image built with the table as before the lead's note of 2026-11-18: Grave Keeper
+in the first canister, no `start`, so Aria's new game alone) fails grave;
+always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
 slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves; nopage (SOMA_MUT_NO_PAGE: MARS's
 status page for him too) fails page; noairslide (SOMA_MUT_NO_AIR_SLIDE) fails moves; noequip (SOMA_MUT_NO_EQUIP_ROWS: the equipment rows do not choose)
 fails page; noitem (SOMA_MUT_NO_ITEM_USE: A on the item row uses nothing) fails page.
@@ -554,10 +560,16 @@ def soma_mode(check="soma-mode", base="mars"):
     mut = os.environ.get("SOMA_MODE_MUTATE", "")
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
     opts = dict(C.base_opts(base))
+    soma_seed = "seeds/soma-pickups.json"
+    if mut == "nogk":                        # the table before the lead's note: no `start`, Aria's new game alone
+        import soma_pickups as SP
+        soma_seed = os.path.join(out, "seed-mut-nogk.json")
+        with open(soma_seed, "w", encoding="utf-8") as f:
+            json.dump(SP.seed_doc(SP.placement(grave_keeper_out=False), start=[]), f, indent=1)
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json",
-                     soma_pickups="seeds/soma-pickups.json"))   # as make samus-mode
-    if mut:
+                     soma_pickups=soma_seed))   # as make samus-mode
+    if mut and mut != "nogk":
         opts["defines"] = {MUTATIONS[mut]: 1}
     img, _ = C.build_variant("samus-mode" + ("-mut-" + mut if mut else ""), units="all", front_end=True,
                              hero_screen=True, hero_units=True, links=sm["links"], **opts)
@@ -597,6 +609,12 @@ def soma_mode(check="soma-mode", base="mars"):
         t.run(60)
         t.keys("none")
         ca["after_START"] = {"lock": t.read(C.A_LOCK, 8), "moved": W.a_x(t) - x1}
+        gk = ca["grave_keeper"] = {"owned": t.read(ABIL_OWN, 8) & 0x0F, "on": t.read(ABIL_ON, 8) & 1}
+        t.run(10)
+        x2 = W.a_x(t)
+        p.press("L", 4, 36)
+        gk["L_moved"] = W.a_x(t) - x2
+        t.shot(os.path.join(out, "1b-back-dash.png"))
         q = res["question"] = talk(p, MINA_X)
         q["span"] = question_span(t)
         t.shot(os.path.join(out, "2-question.png"))
@@ -690,6 +708,9 @@ def soma_mode(check="soma-mode", base="mars"):
          and ca["hold_after"] is not None and ca["hold_after"] <= 120 and ca["after_START"]["lock"] == 0
          and ca["after_START"]["moved"] >= 50, "castle: not the opening's own start, held by its scene and freed by "
          "START: %r", ca)
+    gk = ca.get("grave_keeper", {})
+    want(gk.get("owned") == 1 and gk.get("on") == 1 and -46 <= gk.get("L_moved", 0) <= -40, "grave: Grave Keeper not "
+         "his from New (owned and switched on), or L not Aria's back-dash in the castle: %r", gk)
     a = res.get("again", {})
     want(q["presses"] is not None and q["open"]["phase"] == 1 and q["open"]["cursor"] == 0 and q["span"]
          and a.get("span") and q["span"] + 15 < a["span"], "question: his first question is not the narrower \"Go to "

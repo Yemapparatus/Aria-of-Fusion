@@ -1911,7 +1911,7 @@ Then d7b2271, the integration's own repairs where the lanes met (53.2).
 | 3 | Slime persists after a door | **Built, checked** | Aria measured at a door: the Slime and Mandragora end, kept souls move with him, nothing is drawn through the change. `m8-soma-engine-r3.md` 2, `soma-souldoor` (`-mars-demo`) |
 | 4 | Slime hits only once; should hit again on a ricochet | **Built, checked** | Aria's red-soul wait per enemy read (15 + 1 frames) and measured (a held Slime hits every 16 frames); the station the same, a real ricochet hitting on both passes. `m8-soma-engine-r3.md` 3, `soma-slimehits` (`-mars-demo`) |
 | 5 | Red souls too weak; the Winged Skeleton = one regular missile, the rest scaled from it | **Built, checked; a figure for the lead** | Fusion's missile read and measured (10); a new Soma's spear now takes 10 from any sprite weak to missiles, bosses included, the Slime 31 a hit and Mandragora 88 by Aria's own figures, lane O's Bat 13.3, bone 16.6 and Merman 14.4 by the same rule (INFERRED, lane E's arithmetic; not measured on the merged image); they grow with his STR and INT. `m8-soma-engine-r3.md` 4 (its Readings in 4.8), `soma-redsouls` (`-mars-demo`) |
-| 6 | Grave Keeper in the first bundle though he starts with the back-dash | **Partly: not as the lead last decided** | Lane P moved it to the last canister (Sector 5 room 50; four rows changed, `m8-soma-pickups.md` 14, `soma-pickups-playtest` mutation `gk`). The lead's later answer (`00-lead-directives.md`: he owns it from the start, it is no pickup) reached the lane after that piece and is **not built**: a new Soma's record still lacks it, and room 50's canister holds it |
+| 6 | Grave Keeper in the first bundle though he starts with the back-dash | **Built after the integration** (section 54) | Lane P first moved it to the last canister (`m8-soma-pickups.md` 14). The lead's later answer (`00-lead-directives.md`: he owns it from the start, it is no pickup) is built in `m8-soma-pickups.md` 18: a new Soma's record holds it owned and switched on from New (Aria's own back-dash in the castle works from the start, `soma-mode` step `grave`), and no canister holds it |
 | 7 | Item sprites for the pickups | **Built, checked** (lane P, P6) | While Soma is the hero each station tank spot shows Aria's own item icon, or a soul canister's upper half in its first soul's colours. `m8-soma-pickups.md` 15, `soma-pickup-pictures` |
 | 8 | Enemies don't drop green X | **Built, checked** (lane X, X1) | Fusion's own choice runs on his HP and MP read as her energy and missiles: green X come as they come for Samus. `m8-soma-x.md` 1, `soma-x-kind` (`-mars`) |
 | 9 | The Gadora's red X was grey | **Built, checked** (lane X, X2) | His soul borrowed OBJ row 2 and nothing gave Fusion's colours back; now given back the first frame no soul borrows it. While a soul is out a red X still shows the soul's colours (for the lead). `m8-soma-x.md` 2, `soma-x-red` |
@@ -1981,9 +1981,7 @@ different times (53.2). The rows are in `m3-heroes.md` 6.
 
 ### 53.5 For the lead
 
-- **Grave Keeper from the start** (note 6) is not built: today the last canister (Sector 5 room 50) holds it and a new
-  Soma's record does not. The next piece is lane P's: give it in his starting record in the mode, take it out of the
-  canisters, the first canister keeping its round-3 contents.
+- **Grave Keeper from the start** (note 6): built after the integration (section 54, `m8-soma-pickups.md` 18).
 - **Red souls' strength** (note 5): a figure to try in play. Its Readings (`m8-soma-engine-r3.md` 4.8): anchored at a
   new Soma, so his levels still raise it; against a boss the red figure is the same missile's 10.
 - **Mega-X** is hurt only by a charged beam, so only a heavy weapon's swing hurts it; the Charge Core-X gives a sword
@@ -2003,3 +2001,22 @@ different times (53.2). The rows are in `m3-heroes.md` 6.
   spear's and Mandragora's own re-hit waits (once a throw); the Slime's end 64 px off the screen
   (`m8-soma-engine-r3.md` 2.6); whether a second UP+B swings while a soul's drops are out (section 45).
 - No new mutation runs beyond 53.2's three; the lanes recorded theirs.
+
+## 54. After round 3: Grave Keeper his from New; the trunk verified (2026-11-18, night)
+
+- **Note 6 built** (`m8-soma-pickups.md` 18): the lead's answer "Grave keeper won't be a pickup, soma will start with
+  it by default". A new Soma of the mode owns Grave Keeper once and has it switched on from New. The seed's new `start`
+  list is written on his record by the Aria unit after Aria's new game, and only when Soma is the hero. No canister
+  holds it: Sector 5 room 50's is four souls again. In the castle, Aria's own back-dash now works from the start: L
+  moves him 43 px, where without the soul it moves him 0 px (VERIFIED, `soma-mode` step `grave` and its mutation
+  `nogk`). On the station nothing changes, since the back-dash was already the mode's grant.
+- **The merged trunk**: the first `make test JOBS=10` at 62db874 overlapped the start of this change's edits, and its
+  13 failures were all the same build refusal from the half-edited seed (230 PASS); it is not counted. The suite with
+  the change: 196 unit tests OK, 243 emulator checks PASS, none failed or skipped (VERIFIED, `make test JOBS=10`).
+- **The images**: `make samus-mode` SHA-1 066115523216a1cc7b9ee18bcd07e16d9589e8f6, byte for byte the suite's
+  `samus-mode` check image (VERIFIED, compared). `make demo` b0b4d094e864b3d9b576bf2db4b698d8d7e74a71, unchanged
+  from 53.4 (VERIFIED): the demos have no `--soma-pickups`.
+- **Also**: `m8-soma-souls.md`'s Burtgang ATK 306 is corrected (50: `m8-soma-engine-r3.md` 6). Round 3's six
+  worktrees were removed after the check that each was clean and merged (about 16 GB, nearly all test output; the
+  branches are kept). Round 4's plan, not started: `m8-orchestration.md` 12.
+- **Not done**: nobody has played this image. The other notes stand as 53.1 records them.
