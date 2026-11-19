@@ -179,3 +179,6 @@ soma_am_font_lw                 0x080E2B4C  data   aria     # its widths: 4 B a 
 soma_am_font_s                  0x08509876  data   aria     # the small font: 10 B a glyph (8 rows)
 soma_am_font_sw                 0x080E2EC0  data   aria     # its widths
 soma_am_blue_souls              0x080E192C  data   aria     # blue soul records, 12 B: +4 u8 the MP use (the survey; tools/spikes/soma-mode/bat.py BLUE_SOULS)
+# m8-soma-mode.md 60: the low-health alarm (life.c soma_low_health)
+sa_SamusCheckPlayLowHealthSound 0x0800C134  thumb  fusion   # mf SamusCheckPlayLowHealthSound: the alarm every 16 frames while gEquipment.lowHealth (MARS's CheckPlayLowHealthSound, same address)
+sa_BlueX                        0x08041744  thumb  fusion   # mf BlueX, the blue X's AI (xpar.c soma_blue_x; the AI table entry 0x0879A46C, every base)

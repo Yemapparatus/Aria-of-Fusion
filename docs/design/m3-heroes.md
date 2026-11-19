@@ -688,6 +688,7 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 3, 2026-11-18, `m8-soma-pickups.md` 15) | Fusion | MARS bases only: MARS address 0x08069AD8 (MARS's UpdateTankAnimation, where the tank frame's copy is aimed, 8 B, `soma-pk-anim`: a slot that shows his picture is drawn by `pickups.c`, MARS's copy skipped) |
 | `src/soma` (m8 lane X, round 3, 2026-11-18, `m8-soma-x.md` 1) | Fusion | 0x080617C4 (XParasiteDetermineColor, 8 B, every base: with his switch set, the X's kind is chosen on his HP and MP; `soma-x-kind`). The integration of round 3: the 79 sites of `src/*/patches.json` do not overlap by engine, base, address and guard length (a script), and `make guards` gives 321 ok |
 | `src/soma` (m8 lanes E, B and O, round 3) | Fusion | none |
+| `src/soma` (2026-11-19, `m8-soma-mode.md` 60) | Fusion | two words, every base: 0x0828FD14 (the Samus function table's low-health alarm, `soma-low-health`) and 0x0879A46C (the primary sprites' AI table, the blue X's entry, `soma-blue-x`) |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
 0x0203F000-0x0203F7FF; the unit's older buffers on the samus-all study's evidence); Aria's start-up zeroes EWRAM.

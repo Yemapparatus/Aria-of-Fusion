@@ -346,6 +346,30 @@
         "sha1": "1b98423de4da7febeaceef240da44bd622b21e84"
       },
       "why": "m9 his menu (docs/design/m9-soma-menu.md; src/soma/amenu.c): PauseScreenHandler (mf pause_screen.c, no argument, r3 free at entry), run every frame of game mode MAP_SCREEN. soma_pause_screen runs his menu in its place when START opened the pause for Soma, else Fusion's own (sa_PauseScreenHandler_orig, orig.s); his menu leaves as Fusion's ordinary unpause does (flag 2 kept, TRUE returned), so the in-game init restores the sprite graphics it backed up and reloads the room. Same 8 bytes on every base (VERIFIED)."
+    },
+    {
+      "name": "soma-low-health",
+      "engine": "fusion",
+      "at": "0x0828FD14",
+      "kind": "word",
+      "symbol": "soma_low_health",
+      "guard": {
+        "len": 4,
+        "sha1": "da69a7be12dd5fe91b98afa5e6454c6c55e77c8a"
+      },
+      "why": "m8-soma-mode.md 60 (the lead, 2026-11-19: the low-health alarm 'should only play if player health is less than 30HP'): sSamusPlayLowHealthSoundFunctionPointer[0] (SamusCheckPlayLowHealthSound, called every frame of play by SamusCallCheckPlayLowHealthSound). With Soma the hero life.c soma_low_health sets Fusion's low-health flag from his HP for the call and puts Samus's back; else Samus's routine as before. Same word on every base (VERIFIED: python3 tools/patchspec.py guard on vanilla, mars, mars-demo)."
+    },
+    {
+      "name": "soma-blue-x",
+      "engine": "fusion",
+      "at": "0x0879A46C",
+      "kind": "word",
+      "symbol": "soma_blue_x",
+      "guard": {
+        "len": 4,
+        "sha1": "b5031066ecef9926d67724ddb17c83cfa60ca29c"
+      },
+      "why": "m8-soma-mode.md 60 (the lead, 2026-11-19: with Galamoth the blue X avoid Soma and he absorbs them for health): the primary sprites' AI table entry of PSPRITE_BLUE_X (0x74; MARS PrimarySpriteAiPtrs 0x0879A29C + 4 x 0x74), BlueX. xpar.c soma_blue_x runs Fusion's own AI with Samus's Varia bit set while Soma is the hero with Galamoth on, and gives him what the absorption gives; else BlueX as before. Same word on every base (VERIFIED: the table read on vanilla, mars, mars-demo, and python3 tools/patchspec.py guard)."
     }
   ]
 }

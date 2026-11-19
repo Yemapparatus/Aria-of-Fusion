@@ -2257,3 +2257,42 @@ a power bomb", "Zazabi's grab for Soma"), built after his menu (`m9-soma-menu.md
 - `make samus-mode` SHA-1 9e136f1e69cc3cb0a25d1537fc0d042ea920b436, byte for byte the image `soma-menu` and
   `soma-fixes-1119d` pass on in that run (VERIFIED); `make demo` 61b65566836a4d4c87945c6c36bfbe7d9db4e094.
 - Nobody has played it.
+
+## 60. The lead's playtest notes after the menu (2026-11-19)
+
+The notes in `00-lead-directives.md` (2026-11-19, "playtest notes after the menu"). Built here: the alarm, the blue
+souls, Galamoth and the blue X; his menu's two notes went to the menu's session (`m9-soma-menu.md`); the element hit
+graphics are not built yet (60.1). Check `soma-fixes-1119e` (`tools/README.md`); probes in
+`tools/spikes/soma-mode/notes_1119c.py` (`bluex` with `GAL=1`).
+
+| Note | State |
+|---|---|
+| Blue souls as damage for enemies and bosses | Built. `combat.c` `blue_touch`: Buer's wheels and Black Panther's dash hurt every sprite some weapon of Samus's hurts (any of Fusion's weaknesses but freezing), bosses on their scale (`boss.c` `boss_k`), no longer only those weak to the gate the soul opens (48). A sprite with no weakness (the blue X, Zazabi's body) or immune still takes nothing. **Reading:** the Giant Ghost and the Giant Bat stay harmless (Aria's measured, 48). Check step `blue` (a Mimic missile tank, weak to missiles only, beside him at a wheel's height: 5 hits in 150 frames; mutation `blue`: none). |
+| His menu: a category's items only after A; the cursor on the last used | Not here: the menu's session, the lead's words forwarded (`m9-soma-menu.md`). |
+| Sprites invisible after his menu (the Gadora, the blue X) | Not here: the menu's session, the lead's words forwarded. |
+| The low-health alarm plays all the time; only under 30 HP | Built. Fusion's alarm (mf `SamusCheckPlayLowHealthSound`: song 0x8D every 16 frames while `gEquipment.lowHealth`) followed Samus's flag, which her energy sets (its HUD at an energy change, `life.c` `kit_arrival` from her record). Now Samus's function table word for it (0x0828FD14, patch `soma-low-health`, every base) leads to `life.c` `soma_low_health`: with Soma the hero the flag is his HP under 30 for the call, hers put back after. Check step `alarm` (her flag on, his HP 300: no alarm in 70 frames; his HP 20: 4; mutation `alarm`: 5 with her flag at HP 300, the lead's "permanently playing", VERIFIED). Why her flag was on in the lead's play was not looked for: with this it no longer matters while he plays. |
+| A weapon's element shows its hit graphic (Rahab's ice puff) | Not built (60.1). |
+| With Galamoth the blue X avoid him; absorbed for health, not held | Built. Galamoth is his Varia Suit (33). Fusion's blue X read Samus's Varia bit (mf `blue_x.c`): with it the absorption takes nothing and asks no hurt, gives 30 energy with its own sprite and sound, and on MARS the blue X flee (MARS's `story-flags.s` puts the Varia bit in place of `EventCheckAfter_ReachedTopOfRoomAfterVaria`, read). The blue X's entry of the primary sprites' AI table (0x0879A46C, patch `soma-blue-x`, every base) leads to `xpar.c` `soma_blue_x`: with Soma the hero and Galamoth on, Fusion's own AI runs with the Varia bit set and her energy at 0, what it gives is his (1 HP an energy unit, as an X's), her kit is put back after the call. Check step `galamoth` (one spawned 50 px away flies off; one held on him: HP 200 to 230, no hurt, her energy 99 and suit byte unchanged on every frame; mutation `galamoth`: it comes to him and drains, VERIFIED). On the vanilla base the flee follows Fusion's event, not the bit (INFERRED; the Soma mode is MARS-based). |
+
+### 60.1 The element hit graphics, read (not built)
+
+Aria's hit (cvaos `sub_0806B7D8`, after its `PlaySong`): `sub_0806B658` takes the point between the weapon's and the
+enemy's boxes, and `EntityCreateInRange(0x49, 0xCF, sub_0806B5DC)` makes the effect there (+0x42, +0x46), its element
+index n at +0x14 and +0xB, a random flip (+0x58 bit 6). `sub_0806B5DC` loads the graphics 0x081C15F4 into a slot
+(`sub_0803AFB8`), gives it the sprite 0x0820ED60 (`sub_0803B924`, the palette offset table[n] byte 1) and the animation
+table[n] byte 0 (`sub_0803F2C8`), and deletes itself when the animation ends (read). The sprite has the weapons'
+layout (`weapons.c`: +4 frames, +12 animations); table 0x08526D0C by n: plain 0 animation 7 row 8, Slash 1: 13 row 8,
+Flame 2: 1 row 7, Water (ice) 3: 15 row 6, Thunder 4: 16 row 6, Dark 5: 20 row 7, Holy 6: 22 row 6 (read from the ROM).
+To build: Aria's effect measured in the castle per element (frames, tiles, palette rows 6-8 and where their colours
+come from), OBJ tiles and a palette row on the station (`m3-heroes.md` 6), the drawing from `swing_hit`, and a check
+comparing pictures with Aria's as `soma-weapon-gfx` does.
+
+### 60.2 State at the commit
+
+- `soma-fixes-1119e` PASS (about 20 s); its mutations `alarm`, `blue`, `galamoth` each FAIL at their own step
+  (VERIFIED, run here).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 248 of 249 emulator checks PASS; `soma-weapon-gfx-mars-demo`
+  FAILS, 58.2's known failure (its fix, Claimh Solais's turn from IWRAM, is on its own branch and not in this one).
+- `make samus-mode` SHA-1 a95d063fa3ee5138b43a2165117b275dafe5c184, byte for byte the image `soma-fixes-1119e` passes
+  on (VERIFIED). `make demo` 690cefa98eccdd915788c9c8771ae1a87fc4057e.
+- Nobody has played this image.

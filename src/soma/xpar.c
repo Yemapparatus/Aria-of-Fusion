@@ -124,3 +124,43 @@ void soma_x_row2(u32 borrowing)
         XL.gaveBack++;
     }
 }
+
+/* 3. The blue X with Galamoth (m8-soma-mode.md 60; the lead, 2026-11-19: "After obtaining Galamoth, Ice-X should avoid
+ *    Soma, and he should absorb them like normal X and gain extra health without being stunned. Compare to vanilla
+ *    Fusion behavior"). Galamoth is his Varia Suit (m8-soma-mode.md 33, life.c protection). Fusion's blue X read
+ *    Samus's Varia bit (gEquipment +0x0C bit 4; mf blue_x.c): with it BlueXAbsorbed takes nothing and asks no hurt,
+ *    BlueXGetAbsorbed gives 30 energy (its own absorption sprite and sound 0x1BB), and on MARS the blue X flee once it is
+ *    set (MARS story-flags.s puts the Varia bit in place of EventCheckAfter_ReachedTopOfRoomAfterVaria, 0x08060BFC,
+ *    which BlueXMoving asks). Reached through the blue X's entry of the primary sprites' AI table (patches.json
+ *    "soma-blue-x"): with Soma the hero and Galamoth on, the blue X's AI runs with the Varia bit set and her energy at 0,
+ *    what it gives is his (1 HP an energy unit, as an X's: life.c soma_refill_samus) and her kit is put back after the
+ *    call; else Fusion's own AI as before. */
+#define EN (*(volatile u16 *)sa_gEquipment)
+#define SUIT_BYTE (sa_gEquipment[0x0C])
+#define SMF_VARIA 0x10
+#define GALAMOTH_ON (*(volatile u8 *)0x03006391)        /* soma.c struct Water +1 (combat.c sc_resolve) */
+extern void sa_BlueX(void);
+extern void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs);
+void soma_blue_x(void)
+{
+    u8 s0;
+    u16 e0, e1;
+#ifdef SOMA_MUT_BLUE_X_NO_VARIA         /* the soma-fixes-1119e check's breakage: Galamoth changes nothing, as before */
+    sa_BlueX();
+    return;
+#endif
+    if (!SOMA_ON || !GALAMOTH_ON) {
+        sa_BlueX();
+        return;
+    }
+    s0 = SUIT_BYTE;
+    e0 = EN;
+    SUIT_BYTE = (u8)(s0 | SMF_VARIA);
+    EN = 0;
+    sa_BlueX();
+    e1 = EN;
+    EN = e0;
+    SUIT_BYTE = s0;
+    if (e1)
+        soma_refill_samus(e1, 0, 0);
+}
