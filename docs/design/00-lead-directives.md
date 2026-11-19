@@ -2120,3 +2120,14 @@ What this fixes:
   lists them as read for understanding only. So the code is not taken from diamondsoul; how the feature is built is
   asked of the lead (our own code from the behaviour above, or dacoyaqi's permission as fusecv gave for the relink
   list).
+
+**Asked how the Doppelganger is built, the lead answered:** "Write our own"
+
+What this fixes:
+
+- **The Doppelganger is our own code**, built from its behaviour (above), with Aria's routines read in the ROM by us;
+  nothing of CopperSoul's templates is used or read for bytes.
+- **Reading (to be confirmed):** it is part of round 4; it works for Soma in the castle and on the station; it swaps
+  two soul sets only (red, blue, yellow), as the QoL patch does, not his weapon and armour; SELECT swaps, UP+SELECT
+  opens the map (on the station too, where SELECT opens the map today), and Left/Right on his soul page switches
+  between A and B.
