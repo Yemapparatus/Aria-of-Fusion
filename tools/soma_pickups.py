@@ -28,6 +28,9 @@ spot, which the Giant Bat left. No other row moves.
 Then the lead's decision of 2026-11-18 ("Grave keeper won't be a pickup, soma will start with it by default"):
 Grave Keeper leaves the canisters (the first canister takes the next soul in the order, no other row moving) and is
 the seed's `start`: what a new Soma of the mode owns from New (m8-soma-pickups.md 18).
+Then the lead's decision of 2026-11-19 ("Award Catoblepas and Cockatrice souls as the ice missile equivalent";
+"Yes, all three"): the Ice Missiles' spot (Sector 5 data room 1) gives Undine, Catoblepas and Cockatrice, and the two
+leave their canisters (Sector 2 rooms 25 and 50), no other row moving (m8-soma-mode.md 61).
 
 The seed names spots by area, room and (for a tank spot) its block, and things by kind and Aria's own name; the build
 (tools/build_combined.py --soma-pickups SEED) finds each tank spot in the base's own minor-location table (MARS's
@@ -81,6 +84,7 @@ PLACED = {("red soul", 31), ("ability soul", 1), ("blue soul", 4), ("ability sou
 QUARANTINE_BAY = (0, 71)       # mf location_text.c: Main Deck room 71 shows LT_QUARANTINE_BAY (rooms from 0)
 MALPHAS = ("ability soul", 2)
 GRAVE_KEEPER = ("ability soul", 0)   # the back-dash's soul (DSVEdit's ability range: 0x156 + 0, "Grave Keeper")
+ICE_SOULS = (("blue soul", 9), ("red soul", 21))   # Catoblepas, Cockatrice (0x11A + 9, 0xE3 + 21): the Ice Missiles'
 START = [GRAVE_KEEPER]              # a new Soma of the mode owns these from New (the lead, 2026-11-18)
 # Where Aria's player block keeps a soul kind's owned nibbles (one per soul, soul 0 low) and the ability souls' switch
 START_AT = {"red soul": 0xC0, "blue soul": 0xF8, "yellow soul": 0x112, "ability soul": 0x136}
@@ -143,10 +147,12 @@ def locations():
     return json.load(open(path))
 
 
-def placement(grave_keeper_out=True):
+def placement(grave_keeper_out=True, ice_souls=True):
     """The approved table: a list of spots in the table's order, each {area, room, x, y (tank spots), spot (ability
     and event spots), fusion, gets: [(kind, index)]}. grave_keeper_out=False: the table as before the lead's note of
-    2026-11-18 (Grave Keeper in the first canister; the soma-pickups-playtest check's mutation `gk`)."""
+    2026-11-18 (Grave Keeper in the first canister; the soma-pickups-playtest check's mutation `gk`). ice_souls=False:
+    as before the lead's decision of 2026-11-19 (Catoblepas and Cockatrice in their canisters; the soma-stone check's
+    mutation `place`)."""
     rom = aria_rom()
     loc = locations()
     rows = samus_pickups.rom_pickups()
@@ -214,7 +220,24 @@ def placement(grave_keeper_out=True):
     wave[0]["gets"], qb[0]["gets"] = qb[0]["gets"], [MALPHAS]
     if grave_keeper_out:
         grave_keeper_out_of(out, empty)
+    if ice_souls:
+        ice_souls_to_data_room(out)
     return out
+
+
+def ice_souls_to_data_room(out):
+    """The lead's decision of 2026-11-19 (m8-soma-mode.md 61): Catoblepas and Cockatrice, the station's Ice Missiles,
+    leave the canisters that held them and join Undine at the Ice Missiles' spot (Sector 5 data room 1), in that order.
+    No other row moves: those two canisters hold one soul fewer."""
+    spot = [r for r in out if r.get("spot") == MAJOR["ICE_MISSILES"][0]]
+    if len(spot) != 1:
+        raise PickupsError("the Ice Missiles' spot is not one spot (%d)" % len(spot))
+    for soul in ICE_SOULS:
+        held = [r for r in out if isinstance(r["gets"], list) and soul in r["gets"]]
+        if len(held) != 1:
+            raise PickupsError("%s %d is not in one row (%d)" % (soul[0], soul[1], len(held)))
+        held[0]["gets"].remove(soul)
+        spot[0]["gets"].append(soul)
 
 
 def grave_keeper_out_of(out, canisters):
@@ -683,8 +706,9 @@ def seed_doc(rows, rom=None, start=None):
     return {"comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item "
                        "spot gives Soma while he is the hero, in images built with build_combined.py "
                        "--soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at "
-                       "the Quarantine Bay, the Giant Bat at Zazabi), and Grave Keeper not a pickup but owned from New "
-                       "(the lead, 2026-11-18), written out by `python3 tools/soma_pickups.py gen`. `start`: the souls "
+                       "the Quarantine Bay, the Giant Bat at Zazabi), Grave Keeper not a pickup but owned from New "
+                       "(the lead, 2026-11-18), and Catoblepas and Cockatrice at the Ice Missiles' spot with Undine "
+                       "(the lead, 2026-11-19), written out by `python3 tools/soma_pickups.py gen`. `start`: the souls "
                        "a new Soma of the mode owns from New (each once, an ability soul switched on), written on "
                        "his record by the Aria unit after Aria's own new game. A spot is "
                        "its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` "

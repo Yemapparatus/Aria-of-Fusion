@@ -176,6 +176,8 @@ extern u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b);   /* Lan
 /* m8 31: Flying Armor (blue soul 1), his float. A held soul as Black Panther (+5 = 1), its +4 is 5: 1 MP every 12
  * frames held, on the ground too (measured, tools/spikes/soma-mode/hold_soul.py). The float itself is soma.c's. */
 #define SOUL_FLYING_ARMOR 1
+/* m8 61: Catoblepas (blue soul 9), the station's Ice Missiles with Cockatrice (souls.c) */
+#define SOUL_CATOBLEPAS 9
 #define CAA_SPEED_BOOST 10
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
@@ -558,6 +560,21 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
 #define WEAK_SPEED_SCREW 0x20           /* mf WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK */
 #define ON_MISSILE 0x100                /* E10: with `weak` to attack_box, a red soul's worth (red_worth), which takes the
                                          * same Fusion figure from a boss's sprite as from any other */
+/* m8-soma-mode.md 61 (the lead, 2026-11-19: Catoblepas and Cockatrice, "the ice missile equivalent", with "Fusion's
+ * freezing effect"): with `weak` to attack_box, a sprite weak to freezing is frozen as Fusion's Ice Missile freezes it
+ * (mf projectile.c ProjectileIceMissileHitSprite and ProjectileIceMissileDealDamage, read): a sprite solid for
+ * projectiles is frozen and not hurt (no sound); one weak to freezing alone (a Ripper) is frozen and not hurt; one the
+ * soul hurts is hurt and frozen, and a hit that would kill it while it is not frozen leaves it 1 health and frozen; a
+ * frozen one it would kill dies. Frozen: freezeTimer 60 x 4, standingOnSprite 0, paletteRow 15 - (spritesetGfxSlot +
+ * frozenPaletteRowOffset), SOUND_FREEZE_SPRITE (0x146) not already playing, the flash 17 after a hit. Fusion's own
+ * sprite code counts the timer down, thaws it and makes it standable meanwhile (mf sprite_util.c). */
+#define ON_FREEZE 0x200
+#define WEAK_FREEZE 0x40                /* mf WEAKNESS_CAN_BE_FROZEN */
+#define SP_SOLID_PROJ (1 << 3)          /* mf SP_SOLID_FOR_PROJECTILES */
+#define SP_IMMUNE_PROJ (1 << 6)         /* mf SP_IMMUNE_TO_PROJECTILES */
+#define FREEZE_TIME (60 * 4)
+#define SOUND_FREEZE_SPRITE 0x146
+#define STONE_FREEZES (*(volatile u16 *)0x03006708)     /* souls.c struct Breath +8: sprites frozen (diagnostic) */
 
 static u32 rd16r(u32 off) { return REC[off] | (u32)REC[off + 1] << 8; }
 
@@ -679,10 +696,23 @@ static u32 blue_worth(u32 b)
 extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);    /* boss.c, m8-soma-mode.md 58 */
 extern void boss_not_weak(u32 slot);
 extern u32 boss_any_weapon(u32 slot);
+extern void sa_SoundPlayNotAlreadyPlaying(u16 sound);   /* mf audio_wrappers.c (boss.c's) */
+
+/* m8 61: sprite s frozen as Fusion's Ice Missile freezes it (ON_FREEZE above). */
+static void sc_freeze(volatile u8 *s, u32 sound)
+{
+    s[0x33] = 0;                                    /* standingOnSprite */
+    s[0x32] = FREEZE_TIME;                          /* freezeTimer */
+    s[0x20] = (u8)(15 - (s[0x1F] + s[0x35]));       /* paletteRow: spritesetGfxSlot, frozenPaletteRowOffset */
+    if (sound)
+        sa_SoundPlayNotAlreadyPlaying(SOUND_FREEZE_SPRITE);
+    STONE_FREEZES++;
+}
+
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool)
 {
-    u32 i, kk, dmg, all = 0, sw;
+    u32 i, kk, dmg, all = 0, sw, fz;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -720,7 +750,12 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (!sw && (weak & ON_MISSILE) && !(s[0x34] & ((1 << 3) | (1 << 6))) && boss_any_weapon(i))
             sw = 1;
 #endif
-        if ((sw || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b))
+        fz = 0;
+#ifndef STONE_MUT_NO_FREEZE         /* the soma-stone check's breakage: the two souls hurt as before, freeze nothing */
+        if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
+            fz = sa_ProjectileGetSpriteWeakness((u8)i) & WEAK_FREEZE;      /* m8 61: Fusion's Ice Missile's freeze */
+#endif
+        if ((sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b))
             continue;                       /* m8-soma-mode.md 58 (boss.c): an armoured sprite nearer hides it */
         if (mask)
             *mask |= 1u << i;
@@ -731,7 +766,18 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 RW_HITS++;
             }
         }
+        if (fz && (s[0x34] & SP_SOLID_PROJ)) {
+            if ((s[0x2C] & 0x7F) < 2)       /* mf ProjectileSetIsftForSolid */
+                s[0x2C] = (u8)((s[0x2C] & 0x80) | 2);
+            if (!s[0x32])
+                sc_freeze(s, 0);            /* frozen, not hurt, no sound */
+            continue;
+        }
         if (!sw) {
+            if (fz) {
+                sc_freeze(s, 1);            /* weak to freezing alone (a Ripper): frozen, not hurt */
+                continue;
+            }
             if (!(s[0x34] & ((1 << 3) | (1 << 6))))
                 boss_not_weak(i);           /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;
@@ -748,6 +794,24 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         dmg += W_FRAC[i];
         W_FRAC[i] = (u8)(dmg % kk);
         dmg /= kk;
+        if (fz) {
+            /* m8 61: hurt and frozen; a hit that would kill it unfrozen leaves it 1 health, frozen */
+            u32 hp = *(volatile u16 *)(s + 0x14);
+            if (dmg >= hp && !s[0x32])
+                dmg = hp - 1;
+            if (dmg) {
+                sc_deal_damage((u8)i, (u16)dmg);
+                all += dmg;
+            }
+            if (*(volatile u16 *)(s + 0x14) == 0) {
+                soma_hero_kill(i);          /* a frozen one it kills dies, as from an Ice Missile */
+                continue;
+            }
+            if ((s[0x2C] & 0x7F) < 17)
+                s[0x2C] = (u8)((s[0x2C] & 0x80) | 17);
+            sc_freeze(s, 1);
+            continue;
+        }
         if (dmg == 0)
             continue;
         sc_deal_damage((u8)i, (u16)dmg);   /* m8 44: and its damage number */
@@ -764,20 +828,30 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
  * (boss.c boss_k), no longer only those weak to the gate the soul opens (48); a sprite with no weakness (the blue X,
  * Zazabi's body) or immune takes nothing, as from Samus. */
 #define WEAK_ANY 0x3F
-static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak)
+static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
 {
     u32 d;
 #ifdef SOMA_MUT_SOULS_HARMLESS  /* the soma-balance check's breakage: the souls hurt nothing, as before */
     return;
 #endif
 #ifndef SOMA_MUT_BLUE_GATE_ONLY     /* the soma-fixes-1119e check's breakage: the gate's weakness only, as before */
-    weak = WEAK_ANY;
+    weak = WEAK_ANY | (weak & ON_FREEZE);
 #endif
-    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, BLUE_TOUCH_COOL);
+    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, cool);
     if (d) {
         BAL.blueDealt += (u16)d;
         BAL.blueHits++;
     }
+}
+
+/* m8 61: a Catoblepas cloud's 20 x 20 box (souls.c), Fusion sub-pixels: Aria's blue-soul touch (SkillCatoblepasUse
+ * sets its base +0x131C2 to 10 and the blue souls' wait to 30, read; Buer's 24 measured as a hit every 25 frames, so
+ * 31 here, INFERRED) with Fusion's Ice Missile freeze. */
+#define CATO_BASE 10
+#define CATO_COOL 31
+void sc_cloud_touch(s32 l, s32 r, s32 t, s32 b)
+{
+    blue_touch(l, r, t, b, CATO_BASE, WEAK_ANY | ON_FREEZE, CATO_COOL);
 }
 
 static u32 num_digits(u32 v, u8 *d)
@@ -897,13 +971,38 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
     return d;
 }
 
+/* m8 61: soma.c, at the end of his frame while Catoblepas is the blue soul and he does not breathe: Aria's soul update
+ * runs after the player's, so a breath begins on the frame he lands with R held (measured); the souls' step of the
+ * station runs before his move, so it is tried again here (souls.c: it only begins one). */
+void sc_cato_late(void)
+{
+    extern u32 souls_cato_step(u32 again);
+    G.on = (u8)souls_cato_step(1);
+}
+
+/* m8 61 (souls.c, Cockatrice's beam): sc_red_hits with Fusion's Ice Missile freeze. */
+u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
+{
+    const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
+    u32 d;
+    boss_attack(&C.hitMask[k], l, r, t, b);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0);
+    C.soulDealt += (u16)d;
+    return d;
+}
+
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
- * not run while he is carried, so a spear thrown just before would hang in the air, drawn, for the whole ride. */
+ * not run while he is carried, so a spear thrown just before would hang in the air, drawn, for the whole ride. m8 61:
+ * and Catoblepas's breath with its clouds. */
+extern void souls_cato_off(void);
+#define BR_ON (*(volatile u8 *)0x03006700)      /* souls.c struct Breath +0 */
 void sc_souls_clear(void)
 {
     u32 k;
     for (k = 0; k < 6; k++)
         C.sp[k].on = 0;
+    if (BR_ON)
+        souls_cato_off();
 }
 
 /* The 8.8 sine of a 1/65536-turn angle, the quarter table interpolated (SIN is below, with the spear's drawing). */
@@ -1144,6 +1243,14 @@ static void guard_step(void)
     if ((G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_FLYING_ARMOR) || !G.on)
         PIC.gage = 0;                   /* (m8 37: the armour's picture counts its frames here too) */
 
+    if (G.blue == SOUL_CATOBLEPAS) {
+        /* m8 61: Catoblepas, held on the ground (souls.c souls_cato_step: the breath, its upkeep and its clouds) */
+        extern u32 souls_cato_step(u32 again);
+        G.on = (u8)souls_cato_step(0);
+        return;
+    }
+    if (BR_ON)
+        souls_cato_off();               /* another blue soul chosen on his page while he breathed */
     if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
         && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR) {
         G.on = 0;
@@ -1276,7 +1383,8 @@ static void guard_step(void)
         bomb_at(wy, wx + BU_HALF * 4);
         bomb_at(wy, wx - BU_HALF * 4);
         /* m8 48: and a sprite it touches, as a bomb's blast (Aria: 12 + 1 x INT / 2 a touch, every 25 frames a zombie) */
-        blue_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4, BUER_BASE, WEAK_BEAM_BOMBS);
+        blue_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4, BUER_BASE, WEAK_BEAM_BOMBS,
+                   BLUE_TOUCH_COOL);
         pillar_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4);
     }
     flames_step();                      /* m8 40 */
@@ -1427,7 +1535,7 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 {
     s32 d;
     /* m8 48: his dashing body hurts a sprite it meets, as her boosting body does (Aria: 8 + 1 x INT / 2, measured) */
-    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW);
+    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL);
     for (d = 0; d < 3; d++) {
         s32 xx = x + (d - 1) * 4 * 4;
         speed_at(y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xs, CAA_SPEED_BOOST);
@@ -1491,6 +1599,8 @@ static void souls_room_change(s32 dx, s32 dy)
         RW[k] = 0;                      /* m8-soma-engine-r3 3 */
     }
     RW_LEFT = 0;
+    if (BR_ON)
+        souls_cato_off();               /* m8 61: the breath's clouds end (R held breathes again in the new room) */
 }
 
 /* soma.c, when Fusion has moved him (its re-seed: a room load, a door, an elevator, a sprite he stands on); ox, oy his
@@ -1676,8 +1786,19 @@ static u32 red_out(void)
     return 0;
 }
 
+/* m8 61: Catoblepas's clouds are drawn (he breathes and no red soul is out: the clouds take the souls' rows' tiles and
+ * row 2, which a red soul out holds). */
+static u32 clouds_shown(void)
+{
+    return G.on && G.blue == SOUL_CATOBLEPAS && !red_out();
+}
+
 const u16 *sc_soul_palette(void)
 {
+    if (clouds_shown()) {
+        extern const u16 *souls_cato_palette(void);
+        return souls_cato_palette();
+    }
     if (!red_out() && G.on && G.blue == SOUL_BUER)
         return sa_aria_buer_palette;            /* m8 24: the wheels' (they share row 2 with a thrown soul's) */
     if (!red_out() && ghost_shown())
@@ -2205,6 +2326,10 @@ void sc_transfer(void)
     }
     if (PIC.mleaf)
         md_transfer();
+    if (clouds_shown()) {                       /* m8 61: Catoblepas's clouds' cells of the frame */
+        extern void souls_cato_transfer(void);
+        souls_cato_transfer();
+    }
     if (G.on && G.blue == SOUL_BUER) {
         /* m8 40: the wheel's cell of the frame (its animation: the sheet's 8 cells, 4 frames each) and the flames' */
         const u8 *cell = sa_aria_buer_sheet + 0x40 * ((FL.age ? FL.age - 1u : 0u) / 4 & 7);
@@ -2274,6 +2399,10 @@ u32 sc_draw(u32 slot, u32 prio)
     if (souls_hidden())
         return slot;                    /* m8-soma-engine-r3 2: nothing of a soul while a door changes the room */
     slot = nums_draw(slot, prio);   /* m8 44: in front of the souls */
+    if (clouds_shown()) {           /* m8 61: Catoblepas's clouds */
+        extern u32 souls_cato_draw(u32 slot, u32 prio);
+        slot = souls_cato_draw(slot, prio);
+    }
     for (k = 0; G.on && G.blue == SOUL_BUER && k < 2 && slot < 128; k++) {  /* m8 24: Buer's wheels */
         s32 x = (G.wx[k] >> 2) - (sa_gBg1XPosition >> 2) - 8, y = (G.wy[k] >> 2) - (sa_gBg1YPosition >> 2) - 8;
         u16 *o;

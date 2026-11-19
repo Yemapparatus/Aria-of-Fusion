@@ -37,6 +37,9 @@ rows 5, 16 and 49 (VERIFIED: the two tables compared column by column).
 
 ## 2. The approved table
 
+(2026-11-19: Catoblepas and Cockatrice left the canisters of rows 65 and 72 for the Ice Missiles' spot, row 9, with
+Undine: the lead's decision, `m8-soma-mode.md` 61. The rows below are the table as approved on 2026-11-17.)
+
 `python3 tools/soma_pickups.py table` writes it from the seed (`build/soma-mode/placement.md`). The rules are those of
 `m8-soma-mode.md` 18 (the spots in vanilla Fusion's order, the castle's room pickups in vanilla Aria's order, the
 souls in four- and five-soul canisters), then the two moves, and (round 3, section 14) Grave Keeper moved to the last

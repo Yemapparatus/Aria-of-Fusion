@@ -86,6 +86,9 @@ extern void sa_SamusUpdateGraphics(void);
  * while he changes (10 frames), then 27 hovering or 28 with a direction held, 30 while he changes back. They are
  * frames of his own sheet, so they are drawn as every other frame of his: no OBJ tiles or palette row of their own. */
 #define BAT_PHASE (*(volatile u8 *)0x03006380)
+/* m8-soma-mode.md 61: Catoblepas's breath (souls.c struct Breath +0, its pose's two frames after +4): Aria's 53 */
+#define AN_BREATH 53
+#define CATO_POSE (*(volatile u8 *)0x03006700 || *(volatile u8 *)0x03006704)
 #define BAT_HELD (*(volatile u8 *)0x03006382)
 #define AN_BAT_HOVER 27
 #define AN_BAT_FLY 28
@@ -247,6 +250,8 @@ static void choose(void)
     } else if (S_KNOCK || (a == AN_HURT && !anim_done())) {
         play(AN_HURT);                       /* soma-fix: Aria's own hurt animation (14, measured: tools/spikes/
                                               * soma-all/aria_hurt.py), played to its end (27 frames in Aria) */
+    } else if (CATO_POSE) {
+        play(AN_BREATH);                     /* m8 61: breathing (and the two frames after, as Aria's) */
 #ifdef SOMA_MUT_OLD_MOVES
     } else if (S_MOVE == 3) {
         play(AN_STOP);                       /* the soma-moves check's breakage: the walk stop, as before m5 */

@@ -123,6 +123,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define SO_BAT 0x10
 #define SO_BONE 0x11
 #define SO_MERMAN 0x12
+#define SO_COCK 0x13                                     /* m8-soma-mode.md 61: Cockatrice's beam */
 #define THROW_BONE 3                                     /* the thrower's variant the Skeleton's record names (+0xE) */
 #define BAT_GFX 3                                        /* SkillBatUse loads soul graphics entry 3 (its +0x24, read) */
 #define BAT_LIFE 17
@@ -153,6 +154,7 @@ extern const u8 sa_aria_red_souls[];                     /* combat.c's: Aria's r
 extern void soma_a_red_bat_use(void);                    /* cvaos SkillBatUse */
 extern void soma_a_red_thrower_use(void);                /* cvaos Skill_Skeleton_..._BomberArmor_Use */
 extern void soma_a_red_merman_use(void);                 /* cvaos SkillMermanUse */
+extern void soma_a_red_cockatrice_use(void);             /* cvaos SkillCockatriceUse (m8 61) */
 extern const u8 soma_a_thrower[];                        /* the thrower's variants, 24 B (cvaos 0x084F12C8) */
 extern const u8 soma_a_soul_gfx[];                       /* soul graphics, 12 B: tiles, palette, sprites (0x080E13BC) */
 extern const u16 sa_aria_sine[];                         /* cvaos sSineTable: a quarter sine in 0.16, 0x400 entries */
@@ -185,11 +187,22 @@ u32 souls_red_kind(u32 soul)
         return SO_BONE;
     if (fn == ((u32)soma_a_red_merman_use | 1))
         return SO_MERMAN;
+#ifndef STONE_MUT_NO_COCK       /* the soma-stone check's breakage: Cockatrice not built (UP+B swings, as before) */
+    if (fn == ((u32)soma_a_red_cockatrice_use | 1))
+        return SO_COCK;
+#endif
     return 0;
 }
 
 static const u8 *variant(u32 v) { return soma_a_thrower + 24 * v; }
 static const u8 *gfx(u32 i, u32 which) { return (const u8 *)rd32(soma_a_soul_gfx + 12 * i + 4 * which) + 4; }
+
+/* m8-soma-mode.md 61: Cockatrice's beam (below, after the drawing helpers). */
+static void cock_place(volatile struct Spear *sp);
+static void cock_step(u32 k, volatile struct Spear *sp);
+static u32 cock_draw(u32 k, volatile struct Spear *sp, u32 slot, u32 prio);
+static void cock_transfer(volatile struct Spear *sp0);
+#define COCK_GFX 27                                      /* SkillCockatriceUse loads soul graphics entry 27 (read) */
 
 /* combat.c sc_soul_throw (lane O hook): slot sp is thrown (its `right` set, MP paid); hx, hy his whole pixel. */
 void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
@@ -202,6 +215,8 @@ void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
     if (kind == SO_BAT) {
         sp->x = hx;
         sp->y = hy - PX(BAT_UP);
+    } else if (kind == SO_COCK) {
+        cock_place(sp);
     } else if (kind == SO_MERMAN) {
         sp->x = hx + (sp->right ? PX(MER_FRONT) : -PX(MER_FRONT));    /* where the drops start */
         sp->y = hy - PX(MER_UP);
@@ -258,6 +273,10 @@ void souls_red_step(u32 k, volatile struct Spear *sp)
     s32 half;
     if (sp->on != souls_red_kind(*(volatile u8 *)0x03006205)) {    /* combat.c Cmb +5: the red soul changed */
         sp->on = 0;
+        return;
+    }
+    if (sp->on == SO_COCK) {
+        cock_step(k, sp);
         return;
     }
     if (sp->on == SO_BAT) {
@@ -391,6 +410,8 @@ u32 souls_red_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
     s32 cx = (sp->x >> 10) - (sa_gBg1XPosition >> 2), cy = (sp->y >> 10) - (sa_gBg1YPosition >> 2);
     if (!sp->drawn)
         return slot;
+    if (sp->on == SO_COCK)
+        return cock_draw(k, sp, slot, prio);
     if (sp->on == SO_BAT) {
         u32 c, s, i, n;
         static const signed char Q[4][3] = { {0, -1, 0}, {0, 0, 2}, {-1, 0, 3}, {-1, -1, 1} };  /* NE SE SW NW */
@@ -464,6 +485,10 @@ u32 souls_red_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
 u32 souls_red_transfer(u32 soul, volatile struct Spear *sp0)
 {
     u32 kind = souls_red_kind(soul), r, w, n;
+    if (kind == SO_COCK) {
+        cock_transfer(sp0);
+        return 1;
+    }
     if (kind == SO_BONE) {
         const u8 *sheet = gfx(rd16(variant(THROW_BONE) + 0xC) & 0xFF, 0);
         for (r = 0; r < 2; r++)
@@ -511,5 +536,447 @@ const u16 *souls_red_palette(u32 soul)
         return (const u16 *)gfx(BAT_GFX, 1);
     if (kind == SO_MERMAN)
         return (const u16 *)gfx(MER_GFX, 1);
+    if (kind == SO_COCK)
+        return (const u16 *)gfx(COCK_GFX, 1);
     return 0;
 }
+
+/* ---- m8-soma-mode.md 61 (the lead, 2026-11-19): Cockatrice (red) and Catoblepas (blue), the station's Ice Missiles ----
+ *
+ * Aria measured in the castle (tools/spikes/soma-souls/stone.py, the soma-combat lab's image, the room of 0x8001) and
+ * read (cvaos SkillCockatriceUse 0x0802968C, its eye sub_08029568, its drawing sub_0802DBD0; SkillCatoblepasUse
+ * 0x08030E64, its clouds sub_08030D6C; the matrix sub_0803E058 and sub_0803E968). On the station what their stone
+ * catches is frozen as Fusion's Ice Missile freezes it (combat.c ON_FREEZE: Fusion's rule, read); in the castle they are
+ * Aria's own and nothing here runs.
+ *
+ *  - Cockatrice (red, 24 MP, one at once, multiplier 134: its record): a beam from 8 px in front of him and 26 px
+ *    above his feet (his own fraction kept), following him, for 32 frames (ages 0-31; it goes at its 33rd update). Its
+ *    angle starts at 0x2800 thrown right (0x5800 left) and turns 64 a frame upward, the first step taken on the throw's
+ *    frame. Each frame its 16 x 16 box is at one of eight points along it, 32 px apart: point (32 - age) & 7, the
+ *    point's offset Aria's 32 px step (cos, sin of the angle x 32, whole pixels toward 0) times that number. Aria keeps
+ *    the box's offset in a signed byte, so its two farthest points wrap to places off the beam (the bytes measured:
+ *    122, -82 for point 7 thrown left); the station keeps them on the beam (a Reading for the lead). One hit a sprite a
+ *    throw (Aria's wait, 60 frames, outlasts the beam). Its box breaks missile blocks, as every red soul's.
+ *    Its picture: eight 32 px pieces of a 32 x 32 cell (soul graphics entry 27, column 12, rows 1-2 drawn, uniform
+ *    along the beam) turned by Aria's matrix for the angle and squashed across by s = sin((32 - age) x 1/64 turn) (thin,
+ *    thick, thin again); the station's entries are 32 x 16 (the two drawn rows) with the double-size flag at the same
+ *    centre and Aria's own matrix: the same pixels. An eye (animation 0 of the entry's sprite) at the beam's whole
+ *    pixel. Not built: its sound (Aria's 0xCD, played for the beam's life).
+ *  - Catoblepas (blue, held: its record's +5 is 1, +4 15: 1 MP every 4 frames): while R is held on the ground (not in
+ *    the air, a swing, a slide or a back-dash; from a crouch he stands) he breathes: no walk, turn, jump, crouch, swing
+ *    or throw, Aria's animation 53, and every 5 frames from the first a cloud is made 16 px in front of him and 28 px
+ *    above his feet (whole pixels), at 1.5 px a frame forward plus his own speed and the table's 0, -0.125, 0.125 px a
+ *    frame (by turns) plus 0.5 down, speeding up 1/64 px a frame per frame forward and 1/128 down, moved once on the
+ *    frame it is made, through walls, for 25 frames, its 20 x 20 box live throughout (combat.c sc_cloud_touch: the
+ *    blue souls' touch, a wait of 31 frames a sprite). Letting go of R, MP running out, a hit, the air: the breath
+ *    and every cloud end at once (with R held it starts again on the first frame it can); his pose stays two frames
+ *    after. Its picture: the cloud sprite's animation 0 (cells of 16 x 16 and 32 x 32). Not built: its sound (Aria's
+ *    0x8E every second cloud).
+ *
+ * Taken (m3-heroes.md 6): IWRAM 0x03006700-0x0300675B (struct Breath, lane O's round-3 reserve). OBJ tiles: the beam
+ * 0x90-0x93 and 0xB0-0xB3, the eye 0x94-0x95 and 0xB4-0xB5 (inside the red souls' time-shared range); the clouds
+ * 0x80-0x95 and 0xA0-0xB5 (the souls' rows: drawn only while no red soul is out, as row 2 then holds the cloud's
+ * colours, sc_soul_palette's rule). OBJ row 2. OAM matrix 31 - slot for the beam, as the spear's. No patch site. */
+
+#define COCK_LIFE 32
+#define COCK_FRONT 8
+#define COCK_UP 26
+#define COCK_A0 0x2800
+#define COCK_TURN 64
+#define COCK_SEGS 8
+#define T_COCK 0x90                                      /* and 0x91-0x93, 0xB0-0xB3 */
+#define T_COCK_EYE 0x94                                  /* and 0x95, 0xB4, 0xB5 */
+
+/* Aria's sprite data (as weapons.c reads it): +4 the frames, 16 B each (+5 the parts, +12 a pointer to them: 12 B each,
+ * s8 x, s8 y, +4 sheet x, +5 sheet y (px), +6 w, +7 h, +10 flips: bit 0 vertical, bit 1 horizontal); +12 the
+ * animations, a pointer each to a u16 count and from +4 four bytes an entry (the frame, frames shown). */
+static const u8 *rdp(const u8 *p) { return (const u8 *)rd32(p); }
+
+static u32 anim_frame(const u8 *sprite, u32 anim, u32 t)
+{
+    const u8 *an = rdp(rdp(sprite + 12) + 4 * anim);
+    u32 n = rd16(an), i, acc = 0;
+    for (i = 0; i < n; i++) {
+        acc += an[4 + 4 * i + 1];
+        if (t < acc)
+            return an[4 + 4 * i];
+    }
+    return an[4 + 4 * (n - 1)];
+}
+
+static const u8 *frame_parts(const u8 *sprite, u32 f, u32 *np)
+{
+    const u8 *fr = rdp(sprite + 4) + 16 * f;
+    *np = fr[5];
+    return rdp(fr + 12);
+}
+
+/* OAM shape and size of a w x h part (8, 16 or 32 px a side). */
+static u32 shape_of(u32 w, u32 h) { return w == h ? 0 : w > h ? 1 : 2; }
+static u32 size_of(u32 w, u32 h)
+{
+    u32 big = w > h ? w : h, small = w > h ? h : w;
+    if (w == h)
+        return big == 8 ? 0 : big == 16 ? 1 : 2;
+    return big == 16 ? 0 : small == 8 ? 1 : 2;
+}
+
+/* A cell of a 16-tile-wide sheet (rows 0x200 apart) into OBJ tiles from t: w8 x h8 tiles (t + 32 a row). */
+static void cell_copy(const u8 *sheet, u32 cx, u32 cy, u32 w8, u32 h8, u32 t)
+{
+    u32 r, c, w;
+    for (r = 0; r < h8; r++)
+        for (c = 0; c < w8; c++) {
+            const u32 *src = (const u32 *)(sheet + (cy + r) * 0x200 + (cx + c) * 0x20);
+            volatile u32 *d = VRAM_OBJ + (t + 32 * r + c) * 8;
+            for (w = 0; w < 8; w++)
+                d[w] = src[w];
+        }
+}
+
+static s32 tz16(s32 v) { return v >= 0 ? v >> 16 : -((-v) >> 16); }   /* 16.16 to whole, toward 0 */
+
+/* Aria's fixed-point product (cvaos sub_0803E86C) and reciprocal (sub_0803E8FC), 16.16. */
+static s32 fx_mul(s32 a, s32 b)
+{
+    s32 p;
+    if (a == 0 || b == 0)
+        return 0;
+    if (a == 0x10000)
+        return b;
+    if (b == 0x10000)
+        return a;
+    p = (a >= 0 ? a >> 8 : -((-a) >> 8)) * (b >= 0 ? b >> 8 : -((-b) >> 8));
+    if (p < 0)
+        p += 0xFF;
+    return (p >> 8) << 8;
+}
+static s32 fx_recip(s32 v)
+{
+    if (v == 0x10000)
+        return 0x10000;
+    return (0x10000 / (v >= 0 ? v >> 8 : -((-v) >> 8))) << 8;
+}
+
+/* The beam's angle at its age (the first turn taken on the throw's frame). */
+static s32 cock_angle(volatile struct Spear *sp)
+{
+    s32 a = COCK_A0 - COCK_TURN * ((s32)sp->age + 1);
+    return sp->right ? a : 0x8000 - a;
+}
+
+static void cock_place(volatile struct Spear *sp)
+{
+    sp->x = S_X + (sp->right ? PX(COCK_FRONT) : -PX(COCK_FRONT));    /* Aria: his +0x40 + 8.0, his fraction kept */
+    sp->y = (S_Y & ~0x3FF) - PX(COCK_UP);           /* his feet's whole pixel (Aria's feet stand on whole pixels; the
+                                                     * station's on quarters) */
+}
+
+static void cock_step(u32 k, volatile struct Spear *sp)
+{
+    s32 a, ax, ay, n, ox, oy, l, t;
+    if (sp->drawn && ++sp->age >= COCK_LIFE) {
+        sp->on = 0;
+        return;
+    }
+    sp->drawn = 1;
+    cock_place(sp);                                 /* it follows him (Aria: from his place each frame) */
+    sp->dx = sp->x;
+    sp->dy = sp->y;
+    a = cock_angle(sp);
+    ax = tz16(sine16(a + 0x4000) << 5);
+    ay = tz16(sine16(a) << 5);
+    n = (COCK_LIFE - (s32)sp->age) & 7;
+    ox = (sp->x >> 10) + n * ax;                    /* the point's whole pixel (Aria: its +0x42 and the box's offset) */
+    oy = (sp->y >> 10) + n * ay;
+    l = (ox - 8) * 4;
+    t = (oy - 8) * 4;
+    missile_box(l << 8, (l + 64) << 8, t << 8, (t + 64) << 8);
+    {
+        extern u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b);      /* combat.c: with Fusion's freeze */
+        sc_stone_hits(k, l, l + 64, t, t + 64);
+    }
+}
+
+/* Its eye's sprite frame at the beam's age (the eye lives as long; animation 0 from its first frame). */
+static const u8 *cock_sprite(void) { return (const u8 *)rd32(soma_a_soul_gfx + 12 * COCK_GFX + 8); }
+
+static u32 cock_draw(u32 k, volatile struct Spear *sp, u32 slot, u32 prio)
+{
+    s32 cam_x = sa_gBg1XPosition >> 2, cam_y = sa_gBg1YPosition >> 2, a, sy, S, Cc, pa, pb, pc, pd, ry, m0, m2, ex, ey;
+    s32 ax, ay;
+    u32 i, np, idx = 31 - k;
+    const u8 *parts = frame_parts(cock_sprite(), anim_frame(cock_sprite(), 0, sp->age), &np);
+    /* the eye: its parts about the beam's whole pixel, not flipped (Aria clears its flip), the parts' own flips */
+    for (i = 0; i < np; i++) {
+        const u8 *p = parts + 12 * i;
+        slot = put(slot, (sp->x >> 10) - cam_x + (signed char)p[0], (sp->y >> 10) - cam_y + (signed char)p[1],
+                   shape_of(p[6], p[7]), size_of(p[6], p[7]), T_COCK_EYE, (p[10] >> 1 & 1) | (p[10] & 1) << 1, prio);
+    }
+    if (slot >= 128)
+        return slot;
+    /* the beam: Aria's matrix (sub_0803E058 with scale 1 along it and sy across) */
+    a = cock_angle(sp);
+    sy = sine16((COCK_LIFE - (s32)sp->age) << 10);
+    S = sine16(a);
+    Cc = sine16(a + 0x4000);
+    ry = sy > 0x400 ? fx_recip(sy) : 0x7FFFFF;
+    pa = q8(Cc);
+    pb = q8(S);
+    pc = q8(fx_mul(-S, ry));
+    pd = q8(fx_mul(Cc, ry));
+#ifdef STONE_MUT_BEAM_FLAT      /* the soma-stone check's breakage: the beam drawn without its squash */
+    pc = q8(-S);
+    pd = q8(Cc);
+#endif
+    sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)pa;
+    sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)pb;
+    sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)pc;
+    sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)pd;
+    /* the pieces' places (sub_0803E968's forward matrix: x along, sy x sin across; sub_0803AC40 as weapons.c measured
+     * it: the part's centre (16, 0) turned, less half the cell, from the beam's place lowered by 8 - 8 sy) */
+    m0 = Cc >> 8;
+    m2 = ((sy >> 8) * (S >> 8)) >> 8;
+    ax = sine16(a + 0x4000) << 5;
+    ay = S << 5;
+    ex = (sp->x << 6) - (cam_x << 16) + m0 * (16 << 8) - (16 << 16);
+    ey = (sp->y << 6) - (cam_y << 16) + 0x80000 - (sy << 3) + m2 * (16 << 8) - (16 << 16);
+    for (i = 0; i < COCK_SEGS && slot < 128; i++) {
+        s32 X = tz16(ex + (s32)i * ax) - 16, Y = tz16(ey + (s32)i * ay);       /* 32 x 16, double size: its centre */
+        u16 *o;
+        if (X <= -64 || X >= 240 || Y <= -32 || Y >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)((Y & 0xFF) | 0x300 | (1u << 14));         /* affine, double size, wide */
+        o[1] = (u16)((X & 0x1FF) | (idx << 9) | (2u << 14));    /* 32 x 16 */
+        o[2] = (u16)(T_COCK | (prio << 10) | (PAL_ROW << 12));
+        slot++;
+    }
+    return slot;
+}
+
+static void cock_transfer(volatile struct Spear *sp0)
+{
+    const u8 *sheet = gfx(COCK_GFX, 0), *p;
+    u32 k, np;
+    cell_copy(sheet, 12, 1, 4, 2, T_COCK);          /* the beam's two drawn rows */
+    for (k = 0; k < 6; k++)
+        if (sp0[k].on == SO_COCK && sp0[k].drawn) {
+            p = frame_parts(cock_sprite(), anim_frame(cock_sprite(), 0, sp0[k].age), &np);
+            if (np)
+                cell_copy(sheet, p[4] >> 3, p[5] >> 3, p[6] >> 3, p[7] >> 3, T_COCK_EYE);
+            return;
+        }
+}
+
+/* ---- Catoblepas ---- */
+struct Cloud {              /* 12 bytes */
+    u8 age;                 /* +0 frames since it was made (0 on that frame); 0xFF none */
+    u8 left;                /* +1 made facing left */
+    u8 kind;                /* +2 the speed table's index */
+    u8 pad;
+    s16 x0, y0;             /* +4 +6 where it was made, whole px */
+    s32 vx0;                /* +8 its first speed forward, 16.16 px a frame (his own added) */
+};
+struct Breath {             /* at 0x03006700 (lane O's round-3 reserve) */
+    u8 on;                  /* +0 he breathes this frame */
+    u8 drain;               /* +1 frames toward the next MP */
+    u8 puff;                /* +2 frames to the next cloud (Aria's +0xD) */
+    u8 made;                /* +3 clouds made this breath (Aria's +0x26 counts 0, 1, 2) */
+    u8 tail;                /* +4 frames his pose stays after the breath ended */
+    u8 starts;              /* +5 breaths begun (diagnostic) */
+    u16 touches;            /* +6 cloud boxes put to the sprites (diagnostic) */
+    u16 freezes;            /* +8 sprites frozen by either soul (combat.c sc_freeze; diagnostic) */
+    u16 drawn;              /* +A frames clouds were drawn (diagnostic) */
+    u8 cell[5];             /* +C the cells drawn this frame (sheet column | row << 4; 0xFF none): three of 16 x 16,
+                             * two of 32 x 32, for the VBlank's copy */
+    u8 shown;               /* +11 clouds drawn this frame */
+    u16 ends;               /* +12 breaths ended (diagnostic) */
+    struct Cloud c[6];      /* +14 */
+};
+#define BR (*(volatile struct Breath *)0x03006700)
+#define SOUL_CATOBLEPAS 9
+#define CATO_FRONT 16                                    /* the emitter: his whole pixel +-16 (its +0x42), */
+#define CATO_UP 28                                       /* and -28 (its +0x46) */
+#define CATO_PUFF 5
+#define CATO_LIFE 25                                     /* a cloud's +0xD: 26, counted down after its first move */
+#define CATO_VX 0x18000                                  /* 1.5 px a frame */
+#define CATO_AX 0x400                                    /* 1/64 */
+#define CATO_VY 0x8000                                   /* 0.5 */
+#define CATO_AY 0x200                                    /* 1/128 */
+#define CATO_TAIL 2
+#define T_CL_SMALL 0x80                                  /* 0x80, 0x82, 0x84 (and 0xA0 ...) */
+#define T_CL_BIG 0x86                                    /* 0x86 / 0x8A, 0x8E / 0x92 (top / bottom halves) */
+#define KEY_R 0x100
+#define S_VX (*(volatile s32 *)0x0300600C)
+#define S_MP (*(volatile u16 *)0x03006032)
+#define DIR (*(volatile u16 *)(sa_gSamusData + 0x12))
+extern volatile u16 sa_gButtonInput;
+extern volatile u8 sa_gSamusData[];
+extern const u8 soma_am_blue_souls[];                    /* Aria's blue soul records, 12 B (+4 MP a second) */
+extern const u8 soma_a_cato_sheet[];                     /* SkillCatoblepasUse's tiles, palette, sprite (read) */
+extern const u16 soma_a_cato_palette[];
+extern const u8 soma_a_cato_sprite[];
+extern const u8 soma_a_cato_vy[];                        /* 3 x s32: the clouds' vertical speeds less 0.5 */
+extern void sc_cloud_touch(s32 l, s32 r, s32 t, s32 b);  /* combat.c */
+extern u32 soma_breath_ok(void);                         /* soma.c: on the ground, free to breathe */
+
+void souls_cato_off(void)
+{
+    u32 i;
+    if (BR.on)
+        BR.ends++;
+    BR.on = 0;
+    BR.tail = 0;
+    for (i = 0; i < 6; i++)
+        BR.c[i].age = 0xFF;
+}
+
+static void cato_end(void)
+{
+    souls_cato_off();
+    BR.tail = CATO_TAIL;
+}
+
+static s32 cl_x(volatile struct Cloud *c)
+{
+    s32 m = (s32)c->age + 1, ax = c->left ? -CATO_AX : CATO_AX;
+    return ((s32)c->x0 << 16) + m * c->vx0 + ax * (m * (m + 1) / 2);
+}
+
+static s32 cl_y(volatile struct Cloud *c)
+{
+    s32 m = (s32)c->age + 1, vy = (s32)rd32(soma_a_cato_vy + 4 * c->kind) + CATO_VY;
+    return ((s32)c->y0 << 16) + m * vy + CATO_AY * (m * (m + 1) / 2);
+}
+
+/* combat.c guard_step, with Catoblepas the blue soul: one frame of the breath; 1 while he breathes. again: the second
+ * call of a frame (combat.c sc_cato_late, after his landing), which only begins a breath. */
+u32 souls_cato_step(u32 again)
+{
+    u32 i, per;
+    if (!again && BR.tail)
+        BR.tail--;
+#ifdef STONE_MUT_NO_CATO        /* the soma-stone check's breakage: Catoblepas not built (R does nothing, as before) */
+    return 0;
+#endif
+    if (!(sa_gButtonInput & KEY_R) || S_MP == 0 || !soma_breath_ok()) {
+        if (BR.on)
+            cato_end();
+        return 0;
+    }
+    if (!BR.on) {
+        souls_cato_off();
+        BR.on = 1;
+        BR.drain = 0;
+        BR.puff = 0;
+        BR.made = 0;
+        BR.starts++;
+    }
+    per = soma_am_blue_souls[SOUL_CATOBLEPAS * 12 + 4];
+    per = per ? 60 / per : 60;                      /* MP a second (Buer's 5: 12 frames; Black Panther's 2: 30) */
+    if (++BR.drain >= per) {
+        BR.drain = 0;
+        if (S_MP <= 1) {
+            S_MP = 0;
+            cato_end();
+            return 0;
+        }
+        S_MP--;
+    }
+    for (i = 0; i < 6; i++)
+        if (BR.c[i].age != 0xFF && ++BR.c[i].age >= CATO_LIFE)
+            BR.c[i].age = 0xFF;
+    if (BR.puff == 0) {                             /* Aria's emitter: a cloud when its count is 0, then 5 again */
+        for (i = 0; i < 6 && BR.c[i].age != 0xFF; i++)
+            ;
+        if (i < 6) {
+            volatile struct Cloud *c = &BR.c[i];
+            u32 left = !(DIR & 0x10);
+            c->age = 0;
+            c->left = (u8)left;
+            c->kind = (u8)(BR.made % 3);
+            c->x0 = (s16)((S_X >> 10) + (left ? -CATO_FRONT : CATO_FRONT));
+            c->y0 = (s16)((S_Y >> 10) - CATO_UP);
+            c->vx0 = (left ? -CATO_VX : CATO_VX) + (S_VX << 6);
+        }
+        BR.made++;
+        BR.puff = CATO_PUFF;
+    }
+    BR.puff--;
+    for (i = 0; i < 6; i++)
+        if (BR.c[i].age != 0xFF) {
+            s32 x = cl_x(&BR.c[i]) >> 16, y = cl_y(&BR.c[i]) >> 16;
+            sc_cloud_touch((x - 10) * 4, (x + 10) * 4, (y - 10) * 4, (y + 10) * 4);
+            BR.touches++;
+        }
+    return 1;
+}
+
+/* combat.c sc_draw, while he breathes and no red soul is out: the clouds. */
+u32 souls_cato_draw(u32 slot, u32 prio)
+{
+    s32 cam_x = sa_gBg1XPosition >> 2, cam_y = sa_gBg1YPosition >> 2;
+    u32 i, j, np, shown = 0;
+    for (j = 0; j < 5; j++)
+        BR.cell[j] = 0xFF;
+    for (i = 0; i < 6; i++) {
+        volatile struct Cloud *c = &BR.c[i];
+        const u8 *p;
+        u32 key, w, h, base, t, fl;
+        s32 x, y, px;
+        if (c->age == 0xFF)
+            continue;
+        p = frame_parts(soma_a_cato_sprite, anim_frame(soma_a_cato_sprite, 0, c->age), &np);
+        if (!np)
+            continue;
+        w = p[6];
+        h = p[7];
+        key = (u32)(p[4] >> 3) | (u32)(p[5] >> 3) << 4;
+        base = w == 32 ? 3 : 0;                     /* the cell's place: three small ones, then two big ones */
+        for (j = base; j < base + (w == 32 ? 2u : 3u) && BR.cell[j] != 0xFF && BR.cell[j] != key; j++)
+            ;
+        if (j >= base + (w == 32 ? 2u : 3u))
+            continue;                               /* no room for its cell (not seen: INFERRED, m8-soma-mode.md 61) */
+        BR.cell[j] = (u8)key;
+        t = w == 32 ? T_CL_BIG + 8 * (j - 3) : T_CL_SMALL + 2 * j;
+        fl = (u32)((p[10] >> 1 & 1) ^ c->left) | (u32)(p[10] & 1) << 1;
+        px = (signed char)p[0];
+#ifdef STONE_MUT_CLOUD_FLAT     /* the soma-stone check's breakage: the clouds drawn unmirrored facing left */
+        fl = (u32)(p[10] >> 1 & 1) | (u32)(p[10] & 1) << 1;
+        px += c->left ? (s32)w : 0;
+#endif
+        x = (cl_x(c) >> 16) - cam_x + (c->left ? -px - (s32)w : px);
+        y = (cl_y(c) >> 16) - cam_y + (signed char)p[1];
+        if (w == 32) {                              /* two 32 x 16 halves (a vertical flip swaps them) */
+            slot = put(slot, x, y + ((fl & 2) ? 16 : 0), 1, 2, t, fl, prio);
+            slot = put(slot, x, y + ((fl & 2) ? 0 : 16), 1, 2, t + 4, fl, prio);
+        } else {
+            slot = put(slot, x, y, shape_of(w, h), size_of(w, h), t, fl, prio);
+        }
+        shown++;
+    }
+    BR.shown = (u8)shown;
+    if (shown)
+        BR.drawn++;
+    return slot;
+}
+
+/* combat.c sc_transfer (VBlank): the cells the clouds drew this frame. */
+void souls_cato_transfer(void)
+{
+    u32 j;
+    for (j = 0; j < 5; j++) {
+        u32 key = BR.cell[j], cx = key & 15, cy = key >> 4;
+        if (key == 0xFF)
+            continue;
+        if (j < 3) {
+            cell_copy(soma_a_cato_sheet, cx, cy, 2, 2, T_CL_SMALL + 2 * j);
+        } else {
+            cell_copy(soma_a_cato_sheet, cx, cy, 4, 2, T_CL_BIG + 8 * (j - 3));
+            cell_copy(soma_a_cato_sheet, cx, cy + 2, 4, 2, T_CL_BIG + 8 * (j - 3) + 4);
+        }
+    }
+}
+
+const u16 *souls_cato_palette(void) { return soma_a_cato_palette; }

@@ -1,6 +1,6 @@
 """Unit tests for tools/soma_pickups.py, the Soma playtest mode's pickups (no ROMs needed: synthetic rows and colours).
 docs/design/m8-soma-pickups.md 14 and 17 (Grave Keeper out of the canisters, owned from New) and 15 (the spots'
-pictures)."""
+pictures); docs/design/m8-soma-mode.md 61 (Catoblepas and Cockatrice at the Ice Missiles' spot)."""
 import os
 import sys
 import unittest
@@ -59,6 +59,32 @@ class TestGraveKeeperOut(unittest.TestCase):
         out[3]["gets"].pop()
         with self.assertRaises(S.PickupsError):
             S.grave_keeper_out_of(out, can)
+
+
+class TestIceSouls(unittest.TestCase):
+    """The lead's decision of 2026-11-19: Catoblepas and Cockatrice join Undine at the Ice Missiles' spot."""
+
+    def table(self):
+        ice = S.MAJOR["ICE_MISSILES"][0]
+        cato, cock = S.ICE_SOULS
+        return [{"spot": ice, "gets": [("yellow soul", 0)]},
+                {"gets": [("yellow soul", 13), red(19), cato, ("yellow soul", 15)]},   # Sector 2 room 25's canister
+                {"gets": [("weapon", 7)]},
+                {"gets": [cock, red(28), ("yellow soul", 14), ("blue soul", 10)]}]    # Sector 2 room 50's
+
+    def test_moved(self):
+        out = self.table()
+        S.ice_souls_to_data_room(out)
+        self.assertEqual(out[0]["gets"], [("yellow soul", 0)] + list(S.ICE_SOULS))   # Undine, Catoblepas, Cockatrice
+        self.assertEqual(out[1]["gets"], [("yellow soul", 13), red(19), ("yellow soul", 15)])
+        self.assertEqual(out[2]["gets"], [("weapon", 7)])                            # no other row moves
+        self.assertEqual(out[3]["gets"], [red(28), ("yellow soul", 14), ("blue soul", 10)])
+
+    def test_missing_fails(self):
+        out = self.table()
+        out[3]["gets"].remove(S.ICE_SOULS[1])
+        with self.assertRaises(S.PickupsError):
+            S.ice_souls_to_data_room(out)
 
 
 class TestStart(unittest.TestCase):

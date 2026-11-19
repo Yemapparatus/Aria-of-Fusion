@@ -797,7 +797,8 @@ clears it.
 | 0x030066A4-0x030066B3 | (2026-11-19, `m8-soma-mode.md` 58; from lane B's unused reserve) `struct Drain`: what sprites take from Fusion's energy themselves (the blue X's drain), summed and charged to him: +0 u16 energy taken so far, +2 u16 HP charged for it, +4 u16 her energy after his last ordinary frame (the mark compared each frame and put back), +6 u16 his frame count when energy was last taken, +8 u16 parts charged, +0xA u16 the last drain's whole cost; +0xC-+0xF unused | `life.c` |
 | 0x030066B4-0x030066C7 | (2026-11-19, `m8-soma-mode.md` 58) `struct Fx`: +0 u16 frames an attack met a sprite a nearer armoured one hid, +2 u16 hits on Mega-X or its shields a heavy weapon would not have made, +4 u16 blue X stopped, +6 u16 ClipdataProcess calls for the blade's own box, +8 the last hiding sprite's slot, +9 the slot it hid, +0xA unused, +0xC s16[4] the blade's box `swing_clip` last went over | `boss.c`, `soma.c` |
 | 0x030066C8-0x030066FF | (lane B's reserve, round 3) unused | |
-| 0x03006700-0x0300677F | (lane O's reserve, round 3) unused: lane O's red souls (the Bat, the bone, the Merman) keep their state in `combat.c`'s spear slots (`struct Cmb`, kinds 0x10-0x12; the Merman's drops' bits at a slot's +0xC) | `souls.c` |
+| 0x03006700-0x0300675B | (2026-11-19, `m8-soma-mode.md` 61; lane O's round-3 reserve) `struct Breath`, Catoblepas: +0 he breathes, +1 frames toward the next MP, +2 frames to the next cloud, +3 clouds made, +4 his pose's frames after the end, +5 breaths begun, +6 u16 cloud boxes put to the sprites, +8 u16 sprites frozen by either soul (combat.c `sc_freeze`), +0xA u16 frames clouds were drawn, +0xC the five cells drawn (for the VBlank's copy), +0x11 clouds drawn, +0x12 u16 breaths ended, +0x14 six clouds of 12 bytes (age, facing, speed index, place made, first speed). Lane O's red souls (the Bat, the bone, the Merman, Cockatrice) keep their state in `combat.c`'s spear slots (`struct Cmb`, kinds 0x10-0x13; the Merman's drops' bits at a slot's +0xC) | `souls.c`, `combat.c`, `soma.c`, `soma_gfx.c` |
+| 0x0300675C-0x0300677F | (lane O's reserve, round 3) unused | |
 | 0x03006780-0x0300678F | (m9, 2026-11-19, from lane W's unused round-3 reserve) `struct Am`, his menu: +0 the flag that START opened it (0xA5 only: the RAM is not cleared at boot), +1 its step, +2 menus opened, +4 the DISPCNT its V-blank writes, +6 the fade, +7 the page, +8 frames shown, +A his record changed, +B items used, +C to +F the list cursor, slot, list open, main cursor. While the menu is up its working state is in Fusion's `gNonGameplayRam` (0x03001484, 1344 B), which the pause screen owns then (`m9-soma-menu.md` 2) | `amenu.c` |
 | 0x03006790-0x03006797 | (m8 59, 2026-11-19, from lane W's round-3 reserve) `struct Zaz`, Zazabi's grab: +0 held, +1 grabs, +2 spits, +3 drains turned into HP, +4 Samus's energy kept while held, +6 frames held | `soma.c` |
 | 0x03006798-0x030067BF | (lane W's reserve, round 3) unused | |
@@ -841,6 +842,10 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
 - **Lane O's red souls** take tiles inside the spear's and Mandragora's, time-shared because one red soul is equipped
   at a time: the Skeleton's bone 0x80-0x81 and 0xA0-0xA1, the Bat's cell 0x90-0x97 and 0xB0-0xB7, the Merman's mouth
   0x90-0x91 and 0xB0-0xB1 and its drops 0x92-0x95; row 2; the bone's OAM matrix is 31 - slot, as the spear's.
+- **Cockatrice and Catoblepas** (2026-11-19, `m8-soma-mode.md` 61): Cockatrice's beam 0x90-0x93 and 0xB0-0xB3 and its
+  eye 0x94-0x95 and 0xB4-0xB5 (inside the red souls' time-shared range), OAM matrix 31 - slot; Catoblepas's clouds
+  0x80-0x95 and 0xA0-0xB5 (three 16 x 16 places and two 32 x 32 ones as 32 x 16 halves), only while no red soul is
+  out; both row 2. The damage numbers' 0x9D-0x9F and 0xBD-0xBF are left alone.
 - **Row 2 is given back**: the first frame no soul borrows it, Fusion's own colours are written back (lane X, X2), so
   a red X drawn from it after a soul is gone shows Fusion's red. While a soul is out a red X still shows the soul's
   colours (`m8-soma-x.md` 2).
