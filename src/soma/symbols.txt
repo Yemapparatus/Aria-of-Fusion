@@ -237,3 +237,6 @@ sa_f_StopMusicOrSound          0x08004664  thumb  fusion   # mf StopMusicOrSound
 soma_a_red_beam_use             0x080289B4  thumb  aria     # cvaos SkillBeamSkeletonUse: the Beam Skeleton soul's routine (its record's +0)
 soma_a_red_legion_use           0x0802C0D4  thumb  aria     # cvaos SkillLegionUse: the Legion soul's routine (its record's +0)
 soma_a_red_demon_use            0x0802BF68  thumb  aria     # cvaos SkillDemonLordUse: the Demon Lord soul's routine (its record's +0); its flame SkillFlameDemonUpdate
+soma_a_red_doll_use             0x080277B0  thumb  aria     # cvaos SkillLightningDollUse: the Lightning Doll soul's routine (its record's +0)
+soma_a_red_valk_use             0x08024CBC  thumb  aria     # cvaos SkillValkyrieUse: the Valkyrie soul's routine (its record's +0)
+soma_a_siren_songs              0x084F13A6  data   aria     # the Siren's two songs (u16), one by the chance that picks its frame (cvaos SkillSirenUse)

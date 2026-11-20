@@ -303,6 +303,15 @@ void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
     }
     sp->dx = sp->x;
     sp->dy = sp->y;
+#ifndef SOMA_SND_MUT_REDS4      /* round 5 (lane O, m8-soma-souls.md 14.9): their songs at the throw, the frame after the
+                                 * press (cvaos SkillBatUse 0xE2, the thrower's variant 3 +0x10 0xE6, SkillMermanUse 0xED) */
+    {
+        extern void soma_snd_soul(u32 id, u32 later);
+        u32 id = kind == SO_BAT ? 0xE2 : kind == SO_MERMAN ? 0xED : kind == SO_BONE ? rd16(variant(THROW_BONE) + 0x10) : 0;
+        if (id)
+            soma_snd_soul(id, 1);
+    }
+#endif
 }
 
 /* Blocks and hatches in the cells of a box (1/1024 px), as a missile treats them. */

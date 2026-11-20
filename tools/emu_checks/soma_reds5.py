@@ -54,7 +54,14 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      lost; the demon where it was made, its flame at Aria's measured places from frame 28 and with Aria's measured
      matrices (two 32 x 16 affine halves); the sprite hit once; a missile block in the beam's way breaks; OAM the
      sprite data's frames mirrored as he faced; Aria's songs (0x1A9 and the hum 0xCE at its entry 10 or 12, stopped
-     at its end; 0x1A4 and 0x12A).
+     at its end; 0x1A4 and 0x12A). X the Lightning Doll (byte 45) and V Valkyrie (46) the same way where they were
+     made: the doll's box 16 px wide growing 8 a frame from its animation's entry 4 to 128 (Aria's measured widths), the
+     sprite hit as the box reaches it, upside down as its chance said, 0xE9 and 0x1A9; Valkyrie's 58 frames and 10 more
+     blinking (Aria's 68), 0x1AF.
+  S  The songs of rounds 3 and 4's souls (each thrown in turn): the Bat 0xE2, the Skeleton's and the thrower's
+     variants their record's +0x10 (read from the image), the Merman 0xED, the Axe Armor 0xE3, the Killer Fish 0x19C,
+     the Blue Crow 0xEE, Durga 0xC7 the frame after the press; the Siren one of its two (read) by the chance bit that
+     picks its frame; the Skull Archer's arrow 0xC8 as it is loosed on frame 53.
   W  The Student Witch (byte 15). A wall on its way: the floor's own clip value put 72 px before him at his middle's
      height, and in the floor's row between them (room 21 has a two-cell hole where the cat lands). UP+B: MP falls by 20; one slot is the cat (kind 0x1D), made 8 px in front and 26 px up and moved on the
      throw's frame (Aria's frame 0: 2 px forward, 0.125 down); 2 px a frame forward while it runs; it lands with Aria's
@@ -75,6 +82,8 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   eaglestill REDS_MUT_EAGLE_STILL: the eagle never flies.
   attplace  REDS_MUT_ATT_PLACE: the Beam Skeleton stands at his whole pixel itself.
   flamestill REDS_MUT_FLAME_STILL: the Demon Lord's flame does not move.
+  dollshort REDS_MUT_DOLL_SHORT: the Lightning Doll's lightning never grows.
+  silent4   SOMA_SND_MUT_REDS4: the songs of rounds 3 and 4's red souls are not played.
 """
 import json
 import math
@@ -85,19 +94,22 @@ from .soma_life import Play, INVINC, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
 from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s16, gfx_entry, clip_addr, SOMA_S,
                              SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS, MISSILE_BLOCK)
-from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE
+from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE, drawn
 
 GHOST, DEVIL, CAT, ARACHNE, MUDMAN, FLEAMAN, ALTAIR = 10, 12, 15, 16, 21, 17, 20   # equipped bytes
-BEAMSKEL, LEGION, DEMONLORD = 39, 49, 43
+BEAMSKEL, LEGION, DEMONLORD, LDOLL, VALKYRIE = 39, 49, 43, 45, 46
 K_GHOST, K_DEVIL, K_CAT, K_WEB, K_FLEA, K_EAGLE = 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20
-K_BEAM, K_LEGION, K_DEMON = 0x21, 0x22, 0x23
+K_BEAM, K_LEGION, K_DEMON, K_DOLL, K_VALK = 0x21, 0x22, 0x23, 0x24, 0x25
 # Aria, measured (red_soul.py, thrown left), relative to his exact place (172.25, 111): the Beam Skeleton (-20.25, -16)
 # and Legion (-0.25, 0) on every frame they are out (frames 0-58, 0-75), the demon (-8.25, -16) to frame 36, its flame
 DEMON_FLAME_ARIA = {28: -19.766, 29: -21.297, 30: -22.844, 31: -24.406, 35: -30.812, 40: -39.172, 50: -57.062,
                     60: -76.516, 70: -97.531}
 DEMON_FLAME_MTX = {29: [-255, 13, 13, 255], 30: [-254, 27, 27, 254], 31: [-252, 41, 41, 252], 32: [-250, 54, 54, 250],
                    33: [-246, 68, 68, 246]}
-ATT_ARIA = {BEAMSKEL: ((-20.25, -16.0), 58), LEGION: ((-0.25, 0.0), 75), DEMONLORD: ((-8.25, -16.0), 36)}
+ATT_ARIA = {BEAMSKEL: ((-20.25, -16.0), 58), LEGION: ((-0.25, 0.0), 75), DEMONLORD: ((-8.25, -16.0), 36),
+            LDOLL: ((-16.25, -28.0), 23), VALKYRIE: ((-20.25, -16.0), 67)}
+# (red_soul.py "Lightning Doll"): its box's width by frame (its +0xD): 16 to frame 7, then 8 more a frame
+DOLL_W_ARIA = {0: 16, 10: 40, 15: 80, 20: 120}
 SONG_TABLE = 0x0827CD38           # vanilla Aria: the songs, 8 B (header, u16 player) (symbols.txt sa_a_gSongTable)
 TRACK_DATA = 0x080A8CDC           # Fusion: sMusicTrackDataRom, 12 B a group (track RAM first)
 SND_SRC = 0x030062C0 + 0x80       # sound.c SRC(g): the Aria header group g last got
@@ -125,7 +137,7 @@ MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "RE
         "silent": "SOMA_SND_MUT_REDS", "catfloat": "REDS_MUT_CAT_FLOAT",
         "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT",
         "eaglestill": "REDS_MUT_EAGLE_STILL", "attplace": "REDS_MUT_ATT_PLACE",
-        "flamestill": "REDS_MUT_FLAME_STILL"}
+        "flamestill": "REDS_MUT_FLAME_STILL", "dollshort": "REDS_MUT_DOLL_SHORT", "silent4": "SOMA_SND_MUT_REDS4"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -814,17 +826,18 @@ def hum_playing(t, img, delta, song=0xCE):
 def part_att(p, img, want, soul):
     """The Beam Skeleton, Legion and the Demon Lord: their places (Aria's measured), pictures, hits and songs."""
     t = p.t
-    name = {BEAMSKEL: "B", LEGION: "L", DEMONLORD: "D"}[soul]
-    kind = {BEAMSKEL: K_BEAM, LEGION: K_LEGION, DEMONLORD: K_DEMON}[soul]
-    gfx = {BEAMSKEL: 19, LEGION: 29, DEMONLORD: 28}[soul]
+    name = {BEAMSKEL: "B", LEGION: "L", DEMONLORD: "D", LDOLL: "X", VALKYRIE: "V"}[soul]
+    kind = {BEAMSKEL: K_BEAM, LEGION: K_LEGION, DEMONLORD: K_DEMON, LDOLL: K_DOLL, VALKYRIE: K_VALK}[soul]
+    gfx = {BEAMSKEL: 19, LEGION: 29, DEMONLORD: 28, LDOLL: 9, VALKYRIE: 2}[soul]
     parts, anims = sprite_frames(img, p.delta, gfx)
     seq = anims(0)
     n = sum(d for _, d in seq)
     (ax, ay), last_aria = ATT_ARIA[soul]
-    life = n if soul == BEAMSKEL else n - 1
+    life = n if soul == BEAMSKEL else n + 10 if soul == VALKYRIE else n - 1
     r = {"anim": n}
     want(life - 1 == last_aria, "%s: its animation's frames do not end where Aria's did (%d): %d", name, last_aria, life)
-    sprite_at = {BEAMSKEL: (-60, -16), LEGION: (-60, -20), DEMONLORD: (-60, -18)}[soul]
+    sprite_at = {BEAMSKEL: (-60, -16), LEGION: (-60, -20), DEMONLORD: (-60, -18), LDOLL: (-80, -28),
+                 VALKYRIE: (-44, -30)}[soul]
     hum = {}
 
     def keep():
@@ -886,19 +899,37 @@ def part_att(p, img, want, soul):
         q = rows[f + 1]
         a = s["age"]
         exp_o = []
-        if a < life:
+        shown = a < life if soul != VALKYRIE else (a < n or (a - n) % 2 == 0) and a < life
+        if shown:
             px = (s["x"] if soul != DEMONLORD else (hx - 8) << 10) >> 10
             py = (s["y"] if soul != DEMONLORD else (hy - 16) << 10) >> 10
             x, y = px - q["cam"][0], py - q["cam"][1]
-            exp_o = [(x + a_, y + b, w, h, fl) for a_, b, w, h, fl in pieces(mirrored(parts(anim_at(seq, a)),
-                                                                                    not s["right"]))]
+            up = soul == LDOLL and bool(s["vy"] & 4)
+            exp_o = [(x + a_, y + b, w, h, fl) for a_, b, w, h, fl in pieces(drawn(parts(anim_at(seq, min(a, n - 1))),
+                                                                                 not s["right"], up))]
         exp_o = sorted(e for e in exp_o if -64 < e[0] < 240 and -64 < e[1] < 160)
         got = sorted((x, y, w, h, fl) for x, y, w, h, tl, fl, sm in q["oam"] if fl != -1)   # (the flame's apart)
         if got != exp_o:
             obad.append((f + 1, got[:3], exp_o[:3]))
     r["oam_bad"] = obad[:2]
     want(not obad, "%s: OAM is not the sprite data's frames on %d frames: %r", name, len(obad), obad[:1])
-    if soul == DEMONLORD:
+    if soul == LDOLL:
+        past = sum(d for _, d in seq[:4])
+        width = {a: min(128, 16 + 8 * max(0, a - past + 1)) for a in range(30)}
+        want(all(width[a] == v for a, v in DOLL_W_ARIA.items()), "X: the width rule is not Aria's measured: %r",
+             [(a, width[a], v) for a, v in DOLL_W_ARIA.items()])
+        # the hit: on the first frame the growing box (x .. x - w + 1, thrown left) meets the sprite's box
+        f_hit = dealt[0][0] if dealt else None
+        sright = (t.read(ENEMY + 4, 16) + s16(t.read(ENEMY + 0x10, 16))) // 4     # the sprite's right edge, px
+        exp_hit = next((a for a in range(30) if (hx - 16) - width[a] + 1 <= sright), None)
+        r["hit"] = (f_hit, exp_hit)
+        want(f_hit is not None and abs(f_hit - exp_hit) <= 1, "X: not hit when its box reaches the sprite: %r",
+             r["hit"])
+        want(rows[0]["snd"] == 0xE9 and rows[1]["snd"] == 0x1A9, "X: not Aria's 0xE9 and 0x1A9 at the throw: %r",
+             (rows[0]["snd"], rows[1]["snd"]))
+    elif soul == VALKYRIE:
+        want(rows[1]["snd"] == 0x1AF, "V: not Aria's 0x1AF at the throw: %r", rows[1]["snd"])
+    elif soul == DEMONLORD:
         want(rows[1]["snd"] == 0x1A4 and rows[28]["snd"] == 0x12A, "D: not Aria's 0x1A4 at the throw and 0x12A at the "
              "flame (frame 28): %r", (rows[1]["snd"], rows[28]["snd"]))
     else:
@@ -912,6 +943,53 @@ def part_att(p, img, want, soul):
     for _ in range(20):
         hold_him(t)
         t.run(1)
+    return r
+
+
+SIREN_SONGS = 0x084F13A6          # vanilla Aria: the Siren's two songs (u16), by the chance that picks its frame
+
+
+def part_songs(p, img, want):
+    """Rounds 3 and 4's red souls' songs (read in each routine): the frame after the press, and the arrow's and the
+    fish's leap's on their frames."""
+    t = p.t
+    var = lambda v, o: int.from_bytes(img[THROWER + p.delta - 0x08000000 + 24 * v + o:][:2], "little")  # noqa: E731
+    want_at = {2: 0xE2, 3: var(3, 0x10), 4: 0xED, 5: 0xE3, 7: 0x19C, 8: 0xEE, 13: 0xC7, 9: var(5, 0x10),
+               14: var(0, 0x10), 19: var(1, 0x10), 41: var(4, 0x10), 47: var(2, 0x10)}
+    r, bad = {}, []
+
+    def keep():
+        hx, hy = him(t)
+        keep_on(t, (hx + 120) * 4, (hy - 120) * 4)
+        t.write(ENEMY + 0x32, 8, 30)
+    for soul, song in sorted(want_at.items()):
+        hx, hy, mp0, rows = throw(p, soul, 120, 3, keep)
+        r[soul] = (song, rows[1]["snd"])
+        if song and rows[1]["snd"] != song:
+            bad.append((soul, hex(song), hex(rows[1]["snd"])))
+        for _ in range(60):
+            hold_him(t)
+            t.run(1)
+        clear_slots(t)
+    hx, hy, mp0, rows = throw(p, 11, 120, 3, keep)      # the Siren: its song by its chance bit
+    k = next(i for i, sl in enumerate(rows[0]["sl"]) if sl["on"] == 0x19)
+    bit = rows[0]["sl"][k]["vy"] >> 16 & 1
+    sv = int.from_bytes(img[SIREN_SONGS + p.delta - 0x08000000 + 2 * bit:][:2], "little")
+    r[11] = (sv, rows[1]["snd"])
+    if rows[1]["snd"] != sv:
+        bad.append((11, hex(sv), hex(rows[1]["snd"])))
+    for _ in range(80):
+        hold_him(t)
+        t.run(1)
+    hx, hy, mp0, rows = throw(p, 6, 120, 60, keep)      # the Skull Archer's arrow: 0xC8 as it is loosed (frame 53)
+    r[6] = rows[53]["snd"]
+    if rows[53]["snd"] != 0xC8:
+        bad.append((6, "0xc8", hex(rows[53]["snd"])))
+    for _ in range(40):
+        hold_him(t)
+        t.run(1)
+    r["bad"] = bad
+    want(not bad, "S: rounds 3 and 4's souls' songs are not Aria's: %r", bad[:4])
     return r
 
 
@@ -940,8 +1018,9 @@ def session(img_path, out, want):
         res["M"] = part_web(p, img, want, MUDMAN)
         res["F"] = part_flea(p, img, want)
         res["E"] = part_eagle(p, img, want)
-        for soul in (BEAMSKEL, LEGION, DEMONLORD):
+        for soul in (BEAMSKEL, LEGION, DEMONLORD, LDOLL, VALKYRIE):
             res["att-%d" % soul] = part_att(p, img, want, soul)
+        res["S"] = part_songs(p, img, want)
     finally:
         t.close()
     return res

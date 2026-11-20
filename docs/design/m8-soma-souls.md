@@ -1259,3 +1259,45 @@ keeps a key), its 14-17-part frames overflowed the plan's piece cache (now 12 fr
 about 300 bytes of stack, where the soma-in-fusion canary found the stack never below 0x03007C00 with free IWRAM below,
 INFERRED adequate), and its 34-entry animation was walked from its start several times a frame (now stepped once a frame
 in the slot). With the three, no frame is lost on either base (VERIFIED, the check).
+
+### 14.9 The songs of rounds 3 and 4's red souls (built)
+
+Read in each routine (VERIFIED by reading; the ids are Aria's song numbers, played through `sound.c` as every sound of
+his): at the throw, the frame after the press (Aria's entity plays it in its first update), the Bat 0xE2
+(`SkillBatUse`), the Skeleton's bone and the thrower's other variants their variant's +0x10 (Rock Armor, Waiter
+Skeleton, Bomber Armor, Giant Skeleton, Zombie Soldier: read from the image), the Merman 0xED, the Axe Armor 0xE3, the
+Killer Fish 0x19C, the Blue Crow 0xEE, Durga 0xC7, the Siren one of the two songs at 0x084F13A6 by the chance bit that
+also picks its frame; the Skull Archer's arrow 0xC8 as it is loosed (`sub_08028BC4`); the Killer Fish's leap 0x1AD and
+0xDB as it begins. VERIFIED by `soma-reds5` S on both bases (the song started last on the frame after each throw is the
+one read; the arrow's on frame 53); mutation `silent4` (`SOMA_SND_MUT_REDS4`). **Not built:** the thrower's blast
+(0xD7), boulder break (0xD3) and bounce (0x11B) songs; the Killer Fish's in water (its swim is not built); Cockatrice's
+looped beam song.
+
+### 14.10 Lightning Doll and Valkyrie (built)
+
+Two more of the lead's twelve Wave Beam souls and of the Super Missile souls, the same family as 14.8 (VERIFIED by
+reading and by `red_soul.py`, thrown left):
+
+- **Lightning Doll** (byte 45; `SkillLightningDollUse` 0x080277B0): cost 46, 1 at once, multiplier 196, element 8
+  (Thunder). Entry 9, where it was made, 16 px in front and 28 px up, upside down by chance; songs 0x1A9 (0x1A2 when
+  Aria's lock holds a nearly beaten enemy: the station has none) and 0xE9; its box (0, -16, w, 32), w 16 and 8 more a
+  frame once its animation is past its entry 3 while w is at most 127 (an s8 test: to 128), mirrored as it faces;
+  measured w 16 on frame 0, 40 on 10, 80 on 15, 120 on 20; it goes as its animation's last frame is reached (24 frames
+  shown, measured 0-23). **Not built:** the flash palette Aria loads at its entry 8 (0x0820B188); while its animation
+  is before its entry 4 Aria puts it at him again when his flags +0x10 hold bit 0x100 (not read).
+- **Valkyrie** (byte 46; `SkillValkyrieUse` 0x08024CBC): cost 50, 1 at once, multiplier 300, element 0x20 (Holy).
+  Entry 2, where it was made, 20 px in front and 16 px up; song 0x1AF; its box its frame's (her strikes, 48 x 48);
+  its animation (58 frames), then 10 frames blinking on its last frame (68 shown, measured 0-67). **Not built:** Aria's
+  sparkles every 4 frames from its 20th (its common sheet); the blink's phase is INFERRED (every other frame).
+
+On the station (`reds.c` `att_*`, kinds 0x24 and 0x25; VERIFIED by `soma-reds5` X and V on both bases): at Aria's
+measured places for Aria's frames, none lost; the doll's widths Aria's and the sprite 80 px before him hit on the frame
+its box reaches it (frame 12); OAM the sprite data's frames, the doll's upside down as its chance said; their songs.
+Mutation `dollshort` (`REDS_MUT_DOLL_SHORT`).
+
+**The frame time** (14.1): Valkyrie's largest frames (8 cells, 24 of the 29 columns) lost a frame late in her
+animation on both bases. The cells are now copied by DMA 3 (immediate, 32 bits, one copy a cell row: a row of a cell is
+contiguous in the sheet and in the souls' tiles), as Fusion moves Samus's tiles; every soul of `reds.c` that draws
+through the plan uses it. A first try, copying only when the plan's cells changed, needed a second plan each frame and
+lost more frames (Legion on the MARS demo base): the plan, not the copy, was the cost there. With the DMA no frame is
+lost in the check on either base (VERIFIED).
