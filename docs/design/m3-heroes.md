@@ -938,6 +938,12 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   pictures at a time, as before (40.4: the new set's soul waits for the old one). Mandragora's blast (40.1) is
   Fusion's own Power Bomb explosion: its BG haze and palettes are Fusion's; nothing of his OBJ. Evil Butcher's and
   Ripper's knife (40.5): the red souls' tiles and row 2, OAM matrix 31 - slot while it falls (as the bone's).
+- **Round 5, lane O4** (`m8-soma-souls.md` 40.7 on): no RAM, tiles, row or patch site of its own. Its souls keep their
+  state in their spear slots and lane O's per-slot side state (14.13's: `SIDE_FRAMES_P`, `SIDE_TRAIL_P`, `SIDE_FRAC_P`,
+  `SIDE_TARGET_P`); their pictures in the red souls' tiles 0x80-0x9C and 0xA0-0xBC and row 2; OAM matrix 31 - slot
+  for each affine one (Ukoback, Kyoma Demon, Chronomage, Gladiator, the Disc Armor's disc), and the Disc Armor's chain
+  takes the next slot's, 31 - ((slot + 1) mod 6), free while it is out (one Disc Armor at a time). Kyoma Demon sets
+  Fusion's invincibility timer (`gSamusData` +5), as a hit does.
 - **Round 5, lane O (red souls, `m8-soma-souls.md` 14):** `reds.c` takes lane O's reserve (the two IWRAM rows above:
   per slot a trail, a 16.16 fraction, eight frames' picture numbers and a target; once a frame the sprite slots that
   exist). A soul that makes several objects (the Ghost's two spirits, the Tiny Devil's three blades) takes one spear

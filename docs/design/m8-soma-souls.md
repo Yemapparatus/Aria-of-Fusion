@@ -2123,3 +2123,37 @@ floor): its flight Aria's arithmetic (its measured places on frames 0 and 1), at
 from 180, gone after 209 (as read: 30 frames; Aria measured to 199); the sprite on its path not hurt; 0xE5. **Not built:
 its drawing of the enemies** (the lead's choice, 40.2: which sprites' AIs see the doll's place as Samus's). Mutation
 `kdfloat` (`REDS_MUT_KD_FLOAT`).
+
+### 40.28 What lane O4 leaves (2026-11-20)
+
+- **Built** (each with a part of `soma-reds5c`, `soma-reds5d` or `soma-reds5e` on both bases and a mutation recorded
+  failing): Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head (40.8-40.14); Dryad, Biphron, Kyoma Demon
+  (40.15, 40.16, 40.18); Nemesis's figure and Chronomage's clock (40.17, 40.19: their effects for the lead); the Super
+  Missile souls Skull Millione, Flame Demon, Killer Mantle, Gladiator, Disc Armor (40.20-40.24); Killer Doll's throw
+  (40.27). `reds.c` `any_sprite` now passes by the sprites a slot has already hit (40.16: frame time, nothing dealt
+  changes).
+- **For the lead** (none chosen here):
+  1. Nemesis (40.17): its effect: as Aria (the chosen sprites lose him: 40.2's hook with no target; recommended), no
+     touch damage while it is out, or both.
+  2. Chronomage (40.19): its stop: the chosen sprites' AIs not run for 300 frames (recommended), Fusion's freeze, or
+     with the bosses too; and whether to build its negative palettes and its held music.
+  3. Killer Mantle (40.22): its HP and MP swap has nothing to act on (Fusion's sprites have no MP): damage only, as
+     built, or a likeness of the swap.
+  4. Red Minotaur (40.25, not built): its 64 x 64 axe does not fit the red souls' tiles: a smaller picture, no
+     picture, or more tiles while it is out.
+  5. Killer Doll (40.27): its drawing of the enemies is 40.2's question (the same hook as the Waiter Skeleton's dish).
+  6. Readings to confirm: Kyoma Demon's 187 frames of Fusion's timer for Aria's 180 of no damage (40.18); one hit a
+     sprite for a soul that makes several objects in one slot (Biphron, Skull Millione: 40.16, 40.20); the Biphron's
+     fires drawn and met by turns, half a frame (40.16, frame time on the MARS demo base).
+- **Not built:** Werejaguar, Weretiger and Balore (Aria moves him: his pose, his speed and his invincibility through
+  `UseSoul` `sub_08019478` by the record's use type, 40.26; their pictures on him and ended with the pose: on the
+  station they need `soma.c`'s movement, not `reds.c` alone); Red Minotaur (above); the blasts' explosion graphics and
+  the other effects of Aria's common sheet (Needles' burst, Flame Demon's, the Gladiator's end; `sub_08045CEC`); the
+  Killer Fish's swim in water and its 0xDA (7.5); the Dryad's healed number.
+- **For lane E (sounds):** `sound.c` refuses Aria's songs on player 1 (no station group): the Gladiator's 0x15F (its
+  landing and its bounce) is not heard (40.23); Skull Millione's 0xC9 was not seen started (40.20, not investigated).
+- **For lane I:** six checks more (`soma-reds5c`, `soma-reds5d`, `soma-reds5e`, each with `-mars-demo`); the
+  `any_sprite` change touches every soul of `reds.c` (40.16; `soma-reds`, `soma-reds5`, `soma-reds5b`,
+  `soma-redsouls`, `soma-elements`, `soma-boss-charge` pass); `tools/spikes/soma-souls/red_soul.py` raises Aria's
+  maximum MP when `--mp` is above it (the dearer souls). Measured in Aria for this lane (`build/soma-combat/red-<name>/
+  red.json`, not committed): every soul above, Balore and Red Minotaur with MP raised.
