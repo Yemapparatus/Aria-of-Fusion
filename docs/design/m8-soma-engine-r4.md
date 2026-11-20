@@ -253,13 +253,13 @@ define, `SOMA_PROF` (VCOUNT at their start and end, in scanlines of 1232 cycles,
 VERIFIED, these runs (the hero image on the vanilla base, and the playtest image's build on the MARS base, `PLAYTEST=1
 BASE=mars`):
 
-| Run | Samus | Soma before | Soma after |
-|---|---|---|---|
-| Standing, 60 frames (vanilla) | 0 lag | 3 lag | 0 lag |
-| Walking LEFT 150 frames (MARS playtest) | 0 lag | 6 lag | 0 lag |
-| 14 swings of the Knife near the Novas, 308 frames (MARS playtest) | 0 lag (her beam) | 22 lag | 1 lag |
-| 14 swings of Claimh Solais, 308 frames (MARS playtest) | | 79 lag | 71 lag |
-| His update's mean, standing / walking (scanlines) | Samus's steps about 5 in all | 10.9 / 13.1 | 8.1 / 9.1 |
+| Run | Samus | Soma before | Soma after 8.2 | With the DMA copy too (8.5, off) |
+|---|---|---|---|---|
+| Standing, 60 frames (vanilla) | 0 lag | 3 lag | 3 lag | 0 lag |
+| Walking LEFT 150 frames (MARS playtest) | 0 lag | 6 lag | 0 lag | 0 lag |
+| 14 swings of the Knife near the Novas, 308 frames (MARS playtest) | 0 lag (her beam) | 22 lag | 24 lag | 1 lag |
+| 14 swings of Claimh Solais, 308 frames (MARS playtest) | | 79 lag | 75 lag | 71 lag |
+| His update's mean, standing / walking (scanlines) | Samus's steps about 5 in all | 10.9 / 13.1 | 8.1 / 9.2 | 8.1 / 9.1 |
 
 - **Samus never lags there**; her own steps (SamusUpdate, her velocity and collision steps) take about 5 lines.
 - **His update took 10 to 13 lines** (`SOMA_PROF` marks through it: a dozen collision probes through Fusion's
@@ -283,17 +283,17 @@ BASE=mars`):
   `ClipdataCheckCurrentAffectingAtPosition` answers it (mf, read; its tilemap table at 0x083BE3A0); the global that
   routine also writes is left alone (each reader in Fusion calls the routine first: `ClipdataProcess`, read).
 - `soma.c`: Fusion's copy of the body's data at the frame's start a word at a time (the same 0x2C bytes).
-- `soma_gfx.c` `sa_hero_transfer`: his frame's tiles by DMA 3 (32-bit, immediate), as Fusion moves Samus's.
 - Both tables are at the same addresses with the same bytes on the MARS bases (compared in the images); two symbols
   appended to `symbols.txt`. All of it is undone by one define, `SOMA_MUT_COST_OLD`.
 
 ### 8.3 The check: `soma-cost` (and `-mars-demo`)
 
 `tools/emu_checks/soma_cost.py` (about 15 s): the hero image with `SOMA_PROF`, room 17, 60 frames standing and 60
-walking; wanted his update's mean within `BUDGET` (9.0 and 10.0 lines; measured 8.1 and 9.1 on both bases) and no lag
-while he stands. A guard for the per-frame budget: what adds a line to his every frame trips it (raise the figure only
+walking; wanted his update's mean within `BUDGET` (9.0 and 10.0 lines; measured 8.1 and 9.1 on both bases); the game
+frames are recorded beside it (not judged: 57 of 60 standing on the vanilla base without 8.5). A guard for the per-frame budget: what adds a line to his every frame trips it (raise the figure only
 with a measurement). VERIFIED, this session: PASS on both bases. Mutation `SOMA_COST_MUTATE=slow`
-(`SOMA_MUT_COST_OLD`): FAIL, 3 problems: 10.88 and 13.12 lines, 57 game frames in 60 standing (`build/mut-cost-slow/`).
+(`SOMA_MUT_COST_OLD`, with the DMA copy of 8.5 on at the time): FAIL, 3 problems: 10.88 and 13.12 lines, and 57 game
+frames in 60 standing, which the check no longer judges (`build/mut-cost-slow/`).
 
 Also run after it, PASS: `soma-moves-mars-demo`, `soma-ladder` (`-mars-demo`), `soma-ledge`, `soma-walk`,
 `soma-walk-ledge`, `soma-hatch-mars-demo`, `soma-knock`, `soma-bat`, `soma-float`, `soma-elevator`, `soma-pads`,
@@ -301,9 +301,26 @@ Also run after it, PASS: `soma-moves-mars-demo`, `soma-ladder` (`-mars-demo`), `
 `soma-visitor`, `soma-native`, `soma-life`, `soma-water` (`-mars-demo`), and **`soma-weapon-gfx-mars-demo`, which
 fails on this branch's base (58.2's known failure, re-run here at 10d44e6: FAIL) and passes with these savings**.
 
+`soma-life`'s walk into room 21 after the recharge pad (part R) is one frame shorter (117): since section 4 his speed goes
+on through the hatch, the 118 frames ended 6 sub-pixels further, over the pit's edge on the MARS bases.
+
+### 8.5 Ready, not on: his tiles by DMA
+
+`soma_gfx.c` `sa_hero_transfer` copies his frame's 2 KiB of tiles from the cartridge with the CPU, about 8 scanlines of
+the V-blank on every frame his picture changes. With define `SOMA_DMA_TILES` the same words go by DMA 3 (immediate,
+32-bit), as Fusion's `TransferSamusGraphics` moves Samus's: the Knife's swings near the Novas lag 1 frame in 308 instead
+of 24, and the vanilla base stops lagging standing (the table's last column; VERIFIED, the spike). **Left off**: with
+it, `soma-boss-charge` (lane B's bot reaches the Charge Core-X's eye twice, not three times, before settling in its
+corner) and `soma-x-red` (lane P's walker misses its jumps to the Gadora) fail. Bisected to that change, and the same
+images with the CPU's copy added back after the DMA (so the same bytes, the old time) pass both: the bots are tuned to
+the lag pattern, not broken by wrong data. **For the integration or the lead:** switch it on (one line) and re-tune the
+two bots, or leave it. A heavy weapon's lag (Claimh Solais, a quarter of its swing frames) is its picture's drawing in
+`weapons.c` (8.1) and needs lane W's work besides.
+
 ### 8.4 Not done
 
 - The heavy weapon's drawing (8.1): lane W's code, changed on the integration branch; measure there once merged.
+- The Knife's swings still lag about 8 % of their frames near the Novas without 8.5.
 - His other parts were not profiled one by one (the souls' step 0.5-0.8 lines with nothing out, his drawing 2-3).
 
 ## 9. Attacks from a ladder and a ledge

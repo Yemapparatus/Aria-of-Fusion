@@ -472,10 +472,13 @@ void sa_hero_transfer(int update_palette)
         for (r = 0; r < 8; r++) {
             volatile u32 *dst = VRAM_OBJ + frame_tile(r) * 8;
             const u32 *s = src + r * (0x200 / 4);
-#ifndef SOMA_MUT_COST_OLD
-            /* round 4 (m8-soma-engine-r4.md 8, the lag in the Novas' room): the same 64 words by DMA 3 (immediate, 32
+#ifdef SOMA_DMA_TILES
+            /* round 4 (m8-soma-engine-r4.md 8.5, the lag in the Novas' room): the same 64 words by DMA 3 (immediate, 32
              * bits), as Fusion's own TransferSamusGraphics moves hers: the CPU's copy from the cartridge (no prefetch)
-             * took about 8 scanlines of the V-blank's time on every frame his picture changed (measured) */
+             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured). Off for
+             * now: with the frames it gives back, lane B's charge bot (soma-boss-charge) and lane P's walker in
+             * soma-x-red, both tuned under the old lag, land their spears differently and fail (bisected; the same
+             * images with the CPU copy added back after the DMA pass, so nothing else changed). */
             *(volatile u32 *)0x040000D4 = (u32)s;
             *(volatile u32 *)0x040000D8 = (u32)dst;
             *(volatile u32 *)0x040000DC = 0x84000000u | (0x100 / 4);

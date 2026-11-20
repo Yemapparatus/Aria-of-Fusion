@@ -91,6 +91,11 @@ SAVE_ROOM, TUBE_ROOM, ROOM21 = 0x0003, 0x0001, 21
 # bases over the edge of the pit there (measured: x 745, a fall into room 51). 118 frames end within 1 px of the place
 # the walk ended before (x 763 against 760 on mars-demo).
 TO_ROOM21 = (("LEFT", 3), ("none", 10), ("B", 4), ("none", 60), ("LEFT", 118), ("none", 40))
+# Round 4 (m8-soma-engine-r4.md 4): his speed now goes on through the save room's hatch, so on the frame of the room
+# change he also walks his 1.5 px and the walk ends 6 sub-pixels further. Part R's walk (after the recharge pad, from
+# in front of the left hatch) then went over the pit's edge on the MARS bases (soma-life-mars: a fall into room 51);
+# 117 frames end it where 118 did before. The other walks keep 118 (soma-souls-red's palette timing counts on it).
+TO_ROOM21_R = TO_ROOM21[:4] + (("LEFT", 117), ("none", 40))
 SIZES = (((8, 8), (16, 16), (32, 32), (64, 64)), ((16, 8), (32, 8), (32, 16), (64, 32)),
          ((8, 16), (8, 32), (16, 32), (32, 64)), ((8, 8),) * 4)
 
@@ -569,7 +574,7 @@ def session_r(img, info, out, res, want, S):
             r["pad"]["walked_off_to_x"] = t.read(F_X, 16)
             t.write(SOMA_HP, 16, 100)
             t.write(SOMA_MP, 16, 10)
-        p.keys(TO_ROOM21)
+        p.keys(TO_ROOM21_R)
         want(t.read(F.F_ROOM, 8) == ROOM21, "R: not in room 21 after the pad (room %d)", t.read(F.F_ROOM, 8))
 
         def near_cap(k):
