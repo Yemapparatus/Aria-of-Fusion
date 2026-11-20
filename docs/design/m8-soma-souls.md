@@ -489,3 +489,39 @@ waits, ASSUMED harmless: Aria's per-enemy wait outlasts 16 frames for the enemy 
 Mutations of `soma-reds` (each recorded failing in `build/mut-reds-<name>/`, VERIFIED): `none` (`REDS_MUT_NONE`, 20
 problems), `noblocks`, `straight` (the axe never slows), `flat` (not turned), `ghosts` (both copies every frame),
 `arrowon` (the arrow flies on through what it meets).
+
+### 7.4 The wave-gate rule: his logical Wave Beam (built)
+
+The lead (2026-11-19): "Disallow weapons to hit wave gates from behind, this behavior should only be allowed for red
+souls that phase through walls. We'll add this as a logical equivalent to wave beam."
+
+- **Fusion's gates** (mf `sprites_AI/gate.c`, read): a gate (`PSPRITE_GATE`, solid four blocks tall, ignoring
+  projectiles) spawns its switch (`SSPRITE_GATE_SWITCH`, 0x0F) at its own place; the switch's box lies 1.8125-2.3125
+  blocks (29-37 px) to one side of the gate, 3-4 blocks up: the left for its roomSlot 1 and 3, the right for 2 and 4
+  (`GateSwitchInit`). It has 1 health and is weak to beams and bombs only (`sSecondarySpriteStats`: `WEAKNESS_BEAM_BOMBS`),
+  so Samus opens it with her beam from its side and with the Wave Beam through the gate from the other; her missiles
+  never open it (INFERRED from the weakness and Fusion's missile handlers). Killed, it is pressed and opens the gate.
+- **On the station** (`combat.c` `sc_gate_behind`, `attack_box`; `soma.c` `swing_hit`; VERIFIED by `soma-wave` on both
+  bases): a gate's switch is not met by any weapon of his while he stands on the gate's far side from it (his x against
+  the switch's x, which is the gate's): his swing, a red soul, a blue soul's touch. **His logical Wave Beam** is the
+  red souls whose flight Aria never tests against the room's walls (`combat.c` `WAVE_SOULS`): they meet a switch from
+  either side, and as a beam (so they open it; any other red soul is a missile to it and does not, as Fusion's missile
+  does not). Built ones: the Skeleton's bone (byte 3: the thrower's variant 3, flags 0x80, turning only), the Merman's
+  drops (4), the Axe Armor's axe (5), the Skull Archer's arrow (6) and Cockatrice's beam (22): VERIFIED by reading
+  (`tools/spikes/soma-souls/walls.py`: no call of their routines, to depth 3, reaches one of cvaos's clipdata readers
+  0x08001994-0x08002170, which the Winged Skeleton's spear, the Slime and the shared thrower do; the thrower's variant
+  decides by its flags). Each red soul built later joins the list when its flight passes walls (sections 7.x say).
+- **Readings for the lead:** "phase through walls" read as a soul whose shot travels and is never stopped by a wall;
+  the Bat's ring and Mandragora's scream do not travel and are not in the list (the Bat's ring cannot reach a switch
+  from behind in any case: at most 32 px from his x, INFERRED from section 5's boxes); "from behind" read as his place,
+  not the weapon's (a shot of a wave soul thrown from the switch's side meets it too); the rule covers every weapon
+  of his, not only the swing. For the seed's logic: **a gate approached from its far side asks for one of the wave
+  souls; from its switch's side, a swing (any weapon) or a wave soul** (a blue soul's touch too, where it reaches).
+- **The check `soma-wave`** (`tools/emu_checks/soma_wave.py`, and `-mars-demo`; about 20 s): Sector 1 room 21, the
+  room's sprite made a gate switch in RAM (its id, secondary, roomSlot 1; Fusion's own `GateSwitchInit` runs on it),
+  its box put in his swing's live box: a swing from the switch's side opens it (health 1 to 0); from behind (the gate
+  40 px on his other side) it stays 1; the Axe Armor thrown from behind opens it; the Winged Skeleton's spear from the
+  front meets it and leaves it 1. Mutations `behind` (`SOMA_MUT_WAVE_BEHIND`: the swing from behind opens it) and
+  `nowave` (`SOMA_MUT_WAVE_NONE`: the axe leaves it), each recorded failing in `build/mut-wave-<name>/` (VERIFIED).
+- Not checked in a real gate room (the station's gates: Sector 1 room 14's among them, `m8-soma-mode.md` 53): the
+  synthetic switch runs Fusion's own switch code, but its box and place are the check's.

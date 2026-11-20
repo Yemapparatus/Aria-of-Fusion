@@ -607,6 +607,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
     extern u32 boss_any_weapon(u32 slot);
     extern void boss_any_weapon_hit(void);
     extern void boss_not_weak(u32 slot);
+    extern u32 sc_gate_behind(volatile u8 *s);
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -627,6 +628,9 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             continue;
         if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
             continue;
+        if (sp[0x1D] == 0x0F && sc_gate_behind(sp))
+            continue;                       /* m8-soma-souls.md 7.4 (combat.c): no swing meets a gate's switch from
+                                             * behind its gate (the lead's wave-gate rule) */
         weak = sa_ProjectileGetSpriteWeakness((u8)i);
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
