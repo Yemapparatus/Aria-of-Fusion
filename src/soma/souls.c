@@ -217,7 +217,7 @@ static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
 
 /* This file's kind of red soul `soul` (Aria's equipped byte), 0 if none. */
-u32 souls_red_kind(u32 soul)
+static u32 souls_red_kind_read(u32 soul)
 {
     const u8 *r;
     u32 fn;
@@ -246,6 +246,24 @@ u32 souls_red_kind(u32 soul)
         extern u32 reds_kind(u32 fn);
         return reds_kind(fn);
     }
+}
+
+/* Round 5 (lane O, m8-soma-souls.md 14.1): the kind of the soul last asked, kept (it is asked every frame through
+ * sc_soul_palette, and the routines' compares grow with every soul built: three more of round 5's tipped a frame of
+ * soma-boss-charge's bot). 0x0300677A the soul, +1 its kind, +2 u16 a check (IWRAM is not cleared at boot). */
+#define RK_SOUL (*(volatile u8 *)0x0300677A)
+#define RK_KIND (*(volatile u8 *)0x0300677B)
+#define RK_CHECK (*(volatile u16 *)0x0300677C)
+u32 souls_red_kind(u32 soul)
+{
+    u32 k;
+    if (RK_SOUL == soul && RK_CHECK == (u16)((soul << 8 | RK_KIND) ^ 0x5AC3))
+        return RK_KIND;
+    k = souls_red_kind_read(soul);
+    RK_SOUL = (u8)soul;
+    RK_KIND = (u8)k;
+    RK_CHECK = (u16)((soul << 8 | k) ^ 0x5AC3);
+    return k;
 }
 
 static const u8 *variant(u32 v) { return soma_a_thrower + 24 * v; }
@@ -285,6 +303,15 @@ void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
     }
     sp->dx = sp->x;
     sp->dy = sp->y;
+#ifndef SOMA_SND_MUT_REDS4      /* round 5 (lane O, m8-soma-souls.md 14.9): their songs at the throw, the frame after the
+                                 * press (cvaos SkillBatUse 0xE2, the thrower's variant 3 +0x10 0xE6, SkillMermanUse 0xED) */
+    {
+        extern void soma_snd_soul(u32 id, u32 later);
+        u32 id = kind == SO_BAT ? 0xE2 : kind == SO_MERMAN ? 0xED : kind == SO_BONE ? rd16(variant(THROW_BONE) + 0x10) : 0;
+        if (id)
+            soma_snd_soul(id, 1);
+    }
+#endif
 }
 
 /* Blocks and hatches in the cells of a box (1/1024 px), as a missile treats them. */
@@ -295,6 +322,11 @@ static void missile_box(s32 l, s32 r, s32 t, s32 b)
 #ifdef SOULS_MUT_RED_NO_BLOCKS  /* the soma-souls-red check's breakage: they break nothing */
     return;
 #endif
+    {
+        extern u32 reds_owned(void);
+        if (reds_owned())
+            return;                                 /* round 5 (reds.c reds_owner): another owner breaks no block */
+    }
     for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)          /* a block is 16 px: 1 << 14 */
         for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
             if (bx < w && by < h && clip[by * w + bx]) {
@@ -329,7 +361,8 @@ static s32 mer_drop_y(volatile struct Spear *sp)
 void souls_red_step(u32 k, volatile struct Spear *sp)
 {
     s32 half;
-    if (sp->on != souls_red_kind(*(volatile u8 *)0x03006205)) {    /* combat.c Cmb +5: the red soul changed */
+    extern u32 reds_soul(void);                     /* round 5 (reds.c): the owner's soul, or his (14.13) */
+    if (sp->on != souls_red_kind(reds_soul())) {    /* combat.c Cmb +5: the red soul changed */
         sp->on = 0;
         return;
     }
