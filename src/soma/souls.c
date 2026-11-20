@@ -1802,8 +1802,11 @@ void souls_regen(void)
 #define YB_DEAD_WARRIOR (0x00800000u >> 16)
 #define YB_PEEPING_EYE (0x01000000u >> 16)
 #define YB_ERINYS (0x02000000u >> 16)
-#define Y5 ((volatile u8 *)0x030065F2)                   /* struct O2 +0x32: +0 Succubus's heal due next frame, +1 its
-                                                          * heals, +2 Dead Warrior's throws, +3 Erinys's kills */
+#define Y5 ((volatile u8 *)0x030065F2)                   /* struct O2 +0x32: +0 the frame's work (bit 0 Succubus's heal
+                                                          * due, bit 1 Peeping Eye worn), +1 Succubus's heals, +2 Dead
+                                                          * Warrior's throws, +3 Erinys's kills */
+#define Y5_SUCC 1
+#define Y5_PEEP 2
 #define SUCC_HEAL 5
 
 static void souls_flags_resolved(void)
@@ -1813,6 +1816,7 @@ static void souls_flags_resolved(void)
     b &= ~(YB_SUCCUBUS | YB_FLESH_GOLEM | YB_DEAD_WARRIOR | YB_PEEPING_EYE | YB_ERINYS);
 #endif
     YB = (u16)b;
+    Y5[0] = (u8)((Y5[0] & Y5_SUCC) | ((b & YB_PEEPING_EYE) ? Y5_PEEP : 0));
 }
 
 u32 souls_flag_bits(void) { return (u32)YB << 16; }
@@ -1831,14 +1835,19 @@ u32 souls_exp(u32 xp)
 void souls_attack_met(void)
 {
     if (YB & YB_SUCCUBUS)
-        Y5[0] = 1;
+        Y5[0] |= Y5_SUCC;
 }
 
-/* combat.c sc_tick (each frame's start, only while Y5[0] is set): Succubus's 5 HP. */
+static void souls_peep(void);
+/* combat.c sc_tick (each frame's start, only while Y5[0] is set): Succubus's 5 HP; Peeping Eye's rows. */
 void souls_succubus(void)
 {
     u32 max = SH_MAXHP ? SH_MAXHP : 320, hp = S_HP;
-    Y5[0] = 0;
+    if (Y5[0] & Y5_PEEP)
+        souls_peep();
+    if (!(Y5[0] & Y5_SUCC))
+        return;
+    Y5[0] &= (u8)~Y5_SUCC;
     if (!hp)
         return;
     hp += SUCC_HEAL;
@@ -1857,4 +1866,53 @@ u32 souls_dead_warrior(void)
         return 0;
     Y5[2]++;
     return 1;
+}
+
+/* Peeping Eye (0x1000000; Aria's breakable wall objects, Object08Update and Object09Update, test it through
+ * sub_08021E38: while it is set each wall makes a sparkle at its place every 16 frames, read). The station's breakable
+ * walls are its blocks; while the soul is worn each room's blocks are drawn as their kind with Fusion's own block
+ * graphics (the common tilemap Fusion draws a revealed or reforming block with: mf BgClipSetBg1BlockValueCommon, vanilla
+ * 0x0806C6E4, the same bytes on the MARS bases), from the room's first frame, a few rows a frame. Only BG1 changes: the
+ * blocks' clipdata, and so what breaks them, are Fusion's as before. The single blocks of every kind (shot, missile,
+ * bomb, Power Bomb, speed booster, Screw Attack, crumble: mf ClipBehavior 16, 21-27, 32-35); the 2 x 2 shot blocks
+ * (17-20, 28-31) keep their own drawing (the common tilemap has no 2 x 2 block), and tanks are not walls. */
+extern void sa_BgClipSetBg1BlockValueCommon(u16 value, u16 y, u16 x);
+#define PEEP ((volatile u8 *)0x030065F6)                 /* struct O2 +0x36: +0 area, +1 room scanned, +2 the next row
+                                                          * (0xFF done), +3 unused, +4 u16 cells redrawn */
+#define PEEP_ROWS 4
+#define TILEMAP_FLAG 0x8000
+/* mf ClipBehavior 16..35 to the common tilemap entry of its kind (mf ClipdataTilemap: 5 bomb, 6 missile never-reform,
+ * 7 Power Bomb, 8 speed no-reform, 9 speed reform, 10 Screw Attack, 11 crumble, 12 shot, 13 missile no-reform); 0 none */
+static const u8 PEEP_TILE[20] = {12, 0, 0, 0, 0, 12, 6, 5, 5, 7, 13, 12, 0, 0, 0, 0, 8, 9, 10, 11};
+
+static void souls_peep(void)
+{
+    volatile u8 *bg = sa_gBackgroundsData;
+    const u16 *clip = *(const u16 *volatile *)(bg + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+    volatile u16 *bg1 = *(volatile u16 *volatile *)(bg + 8);
+    u32 cw = *(volatile u16 *)(bg + 0x1C), ch = *(volatile u16 *)(bg + 0x1E), w1 = *(volatile u16 *)(bg + 0xC);
+    u32 y, x, n;
+    if (PEEP[0] != F_AREA || PEEP[1] != F_ROOM) {
+        PEEP[0] = F_AREA;
+        PEEP[1] = F_ROOM;
+        PEEP[2] = 0;
+    }
+    if (PEEP[2] == 0xFF)
+        return;
+    for (n = 0, y = PEEP[2]; n < PEEP_ROWS && y < ch; n++, y++)
+        for (x = 0; x < cw; x++) {
+            u32 c = clip[y * cw + x], b, v;
+            if (!c || (c & TILEMAP_FLAG))
+                continue;
+            b = beh[c];
+            if (b < 16 || b > 35 || !PEEP_TILE[b - 16])
+                continue;
+            v = TILEMAP_FLAG | PEEP_TILE[b - 16];
+            if (bg1[y * w1 + x] == v)
+                continue;
+            sa_BgClipSetBg1BlockValueCommon((u16)v, (u16)y, (u16)x);
+            *(volatile u16 *)(PEEP + 4) += 1;
+        }
+    PEEP[2] = (u8)(y >= ch ? 0xFF : y);
 }

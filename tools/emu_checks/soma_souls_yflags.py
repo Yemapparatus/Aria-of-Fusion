@@ -4,7 +4,7 @@ in soma.c (swing_step, the ground swing's lock), combat.c (sc_tick, sc_dw_throw)
 (item_use).
 
 soma-souls-yflags     vanilla base; the soma-life image (hero units, the test unit hero-probe). One tracer session per
-  yellow soul equipped (none, Succubus, Dead Warrior, Flesh Golem, Erinys). Each: New with SOMA, the soul owned and
+  yellow soul equipped (none, Succubus, Dead Warrior, Flesh Golem, Erinys, Peeping Eye). Each: New with SOMA, the soul owned and
   equipped in Aria's player block with the Winged Skeleton (red soul 1), his record written from it, the walk to Sector 1
   room 21 (as soma-life). The unit must read the soul from his record. Fusion's invincibility timer is held so the
   room's sprite never hurts him; his HP is put at 200.
@@ -25,10 +25,16 @@ soma-souls-yflags     vanilla base; the soma-life image (hero units, the test un
   E  (none, Erinys; last) The sprite held 40 px in front with health 1, the Winged Skeleton's spear (UP+B) kills it. Aria (sub_080683BC, read): the
      kill's experience x 0x133 / 256. Here: hero.c's last award with Erinys is none's x 307 >> 8 (the same sprite,
      room and area in both sessions).
+  P  (none, Peeping Eye) Aria (Object08Update, Object09Update, read): a breakable wall sparkles every 16 frames while
+     the soul is worn. Here, the station's breakable blocks drawn as their kind (souls.c souls_peep): on arrival room 21
+     is scanned from its first frames (struct O2 +0x36: area 1, room 21, done); then six air cells near him are given
+     a clip of each kind (missile, bomb, Power Bomb, Screw Attack, speed booster, shot) and the scan asked again (its
+     room byte changed, as a room's load changes it): each cell's BG1 is Fusion's common block graphic of its kind
+     (0x8000 | 6, 5, 7, 10, 8, 12). With none: no scan, BG1 unchanged.
 soma-souls-yflags-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_YFLAGS_MUTATE), each must make the check fail:
-  none  SOULS_MUT_Y6_NONE: the five flag souls do nothing (S, D, F and E of their sessions fail).
+  none  SOULS_MUT_Y6_NONE: the five flag souls do nothing (S, D, F, E and P of their sessions fail).
   dw    SOULS_MUT_DW_NONE: Dead Warrior throws nothing (D fails).
 """
 import json
@@ -53,7 +59,12 @@ ITEMS = 0x08505B3C                          # vanilla Aria: item records, 16 B (
 ROTTEN = 23
 HP_F = 250
 MAXHP = 0x03006128                          # hero.c SH.maxHp
-SOULS = (("none", None), ("Succubus", 6), ("Dead Warrior", 4), ("Flesh Golem", 7), ("Erinys", 15))
+SOULS = (("none", None), ("Succubus", 6), ("Dead Warrior", 4), ("Flesh Golem", 7), ("Erinys", 15), ("Peeping Eye", 5))
+BGD = 0x03000084                            # mf gBackgroundsData: +8 BG1's decompressed map, +0xC its width; +0x18 clip
+CLIP_BEH = 0x03004DDC + 8                   # mf gTilemapAndClipPointers.pClipBehaviors
+PEEP = 0x030065F6                           # souls.c struct O2 +0x36: area, room scanned, next row (0xFF done), -, u16
+# mf ClipBehavior -> the common tilemap entry of its kind (mf ClipdataTilemap), the cells P gives these kinds
+PEEP_KINDS = ((22, 6), (23, 5), (25, 7), (34, 10), (32, 8), (16, 12))
 MUT_DEFINES = {"none": "SOULS_MUT_Y6_NONE", "dw": "SOULS_MUT_DW_NONE"}
 
 
@@ -180,6 +191,42 @@ def test_e(t, tag, soul, want, r):
     want(r["e"]["last"] > 0, "%s E: the swing did not kill the sprite (no experience)", tag)
 
 
+def test_p(t, tag, soul, want, r):
+    scan = [t.read(PEEP + k, 8) for k in range(3)]
+    table = [t.read(t.read(CLIP_BEH, 32) + 2 * c, 16) for c in range(256)]
+    clip_of = {}
+    for c, b in enumerate(table):
+        if c and b not in clip_of:
+            clip_of[b] = c
+    bg1, w1 = t.read(BGD + 8, 32), t.read(BGD + 0xC, 16)
+    clip, cw = t.read(BGD + 0x18, 32), t.read(BGD + 0x1C, 16)
+    hx, hy = t.read(F_X, 16) // 64, t.read(F_Y, 16) // 64
+    cells = []
+    for k, (beh, tile) in enumerate(PEEP_KINDS):
+        x, y = hx - 1 - k, hy - 2
+        ca, ba = clip + 2 * (y * cw + x), bg1 + 2 * (y * w1 + x)
+        cells.append({"x": x, "y": y, "beh": beh, "tile": tile, "clip": clip_of.get(beh), "orig": t.read(ca, 16),
+                      "bg1": t.read(ba, 16), "ca": ca, "ba": ba})
+        if clip_of.get(beh):
+            t.write(ca, 16, clip_of[beh])
+    t.write(PEEP + 1, 8, 0xFE)                 # the room as if new: the scan again (it runs from a room's first frame)
+    park(t, 20)
+    for c in cells:
+        c["after"] = t.read(c["ba"], 16)
+        t.write(c["ca"], 16, c["orig"])
+    r["p"] = {"scan": scan, "cells": [{k: v for k, v in c.items() if k not in ("ca", "ba")} for c in cells],
+              "redrawn": t.read(PEEP + 4, 16)}
+    want(all(c["clip"] and c["orig"] == 0 for c in cells), "%s P: the cells are not air or a kind has no clip: %r", tag,
+         r["p"]["cells"])
+    if soul == "Peeping Eye":
+        want(scan == [1, ROOM21, 0xFF], "P: Peeping Eye: room 21 not scanned from its first frames (%r)", scan)
+        want(all(c["after"] == 0x8000 | c["tile"] for c in cells), "P: Peeping Eye: the blocks not drawn as their kind "
+             "(BG1 %r, want %r)", [hex(c["after"]) for c in cells], [hex(0x8000 | c["tile"]) for c in cells])
+    else:
+        want(scan[2] != 0xFF and all(c["after"] == c["bg1"] for c in cells), "%s P: blocks redrawn with no Peeping Eye "
+             "(scan %r, BG1 %r)", tag, scan, [(c["bg1"], c["after"]) for c in cells])
+
+
 def session(img, out, want, tag, soul, rom_item):
     p = Play(img, out, "tmp-yf-" + tag.replace(" ", ""))
     t = p.t
@@ -211,6 +258,9 @@ def session(img, out, want, tag, soul, rom_item):
         if soul is None or tag == "Flesh Golem":
             test_f(t, tag, tag, want, r, rom_item)
             park(t, 20)
+        if soul is None or tag == "Peeping Eye":
+            test_p(t, tag, tag, want, r)
+            t.shot(os.path.join(out, "P-%s.png" % tag.replace(" ", "")))
         if soul is None or tag == "Erinys":
             test_e(t, tag, tag, want, r)
         t.shot(os.path.join(out, "Y-%s.png" % tag.replace(" ", "")))

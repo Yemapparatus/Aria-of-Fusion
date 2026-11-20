@@ -1069,3 +1069,69 @@ Aria's candle is met as an enemy is, and the rebound is `sub_08017F94`'s for bot
 
 Not measured: Aria's kick into a breakable wall (the castle's hidden walls; the lead's rule names beam blocks only).
 Aria's candle drop and the station's: a broken block drops nothing on the station.
+
+## 15. Built (round 5, lane O2): the five other flag yellows; the six with nothing to act on (2026-11-19)
+
+The flag routine's souls not built in round 4 (section 1's table, section 11.1). Code `src/soma/souls.c` ("round 5:
+the other flag yellows" and "Peeping Eye"), hooks marked "Lane O2" in `soma.c` (`swing_step`, the ground swing's lock),
+`combat.c` (`sc_tick`, the new `sc_dw_throw`), `hero.c` (`soma_hero_kill`) and `amenu.c` (`item_use`); one symbol
+(`sa_BgClipSetBg1BlockValueCommon`); check `soma-souls-yflags` (`-mars-demo`); spike
+`tools/spikes/soma-souls/yellow_plan.py`. Aria's own one-line texts (its string table, read at run time by
+`tools/soma_pickups.py`, not kept) name what each is for; the code says how.
+
+| Soul (bit) | Aria, read | Aria, measured (VERIFIED, `yellow_plan.py`) | On the station (VERIFIED by the check, both bases) |
+|---|---|---|---|
+| Succubus (0x10000) | the player's frame (0x0801CF04): his entity's "attack met" flag 0x80000 (set by his weapon or kick meeting an enemy, the flag the kick's rebound reads) gives 5 HP (`sub_08021FEC(5)`, capped) | the zombie of 00-00, HP 100: the swing's hit sets the flag on frame N, HP 105 on N + 1, 110 after the next swing's hit; with no soul the flag is set and HP stays 100 | the frame his swing meets a sprite (`soma.c` `swing_step`: `swing_hit` met one, hurt or not, as the kick's rebound counts a meeting) or his kick meets a sprite or a beam block, 5 HP at the next frame's start (`combat.c` `sc_tick`): room 21's sprite met on frame 5, HP 200 to 205 on frame 6, once; none: 200 throughout |
+| Dead Warrior (0x800000) | the attack state (state 1, 0x0801C494): UP held and B newly pressed, none of his flags 0x540 (the air, a throw, a crouch): the red soul's use (`sub_08019478`), refused as ever for lack of MP | B, then UP+B on the swing's 9th frame: state 2 (the throw), animation 22, the weapon entity gone and MP 80 to 68 on that frame; with no soul the swing runs to its end | in the ground swing's lock, UP+B newly pressed: a ground swing (kind 1, clock running) becomes the red soul's throw when it is allowed (`sc_dw_throw`; the blade and its box go that frame): with the Winged Skeleton, combat.c's state the throw (kind 4) from the press frame, a spear out, MP 80 to 68 (its cost 12, as Aria's); none: still the swing, MP 80 |
+| Flesh Golem (0x100000) | the item use (`sub_0804B36C`): a harmful food (item type 3: the rotting beef, item 23, and the old milk, 24) restores its amount instead | not measured (read only) | `amenu.c` `item_use` (lane M's, built from Aria's rule) now asks the soul he wears (`souls_flag_bits`), not his record's saved flags word, which only Aria updates: from HP 250, the rotting beef (amount 200) gives 320 (his maximum) with the soul, 50 without, even with a stale Flesh Golem bit poked into that word |
+| Erinys (0x2000000) | the kill (`sub_080683BC`, 0x0806843E): the experience x 0x133 / 256 | not measured (read only) | `hero.c` `soma_hero_kill`: the kill's experience x 0x133 >> 8 before its minimum of 1: room 21's sprite killed by the Winged Skeleton's spear gives 67 with none, 80 with Erinys |
+| Peeping Eye (0x1000000) | Aria's breakable wall objects (`Object08Update`, `Object09Update`) test it through `sub_08021E38`: while set, each makes a sparkle at its place every 16 frames | not measured (read only) | section 16 |
+
+- **Taken:** IWRAM 0x030065EC-0x030065ED (`struct O2` +0x2C: the flag soul's bits >> 16, decided in `souls_bal`, which
+  `combat.c` `sc_bal` calls at an arrival, his menu and a level) and 0x030065F2-0x030065F5 (+0x32: the frame's work,
+  bit 0 Succubus's heal due, bit 1 Peeping Eye worn; Succubus's heals, Dead Warrior's throws, Erinys's kills). No OBJ
+  tiles, palette rows or patch sites. Per frame: one byte test in `sc_tick` while neither is due or worn.
+- **Mutations** (`SOMA_YFLAGS_MUTATE`), each recorded failing: `none` (`SOULS_MUT_Y6_NONE`: the five do nothing; 6
+  problems, `build/mut-yflags-none/`), `dw` (`SOULS_MUT_DW_NONE`: Dead Warrior throws nothing; 1, `build/mut-yflags-dw/`).
+- **Readings:** Succubus heals on a meeting, hurt or not (room 21's sprite takes no damage from a blade; Aria's flag is
+  the same one the kick's rebound reads, set for its candle too, section 14), and on a beam block the kick breaks (as
+  off Aria's candle: INFERRED from the shared flag, not measured with Succubus). Dead Warrior's air swing and crouched
+  swing do not throw (Aria's mask 0x540, read; not measured in the air).
+
+**The six with nothing to act on** (section 2's kind N; no code, nothing to build until the station gains the thing
+they act on; equipping one changes nothing there, INFERRED: no station code reads their bits or routines):
+
+| Soul | Aria's rule (read) | Why nothing on the station |
+|---|---|---|
+| Tsuchinoko | flag 0x200000: shop prices lowered | the station has no shop |
+| Mimic | flag 0x40000: money when hurt (`sub_08044F80(damage x 5)` in the hurt routine) | money buys nothing there (no shop) |
+| Zombie | `SkillZombieUse`: STR raised while poisoned | nothing poisons him on the station (the lead: "Poison is meaningless") |
+| Poison Worm | the immunity routine, +8 0x40: no poison | no poison there |
+| Ectoplasm | the immunity routine, +8 0x80: no curse | no curse on him there (Space Pirates and Kihunters are weak to Curse, a different thing: lane R) |
+| Gargoyle | the immunity routine, +8 0x100: no petrification | nothing petrifies him there |
+
+## 16. Built (round 5, lane O2): Peeping Eye shows the station's breakable blocks (2026-11-19)
+
+The brief's reading of "Identifies breakable walls" on the station (section 2: "the station's hidden blocks could be
+drawn as their kind while it is equipped"). Code `src/soma/souls.c` (`souls_peep`), run from `combat.c` `sc_tick`
+through the frame's work byte of section 15; check `soma-souls-yflags` session P.
+
+- **Aria** (read): no wall changes; each breakable wall object makes a sparkle (`sub_08045CEC`, the particle Great
+  Armor's aura uses too) at its place every 16 frames while the bit is set.
+- **On the station:** the station's breakable walls are its blocks. While the soul is worn, from a room's first frame
+  (its area and room byte changed) and four rows a frame, every single block of a breakable kind gets Fusion's own
+  graphic of its kind in BG1 through Fusion's `BgClipSetBg1BlockValueCommon` (vanilla 0x0806C6E4; the same bytes on the
+  MARS demo base, VERIFIED by comparing the built images with the ROM), the common tilemap Fusion draws a revealed or
+  reforming block with (mf `ClipdataTilemap`: shot 12, missile 6 and 13, bomb 5, Power Bomb 7, speed booster 8 and 9,
+  Screw Attack 10, crumble 11). Only BG1 changes: the clipdata, and so what breaks each block, is Fusion's as before.
+  A block already drawn so is passed over.
+- The check (VERIFIED, both bases): with Peeping Eye room 21 is scanned on arrival (`struct O2` +0x36: area 1, room 21,
+  done; three of its own blocks redrawn); six air cells near him given a clip of each kind and the scan asked again: each
+  cell's BG1 is 0x8000 | its kind's entry (6, 5, 7, 10, 8, 12; the screenshot shows the six graphics). With none: no
+  scan, BG1 unchanged. Mutation `none` fails it (section 15).
+- **Readings for the lead:** a block that was visible already is redrawn with the common graphic of its kind (the same
+  kind, perhaps another shade than the room's own); the 2 x 2 shot blocks (mf ClipBehavior 17-20, 28-31) keep their
+  own drawing (the common tilemap has no 2 x 2 block), so a hidden 2 x 2 stays hidden; hidden tanks are not walls and
+  are not shown; the drawing stays for the room after the soul is taken off (as Fusion's own reveals stay).
+- **Taken:** IWRAM 0x030065F6-0x030065FB (`struct O2` +0x36: area, room scanned, the next row, unused, u16 cells
+  redrawn). No OBJ tiles, palette rows or patch sites; one symbol.
