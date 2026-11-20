@@ -3262,3 +3262,5 @@ lower slot free, 22 leave none of slots 0-6, 15 take all eight.
   `soma-reds` F and `soma-reds5d` B changed (the leap harmless; the Biphron's waited hits); two patch sites
   (0x0800E84C, 0x0800E870) and struct Sight (IWRAM 0x03006EA0-0x03006EBF) in `m3-heroes.md` 6; symbols under
   "Lane O, round 6"; a spike `tools/spikes/soma-souls/nemesis_aria.py`.
+- **The suite** on this branch at 8cffdc3 (`make test JOBS=6`): 243 unit tests OK and all 341 emulator checks passed,
+  no re-run needed (VERIFIED). Mutation results in `build/mut-o6-<name>/`; the test images removed.
