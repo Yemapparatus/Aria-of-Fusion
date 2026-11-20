@@ -15,12 +15,20 @@ soma-reds5b      vanilla base; the soma-life image (hero units, the test unit he
      bit 7 (the stun Fusion's check sees is taken off again, so his attacks meet it). P2: the sprite kept in the
      scream's box (at the Mandragora's middle): one hit of 50 in the scream, and none from the blast, his or Fusion's
      (one hit a sprite a Mandragora).
+  S  The shared thrower's later songs and Cockatrice's looped one, as Aria plays them (15.3; Aria measured with
+     tools/spikes/soma-mode/sound_probe.py in the room of 0x8001, thrown left). The floor's row put whole at his feet
+     for 160 px before him. Zombie Soldier: 0x11B (Aria's last song started, sound.c) on the frame its grenade bounces
+     falling faster than 1 px a frame, 0xD7 on the frame its blast goes off; Rock Armor: 0xD3 on the frame the floor
+     breaks it; Bomber Armor: 0xD7 at its blast; each on the frame of its event, and those frames Aria's measured (37
+     and 80, 45, 80). Cockatrice: 0xCD the frame after the press, its group playing it to frame 31 (Aria's player busy
+     to 31) and not after.
 soma-reds5b-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_REDS5B_MUTATE), each must make the check fail:
   noblast   SC_MUT_MD_NO_BLAST: Mandragora ends with no Power Bomb explosion (P1 fails).
   nostun    SC_MUT_MD_NO_STUN: what it hit is not stunned (P1 and P2 fail: Fusion's own blast check hits it again).
   allcells  SC_MUT_MD_ALL_CELLS: the scream's block pass takes every cell of its box, as before (P1 fails: frames lost).
+  thsilent  REDS_MUT_TH_SONGS: the thrower's later songs and Cockatrice's 0xCD are not played (S fails).
 """
 import json
 import os
@@ -28,15 +36,23 @@ import os
 from . import _common as C
 from .soma_life import Play, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
-from .soma_souls_red import record, keep_on, hold_him, clear_slots, him, s16, SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X
-from .soma_reds5 import GHOST
+from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s16, clip_addr, SOMA_S, SOMA_MP, CMB, SPEAR0,
+                             ENEMY, BG1X)
+from .soma_reds5 import GHOST, throw, hum_playing
 
 MANDRAGORA = 38                   # equipped byte
 MD_ON, MD_BLAST = 4, 5
 POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 x, +6 y, +8..+F the hitbox (s16)
 EQUIP_WEAPONS = 0x03001310 + 0x0B  # mf gEquipment.weaponsStatus (Samus's kit while he plays)
 MBF_POWER_BOMBS = 0x20
-MUTS = {"noblast": "SC_MUT_MD_NO_BLAST", "nostun": "SC_MUT_MD_NO_STUN", "allcells": "SC_MUT_MD_ALL_CELLS"}
+MUTS = {"noblast": "SC_MUT_MD_NO_BLAST", "nostun": "SC_MUT_MD_NO_STUN", "allcells": "SC_MUT_MD_ALL_CELLS",
+        "thsilent": "REDS_MUT_TH_SONGS"}
+ZOMBIE, ROCK, BOMBER, COCKATRICE = 9, 14, 47, 22    # equipped bytes
+K_THROW, SO_COCK = 0x18, 0x13
+# Aria, measured (tools/spikes/soma-mode/sound_probe.py, the room of 0x8001, thrown left): the frame (from the press)
+# each later song's header was set: Zombie Soldier 0x11B on 37 (its bounce), 0xD7 on 80 (its blast); Rock Armor 0xD3 on
+# 45 (broken on the floor); Bomber Armor 0xD7 on 80; Cockatrice 0xCD as it is thrown, its player busy to frame 31.
+TH_SONGS_ARIA = {ZOMBIE: {0x11B: 37, 0xD7: 80}, ROCK: {0xD3: 45}, BOMBER: {0xD7: 80}}
 
 
 def wait_still(t, n=20):
@@ -145,6 +161,70 @@ def part_p(p, img, want):
     return r
 
 
+def part_s(p, img, want):
+    """The thrower's later songs (on the frame of their event, Aria's measured frames where room 21's floor is the
+    castle's) and Cockatrice's looped one."""
+    t = p.t
+    r = {}
+
+    def keep():
+        hx, hy = him(t)
+        keep_on(t, (hx + 120) * 4, (hy - 120) * 4)      # (out of the way)
+        t.write(ENEMY + 0x32, 8, 30)
+    for soul, songs in sorted(TH_SONGS_ARIA.items()):
+        hx, hy = him(t)
+        floor = next(v for v in (t.read(clip_addr(t, hx // 16 + d, (hy + 8) // 16), 16) for d in (0, 1, -1, 2, -2)) if v)
+        cells = [(c, (hy + 8) // 16) for c in range((hx - 160) // 16, hx // 16 + 2)]      # a whole floor at his feet
+        kept = [(c, t.read(clip_addr(t, *c), 16)) for c in cells]
+        for c in cells:
+            t.write(clip_addr(t, *c), 16, floor)
+        _, _, _, rows = throw(p, soul, 120, 100, keep)
+        for c, v in kept:
+            t.write(clip_addr(t, *c), 16, v)
+        k = next((i for i, s in enumerate(rows[0]["sl"]) if s["on"] == K_THROW), None)
+        ev = {}
+        if k is not None:
+            prev = None
+            for q in rows:
+                s = q["sl"][k]
+                vy, st = s16(s["vy"] & 0xFFFF), s["vy"] >> 24 & 7
+                if prev is not None and s["on"] == K_THROW:
+                    pvy, pst = prev
+                    if pvy > 256 and vy < 0:
+                        ev.setdefault(0x11B, q["f"])        # bounced (falling faster than 1 px a frame)
+                    if pst == 1 and st == 2:
+                        ev.setdefault(0xD7, q["f"])         # the blast
+                    if pst == 1 and st == 3 and soul == ROCK:
+                        ev.setdefault(0xD3, q["f"])         # broken on the floor
+                prev = (vy, st) if s["on"] == K_THROW else prev
+        heard = {}
+        for q, q0 in zip(rows[1:], rows):
+            if q["snd"] != q0["snd"]:
+                heard.setdefault(q["snd"], q["f"])
+        r[soul] = {"events": {hex(a): b for a, b in ev.items()}, "heard": {hex(a): b for a, b in heard.items()},
+                   "aria": {hex(a): b for a, b in songs.items()}}
+        bad = [(hex(s), ev.get(s), heard.get(s)) for s in songs if ev.get(s) is None or heard.get(s) != ev.get(s)]
+        want(not bad, "S: soul %d: its songs not on the frames of their events: %r", soul, bad)
+        r[soul]["as_aria"] = all(ev.get(s) == f for s, f in songs.items())
+        want(r[soul]["as_aria"], "S: soul %d: its events (on a whole floor at his feet) not on Aria's measured frames: %r",
+             soul, r[soul])
+        wait_still(t, 40)
+        clear_slots(t)
+    _, _, _, rows = throw(p, COCKATRICE, 120, 3, keep)
+    on = [hum_playing(t, img, p.delta, 0xCD)]
+    for f in range(40):
+        hold_him(t)
+        keep()
+        t.run(1)
+        on.append(hum_playing(t, img, p.delta, 0xCD))
+    playing = [i + 2 for i, v in enumerate(on) if v]                   # (on[i]: after frame 2 + i from the press)
+    r["cock"] = {"snd1": rows[1]["snd"], "playing": playing[:1] + playing[-1:], "n": len(playing)}
+    want(rows[1]["snd"] == 0xCD and playing and playing[-1] == 31 and len(playing) == 30,
+         "S: Cockatrice's 0xCD not started the frame after the press and played to frame 31 (Aria's): %r", r["cock"])
+    wait_still(t)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5b")
@@ -163,6 +243,7 @@ def session(img_path, out, want):
         wait_still(t, 30)
         res["P"] = part_p(p, img, want)
         t.shot(os.path.join(out, "P-end.png"))
+        res["S"] = part_s(p, img, want)
     finally:
         t.close()
     return res

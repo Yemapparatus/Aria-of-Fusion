@@ -845,6 +845,20 @@ static void crow_step(u32 k, volatile struct Spear *sp)
  *
  * The slot: x, y its place; vy: bits 0-15 its vertical speed (1/256 px a frame), 16-23 its count (+0xD), 24-26 its
  * state (1 flying, 2 and 4 the blast, 3 gone the next frame), bit 27 stopped across, bit 28 turned back by a wall. */
+/* Lane O3 (m8-soma-souls.md 15.3): its later songs, each where the routine plays it (cvaos, read; Aria measured in the
+ * room of 0x8001 with tools/spikes/soma-mode/sound_probe.py): 0xD7 as the blast goes off (flags 0x60: Zombie Soldier
+ * and Bomber Armor, frame 80), 0xD3 as the floor breaks it (flag 0x10: Rock Armor, frame 45 there), 0x11B as it bounces
+ * off the floor falling faster than 1 px a frame (flag 0x04: Zombie Soldier, frame 37 there). The routine's 0xD2 (with
+ * the mud's particle) is reached only with flag 0x100 and no room move, which no variant it runs has (Mudman's 0x101
+ * runs SkillArachneUse, whose own 0xD2 is built: 14.5). */
+#define SND_TH_BLAST 0xD7
+#define SND_TH_BREAK 0xD3
+#define SND_TH_BOUNCE 0x11B
+#ifdef REDS_MUT_TH_SONGS        /* the soma-reds5b check's breakage: none of these, as before */
+#define th_song(id) ((void)0)
+#else
+#define th_song(id) soma_snd_soul(id, 0)
+#endif
 #define TH_VY(v) ((s32)(s16)((u32)(v) & 0xFFFF))
 #define TH_D(v) ((u32)(v) >> 16 & 0xFF)
 #define TH_ST(v) ((u32)(v) >> 24 & 7)
@@ -948,6 +962,7 @@ static void th_step(u32 k, volatile struct Spear *sp)
         if ((fl & 0x60) && --d == 0) {
             st = 2;                                 /* the blast: its box from now */
             d = 2;
+            th_song(SND_TH_BLAST);
             if (fl & 0x20)
                 th_screen_pb();                     /* Bomber Armor's: the screen's Power Bomb blocks too */
         } else if (fl & 0x400) {
@@ -967,8 +982,10 @@ static void th_step(u32 k, volatile struct Spear *sp)
                 if (fl & 0x02) {
                     if (r & 3)
                         stop = TH_STOP;
-                    if ((r & 8) && (fl & 0x10))
+                    if ((r & 8) && (fl & 0x10)) {
                         st = 3;
+                        th_song(SND_TH_BREAK);
+                    }
                     if ((r & 8) && (fl & 0x420))
                         stop = TH_STOP;
                 } else {
@@ -976,9 +993,10 @@ static void th_step(u32 k, volatile struct Spear *sp)
                         back ^= TH_BACK;
                     if (r & 8) {
 #ifndef REDS_MUT_TH_NO_BOUNCE   /* the soma-reds check's breakage: the grenade never bounces */
-                        if (before > 1024)
+                        if (before > 1024) {
                             vy = -(before / 2);
-                        else
+                            th_song(SND_TH_BOUNCE);
+                        } else
 #endif
                             stop = TH_STOP;
                     }

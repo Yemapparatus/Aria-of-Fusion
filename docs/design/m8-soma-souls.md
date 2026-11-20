@@ -1271,7 +1271,7 @@ also picks its frame; the Skull Archer's arrow 0xC8 as it is loosed (`sub_08028B
 0xDB as it begins. VERIFIED by `soma-reds5` S on both bases (the song started last on the frame after each throw is the
 one read; the arrow's on frame 53); mutation `silent4` (`SOMA_SND_MUT_REDS4`). **Not built:** the thrower's blast
 (0xD7), boulder break (0xD3) and bounce (0x11B) songs; the Killer Fish's in water (its swim is not built); Cockatrice's
-looped beam song.
+looped beam song (all but the fish's built in 15.3).
 
 ### 14.10 Lightning Doll and Valkyrie (built)
 
@@ -1432,3 +1432,60 @@ nothing of the crouch is touched here.
   before its next part); `soma-redsouls`, `soma-pictures`, `soma-pickup-reveal`, `soma-souldoor` and `soma-balance`
   pass unchanged (VERIFIED, on both bases where they have both).
 - Symbols (`symbols.txt`, "Lane O3"): `sa_PowerBombExplosionStart`, `sa_gCurrentPowerBomb`. RAM: none new (the slot).
+
+### 15.2 Waiter Skeleton (and Killer Doll) draw the enemies: options for the lead (not built)
+
+The lead: "Waiter Skeleton and Killer Doll need to attract enemy aggro"; **Reading** (directives, 2026-11-20): while
+the dish or the doll is out, the enemies that go for him go for it instead. In Aria neither does (the records'
+descriptions: Waiter Skeleton "Slings hot curry at its foes", Killer Doll "Mesmerizes the enemy"; the Waiter's dish is
+the thrower's variant 1, which rests 200 frames on the floor, 7.7; read). Killer Doll is not built: its part waits.
+
+**How Fusion's sprite AIs find Samus** (`ref/mf`, read; VERIFIED by search): `SpriteUpdate` (`sprite.c`) runs, each
+frame, `SpriteUtilSamusAndSpriteCollision` (her touch with every sprite) once, then for each sprite its AI through the
+primary or secondary pointer table, then `SpriteUtilSamusStandingOnSprite`. The AIs read her place two ways: through
+the shared helpers of `sprite_util.c` (`SpriteUtilCheckSamusNearSpriteLeftRight` 55 calls, `...FrontBehind` 15,
+`SpriteUtilMakeSpriteFaceSamusDirection` 20 and `...XFlip` 14, a few others: detection and facing), and directly
+(`gSamusData.xPosition` 156 times and `.yPosition` 122 times in 48 AI files: their moves, aims and shots). Those 48 are
+enemies (Zebesians, Kihunters, Geruta, Skree, Memu, Reo, Choot, Yameba, Moto, Kago, the Metroid, ...), bosses (Arachnus,
+Serris, Yakuza, Nettori, Nightmare, Ridley, B.O.X., the Core-X, Mega-X, the SA-X, the Omega Metroid, ...) and objects
+(the save, recharge, data, navigation and security pads, the gunship, the message banner, the electric water). The X
+parasites fly to her through `x_parasite_util.c`. So a redirect is a choice of which AIs see the dish, which the lead
+should make. The way it would be built in every option: while a dish (or a doll) is out, the chosen AIs run with its
+place written into `gSamusData`'s place for their call only (a guarded patch on `SpriteUpdate`'s AI call), so every
+read of hers in them, helper or direct, sees the dish; her touch and standing (before and after the AI) keep his
+place, so a sprite still hurts him where he is. AIs that write her place (grabs, pushes) must be left out whatever the
+choice.
+
+- **Option 1 (recommended): the ordinary enemies only.** A list of Fusion's primary sprite ids, every one that is
+  neither a boss, a pad, an item nor an event sprite, the X parasites apart. Bosses and objects ignore the dish.
+- **Option 2:** as 1, with the X parasites too (they fly to the dish instead of him; absorbing them stays his touch).
+- **Option 3:** as 1, the bosses too (their attacks aim at the dish; their scripted reads of her place, which also
+  start events, would need a list of their own: risky).
+- **Option 4:** detection only: the shared helpers answer with the dish's place for every caller (six helpers patched),
+  the direct reads keep his: an enemy may turn to the dish and still come at him. Cheapest, partial.
+
+**Also for the lead:** whether an enemy that reaches the dish does anything to it (Aria's dish has no health and rests
+its 200 frames whatever touches it). Nothing is built for this item; it stops here, as the lane's brief says.
+
+### 15.3 The red souls' later songs, as Aria plays them (built)
+
+The lead: "Souls don't make sounds like they are supposed to" (round 4's image; 14.9's songs of rounds 3 and 4 are on
+lane O's branch, not in that image). What 14.9 left, each read in its routine (`ref/cvaos`) and measured in Aria
+(`tools/spikes/soma-mode/sound_probe.py RED=n`, the room of 0x8001, thrown left: the frame from the press each song's
+header was set, VERIFIED):
+
+- **The shared thrower** (`Skill_Skeleton_..._BomberArmor_Use` 0x08025784): 0xD7 as a blast goes off (flags 0x60; Zombie
+  Soldier and Bomber Armor: frame 80), 0xD3 as the floor breaks it (flag 0x10; Rock Armor: frame 45), 0x11B as it
+  bounces off the floor falling faster than 1 px a frame (flag 0x04; Zombie Soldier: frame 37, one bounce). Its 0xD2
+  (with a particle of the mud's graphics) is reached only with flag 0x100 and no room move, which none of the variants
+  this routine runs has (their flags read from the image: 0x12, 0x40A, 0x23, 0x80, 0x280, 0x44); Mudman's 0x101 runs
+  `SkillArachneUse`, whose own 0xD2 is built (14.5). So it plays nowhere: INFERRED, nothing built for it.
+- **Cockatrice** (`SkillCockatriceUse` 0x0802968C): its looped 0xCD (`sub_08013D60(0xCD)` as it sets itself up),
+  stopped as the beam goes (`sub_08013E18(0xCD)`, at its 33rd update or off the screen); measured: the header set as
+  it is thrown, the player busy to frame 31.
+- **The Killer Fish's 0xDA** belongs to its swim in water, which is not built (7.5); it comes with the swim (part 2).
+
+On the station (`reds.c` `th_step`, `souls.c` `souls_red_begin` and `cock_step`; VERIFIED by `soma-reds5b` S on both
+bases, the floor's row put whole at his feet): each thrower song on the frame of its event, and those frames Aria's
+(37 and 80, 45, 80); 0xCD the frame after the press, its group playing it to frame 31 and stopped after. Mutation
+`thsilent` (`REDS_MUT_TH_SONGS`).
