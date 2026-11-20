@@ -435,7 +435,7 @@ ability souls the same round (its own sections from 8 on).
 - **Margins** (Aria's `sub_0806D128(e, i)` reads pair i of the table at 0x08118D08, read): 0: 8 px, 1: 16, 2: 24,
   3: 32, 4: 48, 6: 64 (the bone's and the axe's 48, the Merman's 32, the arrow's 24).
 - **Walls:** each soul's flight is read for a test of the room's clipdata; "passes walls" below means Aria's routine
-  makes none (it is the lead's logical Wave Beam, section 7.4).
+  makes none (a fact about Aria's routine; the lead's logical Wave Beam is his own list of twelve, section 7.4).
 - **Boxes as Aria's** (cvaos `sub_080415A8`, read): an entity's box (x, y, w, h from its routine or its sprite frame's
   +8) is x + bx .. x + bx + w - 1 about its whole pixel, and x - bx - w + 1 .. x - bx when its facing bit (+0x58 bit 6)
   is set; the same vertically with bit 7 (upside down). `reds.c` `aria_box` puts exactly that to the station's sprites
@@ -519,7 +519,7 @@ equal to Aria's measured OAM on frames 1, 5, 13, 17, 21, 25, 26 and 31; its box 
 upside down while it leaps); a sprite put on it as it leaps is hit once at once; a missile block at its middle breaks.
 **Not built: its swim in water** (on the station it leaps everywhere: a Reading for the lead; the swim needs Aria's
 measurement in a castle water room and the station's water test), its water drops (Aria's common particle sheet is
-not on the station), its sounds. Passes walls while it leaps (no test in `sub_0806D3D8`): a wave soul (7.4).
+not on the station), its sounds. Passes walls while it leaps (no test in `sub_0806D3D8`).
 
 ### 7.6 Blue Crow (built)
 
@@ -539,47 +539,55 @@ arithmetic from his place (the station keeps 1/1024 px), out from the press fram
 sprite data's frames of animation 2 at its whole pixel (equal to Aria's measured OAM on frames 1, 9 and 13); its box
 Aria's from the frame; a sprite put on its path is hit once; missile blocks in its box break. The station's souls
 step before his move, so while he moves the crow follows his place of the frame before (Aria's: of the same frame;
-INFERRED, not measured). Not built: its sound. Passes walls: a wave soul (7.4).
+INFERRED, not measured). Not built: its sound. Passes walls.
 
 Mutations added to `soma-reds`: `fishstill` (the fish never leaps), `fishsteady` (shown every frame of its leap),
 `crowstill` (the crow stays over his head); each recorded failing in `build/mut-reds-<name>/`, and `none` now fails all
 four parts (30 problems) (VERIFIED).
 
-### 7.4 The wave-gate rule: his logical Wave Beam (built)
+### 7.4 The wave-gate rule: any soul through, no weapon; his logical Wave Beam is twelve souls (built)
 
-The lead (2026-11-19): "Disallow weapons to hit wave gates from behind, this behavior should only be allowed for red
-souls that phase through walls. We'll add this as a logical equivalent to wave beam."
+The lead's first rule of 2026-11-19 ("Disallow weapons to hit wave gates from behind, this behavior should only be
+allowed for red souls that phase through walls. We'll add this as a logical equivalent to wave beam") was built first
+(52ad9d8: a list of the built red souls that pass walls, `WAVE_SOULS`); the lead then replaced it
+(`00-lead-directives.md`, "the souls that are his logical Wave Beam; any soul hits a wave gate", b380b82): "Allow any
+soul to hit it, from any angle, just no weapons from through the gate", and named the twelve souls of his logical
+Wave Beam.
 
 - **Fusion's gates** (mf `sprites_AI/gate.c`, read): a gate (`PSPRITE_GATE`, solid four blocks tall, ignoring
   projectiles) spawns its switch (`SSPRITE_GATE_SWITCH`, 0x0F) at its own place; the switch's box lies 1.8125-2.3125
   blocks (29-37 px) to one side of the gate, 3-4 blocks up: the left for its roomSlot 1 and 3, the right for 2 and 4
   (`GateSwitchInit`). It has 1 health and is weak to beams and bombs only (`sSecondarySpriteStats`: `WEAKNESS_BEAM_BOMBS`),
-  so Samus opens it with her beam from its side and with the Wave Beam through the gate from the other; her missiles
-  never open it (INFERRED from the weakness and Fusion's missile handlers). Killed, it is pressed and opens the gate.
-- **On the station** (`combat.c` `sc_gate_behind`, `attack_box`; `soma.c` `swing_hit`; VERIFIED by `soma-wave` on both
-  bases): a gate's switch is not met by any weapon of his while he stands on the gate's far side from it (his x against
-  the switch's x, which is the gate's): his swing, a red soul, a blue soul's touch. **His logical Wave Beam** is the
-  red souls whose flight Aria never tests against the room's walls (`combat.c` `WAVE_SOULS`): they meet a switch from
-  either side, and as a beam (so they open it; any other red soul is a missile to it and does not, as Fusion's missile
-  does not). Built ones: the Skeleton's bone (byte 3: the thrower's variant 3, flags 0x80, turning only), the Merman's
-  drops (4), the Axe Armor's axe (5), the Skull Archer's arrow (6), the Killer Fish's leap (7, 7.5), the Blue Crow
-  (8, 7.6), the Siren's note (11, 7.8), Durga's katana (13, 7.8), Cockatrice's beam (22) and the Giant Skeleton's
-  skull (41, 7.7; the thrower's other variants meet the room: not wave souls): VERIFIED by reading
-  (`tools/spikes/soma-souls/walls.py`: no call of their routines, to depth 3, reaches one of cvaos's clipdata readers
-  0x08001994-0x08002170, which the Winged Skeleton's spear, the Slime and the shared thrower do; the thrower's variant
-  decides by its flags). Each red soul built later joins the list when its flight passes walls (sections 7.x say).
-- **Readings for the lead:** "phase through walls" read as a soul whose shot travels and is never stopped by a wall;
-  the Bat's ring and Mandragora's scream do not travel and are not in the list (the Bat's ring cannot reach a switch
-  from behind in any case: at most 32 px from his x, INFERRED from section 5's boxes); "from behind" read as his place,
-  not the weapon's (a shot of a wave soul thrown from the switch's side meets it too); the rule covers every weapon
-  of his, not only the swing. For the seed's logic: **a gate approached from its far side asks for one of the wave
-  souls; from its switch's side, a swing (any weapon) or a wave soul** (a blue soul's touch too, where it reaches).
-- **The check `soma-wave`** (`tools/emu_checks/soma_wave.py`, and `-mars-demo`; about 20 s): Sector 1 room 21, the
-  room's sprite made a gate switch in RAM (its id, secondary, roomSlot 1; Fusion's own `GateSwitchInit` runs on it),
-  its box put in his swing's live box: a swing from the switch's side opens it (health 1 to 0); from behind (the gate
-  40 px on his other side) it stays 1; the Axe Armor thrown from behind opens it; the Winged Skeleton's spear from the
-  front meets it and leaves it 1. Mutations `behind` (`SOMA_MUT_WAVE_BEHIND`: the swing from behind opens it) and
-  `nowave` (`SOMA_MUT_WAVE_NONE`: the axe leaves it), each recorded failing in `build/mut-wave-<name>/` (VERIFIED).
+  so Samus opens it with her beam from its side and with the Wave Beam through the gate from the other. Killed, it is
+  pressed and opens the gate.
+- **In play** (`combat.c` `attack_box`, `sc_gate_behind`; `soma.c` `swing_hit`; VERIFIED by `soma-wave` on both
+  bases): **any soul** of his meets a gate's switch from either side and any angle, as a beam (every path through
+  `attack_box` is a soul's: the red souls, the spear, Mandragora, Cockatrice's beam, the blue souls' touch); **his
+  weapons** (`swing_hit`: the swing, a thrown weapon's shot) never meet it while he stands on the gate's far side from
+  it (his x against the switch's, which is its gate's). No soul list is left in play.
+- **In the logic**, his Wave Beam is exactly these twelve: **Altair, Arachne, Axe Armor, Beam Skeleton, Demon Lord,
+  Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie** (red) and **Creaking Skull** (blue). A gate
+  approached from its far side asks for one of them, and so does anything else the seed's logic gates on the Wave
+  Beam. Walls no longer decide it: the souls of the first list that pass walls but are not named (the Skeleton, the
+  Merman, the Skull Archer, the Killer Fish, the Blue Crow, Durga, Cockatrice, the Giant Skeleton) are not his Wave
+  Beam. Recorded in the gate table (`m8-soma-mode.md` 4, "Wave gates approached from the far side"), the requirement
+  words (`port-hero-gates.md` 4, `wave_gate`) and the boundary facts' word (`make_facts.py` `SOMA_OF["wave"]`; no end
+  of the facts asks for the Wave Beam, so `crossings/boundary-facts.json` is unchanged, VERIFIED by reading).
+  **Reading (not confirmed by the lead):** a listed soul counts in the logic only once it is built on the station.
+  Built today: **Axe Armor** (7.2) and **Siren** (7.8), both this round; none of the twelve was built before round 4
+  (VERIFIED: no routine of Altair, Arachne, Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Tiny Devil
+  or Valkyrie in `souls.c` or `reds.c`, and Creaking Skull nowhere in `src/soma`, nor on lane O2's branch at ee9c1e5).
+- **Checks.** `soma-wave` (`tools/emu_checks/soma_wave.py`, and `-mars-demo`; about 20 s): Sector 1 room 21, the room's
+  sprite made a gate switch in RAM (its id, secondary, roomSlot 1; Fusion's own `GateSwitchInit` runs on it), its box
+  put in his swing's live box: a swing from the switch's side opens it (health 1 to 0); from behind (the gate 40 px on
+  his other side) it stays 1; the Axe Armor thrown from behind opens it; the Winged Skeleton's spear thrown from behind
+  (a soul not among the twelve, which stops at walls in Aria) opens it. Mutations `behind` (`SOMA_MUT_WAVE_BEHIND`:
+  the swing from behind opens it) and `old` (`SOMA_MUT_WAVE_OLD`, the replaced soul test: the spear from behind leaves
+  it), each recorded failing in `build/mut-wave-<name>/` (VERIFIED). The logical list: `tools/tests/test_soma_gates.py`
+  (the three records list exactly the twelve; mutation `SOMA_GATES_MUTATE=wave13`, a Bat added, fails three tests,
+  VERIFIED).
+- `tools/spikes/soma-souls/walls.py` still reads which red souls test walls (7.9 uses it): a fact about Aria's
+  routines, no longer the logic's rule.
 - Not checked in a real gate room (the station's gates: Sector 1 room 14's among them, `m8-soma-mode.md` 53): the
   synthetic switch runs Fusion's own switch code, but its box and place are the check's.
 
@@ -647,7 +655,7 @@ from his hand; the Ghost's spirits and the Tiny Devil's blades seek enemies (sec
   angle and picture by the station's chance (combat.c's Slime's: his frame count), its heights the arithmetic from the
   angle read back from the slot (in 1/1024 px), gone the frame after it is 16 px off the screen; the katana's places
   exact, deleted the frame it is 32 px off; both pictures the sprite data's (the katana's 32 x 32 as two 32 x 16
-  pieces); the sprite kept on each hit once. Both pass walls: wave souls (7.4). Not built: their sounds. Mutation
+  pieces); the sprite kept on each hit once. Both pass walls; the Siren is one of the lead's twelve (7.4). Not built: their sounds. Mutation
   `sirenflat` (the note flies straight; recorded failing).
 
 ### 7.9 Read and measured for the next pieces (not built)

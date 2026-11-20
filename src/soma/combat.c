@@ -570,11 +570,13 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
  * sprite code counts the timer down, thaws it and makes it standable meanwhile (mf sprite_util.c). */
 #define ON_FREEZE 0x200
 #define WEAK_FREEZE 0x40                /* mf WEAKNESS_CAN_BE_FROZEN */
-/* The lead, 2026-11-19 ("Disallow weapons to hit wave gates from behind, this behavior should only be allowed for red
- * souls that phase through walls. We'll add this as a logical equivalent to wave beam"; m8-soma-souls.md 7.4): with
- * `weak` to attack_box, a gate's switch (mf sprites_AI/gate.c: SSPRITE_GATE_SWITCH, weak to beams and bombs) is met
- * from either side of its gate and as a beam. Set for the red souls whose flight Aria never tests against walls
- * (WAVE_SOULS below): his logical Wave Beam. */
+/* The lead, 2026-11-19 (00-lead-directives.md, "the souls that are his logical Wave Beam; any soul hits a wave gate",
+ * b380b82: "Allow any soul to hit it, from any angle, just no weapons from through the gate"; m8-soma-souls.md 7.4): a
+ * gate's switch (mf sprites_AI/gate.c: SSPRITE_GATE_SWITCH, weak to beams and bombs) is met by any soul of his from
+ * either side of its gate, as a beam (attack_box: every path through it is a soul's); his weapons (soma.c swing_hit)
+ * never meet it from the gate's far side. His logical Wave Beam is a list of twelve souls in the logic's records
+ * (m8-soma-mode.md 4, port-hero-gates.md 4), not a rule of play. ON_WAVE is the rule this replaced (red souls through
+ * walls only), kept only for the soma-wave check's mutation `old`. */
 #define ON_WAVE 0x400
 #define SSPRITE_GATE_SWITCH 0x0F        /* mf include/constants/sprite.h */
 #define SP_SECONDARY 0x80               /* mf SP_SECONDARY_SPRITE */
@@ -677,15 +679,9 @@ static u32 red_worth(u32 m)
  * every red soul's hit takes, so each has it when it is built. The blue Shadow Knight is the lead's 18th: not built. */
 static const u8 SUPER_SOULS[17] = {30, 31, 35, 36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 53};
 
-/* m8-soma-souls.md 7.4 (the lead's wave-gate rule, ON_WAVE above): the built red souls whose flight Aria never tests
- * against the room's walls (tools/spikes/soma-souls/walls.py: no call reaches a clipdata reader, read; the Skeleton's
- * by its thrower variant's flags, 0x80 turning only): the Skeleton's bone (3), the Merman's drops (4), the Axe Armor's
- * axe (5), the Skull Archer's arrow (6), the Killer Fish's leap (7: its swim in water tests walls, not built), the
- * Blue Crow (8), the Siren's note (11), Durga's katana (13), Cockatrice's beam (22) and the Giant Skeleton's skull (41: the thrower's variant 4, flags 0x280, no
- * room move; the thrower's variants 0, 1, 2 and 5 meet the room: not). Not the Winged Skeleton's spear (1) or the Slime
- * (32), which stop at walls; not the Bat's ring (2) or Mandragora's scream (38), which do not fly (Readings for the
- * lead). Each red soul built later that passes walls joins the list (reds.c's, by Aria's equipped byte). */
+#ifdef SOMA_MUT_WAVE_OLD            /* the soma-wave check's breakage: the replaced rule, only red souls that pass walls */
 static const u8 WAVE_SOULS[] = {3, 4, 5, 6, 7, 8, 11, 13, 22, 41};
+#endif
 
 static u32 red_weak(void)
 {
@@ -695,7 +691,7 @@ static u32 red_weak(void)
         if (C.soul == SUPER_SOULS[i])
             w |= WEAK_SUPER;
 #endif
-#ifndef SOMA_MUT_WAVE_NONE          /* the soma-wave check's breakage: no red soul is his Wave Beam */
+#ifdef SOMA_MUT_WAVE_OLD
     for (i = 0; i < sizeof(WAVE_SOULS); i++)
         if (C.soul == WAVE_SOULS[i])
             w |= ON_WAVE;
@@ -706,7 +702,7 @@ static u32 red_weak(void)
 
 /* m8-soma-souls.md 7.4: sprite s is a gate's switch and he stands on its gate's far side from it (the gate is the
  * switch's x; roomSlot 1 and 3 put the switch left of it, 2 and 4 right: mf GateSwitchInit, read). No weapon of his
- * meets it from there but his Wave Beam's souls (attack_box, soma.c swing_hit). */
+ * meets it from there (soma.c swing_hit: the swing and a thrown weapon's shot); a soul does, from either side. */
 u32 sc_gate_behind(volatile u8 *s)
 {
     s32 hx, gx;
@@ -783,10 +779,14 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             continue;
         gate = 0;
         if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY)) {
+#ifndef SOMA_MUT_WAVE_OLD
+            gate = WEAK_BEAM_BOMBS;         /* m8-soma-souls.md 7.4: any soul meets it as a beam, from either side */
+#else
             if (weak & ON_WAVE)
-                gate = WEAK_BEAM_BOMBS;     /* m8-soma-souls.md 7.4: his Wave Beam meets it as a beam, either side */
+                gate = WEAK_BEAM_BOMBS;
             else if (sc_gate_behind(s))
-                continue;                   /* m8-soma-souls.md 7.4: not through the gate */
+                continue;
+#endif
         }
         sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : sa_ProjectileGetSpriteWeakness((u8)i) & (weak | gate) & 0xFF;
 #ifndef SOMA_MUT_MEGAX_NO_SOULS     /* the soma-fixes-1119c check's breakage: his souls do not hurt Mega-X, as before */

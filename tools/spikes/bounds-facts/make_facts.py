@@ -27,7 +27,9 @@ AAREA = {"00": "Castle Corridor", "01": "Chapel", "02": "Study", "03": "Dance Ha
 SOMA_OF = {"morph": "slide", "bombs": "soul:bomb", "missiles": "soul:missile",
            "pbombs": "soul:power-bomb (Mandragora, Bomber Armor)",
            "screw": "soul:screw", "speed": "soul:speed (Black Panther)", "space": "giant-bat",
-           "hijump": "hippogryph", "gravity": "skula"}
+           "hijump": "hippogryph", "gravity": "skula",
+           # the lead, 2026-11-19 (b380b82, m8-soma-souls.md 7.4): his logical Wave Beam, these twelve souls only
+           "wave": "soul:wave-beam (Altair, Arachne, Axe Armor, Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie, Creaking Skull)"}
 SAMUS_OF = {"slide": "morph", "hippogryph": "hijump", "malphas": "hijump", "bat": "space"}
 
 D_FUS = "m2-boundaries-fusion.md"

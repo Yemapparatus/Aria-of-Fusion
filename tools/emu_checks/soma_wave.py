@@ -1,11 +1,12 @@
-"""The lead's wave-gate rule (2026-11-19, docs/design/m8-soma-souls.md 7.4): "Disallow weapons to hit wave gates from
-behind, this behavior should only be allowed for red souls that phase through walls. We'll add this as a logical
-equivalent to wave beam." A Fusion gate (mf sprites_AI/gate.c) is opened by its switch, a secondary sprite
-(SSPRITE_GATE_SWITCH, 0x0F) at the gate's place whose box lies 29-37 px to one side of it (its roomSlot: 1 and 3 the
-left, 2 and 4 the right); the switch is weak to beams and bombs only, so Samus opens it with her beam from its side and
-with the Wave Beam through the gate from the other. On the station (combat.c sc_gate_behind, attack_box; soma.c
-swing_hit) none of his weapons meets a switch while he stands on the gate's far side from it, and the red souls whose
-flight Aria never tests against walls (combat.c WAVE_SOULS) meet it from either side as a beam (his logical Wave Beam).
+"""The lead's wave-gate rule (2026-11-19, 00-lead-directives.md b380b82, docs/design/m8-soma-souls.md 7.4): "Allow
+any soul to hit it, from any angle, just no weapons from through the gate." (It replaced the first rule of that day,
+under which only red souls that pass walls hit it from behind.) A Fusion gate (mf sprites_AI/gate.c) is opened by its
+switch, a secondary sprite (SSPRITE_GATE_SWITCH, 0x0F) at the gate's place whose box lies 29-37 px to one side of it
+(its roomSlot: 1 and 3 the left, 2 and 4 the right); the switch is weak to beams and bombs only, so Samus opens it with
+her beam from its side and with the Wave Beam through the gate from the other. On the station (combat.c attack_box,
+sc_gate_behind; soma.c swing_hit) any soul of his meets a switch from either side, as a beam; his weapons never meet it
+while he stands on the gate's far side from it. His logical Wave Beam (twelve souls) is the logic's, not play's
+(tools/tests/test_soma_gates.py).
 
 soma-wave       vanilla base; the soma-life image (hero units, the test unit hero-probe). One tracer session: New with
   SOMA (his record from Aria's own player block, the Axe Armor owned and equipped, MP 80), s1-save-room, the walk to
@@ -17,16 +18,15 @@ soma-wave       vanilla base; the soma-life image (hero units, the test unit her
      A swing: its health 1 -> 0.
   B  The switch made again (pose 0: Fusion's init), the gate 40 px left of him (he is behind it): the same box. A swing:
      health stays 1.
-  W  As B, the switch's box on the axe's path (26 px up, 40 px out). The Axe Armor thrown: health 1 -> 0 (the axe
-     passes walls in Aria: a wave soul).
-  S  As F (front), his red soul poked to the Winged Skeleton (byte 1), the box on the spear's path: thrown, health stays
-     1 though the spear met it (its slot's mask; the spear stops at walls in Aria: not a wave soul, so a missile to the
-     switch, which only beams and bombs hurt, as Fusion's missile).
+  W  As B, the switch's box on the axe's path (26 px up, 40 px out). The Axe Armor thrown: health 1 -> 0 (a soul,
+     and one of the lead's twelve).
+  S  As B (behind), his red soul poked to the Winged Skeleton (byte 1), the box on the spear's path: thrown, health 1
+     -> 0 (a soul not among the twelve, whose spear stops at walls in Aria: any soul opens it, from either side).
 soma-wave-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_WAVE_MUTATE), each must make the check fail:
-  behind    SOMA_MUT_WAVE_BEHIND: hits from behind count (B fails).
-  nowave    SOMA_MUT_WAVE_NONE: no red soul is a wave soul (W fails).
+  behind    SOMA_MUT_WAVE_BEHIND: hits from behind count (B fails: the swing opens it through the gate).
+  old       SOMA_MUT_WAVE_OLD: the replaced soul test (only red souls that pass walls meet it from behind; S fails).
 """
 import json
 import os
@@ -39,7 +39,7 @@ from .soma_souls_red import record, hold_him, clear_slots, him, s16, SOMA_S, SOM
 AXE, WINGED = 5, 1
 WS = 0x03006588                  # weapons.c struct Ws: +0 live, +4 s16 l, r, t, b (Fusion sub-pixels)
 GATE_SWITCH = 0x0F
-MUTS = {"behind": "SOMA_MUT_WAVE_BEHIND", "nowave": "SOMA_MUT_WAVE_NONE"}
+MUTS = {"behind": "SOMA_MUT_WAVE_BEHIND", "old": "SOMA_MUT_WAVE_OLD"}
 
 
 def make_switch(t, gate_x, gate_y, box):
@@ -155,9 +155,9 @@ def session(img_path, out, want):
         h = act(t, "UP+B", 60, gx, gy)
         res["W"] = h[:: 4]
         res["W_thrown"] = t.read(CMB + 9, 8)
-        want(h[-1] == 0, "W: the axe (a wave soul) thrown from behind the gate did not open it: health %r", h[-1])
-        # S: the front again (gate right of him), the Winged Skeleton's spear on its path
-        gx = (hx + 40) * 4
+        want(h[-1] == 0, "W: the axe (a soul) thrown from behind the gate did not open it: health %r", h[-1])
+        # S: behind again (gate left of him), the Winged Skeleton's spear on its path: a soul not among the twelve
+        gx = (hx - 40) * 4
         sp_box = ((hx - 40) * 4, (hx - 8) * 4, (hy - 40) * 4, (hy - 8) * 4)
         res["S_made"] = make_switch(t, gx, gy, sp_box)
         clear_slots(t)
@@ -170,7 +170,8 @@ def session(img_path, out, want):
         want(t.read(SOMA_MP, 16) < mp0, "S: the spear was not thrown: MP %d -> %d", mp0, t.read(SOMA_MP, 16))
         res["S_met"] = t.read(CMB + 0x10, 32)
         want(res["S_met"] & 2, "S: the spear never met the switch (its slot's mask %#x)", res["S_met"])
-        want(h[-1] == 1, "S: the spear (not a wave soul) hurt the switch: health %r", h[-1])
+        want(h[-1] == 0, "S: the spear (a soul not among the twelve) thrown from behind the gate did not open it: "
+             "health %r", h[-1])
         t.shot(os.path.join(out, "S-end.png"))
     finally:
         t.close()
