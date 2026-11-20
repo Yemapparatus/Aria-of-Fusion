@@ -1183,7 +1183,8 @@ u32 souls_zombie_officer(void)
  * 0x3C), read). Its tiles are a 16-tile-wide sheet of 4 rows; its colours one row.
  * On the station: combat.c guard_step keeps R, its MP and its end (as the Giant Ghost's), and calls souls_sk_step while
  * it is out; its hits go through combat.c sc_blue_box (blue_touch: every station sprite a weapon of Samus's hurts,
- * bosses on their scale, the lead's 2026-11-19 rule; Super Missile Gerons too, the lead's 18th soul). Its pictures take
+ * bosses on their scale, the lead's 2026-11-19 rule; Super Missile Gerons too, the lead's 18th soul). Since round 5 its
+ * pictures are drawn by blues.c's companion drawer (m8-soma-souls.md 20), which keeps what follows. Its pictures take
  * the room's highest free sprite graphics slot (combat.c sc_free_gfx_slot, as the LEVEL UP sign does: 64 tiles, two rows,
  * and its palette row 8 + slot), the frame's parts copied there in the VBlank when the frame changes; a 32-tall part is
  * drawn as two 32 x 16 halves. No slot free: it fights undrawn. While the LEVEL UP sign or a broken canister holds that
@@ -1195,8 +1196,6 @@ u32 souls_zombie_officer(void)
 #define SK_GROW 32
 #define SK_ATTACK 0                                      /* its animations */
 #define SK_WAIT 1
-#define SK_MATRIX 25
-#define SK_PIECES 14
 #define SK_KEY_RIGHT 0x10
 #define G_ON (*(volatile u8 *)0x030061C4)                /* combat.c struct Guard +0, +1, +9 */
 #define G_BLUE (*(volatile u8 *)0x030061C5)
@@ -1210,28 +1209,32 @@ extern const u16 soma_a_sk_palette[];
 extern const u8 soma_a_sk_sprite[];
 extern u32 sc_swing_clock(void);                         /* combat.c: nonzero while his weapon's swing runs */
 extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
-extern u32 sc_free_gfx_slot(void);                       /* combat.c, lane O2 hook (the sign's lv_free_slot) */
+/* round 5: its pictures through blues.c's companion drawer (m8-soma-souls.md 20) */
+extern void soma_snd_menu(u32 id);                       /* sound.c: one of Aria's songs by its id */
+#define CD_KNIGHT 1
+extern void cd_begin(u32 kind);
+extern void cd_end(void);
+extern void cd_scale(u32 sx, u32 sy, u32 aff);
 
 struct Sk {                 /* struct O2 +2 .. +0x13 */
     u8 state;               /* +2 0 away, 1 growing, 2 waiting, 3 attacking */
     u8 t;                   /* +3 frames into its animation */
     u8 age;                 /* +4 frames since it was called (to 255) */
     u8 frame;               /* +5 Aria's sprite frame of this frame */
-    u8 copied;              /* +6 the frame whose parts the tiles hold, 0xFF none */
-    u8 slot;                /* +7 the sprite graphics slot its pictures take, plus one; 0 none free */
+    u8 copied;              /* +6 unused since round 5 (blues.c struct Cd keeps the drawing's state) */
+    u8 slot;                /* +7 unused since round 5 */
     u8 starts;              /* +8 combat.c's G.starts when it was called */
     u8 attacks;             /* +9 attacks begun (diagnostic) */
     u8 right;               /* +A facing right this frame */
-    u8 shown;               /* +B drawn this frame: the VBlank copies its parts and colours */
-    u8 area, room;          /* +C +D the room its tiles were copied in (Fusion reloads the slots at a room change) */
-    u16 drawn;              /* +E frames drawn (diagnostic) */
+    u8 shown;               /* +B unused since round 5 */
+    u8 area, room;          /* +C +D unused since round 5 */
+    u16 drawn;              /* +E unused since round 5 */
     u16 boxes;              /* +10 frames its box was put to the sprites (diagnostic) */
-    u8 slotArea, slotRoom;  /* +12 +13 the room its slot was chosen in (the next room's set may take it) */
+    u8 slotArea, slotRoom;  /* +12 +13 unused since round 5 */
 };
 #define SK (*(volatile struct Sk *)0x030065C2)
 
 typedef signed char s8;
-struct SkPc { s8 x, y; u8 sx, sy, w, h, fl, tile; };
 
 static u32 sk_anim_len(u32 anim)
 {
@@ -1240,47 +1243,6 @@ static u32 sk_anim_len(u32 anim)
     for (i = 0; i < n; i++)
         acc += an[4 + 4 * i + 1];
     return acc;
-}
-
-/* Frame f's pieces (Aria's parts; a 32-tall part as two 16-tall halves) and their tiles' places in the slot's two rows:
- * the 16-tall ones side by side from column 0, the 8-tall ones from column 31 down, in the row with more room. */
-static u32 sk_pieces(u32 f, struct SkPc *pc)
-{
-    u32 np, i, n = 0, col = 0, r0 = 32, r1 = 32;
-    const u8 *parts = frame_parts(soma_a_sk_sprite, f, &np);
-    for (i = 0; i < np; i++) {
-        const u8 *p = parts + 12 * i;
-        u32 w = p[6], h = p[7], fl = (p[10] >> 1 & 1) | (p[10] & 1) << 1, halves = h == 32 ? 2 : 1, k;
-        for (k = 0; k < halves && n < SK_PIECES; k++) {
-            struct SkPc *q = &pc[n];
-            u32 hh = h / halves, w8 = w >> 3;
-            q->x = (s8)p[0];
-            q->y = (s8)((s8)p[1] + (s32)((fl & 2) ? (halves - 1 - k) * hh : k * hh));
-            q->sx = p[4];
-            q->sy = (u8)(p[5] + k * hh);
-            q->w = (u8)w;
-            q->h = (u8)hh;
-            q->fl = (u8)fl;
-            if (hh == 16) {
-                if (col + w8 > r0 || col + w8 > r1)
-                    continue;                            /* no room (not met by its 17 frames) */
-                q->tile = (u8)col;
-                col += w8;
-            } else if (r0 >= r1) {
-                if (r0 < col + w8)
-                    continue;
-                r0 -= w8;
-                q->tile = (u8)r0;
-            } else {
-                if (r1 < col + w8)
-                    continue;
-                r1 -= w8;
-                q->tile = (u8)(32 + r1);
-            }
-            n++;
-        }
-    }
-    return n;
 }
 
 /* Its frame's box (Aria's sprite frame +8: s8 x, s8 y, u8 w, u8 h about its place, facing left), 0 if none. */
@@ -1294,7 +1256,8 @@ static const u8 *sk_box(u32 f)
 void souls_sk_off(void)
 {
     SK.state = 0;
-    SK.shown = 0;
+    if (*(volatile u8 *)0x03006C00 == CD_KNIGHT)        /* blues.c struct Cd +0: the drawer is the knight's */
+        cd_end();
 }
 
 /* combat.c guard_step (lane O2 hook): one frame of the knight while it is out (G.on 1, the blue soul 13). */
@@ -1310,10 +1273,10 @@ void souls_sk_step(void)
         SK.t = 0;
         SK.age = 0;
         SK.starts = G_STARTS;
-        SK.copied = 0xFF;
-        SK.slot = (u8)sc_free_gfx_slot();
-        SK.slotArea = F_AREA;
-        SK.slotRoom = F_ROOM;
+        cd_begin(CD_KNIGHT);                            /* round 5: blues.c's drawer chooses its slot */
+#ifndef BLUES_MUT_NO_SONGS      /* the soma-souls-songs check's breakage: the blue souls' songs not played */
+        soma_snd_menu(0x1A6);                           /* round 5: Aria's song as it comes (SkillShadowKnightUse, read) */
+#endif
     } else {
         if (SK.age < 255)
             SK.age++;
@@ -1334,14 +1297,16 @@ void souls_sk_step(void)
         SK.attacks++;
     }
 #endif
-    if (SK.slotArea != F_AREA || SK.slotRoom != F_ROOM) {
-        SK.slot = (u8)sc_free_gfx_slot();               /* a new room: its set may take the slot, or free a higher */
-        SK.slotArea = F_AREA;
-        SK.slotRoom = F_ROOM;
-        SK.copied = 0xFF;
-    }
     SK.right = (DIR & SK_KEY_RIGHT) != 0;
     SK.frame = (u8)anim_frame(soma_a_sk_sprite, SK.state == 3 ? SK_ATTACK : SK_WAIT, SK.t);
+    /* round 5: drawn by blues.c's drawer (which reads its frame and facing from here) at his whole pixel and feet,
+     * mirrored facing right (its pictures face left); growing, x by 1/16 a frame and y by 1/32 (Aria's +0x28, +0x2C) */
+    if (SK.state == 1) {
+        u32 gx = 0x100 * (SK.age + 1u), gy = 0x80 * (SK.age + 1u);
+        cd_scale(gx > 0x1000 ? 0x1000 : gx, gy > 0x1000 ? 0x1000 : gy, 1);
+    } else {
+        cd_scale(0x1000, 0x1000, 0);
+    }
     bx = sk_box(SK.frame);
     if (!bx)
         return;
@@ -1360,96 +1325,6 @@ void souls_sk_step(void)
         sc_blue_box((px + l) << 2, (px + r) << 2, t << 2, b << 2, SK_BASE, SK_COOL);
         SK.boxes++;
     }
-}
-
-/* Its slot can be drawn in: one is free and neither the LEVEL UP sign nor a broken canister holds it now. */
-static u32 sk_slot_ok(void)
-{
-    if (!SK.slot)
-        return 0;
-    if (LV_N && LV_SLOT == SK.slot)
-        return 0;
-#ifdef SOMA_PICKUPS
-    if (*(volatile u8 *)0x0201A000)                      /* pickups.c struct Cb +0: a canister's sequence runs */
-        return 0;
-#endif
-    return 1;
-}
-
-/* combat.c sc_draw (lane O2 hook, after his body: behind him). */
-u32 souls_sk_draw(u32 slot, u32 prio)
-{
-    struct SkPc pc[SK_PIECES];
-    u32 n, i, base, row;
-    s32 X0, Y0, sx = 0x10000, sy = 0x10000;
-    SK.shown = 0;
-    if (G_ON != 1 || G_BLUE != SOUL_SHADOW_KNIGHT || !SK.state)
-        return slot;
-    if (!sk_slot_ok()) {
-        SK.copied = 0xFF;                               /* the sign's or the canister's tiles there: copy again after */
-        return slot;
-    }
-    base = 0x200 + 0x40 * (SK.slot - 1u);
-    row = 8 + SK.slot - 1u;
-    X0 = (S_X >> 10) - (sa_gBg1XPosition >> 2);
-    Y0 = (S_Y >> 10) - (sa_gBg1YPosition >> 2);
-    if (SK.state == 1) {
-        sx = 0x1000 * (s32)(SK.age + 1);
-        sy = 0x800 * (s32)(SK.age + 1);
-        if (sx > 0x10000)
-            sx = 0x10000;
-        if (sy > 0x10000)
-            sy = 0x10000;
-        sa_gOamData[(SK_MATRIX * 4 + 0) * 4 + 3] = (u16)((SK.right ? -1 : 1) * (0x1000000 / sx));
-        sa_gOamData[(SK_MATRIX * 4 + 1) * 4 + 3] = 0;
-        sa_gOamData[(SK_MATRIX * 4 + 2) * 4 + 3] = 0;
-        sa_gOamData[(SK_MATRIX * 4 + 3) * 4 + 3] = (u16)(0x1000000 / sy);
-    }
-    n = sk_pieces(SK.frame, pc);
-    for (i = 0; i < n && slot < 128; i++) {
-        struct SkPc *q = &pc[i];
-        s32 x = SK.right ? -(s32)(q->x + q->w) : q->x, y = q->y;
-        u16 *o;
-        if (SK.state == 1) {                             /* each part's middle scaled about his feet */
-            x = (s32)((x + q->w / 2) * sx >> 16) - q->w / 2;
-            y = (s32)((y + q->h / 2) * sy >> 16) - q->h / 2;
-        }
-        x += X0;
-        y += Y0;
-        if (x <= -64 || x >= 240 || y <= -64 || y >= 160)
-            continue;
-        o = sa_gOamData + 4 * slot;
-        o[0] = (u16)((y & 0xFF) | (shape_of(q->w, q->h) << 14) | (SK.state == 1 ? 0x100 : 0));
-        o[1] = (u16)((x & 0x1FF) | (size_of(q->w, q->h) << 14)
-                     | (SK.state == 1 ? SK_MATRIX << 9 : ((q->fl ^ (SK.right ? 1 : 0)) & 3) << 12));
-        o[2] = (u16)((base + q->tile) | (prio << 10) | (row << 12));
-        slot++;
-    }
-    SK.shown = 1;
-    SK.drawn++;
-    return slot;
-}
-
-/* combat.c sc_transfer (lane O2 hook, VBlank): its frame's parts when the frame (or the room) changed, and its colours. */
-void souls_sk_transfer(void)
-{
-    struct SkPc pc[SK_PIECES];
-    u32 n, i, w, base, row;
-    if (!SK.shown)
-        return;
-    SK.shown = 0;                                       /* only a frame that drew it copies (not a door's frames) */
-    base = 0x200 + 0x40 * (SK.slot - 1u);
-    row = 8 + SK.slot - 1u;
-    if (SK.copied != SK.frame || SK.area != F_AREA || SK.room != F_ROOM) {
-        n = sk_pieces(SK.frame, pc);
-        for (i = 0; i < n; i++)
-            cell_copy(soma_a_sk_sheet, pc[i].sx >> 3, pc[i].sy >> 3, pc[i].w >> 3, pc[i].h >> 3, base + pc[i].tile);
-        SK.copied = SK.frame;
-        SK.area = F_AREA;
-        SK.room = F_ROOM;
-    }
-    for (w = 0; w < 16; w++)
-        ((volatile u16 *)0x05000200)[16 * row + w] = soma_a_sk_palette[w];
 }
 
 /* ---- The dive kick (Kicker Skeleton, ability soul 3; m8-soma-souls.md 10) ----
@@ -2045,6 +1920,11 @@ void souls_held_step(u32 blue)
 #endif
         return;
     }
+    if (blue == 8) {                                     /* Great Armor */
+        extern void blues_ga_frame(void);
+        blues_ga_frame();                               /* round 5 (blues.c, m8-soma-souls.md 26): its song */
+        return;
+    }
     if (blue != SOUL_ALURA_UNE)
         return;
     if (AU_ST != G_STARTS) {
@@ -2058,8 +1938,15 @@ void souls_held_step(u32 blue)
     S_HP = (u16)(hp > max ? max : hp);
     BOX_HP[2] = (u8)S_HP;
     BOX_HP[3] = (u8)(S_HP >> 8);
-    soma_snd_menu(0x140);
+    {
+        extern void blues_song(u32 id);
+        blues_song(0x140);                              /* round 5: on a group that plays it (m8-soma-souls.md 26) */
+    }
     AU_HEALS++;
+    if (S_HP >= max) {
+        extern void blues_au_full(void);
+        blues_au_full();                                /* round 5 (blues.c, m8-soma-souls.md 26): Aria's 0x1AC */
+    }
 }
 
 /* ==== Lane O2, round 5 (m8-soma-souls.md 18): Final Guard and Medusa Head ====
@@ -2110,6 +1997,8 @@ u32 souls_guard_hit(void)
 static void souls_o2_mode(void)
 {
     u32 want = DK.on == DK_GUARD ? SOUL_FINAL_GUARD : SOUL_MEDUSA_HEAD;
+    if (DK.on == DK_GUARD && G_BLUE == 10)
+        want = 10;                                       /* round 5: Bone Pillar takes the same pose (blues.c) */
     if (G_ON == 1 && G_BLUE == want && !SS_KNOCK) {
         SS_VX = 0;
         if (want == SOUL_MEDUSA_HEAD) {

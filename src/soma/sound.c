@@ -343,6 +343,14 @@ void soma_snd_menu(u32 id)
 #endif
 }
 
+/* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (2-7): for the blue
+ * souls' songs Aria plays on its player 1, which group_of_player gives no group (Alura Une's heal 0x140, Great Armor's
+ * 0x94). Reading: they take player 2's group, the one the other blue souls' songs use (Witch's, Bone Pillar's). */
+void soma_snd_as(u32 id, u32 as)
+{
+    play_on(id, group_of_player[as & 7]);   /* (round 5's integration: lane E's play_on, which takes the group) */
+}
+
 /* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */
 void soma_snd_frame(void)
 {

@@ -47,7 +47,9 @@ extern void soma_snd(u32 ev);
 #define G_BLUE (*(volatile u8 *)0x030061C5)
 #define SK_STATE (*(volatile u8 *)0x030065C2)       /* souls.c struct Sk +0 */
 #define SOUL_SHADOW_KNIGHT 13
-#define SLOT_HELD (CANISTER_ON || (G_ON == 1 && G_BLUE == SOUL_SHADOW_KNIGHT && SK_STATE))
+#define CD_KIND (*(volatile u8 *)0x03006C00)        /* blues.c struct Cd +0: a blue soul's companion out (any) */
+/* (elemfx.c's SLOT_HELD, as the blue souls' lane widened it: a companion takes the whole slot; round 5's integration) */
+#define SLOT_HELD (CANISTER_ON || (G_ON == 1 && G_BLUE == SOUL_SHADOW_KNIGHT && SK_STATE) || CD_KIND)
 #define FX_ON(k) (*(volatile u8 *)(0x030066C8 + 12 * (k)))     /* elemfx.c struct Fx +0 */
 #define FX_N(k) (*(volatile u8 *)(0x030066C9 + 12 * (k)))      /* +1 its element index */
 #define SOMA_SND_BONK 20u                   /* sound.c */
