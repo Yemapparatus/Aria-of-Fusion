@@ -325,3 +325,24 @@ void soma_snd_soul(u32 id, u32 later)
     else
         play(id);
 }
+
+/* Lane O, round 5 (reds.c): a looped song of a red soul stopped as Aria stops it (cvaos sub_08013E18: PlaySong(id |
+ * STOP_SONG)): its group's track is stopped (Fusion's StopMusicOrSound, as mf SoundStop) when that track is the one
+ * started from the song's header. */
+extern void sa_f_StopMusicOrSound(void *track);
+void soma_snd_soul_stop(u32 id)
+{
+    const u8 *h;
+    u32 g;
+    if (!id || id >= ARIA_SONGS)
+        return;
+    h = (const u8 *)sa_a_gSongTable[id * 2];
+    g = group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
+    if (g == 0xFF || SRC(g) != (u32)h)
+        return;
+    {
+        u8 *track = (u8 *)sa_f_sMusicTrackDataRom[g * 3];
+        if (track[0] & 2)
+            sa_f_StopMusicOrSound(track);
+    }
+}

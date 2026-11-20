@@ -1219,3 +1219,43 @@ gone the frame it is 24 px off the screen; its OAM the sprite data's animations 
 the frame after the press, 0xEE at its first wing beat (frame 39). **A Reading:** the flash of animation 2 (Aria's row 4)
 is not drawn: the station's row 4 is not Aria's. Altair is one of the lead's twelve Wave Beam souls (7.4). Mutation
 `eaglestill` (`REDS_MUT_EAGLE_STILL`: it never flies).
+
+### 14.8 Beam Skeleton, Legion and Demon Lord: the souls that stand with him (built)
+
+Three of the lead's twelve Wave Beam souls (7.4) and of the Super Missile souls (`combat.c` `SUPER_SOULS`). Each is one
+picture, its soul graphics entry's animation 0 played once, facing as he faced at the throw (VERIFIED by reading and by
+`red_soul.py` for each, thrown left):
+
+- **Beam Skeleton** (byte 39; `SkillBeamSkeletonUse` 0x080289B4): cost 28, 2 at once, multiplier 180, element 2. Entry
+  19, at his whole pixel 20 px in front and 16 px up on every frame (it follows him); its box its frame's (the beam: 88 x
+  16 from frame 10), mirrored; song 0x1A9 at the throw, the looped hum 0xCE from its animation's entry 10 (frame 22) to
+  its end, where Aria stops it (`sub_08013D60` / `sub_08013E18`: the looped sounds' list, read in cvaos
+  `src/code_08013960.c`). Out 59 frames (its animation; gone the frame after its end). Measured at (-20.25, -16) from his
+  exact place on every frame 0-58.
+- **Legion** (byte 49; `SkillLegionUse` 0x0802C0D4): cost 66, 1 at once, multiplier 320, element 0x10. Entry 29, at his
+  whole pixel every frame; its box its frame's (128 x 40 once its lasers are out); 0x1A9, and 0xCE from its entry 12. It
+  goes as its animation's last frame is reached (76 frames shown, measured: frames 0-75). Aria also ends it while his
+  flags +0x10 hold bit 0x80, whose meaning is not read (**not built**).
+- **Demon Lord** (byte 43; `SkillDemonLordUse` 0x0802BF68, its flame `SkillFlameDemonUpdate` 0x0802BD1C): cost 38, 2 at
+  once, multiplier 200, element 2. Entry 28, the demon where it was made (8 px in front, 16 px up), no box of its own,
+  song 0x1A4; at its 29th frame (frame 28) a flame, song 0x12A, from 10 px in front of it and 2 px up: frame 9 of the
+  entry (an affine 32 x 32 cell), its box 24 x 24 about it, moving from that frame at 1.5 px a frame forward and 1/64
+  more a frame (v += a, then the move), turning 0x234 a frame (back thrown left), mirrored thrown left; deleted at once
+  more than 32 px off the screen; its sparks every 8 frames (Aria's common sheet) **not built**. The demon goes as its
+  animation's last frame is reached (37 frames). Measured: the flame at -19.766 from his exact place on frame 28, -21.297
+  on 29, ..., -97.531 on 70, 18 px up; its matrices on frames 29-33 [-255, 13, 13, 255] ... [-246, 68, 68, 246].
+
+On the station (`reds.c` `att_*`, kinds 0x21-0x23; VERIFIED by `soma-reds5` B, L, D on both bases): the places Aria's
+measured on every frame; out for Aria's frames, none lost; the flame's places and matrices Aria's measured; the sprite in
+the way hit once; a missile block in the beam's way breaks; OAM the sprite data's frames mirrored as he faced, the flame
+two 32 x 16 affine halves of matrix 31 - slot; the songs, and the hum stopped at the end (`sound.c` `soma_snd_soul_stop`
+through Fusion's `StopMusicOrSound`, 0x08004664: the station's group is not left playing it). Mutations `attplace`
+(`REDS_MUT_ATT_PLACE`), `flamestill` (`REDS_MUT_FLAME_STILL`). Their pictures fit the red souls' tiles (Legion's
+largest frame: 6 cells, 13 columns of the 29; read from the sprite data).
+
+**The frame time again** (14.1): Legion first lost a frame in four on vanilla, then on the MARS demo base: its 128 x 40
+box went through the block test cell by cell every frame (now only when the box's place or frame changes: the slot's dx
+keeps a key), its 14-17-part frames overflowed the plan's piece cache (now 12 frames, 32 pieces; the plan stays under
+about 300 bytes of stack, where the soma-in-fusion canary found the stack never below 0x03007C00 with free IWRAM below,
+INFERRED adequate), and its 34-entry animation was walked from its start several times a frame (now stepped once a frame
+in the slot). With the three, no frame is lost on either base (VERIFIED, the check).

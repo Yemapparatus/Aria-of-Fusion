@@ -68,6 +68,9 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define K_WEB 0x1E                                       /* Arachne's web, Mudman's mud (the variant +0xE) */
 #define K_FLEA 0x1F                                      /* Fleaman's flea */
 #define K_EAGLE 0x20                                     /* Altair's eagle */
+#define K_BEAM 0x21                                      /* the attached souls: Beam Skeleton, Legion, Demon Lord */
+#define K_LEGION 0x22
+#define K_DEMON 0x23
 
 #define PX(n) ((s32)(n) << 10)
 #define T_FIRST 0x80                                     /* the red souls' tiles: columns 0x80-0x9C of rows 4 and 5 */
@@ -160,6 +163,10 @@ extern const u8 soma_a_cat_probe[];                      /* its room move's prob
 extern void soma_a_red_web_use(void);                    /* cvaos SkillArachneUse (Arachne, Mudman) */
 extern void soma_a_red_flea_use(void);                   /* cvaos SkillFleamanUse */
 extern void soma_a_red_eagle_use(void);                  /* cvaos SkillAltairUse */
+extern void soma_a_red_beam_use(void);                   /* cvaos SkillBeamSkeletonUse */
+extern void soma_a_red_legion_use(void);                 /* cvaos SkillLegionUse */
+extern void soma_a_red_demon_use(void);                  /* cvaos SkillDemonLordUse */
+extern void soma_snd_soul_stop(u32 id);                  /* sound.c: a looped song stopped */
 extern const u8 soma_a_flea_probe[];                     /* its room move's probe table (cvaos 0x084F13BE) */
 extern u32 sc_red_target(u32 i);                         /* combat.c: a sprite a seeking soul may choose */
 extern volatile u8 sa_gSpriteData[];
@@ -360,10 +367,12 @@ struct Plan {
      * picture, measured) */
     const u8 *csprite;
     u8 cn, np;
-    u8 ckey[8], cfirst[8], ccount[8];
-    signed char px[16], py[16];
-    u8 pss[16], ptile[16], pfl[16];
+    u8 ckey[12], cfirst[12], ccount[12];
+    signed char px[32], py[32];
+    u8 pss[32], ptile[32], pfl[32];
 };
+#define PLAN_FRAMES 12
+#define PLAN_PIECES 32
 #define PLAN_INIT(pl, cp) ((pl).n = 0, (pl).next = T_FIRST, (pl).copy = (cp), (pl).cn = 0, (pl).np = 0, \
                            (pl).csprite = 0)
 
@@ -407,7 +416,7 @@ static u32 plan_frame(struct Plan *pl, const u8 *sprite, u32 f, u32 left, u32 up
     for (c = 0; c < pl->cn; c++)
         if (pl->ckey[c] == key)
             return c;
-    if (c >= 8)
+    if (c >= PLAN_FRAMES)
         return 0xFF;
     pl->ckey[c] = (u8)key;
     pl->cfirst[c] = pl->np;
@@ -432,7 +441,7 @@ static u32 plan_frame(struct Plan *pl, const u8 *sprite, u32 f, u32 left, u32 up
                 u32 t = cell_tile(pl, (p[4] + i) >> 3, (p[5] + j) >> 3, pw >> 3, ph >> 3), q;
                 if (!t)
                     continue;
-                if (pl->np >= 16 || px < -128 || px > 127 || py < -128 || py > 127) {
+                if (pl->np >= PLAN_PIECES || px < -128 || px > 127 || py < -128 || py > 127) {
                     pl->np = pl->cfirst[c];         /* (not kept: drawn by frame_put_v's own walk) */
                     return 0xFF;
                 }
@@ -2075,6 +2084,220 @@ static u32 eagle_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32
     return slot;
 }
 
+/* ---- the souls that stand with him: Beam Skeleton (cvaos SkillBeamSkeletonUse 0x080289B4), Legion (SkillLegionUse
+ * 0x0802C0D4) and Demon Lord (SkillDemonLordUse 0x0802BF68, its flame SkillFlameDemonUpdate 0x0802BD1C); read whole;
+ * measured) ----
+ * Each one picture (its soul graphics entry's animation 0, played once) facing as he faced at the throw:
+ *  - Beam Skeleton (entry 19): at his whole pixel 20 px in front and 16 px up, every frame (it follows him); its box
+ *    its frame's (the beam's 88 x 16 from frame 10), mirrored as it faces; song 0x1A9 at the throw, the looped hum 0xCE
+ *    from its animation's entry 10 to its end; out while its animation runs (59 frames), gone the frame after.
+ *  - Legion (entry 29): at his whole pixel, every frame; its box its frame's (128 x 40 with its lasers); 0x1A9, and
+ *    0xCE from its entry 12; gone on its animation's last frame (it ends as it is reached: 76 frames shown). Aria also
+ *    ends it at once while his flags +0x10 have bit 0x80, whose meaning is not read: not built.
+ *  - Demon Lord (entry 28): where it was made, 8 px in front and 16 px up; no box of its own; song 0x1A4; on its 29th
+ *    frame (age 28) it looses a flame (0x12A) from 10 px in front of it and 2 px up: the flame's frame 9 (32 x 32,
+ *    affine), its box that frame's (24 x 24 about it), moving from that frame (sub_0806D3D8: v += a, then the move) at
+ *    1.5 px a frame forward and 1/64 more each frame, turning 0x234 a frame (back thrown left); more than 32 px off the
+ *    screen it is deleted at once (sub_0806D128(e, 3)); Aria's sparks every 8 frames (its common sheet) not built.
+ *    The demon goes on its animation's last frame (37 frames shown).
+ * More than 48 px off the screen any of them goes (sub_0806D128(e, 4)). Closed forms of the age: dx, dy the demon's
+ * place; x, y the picture's (Beam, Legion) or the flame's. vy: bit 0 the flame gone (off the screen), bit 1 the hum
+ * started, bits 8-15 its animation's entry, 16-23 the frames into it, 24-31 its frames out (the animation's length,
+ * taken at the throw): the animation stepped once a frame (Legion's 34 entries walked from the start several times a
+ * frame lost frames on the MARS demo base, measured). */
+#define DEMON_FLAME_AT 28                                /* +0xD counted to 0x1D */
+#define DEMON_FLAME_FRAME 9
+#define DEMON_FLAME_TURN 0x234
+#define DEMON_FLAME_MARGIN 32
+#define ATT_MARGIN 48
+#define SND_BEAM 0x1A9
+#define SND_HUM 0xCE
+#define SND_DEMON 0x1A4
+#define SND_DEMON_FLAME 0x12A
+#define ATT_FLAME_GONE 1u
+#define ATT_HUM 2u
+
+static u32 att_gfx(u32 kind) { return kind == K_BEAM ? 19 : kind == K_LEGION ? 29 : 28; }
+/* frames shown: the Beam Skeleton's whole animation; Legion's and the demon's but the last (they go as it ends) */
+static u32 att_life(u32 kind)
+{
+    u32 n = anim_len(sprite_of(att_gfx(kind)), 0, 0xFF);
+    return kind == K_BEAM ? n : n - 1;
+}
+static void att_place(volatile struct Spear *sp, u32 kind)
+{
+    s32 hx = (S_X >> 10) << 10, hy = (S_Y >> 10) << 10;
+    if (kind == K_BEAM) {
+#ifndef REDS_MUT_ATT_PLACE      /* the soma-reds5 check's breakage: the Beam Skeleton at his whole pixel itself */
+        sp->x = hx + (sp->right ? PX(20) : -PX(20));
+        sp->y = hy - PX(16);
+#else
+        sp->x = hx;
+        sp->y = hy;
+#endif
+    } else if (kind == K_LEGION) {
+        sp->x = hx;
+        sp->y = hy;
+    }
+}
+/* The flame's place m frames after it was made (moved from its first): 1.5 m + m (m + 1) / 128 px, in 1/1024 px. */
+static s32 flame_off(s32 m) { return 1536 * m + 8 * m * (m + 1); }
+
+/* The entry e of a soul's animation 0: its frame (byte 0) and its frames shown (byte 1). */
+static const u8 *att_entry(const u8 *spr, u32 e) { return anim_of(spr, 0) + 4 + 4 * e; }
+#define ATT_E(w) ((u32)(w) >> 8 & 0xFF)
+#define ATT_T(w) ((u32)(w) >> 16 & 0xFF)
+#define ATT_LIFE(w) ((u32)(w) >> 24 & 0xFF)
+
+static void att_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
+{
+    sp->vy = (s32)(att_life(kind) << 24);
+    if (kind == K_DEMON) {
+        sp->x = sp->dx = hx + (sp->right ? PX(8) : -PX(8));
+        sp->y = sp->dy = hy - PX(16);
+        soma_snd_soul(SND_DEMON, 1);
+    } else {
+        att_place(sp, kind);
+        sp->dx = -1;                                /* (no box's blocks met yet) */
+        soma_snd_soul(SND_BEAM, 1);
+    }
+}
+
+static void att_step(u32 k, volatile struct Spear *sp)
+{
+    u32 kind = sp->on, w = (u32)sp->vy, hum = kind == K_BEAM ? 10 : 12, e = ATT_E(w), tt = ATT_T(w), fr;
+    const u8 *spr = sprite_of(att_gfx(kind)), *b;
+    if (sp->drawn) {
+        sp->age++;
+        if (++tt >= att_entry(spr, e)[1]) {         /* the animation, one step a frame */
+            tt = 0;
+            e++;
+        }
+    }
+    sp->drawn = 1;
+    if ((u32)sp->age < ATT_LIFE(w))
+        w = (w & ~0x00FFFF00u) | e << 8 | tt << 16;
+    fr = (u32)sp->age < ATT_LIFE(w) ? att_entry(spr, ATT_E(w))[0] : 0;
+    if (kind == K_DEMON) {
+        s32 m = (s32)sp->age - (DEMON_FLAME_AT - 1);
+        if (sp->age == DEMON_FLAME_AT)
+            soma_snd_soul(SND_DEMON_FLAME, 0);
+        if (m >= 1 && !(w & ATT_FLAME_GONE)) {
+            s32 x0 = sp->dx + (sp->right ? PX(10) : -PX(10));
+#ifdef REDS_MUT_FLAME_STILL     /* the soma-reds5 check's breakage: the flame does not move */
+            m = 0;
+#endif
+            sp->x = x0 + (sp->right ? flame_off(m) : -flame_off(m));
+            sp->y = sp->dy - PX(2);
+            if (off_screen(sp->x >> 10, sp->y >> 10, DEMON_FLAME_MARGIN))
+                w |= ATT_FLAME_GONE;                /* deleted at once */
+            else {
+                b = frame_box(spr, DEMON_FLAME_FRAME);
+                missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+                if (b)
+                    aria_box(k, sp->x >> 10, sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3], !sp->right,
+                             0, 0);
+            }
+        }
+        if ((u32)sp->age >= ATT_LIFE(w) && (sp->age < DEMON_FLAME_AT || (w & ATT_FLAME_GONE))) {
+            sp->on = 0;
+            return;
+        }
+        sp->vy = (s32)w;
+        return;
+    }
+    if ((u32)sp->age >= ATT_LIFE(w)) {
+        if (w & ATT_HUM)
+            soma_snd_soul_stop(SND_HUM);
+        sp->on = 0;
+        return;
+    }
+    att_place(sp, kind);
+    if (ATT_E(w) == hum && !(w & ATT_HUM)) {
+        soma_snd_soul(SND_HUM, 0);
+        w |= ATT_HUM;
+    }
+    sp->vy = (s32)w;
+    if (off_screen(sp->x >> 10, sp->y >> 10, ATT_MARGIN)) {
+        if (w & ATT_HUM)
+            soma_snd_soul_stop(SND_HUM);
+        sp->on = 0;
+        return;
+    }
+    b = frame_box(spr, fr);
+    if (b) {
+        /* its blocks once a box: only when the box's place or frame changed (a beam's box held still over solid
+         * cells put each through ClipdataProcess every frame: Legion's 128 x 40 lost a frame in four, measured);
+         * dx keeps the last box's key (unused else; a door shifts it, which only makes it test again) */
+        s32 x = sp->x >> 10, y = sp->y >> 10, bx = (signed char)b[0], w = b[2];
+        s32 l = sp->right ? x + bx : x - bx - w + 1, t = y + (signed char)b[1];
+        s32 key = (l & 0xFFF) | (t & 0xFFF) << 12 | (s32)(fr & 0x7F) << 24;
+        if (key != sp->dx) {
+            sp->dx = key;
+            missile_box(PX(l), PX(l + w), PX(t), PX(t + b[3]));
+        }
+        aria_box(k, x, y, bx, (signed char)b[1], w, b[3], !sp->right, 0, 0);
+    }
+}
+
+/* The flame: affine 32 x 32 as two 32 x 16 halves (as the Giant Skeleton's skull, th_turn_draw), matrix 31 - k, Aria's
+ * for its angle, mirrored thrown left (sub_0803E058 with its facing bit). */
+static u32 flame_draw(volatile struct Spear *sp, u32 k, u32 slot, u32 prio, u32 tile)
+{
+    s32 m = (s32)sp->age - (DEMON_FLAME_AT - 1), a = (sp->right ? 1 : -1) * DEMON_FLAME_TURN * m, c, sn, x, y, ox, oy, h;
+    u32 idx = 31 - k;
+    c = q8(sine16(a + 0x4000));
+    sn = q8(sine16(a));
+    sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(sp->right ? c : -c);   /* (mirrored thrown left, as the bone's) */
+    sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(sp->right ? sn : -sn);
+    sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-sn;
+    sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)c;
+    x = (sp->x >> 10) - cam_x();
+    y = (sp->y >> 10) - cam_y();
+    ox = (8 * sn + 128) >> 8;
+    oy = (8 * c + 128) >> 8;
+    for (h = 0; h < 2 && slot < 128; h++) {
+        s32 cx = h ? x - ox : x + ox, cy = h ? y + oy : y - oy;
+        u16 *o;
+        if (cx <= -32 || cx >= 240 + 32 || cy <= -16 || cy >= 160 + 16)
+            continue;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)(((cy - 16) & 0xFF) | 0x300 | (1u << 14));
+        o[1] = (u16)(((cx - 32) & 0x1FF) | (idx << 9) | (2u << 14));
+        o[2] = (u16)((tile + 4 * h) | (prio << 10) | (PAL_ROW << 12));
+        slot++;
+    }
+    return slot;
+}
+
+static u32 att_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(att_gfx(kind));
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        s32 px, py;
+        if (sp->on != kind || !sp->drawn)
+            continue;
+        px = (kind == K_DEMON ? sp->dx : sp->x) >> 10;
+        py = (kind == K_DEMON ? sp->dy : sp->y) >> 10;
+        if ((u32)sp->age < ATT_LIFE(sp->vy))
+            slot = frame_put(pl, spr, att_entry(spr, ATT_E(sp->vy))[0], px - cam_x(), py - cam_y(), !sp->right, slot,
+                             prio);
+        if (kind == K_DEMON && sp->age >= DEMON_FLAME_AT && !((u32)sp->vy & ATT_FLAME_GONE)) {
+            /* the flame's 32 x 32 cell in two halves at the plan's next 8 columns (planned as a frame of 32 x 16
+             * pieces would not turn): its tiles from the plan's last free columns */
+            u32 np;
+            const u8 *part = frame_parts(spr, DEMON_FLAME_FRAME, &np);
+            u32 t0 = cell_tile(pl, part[4] >> 3, part[5] >> 3, 4, 2), t1 = cell_tile(pl, part[4] >> 3,
+                                                                                          (part[5] >> 3) + 2, 4, 2);
+            if (!pl->copy && t0 && t1 == t0 + 4)
+                slot = flame_draw(sp, k, slot, prio, t0);
+        }
+    }
+    return slot;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -2091,6 +2314,12 @@ u32 reds5_kind(u32 fn)
         return K_FLEA;
     if (fn == ((u32)soma_a_red_eagle_use | 1))
         return K_EAGLE;
+    if (fn == ((u32)soma_a_red_beam_use | 1))
+        return K_BEAM;
+    if (fn == ((u32)soma_a_red_legion_use | 1))
+        return K_LEGION;
+    if (fn == ((u32)soma_a_red_demon_use | 1))
+        return K_DEMON;
     return 0;
 }
 
@@ -2106,6 +2335,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         flea_begin(sp, hx, hy);
     else if (kind == K_EAGLE)
         eagle_begin(sp, hx, hy);
+    else if (kind >= K_BEAM && kind <= K_DEMON)
+        att_begin(sp, kind, hx, hy);
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -2120,6 +2351,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         flea_step(k, sp);
     else if (sp->on == K_EAGLE)
         eagle_step(k, sp);
+    else if (sp->on >= K_BEAM && sp->on <= K_DEMON)
+        att_step(k, sp);
     else
         sp->on = 0;
 }
@@ -2127,7 +2360,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
 u32 reds5_gfx(u32 kind)
 {
     return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : kind == K_CAT ? CAT_GFX : kind == K_WEB ? web_variant()[0xC]
-           : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX : 0;
+           : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX
+           : kind >= K_BEAM && kind <= K_DEMON ? att_gfx(kind) : 0;
 }
 
 u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
@@ -2142,5 +2376,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return flea_plan((struct Plan *)pl, sp0, slot, prio);
     if (kind == K_EAGLE)
         return eagle_plan((struct Plan *)pl, sp0, slot, prio);
+    if (kind >= K_BEAM && kind <= K_DEMON)
+        return att_plan((struct Plan *)pl, sp0, kind, slot, prio);
     return slot;
 }

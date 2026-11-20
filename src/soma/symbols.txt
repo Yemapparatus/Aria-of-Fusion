@@ -233,3 +233,7 @@ soma_a_red_web_use              0x08028EC0  thumb  aria     # cvaos SkillArachne
 soma_a_red_flea_use             0x080299A0  thumb  aria     # cvaos SkillFleamanUse: the Fleaman soul's routine (its record's +0); its flea hops along the floor
 soma_a_flea_probe               0x084F13BE  data   aria     # the flea's probe table for its room move (cvaos sub_0806C828), s16
 soma_a_red_eagle_use            0x08027A04  thumb  aria     # cvaos SkillAltairUse: the Altair soul's routine (its record's +0); its eagle appears, then flies forward
+sa_f_StopMusicOrSound          0x08004664  thumb  fusion   # mf StopMusicOrSound(track): stops a group's track (as mf SoundStop does; lane O, round 5)
+soma_a_red_beam_use             0x080289B4  thumb  aria     # cvaos SkillBeamSkeletonUse: the Beam Skeleton soul's routine (its record's +0)
+soma_a_red_legion_use           0x0802C0D4  thumb  aria     # cvaos SkillLegionUse: the Legion soul's routine (its record's +0)
+soma_a_red_demon_use            0x0802BF68  thumb  aria     # cvaos SkillDemonLordUse: the Demon Lord soul's routine (its record's +0); its flame SkillFlameDemonUpdate

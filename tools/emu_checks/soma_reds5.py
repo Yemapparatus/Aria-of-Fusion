@@ -48,6 +48,13 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      is hit once, on frame 32, when its box goes live; it goes the frame it is 24 px off the screen; its OAM the sprite
      data's animations 1, 2 and 0 by its age, mirrored thrown right; Aria's 0xD6 the frame after the press and 0xEE at
      its first wing beat.
+  B  The Beam Skeleton (byte 39), L Legion (49), D the Demon Lord (43), the sprite kept in their boxes' way: MP falls
+     by the record's cost; the Beam Skeleton and Legion are at Aria's measured place with him (his whole pixel, 20 px
+     in front and 16 up; his whole pixel) every frame, out for their animation's frames as Aria's (59, 76), no frame
+     lost; the demon where it was made, its flame at Aria's measured places from frame 28 and with Aria's measured
+     matrices (two 32 x 16 affine halves); the sprite hit once; a missile block in the beam's way breaks; OAM the
+     sprite data's frames mirrored as he faced; Aria's songs (0x1A9 and the hum 0xCE at its entry 10 or 12, stopped
+     at its end; 0x1A4 and 0x12A).
   W  The Student Witch (byte 15). A wall on its way: the floor's own clip value put 72 px before him at his middle's
      height, and in the floor's row between them (room 21 has a two-cell hole where the cat lands). UP+B: MP falls by 20; one slot is the cat (kind 0x1D), made 8 px in front and 26 px up and moved on the
      throw's frame (Aria's frame 0: 2 px forward, 0.125 down); 2 px a frame forward while it runs; it lands with Aria's
@@ -66,6 +73,8 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   webloose  REDS_MUT_WEB_LOOSE: the web and the mud fly on through what they hit.
   fleaflat  REDS_MUT_FLEA_FLAT: the flea never springs.
   eaglestill REDS_MUT_EAGLE_STILL: the eagle never flies.
+  attplace  REDS_MUT_ATT_PLACE: the Beam Skeleton stands at his whole pixel itself.
+  flamestill REDS_MUT_FLAME_STILL: the Demon Lord's flame does not move.
 """
 import json
 import math
@@ -75,11 +84,23 @@ from . import _common as C
 from .soma_life import Play, INVINC, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
 from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s16, gfx_entry, clip_addr, SOMA_S,
-                             SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS)
+                             SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS, MISSILE_BLOCK)
 from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE
 
 GHOST, DEVIL, CAT, ARACHNE, MUDMAN, FLEAMAN, ALTAIR = 10, 12, 15, 16, 21, 17, 20   # equipped bytes
+BEAMSKEL, LEGION, DEMONLORD = 39, 49, 43
 K_GHOST, K_DEVIL, K_CAT, K_WEB, K_FLEA, K_EAGLE = 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20
+K_BEAM, K_LEGION, K_DEMON = 0x21, 0x22, 0x23
+# Aria, measured (red_soul.py, thrown left), relative to his exact place (172.25, 111): the Beam Skeleton (-20.25, -16)
+# and Legion (-0.25, 0) on every frame they are out (frames 0-58, 0-75), the demon (-8.25, -16) to frame 36, its flame
+DEMON_FLAME_ARIA = {28: -19.766, 29: -21.297, 30: -22.844, 31: -24.406, 35: -30.812, 40: -39.172, 50: -57.062,
+                    60: -76.516, 70: -97.531}
+DEMON_FLAME_MTX = {29: [-255, 13, 13, 255], 30: [-254, 27, 27, 254], 31: [-252, 41, 41, 252], 32: [-250, 54, 54, 250],
+                   33: [-246, 68, 68, 246]}
+ATT_ARIA = {BEAMSKEL: ((-20.25, -16.0), 58), LEGION: ((-0.25, 0.0), 75), DEMONLORD: ((-8.25, -16.0), 36)}
+SONG_TABLE = 0x0827CD38           # vanilla Aria: the songs, 8 B (header, u16 player) (symbols.txt sa_a_gSongTable)
+TRACK_DATA = 0x080A8CDC           # Fusion: sMusicTrackDataRom, 12 B a group (track RAM first)
+SND_SRC = 0x030062C0 + 0x80       # sound.c SRC(g): the Aria header group g last got
 # Aria, measured (red_soul.py "Altair", thrown left): its x relative to his exact place by frame (26 px up throughout)
 EAGLE_ARIA = {0: -20.25, 31: -20.25, 32: -20.25, 35: -27.75, 40: -40.25, 50: -65.25, 60: -90.25, 80: -140.25}
 # Aria, measured (red_soul.py "Fleaman", thrown left): its place relative to his exact place, frames 0-3 and 10
@@ -103,7 +124,8 @@ DEVIL_FRAMES = [14, 12, 10]
 MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "REDS_MUT_SEEK_STRAIGHT",
         "silent": "SOMA_SND_MUT_REDS", "catfloat": "REDS_MUT_CAT_FLOAT",
         "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT",
-        "eaglestill": "REDS_MUT_EAGLE_STILL"}
+        "eaglestill": "REDS_MUT_EAGLE_STILL", "attplace": "REDS_MUT_ATT_PLACE",
+        "flamestill": "REDS_MUT_FLAME_STILL"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -121,7 +143,7 @@ def slots(t):
 
 
 def oam_all(t):
-    """Hardware OAM in palette row 2: (x, y, w, h, tile, flips, semi)."""
+    """Hardware OAM in palette row 2: (x, y, w, h, tile, flips (-1: an affine entry), semi)."""
     oam = bytes(t.mem(0x07000000, 1024))
     sizes = (((8, 8), (16, 16), (32, 32), (64, 64)), ((16, 8), (32, 8), (32, 16), (64, 32)),
              ((8, 16), (8, 32), (16, 32), (32, 64)))
@@ -134,7 +156,7 @@ def oam_all(t):
         y, x = a0 & 0xFF, a1 & 0x1FF
         y -= 256 if y >= 160 else 0
         x -= 512 if x >= 256 else 0
-        out.append((x, y, w, h, a2 & 0x3FF, (a1 >> 12) & 3, (a0 >> 10) & 3 == 1))
+        out.append((x, y, w, h, a2 & 0x3FF, -1 if (a0 >> 8) & 1 else (a1 >> 12) & 3, (a0 >> 10) & 3 == 1))
     return out
 
 
@@ -193,11 +215,14 @@ def throw(p, soul, mp, frames, keep=None, before=None, tiles_at=None):
         h0 = t.read(ENEMY + 0x14, 16)
         t.run(1)
         oam = oam_all(t)
+        mt = bytes(t.mem(0x07000000, 1024))
+        mtx = {i: [s16(int.from_bytes(mt[32 * i + o:32 * i + o + 2], "little")) for o in (6, 14, 22, 30)]
+               for i in range(26, 32)}
         if f in tiles_at:                               # the tiles under each entry, and row 2's colours
             tiles_at[f] = ([(e, bytes(t.mem(0x06010000 + 32 * (e[4] + 32 * r + c), 32)))
                             for e in oam for r in range(e[3] // 8) for c in range(e[2] // 8)],
                            bytes(t.mem(0x05000240, 32)))
-        rows.append({"f": f, "sl": slots(t), "tp": tp, "hit": h0 - t.read(ENEMY + 0x14, 16), "oam": oam,
+        rows.append({"f": f, "sl": slots(t), "tp": tp, "hit": h0 - t.read(ENEMY + 0x14, 16), "oam": oam, "mtx": mtx,
                      "cam": (t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2), "snd": t.read(SND_LAST, 16),
                      "mp": t.read(SOMA_MP, 16), "prof": bytes(t.mem(PROF, 8)).hex()})
     return hx, hy, mp0, rows
@@ -775,6 +800,121 @@ def part_eagle(p, img, want):
     return r
 
 
+def hum_playing(t, img, delta, song=0xCE):
+    """Whether the group of Aria's song is playing it (sound.c's last header for the group, the track's flag 2)."""
+    a = SONG_TABLE + delta - 0x08000000 + 8 * song
+    hdr, player = int.from_bytes(img[a:a + 4], "little"), img[a + 4] & 7
+    g = {2: 3, 3: 4, 4: 2, 5: 2, 6: 7, 7: 6}.get(player)
+    if g is None:
+        return None
+    track = int.from_bytes(img[TRACK_DATA - 0x08000000 + 12 * g:][:4], "little")
+    return t.read(SND_SRC + 4 * g, 32) == hdr and bool(t.read(track, 8) & 2)
+
+
+def part_att(p, img, want, soul):
+    """The Beam Skeleton, Legion and the Demon Lord: their places (Aria's measured), pictures, hits and songs."""
+    t = p.t
+    name = {BEAMSKEL: "B", LEGION: "L", DEMONLORD: "D"}[soul]
+    kind = {BEAMSKEL: K_BEAM, LEGION: K_LEGION, DEMONLORD: K_DEMON}[soul]
+    gfx = {BEAMSKEL: 19, LEGION: 29, DEMONLORD: 28}[soul]
+    parts, anims = sprite_frames(img, p.delta, gfx)
+    seq = anims(0)
+    n = sum(d for _, d in seq)
+    (ax, ay), last_aria = ATT_ARIA[soul]
+    life = n if soul == BEAMSKEL else n - 1
+    r = {"anim": n}
+    want(life - 1 == last_aria, "%s: its animation's frames do not end where Aria's did (%d): %d", name, last_aria, life)
+    sprite_at = {BEAMSKEL: (-60, -16), LEGION: (-60, -20), DEMONLORD: (-60, -18)}[soul]
+    hum = {}
+
+    def keep():
+        hx, hy = him(t)
+        keep_on(t, (hx + sprite_at[0]) * 4, (hy + sprite_at[1]) * 4)
+        t.write(ENEMY + 0x32, 8, 30)
+        t.write(ENEMY + 0x14, 16, max(t.read(ENEMY + 0x14, 16), 500))
+    blk = None
+    if soul == BEAMSKEL:                                # a missile block in the beam's way (as a missile, 5)
+        hx, hy = him(t)
+        blk = ((hx - 84) // 16, (hy - 16) // 16)
+        r["block"] = (blk, t.read(clip_addr(t, *blk), 16))
+        if r["block"][1] == 0:
+            t.write(clip_addr(t, *blk), 16, MISSILE_BLOCK)
+    hx, hy, mp0, rows = throw(p, soul, 120, 130, keep)
+    if blk is not None and r["block"][1] == 0:
+        after = t.read(clip_addr(t, *blk), 16)
+        r["block_after"] = after
+        want(after != MISSILE_BLOCK, "B: the missile block in the beam's way did not break: %r", r["block"])
+    cost = int.from_bytes(img[RED_SOULS + p.delta - 0x08000000 + 16 * soul + 6:][:2], "little")
+    want(mp0 - rows[1]["mp"] == cost, "%s: UP+B did not throw for its cost (%d): MP %d -> %d", name, cost, mp0,
+         rows[1]["mp"])
+    tr = tracks(rows, kind)
+    want(len(tr) == 1, "%s: not one slot: %r", name, sorted(tr))
+    if len(tr) != 1:
+        return r
+    (k, lf), = tr.items()
+    r["last"] = lf[-1][0]
+    lost = [(f, s["age"]) for f, s in lf if s["age"] != f]
+    r["lost"] = lost[:3]
+    want(not lost, "%s: frames lost (its age stood still): %r", name, lost[:3])
+    if soul != DEMONLORD:
+        want(lf[-1][0] == life - 1, "%s: not out for its animation's %d frames: last %d", name, life, lf[-1][0])
+        bad = [(f, (s["x"] - (hx << 10)) / 1024 - 0.25, (s["y"] - (hy << 10)) / 1024) for f, s in lf
+               if ((s["x"] - (hx << 10)) / 1024 - 0.25, (s["y"] - (hy << 10)) / 1024) != (ax, ay)]
+        want(not bad, "%s: not at Aria's measured place with him: %r", name, bad[:3])
+    else:
+        fig = [(s["age"], (s["x"], s["y"])) for f, s in lf]
+        r["flame"] = []
+        bad = []
+        for f, s in lf:
+            if f in DEMON_FLAME_ARIA:
+                v = (s["x"] - (hx << 10)) / 1024 - 0.25
+                r["flame"].append((f, v))
+                if abs(v - DEMON_FLAME_ARIA[f]) > 0.001 or (s["y"] - (hy << 10)) / 1024 != -18:
+                    bad.append((f, v, DEMON_FLAME_ARIA[f]))
+        want(not bad and len(r["flame"]) >= 6, "%s: the flame is not at Aria's measured places: %r", name,
+             (bad[:3], r["flame"][:3]))
+        mbad = [(f, rows[f]["mtx"][31 - k], m) for f, m in DEMON_FLAME_MTX.items() if rows[f]["mtx"][31 - k] != m]
+        r["mtx_bad"] = mbad[:2]
+        want(not mbad, "D: the flame's matrices are not Aria's measured: %r", mbad[:2])
+        fo = [(f, [e for e in q["oam"] if e[5] == -1]) for f, q in ((f, rows[f]) for f in (30, 40))]
+        want(all(len(es) == 2 for f, es in fo), "D: the flame is not drawn as two 32 x 16 halves: %r", fo)
+    dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
+    r["dealt"] = dealt
+    want(len(dealt) == 1, "%s: the sprite in its box is not hit once: %r", name, dealt)
+    obad = []
+    for f, s in lf[:-1]:
+        q = rows[f + 1]
+        a = s["age"]
+        exp_o = []
+        if a < life:
+            px = (s["x"] if soul != DEMONLORD else (hx - 8) << 10) >> 10
+            py = (s["y"] if soul != DEMONLORD else (hy - 16) << 10) >> 10
+            x, y = px - q["cam"][0], py - q["cam"][1]
+            exp_o = [(x + a_, y + b, w, h, fl) for a_, b, w, h, fl in pieces(mirrored(parts(anim_at(seq, a)),
+                                                                                    not s["right"]))]
+        exp_o = sorted(e for e in exp_o if -64 < e[0] < 240 and -64 < e[1] < 160)
+        got = sorted((x, y, w, h, fl) for x, y, w, h, tl, fl, sm in q["oam"] if fl != -1)   # (the flame's apart)
+        if got != exp_o:
+            obad.append((f + 1, got[:3], exp_o[:3]))
+    r["oam_bad"] = obad[:2]
+    want(not obad, "%s: OAM is not the sprite data's frames on %d frames: %r", name, len(obad), obad[:1])
+    if soul == DEMONLORD:
+        want(rows[1]["snd"] == 0x1A4 and rows[28]["snd"] == 0x12A, "D: not Aria's 0x1A4 at the throw and 0x12A at the "
+             "flame (frame 28): %r", (rows[1]["snd"], rows[28]["snd"]))
+    else:
+        entry = 10 if soul == BEAMSKEL else 12
+        at = sum(d for _, d in seq[:entry])
+        r["hum_at"] = at
+        want(rows[1]["snd"] == 0x1A9 and rows[at]["snd"] == 0xCE, "%s: not Aria's 0x1A9 at the throw and the hum 0xCE "
+             "at its entry %d (frame %d): %r", name, entry, at, (rows[1]["snd"], rows[at]["snd"]))
+        r["hum_end"] = (hum_playing(t, img, p.delta), lf[-1][0])
+        want(r["hum_end"][0] is False, "%s: its hum still plays after it: %r", name, r["hum_end"])
+    for _ in range(20):
+        hold_him(t)
+        t.run(1)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5")
@@ -800,6 +940,8 @@ def session(img_path, out, want):
         res["M"] = part_web(p, img, want, MUDMAN)
         res["F"] = part_flea(p, img, want)
         res["E"] = part_eagle(p, img, want)
+        for soul in (BEAMSKEL, LEGION, DEMONLORD):
+            res["att-%d" % soul] = part_att(p, img, want, soul)
     finally:
         t.close()
     return res
