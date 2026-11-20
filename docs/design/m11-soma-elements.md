@@ -469,7 +469,9 @@ the Short Sword's plain 164 and no element song.
   `build/mut-shells-<name>/`): `old` (moto, arachnus, stabfan, stabdown, plasma, order), `one` (stabdown), `noorder`
   (order), `nostun` (moto, arachnus, ripper), `ripper` (ripper), `ghost` (ripper), `hitsound` (hitsound).
 - Changed checks: `soma-elements` (Aria's song for every index), `soma-fixes-1119b` (the Short Sword's plain 164),
-  `soma-levelup` (the song group 3 got on the kill frame: the killing hit's own song starts there too).
+  `soma-levelup` (song 188 among the songs started on the kill frame, every group whose header word changed: the
+  killing hit's own song starts there too; lane I's version, e21a0f1, taken here in place of 7eb820f's; PASS on both
+  bases, VERIFIED).
 - `make samus-mode` SHA-1 23e913cd9f8ba6d9f2b6a317067e94edb669f6f9; `make demo` 3a14981604bb0a39cd9788f7556e84de7b5f7b65.
 - Not done: Fusion's deflection spark; a thrown soul is not ended at a shell; the damage scale (section 10) and Black
   Panther against a Ripper (section 9) wait for the lead. The test images are removed. Nobody has played it.
