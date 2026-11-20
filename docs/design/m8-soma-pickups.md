@@ -1850,8 +1850,10 @@ block is under him, once lane O2 has built it (the lead, 2026-11-19: "Beam block
   about 7 blocks, INFERRED; any with the Giant Bat or Hippogryph); ladders climbed. Round 4's walk let him drift
   sideways in the air without end (it crossed Sector 1 room 13's five-block gap with no double jump).
 - **Blocks by the side he meets them** (the rule this round adds): a beam (shot) block beside or above him by any hit;
-  **under his feet only by the dive kick** (after the double jump), counted once `DIVE_KICK_BREAKS` is set (lane O2's
-  build; False here); a Speed Booster block beside him by Black Panther, struck from below by Hippogryph (26), never
+  **under his feet only by the dive kick**: Kicker Skeleton (ability soul 3) and Malphas's double jump, as lane O2
+  built it (7d246c3, `m8-soma-souls.md` 14 on its branch: every beam block the kick's box covers, 12 px below his feet,
+  breaks, and he rebounds; Zombie Officer's recovery also allows a kick in play, not counted); `DIVE_KICK_BREAKS` is
+  True since the coordinating session's word that it is built (2026-11-19); a Speed Booster block beside him by Black Panther, struck from below by Hippogryph (26), never
   from above; bomb blocks by Buer or Mandragora, Power Bomb blocks by Mandragora or **Bomber Armor** (added to the
   model: the lead, d14ef30), missile blocks by Slime, Screw Attack blocks by the Giant Ghost, from any side.
 - **Hatches** by MARS's levels, each its own (the levels a set; round 4's story kit "up to level n" still reads as
@@ -1888,9 +1890,12 @@ block is under him, once lane O2 has built it (the lead, 2026-11-19: "Beam block
   2/43's upper door (16, 5-8), 10 blocks over 2/43's floor: flight only (the Giant Bat at Zazabi, Hippogryph at
   Yakuza). **Why Zazabi is not**: every way down to it meets beam blocks under his feet: Sector 2 room 19's floor
   (10-13, 19-22) on the way to door 41, room 17's (34-35 and 39-40, 11-12) from door 93, room 32's pit (round 4's
-  walker). With `DIVE_KICK_BREAKS` set (lane O2's build) the same seed gathers 106 rows in 320 rooms before Mega-X,
-  levels 1-4, Zazabi, the Broadsword and Nettori's Joyeuse among seven heavy weapons (VERIFIED, run with
-  `kick_breaks=True`).
+  walker). **The kick does not open them for this seed**: Kicker Skeleton is at row 79, Sector 4 room 15 (44, 5),
+  whose only door is from 4/14, which the walk reaches only with the kick itself; so by the model he never gets it
+  (the whole game, with no stop at Mega-X, reaches 45 of the 123 rows). Given Kicker Skeleton from New, the same seed
+  gathers 106 rows before Mega-X, levels 1-4, Zazabi, the Broadsword and Nettori's Joyeuse among seven heavy weapons
+  (VERIFIED, run). **For the lead: Kicker Skeleton's spot is behind what only it opens** (by the model; a placement
+  question, nothing changed).
 - **The lead reached Zazabi in play** (the third playtest, 2026-11-19: "Zazabi doesn't grab Soma when he lands on
   him"): by a way neither this model nor the walker knows (ASSUMED: a soul thrown in an arc, or a block broken
   diagonally). The model stays strict; it errs toward "not reached", which only makes the logic ask more of a seed.
@@ -1969,8 +1974,14 @@ closes again within seconds). Legs `p11*` in `tools/spikes/soma-pickups/walk.py`
 2. **1/10 and 2/32, the blocks under his feet** (round 4's): beam blocks (1/10's 2 x 2 at (10-11, 11-12), clip
    `SHOT_BLOCK_NEVER_REFORM` kinds; 2/32's at (5-8, 27-28), `SHOT_BLOCK_NO_REFORM` kinds; VERIFIED, read), so the dive
    kick's; and so are the floors on both of the model's ways down to Zazabi (2/19's (10-13, 19-22), 2/17's (34-35 and
-   39-40, 11-12)). **Lane O2** (the kick breaking beam blocks it lands on); then **lane P** (a walker rule: the kick
-   aimed at a block under him, not built: the kick goes forward 4 px a frame, so the take-off is up and behind it).
+   39-40, 11-12)). **Lane O2 has built the kick's breaking** (7d246c3), and it opens both of the walker's blocks
+   (VERIFIED, a scratch probe on an image of this branch merged with 7d246c3, SHA-1
+   880b5a93568bbb6635cac2d7acb40c3c7f374ffb, not kept: Malphas and Kicker Skeleton poked, a double jump, DOWN+A):
+   **1/10**: standing on the 2 x 2 (10-11, 11-12), one kick breaks all four blocks and he drops to (11, 15);
+   **2/32**: the pit is four rows of beam blocks (5-8, 25-28); from its top the kick carries him forward into the
+   gap at (5, 25), the next two kicks break (5, 26) and (5, 27), and he falls through the pit's left column to row 38.
+   Left: **lane P** (a walker rule: the kick aimed at a block under him; it moves forward 4 px a frame, so the take-off
+   is up and behind it), and Kicker Skeleton itself, which the seed puts behind the kick (29.2).
 3. **2/0's tunnels** (round 4's): the bomb block at door 32's mouth (27, 38) is Buer's, and the walker now has a Buer
    rule; the leg reached the mouth and was cut by the time limit (not concluded: **lane P**, run again on a quieter
    machine). The Power Bomb tunnel (door 3) is not on the model's way to Zazabi.
@@ -2002,8 +2013,7 @@ closes again within seconds). Legs `p11*` in `tools/spikes/soma-pickups/walk.py`
   sign's code, `SOMA_PICKUPS` only); `make demo` 0c45ac0da21f1e0e33e4d82e457bbb01d0e6c373, the same as round 4's
   (`m8-soma-mode.md` 65.12): the change is inside `#ifdef SOMA_PICKUPS`.
 - **For lane I at the merges**: `soma_logic.py` `WAVE_BUILT` takes each of the twelve Wave Beam souls lanes O and O2
-  build; `DIVE_KICK_BREAKS` becomes True with lane O2's kick on beam blocks (then the seed's logic reaches Zazabi and
-  the Broadsword before Mega-X, 29.2). `soma_boss.py`'s `heavy_spot` and `place_mutation` (lane B's file) changed here.
+  build; `DIVE_KICK_BREAKS` is already True (lane O2's 7d246c3; the logic needs Kicker Skeleton and Malphas for it). `soma_boss.py`'s `heavy_spot` and `place_mutation` (lane B's file) changed here.
   Notes: the shared notes folder, `lane-P-r5.md`.
 - **For the lead** (each a Reading or a finding; nothing chosen):
   - the sign standing aside keeps its song and the 60 frames' stop, only the word and the sparkles stand aside (28);
@@ -2011,5 +2021,7 @@ closes again within seconds). Legs `p11*` in `tools/spikes/soma-pickups/walk.py`
     way (Black Panther), not a column struck from below (round 4's Hippogryph); unmeasured, unchanged (29.3);
   - in the logic Zazabi needs the dive kick's beam blocks (or flight), although the lead reached Zazabi in play: the
     model is strict where his reach is not known (29.2);
+  - Kicker Skeleton (row 79, Sector 4 room 15) is placed behind what only the kick opens, by the model; with it from
+    New the seed reaches Zazabi and 106 rows before Mega-X (29.2);
   - the walker's list by owner (30.2): lane O2 the kick on beam blocks; lane P its jump, slide-drop, throw and 2/5's
     jumps; lane E the damage at level 1.

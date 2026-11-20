@@ -68,6 +68,7 @@ GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
               "slide": [("ability soul", 1), ("blue soul", 2)],   # Skeleton Blaze; the Giant Bat's form
               "fly": [("blue soul", 2), ("ability soul", 4)]}     # the Giant Bat; Hippogryph
 MALPHAS = ("ability soul", 2)
+KICKER = ("ability soul", 3)                 # Kicker Skeleton: the dive kick (lane O2, m8-soma-souls.md 14)
 # Blocks he moves sideways in the air before he lands again: his jump carries him about 3.75 blocks (walk 1.5 px a
 # frame for the 40 frames of soma.c's jump, 4.953 px/f up against 0.2266 gravity), the double jump about 2 more
 # (INFERRED from soma.c's figures; the walker's flight simulation is the finer model).
@@ -82,7 +83,10 @@ WAVE = ("Altair", "Arachne", "Axe Armor", "Beam Skeleton", "Demon Lord", "Legion
 # built Axe Armor and Siren (m8-soma-souls.md 7.4). Round 5's lanes O and O2 build more: lane I brings this up to date
 # at their merges.
 WAVE_BUILT = ("Axe Armor", "Siren")
-DIVE_KICK_BREAKS = False                     # lane O2, round 5: the dive kick breaks a beam block it lands on
+# Lane O2, round 5 (7d246c3, m8-soma-souls.md 14): the dive kick breaks every beam (shot) block its box covers, 12 px
+# below his feet, and he rebounds off it; it needs Kicker Skeleton and a double jump (Malphas; Zombie Officer's
+# recovery also allows it in play, not counted here). Built: the coordinating session, 2026-11-19.
+DIVE_KICK_BREAKS = True
 
 
 class LogicError(RuntimeError):
@@ -423,11 +427,11 @@ def wave_souls(aria, built=WAVE_BUILT):
 
 
 def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None):
-    """His kit from what he owns: which blocks his souls break, Malphas's double jump, the dive kick (after the double
-    jump) as a beam-block breaker under him once built, his logical Wave Beam, the security levels."""
+    """His kit from what he owns: which blocks his souls break, Malphas's double jump, the dive kick (Kicker Skeleton,
+    after the double jump) as a beam-block breaker under him once built, his logical Wave Beam, the security levels."""
     kit = {g: any(x in owned for x in v) for g, v in GATE_SOULS.items()}
     kit["dj"] = MALPHAS in owned
-    kit["kick"] = (DIVE_KICK_BREAKS if kick_breaks is None else kick_breaks) and kit["dj"]
+    kit["kick"] = (DIVE_KICK_BREAKS if kick_breaks is None else kick_breaks) and kit["dj"] and KICKER in owned
     kit["wave"] = any(x in owned for x in wave)
     kit["levels"] = frozenset(levels)
     return kit

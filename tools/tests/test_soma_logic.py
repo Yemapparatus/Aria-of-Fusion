@@ -134,10 +134,12 @@ class TestBlocksBySide(unittest.TestCase):
                    "#######"])
         self.assertIn((5, 2), L.walk(rm, {}, {(1, 2)}))
 
-    def test_kick_only_with_the_double_jump_and_once_built(self):
-        self.assertFalse(L.kit_of(set(), kick_breaks=True)["kick"])               # no Malphas: no dive kick
-        self.assertTrue(L.kit_of({L.MALPHAS}, kick_breaks=True)["kick"])
-        self.assertFalse(L.kit_of({L.MALPHAS}, kick_breaks=False)["kick"])       # not built: not counted
+    def test_kick_only_with_kicker_skeleton_the_double_jump_and_once_built(self):
+        self.assertFalse(L.kit_of({L.KICKER}, kick_breaks=True)["kick"])          # no Malphas: no dive kick
+        self.assertFalse(L.kit_of({L.MALPHAS}, kick_breaks=True)["kick"])         # no Kicker Skeleton
+        self.assertTrue(L.kit_of({L.MALPHAS, L.KICKER}, kick_breaks=True)["kick"])
+        self.assertFalse(L.kit_of({L.MALPHAS, L.KICKER}, kick_breaks=False)["kick"])   # not built: not counted
+        self.assertEqual(L.KICKER, ("ability soul", 3))                           # Aria's ability soul 3
 
     def test_speed_blocks_beside_panther_below_hippogryph(self):
         wall = grid(["#######",
