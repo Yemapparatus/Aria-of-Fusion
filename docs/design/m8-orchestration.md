@@ -519,3 +519,12 @@ classifier, so it is the lead's to set in Settings.
   - **Reading:** a heavy weapon's charged swing is x5 too.
   - **Strength:** a charged level-1 Knife on a boss does about 37.5, where Samus's charged shot does 10 (lane R's
     figure): judge in play; a lower multiplier on bosses is one change.
+- **Lane S (bd2fe76, `m12-sax-soma.md` 13):** measured with Samus first: the SA-X's monster (600 HP) takes only the
+  charged beam; its Core-X is hurt only through its eye, by missiles. Built: the monster takes only his charged strikes
+  (the charged swing or a heavy weapon), the Core-X only his red souls; the mirror's dive kick. For the lead:
+  - **Reading:** the monster and Core-X on the bosses' list both ways: a charged Durandal swing takes 170 (four kill
+    the monster), a new Soma's charged Knife 37; and the monster's touch now costs him 89 HP instead of 13 (one line in
+    `boss.c` to undo). Confirm or reject.
+  - The mirror throwing **Catoblepas**: should it freeze or petrify him, slow him, or only hurt?
+  - **Alura Une and Persephone** for the mirror: should the SA-X heal, and on what scale?
+  - **Giant Ghost** for the mirror: a picture only, or should its body hurt him?
