@@ -40,7 +40,8 @@ typedef signed s32;
 /* An object: one of the sprite's frames at (x, y) (world px; with CD_REL from his whole pixel and feet). With CD_ROT
  * (lane O2c, Creaking Skull's neck, m8-soma-souls.md 27) it is turned as Aria's affine entities are: its place
  * (fx, fy) in 16.16 world px, its angle rot (0x10000 a turn) and OAM matrix mtx (CD_MTX_FREE + k: the k-th free one). */
-struct CdObj { s16 x, y; u8 frame, fl; u16 rot; u8 mtx, pad; s32 fx, fy; };
+struct CdObj { s16 x, y; u8 frame, fl; u16 rot; u8 mtx, pad; s32 fx, fy, sc; };   /* sc (lane O2d): a turned object's
+                                                                                * own scale, 16.16 (0: the drawer's) */
 struct Cd {                 /* at 0x03006C00 */
     u8 kind;                /* +0 the companion out (CD_* below), 0 none: the slot is held while it is set */
     u8 aff;                 /* +1 its parts affine with matrix 25 this frame (Aria: while it grows, at any scale) */
@@ -93,6 +94,15 @@ static u32 cg_obj(u32 i, struct CdObj *o);
 static u32 bg_obj(u32 i, struct CdObj *o);
 static u32 cs_obj(u32 i, struct CdObj *o);
 static u32 pe_obj(u32 i, struct CdObj *o);
+static u32 im_obj(u32 i, struct CdObj *o);
+static u32 al_obj(u32 i, struct CdObj *o);
+static u32 de_obj(u32 i, struct CdObj *o);
+extern const u8 soma_a_de_sheet[], soma_a_de_sprite[];
+extern const u16 soma_a_de_palette[];
+extern const u8 soma_a_al_sheet[], soma_a_al_sprite[];
+extern const u16 soma_a_al_palette[];
+extern const u8 soma_a_imp_sheet[], soma_a_imp_sprite[];
+extern const u16 soma_a_imp_palette[];
 
 struct CdGfx { const u8 *sheet; const u16 *pal; const u8 *sprite; u32 (*obj)(u32 i, struct CdObj *o); };
 static const struct CdGfx CD_GFX[] = {
@@ -104,6 +114,9 @@ static const struct CdGfx CD_GFX[] = {
     {soma_a_bg_sheet, soma_a_bg_palette, soma_a_bg_sprite, bg_obj},          /* CD_BIG_GOLEM: the golem (24) */
     {soma_a_cs_sheet, soma_a_cs_palette, soma_a_cs_sprite, cs_obj},          /* CD_SKULL: Creaking Skull's neck (27) */
     {soma_a_pe_sheet, soma_a_pe_palette, soma_a_pe_sprite, pe_obj},          /* CD_PERSEPHONE: the maid (28) */
+    {soma_a_imp_sheet, soma_a_imp_palette, soma_a_imp_sprite, im_obj},       /* CD_IMP: the familiar (lane O2d, 32) */
+    {soma_a_al_sheet, soma_a_al_palette, soma_a_al_sprite, al_obj},          /* CD_ALASTOR: the sword (lane O2d, 33) */
+    {soma_a_de_sheet, soma_a_de_palette, soma_a_de_sprite, de_obj},          /* CD_DEATH: his sickles (lane O2d, 34) */
 };
 #define CD_KINDS (sizeof(CD_GFX) / sizeof(CD_GFX[0]))
 #define CD_KNIGHT 1
@@ -113,6 +126,9 @@ static const struct CdGfx CD_GFX[] = {
 #define CD_BIG_GOLEM 5
 #define CD_SKULL 6
 #define CD_PERSEPHONE 7
+#define CD_IMP 8
+#define CD_ALASTOR 9
+#define CD_DEATH 10
 
 static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
@@ -348,7 +364,7 @@ static u32 cd_draw_rot(const struct CdObj *ob, const struct CdPc *pc, u32 n, u32
                        s32 bgx, s32 bgy, s16 *fm)
 {
     u32 i, mir = ob->fl & CD_MIRROR, m = ob->mtx;
-    s32 sn = sine16(ob->rot), cs = sine16(ob->rot + 0x4000), sx = (s32)CD.sx << 4, m0, m1, m2, m3;
+    s32 sn = sine16(ob->rot), cs = sine16(ob->rot + 0x4000), sx = ob->sc ? ob->sc : (s32)CD.sx << 4, m0, m1, m2, m3;
     /* Aria's forward matrix (sub_0803E968, read): 8.8 of the scale times 8.8 of the cosine and sine, exact at the four
      * right angles; the part's middle on the screen the floor of the 16.16 place plus it (fitted to Aria's measured
      * entries: every full-size frame exact, 9 of 51 growing frames one part 1 px off) */
@@ -436,7 +452,7 @@ u32 cd_draw(u32 slot, u32 prio)
     hy = S_Y >> 10;
     aff = CD.aff;
     n = cd_layout(g->sprite, mask, pc);
-    for (j = 0; j < CD_MAX_OBJS && g->obj(j, &ob); j++) {
+    for (j = 0; j < CD_MAX_OBJS && (ob.sc = 0, g->obj(j, &ob)); j++) {
         u32 mir = ob.fl & CD_MIRROR;
         if (ob.fl & CD_ROT) {
             slot = cd_draw_rot(&ob, pc, n, slot, base, row, prio, bgx, bgy, fm);
@@ -572,7 +588,8 @@ extern void souls_sk_off(void);
 
 /* The blue souls built here, bit n for Aria's equipped byte n (combat.c guard_step tests it). */
 #define BLUES_BUILT (1u << SOUL_WITCH | 1u << SOUL_BONE_PILLAR | 1u << SOUL_CAGNAZZO | 1u << SOUL_BIG_GOLEM \
-                     | 1u << 14 | 1u << 16 /* Creaking Skull, Persephone: lane O2c */)
+                     | 1u << 14 | 1u << 16 /* Creaking Skull, Persephone: lane O2c */ \
+                     | 1u << 22 | 1u << 23 | 1u << 24 /* Imp, Alastor, Death: lane O2d */)
 u32 blues_built(void) { return BLUES_BUILT; }
 
 /* ---- Shadow Knight (souls.c, section 9): its one object, from its own state ---- */
@@ -1499,6 +1516,691 @@ static u32 persephone_step(u32 on)
     return PE.state == 2 ? 1 : 0;
 }
 
+/* ==== Lane O2d (m8-soma-souls.md 32-34): the familiars Imp and Alastor, and Death's sickles ====
+ * What they share, Aria's (read): a familiar's home is his place (sub_0806CD38, sub_0806CD78: the player's 16.16 place)
+ * 40 px up; it flies toward a point by a part of its distance each frame (sub_0806E43C: the distance between whole pixels
+ * by the BIOS's Sqrt, shifted, along the BIOS's ArcTan2 of the whole-pixel difference, its speed the move); it chooses
+ * the nearest of Aria's four tracked enemies (sub_0802D484; on the station combat.c sc_blue_target's sprites, by the
+ * squared distance between whole pixels, the first of equals); RandomNumberGenerator's draws are the station's chance
+ * (his frame count hashed, as reds.c's). Each one's state lives at struct Cd +0x16 (its +0 nonzero while it is out) and,
+ * for its 16.16 words, from 0x03006C18 (word-aligned). */
+#define FAM_STATE (*(volatile u8 *)OWN)                  /* struct Cd +0x16: the familiar's state, 0 away */
+#define FAM_D (*(volatile u8 *)(OWN + 1))                /* +0x17: Aria's +0xD */
+#define FAM_BASE 0x03006C18                              /* its words, aligned */
+#define S_FRAMES (*(volatile u16 *)0x0300601C)           /* soma.c's frame count */
+extern u32 sc_blue_target(u32 i);                        /* combat.c (lane O2d) */
+
+/* The station's RandomNumberGenerator: his frame count and a salt, mixed (reds.c's chance). */
+static u32 fam_rand(u32 salt)
+{
+    u32 h = ((u32)S_FRAMES + 1) * 0x9E3779B1u + salt * 0x85EBCA77u;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    return h;
+}
+
+/* The BIOS's ArcTan2 (svc 0xA, as Aria calls it): the angle of (x, y), 0x10000 a turn. */
+static u32 fam_atan2(s32 x, s32 y)
+{
+    register s32 r0 asm("r0") = x;
+    register s32 r1 asm("r1") = y;
+    asm volatile("swi 0xA" : "+r"(r0), "+r"(r1) : : "r2", "r3", "memory");
+    return (u32)r0 & 0xFFFF;
+}
+
+static s32 trunc16(s32 v) { return v < 0 ? -((-v) >> 16) : v >> 16; }   /* Aria's whole pixel of a target's 16.16 */
+
+/* sub_0806E43C: a move from (*x, *y) toward (tx, ty) by its whole-pixel distance << 16 >> shift along ArcTan2 of the
+ * whole-pixel difference; *vx, *vy the move made; returns its speed. */
+static u32 fam_toward(volatile s32 *x, volatile s32 *y, volatile s32 *vx, volatile s32 *vy, s32 tx, s32 ty, u32 shift)
+{
+    s32 ex = *x, ey = *y, dx = (ex - tx) >> 16, dy = (ey - ty) >> 16, sp;
+    u32 a = fam_atan2((s16)(trunc16(tx) - (s16)(ex >> 16)), (s16)(trunc16(ty) - (s16)(ey >> 16)));
+    sp = (s32)(((u32)isqrt((u32)(dx * dx + dy * dy)) << 16) >> shift);
+    *x = ex + (sp >> 8) * (sine16((s32)a + 0x4000) >> 8);
+    *y = ey + (sp >> 8) * (sine16((s32)a) >> 8);
+    *vx = *x - ex;
+    *vy = *y - ey;
+    return (u32)sp;
+}
+
+/* sub_0806E3F8: the whole-pixel distance (each difference toward 0) << 16. */
+static u32 fam_dist(s32 ex, s32 ey, s32 tx, s32 ty)
+{
+    s32 dx = tx - ex >= 0 ? (tx - ex) >> 16 : -((ex - tx) >> 16);
+    s32 dy = ty - ey >= 0 ? (ty - ey) >> 16 : -((ey - ty) >> 16);
+    return isqrt((u32)(dx * dx + dy * dy)) << 16;
+}
+
+/* sub_0802D484: the nearest target (sprite slot + 1, 0 none) from the whole pixel (ex, ey). */
+static u32 fam_target(s32 ex, s32 ey)
+{
+    u32 i, best = 0, bd = 0xFFFFFFFFu;
+#ifdef BLUES_MUT_FAM_BLIND      /* the soma-souls-imp, -al and -de checks' breakage: no target is ever chosen */
+    return 0;
+#endif
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        s32 dx, dy;
+        u32 d;
+        if (!sc_blue_target(i))
+            continue;
+        dx = (s16)((*(volatile u16 *)(s + 4) >> 2) - ex);
+        dy = (s16)((*(volatile u16 *)(s + 2) >> 2) - ey);
+        d = (u32)(dx * dx + dy * dy);
+        if (bd > d) {
+            bd = d;
+            best = i + 1;
+        }
+    }
+    return best;
+}
+
+/* A target's 16.16 place (its origin, as Aria's entities' +0x40, +0x44), and whether it still has health. */
+static u32 fam_tgt(u32 t, s32 *x, s32 *y)
+{
+    volatile u8 *s;
+    if (!t || t > 24)
+        return 0;
+    s = sa_gSpriteData + (t - 1) * 0x38;
+    *x = (s32)*(volatile u16 *)(s + 4) << 14;
+    *y = (s32)*(volatile u16 *)(s + 2) << 14;
+    return (*(volatile u16 *)s & 1) && *(volatile u16 *)(s + 0x14);
+}
+
+/* A door (lane O2d): the familiars' world places are kept about him across a room change, as Aria's entities keep
+ * their place on the screen (its entities' places are the screen's) while the station's are the room's (a Reading: no
+ * room change was measured in Aria with one out). IWRAM 0x03006E3A-0x03006E3F: the room and his whole pixel at the
+ * familiar's last frame. Returns 1 at a room change, with his move in 16.16. */
+#define FR_AREA (*(volatile u8 *)0x03006E3A)
+#define FR_ROOM (*(volatile u8 *)0x03006E3B)
+#define FR_X (*(volatile s16 *)0x03006E3C)
+#define FR_Y (*(volatile s16 *)0x03006E3E)
+static u32 fam_door(s32 *dx, s32 *dy)
+{
+    s32 x = S_X >> 10, y = S_Y >> 10;
+    u32 moved = FR_AREA != F_AREA || FR_ROOM != F_ROOM;
+    *dx = (x - FR_X) << 16;
+    *dy = (y - FR_Y) << 16;
+    FR_AREA = F_AREA;
+    FR_ROOM = F_ROOM;
+    FR_X = (s16)x;
+    FR_Y = (s16)y;
+#ifdef BLUES_MUT_FAM_NODOOR     /* the soma-souls-imp check's breakage: their places not kept about him at a door */
+    moved = 0;
+#endif
+    return moved;
+}
+
+/* His home for a familiar: his 16.16 place, 40 px up. */
+static void fam_home(s32 *x, s32 *y)
+{
+    *x = S_X << 6;
+    *y = (S_Y << 6) - (40 << 16);
+}
+
+/* ---- Imp (blue soul 22; m8-soma-souls.md 32): the familiar that flies at enemies ----
+ * Aria (SkillImpUse 0x080310AC, read; measured with tools/spikes/soma-souls/blue_soul.py 22, the castle's first room
+ * facing left (--tag M) and the room right of it facing right with its two zombies (--tag Z), build/soma-combat/
+ * blue-22M/, blue-22Z/): R calls it and R again sends it away (record +5 = 2), 1 MP every 20 frames (+4 = 3). Called:
+ * song 0x19E, sheet 0x081E317C, colours 0x0820B6DC, sprite 0x08237AC4, animation 0 looped (61 frames: frames 2, 3, 4 by
+ * turns, then 5, each with its own box), the guardians' base 15 (gEwramData + 0x131C2) and elements Slash and Dark
+ * (+0x131C4 = 0x11, measured on the press frame), their wait 60 (sub_08042A54(2, 0x3C)); it starts at his whole pixel
+ * and feet - 16, his flip, rising 0.25 px. States: 2 flies home (his place 40 px up) by 1/32 of its distance a frame,
+ * its flip by its move (0x40, mirrored: its pictures face left, while it moves right or not at all), until that move is
+ * under 0.5 px: state 3 hovers (+0xD counted up: moves sin(d/256 of a turn) / 4 across and sin(d/128 + 3/4) / 4 down, a
+ * figure of eight 20 px wide) until more than 48 px from home (state 2); by chance (1 in 256 a frame in state 2, 2 in
+ * 256 in state 3) state 4 looks for the nearest enemy: none, state 2 and +0xD 128; one, state 5 flies at a point 16 to
+ * 23 px over it by 1/16 of the distance a frame, for +0xD frames (the hover's count) or until its move is under 1/4 px or
+ * the enemy has no health, then state 2. Its box is its frame's (sub_0802E1D0), mirrored with it, a guardian's hit
+ * (kind 6) live in every state. Sent away (R, or MP gone): state 6 for 16 frames where it is, not animated, drawn every
+ * other frame (its +0xF 1) from the first, its box still live; then deleted.
+ * On the station: the same (its whole pixel and frame drawn by the drawer, the box through combat.c sc_blue_box: base
+ * 15, a sprite once every 61 frames); the enemies Fusion's sprites on the screen that a blue soul hurts (combat.c
+ * sc_blue_target), their origin its point; chance the station's. */
+#define SOUL_IMP 22
+#define IM_BASE 15
+#define IM_COOL 61
+#define IM_SONG 0x19E
+#define IM_LOOP 61                                       /* animation 0's frames */
+#define IM_FADE 16
+struct Im {                 /* 0x03006C18 (struct Cd +0x18), its state at +0x16 (FAM_STATE), +0xD at +0x17 (FAM_D) */
+    s32 x, y;               /* +0 +4 its place, 16.16 world px */
+    s32 vx, vy;             /* +8 +0xC its last move, 16.16 */
+    u8 t;                   /* +0x10 frames of its animation */
+    u8 frame;               /* +0x11 Aria's frame of this frame */
+    u8 right;               /* +0x12 its flip (Aria's 0x40): mirrored */
+    u8 starts;              /* +0x13 combat.c's G.starts when it was called */
+    u8 target;              /* +0x14 the sprite it flies at, slot + 1 */
+    s8 off;                 /* +0x15 its point over the sprite, px */
+    u8 seeks;               /* +0x16 times it looked for an enemy (diagnostic, wraps) */
+    u8 chases;              /* +0x17 times it found one (diagnostic, wraps) */
+};
+#define IM (*(volatile struct Im *)FAM_BASE)
+
+static u32 im_obj(u32 i, struct CdObj *o)
+{
+    if (i || !FAM_STATE)
+        return 0;
+#ifndef BLUES_MUT_IM_NOBLINK    /* the soma-souls-imp check's breakage: drawn every frame as it goes */
+    if (FAM_STATE == 6 && !(FAM_D & 1))
+        return 0;                                       /* drawn every other frame as it goes, from the first */
+#endif
+    o->x = (s16)(IM.x >> 16);
+    o->y = (s16)(IM.y >> 16);
+    o->frame = IM.frame;
+    o->fl = (u8)(IM.right ? CD_MIRROR : 0);             /* its pictures face left */
+    return 1;
+}
+
+static u32 imp_step(u32 on)
+{
+    s32 hx, hy, tx, ty;
+    u32 sp;
+    if (on == 1 && (!FAM_STATE || IM.starts != G_STARTS)) {
+        IM.starts = G_STARTS;                           /* called: Aria's states 0 and 1 */
+        IM.x = (S_X >> 10) << 16;
+        IM.y = ((S_Y >> 10) - 16) << 16;
+        IM.vx = 0;
+        IM.vy = -0x4000;
+        IM.right = (DIR & KEY_RIGHT) == 0;              /* his flip (0x40 facing left) */
+        IM.t = 0;
+        IM.target = 0;
+        FAM_D = 0;
+        IM.y += IM.vy;
+        FAM_STATE = 2;
+        fam_door(&hx, &hy);
+        cd_begin(CD_IMP);
+        song(IM_SONG);
+    } else if (!FAM_STATE) {
+        return 0;
+    } else {
+        if (fam_door(&hx, &hy)) {
+            IM.x += hx;                                 /* a door: kept about him, its enemy left behind */
+            IM.y += hy;
+            if (FAM_STATE == 4 || FAM_STATE == 5)
+                FAM_STATE = 2;
+        }
+        if (FAM_STATE < 6 && on != 1) {
+            FAM_STATE = 6;                              /* sent away (R, or his MP gone) */
+            FAM_D = IM_FADE;
+        }
+        fam_home(&hx, &hy);
+        switch (FAM_STATE) {
+        case 2:
+            if (!(fam_rand(22) & 0xFF)) {
+                FAM_STATE = 4;
+                break;
+            }
+            sp = fam_toward(&IM.x, &IM.y, &IM.vx, &IM.vy, hx, hy, 5);
+            IM.right = IM.vx >= 0;
+            if (sp <= 0x7FFF)
+                FAM_STATE = 3;
+            break;
+        case 3:
+            if ((fam_rand(22) & 0xFF) <= 1) {
+                FAM_STATE = 4;
+                break;
+            }
+            FAM_D = (u8)(FAM_D + 1);
+            IM.vx = sine16(FAM_D << 8) / 4;
+            IM.vy = sine16((FAM_D << 9) + 0xC000) / 4;
+            IM.x += IM.vx;
+            IM.y += IM.vy;
+            if (fam_dist(IM.x, IM.y, hx, hy) > 0x300000)
+                FAM_STATE = 2;
+            break;
+        case 4:
+            IM.seeks++;
+            IM.target = (u8)fam_target(IM.x >> 16, IM.y >> 16);
+            if (!IM.target) {
+                FAM_STATE = 2;
+                FAM_D = 0x80;
+                break;
+            }
+            IM.chases++;
+            IM.off = (s8)-(s32)((fam_rand(23) & 7) + 0x10);
+            FAM_STATE = 5;
+            /* fall through */
+        case 5:
+            FAM_D = (u8)(FAM_D - 1);
+            if (!fam_tgt(IM.target, &tx, &ty) || !FAM_D) {
+                FAM_STATE = 2;
+                break;
+            }
+            sp = fam_toward(&IM.x, &IM.y, &IM.vx, &IM.vy, tx, ty + (IM.off << 16), 4);
+            IM.right = IM.vx >= 0;
+            if (sp <= 0x3FFF)
+                FAM_STATE = 2;
+            break;
+        case 6:
+            if (!FAM_D) {
+                FAM_STATE = 0;
+                cd_end();
+                return 0;
+            }
+            FAM_D--;
+            break;
+        }
+        if (FAM_STATE != 6 && ++IM.t >= IM_LOOP * 4)
+            IM.t -= IM_LOOP * 4;                        /* kept below 255 */
+    }
+    if (FAM_STATE != 6)
+        IM.frame = (u8)cd_anim_frame(soma_a_imp_sprite, 0, IM.t % IM_LOOP);
+    {
+        const u8 *bx = cd_frame_box(soma_a_imp_sprite, IM.frame);
+        if (bx) {
+            s32 x = IM.x >> 16, y = IM.y >> 16, l = (s8)bx[0], r = (s8)bx[0] + bx[2];
+            if (IM.right) {                             /* mirrored with it (sub_080415A8) */
+                s32 m = -r;
+                r = -l;
+                l = m;
+            }
+#ifndef BLUES_MUT_FAM_HARMLESS  /* the familiars' checks' breakage: their boxes hurt nothing */
+            sc_blue_box((x + l) << 2, (x + r) << 2, (y + (s8)bx[1]) << 2, (y + (s8)bx[1] + bx[3]) << 2, IM_BASE,
+                        IM_COOL);
+#endif
+        }
+    }
+    cd_scale(0x1000, 0x1000, 0);
+    return FAM_STATE == 6 ? 2 : 1;
+}
+
+/* ---- Alastor (blue soul 23; m8-soma-souls.md 33): the sword that spins at enemies ----
+ * Aria (SkillAlastorUse 0x080314AC, read; measured with tools/spikes/soma-souls/blue_soul.py 23 facing left with no
+ * enemy (--tag M) and facing right in the zombies' room (--tag Z), build/soma-combat/blue-23M/, blue-23Z/; the model
+ * tools/emu_checks/_familiar.py equals both runs on every step, its matrix and its box): R calls it and R again sends it
+ * away (record +5 = 2), 1 MP every 20 frames (+4 = 3). Called (an OAM matrix of its own, sub_0803E654; none free: it
+ * deletes itself): song 0x19E, sheet 0x081E3980, colours 0x0820B700, sprite 0x08237AFC (one frame: two 32 x 32 parts,
+ * a sword 64 px tall, its point up), the guardians' base 25, elements Slash (+0x131C4 = 1, measured), wait 60; at his
+ * whole pixel and feet - 16, its flip the opposite of his (its +0x2E, the spin, 0x100 a frame, -0x100 when he faces
+ * left). States: 1 grows (+0x28 by 0x1000 a frame, turning by the spin) until over 0xFFFF; 2 flies home (his place 40
+ * px up) by 1/32 of the distance (sub_0806E43C), tilting with its +0xD (+ sin(+0xD << 9) / 512) and with its move (+
+ * move >> 8, while that keeps it within 0x2000 of upright); its move under 0.5 px: state 3 hovers (+0xD + 1; down cos(
+ * +0xD << 8) / 4, its sideways move 63/64 of the last) until more than 48 px from home; by chance (1 in 128 a frame in
+ * state 2, 2 in 128 in 3) state 4 looks for the nearest enemy: none, state 2 and +0xD 128; one, a point 0 to 15 px over
+ * it, state 5: by 1/32 of the distance a frame, spinning (+ the move >> 6 + 4 x the spin), for +0xD frames, until its
+ * move is under 1/8 px or the enemy has no health (state 2). Its box (kind 6, a guardian's hit) is live only in state
+ * 5 and on the frame state 5 ends: 20 x 20 at 16 px along its angle - 1/4 turn (the sword's point), each figure toward
+ * 0. Sent away: state 6 shrinks (0x1000 a frame) spinning 16 x the spin, its box as it was, then it is deleted.
+ * On the station: the same, drawn by the drawer turned (cd_draw_rot) with OAM matrix 25 and its own scale; the box
+ * through combat.c sc_blue_box (base 25, a sprite once every 61 frames); the enemies combat.c sc_blue_target's. */
+#define SOUL_ALASTOR 23
+#define AL_BASE 25
+#define AL_COOL 61
+#define AL_SONG 0x19E
+struct Al {                 /* 0x03006C18 (struct Cd +0x18), its state at +0x16 (FAM_STATE), +0xD at +0x17 (FAM_D) */
+    s32 x, y;               /* +0 +4 its place, 16.16 world px */
+    s32 vx, vy;             /* +8 +0xC its last move, 16.16 */
+    s32 scale;              /* +0x10 Aria's +0x28, 16.16 */
+    u16 rot;                /* +0x14 its angle, Aria's +0x2C */
+    s16 spin;               /* +0x16 Aria's +0x2E */
+    u8 right;               /* +0x18 its flip (Aria's 0x40): mirrored */
+    u8 starts;              /* +0x19 combat.c's G.starts when it was called */
+    u8 target;              /* +0x1A the sprite it flies at, slot + 1 */
+    s8 off;                 /* +0x1B its point over the sprite, px */
+    s8 bx, by;              /* +0x1C +0x1D its box's middle about it, px */
+    u8 boxon;               /* +0x1E its box live (Aria's +0x72 bit 1 clear) */
+    u8 seeks;               /* +0x1F times it looked for an enemy (diagnostic, wraps) */
+};
+#define AL (*(volatile struct Al *)FAM_BASE)
+
+static u32 al_obj(u32 i, struct CdObj *o)
+{
+    if (i || !FAM_STATE || AL.scale <= 0)
+        return 0;
+    o->x = 0;
+    o->y = 0;
+    o->frame = 0;
+    o->fl = (u8)(CD_ROT | (AL.right ? CD_MIRROR : 0));
+    o->rot = AL.rot;
+    o->mtx = CD_MATRIX;
+    o->fx = AL.x;
+    o->fy = AL.y;
+    o->sc = AL.scale;
+    return 1;
+}
+
+static u32 alastor_step(u32 on)
+{
+    s32 hx, hy, tx, ty, v;
+    u32 sp;
+    if (on == 1 && (!FAM_STATE || AL.starts != G_STARTS)) {
+        u32 left = !(DIR & KEY_RIGHT);
+        AL.starts = G_STARTS;                           /* called: Aria's state 0 */
+        AL.x = (S_X >> 10) << 16;
+        AL.y = ((S_Y >> 10) - 16) << 16;
+        AL.vx = 0;
+        AL.vy = 0;
+        AL.scale = 0;
+        AL.rot = 0;
+        AL.spin = (s16)(left ? -0x100 : 0x100);
+        AL.right = (u8)!left;                           /* the opposite of his flip (0x40 facing left) */
+#ifdef BLUES_MUT_AL_SAMEFLIP    /* the soma-souls-al check's breakage: its flip his own (not Aria's opposite) */
+        AL.right = (u8)left;
+#endif
+        AL.target = 0;
+        AL.boxon = 0;
+        FAM_D = 0;
+        FAM_STATE = 1;
+        fam_door(&hx, &hy);
+        cd_begin(CD_ALASTOR);
+        song(AL_SONG);
+    } else if (!FAM_STATE) {
+        return 0;
+    } else {
+        if (fam_door(&hx, &hy)) {
+            AL.x += hx;                                 /* a door: kept about him, its enemy left behind */
+            AL.y += hy;
+            if (FAM_STATE == 4 || FAM_STATE == 5) {
+                FAM_STATE = 2;
+                AL.boxon = 0;
+            }
+        }
+        if (FAM_STATE < 6 && on != 1)
+            FAM_STATE = 6;                              /* sent away (R, or his MP gone) */
+    }
+    fam_home(&hx, &hy);
+    switch (FAM_STATE) {
+    case 1:
+        AL.rot = (u16)(AL.rot + AL.spin);
+        if (AL.scale > 0xFFFF)
+            FAM_STATE = 2;
+        else
+            AL.scale += 0x1000;
+        break;
+    case 2:
+        AL.boxon = 0;
+        if (!(fam_rand(22) & 0x7F)) {
+            FAM_STATE = 4;
+            break;
+        }
+        sp = fam_toward(&AL.x, &AL.y, &AL.vx, &AL.vy, hx, hy, 5);
+        FAM_D = (u8)(FAM_D + 1);
+        v = sine16(FAM_D << 9);
+        v = (v < 0 ? v + 0x1FF : v) >> 9;
+        v += AL.rot;
+        if (AL.vx >= 0) {
+            if ((s16)v <= 0x1FFF)
+                v += AL.vx >> 8;                        /* it leans with its move, to 1/8 turn */
+        } else if ((s16)v > -0x2000) {
+            v += (AL.vx + 0xFF) >> 8;
+        }
+        AL.rot = (u16)v;
+        if (sp <= 0x7FFF)
+            FAM_STATE = 3;
+        break;
+    case 3:
+        AL.boxon = 0;
+        if ((fam_rand(22) & 0x7F) <= 1) {
+            FAM_STATE = 4;
+            break;
+        }
+        FAM_D = (u8)(FAM_D + 1);
+        AL.vy = sine16((FAM_D << 8) + 0x4000) / 4;
+        AL.vx = AL.vx * 63 / 64;                        /* sub_0806D490(e, 0x40) */
+        if (AL.vx > 0x20000)
+            AL.vx = 0x20000;
+        if (AL.vy > 0x20000)
+            AL.vy = 0x20000;
+        AL.x += AL.vx;
+        AL.y += AL.vy;
+        if (fam_dist(AL.x, AL.y, hx, hy) > 0x300000)
+            FAM_STATE = 2;
+        break;
+    case 4:
+        AL.seeks++;
+        AL.target = (u8)fam_target(AL.x >> 16, AL.y >> 16);
+        if (!AL.target) {
+            FAM_STATE = 2;
+            FAM_D = 0x80;
+            break;
+        }
+        AL.off = (s8)-(s32)(fam_rand(23) & 0xF);
+        FAM_STATE = 5;
+        /* fall through */
+    case 5:
+        AL.boxon = 1;                                   /* its box live from here (and on the frame this ends) */
+        FAM_D = (u8)(FAM_D - 1);
+        if (!fam_tgt(AL.target, &tx, &ty) || !FAM_D) {
+            FAM_STATE = 2;
+            break;
+        }
+        sp = fam_toward(&AL.x, &AL.y, &AL.vx, &AL.vy, tx, ty + (AL.off << 16), 5);
+        v = AL.vx;
+        AL.rot = (u16)(AL.rot + ((v < 0 ? v + 0x3F : v) >> 6) + (AL.spin << 2));
+        if (sp <= 0x1FFF)
+            FAM_STATE = 2;
+        break;
+    case 6:
+        AL.rot = (u16)(AL.rot + (AL.spin << 4));
+        if (AL.scale <= 0) {
+            FAM_STATE = 0;
+            cd_end();
+            return 0;
+        }
+        AL.scale -= 0x1000;
+        break;
+    }
+    if (FAM_STATE == 5) {                               /* its box at the point: 16 px along rot - 1/4 turn */
+        s32 a = (s16)(AL.rot - 0x4000), c = sine16(a + 0x4000) << 4, sn = sine16(a) << 4;
+        AL.bx = (s8)(c < 0 ? -((-c) >> 16) : c >> 16);
+        AL.by = (s8)(sn < 0 ? -((-sn) >> 16) : sn >> 16);
+    }
+#ifndef BLUES_MUT_FAM_HARMLESS
+    if (AL.boxon) {
+        s32 x = (AL.x >> 16) + AL.bx, y = (AL.y >> 16) + AL.by;
+        sc_blue_box((x - 10) << 2, (x + 10) << 2, (y - 10) << 2, (y + 10) << 2, AL_BASE, AL_COOL);
+    }
+#endif
+    cd_scale(0x1000, 0x1000, 0);
+    return FAM_STATE == 6 ? 2 : 1;
+}
+
+/* ---- Death (blue soul 24; m8-soma-souls.md 34): his sickles ----
+ * Aria (SkillDeathUse 0x08030518 and its sickle sub_08030238, read; measured with tools/spikes/soma-souls/blue_soul.py
+ * 24 facing left with no enemy (--tag M) and facing right in the zombies' room (--tag Z), build/soma-combat/blue-24M/,
+ * blue-24Z/; the model tools/emu_checks/_familiar.py equals every sickle's every step of both runs): R calls it and R
+ * again deletes it and every sickle at once (record +5 = 2; its upkeep sub_0802DE5C), 1 MP every 6 frames (+4 = 10).
+ * Called: the guardians' base 20, elements Slash (+0x131C4 = 1, measured), wait 20 (sub_08042A54(2, 0x14)); its main
+ * entity, not drawn, stands at his whole pixel and feet - 32 and counts +0xD from 8: at 0 a sickle (sub_0802DD00: up to
+ * seven children) at the main's whole pixel + (chance & 63) - 32 each way, +0xD 56 again. A sickle (sheet 0x081E2174,
+ * colours 0x0820B694, sprite 0x08237770, an OAM matrix of its own): its angle and heading one draw of chance, its flip
+ * another (spin -0x900 a frame, +0x900 flipped), song 0x96; state 1 grows (+0x28 by 0x2000 to 0x10000) and turns by the
+ * spin while its animation 0 plays once (frames 0-6: 26 counts); as it ends (its 25th count) the nearest tracked enemy:
+ * state 2 if one, else 3; its box (-8, -8, 16, 16), a guardian's hit, live from then; +0xD 64. Each frame after, its
+ * speed + 1/8 px to 2 px, its angle + the spin, and it moves by the speed along its heading: in state 2 the heading
+ * turns 0x555 toward the enemy (sub_0802D408 with its s16 heading), for 64 frames or until the enemy has no health
+ * (state 3); in state 3 the heading turns spin / 16 a frame (a wide circle). More than 16 px off the screen
+ * (sub_0806D128(e, 1)) it is deleted.
+ * On the station: the same; at most three sickles at once (Aria: seven; three at most in both runs), each drawn turned by
+ * the drawer with its own scale (matrix 25 for the first drawn, the two highest empty Fusion sprite slots' for the
+ * others, as Creaking Skull's), its box through combat.c sc_blue_box (base 20, a sprite once every 21 frames). */
+#define SOUL_DEATH 24
+#define DE_BASE 20
+#define DE_COOL 21
+#define DE_SONG 0x96
+#define DE_EVERY 0x38
+#define DE_FIRST 8
+#define DE_UP 32
+#define DE_ANIM_END 25                                   /* its animation 0's 26 counts end on the 25th */
+#define DE_SEEK 0x40
+#define DE_N 3
+struct DeS {                /* a sickle, 20 B (word-aligned) */
+    s32 x, y;               /* +0 +4 its place, 16.16 world px */
+    u16 rot, head;          /* +8 +0xA its angle (Aria's +0x2C) and heading (+0x34) */
+    u8 st;                  /* +0xC 0 none, 1 its animation, 2 at an enemy, 3 on its way */
+    u8 right;               /* +0xD its flip (spin +0x900, else -0x900) */
+    u8 age;                 /* +0xE counts of its animation */
+    u8 sc;                  /* +0xF its scale in 0x2000 steps (8 full) */
+    u8 spd;                 /* +0x10 its speed in 0x2000 steps (16: 2 px) */
+    u8 d;                   /* +0x11 frames it may still seek (+0xD) */
+    u8 target;              /* +0x12 the sprite it seeks, slot + 1 */
+    u8 pad;
+};
+#define DE_S(k) ((volatile struct DeS *)((k) < 2 ? FAM_BASE + 20 * (k) : 0x03006E24))   /* two in O2's range, one in O2b's */
+#define DE_STARTS (*(volatile u8 *)0x03006E38)           /* combat.c's G.starts when it was called */
+#define DE_MADE (*(volatile u8 *)0x03006E39)             /* sickles made (diagnostic, wraps) */
+
+static u32 de_obj(u32 i, struct CdObj *o)
+{
+    u32 k, n = 0;
+    if (!FAM_STATE)
+        return 0;
+    for (k = 0; k < DE_N; k++) {
+        volatile struct DeS *s = DE_S(k);
+        u32 age;
+        if (!s->st || n++ != i)
+            continue;
+        age = s->age < DE_ANIM_END ? s->age : DE_ANIM_END;
+        o->x = 0;
+        o->y = 0;
+        o->frame = (u8)cd_anim_frame(soma_a_de_sprite, 0, age);
+        o->fl = (u8)(CD_ROT | (s->right ? CD_MIRROR : 0));
+        o->rot = s->rot;
+        o->mtx = (u8)(i ? CD_MTX_FREE + i - 1 : CD_MATRIX);
+        o->fx = s->x;
+        o->fy = s->y;
+        o->sc = (s32)s->sc << 13;
+        return 1;
+    }
+    return 0;
+}
+
+static void de_all_off(void)
+{
+    u32 k;
+    for (k = 0; k < DE_N; k++)
+        DE_S(k)->st = 0;
+}
+
+/* More than 16 px off the screen: deleted (sub_0806D128(e, 1), after each of its frames). */
+static u32 de_gone(volatile struct DeS *s)
+{
+    s32 x = (s->x >> 16) - (sa_gBg1XPosition >> 2), y = (s->y >> 16) - (sa_gBg1YPosition >> 2);
+    if (x < -16 || x > 256 || y < -16 || y > 176) {
+        s->st = 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* One frame of a sickle after its first (sub_08030238's states 1-3). */
+static void de_sickle(volatile struct DeS *s)
+{
+    s32 spin = s->right ? 0x900 : -0x900, sp, vx, vy, tx, ty;
+    if (s->st == 1) {
+        s->age++;
+        if (s->sc < 8)
+            s->sc++;                                    /* +0x28 + 0x2000 while 0xFFFF or less */
+        s->rot = (u16)(s->rot + spin);
+        if (s->age == DE_ANIM_END) {                    /* its animation ends: an enemy, and its box from now */
+            s->target = (u8)fam_target(s->x >> 16, s->y >> 16);
+            s->st = s->target ? 2 : 3;
+            s->d = DE_SEEK;
+        }
+    } else {
+        if (s->spd < 16)
+            s->spd++;                                   /* +0x1C + 0x2000 while 0x1FFFF or less */
+        sp = (s32)s->spd << 13;
+        if (s->st == 2) {                               /* sub_0802D408: 0x555 toward it, its heading as an s16 */
+            s32 a, ang = (s16)s->head, d;
+            fam_tgt(s->target, &tx, &ty);
+            a = (s32)fam_atan2((s16)(trunc16(tx) - (s16)(s->x >> 16)), (s16)(trunc16(ty) - (s16)(s->y >> 16)));
+            d = a - ang;
+            if (d > 0)
+                ang = d <= 0x7FFF ? ang + 0x555 : ang - 0x555;
+            else
+                ang = d >= -0x8000 ? ang - 0x555 : ang + 0x555;
+            s->head = (u16)ang;
+        } else {
+#ifndef BLUES_MUT_DE_STRAIGHT   /* the soma-souls-de check's breakage: it flies straight on its way */
+            s->head = (u16)(s->head + ((spin < 0 ? spin + 0xF : spin) >> 4));
+#endif
+        }
+        s->rot = (u16)(s->rot + spin);
+        vx = (sine16((s16)s->head + 0x4000) >> 8) * (sp >> 8);
+        vy = (sine16((s16)s->head) >> 8) * (sp >> 8);
+        s->x += vx > 0x80000 ? 0x80000 : vx;
+        s->y += vy > 0x80000 ? 0x80000 : vy;
+        if (s->st == 2) {
+            s->d--;
+            if (!fam_tgt(s->target, &tx, &ty) || !s->d)
+                s->st = 3;
+        }
+    }
+    if (de_gone(s))
+        return;
+#ifndef BLUES_MUT_FAM_HARMLESS
+    if (s->st >= 2) {
+        s32 x = s->x >> 16, y = s->y >> 16;
+        sc_blue_box((x - 8) << 2, (x + 8) << 2, (y - 8) << 2, (y + 8) << 2, DE_BASE, DE_COOL);
+    }
+#endif
+}
+
+static u32 death_step(u32 on)
+{
+    u32 k;
+    s32 dx, dy;
+    if (on != 1) {
+        if (FAM_STATE) {
+            FAM_STATE = 0;                              /* Aria deletes it and every sickle at once */
+            de_all_off();
+            cd_end();
+        }
+        return 0;
+    }
+    if (!FAM_STATE || DE_STARTS != G_STARTS) {
+        DE_STARTS = G_STARTS;
+        FAM_STATE = 1;
+        FAM_D = DE_FIRST;
+        de_all_off();
+        fam_door(&dx, &dy);
+        cd_begin(CD_DEATH);
+    } else {
+        if (fam_door(&dx, &dy))
+            for (k = 0; k < DE_N; k++) {                /* a door: kept about him, their enemies left behind */
+                volatile struct DeS *s = DE_S(k);
+                s->x += dx;
+                s->y += dy;
+                if (s->st == 2)
+                    s->st = 3;
+            }
+        for (k = 0; k < DE_N; k++)                      /* the sickles out (each after its first frame) */
+            if (DE_S(k)->st)
+                de_sickle(DE_S(k));
+    }
+    FAM_D = (u8)(FAM_D - 1);                            /* the main: a sickle when its count runs out */
+    if (!FAM_D) {
+        FAM_D = DE_EVERY;
+        for (k = 0; k < DE_N && DE_S(k)->st; k++)
+            ;
+        if (k < DE_N) {                                 /* (three out: none made; Aria makes up to seven) */
+            volatile struct DeS *s = DE_S(k);
+            s32 x = (S_X >> 10) + (s32)(fam_rand(24) & 0x3F) - 32, y = (S_Y >> 10) - DE_UP + (s32)(fam_rand(25) & 0x3F) - 32;
+            u32 r = fam_rand(26) & 0xFFFF;
+            s->right = (u8)(fam_rand(27) & 1);
+            s->x = x << 16;
+            s->y = y << 16;
+            s->head = (u16)r;
+            s->rot = (u16)(r + (s->right ? 0x900 : -0x900));    /* its first frame: + the spin */
+            s->st = 1;
+            s->age = 0;
+            s->sc = 1;
+            s->spd = 0;
+            s->d = 0;
+            s->target = 0;
+            DE_MADE++;
+            song(DE_SONG);
+            de_gone(s);
+        }
+    }
+    cd_scale(0x1000, 0x1000, 0);
+    return 1;
+}
+
 /* combat.c guard_step: the blue soul he wears is one of these (BLUES_BUILT). on is G.on: 1 out, 2 going, 0 away. The
  * toggled souls (record +5 bit 1): R calls (MP left) and R again sends away; the held: out while R is held, he has MP
  * and the soul's own test passes. 1 MP every 60 / +4 frames out, from the frame it comes out (Aria's upkeep,
@@ -1550,6 +2252,12 @@ u32 blues_step(u32 blue, u32 on)
         return creaking_skull_step(on);
     if (blue == SOUL_PERSEPHONE)
         return persephone_step(on);
+    if (blue == SOUL_IMP)
+        return imp_step(on);
+    if (blue == SOUL_ALASTOR)
+        return alastor_step(on);
+    if (blue == SOUL_DEATH)
+        return death_step(on);
     return 0;
 }
 
