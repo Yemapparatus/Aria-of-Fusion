@@ -963,7 +963,9 @@ count, Giant Worm's, the soul they count for, gifts). No tiles, rows or patch si
   equipped, their bits are read by no station code (INFERRED: `souls_yellow_flags` callers test only Iron Golem's,
   Zombie Officer's and Arc Demon's).
 - **Blue, not built** (17): Witch, Final Guard, Great Armor, Bone Pillar, Cagnazzo, Big Golem, Creaking Skull, Medusa
-  Head, Persephone, Alura Une, Devil, Manticore, Curly, Sky Fish, Imp, Alastor, Death. `tools/spikes/soma-souls/
+  Head, Persephone, Alura Une, Devil, Manticore, Curly, Sky Fish, Imp, Alastor, Death. Round 5 built Great Armor, Alura
+  Une, Final Guard and Medusa Head (sections 17, 18) and the five flag yellows (15, 16); section 19 lists the rest as
+  measured. `tools/spikes/soma-souls/
   blue_soul.py INDEX` measures any of them in the castle as it measured Shadow Knight; the knight's drawing in a free
   sprite slot (section 9) is the pattern for the companions.
 - **Ability souls:** all six now work on the station (the dive kick, section 10, was the last).
@@ -1175,3 +1177,32 @@ nothing); check `soma-souls-blue` sessions FG and MH.
   his fall, one halfword test in the input chain.
 - **Mutation** (`SOMA_BLUE_MUTATE`): `b18` (`SOULS_MUT_B18_NONE`: nothing blocked, nothing held; 4 problems,
   `build/mut-blue-b18/`); `b17` fails as before.
+
+## 19. Round 5, lane O2: the blue souls measured but not built, and what each needs (2026-11-19)
+
+Built this round: Great Armor, Alura Une (17), Final Guard, Medusa Head (18). The other thirteen were measured in the
+castle with `tools/spikes/soma-souls/blue_soul.py N` (VERIFIED: the castle's 00-00 facing left, R pressed or held, then
+B; per frame the entities the soul makes, their places about him, animations and boxes, his MP and the guardian base
+`gEwramData + 0x131C2`; outputs `build/soma-combat/blue-N/`) and some read in `ref/cvaos`; none is built. MP rates are
+Aria's record +4 per second (section 1), measured where said.
+
+| Soul (blue n, record +5) | What Aria does (measured unless marked read) | What the station needs |
+|---|---|---|
+| Witch (5, toggle) | 1 MP every 20 frames; a shield entity at his place (animation 3, four frames looping), box (16, -32, 16, 32), base 30, the blue souls' wait 10 (`sub_08042A54(2, 0xA)`, read); read: its touch handler (`sub_0802F8CC`) makes a bolt that flies away from the shield's middle at 4 px a frame (`sub_0802F7E8`, not read further) | the shield drawn in the free sprite slot (section 9's pattern); its box against Fusion's secondary sprites (the enemies' shots: removed, and a bolt sent back that hurts sprites) and as a blue touch; the bolt drawn |
+| Cagnazzo (11, toggle) | 1 MP every 12 frames; a fist at his whole x +-16 (before him) and his feet -32 each frame (read), animation 0 looped (16 entries, 40 frames), song 0x1AA; base 12, wait 20 (read); a 20 x 20 box at the fist's (+10, +5) on every frame, set by code (its frames carry none): measured facing left only, which puts it over his own body; to be measured with a zombie before and behind | a generic companion drawer (section 9's knight generalised: the soul sheets share one form, 16 x 4 tiles, header 0x04100400; sprite data as the knight's) and the box's side settled by measurement |
+| Big Golem (12, toggle) | 1 MP every 12 frames; a golem at (12, -4); states 1, 2, then 3 when his weapon swings (as the knight); its punch's box from about 23 frames after the swing begins, reaching 61-86 px before him, 19 high; base 30, wait 60 (read); its sheet at 0x0825FB1C is not the soul sheets' form (an enemy sheet: read) | the drawer for a larger sheet; the punch as the knight's attack |
+| Creaking Skull (14, toggle; the twelfth Wave Beam soul of the logic) | 1 MP every 12 frames; a skull entity 20 px over him and three neck pieces swinging out behind him on an arc (to about 24 px back, 26 up), states 1 to 4 with counts; a separate entity with a 32 x 32 box; base 40 | the heaviest: four drawn pieces and its attack read (`SkillCreakingSkullUse` 0x08030A24); until it is built the logic must not count it (lane P's rule: the Wave Beam's souls counted once built) |
+| Bone Pillar (10, held) | 1 MP every 2 frames; his state 10 and animation 53 (Final Guard's pose); a pillar at (-16, -28) and a flame with a 20 x 20 box; base 20 (only three frames held in the run: to be measured held) | the pillar and flames drawn; flames' boxes as blue touches |
+| Persephone (16, held) | an entity at his place, base 10 (three frames held in the run: to be measured held); "absorb enemies' HP with a magical item" (Aria's text) | measurement held, then its drain read |
+| Devil (18, held) | 1 MP every 2 frames; he is state 9 (transformed), animations 25, then 32 to 35; a box (-24, -64, 48, 68) about him, base 60; more entities from frame 59 (its rush's afterimages, INFERRED) | his body drawn as the demon (Aria's frames of the transformation: lane E's drawing of his body), its rush; Manticore (19) and Curly (20) are the same routine's variants 1 and 2 (read), not measured |
+| Sky Fish (21, held) | read only: a prayer state with its own entity (sheet 0x081DD950), song 0x99, then the player block's +0x1325C bit 0 and a timed STR and LCK rise | his praying pose, the timed rise on his swing's ATK |
+| Imp (22, toggle) | 1 MP every 20 frames; a familiar starting 16 px over him and drifting (to about (19, -21)), small boxes (4 x 4, 8 x 8) appearing; base 15 | its AI read (`SkillImpUse` 0x080310AC) and drawn |
+| Alastor (23, toggle) | 1 MP every 20 frames; a familiar 16 px over him rising to 33 px; no box in 125 frames (it attacks on a trigger not met); base 25 | its AI read (`SkillAlastorUse` 0x080314AC) and drawn |
+| Death (24, toggle) | 1 MP every 6 frames; a centre entity 32 px over him and a sickle flying out (from (21, -46) to (59, -79) in 120 frames) with a 16 x 16 box; base 20 | the sickles' paths and drawing |
+
+**Shared piece first:** every one of them but Devil's kind needs pictures in the room's free sprite slot (section 9),
+which Shadow Knight, the LEVEL UP sign and the element hit graphics already share (`m8-soma-mode.md` 65.7-65.8): a
+generic companion drawer (the knight's `sk_pieces` and its VBlank copy, made per soul from a table of sheet, palette and
+sprite addresses) is the next piece of work, then the companions one by one. RAM: `struct O2` is full; the lane asked the
+session that started it for a range (lane W's unused 0x030067A8-0x030067BF and lane P's unused 0x03006520-0x0300653F
+were proposed; none was taken this round).
