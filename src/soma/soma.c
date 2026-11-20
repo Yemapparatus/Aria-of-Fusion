@@ -1859,7 +1859,15 @@ static u32 yak_held(volatile struct SamusData *d, u32 nw)
 extern u32 sc_busy(void);
 u32 soma_breath_ok(void)
 {
-    return S.grounded && !S.knock && !S.frozen && !S.ride && !ZG.on && !LAD.kind && !BAT.phase && !FT.bonk
+    /* Round 5 (the lead, 2026-11-20: "Allow use of catoblepas in midair"; m8-soma-engine-r5.md 8): in the air too,
+     * which Aria does not allow (m8 61, measured: nothing in the air, the breath begins on landing). **Reading:** in
+     * the air the breath holds him as on the ground (no key, and he stops across: soma_update's cato), while he rises
+     * or falls as before. */
+    return
+#ifdef SOMA_MUT_CATO_GROUND         /* the soma-stone check's breakage: on the ground only, as before round 5 */
+           S.grounded &&
+#endif
+           !S.knock && !S.frozen && !S.ride && !ZG.on && !LAD.kind && !BAT.phase && !FT.bonk
            && !sc_busy() && (S.move == 0 || (S.move == 1 && !row_solid(S.x >> 8, (S.y >> 8) - HEIGHT)));
 }
 
