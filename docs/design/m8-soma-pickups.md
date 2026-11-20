@@ -1764,3 +1764,33 @@ strikes); this section is the logic's side.
 - **For the lead / next**: the Sector 5 end of the same tube (`s4-s5-tube-s5`, room 5/50) has both kinds (4 beside,
   16 below: a column at (17-18, 9-14)); which its way needs was not read, so it still says Black Panther. The walker
   needs a Speed Booster model (Panther's dash, Hippogryph's strike) once lane E's move is in.
+
+## 27. Round 4's lane P: state at the commit, and what is for the lead
+
+- **The suite** in the lane's worktree, `make test JOBS=10` (other lanes' suites running on the laptop): 205 unit tests
+  OK (201 and the four of `TestBoxPages`); the emulator run stopped early after three of lane B's boss checks raised
+  (they read the box through the helper this lane changed: `soma_boss.py` now reads the first page and expects the
+  model's, two lines) and `soma-walk` lost its tracer under the load; the 31 checks without a result were then run
+  together with `tools/test_emu.py --jobs 10`. Together: **254 of 255 emulator checks PASS** (the 250 before and
+  `soma-canisters-a`, `-b`, `soma-pickup-reveal`, `soma-kago`, `soma-pickup-box`); **`soma-weapon-gfx-mars-demo`
+  FAIL**, the known failure of `m8-soma-mode.md` 58.2 (Claimh Solais's picture a frame ahead on the MARS demo base, C 25
+  and C 25 crouched), as at the branch point. VERIFIED, run.
+- **Mutations**, each run and each FAIL (VERIFIED): `soma-canisters-a`/`-b` `slot7`; `soma-pickup-reveal` `mars`;
+  `soma-kago` `mars`; `soma-pickup-box` `box` and `galamoth`; `soma-pickup-pictures` `canbg`; `soma-pickups-playtest`
+  `four` (its canister moved, 23.2); `soma-canister-break` `nobreak` (with the P12 canister in place).
+- **Images** (VERIFIED, built at the commit): `make samus-mode` 2df71af313ab76612a043c5f6ed777236dfd63c6; `make demo`
+  b6f62f142abf7b3e9fc67c09491d1435a9f320f7 and `make demo-mars` 7f7b9fd6b03685dfa9aa3e6629a33ddff1fda318: both changed
+  from the branch point, the demo by `texts.c` and `amenu.c`'s `str()` (Galamoth's text in his menu, in every image with
+  the hero units), the MARS demo also by `fusion-mars-reveal-slot` (every MARS-base image; INFERRED from the diff, the
+  branch point's images not rebuilt here).
+- **New checks** (5): `soma-canisters-a`, `soma-canisters-b`, `soma-pickup-reveal`, `soma-kago`, `soma-pickup-box`
+  (rows in `tools/README.md`; the `make test` count line is lane I's to bring up to date).
+- **Where lanes meet (for lane I):** sprite graphics slots: the LEVEL UP sign and lane O2's Shadow Knight take the
+  highest free slot, the canister break the two highest (touch to box), the drawn canister (P12) the lowest; they meet
+  only where a room's set leaves one slot, and Shadow Knight with the break wherever two are free (not measured
+  together). `amenu.c` (lane M's) has one line of lane P's in `str()`. Lane B's `soma_boss.py` reads the box as above.
+- **For the lead** (each a Reading or a question, nothing chosen): the box colours (a soul's kind's colour at half
+  brightness; a canister its first soul's: 23.4); a description of two lines or more takes a second page (23.4); the
+  canister's soul showing each kind in turn, and whether the canister is too big where a block is right above its spot
+  (25.4: 9 of 25); the three canisters without a break (19.4); "petrify" read as owning Catoblepas or Cockatrice, and
+  Samus's Kagos left as MARS has them (22.2); the Sector 5 end of the Sector 4-5 tube still asking Black Panther (26).
