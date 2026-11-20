@@ -139,7 +139,10 @@ runs: the SA-X's own fight varies from run to run), and its heavy
 weapon costs nothing of the CPU (3.3). The 10-15 lines of margin `m8-soma-mode.md` 65.2 found in the docking bay are
 not there in this room even before the mirror (INFERRED: misses at burn 0 with Fusion's own SA-X). The mirror's first
 frame took 39 lines (its swing's reach computed row by row); it is now computed once a frame of the weapon's
-animation, and the first frame takes 11. `soma-sax` step `fight` wants no frame missed over its fight (the Broadsword, both swinging): none was.
+animation, and the first frame takes 11. These figures are this branch's, with his frame's tiles still copied by the CPU; lane E's
+round-5 branch makes his copy a DMA (`SOMA_DMA_TILES` the default: at most 3 scanlines in the V-blank instead of 14,
+lane E's note `lane-E-r5.md`), which lowers his side of every frame here too. To be measured again on the merged
+branch (`frametime.py`, both images). `soma-sax` step `fight` wants no frame missed over its fight (the Broadsword, both swinging): none was.
 
 ### 3.3 Why the mirror costs little
 
