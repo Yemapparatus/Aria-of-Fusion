@@ -577,15 +577,19 @@ timings): the flag on frame N; on N + 1 he still moved down by the kick's speed,
 (-3.5 and that frame's gravity), then -3.047, -2.820, -2.594 ... with A let go (no jump cut: flag bit 3), animation 11,
 his air walk 1.5 from N + 2 with RIGHT held; his HP unchanged.
 
-**The lead's words against Aria's rule:** Aria's kick needs a double jump first; the lead asked for DOWN+A in mid-air
-to override the air slide, switched off when the slide is wanted. **Reading (asked of the lead, 2026-11-19):** any
-DOWN+A in the air while Kicker is switched on kicks (the default); the define `SOULS_DK_ARIA_RULE` gives Aria's rule
-(only after the double jump of this flight, `S.djUsed`; before it DOWN+A stays the air slide).
+**The rule, decided by the lead** (`00-lead-directives.md`, 2026-11-19, "Only after double jump"): Aria's. The kick
+comes only after a double jump or Zombie Officer's recovery in this flight; before it DOWN+A stays the air slide (in
+the Soma mode, where the slide is built). See the rule's piece below; the first build had any DOWN+A in the air kick,
+which is now only the mutation `anyair`.
 
 **On the station** (VERIFIED by the check, vanilla and mars-demo):
 
 - `souls_dk_try` (in the air input chain, before the air slide and the double jump): Kicker switched on, not already
-  kicking: the kick's speeds as Aria's, `S.move` 0. The station's own fall rule then gives Aria's speeds exactly (the
+  kicking, and the kick allowed (`struct Dk` +0xB, Aria's flag bit 2: soma.c sets it at the double jump and at Zombie
+  Officer's recovery and clears it on landing and at the Hippogryph, Aria's mask 0xFFEFFBFB; the rebound clears it, as
+  Aria's flags & ~5): the kick's speeds as Aria's, `S.move` 0. The check (now on an image with the Soma mode built, so
+  that the air slide is there; Skeleton Blaze, Malphas and Kicker owned): a plain jump's DOWN+A slides (no kick); a
+  double jump's DOWN+A kicks; with Kicker off, a double jump's DOWN+A slides. The station's own fall rule then gives Aria's speeds exactly (the
   check: 5224, 5392, 5560, 5728 in 1/1024 px from the press frame). While it kicks: no air control, no swing, jump or
   back-dash (A, B and L are spent), the sideways speed kept or (no direction) sliding to 0, and the fall cap raised from
   6 to 8 px a frame (`DK_VMAX`, ASSUMED: Aria showed no cap to 6.578; 8 keeps the floor test's step bounded).
@@ -604,10 +608,14 @@ DOWN+A in the air while Kicker is switched on kicks (the default); the define `S
   direction at its start, kicks, rebounds, landings, after a rebound). No OBJ tiles (his own animations 38, 39), no patch
   site.
 - **Mutations** (`SOMA_DK_MUTATE`), each recorded failing: `none` (`SOULS_MUT_DK_NONE`: no kick; 5 problems,
-  `build/mut-dk-none/`), `nobounce` (`SOULS_MUT_DK_NO_BOUNCE`: it kicks on through; 5, `build/mut-dk-nobounce/`).
+  `build/mut-dk-none/`), `nobounce` (`SOULS_MUT_DK_NO_BOUNCE`: it kicks on through; 5, `build/mut-dk-nobounce/`),
+  `anyair` (`SOULS_MUT_DK_ANY_AIR`: any DOWN+A in the air kicks, the first build's rule: the plain jump's DOWN+A kicks
+  instead of sliding; 7, `build/mut-dk-anyair/`).
+- After a rebound that followed a double jump he rises with animation 11 as in Aria (not the double jump's 20:
+  `soma_gfx.c` skips it while the rebound's flag is set).
 
-Not measured: Aria's kick from a long drop (its cap), a second kick right after a rebound in Aria (bit 2 is cleared
-there, so not before another double jump; the station's default allows it), the kick under water.
+Not measured: Aria's kick from a long drop (its cap), whether Aria lets him double jump again after a rebound (the
+station does not: the double jump stays spent, so no second kick before landing), the kick under water.
 
 ## 11. Built (round 4, lane O2): Arc Demon, Giant Worm, Wooden Golem and Basilisk; what remains (2026-11-19)
 

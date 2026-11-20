@@ -194,6 +194,7 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define DK_ON (*(volatile u8 *)0x030065DC)          /* souls.c struct Dk +4, +0xA: read here, not called (the swing's */
 #define DK_BOUNCED (*(volatile u8 *)0x030065DD)     /* frame is within a few cycles of Fusion's: m8-soma-souls.md 12) */
 #define DK_ANY (*(volatile u16 *)0x030065DC)        /* both at once */
+#define DK_MAY (*(volatile u8 *)0x030065E3)         /* +0xB: the kick is allowed (Aria's flag bit 2: a double jump) */
 extern u32 souls_dk_on(void);
 extern u32 souls_dk_try(u32 in, volatile u16 *dir);
 extern void souls_dk_frame(void);
@@ -1990,6 +1991,7 @@ u32 soma_update(void)
                 MV.ay = 0;
                 S.vx = rest(S.vx, SOMA_KNOCK_AIR_DEC);
                 nw &= (u16)~KEY_A;
+                DK_MAY = 1;             /* Aria's recovery sets flag bit 2 (|= 6): the dive kick is allowed after it */
                 soma_snd(1);            /* his jump's sound: Aria's 0xB9 (sound.c SONG_JUMP) */
             }
         }
@@ -2149,6 +2151,7 @@ u32 soma_update(void)
                 MV.hippoUsed = 1;
 #ifndef SOMA_MUT_HIPPO_OLD          /* the soma-hippo check's breakage: the Hippogryph as before m8 42 */
                 S.djUsed = 0;                   /* m8 42: the double jump comes back (Aria's mask 0xFFEFFBFB) */
+                DK_MAY = 0;                     /* Lane O2: that mask clears bit 2 too: no dive kick until a double jump */
                 MV.ay = 0;                      /* m8 42: Aria sets its second acceleration (+0x54) to 0, read */
 #endif
                 MV.trail = 2;
@@ -2187,6 +2190,7 @@ u32 soma_update(void)
             } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
                 S.vy = DJ_VY;
                 S.djUsed = 1;
+                DK_MAY = 1;                 /* Lane O2: the dive kick from here on (Aria's sub_080190E0 sets bit 2) */
                 MV.ay = 0;                  /* m5: as at a jump (ASSUMED; the double jump's top fits it) */
 #ifndef SOMA_MUT_HIPPO_OLD
                 MV.hippoUsed = 0;           /* m8 42: and the Hippogryph comes back (cvaos sub_080190E0) */
@@ -2436,6 +2440,7 @@ placed:
     if (S.grounded) {
         MV.ay = AY_GROUND;              /* m5: Aria keeps -1/16 on the ground (cvaos sub_08018020) */
         S.djUsed = 0;                   /* m5: the double jump comes back on the ground, not only at a jump */
+        DK_MAY = 0;                     /* Lane O2: and the dive kick goes (a landing clears Aria's bit 2) */
     }
     /* m5: the Hippogryph rise lasts its animation; landing ends it and gives it back. */
     if (MV.hippo && --MV.hippo == 0 && MV.trail == 2)

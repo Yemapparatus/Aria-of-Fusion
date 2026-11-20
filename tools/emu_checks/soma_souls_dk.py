@@ -2,16 +2,22 @@
 and its rebound off an enemy. src/soma/souls.c ("The dive kick"), its hooks in soma.c, soma_gfx.c and combat.c
 (sc_kick_box).
 
-soma-souls-dk     vanilla base; the soma-life image (hero units, the test unit hero-probe). Two tracer sessions, each New
-  with SOMA, Kicker Skeleton owned (and switched on, or off) in Aria's player block, his record written from it, the
-  walk to Sector 1 room 21 (as soma-life); the room's sprite parked away, Fusion's invincibility timer held there.
-  N  Switched off: a jump, DOWN+A in the air: no kick (souls.c's count 0, his vertical speed not the kick's).
-  K  Switched on: a jump, then DOWN+A with no direction. Aria (tools/spikes/soma-souls/dive_kick.py, the castle's 00-00):
+soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (samus_mode, its start arrivals and links:
+  the mid-air slide is the mode's), the hero units and the test unit hero-probe. Two tracer sessions, each New with
+  SOMA, Skeleton Blaze (the slide), Malphas (the double jump) and Kicker Skeleton owned, Kicker switched on or off, in
+  Aria's player block, his record written from it, the walk to Sector 1 room 21 (as soma-life); the room's sprite
+  parked away, Fusion's invincibility timer held there. The lead's rule (2026-11-19, "Only after double jump", Aria's:
+  dive_kick.py measured no kick after a plain jump): the kick comes only after a double jump.
+  N  Switched off: a jump, a double jump, DOWN+A: no kick (souls.c's count 0), the air slide.
+  P  Switched on: a plain jump, DOWN+A: the mid-air slide (soma.c's count of air slides + 1, his body the slide's in the
+     air), no kick.
+  K  Switched on: a jump, a double jump, then DOWN+A with no direction. Aria (dive_kick.py, the castle's 00-00):
      vertical speed 5.102, 5.266, 5.430, 5.594 px a frame from the press frame (+0.164 a frame: 1/1024 px 5224, 5392,
      5560, 5728), no sideways speed, animation 39; landing, the hard landing: animation 19 for 28 frames then 10 for 6.
      Here: those speeds, the unit's animation 39 while it kicks, then his knock counter 34 on the landing frame counting
      down (kind 5: the kick's landing) and animations 19 and 10 as for 28 and 6 frames; no invincibility held for it.
-  B  Switched on: a jump, the sprite put under him and 12 px in front, DOWN+LEFT+A (he faces left). Aria: 4 px a frame
+  B  Switched on: a jump, a double jump, the sprite put under him and 12 px in front, DOWN+LEFT+A (he faces left).
+     Aria: 4 px a frame
      that way, animation 38; the frame after the kick meets the enemy it still moves down, and its speed is -3.273
      (-3.5 and that frame's gravity), then -3.047 (1/1024 px: -3352, -3120), the jump's song asked for, animation 11,
      the rise not cut with A let go. Here: sideways
@@ -22,6 +28,7 @@ soma-souls-dk-mars-demo  The same on the MARS demo base (skipped without the MAR
 Mutations (SOMA_DK_MUTATE), each must make the check fail:
   none      SOULS_MUT_DK_NONE: no dive kick (K and B fail).
   nobounce  SOULS_MUT_DK_NO_BOUNCE: the kick goes through what it meets (B fails).
+  anyair    SOULS_MUT_DK_ANY_AIR: any DOWN+A in the air kicks, no double jump asked (P fails).
 """
 import json
 import os
@@ -46,7 +53,8 @@ B_VY = (-3352, -3120)                      # Aria's rebound: the frame after the
 DK_LAND, KK_KICK_LAND = 34, 5
 AN_KICK_FAST, AN_KICK, AN_LAND, AN_RISE, AN_JUMP_MOVING = 38, 39, 19, 10, 11
 K, KIND2 = 10, 8                           # numbers.h SOMA_DMG_OUT_K; Aria's attack kind 2 multiplier (0x080E1320[2])
-MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE"}
+MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE", "anyair": "SOULS_MUT_DK_ANY_AIR"}
+S_MOVE, AIR_SLIDES = SS + 0x23, 0x03006177   # soma.c: his move (2 the slide), the mid-air slides begun (m8 17)
 
 
 def s32(v):
@@ -69,10 +77,10 @@ def session(img, out, want, tag, on):
     try:
         p.new()
         p.wait_aria()
-        inv = V.ARIA_PLAYER + ABIL_INV + 1
-        t.write(inv, 8, t.read(inv, 8) | 0x10)                    # soul 3: byte 1, high nibble
-        if on:
-            t.write(V.ARIA_PLAYER + ABIL_ON, 8, t.read(V.ARIA_PLAYER + ABIL_ON, 8) | 0x08)
+        inv = V.ARIA_PLAYER + ABIL_INV
+        t.write(inv, 8, t.read(inv, 8) | 0x10)                    # soul 1 (Skeleton Blaze): byte 0, high nibble
+        t.write(inv + 1, 8, t.read(inv + 1, 8) | 0x11)            # souls 2 (Malphas) and 3 (Kicker): byte 1
+        t.write(V.ARIA_PLAYER + ABIL_ON, 8, t.read(V.ARIA_PLAYER + ABIL_ON, 8) | 0x06 | (0x08 if on else 0))
         t.run(10)
         block = bytes(t.mem(V.ARIA_PLAYER, 0x190))
         want(p.put_record(block, 300, 80) is not None, "%s: the probe could not write his record", tag)
@@ -91,12 +99,29 @@ def session(img, out, want, tag, on):
         park(30)
         t.write(INVINC, 8, 0)
 
-        def jump():
-            for f in range(14):
+        def jump(double=True):
+            for f in range(14 if double else 12):
                 t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
-                t.keys("A" if f < 6 else "none")
+                t.keys("A" if f < 6 or (double and 9 <= f < 11) else "none")
                 t.run(1)
-        # K (or N): a kick to the floor
+        if on:
+            # P: a plain jump, DOWN+A: the air slide, no kick
+            jump(False)
+            n0 = t.read(AIR_SLIDES, 8)
+            pl = []
+            for f in range(10):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.keys("DOWN+A" if f == 0 else "DOWN")
+                t.run(1)
+                pl.append((t.read(S_MOVE, 8), t.read(S_GROUNDED, 8), t.read(DK + 7, 8)))
+            t.keys("none")
+            r["p"] = {"slides": t.read(AIR_SLIDES, 8) - n0, "rows": pl}
+            want(r["p"]["slides"] == 1 and sum(1 for m, g, _ in pl if m == 2 and not g) >= 3,
+                 "P: DOWN+A after a plain jump did not slide (slides %d, rows %r)", r["p"]["slides"], pl[:5])
+            want(pl[-1][2] == 0, "P: a kick after a plain jump (kicks %d)", pl[-1][2])
+            park(60)
+            t.write(INVINC, 8, 0)
+        # K (or N): a jump, a double jump, a kick to the floor
         jump()
         k = []
         for f in range(60):
@@ -182,9 +207,12 @@ def soma_souls_dk(check="soma-souls-dk", base=None):
     out = C.out_dir(check)
     mut = os.environ.get("SOMA_DK_MUTATE", "")
     name = "soma-souls-dk" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
+    sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
+    opts = dict(C.base_opts(base))
+    opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
+                     samus_mode=True, links=sm["links"]))
     img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
-                             test_hooks="hero-probe",
-                             defines={MUT_DEFINES[mut]: 1} if mut else None, **C.base_opts(base))
+                             test_hooks="hero-probe", defines={MUT_DEFINES[mut]: 1} if mut else None, **opts)
     res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
 
     def want(cond, msg, *a):

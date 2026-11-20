@@ -2131,3 +2131,20 @@ What this fixes:
   two soul sets only (red, blue, yellow), as the QoL patch does, not his weapon and armour; SELECT swaps, UP+SELECT
   opens the map (on the station too, where SELECT opens the map today), and Left/Right on his soul page switches
   between A and B.
+
+## 2026-11-19: the dive kick only after a double jump
+
+Asked (lane O2 of round 4, `m8-soma-souls.md` 10): Aria starts its dive kick only after a double jump (measured: DOWN
+and A after a plain jump does nothing there; the flag it tests at 0x08017DB2 is set by the double jump and by Zombie
+Officer's recovery), while the round-4 entry had DOWN and A in the air override the mid-air slide. Which rule for the
+station? The lead (relayed by the orchestrating session):
+
+> Only after double jump
+
+What this fixes:
+
+- **While Kicker Skeleton is switched on, DOWN and A in the air give the dive kick only after a double jump** (Malphas)
+  **or after Zombie Officer's recovery from a knockback**, as in Aria; landing and the Hippogryph take that away again
+  (Aria's own flag rules, read), and so does the kick's rebound off an enemy.
+- **Before a double jump, DOWN and A in the air stay the mid-air slide.** This is now the built rule, not a define; the
+  other rule (any DOWN and A in the air) is kept only as the check's mutation `anyair`.

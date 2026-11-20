@@ -1373,10 +1373,9 @@ void souls_sk_transfer(void)
  * (a direction held gives his air walk, 1.5, from N + 2). Landing, Aria's hard landing (state 4): animation 19 for 28
  * frames, then 10 for 6, the sideways speed slowing 0.1875 a frame: soma.c's knockback landing, without its hit's
  * invincibility (KK 5). Aria starts the kick only after a double jump (its flag bit 2: the double jump and Zombie
- * Officer's recovery set it; DOWN + A after a plain jump does nothing there, measured); the lead's words (2026-11-19:
- * "a + down in midair should override the midair slide ... the player can turn divekick off if they need to use it")
- * read as any DOWN + A in the air while it is switched on (the default here; SOULS_DK_ARIA_RULE gives Aria's: only
- * after the double jump this flight). Asked of the lead. The station: its box through combat.c sc_kick_box (every
+ * Officer's recovery set it, landing and the Hippogryph clear it; DOWN + A after a plain jump does nothing there,
+ * measured), and so does the station (the lead, 2026-11-19, asked: "Only after double jump"): before it DOWN + A is
+ * the air slide where it is built. The station: its box through combat.c sc_kick_box (every
  * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); its blocks are left alone (no rule
  * of the lead's yet). */
 struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
@@ -1389,7 +1388,8 @@ struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
     u8 rebounds;            /* +8 */
     u8 lands;               /* +9 */
     u8 bounce;              /* +A it met a sprite last frame: the rebound comes at the end of this one */
-    u8 pad;
+    u8 may;                 /* +B Aria's flag bit 2: a double jump (or Zombie Officer's recovery) this flight; soma.c
+                             * sets and clears it (the lead, 2026-11-19: "Only after double jump") */
 };
 #define DK (*(volatile struct Dk *)0x030065D8)
 #define SS ((volatile u8 *)0x03006000)                   /* soma.c struct SomaState */
@@ -1431,8 +1431,8 @@ u32 souls_dk_try(u32 in, volatile u16 *dir)
 #endif
     if (!(SS_ABIL & 8) || DK.on)
         return 0;
-#ifdef SOULS_DK_ARIA_RULE
-    if (!SS_DJ)
+#ifndef SOULS_MUT_DK_ANY_AIR    /* the soma-souls-dk check's breakage: any DOWN + A in the air kicks (no double jump) */
+    if (!DK.may)
         return 0;
 #endif
     DK.on = 1;
@@ -1495,6 +1495,7 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         DK.bounce = 0;
         DK.rebounds++;
         DK.bounced = 1;
+        DK.may = 0;                                      /* Aria's rebound: flags & ~5 */
         SS_VY = DK_BOUNCE_VY;
         SS_MVA = DK_BOUNCE_AY;
         soma_snd(1);                                     /* his jump's sound: Aria's 0xB9 */
