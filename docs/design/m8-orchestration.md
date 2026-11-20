@@ -333,6 +333,20 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
      4. as Aria (UP+B from a crouch stands and throws in one press), also allowed in a one-block tunnel where he cannot
         stand (today nothing happens there).
    And: Mandragora only, or every red soul?
+4c. **Waiter Skeleton and Killer Doll drawing the enemies** (lane O3, `m8-soma-souls.md` 15.2 on
+   `worktree-agent-af455b2e2b3dbbe80`; not built). In Aria neither does (read). Fusion's AIs read Samus's place in 48 AI
+   files, through shared helpers and directly. In every option below, the chosen AIs would run with the dish's (or
+   doll's) place in hers for their call only, so a sprite still hurts him where he is:
+     1. (lane O3 recommends) the ordinary enemies only: no bosses, pads, items, event sprites or X parasites;
+     2. as 1, with the X parasites flying to the dish;
+     3. as 1, the bosses too (risky: their reads of her place also start events);
+     4. detection only: the six shared helpers answer with the dish's place; an enemy may turn to it and still come at
+        him (cheapest, partial).
+   And: does an enemy that reaches the dish do anything to it (Aria's rests its 200 frames whatever touches it)?
+4d. **Two souls out across a Doppelganger swap** (lane O3, 15.4, built as a Reading): a thrown soul now flies on when
+   the set changes; two different souls' pictures cannot both be drawn (one tile run and row for red souls), so the new
+   set's soul cannot be thrown until the old one has gone (UP+B swings meanwhile). Or should the old soul end when the
+   new set's soul is thrown?
 4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
    Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
    kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
