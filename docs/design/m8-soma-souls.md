@@ -3266,8 +3266,11 @@ Proposed to the coordinating session and taken with its OK (2026-11-20; its four
   seven halves from the red souls' tiles 0x80-0x9B and row 2, the half whose middle is nearest the point (part 3's
   lower half: the handle) left out. Counted from the ROM's 130 spritesets (VERIFIED by a script): 108 leave slot 7 or a
   lower slot free, 22 none of slots 0-6, 15 all eight.
-- **One owner test** (the coordinating session's condition 1; proposed to lane O2 on 2026-11-20, its answer awaited,
-  the interface in the shared note `lane-O-r6.md`): `combat.c`
+- **One owner test** (the coordinating session's condition 1; agreed with lane O2 on 2026-11-20, its branch
+  `claude/r6-blue-souls-905f04` at 1661cc7: `struct Cd` +0 and +2 keep their meaning, blues.c asks only
+  `sc_free_gfx_slot` and adds no check of its own once this is merged, and its drawer chooses again whenever a companion
+  is out with no slot, so one that came out while the axe held the only free slot is drawn the frame after the axe
+  goes): `combat.c`
   `sc_gfx_slot_held(slot + 1)` says who holds a slot: the axe (`struct Mino` +0), a blue companion or Shadow Knight
   (blues.c `struct Cd` +0, +2), the LEVEL UP sign (`struct Lv` +0, +4), the bonk pieces (`struct Bonk` +0, +3), a broken
   canister (`struct Cb` +0, +0xBC; playtest images), and in the SA-X's room every slot (lane S's `struct Mh` +1, or
@@ -3303,7 +3306,7 @@ Proposed to the coordinating session and taken with its OK (2026-11-20; its four
   `soma-faults` U (byte 56 for the soul not built, 41.8); two patch sites (0x0800E84C, 0x0800E870), struct Sight (IWRAM
   0x03006EA0-0x03006EBF), struct Mino (0x03006EC0-0x03006ECB) and the axe's sprite graphics slot in `m3-heroes.md` 6;
   `combat.c` `lv_free_slot` now passes over the axe's slot, and `sc_gfx_slot_held` is the one owner test of the free
-  slots (proposed to lane O2 for its companion drawer); symbols under "Lane O, round 6"; a spike
+  slots (agreed with lane O2, whose companion drawer chooses again while it has no slot); symbols under "Lane O, round 6"; a spike
   `tools/spikes/soma-souls/nemesis_aria.py`.
 - **The suite** on this branch at 929ab65, Red Minotaur in (`make test JOBS=6`): 243 unit tests OK and all 341
   emulator checks passed, no re-run needed (VERIFIED; also at 8cffdc3 before it). Mutation results in
