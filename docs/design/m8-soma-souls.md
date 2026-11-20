@@ -1322,3 +1322,27 @@ turns, 3 frames behind on even ages and 7 on odd; 0xE1 and 0x19C. **Readings:** 
 start (the materializing stretch is an affine scale of a 64 x 32 picture the station cuts into four pieces: not built);
 the copies show its current frame (two of its frames take 32 tile columns, the red souls have 29). **Not built:** the
 sparks. Mutation `nmarestill` (`REDS_MUT_NMARE_STILL`).
+
+### 14.12 What round 5's lane O leaves (2026-11-20)
+
+- **Built this round** (each with a `soma-reds5` part on both bases and a mutation): Ghost, Tiny Devil, Student Witch,
+  Arachne, Mudman, Fleaman, Altair, Beam Skeleton, Legion, Demon Lord, Lightning Doll, Valkyrie, Nightmare; the songs of
+  rounds 3 and 4's red souls. **The lead's twelve Wave Beam souls:** every red one is built (Altair, Arachne, Axe Armor,
+  Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie); Creaking Skull (blue) is
+  lane O2's. The logic's list stays the lead's twelve (`tools/tests/test_soma_gates.py` unchanged and passing).
+- **Super Missile souls** (`combat.c` `SUPER_SOULS`) built: Giant Skeleton, Bomber Armor (round 4), Beam Skeleton,
+  Demon Lord, Lightning Doll, Valkyrie, Legion, Nightmare. **Not built:** Disc Armor, Werejaguar, Weretiger, Skull
+  Millione, Gladiator, Flame Demon, Red Minotaur, Balore, Killer Mantle.
+- **Not built, part 1 in the seed's order:** Evil Butcher and Ripper (read: a knife at 6 px a frame that sticks in a
+  wall and falls, or in the enemy it hits; the Ripper's stays stuck and stabs again, `Skill_EvilButcher_Ripper_Use`
+  0x08023A70 with its stick `sub_0802D9BC`), Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head, Dryad,
+  Biphron, Killer Doll, Nemesis, Kyoma Demon, Chronomage (and the Super Missile souls above). Measured in Aria already:
+  Evil Butcher, Ripper, Werewolf, Harpy, Une, Needles, Disc Armor, Skull Millione (`build/soma-combat/red-<name>/`,
+  not committed).
+- **Not built, part 2:** the blasts' explosion graphics (Aria's common effect sheet), the Killer Fish's swim in water,
+  the thrower's blast, break and bounce songs.
+- **Lane S** (a Soma in the SA-X's place): the narrow interface was proposed to it (`reds_owner(&o)` around the
+  existing `souls_red_*` calls, its own slots, a hit function of its own; the shared notes, `lane-O-r5-red-souls.md`) and
+  is not answered; **not built**. Round 5's souls keep side state by slot index in lane O's RAM (14), which an owner
+  of other slots would need its own copy of.
+- **For lane R:** each red soul's element is its record's +0xC; every hit goes through `combat.c` `sc_red_hits`.
