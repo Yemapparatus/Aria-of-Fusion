@@ -142,7 +142,9 @@ static u32 fusion_prio(u32 a)
     return p > 255 ? 255 : p;
 }
 
-static void play(u32 id)
+/* Lane O2, round 5 (m8-soma-souls.md 26): `as`, when not 0, is the Aria player whose group plays the song instead of its
+ * own (soma_snd_as below); play() passes 0, so every other sound is as before. */
+static void play_as(u32 id, u32 as)
 {
 #if SOMA_SND_MUTATE != 1
     const u8 *h;
@@ -156,7 +158,7 @@ static void play(u32 id)
         return;
     }
     h = (const u8 *)sa_a_gSongTable[id * 2];
-    g = group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
+    g = group_of_player[as ? as & 7 : sa_a_gSongTable[id * 2 + 1] & 7];
     if (g == 0xFF) {
         SND_REFUSED++;
         return;
@@ -190,7 +192,13 @@ static void play(u32 id)
     SND_LAST = (u16)id;
 #else
     (void)id;
+    (void)as;
 #endif
+}
+
+static void play(u32 id)
+{
+    play_as(id, 0);
 }
 
 /* An action of his, on the frame it happens (soma.c). */
@@ -282,6 +290,14 @@ void soma_snd_id(u32 id)
 void soma_snd_menu(u32 id)
 {
     play(id);
+}
+
+/* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (2-7): for the blue
+ * souls' songs Aria plays on its player 1, which group_of_player gives no group (Alura Une's heal 0x140, Great Armor's
+ * 0x94). Reading: they take player 2's group, the one the other blue souls' songs use (Witch's, Bone Pillar's). */
+void soma_snd_as(u32 id, u32 as)
+{
+    play_as(id, as);
 }
 
 /* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */

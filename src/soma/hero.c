@@ -150,6 +150,10 @@ void soma_hero_kill(u32 slot)
     if (area > 6)
         area = 6;
     xp = (u32)soma_f_primary_stats[id * 7] * EXP_PER16[area] / 16;
+    {
+        extern u32 souls_exp(u32 xp);   /* Lane O2 (souls.c, m8-soma-souls.md 15): Erinys, Aria's x 0x133 / 256 */
+        xp = souls_exp(xp);
+    }
     if (xp == 0)
         xp = 1;
     E.last = (u16)(xp > 0xFFFF ? 0xFFFF : xp);

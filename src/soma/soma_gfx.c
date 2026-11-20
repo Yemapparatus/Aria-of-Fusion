@@ -254,7 +254,11 @@ static void choose(void)
         /* Lane O2 (souls.c struct Dk +4 kicking, +5 after its rebound; m8-soma-souls.md 10): the dive kick, Aria's
          * animation 38 when his sideways speed is over 1 px a frame, else 39 (sub_08017D90, read and measured); its
          * rebound rises as a jump's takeoff (Aria: 11) */
-        if (*(volatile unsigned char *)0x030065DC)
+        if (*(volatile unsigned char *)0x030065DC == 2)
+            play(53);                       /* round 5 (m8-soma-souls.md 18): Final Guard's guard, Aria's animation 53 */
+        else if (*(volatile unsigned char *)0x030065DC == 3)
+            play(a);                        /* Medusa Head holding him: his air animation goes on (Aria's 11, 12) */
+        else if (*(volatile unsigned char *)0x030065DC)
             play(S_VX > 1024 || S_VX < -1024 ? 38u : 39u);
         else
             play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);

@@ -93,6 +93,10 @@ u32 souls_swing_atk(u32 atk)
         atk += lubicant(BAL_STR);                        /* ATK = STR + equipment, STR grown */
     else if (k == YK_HEADHUNTER)
         atk += headhunter();
+#ifndef SOULS_MUT_B17_NONE      /* the soma-souls-blue check's breakage: Great Armor does nothing */
+    if (*(volatile u8 *)0x030061C4 == 1 && *(volatile u8 *)0x030061C5 == 8)
+        atk += (BAL_STR * 0x133 >> 8) - BAL_STR;          /* round 5, Great Armor held (section 17): STR x 0x133 / 256 */
+#endif
     return atk > 255 ? 255 : atk;
 }
 
@@ -1137,7 +1141,8 @@ u32 souls_zombie_officer(void)
  * 0x3C), read). Its tiles are a 16-tile-wide sheet of 4 rows; its colours one row.
  * On the station: combat.c guard_step keeps R, its MP and its end (as the Giant Ghost's), and calls souls_sk_step while
  * it is out; its hits go through combat.c sc_blue_box (blue_touch: every station sprite a weapon of Samus's hurts,
- * bosses on their scale, the lead's 2026-11-19 rule; Super Missile Gerons too, the lead's 18th soul). Its pictures take
+ * bosses on their scale, the lead's 2026-11-19 rule; Super Missile Gerons too, the lead's 18th soul). Since round 5 its
+ * pictures are drawn by blues.c's companion drawer (m8-soma-souls.md 20), which keeps what follows. Its pictures take
  * the room's highest free sprite graphics slot (combat.c sc_free_gfx_slot, as the LEVEL UP sign does: 64 tiles, two rows,
  * and its palette row 8 + slot), the frame's parts copied there in the VBlank when the frame changes; a 32-tall part is
  * drawn as two 32 x 16 halves. No slot free: it fights undrawn. While the LEVEL UP sign or a broken canister holds that
@@ -1149,8 +1154,6 @@ u32 souls_zombie_officer(void)
 #define SK_GROW 32
 #define SK_ATTACK 0                                      /* its animations */
 #define SK_WAIT 1
-#define SK_MATRIX 25
-#define SK_PIECES 14
 #define SK_KEY_RIGHT 0x10
 #define G_ON (*(volatile u8 *)0x030061C4)                /* combat.c struct Guard +0, +1, +9 */
 #define G_BLUE (*(volatile u8 *)0x030061C5)
@@ -1164,28 +1167,32 @@ extern const u16 soma_a_sk_palette[];
 extern const u8 soma_a_sk_sprite[];
 extern u32 sc_swing_clock(void);                         /* combat.c: nonzero while his weapon's swing runs */
 extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
-extern u32 sc_free_gfx_slot(void);                       /* combat.c, lane O2 hook (the sign's lv_free_slot) */
+/* round 5: its pictures through blues.c's companion drawer (m8-soma-souls.md 20) */
+extern void soma_snd_menu(u32 id);                       /* sound.c: one of Aria's songs by its id */
+#define CD_KNIGHT 1
+extern void cd_begin(u32 kind);
+extern void cd_end(void);
+extern void cd_scale(u32 sx, u32 sy, u32 aff);
 
 struct Sk {                 /* struct O2 +2 .. +0x13 */
     u8 state;               /* +2 0 away, 1 growing, 2 waiting, 3 attacking */
     u8 t;                   /* +3 frames into its animation */
     u8 age;                 /* +4 frames since it was called (to 255) */
     u8 frame;               /* +5 Aria's sprite frame of this frame */
-    u8 copied;              /* +6 the frame whose parts the tiles hold, 0xFF none */
-    u8 slot;                /* +7 the sprite graphics slot its pictures take, plus one; 0 none free */
+    u8 copied;              /* +6 unused since round 5 (blues.c struct Cd keeps the drawing's state) */
+    u8 slot;                /* +7 unused since round 5 */
     u8 starts;              /* +8 combat.c's G.starts when it was called */
     u8 attacks;             /* +9 attacks begun (diagnostic) */
     u8 right;               /* +A facing right this frame */
-    u8 shown;               /* +B drawn this frame: the VBlank copies its parts and colours */
-    u8 area, room;          /* +C +D the room its tiles were copied in (Fusion reloads the slots at a room change) */
-    u16 drawn;              /* +E frames drawn (diagnostic) */
+    u8 shown;               /* +B unused since round 5 */
+    u8 area, room;          /* +C +D unused since round 5 */
+    u16 drawn;              /* +E unused since round 5 */
     u16 boxes;              /* +10 frames its box was put to the sprites (diagnostic) */
-    u8 slotArea, slotRoom;  /* +12 +13 the room its slot was chosen in (the next room's set may take it) */
+    u8 slotArea, slotRoom;  /* +12 +13 unused since round 5 */
 };
 #define SK (*(volatile struct Sk *)0x030065C2)
 
 typedef signed char s8;
-struct SkPc { s8 x, y; u8 sx, sy, w, h, fl, tile; };
 
 static u32 sk_anim_len(u32 anim)
 {
@@ -1194,47 +1201,6 @@ static u32 sk_anim_len(u32 anim)
     for (i = 0; i < n; i++)
         acc += an[4 + 4 * i + 1];
     return acc;
-}
-
-/* Frame f's pieces (Aria's parts; a 32-tall part as two 16-tall halves) and their tiles' places in the slot's two rows:
- * the 16-tall ones side by side from column 0, the 8-tall ones from column 31 down, in the row with more room. */
-static u32 sk_pieces(u32 f, struct SkPc *pc)
-{
-    u32 np, i, n = 0, col = 0, r0 = 32, r1 = 32;
-    const u8 *parts = frame_parts(soma_a_sk_sprite, f, &np);
-    for (i = 0; i < np; i++) {
-        const u8 *p = parts + 12 * i;
-        u32 w = p[6], h = p[7], fl = (p[10] >> 1 & 1) | (p[10] & 1) << 1, halves = h == 32 ? 2 : 1, k;
-        for (k = 0; k < halves && n < SK_PIECES; k++) {
-            struct SkPc *q = &pc[n];
-            u32 hh = h / halves, w8 = w >> 3;
-            q->x = (s8)p[0];
-            q->y = (s8)((s8)p[1] + (s32)((fl & 2) ? (halves - 1 - k) * hh : k * hh));
-            q->sx = p[4];
-            q->sy = (u8)(p[5] + k * hh);
-            q->w = (u8)w;
-            q->h = (u8)hh;
-            q->fl = (u8)fl;
-            if (hh == 16) {
-                if (col + w8 > r0 || col + w8 > r1)
-                    continue;                            /* no room (not met by its 17 frames) */
-                q->tile = (u8)col;
-                col += w8;
-            } else if (r0 >= r1) {
-                if (r0 < col + w8)
-                    continue;
-                r0 -= w8;
-                q->tile = (u8)r0;
-            } else {
-                if (r1 < col + w8)
-                    continue;
-                r1 -= w8;
-                q->tile = (u8)(32 + r1);
-            }
-            n++;
-        }
-    }
-    return n;
 }
 
 /* Its frame's box (Aria's sprite frame +8: s8 x, s8 y, u8 w, u8 h about its place, facing left), 0 if none. */
@@ -1248,7 +1214,8 @@ static const u8 *sk_box(u32 f)
 void souls_sk_off(void)
 {
     SK.state = 0;
-    SK.shown = 0;
+    if (*(volatile u8 *)0x03006C00 == CD_KNIGHT)        /* blues.c struct Cd +0: the drawer is the knight's */
+        cd_end();
 }
 
 /* combat.c guard_step (lane O2 hook): one frame of the knight while it is out (G.on 1, the blue soul 13). */
@@ -1264,10 +1231,10 @@ void souls_sk_step(void)
         SK.t = 0;
         SK.age = 0;
         SK.starts = G_STARTS;
-        SK.copied = 0xFF;
-        SK.slot = (u8)sc_free_gfx_slot();
-        SK.slotArea = F_AREA;
-        SK.slotRoom = F_ROOM;
+        cd_begin(CD_KNIGHT);                            /* round 5: blues.c's drawer chooses its slot */
+#ifndef BLUES_MUT_NO_SONGS      /* the soma-souls-songs check's breakage: the blue souls' songs not played */
+        soma_snd_menu(0x1A6);                           /* round 5: Aria's song as it comes (SkillShadowKnightUse, read) */
+#endif
     } else {
         if (SK.age < 255)
             SK.age++;
@@ -1288,14 +1255,16 @@ void souls_sk_step(void)
         SK.attacks++;
     }
 #endif
-    if (SK.slotArea != F_AREA || SK.slotRoom != F_ROOM) {
-        SK.slot = (u8)sc_free_gfx_slot();               /* a new room: its set may take the slot, or free a higher */
-        SK.slotArea = F_AREA;
-        SK.slotRoom = F_ROOM;
-        SK.copied = 0xFF;
-    }
     SK.right = (DIR & SK_KEY_RIGHT) != 0;
     SK.frame = (u8)anim_frame(soma_a_sk_sprite, SK.state == 3 ? SK_ATTACK : SK_WAIT, SK.t);
+    /* round 5: drawn by blues.c's drawer (which reads its frame and facing from here) at his whole pixel and feet,
+     * mirrored facing right (its pictures face left); growing, x by 1/16 a frame and y by 1/32 (Aria's +0x28, +0x2C) */
+    if (SK.state == 1) {
+        u32 gx = 0x100 * (SK.age + 1u), gy = 0x80 * (SK.age + 1u);
+        cd_scale(gx > 0x1000 ? 0x1000 : gx, gy > 0x1000 ? 0x1000 : gy, 1);
+    } else {
+        cd_scale(0x1000, 0x1000, 0);
+    }
     bx = sk_box(SK.frame);
     if (!bx)
         return;
@@ -1316,96 +1285,6 @@ void souls_sk_step(void)
     }
 }
 
-/* Its slot can be drawn in: one is free and neither the LEVEL UP sign nor a broken canister holds it now. */
-static u32 sk_slot_ok(void)
-{
-    if (!SK.slot)
-        return 0;
-    if (LV_N && LV_SLOT == SK.slot)
-        return 0;
-#ifdef SOMA_PICKUPS
-    if (*(volatile u8 *)0x0201A000)                      /* pickups.c struct Cb +0: a canister's sequence runs */
-        return 0;
-#endif
-    return 1;
-}
-
-/* combat.c sc_draw (lane O2 hook, after his body: behind him). */
-u32 souls_sk_draw(u32 slot, u32 prio)
-{
-    struct SkPc pc[SK_PIECES];
-    u32 n, i, base, row;
-    s32 X0, Y0, sx = 0x10000, sy = 0x10000;
-    SK.shown = 0;
-    if (G_ON != 1 || G_BLUE != SOUL_SHADOW_KNIGHT || !SK.state)
-        return slot;
-    if (!sk_slot_ok()) {
-        SK.copied = 0xFF;                               /* the sign's or the canister's tiles there: copy again after */
-        return slot;
-    }
-    base = 0x200 + 0x40 * (SK.slot - 1u);
-    row = 8 + SK.slot - 1u;
-    X0 = (S_X >> 10) - (sa_gBg1XPosition >> 2);
-    Y0 = (S_Y >> 10) - (sa_gBg1YPosition >> 2);
-    if (SK.state == 1) {
-        sx = 0x1000 * (s32)(SK.age + 1);
-        sy = 0x800 * (s32)(SK.age + 1);
-        if (sx > 0x10000)
-            sx = 0x10000;
-        if (sy > 0x10000)
-            sy = 0x10000;
-        sa_gOamData[(SK_MATRIX * 4 + 0) * 4 + 3] = (u16)((SK.right ? -1 : 1) * (0x1000000 / sx));
-        sa_gOamData[(SK_MATRIX * 4 + 1) * 4 + 3] = 0;
-        sa_gOamData[(SK_MATRIX * 4 + 2) * 4 + 3] = 0;
-        sa_gOamData[(SK_MATRIX * 4 + 3) * 4 + 3] = (u16)(0x1000000 / sy);
-    }
-    n = sk_pieces(SK.frame, pc);
-    for (i = 0; i < n && slot < 128; i++) {
-        struct SkPc *q = &pc[i];
-        s32 x = SK.right ? -(s32)(q->x + q->w) : q->x, y = q->y;
-        u16 *o;
-        if (SK.state == 1) {                             /* each part's middle scaled about his feet */
-            x = (s32)((x + q->w / 2) * sx >> 16) - q->w / 2;
-            y = (s32)((y + q->h / 2) * sy >> 16) - q->h / 2;
-        }
-        x += X0;
-        y += Y0;
-        if (x <= -64 || x >= 240 || y <= -64 || y >= 160)
-            continue;
-        o = sa_gOamData + 4 * slot;
-        o[0] = (u16)((y & 0xFF) | (shape_of(q->w, q->h) << 14) | (SK.state == 1 ? 0x100 : 0));
-        o[1] = (u16)((x & 0x1FF) | (size_of(q->w, q->h) << 14)
-                     | (SK.state == 1 ? SK_MATRIX << 9 : ((q->fl ^ (SK.right ? 1 : 0)) & 3) << 12));
-        o[2] = (u16)((base + q->tile) | (prio << 10) | (row << 12));
-        slot++;
-    }
-    SK.shown = 1;
-    SK.drawn++;
-    return slot;
-}
-
-/* combat.c sc_transfer (lane O2 hook, VBlank): its frame's parts when the frame (or the room) changed, and its colours. */
-void souls_sk_transfer(void)
-{
-    struct SkPc pc[SK_PIECES];
-    u32 n, i, w, base, row;
-    if (!SK.shown)
-        return;
-    SK.shown = 0;                                       /* only a frame that drew it copies (not a door's frames) */
-    base = 0x200 + 0x40 * (SK.slot - 1u);
-    row = 8 + SK.slot - 1u;
-    if (SK.copied != SK.frame || SK.area != F_AREA || SK.room != F_ROOM) {
-        n = sk_pieces(SK.frame, pc);
-        for (i = 0; i < n; i++)
-            cell_copy(soma_a_sk_sheet, pc[i].sx >> 3, pc[i].sy >> 3, pc[i].w >> 3, pc[i].h >> 3, base + pc[i].tile);
-        SK.copied = SK.frame;
-        SK.area = F_AREA;
-        SK.room = F_ROOM;
-    }
-    for (w = 0; w < 16; w++)
-        ((volatile u16 *)0x05000200)[16 * row + w] = soma_a_sk_palette[w];
-}
-
 /* ---- The dive kick (Kicker Skeleton, ability soul 3; m8-soma-souls.md 10) ----
  * Aria (sub_08017D90 its start, sub_08018020 its motion, sub_08017F94 its hit; read; tools/spikes/soma-souls/
  * dive_kick.py measured it in the castle): with ability soul 3 owned and switched on, in the air, DOWN held and the
@@ -1422,8 +1301,8 @@ void souls_sk_transfer(void)
  * Officer's recovery set it, landing and the Hippogryph clear it; DOWN + A after a plain jump does nothing there,
  * measured), and so does the station (the lead, 2026-11-19, asked: "Only after double jump"): before it DOWN + A is
  * the air slide where it is built. The station: its box through combat.c sc_kick_box (every
- * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); its blocks are left alone (no rule
- * of the lead's yet). */
+ * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); since round 5 the beam blocks its box
+ * covers break and he rebounds off each (dk_blocks below; the lead: "Beam blocks only"). */
 struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
     u32 mask;               /* +0 the sprites this kick has met */
     u8 on;                  /* +4 kicking */
@@ -1465,8 +1344,72 @@ struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
 extern u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask);     /* combat.c, lane O2 hook */
 extern void soma_snd(u32 ev);
 
+void souls_attack_met(void);                              /* round 5 (section 15), below */
+static void souls_o2_mode(void);                         /* round 5 (section 18), below */
+#define DK_GUARD 2                                       /* struct Dk +4 while Final Guard guards */
+#define DK_HOLD 3                                        /* and while Medusa Head holds him in mid-air */
 u32 souls_dk_on(void) { return DK.on; }
 u32 souls_dk_bounced(void) { return DK.bounced; }
+
+/* Round 5 (m8-soma-souls.md 14; the lead, 2026-11-19: the kick "breaks blocks but bounces, like candles in aria", then
+ * "Beam blocks only"). Aria, measured (tools/spikes/soma-souls/candle_kick.py, the candle of 00-03): the kick meets the
+ * candle on frame N (flags 0x80000, the candle's breaking state from that frame), still moves down by the kick's speed on
+ * N + 1 and then rebounds as off an enemy (-3.273, second acceleration -0.125, flags & ~5 | 8): the same rebound. The
+ * station: each beam block (a shot block of any kind, mf ClipBehavior 16-21 and 27-31) its box covers goes to Fusion's
+ * ClipdataProcess with the beam's action, as his swing's blade does (soma.c swing_clip); a cell that changed broke, and
+ * the rebound follows as off a sprite. No other block kind is passed: bomb, missile, Power Bomb, speed, Screw Attack and
+ * crumble blocks are floor to him. */
+extern volatile u8 sa_gBackgroundsData[];
+extern volatile u8 sa_gTilemapAndClipPointers[];
+extern volatile u8 sa_gCurrentClipdataAffectingAction;
+extern u32 sa_ClipdataProcess(u16 y, u16 x);
+#define DK_BLOCKS (*(volatile u8 *)0x030065D6)           /* struct O2 +0x16: beam blocks the kick broke (diagnostic) */
+#define CAA_BEAM 6
+
+static u32 dk_beam_block(u32 c, const u16 *beh)
+{
+    u32 b;
+    if (!c || (c & 0x8000))
+        return 0;
+    b = beh[c];
+    return (b >= 16 && b <= 21) || (b >= 27 && b <= 31);
+}
+
+/* The beam blocks in l..r, t..b (whole pixels): 1 when one broke. */
+static u32 dk_blocks(s32 l, s32 r, s32 t, s32 b)
+{
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+    s32 cw = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), ch = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+    s32 cx, cy, x0 = l >> 4, x1 = (r - 1) >> 4, y0 = t >> 4, y1 = (b - 1) >> 4;
+    u32 broke = 0;
+#ifdef SOULS_MUT_DK_NO_BLOCKS   /* the soma-souls-dk check's breakage: the kick breaks no block */
+    return 0;
+#endif
+    for (cy = y0 < 0 ? 0 : y0; cy <= y1 && cy < ch; cy++)
+        for (cx = x0 < 0 ? 0 : x0; cx <= x1 && cx < cw; cx++) {
+            u32 c = clip[cy * cw + cx];
+            s32 px = cx * 16 + 8, py = cy * 16 + 8;
+#ifdef SOULS_MUT_DK_ANY_BLOCK   /* the soma-souls-dk check's breakage: he rebounds off any block his box covers */
+            if (c && !(c & 0x8000) && beh[c] >= 16 && beh[c] <= 52) {
+                broke = 1;
+                continue;
+            }
+#endif
+            if (!dk_beam_block(c, beh))
+                continue;
+            px = px < l ? l : px >= r ? r - 1 : px;
+            py = py < t ? t : py >= b ? b - 1 : py;
+            sa_gCurrentClipdataAffectingAction = CAA_BEAM;
+            sa_ClipdataProcess((u16)(py << 2), (u16)(px << 2));
+            broke = 1;                                   /* the beam's action breaks every shot block (mf block.c
+                                                          * BlockCheckClipdataAction: destroy stays TRUE for them); a
+                                                          * reforming one changes its cell from its broken-block entry */
+            DK_BLOCKS++;
+        }
+    sa_gCurrentClipdataAffectingAction = 0;
+    return broke;
+}
 
 /* soma.c, DOWN + A newly pressed in the air (before the air slide and the double jump): 1 when the kick begins. in: the
  * keys held; dir: Fusion's direction word (his facing), set when a direction is held. */
@@ -1507,6 +1450,10 @@ u32 souls_dk_try(u32 in, volatile u16 *dir)
 void souls_dk_frame(void)
 {
     s32 v = SS_VX;
+    if (DK.on >= DK_GUARD) {
+        souls_o2_mode();                                 /* round 5: Final Guard, Medusa Head (section 18) */
+        return;
+    }
     if (DK.free)
         SS_VX = v > DK_SLOW ? v - DK_SLOW : v < -DK_SLOW ? v + DK_SLOW : 0;
 }
@@ -1523,9 +1470,32 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         DK.bounced = 0;
     if (!DK.on)
         return;
+    if (DK.on >= DK_GUARD) {
+        if (SS_KNOCK)
+            souls_o2_mode();                             /* a hit ends them (the chain's kick branch does not run) */
+        return;
+    }
     if (SS_KNOCK || SS_RIDE || LAD_KIND || BAT_PHASE) {
         DK.on = 0;                                       /* a hit, a ride, a ladder, the bat: the kick is over */
         return;
+    }
+    if (!DK.bounce) {
+        /* round 5: the beam blocks its box covers, before the landing (a block it lands on breaks under him) */
+        if (SS_VX > DK_FAST || SS_VX < -DK_FAST) {
+            bx = 6;
+            by = -8;
+            bw = 20;
+        } else {
+            bx = -6;
+            by = -4;
+            bw = 12;
+        }
+        l = right ? bx : -(bx + bw);
+        if (dk_blocks(x + l, x + l + bw, y + by, y + by + 16)) {
+            DK.bounce = 1;                               /* the rebound at the end of the next frame, as off a sprite */
+            souls_attack_met();                          /* (Aria's candle sets the same flag: measured, section 14) */
+            return;
+        }
     }
     if (SS_GROUNDED) {
         DK.on = 0;
@@ -1566,8 +1536,10 @@ void souls_dk_after(s32 x, s32 y, u32 right)
     l = right ? bx : -(bx + bw);
     r = l + bw;
     got = sc_kick_box((x + l) << 2, (x + r) << 2, (y + by) << 2, (y + by + bh) << 2, &DK.mask);
-    if (got)
+    if (got) {
         DK.bounce = 1;
+        souls_attack_met();                              /* round 5: Succubus (Aria's kick sets the same flag) */
+    }
 }
 
 /* ---- Kind 4 (m8-soma-souls.md 11): yellow souls that give back HP or MP, and Basilisk ----
@@ -1631,6 +1603,7 @@ void souls_hurt(u32 cost)
 /* combat.c sc_bal (lane O2 hook, the end; an arrival, his menu, a level): his CON with what he wears, the souls he has
  * collected (his record's totalNbrSoulsCollected, player block +8), and the yellow soul's figures (YF, above). */
 static void souls_yellow_resolved(void);
+static void souls_flags_resolved(void);
 void souls_bal(s32 con, u32 souls)
 {
     u32 e = YELLOW_EQUIPPED, k = 0;
@@ -1652,6 +1625,7 @@ void souls_bal(s32 con, u32 souls)
 #endif
     YF[0] = (u8)k;
     souls_yellow_resolved();
+    souls_flags_resolved();                              /* round 5 (section 15): the flag souls' bits */
 }
 
 /* souls_bal: which of Wooden Golem and Giant Worm the yellow soul is; a new soul counts from 0, as Aria makes the soul's
@@ -1694,4 +1668,307 @@ void souls_regen(void)
             Y4[3]++;
         }
     }
+}
+
+/* ==== Lane O2, round 5 (docs/design/m8-soma-souls.md 15): the other flag yellows ====
+ * The flag routine's souls not built in round 4 (section 1's table; each bit read where Aria tests it):
+ *  - Succubus (0x10000; the player's frame, 0x0801CF04, read): his entity's "attack met" flag (0x80000: his weapon or
+ *    his kick met an enemy on the frame before) gives 5 HP (sub_08021FEC(5), capped at his maximum). Measured
+ *    (tools/spikes/soma-souls/yellow_plan.py, the zombie of 00-00): the swing's hit on frame N sets the flag, HP 100 to
+ *    105 on N + 1, and again for the next swing's hit; with no soul the flag is set and HP stays.
+ *  - Flesh Golem (0x100000; the item use, sub_0804B36C, read): a harmful food (an item of type 3: the rotting beef and
+ *    the old milk) restores its amount instead (amenu.c item_use, lane M's, built from Aria's rule; since round 5 it
+ *    reads the equipped soul's bit here, not his record's saved flags word, which only Aria updates).
+ *  - Dead Warrior (0x800000; the attack state, 0x0801C494, read): UP held and B newly pressed during a swing on the
+ *    ground (none of his flags 0x540: the air, a throw, a crouch) throws his red soul at once (sub_08019478, the red
+ *    soul's use, which refuses as ever for lack of MP). Measured (yellow_plan.py): UP+B on a swing's 9th frame: state
+ *    2 (the throw), animation 22, the weapon gone, MP 80 to 68, on that frame; with no soul the swing goes on.
+ *  - Erinys (0x2000000; the kill's experience, sub_080683BC 0x0806843E, read): the experience times 0x133 / 256.
+ *  - Peeping Eye (0x1000000): below.
+ * The bits are kept as a halfword (>> 16) where combat.c sc_bal hands the yellow soul's figures to souls_bal (an
+ * arrival, his menu, a level), so a frame reads one halfword. */
+#define YB (*(volatile u16 *)0x030065EC)                 /* struct O2 +0x2C: the flag soul's bits >> 16 */
+#define YB_SUCCUBUS (0x00010000u >> 16)
+#define YB_FLESH_GOLEM (0x00100000u >> 16)
+#define YB_DEAD_WARRIOR (0x00800000u >> 16)
+#define YB_PEEPING_EYE (0x01000000u >> 16)
+#define YB_ERINYS (0x02000000u >> 16)
+#define Y5 ((volatile u8 *)0x030065F2)                   /* struct O2 +0x32: +0 the frame's work (bit 0 Succubus's heal
+                                                          * due, bit 1 Peeping Eye worn), +1 Succubus's heals, +2 Dead
+                                                          * Warrior's throws, +3 Erinys's kills */
+#define Y5_SUCC 1
+#define Y5_PEEP 2
+#define SUCC_HEAL 5
+
+static void souls_flags_resolved(void)
+{
+    u32 b = souls_yellow_flags() >> 16;
+#ifdef SOULS_MUT_Y6_NONE        /* the soma-souls-yflags check's breakage: the five flag souls do nothing */
+    b &= ~(YB_SUCCUBUS | YB_FLESH_GOLEM | YB_DEAD_WARRIOR | YB_PEEPING_EYE | YB_ERINYS);
+#endif
+    YB = (u16)b;
+    Y5[0] = (u8)((Y5[0] & Y5_SUCC) | ((b & YB_PEEPING_EYE) ? Y5_PEEP : 0));
+}
+
+u32 souls_flag_bits(void) { return (u32)YB << 16; }
+
+/* hero.c soma_hero_kill: the kill's experience with Erinys. */
+u32 souls_exp(u32 xp)
+{
+    if (YB & YB_ERINYS) {
+        xp = xp * 0x133 >> 8;
+        Y5[3]++;
+    }
+    return xp;
+}
+
+/* soma.c (his swing met a sprite this frame) and the dive kick: Succubus's heal comes on the next frame, as Aria's. */
+void souls_attack_met(void)
+{
+    if (YB & YB_SUCCUBUS)
+        Y5[0] |= Y5_SUCC;
+}
+
+static void souls_peep(void);
+/* combat.c sc_tick (each frame's start, only while Y5[0] is set): Succubus's 5 HP; Peeping Eye's rows. */
+void souls_succubus(void)
+{
+    u32 max = SH_MAXHP ? SH_MAXHP : 320, hp = S_HP;
+    if (Y5[0] & Y5_PEEP)
+        souls_peep();
+    if (!(Y5[0] & Y5_SUCC))
+        return;
+    Y5[0] &= (u8)~Y5_SUCC;
+    if (!hp)
+        return;
+    hp += SUCC_HEAL;
+    S_HP = (u16)(hp > max ? max : hp);
+    BOX_HP[2] = (u8)S_HP;
+    BOX_HP[3] = (u8)(S_HP >> 8);
+    Y5[1]++;
+}
+
+/* soma.c, the ground swing's lock with UP held and B newly pressed: Dead Warrior's throw. 1 when the red soul was thrown
+ * (the swing is over: combat.c's attack state is the throw's now). */
+u32 souls_dead_warrior(void)
+{
+    extern u32 sc_dw_throw(void);
+    if (!(YB & YB_DEAD_WARRIOR) || !sc_dw_throw())
+        return 0;
+    Y5[2]++;
+    return 1;
+}
+
+/* Peeping Eye (0x1000000; Aria's breakable wall objects, Object08Update and Object09Update, test it through
+ * sub_08021E38: while it is set each wall makes a sparkle at its place every 16 frames, read). The station's breakable
+ * walls are its blocks; while the soul is worn each room's blocks are drawn as their kind with Fusion's own block
+ * graphics (the common tilemap Fusion draws a revealed or reforming block with: mf BgClipSetBg1BlockValueCommon, vanilla
+ * 0x0806C6E4, the same bytes on the MARS bases), from the room's first frame, a few rows a frame. Only BG1 changes: the
+ * blocks' clipdata, and so what breaks them, are Fusion's as before. The single blocks of every kind (shot, missile,
+ * bomb, Power Bomb, speed booster, Screw Attack, crumble: mf ClipBehavior 16, 21-27, 32-35); the 2 x 2 shot blocks
+ * (17-20, 28-31) keep their own drawing (the common tilemap has no 2 x 2 block), and tanks are not walls. */
+extern void sa_BgClipSetBg1BlockValueCommon(u16 value, u16 y, u16 x);
+#define PEEP ((volatile u8 *)0x030065F6)                 /* struct O2 +0x36: +0 area, +1 room scanned, +2 the next row
+                                                          * (0xFF done), +3 unused, +4 u16 cells redrawn */
+#define PEEP_ROWS 4
+#define TILEMAP_FLAG 0x8000
+/* mf ClipBehavior 16..35 to the common tilemap entry of its kind (mf ClipdataTilemap: 5 bomb, 6 missile never-reform,
+ * 7 Power Bomb, 8 speed no-reform, 9 speed reform, 10 Screw Attack, 11 crumble, 12 shot, 13 missile no-reform); 0 none */
+static const u8 PEEP_TILE[20] = {12, 0, 0, 0, 0, 12, 6, 5, 5, 7, 13, 12, 0, 0, 0, 0, 8, 9, 10, 11};
+
+static void souls_peep(void)
+{
+    volatile u8 *bg = sa_gBackgroundsData;
+    const u16 *clip = *(const u16 *volatile *)(bg + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+    volatile u16 *bg1 = *(volatile u16 *volatile *)(bg + 8);
+    u32 cw = *(volatile u16 *)(bg + 0x1C), ch = *(volatile u16 *)(bg + 0x1E), w1 = *(volatile u16 *)(bg + 0xC);
+    u32 y, x, n;
+    if (PEEP[0] != F_AREA || PEEP[1] != F_ROOM) {
+        PEEP[0] = F_AREA;
+        PEEP[1] = F_ROOM;
+        PEEP[2] = 0;
+    }
+    if (PEEP[2] == 0xFF)
+        return;
+    for (n = 0, y = PEEP[2]; n < PEEP_ROWS && y < ch; n++, y++)
+        for (x = 0; x < cw; x++) {
+            u32 c = clip[y * cw + x], b, v;
+            if (!c || (c & TILEMAP_FLAG))
+                continue;
+            b = beh[c];
+            if (b < 16 || b > 35 || !PEEP_TILE[b - 16])
+                continue;
+            v = TILEMAP_FLAG | PEEP_TILE[b - 16];
+            if (bg1[y * w1 + x] == v)
+                continue;
+            sa_BgClipSetBg1BlockValueCommon((u16)v, (u16)y, (u16)x);
+            *(volatile u16 *)(PEEP + 4) += 1;
+        }
+    PEEP[2] = (u8)(y >= ch ? 0xFF : y);
+}
+
+/* ==== Lane O2, round 5 (m8-soma-souls.md 17): the blue souls held for a figure ====
+ *  - Great Armor (blue 8, SkillGreatArmorUse 0x08031948, read): held (its record +5 = 1, +4 = 60: 1 MP a frame); each
+ *    frame currentStats[its +8: 0, STR] x 0x133 / 256, then ATK again (sub_08021C44); its aura's sparkles (sub_08045CEC)
+ *    every 8 frames, song 0x94 every 32 frames (and at random on the 16th). Measured (yellow_plan.py --blue 8): MP 80 to
+ *    79 on the press frame and 1 a frame after; STR 10 to 11, ATK 15 to 16 while held, back at once when let go; with
+ *    Skeleton Knight (STR + 4) STR 14 to 15, ATK 19 to 20: the multiplication is on his STR before the yellow soul's.
+ *    The station: souls_swing_atk above (the swing's ATK, decided at its start). Its aura and song are not built.
+ *  - Alura Une (blue 17, SkillAluraUneUse 0x0802E960, read): held, 1 MP a frame, only while his HP is under his maximum
+ *    (at the maximum its entity deletes itself: measured, no MP taken); a flower 16 px before him and 26 px up grows in;
+ *    its count (+0x0D) gives 10 HP (sub_08021FEC(10), capped) and song 0x140 when it passes 15, then starts again.
+ *    Measured (--blue 17, HP 200): 210, 220, 230, 240 on the 17th, 34th, 51st and 68th frames from the press frame.
+ *    The station: combat.c guard_step keeps it as Black Panther's held soul; here its count. Its flower is not drawn. */
+#define AU_N (*(volatile u8 *)0x030065D7)                /* struct O2 +0x17: Alura Une's count (Aria's +0x0D) */
+#define HOV (*(volatile u8 *)0x030065D4)                 /* +0x14: Medusa Head holds him (section 18) */
+#define FG_BLOCKS (*(volatile u8 *)0x030065D5)           /* +0x15: hits Final Guard blocked (diagnostic) */
+#define HOV_VY (*(volatile s16 *)0x030065FE)             /* +0x3E: his fall speed when it began, 0 if rising */
+#define AU_ST (*(volatile u8 *)0x030065FC)               /* +0x3C: combat.c's G.starts when it came out */
+#define AU_HEALS (*(volatile u8 *)0x030065FD)            /* +0x3D: its heals (diagnostic) */
+#define SOUL_ALURA_UNE 17
+#define AU_HEAL 10
+#define AU_EVERY 15
+extern void soma_snd_menu(u32 id);
+
+/* combat.c guard_step: a held blue soul Aria does not keep out now (Alura Une at his maximum HP; Final Guard off his
+ * feet or busy; Medusa Head on the ground or busy: section 18). */
+#define SOUL_FINAL_GUARD 7
+#define SOUL_MEDUSA_HEAD 15
+#define C_KIND (*(volatile u8 *)0x03006200)              /* combat.c struct Cmb +0: an attack state */
+u32 souls_held_off(u32 blue)
+{
+    u32 max = SH_MAXHP ? SH_MAXHP : 320;
+    if (blue == SOUL_ALURA_UNE)
+        return S_HP >= max;
+    if (blue != SOUL_FINAL_GUARD && blue != SOUL_MEDUSA_HEAD)
+        return 0;                                        /* (Black Panther and Flying Armor: combat.c's own rules) */
+    if (SS_KNOCK || SS_RIDE || LAD_KIND || BAT_PHASE)
+        return 1;
+    if (blue == SOUL_FINAL_GUARD)                        /* Aria: his flags & 0x1001A2 == 0x100000 (read) */
+        return !SS_GROUNDED || SS_MOVE != 0 || C_KIND;
+    return SS_GROUNDED || DK.on == 1;                    /* Medusa Head; Aria: his flags & 0x01008082 == 2 (read) */
+}
+
+/* combat.c guard_step: one frame of a held blue soul of this lane's (Great Armor's work is in souls_swing_atk). */
+void souls_held_step(u32 blue)
+{
+    u32 max = SH_MAXHP ? SH_MAXHP : 320, hp;
+#ifdef SOULS_MUT_B17_NONE       /* the soma-souls-blue check's breakage: Alura Une does nothing */
+    return;
+#endif
+    if (blue == SOUL_FINAL_GUARD) {
+        SS_VX = 0;                                       /* Aria's 0x131B8 bits 0x820: no sideways speed from its start */
+#ifndef SOULS_MUT_B18_NONE
+        DK.on = DK_GUARD;                                /* soma.c's kick branch: no control (section 18) */
+#endif
+        return;
+    }
+    if (blue == SOUL_MEDUSA_HEAD) {
+#ifndef SOULS_MUT_B18_NONE
+        if (!HOV) {
+            s32 v = SS_VY;
+            HOV = 1;
+            HOV_VY = (s16)(v < 0 ? 0 : v > 0x7FFF ? 0x7FFF : v);
+        }
+        SS_VX = 0;                                       /* still from the press frame (Aria: speed 0 that frame, */
+        SS_VY = -(0x3A00 >> 6);                          /* sideways 0 from the next): soma.c's fall step leaves 0 */
+        SS_MVA = 0;
+        DK.on = DK_HOLD;
+#endif
+        return;
+    }
+    if (blue == 8) {                                     /* Great Armor */
+        extern void blues_ga_frame(void);
+        blues_ga_frame();                               /* round 5 (blues.c, m8-soma-souls.md 26): its song */
+        return;
+    }
+    if (blue != SOUL_ALURA_UNE)
+        return;
+    if (AU_ST != G_STARTS) {
+        AU_ST = G_STARTS;
+        AU_N = 0;
+    }
+    if (AU_N++ <= AU_EVERY)
+        return;
+    AU_N = 0;
+    hp = S_HP + AU_HEAL;
+    S_HP = (u16)(hp > max ? max : hp);
+    BOX_HP[2] = (u8)S_HP;
+    BOX_HP[3] = (u8)(S_HP >> 8);
+    {
+        extern void blues_song(u32 id);
+        blues_song(0x140);                              /* round 5: on a group that plays it (m8-soma-souls.md 26) */
+    }
+    AU_HEALS++;
+    if (S_HP >= max) {
+        extern void blues_au_full(void);
+        blues_au_full();                                /* round 5 (blues.c, m8-soma-souls.md 26): Aria's 0x1AC */
+    }
+}
+
+/* ==== Lane O2, round 5 (m8-soma-souls.md 18): Final Guard and Medusa Head ====
+ *  - Final Guard (blue 7, SkillFinalGuardUse 0x0802FC5C, read): held (+4 = 60: 1 MP a frame), on his feet and not busy
+ *    (his flags & 0x1001A2 == 0x100000): state 10, animation 53, song 0x1A7; while held the flags word's bit 0x2000,
+ *    which the hurt routine (sub_08021654, code_080211F0.c 406) tests first: the hit costs nothing and has no flinch
+ *    (song 0x13B and the guard's mark, sub_08042A7C(0, 0)). Measured (yellow_plan.py --blue 7, 00-00): R held on the
+ *    ground: state 10, animation 53, 1 MP a frame, he stays where he stood, until his MP runs out. The station: combat.c
+ *    guard_step holds it; soma.c gives him no control while it is out; soma_gfx.c draws animation 53; a hit while it is
+ *    out (life.c, soma.c soma_set_pose) costs nothing, has no flinch and asks for Aria's song 0x13B. Reading: Fusion's
+ *    invincibility timer is set to Iron Golem's 30 frames after a blocked hit, so that a sprite held on him is not a hit
+ *    every frame (Aria's repeat of a blocked hit not measured).
+ *  - Medusa Head (blue 15, SkillMedusaHeadUse 0x08030CC8, read): held (+4 = 10: 1 MP every 6 frames), in the air (his
+ *    flags & 0x01008082 == 2): it keeps his fall speed (0 if he was rising) and from then sets his vertical speed and
+ *    its second acceleration to 0 each frame, with the flag (0x131B8 bit 0x20) that stops his sideways speed; let go,
+ *    or no longer in the air, his kept fall speed comes back with second acceleration 0x2800. Measured (--blue 15, a
+ *    jump in 00-00): vertical speed 0 on the press frame, sideways 0 from the next, held still; MP every 6 frames from
+ *    the 6th; let go: 0.320, 0.578, 0.742, 0.906 px a frame. The station: both mark struct Dk +4 (DK_GUARD, DK_HOLD),
+ *    which soma.c's input chain (the kick's branch: no control), its frame end and soma_gfx.c already test each frame,
+ *    so that an ordinary frame costs nothing more (three tests of their own tipped soma-boss-charge's bot: section 18).
+ *    Reading: a hit ends Medusa Head's hold without giving back the kept speed (the knockback's own speed stands). */
+#ifdef SOULS_MUT_B18_NONE       /* the soma-souls-blue check's breakage: Final Guard blocks nothing, Medusa Head holds nothing */
+#define B18_OFF 1
+#else
+#define B18_OFF 0
+#endif
+
+/* Final Guard is guarding now. */
+u32 souls_guarding(void)
+{
+    return !B18_OFF && G_ON == 1 && G_BLUE == SOUL_FINAL_GUARD;
+}
+
+/* life.c soma_take_damage: a hit while Final Guard guards costs nothing (Aria's song 0x13B). 1 when blocked. */
+u32 souls_guard_hit(void)
+{
+    if (!souls_guarding())
+        return 0;
+    soma_snd_menu(0x13B);
+    FG_BLOCKS++;
+    return 1;
+}
+
+/* souls_dk_frame and souls_dk_after (struct Dk +4 is 2 or 3): while held, he stays (Medusa Head: his speeds such that
+ * soma.c's fall leaves him where he is: GRAVITY back off its first step, second acceleration 0); let go, Final Guard's
+ * mark goes and Medusa Head's kept fall speed comes back with second acceleration 0x2800 (not after a hit: the
+ * knockback's own speed stands). */
+static void souls_o2_mode(void)
+{
+    u32 want = DK.on == DK_GUARD ? SOUL_FINAL_GUARD : SOUL_MEDUSA_HEAD;
+    if (DK.on == DK_GUARD && G_BLUE == 10)
+        want = 10;                                       /* round 5: Bone Pillar takes the same pose (blues.c) */
+    if (G_ON == 1 && G_BLUE == want && !SS_KNOCK) {
+        SS_VX = 0;
+        if (want == SOUL_MEDUSA_HEAD) {
+            SS_VY = -(0x3A00 >> 6);                      /* soma.c GRAVITY: his speed after the fall's step is 0 */
+            SS_MVA = 0;
+        }
+        return;
+    }
+    if (DK.on == DK_HOLD && !SS_KNOCK) {
+        SS_VY = HOV_VY;
+        SS_MVA = 0x2800 >> 6;                           /* Aria's 0x2800, soma.c's units */
+    }
+    DK.on = 0;
+    HOV = 0;
 }

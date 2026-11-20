@@ -188,6 +188,21 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 /* Lane O2 (m8-soma-souls.md 9): Shadow Knight (blue soul 13), R as Buer's (its record +5 = 2), 1 MP every 12 frames
  * (+4 = 5); souls.c draws it and puts its sword to the sprites */
 #define SOUL_SHADOW_KNIGHT 13
+/* Lane O2, round 5 (m8-soma-souls.md 17): Great Armor (blue soul 8) and Alura Une (17), held souls as Black Panther
+ * (their records +5 = 1), +4 = 60: 1 MP a frame held (measured: from the press frame); souls.c does what they do */
+#define SOUL_GREAT_ARMOR 8
+#define SOUL_ALURA_UNE 17
+/* Lane O2, round 5 (m8-soma-souls.md 18): Final Guard (blue 7, +4 = 60: 1 MP a frame) and Medusa Head (15, +4 = 10: 1
+ * every 6 frames), held souls as these; souls.c and soma.c do what they do */
+#define SOUL_FINAL_GUARD 7
+#define SOUL_MEDUSA_HEAD 15
+/* Lane O2, round 5 (blues.c, m8-soma-souls.md 20 on): the blue souls whose companions blues.c runs, bit n for Aria's
+ * equipped byte n (blues.c BLUES_BUILT says the same): Witch (5), Bone Pillar (10), Cagnazzo (11), Big Golem (12) */
+#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12)
+/* guard_step's own souls, the same bits: those it runs, and of them the held ones */
+#define HELD_SOULS (1u << SOUL_BLACK_PANTHER | 1u << SOUL_FLYING_ARMOR | 1u << SOUL_GREAT_ARMOR | 1u << SOUL_ALURA_UNE \
+                    | 1u << SOUL_FINAL_GUARD | 1u << SOUL_MEDUSA_HEAD)
+#define GUARD_SOULS (HELD_SOULS | 1u << SOUL_BUER | 1u << SOUL_GIANT_GHOST | 1u << SOUL_GIANT_BAT | 1u << SOUL_SHADOW_KNIGHT)
 #define CAA_SPEED_BOOST 10
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
@@ -300,6 +315,10 @@ void sc_level_up(u32 levels)
 /* Start of every frame of soma_update: advance the attack state. Non-zero while control is withheld (P+1 .. P+N). */
 u32 sc_tick(void)
 {
+    if (*(volatile u8 *)0x030065F2) {   /* Lane O2 (souls.c struct O2 +0x32, m8-soma-souls.md 15): Succubus's heal */
+        extern void souls_succubus(void);
+        souls_succubus();
+    }
     if (C.t && ++C.t > (u32)C.n + 1) {
         C.t = 0;
         C.kind = 0;
@@ -1034,6 +1053,18 @@ u32 sc_soul_throw(u32 grounded)
     return 1;
 }
 
+/* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: a ground swing (kind 1, its clock running; not the air swing,
+ * the crouched one or a throw: Aria's mask 0x540) becomes the red soul's throw when the throw is allowed. 1 if it did. */
+u32 sc_dw_throw(void)
+{
+#ifdef SOULS_MUT_DW_NONE        /* the soma-souls-yflags check's breakage: Dead Warrior throws nothing */
+    return 0;
+#endif
+    if (C.kind != 1 || !C.t || C.t > C.n)
+        return 0;
+    return sc_soul_throw(1) == 1;
+}
+
 u8 sc_deal_damage(u8 slot, u16 damage);
 
 /* One flying frame against Fusion's sprites: the soul counts as a missile (port-soma-weapons.md), its strength is
@@ -1356,7 +1387,7 @@ extern void souls_sk_step(void);        /* Lane O2 (souls.c): Shadow Knight */
 extern void souls_sk_off(void);
 static void guard_step(void)
 {
-    u32 k;
+    u32 k, b, m;
     s32 cx, cy;
 
     if (PIC.gleave)
@@ -1372,17 +1403,37 @@ static void guard_step(void)
     }
     if (BR_ON)
         souls_cato_off();               /* another blue soul chosen on his page while he breathed */
-    if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
-        && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR && G.blue != SOUL_SHADOW_KNIGHT) {
+    /* Lane O2, round 5: the souls of this routine as one mask (bit n for Aria's byte n), read once: the frame with no
+     * blue soul costs fewer instructions than the ten compares it replaced (soma-boss-charge's bot is sensitive to this
+     * frame's time, m8-soma-souls.md 12) */
+    b = G.blue;
+    m = b < 32 ? 1u << b : 0;
+    if (!(m & GUARD_SOULS)) {
+        if (m & BLUES_BUILT) {
+            /* the companions built since round 5 (blues.c, m8-soma-souls.md 20 on): their R, MP and end */
+            extern u32 blues_step(u32 blue, u32 on);
+            G.on = (u8)blues_step(b, G.on);
+            return;
+        }
         G.on = 0;
         if (*(volatile u8 *)0x030065C2)
             souls_sk_off();             /* Lane O2: another blue soul chosen on his page while the knight was out */
+        if (*(volatile u8 *)0x03006C16) {   /* blues.c's companion still out (its state): another soul worn */
+            extern void blues_off(void);
+            blues_off();
+        }
         return;
     }
-    if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR) {
+    if (*(volatile u8 *)0x03006C16) {   /* blues.c's companion still out (its state): one of these worn */
+        extern void blues_off(void);
+        blues_off();
+    }
+    if (m & HELD_SOULS) {
         /* m8 30, 31: a held soul: on while R is held and he has MP; 1 MP every 30 (Black Panther) or 12 (Flying
-         * Armor) frames held, from the frame it came on */
-        if (!(sa_gButtonInput & KEY_R) || S_MP == 0
+         * Armor) frames held, from the frame it came on; Lane O2: every frame for Great Armor and Alura Une, which
+         * Aria does not keep out while his HP is full (SkillAluraUneUse deletes itself: no MP taken, measured) */
+        extern u32 souls_held_off(u32 blue);
+        if (!(sa_gButtonInput & KEY_R) || S_MP == 0 || souls_held_off(G.blue)
 #ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the panther dashes in water, as before */
             || (G.blue == SOUL_BLACK_PANTHER && WT_WET)  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
 #endif
@@ -1391,13 +1442,16 @@ static void guard_step(void)
             return;
         }
         if (!G.on) {
+            extern void blues_held_begin(u32 blue);
             G.on = 1;
             G.drain = 0;
             G.starts++;
+            blues_held_begin(b);        /* Lane O2, round 5 (blues.c): Aria's song as the held soul comes out */
         }
         if (G.blue == SOUL_FLYING_ARMOR && PIC.gage < 255)
             PIC.gage++;                 /* m8 37: the armour's picture */
-        if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : BU_DRAIN)) {
+        if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : G.blue == SOUL_FLYING_ARMOR ? BU_DRAIN
+                          : G.blue == SOUL_MEDUSA_HEAD ? 6 : 1)) {
             G.drain = 0;
             if (S_MP <= 1) {
                 S_MP = 0;
@@ -1405,6 +1459,10 @@ static void guard_step(void)
             } else {
                 S_MP--;
             }
+        }
+        if (G.on && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR) {
+            extern void souls_held_step(u32 blue);
+            souls_held_step(G.blue);    /* Lane O2 (souls.c, m8-soma-souls.md 17, 18): Alura Une's HP, Medusa Head */
         }
         return;
     }
@@ -1926,8 +1984,9 @@ u32 sc_spear_active(void)
     if (PIC.gleave)
         return 1;                                   /* m8 35: the ghost shrinking away */
     return G.on != 0 && G.blue != SOUL_GIANT_BAT    /* m8 24: or Buer's wheels (row 2's colours, the tiles); the */
-        && G.blue != SOUL_SHADOW_KNIGHT;            /* bat (m8 29) is drawn from his own frames; Lane O2: the knight
+        && G.blue != SOUL_SHADOW_KNIGHT             /* bat (m8 29) is drawn from his own frames; Lane O2: the knight
                                                      * from its own slot and row (souls.c) */
+        && !(G.blue < 32 && (BLUES_BUILT >> G.blue & 1));   /* and round 5's companions (blues.c's drawer) */
 }
 
 /* m8 35: the Giant Ghost's picture is out (growing, out, or shrinking away). */
@@ -2496,9 +2555,10 @@ void sc_transfer(void)
 {
     u32 r, w;
     nums_transfer();                /* m8 44 */
-    if (*(volatile u8 *)0x030065CB) {   /* Lane O2 (souls.c struct O2 +0xB, struct Sk .shown): the Shadow Knight's parts and colours */
-        extern void souls_sk_transfer(void);
-        souls_sk_transfer();
+    if (*(volatile u8 *)0x03006C03) {   /* Lane O2, round 5 (blues.c struct Cd +3, .shown): a blue soul's companion's
+                                         * parts and colours (Shadow Knight's since round 4) */
+        extern void cd_transfer(void);
+        cd_transfer();
     }
     if (!sc_spear_active())
         return;
@@ -2670,9 +2730,10 @@ u32 sc_draw(u32 slot, u32 prio)
         o[2] = SP_TILE | (prio << 10) | (SP_PAL_ROW << 12);
         slot++;
     }
-    if (G.on == 1 && G.blue == SOUL_SHADOW_KNIGHT) {    /* Lane O2 (souls.c): the Shadow Knight, behind his souls */
-        extern u32 souls_sk_draw(u32 slot, u32 prio);
-        slot = souls_sk_draw(slot, prio);
+    if (*(volatile u8 *)0x03006C00) {   /* Lane O2, round 5 (blues.c struct Cd +0): a blue soul's companion (Shadow
+                                         * Knight's since round 4), behind his souls */
+        extern u32 cd_draw(u32 slot, u32 prio);
+        slot = cd_draw(slot, prio);
     }
     return slot;
 }
