@@ -21,8 +21,23 @@
 /* Damage out: what an attack of his is worth in Aria (m8 47: his ATK for a swing, Aria's rules with STR and INT for
  * his souls; combat.c) divided by K = 10 into Fusion health, the remainder carried per sprite slot. PROVISIONAL, for
  * the lead: a new Soma's Knife (ATK 15) is 1.5 a swing; a median regular enemy (9 health) takes 6 swings
- * (port-soma-hud-menu.md 3, which chose 10 for ATK 15). */
+ * (port-soma-hud-menu.md 3, which chose 10 for ATK 15). Since round 6 his weapon's hit is first scaled by
+ * SOMA_SWING_NUM / SOMA_SWING_DEN (below): the Knife 2.2. */
 #define SOMA_DMG_OUT_K 10
+
+/* Lane R, round 6 (docs/design/m11-soma-elements.md 13; the lead, 2026-11-20: "The primary issue with damage scaling is
+ * that Soma's red souls are too strong compared to his weapons. Leave the red soul strength where it is and scale up the
+ * weapon a little"). His weapon's hit (a swing, a thrown weapon's shot: soma.c swing_hit) on a sprite that is no boss
+ * is worth Aria's figure x NUM / DEN before SOMA_DMG_OUT_K: x 3 / 2 makes a new Soma's Knife 2.2 a swing (Samus's
+ * plain beam is 2 a shot), Durandal 10.2 (the spear and her missile are 10) and Claimh Solais 16.3. His souls keep
+ * SOMA_DMG_OUT_K alone; bosses keep BOSS_DMG_OUT_K alone (there a Knife swing is already about the spear: 12 against
+ * 11.4 at level 10). PROVISIONAL: proposed by lane R for the lead to judge in play. */
+#ifndef SOMA_SWING_NUM
+#define SOMA_SWING_NUM 3
+#endif
+#ifndef SOMA_SWING_DEN
+#define SOMA_SWING_DEN 2
+#endif
 
 /* m8 49 (moved from boss.c, lane B's B2): K against bosses and their Core-X (boss.c boss_k). PROVISIONAL, for the lead.
  * Lane B chose 4 to make his first red soul worth about Samus's missile (10, mf NORMAL_MISSILE_DAMAGE) with the soul's

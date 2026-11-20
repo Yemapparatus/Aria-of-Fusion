@@ -144,7 +144,8 @@ def session(img, out, want, tag, soul, delta):
         # round 5 (m11-soma-elements.md): the swing's worth then takes the station's elements by Aria's rule (the
         # lead's table for the room's area and the sprite, the Broadsword's elements read in Aria's ROM)
         ew, er = E.table(t.read(0x0300002C, 8), t.read(ENEMY + 0x1D, 8))
-        r["want_dealt"] = E.rule(r["want_atk"], E.Aria().weapon_el(BROADSWORD), ew, er)[0] // K
+        # round 6 (m11-soma-elements.md 13): and his weapon's scale (the sprite is no boss)
+        r["want_dealt"] = E.swung(E.rule(r["want_atk"], E.Aria().weapon_el(BROADSWORD), ew, er)[0]) // K
         want(r["dealt"] == r["want_dealt"] and r["health_drop"] == r["want_dealt"],
              "%s: the swing took %d health (dealt %d), not ATK %d by the elements / %d = %d", tag, r["health_drop"],
              r["dealt"], r["want_atk"], K, r["want_dealt"])

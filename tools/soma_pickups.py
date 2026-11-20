@@ -62,13 +62,17 @@ STRINGS = 0x08506B38                                          # Aria's English s
 # (m8-soma-mode.md 13-15, 21, 22; read in the image).
 KINDS = {"item": (0x5B, 32, 0, 1), "weapon": (0x7B, 59, 0, 2), "armor": (0xB6, 45, 0, 3),
          "red soul": (0xE3, 55, 0, 4), "blue soul": (0x11A, 25, 1, 5), "yellow soul": (0x133, 35, 0, 6),
-         "ability soul": (0x156, 6, 0, 7)}
+         "ability soul": (0x156, 6, 0, 7), "special": (None, 1, 0, 8)}
+# Lane C, round 6 (docs/design/m13-charged-swing.md): things of the station's own with no Aria name, unit kind 8, by
+# index: (name, description). 0 the charged swing (B1: the Charge Core-X's spot), a bit of his record's status byte +8
+# (src/soma/charge.c soma_chg_give). The unit's text is the same (src/soma/pickups.c thing_text).
+SPECIAL = {0: ("Charged Swing", "Hold B to charge; let go to strike as a charged beam")}
 SOUL_KINDS = ("red soul", "blue soul", "yellow soul", "ability soul")
 
 # The 17 ability spots by the Samus upgrade Fusion has there (MARS's list order is the story's): what Soma gets
 # (m8-soma-mode.md 3.1, with the lead's two moves), and the spot's name in our words.
 MAJOR = {"MISSILES": ("Main Deck data room", ("red soul", 31)), "MORPH_BALL": ("Arachnus", ("ability soul", 1)),
-         "CHARGE_BEAM": ("Charge Core-X", ("weapon", 0)), "BOMBS": ("Sector 2 data room", ("blue soul", 4)),
+         "CHARGE_BEAM": ("Charge Core-X", ("special", 0)), "BOMBS": ("Sector 2 data room", ("blue soul", 4)),
          "HI_JUMP": ("Zazabi", ("blue soul", 2)), "SPEED_BOOSTER": ("Serris", ("blue soul", 3)),
          "SUPER_MISSILES": ("Sector 3 data room", ("blue soul", 1)), "VARIA_SUIT": ("Mega Core-X", ("ability soul", 5)),
          "ICE_MISSILES": ("Sector 5 data room 1", ("yellow soul", 0)), "WIDE_BEAM": ("Wide Core-X", ("weapon", 1)),
@@ -121,7 +125,7 @@ class PickupsError(RuntimeError):
 
 FIRST_ACCESSORY = 0x19                  # Aria's armour list: 0-0x18 armour, accessories from 0x19 (src/soma/menu.c EQ_*)
 WORDS = {"item": "Item", "weapon": "Weapon", "armor": "Armor", "red soul": "Red soul", "blue soul": "Blue soul",
-         "yellow soul": "Yellow soul", "ability soul": "Ability soul"}
+         "yellow soul": "Yellow soul", "ability soul": "Ability soul", "special": "Ability"}
 
 
 def kind_word(kind, n):
@@ -167,6 +171,8 @@ def text_width(widths, s):
 def thing_desc(rom, kind, n):
     """A thing's description as the unit reads it: the override or Aria's string, its control codes as the station's
     keys, Aria's line breaks as '\\n', spaces collapsed."""
+    if kind == "special":
+        return SPECIAL[n][1]                                     # lane C: the unit's own words (pickups.c)
     i = DESC[kind] + n
     raw = OVERRIDES.get(i)
     if raw is None:
@@ -365,7 +371,9 @@ def string(rom, i, base=0x08000000):
 
 def names(rom):
     """{kind: {index: Aria's name}} for every index a thing of that kind can have."""
-    return {k: {i: string(rom, b + i) for i in range(first, n)} for k, (b, n, first, _) in KINDS.items()}
+    out = {k: {i: string(rom, b + i) for i in range(first, n)} for k, (b, n, first, _) in KINDS.items() if b is not None}
+    out["special"] = {i: v[0] for i, v in SPECIAL.items()}     # lane C: no Aria string
+    return out
 
 
 def locations():
@@ -960,13 +968,15 @@ def seed_doc(rows, rom=None, start=None):
                        "the Quarantine Bay, the Giant Bat at Zazabi), Grave Keeper not a pickup but owned from New "
                        "(the lead, 2026-11-18), Catoblepas and Cockatrice at the Ice Missiles' spot with Undine and "
                        "Mandragora at the Wide Core-X with Hrunting, Sector 5 data room 2 (which MARS never gives) "
-                       "giving nothing (the lead, 2026-11-19), written out by `python3 tools/soma_pickups.py gen`. "
+                       "giving nothing (the lead, 2026-11-19), the charged swing at the Charge Core-X in place of "
+                       "Vjaya (the lead's variant B1, 2026-11-20), written out by `python3 tools/soma_pickups.py gen`. "
                        "`start`: the souls a new Soma of the mode owns from New (each once, an ability soul switched "
                        "on), written on "
                        "his record by the Aria unit after Aria's own new game. A spot is "
                        "its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` "
                        "names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, "
-                       "weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul. "
+                       "weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul, special "
+                       "(the station's own: Charged Swing). "
                        "`fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
             "name": "soma-mode", "start": [[k, nm[k][n]] for k, n in (START if start is None else start)],
             "spots": spots}

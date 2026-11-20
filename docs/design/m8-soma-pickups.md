@@ -57,7 +57,7 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 |---|---|---|---|---|
 | 1 | Main Deck, room 39 | Main Deck data room | Missiles | Slime (red) |
 | 2 | Main Deck, room 38 | Arachnus | Morph Ball | Skeleton Blaze (ability) |
-| 3 | Sector 1, room 40 | Charge Core-X | Charge Beam | weapon: Vjaya |
+| 3 | Sector 1, room 40 | Charge Core-X | Charge Beam | weapon: Vjaya (since round 6, 2026-11-20: the charged swing, lane C, `m13-charged-swing.md` 6) |
 | 4 | Sector 2, room 8 | Sector 2 data room | Bombs | Buer (blue) |
 | 5 | Sector 2, room 18 | Zazabi | Hi Jump | Giant Bat (blue) |
 | 6 | Sector 4, room 42 | Serris | Speed Booster | Black Panther (blue) |

@@ -45,6 +45,8 @@ Mutations (SOMA_REDS_MUTATE), each must make the check fail:
   ghosts    REDS_MUT_AXE_GHOSTS: both copies every frame.
   fishstill REDS_MUT_FISH_STILL: the fish never leaps.
   fishsteady REDS_MUT_FISH_STEADY: the leaping fish shown every frame.
+  fishleap  REDS_MUT_FISH_LEAP_HITS: the leaping fish hurts, as rounds 4 and 5 built it (F fails; round 6, m8-soma-souls.md
+            41.6: it hurts only while it swims).
   crowstill REDS_MUT_CROW_STILL: the crow stays over his head.
   sirenflat REDS_MUT_SIREN_FLAT: the note flies straight.
 """
@@ -71,7 +73,7 @@ T_FIRST = 0x80
 SINE = 0x080E0368                 # vanilla Aria: cvaos sSineTable (symbols.txt sa_aria_sine)
 MUTS = {"none": "REDS_MUT_NONE", "noblocks": "REDS_MUT_NO_BLOCKS", "straight": "REDS_MUT_AXE_STRAIGHT",
         "flat": "REDS_MUT_AXE_FLAT", "arrowon": "REDS_MUT_ARROW_ON", "ghosts": "REDS_MUT_AXE_GHOSTS",
-        "fishstill": "REDS_MUT_FISH_STILL", "fishsteady": "REDS_MUT_FISH_STEADY", "crowstill": "REDS_MUT_CROW_STILL",
+        "fishstill": "REDS_MUT_FISH_STILL", "fishsteady": "REDS_MUT_FISH_STEADY", "fishleap": "REDS_MUT_FISH_LEAP_HITS", "crowstill": "REDS_MUT_CROW_STILL",
         "sirenflat": "REDS_MUT_SIREN_FLAT"}
 
 # Aria, measured (red_soul.py "Axe Armor", thrown left): the axe's place relative to his whole pixel (172) by frame
@@ -581,8 +583,8 @@ def part_f(p, img, want):
     want(not oam_bad, "F: the station's fish is not Aria's on %d frames: %r", len(oam_bad), oam_bad[:1])
     hits = [(row["f"], row["hit"]) for row in rows if row["hit"]]
     r["hits"], r["dealt"] = hits, t.read(CMB + 0x0E, 16) - d0
-    want(len(hits) == 1 and hits[0][0] == 26 and hits[0][1] == r["dealt"] > 0, "F: the sprite put on the leaping fish "
-         "is not hit once at once by what combat.c dealt: %r, dealt %d", hits, r["dealt"])
+    want(not hits and r["dealt"] == 0, "F: the sprite put on the leaping fish was hurt (round 6: the leap does no damage, "
+         "Aria's box is off out of water, m8-soma-souls.md 41.6): %r, dealt %d", hits, r["dealt"])
     if cell_free:
         broke = next((row["f"] for row in rows if row["cell"] == 0), None)
         r["block_broke"] = broke

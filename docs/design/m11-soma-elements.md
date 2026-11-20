@@ -349,6 +349,7 @@ harmless").
 **Question for the lead** (asked through the coordinating session; not chosen here): Fusion's Ripper also dies to her
 **speed booster** and shinespark (the same weakness bit). If Black Panther's dash is his speed booster (the logic and
 "Panther shouldn't work underwater" treat it so), should the dash also kill a Ripper? Built as the Reading says: no.
+**Answered** (the lead, 2026-11-20: "Panther can kill a Ripper"): built in round 6, section 14.
 
 **Check** `soma-shells` step `ripper`: a Ripper where Buer's wheels pass: its health never drops and it is not
 destroyed while the wheels meet it (they meet it: struct El +0x17 counts); the Giant Ghost out and the Ripper on his
@@ -427,6 +428,8 @@ castle's first areas' do: the Corridor's median ATK then costs 6).
 4. **Bosses by their health**: a per-boss scale so that each takes about the hits its castle counterpart takes, in place
    of one K of 2 (this meets the open "charge beam equivalent" question of `m8-orchestration.md` 14).
 Options 1 and 4 can go together; 2 and 3 are alternatives.
+**Answered** (the lead, 2026-11-20: "Leave the red soul strength where it is and scale up the weapon a little"): option
+3's direction, x 3/2 on his weapons' hits on sprites that are no boss; built in round 6, section 13.
 
 ## 11. The hit sound
 
@@ -475,3 +478,168 @@ the Short Sword's plain 164 and no element song.
 - `make samus-mode` SHA-1 23e913cd9f8ba6d9f2b6a317067e94edb669f6f9; `make demo` 3a14981604bb0a39cd9788f7556e84de7b5f7b65.
 - Not done: Fusion's deflection spark; a thrown soul is not ended at a shell; the damage scale (section 10) and Black
   Panther against a Ripper (section 9) wait for the lead. The test images are removed. Nobody has played it.
+
+## 13. His weapons' swings scaled up a little (round 6)
+
+The lead (2026-11-20, `00-lead-directives.md` "round 6's questions answered", answering section 10's options): "The
+primary issue with damage scaling is that Soma's red souls are too strong compared to his weapons. Leave the red soul
+strength where it is and scale up the weapon a little." The directive's **Reading**: option 3's direction (a lower
+divisor for swings alone); the lane proposes the factor with figures; the lead judges it in play.
+
+### 13.1 The figures, before and after
+
+From `tools/spikes/soma-elements/damage_scale.py` (round 5's spike; it now reads `SOMA_SWING_NUM` / `SOMA_SWING_DEN`
+from `numbers.h`, and `SCALE=n/d` tries another), the ROMs' figures and the unit's rules, which the checks measure in the
+emulator (section 10; `soma-swingscale` below for the scale itself). INFERRED from those, as section 10's tables; like
+them, they leave the elements out (Sector 1's Slash weakness adds a quarter, a resisted hit takes half).
+
+Fusion health a hit on a regular enemy (the Knife, the Short Sword, Durandal, Claimh Solais), in Casual Clothes, by
+Aria's level-up:
+
+| Level | x 1 (round 5) | **x 3/2 (built)** | x 2 (for comparison) | the spear (unchanged) | a swing on a boss (unchanged) |
+|---|---|---|---|---|---|
+| 1 | 1.5, 1.8, 6.8, 10.9 | **2.2, 2.7, 10.2, 16.3** | 3.0, 3.6, 13.6, 21.8 | 10.0 | 7.5, 9, 34, 54.5 |
+| 10 | 2.4, 2.7, 7.7, 11.8 | **3.6, 4.0, 11.5, 17.7** | 4.8, 5.4, 15.4, 23.6 | 11.4 | 12, 13.5, 38.5, 59 |
+| 20 | 4.4, 4.7, 9.7, 13.8 | **6.6, 7.0, 14.5, 20.7** | 8.8, 9.4, 19.4, 27.6 | 14.3 | 22, 23.5, 48.5, 69 |
+| 30 | 6.4, 6.7, 11.7, 15.8 | **9.6, 10.0, 17.5, 23.7** | 12.8, 13.4, 23.4, 31.6 | 17.3 | 32, 33.5, 58.5, 79 |
+
+Mandragora (88 to 151) and Buer (1.7 to 3.9) do not change.
+
+Swings to kill each area's median regular enemy (x 1 / x 3/2 / x 2), against the castle areas it stands for by Aria's
+own enemy rule (x 1 there: the castle does not change), and the Knife against the area's toughest kind:
+
+| Area (median / max health) | Knife, level 1 | Knife, level 10 | Short Sword, level 10 | Durandal, level 10 | Claimh Solais, level 10 | castle, level 10 (Knife, SS, Dur, Claimh) | Knife on the toughest, level 10 |
+|---|---|---|---|---|---|---|---|
+| Main Deck (2 / 90) | 2 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 | 2, 1, 1, 1 | 38 / 25 / 19 |
+| Sector 1 (6 / 135) | 4 / 3 / 2 | 3 / 2 / 2 | 3 / 2 / 2 | 1 / 1 / 1 | 1 / 1 / 1 | 3, 2, 1, 1 | 57 / 38 / 29 |
+| Sector 2 (16 / 120) | 11 / 8 / 6 | 7 / 5 / 4 | 6 / 4 / 3 | 3 / 2 / 2 | 2 / 1 / 1 | 7, 7, 2, 2 | 50 / 34 / 25 |
+| Sector 3 (24 / 90) | 16 / 11 / 8 | 10 / 7 / 5 | 9 / 6 / 5 | 4 / 3 / 2 | 3 / 2 / 2 | 4, 4, 2, 1 | 38 / 25 / 19 |
+| Sector 4 (10 / 90) | 7 / 5 / 4 | 5 / 3 / 3 | 4 / 3 / 2 | 2 / 1 / 1 | 1 / 1 / 1 | 15, 12, 3, 2 | 38 / 25 / 19 |
+| Sector 5 (8 / 90) | 6 / 4 / 3 | 4 / 3 / 2 | 3 / 2 / 2 | 2 / 1 / 1 | 1 / 1 / 1 | 70, 47, 6, 4 | 38 / 25 / 19 |
+| Sector 6 (6 / 90) | 4 / 3 / 2 | 3 / 2 / 2 | 3 / 2 / 2 | 1 / 1 / 1 | 1 / 1 / 1 | 67, 50, 8, 5 | 38 / 25 / 19 |
+
+The spear kills the median in 1 to 3 throws at level 10 in every area, as before.
+
+### 13.2 The factor proposed: x 3/2
+
+- **"A little":** +50%. x 2 would put the first heavy weapon above the spear (Durandal 13.6 against 10 at level 1).
+- **His first weapon at her first weapon:** the Knife's 1.5 was under Samus's plain beam (2 a shot, mf
+  `NORMAL_BEAM_DAMAGE`, read); 2.2 is just over it, and a new Soma's Knife no longer hits for 1 (it takes 2, then 3 every
+  few swings with the remainder; 1 only where the area resists the weapon).
+- **The first heavy weapon at a missile:** Durandal at level 1 takes 10.2, as the spear and her missile take 10.
+- **The red souls stay stronger, by less:** the spear over the Knife falls from 6.7 to 4.5 at level 1 and from 3.3 to
+  2.2 at level 20 (Aria's own is 1.3: 19 against 15). Their worth is unchanged, as the lead said.
+- **Against the castle:** at level 10 the Knife now kills Sector 2's median in 5 (the Dance Hall's in 7), Sector 1's in
+  2 (3); Sector 3's needs 7 (the Reservoir's 4). From Sector 4 on the station's enemies have far less health than the
+  castle's (section 10) and stay quicker, as before. The toughest kinds (90 to 135 health) still take 25 to 38 Knife
+  swings at level 10 (38 to 57 before): the scale is one figure for every area, as the lead chose; section 10's option 1
+  (a per-area scale) is not built.
+
+### 13.3 The bosses keep their own scale
+
+On a boss's sprite (or its parts, or its Core-X: `boss.c boss_k`) a swing is already Aria's figure / 2: the Knife 12 at
+level 10 against the spear's 11.4, Durandal 38.5, Claimh Solais 59. So there his weapons are not weaker than his red
+souls, which is the lead's complaint; the figures show no reason to raise them, and they are unchanged (INFERRED from the
+table; `soma-swingscale`'s `boss` step measures it). Swings to kill at level 10 (Knife, Short Sword, Durandal, Claimh
+Solais; spears): Arachnus 150 (13, 12, 4, 3; 14), Serris 50 (5, 4, 2, 1; 5), SA-X 350 (30, 26, 10, 6; 31), Yakuza 1,000
+(84, 75, 26, 17; 89), Nightmare and the Omega Metroid 1,200 (100, 89, 32, 21; 106), Nettori 2,000 (167, 149, 52, 34;
+177), Ridley 4,500 (375, 334, 117, 77; 397). Samus's missiles for each: health / 10.
+
+For lane C (the charged swing, round 6): Fusion's charged Charge Beam takes 10 where the plain one takes 2 (x 5; Wide 15
+and 3, x 5; Plasma and Wave 9 and 3, x 3; Ice 12 and 6, x 2: mf `include/constants/projectile.h`, read). At x 5 on the
+bosses' scale a charged Knife would take 37.5 from a boss at level 1, about four of her missiles where her charged shot
+is one. That is lane C's figure and the lead's to judge; nothing here changes the bosses' scale.
+
+### 13.4 Built
+
+`numbers.h` `SOMA_SWING_NUM` 3, `SOMA_SWING_DEN` 2 (each overridable by a define); `soma.c swing_hit`: on a sprite that
+is no boss (`boss_k` gives `SOMA_DMG_OUT_K`) his weapon's hit is Aria's figure after the elements (`soma_el_worth`) x 3
+/ 2, before the slot's remainder and the division by 10. That is every weapon hit of his: the swing of every class and a
+thrown weapon's shot (the guns), which share `swing_hit`. Not his souls (`combat.c attack_box`: red, blue, the dive
+kick), not Zazabi's fixed 10 (`boss.c boss_attack`), not a Curse weakness's quarter of the health (added after the
+division).
+- The remainder stays in `SOMA_DMG_OUT_K`'s unit (the scale is applied to Aria's figure, not folded into the divisor),
+  as his souls' hits on the same slot use the same remainder (`combat.c W_FRAC` is `soma.c W.frac`). The integer
+  division by 2 loses at most half an Aria point a hit (0.05 Fusion health).
+- The swing's worth stays a byte (`WeapState +2`, capped at 255 as before); the product is taken in the hit's 32-bit
+  figure.
+- Lane C's charged multiplier goes in the same place: proposed to lane C (2026-11-20), its multiplier first (on every
+  sprite, bosses included), then this scale (regular sprites only), both before the remainder and the division. Lane C's
+  answer: see section 15.
+
+### 13.5 For the lead to judge in play
+
+A new Soma's Knife now takes 2 or 3 from a station enemy where it took 1 or 2: Sector 1's Hornoads (6 health) die in 3
+swings, not 4; Sector 2's median (16) in 8 at level 1, not 11. Durandal and the spear take about the same from a regular
+enemy at level 1 (10). Bosses are as round 5 left them. To try another figure: `SOMA_SWING_NUM` / `SOMA_SWING_DEN` in
+`src/soma/numbers.h` (the check and the other checks read them; `damage_scale.py` with `SCALE=n/d` prints its tables).
+
+### 13.6 Check
+
+`soma-swingscale` (and `-mars-demo`; `tools/emu_checks/soma_swingscale.py`): the soma-life image, Sector 1's save room
+(weak to Sword), sprites put and held as in `soma-shells`, the slot's remainder 0 and health 400 before each hit. What
+each step wants: Aria's figure (the swing's worth as the unit keeps it, `WeapState +2`, which `soma-balance` measures
+against Aria's rule) through the table and Aria's rule (`soma_elements.table`, `rule`), the scale (`soma_elements.swung`)
+and the divisor.
+- `knife`: a Hornoad; a new Soma's Knife (worth 15, measured): 18 after Slash's quarter, x 3/2 = 27: it takes 2 and
+  leaves 7 (round 5: 1, 8).
+- `regular`: Durandal at ATK 200 (struct Bal): 250, 375: 37 and 5 left; a second swing 38 and 0 left.
+- `boss`: Arachnus (a boss), its front toward him, Durandal at 200: 250 / 2 = 125, unscaled.
+- `spear`: the spear on the Hornoad: its own figure (worth 100 at INT 200: 125 after the quarter: 12), unscaled. A guard
+  with no mutation of its own (`soma-redsouls` and `soma-elements` measure the red souls' figures too).
+Mutations (`SOMA_SWINGSCALE_MUTATE`): `old` (`SOMA_MUT_SWING_OLD`, x 1) fails `knife` (1 for 2) and `regular` (25 for
+37); `boss` (`SOMA_MUT_SWING_BOSS`, the scale on bosses too) fails `boss` (187 for 125). VERIFIED: the check PASSES on both
+bases and each mutation fails at its own steps only (vanilla; `build/mut-swingscale-<name>/`).
+
+**Other checks changed** (they want the scale on a swing's exact damage on a sprite that is no boss, through
+`soma_elements.swung`): `soma-elements` (every swing and the Silver Gun's shot; the bosses' stand-in is a Hornoad to
+`boss_k`, so scaled), `soma-balance` (W, the swing on a Hornoad), `soma-souls` (the Broadsword on room 21's pirate).
+Each on both bases.
+
+## 14. Black Panther's dash kills a Ripper (round 6)
+
+The lead (2026-11-20, answering section 9's question): "Panther can kill a Ripper". The directive: "Black Panther's dash
+kills a Ripper (as her Speed Booster does), besides Giant Ghost's body."
+
+**Fusion** (section 9, VERIFIED by reading in round 5): her screw attack, shinespark and speed booster read one weakness
+bit (`WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK`) and kill on touch a sprite weak to it (`SpriteUtilCheckSamusDamagingPose`,
+`ProjectileContactDamageHitSprite`); the Ripper's only damage weakness is that bit.
+
+**Built** (`combat.c`): round 5's `ghost_screw` is now `screw_touch(l, r, t, b, count)`: in the box, a sprite whose damage
+weakness is that bit alone (the Ripper) has its health put to 0 through Fusion's damage call (his kill's experience), one
+solid for or immune to projectiles takes nothing. The Giant Ghost's body calls it as before (struct El +0x1A counts);
+Black Panther's dash calls it on the frames his dashing body breaks speed blocks (`sc_panther_blocks`, the box its touch
+already uses: 6 px either side of where he moves to, his height), and struct El +0x1B counts those kills. Every other
+sprite keeps what the dash's touch did to it (Aria's blue-soul figure every 25 frames: **Reading**, as for the ghost:
+only the Ripper's rule changes). INFERRED: the dash kills a Ripper wherever it runs (on the ground, in the air, in water
+with Skula), as her boosting body does wherever she boosts; it does not need her run-up, since Black Panther is his
+speed booster at once (m8 30).
+
+**Check** `soma-swingscale` step `panther`: a Ripper on his body while R and RIGHT are held (Black Panther on; his place
+held, so the dash runs every frame): it is destroyed and El +0x1B counts 1 (+0x1A 0). `pantherhornoad`: a Hornoad there
+loses a little (398 of 400 at the round's figures) and lives; +0x1B unchanged. Mutation `panther`
+(`SOMA_MUT_PANTHER_NO_RIPPER`, round 5's dash) fails `panther` (the Ripper keeps its 1). VERIFIED. `soma-shells`' `ripper`
+step and its `ghost` mutation are unchanged (the mutation now sits at the ghost's call).
+
+RAM: struct El +0x1B (lane R's round-5 range 0x03006D40-0x03006D5F, `m3-heroes.md` 6 updated); nothing of round 6's
+0x03006F40-0x03006F5F was needed.
+
+## 15. State at round 6's commit (de5b591)
+
+- Branch `claude/r6-swing-scale-20a0c4` from 92d4f92; de5b591 the swing scale, the Panther, the check, the changed checks
+  and these sections; then this state commit. Not pushed, not merged (lane I merges).
+- The suite (`make test JOBS=6`) on de5b591's tree before its last two comment-only edits: 243 unit tests OK; 339 of 339
+  emulator checks PASS in one run (VERIFIED, run here; `soma-boss-charge` among them). The two edits after it change
+  comments only (`numbers.h` at `SOMA_DMG_OUT_K`, `combat.c` at `SOMA_MUT_PANTHER_NO_RIPPER`).
+- Mutations (VERIFIED, run here on vanilla, each failing at its own steps only; results in `build/mut-swingscale-<name>/`):
+  `old` (knife, regular), `boss` (boss), `panther` (panther); `soma-shells`' `ghost`, moved to the ghost's call, still
+  fails `ripper` alone (`build/mut-shells-ghost-r6/`).
+- `make samus-mode` SHA-1 cb8d57e674a3abbc4a2c90748d79cc0a40b70b08; `make demo` 5a64c4f1e74ca50c99cc59556f8f5821fb479fd4.
+  The test images are removed.
+- **Lane C** (the charged swing): the order was proposed to it on 2026-11-20 (its multiplier first, on every sprite; then
+  this scale, regular sprites only; both before the remainder). No answer by this commit, but its working tree (read,
+  not committed there) already calls its `soma_chg_worth(dmg)` on the line after `soma_el_worth`, that is first. For lane
+  I: both branches add lines after `dmg = soma_el_worth((u32)i, el, W.atk);` in `swing_hit`, so git shows a conflict
+  there; keep lane C's block first, then this one. Lane C's charged-swing checks then want, on a sprite that is no boss,
+  the charged figure x 3/2 (`soma_elements.swung`), and on a boss the charged figure alone.
+- Nobody has played it. The factor is the lead's to judge in play (13.5).
