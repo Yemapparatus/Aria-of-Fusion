@@ -2420,3 +2420,17 @@ What this fixes:
   it); to be confirmed in play.
 - For the record (lane R, measured in Aria's castle): a weakness to Slash alone is x1.25 damage, any other weakness
   x2, a resisted hit takes half, and Curse adds a quarter of the enemy's HP before the multiplier.
+
+## 2026-11-19: Arachne's web does damage only
+
+Lane O (round 5) read Arachne's web in Aria (`SkillArachneUse` 0x08028EC0: it flies on the thrower's arithmetic,
+variant 6; on an enemy it plays song 0xD2, throws three bits of debris and stays where it hit for its animation; nothing
+in the routine holds or slows the enemy). Asked whether it should also freeze what it hits as the Ice Missile does, the
+lead answered:
+
+> Damage only, as Aria
+
+What this fixes:
+
+- **Arachne's web does its damage and shows its picture**, as in Aria, and freezes nothing (`m8-soma-souls.md` 2's open
+  line closed).
