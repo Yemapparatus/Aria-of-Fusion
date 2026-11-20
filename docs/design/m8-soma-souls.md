@@ -521,7 +521,7 @@ On the station (`reds.c`, VERIFIED by `soma-reds` F on both bases): made and lea
 frame, its picture the sprite data's frames (animation 1, then animation 0 upside down on even frames of the leap),
 equal to Aria's measured OAM on frames 1, 5, 13, 17, 21, 25, 26 and 31; its box Aria's (mirrored when he faces right,
 upside down while it leaps); a sprite put on it as it leaps is hit once at once; a missile block at its middle breaks.
-**Not built: its swim in water** (on the station it leaps everywhere: a Reading for the lead; the swim needs Aria's
+**Not built: its swim in water** (built in round 5, 40.32; on the station it leapt everywhere: a Reading for the lead; the swim needs Aria's
 measurement in a castle water room and the station's water test), its water drops (Aria's common particle sheet is
 not on the station), its sounds. Passes walls while it leaps (no test in `sub_0806D3D8`).
 
@@ -2575,3 +2575,43 @@ is changed here (other souls' checks expect them); the body souls follow Aria's.
 counters), in lane O's round-5 range (0x03006DD2-0x03006DFF was free: lane O3's hand-over); no OBJ tiles or row beyond
 the red souls' (entry 8's frames take at most 6 columns, entry 30's 10, of 0x80-0x9C and 0xA0-0xBC; row 2); no patch
 site. Symbols (`symbols.txt`, "Lane O5"): the two routines and the pose table.
+
+### 40.32 The Killer Fish's swim in water, with its 0xDA (canister 3; built)
+
+7.5 built its leap; this is its other half. **Aria, read** (`SkillKillerFishUse` 0x08027C58 states 1 and 3, its move
+`sub_08069CF4`, the surface's `sub_0806E5FC`; VERIFIED read): at its animation 1's end (frame 24) it asks for water at
+its place and 16 px above (`sub_08001F3C`); in water it swims: song 0xDA, animation 0 upright, its box on; toward the
+nearest of Aria's four tracked enemies (`gEwramData + 0x13194`, by squared distance; a scene's entity at +0x13220
+first): when that one is more than 32 px above or below (0x200000), its vertical speed 1/128 of the height and its
+acceleration 1/128 of that (16.16, `asr 7` toward 0), else none; each frame its speed across (the throw's 2.5 px a
+frame forward) and then v += a capped at 3 px a frame (the move's stack argument 0x30000) and the move; a probe 8 px
+before it in a wall puts it back out (the flags' bits 0-1) and ends it (a splash of Aria's common sheet, `sub_08045CEC`,
+and state 4, deleted the frame after); whenever the pixel 7 px above it is not water (bit 7 of the flags) it is put
+down to the first of the next 8 pixels that is (`sub_0806E5FC`), its vertical speed 0 and its acceleration 1/64; its
+floor and ceiling probes push it out (not read further); more than 48 px off the screen it goes.
+
+**Aria, measured** (`red_soul.py "Killer Fish" --arrival 0x8022 --dir RIGHT --walk 200 --idle 200 --then
+"RIGHT:60,none:90"` with the room's fish moved away: he stands in the pool of 07-04, `--kill`, `--idle` and `--then`
+added to the spike for this; VERIFIED): state 3 on frame 24, its place unchanged that frame, then 2.5 px a frame across
+from frame 25 (no enemy: no vertical move); its box's +0x72 is 5 from frame 24 and 7 before (bit 1 set: the box off, as
+the Werejaguar's routine marks a frame without a box), shown every frame; at a wall on frame 38 its place went back
+from 153 to 151 (the probe at 159, a face at 160) and it was gone on 39, the splash (OBJ tile 0x180, row 7) shown after.
+
+**On the station** (`reds.c` `fish_swim`, from `fish_step` at its animation's end; VERIFIED by `soma-reds5f` F on both
+bases): water is soma.c's liquid at the room pixel (`soma_liquid_px`: his own probes', Fusion's water, lava and acid:
+**a Reading**); the check makes the room's water by its effect line (`gCurrentRoomEntry.effectY`, Fusion's water
+movement offset measured and allowed for). In water at frame 24 it swims (lane O's per-slot side state: the target byte
+1, its vertical speed in the slot's `vy` and its acceleration in the frames word, 16.16), 0xDA that frame, its places
+Aria's rule to 1/1024 px on every frame to its last (homing on the sprite 34 px above, put under the surface), drawn
+upright every frame, the sprite in the water hit once (its box 48 x 32 about it, as the leap's); before a wall put back
+out (the probe on the face + 1, the fraction kept) and gone the frame after. Out of water nothing changed (`soma-reds`
+F passes on both bases). The enemies it chooses among are the sprites a seeking soul may choose (combat.c
+`sc_red_target`), by their middles (**a Reading** for Aria's tracked four and their places); its floor and ceiling:
+its middle moving into a block stays where it was, vertical speed 0 (**a Reading**, not run by the check). Mutation
+`fishdry` (`REDS_MUT_FISH_DRY`: it leaps in water too) fails F (VERIFIED). Not built: the splash at a wall and the
+leap's water drops (Aria's common sheet: 40.33).
+
+**For the lead (new; none chosen here):** Aria's leaping Killer Fish has its box off (+0x72 7 through its wait and
+leap, measured; on only while it swims), so out of water it hurts nothing in Aria. The station's leaping fish has hit
+since round 4 (7.5: "a sprite put on it as it leaps is hit once"). Options: (1) as built (it hits while it leaps:
+more useful on the station, which has little water); (2) Aria's (it hits only while it swims). Nothing changed here.

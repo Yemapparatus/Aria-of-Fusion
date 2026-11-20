@@ -52,6 +52,10 @@ def main():
     ap.add_argument("--mp", type=int, default=80)
     ap.add_argument("--again", type=int, default=0, help="UP+B again on this frame (0: never)")
     ap.add_argument("--walk", type=int, default=40, help="frames walked away from the arrival's door first")
+    ap.add_argument("--idle", type=int, default=30, help="frames still before the press (lane O5: to sink in water)")
+    ap.add_argument("--then", default="", help="more keys before the press, \"KEYS:frames,...\" (lane O5)")
+    ap.add_argument("--kill", default="", help="update pointers (combined) of entities moved below the room each "
+                    "frame (lane O5: the fish of 07-04, as tools/spikes/soma-mode/water.py KILL)")
     a = ap.parse_args()
     tag = "red-" + a.name.lower().replace(" ", "-")
     lab = L.Lab(tag, None, variant="lab-spear")
@@ -67,6 +71,17 @@ def main():
     shots = {int(x) for x in a.shots.split(",") if x}
     t = lab.t
     rom = None
+    kill = [int(k, 16) for k in a.kill.split(",") if k]
+
+    def run(n):
+        if not kill:
+            t.run(n)
+            return
+        for _ in range(n):
+            t.run(1)
+            for i in range(1, 64):
+                if t.read(L.ENT + i * 0x84, 32) in kill:
+                    t.write(L.ENT + i * 0x84 + 0x44, 32, 0x7F000000)
     try:
         lab.new_soma()
         lab.aria_goto(a.arrival)
@@ -75,9 +90,14 @@ def main():
             t.write(L.ARIA_PLAYER + 0x24, 16, a.mp)
         t.write(L.A_MP, 16, a.mp)
         t.keys(a.dir)
-        t.run(a.walk)
+        run(a.walk)
         t.keys("none")
-        t.run(30)
+        run(a.idle)
+        for step in [s for s in a.then.split(",") if s]:     # (lane O5: "KEYS:frames,...", KEYS "none" for none)
+            k, n = step.split(":")
+            t.keys(k)
+            run(int(n))
+        t.keys("none")
         r0 = lab.aria_row()
         before = {e[0] for e in r0["ents"]}
         out["before"] = {"x": r0["x"], "y": r0["y"], "mp": r0["mp"], "slots": sorted(before)}
@@ -90,7 +110,7 @@ def main():
                 t.keys("UP+B")
             if a.again and f == a.again + 3:
                 t.keys("none")
-            t.run(1)
+            run(1)
             r = lab.aria_row()
             new = [e for e in r["ents"] if e[0] not in before]
             row = {"f": f, "x": r["x"], "y": r["y"], "mp": r["mp"], "anim": r["anim"], "state": r["state"],

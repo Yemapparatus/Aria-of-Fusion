@@ -960,7 +960,8 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   timer is the count's (`soma_gfx.c` reads it: no flash), +5..+7 counters); 0x03006DD2-0x03006DD3 and
   0x03006DDC-0x03006DFF still unused. Fusion's invincibility timer is held at 9 while the count runs and put back to 0
   at its end. Their pictures in the red souls' tiles and row 2 (at most 10 columns); no OAM matrix, OBJ tiles, row or
-  patch site of their own.
+  patch site of their own. The Killer Fish's swim (40.32) keeps its state in its slot and lane O's per-slot side state
+  (the target byte, the frames word, the fraction), and asks `soma.c` `soma_liquid_px` for water: no RAM of its own.
 - **Round 5, lane O (red souls, `m8-soma-souls.md` 14):** `reds.c` takes lane O's reserve (the two IWRAM rows above:
   per slot a trail, a 16.16 fraction, eight frames' picture numbers and a target; once a frame the sprite slots that
   exist). A soul that makes several objects (the Ghost's two spirits, the Tiny Devil's three blades) takes one spear

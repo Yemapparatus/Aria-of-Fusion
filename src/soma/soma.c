@@ -1949,6 +1949,13 @@ static u32 liquid(s32 ysub, s32 xsub)
     return h == HZ_WATER || h == HZ_LAVA || h == HZ_ACID;
 }
 
+/* Lane O5 (reds.c, m8-soma-souls.md 40.32): a liquid at the room pixel (x, y), as his own probes ask it (the Killer
+ * Fish swims in it). */
+u32 soma_liquid_px(s32 x, s32 y)
+{
+    return liquid(y * 4, x * 4);
+}
+
 /* Water (only water) under any of his three columns at row ys: Undine's surface. */
 static u32 water_row(s32 xc, s32 ys)
 {
