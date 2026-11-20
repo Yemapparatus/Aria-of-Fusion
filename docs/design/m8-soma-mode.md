@@ -3113,6 +3113,37 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
 - **Two Somas** (lane S's `frametime.py`, the SA-X's room, MARS, Claimh Solais, 1,200 frames, VERIFIED at 1c964e5):
   **0 main-loop frames missed** with the mirror and 0 with Fusion's own SA-X (17 and 14 at 67.2).
 
+### 67.8 Lane O2b, the blue souls' companions (e07bf79)
+
+- **O2b** at e07bf79 (lane O2's line continued from 55f0813: the companion drawer, Witch, Bone Pillar, Cagnazzo and Big
+  Golem, the blue souls' songs; `m8-soma-souls.md` 20-26): merged as ea138fd. Conflicts: `sound.c` (lane E's
+  `play_on` routing kept; lane O2b's `soma_snd_as`, a song on the group of an Aria player it names, for the player-1
+  songs that had no group, now plays through `play_on`), `symbols.txt`, `m3-heroes.md` 6 (rows in address order) and
+  `m8-soma-souls.md` (lane O2b's 20-26 before lane O3's 40). `combat.c` merged without conflict: lane O2b's companion
+  calls sit inside lane O3's `draw_souls` and `transfer_souls`, under lane O3's wrappers. RAM: 0x03006C00-0x03006C3F
+  and 0x03006E00-0x03006E01, lane O2b's.
+- **Where they met:**
+  - **Lane E's bonk pieces** (`bonk.c`) kept their own copy of `elemfx.c`'s "slot held" test (a canister, or Shadow
+    Knight's state); lane O2b widened `elemfx.c`'s to any companion out (`struct Cd` +0, 0x03006C00), since each takes
+    the whole slot. `bonk.c` now has the same (INFERRED from the code: no check puts a bonk beside a companion).
+  - **The blue souls' songs and lane E's menu group:** `soma-souls-blue-mars-demo` failed every time: Medusa Head's
+    0x8C never started (`sound.c` counted it lost; probed: group 2 idle before the press). Lane O2b played the blue
+    souls' songs through `soma_snd_menu`, which lane E's routing (17b83b1) now sends to his menu's group 5.
+    **Changed** (4870095): `sound.c` `soma_snd_song`, a song on its own Aria player's group; `blues.c` `song()` and
+    `souls.c`'s Shadow Knight 0x1A6 and Final Guard 0x13B use it. His menu's sounds stay on group 5. PASS on both bases.
+  - **Witch's bolt and lane R's elements:** `soma-souls-witch` (both bases) wanted the bolt's hit unscaled (4) and saw
+    9. The bolt's hit goes through `combat.c` `sc_blue_box`, which gives it Witch's elements (`elements.c` `BLUE_EL[5]`
+    Holy, read by lane R in Aria's `Skill_Witch_GiantGhost_Use`, not measured), and room 21's Space Pirate is weak to
+    Holy by the lead's class rule: x2. **Changed** (4870095): the check takes lane R's table and rule, as
+    `soma-souls-sk` does. **For the lead's eye:** whether Aria's Witch bolt carries Holy is read, not measured.
+- The suite (`make test JOBS=10`) at ea138fd: 243 unit tests OK; 316 of 319 PASS in one run (the three above). At
+  4870095: **243 unit tests OK, 319 emulator checks PASS in one run** (VERIFIED). 319 = 311 + lane O2b's
+  `soma-souls-witch`, `soma-souls-bp`, `soma-souls-cag`, `soma-souls-bg` (each also `-mars-demo`).
+- `make samus-mode` SHA-1 **e71b40fd61e9a36ff1a89abdc4c6fff7414f6950**; `make demo`
+  cd977723431c618bd652c3613084d3e39c5bb70b (VERIFIED, built at 4870095).
+- **The MARS budget** (65.2's runs at ea138fd, VERIFIED): unchanged from 67.7: line 146, `SW_BURN` 4500 no lag, 5500
+  lags (about 45-55 scanlines). A companion's own cost is only while one is out; the runs have none.
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
