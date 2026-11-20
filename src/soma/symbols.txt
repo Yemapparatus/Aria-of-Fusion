@@ -317,3 +317,6 @@ soma_a_imp_sprite               0x08237AC4  data   aria     # its sprite: frames
 soma_a_al_sheet                 0x081E3984  data   aria     # Alastor, a 16-tile-wide sheet (after a 4-byte header at 0x081E3980; SkillAlastorUse loads it, read; lane O2d)
 soma_a_al_palette               0x0820B704  data   aria     # its 16 colours (after a 4-byte header at 0x0820B700)
 soma_a_al_sprite                0x08237AFC  data   aria     # its sprite: frames +4 (0 the sword, two 32 x 32 parts; its only frame)
+soma_a_de_sheet                 0x081E2178  data   aria     # Death's sickle, a 16-tile-wide sheet (after a 4-byte header at 0x081E2174; SkillDeathUse and sub_08030238 load it, read; lane O2d)
+soma_a_de_palette               0x0820B698  data   aria     # its 16 colours (after a 4-byte header at 0x0820B694)
+soma_a_de_sprite                0x08237770  data   aria     # its sprite: frames +4 (0-3 one 16 x 16 part, 4-6 one 32 x 32), animations +12 (0: frames 0-6, 26 counts)
