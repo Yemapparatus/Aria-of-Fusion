@@ -242,6 +242,13 @@ static void choose(void)
          * frame a pad took him (he walked on the spot, or held the blade out, through a navigation briefing). */
         play(AN_STAND);
 #endif
+#ifndef SOMA_GFX_MUT_NO_SOUL_POSE   /* the soma-souls-sf check's breakage: no soul's pose drawn */
+    } else if (*(volatile unsigned char *)0x03006EE0) {
+        /* round 6, lane O2; lane E to adopt (blues.c SOUL_POSE, m8-soma-souls.md 50.5): a blue soul holds his pose with
+         * Aria's player animation SOUL_POSE - 1 (Sky Fish 25, 9, 52, 10; Devil's kind 25, 32-35, 42-44, 75-77), struct
+         * Dk +4 = 4 meanwhile (souls.c: no control) */
+        play(*(volatile unsigned char *)0x03006EE0 - 1u);
+#endif
     } else if (BAT_PHASE) {
         play(BAT_PHASE == 1 ? AN_BAT_CHANGE : BAT_PHASE == 3 ? AN_BAT_BACK : BAT_HELD ? AN_BAT_FLY : AN_BAT_HOVER);
 #ifndef SOMA_MUT_NO_LADDER
