@@ -9,18 +9,23 @@ soma-water           vanilla base; the soma-life image (hero units, the test uni
   floor. A walk on the floor and a fall from 60 px above it, in the dry room; then the room is given water 40 px
   deep (the room entry's damaging effect 1 and its effect line poked in RAM, which is how Fusion marks a room's water:
   mf ClipdataCheckCurrentAffectingAtPosition), and the same walk (under water) and fall again:
-  - none: Fusion reports water at his feet (life.c's hazard byte); the walk is the dry one (1.5 px a frame, Aria's
-    with Skula); the fall is the dry one until his body enters the water, where it becomes a quarter of the frame
+  - none: Fusion reports water at his feet (life.c's hazard byte); the walk is half the dry one (0.75 px a frame:
+    round 4's Reading, m8-soma-engine-r4.md 7, the halving Fusion's water gives Samus without the Gravity Suit; before
+    it, Aria's with Skula, the dry walk); the fall is the dry one until his body enters the water, where it becomes a quarter of the frame
     before's plus the gravity alone (Aria's rule, measured there: 2.8438 to 0.8125 px a frame, which the same rule
     gives); once his head is under, his fall grows by 1/128 px a frame (Aria's: 8/1024) to the floor; he lands
     later than in the dry room.
   - Skula: the walk and the whole fall, landing frame included, are the dry ones; no fall is quartered.
+  - (the none session, round 4) A real water room of the station: Sector 4 room 23 (arrival 17, the Sector 5 tube's
+    end; its room entry gives water from row 2 down), where he arrives: the unit's probes report water, and his walk
+    RIGHT there is half his dry walk.
   - Undine: the fall ends on the water's surface (his feet on the row above the effect line) and he stays on it 30
     frames; he walks on it at 1.5 px a frame and crouches on it with DOWN without sinking.
 soma-water-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_WATER_MUTATE), each must make the check fail:
   none     SOMA_MUT_WATER_NONE: water does nothing to him (the none session fails).
+  fast     SOMA_MUT_WATER_FAST: no slowdown across, as before round 4 (the none session's walks fail).
   undine   SOMA_MUT_UNDINE_NONE: Undine's surface is no floor (the Undine session fails).
 """
 import json
@@ -42,7 +47,8 @@ YELLOW_INV = 0x112                # player block: yellowSoulInventory (cvaos str
 GRAVITY_FALL = 104                # 0.1016 px a frame (soma.c, Aria's)
 ARIA_ENTRY = (2912, 832)          # Aria with Skula, measured (water.py): the fall entering, 2.8438 -> 0.8125 px a frame
 ARIA_SUNK = 8                     # and under water, at the top of the second acceleration: + 1/128 px a frame
-MUT_DEFINES = {"none": "SOMA_MUT_WATER_NONE", "undine": "SOMA_MUT_UNDINE_NONE"}
+MUT_DEFINES = {"none": "SOMA_MUT_WATER_NONE", "undine": "SOMA_MUT_UNDINE_NONE", "fast": "SOMA_MUT_WATER_FAST"}
+WATER_ROOM = 17                   # arrival 17, s4-s5-tube-s4: Sector 4 room 23 (water from row 2: its room entry)
 
 
 def s32(v):
@@ -163,7 +169,8 @@ def session(img, out, want, yellow):
                  r["dry_vy"], r["wet_vy"])
             want(r["entries"] == 0, "Skula: a fall was quartered (%d)", r["entries"])
         else:
-            want(r["wet_walk"] == r["dry_walk"], "none: the walk in water is not Aria's (the walk): %r", r["wet_walk"])
+            want(r["wet_walk"] == [d // 2 for d in r["dry_walk"]], "none: the walk in water is not half the dry one: %r",
+                 r["wet_walk"])
             dv, wv = r["dry_vy"], r["wet_vy"]
             i = next((k for k in range(min(len(dv), len(wv))) if dv[k] != wv[k]), None)
             r["entry_frame"] = i
@@ -179,6 +186,18 @@ def session(img, out, want, yellow):
             want(r["entries"] == 1, "none: %d entries quartered, not 1", r["entries"])
             want(r["wet_land"] > r["dry_land"], "none: he did not land later in water (%d, dry %d)", r["wet_land"],
                  r["dry_land"])
+            # a real water room of the station
+            aid = p.exit_to(WATER_ROOM)
+            want(aid == WATER_ROOM and p.fusion_lit(), "none: no arrival in Sector 4 room 23 (%r)", aid)
+            t.run(20)
+            r["real_room"] = (t.read(0x0300002C, 8), t.read(0x0300002D, 8))
+            r["real_wet"] = (t.read(WATER + 2, 8), t.read(WATER + 3, 8))
+            r["real_walk"] = walk()
+            moved = [d for d in r["real_walk"] if d]        # (a frame that moved nothing, once in a suite run, not
+            want(r["real_room"] == (4, 23) and r["real_wet"] == (1, 1)   # in four runs alone: a lagged frame, ASSUMED)
+                 and len(moved) >= len(r["real_walk"]) - 2 and set(moved) == {r["dry_walk"][0] // 2},
+                 "none: in Sector 4 room 23 (%r) the probes %r, the walk %r (wanted water and half the dry walk)",
+                 r["real_room"], r["real_wet"], r["real_walk"])
     finally:
         t.close()
     return r

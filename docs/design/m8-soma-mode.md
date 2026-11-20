@@ -1762,7 +1762,7 @@ dash in `sc_panther_blocks`, Mandragora's scream in `mandragora_step`); the same
   it, bosses included, every other red soul Aria's own proportion to it; `BOSS_DMG_OUT_K` now scales only his swings
   and blue souls against bosses.
 
-## 50. Aria's LEVEL UP sign, measured; not built yet (2026-11-17, lane E round 2)
+## 50. Aria's LEVEL UP sign, measured (2026-11-17, lane E round 2); built in round 3 (`m8-soma-engine-r3.md` 8)
 
 Section 20's "Not done". Measured with `tools/spikes/soma-mode/balance.py` `MODE=levelup` (a new Soma's experience
 set to 83, one short of level 2, his swings at 00-03's zombies; `build/soma-combat/balance-levelup/`), and read:
@@ -2573,7 +2573,8 @@ the integration's; lanes list what to add.
 
 | Branch, at | Merge | What |
 |---|---|---|
-| `claude/jolly-moser-e4c7cf` 508cd9e | this section's commit | the playtest fixes after e9fc955: the element hit graphics (63), the plain hit effect and the heavy weapon's turn from IWRAM (64; 68b45fc of `claude/angry-pike-7ae57d`, `m8-soma-weapons.md` 18), the menu's merge (64.2) |
+| `claude/jolly-moser-e4c7cf` 508cd9e | e15c0e2 | the playtest fixes after e9fc955: the element hit graphics (63), the plain hit effect and the heavy weapon's turn from IWRAM (64; 68b45fc of `claude/angry-pike-7ae57d`, `m8-soma-weapons.md` 18), the menu's merge (64.2) |
+| `claude/r4-engine-24bb03` 8df3790 (lane E) | 65.4 | the engine pieces (66, `m8-soma-engine-r4.md`): the Slime's end, the spear's re-hits, no damage numbers, his speed through a door, the Hippogryph's blocks, the Panther's flicker, water, his per-frame cost in the Novas' room, attacks from ladders and ledges, the climbing look |
 
 ### 65.1 The fixes branch
 
@@ -2628,3 +2629,48 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   `soma-stone`, `soma-menu` and `soma-fixes-1119e` pass on (VERIFIED). `make demo`
   f56acdf2dcbf22274470d1f293830cd9df7ba6c3.
 - Nobody has played this image.
+
+### 65.4 Lane E, the engine
+
+- **Merged** `refs/heads/claude/r4-engine-24bb03` at 8df3790 (11 commits on 10d44e6). Conflicts: `symbols.txt` (both
+  blocks kept: the element graphics' two symbols, then lane E's two Fusion tables) and this document (lane E's
+  unnumbered section is 66). `soma.c`, `combat.c` and `soma_gfx.c` merged without conflict. Lane E claims no RAM in
+  shipped images (`SOMA_PROF` writes 0x030067F0-0x030067FF in test images only), so nothing new meets 65.1's map.
+- **Left as lane E left it:** `SOMA_DMA_TILES` (his tiles by DMA, 66 and `m8-soma-engine-r4.md` 8.5) stays off, for
+  the lead: on, the Knife's swings near the Novas lag far less, but `soma-boss-charge` and `soma-x-red`'s bots, tuned
+  to the old lag, fail until re-tuned.
+- **The MARS budget** (65.2's runs again, VERIFIED here): `SW_PROF`'s heaviest frame leaves the heavy draw at line 189,
+  3 lines sooner than at 65.2 (crouched 178); `SW_BURN` 1500 still lags (14 frames off, as before), 2000 19 frames
+  off, 2500 23. The swing frame's margin stays about 10-15 scanlines: lane E's savings are in his update's probes,
+  which the spike's quiet room barely uses.
+- **The Novas' room** (Sector 3 room 17, lane E's spike `nova_lag.py` with its run of 14 swings, `PLAYTEST=1
+  BASE=mars`; VERIFIED here): Claimh Solais lags **52 of 308** swing frames with both repairs (71 with lane E's
+  alone, 82 with the IWRAM turn alone, `m8-soma-engine-r4.md` 8.1); with `SOMA_PROF` 64; the Knife 15 of 308
+  (24 on lane E's branch). His update's mean there 8.3 lines standing, 9.2 walking. **Open:** a heavy weapon still
+  lags a sixth of its swing frames in that room (the picture's drawing, up to 32 lines a frame there).
+- The suite (`make test JOBS=10`): 201 unit tests OK; **255 emulator checks PASS** (251 + `soma-vdoor`, `soma-cost`,
+  each also `-mars-demo`), none failed or skipped (VERIFIED). About 13 minutes with the laptop loaded (load about 20).
+- `make samus-mode` SHA-1 9b84df975965ceaa0bc35dc8c90738112723d21d, byte for byte the image `soma-menu`,
+  `soma-fixes-1119f` and `soma-stone` pass on (VERIFIED); `make demo` b5945ecaa52a66839f6a83fc82e4b60d6076fe8e (his
+  code changed; the demo has the hero units).
+
+## 66. Round 4, lane E: the engine pieces (2026-11-19)
+
+(Unnumbered on its branch, `refs/heads/claude/r4-engine-24bb03`; numbered at round 4's integration, 65.)
+
+Lane E of round 4 (`m8-orchestration.md` 12; the lead's notes of 2026-11-19), written up in `m8-soma-engine-r4.md`.
+Branch `claude/r4-engine-24bb03`. One row a piece, as it lands:
+
+| Piece | State | What and where |
+|---|---|---|
+| E14: the Slime's end 64 px off the screen | **Built, checked** | Aria's rule read (cvaos `sub_0806D128(e, 6)`, 64 px each way) and measured; the station by Fusion's camera. `m8-soma-engine-r4.md` 1, `soma-slimehits` part E (`-mars-demo`), mutation `edge` |
+| E15: the spear's and Mandragora's re-hit waits | **Spear built, checked; Mandragora as Aria's already** | Measured in Aria: the spear hits a held zombie every 21 frames, in flight and stuck in the ground; Mandragora once a throw (its box lives only while it screams, its wait 61). The spear now waits per sprite slot and hurts while stuck. `m8-soma-engine-r4.md` 2, `soma-slimehits` part P, mutation `spear` |
+| No damage numbers on the station (section 46) | **Built, checked** | The numbers are compiled out (kept behind the mutation define); Aria's own in the castle stay (a Reading). `m8-soma-engine-r4.md` 3, `soma-faults` part N, mutation `num` |
+| His position reset at vertical room changes | **Built, checked** | Fusion keeps Samus's speed through a door and centres her on a vertical one (read, measured); his re-seed zeroed his speed, so a jump up through a vertical door arrived at rest and Fusion sent him back down. His speed and rise now go on through a door. `m8-soma-engine-r4.md` 4, `soma-vdoor` (`-mars-demo`), mutation `reset` |
+| The Hippogryph breaks shinespark blocks struck from below | **Built, checked** | The rise puts Fusion's speed booster action on the cells its head meets, before the ceiling test: Speed Booster blocks break and it rises on through (Black Panther keeps the horizontal ones; the logic is lane P's). `m8-soma-engine-r4.md` 5, `soma-hippo` part S (`-mars-demo`), mutation `blocks` |
+| Black Panther flickers as in Aria | **Built, checked** | Aria's flicker is its dash animation (3) looping: a dark blue figure of him every other frame or two, his run in white streaks between (measured). The station played 3 once and held its last frame; it loops now. `m8-soma-engine-r4.md` 6, `soma-panther` part F (`-mars-demo`), mutation `once` |
+| The water slowdown | **Built, checked; a Reading** | His probes report water in a real station water room (Sector 4 room 23) and he walked 1.5 px a frame there: Aria's Skula rule (32) slowed only his sinking. **Reading:** in a liquid without Skula he now moves across at half speed, as Fusion's water halves Samus's; the sinking stays Aria's. `m8-soma-engine-r4.md` 7, `soma-water` (`-mars-demo`, now also the real room), mutation `fast` |
+| The lag in the Novas' room (Sector 3 room 17) | **Measured; partly repaired, checked; one repair ready but off** | Samus never lags there; his update took twice her steps' time (10.9 lines standing, 13.1 walking) and his picture's tile copy about 8 more on a frame it changed, so the heavy room tipped over (Knife swings 22 lag frames in 308, walking 6 in 150). Fusion's tables read for air, solid and dry cells, his data copied by word: 8.1 and 9.2 lines, no lag walking. **His tiles by DMA** (`SOMA_DMA_TILES`) take the Knife's swings to 1 lag frame in 308, but two bot checks tuned to the old lag (`soma-boss-charge`, `soma-x-red`) then fail: left off, for the integration or the lead. **A heavy weapon still lags a quarter of its swing frames** (its picture's turn: lane W's). `m8-soma-engine-r4.md` 8, `soma-cost` (`-mars-demo`), mutation `slow` |
+| Attacking from ladders and ledges | **Built, checked** | B (or UP+B) on a wall ladder, a ceiling ladder or a ledge: his air swing (or throw) where he holds on, turned away from the wall on a wall ladder as Samus turns to shoot (read), on a ledge too (**a Reading**: Samus has no shot there), in his facing on a ceiling ladder; he holds still while it runs and turns back to the wall after. `m8-soma-engine-r4.md` 9, `soma-ladder` part B (`-mars-demo`), `soma-ledge` step attack, mutation `noattack` |
+| He looks like he's climbing on ladders | **Built, checked; a Reading for the lead's eye** | His two ladder frames (131, 143) were one pose. Wall: 131 (reach, arm up) and 133 (grip, arm out at his chest) by turns every 4 moving frames; ceiling: 131 lifted 2 px on every other 4 (the pull). `m8-soma-engine-r4.md` 10, `soma-ladder` part K, mutation `look` |
+| The LEVEL UP sign (section 50) | **Already built (round 3), verified in the playtest build** | Built in round 3 (`m8-soma-engine-r3.md` 8: the word, its sparkles and the second's stop, as Aria's); section 50's title still said "not built yet" and now does not. `soma-levelup`, run here on the playtest build (MARS base, the Samus mode, both modes' pickups) besides its own images: PASS. `m8-soma-engine-r4.md` 11 |

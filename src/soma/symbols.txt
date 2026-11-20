@@ -191,3 +191,7 @@ soma_a_cato_vy                  0x080E1A64  data   aria     # 3 x s32 16.16: the
 # m8-soma-mode.md 63 (61 on its branch): the element hit graphics (elemfx.c)
 sa_aria_fx_sprite               0x0820ED60  data   aria     # Aria's common effects' sprite (cvaos sub_0806B5DC): +4 frames (16 B), +12 animations
 sa_aria_common_sheet            0x081C15F8  data   aria     # Aria's common sheet's cells (0x081C15F4 after its 4-byte header): 16 tiles a row, rows 0x200 apart
+# lane E, round 4 (m8-soma-engine-r4.md 8): Fusion's collision type of each tilemap clip value (mf clipdata_data.c), the literal of ClipdataProcessForSamus at 0x08068B80; the same place and bytes on the MARS bases (compared in the images)
+sa_sClipdataTilemapCollisionTypes 0x083BF5C0  data   fusion
+# lane E, round 4 (m8-soma-engine-r4.md 8): Fusion's behaviour of each tilemap clip value (u16; mf clipdata_data.c), the literal of ClipdataCheckCurrentAffectingAtPosition at 0x08068ED0; the same place and bytes on the MARS bases
+sa_sClipdataTilemapBehaviorTypes 0x083BE3A0 data   fusion

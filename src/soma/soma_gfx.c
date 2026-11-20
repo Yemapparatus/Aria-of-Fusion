@@ -80,6 +80,12 @@ extern void sa_SamusUpdateGraphics(void);
 #define AN_LADDER 78
 #define LAD_FRAME_HANG 131
 #define LAD_FRAME_MOVE 143
+#define LAD_FRAME_GRIP 133          /* round 4: the wall ladder's grip (below, in step) */
+#ifndef SOMA_MUT_LADDER_LOOK
+#define ladder_lift() (A.anim == AN_LADDER && LAD_KIND == 2 && ((LAD_ANIM >> 2) & 1) ? 2 : 0)
+#else
+#define ladder_lift() 0
+#endif
 
 /* m8 29: the Giant Bat (soma.c struct Bat at 0x03006380): +0 phase (0 none, 1 changing, 2 flying, 3 changing back),
  * +2 a direction drives it. Aria draws the bat from his own animations (measured, tools/spikes/soma-mode/bat.py): 29
@@ -239,8 +245,9 @@ static void choose(void)
     } else if (BAT_PHASE) {
         play(BAT_PHASE == 1 ? AN_BAT_CHANGE : BAT_PHASE == 3 ? AN_BAT_BACK : BAT_HELD ? AN_BAT_FLY : AN_BAT_HOVER);
 #ifndef SOMA_MUT_NO_LADDER
-    } else if (LAD_KIND) {
-        play(AN_LADDER);
+    } else if (LAD_KIND && !(C_T && (C_T <= C_N || C_END != 0xFE))) {
+        play(AN_LADDER);                     /* (round 4: an attack from a ladder or a ledge draws the attack's own
+                                              * animation, below; m8-soma-engine-r4.md 9) */
 #endif
     } else if (S_KNOCK && S_KK >= 2) {
         /* m5: Aria's knockback in mid-air (soma.c KK_*): nothing new on the hit frame itself (Aria shows it from the
@@ -366,7 +373,17 @@ static void step(void)
     const u8 *p = anim_ptr(A.anim);
     unsigned n = p[0] | p[1] << 8, e;
     if (A.anim == AN_LADDER && LAD_KIND) {
+#ifndef SOMA_MUT_LADDER_LOOK        /* the soma-ladder check's breakage (part K): 131 and 143 by turns, as before */
+        /* round 4 (the lead, 2026-11-19: "Can you make Soma look like he's climbing when he's on ladders (vertical and
+         * overhead)"; m8-soma-engine-r4.md 10): 131 and 143 were the same pose (60 pixels of his coat apart). On a wall
+         * ladder (and up its top) his reach, 131 (an arm straight up), and his grip, 133 (Aria's 53, Catoblepas's
+         * breath: the arm held out in front at his chest, here on the rungs before him), by turns every 4 moving
+         * frames, hand over hand; on a ceiling ladder 131 hanging, raised 2 px on every other 4 moving frames (the
+         * pull of the hand he holds by; ladder_lift); still or on a ledge, 131. */
+        A.frame = (LAD_KIND == 1 || LAD_KIND == 3) && ((LAD_ANIM >> 2) & 1) ? LAD_FRAME_GRIP : LAD_FRAME_HANG;
+#else
         A.frame = (LAD_ANIM >> 2) & 1 ? LAD_FRAME_MOVE : LAD_FRAME_HANG;
+#endif
         if (LAD_KIND == 3 && PULL_STEP >= 10)
             A.frame = anim_ptr(AN_CROUCH)[4];   /* m8 41: over the top, crouched (his crouch's frame) */
         return;
@@ -374,7 +391,15 @@ static void step(void)
     if (n == 0)
         return;
     if (A.entry >= n) {
-        A.entry = (A.anim == AN_STAND || A.anim == AN_WALK || A.anim == AN_CROUCH) ? 0 : n;
+        /* round 4 (the lead, 2026-11-19: "Can you make Panther flicker like it does in Aria?"; m8-soma-engine-r4.md 6):
+         * Aria's 3, the dash, loops while he dashes (measured, tools/spikes/soma-mode/panther_flicker.py: its entries
+         * (43, 2), (40, 1), (43, 2), (41, 1), (43, 2), (42, 1) round and round, frame 43 a dark blue figure of him and
+         * 40-42 his run in white streaks: the flicker); the station played it once and held frame 42 */
+        A.entry = (A.anim == AN_STAND || A.anim == AN_WALK || A.anim == AN_CROUCH
+#ifndef SOMA_MUT_PANTHER_ONCE       /* the soma-panther check's breakage (part F): the dash played once, as before */
+                   || A.anim == AN_DASH
+#endif
+                   ) ? 0 : n;
         A.pad = 1;              /* stage 4: the frame after a one-shot's entries ran out (anim_done) */
     }
     e = A.entry < n ? A.entry : n - 1;
@@ -447,8 +472,21 @@ void sa_hero_transfer(int update_palette)
         for (r = 0; r < 8; r++) {
             volatile u32 *dst = VRAM_OBJ + frame_tile(r) * 8;
             const u32 *s = src + r * (0x200 / 4);
+#ifdef SOMA_DMA_TILES
+            /* round 4 (m8-soma-engine-r4.md 8.5, the lag in the Novas' room): the same 64 words by DMA 3 (immediate, 32
+             * bits), as Fusion's own TransferSamusGraphics moves hers: the CPU's copy from the cartridge (no prefetch)
+             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured). Off for
+             * now: with the frames it gives back, lane B's charge bot (soma-boss-charge) and lane P's walker in
+             * soma-x-red, both tuned under the old lag, land their spears differently and fail (bisected; the same
+             * images with the CPU copy added back after the DMA pass, so nothing else changed). */
+            *(volatile u32 *)0x040000D4 = (u32)s;
+            *(volatile u32 *)0x040000D8 = (u32)dst;
+            *(volatile u32 *)0x040000DC = 0x84000000u | (0x100 / 4);
+            (void)w;
+#else
             for (w = 0; w < 0x100 / 4; w++)
                 dst[w] = s[w];
+#endif
         }
         A.copied = n;
         A.copies++;
@@ -550,6 +588,19 @@ void soma_update_graphics(void)
 /* lane W: the blade's table of stage 4 (the Knife's six OAM entries, measured) is replaced by Aria's own data for
  * every weapon (weapons.c sw_draw, docs/design/m8-soma-weapons.md), drawn before his body as Aria draws it. */
 
+#ifdef SOMA_PROF                    /* round 4, test images only (soma.c's SOMA_PROF): the drawing's scanlines */
+void sa_hero_draw_inner(void);
+void sa_hero_draw(void)
+{
+    unsigned v0 = *(volatile u16 *)0x04000006, n;
+    sa_hero_draw_inner();
+    n = (*(volatile u16 *)0x04000006 + 228 - v0) % 228;
+    ((volatile u8 *)0x030067F0)[6] = (u8)n;
+    if (n > ((volatile u8 *)0x030067F0)[7])
+        ((volatile u8 *)0x030067F0)[7] = (u8)n;
+}
+#define sa_hero_draw sa_hero_draw_inner
+#endif
 void sa_hero_draw(void)
 {
     unsigned slot, prio, p, need, lv;
@@ -570,7 +621,7 @@ void sa_hero_draw(void)
         slot = 106;
     {
     int x = (XPOS >> 2) - (sa_gBg1XPosition >> 2) - 32;
-    int y = (YPOS >> 2) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP;
+    int y = (YPOS >> 2) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP - ladder_lift();
     unsigned left = (DIR & 0x20) != 0, hflip = left ? 1u << 12 : 0;
     /* soma-life: Aria shows its death animation at half speed (measured in the castle: each frame of list entry 51
      * stays twice its listed duration, tools/spikes/soma-life/aria_measure.py), so in the dying pose the animation

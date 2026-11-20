@@ -21,10 +21,26 @@ soma-ladder           vanilla base; the soma-life image (hero units, the test un
      DOWN lets go (6) and he lands.
   Also: the unused tail of lane E's reserve (0x030061F4-0x030061FF; 0x030061EC-0x030061F3 is combat.c struct Pic,
   m8-soma-mode.md 35) holds a canary the whole session.
+  Round 4 (docs/design/m8-soma-engine-r4.md 9, 10):
+  K  his climbing look: on the wall ladder his frames while he climbs are 131 (the reach) and 133 (the grip) by turns,
+     every 4 moving frames; along the ceiling ladder 131 only, his body's OAM entries 2 px higher on every other 4
+     moving frames (two heights, 2 px apart) and at one height while he hangs still.
+  B  his attack from a ladder (the lead: "Soma can't attack while hanging from a ladder or a ledge, he should be able
+     to, as Samus does"; Samus, mf samus.c read: on a wall ladder she turns away from the wall to shoot and stays, on a
+     ceiling ladder she shoots in her facing): caught on the wall ladder, a Hornoad held 24 px out from the wall at his
+     chest (health 999), B: the attack state starts on the press frame (combat.c struct Cmb +0 kind 2, the air's
+     swing), he faces away from the wall while it runs, holds still on the ladder (struct Ladder +0 stays 1, his place
+     the same), it is drawn in the attack's animation (to its last frame; the frame after shows him hanging), the
+     Hornoad is hurt; after it he faces the wall again and UP
+     climbs. UP+B there (the spear poked in as his red soul) throws it (kind 5) away from the wall, still on the
+     ladder. On the ceiling ladder B
+     swings in his facing (kind 2), he stays on it, still.
 soma-ladder-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_LADDER_MUTATE): noladder (SOMA_MUT_NO_LADDER: no ladders) must make the check fail: nothing is caught;
-nopull (SOMA_MUT_NO_PULL: put on the top at once, as before m8 41) must make it fail at the pull-up.
+nopull (SOMA_MUT_NO_PULL: put on the top at once, as before m8 41) must make it fail at the pull-up; look
+(SOMA_MUT_LADDER_LOOK: 131 and 143 by turns, no lift, as before round 4) must fail K; noattack
+(SOMA_MUT_LADDER_NO_ATTACK: B does nothing on a ladder, as before round 4) must fail B.
 """
 import json
 import os
@@ -48,6 +64,21 @@ WALL_CYCLE = (24, 1)
 CEIL_CYCLE = (41, 2)
 CEIL_TURN = 6
 CEIL_FEET = 146.0
+CMB = 0x03006200                  # combat.c struct Cmb: +0 kind, +1 anim, +4 t
+DIR = 0x03001244 + 0x12           # gSamusData.direction (0x10 right, 0x20 left)
+FRAME_REACH, FRAME_GRIP = 131, 133
+MUTS = {"noladder": "SOMA_MUT_NO_LADDER", "nopull": "SOMA_MUT_NO_PULL", "look": "SOMA_MUT_LADDER_LOOK",
+        "noattack": "SOMA_MUT_LADDER_NO_ATTACK"}
+
+
+def body_y(t):
+    """The y of his body's upper OAM entry (tile 0, 64 x 32: soma_gfx.c), or None."""
+    m = bytes(t.mem(0x07000000, 128 * 8))
+    for i in range(128):
+        a0, a1, a2 = (int.from_bytes(m[i * 8 + q:i * 8 + q + 2], "little") for q in (0, 2, 4))
+        if (a0 & 0x300) != 0x200 and (a2 & 0x3FF) == 0 and (a0 >> 14) == 1 and (a1 >> 14) == 3:
+            return a0 & 0xFF
+    return None
 CEIL_END = 319.75
 TOP = (247.5, 63.75)
 # m8 41: her pull-up from her last climbing place (263.5, 95.0), per frame (dx, dy) in px: a still frame, 8 frames up
@@ -111,7 +142,7 @@ def session(img, out, want):
         t.keys(keys)
         for _ in range(n):
             t.run(1)
-            rec.append((t.read(LAD, 8),) + pos() + (t.read(ANIM + 3, 8),))
+            rec.append((t.read(LAD, 8),) + pos() + (t.read(ANIM + 3, 8), body_y(t)))
             if rec[-1][0] == 3 and t.read(PULL_STEP, 8) in (5, 14):    # m8 41: pictures of the pull-up
                 t.shot(os.path.join(out, "L-pull-%02d.png" % t.read(PULL_STEP, 8)))
         t.keys("none")
@@ -171,6 +202,62 @@ def session(img, out, want):
         t.run(10)
         r["D_end"] = {"pos": pos(), "kind": t.read(LAD, 8), "why": t.read(LAD + 6, 8)}
 
+        # B: the attack from the wall ladder (and the throw), round 4
+        from .soma_exp import C_spawn, HORNOAD
+        from .soma_life import SPRITES, SOMA_HP
+        catch_wall()
+        t.run(25)
+        hx, hy = t.read(F_X, 16), t.read(F_Y, 16)
+        wall_dir = t.read(DIR, 16) & 0x30
+        out_dx = 24 * 4 if wall_dir == 0x20 else -24 * 4         # away from the wall
+        s_ = C_spawn(t, HORNOAD, hy - 16 * 4, hx + out_dx)
+        want(s_ is not None, "B: no free sprite slot for the Hornoad")
+
+        def hold_h():
+            if s_ is None:
+                return
+            a = SPRITES + s_ * 0x38
+            hb = bytes(t.mem(a, 0x38))
+            top, bot, lft, rgt = (int.from_bytes(hb[o:o + 2], "little", signed=True) for o in (0x0A, 0x0C, 0x0E, 0x10))
+            t.write(a + 4, 16, (hx + out_dx - (lft + rgt) // 2) & 0xFFFF)
+            t.write(a + 2, 16, (hy - 16 * 4 - (top + bot) // 2) & 0xFFFF)
+            t.write(a + 0x14, 16, 999)
+            t.write(a + 0x26, 8, 8)
+            t.write(SOMA_HP, 16, 300)
+        hold_h()
+        t.run(2)
+        h0 = t.read(SPRITES + s_ * 0x38 + 0x14, 16) if s_ is not None else 0
+        att = []
+        t.keys("B")
+        for i in range(60):
+            if i == 2:
+                t.keys("none")
+            hold_h()
+            t.run(1)
+            att.append({"kind": t.read(CMB, 8), "ct": t.read(CMB + 4, 8), "lad": t.read(LAD, 8), "dir": t.read(DIR, 16) & 0x30,
+                        "x": t.read(F_X, 16), "y": t.read(F_Y, 16), "anim": t.read(ANIM, 8), "canim": t.read(CMB + 1, 8),
+                        "hp": t.read(SPRITES + s_ * 0x38 + 0x14, 16) if s_ is not None else None})
+            if i == 6:
+                t.shot(os.path.join(out, "L-wall-attack.png"))
+        r["B_wall"] = {"wall_dir": wall_dir, "rows": att, "hp0": h0}
+        climb = frames("UP", 10)
+        r["B_wall_climb"] = [f[2] for f in climb]
+        if s_ is not None:
+            t.write(SPRITES + s_ * 0x38, 16, 0)
+        t.run(10)
+        t.write(0x03006032, 16, 80)                      # MP for the throw
+        t.write(CMB + 5, 8, 1)                          # combat.c struct Cmb +5: the red soul, the Winged Skeleton's
+        t.keys("UP+B")
+        thr = []
+        for i in range(12):
+            if i == 2:
+                t.keys("none")
+            t.run(1)
+            thr.append((t.read(CMB, 8), t.read(LAD, 8), t.read(DIR, 16) & 0x30, t.read(CMB + 0x28, 8),
+                        t.read(CMB + 0x29, 8)))
+        r["B_throw"] = thr
+        t.run(40)
+
         # A: let go
         catch_wall()
         r["A_before"] = t.read(LAD, 8)
@@ -193,6 +280,21 @@ def session(img, out, want):
         r["C_steps"] = runs(dx)
         r["C_end"] = along[-1][1:3]
         r["C_frames"] = sorted(set(f[3] for f in along))
+        moving = [f for f, d in zip(along, dx) if d]
+        r["K_ceiling_y"] = sorted(set(f[4] for f in moving if f[4] is not None))
+        r["K_ceiling_frames"] = sorted(set(f[3] for f in moving))
+        still = frames("none", 12)
+        r["K_ceiling_still_y"] = sorted(set(f[4] for f in still[4:] if f[4] is not None))
+        cdir = t.read(DIR, 16) & 0x30
+        t.keys("B")
+        catt = []
+        for i in range(40):
+            if i == 2:
+                t.keys("none")
+            t.run(1)
+            catt.append((t.read(CMB, 8), t.read(LAD, 8), t.read(DIR, 16) & 0x30, t.read(F_X, 16), t.read(F_Y, 16)))
+        r["B_ceiling"] = {"dir": cdir, "rows": catt}
+        t.run(20)
         frames("DOWN", 2)
         t.run(40)
         r["C_after"] = {"kind": t.read(LAD, 8), "why": t.read(LAD + 6, 8), "pos": pos()}
@@ -208,11 +310,12 @@ def session(img, out, want):
     st = r["W_up_steps"]
     want(len(st) >= 3 and st[0] == (1.0, WALL_CYCLE[0]) and st[1] == (0.0, WALL_CYCLE[1])
          and st[2][0] == 1.0, "the climb up is not 24 frames of 1 px and one still (hers): %r", st)
-    want(set(r["W_up_frames"]) == {131, 143}, "his two hanging frames not shown by turns while climbing: %r",
-         r["W_up_frames"])
+    want(set(r["W_up_frames"]) == {FRAME_REACH, FRAME_GRIP}, "K: his reach and grip (131, 133) not shown by turns "
+         "while climbing the wall: %r", r["W_up_frames"])
     want(r.get("P_path") == PULL_PATH and r.get("P_kinds") == [3] * 23 + [0],
          "the pull-up is not her 24 frames on her path (his end 247.75): %r %r", r.get("P_path"), r.get("P_kinds"))
-    want(r.get("P_frames") and set(r["P_frames"][:9]) <= {131, 143} and set(r["P_frames"][9:23]) == {crouch},
+    want(r.get("P_frames") and set(r["P_frames"][:9]) <= {FRAME_REACH, FRAME_GRIP}
+         and set(r["P_frames"][9:23]) == {crouch},
          "the pull-up not drawn in his hanging frames, then crouched: %r", r.get("P_frames"))
     want(abs(r["W_top"][0] - 247.75) < 0.3 and abs(r["W_top"][1] - TOP[1]) < 0.3 and r["W_after"]["pulls"] == 1
          and r["W_after"]["kind"] == 0 and r["W_after"]["move"] == 0,
@@ -234,6 +337,35 @@ def session(img, out, want):
     want(abs(r["C_end"][0] - CEIL_END) < 0.01, "not stopped at the last rung's edge (%r): %r", CEIL_END, r["C_end"])
     want(r["C_after"]["kind"] == 0 and r["C_after"]["why"] == 6 and abs(r["C_after"]["pos"][1] - 175.75) < 0.3,
          "DOWN did not let go of the ceiling ladder: %r", r["C_after"])
+    # K: the ceiling's hand-over-hand lift
+    ky = r.get("K_ceiling_y", [])
+    want(r.get("K_ceiling_frames") == [FRAME_REACH] and len(ky) == 2 and ky[1] - ky[0] == 2
+         and len(r.get("K_ceiling_still_y", [])) == 1,
+         "K: along the ceiling ladder not 131 at two heights 2 px apart (frames %r, heights %r, still %r)",
+         r.get("K_ceiling_frames"), ky, r.get("K_ceiling_still_y"))
+    # B: the wall ladder's attack
+    bw = r.get("B_wall", {})
+    rows = bw.get("rows", [])
+    run = [q for q in rows if q["kind"] == 2]
+    away = 0x30 ^ bw.get("wall_dir", 0)
+    want(rows and rows[0]["kind"] == 2 and run and all(q["dir"] == away and q["lad"] == 1 for q in run)
+         and len(set((q["x"], q["y"]) for q in rows)) == 1 and all(q["anim"] == q["canim"] for q in run[1:-1]),
+         "B: B on the wall ladder is not his air swing, turned away from the wall, still on the ladder: %r",
+         [(q["kind"], q["lad"], q["dir"], q["x"], q["y"], q["anim"]) for q in rows[:6]])
+    want(rows and rows[-1]["kind"] == 0 and rows[-1]["dir"] == bw.get("wall_dir") and rows[-1]["lad"] == 1,
+         "B: after the attack he does not face the wall again on the ladder: %r", rows[-1:] )
+    want(rows and min(q["hp"] for q in rows if q["hp"] is not None) < 999,
+         "B: the Hornoad out from the wall was not hurt by the swing")
+    cl = r.get("B_wall_climb", [])
+    want(cl and cl[-1] < cl[0], "B: UP did not climb after the attack: %r", cl)
+    th = r.get("B_throw", [])
+    want(th and th[0][0] == 5 and all(q[1] == 1 for q in th) and th[1][2] == away and th[1][3] in (1, 2),
+         "B: UP+B on the wall ladder did not throw the red soul away from the wall from the ladder: %r", th[:4])
+    bc = r.get("B_ceiling", {})
+    crow = bc.get("rows", [])
+    want(crow and crow[0][0] == 2 and all(q[1] == 2 for q in crow) and all(q[2] == bc["dir"] for q in crow)
+         and len(set((q[3], q[4]) for q in crow)) == 1,
+         "B: B on the ceiling ladder is not his air swing in his facing, still on it: %r", crow[:4])
     return r
 
 
@@ -245,7 +377,7 @@ def soma_ladder(check="soma-ladder", base=None):
     name = "soma-ladder" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
     img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
                              test_hooks="hero-probe",
-                             defines={{"noladder": "SOMA_MUT_NO_LADDER", "nopull": "SOMA_MUT_NO_PULL"}[mut]: 1} if mut else None, **C.base_opts(base))
+                             defines={MUTS[mut]: 1} if mut else None, **C.base_opts(base))
     res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
 
     def want(cond, msg, *a):

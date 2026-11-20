@@ -16,7 +16,7 @@ sessions, each under a minute, blank chip:
      missile meets it. What the hit took is the missile's figure, M (vanilla Fusion passes 10 to ProjecileDealDamage).
   S  New with SOMA, his record from Aria's own new-game player block with the Winged Skeleton's soul (a new Soma: STR
      10, INT 11, read back from combat.c's struct Bal), the same hand-over and walk; the spear thrown and the Zebesian
-     held on its middle: the hit takes M.
+     held on its middle: the hit takes M (round 4: each hit, the spear meeting it again every 21 frames, as Aria's).
   R  (the same session) The Slime (his red soul poked to Aria's byte 32), the Zebesian held on it for 60 frames: every
      hit takes M x Aria's figure for the Slime / the spear's (the multipliers read from the image), give or take the
      remainder kept per sprite slot (each hit the figure rounded down or up, the hits' sum within 1 of the count times
@@ -208,8 +208,10 @@ def judge(res, rd, want):
     fig = {k: m_fig * wn[k] / wn[SPEAR] for k in wn}
     res["rule"] = {"multipliers": mult, "aria_x16": wn, "figure": fig}
     sp = s.get("S", [])
-    want(len(sp) == 1 and sp[0][1] == m_fig, "S: the spear took %r from the Zebesian; Samus's missile took %d", sp,
-         m_fig)
+    # round 4 (E15, m8-soma-engine-r4.md 2): the spear held on the sprite meets it again every 21 frames, as Aria's;
+    # each hit takes the missile's figure
+    want(sp and all(h[1] == m_fig for h in sp) and all(b[0] - a[0] == 21 for a, b in zip(sp, sp[1:])),
+         "S: the spear took %r from the Zebesian; Samus's missile took %d (a hit, again every 21 frames)", sp, m_fig)
 
     def near(v, x):
         return math.floor(x) <= v <= math.ceil(x)

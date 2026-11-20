@@ -21,11 +21,28 @@ One tracer session on one image (front end with the hero question, both hero uni
      the Slime 30 px or more away in between (it turned back at the wall); the same throw again (R1) with the
      Hornoad's middle held between those two places: it is hit on both passes, no two hits under 16 frames apart.
 
+Round 4 (docs/design/m8-soma-engine-r4.md 1 and 2):
+  E  The Slime's end, Aria's (E14): the castle, a Slime thrown free in 00-03 (nothing written to it), its screen place
+     every frame until it goes: it goes on the first step that takes its middle more than 64 px outside the screen
+     (cvaos sub_0806D128(e, 6), read: x under -64 or over 304, y under -64 or over 224), its last place within one
+     step (3 px) of that bound, before its 256 frames. The station: the tube room, the Slime thrown free with him
+     standing still (Fusion's camera, gBg1XPosition and gBg1YPosition, still): the same, by his screen, and its last
+     place more than 64 px from the room's edge (the old end, at the room's edge, would let it fly on unseen).
+  P  The spear's re-hits, Aria's (E15): the castle, the Winged Skeleton's spear thrown at a zombie of 00-03 and the
+     zombie's place written each frame onto the spear's hit entity (cvaos sub_08025F70; HP held at 999), RIGHT held
+     after the throw so that the stuck spear stays on the screen (Aria leaves enemies off the screen out of the hits):
+     a hit every 21 frames (its wait, sub_08042A54(1, 0x14), read, plus one), one of them while the spear stands stuck.
+     The station: the tube room, the spear thrown (combat.c's red soul byte set to it) and a Hornoad's middle held on
+     the spear's middle every frame (health 999): hits at the castle's gaps, as many in the same span, one while it
+     stands stuck (struct Spear +0 is 2).
+
 soma-slimehits (vanilla Fusion base), soma-slimehits-mars-demo (the MARS demo base; skipped without it).
 Mutations (SOMA_SLIMEHITS_MUTATE, a build define of the unit; each must make the check fail):
   once   SC_MUT_SLIME_ONCE: one hit a sprite a throw, as before.
   flash  SC_MUT_SLIME_FLASH: the sprite's hit flash (Fusion's 17 frames after a hit of more than 3) holds the Slime back
          as it holds his other attacks: a hit every 17 frames, not Aria's 16.
+  edge   SC_MUT_SLIME_ROOM_EDGE: the Slime ends only at the room's edge, as before round 4 (fails E).
+  spear  SC_MUT_SPEAR_ONCE: the spear meets a sprite once a throw and not while stuck, as before round 4 (fails P).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -53,7 +70,14 @@ CLIP = (0x0300009C, 0x030000A0)   # gBackgroundsData.pClipDecomp, .clipdataWidth
 SOLID_CLIP = 0x10                 # mf include/constants/clipdata.h CLIPDATA_SOLID
 SL_ON = 3
 FRAMES = 130
-MUTATIONS = {"once": "SC_MUT_SLIME_ONCE", "flash": "SC_MUT_SLIME_FLASH"}
+MUTATIONS = {"once": "SC_MUT_SLIME_ONCE", "flash": "SC_MUT_SLIME_FLASH", "edge": "SC_MUT_SLIME_ROOM_EDGE",
+             "spear": "SC_MUT_SPEAR_ONCE"}
+SPEAR_HIT = 0x08025F70            # vanilla: the spear's hit entity (cvaos asm code_080211F0.s)
+BG1 = (0x03001228, 0x0300122A)    # Fusion's gBg1XPosition, gBg1YPosition (sub-pixels)
+ROOM_WH = (0x030000A0, 0x030000A2)  # gBackgroundsData.clipdataWidth, clipdataHeight (blocks)
+SL_OFF = 64
+WIDE_ROOM = 0x0002                # arrival 2: md-docking-hall, Main Deck room 3
+SP_GAP = 21
 
 
 def s32(b, o):
@@ -130,6 +154,12 @@ def station(p, block, want):
     b[0x0D] = SLIME_BYTE
     b[0xC0 + SLIME // 2] |= 1 << (4 * (SLIME & 1))
     want(p.put_record(bytes(b), 300, 400) is not None, "the probe could not write his record")
+    # ---- E: the Slime's end, in the Main Deck's docking hall (the tube room is 304 px wide: a Slime never gets 64 px
+    #      off the screen there), thrown free while he stands still where he arrives
+    aid = p.exit_to(WIDE_ROOM)
+    want(aid == WIDE_ROOM and p.fusion_lit(), "E: no arrival in the docking hall (%r)", aid)
+    t.run(30)
+    r["E"] = station_end(p, want, t.read(F_X, 16), t.read(F_Y, 16))
     aid = p.exit_to(TUBE_ROOM)
     want(aid == TUBE_ROOM and p.fusion_lit(), "no arrival in the tube room (%r)", aid)
     t.keys("RIGHT")
@@ -175,6 +205,10 @@ def station(p, block, want):
         t.keys("UP+B")
         t.run(1)
         t.keys("none")
+
+    # ---- P: the spear's re-hits on a Hornoad held on it
+    r["P"] = station_spear(p, want, x, y, hornoad, hold)
+    clear()
 
     # ---- H: held on the Hornoad
     hx, hy = x + 40 * 4, y - 20 * 4
@@ -262,6 +296,164 @@ def station(p, block, want):
     return r
 
 
+def castle_room(t):
+    aria_room_request(t, 0, 3, 300, 159)
+    t.run(30)
+    for _ in range(300):
+        t.run(2)
+        if t.read(A_MODE, 8) == 1:
+            break
+    t.run(40)
+    t.write(A_MP + 4, 16, 400)
+    t.write(A_MP, 16, 400)
+
+
+def castle_end(p, want):
+    """E, the castle: a Slime thrown free; its screen place each frame until it is gone."""
+    t = p.t
+    castle_room(t)
+    t.write(PB + 0xC0 + SLIME_BYTE - 1, 8, 1)
+    t.write(PB + 0x0D, 8, SLIME_BYTE)
+    t.run(3)
+    me = bytes(t.mem(ENT, SLOT))
+    if me[0x58] & 0x40:                     # face right: 00-03 runs on to the right
+        t.keys("RIGHT")
+        t.run(1)
+        t.keys("none")
+        t.run(6)
+    before = {i for i in range(1, NSLOT) if t.read(ENT + i * SLOT, 32)}
+    fn = layout.load().to_combined("aria", SKILL_SLIME) | 1
+    slime, track = None, []
+    t.keys("UP+B")
+    for f in range(1, 300):
+        if f == 4:
+            t.keys("none")
+        t.run(1)
+        if slime is None:
+            slime = next((i for i in range(1, 0x49) if i not in before and t.read(ENT + i * SLOT, 32) == fn), None)
+            continue
+        b = bytes(t.mem(ENT + slime * SLOT, 0x48))
+        if int.from_bytes(b[0:4], "little") != fn:
+            break
+        track.append((f, s32(b, 0x40) >> 16, s32(b, 0x44) >> 16))
+    want(slime is not None and track, "E: no Slime thrown in the castle")
+    return {"track": track, "frames": len(track)}
+
+
+def castle_spear(p, want):
+    """P, the castle: a zombie of 00-03 kept in the spear's hit entity; the frames its HP fell."""
+    t = p.t
+    castle_room(t)
+    t.write(PB + 0xC0, 8, t.read(PB + 0xC0, 8) | 1)
+    t.write(PB + 0x0D, 8, 1)
+    t.run(3)
+    me = bytes(t.mem(ENT, SLOT))
+    mx, my, left = s32(me, 0x40) >> 16, s32(me, 0x44) >> 16, bool(me[0x58] & 0x40)
+    m = bytes(t.mem(ENT, NSLOT * SLOT))
+    cands = []
+    for i in range(1, 0x49):
+        b = m[i * SLOT:(i + 1) * SLOT]
+        hp = int.from_bytes(b[0x34:0x36], "little", signed=True)
+        x, y = s32(b, 0x40) >> 16, s32(b, 0x44) >> 16
+        if int.from_bytes(b[0:4], "little") and hp > 0 and b[0x70] not in (3, 5, 6, 9) and b[0x72] & 1 \
+                and abs(y - my) < 64 and 0 <= x < 240:
+            cands.append((abs(x - mx), i, x))
+    want(cands, "P: no zombie on the screen in 00-03")
+    if not cands:
+        return {}
+    _, tg, tx = min(cands)
+    right = tx >= mx
+    if right == left:
+        t.keys("RIGHT" if right else "LEFT")
+        t.run(1)
+        t.keys("none")
+        t.run(6)
+    before = {i for i in range(1, NSLOT) if t.read(ENT + i * SLOT, 32)}
+    fn = layout.load().to_combined("aria", SPEAR_HIT) | 1
+    src, hits, stuck, life = None, [], None, 0
+    t.keys("UP+B")
+    for f in range(1, 100):
+        if f == 4:
+            t.keys("none")
+        if f == 24:
+            t.keys("RIGHT" if right else "LEFT")    # the camera follows him: the stuck spear stays on the screen
+        if f == 84:
+            t.keys("none")
+        if src is not None and t.read(ENT + src * SLOT, 32) == fn:
+            sb = bytes(t.mem(ENT + src * SLOT, 0x48))
+            t.write(ENT + tg * SLOT + 0x40, 32, s32(sb, 0x40) & 0xFFFFFFFF)
+            t.write(ENT + tg * SLOT + 0x44, 32, (s32(sb, 0x44) + (12 << 16)) & 0xFFFFFFFF)
+        t.write(ENT + tg * SLOT + 0x34, 16, 999)
+        prev = bytes(t.mem(ENT + src * SLOT, 0x48)) if src is not None else None
+        t.run(1)
+        if src is None:
+            src = next((i for i in range(1, 0x49) if i not in before and t.read(ENT + i * SLOT, 32) == fn), None)
+        elif t.read(ENT + src * SLOT, 32) == fn:
+            life = f
+            cur = bytes(t.mem(ENT + src * SLOT, 0x48))
+            if stuck is None and prev is not None and f > 10 and abs((s32(cur, 0x44) - s32(prev, 0x44)) >> 16) == 0 \
+                    and (s32(cur, 0x40) >> 16) - (s32(prev, 0x40) >> 16) in (0, -1, -2, 1, 2):
+                stuck = f                   # the spear's tip no longer falls (the camera's walk moves it 1-2 px)
+        if t.read(ENT + tg * SLOT + 0x34, 16) < 999:
+            hits.append(f)
+    t.keys("none")
+    want(src is not None, "P: no spear thrown in the castle")
+    return {"hits": hits, "stuck": stuck, "last": life, "target": tg}
+
+
+def station_end(p, want, x, y):
+    """E, the station: a Slime thrown free from where he stands; its screen place by Fusion's camera."""
+    t = p.t
+    t.write(S_MP, 16, 400)
+    t.write(S_FRAMES, 16, 0x3456)
+    track = []
+    t.keys("UP+B")
+    t.run(1)
+    t.keys("none")
+    for f in range(1, 300):
+        t.run(1)
+        c = bytes(t.mem(CMB + 0x28, 6 * 0x18))
+        k = next((k for k in range(6) if c[k * 0x18] == SL_ON), None)
+        if k is None:
+            break
+        sx, sy = s32(c, k * 0x18 + 4) >> 10, s32(c, k * 0x18 + 8) >> 10
+        track.append((f, sx - (t.read(BG1[0], 16) >> 2), sy - (t.read(BG1[1], 16) >> 2), sx, sy))
+    rw, rh = t.read(ROOM_WH[0], 16) * 16, t.read(ROOM_WH[1], 16) * 16
+    want(track, "E: no Slime thrown on the station")
+    return {"track": track, "frames": len(track), "room_px": (rw, rh), "him": (x, y)}
+
+
+def station_spear(p, want, x, y, hornoad, hold):
+    """P, the station: the spear thrown, a Hornoad's middle held on the spear's middle every frame."""
+    t = p.t
+    t.write(CMB + 5, 8, 1)                  # combat.c struct Cmb +5: the red soul, the Winged Skeleton's spear
+    t.write(S_MP, 16, 400)
+    s = hornoad(x + 60 * 4, y - 60 * 4)     # made out of the way, then held on the spear
+    want(s is not None, "P: no free sprite slot for the Hornoad")
+    if s is None:
+        return {}
+    a = SPRITES + s * 0x38
+    hits, stuck, last = [], None, 0
+    t.keys("UP+B")
+    for f in range(1, 100):
+        if f == 2:
+            t.keys("none")
+        c = bytes(t.mem(CMB + 0x28, 0x18))
+        if c[0] in (1, 2):
+            hold(s, s32(c, 4) >> 8, s32(c, 8) >> 8)
+            if c[0] == 2 and stuck is None:
+                stuck = f
+            last = f
+        else:
+            hold(s, x + 60 * 4, y - 60 * 4)
+        t.run(1)
+        if t.read(a + 0x14, 16) < 999:
+            hits.append(f)
+    t.write(a, 16, 0)
+    t.write(CMB + 5, 8, SLIME_BYTE)
+    return {"hits": hits, "stuck": stuck, "last": last, "slot": s}
+
+
 def session(img, out, want):
     p = Play(img, out, "tmp-h")
     p.out = out
@@ -272,6 +464,8 @@ def session(img, out, want):
         p.wait_aria()
         block = bytes(t.mem(PB, 0x190))
         res["A"] = castle(p, want)
+        res["AE"] = castle_end(p, want)
+        res["AP"] = castle_spear(p, want)
         res.update(station(p, block, want))
     finally:
         t.close()
@@ -305,6 +499,50 @@ def judge(res, want):
         want(all(g >= 16 for g in gaps), "R: hits closer than 16 frames: %r", hits)
 
 
+def off_by_one_step(x, y):
+    """A last place from which one more step of the Slime (3 px at most) takes it past the bound of 64 px."""
+    return x < -SL_OFF + 4 or x > 240 + SL_OFF - 4 or y < -SL_OFF + 4 or y > 160 + SL_OFF - 4
+
+
+def judge_round4(res, want):
+    ae = res.get("AE", {}).get("track", [])
+    want(ae and len(ae) < 250 and off_by_one_step(*ae[-1][1:3])
+         and -SL_OFF <= ae[-1][1] <= 240 + SL_OFF and -SL_OFF <= ae[-1][2] <= 160 + SL_OFF,
+         "E: the castle's Slime did not end 64 px off the screen (last %r of %d frames): the reference is not what "
+         "the check was written for", ae[-1:] if ae else None, len(ae))
+    se = res.get("E", {})
+    tr = se.get("track", [])
+    if tr:
+        f, sx, sy, wx, wy = tr[-1]
+        rw, rh = se["room_px"]
+        res["E_last"] = {"screen": (sx, sy), "world": (wx, wy), "room_px": (rw, rh), "frames": len(tr)}
+        want(len(tr) < 250 and off_by_one_step(sx, sy) and -SL_OFF <= sx <= 240 + SL_OFF
+             and -SL_OFF <= sy <= 160 + SL_OFF,
+             "E: the station's Slime ended at screen %r after %d frames, not on its first step past 64 px off the "
+             "screen", (sx, sy), len(tr))
+        want(min(wx, rw - wx) > SL_OFF, "E: the station's Slime reached within 64 px of the room's edge (%r of %r): "
+             "the room does not tell the two ends apart", (wx, wy), (rw, rh))
+    ap = res.get("AP", {})
+    ha = ap.get("hits", [])
+    ga = [b - a for a, b in zip(ha, ha[1:])]
+    res["AP_gaps"] = ga
+    want(len(ha) >= 3 and set(ga) == {SP_GAP} and ap.get("stuck") and any(h >= ap["stuck"] for h in ha),
+         "P: the castle's spear hit on frames %r (stuck from %r): not every %d frames with one while stuck (the "
+         "reference is not what the check was written for)", ha, ap.get("stuck"), SP_GAP)
+    sp = res.get("P", {})
+    hs = sp.get("hits", [])
+    gs = [b - a for a, b in zip(hs, hs[1:])]
+    res["P_gaps"] = gs
+    if ha and hs:
+        na = len([f for f in ha if f - ha[0] <= sp.get("last", 0) - hs[0]])
+        want(len(hs) >= 3 and set(gs) <= set(ga or [SP_GAP]) and sp.get("stuck") and any(h > sp["stuck"] for h in hs),
+             "P: the station's spear hit the Hornoad on frames %r (gaps %r, stuck from %r); the castle's every %r "
+             "frames, one while stuck", hs, gs, sp.get("stuck"), ga[:1])
+        res["P_castle_hits_in_span"] = na
+    else:
+        want(False, "P: no spear hit in one world or the other (castle %r, station %r)", ha, hs)
+
+
 def soma_slimehits(check="soma-slimehits", base=None):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -324,6 +562,7 @@ def soma_slimehits(check="soma-slimehits", base=None):
 
     res.update(session(img, out, want))
     judge(res, want)
+    judge_round4(res, want)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
