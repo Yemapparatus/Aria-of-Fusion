@@ -18,9 +18,15 @@ soma-hippo           vanilla base; the soma-life image (hero units, the test uni
   D  A, L (rise, stop), A after the hold (the double jump comes back after a Hippogryph: Aria's mask 0xFFEFFBFB on
      state 5), then L before his fall reaches 1.125 px/f (the double jump gives the Hippogryph back: cvaos
      sub_080190E0 clears bit 4): a second Hippogryph. Aria measured the same (trials hd, hdl of the spike).
+  S  Round 4 (the lead, 2026-11-19: "Instead have Hippogryph break those shinespark blocks"; m8-soma-engine-r4.md 5):
+     the ceiling taken away again and three Speed Booster blocks (clip 0x58, mf CLIPDATA_SPEEDBOOST_BLOCK_NO_REFORM, as
+     soma-panther pokes them) put in its row over him (columns 11-13); UP+L: the block over him is broken (its cell no
+     longer 0x58) and his head rises past the row, with no stop at it (struct Fault +1, the stops, unchanged). Fusion
+     (mf block.c, block_data.c, read): the speed booster's action breaks these blocks, as Samus's shinespark up does.
 soma-hippo-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
-Mutation (SOMA_HIPPO_MUTATE=old, SOMA_MUT_HIPPO_OLD: the Hippogryph as before) must make the check fail.
+Mutations (SOMA_HIPPO_MUTATE): old (SOMA_MUT_HIPPO_OLD: the Hippogryph as before) must make the check fail; blocks
+(SOMA_MUT_HIPPO_NO_BLOCKS: the rise breaks nothing, as before round 4) must fail S.
 """
 import json
 import os
@@ -42,6 +48,10 @@ HOLD = 21                          # Aria: vertical speed 0 at the ceiling on th
 FIRST_FALL = 232                   # 0.227 px/f in 1/1024 px (Aria 0x3A00 / 64)
 HIPPO_PRESS = -10008               # -9.773 px/f: -10 and that frame's gravity (Aria measured)
 REFRESH = 1152                     # 1.125 px/f
+SPEED_BLOCK = 0x58                 # mf CLIPDATA_SPEEDBOOST_BLOCK_NO_REFORM
+S_COLS = (11, 12, 13)
+HEIGHT = 28 * 4                    # his standing body (soma.c HEIGHT)
+MUTS = {"old": "SOMA_MUT_HIPPO_OLD", "blocks": "SOMA_MUT_HIPPO_NO_BLOCKS"}
 
 
 def s32(v):
@@ -166,6 +176,26 @@ def session(img, out, want):
              [(q["vy"], q["used"]) for q in d[29:38]])
         r["bonks"], r["refreshes"] = t.read(FT + 1, 8), t.read(FT + 2, 8)
         t.shot(os.path.join(out, "H-end.png"))
+        t.run(60)
+
+        # S: Speed Booster blocks over him, broken by the rise
+        for c in COLS:
+            t.write(clip + 2 * (CEIL_ROW * cw + c), 16, 0)
+        for c in S_COLS:
+            t.write(clip + 2 * (CEIL_ROW * cw + c), 16, SPEED_BLOCK)
+        place(t)
+        bonks0 = t.read(FT + 1, 8)
+        sv = play(t, [("UP", 2), ("UP+L", 2), ("none", 50)])
+        r["S"] = {"cells": [t.read(clip + 2 * (CEIL_ROW * cw + c), 16) for c in S_COLS], "x": sv[0]["x"] >> 8,
+                  "top": min(q["y"] for q in sv) >> 8, "bonks": t.read(FT + 1, 8) - bonks0}
+        col = (sv[0]["x"] >> 8) >> 6
+        want(col in S_COLS, "S: not under the blocks (column %d)", col)
+        want(r["S"]["cells"][S_COLS.index(col)] != SPEED_BLOCK if col in S_COLS else False,
+             "S: the Speed Booster block over him was not broken by the Hippogryph: %r", r["S"])
+        want(r["S"]["top"] - HEIGHT < CEIL_ROW * 64,
+             "S: the rise did not go on through the blocks' row (head at %d, the row's top %d)",
+             r["S"]["top"] - HEIGHT, CEIL_ROW * 64)       # (the hall's own ceiling, row 4, stops it higher up)
+        t.shot(os.path.join(out, "S-end.png"))
     finally:
         t.close()
     return r
@@ -179,7 +209,7 @@ def soma_hippo(check="soma-hippo", base=None):
     name = "soma-hippo" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
     img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
                              test_hooks="hero-probe",
-                             defines={"SOMA_MUT_HIPPO_OLD": 1} if mut == "old" else None, **C.base_opts(base))
+                             defines={MUTS[mut]: 1} if mut in MUTS else None, **C.base_opts(base))
     res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
 
     def want(cond, msg, *a):

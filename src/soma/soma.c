@@ -2364,6 +2364,14 @@ u32 soma_update(void)
             }
         } else {
             f = (ny >> 8) - H;
+#ifndef SOMA_MUT_HIPPO_NO_BLOCKS    /* the soma-hippo check's breakage (part S): the rise breaks nothing, as before */
+            if (MV.hippo) {
+                /* round 4 (m8-soma-engine-r4.md 5): the Hippogryph's rise breaks the Speed Booster blocks it meets
+                 * from below (combat.c sc_hippo_blocks), before the ceiling test, so it rises on through them */
+                extern void sc_hippo_blocks(s32 xc, s32 ys);
+                sc_hippo_blocks(x >> 8, f);
+            }
+#endif
             if (row_solid(x >> 8, f)) {
                 S.ceil++;
                 for (k = 1; k < 64; k++)

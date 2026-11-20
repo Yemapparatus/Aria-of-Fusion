@@ -163,3 +163,26 @@ also moves by the speed he walked with, so the offset is taken from his place le
 - A slide or a back-dash still ends at a door (the re-seed's crouch-or-stand rule, as before).
 - Not walked by the lead's own route: which jumps were hard was not named; the shafts of the Main Deck (rooms 24, 34,
   40) and Sector 1's pit are the cases run.
+
+## 5. The Hippogryph breaks the shinespark blocks struck from below
+
+The lead, 2026-11-19 (`00-lead-directives.md`, efd2172): "Instead have Hippogryph break those shinespark blocks and add
+that to the logic"; Black Panther keeps the horizontal ones; the logic is lane P's.
+
+- **Fusion, read** (mf `block.c` `BlockCheckClipdataAction`, `data/block_data.c`; VERIFIED): the speed booster's action
+  (CAA_SPEED_BOOST, the damage type SPEEDBOOST) breaks the Speed Booster blocks (behaviours SPEED_BOOST_BLOCK_NO_REFORM
+  and _REFORM) and the crumble blocks; it is what Samus's speed booster and shinespark put on the cells she meets, in
+  any direction. Black Panther's dash has used it
+  since round 1 (`combat.c` `sc_panther_blocks`).
+- **Built** (`combat.c` `sc_hippo_blocks`, one call in `soma.c`'s ceiling test): on every frame of the Hippogryph's
+  rise (`MV.hippo`), the row his head moves into that frame, at the three columns his ceiling test uses, gets Fusion's
+  `ClipdataProcess` with CAA_SPEED_BOOST where the cell holds anything, before the ceiling test: a Speed Booster block
+  over him breaks and the rise goes on through it. Nothing runs on a frame without the rise. No RAM, tiles or patch
+  sites.
+- **The check:** `soma-hippo` part S (and `-mars-demo`): the Main Deck's docking hall, three Speed Booster blocks (clip
+  0x58) put in RAM in the row over him; UP+L: the block over him broken, his head past the row (to the hall's own
+  ceiling two rows higher). VERIFIED, this session: PASS on both bases (the two blocks over his columns broken, his head
+  to 320 against the row's top at 384). Mutation `SOMA_HIPPO_MUTATE=blocks` (`SOMA_MUT_HIPPO_NO_BLOCKS`): FAIL, 2
+  problems: the blocks whole, his head stopped at 448 under them (`build/mut-hippo-blocks/`).
+- **For lane P (the logic):** the rise from the ground reaches about 220 px (10 px a frame against Aria's gravity), less
+  from the air; a block struck from below breaks only where his body's columns pass under it.

@@ -1586,6 +1586,30 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
     }
 }
 
+/* Round 4 (the lead, 2026-11-19: "Shinespark blocks that are hit from straight below ... Instead have Hippogryph break
+ * those shinespark blocks and add that to the logic"; m8-soma-engine-r4.md 5): soma.c calls this on every frame of the
+ * Hippogryph's rise, with the row his head moves into this frame, before his ceiling test. Each of his three columns
+ * (as soma.c's row_solid tests them) whose cell holds anything gets Fusion's ClipdataProcess with the speed booster's
+ * action (CAA_SPEED_BOOST: what Samus's shinespark puts on the cells she meets; mf block.c and block_data.c, read: it
+ * breaks the Speed Booster blocks, reforming or not, and the crumble blocks), so a block above him breaks and the rise
+ * goes on through it, as a shinespark up goes through. Black Panther's dash keeps the horizontal ones
+ * (sc_panther_blocks). */
+void sc_hippo_blocks(s32 xc, s32 ys)
+{
+    s32 d, w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), h = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+    const u16 *clip = *(const u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    if (ys < 0 || (ys >> 6) >= h)
+        return;
+    for (d = -1; d <= 1; d++) {
+        s32 xs = xc + d * (6 * 4 - 4);
+        if (xs < 0 || (xs >> 6) >= w || !clip[(ys >> 6) * w + (xs >> 6)])
+            continue;
+        sa_gCurrentClipdataAffectingAction = CAA_SPEED_BOOST;  /* (ClipdataProcess clears it each call) */
+        sa_ClipdataProcess((u16)ys, (u16)xs);
+    }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+}
+
 /* ---- m8-soma-engine-r3 2: a room change (a door) as Aria treats its souls (tools/spikes/soma-mode/soul_door.py,
  * measured in the castle through 03-23's left door; cvaos read). Aria shifts every entity it keeps by the screen's
  * shift, so a kept soul keeps its place relative to him; it deletes the effects (entity slots 0x49 on: the Slime's
