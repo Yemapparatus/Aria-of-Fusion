@@ -74,7 +74,8 @@ fails kneel and monster; blue (SOMA_MUT_MIRROR_NO_BLUE: no dash) fails blue; dra
 entries of its own) fails drawn; figs (SOMA_MUT_MIRROR_FIGS: its hits worth Fusion's 99 for the SA-X) fails swing;
 silent (SOMA_MUT_MIRROR_SILENT) fails sounds; buer (SOMA_MUT_MIRROR_NO_BUER) fails buer; slime (SOMA_MUT_MIRROR_NO_SLIME)
 fails slime; soul fails slime and axe (soma-sax-slime); armor (SOMA_MUT_MIRROR_NO_ARMOR) fails armor; mandragora
-(SOMA_MUT_MIRROR_NO_MANDRAGORA) fails mandragora.
+(SOMA_MUT_MIRROR_NO_MANDRAGORA) fails mandragora; owner (REDS_MUT_OWNER_IGNORED: lane O's owner record never seen, so
+the mirror's reds.c soul hits the station's sprites, not him; round 5's integration, m8-soma-mode.md 67) fails axe.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -110,7 +111,8 @@ MUT = {"old": "SOMA_MUT_SAX_OLD", "swing": "SOMA_MUT_MIRROR_SWING", "soul": "SOM
        "float": "SOMA_MUT_MIRROR_FLOAT", "kneel": "SOMA_MUT_MIRROR_NO_KNEEL", "blue": "SOMA_MUT_MIRROR_NO_BLUE",
        "draw": "SOMA_MUT_MIRROR_NO_DRAW", "figs": "SOMA_MUT_MIRROR_FIGS", "slime": "SOMA_MUT_MIRROR_NO_SLIME",
        "mandragora": "SOMA_MUT_MIRROR_NO_MANDRAGORA", "buer": "SOMA_MUT_MIRROR_NO_BUER",
-       "armor": "SOMA_MUT_MIRROR_NO_ARMOR", "silent": "SOMA_MUT_MIRROR_SILENT"}
+       "armor": "SOMA_MUT_MIRROR_NO_ARMOR", "silent": "SOMA_MUT_MIRROR_SILENT",
+       "owner": "REDS_MUT_OWNER_IGNORED"}      # round 5's integration: lane O's owner record never seen (reds.c)
 GUARD = 0x030061C4                      # combat.c struct Guard: +1 his blue soul
 PANTHER = 3                             # Black Panther's equipped byte
 DASH = 16                               # soma.c DASH: 4 px a frame, in sub-pixels

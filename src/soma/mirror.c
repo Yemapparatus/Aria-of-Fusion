@@ -834,6 +834,7 @@ static u32 own_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 worth)
 }
 static void own_set(void)
 {
+    M.own.soul = M.red;                 /* (its soul as it is now: soma-sax-slime's axe step changes it mid-fight) */
     M.own.tx = (s16)(HERO_X >> 2);
     M.own.ty = (s16)((HERO_Y + (HERO_DT + HERO_DB) / 2) >> 2);
     reds_owner((const struct RedOwner *)&M.own);
