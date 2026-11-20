@@ -181,7 +181,8 @@ def mir(t):
             "buOn": m[0x1E0], "buRad": m[0x1E1], "buHits": u16(0x1F8), "buStarts": u16(0x1FA), "armorOn": m[0xE2],
             "armorAct": m[0xE3], "floatFrames": u16(0xE8), "sounds": u16(0xEC), "sndLost": u16(0xEE),
             "sndIds": [u16(0xF0 + 2 * i) for i in range(4)], "mdHit": list(m[0xF8:0xFA]), "slimeThrows": u16(0xFC),
-            "mdThrows": u16(0xFE), "frames": u16(0x44),
+            "mdThrows": u16(0xFE), "frames": u16(0x44), "abil": m[0xA], "yellow": m[7], "ay": struct.unpack_from("<h", m, 0x1C)[0],
+            "kickPlan": m[0xBD], "dkMay": m[0x1FC], "dkBounce": m[0x1FD], "kicks": m[0x1FE], "kickHits": m[0x1FF],
             "sp": [{"on": m[0x100 + 0x18 * k], "x": s32(0x104 + 0x18 * k) >> 8, "y": s32(0x108 + 0x18 * k) >> 8}
                    for k in range(4, 6)]}
 
@@ -215,9 +216,12 @@ def missed(t, f0, frames):
     return frames - ((t.read(F_FRAME8, 8) - f0) & 0xFF) if frames < 256 else None
 
 
-def to_fight(t, p, P, want, r, red=None, weapon=BROADSWORD, blue=None, floor=FLOOR):
-    """The test start: his record, go mode, the Operations Deck, the trigger, the floor; his jump recorded first."""
+def to_fight(t, p, P, want, r, red=None, weapon=BROADSWORD, blue=None, floor=FLOOR, abil=0):
+    """The test start: his record, go mode, the Operations Deck, the trigger, the floor; his jump recorded first.
+    abil (m12 13.3): ability bits added to his (soma.c SomaState +0x22), which the mirror copies when it comes."""
     B.to_station(t, p, P, want, weapon=weapon)
+    if abil:
+        t.write(B.SOMA_ABIL, 8, t.read(B.SOMA_ABIL, 8) | abil)
     if red is not None:
         t.write(CMB + 5, 8, red)                # combat.c Cmb +5: his red soul (lane O's checks do the same)
     if blue is not None:
@@ -671,7 +675,13 @@ MONSTER_TOUCH = 50                      # Fusion's monster's contact figure (mf 
 MMUT = {"rule": "SOMA_MUT_SAX_RULE_OLD", "swing": "SOMA_MUT_SAX_ANY_SWING", "scale": "SOMA_MUT_SAX_SCALE_OLD",
         "nored": "SOMA_MUT_SAX_CORE_NO_RED"}
 MUT.update(MMUT)
-
+MUT["kick"] = "SOMA_MUT_MIRROR_NO_KICK"
+# m12 13.3: the mirror's dive kick (Kicker Skeleton), souls.c's numbers (Aria's, m8-soma-souls.md 10)
+ABIL_DOUBLE, ABIL_KICK = 4, 8           # soma.c SomaState +0x22: Malphas's double jump, Kicker Skeleton's kick
+MS_KICK = 6                             # mirror.c's state while it kicks
+DK_VX, DK_VY, DK_BOUNCE_VY = 4096, 4992, -3584 + 232    # 1/1024 px a frame: 4 across, 4.875 down; the rebound
+AN_KICK_FAST = 38
+A_ATTACK_KINDS = 0x080E1320             # Aria's attack kinds' multipliers, u16 16ths (sub_08021530): [2] the kick
 
 
 def srule(t):
@@ -933,6 +943,70 @@ def core_steps(t, want, r, out):
     t.shot(os.path.join(out, "core.png"))
 
 
+def kick(t, want, r):
+    """m12 13.3: Kicker Skeleton and Malphas worn (his abilities, which the mirror copies), he standing at the arena's
+    left end with his invincibility held at 0: the mirror jumps toward him, double-jumps and dive-kicks him (its state
+    MS_KICK, animation 38, 4 px a frame across; 4.875 down, so 5.102 after its first frame's fall and 5.266 after the
+    second, Aria's measured fall, m8-soma-souls.md 10); the kick hurts him
+    through Fusion's path with Aria's figure for attack kind 2, STR x kinds[2] / 16 (its yellow soul's STR in: the
+    start's none), 2 x figure - DEF; the frame after, the rebound (-3.273 px a frame) and its double jump back."""
+    m = mir(t)
+    want(m["abil"] & (ABIL_DOUBLE | ABIL_KICK) == ABIL_DOUBLE | ABIL_KICK and m["yellow"] == 0,
+         "kick: the mirror's abilities %#x lack the double jump and the kick, or it wears a yellow soul: %r",
+         m["abil"], {k: m[k] for k in ("abil", "yellow")})
+    k2 = t.read(addr("aria", A_ATTACK_KINDS) + 2 * 2, 16)
+    fig = m["str"] * k2 // 16
+    rows = []
+
+    tr = []
+
+    def each(t, a, b):
+        if os.environ.get("SAX_DEBUG") and b["frames"] % 10 == 0 and len(tr) < 240:
+            tr.append((b["frames"], b["state"], b["x"], b["y"], b["vy"], b["grounded"], b["kickPlan"], b["dkMay"],
+                       b["kicks"], b["anim"], t.read(B.F_X, 16), t.read(B.F_Y, 16)))
+            r["ktrace"] = tr
+        if b["state"] == MS_KICK and len(rows) < 40:
+            rows.append((b["vx"], b["vy"], b["anim"], a["state"]))
+    t.write(SOMA_HP, 16, 9999)
+    # (the mirror kick-jumps from 64 to 140 px away, one decision in eight there: whenever it stands within 48 px of
+    # him he is put 100 px from it again, on the arena's middle side, so that it has the chance again)
+    k0, res, moved = mir(t)["kickHits"], None, 0
+    for i in range(3000):
+        a = mir(t)
+        hx = t.read(B.F_X, 16)
+        if a["grounded"] and a["state"] == 0 and abs(a["x"] - hx) < 48 * 4:
+            t.write(B.F_X, 16, a["x"] + 100 * 4 if a["x"] < MIDDLE else a["x"] - 100 * 4)
+            t.write(B.F_Y, 16, FLOOR[1])
+            moved += 1
+        t.write(HERO_INV, 8, 0)
+        hp0, l0 = t.read(SOMA_HP, 16), life(t)
+        fc = t.read(F_FRAME8, 8)
+        t.keys("none")
+        t.run(1)
+        b = mir(t)
+        if t.read(F_FRAME8, 8) != fc:
+            each(t, a, b)
+        if b["kickHits"] > k0:
+            res = {"after": i, "hp0": hp0, "hp1": t.read(SOMA_HP, 16), "life0": l0, "life1": life(t),
+                   "mir": {k: b[k] for k in ("kicks", "kickHits", "state", "dkBounce")}}
+            break
+    r["kick_moved"] = moved
+    hit_ok(want, r, "kick", res, fig, m["def"])
+    after = []
+    for i in range(3):
+        t.run(1)
+        b = mir(t)
+        after.append((b["state"], b["vy"], b["dkBounce"]))
+    first = [x for x in rows if x[3] != MS_KICK][:1]
+    r["kick_seen"] = {"k2": k2, "fig": fig, "first": first, "rows": rows[:12], "after": after,
+                      "kicks": mir(t)["kicks"]}
+    want(first and abs(first[0][0]) == DK_VX and first[0][1] == DK_VY + 232 and first[0][2] == AN_KICK_FAST
+         and len(rows) >= 2 and rows[1][1] == first[0][1] + 168
+         and any(st == 1 and vy == DK_BOUNCE_VY for st, vy, _ in after),
+         "kick: not souls.c's kick (4 px across, 4.875 down, animation 38) and its rebound (%d): %r", DK_BOUNCE_VY,
+         r["kick_seen"])
+
+
 def run(check, souls=False, kind=None):
     if C.base_unavailable("mars"):
         return C.base_unavailable("mars")
@@ -960,10 +1034,13 @@ def run(check, souls=False, kind=None):
             kind, (SKELETON, PANTHER) if souls else (None, None))
         weapon = DURANDAL if kind == "monster" else BROADSWORD
         to_fight(t, p, P, want, res, red=red, blue=blue, weapon=weapon,
-                 floor=FLOOR_FAR if souls or kind == "slime" else FLOOR)
+                 abil=ABIL_DOUBLE | ABIL_KICK if kind == "kick" else 0,
+                 floor=FLOOR_FAR if souls or kind in ("slime", "kick") else FLOOR)
         if not problems and appear(t, want, res, weapon=weapon):
             a, d, s_, i_ = bal(t)
-            if kind == "monster":
+            if kind == "kick":
+                kick(t, want, res)
+            elif kind == "monster":
                 # m12 13: the mirror's defeat at once (its health 0: Fusion's kneel and monster follow), his record
                 # given the charged swing (lane C's B1 item, as its pickup gives it)
                 t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
@@ -1048,9 +1125,14 @@ def soma_sax_mandragora(check="soma-sax-mandragora"):
     return run(check, kind="mandragora")
 
 
+def soma_sax_kick(check="soma-sax-kick"):
+    return run(check, kind="kick")
+
+
 def soma_sax_monster(check="soma-sax-monster"):
     return run(check, kind="monster")
 
 
 CHECKS = {"soma-sax": soma_sax, "soma-sax-souls": soma_sax_souls, "soma-sax-slime": soma_sax_slime,
-          "soma-sax-mandragora": soma_sax_mandragora, "soma-sax-monster": soma_sax_monster}
+          "soma-sax-mandragora": soma_sax_mandragora, "soma-sax-monster": soma_sax_monster,
+          "soma-sax-kick": soma_sax_kick}
