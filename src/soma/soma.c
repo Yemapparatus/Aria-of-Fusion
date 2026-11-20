@@ -198,6 +198,16 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 extern u32 souls_dk_on(void);
 extern u32 souls_dk_try(u32 in, volatile u16 *dir);
 extern void souls_dk_frame(void);
+/* Nightmare's gravity (the lead, 2026-11-20: "Slow soma, but not make thrown souls fall"; m8-soma-bosses.md 10.10).
+ * Its generator sets gSamusPhysics.slowed to 0x80 under 4/5 of its health and clears it when it dies (mf
+ * NightmarePartGenerator, read); Fusion's room load clears it too (SamusInit). For Samus Fusion halves her horizontal
+ * caps, takes 2/3 of her gravity and caps her vertical move at 3/8 of her 4 px a frame (mf SamusUpdatePhysics, read;
+ * measured in Nightmare's room: her run 3 to 1.5 px a frame, her jump 71 to 54 px, its top at frame 41, not 28).
+ * **Reading:** his move is that rule on his own figures: his horizontal move halved, once (as in a liquid), the frame's
+ * change of his vertical speed at 2/3, his vertical move at most her 1.5 px a frame, except the Hippogryph's rise, as her
+ * shinespark is not capped. His thrown souls are left alone. */
+#define NM_GRAVITY (*(volatile u8 *)0x03001330 == 0x80)     /* mf gSamusPhysics.slowed (linker.ld) */
+#define NM_VCAP (6 << 8)                                     /* 1.5 px/f: SAMUS_Y_VELOCITY_CAP * 0.375 */
 extern void souls_dk_after(s32 x, s32 y, u32 right);
 #ifdef SOMA_MUT_OLD_CUT       /* the soma-moves check's deliberate breakage: the cut as it was (ASSUMED -1 px/f) */
 #define CUT_VY    (-(0x10000 >> 6))
@@ -1049,6 +1059,10 @@ static void ledge_grab(s32 *px, s32 *py, u32 in)
      * frame (FALL_MAX), so the test is made at her steps over the stretch his feet crossed this frame, from where
      * they are back towards where they were: the same rule, the same guarantee. */
     y0 = y - (S.vy >> 8);
+#ifndef SOMA_MUT_NM_GRAVITY_NONE
+    if (NM_GRAVITY && !MV.hippo && S.vy > NM_VCAP)
+        y0 = y - (NM_VCAP >> 8);        /* Nightmare's gravity: the stretch his feet crossed is the capped move */
+#endif
     for (yy = y; ; yy -= 16) {
         if (yy <= y0 && yy != y)
             return;
@@ -2608,6 +2622,10 @@ u32 soma_update(void)
         if (WT.wet && WT.yellow != YELLOW_SKULA)
             nx = x + (pv >> 1);
 #endif
+#ifndef SOMA_MUT_NM_GRAVITY_NONE
+        if (NM_GRAVITY && nx == x + pv)     /* Nightmare's gravity: half, once (not again in a liquid; NM_GRAVITY) */
+            nx = x + (pv >> 1);
+#endif
         if (dash) {
             /* m8 30: what his dashing body meets this frame breaks first, so the dash runs on through it (Fusion
              * breaks her blocks at her moved body's edges before her collision pushes her out) */
@@ -2689,11 +2707,19 @@ u32 soma_update(void)
                 S.vy += a;
                 MV.ay = (s16)(a + AY_STEP > AY_MAX ? AY_MAX : a + AY_STEP);
             }
+#ifndef SOMA_MUT_NM_GRAVITY_NONE
+            if (NM_GRAVITY)
+                S.vy = v0 + (S.vy - v0) * 2 / 3;            /* Nightmare's gravity: the frame's change at 2/3 (above) */
+#endif
 #endif
         }
         if (S.vy > FALL_MAX && (!DK_ON || S.vy > DK_VMAX))  /* Lane O2: Aria's kick passes 6 px/f (souls.c) */
             S.vy = DK_ON ? DK_VMAX : FALL_MAX;
         ny = y + S.vy;
+#ifndef SOMA_MUT_NM_GRAVITY_NONE
+        if (NM_GRAVITY && !MV.hippo)                        /* and the move at most NM_VCAP either way (above) */
+            ny = y + (S.vy > NM_VCAP ? NM_VCAP : S.vy < -NM_VCAP ? -NM_VCAP : S.vy);
+#endif
         S.grounded = 0;
         if (S.onSprite && S.vy >= 0 && !row_solid(x >> 8, (y >> 8) + 1)) {
             ny = y;                             /* stays on the sprite; Fusion re-checks contact this frame */

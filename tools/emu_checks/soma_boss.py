@@ -115,6 +115,13 @@ soma-boss-omega    Main Deck room 63 through door 145, the event set to 0x68 fir
             the same on the vanilla base (no pickups: the Samus playtest pickups are MARS's).
             Mutations r5 (SOMA_MUT_BOSS_R5: the four off boss.c's list), omega (SOMA_MUT_OMEGA_SWIPE), early
             (SOMA_MUT_OMEGA_EARLY).
+soma-boss-nightmare-gravity  (10.10, the lead: "Slow soma, but not make thrown souls fall") Nightmare's room, his
+            double jump off: off, while Nightmare rises, his walk (6 sub-pixels a frame) and one jump; on, the
+            generator's health set under 4/5 so that it starts its gravity itself (gSamusPhysics.slowed 0x80): his
+            walk half (3), his vertical move at most 6 a frame, his jump 0.6 to 0.9 of off's; throw: a red soul thrown
+            (MP spent) and no Fusion projectile out, so nothing of his is a missile the gravity makes fall; end: the
+            generator's health set to 0 in its spinning pose (0x1A), it dies, Fusion clears the flag, his walk 6
+            again. Mutation gravity (SOMA_MUT_NM_GRAVITY_NONE: the flag moves nothing of his) fails on.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -1785,6 +1792,134 @@ def nightmare(t, want, r, out):
 nightmare.weapon = BROADSWORD
 
 
+SLOWED = 0x03001330                     # mf gSamusPhysics.slowed (linker.ld): 0x80 while Nightmare's gravity is on
+PROJ = 0x03000960                       # mf gProjectileData[16], 0x20 each, +0 status (bit 0: exists)
+
+
+def nm_moves(t, jump=True):
+    """His walk and one jump in Nightmare's room, his HP kept full: to the floor's left end (x <= 320), still 20
+    frames, RIGHT 40 frames (x each frame), still 20, A held 45 frames (y each frame) until he lands. The largest move
+    a frame (Fusion sub-pixels; a lag frame moves nothing), the jump's height and its largest vertical move."""
+    def step(keys, n=1):
+        t.keys(keys)
+        for _ in range(n):
+            t.write(SOMA_HP, 16, 9999)
+            t.run(1)
+    for _ in range(600):
+        if pos(t)[0] <= 320:
+            break
+        step("LEFT")
+    step("none", 20)
+    x0, xs = pos(t)[0], []
+    for _ in range(40):
+        step("RIGHT")
+        xs.append(pos(t)[0])
+    step("none", 20)
+    m = {"x0": x0, "walk": max(b - a for a, b in zip([x0] + xs, xs)), "walked": xs[-1] - x0,
+         "slowed": t.read(SLOWED, 8), "hurts0": t.read(0x03006019, 8)}
+    if not jump:
+        return m
+    y1, ys = pos(t)[1], []
+    for i in range(240):
+        step("A" if i < 45 else "none")
+        ys.append(pos(t)[1])
+        if i > 5 and t.read(0x03006002, 8):
+            break
+    step("none", 20)                    # (a press on the landing frame is lost)
+    dy = [a - b for a, b in zip([y1] + ys, ys)]
+    m.update(height=y1 - min(ys), vmax=max(abs(v) for v in dy), air=len(ys),
+             hurt=(t.read(0x03006019, 8) - m.pop("hurts0")) & 0xFF)       # soma.c S.hurts: knockbacks taken
+    return m
+
+
+def nightmare_gravity(t, want, r, out):
+    r["room"] = warp(t, 5, 58)
+    want(r["room"] == [5, 20], "the warp did not reach Sector 5 room 20: %r", r["room"])
+    abil = t.read(SOMA_ABIL, 8)
+    t.write(SOMA_ABIL, 8, abil & ~4)            # Malphas's double jump off: one jump measured
+    hold(t, "RIGHT", 60)
+    # Off: while Nightmare rises from below the floor (870 frames), out of its reach.
+    o = r["off"] = nm_moves(t)
+    want(o["slowed"] == 0 and o["walk"] == 6 and o["vmax"] >= 16 and o["height"] >= 180,
+         "off: his walk or jump is not his own before the gravity (walk 6, a jump of 52 px): %r", o)
+    came = None
+    for i in range(0, 1500, 10):
+        n = find(t, NIGHTMARE)
+        if n and n["pose"] == 0x3A:
+            came = i
+            break
+        t.write(SOMA_HP, 16, 9999)
+        t.run(10)
+    gen = find(t, NM_PART, True, slot0=NM_GEN)
+    want(came is not None and gen is not None, "start: Nightmare did not rise and open its generator: %r %r",
+         find(t, NIGHTMARE), gen)
+    if came is None or gen is None:
+        return
+    # On: its health under 4/5 of 600, the generator starts the gravity itself (mf NightmarePartGenerator: slowed 0x80,
+    # Nightmare's pose 0x3B). Samus there (measured): her run 12 to 6 sub-pixels a frame, her vertical move at most 6
+    # (16 off), her jump 283 to 216.
+    t.write(SPRITES + gen["i"] * 0x38 + 0x14, 16, 470)
+    for i in range(120):
+        if t.read(SLOWED, 8) == 0x80:
+            break
+        t.run(1)
+    want(t.read(SLOWED, 8) == 0x80, "on: the generator did not start its gravity: %r", find(t, NM_PART, True,
+                                                                                          slot0=NM_GEN))
+    o = r["on"] = nm_moves(t)
+    ratio = r["height_ratio"] = round(o.get("height", 0) / max(1, r["off"].get("height", 1)), 3)
+    want(o["slowed"] == 0x80 and o["walk"] == r["off"]["walk"] // 2 and o["vmax"] <= 6 and 0.6 <= ratio <= 0.9,
+         "on: Nightmare's gravity did not slow him as Fusion slows Samus (walk half, vertical move at most 6, the jump "
+         "0.6 to 0.9 of off's): %r", r)
+    # Throw: his red soul is combat.c's own, not a Fusion projectile, so the gravity's falling (mf
+    # NightmareMakeMissilesFall, every missile in MARS) has nothing of his to move (the lead: not his souls).
+    t.write(SOMA_MP, 16, 80)
+    mp0, out_n, c0 = t.read(SOMA_MP, 16), 0, t.mem(0x03006205, 6)
+    for tries in range(3):              # on the ground and out of a knockback (Nightmare's touch), a fresh UP+B
+        for i in range(120):
+            if t.read(0x03006002, 8) and not t.read(0x03006003, 8):
+                break
+            t.write(SOMA_HP, 16, 9999)
+            t.run(1)
+        t.keys("UP+B")
+        t.run(4)
+        t.keys("none")
+        for i in range(40):
+            t.write(SOMA_HP, 16, 9999)
+            out_n += sum(1 for k in range(16) if t.read(PROJ + k * 0x20, 8) & 1)
+            t.run(1)
+        if t.read(0x03006209, 8) != c0[4]:
+            break
+    c1 = t.mem(0x03006205, 6)
+    th = r["throw"] = {"mp_spent": mp0 - t.read(SOMA_MP, 16), "fusion_projectile_frames": out_n,
+                       "slowed": t.read(SLOWED, 8), "soul": c0[0], "thrown": c1[4] - c0[4], "refused": c1[5] - c0[5],
+                       "grounded": t.read(0x03006002, 8)}
+    want(th["mp_spent"] > 0 and out_n == 0, "throw: no red soul thrown, or a Fusion projectile out: %r", th)
+    # End: the generator's health set to 0, which it reads itself in its spinning pose (0x1A) and dies (mf
+    # NightmarePartGenerator; soma-boss-nightmare fights it down under the gravity with his swings); in its spin-down
+    # Fusion clears the flag, and his walk is his own again.
+    for i in range(600):
+        gen = find(t, NM_PART, True, slot0=NM_GEN)
+        if gen is None or gen["pose"] == 0x1A:
+            break
+        t.write(SOMA_HP, 16, 9999)
+        t.run(1)
+    if gen:
+        t.write(SPRITES + gen["i"] * 0x38 + 0x14, 16, 0)
+    took = gen and gen["pose"] == 0x1A and i
+    cleared = None
+    for i in range(0, 1200, 10):
+        if t.read(SLOWED, 8) == 0:
+            cleared = i
+            break
+        t.write(SOMA_HP, 16, 9999)
+        t.run(10)
+    e = r["end"] = {"spinning_after": took, "cleared_after": cleared, "gen": find(t, NM_PART, True, slot0=NM_GEN)}
+    e.update(nm_moves(t, jump=False))
+    t.shot(os.path.join(out, "nightmare-gravity-end.png"))
+    want(took is not None and took is not False and cleared is not None and e["walk"] == r["off"]["walk"],
+         "end: the generator did not spin (0x1A) or die, or the flag stayed, or his walk did not come back: %r", e)
+
+
 def ridley(t, want, r, out):
     exp = spot_thing("Ridley")
     r["spot"] = exp[1]
@@ -2163,7 +2298,7 @@ def run(check, which, mut_define, pickups=False, base="mars"):
 MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_MUT_HEAVY_BEAM",
        "red": "SOMA_MUT_RED_OLD", "r4": "SOMA_MUT_BOSS_R4", "corex": "SOMA_MUT_CORE_X_NO_X",
        "grab": "SOMA_MUT_YAKUZA_GRAB_DROP", "r5": "SOMA_MUT_BOSS_R5", "omega": "SOMA_MUT_OMEGA_SWIPE",
-       "early": "SOMA_MUT_OMEGA_EARLY"}
+       "early": "SOMA_MUT_OMEGA_EARLY", "gravity": "SOMA_MUT_NM_GRAVITY_NONE"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -2198,6 +2333,10 @@ def soma_boss_nightmare(check="soma-boss-nightmare"):
     return run(check, nightmare, MUT, pickups=True)
 
 
+def soma_boss_nightmare_gravity(check="soma-boss-nightmare-gravity"):
+    return run(check, nightmare_gravity, MUT, pickups=True)
+
+
 def soma_boss_ridley(check="soma-boss-ridley"):
     return run(check, ridley, MUT, pickups=True)
 
@@ -2219,4 +2358,5 @@ CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_za
           "soma-boss-wide": soma_boss_wide, "soma-boss-yakuza": soma_boss_yakuza,
           "soma-boss-nettori": soma_boss_nettori, "soma-boss-nightmare": soma_boss_nightmare,
           "soma-boss-ridley": soma_boss_ridley, "soma-boss-box2": soma_boss_box2, "soma-boss-omega": soma_boss_omega,
-          "soma-boss-omega-vanilla": soma_boss_omega_vanilla}
+          "soma-boss-omega-vanilla": soma_boss_omega_vanilla,
+          "soma-boss-nightmare-gravity": soma_boss_nightmare_gravity}
