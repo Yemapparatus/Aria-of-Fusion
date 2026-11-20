@@ -16,7 +16,9 @@ him**; section 17 (P8), **the walker climbs by ledges, and the walk goes on past
 28, **the LEVEL UP sign stands aside where a canister holds the room's one free slot**; section 29, **the logic walks
 the station room to room** (the heavy weapon before Mega-X, blocks by the side he meets them, gates and his Wave Beam
 once built, the Sector 4-5 tube's ends); section 30 (P11), **the walker on the logic's ways, and what stops him before
-Zazabi, by owner**; section 31, the state at the commit. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+Zazabi, by owner**; section 31, the state at the commit. Round 6 (lane P): section 38, **a new Soma starts with Kicker
+Skeleton**; section 39, **the Powamps in the logic, passed by Killer Mantle**; section 40, **the charged swing in the
+logic**; section 41 onward, the state at the commit. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -133,7 +135,7 @@ Soma has, is given exactly once: 119 souls (54 red, 24 blue, 35 yellow, 6 abilit
 | 76 | Sector 4, room 6 |  | Power Bomb Tank | canister: Big Golem, Man-Eater, Arc Demon, Ukoback |
 | 77 | Sector 4, room 13 |  | Missile Tank | High Mind Up |
 | 78 | Sector 4, room 13 |  | Missile Tank | armour/accessory: Ninja Suit |
-| 79 | Sector 4, room 15 |  | Missile Tank | canister: Kicker Skeleton, Shadow Knight, Fish Head, Poison Worm |
+| 79 | Sector 4, room 15 |  | Missile Tank | canister: Shadow Knight, Fish Head, Poison Worm (Kicker Skeleton owned from New since round 6, 2026-11-20: section 38) |
 | 80 | Sector 4, room 17 |  | Missile Tank | Mind Up |
 | 81 | Sector 4, room 23 |  | Power Bomb Tank | armour/accessory: Pitch Black Suit |
 | 82 | Sector 4, room 24 |  | Power Bomb Tank | weapon: Burtgang |
@@ -2223,3 +2225,143 @@ the widest row 223 px), and the one canister whose names were cut shows all five
   visited test; the break the frame after the hit), 34 (owning Mandragora; Bomber Armor not counted; room 39's Kagos
   stay, as MARS's for her) and 36.2 (only what does not fit is made small); none of the souls' texts needs a second
   banner (36.4).
+
+## 38. Round 6: a new Soma starts with Kicker Skeleton
+
+The lead (2026-11-20, `00-lead-directives.md` "round 6's questions answered"): "Start Soma with Kicker Skeleton for now
+so I can experiment with the movement".
+
+- **Built** (`tools/soma_pickups.py`): `START` is Grave Keeper and Kicker Skeleton (ability soul 3);
+  `kicker_from_new` takes Kicker Skeleton out of the canister that held it (row 79, Sector 4 room 15 (44, 5)), which
+  keeps Shadow Knight, Fish Head and Poison Worm in their order, no other row moving (as the Ice Missiles' two left
+  theirs, `m8-soma-mode.md` 61); `placement(kicker_start=False)` gives the table before it (the checks' mutation).
+  `gen` rewrote `seeds/soma-pickups.json`: its comment, `start` and row 79 changed, nothing else (VERIFIED, diffed;
+  lane C's Charge Core-X row `["special", "Charged Swing"]` kept); `check`: 119 souls each given once, two from New
+  (VERIFIED, run).
+- **Kicker Skeleton's old spot** holds the canister of the other three. **Reading** (mine, for the lead): nothing else
+  is placed there; a canister of three souls, as Sector 2 rooms 25's and 50's since 2026-11-19. Vjaya, which the seed
+  gives nowhere since B1 (lane C's Reading), could take a spot instead; not done (a placement for the lead).
+- **His record from New** (the Aria unit writes the seed's `start` after Aria's new game, as for Grave Keeper, 18):
+  `start_writes` gives `+0x136 = 0x01`, `+0x137 = 0x10`, `+0x13A = 0x09` (Grave Keeper's and Kicker Skeleton's owned
+  nibbles, both switched on). On the station his abilities are 0x09: the back-dash and the kick (the kick asks for a
+  double jump first, the lead's rule of 2026-11-19, so it acts once he has Malphas at the Quarantine Bay). New helper
+  `start_abilities(seed)`: what the start switches on, read by the checks below instead of "1".
+- **Checked** (VERIFIED, run on this branch): `soma-pickups-playtest` step `start`: the seed's `start` is Grave Keeper
+  and Kicker Skeleton; at the station both owned once and switched on, his abilities 0x09: PASS. **Mutation `kick`**
+  (`SOMA_PLAYTEST_MUTATE=kick`: the seed as before, Kicker Skeleton in its canister and `start` Grave Keeper alone):
+  FAIL at `start` only (Kicker Skeleton owned 0, abilities 1). `soma-mode` step `moves`: abilities 0x09 on the first
+  trip, 0x0B with Skeleton Blaze, 0x09 when it is switched off: PASS. `soma-quarantine-bay`: journey 0x09; taking
+  Malphas changes +0x137 `10->11` and +0x13A `09->0d`, nothing else of his souls: PASS (its want of `00->01` became
+  the byte with its low nibble set; its docstring had Malphas's nibble at +0x136's low one: it is +0x137's).
+  Unit tests (`tests/test_soma_pickups.py`, 3 new, 21): the start's byte writes, Kicker Skeleton out of its canister
+  with no other row moving, absent or twice refused; against this branch's base `soma_pickups.py` (8a5d426, lane I's
+  round-6 integration merged into m1) the three fail (VERIFIED).
+- `make demo` is unchanged by this (no `src/` change); `make samus-mode` changes (the seed's `start` and row 79).
+
+## 39. Round 6: the Powamps in the logic, passed by Killer Mantle
+
+The lead (2026-11-20): "Killer Mantle: One-shot kill on: ... Powamp (relevant for logic)". Lane O built the kill
+(`m8-soma-souls.md` 41.4: `combat.c` `attack_box`, `sight.c` `MANTLE_IDS`, primary sprite 0xBD).
+
+### 39.1 Read first: where Powamps are and what they do to Samus
+
+- **Placed** (`soma_logic.py room_sprites`, every sprite list of every room, read on the vanilla ROM and both MARS
+  bases: the same four rooms and blocks on all three, VERIFIED): Sector 4 room 3 (four: three in one-block notches
+  under the three one-block passages through the pillar that splits the room, rows 7, 11 and 15, and one at the lower
+  floor's end), room 19 (two, on the floors of two-block-tall corridors, (16, 6) and (10, 18)), room 35 (seven, in
+  the open water shaft; vanilla's are hidden until an X makes them, slot bit 7, mf `sprite.c SpriteInitPrimary`;
+  MARS makes them start spawned: `mars-fusion-asm` `room-edits/sector-4/room-23.s`, its CHANGELOG "Powamp Shaft Powamps
+  no longer require X to spawn") and room 36 (one, at (23, 13), in a notch under the one-block passage of row 12, the
+  only way between the room's upper door 85 and its lower doors 91 and 92). VERIFIED, read.
+- **What a Powamp does** (mf `sprites_AI/powamp.c`, `sprite_util.c`, `data/sprite_data.c`, read): it stands on its
+  block's bottom, 0.75 blocks to each side of its middle; at rest its box is 0.3125-0.8125 blocks above its foot; with
+  Samus near (5 blocks across) it rises to 2.1875 blocks (measured below: its box top -140 sub-pixels, 35 px). Its
+  touch (`SSC_E`) pushes her out of it sideways and hurts her unless she screw-attacks, speed-boosts or pseudo-screws;
+  it has 1 health and is hurt only by the speed booster and the screw attack (`WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK`), or
+  frozen. So a risen Powamp is a wall in a passage: in 4/3's and 4/36's one-block passages (where she is a ball) and in
+  4/19's two-block corridors. INFERRED from the code read; not measured with Samus.
+- **MARS's logic** (what its generator asks for a Powamp) is **not read**: none of the local clones holds it
+  (`mars-patcher-py` is the patcher, with the location list, the minimap edits and the seed schema; `mars-fusion-asm`
+  the base patch; VERIFIED by search). Getting it means a download (the lead's approval).
+
+### 39.2 Built (`tools/soma_logic.py`)
+
+- **A Powamp is a wall** in its block and the two above (`POWAMP_UP` 3: its risen box) in every walk of its room,
+  until the walk reaches where his kit kills it (`powamp_killed`); then the room is walked again without it, until no
+  more is killed. The rooms' Powamps come with the station (`W["powamps"]`), and a room with one keys its walk's cache
+  on `mantle`, `screw` and `speed` (`room_uses`).
+- **Killer Mantle** (`GATE_SOULS["mantle"]`, Aria's red soul 52, `KILLER_MANTLE`): from a cell where he stands tall
+  one to three blocks before its column (`MANTLE_AHEAD`), with his feet in its foot's row or the row below
+  (`MANTLE_ROWS`). The cape's boxes (Aria's soul graphics entry 26, animation 0, frames 2-6, read from the user's Aria
+  ROM as `reds.c frame_box` reads them: together 15-46 px ahead of his middle, 21-33 px above his feet) meet the risen
+  Powamp only from below its foot; **measured** on 4/36's Powamp (`tools/spikes/soma-pickups/powamp.py`, mars base,
+  VERIFIED): killed with his feet 1 px above its foot and 15, 20, 24 and 28 px below it, from three blocks before its
+  column and from one; **not** with his feet 31 px below (standing two rows below its foot's row: the boxes alone said
+  yes by 2 px, so the measurement set `MANTLE_ROWS` to the next row only); not from the floor of the shaft beside the
+  passage (17 px above its foot, facing it two blocks off); the Winged Skeleton's spear never hurts it. Its box rose to
+  35 px each time.
+- **The Giant Ghost's body** (`screw`) from any cell beside its blocks, sliding too, and **Black Panther's dash**
+  (`speed`) from a cell where he stands tall beside its column: `combat.c screw_touch` kills a sprite whose damage
+  weakness is the speed booster and screw attack alone (the Powamp's, as the Ripper's), for the ghost's body and the
+  dash (lane R). **Reading** (mine, for the lead): his Screw Attack and Speed Booster pass a Powamp as hers do.
+  INFERRED from the code; not measured on a Powamp.
+- **Not counted** (for the lead): freezing it at rest (Catoblepas and Cockatrice freeze a sprite weak to freezing; a
+  Powamp frozen in its notch would leave the passage open), as Samus might with the Ice Missiles; the model never
+  counts a freeze.
+
+### 39.3 What it changes, and the checks
+
+- **4/36's Powamp** is the one that matters to the seeds: with Killer Mantle it is killed from the column below the
+  passage's west end (x 20, rows 13-14), so the lower half reaches door 85; Black Panther cannot (the passage is one
+  block); from the shaft at the east end the cape passes over it. **4/3's** three in the pillar: from the room's right
+  half the cape meets the two at x 20 from x 23; from the left half only the middle one (x 19), from x 16. The ghost's
+  body passes all of them.
+- For round 5's seed (Kicker Skeleton in its canister), the Powamps take row 86 (Sector 4 room 38's canister) and six
+  rooms (4/12, 4/18, 4/19, 4/35, 4/38, 4/47) from the walk before Mega-X: 43 rows instead of 44 (VERIFIED, run): its way
+  went 4/3, 4/36 and past the Powamp, with Black Panther and no Killer Mantle. For this round's seed it changes nothing
+  (41).
+- **Checked:** unit tests (`tests/test_soma_logic.py`, 6 new in `TestPowamps`): a corridor blocked with no killer and
+  by nothing else of his, passed by each of the three; the cape's reach cell by cell (`powamp_killed`); the passage
+  over a notch (the ghost yes, the dash no, the cape from the column below); the cape not from above its foot; Killer
+  Mantle in the kit and the cache key. **Mutations** (`tools/spikes/soma-pickups/logic_mutations.py`, VERIFIED, run;
+  each fails tests): `mantle` (the cape kills nothing: 3 fail), `nowall` (a Powamp is no wall: 3), `above` (the cape
+  from above its foot too: 2). Against the branch's base `soma_logic.py` (8a5d426) all 8 new tests of 39 and 40 fail.
+
+## 40. Round 6: the charged swing in the logic (B1)
+
+The lead (2026-11-20): "Let's try the charged swing ... Use variant B1 on next playtest"; the directives: the Charge
+Core-X's spot gives the charged swing in place of Vjaya, "so the randomizer places it where MARS places the Charge
+Beam"; heavy weapons stay as they are (their swing already counts as charged). Lane C built the unit's part and the
+seed's row (`m13-charged-swing.md`; `["special", "Charged Swing"]`, kind 8).
+
+- **Built** (`tools/soma_logic.py`): `NEEDS["Mega Core-X"]` is now "heavy weapon or the charged swing";
+  `charge_rows` lists the rows gathered before Mega-X that give either (a heavy weapon, Aria's class 1, or
+  `CHARGED_SWING` = `("special", 0)`); `check` prints them by row ("Charged Swing" by its name). **Reading** (mine,
+  for the lead): Mega-X, the Charge Beam's boss, asks for his charge beam, which is now either.
+- **What else the charge beam opens:** nothing else in the model. Fusion has no block only a charged beam breaks (the
+  model's block kinds, `kind_of`, from mf `clipdata.h`); the enemies a light swing cannot hurt (Fusion's charge-only
+  ones, `port-soma-combat.md` 1.2) and the SA-X's monster (lane S: only charged strikes hurt it) are not in the model;
+  the monster comes after Mega-X in the story, so a seed that meets Mega-X's rule gives a charged strike before it
+  (INFERRED).
+- `soma-boss-megax` step `place` takes the tank rows of the list only (the charged swing's row is an ability spot):
+  with this round's seed the logic finds row 63, 2/9's Broadsword, again, so `place` takes it there (round 4's
+  `HEAVY_SPOT`); its mutation `place` (every heavy weapon walked before Mega-X traded for a sword) still leaves no tank
+  row and fails, while `check` itself passes on the charged swing.
+- **Checked:** unit tests (`TestChargedSwing`, 2 new): the charged swing meets the rule with no heavy weapon, and both
+  are listed by row with the room test; mutation `nocharge` (the charged swing another thing: 1 fails).
+
+## 41. Round 6: the logic's answer for the playtest seed (Kicker Skeleton from New)
+
+`python3 tools/soma_logic.py check` on `seeds/soma-pickups.json` as now (VERIFIED, run; about 15 s with the Powamps'
+walks): **the rule holds.** Before Mega-X he gathers **106 rows** in 320 rooms, MARS's levels 1-4, Zazabi (the Giant
+Bat, row 5), Malphas (49), Black Panther (Serris, 6), Hippogryph (Yakuza, 12) and Killer Mantle (Sector 5 room 33's
+canister, row 119); the kick from New (with Malphas) opens the beam blocks under his feet on the ways to Zazabi
+(29.2). Mega-X's rule is met by **the charged swing** (row 3, the Charge Core-X) and **seven heavy weapons**: row 13
+Joyeuse (Nettori), 46 Yasutsuna (Main Deck room 57), 53 Bamboo Sword (Sector 1 room 17), 55 Tallhammer (Sector 1 room
+32), 60 Hammer (Sector 1 room 50), 63 Broadsword (Sector 2 room 9) and 120 Claimh Solais (Sector 5 room 36). Round 5's
+count with Kicker Skeleton from New (29.2: 106 rows, levels 1-4, Zazabi, seven heavy weapons with the Broadsword and
+Joyeuse) stands with round 5's slide (`SLIDE_BREAKS`) and this round's Powamps counted: the same 106 with or without the
+Powamps, and with or without Killer Mantle (the rooms behind 4/36's Powamp are reached by 4/35's shaft). Over the whole
+game (no stop at Mega-X) 107 of the 123 rows; not reached by the model: rows 9 and 11 (Sector 5's data room), 17
+(Ridley), 22, 26, 28, 39, 56, 59, 61, 73, 74, 75, 100, 101 and 105. The Sector 4-5 tube's ends (`tube`) read as in
+29.3.
