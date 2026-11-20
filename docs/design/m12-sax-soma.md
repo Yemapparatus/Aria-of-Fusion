@@ -249,6 +249,22 @@ frames 4, target 1, one spare), reserved now and given to lane O's code by a poi
 lane O, 2026-11-19). Until `reds_owner` is merged nothing writes it; on this branch no soul the mirror can throw
 uses that state (the round-5 souls are not on it).
 
+**The owner record as lane O builds it** (agreed 2026-11-20, lane O's branch `claude/r5-souls-red-3f0d7b`; not on this
+branch): `reds.c` `void reds_owner(const struct RedOwner *o)`, set before and cleared (0) after the mirror's calls,
+the pointer kept at IWRAM 0x03006DC0 (lane O's). `struct RedOwner`: +0 the six slots (`struct Mir` +0x100), +4 six u32
+hit masks (the mirror's hit sets bit 0 when a box meets him: **IWRAM 0x03006CC0-0x03006CD7**, lane S's range, reserved),
++8 the side state (0x03006C60), +0xC the hit callback (`worth` bit 31 = Cockatrice's freeze), +0x10 the hero's middle in
+whole px (what seekers aim at), +0x14 tile0 0x300, +0x16 mtx0 17, pal 11, +0x18 the soul the slots run. S_X and S_Y are
+still swapped to the mirror's place around the calls. While it is set: `sc_red_hits` and `sc_stone_hits` call the
+callback; no block or hatch breaks; `souls_red_step` ends a slot only if its kind is not the owner's soul's; the arrow,
+seekers and the web stop on the owner's mask; `reds.c`'s kinds draw at tiles 0x300-0x31C and 0x320-0x33C, row 11,
+matrices 17-22 (a slot's own 22 - k). `souls.c`'s Bat, bone, Merman and Cockatrice still draw in his tiles, row 2 and
+matrix 31 - k (their hits and blocks are the owner's). **The switch, once both branches are merged** (lane I or lane S):
+`mirror.c` fills the record in `begin`, calls `reds_owner(&o)` / `reds_owner(0)` where `own_begin` / `own_end` set the
+owner byte, its callback calls `mirror_red_hits` and sets mask bit 0 on a hit; the five owner-byte lines in lane O's
+files go; `soma-sax-souls` is the test (and the mirror may then throw whatever its own set holds, not only the soul he
+wears).
+
 ### 8.2 The Winged Skeleton's spear
 
 `combat.c`'s own soul (not one of lane O's entry points: its step is inline in `sc_souls_step`). `mirror.c` flies
