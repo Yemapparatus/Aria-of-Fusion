@@ -56,6 +56,7 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_NO_BUER   the mirror never puts Buer's wheels out
  * SOMA_MUT_MIRROR_NO_ARMOR  Flying Armor does nothing for the mirror (no float)
  * SOMA_MUT_MIRROR_SILENT    the mirror starts no sound
+ * SOMA_MUT_MIRROR_NO_KICK   the mirror never dive-kicks (round 6, m12 13.3)
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -112,7 +113,7 @@ struct Mir {                /* at 0x02019C00 (EWRAM, lane S), 0x200 bytes */
     s32 x, y, vx, vy;       /* +0C +10 +14 +18 1/1024 px (soma.c's units) */
     s16 ay;                 /* +1C Aria's second vertical acceleration (soma.c MV.ay) */
     u8 grounded, right;     /* +1E +1F */
-    u8 anim, entry, timer, pad; /* +20 the animation (soma_gfx.c's player) */
+    u8 anim, entry, timer, pad; /* +20 the animation (soma_gfx.c's player); +23 a one-shot animation has ended */
     u8 lastAnim, djUsed, aHeld, holdA;  /* +24 ... the jump's A, frames A is held this jump */
     u8 t, n, kind, endAnim; /* +28 the attack clock (1 on the press .. n), its length, kind (1 swing ground, 2 air,
                              * 4 throw), the recovery animation (0xFE none) */
@@ -144,7 +145,8 @@ struct Mir {                /* at 0x02019C00 (EWRAM, lane S), 0x200 bytes */
     s16 outX;               /* +B4 where it walks to get out from under a ceiling (sub-px), 0 none */
     u8 refused[4];          /* +B6 throws refused: not his soul now or not built, MP, slots, tried */
     s16 near;               /* +BA the nearest its swing's box comes in front of it (sub-px) */
-    u8 skyWait, pad3;       /* +BC frames before open_sky is searched again */
+    u8 skyWait, kickPlan;   /* +BC frames before open_sky is searched again; round 6 (m12 13.3): a jump begun to
+                             * dive-kick him (its double jump at the top, whatever his height) */
     u8 blueOn, blueDrain;   /* +BE its blue soul is on this frame; frames toward the next MP it costs */
     u16 dashFrames;         /* +C0 frames of Black Panther's dash */
     u8 dashNow, dashWas;    /* +C2 it dashes this frame, last frame (m12 12: the dash's song as a dash begins) */
@@ -172,7 +174,10 @@ struct Mir {                /* at 0x02019C00 (EWRAM, lane S), 0x200 bytes */
     s16 buCy;                           /* +1E6 the centre above its feet, 1/256 px (negative) */
     s32 buWx[2], buWy[2];               /* +1E8 +1F0 the wheels' centres, Fusion sub-pixels */
     u16 buHits, buStarts;               /* +1F8 the wheels' hits on him; times put out */
-    u8 pad5[4];                         /* +1FC */
+    u8 dkMay, dkBounce, kicks, kickHits;    /* +1FC round 6 (m12 13.3), Kicker Skeleton's dive kick: may kick (a double
+                                         * jump this flight, as Aria's flag bit 2); 1 it met him (the rebound at the end
+                                         * of the next frame), 2 rebounded (no jump cut until it lands); kicks begun;
+                                         * kicks that hurt him */
 };
 typedef char mir_size_is_0x200[sizeof(struct Mir) == 0x200 ? 1 : -1];
 #define M (*(volatile struct Mir *)0x02019C00)
@@ -250,6 +255,7 @@ extern const u8 sa_aria_swing_tables[];
 extern const u16 sa_aria_attack_kinds[];
 extern const u8 sa_aria_red_souls[];
 extern u32 souls_swing_atk(u32 atk);
+extern u32 souls_yellow_stat(u32 e, u32 stat);
 extern u32 souls_red_kind(u32 soul);
 extern void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy);
 extern void souls_red_step(u32 k, volatile struct Spear *sp);
@@ -281,6 +287,17 @@ extern u32 sc_spear_active(void);
 #define SOMA_FEET_DROP 15
 #define ABIL_DOUBLE 4           /* soma.c S.abil bit 2 */
 #define ABIL_HIPPO 0x10         /* soma.c S.abil bit 4 */
+#define ABIL_KICK 8             /* soma.c S.abil bit 3: Kicker Skeleton (ability soul 3; souls.c souls_dk_try) */
+/* Round 6 (m12-sax-soma.md 13.3): its dive kick, souls.c's numbers (Aria's, measured: m8-soma-souls.md 10) */
+#define DK_VY 4992              /* 4.875 px a frame down */
+#define DK_AY 128               /* its second acceleration, 0.125 */
+#define DK_VX 4096              /* 4 px a frame across */
+#define DK_FAST 1024            /* animation 38 over 1 px a frame across, else 39 */
+#define DK_BOUNCE_VY (-3584 + 232)  /* the rebound: -3.5, and that frame's gravity */
+#define DK_BOUNCE_AY (-128)
+#define AN_KICK_FAST 38
+#define AN_KICK_SLOW 39
+#define KK_KICK_LAND 5          /* struct Mir +0x31: its hard landing (soma.c's knockback landing, KK 5) */
 /* Its blue soul: Black Panther's dash (combat.c's byte and upkeep, soma.c's speed, measured in Aria there), 4 px a frame
  * in place of the walk's 1.5, Aria's 3 looping, 1 MP every 30 frames. Buer and Flying Armor: below (m12 12); the
  * other blue souls do nothing for the mirror (m12-sax-soma.md 9). */
@@ -391,7 +408,7 @@ enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_JUMP_MOVING = 11, AN_RISE = 
        AN_STOP = 25, AN_START = 26, AN_TAKEOFF = 50, AN_CROUCH_DOWN = 9, AN_STAND_UP = 10 };
 
 /* AI states */
-enum { MS_GROUND = 0, MS_AIR = 1, MS_ATTACK = 2, MS_BACKDASH = 3, MS_HURT = 4, MS_FROZEN = 5 };
+enum { MS_GROUND = 0, MS_AIR = 1, MS_ATTACK = 2, MS_BACKDASH = 3, MS_HURT = 4, MS_FROZEN = 5, MS_KICK = 6 };
 
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
 #define PAL_OBJ ((volatile u16 *)0x05000200)
@@ -863,6 +880,93 @@ u32 mirror_any_weapon(u32 slot)
     return MH.on == 1 && slot == MH.slot && M.magic == MIR_MAGIC;
 }
 
+/* ---- Round 6 (m12-sax-soma.md 13): the SA-X's monster and its Core-X with Soma ----
+ * The lead, 2026-11-20: "SA-X Monster should only be damaged by charged weapon strikes, Core X should only be damaged
+ * by red souls". Fusion's own rules, measured with Samus (tools/spikes/sax-soma/samus_monster.py, m12 13.1): the
+ * monster (PSPRITE_SA_X_MONSTER 0xC1, 600 health) is weak to the charged beam alone (her plain beam and every missile
+ * take nothing), and the Ice Beam Core-X (PSPRITE_ICE_BEAM_CORE_X 0xC2) is hurt only through its eye
+ * (SSPRITE_ICE_BEAM_CORE_X_EYE 0x76, 240 health, weak to missiles; her beams, charged or not, take nothing from it
+ * and only make the shell 0x75 send out X parasites). So for him: his swing hurts the monster only when it is a
+ * charged strike (lane C's soma_charged_strike: the charged swing, or a heavy weapon's swing), no soul of his hurts the
+ * monster, no swing of his hurts the Core-X, and of his souls only a red soul (combat.c attack_box's ON_MISSILE) hurts
+ * it. Both are on the bosses' scale (boss.c boss_id). The rule is explicit here rather than left to Fusion's weakness
+ * table, so that it holds whatever a base's table says. RAM: struct SaxRule, IWRAM 0x03006C50-0x03006C57 (lane S's
+ * round-5 leftover 0x03006C50-0x03006C5F; Fusion's start-up clears it): counters for the checks.
+ * Test defines (each the soma-sax-monster check's breakage): SOMA_MUT_SAX_RULE_OLD (no rule: Fusion's weakness alone,
+ * as before round 6: a blue soul, the dive kick and a guardian hurt both), SOMA_MUT_SAX_ANY_SWING (every swing of his
+ * hurts the monster), SOMA_MUT_SAX_CORE_NO_RED (no red soul hurts the Core-X either); boss.c's SOMA_MUT_SAX_SCALE_OLD
+ * (both on the common scale). */
+struct SaxRule {            /* at 0x03006C50 */
+    u16 swingRefused;       /* +0 swings that met the monster or the Core-X and the rule refused */
+    u16 swingTaken;         /* +2 charged strikes the rule let through to the monster */
+    u16 soulRefused;        /* +4 soul hits on either that the rule refused (a weakness of Fusion's would have taken) */
+    u16 redTaken;           /* +6 red soul hits it let through to the Core-X */
+};
+#define SR (*(volatile struct SaxRule *)0x03006C50)
+#define SAXR_MONSTER 1
+#define SAXR_CORE 2
+#define WEAK_CHARGE_BEAM 1      /* mf WEAKNESS_CHARGE_BEAM */
+#define WEAK_BEAM 2             /* mf WEAKNESS_BEAM_BOMBS */
+extern u32 soma_charged_strike(void);
+
+/* 0 the sprite in this slot is neither; SAXR_MONSTER the SA-X's monster or one of its parts; SAXR_CORE its Ice Beam
+ * Core-X, shell or eye (a secondary sprite answers for its primary, SpriteData +0x23). */
+u32 mirror_sax_rule(u32 slot)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    u32 id = s[0x1D];
+    if (s[0x34] & 0x80)                     /* SP_SECONDARY */
+        id = SPR(s[0x23] < 24 ? s[0x23] : 0)[0x1D];
+    return id == 0xC1 ? SAXR_MONSTER : id == 0xC2 ? SAXR_CORE : 0;
+}
+
+/* soma.c swing_hit: the weakness his swing meets in this slot (the counters as the rule decides, whatever a test
+ * define then returns). */
+u32 mirror_sax_swing(u32 slot, u32 weak)
+{
+    u32 r = mirror_sax_rule(slot), out;
+    if (!r)
+        return weak;
+    if (r == SAXR_MONSTER && soma_charged_strike()) {
+        SR.swingTaken++;
+        out = weak | WEAK_CHARGE_BEAM;
+    } else {
+        SR.swingRefused++;
+        out = 0;
+    }
+#ifdef SOMA_MUT_SAX_RULE_OLD
+    out = weak;
+#endif
+#ifdef SOMA_MUT_SAX_ANY_SWING
+    if (r == SAXR_MONSTER)
+        out = weak | WEAK_CHARGE_BEAM | WEAK_BEAM;
+#endif
+    return out;
+}
+
+/* combat.c attack_box: a soul's hit on this slot, which Fusion's weakness would take, is allowed (red: a red soul's). */
+u32 mirror_sax_soul(u32 slot, u32 red)
+{
+    u32 r = mirror_sax_rule(slot), out;
+    if (!r)
+        return 1;
+    if (r == SAXR_CORE && red) {
+        SR.redTaken++;
+        out = 1;
+    } else {
+        SR.soulRefused++;
+        out = 0;
+    }
+#ifdef SOMA_MUT_SAX_RULE_OLD
+    out = 1;
+#endif
+#ifdef SOMA_MUT_SAX_CORE_NO_RED
+    if (r == SAXR_CORE)
+        out = 0;
+#endif
+    return out;
+}
+
 /* soma_gfx.c: a soul of the mirror's out is drawn from his soul tiles and row 2 (his row 2 colours are wanted). */
 u32 mirror_soul_out(void)
 {
@@ -1304,7 +1408,7 @@ static void move_y(void)
                 s32 a = M.ay - AY_FLOAT;
                 M.ay = (s16)(a < AY_CUT ? AY_CUT : a);
             }
-        } else if (M.vy < CUT_VY) {
+        } else if (M.vy < CUT_VY && M.dkBounce != 2) {    /* (round 6: a kick's rebound is not cut, as Aria's) */
             M.vy = CUT_VY;
             M.ay = AY_CUT;
         }
@@ -1347,6 +1451,10 @@ static void move_y(void)
         M.djUsed = 0;
         M.hippoUsed = 0;
         M.hippoT = 0;
+        M.dkMay = 0;                    /* round 6: Aria's flag bit 2 and the rebound's bit 3 end on landing */
+        M.kickPlan = 0;
+        if (M.dkBounce == 2)
+            M.dkBounce = 0;
     } else {
         M.grounded = 0;
     }
@@ -1402,6 +1510,78 @@ static s32 open_sky(s32 xs, s32 ys, s32 toward)
 }
 
 /* ---- the AI: what Soma would do, with a reaction time ---- */
+/* ---- Round 6 (m12-sax-soma.md 13.3): Kicker Skeleton's dive kick for the mirror (souls.c's, Aria's) ---- */
+/* Would a kick begun now meet him? Its path (4 px a frame across, 4.875 px a frame down and growing) runs about 0.65 px
+ * across for each px down: him below by more than 16 px (dy, sub-px, to his middle) and across by 0.4 to 1 of that. */
+static u32 kick_lines_up(s32 dx, s32 dy)
+{
+    s32 adx = dx < 0 ? -dx : dx;
+    return dy > 16 * 4 && adx * 10 >= dy * 4 && adx <= dy;
+}
+
+static void kick_begin(u32 right)
+{
+    M.state = MS_KICK;
+    M.right = (u8)right;
+    M.vx = right ? DK_VX : -DK_VX;
+    M.vy = DK_VY;
+    M.ay = DK_AY;
+    M.aHeld = 0;
+    M.holdA = 0;
+    M.dkBounce = 0;
+    M.kickPlan = 0;
+    M.kind = 0;
+    M.t = 0;
+    M.boxOn = 0;
+    M.kicks++;
+    play(AN_KICK_FAST);
+}
+
+/* After its move, each frame of the kick (souls.c souls_dk_after's order): the landing (Aria's hard landing: soma.c's
+ * knockback landing, 28 frames, then standing up), else the rebound at the end of the frame after it met him (-3.273
+ * px a frame, -0.125, its double jump back, his jump's song; no cut until it lands), else the kick's box (Aria's, by
+ * its animation: 38 [6, -8, 20, 16], 39 [-6, -4, 12, 16] px about its feet facing right) against him, worth Aria's
+ * attack kind 2 for its STR (sub_08021530: STR x 8 / 16, its yellow soul's STR in, as combat.c sc_kick_box). */
+static void kick_after(void)
+{
+    s32 x = M.x >> 10, y = M.y >> 10, bx, by, bw, l;
+    u32 fig;
+    if (M.grounded) {
+        M.state = MS_HURT;
+        M.kk = KK_KICK_LAND;
+        M.knock = 28;
+        M.dkBounce = 0;
+        M.vx = M.vx > 192 ? M.vx - 192 : M.vx < -192 ? M.vx + 192 : 0;
+        play(AN_KNOCK_LAND);
+        return;
+    }
+    if (M.dkBounce == 1) {
+        M.dkBounce = 2;
+        M.state = MS_AIR;
+        M.djUsed = 0;
+        M.dkMay = 0;
+        M.vy = DK_BOUNCE_VY;
+        M.ay = DK_BOUNCE_AY;
+        snd(SONG_JUMP);
+        return;
+    }
+    if (M.vx > DK_FAST || M.vx < -DK_FAST) {
+        bx = 6;
+        by = -8;
+        bw = 20;
+    } else {
+        bx = -6;
+        by = -4;
+        bw = 12;
+    }
+    l = M.right ? bx : -(bx + bw);
+    fig = (M.str + souls_yellow_stat(M.yellow, 0)) * sa_aria_attack_kinds[2] / 16;
+    if (hurt_hero((x + l) << 2, (x + l + bw) << 2, (y + by) << 2, (y + by + 16) << 2, fig)) {
+        M.dkBounce = 1;
+        M.kickHits++;
+    }
+}
+
 static void decide_ground(void)
 {
     s32 hx = HERO_X, hy = HERO_Y, mx = M.x >> 8, my = M.y >> 8, dx = hx - mx, adx = dx < 0 ? -dx : dx;
@@ -1480,6 +1660,16 @@ static void decide_ground(void)
         }
     }
     M.outX = 0;
+#ifndef SOMA_MUT_MIRROR_NO_KICK
+    if ((M.abil & (ABIL_KICK | ABIL_DOUBLE)) == (ABIL_KICK | ABIL_DOUBLE) && adx > 64 * 4 && adx < 140 * 4
+        && dy > -24 * 4 && dy < 24 * 4 && (rnd() & 7) == 0 && !roof_at(mx, my)) {
+        /* round 6 (m12 13.3): a jump toward him to dive-kick him from above (its double jump at the top) */
+        jump();
+        M.vx = dx > 0 ? WALK : -WALK;
+        M.kickPlan = 1;
+        return;
+    }
+#endif
     if (M.red != SOUL_MANDRAGORA && adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4
         && (rnd() & 7) == 0 && throw_soul()) {
         attack_begin(4);
@@ -1529,10 +1719,11 @@ static void decide_air(void)
     else if (!M.hippoT)
         M.aHeld = 0;
     /* Malphas: the second jump near the top when he is still above */
-    if ((M.abil & ABIL_DOUBLE) && !M.djUsed && M.vy >= -512 && hy + HERO_DB < my - 8 * 4) {
+    if ((M.abil & ABIL_DOUBLE) && !M.djUsed && M.vy >= -512 && (hy + HERO_DB < my - 8 * 4 || M.kickPlan)) {
         M.vy = DJ_VY;
         M.ay = 0;
         M.djUsed = 1;
+        M.dkMay = 1;                    /* round 6: the dive kick from here on (Aria's sub_080190E0 sets bit 2) */
         M.aHeld = 1;
         M.holdA = 12;
         M.doubleJumps++;
@@ -1546,6 +1737,7 @@ static void decide_air(void)
         M.ay = 0;
         M.hippoUsed = 1;
         M.hippoT = HIPPO_T;
+        M.dkMay = 0;                    /* round 6: Aria's mask clears bit 2 too (soma.c DK_MAY) */
         M.aHeld = 1;
         M.holdA = 0;
         M.hippos++;
@@ -1558,6 +1750,14 @@ static void decide_air(void)
         play(AN_HIPPO);
         return;
     }
+#ifndef SOMA_MUT_MIRROR_NO_KICK
+    /* round 6 (m12 13.3): Kicker Skeleton's dive kick, after its double jump, when its path meets him below */
+    if ((M.abil & ABIL_KICK) && M.dkMay && M.vy >= -512 && kick_lines_up(dx, hy + HERO_DT / 2 - my)
+        && (rnd() & 1) == 0) {
+        kick_begin(dx > 0);
+        return;
+    }
+#endif
     if (adx <= M.reach - 4 && hy + HERO_DT <= my + M.bot + 16 && hy + HERO_DB >= my + M.top - 16 && !M.wait
         && (rnd() & 3) == 0) {
         face_hero();
@@ -1632,7 +1832,7 @@ static void ai_frame(void)
         else
             M.dashNow = 1;
     }
-    if (hp < M.lastHp && isft >= 15 && M.state != MS_HURT)
+    if (hp < M.lastHp && isft >= 15 && (M.state != MS_HURT || M.kk == KK_KICK_LAND))
         hit_taken();
     M.lastHp = (u16)hp;
 
@@ -1691,6 +1891,9 @@ static void ai_frame(void)
     case MS_AIR:
         decide_air();
         break;
+    case MS_KICK:
+        play(M.vx > DK_FAST || M.vx < -DK_FAST ? AN_KICK_FAST : AN_KICK_SLOW);
+        break;
     default:
         if (!M.grounded) {
             M.state = MS_AIR;
@@ -1726,6 +1929,8 @@ static void ai_frame(void)
     blue_frame();                       /* m12 12: Buer, Flying Armor */
     move_x();
     move_y();
+    if (M.state == MS_KICK)
+        kick_after();                   /* round 6 (m12 13.3) */
     if (M.state == MS_AIR && M.grounded) {
         M.state = MS_GROUND;
         if (!M.wait)

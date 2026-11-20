@@ -970,6 +970,12 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         mk = C.soul == SOUL_KILLER_MANTLE && (weak & ON_MISSILE) && sight_mantle_kills(i);
         if (mk)
             sw = 1;
+        {   /* Lane S, round 6 (mirror.c mirror_sax_soul, m12-sax-soma.md 13; the lead, 2026-11-20): no soul of his hurts
+             * the SA-X's monster, and only a red soul its Core-X */
+            extern u32 mirror_sax_soul(u32 slot, u32 red);
+            if (sw && !mirror_sax_soul(i, weak & ON_MISSILE))
+                sw = mk = 0;
+        }
         fz = 0;
 #ifndef STONE_MUT_NO_FREEZE         /* the soma-stone check's breakage: the two souls hurt as before, freeze nothing */
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
@@ -1428,6 +1434,11 @@ u32 sc_red_target(u32 i)
         return 0;
     if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY))
         return 0;
+    {   /* Lane S, round 6 (mirror.c, m12-sax-soma.md 13): no red soul hurts the SA-X's monster */
+        extern u32 mirror_sax_rule(u32 slot);
+        if (mirror_sax_rule(i) == 1)
+            return 0;
+    }
     return (sa_ProjectileGetSpriteWeakness((u8)i) & red_weak() & 0xFF) || boss_any_weapon(i);
 }
 
@@ -1444,6 +1455,11 @@ u32 sc_blue_target(u32 i)
         return 0;
     if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY))
         return 0;
+    {   /* Lane S, round 6 (mirror.c, m12-sax-soma.md 13): no blue soul hurts the SA-X's monster or its Core-X */
+        extern u32 mirror_sax_rule(u32 slot);
+        if (mirror_sax_rule(i))
+            return 0;
+    }
     return (sa_ProjectileGetSpriteWeakness((u8)i) & WEAK_ANY) || boss_any_weapon(i);
 }
 

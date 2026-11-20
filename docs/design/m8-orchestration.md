@@ -491,3 +491,31 @@ starts on the lead's word, each lane a session in its own worktree from `m1/cros
 | P | Kicker Skeleton from New in the playtest seed (with lane I); Powamps passed by Killer Mantle in the logic; the walker on past Zazabi; the logic between rooms | Opus (runs Sonnet) |
 | S | The mirror's leftovers (`m12-sax-soma.md` 12); with lane C, the monster and Core-X rules | Opus |
 | M2 | (optional) Aria's Chaos Ring and the status that drains MP, if the lead wants them | Sonnet |
+
+### 14.4 Round 6 as started (2026-11-20)
+
+The lead: "Start round 6". Lanes from `m1/crossing-prototype` at 92d4f92, each a session in its own worktree; IWRAM
+given per lane in the shared notes' `r6-ram.md` (0x03006E60-0x03006F7F among C, E, O, O2, R and P; lanes S and O keep
+their round-5 leftovers; 0x03006F80-0x03006FFF not given). The app starts five sessions at once: I, C, R, O and O2
+started; E, P and S wait on cards for the lead to start (task_ceadcd60, task_867fcd90, task_f1c60f39). Lane M2's
+optional row (the Chaos Ring and the MP-draining status) was not started: the lead has not asked for it. Remote Control
+was turned on for the coordinating session; the setting that connects new sessions to it was refused by the auto-mode
+classifier, so it is the lead's to set in Settings.
+
+### 14.5 Round 6: for the lead, as the lanes report
+
+- **Lane R (d5bd758, `m11-soma-elements.md` 13-15):** his weapons' swings x 3/2 on sprites that are no boss
+  (`numbers.h` `SOMA_SWING_NUM` / `SOMA_SWING_DEN`: one number to change in play); souls, bosses and Zazabi's 10
+  unchanged. A Knife swing at level 1 goes from 1.5 to 2.2 (Samus's beam is 2), Durandal from 6.8 to 10.2 (a missile is
+  10); the spear stays 10. Bosses unchanged (a swing there already matches the spear). Black Panther's dash kills a
+  Ripper.
+- **Lane C (1ffa181, `m13-charged-swing.md`):** Fusion's charge measured on Samus: full on the 64th frame held, x5 (a
+  Charge Beam part does 2, charged 10), sounds 0xE1, 0xE2 and 0xED, a glow of four palette steps. His charged swing
+  matches it at any weapon, standing, in the air and crouched, at no MP; the Charge Core-X gives it in place of Vjaya.
+  For the lead:
+  - **Vjaya is now given nowhere** (Reading).
+  - The glow and sounds were checked against Fusion's frames, not judged by eye or ear; 0xED replaces his weapon's
+    swing sound on the charged swing. Fusion's charging particle and muzzle flare are not built.
+  - **Reading:** a heavy weapon's charged swing is x5 too.
+  - **Strength:** a charged level-1 Knife on a boss does about 37.5, where Samus's charged shot does 10 (lane R's
+    figure): judge in play; a lower multiplier on bosses is one change.

@@ -724,6 +724,11 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             continue;                       /* m8-soma-souls.md 7.4 (combat.c): no swing meets a gate's switch from
                                              * behind its gate (the lead's wave-gate rule) */
         weak = sa_ProjectileGetSpriteWeakness((u8)i);
+        {   /* Lane S, round 6 (mirror.c mirror_sax_swing, m12-sax-soma.md 13; the lead, 2026-11-20): the SA-X's monster
+             * takes only his charged strikes, its Core-X no swing */
+            extern u32 mirror_sax_swing(u32 slot, u32 weak);
+            weak = (u8)mirror_sax_swing((u32)i, weak);
+        }
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
         {   /* lane S (mirror.c, m12-sax-soma.md): every weapon of his hurts the SA-X's Soma on every base (vanilla's SA-X

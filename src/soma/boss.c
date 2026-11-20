@@ -111,6 +111,12 @@ static u32 boss_id(u32 id)
     if (id == 0xC0)             /* PSPRITE_SA_X_BOSS: lane S (mirror.c, m12-sax-soma.md), the SA-X's Soma */
         return 1;
 #endif
+#ifndef SOMA_MUT_SAX_SCALE_OLD  /* the soma-sax-monster check's breakage: the monster and its core on the common scale */
+    /* Lane S, round 6 (m12-sax-soma.md 13): the SA-X's second and third phases, as its first (Reading) */
+    if (id == 0xC1              /* PSPRITE_SA_X_MONSTER */
+        || id == 0xC2)          /* PSPRITE_ICE_BEAM_CORE_X */
+        return 1;
+#endif
     return id == 0x3A           /* PSPRITE_ARACHNUS */
         || id == 0x4B           /* PSPRITE_ZAZABI */
         || id == 0x3F           /* PSPRITE_MORPH_BALL_ABILITY (Arachnus's Core-X) */
