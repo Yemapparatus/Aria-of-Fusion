@@ -310,8 +310,9 @@ The charge beam equivalent is the lead's choice (14.2); nothing is built for it 
   worktree and merged by lane I:
   - O3 (`worktree-agent-af455b2e2b3dbbe80`), O4 (`worktree-agent-a3b8df17ea5b66f80`) and O2c
     (`worktree-agent-afb7d2c18399a537a`), all merged;
-  - O5 (Werejaguar, Weretiger, Balore, the Killer Fish's swim, the blasts' graphics) and O2d (Imp, Alastor, Death),
-    still running at the merge; they come in as a second merge.
+  - O5 (`worktree-agent-a4e94e44cdef32705`: Werejaguar, Weretiger, Balore, the Killer Fish's swim; the blasts'
+    graphics written up, not built) and O2d (Imp, Alastor, Death), finished after the merge; they come in as a
+    second merge.
 
 ## 14. Round 6 planned (2026-11-20; ready to start on the lead's word)
 
@@ -394,6 +395,13 @@ from the night's reports (13.2); a piece marked "by the answer" waits for the le
    - **Sky Fish's prayer** (not built): it costs all his MP while he kneels and gives a timed STR and LCK rise, and LCK
      means nothing on the station. As Aria (only STR counts), or give LCK a station meaning (a drop chance), or not
      built?
+4h. **Lane O5's red souls** (`m8-soma-souls.md` 40.32-40.34):
+   - **The Killer Fish's leap:** in Aria the leaping fish's box is off (measured), so it hurts only while it swims;
+     the station's leaping fish has hurt sprites since round 4. Keep it, or as Aria?
+   - **Effects drawn from Aria's common sheet** (the blasts, Needles' burst, Flame Demon's, the Gladiator's end, the
+     fish's splash): they need palette rows 4, 6 and 7, and the red souls have one row (2). Leave them out; borrow one
+     more Fusion OBJ row while a soul is out; draw Aria's shapes in row 2 with the wrong colours; or Fusion's own
+     explosion for the blasts?
 4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
    Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
    kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
@@ -461,11 +469,11 @@ records +8 through `soma_logic.heavy_weapons`):
 |---|---|---|
 | I | The lead's notes from playing round 5's image (f32ee8dc), to the lane owning the code, first; the merges (O5 and O2d's heads first, if round 5's second merge has not taken them), the suite, the image | Opus (rows Sonnet) |
 | C (new) | The charge beam equivalent, by the answer (14.1, 1; options 14.2) | Opus |
-| O | The red souls round 5 leaves: what lane O5 leaves of Werejaguar, Weretiger, Balore, the Killer Fish's swim and the blasts' graphics; Red Minotaur, Nemesis's and Chronomage's meanings and Killer Mantle by the answers (4f); Waiter Skeleton's and Killer Doll's draw of the enemies by the answer (4c) | Opus |
+| O | The red souls round 5 leaves: the common-sheet effects and the Killer Fish's leap by the answer (4h); Red Minotaur, Nemesis's and Chronomage's meanings and Killer Mantle by the answers (4f); Waiter Skeleton's and Killer Doll's draw of the enemies by the answer (4c) | Opus |
 | O2 | The blue souls round 5 leaves: what lane O2d leaves of Imp, Alastor and Death; Devil, Manticore and Curly once lane E's hook draws his body as the demon (`m8-soma-souls.md` 29); Sky Fish and Persephone's drain by the answers (4g) | Opus |
 | R | The damage scale by the answer (4; lane R's options 1-4); Black Panther against Rippers by the answer (4a) | Opus |
 | B | The Omega's Ice weakness checked with an Ice hit (now merged with lane R's table); the Omega's swipe (3) and the bosses' balance (4) by the answers, with lane R | Opus |
 | S | The SA-X's monster and Core-X by the answer (5); what `m12-sax-soma.md` 12 leaves of the mirror's souls | Opus |
 | P | The walker on past Zazabi; the logic between rooms; Kicker Skeleton's spot by the answer (6) | Opus (runs Sonnet) |
-| E | Mandragora while crouched by the answer (4b); the back-dash rule by the answer (7); a `soma_gfx.c` hook to draw an Aria player animation by id for lane O2's Devil family; the survey of Aria's player-1 sounds `sound.c` refuses (the Gladiator's 0x15F among them; Skull Millione's 0xC9 never started in its check) | Opus |
+| E | Mandragora while crouched by the answer (4b); a throw's pose ends when he lands and the air throw shows pose 49, as in Aria (lane O5 saw the station go on as a ground throw with pose 22; other checks expect it); the back-dash rule by the answer (7); a `soma_gfx.c` hook to draw an Aria player animation by id for lane O2's Devil family; the survey of Aria's player-1 sounds `sound.c` refuses (the Gladiator's 0x15F among them; Skull Millione's 0xC9 never started in its check) | Opus |
 | M2 | Found, nobody asked: Aria's Chaos Ring (MP refilled every frame) and the status that drains MP do nothing on the station (build if the lead wants them) | Sonnet |
