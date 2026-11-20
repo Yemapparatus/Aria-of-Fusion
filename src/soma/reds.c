@@ -792,8 +792,13 @@ static void fish_step(u32 k, volatile struct Spear *sp)
         sp->y = sp->dy + fish_jump_y(n);
     }
     missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
-    /* its box (0x2030F0E8: 48 x 32 about it), mirrored by its facing (Aria's, against his) and, leaping, upside down */
+    /* its box (0x2030F0E8: 48 x 32 about it), mirrored by its facing (Aria's, against his) and, leaping, upside down.
+     * Lane O, round 6 (m8-soma-souls.md 41.6; the lead: "Killer Fish should only hurt when it swims in water"): Aria's
+     * box is off through the wait and the leap (+0x72 bit 1, measured 40.32) and on only while it swims (fish_swim), so
+     * the leap hurts nothing; the blocks its path meets break as before (souls.c's missile rule, not Aria's). */
+#ifdef REDS_MUT_FISH_LEAP_HITS  /* the soma-reds6 check's breakage: the leap hurts, as rounds 4 and 5 built it */
     aria_box(k, sp->x >> 10, sp->y >> 10, -24, -16, 48, 32, sp->right, n >= 0, 0);
+#endif
     if (off_screen(sp->x >> 10, sp->y >> 10, FISH_MARGIN))
         sp->drawn = 2;
 }
@@ -958,6 +963,25 @@ static void th_screen_pb(void)
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 }
 
+/* Lane O, round 6 (m8-soma-souls.md 41.7; the lead: "Use Fusion's explosion for the blasts"): as a blast goes off
+ * (Zombie Soldier's grenade, Bomber Armor's bomb: flags 0x60), Fusion's own explosion at the middle of its box
+ * (0x2838E2E4: 56 x 40 from (-28, -30)): mf ParticleSet with PE_0xD, ParticleSuperMissileExplosionNoScreenShake, a
+ * super missile's explosion with no sound or shake of its own (read), its tiles and row Fusion's common particle ones
+ * (mf particle_data.c: row 3), so the red souls' row 2 is not touched. **Readings:** one explosion for Aria's sixteen
+ * frames of sparks and fire (40.33); Aria's own song 0xD7 is the blast's sound (lane O3's); the other effects of Aria's
+ * common sheet (Needles' burst, Flame Demon's, the Gladiator's end, the fish's splash) stay out. */
+#define PE_EXPLOSION 0x0D
+extern void sa_f_ParticleSet(u16 y, u16 x, u8 effect);
+static void th_explode(volatile struct Spear *sp)
+{
+#ifdef REDS_MUT_TH_NO_EXPLOSION /* the soma-reds6 check's breakage: no explosion */
+    return;
+#endif
+    if (OWN)
+        return;
+    sa_f_ParticleSet((u16)(((sp->y >> 10) - 10) * 4), (u16)((sp->x >> 10) * 4), PE_EXPLOSION);
+}
+
 static void th_step(u32 k, volatile struct Spear *sp)
 {
     const u8 *v = th_variant();
@@ -979,6 +1003,7 @@ static void th_step(u32 k, volatile struct Spear *sp)
             st = 2;                                 /* the blast: its box from now */
             d = 2;
             th_song(SND_TH_BLAST);
+            th_explode(sp);                         /* Lane O, round 6 (41.7): Fusion's own explosion */
             if (fl & 0x20)
                 th_screen_pb();                     /* Bomber Armor's: the screen's Power Bomb blocks too */
         } else if (fl & 0x400) {
@@ -3617,6 +3642,30 @@ static void biph_frames(u32 k, u32 age, u32 n, u8 *out)
     }
 }
 
+/* Lane O, round 6 (m8-soma-souls.md 41.5; the lead: "Biphron multihits, compare to Aria"): Aria's fires are entities of
+ * their own and hit an enemy again once its wait has run out (measured: tools/spikes/soma-souls/nemesis_aria.py, a
+ * Minotaur 70 px before him took 5 hits of 29, 13 frames apart, its +0x74 set at each hit and clear 12 frames later).
+ * So a fire's box goes through the red souls' wait (combat.c sc_red_hits_wait, 13 frames), not once a throw; the
+ * sprites whose wait runs are passed by first (any_sprite's cost rule). */
+#define BIPH_REHIT 13
+extern u32 sc_red_hits_wait(u32 k, s32 l, s32 r, s32 t, s32 b, u32 cool);
+extern u32 sc_red_waiting(void);
+static void biph_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u32 skip)
+{
+    s32 l = hf ? x - bx - w + 1 : x + bx, t = y + by;
+#ifdef REDS_MUT_BIPH_ONCE       /* the soma-reds6 check's breakage: one hit a sprite a Biphron, as before */
+    aria_box(k, x, y, bx, by, w, h, hf, 0, 0);
+    return;
+#endif
+    if (OWN) {
+        aria_box(k, x, y, bx, by, w, h, hf, 0, 0);  /* (another owner: its own hit rule) */
+        return;
+    }
+    if (!any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, skip))
+        return;
+    sc_red_hits_wait(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, BIPH_REHIT);
+}
+
 static void biph_begin(volatile struct Spear *sp, s32 hx, s32 hy)
 {
     u32 k = (u32)(sp - sp0_of());
@@ -3674,14 +3723,17 @@ static void biph_step(u32 k, volatile struct Spear *sp)
         return;
     }
     biph_frames(k, sp->age, n, fs);
-    for (i = 0; i < n; i++) {
-        const u8 *b;
-        if (fs[i] == 0xFF || ((sp->age + i) & 1))     /* (the fires drawn this frame: their boxes, by turns too) */
-            continue;
-        b = frame_box(spr, fs[i]);
-        if (b)
-            aria_box(k, (sp->dx >> 10) + *biph_off(k, i), sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3],
-                     !(fr >> i & 1), 0, 0);
+    {
+        u32 skip = OWN ? 0 : sc_red_waiting();
+        for (i = 0; i < n; i++) {
+            const u8 *b;
+            if (fs[i] == 0xFF || ((sp->age + i) & 1))     /* (the fires drawn this frame: their boxes, by turns too) */
+                continue;
+            b = frame_box(spr, fs[i]);
+            if (b)
+                biph_box(k, (sp->dx >> 10) + *biph_off(k, i), sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2],
+                         b[3], !(fr >> i & 1), skip);
+        }
     }
     sp->vy = (s32)(spd | d << 16 | st << 24);
 }

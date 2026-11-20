@@ -49,6 +49,8 @@ def main():
                     "Nemesis's own effect (SkillNemesisUse, read), without the throw")
     ap.add_argument("--then", default="", help="keys after the throw (or the same frame without it): KEYS:frames,...")
     ap.add_argument("--wait", type=int, default=90, help="frames still after the arrival, before anything")
+    ap.add_argument("--soul", type=int, default=NEMESIS, help="the red soul's equipped byte (Biphron 37)")
+    ap.add_argument("--dump", default="", help="entity slots whose 0x84 bytes are kept each frame (hex)")
     ap.add_argument("--hp", type=int, default=0, help="his HP and max set to this first (0: as is)")
     a = ap.parse_args()
     tag = "nem-" + (a.args[0] if a.mode == "run" else "list")
@@ -71,7 +73,7 @@ def main():
         else:
             lab.aria_goto(a.arrival)
             t.run(a.wait)
-            lab.equip(red=NEMESIS)
+            lab.equip(red=a.soul)
             if a.hp:
                 t.write(L.ARIA_PLAYER + 0x22, 16, a.hp)
                 t.write(L.A_HP, 16, a.hp)
@@ -101,6 +103,8 @@ def main():
                 k = plan[f] if f < len(plan) else "none"
                 if k.startswith("MOVE"):
                     _, sl, x = k.split("/")
+                    if x.startswith("r"):                    # r-60: 60 px before him (his x - 60)
+                        x = int(lab.aria_row()["x"]) + int(x[1:])
                     t.write(L.ENT + int(sl) * 0x84 + 0x40, 32, (int(x) << 16) & 0xFFFFFFFF)
                     k = "none"
                 t.keys(k)
@@ -110,7 +114,8 @@ def main():
                 if hold:
                     t.write(TARGET, 32, 0)
                 r = lab.aria_row()
-                rows.append({"f": f, "keys": plan[f] if f < len(plan) else "none",
+                dumps = {sl: bytes(t.mem(L.ENT + int(sl) * 0x84, 0x84)).hex() for sl in a.dump.split(",") if sl}
+                rows.append({"f": f, "keys": plan[f] if f < len(plan) else "none", "dump": dumps,
                              "soma": [round(r["x"], 3), round(r["y"], 3)], "hp": r["hp"], "mp": r["mp"],
                              "target": "%08X" % t.read(TARGET, 32), "ents": ents(t)})
             out = {"arrival": "0x%04X" % a.arrival, "nemesis": a.nemesis, "walk": a.walk, "dir": a.dir,
