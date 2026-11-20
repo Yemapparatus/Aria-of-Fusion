@@ -3361,3 +3361,7 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - The suite (`make test JOBS=10`) at d63743f: **243 unit tests OK, 347 of 347 emulator checks PASS** in one run
   (VERIFIED; lanes R, C and O together). `make samus-mode` SHA-1 **3a1567c289c7fa019136234e3b5b17ea03c5ad05**,
   `make demo` e1ed80b1e7d1bd4b1528afd35d6f05c1ccacb0df (VERIFIED, built at d63743f).
+- **The MARS budget** (65.2's runs at 039b73f, VERIFIED): unchanged by lane O, line 147, `SW_BURN` 4500 no lag, 5500
+  27 frames off. These runs' room has few sprites, and lane O's hooks cost per sprite: `soma-cost` (the Novas' room)
+  and `soma-boss-charge` pass in the suite above (INFERRED: the hooks' test is a few instructions a sprite while no
+  soul of the set is out).
