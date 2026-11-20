@@ -515,6 +515,10 @@ void sa_hero_transfer(int update_palette)
         extern void soma_efx_transfer(void);
         soma_efx_transfer();    /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics' tiles and colours */
     }
+    if (*(volatile u8 *)0x03006C41) {   /* (mirror.c Mh +1: the mirror on) */
+        extern void mirror_transfer(void);
+        mirror_transfer();      /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma's tiles and colours */
+    }
     if (panel_on()) {           /* m8 43: the elevator's floor panel */
         unsigned nt = GI_AC_TOP_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_TOP_LEN;
         unsigned nb = GI_AC_BOT_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_BOT_LEN;
@@ -590,7 +594,10 @@ void soma_update_graphics(void)
     }
     sa_gSamusPalette[0] = sa_aria_soma_palette[0];
     sa_gSamusPaletteLength = 64;
-    if (sc_spear_active()) {    /* stage 4: the thrown soul's colours in OBJ row 2 while one is out (m8: its own) */
+    extern u32 mirror_soul_out(void);   /* lane S (mirror.c): the SA-X's Soma's soul, the same soul he wears */
+    if (sc_spear_active() || (*(volatile u8 *)0x03006C43 && mirror_soul_out())) {  /* stage 4: the thrown soul's
+                                                                                     * colours in OBJ row 2 while one
+                                                                                     * is out (Mh +3: the mirror's) */
         const u16 *sp = sc_soul_palette();
         for (i = 1; i < 16; i++)
             sa_gSamusPalette[32 + i] = k ? blend(sp[i], to, k) : sp[i];
@@ -764,6 +771,10 @@ void sa_hero_draw(void)
 #endif
     if (POSE != SPOSE_DYING)
         slot = sc_draw(slot, prio);     /* stage 4: the thrown souls */
+    if (POSE != SPOSE_DYING && *(volatile u8 *)0x03006C41) {    /* (mirror.c Mh +1: the mirror on) */
+        extern u32 mirror_draw(u32 slot, u32 prio);
+        slot = mirror_draw(slot, prio); /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma, behind him */
+    }
     if (POSE == SPOSE_DYING) {
         /* The sequence does not clear the entries the HUD and the last ordinary frame left after his (Samus's own
          * dying frames cover them with more parts than his two): hide entries up to 7. */
