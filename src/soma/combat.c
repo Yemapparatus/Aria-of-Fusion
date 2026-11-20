@@ -783,10 +783,32 @@ static void sc_freeze(volatile u8 *s, u32 sound)
     STONE_FREEZES++;
 }
 
-static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
-                      u32 cool)
+/* Lane R, round 5 (soma.c swing_hit, Milican's Sword): sc_freeze for a sprite slot. */
+void sc_freeze_slot(u32 slot, u32 sound)
 {
-    u32 i, kk, dmg, all = 0, sw, fz, gate;
+    sc_freeze(sa_gSpriteData + slot * 0x38, sound);
+}
+
+/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): Aria's weak and resist on the station's table. Every
+ * hit of a soul goes through attack_box with the attack's elements (`el`): a red soul's record +0x0C (spear_hits,
+ * sc_red_hits, sc_stone_hits, Mandragora's and Bomber Armor's blasts), a blue soul's as its own code sets them
+ * (blue_touch: Buer, Black Panther, Catoblepas, sc_blue_box's guardians), none for the dive kick (sc_kick_box: Aria's
+ * kick is no weapon or soul hit, cvaos sub_0806B7D8 gives it no element: INFERRED). The rule changes the worth before
+ * the scale; a Curse weakness adds a quarter of the sprite's health; each hit draws its effect (elemfx.c) by the index
+ * the rule gives, and the call's highest index plays its song (sound.c), as Aria does for every hit. */
+extern u32 soma_el_red(void);
+extern void soma_el_set_attack(u32 el);
+extern u32 soma_el_blue(u32 blue);
+extern u32 soma_el_worth(u32 slot, u32 atk, u32 d);
+extern u32 soma_el_bonus(u32 slot);
+extern u32 soma_el_n(void);
+extern void soma_efx_hit(u32 slot, u32 n, s32 l, s32 r, s32 t, s32 b);
+extern void soma_snd_hit(u32 n);
+
+static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
+                      u32 cool, u32 el)
+{
+    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -869,17 +891,25 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             continue;
         }
         kk = boss_k(i);                     /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
-        dmg = worth;
+        dmg = soma_el_worth(i, el, worth);  /* Lane R: Aria's weak and resist, before the scale */
+        n = soma_el_n();
+        if (n > best)
+            best = n;
+        hit = 1;
+#ifndef SOMA_EL_MUT_SOUL_NO_FX      /* the soma-elements check's breakage: his souls' hits draw nothing, as before */
+        soma_efx_hit(i, n, l, r, t, b);
+#endif
 #ifndef SOMA_MUT_RED_OLD
         /* E10: a red soul takes its missile's figure from a boss's sprite too (Fusion's missile takes 10 from any
          * sprite weak to it, mf ProjectileNormalMissileHitSprite): its worth is put on the boss's scale first, so
          * that the remainder kept for the slot stays in that slot's own unit */
         if ((weak & ON_MISSILE) && kk != SOMA_DMG_OUT_K)
-            dmg = worth * kk / SOMA_DMG_OUT_K;
+            dmg = dmg * kk / SOMA_DMG_OUT_K;
 #endif
         dmg += W_FRAC[i];
         W_FRAC[i] = (u8)(dmg % kk);
         dmg /= kk;
+        dmg += soma_el_bonus(i);            /* Lane R: a Curse weakness's quarter of its health */
         if (fz) {
             /* m8 61: hurt and frozen; a hit that would kill it unfrozen leaves it 1 health, frozen */
             u32 hp = *(volatile u16 *)(s + 0x14);
@@ -905,6 +935,8 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (*(volatile u16 *)(s + 0x14) == 0)
             soma_hero_kill(i);              /* m8: the kill's experience (hero.c) */
     }
+    if (hit)
+        soma_snd_hit(best);                 /* Lane R: the hits' element song (sound.c) */
     return all;
 }
 
@@ -914,7 +946,7 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
  * (boss.c boss_k), no longer only those weak to the gate the soul opens (48); a sprite with no weakness (the blue X,
  * Zazabi's body) or immune takes nothing, as from Samus. */
 #define WEAK_ANY 0x3F
-static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
+static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool, u32 el)
 {
     u32 d;
 #ifdef SOMA_MUT_SOULS_HARMLESS  /* the soma-balance check's breakage: the souls hurt nothing, as before */
@@ -923,7 +955,7 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
 #ifndef SOMA_MUT_BLUE_GATE_ONLY     /* the soma-fixes-1119e check's breakage: the gate's weakness only, as before */
     weak = WEAK_ANY | (weak & ON_FREEZE);
 #endif
-    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, cool);
+    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, cool, el);
     if (d) {
         BAL.blueDealt += (u16)d;
         BAL.blueHits++;
@@ -934,7 +966,7 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
  * once every `cool` frames. */
 void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool)
 {
-    blue_touch(l, r, t, b, base, WEAK_ANY, cool);
+    blue_touch(l, r, t, b, base, WEAK_ANY, cool, soma_el_blue(G.blue));    /* Lane R: the blue soul out's elements */
 }
 
 /* Lane O2 (souls.c, the dive kick, m8-soma-souls.md 10): his kick's box (Fusion sub-pixels) with Aria's attack kind 2
@@ -944,7 +976,7 @@ u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
 {
     extern u32 souls_yellow_stat(u32 e, u32 stat);
     u32 before = *mask, str = BAL.str + souls_yellow_stat(WTR[0], 0);
-    attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0);
+    attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0, 0);
     return *mask & ~before;
 }
 
@@ -955,7 +987,7 @@ u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
 #define CATO_COOL 31
 void sc_cloud_touch(s32 l, s32 r, s32 t, s32 b)
 {
-    blue_touch(l, r, t, b, CATO_BASE, WEAK_ANY | ON_FREEZE, CATO_COOL);
+    blue_touch(l, r, t, b, CATO_BASE, WEAK_ANY | ON_FREEZE, CATO_COOL, soma_el_blue(SOUL_CATOBLEPAS));
 }
 
 static u32 num_digits(u32 v, u8 *d)
@@ -1049,22 +1081,24 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     s32 cx = sp->x >> 8, cy = sp->y >> 8, hw = sp->on == SL_ON ? SL_HALF : SP_HALF_W;
     s32 hh = sp->on == SL_ON ? SL_HALF : SP_HALF_H;
     s32 l = cx - hw * 4, r = cx + hw * 4, t = cy - hh * 4, b = cy + hh * 4;
+    soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);     /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
 #ifndef SC_MUT_SLIME_ONCE         /* the soma-slimehits check's breakage: one hit a sprite a throw, as before */
     if (sp->on == SL_ON) {
         C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0,
-                                       RW, SL_REHIT);
+                                       RW, SL_REHIT, soma_el_red());
         return;
     }
 #endif
 #ifndef SC_MUT_SPEAR_ONCE         /* the soma-slimehits check's breakage (part P): one hit a sprite a throw, as before */
     if (sp->on != SL_ON) {
-        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, SP_REHIT);
+        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, SP_REHIT,
+                                       soma_el_red());
         return;
     }
 #endif
     C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(),
-                                   &C.hitMask[k], 0, 0);
+                                   &C.hitMask[k], 0, 0, soma_el_red());
 }
 
 /* Lane O (souls.c, m8-soma-souls.md 5): slot k's box l..r, t..b (Fusion sub-pixels) against Fusion's sprites by the
@@ -1075,8 +1109,9 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);
-    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0, soma_el_red());
     C.soulDealt += (u16)d;
     return d;
 }
@@ -1095,8 +1130,10 @@ u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);
-    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0,
+                   soma_el_red());
     C.soulDealt += (u16)d;
     return d;
 }
@@ -1518,7 +1555,7 @@ static void guard_step(void)
         bomb_at(wy, wx - BU_HALF * 4);
         /* m8 48: and a sprite it touches, as a bomb's blast (Aria: 12 + 1 x INT / 2 a touch, every 25 frames a zombie) */
         blue_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4, BUER_BASE, WEAK_BEAM_BOMBS,
-                   BLUE_TOUCH_COOL);
+                   BLUE_TOUCH_COOL, soma_el_blue(SOUL_BUER));
         pillar_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4);
     }
     flames_step();                      /* m8 40 */
@@ -1584,12 +1621,13 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
      * from a boss's sprite too (ON_MISSILE puts it on the boss's scale first). */
 #ifndef SOMA_MUT_MANDRAGORA_RED     /* the soma-fixes-1119d check's breakage: its red-soul worth, as before */
     C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
-                                   MD_PB_DAMAGE * SOMA_DMG_OUT_K, WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
+                                   MD_PB_DAMAGE * SOMA_DMG_OUT_K, WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0,
+                                   soma_el_red());
 #else
     C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
                                    red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
                                              | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
-                                   WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
+                                   WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0, soma_el_red());
 #endif
 #endif
     if ((sp->age - 1) % 4)
@@ -1669,7 +1707,8 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 {
     s32 d;
     /* m8 48: his dashing body hurts a sprite it meets, as her boosting body does (Aria: 8 + 1 x INT / 2, measured) */
-    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL);
+    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL,
+               soma_el_blue(SOUL_BLACK_PANTHER));
     for (d = 0; d < 3; d++) {
         s32 xx = x + (d - 1) * 4 * 4;
         speed_at(y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xs, CAA_SPEED_BOOST);

@@ -179,9 +179,15 @@ u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b)
             continue;
 #ifndef SOMA_MUT_ZAZABI         /* the soma-boss-zazabi check's deliberate breakage: Zazabi takes nothing from him */
         if ((s[0x24] == 0x1B || s[0x24] == 0x1C) && s[0x30] == 0) {
+            /* Lane R, round 5 (elements.c, m11-soma-elements.md): Zazabi is "Same as sector" (Sector 2: weak to Fire);
+             * the missile's 10 goes through Aria's rule with the attack's elements (soma_el_attack: what the caller
+             * set, the weapon's for a swing, the red soul's for a soul), as every other hit of his */
+            extern u32 soma_el_worth(u32 slot, u32 atk, u32 d);
+            extern u32 soma_el_attack(void);
+            u32 dz = soma_el_worth(i, soma_el_attack(), ZAZABI_DAMAGE);
             *mask |= HIT_ZAZABI;
-            if (hp > ZAZABI_DAMAGE) {
-                *(volatile u16 *)(s + 0x14) = hp - ZAZABI_DAMAGE;
+            if (hp > dz) {
+                *(volatile u16 *)(s + 0x14) = hp - dz;
             } else {
                 *(volatile u16 *)(s + 0x14) = 0;
                 s[0x34] |= 0x10;        /* SP_DESTROYED, as ProjectileDealDamageToZazabi */

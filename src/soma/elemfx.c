@@ -93,32 +93,23 @@ struct Efx {                /* at 0x030066C8 */
 
 static const u8 *rdp(const u8 *p) { return (const u8 *)(p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24); }
 
-/* The effect index of the weapon in his hands on an enemy with no weak or resisted element (cvaos 0x0806B9C8). */
-static u32 element(void)
-{
-    const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
-    u32 el = (rec[0x10] | (u32)rec[0x11] << 8) & 0x3F, b;
-    if (el & 0x20)
-        return 6;
-    for (b = 4; b >= 1; b--)
-        if (el & (1u << b))
-            return b + 1;
-    return 0;
-}
-
-/* soma.c swing_hit, a sprite his blade hit (l, r, t, b: the blade's box, Fusion sub-pixels). */
-void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b)
+/* soma.c swing_hit, a sprite his blade hit, and (Lane R, round 5) combat.c attack_box, a sprite his soul hit (l, r, t,
+ * b: the attack's box, Fusion sub-pixels); n the effect index Aria's rule gave the hit on the station's table
+ * (elements.c soma_el_n: m11-soma-elements.md; before round 5 it was the weapon's own elements, the station's
+ * enemies having none). */
+void soma_efx_hit(u32 slot, u32 n, s32 l, s32 r, s32 t, s32 b)
 {
     volatile u8 *s = sa_gSpriteData + slot * 0x38;
     s32 sy = *(volatile u16 *)(s + 2), sx = *(volatile u16 *)(s + 4);
     s32 el = sx + *(volatile s16 *)(s + 0x0E), er = sx + *(volatile s16 *)(s + 0x10);
     s32 et = sy + *(volatile s16 *)(s + 0x0A), eb = sy + *(volatile s16 *)(s + 0x0C);
     s32 x, y;
-    u32 n, k, g;
+    u32 k, g;
 #ifdef SOMA_MUT_NO_ELEMENT_FX       /* the soma-fixes-1119f check's breakage: no hit graphic, as before */
     return;
 #endif
-    n = element();
+    if (n > 6)
+        n = 0;
 #ifdef SOMA_MUT_NO_PLAIN_FX         /* the soma-fixes-1119f check's breakage: element hits only, as before */
     if (n < 2)
         return;
