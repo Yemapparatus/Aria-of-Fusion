@@ -1329,3 +1329,162 @@ void souls_sk_transfer(void)
     for (w = 0; w < 16; w++)
         ((volatile u16 *)0x05000200)[16 * row + w] = soma_a_sk_palette[w];
 }
+
+/* ---- The dive kick (Kicker Skeleton, ability soul 3; m8-soma-souls.md 10) ----
+ * Aria (sub_08017D90 its start, sub_08018020 its motion, sub_08017F94 its hit; read; tools/spikes/soma-souls/
+ * dive_kick.py measured it in the castle): with ability soul 3 owned and switched on, in the air, DOWN held and the
+ * jump key newly pressed: state 7, +0x70 = 2 (attack kind 2: STR x 8 / 16, sub_08021530 with the table at 0x080E1320),
+ * vertical speed 4.875 px a frame and its second acceleration 0.125 (his ordinary fall from there: 5.102, 5.266 ...,
+ * +0.164 a frame, measured to 6.578 with no cap seen); a direction held: 4 px a frame that way (and he faces it), else
+ * his sideways speed slides to 0 by 0.25 a frame; animation 38 when that speed is over 1 px a frame, else 39; his kick
+ * box (measured, the frame's): 38 [6, -8, 20, 16], 39 [-6, -4, 12, 16] about his feet (x, y, w, h facing right). Its
+ * hit on an enemy (flags 0x80000 set on frame N): on N + 1 he still moves by the kick's speed, then the rebound: speed
+ * -3.5 (-3.273 once that frame's gravity is in), second acceleration -0.125, the jump's song 0xB9, his ordinary state
+ * (a direction held gives his air walk, 1.5, from N + 2). Landing, Aria's hard landing (state 4): animation 19 for 28
+ * frames, then 10 for 6, the sideways speed slowing 0.1875 a frame: soma.c's knockback landing, without its hit's
+ * invincibility (KK 5). Aria starts the kick only after a double jump (its flag bit 2: the double jump and Zombie
+ * Officer's recovery set it; DOWN + A after a plain jump does nothing there, measured); the lead's words (2026-11-19:
+ * "a + down in midair should override the midair slide ... the player can turn divekick off if they need to use it")
+ * read as any DOWN + A in the air while it is switched on (the default here; SOULS_DK_ARIA_RULE gives Aria's: only
+ * after the double jump this flight). Asked of the lead. The station: its box through combat.c sc_kick_box (every
+ * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); its blocks are left alone (no rule
+ * of the lead's yet). */
+struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
+    u32 mask;               /* +0 the sprites this kick has met */
+    u8 on;                  /* +4 kicking */
+    u8 bounce;              /* +5 it met a sprite last frame: the rebound comes at the end of this one */
+    u8 free;                /* +6 no direction was held at its start: the sideways speed slides to 0 */
+    u8 kicks;               /* +7 kicks begun (diagnostic) */
+    u8 rebounds;            /* +8 */
+    u8 lands;               /* +9 */
+    u8 bounced;             /* +A after a rebound, to the landing: no jump cut (Aria's flag bit 3, measured: the rise
+                             * went on with A let go) */
+    u8 pad;
+};
+#define DK (*(volatile struct Dk *)0x030065D8)
+#define SS ((volatile u8 *)0x03006000)                   /* soma.c struct SomaState */
+#define SS_GROUNDED (SS[2])
+#define SS_KNOCK (SS[3])
+#define SS_VX (*(volatile s32 *)0x0300600C)
+#define SS_VY (*(volatile s32 *)0x03006010)
+#define SS_ABIL (SS[0x22])
+#define SS_MOVE (SS[0x23])
+#define SS_DJ (SS[0x25])
+#define SS_RIDE (SS[0x26])
+#define SS_KK (SS[0x3E])
+#define SS_MVA (*(volatile s16 *)0x03006174)             /* soma.c struct Moves +0x34: Aria's second acceleration */
+#define LAD_KIND (*(volatile u8 *)0x030061E0)
+#define BAT_PHASE (*(volatile u8 *)0x03006380)
+#define DK_VY 4992                                       /* 4.875 px a frame, soma.c's units (1/1024 px) */
+#define DK_AY 128                                        /* 0.125 */
+#define DK_VX 4096                                       /* 4 */
+#define DK_SLOW 256                                      /* 0.25 a frame */
+#define DK_FAST 1024                                     /* animation 38 over 1 px a frame */
+#define DK_BOUNCE_VY (-3584 + 232)                       /* -3.5, and that frame's gravity (soma.c GRAVITY) */
+#define DK_BOUNCE_AY (-128)                              /* -0.125 */
+#define DK_LAND 34                                       /* 28 + 6 (numbers.h SOMA_KNOCK_LAND_FRAMES + RISE) */
+#define KK_KICK_LAND 5
+#define KEY_DIR_RIGHT 0x10
+#define KEY_DIR_LEFT 0x20
+extern u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask);     /* combat.c, lane O2 hook */
+extern void soma_snd(u32 ev);
+
+u32 souls_dk_on(void) { return DK.on; }
+u32 souls_dk_bounced(void) { return DK.bounced; }
+
+/* soma.c, DOWN + A newly pressed in the air (before the air slide and the double jump): 1 when the kick begins. in: the
+ * keys held; dir: Fusion's direction word (his facing), set when a direction is held. */
+u32 souls_dk_try(u32 in, volatile u16 *dir)
+{
+#ifdef SOULS_MUT_DK_NONE        /* the soma-souls-dk check's breakage: no dive kick (DOWN + A is the air slide again) */
+    return 0;
+#endif
+    if (!(SS_ABIL & 8) || DK.on)
+        return 0;
+#ifdef SOULS_DK_ARIA_RULE
+    if (!SS_DJ)
+        return 0;
+#endif
+    DK.on = 1;
+    DK.bounce = 0;
+    DK.bounced = 0;
+    DK.mask = 0;
+    DK.kicks++;
+    SS_MOVE = 0;
+    SS_VY = DK_VY;
+    SS_MVA = DK_AY;
+    DK.free = 0;
+    if (in & KEY_DIR_RIGHT) {
+        SS_VX = DK_VX;
+        *dir = KEY_DIR_RIGHT;
+    } else if (in & KEY_DIR_LEFT) {
+        SS_VX = -DK_VX;
+        *dir = KEY_DIR_LEFT;
+    } else {
+        DK.free = 1;
+    }
+    return 1;
+}
+
+/* soma.c, each frame of the kick in place of his air control: no control; with no direction at its start his sideways
+ * speed slides to 0. */
+void souls_dk_frame(void)
+{
+    s32 v = SS_VX;
+    if (DK.free)
+        SS_VX = v > DK_SLOW ? v - DK_SLOW : v < -DK_SLOW ? v + DK_SLOW : 0;
+}
+
+/* soma.c, after his move each frame (x, y his whole pixel, feet; right: facing right): the landing, the rebound of the
+ * frame after a meeting, else the kick's box to the sprites. Ends the kick when anything else took him. */
+void souls_dk_after(s32 x, s32 y, u32 right)
+{
+    s32 bx, by, bw, bh, l, r;
+    u32 got;
+    if (SS_KNOCK && SS_KK == KK_KICK_LAND)
+        SS_VX = SS_VX > 192 ? SS_VX - 192 : SS_VX < -192 ? SS_VX + 192 : 0;    /* numbers.h SOMA_KNOCK_LAND_DEC */
+    if (SS_GROUNDED || SS_KNOCK || SS_RIDE || LAD_KIND)
+        DK.bounced = 0;
+    if (!DK.on)
+        return;
+    if (SS_KNOCK || SS_RIDE || LAD_KIND || BAT_PHASE) {
+        DK.on = 0;                                       /* a hit, a ride, a ladder, the bat: the kick is over */
+        return;
+    }
+    if (SS_GROUNDED) {
+        DK.on = 0;
+        DK.lands++;
+        SS_KNOCK = DK_LAND;
+        SS_KK = KK_KICK_LAND;
+        SS_VX = SS_VX > 192 ? SS_VX - 192 : SS_VX < -192 ? SS_VX + 192 : 0;
+        return;
+    }
+    if (DK.bounce) {
+#ifndef SOULS_MUT_DK_NO_BOUNCE  /* the soma-souls-dk check's breakage: the kick goes through what it meets */
+        DK.on = 0;
+        DK.bounce = 0;
+        DK.rebounds++;
+        DK.bounced = 1;
+        SS_VY = DK_BOUNCE_VY;
+        SS_MVA = DK_BOUNCE_AY;
+        soma_snd(1);                                     /* his jump's sound: Aria's 0xB9 */
+        return;
+#endif
+    }
+    if (SS_VX > DK_FAST || SS_VX < -DK_FAST) {
+        bx = 6;
+        by = -8;
+        bw = 20;
+        bh = 16;
+    } else {
+        bx = -6;
+        by = -4;
+        bw = 12;
+        bh = 16;
+    }
+    l = right ? bx : -(bx + bw);
+    r = l + bw;
+    got = sc_kick_box((x + l) << 2, (x + r) << 2, (y + by) << 2, (y + by + bh) << 2, &DK.mask);
+    if (got)
+        DK.bounce = 1;
+}

@@ -1,0 +1,202 @@
+"""Lane O2 of round 4 (docs/design/m8-soma-souls.md 10): the dive kick (Kicker Skeleton, ability soul 3) on the station,
+and its rebound off an enemy. src/soma/souls.c ("The dive kick"), its hooks in soma.c, soma_gfx.c and combat.c
+(sc_kick_box).
+
+soma-souls-dk     vanilla base; the soma-life image (hero units, the test unit hero-probe). Two tracer sessions, each New
+  with SOMA, Kicker Skeleton owned (and switched on, or off) in Aria's player block, his record written from it, the
+  walk to Sector 1 room 21 (as soma-life); the room's sprite parked away, Fusion's invincibility timer held there.
+  N  Switched off: a jump, DOWN+A in the air: no kick (souls.c's count 0, his vertical speed not the kick's).
+  K  Switched on: a jump, then DOWN+A with no direction. Aria (tools/spikes/soma-souls/dive_kick.py, the castle's 00-00):
+     vertical speed 5.102, 5.266, 5.430, 5.594 px a frame from the press frame (+0.164 a frame: 1/1024 px 5224, 5392,
+     5560, 5728), no sideways speed, animation 39; landing, the hard landing: animation 19 for 28 frames then 10 for 6.
+     Here: those speeds, the unit's animation 39 while it kicks, then his knock counter 34 on the landing frame counting
+     down (kind 5: the kick's landing) and animations 19 and 10 as for 28 and 6 frames; no invincibility held for it.
+  B  Switched on: a jump, the sprite put under him and 12 px in front, DOWN+LEFT+A (he faces left). Aria: 4 px a frame
+     that way, animation 38; the frame after the kick meets the enemy it still moves down, and its speed is -3.273
+     (-3.5 and that frame's gravity), then -3.047 (1/1024 px: -3352, -3120), the jump's song asked for, animation 11,
+     the rise not cut with A let go. Here: sideways
+     -4096 while it kicks, animation 38, the meeting counted, then those two speeds and the rebound counted, the kick
+     over; the sprite took Aria's attack kind 2 (STR x 8 / 16) through the unit's scale; he was not hurt.
+soma-souls-dk-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
+
+Mutations (SOMA_DK_MUTATE), each must make the check fail:
+  none      SOULS_MUT_DK_NONE: no dive kick (K and B fail).
+  nobounce  SOULS_MUT_DK_NO_BOUNCE: the kick goes through what it meets (B fails).
+"""
+import json
+import os
+import struct
+
+from . import _common as C
+from . import soma_visitor as V
+from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21, SOMA_HP, ANIM
+from . import frontend_common as F
+
+ABIL_INV, ABIL_ON = 0x136, 0x13A          # player block: abilitySoulInventory (nibbles), the switched-on bits
+SS = 0x03006000                            # soma.c struct SomaState
+S_GROUNDED, S_KNOCK, S_VX, S_VY, S_KK = SS + 2, SS + 3, SS + 0x0C, SS + 0x10, SS + 0x3E
+DK = 0x030065D8                            # souls.c struct Dk: +0 mask, +4 on, +5 bounce, +7 kicks, +8 rebounds, +9 lands
+BAL = 0x030064D4                           # combat.c struct Bal: +4 STR
+W_FRAC = 0x03006048
+SPR_SLOT = 1
+SND_STARTED, SND_LOST = 0x030062C0 + 0xA0, 0x030062C0 + 0xA3
+K_VY = (5224, 5392, 5560, 5728)            # Aria's kick, from the press frame (dive_kick.py)
+B_VY = (-3352, -3120)                      # Aria's rebound: the frame after the meeting, and the next
+DK_LAND, KK_KICK_LAND = 34, 5
+AN_KICK_FAST, AN_KICK, AN_LAND, AN_RISE, AN_JUMP_MOVING = 38, 39, 19, 10, 11
+K, KIND2 = 10, 8                           # numbers.h SOMA_DMG_OUT_K; Aria's attack kind 2 multiplier (0x080E1320[2])
+MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE"}
+
+
+def s32(v):
+    return v - (1 << 32) if v & 0x80000000 else v
+
+
+def row(t, f, keys):
+    return {"f": f, "keys": keys, "vy": s32(t.read(S_VY, 32)), "vx": s32(t.read(S_VX, 32)),
+            "grounded": t.read(S_GROUNDED, 8), "knock": t.read(S_KNOCK, 8), "kk": t.read(S_KK, 8),
+            "on": t.read(DK + 4, 8), "bounce": t.read(DK + 5, 8), "kicks": t.read(DK + 7, 8),
+            "rebounds": t.read(DK + 8, 8), "lands": t.read(DK + 9, 8), "anim": t.read(ANIM, 8),
+            "inv": t.read(INVINC, 8), "hp": t.read(SOMA_HP, 16),
+            "snd": t.read(SND_STARTED, 16) + t.read(SND_LOST, 8)}
+
+
+def session(img, out, want, tag, on):
+    p = Play(img, out, "tmp-dk-" + tag)
+    t = p.t
+    r = {"on": on}
+    try:
+        p.new()
+        p.wait_aria()
+        inv = V.ARIA_PLAYER + ABIL_INV + 1
+        t.write(inv, 8, t.read(inv, 8) | 0x10)                    # soul 3: byte 1, high nibble
+        if on:
+            t.write(V.ARIA_PLAYER + ABIL_ON, 8, t.read(V.ARIA_PLAYER + ABIL_ON, 8) | 0x08)
+        t.run(10)
+        block = bytes(t.mem(V.ARIA_PLAYER, 0x190))
+        want(p.put_record(block, 300, 80) is not None, "%s: the probe could not write his record", tag)
+        p.exit_to(SAVE_ROOM)
+        want(p.fusion_lit(), "%s: no lit Fusion frame", tag)
+        p.keys(TO_ROOM21)
+        want(t.read(F.F_ROOM, 8) == ROOM21, "%s: not in room 21 (room %d)", tag, t.read(F.F_ROOM, 8))
+        t.write(ENEMY + 0x14, 16, 2000)
+
+        def park(n):
+            for _ in range(n):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.write(ENEMY + 2, 16, t.read(F_Y, 16))
+                t.write(INVINC, 8, 40)
+                t.run(1)
+        park(30)
+        t.write(INVINC, 8, 0)
+
+        def jump():
+            for f in range(14):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.keys("A" if f < 6 else "none")
+                t.run(1)
+        # K (or N): a kick to the floor
+        jump()
+        k = []
+        for f in range(60):
+            t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+            t.keys("DOWN+A" if f == 0 else "none")
+            t.run(1)
+            k.append(row(t, f, "DOWN+A" if f == 0 else "none"))
+        t.keys("none")
+        r["k"] = k
+        if not on:
+            want(k[-1]["kicks"] == 0 and k[0]["vy"] != K_VY[0], "N: a kick switched off (kicks %d, speed %d)",
+                 k[-1]["kicks"], k[0]["vy"])
+            return r
+        got = tuple(x["vy"] for x in k[:4])
+        want(got == K_VY, "K: its vertical speeds %r, not Aria's %r", got, K_VY)
+        want(k[0]["kicks"] == 1 and all(x["vx"] == 0 for x in k[:4]), "K: no kick, or sideways speed %r",
+             [x["vx"] for x in k[:4]])
+        land = next((x["f"] for x in k if x["lands"]), None)
+        r["k_land"] = land
+        want(land is not None, "K: it never landed")
+        if land is not None:
+            want(all(x["anim"] == AN_KICK and x["on"] for x in k[1:land]), "K: animation %r while it kicked (39)",
+                 sorted({x["anim"] for x in k[1:land]}))
+            want(k[land]["knock"] == DK_LAND and k[land]["kk"] == KK_KICK_LAND, "K: landing knock %d kind %d (34, 5)",
+                 k[land]["knock"], k[land]["kk"])
+            want([x["knock"] for x in k[land:land + 34]] == list(range(34, 0, -1)), "K: the landing's count %r",
+                 [x["knock"] for x in k[land:land + 34]])
+            an = [x["anim"] for x in k[land + 1:land + 35]]
+            want(an == [AN_LAND] * 27 + [AN_RISE] * 6 + an[33:], "K: the landing's animations %r (19 x 27, 10 x 6 "
+                 "after the landing frame)", an)
+        park(40)
+        t.write(INVINC, 8, 0)
+        # B: a kick onto the sprite
+        jump()
+        top, bot = struct.unpack("<hh", bytes(t.mem(ENEMY + 0x0A, 4)))
+        left, right = struct.unpack("<hh", bytes(t.mem(ENEMY + 0x0E, 4)))
+        hx, hy = t.read(F_X, 16), t.read(F_Y, 16)
+        ex = (hx - 12 * 4 - (left + right) // 2) & 0xFFFF
+        ey = (hy + 12 * 4 - top) & 0xFFFF
+        hp0, health0 = t.read(SOMA_HP, 16), t.read(ENEMY + 0x14, 16)
+        frac0, str_ = t.read(W_FRAC + SPR_SLOT, 8), t.read(BAL + 4, 16)
+        b = []
+        for f in range(24):
+            t.write(ENEMY + 4, 16, ex)
+            t.write(ENEMY + 2, 16, ey)
+            keys = "DOWN+LEFT+A" if f == 0 else "LEFT"
+            t.keys(keys)
+            t.run(1)
+            b.append(row(t, f, keys))
+        t.keys("none")
+        r["b"] = b
+        r["b_health"] = health0 - t.read(ENEMY + 0x14, 16)
+        r["b_hurt"] = hp0 - t.read(SOMA_HP, 16)
+        meet = next((x["f"] for x in b if x["bounce"]), None)
+        r["b_meet"] = meet
+        want(b[0]["kicks"] == 2 and b[0]["vx"] == -4096 and b[0]["vy"] == K_VY[0],
+             "B: the kick to the left did not begin (kicks %d, speed %d, %d)", b[0]["kicks"], b[0]["vx"], b[0]["vy"])
+        want(meet is not None, "B: the kick never met the sprite")
+        if meet is not None:
+            want(all(x["vx"] == -4096 and x["anim"] == AN_KICK_FAST for x in b[1:meet + 1]),
+                 "B: sideways %r, animation %r while it kicked (-4096, 38)", [x["vx"] for x in b[:meet + 1]],
+                 [x["anim"] for x in b[:meet + 1]])
+            got = (b[meet + 1]["vy"], b[meet + 2]["vy"]) if meet + 2 < len(b) else None
+            want(got == B_VY, "B: speeds %r after the meeting, not Aria's rebound %r", got, B_VY)
+            want(b[meet + 1]["rebounds"] == 1 and not b[meet + 1]["on"], "B: no rebound counted, or still kicking")
+            want(b[meet + 1]["snd"] > b[meet]["snd"], "B: no sound asked for at the rebound")
+            want(all(x["anim"] == AN_JUMP_MOVING for x in b[meet + 1:meet + 8]), "B: animation %r after the rebound "
+                 "(Aria's 11)", [x["anim"] for x in b[meet + 1:meet + 8]])
+        worth = str_ * KIND2 // 16
+        r["b_want_health"] = (worth + frac0) // K
+        want(r["b_health"] == r["b_want_health"], "B: the sprite lost %d, not kind 2's (%d + %d) / %d = %d",
+             r["b_health"], worth, frac0, K, r["b_want_health"])
+        want(r["b_hurt"] == 0, "B: the kick's rebound cost him %d HP", r["b_hurt"])
+        t.shot(os.path.join(out, "B-%s.png" % tag))
+    finally:
+        t.close()
+    return r
+
+
+def soma_souls_dk(check="soma-souls-dk", base=None):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_DK_MUTATE", "")
+    name = "soma-souls-dk" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
+    img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
+                             test_hooks="hero-probe",
+                             defines={MUT_DEFINES[mut]: 1} if mut else None, **C.base_opts(base))
+    res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res["off"] = session(img, out, want, "off", False)
+    res["on"] = session(img, out, want, "on", True)
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"soma-souls-dk": soma_souls_dk,
+          "soma-souls-dk-mars-demo": lambda: soma_souls_dk("soma-souls-dk-mars-demo", "mars-demo")}

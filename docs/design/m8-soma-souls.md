@@ -542,3 +542,69 @@ read: the measured places fit no simple scaling about his feet (1 to 4 px off an
 Not built: its song as it comes (Aria's 0x1A6: `sound.c` is lane E's; a one-line `soma_snd_menu(0x1A6)` would play it,
 not measured for its frame); blocks (Aria's knight breaks no walls that were seen; the station's blocks are left to his
 sword); its hits on bosses beyond `blue_touch`'s boss scale.
+
+## 10. Built (round 4, lane O2): the dive kick, and its rebound off enemies (2026-11-19)
+
+The lead (2026-11-19): "We haven't seen dive-kick yet. Let's have it be a random soul in the pool. It's a + down in
+midair should override the midair slide we implemented (the player can turn divekick off if they need to use it). We'll
+have to make sure Soma can divekick off enemies the same way he does in Aria." Code `src/soma/souls.c` ("The dive
+kick"), hooks marked "Lane O2" in `soma.c` (the air input chain, the kick's frames, the fall cap, the frame's end, the
+jump cut), `soma_gfx.c` (its animations) and `combat.c` (`sc_kick_box`); check `soma-souls-dk` (`-mars-demo`); spike
+`tools/spikes/soma-souls/dive_kick.py`.
+
+**In the pool:** Kicker Skeleton (ability soul 3) is already one soul of the Soma mode's pool (Sector 4 room 15's
+canister, `m8-soma-pickups.md`); a randomized seed places it as any soul. Nothing changed there (lane P's). It can be
+switched off on his menu's ABILITY page as the other ability souls (VERIFIED, read: `amenu.c` toggles any owned ability
+bit, `hero.c` reads bits 0-4 into `S.abil`, bit 3 among them).
+
+**Aria, read** (VERIFIED: `sub_08017D90` the start, `sub_08018020` the motion, `sub_08017F94` the hit,
+`sub_08021530` the damage): ability soul 3 owned and on (`sub_08032AB8(3)`), airborne, his flags `& 0x800004 == 4`, DOWN
+held and the jump key newly pressed: state 7, attack kind 2 (+0x70), vertical speed 0x4E000 and second acceleration
+0x2000; LEFT or RIGHT held: 4 px a frame that way and he faces it, else his sideways speed slides to 0 by 0.25 a frame;
+animation 38 when that speed is over 1 px a frame, else 39. A hit (flags 0x80000): flags `|= 8`, `&= ~5`, vertical
+speed -3.5, second acceleration -0.125, song 0xB9, state 0. Kind 2's damage is STR x 8 / 16 (the table at 0x080E1320).
+**Flag bit 2 is set by the double jump** (`sub_080190E0`, which also gives -4.125) and by Zombie Officer's recovery
+(section 8) only, among the sites found.
+
+**Aria, measured** (VERIFIED, `dive_kick.py`, the castle's 00-00 and 00-03, Kicker owned and on): DOWN+A after a
+plain jump, rising (A held through) or falling (A pressed again), with or without a direction: **no kick**. After a
+double jump (Malphas owned too): state 7 on the press frame; vertical speed 5.102, 5.266, 5.430, 5.594 ... px a frame
+(+0.164: his ordinary fall's gravity from 4.875 with the second acceleration 0.125), measured to 6.578 with no cap;
+no direction: sideways 0, animation 39, box `[-6, -4, 12, 16]` about his feet; RIGHT held: 4.0, animation 38, box
+`[6, -8, 20, 16]`. Landing: state 4, animation 19 for 28 frames, then 10 for 6 (state 0), the sideways speed slowing
+0.1875 a frame (4.0 to 3.812 on the landing frame): the knockback's landing. Kicked into a zombie of 00-03 (two of three
+timings): the flag on frame N; on N + 1 he still moved down by the kick's speed, then state 0, vertical speed -3.273
+(-3.5 and that frame's gravity), then -3.047, -2.820, -2.594 ... with A let go (no jump cut: flag bit 3), animation 11,
+his air walk 1.5 from N + 2 with RIGHT held; his HP unchanged.
+
+**The lead's words against Aria's rule:** Aria's kick needs a double jump first; the lead asked for DOWN+A in mid-air
+to override the air slide, switched off when the slide is wanted. **Reading (asked of the lead, 2026-11-19):** any
+DOWN+A in the air while Kicker is switched on kicks (the default); the define `SOULS_DK_ARIA_RULE` gives Aria's rule
+(only after the double jump of this flight, `S.djUsed`; before it DOWN+A stays the air slide).
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- `souls_dk_try` (in the air input chain, before the air slide and the double jump): Kicker switched on, not already
+  kicking: the kick's speeds as Aria's, `S.move` 0. The station's own fall rule then gives Aria's speeds exactly (the
+  check: 5224, 5392, 5560, 5728 in 1/1024 px from the press frame). While it kicks: no air control, no swing, jump or
+  back-dash (A, B and L are spent), the sideways speed kept or (no direction) sliding to 0, and the fall cap raised from
+  6 to 8 px a frame (`DK_VMAX`, ASSUMED: Aria showed no cap to 6.578; 8 keeps the floor test's step bounded).
+- `souls_dk_after` (each frame's end): landing: the knockback's landing count (34: animations 19 and 10) with its own
+  kind (5) so that no invincibility is held for it, the sideways speed slowing 0.1875; else its box (Aria's two, by its
+  speed, mirrored by his facing) through `sc_kick_box`: every sprite a weapon of Samus's hurts (as the blue souls,
+  `WEAK_ANY`), kind 2's worth (STR x 8 / 16 with the yellow soul's STR) through the unit's scale, each sprite once a
+  kick; a sprite met (hurt or not) is the rebound at the end of the next frame: -3.5 with that frame's gravity, second
+  acceleration -0.125, his jump's sound, the kick over, and no jump cut until he lands (`air_ctl` skipped). The check:
+  the room's sprite put under him: met on the press frame, then -3352, -3120 (Aria's), animation 11, the air walk
+  -1536 from the next frame, the sprite's loss kind 2's figure, his HP unchanged.
+- A hit, a ride, a ladder or the bat end the kick.
+- **Blocks:** the kick breaks none (the old design note `port-soma-combat.md` 2 had it as a bomb against blocks; no
+  rule of the lead's yet: a logic choice for him).
+- **Taken:** IWRAM 0x030065D8-0x030065E3 (`struct Dk` in `struct O2`: the sprites met, kicking, the rebound due, no
+  direction at its start, kicks, rebounds, landings, after a rebound). No OBJ tiles (his own animations 38, 39), no patch
+  site.
+- **Mutations** (`SOMA_DK_MUTATE`), each recorded failing: `none` (`SOULS_MUT_DK_NONE`: no kick; 5 problems,
+  `build/mut-dk-none/`), `nobounce` (`SOULS_MUT_DK_NO_BOUNCE`: it kicks on through; 5, `build/mut-dk-nobounce/`).
+
+Not measured: Aria's kick from a long drop (its cap), a second kick right after a rebound in Aria (bit 2 is cleared
+there, so not before another double jump; the station's default allows it), the kick under water.

@@ -855,6 +855,17 @@ void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool)
     blue_touch(l, r, t, b, base, WEAK_ANY, cool);
 }
 
+/* Lane O2 (souls.c, the dive kick, m8-soma-souls.md 10): his kick's box (Fusion sub-pixels) with Aria's attack kind 2
+ * (sub_08021530: STR x 8 / 16, the yellow soul's STR in), every sprite a weapon of Samus's hurts (as the blue souls,
+ * the lead's 2026-11-19 rule), each once a kick (mask); returns the sprites it newly met (hurt or not: the rebound). */
+u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
+{
+    extern u32 souls_yellow_stat(u32 e, u32 stat);
+    u32 before = *mask, str = BAL.str + souls_yellow_stat(WTR[0], 0);
+    attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0);
+    return *mask & ~before;
+}
+
 /* m8 61: a Catoblepas cloud's 20 x 20 box (souls.c), Fusion sub-pixels: Aria's blue-soul touch (SkillCatoblepasUse
  * sets its base +0x131C2 to 10 and the blue souls' wait to 30, read; Buer's 24 measured as a hit every 25 frames, so
  * 31 here, INFERRED) with Fusion's Ice Missile freeze. */
