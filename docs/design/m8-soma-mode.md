@@ -2899,7 +2899,7 @@ one, `m3-heroes.md` 6, `CLAUDE.md`, `tools/README.md`, `docs/README.md`) are the
 |---|---|---|
 | `claude/r5-elements-383004` a6d23d8 (lane R) | bfe4789 | the station's enemies' elements: Aria's weak and resist on the lead's table for every hit of his (`m11-soma-elements.md`) |
 | `claude/r5-bosses-4df821` 23d777e (lane B) | b15c2d6 | Nightmare, Ridley, B.O.X. 2 and the Omega Metroid (MARS's rule) as Soma (`m8-soma-bosses.md` 10) |
-| `claude/r5-engine-ac1797` c5b3af3 (lane E) | 091e091 | the Samus Eater pits, his tiles by DMA, the bots re-tuned, red souls at a door and at their limit (the section after this one, `m8-soma-engine-r5.md`) |
+| `claude/r5-engine-ac1797` c5b3af3 (lane E) | 091e091 | the Samus Eater pits, his tiles by DMA, the bots re-tuned, red souls at a door and at their limit (68, `m8-soma-engine-r5.md`) |
 | `claude/r5-souls-red-3f0d7b` ffe0269 (lane O) | a914d33 | thirteen red souls, the songs of rounds 3 and 4's, `reds_owner` (`m8-soma-souls.md` 14) |
 | `claude/r5-sax-soma-ae3a1b` ee97e47 (lane S) | 045f6a0 | a Soma in the SA-X's place (`m12-sax-soma.md`); switched to lane O's owner record at the merge (67.2) |
 | `claude/r5-souls-other-8f4d1f` 55f0813 (lane O2) | 898d3aa | the dive kick's beam blocks (`m8-soma-souls.md` 10.1), the flag yellows, Peeping Eye, Great Armor, Alura Une, Final Guard, Medusa Head (15-19) |
@@ -3208,9 +3208,52 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
   3b56403509cc8711dcd87ddb6770e310d7a17887 (VERIFIED, built at 0fbeccc).
 - **The MARS budget** (65.2's runs at 0fbeccc, VERIFIED): unchanged, line 146, `SW_BURN` 4500 no lag, 5500 lags.
 
-## Round 5, lane E: the engine pieces (2026-11-19)
+### 67.12 Lane O2d, the familiars (398bb5c), the last lane
 
-(Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
+- **O2d** at 398bb5c (lane O2c's line continued: Imp, the familiar that flies at enemies; Alastor, the sword that spins
+  at them; Death's sickles; the familiars keep their places about him at a door; `m8-soma-souls.md` 32-35; it had
+  merged this branch up to 7af4857): merged as bf8fc0d without conflict on m1's 4b4c132 (lane O5's merge, which lane
+  O2d's branch did not have).
+- **Where it meets:** RAM: the familiar's state from 0x03006C18 in lane O2's `struct Cd` range (one companion at a
+  time); Death's third sickle 0x03006E24-0x03006E37, its counts and the door's room and place 0x03006E38-0x03006E3F,
+  after lane O2c's `struct CsPos` (to 0x03006E23) and before lane M2's 0x03006E40 (VERIFIED, `blues.c` read). Both of
+  lane O2's ranges are full. OAM matrices: 25 while Alastor or a sickle is drawn (one blue soul at a time, as the Giant
+  Ghost and Creaking Skull's head); Death's second and third sickles take the matrices of the two highest empty Fusion
+  sprite slots, as Creaking Skull's parts (67.10): nothing else's.
+- The suite (`make test JOBS=10`) at bf8fc0d: **243 unit tests OK, 337 emulator checks PASS in one run** (VERIFIED).
+  337 = 331 + `soma-souls-imp`, `soma-souls-al`, `soma-souls-de` (each also `-mars-demo`).
+- `make samus-mode` SHA-1 **65cd5424772d123f00b771c2b5954a83341692e5**; `make demo`
+  6b3e1d88b0787d7580a4d23e28d669277e9328e0 (VERIFIED, built at bf8fc0d).
+- **The MARS budget** (65.2's runs at bf8fc0d, VERIFIED): unchanged, line 146, `SW_BURN` 4500 no lag, 5500 lags.
+
+### 67.13 State at the end of round 5's integration
+
+- **Every lane merged:** R (elements), B (bosses), E (engine), O, O3, O4, O5 (red souls), S (a Soma in the SA-X's
+  place), O2, O2b, O2c, O2d (blue and yellow souls, the dive kick's blocks, the companions and familiars), P (pickups
+  and logic), M2 (his menu and the Doppelganger). 243 unit tests and 337 emulator checks, all PASS in one run (67.12).
+  The coordinating session merged this branch into `m1/crossing-prototype` twice (eef1a85 at 67.10's 092694d, 5db1044
+  at 67.11's 96a6267).
+- **The MARS budget:** the heaviest swing frame leaves the heavy draw at line 146 (189 at the base); `SW_BURN` 4500 no
+  lag, 5500 lags: **about 45-55 scanlines** (10-15 at round 4's end): lane E's DMA copy of his tiles (67.1) and lane B's
+  HUD (67.7). Two Somas in the SA-X's room miss no frame of 1,200 (67.7).
+- **Fixed here where lanes met:** the mirror's red soul through lane O's owner record (67.2, 67.5); `soma-levelup`'s
+  song read (67.5); his HUD's colour indices (67.7); the blue souls' songs on their own groups (67.8); `bonk.c` beside
+  the companions (67.8); the checks `soma-souls-witch` and `soma-sax-slime` (67.8, 67.5). Section numbers: lane O2's
+  dive-kick blocks 10.1, lane O3's and lane O4's and O5's red souls 40 (`m8-soma-souls.md`).
+- **Open** (none changed here; most in `m8-orchestration.md` 14 for round 6):
+  - Aria's player-1 songs (Gladiator's 0x15F; lane O2b's two now on player 2's group, a Reading) (67.9);
+  - Witch's bolt carries Holy by lane R's table, read in Aria's code, not measured (67.8);
+  - a bonk beside a companion: `bonk.c` stands aside as `elemfx.c` does, not run (67.8);
+  - the throw's pose on landing and in the air differs from Aria's (lane O5's finding, lane E's in round 6) (67.11);
+  - the blasts' explosion graphics written up, not built; the Devil family needs a hook of lane E's; Sky Fish waits for
+    the lead (lanes O5, O2c);
+  - `soma-reds5`'s owner part writes its test record at 0x0201A000, which `elemfx.c` and `bonk.c` read as a canister
+    in that part only (67.6).
+- Nobody has played this image.
+
+## 68. Round 5, lane E: the engine pieces (2026-11-19)
+
+(Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; numbered at round 5's integration, 67.)
 
 Lane E of round 5 (`m8-orchestration.md` 13), written up in `m8-soma-engine-r5.md`. One row a piece:
 
