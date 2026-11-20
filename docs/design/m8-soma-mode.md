@@ -215,6 +215,12 @@ and every item boss beaten first; a decision, 9).
 giving the seed's thing (`m8-soma-bosses.md` 8). Mega-X is hurt only by a charged beam, so only a heavy weapon's swing
 hurts it; the Charge Core-X gives a sword: a question for the lead (8.3).
 
+**Round 4 (2026-11-19, lane B, `m8-soma-bosses.md` 9):** Yakuza and Nettori fought and won as Soma, each on boss.c's
+list and measured against Samus's own fight (her missile 10, stun timer 16 after); his weapon at a Core-X's shell sends
+out an X as her beam does; the lead's "Require a heavy weapon before Mega X" is a rule of `tools/soma_logic.py`, met by
+the placement (the Broadsword at Sector 2 room 9, among six rows), with `soma-boss-megax` taking it at its spot.
+Nightmare, the Wave Core-X and Ridley are next (9.8).
+
 ## 8. The pieces, once the plan is approved
 
 | Piece | What | Estimate |
@@ -2575,6 +2581,7 @@ the integration's; lanes list what to add.
 |---|---|---|
 | `claude/jolly-moser-e4c7cf` 508cd9e | e15c0e2 | the playtest fixes after e9fc955: the element hit graphics (63), the plain hit effect and the heavy weapon's turn from IWRAM (64; 68b45fc of `claude/angry-pike-7ae57d`, `m8-soma-weapons.md` 18), the menu's merge (64.2) |
 | `claude/r4-engine-24bb03` 8df3790 (lane E) | 65.4 | the engine pieces (66, `m8-soma-engine-r4.md`): the Slime's end, the spear's re-hits, no damage numbers, his speed through a door, the Hippogryph's blocks, the Panther's flicker, water, his per-frame cost in the Novas' room, attacks from ladders and ledges, the climbing look |
+| `claude/r4-bosses-6f5d2e` 68be6bb (lane B) | 65.5 | Yakuza and Nettori as Soma, a Core-X's X at his weapon, a heavy weapon before Mega-X (`m8-soma-bosses.md` 9; `tools/soma_logic.py`) |
 
 ### 65.1 The fixes branch
 
@@ -2653,6 +2660,35 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
 - `make samus-mode` SHA-1 9b84df975965ceaa0bc35dc8c90738112723d21d, byte for byte the image `soma-menu`,
   `soma-fixes-1119f` and `soma-stone` pass on (VERIFIED); `make demo` b5945ecaa52a66839f6a83fc82e4b60d6076fe8e (his
   code changed; the demo has the hero units).
+
+### 65.5 Lane B, the bosses
+
+- **Merged** `refs/heads/claude/r4-bosses-6f5d2e` at 68be6bb (one commit on 10d44e6). Conflict: `m3-heroes.md` 6 only
+  (lane B's `struct Fx` +0xA beside 63's `struct Efx` rows; both kept). Lane B's paragraph in this document's 7, its
+  rows in `tools/README.md` and `soma.c`'s one `#ifndef` merged without conflict.
+- **Where lanes met: three of lane B's checks failed on the merge** and passed on lane B's own branch (VERIFIED,
+  each run there and on scratch merges):
+  - `soma-boss-yakuza` and `soma-boss-nettori` read the stun timer 15 the frame after a hit where they wanted 16.
+    The same hits, 15 each, land two frames sooner (Yakuza 1,853 against 1,855 on lane B's branch, Nettori 1,179
+    against 1,181): the Broadsword's swings no longer lag there, with either the heavy weapon's turn from IWRAM (63's
+    branch) or lane E's savings merged onto lane B (both scratch merges fail the same way). Fusion's 17 for a hit of more
+    than 3 is read 16 when a lag frame falls between his hit and the read, 15 when none does (INFERRED: his hit is
+    made in his update, before the sprites' own). **Changed:** the checks take 15 or 16 (`soma_boss.py` `STUN17`);
+    a hit of 3 or less (9) reads 8 or 7 and still fails (mutation `r4`: FAIL, timer 8, VERIFIED).
+  - `soma-boss-charge` (only with lane E): the eye dies sooner (451 frames against 554) and the bot ends in the dip at
+    the statue's foot, which `to_x` cannot walk out of, so the jump under the resting core never came. **Changed:**
+    `to_x` hops when the walk has not moved him for 6 frames (`hop=True`, this step only). Mutation `corex`: FAIL
+    (VERIFIED).
+  Re-run after the change: all three PASS (VERIFIED).
+- **The Samus Eater pits still hold him** with lane E's door repair in (lane B's probe `n5` re-run here, `r4.py n5i`:
+  x pinned at 545-547, his jumps never above y 1,339, HP falling; VERIFIED). Lane E's repair keeps his speed only at
+  a door's room change; the re-seed that zeroes it every frame a Samus Eater moves Fusion's x is untouched. **Open**
+  (lane E's, `m8-soma-bosses.md` 9.4).
+- The suite (`make test JOBS=10`) before the change: 211 unit tests OK (201 + `test_soma_logic.py`'s 10); 254 of 257
+  emulator checks PASS, the three above FAIL; after the change those three PASS (re-run alone, VERIFIED); the next
+  merge's suite runs them all again.
+- `make samus-mode` SHA-1 04e0c85eb6dcd0c79be7a38e0b7803d10ce27614, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 9f73c1ad0870c8e03ee1a0c2b921278531a0fadd.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
 
