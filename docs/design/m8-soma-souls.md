@@ -411,3 +411,81 @@ The first canister's last soul (section 5 has Aria's measurement). `src/soma/sou
   as well (recorded in `build/mut-souls-red-none/`, `-noblocks/`).
 
 Not built: the Merman's splashes (`sub_0802DAD4`, one a drop at its +0xD = +0xB: a visual only), its sound (0xED).
+
+## 7. Round 4 (2026-11-19): the other red souls
+
+Lane O of round 4 (`m8-orchestration.md` 12; the lead, 2026-11-19: "continue building souls", "We need the rest of
+them built first"). The red souls in the order the seed places them (`seeds/soma-pickups.json`: canister 2 now holds
+the Axe Armor, the Skull Archer and the Killer Fish). Code `src/soma/reds.c`, handed its kinds (from 0x14) by six hooks
+in `souls.c` marked "round 4"; check `soma-reds` (`tools/emu_checks/soma_reds.py`, and `-mars-demo`); spikes
+`tools/spikes/soma-souls/red_soul.py` (any red soul in the castle, frame by frame, as in round 3) and `sprite_dump.py`
+(a soul graphics entry's sprite frames and animations, offsets and sizes only). Lane O2 builds the blue, yellow and
+ability souls the same round (its own sections from 8 on).
+
+### 7.1 How
+
+- **Measured in Aria first** (VERIFIED by `red_soul.py`, the soma-combat lab's image, New as Soma, the room of arrival
+  0x8001, thrown left), and read in `ref/cvaos` (routine and its helpers), as rounds 2 and 3 did. Outputs in
+  `build/soma-combat/red-<name>/`.
+- **Pictures from Aria's own sprite data** where a soul draws its entity's animation (`reds.c` `frame_put`): each frame's
+  parts (offset, sheet place, size, flips) read from the image through the soul graphics table, mirrored when thrown
+  left as Aria mirrors them, cut into pieces of at most 32 x 16 (the souls' tiles are two rows tall), and each piece's
+  cell copied into the red souls' time-shared tiles (0x80-0x9C, 0xA0-0xBC) at the VBlank by the same plan the draw
+  used (one cell drawn twice shares its tiles).
+- **Margins** (Aria's `sub_0806D128(e, i)` reads pair i of the table at 0x08118D08, read): 0: 8 px, 1: 16, 2: 24,
+  3: 32, 4: 48, 6: 64 (the bone's and the axe's 48, the Merman's 32, the arrow's 24).
+- **Walls:** each soul's flight is read for a test of the room's clipdata; "passes walls" below means Aria's routine
+  makes none (it is the lead's logical Wave Beam, section 7.4).
+
+### 7.2 Axe Armor (built)
+
+Aria (`SkillAxeArmorUse` 0x08024274 and its copies `sub_080240A0`, read; `red_soul.py "Axe Armor"`, VERIFIED): cost 22,
+3 at once, multiplier 60. An axe at his whole pixel, 26 px above his feet, flying forward at 3.25 px a frame and slowed
+by 1/16 px a frame per frame (x += v, then v += a while above 8 px a frame back), so it turns about 86 px out (frame
+52) and comes back past him: measured at -3.25, -6.4375, -9.5625, -12.625, -15.625 px on frames 0-4, -86.0625 to
+-85.75 on 50-55, 0 on 104, +43.875 on 116, all Aria's arithmetic exactly. It turns 1/32 of a turn a frame (its angle
++0x2A << 11, counted by its facing), unflipped, Aria's matrix (cos, sin, -sin, cos) measured on frames 1-7. Its 20 x 20
+box is centred (`sub_08042884(e, 0x1414F6F6)`); nothing tests walls (passes walls); it goes the frame after it is
+48 px off the screen. Picture: soul graphics entry 0's sprite frame 6 (the 32 x 32 cell at sheet column 8; Aria's
+tiles in VRAM are those, VERIFIED), one affine 32 x 32 entry; and two copies (`sub_080240A0`), OAM mode
+semi-transparent, at the axe's whole-pixel place 3 and 6 frames before and turned as it was (age - 2) and (age - 5)
+frames in (the copies' angle starts one step ahead). Its sound 0xE3 (read).
+
+On the station (`reds.c`, VERIFIED by `soma-reds` A on both bases): its place every frame is Aria's arithmetic in the
+station's units (exact), with 26 px up; it breaks a missile block at its middle and goes through `sc_red_hits` (one hit a
+sprite a throw, ASSUMED as for the other red souls: in Aria it may meet an enemy again on its way back once Aria's wait
+has run out; lane E's E15 measures that wait); it goes the frame after it is 48 px off the screen. Each of its pictures
+is two 32 x 16 halves, affine and double size, with one matrix, centred where that half of the turned 32 x 32 lies (as
+combat.c's growing ghost): the middle of the two halves is Aria's centre to within 1 px and the matrices are Aria's
+measured ones (VERIFIED, frames 1-12 and 50-56). **Fusion shows a semi-transparent sprite opaque** (Sector 1 room 21:
+BLDCNT 0x3F40, BLDALPHA 16/0, VERIFIED), so the station draws each copy on every other frame by turns (the first on even
+ages, the second on odd), still marked semi-transparent for a room that blends: **a Reading for the lead** (drawn every
+frame they were three solid axes). Matrices 26-31 by angle, the axes first; with three axes out a copy may find none and
+is not drawn that frame (INFERRED: up to nine angles, six matrices). Not built: its sound.
+
+### 7.3 Skull Archer (built)
+
+Aria (`SkillSkullArcherUse` 0x08028D68, its arrow `sub_08028BC4`, read; `red_soul.py "Skull Archer"`, VERIFIED): cost 8,
+4 at once, multiplier 80. An archer made 12 px behind his whole pixel and 24 px above his feet, where it stays, playing
+animation 0 of soul graphics entry 18 (18 entries, 64 frames: its life; Aria deletes it when the animation ends). When
+the animation reaches its entry 14 (`+0x6E == 14`, frame 53) it looses an arrow from its place: 6 px a frame forward,
+moved on the frame it is made, through walls (`sub_0806D3D8` adds speed and acceleration and moves: no clipdata test,
+read), its box 2 x 2 at 8 px before it (`0x0202FF08`), its picture the sprite's frame 1 (16 x 8, 10 px behind and 5 px
+above its place thrown left). The first enemy it meets stops it (its `+0x20`): it stays 16 frames more and goes on the
+17th. Off the screen by more than 24 px it is deleted at once (measured: at -20 on frame 86, gone on 87). Its sounds:
+0xC8 at the arrow (read).
+
+On the station (`reds.c`, VERIFIED by `soma-reds` R on both bases): the archer at his whole pixel 12 px behind and 24 px
+up, fixed, from the press frame to frame 63; hardware OAM on frames 1-70 is exactly the sprite data's frames of
+animation 0 (and the arrow's frame 1) read from the image and mirrored, which equals Aria's measured OAM on frames 1, 3,
+6, 8, 10, 12, 23, 37, 53 and 54; the arrow from frame 53 at the archer's place moved 6 px, 6 px a frame; a sprite 64 px
+before him is hit once, on the frame the arrow's box first meets its box, and the arrow stays there 16 frames and goes on
+the 17th; a missile block on its path breaks on the frame its box reaches the cell; the tiles hold their cells of entry
+18 and row 2 its colours. The slot (one for the archer and its arrow) counts once against "4 at once" (in Aria the archer
+and the arrow are two entities, both counted while both exist: frames 53-63 of each throw; a difference only for a
+fourth throw in those frames, INFERRED). The stopped arrow meets nothing more (in Aria its box stays live while it
+waits, ASSUMED harmless: Aria's per-enemy wait outlasts 16 frames for the enemy it hit). Not built: its sounds.
+
+Mutations of `soma-reds` (each recorded failing in `build/mut-reds-<name>/`, VERIFIED): `none` (`REDS_MUT_NONE`, 20
+problems), `noblocks`, `straight` (the axe never slows), `flat` (not turned), `ghosts` (both copies every frame),
+`arrowon` (the arrow flies on through what it meets).
