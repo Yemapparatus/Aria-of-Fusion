@@ -4597,6 +4597,117 @@ static void o4_step(u32 k, volatile struct Spear *sp)
         sp->on = 0;
 }
 
+/* ==== Lane O5, round 5 (m8-soma-souls.md 40.29 on) ==== */
+
+/* ---- The souls that move him: Werejaguar and Weretiger (cvaos Skill_Werejaguar_Weretiger_Use 0x08027608) and Balore
+ * (SkillBaloreUse 0x0802C2C4); read; measured (tools/spikes/soma-souls/red_soul.py and body_soul.py) ----
+ * Aria's UseSoul moves HIM by the record's use type (soma.c soma_body_begin: his speed, his time with no damage, his
+ * pose); the soul's own entity is a picture on him: made at his whole pixel and put there again every frame
+ * (sub_08031EA4(e, him, 0, 0)), soul graphics entry 8 animation (the record's +0xE: Werejaguar 1, Weretiger 0) or
+ * entry 30 animation 0 (Balore), played once, its box its frame's (none on a frame without one), mirrored by his
+ * facing; the red souls' wait of an enemy it hits 15 (Werejaguar, Weretiger) or 60 (Balore) frames
+ * (sub_08042A54(1, n)), more than its box is out: one hit a sprite a throw, the station's mask. It goes as its
+ * animation ends (measured: shown to its length - 1: frames 0-20, 0-22, 0-41) or as he leaves the pose (his flags
+ * 0x180 not 0x100: a cancel, a hit, a landing). Song 0xEB (Werejaguar, Weretiger) or 0x1A1 (Balore; 0x19F when
+ * sub_080213F4, a scene's entity with a count of 1-199, is set: not on the station). Measured: its place his whole
+ * pixel after his move each frame (-0.25 in x from his exact place); its pictures in OAM from frame 1 (the frame-0
+ * drawing, as the station's: OAM is copied the frame after). For him, its place and
+ * box are taken after his move (soma.c body_late -> reds_body_late), as Aria's entity follows his update; for another
+ * owner (the mirror) in its step, at the owner's place, and only its animation ends it (**a Reading**: the mirror is
+ * not moved). vy: bits 0-7 the animation, 16-23 its frames shown; SIDE_FRAMES_P(k) the frame shown. */
+#define K_WERE 0x3A
+#define K_BALORE 0x3B
+#define K_O5_FIRST K_WERE
+#define K_O5_LAST K_BALORE
+#define WERE_GFX 8
+#define BALORE_GFX 30
+#define SND_WERE 0xEB
+#define SND_BALORE 0x1A1
+extern void soma_a_red_were_use(void);                   /* cvaos Skill_Werejaguar_Weretiger_Use */
+extern void soma_a_red_balore_use(void);                 /* cvaos SkillBaloreUse */
+extern u32 sc_attacking(void);                           /* combat.c: his pose (the attack state) runs */
+
+static u32 body_gfx(u32 kind) { return kind == K_WERE ? WERE_GFX : BALORE_GFX; }
+
+static void body_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    u32 anim = kind == K_WERE ? rd16(sa_aria_red_souls + reds_soul() * 16 + 0xE) & 0xFF : 0;
+    const u8 *spr = sprite_of(body_gfx(kind));
+    sp->x = sp->dx = hx;
+    sp->y = sp->dy = hy;
+    sp->vy = (s32)(anim | (anim_len(spr, anim, 0xFF) - 1) << 16);
+    SIDE_FRAMES_P(k)[0] = anim_frame(spr, anim, 0);
+    soma_snd_soul(kind == K_WERE ? SND_WERE : SND_BALORE, 1);
+}
+
+static void body_box(u32 k, volatile struct Spear *sp)
+{
+#ifndef REDS_MUT_BODY_NO_BOX    /* the soma-reds5f check's breakage: the soul meets nothing */
+    o4_fbox(k, sp, sprite_of(body_gfx(sp->on)), SIDE_FRAMES_P(k)[0], !sp->right);
+#else
+    (void)k;
+    (void)sp;
+#endif
+}
+
+static void body_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (sp->age >= (w >> 16 & 0xFF) || (!OWN && !sc_attacking())) {
+        sp->on = 0;
+        return;
+    }
+    SIDE_FRAMES_P(k)[0] = anim_frame(sprite_of(body_gfx(sp->on)), w & 0xFF, sp->age);
+    if (OWN) {
+        o4_follow(sp, 0);                           /* (the owner's place, which its caller puts in S_X / S_Y) */
+        body_box(k, sp);
+    }
+}
+
+/* soma.c body_late, after his move (only while a body soul's pose runs): its place on him, its box, its end. */
+void reds_body_late(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &SPEAR0[k];
+        if (sp->on != K_WERE && sp->on != K_BALORE)
+            continue;
+        if (!sc_attacking()) {
+            sp->on = 0;                             /* (a landing this frame ended his pose) */
+            continue;
+        }
+        o4_follow(sp, 0);
+        body_box(k, sp);
+    }
+}
+
+static u32 o5_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
+{
+    u32 k;
+    const u8 *spr = sprite_of(body_gfx(kind));
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        if (sp->on != kind || !sp->drawn)
+            continue;
+        slot = frame_put(pl, spr, SIDE_FRAMES_P(k)[0], (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(), !sp->right,
+                         slot, prio);
+    }
+    return slot;
+}
+
+static u32 o5_kind(u32 fn)
+{
+    if (fn == ((u32)soma_a_red_were_use | 1))
+        return K_WERE;
+    if (fn == ((u32)soma_a_red_balore_use | 1))
+        return K_BALORE;
+    return 0;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -4627,7 +4738,10 @@ u32 reds5_kind(u32 fn)
         return K_NMARE;
     if (fn == ((u32)soma_a_red_knife_use | 1))
         return K_KNIFE;                             /* Lane O3 (40.5) */
-    return o4_kind(fn);                             /* Lane O4 (40.7 on) */
+    {
+        u32 k = o4_kind(fn);                        /* Lane O4 (40.7 on) */
+        return k ? k : o5_kind(fn);                 /* Lane O5 (40.29 on) */
+    }
 }
 
 void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
@@ -4650,6 +4764,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         knife_begin(sp, hx, hy);                    /* Lane O3 (40.5) */
     else if (kind >= K_WOLF && kind <= K_O4_LAST)
         o4_begin(sp, kind, hx, hy);                 /* Lane O4 (40.7 on) */
+    else if (kind >= K_O5_FIRST && kind <= K_O5_LAST)
+        body_begin(sp, kind, hx, hy);               /* Lane O5 (40.29 on) */
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -4672,6 +4788,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         knife_step(k, sp);                          /* Lane O3 (40.5) */
     else if (sp->on >= K_WOLF && sp->on <= K_O4_LAST)
         o4_step(k, sp);                             /* Lane O4 (40.7 on) */
+    else if (sp->on >= K_O5_FIRST && sp->on <= K_O5_LAST)
+        body_step(k, sp);                           /* Lane O5 (40.29 on) */
     else
         sp->on = 0;
 }
@@ -4681,7 +4799,8 @@ u32 reds5_gfx(u32 kind)
     return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : kind == K_CAT ? CAT_GFX : kind == K_WEB ? web_variant()[0xC]
            : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX
            : kind >= K_BEAM && kind <= K_VALK ? att_gfx(kind) : kind == K_NMARE ? NMARE_GFX
-           : kind >= K_WOLF && kind <= K_O4_LAST ? o4_gfx(kind) : 0;      /* (Lane O4) */
+           : kind >= K_WOLF && kind <= K_O4_LAST ? o4_gfx(kind)            /* (Lane O4) */
+           : kind >= K_O5_FIRST && kind <= K_O5_LAST ? body_gfx(kind) : 0; /* (Lane O5) */
 }
 
 /* Lane O3: the sheet and colours of a kind whose pictures are not a soul graphics entry (the knife's table). */
@@ -4708,5 +4827,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return knife_plan((struct Plan *)pl, sp0, slot, prio);     /* Lane O3 (40.5) */
     if (kind >= K_WOLF && kind <= K_O4_LAST)
         return o4_plan((struct Plan *)pl, sp0, kind, slot, prio);  /* Lane O4 (40.7 on) */
+    if (kind >= K_O5_FIRST && kind <= K_O5_LAST)
+        return o5_plan((struct Plan *)pl, sp0, kind, slot, prio);  /* Lane O5 (40.29 on) */
     return slot;
 }

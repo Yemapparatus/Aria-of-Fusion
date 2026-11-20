@@ -2474,3 +2474,104 @@ its drawing of the enemies** (the lead's choice, 40.2: which sprites' AIs see th
   soul not built: they throw Weretiger (36) now; `tools/spikes/soma-souls/red_soul.py` raises Aria's
   maximum MP when `--mp` is above it (the dearer souls). Measured in Aria for this lane (`build/soma-combat/red-<name>/
   red.json`, not committed): every soul above, Balore and Red Minotaur with MP raised.
+
+### 40.29 Lane O5 (2026-11-20): the souls that move him, how; Werejaguar (canister 16; a Super Missile soul; built)
+
+Lane O5 continues lanes O, O3 and O4 (their contexts ran out) on 40.28's list. Its souls move HIM, so they are built in
+`src/soma/soma.c` (`struct Body`, `soma_body_begin`, `body_late`, and his ground-lock branch, fall and landing) as the
+Giant Bat's and Black Panther's moves were (`m8-soma-mode.md` 29-30), with their pictures and boxes in `src/soma/reds.c`
+("Lane O5": kinds 0x3A and 0x3B through round 5's hooks) and the throw's pose in `combat.c` `sc_soul_throw`. Check
+`soma-reds5f` (`tools/emu_checks/soma_reds5f.py`, and `-mars-demo`), in `soma-reds5c`'s session. Each measured in Aria
+first with a new spike, `tools/spikes/soma-souls/body_soul.py` (his entity per frame: place and speeds, flags, state,
+animation, the no-damage count, his body's OAM; with keys held, or thrown in a jump), and `red_soul.py` for the soul's
+entity.
+
+**Aria, read** (cvaos `UseSoul` `sub_08019478` and the player's state 2 at 0x0801C6D8; VERIFIED read): a red soul's
+record +4 is its use type: 0 for every red soul but these three (Weretiger 1, Werejaguar 2, Balore 3: read from all 56
+records). His pose while a soul is used is the table 0x080E1918 by `use type * 2 + in the air` (0: 22 and 49; 1: 78 and
+78; 2: 79 and 79; 3: 80 and 80). On the ground the throw sets, by type, Weretiger: his vertical speed -3.5 px a frame
+(0xFFFC8000) and his fall's second acceleration (+0x54) -1/16; Werejaguar: his speed 3 px a frame forward; Balore: his
++0x0B, which the state-2 handler turns into a lunge of 4 px a frame forward with song 0xEB on the frame his pose's
+entry index (+0x6E) is 3; and a count at the player's +0x1E of 16, 16 and 50 frames. In the air only Balore's count is
+set (20). His hit routine (`sub_08021654`) returns at once while +0x1E is not 0: no damage and no hurt. The soul's own
+entity (40.29-40.31: `Skill_Werejaguar_Weretiger_Use` 0x08027608, `SkillBaloreUse` 0x0802C2C4) is a picture on him,
+deleted when his flags leave the pose (+0x10 & 0x180 not 0x100).
+
+**Aria, measured** (`body_soul.py`, VERIFIED; the castle room of 0x8001, thrown left, frame f the f-th after the
+press): every move is by the speed of the frame before, then the state handler (so the dash's first 3 px is frame 1);
+in state 2 on the ground his speed slides to rest by 0.25 px a frame; in the air a direction held sets the walk's
+1.5 px a frame (his facing kept: RIGHT held thrown left, he turns only after the pose); A held or not changes nothing of
+the pounce (no cut, no float); thrown in a jump the A cut applies (A let go: -0.023 px a frame, as an ordinary jump);
+a landing ends state 2 (Balore thrown in a jump: state 0 and animation 13 on its landing frame, its soul gone). The
+no-damage count reads 15 on the press frame and 0 on frame 15 (Balore 49 and 0 on frame 49; in the air 19 and 0 on
+19). His body's two OAM entries are drawn on every frame: **no blink**.
+
+**Werejaguar** (byte 35; cost 40, 1 at once, multiplier 260, element 0; Aria measured): his pose 79 for its 36 frames
+(state 0 on 36 with 79 held, 0 on 37); his place 3 px on frame 1, then 0.25 less a frame, 19.5 px to frame 12, then
+still; its soul (entry 8, animation 1, the record's +0xE) at his whole pixel every frame 0-20 (its 22-frame animation
+less one), its frames' boxes (none to frame 5; then (4, -29, 16, 8) to (18, -40, 32, 32)), its pictures in OAM on
+frames 1-21; song 0xEB; the red souls' wait 15 (`sub_08042A54(1, 0xF)`: one hit a sprite a throw, the box being out 15
+frames).
+
+**On the station** (VERIFIED by `soma-reds5f` J on both bases): `sc_soul_throw` sets his pose from Aria's table and
+`soma_body_begin` his speed (3 px a frame); his ground-lock branch slides it (combat.c `sc_slow`), so his place is
+Aria's measured on every frame 0-15 to 1/1024 px; the pose 79 for its 36 frames; Fusion's invincibility timer read 8
+after frames 0-14 and 0 after 15 with his colours not flashed (below); the slot (kind 0x3A) on his whole pixel frames
+0-20, its pictures in OAM frames 1-21 from entry 8's sheet, the sprite in its boxes hit once; MP 40; 0xEB on the frame
+after the press. **The no-damage count** (**a Reading** for Aria's +0x1E): while it runs `body_late` holds Fusion's
+invincibility timer at 9 (Fusion counts it down to 8 before its sprites meet him: every touch skips him while it is not
+0, mf `sprite_util.c`), `soma_gfx.c` shows no flash while the timer is the count's (struct Body +4 and the timer 9 or
+less: Aria shows no blink), and the timer is put back to 0 when the count ends (a timer above 9, a hit's, is left
+alone). Mutations `bodystill` (`REDS_MUT_BODY_STILL`: his speed not changed), `bodyhurt` (`REDS_MUT_BODY_HURT`: no
+count), `bodynobox` (`REDS_MUT_BODY_NO_BOX`), `bodynone` (`REDS_MUT_BODY_NONE`: the ordinary throw's pose, nothing
+moved): each fails J (VERIFIED, `build/mut-o5-<name>/`, not committed).
+
+### 40.30 Weretiger (canister 16; a Super Missile soul; built)
+
+Aria (byte 36; cost 40, 1 at once, multiplier 280, element 0; the same routine, animation 0; measured): his pose 78
+for its 24 frames, then 12 (state 0 on frame 24, in the air); his height -3.273 px on frame 1 and his fall's rule on
+(the top -25.312 px on frame 15, landed on frame 35: every frame's place in `soma_reds5f.py` TIGER_Y); its soul at his
+whole pixel frames 0-22, its box frames 2-12 ((4, -43, 16, 24), (5, -44, 16, 56)), its pictures in OAM frames 3-13 (its
+first and last frames have no parts); 0xEB. With RIGHT held from frame 3: 1.5 px a frame from frame 4 to the landing,
+facing left to frame 24.
+
+On the station (VERIFIED by `soma-reds5f` T on both bases): `soma_body_begin` sets struct Body +1 (`pend`) and the pounce
+starts on the frame after the press (`S.vy` -3.5 px a frame and `MV.ay` -1/16 before that frame's fall: the station's
+fall moves by the frame's own speed, Aria's by the speed before, so starting it a frame later gives Aria's places);
+his ground-lock branch keeps it from the A cut and float, as Aria's state 2; his height Aria's measured on every frame
+0-35 to 1/1024 px; the frame after the pose shows 12 (the throw's end animation 0xFE for a pounce from the ground);
+RIGHT held moves him 1.5 px a frame from frame 4 to the landing with his facing kept (struct Body +0 lasts the pose and
+the frame after it, Aria's state 0 already there); the slot frames 0-22 on him, its OAM frames 3-13; the sprite above him
+hit once; 15 frames with no damage; 0xEB. Mutations as 40.29 (each fails T).
+
+### 40.31 Balore (canister 23; a Super Missile soul; built)
+
+Aria (byte 50; cost 120, 1 at once, multiplier 660, element 0; measured with MP raised): his pose 80 for its 61 frames
+(state 0 on 61, 80 held; 0 on 62); still to frame 24, then the lunge: 3.75 px on frame 25, 0.25 less a frame, 30 px to
+frame 39; 0xEB on frame 24 (read: the state-2 handler); its soul (entry 30, animation 0) at his whole pixel frames 0-41,
+its boxes from frame 20 ((-18, -37, 24, 24): behind him, then in front), its pictures in OAM frames 1-42; 0x1A1 (0x19F
+while `sub_080213F4` sees a scene's entity counting 1-199: not on the station); the red souls' wait 60 (once a throw);
+no damage for 50 frames. Thrown in a jump: no lunge, 20 frames with no damage, the landing ends the pose and its soul.
+
+On the station (VERIFIED by `soma-reds5f` B on both bases): his place Aria's measured on every frame 0-41; the lunge's
+frame from Aria's animation 80 (combat.c's attack clock 1 + the first three entries' durations, read at the throw);
+0xEB on frame 24; the pose 80 for its 61 frames; the slot (kind 0x3B) frames 0-41 on him, its OAM frames 1-42; the
+sprite before him hit once; 49 frames with no damage; 0x1A1. Thrown in a jump: no lunge, 19 frames with no damage, and
+on the landing frame the pose has ended (combat.c's clock 0), the slot is gone and he shows 13 (soma.c's landing ends
+a body soul's pose). Mutations as 40.29, and `bodylandon` (`REDS_MUT_BODY_LAND_ON`: the pose goes on after a landing),
+each fails B.
+
+**Not built or not checked:** what the three do when another owner throws them (lane S's mirror): its soul's picture and
+box follow the mirror and only its animation ends it; the mirror is not moved (**a Reading**; not run by a check). A
+hit or a back-dash (L) during the pose ends it and its soul at once (soma.c's cancel; Aria's own rule there not
+measured: INFERRED from the soul's end test). The Werejaguar's dash and Balore's lunge stop at walls as his walk does
+(not run by the check). **Seen, for lane I or the lead:** Aria ends state 2 on a landing (measured above for Balore);
+the station's ordinary air throw (kind 5) goes on as a ground throw after a landing (combat.c `sc_landed`: ASSUMED
+there, not measured), and the station draws the ordinary throw's pose 22 in the air where Aria's table gives 49. Neither
+is changed here (other souls' checks expect them); the body souls follow Aria's.
+
+**Taken:** IWRAM 0x03006DD4-0x03006DDB, `struct Body` (soma.c: +0 the use type while the pose and the frame after run,
++1 the pounce's start, +2 the lunge's clock, +3 frames with no damage left, +4 the timer is the count's, +5..+7
+counters), in lane O's round-5 range (0x03006DD2-0x03006DFF was free: lane O3's hand-over); no OBJ tiles or row beyond
+the red souls' (entry 8's frames take at most 6 columns, entry 30's 10, of 0x80-0x9C and 0xA0-0xBC; row 2); no patch
+site. Symbols (`symbols.txt`, "Lane O5"): the two routines and the pose table.

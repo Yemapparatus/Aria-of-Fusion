@@ -592,7 +592,10 @@ void soma_update_graphics(void)
     } else if (pose == SPOSE_FROZEN || pose == SPOSE_FROZEN_AND_FALLING) {
         to = 0x7F94;          /* pale ice blue */
         k = 18;
-    } else if (INVINC && (sa_gFrameCounter8Bit & 3) <= 1) {
+    } else if (INVINC && (sa_gFrameCounter8Bit & 3) <= 1
+               && !(*(volatile u8 *)0x03006DD8 && INVINC <= 9)) {  /* Lane O5 (soma.c struct Body +4): not while the
+                                                                    * timer is a body soul's no-damage count (Aria's
+                                                                    * shows no blink, measured) */
         k = 20;
     }
     {

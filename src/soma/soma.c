@@ -1739,6 +1739,99 @@ struct Panther {            /* at 0x0300638C */
 #else
 #define DASH (16 << 8)              /* 4 px a frame */
 #endif
+
+/* Lane O5, round 5 (m8-soma-souls.md 40.29-40.31): the red souls that move HIM: Weretiger (use type 1), Werejaguar
+ * (2), Balore (3), Aria's record +4. Aria (cvaos UseSoul sub_08019478 and the player's state 2 at 0x0801C6D8, read;
+ * measured, tools/spikes/soma-souls/body_soul.py, castle room of arrival 0x8001): the throw on the ground sets, by the
+ * type, his speed (Weretiger -3.5 px a frame up with his fall's second acceleration at -1/16; Werejaguar 3 px a frame
+ * forward; Balore a lunge of 4 px a frame forward once his pose reaches its entry 3, with song 0xEB) and a count of
+ * frames with no damage (16, 16, 50; Balore 20 in the air, the others none there: Aria's player +0x1E, which its hit
+ * routine sub_08021654 tests first: no damage, no hurt, and no blink, measured). In his pose (Aria's state 2) the
+ * ground slides his speed to rest at 0.25 px a frame (combat.c sc_slow); in the air a direction held sets the walk's
+ * speed (his facing kept); the A cut and float do not touch the pounce (measured with A held); a landing ends the
+ * state (measured: Balore thrown in the air). Each frame moves by the speed of the frame before (Aria's order), so the
+ * dash's first 3 px and the pounce's first rise are the frame after the press (the pounce is started one frame later
+ * here for that: the station's fall moves by the frame's own speed). On the station the no-damage count holds
+ * Fusion's invincibility timer at 9 (every sprite's touch skips him while it is not 0, mf sprite_util.c), with his
+ * flash not shown while it is the count's, and puts it back to 0 when the count ends. The soul's own picture and box
+ * are reds.c's (K_WERE, K_BALORE), placed on him after his move (reds_body_late). struct Body at IWRAM 0x03006DD4
+ * (lane O's round-5 range, m3-heroes.md 6). */
+struct Body {               /* at 0x03006DD4 */
+    u8 kind;                /* +0 the use type while its pose and the frame after run (1 Weretiger, 2 Werejaguar, 3
+                             * Balore; Aria's state 0 on that frame: a direction held moves him in the air), 0 none */
+    u8 pend;                /* +1 frames to the pounce's start (2 on the throw's frame) */
+    u8 lunge;               /* +2 combat.c's attack clock (Cmb +4) on which Balore's lunge comes, 0 none */
+    u8 nodmg;               /* +3 frames with no damage left (Aria's player +0x1E) */
+    u8 held;                /* +4 Fusion's invincibility timer is the count's (his flash not shown) */
+    u8 thrown;              /* +5 body souls thrown (diagnostic) */
+    u8 lunges;              /* +6 lunges made (diagnostic) */
+    u8 landed;              /* +7 poses a landing ended (diagnostic) */
+};
+#define BODY (*(volatile struct Body *)0x03006DD4)
+#define BODY_POUNCE_VY (-3584)      /* -3.5 px a frame (Aria's 0xFFFC8000) */
+#define BODY_DASH_V 3072            /* 3 px a frame (0x30000) */
+#define BODY_LUNGE_V 4096           /* 4 px a frame (0x40000) */
+#define BODY_LUNGE_ENTRY 3          /* the pose's entry the lunge waits for (Aria's +0x6E == 3) */
+#define BODY_HOLD 9                 /* the timer held: 9, so that it is 8 or more after Fusion's count down (SamusUpdateGraphics) */
+#define SND_BODY_LUNGE 0xEB
+extern const u32 sa_aria_anim_list[];
+extern u32 sc_attacking(void);
+extern void soma_snd_soul(u32 id, u32 later);
+
+/* combat.c sc_soul_throw: a body soul was thrown on this frame (his pose `anim` set). */
+void soma_body_begin(u32 use, u32 grounded, u32 anim)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    u32 right = (d->direction & KEY_RIGHT) != 0;
+    BODY.kind = (u8)use;
+    BODY.pend = 0;
+    BODY.lunge = 0;
+    BODY.thrown++;
+    BODY.nodmg = (u8)(grounded ? (use == 3 ? 50 : 16) : (use == 3 ? 20 : 0));
+#ifndef REDS_MUT_BODY_STILL         /* the soma-reds5f check's breakage: his speed is not changed */
+    if (!grounded)
+        return;
+    if (use == 2)
+        S.vx = right ? BODY_DASH_V : -BODY_DASH_V;
+    else if (use == 1)
+        BODY.pend = 2;
+    else if (use == 3) {
+        const u8 *p = (const u8 *)sa_aria_anim_list[anim];
+        u32 n = p[0] | p[1] << 8, i, at = 1;
+        for (i = 0; i < BODY_LUNGE_ENTRY && i < n; i++)
+            at += p[4 + 4 * i + 1];
+        BODY.lunge = (u8)at;
+    }
+#else
+    (void)right;
+    (void)anim;
+#endif
+}
+
+/* The end of his frame (after his place is set): the no-damage count, and the soul's picture and box on him. */
+static void body_late(volatile struct SamusData *d)
+{
+    if (BODY.nodmg) {
+#ifndef REDS_MUT_BODY_HURT          /* the soma-reds5f check's breakage: no frames with no damage */
+        if (--BODY.nodmg) {
+            if (d->invincibilityTimer < BODY_HOLD) {
+                d->invincibilityTimer = BODY_HOLD;
+                BODY.held = 1;
+            }
+        } else if (BODY.held) {
+            if (d->invincibilityTimer <= BODY_HOLD)
+                d->invincibilityTimer = 0;
+            BODY.held = 0;
+        }
+#else
+        BODY.nodmg = 0;
+#endif
+    }
+    if (BODY.kind) {
+        extern void reds_body_late(void);
+        reds_body_late();
+    }
+}
 /* m8 31: Flying Armor, his float (section 3.1: for the gaps). Aria, read (cvaos sub_0801938C, his fall's frame: while
  * the flag the soul's entity sets each frame, 0x13260 bit 8, is up and he falls faster than 0.15625 px a frame, that
  * much is taken off his speed before the frame's gravity, sub_08018020) and measured (tools/spikes/soma-mode/
@@ -2309,6 +2402,11 @@ u32 soma_update(void)
     }
 #endif
     locked = sc_tick();
+    if (BODY.kind && !sc_busy()) {
+        BODY.kind = 0;                  /* Lane O5: his pose and the frame after it ended (a cancel, a hit: at once) */
+        BODY.pend = 0;
+        BODY.lunge = 0;
+    }
     {
         /* m8-soma-engine-r3 1: a swing (a throw) begun in a back-dash has ended: Aria clears its back-dash flag, and
          * the afterimages end with it (they go on through the swing: measured) */
@@ -2474,12 +2572,24 @@ u32 soma_update(void)
          * state does (bd_cancel). */
         if (!bd_cancel(in, nw)) {
             extern u32 souls_dead_warrior(void);
-            /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: UP+B in a ground swing throws the red soul now */
+            if (BODY.kind && !S.grounded && (in & (KEY_LEFT | KEY_RIGHT)))
+                S.vx = (in & KEY_RIGHT) ? WALK : -WALK;     /* Lane O5: Aria's state 2 in the air (his facing kept) */
+            else {
+                if (BODY.lunge && *(volatile u8 *)0x03006204 == BODY.lunge) {
+                    /* Lane O5: Balore's lunge as his pose reaches its entry 3 (combat.c Cmb +4, the attack clock) */
+                    S.vx = (d->direction & KEY_RIGHT) ? BODY_LUNGE_V : -BODY_LUNGE_V;
+                    BODY.lunge = 0;
+                    BODY.lunges++;
+                    soma_snd_soul(SND_BODY_LUNGE, 0);
+                }
+                S.vx = sc_slow(S.vx);
+            }
+            /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: UP+B in a ground swing throws the red soul now
+             * (Lane O5: after the frame's slide, so that a body soul's speed set by the throw is its own this frame) */
             if ((nw & KEY_B) && (in & KEY_UP) && souls_dead_warrior()) {
                 W.t = 0;                    /* the blade, its box and the gun's shot go this frame (swing_step) */
                 S.attack = 0;
             }
-            S.vx = sc_slow(S.vx);
             sc_fr(1);
         }
 #endif
@@ -2801,6 +2911,10 @@ u32 soma_update(void)
     {
         s32 was = S.grounded, k, f;
         WT.surf = 0;
+        if (BODY.pend && --BODY.pend == 0 && BODY.kind == 1) {
+            S.vy = BODY_POUNCE_VY;      /* Lane O5: the Weretiger's pounce, moving from the frame after the press */
+            MV.ay = AY_GROUND;          /* (Aria's UseSoul: +0x54 = -0x1000) */
+        }
         if (!S.onSprite || S.vy < 0) {
 #ifdef SOMA_MUT_OLD_FALL
             S.vy += GRAVITY;
@@ -2870,6 +2984,12 @@ u32 soma_update(void)
                 S.vy = 0;
                 S.grounded = 1;
                 if (!was) {
+#ifndef REDS_MUT_BODY_LAND_ON       /* the soma-reds5f check's breakage: his pose goes on after a landing */
+                    if (BODY.kind && sc_attacking()) {
+                        sc_cancel();        /* Lane O5: a landing ends a body soul's pose (Aria's state 2, measured) */
+                        BODY.landed++;
+                    }
+#endif
                     sc_landed(W.cls);       /* stage 4: a sword-class swing in the air ends on landing */
                     W.t = (u8)sc_swing_clock();
                     S.attack = W.t;
@@ -2995,6 +3115,8 @@ placed:
         d->pose = S.grounded ? SPOSE_FROZEN : SPOSE_FROZEN_AND_FALLING;   /* as Fusion's pose for readers */
     d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
     d->speedboostingCounter = 0;
+    if (BODY.nodmg | BODY.kind)
+        body_late(d);               /* Lane O5: a body soul's no-damage count, its picture and box on him (moved) */
     /* m8-soma-mode.md 61: Catoblepas the blue soul (struct Guard +1) and no breath yet: it may begin now that he has
      * moved (landed), as Aria's soul update follows the player's (combat.c sc_cato_late) */
     if (*(volatile u8 *)0x030061C5 == 9 && !*(volatile u8 *)0x030061C4) {
