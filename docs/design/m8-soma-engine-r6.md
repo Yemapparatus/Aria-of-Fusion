@@ -195,3 +195,71 @@ rule above and that lane E adopted it.
 `soma-souls-dv-mars-demo` PASS (each compares the drawn animation, struct Anim +0, with `SOUL_POSE - 1` every frame of
 the pose); mutation `SOMA_SF_MUTATE=nopose` (`SOMA_GFX_MUT_NO_SOUL_POSE`): FAIL, 2 problems ("drew 100 other
 animations", the next frame's pose 10 not drawn). `soma-bdcancel` (and `-mars-demo`) PASS with the hand-over step.
+
+## 5. The songs on Aria's music player 1
+
+`sound.c` maps each song to a Fusion track group by its Aria music player (`group_of_player`); players 0 (Aria's music)
+and 1 had none, so every song of his on them was refused (`SND_REFUSED`). Round 5 had worked round two of them in
+`blues.c` (Alura Une's 0x140 and Great Armor's 0x94 sent to player 2's group by `soma_snd_as`, a Reading of lane O2's).
+
+### 5.1 The survey
+
+`tools/spikes/soma-mode/player1_survey.py` (new): every song id the unit names in `src/soma/*.c` (the `SND_*`, `SONG_*`
+and `*_SONG` defines, the arrays of ids, the literal ids passed to `soma_snd_*`, `song()`, `blues_song()`, `th_song()`,
+`cb_song()`), and from the user's Aria ROM every weapon's swing sound (record +0x18), the hit songs
+(`sa_aria_hit_songs`), the thrower's variant songs the red soul records name (record +0xE, variant +0x10) and the
+Siren's two; each id's player read from Aria's song table (`gSongTable` +4). VERIFIED, this session: 114 ids; by
+player 1: 3, 2: 51, 3: 10, 4: 16, 5: 13, 6: 20, 7: 1; none on player 0. **On player 1:**
+
+| Id | Whose | Called through | Before round 6 |
+|---|---|---|---|
+| 0x15F | the Gladiator's wheel: its landing and a wall's bounce (`reds.c`) | `soma_snd_soul` | refused, never heard |
+| 0x94 | Great Armor's guard (`blues.c`) | `blues.c` `song()` | heard (round 5's `soma_snd_as(id, 2)`) |
+| 0x140 | Alura Une's heal (`souls.c` `blues_song`) | `blues.c` `song()` | heard (the same) |
+
+**Skull Millione's 0xC9 is on player 2, not player 1**, and it was started all along: its check (`soma-reds5e` S) read
+only `sound.c`'s last id, and on the frame after the press a skull's hit starts the plain hit song 0xA4 after it (two
+songs started on that frame by `sound.c`'s count: 0xA4 on group 4, and on group 3 the header group 3 already held, 0xC9's,
+which his Knife's swing sound also is). VERIFIED with the check's new reading (5.3).
+
+### 5.2 Built (`sound.c`, `blues.c`, `reds.c`)
+
+- `sound.c`: **Aria's player 1 takes player 2's group, Fusion's group 3** (`group_of_player[1] = 3`). **Reading**
+  (lane O2's of round 5 for its two, now `sound.c`'s for every song on player 1): Aria's player 1 has no counterpart
+  of its own on the station; group 3 is the one the other souls' songs use (his swing's; Samus's weapons'). Not group 1
+  (Fusion's second music group) nor group 5 (238 of Fusion's 745 sounds, its sprites' and its pause screen's: the menu
+  group of round 5, which lost Medusa Head's song on the MARS demo base). Player 0 stays refused (music). So the three
+  play through `soma_snd_soul` and `soma_snd_song`, never `soma_snd_menu`.
+- `blues.c` `song()`: the two special cases are gone; every blue soul's song goes through `soma_snd_song`.
+  `soma_snd_as` is kept (nothing calls it now).
+- `reds.c` `glad_step` (lane O4's Gladiator): **its landing song played at every floor contact while it rolls**, unheard
+  while player 1 was refused: rolling, the wheel's fall starts again from 0 each frame and its sub-pixels meet the floor
+  every 2-4 frames, each a "landing" by the old test (`before > 0`): 28 starts of 0x15F in a 140-frame roll once routed
+  (VERIFIED, the `gladroll` mutation below). Aria plays it once as it lands (measured: `tools/spikes/soma-mode/
+  sound_probe.py FROM=1 RED=42` in 03-23, 0x15F on player 1 from frame 43, idle from frame 70 to the end of a 150-frame
+  roll; `sound_probe.py` gained `FROM`, the first player it watches). Now a landing is a floor contact faster than
+  `GLAD_LAND_V` (0.5 px a frame; the roll's contacts are at most 3/8): **a Reading of Aria's floor rule** (its room move,
+  `sub_0806CAF8`, was not read for it), its places unchanged (G's arithmetic check passes).
+
+### 5.3 Checks
+
+- `soma-reds5e` (and `-mars-demo`): the shared `throw()` rows (`soma_reds5.py`) also keep `sound.c`'s count started and
+  its groups' headers each frame; `songs_started()` gives every song started on a frame (several on one frame, unlike
+  the last id). S: group 3's header record cleared before the press; 0xC9 started the frame after it (frame 1: 0xC9 and
+  0xA4). G: 0x15F started once, on the landing frame (43, Aria's too), and in the wall trial once more as the wall sends
+  it back (59; the bounce seen on 60), nothing while it rolls. VERIFIED, PASS on both bases.
+- `soma-souls-blue` (and `-mars-demo`): unchanged; its GA and AU parts still see 0x94 every 32nd frame and 0x140 at each
+  heal through the new path. VERIFIED, PASS (vanilla base; the MARS demo base in the suite, 7).
+- Mutations, each FAIL (VERIFIED, `build/mut-e6-<name>/`): `SOMA_REDS5E_MUTATE=p1none` (`SOMA_SND_MUT_PLAYER1_NONE`,
+  player 1 refused again): G, 0x15F never started; `SOMA_REDS5E_MUTATE=gladroll` (`SOMA_SND_MUT_GLAD_ROLL`, the old
+  floor test): G, 0x15F on frames 43, 45, 49, 52 ... 136; `SOMA_REDS5E_MUTATE=redsilent` (`SOMA_SND_MUT_REDS`, round 5's
+  own define): S, no 0xC9, and every other song of the check; `SOMA_BLUE_MUTATE=p1none`: GA's 0x94 and AU's 0x140 not
+  started.
+
+### 5.4 Not done
+
+- Aria's player 1 is its own player beside player 2; on the station they share group 3 (two tracks), so a song of
+  player 1 and his swing's sound can cut each other by Fusion's priority rule (INFERRED; not met in the checks: the
+  Gladiator's 0x15F and its 0xC5 are 42 frames apart).
+- Songs the unit chooses from Aria's data at run time beyond those surveyed (a weapon's, the thrower's, the Siren's)
+  would not be in the survey; none is known.

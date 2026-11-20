@@ -577,11 +577,10 @@ extern void soma_snd_song(u32 id);                       /* sound.c: one of Aria
 static void song(u32 id)
 {
 #ifndef BLUES_MUT_NO_SONGS      /* the soma-souls checks' breakage: the blue souls' songs not played */
-    extern void soma_snd_as(u32 id, u32 as);
-    if (id == 0x140 || id == 0x94)
-        soma_snd_as(id, 2);         /* Aria's player 1, which sound.c maps to no group: player 2's (a Reading) */
-    else
-        soma_snd_song(id);          /* (not soma_snd_menu: lane E's menu group 5; round 5's integration) */
+    soma_snd_song(id);              /* (not soma_snd_menu: lane E's menu group 5; round 5's integration). Round 6 (lane E,
+                                     * m8-soma-engine-r6.md 5): Alura Une's 0x140 and Great Armor's 0x94, on Aria's
+                                     * player 1, go there too: sound.c gives player 1 player 2's group (this file's
+                                     * Reading of round 5, now sound.c's for every song on player 1) */
 #endif
 }
 /* souls.c (Alura Une's heal, lane O2): its song through the same rule. */

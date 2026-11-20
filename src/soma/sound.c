@@ -5,7 +5,7 @@
  * soma_snd_frame() once a frame while he is the hero. Each sound is an Aria song id; its header and Aria music
  * player come from Aria's own song table (gSongTable, read at run time from the image), and it is started through
  * Fusion's own InitTrack on the track group that does the same job for Samus (she is not there: one body):
- *   Aria player 2 (his swing)            -> Fusion group 3 (her weapons)
+ *   Aria player 2 (his swing)            -> Fusion group 3 (her weapons); player 1 too (round 6, below)
  *   Aria players 4, 5 (jump, hit, landing) -> Fusion group 2 (her movement)
  *   Aria player 6 (his voice)            -> Fusion group 7 (Fusion's voice group)
  * Which ids: measured in vanilla Aria with Soma in the castle (m4-sound.md 4): B starts the weapon's swing sound
@@ -113,8 +113,19 @@ extern const u16 sa_aria_hit_songs[];        /* Aria's hit sounds, 4 B each: the
 #define F_DYING_STEP   (*(volatile u16 *)0x03001254u)            /* gSamusData.lastWallTouchedMidAir */
 #define SPOSE_DYING    0x3E
 
-/* Aria player -> Fusion group; 0xFF: not one of his effects (players 0 and 1 are Aria's music and jingles). */
+/* Aria player -> Fusion group; 0xFF: not one of his effects (player 0 is Aria's music).
+ * Round 6 (lane E, m8-soma-engine-r6.md 5; the lead, 2026-11-20: "Souls don't make sounds like they are supposed to"):
+ * player 1 had no group, so every song of his on it was refused. Surveyed (tools/spikes/soma-mode/player1_survey.py:
+ * every id the unit names, every weapon's swing sound, the hit songs, the thrower's variant songs and the Siren's, by
+ * Aria's song table): three of his 114 songs are on player 1: the Gladiator's 0x15F (its landing and its bounce), Great
+ * Armor's 0x94 and Alura Une's heal 0x140. **Reading** (lane O2's for the last two, round 5, m8-soma-souls.md 26, now
+ * for all three here): player 1 takes player 2's group, Fusion's group 3 (her weapons, his swing), the one the other
+ * souls' songs use; Fusion's group 1 is its second music group and group 5 its sprites' and pause sounds'. */
+#ifdef SOMA_SND_MUT_PLAYER1_NONE    /* the soma-reds5e and soma-souls-blue checks' breakage: refused, as before round 6 */
 static const u8 group_of_player[8] = {0xFF, 0xFF, 3, 4, 2, 2, 7, 6};
+#else
+static const u8 group_of_player[8] = {0xFF, 3, 3, 4, 2, 2, 7, 6};
+#endif
 
 /* m5: his sounds' volume (numbers.h SOMA_SND_VOL): Fusion's per-track volume byte (TrackVariables +5, 0x40 = as
  * recorded; mf audio_wrappers.c unk_2d90 is Fusion's own way of setting it), with the recompute flag (+0 bit 2), on
@@ -362,9 +373,9 @@ void soma_snd_song(u32 id)
     play(id);
 }
 
-/* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (2-7): for the blue
- * souls' songs Aria plays on its player 1, which group_of_player gives no group (Alura Une's heal 0x140, Great Armor's
- * 0x94). Reading: they take player 2's group, the one the other blue souls' songs use (Witch's, Bone Pillar's). */
+/* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (1-7). It served the
+ * blue souls' songs on Aria's player 1 while group_of_player gave that player no group; since round 6 it does (above),
+ * so blues.c plays them through soma_snd_song and nothing calls this; kept for a song wanted on another player's group. */
 void soma_snd_as(u32 id, u32 as)
 {
     play_on(id, group_of_player[as & 7]);   /* (round 5's integration: lane E's play_on, which takes the group) */
