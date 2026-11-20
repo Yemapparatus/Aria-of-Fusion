@@ -2153,3 +2153,33 @@ What this fixes:
   Bomber Armor is then a Power Bomb gate in the logic (`m8-soma-souls.md` 7).
 - **The canister stays whole, 16 x 32**, at every spot, its top behind the ceiling where a block is right above it (9
   of the 25 spots; `m8-soma-pickups.md` 27).
+
+## 2026-11-19: the souls that are his logical Wave Beam; any soul hits a wave gate
+
+> Here's the list of souls that will function logically as wave beam:
+>
+> Altair
+> Arachne
+> Axe Armor
+> Beam Skeleton
+> Demon Lord
+> Legion
+> Lightning Doll
+> NIghtmare
+> Siren
+> Tiny Devil
+> Valkyrie
+> Creaking Skull
+>
+> Allow any soul to hit it, from any angle, just no weapons from through the gate.
+
+What this fixes (it replaces the rule of "Soma's round 4 with parallel lanes" that only red souls passing through
+walls may hit a wave gate from behind, and lane O's list built from it, `m8-soma-souls.md` 7.4):
+
+- **In play:** any soul of his hits a wave gate's switch from either side and from any angle. His weapons (the
+  swing, a thrown weapon) still never hit it from the gate's far side, through the gate.
+- **In the logic:** his Wave Beam is these twelve souls and only these: Altair, Arachne, Axe Armor, Beam Skeleton,
+  Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie, Creaking Skull. A wave gate approached
+  from its far side asks for one of them (and wherever else the seed's logic asks for the Wave Beam).
+- **Reading (to be confirmed):** a listed soul counts in the logic only once it is built on the station; until then
+  the logic does not count it.
