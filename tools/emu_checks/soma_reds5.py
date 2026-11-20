@@ -43,6 +43,11 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      vertical speed falls by Aria's gravity, and on the floor it springs again, a hop (-1 px a frame) or a leap (-5
      to -4); on frame 160 it fades, 16 frames, and goes; its OAM the sprite data's frame by its vertical speed
      (mirrored while it moves right), frame 10 every other frame as it fades; Aria's 0x19C the frame after the press.
+  E  Altair (byte 20), the sprite kept where the eagle is made: MP falls by 22; its place by its age is Aria's
+     measured (still 32 frames where it was made, 20 px in front and 26 up, then 2.5 px a frame forward); the sprite
+     is hit once, on frame 32, when its box goes live; it goes the frame it is 24 px off the screen; its OAM the sprite
+     data's animations 1, 2 and 0 by its age, mirrored thrown right; Aria's 0xD6 the frame after the press and 0xEE at
+     its first wing beat.
   W  The Student Witch (byte 15). A wall on its way: the floor's own clip value put 72 px before him at his middle's
      height, and in the floor's row between them (room 21 has a two-cell hole where the cat lands). UP+B: MP falls by 20; one slot is the cat (kind 0x1D), made 8 px in front and 26 px up and moved on the
      throw's frame (Aria's frame 0: 2 px forward, 0.125 down); 2 px a frame forward while it runs; it lands with Aria's
@@ -60,6 +65,7 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   catfloat  REDS_MUT_CAT_FLOAT: the cat meets no floor or wall.
   webloose  REDS_MUT_WEB_LOOSE: the web and the mud fly on through what they hit.
   fleaflat  REDS_MUT_FLEA_FLAT: the flea never springs.
+  eaglestill REDS_MUT_EAGLE_STILL: the eagle never flies.
 """
 import json
 import math
@@ -72,8 +78,10 @@ from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s
                              SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS)
 from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE
 
-GHOST, DEVIL, CAT, ARACHNE, MUDMAN, FLEAMAN = 10, 12, 15, 16, 21, 17   # equipped bytes
-K_GHOST, K_DEVIL, K_CAT, K_WEB, K_FLEA = 0x1B, 0x1C, 0x1D, 0x1E, 0x1F
+GHOST, DEVIL, CAT, ARACHNE, MUDMAN, FLEAMAN, ALTAIR = 10, 12, 15, 16, 21, 17, 20   # equipped bytes
+K_GHOST, K_DEVIL, K_CAT, K_WEB, K_FLEA, K_EAGLE = 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20
+# Aria, measured (red_soul.py "Altair", thrown left): its x relative to his exact place by frame (26 px up throughout)
+EAGLE_ARIA = {0: -20.25, 31: -20.25, 32: -20.25, 35: -27.75, 40: -40.25, 50: -65.25, 60: -90.25, 80: -140.25}
 # Aria, measured (red_soul.py "Fleaman", thrown left): its place relative to his exact place, frames 0-3 and 10
 FLEA_ARIA = {0: (-9.75, -25.875), 1: (-11.25, -25.625), 2: (-12.75, -25.25), 3: (-14.25, -24.75), 10: (-24.75, -17.75)}
 THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B (Arachne 6, Mudman 7)
@@ -94,7 +102,8 @@ DEVIL_H = [0x9800, 0x8000, 0x6800]
 DEVIL_FRAMES = [14, 12, 10]
 MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "REDS_MUT_SEEK_STRAIGHT",
         "silent": "SOMA_SND_MUT_REDS", "catfloat": "REDS_MUT_CAT_FLOAT",
-        "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT"}
+        "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT",
+        "eaglestill": "REDS_MUT_EAGLE_STILL"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -706,6 +715,66 @@ def part_flea(p, img, want):
     return r
 
 
+def part_eagle(p, img, want):
+    """Altair's eagle: its place by its age (Aria's measured), its box live once it flies, songs, pictures."""
+    t = p.t
+    parts, anims = sprite_frames(img, p.delta, 10)
+    a1, a2 = sum(d for _, d in anims(1)), sum(d for _, d in anims(2))
+    fly = a1 + a2
+    r = {"fly": fly}
+    want(fly == 32, "E: animations 1 and 2 are not 32 frames (Aria's eagle flew from frame 33): %d", fly)
+
+    def keep():
+        hx, hy = him(t)
+        keep_on(t, (hx - 20) * 4, (hy - 26) * 4)       # on the place it is made: met only once it flies
+        t.write(ENEMY + 0x32, 8, 30)
+        t.write(ENEMY + 0x14, 16, max(t.read(ENEMY + 0x14, 16), 500))
+    hx, hy, mp0, rows = throw(p, ALTAIR, 80, 110, keep)
+    want(mp0 - rows[1]["mp"] == 22, "E: UP+B did not throw for its cost (22): MP %d -> %d", mp0, rows[1]["mp"])
+    tr = tracks(rows, K_EAGLE)
+    want(len(tr) == 1, "E: not one eagle: %r", sorted(tr))
+    if len(tr) != 1:
+        return r
+    (k, life), = tr.items()
+    exp = {a: -20.0 - (2.5 * (a - fly) if a > fly else 0) for a in range(200)}
+    want(all(abs(exp[a] - 0.25 - v) < 1e-6 for a, v in EAGLE_ARIA.items()), "E: the rule is not Aria's measured")
+    bad = [(f, (s["x"] - (hx << 10)) / 1024, exp[s["age"]]) for f, s in life
+           if (s["x"] - (hx << 10)) / 1024 != exp[s["age"]] or s["y"] != (hy - 26) << 10]
+    want(not bad and life[0][0] == 0, "E: its place is not the rule: %r", bad[:3])
+    dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
+    r["dealt"] = dealt
+    want(len(dealt) == 1 and dealt[0][0] == fly, "E: the sprite on its place is not hit once, on frame %d: %r", fly,
+         dealt)
+    last_f, last = life[-1]
+    cam = rows[last_f]["cam"]
+    gone = next((a for a in range(last["age"], 200) if (hx + int(exp[a] // 1)) - cam[0] < -24), None)
+    r["last"] = (last_f, gone)
+    want(gone is not None and last["age"] == gone - 1, "E: it does not go the frame it is 24 px off the screen: %r",
+         r["last"])
+    obad = []
+    for f, s in life[:-1]:
+        q = rows[f + 1]
+        a = s["age"]
+        fr = anim_at(anims(1), a) if a < a1 else anim_at(anims(2), a - a1) if a < fly else \
+            anim_at(anims(0), (a - fly) % sum(d for _, d in anims(0)))
+        x, y = (s["x"] >> 10) - q["cam"][0], (s["y"] >> 10) - q["cam"][1]
+        exp_o = sorted(e for e in [(x + a_, y + b, w, h, fl) for a_, b, w, h, fl in pieces(mirrored(parts(fr), s["right"]))]
+                       if -64 < e[0] < 240 and -64 < e[1] < 160)
+        got = sorted((x, y, w, h, fl) for x, y, w, h, tl, fl, sm in q["oam"])
+        if got != exp_o:
+            obad.append((f + 1, got, exp_o))
+    r["oam_bad"] = obad[:2]
+    want(not obad, "E: OAM is not the sprite data's frames on %d frames: %r", len(obad), obad[:1])
+    wing = fly + 7                                      # anim 0's entry 2 (after 5 + 2 frames): the first wing beat
+    r["snd"] = (rows[1]["snd"], rows[wing]["snd"])
+    want(rows[1]["snd"] == 0xD6 and rows[wing]["snd"] == 0xEE, "E: not Aria's 0xD6 at the throw and 0xEE at its first "
+         "wing beat (frame %d): %r", wing, r["snd"])
+    for _ in range(20):
+        hold_him(t)
+        t.run(1)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5")
@@ -730,6 +799,7 @@ def session(img_path, out, want):
         res["A"] = part_web(p, img, want, ARACHNE)
         res["M"] = part_web(p, img, want, MUDMAN)
         res["F"] = part_flea(p, img, want)
+        res["E"] = part_eagle(p, img, want)
     finally:
         t.close()
     return res

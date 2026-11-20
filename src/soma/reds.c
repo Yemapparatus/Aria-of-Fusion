@@ -67,6 +67,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define K_CAT 0x1D                                       /* the Student Witch's cat */
 #define K_WEB 0x1E                                       /* Arachne's web, Mudman's mud (the variant +0xE) */
 #define K_FLEA 0x1F                                      /* Fleaman's flea */
+#define K_EAGLE 0x20                                     /* Altair's eagle */
 
 #define PX(n) ((s32)(n) << 10)
 #define T_FIRST 0x80                                     /* the red souls' tiles: columns 0x80-0x9C of rows 4 and 5 */
@@ -158,6 +159,7 @@ extern void soma_a_red_cat_use(void);                    /* cvaos SkillStudentWi
 extern const u8 soma_a_cat_probe[];                      /* its room move's probe table (cvaos 0x084F12BC) */
 extern void soma_a_red_web_use(void);                    /* cvaos SkillArachneUse (Arachne, Mudman) */
 extern void soma_a_red_flea_use(void);                   /* cvaos SkillFleamanUse */
+extern void soma_a_red_eagle_use(void);                  /* cvaos SkillAltairUse */
 extern const u8 soma_a_flea_probe[];                     /* its room move's probe table (cvaos 0x084F13BE) */
 extern u32 sc_red_target(u32 i);                         /* combat.c: a sprite a seeking soul may choose */
 extern volatile u8 sa_gSpriteData[];
@@ -1991,6 +1993,88 @@ static u32 flea_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 
     return slot;
 }
 
+/* ---- Altair (canister 9; cvaos SkillAltairUse 0x08027A04, read whole; measured) ----
+ * An eagle (soul graphics entry 10) made 20 px in front of his whole pixel and 26 px up, facing against him (its sprite
+ * faces left), song 0xD6. It appears where it was made: animation 1 to its end (26 frames), then animation 2 (6
+ * frames) flashing between its palette and another (OAM rows 2 and 4 by turns: not built, a Reading: it is drawn in
+ * its own colours), then flies straight forward at 2.5 px a frame (sub_0806D430 with its vx of -2.5, mirrored), animation
+ * 0 looped, playing song 0xEE while that animation is at its entry 2 (a wing beat). Its box 32 x 16 (0x1020F8F0: x -16,
+ * y -8), mirrored by its facing, live only once it flies. More than 24 px off the screen it is deleted at once
+ * (sub_0806D128(e, 2)). Measured thrown left: at (-20.25, -26) from his exact place to frame 32, moving from 33
+ * (-27.75 on 35, -40.25 on 40, -140.25 on 80); state 2 on frames 26-31, flying from 32.
+ * Its place and picture are closed forms of its age: x, y where it was made (dx, dy); no state kept. */
+#define EAGLE_GFX 10
+#define EAGLE_FRONT 20
+#define EAGLE_UP 26
+#define EAGLE_V 2560                                     /* 0xFFFD8000: 2.5 px a frame */
+#define EAGLE_MARGIN 24
+#define SND_EAGLE 0xD6
+#define SND_EAGLE_WING 0xEE
+
+static u32 eagle_flies(void)                             /* the age it flies from: animations 1 and 2 */
+{
+    const u8 *spr = sprite_of(EAGLE_GFX);
+    return anim_len(spr, 1, 0xFF) + anim_len(spr, 2, 0xFF);
+}
+
+static void eagle_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    sp->x = sp->dx = hx + (sp->right ? PX(EAGLE_FRONT) : -PX(EAGLE_FRONT));
+    sp->y = sp->dy = hy - PX(EAGLE_UP);
+    soma_snd_soul(SND_EAGLE, 1);
+}
+
+/* Its anim 0 entry at the frames t since it flies (looped), for the wing beat. */
+static u32 anim_entry(const u8 *sprite, u32 anim, u32 t)
+{
+    const u8 *an = anim_of(sprite, anim);
+    u32 n = rd16(an), i, acc = 0, len = anim_len(sprite, anim, 0xFF);
+    t = len ? t % len : 0;
+    for (i = 0; i < n; i++) {
+        acc += an[4 + 4 * i + 1];
+        if (t < acc)
+            return i;
+    }
+    return n - 1;
+}
+
+static void eagle_step(u32 k, volatile struct Spear *sp)
+{
+    u32 fly = eagle_flies();
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+#ifndef REDS_MUT_EAGLE_STILL    /* the soma-reds5 check's breakage: the eagle never flies */
+    if (sp->age > fly)
+        sp->x = sp->dx + (s32)(sp->age - fly) * (sp->right ? EAGLE_V : -EAGLE_V);
+#endif
+    if (off_screen(sp->x >> 10, sp->y >> 10, EAGLE_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->age >= fly) {
+        if (anim_entry(sprite_of(EAGLE_GFX), 0, sp->age - fly) == 2 && sp->age > fly)
+            soma_snd_soul(SND_EAGLE_WING, 0);
+        missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+        aria_box(k, sp->x >> 10, sp->y >> 10, -16, -8, 32, 16, sp->right, 0, 0);    /* 0x1020F8F0 */
+    }
+}
+
+static u32 eagle_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(EAGLE_GFX);
+    u32 k, a1 = anim_len(spr, 1, 0xFF), fly = eagle_flies(), f;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        if (sp->on != K_EAGLE || !sp->drawn)
+            continue;
+        f = sp->age < a1 ? anim_frame(spr, 1, sp->age) : sp->age < fly ? anim_frame(spr, 2, sp->age - a1)
+            : anim_loop(spr, 0, sp->age - fly);
+        slot = frame_put(pl, spr, f, (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(), sp->right, slot, prio);
+    }
+    return slot;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -2005,6 +2089,8 @@ u32 reds5_kind(u32 fn)
         return K_WEB;
     if (fn == ((u32)soma_a_red_flea_use | 1))
         return K_FLEA;
+    if (fn == ((u32)soma_a_red_eagle_use | 1))
+        return K_EAGLE;
     return 0;
 }
 
@@ -2018,6 +2104,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         web_begin(sp, hx, hy);
     else if (kind == K_FLEA)
         flea_begin(sp, hx, hy);
+    else if (kind == K_EAGLE)
+        eagle_begin(sp, hx, hy);
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -2030,6 +2118,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         web_step(k, sp);
     else if (sp->on == K_FLEA)
         flea_step(k, sp);
+    else if (sp->on == K_EAGLE)
+        eagle_step(k, sp);
     else
         sp->on = 0;
 }
@@ -2037,7 +2127,7 @@ void reds5_step(u32 k, volatile struct Spear *sp)
 u32 reds5_gfx(u32 kind)
 {
     return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : kind == K_CAT ? CAT_GFX : kind == K_WEB ? web_variant()[0xC]
-           : kind == K_FLEA ? FLEA_GFX : 0;
+           : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX : 0;
 }
 
 u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
@@ -2050,5 +2140,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return web_plan((struct Plan *)pl, sp0, slot, prio);
     if (kind == K_FLEA)
         return flea_plan((struct Plan *)pl, sp0, slot, prio);
+    if (kind == K_EAGLE)
+        return eagle_plan((struct Plan *)pl, sp0, slot, prio);
     return slot;
 }

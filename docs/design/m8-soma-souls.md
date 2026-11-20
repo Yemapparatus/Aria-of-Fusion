@@ -1201,3 +1201,21 @@ wall; its gravity; on landing a hop or a leap of Aria's sizes (the station's cha
 frame 160 and goes on 176; its OAM the sprite data's frame by its speed, mirrored as it moves right; 0x19C the frame
 after the press. **Not built:** the fading sparkles (Aria's common particle sheet). Mutation `fleaflat`
 (`REDS_MUT_FLEA_FLAT`: it never springs).
+
+### 14.7 Altair (canister 9; built)
+
+Aria (`SkillAltairUse` 0x08027A04, read whole; `red_soul.py Altair`, VERIFIED): cost 22, 3 at once, multiplier 95,
+element 0. Not a seeker (section 3 had "eagles that fly at enemies"): an eagle (soul graphics entry 10) made 20 px in
+front of his whole pixel and 26 px up, facing against him (its sprite faces left), song 0xD6. It appears where it was
+made, animation 1 to its end (26 frames), then animation 2 (6 frames) flashing between OAM palette rows 2 and 4 every
+two frames, then flies straight forward at 2.5 px a frame, animation 0 looped, song 0xEE while that animation is at its
+entry 2 (a wing beat). Its box 32 x 16 (0x1020F8F0) live only once it flies. More than 24 px off the screen it is
+deleted at once. Measured thrown left: at (-20.25, -26) from his exact place through frame 32, moving from 33 (-27.75 on
+35, -140.25 on 80); state 2 on frames 26-31.
+
+On the station (`reds.c` `eagle_*`, kind 0x20, a closed form of its age; VERIFIED by `soma-reds5` E on both bases): its
+place Aria's measured on every frame; the sprite kept where it is made hit once, on frame 32 when its box goes live;
+gone the frame it is 24 px off the screen; its OAM the sprite data's animations by its age, mirrored thrown right; 0xD6
+the frame after the press, 0xEE at its first wing beat (frame 39). **A Reading:** the flash of animation 2 (Aria's row 4)
+is not drawn: the station's row 4 is not Aria's. Altair is one of the lead's twelve Wave Beam souls (7.4). Mutation
+`eaglestill` (`REDS_MUT_EAGLE_STILL`: it never flies).
