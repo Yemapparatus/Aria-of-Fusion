@@ -142,7 +142,8 @@ static u32 fusion_prio(u32 a)
     return p > 255 ? 255 : p;
 }
 
-static void play(u32 id)
+/* id on its Aria player's group, or on group `to` when it is not 0xFF (his menu's sounds: soma_snd_menu). */
+static void play_on(u32 id, u32 to)
 {
 #if SOMA_SND_MUTATE != 1
     const u8 *h;
@@ -156,7 +157,7 @@ static void play(u32 id)
         return;
     }
     h = (const u8 *)sa_a_gSongTable[id * 2];
-    g = group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
+    g = to != 0xFF ? to : group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
     if (g == 0xFF) {
         SND_REFUSED++;
         return;
@@ -190,7 +191,13 @@ static void play(u32 id)
     SND_LAST = (u16)id;
 #else
     (void)id;
+    (void)to;
 #endif
+}
+
+static void play(u32 id)
+{
+    play_on(id, 0xFF);
 }
 
 /* An action of his, on the frame it happens (soma.c). */
@@ -278,10 +285,22 @@ void soma_snd_id(u32 id)
 }
 #endif
 
-/* m9 his menu (amenu.c): one of Aria's songs by its id (the menu's 0xEF-0xF8, on Aria's player 5). */
+/* m9 his menu (amenu.c): one of Aria's songs by its id (the menu's 0xEF-0xF8, on Aria's player 5).
+ * Round 5 (the lead, 2026-11-20: "If you access the pause menu in Soma's landing pose, the sound doesn't work";
+ * m8-soma-engine-r5.md 9). Aria's player 5 is Fusion's group 2, his movement's (his landing's 187 among them), and
+ * Fusion's pause freezes the groups of mask 0x4D (0, 2, 3, 6: mf music_wrappers.c, read) that are playing, marking
+ * them (+0x1E bit 0) so that nothing starts on them until it resumes: a pause during his landing sound left every
+ * sound of his menu refused (measured: tools/spikes/soma-mode/land_pause.py, four presses, four refused). His menu's
+ * sounds now go to group 5, the one Fusion's own pause screen plays its sounds on (its map cursor 0x11B, its 0x202;
+ * mf sound_entries.s, read), which the pause never freezes. */
+#define MENU_GROUP 5
 void soma_snd_menu(u32 id)
 {
+#ifdef SOMA_MUT_MENU_SND_GROUP2     /* the soma-fixes-1118 check's breakage: on his movement's group, as before */
     play(id);
+#else
+    play_on(id, MENU_GROUP);
+#endif
 }
 
 /* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */

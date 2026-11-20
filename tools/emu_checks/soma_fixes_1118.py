@@ -33,6 +33,9 @@ The third notes (2026-11-19, m8-soma-mode.md 56) added to the same session:
             px or more in 20 frames).
   pillar    Sector 2 room 11 (Fusion's door load): put on its waiting pillar (sprite 0xA7), Buer on: the pillar is
             extending (pose 2) and solid (SSC_SOLID) within 60 frames.
+  pause     (round 5, the lead, 2026-11-20) a jump, START on the frame he lands: his landing sound (187) frozen by the
+            pause on Fusion's group 2 (the case); DOWN in his menu starts its cursor sound (0xF1) on group 5, which
+            plays (sound.c: one started, none lost); B back to play.
 
 Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the check fail):
   caa       SOMA_MUT_SWING_CAA_ONCE: the action set once a frame, as before: swing fails.
@@ -46,6 +49,7 @@ Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the chec
   pillar    SOMA_MUT_BUER_NO_PILLAR: the wheels leave pillars alone: pillar fails.
   panther   SOMA_MUT_PANTHER_SHORT: the dash's probe 1 px past his edge: panther fails.
   skula     SOMA_MUT_PANTHER_NO_SKULA: Skula does not free the panther in water (round 5): wet fails.
+  menusnd   SOMA_MUT_MENU_SND_GROUP2: his menu's sounds on his movement's group, as before (round 5): pause fails.
 """
 import json
 import os
@@ -63,7 +67,72 @@ MUT_DEFINES = {"caa": "SOMA_MUT_SWING_CAA_ONCE", "hop": "SOMA_MUT_NO_HOP", "soun
                "recharge": "SOMA_MUT_RECHARGE_TEXT", "top": "SOMA_MUT_SWING_TOP_ONLY", "roff": "SOMA_MUT_BUER_R_OFF",
                "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE",
                "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT",
-               "skula": "SOMA_MUT_PANTHER_NO_SKULA"}
+               "skula": "SOMA_MUT_PANTHER_NO_SKULA", "menusnd": "SOMA_MUT_MENU_SND_GROUP2"}
+def land_pause(t, img, out, want):
+    """Round 5 (the lead, 2026-11-20: "If you access the pause menu in Soma's landing pose, the sound doesn't work";
+    m8-soma-engine-r5.md 9): a jump, START on the frame he lands (his landing sound, Aria's 187, still playing on
+    Fusion's group 2, which the pause freezes: the reference that the case is the lead's), then DOWN in his menu: its
+    sound (Aria's 0xF1) starts (sound.c's count of sounds started up one, none lost) on group 5, Fusion's pause sounds'
+    group, which plays it; B back to play."""
+    rom = open(img, "rb").read()
+
+    def track(g):
+        o = TRACK_TABLE - 0x08000000 + 12 * g
+        return int.from_bytes(rom[o:o + 4], "little")
+    r = {}
+    t.keys("none")
+    t.run(30)
+    t.keys("A")
+    t.run(12)
+    t.keys("none")
+    for _ in range(120):
+        t.run(1)
+        if t.read(GROUNDED, 8):
+            break
+    t.keys("START")
+    t.run(2)
+    t.keys("none")
+    t.run(60)
+    g2 = track(2)
+    r["frozen"] = {"hdr": t.read(g2 + 0x10, 32), "flags": t.read(g2, 8), "paused": t.read(g2 + 0x1E, 8),
+                   "last": t.read(SND + 0xA6, 16), "sub": t.read(SUBMODE, 16)}
+    n0, lost0 = t.read(SND + 0xA0, 16), t.read(SND + 0xA3, 8)
+    g5 = track(5)
+    flags = []
+    t.keys("DOWN")
+    for f in range(12):
+        if f == 2:
+            t.keys("none")
+        t.run(1)
+        flags.append(t.read(g5, 8))
+    r["press"] = {"started": t.read(SND + 0xA0, 16) - n0, "lost": t.read(SND + 0xA3, 8) - lost0,
+                  "last": t.read(SND + 0xA6, 16), "g5_hdr": t.read(g5 + 0x10, 32), "g5_flags": flags}
+    t.shot(os.path.join(out, "P-menu.png"))
+    t.keys("B")
+    t.run(2)
+    t.keys("none")
+    back = None
+    for f in range(120):
+        t.run(1)
+        if t.read(SUBMODE, 16) == 2:
+            back = f
+            break
+    r["back"] = back
+    fz, pr = r["frozen"], r["press"]
+    want(fz["sub"] != 2 and fz["hdr"] == SND + 16 * 2 and fz["flags"] & 2 and fz["paused"] & 1 and fz["last"] == 187,
+         "pause: his landing sound was not playing and frozen by the pause on group 2 (the case the check is for): "
+         "%r", fz)
+    want(pr["started"] == 1 and pr["lost"] == 0 and pr["last"] == 0xF1 and pr["g5_hdr"] == SND + 16 * 5
+         and any(f & 2 for f in pr["g5_flags"]), "pause: his menu's cursor sound did not start on group 5 and play: %r",
+         pr)
+    want(back is not None, "pause: B did not return to play")
+    return r
+
+
+TRACK_TABLE = 0x080A8CDC                 # mf sMusicTrackDataRom (symbols.txt; Fusion's half is not moved), 8 x 12 B
+SND = 0x030062C0                         # sound.c: 16 B a group's header copy; +0xA0 started, +0xA3 lost, +0xA6 last
+GROUNDED = 0x03006002                    # soma.c struct SomaState +2
+SUBMODE = 0x03000BE0                     # mf gSubGameMode1: 2 in play
 CLIP = (0x0300009C, 0x030000A0)          # gBackgroundsData.pClipDecomp, .clipdataWidth
 SHOT_BLOCK = 0x50
 SPEED_BLOCK = 0x58                       # mf behaviour SPEED_BOOST_BLOCK_NO_REFORM (the MARS ROM's behaviour table)
@@ -454,6 +523,7 @@ def session(img, out, want):
         r["panther"] = panther(t, out, want)
         r["wet"] = wet_souls(t, out, want)
         r["pillar"] = pillar(t, out, want)
+        r["pause"] = land_pause(t, img, out, want)
         h, j = r["pocket_hop"], r["pocket_jump"]
         cols = h["built"]["hole_cols"]
         want(cols[0] <= h["end_cell"][0] <= cols[1] and h["end_cell"][1] == h["built"]["mouth_row"] and h["grounded"]
