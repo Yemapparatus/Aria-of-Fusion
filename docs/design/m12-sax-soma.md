@@ -247,13 +247,13 @@ owner record (its hit callback decides the arrow's stop; mtx0 gives the mirror m
 souls** (on lane O's branch: the Ghost, the Tiny Devil and later ones) keep a trail and a fraction at 0x03006600 + 8k
 and 0x03006630 + 2k, picture frames at 0x0300675C + 4k and a target at 0x03006774 + k, by slot index (lane O's notes).
 After the merge the mirror's slots 4 and 5 would share his slots 4 and 5's. The mirror gets its own copy: **IWRAM
-0x03006C60-0x03006CBF** (lane S's range, 96 bytes: 16 a slot for slots 0-5, in lane O's own order: trail 8, fraction 2,
-frames 4, target 1, one spare), reserved now and given to lane O's code by a pointer in its owner record (asked of
+0x03006C60-0x03006CBF** (lane S's range, 96 bytes: 16 a slot for slots 0-5, in lane O's own order: +0 the trail, two
+u32; +8 the picture frames, u32; +0xC the 16.16 fraction, u16; +0xE the target, u8; +0xF spare), reserved now and given to lane O's code by a pointer in its owner record (asked of
 lane O, 2026-11-19). Until `reds_owner` is merged nothing writes it; on this branch no soul the mirror can throw
 uses that state (the round-5 souls are not on it).
 
-**The owner record as lane O builds it** (agreed 2026-11-20, lane O's branch `claude/r5-souls-red-3f0d7b`; not on this
-branch): `reds.c` `void reds_owner(const struct RedOwner *o)`, set before and cleared (0) after the mirror's calls,
+**The owner record as lane O built it** (agreed 2026-11-20; committed on lane O's branch `claude/r5-souls-red-3f0d7b`
+at ffe0269, `m8-soma-souls.md` 14.13 there, its check `soma-reds5` step O; not on this branch): `reds.c` `void reds_owner(const struct RedOwner *o)`, set before and cleared (0) after the mirror's calls,
 the pointer kept at IWRAM 0x03006DC0 (lane O's). `struct RedOwner`: +0 the six slots (`struct Mir` +0x100), +4 six u32
 hit masks (the mirror's hit sets bit 0 when a box meets him: **IWRAM 0x03006CC0-0x03006CD7**, lane S's range, reserved),
 +8 the side state (0x03006C60), +0xC the hit callback (`worth` bit 31 = Cockatrice's freeze), +0x10 the hero's middle in
