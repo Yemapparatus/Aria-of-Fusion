@@ -2656,3 +2656,6 @@ Mandragora's end uses Fusion's Power Bomb explosion, 40.1) for the blasts.
   Body, IWRAM 0x03006DD4-0x03006DDB (`m3-heroes.md` 6). `soma.c` exports `soma_body_begin` (combat.c's throw) and
   `soma_liquid_px` (reds.c's fish); `soma_gfx.c` shows no flash while Fusion's invincibility timer is a body soul's
   count.
+- **The suite** on this branch at 5d50a16 (lane O4's d0f98be and lane I's 5497be4 merged; `make test JOBS=6`): 243 unit
+  tests OK and all 327 emulator checks passed, no re-run needed (VERIFIED). Mutation results in `build/mut-o5-<name>/`
+  (not committed); the test images removed.
