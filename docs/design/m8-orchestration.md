@@ -266,3 +266,140 @@ kick's blocks) and B (bosses). E (engine), P (pickups, the walker, the logic) an
 (the app runs five sessions at once); they branch from `m1/crossing-prototype` as it is when they start. The lead's
 notes from playing round 4 go to the lane that owns the code as they come. Lane R publishes its interface in the shared
 notes (`lane-R-elements.md`) for O, O2, B and S; lane I merges R first.
+
+### 13.2 Round 5 overnight (2026-11-20): the lead's notes from round 4, by lane
+
+The lead played round 4's image, wrote 31 notes and asked for round 5 to be finished overnight and round 6 planned
+(`00-lead-directives.md`, "2026-11-20", 4686185). Each note went to the lane owning the code, on that lane's round-5
+branch; lane I merges the branches as they come and again at each new head. Two lanes were added: O2b (lane O2 ran out
+of context; it continues from O2's 55f0813) and M2 (his menu and the Doppelganger; round 4's lanes M and D are closed).
+
+| Lane | Branch | Round 5's own piece | The lead's notes tonight |
+|---|---|---|---|
+| R | `claude/r5-elements-383004` | done at a6d23d8 | what blocks Samus's shots blocks his attacks (Arachnus's shell, Nettori's plasma beam, the Sector 1 bulls and stabilizer shells); Rippers hurt only by his Screw Attack; damage scaling measured (a balance target goes to the lead); a sword's element sound on the hit |
+| E | `claude/r5-engine-ac1797` | done at c5b3af3 | a red soul's end lag cancelled by the back-dash; the water's splash; Hippogryph's ceiling bonk; Black Panther under water with Skula; Catoblepas in mid-air; Mandragora while crouched; his slide breaks beam blocks; the pause sound after his landing pose (with M2) |
+| B | `claude/r5-bosses-4df821` | done at 23d777e | the lag: Serris, Nettori, Nightmare, Sector 4 |
+| O | `claude/r5-souls-red-3f0d7b` | twelve souls at ffe0269; part 2 goes on | Mandragora (50 MP, the Power Bomb's explosion, the whole screen); Waiter Skeleton and Killer Doll draw the enemies; the red souls' sounds; a thrown soul flies on when the set changes |
+| O2 | `claude/r5-souls-other-8f4d1f` | done at 55f0813 (out of context) | none |
+| O2b | from O2's 55f0813 | the companion drawer and the 13 blue souls of `m8-soma-souls.md` 19 | the blue and yellow souls' sounds |
+| P | `lane-p-r5` | done at 04ce25c | canisters break by a hit; the pickup banner in one line if it fits; the Kagos of Sector 5 gone with Mandragora; Galamoth at once; the slide in the logic |
+| M2 | new, from m1 at 4686185 | none | the Doppelganger's set shown on screen and switchable from the equip page; a consumable's sound; the pause sound after his landing pose; the Rune Ring |
+| S | `claude/r5-sax-soma-ae3a1b` | the fight at ee97e47; its list goes on | the mirror's Slime, Mandragora, guardian souls and sounds |
+| I | `claude/eager-lichterman-fc5181` | merges R, B, E, O and S (with the `reds_owner` switch), O2, P, then each new head | the suite; at the end the merge into `m1/crossing-prototype` and `make samus-mode` (a Reading of "finishing Round 5", directives) |
+
+The charge beam equivalent is the lead's choice (14.2); nothing is built for it before the answer.
+
+## 14. Round 6 planned (2026-11-20; ready to start on the lead's word)
+
+Round 6 is what round 5 leaves after the night, the lead's answers below, and the lead's notes from playing round 5's
+image, which go first to the lane owning the code, as in rounds 3 to 5. **This section is a draft until morning:** the
+table is settled from the lanes' final reports (13.2) when the lead checks in.
+
+### 14.1 Questions for the lead
+
+1. **A charge beam equivalent for bosses** (14.2): a heavy-weapon requirement, a charged swing, or both.
+2. **Nightmare's gravity: answered** in lane B's session (2026-11-20: "Slow soma, but not make thrown souls fall");
+   lane B built it that night (`m8-soma-bosses.md` 10.10, its own directives entry on `claude/r5-bosses-4df821`).
+3. **The Omega's swipe before its X** (lane B, Reading): it takes his HP to 1, as it takes her energy, and the X gives
+   back his maxima. Confirm?
+4. **The damage scale** (lane R, `m11-soma-elements.md` 9 on `claude/r5-elements-383004` at 4a7f400; lane B 10.6).
+   - Measured: no plain defect; each rule is applied once, and the 1s are Aria's own floors. The cause is a spread:
+     - his swing is his Aria ATK / 10 everywhere: at level 1 the Knife 1.5 a hit, the Short Sword 1.8, Durandal 6.8,
+       Claimh Solais 10.9; each area's toughest enemies (90-135 HP) take 60-90 Knife swings;
+     - his red souls are pegged to Samus's missile (the spear 10, Mandragora 88);
+     - on bosses a swing is / 2 (heavy weapons 34-79 a hit);
+     - from Sector 4 on, the station's median enemy (6-10 HP) dies in 1-2 Durandal hits, where its castle areas' median
+       takes 3-8;
+     - damage taken follows the castle by area and looks as intended.
+   - At full health (lane B): Ridley takes about 300 of his hits, mostly out of reach; the Omega about 7.5 minutes with
+     45-HP swipes; a level-1 Soma dies in a few touches.
+   - Lane R's options (none built):
+     1. a per-area scale for his damage out, as his damage in already has, so each area paces like its castle areas;
+     2. red and blue souls on the swing's scale instead of the missile's (the spear 1.9, as before 2026-11-18);
+     3. a lower divisor for swings alone (5: Knife 3, Claimh Solais 22);
+     4. bosses scaled by their own health instead of one constant (it meets the charge beam question).
+   - 1 and 4 go together; 2 and 3 are alternatives.
+4b. **Mandragora while crouched** (lane E, measured in Aria with `tools/spikes/soma-mode/upb_again.py` on
+   `claude/r5-engine-ac1797`; the station does the same):
+   - crouched, then UP+B with DOWN let go: he stands and throws on that frame (the standing throw);
+   - DOWN+B while crouched: the crouched swing;
+   - DOWN, UP and B held together (a keyboard can, a GBA d-pad cannot): the crouched swing, no throw.
+   So Aria has no way to throw a red soul while staying crouched; on a keyboard the third case is likely what the lead
+   met. Options (none built):
+     1. DOWN+UP+B throws from the crouch, staying crouched (a keyboard or a pad that allows both directions only);
+     2. DOWN+B throws the red soul while crouched instead of the crouched swing, when one is equipped and the throw is
+        possible;
+     3. R+B or L+B while crouched throws from the crouch (R is the blue souls' key, L the back-dash);
+     4. as Aria (UP+B from a crouch stands and throws in one press), also allowed in a one-block tunnel where he cannot
+        stand (today nothing happens there).
+   And: Mandragora only, or every red soul?
+4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
+   Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
+   kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
+5. **The SA-X's monster and Core-X with Soma** (lane S, `m12-sax-soma.md` 9): today only a heavy weapon hurts the
+   monster, on no boss scale. Should the monster and its core take every weapon of his, on the bosses' scale?
+6. **Kicker Skeleton's spot** (lane P, `m8-soma-pickups.md` 29-31): the seed puts it in Sector 4 room 15, behind what
+   only the dive kick opens (by the logic's model). From New, the same seed would reach Zazabi and seven heavy weapons
+   before Mega-X. Tonight's slide breaking beam blocks may answer much of it (lane P counts it): the figures in the
+   morning.
+7. **The Readings recorded tonight** (`00-lead-directives.md`, 2026-11-20): what turns Samus's shots away turns his
+   attacks away; Rippers hurt only by Giant Ghost's body; Mandragora hits every enemy on the screen as a Power Bomb;
+   the dish and the doll draw the enemies that go for him; "finishing Round 5" merges it into m1.
+8. **The worktrees:** round 4's eight and round 5's eleven, kept until the lead says to remove them.
+
+### 14.2 A charge beam equivalent for bosses: the options
+
+What is built (VERIFIED by reading `src/soma/soma.c` `swing_hit`, `tools/soma_logic.py`, the user's Aria ROM's weapon
+records +8 through `soma_logic.heavy_weapons`):
+
+- A swing of a **heavy weapon** (Aria's class 1) counts as Fusion's **charged** beam against a sprite's weakness; every
+  other weapon's swing is an uncharged beam; his red souls are missiles. Bosses take his damage on their own scale
+  (`numbers.h` `BOSS_DMG_OUT_K`).
+- Class 1 is 22 of Aria's 59 weapons: Broadsword, Scimitar, Claymore, Great Sword, Joyeuse, Dainslef, Ascalon, Claimh
+  Solais, Final Sword, Bamboo Sword, Katana, Osafune, Onikiri, Kunitsuna, Yasutsuna, Muramasa, Hammer, Warhammer,
+  Excalibur, Tallhammer, Battle Axe, Death's Sickle. Class 0 (18 swords and knives, Vjaya among them), class 2 (11
+  spears and rapiers), class 3 (5 fists), class 4 (2 guns) and class 5 (Valmanway) are uncharged.
+- Mega-X, the Charge Beam's boss, takes any weapon as charged (`m8-soma-mode.md` 58), and the logic asks for a heavy
+  weapon before it (`m8-soma-bosses.md` 9.2): both stand, by the lead's two answers of 2026-11-19.
+- The Charge Core-X's spot gives him Vjaya, a class-0 sword (the Soma seed).
+
+**Option A: a heavy weapon is his Charge Beam.**
+- The logic asks for a heavy weapon before every boss Samus needs the Charge Beam for. The boss list would be read from
+  MARS's logic, ASSUMED to name them.
+- The lead chooses two things:
+  - **Which weapons count:** all 22 of class 1; the great swords alone (no katanas, hammers, axes or Death's Sickle);
+    or a list.
+  - **What the other weapons do to those bosses:** full damage (the requirement is only logic), part (half or a
+    quarter), or nothing (only heavy weapons and souls).
+- Cost: small, about 0.3 aw (ASSUMED): a boss rule in `boss.c` and rows in `soma_logic.py` `NEEDS`.
+- The placement must put a heavy weapon before each such boss; the logic checks it.
+
+**Option B: a charged swing.**
+- Holding B charges and letting go swings once as a charged beam, with any weapon.
+- The lead chooses:
+  - the charge time (Fusion's beam charges in about a second);
+  - the multiplier;
+  - whether it costs MP;
+  - whether it works in the air and crouched;
+  - the picture and sound: Fusion's charge glow and sound on him, or Aria's (Aria has no charged attack: a new move).
+- **Variant B1 (recommended):** the Charge Core-X's spot gives the charged swing in place of Vjaya, so it is Fusion's
+  Charge Beam item and the randomizer places it as MARS places the Charge Beam. The logic then needs nothing new.
+  Heavy weapons stay strong by their ATK and reach.
+- Cost: about 1-1.5 aw (ASSUMED): the hold and release in his attack state, the charge's picture and sound, its
+  weakness and damage, a check per stance.
+
+**Both:** B for every weapon and A's heavy rule kept as now (heavy swings already charged). Cost as B.
+
+### 14.3 Round 6 lanes (draft)
+
+| Lane | Piece | Model |
+|---|---|---|
+| I | The lead's notes from playing round 5's image, to the lane owning the code, first; the merges, the suite, the image | Opus (rows Sonnet) |
+| C (new) | The charge beam equivalent, by the lead's answer (14.2) | Opus |
+| O | The red souls round 5 leaves (of the 25 not built before tonight: Evil Butcher, Ripper, Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head, Disc Armor, Nightmare, Dryad, Werejaguar, Weretiger, Biphron, Skull Millione, Gladiator, Flame Demon, Red Minotaur, Balore, Killer Doll, Nemesis, Killer Mantle, Kyoma Demon, Chronomage), Super Missile souls first so the logic's list names working souls | Opus |
+| O2b | The blue souls round 5 leaves | Opus |
+| R | The damage target by the lead's answer (14.1, 4); the bosses' scale with lane B's figures | Opus |
+| B | Nightmare's gravity if the lead says so; the Omega's Ice step after the merge; the lag that tonight leaves | Opus |
+| S | The mirror's guardian souls and movement souls; the monster's scale by the lead's answer | Opus |
+| P | The walker on past Zazabi; the logic between rooms; Kicker Skeleton's spot by the lead's answer | Opus (runs Sonnet) |
+| E, M2 | What tonight leaves of their notes, and the lead's next notes | Opus |
