@@ -320,7 +320,16 @@ u32 sc_attacking(void) { return C.t && C.t <= C.n; }
  * swing ends here; its blade, box and shot go with it. Returns 1 if it ended. */
 u32 sc_bd_cancel(void)
 {
-    if (C.kind != 1 || !C.t || C.t > C.n)
+    /* Round 5 (the lead, 2026-11-20: "Red souls should have their end lag cancelable with backdash";
+     * m8-soma-engine-r5.md 14). Aria, measured (tools/spikes/soma-mode/upb_again.py CANCEL=3,41 ABIL=1): L during a red
+     * soul's throw does nothing (the spear's state 2 runs its 23 frames; L on its last is lost; m8-soma-engine-r3 1 had
+     * the same). **Reading:** the lead's rule over Aria's: the ground throw (kind 4) takes L as the ground swing does,
+     * on the same frames, and the soul thrown flies on. */
+    if ((C.kind != 1
+#ifndef SOMA_MUT_BDC_THROW_NONE     /* the soma-bdcancel check's breakage: the throw is not cancelled, as Aria and before */
+         && C.kind != 4
+#endif
+        ) || !C.t || C.t > C.n)
         return 0;
     C.t = 0;
     C.kind = 0;
