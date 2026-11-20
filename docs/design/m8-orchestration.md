@@ -298,8 +298,8 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
 ### 14.1 Questions for the lead
 
 1. **A charge beam equivalent for bosses** (14.2): a heavy-weapon requirement, a charged swing, or both.
-2. **Nightmare's gravity** (lane B, `m8-soma-bosses.md` 10): Samus is slowed and her missiles fall in it; he is not
-   slowed and his thrown souls fly straight. Build it for him?
+2. **Nightmare's gravity: answered** in lane B's session (2026-11-20: "Slow soma, but not make thrown souls fall");
+   lane B built it that night (`m8-soma-bosses.md` 10.10, its own directives entry on `claude/r5-bosses-4df821`).
 3. **The Omega's swipe before its X** (lane B, Reading): it takes his HP to 1, as it takes her energy, and the X gives
    back his maxima. Confirm?
 4. **The bosses at full health** (lane B, 10.6; for the balance): Ridley takes about 300 of his hits, mostly out of
