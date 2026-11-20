@@ -9,9 +9,10 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
      (tools/spikes/soma-mode/upb.py, the room of 0x8001): with no red soul, and with the Winged Skeleton and MP 0 (its
      cost is 12), UP+B is his ordinary swing (state 1, animation 4 standing; 8 in the air) and costs nothing; with
      MP 12 and 13 the spear is thrown. On the station: no soul and MP 0 start the ground swing (combat.c's attack
-     state kind 1 on the press frame, the swing's animation 4), MP unchanged; MP 80 throws (kind 4, MP 68); a red soul
-     the unit does not have (Red Minotaur, 48; Weretiger until lane O5, Ukoback until lane O4, the Bat until lane O's
-     round 3) does nothing (it would be thrown in Aria).
+     state kind 1 on the press frame, the swing's animation 4), MP unchanged; MP 80 throws (kind 4, MP 68). A red soul
+     the unit did not have did nothing (Red Minotaur until round 6, Weretiger until lane O5, Ukoback until lane O4, the
+     Bat until lane O's round 3); since round 6 every red soul is built, and the byte 56, one past Aria's last, is read
+     as no soul (combat.c sc_resolve): the ground swing at no cost, as with none.
   F  (round 5, docs/design/m8-soma-engine-r5.md 3.2 and 3.3; one tracer session) UP+B again at the soul's limit, for
      the Merman (byte 4, one at once: its five drops), the Axe Armor (byte 5: its record allows three, but Aria counts
      the axe and its two trail copies) and the Bomber Armor (byte 47: two, but Aria counts 2 to 4 for one bomb on its
@@ -361,22 +362,22 @@ def soma_faults(check="soma-faults", base=None):
             problems.append(msg % a if a else msg)
 
     u = {}
-    # lane O, round 3: the Bat (2) is built now (souls.c); lane O4 built Ukoback (28), lane O5 Weretiger (36, 40.30):
-    # Red Minotaur (48, 40.25) is not
-    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("unbuilt", 48, 80)):
+    # lane O, round 3: the Bat (2) is built now (souls.c); lane O4 built Ukoback (28), lane O5 Weretiger (36, 40.30), and
+    # round 6 Red Minotaur (48, the last red soul, m8-soma-souls.md 41.8): no red soul is left unbuilt. The step now
+    # throws the byte 56, one past Aria's last red soul, which combat.c sc_resolve reads as no soul (s < 0x38): his
+    # ground swing at no cost, as with none
+    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("pastlast", 56, 80)):
         u[label] = session_u(img, out, want, soul, mp, label)
     res["U"] = u
     res["F"] = session_f(img, out, want)
     judge_f(res["F"], want)
-    for label in ("none", "nomp"):
+    for label in ("none", "nomp", "pastlast"):
         q = u[label]
         want(q["press"]["kind"] == 1 and q["press"]["t"] == 1 and 4 in q["anims"] and q["mp"][1] >= q["mp"][0],
              "U %s: UP+B is not his ground swing as in Aria (kind 1 on the press frame, animation 4, no MP): %r",
              label, q)
     q = u["throw"]
     want(q["press"]["kind"] == 4 and q["mp"][0] - q["mp"][1] in (11, 12), "U throw: the spear was not thrown: %r", q)
-    q = u["unbuilt"]
-    want(q["press"]["kind"] == 0 and q["mp"][1] >= q["mp"][0], "U unbuilt: UP+B did something: %r", q)
 
     s = res["S"] = session_s(img, out, want)
     for label in ("hidden", "ignore"):
