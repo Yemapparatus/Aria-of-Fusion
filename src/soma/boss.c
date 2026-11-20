@@ -84,6 +84,15 @@ static u32 boss_id(u32 id)
     if (id == 0xA6)             /* PSPRITE_SERRIS */
         return 1;
 #endif
+#ifndef SOMA_MUT_BOSS_R4        /* the round-4 boss checks' deliberate breakage: Yakuza and Nettori on the common scale */
+    /* Round 4 (m8-soma-bosses.md 9). Both are weak to the charged beam and missiles (Nettori also to power bombs) and
+     * take Samus's missile's 10, stun timer 17 (measured, HERO=samus); off this list his heavy swing took 3, timer 9,
+     * and Yakuza's eye did not answer the hit (mf yakuza.c YakuzaPartEyeIdle opens it on the primary's timer 16). Their
+     * parts (Yakuza's legs, Nettori's arms and vines) are their secondaries and follow them (boss_k, boss_sprite). */
+    if (id == 0x51              /* PSPRITE_YAKUZA */
+        || id == 0x54)          /* PSPRITE_NETTORI */
+        return 1;
+#endif
     return id == 0x3A           /* PSPRITE_ARACHNUS */
         || id == 0x4B           /* PSPRITE_ZAZABI */
         || id == 0x3F           /* PSPRITE_MORPH_BALL_ABILITY (Arachnus's Core-X) */
@@ -201,7 +210,7 @@ struct Fx {                 /* at 0x030066B4 */
     u16 bladeCalls;         /* +6 ClipdataProcess calls made for the blade's own box (soma.c swing_clip) */
     u8 lastShield;          /* +8 the slot of the last sprite that hid another */
     u8 lastHidden;          /* +9 the slot it hid */
-    u16 spare;              /* +A */
+    u16 shellStuns;         /* +A Core-X shells his weapon met and could not hurt (boss_not_weak: their X, round 4) */
     s16 blade[4];           /* +C soma.c swing_clip: the blade's box (l, r, t, b) it last went over */
 };
 #define FX (*(volatile struct Fx *)0x030066B4)
@@ -293,10 +302,34 @@ void boss_any_weapon_hit(void)
  * none; Fusion's beam on a sprite it cannot hurt calls ProjectileSetIsftForSolid (the stun timer 2 unless higher), and
  * the blue X's own BlueXCheckStun stops it on any stun timer (pose 8) for 240 frames after the timer runs out (mf
  * blue_x.c). His attack that meets one, not weak to it, now does the same. Other sprites not weak to his attacks are
- * passed as before (Aria's blade passes through). */
+ * passed as before (Aria's blade passes through), but for a Core-X's shell (below). */
+static u32 core_x_shell(u32 id)
+{
+    return id == 0x1B               /* SSPRITE_CORE_X_SHELL_MORPH_BALL (Arachnus's core) */
+        || id == 0x28               /* SSPRITE_CHARGE_BEAM_CORE_X_SHELL */
+        || id == 0x54 || id == 0x56 || id == 0x58   /* the Wide, Plasma and Wave Beam Core-X's shells */
+        || (id >= 0x5E && id <= 0x63)   /* SSPRITE_CORE_X_SHELL_HIGH_JUMP .. _SCREW_ATTACK (Varia's is 0x60) */
+        || id == 0x75;              /* SSPRITE_ICE_BEAM_CORE_X_SHELL */
+}
+
 void boss_not_weak(u32 slot)
 {
     volatile u8 *s = SPR(slot);
+    /* Round 4 (the lead, 2026-11-19: "add core-x weapon spawning x"; m8-soma-bosses.md 9.3). A Core-X's shell sends
+     * out an X parasite (PSPRITE_X_PARASITE_CORE_X_OR_PARASITE, absorbable, at most six) on the frame its stun timer
+     * reads 1 (mf beam_core_x.c BeamCoreXShellIdle; core_x.c and mega_x.c for the ability cores' shells), and Samus's
+     * beam on a shell it cannot hurt sets that timer to 2 (ProjectileSetIsftForSolid): every beam that meets a shell
+     * makes an X (measured: her beam at the Charge Core-X, six X in 90 frames). His weapon that meets a shell it cannot
+     * hurt now sets the same timer; the shell's own code makes the X. A shell immune to projectiles (an ability core's
+     * shell for 180 frames after a missile) is armour and never reaches here, as her beam does nothing to it. */
+#ifndef SOMA_MUT_CORE_X_NO_X        /* soma-boss-charge's breakage (step xspawn): his weapon passes a shell, as before */
+    if ((s[0x34] & SP_SECONDARY) && core_x_shell(s[0x1D])) {
+        if ((s[0x2C] & 0x7F) < 2)
+            s[0x2C] = (u8)((s[0x2C] & 0x80) | 2);
+        FX.shellStuns++;
+        return;
+    }
+#endif
 #ifdef SOMA_MUT_BLUEX_NO_STUN       /* the soma-fixes-1119c check's breakage: the blue X goes on, as before */
     return;
 #endif

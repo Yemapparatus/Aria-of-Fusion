@@ -602,7 +602,11 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
     u32 k, touched = 0, landed = 0, any, armour;
+#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
+#else
+    u8 need = WEAK_BEAM;
+#endif
     extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);
     extern u32 boss_any_weapon(u32 slot);
     extern void boss_any_weapon_hit(void);
