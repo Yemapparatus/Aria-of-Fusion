@@ -132,6 +132,40 @@ class TestStart(unittest.TestCase):
         with self.assertRaises(S.PickupsError):
             self.writes([red(1)])
 
+    def test_start_grave_keeper_and_kicker_skeleton(self):
+        # the lead, 2026-11-20: "Start Soma with Kicker Skeleton for now" (m8-soma-pickups.md 38): both owned once and
+        # switched on (ability souls 0 and 3: +0x136 low nibble, +0x137 high nibble, +0x13A bits 0 and 3)
+        self.assertEqual(S.START, [GK, ("ability soul", 3)])
+        self.assertEqual(self.writes(S.START), [(0x136, 0x01), (0x137, 0x10), (0x13A, 0x09)])
+
+
+class TestKickerFromNew(unittest.TestCase):
+    """The lead's decision of 2026-11-20: Kicker Skeleton out of its canister (Sector 4 room 15), owned from New."""
+
+    def table(self):
+        return [{"gets": [("weapon", 3)]},
+                {"gets": [S.KICKER_SKELETON, ("blue soul", 12), red(29), ("yellow soul", 16)]},   # Sector 4 room 15's
+                {"gets": [red(4), red(5), red(6), red(7)]}]
+
+    def test_out(self):
+        out = self.table()
+        S.kicker_from_new(out)
+        self.assertEqual(S.KICKER_SKELETON, ("ability soul", 3))
+        self.assertEqual(out[1]["gets"], [("blue soul", 12), red(29), ("yellow soul", 16)])   # three, in their order
+        self.assertEqual(out[0]["gets"], [("weapon", 3)])                                     # no other row moves
+        self.assertEqual(out[2]["gets"], [red(4), red(5), red(6), red(7)])
+        self.assertIn(S.KICKER_SKELETON, S.START)
+
+    def test_absent_or_twice_fails(self):
+        out = self.table()
+        out[1]["gets"].remove(S.KICKER_SKELETON)
+        with self.assertRaises(S.PickupsError):
+            S.kicker_from_new(out)
+        out = self.table()
+        out[2]["gets"].append(S.KICKER_SKELETON)
+        with self.assertRaises(S.PickupsError):
+            S.kicker_from_new(out)
+
 
 class TestKindWord(unittest.TestCase):
     def test_accessory(self):           # the lead, 2026-11-18: "The scarf was listed as armor when it's an accessory"

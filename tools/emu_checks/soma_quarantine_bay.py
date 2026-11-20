@@ -6,8 +6,9 @@ soma-quarantine-bay   The playtest image (as make samus-mode and the soma-mode c
                       units, the front end with the hero question, --samus-mode, both modes' pickups). One tracer
                       session on a blank chip, about 40 s:
   journey   New as SOMA, the castle's opening skipped (A, START), Mina's question, Yes: Fusion's own release under
-            the ship (as the soma-mode check judges it), a RIGHT tap; he is the hero there with the back-dash only
-            (the Soma unit's abilities 1: no double jump).
+            the ship (as the soma-mode check judges it), a RIGHT tap; he is the hero there with what the seed's
+            `start` switches on alone (the Soma unit's abilities 0x09 since 2026-11-20: the back-dash and Kicker
+            Skeleton's kick, tools/soma_pickups.py start_abilities; no double jump).
   room      Fusion's own room load from door 167 of the Main Deck (read from the image: Main Deck room 71's only
             door), as a door's touch leads to it. The room is Main Deck room 71; its loaded clipdata holds the tank of
             the generator's add (combined.json soma_pickups.room_adds: clip 0x62, the room's first tank) at the
@@ -19,7 +20,8 @@ soma-quarantine-bay   The playtest image (as make samus-mode and the soma-mode c
             (m8-soma-pickups.md 32: a canister breaks by a hit) three frames standing in its block do not take it,
             then B: his swing takes it, the box's lines are Malphas's (the unit's text decoded; picture 2-box.png), the
             box closes with A, MARS's collected flag removes the block (clip 0 after); his record: Malphas's owned
-            nibble (+0x136 low nibble) 0 -> 1 and its switch (+0x13A bit 2) set, nothing else of his souls; his
+            nibble (+0x137 low nibble) 0 -> 1 and its switch (+0x13A bit 2) set, nothing else of his souls (the
+            byte's high nibble, Kicker Skeleton's from New since 2026-11-20, as it was); his
             abilities then have bit 2 (double jump); the chip's record holds both.
   again     The room loaded again from its door: the tank is not there (MARS's collected bit removes the add: clip 0).
   after     There, the two jumps again: the second press now lifts him (djUsed 1) at least 12 px higher than the
@@ -96,9 +98,11 @@ def build_image(check, mut, defines, base, seed=SEED):
                            hero_units=True, links=sm["links"], **opts)
 
 
-def journey(t, p, P, want):
+def journey(t, p, P, want, seed=SEED):
     """New as SOMA on a blank chip, the castle's opening skipped (A, START), Mina's question, Yes, Fusion's release
-    under the ship, a RIGHT tap: he is the hero at the station with the back-dash only."""
+    under the ship, a RIGHT tap: he is the hero at the station with the abilities the image's seed (`seed`) gives a new
+    Soma from New and no other: the back-dash (Grave Keeper) and, since 2026-11-20, Kicker Skeleton's dive kick
+    (tools/soma_pickups.py start_abilities, m8-soma-pickups.md 38); no double jump."""
     res = {}
     t.sram_load(b"\xff" * T.SRAM_SIZE)
     t.cmd("reset")
@@ -118,8 +122,9 @@ def journey(t, p, P, want):
     t.run(2)
     t.keys("none")
     t.run(20)
-    res.update(soma=t.read(0x03006000, 8), abilities=t.read(ABIL, 8))
-    want(res["soma"] == 1 and res["abilities"] == 1, "not Soma with the back-dash only: %r", res)
+    res.update(soma=t.read(0x03006000, 8), abilities=t.read(ABIL, 8), start=SP.start_abilities(SP.load(seed)))
+    want(res["soma"] == 1 and res["abilities"] == res["start"] and not res["abilities"] & 4,
+         "not Soma with his seed's abilities from New only: %r", res)
     return res
 
 
@@ -255,8 +260,10 @@ def soma_quarantine_bay(check="soma-quarantine-bay", base="mars"):
         rec1 = bytes(t.mem(REC + 0x10, 0x190))
         souls = range(0xC0, 0x13C)
         w["souls_changed"] = {"+0x%X" % i: "%02x->%02x" % (rec0[i], rec1[i]) for i in souls if rec0[i] != rec1[i]}
-        want(w["souls_changed"] == {"+0x137": "00->01", "+0x13A": "%02x->%02x" % (rec0[0x13A], rec0[0x13A] | 4)}
-             and not rec0[0x13A] & 4, "his souls changed %r, wanted Malphas's nibble and switch", w["souls_changed"])
+        want(w["souls_changed"] == {"+0x137": "%02x->%02x" % (rec0[0x137], rec0[0x137] | 1),
+                                    "+0x13A": "%02x->%02x" % (rec0[0x13A], rec0[0x13A] | 4)}
+             and not rec0[0x137] & 0x0F and not rec0[0x13A] & 4,
+             "his souls changed %r, wanted Malphas's nibble and switch", w["souls_changed"])
         w["clip_after"] = block(t, 0x18, QB_X, QB_Y)
         w["abilities"] = t.read(ABIL, 8)
         want(w["clip_after"] == 0, "the tank is still in the room: clip %#x", w["clip_after"])
