@@ -11,8 +11,9 @@ soma-pickups   bare MARS base (the playtest image's), front end with the hero qu
          Then: MARS's own touch and message box run (the time stop, the jingle); his record gets the seed's thing for
          that spot (resolved here from the seed and Aria's string table in the image), on the chip as well, and
          nothing else of it changes; Samus's gEquipment and PermanentUpgrades are as before the touch; the message
-         box's two lines are his thing's name and kind, Aria's name read from the image (decoded from the unit's
-         text and its replaced lines counted; a picture of the box, S-1-box.png); MARS's collected bit of the spot is
+         box's first page is his thing's name and Aria's description (round 4: tools/soma_pickups.py box_pages, from
+         Aria's strings and Fusion's widths; decoded from the unit's text and its replaced lines counted; a picture
+         of the box, S-1-box.png); MARS's collected bit of the spot is
          set when the box has closed (the spot is gone for both heroes). Then the probe's hand-over (it writes no
          record) to Sector 1's west tube room: his record read there from the kernel holds the thing; and LEFT
          through that room's crossing, a real exit: the record on the chip after it still holds the thing (the
@@ -60,6 +61,22 @@ TANK_INCREMENTS_PTR = 0x087FF00C        # MARS ReservedPatcherAddrs: TankIncreme
 TUBE_ROOM = 0x0001                      # arrival id 1: s1-west-tube (soma-exp's), whose LEFT is a crossing
 KIND_OFF = {"item": 0x38, "weapon": 0x58, "armor": 0x93}
 SEED = "seeds/soma-pickups.json"
+
+
+TX = 0x0201AE80                         # pickups.c's box text since round 4 (m8-soma-pickups.md 23): the page shown
+
+
+def box_text(t):
+    """The box's page on show (pickups.c TX, Fusion's character codes), decoded into its two lines."""
+    b = bytes(t.mem(TX, 252))
+    return decode([int.from_bytes(b[2 * i:2 * i + 2], "little") for i in range(126)])
+
+
+def box_model(things, fusion=None):
+    """The box's pages as the unit should lay them out for these things (tools/soma_pickups.py box_pages: Aria's names
+    and descriptions, Fusion's glyph widths from the bare MARS base unless given)."""
+    import fusion_base
+    return SP.box_pages(SP.aria_rom(), SP.char_widths(fusion or fusion_base.rom("mars")), list(things))
 
 
 def decode(words):
@@ -113,6 +130,7 @@ def wait_box(t, res, key, shot=None):
             break
         if shot and touched is not None and f == touched + 40:
             t.shot(shot)
+            res[key + "_text"] = box_text(t)            # the first page (round 4: Aria's description, pages)
         t.keys("A" if touched is not None and f % 40 == 20 else "none")
         t.run(1)
     t.keys("none")
@@ -149,8 +167,7 @@ def soma_session(img, info, out, want, S, seed_thing, idx, names):
         pk = bytes(t.mem(PK, 0x80))
         r["pk"] = {"pending": pk[0], "given": pk[1], "last_idx": pk[2], "last_n": pk[3], "renders": pk[4],
                    "fallbacks": pk[5]}
-        words = [int.from_bytes(pk[0x10 + 2 * i:0x12 + 2 * i], "little") for i in range(56)]
-        r["text"] = decode(words)
+        r["text"] = r.get("box_text")
         kind, n = seed_thing
         off = 0x10 + KIND_OFF[kind] + n
         diff = [i for i in range(0x10, 0x200) if rec0[i] != rec1[i] and i not in range(0x10 + 0x1E, 0x10 + 0x22)]
@@ -262,7 +279,7 @@ def soma_pickups(check="soma-pickups", base="mars"):
         return False, res
     kind, n = things[0]
     nm = SP.names(aria)[kind][n]                                      # Aria's name (the user's Aria ROM)
-    names = [nm[:26], SP.kind_word(kind, n)]
+    names = box_model([(kind, n)], rom)[0]                            # round 4: the name, its description
     res["spot"] = {"minor_index": idx, "gets": [kind, nm]}
     inc_p = struct.unpack_from("<I", rom, TANK_INCREMENTS_PTR - 0x08000000)[0] - 0x08000000
     increment = struct.unpack_from("<h", rom, inc_p + 2 * 2)[0]       # (Tank_PowerBombs - 1) x 2: MARS's enum, 3

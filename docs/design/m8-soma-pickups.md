@@ -1526,3 +1526,90 @@ from the image: the default's none, the event's one in room 39): neither soul: n
 39's Kago active (`build/test/soma-kago/cockatrice-5-39.png`: the green column across the corridor); Catoblepas alone:
 the same. PASS (VERIFIED). **Mutation** `SOMA_KAGO_MUTATE=mars` (`SOMA_MUT_PK_KAGO`: MARS's answer): no active Kago
 with either soul; FAIL (VERIFIED).
+
+## 23. The pickup box: Aria's descriptions, centred, a soul's colour; Galamoth's text (round 4)
+
+The lead's notes: "Add the text descriptions from Aria to the pickups, and center the text in the boxes." and "Is is
+possible to make the color of the text boxes match the color of the souls picked up? If so, remove the "blue soul"
+description and do that instead" (2026-11-18); "add aria soul descriptions and box colors" and "Change Galamoth
+description on pickup and menu to "Resist the effects of cold and heat"" (2026-11-19).
+
+### 23.1 Measured and read first
+
+- **Fusion's box** (mf `MessageBanner`, `TextDrawMessageBanner`; MARS `RenderMessage`, `messages.s`; read): two lines,
+  each drawn into a 0x800-byte buffer (EWRAM 0x02000000 and 0x02000800) filled first with 0xFFFF and copied into the
+  box's sprite tiles, 28 tiles (224 px) a line (MARS's patcher's `MAX_LINE_WIDTH` 224, which centres its own messages
+  by a leading 0x80nn tag, nn pixels on). The fill is so colour 15 of the box's OBJ row. Glyph widths are Fusion's
+  `TextGetCharacterWidth` (0x08079118, the same on every base; table at 0x08576234, 0x49F entries): a space 6 px, a
+  small "a" 8, "i" 5 (VERIFIED, read from the bare MARS base).
+- **Aria's descriptions** (cvaos `sub_08047330`, read: a soul's is its kind's base + its byte - 1; the menu's ids for
+  the rest): items 0x15C + n, weapons 0x17C + n, armour 0x1B7 + n, red souls 0x1E4 + n, blue 0x21B + byte, yellow
+  0x234 + n, ability 0x257 + n; lines broken by 0x06; 0x0B-0x0E the button of an action (Aria's defaults B, A, L, R,
+  which are the station's: `soma.c` L back-dash and Hippogryph, DOWN+A slide), 0x0F and 0x10 up and down (VERIFIED,
+  every description scanned: only 0x0B-0x0D, 0x0F, 0x10 occur). In Fusion's font 60 of the 123 soul descriptions do
+  not fit one 224 px line, the widest Aria line is 245 px, and the longest description (Sector 6 room 0's Gold Ring)
+  needs three lines (VERIFIED, measured).
+- **His menu's kind colours** (`amenu.c`, lane M's): a soul's name in the kind's colour, BG rows 8 (red), 9 (blue),
+  6 (yellow) of Aria's menu palette (`soma_am_pal`), colour 1; the ability souls in row 3.
+- **A major's box comes while Fusion does not draw Samus** (mf `in_game.c`: `SamusDraw` only without
+  `gDisableDrawingSamusAndScrollingFlag`): his draw hook does not run then, so the box's work runs in the box's own
+  update (patch below).
+
+### 23.2 Built
+
+`src/soma/pickups.c` (`message`, `thing_text`, `fit`, `desc_lines`, `message_page`, `soma_pk_banner_frame`), new
+`src/soma/texts.c` (`soma_text_override`), one line in `src/soma/amenu.c` `str()` (marked lane P), patch
+`soma-pk-banner` (0x0802ACDC, 8 bytes, `SOMA_PICKUPS`, MARS bases, one guard: VERIFIED by `make guards`), symbols
+`soma_pk_char_width` (0x08079118), `soma_mars_render_message` (MARS 0x08079654), `soma_pk_banner_resume` (0x0802ACE4).
+
+- **The text**, in a new buffer `TX` (EWRAM 0x0201AE80-0x0201AF7F, lane P's, after `struct Cb`; the recharge pads'
+  text moved there too, `struct Pk`'s 56 halfwords are unused now), each line centred by its width in Fusion's own
+  glyphs:
+  - one thing: its name; its description from the second line on, wrapped to 224 px, two lines a page on the next
+    pages, which A turns in the same box. A description wider than one line keeps Aria's own line breaks, and a line of
+    Aria's wider than the box is wrapped within and runs on into the next (so "Resist the effects of" / "cold and
+    heat", not "... of cold and" / "heat"). Pages: Malphas one ("Malphas" / "Jump again in mid-jump."), the Sherman
+    Ring two ("Sherman Ring" / "Increases experience points", "when you walk wearing this" / "ring."), Galamoth two;
+  - several (a canister): the names over both lines about even (the first takes a name while its middle falls in the
+    first half of their whole width; when that leaves a name out, the first line as full as it goes), the rest
+    counted (" +N"): "Ghost, Witch" / "Succubus, Siren". With pixel widths every canister's names fit but Sector 3
+    room 35's ("Giant Skeleton, Quezlcoatl" / "Gladiator, Manticore +1": three of its names are wider than a line)
+    (VERIFIED, `soma-canisters-a`, `-b`). `soma-pickups-playtest`'s canister step moved there from Sector 1 room 52
+    (whose five names fit now), so that its `four` mutation (names cut, no count) still has a case: FAIL (VERIFIED).
+  - **The kind word is gone** ("Blue soul", "Weapon", "Accessory"): the lead's "remove the 'blue soul' description".
+- **The colour:** while his box is up, colour 15 of its OBJ row is the soul's kind's colour, Aria's menu colour at half
+  brightness (red 0x144F, the ability souls' grey 0x3DEF: VERIFIED, the check): **Reading** (mine, for the lead): half
+  so that Fusion's white text stays readable on yellow; a canister takes its first soul's kind (as its picture does);
+  an item, weapon or armour keeps Fusion's box. Given back when the box is gone (the box's row is the room's sprite
+  set's when the set holds the box).
+- **Galamoth's text** (`texts.c`): description 0x25C (ability soul 5) reads "Resist the effects of" / "cold and heat",
+  the lead's words, broken as Aria breaks its others; his menu's `str()` and the box both ask `texts.c` first.
+- **The page turn** (`soma_pk_banner_frame`, at the end of each update of the box): when A on a page with more to
+  come sets the box closing (pose 0x19), its pose goes back to 0x18 in the same update; then over five frames the
+  next page is drawn as the box drew the first (both buffers filled with 0xFFFF, MARS's `RenderMessage` for each line
+  through `soma-pk-message`, the buffers copied into the box's tiles), its wait set to 20 frames; the A that turned it
+  must be let go before A may close or turn again.
+
+### 23.3 Checked
+
+**`soma-pickup-box`** (new; the hero image with `--soma-pickups`, one session, about 40 s): Malphas (Main Deck 71),
+the Sherman Ring (Sector 2 room 54), Galamoth (Mega-X's Core-X nucleus, sprite 0x46, written at him in the Main Deck
+data room: MARS's major 9), the red canister of Main Deck 73: every page read when the box waits, against
+`tools/soma_pickups.py box_pages` (made from Aria's strings in the ROM and Fusion's widths in the image, not from the
+unit), each line's 0x80nn tag against (224 - its width) / 2, the fill against Aria's kind colour halved (Fusion's own
+for the ring, and Malphas's row given back to it); then his menu (START, ABILITY, Galamoth): the description field,
+460 pixels, equal pixel for pixel to the lead's text drawn in Aria's large font from the image. PASS (VERIFIED).
+**Mutations** (VERIFIED, both FAIL): `box` (`SOMA_MUT_PK_BOX`: the name alone, Fusion's colour): every box; `galamoth`
+(`SOMA_MUT_TEXT_GALAMOTH`: Aria's own "Recognize places in which time" / "has been stopped."): the Core-X's box and
+the menu's field (715 pixels differ).
+
+The other checks that read the box now read `TX` and expect the model's first page instead of the kind word
+(`soma-pickups`, `-major`, `-playtest`, `soma-quarantine-bay`, `soma-walk`, `soma-canister-break`, `soma-canisters-a`,
+`-b`, `soma-pickup-reveal`, `soma-fixes-1118`'s recharge text): all PASS (VERIFIED).
+
+### 23.4 For the lead
+
+- The colours (Aria's kind colour at half brightness; a canister's first soul) are my reading; a canister of mixed
+  kinds could instead colour each name (Fusion's glyph colour per name), not built.
+- A description of two lines or more takes a second page (60 of the 123 souls, most weapons and armour of two
+  lines): Fusion's box has two lines of 224 px and its font is wider than Aria's.

@@ -27,7 +27,7 @@ from . import _common as C
 from . import soma_quarantine_bay as Q
 from . import soma_visitor as V
 from .soma_life import Play
-from .soma_pickups import decode, PK, REC
+from .soma_pickups import box_text, box_model, PK, REC
 from .soma_canisters import ARRIVAL, door_into, minor_index, ROOM_TANKS, PX, SEED
 from .soma_pickup_pictures import aria_icon, icon_of
 
@@ -140,7 +140,7 @@ def soma_pickup_reveal(check="soma-pickup-reveal", base="mars"):
             spr = bytes(t.mem(Q.SPRITES, 24 * Q.SPR))
             if text is None and any(spr[i * Q.SPR] & 1 and spr[i * Q.SPR + 0x1D] == 0x21
                                     and spr[i * Q.SPR + 0x24] == 0x18 for i in range(24)):
-                text = decode([t.read(PK + 0x10 + 2 * i, 16) for i in range(56)])
+                text = box_text(t)
                 t.shot(os.path.join(out, "S-box.png"))
             t.keys("A" if text is not None and f % 20 == 10 else "none")
         t.keys("none")

@@ -33,7 +33,7 @@ from . import _common as C
 from . import soma_quarantine_bay as Q
 from . import soma_visitor as V
 from .soma_life import Play
-from .soma_pickups import decode, PK, REC
+from .soma_pickups import box_text, box_model, PK, REC
 from .soma_pickups_playtest import box_names, diff
 from .soma_canister_break import give_model, ARRIVAL
 
@@ -176,7 +176,7 @@ def take(t, img, rom, want, spot, things, names, hidden):
             if pose == 0x18 and shown is None:
                 shown = f - touched
                 tiles1 = slot_tiles(t, keep)    # the box released and up: the world stood still since the touch
-                text = decode([t.read(PK + 0x10 + 2 * i, 16) for i in range(56)])
+                text = box_text(t)
             gone = banner_i is not None and not t.read(Q.SPRITES + Q.SPR * banner_i, 16) & 1
             if f - touched > 5 and shown is not None and (not lt or gone):   # under water Fusion's finish leaves
                 closed = f - touched                                         # the block's water value there

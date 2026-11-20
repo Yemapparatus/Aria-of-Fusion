@@ -29,7 +29,7 @@ units, the test unit hero-probe). One tracer session, about 50 s:
          16 x 16 cell in OBJ VRAM equal pixel for pixel to Aria's soul cell of A with the colours of its kind's row;
        - MARS's box held (pose 0x3F, not drawn) from the first frame until the last particle is gone, then shown as
          before (its text the four names) and closed with A; his record took the four souls (as before P7);
-       - nothing drawn by the unit after the release; lane P's EWRAM past struct Cb (0x0201A800-0x0201A8FF, a canary
+       - nothing drawn by the unit after the release; lane P's EWRAM past struct Cb (0x0201AF80-0x0201AFFF since round 4, a canary
          written at the arrival) unchanged.
      Then Sector 1 room 52 (door 113), a canister of five souls of three kinds (red, yellow, red, blue, red), its last
      (Evil Butcher) made his before the touch (its owned nibble put in his record: an owned soul, so Aria's 0xBF; until
@@ -49,7 +49,7 @@ from . import samus_breakables as SB
 from . import soma_quarantine_bay as Q
 from . import soma_visitor as V
 from .soma_life import Play
-from .soma_pickups import decode, PK, REC
+from .soma_pickups import box_text, box_model, PK, REC
 from .soma_pickups_playtest import box_names, diff
 
 import crossings  # noqa: E402
@@ -67,7 +67,7 @@ SONGS = 0x0827CD38                        # Aria's gSongTable (vanilla), 8 bytes
 ABILITY_OWN = 0x0201325C + 0x136          # Aria's player block: ability souls' owned nibbles
 CB = 0x0201A000                           # pickups.c struct Cb (to 0x0201AE5B): souls at +0xE0 (36 B), puffs +0x194
 S0, SS, P_0, C0 = 0xE0, 36, 0x194, 0xC5C
-CANARY = (0x0201AE80, 0x180)
+CANARY = (0x0201AF80, 0x80)              # round 4: 0x0201AE80-0x0201AF7F is the box text (TX)
 PX = 0x03006660
 SND = 0x030062C0                          # sound.c: +0x80 + 4 g the Aria header group g last got
 SLOT_VRAM = 0x06004A00
@@ -297,7 +297,7 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
             if f - touched in shots:
                 t.shot(os.path.join(out, "S-%s-f%03d.png" % (tag, f - touched)))
             if ban and ban[0][0] == 0x18 and text is None:
-                text = decode([t.read(PK + 0x10 + 2 * i, 16) for i in range(56)])
+                text = box_text(t)
                 t.shot(os.path.join(out, "S-%s-box.png" % tag))
             if f - touched > 5 and not lt:
                 closed = f - touched

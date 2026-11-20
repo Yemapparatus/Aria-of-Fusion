@@ -44,10 +44,14 @@ struct Pk {                 /* at 0x03006400 */
     u8 majorFallbacks;      /* +0B P2: major spots taken while he played that gave MARS's own */
     u8 adds;                /* +0C P3: tanks written into a loaded room (soma_pk_room_tanks) */
     u8 addRoom;             /* +0D P3: the room of the last one */
-    u8 pad[2];              /* +0E */
-    u16 text[56];           /* +10 his message: indent, line 1, 0xFE00, indent, line 2, 0xFF00 */
+    u8 page;                /* +0E round 4: bit 7 his box is up (its colour); bits 0-6 0 one page, 1 a second page
+                             * waits for A on the first, 2-6 the turn's steps, 7 the second page up, 8 A let go on it */
+    u8 first;               /* +0F round 4: the box's things: their first entry in soma_pk_things (by twos) */
+    u16 text[56];           /* +10 unused since round 4 (his pickups' and the recharge pads' text are in TX) */
 };
 #define PK (*(volatile struct Pk *)0x03006400)
+#define TX ((volatile u16 *)0x0201AE80)          /* round 4: every box's text, 128 halfwords to 0x0201AF7F (lane P's
+                                                   * EWRAM after struct Cb); 0x0201AF80-0x0201AFFF a canary */
 #define LINE_MAX 26                                  /* characters a line (the box holds about 28 of Fusion's) */
 
 #define SOMA_ON       (*(volatile u8 *)0x03006000)
@@ -82,8 +86,6 @@ extern void soma_hero_abilities(void);               /* hero.c */
 static const u16 OWN[8] = {0, 0x38, 0x58, 0x93, 0xC0, 0xF8, 0x112, 0x136};
 static const u16 OWN2[8] = {0, 0, 0, 0, 0xDC, 0x105, 0x124, 0};
 static const u16 NAME[8] = {0, 0x5B, 0x7B, 0xB6, 0xE3, 0x11A, 0x133, 0x156};
-static const char *const WORD[8] = {"", "Item", "Weapon", "Armor", "Red soul", "Blue soul", "Yellow soul",
-                                    "Ability soul"};
 #define R_ABIL_ON (0x10 + 0x13A)
 
 static u32 nib(u32 off, u32 i) { return (REC[off + i / 2] >> (i & 1 ? 4 : 0)) & 0x0F; }
@@ -118,7 +120,7 @@ static u32 put(u32 n, u32 c)
         c += 0x60;
     else
         return n;
-    PK.text[n] = (u16)c;
+    TX[n] = (u16)c;
     return n + 1;
 }
 
@@ -141,45 +143,212 @@ static u32 aria_name(u32 id, const u8 **s)
 #define MUT_FOUR 0
 #endif
 
+/* Round 4 (m8-soma-pickups.md 23; the lead, 2026-11-18: "Add the text descriptions from Aria to the pickups, and
+ * center the text in the boxes", "make the color of the text boxes match the color of the souls picked up ... remove
+ * the 'blue soul' description and do that instead"; 2026-11-19: "add aria soul descriptions and box colors"). The box's
+ * text, in TX (lane P's EWRAM after struct Cb), each line centred in MARS's 224 px (its patcher's MAX_LINE_WIDTH: 28
+ * tiles a line) by Fusion's own glyph widths (TextGetCharacterWidth) and MARS's 0x80nn tag (nn px on), as MARS's patcher
+ * centres its messages:
+ *   - one thing: its name, then Aria's description of it (texts.c's override first) wrapped to the box's width from
+ *     the second line on, two lines a page on the next pages, which A turns (soma_pk_banner_frame), in the same box;
+ *   - several (a canister): their names over both lines, about even (the first line takes a name while its middle
+ *     falls within the first half of their whole width; when that leaves a name out, the first line as full as it
+ *     goes), as many as fit, the rest counted (" +N").
+ * The kind word ("Blue soul", "Weapon") is gone: a soul's box takes its kind's colour instead (soma_pk_banner_frame). */
+#define TX_MAX        124                            /* TX[126] the row whose colour 15 we changed, TX[127] its colour */
+#define BOX_W         224
+#define TXT_MAX       96
+extern u32 soma_pk_char_width(u32 code);             /* Fusion's TextGetCharacterWidth (0x08079118) */
+extern const u8 *soma_text_override(u32 id);         /* texts.c */
+static const u16 DESC[8] = {0, 0x15C, 0x17C, 0x1B7, 0x1E4, 0x21B, 0x234, 0x257};   /* + index (cvaos sub_08047330:
+                                                      * a soul's byte less one on its kind's base; the menu's ids) */
+
+static u32 fcode(u32 c)                              /* Fusion's character code of an ASCII one, 0 none */
+{
+    if (c == '\n')                                  /* an Aria line break inside a line: a space */
+        c = ' ';
+    if (c >= 0x20 && c < 0x40)
+        return c + 0x20;
+    if (c >= 'A' && c <= 'Z')
+        return c + 0x40;
+    if (c >= 'a' && c <= 'z')
+        return c + 0x60;
+    return 0;
+}
+
+static u32 width(const u8 *s, u32 n)
+{
+    u32 w = 0, i, c;
+    for (i = 0; i < n; i++)
+        if ((c = fcode(s[i])) != 0)
+            w += soma_pk_char_width(c);
+    return w;
+}
+
+/* One line into TX at n, centred: returns the next place. */
+static u32 emit(u32 n, const u8 *s, u32 len)
+{
+    u32 w = width(s, len), i;
+    TX[n++] = (u16)(0x8000 | (w < BOX_W ? (BOX_W - w) / 2 : 0));
+    for (i = 0; i < len && n < TX_MAX; i++) {
+        u32 c = fcode(s[i]);
+        if (c)
+            TX[n++] = (u16)c;
+    }
+    return n;
+}
+
+static u32 append(u8 *d, u32 n, const u8 *s, u32 len)
+{
+    u32 i;
+    for (i = 0; i < len && n < TXT_MAX; i++)
+        d[n++] = s[i];
+    return n;
+}
+
+/* A thing's text as plain ASCII: its name, or its description (Aria's control codes as the station's keys: the
+ * actions' buttons B, A, L, R, as Aria sets them by default and the station uses; 0x0F, 0x10 Aria's up and down;
+ * Aria's line breaks kept as '\n'). */
+static u32 thing_text(u8 *d, u32 kind, u32 i, u32 desc)
+{
+    const u8 *p;
+    u32 n = 0, c, id;
+    if (!desc) {
+        n = aria_name(NAME[kind] + i, &p);
+        return append(d, 0, p, n);
+    }
+    id = DESC[kind] + i;
+    if (!(p = soma_text_override(id))) {
+        p = (const u8 *)soma_aria_strings[id];
+        if (p[0] == 1)
+            p += 2;
+    }
+    for (; (c = *p) != 0x0A && c && n < TXT_MAX; p++) {
+        if (c == 0x06 || c == ' ') {
+            if (n && d[n - 1] == ' ' && c == 0x06)
+                d[n - 1] = '\n';
+            else if (n && d[n - 1] != ' ' && d[n - 1] != '\n')
+                d[n++] = c == 0x06 ? '\n' : ' ';
+        } else if (c >= 0x0B && c <= 0x0E) {
+            d[n++] = (u8)"BALR"[c - 0x0B];
+        } else if (c == 0x0F) {
+            n = append(d, n, (const u8 *)"Up", 2);
+        } else if (c == 0x10) {
+            n = append(d, n, (const u8 *)"Down", 4);
+        } else if (c >= 0x20 && c < 0x7F) {
+            d[n++] = (u8)c;
+        }
+    }
+    while (n && (d[n - 1] == ' ' || d[n - 1] == '\n'))
+        n--;
+    return n;
+}
+
+/* The words of s from at that fit in one line: their length. hard: Aria's line breaks ('\n') end a line too (a
+ * description wider than one line keeps Aria's lines, wrapped within only where one is wider than the box). */
+static u32 fit(const u8 *s, u32 n, u32 at, u32 hard)
+{
+    u32 end = at, j = at;
+    while (j < n) {
+        u32 k = j;
+        while (k < n && s[k] != ' ' && s[k] != '\n')
+            k++;
+        if (width(s + at, k - at) > BOX_W)
+            break;
+        end = k;
+        j = k + 1;
+        if (hard && k < n && s[k] == '\n' && (at == 0 || s[at - 1] == '\n'))
+            break;                                   /* an Aria line that fit whole ends here; a line that goes on
+                                                      * from a wrapped one runs into the next */
+    }
+    if (end == at)                                   /* one word too long for a line: cut */
+        while (end < n && width(s + at, end + 1 - at) <= BOX_W)
+            end++;
+    return end - at;
+}
+
+/* `lines` lines of the description from its line `skip` (wrapped to the box's width) into TX from m; TX[125]: bits
+ * 0-7 the lines shown, bit 8 more to come. */
+static u32 desc_lines(u32 m, u32 skip, u32 lines)
+{
+    const u8 *t = soma_pk_things + 2 * PK.first;
+    u8 d[TXT_MAX];
+    u32 n = thing_text(d, t[0], t[1], 1), at = 0, k, len, hard = width(d, n) > BOX_W;
+    for (k = 0; k < skip && at < n; k++) {
+        at += fit(d, n, at, hard);
+        at += at < n;                                /* the space or break between */
+    }
+    for (k = 0; k < lines; k++) {
+        if (k)
+            TX[m++] = 0xFE00;
+        len = fit(d, n, at, hard);
+        m = emit(m, d + at, len);
+        at += len + (at + len < n);
+    }
+    TX[125] = (u16)((skip + lines) | (at < n ? 0x100 : 0));
+    return m;
+}
+
+static void message_page(void)                       /* the description's next two lines */
+{
+    TX[desc_lines(0, TX[125] & 0xFF, 2)] = 0xFF00;
+}
+
 static void message(const u8 *t, u32 count)
 {
-    u32 n = 0, line = 0, col = 0, k, j, len;
-    const u8 *s;
+    u8 d[TXT_MAX], name[TXT_MAX];
+    u32 m = 0, k = 0, line, n, len, half;
 
-    PK.text[n++] = 0x8008;                           /* MARS's [INDENT]-like gap: 8 px */
-    for (k = 0; k < count; k++) {
-        len = aria_name(NAME[t[2 * k]] + t[2 * k + 1], &s);
-        /* P3: on the second line, room for " +N" is kept while more names follow (m8-soma-pickups.md 12.3) */
-        if (col && col + 2 + len + (line && k + 1 < count && !MUT_FOUR ? 3 : 0) > LINE_MAX) {
+    if ((PK.page & 0x80) && TX[126] < 16)          /* a box of ours still up: its colour back first */
+        ((volatile u16 *)0x05000200)[16 * TX[126] + 15] = TX[127];
+    TX[126] = 0xFFFF;
+    PK.first = (u8)((t - soma_pk_things) / 2);
+    PK.page = 0x80;
+    if (count == 1) {
+        len = thing_text(name, t[0], t[1], 0);
+        m = emit(m, name, len);
+        TX[m++] = 0xFE00;
+#ifndef SOMA_MUT_PK_BOX                 /* the soma-pickup-box check's breakage: the name alone, as round 3 less its word */
+        m = desc_lines(m, 0, 1);                     /* the description from the second line on */
+        if (TX[125] & 0x100)
+            PK.page = 0x81;                          /* the rest on the next pages, two lines each */
+#endif
+        TX[m] = 0xFF00;
+        return;
+    }
+    for (k = 0, n = 0; k < count; k++)               /* the names' whole width, so that the two lines are about even */
+        n += width(name, thing_text(name, t[2 * k], t[2 * k + 1], 0)) + (k ? width((const u8 *)", ", 2) : 0);
+    half = n / 2;
+    for (;;) {                                       /* even first; when that leaves a name out, the first line full */
+        m = 0, k = 0;
+        for (line = 0; line < 2 && k < count; line++) {  /* the names, as many as fit, the rest counted (" +N") */
+            n = 0;
+            while (k < count) {
+                u32 more = line && k + 1 < count && !MUT_FOUR;
+                len = thing_text(name, t[2 * k], t[2 * k + 1], 0);
+                if (n && (width(d, n) + width((const u8 *)", ", 2) + width(name, len)
+                          + (more ? width((const u8 *)" +9", 3) : 0) > BOX_W
+                          || (!line && width(d, n) + width((const u8 *)", ", 2) + width(name, len) / 2 > half)))
+                    break;
+                if (n)
+                    n = append(d, n, (const u8 *)", ", 2);
+                n = append(d, n, name, len);
+                k++;
+            }
+            if (line && k < count && !MUT_FOUR) {
+                d[n++] = ' ', d[n++] = '+', d[n++] = (u8)('0' + (count - k));
+            }
             if (line)
-                break;
-            PK.text[n++] = 0xFE00;
-            PK.text[n++] = 0x8008;
-            line = 1;
-            col = 0;
-        } else if (col) {
-            n = put(n, ',');
-            n = put(n, ' ');
-            col += 2;
+                TX[m++] = 0xFE00;
+            m = emit(m, d, n);
         }
-        for (j = 0; j < len && col < LINE_MAX; j++, col++)
-            n = put(n, s[j]);
+        if (k == count || half == 0xFFFF)
+            break;
+        half = 0xFFFF;
     }
-    if (k < count && !MUT_FOUR) {                    /* P3: the names that did not fit, counted: " +N" */
-        n = put(n, ' ');
-        n = put(n, '+');
-        n = put(n, '0' + (count - k));
-    }
-    if (!line) {                                     /* one thing: its kind on the second line */
-        PK.text[n++] = 0xFE00;
-        PK.text[n++] = 0x8008;
-        /* Aria's armour list holds both: 0-0x18 armour, 0x19 on accessories (menu.c EQ_*; the lead, 2026-11-18: "The
-         * scarf was listed as armor when it's an accessory") */
-        for (s = (const u8 *)(count == 1 && t[0] == 3 && t[1] >= 0x19 ? "Accessory" : WORD[count == 1 ? t[0] : 0]);
-             *s; s++)
-            n = put(n, *s);
-    }
-    PK.text[n] = 0xFF00;
+    if (line < 2)
+        TX[m++] = 0xFE00;
+    TX[m] = 0xFF00;
 }
 
 /* The minor-location index of the tank block just touched: MARS's own GetItemIndex (optimization/item-check.s, the
@@ -1305,6 +1474,121 @@ static u32 cb_put(u32 slot, s32 x, s32 y, u32 inst, u32 e, u32 hf, u32 prio)
     return slot;
 }
 
+/* Round 4 (m8-soma-pickups.md 23): his box while it is up, once a frame (soma_pk_banner_frame, from the box's own
+ * update): its fill, colour 15 of its row (the colour MessageBanner's text fields are filled with: mf
+ * TextDrawMessageBanner's BitFill 0xFFFF), is a soul's kind's colour: Aria's own for that kind (its menu writes a soul's
+ * name in it: soma_am_pal rows 8, 9 and 6 for red, blue and yellow, row 3 for the ability souls, colour 1) at half
+ * brightness, so that Fusion's white text stays readable; given back when the box is gone. And the second page: when A
+ * on the first page sets the box closing (pose 0x19), the pose goes back to 0x18 in the same update, held, and over the next
+ * frames the second page is drawn as the box drew the first (both line buffers filled with 0xFFFF, MARS's RenderMessage
+ * for each line, the buffers copied into the box's tiles); then A again closes it as before. */
+#define BOX_STATIC    0x18
+#define BOX_CLOSING   0x19
+#define KEY_A_HELD    1
+extern const u8 soma_am_pal[];                       /* Aria's menu palette record: BG rows from +4 */
+extern volatile u16 sa_gButtonInput;
+extern void soma_mars_render_message(u32 line, const volatile u16 **pp);   /* MARS RenderMessage (through our hook) */
+
+static u32 box_colour(void)                          /* 0: Fusion's own (not a soul) */
+{
+    static const u8 ROW[4] = {8, 9, 6, 3};
+    const u8 *t = soma_pk_things + 2 * PK.first, *c;
+    u32 v;
+    if (t[0] < 4 || t[0] > 7)
+        return 0;
+    c = soma_am_pal + 4 + 32 * ROW[t[0] - 4] + 2;
+    v = c[0] | c[1] << 8;
+    return 0x8000 | ((v >> 1) & 0x3DEF);             /* each 5-bit part halved */
+}
+
+static void box_copy(volatile u32 *d, const volatile u32 *s, u32 n)
+{
+    while (n--)
+        *d++ = *s++;
+}
+
+/* From soma_pk_banner_entry, at the end of Fusion's MessageBanner (each frame of a box's update, whatever the game
+ * draws: a major's box comes while Samus's drawing is off, gDisableDrawingSamusAndScrollingFlag, so his draw hook does
+ * not run then). bn is gCurrentSprite, the box as its update leaves it (copied back to its slot after). */
+void soma_pk_banner_frame(volatile u8 *bn)
+{
+    volatile u16 *pal;
+    u32 st = PK.page & 0x7F, slot, c;
+    const volatile u16 *pp;
+    if (!(PK.page & 0x80) || (bn[0x1E] >= 15 && bn[0x1E] <= 17))   /* not his box (a recharge pad's) */
+        return;
+    if (!(bn[0] & 1)) {                              /* its removal ended this frame: its row's colour 15 back */
+        if (TX[126] < 16)
+            OBJ_PAL[16 * TX[126] + 15] = TX[127];
+        TX[126] = 0xFFFF;
+        PK.page = 0;
+        return;
+    }
+    slot = bn[0x1F] & 7;
+    pal = OBJ_PAL + 16 * (8 + slot);
+#ifndef SOMA_MUT_PK_BOX
+    if ((c = box_colour()) != 0 && bn[0x24] >= BANNER_POPUP && bn[0x24] != BANNER_HOLD) {
+        if (TX[126] != 8 + slot) {
+            TX[126] = (u16)(8 + slot);
+            TX[127] = pal[15];
+        }
+        pal[15] = (u16)(c & 0x7FFF);
+    }
+#else
+    (void)c;
+#endif
+    if (st == 1 && bn[0x24] == BOX_CLOSING) {
+        bn[0x24] = BOX_STATIC;
+        st = 2;
+    }
+    if (st >= 2 && st <= 6)
+        *(volatile u16 *)(bn + 6) = 600;             /* its wait (workY): held while the page is drawn */
+    switch (st) {
+    case 2:
+        message_page();
+        {
+            volatile u32 *b = (volatile u32 *)0x02000000;
+            u32 i;
+            for (i = 0; i < 0x1000 / 4; i++)
+                b[i] = 0xFFFFFFFFu;                  /* both lines' buffers, as mf TextDrawMessageBanner stages 7, 6 */
+        }
+        break;
+    case 3:
+        PK.pending = 1;
+        pp = TX;
+        soma_mars_render_message(1, &pp);
+        break;
+    case 4:
+        PK.pending = 1;
+        pp = TX;
+        soma_mars_render_message(2, &pp);
+        break;
+    case 5:
+        box_copy((volatile u32 *)(OBJ_VRAM + 0x4000 + 0x800 * slot), (const volatile u32 *)0x02000000, 0xE0);
+        box_copy((volatile u32 *)(OBJ_VRAM + 0x4400 + 0x800 * slot), (const volatile u32 *)0x02000400, 0xE0);
+        break;
+    case 6:
+        box_copy((volatile u32 *)(OBJ_VRAM + 0x4800 + 0x800 * slot), (const volatile u32 *)0x02000800, 0xE0);
+        box_copy((volatile u32 *)(OBJ_VRAM + 0x4C00 + 0x800 * slot), (const volatile u32 *)0x02000C00, 0xE0);
+        *(volatile u16 *)(bn + 6) = 20;
+        break;
+    case 7:                                          /* the A that turned the page: let go before it may close */
+        if (sa_gButtonInput & KEY_A_HELD) {
+            if (*(volatile u16 *)(bn + 6) < 2)
+                *(volatile u16 *)(bn + 6) = 2;
+            st--;
+        } else if (TX[125] & 0x100) {
+            st = 0;                                  /* more lines: the next A turns again (st 1 below) */
+        }
+        break;
+    default:
+        break;
+    }
+    if (st <= 7 && (st >= 2 || (st == 0 && (PK.page & 0x7F) == 7)))
+        st++;
+    PK.page = (u8)(0x80 | st);
+}
+
 /* From soma_gfx.c's sa_hero_draw (lane P's hook), once a frame while he is the hero, before his own entries (so in
  * front of him): the sequence's step, then its entries. Returns the next free entry. */
 u32 soma_pk_draw(u32 slot, u32 prio)
@@ -1377,23 +1661,23 @@ void soma_pk_render(u32 line, const u16 **pp)
         if (!SOMA_ON || !recharge_box())
             return;
         n = 0;
-        PK.text[n++] = 0x8008;
+        TX[n++] = 0x8008;
         for (c = "HP and MP refilled"; *c; c++)
             n = put(n, *c);
 #ifndef SOMA_MUT_RECHARGE_ONE_LINE  /* the soma-fixes-1118 check's breakage: one line, the second left to old tiles */
         /* Fusion's box has two lines: a second of spaces, so that it does not show what was there before (the lead,
          * 2026-11-19: "text overflow from the most recent pickup into the recharge room text box") */
-        PK.text[n++] = 0xFE00;
-        PK.text[n++] = 0x8008;
+        TX[n++] = 0xFE00;
+        TX[n++] = 0x8008;
         while (n < 2 + 18 + 2 + LINE_MAX)
             n = put(n, ' ');
 #endif
-        PK.text[n] = 0xFF00;
-        *pp = (const u16 *)&PK.text[0];
+        TX[n] = 0xFF00;
+        *pp = (const u16 *)TX;
         PK.renders++;
         return;
     }
-    *pp = (const u16 *)&PK.text[0];
+    *pp = (const u16 *)TX;
     PK.renders++;
     if (line >= 2)
         PK.pending = 0;
@@ -1538,6 +1822,25 @@ u32 soma_pk_event_kago(void)
         return 2;
     return nib(0x10 + OWN[5], 9 - 1) + nib(0x10 + OWN2[5], 9 - 1) + nib(0x10 + OWN[4], 21) + nib(0x10 + OWN2[4], 21)
         ? 1 : 0;
+}
+
+/* Patch soma-pk-banner (round 4; address 0x0802ACDC, Fusion's MessageBanner at the end of every pose's update, the same
+ * on all three bases: movs r1, #0x36; strh r1, [r0, #2]; movs r1, #0x78; strh r1, [r0, #4], its place on the screen),
+ * r0 gCurrentSprite, r1 free; r2, r3 free (the update's switch is done), lr pushed at MessageBanner's start. The eight
+ * bytes re-done, soma_pk_banner_frame(gCurrentSprite), then on at 0x0802ACE4 (pop {r0}; bx r0). */
+__attribute__((naked)) void soma_pk_banner_entry(void)
+{
+    __asm__ volatile(
+        "mov r1, #0x36\n"
+        "strh r1, [r0, #2]\n"
+        "mov r1, #0x78\n"
+        "strh r1, [r0, #4]\n"
+        "ldr r1, =soma_pk_banner_frame\n"
+        "bl 9f\n"
+        "ldr r1, =soma_pk_banner_resume\n"
+        "bx r1\n"
+        "9: bx r1\n"
+        ".ltorg\n");
 }
 
 /* Patch soma-pk-event (MARS address 0x08087A04, CheckEvent's first eight bytes: cmp r0, #0x6D; bhi @@case_default;

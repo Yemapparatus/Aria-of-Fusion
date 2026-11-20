@@ -129,6 +129,134 @@ def kind_word(kind, n):
     return "Accessory" if kind == "armor" and n >= FIRST_ACCESSORY else WORDS[kind]
 
 
+# Round 4 (docs/design/m8-soma-pickups.md 23): the pickup box's pages as the Soma unit lays them out (src/soma/pickups.c
+# message, desc_lines, fit), from Aria's own strings and Fusion's own glyph widths, for the checks to compare the
+# unit's text with. Aria's description of a thing is string DESC[kind] + index (cvaos sub_08047330 for the souls, the
+# menu's ids for the rest); the lead's own texts (src/soma/texts.c) take a description's place.
+DESC = {"item": 0x15C, "weapon": 0x17C, "armor": 0x1B7, "red soul": 0x1E4, "blue soul": 0x21B, "yellow soul": 0x234,
+        "ability soul": 0x257}
+OVERRIDES = {0x257 + 5: b"Resist the effects of\x06cold and heat\x06"}   # the lead, 2026-11-19: Galamoth's text
+BOX_W = 224                                     # MARS's patcher's MAX_LINE_WIDTH: 28 tiles a line
+CHAR_WIDTH_FN = 0x08079118                      # Fusion's TextGetCharacterWidth: its literal pool holds the table's
+                                                # size (+0x14) and address (+0x18)
+
+
+def char_widths(fusion):
+    """Fusion's glyph widths by character code, read from a Fusion ROM or image (vanilla or MARS: the same place)."""
+    n, tab = struct.unpack_from("<II", fusion, CHAR_WIDTH_FN - 0x08000000 + 0x14)
+    return fusion[tab - 0x08000000:tab - 0x08000000 + n]
+
+
+def fcode(c):
+    if c == "\n":
+        c = " "
+    o = ord(c)
+    if 0x20 <= o < 0x40:
+        return o + 0x20
+    if "A" <= c <= "Z":
+        return o + 0x40
+    if "a" <= c <= "z":
+        return o + 0x60
+    return None
+
+
+def text_width(widths, s):
+    return sum(widths[c] if c < len(widths) else 10 for c in (fcode(ch) for ch in s) if c)
+
+
+def thing_desc(rom, kind, n):
+    """A thing's description as the unit reads it: the override or Aria's string, its control codes as the station's
+    keys, Aria's line breaks as '\\n', spaces collapsed."""
+    i = DESC[kind] + n
+    raw = OVERRIDES.get(i)
+    if raw is None:
+        p = struct.unpack_from("<I", rom, STRINGS - 0x08000000 + 4 * i)[0] - 0x08000000
+        raw = rom[p:p + 200]
+        if raw[:1] == b"\x01":
+            raw = raw[2:]
+    out = ""
+    for c in raw:
+        if c in (0, 0x0A):
+            break
+        if c in (0x06, 0x20):
+            if out and out[-1] == " " and c == 0x06:
+                out = out[:-1] + "\n"
+            elif out and out[-1] not in " \n":
+                out += "\n" if c == 0x06 else " "
+        elif 0x0B <= c <= 0x0E:
+            out += "BALR"[c - 0x0B]
+        elif c == 0x0F:
+            out += "Up"
+        elif c == 0x10:
+            out += "Down"
+        elif 0x20 <= c < 0x7F:
+            out += chr(c)
+        if len(out) >= 96:
+            break
+    return out.rstrip(" \n")
+
+
+def _fit(widths, s, at, hard):
+    n, end, j = len(s), at, at
+    while j < n:
+        k = j
+        while k < n and s[k] not in " \n":
+            k += 1
+        if text_width(widths, s[at:k]) > BOX_W:
+            break
+        end, j = k, k + 1
+        if hard and k < n and s[k] == "\n" and (at == 0 or s[at - 1] == "\n"):
+            break
+    if end == at:
+        while end < n and text_width(widths, s[at:end + 1]) <= BOX_W:
+            end += 1
+    return end - at
+
+
+def desc_lines(widths, d):
+    """A description wrapped into the box's lines (the unit's desc_lines)."""
+    hard, at, out = text_width(widths, d) > BOX_W, 0, []
+    while at < len(d):
+        k = _fit(widths, d, at, hard)
+        out.append(d[at:at + k].replace("\n", " "))
+        at += k + (1 if at + k < len(d) else 0)
+    return out
+
+
+def box_pages(rom, widths, things, names_of=None):
+    """The box's pages, two lines each, for the things a spot gives: one thing its name and its description's lines,
+    the description's first on the first page; several the names over both lines, about even, the rest counted."""
+    names_of = names_of or names(rom)
+    if len(things) == 1:
+        kind, n = things[0]
+        lines = [names_of[kind][n]] + desc_lines(widths, thing_desc(rom, kind, n))
+        lines += [""] * (len(lines) % 2)
+        return [lines[i:i + 2] for i in range(0, len(lines), 2)]
+    nm = [names_of[k][n] for k, n in things]
+    sep = text_width(widths, ", ")
+    half = (sum(text_width(widths, x) for x in nm) + sep * (len(nm) - 1)) // 2
+    while True:                                 # even first; when that leaves a name out, the first line full
+        lines, k = [], 0
+        for line in range(2):
+            if k >= len(nm):
+                break
+            cur = ""
+            while k < len(nm):
+                more = line and k + 1 < len(nm)
+                w = text_width(widths, cur)
+                if cur and (w + sep + text_width(widths, nm[k]) + (text_width(widths, " +9") if more else 0) > BOX_W
+                            or (not line and w + sep + text_width(widths, nm[k]) // 2 > half)):
+                    break
+                cur = (cur + ", " if cur else "") + nm[k]
+                k += 1
+            if line and k < len(nm):
+                cur += " +%d" % (len(nm) - k)
+            lines.append(cur)
+        if k == len(nm) or half == 0xFFFF:
+            return [(lines + [""])[:2]]
+        half = 0xFFFF
+
+
 def aria_rom():
     return open(projconfig.path(projconfig.load(), "ARIA_ROM"), "rb").read()
 

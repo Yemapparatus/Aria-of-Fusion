@@ -687,6 +687,7 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | `src/soma` (m8 lanes W and O, round 2) | Fusion | none (lane W's swing and drawing and lane O's `souls.c` run from the unit's existing hooks) |
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 3, 2026-11-18, `m8-soma-pickups.md` 15) | Fusion | MARS bases only: MARS address 0x08069AD8 (MARS's UpdateTankAnimation, where the tank frame's copy is aimed, 8 B, `soma-pk-anim`: a slot that shows his picture is drawn by `pickups.c`, MARS's copy skipped) |
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 22) | Fusion | MARS bases only: MARS address 0x08087A04 (MARS's CheckEvent, 8 B, `soma-pk-event`: event 0x3A, Sector 5's Kagos, answered from his souls while he is the hero) |
+| `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 23) | Fusion | MARS bases only: 0x0802ACDC (Fusion's MessageBanner at the end of each pose's update, 8 B, `soma-pk-banner`: his box's fill and its description pages; the same bytes on every base) |
 | `src/fusion` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 21) | Fusion | MARS bases only, every image on them: MARS address 0x08104D10 (MARS's RevealTank, its slot from the clip behaviour, 8 B, `fusion-mars-reveal-slot`, `tank_index.c`) |
 | `src/soma` (m8 lane X, round 3, 2026-11-18, `m8-soma-x.md` 1) | Fusion | 0x080617C4 (XParasiteDetermineColor, 8 B, every base: with his switch set, the X's kind is chosen on his HP and MP; `soma-x-kind`). The integration of round 3: the 79 sites of `src/*/patches.json` do not overlap by engine, base, address and guard length (a script), and `make guards` gives 321 ok |
 | `src/soma` (m8 lanes E, B and O, round 3) | Fusion | none |
@@ -864,6 +865,10 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   graphics lengths too and takes the two highest free slots (7 and 6 in 20 of 25 canister rooms; slot 1 and row 9 in
   Main Deck room 35; slot 7 alone in Sector 3 room 19; none, so no break, in Main Deck room 69 and Sector 4 rooms 6
   and 28).
+- **His pickup box** (lane P, round 4, only with `SOMA_PICKUPS`, `m8-soma-pickups.md` 23): every box's text in EWRAM
+  0x0201AE80-0x0201AF7F (lane P's, after `struct Cb`; 0x0201AF80-0x0201AFFF the checks' canary; `struct Pk`'s text
+  at 0x03006410 is unused since), and colour 15 of the box's own OBJ row (8 + its sprite slot) while his soul's box is
+  up, given back when it goes.
 - **His pictures at the item spots** (lane P, only with `SOMA_PICKUPS`, while he is the hero, only in rooms that show
   one): BG tiles 0x50-0x5B of the tank slots (VRAM 0x06004A00 on) and the tileset's spare BG palette row (13, 14 or
   15), which gets Aria's OBJ row 6.
