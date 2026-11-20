@@ -135,6 +135,7 @@ item satisfies it.
 | `screw_block` | Screw Attack | a soul flagged as screw (rush or dash) | clip kinds |
 | `speed_block` | Speed Booster | Black Panther flagged as speed | clip kinds |
 | `wave_gate` (2026-11-19) | Wave Beam | one of the twelve souls of his logical Wave Beam: Altair, Arachne, Axe Armor, Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie, Creaking Skull (the lead, b380b82; a listed soul once built, Reading) | the gate's switch side, `m8-soma-souls.md` 7.4 |
+| `speed_block_below` (2026-11-19) | Speed Booster (a vertical shinespark) | Hippogryph (the lead's decision; Black Panther only for `speed_block`, the horizontal ones) | clip kinds and a block-grid model, `m8-soma-pickups.md` 26 |
 | `water` | Gravity Suit | Skula (inside), Undine (surface) | report 08 |
 | `heat`, `lava`, `acid`, `cold` | Varia, Gravity | a resist soul (to be chosen) | room effects |
 | `security_L1`-`L4` | the level's event | the same event | data, hero-neutral |

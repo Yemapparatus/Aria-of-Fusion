@@ -32,7 +32,7 @@ import os
 from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, F_X, F_Y, G_EQ, SPRITES, SPR
-from .soma_pickups import decode, SEED, PK, REC, SH, PERM
+from .soma_pickups import box_model, box_text, SEED, PK, REC, SH, PERM
 
 import savelayout  # noqa: E402
 import soma_pickups as SP  # noqa: E402
@@ -125,6 +125,7 @@ def box_cycle(t, bit, shot, res, key):
             seen = f
         if seen is not None and f == seen + 60 and shot:
             t.shot(shot)
+            res.setdefault("_text", {})[key] = box_text(t)  # the first page (round 4: name and description)
         if seen is not None and not up:
             closed = f
             break
@@ -135,10 +136,9 @@ def box_cycle(t, bit, shot, res, key):
     return given, seen, closed
 
 
-def pk_state(t):
+def pk_state(t, r=None, key=None):
     pk = bytes(t.mem(PK, 0x80))
-    words = [int.from_bytes(pk[0x10 + 2 * i:0x12 + 2 * i], "little") for i in range(56)]
-    return pk, decode(words)
+    return pk, ((r or {}).get("_text") or {}).get(key)
 
 
 def chip_record(t, S):
@@ -160,7 +160,7 @@ def give_step(t, want, S, out, tag, label, bit, thing, names, shot, r, start):
     t.run(2)
     rec1 = bytes(t.mem(REC, 0x200))
     eq1, perm1 = bytes(t.mem(G_EQ, 16)), bytes(t.mem(PERM, 4))
-    pk, text = pk_state(t)
+    pk, text = pk_state(t, r, label)
     exp = expected_bytes(*thing)
     skip = set(range(0x10 + 0x1E, 0x10 + 0x22))                 # current HP and MP (the Core-X refills)
     diff = {i: (rec1[i] - rec0[i]) & 0xFF for i in range(0x10, 0x200) if rec0[i] != rec1[i] and i not in skip}
@@ -273,7 +273,7 @@ def soma_pickups_major(check="soma-pickups-major", base="mars"):
         if problems:
             break
         things[spot] = gets[k[0]][0]
-        names[spot] = [nm[things[spot][0]][things[spot][1]][:26], SP.kind_word(*things[spot])]
+        names[spot] = box_model([things[spot]])[0]          # round 4: the name and its description
     if problems:
         res["problems"] = problems
         return False, res

@@ -186,7 +186,11 @@ static void pal_rows(const u8 *rec, u32 from, u32 n, u32 dst)
 /* Aria's string by id: past its `01 00`, to 0x0A. */
 static const u8 *str(u32 id)
 {
-    const u8 *p = (const u8 *)soma_aria_strings[id];
+    extern const u8 *soma_text_override(u32 id);    /* Lane P (r4): texts.c, the lead's own texts (Galamoth's) */
+    const u8 *p = soma_text_override(id);
+    if (p)
+        return p;
+    p = (const u8 *)soma_aria_strings[id];
     if (p[0] == 1)
         p += 2;
     return p;

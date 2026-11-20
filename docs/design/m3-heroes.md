@@ -686,6 +686,9 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | `src/fusion` (m8 lane P, round 2, 2026-11-17, `m8-soma-pickups.md` 12.5) | Fusion | MARS bases only, every image on them: MARS address 0x0806C3CE (the tank touch's slot lookup, 10 B, `fusion-mars-tank-index`, `tank_index.c`), ending where `soma-pk-tank` begins (0x0806C3D8): the two chain, no overlap (the integration's script over all 77 sites of `src/*/patches.json`, 2026-11-17) |
 | `src/soma` (m8 lanes W and O, round 2) | Fusion | none (lane W's swing and drawing and lane O's `souls.c` run from the unit's existing hooks) |
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 3, 2026-11-18, `m8-soma-pickups.md` 15) | Fusion | MARS bases only: MARS address 0x08069AD8 (MARS's UpdateTankAnimation, where the tank frame's copy is aimed, 8 B, `soma-pk-anim`: a slot that shows his picture is drawn by `pickups.c`, MARS's copy skipped) |
+| `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 22) | Fusion | MARS bases only: MARS address 0x08087A04 (MARS's CheckEvent, 8 B, `soma-pk-event`: event 0x3A, Sector 5's Kagos, answered from his souls while he is the hero) |
+| `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 23) | Fusion | MARS bases only: 0x0802ACDC (Fusion's MessageBanner at the end of each pose's update, 8 B, `soma-pk-banner`: his box's fill and its description pages; the same bytes on every base) |
+| `src/fusion` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 21) | Fusion | MARS bases only, every image on them: MARS address 0x08104D10 (MARS's RevealTank, its slot from the clip behaviour, 8 B, `fusion-mars-reveal-slot`, `tank_index.c`) |
 | `src/soma` (m8 lane X, round 3, 2026-11-18, `m8-soma-x.md` 1) | Fusion | 0x080617C4 (XParasiteDetermineColor, 8 B, every base: with his switch set, the X's kind is chosen on his HP and MP; `soma-x-kind`). The integration of round 3: the 79 sites of `src/*/patches.json` do not overlap by engine, base, address and guard length (a script), and `make guards` gives 321 ok |
 | `src/soma` (m8 lanes E, B and O, round 3) | Fusion | none |
 | `src/soma` (2026-11-19, `m8-soma-mode.md` 60) | Fusion | two words, every base: 0x0828FD14 (the Samus function table's low-health alarm, `soma-low-health`) and 0x0879A46C (the primary sprites' AI table, the blue X's entry, `soma-blue-x`) |
@@ -867,12 +870,25 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   The sign and the canister share slot 7 at different times (INFERRED: each stops the world, so no kill raises a
   level during a canister's sequence and no canister is touched while the sign shows; not checked). Lane E counted
   17 of Fusion's 130 sprite sets that reach slot 7; the sign's free-slot test reads the set, the canister's checks
-  only the slot's index (for lane P).
+  only the slot's index (for lane P). **Since round 4 (lane P, P9, `m8-soma-pickups.md` 19)** the canister's test counts the
+  graphics lengths too and takes the two highest free slots (7 and 6 in 20 of 25 canister rooms; slot 1 and row 9 in
+  Main Deck room 35; slot 7 alone in Sector 3 room 19; none, so no break, in Main Deck room 69 and Sector 4 rooms 6
+  and 28).
 - **Shadow Knight** (round 4, lane O2, `m8-soma-souls.md` 9): while it is drawn, the room's highest free sprite
   graphics slot (the LEVEL UP sign's `lv_free_slot`: tiles 0x200 + 0x40 x slot, 64 of them; slot 7, 0x3C0-0x3FF, in
   most rooms) and its palette row (8 + slot); not drawn while the sign or a broken canister holds that slot. OAM matrix
   25 (the Giant Ghost's) during its 32 frames of growth. The element hit graphics (`m8-soma-mode.md` 63), which take columns 8-31 of the same slot
   and its row, stand aside while the knight is out (round 4's integration, `m8-soma-mode.md` 65.7).
+- **His canisters drawn whole** (lane P, round 4, P12, only with `SOMA_PICKUPS`, `m8-soma-pickups.md` 25): IWRAM
+  0x03006500-0x0300651F (`struct Cn`, lane P's round-2 reserve; 0x03006520-0x0300653F still free); eight OBJ tiles of
+  the **lowest** sprite graphics slot the room's set leaves free (its tiles 0x200 + 0x40 slot to + 3 and + 32 to + 35)
+  and that slot's palette row (8 + slot), in a room with a canister spot while it stands; OAM entries before his body's.
+  It shares a slot with the LEVEL UP sign or Shadow Knight (both the highest free) only where the set leaves one slot
+  (Main Deck 35: slot 1; Sector 3 room 19: slot 7): not measured together.
+- **His pickup box** (lane P, round 4, only with `SOMA_PICKUPS`, `m8-soma-pickups.md` 23): every box's text in EWRAM
+  0x0201AE80-0x0201AF7F (lane P's, after `struct Cb`; 0x0201AF80-0x0201AFFF the checks' canary; `struct Pk`'s text
+  at 0x03006410 is unused since), and colour 15 of the box's own OBJ row (8 + its sprite slot) while his soul's box is
+  up, given back when it goes.
 - **His pictures at the item spots** (lane P, only with `SOMA_PICKUPS`, while he is the hero, only in rooms that show
   one): BG tiles 0x50-0x5B of the tank slots (VRAM 0x06004A00 on) and the tileset's spare BG palette row (13, 14 or
   15), which gets Aria's OBJ row 6.

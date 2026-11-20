@@ -94,6 +94,39 @@ LEGS = {
     # P8: a new Soma by himself as p8a, with the walker's patience at missile gates raised to 9,000 frames
     "p8self": {"patience": 9000, "goals": QB + DATA + ex(0, 32, 13, 35, 10, 38) + [("cell", 52, 30)]},
     "shaft": {"goals": ex(0, 3, 6, 7)},
+    # P10 (round 4): past 1/14's gate (a room load into 1/9 through its door 88, the gate's west side): the Charge
+    # Core-X's room 1/40, then 1/37 and what is beyond (the double jump and the slide poked)
+    "p10s1g": {"give": [(0x03006022, 8, 5)], "pre": [("give", "slide")], "warp": (1, 88), "patience": 9000,
+               "goals": ex(1, 10, 40, 37, 46, 42)},
+    # P10: past 2/5's Zoros shaft (a room load into the security room 2/26 through its door 61): its pad (MARS's
+    # level 1), and back down through 2/5, 2/4, 2/0 (the shot block at his feet) to 2/3, 2/31, the data room's pad
+    "p10sec": {"give": [(0x03006022, 8, 5)], "pre": [("give", "slide")], "warp": (2, 61), "patience": 9000,
+               "goals": [("padat", 23, 20, 3)] + ex(2, 5, 4, 0, 3, 31, 8) + [("padat", 7, 10, 4)]},
+    # P10: past 2/0's tunnel door (a room load into Zazabi's approach 2/23 through its door 53), the double jump,
+    # the slide and MARS's level 1 poked (0x0300131D = 3): 2/32, 2/19, 2/17 and Zazabi's room 2/18
+    "p10zaz": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide")], "warp": (2, ZAZ_DOOR),
+               "patience": 9000, "goals": ex(2, 32, 19, 17, 18)},
+    # P10: 2/0's other tunnel (a room load into 2/27 through its door 62): the Sector 2 hall beyond (2/28, 2/13)
+    "p10s2d": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide")], "warp": (2, 62),
+               "patience": 9000, "goals": ex(2, 28, 13)},
+    # P10: p10zaz again with his HP poked to 3000 (0x03006030), to see the route past the enemies, not their balance
+    "p10zazhp": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)], "pre": [("give", "slide")],
+                 "warp": (2, ZAZ_DOOR), "patience": 9000, "goals": ex(2, 32, 19, 17, 18)},
+    # P10: the whole of Sector 2 from its elevator as s2a, with his HP poked to 3000 (to see the route past the
+    # enemies, not their balance): 2/0's shot block, then 2/3 (level 1 poked for the blue hatches), 2/31, the data room
+    "p10s2ahp": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)],
+                 "pre": [("give", "slide")], "warp": (0, 52), "patience": 9000,
+                 "goals": [("ride", "DOWN", 2, 29)] + ex(2, 2, 1, 37, 0, 3, 31, 8) + [("padat", 7, 10, 4)]},
+    # P10: 2/0 itself (a room load through its door 2, the low west door from 2/3): its two one-block tunnels, to
+    # 2/27 (door 32) and to Zazabi's approach 2/23 (door 3); the double jump, the slide and MARS's level 1 poked
+    "p10s2e": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide")], "warp": (2, 2),
+               "patience": 9000, "goals": ex(2, 27, 28, 13)},
+    "p10s2f": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide")], "warp": (2, 2),
+               "patience": 9000, "goals": ex(2, 23, 32)},
+    # P10: the Sector 2 hall 2/13 (a room load through its door 31, from 2/28) on to Zazabi by the other way: 2/14,
+    # 2/19 (its blue-lock door 42), 2/17, 2/18; the double jump, the slide, MARS's level 1 and HP 3000 poked
+    "p10s2g": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)], "pre": [("give", "slide")],
+               "warp": (2, 31), "patience": 9000, "goals": ex(2, 14, 19, 17, 18)},
 }
 
 

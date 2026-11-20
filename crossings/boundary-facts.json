@@ -2572,12 +2572,12 @@
        "security-4"
       ],
       [
-       "soul:speed (Black Panther)"
+       "hippogryph"
       ]
      ],
      "evidence": "model",
-     "source": "port-mars-bounds.md (verifier) + port-hero-gates.md s4 (translated)",
-     "note": "Samus's needs translated by the gate table; Soma not walked here"
+     "source": "port-mars-bounds.md (verifier) + m8-soma-pickups.md 26",
+     "note": "Speed Booster blocks of 4/23 (51-52, 3-7) struck from below: Hippogryph"
     },
     "leave": {
      "needs": [
@@ -2585,12 +2585,11 @@
        "security-4"
       ],
       [
-       "soul:speed (Black Panther)"
+       "hippogryph"
       ]
      ],
      "evidence": "model",
-     "source": "port-mars-bounds.md (verifier) + port-hero-gates.md s4 (translated)",
-     "note": "Samus's needs translated by the gate table; Soma not walked here"
+     "source": "port-mars-bounds.md (verifier) + m8-soma-pickups.md 26"
     }
    },
    "disagreement": "port-hero-gates.md model said nothing; the emulator refuted it (red hatch). port-terrain-fit.md unresolved. MARS never shuffles this tube"

@@ -101,7 +101,12 @@ fus("s4-s5-tube-s4", 4, 5, "tube", "right",
          "without security levels"),
     need([["security-4"], ["speed"]], "emulator", D_MARS + " (verifier)"),
     disagree=D_GATE + " model said nothing; the emulator refuted it (red hatch). " + D_FIT + " unresolved. "
-             "MARS never shuffles this tube")
+             "MARS never shuffles this tube",
+    # round 4 (the lead, 2026-11-19: Hippogryph breaks the Speed Booster blocks struck from straight below; Black
+    # Panther the horizontal ones): room 4/23's ten are a column struck from below (m8-soma-pickups.md 26)
+    soma_arr=need([["security-4"], ["hippogryph"]], "model", D_MARS + " (verifier) + m8-soma-pickups.md 26",
+                  "Speed Booster blocks of 4/23 (51-52, 3-7) struck from below: Hippogryph"),
+    soma_leave=need([["security-4"], ["hippogryph"]], "model", D_MARS + " (verifier) + m8-soma-pickups.md 26"))
 fus("s4-s5-tube-s5", 5, 4, "tube", "left", need(["speed"], "model", D_GATE + ", " + D_MARS,
     "emulator: stops at x 1310 in a flooded corridor (" + D_FUS + "): consistent"),
     need(["speed"], "model", D_MARS))

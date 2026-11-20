@@ -16,8 +16,9 @@ units, the test unit hero-probe). One tracer session, about 50 s:
      his position written into its block (6, 10). From the touch, every frame until MARS's box has closed (A pressed
      once it waits): the unit's struct Cb (EWRAM 0x0201A000), the box sprite's pose, the OAM entries in OBJ tiles
      0x3C0-0x3FF, the canister slot's tiles. Judged:
-       - the canister's picture (P6's) gone from the first frame (its slot's tiles 0, Px.broken), its BG block left as
-         MARS's touch leaves it;
+       - the canister (drawn whole as sprites since round 4, P12: struct Cn +0xC its five entries) drawn until the
+         break and gone from its first frame (Px.broken), its tank's BG tiles blank, its BG block left as MARS's touch
+         leaves it;
        - Aria's break song (0xA2, measured in A) started through Fusion's track group 4 on the first frame;
        - eight puffs, on frames 0, 2, ..., 14 (A's spacing), within 4 px of the block's middle, each rising half a
          pixel a frame, drawn from Aria's puff cells;
@@ -29,7 +30,7 @@ units, the test unit hero-probe). One tracer session, about 50 s:
          16 x 16 cell in OBJ VRAM equal pixel for pixel to Aria's soul cell of A with the colours of its kind's row;
        - MARS's box held (pose 0x3F, not drawn) from the first frame until the last particle is gone, then shown as
          before (its text the four names) and closed with A; his record took the four souls (as before P7);
-       - nothing drawn by the unit after the release; lane P's EWRAM past struct Cb (0x0201A800-0x0201A8FF, a canary
+       - nothing drawn by the unit after the release; lane P's EWRAM past struct Cb (0x0201AF80-0x0201AFFF since round 4, a canary
          written at the arrival) unchanged.
      Then Sector 1 room 52 (door 113), a canister of five souls of three kinds (red, yellow, red, blue, red), its last
      (Evil Butcher) made his before the touch (its owned nibble put in his record: an owned soul, so Aria's 0xBF; until
@@ -49,7 +50,7 @@ from . import samus_breakables as SB
 from . import soma_quarantine_bay as Q
 from . import soma_visitor as V
 from .soma_life import Play
-from .soma_pickups import decode, PK, REC
+from .soma_pickups import box_text, box_model, PK, REC
 from .soma_pickups_playtest import box_names, diff
 
 import crossings  # noqa: E402
@@ -67,7 +68,7 @@ SONGS = 0x0827CD38                        # Aria's gSongTable (vanilla), 8 bytes
 ABILITY_OWN = 0x0201325C + 0x136          # Aria's player block: ability souls' owned nibbles
 CB = 0x0201A000                           # pickups.c struct Cb (to 0x0201AE5B): souls at +0xE0 (36 B), puffs +0x194
 S0, SS, P_0, C0 = 0xE0, 36, 0x194, 0xC5C
-CANARY = (0x0201AE80, 0x180)
+CANARY = (0x0201AF80, 0x80)              # round 4: 0x0201AE80-0x0201AF7F is the box text (TX)
 PX = 0x03006660
 SND = 0x030062C0                          # sound.c: +0x80 + 4 g the Aria header group g last got
 SLOT_VRAM = 0x06004A00
@@ -291,13 +292,14 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
                          "cam": [t.read(0x03001228, 16) >> 2, t.read(0x0300122A, 16) >> 2],
                          "slot_zero": [not any(t.mem(SLOT_VRAM + 0x80 * k, 0x80)) for k in k_slot],
                          "broken": t.read(PX + 0xC, 8), "souls": souls, "puffs": puffs,
+                         "cn": t.read(0x0300650C, 8),   # round 4, P12: the canister's sprite entries drawn
                          "snd": [t.read(SND + 0x80 + 4 * g, 32) for g in (3, 4)],
                          "sparks_drawn": len([o for o in mine if o["w"] == 8]),
                          "rings": len([o for o in mine if o["w"] == 16])})
             if f - touched in shots:
                 t.shot(os.path.join(out, "S-%s-f%03d.png" % (tag, f - touched)))
             if ban and ban[0][0] == 0x18 and text is None:
-                text = decode([t.read(PK + 0x10 + 2 * i, 16) for i in range(56)])
+                text = box_text(t)
                 t.shot(os.path.join(out, "S-%s-box.png" % tag))
             if f - touched > 5 and not lt:
                 closed = f - touched
@@ -337,10 +339,11 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
         return r
     before, first = rows[k0 - 1], rows[k0]
     r["first"] = {k: first[k] for k in ("on", "held", "slot_zero", "broken", "song", "banner", "snd")}
-    want(before["slot_zero"] and not any(before["slot_zero"]) and first["on"] == 1 and first["slot_zero"]
-         and all(first["slot_zero"]) and first["broken"],
-         "%s: the canister's picture not there until the break, then gone: %r, %r", tag, before["slot_zero"],
-         r["first"])
+    r["first"]["cn"], r["cn_before"] = first["cn"], before["cn"]
+    want(before["cn"] == 5 and first["on"] == 1 and first["slot_zero"] and all(first["slot_zero"]) and first["broken"]
+         and first["cn"] == 0,
+         "%s: the canister (P12: drawn whole as sprites, its BG tiles blank) not there until the break, then gone: "
+         "entries %r, then %r", tag, before["cn"], r["first"])
     want(first["song"] == 0xA2 and first["snd"][1] == header(0xA2),
          "%s: Aria's break song 0xA2 not started through Fusion's group 4 at the break: %r", tag, r["first"])
     # puffs: eight, two frames apart from the first frame, around the block's middle, rising half a pixel a frame
@@ -425,15 +428,16 @@ def colours_and_cells(t, want, r, cbm, castle_r, exact, tag):
     pal = {14: [palb[2 * i] | palb[2 * i + 1] << 8 for i in range(16)],
            15: [palb[32 + 2 * i] | palb[33 + 2 * i] << 8 for i in range(16)]}
     masks = [cbm[0xB0 + 2 * v] | cbm[0xB1 + 2 * v] << 8 for v in range(4)]
-    row_of = [15 - cbm[0xB8 + v] for v in range(4)]
+    slots = cbm[0xBC]                    # P9: bits 0-3 the first sprite slot taken, 4-7 the second (0xF none)
+    want(slots == 0x67, "%s: the break took sprite slots %02x, not 7 and 6 (the room's set leaves both)", tag, slots)
+    row_of = [8 + ((slots >> 4) if cbm[0xB8 + v] else (slots & 15)) for v in range(4)]
     worst = 0
     for v in range(4):
         for i in range(1, 16):
             if masks[v] >> i & 1:
                 a, c = rgb(rows[6 + v][i]), rgb(pal[row_of[v]][cbm[0x70 + 16 * v + i]])
                 worst = max(worst, sum((x - y) ** 2 for x, y in zip(a, c)))
-    r["worst_err2"], r["rows_used"], r["tile_lo"] = worst, sorted({row_of[v] for v in range(4) if masks[v]}), \
-        cbm[0xBC] << 4
+    r["worst_err2"], r["rows_used"], r["slots"] = worst, sorted({row_of[v] for v in range(4) if masks[v]}), slots
     if exact:
         want(worst == 0, "%s: rows 14-15's colours differ from Aria's rows (worst %d squared)", tag, worst)
     else:

@@ -22,6 +22,9 @@ import os
 
 from . import _common as C
 from . import soma_walker as SW
+from .soma_pickups import box_model
+
+SLIME = 31                                         # red soul 31 (the seed's Main Deck data room)
 from .soma_quarantine_bay import build_image
 
 MUT_DEFINES = {"room": "SOMA_MUT_PK_ROOM"}
@@ -58,13 +61,14 @@ def soma_walk(check="soma-walk", base="mars"):
                  e.get("after", {}).get("room"))
         if g[0] == "tank":
             res["tank"] = {"text": e.get("text"), "abilities": e.get("after", {}).get("abil")}
-            want((e.get("text") or [])[:2] == ["Malphas", "Ability soul"], "the Quarantine Bay's box: %r",
+            want((e.get("text") or [])[:2] == box_model([("ability soul", 2)])[0], "the Quarantine Bay's box: %r",
                  e.get("text"))
             want((e.get("after", {}).get("abil") or 0) & 4, "no double jump after the Quarantine Bay: %r",
                  e.get("after"))
         if g[0] == "padat":
             res["pad"] = {"given_closed": e.get("pad"), "text": e.get("text")}
-            want((e.get("text") or [])[:2] == ["Slime", "Red soul"], "the data room's box: %r", e.get("text"))
+            want((e.get("text") or [])[:2] == box_model([("red soul", SLIME)])[0], "the data room's box: %r",
+                 e.get("text"))
     want(any(e["goal"][0] == "padat" and e.get("ok") for e in done), "the data pad did not give its soul")
     res["problems"] = P
     with open(os.path.join(out, "result.json"), "w") as f:

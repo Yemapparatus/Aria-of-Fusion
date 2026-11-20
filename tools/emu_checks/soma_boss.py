@@ -572,10 +572,9 @@ def soma_hits(t, rec):
 
 
 def spot_thing(spot):
-    """The seed's things at a major spot (lane P's tables): [(kind, index)], the box's two lines, the bytes they add.
-    One thing: its name and its kind; several (the Wide Core-X's Hrunting and Mandragora since 2026-11-19,
-    m8-soma-mode.md 62): their names joined by ", " on the first line and an empty second, as pickups.c message()
-    writes them while they fit one line."""
+    """The seed's things at a major spot (lane P's tables): [(kind, index)], the box's first page, the bytes they add.
+    Since round 4 (m8-soma-pickups.md 23) the page is lane P's model: one thing's name and its description's first
+    line; several (the Wide Core-X's Hrunting and Mandragora since 2026-11-19, m8-soma-mode.md 62) their names."""
     from . import soma_pickups_major as PM
     import soma_pickups as SP  # noqa: E402
     seed = SP.load(PK_SEED)
@@ -587,11 +586,8 @@ def spot_thing(spot):
     for t in things:
         for o, v in PM.expected_bytes(*t).items():
             adds[o] = adds.get(o, 0) + v
-    if len(things) == 1:
-        lines = [nm[things[0][0]][things[0][1]][:26], PM.WORD[things[0][0]]]
-    else:
-        lines = [", ".join(nm[a][b] for a, b in things), ""]
-    return things, lines, adds
+    lines = PM.box_model(things)[0]                    # lane P, round 4: the box's first page (its model,
+    return things, lines, adds                          # tools/soma_pickups.py box_pages; m8-soma-pickups.md 23)
 
 
 def given(t, want, r, tag, spot, bit, exp):
@@ -601,7 +597,8 @@ def given(t, want, r, tag, spot, bit, exp):
     rec0 = r.pop("_rec0")
     t.run(2)
     rec1 = bytes(t.mem(REC, 0x200))
-    pk, text = PM.pk_state(t)
+    pk, text = PM.pk_state(t, r, "box")                  # lane P, round 4: the first page, read while it showed
+    text = text or []
     skip = set(range(0x10 + 0x1E, 0x10 + 0x22))            # current HP and MP (the Core-X refills them)
     diff = {i: (rec1[i] - rec0[i]) & 0xFF for i in range(0x10, 0x200) if rec0[i] != rec1[i] and i not in skip}
     r[tag + "_given"] = {"major_bit": bool(t.read(MAJORS, 32) >> bit & 1), "text": text[:2],
@@ -786,7 +783,11 @@ def heavy_spot(t, want, out):
     res["text"] = (text or [])[:2]
     res["record"] = PT.diff(rec0, PT.rec(t))
     cnt = "+0x%X" % (0x58 + n) if kind == "weapon" else None
-    want(res["touched"] is not None and res["text"] == [name, "Weapon"] and cnt in res["record"]
+    # the box's first page: lane P's model since round 4 (its name and Aria's description, m8-soma-pickups.md 23; the
+    # kind word "Weapon" before it). Round 4's integration, m8-soma-mode.md 65.8
+    from . import soma_pickups as PKS
+    res["box_model"] = PKS.box_model([(kind, n)])[0][:2]
+    want(res["touched"] is not None and res["text"] == res["box_model"] and cnt in res["record"]
          and res["record"][cnt][-2:] == "%02x" % (int(res["record"][cnt][:2], 16) + 1),
          "place: the spot did not give him its weapon: %r", res)
     want(res["heavy"], "place: Sector 2 room 9's weapon is not a heavy one (Aria's class 1): %r", res)

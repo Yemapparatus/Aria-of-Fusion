@@ -52,4 +52,47 @@ __attribute__((naked)) void fusion_hook_mars_tank_index(void)
         ".ltorg\n");
 }
 
+
+/* Lane P, round 4 (docs/design/m8-soma-pickups.md 21): a hidden tank revealed shows its own spot's picture. MARS's
+ * RevealTank (randomizer/tank-majors.s, MARS address 0x08104D04, reached from 0x0806AEC4 when a weapon's action meets a
+ * hidden tank block) takes the room tank slot from the block's clip behaviour (hidden energy, missile, power bomb:
+ * slots 1, 0, 2: the slot MARS's patcher gives each kind's clip value), then draws the block from that slot (its
+ * alternate metatile 0x53 + slot when the slot's sprite has MARS's second palette, else the special BG1 tile 0x801C +
+ * slot) and writes the clip value 0x801C + slot. On the bare MARS base the clip values are vanilla's, so a hidden tank
+ * whose spot is in another slot shows that slot's tiles: Sector 5 room 12's hidden Energy Tank (the Soma mode's Mind
+ * Up, beside the room's Mimic) is its room's slot 0 and showed slot 1, empty (measured: the lead, 2026-11-19, "The mind
+ * up in sector 5 near the mimic tank is missing its graphic"). fusion_mars_reveal_slot asks MARS's GetItemIndex for the
+ * block and takes the room slot that holds that index; MARS's slot when the block is no location or no slot holds it.
+ * blk: RevealTank's r4, u16 block x, u16 block y, u16 behaviour. t: the behaviour less 0x27 (0-2). */
+u32 fusion_mars_reveal_slot(u32 t, const volatile u16 *blk)
+{
+    u32 slot = t ^ (~t >> 1 & 1), k;                 /* MARS's own: 0, 1, 2 -> 1, 0, 2 */
+#ifndef FUSION_MUT_REVEAL_SLOT                       /* the soma-pickup-reveal check's breakage: MARS's slot, as before */
+    int i = mars_GetItemIndex(blk[0], blk[1]);
+    if (i >= 0)
+        for (k = 0; k < 3; k++)
+            if (ROOM_TANKS[k * 4 + 2] == (u32)i)
+                return k;
+#else
+    (void)blk, (void)k;
+#endif
+    return slot;
+}
+
+/* Patch fusion-mars-reveal-slot (MARS address 0x08104D10, RevealTank's mvns r1, r0; lsls r1, r1, #30; lsrs r1, r1,
+ * #31; eors r0, r1): r0 the behaviour less 0x27, r4 the block; r1 is loaded again after (ldr r1, =RoomTanks), r2 and r3
+ * are set before they are read, lr was pushed at the function's start. Returns to 0x08104D18 (movs r5, r0) with r0 the
+ * slot. */
+__attribute__((naked)) void fusion_hook_mars_reveal_slot(void)
+{
+    __asm__ volatile(
+        "mov r1, r4\n"
+        "ldr r2, =fusion_mars_reveal_slot\n"
+        "bl 9f\n"
+        "ldr r1, =fusion_mars_reveal_resume\n"
+        "bx r1\n"
+        "9: bx r2\n"
+        ".ltorg\n");
+}
+
 #endif

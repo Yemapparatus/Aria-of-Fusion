@@ -126,6 +126,7 @@ Counts from `port-hero-gates.md` 2 (VERIFIED by its script).
 | Wave gates approached from the far side (2026-11-19) | every gate of the station (a switch on one side of it) | his logical Wave Beam: Altair, Arachne, Axe Armor, Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie, Creaking Skull | the lead (`00-lead-directives.md`, "the souls that are his logical Wave Beam; any soul hits a wave gate", b380b82). In play any soul hits a switch from either side and no weapon through the gate (`m8-soma-souls.md` 7.4); in the logic only these twelve open a gate from its far side, and wherever the seed asks for the Wave Beam. **Reading:** a listed soul counts once it is built on the station (Axe Armor and Siren today) |
 | Screw Attack blocks | 33 (9 of the 14 tube ends) | Giant Ghost (blue) | while the ghost is out, his body breaks a Screw Attack block it touches, as her Screw Attack does by contact (or the ghost's body: a decision, 9) |
 | Speed Booster blocks | 34 | Black Panther (blue) | his body breaks one while he dashes, as hers does while she boosts. The shafts only a shinespark climbs need flight or Hippogryph (the generator's order takes care of it) |
+| Speed Booster blocks struck from straight below (2026-11-19) | 26 (of the 34; 234 of 381 blocks: INFERRED, `m8-soma-pickups.md` 26) | Hippogryph (ability) | the lead, 2026-11-19: "have Hippogryph break those shinespark blocks and add that to the logic"; Black Panther keeps the horizontal ones (20 rooms). The move is lane E's; which room needs which: `tools/spikes/hero-gates/speed_below.py` |
 | One-block passages | about 115 rooms | Skeleton Blaze | the slide (VERIFIED on the station for passages at floor level, `m3-soma-in-fusion.md` 4); the holes that start above the floor: 4.1 |
 | Ladders | 57 | climbing (the lead) | Samus's ladder movement for his body: grab on contact, up and down a wall ladder, along a ceiling one, let go with A or DOWN. **He has no climbing frames in Aria:** a borrowed pose or new art (a decision, 9) |
 | Water | 37 | Skula; Undine | the lead's rule: by default he sinks and moves as Aria moves him under water with Skula (to measure in Aria first); with Skula equipped water does not affect him, as the Gravity Suit frees Samus; Undine lets him walk on the surface, as in Aria (one yellow at a time) |
@@ -2586,6 +2587,7 @@ the integration's; lanes list what to add.
 | `claude/r4-bosses-6f5d2e` 68be6bb (lane B) | 65.5 | Yakuza and Nettori as Soma, a Core-X's X at his weapon, a heavy weapon before Mega-X (`m8-soma-bosses.md` 9; `tools/soma_logic.py`) |
 | `claude/r4-souls-red-996d16` a05e693 (lane O) | 65.6 | the other red souls (Axe Armor, Skull Archer, Killer Fish, Blue Crow, the thrower's five variants, Siren, Durga; `m8-soma-souls.md` 7), Bomber Armor's Power Bomb blocks and the wave-gate rule as the lead last gave it (7.4, 7.10) |
 | `claude/r4-souls-other-8753e4` ee9c1e5 (lane O2) | 65.7 | blue, yellow and ability souls: Iron Golem, Zombie Officer, Shadow Knight, the dive kick and its rebound, Arc Demon, Giant Worm, Wooden Golem, Basilisk, Lubicant, Headhunter (`m8-soma-souls.md` 8-13) |
+| `claude/compassionate-satoshi-bde9c2` b1a59f6 (lane P) | 65.8 | pickups and logic: every other canister, a revealed tank's own picture, the Kagos and petrification, the pickup box (Aria's descriptions, Galamoth's text), the canister drawn whole, the "speed block from below" gate (`m8-soma-pickups.md` 19-27) |
 
 ### 65.1 The fixes branch
 
@@ -2746,6 +2748,33 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   `soma-souls-sk`, `soma-souls-dk`, `soma-souls-yellow`, each also `-mars-demo`), none failed (VERIFIED).
 - `make samus-mode` SHA-1 4e76b3bde96818f12b3bbb05562f9ae7cc4e697e, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` 1c3b1cccb43bb1889b896a6bc8c7f7bbee848a6a.
+
+### 65.8 Lane P, pickups and logic
+
+- **Merged** `refs/heads/claude/compassionate-satoshi-bde9c2` at b1a59f6 (8 commits on 10d44e6). Conflicts:
+  `m3-heroes.md` 6 (lane P's canister slots, its canister drawn whole and its box text, around lane O2's Shadow Knight
+  bullet: all kept) and `port-hero-gates.md` (lane O's `wave_gate` and lane P's `speed_block_below` rows: both kept).
+  `amenu.c` (lane P's one line in `str()`), `soma_boss.py` (lane P's reading of the box for lane B's older checks) and
+  `make_facts.py` (lanes O and P) merged without conflict.
+- **Where lanes met:** `soma-boss-megax`'s step `place` (lane B, written before lane P's box) wanted the box's old
+  second line, the kind word "Weapon"; lane P's box shows Aria's description ("Broadsword", "Wide-bladed sword.").
+  **Changed:** the step compares with lane P's model of the first page (`soma_pickups.box_model`), as the bosses'
+  own boxes already do. PASS; mutation `place` FAIL (VERIFIED). Lane B's `soma-boss-yakuza` and `-nettori` read their
+  boxes through lane P's changed helpers and pass.
+- **Open, for the lead: the one-slot rooms.** Lane P's canister drawn whole takes the lowest free sprite graphics
+  slot (eight tiles, columns 0-3 of its two rows, and colours of its row); the LEVEL UP sign, Shadow Knight and the
+  element hit graphics take the highest. Where the room's set leaves one slot (Main Deck room 35: slot 1; Sector 3
+  room 19: slot 7) a standing canister shares it: the sign's tiles (columns 0-4) and row, the knight's whole slot and
+  row, and the effects' row would meet the canister's (INFERRED from the code; not run together, lane P's note). Which
+  one stands aside there is a choice (the canister for the moment, or the others while it stands); not changed here.
+- RAM: `struct Cn` IWRAM 0x03006500-0x0300651F (lane P's round-2 reserve) and the box's text in EWRAM
+  0x0201AE80-0x0201AF7F (inside lane P's `struct Cb` area): nothing claimed twice (VERIFIED, `m3-heroes.md` 6 and the
+  code). Lane P's `fusion-mars-reveal-slot` (`src/fusion/tank_index.c`) changes every MARS image; every MARS check passes.
+- The suite (`make test JOBS=10`): **222 unit tests OK** (218 + four in `test_soma_pickups.py`); 275 of **276 emulator
+  checks** PASS (271 + `soma-canisters-a`, `-b`, `soma-pickup-reveal`, `soma-kago`, `soma-pickup-box`), `soma-boss-megax`
+  failed as above; after the change it passes (re-run alone, VERIFIED); the next merge's suite runs it again.
+- `make samus-mode` SHA-1 549e275bfe725f88433508711c6a6b1cae901841, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 499f4c289c73f3dfcbd28cecd4d81b82bee5baa7.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
 
