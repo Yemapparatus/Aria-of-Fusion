@@ -31,6 +31,20 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      frame by heading (((h + 0x4000) toward 0 by 0x1000) & 15: 14, 12, 10 for the three, Aria's measured) and one
      copy, semi-transparent, at its place and picture 3 frames before on even ages and 7 on odd. Aria's 0x1A3 the
      frame after the press; 0x134 as the blades choose.
+  A  Arachne (byte 16) and M Mudman (byte 21), the thrower's variants 6 and 7 through Arachne's own routine: MP falls by
+     the record's cost; its flight from the throw's frame is the variant's arithmetic (read from the image), which
+     equals Aria's measured places; the sprite put on its path is hit once, on the frame its frame's box meets it;
+     from the next frame it holds on at its place against the sprite as the sprite is moved; the web stands 16
+     frames blinking (frame 5) and goes, the mud splashes (Aria's 0xD2) and goes at once when the sprite's health
+     is gone; OAM the sprite data's frames (the flight's animation, the web's frame 5 every other frame, the mud's
+     animation 2), mirrored thrown left.
+  W  The Student Witch (byte 15). A wall on its way: the floor's own clip value put 72 px before him at his middle's
+     height, and in the floor's row between them (room 21 has a two-cell hole where the cat lands). UP+B: MP falls by 20; one slot is the cat (kind 0x1D), made 8 px in front and 26 px up and moved on the
+     throw's frame (Aria's frame 0: 2 px forward, 0.125 down); 2 px a frame forward while it runs; it lands with Aria's
+     song 0xD0 and runs with its feet on the floor (Aria's probe table read from the image); the wall puts it back
+     where it was across on that frame (Aria's sub_0806CAF8), it stands there 16 frames and goes on the 17th; its OAM
+     the sprite data's animation (0 or 1 as its chance said) looped, mirrored as it faces, shown every other frame
+     while it stands.
 soma-reds5-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
@@ -38,6 +52,8 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   blind     REDS_MUT_SEEK_BLIND: the seekers never choose a target.
   straight  REDS_MUT_SEEK_STRAIGHT: the seekers never turn.
   silent    SOMA_SND_MUT_REDS: the red souls' songs are not played.
+  catfloat  REDS_MUT_CAT_FLOAT: the cat meets no floor or wall.
+  webloose  REDS_MUT_WEB_LOOSE: the web and the mud fly on through what they hit.
 """
 import json
 import math
@@ -46,12 +62,19 @@ import os
 from . import _common as C
 from .soma_life import Play, INVINC, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
-from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s16, gfx_entry, SOMA_S, SOMA_MP, CMB,
-                             SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS)
+from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s16, gfx_entry, clip_addr, SOMA_S,
+                             SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS)
 from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE
 
-GHOST, DEVIL = 10, 12                                  # equipped bytes
-K_GHOST, K_DEVIL = 0x1B, 0x1C
+GHOST, DEVIL, CAT, ARACHNE, MUDMAN = 10, 12, 15, 16, 21   # equipped bytes
+K_GHOST, K_DEVIL, K_CAT, K_WEB = 0x1B, 0x1C, 0x1D, 0x1E
+THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B (Arachne 6, Mudman 7)
+# Aria, measured (red_soul.py "Arachne" / "Mudman", thrown left): places relative to his exact place (172.25, 111)
+WEB_ARIA = {ARACHNE: {0: (-11.25, -26.875), 1: (-14.25, -27.625), 2: (-17.25, -28.25), 20: (-71.25, -18.125),
+                      40: (-131.25, 40.625)},
+            MUDMAN: {0: (-10.75, -27.875), 1: (-13.25, -29.625), 2: (-15.75, -31.25), 20: (-60.75, -39.125),
+                     40: (-110.75, -0.375)}}
+CAT_PROBE = 0x084F12BC            # vanilla Aria: the cat's probe table (count, top, bottom, side x, side ys)
 SIDE_FRAC, SIDE_TARGET = 0x03006630, 0x03006774
 SND_LAST = 0x030062C0 + 0xA6
 SEEK_GFX = 21
@@ -62,7 +85,8 @@ GHOST_STILL, DEVIL_STILL = 14, 15
 DEVIL_H = [0x9800, 0x8000, 0x6800]
 DEVIL_FRAMES = [14, 12, 10]
 MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "REDS_MUT_SEEK_STRAIGHT",
-        "silent": "SOMA_SND_MUT_REDS"}
+        "silent": "SOMA_SND_MUT_REDS", "catfloat": "REDS_MUT_CAT_FLOAT",
+        "webloose": "REDS_MUT_WEB_LOOSE"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -385,6 +409,207 @@ def part_t(p, img, want):
     return r
 
 
+def part_w(p, img, want):
+    """The Student Witch's cat: Aria's rule frame by frame from the slot's own previous frame."""
+    t = p.t
+    parts, anims = sprite_frames(img, p.delta, 4)
+    pr = img[CAT_PROBE + p.delta - 0x08000000:][:12]
+    probe = [int.from_bytes(pr[i:i + 2], "little", signed=True) for i in range(0, 12, 2)]
+    r = {"probe": probe}
+
+    def keep():
+        hx, hy = him(t)
+        keep_on(t, (hx + 120) * 4, (hy - 120) * 4)     # out of the way
+        t.write(ENEMY + 0x32, 8, 30)
+    # a wall on its way: the floor's own clip value (under him) put in the cell 72 px before him at its height,
+    hx, hy = him(t)
+    floor = next(v for v in (t.read(clip_addr(t, hx // 16 + d, (hy + 8) // 16), 16) for d in (0, 1, -1, 2, -2)) if v)
+    wall = ((hx - 72) // 16, (hy - 8) // 16)
+    # and the floor made whole between them (room 21 has a two-cell hole where the cat lands: it fell in)
+    cells = [wall] + [(c, (hy + 8) // 16) for c in range(wall[0] + 1, hx // 16 + 1)]
+    kept = [t.read(clip_addr(t, *c), 16) for c in cells]
+    for c in cells:
+        t.write(clip_addr(t, *c), 16, floor)
+    r["wall"] = (wall, floor, kept)
+    hx, hy, mp0, rows = throw(p, CAT, 80, 110, keep)
+    for c, v in zip(cells, kept):
+        t.write(clip_addr(t, *c), 16, v)
+    r["him"] = (hx, hy)
+    want(mp0 - rows[1]["mp"] == 20, "W: UP+B did not throw for its cost (20): MP %d -> %d", mp0, rows[1]["mp"])
+    tr = tracks(rows, K_CAT)
+    want(len(tr) == 1, "W: not one cat: %r", sorted(tr))
+    if len(tr) != 1:
+        return r
+    (k, life), = tr.items()
+    s0 = life[0][1]
+    # made 8 px in front, 26 up, and moved on the throw's frame: 2 px forward, 0.125 down (Aria's frame 0: -10.25,
+    # -25.875 from his exact place 172.25: his whole pixel - 10, - 26 + 0.125)
+    want((s0["x"], s0["y"]) == ((hx - 10) << 10, ((hy - 26) << 10) + 128), "W: not made and moved as Aria's frame 0: %r",
+         ((s0["x"] - (hx << 10)) / 1024, (s0["y"] - (hy << 10)) / 1024))
+    bad, landed, stood = [], None, None
+    for (f, s), (f2, s2) in zip(life, life[1:]):
+        st, st2 = s2["vy"] >> 24 & 7, s["vy"] >> 24 & 7
+        if (s["vy"] >> 24 & 7) == 1 and (s2["vy"] >> 24 & 7) == 1:
+            dx = s2["x"] - s["x"]
+            if dx != -2048:
+                bad.append(("not 2 px a frame", f2, dx))
+        if landed is None and s2["vy"] >> 27 & 1:
+            landed = f2
+        if stood is None and (s2["vy"] >> 24 & 7) == 2:
+            stood = f2
+    r["landed"], r["stood"], r["last"] = landed, stood, life[-1][0]
+    want(not bad, "W: its run is not 2 px a frame: %r", bad[:3])
+    want(landed is not None and rows[landed]["snd"] == 0xD0, "W: no landing with Aria's song 0xD0: %r",
+         (landed, landed is not None and rows[landed]["snd"]))
+    # on the floor: its feet on the floor cell's top row (Aria's probe at its feet, +bot)
+    if landed is not None:
+        y_feet = [s["y"] >> 10 for f, s in life if f >= landed + 2 and (s["vy"] >> 24 & 7) == 1][:20]
+        r["feet"] = sorted(set(y_feet))
+        want(len(set(y_feet)) == 1 and (y_feet[0] + 1 + probe[2]) % 16 == 0, "W: it does not run on the floor: %r",
+             r["feet"])
+    # a wall: it stands 16 frames, shown every other frame, then goes
+    want(stood is not None, "W: the wall did not stop it: %r", life[-1][0])
+    if stood is not None:
+        before = [s for f, s in life if f == stood - 1][0]
+        at = [s for f, s in life if f == stood][0]
+        want(at["x"] == before["x"], "W: on the wall's frame it is not back where it was across: %r", (at["x"],
+             before["x"]))
+        want(all(s["x"] == at["x"] for f, s in life if f >= stood), "W: it moves after the wall")
+        want(life[-1][0] == stood + 16 + 1, "W: it does not stand 16 frames and go: stood %r, last %r", stood,
+             life[-1][0])
+    # its picture: entry 4's animation (0 or 1 as its chance said), looped, mirrored as it faces, from the frame before
+    obad = []
+    for (f, s) in life[:-1]:
+        q = rows[f + 1]
+        an = anims(1 if s["vy"] >> 28 & 1 else 0)
+        n = sum(d for _, d in an)
+        st = s["vy"] >> 24 & 7
+        x, y = (s["x"] >> 10) - q["cam"][0], (s["y"] >> 10) - q["cam"][1]
+        if st == 2 and (16 - (s["vy"] >> 16 & 0xFF)) & 1 or st == 3:
+            exp = []
+        else:
+            exp = [(x + a, y + b, w, h, fl) for a, b, w, h, fl in pieces(mirrored(parts(anim_at(an, s["age"] % n)),
+                                                                                 not s["right"]))]
+        exp = [e for e in exp if -64 < e[0] < 240 and -64 < e[1] < 160]
+        got = sorted((x, y, w, h, fl) for x, y, w, h, tl, fl, sm in q["oam"])
+        if got != sorted(exp):
+            obad.append((f + 1, got, sorted(exp)))
+    r["oam_bad"] = obad[:2]
+    want(not obad, "W: OAM is not the sprite data's frames on %d frames: %r", len(obad), obad[:1])
+    r["element"] = img[RED_SOULS + p.delta - 0x08000000 + 16 * CAT + 0xC]
+    for _ in range(20):
+        hold_him(t)
+        t.run(1)
+    return r
+
+
+def web_track(img, delta, soul, n):
+    """Its place relative to his whole pixel after the moves of frames 0..n, thrown left (the variant's arithmetic:
+    v += g capped at 8, then the move), px."""
+    v = img[THROWER + delta - 0x08000000 + 24 * (6 if soul == ARACHNE else 7):][:24]
+    vx, vy, g = (int.from_bytes(v[o:o + 4], "little", signed=True) / 65536 for o in (0, 4, 8))
+    x, y, out = -8.0, -26.0, []
+    for _ in range(n + 1):
+        vy = min(vy + g, 8)
+        x, y = x - vx, y + vy
+        out.append((x, y))
+    return out, v
+
+
+def part_web(p, img, want, soul):
+    """Arachne's web or Mudman's mud: its flight, its one hit, held at its place against the sprite, its end."""
+    t = p.t
+    name = "A" if soul == ARACHNE else "M"
+    exp, v = web_track(img, p.delta, soul, 80)
+    r = {}
+    bad = [(f, a, exp[f]) for f, a in WEB_ARIA[soul].items() if abs(exp[f][0] - 0.25 - a[0]) > 1e-6
+           or abs(exp[f][1] - a[1]) > 1e-6]
+    want(not bad, "%s: the variant's arithmetic is not Aria's measured flight: %r", name, bad[:2])
+    parts, anims = sprite_frames(img, p.delta, v[0xC])
+    hold, hit_at = int.from_bytes(v[0x12:0x14], "little") & 0x100, 10
+    pos = {}
+
+    def keep():
+        hx, hy = him(t)
+        f = pos.get("f", 0)
+        if f < 20:                                      # on its path where it is on frame 10
+            keep_on(t, int((hx + exp[hit_at][0]) * 4), int((hy + exp[hit_at][1]) * 4))
+        elif f < 30:                                    # then moved: it holds on where it hit
+            keep_on(t, int((hx + exp[hit_at][0] - 20) * 4), int((hy + exp[hit_at][1] - 10) * 4))
+        t.write(ENEMY + 0x32, 8, 30)
+        t.write(ENEMY + 0x14, 16, 0 if f == 30 and hold else max(t.read(ENEMY + 0x14, 16), 500))
+        pos["f"] = f + 1
+    hx, hy, mp0, rows = throw(p, soul, 80, 60, keep)
+    cost = int.from_bytes(img[RED_SOULS + p.delta - 0x08000000 + 16 * soul + 6:][:2], "little")
+    want(mp0 - rows[1]["mp"] == cost, "%s: UP+B did not throw for its cost (%d): MP %d -> %d", name, cost, mp0,
+         rows[1]["mp"])
+    tr = tracks(rows, K_WEB)
+    want(len(tr) == 1, "%s: not one object: %r", name, sorted(tr))
+    if len(tr) != 1:
+        return r
+    (k, life), = tr.items()
+    hit = next((f for f, s in life if s["vy"] >> 27 & 1), None)
+    r["hit"] = hit
+    fly = [(f, ((s["x"] >> 10) - hx + (s["x"] & 1023) / 1024, (s["y"] - (hy << 10)) / 1024)) for f, s in life
+           if hit is None or f <= hit]
+    fbad = [(f, a, exp[f]) for f, a in fly if a != exp[f]]
+    r["fly_bad"] = fbad[:3]
+    want(not fbad, "%s: its flight is not the arithmetic: %r", name, fbad[:2])
+    dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
+    r["dealt"] = dealt
+    want(hit is not None and len(dealt) == 1 and dealt[0][0] == hit, "%s: not one hit, on the frame its box met the "
+         "sprite: hit %r, dealt %r", name, hit, dealt)
+    if hit is None:
+        return r
+    at = [s for f, s in life if f == hit][0]
+    off = (at["x"] - (rows[hit]["tp"][0] << 10), at["y"] - (rows[hit]["tp"][1] << 10))
+    hbad = []
+    for f, s in life:
+        if f <= hit or (s["vy"] >> 24 & 7) == 4:
+            continue
+        sx, sy = rows[f]["tp"]                          # (the sprite's middle where it stood this frame)
+        if (s["x"] - (sx << 10), s["y"] - (sy << 10)) != off:
+            hbad.append((f, (s["x"] - (sx << 10)) / 1024, (s["y"] - (sy << 10)) / 1024, off))
+    r["held_bad"] = hbad[:3]
+    want(not hbad, "%s: it does not hold on where it hit as the sprite moves: %r", name, hbad[:2])
+    obad = []
+    for f, s in life[:-1]:                              # its pictures, from the frame before, mirrored thrown left
+        q = rows[f + 1]
+        st = s["vy"] >> 24 & 7
+        if st == 4 or (st == 2 and (16 - (s["vy"] >> 16 & 0xFF)) & 1):
+            fr = None
+        elif st == 2:
+            fr = 5
+        elif st == 3:
+            fr = anim_at(anims(2), s["vy"] & 0xFFFF)
+        else:
+            seq = anims(v[0xE])
+            n = sum(d for _, d in seq)
+            fr = anim_at(seq, s["age"] % n if v[0xF] else s["age"])
+        x, y = (s["x"] >> 10) - q["cam"][0], (s["y"] >> 10) - q["cam"][1]
+        exp_o = [] if fr is None else [(x + a, y + b, w, h, fl) for a, b, w, h, fl in pieces(mirrored(parts(fr),
+                                                                                                   not s["right"]))]
+        exp_o = sorted(e for e in exp_o if -64 < e[0] < 240 and -64 < e[1] < 160)
+        got = sorted((x, y, w, h, fl) for x, y, w, h, tl, fl, sm in q["oam"])
+        if got != exp_o:
+            obad.append((f + 1, st, got, exp_o))
+    r["oam_bad"] = obad[:2]
+    want(not obad, "%s: OAM is not the sprite data's frames on %d frames: %r", name, len(obad), obad[:1])
+    last = life[-1][0]
+    r["last"] = last
+    if not hold:
+        want(last == hit + 18, "%s: the web does not stay 16 frames held and go: hit %d, last %d", name, hit, last)
+    else:
+        n2 = sum(d for _, d in anims(2))
+        want(last <= 31 and rows[hit + 1]["snd"] == 0xD2, "%s: the mud does not splash with 0xD2 and go when the sprite "
+             "has no health (frame 30): last %d, song %r", name, last, rows[hit + 1]["snd"])
+        r["anim2"] = n2
+    for _ in range(20):
+        hold_him(t)
+        t.run(1)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5")
@@ -405,6 +630,9 @@ def session(img_path, out, want):
             t.run(1)
         res["G"] = part_g(p, img, want)
         res["T"] = part_t(p, img, want)
+        res["W"] = part_w(p, img, want)
+        res["A"] = part_web(p, img, want, ARACHNE)
+        res["M"] = part_web(p, img, want, MUDMAN)
     finally:
         t.close()
     return res

@@ -64,6 +64,8 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define K_DURGA 0x1A
 #define K_GHOST 0x1B                                     /* round 5 (m8-soma-souls.md 14): the seeking souls */
 #define K_DEVIL 0x1C
+#define K_CAT 0x1D                                       /* the Student Witch's cat */
+#define K_WEB 0x1E                                       /* Arachne's web, Mudman's mud (the variant +0xE) */
 
 #define PX(n) ((s32)(n) << 10)
 #define T_FIRST 0x80                                     /* the red souls' tiles: columns 0x80-0x9C of rows 4 and 5 */
@@ -151,6 +153,9 @@ extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' 
 extern const u8 soma_a_th_probe[], soma_a_th_probe_rest[];   /* the thrower's probe tables (cvaos 0x084F1388, 0x084F139C) */
 extern void soma_a_red_ghost_use(void);                  /* round 5: cvaos SkillGhostUse */
 extern void soma_a_red_devil_use(void);                  /* cvaos SkillTinyDevilUse */
+extern void soma_a_red_cat_use(void);                    /* cvaos SkillStudentWitchUse */
+extern const u8 soma_a_cat_probe[];                      /* its room move's probe table (cvaos 0x084F12BC) */
+extern void soma_a_red_web_use(void);                    /* cvaos SkillArachneUse (Arachne, Mudman) */
 extern u32 sc_red_target(u32 i);                         /* combat.c: a sprite a seeking soul may choose */
 extern volatile u8 sa_gSpriteData[];
 extern void soma_snd_soul(u32 id, u32 later);            /* sound.c: one of Aria's songs (round 5) */
@@ -1624,6 +1629,255 @@ static u32 seek_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 
     return slot;
 }
 
+/* ---- Student Witch (canister 6; cvaos SkillStudentWitchUse 0x08025360, read whole; measured) ----
+ * A cat made 8 px in front of his whole pixel and 26 px up (sub_08031EA4(e, him, 8, -26)), facing as he does, playing
+ * soul graphics entry 4's animation 0 (or 1, one time in eight by chance), looped. Each frame from the throw's it runs
+ * 2 px forward under a gravity of 0.125 px a frame per frame (capped at 8) with Aria's room move (sub_0806CAF8 with the
+ * probe table 0x084F12BC and flag 8: sub_0806C828, as the thrower's, 7.7): a floor puts it on the floor (its first
+ * landing plays song 0xD0), a wall puts it back where it was across (and on a floor, where it was up and down too) and
+ * ends its run: it stands 16 frames shown every other frame, then goes. Its box 24 x 16 above its feet (0x1018F0F4:
+ * x -12, y -16), mirrored by its facing, live while it is out. More than 48 px off the screen it goes the next frame.
+ * Slopes: Aria's move slows it on one (flag 8, +0x3F); the station's floor test does not (not built).
+ * vy: bits 0-15 its vertical speed (1/256 px a frame), 16-23 the blink's count, 24-26 its state (1 running, 2
+ * standing, 3 gone the next frame), bit 27 landed once, bit 28 its animation (0 or 1). */
+#define CAT_GFX 4
+#define CAT_FRONT 8
+#define CAT_UP 26
+#define CAT_V 2048                                       /* sub_0806CAF8(e, -0x20000, ...): 2 px a frame forward */
+#define CAT_G 128                                        /* +0x54 = 0x2000 */
+#define CAT_BLINK 16
+#define CAT_MARGIN 48                                    /* sub_0806D128(e, 4) */
+#define SND_CAT_LAND 0xD0
+#define CAT_LANDED (1u << 27)
+#define CAT_ANIM1 (1u << 28)
+
+static void cat_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    sp->x = sp->dx = hx + (sp->right ? PX(CAT_FRONT) : -PX(CAT_FRONT));
+    sp->y = sp->dy = hy - PX(CAT_UP);
+    sp->vy = (s32)(1u << 24 | ((chance(3) & 7) == 0 ? CAT_ANIM1 : 0));
+}
+
+static void cat_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w);
+    s32 vy = TH_VY(w) << 2;
+    if (st == 3) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        s32 ox = sp->x, oy = sp->y;
+        u32 r;
+        vy += CAT_G;
+        if (vy > TH_CAP)
+            vy = TH_CAP;
+#ifdef REDS_MUT_CAT_FLOAT       /* the soma-reds5 check's breakage: the cat falls through the floor */
+        sp->x += sp->right ? CAT_V : -CAT_V;
+        sp->y += vy;
+        r = 0;
+#else
+        r = th_move(sp, soma_a_cat_probe, sp->right ? CAT_V : -CAT_V, &vy);
+#endif
+        if ((r & 8) && !(w & CAT_LANDED)) {
+            w |= CAT_LANDED;
+            soma_snd_soul(SND_CAT_LAND, 0);
+        }
+        if (r & 3) {                                /* a wall: back where it was, and it stops */
+            sp->x = ox;
+            if (r & 8)
+                sp->y = oy;
+            st = 2;
+            d = CAT_BLINK;
+        }
+    } else if (st == 2) {
+        if (d == 0)
+            st = 3;
+        else
+            d--;
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, CAT_MARGIN))
+        st = 3;
+    if (st != 3) {
+        s32 cell = (sp->x >> 14) | (sp->y >> 14) << 16;
+        if (cell != sp->dy) {                       /* (its middle's cell, met once as it enters: dy, unused else) */
+            sp->dy = cell;
+            missile_box(sp->x, sp->x + 1, sp->y - PX(8), sp->y - PX(8) + 1);
+        }
+        aria_box(k, sp->x >> 10, sp->y >> 10, -12, -16, 24, 16, !sp->right, 0, 0);     /* 0x1018F0F4 */
+    }
+    sp->vy = (s32)(((u32)(vy >> 2) & 0xFFFF) | d << 16 | st << 24 | (w & (CAT_LANDED | CAT_ANIM1)));
+}
+
+/* Its animation, looped, mirrored as it faces; standing, shown every other frame (Aria's +0xF). */
+static u32 anim_loop(const u8 *sprite, u32 anim, u32 t)
+{
+    u32 n = anim_len(sprite, anim, 0xFF);
+    return anim_frame(sprite, anim, n ? t % n : 0);
+}
+static u32 cat_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(CAT_GFX);
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        u32 w = (u32)sp->vy;
+        if (sp->on != K_CAT || !sp->drawn || TH_ST(w) == 3)
+            continue;
+        if (TH_ST(w) == 2 && ((CAT_BLINK - TH_D(w)) & 1))
+            continue;
+        slot = frame_put(pl, spr, anim_loop(spr, (w & CAT_ANIM1) ? 1 : 0, sp->age), (sp->x >> 10) - cam_x(),
+                         (sp->y >> 10) - cam_y(), !sp->right, slot, prio);
+    }
+    return slot;
+}
+
+/* ---- Arachne and Mudman (canisters 7 and 9; cvaos SkillArachneUse 0x08028EC0, its hit callback sub_0802DB84 and the
+ * stick it makes sub_080239E4; read whole; measured) ----
+ * The shared thrower's variant table (soma_a_thrower) by the record's +0xE (Arachne 6, Mudman 7): +0 vx, +4 vy, +8
+ * gravity, +0xC soul graphics entry, +0xE its animation, +0xF looped, +0x10 a song at the throw (Arachne 0xD1), +0x12
+ * flags. Made 8 px in front and 26 px up and moved from the throw's frame (sub_0806D3D8: v += a, capped at 8, then the
+ * move; no walls), its box its animation frame's (none: none). The first enemy its box meets (Aria's callback) takes
+ * its one hit (the box goes off) and holds it: from the next frame, after that frame's move, it is put at the place
+ * it had against the enemy when it hit (sub_080239E4 each frame) until the enemy has no health. Then: without flag
+ * 0x100 (Arachne's web) it shows frame 5 for 16 frames, blinking, and goes; with it (Mudman's mud) song 0xD2, three
+ * bits of mud (Aria's common particles: not on the station) and its animation 2 until that ends, then goes. Either
+ * goes at once when the enemy it holds has no health; more than 24 px off the screen it is deleted at once
+ * (sub_0806D128(e, 2)). Nothing holds the enemy still (read): the lead's question whether the web should freeze it is
+ * open (m8-soma-souls.md 2), built as Aria.
+ * Slot: x, y its place; vy flying: bits 0-15 its vertical speed (1/256 px a frame); held: bits 0-15 frames held;
+ * bits 16-23 the count, 24-26 the state (1 flying, 2 the web, 3 the mud, 4 gone the next frame), bit 27 a hit seen.
+ * Its target's slot + 1 at SIDE_TARGET[k], its place against it (1/1024 px) in SIDE_TRAIL[2k], [2k + 1]. */
+#define WEB_FRONT 8
+#define WEB_UP 26
+#define WEB_HOLD 0x100                                   /* the variant's flag for the mud's splash */
+#define WEB_FRAME 5                                      /* the web held: frame +0x65 = 5 */
+#define WEB_BLINK 16
+#define WEB_MARGIN 24
+#define SND_WEB_SPLAT 0xD2
+#define WEB_HIT (1u << 27)
+
+static const u8 *web_variant(void) { return th_variant(); }
+
+static void web_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    const u8 *v = web_variant();
+    u32 snd = rd16(v + 0x10);
+    u32 k = (u32)(sp - SPEAR0);
+    sp->x = sp->dx = hx + (sp->right ? PX(WEB_FRONT) : -PX(WEB_FRONT));
+    sp->y = hy - PX(WEB_UP);
+    sp->dy = -1;                                    /* (no cell met yet) */
+    sp->vy = (s32)(1u << 24 | ((u32)(((s32)rd32(v + 4) >> 6) >> 2) & 0xFFFF));
+    SIDE_TARGET[k] = 0;
+    if (snd)
+        soma_snd_soul(snd, 1);
+}
+
+static void web_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *v = web_variant(), *spr = sprite_of(v[0xC]);
+    u32 w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w), t = w & 0xFFFF, i = SIDE_TARGET[k];
+    volatile u8 *s = sa_gSpriteData + (i ? i - 1 : 0) * 0x38;
+    if (st == 4) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        s32 vy = TH_VY(w) << 2, g = (s32)rd32(v + 8) >> 6, vx = (s32)rd32(v) >> 6;
+        vy += g;
+        if (vy > TH_CAP)
+            vy = TH_CAP;
+        sp->x += sp->right ? vx : -vx;
+        sp->y += vy;
+        t = (u32)(vy >> 2) & 0xFFFF;
+        if (w & WEB_HIT) {                          /* (Aria's callback set its target the frame before) */
+#ifndef REDS_MUT_WEB_LOOSE      /* the soma-reds5 check's breakage: it flies on through what it hit */
+            if (rd16(v + 0x12) & WEB_HOLD) {
+                st = 3;
+                soma_snd_soul(SND_WEB_SPLAT, 0);
+            } else {
+                st = 2;
+                d = WEB_BLINK;
+            }
+            t = 0;
+#endif
+        }
+    } else if (st == 2) {
+        if (d)
+            d--;
+        else
+            st = 4;
+        t++;
+    } else if (st == 3) {
+        t++;
+        if (t >= anim_len(spr, 2, 0xFF))
+            st = 4;
+    }
+    if (st == 2 || st == 3) {                       /* held: at its place against the enemy (sub_080239E4) */
+        if (!(*(volatile u16 *)s & 1) || *(volatile u16 *)(s + 0x14) == 0) {
+            st = 4;                                 /* (the enemy has no health: it goes) */
+        } else {
+            sp->x = ((s32)*(volatile u16 *)(s + 4) << 8) + (s32)SIDE_TRAIL[2 * k];
+            sp->y = ((s32)*(volatile u16 *)(s + 2) << 8) + (s32)SIDE_TRAIL[2 * k + 1];
+        }
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, WEB_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    if (st == 1 && !(w & WEB_HIT)) {
+        const u8 *b = frame_box(spr, anim_frame(spr, v[0xE], sp->age));
+        s32 cell = (sp->x >> 14) | (sp->y >> 14) << 16;
+        u32 before = HIT_MASK[k];
+        if (cell != sp->dy) {
+            sp->dy = cell;
+            missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+        }
+        if (b)
+            aria_box(k, sp->x >> 10, sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3], !sp->right, 0, 0);
+        if (HIT_MASK[k] != before) {
+            u32 j, m = HIT_MASK[k] & ~before;
+            for (j = 0; j < 24 && !(m >> j & 1); j++)
+                ;
+            s = sa_gSpriteData + j * 0x38;
+            SIDE_TARGET[k] = (u8)(j + 1);
+            SIDE_TRAIL[2 * k] = (u32)(sp->x - ((s32)*(volatile u16 *)(s + 4) << 8));
+            SIDE_TRAIL[2 * k + 1] = (u32)(sp->y - ((s32)*(volatile u16 *)(s + 2) << 8));
+            w |= WEB_HIT;
+        }
+    }
+    sp->vy = (s32)(t | d << 16 | st << 24 | (w & WEB_HIT));
+}
+
+static u32 web_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *v = web_variant(), *spr = sprite_of(v[0xC]);
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        u32 w = (u32)sp->vy, st = TH_ST(w), f;
+        if (sp->on != K_WEB || !sp->drawn || st == 4)
+            continue;
+        if (st == 2) {
+            if ((WEB_BLINK - TH_D(w)) & 1)
+                continue;
+            f = WEB_FRAME;
+        } else if (st == 3) {
+            f = anim_frame(spr, 2, w & 0xFFFF);
+        } else {
+            f = v[0xF] ? anim_loop(spr, v[0xE], sp->age) : anim_frame(spr, v[0xE], sp->age);
+        }
+        slot = frame_put(pl, spr, f, (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(), !sp->right, slot, prio);
+    }
+    return slot;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -1632,6 +1886,10 @@ u32 reds5_kind(u32 fn)
         return K_GHOST;
     if (fn == ((u32)soma_a_red_devil_use | 1))
         return K_DEVIL;
+    if (fn == ((u32)soma_a_red_cat_use | 1))
+        return K_CAT;
+    if (fn == ((u32)soma_a_red_web_use | 1))
+        return K_WEB;
     return 0;
 }
 
@@ -1639,24 +1897,37 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
 {
     if (kind == K_GHOST || kind == K_DEVIL)
         seek_begin(sp, kind, hx, hy);
+    else if (kind == K_CAT)
+        cat_begin(sp, hx, hy);
+    else if (kind == K_WEB)
+        web_begin(sp, hx, hy);
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
 {
     if (sp->on == K_GHOST || sp->on == K_DEVIL)
         seek_step(k, sp);
+    else if (sp->on == K_CAT)
+        cat_step(k, sp);
+    else if (sp->on == K_WEB)
+        web_step(k, sp);
     else
         sp->on = 0;
 }
 
 u32 reds5_gfx(u32 kind)
 {
-    return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : 0;
+    return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : kind == K_CAT ? CAT_GFX : kind == K_WEB ? web_variant()[0xC]
+           : 0;
 }
 
 u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
 {
     if (kind == K_GHOST || kind == K_DEVIL)
         return seek_plan((struct Plan *)pl, sp0, kind, slot, prio);
+    if (kind == K_CAT)
+        return cat_plan((struct Plan *)pl, sp0, slot, prio);
+    if (kind == K_WEB)
+        return web_plan((struct Plan *)pl, sp0, slot, prio);
     return slot;
 }

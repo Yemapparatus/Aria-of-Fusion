@@ -227,3 +227,6 @@ soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhun
 # ---- Lane O, round 5 (m8-soma-souls.md 14): the red souls after round 4's (reds.c "round 5"), each kind by its record's routine ----
 soma_a_red_ghost_use            0x0802A8D4  thumb  aria     # cvaos SkillGhostUse: the Ghost soul's routine (its record's +0); its spirits sub_0802A49C
 soma_a_red_devil_use            0x08029FB0  thumb  aria     # cvaos SkillTinyDevilUse: the Tiny Devil soul's routine (its record's +0); its blades SkillTinyDevilUpdate 0x08029C68
+soma_a_red_cat_use              0x08025360  thumb  aria     # cvaos SkillStudentWitchUse: the Student Witch soul's routine (its record's +0); its cat runs along the floor
+soma_a_cat_probe                0x084F12BC  data   aria     # the cat's probe table for its room move (cvaos sub_0806C828), s16, as soma_a_th_probe
+soma_a_red_web_use              0x08028EC0  thumb  aria     # cvaos SkillArachneUse: Arachne's and Mudman's routine (their records' +0; +0xE the thrower variant 6 or 7)

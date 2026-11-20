@@ -1131,3 +1131,52 @@ press, 0x134 as they choose. The station's choice is the first eligible sprite f
 Mutations of `soma-reds5` (each recorded failing in `build/mut-reds5-<name>/`, VERIFIED): `none` (`REDS_MUT_NONE`: 12
 problems), `blind` (`REDS_MUT_SEEK_BLIND`: no target chosen), `straight` (`REDS_MUT_SEEK_STRAIGHT`: never turned),
 `silent` (`SOMA_SND_MUT_REDS`: no song).
+
+### 14.4 Student Witch (canister 6; built)
+
+Aria (`SkillStudentWitchUse` 0x08025360, read whole; `red_soul.py "Student Witch"`, VERIFIED): cost 20, 5 at once,
+multiplier 65, element 0. A cat (soul graphics entry 4) made 8 px in front of his whole pixel and 26 px up, facing as
+he does, playing animation 0, or 1 one time in eight by chance, looped. From the throw's frame it runs 2 px a frame
+forward under a gravity of 0.125 (capped at 8) through Aria's room move (`sub_0806CAF8` with the probe table
+0x084F12BC, flag 8: `sub_0806C828`, the move the thrower's variants use, 7.7; the probe table read: one side probe 5 px
+out at 7 px up, the floor probe at its feet, the ceiling 12 px up). Its first landing plays song 0xD0. A wall puts it
+back where it was across (and on a floor where it was up and down) and ends its run: it stands 16 frames, blinking
+(+0xF), and goes. Its box 24 x 16 above its feet (0x1018F0F4), mirrored by its facing. 48 px off the screen it goes
+the next frame. Measured thrown left: (-10.25, -25.875) from his exact place on frame 0 (moved on the throw's frame),
+-12.25 and -14.25 on 1 and 2, landed on 20 at its feet's row, 2 px a frame to frame 99; its OAM the sprite data's
+frames of animation 0 mirrored (VERIFIED frames 1-3, 10, 11).
+
+On the station (`reds.c` `cat_*`; VERIFIED by `soma-reds5` W on both bases): made and moved as on Aria's frame 0; 2 px
+a frame while it runs; lands on frame 20 (as Aria) with 0xD0; runs with its feet on the floor's row; a wall (the
+check puts the floor's own clip value 72 px before him, and fills a two-cell hole of room 21 where the cat lands) puts
+it back where it was across, and it stands 16 frames and goes on the 17th; its OAM the sprite data's animation looped,
+mirrored as it faces, shown every other frame while it stands (the parity of round 4's rest blink, 7.7: INFERRED,
+Aria's blink not measured for the cat). The room is Fusion's clipdata through the thrower's `th_move`. **Not built:**
+Aria slows it on a slope (flag 8, its +0x3F); on the station a slope is met as a block's top. Mutation `catfloat`
+(`REDS_MUT_CAT_FLOAT`: no floor, no wall).
+
+### 14.5 Arachne and Mudman (canisters 7 and 9; built)
+
+Aria (`SkillArachneUse` 0x08028EC0, its hit callback `sub_0802DB84` and the stick it makes `sub_080239E4`; read whole;
+`red_soul.py` for each, VERIFIED): the two share the routine and take the thrower's variant table by the record's
++0xE: Arachne (byte 16) variant 6: cost 15, 2 at once, multiplier 87, vx 3, vy -1, gravity 0.125, entry 16, animation 0
+(not looped; it ends on frame 5, the web), song 0xD1 at the throw, flags 0x1; Mudman (byte 21) variant 7: cost 20, 5 at
+once, multiplier 110, vx 2.5, vy -2, gravity 0.125, entry 17, animation 1 looped, no song, flags 0x101. Element 0 both.
+Made 8 px in front and 26 px up and moved from the throw's frame (`sub_0806D3D8`: no walls); its box its animation
+frame's. The first enemy its box meets: its one hit (the callback turns the box off and makes a stick that, from the
+next frame on, puts it at its place against that enemy when it hit, every frame, until the enemy has no health). Then
+Arachne's web (no flag 0x100) shows frame 5 for 16 frames blinking and goes; Mudman's mud (flag 0x100) plays 0xD2,
+throws three bits of mud (Aria's common particle sheet) and plays its animation 2 to the end, then goes. Either goes at
+once when the enemy has no health. More than 24 px off the screen it is deleted at once. **Nothing in these routines
+holds the enemy still** (read): the "web that holds an enemy" of section 3 is a picture that holds on to it. Measured
+(no enemy in the room): their places from frame 0 to frame 40 are the variant's arithmetic (Arachne (-11.25, -26.875) on
+frame 0, (-131.25, 40.625) on 40; Mudman (-10.75, -27.875), (-110.75, -0.375)).
+
+On the station (`reds.c` `web_*`, kind 0x1E; VERIFIED by `soma-reds5` A and M on both bases): the flight Aria's
+arithmetic from the variant read from the image; the sprite on its path hit once; from the next frame held at its place
+against the sprite (the check moves the sprite: it follows); the web 16 frames blinking, then gone; the mud's 0xD2 the
+frame after its hit, and gone when the sprite's health is 0; its OAM the sprite data's frames. **Open, asked of the lead
+through the session that started this one:** whether Arachne's web should also freeze what it holds, as the Ice
+Missile does (`m8-soma-souls.md` 2: "Arachne's web: still open"); built as Aria (damage and the picture). **Not
+built:** the mud's three bits (Aria's common particle sheet is not on the station). Mutation `webloose`
+(`REDS_MUT_WEB_LOOSE`: they fly on through what they hit). Arachne is one of the lead's twelve Wave Beam souls (7.4).
