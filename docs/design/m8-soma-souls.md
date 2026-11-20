@@ -2107,3 +2107,370 @@ enemy): the station follows the routine as read.
   `build/soma-combat/red-<name>/red.json`, copied to this worktree, not committed): Werewolf, Harpy, Une, Needles,
   Disc Armor, Skull Millione. The routines are decompiled in cvaos `src/code/code_080211F0.c` for some (Evil Butcher's
   was); read there first.
+
+### 40.7 Lane O4 (2026-11-20): part 2 of the red souls, how
+
+Lane O4 continues lanes O and O3 (their contexts ran out) on 40.6's list, in its order. Code `src/soma/reds.c` (its
+"Lane O4" section: kinds from 0x28, handed on by round 5's hooks `reds5_kind`, `_begin`, `_step`, `_gfx`, `_plan`);
+check `soma-reds5c` (`tools/emu_checks/soma_reds5c.py`, and `-mars-demo`), in `soma-reds5`'s session (Sector 1 room 21,
+the ground Zebesian of sprite slot 1 kept where a part says). Each soul measured in Aria first
+(`tools/spikes/soma-souls/red_soul.py`, thrown left in the room of 0x8001; Aria's frame f is the slot's age f, its
+first step running on the throw's frame) and its routine read in `ref/cvaos` (asm; of this lane's routines only
+Chronomage's, Killer Doll's and Nemesis's are decompiled). Places are quoted relative to his whole pixel where the
+station's are (Aria's exact place was 172.25: its offsets + 0.25 in x). Each soul's element is its record's +0xC (lane
+R's rule in `sc_red_hits`, as every red soul's; `reds.c` names none). Aria's hit callback (`sub_0802D9B4`) sets the
+entity's +0x18 in the collision pass after its update, so a routine reacts to a hit the frame after: the station keeps
+that order (a slot's "hit seen" bit, set when its box met a sprite it had not met). **Taken:** no RAM beyond lane O's
+per-slot state (14.13's side state: `SIDE_FRAMES_P` for an animation stepped once a frame, `SIDE_TRAIL_P` for the
+soul's own), no tiles or row beyond the red souls' (0x80-0x9C, 0xA0-0xBC, row 2), OAM matrix 31 - slot for the
+Ukoback's scale (as the flame's, 14.8); no patch site. Symbols (`symbols.txt`, "Lane O4"): each soul's routine, the key
+of its kind, and Une's probe table.
+
+### 40.8 Werewolf (canister 10; built)
+
+Aria (`SkillWerewolfUse` 0x080284FC, read; measured): cost 28, 3 at once, multiplier 70, element 2 (Flame). A pillar of
+fire (soul graphics entry 14, animation 0, 70 frames) made 20 px in front of his whole pixel and 10 px up, then put on
+the floor below (`sub_0802393C`: the pixels 0, 8, ... 32 below tried; none, or the place in a block: deleted at once,
+no song); song 0xD9. From the throw's frame it moves 0.25 px forward a frame with Aria's room move (`sub_0806CAF8`, flag
+4, the cat's probe table: a wall puts it back, and it does not move without a floor under it); its box its frame's
+(none on some frames: no box), mirrored; no off-screen test; it goes as its animation's last frame is reached
+(measured: frames 0-68 shown, at his feet, -20.5 from his exact place on frame 0, 0.25 more a frame).
+
+On the station (`reds.c` `wolf_*`, kind 0x28; VERIFIED by `soma-reds5c` W on both bases, the floor's clip value put
+whole at his feet): 20 px in front on the floor (the last free pixel above the floor's row: his feet's), 0.25 px a
+frame more on every frame, frames 0-68; the sprite at its place hit once; 0xD9 the frame after the press; a wall (the
+floor's clip value just before it at its height) holds it where its side probe (5 px out, 7 up) meets the wall; the
+tiles under its entries its sheet's. **INFERRED:** "no floor under it" is the pixel below its place (Aria's floor probe
+follows slopes; a slope is met as a block's top, 14.4). Mutation `wolfair` (`REDS_MUT_WOLF_AIR`: it stays where made).
+
+### 40.9 Harpy (canister 11; built)
+
+Aria (`SkillHarpyUse` 0x0802CC84, its daggers `sub_0802CAC0`, their trail `sub_0802C9E8` / `sub_0802C944` /
+`sub_0802DC60`; read; measured): cost 25, 1 at once, multiplier 100, element 1 (Slash). From 20 px in front and 26 up,
+two daggers (Durga's entry 24, frame 1), one forward and one back whatever his facing, 5 px a frame from the throw's
+frame (measured -15.25 and -25.25 on frame 0), song 0xE6; a box 2 x 2; a probe 6 px out at its middle in a block stops
+it there (its box still live), 16 frames blinking, then gone; the frame after its first hit it moves once more and
+goes; more than 48 px off the screen it goes. A trail of three (frames 3, 4, 5 at its places 1, 2, 3 frames before;
+before it was made, where it was made).
+
+On the station (`harpy_*`, kind 0x29; VERIFIED by `soma-reds5c` H on both bases): two slots, "1 at once" counting both
+(Aria's count; no throw while one is out); 5 px a frame each way; the sprite 60 px before him hit by the forward one,
+which moves once more and is gone the frame after; a wall behind him stops the back one on the frame its probe enters
+it, gone 18 frames later; four row-2 entries a dagger. **INFERRED:** the blink's 16 frames as read (+0x0D counted to
+0), drawn every other frame (as 40.5's). Mutation `harpywall` (`REDS_MUT_HARPY_NO_WALL`).
+
+### 40.10 Une (canister 11; built)
+
+Aria (`SkillUneUse` 0x080265C0, read; measured to frame 229): cost 20, 5 at once, multiplier 85, element 0. A seed
+(entry 0, frame 14) made 8 px in front and 26 up, 0.625 px a frame forward, -1.5 up and 0.125 down more a frame (v += a,
+then the move: `sub_0806CAF8` with the probe table 0x084F13AA), no song at the throw (read); a wall puts it back and
+sends it back at half speed; its box off while it flies. Landed: song 0xE0, its box its frame's (8 x 8), 128 frames
+(or to the frame after its first hit), then it sprouts (animation 4, 58 frames, its frames' boxes, up to 8 x 40), song
+0xE8, and goes the frame after the animation ends. More than 48 px off the screen it goes. Measured: landed on frame 35
+at his feet's row, sprouting from 163, last shown 221.
+
+On the station (`une_*`, kind 0x2A, through the thrower's room move `th_move` with Une's probe table; VERIFIED by
+`soma-reds5c` U on both bases, on a whole floor): its flight Aria's arithmetic to the 1/1024 px, landed on frame 35
+with 0xE0, sprouting on 163 with 0xE8, gone after 221 (Aria's frames); with the sprite where it lands, hit on its
+landing frame and sprouting the frame after. Mutation `unefloat` (`REDS_MUT_UNE_FLOAT`).
+
+### 40.11 Needles (canister 11; built)
+
+Aria (`SkillNeedlesUse` 0x080280B0, its drawing `sub_08028018`; read; measured to frame 179): cost 15, 5 at once,
+multiplier 90, element 1. A ball (entry 12, animation 0) 20 px in front and 26 up, unmoving, its box 16 x 16, song 0xE0;
+on frame 127 (its count of 128) or the frame after its first hit it bursts: song 0xD7, a vertical speed of -(1 + a
+chance fraction below 0.5) and 0.125 down more a frame, four needles at headings 0xF000 + i 0x3333 + (chance & 0x3FF),
+each further by n / 8 px on the frame its count is n (32 down to 1: about 66 px), two drawn a frame by turns (frame i
+where (count & 1) != (i & 1)); the box stays 16 x 16 about the ball; gone when the count runs out (last shown 159). More
+than 32 px off the screen it goes. Aria's burst effect (`sub_08045CEC`, its common sheet) is **not built** (40.6's
+explosion graphics).
+
+On the station (`needles_*`, kind 0x2B; VERIFIED by `soma-reds5c` N on both bases): unmoving to its burst on frame 127
+with 0xD7, its fall by the rule from a speed between -1.5 and -1, two needle entries a frame, gone after 159; the sprite
+on the ball hit on frame 0 and the burst on frame 1. **A Reading of Aria's:** the needles hurt nothing themselves (its
+box stays on the ball, read). The station's chance is not Aria's generator. Mutation `needlesstill`
+(`REDS_MUT_NEEDLES_STILL`).
+
+### 40.12 Man-Eater (canister 12; built)
+
+Aria (`SkillManEaterUse` 0x0802C6EC, read; measured): cost 22, 5 at once, multiplier 108, element 4 (Water). A ripple
+(entry 32) of one of three variants by chance (frames 0-4, 5-9, 10-14; measured variant 2), 8 px in front and 26 up,
+1.125 px a frame forward through walls, box 12 x 12, song 0x15E; its frame the variant's + age / 10 for 30 frames, 48
+frames more, then 16 blinking (shown on odd frames from its start, measured), gone (last shown 95); its first hit stops
+it the frame after (it moves once more), its frame the variant's fifth, 16 frames, then the blink. More than 24 px off
+the screen it goes.
+
+On the station (`me_*`, kind 0x2C; VERIFIED by `soma-reds5c` M on both bases): its places Aria's, blinking from 78 on
+odd frames, gone after 95; hit, stopped from the frame after and gone 35 frames after the hit. Mutation `meon`
+(`REDS_MUT_ME_ON`).
+
+### 40.13 Ukoback (canister 12; built)
+
+Aria (`SkillUkobackUse` 0x0802A0DC, read; measured): cost 12, 5 at once, multiplier 130, element 2. A fire (entry 22,
+animation 1 looped, affine) 8 px in front and 26 up where it stays, box 16 x 16, song 0xDC; its scale 1/16 more a frame
+to 1 (measured matrix pa -4096, -2048, -1365, ..., -409 on frame 10, -256 from 16: mirrored thrown left), 240 frames or
+to the frame after its first hit, then 1/8 less a frame and gone at 0. More than 24 px off the screen it goes.
+
+On the station (`uko_*`, kind 0x2D; VERIFIED by `soma-reds5c` K on both bases): an affine entry with Aria's measured
+matrices (OAM matrix 31 - slot), gone after frame 247; with the sprite on it, hit on frame 0 and gone after frame 1.
+Mutation `ukoforever` (`REDS_MUT_UKO_FOREVER`).
+
+### 40.14 Fish Head (canister 13; built)
+
+Aria (`SkillFishHeadUse` 0x0802B350, read; measured): cost 18, 3 at once, multiplier 115, element 2. A fireball (entry
+17, animation 0 looped) 8 px in front and 26 up, 2 px a frame and 1/16 more each frame (v += a, then the move, capped
+at 8), through walls, box 12 x 12, song 0xD8; gone the frame after its first hit, or at once more than 24 px off the
+screen. Measured -10.3125 from his exact place on frame 0, -64.6875 on 20, -193.125 on 50.
+
+On the station (`fh_*`, kind 0x2E, a closed form of its age; VERIFIED by `soma-reds5c` F on both bases): its places
+Aria's, gone the frame it is 24 px off the screen; hit, gone the frame after. Mutation `fhsteady`
+(`REDS_MUT_FH_STEADY`).
+
+### 40.15 Dryad (canister 15; built)
+
+Aria (`SkillDryadUse` 0x080282DC, its hit callback `sub_0802D9BC` and stick `sub_080239E4`, the Ripper's (40.5); read;
+measured with no enemy): cost 33, 1 at once, multiplier 59, element 0. A seed (entry 13, frame 0) 20 px in front and 26
+up, 1 px a frame forward, -2 up and 0.125 down more a frame (each axis capped at 4 px), through walls, box 2 x 2, song
+0xE5. The first enemy its box meets: it holds on at its place against the enemy (the stick), box 20 x 16, and plays its
+animation 0 (162 frames) from the frame after; the frame after each hit (the first: two frames after it) it plays 0xD5
+and heals him 8 HP (`sub_08021FEC(8)`, capped; Aria also shows the 8, **not built**); it meets the enemy again as Aria's
+wait allows (20: every 21 frames, as the Ripper's); 21 frames with no hit, or the enemy with no health, and it goes;
+its animation ended, 16 frames blinking, then gone. More than 48 px off the screen it goes. Measured (no enemy):
+(-21.25, -27.875) from his exact place on frame 0, (-69.25, 29) on 48, gone after 66.
+
+On the station (`dryad_*`, kind 0x2F; VERIFIED by `soma-reds5d` D on both bases): its flight Aria's arithmetic; the
+sprite on its path hit, held on as the sprite moves, hit again every 21 frames, his HP + 8 with 0xD5 two frames after the
+first hit and the frame after each later one (eight heals in the check's 230 frames), gone 179 frames after the first
+hit (its animation, 16 blinking: as read, not measured in Aria: the castle room has no enemy). Mutations `dryadloose`
+(`REDS_MUT_DRYAD_LOOSE`), `dryadnoheal` (`REDS_MUT_DRYAD_NO_HEAL`).
+
+### 40.16 Biphron (canister 17; built), and a frame-time fix for every red soul of `reds.c`
+
+Aria (`SkillBiphronUse` 0x08028800, its fires `sub_080286BC`; read; measured): cost 35, 1 at once, multiplier 85, element
+2. An unseen runner made 20 px in front and 10 px up and put on the floor below (as the Werewolf's), song 0x1A4, its
+speed 0.5 px a frame + 1/16 a frame to 2, moved forward with the room move of flag 4 (a wall turns it round); on frames
+0, 8, ... 64 it leaves a fire (entry 15, animation 0, shown 47 frames, its frames' boxes; song 0xD9) where it is, then
+goes. Measured: the runner at -20.8125 from his exact place on frame 0, the last fire gone after frame 110.
+
+On the station (`biph_*`, kind 0x30; VERIFIED by `soma-reds5d` B on both bases, on a whole floor with no wall): one slot
+for the runner and its nine fires (their places whole-pixel offsets in the slot's side state); the runner Aria's on
+every frame, the fires where it was on frames 0, 8, ... 64, 0xD9, the last gone after 110; a wall turns the runner.
+**Readings:** one hit a sprite a Biphron (the red souls' rule; Aria's fires are entities of their own); **half its fires
+are drawn a frame, by turns, and only those meet the sprites that frame** (as Aria draws Needles' needles): all six a
+frame took about 3 scanlines a fire and lost 5 frames of Fusion's on vanilla, and with the fires drawn by turns but every
+box met each frame it still lost 2 now and then on the MARS demo base (measured with `SOMA_PROF`, `SOMA_REDS5D_PROF=1`:
+now about 5 lines his souls' step, 16 the drawing, at its six fires). Mutation `biphturn` (`REDS_MUT_BIPH_NO_TURN`).
+
+**The frame-time fix** (`reds.c` `any_sprite`): a box held over a sprite its slot has already hit called `sc_red_hits`
+(about 2.5 scanlines, 14.1) every frame for nothing; the sprites in the slot's mask are now passed by before it, as
+`attack_box` passes them (one hit a sprite a throw), so nothing dealt changes (INFERRED from `attack_box` and
+`boss_attack`, read; `soma-reds`, `soma-reds5`, `soma-reds5b`, `soma-redsouls`, `soma-elements` and `soma-boss-charge`
+pass, VERIFIED). The Biphron's souls' step went from about 15 scanlines to 6.
+
+### 40.17 Nemesis (canister 24; its figure built, its effect for the lead)
+
+Aria (`SkillNemesisUse` 0x080251F0, decompiled; measured): cost 65, 1 at once, element 0, no box. A figure (entry 21,
+animation 2 looped) at his whole pixel, 8 px up and rising a pixel a frame to 38, following him, song 0x97; 300 frames,
+then 30 blinking (shown on odd frames from the blink's start), gone (measured: frames 0-329). Its effect: while it is out
+the enemies' target (`gEwramData + 0x13168`) is none, so Aria's shared enemy helpers (`sub_0806CD38` ...: the target's
+place, distance, side) answer with each enemy's own place: the enemies lose him; enemies with +0x3E bit 4 always see the
+real player; their touch is the player's own box, unchanged (read).
+
+On the station (`nem_*`, kind 0x31; VERIFIED by `soma-reds5d` E on both bases): the figure, its rise, its blink from
+frame 299 on odd frames and its end after 329; 0x97. **Not built, for the lead** (the station's sprites read Samus's
+place directly in 48 AI files, 40.2):
+1. **(recommended) As Aria:** while it is out, the chosen sprites' AIs run with their own place written into Samus's
+   place for their call only (40.2's hook on `SpriteUpdate`, with "none" as the target), so they lose him; their touch
+   still hurts him. Which sprites: 40.2's options 1-4.
+2. No touch damage while it is out (the survey's reading, section 2): Fusion's invincibility timer held, as Kyoma
+   Demon's (40.18) but for 330 frames, and he blinks.
+3. Both.
+
+### 40.18 Kyoma Demon (canister 25; built)
+
+Aria (`SkillKyomaDemonUse` 0x0802BB44, read; measured): cost 80, 1 at once, element 0, no box. A figure (entry 27, frame
+0, affine, semi-transparent) at his whole pixel, following him, song 0x97, its width sine(count << 10) with its count
+from 32 down (measured matrix pa 32767 on frame 0, 2621, ..., 256 on 16, ..., 2621 on 31; Aria's matrix for a scale is
+0x10000 / (scale >> 8), which those figures fit exactly); on frame 32 it is hidden and `sub_08022134(0xB4)` makes him
+invincible for 180 frames (the player's +0x1E: no damage while it counts; +0x34: he blinks), and it goes 180 frames later
+(measured: frames 0-211).
+
+On the station (`kyo_*`, kind 0x32; VERIFIED by `soma-reds5d` Y on both bases): its affine pieces' matrix Aria's
+measured on every frame of the check's list, each piece's middle moved with the width (Aria draws a figure of several
+parts so: measured, its entries' places on frames 1 and 17), hidden from frame 32; Fusion's invincibility timer
+(`gSamusData` +5) set to 187 that frame; the sprite then kept on him (not frozen) for 100 frames took no HP; gone after
+211. **A Reading:** 187 = 180 + 7, because Fusion's touch hurts once the timer is under 8 (mf `sprite_util.c`
+`SpriteUtilSamusAndSpriteCollision`, read): 180 frames with no damage, as Aria's, and he blinks 187 (Fusion's timer also
+keeps the save and recharge pads from working while it runs: Fusion's own rule after a hit). Mutation `kyonone`
+(`REDS_MUT_KYO_NONE`).
+
+### 40.19 Chronomage (canister 25; its clock built, its stop for the lead)
+
+Aria (`SkillChronomageUse` 0x08024950, decompiled; measured with his MP raised: its cost is 96, his castle maximum 80):
+1 at once, element 0, no box. A clock (entry 1, animation 0: its hands, 30 frames a step, two parts) 48 px above his whole
+pixel, following him, unmirrored, affine, its scale 1/16 more a frame to 1 (measured pa 4096, 2048, ..., 256 from frame
+16), songs 0x19D and 0xEC (and 0x1030, which holds the music); time stops for 300 frames (`gEwramData + 0x4BE`: every
+enemy not immune, bit 0x400 of its table entry's +0x1C, skips its update, 86 call sites; the music is held; a looped tick
+0x16E from the count's first multiple of 16, frame 12; the palettes fade to their negative over 16 frames); then the
+tick stops and the clock shrinks 1/16 a frame, gone 32 frames later (measured: its end on frame 299, gone after 331).
+
+On the station (`chr_*`, kind 0x33; VERIFIED by `soma-reds5d` C on both bases): the clock, its matrices (Aria's measured,
+growing and shrinking), its end on 299 and its last frame 331; 0x19D; the tick 0x16E from frame 12, stopped at the end.
+**Not built, for the lead:** the stop itself, the held music and the negative palettes.
+1. **(recommended) Their AIs not run:** for 300 frames the chosen sprites' AI call in `SpriteUpdate` is skipped (one
+   guarded patch, the hook 40.2 would add); they stand still in their pose, their touch still hurts (Aria's frozen
+   enemies keep their boxes). Which sprites: 40.2's options (the ordinary enemies; with or without the X parasites;
+   bosses too, which in Aria are mostly immune).
+2. Fusion's freeze (the Ice Missile's): blue, a platform, at most 255 frames, bosses not frozen.
+3. Whether to build the negative palettes (Fusion's palette buffers faded over 16 frames) and the held music.
+
+### 40.20 Skull Millione (canister 18; a Super Missile soul; built)
+
+Aria (`SkillSkullMillioneUse` 0x0802B1B8, its skulls `sub_0802B028`; read; measured): cost 25, 1 at once, multiplier
+180, element 0x41 (Slash and Poison). An unseen spawner that follows him at (20 + its age, -20) from his whole pixel,
+song 0xC9; on frames 1, 3 and 5 it leaves a skull (entry 7, animation 0 once: frames 8, 9, 10, 8 frames, each its
+frame's box) where it is (measured: 21.25, 23.25, 25.25 px in front of his exact place, 20 up; shown frames 1-8, 3-10,
+5-12).
+
+On the station (`mil_*`, kind 0x34; VERIFIED by `soma-reds5e` S on both bases): one slot, the skulls' places as offsets
+in its side state, equal to Aria's (21, 23, 25 px in front of his whole pixel, 20 up), drawn on frames 1-12, the slot
+gone after 12; the sprite at the second skull hit once (one hit a sprite a throw: **a Reading**, as the Biphron's).
+**Not verified:** 0xC9 (the check sees his throw's 0xA4 last on the frame after the press; not investigated).
+Mutation `milone` (`REDS_MUT_MIL_ONE`: one skull).
+
+### 40.21 Flame Demon (canister 20; a Super Missile soul; built)
+
+Aria (`SkillFlameDemonUse` 0x080293C4, its fireballs `sub_080292B4`; read; measured): cost 44, 1 at once, multiplier
+124, element 2. From 8 px in front and 16 up, three fireballs (five one time in eight, by chance) at headings 0x1000 / n
+apart about 0 (three: -0x555, 0, 0x555, 7.5 degrees), each 2 px a frame along its heading and 1/64 of that more each
+frame (v += a, then the move, capped at 8), through walls; entry 17, animation 3 looped; box 16 x 16; song 0xD8 (and an
+effect of its common sheet: **not built**); each goes the frame after its first hit, or more than 24 px off the screen.
+(Not Demon Lord's `SkillFlameDemonUpdate`, which only Demon Lord makes: 14.8.) Measured: (-10.264, -16.264), (-10.281,
+-16), (-10.264, -15.736) from his exact place on frame 0.
+
+On the station (`fd_*`, kind 0x35, a slot a fireball; VERIFIED by `soma-reds5e` L on both bases): three (or five) from
+Aria's place, each Aria's arithmetic on every frame (its first places Aria's measured within 1/256 px: the station's
+1/1024 px), the one that hit the sprite gone the frame after (the others pass: the sprite's red-soul wait, lane E's);
+0xD8. Mutation `fdone` (`REDS_MUT_FD_ONE`).
+
+### 40.22 Killer Mantle (canister 24; a Super Missile soul; its swap for the lead)
+
+Aria (`SkillKillerMantleUse` 0x0802B9A8, read; measured): cost 19, 1 at once, multiplier 199, element 0x800. A cape
+(entry 26, animation 0 once, 23 frames) at his whole pixel, following him, its frames' boxes, song 0xD1 (measured:
+frames 0-22). Its element 0x800 is its effect: an enemy it hits whose own table entry (0x080E9644 + id x 0x24, +0x1A)
+has that bit (21 of Aria's 113) has its HP and MP swapped, once (the enemy damage routine `sub_0806B7D8`, read).
+
+On the station (`mantle_*`, kind 0x36; VERIFIED by `soma-reds5e` T on both bases): at his whole pixel frames 0-22, the
+sprite in its boxes hit once, 0xD1. **For the lead:** Fusion's sprites have no MP, so it deals its damage only (built
+so: the survey's kind N). Options: (1) as built; (2) a swap's likeness on the station, e.g. a sprite's health set to
+what Aria's swap would give for its kind (needs a table of the station's sprites; not proposed further). Mutation
+`mantlenobox` (`REDS_MUT_MANTLE_NO_BOX`).
+
+### 40.23 Gladiator (canister 19; a Super Missile soul; built)
+
+Aria (`SkillGladiatorUse` 0x0802B4C8, read; measured): cost 30, 2 at once, multiplier 182, element 1. A wheel (entry 24,
+frame 0, 32 x 32, affine) made 8 px in front and 26 up, 2 px a frame forward, -2.5 up and 0.125 down more a frame, with
+Aria's room move (flag 2, probe table 0x084F13C8: side probes 12 px out, the ceiling 14 up, the floor 14 down); its
+speed 1/128 px a frame less each frame (256 frames from 2 px); a wall sends it back at half its speed, song 0x15F, and a
+landing plays 0x15F; it turns by its speed / 64 a frame (0x800 at 2 px), unmirrored; box 32 x 32; stopped, it blinks 17
+frames (an effect every 4: **not built**) and goes; more than 32 px off the screen it goes; song 0xC5. Measured:
+(-10.25, -28.375) from his exact place on frame 0, (-12.242, -30.625) on 1, its matrix [251, -49, 49, 251] on frame 1.
+
+On the station (`glad_*`, kind 0x37, through `th_move` with its probe table; VERIFIED by `soma-reds5e` G on both bases,
+on a whole floor): its roll Aria's arithmetic to the 1/1024 px to the frame it is 32 px off the screen; landed 14 px
+above the floor; its matrix on frame 1 Aria's measured (`o4_rot32`: the 32 x 32 picture as two 32 x 16 halves of one
+matrix, the matrix's terms truncated toward 0 as Aria's); a wall sends it back at half its speed. **Not heard:** 0x15F
+is on Aria's player 1, which `sound.c` maps to no station group (refused; lane E's map). Mutation `gladendless`
+(`REDS_MUT_GLAD_ENDLESS`).
+
+### 40.24 Disc Armor (canister 14; a Super Missile soul; built)
+
+Aria (`SkillDiscArmorUse` 0x08027340, its chain `sub_08027140` and drawing `sub_0802DB3C`; read; measured): cost 34, 1
+at once, multiplier 150, element 1. A disc (entry 7, frame 1, 32 x 32, affine) about the point 24 px above his exact
+place (it follows him), at trunc(60 sin(n 0x4EC)) px (n its count from 26 down) along a heading from 0x2000 (thrown
+right; 0x6000 thrown left) turning 0x276 a frame toward his front's top: out and back in 27 frames (measured: frames
+0-26); its scale sin of the count after the frame, its spin 0x1B00 a frame (back thrown left), mirrored thrown left; box
+32 x 32 all along; song 0xD4. Its chain (frame 2) is drawn twice between the point and the disc, a quarter and three
+quarters of the way, turned to the heading and stretched across by the distance / 64. Measured: (-5.512, -19.685) from
+his exact place on frame 1, (-59.892, -27.587) on 13, (-16.535, -36.945) on 23; its matrix [-1714, 1339, 1339, 1714] on
+frame 1.
+
+On the station (`disc_*`, kind 0x38; VERIFIED by `soma-reds5e` A on both bases): its arc by Aria's rule on every frame
+(Aria's measured places within 1/64 px: the station keeps 1/1024), out frames 0-26; its matrix on frame 1 within 1% of
+Aria's ([-1721, 1344, 1344, 1721]: the station's matrix from Aria's sine table and the scale's 0x10000 / (scale >> 8);
+Aria's own product's rounding not read); the sprite on its arc hit once; 0xD4. The chain's matrix is the next slot's
+(31 - (slot + 1) mod 6: only one Disc Armor is out at a time); its pictures are not compared with Aria's (INFERRED from
+the routine). Mutation `discstill` (`REDS_MUT_DISC_STILL`).
+
+### 40.25 Red Minotaur (canister 22; a Super Missile soul; not built)
+
+Aria (`SkillRedMinotaurUse` 0x080269BC, its hit `sub_08026858`; read; measured with his MP raised): cost 150, 1 at once,
+multiplier 760, element 1. An axe (entry 5, frame 0: four 32 x 32 parts, a 64 x 64 picture) swung about the point 26 px
+above where he was at the throw, from 0x4000 (right; 0xC000 left) turning 0x800 a frame less 0x40 a frame, its scale
+growing to 2 over 16 frames (128 x 128 on the screen) and shrinking after frame 80; an unseen box 64 x 64 at 80 px from
+the point along its angle hits from frame 16 to 80 (measured: the hit's place (-78.7, -41.6) on frame 0, its matrices).
+**Not built: the picture does not fit the red souls' tiles** (64 tiles in four 32 x 32 parts; the red souls have 29 x 2,
+`m3-heroes.md` 6), and turning a picture of several parts needs each part's place turned too (as Kyoma Demon's are
+scaled, 40.18). **For the lead:** (1) the axe's swing and hits with its picture drawn from a smaller part of it (its
+blade only, 32 x 32 at most, about the box's place); (2) the hits only, with no picture; (3) more OBJ tiles for the
+red souls while it is out (none are free while he plays, `m3-heroes.md` 6).
+
+### 40.26 What is left after this commit (lane O4)
+
+Werejaguar, Weretiger and Balore (Aria moves him: his own pose and speed, through `UseSoul`, `sub_08019478`, by the
+record's use type: Weretiger -3.5 up, Werejaguar 3 px forward less 0.25 a frame, Balore a lunge of 4 px at its pose's
+third key frame; 16, 16 and 50 frames of invincibility; their pictures on him, ended when he leaves the pose), the
+blasts' explosion graphics, the Killer Fish's swim (Killer Doll: 40.27).
+
+### 40.27 Killer Doll (canister 23; its throw built, its drawing of the enemies for the lead)
+
+Aria (`SkillKillerDollUse` 0x08024F38, decompiled; measured): cost 20, 1 at once, multiplier 0, element 0. A doll
+(entry 6, animation 0 or 1 by chance, looped) made 8 px in front and 16 px up, 1.5 px a frame forward and -2.5 up; each
+frame it moves, then 0.125 down more (to 8); falling, the pixel below it in a block puts it on that block's top row
+(measured at rest 1 px below his feet) and its speed across loses 1/4 px a frame there (1/256 in the air); rising, a
+block 32 px above stops it; a block 8 px before it at 16 px up puts it back and sends it back at half its speed; 180
+frames, then 30 blinking, gone; more than 24 px off the screen it goes; song 0xE5. **It has no box** (no hit is set up:
+read): it hurts nothing. Its effect: the enemies' target (`gEwramData + 0x13168`) is the doll while it is out, so Aria's
+enemies go for it (40.2; read in the routine and the shared enemy helpers). Measured thrown left: (-9.75, -18.5) from his
+exact place on frame 0, at rest (-68.191, 1) from frame 78, blinking from 180.
+
+On the station (`kd_*`, kind 0x39; VERIFIED by `soma-reds5c`'s session, check `soma-reds5e` K on both bases, on a whole
+floor): its flight Aria's arithmetic (its measured places on frames 0 and 1), at rest on the floor's top row, blinking
+from 180, gone after 209 (as read: 30 frames; Aria measured to 199); the sprite on its path not hurt; 0xE5. **Not built:
+its drawing of the enemies** (the lead's choice, 40.2: which sprites' AIs see the doll's place as Samus's). Mutation
+`kdfloat` (`REDS_MUT_KD_FLOAT`).
+
+### 40.28 What lane O4 leaves (2026-11-20)
+
+- **Built** (each with a part of `soma-reds5c`, `soma-reds5d` or `soma-reds5e` on both bases and a mutation recorded
+  failing): Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head (40.8-40.14); Dryad, Biphron, Kyoma Demon
+  (40.15, 40.16, 40.18); Nemesis's figure and Chronomage's clock (40.17, 40.19: their effects for the lead); the Super
+  Missile souls Skull Millione, Flame Demon, Killer Mantle, Gladiator, Disc Armor (40.20-40.24); Killer Doll's throw
+  (40.27). `reds.c` `any_sprite` now passes by the sprites a slot has already hit (40.16: frame time, nothing dealt
+  changes).
+- **For the lead** (none chosen here):
+  1. Nemesis (40.17): its effect: as Aria (the chosen sprites lose him: 40.2's hook with no target; recommended), no
+     touch damage while it is out, or both.
+  2. Chronomage (40.19): its stop: the chosen sprites' AIs not run for 300 frames (recommended), Fusion's freeze, or
+     with the bosses too; and whether to build its negative palettes and its held music.
+  3. Killer Mantle (40.22): its HP and MP swap has nothing to act on (Fusion's sprites have no MP): damage only, as
+     built, or a likeness of the swap.
+  4. Red Minotaur (40.25, not built): its 64 x 64 axe does not fit the red souls' tiles: a smaller picture, no
+     picture, or more tiles while it is out.
+  5. Killer Doll (40.27): its drawing of the enemies is 40.2's question (the same hook as the Waiter Skeleton's dish).
+  6. Readings to confirm: Kyoma Demon's 187 frames of Fusion's timer for Aria's 180 of no damage (40.18); one hit a
+     sprite for a soul that makes several objects in one slot (Biphron, Skull Millione: 40.16, 40.20); the Biphron's
+     fires drawn and met by turns, half a frame (40.16, frame time on the MARS demo base).
+- **Not built:** Werejaguar, Weretiger and Balore (Aria moves him: his pose, his speed and his invincibility through
+  `UseSoul` `sub_08019478` by the record's use type, 40.26; their pictures on him and ended with the pose: on the
+  station they need `soma.c`'s movement, not `reds.c` alone); Red Minotaur (above); the blasts' explosion graphics and
+  the other effects of Aria's common sheet (Needles' burst, Flame Demon's, the Gladiator's end; `sub_08045CEC`); the
+  Killer Fish's swim in water and its 0xDA (7.5); the Dryad's healed number.
+- **For lane E (sounds):** `sound.c` refuses Aria's songs on player 1 (no station group): the Gladiator's 0x15F (its
+  landing and its bounce) is not heard (40.23); Skull Millione's 0xC9 was not seen started (40.20, not investigated).
+- **For lane I:** six checks more (`soma-reds5c`, `soma-reds5d`, `soma-reds5e`, each with `-mars-demo`); the
+  `any_sprite` change touches every soul of `reds.c` (40.16; `soma-reds`, `soma-reds5`, `soma-reds5b`,
+  `soma-redsouls`, `soma-elements`, `soma-boss-charge` pass); `soma-combat` E and `soma-faults` U threw Ukoback as a
+  soul not built: they throw Weretiger (36) now; `tools/spikes/soma-souls/red_soul.py` raises Aria's
+  maximum MP when `--mp` is above it (the dearer souls). Measured in Aria for this lane (`build/soma-combat/red-<name>/
+  red.json`, not committed): every soul above, Balore and Red Minotaur with MP raised.
