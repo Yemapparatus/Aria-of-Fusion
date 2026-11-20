@@ -244,13 +244,17 @@ void sight_update(void)
     }
 }
 
-/* sight_orig.s ai_call, while struct Sight +0 is not 0: the AI of the sprite in gCurrentSprite. */
+/* sight_orig.s ai_call, while struct Sight +0 is not 0: the AI of the sprite in gCurrentSprite. While he is not the
+ * hero (a swap to Samus while a soul of his was out) nothing is drawn, hidden or stopped, and the held music and the
+ * negative are let go at once (sight_update runs in his update only). */
 void soma_ai_call(void (*ai)(void))
 {
     volatile u8 *s = sa_gCurrentSprite;
-    u32 m = SG.mode, id = s[0x1D], pose = s[0x24];
+    u32 m = SG.mode, id = s[0x1D], pose = s[0x24], prim = 1;
     u16 x, y;
     if (!SOMA_ON) {
+        SG.next = 0;
+        sight_update();                             /* (mode, the music and the colours back to none) */
         ai();
         return;
     }
@@ -262,6 +266,7 @@ void soma_ai_call(void (*ai)(void))
             return;
         }
         id = ps[0x1D];
+        prim = 0;
     }
 #ifndef SIGHT_MUT_ALL           /* the soma-sight check's breakage: every sprite is chosen, bosses too */
     if (!(CHOSEN[id >> 5] >> (id & 31) & 1)) {
@@ -287,7 +292,7 @@ void soma_ai_call(void (*ai)(void))
         SG.drawn++;
     } else {
         SAMUS_X = *(volatile u16 *)(s + 4);
-        SAMUS_Y = (u16)(*(volatile u16 *)(s + 2) + (X_FLIES(s[0x1D]) ? 0 : HIDE_BELOW));
+        SAMUS_Y = (u16)(*(volatile u16 *)(s + 2) + (prim && X_FLIES(id) ? 0 : HIDE_BELOW));
         SG.hidden++;
     }
     ai();

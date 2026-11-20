@@ -3186,7 +3186,11 @@ the chosen sprites are 41.1's set.
   clock (BG row 1, the hatches', which Fusion cycles itself, left out of the comparison); the HUD's row unchanged.
   Mutation `noneg` fails C. Not covered: Fusion's hatch cycle and animated BG rows write their own colours during the
   stop (not inverted until the end); a power bomb or a door's fade during the stop uses the same buffers (ASSUMED
-  rare; not run).
+  rare; not run). A door during the stop: the new room's colours are its own (no negative there, nothing put back);
+  the music held goes on held when the next room plays the same track, and a new track starts unheld (INFERRED from mf
+  `music_wrappers.c`, not run). A swap to Samus while a soul of his is out: the first sprite update after it lets the
+  music go on, puts the colours back and stops every redirect (`soma_ai_call` with his switch clear; INFERRED from the
+  code, not run).
 
 ### 41.4 Killer Mantle kills the lead's seven at once (built)
 
