@@ -188,6 +188,10 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 /* Lane O2 (m8-soma-souls.md 9): Shadow Knight (blue soul 13), R as Buer's (its record +5 = 2), 1 MP every 12 frames
  * (+4 = 5); souls.c draws it and puts its sword to the sprites */
 #define SOUL_SHADOW_KNIGHT 13
+/* Lane O2, round 5 (m8-soma-souls.md 17): Great Armor (blue soul 8) and Alura Une (17), held souls as Black Panther
+ * (their records +5 = 1), +4 = 60: 1 MP a frame held (measured: from the press frame); souls.c does what they do */
+#define SOUL_GREAT_ARMOR 8
+#define SOUL_ALURA_UNE 17
 #define CAA_SPEED_BOOST 10
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
@@ -1389,16 +1393,20 @@ static void guard_step(void)
     if (BR_ON)
         souls_cato_off();               /* another blue soul chosen on his page while he breathed */
     if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
-        && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR && G.blue != SOUL_SHADOW_KNIGHT) {
+        && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR && G.blue != SOUL_SHADOW_KNIGHT
+        && G.blue != SOUL_GREAT_ARMOR && G.blue != SOUL_ALURA_UNE) {
         G.on = 0;
         if (*(volatile u8 *)0x030065C2)
             souls_sk_off();             /* Lane O2: another blue soul chosen on his page while the knight was out */
         return;
     }
-    if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR) {
+    if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR || G.blue == SOUL_GREAT_ARMOR
+        || G.blue == SOUL_ALURA_UNE) {
         /* m8 30, 31: a held soul: on while R is held and he has MP; 1 MP every 30 (Black Panther) or 12 (Flying
-         * Armor) frames held, from the frame it came on */
-        if (!(sa_gButtonInput & KEY_R) || S_MP == 0
+         * Armor) frames held, from the frame it came on; Lane O2: every frame for Great Armor and Alura Une, which
+         * Aria does not keep out while his HP is full (SkillAluraUneUse deletes itself: no MP taken, measured) */
+        extern u32 souls_held_off(u32 blue);
+        if (!(sa_gButtonInput & KEY_R) || S_MP == 0 || souls_held_off(G.blue)
 #ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the panther dashes in water, as before */
             || (G.blue == SOUL_BLACK_PANTHER && WT_WET)  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
 #endif
@@ -1413,7 +1421,7 @@ static void guard_step(void)
         }
         if (G.blue == SOUL_FLYING_ARMOR && PIC.gage < 255)
             PIC.gage++;                 /* m8 37: the armour's picture */
-        if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : BU_DRAIN)) {
+        if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : G.blue >= SOUL_GREAT_ARMOR ? 1 : BU_DRAIN)) {
             G.drain = 0;
             if (S_MP <= 1) {
                 S_MP = 0;
@@ -1421,6 +1429,10 @@ static void guard_step(void)
             } else {
                 S_MP--;
             }
+        }
+        if (G.on && G.blue >= SOUL_GREAT_ARMOR) {
+            extern void souls_held_step(u32 blue);
+            souls_held_step(G.blue);    /* Lane O2 (souls.c, m8-soma-souls.md 17): Alura Une's HP */
         }
         return;
     }

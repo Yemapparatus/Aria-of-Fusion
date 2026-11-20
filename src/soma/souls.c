@@ -93,6 +93,10 @@ u32 souls_swing_atk(u32 atk)
         atk += lubicant(BAL_STR);                        /* ATK = STR + equipment, STR grown */
     else if (k == YK_HEADHUNTER)
         atk += headhunter();
+#ifndef SOULS_MUT_B17_NONE      /* the soma-souls-blue check's breakage: Great Armor does nothing */
+    if (*(volatile u8 *)0x030061C4 == 1 && *(volatile u8 *)0x030061C5 == 8)
+        atk += (BAL_STR * 0x133 >> 8) - BAL_STR;          /* round 5, Great Armor held (section 17): STR x 0x133 / 256 */
+#endif
     return atk > 255 ? 255 : atk;
 }
 
@@ -1915,4 +1919,55 @@ static void souls_peep(void)
             *(volatile u16 *)(PEEP + 4) += 1;
         }
     PEEP[2] = (u8)(y >= ch ? 0xFF : y);
+}
+
+/* ==== Lane O2, round 5 (m8-soma-souls.md 17): the blue souls held for a figure ====
+ *  - Great Armor (blue 8, SkillGreatArmorUse 0x08031948, read): held (its record +5 = 1, +4 = 60: 1 MP a frame); each
+ *    frame currentStats[its +8: 0, STR] x 0x133 / 256, then ATK again (sub_08021C44); its aura's sparkles (sub_08045CEC)
+ *    every 8 frames, song 0x94 every 32 frames (and at random on the 16th). Measured (yellow_plan.py --blue 8): MP 80 to
+ *    79 on the press frame and 1 a frame after; STR 10 to 11, ATK 15 to 16 while held, back at once when let go; with
+ *    Skeleton Knight (STR + 4) STR 14 to 15, ATK 19 to 20: the multiplication is on his STR before the yellow soul's.
+ *    The station: souls_swing_atk above (the swing's ATK, decided at its start). Its aura and song are not built.
+ *  - Alura Une (blue 17, SkillAluraUneUse 0x0802E960, read): held, 1 MP a frame, only while his HP is under his maximum
+ *    (at the maximum its entity deletes itself: measured, no MP taken); a flower 16 px before him and 26 px up grows in;
+ *    its count (+0x0D) gives 10 HP (sub_08021FEC(10), capped) and song 0x140 when it passes 15, then starts again.
+ *    Measured (--blue 17, HP 200): 210, 220, 230, 240 on the 17th, 34th, 51st and 68th frames from the press frame.
+ *    The station: combat.c guard_step keeps it as Black Panther's held soul; here its count. Its flower is not drawn. */
+#define AU_N (*(volatile u8 *)0x030065D7)                /* struct O2 +0x17: Alura Une's count (Aria's +0x0D) */
+#define AU_ST (*(volatile u8 *)0x030065FC)               /* +0x3C: combat.c's G.starts when it came out */
+#define AU_HEALS (*(volatile u8 *)0x030065FD)            /* +0x3D: its heals (diagnostic) */
+#define SOUL_ALURA_UNE 17
+#define AU_HEAL 10
+#define AU_EVERY 15
+extern void soma_snd_menu(u32 id);
+
+/* combat.c guard_step: a held blue soul Aria does not keep out now (Alura Une at his maximum HP). */
+u32 souls_held_off(u32 blue)
+{
+    u32 max = SH_MAXHP ? SH_MAXHP : 320;
+    return blue == SOUL_ALURA_UNE && S_HP >= max;
+}
+
+/* combat.c guard_step: one frame of a held blue soul of this lane's (Great Armor's work is in souls_swing_atk). */
+void souls_held_step(u32 blue)
+{
+    u32 max = SH_MAXHP ? SH_MAXHP : 320, hp;
+#ifdef SOULS_MUT_B17_NONE       /* the soma-souls-blue check's breakage: Alura Une does nothing */
+    return;
+#endif
+    if (blue != SOUL_ALURA_UNE)
+        return;
+    if (AU_ST != G_STARTS) {
+        AU_ST = G_STARTS;
+        AU_N = 0;
+    }
+    if (AU_N++ <= AU_EVERY)
+        return;
+    AU_N = 0;
+    hp = S_HP + AU_HEAL;
+    S_HP = (u16)(hp > max ? max : hp);
+    BOX_HP[2] = (u8)S_HP;
+    BOX_HP[3] = (u8)(S_HP >> 8);
+    soma_snd_menu(0x140);
+    AU_HEALS++;
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """soma-souls spike (research only, lane O2 of round 5): a yellow soul in the castle under a key plan, for the flag souls
-(docs/design/m8-soma-souls.md 15). The soma-combat lab's image: New as Soma, the yellow soul (Aria's index, 0-based)
+(docs/design/m8-soma-souls.md 15; with --blue, a blue soul for 17 on). The soma-combat lab's image: New as Soma, the yellow soul (Aria's index, 0-based)
 owned and equipped in his player block, optionally a red soul, HP and MP set, a hand-over to a castle arrival, then the
 plan; per frame his state +0x0A, flags +0x10, place, animation, HP, MP, the soul flags word (gEwramData + 0x13260),
 the entities in use (slot, update pointer, place relative to him, +0x12). Writes
@@ -18,6 +18,7 @@ import lab as L  # noqa: E402
 
 A_YELLOW, A_YELLOW_INV = L.ARIA_PLAYER + 0x0F, L.ARIA_PLAYER + 0x112
 FLAGS = 0x02013260
+CUR = 0x020131EE                  # currentStats as yellow_scaled.py reads them: ATK, DEF, STR, CON, INT, LCK
 
 
 def main():
@@ -26,6 +27,7 @@ def main():
     ap.add_argument("--plan", required=True)
     ap.add_argument("--soul", type=int, default=-1)
     ap.add_argument("--red", type=int, default=None)
+    ap.add_argument("--blue", type=int, default=None, help="a blue soul's equipped byte, owned and equipped too")
     ap.add_argument("--hp", type=int, default=None)
     ap.add_argument("--mp", type=int, default=None)
     ap.add_argument("--arrival", type=lambda s: int(s, 0), default=0x8002)
@@ -45,6 +47,10 @@ def main():
             t.write(A_YELLOW, 8, s + 1)
         if a.red is not None:
             lab.equip(red=a.red)
+        if a.blue is not None:
+            b = a.blue - 1
+            t.write(L.ARIA_PLAYER + 0xF8 + b // 2, 8, t.read(L.ARIA_PLAYER + 0xF8 + b // 2, 8) | (1 << (4 * (b & 1))))
+            t.write(L.ARIA_PLAYER + 0x0E, 8, a.blue)
         t.run(5)
         if a.hp is not None:
             t.write(L.A_HP, 16, a.hp)
@@ -61,6 +67,8 @@ def main():
                     e = bytes.fromhex(r.pop("e"))
                     r["flags"] = "%08X" % int.from_bytes(e[0x10:0x14], "little")
                     r["yflags"] = "%08X" % t.read(FLAGS, 32)
+                    m = t.mem(CUR, 12)
+                    r["stats"] = [int.from_bytes(m[i:i + 2], "little", signed=True) for i in range(0, 12, 2)]
                     r["near"] = []
                     for i in range(1, 0x49):
                         b = bytes(t.mem(L.ENT + i * 0x84, 0x48))

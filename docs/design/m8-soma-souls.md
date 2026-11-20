@@ -1135,3 +1135,20 @@ through the frame's work byte of section 15; check `soma-souls-yflags` session P
   are not shown; the drawing stays for the room after the soul is taken off (as Fusion's own reveals stay).
 - **Taken:** IWRAM 0x030065F6-0x030065FB (`struct O2` +0x36: area, room scanned, the next row, unused, u16 cells
   redrawn). No OBJ tiles, palette rows or patch sites; one symbol.
+
+## 17. Built (round 5, lane O2): the blue souls held for a figure: Great Armor and Alura Une (2026-11-19)
+
+Code `src/soma/souls.c` ("the blue souls held for a figure"; Great Armor in `souls_swing_atk`), hooks marked "Lane O2"
+in `combat.c` `guard_step` (both kept as Black Panther's held souls: on while R is held and he has MP); check
+`soma-souls-blue` (`-mars-demo`); spike `tools/spikes/soma-souls/yellow_plan.py --blue N`.
+
+| Soul | Aria, read | Aria, measured (VERIFIED, `yellow_plan.py`) | On the station (VERIFIED by the check, both bases) |
+|---|---|---|---|
+| Great Armor (blue 8) | `SkillGreatArmorUse` 0x08031948: held (+5 = 1, +4 = 60); each frame currentStats[its +8 = 0: STR] x 0x133 / 256, then ATK again (`sub_08021C44`); its aura's sparkles every 8 frames, song 0x94 every 32 | MP 80 to 79 on the press frame, 1 a frame after; STR 10 to 11, ATK 15 to 16 while held, back at once; with Skeleton Knight (STR + 4): STR 14 to 15, ATK 19 to 20 (the multiplication is on his STR before the yellow soul's) | 1 MP a frame from the press frame; a swing begun with R held has ATK 16 (his STR with what he wears x 0x133 >> 8, the yellow soul's after), one begun after R is let go 15 |
+| Alura Une (blue 17) | `SkillAluraUneUse` 0x0802E960: held, only while HP is under the maximum (else the entity deletes itself); a flower 16 px before him, 26 px up, growing in; its count gives 10 HP and song 0x140 when it passes 15 | HP 200: 1 MP a frame, HP 210, 220, 230, 240 on the 17th, 34th, 51st, 68th frames from the press; at full HP no MP taken, no entity | the same HP on the same frames, 1 MP a frame, Aria's song 0x140 asked of `sound.c` at each; at his maximum HP R holds nothing (no MP, the soul not out) |
+
+- **Not built:** Great Armor's aura and song; Alura Une's flower (it would need the free sprite slot of section 9;
+  the heal is what it does).
+- **Taken:** IWRAM 0x030065D7 (`struct O2` +0x17: Alura Une's count), 0x030065FC-0x030065FD (+0x3C: combat.c's
+  `G.starts` when it came out, +0x3D its heals). No OBJ tiles, rows or patch sites.
+- **Mutation** (`SOMA_BLUE_MUTATE`): `b17` (`SOULS_MUT_B17_NONE`: both do nothing; 2 problems, `build/mut-blue-b17/`).
