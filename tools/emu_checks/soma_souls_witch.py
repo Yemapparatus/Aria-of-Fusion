@@ -44,8 +44,8 @@ import layout  # noqa: E402
 
 WITCH = 5
 S_X, S_Y = 0x03006004, 0x03006008  # soma.c's state: his place, 1/1024 px
-CD = 0x03006C00                   # blues.c struct Cd: +0 kind, +2 slot, +0x10 object 0 (s16 x, s16 y, u8 frame, u8 fl)
-WI = 0x03006C2A                   # blues.c struct Wi: +0 state, +1 t, +2 scale, +4 bolt, +5 repelled, +8 bx, +0xC by,
+CD = 0x03006C00                   # blues.c struct Cd: +0 kind, +2 slot
+WI = 0x03006C16                   # blues.c struct Wi: +0 state, +1 t, +2 scale, +4 bolt, +5 repelled, +8 bx, +0xC by,
 #                                   +0x10 vx, +0x12 vy (1/256 px)
 A_SPRITE, A_SHEET, A_PAL = 0x0823693C, 0x081DE95C, 0x0820B59C   # vanilla Aria: its sprite, tiles, colours
 WI_BASE = 30
@@ -139,8 +139,12 @@ def session(img_path, out, want, delta):
             raw = bytes(t.mem(0x07000000, 1024))
             mtx = [struct.unpack_from("<h", raw, (25 * 4 + j) * 8 + 6)[0] for j in range(4)]
             px, py = t.read(S_X, 32) >> 10, t.read(S_Y, 32) >> 10
-            rows.append({"f": f, "on": t.read(G_ON, 8), "state": wi[0], "scale": wi[2], "frame": t.read(CD + 0x14, 8),
-                         "fl": t.read(CD + 0x15, 8), "slot": t.read(CD + 2, 8), "mp": t.read(S_MP, 16), "mtx": mtx,
+            slot_ = t.read(CD + 2, 8)
+            mine = [e for e in ents if slot_ and e["row"] == 8 + slot_ - 1]
+            tiles = [bytes(t.mem(0x06010000 + (e["tile"] + 32 * rr + cc) * 32, 32)) for e in mine[:1]
+                     for rr in range(e["h"] // 8) for cc in range(e["w"] // 8)]
+            rows.append({"f": f, "on": t.read(G_ON, 8), "state": wi[0], "scale": wi[2], "t": wi[1],
+                         "slot": slot_, "mp": t.read(S_MP, 16), "mtx": mtx, "tiles": tiles,
                          "x0": px - (t.read(BG1X, 16) >> 2), "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents})
         t.keys("none")
         r["mp0"] = mp0
@@ -149,11 +153,22 @@ def session(img_path, out, want, delta):
         want(slot, "no free sprite graphics slot found for its pictures")
         row = 8 + slot - 1 if slot else -1
         r["states"] = [x["state"] for x in rows]
-        r["frames"] = [x["frame"] for x in rows]
+        r["ts"] = [x["t"] for x in rows]
         want(r["states"] == [1] * 8 + [2] * 32, "W: its states %r (1 x 8 then 2 expected)", r["states"])
-        want(r["frames"] == [loop[f % len(loop)] for f in range(40)], "W: its frames %r, not animation 0's %r",
-             r["frames"], loop)
-        want(all(x["fl"] & 1 for x in rows), "W: not mirrored facing left (its pictures face right)")
+        want(r["ts"] == list(range(40)), "W: its frame count %r (0 from the press frame)", r["ts"][:10])
+        # each frame's drawn entry (the frame before's) shows animation 0's frame at that count: the entry's upper
+        # half's tiles are the sheet's cells of that frame's part (frames 0-3: one 32 x 32 part at sheet x 32 f)
+        bad = []
+        for x in rows[10:40]:
+            fr = loop[(x["f"] - 1) % len(loop)]
+            (px_, py_, sx, sy, w, h), = spr.parts(fr)
+            cell = [A_SHEET + delta + ((sy // 8 + rr) * 16 + sx // 8 + cc) * 32 - 0x08000000
+                    for rr in range(2) for cc in range(4)]
+            want_t = [img[a:a + 32] for a in cell]
+            if [bytes(b) for b in x["tiles"][:8]] != want_t:
+                bad.append(x["f"])
+        r["frame_bad"] = bad[:5]
+        want(not bad, "W: on frames %r its tiles are not animation 0's frame at its count", bad[:5])
         drops = [x["f"] for i, x in enumerate(rows) if x["mp"] < (rows[i - 1]["mp"] if i else mp0)]
         r["mp_drops"] = drops
         want(19 in drops and 39 in drops, "W: MP fell on frames %r (19 and 39 expected)", drops)
@@ -170,9 +185,11 @@ def session(img_path, out, want, delta):
              "matrix 25 (%r)", grow[:2])
         bad = []
         for x in rows[10:40]:
+            if not all(e["hf"] for e in x["ents"] if e["row"] == row):
+                bad.append((x["f"], "not flipped facing left"))
             got = sorted((e["x"], e["y"], e["w"], e["h"]) for e in x["ents"] if e["row"] == row)
             prev = rows[x["f"] - 1]
-            exp = [w[:4] for w in want_rects(spr, prev["frame"], prev["x0"], prev["y0"], True)]
+            exp = [w[:4] for w in want_rects(spr, loop[prev["f"] % len(loop)], prev["x0"], prev["y0"], True)]
             if got != exp:
                 bad.append((x["f"], got, exp))
         r["oam_bad"] = bad[:3]
@@ -180,7 +197,7 @@ def session(img_path, out, want, delta):
         ents, _ = oam(t)
         mine = [e for e in ents if e["row"] == row]
         want(all(e["hf"] for e in mine), "W: its entries not flipped facing left")
-        exp = want_rects(spr, t.read(CD + 0x14, 8), rows[-1]["x0"], rows[-1]["y0"], True)
+        exp = want_rects(spr, loop[rows[-1]["f"] % len(loop)], rows[-1]["x0"], rows[-1]["y0"], True)
         tiles_bad = 0
         for e in mine:
             m = [w for w in exp if w[:4] == (e["x"], e["y"], e["w"], e["h"])]

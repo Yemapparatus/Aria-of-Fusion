@@ -1169,11 +1169,8 @@ extern u32 sc_swing_clock(void);                         /* combat.c: nonzero wh
 extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
 /* round 5: its pictures through blues.c's companion drawer (m8-soma-souls.md 20) */
 #define CD_KNIGHT 1
-#define CD_REL 0x80
-#define CD_MIRROR 0x01
 extern void cd_begin(u32 kind);
 extern void cd_end(void);
-extern void cd_obj(u32 i, s32 x, s32 y, u32 f, u32 fl);
 extern void cd_scale(u32 sx, u32 sy, u32 aff);
 
 struct Sk {                 /* struct O2 +2 .. +0x13 */
@@ -1256,9 +1253,8 @@ void souls_sk_step(void)
 #endif
     SK.right = (DIR & SK_KEY_RIGHT) != 0;
     SK.frame = (u8)anim_frame(soma_a_sk_sprite, SK.state == 3 ? SK_ATTACK : SK_WAIT, SK.t);
-    /* round 5: drawn by blues.c's drawer at his whole pixel and feet, mirrored facing right (its pictures face left);
-     * growing, x by 1/16 a frame and y by 1/32 (Aria's +0x28, +0x2C) */
-    cd_obj(0, 0, 0, SK.frame, CD_REL | (SK.right ? CD_MIRROR : 0));
+    /* round 5: drawn by blues.c's drawer (which reads its frame and facing from here) at his whole pixel and feet,
+     * mirrored facing right (its pictures face left); growing, x by 1/16 a frame and y by 1/32 (Aria's +0x28, +0x2C) */
     if (SK.state == 1) {
         u32 gx = 0x100 * (SK.age + 1u), gy = 0x80 * (SK.age + 1u);
         cd_scale(gx > 0x1000 ? 0x1000 : gx, gy > 0x1000 ? 0x1000 : gy, 1);
@@ -1943,6 +1939,8 @@ u32 souls_guard_hit(void)
 static void souls_o2_mode(void)
 {
     u32 want = DK.on == DK_GUARD ? SOUL_FINAL_GUARD : SOUL_MEDUSA_HEAD;
+    if (DK.on == DK_GUARD && G_BLUE == 10)
+        want = 10;                                       /* round 5: Bone Pillar takes the same pose (blues.c) */
     if (G_ON == 1 && G_BLUE == want && !SS_KNOCK) {
         SS_VX = 0;
         if (want == SOUL_MEDUSA_HEAD) {
