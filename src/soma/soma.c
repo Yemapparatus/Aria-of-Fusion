@@ -676,6 +676,11 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
         armour = sp[0x34] & ((1 << 3) | (1 << 6));
+#ifdef SOMA_MUT_OMEGA_EARLY         /* soma-boss-omega's breakage (round 5, lane B): the Omega Metroid's immunity before
+                                     * its X is absorbed passed, as if his weapons hurt it from the start */
+        if (sp[0x1D] == 0xC3 && !(sp[0x34] & 0x80))
+            armour = 0;
+#endif
         /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
          * demo base has almost no time to spare in his heaviest swings) */
         if (!armour && ((weak & need) || any || sp[0x1D] == 0x74) && boss_shielded((u32)i, l, r, t, b))
@@ -1851,6 +1856,87 @@ static u32 yak_held(volatile struct SamusData *d, u32 nw)
     return SPOSE_NONE;
 }
 
+/* ---- Round 5, lane B: the Omega Metroid's swipe holds him (m8-soma-bosses.md 10; boss.c boss_omega_swipe) ----
+ * Fusion (mf samus.c SamusUpdate, SamusSetLandingPose, SamusHitByOmegaMetroid; sprite_util.c; read; measured with
+ * Samus, m8-soma-bosses.md 10.4): after a swipe the contact code sets gPoseLock 0x80, and while it is set SamusUpdate
+ * runs none of her poses but SPOSE_HIT_BY_OMEGA_METROID's, so she is thrown back without control; landing puts her in
+ * that pose (0x3F). Its handler frees her (gPoseLock 0, standing) once a second counter, which grows each frame by one
+ * and by her wiggle counter, passes 180 (3 s); UP newly pressed adds 10 to the wiggle counter, any other frame takes 1
+ * off; and it counts only while her energy is 99 or more. Before the SA-X's X is absorbed the swipe leaves her energy at
+ * 1, so she kneels there until that X, reaching its target, clears the lock (mf ice_beam_ability.c); the Omega waits
+ * for the SA-X only while she kneels in that pose with her energy under 99. His unit replaces SamusUpdate, so none of
+ * that reached him. Here the same for him: thrown (his air knockback, boss_omega_swipe) without keys while the lock is
+ * set, then kneeling (crouched, Fusion's pose 0x3F) by her handler's rule on Fusion's energy, which boss_omega_swipe
+ * leaves at 1 before the event as hers. When the X is absorbed (the event at 0x6B) after such a swipe, his HP and MP go
+ * to his maxima, as SpriteUtilHealSamusOfOneTank fills her energy and missiles each frame of its absorption (measured:
+ * her energy 1 to her maximum). Returns 1 when the frame is the hold's, 2 when he is thrown (no keys), else 0. */
+struct Om {                 /* at 0x03006D60 (lane B's round-5 range; boss.c owns the full description) */
+    u8 swipes, lowered, held, holds, frees, healed, count, lastEvent;
+    u16 second, frames, hpBefore, hpAfter;
+};
+#define OM (*(volatile struct Om *)0x03006D60)
+#define SPOSE_HIT_BY_OMEGA 0x3F
+#define OMEGA_FREE 180              /* mf SamusHitByOmegaMetroid: CONVERT_SECONDS(3.f) */
+#define OMEGA_UP 10                 /* CONVERT_SECONDS(1.f / 6) a press of UP */
+#define OMEGA_LOW 99                /* her energy under this: the hold does not count (and the Omega waits for the SA-X) */
+extern volatile u8 sa_gPoseLock;
+extern volatile u8 soma_f_event_counter;
+static void omega_release(volatile struct SamusData *d)
+{
+    OM.held = 0;
+    OM.frees++;
+    S.move = 0;
+    d->pose = SPOSE_STANDING;
+}
+
+static u32 omega_frame(volatile struct SamusData *d, u32 nw)
+{
+    if (OM.lowered && !OM.healed && soma_f_event_counter >= 0x6B) {     /* EVENT_ICE_BEAM_ABILITY_RECOVERED */
+        extern void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs);
+        OM.healed = 1;
+        soma_refill_samus(1000, 1000, 0);   /* life.c: as an X's, capped at his maxima */
+    }
+    if (!(sa_gPoseLock & 0x80)) {
+        if (OM.held)
+            omega_release(d);       /* the X reached its target (mf IceBeamAbilityGoingToTarget clears the lock) */
+        return 0;
+    }
+    if (!OM.held) {
+        if (!S.grounded || S.knock)
+            return 2;               /* thrown */
+        OM.held = 1;
+        OM.holds++;
+        OM.count = 0;
+        OM.second = 0;
+        OM.frames = 0;
+    }
+    OM.frames++;
+    if (*(volatile u16 *)&sa_gEquipment >= OMEGA_LOW) {
+        OM.second = (u16)(OM.second + OM.count);
+        if (OM.second++ >= OMEGA_FREE) {
+            sa_gPoseLock = 0;
+            omega_release(d);
+            return 0;
+        }
+        if (nw & KEY_UP)
+            OM.count = (u8)(OM.count + OMEGA_UP);
+        else if (OM.count)
+            OM.count--;
+    }
+    W.t = 0;
+    S.attack = 0;
+    sc_cancel();
+    S.vx = 0;
+    S.vy = 0;
+    S.move = 1;                     /* kneeling: his crouch */
+    MV.trail = 0;
+    d->pose = SPOSE_HIT_BY_OMEGA;
+    d->xVelocity = 0;
+    d->yVelocity = 0;
+    d->standingStatus = STANDING_GROUND;
+    return 1;
+}
+
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
  * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
  * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
@@ -2056,6 +2142,17 @@ u32 soma_update(void)
         YG.on = 0;                  /* Samus's code ran the body in between (a swap) and the hold ended there */
     if (YG.on)
         return yak_held(d, nw);
+#endif
+#ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
+    if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
+        u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
+        if (om == 1)
+            return SPOSE_NONE;
+        if (om == 2) {
+            in = 0;
+            nw = 0;
+        }
+    }
 #endif
 
     PROF_MARK(1);

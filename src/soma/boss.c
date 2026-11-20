@@ -93,6 +93,20 @@ static u32 boss_id(u32 id)
         || id == 0x54)          /* PSPRITE_NETTORI */
         return 1;
 #endif
+#ifndef SOMA_MUT_BOSS_R5        /* the round-5 boss checks' deliberate breakage: these four on the common scale */
+    /* Round 5 (m8-soma-bosses.md 10). Each takes Samus's missile's 10 with the stun timer 17 (16 the frame after,
+     * measured, HERO=samus); off this list his Broadsword took 3, timer 9 (8 after). Nightmare's generator and eye,
+     * Ridley's body, B.O.X. 2's legs and centre and the Omega Metroid's body answer only Fusion's own hits: each by its
+     * timer (Nightmare's hit sound and Ridley's on 16, B.O.X. 2's jump counter on 4, the Omega's sound on 16) and by
+     * the damage it adds up (Ridley screams past 500, the Omega steps back past 300). Their parts are secondaries and
+     * follow them (boss_k). Their Core-X (the Gravity Suit 0x48, Screw Attack 0x49 and Wave Beam 0x59) are on the list
+     * below already. */
+    if (id == 0xCE              /* PSPRITE_NIGHTMARE */
+        || id == 0xCB           /* PSPRITE_RIDLEY */
+        || id == 0x55           /* PSPRITE_BOX_2 */
+        || id == 0xC3)          /* PSPRITE_OMEGA_METROID */
+        return 1;
+#endif
     return id == 0x3A           /* PSPRITE_ARACHNUS */
         || id == 0x4B           /* PSPRITE_ZAZABI */
         || id == 0x3F           /* PSPRITE_MORPH_BALL_ABILITY (Arachnus's Core-X) */
@@ -343,4 +357,92 @@ void boss_not_weak(u32 slot)
 void boss_blade_call(void)
 {
     FX.bladeCalls++;
+}
+
+/* ---- Round 5 (m8-soma-bosses.md 10): the Omega Metroid as in MARS (the lead, 2026-11-19, ac4dbd9) ----
+ * Fusion's Omega Metroid (mf omega_metroid.c, read; measured with Samus, m8-soma-bosses.md 10.4) is immune to
+ * projectiles until OmegaMetroidKilledSaX sees the event at EVENT_ICE_BEAM_ABILITY_RECOVERED (0x6B), which the X the
+ * dead SA-X leaves sets when the hero absorbs it (mf ice_beam_ability.c); it then clears its immune bit and its weakness
+ * is the beam's, which every weapon of his carries (soma.c swing_hit), so his swings hurt it from then on with no rule
+ * of his own (MARS's CheckOmegaMetroidVulnerable, MARS address 0x0801006E, is the same event test, made inside the
+ * swipe's routine below). Before that the fight is scripted around Samus: the swipe (SpriteUtilTakeDamageFromOmega-
+ * MetroidSwiping, vanilla 0x08010028) sets her energy to 1 (vanilla while she has no Ice Beam, MARS before the event)
+ * and asks her hurt, and the contact code then sets gPoseLock 0x80 and throws her back; she lands in
+ * SPOSE_HIT_BY_OMEGA_METROID (0x3F), the Omega sees her there with energy under 99 and waits for the SA-X, which comes,
+ * is killed and leaves the X; the X, reaching its target, clears the lock and frees her. With the swipe taken as his
+ * ordinary hurt (his HP by the drain rule, Fusion's energy put back to 99) the Omega never saw him low, swiped him every
+ * time it came and killed him in seven swipes, and no SA-X came (measured). So with Soma the hero this routine is his:
+ * MARS's rule on every base (the lead: "as in MARS"). Before the event: his HP to 1 as her energy, Fusion's energy left
+ * at 1 (for the Omega's own tests), the screen shake and the sound as hers, and his hurt (his air knockback, away from
+ * the Omega, as she is thrown); soma.c omega_frame then holds him kneeling while the lock is set. After it: twice the
+ * sprite's damage from Fusion's energy and his ordinary hurt, as her routine on MARS. State: struct Om at
+ * 0x03006D60-0x03006D6F (lane B's round-5 range, m3-heroes.md 6). */
+struct Om {                 /* at 0x03006D60 */
+    u8 swipes;              /* +0 swipes that reached him here */
+    u8 lowered;             /* +1 swipes before the event: his HP to 1 */
+    u8 held;                /* +2 1 while he kneels in Fusion's pose 0x3F (soma.c omega_frame) */
+    u8 holds;               /* +3 holds begun */
+    u8 frees;               /* +4 holds ended (the X's arrival cleared the lock, or Samus's 3 s count) */
+    u8 healed;              /* +5 his HP and MP given back by the X's absorption (soma.c omega_frame) */
+    u8 count;               /* +6 Samus's wiggle counter (gSamusData.counter in SamusHitByOmegaMetroid) */
+    u8 lastEvent;           /* +7 the event at the last swipe */
+    u16 second;             /* +8 her second counter (gSamusData.lastWallTouchedMidAir), released at 180 */
+    u16 frames;             /* +A frames held, this hold */
+    u16 hpBefore;           /* +C his HP before the last swipe */
+    u16 hpAfter;            /* +E his HP after it */
+};
+#define OM (*(volatile struct Om *)0x03006D60)
+
+extern volatile u8 sa_gEquipment[];
+extern volatile u8 soma_f_event_counter;        /* mf gEventCounter (MARS CurrEvent) */
+extern const u16 soma_f_primary_stats[];        /* mf sPrimarySpriteStats: 7 u16 a sprite, damage at +1 */
+extern const u16 soma_f_secondary_stats[];      /* mf sSecondarySpriteStats: 4 u16 a sprite, damage at +1 */
+extern void sa_ScreenShakeStartVertical(u32 duration, u32 intensity);
+extern void sa_SoundPlay(u16 sound);
+extern void sa_OmegaSwipe_orig(u32 slot);       /* boss_orig.s: Fusion's own routine, each base's rule */
+extern void soma_set_pose(u8 pose);             /* soma.c */
+#define EVENT_ICE_BEAM_RECOVERED 0x6B           /* mf EVENT_ICE_BEAM_ABILITY_RECOVERED; MARS Event_SaxAbsorbed */
+#define SOUND_OMEGA_SWIPED 0x2AF                /* mf SOUND_OMEGA_METROID_SWIPED_SAMUS */
+#define SOMA_HP (*(volatile u16 *)0x03006030)   /* soma.c SomaState +0x30 */
+#define SOMA_GROUNDED (*(volatile u8 *)0x03006002)
+#define SOMA_LAST_ENERGY (*(volatile u16 *)0x03006034)
+#define DRAIN_LAST_E (*(volatile u16 *)0x030066A8)  /* life.c struct Drain +4: her energy's mark */
+#define F_ENERGY (*(volatile u16 *)sa_gEquipment)
+#define F_DIRECTION (*(volatile u16 *)(sa_gSamusData + 0x12))
+#define KEY_RIGHT_ 0x10
+
+void boss_omega_swipe(u32 slot)
+{
+    volatile u8 *s;
+    u32 dmg;
+    if (!SOMA_ON) {
+        sa_OmegaSwipe_orig(slot);
+        return;
+    }
+#ifdef SOMA_MUT_OMEGA_SWIPE         /* soma-boss-omega's breakage: the swipe as before, his ordinary hurt on Fusion's rule */
+    sa_OmegaSwipe_orig(slot);
+    return;
+#endif
+    s = SPR(slot < 24 ? slot : 0);
+    dmg = (s[0x34] & SP_SECONDARY) ? soma_f_secondary_stats[s[0x1D] * 4 + 1] : soma_f_primary_stats[s[0x1D] * 7 + 1];
+    OM.swipes++;
+    OM.lastEvent = soma_f_event_counter;
+    OM.hpBefore = SOMA_HP;
+    F_DIRECTION = KEY_RIGHT_;       /* as the contact code turns her after this routine: the Omega swipes leftwards */
+    SOMA_GROUNDED = 0;              /* his hurt is then Aria's air knockback (soma.c soma_set_pose): thrown back */
+    if (soma_f_event_counter >= EVENT_ICE_BEAM_RECOVERED) {
+        dmg *= 2;
+        F_ENERGY = F_ENERGY > dmg ? (u16)(F_ENERGY - dmg) : 0;
+        soma_set_pose(0xFA);        /* SPOSE_HURT_REQUEST: his cost of the energy taken (soma.c), or his death */
+    } else {
+        OM.lowered++;
+        F_ENERGY = 1;
+        SOMA_LAST_ENERGY = 1;       /* the hurt below costs nothing more, and Fusion's energy stays 1 */
+        DRAIN_LAST_E = 1;           /* nor does life.c's drain rule see the fall and put it back */
+        SOMA_HP = 1;
+        sa_ScreenShakeStartVertical(40, 0x81);
+        sa_SoundPlay(SOUND_OMEGA_SWIPED);
+        soma_set_pose(0xFA);
+    }
+    OM.hpAfter = SOMA_HP;
 }

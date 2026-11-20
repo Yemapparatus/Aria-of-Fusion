@@ -99,6 +99,22 @@ soma-boss-megax, step place (9.2): the seed's Sector 2 room 9 row (the Broadswor
             swords). Its fight also wants no hit made by the any-weapon rule (m8-soma-mode.md 58): the heavy weapon's
             own rule makes them. Mutation heavy (SOMA_MUT_HEAVY_BEAM: a heavy weapon is a plain beam) fails it, and
             yakuza and nettori.
+Round 5 (m8-soma-bosses.md 10), the same image and set-up, the Broadsword equipped in the castle:
+soma-boss-nightmare  Sector 5 room 20 through door 58; RIGHT: Nightmare rises and opens its generator (set to 480 + one
+            hit - 1: his first hit turns its gravity on, Nightmare's pose 0x3B; then to two hits), the eye (three
+            hits); every hit 4 or more with the stun timer 16 or 15 after, boss.c counting; it hurt him; the Gravity
+            Suit Core-X's shell to spears, the core absorbed: Skula, MARS bit 0x10.
+soma-boss-ridley   Sector 1 room 27 through door 58, LEFT to the floor: the frozen body becomes Ridley (health set to
+            two hits); the Screw Attack Core-X: the Giant Ghost, MARS bit 0x14.
+soma-boss-box2     Sector 6 room 16 through door 31: B.O.X. 2's centre (three hits); its brain's Wave Beam Core-X, the
+            eye to spears: the Copper Plate, MARS bit 0x13.
+soma-boss-omega    Main Deck room 63 through door 145, the event set to 0x68 first (the room sets 0x69): to the husk and
+            back, the Omega comes; immune: his swings refused, its health kept; swipe: his HP and Fusion's energy 1, he
+            kneels in Fusion's pose 0x3F, the SA-X comes and dies (0x6A), its X frees him; absorb: a double jump, 0x6B,
+            his HP and MP to his maxima, the Omega no longer immune; fight: three hits, 0x6C. soma-boss-omega-vanilla:
+            the same on the vanilla base (no pickups: the Samus playtest pickups are MARS's).
+            Mutations r5 (SOMA_MUT_BOSS_R5: the four off boss.c's list), omega (SOMA_MUT_OMEGA_SWIPE), early
+            (SOMA_MUT_OMEGA_EARLY).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -1534,24 +1550,592 @@ def place_mutation(out):
     return path
 
 
-def run(check, which, mut_define, pickups=False):
+# ---- Round 5 (m8-soma-bosses.md 10): Nightmare, Ridley, B.O.X. 2 and its Wave Core-X, the Omega Metroid ----
+NIGHTMARE, NM_PART, NM_GEN, NM_EYE = 0xCE, 0x80, 9, 2   # mf PSPRITE_NIGHTMARE, SSPRITE_NIGHTMARE_PART, roomSlots
+GRAV_CORE, GRAV_SHELL = 0x48, 0x62                      # its Core-X (Gravity Suit) and the shell
+RIDLEY, SCREW_CORE, SCREW_SHELL = 0xCB, 0x49, 0x63      # Ridley, its Core-X (Screw Attack), the shell
+BOX2, BOX2_PART, BOX2_CENTER = 0x55, 0x6C, 6            # B.O.X. 2, its parts, the centre's roomSlot
+WAVE_CORE, WAVE_SHELL, WAVE_EYE = 0x59, 0x58, 0x59      # its brain's Wave Beam Core-X (primary; shell and eye
+                                                        # secondaries)
+OMEGA, OMEGA_HUSK, SAX_OMEGA, ICE_X = 0xC3, 0x4C, 0xC9, 0x4D
+MAJOR_NIGHTMARE, MAJOR_XBOX, MAJOR_RIDLEY = 0x10, 0x13, 0x14   # MARS MajorLocation_Nightmare, _XBox, _Ridley
+EVENT = 0x03000B87                      # mf gEventCounter (MARS CurrEvent)
+POSE_LOCK = 0x03001243                  # mf gPoseLock: 0x80 while the Omega's swipe holds the hero
+OM = 0x03006D60                         # boss.c struct Om: +0 swipes, +1 lowered, +2 held, +3 holds, +4 frees, +5 healed
+W_BLOCKED = 0x03006062                  # soma.c WeapState +0x22: hits his weapon's target refused (+0x24 the slot)
+SH_MAXHP, SH_MAXMP = 0x03006128, 0x0300612A     # hero.c: his record's maxima
+P_HIT_BY_OMEGA = 0x3F                   # mf SPOSE_HIT_BY_OMEGA_METROID
+NM_FLOOR = (256, 1087)                  # room 5/20: blocks 4-17, row 21's top at y 1344 (feet 1343)
+RD_FLOOR = (128, 1087)                  # room 1/27: blocks 2-16, feet 1343
+BX_FLOOR = (512, 1727)                  # room 6/16's arena floor (blocks 8-26), feet 1343
+OM_FLOOR = (256, 2047)                  # room 0/63: blocks 4-31, feet 703
+
+
+def hitbox(t, s):
+    """The sprite's hitbox (l, r, t, b), Fusion sub-pixels (SpriteData +0x0A top, +0x0C bottom, +0x0E left, +0x10
+    right, signed)."""
+    d = t.mem(SPRITES + s["i"] * 0x38 + 0x0A, 8)
+    v = [int.from_bytes(d[k:k + 2], "little", signed=True) for k in (0, 2, 4, 6)]
+    return s["x"] + v[2], s["x"] + v[3], s["y"] + v[0], s["y"] + v[1]
+
+
+def part_watch(t, sid, slot0, rec, extra=None):
+    """step_watch for a secondary sprite (a boss's part, by its roomSlot)."""
+    s = find(t, sid, True, slot0=slot0)
+    if s is None:
+        return None
+    p = rec.get("pending")
+    if p is not None:
+        p["isft_after"] = s["isft"]
+        if extra:
+            p["reaction"] = extra(s)
+        rec["pending"] = None
+    if rec.get("last") is not None and s["hp"] < rec["last"]:
+        st = {"took": rec["last"] - s["hp"], "f": t.frame(), "pose": s["pose"]}
+        rec["steps"].append(st)
+        rec["pending"] = st
+    rec["last"] = s["hp"]
+    return s
+
+
+def under_bot(t, target, frames, side=40, jump=False):
+    """His weapon at a boss's part over his head: stand a little to one side of target()'s hitbox (a sprite dict, or
+    None once it is over), face it and swing (B, 3 frames in 12); with jump, when the box is out of a standing swing's
+    reach (its bottom more than 240 sub-pixels over his feet), a jump and the double jump with a swing at the top of
+    each. Returns the frames it took, or None."""
+    jump_t = -1
+    for i in range(frames):
+        tg = target()
+        if tg is None:
+            t.keys("none")
+            return i
+        x, y = pos(t)
+        l, rr, tp, bt = hitbox(t, tg)
+        cx = (l + rr) // 2
+        right = bool(t.read(F_DIR, 16) & 0x10)
+        kk = []
+        if jump_t >= 0:
+            jump_t += 1
+            kk += ["A"] if jump_t < 14 or 18 <= jump_t < 34 else []
+            kk += ["B"] if jump_t in (12, 13, 30, 31) else []
+            if jump_t > 36 and t.read(0x03006002, 8):
+                jump_t = -1
+        else:
+            want_x = cx - side if x < cx else cx + side
+            if abs(want_x - x) > 24:
+                kk.append("RIGHT" if want_x > x else "LEFT")
+            elif (cx > x) != right and abs(cx - x) > 8:
+                kk.append("RIGHT" if cx > x else "LEFT")
+            elif jump and bt < y - 240 and t.read(0x03006002, 8):
+                jump_t = 0
+                kk.append("A")
+            elif i % 12 < 3:
+                kk.append("B")
+        t.keys("+".join(kk) or "none")
+        t.run(1)
+    t.keys("none")
+    return None
+
+
+def core_x(t, want, r, out, tag, core_id, shell_id, room, spot, major, exp, shell_hp=30):
+    """An ability Core-X after its boss (as soma-boss-yakuza's): its shell (secondary shell_id, weak to missiles) set
+    to three of his spears and broken by them; the core goes to its target; from under it a double jump absorbs it;
+    MARS's bit, the box and his record changed by the spot's thing; he moves after."""
+    shell = None
+    for i in range(1500):
+        t.run(1)
+        shell = find(t, shell_id, True)
+        if shell and not shell["st"] & 0x8000:
+            break
+        shell = None
+    want(shell is not None, "core: the Core-X's shell (%02X) did not come: %r", shell_id, sprites(t))
+    if shell is None:
+        return
+    t.write(SPRITES + shell["i"] * 0x38 + 0x14, 16, shell_hp)
+    d1, hs = t.read(SOUL_DEALT, 16), {"steps": [], "last": None}
+    took, throws = spear_bot(t, lambda: ((lambda s: None if s is None or s["hp"] == 0 else
+                                          (dict(s, x=-9999) if s["pr"] & 0x40 else s))
+                                         (watch_health(t, shell_id, hs, True))), 6000, room=room)
+    c = r["core"] = {"frames": took, "throws": throws, "dealt": t.read(SOUL_DEALT, 16) - d1, "at": list(pos(t))}
+    want(took is not None and c["dealt"] >= shell_hp, "core: his spears did not break the shell: %r", c)
+    if took is None:
+        return
+    rest = None
+    for i in range(1200):
+        t.run(1)
+        k = find(t, core_id)
+        if k and k["pose"] == POSE_RESTING:
+            rest = k
+            break
+    r["rest"] = rest and [rest["x"], rest["y"]]
+    want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    walk_under(t, rest["x"])
+    r["_rec0"] = bytes(t.mem(REC, 0x200))
+    r["absorb"] = absorb_jump(t, rest["x"], None)
+    want(r["absorb"]["absorbed_after"] is not None, "absorb: the jump did not reach the core: %r", r["absorb"])
+    from . import soma_pickups_major as PM
+    PM.box_cycle(t, major, os.path.join(out, tag + "-3-box.png"), r, "box")
+    given(t, want, r, tag, spot, major, exp)
+    r["free"] = free_after(t)
+    want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+def boss_steps(want, tag, f, last_exempt=True):
+    """The boss scale's marks on a fight's record: every hit 4 or more with the stun timer 16 or 15 the frame after
+    (Fusion's 17 for a hit of more than 3; a hit of 3 gives 9), and boss.c counting each."""
+    st = f["steps"][:-1] if last_exempt else f["steps"]
+    want(f["steps"] and all(x["took"] >= 4 for x in f["steps"]) and all(x.get("isft_after") in STUN17 for x in st),
+         "%s: a hit took less than 4 or did not set the stun timer 17 (the boss scale): %r", tag, f["steps"])
+    want(f["boss_hits"] >= len(f["steps"]), "%s: boss.c did not count his hits as a boss's: %r", tag, f)
+
+
+def nightmare(t, want, r, out):
+    exp = spot_thing("Nightmare")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 5, 58)
+    want(r["room"] == [5, 20], "the warp did not reach Sector 5 room 20: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)          # Malphas's double jump (the Quarantine Bay's, lane P)
+    r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
+    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    # Nightmare waits below the floor until the hero walks in (mf NightmareWaitingToAppear, its AI runs once it is in
+    # view), then rises a 64th of a block a frame to 16 blocks (NightmareAppearing) and opens its generator (part 9,
+    # 600 HP, weak to the charged beam and missiles: mf sSecondarySpriteStats; IGNORE_PROJECTILES cleared at its pose
+    # 0x3A). Measured with Samus: her missile 10 a hit, the stun timer 16 the frame after.
+    hold(t, "RIGHT", 60)
+    came = None
+    for i in range(0, 1500, 10):
+        n = find(t, NIGHTMARE)
+        if n and n["pose"] == 0x3A:
+            came = i
+            break
+        t.run(10)
+    r["rose_after"] = came
+    gen = find(t, NM_PART, True, slot0=NM_GEN)
+    want(came is not None and gen is not None and not gen["st"] & 0x8000,
+         "start: Nightmare did not rise and open its generator: %r %r", find(t, NIGHTMARE), gen)
+    if came is None or gen is None:
+        return
+    dmg = his_hit(t)
+    t.write(SOMA_HP, 16, 9999)          # m8 49: the fight measures what each does to the other, not his survival
+    # Phase 1 to 2: the generator's health under 4/5 of 600 turns its gravity on (mf NightmarePartGenerator: Samus
+    # slowed, missiles falling; Nightmare's pose 0x3B). It is set to 480 + one hit - 1, so his first hit does that,
+    # then to two hits more.
+    t.write(SPRITES + gen["i"] * 0x38 + 0x14, 16, 480 + dmg - 1)
+    me, hh, b0 = {"hp": None}, {"steps": [], "last": 480 + dmg - 1}, t.read(BOSS + 8, 16)
+    st = {"phase2": None, "set2": False}
+
+    def generator():
+        soma_hits(t, me)
+        g = part_watch(t, NM_PART, NM_GEN, hh, lambda s: (find(t, NIGHTMARE) or {}).get("pose"))
+        if g is None or g["hp"] == 0:
+            return None
+        n = find(t, NIGHTMARE)
+        if st["phase2"] is None and n and n["pose"] != 0x3A:
+            st["phase2"] = t.frame()
+        if st["phase2"] is not None and not st["set2"]:
+            t.write(SPRITES + g["i"] * 0x38 + 0x14, 16, 2 * dmg)
+            hh["last"], st["set2"] = 2 * dmg, True
+        return g
+
+    took = under_bot(t, generator, 4000, jump=True)
+    f = r["generator"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
+                          "his_hit": dmg, "phase2_at_hit": bool(hh["steps"]) and hh["steps"][0].get("reaction"),
+                          "his_falls": me.get("falls", [])[:12]}
+    t.shot(os.path.join(out, "nightmare-1-generator.png"))
+    want(took is not None, "generator: it outlived 4,000 frames of his heavy swings: %r", f)
+    boss_steps(want, "generator", f)
+    want(st["phase2"] is not None and f["phase2_at_hit"] == 0x3B,
+         "generator: his first hit did not turn its gravity on (Nightmare's pose 0x3B): %r", f)
+    if took is None:
+        return
+    # Phase 3: the mask goes and the eye (part 2) shows with Nightmare's health (1,200), weak as the generator; the
+    # face sags at 2/3 and 1/3 and Nightmare dies at 0 (mf NightmarePartEye). Its health is set to three hits.
+    eye = None
+    for i in range(0, 2400, 5):
+        eye = find(t, NM_PART, True, slot0=NM_EYE)
+        if eye and not eye["st"] & 0x2000 and eye["pose"] == 0x18:
+            break
+        eye = None
+        t.run(5)
+    want(eye is not None, "eye: Nightmare's eye did not show: %r", sprites(t))
+    if eye is None:
+        return
+    t.write(SPRITES + eye["i"] * 0x38 + 0x14, 16, 3 * dmg)
+    he, b1 = {"steps": [], "last": 3 * dmg}, t.read(BOSS + 8, 16)
+
+    def the_eye():
+        soma_hits(t, me)
+        e = part_watch(t, NM_PART, NM_EYE, he)
+        return None if e is None or e["hp"] == 0 else e
+
+    took = under_bot(t, the_eye, 4000, jump=True)
+    f = r["eye"] = {"frames": took, "steps": he["steps"], "boss_hits": t.read(BOSS + 8, 16) - b1,
+                    "his_falls": me.get("falls", [])[:12]}
+    t.shot(os.path.join(out, "nightmare-2-eye.png"))
+    want(took is not None, "eye: it outlived 4,000 frames of his heavy swings: %r", f)
+    boss_steps(want, "eye", f)
+    want(f["his_falls"], "fight: Nightmare never hurt him")
+    if took is None:
+        return
+    core_x(t, want, r, out, "nightmare", GRAV_CORE, GRAV_SHELL, NM_FLOOR, "Nightmare", MAJOR_NIGHTMARE, exp)
+
+
+nightmare.weapon = BROADSWORD
+
+
+def ridley(t, want, r, out):
+    exp = spot_thing("Ridley")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 1, 58)
+    want(r["room"] == [1, 27], "the warp did not reach Sector 1 room 27: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)
+    r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
+    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    t.write(SOMA_HP, 16, 9999)
+    me = {"hp": None}
+    # Off the door's ledge to the floor: the frozen body (mf ridley_pre_spawn.c, sprite 0xCC) opens its eye when the
+    # hero is within 5 blocks to its right and becomes Ridley (4,500 HP, weak to the charged beam and missiles).
+    hold(t, "LEFT", 70)
+    came = None
+    for i in range(0, 900, 2):
+        soma_hits(t, me)
+        rd = find(t, RIDLEY)
+        if rd and not rd["st"] & 0x8000:
+            came = i
+            break
+        t.run(2)
+    r["came_after"] = came
+    want(came is not None, "start: Ridley did not come: %r", sprites(t))
+    if came is None:
+        return
+    dmg = his_hit(t)
+    rd = find(t, RIDLEY)
+    # Samus: her missile 10 a hit, the stun timer 16 after (measured). Ridley rises from where it formed, then flies;
+    # his heavy swing reaches it as it comes down on him. Its health is set to two of his hits.
+    t.write(SPRITES + rd["i"] * 0x38 + 0x14, 16, 2 * dmg)
+    hh, b0 = {"steps": [], "last": 2 * dmg}, t.read(BOSS + 8, 16)
+
+    def body():
+        soma_hits(t, me)
+        s = step_watch(t, RIDLEY, hh)
+        return None if s is None or s["hp"] == 0 else s
+
+    took = under_bot(t, body, 2000, side=56, jump=True)      # (measured: 66 frames; the mutation's 3 a hit never)
+    f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0, "his_hit": dmg,
+                      "his_falls": me.get("falls", [])[:12]}
+    t.shot(os.path.join(out, "ridley-1-fight.png"))
+    want(took is not None, "fight: Ridley outlived 2,000 frames of his heavy swings: %r", f)
+    boss_steps(want, "fight", f)
+    want(f["his_falls"], "fight: Ridley never hurt him")
+    if took is None:
+        return
+    core_x(t, want, r, out, "ridley", SCREW_CORE, SCREW_SHELL, RD_FLOOR, "Ridley", MAJOR_RIDLEY, exp)
+
+
+ridley.weapon = BROADSWORD
+
+
+def box2(t, want, r, out):
+    exp = spot_thing("Wave Core-X")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 6, 31)
+    want(r["room"] == [6, 16], "the warp did not reach Sector 6 room 16: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)
+    r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
+    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    t.write(SOMA_HP, 16, 9999)
+    # B.O.X. 2 (mf box_2.c): its legs and centre (SSPRITE_BOX_2_PART, 500 HP each, weak to the charged beam and
+    # missiles), its front leg covers immune; its centre's death ends it (Box2PartCenter), and its brain rises and
+    # becomes the Wave Beam Core-X. Samus: her missile 10 on the centre, the stun timer 16 after (measured). The
+    # centre's health is set to three of his hits.
+    c = None
+    for i in range(60):
+        c = find(t, BOX2_PART, True, slot0=BOX2_CENTER)
+        if c:
+            break
+        t.run(1)
+    want(c is not None, "start: B.O.X. 2's centre is not there: %r", sprites(t))
+    if c is None:
+        return
+    dmg = his_hit(t)
+    t.write(SPRITES + c["i"] * 0x38 + 0x14, 16, 3 * dmg)
+    me, hh, b0 = {"hp": None}, {"steps": [], "last": 3 * dmg}, t.read(BOSS + 8, 16)
+
+    def centre():
+        soma_hits(t, me)
+        s = part_watch(t, BOX2_PART, BOX2_CENTER, hh)
+        if s is None or s["hp"] == 0 or s["st"] & 0x2000:
+            return None
+        return dict(s, x=-9999) if s["pr"] & 0x40 else s
+
+    took = under_bot(t, centre, 4000, side=72)
+    f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0, "his_hit": dmg,
+                      "his_falls": me.get("falls", [])[:12]}
+    t.shot(os.path.join(out, "box2-1-fight.png"))
+    want(took is not None, "fight: B.O.X. 2 outlived 4,000 frames of his heavy swings: %r", f)
+    boss_steps(want, "fight", f)
+    if took is None:
+        return
+    # Its brain becomes the Wave Beam Core-X (0x59): its eye (secondary 0x59, 170 HP, weak to missiles, passed by
+    # projectiles while closed) and shell (0x58, which sends out an X at his weapon, round 4). The eye's health is set
+    # to three of his spears.
+    eye0 = None
+    for i in range(0, 3000, 5):
+        eye0 = find(t, WAVE_EYE, True)
+        if eye0 and find(t, WAVE_CORE):
+            break
+        eye0 = None
+        t.run(5)
+    want(eye0 is not None, "core: the Wave Core-X did not come: %r", sprites(t))
+    if eye0 is None:
+        return
+    t.run(20)
+    eye0 = find(t, WAVE_EYE, True) or eye0
+    t.write(SPRITES + eye0["i"] * 0x38 + 0x14, 16, 30)
+    he = {"steps": [], "last": None}
+    d1, b1 = t.read(SOUL_DEALT, 16), t.read(BOSS + 8, 16)
+
+    def eye():
+        soma_hits(t, me)
+        e = watch_health(t, WAVE_EYE, he, True)
+        if e is None or e["hp"] == 0:
+            return None if (e is None and he["last"] is not None) or (e and e["hp"] == 0) else dict(
+                find(t, WAVE_CORE) or {"i": 99, "x": -9999, "y": 0}, x=-9999)
+        if e["st"] & 0x8000:                        # closed: projectiles pass it
+            return dict(e, x=-9999) if abs(e["x"] - pos(t)[0]) >= 120 else e
+        return e
+
+    took, throws = spear_bot(t, eye, 6000, room=BX_FLOOR)
+    c = r["core"] = {"frames": took, "throws": throws, "steps": len(he["steps"]),
+                     "dealt": t.read(SOUL_DEALT, 16) - d1, "boss_hits": t.read(BOSS + 8, 16) - b1}
+    t.shot(os.path.join(out, "box2-2-core.png"))
+    want(took is not None and c["dealt"] >= 30, "core: his spears did not kill the Wave Core-X's eye: %r", c)
+    if took is None:
+        return
+    rest = None
+    for i in range(1200):
+        t.run(1)
+        k = find(t, WAVE_CORE)
+        if k and k["pose"] == POSE_RESTING:
+            rest = k
+            break
+    r["rest"] = rest and [rest["x"], rest["y"]]
+    want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    walk_under(t, rest["x"])
+    r["_rec0"] = bytes(t.mem(REC, 0x200))
+    r["absorb"] = absorb_jump(t, rest["x"], None)
+    want(r["absorb"]["absorbed_after"] is not None, "absorb: the jump did not reach the core: %r", r["absorb"])
+    from . import soma_pickups_major as PM
+    PM.box_cycle(t, MAJOR_XBOX, os.path.join(out, "box2-3-box.png"), r, "box")
+    given(t, want, r, "box2", "Wave Core-X", MAJOR_XBOX, exp)
+    r["free"] = free_after(t)
+    want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+box2.weapon = BROADSWORD
+
+
+def omega_bot(t, target, frames, near=170):
+    """His weapon at the Omega: walk to within `near` sub-pixels of its x, face it and swing (B, 3 frames in 12), as
+    a player keeps at it between its swipes. Returns the frames it took, or None."""
+    for i in range(frames):
+        tg = target()
+        if tg is None:
+            t.keys("none")
+            return i
+        x = pos(t)[0]
+        right = bool(t.read(F_DIR, 16) & 0x10)
+        kk = []
+        if (tg["x"] > x) != right:
+            kk.append("RIGHT" if tg["x"] > x else "LEFT")
+        elif abs(tg["x"] - x) > near:
+            kk.append("RIGHT" if tg["x"] > x else "LEFT")
+        elif i % 12 < 3:
+            kk.append("B")
+        t.keys("+".join(kk) or "none")
+        t.run(1)
+    t.keys("none")
+    return None
+
+
+def omega(t, want, r, out):
+    """The Omega Metroid as in MARS (boss.c boss_omega_swipe, soma.c omega_frame; m8-soma-bosses.md 10.4)."""
+    # The story's event when the hero reaches the ship's room (the SA-X's defeat and the orbit change behind it):
+    # entering Main Deck room 63 then sets 0x69 (EVENT_ENTERED_SHIP_ROOM), as Fusion's room trigger does (measured),
+    # and the Omega's sequence can advance it.
+    t.write(EVENT, 8, 0x68)
+    r["room"] = warp(t, 0, 145)
+    r["event_in"] = t.read(EVENT, 8)
+    want(r["room"] == [0, 63] and r["event_in"] == 0x69, "the warp did not reach Main Deck room 63 at event 0x69: %r",
+         r)
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)
+    r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
+    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    t.write(SOMA_HP, 16, t.read(SH_MAXHP, 16))
+    # The husk by the ship wakes when the hero reaches it and walks back 10 blocks (mf OmegaMetroidHuskWaitingForSamus);
+    # the Omega comes out (it leaves pose 0x37).
+    husk = find(t, OMEGA_HUSK)
+    for i in range(600):
+        husk = find(t, OMEGA_HUSK)
+        if husk is None or husk["pose"] != 1 or husk["x"] - pos(t)[0] <= 200:
+            break
+        hold(t, "RIGHT", 1)
+    for i in range(600):
+        husk = find(t, OMEGA_HUSK)
+        om = find(t, OMEGA)
+        if om and om["pose"] != 0x37:
+            break
+        hold(t, "LEFT", 1)
+    om = find(t, OMEGA)
+    want(om is not None and om["pose"] != 0x37, "start: the Omega Metroid did not come: %r", sprites(t))
+    if om is None:
+        return
+    # Before the event the Omega is immune (mf OmegaMetroidInit; OmegaMetroidKilledSaX clears it at 0x6B): his swings
+    # at it until its first swipe meets him do nothing.
+    hp0, bh0, ws = om["hp"], t.read(BOSS + 8, 16), {"lowered": None, "refused": 0}
+    mine = {s["i"] for s in sprites(t) if s["id"] == OMEGA or (s["sec"] and s["id"] == 0x70)}   # it and its parts
+
+    def before():
+        if t.read(POSE_LOCK, 8) & 0x80:
+            return None
+        bl = t.read(W_BLOCKED, 8)
+        if bl != ws.get("bl") and ws.get("bl") is not None and t.read(0x03006064, 8) in mine:
+            ws["refused"] += 1                      # his weapon met it, or a part of it, and was refused (immune)
+        ws["bl"] = bl
+        return find(t, OMEGA)
+
+    took = omega_bot(t, before, 1500)
+    lowered, blocked_on = took, ws["refused"]
+    om = find(t, OMEGA)
+    im = r["immune"] = {"frames": lowered, "health": om and om["hp"], "was": hp0,
+                        "refused": blocked_on, "boss_hits": t.read(BOSS + 8, 16) - bh0}
+    want(om is not None and om["hp"] == hp0 and im["boss_hits"] == 0 and blocked_on >= 1,
+         "immune: before its X is absorbed his swings hurt the Omega, or never met it: %r", im)
+    want(lowered is not None, "swipe: the Omega's swipe never met him in 1,500 frames: %r", im)
+    if lowered is None:
+        return
+    # The swipe: his HP and Fusion's energy to 1 (as hers), thrown, then kneeling in Fusion's pose 0x3F while the lock
+    # holds; the Omega waits (its poses 7, 8) for the SA-X, which comes, is killed (0x6A) and leaves the X; the X
+    # reaching its target frees him (the lock 0); a double jump absorbs it (0x6B): his HP and MP to his maxima, and
+    # the Omega's immunity goes.
+    t.run(1)
+    sw = r["swipe"] = {"hp": t.read(SOMA_HP, 16), "energy": t.read(EQUIP, 16), "lowered": t.read(OM + 1, 8),
+                       "maxhp": t.read(SH_MAXHP, 16)}
+    want(sw["hp"] == 1 and sw["energy"] == 1 and sw["lowered"] == 1,
+         "swipe: his HP and Fusion's energy were not set to 1 (as Samus's energy): %r", sw)
+    held = sax = killed = freed = None
+    for i in range(0, 2400):
+        p, lock, ev = t.read(F_POSE, 8), t.read(POSE_LOCK, 8), t.read(EVENT, 8)
+        if held is None and p == P_HIT_BY_OMEGA and lock & 0x80:
+            held = i
+        if sax is None and find(t, SAX_OMEGA):
+            sax = i
+        if killed is None and ev >= 0x6A:
+            killed = i
+        if held is not None and freed is None and not lock & 0x80:
+            freed = i
+            break
+        t.run(1)
+    om = find(t, OMEGA)
+    sw.update(held=held, sax=sax, killed=killed, freed=freed, omega_pose=om and om["pose"],
+              holds=t.read(OM + 3, 8), hp_held=t.read(SOMA_HP, 16), dead=bool(t.read(0x03006039, 8)))
+    t.shot(os.path.join(out, "omega-1-held.png"))
+    want(held is not None and held < 200, "swipe: he did not kneel in Fusion's pose 0x3F under the lock: %r", sw)
+    want(sax is not None and killed is not None, "swipe: the SA-X did not come and die (event 0x6A): %r", sw)
+    want(freed is not None and freed > (killed or 0), "swipe: the X did not free him after the SA-X: %r", sw)
+    if freed is None:
+        return
+    x_rest = None
+    for i in range(600):
+        ix = find(t, ICE_X)
+        if ix and ix["pose"] == POSE_RESTING:
+            x_rest = ix
+            break
+        t.run(1)
+    want(x_rest is not None, "absorb: the X did not wait: %r", sprites(t))
+    if x_rest is None:
+        return
+    walk_under(t, x_rest["x"])
+    ab = r["absorb"] = absorb_jump(t, x_rest["x"], None)
+    for i in range(600):                # the absorption, and then his update again (boss.c OM +5, healed)
+        if t.read(EVENT, 8) >= 0x6B and t.read(OM + 5, 8):
+            break
+        t.run(1)
+    ab["frames_to_heal"] = i
+    ab.update(event=t.read(EVENT, 8), hp=t.read(SOMA_HP, 16), mp=t.read(SOMA_MP, 16), maxhp=t.read(SH_MAXHP, 16),
+              maxmp=t.read(SH_MAXMP, 16), healed=t.read(OM + 5, 8))
+    want(ab["event"] == 0x6B, "absorb: the X was not absorbed (event 0x6B): %r", ab)
+    want(ab["hp"] == ab["maxhp"] and ab["mp"] == ab["maxmp"],
+         "absorb: his HP and MP did not go to his maxima, as her energy and missiles: %r", ab)
+    vuln = None
+    for i in range(400):
+        om = find(t, OMEGA)
+        if om and not om["pr"] & 0x40:
+            vuln = i
+            break
+        t.run(1)
+    ab["vulnerable_after"] = vuln
+    want(vuln is not None, "absorb: the Omega stayed immune after its X was absorbed: %r", om)
+    if vuln is None:
+        return
+    # The fight: his weapons hurt it now (its weakness is the beam's). Samus's beam on it set the stun timer 17 at a
+    # hit of more than 3, on whose 16 it plays its hurt sound, and it walks back after 300 (mf
+    # OmegaMetroidUpdateHealthThreshold). Its health is set to three of his hits.
+    dmg = his_hit(t)
+    t.write(SOMA_HP, 16, 9999)
+    t.write(SPRITES + om["i"] * 0x38 + 0x14, 16, 3 * dmg)
+    me, hh, b0, s0 = {"hp": None}, {"steps": [], "last": 3 * dmg}, t.read(BOSS + 8, 16), t.read(OM, 8)
+
+    def body():
+        soma_hits(t, me)
+        if t.read(SOMA_HP, 16) < 2000:
+            t.write(SOMA_HP, 16, 9999)
+        s = step_watch(t, OMEGA, hh)
+        return None if s is None or s["hp"] == 0 else s
+
+    took = omega_bot(t, body, 6000)
+    f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0, "his_hit": dmg,
+                      "his_falls": me.get("falls", [])[:12], "swipes_after": t.read(OM, 8) - s0,
+                      "frees": t.read(OM + 4, 8)}
+    for i in range(120):
+        if t.read(EVENT, 8) >= 0x6C:
+            break
+        t.run(1)
+    f["event"] = t.read(EVENT, 8)
+    t.shot(os.path.join(out, "omega-2-fight.png"))
+    want(took is not None and f["event"] == 0x6C, "fight: the Omega outlived 6,000 frames of his swings: %r", f)
+    boss_steps(want, "fight", f)
+
+
+omega.weapon = BROADSWORD
+
+
+def run(check, which, mut_define, pickups=False, base="mars"):
     """pickups (round 3): the playtest image as make samus-mode builds it, Soma's pickups too, so that a Core-X gives
-    the spot's soul or weapon (m8-soma-pickups.md 10)."""
-    if C.base_unavailable("mars"):
-        return C.base_unavailable("mars")
+    the spot's soul or weapon (m8-soma-pickups.md 10). base (round 5): the Fusion half's base; on vanilla the mode's
+    image without the Samus playtest pickups (MARS's figures) and without his."""
+    if base != "vanilla" and C.base_unavailable(base):
+        return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = os.environ.get("SOMA_BOSS_MUTATE", "")
     sm = json.load(open(os.path.join(C.projconfig.ROOT, "layout.json")))["samus_mode"]
-    opts = dict(C.base_opts("mars"))
+    opts = dict(C.base_opts(base))
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
-                     samus_mode=True, samus_pickups="seeds/samus-pickups.json"))
+                     samus_mode=True))
+    if base != "vanilla":
+        opts["samus_pickups"] = "seeds/samus-pickups.json"
     if pickups:
         opts["soma_pickups"] = PK_SEED
     os.environ.pop("SOMA_BOSS_SEED", None)
     if pickups and mut == "place":
         opts["soma_pickups"] = os.environ["SOMA_BOSS_SEED"] = place_mutation(out)
     defines = {mut_define[mut]: 1} if mut in mut_define else None
-    img, _ = C.build_variant("soma-boss" + ("-pk" if pickups else "") + ("-mut-" + mut if defines or mut == "place"
+    img, _ = C.build_variant("soma-boss" + ("-" + base if base != "mars" else "") + ("-pk" if pickups else "")
+                             + ("-mut-" + mut if defines or mut == "place"
                                                                           and pickups else ""),
                              units="all", front_end=True, hero_screen=True, hero_units=True, links=sm["links"],
                              defines=defines, **opts)
@@ -1578,7 +2162,8 @@ def run(check, which, mut_define, pickups=False):
 
 MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_MUT_HEAVY_BEAM",
        "red": "SOMA_MUT_RED_OLD", "r4": "SOMA_MUT_BOSS_R4", "corex": "SOMA_MUT_CORE_X_NO_X",
-       "grab": "SOMA_MUT_YAKUZA_GRAB_DROP"}
+       "grab": "SOMA_MUT_YAKUZA_GRAB_DROP", "r5": "SOMA_MUT_BOSS_R5", "omega": "SOMA_MUT_OMEGA_SWIPE",
+       "early": "SOMA_MUT_OMEGA_EARLY"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -1609,7 +2194,29 @@ def soma_boss_nettori(check="soma-boss-nettori"):
     return run(check, nettori, MUT, pickups=True)
 
 
+def soma_boss_nightmare(check="soma-boss-nightmare"):
+    return run(check, nightmare, MUT, pickups=True)
+
+
+def soma_boss_ridley(check="soma-boss-ridley"):
+    return run(check, ridley, MUT, pickups=True)
+
+
+def soma_boss_box2(check="soma-boss-box2"):
+    return run(check, box2, MUT, pickups=True)
+
+
+def soma_boss_omega(check="soma-boss-omega"):
+    return run(check, omega, MUT)
+
+
+def soma_boss_omega_vanilla(check="soma-boss-omega-vanilla"):
+    return run(check, omega, MUT, base="vanilla")
+
+
 CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_zazabi,
           "soma-boss-serris": soma_boss_serris, "soma-boss-megax": soma_boss_megax,
           "soma-boss-wide": soma_boss_wide, "soma-boss-yakuza": soma_boss_yakuza,
-          "soma-boss-nettori": soma_boss_nettori}
+          "soma-boss-nettori": soma_boss_nettori, "soma-boss-nightmare": soma_boss_nightmare,
+          "soma-boss-ridley": soma_boss_ridley, "soma-boss-box2": soma_boss_box2, "soma-boss-omega": soma_boss_omega,
+          "soma-boss-omega-vanilla": soma_boss_omega_vanilla}
