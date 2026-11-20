@@ -8,7 +8,11 @@ soma-canisters-b   soma-canister-break's, which measures the break frame by fram
                    hand-over to the station with his record from Aria's player block, then for each canister Fusion's
                    own room load from a door of its room, a hidden one revealed as MARS's RevealTank reveals it (clip
                    0x801C + the room's tank slot), Soma beside the spot until the camera stands still, then onto it.
-                   Judged per canister, from the touch until MARS's box has closed (A pressed once it waits):
+                   Round 5 (m8-soma-pickups.md 32; the lead: "Canisters break by touch, ideally they would break by
+                   hit"): three frames on the spot, which must not take it (the unit's struct Ht counts the touch
+                   refused once Fusion's map has his tile), then a block beside it, facing it, and B: his swing takes it
+                   (struct Ht: one taking, by his swing's box or a block test of his).
+                   Judged per canister, from the taking until MARS's box has closed (A pressed once it waits):
                      - his record changed as Aria's own taking changes it (the model of cvaos sub_080441F8 on the
                        record before; soma_canister_break.give_model);
                      - the box lists the seed's souls in the seed's order, the rest counted ("+N");
@@ -32,7 +36,8 @@ soma-canisters-b   soma-canister-break's, which measures the break frame by fram
 Mutations (SOMA_CANISTERS_MUTATE): slot7 (SOMA_MUT_PK_SLOT7: only the slot a sprite starts in counts, as before P9):
 Main Deck room 69's animals (slots 4-7) and Sector 4 rooms 6 and 28 (slot 6 to 7) are drawn over, and Main Deck room
 35's break takes slot 6, its box's; the check fails. sign (SOMA_MUT_LV_OVER_CAN: the sign takes the canister's slot,
-as before round 5): step `sign` fails in both rooms.
+as before round 5): step `sign` fails in both rooms. touch (SOMA_MUT_PK_TOUCH: taken by his touch, a hit does nothing,
+as before round 5): every canister is taken while he stands on it.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -43,7 +48,7 @@ from . import _common as C
 from . import soma_quarantine_bay as Q
 from . import soma_visitor as V
 from .soma_life import Play
-from .soma_pickups import box_text, box_model, PK, REC
+from .soma_pickups import box_text, box_model, PK, REC, HT, strike
 from .soma_pickups_playtest import box_names, diff
 from .soma_canister_break import give_model, ARRIVAL
 
@@ -53,7 +58,7 @@ import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 SEED = "seeds/soma-pickups.json"
-MUT_DEFINES = {"slot7": "SOMA_MUT_PK_SLOT7", "sign": "SOMA_MUT_LV_OVER_CAN"}
+MUT_DEFINES = {"slot7": "SOMA_MUT_PK_SLOT7", "sign": "SOMA_MUT_LV_OVER_CAN", "touch": "SOMA_MUT_PK_TOUCH"}
 SIGN_ROOMS = {(0, 35), (3, 19)}           # the set leaves one slot, a canister stands in it (m8-soma-mode.md 65.8)
 LV = 0x0300648A                           # combat.c struct Lv: +0 n, +1 seed, +2 shown, +3 stops, +4 slot + 1
 CN = 0x03006500                           # pickups.c struct Cn: +0 on, +1 slot, +0xC entries, +0xD held
@@ -154,6 +159,11 @@ def sign_aside(t, want, tag, used, bx, by):
     t.write(Q.F_X, 16, sx * 64 + 32)
     t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
     t.run(40)
+    t.keys("LEFT" if sx < bx else "RIGHT")       # round 5: facing away, so that his swings at the Hornoad do not
+    t.run(1)                                     # break the canister (a canister breaks by his hit)
+    t.keys("none")
+    t.write(Q.F_X, 16, sx * 64 + 32)
+    t.run(4)
     free = [s_ for s_ in range(8) if not used >> s_ & 1]
     cn = bytes(t.mem(CN, 0x10))
     r = {"stand": sx, "free": free, "cn": list(cn[:2]) + [cn[0xC], cn[0xD]]}
@@ -271,12 +281,10 @@ def take(t, img, rom, want, spot, things, names, hidden):
         t.write(Q.F_X, 16, (bx + side) * 64 + 32)
         t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
         t.run(10)
-    for _ in range(3):
-        t.write(Q.F_X, 16, bx * 64 + 32)
-        t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
-        t.run(1)
-        if t.read(Q.LAST_TANK, 16):
-            break
+    ht0 = bytes(t.mem(HT, 16))
+    r["strike"] = strike(t, bx, by)               # round 5: on it (the touch refused), then his swing
+    want(not r["strike"]["touched"], "%s: taken by his touch (round 5: a canister breaks by a hit): %r", tag,
+         r["strike"])
     touched, tiles0, tiles1, shown, closed, text, cb_on = None, None, None, None, None, None, None
     keep = used & ~banner
     banner_i = None
@@ -319,6 +327,10 @@ def take(t, img, rom, want, spot, things, names, hidden):
     r.update({"touched": touched, "shown": shown, "closed": closed, "text": text})
     want(touched is not None and shown is not None and closed is not None,
          "%s: not taken, or its box not shown and closed (%r, %r, %r)", tag, touched, shown, closed)
+    ht1 = bytes(t.mem(HT, 16))
+    r["hit"] = {"takes": (ht1[4] - ht0[4]) & 0xFF, "by": ht1[7], "caa": ht1[0xC]}
+    want(r["hit"]["takes"] == 1 and r["hit"]["by"] in (1, 2), "%s: not taken by his swing (struct Ht) %r", tag,
+         r["hit"])
     model = give_model(rec0, things)
     r["rec"] = diff(rec0, rec1)
     want(diff(model, rec1) == {}, "%s: his record changed %r, not as Aria's own taking would (%r)", tag, r["rec"],

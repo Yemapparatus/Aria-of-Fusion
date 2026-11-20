@@ -1,8 +1,10 @@
 """Unit tests for tools/soma_logic.py, the Soma mode's logic (no ROMs needed: synthetic rows and rooms).
 docs/design/m8-soma-bosses.md 9.2: Mega-X needs a heavy weapon before it (the lead, 2026-11-19); round 5
 (m8-soma-pickups.md 29): the way through the rooms, blocks by the side he meets them (the dive kick under him, Black
-Panther beside, Hippogryph below), gates and his logical Wave Beam counted once built, MARS's levels each its own.
-Mutation: run these against round 4's tools/soma_logic.py (git show 2e543ba:tools/soma_logic.py): they fail."""
+Panther beside, Hippogryph below, the slide in a one-block passage), gates and his logical Wave Beam counted once
+built, MARS's levels each its own. Mutation: run these against round 4's tools/soma_logic.py (git show
+2e543ba:tools/soma_logic.py): they fail; the slide's three against 04ce25c's (before round 5's notes) fail too
+(VERIFIED)."""
 import os
 import sys
 import unittest
@@ -140,6 +142,34 @@ class TestBlocksBySide(unittest.TestCase):
         self.assertTrue(L.kit_of({L.MALPHAS, L.KICKER}, kick_breaks=True)["kick"])
         self.assertFalse(L.kit_of({L.MALPHAS, L.KICKER}, kick_breaks=False)["kick"])   # not built: not counted
         self.assertEqual(L.KICKER, ("ability soul", 3))                           # Aria's ability soul 3
+
+    # Round 5 (m8-soma-pickups.md 35; the lead, 2026-11-20: "Make slide break beam-breakable blocks"): a one-block
+    # passage six blocks long from x 3, a beam block five in from his last place upright (x 2): in the passage he
+    # slides and has no swing, and from the mouth his swing reaches SWING_REACH (3) blocks.
+    TUNNEL = ["###########",
+              "#..######.#",
+              "#......s..#",
+              "###########"]
+
+    def test_beam_block_deep_in_a_passage_needs_the_slide_once_built(self):
+        rm = grid(self.TUNNEL)
+        self.assertNotIn((9, 2), L.walk(rm, {"slide": True}, {(1, 2)}))               # beyond his swing's reach
+        self.assertIn((9, 2), L.walk(rm, {"slide": True, "slide_breaks": True}, {(1, 2)}))
+
+    def test_beam_block_in_a_passage_within_a_swing_of_its_mouth(self):
+        rm = grid(["###########",
+                   "#..######.#",
+                   "#....s....#",
+                   "###########"])                                                     # three blocks from x 2
+        self.assertEqual(L.SWING_REACH, 3)
+        self.assertIn((9, 2), L.walk(rm, {"slide": True}, {(1, 2)}))
+
+    def test_slide_breaks_only_with_skeleton_blaze_and_once_built(self):
+        self.assertTrue(L.kit_of({L.SLIDER}, slide_breaks=True)["slide_breaks"])
+        self.assertFalse(L.kit_of({L.SLIDER}, slide_breaks=False)["slide_breaks"])     # not built: not counted
+        self.assertFalse(L.kit_of({("blue soul", 2)}, slide_breaks=True)["slide_breaks"])   # the Giant Bat's form
+        self.assertEqual(L.SLIDER, ("ability soul", 1))                                 # Aria's ability soul 1
+        self.assertEqual(L.kit_of({L.SLIDER})["slide_breaks"], L.SLIDE_BREAKS)          # the default: as built
 
     def test_speed_blocks_beside_panther_below_hippogryph(self):
         wall = grid(["#######",

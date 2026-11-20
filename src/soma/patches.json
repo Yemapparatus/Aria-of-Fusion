@@ -326,7 +326,7 @@
           "sha1": "4886dcd076cbbf4002ee6b1401b5bd511415a3dd"
         }
       },
-      "why": "Lane P, round 4: Sector 5's Kagos wake when Soma gains petrification (docs/design/m8-soma-pickups.md 22; src/soma/pickups.c). MARS's CheckEvent (nonlinear/room-states.s, MARS address 0x08087A04), which the room load asks for a room's event sprite data, answers event 0x3A (Fusion's ice missile download: the Kagos of Sector 5 rooms 24 and 39) with 0 always. Its first eight bytes (cmp r0, #0x6D; bhi; adds r1, r0, #0; ldr r3, =@@eventCases), 4-aligned, r0 the event, r1-r3 free; soma_pk_event_entry answers 0x3A from his record (Catoblepas or Cockatrice owned) while he is the hero, and otherwise re-does them (the literal read from 0x08087A38 at run time) and goes on at 0x08087A0C. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard)."
+      "why": "Lane P, round 4: Sector 5's Kagos wake when Soma gains petrification (docs/design/m8-soma-pickups.md 22; src/soma/pickups.c). MARS's CheckEvent (nonlinear/room-states.s, MARS address 0x08087A04), which the room load asks for a room's event sprite data, answers event 0x3A (Fusion's ice missile download: the Kagos of Sector 5 rooms 24 and 39) with 0 always. Its first eight bytes (cmp r0, #0x6D; bhi; adds r1, r0, #0; ldr r3, =@@eventCases), 4-aligned, r0 the event, r1-r3 free; soma_pk_event_entry answers 0x3A from his record (Catoblepas or Cockatrice owned) while he is the hero, and otherwise re-does them (the literal read from 0x08087A38 at run time) and goes on at 0x08087A0C. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard). Round 5 (m8-soma-pickups.md 34): event 0x42 too (Fusion's Power Bomb download, which MARS answers from her Power Bombs and whose sprite data for Sector 5 room 24 places no Kago), from his record (Mandragora owned) while he is the hero."
     },
     {
       "name": "soma-pk-banner",
@@ -409,6 +409,25 @@
         "sha1": "b5031066ecef9926d67724ddb17c83cfa60ca29c"
       },
       "why": "m8-soma-mode.md 60 (the lead, 2026-11-19: with Galamoth the blue X avoid Soma and he absorbs them for health): the primary sprites' AI table entry of PSPRITE_BLUE_X (0x74; MARS PrimarySpriteAiPtrs 0x0879A29C + 4 x 0x74), BlueX. xpar.c soma_blue_x runs Fusion's own AI with Samus's Varia bit set while Soma is the hero with Galamoth on, and gives him what the absorption gives; else BlueX as before. Same word on every base (VERIFIED: the table read on vanilla, mars, mars-demo, and python3 tools/patchspec.py guard)."
+    },
+    {
+      "name": "soma-pk-touch",
+      "engine": "fusion",
+      "at": "0x0806C3B0",
+      "kind": "longjump",
+      "reg": "r2",
+      "to": "soma_pk_touch_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "28e8113d5aaa7607b927051028ccc33199ee87b3"
+        }
+      },
+      "why": "Lane P, round 5: a canister breaks by his hit, not by his touch (docs/design/m8-soma-pickups.md 32; src/soma/pickups.c). Fusion's tank touch (mf BgClipCheckTouchingTransitionOrTank, 0x0806C138) takes a tank block at one of his body's probe points once MinimapCheckIsTileVisited says yes: bl MinimapCheckIsTileVisited; cmp r0, #0; beq 0x0806C460 at 0x0806C3B0, 4-aligned, r0 x and r1 y in blocks, r2 free (the loop reloads it at 0x0806C3C0), the touch's lr pushed at its start. soma_pk_touch_entry asks soma_pk_touch, which makes the same call and says no for the spot block of a standing canister of his, then goes on at 0x0806C3B8 (taken) or 0x0806C460 (the next probe point). Images built with --soma-pickups only; MARS bases only (the same eight bytes on all three bases: one guard)."
     }
   ]
 }

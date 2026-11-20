@@ -266,6 +266,17 @@ static u32 anim_len(u32 n)
     return sum > 250 ? 250 : sum;
 }
 
+#ifdef SOMA_PICKUPS
+/* Lane P, round 5 (m8-soma-pickups.md 33; the lead, 2026-11-20: "Galamoth needed to be unequipped and re-equipped
+ * after getting it to get it to work"): Galamoth's flag (struct Water +1) as sc_resolve reads it, from pickups.c when
+ * a pickup gives an ability soul, so it works from the frame it is got. Only this flag: the rest of sc_resolve is what
+ * he wears, which a pickup does not change. */
+void sc_galamoth(void)
+{
+    WTR[1] = (u8)(SH_RECVALID && (REC[R_ABIL_OWN + 2] >> 4 & 0x0F) && (REC[R_ABIL_ON] >> 5 & 1));
+}
+#endif
+
 /* hero.c calls this at the end of soma_resolve while the record buffer still holds his record. Without a valid record
  * he has the Knife (Aria's weapon 0) and no soul: the unit cannot know more. */
 void sc_resolve(void)

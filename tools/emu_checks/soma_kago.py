@@ -13,8 +13,17 @@ soma-kago   The hero image with --soma-pickups (as soma-canisters builds it: the
               - without the souls: the default's (none);
               - Cockatrice (red soul 21) put in his record: both rooms loaded again, the event's;
               - Catoblepas (blue soul 9, its nibble at byte - 1) alone instead: the same.
-Mutation (SOMA_KAGO_MUTATE=mars, SOMA_MUT_PK_KAGO: MARS's answer, as before): no active Kago with either soul; the
-check fails.
+            Round 5 (m8-soma-pickups.md 34; the lead, 2026-11-20: "The Kagos in Sector 5 are supposed to be gone if
+            you have Mandragora (PBs)"): Fusion's event 0x42 (the Power Bomb download; MARS answers it from her Power
+            Bombs) picks Sector 5 room 24's second sprite data, which places no Kago, asked before its first. Room 24
+            loaded again, its Kagos (sprite 0x22, any properties) counted against what each data places (read):
+              - Mandragora (red soul 37) put in his record, Catoblepas taken out: the second data's (none);
+              - Mandragora and Catoblepas: the second data's still (it wins over petrification);
+              - neither (before the souls, step none): Kagos there (the default data places two; one is
+                seen spawned).
+Mutations (SOMA_KAGO_MUTATE): mars (SOMA_MUT_PK_KAGO: MARS's answer to 0x3A, as before): no active Kago with either
+soul; the check fails. pb (SOMA_MUT_PK_KAGO_PB: MARS's answer to 0x42, her Power Bombs, as before round 5): room 24's
+Kagos stay with Mandragora; the check fails.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -32,13 +41,15 @@ import crossings  # noqa: E402
 import layout  # noqa: E402
 import sram_trace as T  # noqa: E402
 
-MUT_DEFINES = {"mars": "SOMA_MUT_PK_KAGO"}
+MUT_DEFINES = {"mars": "SOMA_MUT_PK_KAGO", "pb": "SOMA_MUT_PK_KAGO_PB"}
 KAGO = 0x22                                  # mf PSPRITE_KAGO
 ROOMS = (24, 39)
 ROOM_ENTRIES = 0x0879B8BC                    # mf sAreaRoomEntryPointers (0x3C-byte entries)
 SETS = 0x0879ADD8                            # mf sSpritesetPointers (SpriteLoadSpriteset's literal pool)
 COCKATRICE = ("red", 0xC0, 21)               # his record's owned nibbles (Aria's player block from +0x10)
 CATOBLEPAS = ("blue", 0xF8, 9 - 1)           # blue soul 9: its nibble at byte - 1 (m9-soma-menu.md 6)
+MANDRAGORA = ("red", 0xC0, 37)               # round 5: his Power Bombs (red soul 37)
+PB_ROOM = 24                                 # Sector 5 room 24: its second sprite data (event 0x42) places no Kago
 
 
 def placed_active(img, room, event):
@@ -64,6 +75,31 @@ def placed_active(img, room, event):
             n += k < len(ents) and ents[k] == KAGO
         data += 3
     return n
+
+
+def placed_all(img, room, which):
+    """Every Kago (sprite 0x22, any properties) a room's sprite data places: which 0 the default's, 1 the first
+    event's, 2 the second's (mf RoomEntryRom +0x20/+0x24, +0x28/+0x2C, +0x30/+0x34); with its event."""
+    u32 = lambda a: struct.unpack_from("<I", img, a - 0x08000000)[0]
+    e = u32(ROOM_ENTRIES + 4 * 5) + 0x3C * room - 0x08000000
+    po, so, eo = ((0x20, 0x24, None), (0x28, 0x2C, 0x25), (0x30, 0x34, 0x2D))[which]
+    sset, data = img[e + so], u32(e + po + 0x08000000) - 0x08000000
+    p, ents = u32(SETS + 4 * sset) - 0x08000000, []
+    while img[p] and len(ents) < 15:
+        ents.append(img[p])
+        p += 2
+    n = 0
+    while img[data] != 0xFF:
+        k = ((img[data + 2] & 0x7F) - 1) % 16
+        n += k < len(ents) and ents[k] == KAGO
+        data += 3
+    return n, (img[e + eo] if eo else None)
+
+
+def kagos_all(t):
+    """Kagos in the room, any properties."""
+    spr = bytes(t.mem(Q.SPRITES, 24 * Q.SPR))
+    return sum(1 for i in range(24) if spr[i * Q.SPR] & 1 and spr[i * Q.SPR + 0x1D] == KAGO)
 
 
 def kagos_here(t):
@@ -94,6 +130,9 @@ def soma_kago(check="soma-kago", base="mars"):
     want(any(res["placed"].values()) and not any(res["placed_default"].values()),
          "the event's sprite data places no active Kago, or the default data does: %r, %r", res["placed"],
          res["placed_default"])
+    res["pb_placed"] = {w: placed_all(img, PB_ROOM, w) for w in (0, 1, 2)}
+    want(res["pb_placed"][2] == (0, 0x42) and res["pb_placed"][0][0] > 0, "room %d's data: %r", PB_ROOM,
+         res["pb_placed"])
     p = Play.__new__(Play)
     p.t = T.Tracer(img_path, os.path.join(out, "tmp"), timeout=110)
     p.delta, p.pages = layout.load().aria_delta, {}
@@ -105,6 +144,12 @@ def soma_kago(check="soma-kago", base="mars"):
         b = t.read(a, 8)
         m = 0xF0 if i & 1 else 0x0F
         t.write(a, 8, (b & ~m & 0xFF) | ((0x10 if i & 1 else 0x01) if on else 0))
+
+    def pb_visit(tag):
+        loaded = Q.load_room_from(t, 5, door_into(img, 5, PB_ROOM))
+        t.run(10)
+        t.shot(os.path.join(out, "pb-%s-5-%d.png" % (tag, PB_ROOM)))
+        return kagos_all(t) if loaded == [5, PB_ROOM] else None
 
     def visit(tag):
         got = {}
@@ -119,7 +164,7 @@ def soma_kago(check="soma-kago", base="mars"):
         p.new()
         p.wait_aria()
         block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
-        for soul in (COCKATRICE, CATOBLEPAS):
+        for soul in (COCKATRICE, CATOBLEPAS, MANDRAGORA):
             _, off, i = soul
             block[off + i // 2] &= 0x0F if i & 1 else 0xF0
         want(p.put_record(bytes(block), 320, 80) is not None, "the probe could not write his record")
@@ -128,6 +173,9 @@ def soma_kago(check="soma-kago", base="mars"):
         want(aid is not None and p.fusion_lit(), "no arrival on the station (%r)", aid)
         res["none"] = visit("none")
         want(res["none"] == res["placed_default"], "active Kagos without petrification: %r", res["none"])
+        res["pb_none"] = pb_visit("none")
+        want(res["pb_none"], "room %d without Mandragora: no Kago (its default data places %r)", PB_ROOM,
+             res["pb_placed"][0][0])
         nib_set(COCKATRICE, True)
         res["cockatrice"] = visit("cockatrice")
         want(res["cockatrice"] == res["placed"], "with Cockatrice: Kagos %r, the event's data places %r",
@@ -137,6 +185,12 @@ def soma_kago(check="soma-kago", base="mars"):
         res["catoblepas"] = visit("catoblepas")
         want(res["catoblepas"] == res["placed"], "with Catoblepas: Kagos %r, the event's data places %r",
              res["catoblepas"], res["placed"])
+        nib_set(MANDRAGORA, True)                      # round 5: Mandragora (and Catoblepas): room 24's Kagos gone
+        res["pb_both"] = pb_visit("mandragora-catoblepas")
+        nib_set(CATOBLEPAS, False)
+        res["pb_mandragora"] = pb_visit("mandragora")
+        want(res["pb_mandragora"] == 0 and res["pb_both"] == 0, "room %d with Mandragora: %r Kagos (with Catoblepas "
+             "too %r), its second data (event 0x42) places none", PB_ROOM, res["pb_mandragora"], res["pb_both"])
     finally:
         t.close()
     res["problems"] = problems

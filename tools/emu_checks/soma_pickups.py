@@ -66,6 +66,42 @@ SEED = "seeds/soma-pickups.json"
 TX = 0x0201AE80                         # pickups.c's box text since round 4 (m8-soma-pickups.md 23): the page shown
 
 
+HT = 0x03006520                         # pickups.c struct Ht (round 5): +0 cans, +1 pending, +2 by, +3 caa, +4 takes,
+                                        # +5 refused, +6 fromHit, +7 lastBy, +8 tests, +A boxes, +C lastCaa, +D seqHit,
+                                        # +E small, +F rows
+
+
+def strike(t, bx, by, on=3, swing=True):
+    """Round 5 (m8-soma-pickups.md 32; the lead: canisters break by a hit, not by touch): Soma on the canister's spot
+    for `on` frames (his touch must not take it; the unit counts it refused once Fusion's map has his tile there),
+    then a block beside it where he has room (left, else right), facing it, and B (his swing). Returns {"touched":
+    taken while he stood on it, "refused": the unit's refused touches then, "from": the side he swung from}."""
+    from . import soma_quarantine_bay as Q
+    r0, g0 = t.read(HT + 5, 8), t.read(PK + 1, 8)
+    touched = False
+    for _ in range(on):
+        t.write(F_X, 16, bx * 64 + 32)
+        t.write(F_Y, 16, (by + 1) * 64 - 1)
+        t.run(1)
+        touched = touched or t.read(PK + 1, 8) != g0     # struct Pk +1: spots taken (LastTankCollected can keep a
+                                                         # water clip value after a canister under water)
+    out = {"touched": touched, "refused": (t.read(HT + 5, 8) - r0) & 0xFF, "ht": bytes(t.mem(HT, 16)).hex()}
+    if swing and not touched:
+        side = next((d for d in (-1, 1) if Q.block(t, 0x18, bx + d, by) == 0 and Q.block(t, 0x18, bx + d, by - 1) == 0),
+                    0)
+        out["from"] = side
+        for k in ("RIGHT" if side < 0 else "LEFT", "none"):
+            t.write(F_X, 16, (bx + side) * 64 + 32)
+            t.write(F_Y, 16, (by + 1) * 64 - 1)
+            t.keys(k if side else "none")
+            t.run(1)
+        t.write(F_X, 16, (bx + side) * 64 + 32)
+        t.keys("B")
+        t.run(2)
+        t.keys("none")
+    return out
+
+
 def box_text(t):
     """The box's page on show (pickups.c TX, Fusion's character codes), decoded into its two lines."""
     b = bytes(t.mem(TX, 252))

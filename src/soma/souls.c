@@ -15,6 +15,7 @@
  * the station yet (his thrown souls' damage is Aria's multiplier, not INT; nothing drops): equipped, they change
  * nothing there. The yellow soul equipped is the one combat.c sc_resolve read from his record (soma.c struct Water
  * +0, 0x03006390), so a change on his page counts at once. No RAM of its own. */
+#include "numbers.h"     /* lane P, round 5: SOMA_PICKUPS sends ClipdataProcess calls through pickups.c */
 
 typedef unsigned char u8;
 typedef unsigned short u16;

@@ -8,7 +8,8 @@ A goal list (run_goals) is walked from wherever he is:
                             speared, a shot block beside the way is swung at, a hatch that stays shut waits for its
                             room's stabilizer parasite (speared)
   ("cell", X, Y)            walk to block (X, Y) of this room (his feet's block)
-  ("tank", X, Y)            walk into the tank block (X, Y) and close its box
+  ("tank", X, Y)            walk into the tank block (X, Y), swing there (round 5: a canister breaks by a hit, not
+                            a touch), and close its box
   ("padat", X, Y, BIT)      walk onto the data pad at block (X, Y), stop, and wait for MARS's major-location BIT
   ("ride", KEY, AREA, ROOM) stand on the room's elevator and press KEY until the room is AREA/ROOM
   ("spear", ID)             throw his red soul (UP+B) at the sprite of id ID until it is gone
@@ -1443,11 +1444,18 @@ def run_leg(name, leg, img, out, timeout=110, quiet=False):
                 ok, info = w.go(goals, None, "tank")
                 e["walk"] = info
                 if ok:
-                    lo = g[1] * 64 + 24
-                    for i in range(120):
+                    lo, inside = g[1] * 64 + 24, 0
+                    for i in range(180):
                         if t.read(LAST_TANK, 16):
                             break
                         x = t.read(F_X, 16)
+                        if x // 64 == g[1]:               # round 5 (m8-soma-pickups.md 32): a canister breaks by
+                            inside += 1                   # his hit, not his touch: three frames in its block, then
+                            if inside >= 3:               # his swing (an item spot is taken by the touch first)
+                                e["on_before_swing"] = e.get("on_before_swing") or inside
+                                t.keys("B" if i % 20 < 2 else "none")
+                                t.run(1)
+                                continue
                         kk = "RIGHT" if x < lo else "LEFT"
                         if i % 30 < 14 and i > 10:
                             kk += "+A"
