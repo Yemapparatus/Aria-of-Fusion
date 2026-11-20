@@ -2420,3 +2420,30 @@ logs in `build/soma-pickups/walk/<leg>/`.
   than it starts, and through door 30 into 2/14. PASS (VERIFIED). **Mutations** (VERIFIED, run, each FAIL at its own
   step): `nokick` (`SOMA_WALK_LEDGE_MUTATE=nokick`, `KICK_BLOCKS` False): 1/10 "the dive kick broke no beam block",
   not through; `nodrop` (`SLIDE_DROPS` False): 2/13 no plan after Buer's block, not through.
+
+## 43. Round 6's lane P: state at the commit, and what is for the lead
+
+- **Branch** `claude/r6-pickups-logic-a83be8`: `m1/crossing-prototype` de4fd15 with lane I's round-6 integration merged
+  (8a5d426), then 9afb9c9 (38), 307cb46 (39-41), b263df8 (42) and this section. No `src/` change; no RAM taken (the
+  round's 0x03006F60-0x03006F7F unused).
+- **The suite** in the lane's worktree, `make test JOBS=6`, at b263df8 (other sessions running, load average 15-24):
+  **254 unit tests OK** (11 new: 3 in `tests/test_soma_pickups.py`, 8 in `tests/test_soma_logic.py`), **347 emulator
+  checks PASS** in one run, none re-run (VERIFIED, run). Also at 307cb46 (before the walker's piece): the same, 254
+  and 347/347. No emulator check added: steps added to `soma-pickups-playtest` (`start`), `soma-walk-ledge` (`1/10`,
+  `2/13`); `soma-mode` and `soma-quarantine-bay` read his abilities from the seed. The count lines are lane I's.
+  Test images removed.
+- **Mutations**, each run and each FAIL at its own step (VERIFIED): `soma-pickups-playtest` `kick` (38);
+  `soma-walk-ledge` `nokick`, `nodrop` (42); the logic's `mantle`, `nowall`, `above`, `nocharge`
+  (`tools/spikes/soma-pickups/logic_mutations.py`, 39, 40); the unit tests against the branch's base files (38-40).
+- **Images** (VERIFIED, built on this branch): `make samus-mode` c3be85464f7b09b339678447496414a0fed07719 (the seed's
+  `start` and row 79); `make demo` 254435d5e20fc849a58917ba46d651e66362c3e5 (no `src/` change, so as the base's:
+  INFERRED, the base's was not built here).
+- **For the lead** (each a Reading or a finding; nothing chosen):
+  - Kicker Skeleton's old spot (Sector 4 room 15) keeps a canister of the three other souls; Vjaya is given nowhere
+    since B1 (lane C's Reading): a spot for it is the lead's to place (38).
+  - The Powamps are passed by Killer Mantle where its cape meets them (measured), and by the Giant Ghost's body and
+    Black Panther's dash, his Screw Attack and Speed Booster, as hers pass them (Reading, from `combat.c`); a freeze
+    is not counted; MARS's own logic for them is not in any local clone and was not read (39).
+  - Mega-X's rule takes the charged swing as his charge beam, as well as a heavy weapon (Reading, 40).
+  - With Kicker Skeleton from New the seed reaches Zazabi and 106 rows before Mega-X (41); the walker reached Zazabi's
+    room by keys from 2/19 (with the Slime for the Gadora), and 2/14's white hatch is the next stop (42).
