@@ -2882,6 +2882,119 @@ Branch `claude/r4-engine-24bb03`. One row a piece, as it lands:
 | He looks like he's climbing on ladders | **Built, checked; a Reading for the lead's eye** | His two ladder frames (131, 143) were one pose. Wall: 131 (reach, arm up) and 133 (grip, arm out at his chest) by turns every 4 moving frames; ceiling: 131 lifted 2 px on every other 4 (the pull). `m8-soma-engine-r4.md` 10, `soma-ladder` part K, mutation `look` |
 | The LEVEL UP sign (section 50) | **Already built (round 3), verified in the playtest build** | Built in round 3 (`m8-soma-engine-r3.md` 8: the word, its sparkles and the second's stop, as Aria's); section 50's title still said "not built yet" and now does not. `soma-levelup`, run here on the playtest build (MARS base, the Samus mode, both modes' pickups) besides its own images: PASS. `m8-soma-engine-r4.md` 11 |
 
+## 67. Integration of round 5 (2026-11-20)
+
+Round 5 (`m8-orchestration.md` 13; the lead's order to finish it overnight, `00-lead-directives.md` 4686185) ran its
+lanes in their own worktrees from `m1/crossing-prototype` at a5016ec (R, S, O, O2, B) or 2e543ba (E, P). The
+integration merges in its own worktree, branch `claude/eager-lichterman-fc5181`, cut from 2e543ba and brought to
+4686185 (the lead's directives only) by a fast-forward before the first merge, with `git merge --no-ff`, in the order
+the coordinating session gave; it does not merge into `m1/crossing-prototype` and does not push. Shared documents (this
+one, `m3-heroes.md` 6, `CLAUDE.md`, `tools/README.md`, `docs/README.md`) are the integration's.
+
+| Branch, at | Merge | What |
+|---|---|---|
+| `claude/r5-elements-383004` a6d23d8 (lane R) | bfe4789 | the station's enemies' elements: Aria's weak and resist on the lead's table for every hit of his (`m11-soma-elements.md`) |
+| `claude/r5-bosses-4df821` 23d777e (lane B) | b15c2d6 | Nightmare, Ridley, B.O.X. 2 and the Omega Metroid (MARS's rule) as Soma (`m8-soma-bosses.md` 10) |
+| `claude/r5-engine-ac1797` c5b3af3 (lane E) | 091e091 | the Samus Eater pits, his tiles by DMA, the bots re-tuned, red souls at a door and at their limit (the section after this one, `m8-soma-engine-r5.md`) |
+| `claude/r5-souls-red-3f0d7b` ffe0269 (lane O) | a914d33 | thirteen red souls, the songs of rounds 3 and 4's, `reds_owner` (`m8-soma-souls.md` 14) |
+| `claude/r5-sax-soma-ae3a1b` ee97e47 (lane S) | 045f6a0 | a Soma in the SA-X's place (`m12-sax-soma.md`); switched to lane O's owner record at the merge (67.2) |
+| `claude/r5-souls-other-8f4d1f` 55f0813 (lane O2) | 898d3aa | the dive kick's beam blocks (`m8-soma-souls.md` 10.1), the flag yellows, Peeping Eye, Great Armor, Alura Une, Final Guard, Medusa Head (15-19) |
+| `lane-p-r5` 04ce25c (lane P) | b2160ae | the LEVEL UP sign stands aside, the logic room to room, the walker on, the dive kick in the logic (`m8-soma-pickups.md` 28-31); `WAVE_BUILT` brought up to date (67.3) |
+
+RAM: each lane took new IWRAM only from its range in the coordinating session's note (`r5-ram.md` in the shared notes:
+0x03006C00-0x03006E3F, above the unit's IWRAM code). Checked at each merge against the code's addresses (VERIFIED,
+`git diff` of each branch's `src/` for 0x02/0x03 addresses): R `struct El` 0x03006D40-0x03006D5F; B `struct Om`
+0x03006D60-0x03006D6F; E none (`SOMA_PROF` +0xE in test images); O its own reserves 0x03006600-0x0300663F and
+0x0300675C-0x0300677F and the owner pointer 0x03006DC0; S 0x03006C40-0x03006C4F, 0x03006C60-0x03006CBF and
+0x03006CC0-0x03006CD7 (IWRAM) and 0x02019C00-0x02019DFF (EWRAM); O2 inside its round-4 `struct O2`
+(0x030065C0-0x030065FF), 0x03006C00-0x03006C3F reserved and unused; P none. Nothing is claimed twice. Patch sites: B's
+Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); the build's overlap test passes.
+
+### 67.1 Lanes R, B and E
+
+- **R** merged without conflict. **B**: one conflict, `soma.c` `swing_hit`, where lane R's petrify test (Milican's
+  Sword, `fz`) and lane B's `SOMA_MUT_OMEGA_EARLY` both follow the `armour =` line: both kept, lane B's first (it
+  changes `armour`; lane R's reads the sprite's own bits). **E** merged without conflict.
+- **Where they meet:** lane R's scale reaches lane B's new bosses through `swing_hit` and `attack_box` with no call of
+  lane B's (Ridley is weak to Sword: the Broadsword's hit takes x1.25; lane B's checks want 4 or more a hit, not an exact
+  figure). Lane E's DMA copy of his tiles moves every frame's timing; the frame-sensitive bots (`soma-boss-charge`,
+  `soma-x-red`, re-tuned by lane E) pass with lanes R and B in.
+- The suite (`make test JOBS=10`) at 091e091: **227 unit tests OK** (222 + `test_soma_elements.py`'s 5); **293 emulator
+  checks PASS** in one run (280 + lane R's 6, lane B's 5, lane E's 2), none failed (VERIFIED; about 16 minutes with
+  other lanes' suites on the laptop, load 30-37).
+- `make samus-mode` SHA-1 fd54a1ad5b9348af7246d6d08e5e1f428b9f0156; `make demo` 8011d666b0dbf68ec613eeba5f521798aecedce2
+  (VERIFIED, built at 091e091).
+- **The MARS budget** (65.2's runs, `timing.py mars-demo`, VERIFIED at 091e091): the heaviest swing frame now leaves the
+  heavy draw at line **180** (189 at the base), crouched 171 (178); `SW_BURN` 1500 **no lag** (14 frames off at the
+  base), 2000 11 frames off, 2500 20, 3000 23. **The margin is about 15-20 scanlines**, 5 more than round 4's end: lane
+  E's DMA copy of his frame in the V-blank (3 lines, 14 by the CPU, `m8-soma-engine-r5.md` 2.1) lets the main loop start
+  sooner (INFERRED: the draw ends 9 lines sooner; nothing else of lanes R, B and E touches the swing's drawing).
+
+### 67.2 Lanes O and S, and the mirror's red soul through `reds_owner`
+
+- **O**: conflicts in `combat.c` `sc_red_hits` and `sc_stone_hits`, where lane R's `soma_el_set_attack` line met lane
+  O's owner test: the owner test first (another owner's soul hurts only the hero and sets no attack of his), then lane
+  R's line; `symbols.txt` (both blocks).
+- **S**: conflicts in `boss.c` `boss_id` (lane B's round-5 bosses, then lane S's 0xC0), `patches.json` (lane B's
+  `soma-omega-swipe`, then lane S's `soma-sax-boss`), `symbols.txt`, `m3-heroes.md` 6 (both kept), and lane S's five
+  owner-byte hooks in lane O's files (`combat.c` `sc_red_hits`, `sc_stone_hits`; `souls.c` and `reds.c` `missile_box`;
+  `reds.c` `th_screen_pb`): lane O's versions kept, lane S's lines dropped, and `combat.c`'s `MIRROR_OWNS` (no longer
+  read) removed.
+- **The switch** (`m12-sax-soma.md` 8.1, made here): `mirror.c` keeps a `struct RedOwner` in `struct Mir` +0xC4,
+  filled at the fight's start (its six slots at +0x100, the masks at IWRAM 0x03006CC0, the side state at 0x03006C60,
+  the hit `own_hit`: `mirror_red_hits` with Cockatrice's freeze from bit 31, setting the slot's mask bit 0 on a hit;
+  tiles 0x300, matrices 17-22, row 11, its soul), and `own_begin` / `own_end` call `reds_owner` around every
+  `souls_red_*` call (S_X and S_Y still swapped to its place; the hero's middle put in the record each time). The
+  transfer of a `reds.c` kind runs under the record and writes the soul's colours (`souls_red_palette`) into row 11.
+  `throw_soul` clears its slot's mask as `sc_soul_throw` clears his. MH +0 is still 0xA5 around the calls, a marker
+  for the checks.
+- **One difference from 8.1's steps:** the test that he wears the mirror's soul stays for the spear and `souls.c`'s
+  own kinds (the Bat, the bone, the Merman, Cockatrice): those still draw in his tiles, row 2 and matrix 31 - slot
+  (lane O's 14.13), so with another soul worn they would draw his soul's tiles. For `reds.c`'s kinds it is gone: they
+  draw where the record says, whatever he wears.
+- **Not run:** the mirror throwing a `reds.c` kind (rows 11, tiles 0x300): `soma-sax-souls` throws the Skeleton's
+  bone, a `souls.c` kind, and `soma-reds5` part O tests `reds_owner` with the check's own record in RAM, not the
+  mirror's. INFERRED from the code that the mirror's Ghost or Axe Armor would draw in row 11 and hurt him through
+  `own_hit`; asked of lane S as a check step.
+- **The frame time with two Somas** (lane S's `tools/spikes/sax-soma/frametime.py` on the merge of all seven lanes,
+  b2160ae: the SA-X's room, MARS, both wearing Claimh Solais, 1,200 frames; VERIFIED here): the mirror 17 main-loop
+  frames missed (48 with 6 lines burnt at the end of his update, 86 with 10); Fusion's own SA-X (`OLD=1`) 14 (49, 75).
+  The mirror's step at most 12 lines, its drawing 4 (18 with 10 burnt). Lane S had 34 and 32 before lane E's DMA copy
+  (`m12-sax-soma.md` 3.2): his own heavy swings in that room still miss a few frames with or without the mirror, about
+  half as many as before, and the mirror costs about what Fusion's SA-X did.
+
+### 67.3 Lanes O2 and P; `WAVE_BUILT`
+
+- **O2**: conflicts in `m8-soma-souls.md` (lane O's section 14 and lane O2's 14-19), `m3-heroes.md` 6 and
+  `symbols.txt`. **Section numbers:** lane O's round-5 section keeps 14 (its 14.1-14.13, more to come); lane O2's 14,
+  the dive kick's beam blocks, is **10.1** here, under the dive kick's own section 10 (its references in `souls.c`,
+  `candle_kick.py`, `soma_logic.py`, `m8-soma-souls.md`, `m8-soma-pickups.md` and `m3-heroes.md` changed); lane O2's
+  15-19 and the blue souls' lane's 20 on are unchanged. `m3-heroes.md` 6: lane O2's `struct O2` row (+0x14 on filled)
+  beside lane O's 0x03006600 row; the rows of 0x03006C00-0x03006D5F (lanes O2, S, R) in address order.
+- **P**: one conflict, `tools/README.md`'s boss rows (lane E's note on the charge fight's bot, lane P's on `megax`'s
+  `place`: both kept).
+- **Where they meet:** lane P's logic counted lane O2's dive kick before either was merged (`DIVE_KICK_BREAKS`, its
+  scratch merge with 7d246c3); both are in now. **`WAVE_BUILT`** (`tools/soma_logic.py`, the Reading "counted once
+  built"): lane O built the other ten red souls of the lead's twelve, so all twelve but Creaking Skull (blue, not built)
+  count; `test_soma_logic.py`'s case now takes Creaking Skull as the soul not built and Nightmare as built.
+  `soma-boss-megax`'s `place` and the walker (`soma-walker`, lane P) read the logic and pass.
+- RAM: lane O2 none outside `struct O2` (its 0x03006C00-0x03006C3F reserved, unused); lane P none.
+
+### 67.4 State at the first batch
+
+- The suite (`make test JOBS=10`) at b2160ae: **240 unit tests OK** (227 + lane P's 13 in `test_soma_logic.py`); **301
+  emulator checks**: 300 PASS in the run and `soma-walk` failed when the tracer was killed at its wall-clock limit
+  (110 s, load 45-50 with other lanes' suites); run alone it passes (86 s). So **all 301 pass**, not in one run
+  (VERIFIED). 301 = 293 + lane O's `soma-reds5`, lane O2's `soma-souls-yflags` and `soma-souls-blue` (each also
+  `-mars-demo`), lane S's `soma-sax` and `soma-sax-souls`.
+- `make samus-mode` SHA-1 **6ad437c056fb4e8079d235e7ef10490efb373b3e**; `make demo`
+  a0eb5e57944d9fe0ff177a82954cbc8b31bcd4bf (VERIFIED, built at b2160ae).
+- **The MARS budget** (65.2's runs at b2160ae, VERIFIED): unchanged from 67.1: the heaviest swing frame leaves the
+  heavy draw at line 180 (crouched 171); `SW_BURN` 1500 no lag, 2000 11 frames off: **about 15-20 scanlines**. Lanes O,
+  S, O2 and P cost his swing frames nothing measurable in the docking bay.
+- Nobody has played this image. The lanes go on committing overnight; later heads are merged in the sections below
+  this one's list (67.5 on).
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
