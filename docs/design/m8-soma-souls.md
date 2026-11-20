@@ -2615,3 +2615,44 @@ leap's water drops (Aria's common sheet: 40.33).
 leap, measured; on only while it swims), so out of water it hurts nothing in Aria. The station's leaping fish has hit
 since round 4 (7.5: "a sprite put on it as it leaps is hit once"). Options: (1) as built (it hits while it leaps:
 more useful on the station, which has little water); (2) Aria's (it hits only while it swims). Nothing changed here.
+
+### 40.33 The blasts' explosion graphics: they do not fit the red souls' row (not built)
+
+The brief: build them if they fit the red souls' tiles and row (0x80-0x9C and 0xA0-0xBC, row 2), else say why and
+stop. **Aria, read:** the thrower's blast (Bomber Armor's bomb, Zombie Soldier's grenade: `Skill_Skeleton_..._Use`
+0x08025784 state 2) makes, every other frame for 16 frames, an effect of Aria's common sheet (`sub_08045CEC(x, y, anim,
+row)`: animation 4 in palette row 6, at a random place within 4 px; the sprite 0x0820ED60 and the sheet 0x081C15F4,
+resident in Aria's OBJ tiles 0x100-0x1AF). **Measured** (`red_soul.py "Bomber Armor" --gfx 70,84,95`, VERIFIED): during
+the blast (frames 80-100) up to 25 OAM entries at once from that sheet, 8 x 8 sparks and 16 x 16 fire and smoke (tiles
+0x102, 0x144, 0x145, 0x164, 0x180, 0x181, 0x18A, 0x18B, 0x1A0, 0x1AA: about 12 of the red souls' 29 columns), in **two**
+palette rows, 6 and 7 (colours 0x08209A40 and 0x08209A60), while the bomb itself is drawn on in a **third** (row 4,
+colours 0x080E2AE4, in place of its own row-2 colours before the blast). **Why not built:** the tiles would fit; the
+colours do not. The red souls have one palette row (2), and no other OBJ row is free while he plays (`m3-heroes.md` 6),
+so the blast's three palettes cannot be shown at once (in row 2 alone the bomb or the fire would take the other's
+colours). Not built; nothing changed.
+
+The other effects of the common sheet (Needles' burst, Flame Demon's, the Gladiator's end, the Killer Fish's splash
+and drops; Aria's single `sub_08045CEC` calls in one row each) were not built either: each is drawn while the soul's
+own picture still shows in row 2 (the splash after the fish is gone is the one exception), so each needs a second row
+too. **For the lead (new; none chosen here):** (1) leave them out (as now); (2) a row for the souls' effects (none is
+free: one of Fusion's own would have to be borrowed while a soul is out, as row 2 is, `xpar.c`); (3) the effects in
+row 2 with the soul's own colours (wrong colours, Aria's shapes); (4) Fusion's own explosion (its sprite and row, as
+Mandragora's end uses Fusion's Power Bomb explosion, 40.1) for the blasts.
+
+### 40.34 What lane O5 leaves (2026-11-20)
+
+- **Built** (each with a part of `soma-reds5f` on both bases and a mutation recorded failing): Werejaguar, Weretiger and
+  Balore, who move him (40.29-40.31: his pose, speed, time with no damage, their pictures and boxes on him); the Killer
+  Fish's swim in water with its 0xDA (40.32).
+- **Not built:** Red Minotaur (40.25: the lead's choice); the blasts' explosion graphics and the other effects of
+  Aria's common sheet (40.33: they need more palette rows than the red souls have).
+- **For the lead** (none chosen here): the Killer Fish's leap with or without its box (40.32); the common sheet's
+  effects (40.33, options 1-4). Seen for lane I (40.31): Aria ends any throw's pose (state 2) on a landing, and shows
+  49 for the ordinary throw in the air; the station's ordinary throw goes on as a ground throw after a landing and
+  shows 22 in the air (both unchanged here: other checks expect them).
+- **For lane I:** two checks more (`soma-reds5f`, `soma-reds5f-mars-demo`); `soma-combat` E and `soma-faults` U throw
+  Red Minotaur (48) as the soul not built (Weretiger is built); `tools/spikes/soma-souls/red_soul.py` gained `--idle`,
+  `--then` and `--kill` (a castle water room: 40.32); a new spike `tools/spikes/soma-souls/body_soul.py`. RAM: struct
+  Body, IWRAM 0x03006DD4-0x03006DDB (`m3-heroes.md` 6). `soma.c` exports `soma_body_begin` (combat.c's throw) and
+  `soma_liquid_px` (reds.c's fish); `soma_gfx.c` shows no flash while Fusion's invincibility timer is a body soul's
+  count.
