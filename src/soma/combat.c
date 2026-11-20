@@ -1000,6 +1000,39 @@ static u32 num_digits(u32 v, u8 *d)
     return n;
 }
 
+/* Round 5 (m8-soma-engine-r5.md 3.3): Aria refuses a throw when its count of red soul entities (EwramData +0x131BE)
+ * has reached the record's "most at once" (cvaos sub_08034624, read), and one throw can make more than one such entity
+ * (measured, tools/spikes/soma-mode/upb_again.py, one throw each: its largest count). The station keeps a throw in one
+ * slot, so it counts each slot as the entities Aria counts for it. */
+#define CNT_AXE 0x14                    /* reds.c K_AXE: the axe and its two trail copies (3; its record allows 3) */
+#define CNT_ARCHER 0x15                 /* reds.c K_ARCHER: the archer, and its arrow from frame 53 */
+#define CNT_ARCHER_LIFE 64              /* the archer's animation (measured: the count 2 on frames 53-63, 1 from 64) */
+#define CNT_THROW 0x18                  /* reds.c K_THROW: the shared thrower's variants but the Skeleton's */
+#define CNT_BOMBER 2                    /* Bomber Armor's variant (its record's +0xE): 2 to 4 on frames 4-52, then 1 */
+#define CNT_BOMB_FROM 4
+#define CNT_BOMB_TO 52
+static u32 aria_count(volatile struct Spear *sp, u32 variant)
+{
+#ifdef SOMA_MUT_COUNT_THROWS            /* the soma-faults check's breakage (part F): a throw counts one, as before */
+    (void)sp;
+    (void)variant;
+    return 1;
+#else
+    u32 on = sp->on, arrow;
+    if (on == 1 || on == 2)
+        return 2;                       /* the spear and its hit entity (to the spear's last frame but one) */
+    if (on == CNT_AXE)
+        return 3;
+    if (on == CNT_ARCHER) {             /* reds.c archer_step: vy's low byte the arrow (1 flying, 2 stuck), age frames */
+        arrow = (u32)sp->vy & 0xFF;
+        return (arrow == 1 || arrow == 2) && sp->age < CNT_ARCHER_LIFE ? 2 : 1;
+    }
+    if (on == CNT_THROW && variant == CNT_BOMBER)   /* (only 2 or more matters: its record allows 2) */
+        return sp->age >= CNT_BOMB_FROM && sp->age <= CNT_BOMB_TO ? 2 : 1;
+    return 1;
+#endif
+}
+
 /* UP+B. Returns 1 when a soul was thrown (the attack state has started); 2 when nothing is thrown for a reason Aria
  * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
  * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
@@ -1021,10 +1054,19 @@ u32 sc_soul_throw(u32 grounded)
         most = 6;
     for (i = 0; i < 6; i++) {
         if (C.sp[i].on)
-            out++;
+            out += aria_count(&C.sp[i], rec[0xE] | rec[0xF] << 8);
         else if (slot == 6)
             slot = i;
     }
+#ifdef SOMA_MUT_UPB_FULL_NONE      /* the soma-faults check's breakage (part F): at the soul's limit UP+B does nothing */
+    if (S_MP >= cost && out >= most) {
+        C.refused++;
+        return 0;
+    }
+#endif
+    /* Round 5 (m8-soma-engine-r5.md 3.2): Aria measured again: at the soul's limit (the Merman's drops, Mandragora, the
+     * Skeleton's three bones, the Axe Armor's axe out) the press is the ordinary swing, as with too little MP; round 3's
+     * "neither throws nor swings" (m8-soma-souls.md 6) was not what its own spike shows. */
     if (S_MP < cost || out >= most || slot == 6) {
         C.refused++;
         return 2;
@@ -1766,6 +1808,29 @@ struct Door {               /* at 0x030067C4 */
 #define CUR_ROOM (*(volatile u8 *)0x0300002D)   /* CurrRoom are the same bytes: pickups.c) */
 extern volatile s16 sa_gSubGameMode1;
 
+/* Round 5 (m8-soma-engine-r5.md 3.1): which of his thrown red souls end at a room change, as Aria ends them (measured,
+ * tools/spikes/soma-mode/soul_door.py: each soul's entities alive on the last frame of play before 03-23's left door and
+ * looked for at their first update in 03-13). Aria keeps every entity with its offset from him and each then follows its
+ * own rules: the Slime and Mandragora (round 3), the shared thrower's objects (the Skeleton's bone and every other
+ * variant: Zombie Soldier, Rock Armor, Waiter Skeleton, Bomber Armor, Giant Skeleton) and the Skull Archer (its archer
+ * and arrow) end wherever they are; the spear, the Axe Armor's axe, the Killer Fish, the Blue Crow and Siren go on; the
+ * Merman's drops go on near him and end more than 32 px off the new screen (their own rule, as souls.c's); effects (the
+ * axe's and fish's trails, the drops' splashes) end. The Bat, Cockatrice and Durga were never out at a door. The kinds
+ * are souls.c's and reds.c's (struct Spear +0); a kind added later goes on unless it is named here. */
+#define DOOR_BONE 0x11                  /* souls.c SO_BONE */
+#define DOOR_ARCHER 0x15                /* reds.c K_ARCHER */
+#define DOOR_THROW 0x18                 /* reds.c K_THROW (the thrower's other variants) */
+static u32 door_ends(u32 on)
+{
+    if (on == SL_ON || on == MD_ON)
+        return 1;
+#ifdef SOMA_MUT_SOULS_DOOR_ON           /* the soma-souldoor check's breakage (round 5): the other red souls go on */
+    return 0;
+#else
+    return on == DOOR_BONE || on == DOOR_ARCHER || on == DOOR_THROW;
+#endif
+}
+
 static void souls_room_change(s32 dx, s32 dy)
 {
     u32 k;
@@ -1774,7 +1839,7 @@ static void souls_room_change(s32 dx, s32 dy)
         volatile struct Spear *sp = &C.sp[k];
         if (!sp->on)
             continue;
-        if (sp->on == SL_ON || sp->on == MD_ON) {
+        if (door_ends(sp->on)) {
             sp->on = 0;
             DR.ended++;
             continue;

@@ -478,16 +478,20 @@ void sa_hero_transfer(int update_palette)
     for (r = 0; ok && r < 8; r++)
         ok = VRAM_OBJ[frame_tile(r) * 8] == src[r * (0x200 / 4)];
     if (!ok) {
+#ifdef SOMA_PROF                    /* round 5, test images only (soma-cost part T): the copy's most scanlines, at +0xE
+                                     * (the one byte of soma.c's SOMA_PROF range not in use: +8-+0xD are its marks) */
+        unsigned pv0 = *(volatile u16 *)0x04000006;
+#endif
         for (r = 0; r < 8; r++) {
             volatile u32 *dst = VRAM_OBJ + frame_tile(r) * 8;
             const u32 *s = src + r * (0x200 / 4);
-#ifdef SOMA_DMA_TILES
+#ifndef SOMA_MUT_CPU_TILES          /* the soma-cost check's breakage (part T): the CPU's copy, as before round 5 */
             /* round 4 (m8-soma-engine-r4.md 8.5, the lag in the Novas' room): the same 64 words by DMA 3 (immediate, 32
              * bits), as Fusion's own TransferSamusGraphics moves hers: the CPU's copy from the cartridge (no prefetch)
-             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured). Off for
-             * now: with the frames it gives back, lane B's charge bot (soma-boss-charge) and lane P's walker in
-             * soma-x-red, both tuned under the old lag, land their spears differently and fail (bisected; the same
-             * images with the CPU copy added back after the DMA pass, so nothing else changed). */
+             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured; up to 14 in
+             * the Novas' room, round 5, against 3 by DMA). Round 5
+             * (m8-soma-engine-r5.md 2): on, with soma-boss-charge's and soma-x-red's bots no longer tuned to the old
+             * lag (round 4 had left it off because they failed with it). */
             *(volatile u32 *)0x040000D4 = (u32)s;
             *(volatile u32 *)0x040000D8 = (u32)dst;
             *(volatile u32 *)0x040000DC = 0x84000000u | (0x100 / 4);
@@ -499,6 +503,11 @@ void sa_hero_transfer(int update_palette)
         }
         A.copied = n;
         A.copies++;
+#ifdef SOMA_PROF
+        pv0 = (*(volatile u16 *)0x04000006 + 228 - pv0) % 228;
+        if (pv0 > ((volatile u8 *)0x030067F0)[14])
+            ((volatile u8 *)0x030067F0)[14] = (u8)pv0;
+#endif
     }
     sw_transfer();              /* lane W (weapons.c): the weapon's tiles, 0x10-0x1F and 0x30-0x3F */
     sc_transfer();              /* stage 4: the thrown soul's tiles, while one is out */

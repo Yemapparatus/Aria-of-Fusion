@@ -207,6 +207,7 @@ extern void souls_dk_after(s32 x, s32 y, u32 right);
                                      * the frame's gravity); before m5 -1 px/f, ASSUMED */
 #endif
 #define HALF_W    (6 * 4)           /* 12 px wide */
+#define NUDGE_MAX 4                 /* round 5: Fusion's PIXEL_SIZE, a Samus Eater's pull a frame (soma_update) */
 #define HEIGHT    (28 * 4)          /* 28 px tall */
 #define LOW_H     (14 * 4)          /* crouched / sliding terrain and hurt height: hurt box measured 12x14 / 16x12,
                                        terrain height ASSUMED equal (must be < 16 px for 16 px tunnels) */
@@ -2135,6 +2136,21 @@ u32 soma_update(void)
 #endif
         S.lastFc = fc;
     }
+#ifndef SOMA_MUT_EATER_PIN          /* the soma-eater check's breakage: a nudge re-seeds him at rest, as before round 5 */
+    /* Round 5 (m8-soma-bosses.md 9.4; m8-soma-engine-r5.md 1). A Samus Eater pulls the body one pixel a frame towards
+     * its middle (mf SamusEaterEatingSamus: xPosition += PIXEL_SIZE, nothing of her velocities; measured: Samus walks
+     * against it to the pit's wall at 2 units a frame, and jumps out). The re-seed below took that as a room load and
+     * stopped him every frame: his walk moved half its speed, his jump one frame's rise, and he stayed in the pit. A
+     * move of at most a pixel across and none up or down, in the room he was last placed in, now moves his place by it
+     * and keeps everything else (speed, move, ladder, afterimages, souls), as Fusion keeps Samus's. */
+    if (S.init && d->yPosition == S.lasty && d->xPosition != S.lastx
+        && (u32)((s32)d->xPosition - (s32)S.lastx + NUDGE_MAX) <= 2 * NUDGE_MAX
+        && *(volatile u8 *)0x0300002C == *(volatile u8 *)0x030067C4
+        && *(volatile u8 *)0x0300002D == *(volatile u8 *)0x030067C5) {
+        S.x += ((s32)d->xPosition - (s32)S.lastx) << 8;    /* his fraction of a sub-pixel kept */
+        S.lastx = d->xPosition;
+    }
+#endif
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
         s32 ox = S.x, oy = S.y;         /* m8-soma-engine-r3 2: his place before, for his souls (sc_room_moved) */

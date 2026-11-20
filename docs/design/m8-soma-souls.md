@@ -388,7 +388,10 @@ The first canister's last soul (section 5 has Aria's measurement). `src/soma/sou
   the drops still out, threw nothing and did not swing** (MP and animation unchanged): the drops count against the
   record's "1 at once" (INFERRED from that and from each drop's deletion lowering Aria's count +0x131BE, read), and
   Aria's refusal here is not the ordinary attack, against `m8-soma-mode.md` 45's reading for "as many out" (INFERRED
-  there; lane E's rule, not changed here: on the station the refused UP+B swings).
+  there; lane E's rule, not changed here: on the station the refused UP+B swings). **Corrected in round 5** (lane E,
+  `m8-soma-engine-r5.md` 3.2): measured again, the same spike and command show the swing (animation 4, state 1, the
+  weapon's entity) from frame 30, and so do the Merman, Mandragora, the Skeleton and the Axe Armor at their limits in
+  a new spike; the station's swing is Aria's.
 - **On the station:** one `struct Spear` slot (0x12) for the whole Merman, so the drops count against "1 at once" as in
   Aria. The drops' places are the closed form of the slot's age (no RAM); +0xC holds which drops have gone and which
   were off the screen at the end of the frame before (gone now, as Aria's state 3). Each frame while they fly, their

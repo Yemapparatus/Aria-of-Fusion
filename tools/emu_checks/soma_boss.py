@@ -10,14 +10,15 @@ soma-boss-charge   Sector 1 room 40, through its door 82 (the right side).
   ball      He walks LEFT to the Chozo statue (x 500) and swings at it: its fake ball (1 HP) breaks and the statue
             becomes the Charge Beam Core-X (sprite 0x56) within 300 frames.
   eye       Its eye (secondary 0x29, 33 HP, weak to missiles only) is fought (3,000 frames at most) with his red soul (the Winged Skeleton's
-            spear): kept between 100 and 260 sub-pixels in front of him, back-dashing away when nearer, his MP refilled
-            when it runs out and his HP set to 9999 (the bot misses about half its throws, and a level-1 Soma's
-            survival there is the lead's balance, m8-soma-mode.md 49). The eye
+            spear) on the room's flat floor: range_bot throws while the open eye is 100-360 sub-pixels ahead and
+            walks on under the core when it comes nearer (round 5: every choice from where he and the eye are, not
+            kite's cadence, which hung on frame timing), his MP refilled when it runs out and his HP set to 9999 (a
+            level-1 Soma's survival there is the lead's balance, m8-soma-mode.md 49). The eye
             dies with him alive; every spear that landed took what Samus's normal missile takes, numbers.h
             SOMA_RED_MISSILE (10), from the boss's sprite as from any other (lane E's E10, m8-soma-engine-r3.md 4: a new
             Soma's spear is one missile; before it, Aria's 19 / BOSS_DMG_OUT_K 2) (his souls' Fusion damage counted by
-            combat.c, and boss.c's count of boss hits, agree). The bot reaches the eye about three times before it
-            settles where the spear cannot reach it, so the eye's health is first set to what three spears take (30;
+            combat.c, and boss.c's count of boss hits, agree). The eye's health is first set to what three spears
+            take (30;
             28 for E7's 19 / K 2, 33 for lane B's K 4 and the soul's multiplier as its worth); three landed.
   absorb    The Core-X goes to its target and waits (pose 0x5E). From the platform under it he jumps: it is absorbed
             (pose 0x5F), Samus's Charge Beam bit is set (gEquipment +0xA bit 0, what the spot gives today), and after
@@ -144,6 +145,7 @@ FX_SHELL_STUNS = 0x030066BE                              # boss.c struct Fx +A: 
 SUB_LOADING_ROOM, SUB_PLAYING = 3, 2
 POSE_ABSORBED, POSE_RESTING = 0x5F, 0x5E
 CHARGE_CORE, CHARGE_EYE, CHARGE_SHELL = 0x56, 0x29, 0x28
+CHARGE_FLOOR = (800, 1630)                               # room 1/40: the flat floor (row 27's top, blocks 12-25)
 XP = 0x32                                                # mf PSPRITE_X_PARASITE_CORE_X_OR_PARASITE
 ZAZABI, ZAZABI_PART, HJ_CORE, HJ_SHELL = 0x4B, 0x5A, 0x44, 0x5E
 
@@ -335,21 +337,30 @@ def charge(t, want, r, out):
     t.run(150)
     t.write(SOMA_HP, 16, 9999)      # m8 49: the fight measures his damage on the boss scale, not his survival
     r["xspawn"] = x_from_shell(t, want, CHARGE_CORE, CHARGE_SHELL)
-    to_x(t, 500)                    # back where the ball broke, facing LEFT as then: the bot's back-dash goes right,
-    hold(t, "LEFT", 1)              # away from the dip at the statue's foot (x 286-423, y 1919)
+    to_x(t, 1100, hop=True)         # round 5: onto the flat floor (out of the pit where the ball broke), where
+                                    # range_bot fights (CHARGE_FLOOR)
     # m8-soma-engine-r3 4 (lane E's E10): a new Soma's spear (STR 10, INT 11) takes what Samus's normal missile takes,
-    # numbers.h SOMA_RED_MISSILE, from a boss's sprite as from any other. The bot reaches the eye about three times
-    # before it settles in a corner where the spear does not reach it (measured), so the eye's health is set to what
-    # three landed spears take (30)
+    # numbers.h SOMA_RED_MISSILE, from a boss's sprite as from any other. The eye's health is set to what three
+    # landed spears take (30)
     worth, k = numbers_k("SOMA_RED_MISSILE"), 1
     eye = find(t, CHARGE_EYE, True)
     if eye:
         t.write(SPRITES + eye["i"] * 0x38 + 0x14, 16, min(33, worth * 3 // k))
     d0, b0, hp0 = t.read(SOUL_DEALT, 16), t.read(BOSS + 8, 16), t.read(SOMA_HP, 16)
-    took = kite(t, lambda: find(t, CHARGE_EYE, True) if (find(t, CHARGE_EYE, True) or {}).get("hp") else None, 3000,
-                refill=True)        # m8 49: four spears must land now; the bot misses about half its throws
-    e = r["eye"] = {"frames": took, "dealt": t.read(SOUL_DEALT, 16) - d0, "boss_hits": t.read(BOSS + 8, 16) - b0,
-                    "hp": [hp0, t.read(SOMA_HP, 16)], "core": find(t, CHARGE_CORE)}
+
+    def charge_eye():
+        """Round 5 (m8-soma-engine-r5.md 2.2): the eye while it lives; shut (status bit 15) spears pass it."""
+        e = find(t, CHARGE_EYE, True)
+        if e is None or not e["hp"]:
+            return None
+        return dict(e, shut=bool(e["st"] & 0x8000))
+    # Round 5: range_bot (by the places read each frame) instead of kite's fixed cadence, which was tuned to the
+    # frames lost to his tile copy and missed with them given back (round 4's 8.5: twice in 3,000 frames once the
+    # copy went by DMA).
+    took, throws = range_bot(t, charge_eye, 3000, CHARGE_FLOOR)
+    e = r["eye"] = {"frames": took, "throws": throws, "dealt": t.read(SOUL_DEALT, 16) - d0,
+                    "boss_hits": t.read(BOSS + 8, 16) - b0, "hp": [hp0, t.read(SOMA_HP, 16)],
+                    "core": find(t, CHARGE_CORE)}
     t.shot(os.path.join(out, "charge-1-eye.png"))
     want(took is not None and e["hp"][1] > 0, "eye: the eye outlived the fight or killed him: %r", e)
     e["spear_worth"], e["k"] = worth, k
@@ -565,6 +576,49 @@ def spear_bot(t, target, frames, keep=None, refill=True, room=None, near=120):
         t.keys(kk)
         t.run(1)
         prev = tg
+    t.keys("none")
+    return None, throws
+
+
+def range_bot(t, target, frames, floor, lo=100, window=(100, 360), every=12, turn_at=110, refill=True):
+    """Round 5 (m8-soma-engine-r5.md 2.2): a slow follower that comes to sit on him, whose weak point his spear meets
+    from a few blocks off but not from under it (the Charge Core-X: on him its eye sinks to his knees, under the
+    spear; measured, a spear thrown with the eye 100-360 sub-pixels ahead and 73 above his feet meets it). He faces it
+    and throws (UP+B, a fresh press, at most once in `every` frames) while it is within window ahead; once it is
+    nearer than lo he walks on under it until it is turn_at behind him, and turns. He stays on floor = (x from, x
+    to) (the room's flat part: off it the core's height differs). A target with "shut" set is not thrown at. Every
+    choice is made from where he and the target are this frame, none from frame counts. Returns (frames taken or
+    None, throws)."""
+    held, throws, cross, last = False, 0, None, -999
+    for i in range(frames):
+        tg = target()
+        if tg is None:
+            t.keys("none")
+            return i, throws
+        if refill and t.read(SOMA_MP, 16) < 12:
+            t.write(SOMA_MP, 16, 80)
+        x = t.read(F_X, 16)
+        right = bool(t.read(F_DIR, 16) & 0x10)
+        dx = tg["x"] - x
+        kk = "none"
+        if cross is None and abs(dx) < lo:
+            cross = dx > 0                                  # under it, the way it is
+        if cross is not None:
+            passed = dx < 0 if cross else dx > 0
+            if (passed and abs(dx) >= turn_at) or (x >= floor[1] if cross else x <= floor[0]):
+                cross = None
+            else:
+                kk = "RIGHT" if cross else "LEFT"
+        if cross is None:
+            if (dx > 0) != right:
+                kk = "RIGHT" if dx > 0 else "LEFT"
+            elif not held and not tg.get("shut") and window[0] <= abs(dx) <= window[1] and i - last >= every:
+                kk = "UP+B"
+                last = i
+        held = kk == "UP+B"
+        throws += held
+        t.keys(kk)
+        t.run(1)
     t.keys("none")
     return None, throws
 
