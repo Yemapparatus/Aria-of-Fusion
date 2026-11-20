@@ -368,3 +368,95 @@ floor alignment); a quarter-pixel either way does not change any of the four ans
   FAIL, no SKIP. The three mutation runs of sections 15 and 16 were made again on the final version: FAIL as recorded.
 - Not done: the gun's wall and enemy stop driven on the station; the gun's spark, case, muzzle streak and sounds;
   Valmanway's own whip rule; the air box's one frame of lag (section 12); hardware (nothing ran on hardware).
+
+# The heavy weapon's time (2026-11-19)
+
+## 18. A heavy swing without a lag (`m8-soma-mode.md` 58.2)
+
+`soma-weapon-gfx-mars-demo` failed after the batch of `m8-soma-mode.md` 58: Claimh Solais's turned picture was a frame
+off Aria's, and whether it was turned on where code landed in the ROM (58.2). This piece measured why and removed the
+cause. Spike: `tools/spikes/soma-weapon-timing/timing.py` (the check's image, inputs and runs; per frame from the press
+the turn step Aria shows, read back from its OAM matrix, the station's frame counter and swing clock, and which castle
+frame the station's picture equals; `SW_PROF` images add the scanline at each step of the heavy draw).
+
+### 18.1 When each world shows the picture
+
+| Measured (the check's nine runs, Claimh Solais standing) | Result |
+|---|---|
+| Aria, both bases | the turn step t = f on the frame f read after the press (t = 1 the first), from its matrix (VERIFIED) |
+| The station, vanilla base (the check passed) | no lag in the swing (Fusion's frame counter +1 every frame); its picture equals Aria's on every frame (VERIFIED) |
+| The station, MARS demo base (the check failed) | the press frame's main-loop pass ran past its V-blank (the frame counter stood at f = 1); from f = 2 the station's picture is Aria's of the frame before: a frame **behind**, not ahead (VERIFIED). In the spike's own order (Claimh Solais the first weapon after the hand-over) five lags in one swing (frames 1, 6, 11, 15, 17), each a frame more behind (three at frame 12; later steps share one picture) |
+
+So 58.2's reading was not right: without a lag the station already shows Aria's turn step on Aria's frame (both take
+t = 1 on the press frame's pass and show it on the next frame), and a lag can only put it behind. Fusion's V-blank
+copies OAM every V-blank and a pass that misses one waits for the next (mf `agbmain.c`, `in_game.c`
+`VBlankCodeInGame`, read): from the lag on, his swing clock and body are a frame later too, so no rule for the picture
+alone can make up for it. Showing the picture a frame later on purpose would have put the station a frame behind on
+every swing without a lag (INFERRED from the table). The piece therefore removes the lag.
+
+### 18.2 Where the frame went
+
+Fusion runs the cartridge without the prefetch buffer (mf `init_game.c`: WAITCNT 3/1 wait states, the prefetch bit
+clear; read), so the Thumb loop of `turn32` cost about 24 cycles a pixel (INFERRED: 20 scanlines for 1,024
+pixels). Scanlines after the V-blank's start (1,232
+cycles each, 228 a frame; `SW_PROF`, MARS demo base, the check's runs; VERIFIED):
+
+| Claimh Solais, MARS demo base | Before | After |
+|---|---|---|
+| One part's turn (32 x 32) | about 20 | 10 to 11 |
+| One part unpacked (at a frame change) | about 12 (19 the first time, its border cleared) | 5 |
+| The press frame's heavy draw | about 80 (both parts unpacked, both turned); ended at line 203 (MARS: lag) and 198 (vanilla: no lag) | 23 (both parts unpacked on the frames before); ended at 146 |
+| The heaviest frame of the swing | the press frame | the frame after it (the draw starts at line 151, ends at 173) |
+| t = 11 and on (the angle no longer changes) | 40 a frame | about 1 (the turns are not made again) |
+
+### 18.3 Built
+
+- `src/soma/weapons_iw.s`: `sw_turn_iw` and `sw_unpack_iw`, `turn32`'s loop and `tex_field`'s unpack as ARM code
+  run from IWRAM (six instructions a pixel, the texel load from EWRAM the slow one), the same words in the same places
+  as the cartridge's versions, which stay as the fallback.
+- `src/soma/unit.json` `"iwram"`: **IWRAM 0x03006840-0x03006BFF** (the image 0x03006840-0x03006A3B, 508 bytes). Above
+  lane X's 0x03006800-0x0300683F; inside the IWRAM the soma-in-fusion canary found untouched in vanilla
+  (0x03005630-0x03007BFF); inside MARS's declared free pool (0x03005630-0x030079FF, `ref/mars-fusion-asm`
+  `src/main.s`), which MARS allocates from its bottom only (about 0x170 bytes, `inc/structs.inc`; read); Fusion's
+  start-up clears it (mf `init_game.c`: IWRAM below 0x03007E00). `weapons.c` `sw_iw_ready` copies the image in when
+  the range reads all zero (after every boot and crossing) and calls it only while both sentinel words read right;
+  a range holding something else is left alone and counted (struct Wc +F), and the cartridge's loops run. As the
+  Samus unit's IWRAM code in Aria (`m5-samus-speed.md` 9); each engine's start-up clears IWRAM, so the two never meet.
+- A turn is not made again when the buffer's columns hold its picture already (the same field's content, angle and
+  facing; `tex_field` drops the key of a field it unpacks again).
+- With a heavy weapon in his hands and no swing, the first frame's parts are unpacked, one a frame, so that the press
+  frame only turns them.
+- IWRAM 0x0300659C-0x030065AB, `struct Wc` (lane W's unused reserve after struct Ws): the cache's keys, the fields'
+  unpack counts, +A the last heavy frame ran from IWRAM, +B parts unpacked ahead, +C turns not made, +E copies into
+  IWRAM, +F frames (a heavy draw or an unpack ahead) that found the range foreign. 0x030065B0-0x030065B6: `SW_PROF`'s scanlines (spike images only).
+  No OBJ tile, palette row, patch site or symbol.
+- Spike-only defines: `SW_PROF`, `SW_BURN=n` (n turns of an empty loop on every heavy frame, about 100 to a scanline),
+  `SW_ROM` (the cartridge's loops, nothing unpacked ahead, every turn made: the cost before this piece).
+- The check `soma-weapon-gfx` also asserts that Claimh Solais's turns ran from IWRAM with the range never foreign, and
+  names the castle frame a differing station picture equals. Mutations `lag` (SW_MUT=5: an empty loop of more than a
+  frame on the press frame) and `rom` (SW_MUT=6: the IWRAM copies never used).
+
+### 18.4 Results
+
+| Measured (VERIFIED, this session) | Result |
+|---|---|
+| `soma-weapon-gfx`, `soma-weapon-gfx-mars-demo` | PASS, PASS |
+| The spike, the check's nine runs, both bases | every station frame equals Aria's; no lag in any swing |
+| Margin, MARS demo base (`SW_BURN` on every heavy frame) | +20 scanlines (about 25,000 cycles): no lag; +25: a lag at the frame after the press. Vanilla: +25 no lag. Before: none on MARS (a lag with nothing added); on vanilla the press frame's draw ended 5 lines before MARS's |
+| The lag probe (`notes_1119c.py lag`, the playtest image, MARS demo base, `DEFINE=SW_ROM` for before) | Main Deck room 8 standing 10 lags, crouched 9; Sector 1's tube room standing 7, crouched 1. **After: 0 in all four** |
+| Mutation `lag` | FAIL, FAIL (from frame 1: the station drew nothing while its press frame overran) |
+| Mutations `knife`, `unturned` (run again on this code) | FAIL, FAIL each (all nine runs; the three heavy runs), as in section 6 |
+| Mutation `rom` | FAIL, FAIL (vanilla: the IWRAM assertion; MARS: that and a lag at frame 10 of the crouched swing, a frame behind: the cartridge's loops still lag there with the cache and the unpacking ahead) |
+| Unrelated code moved (padding added to another unit file, then removed) | 0x126 bytes at the end of `amenu.c` (links first: `sw_draw` moved by 0x128): PASS, PASS. 0x80A bytes in `soma_gfx.c` (moved by 0x80C): PASS, PASS |
+| The suite (`make test JOBS=10`, on the final code) | 197 unit tests OK, 247 emulator checks PASS, none skipped |
+| The cartridge's loops (`SW_ROM`) in the same three placements (the spike) | vanilla: equal on every frame each time; MARS demo base: a lag each time, in the crouched swing at frame 9. With `SW_PROF`'s few more instructions the lag came at the standing swing's press frame instead: that path sits on the edge |
+
+**Re-measured at round 4's integration** (`m8-soma-mode.md` 65.2, the spike's default runs, MARS demo base): on 68b45fc
+itself `SW_BURN=2000` gives 30 station frames off Aria's, as on the merged code; there `SW_BURN=1000` gives no lag
+and 1500 a lag. The margin in these runs is about 10 to 15 scanlines, not 20 (VERIFIED, run there); how the +20
+above was run is not written.
+
+**Reading:** with about 20 scanlines spare on the MARS demo base's heaviest frame, the check no longer turns on code
+placement (58.2's builds moved by a few lines; INFERRED). It would fail again if his swing frames grew by about 25,000
+cycles elsewhere: the check then reports the station a frame behind. Not measured: rooms busier than Main Deck room 8,
+heavy weapons other than Claimh Solais and the Hammer in the spike, hardware.

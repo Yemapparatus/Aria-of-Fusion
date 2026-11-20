@@ -189,6 +189,7 @@
       "kind": "longjump",
       "reg": "r3",
       "to": "soma_status_entry",
+      "define": "SOMA_MUT_OLD_PAGE",
       "bases": [
         "mars"
       ],
@@ -198,7 +199,7 @@
           "sha1": "18643f0aa8c7ca601c4d4c4194cfbb02efd40716"
         }
       },
-      "why": "Soma mode (docs/design/m8-soma-mode.md 13): MARS's status update (MARS address 0x0808DF30, nonlinear/item-select.s SamusStatusMenu_Update, called every frame of the pause screen's status page from the bl at MARS address 0x08077160). Its first eight bytes (push {r4-r7, lr}; r2 = gChangedInput; r4 = 0x03001488) are straight code at a function entry, so r3 is free; soma_status_entry (menu.c) re-does them and goes on at 0x0808DF38 for Samus, and shows his page instead while Soma is the hero. MARS base only: vanilla Fusion has no such menu."
+      "why": "Soma mode (docs/design/m8-soma-mode.md 13): MARS's status update (MARS address 0x0808DF30, nonlinear/item-select.s SamusStatusMenu_Update, called every frame of the pause screen's status page from the bl at MARS address 0x08077160). Its first eight bytes (push {r4-r7, lr}; r2 = gChangedInput; r4 = 0x03001488) are straight code at a function entry, so r3 is free; soma_status_entry (menu.c) re-does them and goes on at 0x0808DF38 for Samus, and shows his page instead while Soma is the hero. MARS base only: vanilla Fusion has no such menu. RETIRED 2026-11-19 (the lead: R on the map shows MARS's own page for both heroes; docs/design/m9-soma-menu.md 8): applied only with SOMA_MUT_OLD_PAGE, the soma-menu check's breakage that brings the old page back."
     },
     {
       "name": "soma-pk-tank",
@@ -307,6 +308,44 @@
         }
       },
       "why": "Lane P6, Aria's pictures at the station's item spots (docs/design/m8-soma-pickups.md 15; src/soma/pickups.c): MARS's UpdateTankAnimation (randomizer/tank-majors.s, MARS address 0x08069A98, at vanilla's AnimatedGraphicsUpdateTanks) copies each room slot's next tank frame every 5 frames. At 0x08069AD8, 4-aligned and no branch target inside (the loop's targets are 0x08069A9E, AB0, AB4, AD2 and AE6), its eight bytes (ldr r1, =0x06004A00; lsls r0, r3, #7; adds r1, r0; str r1, [r2, #4]) set the copy's destination; r0 and r1 are loaded there, r2 (DMA3), r3 (the slot) and r4 (its RoomTanks entry) are live. soma_pk_anim_entry draws a slot that shows his picture itself and goes on at 0x08069AE6 (MARS's copy skipped), or re-does the eight bytes and goes on at 0x08069AE0. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard)."
+    },
+    {
+      "name": "soma-pk-event",
+      "engine": "fusion",
+      "at": "0x08087A04",
+      "kind": "longjump",
+      "reg": "r1",
+      "to": "soma_pk_event_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "4886dcd076cbbf4002ee6b1401b5bd511415a3dd"
+        }
+      },
+      "why": "Lane P, round 4: Sector 5's Kagos wake when Soma gains petrification (docs/design/m8-soma-pickups.md 22; src/soma/pickups.c). MARS's CheckEvent (nonlinear/room-states.s, MARS address 0x08087A04), which the room load asks for a room's event sprite data, answers event 0x3A (Fusion's ice missile download: the Kagos of Sector 5 rooms 24 and 39) with 0 always. Its first eight bytes (cmp r0, #0x6D; bhi; adds r1, r0, #0; ldr r3, =@@eventCases), 4-aligned, r0 the event, r1-r3 free; soma_pk_event_entry answers 0x3A from his record (Catoblepas or Cockatrice owned) while he is the hero, and otherwise re-does them (the literal read from 0x08087A38 at run time) and goes on at 0x08087A0C. Images built with --soma-pickups only; MARS bases only (the same eight bytes on mars-demo: one guard)."
+    },
+    {
+      "name": "soma-pk-banner",
+      "engine": "fusion",
+      "at": "0x0802ACDC",
+      "kind": "longjump",
+      "reg": "r1",
+      "to": "soma_pk_banner_entry",
+      "bases": [
+        "mars"
+      ],
+      "define": "SOMA_PICKUPS",
+      "guards": {
+        "mars": {
+          "len": 8,
+          "sha1": "a47b1268f78234301573013fdaad2252339d2b8f"
+        }
+      },
+      "why": "Lane P, round 4: the pickup box's colour and its description pages (docs/design/m8-soma-pickups.md 23; src/soma/pickups.c). Fusion's MessageBanner (0x0802AC24, the same bytes on the vanilla and both MARS bases) ends every pose's update at 0x0802ACDA (ldr r0, =gCurrentSprite; then at 0x0802ACDC, 4-aligned and no branch target: movs r1, #0x36; strh r1, [r0, #2]; movs r1, #0x78; strh r1, [r0, #4]; then pop {r0}; bx r0). soma_pk_banner_entry re-does the eight bytes, calls soma_pk_banner_frame(gCurrentSprite) (his box's fill in a soul's kind's colour; a page turned in place of the first A's close) and goes on at 0x0802ACE4. Here and not in his draw hook because a major's box comes while Fusion does not draw Samus. Images built with --soma-pickups only; MARS bases only (one guard)."
     },
     {
       "name": "soma-x-kind",

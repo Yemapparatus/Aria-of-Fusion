@@ -188,6 +188,17 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 #define JUMP_VY   (-(0x4F400 >> 6))
 #define GRAVITY   (0x3A00 >> 6)
 #define FALL_MAX  (0x60000 >> 6)    /* 6 px/f: ASSUMED, Aria's terminal speed not measured */
+/* Lane O2 (m8-soma-souls.md 10): the dive kick (souls.c). Aria's kick was measured to 6.578 px/f with no cap seen; 8
+ * keeps the floor test's step bounded (ASSUMED). */
+#define DK_VMAX   (8 * 1024)
+#define DK_ON (*(volatile u8 *)0x030065DC)          /* souls.c struct Dk +4, +0xA: read here, not called (the swing's */
+#define DK_BOUNCED (*(volatile u8 *)0x030065DD)     /* frame is within a few cycles of Fusion's: m8-soma-souls.md 12) */
+#define DK_ANY (*(volatile u16 *)0x030065DC)        /* both at once */
+#define DK_MAY (*(volatile u8 *)0x030065E3)         /* +0xB: the kick is allowed (Aria's flag bit 2: a double jump) */
+extern u32 souls_dk_on(void);
+extern u32 souls_dk_try(u32 in, volatile u16 *dir);
+extern void souls_dk_frame(void);
+extern void souls_dk_after(s32 x, s32 y, u32 right);
 #ifdef SOMA_MUT_OLD_CUT       /* the soma-moves check's deliberate breakage: the cut as it was (ASSUMED -1 px/f) */
 #define CUT_VY    (-(0x10000 >> 6))
 #else
@@ -316,6 +327,8 @@ static void air_ctl(u32 in)
 #else
     if (*(volatile u8 *)0x03006142)             /* MV.hippo */
         return;
+    if (DK_BOUNCED)                             /* Lane O2 (souls.c struct Dk +5): after the dive kick's rebound */
+        return;
     if (!(in & KEY_A) && S.vy < CUT_VY) {
         S.vy = CUT_VY;
         MVA = AY_CUT;
@@ -341,6 +354,30 @@ static int scripted(u32 p)
 /* soma-fix: Fusion's ClipdataProcessForSamus reads every row outside the room as air, so a Soma who left the room
  * downwards (tester finding b) fell without limit. Above the top stays air, as Fusion has it; the rows below the
  * bottom edge are solid for Soma, so the room's lower edge is a floor. Left of the room is solid as before. */
+/* Round 4 (m8-soma-engine-r4.md 8, the lag in Sector 3's room of Novas): his update probed Fusion's
+ * ClipdataProcessForSamus a dozen times a frame and cost about twice Samus's own steps (measured in scanlines). A cell
+ * whose collision type is air or solid needs none of that routine's work (mf clipdata.c ClipdataConvertToCollision,
+ * read: CLIPDATA_TYPE_AIR returns the type, CLIPDATA_TYPE_SOLID the type and the solid flag; ClipdataProcessForSamus has
+ * no other effect): its answer is read from the same tables here (gTilemapAndClipPointers +4 pClipCollisions, the
+ * tilemap clip values through Fusion's own table); slopes, hatches and the other types still go through Fusion. The
+ * same answers, sooner. */
+extern const u8 sa_sClipdataTilemapCollisionTypes[];
+u32 soma_clip_kind(s32 ysub, s32 xsub)
+{
+    s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C);
+    u32 c;
+    if ((xsub >> 6) >= w)
+        return 1;                                   /* Fusion: out of the room across, solid */
+    c = (*(const u16 *volatile *)(sa_gBackgroundsData + 0x18))[(ysub >> 6) * w + (xsub >> 6)];
+#ifndef SOMA_MUT_COST_OLD          /* the soma-cost check's breakage: every probe through Fusion, as before round 4 */
+    c = c & 0x8000 ? sa_sClipdataTilemapCollisionTypes[c & 0x7FFF]
+                   : (*(const u8 *volatile *)(sa_gTilemapAndClipPointers + 4))[c];
+    if (c <= 1)
+        return c;                                   /* CLIPDATA_TYPE_AIR, CLIPDATA_TYPE_SOLID */
+#endif
+    return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
+}
+
 static int solid(s32 ysub, s32 xsub)
 {
     if (xsub < 0)
@@ -349,7 +386,7 @@ static int solid(s32 ysub, s32 xsub)
         return 0;
     if (SA_MUTATE != 3 && ysub >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64)
         return 1;
-    return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
+    return (int)soma_clip_kind(ysub, xsub);
 }
 
 /* The side probes at column xs, from `low` sub-pixels above the feet up to the head. On the ground low is the step
@@ -602,11 +639,16 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
     u32 k, touched = 0, landed = 0, any, armour;
+#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
+#else
+    u8 need = WEAK_BEAM;
+#endif
     extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);
     extern u32 boss_any_weapon(u32 slot);
     extern void boss_any_weapon_hit(void);
     extern void boss_not_weak(u32 slot);
+    extern u32 sc_gate_behind(volatile u8 *s);
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -627,6 +669,9 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             continue;
         if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
             continue;
+        if (sp[0x1D] == 0x0F && sc_gate_behind(sp))
+            continue;                       /* m8-soma-souls.md 7.4 (combat.c): no swing meets a gate's switch from
+                                             * behind its gate (the lead's wave-gate rule) */
         weak = sa_ProjectileGetSpriteWeakness((u8)i);
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
@@ -649,6 +694,10 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if (any)
             boss_any_weapon_hit();
         landed++;
+        {
+            extern void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b);
+            soma_efx_hit((u32)i, l, r, t, b);   /* m8-soma-mode.md 63 (elemfx.c): Aria's element hit graphic */
+        }
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = W.atk + W.frac[i];
         W.frac[i] = (u8)(dmg % k);
@@ -1117,6 +1166,51 @@ static void pull_frame(s32 *px, s32 *py)
     *py = y;
 }
 
+/* Round 4 (the lead, 2026-11-18: "Soma can't attack while hanging from a ladder or a ledge, he should be able to, as
+ * Samus does"; 2026-11-19: "Add ladder and ledge attacking"; m8-soma-engine-r4.md 9). Samus (mf samus.c, read): on a
+ * wall ladder her shot turns her away from the wall (SamusHangingOnVerticalLadder: direction to the opposite, pose
+ * SHOOTING_ON_VERTICAL_LADDER) and she stays on it; on a ceiling ladder she shoots in her facing
+ * (SamusHangingOnHorizontalLadder); hanging on a ledge she cannot shoot (SamusHangingOnLedge has no test). His: B (or
+ * UP+B, the red soul's throw, or the swing when the throw is refused, as in the air) on a ladder or a ledge starts his
+ * attack in the air's stance where he holds on: on a wall ladder and **on a ledge (a Reading: Samus has no attack
+ * there)** he turns away from the wall for it and back to it after, on a ceiling ladder he keeps his facing. While the
+ * attack state runs he holds still (no climb, no letting go), as her shooting poses do. Not during a pull-up.
+ * LAD.lastDir (only the ceiling ladder's own use otherwise) keeps the facing to turn back to. Returns 1 while an attack
+ * holds him. */
+static u32 lad_attack(u32 in, u32 nw)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    u32 face = d->direction & (KEY_RIGHT | KEY_LEFT);
+    if (LAD.kind == LAD_PULL)
+        return 0;
+    if (sc_busy()) {
+        S.vx = 0;
+        S.vy = 0;
+        return 1;
+    }
+    if (LAD.kind != LAD_CEIL && LAD.lastDir) {
+        d->direction = LAD.lastDir;             /* the attack is over: back to the wall */
+        LAD.lastDir = 0;
+    }
+    if (!(nw & KEY_B))
+        return 0;
+    if (LAD.kind != LAD_CEIL) {
+        LAD.lastDir = (u8)(d->direction & (KEY_RIGHT | KEY_LEFT));
+        d->direction = (u16)(face ^ (KEY_RIGHT | KEY_LEFT));
+    }
+    if (in & KEY_UP) {
+        if (sc_soul_throw(0) == 2) {
+            FT.noRed++;
+            swing_start(1);
+        }
+    } else {
+        swing_start(1);
+    }
+    S.vx = 0;
+    S.vy = 0;
+    return 1;
+}
+
 static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -1307,6 +1401,35 @@ struct Zaz {                /* at 0x03006790 */
 #define GUARD_BLUE (*(volatile u8 *)0x030061C5)     /* +1 the blue soul equipped */
 #define BLUE_BUER 4
 #define SPOSE_GRABBED_BY_ZAZABI 0x3C
+
+/* ---- Round 4: Yakuza's grab (the lead, 2026-11-19: "Hold, wiggle free"; 00-lead-directives.md "round 4's lane
+ * questions"; m8-soma-bosses.md 9.10) ----
+ * Fusion (mf sprite_util.c SSC_YAKUZA_CAN_GRAB, yakuza.c, samus.c SamusGrabbedByYakuza, read; measured with Samus,
+ * m8-soma-bosses.md 9.10): Yakuza's legs meeting the body from below ask SPOSE_GRABBED_BY_YAKUZA; Yakuza then writes
+ * her place every frame (its x, 3 blocks under it), lifts her for 200 frames, holds her high for 60, slams her down (150
+ * energy and a hurt request when the floor meets her) and lets go; 3 energy every 16 frames all the while. Her way out:
+ * each newly pressed LEFT or RIGHT adds 11 to a counter (and turns her that way), each other frame takes 1 off; once
+ * it is over 128 she is let go in mid-air with 48 frames of invincibility, and Yakuza, seeing her pose change, lets go.
+ * Here the request is honoured and the same rule frees him: held where Yakuza puts him, Fusion's pose kept so Yakuza
+ * goes on as with Samus; its drain is charged to his HP by life.c's rule (m8-soma-mode.md 58) and the slam's hurt by
+ * his ordinary hurt, which also ends the hold. Before round 4's answer the request was dropped, and Yakuza grabbed and
+ * let go every 50 frames or so while he stood under it. State at 0x030066E8-0x030066EF (lane B's reserve;
+ * 0x030066C8 on lane B's branch, which elemfx.c's struct Efx takes: moved by round 4's integration, m8-soma-mode.md 65.12;
+ * m3-heroes.md 6). */
+struct Yg {                 /* at 0x030066E8 */
+    u8 on;                  /* +0 held */
+    u8 grabs;               /* +1 grabs */
+    u8 frees;               /* +2 wiggled free */
+    u8 slams;               /* +3 let go by the slam's hurt (or his death) */
+    u8 count;               /* +4 Fusion's wiggle counter (gSamusData.counter in SamusGrabbedByYakuza) */
+    u8 presses;             /* +5 LEFT or RIGHT presses counted this hold */
+    u16 frames;             /* +6 frames held this hold */
+};
+#define YG (*(volatile struct Yg *)0x030066E8)
+#define SPOSE_GRABBED_BY_YAKUZA 0x40
+#define YAK_FREE 128                /* mf SamusGrabbedByYakuza: CONVERT_SECONDS(2.f + 2.f / 15) */
+#define YAK_PRESS 11                /* CONVERT_SECONDS(1.f / 6 + 1.f / 60) a press */
+#define YAK_IFRAMES 48              /* TWO_THIRD_SECOND + CONVERT_SECONDS(2.f / 15) */
 #define FORCED_BOMB_RIGHT 10
 #define FORCED_BOMB_LEFT 12
 #define BAT_V 2048                  /* 2 px a frame */
@@ -1596,11 +1719,39 @@ static void hop_begin(u32 in, volatile struct SamusData *d)
 #define SUB_DY (26 * 4)             /* and 26 px above them (0x1A), his head */
 
 /* A liquid at a point: Fusion's water, lava or acid (its own test), else 0. */
+/* Round 4 (m8-soma-engine-r4.md 8): his three liquid probes a frame cost about a scanline through Fusion's
+ * ClipdataCheckCurrentAffectingAtPosition (measured). For a cell with no behaviour (mf clipdata.c, read) Fusion's answer
+ * is the room's alone: a liquid when the room has a background 0 and its damaging effect is water, lava, heat-and-lava
+ * or acid (1 to 4) and the point is at or below the effect line (gEffectYPosition); that is read here. Any other cell
+ * (water blocks, ladders, elevators) still goes through Fusion. What that routine also leaves in
+ * gCurrentAffectingClipdata is not left by this path: every reader of it in Fusion calls the routine first (mf
+ * ClipdataProcess, read). The tables are at the same places on the MARS bases (compared in the images). */
+extern const u16 sa_sClipdataTilemapBehaviorTypes[];
 static u32 liquid(s32 ysub, s32 xsub)
 {
     u32 h;
+#ifdef SOMA_PROF_NO_LIQUID          /* (spike only: the probes' cost, measured by leaving them out) */
+    return 0;
+#endif
     if (ysub < 0 || xsub < 0)
         return 0;
+#ifndef SOMA_MUT_COST_OLD
+    {
+        s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), hb = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+        u32 c, e;
+        if ((xsub >> 6) >= w || (ysub >> 6) >= hb)
+            return 0;                                   /* Fusion: out of the room, no hazard */
+        c = (*(const u16 *volatile *)(sa_gBackgroundsData + 0x18))[(ysub >> 6) * w + (xsub >> 6)];
+        c = c & 0x8000 ? sa_sClipdataTilemapBehaviorTypes[c & 0x7FFF]
+                       : (*(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8))[c];
+        if (c == 0) {
+            e = *(volatile u8 *)(0x030000A4 + 0x14);    /* gCurrentRoomEntry.damagingEffect */
+            if (!*(volatile u8 *)(0x030000A4 + 1) || e == 0 || e > 4)  /* .bg0Prop */
+                return 0;
+            return *(volatile u16 *)0x03000044 <= (u32)ysub;           /* gEffectYPosition */
+        }
+    }
+#endif
     h = (u32)sa_ClipdataCheckCurrentAffectingAtPosition((u16)ysub, (u16)xsub) & 0xFF;
     return h == HZ_WATER || h == HZ_LAVA || h == HZ_ACID;
 }
@@ -1661,6 +1812,45 @@ static u32 zaz_held(volatile struct SamusData *d)
     return SPOSE_NONE;
 }
 
+/* One frame held by Yakuza (soma_update; the rule above struct Yg): Samus's handler, SamusGrabbedByYakuza, for him.
+ * nw: the keys newly pressed this frame (Fusion's gChangedInput). */
+static u32 yak_held(volatile struct SamusData *d, u32 nw)
+{
+    if (YG.count > YAK_FREE) {      /* free: in mid-air where Yakuza held him, falling from the next frame */
+        YG.on = 0;
+        YG.frees++;
+        YG.count = 0;
+        d->invincibilityTimer = YAK_IFRAMES;
+        S.vx = 0;
+        S.vy = 0;
+        S.grounded = 0;
+        d->pose = SPOSE_MID_AIR;    /* Yakuza sees it and lets go (mf YakuzaUpdateGrabbedSamus) */
+        d->standingStatus = STANDING_MID_AIR;
+        return SPOSE_NONE;
+    }
+    YG.frames++;
+    if (nw & (KEY_RIGHT | KEY_LEFT)) {
+        YG.count = (u8)(YG.count + YAK_PRESS);
+        YG.presses++;
+        d->direction = (u16)(nw & (KEY_RIGHT | KEY_LEFT));
+        S.face = (u8)d->direction;
+    } else if (YG.count) {
+        YG.count--;
+    }
+    S.vx = 0;
+    S.vy = 0;
+    S.grounded = 0;
+    S.x = (s32)d->xPosition << 8;   /* where Yakuza put him (its x, 3 blocks under it) */
+    S.y = (s32)d->yPosition << 8;
+    S.lastx = d->xPosition;
+    S.lasty = d->yPosition;
+    d->pose = SPOSE_GRABBED_BY_YAKUZA;
+    d->xVelocity = 0;
+    d->yVelocity = 0;
+    d->standingStatus = STANDING_MID_AIR;
+    return SPOSE_NONE;
+}
+
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
  * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
  * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
@@ -1672,6 +1862,37 @@ u32 soma_breath_ok(void)
            && !sc_busy() && (S.move == 0 || (S.move == 1 && !row_solid(S.x >> 8, (S.y >> 8) - HEIGHT)));
 }
 
+#ifdef SOMA_PROF
+/* Round 4 (m8-soma-engine-r4.md 8), test images only (the spike tools/spikes/soma-mode/nova_lag.py builds with it): the
+ * scanlines (VCOUNT, 1232 cycles each) his update, its swing and its souls' step take, last and most, in lane E's
+ * round-3 reserve 0x030067F0-0x030067FB (the canary range of soma-bdcancel and soma-uppose: never in their images). */
+#define PROF ((volatile u8 *)0x030067F0)
+#define VCOUNT (*(volatile u16 *)0x04000006)
+static u32 prof_lines(u32 v0) { u32 v1 = VCOUNT; return (v1 + 228 - v0) % 228; }
+u32 soma_update_inner(void);
+#define PROF_MARK(i) (PROF[8 + (i)] = (u8)prof_lines(PROF[15]))   /* (+0xF: the update's first line) */
+u32 soma_update(void)
+{
+    u32 v0 = PROF[15] = (u8)VCOUNT, r = soma_update_inner(), n = prof_lines(v0);
+#ifdef SOMA_PROF_BURN               /* (spike only: the frame's margin, found by burning N more scanlines here) */
+    while (S.on && prof_lines(v0) < n + SOMA_PROF_BURN)
+        ;
+#endif
+    PROF[0] = (u8)n;
+    if (n > PROF[1])
+        PROF[1] = (u8)n;
+    return r;
+}
+#define soma_update soma_update_inner
+#define PROF_SWING() do { u32 pv0 = VCOUNT; swing_step(); PROF[2] = (u8)prof_lines(pv0); \
+                          if (PROF[2] > PROF[3]) PROF[3] = PROF[2]; } while (0)
+#define PROF_SOULS() do { u32 pv0 = VCOUNT; sc_souls_step(); PROF[4] = (u8)prof_lines(pv0); \
+                          if (PROF[4] > PROF[5]) PROF[5] = PROF[4]; } while (0)
+#else
+#define PROF_SWING() swing_step()
+#define PROF_SOULS() sc_souls_step()
+#define PROF_MARK(i) ((void)0)
+#endif
 u32 soma_update(void)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -1691,8 +1912,8 @@ u32 soma_update(void)
         return sa_SamusUpdate();
     }
     if (nw & 0x0004) {      /* m9 his menu (amenu.c): SELECT pauses on the station's map, as START does for Samus */
-        extern void soma_select_pause(void);
-        soma_select_pause();
+        extern void soma_dg_select(u32 held);
+        soma_dg_select(in); /* Lane D (doppel.c): UP+SELECT the map, SELECT swaps his two sets */
     }
 #ifndef SOMA_MUT_NO_DATA_COPY       /* the soma-fixes-1119b check's breakage: Fusion's copy stays stale */
     /* The lead's fourth notes (2026-11-19): a jump from a Zoro cocoon in Sector 2 room 46 gained no height. Fusion's
@@ -1700,9 +1921,16 @@ u32 soma_update(void)
      * the frame began, which it reads from gSamusDataCopy; Samus's SamusCopyData fills that at the start of her
      * update and nothing filled it for him, so a stale copy from higher up the room cancelled every jump. As hers. */
     {
+        /* (round 4, m8-soma-engine-r4.md 8: a word at a time, the same bytes; both structs are word-aligned and
+         * sizeof(struct SamusData) is 0x2C) */
         u32 i;
+#ifndef SOMA_MUT_COST_OLD
+        for (i = 0; i < sizeof(struct SamusData) / 4; i++)
+            ((volatile u32 *)&sa_gSamusDataCopy)[i] = ((volatile u32 *)d)[i];
+#else
         for (i = 0; i < sizeof(struct SamusData); i++)
             ((volatile u8 *)&sa_gSamusDataCopy)[i] = ((volatile u8 *)d)[i];
+#endif
     }
 #endif
     { extern void soma_snd_frame(void); soma_snd_frame(); }   /* m4 sound (sound.c): delayed voices, his death sounds */
@@ -1758,16 +1986,33 @@ u32 soma_update(void)
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
         s32 ox = S.x, oy = S.y;         /* m8-soma-engine-r3 2: his place before, for his souls (sc_room_moved) */
+        /* Round 4 (the lead, 2026-11-19: "Soma's position seems to reset when going through vertical room transitions,
+         * this is making it hard to make some jumps"; m8-soma-engine-r4.md 4). Fusion's door puts the body at the door's
+         * own arrival point (mf RoomReset: x the door's, y the door's less the offset kept at a hatch) and keeps its
+         * speed (nothing of the door's path writes gSamusData's velocities; measured: Samus falls through Sector 1 room
+         * 21's pit into room 51 at -156 and goes on at -162). This re-seed zeroed his: arriving at rest in a vertical
+         * door's row, Fusion sent him straight back through the door (as it does Samus put there at rest, measured),
+         * so a jump up through one fell back and a fall restarted from rest. At a door (the room changed under him, his
+         * state already seeded) his speed, his fall's second acceleration and the Hippogryph's rise go on, as Aria's
+         * player entity keeps its own across a room's edge. */
+        u32 door = S.init && (*(volatile u8 *)0x0300002C != *(volatile u8 *)0x030067C4
+                              || *(volatile u8 *)0x0300002D != *(volatile u8 *)0x030067C5);
+        /* (mf gCurrentArea, gCurrentRoom against combat.c struct Door +0, +1: the room he was last placed in) */
+#ifdef SOMA_MUT_VDOOR_RESET         /* the soma-vdoor check's breakage: a door stops him, as before round 4 */
+        door = 0;
+#endif
         S.x = (s32)d->xPosition << 8;
         /* soma-fix: a position above the room (an elevator rides in from y < 0) is a small negative number. */
         S.y = (s32)(d->yPosition >= 0xC000 ? (s32)d->yPosition - 0x10000 : (s32)d->yPosition) << 8;
-        S.vx = 0;
-        S.vy = 0;
+        if (!door) {
+            S.vx = 0;
+            S.vy = 0;
+            MV.hippo = 0;
+            MV.hippoUsed = 0;
+        }
         S.init = 1;
         MV.trail = 0;               /* m5: a room load ends a move's afterimages and the Hippogryph rise */
         BDC.flag = 0;               /* m8-soma-engine-r3 1: and Aria's back-dash flag */
-        MV.hippo = 0;
-        MV.hippoUsed = 0;
         LAD.kind = 0;               /* m8: a room load ends a ladder */
         {
             extern void sc_room_moved(s32 ox, s32 oy);
@@ -1797,6 +2042,7 @@ u32 soma_update(void)
     {
         /* soma-life: Samus's kit at the arrival and the room's own damage (heat, cold, lava, acid). A pose request
          * goes back to Fusion as SamusUpdate's would (mf SamusUpdatePhysics makes it through the pointer table). */
+        PROF_MARK(0);
         u32 req = soma_life_frame();
         if (req != SPOSE_NONE)
             return req;
@@ -1805,7 +2051,14 @@ u32 soma_update(void)
     if (ZG.on)
         return zaz_held(d);
 #endif
+#ifndef SOMA_MUT_YAKUZA_GRAB_DROP
+    if (YG.on && d->pose != SPOSE_GRABBED_BY_YAKUZA)
+        YG.on = 0;                  /* Samus's code ran the body in between (a swap) and the hold ended there */
+    if (YG.on)
+        return yak_held(d, nw);
+#endif
 
+    PROF_MARK(1);
     x = S.x;
     y = S.y;
 #ifndef SOMA_MUT_HATCH_LIFT     /* the soma-hatch check's deliberate breakage: the old lift through a shut hatch */
@@ -1936,7 +2189,10 @@ u32 soma_update(void)
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
     /* m8: on a ladder his frame is the ladder's (ladder_frame); the attack state and the thrown souls run on. */
     if (LAD.kind && !S.knock && !S.frozen) {
-        ladder_frame(&x, &y, in, nw);
+#ifndef SOMA_MUT_LADDER_NO_ATTACK   /* the soma-ladder check's breakage (part B): B does nothing on a ladder, as before */
+        if (!lad_attack(in, nw))
+#endif
+            ladder_frame(&x, &y, in, nw);
         swing_step();
         sc_souls_step();
         S.attack = W.t;
@@ -1945,6 +2201,7 @@ u32 soma_update(void)
     LAD.kind = 0;
 #endif
 
+    PROF_MARK(2);
     /* Horizontal intent. */
     if (S.knock) {
         S.move = 0;
@@ -1966,6 +2223,26 @@ u32 soma_update(void)
             if (S.kk == KK_FLINCH)
                 S.vx = rest(S.vx, SOMA_FLINCH_DEC);    /* m5: on the ground the walk runs out (numbers.h) */
         }
+        if (S.knock == KNOCK_AIR && (nw & KEY_A)) {
+            /* Lane O2 (m8-soma-souls.md 8): Zombie Officer. A newly pressed in the air knockback ends it, as Aria's
+             * knockback state does (souls.c): vertical speed and its second acceleration 0, this frame's knockback
+             * slowing, the jump's sound; this frame's A is spent (no double jump on it). */
+            extern u32 souls_zombie_officer(void);
+            extern void soma_snd(u32 ev);
+            if (souls_zombie_officer()) {
+                S.knock = 0;
+                S.vy = 0;
+                MV.ay = 0;
+                S.vx = rest(S.vx, SOMA_KNOCK_AIR_DEC);
+                nw &= (u16)~KEY_A;
+                DK_MAY = 1;             /* Aria's recovery sets flag bit 2 (|= 6): the dive kick is allowed after it */
+                soma_snd(1);            /* his jump's sound: Aria's 0xB9 (sound.c SONG_JUMP) */
+            }
+        }
+    } else if (DK_ON) {
+        /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick, as Aria's state 7: no control, no attack, no jump */
+        souls_dk_frame();
+        nw &= (u16)~(KEY_A | KEY_B | KEY_L);
 #ifndef SC_MUT_WALK_ON      /* the soma-combat check's deliberate breakage: he keeps walking through a swing (the old fault) */
     } else if (locked && sc_ground_lock()) {
         /* stage 4: the attack state on the ground. Aria does not continue the walk: the stored velocity slides to rest
@@ -2118,6 +2395,7 @@ u32 soma_update(void)
                 MV.hippoUsed = 1;
 #ifndef SOMA_MUT_HIPPO_OLD          /* the soma-hippo check's breakage: the Hippogryph as before m8 42 */
                 S.djUsed = 0;                   /* m8 42: the double jump comes back (Aria's mask 0xFFEFFBFB) */
+                DK_MAY = 0;                     /* Lane O2: that mask clears bit 2 too: no dive kick until a double jump */
                 MV.ay = 0;                      /* m8 42: Aria sets its second acceleration (+0x54) to 0, read */
 #endif
                 MV.trail = 2;
@@ -2135,6 +2413,9 @@ u32 soma_update(void)
                 S.djUsed = 0;
                 MV.ay = 0;                  /* m5: Aria's second acceleration is 0 at a jump */
                 { extern void soma_snd(u32 ev); soma_snd(1); }   /* m4 sound (sound.c): his jump */
+            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && souls_dk_try(in, &d->direction)) {
+                /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick (Kicker Skeleton switched on), before the air
+                 * slide it overrides (the lead, 2026-11-19) */
 #if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_AIR_SLIDE)  /* the soma-mode check's breakage: no mid-air slide */
             } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && (S.abil & 2)) {
                 /* m8 (the lead, 2026-11-17: the raised one-block holes, m8-soma-mode.md 4.1 idea A): DOWN+A in the air
@@ -2153,6 +2434,7 @@ u32 soma_update(void)
             } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
                 S.vy = DJ_VY;
                 S.djUsed = 1;
+                DK_MAY = 1;                 /* Lane O2: the dive kick from here on (Aria's sub_080190E0 sets bit 2) */
                 MV.ay = 0;                  /* m5: as at a jump (ASSUMED; the double jump's top fits it) */
 #ifndef SOMA_MUT_HIPPO_OLD
                 MV.hippoUsed = 0;           /* m8 42: and the Hippogryph comes back (cvaos sub_080190E0) */
@@ -2200,8 +2482,8 @@ u32 soma_update(void)
             }
         }
     }
-    swing_step();
-    sc_souls_step();
+    PROF_SWING();
+    PROF_SOULS();
     S.attack = W.t;
     PAN.dash = (u8)dash;
     if (dash && !pan_was) { extern void soma_snd(u32 ev); soma_snd(8); }  /* m8 38: Aria's 0x9A as his dash begins */
@@ -2212,12 +2494,23 @@ u32 soma_update(void)
         PAN.fast = 0;                   /* a walk, or slower than one: the run-out's 25 plays to its end */
     }
 
+    PROF_MARK(3);
     /* Horizontal move, then the side probes. stage 4: the move is by the velocity the frame before stored (pv), as
      * Aria moves (measured: the first frame of a walk sets the velocity and moves nothing); the velocity stored now
      * is put to rest when a wall is right ahead of it, so that walking into a wall reads as standing, as before. */
     {
         s32 low = S.grounded ? STEP : 4, k;
         nx = x + pv;
+#if !defined(SOMA_MUT_WATER_NONE) && !defined(SOMA_MUT_WATER_FAST)
+        /* Round 4 (the lead, 2026-11-18: "Soma doesn't seem to slow down in water"; 2026-11-19: "Fix water slowdown";
+         * m8-soma-engine-r4.md 7). Aria's rule with Skula (m8 32: the walk as on land, only the sinking slowed) left his
+         * walk in water his walk on land. **Reading:** his body in a liquid without Skula (his lower probe, as at the
+         * last ordinary frame) moves across at half his speed, as Fusion's water halves Samus's without the Gravity
+         * Suit (mf SamusUpdatePhysics: xVelocityCap, xAcceleration and the mid-air caps halved, read); the sinking stays
+         * Aria's; with Skula nothing changes. The stored speed is his own (Aria's figures); only the move is halved. */
+        if (WT.wet && WT.yellow != YELLOW_SKULA)
+            nx = x + (pv >> 1);
+#endif
         if (dash) {
             /* m8 30: what his dashing body meets this frame breaks first, so the dash runs on through it (Fusion
              * breaks her blocks at her moved body's edges before her collision pushes her out) */
@@ -2262,6 +2555,7 @@ u32 soma_update(void)
         }
     }
 
+    PROF_MARK(4);
     /* Vertical: gravity, then floor or ceiling. y is the lowest air sub-pixel row of the feet; the floor is y + 1. */
     {
         s32 was = S.grounded, k, f;
@@ -2300,8 +2594,8 @@ u32 soma_update(void)
             }
 #endif
         }
-        if (S.vy > FALL_MAX)
-            S.vy = FALL_MAX;
+        if (S.vy > FALL_MAX && (!DK_ON || S.vy > DK_VMAX))  /* Lane O2: Aria's kick passes 6 px/f (souls.c) */
+            S.vy = DK_ON ? DK_VMAX : FALL_MAX;
         ny = y + S.vy;
         S.grounded = 0;
         if (S.onSprite && S.vy >= 0 && !row_solid(x >> 8, (y >> 8) + 1)) {
@@ -2347,6 +2641,14 @@ u32 soma_update(void)
             }
         } else {
             f = (ny >> 8) - H;
+#ifndef SOMA_MUT_HIPPO_NO_BLOCKS    /* the soma-hippo check's breakage (part S): the rise breaks nothing, as before */
+            if (MV.hippo) {
+                /* round 4 (m8-soma-engine-r4.md 5): the Hippogryph's rise breaks the Speed Booster blocks it meets
+                 * from below (combat.c sc_hippo_blocks), before the ceiling test, so it rises on through them */
+                extern void sc_hippo_blocks(s32 xc, s32 ys);
+                sc_hippo_blocks(x >> 8, f);
+            }
+#endif
             if (row_solid(x >> 8, f)) {
                 S.ceil++;
                 for (k = 1; k < 64; k++)
@@ -2377,6 +2679,7 @@ u32 soma_update(void)
 #endif
 #endif
 placed:
+    PROF_MARK(5);
     /* m5: Aria's knockback in mid-air slows by 1/128 px a frame; from the landing frame on by 0.1875 px a frame, with
      * the landing's 28 + 6 frames without control (numbers.h). */
     if (S.knock == KNOCK_AIR) {
@@ -2397,9 +2700,12 @@ placed:
         d->invincibilityTimer = 2;
 #endif
     S.face = (u8)d->direction;
+    if (DK_ANY || (S.knock && S.kk == 5))   /* Lane O2: the dive kick's landing, box, rebound (souls.c KK_KICK_LAND) */
+        souls_dk_after(x >> 10, y >> 10, (d->direction & KEY_RIGHT) != 0);
     if (S.grounded) {
         MV.ay = AY_GROUND;              /* m5: Aria keeps -1/16 on the ground (cvaos sub_08018020) */
         S.djUsed = 0;                   /* m5: the double jump comes back on the ground, not only at a jump */
+        DK_MAY = 0;                     /* Lane O2: and the dive kick goes (a landing clears Aria's bit 2) */
     }
     /* m5: the Hippogryph rise lasts its animation; landing ends it and gives it back. */
     if (MV.hippo && --MV.hippo == 0 && MV.trail == 2)
@@ -2495,6 +2801,38 @@ void soma_set_pose(u8 pose)
         if (!(pose == SPOSE_HURT_REQUEST && *(volatile u16 *)&sa_gEquipment == 0))
             return;                 /* nothing else moves him while it holds him */
         ZG.on = 0;                  /* eaten: his death goes on below */
+    }
+#endif
+#ifndef SOMA_MUT_YAKUZA_GRAB_DROP   /* soma-boss-yakuza's breakage (step grab): the grab is dropped, as before */
+    if (pose == SPOSE_GRABBED_BY_YAKUZA && !S.dying && !ZG.on) {
+        extern void sc_bat_end(void);
+        YG.on = 1;
+        YG.grabs++;
+        YG.count = 0;
+        YG.presses = 0;
+        YG.frames = 0;
+        if (BAT.phase) {
+            sc_bat_end();
+            BAT.phase = 0;
+        }
+        sc_cancel();
+        S.vx = 0;
+        S.vy = 0;
+        S.knock = 0;
+        S.frozen = 0;
+        S.move = 0;
+        S.moveT = 0;
+        LAD.kind = 0;
+        MV.hippo = 0;
+        sa_gSamusData.pose = SPOSE_GRABBED_BY_YAKUZA;
+        return;
+    }
+    if (YG.on) {
+        if (pose != SPOSE_HURT_REQUEST)
+            return;                 /* nothing else moves him while it holds him */
+        YG.on = 0;                  /* the slam (or the drain's last HP): his hurt or his death goes on below */
+        YG.slams++;
+        sa_gSamusData.pose = SPOSE_MID_AIR;
     }
 #endif
     /* soma-life: a request made by Fusion's damage routine while life.c measures the hit; it is made again after. */
@@ -2610,6 +2948,20 @@ void soma_set_pose(u8 pose)
          * and is pushed away from it from the next frame on (soma_update). On the ground the flinch no longer stops
          * him at once: the walk runs out under it, as in Aria. SOMA_MUT_AIR_FLINCH (the soma-knock check's deliberate
          * breakage) gives back the old flinch everywhere. */
+        {
+            /* Lane O2 (m8-soma-souls.md 8): Iron Golem. An ordinary hit (not Fusion's push without damage) takes his HP
+             * (above) and leaves him in his state, with Aria's 30 frames of invincibility; not while he is the Giant
+             * Bat (Aria tests the bat's flag with it). Fusion's contact code turned him to face the sprite: he keeps
+             * his own facing, as in Aria. */
+            extern u32 souls_iron_golem(void);
+            if (pose == SPOSE_HURT_REQUEST && !BAT.phase && souls_iron_golem()) {
+                sa_gSamusData.direction = S.face;
+                S.hurts++;
+                { extern void soma_snd(u32 ev); soma_snd(3); }
+                sa_gSamusData.invincibilityTimer = SOMA_IG_IFRAMES;
+                return;
+            }
+        }
         if (pose == SPOSE_KNOCKBACK_REQUEST || SOMA_HURT_PUSH) {
             S.vx = (sa_gSamusData.direction & KEY_RIGHT) ? -KNOCK_VX : KNOCK_VX;
             S.vy = KNOCK_VY;
@@ -2637,14 +2989,28 @@ void soma_set_pose(u8 pose)
 
 void soma_velocity_position(void)
 {
+#ifdef SOMA_PROF                    /* round 4, test images only: Samus's own step's scanlines (+8) while she is the hero */
+    u32 v0 = VCOUNT;
+#endif
     if (!S.on || S.ride)
         sa_SamusUpdateVelocityPosition();
+#ifdef SOMA_PROF
+    if (!S.on)
+        PROF[8] = (u8)prof_lines(v0);
+#endif
 }
 
 void soma_check_collisions(void)
 {
+#ifdef SOMA_PROF                    /* and her collision step's (+9) */
+    u32 v0 = VCOUNT;
+#endif
     if (!S.on || S.ride)
         sa_SamusCheckCollisions();
+#ifdef SOMA_PROF
+    if (!S.on)
+        PROF[9] = (u8)prof_lines(v0);
+#endif
 }
 
 void soma_draw_distance(void)

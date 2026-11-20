@@ -271,6 +271,10 @@ void soma_take_damage(u32 kb, u32 slot, u32 mult)
         return;
     }
     SOMA_LAST_ENERGY = (u16)e0;         /* nothing left for soma_set_pose's own measure */
+    {                                   /* Lane O2 (souls.c, m8-soma-souls.md 11): Arc Demon's MP for the hit */
+        extern void souls_hurt(u32 cost);
+        souls_hurt(cost);
+    }
     if (L.poseReq)
         soma_set_pose(L.poseReq);
 }

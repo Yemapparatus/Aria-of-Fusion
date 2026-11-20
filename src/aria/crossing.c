@@ -57,6 +57,8 @@ s32 aria_slot_header(s32 slot, s32 index);
 void aria_new_game_player(void);
 void aria_set_event_flag(s32 flag);
 void aria_soma_init(void *entity);
+void aria_dg_boot(void);                    /* doppel.c (Lane D) */
+void aria_dg_status(u8 *st);
 
 /* Engine RAM (symbols.txt). */
 extern volatile u8 aria_game_mode, aria_game_mode_stage, aria_game_mode_sub;
@@ -404,8 +406,7 @@ static void soma_native_store(void)
         return;
     for (i = 0; i < 0x190; i++)
         p[i] = blk[i];
-    for (i = 0x190; i < SR_PAYLOAD; i++)
-        p[i] = 0;
+    aria_dg_status(p + 0x190);                      /* Lane D: the other set (doppel.c), the rest zeros */
     c = sr_crc16(p, SR_PAYLOAD);
     b[0] = 2; b[1] = 1; b[2] = (u8)SR_PAYLOAD; b[3] = (u8)(SR_PAYLOAD >> 8); b[4] = (u8)c; b[5] = (u8)(c >> 8);
     b[6] = 0xA0;
@@ -499,6 +500,7 @@ void aria_player_init(void *entity)
 {
     unsigned st = aria_game_mode_stage;
 
+    aria_dg_boot();                                 /* Lane D: his two sets from his record, once a boot (doppel.c) */
     if (aria_game_mode == GAME_MODE_IN_GAME && (st & ARRIVAL_MARK))
         soma_native_apply();                        /* his HP and MP from his record, before his entity reads them */
     aria_soma_init(entity);

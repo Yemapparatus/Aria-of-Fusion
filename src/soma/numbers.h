@@ -107,6 +107,9 @@
 #define SOMA_FLINCH_FRAMES 27
 #define SOMA_IFRAMES 50
 #define SOMA_HURT_PUSH 0
+/* Lane O2 (m8-soma-souls.md 8): with Iron Golem a hit sets 30 frames (Aria +0x78 = 0x1E, read at 0x0801B536); the
+ * zombie of 00-00 touched him again 30 frames after the first touch (tools/spikes/soma-souls/o2_hits.py), 50 without. */
+#define SOMA_IG_IFRAMES 30
 
 /* m5 (docs/design/m5-station.md, the lead's rule of 2026-11-12: the station copies the castle). Aria's hit in mid-air,
  * measured (tools/spikes/station/aria_hits.py, five hits by contact in 00-03 and 00-05). Values in soma.c's units

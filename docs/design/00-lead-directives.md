@@ -2001,6 +2001,20 @@ What this fixes:
   (5/5) gives him **Undine, Catoblepas and Cockatrice**; the two leave their Sector 2 canisters.
 - **Reading (to be confirmed):** in the castle the two souls keep Aria's own stone.
 
+## 2026-11-19: the plain and Slash hit effects; the heavy weapon's fix merged
+
+After `m8-soma-mode.md` 63 (element hits only; 61 on its own branch):
+
+> I do want the plain and slash effects, add that and merge the heavy weapons commit as well
+
+What this fixes:
+
+- **Every hit of his blade shows Aria's hit effect**, the plain one when the weapon has no element (Aria's for an enemy
+  with no weak element). **Reading:** Slash's own effect is Aria's for an enemy weak to Slash; the station's enemies have
+  no weaknesses yet (the lead: "We will discuss enemy resistances later"), so it comes with them.
+- **The heavy weapon's turn from IWRAM (68b45fc, `m8-soma-weapons.md` 18) is merged** with the batches of
+  `m8-soma-mode.md` 58-60 and 63.
+
 ## 2026-11-19: Mandragora at the Wide Core-X, with Hrunting
 
 The lead found the Sector 5 data room's pad down on a return, so the Soma mode's "Sector 5 data room 2" spot, where
@@ -2132,6 +2146,54 @@ What this fixes:
   accessory", "Correct"): it works for Soma **in the castle and on the station**; a set is his **souls, weapon,
   armour and accessory** (two full equipment sets, as Dawn of Sorrow's, more than the QoL patch's souls only);
   **SELECT swaps and UP+SELECT opens the map**, on the station too, where SELECT opens the map today.
+
+## 2026-11-19: the old black-and-white page on R removed
+
+Asked (round 4, lane M; `m9-soma-menu.md` 7.5), after the playtest note "Samus equip menu still has the old black and
+white soma menu": while Soma plays, R on the station's map shows the old text page (`src/soma/menu.c`) in place of
+MARS's status page (Samus's equipment); should it be removed so R shows MARS's page for both heroes, open his new menu,
+or do nothing for him? The lead chose (relayed by the coordinating session):
+
+> Remove old page (Recommended)
+
+What this fixes:
+
+- **R on the station's map shows MARS's own status page (Samus's equipment) for both heroes.** Soma's souls,
+  equipment, items and abilities live only in his START menu (`m9-soma-menu.md`).
+- **The old page is retired**: its patch and code are built only into a check's mutation that brings it back
+  (`m9-soma-menu.md` 8); the checks that drove it now use his START menu or were retired with it.
+
+## 2026-11-19: the dive kick only after a double jump
+
+Asked (lane O2 of round 4, `m8-soma-souls.md` 10): Aria starts its dive kick only after a double jump (measured: DOWN
+and A after a plain jump does nothing there; the flag it tests at 0x08017DB2 is set by the double jump and by Zombie
+Officer's recovery), while the round-4 entry had DOWN and A in the air override the mid-air slide. Which rule for the
+station? The lead (relayed by the orchestrating session):
+
+> Only after double jump
+
+What this fixes:
+
+- **While Kicker Skeleton is switched on, DOWN and A in the air give the dive kick only after a double jump** (Malphas)
+  **or after Zombie Officer's recovery from a knockback**, as in Aria; landing and the Hippogryph take that away again
+  (Aria's own flag rules, read), and so does the kick's rebound off an enemy.
+- **Before a double jump, DOWN and A in the air stay the mid-air slide.** This is now the built rule, not a define; the
+  other rule (any DOWN and A in the air) is kept only as the check's mutation `anyair`.
+
+## 2026-11-19: the dive kick's rebound gives the double jump back
+
+Told to lane O2 after the entry above (the station's rebound had kept the double jump spent, so no second kick could
+follow before landing):
+
+> The bounce does refresh the jump and the kick, fix that then continue
+
+What this fixes:
+
+- **The rebound off an enemy gives the double jump back**, and through it the kick: A after a rebound is a double jump,
+  and DOWN and A after that double jump kick again. VERIFIED against Aria (`m8-soma-souls.md` 10, measured: the
+  rebound's flags keep bit 2 clear, so DOWN and A straight after it is the double jump, not a kick; the kick needs that
+  new double jump, as the entry above says). On the station DOWN and A straight after a rebound is the mid-air slide
+  where the Soma mode builds it, by the entry above.
 
 ## 2026-11-19: round 4's lane questions: Yakuza's grab, Mega-X, Bomber Armor's blast, the canister's size
 

@@ -22,14 +22,14 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
             (14, 65) (his position written into the block, as the slice spike does): its four souls (Bat, Skeleton,
             Merman, Zombie Officer since Grave Keeper left the canisters) named in the box in the seed's order, their
             owned nibbles set and nothing else of his record changed.
-  canister  Sector 1 room 52 (door 113), a canister of five souls at block (13, 7). The box names them in the seed's
+  canister  Sector 3 room 35 (door 79), a canister of five souls at block (15, 86). The box names them in the seed's
             order on two lines and counts the ones that did not fit (" +N", P3); all five owned nibbles set, nothing
             else. (Until 2026-11-18 this step took Main Deck room 69's canister, then Sector 5 room 50's while it
-            held five souls with Grave Keeper.)
+            held five souls with Grave Keeper, then Sector 1 room 52's, whose names all fit since round 4's box.)
   core-x    The Main Deck's data room (door 90), LEFT 40 frames, then the ability Core-X written at him (as the
             soma-pickups-major check and the slice spike poke it: no boss is fought here), Arachnus's (sprite 0x3F,
-            MARS number 1) and then Zazabi's (0x44, number 5): each sets MARS's bit, the box reads the seed's thing
-            and kind (Skeleton Blaze / Ability soul; Giant Bat / Blue soul), his record changes in that thing's
+            MARS number 1) and then Zazabi's (0x44, number 5): each sets MARS's bit, the box's first page reads the
+            seed's thing and its description (round 4, tools/soma_pickups.py box_pages), his record changes in that thing's
             bytes only (Skeleton Blaze's nibble and switch; the Giant Bat's nibble).
 Mutations (SOMA_PLAYTEST_MUTATE): four (SOMA_MUT_PK_FOUR: names cut at two lines with no count, as round 1) fails
 canister; major (SOMA_MUT_PK_MAJOR: his ability spots give MARS's item) fails core-x; samus (SOMA_MUT_PK_SAMUS: his
@@ -44,7 +44,7 @@ import struct
 from . import _common as C
 from . import adventure_play as AP
 from . import soma_quarantine_bay as Q
-from .soma_pickups import decode, SEED, PK, REC
+from .soma_pickups import box_model, box_text, SEED, PK, REC
 from .soma_pickups_major import core_x, MISC_MAJORS, SPRITES, SPR, expected_bytes
 
 import soma_pickups as SP  # noqa: E402
@@ -54,7 +54,8 @@ MUT_DEFINES = {"four": "SOMA_MUT_PK_FOUR", "major": "SOMA_MUT_PK_MAJOR", "samus"
 S_MP = 0x03006032
 HIDDEN = (45, 102, 4, 6)                 # room, a door of it, the block
 FIRST = (0, 35, 78, 14, 65)              # area, room, a door of it, the block: the deal's first canister
-CANISTER = (1, 52, 113, 13, 7)           # a canister of five souls (Sector 5 room 50's has four since 2026-11-18)
+CANISTER = (3, 35, 79, 15, 86)           # five souls whose names do not all fit (round 4: pixel widths; Sector 1
+                                         # room 52's, here until then, all fit now)
 DATA_ROOM, DATA_DOOR = 39, 90
 CORES = [(0x3F, 1, "Arachnus"), (0x44, 5, "Zazabi")]
 WORD = SP.WORDS
@@ -68,7 +69,7 @@ def doors_ok(rom):
 
 
 def text(t):
-    return decode([t.read(PK + 0x10 + 2 * i, 16) for i in range(56)])
+    return box_text(t)
 
 
 def take(t, maxf, keys, shot):
@@ -160,7 +161,7 @@ def hidden_step(t, out, want, things, revealed=None):
     r["record"] = diff(rec0, rec(t))
     exp = want_bytes(things)
     want(r["touched"] is not None and r["closed"] is not None, "the revealed tank was not taken: %r", r)
-    want((r["text"] or [])[:2] == ["Short Sword", "Weapon"], "the hidden tank's box: %r", r["text"])
+    want((r["text"] or [])[:2] == box_model(things)[0], "the hidden tank's box: %r", r["text"])
     want({int(k, 16): int(v[-2:], 16) - int(v[:2], 16) for k, v in r["record"].items()} == exp,
          "the hidden tank changed his record %r", r["record"])
     return r
@@ -252,7 +253,7 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
             P.append(msg % a if a else msg)
 
     rom = open(img, "rb").read()
-    want(doors_ok(rom), "a door of Main Deck rooms 45, 35 or 39 or Sector 1 room 52 is not where this check reads it")
+    want(doors_ok(rom), "a door of Main Deck rooms 45, 35 or 39 or Sector 3 room 35 is not where this check reads it")
     seed = SP.load(SEED)
     aria = SP.aria_rom()
     gets = SP.resolve_gets(seed, aria)
@@ -274,7 +275,7 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     if P:
         res["problems"] = P
         return False, res
-    core_names = {s: [nm[c[0][0]][c[0][1]], SP.kind_word(*c[0])] for s, c in cores.items()}
+    core_names = {s: box_model(c)[0] for s, c in cores.items()}       # round 4: the name and its description
     t = T.Tracer(img, os.path.join(out, "tmp"), timeout=100)
     p = AP.Play(t, P)
     try:

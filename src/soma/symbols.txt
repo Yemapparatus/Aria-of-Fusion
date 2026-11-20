@@ -78,7 +78,7 @@ sa_a_gSongTable                0x0827CD38  data   aria     # cvaos gSongTable, 4
 sa_f_sMusicTrackDataRom        0x080A8CDC  data   fusion   # mf sMusicTrackDataRom, 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 flag
 sa_f_InitTrack                 0x080045A8  thumb  fusion   # mf InitTrack(track, header)
 soma_aria_strings               0x08506B38  data   aria     # Aria's English string table (diamondsoul stats-and-weapons.md: strings 01 00 ... 06 0A; DSVEdit's text ranges); m8 his page
-soma_mars_status_resume         0x0808DF38  thumb  fusion  base=mars     # MARS address: SamusStatusMenu_Update (item-select.s) after its first eight bytes; m8 his page (menu.c)
+soma_mars_status_resume         0x0808DF38  thumb  fusion  base=mars     # MARS address: SamusStatusMenu_Update (item-select.s) after its first eight bytes; m8 his page (menu.c), retired 2026-11-19: used only with SOMA_MUT_OLD_PAGE (m9 8)
 # m8 experience from station kills (hero.c soma_hero_kill, docs/design/m8-soma-mode.md 20). sPrimarySpriteStats is at
 # the same address on every base, its health column the same on mars-demo (compared 2026-11-17, rows 0-0x10F).
 soma_f_primary_stats            0x082E4D4C  data   fusion   # mf sPrimarySpriteStats: 7 u16 a primary sprite, spawn health first (mf_u.sym)
@@ -152,6 +152,12 @@ soma_pk_aria_row6               0x08209A40  data   aria     # Aria's OBJ row 6 a
 soma_pk_aria_common             0x081C15F8  data   aria     # Aria's common sheet (cvaos 0x081C15F4) past its 4-byte header: 16 tiles a row; the puffs', souls', sparkles' and burst's cells
 soma_pk_aria_frames             0x0820ED60  data   aria     # Aria's common frame set (cvaos sub_0803B924's 0x0820ED60): u16 frames, u16 animations, frames (16 B: +5 parts, +0xC 12-byte parts), -, animations
 soma_pk_aria_particles          0x085251A8  data   aria     # cvaos 0x085251A8: particle kinds, 8 B, +4 the animation (sub_08045B44, sub_080450C8); kind 8 a soul's sparkle
+# Lane P, round 4 (m8-soma-pickups.md 22, pickups.c): Sector 5's Kagos wake with petrification
+soma_pk_event_resume            0x08087A0C  thumb  fusion  base=mars     # MARS address: CheckEvent (room-states.s) after its first eight bytes (movs r2, #0x10)
+# Lane P, round 4 (m8-soma-pickups.md 23, pickups.c): the pickup box's text centred, Aria's descriptions, a second page
+soma_pk_char_width              0x08079118  thumb  fusion                # mf TextGetCharacterWidth (MARS's GetCharWidth): a character code's width in px
+soma_mars_render_message        0x08079654  thumb  fusion  base=mars     # MARS address: RenderMessage (messages.s; its entry is soma-pk-message's), r0 the line, r1 &text
+soma_pk_banner_resume           0x0802ACE4  thumb  fusion                # mf MessageBanner's end (pop {r0}; bx r0), after soma-pk-banner's eight bytes (the same on every base)
 # ---- lane X, round 3: the X parasites with Soma (docs/design/m8-soma-x.md, xpar.c) ----
 sa_XParasiteDetermineColor_resume 0x080617CC  thumb  fusion   # XParasiteDetermineColor (0x080617C4) after the displaced 8 bytes (xpar_orig.s)
 # ---- lane O, round 3: the first canister's red souls (m8-soma-souls.md 5, souls.c souls_red_*) ----
@@ -179,6 +185,10 @@ soma_am_font_lw                 0x080E2B4C  data   aria     # its widths: 4 B a 
 soma_am_font_s                  0x08509876  data   aria     # the small font: 10 B a glyph (8 rows)
 soma_am_font_sw                 0x080E2EC0  data   aria     # its widths
 soma_am_blue_souls              0x080E192C  data   aria     # blue soul records, 12 B: +4 u8 the MP use (the survey; tools/spikes/soma-mode/bat.py BLUE_SOULS)
+soma_am_icons0                  0x081C5E00  data   aria     # item icon sheet, icons 1-64: raw 4bpp from +4, 8 icons a 0x400-B row, top tiles at (i & 7) * 0x40, bottom 0x200 on (cvaos sub_0801232C, its table sUnk_084F1060)
+soma_am_icons1                  0x081C7E04  data   aria     # icons 65-128, the same format
+soma_am_icons2                  0x081C9E08  data   aria     # icons 129-192
+soma_am_icon_pal                0x082099FC  data   aria     # palette record, 7 rows from +4: in play OBJ rows 4-9 and 14 (cvaos sub_0800C5D8, sUnk_084F0DD8); row 2 is OBJ row 6, the item icons'
 # m8-soma-mode.md 60: the low-health alarm (life.c soma_low_health)
 sa_SamusCheckPlayLowHealthSound 0x0800C134  thumb  fusion   # mf SamusCheckPlayLowHealthSound: the alarm every 16 frames while gEquipment.lowHealth (MARS's CheckPlayLowHealthSound, same address)
 sa_BlueX                        0x08041744  thumb  fusion   # mf BlueX, the blue X's AI (xpar.c soma_blue_x; the AI table entry 0x0879A46C, every base)
@@ -188,3 +198,29 @@ soma_a_cato_sheet               0x081E297C  data   aria     # Catoblepas's cloud
 soma_a_cato_palette             0x0820B6BC  data   aria     # its 16 colours (after a 4-byte header at 0x0820B6B8; OBJ row 3 in Aria)
 soma_a_cato_sprite              0x08237884  data   aria     # its sprite (frames +4, animations +12; the cloud is animation 0)
 soma_a_cato_vy                  0x080E1A64  data   aria     # 3 x s32 16.16: the clouds' vertical speeds less 0.5, by turns (SkillCatoblepasUse +0x26)
+# m8-soma-mode.md 63 (61 on its branch): the element hit graphics (elemfx.c)
+sa_aria_fx_sprite               0x0820ED60  data   aria     # Aria's common effects' sprite (cvaos sub_0806B5DC): +4 frames (16 B), +12 animations
+sa_aria_common_sheet            0x081C15F8  data   aria     # Aria's common sheet's cells (0x081C15F4 after its 4-byte header): 16 tiles a row, rows 0x200 apart
+# lane E, round 4 (m8-soma-engine-r4.md 8): Fusion's collision type of each tilemap clip value (mf clipdata_data.c), the literal of ClipdataProcessForSamus at 0x08068B80; the same place and bytes on the MARS bases (compared in the images)
+sa_sClipdataTilemapCollisionTypes 0x083BF5C0  data   fusion
+# lane E, round 4 (m8-soma-engine-r4.md 8): Fusion's behaviour of each tilemap clip value (u16; mf clipdata_data.c), the literal of ClipdataCheckCurrentAffectingAtPosition at 0x08068ED0; the same place and bytes on the MARS bases
+sa_sClipdataTilemapBehaviorTypes 0x083BE3A0 data   fusion
+# Lane O, round 4 (m8-soma-souls.md 7): the other red souls (reds.c), each kind by its record's routine
+soma_a_red_axe_use              0x08024274  thumb  aria     # cvaos SkillAxeArmorUse: the Axe Armor soul's routine (its record's +0); its copies sub_080240A0
+soma_a_red_archer_use           0x08028D68  thumb  aria     # cvaos SkillSkullArcherUse: the Skull Archer soul's routine (its record's +0); its arrow sub_08028BC4
+soma_a_red_fish_use             0x08027C58  thumb  aria     # cvaos SkillKillerFishUse: the Killer Fish soul's routine (its record's +0)
+soma_a_red_crow_use             0x0802C488  thumb  aria     # the Blue Crow soul's routine (its record's +0; cvaos labels it sub_SkillBlueCrowUse, inside SkillBaloreUse's range)
+soma_a_th_probe                 0x084F1388  data   aria     # the shared thrower's probe table for its room move (cvaos sub_0806C828: +0 side probes, +2 ceiling y, +4 floor y, +6 side x, +8 side y), s16
+soma_a_th_probe_rest            0x084F139C  data   aria     # the same with flag 0x400 (the Waiter Skeleton's dish)
+soma_a_red_siren_use            0x08026368  thumb  aria     # cvaos SkillSirenUse: the Siren soul's routine (its record's +0)
+soma_a_red_durga_use            0x0802B808  thumb  aria     # cvaos SkillDurgaUse: the Durga soul's routine (its record's +0)
+# ---- lane O2, round 4: blue, yellow and ability souls (m8-soma-souls.md 8 on, souls.c "Lane O2") ----
+soma_a_yellow_flag_use          0x08032204  thumb  aria     # cvaos Skill_Undine_..._ArcDemon_Use: ORs the record's +8 into gEwramData + 0x13260 (12 flag souls)
+soma_a_sk_sheet                 0x081DF160  data   aria     # Shadow Knight's tiles, a 16-tile-wide sheet of 4 rows (after a 4-byte header at 0x081DF15C; SkillShadowKnightUse loads it, read; found by blue_soul.py)
+soma_a_sk_palette               0x0820B5C0  data   aria     # its 16 colours (after a 4-byte header at 0x0820B5BC)
+soma_a_sk_sprite                0x0823717C  data   aria     # its sprite: frames +4 (17, +8 the frame's box), animations +12 (0 attack, 1 waiting)
+soma_a_yellow_worm_use          0x080320D8  thumb  aria     # cvaos SkillGiantWormUse: 5 HP on the 61st frame standing hurt (m8-soma-souls.md 11)
+soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenGolemUse: 1 MP every 32 frames
+soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
+soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
+soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)

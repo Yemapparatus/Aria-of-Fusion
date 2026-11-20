@@ -160,3 +160,35 @@ class TestPictures(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBoxPages(unittest.TestCase):
+    """Round 4 (m8-soma-pickups.md 23): the box's pages as the unit lays them out, on synthetic glyph widths (every
+    character's code maps to 8 px, so a 224 px line holds 28 characters)."""
+    W = bytes([8] * 0x200)
+
+    def names(self, **kinds):
+        return {k: dict(enumerate(v)) for k, v in kinds.items()}
+
+    def test_one_line(self):
+        self.assertEqual(S.desc_lines(self.W, "Jump again in mid-jump."), ["Jump again in mid-jump."])
+
+    def test_aria_breaks_kept_when_wider(self):
+        # wider than a line: Aria's own break kept ("of" / "cold and heat"), not "... of cold and" / "heat"
+        self.assertEqual(S.desc_lines(self.W, "Resist the effects of\ncold and heat"),
+                         ["Resist the effects of", "cold and heat"])
+
+    def test_wrapped_line_runs_on(self):
+        # an Aria line wider than the box is wrapped and runs on into the next (no lone word)
+        d = "Increases experience points when\nyou walk wearing this ring."
+        self.assertEqual(S.desc_lines(self.W, d), ["Increases experience points", "when you walk wearing this",
+                                                   "ring."])
+
+    def test_canister_even_then_full(self):
+        nm = self.names(**{"red soul": ["Ghost", "Witch", "Succubus", "Siren"]})
+        things = [("red soul", i) for i in range(4)]
+        self.assertEqual(S.box_pages(None, self.W, things, nm), [["Ghost, Witch", "Succubus, Siren"]])
+        long_names = ["Giant Skeleton", "Quezlcoatl", "Gladiator", "Manticore", "Demon Lord"]
+        nm = self.names(**{"red soul": long_names})
+        pages = S.box_pages(None, self.W, [("red soul", i) for i in range(5)], nm)
+        self.assertEqual(pages[0][1].rsplit(" +", 1)[1], "1")   # one name counted, never cut silently

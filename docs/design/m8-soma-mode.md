@@ -122,8 +122,11 @@ Counts from `port-hero-gates.md` 2 (VERIFIED by its script).
 | Missile blocks | 11 | Slime (red) | his Slime shot breaks a missile block it touches, as a missile does |
 | Bomb blocks and chains | 41 and 22 | Buer (blue) | a fire wheel breaks a bomb block it touches, as a bomb's blast does. Measured in Aria (00-14, Buer equipped and switched on with R): two wheels circle him, their middles from 48 px above his feet to **8 px below them** and 28 px to either side, MP 80 to 76 in 60 frames; so they reach a block he stands on and blocks beside him (VERIFIED). The Bat's ring, measured first, grows to about 25 px around his middle in 13 frames and is gone by 18, its lowest pixel 1 px above his feet: it cannot reach below him (VERIFIED), which is why the lead chose Buer |
 | Power Bomb blocks | 20 | Mandragora (red) | its scream breaks every Power Bomb block on screen, as a power bomb's blast; and the bomb blocks too, as a power bomb does (a decision, 9) |
+| Power Bomb blocks (2026-11-19) | 20 | Bomber Armor (red), besides Mandragora | the lead (`00-lead-directives.md`, "round 4's lane questions", d14ef30): "it's box, but also any power bomb blocks on screen. Logic change included." Its blast breaks every Power Bomb block on the screen (only those, not bomb blocks: `m8-soma-souls.md` 7.10); either soul opens the gate |
+| Wave gates approached from the far side (2026-11-19) | every gate of the station (a switch on one side of it) | his logical Wave Beam: Altair, Arachne, Axe Armor, Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie, Creaking Skull | the lead (`00-lead-directives.md`, "the souls that are his logical Wave Beam; any soul hits a wave gate", b380b82). In play any soul hits a switch from either side and no weapon through the gate (`m8-soma-souls.md` 7.4); in the logic only these twelve open a gate from its far side, and wherever the seed asks for the Wave Beam. **Reading:** a listed soul counts once it is built on the station (Axe Armor and Siren today) |
 | Screw Attack blocks | 33 (9 of the 14 tube ends) | Giant Ghost (blue) | while the ghost is out, his body breaks a Screw Attack block it touches, as her Screw Attack does by contact (or the ghost's body: a decision, 9) |
 | Speed Booster blocks | 34 | Black Panther (blue) | his body breaks one while he dashes, as hers does while she boosts. The shafts only a shinespark climbs need flight or Hippogryph (the generator's order takes care of it) |
+| Speed Booster blocks struck from straight below (2026-11-19) | 26 (of the 34; 234 of 381 blocks: INFERRED, `m8-soma-pickups.md` 26) | Hippogryph (ability) | the lead, 2026-11-19: "have Hippogryph break those shinespark blocks and add that to the logic"; Black Panther keeps the horizontal ones (20 rooms). The move is lane E's; which room needs which: `tools/spikes/hero-gates/speed_below.py` |
 | One-block passages | about 115 rooms | Skeleton Blaze | the slide (VERIFIED on the station for passages at floor level, `m3-soma-in-fusion.md` 4); the holes that start above the floor: 4.1 |
 | Ladders | 57 | climbing (the lead) | Samus's ladder movement for his body: grab on contact, up and down a wall ladder, along a ceiling one, let go with A or DOWN. **He has no climbing frames in Aria:** a borrowed pose or new art (a decision, 9) |
 | Water | 37 | Skula; Undine | the lead's rule: by default he sinks and moves as Aria moves him under water with Skula (to measure in Aria first); with Skula equipped water does not affect him, as the Gravity Suit frees Samus; Undine lets him walk on the surface, as in Aria (one yellow at a time) |
@@ -214,6 +217,14 @@ and every item boss beaten first; a decision, 9).
 **Round 3 (2026-11-18, section 53):** Serris, Mega-X and the Wide Core-X were fought and won as Soma, each Core-X
 giving the seed's thing (`m8-soma-bosses.md` 8). Mega-X is hurt only by a charged beam, so only a heavy weapon's swing
 hurts it; the Charge Core-X gives a sword: a question for the lead (8.3).
+
+**Round 4 (2026-11-19, lane B, `m8-soma-bosses.md` 9):** Yakuza and Nettori fought and won as Soma, each on boss.c's
+list and measured against Samus's own fight (her missile 10, stun timer 16 after); his weapon at a Core-X's shell sends
+out an X as her beam does; the lead's "Require a heavy weapon before Mega X" is a rule of `tools/soma_logic.py`, met by
+the placement (the Broadsword at Sector 2 room 9, among six rows), with `soma-boss-megax` taking it at its spot; any
+weapon still hurts Mega-X (the lead: "Keep both"). Yakuza's grab holds him and Samus's wiggle frees him (the lead:
+"Hold, wiggle free"; 9.10): LEFT and RIGHT pressed in turn, her numbers. Nightmare, the Wave Core-X and Ridley are next
+(9.8).
 
 ## 8. The pieces, once the plan is approved
 
@@ -348,6 +359,10 @@ gate souls can be played before the page exists. Not proposed unless the page st
 re-reading 0.5, items 0.25).
 
 ## 13. Built: his page, first version (2026-11-17)
+
+**Retired 2026-11-19** (the lead: R on the map shows MARS's own page for both heroes; his things live in his START
+menu, `m9-soma-menu.md` 8). The page and its patch are built only with the mutation define `SOMA_MUT_OLD_PAGE`. What
+follows is the page as it was, and sections 14, 15, 21 and 22 that grew it.
 
 His menu's first step, read-only: while Soma is the hero, R on the pause screen's map opens his page in place of
 MARS's status page. VERIFIED unless marked; `src/soma/menu.c`, patch `soma-status-page` (MARS bases only), check
@@ -1762,7 +1777,7 @@ dash in `sc_panther_blocks`, Mandragora's scream in `mandragora_step`); the same
   it, bosses included, every other red soul Aria's own proportion to it; `BOSS_DMG_OUT_K` now scales only his swings
   and blue souls against bosses.
 
-## 50. Aria's LEVEL UP sign, measured; not built yet (2026-11-17, lane E round 2)
+## 50. Aria's LEVEL UP sign, measured (2026-11-17, lane E round 2); built in round 3 (`m8-soma-engine-r3.md` 8)
 
 Section 20's "Not done". Measured with `tools/spikes/soma-mode/balance.py` `MODE=levelup` (a new Soma's experience
 set to 83, one short of level 2, his swings at 00-03's zombies; `build/soma-combat/balance-levelup/`), and read:
@@ -2229,6 +2244,16 @@ emulator frame, the playtest image, MARS demo base):
   **A piece of its own:** draw the heavy weapon's picture a frame after its computation on purpose, as Aria shows it,
   instead of through a lag, and make `turn32` cheaper; then the check holds whatever moves.
 
+**Resolved (2026-11-19, `m8-soma-weapons.md` 18).** Measured on the check's own image and runs, the reading above was not
+right: without a lag the station shows Aria's turn step on Aria's frame (vanilla: equal on every frame, no lag in the
+swing), and the MARS demo base failed because the press frame lagged, which put the station a frame **behind** Aria
+from the next frame on (VERIFIED, `tools/spikes/soma-weapon-timing/timing.py`). So nothing was shifted on purpose: the
+lag was removed. The turn and the unpack run as ARM code from IWRAM 0x03006840-0x03006BFF, a turn already in the buffer
+is not made again, and a heavy weapon's first parts are unpacked before the press. Both checks pass, also with 0x126
+bytes added to `amenu.c` and with 0x80A bytes added to `soma_gfx.c` (each tried, then removed). The heaviest swing frame
+has about 20 scanlines spare on the MARS demo base. The lag probe above, before against after: Main Deck room 8 10 and 9
+lags, the tube room 7 and 1; after, 0 in all four (VERIFIED).
+
 ## 59. The Super Missile souls, Mandragora as a power bomb, Zazabi's grab (2026-11-19)
 
 The lead's decisions in `00-lead-directives.md` (2026-11-19: "advanced souls break Super Missile Gerons", "Mandragora as
@@ -2271,10 +2296,10 @@ graphics are not built yet (60.1). Check `soma-fixes-1119e` (`tools/README.md`);
 | His menu: a category's items only after A; the cursor on the last used | Not here: the menu's session, the lead's words forwarded (`m9-soma-menu.md`). |
 | Sprites invisible after his menu (the Gadora, the blue X) | Not here: the menu's session, the lead's words forwarded. |
 | The low-health alarm plays all the time; only under 30 HP | Built. Fusion's alarm (mf `SamusCheckPlayLowHealthSound`: song 0x8D every 16 frames while `gEquipment.lowHealth`) followed Samus's flag, which her energy sets (its HUD at an energy change, `life.c` `kit_arrival` from her record). Now Samus's function table word for it (0x0828FD14, patch `soma-low-health`, every base) leads to `life.c` `soma_low_health`: with Soma the hero the flag is his HP under 30 for the call, hers put back after. Check step `alarm` (her flag on, his HP 300: no alarm in 70 frames; his HP 20: 4; mutation `alarm`: 5 with her flag at HP 300, the lead's "permanently playing", VERIFIED). Why her flag was on in the lead's play was not looked for: with this it no longer matters while he plays. |
-| A weapon's element shows its hit graphic (Rahab's ice puff) | Not built (60.1). |
+| A weapon's element shows its hit graphic (Rahab's ice puff) | Built after this commit, on the lead's word (63); read in 60.1. |
 | With Galamoth the blue X avoid him; absorbed for health, not held | Built. Galamoth is his Varia Suit (33). Fusion's blue X read Samus's Varia bit (mf `blue_x.c`): with it the absorption takes nothing and asks no hurt, gives 30 energy with its own sprite and sound, and on MARS the blue X flee (MARS's `story-flags.s` puts the Varia bit in place of `EventCheckAfter_ReachedTopOfRoomAfterVaria`, read). The blue X's entry of the primary sprites' AI table (0x0879A46C, patch `soma-blue-x`, every base) leads to `xpar.c` `soma_blue_x`: with Soma the hero and Galamoth on, Fusion's own AI runs with the Varia bit set and her energy at 0, what it gives is his (1 HP an energy unit, as an X's), her kit is put back after the call. Check step `galamoth` (one spawned 50 px away flies off; one held on him: HP 200 to 230, no hurt, her energy 99 and suit byte unchanged on every frame; mutation `galamoth`: it comes to him and drains, VERIFIED). On the vanilla base the flee follows Fusion's event, not the bit (INFERRED; the Soma mode is MARS-based). |
 
-### 60.1 The element hit graphics, read (not built)
+### 60.1 The element hit graphics, read (built in 63 and 64)
 
 Aria's hit (cvaos `sub_0806B7D8`, after its `PlaySong`): `sub_0806B658` takes the point between the weapon's and the
 enemy's boxes, and `EntityCreateInRange(0x49, 0xCF, sub_0806B5DC)` makes the effect there (+0x42, +0x46), its element
@@ -2470,3 +2495,389 @@ The placement checks gave him each spot's things by a poke, which is why it was 
 - `make samus-mode` SHA-1 2b0a9ef98ac9be04d8314f115875b54262fa89d2, byte for byte the image `soma-stone` passes on
   (VERIFIED); `make demo` d11760492806b819bf9c7e4459e51fa7cf5a9af9 (unchanged: the demo carries no Soma pickups).
 - Not walked: reaching the Wide Core-X as Soma by himself (the check warps there). Nobody has played it.
+
+## 63. Built: the element hit graphics (2026-11-19)
+
+(Sections 63 and 64 were 61 and 62 on their own branch, `refs/heads/claude/jolly-moser-e4c7cf`; renumbered at round 4's
+integration, 65, beside the trunk's 61 and 62.)
+
+The lead's note of 60 ("Rahab's sword needs its visual ice "puff" when hitting non-resistant enemies. Check this for
+all elements, each has a unique graphic to go with their sound effect"), built after 60's commit on the lead's word.
+`src/soma/elemfx.c` (one call from `soma.c` `swing_hit`, two from `soma_gfx.c`: the drawing and the VBlank's copy;
+`combat.c` `sc_lv_free_slot`); check `soma-fixes-1119f`; spike `tools/spikes/soma-mode/elem_fx.py`.
+
+- **Aria, measured in the castle** (`elem_fx.py`: Soma on 00-03's zombies, the hardware OAM's entries whose tiles
+  equal cells of the common sheet; VERIFIED): Rahab's Sword on a zombie (weak to Slash) shows Slash's effect (60.1's
+  animation 13, palette row 8), Vjaya (its attribute 0x08 is Thunder, not Dark) Thunder's (animation 16, row 6). Each
+  part's cell, size, place from the effect's point, flip (the effect's random one, mirrored, and the part's own) and
+  each sprite frame's duration are the sprite's data; the effect shows first on the frame of the hit's damage number.
+  Aria's OBJ rows 6, 7 and 8 are the ROM's 0x08209A40, 0x08209A60 and 0x08209A80 (the 32 bytes found there). So the
+  elements' bits are 0x01 Slash, 0x02 Flame, 0x04 Ice, 0x08 Thunder, 0x10 Dark, 0x20 Holy, as Aria's code orders them.
+- **Built:** on each sprite his blade hurts or blocks (`swing_hit`'s landed hits) with a weapon whose element index n is
+  2 or more (sound.c's rule: the weapon's elements; the station's enemies have no weaknesses yet), an effect at Aria's
+  point (`sub_0806B658`: across, the middle of where the blade's box and the sprite's meet; down, the middle of the
+  blade's box; inside the sprite's box), flipped by the frame counter's low bit (Aria: its random number). It is drawn
+  from the hit's frame with Aria's animation n, its parts as OAM entries in front of his parts (priority one over his,
+  so in front of the station's sprites as Aria's is in front of its enemy), its tiles copied from Aria's common sheet
+  into columns 8-31 of the free sprite graphics slot the LEVEL UP sign uses (the sign takes 0-4) when its frame changes,
+  Aria's row in that slot's palette row while it is out; at most two at once; gone when its animation ends or the room
+  changes. Plain and Slash hits (n 0 and 1) have effects in Aria too and are not drawn, as their sound is not played.
+  Per frame with none out: two loads in the drawing and two in the VBlank.
+- **The check** (`soma-fixes-1119f`): Laevatain (flame), Rahab's Sword (ice), Vjaya (thunder), Kaladbolg (dark),
+  Mystletain (holy) each swung once at a held Hornoad: on every frame of each animation the entries, their tiles in VRAM
+  and the palette row are Aria's data (read from the ROM by the check, not from the unit), and the point is Aria's rule
+  on the blade's box and the Hornoad's; nothing after (VERIFIED, all five; 40, 34, 25, 18 and 37 frames). The ice puff
+  was looked at in the check's picture: in front of the Hornoad. Mutation `fx` (`SOMA_MUT_NO_ELEMENT_FX`): no effect,
+  FAIL (VERIFIED).
+- **Not done:** his souls' hits (Aria's red souls have elements too) draw nothing; the effect is not drawn while the
+  LEVEL UP sign shows a different row (its colours there) or while a broken canister's pictures are out; with no free
+  sprite graphics slot in the room there is none (INFERRED rare: 17 of Fusion's 130 sets reach slot 7).
+
+### 63.1 State at the commit
+
+- `soma-fixes-1119f` PASS (about 25 s); its mutation `fx` FAIL (VERIFIED, run here).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 249 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo`
+  FAILS, 58.2's known failure (its fix is on its own branch, not in this one).
+- `make samus-mode` SHA-1 8d0045ebceb73e7daafa52e0bb0690d8550d0665, byte for byte the image `soma-fixes-1119f` passes on
+  (VERIFIED; the check run again alone after the suite). `make demo` 84e922c4dde87cf09c4d31c7d967ac497b898faf.
+- Nobody has played this image.
+
+## 64. The plain hit effect; the heavy weapon's fix merged (2026-11-19)
+
+The lead after 63: "I do want the plain and slash effects, add that and merge the heavy weapons commit as well"
+(`00-lead-directives.md`).
+
+- **Aria's rule, read** (cvaos `sub_0806B7D8`, 0x0806B9C8-0x0806BA06): for an enemy with no weak element (and none
+  resisted) n is Holy 6, else the highest of Dark 5, Thunder 4, Ice 3, Flame 2, else the scan's 1 for Slash, which is
+  then made 0: a weapon with no element but Slash, or none, shows the plain effect (animation 7, row 8). Slash's own
+  effect (13, row 8) comes from the other branch, for an enemy weak to Slash (the castle's zombies: 63's measurement).
+- **Built:** `elemfx.c` draws an effect for every hit of his blade (n 0 too), by that rule. The station's enemies have
+  no weaknesses yet, so plain hits show the plain effect and Slash's waits for them (**Reading**, in the directives).
+  Sounds unchanged: only n of 2 or more plays its element's song (`sound.c`); plain hits keep the station's own.
+- **The check** (`soma-fixes-1119f`): the Knife and the Broadsword (a heavy weapon) each draw the plain effect, every one
+  of its 8 frames Aria's data at Aria's point (VERIFIED). Mutation `plain` (`SOMA_MUT_NO_PLAIN_FX`, element hits only):
+  FAIL for those two only (VERIFIED).
+- **The merge:** 68b45fc (the heavy weapon's turn and unpack as ARM code from IWRAM 0x03006840-0x03006BFF, struct Wc
+  0x0300659C-0x030065AB; `m8-soma-weapons.md` 18) merged here. Conflicts in documents only (the check counts, the tools
+  table, 58.2's resolution note placed after 58.2). After it `soma-weapon-gfx`, `soma-weapon-gfx-mars-demo` and
+  `soma-fixes-1119f` PASS (VERIFIED); 58.2's known failure is gone.
+
+### 64.1 State at the commit
+
+- `soma-fixes-1119f` PASS; its mutations `fx` and `plain` FAIL (VERIFIED, run here).
+- The suite (`make test JOBS=10`): 197 unit tests OK, 250 emulator checks PASS, none failed or skipped (VERIFIED).
+- `make samus-mode` SHA-1 a7dfffe3dc31a328071aae8266002e86500864b8, byte for byte the image `soma-fixes-1119f` passes on (VERIFIED). `make demo` 557ecd677038a76993d2d4536bc245ec6dc51c7e.
+- Nobody has played this image.
+
+### 64.2 The menu's fixes merged
+
+The lead: "Yes, merge it" (99541a5, his menu after the lead's play: lists before A, recently used first, sprites kept
+after it, blue souls numbered as Aria's; `m9-soma-menu.md` 6), merged here without conflicts; nothing of
+`m1/crossing-prototype` after it (its Ice Missiles work) is in this merge. After it: 197 unit tests OK, 250 emulator checks
+PASS, none failed or skipped (VERIFIED, `make test JOBS=10`). `make samus-mode` SHA-1
+1e8ca52f5221946979db14148555a9c6ff17102e, `make demo` 8eac4482b4b391732bad5b6698bfdf3945458c79. Nobody has played this image.
+
+## 65. Integration of round 4 (2026-11-19)
+
+Round 4 (`m8-orchestration.md` 12; the lead's order in `00-lead-directives.md`, 2026-11-19, "Soma's round 4 with
+parallel lanes") runs every lane in its own worktree, branched from `m1/crossing-prototype` at 2a4a866 (10d44e6 with
+the Doppelganger's entry). The integration merges in its own worktree, branch `claude/r4-integration-d11520`, cut
+from 10d44e6, with `git merge --no-ff`; it does not merge into `m1/crossing-prototype` and does not push (the lead
+merges the branch). Shared documents (this one, `m3-heroes.md`, `CLAUDE.md`, `tools/README.md`, `docs/README.md`) are
+the integration's; lanes list what to add.
+
+| Branch, at | Merge | What |
+|---|---|---|
+| `claude/jolly-moser-e4c7cf` 508cd9e | e15c0e2 | the playtest fixes after e9fc955: the element hit graphics (63), the plain hit effect and the heavy weapon's turn from IWRAM (64; 68b45fc of `claude/angry-pike-7ae57d`, `m8-soma-weapons.md` 18), the menu's merge (64.2) |
+| `claude/r4-engine-24bb03` 8df3790 (lane E) | 65.4 | the engine pieces (66, `m8-soma-engine-r4.md`): the Slime's end, the spear's re-hits, no damage numbers, his speed through a door, the Hippogryph's blocks, the Panther's flicker, water, his per-frame cost in the Novas' room, attacks from ladders and ledges, the climbing look |
+| `claude/r4-bosses-6f5d2e` 68be6bb (lane B) | 65.5 | Yakuza and Nettori as Soma, a Core-X's X at his weapon, a heavy weapon before Mega-X (`m8-soma-bosses.md` 9; `tools/soma_logic.py`) |
+| `claude/r4-souls-red-996d16` a05e693 (lane O) | 65.6 | the other red souls (Axe Armor, Skull Archer, Killer Fish, Blue Crow, the thrower's five variants, Siren, Durga; `m8-soma-souls.md` 7), Bomber Armor's Power Bomb blocks and the wave-gate rule as the lead last gave it (7.4, 7.10) |
+| `claude/r4-souls-other-8753e4` ee9c1e5 (lane O2) | 65.7 | blue, yellow and ability souls: Iron Golem, Zombie Officer, Shadow Knight, the dive kick and its rebound, Arc Demon, Giant Worm, Wooden Golem, Basilisk, Lubicant, Headhunter (`m8-soma-souls.md` 8-13) |
+| `claude/compassionate-satoshi-bde9c2` b1a59f6 (lane P) | 65.8 | pickups and logic: every other canister, a revealed tank's own picture, the Kagos and petrification, the pickup box (Aria's descriptions, Galamoth's text), the canister drawn whole, the "speed block from below" gate (`m8-soma-pickups.md` 19-27) |
+| `claude/stoic-jackson-82f555` 5b0a6f7 (lane M) | 65.9 | his menu: item icons in EQUIP and ITEM USE, no white flash, Aria's status word; the old black-and-white page removed (`m9-soma-menu.md` 7, 8) |
+| `claude/inspiring-euler-b9d531` 7bc3ec8 (lane D) | 65.10 | the Doppelganger: Soma's sets A and B in the castle and on the station, SELECT swaps, UP+SELECT the map (`m10-doppelganger.md`; the lead's cfb6c87 comes with it) |
+| `claude/r4-bosses-6f5d2e` 1bb3a32 (lane B, again) | 65.12 | Yakuza's grab holds him and Samus's wiggle frees him; Mega-X keeps both rules (the lead's d14ef30; `m8-soma-bosses.md` 9.10) |
+
+### 65.1 The fixes branch
+
+- **The heavy weapon's commit comes with it.** The fixes branch had merged 68b45fc (the tip of
+  `claude/angry-pike-7ae57d`; nothing of that branch is beyond it, VERIFIED `git log`) at 9fa6361, on the lead's word
+  "merge the heavy weapons commit as well" (`00-lead-directives.md`, "the plain and Slash hit effects; the heavy
+  weapon's fix merged", about 14:44). The integration's brief said to leave `angry-pike` unmerged after the lead's
+  "Play as is", which was said earlier that afternoon (about 14:00, in another session; INFERRED from that session's
+  last activity); the later word is followed. **Confirmed by the lead**, asked at the integration whether 68b45fc
+  stays in the integration branch: "Keep it".
+- **Section numbers.** Both sides had added a 61 and a 62. The trunk keeps its 61 (the Ice Missiles) and 62
+  (Mandragora at the Wide Core-X); the fixes branch's 61 and 62 are 63 and 64 here, and every reference to them was
+  changed (`elemfx.c`, `soma.c`, `soma_gfx.c`, `combat.c`, `symbols.txt`, `soma_fixes_1119f.py`, `tools/README.md`,
+  `m3-heroes.md`, the directives).
+- **Conflicts** (each read after the merge): `CLAUDE.md` and `tools/README.md`'s counts; `tools/README.md`'s check
+  rows (`soma-stone` and `soma-fixes-1119f` both kept); the directives (the fixes branch's entry placed by time, after
+  the Ice Missiles' entry and before Mandragora's move); `m3-heroes.md` 6 (below); `symbols.txt` (both blocks kept);
+  this document (above). Code merged without conflict.
+- **Where they meet** (VERIFIED, `m3-heroes.md` 6 and the addresses in `src/soma/` compared): IWRAM struct Efx
+  0x030066C8-0x030066E5 (63) and struct Breath 0x03006700-0x0300675B (61), with lane B's old reserve
+  0x030066E6-0x030066FF and lane O's 0x0300675C-0x0300677F between and after them unused; the unit's IWRAM code
+  0x03006840-0x03006BFF and struct Wc 0x0300659C-0x030065AB (64). OBJ tiles: Cockatrice's and Catoblepas's in
+  0x80-0x95 and 0xA0-0xB5 (row 2); the element effects in columns 8-31 of the LEVEL UP sign's slot (slot 7's
+  0x3C8-0x3DF and 0x3E8-0x3FF in most rooms) and that slot's row. Nothing is claimed twice.
+- **The lead's "Add the elemental hit graphics" (60.1):** built for his blade's hits by 63 and 64 (Flame, Ice,
+  Thunder, Dark, Holy and the plain effect; `soma-fixes-1119f` with mutations `fx` and `plain`). **Open:** his souls'
+  hits (Aria's red souls have elements) draw none; Slash's own effect waits for the station's enemies to have
+  weaknesses (the lead: "We will discuss enemy resistances later").
+
+### 65.2 The per-frame budget on MARS
+
+Measured with `tools/spikes/soma-weapon-timing/timing.py mars-demo` (its default runs: Claimh Solais standing, the
+Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on the merged code (VERIFIED, run here):
+
+- `SW_PROF`: the heaviest swing frame (the frame after the press, standing) enters the heavy draw at line 169 and
+  leaves it at 192 (scanlines from the V-blank's start); crouched 157 to 180. The fixes branch's tip (508cd9e) and
+  68b45fc alone give the same lines (192 and 191): the trunk's work since 99541a5 (the Ice Missiles, Mandragora's
+  move) adds nothing measurable to a swing frame.
+- `SW_BURN` (about 100 turns to a scanline, on every heavy frame): 500 and 1000 no lag; 1500 a lag (14 station frames
+  off Aria's); 2000 30 frames off, on the merge, on 508cd9e and on 68b45fc alike.
+- **So the margin is about 10 to 15 scanlines** (12,000 to 18,000 cycles) on the MARS demo base's heaviest swing
+  frame, not the 20 that `m8-soma-weapons.md` 18.4 recorded; the same on 68b45fc, so it was never 20 in these runs
+  (INFERRED: how 18.4's +20 was run is not written; its note there). Per-frame work that lanes add to his swing
+  frames eats it; `soma-weapon-gfx-mars-demo` reports the station a frame behind when it runs out.
+
+### 65.3 State at the merge
+
+- The suite (`make test JOBS=10`): 201 unit tests OK; 251 emulator checks PASS, none failed or skipped (VERIFIED).
+  `soma-weapon-gfx-mars-demo` passes: 58.2's known failure is gone on this line too (the trunk's 61.4 and 62.1
+  recorded it failing). The run took about 12 minutes, with four other lanes' emulators on the laptop at once.
+- `make samus-mode` SHA-1 749f829fe2509d00aee40dec576a7a5b35ec6fe7, byte for byte the image `soma-fixes-1119f`,
+  `soma-stone`, `soma-menu` and `soma-fixes-1119e` pass on (VERIFIED). `make demo`
+  f56acdf2dcbf22274470d1f293830cd9df7ba6c3.
+- Nobody has played this image.
+
+### 65.4 Lane E, the engine
+
+- **Merged** `refs/heads/claude/r4-engine-24bb03` at 8df3790 (11 commits on 10d44e6). Conflicts: `symbols.txt` (both
+  blocks kept: the element graphics' two symbols, then lane E's two Fusion tables) and this document (lane E's
+  unnumbered section is 66). `soma.c`, `combat.c` and `soma_gfx.c` merged without conflict. Lane E claims no RAM in
+  shipped images (`SOMA_PROF` writes 0x030067F0-0x030067FF in test images only), so nothing new meets 65.1's map.
+- **Left as lane E left it:** `SOMA_DMA_TILES` (his tiles by DMA, 66 and `m8-soma-engine-r4.md` 8.5) stays off, for
+  the lead: on, the Knife's swings near the Novas lag far less, but `soma-boss-charge` and `soma-x-red`'s bots, tuned
+  to the old lag, fail until re-tuned.
+- **The MARS budget** (65.2's runs again, VERIFIED here): `SW_PROF`'s heaviest frame leaves the heavy draw at line 189,
+  3 lines sooner than at 65.2 (crouched 178); `SW_BURN` 1500 still lags (14 frames off, as before), 2000 19 frames
+  off, 2500 23. The swing frame's margin stays about 10-15 scanlines: lane E's savings are in his update's probes,
+  which the spike's quiet room barely uses.
+- **The Novas' room** (Sector 3 room 17, lane E's spike `nova_lag.py` with its run of 14 swings, `PLAYTEST=1
+  BASE=mars`; VERIFIED here): Claimh Solais lags **52 of 308** swing frames with both repairs (71 with lane E's
+  alone, 82 with the IWRAM turn alone, `m8-soma-engine-r4.md` 8.1); with `SOMA_PROF` 64; the Knife 15 of 308
+  (24 on lane E's branch). His update's mean there 8.3 lines standing, 9.2 walking. **Open:** a heavy weapon still
+  lags a sixth of its swing frames in that room (the picture's drawing, up to 32 lines a frame there).
+- The suite (`make test JOBS=10`): 201 unit tests OK; **255 emulator checks PASS** (251 + `soma-vdoor`, `soma-cost`,
+  each also `-mars-demo`), none failed or skipped (VERIFIED). About 13 minutes with the laptop loaded (load about 20).
+- `make samus-mode` SHA-1 9b84df975965ceaa0bc35dc8c90738112723d21d, byte for byte the image `soma-menu`,
+  `soma-fixes-1119f` and `soma-stone` pass on (VERIFIED); `make demo` b5945ecaa52a66839f6a83fc82e4b60d6076fe8e (his
+  code changed; the demo has the hero units).
+
+### 65.5 Lane B, the bosses
+
+- **Merged** `refs/heads/claude/r4-bosses-6f5d2e` at 68be6bb (one commit on 10d44e6). Conflict: `m3-heroes.md` 6 only
+  (lane B's `struct Fx` +0xA beside 63's `struct Efx` rows; both kept). Lane B's paragraph in this document's 7, its
+  rows in `tools/README.md` and `soma.c`'s one `#ifndef` merged without conflict.
+- **Where lanes met: three of lane B's checks failed on the merge** and passed on lane B's own branch (VERIFIED,
+  each run there and on scratch merges):
+  - `soma-boss-yakuza` and `soma-boss-nettori` read the stun timer 15 the frame after a hit where they wanted 16.
+    The same hits, 15 each, land two frames sooner (Yakuza 1,853 against 1,855 on lane B's branch, Nettori 1,179
+    against 1,181): the Broadsword's swings no longer lag there, with either the heavy weapon's turn from IWRAM (63's
+    branch) or lane E's savings merged onto lane B (both scratch merges fail the same way). Fusion's 17 for a hit of more
+    than 3 is read 16 when a lag frame falls between his hit and the read, 15 when none does (INFERRED: his hit is
+    made in his update, before the sprites' own). **Changed:** the checks take 15 or 16 (`soma_boss.py` `STUN17`);
+    a hit of 3 or less (9) reads 8 or 7 and still fails (mutation `r4`: FAIL, timer 8, VERIFIED).
+  - `soma-boss-charge` (only with lane E): the eye dies sooner (451 frames against 554) and the bot ends in the dip at
+    the statue's foot, which `to_x` cannot walk out of, so the jump under the resting core never came. **Changed:**
+    `to_x` hops when the walk has not moved him for 6 frames (`hop=True`, this step only). Mutation `corex`: FAIL
+    (VERIFIED).
+  Re-run after the change: all three PASS (VERIFIED).
+- **The Samus Eater pits still hold him** with lane E's door repair in (lane B's probe `n5` re-run here, `r4.py n5i`:
+  x pinned at 545-547, his jumps never above y 1,339, HP falling; VERIFIED). Lane E's repair keeps his speed only at
+  a door's room change; the re-seed that zeroes it every frame a Samus Eater moves Fusion's x is untouched. **Open**
+  (lane E's, `m8-soma-bosses.md` 9.4).
+- The suite (`make test JOBS=10`) before the change: 211 unit tests OK (201 + `test_soma_logic.py`'s 10); 254 of 257
+  emulator checks PASS, the three above FAIL; after the change those three PASS (re-run alone, VERIFIED); the next
+  merge's suite runs them all again.
+- `make samus-mode` SHA-1 04e0c85eb6dcd0c79be7a38e0b7803d10ce27614, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 9f73c1ad0870c8e03ee1a0c2b921278531a0fadd.
+
+### 65.6 Lane O, the red souls
+
+- **Merged** `claude/r4-souls-red-996d16` at **a05e693**, two commits beyond the 8550181 named to the integration:
+  d7e3993 (Bomber Armor's blast breaks the screen's Power Bomb blocks) and a05e693 (the wave-gate rule replaced: any
+  soul meets a gate's switch from either side, no weapon through the gate; his logical Wave Beam the lead's twelve),
+  both built on the lead's answers committed to `m1/crossing-prototype` after this branch's base (d14ef30, b380b82;
+  their directive entries came with the trunk's merge, 65.11). A first merge at d7e3993 was
+  abandoned when a05e693 landed. Conflict: `symbols.txt` (both blocks kept). Lane O's own rows in section 4 (the Power
+  Bomb and wave-gate gates), `m3-heroes.md` 6's bullet and `tools/README.md`'s rows merged without conflict.
+- **Where lanes met:** `soma-wave` (and `-mars-demo`) part S proved the spear met the switch by its slot's bit in
+  the spear's hit mask; lane E's E15 moved the spear to the red souls' per-slot wait (`RW`, no mask), so the bit
+  stayed 0 though the switch opened. **Changed:** S takes the mask's bit or the wait's hit count (`combat.c` RW +0x19,
+  0x030067E1). Mutations `behind` and `old` still FAIL (VERIFIED).
+- **`soma-boss-charge` is fragile:** on the merge at d7e3993 its bot reached the eye twice in 3,000 frames (the eye
+  outlived the fight); at a05e693 it passes. Its kite bot is tuned to frame timing (lane E's note, `m8-soma-engine-r4.md`
+  8.5); small changes of cost move it.
+- RAM: `reds.c` takes none; lane O's reserve 0x03006600-0x0300663F and 0x0300675C-0x0300677F stay unused (VERIFIED,
+  `reds.c` read). OBJ: the red souls' time-shared tiles 0x80-0x9C and 0xA0-0xBC, row 2; OAM matrices 26-31 (the
+  spear's) while the Axe Armor is equipped. Nothing claimed twice.
+- The suite (`make test JOBS=10`): **218 unit tests OK** (211 + `test_soma_gates.py`'s 7); **263 emulator checks
+  PASS** (257 + `soma-reds`, `soma-wave`, `soma-reds-thrower`, each also `-mars-demo`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 9739ebaf96ae77a4aa7e1b75a90d27e1852a1ca0, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 810152b88b461efc1cb34ce799cfb2940ebefaa7.
+
+### 65.7 Lane O2, the other souls
+
+- **Merged** `refs/heads/claude/r4-souls-other-8753e4` at ee9c1e5 (8 commits on 10d44e6). Conflicts: `combat.c` (63's
+  `sc_lv_free_slot` and lane O2's `sc_free_gfx_slot`, the same answer: both kept), `symbols.txt` (both blocks),
+  `m3-heroes.md` 6 (`struct Ws` and `struct Wc` as on this branch, then lane O2's `struct O2` row; lane O's
+  0x03006600-0x0300663F marked unused, `reds.c` taking none) and `m8-soma-souls.md` (lane O's 7, then lane O2's 8-13:
+  no number twice). Lane O2's two directive entries (the dive kick after a double jump; the rebound) merged at the
+  end of the directives.
+- **Where lanes met: Shadow Knight and the element hit graphics take the same slot.** Both use the room's highest free
+  sprite graphics slot (`lv_free_slot`) and its palette row: the knight all 64 tiles, the effects columns 8-31 of it.
+  The knight stood aside for the LEVEL UP sign and a broken canister; the effects for a broken canister only, so a
+  hit while the knight is out would write over its tiles and colours (INFERRED from the code; not seen). **Changed:**
+  `elemfx.c` stands aside while the knight is out (no effect begins, those out end), as for a broken canister. Under
+  test: `soma-souls-sk` (`-mars-demo`) step X, a Hornoad held at his chest (the room's Zebesian takes nothing from a
+  swing): his blade hurts it (1 beside the knight's hits) and no effect is made, the knight's row keeps its colours;
+  mutation `over` (`SOMA_MUT_FX_OVER_KNIGHT`): FAIL, one effect made (VERIFIED). **A Reading for the lead:** while the
+  knight is out his hits show no hit graphic.
+- RAM: `struct O2` 0x030065C0-0x030065FF (lane O's round-2 reserve, first half). OBJ: the knight's slot (above); OAM
+  matrix 25 (the Giant Ghost's: one blue soul at a time) while it grows. Nothing else claimed twice (VERIFIED, rows
+  against the code's addresses).
+- **The MARS budget** (65.2's runs, VERIFIED here): the heaviest frame still leaves the heavy draw at line 189;
+  `SW_BURN` 1000 no lag, 1500 14 frames off, as at 65.4: lane O2's per-frame work costs his swing frames nothing
+  measurable. Lane O2's warning (an air swing's first frame on a base without the IWRAM turn) does not apply here:
+  `soma-swing` (`-mars-demo`) pass.
+- The suite (`make test JOBS=10`): 218 unit tests OK; **271 emulator checks PASS** (263 + `soma-souls-flags`,
+  `soma-souls-sk`, `soma-souls-dk`, `soma-souls-yellow`, each also `-mars-demo`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 4e76b3bde96818f12b3bbb05562f9ae7cc4e697e, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 1c3b1cccb43bb1889b896a6bc8c7f7bbee848a6a.
+
+### 65.8 Lane P, pickups and logic
+
+- **Merged** `refs/heads/claude/compassionate-satoshi-bde9c2` at b1a59f6 (8 commits on 10d44e6). Conflicts:
+  `m3-heroes.md` 6 (lane P's canister slots, its canister drawn whole and its box text, around lane O2's Shadow Knight
+  bullet: all kept) and `port-hero-gates.md` (lane O's `wave_gate` and lane P's `speed_block_below` rows: both kept).
+  `amenu.c` (lane P's one line in `str()`), `soma_boss.py` (lane P's reading of the box for lane B's older checks) and
+  `make_facts.py` (lanes O and P) merged without conflict.
+- **Where lanes met:** `soma-boss-megax`'s step `place` (lane B, written before lane P's box) wanted the box's old
+  second line, the kind word "Weapon"; lane P's box shows Aria's description ("Broadsword", "Wide-bladed sword.").
+  **Changed:** the step compares with lane P's model of the first page (`soma_pickups.box_model`), as the bosses'
+  own boxes already do. PASS; mutation `place` FAIL (VERIFIED). Lane B's `soma-boss-yakuza` and `-nettori` read their
+  boxes through lane P's changed helpers and pass.
+- **Open, for the lead: the one-slot rooms.** Lane P's canister drawn whole takes the lowest free sprite graphics
+  slot (eight tiles, columns 0-3 of its two rows, and colours of its row); the LEVEL UP sign, Shadow Knight and the
+  element hit graphics take the highest. Where the room's set leaves one slot (Main Deck room 35: slot 1; Sector 3
+  room 19: slot 7) a standing canister shares it: the sign's tiles (columns 0-4) and row, the knight's whole slot and
+  row, and the effects' row would meet the canister's (INFERRED from the code; not run together, lane P's note). Which
+  one stands aside there is a choice (the canister for the moment, or the others while it stands); not changed here.
+- RAM: `struct Cn` IWRAM 0x03006500-0x0300651F (lane P's round-2 reserve) and the box's text in EWRAM
+  0x0201AE80-0x0201AF7F (inside lane P's `struct Cb` area): nothing claimed twice (VERIFIED, `m3-heroes.md` 6 and the
+  code). Lane P's `fusion-mars-reveal-slot` (`src/fusion/tank_index.c`) changes every MARS image; every MARS check passes.
+- The suite (`make test JOBS=10`): **222 unit tests OK** (218 + four in `test_soma_pickups.py`); 275 of **276 emulator
+  checks** PASS (271 + `soma-canisters-a`, `-b`, `soma-pickup-reveal`, `soma-kago`, `soma-pickup-box`), `soma-boss-megax`
+  failed as above; after the change it passes (re-run alone, VERIFIED); the next merge's suite runs it again.
+- `make samus-mode` SHA-1 549e275bfe725f88433508711c6a6b1cae901841, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 499f4c289c73f3dfcbd28cecd4d81b82bee5baa7.
+
+### 65.9 Lane M, his menu
+
+- **Merged** `refs/heads/claude/stoic-jackson-82f555` at 5b0a6f7 (4ddb7cb and 5b0a6f7 on 10d44e6). Conflict: the
+  directives only (lane M's entry on the old page, 17:30, placed before lane O2's two dive-kick entries, 18:44 and
+  18:49, by time). `amenu.c` merged without conflict beside lane P's line in `str()`. Lane M takes no new RAM and no
+  patch site; while the menu is up, OBJ tiles 0x1C0-0x1C7 and 0x1E0-0x1E7 and OBJ row 6 (the room gets them back);
+  the old page's patch `soma-status-page` and `menu.c` now only build with `SOMA_MUT_OLD_PAGE`.
+- Where lanes meet: lane M's new `soma-menu` step `mars page` presses SELECT, then R; lane D (next) makes SELECT swap
+  his sets on the station and UP+SELECT open the map, so that step changes with lane D's merge (65.10).
+- The suite (`make test JOBS=10`): 222 unit tests OK; **276 emulator checks PASS**, none failed (VERIFIED); no check
+  added (`soma-menu` and `soma-mode` changed).
+- `make samus-mode` SHA-1 03b9bc7c0581b2a91e126e3d41714288eb72f771, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 7d174b571664fb6d2b855faabec357b174aa614b.
+
+### 65.10 Lane D, the Doppelganger
+
+- **Merged** `refs/heads/claude/inspiring-euler-b9d531` at 7bc3ec8 (f8a6157, 9fa6e85, 7bc3ec8 on the lead's cfb6c87,
+  which comes with it). 7bc3ec8 moved `struct Dg` from IWRAM 0x03006A00, inside the heavy weapon's IWRAM code
+  (0x03006840-0x03006BFF), to 0x03006798-0x030067A7 (lane W's round-3 reserve, unused here: VERIFIED, `m3-heroes.md` 6
+  and the code). Aria EWRAM 0x0203F2F0-0x0203F2FF (below the Samus unit's sound block) and Soma's kernel record's
+  status area (no chip row) are claimed by nobody else. Patch sites Aria 0x0800C1E8, 0x085254C0, 0x085254DC: the
+  build's overlap test passes.
+- Conflicts: `docs/README.md` (lane D's note on the m9 row added to lane M's row; the m10 row), the directives (lane
+  D's confirmation of the Doppelganger entry, then lanes M's and O2's entries), `m3-heroes.md` 6 (lane O's bullet and
+  lane D's two: kept), `tools/README.md` (lane M's `soma-menu` row with lane D's UP+SELECT; the doppel row),
+  `samus_mode.py` (lane D's UP+SELECT in the old page's probe, which lane M had removed: lane M's side) and
+  `soma_menu.py`'s description (both).
+- **Where lanes met: SELECT.** SELECT now swaps his sets on the station; UP+SELECT opens the map. `soma-menu`'s
+  `settle` presses UP+SELECT (lane D) and lane M's `mars page` step presses R on that map, so it needed no change of
+  its own; `samus_mode.py` no longer opens the map. No other check presses SELECT in play (the rest press it at power-on
+  or in Aria's soft reset; VERIFIED by search).
+- The suite (`make test JOBS=10`): 222 unit tests OK; **280 emulator checks PASS** (276 + `doppel-castle`,
+  `doppel-station`, each also `-mars-demo`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 8867fe36af459d76439f2c82753aacec93ce1f05, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 99002414e2ae4c3dcc099f8b2b475c6da14d01f7.
+
+### 65.11 State at the end of round 4's integration
+
+- **All seven lanes merged** (the table above). 222 unit tests, 280 emulator checks, all PASS at 65.10 (VERIFIED).
+  58.2's known failure (`soma-weapon-gfx-mars-demo`) has passed on this branch since 65.3.
+- **The MARS budget at the end** (65.2's runs, VERIFIED): the heaviest swing frame leaves the heavy draw at line 189
+  (192 at 65.2; lane E's savings); `SW_BURN` 1000 no lag, 1500 14 frames off: **a margin of about 10 to 15
+  scanlines**, the same as at 65.2. In the Novas' room (lane E's spike, 14 swings of Claimh Solais, MARS playtest
+  image) **58 of 308** swing frames lag (52 at 65.4: the lanes' later per-frame work costs a few there; 82 before lane
+  E's savings).
+- **Open** (none of them changed here):
+  - the Samus Eater pits still hold him (lane E's re-seed zeroes his speed each frame Fusion moves Samus; 65.5);
+  - the one-slot rooms: a standing canister shares its slot with the LEVEL UP sign, Shadow Knight and the hit
+    effects in Main Deck room 35 and Sector 3 room 19 (65.8; which stands aside is the lead's choice);
+  - a heavy weapon still lags a sixth to a fifth of its swing frames near the Novas; `SOMA_DMA_TILES` stays off (65.4);
+  - while Shadow Knight is out his hits show no hit graphic (65.7; a Reading);
+  - his souls' element hits draw nothing; Slash's own effect waits for the enemies' weaknesses (65.1);
+  - (Yakuza's grab, "Hold, wiggle free": built by lane B since, 65.12.)
+- **`m1/crossing-prototype` merged in** at b380b82 (its d14ef30 and b380b82 are directive entries only, which lane O's
+  commits build on; placed after lanes M's and O2's entries, by time), so the lead's merge of this branch meets no
+  conflict (a trial merge the other way met one, in the directives only; VERIFIED).
+- Nobody has played this image.
+
+### 65.12 Lane B again: Yakuza's grab; the canister's size answered
+
+- **Merged** lane B's newer head, 1bb3a32 (one commit after 68be6bb, on the lead's d14ef30): Yakuza's grab holds him
+  and LEFT and RIGHT in turn free him, Samus's numbers; Mega-X keeps both rules (nothing to change). Conflicts:
+  `soma_boss.py`'s description (lane B's), `tools/README.md`'s row (lane B's, with 65.5's note on 15) and
+  `m3-heroes.md` 6 (below). Lane B had taken 65.5's 15-or-16 rule on its branch: the second `STUN17` was removed.
+- **Where lanes met: RAM.** Lane B put `struct Yg` (8 bytes) at 0x030066C8, free on its branch, which here is
+  `struct Efx`, the element hit graphics (63; 0x030066C8-0x030066E5). **Moved** to 0x030066E8-0x030066EF, the rest of
+  lane B's own reserve (`soma.c`, `soma_boss.py`, `m8-soma-bosses.md`, `m3-heroes.md` 6; 0x030066E6-0x030066E7 and
+  0x030066F0-0x030066FF stay unused). VERIFIED: `soma-boss-yakuza` reads two grabs, one wiggle free and one slam
+  there; its mutation `grab` FAILS; `soma-fixes-1119f` (the effects) PASS.
+- **The canister's size** (lane P's question, `m8-soma-pickups.md` 27): answered by the lead, "Keep it whole"
+  (d14ef30); marked there, nothing to change.
+- The suite (`make test JOBS=10`): 222 unit tests OK; **280 emulator checks PASS** (no check added: `soma-boss-yakuza`
+  gained step `grab`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 a854bd7b6e60c00722a52fd1c592ef70f6902e44, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 0c45ac0da21f1e0e33e4d82e457bbb01d0e6c373.
+
+## 66. Round 4, lane E: the engine pieces (2026-11-19)
+
+(Unnumbered on its branch, `refs/heads/claude/r4-engine-24bb03`; numbered at round 4's integration, 65.)
+
+Lane E of round 4 (`m8-orchestration.md` 12; the lead's notes of 2026-11-19), written up in `m8-soma-engine-r4.md`.
+Branch `claude/r4-engine-24bb03`. One row a piece, as it lands:
+
+| Piece | State | What and where |
+|---|---|---|
+| E14: the Slime's end 64 px off the screen | **Built, checked** | Aria's rule read (cvaos `sub_0806D128(e, 6)`, 64 px each way) and measured; the station by Fusion's camera. `m8-soma-engine-r4.md` 1, `soma-slimehits` part E (`-mars-demo`), mutation `edge` |
+| E15: the spear's and Mandragora's re-hit waits | **Spear built, checked; Mandragora as Aria's already** | Measured in Aria: the spear hits a held zombie every 21 frames, in flight and stuck in the ground; Mandragora once a throw (its box lives only while it screams, its wait 61). The spear now waits per sprite slot and hurts while stuck. `m8-soma-engine-r4.md` 2, `soma-slimehits` part P, mutation `spear` |
+| No damage numbers on the station (section 46) | **Built, checked** | The numbers are compiled out (kept behind the mutation define); Aria's own in the castle stay (a Reading). `m8-soma-engine-r4.md` 3, `soma-faults` part N, mutation `num` |
+| His position reset at vertical room changes | **Built, checked** | Fusion keeps Samus's speed through a door and centres her on a vertical one (read, measured); his re-seed zeroed his speed, so a jump up through a vertical door arrived at rest and Fusion sent him back down. His speed and rise now go on through a door. `m8-soma-engine-r4.md` 4, `soma-vdoor` (`-mars-demo`), mutation `reset` |
+| The Hippogryph breaks shinespark blocks struck from below | **Built, checked** | The rise puts Fusion's speed booster action on the cells its head meets, before the ceiling test: Speed Booster blocks break and it rises on through (Black Panther keeps the horizontal ones; the logic is lane P's). `m8-soma-engine-r4.md` 5, `soma-hippo` part S (`-mars-demo`), mutation `blocks` |
+| Black Panther flickers as in Aria | **Built, checked** | Aria's flicker is its dash animation (3) looping: a dark blue figure of him every other frame or two, his run in white streaks between (measured). The station played 3 once and held its last frame; it loops now. `m8-soma-engine-r4.md` 6, `soma-panther` part F (`-mars-demo`), mutation `once` |
+| The water slowdown | **Built, checked; a Reading** | His probes report water in a real station water room (Sector 4 room 23) and he walked 1.5 px a frame there: Aria's Skula rule (32) slowed only his sinking. **Reading:** in a liquid without Skula he now moves across at half speed, as Fusion's water halves Samus's; the sinking stays Aria's. `m8-soma-engine-r4.md` 7, `soma-water` (`-mars-demo`, now also the real room), mutation `fast` |
+| The lag in the Novas' room (Sector 3 room 17) | **Measured; partly repaired, checked; one repair ready but off** | Samus never lags there; his update took twice her steps' time (10.9 lines standing, 13.1 walking) and his picture's tile copy about 8 more on a frame it changed, so the heavy room tipped over (Knife swings 22 lag frames in 308, walking 6 in 150). Fusion's tables read for air, solid and dry cells, his data copied by word: 8.1 and 9.2 lines, no lag walking. **His tiles by DMA** (`SOMA_DMA_TILES`) take the Knife's swings to 1 lag frame in 308, but two bot checks tuned to the old lag (`soma-boss-charge`, `soma-x-red`) then fail: left off, for the integration or the lead. **A heavy weapon still lags a quarter of its swing frames** (its picture's turn: lane W's). `m8-soma-engine-r4.md` 8, `soma-cost` (`-mars-demo`), mutation `slow` |
+| Attacking from ladders and ledges | **Built, checked** | B (or UP+B) on a wall ladder, a ceiling ladder or a ledge: his air swing (or throw) where he holds on, turned away from the wall on a wall ladder as Samus turns to shoot (read), on a ledge too (**a Reading**: Samus has no shot there), in his facing on a ceiling ladder; he holds still while it runs and turns back to the wall after. `m8-soma-engine-r4.md` 9, `soma-ladder` part B (`-mars-demo`), `soma-ledge` step attack, mutation `noattack` |
+| He looks like he's climbing on ladders | **Built, checked; a Reading for the lead's eye** | His two ladder frames (131, 143) were one pose. Wall: 131 (reach, arm up) and 133 (grip, arm out at his chest) by turns every 4 moving frames; ceiling: 131 lifted 2 px on every other 4 (the pull). `m8-soma-engine-r4.md` 10, `soma-ladder` part K, mutation `look` |
+| The LEVEL UP sign (section 50) | **Already built (round 3), verified in the playtest build** | Built in round 3 (`m8-soma-engine-r3.md` 8: the word, its sparkles and the second's stop, as Aria's); section 50's title still said "not built yet" and now does not. `soma-levelup`, run here on the playtest build (MARS base, the Samus mode, both modes' pickups) besides its own images: PASS. `m8-soma-engine-r4.md` 11 |

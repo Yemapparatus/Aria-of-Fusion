@@ -16,9 +16,16 @@ soma-panther           vanilla base; the soma-life image (hero units, the test u
   canary in 0x03006398-0x030063FF (lane E's reserve after the structs Panther and Water) stays.
 soma-panther-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
+  F  Round 4 (the lead, 2026-11-19: "Can you make Panther flicker like it does in Aria?"; m8-soma-engine-r4.md 6),
+     first, in the castle (the reference): New's room 00-00, Black Panther given and equipped in Aria's player block,
+     MP 400, R+RIGHT 40 frames (the room's wall ends the dash after about 13); the 2 KiB of his frame's tiles (OBJ
+     0x390) every frame of animation 3: the same frame on six of every nine frames, three others once each, and the
+     nine begun again (Aria's 3: (43, 2), (40, 1), (43, 2), (41, 1), (43, 2), (42, 1), looped). On the station the
+     frames drawn (soma_gfx.c struct Anim +3) over the dash of part P: the same nine, three times over.
 Mutations (SOMA_PANTHER_MUTATE) must make the check fail:
   noblocks  SOMA_MUT_PANTHER_NO_BLOCKS: his dash breaks nothing: the blocks stay and stop him.
   slow      SOMA_MUT_PANTHER_SLOW: the dash at the walk's speed.
+  once      SOMA_MUT_PANTHER_ONCE: the dash's animation played once, its last frame held (as before round 4): fails F.
 """
 import json
 import os
@@ -57,8 +64,50 @@ def run_keys(t, k, n):
         t.run(1)
         x, y = pos(t)
         rows.append((round(x, 2), round(y, 2), t.read(GUARD, 8), t.read(PAN, 8), t.read(SOMA_MP, 16),
-                     t.read(ANIM, 8)))
+                     t.read(ANIM, 8), t.read(ANIM + 3, 8)))
     return rows
+
+
+def castle_flicker(t):
+    """F, the castle: his frame's tiles every frame of Aria's 3 while R+RIGHT is held."""
+    import hashlib
+    ent = 0x020004E4
+    t.write(V.ARIA_PLAYER + 0xF8 + PANTHER // 2, 8,
+            t.read(V.ARIA_PLAYER + 0xF8 + PANTHER // 2, 8) | (1 << (4 * (PANTHER & 1))))
+    t.write(V.ARIA_PLAYER + 0x0E, 8, PANTHER)
+    t.write(V.ARIA_PLAYER + 0x20 + 4, 16, 400)
+    t.write(V.ARIA_PLAYER + 0x20, 16, 400)
+    t.run(5)
+    t.keys("R+RIGHT")
+    seq = []
+    for _ in range(40):
+        t.run(1)
+        if t.read(ent + 0x6D, 8) == 3:
+            seq.append(hashlib.sha1(bytes(t.mem(0x06010000 + 0x390 * 32, 2048))).hexdigest()[:8])
+    t.keys("none")
+    t.run(30)
+    return seq
+
+
+def labels(seq):
+    """The sequence as the order its values first appear in (a, b, c ...), so two worlds' frames can be compared."""
+    m = {}
+    return "".join(m.setdefault(v, "abcdefghijklmnop"[len(m)]) for v in seq)
+
+
+def nine_cycle(seq, need):
+    """The nine-frame pattern seq repeats (from one of its first four frames on, to its end, over `need` frames at
+    least), as labels, or None: one value on six of the nine, three others once each."""
+    for st in range(4):
+        s = seq[st:]
+        if len(s) < need:
+            return None
+        w = s[:9]
+        if sorted(w.count(v) for v in set(w)) == [1, 1, 1, 6] and all(s[i] == w[i % 9] for i in range(len(s))):
+            # the same loop whatever frame of it the run began on: labelled from its frame after the long one's run
+            k = next(i for i in range(9) if w.count(w[i]) == 1)
+            return labels(w[k:] + w[:k])
+    return None
 
 
 def steps(rows, x0):
@@ -73,6 +122,7 @@ def session(img, out, want):
     try:
         p.new()
         p.wait_aria()
+        r["F_castle"] = castle_flicker(t)
         block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
         block[0x0E] = PANTHER
         block[0xF8 + PANTHER // 2] |= 1 << (4 * (PANTHER & 1))
@@ -121,6 +171,13 @@ def session(img, out, want):
         want(all(row[3] == 1 for row in dash[1:]), "the dash flag is not up while dashing: %r",
              [row[3] for row in dash])
         want(all(row[5] == 3 for row in dash[3:]), "not drawn in Aria's 3 while dashing: %r", [row[5] for row in dash])
+        # F: the dash's frames loop as Aria's (the flicker)
+        r["F_station"] = [row[6] for row in dash if row[5] == 3]
+        fc, fs = nine_cycle(r["F_castle"], 12), nine_cycle(r["F_station"], 27)
+        r["F_cycles"] = (fc, fs)
+        want(fc, "F: the castle's dash frames are not the nine-frame loop of Aria's 3 (the reference is not what the "
+             "check was written for): %r", labels(r["F_castle"]))
+        want(fs and fs == fc, "F: the station's dash frames %r are not the castle's loop (%r)", r["F_station"], fc)
         mps = [row[4] for row in dash]
         r["dash_mp"] = mps
         # Aria: 80 to 79 on the 30th frame held (index 29); the unit's own return of 1 every 64 frames may add one
@@ -158,7 +215,8 @@ def soma_panther(check="soma-panther", base=None):
     out = C.out_dir(check)
     mut = os.environ.get("SOMA_PANTHER_MUTATE", "")
     name = "soma-panther" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
-    defines = {"noblocks": {"SOMA_MUT_PANTHER_NO_BLOCKS": 1}, "slow": {"SOMA_MUT_PANTHER_SLOW": 1}}.get(mut)
+    defines = {"noblocks": {"SOMA_MUT_PANTHER_NO_BLOCKS": 1}, "slow": {"SOMA_MUT_PANTHER_SLOW": 1},
+               "once": {"SOMA_MUT_PANTHER_ONCE": 1}}.get(mut)
     img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
                              test_hooks="hero-probe", defines=defines, **C.base_opts(base))
     res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []

@@ -35,7 +35,7 @@ from . import _common as C
 from . import adventure_play as AP
 from . import heroes_play as H
 from . import samus_mode as M
-from .soma_pickups import decode, SEED, PK, REC
+from .soma_pickups import box_model, box_text, SEED, PK, REC
 
 import savelayout  # noqa: E402
 import soma_pickups as SP  # noqa: E402
@@ -169,7 +169,7 @@ def box(t, shot):
     for f in range(700):
         if f == 40:
             t.shot(shot)
-            text = decode([t.read(PK + 0x10 + 2 * i, 16) for i in range(56)])
+            text = box_text(t)
         if f > 40 and not t.read(LAST_TANK, 16):
             t.keys("none")
             return f, text
@@ -235,7 +235,7 @@ def soma_quarantine_bay(check="soma-quarantine-bay", base="mars"):
         if touched is not None:
             w["closed_after"], w["text"] = box(t, os.path.join(out, "2-box.png"))
             t.run(10)
-            want((w["text"] or [])[:2] == ["Malphas", "Ability soul"], "the box's lines: %r", w["text"])
+            want((w["text"] or [])[:2] == box_model([("ability soul", MALPHAS)])[0], "the box's lines: %r", w["text"])
             want(w["closed_after"] is not None, "the box did not close")
         rec1 = bytes(t.mem(REC + 0x10, 0x190))
         souls = range(0xC0, 0x13C)

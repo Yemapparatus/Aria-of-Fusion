@@ -71,6 +71,34 @@ soma-boss-wide     Sector 3 room 25 through door 50. Down to the scientist; his 
             and (since 2026-11-19, m8-soma-mode.md 62) Mandragora, MARS bit 0xC; he moves after. Mutation
             SOMA_BOSS_MUTATE=k: steps of 1-2 (lane B, before E10); since E10
             the spears take 10 on either scale and the mutation fails by boss.c's count of boss hits (0).
+Round 4 (m8-soma-bosses.md 9), the same image and set-up, the Broadsword equipped in the castle:
+soma-boss-yakuza   Main Deck room 86 through door 3, down to the arena's floor; Yakuza comes. Phase 1 (health set to
+            500 + two of his hits - 1 at its first open mouth): under the open mouth a jump, the double jump and a heavy
+            swing; every hit 4 or more, the stun timer 16 or 15 the frame after (STUN17; Samus's missile's 16,
+            measured), its eye opened (mf YakuzaPartEyeIdle), boss.c counting them; it hurt him; its legs fall.
+            Phase 2 (health set to two hits): swings timed to its fall (9.10); it dies. The Space Jump Core-X's shell
+            (set to 30) broken by spears; a double jump from under the core absorbs it: Hippogryph, the box, MARS bit
+            14; he moves after.
+soma-boss-nettori  Sector 2 room 22 through door 51, put on the pillar before Nettori (the hall's Samus Eater pits hold
+            him: m8-soma-bosses.md 9.4). Health set to three of his hits: heavy swings, each 4 or more with the timer
+            16 or 15 after, boss.c counting them; it hurt him; it dies. The Plasma Core-X's eye (set to 50) killed by
+            spears; under the core, a double jump: Joyeuse, the box, MARS bit 15; he moves after.
+            Mutation SOMA_BOSS_MUTATE=r4 (SOMA_MUT_BOSS_R4: both off boss.c's list): 3 a hit, timer 8 or 7, no eye.
+soma-boss-yakuza, step grab (9.10; the lead: "Hold, wiggle free"), before phase 1: under Yakuza with jumps until its
+            legs grab him; Fusion's pose GRABBED_BY_YAKUZA kept, his place under Yakuza's each frame, lifted; LEFT and
+            RIGHT pressed in turn every 4 frames free him in 50-70 frames (Samus: 61, measured) with 45 or more
+            frames of invincibility, Yakuza letting go. Grabbed again and left alone: lifted, held high, slammed
+            (300 frames or more; Samus 336), the slam a hurt of 30 HP or more at the floor; soma.c struct Yg reads two
+            grabs, one wiggle, one slam. Mutation grab (SOMA_MUT_YAKUZA_GRAB_DROP: the request dropped, as before).
+soma-boss-charge, step xspawn (9.3): once the Core-X forms, his Knife at its shell (which it cannot hurt) sends out an
+            X parasite where the shell is, as each shot of Samus's beam does (measured). Mutation corex
+            (SOMA_MUT_CORE_X_NO_X).
+soma-boss-megax, step place (9.2): the seed's Sector 2 room 9 row (the Broadsword) is one tools/soma_logic.py finds
+            before Mega-X (the lead: "Require a heavy weapon before Mega X"); he takes it at its spot: the box, his
+            count +1, heavy by Aria's table. Mutation place (an image from a seed with those heavy weapons traded for
+            swords). Its fight also wants no hit made by the any-weapon rule (m8-soma-mode.md 58): the heavy weapon's
+            own rule makes them. Mutation heavy (SOMA_MUT_HEAVY_BEAM: a heavy weapon is a plain beam) fails it, and
+            yakuza and nettori.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -94,9 +122,13 @@ SOUL_DEALT = 0x0300620E                                  # combat.c struct Cmb +
 BOSS = 0x03006480                                        # boss.c struct Boss: +4 zHits, +6 zMissed, +8 bossHits
 GUARD, SOMA_MP = 0x030061C4, 0x03006032                  # combat.c struct Guard (+0 on, +1 blue soul); his MP
 ZAZ = 0x03006790                                         # soma.c struct Zaz +0: Zazabi holds him (m8 59)
+SOMA_DROPPED = 0x0300603A                                # soma.c SomaState +0x3A: pose requests his unit dropped
+FX_ANY_WEAPON = 0x030066B6                               # boss.c struct Fx +2: Mega-X hits made by the any-weapon rule
+FX_SHELL_STUNS = 0x030066BE                              # boss.c struct Fx +A: Core-X shells his attacks met (their X)
 SUB_LOADING_ROOM, SUB_PLAYING = 3, 2
 POSE_ABSORBED, POSE_RESTING = 0x5F, 0x5E
-CHARGE_CORE, CHARGE_EYE = 0x56, 0x29
+CHARGE_CORE, CHARGE_EYE, CHARGE_SHELL = 0x56, 0x29, 0x28
+XP = 0x32                                                # mf PSPRITE_X_PARASITE_CORE_X_OR_PARASITE
 ZAZABI, ZAZABI_PART, HJ_CORE, HJ_SHELL = 0x4B, 0x5A, 0x44, 0x5E
 
 
@@ -165,12 +197,22 @@ def warp(t, area, door):
     return [t.read(AREA, 8), t.read(ROOM, 8)]
 
 
-def to_x(t, x, maxf=400):
+def to_x(t, x, maxf=400, hop=False):
+    """Walk to x. hop (round 4's integration, m8-soma-mode.md 65): jump on when the walk has not moved him for 6
+    frames, as out of the dip at the Charge Core-X statue's foot, where a bot that lags less now ends."""
+    last, still = None, 0
     for _ in range(maxf):
         cur = t.read(F_X, 16)
         if abs(cur - x) <= 8:
             break
-        t.keys("RIGHT" if cur < x else "LEFT")
+        d = "RIGHT" if cur < x else "LEFT"
+        still = still + 1 if cur == last else 0
+        last = cur
+        if hop and still >= 6:
+            hold(t, d + "+A", 14)
+            still = 0
+            continue
+        t.keys(d)
         t.run(1)
     t.keys("none")
 
@@ -231,6 +273,36 @@ def absorb(t, want, tag, r):
     want(r.get(tag + "_free_after") is not None, "%s: MARS's message did not free him", tag)
 
 
+def x_from_shell(t, want, core_id, shell_id, frames=240):
+    """Round 4 (m8-soma-bosses.md 9.3): his weapon (B 3 frames in 12, facing the core) at a Core-X's shell, which it
+    cannot hurt, until an X parasite (0x32) comes out of the shell, as one comes out at each shot of Samus's beam
+    (measured: six in 90 frames at the Charge Core-X; his Knife before this piece, none in 600). Facts."""
+    old = {s["i"] for s in sprites(t) if s["id"] == XP and not s["sec"]}
+    st0 = t.read(FX_SHELL_STUNS, 16)
+    res = {"after": None}
+    for i in range(frames):
+        core = find(t, core_id)
+        x = t.read(F_X, 16)
+        kk = "none"
+        if core and (core["x"] > x) != bool(t.read(F_DIR, 16) & 0x10) and abs(core["x"] - x) > 8:
+            kk = "RIGHT" if core["x"] > x else "LEFT"
+        elif i % 12 < 3:
+            kk = "B"
+        t.keys(kk)
+        t.run(1)
+        new = [s for s in sprites(t) if s["id"] == XP and not s["sec"] and s["i"] not in old]
+        if new:
+            sh = find(t, shell_id, True) or {"x": -9999, "y": -9999}
+            res.update(after=i + 1, x_at=[new[0]["x"], new[0]["y"]], shell=[sh["x"], sh["y"]])
+            break
+    t.keys("none")
+    res["shell_stuns"] = t.read(FX_SHELL_STUNS, 16) - st0
+    want(res["after"] is not None and res["shell_stuns"] > 0
+         and abs(res["x_at"][0] - res["shell"][0]) <= 32 and abs(res["x_at"][1] - res["shell"][1]) <= 32,
+         "xspawn: his weapon at the Core-X's shell sent out no X parasite, as Samus's beam does: %r", res)
+    return res
+
+
 def charge(t, want, r, out):
     r["room"] = warp(t, 1, 82)
     want(r["room"] == [1, 40], "the warp did not reach Sector 1 room 40: %r", r["room"])
@@ -246,6 +318,9 @@ def charge(t, want, r, out):
     want(formed is not None, "ball: the statue did not become the Charge Beam Core-X: %r", sprites(t))
     t.run(150)
     t.write(SOMA_HP, 16, 9999)      # m8 49: the fight measures his damage on the boss scale, not his survival
+    r["xspawn"] = x_from_shell(t, want, CHARGE_CORE, CHARGE_SHELL)
+    to_x(t, 500)                    # back where the ball broke, facing LEFT as then: the bot's back-dash goes right,
+    hold(t, "LEFT", 1)              # away from the dip at the statue's foot (x 286-423, y 1919)
     # m8-soma-engine-r3 4 (lane E's E10): a new Soma's spear (STR 10, INT 11) takes what Samus's normal missile takes,
     # numbers.h SOMA_RED_MISSILE, from a boss's sprite as from any other. The bot reaches the eye about three times
     # before it settles in a corner where the spear does not reach it (measured), so the eye's health is set to what
@@ -275,7 +350,7 @@ def charge(t, want, r, out):
     want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
     if rest is None:
         return
-    to_x(t, rest["x"])
+    to_x(t, rest["x"], 600, hop=True)
     t.run(4)
     beam0 = t.read(EQUIP + 0xA, 8)
     absorb(t, want, "charge", r)
@@ -503,10 +578,9 @@ def soma_hits(t, rec):
 
 
 def spot_thing(spot):
-    """The seed's things at a major spot (lane P's tables): [(kind, index)], the box's two lines, the bytes they add.
-    One thing: its name and its kind; several (the Wide Core-X's Hrunting and Mandragora since 2026-11-19,
-    m8-soma-mode.md 62): their names joined by ", " on the first line and an empty second, as pickups.c message()
-    writes them while they fit one line."""
+    """The seed's things at a major spot (lane P's tables): [(kind, index)], the box's first page, the bytes they add.
+    Since round 4 (m8-soma-pickups.md 23) the page is lane P's model: one thing's name and its description's first
+    line; several (the Wide Core-X's Hrunting and Mandragora since 2026-11-19, m8-soma-mode.md 62) their names."""
     from . import soma_pickups_major as PM
     import soma_pickups as SP  # noqa: E402
     seed = SP.load(PK_SEED)
@@ -518,11 +592,8 @@ def spot_thing(spot):
     for t in things:
         for o, v in PM.expected_bytes(*t).items():
             adds[o] = adds.get(o, 0) + v
-    if len(things) == 1:
-        lines = [nm[things[0][0]][things[0][1]][:26], PM.WORD[things[0][0]]]
-    else:
-        lines = [", ".join(nm[a][b] for a, b in things), ""]
-    return things, lines, adds
+    lines = PM.box_model(things)[0]                    # lane P, round 4: the box's first page (its model,
+    return things, lines, adds                          # tools/soma_pickups.py box_pages; m8-soma-pickups.md 23)
 
 
 def given(t, want, r, tag, spot, bit, exp):
@@ -532,7 +603,8 @@ def given(t, want, r, tag, spot, bit, exp):
     rec0 = r.pop("_rec0")
     t.run(2)
     rec1 = bytes(t.mem(REC, 0x200))
-    pk, text = PM.pk_state(t)
+    pk, text = PM.pk_state(t, r, "box")                  # lane P, round 4: the first page, read while it showed
+    text = text or []
     skip = set(range(0x10 + 0x1E, 0x10 + 0x22))            # current HP and MP (the Core-X refills them)
     diff = {i: (rec1[i] - rec0[i]) & 0xFF for i in range(0x10, 0x200) if rec0[i] != rec1[i] and i not in skip}
     r[tag + "_given"] = {"major_bit": bool(t.read(MAJORS, 32) >> bit & 1), "text": text[:2],
@@ -669,9 +741,69 @@ def swing_bot(t, target, frames, reach=1024):
     return None
 
 
+HEAVY_SPOT = ("weapon", "Broadsword")      # round 4: the heavy weapon the placement gives before Mega-X (row 63)
+PLACE_SWORD = ("weapon", "Whip Sword")      # the `place` mutation's stand-in at its spot: a sword (class 0)
+
+
+def heavy_spot(t, want, out):
+    """Round 4 (m8-soma-bosses.md 9.2; the lead, 2026-11-19: "Require a heavy weapon before Mega X"). The seed's row of
+    HEAVY_SPOT is one tools/soma_logic.py finds before Mega-X (the story's deal, and his kit then in its room); in
+    the playtest image he takes it at its tank spot (its room loaded through one of its doors, his position written
+    into the block, as soma-pickups-playtest takes its canisters): the box names it, his record's count of it grows by
+    one, and Aria's weapon table says it is heavy (class 1: his charged beam, the swing that hurts Mega-X below)."""
+    import soma_logic as SL
+    import soma_pickups as SP
+    from . import soma_pickups_playtest as PT
+    from . import soma_quarantine_bay as Q
+    import fusion_doors
+    seed = SP.load(os.environ.get("SOMA_BOSS_SEED") or PK_SEED)
+    aria = SP.aria_rom()
+    gets = SP.resolve_gets(seed, aria)
+    rows = [k for k, sp in enumerate(seed["spots"]) if "x" in sp and sp["area"] == 2 and sp["room"] == 9]
+    res = {"rows": [k + 1 for k in rows]}
+    want(len(rows) == 1, "place: Sector 2 room 9 has not one tank row in the seed: %r", res)
+    if len(rows) != 1:
+        return res
+    k = rows[0]
+    sp, (kind, n) = seed["spots"][k], gets[k][0]
+    name = SP.names(aria)["weapon"].get(n) if kind == "weapon" else None
+    heavy = SL.heavy_weapons(aria)
+    res.update(thing=[kind, name], heavy=kind == "weapon" and n in heavy)
+    try:
+        logic = SL.check(seed, aria=aria)
+        res["logic"] = [list(x) for x in logic["Mega Core-X"][1]]
+    except SL.LogicError as e:
+        res["logic"] = str(e)
+    want(isinstance(res["logic"], list) and any(x[0] == k + 1 for x in res["logic"]),
+         "place: tools/soma_logic.py does not find the seed's row %d before Mega-X: %r", k + 1, res["logic"])
+    import fusion_base
+    door = next(d["index"] for d in fusion_doors.doors(fusion_base.rom("mars"), 2) if d["room"] == 9)
+    res["loaded"] = Q.load_room_from(t, 2, door)
+    rec0 = PT.rec(t)
+    for _ in range(3):
+        t.write(F_X, 16, sp["x"] * 64 + 32)
+        t.write(F_Y, 16, (sp["y"] + 1) * 64 - 1)
+        t.run(1)
+    res["touched"], res["closed"], text = PT.take(t, 120, lambda f: "none", os.path.join(out, "megax-0-place.png"))
+    t.run(10)
+    res["text"] = (text or [])[:2]
+    res["record"] = PT.diff(rec0, PT.rec(t))
+    cnt = "+0x%X" % (0x58 + n) if kind == "weapon" else None
+    # the box's first page: lane P's model since round 4 (its name and Aria's description, m8-soma-pickups.md 23; the
+    # kind word "Weapon" before it). Round 4's integration, m8-soma-mode.md 65.8
+    from . import soma_pickups as PKS
+    res["box_model"] = PKS.box_model([(kind, n)])[0][:2]
+    want(res["touched"] is not None and res["text"] == res["box_model"] and cnt in res["record"]
+         and res["record"][cnt][-2:] == "%02x" % (int(res["record"][cnt][:2], 16) + 1),
+         "place: the spot did not give him its weapon: %r", res)
+    want(res["heavy"], "place: Sector 2 room 9's weapon is not a heavy one (Aria's class 1): %r", res)
+    return res
+
+
 def megax(t, want, r, out):
     exp = spot_thing("Mega Core-X")
     r["spot"] = exp[1]
+    r["place"] = heavy_spot(t, want, out)
     r["room"] = warp(t, 6, 25)
     want(r["room"] == [6, 13], "the warp did not reach Sector 6 room 13: %r", r["room"])
     t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)          # Malphas's double jump (the Quarantine Bay's, lane P)
@@ -699,6 +831,7 @@ def megax(t, want, r, out):
     t.write(SOMA_HP, 16, 9999)
     hh = {"steps": [], "last": None}
     b0, w0, k0 = t.read(BOSS + 8, 16), t.read(0x03006066, 16), t.read(0x03006069, 8)
+    a0 = t.read(FX_ANY_WEAPON, 16)
 
     def body():
         soma_hits(t, me)
@@ -715,7 +848,8 @@ def megax(t, want, r, out):
     took = swing_bot(t, body, 9000)
     f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
                       "swing_dealt": t.read(0x03006066, 16) - w0, "kills": t.read(0x03006069, 8) - k0,
-                      "his_falls": me.get("falls", []), "at": list(pos(t))}
+                      "his_falls": me.get("falls", []), "at": list(pos(t)),
+                      "any_weapon_hits": t.read(FX_ANY_WEAPON, 16) - a0}
     t.shot(os.path.join(out, "megax-1-fight.png"))
     want(took is not None, "fight: Mega-X outlived 9,000 frames of his heavy swings: %r", f)
     want(f["steps"] and all(st["took"] >= 4 for st in f["steps"][:-1]),
@@ -723,6 +857,11 @@ def megax(t, want, r, out):
     want(f["steps"] and all(st["immune_after"] is not None for st in f["steps"][:-1]),
          "fight: Mega-X did not react to a hit (immune for 60 frames) as to a charged shot: %r", f["steps"])
     want(f["his_falls"], "fight: Mega-X and its shields never hurt him")
+    # B5 (round 4): the heavy weapon's own rule (soma.c swing_hit: a heavy weapon is a charged beam) makes these hits;
+    # since m8-soma-mode.md 58 any weapon also hurts Mega-X (boss.c boss_any_weapon, counted at Fx +2), so without this
+    # the fight would pass with the heavy rule broken (SOMA_MUT_HEAVY_BEAM: the Broadsword a plain beam)
+    want(f["any_weapon_hits"] == 0 and f["steps"],
+         "fight: his Broadsword hurt Mega-X only by the any-weapon rule, not as a heavy weapon (a charged beam): %r", f)
     if took is None:
         return
     shell = None
@@ -849,6 +988,468 @@ def wide(t, want, r, out):
     want(r["free"], "absorb: after the box he does not move: %r", r["free"])
 
 
+# ---------------------------------------------------------------- round 4 (m8-soma-bosses.md 9): Yakuza and Nettori
+
+YAKUZA, YAKUZA_PART, SJ_CORE, SJ_SHELL = 0x51, 0x64, 0x47, 0x61
+Y_WINDOW = (0x31, 0x32, 0x1B, 0x1C)     # mf yakuza.c: opening its mouth, opened (immune again from 0x1D)
+Y_PHASE2 = (0x23, 0x24)                 # its second phase: legless, bouncing on the floor
+Y_FLOOR = (128, 1088)                   # room 0/86's arena floor: blocks 2-16, row 31 (feet at y 1983)
+MAJOR_YAKUZA = 14                       # MARS MajorLocation_Yakuza
+NETTORI, PLASMA_CORE, PLASMA_EYE = 0x54, 0x58, 0x57
+MAJOR_NETTORI = 15                      # MARS MajorLocation_Nettori
+NETTORI_PILLAR = (1010, 1279)           # room 2/22: the two-block pillar before Nettori (blocks 15-16, row 20)
+
+
+# A hit of more than 3 sets a sprite's stun timer to 17 (mf ProjecileDealDamage), one of 3 to 9. Fusion counts it down
+# once a frame in SpriteUpdate (mf sprite.c, read); the frame after a hit of his reads 16 or, at times in the same
+# fight, 15 (measured in phase 1 of soma-boss-yakuza under different timings; a hit of 3 reads 8 or 7 the same way).
+# Round 4's integration (m8-soma-mode.md 65.5): 15 when no lag frame falls between his hit and the read.
+STUN17 = (15, 16)
+
+
+def his_hit(t):
+    """What one landed heavy swing of his takes from a boss: his ATK (combat.c struct Bal +0) over the boss scale."""
+    return t.read(0x030064D4, 16) // numbers_k("BOSS_DMG_OUT_K")
+
+
+def step_watch(t, sid, rec, extra=None):
+    """Each fall of the sprite's health: what it took, the stun timer the frame after (Fusion's ProjecileDealDamage
+    gives 17 to a hit of more than 3, 9 to one of 3, so 16 or 8 is read the frame after), and extra() of that frame
+    (a reaction). Returns the sprite or None."""
+    s = find(t, sid)
+    if s is None:
+        return None
+    p = rec.get("pending")
+    if p is not None:
+        p["isft_after"] = s["isft"]
+        if extra:
+            p["reaction"] = extra(s)
+        rec["pending"] = None
+    if rec.get("last") is not None and s["hp"] < rec["last"]:
+        st = {"took": rec["last"] - s["hp"], "f": t.frame(), "pose": s["pose"]}
+        rec["steps"].append(st)
+        rec["pending"] = st
+    rec["last"] = s["hp"]
+    return s
+
+
+def yakuza_eye_open(t):
+    """Yakuza's eye (its part 0x64, room slot 0) drawn: mf YakuzaPartEyeIdle shows it when the primary's stun timer
+    is 16, the answer to a hit of more than 3 (otherwise only at random in its idle poses 7 and 9)."""
+    e = find(t, YAKUZA_PART, True, slot0=0)
+    return bool(e and not e["st"] & 4)
+
+
+def yakuza2_bot(t, target, frames):
+    """Yakuza's second phase (mf YakuzaPhase2, read; measured): it bounces, rising spun and immune (its box 2 blocks
+    each way), then falls hittable (its box 2 blocks over its middle, 1 under and 1 each side) toward the hero at its
+    bounce, 1 to 16 sub-pixels a frame across; it bounces at the floor (its middle 127 over his feet) or, at random,
+    from up to 5 blocks over it. His standing heavy swing's box comes live 4 frames after B and reaches about 230 over
+    his feet, so a hit wants it falling below about 1,690 (his feet 1,983) with the blade already out. He stands,
+    faces it, and presses B (a fresh press, not during a swing) as it falls toward that window: its middle less than
+    420 over his feet, in front of him within 160 across where it will be 5 frames on; the blade is out for the 16
+    frames after. Far from it, he walks closer. Returns the frames taken or None. (Until round 4's grab step the bot
+    swung only once it was low; the step moved the fight's timing and that bot then went 4,000 frames without a hit:
+    m8-soma-bosses.md 9.10.)"""
+    prev = None
+    for i in range(frames):
+        tg = target()
+        if tg is None:
+            t.keys("none")
+            return i
+        x, y = pos(t)
+        right = bool(t.read(F_DIR, 16) & 0x10)
+        vx = tg["x"] - prev["x"] if prev else 0
+        falling = prev is not None and tg["y"] > prev["y"]
+        prev = tg
+        ahead = tg["x"] + 5 * vx - x
+        swinging = t.read(0x03006000 + 0x1A, 8)          # SomaState +0x1A: attack frames left
+        kk = []
+        if swinging:
+            pass
+        elif (ahead > 0) != right and abs(ahead) > 24:
+            kk.append("RIGHT" if ahead > 0 else "LEFT")
+        elif not tg["pr"] & 0x40 and falling and abs(ahead) < 160 and y - tg["y"] < 420:
+            if i % 2 == 0:
+                kk.append("B")
+        elif abs(tg["x"] - x) > 260 and not falling:
+            kk.append("RIGHT" if tg["x"] > x else "LEFT")
+        t.keys("+".join(kk) or "none")
+        t.run(1)
+    t.keys("none")
+    return None
+
+
+YG = 0x030066E8                         # soma.c struct Yg (m8-soma-mode.md 65.12): +0 held, +1 grabs, +2 wiggled free, +3 slams, +4 count
+F_INV = 0x03001249                      # mf gSamusData.invincibilityTimer
+P_GRABBED_Y = 0x40                      # mf SPOSE_GRABBED_BY_YAKUZA
+Y_HELD = (0x28, 0x2A, 0x2C, 0x2E)       # mf yakuza.c: grabbed, pulling up, holding high, slamming
+Y_LETGO = (0x2F, 0x30)                  # releasing
+
+
+def wiggle(i, every=4):
+    """Fusion's escape from Yakuza (mf SamusGrabbedByYakuza): LEFT and RIGHT pressed in turn, one every `every`."""
+    return ("LEFT" if (i // every) % 2 else "RIGHT") if i % every == 0 else "none"
+
+
+def yakuza_grabbed(t, frames=1500):
+    """Under Yakuza with A (a jump every 30 frames) until its legs grab: Yakuza's own grab poses (0x27, then 0x28), or
+    the request dropped by his unit (SomaState +0x3A dropped requests, +0x3B the last: 0x40), where Yakuza goes 0x27,
+    0x28 and 0x2F inside one sprite update. The frames taken or None."""
+    d0 = t.read(SOMA_DROPPED, 8)
+    for i in range(frames):
+        y = find(t, YAKUZA)
+        if (y and y["pose"] in (0x27, 0x28)) or (t.read(SOMA_DROPPED, 8) != d0
+                                               and t.read(SOMA_DROPPED + 1, 8) == P_GRABBED_Y):
+            t.keys("none")
+            return i
+        x = pos(t)[0]
+        kk = []
+        if y and abs(y["x"] - x) > 8:
+            kk.append("RIGHT" if y["x"] > x else "LEFT")
+        elif i % 30 < 12:
+            kk.append("A")
+        t.keys("+".join(kk) or "none")
+        t.run(1)
+    t.keys("none")
+    return None
+
+
+def yakuza_hold(t, keys, frames):
+    """Held by Yakuza: keys(i) each frame for up to `frames` while Fusion's pose is GRABBED_BY_YAKUZA. Each frame: his
+    place against Yakuza's (its x, 3 blocks, 192, under it: mf YakuzaUpdateGrabbedSamus) and Yakuza's poses; the frame
+    he was let go, with the invincibility, his HP and Yakuza's pose the frame after."""
+    h = {"held": 0, "off": [], "poses": [], "hp0": t.read(SOMA_HP, 16), "top": 9999}
+    y = find(t, YAKUZA)
+    for i in range(frames):
+        y0 = y                          # it writes his place, then moves itself: its place the frame before
+        t.keys(keys(i))
+        t.run(1)
+        y = find(t, YAKUZA)
+        if y and (not h["poses"] or h["poses"][-1] != "%02X" % y["pose"]):
+            h["poses"].append("%02X" % y["pose"])
+        x, my = pos(t)
+        if t.read(F_POSE, 8) != P_GRABBED_Y:
+            hp1 = t.read(SOMA_HP, 16)
+            t.keys("none")
+            t.run(1)
+            y = find(t, YAKUZA)
+            h.update(freed_at=i, inv=t.read(F_INV, 8), hp_before=h.get("hp_held"), hp_at=hp1,
+                     hp_after=t.read(SOMA_HP, 16), yakuza_after=y["pose"] if y else None, at=[x, my])
+            return h
+        h["hp_held"] = t.read(SOMA_HP, 16)
+        h["held"] += 1
+        h["top"] = min(h["top"], my)
+        if y0 and (x != y0["x"] or my != y0["y"] + 192) and len(h["off"]) < 6:
+            h["off"].append([i, x, my, y0["x"], y0["y"]])
+    t.keys("none")
+    h["freed_at"] = None
+    return h
+
+
+def yakuza_grab(t, want, r):
+    """Step grab (the lead, 2026-11-19: "Hold, wiggle free"; m8-soma-bosses.md 9.10). Grabbed once and wiggled free as
+    Samus (presses every 4 frames: she is let go 61 frames after the grab, measured), then grabbed again and left:
+    lifted, held high and slammed as Samus (336 frames, 150 energy and a hurt). Under SOMA_MUT_YAKUZA_GRAB_DROP his
+    unit drops the request and Yakuza lets go at once."""
+    g = r["grab"] = {"yg0": list(t.mem(YG, 4))}
+    g["grabbed_after"] = yakuza_grabbed(t)
+    want(g["grabbed_after"] is not None, "grab: Yakuza's legs did not grab him in 1,500 frames: %r", find(t, YAKUZA))
+    if g["grabbed_after"] is None:
+        return
+    w = g["wiggle"] = yakuza_hold(t, wiggle, 200)
+    want(w["held"] >= 30 and "2A" in w["poses"] and not w["off"],
+         "grab: Yakuza did not hold him (Fusion's pose 0x40 kept, his place under its own) and lift him: %r", w)
+    want(w["freed_at"] is not None and 50 <= w["freed_at"] <= 70,
+         "grab: his wiggle (a press every 4 frames) did not free him as Samus's does (61 frames): %r", w)
+    want(w.get("inv", 0) >= 45 and w.get("yakuza_after") in Y_LETGO,
+         "grab: freed without Samus's 48 frames of invincibility, or Yakuza did not let go: %r", w)
+    for i in range(400):                 # it lets go (0x2F, 0x30), lands (9, 0xA) and grabs again from pose 1 on
+        t.run(1)
+        y = find(t, YAKUZA)
+        if y and y["pose"] not in Y_LETGO + (9, 0x0A):
+            break
+    g["regrabbed_after"] = yakuza_grabbed(t)
+    want(g["regrabbed_after"] is not None, "grab: no second grab: %r", find(t, YAKUZA))
+    if g["regrabbed_after"] is None:
+        return
+    s = g["slam"] = yakuza_hold(t, lambda i: "none", 600)
+    yg = g["yg"] = list(t.mem(YG, 4))
+    want(s["freed_at"] is not None and s["held"] >= 300 and all(p in s["poses"] for p in ("2A", "2C", "2E"))
+         and not s["off"], "grab: left alone, Yakuza did not lift, hold and slam him as Samus (336 frames): %r", s)
+    want((s.get("hp_before") or 0) - s.get("hp_at", 0) >= 30 and s.get("at", [0, 0])[1] > s["top"] + 600,
+         "grab: the slam did not hurt him at the floor: %r", s)
+    want(yg[1] - g["yg0"][1] == 2 and yg[2] - g["yg0"][2] == 1 and yg[3] - g["yg0"][3] == 1 and yg[0] == 0,
+         "grab: soma.c struct Yg does not read two grabs, one wiggle, one slam: %r", g)
+
+
+def yakuza(t, want, r, out):
+    exp = spot_thing("Yakuza")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 0, 3)
+    want(r["room"] == [0, 86], "the warp did not reach Main Deck room 86: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)          # Malphas's double jump (the Quarantine Bay's, lane P)
+    r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
+    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    hold(t, "LEFT", 150)                # from door 3 down the ledges to the arena's floor
+    r["floor"] = list(pos(t))
+    want(r["floor"][1] == 1983, "he did not reach the arena's floor (y 1983): %r", r["floor"])
+    came = None
+    for i in range(300):                # mf YakuzaWaitingToAppear: the hero below 28 blocks
+        y = find(t, YAKUZA)
+        if y and y["pose"] not in (0x37, 0x38):
+            came = i
+            break
+        t.run(1)
+    r["came_after"] = came
+    want(came is not None, "start: Yakuza did not come: %r", find(t, YAKUZA))
+    if came is None:
+        return
+    dmg = his_hit(t)
+    t.write(SOMA_HP, 16, 9999)          # m8 49: the fight measures what each does to the other, not his survival
+    yakuza_grab(t, want, r)
+    t.write(SOMA_HP, 16, 9999)
+    me, hh = {"hp": None}, {"steps": [], "last": None}
+    b0, d0 = t.read(BOSS + 8, 16), t.read(SOMA_DROPPED, 16) & 0xFF
+    # Phase 1: Yakuza clings to the ceiling and opens its mouth (not immune from pose 0x31 to 0x1D) about 100 px over
+    # his head; Samus shoots up into it (measured: her missile 10, stun timer 16 after, about seven a mouth). His way:
+    # under it, a jump, the double jump at its top and a heavy swing over his head. It ends when the health is under
+    # half (500) as a mouth closes (mf YakuzaOpeningMouth case 6), so the health is set to two of his hits over that.
+    jump_t, cross, cross_r, set1, phase2 = -1, 0, False, False, None
+    for i in range(6000):
+        soma_hits(t, me)
+        y = step_watch(t, YAKUZA, hh, lambda s: yakuza_eye_open(t))
+        if y is None:
+            break
+        if y["pose"] in Y_PHASE2:
+            phase2 = i
+            break
+        win = y["pose"] in Y_WINDOW and not y["pr"] & 0x40
+        if win and not set1:
+            t.write(SPRITES + y["i"] * 0x38 + 0x14, 16, 500 + 2 * dmg - 1)
+            hh["last"], set1 = 500 + 2 * dmg - 1, True
+        x = pos(t)[0]
+        kk = []
+        if t.read(F_POSE, 8) == P_GRABBED_Y:    # caught by its legs after all: wiggle free (step grab's rule)
+            jump_t, cross = -1, 0
+            kk.append(wiggle(i))
+        elif jump_t >= 0:
+            jump_t += 1
+            if abs(y["x"] - x) > 16:
+                kk.append("RIGHT" if y["x"] > x else "LEFT")
+            if jump_t < 14 or 18 <= jump_t < 34:
+                kk.append("A")
+            if 20 <= jump_t < 25:
+                kk.append("B")
+            if jump_t > 30 and t.read(0x03006002, 8):
+                jump_t = -1
+        elif win:
+            if abs(y["x"] - x) > 16:
+                kk.append("RIGHT" if y["x"] > x else "LEFT")
+            elif t.read(0x03006002, 8):
+                jump_t = 0
+                kk.append("A")
+        elif cross:
+            cross -= 1
+            kk.append("RIGHT" if cross_r else "LEFT")
+        elif abs(y["x"] - x) < 192:     # keep out from under it: its grab (below) and its legs
+            if x < Y_FLOOR[0] + 96 or x > Y_FLOOR[1] - 96:
+                cross, cross_r = 90, x < 600
+            else:
+                kk.append("LEFT" if y["x"] > x else "RIGHT")
+        t.keys("+".join(kk) or "none")
+        t.run(1)
+    t.keys("none")
+    p1 = r["phase1"] = {"frames": phase2, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0,
+                        "his_hit": dmg, "his_falls": me.get("falls", [])[:12],
+                        "grabs_dropped": ((t.read(SOMA_DROPPED, 16) & 0xFF) - d0) & 0xFF}
+    t.shot(os.path.join(out, "yakuza-1-phase1.png"))
+    want(phase2 is not None, "phase 1: Yakuza did not lose its legs within 6,000 frames of his jumps: %r", p1)
+    want(len(p1["steps"]) >= 2 and all(st["took"] >= 4 and st.get("isft_after") in STUN17 for st in p1["steps"]),
+         "phase 1: a hit took less than 4 or did not set the stun timer 17 (the boss scale): %r", p1["steps"])
+    want(p1["steps"] and all(st.get("reaction") for st in p1["steps"]),
+         "phase 1: Yakuza's eye did not open at a hit, as at Samus's missile: %r", p1["steps"])
+    want(p1["boss_hits"] >= len(p1["steps"]), "phase 1: boss.c did not count his hits as a boss's: %r", p1)
+    want(p1["his_falls"], "phase 1: Yakuza never hurt him")
+    if phase2 is None:
+        return
+    # Phase 2: legless, it bounces on the floor, spinning (immune) as it rises; he swings at it as it comes down. Its
+    # health (500 now) is set to two of his hits.
+    y = find(t, YAKUZA)
+    t.write(SPRITES + y["i"] * 0x38 + 0x14, 16, 2 * dmg)
+    h2 = {"steps": [], "last": 2 * dmg}
+    b1 = t.read(BOSS + 8, 16)
+
+    def body():
+        soma_hits(t, me)
+        s = step_watch(t, YAKUZA, h2)
+        if s is None or s["hp"] == 0 or s["pose"] not in Y_PHASE2:
+            return None
+        return s
+
+    took = yakuza2_bot(t, body, 4000)
+    p2 = r["phase2"] = {"frames": took, "steps": h2["steps"], "boss_hits": t.read(BOSS + 8, 16) - b1,
+                        "pose": "%02X" % ((find(t, YAKUZA) or {}).get("pose") or 0)}
+    t.shot(os.path.join(out, "yakuza-2-phase2.png"))
+    # dead: mf YakuzaPhase2DyingInit puts its health back to 1 for its death (poses 0x47-0x4A), then the Core-X
+    want(took is not None and (int(p2["pose"], 16) in (0x47, 0x48, 0x49, 0x4A) or find(t, SJ_CORE) is not None),
+         "phase 2: Yakuza outlived 4,000 frames of his swings: %r", p2)
+    want(p2["steps"] and all(st["took"] >= 4 and st.get("isft_after") in STUN17 for st in p2["steps"][:-1]),
+         "phase 2: a hit took less than 4 or did not set the stun timer 17: %r", p2["steps"])
+    want(p2["boss_hits"] >= len(p2["steps"]), "phase 2: boss.c did not count his hits as a boss's: %r", p2)
+    # Its Core-X: the Space Jump core (0x47) in its shell (secondary 0x61, 240 HP, weak to missiles); his spears. The
+    # shell's health is set to three spears (30): Mega-X's shell (180) showed the spears' rate on a full one.
+    shell = None
+    for i in range(900):
+        t.run(1)
+        shell = find(t, SJ_SHELL, True)
+        if shell and not shell["st"] & 0x8000:
+            break
+        shell = None
+    want(shell is not None, "core: the Space Jump Core-X's shell did not come: %r", sprites(t))
+    if shell is None:
+        return
+    t.write(SPRITES + shell["i"] * 0x38 + 0x14, 16, 30)
+    d1, hs = t.read(SOUL_DEALT, 16), {"steps": [], "last": None}
+    took, throws = spear_bot(t, lambda: ((lambda s: None if s is None or s["hp"] == 0 else
+                                          (dict(s, x=-9999) if s["pr"] & 0x40 else s))
+                                         (watch_health(t, SJ_SHELL, hs, True))), 6000, room=Y_FLOOR)
+    c = r["core"] = {"frames": took, "throws": throws, "dealt": t.read(SOUL_DEALT, 16) - d1, "at": list(pos(t))}
+    want(took is not None and c["dealt"] >= 30, "core: his spears did not break the shell: %r", c)
+    if took is None:
+        return
+    rest = None
+    for i in range(900):
+        t.run(1)
+        k = find(t, SJ_CORE)
+        if k and k["pose"] == POSE_RESTING:
+            rest = k
+            break
+    r["rest"] = rest and [rest["x"], rest["y"]]
+    want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    walk_under(t, rest["x"])
+    r["_rec0"] = bytes(t.mem(REC, 0x200))
+    r["absorb"] = absorb_jump(t, rest["x"], None)
+    want(r["absorb"]["absorbed_after"] is not None, "absorb: the jump did not reach the core: %r", r["absorb"])
+    from . import soma_pickups_major as PM
+    PM.box_cycle(t, MAJOR_YAKUZA, os.path.join(out, "yakuza-3-box.png"), r, "box")
+    given(t, want, r, "yakuza", "Yakuza", MAJOR_YAKUZA, exp)
+    r["free"] = free_after(t)
+    want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+yakuza.weapon = BROADSWORD
+
+
+def nettori(t, want, r, out):
+    exp = spot_thing("Nettori")
+    r["spot"] = exp[1]
+    r["room"] = warp(t, 2, 51)
+    want(r["room"] == [2, 22], "the warp did not reach Sector 2 room 22: %r", r["room"])
+    t.write(SOMA_ABIL, 8, t.read(SOMA_ABIL, 8) | 4)          # Malphas's double jump (the Quarantine Bay's, lane P)
+    r["weapon"] = {"record": t.read(REC + 0x10 + 0x0C, 8), "his_atk": t.read(0x030064D4, 16)}
+    want(r["weapon"]["record"] == BROADSWORD, "his record does not wear the Broadsword: %r", r["weapon"])
+    hold(t, "RIGHT", 40)                # from door 51 down the shaft onto the hall's first pillar
+    t.run(60)
+    r["first_pillar"] = list(pos(t))
+    # The hall's floor is three pillars over three pits, each with a Samus Eater (0x27) that pulls the hero to its
+    # middle; that pull moves Fusion's position under him, which re-seeds his own and zeroes his speeds every frame, so
+    # he cannot jump out of a pit (m8-soma-bosses.md 9.4, for lane E). He is put on the pillar before Nettori.
+    t.write(F_X, 16, NETTORI_PILLAR[0])
+    t.write(F_Y, 16, NETTORI_PILLAR[1])
+    t.run(30)
+    n = find(t, NETTORI)
+    want(n is not None and n["hp"] == 2000 and pos(t)[1] == NETTORI_PILLAR[1],
+         "start: Nettori (2,000) is not there, or he is not on the pillar before it: %r %r", n, pos(t))
+    if n is None:
+        return
+    dmg = his_hit(t)
+    t.write(SOMA_HP, 16, 9999)
+    # Nettori stands at the hall's right end (its back to the wall it takes away when it dies) and is hit wherever its
+    # tall body is; Samus: her missile 10, stun timer 16 after (measured). He faces it and swings (the Broadsword, a
+    # charged beam to it). Its health is set to three of his hits.
+    t.write(SPRITES + n["i"] * 0x38 + 0x14, 16, 3 * dmg)
+    me, hh = {"hp": None}, {"steps": [], "last": 3 * dmg}
+    b0 = t.read(BOSS + 8, 16)
+
+    def body():
+        soma_hits(t, me)
+        s = step_watch(t, NETTORI, hh)
+        return None if s is None or s["hp"] == 0 else s
+
+    took = swing_bot(t, body, 3000, reach=200)
+    f = r["fight"] = {"frames": took, "steps": hh["steps"], "boss_hits": t.read(BOSS + 8, 16) - b0, "his_hit": dmg,
+                      "his_falls": me.get("falls", [])[:12]}
+    t.shot(os.path.join(out, "nettori-1-fight.png"))
+    want(took is not None, "fight: Nettori outlived 3,000 frames of his heavy swings: %r", f)
+    want(f["steps"] and all(st["took"] >= 4 and st.get("isft_after") in STUN17 for st in f["steps"][:-1]),
+         "fight: a hit took less than 4 or did not set the stun timer 17 (the boss scale): %r", f["steps"])
+    want(f["boss_hits"] >= len(f["steps"]), "fight: boss.c did not count his hits as a boss's: %r", f)
+    want(f["his_falls"], "fight: Nettori never hurt him")
+    if took is None:
+        return
+    # Its Core-X: the Plasma Beam core (0x58), its eye (secondary 0x57, 200 HP, weak to missiles, passed by
+    # projectiles while closed): his spears. The eye's health is set to five spears (50).
+    eye0 = None
+    for i in range(900):
+        t.run(1)
+        eye0 = find(t, PLASMA_EYE, True)
+        if eye0:
+            break
+    want(eye0 is not None, "core: the Plasma Core-X did not come: %r", sprites(t))
+    if eye0 is None:
+        return
+    t.run(20)                           # its own start-up gives it its 200 first
+    eye0 = find(t, PLASMA_EYE, True) or eye0
+    t.write(SPRITES + eye0["i"] * 0x38 + 0x14, 16, 50)
+    he = {"steps": [], "last": None}
+    d1, b1 = t.read(SOUL_DEALT, 16), t.read(BOSS + 8, 16)
+
+    def eye():
+        soma_hits(t, me)
+        e = watch_health(t, PLASMA_EYE, he, True)
+        if e is None or e["hp"] == 0:
+            return None if (e is None and he["last"] is not None) or (e and e["hp"] == 0) else dict(
+                find(t, PLASMA_CORE) or {"i": 99, "x": -9999, "y": 0}, x=-9999)
+        if e["st"] & 0x8000:                        # closed: projectiles pass it
+            return dict(e, x=-9999) if abs(e["x"] - pos(t)[0]) >= 120 else e
+        return e
+
+    took, throws = spear_bot(t, eye, 6000, room=(160, 1080))
+    c = r["core"] = {"frames": took, "throws": throws, "steps": len(he["steps"]),
+                     "dealt": t.read(SOUL_DEALT, 16) - d1, "boss_hits": t.read(BOSS + 8, 16) - b1,
+                     "at": list(pos(t))}
+    t.shot(os.path.join(out, "nettori-2-core.png"))
+    want(took is not None and c["dealt"] >= 50, "core: his spears did not kill the eye: %r", c)
+    if took is None:
+        return
+    rest = None
+    for i in range(900):
+        t.run(1)
+        k = find(t, PLASMA_CORE)
+        if k and k["pose"] == POSE_RESTING:
+            rest = k
+            break
+    r["rest"] = rest and [rest["x"], rest["y"]]
+    want(rest is not None, "absorb: the core did not go to its target: %r", sprites(t))
+    if rest is None:
+        return
+    walk_under(t, rest["x"])
+    r["_rec0"] = bytes(t.mem(REC, 0x200))
+    r["absorb"] = absorb_jump(t, rest["x"], None)
+    want(r["absorb"]["absorbed_after"] is not None, "absorb: the jump did not reach the core: %r", r["absorb"])
+    from . import soma_pickups_major as PM
+    PM.box_cycle(t, MAJOR_NETTORI, os.path.join(out, "nettori-3-box.png"), r, "box")
+    given(t, want, r, "nettori", "Nettori", MAJOR_NETTORI, exp)
+    r["free"] = free_after(t)
+    want(r["free"], "absorb: after the box he does not move: %r", r["free"])
+
+
+nettori.weapon = BROADSWORD
+
+
 def jump_to(t, lo, hi):
     """A jump (A held 24 frames) steered to land between x lo and hi; until he stands again."""
     air, still, py = 0, 0, pos(t)[1]
@@ -912,6 +1513,27 @@ def absorb_jump(t, cx, away):
     return res
 
 
+def place_mutation(out):
+    """The `place` mutation (round 4): the seed with every heavy weapon of the story's deal before Mega-X traded for a
+    sword (class 0; Sector 2 room 9's for PLACE_SWORD, the others for the Knife's name): the rule of
+    tools/soma_logic.py broken. Written into the check's folder; its path."""
+    import soma_logic as SL
+    import soma_pickups as SP
+    seed = SP.load(PK_SEED)
+    aria = SP.aria_rom()
+    heavy, gets = SL.heavy_weapons(aria), SP.resolve_gets(seed, aria)
+    for k in SL.story_before(seed["spots"], "Mega Core-X"):
+        sp = seed["spots"][k]
+        if any(kind == "weapon" and n in heavy for kind, n in gets[k]):
+            swap = PLACE_SWORD if (sp["area"], sp["room"]) == (2, 9) else ("weapon", "Knife")
+            sp["gets"] = [list(swap) if kind == "weapon" and n in heavy else g
+                          for (kind, n), g in zip(gets[k], sp["gets"])]
+    path = os.path.join(out, "seed-place.json")
+    with open(path, "w") as f:
+        json.dump(seed, f, indent=1)
+    return path
+
+
 def run(check, which, mut_define, pickups=False):
     """pickups (round 3): the playtest image as make samus-mode builds it, Soma's pickups too, so that a Core-X gives
     the spot's soul or weapon (m8-soma-pickups.md 10)."""
@@ -925,8 +1547,12 @@ def run(check, which, mut_define, pickups=False):
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json"))
     if pickups:
         opts["soma_pickups"] = PK_SEED
+    os.environ.pop("SOMA_BOSS_SEED", None)
+    if pickups and mut == "place":
+        opts["soma_pickups"] = os.environ["SOMA_BOSS_SEED"] = place_mutation(out)
     defines = {mut_define[mut]: 1} if mut in mut_define else None
-    img, _ = C.build_variant("soma-boss" + ("-pk" if pickups else "") + ("-mut-" + mut if defines else ""),
+    img, _ = C.build_variant("soma-boss" + ("-pk" if pickups else "") + ("-mut-" + mut if defines or mut == "place"
+                                                                          and pickups else ""),
                              units="all", front_end=True, hero_screen=True, hero_units=True, links=sm["links"],
                              defines=defines, **opts)
     res, problems = {"mutation": mut or None}, []
@@ -951,7 +1577,8 @@ def run(check, which, mut_define, pickups=False):
 
 
 MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_MUT_HEAVY_BEAM",
-       "red": "SOMA_MUT_RED_OLD"}
+       "red": "SOMA_MUT_RED_OLD", "r4": "SOMA_MUT_BOSS_R4", "corex": "SOMA_MUT_CORE_X_NO_X",
+       "grab": "SOMA_MUT_YAKUZA_GRAB_DROP"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):
@@ -974,6 +1601,15 @@ def soma_boss_wide(check="soma-boss-wide"):
     return run(check, wide, MUT, pickups=True)
 
 
+def soma_boss_yakuza(check="soma-boss-yakuza"):
+    return run(check, yakuza, MUT, pickups=True)
+
+
+def soma_boss_nettori(check="soma-boss-nettori"):
+    return run(check, nettori, MUT, pickups=True)
+
+
 CHECKS = {"soma-boss-charge": soma_boss_charge, "soma-boss-zazabi": soma_boss_zazabi,
           "soma-boss-serris": soma_boss_serris, "soma-boss-megax": soma_boss_megax,
-          "soma-boss-wide": soma_boss_wide}
+          "soma-boss-wide": soma_boss_wide, "soma-boss-yakuza": soma_boss_yakuza,
+          "soma-boss-nettori": soma_boss_nettori}

@@ -30,8 +30,14 @@ the test unit hero-probe). Two tracer sessions, about 50 s together.
   M  New with SAMUS (the station), Sector 2 room 54: MARS's tanks: the unit's slot bits 0; each slot's tiles one of
      the four frames of MARS's own item graphics for the slot's sprite (@TankTiles, read from UpdateTankAnimation's
      pool in the image), its BG1 block a tank metatile 0x40-0x4F, the spare row the tileset's own (from the ROM).
-Mutation (SOMA_PICTURES_MUTATE=pic, SOMA_MUT_PK_PIC: the unit sets up no picture, MARS's tanks for him as before P6):
-S fails throughout.
+Round 4 (P12, m8-soma-pickups.md 25): a canister is drawn whole as sprites. For Main Deck room 73's and the Quarantine
+Bay's the check wants the tank's BG tiles blank, the canister's slot the lowest sprite slot the room's set leaves free
+(struct Cn at 0x03006500), its five entries (the soul in front) with their foot on the spot block's, and, rendered from
+OAM, OBJ VRAM and the palette, Aria's own canister of 00-05 pixel for pixel (a castle frame with the soul as far to the
+side; its body in Aria's row 8, its soul in the row of the kind it shows); and the Quarantine Bay's soul turning
+(two frames on, on the other side, mirrored, as Aria's).
+Mutations (SOMA_PICTURES_MUTATE): pic (SOMA_MUT_PK_PIC: the unit sets up no picture, MARS's tanks for him as before
+P6): S fails throughout; canbg (SOMA_MUT_PK_CAN_BG: P6's half canister in the BG, as before P12): the canisters fail.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -52,7 +58,7 @@ import layout  # noqa: E402
 import soma_pickups as SP  # noqa: E402
 
 SEED = "seeds/soma-pickups.json"
-MUT_DEFINES = {"pic": "SOMA_MUT_PK_PIC"}
+MUT_DEFINES = {"pic": "SOMA_MUT_PK_PIC", "canbg": "SOMA_MUT_PK_CAN_BG"}
 ARRIVAL = "fusion:s4-s5-tube-s4"
 PX = 0x03006660                          # pickups.c struct Px (lane P's round-3 reserve, to 0x0300669F)
 CANARY = (0x03006670, 0x30)
@@ -204,6 +210,7 @@ def castle_yardstick(t, P, delta, want):
                                "dy": souls[0]["y"] - by})
         t.run(1)
     r["soul_offsets"] = sorted({(fr["dx"], fr["dy"]) for fr in frames})
+    r["soul_flips"] = [(fr["f"], fr["dx"], fr["soul"]["hflip"]) for fr in frames]
     want(frames, "Aria's canister was not found drawn in 00-05")
     r["frames"] = frames
     vram = bytes(t.mem(0x06010000, 0x8000))
@@ -238,7 +245,102 @@ def aria_canister_top(y, fr):
     return canvas
 
 
-def room_step(t, img, delta, canisters, row6, out, want, area, room, door):
+CN = 0x03006500                          # pickups.c struct Cn (round 4, P12): +0 on, +1 slot, +2 k, +3 kinds, +6 cur
+ARIA_ROW6 = 0x08209A40                   # Aria's OBJ rows 6, 7, 8 (0x20 apart) and 9 (0x80 on), as the castle holds them
+
+
+def aria_rows(img, delta):
+    a = ARIA_ROW6 + delta - 0x08000000
+    return {6 + v: list(struct.unpack_from("<16H", img, a + (0x80 if v == 3 else 0x20 * v))) for v in range(4)}
+
+
+def render(parts, vram, colour, x0, y0, w=16, h=32):
+    """OBJ parts (lower index in front) into a w x h canvas from (x0, y0): colour(part, index) or None."""
+    canvas = [[None] * w for _ in range(h)]
+    for p in sorted(parts, key=lambda p: -p["i"]):
+        for yy in range(p["h"]):
+            for xx in range(p["w"]):
+                cy, cx = p["y"] + yy - y0, p["x"] + xx - x0
+                if not (0 <= cy < h and 0 <= cx < w):
+                    continue
+                sx = p["w"] - 1 - xx if p["hflip"] else xx
+                tile = p["tile"] + (yy // 8) * 32 + sx // 8
+                c = tile_px(vram[32 * tile:32 * tile + 32])[yy % 8][sx % 8]
+                if c:
+                    canvas[cy][cx] = colour(p, c)
+    return canvas
+
+
+def obj_canister(t, img, delta, y, want, tag, bx, by, kind_of=None):
+    """P12: the canister drawn whole as sprites at block (bx, by): its slot the lowest the room's set leaves free, its
+    tank's BG tiles blank, its five entries (the soul in front), and, rendered from OAM, OBJ VRAM and the palette,
+    Aria's own canister of the castle (a frame of its sway with the soul as far to the side), its body in Aria's row 8,
+    its soul in the row of the kind it shows (Aria's rows 6-9 as the castle holds them), pixel for pixel."""
+    from .soma_canisters import set_usage
+    cn = bytes(t.mem(CN, 0x10))
+    used = set_usage(t, img)[0]
+    free = [s_ for s_ in range(8) if not used >> s_ & 1]
+    r = {"cn": cn.hex(), "free": free}
+    want(cn[0] == 1 and free and cn[1] == free[0], "%s: the canister's sprite slot %d, the lowest free %r (Cn %s)", tag,
+         cn[1], free[:1], cn.hex())
+    if not (cn[0] == 1 and cn[1] < 8):
+        return r
+    k, slot, cur = cn[2], cn[1], cn[6]
+    r["bg_tiles_blank"] = not any(t.mem(SLOT_VRAM + 0x80 * k, 0x80))
+    want(r["bg_tiles_blank"], "%s: the tank's BG tiles are not blank under the drawn canister", tag)
+    oam = bytes(t.mem(0x07000000, 1024))
+    parts = []
+    for i in range(128):
+        a0, a1, a2 = (oam[i * 8 + k_] | oam[i * 8 + k_ + 1] << 8 for k_ in (0, 2, 4))
+        if (a0 & 0x300) == 0x200 or not (0x200 + 0x40 * slot <= (a2 & 0x3FF) < 0x240 + 0x40 * slot):
+            continue
+        parts.append({"i": i, "x": a1 & 0x1FF, "y": a0 & 0xFF, "w": DIMS[a0 >> 14][0][a1 >> 14],
+                      "h": DIMS[a0 >> 14][1][a1 >> 14], "tile": a2 & 0x3FF, "pal": a2 >> 12, "hflip": (a1 >> 12) & 1})
+    r["entries"] = len(parts)
+    want(len(parts) == 5 and all(p_["pal"] == 8 + slot for p_ in parts), "%s: %d canister entries, rows %r", tag,
+         len(parts), [p_["pal"] for p_ in parts])
+    if len(parts) != 5:
+        return r
+    soul = min(parts, key=lambda p_: p_["i"])
+    body = [p_ for p_ in parts if p_ is not soul]
+    want(soul["w"] == 16 and soul["h"] == 16 and all(p_["w"] == 8 and p_["h"] == 16 for p_ in body),
+         "%s: the soul is not in front of the body's four 8 x 16 cells: %r", tag, parts)
+    x0, y0 = min(p_["x"] for p_ in body), min(p_["y"] for p_ in body)
+    cam = (t.read(0x03001228, 16) >> 2, t.read(0x0300122A, 16) >> 2)
+    r["place"] = [x0 + cam[0], y0 + cam[1]]
+    want(r["place"] == [bx * 16, (by + 1) * 16 - 32], "%s: the canister at %r, not on block (%d, %d)'s foot", tag,
+         r["place"], bx, by)
+    dx, dy = soul["x"] - x0, soul["y"] - y0
+    r["soul"] = [dx, dy, cur]
+    vram, pal = bytes(t.mem(0x06010000, 0x8000)), bytes(t.mem(0x05000200, 512))
+    ours = render(parts, vram, lambda p_, c: pal[32 * p_["pal"] + 2 * c] | pal[32 * p_["pal"] + 2 * c + 1] << 8,
+                  x0, y0)
+    rows = aria_rows(img, delta)
+    fr = [f for f in y["frames"] if f["dx"] == dx and f["dy"] == dy]
+    want(fr, "%s: Aria's canister never stood with its soul at %r", tag, (dx, dy))
+    if not fr:
+        return r
+    a_soul, a_body = fr[0]["soul"], fr[0]["body"]
+    aria = render(a_body + [a_soul], y["vram"],
+                  lambda p_, c: rows[6 + cur][c] if p_ is a_soul else rows[8][c],
+                  a_body[0]["x"], a_body[0]["y"])
+    wrong = [[xx, yy, aria[yy][xx], ours[yy][xx]] for yy in range(32) for xx in range(16)
+             if aria[yy][xx] != (ours[yy][xx] & 0x7FFF if ours[yy][xx] is not None else None)]
+    r["pixels"] = sum(1 for row in aria for v in row if v is not None)
+    r["wrong"] = wrong[:6]
+    if wrong:                                         # both as text, for looking at
+        key = {}
+        art = lambda cv: ["".join(".0123456789abcdefghijklmnopqrstuvwxyz"[key.setdefault(v, len(key)) % 36]
+                                  if v is not None else " " for v in row) for row in cv]
+        r["aria_art"], r["ours_art"] = art(aria), art([[v & 0x7FFF if v is not None else None for v in row]
+                                                         for row in ours])
+        r["parts"], r["aria_parts"] = parts, a_body + [a_soul]
+    want(r["pixels"] > 100 and not wrong, "%s: %d of %d pixels differ from Aria's canister (soul kind %d): %r", tag,
+         len(wrong), r["pixels"], cur, wrong[:4])
+    return r
+
+
+def room_step(t, img, delta, canisters, row6, out, want, area, room, door, y=None):
     """One room's seed tank spots as Soma: their slots, tiles, BG1 blocks, the spare row, the screen; then again after
     90 frames (18 of MARS's animation steps)."""
     tag = "%d-%d" % (area, room)
@@ -266,15 +368,22 @@ def room_step(t, img, delta, canisters, row6, out, want, area, room, door):
         else:
             d["want"] = canisters[SP.SOUL_KINDS.index(kind)]
         vram = bytes(t.mem(SLOT_VRAM + 0x80 * k, 0x80))
-        d["tiles_ok"] = vram == d["want"]
         want(px0[0] >> k & 1, "%s slot %d: no picture set up (Px %s)", tag, k, px0.hex())
-        want(d["tiles_ok"], "%s slot %d (%r): its tiles are not Aria's picture", tag, k, things)
+        if kind in SP.SOUL_KINDS:                     # round 4, P12: drawn whole as sprites, the BG tiles blank
+            d["want"] = bytes(0x80)
+            d["obj"] = (bx, by)
+        d["tiles_ok"] = vram == d["want"]
+        want(d["tiles_ok"], "%s slot %d (%r): its tiles are not Aria's picture (or blank, a canister)", tag, k, things)
         d["bg1"] = bg1_block(t, bx, by)
         want(d["bg1"] == 0x53 + k, "%s slot %d: BG1 block 0x%X, not the alternate metatile 0x%X", tag, k, d["bg1"],
              0x53 + k)
         r["slots"].append(d)
     want(r["slots"], "%s: no seed spot in its slots", tag)
     for d in r["slots"]:
+        if d.get("obj"):
+            screen_check(t, d["block"][0], d["block"][1], pic_px(d["want"]), row6, out, "%s-slot%d" % (tag, d["k"]))
+            d["screen"] = {"on_screen": True, "obj": obj_canister(t, img, delta, y, want, tag, *d["obj"])}
+            continue
         d["screen"] = screen_check(t, d["block"][0], d["block"][1], pic_px(d["want"]), row6, out,
                                    "%s-slot%d" % (tag, d["k"]))
         want(not d["screen"]["on_screen"] or d["screen"]["wrong_pixels"] == 0, "%s slot %d: the screen shows %r",
@@ -317,7 +426,7 @@ def soma_session(img_path, img, info, out, want, mut):
         row6 = y["obj_row6"]
         res["rooms"], all_slots = [], []
         for area, room, door in ROOMS:
-            r = room_step(t, img, delta, canisters, row6, out, want, area, room, door)
+            r = room_step(t, img, delta, canisters, row6, out, want, area, room, door, y)
             res["rooms"].append(r)
             all_slots += r["slots"]
         kinds = {"canister" if d["things"][0][0] in SP.SOUL_KINDS else "icon" for d in all_slots}
@@ -332,33 +441,18 @@ def soma_session(img_path, img, info, out, want, mut):
         want(len(st) == 1, "the Quarantine Bay's slots: %r", st)
         if st:
             k = st[0]["k"]
-            ours = pic_px(bytes(t.mem(SLOT_VRAM + 0x80 * k, 0x80)))
-            live = pal_row(t, alt_row(t))
-            fr = [f for f in y["frames"] if f["dy"] == 1 and abs(f["dx"]) == 2]
+            t.write(Q.F_X, 16, (Q.QB_X - 2) * 64 + 32)        # beside it, the camera still (screen_check's way)
+            t.write(Q.F_Y, 16, (Q.QB_Y + 1) * 64 - 1)
+            t.run(40)
             q["aria_soul_offsets"] = y["soul_offsets"]
-            want(fr, "Aria's canister soul never stood 2 px to a side, 1 px down, against its body: %r",
-                 y["soul_offsets"])
-            if fr:
-                aria = aria_canister_top(y, fr[0])
-                worst, wrong = 0.0, []
-                for yy in range(16):
-                    for xx in range(16):
-                        a, c = aria[yy][xx], ours[yy][xx]
-                        if (a is None) != (c == 0):
-                            wrong.append([xx, yy, a, c])
-                            continue
-                        if a is not None:
-                            e = sum((u - v) ** 2 for u, v in zip(a, rgb(live[c]))) ** 0.5
-                            worst = max(worst, e)
-                q["shape_wrong"], q["worst_colour_error"] = wrong[:6], round(worst, 2)
-                want(not wrong and worst <= errs["ability soul"] + 0.01,
-                     "the Quarantine Bay's canister against Aria's: %d pixels of another shape %r, worst colour "
-                     "%.2f (the build's %.1f)", len(wrong), wrong[:4], worst, errs["ability soul"])
             q["bg1"] = bg1_block(t, Q.QB_X, Q.QB_Y)
             want(q["bg1"] == 0x53 + k, "the Quarantine Bay's BG1 block 0x%X", q["bg1"])
-            q["screen"] = screen_check(t, Q.QB_X, Q.QB_Y, ours, row6, out, "qb")
-            want(not q["screen"]["on_screen"] or q["screen"]["wrong_pixels"] == 0, "the Quarantine Bay's screen %r",
-                 q["screen"])
+            q["obj"] = obj_canister(t, img, delta, y, want, "qb", Q.QB_X, Q.QB_Y)
+            t.run(2)                                      # two frames on: the other side of its turn
+            q["obj2"] = obj_canister(t, img, delta, y, want, "qb+32", Q.QB_X, Q.QB_Y)
+            want(q["obj"].get("soul") and q["obj2"].get("soul") and q["obj"]["soul"][0] != q["obj2"]["soul"][0],
+                 "the Quarantine Bay's canister soul did not turn: %r, %r", q["obj"].get("soul"), q["obj2"].get("soul"))
+            t.shot(os.path.join(out, "S-qb.png"))
         # a hidden tank, revealed by his spear
         h = res["hidden"] = {}
         hid = seed_row(0, PT.HIDDEN[0], PT.HIDDEN[2], PT.HIDDEN[3])

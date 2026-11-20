@@ -20,7 +20,12 @@ soma-ledge  The playtest image (as soma-walk builds it: bare MARS base, the hero
             gap under the overhang (rows 9-10; he is 28 px tall), standing.
   on        The walker (soma_walker.py) takes him from there along the gap and down the room's right shaft into
             Arachnus's arena (block 52, 30): "from above", as the lead asked.
-Mutation (SOMA_LEDGE_MUTATE=none, define SOMA_MUT_NO_LEDGE: no ledge grab) must make the check fail.
+  attack    Round 4 (docs/design/m8-soma-engine-r4.md 9; the lead: "Soma can't attack while hanging from a ladder or a
+            ledge"): hanging on (39, 14), B: the attack state starts on the press frame (combat.c struct Cmb +0 kind
+            2, the air's swing), he faces away from the wall while it runs and stays hanging (struct Ladder +0 stays 4,
+            his place the same); after it he faces the wall again, still hanging (Samus has no attack there: a Reading).
+Mutations (SOMA_LEDGE_MUTATE): none (SOMA_MUT_NO_LEDGE: no ledge grab) and noattack (SOMA_MUT_LADDER_NO_ATTACK: B does
+nothing while he hangs, as before round 4) must make the check fail.
 """
 import json
 import os
@@ -32,7 +37,9 @@ from .soma_quarantine_bay import build_image
 
 import sram_trace as T  # noqa: E402
 
-MUT_DEFINES = {"none": "SOMA_MUT_NO_LEDGE"}
+MUT_DEFINES = {"none": "SOMA_MUT_NO_LEDGE", "noattack": "SOMA_MUT_LADDER_NO_ATTACK"}
+CMB = 0x03006200                  # combat.c struct Cmb: +0 kind
+DIR = 0x03001244 + 0x12           # gSamusData.direction
 LAD = 0x030061E0                  # soma.c struct Ladder: +0 kind (4 a ledge, 3 pulling up), +4 grabs (ladders and ledges)
 PULLS = 0x030064CD                # soma.c struct Pull +9: pull-ups (onto a ladder's top or a ledge)
 LEDGES = [(39, 14), (35, 11), (39, 8)]      # the blocks whose tops he catches, in order
@@ -92,6 +99,18 @@ def session(img, out, want):
         t.run(10)
         hangs[-1]["still"] = hanging() and pos(t) == hangs[-1]["at"]
         t.shot(os.path.join(out, "L-1-hang.png"))
+        # attack (round 4): B while he hangs
+        wall = t.read(DIR, 16) & 0x30
+        att = []
+        t.keys("B")
+        for i in range(50):
+            if i == 2:
+                t.keys("none")
+            t.run(1)
+            att.append((t.read(CMB, 8), t.read(LAD, 8), t.read(DIR, 16) & 0x30) + tuple(pos(t)))
+            if i == 6:
+                t.shot(os.path.join(out, "L-1-attack.png"))
+        r["attack"] = {"wall": wall, "rows": att}
         # 2: away to the left with the double jump, catch (35, 11); away to the right, catch (39, 8)
         for k, (d, ledge, dj) in enumerate((("LEFT", LEDGES[1], True), ("RIGHT", LEDGES[2], False))):
             t.keys(d + "+A")
@@ -120,6 +139,14 @@ def session(img, out, want):
             want(h["after"] is not None and h["at"][1] == top + 139 and abs(h["at"][0] // 64 - h["ledge"][0]) <= 1,
                  "he did not hang on the top of block %r with his feet 139 sub-pixels under it: %r", h["ledge"], h)
         want(hangs[0].get("still"), "he did not stay on the ledge with no key: %r", hangs[0])
+        at = r.get("attack", {})
+        rows = at.get("rows", [])
+        run = [q for q in rows if q[0] == 2]
+        want(rows and rows[0][0] == 2 and run and all(q[1] == 4 and q[2] == 0x30 ^ at["wall"] for q in run)
+             and len(set(q[3:] for q in rows)) == 1 and rows[-1][0] == 0 and rows[-1][1] == 4
+             and rows[-1][2] == at["wall"],
+             "attack: B on the ledge is not his air swing turned from the wall, hanging on, then back: %r",
+             rows[:3] + rows[-2:])
         want(r["grabs_warp"] == 0 and r["counts"] == {"grabs": 3, "pulls": 1}, "grabs or pull-ups not the climb's own "
              "(none on the journey, 3 and 1 in the shaft): journey %r, after the warp %r, after the shaft %r",
              r["grabs_journey"], r["grabs_warp"], r["counts"])

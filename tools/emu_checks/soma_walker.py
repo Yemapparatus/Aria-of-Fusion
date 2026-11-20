@@ -48,6 +48,7 @@ import fusion_doors  # noqa: E402
 from . import adventure_play as AP
 from . import heroes_play as H
 from . import samus_mode as M
+from . import soma_pickups as SPC
 from .soma_pickups import decode, PK
 import sram_trace as T  # noqa: E402
 
@@ -902,9 +903,8 @@ def warp(t, a, door):
 
 
 def box_text(t):
-    """The Soma unit's last message (lane P's struct Pk +0x10: its two lines), decoded."""
-    pk = bytes(t.mem(PK + 0x10, 112))
-    return decode([int.from_bytes(pk[2 * i:2 * i + 2], "little") for i in range(56)])
+    """The Soma unit's box, the page on show (round 4: pickups.c TX), decoded."""
+    return SPC.box_text(t)
 
 
 def wait_box(t, shot):

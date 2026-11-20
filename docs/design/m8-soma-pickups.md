@@ -1372,3 +1372,427 @@ The lead, answering the Reading of section 14: "Grave keeper won't be a pickup, 
 - Not checked: New as SAMUS in this image leaves Grave Keeper out of the castle's player block. The writes are behind
   the Aria unit's hero test (INFERRED from `src/aria/crossing.c`, the same test the demos' `--soma-start` relies on);
   no check of this image reads her castle block for it, and no mutation of that test was run.
+
+## 19. P9 (round 4): the break's sprite slots counted with the sprites' graphics lengths
+
+Round 4, lane P (`m8-orchestration.md` 12). Section 16's break took sprite slot 7, and slot 6 too, when no sprite of
+the room's set **started** in it. A sprite's graphics fill its slot and, when longer, the slots after it (mf
+`SpriteLoadSpriteset`: `sSpritesGraphicsLength` bytes from OBJ VRAM 0x06014000 + 0x800 x slot, and as many palette
+rows), so the test missed sets whose long graphics reach slot 6 or 7 (lane E counted 17 of Fusion's 130 sets reaching
+slot 7, `m8-soma-mode.md` 53.2).
+
+### 19.1 Measured first
+
+The canister rooms' sets, read from the bare MARS base (`sSpritesetPointers` at 0x0879ADD8, found in
+`SpriteLoadSpriteset`'s literal pool at 0x0800F76C; room entries' sets at +0x24, +0x2C, +0x34; the lengths at
+0x082E4A50) and from Fusion's RAM after each room load in the check below (VERIFIED, both, the same):
+
+| Room | Set | What takes slots 4-7 | Free slots | Before P9 | Now |
+|---|---|---|---|---|---|
+| Main Deck 69 (the animals) | 74 | 0xB8 at slot 4, 0x2000 bytes: slots 4-7 | none | break in slots 7 and 6, over the animals' graphics | no break, the box as before P7 |
+| Sector 4 room 6 | 53 | 0x3C at 4 (4-5), 0x8B at 6 (6-7) | none | break in slot 7 (6 started), over 0x8B's second half | no break |
+| Sector 4 room 28 (default set) | 14 | 0x23 at 4 (4-5), 0x3C at 6 (6-7) | none | break in slot 7, over 0x3C's second half | no break |
+| Main Deck 35 | 25 | 0x37 at 2 (2-4), the box 0x21 at 5 (5-6), the Gerons at 7 | 1 | no break (slot 7 started) | break in slot 1, row 9 |
+| Sector 3 room 19 | 62 | 0x21 at 4 (4-5), 0xA4 at 6 | 7 | break in slot 7 | the same |
+| the other 20 | | | 7 and 6 | slots 7 and 6 | the same |
+
+The four rooms whose sets hold MARS's box (0x21) draw it from its own slot; in the others it loads into slots 6 and 7
+after the release, as before.
+
+### 19.2 Built
+
+`src/soma/pickups.c`: `set_free_slots` counts every slot a sprite's graphics fill (lane E's `lv_free_slot` rule; the
+same `sa_f_sSpritesGraphicsLength` symbol); `pick_slots` takes the two highest free slots, packed in `Cb.slots` (+0xBC,
+which held `tileLo`: bits 0-3 the first slot, whose row takes Aria's rows 6 and 7, or all four alone; bits 4-7 the
+second, rows 8 and 9; 0xF none); none free: no break. The tiles (`tile_get`), the palette rows (`cb_put`,
+`soma_pk_draw`) and the preparation (`build_palette`'s one or two rows) follow the slots taken; the room's load still
+prepares for slots 7 and 6, and the touch redoes it for any other choice. **The preparation's order changed:** the
+puffs, the burst, each kind's soul, then each kind's sparkle (it was soul and sparkle by kind, then the puffs and the
+burst), so that in a room that leaves one slot the cells that do not fit are sparkles, never a soul, a puff or the
+burst: Sector 3 room 19 (three kinds, one slot) lost 12 cells in the old order, the puffs' and the burst's among them,
+and loses none in the new (VERIFIED, `soma-canisters-a`, both orders run). `struct CbAnim` +2 counts each animation's
+cells that did not fit (it was padding).
+
+### 19.3 Checked
+
+`soma-canisters-a` and `-b` (section 20) judge every canister's slots against the set as the check reads it from
+Fusion's RAM and the image, and the OBJ tiles of every slot the set takes (but the box's own, which its text is drawn
+into) the same at the box as at the touch; `soma-canister-break` now also wants slots 7 and 6 in its two rooms. PASS
+(VERIFIED). **Mutation** `SOMA_CANISTERS_MUTATE=slot7` (`SOMA_MUT_PK_SLOT7`: a sprite counts in the slot it starts in
+only, as before): FAIL in all four rooms of 19.1 that changed: Main Deck 69 and Sector 4 rooms 6 and 28 broken with
+the set's slots 6 or 5 drawn over, Main Deck 35 breaking in slots 6 (the box's) and 4 over slot 4's tiles, Sector 3
+room 19 in slots 7 and 5 (VERIFIED, `build/mut-canisters-slot7`).
+
+### 19.4 For the lead
+
+Three canisters (Main Deck room 69, Sector 4 rooms 6 and 28) now open without the break: their rooms' sprites take
+every sprite slot, and drawing the break there showed garbage on those sprites (the animals in room 69). Ways to give
+them the break, not built: borrow a slot whose sprites are off the screen and load their graphics back after; or put
+the break's cells in OBJ tiles below 0x200 that nothing uses while the box stands (not surveyed).
+
+## 20. P11 (round 4): every canister taken, its souls and its box
+
+Section 16's check took two canisters. `tools/emu_checks/soma_canisters.py` takes the other 23 of the seed's tank
+canisters (the 24 of four or five souls and the Quarantine Bay's Malphas, less Main Deck 73 and Sector 1 room 52,
+which `soma-canister-break` measures frame by frame against Aria's), in two checks of one session each:
+`soma-canisters-a` the Main Deck and Sectors 1-3 (13), `soma-canisters-b` Sectors 4-6 (10), about 30 s each.
+
+- **How each is taken:** the probe's hand-over to the station (his record from Aria's player block, HP 320), then per
+  canister Fusion's own room load from a door of its room (the first door of MARS's door table whose room is it),
+  Soma two blocks beside the spot until the camera stands still, then onto it. Six spots are hidden (Main Deck 47,
+  Sector 2 room 50, Sector 4 room 6, Sector 6 rooms 15 and 30, Sector 5 room 33): revealed by writing the clipdata
+  MARS's `RevealTank` writes (0x801C + the room's tank slot).
+- **Judged:** his record changed exactly as Aria's own taking would change it (`give_model`); the box lists the seed's
+  souls in order with the rest counted; the break per section 19 (its slots, every soul flown and taken, a burst
+  each, no cell lost but sparkles in a one-slot room); the set's tiles untouched.
+- **Measured (VERIFIED, both PASS):** 20 breaks, three rooms with none (19.1); every box as the seed: e.g. "Kicker
+  Skeleton" / "Shadow Knight +2" (Sector 4 room 15: two long names fill the lines), "Malphas" / "Ability soul". The
+  box shows 95-147 frames after the touch with a break, 28-29 frames without. **Sector 4 room 28's canister is under
+  water:** Fusion's finish writes the water value back into the block and leaves it in MARS's `LastTankCollected`
+  (0x802C), so the check takes the box's sprite going as its close (the other rooms clear it).
+- Not covered: the Sector 4 and Sector 5 data rooms' souls (MARS's majors, `soma-pickups-major`'s way; no break); a
+  canister walked to with keys.
+
+## 21. The Mind Up near Sector 5's Mimic: a hidden tank revealed from the wrong slot (round 4)
+
+The lead's note of 2026-11-19: "The mind up in sector 5 near the mimic tank is missing its graphic".
+
+### 21.1 Measured first
+
+- **Which spot:** of the station's rooms only Sector 5 room 12 and Sector 6 room 24 have Fusion's Mimic tanks (sprites
+  0xAD and 0xAE, an X as an Energy or Missile Tank) in their sprite set (VERIFIED, every room's sets read from the bare
+  MARS base). Sector 5 room 12's spot (3, 10) is MARS's **hidden** Energy Tank (`locations.json`), the seed's Mind Up
+  (row 35), in the floor under two breakable blocks at the room's left; its Mimic waits on the floor at block 6.
+- **Why no picture** (spike `tools/spikes/soma-pickups/room_look.py`, the hero image, Soma by Fusion's room load;
+  VERIFIED): at the load the unit's slot 0 holds the Mind Up's icon (`Px` slots 1, picture 6; `RoomTanks` slot 0 the
+  location, index 79), the block is hidden (clip 0x65, BG1 0xBE). MARS's `RevealTank` (`randomizer/tank-majors.s`,
+  MARS address 0x08104D04, the same bytes on both MARS bases) takes the room slot from the block's behaviour: hidden
+  energy, missile, power bomb are slots 1, 0, 2, the slots MARS's per-seed patcher gives those clip values. The bare
+  base keeps vanilla's values, so the revealed block was drawn from slot 1 (BG1 0x54, clip 0x801D), which holds no item:
+  no picture. The touch still gave the Mind Up (the Fusion unit's tank-index fix, 12.5, finds the spot by its block).
+  Room 45's hidden tank (12.4, 15.3) is a hidden Missile Tank in its room's slot 0, which is why it showed.
+
+### 21.2 Built
+
+`src/fusion/tank_index.c` `fusion_mars_reveal_slot`, patch `fusion-mars-reveal-slot` (Fusion unit, MARS address
+0x08104D10, 8 bytes, `bases: ["mars"]`, one guard for both MARS bases: VERIFIED by `make guards`; symbol
+`fusion_mars_reveal_resume` 0x08104D18): MARS's `GetItemIndex` for the revealed block, and the room slot that holds
+that index; MARS's slot when the block is no location. Every image on a MARS base (Samus's hidden tanks there showed
+another slot's MARS sprite the same way; INFERRED, not run), like the touch fix. `make demo` (vanilla base) unchanged
+(VERIFIED, the SHA-1 at the commit, 23). `mars-build`'s list of MARS-only sites names it.
+
+### 21.3 Checked
+
+**`soma-pickup-reveal`** (new; the hero image with `--soma-pickups`, one session, about 15 s): Soma with Mandragora
+equipped in Sector 5 room 12 (its Mimic put away: it waits where he stands and hurt him so that he could not throw), on
+the floor at block 6 facing left, UP+B: the scream's power-bomb action reveals the tank on its first frame; clip 0x801C
+and BG1 0x53 (slot 0), slot 0's tiles Aria's Mind Up icon before and 60 frames after; walked onto, the box "Mind Up" /
+"Item" and his count 0 to 1. PASS (VERIFIED; `build/test/soma-pickup-reveal/S-revealed.png`: the icon at the spot).
+**Mutation** `SOMA_REVEAL_MUTATE=mars` (`FUSION_MUT_REVEAL_SLOT`): clip 0x801D, BG1 0x54; FAIL (VERIFIED).
+
+## 22. Sector 5's Kagos wake with petrification (round 4)
+
+The lead's note of 2026-11-19: "Kagos in sector 5 didn't activate after the data room. Their activation should be tied
+to aquisision of petrify".
+
+### 22.1 Measured first
+
+- Fusion's room load picks a room's sprite data by its events: the default, the first event's or the second's (mf
+  `RoomEntryRom` +0x20 to +0x34; MARS's spriteset code at 0x080648DA calls its `CheckEvent` for each). Sector 5 rooms
+  8, 24 and 39 change at event 0x3A, Fusion's `EVENT_ICE_MISSILE_DATA_DOWNLOADED` (VERIFIED, the room entries read
+  from both MARS bases). Room 39's default data places its two Kagos (sprite 0x22) uninfected (placement properties
+  0x12: mf `SSP_UNINFECTED_OR_BOSS`, which `KagoInit` makes the short, solid, harmless form); the event's places the one
+  at (9, 8) as an X (0x22: the tall form that hurts and throws its insects), and adds Zeelas and X; room 24's and room
+  8's event data move or add other sprites (VERIFIED, read).
+- **MARS answers event 0x3A with 0 always** (`nonlinear/room-states.s` `@@case_3A`, "downloaded ice missiles ...
+  maybe split S5-18 and S5-27": read), so on MARS's bases the Kagos never wake, for either hero; the Soma mode's 5/5
+  download (his Ice Missiles: Undine, Catoblepas, Cockatrice, 2) changes nothing there (VERIFIED: the check's first
+  step and its mutation).
+
+### 22.2 Built
+
+`src/soma/pickups.c` `soma_pk_event_kago`, patch `soma-pk-event` (Soma unit, MARS address 0x08087A04, `CheckEvent`'s
+first 8 bytes, `SOMA_PICKUPS`, MARS bases, one guard for both; symbol `soma_pk_event_resume` 0x08087A0C): event 0x3A
+holds while Soma is the hero with a valid record once his record owns Catoblepas (blue soul 9) or Cockatrice (red soul
+21); every other event, and 0x3A for Samus, is MARS's own (its eight bytes re-done, the literal it loads read from the
+ROM at run time). **Readings** (for the lead): "petrify" is owning either soul (not having it equipped); Samus keeps
+MARS's rule, so the Kagos never wake for her (tying hers to the Ice Missiles would be the same hook).
+
+### 22.3 Checked
+
+**`soma-kago`** (new; the hero image with `--soma-pickups`, one session, about 15 s): rooms 24 and 39 by Fusion's room
+load, the active Kagos (sprite 0x22 spawned with properties 0x2y) counted against what the sprite data places (read
+from the image: the default's none, the event's one in room 39): neither soul: none; Cockatrice in his record: room
+39's Kago active (`build/test/soma-kago/cockatrice-5-39.png`: the green column across the corridor); Catoblepas alone:
+the same. PASS (VERIFIED). **Mutation** `SOMA_KAGO_MUTATE=mars` (`SOMA_MUT_PK_KAGO`: MARS's answer): no active Kago
+with either soul; FAIL (VERIFIED).
+
+## 23. The pickup box: Aria's descriptions, centred, a soul's colour; Galamoth's text (round 4)
+
+The lead's notes: "Add the text descriptions from Aria to the pickups, and center the text in the boxes." and "Is is
+possible to make the color of the text boxes match the color of the souls picked up? If so, remove the "blue soul"
+description and do that instead" (2026-11-18); "add aria soul descriptions and box colors" and "Change Galamoth
+description on pickup and menu to "Resist the effects of cold and heat"" (2026-11-19).
+
+### 23.1 Measured and read first
+
+- **Fusion's box** (mf `MessageBanner`, `TextDrawMessageBanner`; MARS `RenderMessage`, `messages.s`; read): two lines,
+  each drawn into a 0x800-byte buffer (EWRAM 0x02000000 and 0x02000800) filled first with 0xFFFF and copied into the
+  box's sprite tiles, 28 tiles (224 px) a line (MARS's patcher's `MAX_LINE_WIDTH` 224, which centres its own messages
+  by a leading 0x80nn tag, nn pixels on). The fill is so colour 15 of the box's OBJ row. Glyph widths are Fusion's
+  `TextGetCharacterWidth` (0x08079118, the same on every base; table at 0x08576234, 0x49F entries): a space 6 px, a
+  small "a" 8, "i" 5 (VERIFIED, read from the bare MARS base).
+- **Aria's descriptions** (cvaos `sub_08047330`, read: a soul's is its kind's base + its byte - 1; the menu's ids for
+  the rest): items 0x15C + n, weapons 0x17C + n, armour 0x1B7 + n, red souls 0x1E4 + n, blue 0x21B + byte, yellow
+  0x234 + n, ability 0x257 + n; lines broken by 0x06; 0x0B-0x0E the button of an action (Aria's defaults B, A, L, R,
+  which are the station's: `soma.c` L back-dash and Hippogryph, DOWN+A slide), 0x0F and 0x10 up and down (VERIFIED,
+  every description scanned: only 0x0B-0x0D, 0x0F, 0x10 occur). In Fusion's font 60 of the 123 soul descriptions do
+  not fit one 224 px line, the widest Aria line is 245 px, and the longest description (Sector 6 room 0's Gold Ring)
+  needs three lines (VERIFIED, measured).
+- **His menu's kind colours** (`amenu.c`, lane M's): a soul's name in the kind's colour, BG rows 8 (red), 9 (blue),
+  6 (yellow) of Aria's menu palette (`soma_am_pal`), colour 1; the ability souls in row 3.
+- **A major's box comes while Fusion does not draw Samus** (mf `in_game.c`: `SamusDraw` only without
+  `gDisableDrawingSamusAndScrollingFlag`): his draw hook does not run then, so the box's work runs in the box's own
+  update (patch below).
+
+### 23.2 Built
+
+`src/soma/pickups.c` (`message`, `thing_text`, `fit`, `desc_lines`, `message_page`, `soma_pk_banner_frame`), new
+`src/soma/texts.c` (`soma_text_override`), one line in `src/soma/amenu.c` `str()` (marked lane P), patch
+`soma-pk-banner` (0x0802ACDC, 8 bytes, `SOMA_PICKUPS`, MARS bases, one guard: VERIFIED by `make guards`), symbols
+`soma_pk_char_width` (0x08079118), `soma_mars_render_message` (MARS 0x08079654), `soma_pk_banner_resume` (0x0802ACE4).
+
+- **The text**, in a new buffer `TX` (EWRAM 0x0201AE80-0x0201AF7F, lane P's, after `struct Cb`; the recharge pads'
+  text moved there too, `struct Pk`'s 56 halfwords are unused now), each line centred by its width in Fusion's own
+  glyphs:
+  - one thing: its name; its description from the second line on, wrapped to 224 px, two lines a page on the next
+    pages, which A turns in the same box. A description wider than one line keeps Aria's own line breaks, and a line of
+    Aria's wider than the box is wrapped within and runs on into the next (so "Resist the effects of" / "cold and
+    heat", not "... of cold and" / "heat"). Pages: Malphas one ("Malphas" / "Jump again in mid-jump."), the Sherman
+    Ring two ("Sherman Ring" / "Increases experience points", "when you walk wearing this" / "ring."), Galamoth two;
+  - several (a canister): the names over both lines about even (the first takes a name while its middle falls in the
+    first half of their whole width; when that leaves a name out, the first line as full as it goes), the rest
+    counted (" +N"): "Ghost, Witch" / "Succubus, Siren". With pixel widths every canister's names fit but Sector 3
+    room 35's ("Giant Skeleton, Quezlcoatl" / "Gladiator, Manticore +1": three of its names are wider than a line)
+    (VERIFIED, `soma-canisters-a`, `-b`). `soma-pickups-playtest`'s canister step moved there from Sector 1 room 52
+    (whose five names fit now), so that its `four` mutation (names cut, no count) still has a case: FAIL (VERIFIED).
+  - **The kind word is gone** ("Blue soul", "Weapon", "Accessory"): the lead's "remove the 'blue soul' description".
+- **The colour:** while his box is up, colour 15 of its OBJ row is the soul's kind's colour, Aria's menu colour at half
+  brightness (red 0x144F, the ability souls' grey 0x3DEF: VERIFIED, the check): **Reading** (mine, for the lead): half
+  so that Fusion's white text stays readable on yellow; a canister takes its first soul's kind (as its picture does);
+  an item, weapon or armour keeps Fusion's box. Given back when the box is gone (the box's row is the room's sprite
+  set's when the set holds the box).
+- **Galamoth's text** (`texts.c`): description 0x25C (ability soul 5) reads "Resist the effects of" / "cold and heat",
+  the lead's words, broken as Aria breaks its others; his menu's `str()` and the box both ask `texts.c` first.
+- **The page turn** (`soma_pk_banner_frame`, at the end of each update of the box): when A on a page with more to
+  come sets the box closing (pose 0x19), its pose goes back to 0x18 in the same update; then over five frames the
+  next page is drawn as the box drew the first (both buffers filled with 0xFFFF, MARS's `RenderMessage` for each line
+  through `soma-pk-message`, the buffers copied into the box's tiles), its wait set to 20 frames; the A that turned it
+  must be let go before A may close or turn again.
+
+### 23.3 Checked
+
+**`soma-pickup-box`** (new; the hero image with `--soma-pickups`, one session, about 40 s): Malphas (Main Deck 71),
+the Sherman Ring (Sector 2 room 54), Galamoth (Mega-X's Core-X nucleus, sprite 0x46, written at him in the Main Deck
+data room: MARS's major 9), the red canister of Main Deck 73: every page read when the box waits, against
+`tools/soma_pickups.py box_pages` (made from Aria's strings in the ROM and Fusion's widths in the image, not from the
+unit), each line's 0x80nn tag against (224 - its width) / 2, the fill against Aria's kind colour halved (Fusion's own
+for the ring, and Malphas's row given back to it); then his menu (START, ABILITY, Galamoth): the description field,
+460 pixels, equal pixel for pixel to the lead's text drawn in Aria's large font from the image. PASS (VERIFIED).
+**Mutations** (VERIFIED, both FAIL): `box` (`SOMA_MUT_PK_BOX`: the name alone, Fusion's colour): every box; `galamoth`
+(`SOMA_MUT_TEXT_GALAMOTH`: Aria's own "Recognize places in which time" / "has been stopped."): the Core-X's box and
+the menu's field (715 pixels differ).
+
+The other checks that read the box now read `TX` and expect the model's first page instead of the kind word
+(`soma-pickups`, `-major`, `-playtest`, `soma-quarantine-bay`, `soma-walk`, `soma-canister-break`, `soma-canisters-a`,
+`-b`, `soma-pickup-reveal`, `soma-fixes-1118`'s recharge text): all PASS (VERIFIED).
+
+### 23.4 For the lead
+
+- The colours (Aria's kind colour at half brightness; a canister's first soul) are my reading; a canister of mixed
+  kinds could instead colour each name (Fusion's glyph colour per name), not built.
+- A description of two lines or more takes a second page (60 of the 123 souls, most weapons and armour of two
+  lines): Fusion's box has two lines of 224 px and its font is wider than Aria's.
+
+## 24. P10 (round 4): the walker on past 1/3, 2/5 and toward Zazabi
+
+Round 4's P10 (`m8-orchestration.md` 12). The legs were run by a helper agent of this lane (Sonnet, as the plan has
+it) on a frozen copy of the playtest image (`make samus-mode` at 73acc0d, SHA-1
+552db6345cb7347d2f676602f1719568fb2dfcb8; `IMG=build/p10/playtest-73acc0d.gba`), one tracer session a leg; the logs of
+`s1`, `p10s1g`, `p10sec` and `p10zazhp` were read back by me (VERIFIED: the rooms, frames and ends below). Pokes as in
+17.5: the double jump (0x03006022 |= 4), Skeleton Blaze (`give slide`), MARS's level 1 (0x0300131D = 3); HP 3000
+(0x03006030) only to see a route past enemies, never as a result. New legs in `tools/spikes/soma-pickups/walk.py`:
+`p10s1g`, `p10sec`, `p10zaz`, `p10zazhp`, `p10s2d`, `p10s2e`, `p10s2f`, `p10s2g`, `p10s2ahp` (the last hit the
+tracer's 110 s limit under the laptop's load, no result). The machine's load average stood at 32-38 (other lanes'
+suites); two probes timed out and were not retried.
+
+### 24.1 How far he gets now
+
+| Leg | Pokes | Walked | Ended |
+|---|---|---|---|
+| `s1` | double jump, slide; room load 0/28 | the elevator, 1/41, 1/2, 1/1, 1/11, 1/0, 1/3 (frame 4,772), **1/4 (5,663)**, 1/5, 1/6, 1/33, 1/14 (9,670) | 1/14's gate, HP 291 |
+| `s1d8` | the same; room load 1/4 | 1/5, 1/6, 1/33, 1/14 (5,418) | 1/14's gate, HP 270 |
+| `p10s1g` | the same; room load 1/9 (door 88, past the gate) | 1/9 (7 spears at its parasite), 1/10 (6,932) | 1/10 (14, 7), no way to door 84 (1/40); HP 41 |
+| `s2a` | double jump, slide; room load 0/25 | the elevator, 2/2, 2/1, 2/37, 2/0 (4,117): its floor shot block broken by a crouched swing | 2/0, dead by 7,128 |
+| `s2c` | the same; room load 2/4 | 2/5 (1,698) | 2/5's Zoros shaft, no plan; HP 240 |
+| `p10sec` | the same; room load 2/26 (door 61, past the shaft) | the security pad (1,929), 2/5, 2/4, 2/0, **2/3 (4,252)** | dead in 2/3 (5,974) |
+| `p10zaz` | + level 1; room load 2/23 (door 53) | 2/23 | dead in 2/23 after 1,575 frames |
+| `p10zazhp` | + HP 3000 | 2/23, 2/32 (1,953): three of its pit's wall blocks (0x1B) broken by crouched swings | 2/32 (6, 26), no way to door 71 |
+| `p10s2d` | level 1; room load 2/27 | 2/28, 2/13 (HP 320 to 87) | 2/13 |
+| `p10s2e`, `-f` | level 1; room load 2/0 (door 2) | 2/0's lower floor | no plan to door 32 or door 3 |
+| `p10s2g` | + HP 3000; room load 2/13 (door 31) | 2/13's slope | no plan to door 30 (2/14) |
+
+**What round 3 listed and is gone** (VERIFIED, `s1`, `s1d8`, `s2a`): 1/3's Geron now goes after 5 spears (round 3: 41
+spears and he died); 1/4's hatch opens after 7 spears at its parasite (round 3: 13 spears, alive, shut); 2/0's floor
+shot block (6, 32) breaks by a crouched swing (round 3: not by swing, crouch or spear). The causes were not traced
+(INFERRED: E10's spear as one missile, and the crouched swing's three points, `m8-soma-mode.md` 55).
+
+### 24.2 What stops him, with owners (section 17.6 brought up to date)
+
+1. **1/14's gate** (sprite 0x16), from the east: no plan to door 89, as 13.3 4. **Lane E** (what his attacks do to a
+   gate's switch, on its west top: INFERRED from round 2's picture) or **the lead** (a room edit). VERIFIED.
+2. **1/9 and 1/10, past the gate** (`p10s1g`): 1/9 costs him 280 HP at level 1; 1/10's only way down to door 84 and
+   the Charge Core-X's room 1/40 is a 2 x 2 of breakable kinds (behaviours 0x11-0x14) **under his feet**; its other
+   exit (door 92 to 1/43) is behind shot-block kinds at (3-5, 5), not tried. **Lane E** (an attack that reaches down,
+   or the lead's room edit); the Charge Core-X was not reached by keys. VERIFIED (blocked-1-10.txt); the blocks' kind
+   INFERRED from the behaviour numbers.
+3. **2/5's Zoros shaft** (`s2c`): 22 of 25 jumps rose 19 px, as in round 3. **Lane P** (the walker: its flight model
+   against the game there, or the Zoros hitting him: ASSUMED one of these; fighting them needs a new rule). Not a
+   route block: the security room's pad is walked past it (`p10sec`).
+4. **Enemy damage at level 1**: 2/3 (`p10sec`: dead), 2/23 (`p10zaz`: dead in 1,575 frames), 2/27-2/13 (320 to 87).
+   **Lane E** (balance). VERIFIED.
+5. **2/0's two one-block tunnels** (`p10s2e`, `-f`): door 32's tunnel has a block of behaviour 0x17 at its mouth (27,
+   38) (INFERRED the bomb kind), door 3's the Power Bomb block 0x19 at (28, 29) (as 17.5). **Buer** (bomb) and
+   **Mandragora** (power bomb) are the souls; the walker has no goal that uses either: **lane P, a new rule**.
+6. **2/32's pit** (`p10zazhp`, on the way from 2/23 to 2/19 and Zazabi): its floor is more 0x1B and a 2 x 2 of
+   0x1C-0x1F under his feet. **Lane E** (the same reach-down question as 2) or **the lead**. VERIFIED (blocked-2-32.txt).
+7. **2/13's hall** (`p10s2g`): no plan from its top door to door 30 (2/14, the other way to 2/19); the blocking kind
+   was not read (the probe timed out). **Lane P** to read it.
+8. **Zazabi (2/18) was not reached by keys** in any leg: 2 and 6 on one way, 7 on the other, 4 everywhere.
+9. **The walker (lane P)**: no goal for a block under his feet (2, 6), none for bomb or Power Bomb blocks with Buer or
+   Mandragora (5); it does not fight (3). Each needs a new rule.
+
+`walk.py` defines `s2b` and `s2c` twice (round 3's legs); the later definitions win and the earlier (room load 2/9)
+are dead. Left as they were.
+
+## 25. P12 (round 4): the canister drawn whole, colour coded
+
+The lead: "The canister graphic is weird looking. If you're not able to reproduce the actual canister, then maybe
+something else that matches the Red/Blue/Yellow/Gray of each soul?" (2026-11-18); "add the canister graphic (color
+coded) - I've noticed that many item check locations are only 1 tile, so let me know if the canister is too big and
+looks off" (2026-11-19).
+
+### 25.1 Measured first
+
+- **P6's picture** was the canister's upper 16 rows in the tank's BG block, every colour put on Aria's row 6 (the
+  spare BG row the item icons need): on the screen an orange round blob on the floor (looked at:
+  `build/test/soma-pickup-pictures/S-0-73-slot0.png` before this piece).
+- **Aria's canister** (00-05, Aria's own, 64 frames read by `soma-pickup-pictures`, VERIFIED): the body is the 8 x 32
+  column of the common sheet at row 8, column 9, drawn twice (the left one flipped) in OBJ row 8, using its colours 1,
+  8, 9, 10, 13 and 15; the soul is the 16 x 16 cell at rows 5-6, columns 9-10, using colours 1, 8, 9 and 10 of its
+  kind's row, one row below the body's top. **The soul turns, it does not sway:** 2 px left of the body's middle
+  unflipped, then 2 px right flipped, two frames each, all 64 frames (section 15.1's "over 64 frames" was wrong: the
+  check now records each frame's offset and flip). In the castle the glass is see-through (Aria's blending; not
+  reproduced here).
+- **The spots** (the room data of the bare MARS base): 9 of the 25 canister spots have a block right above the spot
+  (Main Deck 47, Sector 4 rooms 6 and 28, Sector 3 rooms 6, 19 and 30, Sector 6 rooms 15 and 30, Sector 5 room 33),
+  five of them hidden tanks in walls (Main Deck 47, Sector 4 room 6, Sector 6 rooms 15 and 30, Sector 5 room 33), drawn
+  only once revealed. VERIFIED, read.
+
+### 25.2 Built
+
+`src/soma/pickups.c` (`struct Cn` at IWRAM 0x03006500-0x0300651F, lane P's round-2 reserve unused until now;
+`cn_room`, `cn_prep`, `cn_draw`): while Soma is the hero, the room's canister is drawn whole as sprites, 16 x 32, its
+foot on the spot block's foot (so it rises one block above the spot), from Aria's own sheet and rows in the image:
+the body's two halves as two 8 x 16 cells each (a sprite slot holds two tile rows), the soul in front, turning as
+Aria's. The colours are exact: one palette row holds the body's six (at their own indices) and the soul's four (on
+indices the body leaves). **Colour coded** (**Reading**, for the lead): the soul shows its kind's colours (Aria's rows
+6-9: blue, red, yellow, ability grey), and a canister of several kinds shows each in turn, 64 frames each. Eight tiles
+in the **lowest** sprite graphics slot the room's set leaves free (the highest are the LEVEL UP sign's, lane O2's
+Shadow Knight's and the break's) and that slot's row; the tiles put again every 16 frames (MARS's box and his menu
+may load their own there), the colours every frame. The tank's BG tiles are blank meanwhile (`soma_pk_anim`). Not
+drawn while the spot is hidden, once taken, or from the break's frame on; a room whose set takes every slot keeps P6's
+picture: Main Deck 69 and Sector 4 rooms 6 and 28, whose sets take all eight (19.1), keep P6's half picture.
+
+### 25.3 Checked
+
+**`soma-pickup-pictures`** (its canister steps rewritten): Main Deck 73's canister and the Quarantine Bay's: its slot
+the lowest free (from Fusion's RAM and the graphics lengths), the tank's BG tiles blank, five entries (the soul in
+front) with their foot on the spot's, and, rendered from OAM, OBJ VRAM and the palette, Aria's own canister of the
+castle pixel for pixel (260 pixels, the frame of Aria's with the soul at the same offset; the body in Aria's row 8,
+the soul in the row of the kind it shows); the Quarantine Bay's soul on the other side two frames on. PASS (VERIFIED).
+**Mutation** `canbg` (`SOMA_MUT_PK_CAN_BG`: P6's half picture, as before): FAIL (VERIFIED). `soma-canister-break`
+now wants the canister's entries drawn until the break and none from its frame (it was drawn one frame into the
+break before that fix): PASS (VERIFIED); `soma-canisters-a`, `-b`, `soma-pickup-box`, `soma-quarantine-bay`,
+`soma-pickups-playtest`, `soma-walk`, `soma-pickup-reveal`: PASS (VERIFIED).
+
+### 25.4 For the lead: is it too big at the one-block spots?
+
+Looked at (spike `tools/spikes/soma-pickups/room_look.py`): in Main Deck room 73, an open room, it stands like Aria's
+(`build/soma-pickups/room-look/0-73/zoom.png`); in Sector 3 room 19, a corridor one block high, its upper half lies
+over the ceiling block and the ceiling's layer covers it (only the stand and the soul's lower part show:
+`build/soma-pickups/room-look/3-19/zoom.png`). Nine of the 25 spots have a block right above them. Ways if it looks
+off there: draw only its lower half at such spots, or move the sprite's priority in front of the walls; not built.
+The glass is opaque gold (Aria's own row 8 colours) where the castle shows it see-through by blending.
+
+## 26. Speed Booster blocks struck from straight below: their own gate, Hippogryph's (round 4)
+
+The lead (2026-11-19): "Shinespark blocks that are hit from straight below: These should be separated logically from
+horizontal shinespark blocks since Panther can't hit them", then "Instead have Hippogryph break those shinespark
+blocks and add that to the logic". Lane E builds the move (Hippogryph's rise breaking a Speed Booster block it
+strikes); this section is the logic's side.
+
+- **Where the logic is today**: no randomizer logic for Soma yet (the Soma mode's placement is fixed); the station's
+  gates are the lead's table (`m8-soma-mode.md` 4), the requirement words (`port-hero-gates.md` 4) and the crossings'
+  boundary facts (`crossings/boundary-facts.json`, made by `tools/spikes/bounds-facts/make_facts.py`). The walker
+  (`soma_walker.py`) does not model Speed Booster blocks at all (neither kind). Each now has the new gate:
+  - `m8-soma-mode.md` 4: a row "Speed Booster blocks struck from straight below: Hippogryph"; Black Panther's row
+    keeps the horizontal ones;
+  - `port-hero-gates.md` 4: the requirement `speed_block_below` (Samus: Speed Booster, a vertical shinespark; Soma:
+    Hippogryph);
+  - the boundary facts: the Sector 4 end of the Sector 4-5 tube (`s4-s5-tube-s4`, room 4/23, its Speed Booster way by
+    door 53) now asks Soma for security level 4 **or Hippogryph** (it said Black Panther): its ten Speed Booster
+    blocks are a 2 x 5 column (51-52, 3-7) struck from below. `tools/boundary_facts.py check`: 0 errors;
+    `tools/world_links.py check`: the 40 links follow the world rules (VERIFIED, run).
+- **Which blocks are which** (`tools/spikes/hero-gates/speed_below.py`, new; the vanilla ROM's rooms read as
+  `fusion_gates.py` reads them; output `build/hero-gates/speed_below.json`): a block is **beside** when a place he can
+  stand (a solid block under two free ones) has it level with his body on its left or right, a run of them followed
+  as each breaks; **below** when, not beside, the block under it is free (a shaft's ceiling, a column), a column
+  followed upward; the rest **other**. 381 Speed Booster blocks in 34 rooms: **103 beside in 20 rooms, 234 below in 26
+  rooms**, 44 other in 4 rooms. INFERRED (a block-grid model: Panther's dash in the air, slopes, and what other gates
+  stand in front are not modelled); the list by room is the script's output.
+- **For the lead / next**: the Sector 5 end of the same tube (`s4-s5-tube-s5`, room 5/50) has both kinds (4 beside,
+  16 below: a column at (17-18, 9-14)); which its way needs was not read, so it still says Black Panther. The walker
+  needs a Speed Booster model (Panther's dash, Hippogryph's strike) once lane E's move is in.
+
+## 27. Round 4's lane P: state at the commit, and what is for the lead
+
+- **The suite** in the lane's worktree, `make test JOBS=10` (other lanes' suites running on the laptop): 205 unit tests
+  OK (201 and the four of `TestBoxPages`); the emulator run stopped early after three of lane B's boss checks raised
+  (they read the box through the helper this lane changed: `soma_boss.py` now reads the first page and expects the
+  model's, two lines) and `soma-walk` lost its tracer under the load; the 31 checks without a result were then run
+  together with `tools/test_emu.py --jobs 10`. Together: **254 of 255 emulator checks PASS** (the 250 before and
+  `soma-canisters-a`, `-b`, `soma-pickup-reveal`, `soma-kago`, `soma-pickup-box`); **`soma-weapon-gfx-mars-demo`
+  FAIL**, the known failure of `m8-soma-mode.md` 58.2 (Claimh Solais's picture a frame ahead on the MARS demo base, C 25
+  and C 25 crouched), as at the branch point. VERIFIED, run.
+- **Mutations**, each run and each FAIL (VERIFIED): `soma-canisters-a`/`-b` `slot7`; `soma-pickup-reveal` `mars`;
+  `soma-kago` `mars`; `soma-pickup-box` `box` and `galamoth`; `soma-pickup-pictures` `canbg`; `soma-pickups-playtest`
+  `four` (its canister moved, 23.2); `soma-canister-break` `nobreak` (with the P12 canister in place).
+- **Images** (VERIFIED, built at the commit): `make samus-mode` 2df71af313ab76612a043c5f6ed777236dfd63c6; `make demo`
+  b6f62f142abf7b3e9fc67c09491d1435a9f320f7 and `make demo-mars` 7f7b9fd6b03685dfa9aa3e6629a33ddff1fda318: both changed
+  from the branch point, the demo by `texts.c` and `amenu.c`'s `str()` (Galamoth's text in his menu, in every image with
+  the hero units), the MARS demo also by `fusion-mars-reveal-slot` (every MARS-base image; INFERRED from the diff, the
+  branch point's images not rebuilt here).
+- **New checks** (5): `soma-canisters-a`, `soma-canisters-b`, `soma-pickup-reveal`, `soma-kago`, `soma-pickup-box`
+  (rows in `tools/README.md`; the `make test` count line is lane I's to bring up to date).
+- **Where lanes meet (for lane I):** sprite graphics slots: the LEVEL UP sign and lane O2's Shadow Knight take the
+  highest free slot, the canister break the two highest (touch to box), the drawn canister (P12) the lowest; they meet
+  only where a room's set leaves one slot, and Shadow Knight with the break wherever two are free (not measured
+  together). `amenu.c` (lane M's) has one line of lane P's in `str()`. Lane B's `soma_boss.py` reads the box as above.
+- **For the lead** (each a Reading or a question, nothing chosen): the box colours (a soul's kind's colour at half
+  brightness; a canister its first soul's: 23.4); a description of two lines or more takes a second page (23.4); the
+  canister's soul showing each kind in turn, and whether the canister is too big where a block is right above its spot
+  (25.4: 9 of 25; **answered**: the lead, 2026-11-19, "Keep it whole": the canister stays 16 x 32 at every spot, its top
+  behind the ceiling where a block is right above it, nothing to change; `00-lead-directives.md`, "round 4's lane
+  questions", d14ef30; recorded at round 4's integration, `m8-soma-mode.md` 65.12); the three canisters without a break (19.4); "petrify" read as owning Catoblepas or Cockatrice, and
+  Samus's Kagos left as MARS has them (22.2); the Sector 5 end of the Sector 4-5 tube still asking Black Panther (26).
