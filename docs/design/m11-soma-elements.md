@@ -98,8 +98,8 @@ owner (its primary id; a secondary sprite's, the primary it belongs to, SpriteDa
 
 | Owner (mf `include/constants/sprite.h`) | Where | Weak | Resists |
 |---|---|---|---|
-| Zombie 0x37 | the Main Deck | Sword, Holy | |
-| Space Pirates: Zebesian wall 0x14, ground 0x73, gold 0xA2, aqua 0xB3, pre-aqua 0xB4, gold door lock 0xC8 | the Main Deck | Dark, Holy | |
+| Zombie 0x37 | anywhere | Sword, Holy | |
+| Space Pirates: Zebesian wall 0x14, ground 0x73, gold 0xA2, aqua 0xB3, pre-aqua 0xB4, gold door lock 0xC8 | anywhere | Dark, Holy | |
 | Space Pirates (the same) and Kihunters (flying 0x5B, ground 0x5C, hive 0x5D) | anywhere | + Curse | |
 | Arachnus 0x3A | anywhere | Sword | |
 | B.O.X. 0x62, B.O.X. 2 0x55 | anywhere | Thunder | |
@@ -122,10 +122,12 @@ Sector 5 rooms 15, 28, 36, 45, 46; Kihunters in Main Deck rooms 6 and 49 (after 
 
 **Readings, and the open question:**
 
-- **Open (asked, not answered at this commit):** the Space Pirates outside the Main Deck (Sectors 1, 4, 5) and the
-  zombie in Sector 1 room 0: the Main Deck's class rule, or their sector's. **Built until answered:** their sector's
-  (the lead listed the classes under "Main Deck"); the Curse weakness everywhere. One data change either way (the
-  rows' `area` byte).
+- **Answered (the lead, 2026-11-19, asked by this lane; recorded in `00-lead-directives.md` by the coordinating
+  session):** the class rule goes with the enemy everywhere. Space Pirates: "Dark and Holy everywhere" (plus Curse), not
+  their sector's rule; the zombie in Sector 1 room 0: "Sword and Holy", as every zombie. Only the Main Deck's "every
+  other enemy is weak to Sword" is the Main Deck's alone. Built: the class rows' area is any (`CLASS_AREA`); the
+  reading built before the answer (the classes on the Main Deck only, the sector's rule elsewhere) is the checks'
+  mutation `classmd` (`SOMA_EL_MUT_CLASS_MAIN_DECK`).
 - **Reading:** "Mega Core" is the whole Varia Core-X fight (its core 0x46, Mega-X and the shields, and the core after
   Mega-X); the other bosses' Core-X are "every other Core-X", neutral.
 - **Reading:** the SA-X's other appearances carry its Ice weakness too (Fusion's own rules keep them out of harm).
@@ -188,7 +190,9 @@ lane B's fights cover. Zazabi's fixed hit (`boss_attack`) is not run.
 
 **Mutations** (`SOMA_ELEMENTS_MUTATE`): `none`, `slash`, `resist`, `curse`, `petrify`, `sound`, `fx`, `soulfx`, an area
 each (`md`, `s1`-`s6`), a row each (`zombie`, `pirate`, `pcurse`, `kihunter`, `arachnus`, `ridley`, `yakuza`, `sax`,
-`omega`, `nettori`, `corex`, `box`, `nightmare`, `box2`). Results: section 7.
+`omega`, `nettori`, `corex`, `box`, `nightmare`, `box2`), and `classmd` (the classes on the Main Deck only). Results:
+section 7. Each check has a Space Pirate outside the Main Deck (Sectors 1, 2, 6) and `soma-elements` a zombie in
+Sector 1.
 
 ## 5. For the other lanes
 
@@ -212,8 +216,9 @@ moves them together:
   where no weapon of theirs meets a weakness or resistance but Laevatain's Fire, whose index stays Flame's: their
   expectations hold as written. `soma-fixes-1119b`'s mutation `element` (`SOMA_SND_MUT_ELEMENT`) now also silences
   `sound.c` `soma_snd_hit` (it still fails, VERIFIED).
-- **Note for the open question (section 2):** room 21's Space Pirate is in Sector 1. If the lead gives pirates the Main
-  Deck's rule everywhere, these three checks' figures go back to x1 (the spear's 10) through the same model.
+- With the lead's answer (section 2) room 21's Space Pirate takes its class rule in Sector 1 (Dark, Holy, Curse), so
+  the Broadsword, Shadow Knight's Slash and the spear meet nothing there: those three checks' figures are x1 again (the
+  spear's 10, as Samus's missile), through the same model; `soma-balance`'s Hornoad keeps Sector 1's Sword (x1.25).
 
 ## 7. State at the commit
 

@@ -34,12 +34,15 @@ room has a free sprite graphics slot, the effect drawn with that index, elemfx.c
              frozen and not hurt.
     s1       Sector 1, the Hornoad (weak to Sword): Laevatain x1.25 n 1 (weak first, Aria's order); Vjaya x1; the Silver
              Gun's shot (Slash; his thrown weapon) x1.25; the Winged Skeleton's spear (Slash, a red soul) x1.25.
+    s1pirate a Space Pirate in Sector 1 (the class rule everywhere, the lead's answer): Dainslef x2 n 5, the
+             Broadsword x1 (not the sector's Sword weakness). s1zombie: a Zombie there, Mystletain x2 n 6.
     boss1    the stand-in: Ridley 0xCB (Durandal x1.25; Laevatain x1.25, weak first; Mandragora's blast (Flame alone)
              half).
   B soma-elements-b (Sectors 2 and 3):
     s2       the Hornoad (weak to Fire): Laevatain x2 n 2, the fire song; Durandal x1; Mandragora's blast (Flame, a red
              soul) x2; Buer's wheels (Flame, a blue soul) x2.
     kihunter a ground Kihunter (0x5C) held (Sector 2's Fire, and Curse): Muramasa x1 + a quarter.
+    s2pirate a Space Pirate in Sector 2: Dainslef x2, the Broadsword x1.
     boss2    the stand-in: Arachnus 0x3A (its own row, here where the sector's would differ: Durandal x1.25, Laevatain
              x1.25 n 1), Nettori 0x54 (Laevatain x2; Rahab's Sword half), Zazabi 0x4B (the sector's: Laevatain x2),
              the Charge Core-X 0x56 (neutral: Laevatain x1, n 2).
@@ -53,6 +56,8 @@ room has a free sprite graphics slot, the effect drawn with that index, elemfx.c
     s5       Sector 5 (weak to Fire, resists Ice): Laevatain x2; Rahab's Sword half.
     boss5    the stand-in: Nightmare 0xCE (Mystletain x2 n 6; Vjaya x2; Kaladbolg half; Laevatain x1).
     s6       Sector 6 (weak to Holy, resists Dark): Mystletain x2 n 6; Kaladbolg half n 0.
+    s6pirate a Space Pirate in Sector 6: Dainslef x2 n 5 (its Dark weakness, where the sector resists Dark); Muramasa
+             x1 + a quarter.
     boss6    the stand-in: B.O.X. 2 0x55 (Vjaya x2; Kaladbolg x1), Mega Core (the Varia Core-X 0x46: the sector's,
              Mystletain x2).
 soma-elements[-b|-c]-mars-demo: the same on the MARS demo base (skipped without the MARS patch).
@@ -72,6 +77,8 @@ Mutations (SOMA_ELEMENTS_MUTATE; each a define of the unit and must make its ste
            SOMA_EL_MUT_ID=id: that id's row not applied (its step).
   pcurse, kihunter  the same with SOMA_EL_MUT_ADD: the pirates' (0x73) or the Kihunters' (0x5C) Curse row (pirate,
            kihunter).
+  classmd  SOMA_EL_MUT_CLASS_MAIN_DECK: the classes' rows on the Main Deck only, the sector's rule elsewhere (the
+           reading before the lead's answer): s1pirate, s1zombie, s2pirate, s6pirate fail.
   petrify  SOMA_EL_MUT_NO_PETRIFY: Milican's Sword freezes nothing (milican).
   sound    SOMA_EL_MUT_SND_WEAPON: the song by the weapon's own elements, as before (bossmd, s3, s4: a resisted hit
            sings).
@@ -117,10 +124,12 @@ NUM = numbers()
 
 
 def table(area, owner):
+    """The lead's words: by area; the classes wherever they are (the lead's answer of 2026-11-19 to lane R: Space
+    Pirates "Dark and Holy everywhere", zombies "Sword and Holy"); the bosses; Curse added for pirates and Kihunters."""
     w, r = TABLE[area]
-    if area == 0 and owner == ZOMBIE:
+    if owner == ZOMBIE:
         w, r = SLASH | HOLY, 0
-    if area == 0 and owner in PIRATE_IDS:
+    if owner in PIRATE_IDS:
         w, r = DARK | HOLY, 0
     if owner in BOSSES:
         w, r = BOSSES[owner]
@@ -200,6 +209,7 @@ for _n, _id in (("zombie", 0x37), ("arachnus", 0x3A), ("ridley", 0xCB), ("yakuza
                 ("box2", 0x55), ("pirate", 0x73), ("kihunter", 0x5C)):
     MUTS[_n] = ("SOMA_EL_MUT_ID", _id)
 MUTS["pcurse"] = ("SOMA_EL_MUT_ID", 0x73)                # with SOMA_EL_MUT_ADD: the pirates' Curse row
+MUTS["classmd"] = ("SOMA_EL_MUT_CLASS_MAIN_DECK", 1)     # the classes' rows on the Main Deck only (the old reading)
 ADD_MUTS = ("pcurse", "kihunter")
 
 
@@ -495,6 +505,12 @@ def session_a(r):
     r.swing("s1-durandal", W_DURANDAL)
     r.swing("s1-gun", W_SILVER_GUN)
     r.red("s1-spear", SOUL_SPEAR)
+    fresh(r, PIRATE, "s1pirate")            # the class rule in Sector 1: Dark, Holy and Curse, not the sector's Sword
+    r.swing("s1pirate-dainslef", W_DAINSLEF)
+    r.swing("s1pirate-broadsword", W_BROADSWORD)
+    fresh(r, ZOMBIE, "s1zombie")            # Sword and Holy, as the one in Sector 1 room 0
+    r.swing("s1zombie-mystletain", W_MYSTLETAIN)
+    fresh(r, HORNOAD, "s1")
     bosses(r, ((0xCB, "boss1-ridley", (W_DURANDAL, W_LAEVATAIN)),))
     r.owner(0xCB)
     r.red("boss1-ridley-mandragora", SOUL_MANDRAGORA, worth=NUM_MD_PB * K, owner=0xCB)    # Flame alone: resisted
@@ -534,6 +550,9 @@ def session_b(r):
                (0x56, "boss2-corex", (W_LAEVATAIN,))))
     fresh(r, KIHUNTER, "kihunter")
     r.swing("kihunter-muramasa", W_MURAMASA)
+    fresh(r, PIRATE, "s2pirate")            # the class rule in Sector 2: the Broadsword meets no Fire weakness
+    r.swing("s2pirate-dainslef", W_DAINSLEF)
+    r.swing("s2pirate-broadsword", W_BROADSWORD)
     area(r, 3, "s3")
     r.swing("s3-rahab", W_RAHAB)
     r.swing("s3-laevatain", W_LAEVATAIN)
@@ -557,6 +576,10 @@ def session_c(r):
     area(r, 6, "s6")
     r.swing("s6-mystletain", W_MYSTLETAIN)
     r.swing("s6-kaladbolg", W_KALADBOLG)
+    fresh(r, PIRATE, "s6pirate")            # the class rule in Sector 6: Dark is its weakness, not resisted
+    r.swing("s6pirate-dainslef", W_DAINSLEF)
+    r.swing("s6pirate-muramasa", W_MURAMASA)
+    fresh(r, HORNOAD, "s6")
     bosses(r, ((0x55, "boss6-box2", (W_VJAYA, W_KALADBOLG)),
                (0x46, "boss6-megacore", (W_MYSTLETAIN,))))
     r.drop()

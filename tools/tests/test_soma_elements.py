@@ -38,6 +38,16 @@ class SomaElements(unittest.TestCase):
         ids = {r[0] for r in rows()}
         self.assertFalse({"0x4B", "0xA6", "0x46"} & ids)
 
+    def test_classes_everywhere(self):
+        """The lead, 2026-11-19 (answering lane R): Space Pirates "Dark and Holy everywhere", zombies "Sword and Holy"
+        wherever they are: their rows replace the area's rule in every area (CLASS_AREA is ANY unless the checks'
+        breakage SOMA_EL_MUT_CLASS_MAIN_DECK is defined)."""
+        src = open(ELEMENTS, encoding="utf-8").read()
+        self.assertRegex(src, r"#ifndef SOMA_EL_MUT_CLASS_MAIN_DECK\n#define CLASS_AREA ANY\n")
+        cls = {r[0]: r for r in rows() if r[1] == "CLASS_AREA"}
+        self.assertEqual(set(cls), {"0x37", "0x14", "0x73", "0xA2", "0xB3", "0xB4", "0xC8"})
+        self.assertTrue(all(r[2] == "1" for r in cls.values()))
+
     def test_curse_rows_add(self):
         """Curse is added to Space Pirates and Kihunters wherever they are, never put in place of their rule."""
         curse = [r for r in rows() if "EL_CURSE" in r[3]]

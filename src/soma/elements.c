@@ -21,8 +21,9 @@
  *
  * The station's table: by Fusion's area (gCurrentArea) for every enemy, then rows by the sprite's owner (its own
  * primary id; a secondary sprite's, the primary it belongs to, SpriteData +0x23, as boss.c boss_k reads it): the lead's
- * classes (the Main Deck's zombies and Space Pirates; Space Pirates and Kihunters weak to Curse wherever they are) and
- * bosses (their own rows, or none for those "same as sector"; the other Core-X neutral).
+ * classes wherever they are (zombies, Space Pirates; Space Pirates and Kihunters also weak to Curse) and bosses (their
+ * own rows, or none for those "same as sector"; the other Core-X neutral). Only the Main Deck's "every other enemy is
+ * weak to Sword" is the Main Deck's alone (its area rule).
  *
  * State: struct El at IWRAM 0x03006D40-0x03006D5F (m3-heroes.md 6; lane R's round-5 range, the coordinating session's
  * r5-ram.md). The table itself is ROM (const). */
@@ -57,6 +58,11 @@ extern const u8 sa_aria_red_souls[];            /* 16 B a soul: +0x0C u16 the el
 /* Fusion's areas (mf include/constants/game_state.h AREA_*). */
 #define MAIN_DECK 0
 #define ANY 0xFF
+#ifndef SOMA_EL_MUT_CLASS_MAIN_DECK
+#define CLASS_AREA ANY
+#else
+#define CLASS_AREA MAIN_DECK
+#endif
 
 struct El {                 /* at 0x03006D40 */
     u8 n;                   /* +0 the last hit's effect index (Aria's 0-6) */
@@ -90,15 +96,18 @@ struct Row {
     u16 weak, res;
 };
 static const struct Row ROWS[] = {
-    /* the lead's classes (where each is found: m11-soma-elements.md 2) */
-    {0x37, MAIN_DECK, 1, 0, EL_SLASH | EL_HOLY, 0},        /* PSPRITE_ZOMBIE: "Zombies weak to Sword and Holy" */
-    {0x14, MAIN_DECK, 1, 0, EL_DARK | EL_HOLY, 0},         /* PSPRITE_ZEBESIAN_WALL: "Space Pirates weak to Dark and
+    /* the lead's classes, wherever they are (the lead, 2026-11-19, answering lane R: "Dark and Holy everywhere",
+     * "Sword and Holy"; 00-lead-directives.md; where each is found: m11-soma-elements.md 2). With
+     * SOMA_EL_MUT_CLASS_MAIN_DECK (the soma-elements checks' breakage) only on the Main Deck, the sector's rule
+     * elsewhere: the reading built before the answer. */
+    {0x37, CLASS_AREA, 1, 0, EL_SLASH | EL_HOLY, 0},       /* PSPRITE_ZOMBIE: "Zombies weak to Sword and Holy" */
+    {0x14, CLASS_AREA, 1, 0, EL_DARK | EL_HOLY, 0},        /* PSPRITE_ZEBESIAN_WALL: "Space Pirates weak to Dark and
                                                              * Holy" */
-    {0x73, MAIN_DECK, 1, 0, EL_DARK | EL_HOLY, 0},         /* PSPRITE_ZEBESIAN_GROUND */
-    {0xA2, MAIN_DECK, 1, 0, EL_DARK | EL_HOLY, 0},         /* PSPRITE_GOLD_ZEBESIAN */
-    {0xB3, MAIN_DECK, 1, 0, EL_DARK | EL_HOLY, 0},         /* PSPRITE_ZEBESIAN_AQUA */
-    {0xB4, MAIN_DECK, 1, 0, EL_DARK | EL_HOLY, 0},         /* PSPRITE_ZEBESIAN_PRE_AQUA */
-    {0xC8, MAIN_DECK, 1, 0, EL_DARK | EL_HOLY, 0},         /* PSPRITE_GOLD_ZEBESIAN_DOOR_LOCK */
+    {0x73, CLASS_AREA, 1, 0, EL_DARK | EL_HOLY, 0},        /* PSPRITE_ZEBESIAN_GROUND */
+    {0xA2, CLASS_AREA, 1, 0, EL_DARK | EL_HOLY, 0},        /* PSPRITE_GOLD_ZEBESIAN */
+    {0xB3, CLASS_AREA, 1, 0, EL_DARK | EL_HOLY, 0},        /* PSPRITE_ZEBESIAN_AQUA */
+    {0xB4, CLASS_AREA, 1, 0, EL_DARK | EL_HOLY, 0},        /* PSPRITE_ZEBESIAN_PRE_AQUA */
+    {0xC8, CLASS_AREA, 1, 0, EL_DARK | EL_HOLY, 0},        /* PSPRITE_GOLD_ZEBESIAN_DOOR_LOCK */
     /* the bosses ("Bosses:"), wherever they are fought; Zazabi, Serris and Mega Core (the Varia Core-X 0x46, its
      * Mega-X and shields) are "Same as sector" and have no row */
     {0x3A, ANY, 1, 0, EL_SLASH, 0},                        /* PSPRITE_ARACHNUS */
