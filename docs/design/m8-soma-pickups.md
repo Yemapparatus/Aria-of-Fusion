@@ -1613,3 +1613,64 @@ The other checks that read the box now read `TX` and expect the model's first pa
   kinds could instead colour each name (Fusion's glyph colour per name), not built.
 - A description of two lines or more takes a second page (60 of the 123 souls, most weapons and armour of two
   lines): Fusion's box has two lines of 224 px and its font is wider than Aria's.
+
+## 24. P10 (round 4): the walker on past 1/3, 2/5 and toward Zazabi
+
+Round 4's P10 (`m8-orchestration.md` 12). The legs were run by a helper agent of this lane (Sonnet, as the plan has
+it) on a frozen copy of the playtest image (`make samus-mode` at 73acc0d, SHA-1
+552db6345cb7347d2f676602f1719568fb2dfcb8; `IMG=build/p10/playtest-73acc0d.gba`), one tracer session a leg; the logs of
+`s1`, `p10s1g`, `p10sec` and `p10zazhp` were read back by me (VERIFIED: the rooms, frames and ends below). Pokes as in
+17.5: the double jump (0x03006022 |= 4), Skeleton Blaze (`give slide`), MARS's level 1 (0x0300131D = 3); HP 3000
+(0x03006030) only to see a route past enemies, never as a result. New legs in `tools/spikes/soma-pickups/walk.py`:
+`p10s1g`, `p10sec`, `p10zaz`, `p10zazhp`, `p10s2d`, `p10s2e`, `p10s2f`, `p10s2g`, `p10s2ahp` (the last hit the
+tracer's 110 s limit under the laptop's load, no result). The machine's load average stood at 32-38 (other lanes'
+suites); two probes timed out and were not retried.
+
+### 24.1 How far he gets now
+
+| Leg | Pokes | Walked | Ended |
+|---|---|---|---|
+| `s1` | double jump, slide; room load 0/28 | the elevator, 1/41, 1/2, 1/1, 1/11, 1/0, 1/3 (frame 4,772), **1/4 (5,663)**, 1/5, 1/6, 1/33, 1/14 (9,670) | 1/14's gate, HP 291 |
+| `s1d8` | the same; room load 1/4 | 1/5, 1/6, 1/33, 1/14 (5,418) | 1/14's gate, HP 270 |
+| `p10s1g` | the same; room load 1/9 (door 88, past the gate) | 1/9 (7 spears at its parasite), 1/10 (6,932) | 1/10 (14, 7), no way to door 84 (1/40); HP 41 |
+| `s2a` | double jump, slide; room load 0/25 | the elevator, 2/2, 2/1, 2/37, 2/0 (4,117): its floor shot block broken by a crouched swing | 2/0, dead by 7,128 |
+| `s2c` | the same; room load 2/4 | 2/5 (1,698) | 2/5's Zoros shaft, no plan; HP 240 |
+| `p10sec` | the same; room load 2/26 (door 61, past the shaft) | the security pad (1,929), 2/5, 2/4, 2/0, **2/3 (4,252)** | dead in 2/3 (5,974) |
+| `p10zaz` | + level 1; room load 2/23 (door 53) | 2/23 | dead in 2/23 after 1,575 frames |
+| `p10zazhp` | + HP 3000 | 2/23, 2/32 (1,953): three of its pit's wall blocks (0x1B) broken by crouched swings | 2/32 (6, 26), no way to door 71 |
+| `p10s2d` | level 1; room load 2/27 | 2/28, 2/13 (HP 320 to 87) | 2/13 |
+| `p10s2e`, `-f` | level 1; room load 2/0 (door 2) | 2/0's lower floor | no plan to door 32 or door 3 |
+| `p10s2g` | + HP 3000; room load 2/13 (door 31) | 2/13's slope | no plan to door 30 (2/14) |
+
+**What round 3 listed and is gone** (VERIFIED, `s1`, `s1d8`, `s2a`): 1/3's Geron now goes after 5 spears (round 3: 41
+spears and he died); 1/4's hatch opens after 7 spears at its parasite (round 3: 13 spears, alive, shut); 2/0's floor
+shot block (6, 32) breaks by a crouched swing (round 3: not by swing, crouch or spear). The causes were not traced
+(INFERRED: E10's spear as one missile, and the crouched swing's three points, `m8-soma-mode.md` 55).
+
+### 24.2 What stops him, with owners (section 17.6 brought up to date)
+
+1. **1/14's gate** (sprite 0x16), from the east: no plan to door 89, as 13.3 4. **Lane E** (what his attacks do to a
+   gate's switch, on its west top: INFERRED from round 2's picture) or **the lead** (a room edit). VERIFIED.
+2. **1/9 and 1/10, past the gate** (`p10s1g`): 1/9 costs him 280 HP at level 1; 1/10's only way down to door 84 and
+   the Charge Core-X's room 1/40 is a 2 x 2 of breakable kinds (behaviours 0x11-0x14) **under his feet**; its other
+   exit (door 92 to 1/43) is behind shot-block kinds at (3-5, 5), not tried. **Lane E** (an attack that reaches down,
+   or the lead's room edit); the Charge Core-X was not reached by keys. VERIFIED (blocked-1-10.txt); the blocks' kind
+   INFERRED from the behaviour numbers.
+3. **2/5's Zoros shaft** (`s2c`): 22 of 25 jumps rose 19 px, as in round 3. **Lane P** (the walker: its flight model
+   against the game there, or the Zoros hitting him: ASSUMED one of these; fighting them needs a new rule). Not a
+   route block: the security room's pad is walked past it (`p10sec`).
+4. **Enemy damage at level 1**: 2/3 (`p10sec`: dead), 2/23 (`p10zaz`: dead in 1,575 frames), 2/27-2/13 (320 to 87).
+   **Lane E** (balance). VERIFIED.
+5. **2/0's two one-block tunnels** (`p10s2e`, `-f`): door 32's tunnel has a block of behaviour 0x17 at its mouth (27,
+   38) (INFERRED the bomb kind), door 3's the Power Bomb block 0x19 at (28, 29) (as 17.5). **Buer** (bomb) and
+   **Mandragora** (power bomb) are the souls; the walker has no goal that uses either: **lane P, a new rule**.
+6. **2/32's pit** (`p10zazhp`, on the way from 2/23 to 2/19 and Zazabi): its floor is more 0x1B and a 2 x 2 of
+   0x1C-0x1F under his feet. **Lane E** (the same reach-down question as 2) or **the lead**. VERIFIED (blocked-2-32.txt).
+7. **2/13's hall** (`p10s2g`): no plan from its top door to door 30 (2/14, the other way to 2/19); the blocking kind
+   was not read (the probe timed out). **Lane P** to read it.
+8. **Zazabi (2/18) was not reached by keys** in any leg: 2 and 6 on one way, 7 on the other, 4 everywhere.
+9. **The walker (lane P)**: no goal for a block under his feet (2, 6), none for bomb or Power Bomb blocks with Buer or
+   Mandragora (5); it does not fight (3). Each needs a new rule.
+
+`walk.py` defines `s2b` and `s2c` twice (round 3's legs); the later definitions win and the earlier (room load 2/9)
+are dead. Left as they were.
