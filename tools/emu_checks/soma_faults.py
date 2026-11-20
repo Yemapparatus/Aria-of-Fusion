@@ -10,7 +10,8 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
      cost is 12), UP+B is his ordinary swing (state 1, animation 4 standing; 8 in the air) and costs nothing; with
      MP 12 and 13 the spear is thrown. On the station: no soul and MP 0 start the ground swing (combat.c's attack
      state kind 1 on the press frame, the swing's animation 4), MP unchanged; MP 80 throws (kind 4, MP 68); a red soul
-     the unit does not have (Weretiger, 36; Ukoback until lane O4, the Bat until lane O's round 3) does nothing (it would be thrown in Aria).
+     the unit does not have (Red Minotaur, 48; Weretiger until lane O5, Ukoback until lane O4, the Bat until lane O's
+     round 3) does nothing (it would be thrown in Aria).
   F  (round 5, docs/design/m8-soma-engine-r5.md 3.2 and 3.3; one tracer session) UP+B again at the soul's limit, for
      the Merman (byte 4, one at once: its five drops), the Axe Armor (byte 5: its record allows three, but Aria counts
      the axe and its two trail copies) and the Bomber Armor (byte 47: two, but Aria counts 2 to 4 for one bomb on its
@@ -360,8 +361,9 @@ def soma_faults(check="soma-faults", base=None):
             problems.append(msg % a if a else msg)
 
     u = {}
-    # lane O, round 3: the Bat (2) is built now (souls.c); lane O4 built Ukoback (28): Weretiger (36, 40.26) is not
-    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("unbuilt", 36, 80)):
+    # lane O, round 3: the Bat (2) is built now (souls.c); lane O4 built Ukoback (28), lane O5 Weretiger (36, 40.30):
+    # Red Minotaur (48, 40.25) is not
+    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("unbuilt", 48, 80)):
         u[label] = session_u(img, out, want, soul, mp, label)
     res["U"] = u
     res["F"] = session_f(img, out, want)

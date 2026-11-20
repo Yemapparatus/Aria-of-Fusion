@@ -28,7 +28,8 @@ soma-combat             vanilla Fusion base        soma-combat-mars-demo   the M
      power-bomb counter, and the MP tiles do not change when her missile count does.
   E  With no red soul in his record (the byte written 0) UP+B on the station throws nothing and costs nothing (since
      m8-soma-mode.md 45 it swings his weapon there, as Aria does: soma-faults U); with a soul the unit does not have
-     yet (Weretiger, 36; Ukoback, 28, until lane O4 and the Bat, 2, until lane O's round 3 built them) it does nothing.
+     yet (Red Minotaur, 48; Weretiger, 36, until lane O5, Ukoback, 28, until lane O4 and the Bat, 2, until lane O's round 3
+     built them) it does nothing.
   F  Ownership: every chip store of the session from a known writer into its own rows.
 
 Mutations (SOMA_COMBAT_MUTATE, each a build define of the unit; the check must fail):
@@ -550,7 +551,7 @@ def soma_combat(check="soma-combat", base=None):
 
         # ---- E. no soul, and a soul the unit does not have
         e_res = {}
-        for label, soul in (("none", 0), ("not-built", 36)):    # Weretiger (lane O4 built Ukoback, 28: 40.13)
+        for label, soul in (("none", 0), ("not-built", 48)):    # Red Minotaur (lane O5 built Weretiger, 36: 40.30)
             blk = bytearray(blocks[KNIFE])
             blk[0x0D] = soul
             if soul:

@@ -1247,6 +1247,25 @@ u32 sc_soul_throw(u32 grounded)
     C.endAnim = grounded ? 0xFF : 0xFE;
     C.n = (u8)anim_len(AN_THROW);
     C.t = 1;
+#ifndef REDS_MUT_BODY_NONE          /* the soma-reds5f check's breakage: these souls do not move him (the throw's pose) */
+    {
+        /* Lane O5 (m8-soma-souls.md 40.29): a red soul whose record's use type (+4) is not 0 moves HIM (Aria's UseSoul,
+         * cvaos sub_08019478, read): his pose is Aria's table 0x080E1918 by that type and the stance (Werejaguar 79,
+         * Weretiger 78, Balore 80, in the air as on the ground), and soma.c gives him its speed and its time with no
+         * damage. The Weretiger's pounce from the ground ends in the air: the frame after its pose is the ordinary
+         * one (Aria shows 12 there, measured). */
+        u32 use = rec[4] | rec[5] << 8;
+        if (use && use < 4) {
+            extern const u8 soma_a_soul_pose[];
+            extern void soma_body_begin(u32 use, u32 grounded, u32 anim);
+            C.anim = soma_a_soul_pose[2 * use + !grounded];
+            C.n = (u8)anim_len(C.anim);
+            if (use == 1 && grounded)
+                C.endAnim = 0xFE;
+            soma_body_begin(use, grounded, C.anim);
+        }
+    }
+#endif
     return 1;
 }
 
