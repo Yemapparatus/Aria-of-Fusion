@@ -325,3 +325,15 @@ soma_a_al_sprite                0x08237AFC  data   aria     # its sprite: frames
 soma_a_de_sheet                 0x081E2178  data   aria     # Death's sickle, a 16-tile-wide sheet (after a 4-byte header at 0x081E2174; SkillDeathUse and sub_08030238 load it, read; lane O2d)
 soma_a_de_palette               0x0820B698  data   aria     # its 16 colours (after a 4-byte header at 0x0820B694)
 soma_a_de_sprite                0x08237770  data   aria     # its sprite: frames +4 (0-3 one 16 x 16 part, 4-6 one 32 x 32), animations +12 (0: frames 0-6, 26 counts)
+# ---- Lane O, round 6 (m8-soma-souls.md 41): sight.c, the enemies' sight (the dish, the doll, Nemesis, Chronomage) ----
+sa_SpriteUpdate_ai_done        0x0800E876  thumb  fusion   # mf SpriteUpdate after the secondary AI call (ldr r4, =gCurrentSprite); every base (the routine's 0x2D4 bytes equal, VERIFIED)
+sa_SpriteUpdate_ai_after       0x0800E878  thumb  fusion   # mf SpriteUpdate after the primary AI call and its reload of r4
+sa_gColorFading                0x03004E58  data   fusion   # mf gColorFading (struct ColorFading, +4 status: 1 BG, 2 OBJ to transfer at V-blank)
+sa_gBackgroundPalette1         0x02035000  data   fusion   # mf gBackgroundPalette1 (globals.h: EWRAM_BASE + 0x35000)
+sa_gObjectPalette1             0x02035200  data   fusion   # mf gObjectPalette1
+sa_gBackgroundPalette3         0x02035800  data   fusion   # mf gBackgroundPalette3
+sa_gObjectPalette3             0x02035A00  data   fusion   # mf gObjectPalette3
+sa_f_MusicHold                 0x08003190  thumb  fusion   # mf unk_3190(isInterrupting): holds the groups of mask 0x4D (DecreaseMusicVolume's); same 0x320 bytes on every base (VERIFIED)
+sa_gMusicInfo                  0x030019D0  data   fusion   # mf gMusicInfo (+0x20: the music's group for unk_3190, 0 = group 1)
+sa_f_MusicContinue             0x08003338  thumb  fusion   # mf unk_3338(isInterrupting): lets them go on (ResetMusicVolume's)
+sa_f_ParticleSet               0x080730E4  thumb  fusion   # mf ParticleSet(y, x, effect): the blasts' explosions (reds.c th_step); first 0x60 bytes equal on every base (VERIFIED)

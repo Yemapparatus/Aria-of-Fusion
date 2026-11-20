@@ -845,6 +845,9 @@ extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);  /* bo
 extern void boss_turned(u32 slot);     /* boss.c, lane R round 5 */
 extern void boss_not_weak(u32 slot);
 extern u32 boss_any_weapon(u32 slot);
+extern u32 sight_mantle_kills(u32 slot);               /* Lane O, round 6 (sight.c): Killer Mantle's list */
+extern void sight_mantle_counted(u32 slot);
+#define SOUL_KILLER_MANTLE 53                          /* Aria's equipped byte (string 0xE2 + 53 "Killer Mantle") */
 extern void sa_SoundPlayNotAlreadyPlaying(u16 sound);   /* mf audio_wrappers.c (boss.c's) */
 
 /* m8 61: sprite s frozen as Fusion's Ice Missile freezes it (ON_FREEZE above). */
@@ -883,7 +886,7 @@ extern void soma_snd_hit(u32 n);
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool, u32 el)
 {
-    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk;
+    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk, mk;
     /* Lane R, round 5 (boss.c boss_shielded): what this attack acts on, for the shields: its weakness bits, freezing,
      * Mega-X's any-weapon rule for a red soul, his Screw Attack */
     u32 need = (weak & 0x3F) | ((weak & ON_FREEZE) ? WEAK_FREEZE : 0) | ((weak & ON_MISSILE) ? 0x100 : 0)
@@ -952,6 +955,13 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             if (!sw && *(volatile u8 *)0x03006C41 && !(s[0x34] & ((1 << 3) | (1 << 6))) && mirror_any_weapon(i))
                 sw = 1;
         }
+        /* Lane O, round 6 (the lead, 2026-11-20: "Killer Mantle: One-shot kill on: Gold Space Pirates, Kagos, Rippers,
+         * Namihe, Fune, Gerubus, Powamp ... Regular damage on other enemies and bosses"; sight.c's list): Killer
+         * Mantle's cape kills a sprite of the list at once, whatever its weakness (a Ripper's Screw Attack rule above
+         * included); every other sprite takes its ordinary damage */
+        mk = C.soul == SOUL_KILLER_MANTLE && (weak & ON_MISSILE) && sight_mantle_kills(i);
+        if (mk)
+            sw = 1;
         fz = 0;
 #ifndef STONE_MUT_NO_FREEZE         /* the soma-stone check's breakage: the two souls hurt as before, freeze nothing */
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
@@ -1006,6 +1016,10 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         W_FRAC[i] = (u8)(dmg % kk);
         dmg /= kk;
         dmg += soma_el_bonus(i);            /* Lane R: a Curse weakness's quarter of its health */
+        if (mk) {
+            dmg = *(volatile u16 *)(s + 0x14);  /* Lane O, round 6: its whole health */
+            sight_mantle_counted(i);
+        }
         if (fz) {
             /* m8 61: hurt and frozen; a hit that would kill it unfrozen leaves it 1 health, frozen */
             u32 hp = *(volatile u16 *)(s + 0x14);
@@ -1333,6 +1347,35 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
     d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0, soma_el_red());
     C.soulDealt += (u16)d;
     return d;
+}
+
+/* Lane O, round 6 (m8-soma-souls.md 41.5): slot k's box by the red souls' wait (RW, as the Slime's and the spear's), not
+ * once a throw: a sprite met is met again `cool` frames later while the box still meets it. The Biphron's fires (reds.c
+ * biph_step; Aria measured: a hit every 13 frames, 41.5). Zazabi's own rule (boss_attack) stays once a throw. */
+u32 sc_red_hits_wait(u32 k, s32 l, s32 r, s32 t, s32 b, u32 cool)
+{
+    const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
+    u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())
+        return reds_owner_hit(k, l, r, t, b, 0);
+    soma_el_set_attack(soma_el_red());
+    boss_attack(&C.hitMask[k], l, r, t, b);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, cool, soma_el_red());
+    C.soulDealt += (u16)d;
+    return d;
+}
+
+/* reds.c (the Biphron's cost): the sprite slots whose red souls' wait runs (they are passed by before attack_box). */
+u32 sc_red_waiting(void)
+{
+    u32 i, m = 0;
+    if (!RW_LEFT)
+        return 0;
+    for (i = 0; i < 24; i++)
+        if (RW[i])
+            m |= 1u << i;
+    return m;
 }
 
 /* m8 61: soma.c, at the end of his frame while Catoblepas is the blue soul and he does not breathe: Aria's soul update
@@ -2416,6 +2459,13 @@ void sc_souls_step(void)
     }
     C.soul = (u8)worn;              /* Lane O3: the soul he wears again */
     OUT_DIFF = (u8)diff;
+    /* Lane O, round 6 (sight.c, m8-soma-souls.md 41): the bits this frame's souls set (the dish, the doll, Nemesis,
+     * Chronomage) take effect for Fusion's SpriteUpdate, which runs after his update; read as two halfwords (struct
+     * Sight +0 mode and next, +6 neg and held) so that a frame with none costs two loads */
+    if (*(volatile u16 *)0x03006EA0 | *(volatile u16 *)0x03006EA6) {
+        extern void sight_update(void);
+        sight_update();
+    }
 }
 
 /* ---- drawing (called from soma_gfx.c) ----
