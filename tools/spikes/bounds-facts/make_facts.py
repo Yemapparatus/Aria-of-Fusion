@@ -109,7 +109,13 @@ fus("s4-s5-tube-s4", 4, 5, "tube", "right",
     soma_leave=need([["security-4"], ["hippogryph"]], "model", D_MARS + " (verifier) + m8-soma-pickups.md 26"))
 fus("s4-s5-tube-s5", 5, 4, "tube", "left", need(["speed"], "model", D_GATE + ", " + D_MARS,
     "emulator: stops at x 1310 in a flooded corridor (" + D_FUS + "): consistent"),
-    need(["speed"], "model", D_MARS))
+    need(["speed"], "model", D_MARS),
+    # round 5 (m8-soma-pickups.md 29): room 5/50 read by tools/soma_logic.py tube (beside and below told apart)
+    soma_arr=need(["soul:speed (Black Panther)"], "model", "tools/soma_logic.py tube (m8-soma-pickups.md 29)",
+                  "from the tube's door 123 to door 115 the way meets two Speed Booster walls beside him (columns 16 "
+                  "and 19, rows 15-18): Black Panther; the column struck from below (17-18, 9-14) leads only into "
+                  "a closed chamber above, so Hippogryph opens nothing here"),
+    soma_leave=need(["soul:speed (Black Panther)"], "model", "tools/soma_logic.py tube (m8-soma-pickups.md 29)"))
 fus("s4-s6-tube-s4", 4, 6, "tube", "left", need(["morph"], "model", D_GATE + ", " + D_MARS,
     "emulator walk reached 4/45 only (" + D_FUS + ")"), need(["morph"], "model", D_MARS))
 fus("s4-s6-tube-s6", 6, 4, "tube", "right", need(["bombs", "screw"], "model", D_GATE),

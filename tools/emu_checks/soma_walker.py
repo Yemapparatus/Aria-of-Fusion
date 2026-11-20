@@ -14,6 +14,7 @@ A goal list (run_goals) is walked from wherever he is:
   ("spear", ID)             throw his red soul (UP+B) at the sprite of id ID until it is gone
   ("warp", AREA, DOOR)      Fusion's own room load through door DOOR (a leg's start: written down as a poke)
   ("give", "slide")         Skeleton Blaze written into his record (what a blocked pickup gives: a poke)
+  ("give", "buer")          Buer owned and equipped as his blue soul (the Sector 2 data room's: a poke)
   ("fight", ID, N)          wait for the sprite of id ID (a boss forming), then swing at it for at most N frames
   ("shell", ID, N)          throw his red soul at the secondary sprite of id ID (a Core-X's shell) for at most N
                             frames, backing off when it comes near (lane B's kite, tools/emu_checks/soma_boss.py)
@@ -36,6 +37,8 @@ px/f, box 12 x 28 px; Malphas's second jump 4.125 px/f; Skeleton Blaze's slide t
 ladder caught and climbed) by Dijkstra, done one step at a time with held keys and the same steering as the
 simulation; after each step his block is read back and the plan made again from where he is. A step missed twice
 is struck out. A goal with no plan stops: a block, pictured with the room's reachable blocks (blocked-A-R.txt).
+Round 5 (m8-soma-pickups.md 30): a door goal with no plan also tries Buer's wheels (buer_block) at a bomb block in their
+reach, when Buer is his equipped blue soul.
 """
 import heapq
 import json
@@ -124,6 +127,8 @@ class Room:
         self.b = [0 if v & 0x8000 or v >= 0x100 else self.beh_of[v] for v in self.v]
         self.k = ["solid" if v & 0x8000 or v >= 0x100 or v in CEILING_SLOPES else kind(cols[v], self.beh_of[v])
                   for v in self.v]
+        if t.read(GUARD, 8) == 1 and t.read(GUARD + 1, 8) == BUER:     # round 5: Buer's wheels out break bomb blocks
+            self.k = ["air" if b in BEH_BOMB else k for b, k in zip(self.b, self.k)]   # as he walks (buer_block)
         self.doors = [d for d in doors(self.a) if d["room"] == self.r]
 
     def beh(self, x, y):
@@ -1068,6 +1073,55 @@ def spear_block(t, w, e, kinds=BEH_SHOT):
     return rec.get("broken", False)
 
 
+BEH_BOMB = (0x17, 0x18)             # mf CLIP_BEHAVIOR_BOMB_BLOCK_NEVER_REFORM, _REFORM (the enum's order, as BEH_SHOT)
+BUER = 4                            # blue soul 4; his record's equipped blue soul at +0x0E (soma_buer.py)
+GUARD = 0x030061C4                  # combat.c struct Guard: +0 a blue soul out, +1 which (sc_resolve reads the record)
+
+
+def buer_block(t, w, e, d=None):
+    """Round 5 (m8-soma-pickups.md 30): a bomb block in the reach of Buer's wheels from a block he can reach (they
+    circle 28 px around a centre 20 px over his feet: the block under him, those beside him, the one over those and
+    the next one out: soma-buer, m8-soma-mode.md 4): stand there, R (the wheels out), wait until it is gone (at most
+    150 frames); the wheels stay out, and Room plans bomb blocks as open while they are. Only when Buer is his equipped
+    blue soul. Of several, the one nearest the door goal d. Returns
+    True when one broke."""
+    if t.read(GUARD + 1, 8) != BUER:
+        return False
+    dx0 = (d["x"][0] + d["x"][1]) / 2 if d else 0
+    dy0 = (d["y"][0] + d["y"][1]) / 2 if d else 0
+    rm = Room(t)
+    reached = getattr(w, "last_reached", set())
+    cands = []
+    for (x, y) in reached:
+        if not rm.stand(x, y):
+            continue
+        for (dx, dy) in ((0, 1), (-1, 0), (1, 0), (-1, -1), (1, -1), (-2, 0), (2, 0), (-2, -1), (2, -1)):
+            bx, by = x + dx, y + dy
+            if 0 <= bx < rm.w and 0 <= by < rm.h and rm.beh(bx, by) in BEH_BOMB and rm.c(bx, by) == "solid":
+                cands.append((abs(bx - dx0) + abs(by - dy0) if d else 0, abs(dx) + abs(dy), (x, y), (bx, by)))
+    if not cands:
+        return False
+    cands.sort()
+    _, _, stand, blk = cands[0]
+    ok, info = w.go({stand}, None, "buer block")
+    rec = {"stand": list(stand), "block": list(blk), "behaviour": hex(rm.beh(*blk))}
+    if ok:
+        w.settle(10)
+        if t.read(GUARD, 8) != 1:
+            t.keys("R")                                # the wheels out; they stay out (a reforming block, 0x18,
+            t.run(3)                                   # closes again within seconds: he walks on with them)
+            t.keys("none")
+        for f in range(150):
+            t.run(1)
+            r2 = Room(t)
+            if r2.v[blk[1] * r2.w + blk[0]] & 0xFF == 0 or r2.beh(*blk) not in BEH_BOMB:
+                rec["frames"] = f + 1
+                rec["broken"] = True
+                break
+    e.setdefault("buer_blocks", []).append(rec)
+    return rec.get("broken", False)
+
+
 def sprites_at(t):
     d = t.mem(0x03000140, 24 * 0x38)
     return [(d[i * 0x38 + 0x1D], d[i * 0x38 + 4] | d[i * 0x38 + 5] << 8, d[i * 0x38 + 2] | d[i * 0x38 + 3] << 8)
@@ -1361,7 +1415,7 @@ def run_leg(name, leg, img, out, timeout=110, quiet=False):
                         if not r_:
                             e.setdefault("gave_up", []).append(ids[0])
                             continue
-                    elif not spear_block(t, w, e):
+                    elif not spear_block(t, w, e) and not buer_block(t, w, e, d):
                         break
                     ok, info = w.go(goals, how, "door %d" % d["index"])
                     e["walk%d" % (tries + 1)] = info
@@ -1437,6 +1491,10 @@ def run_leg(name, leg, img, out, timeout=110, quiet=False):
                     t.write(rec + 0x136, 8, t.read(rec + 0x136, 8) | 0x10)
                     t.write(rec + 0x13A, 8, t.read(rec + 0x13A, 8) | 0x02)
                     t.write(ABIL, 8, t.read(ABIL, 8) | 0x02)
+                if g[1] == "buer":                        # Buer, blue soul 4 (the Sector 2 data room's), equipped
+                    t.write(rec + 0xF8 + BUER // 2, 8, t.read(rec + 0xF8 + BUER // 2, 8) | 1 << (4 * (BUER & 1)))
+                    t.write(rec + 0x0E, 8, BUER)
+                    t.write(GUARD + 1, 8, BUER)           # combat.c struct Guard +1: read from the record at arrival
                 ok = True
             elif g[0] == "fight":
                 for i in range(1500):                     # a boss forms (Arachnus: about 870 frames after he comes)

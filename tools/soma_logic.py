@@ -1,23 +1,38 @@
 #!/usr/bin/env python3
-"""The Soma mode's logic, its first rule (docs/design/m8-soma-bosses.md 9.2): Mega-X needs a heavy weapon before it.
+"""The Soma mode's logic (docs/design/m8-soma-bosses.md 9.2, m8-soma-pickups.md 29): Mega-X needs a heavy weapon
+before it, and the way there is walked through the station's rooms.
 
-    python3 tools/soma_logic.py check [SEED]     # the seed (default seeds/soma-pickups.json) against the rule
+    python3 tools/soma_logic.py check [SEED]       # the seed (default seeds/soma-pickups.json) against the rule
+    python3 tools/soma_logic.py route A R [SEED]   # the doors from his start to room A/R with the kit before Mega-X
+    python3 tools/soma_logic.py tube               # what each way of the Sector 4-5 tube's two ends asks of him
 
 The lead (00-lead-directives.md, 2026-11-19, round 4): "Require a heavy weapon before Mega X", the first of the three
 choices of m8-soma-bosses.md 8.3: a heavy weapon (Aria's class 1) is his charged beam, Mega-X is the Charge Beam's
 boss, so the placement must give him one before Mega-X and the randomizer's logic must ask for it there. NEEDS is that
-rule as data; `check` holds the seed to it and lists the rows that meet it.
+rule as data.
 
-"Before" is the story's deal (tools/soma_pickups.py, m8-soma-mode.md 3): the ability spots before the boss's in MARS's
-list, and the other spots of the sectors the story visits before the boss's sector (Main Deck, Sectors 1, 2, 4, 3
-before Sector 6). Each such row must also be reached inside its own room with his kit before the boss: a coarse model
-promoted from tools/spikes/hero-gates/fusion_gates.py (port-hero-gates.md 6) walks the room's clipdata (read from the
-image's Fusion base at run time; no byte of it is kept) from every door whose hatch his security level opens, a hero
-two blocks tall who slides through one-block passages, with the blocks his souls break (m8-soma-mode.md 4). The route
-between rooms is NOT modelled: lane P's walker measured that Sector 2 past room 0 is closed to him until the lead
-decides the lidded pockets (m8-soma-pickups.md 17.5), so what `check` says of a row's route is ASSUMED from the story's
-order, and the room's part INFERRED from the model.
+Round 5 (m8-soma-pickups.md 29): `check` walks the station from his start (the docking bay's arrival under the ship)
+through doors, elevators and tubes (the image's Fusion base: its door lists and area connections), room by room with a
+block model of each room (its clipdata, read at run time; no byte kept), and gathers what the seed's rows and MARS's
+security rooms give him where he reaches them, until nothing more is reached; Mega-X's room is a dead end (beyond it
+is after Mega-X) and its row gives nothing. The rule holds when a heavy weapon is among the rows gathered. The model:
+- a hero two blocks tall who slides through one-block passages (Skeleton Blaze, the Giant Bat), jumps four blocks up
+  and four across (six with Malphas's double jump, any with the Giant Bat or Hippogryph), climbs ladders;
+- a breakable block is passed by what breaks it **from the side he meets it** (m8-soma-mode.md 4): a beam (shot)
+  block beside or above him by any hit; **under his feet only by the dive kick** (the lead, 2026-11-19: it breaks
+  beam blocks; DIVE_KICK_BREAKS says whether it is built), after Malphas's double jump; a Speed Booster block beside
+  him by Black Panther's dash, struck from below by Hippogryph (m8-soma-pickups.md 26), never from above; bomb,
+  missile, Power Bomb and Screw Attack blocks by their souls from any side;
+- hatches by MARS's security levels (each its own: levels gathered at MARS's security rooms); grey and white hatches
+  open;
+- a gate (Fusion's PSPRITE_GATE in the room's sprite list) is solid four blocks tall; it opens from its switch's side
+  for anyone and from the far side only for his logical Wave Beam (the lead, 2026-11-19: twelve souls; the Reading:
+  a listed soul counts only once it is built on the station, WAVE_BUILT).
+Not modelled (each ASSUMED harmless or left to the walker, tools/emu_checks/soma_walker.py): enemies and bosses
+(every boss is beaten when its room is reached), water, heat, events that lock a hatch, one-way drops (a door he came
+in by is a way back), the exact reach of his swing.
 """
+import json
 import os
 import re
 import struct
@@ -31,23 +46,43 @@ import projconfig  # noqa: E402
 import soma_pickups as SP  # noqa: E402
 
 ROOM_PTRS = 0x0879B8BC                       # mf sAreaRoomEntryPointers (the same in MARS's bases)
+SPRITESETS = 0x0879ADD8                      # mf sSpritesetPointers
+CONN_LITERAL = 0x0806945C                    # the literal holding sAreaConnections' address (MARS moves the table;
+                                             # tools/mars_seed.py)
 ROOMS = [87, 54, 61, 39, 48, 52, 41]         # rooms per area (docs/research/01; tools/spikes/hero-gates)
 ARIA_WEAPONS = 0x08505D3C                    # Aria's weapon records, 28 bytes: +8 class (port-soma-combat.md 2.1)
 HEAVY = 1                                    # Aria's class 1, heavy: a charged beam to Fusion (soma.c swing_hit)
+START = "md-docking-bay-ship"                # crossings/fusion.json: the Soma mode's Soma comes to the station here
+GATE_SPRITE = "PSPRITE_GATE"                 # mf sprites_AI/gate.c; its switch's side by the room slot's type
 
 # The rule: a spot named here needs that before it (the lead, 2026-11-19).
 NEEDS = {"Mega Core-X": "heavy weapon"}
 
-# What breaks which block kind, by the souls of m8-soma-mode.md 3.1 and 4, and what each story spot gives him there
-# (MAJOR order is the story's): the kit the model walks with once the spot is behind him.
+# What breaks which block kind, by the souls of m8-soma-mode.md 3.1 and 4 (as (kind, index) of Aria's lists).
 GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
               "bomb": [("blue soul", 4), ("red soul", 37)],  # Buer; Mandragora (a power bomb also breaks them)
-              "pbomb": [("red soul", 37)],              # Mandragora
-              "speed": [("blue soul", 3)],              # Black Panther
+              "pbomb": [("red soul", 37), ("red soul", 46)],  # Mandragora; Bomber Armor (2026-11-19, d14ef30)
+              "speed": [("blue soul", 3)],              # Black Panther: a Speed Booster block beside him
+              "speed_below": [("ability soul", 4)],     # Hippogryph: one struck from straight below (26)
               "screw": [("blue soul", 6)],              # Giant Ghost
               "slide": [("ability soul", 1), ("blue soul", 2)],   # Skeleton Blaze; the Giant Bat's form
               "fly": [("blue soul", 2), ("ability soul", 4)]}     # the Giant Bat; Hippogryph
+MALPHAS = ("ability soul", 2)
+# Blocks he moves sideways in the air before he lands again: his jump carries him about 3.75 blocks (walk 1.5 px a
+# frame for the 40 frames of soma.c's jump, 4.953 px/f up against 0.2266 gravity), the double jump about 2 more
+# (INFERRED from soma.c's figures; the walker's flight simulation is the finer model).
+AIR, AIR_DJ = 4, 6
 LEVELS = {"LEVEL_1": 1, "LEVEL_2": 2, "LEVEL_3": 3, "LEVEL_4": 4}
+
+# His logical Wave Beam (the lead, 2026-11-19, b380b82): these twelve, by name.
+WAVE = ("Altair", "Arachne", "Axe Armor", "Beam Skeleton", "Demon Lord", "Legion", "Lightning Doll", "Nightmare",
+        "Siren", "Tiny Devil", "Valkyrie", "Creaking Skull")
+# What is built on the station, as the logic counts it (the Reading of 2026-11-19: a listed soul counts only once it is
+# built). The lane that builds one of the twelve, or the dive kick's breaking, adds it here with its check; round 4
+# built Axe Armor and Siren (m8-soma-souls.md 7.4). Round 5's lanes O and O2 build more: lane I brings this up to date
+# at their merges.
+WAVE_BUILT = ("Axe Armor", "Siren")
+DIVE_KICK_BREAKS = False                     # lane O2, round 5: the dive kick breaks a beam block it lands on
 
 
 class LogicError(RuntimeError):
@@ -56,7 +91,7 @@ class LogicError(RuntimeError):
 
 def _enum(path, enum):
     txt = open(path, encoding="utf-8").read()
-    m = re.search(r"(?:MAKE_ENUM\(u16, %s\)|enum %s)\s*\{(.*?)\};" % (enum, enum), txt, re.S)
+    m = re.search(r"(?:MAKE_ENUM\(u\d+, %s\)(?: ENUM_FLAG)?|enum %s)\s*\{(.*?)\};" % (enum, enum), txt, re.S)
     out, v = {}, 0
     for line in m.group(1).split("\n"):
         line = line.split("//")[0].strip().rstrip(",")
@@ -75,90 +110,353 @@ def _enum(path, enum):
     return out
 
 
+def _ref(*rel):
+    p = os.path.join(projconfig.ROOT, "ref", "mf", *rel)
+    if not os.path.exists(p):
+        raise LogicError("ref/mf is not there: the model reads names from %s" % "/".join(rel))
+    return p
+
+
 def clip_names():
     """The clip values' names, parsed from the decomp's header at run time (ref/mf, read-only; nothing copied)."""
-    p = os.path.join(projconfig.ROOT, "ref", "mf", "include", "constants", "clipdata.h")
-    if not os.path.exists(p):
-        raise LogicError("ref/mf is not there: the model reads the clip values' names from its clipdata.h")
-    return _enum(p, "Clipdata")
+    return _enum(_ref("include", "constants", "clipdata.h"), "Clipdata")
 
 
-def kind_of(name):
-    """'solid', 'air', a breakable gate ('shot', 'bomb', 'missile', 'pbomb', 'speed', 'screw') or a hatch's level
-    ('hatch1'..'hatch4'; grey and white hatches are air) for one clip value's name."""
+def collision_types():
+    """{clip name: collision type name}: Fusion's sClipdataCollisionTypes, parsed from the decomp's data file at run
+    time (ref/mf, read-only; nothing copied). Round 5: the wet, dusty and bubbly grounds of Sector 2 are solid floors
+    there, which the names alone did not say."""
+    txt = open(_ref("src", "data", "clipdata_types_tilemap.c"), encoding="utf-8").read()
+    m = re.search(r"sClipdataCollisionTypes\[CLIPDATA_COUNT\]\s*=\s*\{(.*?)\};", txt, re.S)
+    return dict(re.findall(r"\[(CLIPDATA_\w+)\]\s*=\s*(CLIPDATA_TYPE_\w+)", m.group(1))) if m else {}
+
+
+def kind_of(name, ctype=None):
+    """'solid', 'air', 'ladder', 'elev' (an elevator's platform: solid to stand on), a breakable gate ('shot',
+    'bomb', 'missile', 'pbomb', 'speed', 'screw') or a hatch's level ('hatch1'..'hatch4'; grey and white hatches are
+    air) for one clip value's name, and its collision type's name when known (collision_types)."""
     if name is None:
         return "solid"
     for key, kind in (("SCREW_ATTACK", "screw"), ("SPEEDBOOST", "speed"), ("POWER_BOMB_BLOCK", "pbomb"),
                       ("BOMB_CHAIN", "bomb"), ("BOMB_BLOCK", "bomb"), ("MISSILE_BLOCK", "missile"),
                       ("SHOT_BLOCK", "shot"), ("BLUE_DOOR", "hatch1"), ("GREEN_DOOR", "hatch2"),
-                      ("YELLOW_DOOR", "hatch3"), ("RED_DOOR", "hatch4")):
+                      ("YELLOW_DOOR", "hatch3"), ("RED_DOOR", "hatch4"), ("ELEVATOR", "elev"), ("RUNGS", "ladder")):
         if key in name:
             return kind
     if "DOOR" in name or "TANK" in name or "CRUMBLE" in name:
         return "air"
+    if "SLOPE" in name:                          # the ceiling slopes are type 0 in the table, solid in play
+        return "solid"                           # (the walker's CEILING_SLOPES)
+    if ctype is not None:
+        return "solid" if ctype in ("CLIPDATA_TYPE_SOLID", "CLIPDATA_TYPE_PASS_THROUGH_BOTTOM") or "SLOPE" in ctype \
+            else "air"
     if ("SOLID" in name and "UNUSED" not in name) or ("SLOPE" in name) or name == "CLIPDATA_PASS_THROUGH_BOTTOM":
         return "solid"
     return "air"
 
 
 def rooms(rom):
-    names = clip_names()
+    names, types = clip_names(), collision_types()
     out = {}
     for a in range(7):
         for r in range(ROOMS[a]):
             _, _, (w, h, grid) = SP.room_layer(rom, a, r, 0x14)
-            out[(a, r)] = {"w": w, "h": h, "k": [kind_of(names.get(v)) for v in grid]}
+            out[(a, r)] = {"w": w, "h": h, "k": [kind_of(names.get(v), types.get(names.get(v))) for v in grid]}
     return out
 
 
-def walk(rm, kit, starts):
+def opens(kit, level):
+    """Does his kit open a hatch of this security level? MARS's levels are each its own (kit "levels"); a kit with
+    only "level" (the story's deal, kit_before) opens every level up to it."""
+    if level <= 0:
+        return True
+    if "levels" in kit:
+        return level in kit["levels"]
+    return level <= kit.get("level", 0)
+
+
+def walk(rm, kit, starts, gates=None):
     """The foot cells reached from `starts` in one room: two blocks tall upright, one sliding (kit 'slide'); a jump of
-    four blocks (six with Malphas's double jump, any height with flight); breakables passed as the kit allows."""
+    four blocks (six with Malphas's double jump, any height with flight) and at most AIR blocks sideways in the air
+    (AIR_DJ with the double jump) before he lands; ladders climbed; a breakable block passed as
+    the kit breaks it from the side he meets it (enter); a gate cell ({(x, y): -1 its switch on the left, +1 on the
+    right}) from its switch's side, or with his logical Wave Beam (kit 'wave')."""
     w, h, k = rm["w"], rm["h"], rm["k"]
     jump = 99 if kit.get("fly") else (6 if kit.get("dj") else 4)
+    reach = 99 if kit.get("fly") else (AIR_DJ if kit.get("dj") else AIR)
+    gates = gates or {}
+    slide = kit.get("slide")
 
-    def free(x, y):
+    def enter(x, y, dx, dy, fx, fy):
+        """Block (x, y) entered moving (dx, dy) by the part of him that was in (fx, fy)."""
         if not (0 <= x < w and 0 <= y < h):
             return False
+        if (x, y) in gates and not (kit.get("wave") or dx == -gates[(x, y)] or (fx, fy) in gates):
+            return False
         c = k[y * w + x]
-        if c == "air" or c == "shot":
+        if c == "air" or c == "ladder":
             return True
         if c.startswith("hatch"):
-            return int(c[5]) <= kit.get("level", 0)
-        return bool(kit.get(c))
+            return opens(kit, int(c[5]))
+        if c == "shot":                          # beside or above him any hit; under his feet the dive kick
+            return dy <= 0 or bool(kit.get("kick"))
+        if c == "speed":                         # beside him Black Panther's dash; from below Hippogryph's strike
+            return (dy == 0 and bool(kit.get("speed"))) or (dy < 0 and bool(kit.get("speed_below")))
+        if c in ("solid", "elev"):
+            return False
+        return bool(kit.get(c))                  # bomb, missile, pbomb, screw: from any side
 
-    def fits(x, y, low):
-        return free(x, y) and (low or free(x, y - 1))
+    def ladder(x, y, low):
+        return k[y * w + x] == "ladder" or (not low and y > 0 and k[(y - 1) * w + x] == "ladder")
 
-    seen, q, cells = set(), deque(), set()
+    best, q, cells = {}, deque(), set()
+
+    def push(s):
+        """Queue a state unless one at the same block and form has as much jump left and as little air used: what
+        it can do the other can (a dominated state is never needed)."""
+        x, y, low, bud, air = s
+        fr = best.get((x, y, low))
+        if fr is None:
+            best[(x, y, low)] = [(bud, air)]
+        else:
+            for b, a in fr:
+                if b >= bud and a <= air:
+                    return
+            fr[:] = [(b, a) for b, a in fr if not (bud >= b and air <= a)] + [(bud, air)]
+        q.append(s)
+
     for (x, y) in starts:
         for low in (False, True):
-            if fits(x, y, low) and (not low or kit.get("slide")):
-                s = (x, y, low, jump)
-                seen.add(s)
-                q.append(s)
+            if (not low or slide) and enter(x, y, 0, 0, x, y) and (low or enter(x, y - 1, 0, 0, x, y - 1)):
+                push((x, y, low, jump if not low else 0, 0))
     while q:
-        x, y, low, bud = q.popleft()
+        x, y, low, bud, air = q.popleft()
         cells.add((x, y))
-        ground = not free(x, y + 1)
-        if ground:
-            bud = jump if not low else 0
-        nxt = [(x - 1, y, low, bud), (x + 1, y, low, bud), (x, y + 1, low, 0 if not ground else bud)]
-        if bud > 0:
-            nxt.append((x, y - 1, low, bud - 1))
-        if kit.get("slide"):
-            nxt.append((x, y, not low, bud))
-        for s in nxt:
-            if s not in seen and fits(s[0], s[1], s[2]) and (not s[2] or kit.get("slide")):
-                seen.add(s)
-                q.append(s)
+        ground = not enter(x, y + 1, 0, 1, x, y)
+        if ground or ladder(x, y, low):
+            bud, air = (jump if not low else 0), 0
+        for dx in (-1, 1):                       # sideways, keeping what is left of the jump; in the air at most
+            a2 = air if ground or ladder(x, y, low) else air + 1    # `reach` blocks before he lands again
+            if a2 <= reach and enter(x + dx, y, dx, 0, x, y) and (low or enter(x + dx, y - 1, dx, 0, x, y - 1)):
+                push((x + dx, y, low, bud, a2))
+        if not ground:                           # down: the head goes where the feet were
+            push((x, y + 1, low, 0, air))
+        if bud > 0 and (enter(x, y - 1, 0, -1, x, y) if low else enter(x, y - 2, 0, -1, x, y - 1)):
+            push((x, y - 1, low, bud - 1, air))  # up: the feet go where the head was
+        if slide:
+            if low and enter(x, y - 1, 0, -1, x, y):
+                push((x, y, False, bud, air))    # stand up
+            elif not low:
+                push((x, y, True, bud, air))     # slide (on the ground or in the air)
     return cells
 
 
 def door_cells(d, rm):
     xs = range(max(0, d["x"][0] - 1), min(rm["w"], d["x"][1] + 2))
-    return {(x, y) for x in xs for y in range(d["y"][0], d["y"][1] + 1)}
+    return {(x, y) for x in xs for y in range(max(0, d["y"][0]), min(rm["h"], d["y"][1] + 1))}
 
+
+# ---------------------------------------------------------------- the station as rooms joined by doors
+
+def area_connections(rom):
+    """{(area, door): destination area} from the image's sAreaConnections (3-byte records ending at 0xFF)."""
+    o = struct.unpack_from("<I", rom, CONN_LITERAL - 0x08000000)[0] - 0x08000000
+    out = {}
+    while rom[o] != 0xFF:
+        out[(rom[o], rom[o + 1])] = rom[o + 2]
+        o += 3
+    return out
+
+
+def room_gates(rom):
+    """{(area, room): {(x, y): side}}: every gate of the rooms' default sprite lists (mf RoomEntryRom +0x20, the
+    spriteset +0x24; 3-byte entries y, x, slot ending at 0xFF; a slot over 0x10 names spriteset entry (slot - 1) & 15
+    and its low nibble is the gate's type, gate.c: 1 and 3 its switch on the left, 2 and 4 on the right; others are the
+    habitation deck's gate, opened by the animals' event: not counted). A gate stands on its block and is solid four
+    blocks up (GateSetCollision)."""
+    names = _enum(_ref("include", "constants", "sprite.h"), "PrimarySpriteId")
+    gate = next(v for v, n in names.items() if n == GATE_SPRITE)
+    u32 = lambda a: struct.unpack_from("<I", rom, a - 0x08000000)[0]  # noqa: E731
+    out = {}
+    for a in range(7):
+        for r in range(ROOMS[a]):
+            e = u32(ROOM_PTRS + 4 * a) - 0x08000000 + 0x3C * r
+            p = struct.unpack_from("<I", rom, e + 0x20)[0]
+            if p < 0x08000000:
+                continue
+            sp = u32(SPRITESETS + 4 * rom[e + 0x24]) - 0x08000000
+            ids = []
+            for i in range(15):
+                if rom[sp + 2 * i] == 0:
+                    break
+                ids.append(rom[sp + 2 * i])
+            q = p - 0x08000000
+            for i in range(24):
+                y, x, slot = rom[q + 3 * i:q + 3 * i + 3]
+                if y == 0xFF:
+                    break
+                s = slot & 0x7F
+                if s <= 0x10 or (s - 1) % 16 >= len(ids) or ids[(s - 1) % 16] != gate or (s & 0xF) not in (1, 2, 3, 4):
+                    continue
+                side = -1 if s & 0xF in (1, 3) else 1
+                g = out.setdefault((a, r), {})
+                for yy in range(y - 3, y + 1):
+                    g[(x, yy)] = side
+    return out
+
+
+def station(rom):
+    """The model of the whole station: rooms, door lists (each with its hatch level and whether it is an elevator's),
+    area connections, gates and elevator platforms."""
+    W = {"rooms": rooms(rom), "doors": {a: fusion_doors.doors(rom, a) for a in range(7)},
+         "conn": area_connections(rom), "gates": room_gates(rom), "plat": {}}
+    W["uses"] = {}
+    for (a, r), rm in W["rooms"].items():
+        w = rm["w"]
+        W["plat"][(a, r)] = {(i % w, i // w - 1) for i, c in enumerate(rm["k"]) if c == "elev"}
+        W["uses"][(a, r)] = room_uses(rm, (a, r) in W["gates"])
+    for a, ds in W["doors"].items():
+        for d in ds:
+            rm = W["rooms"].get((a, d["room"]))
+            d["elev"] = d["x"][1] - d["x"][0] + 1 != 1
+            if rm is None:                       # a record of no room (room 255): never arrived at
+                d["level"] = 99
+                continue
+            lv = [int(rm["k"][y * rm["w"] + x][5]) for (x, y) in door_cells(d, rm)
+                  if rm["k"][y * rm["w"] + x].startswith("hatch")]
+            d["level"] = max(lv) if lv else 0
+    return W
+
+
+def room_uses(rm, gated):
+    """The parts of a kit a walk of this room can depend on (its cache key, world_reach): the moves always, a breakable
+    kind only where the room has it, the hatch levels it has, the Wave Beam where it has a gate."""
+    present = set(rm["k"])
+    uses = ["slide", "dj", "fly"]
+    uses += [k for k in ("bomb", "missile", "pbomb", "screw") if k in present]
+    uses += ["kick"] if "shot" in present else []
+    uses += ["speed", "speed_below"] if "speed" in present else []
+    uses += ["wave"] if gated else []
+    return tuple(uses), frozenset(int(c[5]) for c in present if c.startswith("hatch"))
+
+
+def link(W, a, d):
+    """Where door d of area a leads: (area, door), or None."""
+    na = W["conn"].get((a, d["index"]), a) if d["type"] & 0xF == 1 else a
+    if na > 6 or d["dst_door"] >= len(W["doors"][na]):
+        return None
+    return (na, d["dst_door"])
+
+
+def world_reach(W, kit, start, stop_rooms=(), cache=None):
+    """The station walked from `start` (area, door: just come in through it) with `kit`: {(area, room): foot cells}
+    and the arrival before each arrival (a route). A room of stop_rooms is reached but not passed (a boss not yet
+    beaten). cache: {(area, door, the parts of the kit the room uses, its hatch levels open): cells} across calls."""
+    prev, q, cells = {start: None}, deque([start]), {}
+    while q:
+        a, di = q.popleft()
+        d = W["doors"][a][di]
+        r = d["room"]
+        rm = W["rooms"].get((a, r))
+        if rm is None or not opens(kit, d["level"]):
+            continue
+        plat = W["plat"].get((a, r), set())
+        uses, lv = W["uses"][(a, r)] if "uses" in W else (tuple(sorted(k for k in kit if k not in ("levels", "level"))),
+                                                          frozenset(range(1, 5)))
+        ck = (a, di, tuple(bool(kit.get(k)) for k in uses), frozenset(n for n in lv if opens(kit, n)))
+        if cache is not None and ck in cache:
+            got = cache[ck]
+        else:
+            st = door_cells(d, rm) | (plat if d["elev"] else set())
+            got = walk(rm, kit, st, W["gates"].get((a, r)))
+            if cache is not None:
+                cache[ck] = got
+        cells.setdefault((a, r), set()).update(got)
+        if (a, r) in stop_rooms:
+            continue
+        for o in W["doors"][a]:
+            if o["room"] != r or not opens(kit, o["level"]):
+                continue
+            if door_cells(o, rm) & got or (o["elev"] and got & plat):
+                n = link(W, a, o)
+                if n and n not in prev:
+                    prev[n] = (a, di)
+                    q.append(n)
+    return cells, prev
+
+
+def route(W, prev, room):
+    """The rooms from the start to the first arrival into `room` (area, room), as 'A/R' strings; None if not reached."""
+    end = next((s for s in prev if (s[0], W["doors"][s[0]][s[1]]["room"]) == room), None)
+    if end is None:
+        return None
+    out = []
+    while end is not None:
+        out.append("%d/%d" % (end[0], W["doors"][end[0]][end[1]]["room"]))
+        end = prev[end]
+    return out[::-1]
+
+
+def start_door(name=START):
+    with open(os.path.join(projconfig.ROOT, "crossings", "fusion.json"), encoding="utf-8") as f:
+        for a in json.load(f)["arrivals"]:
+            if a["name"] == name:
+                return (a["area"], a["door"])
+    raise LogicError("no arrival %s in crossings/fusion.json" % name)
+
+
+def level_rooms():
+    """[(level, (area, room))]: MARS's security rooms, from its location list (read at run time, nothing kept)."""
+    return [(LEVELS[m["source"]], (m["area"], m["room"])) for m in SP.locations()["major_locations"]
+            if m["source"] in LEVELS]
+
+
+def wave_ids(nm, built=WAVE_BUILT):
+    """The (kind, index) of the Wave Beam's souls that count, from Aria's names by kind (soma_pickups.names): listed
+    by the lead and built (`built`; the Reading of 2026-11-19)."""
+    want = set(WAVE) & set(built)
+    return {(k, i) for k in ("red soul", "blue soul") for i, n in nm[k].items() if n in want}
+
+
+def wave_souls(aria, built=WAVE_BUILT):
+    return wave_ids(SP.names(aria), built)
+
+
+def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None):
+    """His kit from what he owns: which blocks his souls break, Malphas's double jump, the dive kick (after the double
+    jump) as a beam-block breaker under him once built, his logical Wave Beam, the security levels."""
+    kit = {g: any(x in owned for x in v) for g, v in GATE_SOULS.items()}
+    kit["dj"] = MALPHAS in owned
+    kit["kick"] = (DIVE_KICK_BREAKS if kick_breaks is None else kick_breaks) and kit["dj"]
+    kit["wave"] = any(x in owned for x in wave)
+    kit["levels"] = frozenset(levels)
+    return kit
+
+
+def gather(W, spots, gets, start_things, start, levels_at, wave=frozenset(), skip=(), stop_rooms=(), kick_breaks=None):
+    """What he gathers walking the station from `start`, until nothing more is reached: every row of `spots` whose
+    place he reaches (a tank's block, or the block under it for his head; an ability or event spot: its room) but
+    those of `skip`, and every security level whose room (levels_at: [(level, room)]) he reaches. Returns (rows
+    gathered, owned, levels, cells, prev)."""
+    owned, levels, rows, cache = set(start_things), set(), set(), {}
+    while True:
+        kit = kit_of(owned, levels, wave, kick_breaks)
+        cells, prev = world_reach(W, kit, start, stop_rooms, cache)
+        more = False
+        for k, s in enumerate(spots):
+            if k not in rows and k not in skip and spot_reached(s, cells):
+                rows.add(k)
+                owned |= set(gets[k])
+                more = True
+        for lv, room in levels_at:
+            if lv not in levels and room in cells:
+                levels.add(lv)
+                more = True
+        if not more:
+            return rows, owned, levels, cells, prev
+
+
+# ---------------------------------------------------------------- the story's deal (round 4) and the rule
 
 def story_index(spot):
     names = [m[2] if m else None for m in SP.MAJOR_IDS]
@@ -171,7 +469,7 @@ def kit_before(spots, gets, start, spot):
     """The kit once every story spot before `spot` (MARS's list order) is behind him, with the Quarantine Bay's spot
     (Malphas, on the way to Arachnus) and what he owns from New (`start`): which gates his souls break, Malphas's
     double jump, and the security level (MARS's levels 1-4 sit in its list among the story spots). gets[k] are row
-    k's things as (kind, index)."""
+    k's things as (kind, index). The story's deal (how tools/soma_pickups.py deals), not the walk."""
     upto, names = story_index(spot)
     level = sum(1 for i, m in enumerate(SP.MAJOR_IDS) if m is None and i < upto)
     owned = set(start)
@@ -179,7 +477,7 @@ def kit_before(spots, gets, start, spot):
         if (s.get("spot") and s["spot"] in names[:upto]) or ((s["area"], s["room"]) == SP.QUARANTINE_BAY and "x" in s):
             owned |= set(gets[k])
     kit = {g: any(x in owned for x in v) for g, v in GATE_SOULS.items()}
-    kit["dj"] = ("ability soul", 2) in owned       # Malphas
+    kit["dj"] = MALPHAS in owned
     kit["level"] = level
     return kit
 
@@ -202,8 +500,8 @@ def story_before(spots, spot):
 
 
 def meets(spots, gets, heavy, rows, room_ok):
-    """The rows of `rows` that hold a heavy weapon (an index of `heavy`) and whose own room his kit reaches
-    (room_ok(row) true). [(row index, weapon index)]."""
+    """The rows of `rows` that hold a heavy weapon (an index of `heavy`) and whose place he reaches (room_ok(row)
+    true). [(row index, weapon index)]."""
     return [(k, n) for k in rows for kind, n in gets[k] if kind == "weapon" and n in heavy and room_ok(k)]
 
 
@@ -220,52 +518,81 @@ def spot_reached(s, cells):
     return "x" not in s or (s["x"], s["y"]) in c or (s["x"], s["y"] + 1) in c     # his feet or his head on it
 
 
-def room_reached(model, rom, s, kit):
-    """Is the row's place reached inside its own room, from any door whose hatch his level opens? (Its tank's block,
-    or the block under it for his head; an ability or event spot: anywhere in the room.)"""
-    rm = model[(s["area"], s["room"])]
-    starts = set()
-    for d in fusion_doors.doors(rom, s["area"]):
-        if d["room"] != s["room"]:
-            continue
-        cells = door_cells(d, rm)
-        shut = [c for c in cells if rm["k"][c[1] * rm["w"] + c[0]].startswith("hatch")
-                and int(rm["k"][c[1] * rm["w"] + c[0]][5]) > kit.get("level", 0)]
-        if not shut:
-            starts |= cells
-    got = walk(rm, kit, starts)
-    return bool(got) and ("x" not in s or (s["x"], s["y"]) in got or (s["x"], s["y"] + 1) in got)
+def before(W, seed, aria, spot, wave=None, kick_breaks=None):
+    """The walk with the kit gathered before `spot`: its row gives nothing and its room is a dead end."""
+    spots = seed["spots"]
+    gets = SP.resolve_gets(seed, aria)
+    boss = next(k for k, s in enumerate(spots) if s.get("spot") == spot)
+    return gather(W, spots, gets, SP.resolve_start(seed, aria), start_door(), level_rooms(),
+                  wave_souls(aria) if wave is None else wave, skip={boss},
+                  stop_rooms={(spots[boss]["area"], spots[boss]["room"])}, kick_breaks=kick_breaks), gets
 
 
-def check(seed=None, fusion=None, aria=None):
-    """The rule against the seed: for each spot of NEEDS, a heavy weapon at a row the story's deal reaches before it,
-    whose own room his kit before it reaches. Returns {spot: (kit, [(row number, weapon name, where)])}; LogicError
-    if a rule is not met."""
+def check(seed=None, fusion=None, aria=None, W=None):
+    """The rule against the seed: for each spot of NEEDS, a heavy weapon at a row he reaches from his start through
+    the rooms with what he gathers on the way, before the spot. Returns {spot: (kit, [(row number, weapon name,
+    where)])}; LogicError if a rule is not met."""
     seed = seed or SP.load()
     aria = aria or SP.aria_rom()
-    fusion = fusion or fusion_base.rom("mars")
-    model = rooms(fusion)
+    W = W or station(fusion or fusion_base.rom("mars"))
     heavy = heavy_weapons(aria)
     nm = SP.names(aria)
-    gets = SP.resolve_gets(seed, aria)
-    start = SP.resolve_start(seed, aria)
     spots = seed["spots"]
     out = {}
     for spot, need in NEEDS.items():
-        kit = kit_before(spots, gets, start, spot)
-        rows = story_before(spots, spot)
-        ok = meets(spots, gets, heavy, rows, lambda k: room_reached(model, fusion, spots[k], kit))
+        (rows, owned, levels, cells, prev), gets = before(W, seed, aria, spot)
+        kit = kit_of(owned, levels, wave_souls(aria))
+        ok = meets(spots, gets, heavy, sorted(rows), lambda k: True)
         if not ok:
-            raise LogicError("%s needs a %s before it: none is placed where the story's deal reaches before it and "
-                             "his kit then reaches inside the room (%r)" % (spot, need, kit))
+            raise LogicError("%s needs a %s before it: none is placed where he reaches before it through the rooms "
+                             "(%d rows reached; kit %r)" % (spot, need, len(rows), kit))
         out[spot] = (kit, [(k + 1, nm["weapon"][n], SP.where(spots[k])) for k, n in ok])
     return out
 
 
+# ---------------------------------------------------------------- the Sector 4-5 tube's ends
+
+def tube_ends(W, names=("s4-s5-tube-s4", "s4-s5-tube-s5")):
+    """For each end (crossings/fusion.json's arrival of that name): from its door, which other doors of its room each
+    Speed Booster kit reaches (with everything else in his kit): {name: {kit name: [door index, ...]}}."""
+    with open(os.path.join(projconfig.ROOT, "crossings", "fusion.json"), encoding="utf-8") as f:
+        arr = {a["name"]: a for a in json.load(f)["arrivals"]}
+    base = {g: True for g in GATE_SOULS}
+    base.update(dj=True, kick=True, wave=True, levels=frozenset({1, 2, 3, 4}))
+    kits = {"neither": dict(base, speed=False, speed_below=False), "Black Panther": dict(base, speed_below=False),
+            "Hippogryph": dict(base, speed=False), "both": dict(base)}
+    out = {}
+    for name in names:
+        e = arr[name]
+        d = W["doors"][e["area"]][e["door"]]
+        rm = W["rooms"][(e["area"], d["room"])]
+        res = {}
+        for kn, kit in kits.items():
+            got = walk(rm, kit, door_cells(d, rm), W["gates"].get((e["area"], d["room"])))
+            res[kn] = [o["index"] for o in W["doors"][e["area"]] if o["room"] == d["room"] and o is not d
+                       and door_cells(o, rm) & got]
+        out[name] = {"area": e["area"], "room": d["room"], "door": e["door"], "ways": res}
+    return out
+
+
 def main(argv):
-    if len(argv) < 2 or argv[1] != "check":
+    if len(argv) < 2 or argv[1] not in ("check", "route", "tube"):
         print(__doc__)
         return 2
+    if argv[1] == "tube":
+        for name, v in tube_ends(station(fusion_base.rom("mars"))).items():
+            print("%s (room %d/%d, door %d):" % (name, v["area"], v["room"], v["door"]))
+            for kn, ds in v["ways"].items():
+                print("   %-14s doors %s" % (kn, ds))
+        return 0
+    if argv[1] == "route":
+        seed = SP.load(argv[4] if len(argv) > 4 else None)
+        aria = SP.aria_rom()
+        W = station(fusion_base.rom("mars"))
+        (rows, owned, levels, cells, prev), gets = before(W, seed, aria, "Mega Core-X")
+        r = route(W, prev, (int(argv[2]), int(argv[3])))
+        print(" ".join(r) if r else "not reached before Mega-X")
+        return 0 if r else 1
     seed = SP.load(argv[2] if len(argv) > 2 else None)
     try:
         res = check(seed)
@@ -273,7 +600,7 @@ def main(argv):
         print("FAIL", e)
         return 1
     for spot, (kit, rows) in res.items():
-        print("OK %s needs a %s; the kit before it: %s" % (spot, NEEDS[spot], kit))
+        print("OK %s needs a %s; the kit gathered before it: %s" % (spot, NEEDS[spot], kit))
         for r in rows:
             print("   row %d %s (%s)" % r)
     return 0

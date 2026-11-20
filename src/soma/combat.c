@@ -2278,6 +2278,20 @@ u32 sc_free_gfx_slot(void)
     return lv_free_slot();
 }
 
+/* Round 5 (the lead, 2026-11-19: "Stand aside the level up sign in those rooms"; m8-soma-pickups.md 28): where a
+ * standing canister holds the slot the sign would take (the rooms whose set leaves one slot: Main Deck room 35, Sector
+ * 3 room 19), the sign has no picture (LV.slot 0, as when no slot is free); its song and the stop are kept
+ * (**Reading**). Tested at its start and on every frame it would draw (the canister's slot is chosen on its first
+ * drawn frame). Shadow Knight and the element hit graphics keep the slot as built (the lead, "Correct to all"). */
+#ifdef SOMA_PICKUPS
+static void lv_aside(void)
+{
+    extern u32 soma_pk_can_slot(void);  /* pickups.c: a standing canister's slot, plus one; 0 none */
+    if (LV.slot && soma_pk_can_slot() == LV.slot)
+        LV.slot = 0;
+}
+#endif
+
 /* hero.c, a kill that raised his level (sc_level_up): the sign begins on this frame. */
 static void lv_begin(void)
 {
@@ -2287,6 +2301,9 @@ static void lv_begin(void)
     LV.shown++;
     LV.stops = 0;
     LV.slot = (u8)lv_free_slot();
+#ifdef SOMA_PICKUPS
+    lv_aside();
+#endif
     LV.n = LV_BEGUN;                /* counted to 1 by sc_lv_frame in this frame's drawing */
     soma_snd(11);                   /* sound.c SOMA_SND_LEVELUP: Aria's 0xBC, on the sign's first frame */
 #endif
@@ -2348,6 +2365,11 @@ u32 sc_lv_draw(u32 slot, s32 bx, s32 by, u32 prio)
     u16 *o;
     if (!n || n == LV_BEGUN || !LV.slot)
         return slot;
+#ifdef SOMA_PICKUPS
+    lv_aside();
+    if (!LV.slot)
+        return slot;
+#endif
     lv_transfer();
     if (n >= 3 && n <= LV_LIFE && (n <= LV_BLINK || !(n & 1)) && slot + 1 + 4 <= 128) {
         s32 x = bx + 16, y = by + 7;    /* (measured: 16 right of his cell and 7 down, the word centred 32 px over his
