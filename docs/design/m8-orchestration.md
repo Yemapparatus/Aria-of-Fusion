@@ -327,7 +327,7 @@ Round 6 is what round 5 leaves after the night, the lead's answers below, and th
 image, which go first to the lane owning the code, as in rounds 3 to 5. The table below is settled
 from the night's reports (13.2); a piece marked "by the answer" waits for the lead's answer in 14.1.
 
-### 14.1 Questions for the lead
+### 14.1 Questions for the lead (answered 2026-11-20, 6cf35ab; 14.3)
 
 1. **A charge beam equivalent for bosses** (14.2): a heavy-weapon requirement, a charged swing, or both.
 2. **Nightmare's gravity: answered** in lane B's session (2026-11-20: "Slow soma, but not make thrown souls fall");
@@ -475,17 +475,19 @@ records +8 through `soma_logic.heavy_weapons`):
 
 **Both:** B for every weapon and A's heavy rule kept as now (heavy swings already charged). Cost as B.
 
-### 14.3 Round 6 lanes
+### 14.3 Round 6 lanes (after the lead's answers, 6cf35ab)
+
+The lead answered 14.1 on 2026-11-20 (`00-lead-directives.md`, "round 6's questions answered", 6cf35ab). Round 6
+starts on the lead's word, each lane a session in its own worktree from `m1/crossing-prototype`.
 
 | Lane | Piece | Model |
 |---|---|---|
-| I | The lead's notes from playing round 5's image (65cd5424), to the lane owning the code, first; the merges (O5 and O2d's heads first, if round 5's second merge has not taken them), the suite, the image | Opus (rows Sonnet) |
-| C (new) | The charge beam equivalent, by the answer (14.1, 1; options 14.2) | Opus |
-| O | The red souls round 5 leaves: the common-sheet effects and the Killer Fish's leap by the answer (4h); Red Minotaur, Nemesis's and Chronomage's meanings and Killer Mantle by the answers (4f); Waiter Skeleton's and Killer Doll's draw of the enemies by the answer (4c) | Opus |
-| O2 | The blue souls round 5 leaves: Death's sickles (three or seven) by the answer (4i); Devil, Manticore and Curly once lane E's hook draws his body as the demon (`m8-soma-souls.md` 29); Sky Fish and Persephone's drain by the answers (4g) | Opus |
-| R | The damage scale by the answer (4; lane R's options 1-4); Black Panther against Rippers by the answer (4a) | Opus |
-| B | The Omega's Ice weakness checked with an Ice hit (now merged with lane R's table); the Omega's swipe (3) and the bosses' balance (4) by the answers, with lane R | Opus |
-| S | The SA-X's monster and Core-X by the answer (5); what `m12-sax-soma.md` 12 leaves of the mirror's souls | Opus |
-| P | The walker on past Zazabi; the logic between rooms; Kicker Skeleton's spot by the answer (6) | Opus (runs Sonnet) |
-| E | Mandragora while crouched by the answer (4b); a throw's pose ends when he lands and the air throw shows pose 49, as in Aria (lane O5 saw the station go on as a ground throw with pose 22; other checks expect it); the back-dash rule by the answer (7); a `soma_gfx.c` hook to draw an Aria player animation by id for lane O2's Devil family; the survey of Aria's player-1 sounds `sound.c` refuses (the Gladiator's 0x15F among them; Skull Millione's 0xC9 never started in its check) | Opus |
-| M2 | Found, nobody asked: Aria's Chaos Ring (MP refilled every frame) and the status that drains MP do nothing on the station (build if the lead wants them) | Sonnet |
+| I | The lead's notes from playing round 5's image (65cd5424), to the lane owning the code, first; the merges, the suite, the image; a new Soma starts with Kicker Skeleton in the playtest image (the lead: "for now") | Opus (rows Sonnet) |
+| C (new) | **The charged swing**: hold B, let go; Fusion's charge time and charged multiplier, no MP, standing, in the air and crouched; Fusion's glow and sound tried on him; the Charge Core-X's spot gives it in place of Vjaya (B1) with the seed and the logic; the SA-X's monster hurt only by charged strikes and its Core-X only by red souls (with lane S) | Opus |
+| R | His weapons' swings scaled up a little, red souls unchanged (figures for the lead); Black Panther's dash kills a Ripper | Opus |
+| O | Red souls: Waiter Skeleton and Killer Doll draw every enemy that goes for him and the X parasites, no boss (Killer Doll only draws); Nemesis hides him from the enemies' AIs (the same hook); Chronomage stops the same set's AIs with Aria's negative palettes and held music; Killer Mantle kills at once Gold Space Pirates, Kagos, Rippers, Namihe, Fune, Gerubus and Powamps (Powamps in the logic, with lane P); Red Minotaur with more OBJ tiles if they can be found; Biphron's hits as Aria's (measure); the Killer Fish hurts only while it swims; the blasts end in Fusion's explosion | Opus |
+| O2 | Blue souls: Persephone heals only from sprites with health; Sky Fish's prayer at a high MP rate per second, STR only; Death's seven sickles if not too hard (RAM from the coordinating session); Devil, Manticore and Curly once lane E's hook draws his body as the demon | Opus |
+| E | The back-dash as Aria: after a red soul used in mid-air, the back-dash on landing cancels the landing lag (measure the window); the night's ground-throw cancel removed. Mandragora from a crouch as Aria, also in a one-block tunnel. A throw's pose ends on landing and the air throw shows pose 49, as Aria. A `soma_gfx.c` hook to draw an Aria player animation by id (for lane O2's Devil family). The survey of Aria's player-1 sounds `sound.c` refuses | Opus |
+| P | Kicker Skeleton from New in the playtest seed (with lane I); Powamps passed by Killer Mantle in the logic; the walker on past Zazabi; the logic between rooms | Opus (runs Sonnet) |
+| S | The mirror's leftovers (`m12-sax-soma.md` 12); with lane C, the monster and Core-X rules | Opus |
+| M2 | (optional) Aria's Chaos Ring and the status that drains MP, if the lead wants them | Sonnet |
