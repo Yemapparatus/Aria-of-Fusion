@@ -214,24 +214,24 @@ in round 3 (section 10). Models are chosen by section 11.
 | O | **Red souls, part 1**, in the seed's canister order from canister 4: Ghost, Tiny Devil, Student Witch, Arachne, Fleaman, Evil Butcher, Altair, Mudman, Werewolf, Harpy, Une, and on. The seeking souls take any enemy and any boss (the lead). Lane O's 7.9 has the Ghost and the Tiny Devil measured already. Each soul is measured in Aria, with its sound, its element (lane R's table) and its place on the Wave Beam and Super Missile lists. | Opus | each soul with a check and a mutation, as round 4's |
 | O | **Red souls, part 2:** the Super Missile souls not yet built (`combat.c` `SUPER_SOULS`) and the rest of the Wave Beam twelve (Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Valkyrie), so that the logic's lists name souls that work. Also the sounds round 4's souls lack, the blasts' graphics, and the Killer Fish's swim in water. | Opus | as above; the gate tests (`test_soma_gates.py`) still exact |
 | O2 | **Blue and yellow souls:** the 17 blue souls (Creaking Skull among them, the twelfth Wave Beam soul), Witch's and Final Guard's guards on Fusion's secondary sprites, and the companions after Shadow Knight's pattern. The five flag yellows: Succubus, Flesh Golem, Dead Warrior, Peeping Eye (the station's hidden blocks shown), Erinys. The six with nothing to act on are marked as such. | Opus | as above |
-| O2 | **The dive kick breaks blocks** and he bounces off them as off Aria's candles (measure the candle bounce in Aria). Which blocks is the lead's open question; build after the answer. | Opus | a check step per block kind and a mutation; the gate in the logic (with lane P) |
+| O2 | **The dive kick breaks blocks** and he bounces off them as off Aria's candles (measure the candle bounce in Aria): beam blocks only (the lead). | Opus | a check step per block kind and a mutation; the gate in the logic (with lane P) |
 | B | **Nightmare, the Wave Core-X and Ridley** fought as Soma, each measured against Samus's fight (`m8-soma-bosses.md` 9.8). Then B.O.X. 2, SA-X and the Omega Metroid listed, with what each needs of him. Each boss's elements come from lane R's table. | Opus | a check per boss with a mutation |
 | E | **The Samus Eater pits** hold him in Nettori's hall (`m8-soma-bosses.md` 9.4, `m8-soma-mode.md` 65.5). **The Novas' room:** `SOMA_DMA_TILES` on, with `soma-boss-charge`'s and `soma-x-red`'s bots re-tuned so they no longer hang on frame timing; then the heavy weapon's lag there measured again. Not measured yet: what a door does to his red souls, and a second UP+B while a soul's drops are out. | Opus (bots Sonnet) | built and checked with mutations; the lag figure recorded |
-| P | **The LEVEL UP sign stands aside** where a canister holds the room's one free slot (Main Deck 35, Sector 3 room 19; the lead). **The walker** on past round 4's blockers (`m8-soma-pickups.md` 24): 1/14's gate, the blocks under his feet in 1/10 and 2/32, 2/0's tunnels, 2/5's Zoros shaft, damage at level 1. It should reach Zazabi. **The logic:** reachability between rooms for the heavy weapon before Mega-X (`tools/soma_logic.py` checks each item's own room only); the Sector 5 end of the Sector 4-5 tube read; the Wave Beam's souls counted only once built (Reading); the dive kick's blocks once the lead answers. | Opus (the walker's runs Sonnet) | the sign: a check step and a mutation; the walker's list by owner; the logic's tests |
+| P | **The LEVEL UP sign stands aside** where a canister holds the room's one free slot (Main Deck 35, Sector 3 room 19; the lead). **The walker** on past round 4's blockers (`m8-soma-pickups.md` 24): 1/14's gate, the blocks under his feet in 1/10 and 2/32, 2/0's tunnels, 2/5's Zoros shaft, damage at level 1. It should reach Zazabi. **The logic:** reachability between rooms for the heavy weapon before Mega-X (`tools/soma_logic.py` checks each item's own room only); the Sector 5 end of the Sector 4-5 tube read; the Wave Beam's souls counted only once built (Reading); the dive kick as a beam-block breaker where the block is under him (the walker's blocks in 1/10 and 2/32 may be these). | Opus (the walker's runs Sonnet) | the sign: a check step and a mutation; the walker's list by owner; the logic's tests |
 | I | Integration: the merges, where lanes meet (lane R's table is read by O, O2 and B: merge R first or give them its interface early), the MARS frame budget (about 10-15 scanlines on the heaviest swing frame, `m8-soma-mode.md` 65.2), rows and counts, the suite, `make samus-mode`'s SHA-1. | Opus (rows and counts Sonnet) | `make test` green; the image's SHA-1 recorded |
 
-**Open questions for the lead before or during round 5** (none chosen by a lane):
+**The lead's questions before round 5**, answered (`00-lead-directives.md`, "round 5's questions answered", 7f62546):
 
-1. The dive kick: which of the station's blocks it breaks (asked; this is also a logic rule).
-2. The bosses not on the lead's list (the Charge, Wide and Wave Core-X, and any other): the sector's rule, or
-   neutral (asked).
-3. The Main Deck's enemies other than the zombies and the Space Pirates: neutral, or a rule (asked).
-4. Readings to confirm: weak and resist take Aria's own effect on damage; "weak to it" is the petrify element (a
-   petrify hit freezes what her Ice Missile freezes); Shadow Knight and the element hit graphics keep the one-slot
-   rooms' slot while the LEVEL UP sign stands aside.
-5. Whether round 5 runs as parallel lanes with the usage limit set aside again. Round 4's waiver was given for round 4
-   (`00-lead-directives.md`, "Soma's round 4 with parallel lanes"). Otherwise the pieces run one session at a time,
-   in the order R, E, P, B, O, O2.
-6. Whether SA-X and the Omega Metroid are fought as Soma in round 5, or only given their elements.
+1. The dive kick breaks **beam blocks only**, and he bounces off each (lanes O2 and P).
+2. The core bosses not on the lead's list (the Charge, Wide and Wave Core-X, and any other Core-X) are **neutral**;
+   Mega Core keeps "Same as sector" (Reading) (lane R).
+3. The Main Deck's other enemies are **weak to Sword** (lane R).
+4. The Readings are **confirmed**: weak and resist take Aria's own effect on damage; a petrify hit freezes exactly what
+   her Ice Missile freezes; Shadow Knight and the element hit graphics keep the one-slot rooms' slot while the LEVEL
+   UP sign stands aside.
+5. Round 5 runs as **parallel lanes, with no usage limit**.
+6. **Still open:** SA-X and the Omega Metroid as Soma. Fusion's last two fights are built around Samus (her Ice Beam
+   back from the SA-X's core, the Omega's damage rule), so fighting them as Soma needs his own rule for each; the
+   question is whether lane B builds those in round 5 or the two only get their elements (lane R's table) now.
 
 The round-4 Readings the lead judges in play are listed in `00-lead-directives.md` ("after round 4").
