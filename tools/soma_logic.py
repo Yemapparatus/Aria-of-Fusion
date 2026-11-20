@@ -21,10 +21,10 @@ is after Mega-X) and its row gives nothing. The rule holds when a heavy weapon i
 - a breakable block is passed by what breaks it **from the side he meets it** (m8-soma-mode.md 4): a beam (shot)
   block beside or above him by any hit; **under his feet only by the dive kick** (the lead, 2026-11-19: it breaks
   beam blocks; DIVE_KICK_BREAKS says whether it is built), after Malphas's double jump; **deeper in a one-block
-  passage than his swing reaches from its mouth** (SWING_REACH) **only by his slide** (the lead, 2026-11-20: "Make
-  slide break beam-breakable blocks"; SLIDE_BREAKS says whether lane E has built it); a Speed Booster block beside
-  him by Black Panther's dash, struck from below by Hippogryph (m8-soma-pickups.md 26), never from above; bomb,
-  missile, Power Bomb and Screw Attack blocks by their souls from any side;
+  passage than his swing reaches from its mouth** (SWING_REACH) **by his slide** (the lead, 2026-11-20: "Make slide
+  break beam-breakable blocks"; SLIDE_BREAKS: built by lane E), Buer's wheels or the Giant Ghost; a Speed Booster
+  block beside him by Black Panther's dash, struck from below by Hippogryph (m8-soma-pickups.md 26), never from
+  above; bomb, missile, Power Bomb and Screw Attack blocks by their souls from any side;
 - hatches by MARS's security levels (each its own: levels gathered at MARS's security rooms); grey and white hatches
   open;
 - a gate (Fusion's PSPRITE_GATE in the room's sprite list) is solid four blocks tall; it opens from its switch's side
@@ -90,16 +90,19 @@ WAVE_BUILT = ("Axe Armor", "Siren")
 # recovery also allows it in play, not counted here). Built: the coordinating session, 2026-11-19.
 DIVE_KICK_BREAKS = True
 # The lead, 2026-11-20 ("Make slide break beam-breakable blocks"; m8-soma-pickups.md 35): his slide (Skeleton Blaze,
-# DOWN+A) breaks the beam (shot) blocks it meets. Until it is built (lane E builds the move and says so; then this is
-# True), a beam block in a one-block passage beyond his swing's reach from its mouth (SWING_REACH; in the passage he
-# slides and has no swing: measured in Sector 3 room 19's corridor, m8-soma-pickups.md 28) stops him unless what he
-# has there acts on it: Buer's wheels (a bomb's action) or the Giant Ghost's body (the Screw Attack's) break a beam
-# block as any weapon's action does in Fusion (mf block.c BlockCheckClipdataAction: no test for a shot block).
-SLIDE_BREAKS = False
+# DOWN+A) breaks the beam (shot) blocks it meets at his feet's row in front of him. Built by lane E (eada874 on
+# claude/r5-engine-ac1797, combat.c sc_slide_blocks; its check soma-fixes-1118 step slide); counted on lane E's word,
+# 2026-11-20. Without it, a beam block in a one-block passage beyond his swing's reach from its mouth (SWING_REACH; in
+# the passage he slides and has no swing: measured in Sector 3 room 19's corridor, m8-soma-pickups.md 28) stops him
+# unless what he has there acts on it: Buer's wheels (a bomb's action) or the Giant Ghost's body (the Screw Attack's)
+# break a beam block as any weapon's action does in Fusion (mf block.c BlockCheckClipdataAction: no test for a shot
+# block).
+SLIDE_BREAKS = True
 SLIDER = ("ability soul", 1)                 # Skeleton Blaze: the slide (the Giant Bat's form is not a slide)
 # How far into a one-block passage his swing reaches from a place with room for him upright: measured, a Knife swing
 # from Main Deck room 14's passage mouth (in the air at the pillar's face) broke both its beam blocks, two and three
-# blocks from his own (tools/spikes/soma-pickups/tunnel.py; the Winged Skeleton's spear too). Deeper ones need the slide.
+# blocks from his own (tools/spikes/soma-pickups/tunnel.py; the Winged Skeleton's spear too). Deeper ones need the
+# slide, Buer or the Giant Ghost.
 SWING_REACH = 3
 
 

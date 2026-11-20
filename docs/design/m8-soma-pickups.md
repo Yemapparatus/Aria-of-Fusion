@@ -2134,7 +2134,10 @@ data wins over petrification); room 39 and room 24 with the petrifying souls as 
 ## 35. Round 5's notes: the slide breaking beam blocks, in the logic
 
 The lead: "Make slide break beam-breakable blocks"; lane E builds the move and the logic counts it once lane E says it
-is built. Until then `tools/soma_logic.py` has the rule and `SLIDE_BREAKS = False`.
+is built. **Lane E built it** (eada874 on `claude/r5-engine-ac1797`, not yet merged: `combat.c` `sc_slide_blocks`, the
+beam blocks of any kind, mf behaviours 16-21 and 27-31, a frame's slide ahead of his front edge at his feet's row; other
+blocks stay walls; its check `soma-fixes-1118` step `slide`, mutation `slide`) and said so on 2026-11-20, so
+`tools/soma_logic.py` has `SLIDE_BREAKS = True` (the commit after 35b5402).
 
 - **Measured first** (`tools/spikes/soma-pickups/tunnel.py`, VERIFIED, run): Main Deck room 14's only way across is a
   one-block passage six blocks up through a pillar, with two beam blocks two and three blocks in. Held in the air at
@@ -2144,9 +2147,10 @@ is built. Until then `tools/soma_logic.py` has the rule and `SLIDE_BREAKS = Fals
   upright lies within `SWING_REACH` (3) blocks back along the row; deeper, by his slide once built (Skeleton Blaze;
   the Giant Bat's form is not a slide), by Buer's wheels or by the Giant Ghost's body (Fusion breaks a beam block with
   a bomb's or the Screw Attack's action as with any other: mf `block.c` `BlockCheckClipdataAction`, read).
-- **What it says of the seed** (VERIFIED, run): unchanged: 44 rows before Mega-X, the same three heavy weapons; 45 in
-  the whole game. With `SLIDE_BREAKS` True the same: the passages the model meets are opened by the Knife's reach,
-  Buer or the Giant Ghost first. (Without those, Sector 3 rooms 3 and 6 hold beam blocks too deep for a swing.)
+- **What it says of the seed** (VERIFIED, run, with `SLIDE_BREAKS` False and True): unchanged: 44 rows before Mega-X,
+  the same three heavy weapons (rows 46, 53, 55); 45 in the whole game; the tube's ends as in 29.3. The passages the
+  model meets are opened by the Knife's reach, Buer or the Giant Ghost as well. (Without those, Sector 3 rooms 3 and 6
+  hold beam blocks too deep for a swing; the slide now opens them.)
 - **Tests** (`tools/tests/test_soma_logic.py`, three new): a beam block five blocks into a passage needs the slide once
   built; one three blocks in is a swing's; the slide needs Skeleton Blaze and `SLIDE_BREAKS`. Against 04ce25c's
   `soma_logic.py` (before these notes) all three fail (VERIFIED).
@@ -2198,7 +2202,7 @@ the widest row 223 px), and the one canister whose names were cut shows all five
 - **Pieces** (the lead's notes of 2026-11-20, each with its check step and mutation, VERIFIED): canisters break by his
   hit (32: `soma-canister-break`, `soma-canisters-a`, `-b`; mutation `touch`); Galamoth at work once got (33:
   `soma-pickup-box` step `galamoth`; `late`); room 24's Kagos gone with Mandragora (34: `soma-kago`; `pb`); the slide in
-  the logic, ready and not counted until lane E says (35: three unit tests, all failing against 04ce25c); every soul's
+  the logic, counted since lane E built it (35: three unit tests, all failing against 04ce25c); every soul's
   text in one banner (36: `soma-pickup-box`; `two`).
 - **The suite** in the lane's worktree, `make test JOBS=10` (other lanes' suites running, load average 45-65): **238 unit
   tests OK** (3 new in `tests/test_soma_logic.py`); **280 emulator checks PASS**, 279 in the run and `fusion-elevator`
@@ -2213,8 +2217,8 @@ the widest row 223 px), and the one canister whose names were cut shows all five
 - **For lane I at the merges**: `numbers.h` renames `sa_ClipdataProcess` under `SOMA_PICKUPS`, and `reds.c` and `souls.c`
   now include `numbers.h` (a line each; a new file that acts on blocks should include it too); `soma.c` calls
   `soma_pk_step` before `sc_tick`; patch `soma-pk-touch`; a lane whose check walks onto a canister must swing at it
-  (`emu_checks/soma_pickups.py` `strike`); `soma_logic.py` `SLIDE_BREAKS` to True once lane E's slide breaks beam
-  blocks. Notes: `lane-P-r5.md` in the shared notes folder.
+  (`emu_checks/soma_pickups.py` `strike`); `soma_logic.py` `SLIDE_BREAKS` is True (lane E's eada874, to be merged
+  with it). Notes: `lane-P-r5.md` in the shared notes folder.
 - **For the lead**: the Readings of 32.4 (his body's souls do not break a canister; the hit is not asked the map's
   visited test; the break the frame after the hit), 34 (owning Mandragora; Bomber Armor not counted; room 39's Kagos
   stay, as MARS's for her) and 36.2 (only what does not fit is made small); none of the souls' texts needs a second
