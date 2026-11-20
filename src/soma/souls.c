@@ -98,6 +98,7 @@ u32 souls_swing_atk(u32 atk)
     if (*(volatile u8 *)0x030061C4 == 1 && *(volatile u8 *)0x030061C5 == 8)
         atk += (BAL_STR * 0x133 >> 8) - BAL_STR;          /* round 5, Great Armor held (section 17): STR x 0x133 / 256 */
 #endif
+    atk += *(volatile u8 *)0x03006EE2;                   /* round 6, Sky Fish's timed STR rise (blues.c SF_STR) */
     return atk > 255 ? 255 : atk;
 }
 
@@ -1390,6 +1391,8 @@ void souls_attack_met(void);                              /* round 5 (section 15
 static void souls_o2_mode(void);                         /* round 5 (section 18), below */
 #define DK_GUARD 2                                       /* struct Dk +4 while Final Guard guards */
 #define DK_HOLD 3                                        /* and while Medusa Head holds him in mid-air */
+#define DK_POSE 4                                        /* round 6: a blue soul holds his pose (blues.c: Sky Fish) */
+#define SOUL_POSE (*(volatile u8 *)0x03006EE0)           /* round 6 (blues.c): Aria's player animation + 1 it shows */
 u32 souls_dk_on(void) { return DK.on; }
 u32 souls_dk_bounced(void) { return DK.bounced; }
 
@@ -1997,6 +2000,15 @@ u32 souls_guard_hit(void)
 static void souls_o2_mode(void)
 {
     u32 want = DK.on == DK_GUARD ? SOUL_FINAL_GUARD : SOUL_MEDUSA_HEAD;
+    if (DK.on == DK_POSE) {
+        /* Lane O2, round 6 (m8-soma-souls.md 50.3): the blue soul that holds his pose (blues.c) ends it; a hit ends it
+         * at once (Aria: his flags & 0x1A2 end Sky Fish's prayer), and the soul sees it ended */
+        if (SOUL_POSE && !SS_KNOCK)
+            return;
+        DK.on = 0;
+        SOUL_POSE = 0;
+        return;
+    }
     if (DK.on == DK_GUARD && G_BLUE == 10)
         want = 10;                                       /* round 5: Bone Pillar takes the same pose (blues.c) */
     if (G_ON == 1 && G_BLUE == want && !SS_KNOCK) {
