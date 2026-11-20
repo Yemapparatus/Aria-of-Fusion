@@ -1377,7 +1377,8 @@ void reds_transfer(u32 kind, volatile struct Spear *sp0)
     } else if (kind >= K_GHOST) {
         extern u32 reds5_gfx(u32 kind);
         extern u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio);
-        pl.sheet = sheet_of(reds5_gfx(kind));
+        extern const u8 *reds5_sheet(u32 kind);
+        pl.sheet = reds5_sheet(kind);               /* (Lane O3: the knife's from its own table) */
         reds5_plan(&pl, sp0, kind, 0, 0);           /* round 5 (below) */
     }
 }
@@ -1389,6 +1390,9 @@ const u16 *reds_palette(u32 kind)
             : kind == K_THROW ? th_variant()[0xC] : kind == K_SIREN ? SIREN_GFX : kind == K_DURGA ? DURGA_GFX : 0;
     if (kind >= K_GHOST) {
         extern u32 reds5_gfx(u32 kind);
+        extern const u16 *reds5_palette(u32 kind);
+        if (reds5_palette(kind))
+            return reds5_palette(kind);             /* Lane O3: the knife's from its own table */
         e = reds5_gfx(kind);                        /* round 5 (below) */
     }
     return (const u16 *)(rdp(soma_a_soul_gfx + 12 * e + 4) + 4);
@@ -2578,6 +2582,194 @@ static u32 nmare_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32
     return slot;
 }
 
+/* ---- Lane O3 (m8-soma-souls.md 15.5): Evil Butcher and Ripper, their knife (cvaos Skill_EvilButcher_Ripper_Use
+ * 0x08023A70, decompiled in src/code/code_080211F0.c, and its hit callback sub_0802D9BC, read whole; measured with
+ * red_soul.py, thrown left, no enemy) ----
+ * The record's +0xE is the knife's entry in Aria's table 0x084F128C (16 B: +0 tiles, +4 palette, +8 sprite, as a soul
+ * graphics entry; +0xC its frame): Evil Butcher 0 (frame 0), Ripper 1 (frame 1). Made at his whole pixel 26 px up,
+ * facing as he does, song 0xE6, moved on the throw's frame: 6 px a frame forward (measured -6.25 on frame 0 from his
+ * exact place, -222.25 on 36, all Aria's arithmetic), its box 2 x 2 (0x0202FFFF). A wall (Aria's side probe 6 px out at
+ * its middle, sub_08002058 / sub_0800207C: a solid block puts it back out of the cell) bounces it: song 0x138, 1.5 px a
+ * frame back and 2 up, falling 0.125 more a frame, turning 1/20 of a turn a frame, its box off, blinking, 50 frames,
+ * then gone. The first enemy it meets (the callback): it holds on at its place against the enemy (Arachne's stick,
+ * sub_080239E4), its box 20 x 16 (0x1014F8F6); Evil Butcher's goes the frame after; Ripper's stays 120 frames,
+ * meeting the enemy again as Aria's wait for it allows (20, set by the throw: every 21 frames, as the spear's,
+ * INFERRED), and goes when 21 frames pass with no new hit or the enemy has no health; then 15 frames blinking, box off.
+ * More than 48 px off the screen it goes (sub_0806D128 entry 4, read: 48 px each way). Its picture the sprite's frame,
+ * one 16 x 16 cell, mirrored as it faces (Aria's affine entry with the facing's matrix, measured [-256, 0, 0, 256]
+ * thrown left: the same pixels); while it falls, affine, Aria's matrix for its angle (sub_0803E058, as the Demon
+ * Lord's flame, 14.8). Element: the record's +0xC (both Slash, 1).
+ * vy: bits 0-15 its vertical speed (1/256 px a frame), 16-23 its count, 24-26 its state (1 flying, 2 falling, 3
+ * blinking, 4 gone, 5 held), bit 27 blinking's second phase. dx: the cell its middle was last in; dy: frames since
+ * its last hit while held. */
+#define K_KNIFE 0x27
+#define KNIFE_UP 26
+#define KNIFE_V 6144                                     /* 0x60000 */
+#define KNIFE_PROBE 6
+#define KNIFE_BACK 1536                                  /* 0x18000 */
+#define KNIFE_JUMP 2048                                  /* 0x20000 */
+#define KNIFE_G 128                                      /* 0x2000 */
+#define KNIFE_BOUNCE 50
+#define KNIFE_HOLD 120                                   /* the callback's +0xD = 0x78 */
+#define KNIFE_BLINK 15
+#define KNIFE_REHIT 21
+#define KNIFE_LOST 21                                    /* +0x26 counted past 20 */
+#define KNIFE_MARGIN 48
+#define SND_KNIFE 0xE6
+#define SND_KNIFE_WALL 0x138
+extern void soma_a_red_knife_use(void);                  /* cvaos Skill_EvilButcher_Ripper_Use */
+extern const u8 soma_a_knives[];                         /* Aria's knife table 0x084F128C, 16 B an entry */
+static const u8 *knife_rec(void) { return soma_a_knives + 16 * rd16(sa_aria_red_souls + reds_soul() * 16 + 0xE); }
+static const u8 *knife_sheet(void) { return rdp(knife_rec()) + 4; }
+
+static void knife_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = hx;
+    sp->y = hy - PX(KNIFE_UP);
+    sp->dx = -1;
+    sp->dy = 0;
+    sp->vy = (s32)(1u << 24);
+    SIDE_TARGET_P(k)[0] = 0;
+    soma_snd_soul(SND_KNIFE, 1);
+}
+
+static void knife_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w), i = SIDE_TARGET_P(k)[0], butcher = !knife_rec()[0xC], st0 = st;
+    s32 vy = TH_VY(w) << 2;
+    volatile u8 *s = sa_gSpriteData + (i && i != TGT_HERO ? i - 1 : 0) * 0x38;
+    if (st == 4) {
+        sp->on = 0;
+        return;
+    }
+    if (st0 == 2 || st0 == 3) {                     /* blinking (Aria's +0xF: 1, then 2 for its last 10) */
+        if (d)
+            d--;
+        else {
+            sp->on = 0;                             /* (case 4 at once) */
+            return;
+        }
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        s32 x, y, px, push = 0;
+        sp->x += sp->right ? KNIFE_V : -KNIFE_V;
+        x = sp->x >> 10;
+        y = sp->y >> 10;
+        px = sp->right ? x + KNIFE_PROBE : x - KNIFE_PROBE;
+        if (!OWN && solid_px(px, y))                /* (an owner's knife passes walls: it breaks nothing either) */
+            push = sp->right ? -((px & 15) + 1) : 16 - (px & 15);
+#ifdef REDS_MUT_KNIFE_NO_WALL   /* the soma-reds5b check's breakage: walls do nothing to it */
+        push = 0;
+#endif
+        if (push) {
+            sp->x += PX(push);
+            st = 2;
+            d = KNIFE_BOUNCE;
+            vy = -KNIFE_JUMP;
+            soma_snd_soul(SND_KNIFE_WALL, 0);
+        }
+    } else if (st == 2) {
+        sp->x += sp->right ? -KNIFE_BACK : KNIFE_BACK;
+        sp->y += vy;
+        vy += KNIFE_G;
+    }
+    if (st == 5) {                                  /* held against what it hit */
+        if (i == TGT_HERO) {
+            sp->x = ((s32)(OWN ? OWN->tx : 0) << 10) + (s32)SIDE_TRAIL_P(k)[0];
+            sp->y = ((s32)(OWN ? OWN->ty : 0) << 10) + (s32)SIDE_TRAIL_P(k)[1];
+        } else if (!(*(volatile u16 *)s & 1) || *(volatile u16 *)(s + 0x14) == 0) {
+            st = 4;                                 /* (the enemy has no health: it goes) */
+        } else {
+            sp->x = ((s32)*(volatile u16 *)(s + 4) << 8) + (s32)SIDE_TRAIL_P(k)[0];
+            sp->y = ((s32)*(volatile u16 *)(s + 2) << 8) + (s32)SIDE_TRAIL_P(k)[1];
+        }
+        if (st == 5 && (butcher || sp->dy++ > KNIFE_LOST - 1))
+            st = 4;
+        else if (st == 5 && --d == 0) {
+            st = 3;
+            d = KNIFE_BLINK;
+        }
+        if (st == 5) {                              /* (its enemy's bit alone: Aria's wait is the enemy's own) */
+            u32 bit = i && i != TGT_HERO ? 1u << (i - 1) : 0;
+            if (sp->dy % KNIFE_REHIT == 0)
+                (*hmask(k)) &= ~bit;                /* Aria's wait for it run out: it may meet the enemy again */
+            aria_box(k, sp->x >> 10, sp->y >> 10, -10, -8, 20, 16, !sp->right, 0, 0);
+            if (bit && ((*hmask(k)) & bit) && sp->dy % KNIFE_REHIT == 0)
+                sp->dy = 0;                         /* met again (the callback's +0x26 = 0) */
+        }
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, KNIFE_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    if (st == 1) {
+        s32 cell = (sp->x >> 14) | (sp->y >> 14) << 16;
+        u32 before = (*hmask(k));
+        if (cell != sp->dx) {
+            sp->dx = cell;
+            missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+        }
+        aria_box(k, sp->x >> 10, sp->y >> 10, -1, -1, 2, 2, !sp->right, 0, 0);
+#ifndef REDS_MUT_KNIFE_LOOSE    /* the soma-reds5b check's breakage: it flies on through what it hit */
+        if ((*hmask(k)) != before) {                /* the callback: held from the next frame */
+            u32 j, m = (*hmask(k)) & ~before;
+            for (j = 0; j < 24 && !(m >> j & 1); j++)
+                ;
+            st = 5;
+            d = KNIFE_HOLD;
+            sp->dy = 0;
+            if (OWN) {
+                SIDE_TARGET_P(k)[0] = TGT_HERO;
+                SIDE_TRAIL_P(k)[0] = (u32)(sp->x - ((s32)OWN->tx << 10));
+                SIDE_TRAIL_P(k)[1] = (u32)(sp->y - ((s32)OWN->ty << 10));
+            } else {
+                s = sa_gSpriteData + j * 0x38;
+                SIDE_TARGET_P(k)[0] = (u8)(j + 1);
+                SIDE_TRAIL_P(k)[0] = (u32)(sp->x - ((s32)*(volatile u16 *)(s + 4) << 8));
+                SIDE_TRAIL_P(k)[1] = (u32)(sp->y - ((s32)*(volatile u16 *)(s + 2) << 8));
+            }
+        }
+#endif
+    }
+    sp->vy = (s32)(((u32)(vy >> 2) & 0xFFFF) | d << 16 | st << 24);
+}
+
+static u32 knife_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *rec = knife_rec(), *spr = rdp(rec + 8);
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        u32 w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w), n;
+        if (sp->on != K_KNIFE || !sp->drawn)
+            continue;                               /* (state 4, gone the next frame, is still drawn: Aria's) */
+        if ((st == 2 || st == 3) && (d & 1))
+            continue;                               /* (blinking: shown every other frame, INFERRED as 7.7's) */
+        n = frame_put(pl, spr, rec[0xC], (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(), !sp->right, slot, prio);
+        if (st == 2 && n > slot && !pl->copy) {     /* falling: affine, Aria's matrix for its angle */
+            s32 a = (s32)((KNIFE_BOUNCE - d - 1) << 16) / 20, c = q8(sine16(a + 0x4000)), sn = q8(sine16(a));
+            u32 idx = mslot(k);
+            u16 *o = sa_gOamData + 4 * slot;
+            if (sp->right)
+                a = -a;
+            c = q8(sine16(a + 0x4000));
+            sn = q8(sine16(a));
+            sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(sp->right ? c : -c);
+            sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(sp->right ? sn : -sn);
+            sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-sn;
+            sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)c;
+            o[0] |= 0x100;
+            o[1] = (u16)((o[1] & ~0x3E00u) | idx << 9);
+        }
+        slot = n;
+    }
+    return slot;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -2606,6 +2798,8 @@ u32 reds5_kind(u32 fn)
         return K_VALK;
     if (fn == ((u32)soma_a_red_nmare_use | 1))
         return K_NMARE;
+    if (fn == ((u32)soma_a_red_knife_use | 1))
+        return K_KNIFE;                             /* Lane O3 (15.5) */
     return 0;
 }
 
@@ -2625,6 +2819,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         att_begin(sp, kind, hx, hy);
     else if (kind == K_NMARE)
         nmare_begin(sp, hx, hy);
+    else if (kind == K_KNIFE)
+        knife_begin(sp, hx, hy);                    /* Lane O3 (15.5) */
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -2643,6 +2839,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         att_step(k, sp);
     else if (sp->on == K_NMARE)
         nmare_step(k, sp);
+    else if (sp->on == K_KNIFE)
+        knife_step(k, sp);                          /* Lane O3 (15.5) */
     else
         sp->on = 0;
 }
@@ -2653,6 +2851,10 @@ u32 reds5_gfx(u32 kind)
            : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX
            : kind >= K_BEAM && kind <= K_VALK ? att_gfx(kind) : kind == K_NMARE ? NMARE_GFX : 0;
 }
+
+/* Lane O3: the sheet and colours of a kind whose pictures are not a soul graphics entry (the knife's table). */
+const u8 *reds5_sheet(u32 kind) { return kind == K_KNIFE ? knife_sheet() : sheet_of(reds5_gfx(kind)); }
+const u16 *reds5_palette(u32 kind) { return kind == K_KNIFE ? (const u16 *)(rdp(knife_rec() + 4) + 4) : 0; }
 
 u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
 {
@@ -2670,5 +2872,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return att_plan((struct Plan *)pl, sp0, kind, slot, prio);
     if (kind == K_NMARE)
         return nmare_plan((struct Plan *)pl, sp0, slot, prio);
+    if (kind == K_KNIFE)
+        return knife_plan((struct Plan *)pl, sp0, slot, prio);     /* Lane O3 (15.5) */
     return slot;
 }

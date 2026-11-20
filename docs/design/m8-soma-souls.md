@@ -1529,3 +1529,36 @@ from it (and lane R's element, on its branch, reads it there too); his pictures,
   `soma-souls-red`, `soma-stone`, `soma-pictures`, `soma-faults`, `soma-x-red`, `soma-boss-charge` and
   `doppel-station` pass (VERIFIED, both bases where they have both).
 - **Not covered:** lane S's mirror (an owner) keeps one soul for its slots (`RedOwner` +0x18), as before.
+
+### 15.5 Evil Butcher and Ripper (canister 7 and on; built)
+
+Part 2's first pair in 14.12's order. Aria (`Skill_EvilButcher_Ripper_Use` 0x08023A70, decompiled in cvaos
+`src/code/code_080211F0.c`, and its hit callback `sub_0802D9BC`, read whole; `red_soul.py "Evil Butcher"` and
+`"Ripper"`, thrown left, no enemy, VERIFIED): Evil Butcher cost 5, 5 at once, multiplier 55; Ripper cost 35, 3 at
+once, multiplier 65; both element 1 (Slash). The record's +0xE picks the knife's entry in Aria's table 0x084F128C (16 B:
+tiles, palette, sprite as a soul graphics entry, +0xC the frame; Evil Butcher 0, frame 0; Ripper 1, frame 1; the
+entry's +0xF, 0 for both, would keep a knife stuck in a wall: the table's entry 2 has it, no red soul names it). Each
+throw: a knife at his whole pixel 26 px up, facing as he does, song 0xE6, Aria's red-soul wait 10 (Evil Butcher) or 20
+(Ripper), moved 6 px a frame forward from the throw's frame (measured -6.25 from his exact place on frame 0, -222.25 on
+36), its box 2 x 2. A side probe 6 px out at its middle (`sub_08002058` / `sub_0800207C`) in a wall puts it back out
+of the block and bounces it: song 0x138, 1.5 px a frame back and 2 up, 0.125 down more a frame, turning (Aria's matrix
+for (n << 16) / 20, n counting frames from 0), its box off, blinking (+0xF 1, then 2 for the last 10), 50 frames, then
+gone. The first enemy its box meets (the callback): a stick (`sub_080239E4`, Arachne's, 14.5) holds it at its place
+against the enemy, its box 20 x 16 (0x1014F8F6), a count of 120; Evil Butcher's goes on the next update; Ripper's
+stays, meeting the enemy again as Aria's wait allows, and goes when the count runs out (then 15 frames blinking, box
+off), when the enemy has no health, or when more than 20 frames pass with no new meeting (the callback zeroes +0x26).
+More than 48 px off the screen it goes (`sub_0806D128` entry 4: the table 0x08118D08 read, 48 px each way).
+
+On the station (`reds.c` `knife_*`, kind 0x27; VERIFIED by `soma-reds5b` K on both bases): its flight Aria's measured
+to the frame it meets the sprite; Evil Butcher's one hit, held the next frame, gone; Ripper's held against the sprite
+as the check moves it, a stab every 21 frames (Aria's wait of 20, as the spear's measured 21: INFERRED), held to the
+119th frame after the first hit, then 16 frames blinking (Aria's count of 15 and the frame it is set; shown every other
+frame: **a Reading**, Aria's two blink modes not measured), gone; at a wall (the check's) it stops on the frame its
+probe enters the block, 0x138, and falls by Aria's arithmetic, 50 frames; its pictures the sprite's frame, mirrored as
+it faces (Aria's affine entry with the facing's matrix, measured, gives the same pixels), affine with Aria's turning
+matrix while it falls (as the flame's, 14.8; not compared with a measured matrix: INFERRED); 0xE6 the frame after the
+press. **Readings:** a held Ripper knife meets again only its own enemy (Aria's box meets any; its wait is each
+enemy's own); a full block is its only wall (Aria's probes also read slopes). Mutations `knifeloose`
+(`REDS_MUT_KNIFE_LOOSE`), `knifewall` (`REDS_MUT_KNIFE_NO_WALL`). Symbols `soma_a_red_knife_use`, `soma_a_knives`.
+Not measured in Aria: the wall's bounce and the hold (the castle room of the spike has neither a near wall nor an
+enemy): the station follows the routine as read.

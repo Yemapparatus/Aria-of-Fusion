@@ -244,3 +244,5 @@ soma_a_red_nmare_use            0x0802A9DC  thumb  aria     # cvaos SkillNightma
 # ---- Lane O3, round 5 (m8-soma-souls.md 15): the lead's notes of 2026-11-20 for the red souls, and part 2 ----
 sa_PowerBombExplosionStart      0x080683B4  thumb  fusion   # mf PowerBombExplosionStart(x, y, owner): Fusion's Power Bomb explosion (Mandragora's end, m8-soma-souls.md 15.1)
 sa_gCurrentPowerBomb            0x03000110  data   fusion   # mf struct PowerBomb (+0 animationState, +4 x, +6 y, +8..+F the hitbox)
+soma_a_red_knife_use            0x08023A70  thumb  aria     # cvaos Skill_EvilButcher_Ripper_Use: Evil Butcher's and Ripper's routine (their records' +0; +0xE the knife entry) (m8-soma-souls.md 15.5)
+soma_a_knives                   0x084F128C  data   aria     # the knives' table, 16 B: +0 tiles, +4 palette, +8 sprite (as a soul graphics entry), +0xC the frame

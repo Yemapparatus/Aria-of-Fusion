@@ -29,6 +29,15 @@ soma-reds5b      vanilla base; the soma-life image (hero units, the test unit he
      32, the eagle's worth), its OAM in row 2 on every frame and the tiles under its entries and row 2's colours on
      frames 40 and 60 are the first throw's; the UP+B while it flies throws nothing (the new set's soul waits: a
      Reading) and costs nothing; once it is gone UP+B throws the Tiny Devil for its 18 MP.
+  K  Evil Butcher's and Ripper's knife (15.5; Aria's routine read, measured with red_soul.py). The sprite kept on its
+     path 60 px before him, 26 up (and, once the knife holds on, moved a pixel a frame away from him): MP falls by the
+     record's cost; Aria's 0xE6 the frame after the press; its flight 6 px a frame from his whole pixel 26 px up, moved
+     on the throw's frame (Aria's measured), to the frame it meets the sprite. Evil Butcher: one hit, held against it
+     the next frame, then gone. Ripper: held against the sprite as it moves, a stab every 21 frames, held to the 119th
+     frame after the first hit, then 16 frames blinking (shown every other frame), then gone. Then a wall (the floor's
+     clip value) 40 px before him at the knife's height: Evil Butcher's knife stops on the frame its side probe (6 px
+     out) enters it, with Aria's 0x138, and falls back by Aria's arithmetic (1.5 px a frame back, 2 up, 0.125 down more
+     a frame), 50 frames, then gone.
 soma-reds5b-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_REDS5B_MUTATE), each must make the check fail:
@@ -37,6 +46,8 @@ Mutations (SOMA_REDS5B_MUTATE), each must make the check fail:
   allcells  SC_MUT_MD_ALL_CELLS: the scream's block pass takes every cell of its box, as before (P1 fails: frames lost).
   thsilent  REDS_MUT_TH_SONGS: the thrower's later songs and Cockatrice's 0xCD are not played (S fails).
   swapends  REDS_MUT_SWAP_ENDS: the slots step and draw as the worn soul, as before (D fails: the eagle ends).
+  knifeloose REDS_MUT_KNIFE_LOOSE: the knife flies on through what it hit (K fails).
+  knifewall REDS_MUT_KNIFE_NO_WALL: walls do nothing to the knife (K fails).
 """
 import json
 import os
@@ -54,7 +65,8 @@ POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 
 EQUIP_WEAPONS = 0x03001310 + 0x0B  # mf gEquipment.weaponsStatus (Samus's kit while he plays)
 MBF_POWER_BOMBS = 0x20
 MUTS = {"noblast": "SC_MUT_MD_NO_BLAST", "nostun": "SC_MUT_MD_NO_STUN", "allcells": "SC_MUT_MD_ALL_CELLS",
-        "thsilent": "REDS_MUT_TH_SONGS", "swapends": "REDS_MUT_SWAP_ENDS"}
+        "thsilent": "REDS_MUT_TH_SONGS", "swapends": "REDS_MUT_SWAP_ENDS", "knifeloose": "REDS_MUT_KNIFE_LOOSE",
+        "knifewall": "REDS_MUT_KNIFE_NO_WALL"}
 ZOMBIE, ROCK, BOMBER, COCKATRICE = 9, 14, 47, 22    # equipped bytes
 K_THROW, SO_COCK = 0x18, 0x13
 # Aria, measured (tools/spikes/soma-mode/sound_probe.py, the room of 0x8001, thrown left): the frame (from the press)
@@ -62,6 +74,9 @@ K_THROW, SO_COCK = 0x18, 0x13
 # 45 (broken on the floor); Bomber Armor 0xD7 on 80; Cockatrice 0xCD as it is thrown, its player busy to frame 31.
 TH_SONGS_ARIA = {ZOMBIE: {0x11B: 37, 0xD7: 80}, ROCK: {0xD3: 45}, BOMBER: {0xD7: 80}}
 ALTAIR, DEVIL, K_DEVIL, K_EAGLE = 20, 12, 0x1C, 0x20
+BUTCHER, RIPPER, K_KNIFE = 18, 34, 0x27
+# Aria, measured (red_soul.py "Evil Butcher" and "Ripper", thrown left, no enemy, no wall): the knife at (-6.25, -26)
+# from his exact place on frame 0, 6 px a frame further on each (-222.25 on frame 36: Aria's arithmetic)
 REC = 0x0203E800                  # the Soma unit's record buffer: +0x10 Aria's player block, +0x1A0 the status area
 PB = REC + 0x10
 DG_MAGIC = 0xD6                   # doppel.c DG_REC_MAGIC: +1 the set he wears, +2..+7 the other set
@@ -315,6 +330,112 @@ def part_d(p, img, want):
     return r
 
 
+def knife_track(rows):
+    return {q["f"]: s for q in rows for s in q["sl"] if s["on"] == K_KNIFE}
+
+
+def part_k(p, img, want):
+    """Evil Butcher's and Ripper's knife (15.5)."""
+    t = p.t
+    r = {}
+    for soul in (BUTCHER, RIPPER):
+        name = "K-%d" % soul
+        q = {}
+        move = [0]
+
+        def keep():
+            hx, hy = him(t)
+            keep_on(t, (hx - 60 - move[0]) * 4, (hy - 26) * 4)     # on its path; moved away once it holds on
+            t.write(ENEMY + 0x32, 8, 30)
+            t.write(ENEMY + 0x14, 16, max(t.read(ENEMY + 0x14, 16), 500))
+            if any(t.read(SPEAR0 + 0x18 * k, 8) == K_KNIFE and (t.read(SPEAR0 + 0x18 * k + 12, 32) >> 24 & 7) == 5
+                   for k in range(6)):
+                move[0] += 1
+        hx, hy, mp0, rows = throw(p, soul, 120, 170 if soul == RIPPER else 30, keep)
+        q["him"] = (hx, hy, him(t))
+        tr = knife_track(rows)
+        cost = int.from_bytes(img[0x080E1598 + p.delta - 0x08000000 + 16 * soul + 6:][:2], "little")
+        q["mp"] = (mp0, rows[1]["mp"], cost)
+        want(mp0 - rows[1]["mp"] == cost, "%s: UP+B did not throw for its cost: %r", name, q["mp"])
+        want(rows[1]["snd"] == 0xE6, "%s: not Aria's 0xE6 the frame after the press: %r", name, hex(rows[1]["snd"]))
+        dealt = [(x["f"], x["hit"]) for x in rows if x["hit"]]
+        q["dealt"] = dealt[:8]
+        first = dealt[0][0] if dealt else None
+        bad = [(f, (s["x"] - (hx << 10)) / 1024, s["y"] - ((hy - 26) << 10)) for f, s in tr.items()
+               if first is not None and f <= first
+               and (s["x"] != ((hx - 6 * (f + 1)) << 10) or s["y"] != (hy - 26) << 10)]
+        want(tr and not bad and tr.get(0) is not None, "%s: its flight is not Aria's (6 px a frame from his whole "
+             "pixel 26 px up, moved on the throw's frame): %r", name, bad[:3])
+        want(first is not None, "%s: the sprite on its path was not hit", name)
+        if first is None:
+            r[soul] = q
+            continue
+        held = [f for f, s in tr.items() if f > first and (s["vy"] >> 24 & 7) in (4, 5)]
+        q["held"] = held[:1] + held[-1:]
+        if soul == BUTCHER:
+            want(len(dealt) == 1 and held == [first + 1] and max(tr) == first + 1,
+                 "%s: not one hit, then held one frame and gone: %r", name, (dealt, held, max(tr)))
+        else:
+            gaps = [b[0] - a[0] for a, b in zip(dealt, dealt[1:])]
+            q["gaps"] = gaps[:8]
+            want(len(dealt) >= 5 and all(g == 21 for g in gaps), "%s: it does not stab again every 21 frames: %r",
+                 name, dealt[:8])
+            blink = [f for f, s in tr.items() if (s["vy"] >> 24 & 7) == 3]
+            q["blink"] = blink[:1] + blink[-1:]
+            # (Aria: the callback sets 120; held while it counts to 0 on frame first + 120, which turns it to 15 more
+            # frames, blinking; gone on the update after they run out)
+            want(held and held[0] == first + 1 and held[-1] == first + 119 and len(blink) == 16
+                 and blink[0] == first + 120 and max(tr) == first + 135,
+                 "%s: not held 120 frames, then 15 blinking, then gone: %r", name, (q["held"], q["blink"], max(tr)))
+            shown = [f for f in blink if f + 1 < len(rows) and rows[f + 1]["oam"]]
+            q["shown"] = len(shown)
+            want(len(shown) in (7, 8), "%s: its blink is not every other frame: %r", name, shown)
+            moved = [(f, s["x"] >> 10) for f, s in sorted(tr.items()) if (s["vy"] >> 24 & 7) == 5][1:]
+            q["moved"] = moved[:1] + moved[-1:]
+            want(len(moved) > 100 and moved[0][1] - moved[-1][1] == moved[-1][0] - moved[0][0],
+                 "%s: held, it does not follow the sprite (moved a pixel a frame): %r", name, q["moved"])
+        wait_still(t, 30)
+        r[soul] = q
+    # the wall: Evil Butcher's bounces back, falls and blinks 50 frames (0x138)
+    hx, hy = him(t)
+    wx = hx - 40
+    r["wall_him"] = (hx, hy, t.read(BG1X, 16) >> 2)
+    floor = next(v for v in (t.read(clip_addr(t, hx // 16 + d, (hy + 8) // 16), 16) for d in (0, 1, -1, 2, -2)) if v)
+    cell = (wx // 16, (hy - 26) // 16)
+    kept = t.read(clip_addr(t, *cell), 16)
+    t.write(clip_addr(t, *cell), 16, floor)
+
+    def keep_away():
+        hx2, hy2 = him(t)
+        keep_on(t, (hx2 + 120) * 4, (hy2 - 120) * 4)
+        t.write(ENEMY + 0x32, 8, 30)
+    _, _, _, rows = throw(p, BUTCHER, 120, 70, keep_away)
+    t.write(clip_addr(t, *cell), 16, kept)
+    tr = knife_track(rows)
+    edge = (cell[0] + 1) * 16                                   # the wall cell's right side + 1
+    hit_f = next((f for f in range(40) if (hx - 6 * (f + 1)) - 6 < edge), None)
+    w = {"hit_f": hit_f, "snd": [(x["f"], hex(x["snd"])) for x in rows[(hit_f or 0):(hit_f or 0) + 2]]}
+    fall = [(f, s["x"] >> 10, s["y"] >> 10) for f, s in sorted(tr.items()) if (s["vy"] >> 24 & 7) == 2]
+    w["fall"] = fall[:3] + fall[-1:]
+    w["last"] = max(tr) if tr else None
+    r["wall"] = w
+    ok_start = hit_f is not None and tr.get(hit_f) and (tr[hit_f]["vy"] >> 24 & 7) == 2 \
+        and (tr[hit_f]["x"] >> 10) - 6 == edge
+    want(ok_start and rows[hit_f]["snd"] == 0x138, "K wall: the knife did not stop at the wall with Aria's 0x138: %r", w)
+    exp, x, y, vy = [], (edge + 6) << 10, (hy - 26) << 10, -2048
+    for i in range(1, 50):
+        x += 1536
+        y += vy
+        vy += 128
+        exp.append((hit_f + i, x >> 10, y >> 10))
+    got = [(f, s["x"] >> 10, s["y"] >> 10) for f, s in sorted(tr.items()) if f > hit_f]
+    want(got[:len(exp)] == exp[:len(got)] and w["last"] == hit_f + 50,
+         "K wall: its fall is not Aria's (1.5 back, 2 up, 0.125 down a frame, 50 frames): %r",
+         (got[:2], exp[:2], w["last"]))
+    wait_still(t, 30)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5b")
@@ -335,6 +456,7 @@ def session(img_path, out, want):
         t.shot(os.path.join(out, "P-end.png"))
         res["S"] = part_s(p, img, want)
         res["D"] = part_d(p, img, want)
+        res["K"] = part_k(p, img, want)
     finally:
         t.close()
     return res

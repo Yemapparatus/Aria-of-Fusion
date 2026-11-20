@@ -912,7 +912,8 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   one he wears (`OUT_DIFF`), 0x03006DCB unused, 0x03006DCC u32 and 0x03006DD0 u16 `reds.c`'s live sprite mask and
   its stamp (moved from 0x03006638); 0x03006DD2-0x03006DFF still free. No tiles, row or patch site: one red soul's
   pictures at a time, as before (15.4: the new set's soul waits for the old one). Mandragora's blast (15.1) is
-  Fusion's own Power Bomb explosion: its BG haze and palettes are Fusion's; nothing of his OBJ.
+  Fusion's own Power Bomb explosion: its BG haze and palettes are Fusion's; nothing of his OBJ. Evil Butcher's and
+  Ripper's knife (15.5): the red souls' tiles and row 2, OAM matrix 31 - slot while it falls (as the bone's).
 - **Round 5, lane O (red souls, `m8-soma-souls.md` 14):** `reds.c` takes lane O's reserve (the two IWRAM rows above:
   per slot a trail, a 16.16 fraction, eight frames' picture numbers and a target; once a frame the sprite slots that
   exist). A soul that makes several objects (the Ghost's two spirits, the Tiny Devil's three blades) takes one spear
