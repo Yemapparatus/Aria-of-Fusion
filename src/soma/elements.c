@@ -24,7 +24,8 @@
  * classes (the Main Deck's zombies and Space Pirates; Space Pirates and Kihunters weak to Curse wherever they are) and
  * bosses (their own rows, or none for those "same as sector"; the other Core-X neutral).
  *
- * State: struct El at IWRAM 0x030067A8-0x030067BF (m3-heroes.md 6; lane W's round-3 reserve). */
+ * State: struct El at IWRAM 0x03006D40-0x03006D5F (m3-heroes.md 6; lane R's round-5 range, the coordinating session's
+ * r5-ram.md). The table itself is ROM (const). */
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed short s16;
@@ -57,7 +58,7 @@ extern const u8 sa_aria_red_souls[];            /* 16 B a soul: +0x0C u16 the el
 #define MAIN_DECK 0
 #define ANY 0xFF
 
-struct El {                 /* at 0x030067A8 */
+struct El {                 /* at 0x03006D40 */
     u8 n;                   /* +0 the last hit's effect index (Aria's 0-6) */
     u8 kind;                /* +1 the last hit: 0 neither, 1 a weakness, 2 resisted */
     u16 weak, res;          /* +2 +4 the last sprite's elements */
@@ -70,9 +71,9 @@ struct El {                 /* at 0x030067A8 */
     u8 cursed;              /* +F the last hit met a Curse weakness */
     u16 atk;                /* +10 the elements of the attack in hand (soma_el_set_attack: boss.c boss_attack reads them) */
     u8 zHits;               /* +12 Zazabi's hits through the rule (boss.c) */
-    u8 pad[5];              /* +13..+17 unused */
+    u8 pad[13];             /* +13..+1F unused */
 };
-#define EL (*(volatile struct El *)0x030067A8)
+#define EL (*(volatile struct El *)0x03006D40)
 
 /* By area (0 the Main Deck, 1-6 the sectors): what every enemy there is weak to and resists (the lead: "Enemy
  * Resistances by sector"; the Main Deck's "other enemies: Weak to sword", 7f62546). */
