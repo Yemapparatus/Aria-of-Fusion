@@ -119,6 +119,13 @@ static u32 nib(u32 off, u32 i) { return (REC[off + i / 2] >> (i & 1 ? 4 : 0)) & 
 
 static void give(u32 kind, u32 i)
 {
+    if (kind == 8) {
+        /* lane C, round 6 (charge.c, m13-charged-swing.md): the seed's "special" things, 0 the charged swing (B1: the
+         * Charge Core-X's spot), a bit of his record's status byte +8 */
+        extern void soma_chg_give(u32 i);
+        soma_chg_give(i);
+        return;
+    }
     if (kind < 4) {
         volatile u8 *c = REC + 0x10 + OWN[kind] + i;
         if (*c < 9)
@@ -240,6 +247,13 @@ static u32 thing_text(u8 *d, u32 kind, u32 i, u32 desc)
 {
     const u8 *p;
     u32 n = 0, c, id;
+    if (kind == 8) {
+        /* lane C, round 6: the station's own things (Aria has no name for them); the same words as the generator's
+         * (tools/soma_pickups.py SPECIAL). 0 the charged swing. */
+        static const char NM[] = "Charged Swing", DS[] = "Hold B to charge; let go to strike as a charged beam";
+        (void)i;
+        return desc ? append(d, 0, (const u8 *)DS, sizeof DS - 1) : append(d, 0, (const u8 *)NM, sizeof NM - 1);
+    }
     if (!desc) {
         n = aria_name(NAME[kind] + i, &p);
         return append(d, 0, p, n);

@@ -17,7 +17,8 @@ soma-pickups-major   bare MARS base (the playtest image's), front end with the h
          Soma yet; lane B is on the bosses): first the Charge Core-X (sprite 0x56, Fusion's beam Core-X code), then
          Arachnus's (sprite 0x3F, the ability Core-X code). Each: the sprite's own collision with him starts the
          absorption, MARS's call there gives the spot's MajorLocations bit (2, then 1), his record gets the seed's
-         thing for "Charge Core-X" (a weapon), then "Arachnus" (an ability soul: its owned nibble and its switch at
+         thing for "Charge Core-X" (since round 6 the charged swing: bit 0 of his record's status byte +8, lane C,
+         m13-charged-swing.md 6; Vjaya before), then "Arachnus" (an ability soul: its owned nibble and its switch at
          +0x13A, as Aria's own), nothing else of it changes, Samus's kit as before, the box's lines its name and kind
          (S-2-charge-box.png, S-3-arachnus-box.png), the chip's record holds it. The write trace is clean.
   samus  New with SAMUS, the same hand-over, door load and pad: MARS's own download (her gEquipment changes, the bit
@@ -57,6 +58,8 @@ def expected_bytes(kind, n):
     """{record offset: added value} for one thing of that kind given to an empty count (as pickups.c give() does)."""
     if kind in OFF:
         return {0x10 + OFF[kind] + n: 1}
+    if kind == "special":
+        return {0x10 + 0x198: 1 << n}     # lane C, round 6: his record's status byte +8 (src/soma/charge.c)
     base = NIB[kind][0]
     if kind == "blue soul":
         n -= 1          # Aria's SoulInventory_GetSoulTotal: blue byte b at nibble b - 1 (m9-soma-menu.md 4), not b

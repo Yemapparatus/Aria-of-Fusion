@@ -529,6 +529,10 @@ static u32 acts_at(s32 ysub, s32 xsub)
     return (*(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8))[c] != 0;
 }
 
+/* Lane C, round 6 (charge.c struct Chg +4): this frame's press of B is a full charge let go (the charged swing), which
+ * swings whatever else is held: UP does not make it the red soul's throw. */
+#define CHG_GO (*(volatile u8 *)0x03006E64)
+
 #define BLADE_LAST ((volatile s16 *)0x030066C0)  /* m8 58: the blade's box last gone over (boss.c struct Fx +0xC) */
 
 /* m8-soma-mode.md 58: a cell the blade's own box passes to Fusion: a block or a tank (mf ClipBehavior 16-52,
@@ -666,15 +670,30 @@ extern void soma_el_froze(void);
 extern void sc_freeze_slot(u32 slot, u32 sound);        /* combat.c: Fusion's Ice Missile freeze (m8 61) */
 extern void soma_snd_hit(u32 n);                        /* sound.c: the hit's element song */
 
+/* Lane C, round 6 (charge.c, docs/design/m13-charged-swing.md): his swing running now counts as Fusion's charged beam:
+ * the charged swing (a full charge let go), or any swing of a heavy weapon (Aria's class 1, m8-soma-bosses.md 8.3).
+ * Lane S's rule for the SA-X's monster ("only damaged by charged weapon strikes") asks this. */
+u32 soma_charged_strike(void)
+{
+    extern u32 soma_chg_on(void);
+    if (!W.t)
+        return 0;
+#ifndef SOMA_CHG_MUT_PLAIN          /* the soma-charge check's breakage: the charged swing is a plain beam */
+    if (soma_chg_on())
+        return 1;
+#endif
+#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
+    return W.cls == CLS_HEAVY;
+#else
+    return 0;
+#endif
+}
+
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
     u32 k, touched = 0, landed = 0, any, armour, el = soma_el_weapon(), fz, n, best = 0;
-#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
-    u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
-#else
-    u8 need = WEAK_BEAM;
-#endif
+    u8 need = soma_charged_strike() ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;   /* charged beam, else beam */
     extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);
     extern void boss_turned(u32 slot);
     extern u32 boss_any_weapon(u32 slot);
@@ -761,6 +780,10 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
+        {
+            extern u32 soma_chg_worth(u32 d);
+            dmg = soma_chg_worth(dmg);      /* Lane C, round 6 (charge.c): a charged swing's worth times Fusion's 5 */
+        }
         /* Lane R, round 6 (numbers.h SOMA_SWING_NUM, m11-soma-elements.md 13): his weapon's hit scaled up on a sprite
          * that is no boss, before the remainder (which stays in SOMA_DMG_OUT_K's unit, as his souls' hits use it) */
 #ifdef SOMA_MUT_SWING_BOSS          /* the soma-swingscale check's breakage: bosses' sprites scaled as well */
@@ -868,7 +891,13 @@ static void swing_start(u32 stance)
     W.t = 1;
     W.hitMask = 0;
     sc_swing_begin(W.cls, stance);
-    { extern void soma_snd(u32 ev); soma_snd(0); }      /* m4 sound (sound.c): the weapon's swing sound and his voice */
+    {
+        /* m4 sound (sound.c): the weapon's swing sound and his voice. Lane C, round 6 (charge.c): the charged swing,
+         * when a full charge was let go, takes Fusion's charged shot's sound in place of the weapon's */
+        extern void soma_snd(u32 ev);
+        extern u32 soma_chg_take(u32 stance);
+        soma_snd(soma_chg_take(stance) ? 21u : 0u);    /* (sound.c SOMA_SND_CHARGED) */
+    }
 }
 
 /* m8-soma-engine-r3 5 (above, at struct Up): a frame of Aria's standing path (on the ground, no direction held, not
@@ -954,7 +983,9 @@ static void swing_step(void)
 {
     W.t = (u8)sc_swing_clock();
     if (!W.t) {
+        extern void soma_chg_swing_over(void);
         *(volatile u8 *)0x03006588 = 0;     /* weapons.c struct Ws +0: no live box */
+        soma_chg_swing_over();              /* lane C (charge.c): a charged swing is over */
         return;
     }
     if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
@@ -981,6 +1012,7 @@ static void swing_step(void)
 #define HER_WEAPON_KEYS (KEY_B | KEY_R | KEY_SELECT)
 static u32 carried_update(void)
 {
+    { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): Samus's code carries him: no charge */
 #ifndef SOMA_MUT_RIDE_KEYS      /* the soma-carried check's deliberate breakage: her code gets every key */
     u16 held = sa_gButtonInput, pressed = sa_gChangedInput;
     u32 req;
@@ -1306,7 +1338,7 @@ static u32 lad_attack(u32 in, u32 nw)
         LAD.lastDir = (u8)(d->direction & (KEY_RIGHT | KEY_LEFT));
         d->direction = (u16)(face ^ (KEY_RIGHT | KEY_LEFT));
     }
-    if (in & KEY_UP) {
+    if ((in & KEY_UP) && !CHG_GO) {
         if (sc_soul_throw(0) == 2) {
             FT.noRed++;
             swing_start(1);
@@ -1984,7 +2016,7 @@ extern void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 groun
  * when the throw is refused, as the ordinary frame's B does (m8 45). */
 static void bd_attack(u32 in)
 {
-    if (in & KEY_UP) {
+    if ((in & KEY_UP) && !CHG_GO) {
         if (sc_soul_throw(1) == 2) {
 #ifndef SOMA_MUT_UPB_NONE
             FT.noRed++;
@@ -2206,6 +2238,7 @@ u32 soma_update(void)
     soma_resolve();
     if (!S.on) {
         BOX[0] = 0;         /* soma-fix: Samus is the hero again: Fusion's own HUD (hud.c restores the labels) */
+        { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): his charge is not hers */
         return sa_SamusUpdate();
     }
     if (nw & 0x0004) {      /* m9 his menu (amenu.c): SELECT pauses on the station's map, as START does for Samus */
@@ -2321,6 +2354,9 @@ u32 soma_update(void)
             S.vy = 0;
             MV.hippo = 0;
             MV.hippoUsed = 0;
+        } else {
+            extern void soma_chg_door(void);
+            soma_chg_door();        /* lane C (charge.c): a charge of 16 or more is full past a door, as Fusion's */
         }
         S.init = 1;
         MV.trail = 0;               /* m5: a room load ends a move's afterimages and the Hippogryph rise */
@@ -2356,24 +2392,36 @@ u32 soma_update(void)
          * goes back to Fusion as SamusUpdate's would (mf SamusUpdatePhysics makes it through the pointer table). */
         PROF_MARK(0);
         u32 req = soma_life_frame();
-        if (req != SPOSE_NONE)
+        if (req != SPOSE_NONE) {
+            extern void soma_chg_drop(void);
+            soma_chg_drop();        /* lane C (charge.c): a pose Fusion runs (his death) keeps no charge */
             return req;
+        }
     }
 #ifndef SOMA_MUT_NO_ZAZABI_GRAB
-    if (ZG.on)
+    if (ZG.on) {
+        extern void soma_chg_drop(void);
+        soma_chg_drop();            /* lane C (charge.c): as Fusion's GRABBED_BY_ZAZABI pose, no charge */
         return zaz_held(d);
+    }
 #endif
 #ifndef SOMA_MUT_YAKUZA_GRAB_DROP
     if (YG.on && d->pose != SPOSE_GRABBED_BY_YAKUZA)
         YG.on = 0;                  /* Samus's code ran the body in between (a swap) and the hold ended there */
-    if (YG.on)
+    if (YG.on) {
+        extern void soma_chg_drop(void);
+        soma_chg_drop();            /* lane C (charge.c): held by Yakuza, no charge (Fusion's grabbed pose) */
         return yak_held(d, nw);
+    }
 #endif
 #ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
     if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
         u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
-        if (om == 1)
+        if (om == 1) {
+            extern void soma_chg_drop(void);
+            soma_chg_drop();        /* lane C (charge.c): the Omega's hold is Fusion's pose lock, which clears hers */
             return SPOSE_NONE;
+        }
         if (om == 2) {
             in = 0;
             nw = 0;
@@ -2467,6 +2515,7 @@ u32 soma_update(void)
         S.frozen--;
         in = 0;
         nw = 0;
+        { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): Fusion's frozen pose, no charge */
         S.move = 0;
         BDC.flag = 0;               /* m8-soma-engine-r3 1 */
         W.t = 0;
@@ -2495,6 +2544,7 @@ u32 soma_update(void)
             BAT.ends++;
         }
         if (bat) {
+            { extern void soma_chg_drop(void); soma_chg_drop(); }  /* lane C (charge.c): a bat swings nothing */
             bat_frame(&x, &y, in, bat);
             swing_step();
             sc_souls_step();
@@ -2518,6 +2568,19 @@ u32 soma_update(void)
         sc_souls_step();
         S.attack = W.t;
         goto placed;
+    }
+
+    {
+        /* Lane C, round 6 (charge.c, docs/design/m13-charged-swing.md): the charge, every frame he moves himself from
+         * here (on a ladder, in a knockback, a slide, a back-dash, a swing, standing, in the air, crouched). A full
+         * charge let go is a press of B for this frame's attack tests (CHG_GO: whatever else is held). Keys withheld
+         * this frame (a pause's first frame, Catoblepas's breath, the Omega's hold) neither count nor let go. */
+        extern u32 soma_chg_frame(u32 in, u32 nw, u32 keys);
+        extern void soma_chg_drop(void);
+        if (S.dying)
+            soma_chg_drop();
+        else if (soma_chg_frame(in, nw, in == sa_gButtonInput))
+            nw |= KEY_B;
     }
 
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
@@ -2601,7 +2664,7 @@ u32 soma_update(void)
             }
             /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: UP+B in a ground swing throws the red soul now
              * (Lane O5: after the frame's slide, so that a body soul's speed set by the throw is its own this frame) */
-            if ((nw & KEY_B) && (in & KEY_UP) && souls_dead_warrior()) {
+            if ((nw & KEY_B) && (in & KEY_UP) && !CHG_GO && souls_dead_warrior()) {
                 W.t = 0;                    /* the blade, its box and the gun's shot go this frame (swing_step) */
                 S.attack = 0;
             }
@@ -2814,7 +2877,7 @@ u32 soma_update(void)
 #endif
         if ((nw & KEY_B) && !locked && !sc_busy() && S.move <= 1) {
             u32 ground = S.grounded && S.vy >= 0;
-            if (in & KEY_UP) {
+            if ((in & KEY_UP) && !CHG_GO) {
 #ifdef SC_MUT_MISSILE      /* the check's deliberate breakage: the old thrown soul, Fusion's missile for 5 MP */
                 if (S.mp >= 5) {
                     S.mp -= 5;
