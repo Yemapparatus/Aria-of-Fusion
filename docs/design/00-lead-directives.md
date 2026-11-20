@@ -2434,3 +2434,85 @@ What this fixes:
 
 - **Arachne's web does its damage and shows its picture**, as in Aria, and freezes nothing (`m8-soma-souls.md` 2's open
   line closed).
+
+## 2026-11-20: the lead's notes from playing round 4; round 5 finished overnight; round 6 planned
+
+The lead played round 4's image (`make samus-mode` a854bd7b) and wrote:
+
+> * We need an on-screen indicator of which Doppelganger loadout is selected (A or B)
+> * Canisters break by touch, ideally they would break by hit
+> * Arachnus's shell doesn't block attacks
+> * Stabilizer shells in Sector 1 don't block attacks
+> * Water has no splash animation
+> * The bulls in sector 1 don't block attacks like they are supposed to
+> * Souls don't make sounds like they are supposed to
+> * Red souls should have their end lag cancelable with backdash
+> * doppelganger should be switchable from the equip menu as well as the soul menu
+> * Can you shrink the text to fit it in one banner or does it have to be two banners sometimes?
+> * Waiter Skeleton and Killer Doll need to attract enemy aggro.
+> * The sound effect of a sword (like the ice puff) should be on hit, not on kill
+> * Serris is really laggy
+> * Sector 4 overall was very laggy
+> * No sound when consuming consumables in the menu
+> * Damage scaling is very off, some things hit for 1dmg, some hit for way too much
+> * bullet souls in midair despawn if the loadout changes, the bullet itself should persist
+> * Galamoth needed to be unequipped and re-equipped after getting it to get it to work
+> * If you access the pause menu in Soma's landing pose, the sound doesn't work
+> * Mandragora should have the power bomb explosion animation to finish it, and it should hit the entire screen
+> * Allow use of catoblepas in midair
+> * Is rune ring working? IT didn't seem to grant increased MP regeneration speed
+> * The Kagos in Sector 5 are supposed to be gone if you have Mandragora (PBs)
+> * Buer killed a Ripper, Rippers are supposed to be immune to everything except Screw Attack
+> * Mandragora is too expensive, make it cost 50MP instead
+> * Make slide break beam-breakable blocks
+> * We need a good charge beam equivalent for bosses. Discuss either a heavy sword requirement and damage allowed (and
+>   what sword are included) OR implementing some sort of charged sword attack
+> * Hippogryph is missing the head bonk animation and sound
+> * Nettori is really laggy
+> * Nettori's plasma beam doesn't block attacks
+> * Soma can't use Mandragora while crouched (he needs to be able to)
+> * Nightmare is super laggy
+> * Skula allows fast water movement, but Panther is still not allowed. Skula needs to allow underwater Panter use.
+>
+> Work on these as well as finishing Round 5 overnight. Begin to plan Round 6 and have that ready to start when I check
+> in tomorrow
+
+What this fixes (each note goes to the lane that owns the code, `m8-orchestration.md` 14; a lane checks first whether
+round 5's branches already changed it, since round 4's image is what the lead played):
+
+- **What blocks Samus's shots blocks his attacks:** Arachnus's shell, Nettori's plasma beam, the Sector 1 bulls
+  (**Reading:** the Motos, whose front turns her beams) and the shells of Sector 1's stabilizers (sprites to be
+  identified). **Reading:** where Fusion turns a beam or missile away (a sprite's immunity, a side, a shell), his
+  swing, thrown weapons and souls are turned away the same way.
+- **Rippers** are hurt only by his Screw Attack (**Reading:** Giant Ghost's body, the soul that breaks Screw Attack
+  blocks), as Fusion's Ripper is hurt only by hers; whatever else Fusion lets act on a Ripper (freezing) to be read.
+- **Damage scaling:** measured first, hit by hit, against the enemies' HP and Aria's own formula; a plain defect is
+  repaired; a balance target the measurement leaves open goes to the lead.
+- **A sword's element sound** (the ice puff) plays on the hit, not on the kill.
+- **Mandragora:** costs 50 MP; ends in the Power Bomb's explosion; hits every enemy on the screen (**Reading:** as a
+  Power Bomb's blast does); usable while he crouches.
+- **The Kagos of Sector 5** are gone once he holds Mandragora (his Power Bombs), as they are for Samus with hers.
+- **Canisters break by a hit** (his swing, thrown weapons and souls), not by touch.
+- **The pickup banner:** shrink the text so that every soul's fits one banner if it can; the lane reports whether any
+  still needs two.
+- **Galamoth** works at once when got, with no unequip and re-equip.
+- **The Doppelganger:** an on-screen mark of the set in use (A or B); switchable from his equip page as well as his soul
+  page; a red soul already thrown keeps flying when the set changes.
+- **Sounds:** souls make Aria's sounds (red, blue and yellow; round 5's lane O built the red souls' songs, not yet in an
+  image the lead played); using a consumable in his menu sounds; the pause menu's sounds work when opened during his
+  landing pose.
+- **Rune Ring:** checked against Aria's MP regeneration and repaired if it does nothing.
+- **Movement:** a red soul's end lag can be cancelled by his back-dash (as in Aria: measure); water splashes as he
+  enters and leaves it; Hippogryph's rise bonks on a ceiling with Aria's picture and sound; with Skula Black Panther
+  works under water; Catoblepas can be used in mid-air; **his slide breaks beam blocks** (and the logic counts it).
+- **Lag:** Serris, Nettori, Nightmare and Sector 4 as a whole are measured (his per-frame cost and Fusion's), the cause
+  found, and repaired.
+- **Waiter Skeleton and Killer Doll draw the enemies:** **Reading:** while the dish or the doll is out, the enemies that
+  go for him go for it instead.
+- **A charge beam equivalent for bosses** is a choice for the lead (a heavy-sword requirement, with how much damage the
+  other weapons may do and which swords count, or a charged sword attack). The options are written up in
+  `m8-orchestration.md` 14 for the lead's answer; nothing is built before it.
+- **Round 5 is finished overnight:** the lanes finish their pieces and these notes, lane I merges them, and
+  **Reading:** "finishing Round 5" includes merging round 5 into `m1/crossing-prototype` and rebuilding
+  `make samus-mode` once the suite is green, as the lead's "Merge and rebuild" ended round 4. Round 6 is planned in
+  `m8-orchestration.md` 14, ready to start on the lead's word.
