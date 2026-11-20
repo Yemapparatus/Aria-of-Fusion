@@ -1,0 +1,112 @@
+# M8 lane E, round 6: the engine pieces (2026-11-20)
+
+Round 6 of the Soma mode (`m8-orchestration.md` 14.3, lane E's row; the lead's answers of 2026-11-20,
+`00-lead-directives.md` "round 6's questions answered"). Lane E, in its own worktree (branch
+`worktree-agent-af3558a46e2db4a53`, from `m1/crossing-prototype` at de4fd15 with lane I's round-6 integration
+`claude/r6-integration-269128` at 0c72e10 and lane O2's `claude/r6-blue-souls-905f04` at 0042bc9 merged in). Each piece
+was measured in Aria first, then built, with a check step and a mutation define that makes it fail. Addresses are
+vanilla unless labelled.
+
+## 1. The back-dash, as in Aria
+
+The lead (2026-11-20): "In Aria, red souls can't be backdash cancelled, however, if a red soul is used in-mid air, the
+player can cancel the landing lag by backdashing upon landing. Implement this as in Aria".
+
+### 1.1 Aria, measured
+
+`tools/spikes/soma-mode/air_throw_land.py` (new): the soma-combat lab's image, New as Soma, every ability soul given, the
+soul given and equipped, a hand-over to the castle room 03-23; a jump, UP+B on a frame of the jump, then one key on a
+frame counted from the landing. Per frame his state (+0x0A), substate, counter, flags (+0x10), animation, place.
+VERIFIED, this session:
+
+- **On the ground a throw takes no L** (round 5's measurement, `m8-soma-engine-r5.md` 14: the spear, Mandragora, the
+  Merman and the Skeleton's bone each run state 2 on frames 0-22 and every L in it is lost).
+- **An air throw is state 2 with animation 49** (not 22) for its 23 frames, as long as he is in the air (thrown on jump
+  frame 10 of a full jump: state 2 on frames 10-32, then 12).
+- **The landing ends it on the landing frame**, whatever is left of it: thrown 2, 18, 20 frames before the landing,
+  state 2 runs to the frame before and the landing frame is state 0 with the landing animation 13 (the same 13 for 38
+  frames as a landing without a throw), flags 0x08100000 in both. With UP held through the landing it shows the stand
+  (0), as any landing with UP held does (`m8-soma-engine-r3.md` 5).
+- **The landing takes every key on its own frame**: L there starts the back-dash on that frame (animation 21, flag
+  0x10000000: Aria's ordinary back-dash of state 0); B the ground swing (state 1, animation 4); A a jump; a direction a
+  walk (the turn, 24). L on the frame before the landing (still in the throw, in the air) does nothing (no back-dash; the
+  Hippogryph neither, though owned). The same with the spear (Winged Skeleton), the Skeleton's bone and Mandragora; a
+  double jump's higher landing the same (no hard landing at that height). Lane O5 found the same for Balore
+  (`m8-soma-souls.md` 40.31).
+- So in Aria there is **no landing lag after an air throw**: the landing cuts the throw short, and the back-dash (or any
+  other move) can start on the landing frame. The lag the lead met on the station was the station's own: its air throw
+  went on after the landing as a ground throw for the rest of its 23 frames (`combat.c` `sc_landed`, ASSUMED there since
+  stage 4, never measured), holding him on the ground; round 5 had let L cancel that (the ground throw, kind 4).
+
+Aria's code (cvaos, read): state 2's handler (0x0801C6D8) has no landing test of its own (its end is the animation's,
+flag 0x200000); the landing comes from the player's collision after it. Not decoded further: the measurement is what
+the station follows.
+
+### 1.2 Built (`combat.c`, `soma.c`)
+
+- `sc_bd_cancel()`: a throw takes no L again (kind 1 only, as round 3 built it). Round 5's rule (kind 4 on the swing's
+  frames) is only under the mutation define `SOMA_MUT_BDC_THROW_ON`.
+- `sc_landed()`: a throw (kind 4 or 5) that is running when he lands ends there (clock 0, kind 0), unless a body soul's
+  pose holds him (lane O5's own landing rule in `soma.c` runs first; struct Body +0). It returns 1 then. The soul thrown
+  flies on. Before: kind 5 became kind 4 and ran on (now only under `SOMA_MUT_THROW_LAND_ON`).
+- `soma.c`, the landing: when `sc_landed` ended a throw, the landing frame is his standing path as an ordinary landing's
+  is (`up_step`), so UP held through it shows the stand, not 13.
+- From the next frame the attack state is over, so his keys are taken as on any frame on the ground: L is the ordinary
+  back-dash (`bd_wanted`, 3.59375 px), B a swing, A a jump, a direction a walk.
+
+**The landing frame.** The station lands a frame earlier than Aria from the same speeds and reads his keys before his
+fall lands him (stage 4, `m4-soma-combat.md` 2.3; `m8-soma-engine-r3.md` 1.7). So the frame on which L starts the
+back-dash is Aria's own landing frame in both worlds (VERIFIED, `air-throw-l`), and on the station's landing frame (one
+before) he already shows the landing with no throw. INFERRED: a jump whose landing falls on the same frame in both
+worlds would lose an L on that frame on the station; none was seen.
+
+### 1.3 The check: `soma-bdcancel` (and `-mars-demo`)
+
+`throw-8` is held to Aria's again: the station's ground throw takes no L on frame 8 (round 5's `STATION_RULE` is gone).
+Five new trials, run in the castle (03-23) and in the station's save room, a short jump (A held 6 frames: 03-23's
+ceiling stops a full one at 38.5 px) with the spear thrown on frame 10:
+
+| Trial | Keys after the throw | Castle (held to the measurement) | Station |
+|---|---|---|---|
+| `air-throw` | none | 49 and state 2 on 10-29, landing 30: state 0, 13 | lands 29 with 13 and no throw; equal from 30 |
+| `air-throw-l` | L on 30 | the back-dash from 30 | the back-dash from 30: animation, sound, travel |
+| `air-throw-l29` | L on 29 | nothing | nothing |
+| `air-throw-b` | B on 30 | the swing (state 1) from 30 | the swing from 30: animation, box |
+| `air-throw-up` | thrown on 27, UP held to 30 | the stand (0) on 30 | the stand on 29 and after |
+
+Every frame is compared (animation, attack state, weapon box, blade, travel, the back-dash's sound) but the station's
+own landing frame when it is the castle's frame before, on which the station must show the landing (or the stand) with
+its throw over. VERIFIED, this session: `soma-bdcancel` PASS and `soma-bdcancel-mars-demo` PASS (about 25 s each).
+
+Mutations (`SOMA_BDC_MUTATE`), each FAIL (VERIFIED, `build/mut-e6-<name>/`):
+
+| Mutation | Define | What it breaks | Result |
+|---|---|---|---|
+| `throw` | `SOMA_MUT_BDC_THROW_ON` | round 5's rule: L cancels a ground throw | FAIL, 3 problems: `throw-8` back-dashes on 8, its sound, 58 differences |
+| `land` | `SOMA_MUT_THROW_LAND_ON` | the air throw runs on after the landing | FAIL, 10 problems: on the landing frame the throw goes on (kind 4, clock 20, 49), no back-dash from 30 |
+| `pose` | `SOMA_MUT_THROW_AIR_22` | the air throw shows 22 | FAIL, 4 problems: 19 differences in each air trial from frame 10 |
+
+Also run after the change, each PASS (vanilla base): `soma-mode`, `soma-carried`, `soma-charge`, `soma-combat`,
+`soma-faults`, `soma-hippo`, `soma-knock`, `soma-ladder`, `soma-mandragora`, `soma-reds`, `soma-reds5`, `soma-reds5b` to
+`soma-reds5f`, `soma-reds6`, `soma-reds-thrower`, `soma-redsouls`, `soma-slime`, `soma-slimehits`, `soma-souldoor`,
+`soma-souls-dk`, `soma-souls-flags`, `soma-souls-red`, `soma-souls-yflags`, `soma-sounds`, `soma-swing`, `soma-uppose`.
+
+## 3. A throw's pose, as in Aria
+
+Lane O5's finding (`m8-soma-souls.md` 40.31 and 40.34): Aria ends any throw's pose on a landing and shows 49 for the
+ordinary throw in the air; the station's ordinary air throw went on as a ground throw after a landing and showed 22 in
+the air.
+
+- **The landing:** section 1 (one change serves both).
+- **49 in the air:** `combat.c` `sc_soul_throw` takes Aria's animation by stance for the ordinary throw too: 22 on the
+  ground, 49 in the air (`AN_THROW_AIR`; Aria's table `soma_a_soul_pose` 0x080E1918 by use type and stance gives 22 and
+  49 for use type 0, read; 49 measured in the castle, 1.1). Its length is the animation's own (`anim_len`): 23 frames,
+  as Aria's state 2 in the air (VERIFIED by `air-throw`: the station's clock 1-19 on frames 10-28 with 49, equal to the
+  castle's frame by frame). A throw from a ladder or a ledge is an air throw (`lad_attack`), so it shows 49 now
+  (INFERRED; Aria has no ladder; `soma-ladder` passes).
+- **Checks that expected the old behaviour:** only `soma-bdcancel`'s `throw-8` (round 5's rule, section 1). No other
+  check asserted the station's 22 in the air or the throw running on after a landing: the 31 throw and movement checks
+  above pass unchanged, `soma-reds5f` (Balore thrown in a jump) among them. Its mutation `bodylandon`
+  (`REDS_MUT_BODY_LAND_ON`) still breaks it (VERIFIED, FAIL in part B): `sc_landed` leaves a body soul's pose to lane
+  O5's rule.
+- Check and mutation: `soma-bdcancel`'s air trials, mutation `pose` (1.3).

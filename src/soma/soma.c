@@ -852,7 +852,7 @@ extern void sc_cancel(void);
 extern u32 sc_busy(void);
 extern u32 sc_swing_clock(void);
 extern void sc_swing_begin(u32 cls, u32 stance);
-extern void sc_landed(u32 cls);
+extern u32 sc_landed(u32 cls);
 extern u32 sc_ground_lock(void);
 extern s32 sc_slow(s32 v);
 extern u32 sc_fr(u32 set);
@@ -3068,12 +3068,15 @@ u32 soma_update(void)
                         BODY.landed++;
                     }
 #endif
-                    sc_landed(W.cls);       /* stage 4: a sword-class swing in the air ends on landing */
+                    /* stage 4: a sword-class swing in the air ends on landing; round 6: any throw does
+                     * (m8-soma-engine-r6.md 1), and that landing frame is then Aria's standing path as an ordinary
+                     * one is (measured: UP held through the landing of a throw shows the stand, not 13) */
+                    u32 thrown = sc_landed(W.cls);
                     W.t = (u8)sc_swing_clock();
                     S.attack = W.t;
                     /* m8-soma-engine-r3 5: Aria's landing frame is already its standing path (the pose on the landing
                      * frame when the count stood at 4, measured); his input was read in the air this frame */
-                    if (!locked && !S.knock && S.move == 0 && !(in & (KEY_LEFT | KEY_RIGHT)))
+                    if ((!locked || thrown) && !S.knock && S.move == 0 && !(in & (KEY_LEFT | KEY_RIGHT)))
                         up_step(in, 0);
                 }
             } else if (was) {

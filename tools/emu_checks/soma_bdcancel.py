@@ -27,11 +27,22 @@ Trials (all facing left, so the back-dash runs right; P the press of B on frame 
   hammer-30    a heavy swing, L after its weapon is gone but while the attack state runs
   lance-12, gun-5   the thrust and the gun (whose flying shot's box goes too)
   crouch-6, air-6, up-l-6   L does nothing: crouched, in the air, with UP held
-  throw-8      L on frame 8 of a red soul's throw (the spear, thrown on frame 0): in Aria nothing; on the station the
-               lead's rule over Aria's (2026-11-20, "Red souls should have their end lag cancelable with backdash";
-               m8-soma-engine-r5.md 14): the throw takes L as Aria's ground swing does. The station is held to the
-               castle's throw-8 up to frame 7 and, from frame 8, to the castle's cancel-6 from its frame 6 (the
-               back-dash out of a cancel: animation, sound, travel); its spear flies on through the cancel
+  throw-8      L on frame 8 of a red soul's throw (the spear, thrown on frame 0): nothing, as Aria (round 6, the lead,
+               2026-11-20: "In Aria, red souls can't be backdash cancelled"; m8-soma-engine-r6.md 1; round 5's rule,
+               which cancelled it, is gone)
+  air-throw    round 6 (the lead: "if a red soul is used in-mid air, the player can cancel the landing lag by
+               backdashing upon landing. Implement this as in Aria"; m8-soma-engine-r6.md 1): a short jump (A held 6
+               frames: 03-23's ceiling stops a full one), the spear thrown on frame 10, nothing more: Aria's air throw
+               (state 2, animation 49) ends on the landing frame (30), which shows the landing (13) and takes keys as
+               any landing does
+  air-throw-l  the same, L on the castle's landing frame: the back-dash from that frame (Aria's ordinary one)
+  air-throw-l29  L on the frame before it, still in the throw in the air: nothing
+  air-throw-b  B on the landing frame: the ground swing from that frame
+  air-throw-up  the spear thrown on frame 27, UP held on through the landing: the landing frame shows the stand (0), not
+               13, as any landing with UP held does (m8-soma-engine-r3.md 5)
+  The air trials run in Sector 1's save room. Aria lands on frame 30; the station lands from the same speeds a frame
+  earlier (stage 4, m4-soma-combat.md 2.3: it reads his keys before his fall lands him, Aria after), so its landing
+  frame may be 29 and that frame alone is not compared; from Aria's landing frame on every frame is.
   out-3        B on frame 3 of a back-dash: the swing starts at once, the back-dash's speed sliding to rest under it
   out-flag-6   B and L on frame 0, L again on frame 6: nothing (a swing begun with a back-dash is not cancelled)
   out-end-26   B on the back-dash's last frame (26), L on frame 30: cancelled (the back-dash had ended)
@@ -42,7 +53,10 @@ Mutations (SOMA_BDC_MUTATE, a build define of the unit; the check must fail):
   none   SOMA_MUT_BDC_NONE: the station as before (L ignored during a swing, B ignored during a back-dash)
   speed  SOMA_MUT_BDC_SPEED: the cancel's back-dash starts at the ordinary back-dash's 3.59375 px a frame
   flag   SOMA_MUT_BDC_FLAG: no back-dash flag (a swing begun with a back-dash is cancelled by L)
-  throw  SOMA_MUT_BDC_THROW_NONE: L does nothing during a throw, as in Aria and before round 5
+  throw  SOMA_MUT_BDC_THROW_ON: round 5's rule: L cancels a ground throw (fails throw-8)
+  land   SOMA_MUT_THROW_LAND_ON: an air throw goes on as a ground throw after its landing, as before round 6 (fails the
+         air-throw trials: no back-dash on the landing, the throw's pose and attack state after it)
+  pose   SOMA_MUT_THROW_AIR_22: the air throw shows the ground throw's 22, as before round 6 (fails the air-throw trials)
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -93,6 +107,11 @@ TRIALS = [
     ("crouch-6", SHORT, ("DOWN", 30), {0: "DOWN+B", 2: "DOWN", 6: "DOWN+L", 7: "DOWN"}, 32),
     ("air-6", SHORT, ("A", 6), {0: "A+B", 2: "none", 6: "L", 7: "none"}, 32),
     ("throw-8", SHORT, None, {0: "UP+B", 2: "none", 8: "L", 9: "none"}, 30),
+    ("air-throw", SHORT, None, {0: "A", 6: "none", 10: "UP+B", 13: "none"}, 50),
+    ("air-throw-l", SHORT, None, {0: "A", 6: "none", 10: "UP+B", 13: "none", 30: "L", 31: "none"}, 50),
+    ("air-throw-l29", SHORT, None, {0: "A", 6: "none", 10: "UP+B", 13: "none", 29: "L", 30: "none"}, 50),
+    ("air-throw-b", SHORT, None, {0: "A", 6: "none", 10: "UP+B", 13: "none", 30: "B", 31: "none"}, 50),
+    ("air-throw-up", SHORT, None, {0: "A", 6: "none", 27: "UP+B", 30: "UP", 31: "none"}, 50),
     ("up-l-6", SHORT, None, {0: "B", 2: "none", 6: "L+UP", 7: "none"}, 32),
     ("out-3", SHORT, None, {0: "L", 2: "none", 3: "B", 4: "none"}, 34),
     ("out-flag-6", SHORT, None, {0: "B+L", 1: "B", 2: "none", 6: "L", 7: "none"}, 32),
@@ -103,17 +122,19 @@ TRIALS = [
 # back-dash's animation (21), None for none in the trial.
 ARIA_BD_FROM = {"same-frame": None, "cancel-1": 1, "cancel-6": 6, "cancel-26": 26, "lost-27": None, "after-28": 28,
                 "hammer-30": 30, "lance-12": 12, "gun-5": 5, "crouch-6": None, "air-6": None, "throw-8": None,
-                "up-l-6": None, "out-3": 0, "out-flag-6": None, "out-end-26": 0, "out-throw-3": 0}
+                "up-l-6": None, "out-3": 0, "out-flag-6": None, "out-end-26": 0, "out-throw-3": 0,
+                "air-throw": None, "air-throw-l": 30, "air-throw-l29": None, "air-throw-b": None, "air-throw-up": None}
 # ... and the castle's state on one frame (1 a swing, 2 a throw): the throws threw, the swings out of a back-dash swung
-ARIA_STATE_AT = {"throw-8": (8, 2), "out-throw-3": (3, 2), "out-3": (3, 1), "same-frame": (0, 1), "out-end-26": (26, 1)}
-AIR_TRIALS = ("air-6",)
-# Round 5 (the lead, 2026-11-20; m8-soma-engine-r5.md 14): trials where the station keeps the lead's rule, not Aria's:
-# name: (the frame of L, the castle trial it follows from then, that trial's frame of L). Up to the frame of L the station
-# is held to the castle's own trial; from it, to the other trial's frames from its own L (shifted), its travel counted
-# from the frame of L.
-STATION_RULE = {"throw-8": (8, "cancel-6", 6)}
+ARIA_STATE_AT = {"throw-8": (8, 2), "out-throw-3": (3, 2), "out-3": (3, 1), "same-frame": (0, 1), "out-end-26": (26, 1),
+                 "air-throw": (29, 2), "air-throw-l": (29, 2), "air-throw-l29": (29, 2), "air-throw-b": (30, 1),
+                 "air-throw-up": (29, 2)}
+AIR_TRIALS = ("air-6", "air-throw", "air-throw-l", "air-throw-l29", "air-throw-b", "air-throw-up")
+# Round 6 (m8-soma-engine-r6.md 1): the air throws. The castle's landing frame (measured, tools/spikes/soma-mode/
+# air_throw_land.py), the throw's frame, and Aria's air throw animation (its table 0x080E1918 by stance: 49 in the air)
+ARIA_THROW_LAND, AN_AIR_THROW, AN_LAND, AN_STAND = 30, 49, 13, 0
+LAND_ANIM = {"air-throw": AN_LAND, "air-throw-l29": AN_LAND, "air-throw-up": AN_STAND}   # the castle's landing frame
 MUTATIONS = {"none": "SOMA_MUT_BDC_NONE", "speed": "SOMA_MUT_BDC_SPEED", "flag": "SOMA_MUT_BDC_FLAG",
-             "throw": "SOMA_MUT_BDC_THROW_NONE"}
+             "throw": "SOMA_MUT_BDC_THROW_ON", "land": "SOMA_MUT_THROW_LAND_ON", "pose": "SOMA_MUT_THROW_AIR_22"}
 
 
 def crc16(b):
@@ -322,7 +343,7 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
             want(equip_a(w), "castle: weapon %d not in his hands", w)
             goto_a(x0)
             t.write(A_MP, 16, 80)
-            if name.startswith("throw") or name.endswith("throw-3"):
+            if "throw" in name:
                 t.run(100)           # the last spear gone
             aria[name] = run_trial(t, plan, before, frames, lambda: aria_frame(t, ptrs, snd))
         block = bytearray(t.mem(ARIA_PLAYER, 0x190))
@@ -387,7 +408,7 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
             t.write(W_WEAPON, 8, w)
             goto_s(sx0)
             t.write(S_MP, 16, 80)
-            if name.startswith("throw") or name.endswith("throw-3"):
+            if "throw" in name:
                 t.run(100)
             forget_bd()
             station[name] = run_trial(t, plan, before, frames, lambda: station_frame(t, ssnd))
@@ -397,14 +418,15 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
              "the canary over 0x%08X-0x%08X was written: %s", CANARY0, CANARY1 - 1, canary.hex())
         # ---- the air trials in Sector 1's save room (the tube's ceiling is too low for a jump: soma-swing's choice)
         want(to_station(SAVE_ROOM), "no station arrival as Soma (save room)")
+        sx_save = t.read(F_X, 16)
         for name, w, before, plan, frames in TRIALS:
             if name not in AIR_TRIALS:
                 continue
             t.write(W_WEAPON, 8, w)
-            t.keys("LEFT")
-            t.run(3)
-            t.keys("none")
-            t.run(45)
+            goto_s(sx_save)          # (round 6: back where the save room's trials began; the back-dashes move him)
+            if "throw" in name:
+                t.write(S_MP, 16, 80)
+                t.run(100)
             forget_bd()
             station[name] = run_trial(t, plan, before, frames, lambda: station_frame(t, ssnd))
         t.shot(os.path.join(out, "B-save-end.png"))
@@ -422,42 +444,16 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
         bd_a = next((f for f, r in enumerate(a) if r["anim"] == 21), None)
         want(bd_a == ARIA_BD_FROM[name], "%s: the castle's back-dash animation starts on frame %r, not %r as measured "
              "(the reference is not what the check was written for)", name, bd_a, ARIA_BD_FROM[name])
-        if name in STATION_RULE:
-            # the station's reference: the castle's own trial up to the frame of L, then the other trial from its L
-            lf, other, lo = STATION_RULE[name]
-            o = aria.get(other)
-            if not o:
-                want(False, "%s: the castle's %s not run", name, other)
-                continue
-            want(all(not r["blade"] and r["box"] is None for r in a), "%s: the castle's throw shows a weapon or a box",
-                 name)
-            ref = [dict(r) for r in a[:lf]]
-            for g in range(lo, lo + frames - lf):
-                r = dict(o[g])
-                r["x"] = a[lf - 1]["x"] + (o[g]["x"] - o[lo - 1]["x"])
-                r["blade"], r["box"] = False, None      # (a throw has no weapon out: the castle's own throw shows none)
-                ref.append(r)
-            c["station_rule"] = {"from": lf, "follows": other, "its_l": lo}
-            # the soul thrown flies on through the cancel: a spear out from the throw's frame after to the frame after
-            # the cancel, moving as before it
-            sx = [r["spear_x"] for r in s]
-            c["spear_x"] = sx[:lf + 4]
-            want(all(r["spears"] for r in s[1:lf + 2]), "%s: no spear out on some frame 1..%d: %r", name, lf + 1,
-                 [r["spears"] for r in s[:lf + 3]])
-            if all(v is not None for v in sx[lf - 2:lf + 2]):
-                want(abs((sx[lf + 1] - sx[lf]) - (sx[lf - 1] - sx[lf - 2])) < 1e-6, "%s: the spear's step changed at "
-                     "the cancel: %r", name, sx[lf - 2:lf + 2])
-            a = ref
         bd_r = next((f for f, r in enumerate(a) if r["anim"] == 21), None)
         bd_s = next((f for f, r in enumerate(s) if r["anim"] == 21), None)
         song_a = [f for f, r in enumerate(a) if SONG_BD in r["songs"]]
         song_s = [f for f, r in enumerate(s) if SONG_BD in r["songs"]]
         c.update(aria_bd_from=bd_r, station_bd_from=bd_s, aria_bd_song=song_a, station_bd_song=song_s)
-        want(bd_s == bd_r, "%s: the station's back-dash animation starts on frame %r, the castle's%s on %r", name,
-             bd_s, " (the lead's rule)" if name in STATION_RULE else "", bd_r)
+        want(bd_s == bd_r, "%s: the station's back-dash animation starts on frame %r, the castle's on %r", name,
+             bd_s, bd_r)
         if name in ARIA_STATE_AT:
             f, st = ARIA_STATE_AT[name]
-            ca = aria[name]                 # (the castle's own trial, not the station's rule)
+            ca = aria[name]
             want(ca[f]["state"] == st, "%s: the castle's state on frame %d is %d, not %d (the reference is not what the "
                  "check was written for)", name, f, ca[f]["state"], st)
         want(song_s == song_a, "%s: the back-dash's sound starts on frames %r on the station, %r in the castle", name,
@@ -477,6 +473,42 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
             want(all(abs(r["x"] - a[0]["x"]) < 1e-6 for r in a) and all(abs(r["x"] - s[0]["x"]) < 1e-6 for r in s),
                  "%s: he moved sideways (castle %r, station %r)", name, [r["x"] - a[0]["x"] for r in a][:12],
                  [r["x"] - s[0]["x"] for r in s][:12])
+        elif name.startswith("air-throw"):
+            # round 6: the castle held to the measurement (its throw in the air with 49 to the frame before its landing,
+            # then the landing taking keys); the station to the castle on every frame but its own landing frame when that
+            # is the castle's frame before (stage 4's one-frame difference), on which its throw must be over already
+            la = next((f for f, r in enumerate(a) if f > 2 and not r["air"]), frames)
+            ls = next((f for f, r in enumerate(s) if f > 2 and r["grounded"]), frames)
+            thr = min(f for f, k in plan.items() if "UP+B" in k)
+            c.update(aria_landing=la, station_landing=ls)
+            want(la == ARIA_THROW_LAND, "%s: the castle lands on frame %d, not %d as measured (the reference is not what "
+                 "the check was written for)", name, la, ARIA_THROW_LAND)
+            want(all(a[f]["anim"] == AN_AIR_THROW and a[f]["state"] == 2 for f in range(thr, min(la, frames))),
+                 "%s: the castle's air throw is not state 2 with %d from frame %d to its landing: %r", name, AN_AIR_THROW,
+                 thr, [(r["state"], r["anim"]) for r in a[thr:la]])
+            if name in LAND_ANIM and la < frames:
+                want(a[la]["state"] == 0 and a[la]["anim"] == LAND_ANIM[name], "%s: the castle's landing frame shows "
+                     "state %d animation %r, not 0 and %d (its throw ended by the landing)", name, a[la]["state"],
+                     a[la]["anim"], LAND_ANIM[name])
+            want(ls in (la - 1, la), "%s: the station lands on frame %d, the castle on %d", name, ls, la)
+            if ls < frames:
+                want(not s[ls]["att"] and s[ls]["anim"] == LAND_ANIM.get(name, AN_LAND), "%s: on the station's landing "
+                     "frame %d the throw goes on (kind %d, clock %d) or it shows %r, not %d", name, ls, s[ls]["kind"],
+                     s[ls]["t"], s[ls]["anim"], LAND_ANIM.get(name, AN_LAND))
+            want(s[thr]["att"] and s[thr]["kind"] == 5, "%s: the station threw nothing in the air on frame %d (kind %d)",
+                 name, thr, s[thr]["kind"])
+            bad = []
+            for f in range(frames):
+                if ls <= f < la:
+                    continue
+                da, ds = a[f]["x"] - a[0]["x"], s[f]["x"] - s[0]["x"]
+                for k in ("anim", "att", "box", "blade"):
+                    if a[f][k] != s[f][k]:
+                        bad.append((f, k, a[f][k], s[f][k]))
+                if abs(da - ds) > 0.5 / PX:
+                    bad.append((f, "travel", round(da, 5), round(ds, 5)))
+            c["differ"] = bad[:20]
+            want(not bad, "%s: %d differences, first %r", name, len(bad), bad[:4])
         else:
             bad = []
             for f in range(frames):

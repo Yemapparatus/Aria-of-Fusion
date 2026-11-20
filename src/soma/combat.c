@@ -103,6 +103,8 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define SOUL_MANDRAGORA 38              /* m8 25: Aria's red soul 37 */
 #define MD_PB_DAMAGE 50                 /* mf ProjectilePowerBombDealDamage: 0x32 a blast */
 #define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
+#define AN_THROW_AIR 49                 /* round 6 (m8-soma-engine-r6.md 3): and in the air (measured, tools/spikes/
+                                         * soma-mode/air_throw_land.py; Aria's table soma_a_soul_pose, use type 0) */
 
 /* The spear as Aria flies it (tools/spikes/soma-combat/spear.py): thrown 12 px in front and 27 px above the feet,
  * 4 px/frame, upward 1 px/frame, 0.125 px/frame^2 down; it stops where its centre comes within 5 px of solid ground
@@ -373,13 +375,14 @@ u32 sc_attacking(void) { return C.t && C.t <= C.n; }
  * swing ends here; its blade, box and shot go with it. Returns 1 if it ended. */
 u32 sc_bd_cancel(void)
 {
-    /* Round 5 (the lead, 2026-11-20: "Red souls should have their end lag cancelable with backdash";
-     * m8-soma-engine-r5.md 14). Aria, measured (tools/spikes/soma-mode/upb_again.py CANCEL=3,41 ABIL=1): L during a red
-     * soul's throw does nothing (the spear's state 2 runs its 23 frames; L on its last is lost; m8-soma-engine-r3 1 had
-     * the same). **Reading:** the lead's rule over Aria's: the ground throw (kind 4) takes L as the ground swing does,
-     * on the same frames, and the soul thrown flies on. */
+    /* Round 6 (the lead, 2026-11-20: "In Aria, red souls can't be backdash cancelled, however, if a red soul is used
+     * in-mid air, the player can cancel the landing lag by backdashing upon landing. Implement this as in Aria";
+     * m8-soma-engine-r6.md 1): a throw takes no L, as Aria (measured in round 5, tools/spikes/soma-mode/upb_again.py
+     * CANCEL=3,41 ABIL=1: the spear's, Mandragora's, the Merman's and the bone's state 2 run their 23 frames, every L
+     * lost). Round 5's rule (the ground throw, kind 4, cancelled on the swing's frames) is gone; an air throw ends at
+     * its landing instead (sc_landed). */
     if ((C.kind != 1
-#ifndef SOMA_MUT_BDC_THROW_NONE     /* the soma-bdcancel check's breakage: the throw is not cancelled, as Aria and before */
+#ifdef SOMA_MUT_BDC_THROW_ON        /* the soma-bdcancel check's breakage: round 5's rule, the ground throw cancelled */
          && C.kind != 4
 #endif
         ) || !C.t || C.t > C.n)
@@ -423,15 +426,31 @@ void sc_swing_begin(u32 cls, u32 stance)
 
 /* He landed (soma.c, the frame the feet reach ground). Sword class: the swing is over, as measured. The other
  * classes go on as a ground swing (Aria changes to the ground animation part-way; that change is not built). */
-void sc_landed(u32 cls)
+u32 sc_landed(u32 cls)
 {
-    if (C.kind == 5) {          /* a throw begun in the air goes on as a ground throw (ASSUMED: not measured) */
+#ifdef SOMA_MUT_THROW_LAND_ON       /* the soma-bdcancel check's breakage: the air throw goes on, as before round 6 */
+    if (C.kind == 5) {
         C.kind = 4;
         C.endAnim = 0xFF;
-        return;
+        return 0;
     }
+#else
+    if ((C.kind == 4 || C.kind == 5) && C.t
+        && !*(volatile u8 *)0x03006DD4) {   /* (soma.c struct Body +0: a body soul's pose has its own landing rule,
+                                             * lane O5's, which runs first) */
+        /* Round 6 (m8-soma-engine-r6.md 1 and 3): Aria ends a throw (its state 2) on the frame he lands, whatever the
+         * soul: the landing (13) shows from that frame and takes his keys as any landing does: L back-dashes, B swings,
+         * A jumps, a direction walks (measured, tools/spikes/soma-mode/air_throw_land.py: the spear, the Skeleton's
+         * bone and Mandragora, thrown 2 to 20 frames before the landing; lane O5 measured the same for Balore).
+         * Before, the throw went on as a ground throw for the rest of its frames (ASSUMED then, not measured). The
+         * soul thrown flies on. Returns 1: soma.c's landing frame is then an ordinary one for his pose. */
+        C.t = 0;
+        C.kind = 0;
+        return 1;
+    }
+#endif
     if (C.kind != 2)
-        return;
+        return 0;
     {
         /* lane W, W2 (weapons.c, m8-soma-weapons.md 12): Aria goes on with the ground animation at the same entry and
          * tick when the weapon's record says so (+0x10 bit 0x2000), whatever its class; otherwise the swing ends */
@@ -452,6 +471,7 @@ void sc_landed(u32 cls)
             C.start = 1;            /* soma_gfx.c: change to it keeping the entry and tick */
         }
     }
+    return 0;
 }
 
 /* True while the attack state holds him on the ground (no walk, turn, jump or crouch change). */
@@ -1267,9 +1287,13 @@ u32 sc_soul_throw(u32 grounded)
     }
     C.hitMask[slot] = 0;
     C.kind = grounded ? 4 : 5;
+#ifdef SOMA_MUT_THROW_AIR_22        /* the soma-bdcancel check's breakage: the ground throw's pose in the air, as before */
     C.anim = AN_THROW;
+#else
+    C.anim = grounded ? AN_THROW : AN_THROW_AIR;    /* round 6 (m8-soma-engine-r6.md 3): Aria's 49 in the air */
+#endif
     C.endAnim = grounded ? 0xFF : 0xFE;
-    C.n = (u8)anim_len(AN_THROW);
+    C.n = (u8)anim_len(C.anim);
     C.t = 1;
 #ifndef REDS_MUT_BODY_NONE          /* the soma-reds5f check's breakage: these souls do not move him (the throw's pose) */
     {
