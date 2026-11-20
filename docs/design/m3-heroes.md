@@ -865,6 +865,12 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   graphics lengths too and takes the two highest free slots (7 and 6 in 20 of 25 canister rooms; slot 1 and row 9 in
   Main Deck room 35; slot 7 alone in Sector 3 room 19; none, so no break, in Main Deck room 69 and Sector 4 rooms 6
   and 28).
+- **His canisters drawn whole** (lane P, round 4, P12, only with `SOMA_PICKUPS`, `m8-soma-pickups.md` 25): IWRAM
+  0x03006500-0x0300651F (`struct Cn`, lane P's round-2 reserve; 0x03006520-0x0300653F still free); eight OBJ tiles of
+  the **lowest** sprite graphics slot the room's set leaves free (its tiles 0x200 + 0x40 slot to + 3 and + 32 to + 35)
+  and that slot's palette row (8 + slot), in a room with a canister spot while it stands; OAM entries before his body's.
+  It shares a slot with the LEVEL UP sign or Shadow Knight (both the highest free) only where the set leaves one slot
+  (Main Deck 35: slot 1; Sector 3 room 19: slot 7): not measured together.
 - **His pickup box** (lane P, round 4, only with `SOMA_PICKUPS`, `m8-soma-pickups.md` 23): every box's text in EWRAM
   0x0201AE80-0x0201AF7F (lane P's, after `struct Cb`; 0x0201AF80-0x0201AFFF the checks' canary; `struct Pk`'s text
   at 0x03006410 is unused since), and colour 15 of the box's own OBJ row (8 + its sprite slot) while his soul's box is

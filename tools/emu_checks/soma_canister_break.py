@@ -16,8 +16,9 @@ units, the test unit hero-probe). One tracer session, about 50 s:
      his position written into its block (6, 10). From the touch, every frame until MARS's box has closed (A pressed
      once it waits): the unit's struct Cb (EWRAM 0x0201A000), the box sprite's pose, the OAM entries in OBJ tiles
      0x3C0-0x3FF, the canister slot's tiles. Judged:
-       - the canister's picture (P6's) gone from the first frame (its slot's tiles 0, Px.broken), its BG block left as
-         MARS's touch leaves it;
+       - the canister (drawn whole as sprites since round 4, P12: struct Cn +0xC its five entries) drawn until the
+         break and gone from its first frame (Px.broken), its tank's BG tiles blank, its BG block left as MARS's touch
+         leaves it;
        - Aria's break song (0xA2, measured in A) started through Fusion's track group 4 on the first frame;
        - eight puffs, on frames 0, 2, ..., 14 (A's spacing), within 4 px of the block's middle, each rising half a
          pixel a frame, drawn from Aria's puff cells;
@@ -291,6 +292,7 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
                          "cam": [t.read(0x03001228, 16) >> 2, t.read(0x0300122A, 16) >> 2],
                          "slot_zero": [not any(t.mem(SLOT_VRAM + 0x80 * k, 0x80)) for k in k_slot],
                          "broken": t.read(PX + 0xC, 8), "souls": souls, "puffs": puffs,
+                         "cn": t.read(0x0300650C, 8),   # round 4, P12: the canister's sprite entries drawn
                          "snd": [t.read(SND + 0x80 + 4 * g, 32) for g in (3, 4)],
                          "sparks_drawn": len([o for o in mine if o["w"] == 8]),
                          "rings": len([o for o in mine if o["w"] == 16])})
@@ -337,10 +339,11 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
         return r
     before, first = rows[k0 - 1], rows[k0]
     r["first"] = {k: first[k] for k in ("on", "held", "slot_zero", "broken", "song", "banner", "snd")}
-    want(before["slot_zero"] and not any(before["slot_zero"]) and first["on"] == 1 and first["slot_zero"]
-         and all(first["slot_zero"]) and first["broken"],
-         "%s: the canister's picture not there until the break, then gone: %r, %r", tag, before["slot_zero"],
-         r["first"])
+    r["first"]["cn"], r["cn_before"] = first["cn"], before["cn"]
+    want(before["cn"] == 5 and first["on"] == 1 and first["slot_zero"] and all(first["slot_zero"]) and first["broken"]
+         and first["cn"] == 0,
+         "%s: the canister (P12: drawn whole as sprites, its BG tiles blank) not there until the break, then gone: "
+         "entries %r, then %r", tag, before["cn"], r["first"])
     want(first["song"] == 0xA2 and first["snd"][1] == header(0xA2),
          "%s: Aria's break song 0xA2 not started through Fusion's group 4 at the break: %r", tag, r["first"])
     # puffs: eight, two frames apart from the first frame, around the block's middle, rising half a pixel a frame

@@ -76,6 +76,8 @@ def main():
                 t.run(40)
                 t.shot(os.path.join(out, "spot-%d-%d.png" % (bx, by)))
                 sp["tank_vram"] = bytes(t.mem(0x06004A00, 0x180)).hex()
+                sp["cn"] = bytes(t.mem(0x03006500, 0x20)).hex()      # pickups.c struct Cn (round 4, P12)
+                sp["bg1_after"] = hex(Q.block(t, 0x08, bx, by))
                 r["spots"].append(sp)
             json.dump(r, open(os.path.join(out, "look.json"), "w"), indent=1)
             print(area, room, json.dumps(r)[:1500])

@@ -1674,3 +1674,63 @@ shot block (6, 32) breaks by a crouched swing (round 3: not by swing, crouch or 
 
 `walk.py` defines `s2b` and `s2c` twice (round 3's legs); the later definitions win and the earlier (room load 2/9)
 are dead. Left as they were.
+
+## 25. P12 (round 4): the canister drawn whole, colour coded
+
+The lead: "The canister graphic is weird looking. If you're not able to reproduce the actual canister, then maybe
+something else that matches the Red/Blue/Yellow/Gray of each soul?" (2026-11-18); "add the canister graphic (color
+coded) - I've noticed that many item check locations are only 1 tile, so let me know if the canister is too big and
+looks off" (2026-11-19).
+
+### 25.1 Measured first
+
+- **P6's picture** was the canister's upper 16 rows in the tank's BG block, every colour put on Aria's row 6 (the
+  spare BG row the item icons need): on the screen an orange round blob on the floor (looked at:
+  `build/test/soma-pickup-pictures/S-0-73-slot0.png` before this piece).
+- **Aria's canister** (00-05, Aria's own, 64 frames read by `soma-pickup-pictures`, VERIFIED): the body is the 8 x 32
+  column of the common sheet at row 8, column 9, drawn twice (the left one flipped) in OBJ row 8, using its colours 1,
+  8, 9, 10, 13 and 15; the soul is the 16 x 16 cell at rows 5-6, columns 9-10, using colours 1, 8, 9 and 10 of its
+  kind's row, one row below the body's top. **The soul turns, it does not sway:** 2 px left of the body's middle
+  unflipped, then 2 px right flipped, two frames each, all 64 frames (section 15.1's "over 64 frames" was wrong: the
+  check now records each frame's offset and flip). In the castle the glass is see-through (Aria's blending; not
+  reproduced here).
+- **The spots** (the room data of the bare MARS base): 9 of the 25 canister spots have a block right above the spot
+  (Main Deck 47, Sector 4 rooms 6 and 28, Sector 3 rooms 6, 19 and 30, Sector 6 rooms 15 and 30, Sector 5 room 33),
+  five of them hidden tanks in walls (Main Deck 47, Sector 4 room 6, Sector 6 rooms 15 and 30, Sector 5 room 33), drawn
+  only once revealed. VERIFIED, read.
+
+### 25.2 Built
+
+`src/soma/pickups.c` (`struct Cn` at IWRAM 0x03006500-0x0300651F, lane P's round-2 reserve unused until now;
+`cn_room`, `cn_prep`, `cn_draw`): while Soma is the hero, the room's canister is drawn whole as sprites, 16 x 32, its
+foot on the spot block's foot (so it rises one block above the spot), from Aria's own sheet and rows in the image:
+the body's two halves as two 8 x 16 cells each (a sprite slot holds two tile rows), the soul in front, turning as
+Aria's. The colours are exact: one palette row holds the body's six (at their own indices) and the soul's four (on
+indices the body leaves). **Colour coded** (**Reading**, for the lead): the soul shows its kind's colours (Aria's rows
+6-9: blue, red, yellow, ability grey), and a canister of several kinds shows each in turn, 64 frames each. Eight tiles
+in the **lowest** sprite graphics slot the room's set leaves free (the highest are the LEVEL UP sign's, lane O2's
+Shadow Knight's and the break's) and that slot's row; the tiles put again every 16 frames (MARS's box and his menu
+may load their own there), the colours every frame. The tank's BG tiles are blank meanwhile (`soma_pk_anim`). Not
+drawn while the spot is hidden, once taken, or from the break's frame on; a room whose set takes every slot keeps P6's
+picture: Main Deck 69 and Sector 4 rooms 6 and 28, whose sets take all eight (19.1), keep P6's half picture.
+
+### 25.3 Checked
+
+**`soma-pickup-pictures`** (its canister steps rewritten): Main Deck 73's canister and the Quarantine Bay's: its slot
+the lowest free (from Fusion's RAM and the graphics lengths), the tank's BG tiles blank, five entries (the soul in
+front) with their foot on the spot's, and, rendered from OAM, OBJ VRAM and the palette, Aria's own canister of the
+castle pixel for pixel (260 pixels, the frame of Aria's with the soul at the same offset; the body in Aria's row 8,
+the soul in the row of the kind it shows); the Quarantine Bay's soul on the other side two frames on. PASS (VERIFIED).
+**Mutation** `canbg` (`SOMA_MUT_PK_CAN_BG`: P6's half picture, as before): FAIL (VERIFIED). `soma-canister-break`
+now wants the canister's entries drawn until the break and none from its frame (it was drawn one frame into the
+break before that fix): PASS (VERIFIED); `soma-canisters-a`, `-b`, `soma-pickup-box`, `soma-quarantine-bay`,
+`soma-pickups-playtest`, `soma-walk`, `soma-pickup-reveal`: PASS (VERIFIED).
+
+### 25.4 For the lead: is it too big at the one-block spots?
+
+Looked at (spike `tools/spikes/soma-pickups/room_look.py`): in Main Deck room 73, an open room, it stands like Aria's
+(`build/soma-pickups/room-look/0-73/zoom.png`); in Sector 3 room 19, a corridor one block high, its upper half lies
+over the ceiling block and the ceiling's layer covers it (only the stand and the soul's lower part show:
+`build/soma-pickups/room-look/3-19/zoom.png`). Nine of the 25 spots have a block right above them. Ways if it looks
+off there: draw only its lower half at such spots, or move the sprite's priority in front of the walls; not built.
+The glass is opaque gold (Aria's own row 8 colours) where the castle shows it see-through by blending.
