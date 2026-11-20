@@ -5,11 +5,13 @@ soma-fixes-1119b  The playtest image (as soma-fixes-1118 builds it). One tracer 
   bat       Main Deck room 8, block 8: the Giant Bat (blue soul 2) given, R, 15 frames, LEFT 20 frames, then R with
             LEFT held and LEFT on: through the change back (Bat +0 phase 3) he goes on left (Aria, measured: 2 px a
             frame through its animation 30 with a direction held; src/soma/soma.c bat_frame).
-  element   The same room, a Hornoad spawned at his chest each frame (soma-balance's way, harmless): one swing each
-            with Mystletain (Aria's weapon 10), Rahab's Sword (11) and the Short Sword (3), the songs he starts
-            followed frame by frame (sound.c SND_LAST): Mystletain's hit starts 166 (Aria's holy hit), Rahab's 165
-            (its ice hit), the Short Sword's neither (no element sound; the station's own as before). Each swing took
-            the Hornoad's health (it landed).
+  element   Sector 2 room 46 (on arrival), a Hornoad spawned at his chest each frame (soma-balance's way, harmless):
+            one swing each with Mystletain (Aria's weapon 10), Rahab's Sword (11) and the Short Sword (3), the songs he
+            starts followed frame by frame (sound.c SND_LAST): Mystletain's hit starts 166 (Aria's holy hit), Rahab's
+            165 (its ice hit), the Short Sword's neither (no element sound; the station's own as before). Each swing
+            took the Hornoad's health (it landed). Round 5 (m11-soma-elements.md): the step moved here from Main Deck
+            room 8, where the station's enemies are now weak to Sword, so that Aria's rule gives these two hits Slash's
+            index (no element song); in Sector 2 (weak to Fire) neither weapon meets a weakness or a resistance.
   fall      Sector 2 room 46 (the shaft after Zazabi): at the top of its longest clear column, an air hit poked as
             soma_hurt makes it (SomaState +3 KNOCK_START, +0x3E the backward kind, Fusion's invincibility timer 50):
             he falls more than 30 frames, the knockback (to his landing and the 34 frames after it) lasts more than
@@ -241,12 +243,11 @@ def session(img, out, want):
         r["room"] = "%d/%d" % (t.read(SW.AREA, 8), t.read(SW.ROOM, 8))
         want(r["room"] == "0/8", "not in Main Deck room 8: %r", r["room"])
         r["bat"] = bat(t, out, want)
-        walk_to(t, 8)
-        r["element"] = element(t, out, want)
         SW.warp(t, 2, door_to(2, 46))
         t.run(30)
         r["room2"] = "%d/%d" % (t.read(SW.AREA, 8), t.read(SW.ROOM, 8))
         want(r["room2"] == "2/46", "not in Sector 2 room 46: %r", r["room2"])
+        r["element"] = element(t, out, want)
         r["fall"] = fall(t, out, want)
         r["cocoon"] = cocoon(t, out, want)
     finally:

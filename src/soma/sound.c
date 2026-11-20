@@ -193,6 +193,37 @@ static void play(u32 id)
 #endif
 }
 
+/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): a hit's element song, by the effect index n that
+ * Aria's rule gave it on the station's table (cvaos sub_0806B7D8 plays entry n of 0x08526D0C for every hit). n below 2
+ * plays nothing: the plain hit (0) and a hit on a Slash weakness (1, Aria's song 158) keep the station's own sounds,
+ * as plain hits did before (m8-soma-mode.md 63). soma.c swing_hit (his weapon) and combat.c attack_box (his souls). */
+#define EL_ASKED (*(volatile u16 *)0x03006D54)  /* elements.c struct El +0x14: the hit song asked last, 0 none */
+#define EL_ASKS (*(volatile u8 *)0x03006D56)    /* +0x16: hits that asked (for the checks: a song may be refused by
+                                                 * InitTrack's priority test while another plays on its player) */
+void soma_snd_hit(u32 n)
+{
+#ifdef SOMA_SND_MUT_ELEMENT     /* the soma-fixes-1119b check's breakage: no element sound, as before 2026-11-19 */
+    return;
+#endif
+#ifdef SOMA_EL_MUT_SND_WEAPON   /* the soma-elements check's breakage: the weapon's own element, as before round 5 */
+    {
+        const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
+        u32 el = (rec[0x10] | (u32)rec[0x11] << 8) & 0x3F, b;
+        n = 0;
+        if (el & 0x20)
+            n = 6;
+        else
+            for (b = 4; b >= 1 && !n; b--)
+                if (el & (1u << b))
+                    n = b + 1;
+    }
+#endif
+    EL_ASKED = (u16)(n >= 2 && n <= 6 ? sa_aria_hit_songs[2 * n + 1] : 0);
+    EL_ASKS++;
+    if (n >= 2 && n <= 6)
+        play(sa_aria_hit_songs[2 * n + 1]);
+}
+
 /* An action of his, on the frame it happens (soma.c). */
 void soma_snd(u32 ev)
 {
@@ -214,16 +245,10 @@ void soma_snd(u32 ev)
          * a hit all of whose elements are resisted keeps 0; the station's enemies have neither yet (the lead: "We
          * will discuss enemy resistances later"), so the weapon's own elements choose. n below 2 plays nothing here:
          * a plain hit keeps the station's own sounds, as before. */
-        const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
-        u32 el = (rec[0x10] | (u32)rec[0x11] << 8) & 0x3F, n = 0, b;
-        if (el & 0x20)
-            n = 6;
-        else
-            for (b = 4; b >= 1 && !n; b--)
-                if (el & (1u << b))
-                    n = b + 1;
-        if (n >= 2)
-            play(sa_aria_hit_songs[2 * n + 1]);
+        /* Lane R, round 5 (elements.c, m11-soma-elements.md): the index is now the one Aria's rule gives the hit on the
+         * station's table (soma_el_n): a resisted hit's 0 plays nothing ("unless they resist ice"). */
+        extern u32 soma_el_n(void);
+        soma_snd_hit(soma_el_n());
 #endif
     } else if (ev == SOMA_SND_JUMP) {
         play(SONG_JUMP);

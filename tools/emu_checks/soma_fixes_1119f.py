@@ -2,8 +2,10 @@
 element its own graphic).
 
 soma-fixes-1119f  The playtest image (as soma-fixes-1118 builds it). One tracer session on a blank chip: New as SOMA,
-  Mina's question, Yes, the station, Main Deck room 8, block 8, facing right; a Hornoad held at his chest (soma-fixes-
-  1119b's element step), its health kept up.
+  Mina's question, Yes, the station, Sector 2 room 46 where he arrives, facing right; a Hornoad held at his chest
+  (soma-fixes-1119b's element step), its health kept up. Round 5 (m11-soma-elements.md): moved from Main Deck room 8,
+  where the station's enemies are now weak to Sword (Aria's rule then gives every Slash weapon Slash's effect); in Sector
+  2 (weak to Fire) the index Aria's rule gives each weapon below is the weapon's own, as the step reads it.
   fx      For each element weapon (Aria's Laevatain 13 flame, Rahab's Sword 11 ice, Vjaya 16 thunder, Kaladbolg 15
           dark, Mystletain 10 holy) and two without one (the Knife 0, the Broadsword 18: the plain effect, n 0, Aria's
           for an enemy with no weak element; the lead: "I do want the plain and slash effects") one swing; from the frame the Hornoad's health falls, per frame, the station's OAM
@@ -28,7 +30,7 @@ from . import _common as C
 from . import adventure_play as AP
 from . import soma_walker as SW
 from .soma_quarantine_bay import build_image
-from .soma_fixes_1118 import walk_to, SPRITES
+from .soma_fixes_1118 import SPRITES
 from .soma_fixes_1119b import door_to, WEAPON, WEAPON_INV, W_WEAPON
 from .soma_exp import C_spawn, HORNOAD
 
@@ -128,7 +130,6 @@ def tiles_ok(t, A, e, p):
 def fx(t, out, want):
     A = Aria()
     r = {}
-    walk_to(t, 8)
     t.keys("RIGHT")
     t.run(1)
     t.keys("none")
@@ -245,11 +246,10 @@ def session(img, out, want):
     p = AP.Play(t, P)
     try:
         SW.to_station(t, p, P)
-        SW.warp(t, 0, door_to(0, 8))
+        SW.warp(t, 2, door_to(2, 46))
         t.run(30)
-        walk_to(t, 8)
         r["room"] = "%d/%d" % (t.read(SW.AREA, 8), t.read(SW.ROOM, 8))
-        want(r["room"] == "0/8", "not in Main Deck room 8: %r", r["room"])
+        want(r["room"] == "2/46", "not in Sector 2 room 46: %r", r["room"])
         r["fx"] = fx(t, out, want)
     finally:
         t.close()

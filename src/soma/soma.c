@@ -595,6 +595,11 @@ static void swing_clip(void)
     if (W.t < p->start || W.t > p->end)
         return;
     swing_box(p, W.t, &l, &r, &t, &b);
+    {
+        extern void soma_el_set_attack(u32 el);
+        extern u32 soma_el_weapon(void);
+        soma_el_set_attack(soma_el_weapon());  /* Lane R: Zazabi's hit takes the weapon's elements */
+    }
     boss_attack(&W.hitMask, l, r, t, b);    /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule (lane W:
                                              * with stage 4's box, as before W2) */
     xe = (sa_gSamusData.direction & KEY_RIGHT) ? r : l;
@@ -635,10 +640,25 @@ static void swing_clip(void)
 
 /* One live frame of the weapon's box (Aria's, weapons.c): the sprites in it. Returns the sprites it touched (whether
  * they took damage or not). */
+/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): the weapon's elements (its record +0x10) against the
+ * station's table by Aria's rule, on the swing's worth before the scale; the hit's effect and sound by the index the
+ * rule gives. Milican's Sword (the petrify element, Stone 0x100): a sprite weak to freezing is frozen as Fusion's Ice
+ * Missile freezes it, as combat.c attack_box's ON_FREEZE does for Catoblepas and Cockatrice (m8-soma-mode.md 61; the
+ * lead, 2026-11-19: "Petrify weapons functions as Ice does"). */
+#define EL_STONE 0x100
+#define WEAK_FREEZE 0x40                /* mf WEAKNESS_CAN_BE_FROZEN */
+extern u32 soma_el_weapon(void);
+extern u32 soma_el_worth(u32 slot, u32 atk, u32 d);
+extern u32 soma_el_bonus(u32 slot);
+extern u32 soma_el_n(void);
+extern void soma_el_froze(void);
+extern void sc_freeze_slot(u32 slot, u32 sound);        /* combat.c: Fusion's Ice Missile freeze (m8 61) */
+extern void soma_snd_hit(u32 n);                        /* sound.c: the hit's element song */
+
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
-    u32 k, touched = 0, landed = 0, any, armour;
+    u32 k, touched = 0, landed = 0, any, armour, el = soma_el_weapon(), fz, n, best = 0;
 #ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
 #else
@@ -676,9 +696,14 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
         armour = sp[0x34] & ((1 << 3) | (1 << 6));
+        fz = 0;
+#ifndef SOMA_EL_MUT_NO_PETRIFY      /* the soma-elements check's breakage: Milican's Sword freezes nothing */
+        if ((el & EL_STONE) && !(sp[0x34] & (1 << 6)))
+            fz = weak & WEAK_FREEZE;        /* Lane R: what her Ice Missile freezes */
+#endif
         /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
          * demo base has almost no time to spare in his heaviest swings) */
-        if (!armour && ((weak & need) || any || sp[0x1D] == 0x74) && boss_shielded((u32)i, l, r, t, b))
+        if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74) && boss_shielded((u32)i, l, r, t, b))
             continue;
         W.hitMask |= 1u << i;
         touched++;
@@ -686,6 +711,19 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         W.lastSlot = (u8)i;
         /* As Fusion's beam handlers: solid-for-projectiles (bit 3) or immune (bit 6) take nothing. */
         if (armour || !((weak & need) || any)) {
+            if (fz) {
+                /* Lane R (combat.c attack_box's ON_FREEZE, mf ProjectileIceMissileHitSprite): solid for projectiles,
+                 * frozen and not hurt, no sound; weak to freezing alone (a Ripper), frozen and not hurt */
+                if (armour) {
+                    if ((sp[0x2C] & 0x7F) < 2)  /* mf ProjectileSetIsftForSolid */
+                        sp[0x2C] = (u8)((sp[0x2C] & 0x80) | 2);
+                    if (!sp[0x32])
+                        sc_freeze_slot((u32)i, 0);
+                } else
+                    sc_freeze_slot((u32)i, 1);
+                soma_el_froze();
+                continue;
+            }
             W.blocked++;
             if (!armour)
                 boss_not_weak((u32)i);      /* m8 58 (boss.c): a blue X stops as for Samus's beam */
@@ -694,14 +732,43 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if (any)
             boss_any_weapon_hit();
         landed++;
-        {
-            extern void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b);
-            soma_efx_hit((u32)i, l, r, t, b);   /* m8-soma-mode.md 63 (elemfx.c): Aria's element hit graphic */
-        }
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
-        dmg = W.atk + W.frac[i];
+        dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
+        n = soma_el_n();
+        if (n > best)
+            best = n;
+        {
+            extern void soma_efx_hit(u32 slot, u32 n, s32 l, s32 r, s32 t, s32 b);
+            soma_efx_hit((u32)i, n, l, r, t, b);    /* m8-soma-mode.md 63 (elemfx.c): Aria's element hit graphic */
+        }
+        dmg += W.frac[i];
         W.frac[i] = (u8)(dmg % k);
         dmg /= k;
+        dmg += soma_el_bonus((u32)i);       /* Lane R: a Curse weakness's quarter of its health */
+        if (fz) {
+            /* Lane R (combat.c attack_box, m8 61): hurt and frozen; a hit that would kill it unfrozen leaves it 1
+             * health, frozen; a frozen one it kills dies */
+            u32 hp = *(volatile u16 *)(sp + 0x14);
+            if (dmg >= hp && !sp[0x32])
+                dmg = hp - 1;
+            W.lastDmg = (u8)dmg;
+            if (dmg) {
+                sa_ProjecileDealDamage((u8)i, (u16)dmg);
+                W.dealt += dmg;
+                S.hits++;
+                S.lastHitSlot = i;
+            }
+            if (*(volatile u16 *)(sp + 0x14) == 0) {
+                W.kills++;
+                soma_hero_kill((u32)i);
+                continue;
+            }
+            if ((sp[0x2C] & 0x7F) < 17)
+                sp[0x2C] = (u8)((sp[0x2C] & 0x80) | 17);
+            sc_freeze_slot((u32)i, 1);
+            soma_el_froze();
+            continue;
+        }
         W.lastDmg = (u8)dmg;
         if (dmg == 0)
             continue;
@@ -714,10 +781,9 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
         }
     }
-    if (landed) {                           /* the lead, 2026-11-19: the weapon's element sound (sound.c) */
-        extern void soma_snd(u32 ev);
-        soma_snd(13);                       /* sound.c SOMA_SND_ELEMENT */
-    }
+    if (landed)                             /* the lead, 2026-11-19: the weapon's element sound (sound.c); Lane R:
+                                             * the highest index the rule gave this frame's hits */
+        soma_snd_hit(best);
     return touched;
 }
 
