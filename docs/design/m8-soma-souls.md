@@ -1027,3 +1027,45 @@ INT stat souls, section 4); Headhunter's count while he plays (read when `sc_bal
 station counts from his next arrival or menu, INFERRED from where the record is read). **Taken:** IWRAM
 0x030065E9-0x030065EB and 0x030065EE-0x030065F1 (`struct O2` +0x29 kind and stat amounts, +0x2E u16 CON, +0x30 u16
 souls). The swing's first frame now reads no soul record at all (section 12's margin).
+
+## 14. Built (round 5, lane O2): the dive kick breaks beam blocks and rebounds off each (2026-11-19)
+
+The lead (`00-lead-directives.md`, "after round 4": "Yes, breaks blocks but bounces, like candles in aria"; then "Beam
+blocks only"). Code `src/soma/souls.c` (`dk_blocks`, called from `souls_dk_after` before the landing test); check
+`soma-souls-dk` (`-mars-demo`), sessions Q and R; spike `tools/spikes/soma-souls/candle_kick.py`.
+
+**Aria, measured** (VERIFIED, `candle_kick.py`: New as Soma, Kicker and Malphas owned and on, Aria's room request to
+00-03 under its candle, a jump, a double jump, DOWN+A with the candle 4 px to his right and 12 px below his feet):
+the kick from frame 49 (5.102 px a frame); on frame 50 his flags gain 0x80000 (the hit) and the candle goes to its
+breaking state (its +0x0A 1, +0x0D counting down from 40), so the candle breaks; on frame 51 he still moves down by the
+kick's speed (5.27 px), then state 0, vertical speed -3.273, second acceleration -0.125, flags 0x1006 to 0x100A (bit 2
+cleared, bit 3 set: no jump cut). That is the rebound off an enemy of section 10 exactly (VERIFIED, the same figures):
+Aria's candle is met as an enemy is, and the rebound is `sub_08017F94`'s for both.
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- Each frame of a kick, before the landing test, every cell of the kick's box (section 10's two boxes about his feet,
+  mirrored by his facing) whose clip is a beam block (mf ClipBehavior 16-21 and 27-31: the shot blocks, never-reform,
+  reform and no-reform, single or 2 x 2) goes to Fusion's `ClipdataProcess` with the beam's action (`CAA_BEAM`), as his
+  swing's blade passes cells (`soma.c` `swing_clip`); a beam block met is the rebound at the end of the next frame, as a
+  sprite met is (the beam's action breaks every shot block: mf `BlockCheckClipdataAction`, read). No other block is
+  passed to Fusion: bomb, missile, Power Bomb, speed booster, Screw Attack and crumble blocks are floor to him, and no
+  hatch or hidden tank is touched. The box reaches 12 px below his feet, so a block he falls onto is met the frame
+  before he would land on it.
+- The check: the air cell over the floor of Sector 1 room 21 made each kind in turn (a clip value of that behaviour
+  found in the room's own table) and he put on it. The three beam kinds: met on the kick's 4th frame, broken (the cell
+  0), speeds 5224, 5392, 5560, 5728 then -3352, -3120 (1/1024 px; Aria's rebound), one rebound counted. Missile, bomb,
+  bomb reform, Power Bomb, speed booster, Screw Attack: he lands on it (the kick's hard landing), no rebound, the cell
+  unchanged. The room's own 2 x 2 shot block in its floor (blocks 10-11, rows 39-40; vanilla only, the MARS base's room
+  21 has none: its four cells are air there): all four cells break, the same rebound. Session K (the kick's landing)
+  now kicks on plain floor (block 13): it used to kick onto that 2 x 2, which the kick now breaks.
+- **Mutations** (`SOMA_DK_MUTATE`), each recorded failing: `noblocks` (`SOULS_MUT_DK_NO_BLOCKS`: no block breaks; 7
+  problems, `build/mut-dk-noblocks/`), `anyblock` (`SOULS_MUT_DK_ANY_BLOCK`: he rebounds off any block in the box; 19,
+  `build/mut-dk-anyblock/`); the four of section 10 still fail it (`none` 28, `nobounce` 15, `anyair` 8, `norefresh` 3).
+- **Taken:** IWRAM 0x030065D6 (`struct O2` +0x16: beam blocks the kick met, a count). No OBJ tiles, rows or patch sites.
+- **The logic** (lane P, `tools/soma_logic.py`): the kick is a way to break beam blocks where the block is under him
+  or in front of him in the air (after a double jump), which his swing does not reach: told to the session that started
+  this lane for lane P. Not changed here.
+
+Not measured: Aria's kick into a breakable wall (the castle's hidden walls; the lead's rule names beam blocks only).
+Aria's candle drop and the station's: a broken block drops nothing on the station.

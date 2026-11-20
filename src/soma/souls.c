@@ -1422,8 +1422,8 @@ void souls_sk_transfer(void)
  * Officer's recovery set it, landing and the Hippogryph clear it; DOWN + A after a plain jump does nothing there,
  * measured), and so does the station (the lead, 2026-11-19, asked: "Only after double jump"): before it DOWN + A is
  * the air slide where it is built. The station: its box through combat.c sc_kick_box (every
- * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); its blocks are left alone (no rule
- * of the lead's yet). */
+ * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); since round 5 the beam blocks its box
+ * covers break and he rebounds off each (dk_blocks below; the lead: "Beam blocks only"). */
 struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
     u32 mask;               /* +0 the sprites this kick has met */
     u8 on;                  /* +4 kicking */
@@ -1467,6 +1467,66 @@ extern void soma_snd(u32 ev);
 
 u32 souls_dk_on(void) { return DK.on; }
 u32 souls_dk_bounced(void) { return DK.bounced; }
+
+/* Round 5 (m8-soma-souls.md 14; the lead, 2026-11-19: the kick "breaks blocks but bounces, like candles in aria", then
+ * "Beam blocks only"). Aria, measured (tools/spikes/soma-souls/candle_kick.py, the candle of 00-03): the kick meets the
+ * candle on frame N (flags 0x80000, the candle's breaking state from that frame), still moves down by the kick's speed on
+ * N + 1 and then rebounds as off an enemy (-3.273, second acceleration -0.125, flags & ~5 | 8): the same rebound. The
+ * station: each beam block (a shot block of any kind, mf ClipBehavior 16-21 and 27-31) its box covers goes to Fusion's
+ * ClipdataProcess with the beam's action, as his swing's blade does (soma.c swing_clip); a cell that changed broke, and
+ * the rebound follows as off a sprite. No other block kind is passed: bomb, missile, Power Bomb, speed, Screw Attack and
+ * crumble blocks are floor to him. */
+extern volatile u8 sa_gBackgroundsData[];
+extern volatile u8 sa_gTilemapAndClipPointers[];
+extern volatile u8 sa_gCurrentClipdataAffectingAction;
+extern u32 sa_ClipdataProcess(u16 y, u16 x);
+#define DK_BLOCKS (*(volatile u8 *)0x030065D6)           /* struct O2 +0x16: beam blocks the kick broke (diagnostic) */
+#define CAA_BEAM 6
+
+static u32 dk_beam_block(u32 c, const u16 *beh)
+{
+    u32 b;
+    if (!c || (c & 0x8000))
+        return 0;
+    b = beh[c];
+    return (b >= 16 && b <= 21) || (b >= 27 && b <= 31);
+}
+
+/* The beam blocks in l..r, t..b (whole pixels): 1 when one broke. */
+static u32 dk_blocks(s32 l, s32 r, s32 t, s32 b)
+{
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+    s32 cw = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), ch = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+    s32 cx, cy, x0 = l >> 4, x1 = (r - 1) >> 4, y0 = t >> 4, y1 = (b - 1) >> 4;
+    u32 broke = 0;
+#ifdef SOULS_MUT_DK_NO_BLOCKS   /* the soma-souls-dk check's breakage: the kick breaks no block */
+    return 0;
+#endif
+    for (cy = y0 < 0 ? 0 : y0; cy <= y1 && cy < ch; cy++)
+        for (cx = x0 < 0 ? 0 : x0; cx <= x1 && cx < cw; cx++) {
+            u32 c = clip[cy * cw + cx];
+            s32 px = cx * 16 + 8, py = cy * 16 + 8;
+#ifdef SOULS_MUT_DK_ANY_BLOCK   /* the soma-souls-dk check's breakage: he rebounds off any block his box covers */
+            if (c && !(c & 0x8000) && beh[c] >= 16 && beh[c] <= 52) {
+                broke = 1;
+                continue;
+            }
+#endif
+            if (!dk_beam_block(c, beh))
+                continue;
+            px = px < l ? l : px >= r ? r - 1 : px;
+            py = py < t ? t : py >= b ? b - 1 : py;
+            sa_gCurrentClipdataAffectingAction = CAA_BEAM;
+            sa_ClipdataProcess((u16)(py << 2), (u16)(px << 2));
+            broke = 1;                                   /* the beam's action breaks every shot block (mf block.c
+                                                          * BlockCheckClipdataAction: destroy stays TRUE for them); a
+                                                          * reforming one changes its cell from its broken-block entry */
+            DK_BLOCKS++;
+        }
+    sa_gCurrentClipdataAffectingAction = 0;
+    return broke;
+}
 
 /* soma.c, DOWN + A newly pressed in the air (before the air slide and the double jump): 1 when the kick begins. in: the
  * keys held; dir: Fusion's direction word (his facing), set when a direction is held. */
@@ -1526,6 +1586,23 @@ void souls_dk_after(s32 x, s32 y, u32 right)
     if (SS_KNOCK || SS_RIDE || LAD_KIND || BAT_PHASE) {
         DK.on = 0;                                       /* a hit, a ride, a ladder, the bat: the kick is over */
         return;
+    }
+    if (!DK.bounce) {
+        /* round 5: the beam blocks its box covers, before the landing (a block it lands on breaks under him) */
+        if (SS_VX > DK_FAST || SS_VX < -DK_FAST) {
+            bx = 6;
+            by = -8;
+            bw = 20;
+        } else {
+            bx = -6;
+            by = -4;
+            bw = 12;
+        }
+        l = right ? bx : -(bx + bw);
+        if (dk_blocks(x + l, x + l + bw, y + by, y + by + 16)) {
+            DK.bounce = 1;                               /* the rebound at the end of the next frame, as off a sprite */
+            return;
+        }
     }
     if (SS_GROUNDED) {
         DK.on = 0;
