@@ -389,3 +389,16 @@ the playtest image's options (the MARS base, `--samus-mode`, both modes' pickups
 check, its image under build/): PASS, the same castle-against-station comparison as its own images (VERIFIED, this
 session). Section 50's title now says where it was built. If the lead has not seen it in play: a level comes from
 station kills' experience (`m8-soma-mode.md` 20), which is slow at the start.
+
+## 12. The suite
+
+**At 8b3c0ef: `make test JOBS=10`: 201 unit tests OK, 254 of 254 emulator checks PASS, none skipped** (VERIFIED,
+this session; the four new ones included: `soma-vdoor`, `soma-cost`, each also `-mars-demo`). The run before it, on
+386e7d5, had 253 of 254: `soma-water`'s new real-room walk held one still frame (768, 768, 0, 768 ...), which four runs
+alone never showed; its judging now passes over one such frame (8b3c0ef; `fast` still FAILS). `soma-weapon-gfx-mars-demo`, 58.2's known failure at this branch's base, PASSES. The earlier run
+(with the DMA copy of 8.5 on, 0dcfce3) had `soma-boss-charge`, `soma-x-red` and `soma-life-mars` failing: the first two
+are 8.5's, the third section 4's walk (8.4).
+
+New checks: `soma-vdoor`, `soma-vdoor-mars-demo`, `soma-cost`, `soma-cost-mars-demo` (254 emulator checks on this
+branch; the integration's count adds its own). Mutation runs each recorded in its section; their output folders are
+`build/mut-*` in this worktree (removed with the test images at the end of the round).
