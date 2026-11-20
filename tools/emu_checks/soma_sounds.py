@@ -133,7 +133,7 @@ def session(img, out, want, track2, hdr, track3):
         want(len(m) == 1 and m[0]["f"] == 1 and m[0]["src3_ok"] and m[0]["group3"],
              "M: Mandragora's song 223 did not start once on group 3 on the frame after UP+B: %r", r["mandragora"])
         r["mp_after"] = t.read(SOMA_MP, 16)
-        want(r["mp_after"] < 120 - 100, "M: no Mandragora was thrown (MP %d; its cost 110)", r["mp_after"])
+        want(r["mp_after"] < 120 - 40, "M: no Mandragora was thrown (MP %d; its cost 50, Lane O3)", r["mp_after"])
     finally:
         t.close()
     return r

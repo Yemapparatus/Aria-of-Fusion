@@ -45,6 +45,7 @@ sa_sAmmoDigitsGfx               0x083E7A9C  data   fusion   # u8[]: 4-pixel-wide
 sa_gEnergyDigits                0x030008C7  data   fusion   # struct Digits {ones, tens, hundreds, thousands}
 sa_gMaxEnergyDigits             0x030008CB  data   fusion
 sa_gMissileDigits               0x030008CF  data   fusion
+sa_gPowerBombDigits             0x030008D3  data   fusion   # round 5 (hud.c, the Doppelganger's mark in tile 0x7A): mf linker.ld; HudDrawPowerBombs redraws tiles 0x7A-0x7B when it differs
 sa_gFrameCounter8Bit            0x03000BE5  data   fusion   # u8
 sa_SamusUpdateGraphics          0x0800B478  thumb  fusion   # vanilla target of pointer-table word +0x10 (mf SamusUpdateGraphics; SamusUpdateGfx in MARS's mf_u.sym)
 sa_SamusDraw_resume             0x0800C59C  thumb  fusion   # SamusDraw after the 8 bytes the longjump displaces (orig.s)
@@ -224,3 +225,89 @@ soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenG
 soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
 soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
 soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)
+# Lane B, round 5 (docs/design/m8-soma-bosses.md 10; boss.c boss_omega_swipe, soma.c omega_frame): the Omega Metroid. Names
+# and addresses from mf (linker.ld, sprite_util.c, audio_wrappers.c) and MARS's mf_u.sym; the same on every base (MARS
+# patches the routine further in, at MARS address 0x0801006E).
+sa_OmegaSwipe_resume            0x08010030  thumb  fusion   # SpriteUtilTakeDamageFromOmegaMetroidSwiping (0x08010028) after the displaced 8 bytes (boss_orig.s)
+soma_f_secondary_stats          0x082E589E  data   fusion   # mf sSecondarySpriteStats: 4 u16 a secondary sprite, damage at +1
+soma_f_event_counter            0x03000B87  data   fusion   # mf gEventCounter (u8; MARS CurrEvent)
+sa_gPoseLock                    0x03001243  data   fusion   # mf gPoseLock (u8): 0x80 while the Omega Metroid's swipe holds the hero
+sa_ScreenShakeStartVertical     0x0806258C  thumb  fusion   # mf screen_shake.c (duration, intensity)
+sa_SoundPlay                    0x0800270C  thumb  fusion   # mf audio_wrappers.c SoundPlay (u16 sound)
+# ---- Lane O, round 5 (m8-soma-souls.md 14): the red souls after round 4's (reds.c "round 5"), each kind by its record's routine ----
+soma_a_red_ghost_use            0x0802A8D4  thumb  aria     # cvaos SkillGhostUse: the Ghost soul's routine (its record's +0); its spirits sub_0802A49C
+soma_a_red_devil_use            0x08029FB0  thumb  aria     # cvaos SkillTinyDevilUse: the Tiny Devil soul's routine (its record's +0); its blades SkillTinyDevilUpdate 0x08029C68
+soma_a_red_cat_use              0x08025360  thumb  aria     # cvaos SkillStudentWitchUse: the Student Witch soul's routine (its record's +0); its cat runs along the floor
+soma_a_cat_probe                0x084F12BC  data   aria     # the cat's probe table for its room move (cvaos sub_0806C828), s16, as soma_a_th_probe
+soma_a_red_web_use              0x08028EC0  thumb  aria     # cvaos SkillArachneUse: Arachne's and Mudman's routine (their records' +0; +0xE the thrower variant 6 or 7)
+soma_a_red_flea_use             0x080299A0  thumb  aria     # cvaos SkillFleamanUse: the Fleaman soul's routine (its record's +0); its flea hops along the floor
+soma_a_flea_probe               0x084F13BE  data   aria     # the flea's probe table for its room move (cvaos sub_0806C828), s16
+soma_a_red_eagle_use            0x08027A04  thumb  aria     # cvaos SkillAltairUse: the Altair soul's routine (its record's +0); its eagle appears, then flies forward
+sa_f_StopMusicOrSound          0x08004664  thumb  fusion   # mf StopMusicOrSound(track): stops a group's track (as mf SoundStop does; lane O, round 5)
+soma_a_red_beam_use             0x080289B4  thumb  aria     # cvaos SkillBeamSkeletonUse: the Beam Skeleton soul's routine (its record's +0)
+soma_a_red_legion_use           0x0802C0D4  thumb  aria     # cvaos SkillLegionUse: the Legion soul's routine (its record's +0)
+soma_a_red_demon_use            0x0802BF68  thumb  aria     # cvaos SkillDemonLordUse: the Demon Lord soul's routine (its record's +0); its flame SkillFlameDemonUpdate
+soma_a_red_doll_use             0x080277B0  thumb  aria     # cvaos SkillLightningDollUse: the Lightning Doll soul's routine (its record's +0)
+soma_a_red_valk_use             0x08024CBC  thumb  aria     # cvaos SkillValkyrieUse: the Valkyrie soul's routine (its record's +0)
+soma_a_siren_songs              0x084F13A6  data   aria     # the Siren's two songs (u16), one by the chance that picks its frame (cvaos SkillSirenUse)
+soma_a_red_nmare_use            0x0802A9DC  thumb  aria     # cvaos SkillNightmareUse: the Nightmare soul's routine (its record's +0)
+sa_SaXBoss                      0x0801B250  thumb  fusion   # lane S (mirror.c, m12-sax-soma.md): mf SaXBoss, the SA-X boss's AI (the AI table entry 0x0879A59C, every base: its word 0x0801B251 read on vanilla and MARS)
+sa_gSaXData                     0x03001458  data   fusion   # lane S: mf gSaXData (struct SaXData; +0 screenFlag, 0 = SaXUpdateGraphicsAndDraw draws nothing)
+sa_SpriteUtilTakeDamageFromSprite 0x0800FE18 thumb  fusion   # lane S: mf SpriteUtilTakeDamageFromSprite(kbFlag, slot, mult), the entry (the soma unit's longjump to soma_take_damage while the unit is built)
+sa_BgClipSetBg1BlockValueCommon 0x0806C6E4  thumb  fusion   # (value, y block, x block): BG1 from the common tilemap (a revealed block); the same bytes on MARS (lane O2, round 5, Peeping Eye)
+# Round 5, lane E (m8-soma-engine-r5.md 11, bonk.c): Fusion's vertical screen shake, for the Hippogryph's bonk (lane B's
+# branch names the same routine sa_ScreenShakeStartVertical; two names, one address)
+soma_f_screen_shake_v           0x0806258C  thumb  fusion   # mf ScreenShakeStartVertical(duration, intensity)
+# ---- Lane O3, round 5 (m8-soma-souls.md 40): the lead's notes of 2026-11-20 for the red souls, and part 2 ----
+sa_PowerBombExplosionStart      0x080683B4  thumb  fusion   # mf PowerBombExplosionStart(x, y, owner): Fusion's Power Bomb explosion (Mandragora's end, m8-soma-souls.md 40.1)
+sa_gCurrentPowerBomb            0x03000110  data   fusion   # mf struct PowerBomb (+0 animationState, +4 x, +6 y, +8..+F the hitbox)
+soma_a_red_knife_use            0x08023A70  thumb  aria     # cvaos Skill_EvilButcher_Ripper_Use: Evil Butcher's and Ripper's routine (their records' +0; +0xE the knife entry) (m8-soma-souls.md 40.5)
+soma_a_knives                   0x084F128C  data   aria     # the knives' table, 16 B: +0 tiles, +4 palette, +8 sprite (as a soul graphics entry), +0xC the frame
+# ---- Lane O4, round 5 (m8-soma-souls.md 40.7 on): part 2 of the red souls (reds.c "Lane O4"), each kind by its record's routine ----
+soma_a_red_wolf_use             0x080284FC  thumb  aria     # cvaos SkillWerewolfUse: the Werewolf soul's routine (its record's +0)
+soma_a_red_harpy_use            0x0802CC84  thumb  aria     # cvaos SkillHarpyUse: the Harpy soul's routine (its record's +0); its daggers sub_0802CAC0
+soma_a_red_une_use              0x080265C0  thumb  aria     # cvaos SkillUneUse: the Une soul's routine (its record's +0)
+soma_a_une_probe                0x084F13AA  data   aria     # Une's probe table for its room move (cvaos sub_0806C828), s16, as soma_a_th_probe
+soma_a_red_needles_use          0x080280B0  thumb  aria     # cvaos SkillNeedlesUse: the Needles soul's routine (its record's +0)
+soma_a_red_maneater_use         0x0802C6EC  thumb  aria     # cvaos SkillManEaterUse: the Man-Eater soul's routine (its record's +0)
+soma_a_red_ukoback_use          0x0802A0DC  thumb  aria     # cvaos SkillUkobackUse: the Ukoback soul's routine (its record's +0)
+soma_a_red_fishhead_use         0x0802B350  thumb  aria     # cvaos SkillFishHeadUse: the Fish Head soul's routine (its record's +0)
+soma_a_red_dryad_use            0x080282DC  thumb  aria     # cvaos SkillDryadUse: the Dryad soul's routine (its record's +0)
+soma_a_red_biphron_use          0x08028800  thumb  aria     # cvaos SkillBiphronUse: the Biphron soul's routine (its record's +0); its fires sub_080286BC
+soma_a_red_nemesis_use          0x080251F0  thumb  aria     # cvaos SkillNemesisUse: the Nemesis soul's routine (its record's +0)
+soma_a_red_kyoma_use            0x0802BB44  thumb  aria     # cvaos SkillKyomaDemonUse: the Kyoma Demon soul's routine (its record's +0)
+soma_a_red_chrono_use           0x08024950  thumb  aria     # cvaos SkillChronomageUse: the Chronomage soul's routine (its record's +0)
+soma_a_red_millione_use         0x0802B1B8  thumb  aria     # cvaos SkillSkullMillioneUse: the Skull Millione soul's routine (its record's +0); its skulls sub_0802B028
+soma_a_red_flamedemon_use       0x080293C4  thumb  aria     # cvaos SkillFlameDemonUse: the Flame Demon soul's routine (its record's +0); its fireballs sub_080292B4
+soma_a_red_mantle_use           0x0802B9A8  thumb  aria     # cvaos SkillKillerMantleUse: the Killer Mantle soul's routine (its record's +0)
+soma_a_red_gladiator_use        0x0802B4C8  thumb  aria     # cvaos SkillGladiatorUse: the Gladiator soul's routine (its record's +0)
+soma_a_glad_probe               0x084F13C8  data   aria     # the Gladiator's wheel's probe table for its room move (cvaos sub_0806C828), s16
+soma_a_red_disc_use             0x08027340  thumb  aria     # cvaos SkillDiscArmorUse: the Disc Armor soul's routine (its record's +0); its chain sub_08027140
+soma_a_red_kdoll_use            0x08024F38  thumb  aria     # cvaos SkillKillerDollUse: the Killer Doll soul's routine (its record's +0)
+# Lane P, round 5 (m8-soma-pickups.md 32, pickups.c): a canister breaks by his hit, not by his touch
+soma_pk_tile_visited            0x08075CC8  thumb  fusion                # mf MinimapCheckIsTileVisited (x, y blocks): the tank touch's last test (the same on every base)
+soma_pk_spawn_primary           0x0800FBC8  thumb  fusion                # mf SpriteSpawnPrimary (id, roomSlot, gfx, properties, y, x, status): the message box as MARS's touch spawns it
+soma_pk_touch_take              0x0806C3B8  thumb  fusion                # the tank touch after its visited test: the tank taken (gCollectingTank set; the same on every base)
+soma_pk_touch_skip              0x0806C460  thumb  fusion                # the tank touch's next probe point (the same on every base)
+soma_a_witch_sheet              0x081DE95C  data   aria     # Witch's shield, a 16-tile-wide sheet of 4 rows (after a 4-byte header at 0x081DE958; Skill_Witch_GiantGhost_Use loads it, read; lane O2, round 5)
+soma_a_witch_palette            0x0820B59C  data   aria     # its 16 colours (after a 4-byte header at 0x0820B598)
+soma_a_witch_sprite             0x0823693C  data   aria     # its sprite: frames +4 (0-3, one 32 x 32 part each), animations +12 (0: the shield's loop)
+soma_a_bp_sheet                 0x081DC94C  data   aria     # Bone Pillar's pillar and flames, a 16-tile-wide sheet (after a 4-byte header at 0x081DC948; SkillBonePillarUse loads it, read; round 5)
+soma_a_bp_palette               0x0820B50C  data   aria     # its 16 colours (after a 4-byte header at 0x0820B508)
+soma_a_bp_sprite                0x082362B8  data   aria     # its sprite: frames +4 (0 the pillar and a flame's first; 0-7 the flame), animations +12 (0: the flame's 25 frames)
+soma_a_cag_sheet                0x081DC148  data   aria     # Cagnazzo's fist, a 16-tile-wide sheet (after a 4-byte header at 0x081DC144; SkillCagnazzoUse loads it, read; round 5)
+soma_a_cag_palette              0x0820B4E8  data   aria     # its 16 colours (after a 4-byte header at 0x0820B4E4)
+soma_a_cag_sprite               0x082361A4  data   aria     # its sprite: frames +4 (0-14), animations +12 (0: its punches, 40 frames looped)
+soma_a_bg_sheet                 0x0825FB20  data   aria     # Big Golem, a 16-tile-wide sheet (after a 4-byte header at 0x0825FB1C, the soul sheets' form; SkillBigGolemUse loads it, read; round 5)
+soma_a_bg_palette               0x082664BC  data   aria     # its 16 colours (after a 4-byte header at 0x082664B8)
+soma_a_bg_sprite                0x082677B8  data   aria     # its sprite: frames +4 (0-19; 15-19 carry the punch's boxes), animations +12 (0 waiting, 71 frames; 1 the punch, 64)
+# ---- Lane O2c, round 5 (m8-soma-souls.md 27 on): the blue souls after lane O2b's ----
+soma_a_cs_sheet                 0x081E1974  data   aria     # Creaking Skull's neck, a 16-tile-wide sheet of 4 rows (after a 4-byte header at 0x081E1970; SkillCreakingSkullUse loads it, read)
+soma_a_cs_palette               0x0820B674  data   aria     # its 16 colours (after a 4-byte header at 0x0820B670)
+soma_a_cs_sprite                0x0823767C  data   aria     # its sprite: frames +4 (0 the head, two 32 x 32 parts; 1, 2 one each)
+soma_a_cs_records               0x080E1AA8  data   aria     # its scripts' records, 10 B: u16 frames, u16 the bite, u16 an angle for each neck piece (8 records)
+soma_a_cs_frames                0x080E1AF8  data   aria     # u8 the sprite frame of each neck piece by its index (sub_08030754)
+soma_a_cs_radii                 0x080E1AFC  data   aria     # s16 each neck piece's distance from the one before it, by its index (sub_08030754)
+soma_a_pe_sheet                 0x081E096C  data   aria     # Persephone's maid, a 16-tile-wide sheet (after a 4-byte header at 0x081E0968; SkillPersephoneUse loads it, read; lane O2c)
+soma_a_pe_palette               0x0820B62C  data   aria     # its 16 colours (after a 4-byte header at 0x0820B628)
+soma_a_pe_sprite                0x08237464  data   aria     # its sprite: frames +4 (0-3, +8 each frame's box), animations +12 (0: its four frames, 8 each)

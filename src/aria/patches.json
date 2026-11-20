@@ -175,6 +175,43 @@
         "sha1": "61608d18dba49a5170b136a857181933ed9c2eea"
       },
       "why": "Lane D. The pause menu's page-update table, entry 0 (SOULSET, vanilla 0x08048EA5): LEFT or RIGHT on the slot column swaps his sets and redraws the page as its UP and DOWN do; then the vanilla update runs."
+    },
+    {
+      "name": "doppel-equip-init",
+      "at": "0x085254C4",
+      "kind": "word",
+      "symbol": "aria_dg_equip_init",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "ee391867df3af933c1282f7d7876492ff0ab0ec1"
+      },
+      "why": "Round 5, lane M2 (the lead, 2026-11-20: \"doppelganger should be switchable from the equip menu as well as the soul menu\"; m10-doppelganger.md 10). The pause menu's page-init table, entry 1 (EQUIP, vanilla 0x0804A95D): the wrapper runs the vanilla init, then draws the A and B mark of the set he wears, as on SOULSET."
+    },
+    {
+      "name": "doppel-equip-update",
+      "at": "0x085254E0",
+      "kind": "word",
+      "symbol": "aria_dg_equip_update",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "d68faab8fad2d491e002fd22b69acc9da29ddc15"
+      },
+      "why": "Round 5, lane M2. The pause menu's page-update table, entry 1 (EQUIP, vanilla 0x0804AAF1): LEFT or RIGHT on the slot column (state 2) swaps his sets and redraws the page as its own equip redraws it (sub_0804AFD4: names, description, icons, ATT DEF and stats, the slot's list); then the vanilla update runs, for which the press is nothing."
+    },
+    {
+      "name": "doppel-hud",
+      "at": "0x08042E98",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "aria_dg_hud_hook",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 10,
+        "sha1": "9d7b08e4cf1063e5432249a44ac6ab6eecc75075"
+      },
+      "why": "Round 5, lane M2 (the lead, 2026-11-20: \"We need an on-screen indicator of which Doppelganger loadout is selected (A or B)\"; m10-doppelganger.md 10). The HP display's draw (sub_08042E98, the HUD entity's +4, every frame in play; the Samus unit's sm_hud_draw calls it too): the hook re-does its first 8 bytes (push {r4-r7, lr}; mov r7, r8; push {r7}; adds r5, r0, #0), lets aria_dg_hud draw or clear the mark of Soma's set beside the HUD, and resumes at 0x08042EA0. r1-r3 are free at the entry (one argument); r3 is reloaded by the body before it is read. The guard also covers the resume instruction."
     }
   ]
 }

@@ -15,8 +15,9 @@ soma-quarantine-bay   The playtest image (as make samus-mode and the soma-mode c
             base the room's own data has air there (m8-soma-pickups.md 12, measured by the generator).
   before    Two jumps where he stands: A held 10 frames; then A held 10 frames, let go, A again at frame 16. No
             double jump (the Soma unit's djUsed stays 0) and the same top for both.
-  walk      LEFT held, A at each wall: he walks to the tank on his own (the room's two pillars jumped), MARS's touch
-            runs, the box's lines are "Malphas" / "Ability soul" (the unit's text decoded; picture 2-box.png), the
+  walk      LEFT held, A at each wall: he walks to the tank on his own (the room's two pillars jumped); round 5
+            (m8-soma-pickups.md 32: a canister breaks by a hit) three frames standing in its block do not take it,
+            then B: his swing takes it, the box's lines are Malphas's (the unit's text decoded; picture 2-box.png), the
             box closes with A, MARS's collected flag removes the block (clip 0 after); his record: Malphas's owned
             nibble (+0x136 low nibble) 0 -> 1 and its switch (+0x13A bit 2) set, nothing else of his souls; his
             abilities then have bit 2 (double jump); the chip's record holds both.
@@ -51,6 +52,7 @@ SPRITES, SPR = 0x03000140, 0x38
 ABIL, DJ_USED = 0x03006022, 0x03006025            # soma.c state +0x22 abilities, +0x25 double jump spent
 QB_AREA, QB_ROOM, QB_DOOR, QB_X, QB_Y = 0, 71, 167, 6, 9
 MALPHAS = 2                                       # ability soul 2 (the seed's Quarantine Bay row)
+TANK_BLOCK = (6, 9)                               # the seed's block of it (Main Deck room 71)
 
 
 def block(t, layer, x, y):
@@ -145,8 +147,11 @@ def jumps(t):
     return out
 
 
-def walk_to_tank(t, maxf=900):
-    lastx, still, trail = None, 0, []
+def walk_to_tank(t, maxf=900, spot_x=None, on=None):
+    """LEFT (A at a wall) to the tank. Round 5 (m8-soma-pickups.md 32: a canister breaks by a hit, not a touch): with
+    spot_x (its block), once his middle has been in that block for three frames he stops and swings (B); `on` gets
+    the frames he stood in it before the swing (its touch must not take it then)."""
+    lastx, still, trail, inside = None, 0, [], 0
     for f in range(maxf):
         if t.read(LAST_TANK, 16):
             t.keys("none")
@@ -154,6 +159,14 @@ def walk_to_tank(t, maxf=900):
         x = t.read(F_X, 16)
         still = still + 1 if x == lastx else 0
         lastx = x
+        if spot_x is not None and x // 64 == spot_x:
+            inside += 1
+            if inside >= 3:
+                if on is not None and not on:
+                    on.append(inside)
+                t.keys("B" if f % 20 < 2 else "none")
+                t.run(1)
+                continue
         t.keys("LEFT+A" if still >= 4 and f % 30 < 14 else "LEFT")
         t.run(1)
         if f % 30 == 0:
@@ -229,9 +242,11 @@ def soma_quarantine_bay(check="soma-quarantine-bay", base="mars"):
              "a double jump before Malphas: %r", b)
 
         rec0 = bytes(t.mem(REC + 0x10, 0x190))
-        touched, trail = walk_to_tank(t)
-        w = res["walk"] = {"touched_at": touched, "trail": trail}
+        on = []
+        touched, trail = walk_to_tank(t, spot_x=TANK_BLOCK[0], on=on)
+        w = res["walk"] = {"touched_at": touched, "trail": trail, "on_before_swing": on}
         want(touched is not None, "he did not reach the tank walking LEFT: %r", trail[-4:])
+        want(bool(on), "he took the tank before standing on it three frames (round 5: its touch must not take it)")
         if touched is not None:
             w["closed_after"], w["text"] = box(t, os.path.join(out, "2-box.png"))
             t.run(10)

@@ -99,6 +99,10 @@ def main():
                 oam = oam_entries(raw)
                 row["oam"] = [o for o in oam if o["tile"] >= 0x100 and (o["tile"], o["pal"]) not in oam0]
                 row["mtx0"] = [int.from_bytes(raw[i:i + 2], "little", signed=True) for i in (6, 14, 22, 30)]
+                # (round 5, lane O2c) every matrix the new entries name (rotating companions: Creaking Skull's neck)
+                row["mtx"] = {m: [int.from_bytes(raw[(m * 4 + j) * 8 + 6:(m * 4 + j) * 8 + 8], "little", signed=True)
+                                  for j in range(4)]
+                              for m in sorted({(o["a1"] >> 9) & 31 for o in row["oam"] if o["a0"] & 0x100})}
                 if f in allo:
                     row["allo"] = oam
                 out["track"].append(row)

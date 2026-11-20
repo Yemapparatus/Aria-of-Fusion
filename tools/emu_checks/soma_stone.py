@@ -35,7 +35,9 @@ soma-stone  The playtest image (as soma-fixes-1118 builds it). One tracer sessio
            32 x 16 halves), each cell's tiles Aria's sheet's (read from the ROM); OBJ row 2 is the cloud's colours; a
            Hornoad held in the clouds' path at his chest is frozen and hurt, and hurt again 31 frames later. R let go:
            the breath ends that frame, no cloud is drawn on the next, his animation stays 53 two frames (Aria's).
-  air      R held from a jump: no breath in the air (MP kept), and it begins on the frame he lands.
+  air      R held from a jump. Round 5 (the lead, 2026-11-20: "Allow use of catoblepas in midair"): he breathes in
+           the air from the frame R is held, spends MP there, comes down and breathes on after landing (Aria does not:
+           its breath begins on landing, m8-soma-mode.md 61; that was this step's rule before).
   place    The image's own pickup tables (the unit's soma_pk_major and soma_pk_minor, read through its link map): MARS's
            Ice Missiles location (major 11, Sector 5 data room 1) gives Undine, Catoblepas and Cockatrice, and the
            tanks of Sector 2 rooms 25 and 50 give neither. Not played: on the bare MARS base the data room's door
@@ -48,6 +50,7 @@ Mutations (SOMA_STONE_MUTATE; each must make the check fail):
   cato     STONE_MUT_NO_CATO: Catoblepas not built (R does nothing): cato, stand and air fail.
   flat     STONE_MUT_BEAM_FLAT: the beam drawn without its squash: cock's matrix fails.
   cloud    STONE_MUT_CLOUD_FLAT: the clouds drawn unmirrored facing left: cato's pictures fail.
+  ground   SOMA_MUT_CATO_GROUND: the breath on the ground only, as before round 5: air fails.
   place    the image built with the table as before the decision (tools/soma_pickups.py placement(ice_souls=False)):
            place fails.
 """
@@ -73,7 +76,7 @@ import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"freeze": "STONE_MUT_NO_FREEZE", "cock": "STONE_MUT_NO_COCK", "cato": "STONE_MUT_NO_CATO",
-               "flat": "STONE_MUT_BEAM_FLAT", "cloud": "STONE_MUT_CLOUD_FLAT"}
+               "flat": "STONE_MUT_BEAM_FLAT", "cloud": "STONE_MUT_CLOUD_FLAT", "ground": "SOMA_MUT_CATO_GROUND"}
 SOMA_X, SOMA_Y, SOMA_MP = SOMA_S + 4, SOMA_S + 8, 0x03006032
 GROUNDED, ON_SPRITE, MOVE = SOMA_S + 2, SOMA_S + 0x21, SOMA_S + 0x23
 CMB = 0x03006200                  # combat.c struct Cmb: +5 the red soul; spear sp[0] at +0x28 (+0 on, +2 age)
@@ -611,9 +614,14 @@ def air(t, out, want):
     land = next((f for f in range(air_f[-1] + 1, len(rows)) if rows[f][0]), None) if air_f else None
     r.update(air=(air_f[:1] + air_f[-1:]) if air_f else None, land=land,
              breath=[f for f, x in enumerate(rows) if x[1]][:1], mp_air=sorted({x[2] for x in rows if not x[0]}))
-    want(air_f and all(rows[f][1] == 0 for f in air_f) and len(r["mp_air"]) == 1,
-         "air: he breathed or spent MP in the air: %r", r)
-    want(land is not None and r["breath"] == [land], "air: the breath did not begin on the frame he landed: %r", r)
+    # Round 5 (the lead, 2026-11-20: "Allow use of catoblepas in midair"; m8-soma-engine-r5.md 8): he breathes in the
+    # air from the frame R is held (Aria does not: measured, m8-soma-mode.md 61, its breath begins on landing), spends
+    # MP there, still comes down, and breathes on after he lands. Under SOMA_MUT_CATO_GROUND, the rule as before.
+    r["breath_air"] = [f for f in air_f if rows[f][1]]
+    want(air_f and r["breath_air"] and r["breath_air"][0] <= 6 and len(r["mp_air"]) > 1,
+         "air: he did not breathe in the air from the frame R was held (4), spending MP: %r", r)
+    want(land is not None and all(rows[f][1] for f in range(land, min(land + 10, len(rows)))),
+         "air: he did not land, or stopped breathing when he did: %r", r)
     return r
 
 

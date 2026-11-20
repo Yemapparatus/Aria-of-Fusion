@@ -10,7 +10,18 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
      cost is 12), UP+B is his ordinary swing (state 1, animation 4 standing; 8 in the air) and costs nothing; with
      MP 12 and 13 the spear is thrown. On the station: no soul and MP 0 start the ground swing (combat.c's attack
      state kind 1 on the press frame, the swing's animation 4), MP unchanged; MP 80 throws (kind 4, MP 68); a red soul
-     the unit does not have (Ukoback, 28; the Bat until lane O's round 3) does nothing (it would be thrown in Aria).
+     the unit does not have (Weretiger, 36; Ukoback until lane O4, the Bat until lane O's round 3) does nothing (it would be thrown in Aria).
+  F  (round 5, docs/design/m8-soma-engine-r5.md 3.2 and 3.3; one tracer session) UP+B again at the soul's limit, for
+     the Merman (byte 4, one at once: its five drops), the Axe Armor (byte 5: its record allows three, but Aria counts
+     the axe and its two trail copies) and the Bomber Armor (byte 47: two, but Aria counts 2 to 4 for one bomb on its
+     frames 4-52). The castle first, the reference: New with SOMA, room 00-03 (as
+     soma-slimehits), the soul equipped with MP 400; UP+B throws it (MP down by its cost); once his state is 0 again
+     and it is still out (Aria's count of red soul entities, EwramData +0x131BE, not 0), UP+B again: his state 1 (the
+     attack) within 3 frames and MP not lower (measured: the same for Mandragora and the Skeleton's three bones; a press
+     during that swing does nothing; tools/spikes/soma-mode/upb_again.py). Then the station for each: his record with
+     the soul and MP 200 (F_MP: two bombs' worth, so that the count refuses, not MP), the save room; UP+B throws
+     (combat.c's kind 4, the soul's MP); once the attack has ended (kind 0) with its slot still out (struct Spear +0:
+     0x12, 0x14, 0x18), UP+B again: kind 1 (the ground swing) on the press frame, MP not lower, still one out.
   S  New with SOMA, the Winged Skeleton and MP 80; the save room, the left hatch, Sector 1 room 21 (soma-life's walk).
      Its sprite in slot 1 is kept on the spear's centre every frame after UP+B, with its status bit HIDDEN (1 << 13),
      then IGNORE_PROJECTILES (1 << 15) set, then neither: Fusion's projectiles skip a sprite with either bit (mf
@@ -27,6 +38,8 @@ soma-faults           vanilla base; the soma-life image (hero units, the test un
 soma-faults-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_FAULTS_MUTATE): upb (SOMA_MUT_UPB_NONE: UP+B that throws nothing does nothing, as before) fails U;
+full (SOMA_MUT_UPB_FULL_NONE: at the soul's limit UP+B does nothing, round 3's reading of the Merman) and count
+(SOMA_MUT_COUNT_THROWS: a throw counts one against the limit, so a second axe and a second bomb are thrown) fail F;
 skip (SOMA_MUT_SPEAR_ALL: the spear hits every sprite, as before) fails S; num (SOMA_MUT_NUMBERS: the numbers of
 m8-soma-mode.md 46, as before round 4) fails N.
 """
@@ -50,7 +63,15 @@ DIGITS = 0x081C1DF8               # vanilla Aria: the damage number's digit tile
 VISIBLE = 27 - 3                  # Aria: 27 frames, hidden on its 22nd, 24th and 26th
 OUT_N = [None]
 HIDDEN, IGNORE = 1 << 13, 1 << 15
-MUTS = {"upb": "SOMA_MUT_UPB_NONE", "skip": "SOMA_MUT_SPEAR_ALL", "num": "SOMA_MUT_NUMBERS"}
+MUTS = {"upb": "SOMA_MUT_UPB_NONE", "skip": "SOMA_MUT_SPEAR_ALL", "num": "SOMA_MUT_NUMBERS",
+        "full": "SOMA_MUT_UPB_FULL_NONE", "count": "SOMA_MUT_COUNT_THROWS"}
+MERMAN = 4                        # Aria's equipped red soul byte of the Merman (one at once: its five drops)
+# Part F's souls: (name, Aria's equipped byte, struct Spear +0 on the station, MP cost). The Merman's record allows one
+# at once; the Axe Armor's three, but Aria counts the axe and its two trail copies; the Bomber Armor's two, but Aria
+# counts 2 to 4 entities for one bomb on its frames 4-52 (m8-soma-engine-r5.md 3.3).
+F_SOULS = (("merman", MERMAN, 0x12, 14), ("axe", 5, 0x14, 22), ("bomber", 47, 0x18, 80))
+F_MP = 200                        # his MP on the station for part F: two of the Bomber Armor's 80 (the limit, not MP)
+A_ENT, A_COUNT = 0x020004E4, 0x020131BE   # Aria's player entity (+0x0A state), its count of red soul entities
 
 
 def s16(v):
@@ -96,6 +117,93 @@ def session_u(img, out, want, soul, mp, label):
     finally:
         t.close()
     return r
+
+
+def session_f(img, out, want):
+    """F (round 5): UP+B again at a soul's limit, the castle (Aria's own) then the station, for each of F_SOULS."""
+    from .soma_slimehits import castle_room
+    p = Play(img, out, "tmp-f")
+    t = p.t
+    r = {}
+    try:
+        p.new()
+        p.wait_aria()
+        castle_room(t)
+        for name, byte, _kind, _cost in F_SOULS:
+            t.write(V.ARIA_PLAYER + 0xC0 + byte - 1, 8, 1)
+            t.write(V.ARIA_PLAYER + 0x0D, 8, byte)
+            t.write(V.ARIA_PLAYER + 0x20, 16, 400)
+            for _ in range(200):                # what the soul before left out is gone
+                t.run(1)
+                if not t.read(A_COUNT, 8) and t.read(A_ENT + 0x0A, 8) == 0:
+                    break
+            rows, again, mp0 = [], None, t.read(V.ARIA_PLAYER + 0x20, 16)
+            for f in range(70):
+                state, n = t.read(A_ENT + 0x0A, 8), t.read(A_COUNT, 8)
+                if again is None and f >= 4 and state == 0 and n:
+                    again = f
+                press = f < 3 or (again is not None and again <= f < again + 3)
+                t.keys("UP+B" if press else "none")
+                t.run(1)
+                rows.append((f, int(press), t.read(A_ENT + 0x0A, 8), t.read(V.ARIA_PLAYER + 0x20, 16),
+                             t.read(A_COUNT, 8)))
+                if again is not None and f >= again + 8:
+                    break
+            t.keys("none")
+            r["castle-" + name] = {"rows": rows, "again": again, "mp0": mp0}
+        for name, byte, kind, cost in F_SOULS:
+            want(record(p, byte, F_MP) is not None, "F %s: the probe could not write his record", name)
+            p.exit_to(SAVE_ROOM)
+            want(p.fusion_lit(), "F %s: no lit Fusion frame", name)
+            t.keys("LEFT")
+            t.run(2)
+            t.keys("none")
+            t.run(40)
+            rows, again, mp0 = [], None, t.read(SOMA_MP, 16)
+            for f in range(70):
+                k, on = t.read(CMB, 8), t.read(SPEAR0, 8)
+                if again is None and f >= 4 and k == 0 and on:
+                    again = f
+                press = f < 2 or (again is not None and again <= f < again + 2)
+                t.keys("UP+B" if press else "none")
+                t.run(1)
+                rows.append((f, int(press), t.read(CMB, 8), t.read(SOMA_MP, 16),
+                             [t.read(SPEAR0 + 0x18 * i, 8) for i in range(6)]))
+                if again is not None and f >= again + 8:
+                    break
+            t.keys("none")
+            r["station-" + name] = {"rows": rows, "again": again, "mp0": mp0}
+            p.exit_to(0x8001)                       # back to the castle: his record is written from Aria's block
+            p.wait_aria()
+    finally:
+        t.close()
+    return r
+
+
+def judge_f(f, want):
+    for name, byte, kind, cost in F_SOULS:
+        c = f.get("castle-" + name, {})
+        rows, a = c.get("rows", []), c.get("again")
+        thrown = rows and any(x[3] < c["mp0"] for x in rows[:6]) and len(rows) > 5 and rows[5][4] > 0
+        want(thrown and a is not None,
+             "F castle %s: not thrown, or gone before his state was 0 again (the reference is not what the check was "
+             "written for): %r", name, rows[:12])
+        if thrown and a is not None:
+            after = rows[a:a + 3]
+            want(any(x[2] == 1 for x in after) and after[-1][3] >= rows[a - 1][3],
+                 "F castle %s: UP+B at the soul's limit was not the ordinary swing (state 1, MP kept; the reference): "
+                 "%r", name, rows[a - 1:a + 4])
+        s = f.get("station-" + name, {})
+        rows, a = s.get("rows", []), s.get("again")
+        want(rows and rows[0][2] == 4 and s["mp0"] - rows[2][3] in (cost - 1, cost) and kind in rows[1][4],
+             "F station %s: not thrown (kind 4, its %d MP, its slot %#x) from MP %r: %r", name, cost, kind,
+             s.get("mp0"), rows[:4])
+        want(a is not None, "F station %s: the attack had not ended with it still out: %r", name, rows[:40])
+        if a is not None:
+            q = rows[a]
+            want(q[2] == 1 and q[3] >= rows[a - 1][3] and q[4].count(kind) == 1,
+                 "F station %s: UP+B at the soul's limit was not his ground swing (kind 1 on the press frame, MP kept, "
+                 "still one out), as in the castle: %r", name, rows[a - 1:a + 3])
 
 
 def session_s(img, out, want):
@@ -252,10 +360,12 @@ def soma_faults(check="soma-faults", base=None):
             problems.append(msg % a if a else msg)
 
     u = {}
-    # lane O, round 3: the Bat (2) is built now (souls.c); Ukoback (28, canister 12 of m8-soma-souls.md 3) is not
-    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("unbuilt", 28, 80)):
+    # lane O, round 3: the Bat (2) is built now (souls.c); lane O4 built Ukoback (28): Weretiger (36, 40.26) is not
+    for label, soul, mp in (("none", 0, 80), ("nomp", 1, 0), ("throw", 1, 80), ("unbuilt", 36, 80)):
         u[label] = session_u(img, out, want, soul, mp, label)
     res["U"] = u
+    res["F"] = session_f(img, out, want)
+    judge_f(res["F"], want)
     for label in ("none", "nomp"):
         q = u[label]
         want(q["press"]["kind"] == 1 and q["press"]["t"] == 1 and 4 in q["anims"] and q["mp"][1] >= q["mp"][0],

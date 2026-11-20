@@ -169,6 +169,12 @@ record carried the sets (2: and the worn set was taken from it).
 | VRAM (Aria's menu) | BG0 tiles 0x1F8-0x1FB, BG0 map cells (16..18, 0..1) while SOULSET is shown | section 4 |
 | VRAM (his menu) | BG0 tiles 0x2F8-0x2FB, the same cells | section 5 |
 | Save | Soma's record, payload +0x190..+0x197 (record +0x1A0..+0x1A7); no chip row | section 3 |
+| Patch site (Aria), round 5 | 0x0804A95C's and 0x0804AAF0's table words 0x085254C4 and 0x085254E0 (EQUIP's init and update); 0x08042E98, 8 B (guard 10), long jump through r3 (`doppel-hud`); all define AOF_HERO_UNITS | `src/aria/patches.json`, section 10 |
+| VRAM (Aria, in play), round 5 | BG0 tile 0x38 of char base 0 (VRAM 0x06000700-0x0600071F) and BG0 cell (4, 3), while Soma is the hero and the HUD is shown | section 10.1 |
+| VRAM (Aria's menu), round 5 | the mark's tiles and cells of section 4 on the EQUIP page too | section 10.2 |
+| OBJ (his HUD), round 5 | OBJ tile 0x7A (the power-bomb counter's first digit tile) and OAM entry 5, while he is the hero | section 10.1 |
+| VRAM (his menu), round 5 | the mark's tiles and cells of section 5 on his EQUIP page too | section 10.2 |
+| RAM, round 5 | Fusion IWRAM 0x03006E40-0x03006E47 (the station mark's cache, `hud.c`; this lane's round-5 range); struct Dg +5 (station, EQUIP swaps) and +E (castle, EQUIP swaps), bytes the structs already held | section 10 |
 
 ## 7. Checks
 
@@ -237,7 +243,8 @@ a guardian swapped while out, the SOULSET page's VRAM), `castle_pages.py` (the B
 
 - **EQUIP's LEFT and RIGHT.** Built on the soul page only (the directive's Reading). With a set now his weapon, armour
   and accessory too, switching on the EQUIP page as well (and its mark) would be one more table word in the castle and
-  one `else if` on the station. For the lead.
+  one `else if` on the station. For the lead. **Answered** (the lead, 2026-11-20: "doppelganger should be switchable
+  from the equip menu as well as the soul menu"): built, section 10.2.
 - **The castle takes only part of his record.** At a castle arrival only HP, MP (as before) and now the six worn bytes
   and the sets come from his record; whatever else the station changed in his block (souls and items picked up there,
   experience, levels, items used, abilities switched) is not taken back (`crossing.c` soma_native_apply; its comment,
@@ -247,5 +254,120 @@ a guardian swapped while out, the SOULSET page's VRAM), `castle_pages.py` (the B
 - **An item in both sets.** Aria's counts include what he wears (`m9-soma-menu.md` 4), so one Short Sword can be in
   both sets; Dawn of Sorrow's rule was not looked up. ASSUMED acceptable for now.
 - **No feedback in play** but Aria's equip sound 0xF4 (castle and station). Dawn of Sorrow's own feedback was not
-  looked up.
+  looked up. **Since round 5** the letter of the set he wears stands beside the HUD in both worlds (section 10.1).
 - **Not run on hardware**; mGBA 0.10.5 only. The castle rooms of section 4's VRAM measurement are two.
+
+## 10. Round 5, lane M2: the lead's notes of 2026-11-20
+
+The lead played round 4's image and wrote (`00-lead-directives.md`, 2026-11-20): "We need an on-screen indicator of
+which Doppelganger loadout is selected (A or B)" and "doppelganger should be switchable from the equip menu as well as
+the soul menu". Check `soma-menu-r5` (station) and `doppel-castle-r5` (castle), `tools/emu_checks/soma_menu_r5.py`.
+VERIFIED unless marked; addresses vanilla.
+
+### 10.1 The mark beside the HUD
+
+**No convention to copy.** Aria has no equipment sets, so its data holds no mark for one: its HUD sheet (OBJ tiles
+0x80-0x8F, 0xA0-0xAF, 0xC0-0xCF, 0xE0-0xEF in play) has the digits, "-", "+", POISON, CURSE, GUARD, STONE and
+LEVEL UP, and no "A" or "B" (VERIFIED: the tiles dumped in play in 00-00 and looked at). Dawn of Sorrow is not in the
+project's data. So, as the brief says, the mark is small, and **this is what was chosen** (for the lead to judge in
+play):
+
+- **On the station**: the letter of the set he wears ("A" or "B", nothing for the other), in the lettering of his HUD's
+  "HP" and "MP" (5 x 7 glyphs drawn for this project, Fusion's label colours with their outline: `hud.c`), one 8 x 8
+  OBJ right of the MP counter at (0x55, 6), where Samus's power-bomb counter stands (his HUD keeps it off), centred on
+  the counters' height. Seen: `build/test/soma-menu-r5/S-2-hud-B.png` (a yellow "B" after "MP 80").
+- **In the castle**: the same letter in **Aria's own small menu font** (its "A" and "B" are 5 x 7; glyphs 0x08509876,
+  widths 0x080E2EC0), in the HUD's palette row 13 (the row's lightest colour, white, edged in its darkest), in one
+  BG0 cell under the left end of the HUD's bars: cell (4, 3), shown at x 32-39, y 18-25 (BG0 is scrolled up 6 px).
+  Seen: `build/test/doppel-castle-r5/C-2-hud-B.png`.
+
+**Where on the station.** OBJ tile 0x7A is the power-bomb counter's first digit tile (mf `hud.c` HudDrawOam: the
+counter is 16 x 16 at (0x54, 2) on tiles 0x5A-0x5B over 0x7A-0x7B, read); nothing writes it while he is the hero (his
+HUD draws none of the counter; HudUpdateGfx writes only 0x58 and 0x5A's top row and the minimap, read), and
+HudDrawPowerBombs writes 0x7A-0x7B again whenever its digit cache (gPowerBombDigits, 0x030008D3) differs, so on the
+way back to Samus the cache is emptied with the others and Fusion redraws her counter itself (INFERRED from mf
+`hud.c`; not run: no swap back to Samus within one boot exists yet, `m3-heroes.md` 1). The glyph is drawn only when
+it is not already there (the set, the label colours and the xor of the tile's words as drawn are kept at IWRAM
+0x03006E40-0x03006E47): `put_glyph` costs as much as one of his labels, so an ordinary frame adds the tile's eight
+reads and an OAM entry, not a fifth glyph after his four label letters. The HUD's OAM grows from five
+entries to six (`gNextOamSlot` 6; his body and the rest follow, as they follow the HUD's entries now).
+
+**Where in the castle, measured** (spike `tools/spikes/soma-menu/castle_bg0.py`: the soma-combat lab, New as Soma,
+ten castle arrivals, Aria's map and pause menu):
+
+| Where | BG0CNT | What BG0 names | Pixels in char base 0 tiles 0-0x1FF |
+|---|---|---|---|
+| Nine ordinary rooms (00-00, 09-24, 06-34, 04-15, 01-13, 02-13, 10-07, 07-38, 00-29) | 0x1C00 (char base 0, screen block 28); BG1-3 0x1D49, 0x1E4A, 0x1F4B (char base 2) | the HUD's tiles 0x208-0x24C only: rows 0-3 columns 0-12 (rows 1-2 full, rows 0 and 3 five cells: the HP box's tassel 0-3 and the frame's right end), row 4 columns 0-3 | none |
+| 03-23 as the hand-over left it | 0x1C09; mode 1, BG2 alone (0x5E82, char base 0) | (BG0 off) | all |
+| Aria's map (UP+SELECT) | 0x1C40 | tiles 1-0x37, 0x3E-0x27F, 0x325, 0x32E, 0x330-0x331 | one (0x109) |
+| Aria's pause menu | 0x1C04 (char base 1); BG1 0x1D00 (char base 0) | (its own) | 0x00-0xFE (BG1's art), left there on closing |
+
+The frame grows to the right as the bars do (14 columns after the map in 00-00: its right end moved one cell), so
+the mark is put at the left, under the bars' left cap, which no frame width reaches. Its tile is 0x38 (VRAM
+0x06000700): in play nothing else names it, the map does not name 0x38-0x3D, and the menu's art there is replaced as
+soon as play draws the mark again. So the mark is drawn only while BG0CNT is exactly 0x1C00, BG0 is on, no other layer
+shown uses char base 0, and the HP display is not hidden (gEwramData+0x42C bit 5, which Aria's own draw tests); the
+tile is written again whenever it differs, and the cell is emptied when he is not the hero (Samus, Julius) or the
+place is not play. A cell or tile kept in the BG0 map across 60 frames of play stayed as written (VERIFIED: written by
+the tracer in 00-00 and read back; Aria keeps no copy of BG0's map that it copies over VRAM).
+
+**The hook.** Aria has no per-frame hook of the Aria unit in play. The HP display entity's draw (sub_08042E98, the
+entity's +4, every frame in play; the Samus unit's `sm_hud_draw` calls it too, so its pointer is left alone) is entered
+through a long jump over its first 8 bytes (patch `doppel-hud`, through r3, free at the entry): `aria_dg_hud_hook`
+(`doppel.s`) re-does them, calls `aria_dg_hud` (`doppel.c`) and resumes at 0x08042EA0. The glyph is built each frame
+from the font's bytes by bit operations (7 rows) and compared with the tile, which is written only when it differs;
+no RAM of its own.
+
+### 10.2 The EQUIP page
+
+**Castle.** Aria's EQUIP update (sub_0804AAF0, read) on its slot column (page +0xA 2; 0xA is the list) reads only A, B,
+UP and DOWN, as SOULSET's does. Patches `doppel-equip-init` and `doppel-equip-update` put wrappers in the menu's table
+entries 1 (0x085254C4, 0x085254E0): the init draws the mark of section 4 (its tiles and cells are free on EQUIP too:
+section 4's measurement covered EQUIP; seen in `C-4-equip-B.png`, "A B" over the stats panel); the update, on the
+slot column with LEFT or RIGHT newly pressed and nothing that column takes, swaps the sets and redraws the page as
+Aria's own equip redraws it on leaving the list (sub_0804AFD4, read: the slots' names sub_08049F34, the description
+sub_0804A00C, the slots' icons sub_0804A0B4, ATT DEF sub_0804679C(0x16, 2) and STR CON INT LCK sub_080466C8(0x16, 5)),
+with the slot's list rebuilt as its UP and DOWN rebuild it (the list's cursor, top and choice cleared, sub_0804A2A4
+and sub_080462F0), the mark, and Aria's equip sound 0xF4. VERIFIED: `doppel-castle-r5` equip (the worn bytes A's
+again, the panel's ATT his figure as Aria's stats routine computed it, the mark's rows exchanged; `C-5-equip-A.png`
+shows the Knife, Casual Clothes and its icons).
+
+**Station.** His EQUIP (`amenu.c`): LEFT or RIGHT on the slot column calls `soma_dg_equip_swap` (`doppel.c`, the same
+swap, counted at struct Dg +5) and the page redraws, its change committed with the menu's others on closing; the
+mark (`dg_mark`) is drawn on EQUIP too, in the tiles of section 5 (EQUIP's own fields end at 0x2E7). VERIFIED:
+`soma-menu-r5` equip (`S-3-equip-B.png`, `S-4-equip-A.png`).
+
+### 10.3 Checks and mutations
+
+`soma-menu-r5` (station, the playtest image, MARS base) steps hud, select, equip (and rotten, rune: `m9-soma-menu.md`
+9); `doppel-castle-r5` (castle, the demo image) steps hud, select (with Aria's map), equip. Steps and mutations are in
+the module's docstring and `tools/README.md`. Each mutation fails its check at its own step (VERIFIED, run here,
+`SOMA_MENU_R5_MUTATE=NAME python3 tools/test_emu.py --out build/m2-mut/NAME CHECK`):
+
+| Mutation | Define | Fails |
+|---|---|---|
+| `shud` | SOMA_MUT_DG_NO_HUD | soma-menu-r5 hud, select (no OAM entry 5, no letter) |
+| `sequip` | SOMA_MUT_DG_NO_EQUIP | soma-menu-r5 equip (no mark, RIGHT swaps nothing) |
+| `hud` | ARIA_MUT_DG_NO_HUD | doppel-castle-r5 hud, select, and equip's last look at the HUD (cell (4, 3) empty) |
+| `equip` | ARIA_MUT_DG_NO_EQUIP | doppel-castle-r5 equip (no mark, RIGHT swaps nothing, so the HUD still says "B") |
+
+What the checks compare with the games themselves: the castle letter's pixels with Aria's small font read from the
+image and the HUD row's colours from palette RAM; the castle EQUIP's ATT with the figure Aria's stats routine computed.
+The station letter, its place and the mark's cells are compared with what this lane drew (no vanilla mark exists).
+
+### 10.4 Not done, and for the lead
+
+- **The look is this lane's choice** (no convention exists in Aria's data): a single letter, the worn set's, beside
+  each HUD. A two-letter "A B" with the worn one lit (as the menu pages show it) would fit in the same places; for the
+  lead to say after playing.
+- **The castle's special rooms not measured**: the mark is drawn only where the registers say play's HUD layout
+  holds (section 10.1); a room with its own BG0 use under BG0CNT 0x1C00 (a dialogue box, a boss scene) was not
+  looked at beyond the ten rooms. ASSUMED fine where the HUD itself is shown.
+- **Not run on hardware**; mGBA 0.10.5 only. Nobody has played it.
+
+### 10.5 State at the commit
+
+Both checks PASS and the four mutations fail at their own steps (10.3); the suite as `m9-soma-menu.md` 9.8 says (282
+checks with these two; the only failures a load timeout passing alone and lane O's and the boss bot's frame-phase
+checks, now pinned or replaced, 9.6 there). `make samus-mode` fe1be2da3f34a5ea708c9eb5288b86b060c6277c, `make demo`
+7f11ca721c19adfd431782e789854589d9bce395. Nobody has played it.

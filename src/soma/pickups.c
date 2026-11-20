@@ -54,6 +54,32 @@ struct Pk {                 /* at 0x03006400 */
                                                    * EWRAM after struct Cb); 0x0201AF80-0x0201AFFF a canary */
 #define LINE_MAX 26                                  /* characters a line (the box holds about 28 of Fusion's) */
 
+/* Round 5: a canister struck by his hit (soma_pk_clip), the box's small text (small_line). RAM: IWRAM
+ * 0x03006520-0x0300653F, lane P's round-2 reserve after struct Cn (0x03006534-0x0300653F unused). */
+struct Ht {                 /* at 0x03006520 */
+    u8 cans;                /* +00 bit k: room tank slot k is a canister of his (set at the room's load) */
+    u8 pending;             /* +01 slot + 1 of a canister struck: taken at the start of his next update */
+    u8 by;                  /* +02 what struck it: 1 his swing's box, 2 a block test of his */
+    u8 caa;                 /* +03 that test's action (6 beam, 7 bomb, 8 missile, 9 Power Bomb) */
+    u8 takes;               /* +04 canisters taken by a hit */
+    u8 refused;             /* +05 touches of a canister refused */
+    u8 fromHit;             /* +06 the taking under way is a hit's (cb_start moves it to seqHit) */
+    u8 lastBy;              /* +07 what struck the last one taken */
+    u16 tests;              /* +08 block tests of his on a standing canister's blocks */
+    u16 boxes;              /* +0A frames his swing's box overlapped one */
+    u8 lastCaa;             /* +0C the action of the last one taken (0 for the box) */
+    u8 seqHit;              /* +0D the sequence running was begun by a hit (cb_start, from fromHit) */
+    u8 small;               /* +0E round 5 (the box): 0 Fusion's font; 1 the description small; 2 a canister's names */
+    u8 rows;                /* +0F small rows drawn (to 255) */
+    u8 lazy;                /* +10 a hit's taking under way: give_all leaves its commit and the box's text (defer) */
+    u8 defer;               /* +11 bit 0 the box's text, bit 1 the record's commit, still to do (defer_step) */
+    u8 deferFirst;          /* +12 the things' first entry in soma_pk_things (by twos), as PK.first */
+    u8 deferN;              /* +13 how many */
+    u8 deferAt;             /* +14 Fusion's frame counter at the last step: one step a frame */
+    u8 pad2[11];
+};
+#define HT (*(volatile struct Ht *)0x03006520)
+
 #define SOMA_ON       (*(volatile u8 *)0x03006000)
 #define SH_RECVALID   (*(volatile u8 *)0x03006122)   /* hero.c SomaHero +2 */
 #define REC           ((volatile u8 *)0x0203E800)    /* hero.c: his record; Aria's player block from +0x10 */
@@ -79,6 +105,7 @@ extern void soma_mars_obtain_minor(u32 idx);         /* MARS ObtainMinorLocation
 extern u32 soma_pk_major_orig(u32 idx);              /* P2: MARS ObtainMajorLocation as it was; its message */
 extern void soma_hero_rec_commit(void);              /* hero.c */
 extern void soma_hero_abilities(void);               /* hero.c */
+extern void sc_galamoth(void);                       /* combat.c: Galamoth's flag from his record */
 
 /* By kind (1 item, 2 weapon, 3 armour or accessory, 4 red, 5 blue, 6 yellow, 7 ability soul): the player block's
  * offset of its counts or owned nibbles, the second group of the souls' nibbles (cvaos ewram.h: redSoulInventory[2]
@@ -289,6 +316,171 @@ static u32 desc_lines(u32 m, u32 skip, u32 lines)
     return m;
 }
 
+/* Round 5 (m8-soma-pickups.md 36; the lead, 2026-11-20: "Can you shrink the text to fit it in one banner or does it
+ * have to be two banners sometimes?"): text that Fusion's font would spread over a second page (a description wider
+ * than the box's second line) or cut short (a canister's names counted " +N") is drawn instead in Aria's small font
+ * (the one his menu draws Aria's lists in: 8 rows a glyph, 1 bit a pixel; symbols soma_am_font_s, soma_am_font_sw),
+ * two rows of 8 px in each of the box's 16 px lines, each row centred and word-wrapped to the box's 224 px. Measured
+ * (m8-soma-pickups.md 36.1): every description of a soul, item, weapon or armour fits two rows, every canister's
+ * names four. The glyphs in the box's own colours: Fusion's glyph body (colour 2, white) with a shadow one pixel right
+ * and down (colour 3, the glyph outline's), on its fill (15). The text stays in TX as logical lines (Fusion's codes,
+ * so the checks read it as before): small 1, the name on the first line (Fusion's font) and the whole description on
+ * the second; small 2, a canister's names over both lines, all of them. MARS's RenderMessage then draws an empty
+ * line where the small rows are (soma_pk_render). */
+extern const u8 soma_am_font_s[], soma_am_font_sw[];
+static const u16 NO_LINE[2] = {0xFE00, 0xFF00};      /* RenderMessage: line 1 stops at once, line 2 starts at the end */
+#define SROWS_MAX     4
+
+static u32 sw_char(u32 c)                            /* a character's width in the small font (ASCII) */
+{
+    return c >= 0x20 && c < 0x7F ? soma_am_font_sw[4 * (c - 0x20) + 1] : 0;
+}
+
+static u32 swidth(const u8 *s, u32 n)
+{
+    u32 w = 0, i;
+    for (i = 0; i < n; i++)
+        w += sw_char(s[i] == '\n' ? ' ' : s[i]);
+    return w;
+}
+
+/* s word-wrapped into rows of the box's width: each row's start and length; the rows, or max + 1 when more. */
+static u32 srows(const u8 *s, u32 n, u8 *st, u8 *ln, u32 max)
+{
+    u32 at = 0, rows = 0;
+    while (at < n) {
+        u32 end = at, j = at;
+        while (j < n) {
+            u32 k = j;
+            while (k < n && s[k] != ' ' && s[k] != '\n')
+                k++;
+            if (swidth(s + at, k - at) > BOX_W)
+                break;
+            end = k;
+            j = k + 1;
+        }
+        if (end == at)                               /* one word too long for a row: cut */
+            while (end < n && swidth(s + at, end + 1 - at) <= BOX_W)
+                end++;
+        if (rows == max)
+            return max + 1;
+        st[rows] = (u8)at, ln[rows] = (u8)(end - at);
+        rows++;
+        at = end;
+        while (at < n && (s[at] == ' ' || s[at] == '\n'))
+            at++;
+    }
+    return rows;
+}
+
+/* Text in the unit's TX (Fusion's codes) from `at` to the line's end, as ASCII. */
+static u32 tx_ascii(u32 at, u8 *d, u32 n)
+{
+    u32 c;
+    for (; at < TX_MAX && (c = TX[at]) != 0xFE00 && c != 0xFF00; at++) {
+        if (c >= 0x40 && c < 0x60)
+            c -= 0x20;
+        else if (c >= 0x81 && c <= 0x9A)
+            c -= 0x40;
+        else if (c >= 0xC1 && c <= 0xDA)
+            c -= 0x60;
+        else
+            continue;
+        if (n < TXT_MAX)
+            d[n++] = (u8)c;
+    }
+    return n;
+}
+
+static u32 tx_line(u32 line)                         /* where TX's line (1, 2) starts */
+{
+    u32 at = 0;
+    while (--line && at < TX_MAX) {
+        while (at < TX_MAX && TX[at] != 0xFE00 && TX[at] != 0xFF00)
+            at++;
+        at++;
+    }
+    return at;
+}
+
+static void spx(u32 base, u32 x, u32 y, u32 v, u32 over)  /* a pixel of a line's buffer (over 0: only on the fill) */
+{
+    volatile u8 *p;
+    u32 b;
+    if (x >= BOX_W || y >= 16)
+        return;
+    p = (volatile u8 *)(base + (y >> 3) * 0x400 + (x >> 3) * 32 + (y & 7) * 4 + ((x & 7) >> 1));
+    b = *p;
+    if (x & 1) {
+        if (over || (b >> 4) == 15)
+            *p = (u8)((b & 0x0F) | v << 4);
+    } else if (over || (b & 15) == 15) {
+        *p = (u8)((b & 0xF0) | v);
+    }
+}
+
+/* One row into the line buffer at base (0x02000000 line 1, 0x02000800 line 2), y its top, centred; pass 0 the
+ * shadows, 1 the glyphs. */
+static void srow(u32 base, u32 y, const u8 *s, u32 n, u32 pass)
+{
+    u32 x = (BOX_W - swidth(s, n)) / 2, i, r, c;
+    for (i = 0; i < n; i++) {
+        u32 ch = s[i] == '\n' ? ' ' : s[i];
+        const u8 *gl, *wd;
+        if (ch < 0x20 || ch >= 0x7F)
+            continue;
+        gl = soma_am_font_s + 10 * (ch - 0x20);
+        wd = soma_am_font_sw + 4 * (ch - 0x20);
+        for (r = 0; r < 8; r++) {
+            u32 bits = (u32)gl[r] << wd[0];
+            for (c = 0; c < wd[1]; c++)
+                if (bits & (0x80u >> c)) {
+                    if (pass)
+                        spx(base, x + c, y + r, 2, 1);
+                    else
+                        spx(base, x + c + 1, y + r + 1, 3, 0);
+                }
+        }
+        x += wd[1];
+    }
+}
+
+/* The small rows of his box's line (1, 2): drawn into its buffer (after Fusion's fill, before MARS's RenderMessage). */
+static void small_line(u32 line)
+{
+    u8 d[TXT_MAX], st[SROWS_MAX + 1], ln[SROWS_MAX + 1];
+    u32 n, rows, first, k, pass, base = line == 1 ? 0x02000000 : 0x02000800;
+    if (HT.small == 1) {
+        if (line != 2)
+            return;
+        n = tx_ascii(tx_line(2) + 1, d, 0);          /* past the line's 0x8000 tag */
+        rows = srows(d, n, st, ln, 2);
+        first = 0;
+    } else {
+        n = tx_ascii(tx_line(1) + 1, d, 0);
+        if (n + 2 <= TXT_MAX)
+            d[n++] = ',', d[n++] = ' ';
+        n = tx_ascii(tx_line(2) + 1, d, n);
+        rows = srows(d, n, st, ln, SROWS_MAX);
+        first = line == 1 ? 0 : 2;
+    }
+    if (rows > SROWS_MAX)
+        rows = SROWS_MAX;
+    k = rows > first ? rows - first : 0;             /* this line's rows: */
+    if (k > 2)
+        k = 2;
+    for (pass = 0; pass < 2; pass++) {
+        if (k == 1)
+            srow(base, 4, d + st[first], ln[first], pass);          /* one: in the line's middle */
+        else if (k == 2) {
+            srow(base, 0, d + st[first], ln[first], pass);
+            srow(base, 8, d + st[first + 1], ln[first + 1], pass);
+        }
+    }
+    if (HT.rows < 255)
+        HT.rows += (u8)k;
+}
+
 static void message_page(void)                       /* the description's next two lines */
 {
     TX[desc_lines(0, TX[125] & 0xFF, 2)] = 0xFF00;
@@ -304,14 +496,32 @@ static void message(const u8 *t, u32 count)
     TX[126] = 0xFFFF;
     PK.first = (u8)((t - soma_pk_things) / 2);
     PK.page = 0x80;
+    HT.small = 0;                                    /* round 5: Fusion's font unless it does not fit (small_line) */
     if (count == 1) {
         len = thing_text(name, t[0], t[1], 0);
         m = emit(m, name, len);
         TX[m++] = 0xFE00;
 #ifndef SOMA_MUT_PK_BOX                 /* the soma-pickup-box check's breakage: the name alone, as round 3 less its word */
-        m = desc_lines(m, 0, 1);                     /* the description from the second line on */
-        if (TX[125] & 0x100)
-            PK.page = 0x81;                          /* the rest on the next pages, two lines each */
+        {
+            u32 line2 = m;
+            m = desc_lines(m, 0, 1);                 /* the description from the second line on */
+            if (TX[125] & 0x100) {
+                u8 st[3], ln[3];
+                len = thing_text(d, t[0], t[1], 1);
+#ifndef SOMA_MUT_PK_TWO_BANNERS         /* the soma-pickup-box check's breakage: a second page, as before round 5 */
+                if (srows(d, len, st, ln, 2) <= 2) { /* round 5: the whole description small, in the second line */
+                    m = line2;
+                    TX[m++] = 0x8000;
+                    for (k = 0; k < len && m < TX_MAX; k++)
+                        if ((n = fcode(d[k])) != 0)
+                            TX[m++] = (u16)n;
+                    TX[125] = 1;
+                    HT.small = 1;
+                } else
+#endif
+                    PK.page = 0x81;                  /* the rest on the next pages, two lines each */
+            }
+        }
 #endif
         TX[m] = 0xFF00;
         return;
@@ -346,6 +556,36 @@ static void message(const u8 *t, u32 count)
             break;
         half = 0xFFFF;
     }
+#ifndef SOMA_MUT_PK_TWO_BANNERS
+    if (k < count && !MUT_FOUR) {                    /* round 5: names left out ("+N"): all of them, small */
+        u8 st[SROWS_MAX + 1], ln[SROWS_MAX + 1];
+        for (k = 0, n = 0; k < count; k++) {
+            if (n)
+                n = append(d, n, (const u8 *)", ", 2);
+            n = append(d, n, name, thing_text(name, t[2 * k], t[2 * k + 1], 0));
+        }
+        if (srows(d, n, st, ln, SROWS_MAX) <= SROWS_MAX) {
+            u32 cut = (count + 1) / 2, j = 0, c;
+            m = 0;
+            for (line = 0; line < 2; line++) {       /* the names over both lines (logical: the rows are small_line's) */
+                if (line)
+                    TX[m++] = 0xFE00;
+                TX[m++] = 0x8000;
+                for (k = line ? cut : 0; k < (line ? count : cut); k++) {
+                    if (k != (line ? cut : 0))
+                        TX[m++] = fcode(','), TX[m++] = fcode(' ');
+                    len = thing_text(name, t[2 * k], t[2 * k + 1], 0);
+                    for (j = 0; j < len && m < TX_MAX; j++)
+                        if ((c = fcode(name[j])) != 0)
+                            TX[m++] = (u16)c;
+                }
+            }
+            TX[m] = 0xFF00;
+            HT.small = 2;
+            return;
+        }
+    }
+#endif
     if (line < 2)
         TX[m++] = 0xFE00;
     TX[m] = 0xFF00;
@@ -379,9 +619,22 @@ static void give_all(const u8 *t, u32 n)
         give(t[2 * i], t[2 * i + 1]);
         abil |= t[2 * i] == 7;
     }
-    soma_hero_rec_commit();
-    if (abil)
+    if (HT.lazy) {                      /* round 5: a hit's taking runs on a frame of his attack: the box's text and
+                                         * the commit later (defer_step) */
+        HT.defer = 3;
+        HT.deferFirst = (u8)((t - soma_pk_things) / 2);
+        HT.deferN = (u8)n;
+    } else
+        soma_hero_rec_commit();
+    if (abil) {
         soma_hero_abilities();
+#ifndef SOMA_MUT_PK_GALAMOTH_LATE       /* the soma-pickup-box check's breakage: Galamoth works only once his page
+                                         * switches it again, as before round 5 */
+        sc_galamoth();                  /* round 5 (m8-soma-pickups.md 33): Galamoth works at once when got */
+#endif
+    }
+    if (HT.lazy)
+        return;
     message(t, n);
     PK.pending = 1;
 }
@@ -553,7 +806,8 @@ struct Cn {                 /* at 0x03006500 (lane P's round-2 reserve, unused u
     u16 draws;              /* +08 frames drawn */
     u16 copies;             /* +0A its tiles copied */
     u8 entries;             /* +0C entries drawn last frame */
-    u8 pad;
+    u8 held;                /* +0D round 5: its slot's tiles and row are its own this frame (standing, slot chosen,
+                             * on screen or not): the LEVEL UP sign stands aside (soma_pk_can_slot) */
     u16 body;               /* +0E bit i: colour i of Aria's row 8 that the body uses */
     u8 smap[16];            /* +10 the soul's colours (Aria's index) to ours */
 };
@@ -615,6 +869,8 @@ void soma_pk_room_pictures(void)
     PX.slots = 0;
     PX.broken = 0;
     CN.on = 0;
+    HT.cans = 0;                                     /* round 5: struck canisters (soma_pk_clip) */
+    HT.pending = 0;
     for (k = 0; k < 3; k++)
         PX.pic[k] = 0;
 #ifdef SOMA_MUT_PK_PIC                  /* the soma-pickup-pictures check's breakage: MARS's tanks, as before P6 */
@@ -643,6 +899,8 @@ void soma_pk_room_pictures(void)
             PX.switched++;
         }
         draw_slot(k);
+        if (code >= PIC_CANISTER)
+            HT.cans |= (u8)(1u << k);                /* round 5: a canister breaks by his hit (soma_pk_clip) */
         if (code >= PIC_CANISTER && !CN.on)
             cn_room(k, idx, m);                      /* round 4: the canister drawn whole (P12) */
     }
@@ -1205,6 +1463,8 @@ static void cb_start(u32 idx, const u8 *t, u32 n)
 #ifdef SOMA_MUT_PK_BREAK                /* the soma-canister-break check's breakage: no break, as before P7 */
     return;
 #endif
+    HT.seqHit = HT.fromHit;                          /* round 5: begun by a hit, or a touch */
+    HT.fromHit = 0;
     if (idx >= soma_pk_count || soma_pk_pic[idx] < PIC_CANISTER || CB.on)
         return;
     slots = pick_slots();                            /* P9: none free (every slot the set's, Main Deck room 69 and */
@@ -1408,8 +1668,11 @@ static void cb_step(void)
         s = &CB.s[i];
         if (s->st == 0 && CB.t >= s->launch) {       /* cvaos sub_0804459C: away from where he struck it */
             s->x = CB.bx, s->y = CB.by + 0x80000;
-            s->ang = (u16)((aim(s, CB.bx - (F_DIR & 0x20 ? -HIT_REACH : HIT_REACH),
-                                feet - 0x80000 - (s32)((cb_rand() & 0x7F) << 12)) + 0x8000) & 0xFFFF);
+            s32 from = CB.bx - (F_DIR & 0x20 ? -HIT_REACH : HIT_REACH);   /* he stands at it: where Aria's Soma
+                                                                          * stood, HIT_REACH behind him (16.3) */
+            if (HT.seqHit && (hx - CB.bx > HIT_REACH || CB.bx - hx > HIT_REACH))
+                from = hx;                           /* round 5: struck from further off, away from where he is */
+            s->ang = (u16)((aim(s, from, feet - 0x80000 - (s32)((cb_rand() & 0x7F) << 12)) + 0x8000) & 0xFFFF);
             s->turn = 0, s->spd = 0x30000, s->d = 200, s->age = 0, s->st = 1;
             s->e = 0, s->left = CB.a[I_SOUL + s->var].dur[0];
             CB.launched++;
@@ -1533,6 +1796,7 @@ static void box_copy(volatile u32 *d, const volatile u32 *s, u32 n)
 /* From soma_pk_banner_entry, at the end of Fusion's MessageBanner (each frame of a box's update, whatever the game
  * draws: a major's box comes while Samus's drawing is off, gDisableDrawingSamusAndScrollingFlag, so his draw hook does
  * not run then). bn is gCurrentSprite, the box as its update leaves it (copied back to its slot after). */
+static void defer_commit(void);
 void soma_pk_banner_frame(volatile u8 *bn)
 {
     volatile u16 *pal;
@@ -1541,6 +1805,8 @@ void soma_pk_banner_frame(volatile u8 *bn)
     if (!(PK.page & 0x80) || (bn[0x1E] >= 15 && bn[0x1E] <= 17))   /* not his box (a recharge pad's) */
         return;
     if (!(bn[0] & 1)) {                              /* its removal ended this frame: its row's colour 15 back */
+        if (HT.defer & 2)                            /* round 5: a hit's taking's commit, if not yet */
+            defer_commit();
         if (TX[126] < 16)
             OBJ_PAL[16 * TX[126] + 15] = TX[127];
         TX[126] = 0xFFFF;
@@ -1750,8 +2016,10 @@ static u32 cn_draw(u32 slot, u32 prio, s32 cx, s32 cy)
     if ((PX.broken >> CN.k & 1) || (CB.on && !CB.prep && CB.slot == CN.k)    /* broken, or breaking this frame */
         || bg1[CN.by * (LAYERS[3] & 0xFFFF) + CN.bx] != ALT_META + CN.k || !cn_prep()) {
         CN.entries = 0;
+        CN.held = 0;
         return slot;
     }
+    CN.held = 1;
     base = 0x200 + 0x40 * CN.slot;
     x = CN.bx * 16 - cx;
     y = (CN.by + 1) * 16 - 32 - cy;
@@ -1767,12 +2035,252 @@ static u32 cn_draw(u32 slot, u32 prio, s32 cx, s32 cy)
     return slot;
 }
 
+/* Round 5 (the lead, 2026-11-19, "Stand aside the level up sign in those rooms": m8-soma-pickups.md 28): the sprite
+ * graphics slot a standing canister holds this frame, plus one; 0 none. A canister takes the lowest free slot and the
+ * LEVEL UP sign the highest, so they meet only where the room's set leaves one slot (Main Deck room 35, Sector 3
+ * room 19); there the sign stands aside (combat.c lv_aside). Its tiles and row are the canister's whether or not it is
+ * on screen (cn_prep writes them each frame), so the test is CN.held, not its entries. soma_gfx.c draws the canister
+ * (soma_pk_draw) before the sign (sc_lv_draw) in a frame, so this is the frame's own answer. */
+u32 soma_pk_can_slot(void)
+{
+#ifdef SOMA_MUT_LV_OVER_CAN             /* the soma-canisters-a check's breakage: the sign takes the slot, as before */
+    return 0;
+#endif
+    if (!CN.on || !CN.held || CN.slot >= 8)
+        return 0;
+    return CN.slot + 1u;
+}
+
+/* Round 5 (m8-soma-pickups.md 32; the lead, 2026-11-20: "Canisters break by touch, ideally they would break by hit"):
+ * a canister breaks by his hit (his swing, his thrown weapons and his souls), not by his touch.
+ *   - The touch: Fusion's tank touch (mf BgClipCheckTouchingTransitionOrTank, MARS address 0x0806C138) takes a tank
+ *     block at one of his body's probe points once MinimapCheckIsTileVisited says yes (0x0806C3B0); patch
+ *     soma-pk-touch puts soma_pk_touch there, which says no for the spot block of a standing canister of his.
+ *   - The hit: whatever of his acts on blocks goes through Fusion's ClipdataProcess (numbers.h renames the unit's
+ *     calls to soma_pk_clip in images with SOMA_PICKUPS): a call with a hit's action (a beam's: his swing and kick; a
+ *     bomb's, a missile's: his thrown weapons and red souls; a Power Bomb's) on either of a standing canister's two
+ *     blocks (its spot and the one above: it stands 16 x 32 on the spot's foot) strikes it, and so does his swing's
+ *     live box (weapons.c struct Ws) overlapping them (the box's own cell loop passes only cells that hold a block).
+ *     Not the speed booster's or the Screw Attack's actions (Black Panther's dash, Hippogryph's rise, the Giant
+ *     Ghost's body): those are his body, a touch.
+ *   - The taking, at the start of his next update (soma_pk_step): what MARS's touch does from 0x0806C3B8 on, with
+ *     the spot's block (mf gCollectingTank, LastTankCollected, MARS's minor location through soma_pk_obtain as at a
+ *     touch, the time stop, the message box spawned as at 0x0806C446), unless a tank is being taken or the room bars
+ *     it. The
+ *     visited test is not asked (**Reading**: he can strike what is on the screen before he has walked into its map
+ *     tile). A hidden spot not yet revealed (its block not a tank MARS's touch would take) is not struck.
+ * RAM: struct Ht (above). */
+#define COLLECTING    (*(volatile s8 *)0x03000026)   /* mf gCollectingTank */
+#define NO_TANKS      (*(volatile u8 *)0x0300002A)   /* mf gDisableDoorsAndTanks */
+#define TIME_STOP     (*(volatile u16 *)0x03001348)  /* MARS TimeStopTimer (tank-majors.s @@cont: 96) */
+#define LAST_ABILITY  (*(volatile u8 *)0x0300001B)   /* MARS LastAbility */
+#define TANK_TABLE    ((const u8 *)0x083C93F0)       /* MARS's tank table, 4 B by behaviour - 0x24: +0 its room slot */
+#define TILEMAP_BEH   ((const u16 *)0x083BE3A0)      /* mf sClipdataTilemapBehaviorTypes (the touch's literal at
+                                                      * 0x0806C248; the same on every base: 0x1C-0x1E tanks) */
+#define TILEMAP_N     0x40
+#define WS_LIVE       (*(volatile u8 *)0x03006588)   /* weapons.c struct Ws +0: his swing's box is live this frame */
+#define WS_BOX        ((volatile s16 *)0x0300658C)   /* +4: left, right, top, bottom, Fusion sub-pixels */
+#define CAA_BEAM_     6
+#define CAA_PB_       9
+extern u32 soma_pk_tile_visited(u32 x, u32 y);       /* mf MinimapCheckIsTileVisited (x, y blocks) */
+extern void soma_pk_spawn_primary(u32 id, u32 part, u32 gfx, u32 prop, u32 y, u32 x, u32 status);
+extern volatile u8 sa_gCurrentClipdataAffectingAction;
+extern volatile u8 sa_gBackgroundsData[];               /* +0x18 the clipdata, +0x1C its width in blocks */
+extern volatile u8 sa_gTilemapAndClipPointers[];        /* +8 the room's behaviour of each clip value */
+
+/* A block's behaviour as MARS's touch reads it: the room's behaviour of its clip value, or for a tilemap value (bit
+ * 15: a revealed hidden tank is 0x801C + its slot, MARS's RevealTank) Fusion's sClipdataTilemapBehaviorTypes. */
+static u32 block_beh(u32 x, u32 y)
+{
+    u16 c = (*(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18))[y * *(volatile u16 *)(sa_gBackgroundsData + 0x1C)
+                                                                      + x];
+    if (c & 0x8000)
+        return (c & 0x7FFF) < TILEMAP_N ? TILEMAP_BEH[c & 0x7FFF] : 0;
+    return (*(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8))[c];
+}
+
+/* The spot block of room slot k's canister while it stands (his, not broken, and a tank MARS's touch would take: its
+ * block's behaviour in MARS's table; a hidden one once revealed): 1, x and y; else 0. */
+static u32 can_spot(u32 k, u32 *x, u32 *y)
+{
+    const u8 *m;
+    u32 idx, beh;
+    if (!(HT.cans >> k & 1) || (PX.broken >> k & 1))
+        return 0;
+    idx = ROOM_TANKS[4 * k + 2];
+    if (idx >= soma_pk_count)
+        return 0;
+    m = MINORS + 16 * idx;
+    beh = block_beh(m[3], m[4]);
+    if (beh < 0x24 || beh > 0x2C || !TANK_TABLE[4 * (beh - 0x24)])
+        return 0;
+    *x = m[3], *y = m[4];
+    return 1;
+}
+
+static void strike(u32 k, u32 by, u32 caa)
+{
+    if (!HT.pending) {
+        HT.pending = (u8)(k + 1);
+        HT.by = (u8)by;
+        HT.caa = (u8)caa;
+    }
+}
+
+/* Every call of his to Fusion's ClipdataProcess (numbers.h): (y, x) Fusion sub-pixels, the action already set. */
+#undef sa_ClipdataProcess
+extern u32 sa_ClipdataProcess(u16 y, u16 x);
+u32 soma_pk_clip(u16 y, u16 x)
+{
+    if (HT.cans & ~PX.broken) {
+        u32 a = sa_gCurrentClipdataAffectingAction, k, sx, sy, bx = x >> 6, by = y >> 6;
+        if (a >= CAA_BEAM_ && a <= CAA_PB_)
+            for (k = 0; k < 3; k++)
+                if (can_spot(k, &sx, &sy) && bx == sx && (by == sy || by + 1 == sy)) {
+                    HT.tests++;
+#ifndef SOMA_MUT_PK_TOUCH               /* the soma-canister-break check's breakage: by touch only, as before */
+                    strike(k, 2, a);
+#endif
+                }
+    }
+    return sa_ClipdataProcess(y, x);
+}
+
+/* From soma_pk_touch_entry, at MARS's tank touch in place of MinimapCheckIsTileVisited(x, y): its answer, but no for
+ * a standing canister's spot block while Soma is the hero (HT.cans is his only). */
+u32 soma_pk_touch(u32 x, u32 y)
+{
+    u32 v = soma_pk_tile_visited(x, y), k, sx, sy;
+#ifndef SOMA_MUT_PK_TOUCH
+    if (v && (HT.cans & ~PX.broken) && SOMA_ON)
+        for (k = 0; k < 3; k++)
+            if (can_spot(k, &sx, &sy) && sx == x && sy == y) {
+                if (HT.refused < 255)
+                    HT.refused++;
+                return 0;
+            }
+#endif
+    return v;
+}
+
+/* His swing's live box over a standing canister (its 16 x 32 px: the spot block and the one above). */
+static void box_strike(void)
+{
+    u32 k, sx, sy;
+    s32 l, r, t, b;
+    if (!WS_LIVE || !(HT.cans & ~PX.broken))
+        return;
+    l = WS_BOX[0], r = WS_BOX[1], t = WS_BOX[2], b = WS_BOX[3];
+    for (k = 0; k < 3; k++)
+        if (can_spot(k, &sx, &sy) && r >= (s32)sx * 64 && l < (s32)(sx + 1) * 64
+            && b >= (s32)(sy - 1) * 64 && t < (s32)(sy + 1) * 64) {
+            HT.boxes++;
+#ifndef SOMA_MUT_PK_TOUCH
+            strike(k, 1, 0);
+#endif
+        }
+}
+
+/* The canister struck this frame taken, as MARS's touch takes a tank from 0x0806C3B8 (its block's behaviour must be a
+ * tank MARS's table names, as there). */
+static void hit_take(void)
+{
+    u32 k = HT.pending - 1u, sx, sy, beh, msg;
+    HT.pending = 0;
+    if (NO_TANKS || COLLECTING || CB.on || !can_spot(k, &sx, &sy))
+        return;
+    beh = block_beh(sx, sy);                         /* a tank MARS's table names (can_spot) */
+    COLLECTING = 1;
+    *(volatile u16 *)LAST_TANK = (u16)beh;
+    LAST_TANK[2] = (u8)sx;
+    LAST_TANK[3] = (u8)sy;
+    HT.fromHit = 1;
+    HT.lazy = 1;
+    soma_pk_obtain(ROOM_TANKS[4 * k + 2]);
+    HT.lazy = 0;
+    HT.deferAt = sa_gFrameCounter8Bit;               /* its steps from the next frame */
+    TIME_STOP = 96;
+    msg = LAST_ABILITY;
+    soma_pk_spawn_primary(0x21, msg > 27 ? msg - 32 : 0, 6, 0x10, F_YPOS, F_XPOS, 0);
+    if (HT.takes < 255)
+        HT.takes++;
+    HT.lastBy = HT.by;
+    HT.lastCaa = HT.caa;
+}
+
+/* From soma.c's soma_update (lane P's hook, SOMA_PICKUPS), at the start of his every frame, before he moves: last
+ * frame's swing box against a standing canister, then a canister struck last frame taken. So the taking runs where his
+ * touch ran before round 5 (in the update, before Fusion's sprites: MARS's box is held from its first update, P7) and
+ * not at his draw, where the frame has little time left. */
+static void defer_text(void)
+{
+    HT.defer &= (u8)~1u;
+    message(soma_pk_things + 2 * HT.deferFirst, HT.deferN);
+    PK.pending = 1;
+}
+
+static void defer_commit(void)
+{
+    HT.defer &= (u8)~2u;
+    soma_hero_rec_commit();
+}
+
+/* A hit's taking's deferred steps, one a frame: the box's text once the break's preparation is done (cb_prep: about
+ * five frames); his record's commit to the kernel on the first frame after his attack (measured, `soma-canister-break`:
+ * the commit on a frame of his attack, or the text of five names during the preparation, made Fusion's frame late).
+ * Whatever is left when MARS's box draws its text (soma_pk_render) or goes away (soma_pk_banner_frame) is done then,
+ * so an exit always stores the record with what he took. */
+static void defer_step(void)
+{
+    extern u32 sc_busy(void);
+    if (!HT.defer || HT.deferAt == sa_gFrameCounter8Bit)
+        return;
+    if (HT.defer & 1) {
+        if (CB.prep)
+            return;
+        HT.deferAt = sa_gFrameCounter8Bit;
+        defer_text();
+    } else if (!sc_busy()) {
+        HT.deferAt = sa_gFrameCounter8Bit;
+        defer_commit();
+    }
+}
+
+void soma_pk_step(void)
+{
+    defer_step();                                    /* (also from his draw, while the time stop holds his update) */
+    if (!(HT.cans & ~PX.broken))
+        return;
+    box_strike();
+    if (HT.pending)
+        hit_take();
+}
+
+/* Patch soma-pk-touch (0x0806C3B0, the same on every base: bl MinimapCheckIsTileVisited; cmp r0, #0; beq 0x0806C460),
+ * r0 x and r1 y in blocks, r2 free (reloaded at 0x0806C3C0), lr pushed at the touch's start: soma_pk_touch(x, y),
+ * then on at 0x0806C3B8 (the tank taken) or 0x0806C460 (the next probe point). */
+__attribute__((naked)) void soma_pk_touch_entry(void)
+{
+    __asm__ volatile(
+        "ldr r2, =soma_pk_touch\n"
+        "bl 9f\n"
+        "cmp r0, #0\n"
+        "beq 1f\n"
+        "ldr r1, =soma_pk_touch_take\n"
+        "bx r1\n"
+        "1: ldr r1, =soma_pk_touch_skip\n"
+        "bx r1\n"
+        "9: bx r2\n"
+        ".ltorg\n");
+}
+
 /* From soma_gfx.c's sa_hero_draw (lane P's hook), once a frame while he is the hero, before his own entries (so in
  * front of him): the sequence's step, then its entries. Returns the next free entry. */
 u32 soma_pk_draw(u32 slot, u32 prio)
 {
     s32 cx = sa_gBg1XPosition >> 2, cy = sa_gBg1YPosition >> 2;
     u32 i, s0;
+    defer_step();                                    /* round 5: a hit's taking's commit and text, if not yet */
     slot = cn_draw(slot, prio, cx, cy);              /* P12: the room's canister, drawn whole */
     s0 = slot;
     if (!CB.on) {
@@ -1833,6 +2341,10 @@ void soma_pk_render(u32 line, const u16 **pp)
     const char *c;
     u32 n;
 
+    if (HT.defer & 1)                                /* round 5: a hit's taking's text not made yet: now */
+        defer_text();
+    if (HT.defer & 2)
+        defer_commit();
     if (!PK.pending) {
         /* the lead, 2026-11-18: 'Change text upon using recharge station to "HP and MP refilled"' */
 #ifdef SOMA_MUT_RECHARGE_TEXT        /* the soma-fixes-1118 check's breakage: Fusion's own text */
@@ -1859,6 +2371,10 @@ void soma_pk_render(u32 line, const u16 **pp)
     }
     *pp = (const u16 *)TX;
     PK.renders++;
+    if (HT.small && (line == 2 || HT.small == 2)) {  /* round 5: his small rows, MARS's line empty */
+        small_line(line);
+        *pp = NO_LINE;
+    }
     if (line >= 2)
         PK.pending = 0;
 }
@@ -1991,15 +2507,28 @@ __attribute__((naked)) void soma_pk_anim_entry(void)
  * The lead, 2026-11-19: "Kagos in sector 5 didn't activate after the data room. Their activation should be tied to
  * aquisision of petrify". While Soma is the hero with a valid record, the event holds once his record owns Catoblepas
  * (blue soul 9, its nibble at byte - 1) or Cockatrice (red soul 21), the souls that petrify (his Ice Missiles,
- * m8-soma-mode.md 61); otherwise MARS's answer. Returns 1 or 0, or 2 for MARS's own. */
+ * m8-soma-mode.md 61); otherwise MARS's answer. Returns 1 or 0, or 2 for MARS's own.
+ *
+ * Round 5 (m8-soma-pickups.md 34; the lead, 2026-11-20: "The Kagos in Sector 5 are supposed to be gone if you have
+ * Mandragora (PBs)"): event 0x42, Fusion's EVENT_POWER_BOMB_DATA_DOWNLOADED, which MARS answers from her Power Bombs
+ * (room-states.s @@case_42: PermanentUpgrades' Power Bomb bit) and whose sprite data for Sector 5 room 24 places no
+ * Kago (the room's second data, which the room load asks first), holds while Soma is the hero with a valid record
+ * once his record owns Mandragora (red soul 37, his Power Bombs: m8-soma-mode.md 25). */
 #define EV_ICE_MISSILES 0x3A
-u32 soma_pk_event_kago(void)
+#define EV_POWER_BOMBS  0x42
+u32 soma_pk_event_kago(u32 ev)
 {
+    if (!SOMA_ON || !SH_RECVALID)
+        return 2;
+    if (ev == EV_POWER_BOMBS) {
+#ifdef SOMA_MUT_PK_KAGO_PB              /* the soma-kago check's breakage: MARS's answer (her Power Bombs), as before */
+        return 2;
+#endif
+        return nib(0x10 + OWN[4], 37) + nib(0x10 + OWN2[4], 37) ? 1 : 0;
+    }
 #ifdef SOMA_MUT_PK_KAGO                 /* the soma-kago check's breakage: MARS's answer, as before */
     return 2;
 #endif
-    if (!SOMA_ON || !SH_RECVALID)
-        return 2;
     return nib(0x10 + OWN[5], 9 - 1) + nib(0x10 + OWN2[5], 9 - 1) + nib(0x10 + OWN[4], 21) + nib(0x10 + OWN2[4], 21)
         ? 1 : 0;
 }
@@ -2025,15 +2554,17 @@ __attribute__((naked)) void soma_pk_banner_entry(void)
 
 /* Patch soma-pk-event (MARS address 0x08087A04, CheckEvent's first eight bytes: cmp r0, #0x6D; bhi @@case_default;
  * adds r1, r0, #0; ldr r3, =@@eventCases), r0 the event, lr its caller's (CheckEvent ends in bx lr; its callers keep
- * nothing in r0-r3 across it: "registers are not preserved"). Event 0x3A asks soma_pk_event_kago; MARS's own for the
- * rest (and for 0x3A when it says 2): the eight bytes re-done (the literal read where MARS's ldr reads it, 0x08087A38),
- * on at 0x08087A0C. */
+ * nothing in r0-r3 across it: "registers are not preserved"). Events 0x3A and 0x42 (round 5) ask soma_pk_event_kago;
+ * MARS's own for the rest (and for those when it says 2): the eight bytes re-done (the literal read where MARS's ldr
+ * reads it, 0x08087A38), on at 0x08087A0C. */
 __attribute__((naked)) void soma_pk_event_entry(void)
 {
     __asm__ volatile(
         "cmp r0, #0x3A\n"
+        "beq 4f\n"
+        "cmp r0, #0x42\n"
         "bne 1f\n"
-        "push {r0, lr}\n"
+        "4: push {r0, lr}\n"
         "ldr r3, =soma_pk_event_kago\n"
         "bl 9f\n"
         "cmp r0, #2\n"

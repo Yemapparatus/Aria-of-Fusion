@@ -7,10 +7,11 @@
  * box) and EntityCreateInRange(0x49, 0xCF, sub_0806B5DC) makes the effect there, its element index n at +0x14, a random
  * flip (+0x58 bit 6). sub_0806B5DC draws the sprite 0x0820ED60 (Aria's common effects: +4 frames, +12 animations, the
  * weapons' layout, weapons.c) from the common sheet 0x081C15F4 with the animation and the OBJ palette row of entry n of
- * 0x08526D0C (+0 animation, +1 row), and is gone when the animation ends. n by Aria's rule for an enemy with no weak or
- * resisted element (the station's, until the lead gives them some; 0x0806B9C8-0x0806BA06, read): Holy 6, else the
- * highest of Dark 5, Thunder 4, Ice 3, Flame 2 (the weapon's bits 0x20, 0x10, 0x08, 0x04, 0x02), else 0, the plain
- * effect (a Slash-only weapon's 1 is made 0 there; Slash's own effect, 1, is for an enemy weak to Slash). Every hit
+ * 0x08526D0C (+0 animation, +1 row), and is gone when the animation ends. n by Aria's rule (0x0806B8AA-0x0806BA06,
+ * read): on a weakness the highest weak element of the hit (Holy 6, else Dark 5, Thunder 4, Ice 3, Flame 2, Slash 1:
+ * Slash's own effect), resisted 0, otherwise the hit's own highest with Slash made 0 (the plain effect). Since round 5
+ * the station's enemies have weaknesses and resistances (elements.c, docs/design/m11-soma-elements.md), and the caller
+ * passes the n that rule gave (soma_el_n); his souls' hits draw theirs too (combat.c attack_box). Every hit
  * draws its effect (the lead, 2026-11-19: "I do want the plain and slash effects"); only n of 2 or more plays its
  * element's sound (sound.c), plain hits keeping the station's own sounds. Measured in the castle (tools/spikes/soma-mode/elem_fx.py): the parts' cells, places, sizes,
  * flips and each frame's duration are the sprite's, row 8 for Slash and row 6 for Thunder, shown first on the frame
@@ -59,8 +60,9 @@ extern u32 sc_lv_free_slot(void);           /* combat.c */
 #define G_BLUE (*(volatile u8 *)0x030061C5)         /* +1 which */
 #define SK_STATE (*(volatile u8 *)0x030065C2)       /* souls.c struct Sk +0 (struct O2 +2): 0 away */
 #define SOUL_SHADOW_KNIGHT 13
+#define CD_KIND (*(volatile u8 *)0x03006C00)        /* Lane O2, round 5: blues.c struct Cd +0, a companion out (any) */
 #ifndef SOMA_MUT_FX_OVER_KNIGHT                     /* the soma-souls-sk check's breakage: the effects draw over it */
-#define SLOT_HELD (CANISTER_ON || (G_ON == 1 && G_BLUE == SOUL_SHADOW_KNIGHT && SK_STATE))
+#define SLOT_HELD (CANISTER_ON || (G_ON == 1 && G_BLUE == SOUL_SHADOW_KNIGHT && SK_STATE) || CD_KIND)
 #else
 #define SLOT_HELD (CANISTER_ON)
 #endif
@@ -93,32 +95,23 @@ struct Efx {                /* at 0x030066C8 */
 
 static const u8 *rdp(const u8 *p) { return (const u8 *)(p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24); }
 
-/* The effect index of the weapon in his hands on an enemy with no weak or resisted element (cvaos 0x0806B9C8). */
-static u32 element(void)
-{
-    const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
-    u32 el = (rec[0x10] | (u32)rec[0x11] << 8) & 0x3F, b;
-    if (el & 0x20)
-        return 6;
-    for (b = 4; b >= 1; b--)
-        if (el & (1u << b))
-            return b + 1;
-    return 0;
-}
-
-/* soma.c swing_hit, a sprite his blade hit (l, r, t, b: the blade's box, Fusion sub-pixels). */
-void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b)
+/* soma.c swing_hit, a sprite his blade hit, and (Lane R, round 5) combat.c attack_box, a sprite his soul hit (l, r, t,
+ * b: the attack's box, Fusion sub-pixels); n the effect index Aria's rule gave the hit on the station's table
+ * (elements.c soma_el_n: m11-soma-elements.md; before round 5 it was the weapon's own elements, the station's
+ * enemies having none). */
+void soma_efx_hit(u32 slot, u32 n, s32 l, s32 r, s32 t, s32 b)
 {
     volatile u8 *s = sa_gSpriteData + slot * 0x38;
     s32 sy = *(volatile u16 *)(s + 2), sx = *(volatile u16 *)(s + 4);
     s32 el = sx + *(volatile s16 *)(s + 0x0E), er = sx + *(volatile s16 *)(s + 0x10);
     s32 et = sy + *(volatile s16 *)(s + 0x0A), eb = sy + *(volatile s16 *)(s + 0x0C);
     s32 x, y;
-    u32 n, k, g;
+    u32 k, g;
 #ifdef SOMA_MUT_NO_ELEMENT_FX       /* the soma-fixes-1119f check's breakage: no hit graphic, as before */
     return;
 #endif
-    n = element();
+    if (n > 6)
+        n = 0;
 #ifdef SOMA_MUT_NO_PLAIN_FX         /* the soma-fixes-1119f check's breakage: element hits only, as before */
     if (n < 2)
         return;
