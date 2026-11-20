@@ -45,6 +45,7 @@ sa_sAmmoDigitsGfx               0x083E7A9C  data   fusion   # u8[]: 4-pixel-wide
 sa_gEnergyDigits                0x030008C7  data   fusion   # struct Digits {ones, tens, hundreds, thousands}
 sa_gMaxEnergyDigits             0x030008CB  data   fusion
 sa_gMissileDigits               0x030008CF  data   fusion
+sa_gPowerBombDigits             0x030008D3  data   fusion   # round 5 (hud.c, the Doppelganger's mark in tile 0x7A): mf linker.ld; HudDrawPowerBombs redraws tiles 0x7A-0x7B when it differs
 sa_gFrameCounter8Bit            0x03000BE5  data   fusion   # u8
 sa_SamusUpdateGraphics          0x0800B478  thumb  fusion   # vanilla target of pointer-table word +0x10 (mf SamusUpdateGraphics; SamusUpdateGfx in MARS's mf_u.sym)
 sa_SamusDraw_resume             0x0800C59C  thumb  fusion   # SamusDraw after the 8 bytes the longjump displaces (orig.s)

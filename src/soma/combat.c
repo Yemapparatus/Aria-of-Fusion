@@ -465,12 +465,22 @@ u32 sc_fr(u32 set)
     return was;
 }
 
-/* MP comes back 1 every 64 frames up to his maximum (measured in Aria with a new Soma: 68 to 80 in 12 x 64 frames). */
+/* MP comes back 1 every 64 frames up to his maximum (measured in Aria with a new Soma: 68 to 80 in 12 x 64 frames).
+ * Round 5 (the lead, 2026-11-20: "Is rune ring working? IT didn't seem to grant increased MP regeneration speed"; it
+ * was not: m9-soma-menu.md 9.4): with the Rune Ring worn (accessory byte 0x29, player block +0x11) 1 every 16 frames,
+ * as Aria's (vanilla 0x08021BDC-0x08021C10, read: the accessory against 0x29, then the frame count & 0x0F, else &
+ * 0x3F; measured with tools/spikes/soma-menu/rune_ring.py: 1 MP every 16 frames with the ring, every 64 without,
+ * the same whether the byte is written or Aria's menu equips it, so Aria reads the worn byte every frame). */
+#define RUNE_RING 0x29
 void sc_mp_regen(void)
 {
-    u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP;
+    u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP, every = 63;
+#ifndef SC_MUT_NO_RUNE      /* the soma-menu-r5 check's breakage: the Rune Ring does nothing, as before */
+    if (SH_RECVALID && REC[0x10 + 0x11] == RUNE_RING)
+        every = 15;
+#endif
 #ifndef SC_MUT_NO_REGEN     /* the soma-combat check's deliberate breakage: no MP comes back (as before stage 4) */
-    if ((S_FRAMES & 63) == 0 && S_MP < max)
+    if ((S_FRAMES & every) == 0 && S_MP < max)
         S_MP++;
 #endif
     if (*(volatile u8 *)0x030065E4) {

@@ -56,12 +56,25 @@ aria_menu_atkdef            0x0804679C  thumb   # sub_0804679C(x, y): ATT and DE
 aria_menu_stats             0x080466C8  thumb   # sub_080466C8(x, y): STR CON INT LCK figures (0x16, 4)
 aria_menu_status            0x080471E4  thumb   # sub_080471E4(x, y): the STATUS word (0x15, 8)
 
+# Round 5, lane M2 (doppel.c, doppel.s; m10-doppelganger.md 10): the EQUIP page's switch and the HUD's mark. Read in
+# ref/cvaos's asm (code_08040A38.s); the table words at 0x085254C4 and 0x085254E0 read from the vanilla ROM.
+aria_equip_init             0x0804A95C  thumb   # sub_0804A95C(page): the EQUIP page's init (entry 1 of the menu's init table 0x085254C0)
+aria_equip_update           0x0804AAF0  thumb   # sub_0804AAF0(page): the EQUIP page's update (entry 1 of 0x085254DC); page +0xA its state (2 the slot column, 0xA the list), +0xB the slot
+aria_equip_names            0x08049F34  thumb   # sub_08049F34(): the three slots' names (HAND, BODY, ACCESSORY)
+aria_equip_desc             0x0804A00C  thumb   # sub_0804A00C(block, page): the description of the slot's item
+aria_equip_icons            0x0804A0B4  thumb   # sub_0804A0B4(block, page): the three slots' item icons
+aria_equip_list             0x0804A2A4  thumb   # sub_0804A2A4(block, page, slot): the slot's list of what he holds
+aria_menu_list_draw         0x080462F0  thumb   # sub_080462F0(page, 0): a page's list drawn (its scroll arrows)
+aria_hud_draw_resume        0x08042EA0  thumb   # sub_08042E98 (the HP display's draw, entity +4) after its first 8 bytes: `ldr r0, =gEwramData`
+
 # --- ROM data ---------------------------------------------------------------------------------------------------------
 aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
 aria_scene_scripts          0x085266D8  data    # the story scenes' script updates (Object20Update's table, indexed by the entity's +0x30; 3 the opening in 00-00, 27 Arikado there later)
 aria_font_widths            0x080E2B4C  data    # sUnk_080E2B4C: 4 bytes per glyph from 0x20, +1 its width in pixels (sub_08040AB8)
 
 aria_font_large             0x0850A136  data    # Aria's large 1bpp font, 14 bytes a glyph from 0x20 (12 rows used); its widths are aria_font_widths
+aria_font_small             0x08509876  data    # round 5: Aria's small 1bpp font, 10 bytes a glyph from 0x20 (8 rows), the menu's names (m9-soma-menu.md 3)
+aria_font_small_widths      0x080E2EC0  data    # round 5: its widths, 4 bytes a glyph: +0 bits dropped on the left, +1 the width
 
 # --- EWRAM (gEwramData = 0x02000000; the ROM word 0x084F0B14 holds that base) -----------------------------------------
 aria_cleared_flags          0x02000060  data    # u32 gEwramData->unk_60.unk_60, read from the global save area and
