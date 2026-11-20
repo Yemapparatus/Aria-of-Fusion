@@ -473,3 +473,72 @@ replaced by these.
 
 Not done: Aria's hurt flash (+0x74) is the station's ordinary hit drawing either way (not compared); Zombie Officer
 in water (Aria's knockback under water not measured).
+
+## 9. Built (round 4, lane O2): Shadow Knight, his shadow fighting beside him (2026-11-19)
+
+The lead's "add shadow knight" (2026-11-19, round 4) and the 18th Super Missile soul. Code `src/soma/souls.c`
+("Shadow Knight"), hooks marked "Lane O2" in `combat.c` (`guard_step`, `sc_draw`, `sc_transfer`, `sc_spear_active`,
+the new `sc_blue_box` and `sc_free_gfx_slot`); three symbols (`soma_a_sk_sheet`, `soma_a_sk_palette`,
+`soma_a_sk_sprite`); check `soma-souls-sk` (`-mars-demo`); spike `tools/spikes/soma-souls/blue_soul.py` (any blue soul).
+
+**Aria, read** (VERIFIED, `SkillShadowKnightUse` 0x0802F548 and the helpers it calls): its record (blue 13: +4 = 5,
++5 = 2) makes it a toggled soul as Buer: R calls it, R again deletes it at once (`sub_0802DE5C`). Called (state 0) it
+loads its sheet, colours and sprite, plays its animation 1, sets the guardians' base `gEwramData + 0x131C2` to 0x23 and
+their re-hit wait (`sub_08042A54(2, 0x3C)`: 60 frames), song 0x1A6; state 1 grows its scale (+0x28 by 0x1000, +0x2C by
+0x800 a frame, to 0x10000) for 32 frames (+0x0D); state 2 waits until his weapon's attack entity exists
+(`gEwramData + 0x1311C`), then state 3 plays animation 0 to its end and goes back to 2 with animation 1 from its start.
+Each frame it takes his place (`+0x42`, `+0x46`: his whole pixel and his feet) and his flip, inverted (its pictures face
+left). Its hit box is its sprite frame's own (`sub_0802E1D0`: frame +8, set when the frame changes); its hits take
+Aria's guardian worth `base + (base >> 3) x (INT >> 1)` (`code_080211F0.c:327`), which is `combat.c blue_worth`.
+
+**Aria, measured** (VERIFIED, `blue_soul.py 13`, two runs in the castle's 00-00 facing left; `build/soma-combat/blue-13*`):
+the knight from the R frame, at his whole pixel (172.0 for his 172.25) and feet; MP 80 to 79 on the 12th frame, then
+every 12 (Aria's MP return adding one now and then); scale and matrix 0 as read (on frame f of the growth the matrix
+is `0x1000000 / (0x1000 f)` across, `0x1000000 / (0x800 f)` down: 4096, 8192; 2048, 4096; 1365, 2730 ...); state 2 from
+frame 32; animation 1: frame 0 for 26 frames, then 13, 14, 15, 16 (27 frames), 15, 14, 13, a loop of 79; B at frame 46:
+state 3 on that frame, animation 0 (0 x 3, 1 x 4, 2 x 4, 3 x 7, 4, 5, 6, 7, 8, 7, 8, 7 x 6, 8 x 9, 9 x 5, 10 x 4,
+11 x 4: 53 frames), state 2 again on frame 99; its box (x, y, w, h about its place, facing left) on frames 4 (`[-32, -40, 32, 8]`: 0 to 32 px in front, 32
+to 40 up), 6 (`[-48, -40, 40, 16]`), 7 and 8 (`[-56, -40, 40, 16]`: 16 to 56 px in front, 24 to 40 up), off on 5 and
+from 9; `0x131C2` = 35, `0x131C4` = 1 while it is out. An UP+B
+throw (the Winged Skeleton) did not make it attack. Its OAM entries come after his body's (behind him); opaque (OBJ
+mode 0), affine only while growing (matrix 0, not double size). **On every unscaled frame of both runs (173) its OAM
+entries are exactly its sprite frame's parts (the frame before's) about his whole pixel and feet.** Its tiles are a
+16-tile-wide sheet of 4 rows at 0x081DF160 (after a 4-byte header), its colours at 0x0820B5C0, both found by the spike
+from VRAM. While growing, Aria's parts are placed by IWRAM code (`sub_0803AC40` calls through 0x03004560) that was not
+read: the measured places fit no simple scaling about his feet (1 to 4 px off any rule tried).
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo, unless said):
+
+- `guard_step` takes R, the MP (1 every 12 frames, as Buer's: MP fell on frames 11, 23, 35, 47 and 59 of the check) and
+  the end (at once, as Aria's delete); while it is out `souls_sk_step` runs its states and animations exactly as
+  above (states and frames compared frame by frame with animations 1 and 0 read from the image), takes his whole pixel,
+  feet and facing each frame, and puts the frame's box (mirrored when he faces right) to the sprites through
+  `sc_blue_box` (`blue_touch`: base 35, Aria's guardian worth, a sprite once every 61 frames, as Buer's wait of 24 hits
+  every 25). The check: the room's sprite held 40 px in front of him and 32 px up takes one guardian hit in an attack,
+  of `(35 + 4 x (INT >> 1) + carried) / 10` (5 with INT 11). It attacks when `sc_swing_clock()` runs (a weapon's swing,
+  not a throw, as in Aria), from the press frame.
+- **Super Missile Gerons:** `blue_touch` gives every blue soul's hit `WEAK_ANY`, which holds the super missile's
+  weakness, so the knight hurts them (INFERRED from the code; not run on a Geron).
+- **Its pictures:** the room's highest free sprite graphics slot (`sc_free_gfx_slot`, the LEVEL UP sign's
+  `lv_free_slot`; slot 7 in Sector 1 room 21 on both bases), chosen when it is called and again at each room change:
+  the frame's parts copied there in the VBlank when the frame changes (a 32-tall part as two 32 x 16 halves; 16-tall
+  pieces from column 0, 8-tall from column 31 down), its 16 colours into the slot's row (8 + slot) every frame it shows.
+  The check compares, frames 34-59, its hardware OAM entries with the parts of the frame before (halves split the same
+  way) about his whole pixel and feet, every tile with the sheet's cell and the row with Aria's colours. Drawn behind
+  his souls (the end of `sc_draw`); facing right, each part mirrored as Aria mirrors it (INFERRED: Aria measured
+  facing left only). No slot free (17 of 130 sets reach slot 7; then a lower free one): it fights undrawn
+  (ASSUMED rare; not met). While the LEVEL UP sign or a broken canister holds its slot it is not drawn, and its tiles
+  are copied again after.
+- **Growing:** its parts affine with OAM matrix 25 (the Giant Ghost's; one blue soul at a time), Aria's matrix exactly
+  (the check: frames 1-31); each part's middle scaled about his feet. Its places then differ from Aria's by up to about
+  4 px (the IWRAM placement above, not read): a picture difference for 32 frames only.
+- `sc_spear_active` no longer counts the knight, so OBJ row 2 is not borrowed while it is out (it has its own row).
+- **Taken:** IWRAM 0x030065C2-0x030065D5 (`struct Sk` in `struct O2`); OBJ tiles: the free sprite slot's 64 (0x3C0-0x3FF
+  for slot 7) and its palette row while it is drawn; OAM matrix 25 while it grows. No patch site.
+- **Mutations** (`SOMA_SK_MUTATE`), each recorded failing: `none` (`SOULS_MUT_SK_NONE`: R calls nothing; 12 problems,
+  `build/mut-sk-none/`), `idle` (`SOULS_MUT_SK_IDLE`: it never attacks; 4, `build/mut-sk-idle/`), `back`
+  (`SOULS_MUT_SK_BACK`: its box behind him; no hit, 2, `build/mut-sk-back/`).
+
+Not built: its song as it comes (Aria's 0x1A6: `sound.c` is lane E's; a one-line `soma_snd_menu(0x1A6)` would play it,
+not measured for its frame); blocks (Aria's knight breaks no walls that were seen; the station's blocks are left to his
+sword); its hits on bosses beyond `blue_touch`'s boss scale.
