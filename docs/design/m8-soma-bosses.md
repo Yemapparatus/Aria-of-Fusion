@@ -751,9 +751,9 @@ its own: Fusion's projectile loops and the weakness table make the whole rule, s
 scale. The heavy weapon (the charged beam) and his red souls (missiles) hurt both parts; a sword (the beam) does not,
 as Samus's uncharged beam does not.
 
-**Not built: Nightmare's gravity on him** (asked, 10.8). His unit moves him by its own speeds and never reads
-`gSamusData.xVelocity`, so the slowing does not reach him; his thrown souls are not Fusion's missiles, so they do not
-fall (INFERRED from `soma.c` and `combat.c`; his speed in phase 2 was not measured).
+**Nightmare's gravity on him: built since (10.10, the lead's answer of 2026-11-20).** Before it his unit moved him by
+its own speeds and never read the flag, so the slowing did not reach him (VERIFIED since, 10.10: with the flag on his
+walk and jump were unchanged). His thrown souls are not Fusion's missiles, so they do not fall, as the lead wants.
 
 ### 10.3 Ridley: his weapons, and its claw
 
@@ -932,6 +932,7 @@ pokes the double jump, and reaches its room by a door warp. VERIFIED, each run h
 | `r5` | `SOMA_MUT_BOSS_R5`: the four off the list | 3 a hit, timer 8 (7) | `soma-boss-nightmare` at the generator (and its first hit no longer starts the gravity: 3 is too little) and the eye; `soma-boss-ridley` at the fight (five hits of 3 in 2,000 frames); `soma-boss-box2` at the fight; `soma-boss-omega` at the fight |
 | `omega` | `SOMA_MUT_OMEGA_SWIPE`: the swipe as before, no hold | swipe: HP 320 to 276, Fusion's energy 99, never kneeling, no SA-X | `soma-boss-omega` and `soma-boss-omega-vanilla` at the swipe |
 | `early` | `SOMA_MUT_OMEGA_EARLY`, in `soma.c` `swing_hit`: the Omega's immunity passed | its health 1,200 to 1,110 before the X (six hits) | `soma-boss-omega` at `immune` |
+| `gravity` (10.10) | `SOMA_MUT_NM_GRAVITY_NONE`, in `soma.c`: the flag moves nothing of his | under the gravity his walk 6 and his jump 208, as without it | `soma-boss-nightmare-gravity` at `on` |
 
 ### 10.8 RAM, patch sites, tiles; for the other lanes and the lead
 
@@ -954,7 +955,7 @@ pokes the double jump, and reaches its room by a door warp. VERIFIED, each run h
   run here).
 - **For the lead (asked through the session that started this lane):**
   1. **Nightmare's gravity:** should it slow him and make his thrown souls fall, as it slows Samus and makes her
-     missiles fall? Not built.
+     missiles fall? Answered 2026-11-20: "Slow soma, but not make thrown souls fall". Built (10.10).
   2. **Reading:** the Omega's swipe before the X takes his HP to 1, as her energy, and the X gives him back his
      maxima. To be confirmed in play.
 
@@ -969,3 +970,235 @@ pokes the double jump, and reaches its room by a door warp. VERIFIED, each run h
 - `make samus-mode` SHA-1 848daaead36fc8e5b42fac9f2450b57257421dfd; `make demo` 4d78290e896b2b21e19eb9e724fe9fd31ed571be.
   Nobody has played these images.
 - The lane's images and outputs under `build/` are removed after the commit.
+
+### 10.10 Nightmare's gravity slows him; his thrown souls do not fall (the lead, 2026-11-20)
+
+The lead's answer to 10.8's first question: "Slow soma, but not make thrown souls fall" (`00-lead-directives.md`).
+Spike `tools/spikes/soma-bosses/r5.py` scenario `gravity` (`poke`: the flag written while Nightmare rises; `fight`:
+left to the generator, its health set under 4/5 once Nightmare is up; `early`: the same set while it rises). Each
+measure: to the floor's left end, still, RIGHT 70 frames, still, A held 45 frames to the landing. Figures in Fusion
+sub-pixels (4 a pixel) a game frame.
+
+**Fusion's rule (read, mf).** Under 4/5 of its 600 the generator sets `gSamusPhysics.slowed` (0x03001330) to 0x80 and
+clears it in its spin-down after its death (`NightmarePartGenerator`); Fusion's room load clears it too (`SamusInit`).
+While it is 0x80, `SamusUpdatePhysics` gives Samus the liquids' slowed figures:
+
+- half her horizontal caps and accelerations, on the ground and in the air;
+- 2/3 of her gravity;
+- her vertical move capped at 3/8 of her 4 px a frame.
+
+Each frame the generator also takes 1/16 px off her horizontal speed above 1/8 (`NightmareReduceSamusXVelocity`). Her
+Space Jump, wall jump, bomb jump and Speed Booster are barred while slowed. MARS changes none of this: only its missiles
+fall (`nonlinear/bosses.s`). The generator starts the gravity only in its pose 2, after Nightmare is up: health set
+under 4/5 while it rises does nothing until then (`early`, measured).
+
+**Samus there (measured, `HERO=samus`, `poke` and `fight` alike; VERIFIED):**
+
+| | Off | On |
+|---|---|---|
+| Her run's top speed | 12, reached in 22 frames | 6, reached in 50 |
+| Her jump's height | 283 (71 px) | 216 (54 px), 0.76 of off |
+| Her vertical move at most | 16 | 6 |
+| Her jump's top | frame 28 | frame 41 |
+| In the air | 56 frames | 83 frames |
+
+**Soma before the build (measured, VERIFIED).** The flag changed nothing of his: walk 6, jump 208, vertical move at
+most 19, with it on or off. 10.2's inference stands measured.
+
+**Built (`soma.c`, beside his water rule; `NM_GRAVITY`, `NM_VCAP`).** **Reading:** Fusion's rule on his own figures.
+
+- His horizontal move is halved, once: not again in a liquid, where his water rule already halves it.
+- The frame's change of his vertical speed is 2/3 of what it would be.
+- His vertical move is at most her 1.5 px a frame (6), up or down. The Hippogryph's rise is the exception, as Fusion
+  does not cap her shinespark.
+- His ledge grab tests the stretch his feet crossed, which is now the capped move, not his speed. Otherwise it could
+  catch a ledge above his real path.
+
+This covers every move his unit makes: the walk, the back-dash, the knockback, Black Panther's dash, the jump, the
+double jump, the Buer hop and the dive kick. **Reading:** his double jump is kept under the gravity, slowed like his jump,
+although Fusion bars her Space Jump. Without it the generator, high above the floor, is hard to reach with a blade.
+His walk has no acceleration of its own, so the generator's drag has nothing of his to act on.
+
+**Soma after the build (measured, VERIFIED):**
+
+| | Off | On |
+|---|---|---|
+| His walk | 6, from the first frame | 3 (half) |
+| His jump's height | 208 (52 px) | 166 (42 px), 0.80 of off; Samus's 0.76 |
+| His vertical move at most | 19 | 6 |
+| His jump's top | frame 22 | about frame 34 (36 counted, two of them lag frames); her ratio is 1.46, his about 1.5 |
+
+**His thrown souls (the lead: not changed).** They are `combat.c`'s own objects, never Fusion projectiles
+(`sc_soul_throw`, read). Fusion moves only its ice missiles; MARS moves every missile type, in Fusion's projectile
+slots (`NightmareMakeMissilesFall`, read). Neither has anything of his to move, and nothing of his reads the flag.
+Nothing was built for them; the check's `throw` step guards it.
+
+**The check `soma-boss-nightmare-gravity`** (the playtest image, his pickups too; about 30 s; VERIFIED, PASS):
+
+- `off`: with his double jump off, measured while Nightmare rises: walk 6, jump 208, vertical move 19.
+- `on`: the generator's health is set to 470; it starts the gravity itself (0x80). His walk is 3, his vertical move at
+  most 6, his jump 159, 0.76 of off. The check wants 0.6 to 0.9. In this run Nightmare touched him during the fall (one
+  knockback, recorded as `hurt`); the clean measure is the spike's 166.
+- `throw`: his red soul is thrown (11 MP spent) and no Fusion projectile is out in the 40 frames after.
+- `end`: the generator's health is set to 0 in its spinning pose (0x1A). It dies, Fusion clears the flag 150 frames
+  later, and his walk is 6 again.
+
+`soma-boss-nightmare` still passes with the slow: three hits on the generator under the gravity, 270 frames.
+
+**Mutation `gravity`** (`SOMA_MUT_NM_GRAVITY_NONE`): FAILS at `on`, with walk 6, jump 208 and vertical move 19 under
+the gravity (VERIFIED, run here).
+
+**Found, not repaired (for lane E and the lead): Nightmare's fight lags with him.** With Nightmare up, 22 of 70 frames
+were lag frames with the gravity off and 25 with it on. Lag is counted as emulator frames over Fusion's
+`gFrameCounter16Bit`. Samus had none in the same runs. So with Soma the whole fight runs at about two-thirds speed:
+his update's cost on top of Nightmare's many parts, as in round 4's room of Novas (`m8-soma-engine-r4.md` 8; the cause
+here is INFERRED, not profiled). The slow is measured in game frames, so the lag does not change it, but a player feels
+both.
+
+**RAM, patch sites, tiles:** none taken. It reads Fusion's `gSamusPhysics.slowed` (0x03001330, mf `linker.ld`; the
+same in MARS's `structs.inc`).
+
+## 11. The lag in Serris's, Nettori's and Nightmare's rooms and in Sector 4 (the lead, 2026-11-20)
+
+The lead's notes after playing round 4 (`00-lead-directives.md` 2026-11-20): "Serris is really laggy", "Nettori is
+really laggy", "Nightmare is super laggy", "Sector 4 overall was very laggy". Asked of lane B by the session that
+started it: measure Fusion's own frame with Samus against his, then his cost by part, on code with lane E's tile copy
+by DMA (`m8-soma-engine-r5.md` 2.1), find each cause and repair it.
+
+### 11.1 How it was measured
+
+- **Spike** `tools/spikes/soma-bosses/r5.py`. Scenario `lag PLACE [SCRIPT]` (serris, nettori, nightmare, or a room by
+  its door): stretches of keys, still 90, LEFT 60, RIGHT 60, B 3 frames in 12 for 120, A 40 for 80. Scenario `sweep
+  AREA DOORS`: room after room, 30 frames to settle, then still 30, LEFT 60, RIGHT 60. His HP (or her energy) is kept
+  full. The playtest image (`make samus-mode`'s options), on a scratch copy of this branch with lane E's round 5
+  (c5b3af3) merged; the repair was measured there, then brought here.
+- **Lag:** emulator frames against Fusion's own game-loop count (`gFrameCounter16Bit`), as lane E counts it.
+- **Where the frame goes** (test define `SOMA_PROF`; test images only): VCOUNT stamps, in scanlines of 1,232 cycles and
+  228 a frame.
+  - Lane E's stamps: his update (+0), its swing (+2), its souls (+4), his drawing (+6), his update's start (+0xF).
+  - New, at 0x03006D70 (lane B's round-5 range, test images only): +0 the line the in-game frame's work ends on (`life.c`
+    `soma_low_health`, the last call of Fusion's in-game loop, either hero), +2 the start of HudDraw (`hud.c`), +3 the
+    start of SamusUpdateGraphics (`soma_gfx.c`), +4 the start of SamusDraw, +5 to +8 inside his HUD.
+  - The spare is 160 less the end line: the lines left before the next V-blank.
+
+### 11.2 Measured before (VERIFIED, these runs)
+
+Samus never lagged in any of these rooms, and with Soma the frame differed in one place only. Every segment of
+Fusion's in-game loop (to his update, the sprites and scroll, graphics and projectiles, after his drawing) took the same
+lines with either hero, within a few lines, except **from HudDraw to SamusDraw: about 62 lines with him, 24 with her**
+(Nightmare's room). Inside it:
+
+| His HUD, a frame (`hud.c` `sa_hud_draw`) | Lines |
+|---|---|
+| Fusion's HudUpdateGfx | 0.2 |
+| **His labels "HP" and "MP"**, drawn pixel by pixel by `put_glyph` every frame | **34.5** |
+| His HP digits (three divisions, twelve tiles) every frame | 4.7 |
+| His MP digits and the HUD's OAM | 2.0 |
+| **His HUD in all** | **41.2** |
+| Samus's own HUD (Fusion's HudDraw, which redraws a digit only when it changes) | 3.4 |
+
+The rest of his frame costs about 7 lines more than hers: his update with his collision about 8.5 (she takes 4.8 with
+her steps), his drawing 2.5 (hers 1.4). That is round 4's figure (`m8-soma-engine-r4.md` 8). So his HUD took 38 of the
+45 lines he cost over Samus, in every room of the station. The lead met it where the rooms are heaviest.
+
+| Place (410 frames) | Samus: lag, spare mean / least | Soma before: lag, spare | Soma after: lag, spare |
+|---|---|---|---|
+| Nightmare (Sector 5 room 20, Nightmare up) | 0, 47 / 20 | **111**, 8 / 1 | **0**, 36 / 8 |
+| Serris (Sector 4 room 42, on the third platform) | 0, 66 / 10 | **49** (48 of them swinging), 26 / 1 | **0**, 58 / 7 |
+| Nettori (Sector 2 room 22, on the pillar before it) | 0, 68 / 48 | **5** (swinging), 24 / 1 | **0**, 56 / 26 |
+
+**Sector 4, its 48 rooms** (`sweep`, 150 frames each, standing and walking):
+
+- Before: his spare was 40 to 45 lines under hers in every room, down to 1 to 6 at its least in rooms 9, 15, 24 and 36.
+  Rooms 9 and 15 lagged while he only walked (10 and 6 frames). A swing (4 to 10 lines more) or a soul there lags.
+- After: he is within 8 to 12 lines of her everywhere, and rooms 9 and 15 do not lag. One lag frame remains in room
+  10, where she lags one too. The elevator room (27, area connection) lags in its arrival with either hero: Samus 13
+  frames, him 22 before and after.
+- In all 48 rooms: Samus 19 lag frames, him 41 before, 23 after.
+
+**Reading:** the lead's "Sector 4 overall" is this HUD cost, not the water. Lane E's water rule (round 4) costs him no
+more there than elsewhere: his difference from her is the same in the wet rooms as in the dry ones (INFERRED from the
+sweep; his update was not timed room by room).
+
+### 11.3 Built
+
+- **`hud.c` `draw_labels`.** The labels are `put_glyph`'s output, worked out once as two masks a row, the outline's
+  pixels and the fill's (`tools/spikes/soma-bosses/hud_labels.py` prints the tables `LBL_OUT` and `LBL_FILL`). They are
+  coloured with the sampled indices and written every frame, because HudUpdateGfx overwrites tiles 0x58-0x59 when the
+  missile highlight changes. 34.5 lines become 1.8. `put_glyph` and the glyphs remain only under the mutation define.
+- **`hud.c` `draw_hp`.** The HP block is drawn again only when it may differ from the screen:
+  - his HP changed;
+  - Fusion's HUD drew a frame since (Samus the hero);
+  - or the ones digit's tile (0x74, always drawn) no longer holds that digit, as after a reload of the HUD's graphics.
+
+  Otherwise it costs one compare of 8 words: 4.7 lines become 0.9. IWRAM 0x03006D7A-0x03006D7C (lane B's round-5
+  range; `m3-heroes.md` 6): +0 u16 the HP last drawn, +2 u8 drawn and not overwritten.
+- **His HUD:** 41.2 lines a frame become 4.9 (Samus's 3.4). The HUD's tiles (OBJ 0x50-0x79) are byte for byte what they
+  were: the same SHA-1 in Nightmare's room with and without the repair.
+
+### 11.4 The check `soma-lag` (`tools/emu_checks/soma_lag.py`)
+
+The playtest image with `SOMA_PROF`, in Nightmare's room (the tightest measured), Nightmare up; about 40 s. VERIFIED,
+PASS:
+
+- `hud`: the label tiles hold what `put_glyph`'s rule draws with the sampled colours. The check works the tiles out
+  itself from the glyphs, and the old drawing matches its tiles too.
+- His HP 1234, 5 and 9999 show as Fusion's energy digits, read from the image, leading zeros blank.
+- Tiles 0x71 and 0x74 are overwritten with his HP unchanged, and are drawn again within 2 frames.
+- `frame`: 300 frames (still, LEFT, RIGHT, swings). 0 lag frames; his HUD 4.89 lines on average (budget 6.0); spare
+  40 on average, 11 at the least.
+
+**Mutations (VERIFIED: FAIL at the step named):**
+
+| Mutation | Define | What it makes | Where it fails |
+|---|---|---|---|
+| `slow` | `SOMA_MUT_HUD_SLOW` | the labels by `put_glyph` and the HP block every frame, as before | `frame`: 91 lag frames in 300, HUD 41.2 lines |
+| `stale` | `SOMA_MUT_HUD_STALE` | the screen is not looked at before the HP block is skipped | `hud`: the overwritten digits never come back |
+
+### 11.5 Not repaired: a heavy weapon's swing (for lane W and lane E)
+
+With Claimh Solais (Aria's weapon 25, the heaviest) lag remains on his swings. Over 240 frames of
+swinging, after the repair: Serris 23 lag frames, Nettori 3, Nightmare 31; Samus 0. Each heavy swing frame's drawing
+takes up to 31-32 lines (`weapons.c`'s turned parts), which is round 4's and lane E's finding (`m8-soma-engine-r5.md`
+2.4). Lane S drew its mirror's heavy weapon with an OAM matrix instead (`m12-sax-soma.md` 3.2), and the same is open
+for his own. With the Broadsword (draw up to 5 lines) none of these rooms lags now.
+
+### 11.6 RAM, patch sites, tiles
+
+- IWRAM 0x03006D7A-0x03006D7C: the HP block's cache (shipping).
+- 0x03006D70-0x03006D78: the scanline stamps, `SOMA_PROF` test images only.
+- 0x03006D79, 0x03006D7D-0x03006D7F unused.
+- No patch site, no OBJ tile, no palette row.
+
+### 11.7 The suite, and a walker that leaned on the lag (2026-11-20)
+
+`make test JOBS=10` on this branch (23d777e, f5cefb3, 8deac88) while other lanes ran (load 29-42), VERIFIED:
+
+- 222 unit tests OK.
+- 259 of 287 emulator checks passed. 26 never reported: one tracer's broken pipe in `fusion-bounds-mars` took its worker
+  down. `fusion-elevator` failed at the wall-clock limit.
+- Run again at `--jobs 6`, those 26 and `fusion-elevator` passed except two checks.
+  - `soma-boss-charge`: its bot hangs on frame timing on this branch alone and passes with lane E's 260560b (section
+    10, hand-over).
+  - `soma-x-red` fails here every time (run alone too): leg R's walker misses the jump from cell (8, 20) to (13, 17)
+    (51 px of rise for a 48 px step) and never reaches the Gadora.
+
+**`soma-x-red` follows the frame time, not anything the HUD writes.** VERIFIED, each run alone on this branch:
+
+| `src/soma` as | soma-x-red |
+|---|---|
+| this branch | FAIL |
+| `soma.c` as at 23d777e (no gravity) | FAIL |
+| `hud.c`, `life.c`, `soma_gfx.c` as at f5cefb3 (the old HUD) | PASS |
+| this branch plus a 36-line wait at the start of his HUD (the old HUD's cost, not committed) | PASS |
+| this branch plus lane E's c5b3af3 (the scratch copy) | PASS |
+
+INFERRED: the game's rules are the same in all five. His movement runs in the main loop's update; his VBlank hooks only
+copy tiles and colours. Nothing else touches 0x03006D7A-0x03006D7C. What changes is where the lag frames fall, so the
+walker's per-emulator-frame keys (`soma_walker.py` `flight`: A held at most 40 emulator frames, the steering by
+position) meet different game frames. The jump is marginal either way. Not repaired here: `soma_walker.py` is shared by
+other lanes' checks, and the merge with lane E passes.
+
+**With lane E merged** (the scratch copy: this branch plus lane E's c5b3af3, as lane I will merge them), `make test
+JOBS=6` in one run, VERIFIED: 222 unit tests OK, all 289 emulator checks PASS (`soma-boss-charge`, `soma-x-red`,
+`soma-lag` and `soma-boss-nightmare-gravity` among them).
