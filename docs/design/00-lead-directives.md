@@ -2317,3 +2317,29 @@ What this fixes:
   enemies Samus's Ice Missile freezes, and no others.
 - **Open (asked, not yet answered):** the bosses not on the list (the Charge, Wide and Wave Core-X, and any other)
   and the Main Deck's other enemies: the sector's rule, or neutral.
+
+## 2026-11-19: round 5's questions answered: the kick's blocks, the cores, the Main Deck, no usage limit
+
+Asked six questions at the end of the round-5 plan (`m8-orchestration.md` 13), the lead answered:
+
+> 1: Beam blocks only
+> 2: Core bosses are neutral
+> 3: Main deck's other enemies: Weak to sword
+> 4: Correct to all
+> 5: No usage limit
+> 6: Clarify what you mean by this question
+
+What this fixes:
+
+- **The dive kick breaks beam blocks only** (the shot blocks his swing breaks), and he bounces off each as off an
+  Aria candle; no bomb, Super Missile, Power Bomb, speed or screw block. In the logic it is a way to break beam blocks
+  (INFERRED: it matters where the block is under him, which his swing does not reach, as at the walker's blockers in
+  Sector 1 room 10 and Sector 2 room 32, `m8-soma-pickups.md` 24; to be read by lane P).
+- **The core bosses not on the lead's list** (the Charge, Wide and Wave Core-X, and any other Core-X) are neutral: no
+  weakness, no resistance. **Reading:** Mega Core keeps "Same as sector", as listed.
+- **The Main Deck's other enemies** (besides the zombies and the Space Pirates) are weak to Sword.
+- **The Readings are confirmed:** weak and resist take Aria's own effect on damage; "weak to it" is the petrify element
+  (a petrify hit, Milican's Sword's, freezes the enemies Samus's Ice Missile freezes, and no others); Shadow Knight and
+  the element hit graphics keep the one-slot rooms' slot while the LEVEL UP sign stands aside.
+- **Round 5 runs as parallel lanes with no usage limit.**
+- **SA-X and the Omega Metroid as Soma:** the question is explained to the lead and asked again.
