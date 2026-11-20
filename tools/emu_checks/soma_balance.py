@@ -160,6 +160,7 @@ def session(img, out, want):
         el = E.Aria()
         hw, hr = E.table(area, HORNOAD)
         wworth = E.rule(min(255, worth), el.weapon_el(WEAPON), hw, hr)[0]
+        wworth = E.swung(wworth)            # round 6 (m11-soma-elements.md 13): his weapon's scale (no boss)
         r["W"] = {"hits": hits, "w_atk": t.read(W_ATK, 8), "kind3": kind3, "want": wworth // K, "area": area}
         want(hits == [(hits[0][0], wworth // K)] if hits else False, "W: the swing took %r, the rule %d", hits,
              wworth // K)

@@ -1577,14 +1577,15 @@ static void screw_at(s32 ysub, s32 xsub)
  * screw attack kills on touch a sprite weak to it (mf ProjectileContactDamageHitSprite: health to 0, the sprite's own
  * death; one solid for projectiles, or immune, takes nothing). While the ghost is out his body does that to a sprite
  * that only her speed booster and screw attack hurt (its damage weakness that bit alone: the Ripper); any other sprite
- * keeps what his weapons and souls do to it (attack_box refuses a Ripper to every attack without ON_SCREW). */
+ * keeps what his weapons and souls do to it (attack_box refuses a Ripper to every attack without ON_SCREW).
+ * Round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"): her speed booster does the same through the same bit
+ * (mf SpriteUtilCheckSamusDamagingPose: screw attacking, shinesparking or speed boosting), so Black Panther's dashing
+ * body, his speed booster, does it too (sc_panther_blocks). `count` is the counter the kill adds to (for the checks). */
 #define EL_SCREWS (*(volatile u8 *)0x03006D5A)      /* elements.c struct El +0x1A: sprites his Screw Attack killed */
-static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
+#define EL_DASHED (*(volatile u8 *)0x03006D5B)      /* elements.c struct El +0x1B: sprites Black Panther's dash killed */
+static void screw_touch(s32 l, s32 r, s32 t, s32 b, volatile u8 *count)
 {
     u32 i;
-#ifdef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
-    return;
-#endif
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -1601,7 +1602,7 @@ static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
             continue;
         sc_deal_damage((u8)i, hp);
         if (*(volatile u16 *)(s + 0x14) == 0) {
-            EL_SCREWS++;
+            (*count)++;
             soma_hero_kill(i);
         }
     }
@@ -1610,7 +1611,9 @@ static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
 static void ghost_body(void)
 {
     s32 x = S_X >> 8, y = S_Y >> 8, h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4, d;
-    ghost_screw(x - 7 * 4, x + 7 * 4, y - h, y);    /* Lane R, round 5: his Screw Attack's touch */
+#ifndef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
+    screw_touch(x - 7 * 4, x + 7 * 4, y - h, y, &EL_SCREWS);   /* Lane R, round 5: his Screw Attack's touch */
+#endif
     for (d = 0; d < 3; d++) {
         s32 yy = y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xx = x + (d - 1) * 4 * 4;
         screw_at(yy, x - 7 * 4);
@@ -2131,6 +2134,11 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
     /* m8 48: his dashing body hurts a sprite it meets, as her boosting body does (Aria: 8 + 1 x INT / 2, measured) */
     blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL,
                soma_el_blue(SOUL_BLACK_PANTHER));
+#ifndef SOMA_MUT_PANTHER_NO_RIPPER  /* the soma-swingscale check's breakage (panther): the dash kills no Ripper */
+    /* Lane R, round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"; m11-soma-elements.md 14): his dashing body
+     * kills a Ripper on touch as her boosting body does (screw_touch, above); every other sprite keeps the touch above */
+    screw_touch(x - 6 * 4, x + 6 * 4, y - h, y, &EL_DASHED);
+#endif
     for (d = 0; d < 3; d++) {
         s32 xx = x + (d - 1) * 4 * 4;
         speed_at(y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xs, CAA_SPEED_BOOST);
