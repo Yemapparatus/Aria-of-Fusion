@@ -131,7 +131,7 @@ item satisfies it.
 | `shaft` (unbounded climb) | Space Jump | Hippogryph (one boost per airtime, partly), Giant Bat | measured |
 | `bomb_block`, `bomb_chain` | Bombs | a soul flagged as bomb (to be chosen) | clip kinds |
 | `missile_block` | Missiles | a red soul flagged as missile | clip kinds |
-| `pbomb_block` | Power Bombs | a soul flagged as power bomb | clip kinds |
+| `pbomb_block` | Power Bombs | a soul flagged as power bomb: Mandragora or Bomber Armor (the lead, 2026-11-17 and 2026-11-19; `m8-soma-souls.md` 7.10) | clip kinds |
 | `screw_block` | Screw Attack | a soul flagged as screw (rush or dash) | clip kinds |
 | `speed_block` | Speed Booster | Black Panther flagged as speed | clip kinds |
 | `water` | Gravity Suit | Skula (inside), Undine (surface) | report 08 |

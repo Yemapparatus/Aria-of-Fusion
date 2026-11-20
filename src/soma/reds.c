@@ -145,6 +145,7 @@ extern void soma_a_red_siren_use(void);                  /* cvaos SkillSirenUse 
 extern void soma_a_red_durga_use(void);                  /* cvaos SkillDurgaUse */
 extern const u8 sa_aria_red_souls[];                     /* combat.c's: Aria's red soul records, 16 B */
 extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);     /* (y, x) sub-pixels -> clip type, bit 24 solid */
+extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' behaviours (soma.c's) */
 extern const u8 soma_a_th_probe[], soma_a_th_probe_rest[];   /* the thrower's probe tables (cvaos 0x084F1388, 0x084F139C) */
 
 static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
@@ -675,6 +676,36 @@ static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
     return r;
 }
 
+/* The lead, 2026-11-19 (00-lead-directives.md, "round 4's lane questions", d14ef30: "it's box, but also any power bomb
+ * blocks on screen. Logic change included."): Bomber Armor's blast (the variant with the white flash, flag 0x20) also
+ * breaks every Power Bomb block on the screen, as Fusion's power bomb breaks one: each cell in the camera's view whose
+ * clip is a Power Bomb block (its behaviour mf CLIP_BEHAVIOR_POWER_BOMB_BLOCK_NEVER_REFORM, 25; the room's behaviour
+ * table at gTilemapAndClipPointers + 8) goes through Fusion's ClipdataProcess with the power bomb's action
+ * (CAA_POWER_BOMB): BlockCheckClipdataAction's path, the one mf PowerBombExplosion's BlockApplyClipdataAction takes for
+ * the cells its blast covers (read), and combat.c's Mandragora's. Only those blocks: a bomb block or a hidden one on
+ * screen stays (the lead named the Power Bomb blocks). Once, when the blast goes off. */
+#define CAA_POWER_BOMB 9
+#define BEH_PB_BLOCK 25
+static void th_screen_pb(void)
+{
+    s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), h = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+    s32 bx, by, x0 = cam_x() >> 4, y0 = cam_y() >> 4, x1 = (cam_x() + 239) >> 4, y1 = (cam_y() + 159) >> 4;
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+#ifdef REDS_MUT_BOMBER_NO_PB    /* the soma-reds-thrower check's breakage: the blast breaks no Power Bomb block */
+    return;
+#endif
+    for (by = y0 < 0 ? 0 : y0; by <= y1 && by < h; by++)
+        for (bx = x0 < 0 ? 0 : x0; bx <= x1 && bx < w; bx++) {
+            u32 c = clip[by * w + bx];
+            if (c && !(c & 0x8000) && beh[c] == BEH_PB_BLOCK) {
+                sa_gCurrentClipdataAffectingAction = CAA_POWER_BOMB;    /* (ClipdataProcess clears it each call) */
+                sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
+            }
+        }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+}
+
 static void th_step(u32 k, volatile struct Spear *sp)
 {
     const u8 *v = th_variant();
@@ -695,6 +726,8 @@ static void th_step(u32 k, volatile struct Spear *sp)
         if ((fl & 0x60) && --d == 0) {
             st = 2;                                 /* the blast: its box from now */
             d = 2;
+            if (fl & 0x20)
+                th_screen_pb();                     /* Bomber Armor's: the screen's Power Bomb blocks too */
         } else if (fl & 0x400) {
             if (d && --d == 0)
                 st = 3;
@@ -752,6 +785,11 @@ static void th_step(u32 k, volatile struct Spear *sp)
     cx = sp->x >> 10;
     cy = sp->y >> 10;
     if (fl & 0x60) {
+#ifdef REDS_MUT_BOMBER_NO_BOX   /* the soma-reds-thrower check's breakage: Bomber Armor's blast keeps no box */
+        if (fl & 0x20)
+            ;
+        else
+#endif
         if (st == 2 || st == 4 || (st == 3 && TH_ST(w) == 4))
             aria_box(k, cx, cy, -28, -30, 56, 40, !sp->right, 0, 1);       /* 0x2838E2E4, live from the blast */
     } else {

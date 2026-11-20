@@ -20,7 +20,11 @@ soma-reds-thrower  vanilla base; the soma-life image, the session of soma-reds (
   1  Waiter Skeleton (byte 19): lands (its floor probe 6 px below it, the second table) and stays there, across and
      down; gone on frame 201; shown on every frame until its count is 16 and then every other frame.
   2  Bomber Armor (byte 47): its animation 2 (entry 0's frames 11 and 12) as Aria's; lands and stays; blast on 80,
-     gone on 101.
+     gone on 101. The lead, 2026-11-19 ("it's box, but also any power bomb blocks on screen"): its blast's 56 x 40
+     box hits the sprite put beside it once, on frame 80; two Power Bomb blocks (0x57, a Power Bomb block by the
+     room's behaviour table, read) put on the screen far from it, one put 3 blocks above the screen and a bomb block (0x55)
+     on it: on frame 79 all four stand; after the blast the two on the screen are broken (Fusion's ClipdataProcess with
+     the power bomb's action), the one off the screen and the bomb block stand.
   4  Giant Skeleton (byte 41): through the floor (no test), off the screen by 48 px and gone the frame after; its
      skull two 32 x 16 affine halves of one matrix whose middle is its place, Aria's matrix measured on frames 1-5.
 soma-reds-thrower-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
@@ -29,6 +33,8 @@ Mutations (SOMA_REDS_THROWER_MUTATE), each must make the check fail:
   none      REDS_MUT_NONE: not built.
   bounce    REDS_MUT_TH_NO_BOUNCE: the grenade never bounces.
   flat      REDS_MUT_TH_FLAT: the skull is not turned.
+  nobox     REDS_MUT_BOMBER_NO_BOX: Bomber Armor's blast keeps no box.
+  nopb      REDS_MUT_BOMBER_NO_PB: Bomber Armor's blast breaks no Power Bomb block.
 """
 import json
 import os
@@ -41,6 +47,8 @@ from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, h
 from .soma_reds import sprite_frames, drawn, anim_at
 
 K_THROW = 0x18
+TILEMAP_CLIP = 0x03004DDC         # Fusion gTilemapAndClipPointers (+8 the clip values' behaviours)
+PB_BLOCK, BOMB_BLOCK = 0x57, 0x55
 THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B
 PROBE, PROBE_REST = 0x084F1388, 0x084F139C
 SOULS = {0: 14, 1: 19, 2: 47, 4: 41, 5: 9}
@@ -52,7 +60,8 @@ ARIA = {0: [(-8.0, -26.0), (-9.0, -28.125), (-10.0, -30.125), (-11.0, -32.0), (-
         5: [(-8.0, -26.0), (-9.125, -27.5), (-10.25, -28.875), (-11.375, -30.125), (-12.5, -31.25), (-13.625, -32.25)]}
 GIANT_MTX = [[-254, 28, 28, 254], [-249, 56, 56, 249], [-242, 83, 83, 242], [-231, 109, 109, 231],
              [-217, 134, 134, 217]]
-MUTS = {"none": "REDS_MUT_NONE", "bounce": "REDS_MUT_TH_NO_BOUNCE", "flat": "REDS_MUT_TH_FLAT"}
+MUTS = {"none": "REDS_MUT_NONE", "bounce": "REDS_MUT_TH_NO_BOUNCE", "flat": "REDS_MUT_TH_FLAT",
+        "nobox": "REDS_MUT_BOMBER_NO_BOX", "nopb": "REDS_MUT_BOMBER_NO_PB"}
 
 
 def variant(img, delta, v):
@@ -281,9 +290,63 @@ def session(img_path, out, want):
              "1: the dish is not shown every other frame for its last 16: %r", shown)
         res["1"] = r1
 
-        # 2 Bomber Armor: its animation, lands, blast on 80, gone on 101
+        # 2 Bomber Armor: its animation, lands, blast on 80, gone on 101; the blast's box hurts the sprite beside it
+        # (part 1) and the blast breaks every Power Bomb block on the screen (part 2; the lead, 2026-11-19)
         r2 = {}
-        rows, hx, hy, dealt = throw(p, img, 2, 110, want, away)
+        beh = int.from_bytes(t.mem(TILEMAP_CLIP + 8, 4), "little")
+        pb_beh = int.from_bytes(t.mem(beh + 2 * PB_BLOCK, 2), "little")
+        bomb_beh = int.from_bytes(t.mem(beh + 2 * BOMB_BLOCK, 2), "little")
+        r2["behaviours"] = (pb_beh, bomb_beh)
+        want(pb_beh == 25 and bomb_beh in (23, 24), "2: the room's behaviour table does not make 0x57 a Power Bomb block "
+             "and 0x55 a bomb block: %r", r2["behaviours"])
+        cam = (t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2)
+        hx1, hy1 = him(t)
+        cx0, cy0, cx1, cy1 = cam[0] // 16, cam[1] // 16, (cam[0] + 239) // 16, (cam[1] + 159) // 16
+        width = t.read(0x030000A0, 16)
+
+        def air_near(bx, by):
+            for dx in range(0, 6):
+                for sgn in (1, -1):
+                    c = (bx + sgn * dx, by)
+                    if 0 <= c[0] < width and t.read(clip_addr(t, *c), 16) == 0:
+                        return c
+            return None
+        cells = {"pb_top": air_near(hx1 // 16, cy0 + 1), "pb_left": air_near(cx0 + 1, cy0 + 2),
+                 "pb_off": air_near(hx1 // 16, cy0 - 3), "bomb": air_near(hx1 // 16 + 2, cy0 + 2)}
+        r2["cam"], r2["cells"] = (cx0, cy0, cx1, cy1), cells
+        want(all(cells.values()) and cells["pb_off"][1] < cy0 and cx0 <= cells["pb_left"][0] <= cx1
+             and len(set(cells.values())) == 4,
+             "2: no air cells for the Power Bomb blocks: %r", cells)
+        for name, c in cells.items():
+            if c:
+                t.write(clip_addr(t, *c), 16, BOMB_BLOCK if name == "bomb" else PB_BLOCK)
+
+        def bomb_beside(f, hx, hy):
+            if f >= 78:
+                sp = bytes(t.mem(SPEAR0, 0x18))
+                keep_on(t, (s32(int.from_bytes(sp[4:8], "little")) >> 8) + 20 * 4,
+                        (s32(int.from_bytes(sp[8:12], "little")) >> 8) - 10 * 4)
+            else:
+                keep_on(t, (hx + 100) * 4, (hy - 100) * 4)
+            if f in (79, 81):
+                r2.setdefault("cells_at", {})[f] = {n: t.read(clip_addr(t, *c), 16) for n, c in cells.items() if c}
+        rows, hx, hy, dealt = throw(p, img, 2, 110, want, bomb_beside)
+        after = {n: t.read(clip_addr(t, *c), 16) for n, c in cells.items() if c}
+        r2["after"] = after
+        want(r2.get("cells_at", {}).get(79) == {"pb_top": PB_BLOCK, "pb_left": PB_BLOCK, "pb_off": PB_BLOCK,
+                                                "bomb": BOMB_BLOCK},
+             "2: a block went before the blast (frame 79): %r", r2.get("cells_at", {}).get(79))
+        want(after.get("pb_top") == 0 and after.get("pb_left") == 0, "2: the blast did not break the Power Bomb blocks "
+             "on the screen: %r", after)
+        want(after.get("pb_off") == PB_BLOCK and after.get("bomb") == BOMB_BLOCK, "2: the blast broke a block off the "
+             "screen or a bomb block (only the screen's Power Bomb blocks break): %r", after)
+        hits = [(r["f"], r["hit"]) for r in rows if r["hit"]]
+        r2["hits"], r2["dealt"] = hits, dealt
+        want(len(hits) == 1 and hits[0][0] == 80 and hits[0][1] == dealt > 0, "2: the blast's box does not hit the "
+             "sprite beside it once, on frame 80: %r", hits)
+        for c in cells.values():
+            if c:
+                t.write(clip_addr(t, *c), 16, 0)
         restore()
         life = [r["f"] for r in rows if r["on"] == K_THROW]
         want(life == list(range(101)), "2: the bomb is not out to frame 100 (gone on 101): %r", life[-1:])

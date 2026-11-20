@@ -622,8 +622,8 @@ proposal). Aria (`red_soul.py` for each, VERIFIED; the variants read from 0x084F
   explosion and white flashes (Aria's common effect sheet is not on the station; a Reading for the lead: Fusion's own
   explosion could stand in), the soul's palette after the blast, the dish's and bomb's particles, their sounds, slopes
   (Aria's move asks about them only with flags the thrower does not pass). Bomber Armor's blast is its 56 x 40 box as a
-  red soul (a missile, and a Super Missile Geron soul: 59); "a blast over the screen" and Power Bomb blocks (survey
-  section 2) are not decided. Mutations `none`, `bounce` (`REDS_MUT_TH_NO_BOUNCE`), `flat` (`REDS_MUT_TH_FLAT`), each
+  red soul (a missile, and a Super Missile Geron soul: 59); since decided: it also breaks the screen's Power Bomb
+  blocks (7.10). Mutations `none`, `bounce` (`REDS_MUT_TH_NO_BOUNCE`), `flat` (`REDS_MUT_TH_FLAT`), each
   recorded failing in `build/mut-reds-th-<name>/` (VERIFIED).
 
 ### 7.8 Siren and Durga (built)
@@ -676,3 +676,33 @@ What this lane found for the souls that come next in the seed's order, so that t
   ones not built, Student Witch, Fleaman, Evil Butcher and Ripper, Werewolf, Harpy, Une, Biphron, Gladiator and
   Killer Doll reach a clipdata reader; the shared Arachne/Mudman routine and the others do not (each to be confirmed
   when built: the thrower showed that a shared routine decides by its flags).
+
+### 7.10 Bomber Armor's blast breaks the screen's Power Bomb blocks; a Power Bomb gate in the logic (built)
+
+The lead (`00-lead-directives.md`, 2026-11-19, "round 4's lane questions", commit d14ef30): "it's box, but also any
+power bomb blocks on screen. Logic change included."
+
+- **Its box** (part 1): unchanged, the blast's 56 x 40 box (7.7) hurts what it touches, once a throw, from frame 80 to
+  100. VERIFIED (`soma-reds-thrower` 2: a sprite put beside the bomb is hit once, on frame 80; mutation `nobox`,
+  `REDS_MUT_BOMBER_NO_BOX`: not hit).
+- **The screen's Power Bomb blocks** (part 2; `reds.c` `th_screen_pb`): when the blast goes off (frame 80), every cell
+  in the camera's view whose clip is a Power Bomb block (its behaviour by the room's table at
+  `gTilemapAndClipPointers` + 8 is mf `CLIP_BEHAVIOR_POWER_BOMB_BLOCK_NEVER_REFORM`, 25) goes through Fusion's own
+  `ClipdataProcess` with the power bomb's action (`CAA_POWER_BOMB`): `BlockCheckClipdataAction`'s path, the one mf
+  `PowerBombExplosion` takes through `BlockApplyClipdataAction` for the cells its blast covers (read), and the one
+  `combat.c`'s Mandragora uses. So each breaks as a power bomb breaks it (its tile, its debris, never reforming). Only
+  Power Bomb blocks: a bomb block or a hidden block on the screen stays (a real power bomb would take them; the lead
+  named the Power Bomb blocks: a Reading if he meant all a power bomb breaks). Once, at the blast; the variant is the
+  one with the white flash (flag 0x20), Bomber Armor's. VERIFIED (`soma-reds-thrower` 2, both bases: two Power Bomb
+  blocks put on the screen far from the bomb stand on frame 79 and are broken after the blast; one put 3 blocks above
+  the screen and a bomb block on it stand; the room's table makes 0x57 a Power Bomb block (25) and 0x55 a bomb block
+  (23), read in RAM; mutation `nopb`, `REDS_MUT_BOMBER_NO_PB`: none broken).
+- **The logic** (part 3): Bomber Armor is a Power Bomb gate besides Mandragora: the lead's gate table
+  (`m8-soma-mode.md` 4, a row of 2026-11-19), the requirement words (`port-hero-gates.md` 4, `pbomb_block`: Mandragora
+  or Bomber Armor) and the boundary facts' word for Power Bombs (`tools/spikes/bounds-facts/make_facts.py` `SOMA_OF`:
+  "soul:power-bomb (Mandragora, Bomber Armor)"). No end of `crossings/boundary-facts.json` asks Soma for Power Bombs
+  (VERIFIED by reading: no requirement of `make_facts.py`'s rows uses the word), so the file is unchanged. Lane B's
+  `tools/soma_logic.py` (on its branch, not on this one) lists the gate's souls by Aria's index: its `"pbomb"` entry
+  should gain Bomber Armor (`("red soul", 46)`) when it is merged (for lane I). Check: the unit test
+  `tools/tests/test_soma_gates.py` (the four records name both souls); its mutation `SOMA_GATES_MUTATE=nobomber`
+  (Bomber Armor's name taken out of the records) fails three of its four tests (VERIFIED, run).

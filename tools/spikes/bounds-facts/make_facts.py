@@ -22,7 +22,10 @@ AAREA = {"00": "Castle Corridor", "01": "Chapel", "02": "Study", "03": "Dance Ha
          "09": "Top Floor", "10": "Forbidden Area"}
 
 # Samus ability -> Soma counterpart (port-hero-gates.md section 4; the soul choices are open design).
-SOMA_OF = {"morph": "slide", "bombs": "soul:bomb", "missiles": "soul:missile", "pbombs": "soul:power-bomb",
+# Power Bombs: Mandragora or Bomber Armor (the lead, 2026-11-19, m8-soma-souls.md 7.10); no end of the facts asks
+# for them today, so the word is in no row.
+SOMA_OF = {"morph": "slide", "bombs": "soul:bomb", "missiles": "soul:missile",
+           "pbombs": "soul:power-bomb (Mandragora, Bomber Armor)",
            "screw": "soul:screw", "speed": "soul:speed (Black Panther)", "space": "giant-bat",
            "hijump": "hippogryph", "gravity": "skula"}
 SAMUS_OF = {"slide": "morph", "hippogryph": "hijump", "malphas": "hijump", "bat": "space"}
