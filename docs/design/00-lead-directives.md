@@ -2531,3 +2531,104 @@ What this fixes:
   at 2/3, his vertical move at most her 1.5 px a frame (the Hippogryph's rise excepted, as her shinespark), his double
   jump kept though Fusion bars her Space Jump (`m8-soma-bosses.md` 10.10).
 - **His thrown souls are not changed** by the gravity: they fly as everywhere else.
+
+## 2026-11-20: round 6's questions answered
+
+The lead answered `m8-orchestration.md` 14.1 after round 5 was merged (042a257, `make samus-mode` 65cd5424):
+
+> 14.1 Questions:
+>
+> 1.) Let's try the charged swing
+> 2.) Good
+> 3.) Confirmed
+> 4.) The primary issue with damage scaling is that Soma's red souls are too strong compared to his weapons. Leave the
+> red soul strength where it is and scale up the weapon a little.
+>
+> * For the crouched mandragora, go with 4, as in Aria.
+> * Waiter Skeleton and Killer Doil should attract all enemies that aggro towards Soma, as well as X-Parasites. No bosses
+>   affected
+> * Nemesis, as in Aria, enemies can't see Soma, they can still hit him
+> * Chronomage: Chosen sprites don't run, add negative palettes and held music
+> * Killer Mantle: One-shot kill on:
+>
+> Gold Space Pirates
+> Kagos
+> Rippers
+> Namihe
+> Fune
+> Gerubus
+> Powamp (relevant for logic)
+>
+> Regular damage on other enemies and bosses
+>
+> * More OBJ tiles if possible for Red Minotaur
+> * Killer doll doesn't do contact damage, only draw
+> * Skull Millione hits once per throw
+> * Biphron multihits, compare to Aria
+> * Persephone: Only sprites with health
+> * Sky Fish doesn't cost all his MP, it's just very expensive/second. Luck hardly works in vanilla Aria, so disregard it
+> * Killer Fish should only hurt when it swims in water
+> * Use Fusion's explosion for the blasts
+> * Death's Sickles. 7 if it's not too difficult. Otherwise 3 is ok
+> * Panther can kill a Ripper
+> * SA-X Monster should only be damaged by charged weapon strikes, Core X should only be damaged by red souls
+> * Start Soma with Kicker Skeleton for now so I can experiment with the movement
+>
+> 7. to clarify. In Aria, red souls can't be backdash cancelled, however, if a red soul is used in-mid air, the player
+> can cancel the landing lag by backdashing upon landing. Implement this as in Aria
+> 8. Remove any worktrees that aren't needed anymore and are adding clutter
+>
+> For the charged swing:
+>
+> Same charge time as Fusion
+> Same multiplier as Fusion
+> No MP cost
+> Works in air and crouched, as Fusion
+> Try Fusion charge glow and sound
+> Use variant B1 on next playtest
+
+What this fixes (round 6's pieces, `m8-orchestration.md` 14):
+
+- **A charged swing** (option B, variant B1): holding B charges and letting go swings once as Fusion's charged beam,
+  with any weapon, at Fusion's charge time and Fusion's charged multiplier, at no MP cost, standing, in the air and
+  crouched as Samus charges; Fusion's charge glow and sound tried on him. **The Charge Core-X's spot gives the charged
+  swing in place of Vjaya** in the next playtest image, so the randomizer places it where MARS places the Charge Beam.
+  Heavy weapons stay as they are (their swing already counts as charged). **Reading:** "the same multiplier as Fusion"
+  is Fusion's ratio of the charged beam's damage to the uncharged beam's, applied to his swing's damage.
+- **Nightmare's gravity** as built is approved ("Good"); **the Omega's swipe Reading is confirmed** (his HP to 1 before
+  its X, his maxima back after).
+- **Damage:** his red souls keep their strength; **his weapons' swings are scaled up a little** (lane R's option 3's
+  direction, a lower divisor for swings alone). **Reading:** the lane proposes the factor with figures; the lead judges
+  it in play.
+- **Mandragora while crouched:** option 4, as Aria: UP+B from a crouch stands him and throws in one press; also in a
+  one-block tunnel where he cannot stand.
+- **Waiter Skeleton and Killer Doll draw** every enemy that goes for him, and the X parasites; no boss. **Killer Doll
+  does no contact damage**, it only draws (as built: Aria's doll has no box). **Reading:** an enemy that reaches the
+  dish or the doll does nothing to it (Aria's rests its time whatever touches it).
+- **Nemesis, as in Aria:** enemies cannot see him (they lose him: the same redirect hook as the dish, his place hidden
+  from their AIs); their touch still hurts him.
+- **Chronomage:** the chosen sprites' AIs do not run while time stops, with Aria's negative palettes and its held
+  music. **Reading:** the chosen sprites are the dish's set, every enemy and the X parasites, no boss.
+- **Killer Mantle kills at once** Gold Space Pirates, Kagos, Rippers, Namihe, Fune, Gerubus and Powamps; every other
+  enemy and boss takes its ordinary damage. **Powamps count in the logic** (Killer Mantle passes them).
+- **Red Minotaur:** more OBJ tiles while it is out, if they can be found (the axe drawn whole).
+- **Skull Millione hits once per throw** (confirmed); **Biphron hits as many times as Aria's** (measure, then match).
+- **Persephone heals only from sprites with health.**
+- **Sky Fish:** its prayer costs a high MP rate per second while he prays, not all his MP; only its STR rise counts
+  (LCK disregarded, as it hardly works in Aria).
+- **The Killer Fish hurts only while it swims in water** (the leap does no damage, as Aria's).
+- **The blasts end in Fusion's own explosion.** **Reading:** the other common-sheet effects (Needles' burst, Flame
+  Demon's, the Gladiator's end, the fish's splash) stay out.
+- **Death's sickles: seven** if it is not too hard; otherwise three stay.
+- **Black Panther's dash kills a Ripper** (as her Speed Booster does), besides Giant Ghost's body.
+- **The SA-X's monster** is hurt only by his charged strikes (the charged swing and heavy weapons); **its Core-X only by
+  his red souls**.
+- **A new Soma starts with Kicker Skeleton** for now, so the lead can try the dive kick's movement (a placement change
+  for the playtest; the logic follows the seed).
+- **The back-dash, as in Aria:** a red soul cannot be cancelled by the back-dash; after a red soul used in mid-air, the
+  back-dash on landing cancels the landing lag. Lane E's ground-throw cancel of the night of 2026-11-20 is replaced by
+  this (measure Aria's window first).
+- **Worktrees:** those no longer needed are removed (the coordinating session, 2026-11-20).
+- Not answered, so the Readings stand: what turns Samus's shots away turns his attacks away; Rippers' other rules; a
+  soul thrown before a Doppelganger swap holds the new set's soul back; Mandragora's blast hits once; Kyoma Demon's 187;
+  the familiars' targets, chance and door rule; "finishing Round 5" merged it into m1.
