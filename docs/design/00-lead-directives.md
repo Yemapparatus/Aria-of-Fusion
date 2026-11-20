@@ -2132,3 +2132,24 @@ What this fixes:
   accessory", "Correct"): it works for Soma **in the castle and on the station**; a set is his **souls, weapon,
   armour and accessory** (two full equipment sets, as Dawn of Sorrow's, more than the QoL patch's souls only);
   **SELECT swaps and UP+SELECT opens the map**, on the station too, where SELECT opens the map today.
+
+## 2026-11-19: round 4's lane questions: Yakuza's grab, Mega-X, Bomber Armor's blast, the canister's size
+
+Asked four questions the round-4 lanes raised (lane B: Yakuza, Mega-X; lane O: Bomber Armor; lane P: the canister),
+the lead answered:
+
+> * Yakuza's grab: "Hold, wiggle free"
+> * Mega-X, any weapon hurts it and a heavy weapon is required before it: "Keep both"
+> * Bomber Armor's blast: "it's box, but also any power bomb blocks on screen. Logic change included."
+> * The canister drawn whole (16 x 32), its top hidden under a ceiling: "Keep it whole"
+
+What this fixes:
+
+- **Yakuza's grab holds Soma**, as Zazabi's does, and he escapes it with Samus's wiggle (Fusion's own escape from
+  Yakuza's grab). Until now his unit ignored the grab (`m8-soma-bosses.md` 9).
+- **Mega-X keeps both rules:** any weapon of his hurts it (2026-11-19, "playtest notes after the menu"), and the logic
+  still places a heavy weapon before it (`tools/soma_logic.py`, lane B).
+- **Bomber Armor's blast** hurts what its own 56 x 40 box touches and **breaks every Power Bomb block on the screen**.
+  Bomber Armor is then a Power Bomb gate in the logic (`m8-soma-souls.md` 7).
+- **The canister stays whole, 16 x 32**, at every spot, its top behind the ceiling where a block is right above it (9
+  of the 25 spots; `m8-soma-pickups.md` 27).
