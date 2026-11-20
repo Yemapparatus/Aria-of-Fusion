@@ -224,3 +224,25 @@ soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenG
 soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
 soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
 soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)
+# ---- Lane O, round 5 (m8-soma-souls.md 14): the red souls after round 4's (reds.c "round 5"), each kind by its record's routine ----
+soma_a_red_ghost_use            0x0802A8D4  thumb  aria     # cvaos SkillGhostUse: the Ghost soul's routine (its record's +0); its spirits sub_0802A49C
+soma_a_red_devil_use            0x08029FB0  thumb  aria     # cvaos SkillTinyDevilUse: the Tiny Devil soul's routine (its record's +0); its blades SkillTinyDevilUpdate 0x08029C68
+soma_a_red_cat_use              0x08025360  thumb  aria     # cvaos SkillStudentWitchUse: the Student Witch soul's routine (its record's +0); its cat runs along the floor
+soma_a_cat_probe                0x084F12BC  data   aria     # the cat's probe table for its room move (cvaos sub_0806C828), s16, as soma_a_th_probe
+soma_a_red_web_use              0x08028EC0  thumb  aria     # cvaos SkillArachneUse: Arachne's and Mudman's routine (their records' +0; +0xE the thrower variant 6 or 7)
+soma_a_red_flea_use             0x080299A0  thumb  aria     # cvaos SkillFleamanUse: the Fleaman soul's routine (its record's +0); its flea hops along the floor
+soma_a_flea_probe               0x084F13BE  data   aria     # the flea's probe table for its room move (cvaos sub_0806C828), s16
+soma_a_red_eagle_use            0x08027A04  thumb  aria     # cvaos SkillAltairUse: the Altair soul's routine (its record's +0); its eagle appears, then flies forward
+sa_f_StopMusicOrSound          0x08004664  thumb  fusion   # mf StopMusicOrSound(track): stops a group's track (as mf SoundStop does; lane O, round 5)
+soma_a_red_beam_use             0x080289B4  thumb  aria     # cvaos SkillBeamSkeletonUse: the Beam Skeleton soul's routine (its record's +0)
+soma_a_red_legion_use           0x0802C0D4  thumb  aria     # cvaos SkillLegionUse: the Legion soul's routine (its record's +0)
+soma_a_red_demon_use            0x0802BF68  thumb  aria     # cvaos SkillDemonLordUse: the Demon Lord soul's routine (its record's +0); its flame SkillFlameDemonUpdate
+soma_a_red_doll_use             0x080277B0  thumb  aria     # cvaos SkillLightningDollUse: the Lightning Doll soul's routine (its record's +0)
+soma_a_red_valk_use             0x08024CBC  thumb  aria     # cvaos SkillValkyrieUse: the Valkyrie soul's routine (its record's +0)
+soma_a_siren_songs              0x084F13A6  data   aria     # the Siren's two songs (u16), one by the chance that picks its frame (cvaos SkillSirenUse)
+soma_a_red_nmare_use            0x0802A9DC  thumb  aria     # cvaos SkillNightmareUse: the Nightmare soul's routine (its record's +0)
+# ---- Lane O3, round 5 (m8-soma-souls.md 15): the lead's notes of 2026-11-20 for the red souls, and part 2 ----
+sa_PowerBombExplosionStart      0x080683B4  thumb  fusion   # mf PowerBombExplosionStart(x, y, owner): Fusion's Power Bomb explosion (Mandragora's end, m8-soma-souls.md 15.1)
+sa_gCurrentPowerBomb            0x03000110  data   fusion   # mf struct PowerBomb (+0 animationState, +4 x, +6 y, +8..+F the hitbox)
+soma_a_red_knife_use            0x08023A70  thumb  aria     # cvaos Skill_EvilButcher_Ripper_Use: Evil Butcher's and Ripper's routine (their records' +0; +0xE the knife entry) (m8-soma-souls.md 15.5)
+soma_a_knives                   0x084F128C  data   aria     # the knives' table, 16 B: +0 tiles, +4 palette, +8 sprite (as a soul graphics entry), +0xC the frame
