@@ -34,7 +34,8 @@ extern void sa_HudDrawPowerBombs(u8 skip);
 extern void sa_HudUpdateGfx(void);
 extern const u8 sa_sEnergyDigitsGfx[];
 extern const u8 sa_sAmmoDigitsGfx[];
-extern volatile u8 sa_gEnergyDigits[4], sa_gMaxEnergyDigits[4], sa_gMissileDigits[4];
+extern volatile u8 sa_gEnergyDigits[4], sa_gMaxEnergyDigits[4], sa_gMissileDigits[4], sa_gPowerBombDigits[4];
+extern u32 soma_dg_set(void);           /* doppel.c: the set he wears, 0 A, 1 B */
 extern volatile u16 sa_gOamData[];
 extern volatile u8 sa_gNextOamSlot, sa_gFrameCounter8Bit;
 
@@ -116,7 +117,32 @@ static void draw_mp(u32 mp)
     put_tile(0x79, buf + 32);
 }
 
-/* The HUD's OAM as HudDrawOam writes it (mf src/hud.c), missile counter on, power-bomb counter off. */
+/* Round 5 (the lead, 2026-11-20: "We need an on-screen indicator of which Doppelganger loadout is selected (A or B)";
+ * m10-doppelganger.md 10). Neither Aria's data nor Fusion's has such a mark, so it is small and of his HUD's own
+ * kind: the letter of the set he wears, in the lettering of his "HP" and "MP" (5 x 7 glyphs drawn for this project,
+ * Fusion's label colours with their outline), one 8 x 8 OBJ right of the MP counter, where Samus's power-bomb counter
+ * stands (x 0x54, which his HUD keeps off), centred on the counters' height. Its tile is 0x7A, the power-bomb
+ * counter's first digit tile: HudDrawPowerBombs writes 0x7A-0x7B again whenever its digit cache differs, so on the
+ * way back to Samus the cache is emptied and Fusion redraws her counter itself (sa_hud_draw). */
+#define MARK_TILE 0x7A
+#define MARK_X 0x55
+#define MARK_Y 6
+/* The glyph is drawn only when it is not already there: put_glyph costs as much as one of his four label letters,
+ * so an ordinary frame reads the tile's eight words instead of drawing a fifth (m10-doppelganger.md 10.1).
+ * IWRAM 0x03006E40-0x03006E47 (lane M2's round-5 range, r5-ram.md; Fusion's start-up clears it): +0 the set drawn
+ * plus 1 (0 nothing yet), +1 the label colours it was drawn in (mailbox +6), +4 the xor of the tile's eight words as
+ * drawn. A tile written over by anything else (a room's reload of the HUD's graphics) no longer has that xor. */
+#define MK ((volatile u8 *)0x03006E40)
+#define MK_SUM (*(volatile u32 *)0x03006E44)
+
+static u32 tile_xor(u32 t)
+{
+    volatile u32 *d = VRAM_OBJ + t * 8;
+    return d[0] ^ d[1] ^ d[2] ^ d[3] ^ d[4] ^ d[5] ^ d[6] ^ d[7];
+}
+
+/* The HUD's OAM as HudDrawOam writes it (mf src/hud.c), missile counter on, power-bomb counter off; then his set's
+ * mark (round 5). */
 static void draw_oam(void)
 {
     oam(0, 2 | 1 << 14, 0 | 2 << 14, 0x50 | 3 << 12);           /* energy box left, 32x16 */
@@ -124,7 +150,12 @@ static void draw_oam(void)
     oam(2, 2, 0x44 | 1 << 14, 0x58 | 3 << 12);                  /* MP in the missile counter, 16x16 */
     oam(3, 0xA, 0xDE, ((sa_gFrameCounter8Bit & 8) ? 0xC5 : 0xC6) | 6 << 12);  /* minimap blink */
     oam(4, 0xFA, 0xD6 | 2 << 14, 0xDC | 6 << 12);               /* minimap, 32x32 */
+#ifndef SOMA_MUT_DG_NO_HUD          /* the soma-menu-r5 check's breakage: no mark, as before */
+    oam(5, MARK_Y, MARK_X, MARK_TILE | 3 << 12);                /* the Doppelganger's set, 8x8 */
+    sa_gNextOamSlot = 6;
+#else
     sa_gNextOamSlot = 5;
+#endif
 }
 
 /* soma-fix: his labels. Glyphs drawn for this project (5 x 7 px, one bit per pixel, top row first; not taken from
@@ -132,6 +163,8 @@ static void draw_oam(void)
 static const u8 GLYPH_H[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
 static const u8 GLYPH_P[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 };
 static const u8 GLYPH_M[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 };
+static const u8 GLYPH_A[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
+static const u8 GLYPH_B[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E };
 
 /* The two colour indices Fusion's own label uses, read from tile t once, before he writes his label there: the most
  * common non-zero pixel (the outline) and the next (the fill). Kept in mailbox byte 6 as outline | fill << 4. */
@@ -221,6 +254,17 @@ static void draw_labels(void)
     put_tile(0x52, 0);
     put_glyph(0x58, GLYPH_M, 1, o, f);
     put_glyph(0x59, GLYPH_P, 0, o, f);
+#ifndef SOMA_MUT_DG_NO_HUD
+    {
+        u32 set = soma_dg_set() + 1;
+        if (MK[0] != set || MK[1] != BOX[6] || MK_SUM != tile_xor(MARK_TILE)) {
+            put_glyph(MARK_TILE, set == 2 ? GLYPH_B : GLYPH_A, 1, o, f);
+            MK[0] = (u8)set;
+            MK[1] = BOX[6];
+            MK_SUM = tile_xor(MARK_TILE);
+        }
+    }
+#endif
 }
 
 void sa_hud_draw(void)
@@ -253,6 +297,8 @@ void sa_hud_draw(void)
             sa_gEnergyDigits[i] = 0xFF;
             sa_gMaxEnergyDigits[i] = 0xFF;
             sa_gMissileDigits[i] = 0xFF;
+            sa_gPowerBombDigits[i] = 0xFF;  /* round 5: tile 0x7A held his set's mark (a guard: no swap back to
+                                               Samus within a boot exists yet, m3-heroes.md; INFERRED from mf hud.c) */
         }
     }
     sa_HudDrawEnergy();

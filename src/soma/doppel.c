@@ -22,7 +22,9 @@
  *
  * RAM: IWRAM 0x03006798-0x030067A7, struct Dg (counters; m3-heroes.md 6). Test defines (checks' breakages):
  * SOMA_MUT_DG_SELECT_MAP (every SELECT opens the map, as before), SOMA_MUT_DG_NO_COMMIT (a swap is not written to
- * the kernel: an exit or a save forgets it), SOMA_MUT_DG_NO_PAGE (LEFT and RIGHT do nothing on his soul page). */
+ * the kernel: an exit or a save forgets it), SOMA_MUT_DG_NO_PAGE (LEFT and RIGHT do nothing on his soul page),
+ * SOMA_MUT_DG_NO_EQUIP (round 5: nor on his EQUIP page, which shows no mark), SOMA_MUT_DG_NO_HUD (round 5: no A or B
+ * beside his HUD; hud.c). */
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned u32;
@@ -56,7 +58,8 @@ struct Dg {                 /* at 0x03006798 */
     u8 pages;               /* +2 swaps on his soul page */
     u8 dropped;             /* +3 bytes emptied because he does not own them */
     u8 refused;             /* +4 SELECTs that swapped nothing (no record, or Fusion would refuse a pause) */
-    u8 pad[11];
+    u8 equips;              /* +5 round 5 (lane M2): swaps on his EQUIP page */
+    u8 pad[10];
 };
 #define D (*(volatile struct Dg *)0x03006798)
 
@@ -172,6 +175,19 @@ u32 soma_dg_menu_swap(void)
 #ifndef SOMA_MUT_DG_NO_PAGE
     if (swap()) {
         D.pages++;
+        return 1;
+    }
+#endif
+    return 0;
+}
+
+/* Round 5 (the lead, 2026-11-20: "doppelganger should be switchable from the equip menu as well as the soul menu";
+ * m10-doppelganger.md 10): amenu.c, his EQUIP page's slot column, LEFT or RIGHT. As soma_dg_menu_swap. */
+u32 soma_dg_equip_swap(void)
+{
+#ifndef SOMA_MUT_DG_NO_EQUIP
+    if (swap()) {
+        D.equips++;
         return 1;
     }
 #endif

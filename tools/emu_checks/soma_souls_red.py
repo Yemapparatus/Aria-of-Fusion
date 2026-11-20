@@ -167,6 +167,21 @@ def keep_on(t, x, y):
     t.write(ENEMY + 4, 16, (x - (lf + rt) // 2) & 0xFFFF)
 
 
+S_FRAMES, FRAME8 = 0x0300601C, 0x03000BE5    # soma.c his frame count (u16); Fusion's gFrameCounter8Bit
+PHASE = (157, 8)                              # their values here when these checks were written (vanilla base)
+
+
+def pin_phase(t):
+    """Round 5 (lane M2, m9-soma-menu.md 9.6): his frame count and Fusion's 8-bit frame counter set to the values they
+    had at this point when the checks were written. Both depend on how many frames the walk to room 21 lagged, which a
+    change of where the unit's code lands moves (m9-soma-menu.md 2), and these checks' windows depend on them: his MP
+    comes back 1 when his count & 63 is 0 (combat.c), which landing between a throw's MP read and its next frame made
+    the cost one short; his invincibility flash tints palette row 2 on frames where the counter & 3 is 0 or 1
+    (soma_gfx.c), which landing on a palette read made the soul's colours not Aria's."""
+    t.write(S_FRAMES, 16, PHASE[0])
+    t.write(FRAME8, 8, PHASE[1])
+
+
 def hold_him(t):
     t.write(SOMA_S + 0x30, 16, 100)
     t.write(INVINC, 8, 60)
@@ -492,6 +507,7 @@ def session(img_path, out, want):
         want(t.read(F.F_ROOM, 8) == ROOM21 and t.read(SOMA_S, 8) == 1, "not Soma in room 21 (room %d)",
              t.read(F.F_ROOM, 8))
         want(t.read(CMB + 5, 8) == BAT, "his red soul is not the Bat on the station: %d", t.read(CMB + 5, 8))
+        pin_phase(t)
         for _ in range(30):
             hold_him(t)
             t.run(1)

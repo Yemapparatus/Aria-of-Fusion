@@ -311,3 +311,11 @@ void soma_snd_frame(void)
         SND_LATER = SONG_VOICE_DEATH;
     }
 }
+
+/* Round 5, lane M2 (amenu.c item_use; m9-soma-menu.md 9.3): one of Aria's songs on its own Aria player's group, beside
+ * a menu sound: Aria's voice 0x198 (player 6, his voice group 7) as he eats Rotten Meat or drinks Spoiled Milk, heard
+ * with the menu's 0xEF as Aria plays both (sub_0804B36C, read). */
+void soma_snd_voice(u32 id)
+{
+    play(id);
+}
