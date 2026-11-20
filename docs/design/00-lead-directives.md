@@ -2402,3 +2402,21 @@ What this fixes:
   back-dash, his swing and soul timing, measured from his own movement on the station, not the SA-X's running and
   shooting. Fusion's SA-X sprite still gives the fight its slot, health, hitbox and defeat path (kneel, monster,
   Core-X). The estimate in `m8-orchestration.md` 13 grows by about 1-2 aw (ASSUMED).
+
+## 2026-11-19: Space Pirates and zombies keep their weaknesses in every sector
+
+Lane R's census (round 5) found Space Pirates in Sectors 1, 4 and 5 and a zombie in Sector 1 room 0, outside the Main
+Deck the lead named them under. Asked whether they keep their class's weaknesses there or follow their sector's rule,
+the lead answered:
+
+> Space Pirates: "Dark and Holy everywhere"
+> The zombie in Sector 1 room 0: "Sword and Holy"
+
+What this fixes:
+
+- **A class's rule goes with the enemy:** Space Pirates are weak to Dark and Holy (and Curse) in every sector, zombies
+  to Sword and Holy, Kihunters to Curse; the class rule wins over the sector's. Only the Main Deck's "other enemies
+  weak to Sword" stays a Main Deck rule. **Reading:** a class's rule replaces the sector's for that enemy (not added to
+  it); to be confirmed in play.
+- For the record (lane R, measured in Aria's castle): a weakness to Slash alone is x1.25 damage, any other weakness
+  x2, a resisted hit takes half, and Curse adds a quarter of the enemy's HP before the multiplier.
