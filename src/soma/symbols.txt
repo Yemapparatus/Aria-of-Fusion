@@ -276,6 +276,12 @@ soma_a_red_biphron_use          0x08028800  thumb  aria     # cvaos SkillBiphron
 soma_a_red_nemesis_use          0x080251F0  thumb  aria     # cvaos SkillNemesisUse: the Nemesis soul's routine (its record's +0)
 soma_a_red_kyoma_use            0x0802BB44  thumb  aria     # cvaos SkillKyomaDemonUse: the Kyoma Demon soul's routine (its record's +0)
 soma_a_red_chrono_use           0x08024950  thumb  aria     # cvaos SkillChronomageUse: the Chronomage soul's routine (its record's +0)
+soma_a_red_millione_use         0x0802B1B8  thumb  aria     # cvaos SkillSkullMillioneUse: the Skull Millione soul's routine (its record's +0); its skulls sub_0802B028
+soma_a_red_flamedemon_use       0x080293C4  thumb  aria     # cvaos SkillFlameDemonUse: the Flame Demon soul's routine (its record's +0); its fireballs sub_080292B4
+soma_a_red_mantle_use           0x0802B9A8  thumb  aria     # cvaos SkillKillerMantleUse: the Killer Mantle soul's routine (its record's +0)
+soma_a_red_gladiator_use        0x0802B4C8  thumb  aria     # cvaos SkillGladiatorUse: the Gladiator soul's routine (its record's +0)
+soma_a_glad_probe               0x084F13C8  data   aria     # the Gladiator's wheel's probe table for its room move (cvaos sub_0806C828), s16
+soma_a_red_disc_use             0x08027340  thumb  aria     # cvaos SkillDiscArmorUse: the Disc Armor soul's routine (its record's +0); its chain sub_08027140
 # Lane P, round 5 (m8-soma-pickups.md 32, pickups.c): a canister breaks by his hit, not by his touch
 soma_pk_tile_visited            0x08075CC8  thumb  fusion                # mf MinimapCheckIsTileVisited (x, y blocks): the tank touch's last test (the same on every base)
 soma_pk_spawn_primary           0x0800FBC8  thumb  fusion                # mf SpriteSpawnPrimary (id, roomSlot, gfx, properties, y, x, status): the message box as MARS's touch spawns it

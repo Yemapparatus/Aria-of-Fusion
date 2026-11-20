@@ -129,7 +129,9 @@ class Cells:
 def common(p, img, want, name, soul, mp0, rows, tiles, kind):
     """MP, song, the kind out on frame 0, and the tiles under row 2."""
     cost = cost_of(img, p.delta, soul)
-    want(mp0 - rows[1]["mp"] == cost, "%s: UP+B did not throw for its cost: %r", name, (mp0, rows[1]["mp"], cost))
+    # (cost - 1: his MP's own regain, 1 every 64 frames, may fall on the throw's frame)
+    want(mp0 - rows[1]["mp"] in (cost, cost - 1), "%s: UP+B did not throw for its cost: %r", name,
+         (mp0, rows[1]["mp"], cost))
     if SONG[soul] is not None:                          # (Une's routine plays none at the throw: read)
         want(rows[1]["snd"] == SONG[soul], "%s: not Aria's song 0x%X the frame after the press: 0x%X", name,
              SONG[soul], rows[1]["snd"])

@@ -2792,7 +2792,7 @@ static u32 knife_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32
 #define K_MANEATER 0x2C
 #define K_UKOBACK 0x2D
 #define K_FISHH 0x2E                                     /* Fish Head */
-#define K_O4_LAST 0x33                                   /* (to Chronomage, 0x33: below) */
+#define K_O4_LAST 0x38                                   /* (to Disc Armor, 0x38: below) */
 #define O4_VY(w) ((s32)(s16)((u32)(w) & 0xFFFF) << 2)   /* in 1/1024 px a frame */
 #define O4_D(w) ((u32)(w) >> 16 & 0xFF)
 #define O4_ST(w) ((u32)(w) >> 24 & 15)
@@ -3660,7 +3660,7 @@ static void biph_step(u32 k, volatile struct Spear *sp)
     biph_frames(k, sp->age, n, fs);
     for (i = 0; i < n; i++) {
         const u8 *b;
-        if (fs[i] == 0xFF)
+        if (fs[i] == 0xFF || ((sp->age + i) & 1))     /* (the fires drawn this frame: their boxes, by turns too) */
             continue;
         b = frame_box(spr, fs[i]);
         if (b)
@@ -3847,6 +3847,360 @@ static void chr_step(u32 k, volatile struct Spear *sp)
     sp->vy = (s32)o4_pack(0, d, st, 0);
 }
 
+/* ---- The Super Missile souls (combat.c SUPER_SOULS; lane O4, 40.20 on) ---- */
+
+/* Skull Millione (canister 18; cvaos SkillSkullMillioneUse 0x0802B1B8, its skulls sub_0802B028; read; measured): an
+ * unseen spawner that follows him at (20 + its age, -20) from his whole pixel, song 0xC9; on frames 1, 3 and 5 it
+ * leaves a skull (soul graphics entry 7, animation 0 once: frames 8, 9, 10, 8 frames, each its frame's box) where it
+ * is, then goes. Measured thrown left: skulls at -21.25, -23.25, -25.25 from his exact place, 20 px up, shown frames 1-8,
+ * 3-10, 5-12. One slot here: the skulls' places as whole-pixel offsets (SIDE_TRAIL_P(k) bytes: x, y of each from dx and
+ * his whole y - 20 at the throw), one hit a sprite a throw (a Reading, as the Biphron's). */
+#define K_MILLIONE 0x34
+#define MIL_GFX 7
+#define MIL_FRONT 20
+#define MIL_UP 20
+#define MIL_LAST 12                                      /* the third skull's last frame */
+#define SND_MIL 0xC9
+extern void soma_a_red_millione_use(void);               /* cvaos SkillSkullMillioneUse */
+
+static void mil_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    sp->x = sp->dx = hx;                            /* (his whole pixel at the throw; the skulls from it) */
+    sp->y = hy - PX(MIL_UP);
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, 0, 1, 0);
+    soma_snd_soul(SND_MIL, 1);
+}
+
+static volatile signed char *mil_off(u32 k) { return (volatile signed char *)SIDE_TRAIL_P(k); }
+
+static void mil_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *spr = sprite_of(MIL_GFX);
+    u32 n = anim_len(spr, 0, 0xFF), i;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (sp->age > MIL_LAST) {
+        sp->on = 0;
+        return;
+    }
+#ifndef REDS_MUT_MIL_ONE        /* the soma-reds5e check's breakage: one skull only */
+    if (sp->age == 1 || sp->age == 3 || sp->age == 5) {    /* the spawner, at (20 + age, -20) from him */
+#else
+    if (sp->age == 1) {
+#endif
+        s32 x = (S_X >> 10) + (sp->right ? MIL_FRONT + sp->age : -(MIL_FRONT + (s32)sp->age)), y = (S_Y >> 10) - MIL_UP;
+        i = sp->age >> 1;
+        mil_off(k)[2 * i] = (signed char)(x - (sp->dx >> 10));
+        mil_off(k)[2 * i + 1] = (signed char)(y - (sp->y >> 10));
+    }
+    for (i = 0; i < 3; i++) {
+        u32 a = (u32)sp->age - (1 + 2 * i);
+        const u8 *b;
+        if (sp->age < 1 + 2 * i || a >= n)
+            continue;
+        b = frame_box(spr, anim_frame(spr, 0, a));
+        if (b)
+            aria_box(k, (sp->dx >> 10) + mil_off(k)[2 * i], (sp->y >> 10) + mil_off(k)[2 * i + 1], (signed char)b[0],
+                     (signed char)b[1], b[2], b[3], !sp->right, 0, 0);
+    }
+}
+
+/* Flame Demon (canister 20; cvaos SkillFlameDemonUse 0x080293C4, its fireballs sub_080292B4; read; measured): from 8 px
+ * in front and 16 px up, three fireballs (five, one time in eight by chance) at headings -0x1000 / n (n >> 1) + i 0x1000 /
+ * n (three: -0x555, 0, 0x555, 7.5 degrees apart), 2 px a frame along it and 1/64 of that more each frame (v += a, then the
+ * move; capped at 8), through walls; soul graphics entry 17, animation 3 looped; box 16 x 16; song 0xD8 (and Aria's
+ * effect 0xC: not built); each goes the frame after its first hit, or more than 24 px off the screen. Measured thrown
+ * left: (-10.264, -16.264), (-10.281, -16), (-10.264, -15.736) from his exact place on frame 0. A slot each; SIDE_FRAMES_P
+ * its speed (s16 x, s16 y in 1/1024 px: Aria's 16.16 truncated), dx, dy where it was made. */
+#define K_FLAMED 0x35
+#define FD_GFX 17
+#define FD_ANIM 3
+#define FD_FRONT 8
+#define FD_UP 16
+#define FD_V 2                                           /* px a frame */
+#define FD_MARGIN 24
+#define SND_FD 0xD8
+extern void soma_a_red_flamedemon_use(void);             /* cvaos SkillFlameDemonUse */
+
+static void fd_make(u32 j, volatile struct Spear *sp, s32 h)
+{
+    s32 vx = (sine16(h + 0x4000) * FD_V) >> 6, vy = (sine16(h) * FD_V) >> 6;    /* 16.16 to 1/1024 px */
+    sp->dx = sp->x;
+    sp->dy = sp->y;
+    if (!sp->right)
+        vx = -vx;
+    SIDE_FRAMES_P(j)[0] = ((u32)vx & 0xFFFF) | (u32)vy << 16;
+    sp->vy = (s32)o4_pack(0, 0, 1, 0);
+}
+
+static void fd_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of()), n = (chance(31) & 7) == 0 ? 5 : 3, i, j;
+    s32 x = hx + (sp->right ? PX(FD_FRONT) : -PX(FD_FRONT)), y = hy - PX(FD_UP), h0 = -0x1000 / (s32)n * (s32)(n >> 1);
+#ifdef REDS_MUT_FD_ONE          /* the soma-reds5e check's breakage: one fireball */
+    n = 1;
+    h0 = 0;
+#endif
+    sp->x = x;
+    sp->y = y;
+    fd_make(k, sp, h0);
+    for (i = 1; i < n; i++) {
+        j = o4_make(K_FLAMED, sp->right, x, y);
+        if (j < 6)
+            fd_make(j, &sp0_of()[j], h0 + (s32)i * (0x1000 / (s32)n));
+    }
+    soma_snd_soul(SND_FD, 1);
+}
+
+/* its distance on one axis after the moves of frames 0 .. m from the speed v0 (1/1024 px): v_i = v0 + (i + 1) v0 / 64 */
+static s32 fd_off(s32 v0, s32 m)
+{
+    s32 a = v0 / 64;
+    return (m + 1) * v0 + a * (m + 1) * (m + 2) / 2;
+}
+
+static void fd_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, hit;
+    s32 vx = (s16)(SIDE_FRAMES_P(k)[0] & 0xFFFF), vy = (s16)(SIDE_FRAMES_P(k)[0] >> 16);
+    if (w & O4_HIT) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    sp->x = sp->dx + fd_off(vx, sp->age);
+    sp->y = sp->dy + fd_off(vy, sp->age);
+    if (off_screen(sp->x >> 10, sp->y >> 10, FD_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+    hit = o4_box(k, sp, -8, -8, 16, 16, !sp->right);   /* 0x1010F8F8 */
+    sp->vy = (s32)o4_pack(0, 0, 1, hit ? O4_HIT : 0);
+}
+
+/* Killer Mantle (canister 24; cvaos SkillKillerMantleUse 0x0802B9A8, read; measured): a cape (soul graphics entry 26,
+ * animation 0 once, 23 frames) at his whole pixel, following him, its box its frame's, song 0xD1; it goes after its
+ * animation's last frame (measured: frames 0-22). Aria's effect is its record's +0xC 0x800: an enemy it hits whose own
+ * table entry has that bit has its HP and MP swapped (the enemy damage routine sub_0806B7D8, read). Fusion's sprites
+ * have no MP: on the station it deals its damage only (**a Reading**, the survey's kind N; for the lead, 40.22). */
+#define K_MANTLE 0x36
+#define MANTLE_GFX 26
+#define SND_MANTLE 0xD1
+extern void soma_a_red_mantle_use(void);                 /* cvaos SkillKillerMantleUse */
+
+static void mantle_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    (void)hx;
+    (void)hy;
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, 0, 1, 0);
+    soma_snd_soul(SND_MANTLE, 1);
+}
+
+static void mantle_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *spr = sprite_of(MANTLE_GFX);
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (sp->age >= anim_len(spr, 0, 0xFF)) {
+        sp->on = 0;
+        return;
+    }
+    o4_follow(sp, 0);
+#ifndef REDS_MUT_MANTLE_NO_BOX  /* the soma-reds5e check's breakage: the cape meets nothing */
+    o4_fbox(k, sp, spr, anim_frame(spr, 0, sp->age), !sp->right);
+#endif
+}
+
+/* Gladiator (canister 19; cvaos SkillGladiatorUse 0x0802B4C8, read; measured): a wheel (soul graphics entry 24, frame
+ * 0, 32 x 32, affine) made 8 px in front and 26 px up, 2 px a frame forward, -2.5 up and 0.125 down more a frame, with
+ * Aria's room move (sub_0806CAF8, flag 2, probe table 0x084F13C8: side probes 12 px out, the ceiling 14 up, the floor
+ * 14 down); its speed 1/128 px a frame less each frame (to 0: 256 frames); a wall sends it back at half its speed with
+ * song 0x15F, a landing plays 0x15F; it turns by its speed / 64 a frame (0x800 at 2 px), unmirrored; its box 32 x 32;
+ * stopped, it blinks 17 frames (Aria's effects every 4: not built) and goes; more than 32 px off the screen it goes.
+ * Measured thrown left: (-10.25, -28.375) from his exact place on frame 0, (-12.242, -30.625) on 1, its matrix [251,
+ * -49, 49, 251] on frame 1. vy bits 0-15 its vertical speed; SIDE_FRAMES_P(k) its horizontal speed (16.16, signed),
+ * SIDE_FRAC_P(k) its angle. */
+#define K_GLAD 0x37
+#define GLAD_GFX 24
+#define GLAD_FRONT 8
+#define GLAD_UP 26
+#define GLAD_V 0x20000                                   /* 16.16 */
+#define GLAD_VY0 (-2560)
+#define GLAD_G 128
+#define GLAD_FRICTION 0x200
+#define GLAD_END 17
+#define GLAD_MARGIN 32
+#define SND_GLAD 0xC5
+#define SND_GLAD_HIT 0x15F
+extern void soma_a_red_gladiator_use(void);              /* cvaos SkillGladiatorUse */
+extern const u8 soma_a_glad_probe[];                     /* its probe table (cvaos 0x084F13C8) */
+
+static void glad_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(GLAD_FRONT) : -PX(GLAD_FRONT));
+    sp->y = hy - PX(GLAD_UP);
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(GLAD_VY0, 0, 1, 0);
+    SIDE_FRAMES_P(k)[0] = (u32)(sp->right ? GLAD_V : -GLAD_V);
+    SIDE_FRAC_P(k)[0] = 0;
+    soma_snd_soul(SND_GLAD, 1);
+}
+
+static void glad_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w);
+    s32 vy = O4_VY(w), v = (s32)SIDE_FRAMES_P(k)[0];
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        s32 before = vy, ox = sp->x;
+        u32 r;
+        vy += GLAD_G;
+        if (vy > TH_CAP)
+            vy = TH_CAP;
+        r = th_move(sp, soma_a_glad_probe, v >> 6, &vy);
+#ifndef REDS_MUT_GLAD_ENDLESS   /* the soma-reds5e check's breakage: it never slows */
+        if (v > 0)
+            v = v > GLAD_FRICTION ? v - GLAD_FRICTION : 0;
+        else
+            v = v < -GLAD_FRICTION ? v + GLAD_FRICTION : 0;
+#endif
+        if (v == 0) {
+            st = 2;
+            d = GLAD_END;
+        }
+        SIDE_FRAC_P(k)[0] = (u16)(SIDE_FRAC_P(k)[0] + (v >= 0 ? v / 64 : -(-v / 64)));
+        if (r & 3) {
+            sp->x = ox;
+            soma_snd_soul(SND_GLAD_HIT, 0);
+            v = -(v / 2);
+        }
+        if ((r & 8) && before > 0)
+            soma_snd_soul(SND_GLAD_HIT, 0);
+        SIDE_FRAMES_P(k)[0] = (u32)v;
+    } else if (st == 2) {
+        if (d == 0) {
+            sp->on = 0;
+            return;
+        }
+        d--;
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, GLAD_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    o4_blocks(sp, 0);
+    o4_box(k, sp, -16, -16, 32, 32, 0);            /* 0x2020F0F0 */
+    sp->vy = (s32)o4_pack(vy, d, st, 0);
+}
+
+/* Disc Armor (canister 14; cvaos SkillDiscArmorUse 0x08027340, its chain sub_08027140 and its drawing sub_0802DB3C;
+ * read; measured): a disc (soul graphics entry 7, frame 1, 32 x 32, affine) about a point 24 px above his place (it
+ * follows him), at a distance trunc(60 sin(n 0x4EC)) px and a heading from 0x2000 (thrown right; 0x6000 thrown left)
+ * turning 0x276 a frame toward his front's top (back thrown left), n its count from 26 down: out and back in 28 frames
+ * (measured: frames 0-26); its scale sin(n 0x4EC), its spin 0x1B00 a frame (back thrown left), mirrored thrown left; box
+ * 32 x 32 about it all along; song 0xD4. The chain (frame 2) drawn twice between the point and the disc, a quarter and
+ * three quarters of the way, turned to the heading and stretched across by the distance / 64 (to 1). Measured thrown
+ * left: (-5.512, -19.685) from his exact place on frame 1, (-59.892, -27.587) on 13, (-16.535, -36.945) on 23; the
+ * disc's matrix [-1714, 1339, 1339, 1714] on frame 1 (scale and spin of frame 0). SIDE_FRAMES_P(k) its heading (low
+ * half) and spin (high half); vy bits 16-23 its count. */
+#define K_DISC 0x38
+#define DISC_GFX 7
+#define DISC_FRAME 1
+#define DISC_CHAIN 2
+#define DISC_UP 24
+#define DISC_R 60
+#define DISC_N 26
+#define DISC_TURN 0x276
+#define DISC_STEP 0x4EC
+#define DISC_SPIN 0x1B00
+#define SND_DISC 0xD4
+extern void soma_a_red_disc_use(void);                   /* cvaos SkillDiscArmorUse */
+
+static void disc_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    (void)hx;
+    (void)hy;
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, DISC_N, 1, 0);
+    SIDE_FRAMES_P(k)[0] = sp->right ? 0x2000 : 0x6000;
+    soma_snd_soul(SND_DISC, 1);
+}
+
+static void disc_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, d = O4_D(w), a = SIDE_FRAMES_P(k)[0] & 0xFFFF, spin = SIDE_FRAMES_P(k)[0] >> 16;
+    s32 r, cx = S_X, cy = S_Y - PX(DISC_UP);
+    if (O4_ST(w) == 2) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    r = (DISC_R * sine16((s32)(d * DISC_STEP))) >> 16;     /* trunc(60 sin), whole px */
+#ifdef REDS_MUT_DISC_STILL      /* the soma-reds5e check's breakage: the disc stays at the point */
+    r = 0;
+#endif
+    a = (a + (sp->right ? -DISC_TURN : DISC_TURN)) & 0xFFFF;
+    spin = (spin + DISC_SPIN) & 0xFFFF;
+    sp->dx = cx;                                    /* (the point it turns about, for the chain) */
+    sp->dy = cy;
+    sp->x = cx + ((r * sine16((s32)a + 0x4000)) >> 6);
+    sp->y = cy + ((r * sine16((s32)a)) >> 6);
+    SIDE_FRAMES_P(k)[0] = a | spin << 16;
+    SIDE_FRAC_P(k)[0] = (u16)(d ? d - 1 : 0);       /* (its scale: the count after this frame, measured) */
+    o4_box(k, sp, -16, -16, 32, 32, !sp->right);   /* 0x2020F0F0 */
+    sp->vy = (s32)o4_pack(0, d ? d - 1 : 0, d ? 1 : 2, 0);
+}
+
+/* A frame of one 32 x 32 part, turned by a (0x10000 a turn) and scaled by (sx, sy) (16.16), as two 32 x 16 halves of one
+ * matrix (as the flame's, flame_draw), double size when a scale is over 1; Aria's matrix for an angle and a scale
+ * (sub_0803E058; the scale's 0x10000 / (scale >> 8), as Kyoma Demon's); mirrored when left (pa, pb negated). */
+#define O4_T16(v) ((v) >= 0 ? (s32)(v) >> 16 : -((-(s32)(v)) >> 16))     /* toward 0 (as q8: the Gladiator's -49) */
+static u32 o4_rot32(struct Plan *pl, const u8 *spr, u32 f, s32 x, s32 y, s32 a, s32 sx, s32 sy, u32 left, u32 idx,
+                    u32 slot, u32 prio)
+{
+    u32 np, h, dbl = sx > 0x10000 || sy > 0x10000;
+    const u8 *part = frame_parts(spr, f, &np);
+    u32 t0 = cell_tile(pl, part[4] >> 3, part[5] >> 3, 4, 2), t1 = cell_tile(pl, part[4] >> 3, (part[5] >> 3) + 2, 4, 2);
+    s32 c = sine16(a + 0x4000), sn = sine16(a), qx, qy, px = (signed char)part[0] + 16, py = (signed char)part[1] + 16;
+    if (pl->copy || !t0 || t1 != t0 + 4 || !sx || !sy)
+        return slot;
+    qx = (sx >> 8) > 0 ? 0x10000 / (sx >> 8) : 32767;
+    qy = (sy >> 8) > 0 ? 0x10000 / (sy >> 8) : 32767;
+    sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(left ? -(O4_T16(c * qx)) : O4_T16(c * qx));
+    sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(left ? -(O4_T16(sn * qx)) : O4_T16(sn * qx));
+    sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-(O4_T16(sn * qy));
+    sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)(O4_T16(c * qy));
+    if (left)
+        px = -px;
+    for (h = 0; h < 2 && slot < 128; h++) {
+        s32 tx = (px * sx) >> 16, ty = ((py + (h ? 8 : -8)) * sy) >> 16;   /* the half's middle, scaled */
+        s32 ox = x + ((c * tx - sn * ty) >> 16), oy = y + ((sn * tx + c * ty) >> 16);
+        u16 *o;
+        ox -= dbl ? 32 : 16;
+        oy -= dbl ? 16 : 8;
+        if (ox <= -64 || ox >= 240 || oy <= -32 || oy >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot++;
+        o[0] = (u16)((oy & 0xFF) | 0x100 | (dbl ? 0x200 : 0) | (1u << 14));
+        o[1] = (u16)((ox & 0x1FF) | idx << 9 | (2u << 14));
+        o[2] = (u16)((h ? t1 : t0) | (prio << 10) | (prow() << 12));
+    }
+    return slot;
+}
+
 /* ---- Lane O4's pictures ---- */
 
 /* Frame f of spr at the screen place (x, y), every piece affine with matrix mslot(k) (pa = 256 / sx, pd = 256 / sy:
@@ -3978,6 +4332,37 @@ static u32 o4_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 sl
             if (st == 1)
                 slot = o4_scaled(pl, sprite_of(KYO_GFX), 0, sx, sy, (s32)SIDE_FRAMES_P(k)[0], 0x10000, 0, k, slot, prio,
                                  0x400);
+        } else if (kind == K_MILLIONE) {
+            const u8 *spr = sprite_of(MIL_GFX);
+            u32 i, n = anim_len(spr, 0, 0xFF);
+            for (i = 0; i < 3; i++) {
+                u32 a = (u32)sp->age - (1 + 2 * i);
+                if (sp->age >= 1 + 2 * i && a < n)
+                    slot = frame_put(pl, spr, anim_frame(spr, 0, a), (sp->dx >> 10) + mil_off(k)[2 * i] - cam_x(),
+                                     (sp->y >> 10) + mil_off(k)[2 * i + 1] - cam_y(), left, slot, prio);
+            }
+        } else if (kind == K_FLAMED) {
+            slot = frame_put(pl, sprite_of(FD_GFX), anim_loop(sprite_of(FD_GFX), FD_ANIM, sp->age), sx, sy, left, slot,
+                             prio);
+        } else if (kind == K_MANTLE) {
+            slot = frame_put(pl, sprite_of(MANTLE_GFX), anim_frame(sprite_of(MANTLE_GFX), 0, sp->age), sx, sy, left,
+                             slot, prio);
+        } else if (kind == K_GLAD) {
+            if (st == 2 && !((GLAD_END - O4_D(w)) & 1))
+                continue;                           /* (blinking: shown on its odd frames from the blink's start) */
+            slot = o4_rot32(pl, sprite_of(GLAD_GFX), 0, sx, sy, (s16)SIDE_FRAC_P(k)[0], 0x10000, 0x10000, 0, mslot(k),
+                            slot, prio);
+        } else if (kind == K_DISC) {
+            const u8 *spr = sprite_of(DISC_GFX);
+            u32 a = SIDE_FRAMES_P(k)[0] & 0xFFFF, spin = SIDE_FRAMES_P(k)[0] >> 16;
+            s32 sc = sine16((s32)(SIDE_FRAC_P(k)[0] * DISC_STEP)), n;
+            s32 r = (DISC_R * sine16((s32)((DISC_N - (u32)sp->age) * DISC_STEP))) >> 16;     /* (its distance now) */
+            s32 px = (sp->dx >> 10) - cam_x(), py = (sp->dy >> 10) - cam_y(), cs = (r < 64 ? r : 64) * 0x400;
+            slot = o4_rot32(pl, spr, DISC_FRAME, sx, sy, sp->right ? (s32)spin : -(s32)spin, sc, sc, left, mslot(k),
+                            slot, prio);
+            for (n = 1; n <= 3 && cs > 0; n += 2)      /* the chain: a quarter and three quarters of the way */
+                slot = o4_rot32(pl, spr, DISC_CHAIN, px + (((sx - px) * n) >> 2), py + (((sy - py) * n) >> 2), (s32)a,
+                                cs, 0x10000, left, mslot((k + 1) % 6), slot, prio);
         } else if (kind == K_CHRONO) {
             slot = o4_scaled(pl, sprite_of(CHR_GFX), o4_frame(k), sx, sy, (s32)(SIDE_FRAMES_P(k)[0] >> 24) << 12,
                              (s32)(SIDE_FRAMES_P(k)[0] >> 24) << 12, 0, k, slot, prio, 0);
@@ -3991,7 +4376,9 @@ static u32 o4_gfx(u32 kind)
     return kind == K_WOLF ? WOLF_GFX : kind == K_HARPY ? HARPY_GFX : kind == K_UNE ? UNE_GFX
            : kind == K_NEEDLES ? NEEDLES_GFX : kind == K_MANEATER ? ME_GFX : kind == K_UKOBACK ? UKO_GFX
            : kind == K_FISHH ? FH_GFX : kind == K_DRYAD ? DRYAD_GFX : kind == K_BIPHRON ? BIPH_GFX
-           : kind == K_NEMESIS ? NEM_GFX : kind == K_KYOMA ? KYO_GFX : CHR_GFX;
+           : kind == K_NEMESIS ? NEM_GFX : kind == K_KYOMA ? KYO_GFX : kind == K_CHRONO ? CHR_GFX
+           : kind == K_MILLIONE ? MIL_GFX : kind == K_FLAMED ? FD_GFX : kind == K_MANTLE ? MANTLE_GFX
+           : kind == K_GLAD ? GLAD_GFX : DISC_GFX;
 }
 
 static u32 o4_kind(u32 fn)
@@ -4020,6 +4407,16 @@ static u32 o4_kind(u32 fn)
         return K_KYOMA;
     if (fn == ((u32)soma_a_red_chrono_use | 1))
         return K_CHRONO;
+    if (fn == ((u32)soma_a_red_millione_use | 1))
+        return K_MILLIONE;
+    if (fn == ((u32)soma_a_red_flamedemon_use | 1))
+        return K_FLAMED;
+    if (fn == ((u32)soma_a_red_mantle_use | 1))
+        return K_MANTLE;
+    if (fn == ((u32)soma_a_red_gladiator_use | 1))
+        return K_GLAD;
+    if (fn == ((u32)soma_a_red_disc_use | 1))
+        return K_DISC;
     return 0;
 }
 
@@ -4049,6 +4446,16 @@ static void o4_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         kyo_begin(sp, hx, hy);
     else if (kind == K_CHRONO)
         chr_begin(sp, hx, hy);
+    else if (kind == K_MILLIONE)
+        mil_begin(sp, hx, hy);
+    else if (kind == K_FLAMED)
+        fd_begin(sp, hx, hy);
+    else if (kind == K_MANTLE)
+        mantle_begin(sp, hx, hy);
+    else if (kind == K_GLAD)
+        glad_begin(sp, hx, hy);
+    else if (kind == K_DISC)
+        disc_begin(sp, hx, hy);
 }
 
 static void o4_step(u32 k, volatile struct Spear *sp)
@@ -4078,6 +4485,16 @@ static void o4_step(u32 k, volatile struct Spear *sp)
         kyo_step(k, sp);
     else if (kind == K_CHRONO)
         chr_step(k, sp);
+    else if (kind == K_MILLIONE)
+        mil_step(k, sp);
+    else if (kind == K_FLAMED)
+        fd_step(k, sp);
+    else if (kind == K_MANTLE)
+        mantle_step(k, sp);
+    else if (kind == K_GLAD)
+        glad_step(k, sp);
+    else if (kind == K_DISC)
+        disc_step(k, sp);
     else
         sp->on = 0;
 }
