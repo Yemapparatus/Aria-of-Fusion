@@ -3077,6 +3077,42 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
 - **The MARS budget** (65.2's runs at 33b97f0, VERIFIED): the heaviest swing frame leaves the heavy draw at line 181
   (180 at 67.4), crouched 171; `SW_BURN` 1500 no lag, 2000 11 frames off: still **about 15-20 scanlines**.
 
+### 67.7 Lanes R (5b1a925), B (8c2a307) and M2 (8950223)
+
+- **R**, final head 5b1a925 (7eb820f: the same rules made cheaper; 5b1a925 takes 67.5's `soma-levelup` in place of
+  lane R's own fix, so the merge has one): merged as 7612425 without conflict.
+- **B** at 8c2a307 (f5cefb3: Nightmare's gravity slows him, his thrown souls do not fall; 8deac88: his HUD's labels from
+  precomputed masks and his HP block drawn only when it may differ, the lag in Serris's, Nettori's and Nightmare's
+  rooms and Sector 4; 8c2a307 its write-up): merged as 1e24a56. Conflicts: the directives (lane B's entry on
+  Nightmare's gravity after the lead's notes of 2026-11-20, by time) and `tools/README.md`'s rows (both). RAM:
+  0x03006D70-0x03006D7C, lane B's range.
+- **M2** at 8950223 (the lead's notes on his menu and the Doppelganger: the set's mark beside the HUD, EQUIP switches
+  sets, Aria's item sounds, the Rune Ring; `m9-soma-menu.md` 9, `m10-doppelganger.md` 10): merged as 1c964e5.
+  Conflicts: `hud.c` (lane B's labels and lane M2's mark: both, the mark after the labels; `put_glyph` built for the
+  mark as well as for lane B's slow mutation), `sound.c` (lane O's soul songs, then lane M2's `soma_snd_voice`; lane
+  E's routing kept), `m3-heroes.md` 6, `tools/README.md` (both). RAM: 0x03006E40-0x03006E47, lane M2's range. Patch
+  sites (Aria 0x085254C4, 0x085254E0, 0x08042E98): `make guards` and the build's overlap test pass.
+- **Where they met: `soma-menu-r5`** (lane M2's) failed: no "A" in OBJ tile 0x7A. Probed: the mark's cache (IWRAM
+  0x03006E40) said drawn, and the tile held a solid block of colour 0xE. Lane B's fast label path multiplied the colour
+  indices `o` and `f` in place (`o *= 0x11111111`), and lane M2's mark, drawn after it in `draw_labels`, took those words
+  as indices. **Changed** (cf70743): lane B's block takes copies. `soma-menu-r5` passes.
+- **Tile 0x7A and Mandragora's Power Bomb** (the coordinating session's question): Fusion redraws the power-bomb digits
+  only when the count's digits or its highlight change (VERIFIED, read `ref/mf/src/hud.c` `HudDrawPowerBombs`,
+  `HudUpdateGfx`); lane O3's Mandragora calls `PowerBombExplosionStart` only and changes neither (read: `combat.c`), so
+  the mark is not written over; and lane M2's mark compares the tile's checksum each frame and draws itself again.
+- The suite (`make test JOBS=10`) at 1c964e5: 243 unit tests OK; 310 of 311 PASS in one run, `soma-menu-r5` as above.
+  At cf70743, **243 unit tests OK and 311 emulator checks PASS in one run** (VERIFIED). 311 = 307 + lane B's
+  `soma-boss-nightmare-gravity` and `soma-lag` + lane M2's `soma-menu-r5` and `doppel-castle-r5`. Lane M2's pinned
+  frame phase (`soma_souls_red.pin_phase`) and lane E's bots held: no frame-phase check flipped.
+- `make samus-mode` SHA-1 **8ac85e53668210f57b0812a97ec42c6cf085ae4b**; `make demo`
+  e74524ddca9de887cfd89a88d939c9a53b9cdf15 (VERIFIED, built at cf70743).
+- **The MARS budget** (65.2's runs, VERIFIED at 1c964e5, whose swing code is cf70743's): the heaviest swing frame now
+  leaves the heavy draw at line **146** (181 at 67.6), crouched 137; `SW_BURN` 2000, 3500 and 4500 no lag, 5500 11
+  frames off: **a margin of about 45-55 scanlines**, from 15-20. Lane B's HUD (34.5 lines of labels a frame before,
+  `m8-soma-bosses.md` 11) was most of every frame's cost on the station, his swing frames' too.
+- **Two Somas** (lane S's `frametime.py`, the SA-X's room, MARS, Claimh Solais, 1,200 frames, VERIFIED at 1c964e5):
+  **0 main-loop frames missed** with the mirror and 0 with Fusion's own SA-X (17 and 14 at 67.2).
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
