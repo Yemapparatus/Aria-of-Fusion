@@ -542,3 +542,15 @@ classifier, so it is the lead's to set in Settings.
     not 26; DOWN+UP+B is the crouched swing; player-1 songs share a group with his swing sound and can cut each other;
     the Gladiator's landing song needs a contact faster than 0.5 px a frame.
   - Not built: the SA-X's Soma still shows pose 22 for its air throw and throws on after landing (`mirror.c`).
+- **Lane P (9ba288d, `m8-soma-pickups.md` 38-43):** a new Soma starts with Kicker Skeleton (the kick works after a
+  double jump, so in practice after Malphas); Powamps are walls in the logic until Killer Mantle (measured), Giant Ghost
+  or Black Panther (Readings); Mega-X's rule takes a heavy weapon or the charged swing; the walker reached Zazabi's room.
+  With this seed the logic gathers 106 rows before Mega-X, Zazabi among them, the charged swing (row 3) and seven heavy
+  weapons. MARS's own Powamp logic is not in any local clone (reading it needs a download: the lead's to approve). For
+  the lead:
+  - Kicker Skeleton's old spot (Sector 4 room 15) keeps a canister of the other three souls (Reading), and **Vjaya is
+    now given nowhere**: should Vjaya get a spot?
+  - Should the Giant Ghost and Black Panther count as passing Powamps (built as a Reading), and should freezing?
+  - Should Mega-X accept the charged swing as well as a heavy weapon (built as a Reading)?
+  - Sector 2's white hatches in 2/14 and 2/19 stayed shut to the walker though the logic counts them open: what opens
+    them is not read yet (lane P's next step).
