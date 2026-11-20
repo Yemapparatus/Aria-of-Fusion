@@ -6,7 +6,7 @@ soma-menu  The playtest image (as soma-fixes-1118 builds it). One tracer session
   first    START, B as the room's first pause: OBJ VRAM (all 32 KiB, his own animating tiles 0-3 aside) and the OBJ
            palette as they were, the BG palette but for the room's animated row 1 (the lead, 2026-11-19: the Gadora and
            the ice X gone after a pause: his menu saved only 16 KiB of the 32 Fusion's pause saves).
-  settle   SELECT, B: Fusion's own map, not his menu (struct Am +2 menus opened unchanged); back in play.
+  settle   UP+SELECT (m10: SELECT alone swaps his sets), B: Fusion's own map, not his menu (struct Am +2 menus opened unchanged); back in play.
   main     START: his menu (Am +7 page 0) in Aria's registers (DISPCNT 0x1300 shadow), BG0's four main-page labels
            (tiles 0x340, 0x350, 0x360, 0x370 at cells (2, 12..15)), the hand (OAM tile 30, palette 13), his STR and
            ATT as BG0 digits where Aria prints them (right columns 14 and 24, row 5) equal to the figures the unit
@@ -123,7 +123,7 @@ def session(img, out, want):
         r["first"] = fr = room_diff(before, snap(t))
         want(set(fr["obj_blocks"]) <= {0, 1, 2, 3} and not fr["objpal_rows"] and set(fr["pal_rows"]) <= {1},
              "first: his menu as the room's first pause left OBJ VRAM or the palettes changed: %r", fr)
-        press(t, "SELECT", 60)
+        press(t, "UP+SELECT", 60)          # m10 (Lane D): the map is UP+SELECT; SELECT swaps his sets
         n0 = am(t)["opened"]
         r["settle"] = {"am": am(t), "flag": t.read(0x03000B84, 8)}
         press(t, "B", 80)

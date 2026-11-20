@@ -1691,8 +1691,8 @@ u32 soma_update(void)
         return sa_SamusUpdate();
     }
     if (nw & 0x0004) {      /* m9 his menu (amenu.c): SELECT pauses on the station's map, as START does for Samus */
-        extern void soma_select_pause(void);
-        soma_select_pause();
+        extern void soma_dg_select(u32 held);
+        soma_dg_select(in); /* Lane D (doppel.c): UP+SELECT the map, SELECT swaps his two sets */
     }
 #ifndef SOMA_MUT_NO_DATA_COPY       /* the soma-fixes-1119b check's breakage: Fusion's copy stays stale */
     /* The lead's fourth notes (2026-11-19): a jump from a Zoro cocoon in Sector 2 room 46 gained no height. Fusion's

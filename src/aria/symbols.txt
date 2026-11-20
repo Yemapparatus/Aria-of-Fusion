@@ -37,10 +37,31 @@ aria_text_window            0x08040748  thumb   # sub_08040748(x, y, w, h): the 
 aria_text_pen_px            0x080406E4  thumb   # sub_080406E4(px, row): the pen at pixel px of text row `row`
 aria_text_draw              0x08041318  thumb   # sub_08041318(text, start): draws text+2+start up to the first code below 0x20 (cvaos code_08039340.c)
 
+# Lane D, the Doppelganger in the castle (doppel.c, doppel.s; docs/design/m10-doppelganger.md). Read in ref/cvaos's asm and
+# confirmed by disassembling the vanilla ROM (tools/spikes/doppelganger/).
+aria_ingame_select_map      0x0800C1F0  thumb   # GameModeInGameUpdate, play: `ldr r0, [r7, #40]` after the SELECT test: the map pointer's test, then the map
+aria_ingame_start_test      0x0800C20C  thumb   # GameModeInGameUpdate, play: the START test (vanilla's path when SELECT is not pressed)
+aria_ingame_case_end        0x0800C592  thumb   # GameModeInGameUpdate: the end of the frame's case (`bl sub_0801266C`), where the map's call goes on
+aria_equip_stats            0x0804AD9C  thumb   # sub_0804AD9C(): his stats from the base stats and what he wears, then ATK and DEF (mode 4's init and every equip of the menu call it)
+aria_yellow_off             0x080321C4  thumb   # sub_080321C4(): the yellow soul's flags (gEwramData+0x13260) cleared and its entity (+0x13164) deleted
+aria_yellow_on              0x08031FC4  thumb   # sub_08031FC4(yellow, force): the yellow soul's entity made and run once (its flags and stat), as the soul page's equip does with force 1
+aria_soulset_init           0x08048D84  thumb   # sub_08048D84(page): the SOULSET page's init (entry 0 of the menu's init table 0x085254C0)
+aria_soulset_update         0x08048EA4  thumb   # sub_08048EA4(page): the SOULSET page's update (entry 0 of the update table 0x085254DC); page +0xB its state (1 the slot column), +0x15 the slot
+aria_soulset_names          0x080493E8  thumb   # sub_080493E8(page): the three slots' soul names
+aria_soulset_list           0x080494F8  thumb   # sub_080494F8(page, slot): the slot's list of souls
+aria_soulset_desc           0x08049DB4  thumb   # sub_08049DB4(page): the description of the slot's soul
+aria_soulset_mpbox          0x08049AAC  thumb   # sub_08049AAC(page): the MP box (USE)
+aria_soulset_after_clear    0x08049D98  thumb   # sub_08049D98(): the stats panel's "after" column blanked (sub_08047128(0x18, row, 4), rows 2-7)
+aria_menu_atkdef            0x0804679C  thumb   # sub_0804679C(x, y): ATT and DEF figures (the soul and equip pages call it with 0x16, 2)
+aria_menu_stats             0x080466C8  thumb   # sub_080466C8(x, y): STR CON INT LCK figures (0x16, 4)
+aria_menu_status            0x080471E4  thumb   # sub_080471E4(x, y): the STATUS word (0x15, 8)
+
 # --- ROM data ---------------------------------------------------------------------------------------------------------
 aria_ewram_base_word        0x084F0B14  data    # the ROM word holding gEwramData's base (0x02000000); SaveData_SaveSlotToSram's literal at 0x08013684
 aria_scene_scripts          0x085266D8  data    # the story scenes' script updates (Object20Update's table, indexed by the entity's +0x30; 3 the opening in 00-00, 27 Arikado there later)
 aria_font_widths            0x080E2B4C  data    # sUnk_080E2B4C: 4 bytes per glyph from 0x20, +1 its width in pixels (sub_08040AB8)
+
+aria_font_large             0x0850A136  data    # Aria's large 1bpp font, 14 bytes a glyph from 0x20 (12 rows used); its widths are aria_font_widths
 
 # --- EWRAM (gEwramData = 0x02000000; the ROM word 0x084F0B14 holds that base) -----------------------------------------
 aria_cleared_flags          0x02000060  data    # u32 gEwramData->unk_60.unk_60, read from the global save area and
@@ -72,6 +93,9 @@ aria_mode_state             0x0203F7F8  data    # u8[4], this unit's own (m7, mo
 
 aria_visitor_hook           0x0203F7F0  data    # u32[2] {magic 0x56495331, function}: written by the Samus unit (src/samus, --hero-units) when she is the hero in this boot; read at an exit and a statue save (crossing.c aria_visitor). Same free area as the next line; zero at every boot.
 aria_adventure_word         0x0203F7FC  data    # u32, this unit's own: ARIA_ADVENTURE_MAGIC while the boot entered the kernel's adventure (an arrival or a continue). Free EWRAM: vanilla Aria never uses 0x0203F000-0x0203F7FF (InitializeGame zeroes all EWRAM at every boot; docs/design/m1-aria-track.md section 12)
+
+aria_input_repeat           0x02000018  data    # u16 inputData.repeatedInput (cvaos ewram.h)
+aria_dg                     0x0203F2F0  data    # Lane D: u8[16], the castle's copy of set B (doppel.c struct Dg). Free EWRAM as aria_adventure_word's line says; zero at every boot
 
 # --- IWRAM ------------------------------------------------------------------------------------------------------------
 aria_disp_bldcnt            0x03002CA8  data    # u16 gDisplayRegisters.bldCnt (shadow copied to REG_BLDCNT each frame)

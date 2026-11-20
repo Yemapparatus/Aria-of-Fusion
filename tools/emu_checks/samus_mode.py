@@ -495,7 +495,7 @@ def page_probe(p):
     """START, R: his page (drawn, its text); B: the map; START: play."""
     t = p.t
     n0 = t.read(PG_SHOWN, 16)
-    p.press("SELECT", 4, 90)                           # m9: SELECT is his way to the station's map (START his menu)
+    p.press("UP+SELECT", 4, 90)                        # m9, m10: UP+SELECT is his way to the station's map
     p.press("R", 4, 60)
     r = {"drawn": t.read(PG_DRAWN, 8), "shown": t.read(PG_SHOWN, 16) - n0, "name": page_text(t, 3),
          "red": page_text(t, 6), "hp_mp": page_text(t, 4), "exp": page_text(t, 5)}
@@ -670,7 +670,7 @@ def soma_mode(check="soma-mode", base="mars"):
                 # row (ability soul 1: cursor row 8, screen row 14), A: off
                 t.write(SOMA_HP_F, 16, 100)
                 p.run(2)
-                p.press("SELECT", 4, 90)               # m9: the map is on SELECT for him
+                p.press("UP+SELECT", 4, 90)            # m9, m10: the map is on UP+SELECT for him
                 p.press("R", 4, 60)
                 eq = a["equip"] = {"before": [page_text(t, 9 + k) for k in range(3)]}
                 rec = H.record(t.sram(), 1)[2]
