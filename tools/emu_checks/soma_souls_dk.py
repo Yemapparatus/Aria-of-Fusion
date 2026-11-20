@@ -3,7 +3,7 @@ and its rebound off an enemy. src/soma/souls.c ("The dive kick"), its hooks in s
 (sc_kick_box).
 
 soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (samus_mode, its start arrivals and links:
-  the mid-air slide is the mode's), the hero units and the test unit hero-probe. Two tracer sessions, each New with
+  the mid-air slide is the mode's), the hero units and the test unit hero-probe. Three tracer sessions, each New with
   SOMA, Skeleton Blaze (the slide), Malphas (the double jump) and Kicker Skeleton owned, Kicker switched on or off, in
   Aria's player block, his record written from it, the walk to Sector 1 room 21 (as soma-life); the room's sprite
   parked away, Fusion's invincibility timer held there. The lead's rule (2026-11-19, "Only after double jump", Aria's:
@@ -24,6 +24,16 @@ soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (sa
      2026-11-19: "The bounce does refresh the jump and the kick"). Here: sideways
      -4096 while it kicks, animation 38, the meeting counted, then those two speeds and the rebound counted, the kick
      over; the sprite took Aria's attack kind 2 (STR x 8 / 16) through the unit's scale; he was not hurt.
+  Q  (round 5, a third session; the lead, 2026-11-19: the kick breaks "Beam blocks only" and he bounces off each as off
+     an Aria candle; candle_kick.py measured the candle of 00-03: the same rebound as off an enemy.) The air cell over
+     block 13's floor made each block kind in turn (a clip value of that mf behaviour from the room's own table) and he
+     put on it; a jump, a double jump, a kick straight down. The three beam kinds (shot block never-reform, reform,
+     no-reform): the kick meets it (struct O2 +0x16), it breaks, and the rebound's speeds are Aria's (-3352, -3120). The
+     six others (missile, bomb, bomb reform, Power Bomb, speed booster, Screw Attack): he lands on it, no rebound, the
+     cell unchanged. Fusion's invincibility timer is held through these kicks (the MARS base's room has other sprites).
+  R  The room's own 2 x 2 shot block in the floor (blocks 10-11, rows 39-40, vanilla; the MARS base's room 21 has none):
+     a kick onto its middle breaks all four cells, with the same rebound.
+  (K kicks on plain floor, block 13: before round 5 it kicked onto that 2 x 2 block, which now breaks.)
 soma-souls-dk-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_DK_MUTATE), each must make the check fail:
@@ -31,6 +41,8 @@ Mutations (SOMA_DK_MUTATE), each must make the check fail:
   nobounce  SOULS_MUT_DK_NO_BOUNCE: the kick goes through what it meets (B fails).
   anyair    SOULS_MUT_DK_ANY_AIR: any DOWN+A in the air kicks, no double jump asked (P fails).
   norefresh SOULS_MUT_DK_NO_REFRESH: the rebound keeps the double jump spent (B's second kick fails).
+  noblocks  SOULS_MUT_DK_NO_BLOCKS: the kick breaks no block (Q's beam kinds and R fail).
+  anyblock  SOULS_MUT_DK_ANY_BLOCK: he rebounds off any block his box covers (Q's other kinds fail).
 """
 import json
 import os
@@ -56,7 +68,10 @@ DK_LAND, KK_KICK_LAND = 34, 5
 AN_KICK_FAST, AN_KICK, AN_LAND, AN_RISE, AN_JUMP_MOVING, AN_DOUBLE = 38, 39, 19, 10, 11, 20
 K, KIND2 = 10, 8                           # numbers.h SOMA_DMG_OUT_K; Aria's attack kind 2 multiplier (0x080E1320[2])
 MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE", "anyair": "SOULS_MUT_DK_ANY_AIR",
-               "norefresh": "SOULS_MUT_DK_NO_REFRESH"}
+               "norefresh": "SOULS_MUT_DK_NO_REFRESH", "noblocks": "SOULS_MUT_DK_NO_BLOCKS",
+               "anyblock": "SOULS_MUT_DK_ANY_BLOCK"}
+PLAIN_X = 13 * 64 + 32                     # Sector 1 room 21: block 13, plain floor (clip 16) under him
+ROOM_BLOCK = (10, 39)                      # the room's own 2 x 2 shot block (mf behaviours 17-20), its top-left cell
 DJ_VY = -4224 + 232                        # the double jump's -4.125 and its frame's gravity (Aria: -3.898)
 S_MOVE, AIR_SLIDES = SS + 0x23, 0x03006177   # soma.c: his move (2 the slide), the mid-air slides begun (m8 17)
 
@@ -125,7 +140,11 @@ def session(img, out, want, tag, on):
             want(pl[-1][2] == 0, "P: a kick after a plain jump (kicks %d)", pl[-1][2])
             park(60)
             t.write(INVINC, 8, 0)
-        # K (or N): a jump, a double jump, a kick to the floor
+        # K (or N): a jump, a double jump, a kick to the floor (round 5: on plain floor, block 13 of row 39; the room's
+        # 2 x 2 shot block at blocks 10-11 is session Q's, since the kick breaks beam blocks)
+        put(t, PLAIN_X, t.read(F_Y, 16))
+        park(10)
+        t.write(INVINC, 8, 0)
         jump()
         k = []
         for f in range(60):
@@ -221,6 +240,173 @@ def session(img, out, want, tag, on):
     return r
 
 
+CLIP_DECOMP, CLIP_W = 0x0300009C, 0x030000A0      # mf gBackgroundsData.pClipDecomp, .clipdataWidth
+CLIP_BEH = 0x03004DDC + 8                           # mf gTilemapAndClipPointers.pClipBehaviors
+DK_BLOCKS = 0x030065D6                              # souls.c struct O2 +0x16: beam blocks the kick met
+# mf ClipBehavior: the beam blocks the kick breaks (the lead: "Beam blocks only"), and the others it must not
+BEAM_KINDS = {16: "shot never-reform", 21: "shot reform", 27: "shot no-reform"}
+OTHER_KINDS = {22: "missile never-reform", 23: "bomb never-reform", 24: "bomb reform", 25: "power bomb",
+               32: "speed booster", 34: "screw attack"}
+
+
+def put(t, x, y):
+    t.write(F_X, 16, x)
+    t.write(F_Y, 16, y)
+    t.write(SS + 4, 32, x << 8)
+    t.write(SS + 8, 32, y << 8)
+    t.write(S_VY, 32, 0)
+
+
+def blocks_session(img, out, want, base=None, tag="blocks"):
+    """Q: the floor cell under him made each block kind in turn (a clip value of that behaviour from the room's own
+    table), a jump, a double jump and a kick straight down onto it. A beam block: it breaks (its cell changes), the kick
+    met it (struct O2 +0x16), and the rebound follows as off Aria's candle (candle_kick.py: the same rebound as off an
+    enemy, -3352 then -3120 in 1/1024 px from the frame after the meeting). Any other kind: he lands on it, no rebound,
+    the cell unchanged."""
+    p = Play(img, out, "tmp-dk-" + tag)
+    t = p.t
+    r = {}
+    try:
+        p.new()
+        p.wait_aria()
+        inv = V.ARIA_PLAYER + ABIL_INV
+        t.write(inv, 8, t.read(inv, 8) | 0x10)
+        t.write(inv + 1, 8, t.read(inv + 1, 8) | 0x11)
+        t.write(V.ARIA_PLAYER + ABIL_ON, 8, t.read(V.ARIA_PLAYER + ABIL_ON, 8) | 0x0E)
+        t.run(10)
+        block = bytes(t.mem(V.ARIA_PLAYER, 0x190))
+        want(p.put_record(block, 300, 80) is not None, "Q: the probe could not write his record")
+        p.exit_to(SAVE_ROOM)
+        want(p.fusion_lit(), "Q: no lit Fusion frame")
+        p.keys(TO_ROOM21)
+        want(t.read(F.F_ROOM, 8) == ROOM21, "Q: not in room 21 (room %d)", t.read(F.F_ROOM, 8))
+
+        def park(n):
+            for _ in range(n):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.write(ENEMY + 2, 16, t.read(F_Y, 16))
+                t.write(INVINC, 8, 40)
+                t.run(1)
+        park(30)
+        beh_ptr = t.read(CLIP_BEH, 32)
+        table = struct.unpack("<1024H", bytes(t.mem(beh_ptr, 2048)))
+        clip_of = {}
+        for c, b in enumerate(table):
+            if c and b not in clip_of:
+                clip_of[b] = c
+        r["clip_of"] = {k: clip_of.get(k) for k in list(BEAM_KINDS) + list(OTHER_KINDS)}
+        hx, hy = t.read(F_X, 16), t.read(F_Y, 16)
+        hx = PLAIN_X
+        put(t, hx, hy)
+        park(10)
+        # the air cell over the floor at his feet becomes the block, and he stands on it: a block that breaks drops him
+        # one block onto the room's floor (on the MARS demo base row 39 is room 21's last row: a hole there leaves it)
+        bx, by = hx // 64, (hy + 1) // 64 - 1
+        w = t.read(CLIP_W, 16)
+        addr = t.read(CLIP_DECOMP, 32) + 2 * (by * w + bx)
+        orig = t.read(addr, 16)
+        floor = t.read(addr + 2 * w, 16)
+        r["cell"] = {"bx": bx, "by": by, "orig": orig, "floor": floor}
+        want(orig == 0 and floor and table[floor] == 0, "Q: the cell over block %d's floor is not air over a plain floor "
+             "(0x%X over 0x%X)", bx, orig, floor)
+        hy = by * 64 - 1
+        r["kinds"] = {}
+        for beh, name in list(BEAM_KINDS.items()) + list(OTHER_KINDS.items()):
+            c = clip_of.get(beh)
+            if c is None:
+                want(beh in OTHER_KINDS, "Q: no clip value of behaviour %d (%s) in the room's table", beh, name)
+                continue
+            # back to where he started, standing on the cell made this kind
+            t.write(addr, 16, c)
+            put(t, hx, hy)
+            park(20)
+            t.write(INVINC, 8, 0)
+            n0 = (t.read(DK + 8, 8), t.read(DK + 9, 8), t.read(DK_BLOCKS, 8))
+            for f in range(14):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.write(INVINC, 8, 40)          # no sprite's touch (MARS's room 21 has more than the one parked)
+                t.keys("A" if f < 6 or 9 <= f < 11 else "none")
+                t.run(1)
+            q = []
+            for f in range(50):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.write(INVINC, 8, 40)
+                t.keys("DOWN+A" if f == 0 else "none")
+                t.run(1)
+                x = row(t, f, "")
+                x.update(cell=t.read(addr, 16), blocks=t.read(DK_BLOCKS, 8), y=t.read(F_Y, 16), x=t.read(F_X, 16))
+                q.append(x)
+                if x["grounded"] and f > 2 and not x["on"]:
+                    break
+            t.keys("none")
+            met = next((x["f"] for x in q if x["blocks"] != n0[2]), None)
+            res = {"clip": c, "met": met, "rebounds": q[-1]["rebounds"] - n0[0], "lands": q[-1]["lands"] - n0[1],
+                   "cell_after": q[-1]["cell"], "vy": [x["vy"] for x in q[:16]], "kicks": q[0]["kicks"],
+                   "ys": [(x["x"], x["y"], x["grounded"], x["cell"], x["blocks"]) for x in q]}
+            r["kinds"][name] = res
+            want(q[0]["on"] and q[0]["vy"] == K_VY[0], "Q %s: the kick did not begin (speed %d)", name, q[0]["vy"])
+            if beh in BEAM_KINDS:
+                want(met is not None, "Q %s: the kick never met the block", name)
+                want(q[-1]["cell"] != c, "Q %s: the block did not break (cell 0x%X)", name, q[-1]["cell"])
+                if met is not None and met + 2 < len(q):
+                    got = (q[met + 1]["vy"], q[met + 2]["vy"])
+                    want(got == B_VY, "Q %s: speeds %r after the meeting, not Aria's candle rebound %r", name, got,
+                         B_VY)
+                    want(q[met + 1]["rebounds"] == n0[0] + 1, "Q %s: no rebound counted", name)
+            else:
+                want(met is None and res["rebounds"] == 0, "Q %s: the kick met it (frame %r) or rebounded (%d)", name,
+                     met, res["rebounds"])
+                want(res["lands"] == 1 and q[-1]["cell"] == c, "Q %s: no landing on it (%d), or the cell changed "
+                     "(0x%X)", name, res["lands"], q[-1]["cell"])
+            t.write(addr, 16, orig)
+            park(40)
+        put(t, hx, hy)
+        park(20)
+        # R: the room's own 2 x 2 shot block in the floor (not poked): he is put over its middle, kicks straight down;
+        # all four cells break and he rebounds
+        cells = [t.read(CLIP_DECOMP, 32) + 2 * ((ROOM_BLOCK[1] + j) * w + ROOM_BLOCK[0] + i) for j in (0, 1)
+                 for i in (0, 1)]
+        before = [t.read(a, 16) for a in cells]
+        r["room_block_here"] = all(table[c] in (17, 18, 19, 20) for c in before)
+        if not r["room_block_here"]:
+            # the MARS demo base's room 21 has no such block (measured: the four cells are air there)
+            want(base, "R: the room's 2 x 2 is not a shot block on the vanilla base (%r)", [(c, table[c]) for c in before])
+            t.shot(os.path.join(out, "Q-%s.png" % tag))
+            return r
+        put(t, ROOM_BLOCK[0] * 64 + 64, (ROOM_BLOCK[1] * 64) - 1)
+        park(20)
+        t.write(INVINC, 8, 0)
+        n0 = (t.read(DK + 8, 8), t.read(DK_BLOCKS, 8))
+        for f in range(14):
+            t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+            t.write(INVINC, 8, 40)              # no sprite's touch (MARS's room 21 has more than the one parked)
+            t.keys("A" if f < 6 or 9 <= f < 11 else "none")
+            t.run(1)
+        q = []
+        for f in range(24):
+            t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+            t.write(INVINC, 8, 40)
+            t.keys("DOWN+A" if f == 0 else "none")
+            t.run(1)
+            q.append(row(t, f, ""))
+            q[-1]["blocks"] = t.read(DK_BLOCKS, 8)
+        t.keys("none")
+        t.run(30)
+        after = [t.read(a, 16) for a in cells]
+        met = next((x["f"] for x in q if x["blocks"] != n0[1]), None)
+        r["room_block"] = {"before": before, "after": after, "met": met, "vy": [x["vy"] for x in q[:16]]}
+        want(met is not None and all(a != b for a, b in zip(before, after)), "R: the room's block: met %r, cells %r "
+             "after %r", met, before, after)
+        if met is not None and met + 2 < len(q):
+            got = (q[met + 1]["vy"], q[met + 2]["vy"])
+            want(got == B_VY and q[met + 1]["rebounds"] == n0[0] + 1, "R: speeds %r after the meeting, not Aria's "
+                 "candle rebound %r", got, B_VY)
+        t.shot(os.path.join(out, "Q-%s.png" % tag))
+    finally:
+        t.close()
+    return r
+
+
 def soma_souls_dk(check="soma-souls-dk", base=None):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -241,6 +427,7 @@ def soma_souls_dk(check="soma-souls-dk", base=None):
 
     res["off"] = session(img, out, want, "off", False)
     res["on"] = session(img, out, want, "on", True)
+    res["blocks"] = blocks_session(img, out, want, base)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

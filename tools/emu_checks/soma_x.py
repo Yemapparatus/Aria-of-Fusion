@@ -43,8 +43,9 @@ soma-x-red         The playtest image (as soma-walk builds it: bare MARS base, b
      (the room of the Gadora at Arachnus's hatch, the one the lead met; soma_walker.warp). Measured: OBJ palette row 2
      at the arrival (Fusion's: its common sprite palette, mf in_game.c, and Samus's beam colours at 0-4,
      ProjectileLoadBeamGraphics); while his thrown soul is out (the soul's colours: soma_gfx.c borrows the row); 90
-     frames after it is gone (Fusion's again). Then the Gadora's eye is set to 1 HP and his spear kills it
-     (soma_walker.spear_at): the Gadora becomes a red X (samusCollision 0x11) in its own sprite slot; once no soul of
+     frames after it is gone (Fusion's again). Then the Gadora's eye is set to 1 HP, he is put on the floor before
+     door 86's hatch three blocks from it (round 5: not walked there, whose platform jumps hung on frame timing), and
+     his spear kills it (soma_walker.spear_at): the Gadora becomes a red X (samusCollision 0x11) in its own sprite slot; once no soul of
      his is out, the OAM entries drawn about that X name row 2 and row 2 holds Fusion's colours, as at the arrival and
      as Samus has them (Y). (Round 3's integration: with lane E's E10 spear and lane P's P8 walker his spears may kill
      another sprite of the room on the way, whose X, yellow in row 4, is recorded as x_others and not judged.)
@@ -81,6 +82,7 @@ TUBE_ROOM = 0x0001                # fusion:s1-west-tube, Sector 1 room 49 (as so
 HORNOAD = 0x12                    # mf PSPRITE_HORNOAD
 GADORA_ARACHNUS = 0x8F            # mf PSPRITE_GADORA_ARACHNUS
 GADORA_EYE = 0x47                 # mf SSPRITE_GADORA_EYE (secondary)
+GADORA_SPOT = (27 * 64 + 32, 18 * 64 + 63)   # room 0/10: the floor before door 86's hatch, 3 blocks from the Gadora
 X_ID = 0x38                       # mf PSPRITE_X_PARASITE
 YELLOW, GREEN, RED = 0x0F, 0x10, 0x11       # mf SSC_YELLOW_X_PARASITE_SPAWN_ON_ROOM_LOAD, SSC_GREEN_, SSC_RED_
 NAMES = {YELLOW: "yellow", GREEN: "green", RED: "red"}
@@ -413,6 +415,14 @@ def red_session(img, out, want, hero):
                  "arrival %r", r["row2_after_soul"], r["row2_arrival"])
             if eye:
                 t.write(SPRITES + eye["slot"] * SPR + 0x14, 16, 1)
+            # Round 5 (m8-soma-engine-r5.md 2.3): he is put on the hatch's floor three blocks before the Gadora (row
+            # 18, where soma_walker.spear_at's goals are) instead of lane P's walker climbing the room's platforms from
+            # the arrival: those jumps hang on the frame's timing (they missed once his tiles went by DMA, round 4's
+            # 8.5). What R judges is the X's colours, not the walk.
+            t.write(F_X, 16, GADORA_SPOT[0])
+            t.write(F_Y, 16, GADORA_SPOT[1])
+            t.run(40)
+            r["spot"] = [t.read(F_X, 16), t.read(F_Y, 16)]
             e = {}
             r["killed"] = SW.spear_at(t, w, GADORA_ARACHNUS, e)
             r["spear"] = e.get("spear")
@@ -436,9 +446,15 @@ def red_session(img, out, want, hero):
         r["x"] = xs
         r["x_others"] = others
         r["x_frames"] = f
-        r["x_oam"] = x_oam(t)
-        now = [s for s in sprite_list(t) if s["slot"] == gslot and s["id"] == X_ID]
-        r["x_oam_gadora"] = near_x(t, r["x_oam"], now[0]) if now else []
+        # Round 5: an X found on its first frame is not drawn yet (seen once he no longer walked there: none of its
+        # entries 2 frames on); its entries are read once Fusion draws it, within 60 frames.
+        for r["x_drawn_after"] in range(60):
+            r["x_oam"] = x_oam(t)
+            now = [s for s in sprite_list(t) if s["slot"] == gslot and s["id"] == X_ID]
+            r["x_oam_gadora"] = near_x(t, r["x_oam"], now[0]) if now else []
+            if r["x_oam_gadora"] or not now:
+                break
+            t.run(1)
         r["row2_red_x"] = row2(t)
         t.shot(os.path.join(out, tag + "-red-x.png"))
         want(len(xs) == 1 and xs[0]["collision"] == RED, "%s: the Gadora did not become one red X: %r", tag, xs)

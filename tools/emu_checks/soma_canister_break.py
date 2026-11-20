@@ -13,9 +13,11 @@ units, the test unit hero-probe). One tracer session, about 50 s:
      start (gSongTable ids); the soul's 16 x 16 cell as drawn (its OAM entry, VRAM tiles) and Aria's OBJ rows 6-9.
   S  Then the probe's hand-over to the station (his record from Aria's player block) and Fusion's own room load into
      Main Deck room 73 (door 170): the canister of Ghost, Witch, Succubus, Siren (red, blue, yellow, red; new to him),
-     his position written into its block (6, 10). From the touch, every frame until MARS's box has closed (A pressed
-     once it waits): the unit's struct Cb (EWRAM 0x0201A000), the box sprite's pose, the OAM entries in OBJ tiles
-     0x3C0-0x3FF, the canister slot's tiles. Judged:
+     his position written into its block (6, 10) for three frames, in which his touch must be refused (round 5,
+     m8-soma-pickups.md 32: a canister breaks by a hit, not a touch), then a block beside it, facing it, and B: his
+     swing takes it (struct Ht: one taking, by his swing). From the taking, every frame until MARS's box has closed (A pressed once it waits): the
+     unit's struct Cb (EWRAM 0x0201A000), the box sprite's pose, the OAM entries in OBJ tiles 0x3C0-0x3FF, the canister
+     slot's tiles. Judged:
        - the canister (drawn whole as sprites since round 4, P12: struct Cn +0xC its five entries) drawn until the
          break and gone from its first frame (Px.broken), its tank's BG tiles blank, its BG block left as MARS's touch
          leaves it;
@@ -32,12 +34,16 @@ units, the test unit hero-probe). One tracer session, about 50 s:
          before (its text the four names) and closed with A; his record took the four souls (as before P7);
        - nothing drawn by the unit after the release; lane P's EWRAM past struct Cb (0x0201AF80-0x0201AFFF since round 4, a canary
          written at the arrival) unchanged.
-     Then Sector 1 room 52 (door 113), a canister of five souls of three kinds (red, yellow, red, blue, red), its last
+     Then Sector 1 room 52 (door 113), struck by the Winged Skeleton's spear (round 5: his red soul set to it, UP+B
+     from two or three blocks away, facing it; never on the spot; struct Ht: taken by a block test of his with a
+     missile's action), a canister of five souls of three kinds (red, yellow, red, blue, red), its last
      (Evil Butcher) made his before the touch (its owned nibble put in his record: an owned soul, so Aria's 0xBF; until
      2026-11-18 this was Sector 5 room 50's canister with Grave Keeper last, which A gave him, and Grave Keeper is no
      longer a pickup): five souls taken, five bursts, row 15 holding at most 15 colours with the largest error the unit
      reports (Cb.maxErr2) and every used colour within it of Aria's.
-Mutation (SOMA_BREAK_MUTATE=nobreak, SOMA_MUT_PK_BREAK: no break, the box at once, as before P7): S fails throughout.
+Mutations (SOMA_BREAK_MUTATE): nobreak (SOMA_MUT_PK_BREAK: no break, the box at once, as before P7): S fails
+throughout. touch (SOMA_MUT_PK_TOUCH: taken by his touch, a hit does nothing, as before round 5): Main Deck room 73's is
+taken while he stands on it, Sector 1 room 52's not by the spear.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -50,7 +56,7 @@ from . import samus_breakables as SB
 from . import soma_quarantine_bay as Q
 from . import soma_visitor as V
 from .soma_life import Play
-from .soma_pickups import box_text, box_model, PK, REC
+from .soma_pickups import box_text, box_model, PK, REC, HT, strike
 from .soma_pickups_playtest import box_names, diff
 
 import crossings  # noqa: E402
@@ -59,7 +65,8 @@ import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 SEED = "seeds/soma-pickups.json"
-MUT_DEFINES = {"nobreak": "SOMA_MUT_PK_BREAK"}
+MUT_DEFINES = {"nobreak": "SOMA_MUT_PK_BREAK", "touch": "SOMA_MUT_PK_TOUCH"}
+C_SOUL = 0x03006205                       # combat.c struct Cmb +5: the red soul equipped (Aria's index, 0 none)
 ARRIVAL = "fusion:s4-s5-tube-s4"
 P0, SLOT = 0x020004E4, 0x84
 CANISTER, SOUL, PUFF = 0x08044840, 0x080446D4, 0x0806E524
@@ -235,7 +242,7 @@ def castle(t, P, delta, ids, want):
     return r
 
 
-def station_room(t, img, delta, header, out, want, spot, things, names, castle_r, tag):
+def station_room(t, img, delta, header, out, want, spot, things, names, castle_r, tag, how="swing"):
     area, room, door, bx, by = spot
     r = {"room": tag, "loaded": Q.load_room_from(t, area, door)}
     want(r["loaded"] == [area, room], "%s: not in room %d/%d: %r", tag, area, room, r["loaded"])
@@ -255,10 +262,23 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
         if still >= 10:
             break
     r["side"] = side
-    for _ in range(3):
-        t.write(Q.F_X, 16, bx * 64 + 32)
-        t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+    ht0 = bytes(t.mem(HT, 16))
+    if how == "spear":                            # round 5: the Winged Skeleton's spear thrown from where he stands
+        t.write(C_SOUL, 8, 1)                     # combat.c struct Cmb +5: the red soul (1, the Winged Skeleton)
+        t.write(REC + 0x10 + 0x0D, 8, 1)
+        face = "RIGHT" if side < 0 else "LEFT"
+        t.keys(face)
         t.run(1)
+        t.keys("none")
+        t.run(3)
+        r["strike"] = {"touched": bool(t.read(Q.LAST_TANK, 16)), "refused": 0, "from": side}
+        t.keys("UP+B")
+        t.run(2)
+        t.keys("none")
+    else:                                         # round 5: on it (the touch refused), then his swing
+        r["strike"] = strike(t, bx, by)
+        want(r["strike"]["refused"] > 0, "%s: his touch was not refused: %r", tag, r["strike"])
+    want(not r["strike"]["touched"], "%s: taken before his hit: %r", tag, r["strike"])
     rows, touched, closed, text, souls_seq, seen = [], None, None, None, {}, None
     shots = {7, 9, 13, 17, 25, 35, 45, 55, 62, 66}
     for f in range(900):
@@ -317,6 +337,12 @@ def station_room(t, img, delta, header, out, want, spot, things, names, castle_r
     r["touched"], r["closed"], r["text"] = touched, closed, text
     want(touched is not None and closed is not None, "%s: the canister was not taken and its box not closed (%r, %r)",
          tag, touched, closed)
+    ht1 = bytes(t.mem(HT, 16))
+    r["hit"] = {"takes": (ht1[4] - ht0[4]) & 0xFF, "by": ht1[7], "caa": ht1[0xC]}
+    want(r["hit"]["takes"] == 1 and (r["hit"]["by"] in (1, 2) if how == "swing" else r["hit"] == dict(r["hit"], by=2,
+                                                                                                     caa=8)),
+         "%s: not taken by his %s (struct Ht: by 1 his swing's box, 2 a block test of his, action 8 a missile's) %r",
+         tag, how, r["hit"])
     if not rows:
         return r
     cbm = bytes(t.mem(CB, 0xE5C))
@@ -521,7 +547,8 @@ def soma_canister_break(check="soma-canister-break", base="mars"):
                 kind, i = things[-1]
                 a = REC + 0x10 + OWN[kind] + i // 2
                 t.write(a, 8, t.read(a, 8) + (0x10 if i & 1 else 1))
-            got = station_room(t, img, delta, header_of, out, want, spot, things, names, cr, tag)
+            got = station_room(t, img, delta, header_of, out, want, spot, things, names, cr, tag,
+                               "swing" if exact else "spear")
             if isinstance(got, tuple):
                 r, cbm = got
                 colours_and_cells(t, want, r, cbm, cr, exact, tag)

@@ -223,16 +223,109 @@ def desc_lines(widths, d):
     return out
 
 
+# Round 5 (m8-soma-pickups.md 36): text that Fusion's font would spread over a second page, or a canister's names it
+# would count (" +N"), is drawn in Aria's small font (the unit's small_line): VANILLA Aria addresses, read from the ROM.
+SMALL_FONT = 0x08509876                         # 10 bytes a glyph, 8 rows of 1 bit a pixel, character - 0x20
+SMALL_WIDTHS = 0x080E2EC0                       # 4 bytes a glyph: +0 bits dropped on the left, +1 width (the advance)
+
+
+def small_width(rom, s):
+    return sum(rom[SMALL_WIDTHS - 0x08000000 + 4 * (ord(c) - 0x20) + 1] for c in s.replace("\n", " ")
+               if 0x20 <= ord(c) < 0x7F)
+
+
+def small_rows(rom, s, most):
+    """s word-wrapped into rows of the box's width in the small font (the unit's srows); None when more than most."""
+    words, rows, cur = s.replace("\n", " ").split(), [], ""
+    for w in words:
+        t = cur + " " + w if cur else w
+        if not cur or small_width(rom, t) <= BOX_W:
+            if not cur and small_width(rom, w) > BOX_W:          # one word too long for a row: cut
+                while w:
+                    k = len(w)
+                    while k > 1 and small_width(rom, w[:k]) > BOX_W:
+                        k -= 1
+                    rows.append(w[:k])
+                    w = w[k:]
+                continue
+            cur = t
+        else:
+            rows.append(cur)
+            cur = w
+    if cur:
+        rows.append(cur)
+    return rows if len(rows) <= most else None
+
+
+def small_lines(rom, page):
+    """The small rows of a page the box draws small (box_small): {line (1, 2): its rows}."""
+    kind, lines = page
+    if kind == 1:
+        return {1: None, 2: small_rows(rom, lines[1], 2)}
+    rows = small_rows(rom, ", ".join(x for x in lines if x), 4)
+    return {1: rows[:2], 2: rows[2:]}
+
+
+def small_pixels(rom, rows):
+    """One line's 224 x 16 pixels (colour indices) as the unit draws its small rows: the fill 15, the shadows (3) one
+    pixel right and down of each glyph pixel where the fill is, then the glyphs (2); one row in the line's middle."""
+    px = [[15] * BOX_W for _ in range(16)]
+    ys = [4] if len(rows) == 1 else [0, 8][:len(rows)]
+    for pas in (0, 1):
+        for y0, row in zip(ys, rows):
+            x = (BOX_W - small_width(rom, row)) // 2
+            for ch in row:
+                g = ord(ch) - 0x20
+                if not 0 <= g < 0x5F:
+                    continue
+                sh, w = rom[SMALL_WIDTHS - 0x08000000 + 4 * g], rom[SMALL_WIDTHS - 0x08000000 + 4 * g + 1]
+                for r in range(8):
+                    bits = rom[SMALL_FONT - 0x08000000 + 10 * g + r] << sh
+                    for c in range(w):
+                        if bits & (0x80 >> c):
+                            if pas:
+                                if x + c < BOX_W and y0 + r < 16:
+                                    px[y0 + r][x + c] = 2
+                            elif x + c + 1 < BOX_W and y0 + r + 1 < 16 and px[y0 + r + 1][x + c + 1] == 15:
+                                px[y0 + r + 1][x + c + 1] = 3
+                x += w
+    return px
+
+
+def box_small(rom, widths, things, names_of=None):
+    """(kind, lines) when the unit draws this box small (1: the description; 2: a canister's names), else None."""
+    names_of = names_of or names(rom)
+    if len(things) == 1:
+        kind, n = things[0]
+        d = thing_desc(rom, kind, n)
+        if len(desc_lines(widths, d)) > 1 and small_rows(rom, d, 2) is not None:
+            return 1, [names_of[kind][n], d.replace("\n", " ")]
+        return None
+    nm = [names_of[k][n] for k, n in things]
+    if " +" not in "".join(_box_names(widths, nm)) or small_rows(rom, ", ".join(nm), 4) is None:
+        return None
+    cut = (len(nm) + 1) // 2
+    return 2, [", ".join(nm[:cut]), ", ".join(nm[cut:])]
+
+
 def box_pages(rom, widths, things, names_of=None):
     """The box's pages, two lines each, for the things a spot gives: one thing its name and its description's lines,
-    the description's first on the first page; several the names over both lines, about even, the rest counted."""
+    the description's first on the first page; several the names over both lines, about even, the rest counted.
+    Round 5: one page when the unit draws it small (box_small): the name and the whole description, or every name."""
     names_of = names_of or names(rom)
+    small = box_small(rom, widths, things, names_of) if rom is not None else None    # (no ROM: no small font)
+    if small:
+        return [small[1]]
     if len(things) == 1:
         kind, n = things[0]
         lines = [names_of[kind][n]] + desc_lines(widths, thing_desc(rom, kind, n))
         lines += [""] * (len(lines) % 2)
         return [lines[i:i + 2] for i in range(0, len(lines), 2)]
-    nm = [names_of[k][n] for k, n in things]
+    return [_box_names(widths, [names_of[k][n] for k, n in things])]
+
+
+def _box_names(widths, nm):
+    """A canister's names over the box's two lines in Fusion's font, about even, the rest counted (" +N")."""
     sep = text_width(widths, ", ")
     half = (sum(text_width(widths, x) for x in nm) + sep * (len(nm) - 1)) // 2
     while True:                                 # even first; when that leaves a name out, the first line full
@@ -253,7 +346,7 @@ def box_pages(rom, widths, things, names_of=None):
                 cur += " +%d" % (len(nm) - k)
             lines.append(cur)
         if k == len(nm) or half == 0xFFFF:
-            return [(lines + [""])[:2]]
+            return (lines + [""])[:2]
         half = 0xFFFF
 
 

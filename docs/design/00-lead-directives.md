@@ -2516,3 +2516,18 @@ round 5's branches already changed it, since round 4's image is what the lead pl
   **Reading:** "finishing Round 5" includes merging round 5 into `m1/crossing-prototype` and rebuilding
   `make samus-mode` once the suite is green, as the lead's "Merge and rebuild" ended round 4. Round 6 is planned in
   `m8-orchestration.md` 14, ready to start on the lead's word.
+
+## 2026-11-20: Nightmare's gravity slows Soma; his thrown souls do not fall
+
+Asked whether Nightmare's gravity should slow Soma and make his thrown souls fall, as it slows Samus and makes her
+missiles fall (`m8-soma-bosses.md` 10.2 and 10.8), the lead answered:
+
+> Slow soma, but not make thrown souls fall
+
+What this fixes:
+
+- **While Nightmare's gravity is on, Soma is slowed** as Fusion slows Samus there (`gSamusPhysics.slowed`).
+  **Reading:** Fusion's rule for her on his own figures: his horizontal move halved, the change of his vertical speed
+  at 2/3, his vertical move at most her 1.5 px a frame (the Hippogryph's rise excepted, as her shinespark), his double
+  jump kept though Fusion bars her Space Jump (`m8-soma-bosses.md` 10.10).
+- **His thrown souls are not changed** by the gravity: they fly as everywhere else.

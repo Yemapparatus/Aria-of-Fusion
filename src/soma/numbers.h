@@ -164,4 +164,12 @@
  * a part each frame; a gap of this many frames ends the sum. */
 #define SOMA_DRAIN_GAP 16
 
+/* Lane P, round 5 (m8-soma-pickups.md 32; the lead, 2026-11-20: canisters break by a hit, not by touch): in images
+ * built with --soma-pickups every call of the unit to Fusion's ClipdataProcess goes through pickups.c soma_pk_clip,
+ * which lets one of his hits on a standing canister break it and then makes the call. Every file that calls it
+ * includes this header (reds.c and souls.c since round 5). */
+#ifdef SOMA_PICKUPS
+#define sa_ClipdataProcess soma_pk_clip
+#endif
+
 #endif
