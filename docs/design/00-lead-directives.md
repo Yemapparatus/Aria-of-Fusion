@@ -2343,3 +2343,26 @@ What this fixes:
   the element hit graphics keep the one-slot rooms' slot while the LEVEL UP sign stands aside.
 - **Round 5 runs as parallel lanes with no usage limit.**
 - **SA-X and the Omega Metroid as Soma:** the question is explained to the lead and asked again.
+
+## 2026-11-19: the Omega Metroid as in MARS; a Soma fight in the SA-X's place (asked)
+
+Told what question 6 of the round-5 plan meant (Fusion's last two fights are built around Samus), the lead answered:
+
+> In MARS, the Omega fight is reworked. Omega is weak to all beam attacks, but the flag that allows Omega to be damaged
+> is only set once the core X is absorbed in the cutscene. The same behavior should apply here, and the Omega will be
+> weak to all of Soma's regular weapons.
+>
+> For the SA-X. I was wondering. Would it be possible to replace the SA-X with a Soma fight if the player is Soma?
+> Ideally the boss would use Soma's sprite, maybe recolored to red or black, and would use all of the same weapons and
+> souls that Soma currently carries at the time. Once Soma is defeated, he would turn into the monster from the SA-X
+> phase 2, and then the Core-X as normal
+
+What this fixes:
+
+- **The Omega Metroid as Soma follows MARS's rule:** it can be hurt only once the SA-X's core X has been absorbed.
+  VERIFIED (read `ref/mars-fusion-asm/src/nonlinear/bosses.s`, `CheckOmegaMetroidVulnerable`: true once `CurrEvent`
+  is at `Event_SaxAbsorbed` or later, called from MARS address 0x0801006E). From then on **every one of his weapons
+  hurts it**, with its Ice weakness from the lead's table. **Reading:** "regular weapons" are his weapons (the swing
+  and the thrown weapons), as Samus's beams; his souls are not named.
+- **A Soma fight in the SA-X's place** is the lead's question, answered with what it takes (`m8-orchestration.md` 13);
+  whether and when it is built is the lead's choice.
