@@ -92,7 +92,13 @@ page's equip) and sub_0804B26C (an equipment change). The swap writes the six by
 figures after a swap are Aria's own for that set: VERIFIED, `doppel-castle` select (the figures after SELECT equal
 those Aria computed when its own menu equipped the same set). A guardian soul active when its byte changes ends by
 itself the next frame (VERIFIED: castle_probe `blue`, the Giant Bat's entities cleared); the weapon's swing entity ends
-when the equipped weapon changes (read, sub_080221CC).
+when the equipped weapon changes (read, sub_080221CC). **The weapon's graphics** are loaded by each swing from the
+weapon then worn (sub_080221CC: the weapon record's +0x12 against lastUsedWeapon, gEwramData+0x131C0), so a swap needs
+nothing for them: VERIFIED, `doppel-castle` select (a swing after the swap to B loads B's graphics id 0x0A, after the
+swap back A's 0x04, each equal to the record's +0x12 read from the vanilla ROM). **Ability souls** are not part of a
+set and Aria's equips do not touch them (read: sub_080499B4 and sub_0804B26C write only the slot's byte and run the
+three routines above); the swap leaves the ability souls owned and switched as they are, in both worlds (the station
+runs `soma_hero_abilities` after a swap, as his menu does, which changes nothing when no ability byte changed).
 
 **The soul page** (read: the menu's page machine 0x08047764; init table 0x085254C0, update table 0x085254DC, entry 0
 SOULSET: init sub_08048D84, update sub_08048EA4). The update's state byte (page +0xB) is 1 on the slot column, where
@@ -168,7 +174,7 @@ the module's docstring.
 
 | Check | Steps (all PASS, VERIFIED here) | Time |
 |---|---|---|
-| `doppel-castle` | page (mark, RIGHT to the empty B, the panel's ATT, B made with Aria's own lists, LEFT back with A's figures), select (SELECT to B with Aria's figures, SELECT back, UP+SELECT Aria's map with nothing swapped, UP+RIGHT+SELECT a swap), save (the statue's record: B worn, status 0xD6 1 and A), death (the restore wears B, A the other) | about 38 s |
+| `doppel-castle` | page (mark, RIGHT to the empty B, the panel's ATT, B made with Aria's own lists, LEFT back with A's figures), select (SELECT to B with Aria's figures and a swing loading B's weapon graphics, SELECT back and A's, UP+SELECT Aria's map with nothing swapped, UP+RIGHT+SELECT a swap), save (the statue's record: B worn, status 0xD6 1 and A), death (the restore wears B, A the other) | about 38 s |
 | `doppel-station` | cross (the station's record: A worn, B in status), select (REC, the unit, the chip), map (Fusion's game mode 3), page (mark, RIGHT, after closing the unit and the chip hold A), save (the pad's checkpoint wears B), back (up into 00-04: the castle wears B, which only the station's record says), death (Aria's death in the castle: the restore on the station's pad wears B) | about 59 s |
 
 Each mutation fails its check at its own step (VERIFIED, run here, `DOPPEL_MUTATE=NAME python3 tools/test_emu.py --out
@@ -186,7 +192,7 @@ build/doppelganger/mut-NAME CHECK`):
 | `take` | ARIA_MUT_DG_NO_TAKE | doppel-station back (the castle wears A with A also as the other set) |
 
 What the checks compare with the games themselves, not with our own record: the castle's figures after a swap with
-those Aria's own menu computed for the same set; the map with Aria's and Fusion's own map modes; the panel's digits
+those Aria's own menu computed for the same set; the graphics a swing loads with Aria's weapon records; the map with Aria's and Fusion's own map modes; the panel's digits
 with Aria's figure. The record layout and the station's unit state are compared with what this lane wrote (no vanilla
 behaviour exists for them).
 
@@ -207,6 +213,10 @@ a guardian swapped while out, the SOULSET page's VRAM), `castle_pages.py` (the B
   (the boot's RAM written without the hero units; repaired, section 4).
   Second run, on this commit's code: 201 unit tests OK; 251 of 252 emulator checks PASS; FAIL only
   `soma-weapon-gfx-mars-demo`, the known failure (VERIFIED, `make test JOBS=10`).
+- After it (the coordinating session asked that a swap be as complete as Aria's own equip): `doppel-castle` gained
+  the swing's weapon graphics (section 4) and set B takes a weapon with graphics of its own; PASS, and `page`,
+  `stats`, `map`, `keep` still fail at their own steps (VERIFIED, run here). No source changed, so the suite above
+  stands for the code.
 - Nobody has played it.
 
 ## 9. Open, and for the lead

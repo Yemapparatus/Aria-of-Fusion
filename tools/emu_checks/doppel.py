@@ -12,10 +12,12 @@ doppel-castle  New as SOMA in 00-00; souls, weapons and armour written into his 
   page    START, A: Aria's SOULSET with the mark (BG0 cells (16, 0) and (18, 0): "A" in row 3, white, "B" in row 7,
           grey); RIGHT: he wears set B (empty: no weapon, no souls, no armour), the mark's rows exchanged, the page's
           ATT (BG0 digits in row 2) his figure; the red list's entry 2 equipped by Aria's own A (Aria's list),
-          then on EQUIP the HAND list's entry 2: his figures as Aria computed them for B (Fb); SOULSET, LEFT: he
+          then on EQUIP the HAND list's entry 4 (a weapon whose graphics are not a dagger's): his figures as Aria
+          computed them for B (Fb); SOULSET, LEFT: he
           wears A again, his figures those of the start (Fa).
-  select  The menu closed. SELECT: the six bytes are B's, his figures Fb (Aria's own for that set, from the menu);
-          SELECT: A's, Fa. UP+SELECT: Aria's map (play's sub-state 0x02000064 leaves 1), nothing swapped; B back to
+  select  The menu closed. SELECT: the six bytes are B's, his figures Fb (Aria's own for that set, from the menu),
+          and a swing (B) loads B's weapon's graphics (Aria's lastUsedWeapon 0x020131C0 equal to the weapon record's
+          +0x12, read from the vanilla ROM); SELECT: A's, Fa, and a swing loads A's. UP+SELECT: Aria's map (play's sub-state 0x02000064 leaves 1), nothing swapped; B back to
           play. UP+RIGHT+SELECT: a swap, not the map.
   save    Wearing B, back to the statue, its save: the checkpoint's record of him holds B as the worn set and the record's status area (+0x1A0) the mark 0xD6, set 1, A's six bytes.
   death   SELECT (he wears A), Aria's own death: the kernel's restore puts him at the statue wearing B, the castle's
@@ -63,6 +65,8 @@ MUT_DEFINES = {"page": "ARIA_MUT_DG_NO_PAGE", "stats": "ARIA_MUT_DG_NO_STATS", "
 PB = 0x0201325C                 # Aria's player block (his worn set at +0x0C..+0x11)
 DG = 0x0203F2F0                 # src/aria/doppel.c struct Dg: +0 loaded, +1 on, +2 set, +3..+8 the other set
 FIG = 0x020131EE                # Aria: ATK, DEF, STR, CON, INT, LCK (s16)
+LAST_WEAPON = 0x020131C0        # Aria: lastUsedWeapon, the graphics id the last swing loaded (cvaos sub_080221CC)
+WEAPONS = 0x08505D3C            # vanilla Aria: the weapon records, 28 B (+0x12 the graphics id)
 A_SUB = 0x02000064              # Aria: play's sub-state (gEwramData+0x60 +4; 1 in play)
 MAP0 = 0x0600E000               # BG0's map in both menus (screen block 28)
 REC = 0x0203E800                # the Soma unit's record buffer: +0x10 the block, +0x1A0 the status area
@@ -203,6 +207,7 @@ def doppel_castle(check="doppel-castle"):
         press(p, "A", 60)                           # EQUIP
         press(p, "A", 20)                           # the HAND list
         press(p, "DOWN", 10)
+        press(p, "DOWN", 10)                        # entry 4: a weapon with graphics of its own (not a dagger's)
         press(p, "A", 30)
         wb, fb = worn(t), figs(t)
         g.update({"worn_made": wb, "figs_made": fb})
@@ -221,10 +226,24 @@ def doppel_castle(check="doppel-castle"):
         press(p, "B", 60)
         press(p, "B", 90)
         p.aria_ctl()
+        rom = open(C.rom("aria"), "rb").read()
+
+        def gfx(w):                                 # Aria's weapon record +0x12: the graphics its swing loads
+            return None if w >= 59 else rom[WEAPONS - 0x08000000 + 28 * w + 0x12]
+
+        def swing():
+            press(p, "B", 40)
+            return t.read(LAST_WEAPON, 8)
         sel(p)
         q = r["select"] = {"worn1": worn(t), "figs1": figs(t), "dg1": dg(t)}
+        q["swing1"] = {"loaded": swing(), "want": gfx(wb[0])}
         sel(p)
         q.update({"worn2": worn(t), "figs2": figs(t), "dg2": dg(t)})
+        q["swing2"] = {"loaded": swing(), "want": gfx(wa[0])}
+        want(q["swing1"]["want"] != q["swing2"]["want"] and q["swing1"]["loaded"] == q["swing1"]["want"]
+             and q["swing2"]["loaded"] == q["swing2"]["want"],
+             "select: a swing after each swap did not load that set's weapon graphics (Aria's records): %r",
+             [q["swing1"], q["swing2"]])
         want(q["worn1"] == wb and q["figs1"] == fb, "select: SELECT did not put on set B with Aria's figures %r: %r",
              fb, q)
         want(q["worn2"] == wa and q["figs2"] == fa and q["dg2"]["set"] == 0,
