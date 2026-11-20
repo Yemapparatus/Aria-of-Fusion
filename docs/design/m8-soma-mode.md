@@ -3293,6 +3293,8 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | `claude/r6-charged-swing-b8a417` 1ffa181 (lane C) | 8da5655 | the charged swing: hold B, full on the 64th frame, x 5 and `WEAK_CHARGE` as Fusion's charged beam, standing, in the air and crouched, Fusion's sounds and glow; B1, the Charge Core-X's spot gives it in place of Vjaya (`m13-charged-swing.md`) |
 | `claude/r6-red-souls-06ef1d` 60a8d86 (lane O; code at 8cffdc3) | d63743f | the enemies' sight (`sight.c`, two guarded hooks on Fusion's sprite AI calls): Waiter Skeleton's dish and Killer Doll draw every enemy and the flying X parasites, no boss; Nemesis hides him from their AIs; Chronomage stops them 300 frames with negative palettes and held music; Killer Mantle kills the lead's seven at once; Biphron hits five times as Aria's; the Killer Fish's leap harmless; the blasts end in Fusion's explosion (`m8-soma-souls.md` 41) |
 | `claude/r6-red-souls-06ef1d` d344519 (lane O again; code at 929ab65) | e0a140b | Red Minotaur: Aria's axe by its own rule, drawn whole in a free Fusion sprite graphics slot while it is out (or seven halves in the red souls' tiles when none is free), one owner test for the slots (`combat.c` `sc_gfx_slot_held`); every red soul of Aria's now built (`m8-soma-souls.md` 41.8) |
+| `claude/r6-red-souls-06ef1d` 7cdedaf (lane O, documents) | 0c72e10 | the slots' owner test agreed with lane O2 (`m8-soma-souls.md` 41.8) |
+| `claude/r6-blue-souls-905f04` 0042bc9 (lane O2) | e018254 | Persephone heals only from sprites with health; Death's seven sickles; Sky Fish's prayer at Aria's MP rate, STR only; Devil, Manticore and Curly (his body as the demon, its rush); the pose hook `SOUL_POSE` in `soma_gfx.c` (for lane E to adopt); the companion drawer chooses a slot again while it has none (`m8-soma-souls.md` 50) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3388,3 +3390,31 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - The suite (`make test JOBS=10`) at e0a140b (the code of 0c72e10): **243 unit tests OK, 347 of 347 emulator checks
   PASS** in one run (VERIFIED). `make samus-mode` SHA-1 **d53902728cba7b23bb1b6de7cb2da413a02d0cd3**, `make demo`
   254435d5e20fc849a58917ba46d651e66362c3e5 (VERIFIED, built at 0c72e10).
+
+### 69.5 Lane O2, the blue souls after the lead's answers (0042bc9)
+
+- Merged as e018254. **Conflicts in documents only:** `m3-heroes.md` 6, where lane C's row (0x03006E60) and lane O2's
+  (0x03006EE0) were added at the same place (both kept), and `m8-soma-souls.md`, where lane O's 41 and lane O2's 50 were
+  both appended after 40 (both kept, 41 first; lane O2 numbered its section 50 so as not to clash). The code merged
+  without conflict (`combat.c`, `soma_gfx.c`).
+- **RAM:** IWRAM 0x03006EE0 `SOUL_POSE`, 0x03006EE1 `BLUE_MET`, 0x03006EE2 `SF_STR`, 0x03006EF0-0x03006F3F Death's
+  fourth to seventh sickles (four `struct DeS`), in lane O2's round-6 range 0x03006EE0-0x03006F3F
+  (0x03006EE3-0x03006EEF unused); the Devil's kind's `struct Dv` inside `struct Cd` (0x03006C00-0x03006C3F, lane O2's
+  round 5) (VERIFIED, the branch's diff read). No patch site. OAM matrices for the sickles as round 5's (Fusion's free
+  sprite slots' matrices, `CD_MTX_FREE`).
+- **Where it meets lane O (the free slot):** as agreed (69.4), `blues.c` asks only `sc_free_gfx_slot`, which is
+  `combat.c` `lv_free_slot` and passes over Red Minotaur's axe slot; `sc_axe_slot` counts a companion's slot as held
+  (`sc_gfx_slot_held` 2); `blues.c` `cd_slot_ok` (the LEVEL UP sign, a canister) stays beside it (VERIFIED, the merged
+  code read). The drawer chooses again each frame a companion is out with no slot. **Not run:** a companion and the
+  axe out together (no check holds both; INFERRED from the code, as lane O2's 50.7 says).
+- **Where it meets lane E:** the pose hook (`soma_gfx.c` `choose()`, after the death and ride branches, before the
+  bat, ladder and kick branches; `SOUL_POSE` - 1 an Aria player animation) is lane O2's smallest form, for lane E to
+  adopt or replace (50.5).
+- **Frame time** (lane O2's 50.2, VERIFIED there): seven sickles seeking in Sector 1 room 21 take the frame's spare
+  lines on MARS from 85 (worst 76) to 53 (worst 41). INFERRED: in the rooms the lead found heavy (7-30 spare lines
+  before lane B's HUD repair) seven at once could lose frames; `DE_N` is one constant if the lead finds lag (50.6).
+- Counts: 243 unit tests; 351 emulator checks (347 + `soma-souls-dv`, `soma-souls-sf`, each also `-mars-demo`).
+- The suite (`make test JOBS=10`) at e018254: **243 unit tests OK, 351 of 351 emulator checks PASS** in one run
+  (VERIFIED; lanes R, C, O and O2 together; `soma-boss-charge`, `soma-cost` and `soma-swing` among them). `make
+  samus-mode` SHA-1 **7abdfba419379460666f97cd6f4f115b9c6c988c**, `make demo` c803f9c904c9b440a5b4a384631fff501e9f66db
+  (VERIFIED, built at e018254).
