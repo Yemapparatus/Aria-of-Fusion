@@ -409,6 +409,19 @@
         "sha1": "b5031066ecef9926d67724ddb17c83cfa60ca29c"
       },
       "why": "m8-soma-mode.md 60 (the lead, 2026-11-19: with Galamoth the blue X avoid Soma and he absorbs them for health): the primary sprites' AI table entry of PSPRITE_BLUE_X (0x74; MARS PrimarySpriteAiPtrs 0x0879A29C + 4 x 0x74), BlueX. xpar.c soma_blue_x runs Fusion's own AI with Samus's Varia bit set while Soma is the hero with Galamoth on, and gives him what the absorption gives; else BlueX as before. Same word on every base (VERIFIED: the table read on vanilla, mars, mars-demo, and python3 tools/patchspec.py guard)."
+    },
+    {
+      "name": "soma-omega-swipe",
+      "engine": "fusion",
+      "at": "0x08010028",
+      "kind": "longjump",
+      "reg": "r3",
+      "to": "boss_omega_swipe",
+      "guard": {
+        "len": 8,
+        "sha1": "47060df31504dda768bebf3c97314a837e3c57c2"
+      },
+      "why": "Lane B, round 5 (docs/design/m8-soma-bosses.md 10; boss.c boss_omega_swipe): SpriteUtilTakeDamageFromOmegaMetroidSwiping(slot), the Omega Metroid's swipe on the hero (mf sprite_util.c; r3 free at entry, one argument). Switch clear: the routine's own code through sa_OmegaSwipe_orig (boss_orig.s), each base's own rule for Samus (vanilla's Ice Beam bit, MARS's event test at MARS address 0x0801006E). Switch set: MARS's rule for him on every base (the lead: 'as in MARS'): before the event his HP and Fusion's energy to 1 and his hurt, so the Omega sees him low and the SA-X comes; after it twice the sprite's damage and his ordinary hurt. Same 8 bytes on every base (VERIFIED: python3 tools/patchspec.py guard on vanilla, mars, mars-demo)."
     }
   ]
 }

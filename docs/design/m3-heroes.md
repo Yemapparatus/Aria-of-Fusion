@@ -693,6 +693,7 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | `src/soma` (m8 lanes E, B and O, round 3) | Fusion | none |
 | `src/soma` (2026-11-19, `m8-soma-mode.md` 60) | Fusion | two words, every base: 0x0828FD14 (the Samus function table's low-health alarm, `soma-low-health`) and 0x0879A46C (the primary sprites' AI table, the blue X's entry, `soma-blue-x`) |
 | `src/aria` (lane D, round 4, 2026-11-19, `m10-doppelganger.md`) | Aria | 0x0800C1E8 (GameModeInGameUpdate's SELECT test in play, 8 B, guard 10, `doppel-select`), the words 0x085254C0 and 0x085254DC (the pause menu's SOULSET entries of its init and update tables, `doppel-soulset-init`, `doppel-soulset-update`); `"define": "AOF_HERO_UNITS"`, so only in images with the hero units. `src/soma` takes no site (calls in `soma.c` and `amenu.c`) |
+| `src/soma` (round 5, lane B, 2026-11-19, `m8-soma-bosses.md` 10.4) | Fusion | 0x08010028 (SpriteUtilTakeDamageFromOmegaMetroidSwiping, 8 B, every base, the same guard: with his switch set the Omega's swipe is MARS's rule for him; else Fusion's own through `boss_orig.s`; `soma-omega-swipe`). Six symbols (`symbols.txt`, lane B round 5). No OBJ tiles or palette row |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
 0x0203F000-0x0203F7FF; the unit's older buffers on the samus-all study's evidence); Aria's start-up zeroes EWRAM.
@@ -827,6 +828,7 @@ clears it.
 | 0x03006140-0x03006175 | the moves (2026-11-12): afterimage kind and frame, the Hippogryph rise, 12 places of his for the afterimages, Aria's second vertical acceleration (+0x34) | `soma.c`, `soma_gfx.c` |
 | 0x03006176-0x03006177 | (m8, 2026-11-17, the Soma mode) the mid-air slide: its flag, slides begun in the air | `soma.c` |
 | 0x03006178-0x0300617F | (m8, 2026-11-17) experience from station kills: the growth flag the store keeps, levels gained, the last award, kills, the last sprite id and area | `hero.c` |
+| 0x03006D60-0x03006D6F | (round 5, lane B, 2026-11-19, `m8-soma-bosses.md` 10.4; lane B's round-5 range 0x03006D60-0x03006D7F, `r5-ram.md`) `struct Om`, the Omega Metroid's swipe: +0 swipes, +1 swipes before its X (his HP to 1), +2 held kneeling, +3 holds, +4 holds ended, +5 HP and MP given back at the X, +6 Samus's wiggle counter, +7 the event at the last swipe, +8 u16 her second counter (180 frees him), +A u16 frames held, +C u16 his HP before the last swipe, +E after it; 0x03006D70-0x03006D7F unused | `boss.c`, `soma.c` |
 
 EWRAM 0x0203E800 (Fusion's) is his record buffer, used inside one call. EWRAM 0x02018000-0x02019BFF (m8 lane W,
 round 2, `weapons.c`): the heavy weapon's turned picture (1 KiB) and two unpacked weapon parts (3 KiB each), inside

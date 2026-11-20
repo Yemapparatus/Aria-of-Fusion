@@ -224,3 +224,12 @@ soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenG
 soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
 soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
 soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)
+# Lane B, round 5 (docs/design/m8-soma-bosses.md 10; boss.c boss_omega_swipe, soma.c omega_frame): the Omega Metroid. Names
+# and addresses from mf (linker.ld, sprite_util.c, audio_wrappers.c) and MARS's mf_u.sym; the same on every base (MARS
+# patches the routine further in, at MARS address 0x0801006E).
+sa_OmegaSwipe_resume            0x08010030  thumb  fusion   # SpriteUtilTakeDamageFromOmegaMetroidSwiping (0x08010028) after the displaced 8 bytes (boss_orig.s)
+soma_f_secondary_stats          0x082E589E  data   fusion   # mf sSecondarySpriteStats: 4 u16 a secondary sprite, damage at +1
+soma_f_event_counter            0x03000B87  data   fusion   # mf gEventCounter (u8; MARS CurrEvent)
+sa_gPoseLock                    0x03001243  data   fusion   # mf gPoseLock (u8): 0x80 while the Omega Metroid's swipe holds the hero
+sa_ScreenShakeStartVertical     0x0806258C  thumb  fusion   # mf screen_shake.c (duration, intensity)
+sa_SoundPlay                    0x0800270C  thumb  fusion   # mf audio_wrappers.c SoundPlay (u16 sound)
