@@ -221,8 +221,10 @@ hurts it; the Charge Core-X gives a sword: a question for the lead (8.3).
 **Round 4 (2026-11-19, lane B, `m8-soma-bosses.md` 9):** Yakuza and Nettori fought and won as Soma, each on boss.c's
 list and measured against Samus's own fight (her missile 10, stun timer 16 after); his weapon at a Core-X's shell sends
 out an X as her beam does; the lead's "Require a heavy weapon before Mega X" is a rule of `tools/soma_logic.py`, met by
-the placement (the Broadsword at Sector 2 room 9, among six rows), with `soma-boss-megax` taking it at its spot.
-Nightmare, the Wave Core-X and Ridley are next (9.8).
+the placement (the Broadsword at Sector 2 room 9, among six rows), with `soma-boss-megax` taking it at its spot; any
+weapon still hurts Mega-X (the lead: "Keep both"). Yakuza's grab holds him and Samus's wiggle frees him (the lead:
+"Hold, wiggle free"; 9.10): LEFT and RIGHT pressed in turn, her numbers. Nightmare, the Wave Core-X and Ridley are next
+(9.8).
 
 ## 8. The pieces, once the plan is approved
 
@@ -2594,6 +2596,7 @@ the integration's; lanes list what to add.
 | `claude/compassionate-satoshi-bde9c2` b1a59f6 (lane P) | 65.8 | pickups and logic: every other canister, a revealed tank's own picture, the Kagos and petrification, the pickup box (Aria's descriptions, Galamoth's text), the canister drawn whole, the "speed block from below" gate (`m8-soma-pickups.md` 19-27) |
 | `claude/stoic-jackson-82f555` 5b0a6f7 (lane M) | 65.9 | his menu: item icons in EQUIP and ITEM USE, no white flash, Aria's status word; the old black-and-white page removed (`m9-soma-menu.md` 7, 8) |
 | `claude/inspiring-euler-b9d531` 7bc3ec8 (lane D) | 65.10 | the Doppelganger: Soma's sets A and B in the castle and on the station, SELECT swaps, UP+SELECT the map (`m10-doppelganger.md`; the lead's cfb6c87 comes with it) |
+| `claude/r4-bosses-6f5d2e` 1bb3a32 (lane B, again) | 65.12 | Yakuza's grab holds him and Samus's wiggle frees him; Mega-X keeps both rules (the lead's d14ef30; `m8-soma-bosses.md` 9.10) |
 
 ### 65.1 The fixes branch
 
@@ -2834,11 +2837,29 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   - a heavy weapon still lags a sixth to a fifth of its swing frames near the Novas; `SOMA_DMA_TILES` stays off (65.4);
   - while Shadow Knight is out his hits show no hit graphic (65.7; a Reading);
   - his souls' element hits draw nothing; Slash's own effect waits for the enemies' weaknesses (65.1);
-  - Yakuza's grab ("Hold, wiggle free", the lead's d14ef30) is not built.
+  - (Yakuza's grab, "Hold, wiggle free": built by lane B since, 65.12.)
 - **`m1/crossing-prototype` merged in** at b380b82 (its d14ef30 and b380b82 are directive entries only, which lane O's
   commits build on; placed after lanes M's and O2's entries, by time), so the lead's merge of this branch meets no
   conflict (a trial merge the other way met one, in the directives only; VERIFIED).
 - Nobody has played this image.
+
+### 65.12 Lane B again: Yakuza's grab; the canister's size answered
+
+- **Merged** lane B's newer head, 1bb3a32 (one commit after 68be6bb, on the lead's d14ef30): Yakuza's grab holds him
+  and LEFT and RIGHT in turn free him, Samus's numbers; Mega-X keeps both rules (nothing to change). Conflicts:
+  `soma_boss.py`'s description (lane B's), `tools/README.md`'s row (lane B's, with 65.5's note on 15) and
+  `m3-heroes.md` 6 (below). Lane B had taken 65.5's 15-or-16 rule on its branch: the second `STUN17` was removed.
+- **Where lanes met: RAM.** Lane B put `struct Yg` (8 bytes) at 0x030066C8, free on its branch, which here is
+  `struct Efx`, the element hit graphics (63; 0x030066C8-0x030066E5). **Moved** to 0x030066E8-0x030066EF, the rest of
+  lane B's own reserve (`soma.c`, `soma_boss.py`, `m8-soma-bosses.md`, `m3-heroes.md` 6; 0x030066E6-0x030066E7 and
+  0x030066F0-0x030066FF stay unused). VERIFIED: `soma-boss-yakuza` reads two grabs, one wiggle free and one slam
+  there; its mutation `grab` FAILS; `soma-fixes-1119f` (the effects) PASS.
+- **The canister's size** (lane P's question, `m8-soma-pickups.md` 27): answered by the lead, "Keep it whole"
+  (d14ef30); marked there, nothing to change.
+- The suite (`make test JOBS=10`): 222 unit tests OK; **280 emulator checks PASS** (no check added: `soma-boss-yakuza`
+  gained step `grab`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 a854bd7b6e60c00722a52fd1c592ef70f6902e44, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 0c45ac0da21f1e0e33e4d82e457bbb01d0e6c373.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
 

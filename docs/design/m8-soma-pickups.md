@@ -1792,5 +1792,7 @@ strikes); this section is the logic's side.
 - **For the lead** (each a Reading or a question, nothing chosen): the box colours (a soul's kind's colour at half
   brightness; a canister its first soul's: 23.4); a description of two lines or more takes a second page (23.4); the
   canister's soul showing each kind in turn, and whether the canister is too big where a block is right above its spot
-  (25.4: 9 of 25); the three canisters without a break (19.4); "petrify" read as owning Catoblepas or Cockatrice, and
+  (25.4: 9 of 25; **answered**: the lead, 2026-11-19, "Keep it whole": the canister stays 16 x 32 at every spot, its top
+  behind the ceiling where a block is right above it, nothing to change; `00-lead-directives.md`, "round 4's lane
+  questions", d14ef30; recorded at round 4's integration, `m8-soma-mode.md` 65.12); the three canisters without a break (19.4); "petrify" read as owning Catoblepas or Cockatrice, and
   Samus's Kagos left as MARS has them (22.2); the Sector 5 end of the Sector 4-5 tube still asking Black Panther (26).
