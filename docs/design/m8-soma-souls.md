@@ -3094,3 +3094,167 @@ Mandragora's end uses Fusion's Power Bomb explosion, 40.1) for the blasts.
 - **The suite** on this branch at 5d50a16 (lane O4's d0f98be and lane I's 5497be4 merged; `make test JOBS=6`): 243 unit
   tests OK and all 327 emulator checks passed, no re-run needed (VERIFIED). Mutation results in `build/mut-o5-<name>/`
   (not committed); the test images removed.
+
+## 41. Round 6, lane O (2026-11-20): the lead's answers for the red souls
+
+The lead answered round 6's questions on 2026-11-20 (`00-lead-directives.md`, "round 6's questions answered"; the plan
+`m8-orchestration.md` 14.3, lane O). Code: `src/soma/sight.c` and `sight_orig.s` (new: what the enemies see),
+`reds.c` (the souls that set it, the Biphron, the Killer Fish, the blasts), `combat.c` (Killer Mantle's kill, the
+Biphron's waited hits). Checks: `soma-sight` (`tools/emu_checks/soma_sight.py`) and `soma-reds6` (`soma_reds6.py`), each
+with `-mars-demo`, in `soma-reds5c`'s session (Sector 1 room 21); `soma-reds` F and `soma-reds5d` B changed for the new
+rules. Every part passes on both bases and each mutation below fails its part (VERIFIED; results in
+`build/mut-o6-<name>/`, not committed). `soma-boss-charge` and `soma-lag` pass with the hook in (VERIFIED).
+
+### 41.1 Waiter Skeleton and Killer Doll draw the enemies (built)
+
+The lead: "Waiter Skeleton and Killer Doil should attract all enemies that aggro towards Soma, as well as X-Parasites.
+No bosses affected"; "Killer doll doesn't do contact damage, only draw". This is 40.2's option 2.
+
+- **The hook** (VERIFIED read, mf `sprite.c` and the disassembly): Fusion's `SpriteUpdate` (vanilla 0x0800E7E8) runs
+  `SpriteUtilSamusAndSpriteCollision` once, then for each sprite its AI through `_call_via_r0`, then
+  `SpriteUtilSamusStandingOnSprite`. Two guarded longjumps take the AI calls (0x0800E84C, secondary sprites;
+  0x0800E870, primary; 8 B each, r3 free; the routine's 0x2D4 bytes are equal on vanilla, mars and mars-demo, VERIFIED
+  with `patchspec.py guard`). `sight_orig.s` re-does the displaced instructions and enters the AI at once while struct
+  Sight +0 is 0; else `sight.c` `soma_ai_call`. For a chosen sprite the AI runs with another place in `gSamusData`'s x
+  and y (+0x16, +0x18) for its call only, the real place put back after: every read of her place inside the AI (the
+  shared `sprite_util.c` helpers and the direct reads) sees it, and her touch and standing (outside the call) keep his,
+  so a sprite still hurts him where he is. No AI of the chosen set writes her place (mf, VERIFIED by search: only the
+  pads, the gunship and the bosses Nettori, Omega Metroid, Ridley, Yakuza and Zazabi do).
+- **The chosen set** (`sight.c` CHOSEN, a 256-bit table by mf primary id; a secondary sprite counts as its primary,
+  `primarySpriteRamSlot`): 72 ids, every enemy and the X parasites that fly at her (0x34, 0x36, 0x38 and the blue X
+  0x74); no boss, no X that forms a boss or an event's Zebesian, no pad, item, platform, spawner, hazard, animal, event
+  sprite or Geron (**a Reading** of "all enemies that aggro towards Soma": the list is in `sight.c`'s comment). Never
+  redirected: a sprite whose touch with him Fusion found this frame (`SPRITE_STATUS_SAMUS_COLLIDING`: an X he absorbs,
+  a grab), one dying, spawning from or turning into an X (poses 0x57-0x5B), an X being absorbed (0x5E), anything while
+  he is not the hero, and the souls of another owner (lane S's mirror) set nothing.
+- **The place**: the dish's (Waiter Skeleton: the thrower's variant that rests, flag 0x400, `th_step`), at the floor its
+  rest probe stands on, from the throw to its end; the Killer Doll's (`kd_step`) through its rest and blink. Both at
+  once: the later slot's place. **Reading** (the directives): an enemy that reaches the dish or the doll does nothing
+  to it (neither has health; Aria's rest their time whatever touches them). The Killer Doll has no box (as built in
+  40.27, VERIFIED again: K, the Zebesian's health unchanged).
+- **On the station** (VERIFIED by `soma-sight` D and K on both bases): the room's Zebesian put 38-39 px before him,
+  facing him, walking (Fusion's `ZebesianGroundCheckInRange`: Samus in front within 4 blocks starts its jump warning,
+  0x17; behind within 13 its turn, 3): with the dish (rested 76 px before him, Aria's 76.25) or the doll (78 px in room
+  21's geometry) behind it, it turns round to it and never jumps at him; struct Sight counts the AI calls run with the
+  place and holds it; with the soul gone it jumps at him at once. Mutation `off` (`SIGHT_MUT_OFF`) fails D.
+
+### 41.2 Nemesis, as in Aria (built)
+
+The lead: "Nemesis, as in Aria, enemies can't see Soma, they can still hit him". **Aria, read** (40.17): while it is out
+the enemies' target (`gEwramData + 0x13168`) is none and the shared helpers answer with each enemy's own place.
+**Aria, measured** (new spike `tools/spikes/soma-souls/nemesis_aria.py`: the room left of 00-00, its Minotaur moved 34 px
+before him; VERIFIED): with the target held at none (Nemesis's own effect, without the throw, which the stairs there
+refused) the Minotaur stayed in its state 0 for 330 frames and never hurt him; without it, it turned to state 1, walked
+to him and hit him for 51. So in Aria an enemy that has not seen him stays idle.
+
+**On the station:** Fusion's detection helpers test her place against ranges (`SpriteUtilCheckSamusNear*`, read), so
+the sprite's own place would put "her" in every range (the opposite of Aria's result). While Nemesis is out (`nem_step`,
+330 frames) a chosen sprite's AI sees her place at its own x and 0x2000 sub-pixels (128 blocks) below it: out of every
+range (the helpers test the y range first or both) and no way across for a chaser; the X parasites, which fly to her
+whatever the range, see their own place and hover (Aria's chasers stop: their speed toward their own place is 0, read).
+**Readings** both. Their touch still hurts him (the collision is outside the call). VERIFIED by `soma-sight` N on both
+bases: the Zebesian 40 px before him facing him neither jumped, shot nor turned in 60 frames (it stood: pose 9-0xA),
+struct Sight +0xA counted; put on him (not frozen) with his invincibility let go, it hurt him on frame 12. Mutation
+`off` fails N (and D, K, C).
+
+### 41.3 Chronomage: chosen sprites stand, negative palettes, held music (built)
+
+The lead: "Chronomage: Chosen sprites don't run, add negative palettes and held music"; **Reading** (the directives):
+the chosen sprites are 41.1's set.
+
+- **The stop** (`chr_step` while Aria's count 0x4BE runs: frames 0-299, 40.19): a chosen sprite's AI is not called and
+  its animation does not advance (its `animationDurationCounter` put back by one before `SpriteUpdateAnimation` adds
+  one), as Aria's stopped enemies skip their whole update; its stun flash still counts down and his attacks still meet
+  it; a sprite he kills meanwhile dies at once (its dying poses run). VERIFIED (`soma-sight` C, both bases): the
+  Zebesian placed 40 px before him in the stop kept its place, pose, animation frame and counter to frame 300 and
+  acted from 301 (jumped at him).
+- **The held music**: Fusion's own hold and its letting go (mf `unk_3190` and `unk_3338`, DecreaseMusicVolume's and
+  ResetMusicVolume's: they hold the groups of mask 0x4D and back up their channels; same 0x320 bytes on every base,
+  VERIFIED), with his groups 2, 3 and 6 marked busy around the call (TrackData +0x1C) so that only the music holds.
+  Measured in room 21: the music plays on group 0 while `gMusicInfo` +0x20 is 0, which makes the routine take group 1,
+  and it holds a track only while its +0x1E has bit 1 (read): the call alone held nothing (VERIFIED). So for the call
+  +0x20 names the playing group and bit 1 is set on it; both are put back. VERIFIED: group 0's +0x1E bit 0 (held) from
+  the stop's first frame to its last, clear after. Mutation `nohold` (`SIGHT_MUT_NO_HOLD`) fails C.
+- **The negative**: while the clock is out (frames 0-331), Fusion's faded-palette path (`gColorFading` +4 asks
+  `ColorEffectCheckTransferFadedPalette_SkipSamus` to copy EWRAM palette 1 at V-blank, OBJ rows 2-15 only) with each
+  colour's channels 31 - c (c ^ 0x7FFF): every BG row and OBJ rows 4, 5 and 7-15 (rows 0-2 his and his souls', 3 and 6
+  the HUD's and minimap's, which Fusion's own fades keep too). The colours as they were wait in Fusion's palette 3
+  (ASSUMED unused while he plays: only special fades read it) and go back at the end in the same room (another room
+  has loaded its own). Aria fades in over 16 frames and out over 32 (`SkillChronomageUse`'s 0x12FE4, read); the
+  station's is whole from the first frame to the last (**a Reading**: a fade's steps would each cost a frame's time).
+  VERIFIED: BG colours 1, 33, 100, 200 and OBJ row 8-9 colours the negative on frames 30, 200, 310; as before after the
+  clock (BG row 1, the hatches', which Fusion cycles itself, left out of the comparison); the HUD's row unchanged.
+  Mutation `noneg` fails C. Not covered: Fusion's hatch cycle and animated BG rows write their own colours during the
+  stop (not inverted until the end); a power bomb or a door's fade during the stop uses the same buffers (ASSUMED
+  rare; not run).
+
+### 41.4 Killer Mantle kills the lead's seven at once (built)
+
+The lead: "Killer Mantle: One-shot kill on: Gold Space Pirates, Kagos, Rippers, Namihe, Fune, Gerubus, Powamp (relevant
+for logic). Regular damage on other enemies and bosses". By mf id (`sight.c` MANTLE_IDS, VERIFIED read in
+`include/constants/sprite.h`): GOLD_ZEBESIAN 0xA2, KAGO 0x22, RIPPER 0x88, NAHIME 0x60 (mf's spelling of Namihe), FUNE
+0x61, GERUBOSS 0x71, POWAMP 0xBD; primary sprites only (a Kago's insects, the Fune's and Namihe's shots are not on the
+list; the gold Zebesians' door lock 0xC8 is another sprite). In `combat.c` `attack_box`, the one path every red soul's
+hit takes: Killer Mantle's hit on a listed sprite meets it whatever its weakness (the Ripper's Screw Attack rule
+included) and deals its whole health; every other sprite and boss its ordinary damage. VERIFIED (`soma-sight` M, both
+bases): the Zebesian took 44; with its id read as 0xA2, 0x88 and 0xBD for the cape's hit, each lost all 500 and struct
+Sight +0x14 counted the kill. Mutation `mantle` (`SIGHT_MUT_MANTLE_NONE`) fails M. **For lane P:** Powamps are passed
+by Killer Mantle (the lead: "relevant for logic").
+
+### 41.5 Biphron hits as many times as Aria's (built)
+
+The lead: "Biphron multihits, compare to Aria". **Aria, measured** (`nemesis_aria.py run biph --soul 37 --dump 37`,
+the Minotaur 70 px before him on the flat floor of the room left of 00-00; VERIFIED): five hits of 29 (its HP at
+entity +0x34: 200, 171, 142, 113, 84, 55) on frames 25, 38, 51, 64, 77 after the press, 13 apart; its +0x74 set at each
+hit and clear 12 frames later (read: the fires are entities of their own, `sub_080286BC`, each with its own hit
+record, `sub_0804277C(e, 5, 0, 0)`). **On the station:** a fire's box goes through the red souls' wait (combat.c
+`sc_red_hits_wait`, the Slime's and the spear's `RW`, 13 frames; the sprites whose wait runs passed by first for the
+frame's cost) instead of once a throw; Zazabi's own rule stays once a throw. VERIFIED (`soma-reds6` B, both bases, the
+Zebesian 70 px before him on a whole floor): hits on frames 25, 38, 51, 64 and 77 (Aria's five); `soma-reds5d` B (the
+sprite at the first fire) five hits 13 apart. Mutation `biphonce` (`REDS_MUT_BIPH_ONCE`) fails B. Skull Millione stays
+once a throw (the lead: confirmed).
+
+### 41.6 The Killer Fish hurts only while it swims (built)
+
+The lead: "Killer Fish should only hurt when it swims in water". Aria's box is off through the wait and the leap
+(+0x72 bit 1, measured, 40.32) and on only while it swims; the station's leap no longer meets sprites (`fish_step`);
+its swim (40.32) keeps its box; the blocks on the leap's path break as before (souls.c's missile rule, not Aria's).
+VERIFIED: `soma-reds` F, the sprite put on the leaping fish not hurt (round 4 wanted one hit); `soma-reds5f` F, the
+sprite in the water still hit once. Mutation `fishleap` (`REDS_MUT_FISH_LEAP_HITS`) fails `soma-reds` F.
+
+### 41.7 The blasts end in Fusion's own explosion (built)
+
+The lead: "Use Fusion's explosion for the blasts"; **Reading** (the directives): the other common-sheet effects
+(Needles' burst, Flame Demon's, the Gladiator's end, the fish's splash) stay out. As a blast goes off (Zombie
+Soldier's grenade, Bomber Armor's bomb: the thrower's flags 0x60, frame 80) `th_step` starts Fusion's explosion at the
+middle of the blast's box (the slot's x, its y less 10): mf `ParticleSet` with PE_0xD,
+`ParticleSuperMissileExplosionNoScreenShake`, a super missile's explosion with no sound or shake of its own (read; the
+first 0x60 bytes of `ParticleSet` equal on every base, VERIFIED), its tiles Fusion's common particle tiles and its row
+3 (mf `particle_data.c`, read), so the souls' row 2 is untouched. **Readings:** one explosion for Aria's sixteen frames
+of sparks and fire; Aria's 0xD7 stays the blast's sound. VERIFIED (`soma-reds6` X, both bases, on a whole floor): for
+both souls a new particle 0x0D at the blast's middle on frame 80, 0xD7 that frame, four OAM entries in row 3 with its
+tiles the two frames after. Mutation `noboom` (`REDS_MUT_TH_NO_EXPLOSION`) fails X.
+
+### 41.8 Red Minotaur: where its tiles could come from (proposed, not built)
+
+The lead: "More OBJ tiles if possible for Red Minotaur". Rows 0-5 hold nothing free while he plays (his cell, the
+weapon, Fusion's HUD at 0x50-0x5F and 0x70-0x7F, the souls' 0x80-0x9C and 0xA0-0xBC, the numbers; `m3-heroes.md` 6).
+**Proposed to the coordinating session (2026-11-20), waiting for its answer:** while the axe is out (about 96 frames)
+its 64 tiles (the 64 x 64 picture as eight 32 x 16 halves) and colours take a whole sprite graphics slot the room's set
+leaves free (mf `SpriteLoadSpriteset`: slot n is OBJ tiles 0x200 + 0x40 n and palette row 8 + n), as Shadow Knight's
+picture already does (`combat.c` `lv_free_slot`): the second-highest free slot when the set leaves two (the LEVEL UP
+sign, the element effects, the canister and the bonk pieces use the highest), else the highest with the element
+effects standing aside; where Shadow Knight, a canister or the sign holds it, or no slot is free, the axe swings and
+hits as Aria's drawn partly from the red souls' 58 tiles (seven of its eight halves). Counted from the ROM's 130
+spritesets (graphics lengths from `sSpritesGraphicsLength`; VERIFIED by a script, nothing kept): 108 leave slot 7 or a
+lower slot free, 22 leave none of slots 0-6, 15 take all eight.
+
+### 41.9 What lane O leaves (round 6)
+
+- **Built:** 41.1-41.7, each with a check part on both bases and a mutation recorded failing.
+- **Not built:** Red Minotaur (41.8, waiting on the coordinating session's answer to the tiles' proposal).
+- **For lane P:** Powamps are passed by Killer Mantle (41.4).
+- **For lane I:** four checks more (`soma-sight`, `soma-sight-mars-demo`, `soma-reds6`, `soma-reds6-mars-demo`);
+  `soma-reds` F and `soma-reds5d` B changed (the leap harmless; the Biphron's waited hits); two patch sites
+  (0x0800E84C, 0x0800E870) and struct Sight (IWRAM 0x03006EA0-0x03006EBF) in `m3-heroes.md` 6; symbols under
+  "Lane O, round 6"; a spike `tools/spikes/soma-souls/nemesis_aria.py`.
