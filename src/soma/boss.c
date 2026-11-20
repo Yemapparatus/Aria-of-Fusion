@@ -340,16 +340,17 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need)
         lead = right ? tn - qn : qn - tn;
         if (lead <= 0)
             continue;
+#ifndef SOMA_MUT_SHELLS_NO_ORDER    /* the soma-shells check's breakage (noorder): the draw order not asked */
+        if (lead < SH_STEP && q[0x22] > s[0x22] && !(q[0x34] & (SP_SOLID_FOR_PROJECTILES | SP_IMMUNE_TO_PROJECTILES)))
+            continue;               /* one beam's step: met in the same frame, the target drawn in front of it (only
+                                     * armour hides it then; asked before the weakness, which costs more) */
+#endif
         k = (s32)turns_away((u32)j, q, need);
         if (!k)
             continue;
 #if defined(SOMA_MUT_SHELLS_OLD) || defined(SOMA_MUT_SHELLS_ONE)  /* the soma-shells check's breakages (old, one) */
         if (qt > tt || qb < tb)
             continue;               /* (as before: one shield covers it top to bottom) */
-#endif
-#ifndef SOMA_MUT_SHELLS_NO_ORDER    /* the soma-shells check's breakage (noorder): the draw order not asked */
-        if (k == 2 && lead < SH_STEP && q[0x22] > s[0x22])
-            continue;               /* one beam's step: met in the same frame, the target drawn in front of it */
 #endif
         lo[n] = (s16)(qt > tt ? qt : tt);
         hi[n] = (s16)(qb < tb ? qb : tb);

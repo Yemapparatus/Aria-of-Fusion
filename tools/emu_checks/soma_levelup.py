@@ -15,7 +15,9 @@ soma-levelup            vanilla base. Image: front end with the hero question, t
   Wanted: the word on the same frames as Aria's (3 to 52, then every other frame to 60), at the same place against
   his body, with the same matrix on each; as many sparkles as Aria's on every frame, each at the distance from its
   start (his feet less 6 px) that Aria's rule gives for its age (1.5 px a frame less a 64th of that a frame, and a rise
-  of 1/16 px a frame more every frame, 21 frames; Aria's own sparkles are held to the same rule); song 188 started on frame 0; he (RIGHT held) and the witness stand
+  of 1/16 px a frame more every frame, 21 frames; Aria's own sparkles are held to the same rule); song 188 started on frame 0
+  on Fusion's group 3 (Aria's player 2, the one read in the castle; the killing hit's own song, on group 4, may start
+  in the same frame since 2026-11-20); he (RIGHT held) and the witness stand
   still on frames 2 to 60 and move again after; gPreventMovementTimer back to 0 and the sign gone from frame 60; the
   sign takes the highest sprite graphics slot no sprite of the room's set covers (counted here from Fusion's RAM and
   its graphics lengths), whose first tiles hold Aria's cells and whose OBJ row Aria's row 6 (as the castle's VRAM and
@@ -50,6 +52,7 @@ SET_IDS, SET_SLOTS = 0x03000680, 0x0300068F    # mf gSpritesetSpriteIds, gSprite
 GFX_LEN = 0x082E4A50                # mf sSpritesGraphicsLength (u32 by sprite id - 0x10)
 PMT = 0x03001348                    # mf gPreventMovementTimer
 SND_STARTED, SND_LAST = 0x030062C0 + 0xA0, 0x030062C0 + 0xA6
+SRC3 = 0x030062C0 + 0x80 + 4 * 3     # sound.c SRC(3): the Aria header group 3 last got from sound.c
 SOMA_X = 0x03006004                 # soma.c S.x (1/1024 px)
 WORD_TILE = 0x081C2778              # vanilla Aria: the word's cells (sheet (8, 12..15)); the second row 0x200 on
 SPARK_TILE = 0x081C2058             # sheet cell (5, 3)
@@ -212,6 +215,9 @@ def station(p, out, want, img, delta, block):
     t.run(4)
     t.write(h1 + 0x14, 16, 1)
     rows, seen, n0 = [], None, t.read(SND_STARTED, 16)
+    tab = SONGS + delta - 0x08000000
+    song_ids = {int.from_bytes(img[tab + 8 * i:tab + 8 * i + 4], "little"): i for i in range(495)}
+    s3 = t.read(SRC3, 32)
     for i in range(400 + TAIL + 25):
         if seen is None:
             t.keys("B" if i % 30 < 2 else "none")
@@ -248,7 +254,13 @@ def station(p, out, want, img, delta, block):
         v["pmt"] = t.read(PMT, 16)
         w = bytes(t.mem(h2, SPR))
         v["witness"] = [w[2:6].hex(), w[0x16:0x18].hex(), w[0x1C], w[0x24]]
-        v["song"] = t.read(SND_LAST, 16) if t.read(SND_STARTED, 16) != n0 else None
+        # the song Fusion's group 3 (Aria's player 2, the player the castle's reading takes) got from sound.c this
+        # frame: since 2026-11-20 the killing hit's own song (Aria's hit sounds, player 3) starts on group 4 in the
+        # same frame and is the last started (m11-soma-elements.md 11)
+        src3 = t.read(SRC3, 32)
+        v["song"] = song_ids.get(src3) if t.read(SND_STARTED, 16) != n0 and src3 != s3 else None
+        v["last"] = t.read(SND_LAST, 16)
+        s3 = src3
         n0 = t.read(SND_STARTED, 16)
         if f == 10:
             vram = bytes(t.mem(0x06010000, 0x8000))
