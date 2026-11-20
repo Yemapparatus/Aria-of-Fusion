@@ -1909,3 +1909,99 @@ screen. Measured -10.3125 from his exact place on frame 0, -64.6875 on 20, -193.
 On the station (`fh_*`, kind 0x2E, a closed form of its age; VERIFIED by `soma-reds5c` F on both bases): its places
 Aria's, gone the frame it is 24 px off the screen; hit, gone the frame after. Mutation `fhsteady`
 (`REDS_MUT_FH_STEADY`).
+
+### 40.15 Dryad (canister 15; built)
+
+Aria (`SkillDryadUse` 0x080282DC, its hit callback `sub_0802D9BC` and stick `sub_080239E4`, the Ripper's (40.5); read;
+measured with no enemy): cost 33, 1 at once, multiplier 59, element 0. A seed (entry 13, frame 0) 20 px in front and 26
+up, 1 px a frame forward, -2 up and 0.125 down more a frame (each axis capped at 4 px), through walls, box 2 x 2, song
+0xE5. The first enemy its box meets: it holds on at its place against the enemy (the stick), box 20 x 16, and plays its
+animation 0 (162 frames) from the frame after; the frame after each hit (the first: two frames after it) it plays 0xD5
+and heals him 8 HP (`sub_08021FEC(8)`, capped; Aria also shows the 8, **not built**); it meets the enemy again as Aria's
+wait allows (20: every 21 frames, as the Ripper's); 21 frames with no hit, or the enemy with no health, and it goes;
+its animation ended, 16 frames blinking, then gone. More than 48 px off the screen it goes. Measured (no enemy):
+(-21.25, -27.875) from his exact place on frame 0, (-69.25, 29) on 48, gone after 66.
+
+On the station (`dryad_*`, kind 0x2F; VERIFIED by `soma-reds5d` D on both bases): its flight Aria's arithmetic; the
+sprite on its path hit, held on as the sprite moves, hit again every 21 frames, his HP + 8 with 0xD5 two frames after the
+first hit and the frame after each later one (eight heals in the check's 230 frames), gone 179 frames after the first
+hit (its animation, 16 blinking: as read, not measured in Aria: the castle room has no enemy). Mutations `dryadloose`
+(`REDS_MUT_DRYAD_LOOSE`), `dryadnoheal` (`REDS_MUT_DRYAD_NO_HEAL`).
+
+### 40.16 Biphron (canister 17; built), and a frame-time fix for every red soul of `reds.c`
+
+Aria (`SkillBiphronUse` 0x08028800, its fires `sub_080286BC`; read; measured): cost 35, 1 at once, multiplier 85, element
+2. An unseen runner made 20 px in front and 10 px up and put on the floor below (as the Werewolf's), song 0x1A4, its
+speed 0.5 px a frame + 1/16 a frame to 2, moved forward with the room move of flag 4 (a wall turns it round); on frames
+0, 8, ... 64 it leaves a fire (entry 15, animation 0, shown 47 frames, its frames' boxes; song 0xD9) where it is, then
+goes. Measured: the runner at -20.8125 from his exact place on frame 0, the last fire gone after frame 110.
+
+On the station (`biph_*`, kind 0x30; VERIFIED by `soma-reds5d` B on both bases, on a whole floor with no wall): one slot
+for the runner and its nine fires (their places whole-pixel offsets in the slot's side state); the runner Aria's on
+every frame, the fires where it was on frames 0, 8, ... 64, 0xD9, the last gone after 110; a wall turns the runner.
+**Readings:** one hit a sprite a Biphron (the red souls' rule; Aria's fires are entities of their own); **half its fires
+are drawn a frame, by turns** (as Aria draws Needles' needles): all six a frame took about 3 scanlines a fire and lost 5
+frames of Fusion's (measured with `SOMA_PROF`, `SOMA_REDS5D_PROF=1`). Mutation `biphturn` (`REDS_MUT_BIPH_NO_TURN`).
+
+**The frame-time fix** (`reds.c` `any_sprite`): a box held over a sprite its slot has already hit called `sc_red_hits`
+(about 2.5 scanlines, 14.1) every frame for nothing; the sprites in the slot's mask are now passed by before it, as
+`attack_box` passes them (one hit a sprite a throw), so nothing dealt changes (INFERRED from `attack_box` and
+`boss_attack`, read; `soma-reds`, `soma-reds5`, `soma-reds5b`, `soma-redsouls`, `soma-elements` and `soma-boss-charge`
+pass, VERIFIED). The Biphron's souls' step went from about 15 scanlines to 6.
+
+### 40.17 Nemesis (canister 24; its figure built, its effect for the lead)
+
+Aria (`SkillNemesisUse` 0x080251F0, decompiled; measured): cost 65, 1 at once, element 0, no box. A figure (entry 21,
+animation 2 looped) at his whole pixel, 8 px up and rising a pixel a frame to 38, following him, song 0x97; 300 frames,
+then 30 blinking (shown on odd frames from the blink's start), gone (measured: frames 0-329). Its effect: while it is out
+the enemies' target (`gEwramData + 0x13168`) is none, so Aria's shared enemy helpers (`sub_0806CD38` ...: the target's
+place, distance, side) answer with each enemy's own place: the enemies lose him; enemies with +0x3E bit 4 always see the
+real player; their touch is the player's own box, unchanged (read).
+
+On the station (`nem_*`, kind 0x31; VERIFIED by `soma-reds5d` E on both bases): the figure, its rise, its blink from
+frame 299 on odd frames and its end after 329; 0x97. **Not built, for the lead** (the station's sprites read Samus's
+place directly in 48 AI files, 40.2):
+1. **(recommended) As Aria:** while it is out, the chosen sprites' AIs run with their own place written into Samus's
+   place for their call only (40.2's hook on `SpriteUpdate`, with "none" as the target), so they lose him; their touch
+   still hurts him. Which sprites: 40.2's options 1-4.
+2. No touch damage while it is out (the survey's reading, section 2): Fusion's invincibility timer held, as Kyoma
+   Demon's (40.18) but for 330 frames, and he blinks.
+3. Both.
+
+### 40.18 Kyoma Demon (canister 25; built)
+
+Aria (`SkillKyomaDemonUse` 0x0802BB44, read; measured): cost 80, 1 at once, element 0, no box. A figure (entry 27, frame
+0, affine, semi-transparent) at his whole pixel, following him, song 0x97, its width sine(count << 10) with its count
+from 32 down (measured matrix pa 32767 on frame 0, 2621, ..., 256 on 16, ..., 2621 on 31; Aria's matrix for a scale is
+0x10000 / (scale >> 8), which those figures fit exactly); on frame 32 it is hidden and `sub_08022134(0xB4)` makes him
+invincible for 180 frames (the player's +0x1E: no damage while it counts; +0x34: he blinks), and it goes 180 frames later
+(measured: frames 0-211).
+
+On the station (`kyo_*`, kind 0x32; VERIFIED by `soma-reds5d` Y on both bases): its affine pieces' matrix Aria's
+measured on every frame of the check's list, each piece's middle moved with the width (Aria draws a figure of several
+parts so: measured, its entries' places on frames 1 and 17), hidden from frame 32; Fusion's invincibility timer
+(`gSamusData` +5) set to 187 that frame; the sprite then kept on him (not frozen) for 100 frames took no HP; gone after
+211. **A Reading:** 187 = 180 + 7, because Fusion's touch hurts once the timer is under 8 (mf `sprite_util.c`
+`SpriteUtilSamusAndSpriteCollision`, read): 180 frames with no damage, as Aria's, and he blinks 187 (Fusion's timer also
+keeps the save and recharge pads from working while it runs: Fusion's own rule after a hit). Mutation `kyonone`
+(`REDS_MUT_KYO_NONE`).
+
+### 40.19 Chronomage (canister 25; its clock built, its stop for the lead)
+
+Aria (`SkillChronomageUse` 0x08024950, decompiled; measured with his MP raised: its cost is 96, his castle maximum 80):
+1 at once, element 0, no box. A clock (entry 1, animation 0: its hands, 30 frames a step, two parts) 48 px above his whole
+pixel, following him, unmirrored, affine, its scale 1/16 more a frame to 1 (measured pa 4096, 2048, ..., 256 from frame
+16), songs 0x19D and 0xEC (and 0x1030, which holds the music); time stops for 300 frames (`gEwramData + 0x4BE`: every
+enemy not immune, bit 0x400 of its table entry's +0x1C, skips its update, 86 call sites; the music is held; a looped tick
+0x16E from the count's first multiple of 16, frame 12; the palettes fade to their negative over 16 frames); then the
+tick stops and the clock shrinks 1/16 a frame, gone 32 frames later (measured: its end on frame 299, gone after 331).
+
+On the station (`chr_*`, kind 0x33; VERIFIED by `soma-reds5d` C on both bases): the clock, its matrices (Aria's measured,
+growing and shrinking), its end on 299 and its last frame 331; 0x19D; the tick 0x16E from frame 12, stopped at the end.
+**Not built, for the lead:** the stop itself, the held music and the negative palettes.
+1. **(recommended) Their AIs not run:** for 300 frames the chosen sprites' AI call in `SpriteUpdate` is skipped (one
+   guarded patch, the hook 40.2 would add); they stand still in their pose, their touch still hurts (Aria's frozen
+   enemies keep their boxes). Which sprites: 40.2's options (the ordinary enemies; with or without the X parasites;
+   bosses too, which in Aria are mostly immune).
+2. Fusion's freeze (the Ice Missile's): blue, a platform, at most 255 frames, bosses not frozen.
+3. Whether to build the negative palettes (Fusion's palette buffers faded over 16 frames) and the held music.

@@ -338,7 +338,10 @@ extern volatile u8 sa_gSpriteData[];
  * and 5 (0x03006630 + 2k), to lane O's round-5 IWRAM after the per-slot souls (combat.c SLOT_SOUL, 0x03006DC4). */
 #define LIVE_MASK (*(volatile u32 *)0x03006DCC)         /* round 5: the sprite slots that exist, this frame's */
 #define LIVE_AT (*(volatile u16 *)0x03006DD0)           /* his frame count when LIVE_MASK was taken, + 1 */
-static u32 any_sprite(s32 l, s32 r, s32 t, s32 b)
+/* Lane O4 (m8-soma-souls.md 40.16): the sprites the slot has met already (its mask: one hit a sprite a throw) are
+ * passed by too, as attack_box passes them: a box held over a sprite it has hit (the Biphron's fires, a beam) called
+ * sc_red_hits, about 2.5 scanlines, every frame for nothing (the Biphron lost frames of Fusion's, measured). */
+static u32 any_sprite(s32 l, s32 r, s32 t, s32 b, u32 skip)
 {
     u32 i, m;
     if (LIVE_AT != (u16)(S_FRAMES + 1)) {           /* once a frame: which of the 24 slots hold a sprite */
@@ -348,7 +351,7 @@ static u32 any_sprite(s32 l, s32 r, s32 t, s32 b)
         LIVE_MASK = m;
         LIVE_AT = (u16)(S_FRAMES + 1);
     }
-    for (m = LIVE_MASK, i = 0; m; i++, m >>= 1) {
+    for (m = LIVE_MASK & ~skip, i = 0; m; i++, m >>= 1) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sx, sy;
         if (!(m & 1))
@@ -369,7 +372,7 @@ static u32 aria_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u
     if (blocks)
         missile_box(PX(l), PX(l + w), PX(t), PX(t + h));
 #ifndef REDS_MUT_HITS_ALWAYS    /* (cost measurements only: every box through sc_red_hits, as in round 4) */
-    if (!OWN && !any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3))
+    if (!OWN && !any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, HIT_MASK[k]))
         return 0;
 #endif
     return sc_red_hits(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3);
@@ -2789,7 +2792,7 @@ static u32 knife_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32
 #define K_MANEATER 0x2C
 #define K_UKOBACK 0x2D
 #define K_FISHH 0x2E                                     /* Fish Head */
-#define K_O4_LAST 0x2E
+#define K_O4_LAST 0x33                                   /* (to Chronomage, 0x33: below) */
 #define O4_VY(w) ((s32)(s16)((u32)(w) & 0xFFFF) << 2)   /* in 1/1024 px a frame */
 #define O4_D(w) ((u32)(w) >> 16 & 0xFF)
 #define O4_ST(w) ((u32)(w) >> 24 & 15)
@@ -3402,7 +3405,486 @@ static void fh_step(u32 k, volatile struct Spear *sp)
     sp->vy = (s32)o4_pack(0, 0, 1, hit ? O4_HIT : 0);
 }
 
+/* ---- Dryad (canister 15; cvaos SkillDryadUse 0x080282DC, its hit callback sub_0802D9BC and stick sub_080239E4 (the
+ * Ripper's, 40.5); read; measured with no enemy) ----
+ * A seed (soul graphics entry 13, frame 0) made 20 px in front and 26 px up, 1 px a frame forward, -2 up and 0.125 down
+ * more a frame (v += a, then the move, each axis capped at 4 px: sub_0806D3D8(e, 0x40000)), through walls, its box 2 x
+ * 2, song 0xE5. The first enemy its box meets: it holds on at its place against the enemy (the stick), its box 20 x 16
+ * (0x1014F8F6), and it plays its animation 0 (162 frames) from the frame after; on the frame after each hit it plays
+ * 0xD5 and heals him 8 HP (sub_08021FEC(8): capped at his most), the first the frame after the hold begins; it meets
+ * the enemy again as Aria's wait allows (20: every 21 frames, as the Ripper's knife); more than 21 frames with no hit,
+ * or the enemy with no health, and it goes; its animation ended, it blinks 16 frames and goes. More than 48 px off the
+ * screen it goes. Measured thrown left, no enemy: (-21.25, -27.875) from his exact place on frame 0, (-41.25, -39.125)
+ * on 20, (-69.25, 29) on 48, gone after 66.
+ * State: 1 flying, 2 held, 3 blinking, 4 gone. SIDE_TARGET_P(k) its enemy's slot + 1, SIDE_TRAIL_P(k) its place against
+ * it, SIDE_FRAC_P(k) the age it heals on (+1; 0 none), SIDE_FRAMES_P(k) its animation; dy frames since its last hit while
+ * held (its cell while it flies); bits 24-31 of SIDE_FRAMES_P(k) the age its animation ends (low byte). */
+#define K_DRYAD 0x2F
+#define DRYAD_GFX 13
+#define DRYAD_FRONT 20
+#define DRYAD_UP 26
+#define DRYAD_VX 1024
+#define DRYAD_VY0 (-2048)
+#define DRYAD_G 128
+#define DRYAD_CAP 4096
+#define DRYAD_HEAL 8
+#define DRYAD_REHIT 21
+#define DRYAD_LOST 21
+#define DRYAD_BLINK 16
+#define DRYAD_MARGIN 48
+#define SND_DRYAD 0xE5
+#define SND_DRYAD_HEAL 0xD5
+#define DR_HP (*(volatile u16 *)0x03006030)               /* souls.c's S_HP, SH_MAXHP and hud.c's mailbox */
+#define DR_MAXHP (*(volatile u16 *)0x03006128)
+#define DR_BOX_HP ((volatile u8 *)0x03006130)
+extern void soma_a_red_dryad_use(void);                  /* cvaos SkillDryadUse */
+
+static void dryad_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(DRYAD_FRONT) : -PX(DRYAD_FRONT));
+    sp->y = hy - PX(DRYAD_UP);
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(DRYAD_VY0, 0, 1, 0);
+    SIDE_TARGET_P(k)[0] = 0;
+    SIDE_FRAC_P(k)[0] = 0;
+    SIDE_FRAMES_P(k)[0] = 0;                        /* (frame 0: no animation while it flies) */
+    soma_snd_soul(SND_DRYAD, 1);
+}
+
+static void dryad_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), i = SIDE_TARGET_P(k)[0];
+    s32 vy = O4_VY(w);
+    const u8 *spr = sprite_of(DRYAD_GFX);
+    volatile u8 *s = sa_gSpriteData + (i && i != TGT_HERO ? i - 1 : 0) * 0x38;
+    if (st == 4) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        vy += DRYAD_G;
+        if (vy > DRYAD_CAP)
+            vy = DRYAD_CAP;
+        sp->x += sp->right ? DRYAD_VX : -DRYAD_VX;
+        sp->y += vy;
+    } else if (st == 2) {
+        if (i == TGT_HERO) {
+            sp->x = ((s32)(OWN ? OWN->tx : 0) << 10) + (s32)SIDE_TRAIL_P(k)[0];
+            sp->y = ((s32)(OWN ? OWN->ty : 0) << 10) + (s32)SIDE_TRAIL_P(k)[1];
+        } else if (!(*(volatile u16 *)s & 1) || *(volatile u16 *)(s + 0x14) == 0)
+            st = 4;                                 /* (the enemy has no health: it goes) */
+        else {
+            sp->x = ((s32)*(volatile u16 *)(s + 4) << 8) + (s32)SIDE_TRAIL_P(k)[0];
+            sp->y = ((s32)*(volatile u16 *)(s + 2) << 8) + (s32)SIDE_TRAIL_P(k)[1];
+        }
+        if (st == 2 && SIDE_FRAC_P(k)[0] == (u16)(sp->age + 1)) {
+            SIDE_FRAC_P(k)[0] = 0;
+            soma_snd_soul(SND_DRYAD_HEAL, 0);
+#ifndef REDS_MUT_DRYAD_NO_HEAL  /* the soma-reds5c check's breakage: it heals nothing */
+            if (!OWN) {                             /* (an owner's Dryad heals nothing of his) */
+                u32 hp = DR_HP + DRYAD_HEAL;
+                DR_HP = (u16)(hp > DR_MAXHP ? DR_MAXHP : hp);
+                DR_BOX_HP[2] = (u8)DR_HP;
+                DR_BOX_HP[3] = (u8)(DR_HP >> 8);
+            }
+#endif
+        }
+        if (st == 2 && sp->dy++ > DRYAD_LOST)
+            st = 4;                                 /* (+0x26 counted past 0x14) */
+        if (st == 2) {
+            if ((u8)sp->age == (u8)(SIDE_FRAMES_P(k)[0] >> 24)) {
+                st = 3;                             /* its animation ended */
+                d = DRYAD_BLINK;
+            }
+        }
+    } else if (st == 3) {
+        if (d)
+            d--;
+        else
+            st = 4;
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, DRYAD_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    if (st == 1) {
+        u32 before = *hmask(k);
+        o4_blocks(sp, 0);
+        aria_box(k, sp->x >> 10, sp->y >> 10, -1, -1, 2, 2, !sp->right, 0, 0);     /* 0x0202FFFF */
+#ifndef REDS_MUT_DRYAD_LOOSE    /* the soma-reds5c check's breakage: it flies on through what it hit */
+        if (*hmask(k) != before) {                  /* the callback: held from the next frame (the stick) */
+            u32 j, m = *hmask(k) & ~before;
+            for (j = 0; j < 24 && !(m >> j & 1); j++)
+                ;
+            st = 2;
+            sp->dy = 0;
+            SIDE_FRAC_P(k)[0] = (u16)(sp->age + 2 + 1);     /* healed two frames on (state 2's first update) */
+            /* its animation from the frame after (Aria's state 1 sets it then): its first age, and the age its
+             * last frame is reached (shown n - 1 frames, as the Werewolf's) */
+            SIDE_FRAMES_P(k)[0] = (u32)(u8)(sp->age + 1) | (u32)(u8)(sp->age + anim_len(spr, 0, 0xFF)) << 24;
+            if (OWN) {
+                SIDE_TARGET_P(k)[0] = TGT_HERO;
+                SIDE_TRAIL_P(k)[0] = (u32)(sp->x - ((s32)OWN->tx << 10));
+                SIDE_TRAIL_P(k)[1] = (u32)(sp->y - ((s32)OWN->ty << 10));
+            } else {
+                s = sa_gSpriteData + j * 0x38;
+                SIDE_TARGET_P(k)[0] = (u8)(j + 1);
+                SIDE_TRAIL_P(k)[0] = (u32)(sp->x - ((s32)*(volatile u16 *)(s + 4) << 8));
+                SIDE_TRAIL_P(k)[1] = (u32)(sp->y - ((s32)*(volatile u16 *)(s + 2) << 8));
+            }
+        }
+#endif
+    } else if (st == 2 || st == 3) {
+        u32 bit = i && i != TGT_HERO ? 1u << (i - 1) : 0;
+        if (sp->dy % DRYAD_REHIT == 0)
+            (*hmask(k)) &= ~bit;                    /* Aria's wait for it run out: it may meet the enemy again */
+        aria_box(k, sp->x >> 10, sp->y >> 10, -10, -8, 20, 16, !sp->right, 0, 0);  /* 0x1014F8F6 */
+        if (bit && ((*hmask(k)) & bit) && sp->dy % DRYAD_REHIT == 0) {
+            sp->dy = 0;                             /* met again (the callback's +0x26 = 0): healed the frame after */
+            SIDE_FRAC_P(k)[0] = (u16)(sp->age + 1 + 1);
+        }
+    }
+    sp->vy = (s32)o4_pack(vy, d, st, 0);
+}
+
+/* ---- Biphron (canister 17; cvaos SkillBiphronUse 0x08028800, its fires sub_080286BC; read; measured) ----
+ * An unseen runner made 20 px in front and 10 px up and put on the floor below (sub_0802393C, as the Werewolf's; none:
+ * gone), song 0x1A4; from the throw's frame its speed 0.5 px a frame + 1/16 a frame to 2 (+0x24 += 0x1000 while at most
+ * 0x1FFFF), moved forward with Aria's room move (sub_0806CAF8, flag 4, the cat's probe table: a wall turns it round, no
+ * floor holds it); on the frames its count (64 down) is a multiple of 8 it leaves a fire where it is (frames 0, 8, ...
+ * 64: nine), then goes. Each fire (soul graphics entry 15, animation 0, 48 frames: shown 47, as the Werewolf's), song
+ * 0xD9, unmoving, its box its frame's. Measured thrown left: the runner at -20.8125 from his exact place on frame 0 (0.5625
+ * the first move), fires from frames 0, 8, ... 64, the last gone after 110. On the station the whole Biphron is one
+ * slot (Aria makes each fire an entity): one hit a sprite a throw for all its fires (**a Reading**: the red souls' rule);
+ * the fires' places are kept as whole-pixel offsets from where the runner began.
+ * State: 1 running, 2 the fires only. vy bits 0-15 its speed (1/1024 px), 16-23 its count. SIDE_TRAIL_P(k) bytes 0-7
+ * and SIDE_FRAC_P(k)'s low byte the nine fires' offsets (s8); SIDE_FRAMES_P(k) bits 0-8 their facings, 16-19 how many. */
+#define K_BIPHRON 0x30
+#define BIPH_GFX 15
+#define BIPH_FRONT 20
+#define BIPH_UP 10
+#define BIPH_V0 512
+#define BIPH_INC 64
+#define BIPH_VMAX 2048
+#define BIPH_COUNT 64
+#define BIPH_EVERY 8
+#define SND_BIPH 0x1A4
+#define SND_BIPH_FIRE 0xD9
+extern void soma_a_red_biphron_use(void);                /* cvaos SkillBiphronUse */
+
+static volatile signed char *biph_off(u32 k, u32 i)
+{
+    return i < 8 ? (volatile signed char *)SIDE_TRAIL_P(k) + i : (volatile signed char *)SIDE_FRAC_P(k);
+}
+static u32 biph_life(u32 k) { return SIDE_TARGET_P(k)[0]; }     /* (its fires' frames shown, kept at the throw) */
+/* Each fire's frame at the slot's age (0xFF: gone or not yet made), in one walk of the animation (the fires are 8
+ * frames apart: a walk for each, three times a frame, lost frames of Fusion's with six fires out, measured). */
+static void biph_frames(u32 k, u32 age, u32 n, u8 *out)
+{
+    const u8 *an = anim_of(sprite_of(BIPH_GFX), 0);
+    u32 cnt = rd16(an), e = 0, acc = an[5], i, life = biph_life(k);
+    for (i = n; i-- > 0;) {                         /* the youngest first: its time is the smallest */
+        u32 a = age - BIPH_EVERY * i;
+        if (age < BIPH_EVERY * i || a >= life) {
+            out[i] = 0xFF;
+            continue;
+        }
+        while (a >= acc && e + 1 < cnt) {
+            e++;
+            acc += an[4 + 4 * e + 1];
+        }
+        out[i] = an[4 + 4 * e];
+    }
+}
+
+static void biph_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(BIPH_FRONT) : -PX(BIPH_FRONT));
+    sp->y = hy - PX(BIPH_UP);
+    sp->dy = -1;
+    if (!o4_drop(sp)) {
+        sp->on = 0;
+        return;
+    }
+    sp->vy = (s32)(BIPH_V0 | BIPH_COUNT << 16 | 1u << 24);
+    SIDE_FRAMES_P(k)[0] = 0;
+    SIDE_TARGET_P(k)[0] = (u8)(anim_len(sprite_of(BIPH_GFX), 0, 0xFF) - 1);
+    soma_snd_soul(SND_BIPH, 1);
+}
+
+static void biph_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), spd = w & 0xFFFF, fr = SIDE_FRAMES_P(k)[0], n = fr >> 16 & 15, i;
+    u32 life = biph_life(k);
+    const u8 *spr = sprite_of(BIPH_GFX);
+    u8 fs[9];
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        s32 ox = sp->x, x, y;
+        if (spd < BIPH_VMAX)
+            spd += BIPH_INC;
+        sp->x += sp->right ? (s32)spd : -(s32)spd;
+        x = sp->x >> 10;
+        y = sp->y >> 10;
+        if (solid_px(sp->right ? x + 5 : x - 5, y - 7)) {
+            sp->x = ox;
+#ifndef REDS_MUT_BIPH_NO_TURN   /* the soma-reds5c check's breakage: a wall does not turn it */
+            sp->right ^= 1;
+#endif
+        } else if (!solid_px(x, y + 1))
+            sp->x = ox;
+        if ((d & (BIPH_EVERY - 1)) == 0 && n < 9) {
+            *biph_off(k, n) = (signed char)((sp->x >> 10) - (sp->dx >> 10));
+            fr |= (u32)sp->right << n;
+            n++;
+            soma_snd_soul(SND_BIPH_FIRE, 0);
+            missile_box(sp->x, sp->x + 1, sp->y - PX(8), sp->y - PX(8) + 1);
+        }
+        if (d == 0)
+            st = 2;
+        else
+            d--;
+        SIDE_FRAMES_P(k)[0] = (fr & 0x1FF) | n << 16;
+    }
+    if (st == 2 && n && (u32)sp->age > BIPH_EVERY * (n - 1) + life - 1) {
+        sp->on = 0;                                 /* its last fire gone */
+        return;
+    }
+    biph_frames(k, sp->age, n, fs);
+    for (i = 0; i < n; i++) {
+        const u8 *b;
+        if (fs[i] == 0xFF)
+            continue;
+        b = frame_box(spr, fs[i]);
+        if (b)
+            aria_box(k, (sp->dx >> 10) + *biph_off(k, i), sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3],
+                     !(fr >> i & 1), 0, 0);
+    }
+    sp->vy = (s32)(spd | d << 16 | st << 24);
+}
+
+/* ---- Nemesis (canister 24; cvaos SkillNemesisUse 0x080251F0, decompiled; measured) ----
+ * A figure (soul graphics entry 21, animation 2 looped) that follows him, at his whole pixel and 8 px up, rising a pixel
+ * a frame to 38 px up; song 0x97; 300 frames, then 30 blinking (shown on odd frames from the blink's start, measured),
+ * then gone (measured: frames 0-329). No box. Aria's effect: while it is out the enemies' target is none
+ * (gEwramData + 0x13168), so Aria's enemies lose him (their shared helpers answer with their own place). **Not built
+ * on the station: the lead's choice (40.17).** */
+#define K_NEMESIS 0x31
+#define NEM_GFX 21
+#define NEM_ANIM 2
+#define NEM_UP 8
+#define NEM_RISE 30
+#define NEM_LIFE 299                                     /* the blink from this age */
+#define NEM_BLINK 30
+#define SND_NEM 0x97
+extern void soma_a_red_nemesis_use(void);                /* cvaos SkillNemesisUse */
+
+static void o4_follow(volatile struct Spear *sp, s32 up)
+{
+    sp->x = (S_X >> 10) << 10;
+    sp->y = ((S_Y >> 10) - up) << 10;
+}
+
+static void nem_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    (void)hx;
+    (void)hy;
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, 0, 1, 0);
+    SIDE_FRAC_P(k)[0] = 0;
+    o4_anim_set(k, sprite_of(NEM_GFX), NEM_ANIM);
+    soma_snd_soul(SND_NEM, 1);
+}
+
+static void nem_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), r, n = SIDE_FRAC_P(k)[0];
+    if (sp->drawn) {
+        sp->age++;
+        SIDE_FRAC_P(k)[0] = (u16)++n;               /* (its frames: it outlives the slot's u8 age) */
+        o4_anim_step(k, sprite_of(NEM_GFX), NEM_ANIM, 1);
+    }
+    sp->drawn = 1;
+    if (st == 2) {
+        if (d == 0) {
+            sp->on = 0;
+            return;
+        }
+        d--;
+    } else if (n >= NEM_LIFE) {
+#ifndef REDS_MUT_NEM_ENDLESS    /* the soma-reds5c check's breakage: it never ends */
+        st = 2;
+        d = NEM_BLINK;
+#endif
+    }
+    r = n + 1u > NEM_RISE ? NEM_RISE : n + 1u;
+    o4_follow(sp, NEM_UP + (s32)r);
+    sp->vy = (s32)o4_pack(0, d, st, 0);
+}
+
+/* ---- Kyoma Demon (canister 25; cvaos SkillKyomaDemonUse 0x0802BB44, read; measured) ----
+ * A figure (soul graphics entry 27, frame 0, affine, semi-transparent) at his whole pixel, following him, song 0x97,
+ * its width opening and closing as sine(count << 10) with its count from 32 down (measured matrix pa 32767 on frame 0,
+ * 2621, ..., 256 on 16, ..., 2621 on 31; its height 1); at its count's 0 (frame 32) it is hidden and he is made
+ * invincible for 180 frames (sub_08022134(0xB4): no damage while the count runs, and he blinks), and it goes 180 frames
+ * later (measured: frames 0-211). On the station: Fusion's invincibility timer (gSamusData +5), which Fusion counts
+ * down and which keeps every sprite's touch from hurting him while it is 8 or more (mf SpriteUtilSamusAndSpriteCollision,
+ * read), set to 180 + 7 (**a Reading**: 180 frames with no damage, as Aria's; he blinks while it runs, as after a hit). */
+#define K_KYOMA 0x32
+#define KYO_GFX 27
+#define KYO_OPEN 32
+#define KYO_TIME 180
+#define KYO_TIMER (KYO_TIME + 7)
+#define SND_KYO 0x97
+extern void soma_a_red_kyoma_use(void);                  /* cvaos SkillKyomaDemonUse */
+extern volatile u8 sa_gSamusData[];                      /* +5 invincibilityTimer (soma.c's) */
+
+static void kyo_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    (void)hx;
+    (void)hy;
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, KYO_OPEN, 1, 0);
+    soma_snd_soul(SND_KYO, 1);
+}
+
+static void kyo_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w);
+    (void)k;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    o4_follow(sp, 0);
+    if (st == 1) {
+        SIDE_FRAMES_P(k)[0] = (u32)sine16((s32)(d << 10));     /* its width this frame (16.16) */
+        if (d == 0) {
+            st = 2;
+            d = KYO_TIME;
+#ifndef REDS_MUT_KYO_NONE       /* the soma-reds5c check's breakage: he is not made invincible */
+            if (!OWN)
+                sa_gSamusData[5] = KYO_TIMER;
+#endif
+        } else
+            d--;
+    } else if (--d == 0) {
+        sp->on = 0;
+        return;
+    }
+    sp->vy = (s32)o4_pack(0, d, st, 0);
+}
+
+/* ---- Chronomage (canister 25; cvaos SkillChronomageUse 0x08024950, decompiled; measured) ----
+ * A clock (soul graphics entry 1, animation 0: its hands, 30 frames a step) 48 px above his whole pixel, following him,
+ * songs 0x19D and 0xEC (and Aria's 0x1030, which stops the music: not built), affine: its scale 1/16 more a frame to 1
+ * (measured pa 4096, 2048, ... 256 from frame 16), unmirrored (measured). Time stops for 300 frames (gEwramData + 0x4BE:
+ * the enemies that are not immune skip their updates, the music is held, a looped tick 0x16E from its count's first
+ * multiple of 16, the palettes fade to their negative over 16 frames: read); then the tick stops, and the clock shrinks
+ * 1/16 a frame and goes 32 frames later (measured: state 2 from frame 299, gone after 331). **The stop itself is not
+ * built on the station: the lead's choice (40.19)**; the clock, its time and its sounds are. */
+#define K_CHRONO 0x33
+#define CHR_GFX 1
+#define CHR_UP 48
+#define CHR_STOP 300
+#define CHR_END 32
+#define SND_CHR 0x19D
+#define SND_CHR2 0xEC
+#define SND_CHR_TICK 0x16E
+extern void soma_a_red_chrono_use(void);                 /* cvaos SkillChronomageUse */
+
+static void chr_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    (void)hx;
+    (void)hy;
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, 0, 1, 0);
+    SIDE_FRAC_P(k)[0] = 0;
+    o4_anim_set(k, sprite_of(CHR_GFX), 0);
+    soma_snd_soul(SND_CHR, 1);
+    soma_snd_soul(SND_CHR2, 0);
+}
+
+static void chr_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), s = SIDE_FRAMES_P(k)[0] >> 24, t, n = SIDE_FRAC_P(k)[0];
+    if (sp->drawn) {
+        sp->age++;
+        SIDE_FRAC_P(k)[0] = (u16)++n;               /* (its frames: it outlives the slot's u8 age) */
+        o4_anim_step(k, sprite_of(CHR_GFX), 0, 1);
+    }
+    sp->drawn = 1;
+    o4_follow(sp, CHR_UP);
+    t = n < CHR_STOP ? CHR_STOP - n : 0;            /* Aria's 0x4BE before this frame's count */
+    if (st == 1) {
+        if (s < 16)
+            s++;
+        if (t && (t & 15) == 0 && t != CHR_STOP)
+            soma_snd_soul(SND_CHR_TICK, 0);         /* (looped: started once, as sub_08013DA8) */
+        if (t == 1) {
+            soma_snd_soul_stop(SND_CHR_TICK);
+            st = 2;
+            d = CHR_END;
+        }
+    } else {
+        if (s)
+            s--;
+        if (d == 0) {
+            sp->on = 0;
+            return;
+        }
+        d--;
+    }
+    SIDE_FRAMES_P(k)[0] = (SIDE_FRAMES_P(k)[0] & 0xFFFFFFu) | s << 24;
+    sp->vy = (s32)o4_pack(0, d, st, 0);
+}
+
 /* ---- Lane O4's pictures ---- */
+
+/* Frame f of spr at the screen place (x, y), every piece affine with matrix mslot(k) (pa = 256 / sx, pd = 256 / sy:
+ * sx, sy 16.16; pa negated when left), each piece's middle scaled about the frame's origin by (sx, sy), as Aria draws
+ * an affine sprite of several parts (measured: Kyoma Demon's pieces move as its width opens). semi 0x400 or 0. The
+ * parts' own flips are not kept (none of these souls' affine frames has any: read). */
+static u32 o4_scaled(struct Plan *pl, const u8 *spr, u32 f, s32 x, s32 y, s32 sx, s32 sy, u32 left, u32 k, u32 slot,
+                     u32 prio, u32 semi)
+{
+    static const u8 dim[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}}, {{16, 8}, {32, 8}, {32, 16}, {64, 32}},
+                                    {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
+    u32 c = plan_frame(pl, spr, f, left, 0), i, e, idx = mslot(k), a2 = prio << 10 | prow() << 12;
+    /* Aria's matrix for a scale (sub_0803E058, measured: Kyoma Demon's pa 2621 for a sine of 6423, 1337 for 12785):
+     * 0x10000 / (scale >> 8) */
+    s32 qx = (sx >> 8) > 0 ? 0x10000 / (sx >> 8) : 32767, qy = (sy >> 8) > 0 ? 0x10000 / (sy >> 8) : 32767;
+    if (c == 0xFF || pl->copy)
+        return slot;
+    qx = qx > 32767 ? 32767 : qx;
+    qy = qy > 32767 ? 32767 : qy;
+    sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(left ? -qx : qx);
+    sa_gOamData[(idx * 4 + 1) * 4 + 3] = 0;
+    sa_gOamData[(idx * 4 + 2) * 4 + 3] = 0;
+    sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)qy;
+    for (i = pl->cfirst[c], e = i + pl->ccount[c]; i < e && slot < 128; i++) {
+        u32 ss = pl->pss[i];
+        s32 w = dim[ss & 3][ss >> 2][0], h = dim[ss & 3][ss >> 2][1];
+        s32 cx = ((pl->px[i] + w / 2) * sx) >> 16, cy = ((pl->py[i] + h / 2) * sy) >> 16;
+        s32 ox = x + cx - w / 2, oy = y + cy - h / 2;
+        u16 *o;
+        if (ox <= -64 || ox >= 240 || oy <= -64 || oy >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot++;
+        o[0] = (u16)((oy & 0xFF) | (ss & 3) << 14 | 0x100 | semi);
+        o[1] = (u16)((ox & 0x1FF) | idx << 9 | (ss >> 2) << 14);
+        o[2] = (u16)(pl->ptile[i] | a2);
+    }
+    return slot;
+}
 
 /* Slot k's OAM entry at `slot` made affine with matrix mslot(k): pa = pd = q (8.8; negated in pa when mirrored). */
 static void o4_affine(u32 k, u32 slot, s32 q, u32 left)
@@ -3471,6 +3953,34 @@ static u32 o4_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 sl
             slot = n;
         } else if (kind == K_FISHH) {
             slot = frame_put(pl, sprite_of(FH_GFX), o4_frame(k), sx, sy, left, slot, prio);
+        } else if (kind == K_DRYAD) {
+            const u8 *spr = sprite_of(DRYAD_GFX);
+            u32 a0 = SIDE_FRAMES_P(k)[0] & 0xFF;
+            if (st == 3 && (O4_D(w) & 1))
+                continue;                           /* (blinking: every other frame, INFERRED as 40.5's) */
+            slot = frame_put(pl, spr, st == 1 ? 0 : anim_frame(spr, 0, (u8)(sp->age - a0)), sx, sy, left, slot, prio);
+        } else if (kind == K_BIPHRON) {
+            const u8 *spr = sprite_of(BIPH_GFX);
+            u32 fr = SIDE_FRAMES_P(k)[0], n = fr >> 16 & 15, i;
+            u8 fs[9];
+            biph_frames(k, sp->age, n, fs);
+            /* (a Reading for the frame's time: half its fires a frame, by turns, as Aria draws Needles' needles; all
+             * six drawn each frame took about 3 scanlines a fire and lost frames of Fusion's, measured) */
+            for (i = 0; i < n; i++)
+                if (fs[i] != 0xFF && !((sp->age + i) & 1))
+                    slot = frame_put(pl, spr, fs[i], (sp->dx >> 10) + *biph_off(k, i) - cam_x(), sy, !(fr >> i & 1),
+                                     slot, prio);
+        } else if (kind == K_NEMESIS) {
+            if (st == 2 && !((SIDE_FRAC_P(k)[0] - NEM_LIFE) & 1))
+                continue;                           /* (blinking: shown on its odd frames from the blink's start) */
+            slot = frame_put(pl, sprite_of(NEM_GFX), o4_frame(k), sx, sy, left, slot, prio);
+        } else if (kind == K_KYOMA) {
+            if (st == 1)
+                slot = o4_scaled(pl, sprite_of(KYO_GFX), 0, sx, sy, (s32)SIDE_FRAMES_P(k)[0], 0x10000, 0, k, slot, prio,
+                                 0x400);
+        } else if (kind == K_CHRONO) {
+            slot = o4_scaled(pl, sprite_of(CHR_GFX), o4_frame(k), sx, sy, (s32)(SIDE_FRAMES_P(k)[0] >> 24) << 12,
+                             (s32)(SIDE_FRAMES_P(k)[0] >> 24) << 12, 0, k, slot, prio, 0);
         }
     }
     return slot;
@@ -3479,7 +3989,9 @@ static u32 o4_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 sl
 static u32 o4_gfx(u32 kind)
 {
     return kind == K_WOLF ? WOLF_GFX : kind == K_HARPY ? HARPY_GFX : kind == K_UNE ? UNE_GFX
-           : kind == K_NEEDLES ? NEEDLES_GFX : kind == K_MANEATER ? ME_GFX : kind == K_UKOBACK ? UKO_GFX : FH_GFX;
+           : kind == K_NEEDLES ? NEEDLES_GFX : kind == K_MANEATER ? ME_GFX : kind == K_UKOBACK ? UKO_GFX
+           : kind == K_FISHH ? FH_GFX : kind == K_DRYAD ? DRYAD_GFX : kind == K_BIPHRON ? BIPH_GFX
+           : kind == K_NEMESIS ? NEM_GFX : kind == K_KYOMA ? KYO_GFX : CHR_GFX;
 }
 
 static u32 o4_kind(u32 fn)
@@ -3498,6 +4010,16 @@ static u32 o4_kind(u32 fn)
         return K_UKOBACK;
     if (fn == ((u32)soma_a_red_fishhead_use | 1))
         return K_FISHH;
+    if (fn == ((u32)soma_a_red_dryad_use | 1))
+        return K_DRYAD;
+    if (fn == ((u32)soma_a_red_biphron_use | 1))
+        return K_BIPHRON;
+    if (fn == ((u32)soma_a_red_nemesis_use | 1))
+        return K_NEMESIS;
+    if (fn == ((u32)soma_a_red_kyoma_use | 1))
+        return K_KYOMA;
+    if (fn == ((u32)soma_a_red_chrono_use | 1))
+        return K_CHRONO;
     return 0;
 }
 
@@ -3517,6 +4039,16 @@ static void o4_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         uko_begin(sp, hx, hy);
     else if (kind == K_FISHH)
         fh_begin(sp, hx, hy);
+    else if (kind == K_DRYAD)
+        dryad_begin(sp, hx, hy);
+    else if (kind == K_BIPHRON)
+        biph_begin(sp, hx, hy);
+    else if (kind == K_NEMESIS)
+        nem_begin(sp, hx, hy);
+    else if (kind == K_KYOMA)
+        kyo_begin(sp, hx, hy);
+    else if (kind == K_CHRONO)
+        chr_begin(sp, hx, hy);
 }
 
 static void o4_step(u32 k, volatile struct Spear *sp)
@@ -3536,6 +4068,16 @@ static void o4_step(u32 k, volatile struct Spear *sp)
         uko_step(k, sp);
     else if (kind == K_FISHH)
         fh_step(k, sp);
+    else if (kind == K_DRYAD)
+        dryad_step(k, sp);
+    else if (kind == K_BIPHRON)
+        biph_step(k, sp);
+    else if (kind == K_NEMESIS)
+        nem_step(k, sp);
+    else if (kind == K_KYOMA)
+        kyo_step(k, sp);
+    else if (kind == K_CHRONO)
+        chr_step(k, sp);
     else
         sp->on = 0;
 }

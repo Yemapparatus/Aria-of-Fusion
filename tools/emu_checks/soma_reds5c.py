@@ -434,7 +434,7 @@ def part_f(p, img, want):
 PARTS = [("W", part_w), ("H", part_h), ("U", part_u), ("N", part_n), ("M", part_m), ("K", part_k), ("F", part_f)]
 
 
-def session(img_path, out, want, parts=None):
+def session(img_path, out, want, parts=None, part_list=None):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5c")
     p.out = out
@@ -450,7 +450,7 @@ def session(img_path, out, want, parts=None):
         want(t.read(F.F_ROOM, 8) == ROOM21 and t.read(SOMA_S, 8) == 1, "not Soma in room 21 (room %d)",
              t.read(F.F_ROOM, 8))
         wait_still(t, 30)
-        for name, fn in PARTS:
+        for name, fn in part_list or PARTS:
             if parts and name not in parts:
                 continue
             res[name] = fn(p, img, want)
