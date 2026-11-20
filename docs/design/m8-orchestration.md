@@ -230,8 +230,28 @@ in round 3 (section 10). Models are chosen by section 11.
    her Ice Missile freezes; Shadow Knight and the element hit graphics keep the one-slot rooms' slot while the LEVEL
    UP sign stands aside.
 5. Round 5 runs as **parallel lanes, with no usage limit**.
-6. **Still open:** SA-X and the Omega Metroid as Soma. Fusion's last two fights are built around Samus (her Ice Beam
-   back from the SA-X's core, the Omega's damage rule), so fighting them as Soma needs his own rule for each; the
-   question is whether lane B builds those in round 5 or the two only get their elements (lane R's table) now.
+6. **The Omega Metroid** follows MARS's rule (`00-lead-directives.md`, ac4dbd9): it is hurt only once the SA-X's
+   core X is absorbed, then by every one of his weapons, weak to Ice (lane B; small: MARS's own test at MARS address
+   0x0801006E answers for him too, his weapons' hits to be let through after it).
+7. **Still open: a Soma fight in the SA-X's place** (the lead asked whether it is possible). What it takes, read in
+   `ref/mf/src/sprites_AI/sa_x_boss.c` and `ref/mf/src/sa_x.c` (VERIFIED by reading; nothing measured yet):
+   - The SA-X boss is one sprite with its own AI (running, spin and variable jumps, knockback, beam and missile
+     shots) and its own Samus-like drawing (`SaXUpdateGraphicsAndDraw`). At 0 health it kneels (pose 0x52) for two
+     seconds, copies the monster's graphics and palette (OBJ row 9) in, and spawns the monster as a new sprite
+     (`SaXBossTransformingIntoMonster`). So a first phase replaced while Soma is the hero still ends in Fusion's own
+     monster and Core-X.
+   - The mirror would keep the SA-X sprite's slot, health, hitbox and defeat path. Its drawing becomes his body's
+     frames with a red or black palette. Its shots become his weapon and souls, turned against the hero.
+   - Its behaviour: Fusion's SA-X AI kept for when it runs, jumps and attacks (the cheaper way, a fight shaped like
+     the SA-X's), or a new AI that moves as Soma does (back-dash, his jumps; more like Aria, more work).
+   - Risks to measure first: frame time (about 10-15 scanlines spare on his heaviest swing frame on MARS, 65.2; a
+     second heavy weapon drawn may lag); OBJ space (every palette row is in use while he plays; the SA-X's own slot and
+     rows are free in phase 1 if its frames are not drawn: INFERRED); his souls' code is written for one owner hitting
+     Fusion's sprites, so an enemy version of each soul is a refactor first.
+   - Estimate (ASSUMED): a first version with the SA-X's AI, his drawing, his weapon, his equipped red soul and his
+     figures, ending in the monster as now: 1.5-2.5 aw. Each further soul small once the soul code takes an owner; a
+     Soma-like AI about 1-2 aw more.
+   - For the lead: whether and when it is built; which set it copies (the one he wears, or both of the
+     Doppelganger's); whether the SA-X's other appearances (its chases and encounters) stay as they are.
 
 The round-4 Readings the lead judges in play are listed in `00-lead-directives.md` ("after round 4").
