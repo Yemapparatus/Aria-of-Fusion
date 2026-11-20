@@ -2138,7 +2138,16 @@ frame before: the zombies run after it).
   patch site.
 - **Mutations** (`SOMA_IMP_MUTATE`), each recorded failing (`build/mut-imp-<name>/`): `none` (`BLUES_MUT_NONE`, 16
   problems), `blind` (`BLUES_MUT_FAM_BLIND`: no target is chosen; 5), `harmless` (`BLUES_MUT_FAM_HARMLESS`: the box hurts
-  nothing; 2), `noblink` (`BLUES_MUT_IM_NOBLINK`: drawn every frame as it goes; 1), `nosongs` (`BLUES_MUT_NO_SONGS`; 1).
+  nothing; 2), `noblink` (`BLUES_MUT_IM_NOBLINK`: drawn every frame as it goes; 1), `nosongs` (`BLUES_MUT_NO_SONGS`; 1),
+  `nodoor` (`BLUES_MUT_FAM_NODOOR`: its world place kept at a door; 2).
+- **A door** (`blues.c` `fam_door`, shared by Imp, Alastor and Death; **Reading**, marked for the lead: no room change
+  was measured in Aria with a familiar out): Aria's entities' places are the screen's, so a familiar keeps its place on
+  the screen through a door; the station's are the room's, and without a change the Imp flew from its old room's place
+  (the mutation: 163 px across and 452 down from him on the first frame after the hatch). At a room change each
+  familiar (and each sickle) is moved by his own move, keeping its place about him; one flying at an enemy goes home
+  (a sickle seeking one goes on its way). The check (D): called, then through the hatch to his right (room 21 to 19):
+  its place about him kept within 4 px across the change and within 64 px of him after (VERIFIED, both bases).
+  Taken: IWRAM 0x03006E3A-0x03006E3F (the room and his whole pixel at the familiar's last frame).
 - Frame time: `soma-boss-charge`, `soma-swing`, `soma-cost` (both bases where they have them) and the companions'
   checks passed after it (VERIFIED, one run of ten checks). It adds nothing to a frame with no companion out.
 
@@ -2210,7 +2219,8 @@ the Z run 1 px off at the screen's left edge) and 58 of 60 growing or shrinking 
   patch site.
 - **Mutations** (`SOMA_AL_MUTATE`), each recorded failing (`build/mut-al-<name>/`): `none` (`BLUES_MUT_NONE`, 17
   problems), `blind` (`BLUES_MUT_FAM_BLIND`; 5), `harmless` (`BLUES_MUT_FAM_HARMLESS`; 2), `sameflip`
-  (`BLUES_MUT_AL_SAMEFLIP`: its flip his own; 2), `nosongs` (`BLUES_MUT_NO_SONGS`; 1).
+  (`BLUES_MUT_AL_SAMEFLIP`: its flip his own; 2), `nosongs` (`BLUES_MUT_NO_SONGS`; 1), `nodoor`
+  (`BLUES_MUT_FAM_NODOOR`; 1: the check's D, its place about him kept through the hatch as Imp's, section 32).
 
 Not built: Aria clips its 32 x 32 parts to their squares when turned; the halves are drawn double size and do not clip
 (a picture difference, as Creaking Skull's, section 27). Aria's 1 px differences on 2 full-size and 2 growing frames
@@ -2277,10 +2287,12 @@ frame (its angle its heading + its spin, a whole pixel within 32 px of the main'
   at 0x03006E24-0x03006E37 (20 B each, word-aligned: 16.16 place, angle, heading, state, flip, count, scale, speed, seek
   count, target), 0x03006E38 (the call it counts from), 0x03006E39 (sickles made, diagnostic); the drawer's slot (its
   64 tiles at most) and row; OAM matrix 25 and, while drawn, the matrices of up to two empty Fusion sprite slots. No
-  patch site. 0x03006E3A-0x03006E3F stay unused.
+  patch site. 0x03006E3A-0x03006E3F: the familiars' door (section 32).
 - **Mutations** (`SOMA_DE_MUTATE`), each recorded failing (`build/mut-de-<name>/`): `none` (`BLUES_MUT_NONE`, 13
   problems), `blind` (`BLUES_MUT_FAM_BLIND`; 2), `harmless` (`BLUES_MUT_FAM_HARMLESS`; 2), `straight`
-  (`BLUES_MUT_DE_STRAIGHT`: on its way a sickle flies straight; 2), `nosongs` (`BLUES_MUT_NO_SONGS`; 1).
+  (`BLUES_MUT_DE_STRAIGHT`: on its way a sickle flies straight; 2), `nosongs` (`BLUES_MUT_NO_SONGS`; 1), `nodoor`
+  (`BLUES_MUT_FAM_NODOOR`; 1: the check's D, the sickle out at the hatch kept about him; without it, off the screen
+  and deleted).
 - Frame time: `soma-boss-charge`, `soma-swing`, `soma-cost` (both bases) and every companion check passed after it
   (VERIFIED, one run of 18 checks).
 
@@ -2288,8 +2300,8 @@ Not built: Aria's clipping of turned square parts (the halves are double size, a
 
 **For the lead** (not chosen by this lane): **Death's fourth to seventh sickles.** Aria allows seven at once; both
 measured runs held three at most, and the station holds three (the 64 bytes of `struct Cd` +0x16 and the lane's
-second range hold three sickles of 20 bytes). A fourth would need 20 more bytes of IWRAM (0x03006E3A-0x03006E3F are 6)
-and a third free OAM matrix: options (1) keep three; (2) the coordinating session gives 80 more bytes (0x03006E60 on
+second range hold three sickles of 20 bytes). A fourth would need 20 more bytes of IWRAM (none is left in the lane's
+two ranges) and a third free OAM matrix: options (1) keep three; (2) the coordinating session gives 80 more bytes (0x03006E60 on
 is not given) for seven.
 
 ## 35. Round 5, lane O2d: what the blue souls' lane leaves (2026-11-20)
@@ -2300,7 +2312,8 @@ his body drawn as the demon, lane E's drawing hook), Sky Fish (30: the lead's ch
 `tools/emu_checks/_familiar.py` serve any later soul that flies at enemies in Aria's way (`sub_0806E43C`,
 `sub_0802D484`). **Readings for the lead:** the familiars' targets are every sprite on the screen a blue soul hurts,
 bosses' parts too (Aria: the four enemies it tracks); their chance is the station's (his frame count hashed), not
-Aria's sequence, at Aria's rates.
+Aria's sequence, at Aria's rates; at a door they keep their places about him (section 32, not measured in Aria).
+**For the lead:** Death's fourth to seventh sickles (section 34).
 
 ## 40. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
 

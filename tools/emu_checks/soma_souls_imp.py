@@ -21,6 +21,9 @@ soma-souls-imp  vanilla base; the soma-life image (hero units, the test unit her
      Dark, measured: +0x131C4 = 0x11 on the press frame) through the unit's scale.
   O  R again: state 6 for 16 frames where it is, its frame kept, drawn on the first and every other frame after, then
      gone (state 0, combat.c's G.on 0, the drawer free).
+  D  Called again, then RIGHT through the hatch into the save room: across the room change its place about him is kept
+     (within 4 px: its own move of the frame), and it stays within 64 px of him after (blues.c fam_door; a Reading:
+     Aria's entities keep their place on the screen, not measured at a door).
 soma-souls-imp-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_IMP_MUTATE), each must make the check fail:
@@ -29,6 +32,7 @@ Mutations (SOMA_IMP_MUTATE), each must make the check fail:
   harmless  BLUES_MUT_FAM_HARMLESS: its box hurts nothing (C's hit fails).
   noblink   BLUES_MUT_IM_NOBLINK: drawn every frame as it goes (O fails).
   nosongs   BLUES_MUT_NO_SONGS: the blue souls' songs not played (K's 0x19E).
+  nodoor    BLUES_MUT_FAM_NODOOR: its world place kept at a room change (D fails).
 """
 import json
 import os
@@ -53,7 +57,7 @@ A_SPRITE, A_SHEET, A_PAL = 0x08237AC4, 0x081E3180, 0x0820B6E0   # vanilla Aria: 
 IM_BASE, ELEMENTS = 15, 0x11
 ENEMY_SLOT = 1
 MUT_DEFINES = {"none": "BLUES_MUT_NONE", "blind": "BLUES_MUT_FAM_BLIND", "harmless": "BLUES_MUT_FAM_HARMLESS",
-               "noblink": "BLUES_MUT_IM_NOBLINK", "nosongs": "BLUES_MUT_NO_SONGS"}
+               "noblink": "BLUES_MUT_IM_NOBLINK", "nosongs": "BLUES_MUT_NO_SONGS", "nodoor": "BLUES_MUT_FAM_NODOOR"}
 
 
 class ImSprite(BSprite):
@@ -96,9 +100,11 @@ def session(img_path, out, want, delta):
         r["blue"] = t.read(G_BLUE, 8)
         want(r["blue"] == IMP, "the unit read blue soul %d", r["blue"])
         t.write(ENEMY + 0x14, 16, 2000)
-        hold = {"in": False}
+        hold = {"in": False, "none": False}
 
         def place():
+            if hold["none"]:
+                return                          # (D: another room; its sprites are its own)
             if hold["in"]:
                 face = 1 if t.read(0x03001244 + 0x12, 16) & 0x10 else -1
                 t.write(ENEMY + 4, 16, (t.read(F_X, 16) + face * 64 * 4) & 0xFFFF)
@@ -124,6 +130,7 @@ def session(img_path, out, want, delta):
             im = read_im(t)
             bgx, bgy = t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2
             row = {"tag": tag, "on": t.read(G_ON, 8), "kind": t.read(CD, 8), "slot": t.read(CD + 2, 8), "im": im,
+                   "room": (t.read(0x0300002C, 8), t.read(F.F_ROOM, 8)),
                    "sx": t.read(S_X, 32), "sy": t.read(S_Y, 32), "frames": t.read(S_FRAMES, 16), "bgx": bgx,
                    "bgy": bgy, "mp": t.read(S_MP, 16), "hits": t.read(BAL + 0x0A, 8), "dealt": t.read(BAL + 8, 16),
                    "ents": ents, "snd": snd(t), "enemy": (ex, ey), "enemy_after": (t.read(ENEMY + 4, 16),
@@ -270,6 +277,30 @@ def session(img_path, out, want, delta):
         r["fade_seen"] = seen
         want(seen == [1, 0] * 8 + [0], "O: drawn %r (on the first and every other frame after)", seen)
         want(o_rows[-1]["kind"] == 0 and o_rows[-1]["on"] == 0, "O: not gone after its 16 frames")
+        # D: called again, then RIGHT through the hatch into the save room: its place kept about him (a Reading)
+        d_rows = [frame("R", "D")] + [frame(None, "D") for _ in range(40)]
+        hold["none"] = True
+        for k in range(260):                    # to the hatch, a swing at it (it opens as TO_ROOM21's B), through
+            d_rows.append(frame("B" if 100 <= k < 104 else None if 104 <= k < 130 else "RIGHT", "D"))
+            if d_rows[-1]["room"] != d_rows[0]["room"]:
+                break
+        d_rows += [frame(None, "D") for _ in range(30)]
+        ch = [i for i in range(1, len(d_rows)) if d_rows[i]["room"] != d_rows[i - 1]["room"]]
+        r["door"] = ch
+        want(len(ch) == 1, "D: room changes at %r (one expected)", ch)
+
+        def off(x):
+            return ((x["im"]["x"] >> 16) - (x["sx"] >> 10), (x["im"]["y"] >> 16) - (x["sy"] >> 10))
+        if ch:
+            i = ch[0]
+            r["door_offsets"] = [(d_rows[k]["room"], d_rows[k]["im"]["state"], off(d_rows[k]))
+                                 for k in range(max(0, i - 3), min(len(d_rows), i + 4))]
+            a = off(d_rows[i - 1])
+            jump = [off(x) for x in d_rows[i:i + 8] if abs(off(x)[0] - a[0]) > 4 or abs(off(x)[1] - a[1]) > 4]
+            want(not jump, "D: its place about him jumped at the room change: %r to %r", a, jump[:1])
+            far = [k for k in range(i, len(d_rows)) if max(abs(v) for v in off(d_rows[k])) > 64]
+            want(not far, "D: more than 64 px from him after the door on %d frames", len(far))
+            want(all(x["im"]["state"] for x in d_rows[i:]), "D: it went away at the door")
     finally:
         t.close()
     return r

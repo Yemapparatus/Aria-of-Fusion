@@ -21,6 +21,8 @@ soma-souls-al  vanilla base; the soma-life image (hero units, the test unit hero
      by lane R's rule with Alastor's elements (Slash, measured) through the unit's scale.
   O  R again: state 6, shrinking 16 frames spinning 16 x the spin (the model), then gone.
   F  Called facing right: its flip set (the opposite of his) and its spin +0x100, 20 frames the model's.
+  D  Then RIGHT through the hatch (as soma-souls-imp's D): its place about him kept across the room change (within 4
+     px for 8 frames; blues.c fam_door, a Reading).
 soma-souls-al-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_AL_MUTATE), each must make the check fail:
@@ -29,6 +31,7 @@ Mutations (SOMA_AL_MUTATE), each must make the check fail:
   harmless  BLUES_MUT_FAM_HARMLESS: its box hurts nothing (C's hit fails).
   sameflip  BLUES_MUT_AL_SAMEFLIP: its flip his own, not the opposite (K's matrix and F fail).
   nosongs   BLUES_MUT_NO_SONGS: the blue souls' songs not played (K's 0x19E).
+  nodoor    BLUES_MUT_FAM_NODOOR: its world place kept at a room change (D fails).
 """
 import json
 import os
@@ -54,7 +57,7 @@ ENEMY_SLOT = 1
 # its frame 0's halves: (sheet x, sheet y, the half's middle about it): parts (-16, -31) at (32, 0), (-16, -1) at (0, 0)
 HALVES = [(32, 0, 0, -23), (32, 16, 0, -7), (0, 0, 0, 7), (0, 16, 0, 23)]
 MUT_DEFINES = {"none": "BLUES_MUT_NONE", "blind": "BLUES_MUT_FAM_BLIND", "harmless": "BLUES_MUT_FAM_HARMLESS",
-               "sameflip": "BLUES_MUT_AL_SAMEFLIP", "nosongs": "BLUES_MUT_NO_SONGS"}
+               "sameflip": "BLUES_MUT_AL_SAMEFLIP", "nosongs": "BLUES_MUT_NO_SONGS", "nodoor": "BLUES_MUT_FAM_NODOOR"}
 KEYS = ("state", "d", "x", "y", "rot", "scale", "boxon")
 
 
@@ -89,9 +92,11 @@ def session(img_path, out, want, delta):
         r["blue"] = t.read(G_BLUE, 8)
         want(r["blue"] == ALASTOR, "the unit read blue soul %d", r["blue"])
         t.write(ENEMY + 0x14, 16, 2000)
-        hold = {"in": False}
+        hold = {"in": False, "none": False}
 
         def place():
+            if hold["none"]:
+                return                          # (D: another room; its sprites are its own)
             if hold["in"]:
                 face = 1 if t.read(0x03001244 + 0x12, 16) & 0x10 else -1
                 t.write(ENEMY + 4, 16, (t.read(F_X, 16) + face * 64 * 4) & 0xFFFF)
@@ -115,7 +120,7 @@ def session(img_path, out, want, delta):
             ents, mtx = oam(t)
             bgx, bgy = t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2
             row = {"tag": tag, "on": t.read(G_ON, 8), "kind": t.read(CD, 8), "slot": t.read(CD + 2, 8),
-                   "al": read_al(t), "sx": t.read(S_X, 32), "sy": t.read(S_Y, 32), "frames": t.read(S_FRAMES, 16),
+                   "room": (t.read(0x0300002C, 8), t.read(F.F_ROOM, 8)), "al": read_al(t), "sx": t.read(S_X, 32), "sy": t.read(S_Y, 32), "frames": t.read(S_FRAMES, 16),
                    "bgx": bgx, "bgy": bgy, "mp": t.read(S_MP, 16), "hits": t.read(BAL + 0x0A, 8),
                    "dealt": t.read(BAL + 8, 16), "ents": ents, "mtx": mtx, "snd": snd(t), "enemy": (ex, ey)}
             rows.append(row)
@@ -281,6 +286,26 @@ def session(img_path, out, want, delta):
              "F: called facing right, not Aria's (its flip set, the opposite of his; spin 0x100): %r", f0)
         bad = model_check(f_rows, "F", False) + oam_check(f_rows, row)
         want(not bad, "F: %d steps or frames differ from the model (first %r)", len(bad), bad[:1])
+        # D: on through the hatch to his right (as soma-souls-imp's D): its place about him kept
+        d_rows = f_rows[-1:] + [frame(None, "D") for _ in range(20)]
+        hold["none"] = True
+        for k in range(260):
+            d_rows.append(frame("B" if 100 <= k < 104 else None if 104 <= k < 130 else "RIGHT", "D"))
+            if d_rows[-1]["room"] != d_rows[0]["room"]:
+                break
+        d_rows += [frame(None, "D") for _ in range(30)]
+        ch = [i for i in range(1, len(d_rows)) if d_rows[i]["room"] != d_rows[i - 1]["room"]]
+        r["door"] = ch
+        want(len(ch) == 1, "D: room changes at %r (one expected)", ch)
+
+        def off(x):
+            return ((x["al"]["x"] >> 16) - (x["sx"] >> 10), (x["al"]["y"] >> 16) - (x["sy"] >> 10))
+        if ch:
+            i = ch[0]
+            a = off(d_rows[i - 1])
+            jump = [off(x) for x in d_rows[i:i + 8] if abs(off(x)[0] - a[0]) > 4 or abs(off(x)[1] - a[1]) > 4]
+            want(not jump, "D: its place about him jumped at the room change: %r to %r", a, jump[:1])
+            want(all(x["al"]["state"] for x in d_rows[i:]), "D: it went away at the door")
     finally:
         t.close()
     return r

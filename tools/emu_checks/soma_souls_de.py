@@ -21,6 +21,8 @@ soma-souls-de  vanilla base; the soma-life image (hero units, the test unit hero
      guardian worth for base 20 by lane R's rule (Slash, measured) through the unit's scale, a sprite once every 21
      frames (Aria's wait 20).
   O  R again: the main and every sickle gone at once.
+  D  Called again, then RIGHT through the hatch: the sickles out keep their places about him across the room change
+     (within 4 px: a frame's flight; blues.c fam_door, a Reading).
 soma-souls-de-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_DE_MUTATE), each must make the check fail:
@@ -29,6 +31,7 @@ Mutations (SOMA_DE_MUTATE), each must make the check fail:
   harmless  BLUES_MUT_FAM_HARMLESS: the sickles hurt nothing (C's hit fails).
   straight  BLUES_MUT_DE_STRAIGHT: on its way a sickle flies straight (K fails).
   nosongs   BLUES_MUT_NO_SONGS: the blue souls' songs not played (K's 0x96).
+  nodoor    BLUES_MUT_FAM_NODOOR: their world places kept at a room change (D fails: off the screen, deleted).
 """
 import json
 import os
@@ -53,7 +56,7 @@ A_SPRITE, A_SHEET, A_PAL = 0x08237770, 0x081E2178, 0x0820B698   # vanilla Aria: 
 DE_BASE, ELEMENTS = 20, 0x01
 ENEMY_SLOT = 1
 MUT_DEFINES = {"none": "BLUES_MUT_NONE", "blind": "BLUES_MUT_FAM_BLIND", "harmless": "BLUES_MUT_FAM_HARMLESS",
-               "straight": "BLUES_MUT_DE_STRAIGHT", "nosongs": "BLUES_MUT_NO_SONGS"}
+               "straight": "BLUES_MUT_DE_STRAIGHT", "nosongs": "BLUES_MUT_NO_SONGS", "nodoor": "BLUES_MUT_FAM_NODOOR"}
 SKEYS = ("st", "age", "x", "y", "rot", "head", "right", "sc", "spd", "d", "tgt")
 
 
@@ -100,9 +103,11 @@ def session(img_path, out, want, delta):
         r["blue"] = t.read(G_BLUE, 8)
         want(r["blue"] == DEATH, "the unit read blue soul %d", r["blue"])
         t.write(ENEMY + 0x14, 16, 2000)
-        hold = {"in": False}
+        hold = {"in": False, "none": False}
 
         def place():
+            if hold["none"]:
+                return                          # (D: another room; its sprites are its own)
             if hold["in"]:
                 face = 1 if t.read(0x03001244 + 0x12, 16) & 0x10 else -1
                 t.write(ENEMY + 4, 16, (t.read(F_X, 16) + face * 48 * 4) & 0xFFFF)
@@ -126,6 +131,7 @@ def session(img_path, out, want, delta):
             raw = bytes(t.mem(0x07000000, 1024))
             bgx, bgy = t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2
             row = {"tag": tag, "on": t.read(G_ON, 8), "kind": t.read(CD, 8), "slot": t.read(CD + 2, 8),
+                   "room": (t.read(0x0300002C, 8), t.read(F.F_ROOM, 8)),
                    "main": (t.read(FS, 8), t.read(FD, 8)), "de": read_de(t), "sx": t.read(S_X, 32),
                    "sy": t.read(S_Y, 32), "frames": t.read(S_FRAMES, 16), "bgx": bgx, "bgy": bgy,
                    "mp_before": mp0, "mp": t.read(S_MP, 16), "hits": t.read(BAL + 0x0A, 8),
@@ -315,6 +321,35 @@ def session(img_path, out, want, delta):
                       len([e for e in x["ents"] if e["row"] == row])) for x in o_rows]
         want(all(g[0] == 0 and g[1] == [0, 0, 0] and g[2] == 0 and g[3] == 0 for g in r["gone"])
              and r["gone"][-1][4] == 0, "O: not gone at once: %r", r["gone"])
+        # D: called again, then RIGHT through the hatch (as soma-souls-imp's D): the sickles out keep their places
+        # about him across the room change (those still on the screen), seeking ones on their way
+        d_rows = [frame("R", "D")] + [frame(None, "D") for _ in range(10)]
+        hold["none"] = True
+        for k in range(260):
+            d_rows.append(frame("B" if 100 <= k < 104 else None if 104 <= k < 130 else "RIGHT", "D"))
+            if d_rows[-1]["room"] != d_rows[0]["room"]:
+                break
+        d_rows += [frame(None, "D") for _ in range(10)]
+        ch = [i for i in range(1, len(d_rows)) if d_rows[i]["room"] != d_rows[i - 1]["room"]]
+        r["door"] = ch
+        want(len(ch) == 1, "D: room changes at %r (one expected)", ch)
+        if ch:
+            i = ch[0]
+
+            def offs(x):
+                return [((s["x"] >> 16) - (x["sx"] >> 10), (s["y"] >> 16) - (x["sy"] >> 10)) if s["st"] else None
+                        for s in x["de"]]
+            a = offs(d_rows[i - 1])
+            # the first frame after the door whose sickles moved (the station's step ran again)
+            after = [x for x in d_rows[i:] if [s["st"] and (s["x"], s["y"]) for s in x["de"]]
+                     != [s["st"] and (s["x"], s["y"]) for s in d_rows[i - 1]["de"]]]
+            r["door_sickles"] = (a, offs(after[0]) if after else None)
+            want(any(a), "D: no sickle out at the door")
+            if after:
+                b = offs(after[0])
+                bad = [(p_, q) for p_, q in zip(a, b) if p_ and q and (abs(p_[0] - q[0]) > 4 or abs(p_[1] - q[1]) > 4)]
+                want(not bad and any(q for p_, q in zip(a, b) if p_), "D: the sickles' places about him not kept at "
+                     "the door: %r to %r", a, b)
     finally:
         t.close()
     return r

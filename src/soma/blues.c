@@ -1609,6 +1609,30 @@ static u32 fam_tgt(u32 t, s32 *x, s32 *y)
     return (*(volatile u16 *)s & 1) && *(volatile u16 *)(s + 0x14);
 }
 
+/* A door (lane O2d): the familiars' world places are kept about him across a room change, as Aria's entities keep
+ * their place on the screen (its entities' places are the screen's) while the station's are the room's (a Reading: no
+ * room change was measured in Aria with one out). IWRAM 0x03006E3A-0x03006E3F: the room and his whole pixel at the
+ * familiar's last frame. Returns 1 at a room change, with his move in 16.16. */
+#define FR_AREA (*(volatile u8 *)0x03006E3A)
+#define FR_ROOM (*(volatile u8 *)0x03006E3B)
+#define FR_X (*(volatile s16 *)0x03006E3C)
+#define FR_Y (*(volatile s16 *)0x03006E3E)
+static u32 fam_door(s32 *dx, s32 *dy)
+{
+    s32 x = S_X >> 10, y = S_Y >> 10;
+    u32 moved = FR_AREA != F_AREA || FR_ROOM != F_ROOM;
+    *dx = (x - FR_X) << 16;
+    *dy = (y - FR_Y) << 16;
+    FR_AREA = F_AREA;
+    FR_ROOM = F_ROOM;
+    FR_X = (s16)x;
+    FR_Y = (s16)y;
+#ifdef BLUES_MUT_FAM_NODOOR     /* the soma-souls-imp check's breakage: their places not kept about him at a door */
+    moved = 0;
+#endif
+    return moved;
+}
+
 /* His home for a familiar: his 16.16 place, 40 px up. */
 static void fam_home(s32 *x, s32 *y)
 {
@@ -1686,11 +1710,18 @@ static u32 imp_step(u32 on)
         FAM_D = 0;
         IM.y += IM.vy;
         FAM_STATE = 2;
+        fam_door(&hx, &hy);
         cd_begin(CD_IMP);
         song(IM_SONG);
     } else if (!FAM_STATE) {
         return 0;
     } else {
+        if (fam_door(&hx, &hy)) {
+            IM.x += hx;                                 /* a door: kept about him, its enemy left behind */
+            IM.y += hy;
+            if (FAM_STATE == 4 || FAM_STATE == 5)
+                FAM_STATE = 2;
+        }
         if (FAM_STATE < 6 && on != 1) {
             FAM_STATE = 6;                              /* sent away (R, or his MP gone) */
             FAM_D = IM_FADE;
@@ -1853,12 +1884,22 @@ static u32 alastor_step(u32 on)
         AL.boxon = 0;
         FAM_D = 0;
         FAM_STATE = 1;
+        fam_door(&hx, &hy);
         cd_begin(CD_ALASTOR);
         song(AL_SONG);
     } else if (!FAM_STATE) {
         return 0;
-    } else if (FAM_STATE < 6 && on != 1) {
-        FAM_STATE = 6;                                  /* sent away (R, or his MP gone) */
+    } else {
+        if (fam_door(&hx, &hy)) {
+            AL.x += hx;                                 /* a door: kept about him, its enemy left behind */
+            AL.y += hy;
+            if (FAM_STATE == 4 || FAM_STATE == 5) {
+                FAM_STATE = 2;
+                AL.boxon = 0;
+            }
+        }
+        if (FAM_STATE < 6 && on != 1)
+            FAM_STATE = 6;                              /* sent away (R, or his MP gone) */
     }
     fam_home(&hx, &hy);
     switch (FAM_STATE) {
@@ -2102,6 +2143,7 @@ static void de_sickle(volatile struct DeS *s)
 static u32 death_step(u32 on)
 {
     u32 k;
+    s32 dx, dy;
     if (on != 1) {
         if (FAM_STATE) {
             FAM_STATE = 0;                              /* Aria deletes it and every sickle at once */
@@ -2115,8 +2157,17 @@ static u32 death_step(u32 on)
         FAM_STATE = 1;
         FAM_D = DE_FIRST;
         de_all_off();
+        fam_door(&dx, &dy);
         cd_begin(CD_DEATH);
     } else {
+        if (fam_door(&dx, &dy))
+            for (k = 0; k < DE_N; k++) {                /* a door: kept about him, their enemies left behind */
+                volatile struct DeS *s = DE_S(k);
+                s->x += dx;
+                s->y += dy;
+                if (s->st == 2)
+                    s->st = 3;
+            }
         for (k = 0; k < DE_N; k++)                      /* the sickles out (each after its first frame) */
             if (DE_S(k)->st)
                 de_sickle(DE_S(k));
