@@ -2242,13 +2242,10 @@ u32 soma_update(void)
                 soma_snd(1);            /* his jump's sound: Aria's 0xB9 (sound.c SONG_JUMP) */
             }
         }
-    } else if (*(volatile u16 *)0x030061C4 == (7 << 8 | 1)) {
-        /* Lane O2 (souls.c, m8-soma-souls.md 18): Final Guard's guard (combat.c struct Guard: on, blue soul 7), Aria's
-         * state 10: he stands where he is, no control, no attack, no jump */
-        S.vx = 0;
-        nw = 0;
     } else if (DK_ON) {
-        /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick, as Aria's state 7: no control, no attack, no jump */
+        /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick, as Aria's state 7: no control, no attack, no jump.
+         * Round 5 (m8-soma-souls.md 18): the same byte is 2 while Final Guard guards and 3 while Medusa Head holds him
+         * in mid-air (no control either; souls_dk_frame keeps him still), so that an ordinary frame tests nothing more */
         souls_dk_frame();
         nw &= (u16)~(KEY_A | KEY_B | KEY_L);
 #ifndef SC_MUT_WALK_ON      /* the soma-combat check's deliberate breakage: he keeps walking through a swing (the old fault) */
@@ -2607,10 +2604,6 @@ u32 soma_update(void)
                 MV.ay = (s16)(a + AY_STEP > AY_MAX ? AY_MAX : a + AY_STEP);
             }
 #endif
-        }
-        if (*(volatile u8 *)0x030065D4) {   /* Lane O2 (souls.c struct O2 +0x14, m8-soma-souls.md 18): Medusa Head */
-            extern void souls_hover(volatile s32 *vy, volatile s32 *vx, volatile s16 *ay);
-            souls_hover(&S.vy, &S.vx, &MV.ay);
         }
         if (S.vy > FALL_MAX && (!DK_ON || S.vy > DK_VMAX))  /* Lane O2: Aria's kick passes 6 px/f (souls.c) */
             S.vy = DK_ON ? DK_VMAX : FALL_MAX;

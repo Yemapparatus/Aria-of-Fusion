@@ -254,7 +254,11 @@ static void choose(void)
         /* Lane O2 (souls.c struct Dk +4 kicking, +5 after its rebound; m8-soma-souls.md 10): the dive kick, Aria's
          * animation 38 when his sideways speed is over 1 px a frame, else 39 (sub_08017D90, read and measured); its
          * rebound rises as a jump's takeoff (Aria: 11) */
-        if (*(volatile unsigned char *)0x030065DC)
+        if (*(volatile unsigned char *)0x030065DC == 2)
+            play(53);                       /* round 5 (m8-soma-souls.md 18): Final Guard's guard, Aria's animation 53 */
+        else if (*(volatile unsigned char *)0x030065DC == 3)
+            play(a);                        /* Medusa Head holding him: his air animation goes on (Aria's 11, 12) */
+        else if (*(volatile unsigned char *)0x030065DC)
             play(S_VX > 1024 || S_VX < -1024 ? 38u : 39u);
         else
             play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);
@@ -266,8 +270,6 @@ static void choose(void)
     } else if (S_KNOCK || (a == AN_HURT && !anim_done())) {
         play(AN_HURT);                       /* soma-fix: Aria's own hurt animation (14, measured: tools/spikes/
                                               * soma-all/aria_hurt.py), played to its end (27 frames in Aria) */
-    } else if (*(volatile unsigned short *)0x030061C4 == (7 << 8 | 1)) {
-        play(53);                            /* Lane O2 (m8-soma-souls.md 18): Final Guard's guard, Aria's animation 53 */
     } else if (CATO_POSE) {
         play(AN_BREATH);                     /* m8 61: breathing (and the two frames after, as Aria's) */
 #ifdef SOMA_MUT_OLD_MOVES

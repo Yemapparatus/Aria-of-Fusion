@@ -1470,6 +1470,9 @@ extern u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask);     /* c
 extern void soma_snd(u32 ev);
 
 void souls_attack_met(void);                              /* round 5 (section 15), below */
+static void souls_o2_mode(void);                         /* round 5 (section 18), below */
+#define DK_GUARD 2                                       /* struct Dk +4 while Final Guard guards */
+#define DK_HOLD 3                                        /* and while Medusa Head holds him in mid-air */
 u32 souls_dk_on(void) { return DK.on; }
 u32 souls_dk_bounced(void) { return DK.bounced; }
 
@@ -1572,6 +1575,10 @@ u32 souls_dk_try(u32 in, volatile u16 *dir)
 void souls_dk_frame(void)
 {
     s32 v = SS_VX;
+    if (DK.on >= DK_GUARD) {
+        souls_o2_mode();                                 /* round 5: Final Guard, Medusa Head (section 18) */
+        return;
+    }
     if (DK.free)
         SS_VX = v > DK_SLOW ? v - DK_SLOW : v < -DK_SLOW ? v + DK_SLOW : 0;
 }
@@ -1588,6 +1595,11 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         DK.bounced = 0;
     if (!DK.on)
         return;
+    if (DK.on >= DK_GUARD) {
+        if (SS_KNOCK)
+            souls_o2_mode();                             /* a hit ends them (the chain's kick branch does not run) */
+        return;
+    }
     if (SS_KNOCK || SS_RIDE || LAD_KIND || BAT_PHASE) {
         DK.on = 0;                                       /* a hit, a ride, a ladder, the bat: the kick is over */
         return;
@@ -1954,13 +1966,13 @@ u32 souls_held_off(u32 blue)
     u32 max = SH_MAXHP ? SH_MAXHP : 320;
     if (blue == SOUL_ALURA_UNE)
         return S_HP >= max;
+    if (blue != SOUL_FINAL_GUARD && blue != SOUL_MEDUSA_HEAD)
+        return 0;                                        /* (Black Panther and Flying Armor: combat.c's own rules) */
     if (SS_KNOCK || SS_RIDE || LAD_KIND || BAT_PHASE)
         return 1;
     if (blue == SOUL_FINAL_GUARD)                        /* Aria: his flags & 0x1001A2 == 0x100000 (read) */
         return !SS_GROUNDED || SS_MOVE != 0 || C_KIND;
-    if (blue == SOUL_MEDUSA_HEAD)                        /* Aria: his flags & 0x01008082 == 2 (read) */
-        return SS_GROUNDED || DK.on;
-    return 0;
+    return SS_GROUNDED || DK.on == 1;                    /* Medusa Head; Aria: his flags & 0x01008082 == 2 (read) */
 }
 
 /* combat.c guard_step: one frame of a held blue soul of this lane's (Great Armor's work is in souls_swing_atk). */
@@ -1972,6 +1984,9 @@ void souls_held_step(u32 blue)
 #endif
     if (blue == SOUL_FINAL_GUARD) {
         SS_VX = 0;                                       /* Aria's 0x131B8 bits 0x820: no sideways speed from its start */
+#ifndef SOULS_MUT_B18_NONE
+        DK.on = DK_GUARD;                                /* soma.c's kick branch: no control (section 18) */
+#endif
         return;
     }
     if (blue == SOUL_MEDUSA_HEAD) {
@@ -1981,6 +1996,10 @@ void souls_held_step(u32 blue)
             HOV = 1;
             HOV_VY = (s16)(v < 0 ? 0 : v > 0x7FFF ? 0x7FFF : v);
         }
+        SS_VX = 0;                                       /* still from the press frame (Aria: speed 0 that frame, */
+        SS_VY = -(0x3A00 >> 6);                          /* sideways 0 from the next): soma.c's fall step leaves 0 */
+        SS_MVA = 0;
+        DK.on = DK_HOLD;
 #endif
         return;
     }
@@ -2016,9 +2035,10 @@ void souls_held_step(u32 blue)
  *    its second acceleration to 0 each frame, with the flag (0x131B8 bit 0x20) that stops his sideways speed; let go,
  *    or no longer in the air, his kept fall speed comes back with second acceleration 0x2800. Measured (--blue 15, a
  *    jump in 00-00): vertical speed 0 on the press frame, sideways 0 from the next, held still; MP every 6 frames from
- *    the 6th; let go: 0.320, 0.578, 0.742, 0.906 px a frame. The station: soma.c's fall calls souls_hover while HOV is
- *    set (one byte test a frame in the air). Reading: a hit ends it without giving back the kept speed (the knockback's
- *    own speed stands). */
+ *    the 6th; let go: 0.320, 0.578, 0.742, 0.906 px a frame. The station: both mark struct Dk +4 (DK_GUARD, DK_HOLD),
+ *    which soma.c's input chain (the kick's branch: no control), its frame end and soma_gfx.c already test each frame,
+ *    so that an ordinary frame costs nothing more (three tests of their own tipped soma-boss-charge's bot: section 18).
+ *    Reading: a hit ends Medusa Head's hold without giving back the kept speed (the knockback's own speed stands). */
 #ifdef SOULS_MUT_B18_NONE       /* the soma-souls-blue check's breakage: Final Guard blocks nothing, Medusa Head holds nothing */
 #define B18_OFF 1
 #else
@@ -2041,18 +2061,25 @@ u32 souls_guard_hit(void)
     return 1;
 }
 
-/* soma.c's fall, while HOV is set: held, he stays; let go, his kept fall speed comes back. */
-void souls_hover(volatile s32 *vy, volatile s32 *vx, volatile s16 *ay)
+/* souls_dk_frame and souls_dk_after (struct Dk +4 is 2 or 3): while held, he stays (Medusa Head: his speeds such that
+ * soma.c's fall leaves him where he is: GRAVITY back off its first step, second acceleration 0); let go, Final Guard's
+ * mark goes and Medusa Head's kept fall speed comes back with second acceleration 0x2800 (not after a hit: the
+ * knockback's own speed stands). */
+static void souls_o2_mode(void)
 {
-    if (!B18_OFF && G_ON == 1 && G_BLUE == SOUL_MEDUSA_HEAD) {
-        *vy = 0;
-        *vx = 0;
-        *ay = 0;
+    u32 want = DK.on == DK_GUARD ? SOUL_FINAL_GUARD : SOUL_MEDUSA_HEAD;
+    if (G_ON == 1 && G_BLUE == want && !SS_KNOCK) {
+        SS_VX = 0;
+        if (want == SOUL_MEDUSA_HEAD) {
+            SS_VY = -(0x3A00 >> 6);                      /* soma.c GRAVITY: his speed after the fall's step is 0 */
+            SS_MVA = 0;
+        }
         return;
     }
+    if (DK.on == DK_HOLD && !SS_KNOCK) {
+        SS_VY = HOV_VY;
+        SS_MVA = 0x2800 >> 6;                           /* Aria's 0x2800, soma.c's units */
+    }
+    DK.on = 0;
     HOV = 0;
-    if (SS_KNOCK)
-        return;
-    *vy = HOV_VY;
-    *ay = 0x2800 >> 6;                                  /* Aria's 0x2800, soma.c's units */
 }

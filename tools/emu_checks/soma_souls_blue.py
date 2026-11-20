@@ -180,8 +180,9 @@ def test_mh(t, want, r):
         t.run(1)
         rows.append({"mp": t.read(S_MP, 16), "vy": s32(t.read(SS + 0x10, 32)), "vx": s32(t.read(SS + 0xC, 32)),
                      "y": t.read(F_Y, 16), "hov": t.read(O2 + 0x14, 8), "on": t.read(G, 8)})
+    kept = s32(t.read(O2 + 0x3E, 16) | (0xFFFF0000 if t.read(O2 + 0x3F, 8) & 0x80 else 0))
     fall = []
-    for f in range(6):
+    for f in range(8):
         t.keys("LEFT")
         t.run(1)
         fall.append(s32(t.read(SS + 0x10, 32)))
@@ -195,9 +196,12 @@ def test_mh(t, want, r):
     want(all(x["vy"] == 0 for x in rows) and all(x["vx"] == 0 for x in rows[1:]) and len({x["y"] for x in rows}) == 1,
          "MH: held in the air: vy %r, vx %r, y %r (Aria: 0, sideways 0 from the next frame, still)",
          [x["vy"] for x in rows[:4]], [x["vx"] for x in rows[:4]], sorted({x["y"] for x in rows}))
-    steps = [b - a for a, b in zip(fall, fall[1:])]
-    want(fall[0] >= 0 and steps == [264, 168, 168, 168, 168], "MH: let go: speeds %r (Aria: from the kept fall speed, "
-         "+0.258 then +0.164 a frame: 264, 168 ... in 1/1024 px)", fall)
+    r["mh"]["kept"] = kept
+    moving = [v for v in fall if v]
+    steps = [b - a for a, b in zip(moving, moving[1:])]
+    want(len(moving) >= 5 and moving[0] == kept + 264 and steps[:4] == [168] * 4, "MH: let go: speeds %r from the kept "
+         "%d (Aria: the kept fall speed back with second acceleration 0x2800: +264 on its first frame here, then Aria's "
+         "+0.164 a frame, 168 in 1/1024 px)", fall, kept)
 
 
 def session(img, out, want, tag, blue):
