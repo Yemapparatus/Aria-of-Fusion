@@ -596,6 +596,16 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
  * sprite code counts the timer down, thaws it and makes it standable meanwhile (mf sprite_util.c). */
 #define ON_FREEZE 0x200
 #define WEAK_FREEZE 0x40                /* mf WEAKNESS_CAN_BE_FROZEN */
+/* The lead, 2026-11-19 (00-lead-directives.md, "the souls that are his logical Wave Beam; any soul hits a wave gate",
+ * b380b82: "Allow any soul to hit it, from any angle, just no weapons from through the gate"; m8-soma-souls.md 7.4): a
+ * gate's switch (mf sprites_AI/gate.c: SSPRITE_GATE_SWITCH, weak to beams and bombs) is met by any soul of his from
+ * either side of its gate, as a beam (attack_box: every path through it is a soul's); his weapons (soma.c swing_hit)
+ * never meet it from the gate's far side. His logical Wave Beam is a list of twelve souls in the logic's records
+ * (m8-soma-mode.md 4, port-hero-gates.md 4), not a rule of play. ON_WAVE is the rule this replaced (red souls through
+ * walls only), kept only for the soma-wave check's mutation `old`. */
+#define ON_WAVE 0x400
+#define SSPRITE_GATE_SWITCH 0x0F        /* mf include/constants/sprite.h */
+#define SP_SECONDARY 0x80               /* mf SP_SECONDARY_SPRITE */
 #define SP_SOLID_PROJ (1 << 3)          /* mf SP_SOLID_FOR_PROJECTILES */
 #define SP_IMMUNE_PROJ (1 << 6)         /* mf SP_IMMUNE_TO_PROJECTILES */
 #define FREEZE_TIME (60 * 4)
@@ -695,17 +705,41 @@ static u32 red_worth(u32 m)
  * every red soul's hit takes, so each has it when it is built. The blue Shadow Knight is the lead's 18th: not built. */
 static const u8 SUPER_SOULS[17] = {30, 31, 35, 36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 53};
 
+#ifdef SOMA_MUT_WAVE_OLD            /* the soma-wave check's breakage: the replaced rule, only red souls that pass walls */
+static const u8 WAVE_SOULS[] = {3, 4, 5, 6, 7, 8, 11, 13, 22, 41};
+#endif
+
 static u32 red_weak(void)
 {
-    u32 i;
+    u32 i, w = WEAK_MISSILE | ON_MISSILE;
 #ifndef SOMA_MUT_NO_SUPER_SOULS     /* the soma-fixes-1119d check's breakage: no red soul hurts a Super Missile Geron */
     for (i = 0; i < sizeof(SUPER_SOULS); i++)
         if (C.soul == SUPER_SOULS[i])
-            return WEAK_MISSILE | WEAK_SUPER | ON_MISSILE;
-#else
-    (void)i;
+            w |= WEAK_SUPER;
 #endif
-    return WEAK_MISSILE | ON_MISSILE;
+#ifdef SOMA_MUT_WAVE_OLD
+    for (i = 0; i < sizeof(WAVE_SOULS); i++)
+        if (C.soul == WAVE_SOULS[i])
+            w |= ON_WAVE;
+#endif
+    (void)i;
+    return w;
+}
+
+/* m8-soma-souls.md 7.4: sprite s is a gate's switch and he stands on its gate's far side from it (the gate is the
+ * switch's x; roomSlot 1 and 3 put the switch left of it, 2 and 4 right: mf GateSwitchInit, read). No weapon of his
+ * meets it from there (soma.c swing_hit: the swing and a thrown weapon's shot); a soul does, from either side. */
+u32 sc_gate_behind(volatile u8 *s)
+{
+    s32 hx, gx;
+    if (s[0x1D] != SSPRITE_GATE_SWITCH || !(s[0x34] & SP_SECONDARY))
+        return 0;
+#ifdef SOMA_MUT_WAVE_BEHIND         /* the soma-wave check's breakage: hits from behind count, as before */
+    return 0;
+#endif
+    hx = S_X >> 8;                  /* Fusion sub-pixels */
+    gx = *(volatile u16 *)(s + 4);
+    return (s[0x1E] & 1) ? hx > gx : hx < gx;
 }
 
 /* A blue soul's worth (kind 6), its base b. */
@@ -738,7 +772,7 @@ static void sc_freeze(volatile u8 *s, u32 sound)
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool)
 {
-    u32 i, kk, dmg, all = 0, sw, fz;
+    u32 i, kk, dmg, all = 0, sw, fz, gate;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -769,7 +803,18 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             continue;
         if (sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
             continue;
-        sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : sa_ProjectileGetSpriteWeakness((u8)i) & weak & 0xFF;
+        gate = 0;
+        if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY)) {
+#ifndef SOMA_MUT_WAVE_OLD
+            gate = WEAK_BEAM_BOMBS;         /* m8-soma-souls.md 7.4: any soul meets it as a beam, from either side */
+#else
+            if (weak & ON_WAVE)
+                gate = WEAK_BEAM_BOMBS;
+            else if (sc_gate_behind(s))
+                continue;
+#endif
+        }
+        sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : sa_ProjectileGetSpriteWeakness((u8)i) & (weak | gate) & 0xFF;
 #ifndef SOMA_MUT_MEGAX_NO_SOULS     /* the soma-fixes-1119c check's breakage: his souls do not hurt Mega-X, as before */
         /* the lead, 2026-11-19 ("Allow red souls to damage Mega Core X as well"): a red soul hurts Mega-X and its
          * shields (boss.c boss_any_weapon), charge-beam-only to Fusion, by its own figure on the boss scale */

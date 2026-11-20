@@ -122,6 +122,8 @@ Counts from `port-hero-gates.md` 2 (VERIFIED by its script).
 | Missile blocks | 11 | Slime (red) | his Slime shot breaks a missile block it touches, as a missile does |
 | Bomb blocks and chains | 41 and 22 | Buer (blue) | a fire wheel breaks a bomb block it touches, as a bomb's blast does. Measured in Aria (00-14, Buer equipped and switched on with R): two wheels circle him, their middles from 48 px above his feet to **8 px below them** and 28 px to either side, MP 80 to 76 in 60 frames; so they reach a block he stands on and blocks beside him (VERIFIED). The Bat's ring, measured first, grows to about 25 px around his middle in 13 frames and is gone by 18, its lowest pixel 1 px above his feet: it cannot reach below him (VERIFIED), which is why the lead chose Buer |
 | Power Bomb blocks | 20 | Mandragora (red) | its scream breaks every Power Bomb block on screen, as a power bomb's blast; and the bomb blocks too, as a power bomb does (a decision, 9) |
+| Power Bomb blocks (2026-11-19) | 20 | Bomber Armor (red), besides Mandragora | the lead (`00-lead-directives.md`, "round 4's lane questions", d14ef30): "it's box, but also any power bomb blocks on screen. Logic change included." Its blast breaks every Power Bomb block on the screen (only those, not bomb blocks: `m8-soma-souls.md` 7.10); either soul opens the gate |
+| Wave gates approached from the far side (2026-11-19) | every gate of the station (a switch on one side of it) | his logical Wave Beam: Altair, Arachne, Axe Armor, Beam Skeleton, Demon Lord, Legion, Lightning Doll, Nightmare, Siren, Tiny Devil, Valkyrie, Creaking Skull | the lead (`00-lead-directives.md`, "the souls that are his logical Wave Beam; any soul hits a wave gate", b380b82). In play any soul hits a switch from either side and no weapon through the gate (`m8-soma-souls.md` 7.4); in the logic only these twelve open a gate from its far side, and wherever the seed asks for the Wave Beam. **Reading:** a listed soul counts once it is built on the station (Axe Armor and Siren today) |
 | Screw Attack blocks | 33 (9 of the 14 tube ends) | Giant Ghost (blue) | while the ghost is out, his body breaks a Screw Attack block it touches, as her Screw Attack does by contact (or the ghost's body: a decision, 9) |
 | Speed Booster blocks | 34 | Black Panther (blue) | his body breaks one while he dashes, as hers does while she boosts. The shafts only a shinespark climbs need flight or Hippogryph (the generator's order takes care of it) |
 | One-block passages | about 115 rooms | Skeleton Blaze | the slide (VERIFIED on the station for passages at floor level, `m3-soma-in-fusion.md` 4); the holes that start above the floor: 4.1 |
@@ -2582,6 +2584,7 @@ the integration's; lanes list what to add.
 | `claude/jolly-moser-e4c7cf` 508cd9e | e15c0e2 | the playtest fixes after e9fc955: the element hit graphics (63), the plain hit effect and the heavy weapon's turn from IWRAM (64; 68b45fc of `claude/angry-pike-7ae57d`, `m8-soma-weapons.md` 18), the menu's merge (64.2) |
 | `claude/r4-engine-24bb03` 8df3790 (lane E) | 65.4 | the engine pieces (66, `m8-soma-engine-r4.md`): the Slime's end, the spear's re-hits, no damage numbers, his speed through a door, the Hippogryph's blocks, the Panther's flicker, water, his per-frame cost in the Novas' room, attacks from ladders and ledges, the climbing look |
 | `claude/r4-bosses-6f5d2e` 68be6bb (lane B) | 65.5 | Yakuza and Nettori as Soma, a Core-X's X at his weapon, a heavy weapon before Mega-X (`m8-soma-bosses.md` 9; `tools/soma_logic.py`) |
+| `claude/r4-souls-red-996d16` a05e693 (lane O) | 65.6 | the other red souls (Axe Armor, Skull Archer, Killer Fish, Blue Crow, the thrower's five variants, Siren, Durga; `m8-soma-souls.md` 7), Bomber Armor's Power Bomb blocks and the wave-gate rule as the lead last gave it (7.4, 7.10) |
 
 ### 65.1 The fixes branch
 
@@ -2689,6 +2692,30 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   merge's suite runs them all again.
 - `make samus-mode` SHA-1 04e0c85eb6dcd0c79be7a38e0b7803d10ce27614, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` 9f73c1ad0870c8e03ee1a0c2b921278531a0fadd.
+
+### 65.6 Lane O, the red souls
+
+- **Merged** `claude/r4-souls-red-996d16` at **a05e693**, two commits beyond the 8550181 named to the integration:
+  d7e3993 (Bomber Armor's blast breaks the screen's Power Bomb blocks) and a05e693 (the wave-gate rule replaced: any
+  soul meets a gate's switch from either side, no weapon through the gate; his logical Wave Beam the lead's twelve),
+  both built on the lead's answers committed to `m1/crossing-prototype` after this branch's base (d14ef30, b380b82;
+  their directive entries are not on this branch and come with the lead's merge). A first merge at d7e3993 was
+  abandoned when a05e693 landed. Conflict: `symbols.txt` (both blocks kept). Lane O's own rows in section 4 (the Power
+  Bomb and wave-gate gates), `m3-heroes.md` 6's bullet and `tools/README.md`'s rows merged without conflict.
+- **Where lanes met:** `soma-wave` (and `-mars-demo`) part S proved the spear met the switch by its slot's bit in
+  the spear's hit mask; lane E's E15 moved the spear to the red souls' per-slot wait (`RW`, no mask), so the bit
+  stayed 0 though the switch opened. **Changed:** S takes the mask's bit or the wait's hit count (`combat.c` RW +0x19,
+  0x030067E1). Mutations `behind` and `old` still FAIL (VERIFIED).
+- **`soma-boss-charge` is fragile:** on the merge at d7e3993 its bot reached the eye twice in 3,000 frames (the eye
+  outlived the fight); at a05e693 it passes. Its kite bot is tuned to frame timing (lane E's note, `m8-soma-engine-r4.md`
+  8.5); small changes of cost move it.
+- RAM: `reds.c` takes none; lane O's reserve 0x03006600-0x0300663F and 0x0300675C-0x0300677F stay unused (VERIFIED,
+  `reds.c` read). OBJ: the red souls' time-shared tiles 0x80-0x9C and 0xA0-0xBC, row 2; OAM matrices 26-31 (the
+  spear's) while the Axe Armor is equipped. Nothing claimed twice.
+- The suite (`make test JOBS=10`): **218 unit tests OK** (211 + `test_soma_gates.py`'s 7); **263 emulator checks
+  PASS** (257 + `soma-reds`, `soma-wave`, `soma-reds-thrower`, each also `-mars-demo`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 9739ebaf96ae77a4aa7e1b75a90d27e1852a1ca0, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 810152b88b461efc1cb34ce799cfb2940ebefaa7.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
 

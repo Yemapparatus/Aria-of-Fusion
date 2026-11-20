@@ -124,6 +124,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define SO_BONE 0x11
 #define SO_MERMAN 0x12
 #define SO_COCK 0x13                                     /* m8-soma-mode.md 61: Cockatrice's beam */
+#define SO_R4 0x14                                       /* round 4: reds.c's kinds (m8-soma-souls.md 7) */
 #define THROW_BONE 3                                     /* the thrower's variant the Skeleton's record names (+0xE) */
 #define BAT_GFX 3                                        /* SkillBatUse loads soul graphics entry 3 (its +0x24, read) */
 #define BAT_LIFE 17
@@ -185,13 +186,20 @@ u32 souls_red_kind(u32 soul)
         return SO_BAT;
     if (fn == ((u32)soma_a_red_thrower_use | 1) && rd16(r + 0xE) == THROW_BONE)
         return SO_BONE;
+    if (fn == ((u32)soma_a_red_thrower_use | 1)) {  /* round 4 (reds.c): the thrower's other variants */
+        extern u32 reds_thrower_kind(u32 variant);
+        return reds_thrower_kind(rd16(r + 0xE));
+    }
     if (fn == ((u32)soma_a_red_merman_use | 1))
         return SO_MERMAN;
 #ifndef STONE_MUT_NO_COCK       /* the soma-stone check's breakage: Cockatrice not built (UP+B swings, as before) */
     if (fn == ((u32)soma_a_red_cockatrice_use | 1))
         return SO_COCK;
 #endif
-    return 0;
+    {                               /* round 4 (reds.c, m8-soma-souls.md 7): the other red souls' kinds, from 0x14 */
+        extern u32 reds_kind(u32 fn);
+        return reds_kind(fn);
+    }
 }
 
 static const u8 *variant(u32 v) { return soma_a_thrower + 24 * v; }
@@ -220,6 +228,10 @@ void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
     } else if (kind == SO_MERMAN) {
         sp->x = hx + (sp->right ? PX(MER_FRONT) : -PX(MER_FRONT));    /* where the drops start */
         sp->y = hy - PX(MER_UP);
+    } else if (kind >= SO_R4) {                     /* round 4 (reds.c) */
+        extern void reds_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy);
+        reds_begin(sp, kind, hx, hy);
+        return;
     } else {
         sp->x = hx + (sp->right ? PX(BONE_FRONT) : -PX(BONE_FRONT));
         sp->y = hy - PX(BONE_UP);
@@ -277,6 +289,11 @@ void souls_red_step(u32 k, volatile struct Spear *sp)
     }
     if (sp->on == SO_COCK) {
         cock_step(k, sp);
+        return;
+    }
+    if (sp->on >= SO_R4) {                          /* round 4 (reds.c) */
+        extern void reds_step(u32 k, volatile struct Spear *sp);
+        reds_step(k, sp);
         return;
     }
     if (sp->on == SO_BAT) {
@@ -410,6 +427,10 @@ u32 souls_red_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
     s32 cx = (sp->x >> 10) - (sa_gBg1XPosition >> 2), cy = (sp->y >> 10) - (sa_gBg1YPosition >> 2);
     if (!sp->drawn)
         return slot;
+    if (sp->on >= SO_R4) {                          /* round 4 (reds.c) */
+        extern u32 reds_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio);
+        return reds_draw(k, sp0, slot, prio);
+    }
     if (sp->on == SO_COCK)
         return cock_draw(k, sp, slot, prio);
     if (sp->on == SO_BAT) {
@@ -485,6 +506,11 @@ u32 souls_red_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
 u32 souls_red_transfer(u32 soul, volatile struct Spear *sp0)
 {
     u32 kind = souls_red_kind(soul), r, w, n;
+    if (kind >= SO_R4) {                            /* round 4 (reds.c) */
+        extern void reds_transfer(u32 kind, volatile struct Spear *sp0);
+        reds_transfer(kind, sp0);
+        return 1;
+    }
     if (kind == SO_COCK) {
         cock_transfer(sp0);
         return 1;
@@ -530,6 +556,10 @@ u32 souls_red_transfer(u32 soul, volatile struct Spear *sp0)
 const u16 *souls_red_palette(u32 soul)
 {
     u32 kind = souls_red_kind(soul);
+    if (kind >= SO_R4) {                            /* round 4 (reds.c) */
+        extern const u16 *reds_palette(u32 kind);
+        return reds_palette(kind);
+    }
     if (kind == SO_BONE)
         return (const u16 *)gfx(rd16(variant(THROW_BONE) + 0xC) & 0xFF, 1);
     if (kind == SO_BAT)

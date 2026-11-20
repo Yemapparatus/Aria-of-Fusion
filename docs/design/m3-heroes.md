@@ -870,6 +870,11 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
 - **His pictures at the item spots** (lane P, only with `SOMA_PICKUPS`, while he is the hero, only in rooms that show
   one): BG tiles 0x50-0x5B of the tank slots (VRAM 0x06004A00 on) and the tileset's spare BG palette row (13, 14 or
   15), which gets Aria's OBJ row 6.
+- **Round 4, lane O (red souls, `m8-soma-souls.md` 7):** `reds.c` takes no RAM (each `struct Spear` slot holds its
+  soul); its souls' cells go into the red souls' time-shared tiles 0x80-0x9C and 0xA0-0xBC (one soul equipped at a
+  time), row 2; while the Axe Armor is equipped its pictures take OAM matrices 26-31 (the spear's) by angle, and the
+  Giant Skeleton's skull 31 - slot (as the bone). Lane O's
+  RAM reserve left for it: 0x03006600-0x0300663F and 0x0300675C-0x0300677F (lane O2 took 0x030065C0-0x030065FF).
 
 ## 7. The integration of stage 4 (2026-11-11)
 
