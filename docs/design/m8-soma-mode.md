@@ -3186,6 +3186,28 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
   dd661ca5cfe93d376d2cad7ddcdab09f462d5eeb (VERIFIED, built at 7934239).
 - **The MARS budget** (65.2's runs at 7934239, VERIFIED): unchanged, line 146, `SW_BURN` 4500 no lag, 5500 lags.
 
+### 67.11 After m1's merge: lane O5, the body souls and the Killer Fish's swim (d460c6b)
+
+- **m1's merge:** the coordinating session merged this branch into `m1/crossing-prototype` as eef1a85 (its tree that of
+  092694d, `make samus-mode` f32ee8dc rebuilt in the main checkout) and added 7af4857 (documents); this branch was
+  fast-forwarded to 7af4857 (`make samus-mode` f32ee8dc here too, VERIFIED).
+- **O5** at d460c6b (lane O4's line continued: Werejaguar, Weretiger and Balore move his body, `soma.c` `struct Body`;
+  the Killer Fish swims in water with its 0xDA; the blasts' graphics written up, not built; `m8-soma-souls.md`
+  40.29-40.34; it had merged this branch up to 5497be4): merged as 0fbeccc without conflict.
+- **Where it meets:** RAM `struct Body` 0x03006DD4-0x03006DDB, in lane O's 0x03006DC0-0x03006DFF after lane O3's
+  bytes (to 0x03006DD1: the owner pointer, the slots' souls, `OUT_DIFF`, `LIVE_MASK`, `LIVE_AT`; VERIFIED by reading
+  `reds.c` and `combat.c`). Its sounds go through `soma_snd_soul` (each on its own player's group, 67.8). New calls
+  between files: `soma.c` `soma_body_begin` (from `combat.c` `sc_soul_throw`) and `soma_liquid_px` (from `reds.c`);
+  `soma_gfx.c` leaves out the invincibility flash while the timer is a body soul's. `soma-combat` E and `soma-faults`
+  U throw Red Minotaur (48) as the soul not built (lane O4's Weretiger is built now).
+- **Seen by lane O5, not changed:** in Aria a throw's pose ends when he lands and the air throw shows pose 49; on the
+  station the throw goes on as a ground throw and shows 22 in the air (round 6, lane E's).
+- The suite (`make test JOBS=10`) at 0fbeccc: **243 unit tests OK, 331 emulator checks PASS in one run** (VERIFIED). 331
+  = 329 + `soma-reds5f` (also `-mars-demo`).
+- `make samus-mode` SHA-1 **b6e1f7d4bfafbaa48fe25d9b6ceb2aedb1695aac**; `make demo`
+  3b56403509cc8711dcd87ddb6770e310d7a17887 (VERIFIED, built at 0fbeccc).
+- **The MARS budget** (65.2's runs at 0fbeccc, VERIFIED): unchanged, line 146, `SW_BURN` 4500 no lag, 5500 lags.
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
