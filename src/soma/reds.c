@@ -73,6 +73,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define K_DEMON 0x23
 #define K_DOLL 0x24                                      /* Lightning Doll, Valkyrie: they stand where made too */
 #define K_VALK 0x25
+#define K_NMARE 0x26                                     /* Nightmare */
 
 #define PX(n) ((s32)(n) << 10)
 #define T_FIRST 0x80                                     /* the red souls' tiles: columns 0x80-0x9C of rows 4 and 5 */
@@ -170,6 +171,7 @@ extern void soma_a_red_legion_use(void);                 /* cvaos SkillLegionUse
 extern void soma_a_red_demon_use(void);                  /* cvaos SkillDemonLordUse */
 extern void soma_a_red_doll_use(void);                   /* cvaos SkillLightningDollUse */
 extern void soma_a_red_valk_use(void);                   /* cvaos SkillValkyrieUse */
+extern void soma_a_red_nmare_use(void);                  /* cvaos SkillNightmareUse */
 extern void soma_snd_soul_stop(u32 id);                  /* sound.c: a looped song stopped */
 extern const u8 soma_a_flea_probe[];                     /* its room move's probe table (cvaos 0x084F13BE) */
 extern u32 sc_red_target(u32 i);                         /* combat.c: a sprite a seeking soul may choose */
@@ -2403,6 +2405,94 @@ static u32 att_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 s
     return slot;
 }
 
+/* ---- Nightmare (canister 14; cvaos SkillNightmareUse 0x0802A9DC, its copies sub_0802383C; read; measured) ----
+ * A body (soul graphics entry 23, animation 0 looped) made 8 px in front of his whole pixel at his feet, facing against
+ * him (its sprite faces left), songs 0x19C and 0xE1. From the throw's frame it moves forward: v += a, then the move
+ * (sub_0806D3D8), v from 0.25 and a 0.125 px a frame (capped at 8). For its first 16 frames it materializes: Aria draws
+ * it affine, stretched across by 4096 / (age + 1) in 8.8 down to 1, semi-transparent, with sparks of its common sheet;
+ * on the station it is drawn at its own width from the start, marked semi-transparent (a Reading: Fusion shows it
+ * opaque, 7.2), the sparks not built. From its 17th frame (age 16) two copies follow it, 3 and 7 frames behind with the
+ * pictures they had (semi-transparent; drawn by turns as the Tiny Devil's, 14.3; with its current picture on the
+ * station, a Reading: two of its frames do not fit the red souls' 29 tile columns). Its box its frame's (56 x 32),
+ * mirrored by its facing. More than 32 px off the screen it is deleted at once (sub_0806D128(e, 3)). Measured thrown
+ * left: -8.625 from his exact place on frame 0, -9.125 on 1, -19.25 on 10, -42.375 on 20, -126.125 on 40; its matrix's
+ * pa 4096, 2048, ..., 409 on frame 10 (the state of 9), 256 from 16; state 2 from frame 16.
+ * A closed form of its age: dx where it was made; its copies' places and pictures its own of 3 and 7 frames before. */
+#define NMARE_GFX 23
+#define NMARE_FRONT 8
+#define NMARE_SOLID 16                                   /* its materializing frames */
+#define NMARE_MARGIN 32
+#define SND_NMARE 0x19C
+#define SND_NMARE2 0xE1
+
+static s32 nmare_off(s32 a)                              /* its distance after the moves of frames 0..a, 1/1024 px */
+{
+    s32 i, d = 0, v = 256;                               /* v_i = 0.25 + 0.125 i, capped at 8 */
+#ifdef REDS_MUT_NMARE_STILL     /* the soma-reds5 check's breakage: it does not move */
+    return 0;
+#endif
+    for (i = 1; i <= a + 1; i++) {
+        v = 256 + 128 * i;
+        d += v > 8192 ? 8192 : v;
+    }
+    return d;
+}
+
+static void nmare_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    sp->x = sp->dx = hx + (sp->right ? PX(NMARE_FRONT) : -PX(NMARE_FRONT));
+    sp->y = sp->dy = hy;
+    soma_snd_soul(SND_NMARE, 1);
+    soma_snd_soul(SND_NMARE2, 0);
+}
+
+static void nmare_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *spr = sprite_of(NMARE_GFX), *b;
+    s32 d;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    d = nmare_off(sp->age);
+    sp->x = sp->dx + (sp->right ? d : -d);
+    if (off_screen(sp->x >> 10, sp->y >> 10, NMARE_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    missile_box(sp->x, sp->x + 1, sp->y - PX(16), sp->y - PX(16) + 1);
+    b = frame_box(spr, anim_loop(spr, 0, sp->age));
+    if (b)
+        aria_box(k, sp->x >> 10, sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3], sp->right, 0, 0);
+}
+
+static u32 nmare_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(NMARE_GFX);
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        u32 c, semi = sp->age < NMARE_SOLID ? 0x400 : 0;
+        if (sp->on != K_NMARE || !sp->drawn)
+            continue;
+        c = plan_frame(pl, spr, anim_loop(spr, 0, sp->age), sp->right, 0);
+        if (!pl->copy && c != 0xFF)
+            slot = put_cached(pl, c, (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(), slot, prio, semi);
+        if (sp->age >= NMARE_SOLID) {           /* a copy, 3 frames behind on even ages, 7 on odd */
+            s32 back = (sp->age & 1) ? 7 : 3, a = (s32)sp->age - back, d;
+            if (a < NMARE_SOLID)
+                a = NMARE_SOLID;
+            d = nmare_off(a);
+            /* (its current frame, not the one it had: two of its 64 x 32 frames take 32 tile columns, and the red
+             * souls have 29; a Reading) */
+            c = plan_frame(pl, spr, anim_loop(spr, 0, sp->age), sp->right, 0);
+            if (!pl->copy && c != 0xFF)
+                slot = put_cached(pl, c, ((sp->dx + (sp->right ? d : -d)) >> 10) - cam_x(), (sp->y >> 10) - cam_y(),
+                                  slot, prio, 0x400);
+        }
+    }
+    return slot;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -2429,6 +2519,8 @@ u32 reds5_kind(u32 fn)
         return K_DOLL;
     if (fn == ((u32)soma_a_red_valk_use | 1))
         return K_VALK;
+    if (fn == ((u32)soma_a_red_nmare_use | 1))
+        return K_NMARE;
     return 0;
 }
 
@@ -2446,6 +2538,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         eagle_begin(sp, hx, hy);
     else if (kind >= K_BEAM && kind <= K_VALK)
         att_begin(sp, kind, hx, hy);
+    else if (kind == K_NMARE)
+        nmare_begin(sp, hx, hy);
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -2462,6 +2556,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         eagle_step(k, sp);
     else if (sp->on >= K_BEAM && sp->on <= K_VALK)
         att_step(k, sp);
+    else if (sp->on == K_NMARE)
+        nmare_step(k, sp);
     else
         sp->on = 0;
 }
@@ -2470,7 +2566,7 @@ u32 reds5_gfx(u32 kind)
 {
     return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : kind == K_CAT ? CAT_GFX : kind == K_WEB ? web_variant()[0xC]
            : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX
-           : kind >= K_BEAM && kind <= K_VALK ? att_gfx(kind) : 0;
+           : kind >= K_BEAM && kind <= K_VALK ? att_gfx(kind) : kind == K_NMARE ? NMARE_GFX : 0;
 }
 
 u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
@@ -2487,5 +2583,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return eagle_plan((struct Plan *)pl, sp0, slot, prio);
     if (kind >= K_BEAM && kind <= K_VALK)
         return att_plan((struct Plan *)pl, sp0, kind, slot, prio);
+    if (kind == K_NMARE)
+        return nmare_plan((struct Plan *)pl, sp0, slot, prio);
     return slot;
 }

@@ -58,6 +58,10 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      made: the doll's box 16 px wide growing 8 a frame from its animation's entry 4 to 128 (Aria's measured widths), the
      sprite hit as the box reaches it, upside down as its chance said, 0xE9 and 0x1A9; Valkyrie's 58 frames and 10 more
      blinking (Aria's 68), 0x1AF.
+  N  Nightmare (byte 31), the sprite in its way: MP falls by 30; its places Aria's measured (from his whole pixel 8 px
+     in front at his feet, 0.25 px a frame and 0.125 more each frame), no frame lost; deleted the frame it is 32 px off
+     the screen; the sprite hit once; OAM its looped frames, marked semi-transparent for its first 16, then with one
+     copy by turns (3 frames behind on even ages, 7 on odd, semi-transparent, with its current frame); 0xE1 and 0x19C.
   S  The songs of rounds 3 and 4's souls (each thrown in turn): the Bat 0xE2, the Skeleton's and the thrower's
      variants their record's +0x10 (read from the image), the Merman 0xED, the Axe Armor 0xE3, the Killer Fish 0x19C,
      the Blue Crow 0xEE, Durga 0xC7 the frame after the press; the Siren one of its two (read) by the chance bit that
@@ -84,6 +88,7 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   flamestill REDS_MUT_FLAME_STILL: the Demon Lord's flame does not move.
   dollshort REDS_MUT_DOLL_SHORT: the Lightning Doll's lightning never grows.
   silent4   SOMA_SND_MUT_REDS4: the songs of rounds 3 and 4's red souls are not played.
+  nmarestill REDS_MUT_NMARE_STILL: Nightmare does not move.
 """
 import json
 import math
@@ -97,7 +102,10 @@ from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s
 from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE, drawn
 
 GHOST, DEVIL, CAT, ARACHNE, MUDMAN, FLEAMAN, ALTAIR = 10, 12, 15, 16, 21, 17, 20   # equipped bytes
-BEAMSKEL, LEGION, DEMONLORD, LDOLL, VALKYRIE = 39, 49, 43, 45, 46
+BEAMSKEL, LEGION, DEMONLORD, LDOLL, VALKYRIE, NIGHTMARE = 39, 49, 43, 45, 46, 31
+K_NMARE = 0x26
+# (red_soul.py "Nightmare", thrown left): its x relative to his exact place by frame (at his feet throughout)
+NMARE_ARIA = {0: -8.625, 1: -9.125, 5: -12.375, 10: -19.25, 20: -42.375, 30: -78.0, 40: -126.125}
 K_GHOST, K_DEVIL, K_CAT, K_WEB, K_FLEA, K_EAGLE = 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20
 K_BEAM, K_LEGION, K_DEMON, K_DOLL, K_VALK = 0x21, 0x22, 0x23, 0x24, 0x25
 # Aria, measured (red_soul.py, thrown left), relative to his exact place (172.25, 111): the Beam Skeleton (-20.25, -16)
@@ -137,7 +145,8 @@ MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "RE
         "silent": "SOMA_SND_MUT_REDS", "catfloat": "REDS_MUT_CAT_FLOAT",
         "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT",
         "eaglestill": "REDS_MUT_EAGLE_STILL", "attplace": "REDS_MUT_ATT_PLACE",
-        "flamestill": "REDS_MUT_FLAME_STILL", "dollshort": "REDS_MUT_DOLL_SHORT", "silent4": "SOMA_SND_MUT_REDS4"}
+        "flamestill": "REDS_MUT_FLAME_STILL", "dollshort": "REDS_MUT_DOLL_SHORT", "silent4": "SOMA_SND_MUT_REDS4",
+        "nmarestill": "REDS_MUT_NMARE_STILL"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -993,6 +1002,70 @@ def part_songs(p, img, want):
     return r
 
 
+def part_nmare(p, img, want):
+    """Nightmare: Aria's measured places, its copies from its 17th frame, its hit and songs."""
+    t = p.t
+    parts, anims = sprite_frames(img, p.delta, 23)
+    seq = anims(0)
+    n = sum(d for _, d in seq)
+    r = {}
+
+    def off(a):
+        return sum(min(0.25 + 0.125 * i, 8) for i in range(1, a + 2))
+
+    want(all(abs(-8 - off(a) - 0.25 - v) < 1e-6 for a, v in NMARE_ARIA.items()), "N: the rule is not Aria's measured")
+
+    def keep():
+        hx, hy = him(t)
+        keep_on(t, (hx - 50) * 4, (hy - 16) * 4)
+        t.write(ENEMY + 0x32, 8, 30)
+        t.write(ENEMY + 0x14, 16, max(t.read(ENEMY + 0x14, 16), 500))
+    hx, hy, mp0, rows = throw(p, NIGHTMARE, 120, 70, keep)
+    want(mp0 - rows[1]["mp"] == 30, "N: UP+B did not throw for its cost (30): MP %d -> %d", mp0, rows[1]["mp"])
+    tr = tracks(rows, K_NMARE)
+    want(len(tr) == 1, "N: not one slot: %r", sorted(tr))
+    if len(tr) != 1:
+        return r
+    (k, lf), = tr.items()
+    bad = [(f, (s["x"] - (hx << 10)) / 1024) for f, s in lf if (s["x"] - (hx << 10)) / 1024 != -8 - off(s["age"])
+           or s["y"] != hy << 10 or s["age"] != f]
+    want(not bad, "N: its places are not the rule (or frames lost): %r", bad[:3])
+    last_f, last = lf[-1]
+    cam = rows[last_f]["cam"]
+    gone = next((a for a in range(last["age"], 200) if (hx + int((-8 - off(a)) // 1)) - cam[0] < -32), None)
+    r["last"] = (last_f, gone)
+    want(gone is not None and last["age"] == gone - 1, "N: not deleted the frame it is 32 px off the screen: %r",
+         r["last"])
+    dealt = [(q["f"], q["hit"]) for q in rows if q["hit"]]
+    r["dealt"] = dealt
+    want(len(dealt) == 1, "N: the sprite in its way is not hit once: %r", dealt)
+    obad = []
+    for f, s in lf[:-1]:
+        q = rows[f + 1]
+        a = s["age"]
+        pics = [(a, s["x"] >> 10, a < 16)]
+        if a >= 16:
+            b = max(a - (7 if a & 1 else 3), 16)
+            pics.append((a, hx + int((-8 - off(b)) // 1), True))     # (with its current frame: the tiles' room)
+        exp_o = []
+        for aa, px, sm in pics:
+            x, y = px - q["cam"][0], hy - q["cam"][1]
+            exp_o += [(x + a_, y + b_, w, h, fl, sm) for a_, b_, w, h, fl in
+                      pieces(mirrored(parts(anim_at(seq, aa % n)), bool(s["right"])))]
+        exp_o = sorted(e for e in exp_o if -64 < e[0] < 240 and -64 < e[1] < 160)
+        got = sorted((x, y, w, h, fl, sm) for x, y, w, h, tl, fl, sm in q["oam"])
+        if got != exp_o:
+            obad.append((f + 1, [e for e in got if e not in exp_o], [e for e in exp_o if e not in got]))
+    r["oam_bad"] = obad[:2]
+    want(not obad, "N: OAM is not its frames and copies on %d frames: %r", len(obad), obad[:1])
+    want(rows[0]["snd"] == 0xE1 and rows[1]["snd"] == 0x19C, "N: not Aria's 0xE1 and 0x19C at the throw: %r",
+         (rows[0]["snd"], rows[1]["snd"]))
+    for _ in range(20):
+        hold_him(t)
+        t.run(1)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5")
@@ -1020,6 +1093,7 @@ def session(img_path, out, want):
         res["E"] = part_eagle(p, img, want)
         for soul in (BEAMSKEL, LEGION, DEMONLORD, LDOLL, VALKYRIE):
             res["att-%d" % soul] = part_att(p, img, want, soul)
+        res["N"] = part_nmare(p, img, want)
         res["S"] = part_songs(p, img, want)
     finally:
         t.close()

@@ -1301,3 +1301,24 @@ contiguous in the sheet and in the souls' tiles), as Fusion moves Samus's tiles;
 through the plan uses it. A first try, copying only when the plan's cells changed, needed a second plan each frame and
 lost more frames (Legion on the MARS demo base): the plan, not the copy, was the cost there. With the DMA no frame is
 lost in the check on either base (VERIFIED).
+
+### 14.11 Nightmare (canister 14; built)
+
+The last red soul of the lead's twelve Wave Beam souls (the twelfth, Creaking Skull, is blue: lane O2's), and a Super
+Missile soul. Aria (`SkillNightmareUse` 0x0802A9DC, read; `red_soul.py Nightmare`, VERIFIED): cost 30, 2 at once,
+multiplier 228, element 2. A body (soul graphics entry 23, animation 0 looped, 64 x 32) made 8 px in front of his whole
+pixel at his feet, facing against him (its sprite faces left); songs 0x19C and 0xE1. From the throw's frame it moves
+forward: v += a, then the move (`sub_0806D3D8`), from 0.25 px a frame and 0.125 more each frame (capped at 8). For its
+first 16 frames it materializes: affine, stretched across by 4096 / (age + 1) in 8.8 (measured pa 4096, 2048, ... 409 on
+frame 10, 256 from 16), semi-transparent, with sparks of Aria's common sheet. From its 17th frame two copies follow it,
+3 and 7 frames behind, semi-transparent, the 7-frame one blinking (as the Tiny Devil's, 14.3). Its box its frame's (56 x
+32), mirrored by its facing. More than 32 px off the screen it is deleted at once. Measured thrown left: -8.625 from his
+exact place on frame 0, -19.25 on 10, -42.375 on 20, -126.125 on 40; gone after frame 52.
+
+On the station (`reds.c` `nmare_*`, kind 0x26, a closed form of its age; VERIFIED by `soma-reds5` N on both bases): its
+places Aria's measured on every frame, none lost; deleted the frame it is 32 px off the screen; the sprite in its way hit
+once; OAM its looped frames (four 32 x 16 pieces), marked semi-transparent for its first 16 frames, then one copy by
+turns, 3 frames behind on even ages and 7 on odd; 0xE1 and 0x19C. **Readings:** it is drawn at its own width from the
+start (the materializing stretch is an affine scale of a 64 x 32 picture the station cuts into four pieces: not built);
+the copies show its current frame (two of its frames take 32 tile columns, the red souls have 29). **Not built:** the
+sparks. Mutation `nmarestill` (`REDS_MUT_NMARE_STILL`).
