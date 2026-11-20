@@ -2470,6 +2470,7 @@ its drawing of the enemies** (the lead's choice, 40.2: which sprites' AIs see th
   landing and its bounce) is not heard (40.23); Skull Millione's 0xC9 was not seen started (40.20, not investigated).
 - **For lane I:** six checks more (`soma-reds5c`, `soma-reds5d`, `soma-reds5e`, each with `-mars-demo`); the
   `any_sprite` change touches every soul of `reds.c` (40.16; `soma-reds`, `soma-reds5`, `soma-reds5b`,
-  `soma-redsouls`, `soma-elements`, `soma-boss-charge` pass); `tools/spikes/soma-souls/red_soul.py` raises Aria's
+  `soma-redsouls`, `soma-elements`, `soma-boss-charge` pass); `soma-combat` E and `soma-faults` U threw Ukoback as a
+  soul not built: they throw Weretiger (36) now; `tools/spikes/soma-souls/red_soul.py` raises Aria's
   maximum MP when `--mp` is above it (the dearer souls). Measured in Aria for this lane (`build/soma-combat/red-<name>/
   red.json`, not committed): every soul above, Balore and Red Minotaur with MP raised.
