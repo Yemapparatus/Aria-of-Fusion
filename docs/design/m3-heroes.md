@@ -842,7 +842,7 @@ there, not re-measured by the integration); nothing else in `src/` names it (the
 0x0201A000-0x0201AFFF (m8 lane P, round 3, only with `SOMA_PICKUPS`, `pickups.c` `struct Cb` to 0x0201AE5B, a canary
 over 0x0201AE80-0x0201AFFF in `soma-canister-break`): a broken canister's sequence (its tiles prepared at the room's
 load, its souls), in the same measured-free range after lane W's; nothing else in `src/` names it (the integration's
-grep, 2026-11-18). EWRAM 0x02019C00-0x02019DFF (round 5, lane S, `m12-sax-soma.md`, `mirror.c` `struct Mir`): the SA-X's Soma, its set, place, figures, AI, counters, lane O's owner record for its soul slots (+0xC4, 0x1C B, round 5's integration) and its six soul slots, set up when the mirror comes (cleared then); in the same measured-free range, between lane W's and lane P's; 0x02019E00-0x02019FFF left free (the `soma-sax` checks' canary). Fusion RAM he writes: Samus's position, pose
+grep, 2026-11-18). EWRAM 0x02019C00-0x02019DFF (round 5, lane S, `m12-sax-soma.md`, `mirror.c` `struct Mir`): the SA-X's Soma, its set, place, figures, AI, counters, lane O's owner record for its soul slots (+0xC4, 0x1C B, round 5's integration) and its six soul slots (and, round 5 night, its Buer, Flying Armor, Slime trails and its sounds' header copy, inside the same 0x200 bytes), set up when the mirror comes (cleared then); in the same measured-free range, between lane W's and lane P's; 0x02019E00-0x02019FFF left free (the `soma-sax` checks' canary). Fusion RAM he writes: Samus's position, pose
 and velocities as before; her equipment only through Fusion's own pickup code, and her first 12 bytes of
 `gEquipment` while Fusion chooses an X's kind on his figures, given back at once (lane X, round 3);
 `gSamusAnimationInfo` +0 at his death; `gPreventMovementTimer` (0x03001348) while the LEVEL UP sign stands the world
@@ -931,7 +931,12 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   below 0x140 and 0x200-0x27F (the SA-X's own and its shots, none of which run for the mirror); Fusion's monster
   overwrites 0x240-0x3FF and rows 9-12 only during its transformation, when the weapon is not drawn. Its red soul shares
   his souls' time-shared tiles 0x80-0x9C, 0xA0-0xBC and row 2 (the same soul: it throws only while he wears it) and
-  OAM matrices 26-27 (its slots 4 and 5).
+  OAM matrices 26-27 (its slots 4 and 5). Round 5, night (`m12-sax-soma.md` 12): its Slime and Mandragora take its
+  own soul tiles 0x300-0x30D and 0x320-0x32D (inside lane S's 0x300-0x31C, 0x320-0x33C of `r5-ram.md`, which lane
+  O's owner record gives the mirror's other red souls: one red soul is worn, so never both) and row 11; its blue soul's
+  pictures (Buer's wheel cell, Flying Armor's armour) take 0x240-0x247 and 0x260-0x267 (the SA-X's own beam tiles,
+  rows 18-19, which no code draws while the mirror runs the sprite) and row 9 (the SA-X's beam row). Its sounds play on
+  Fusion's track group 5, the SA-X's own (its sound entries 600-609), with a header copy in `struct Mir` +0x1D0.
 - **Save** (lane D): Soma's kernel record's status area, payload +0x190..+0x197 (record +0x1A0..+0x1A7), until then zeros: 0xD6, the set he wears, the other set. No chip row; the shared block's layout is unchanged.
 
 ## 7. The integration of stage 4 (2026-11-11)

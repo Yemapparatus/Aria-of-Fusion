@@ -2,8 +2,9 @@
 
 While Soma is the hero, the SA-X boss's first phase is a Soma (here "the mirror"): his own body's frames recoloured,
 the set he wears when the fight begins, moving as he moves. Defeated, it kneels and Fusion's own monster and Ice Beam
-Core-X follow, as before. Code: `src/soma/mirror.c`; checks `soma-sax`, `soma-sax-souls`; spikes
-`tools/spikes/sax-soma/`.
+Core-X follow, as before. Code: `src/soma/mirror.c`; checks `soma-sax`, `soma-sax-souls`, `soma-sax-slime`,
+`soma-sax-mandragora`; spikes `tools/spikes/sax-soma/`. Section 12 is the second night's work (its Slime and
+Mandragora, Buer and Flying Armor, its sounds).
 
 Claims are tagged VERIFIED (measured or read here, how said), INFERRED or ASSUMED.
 
@@ -278,13 +279,21 @@ The Slime and Mandragora (`combat.c`'s other two) are not built for the mirror: 
 
 ## 9. Not done, and questions for the lead
 
-- **His blue soul: only Black Panther acts for the mirror** (far from him, more than 64 px, it dashes at his dash's
-  4 px a frame with Aria's 3, 1 MP every 30 frames: VERIFIED, `soma-sax-souls` step `blue`). The guardian souls
-  (Buer's wheels, the Giant Ghost, Flying Armor's body, Shadow Knight) need the soul code to take an owner as the red
-  souls do (lane O2's files); the other movement souls (Flying Armor's float, the Giant Bat) are the mirror's own
-  movement, a small piece each (a float was written and taken out again for want of a check).
-- **The Slime and Mandragora** (above), and red souls of lane O's that read his state another way (none known).
-- **Its sounds**: none of its own (its swing, jump, voice). His sound groups are his; the mirror's would interrupt them.
+- **His blue soul: Black Panther, Buer and Flying Armor act for the mirror** (section 12 for the last two). Not for
+  the mirror: the Giant Bat (a bat cannot attack, and its picture is his body's own bat frames: the mirror's AI has no
+  use for it in this room), the Giant Ghost (on the station the ghost hurts nothing, `m8-soma-mode.md` 26: for the
+  mirror it would be a picture only), Shadow Knight and round 5's companions (Witch, Bone Pillar, Cagnazzo, Big Golem:
+  lane O2's `souls.c`/`blues.c`; one companion's state at a time in lane O2's RAM, so the mirror would need an owner
+  interface there as lane O's red souls have), Catoblepas (its breath and clouds are lane O's `souls.c`, without an
+  owner).
+- **The Slime and Mandragora**: built (section 12). Red souls of lane O's that read his state another way: none known.
+- **Its sounds**: built (section 12): his swing, jump, landing, back-dash, Hippogryph, the dash, the hit, Mandragora's
+  and Buer's songs, on the SA-X's own sound group. Not his voice (his own), not the Slime's throw (combat.c plays none).
+- **Its Mandragora's figure and reach** (question for the lead): Aria's rule gives a new Soma's mirror a scream of
+  figure 175 (multiplier 400), 339 HP at DEF 11, against 111 for its Slime and 27 for the spear; over Aria's own box
+  (128 x 128 px about it). His Mandragora reaches the whole screen since 2026-11-20 (lane O builds it) and does a power
+  bomb's damage (2026-11-19); for the mirror's, the whole screen could not be dodged. Kept to Aria's figure and box
+  until the lead says.
 - **The monster and the Core-X's scale**: as before with Soma (not on `boss.c`'s list, only a heavy weapon hurts the
   monster). Question: should the monster and its core take his attacks on the bosses' scale, and every weapon of his?
 - **His armour's resistances** to the mirror's elements (its weapon's, its soul's): not applied (the station has never
@@ -301,12 +310,19 @@ The Slime and Mandragora (`combat.c`'s other two) are not built for the mirror: 
 |---|---|---|
 | `soma-sax` | jump, appear, drawn, moves, swing, soul, fight, kneel, monster, corex, canary | `old` (SOMA_MUT_SAX_OLD: Fusion's SA-X) fails appear; `draw` (SOMA_MUT_MIRROR_NO_DRAW) fails drawn and kneel; `float` (SOMA_MUT_MIRROR_FLOAT: the jump with a gravity of 1/8 px) fails moves; `swing` (SOMA_MUT_MIRROR_SWING) fails swing; `figs` (SOMA_MUT_MIRROR_FIGS: its hits worth Fusion's 99) fails swing and soul; `soul` (SOMA_MUT_MIRROR_SOUL) fails soul; `kneel` (SOMA_MUT_MIRROR_NO_KNEEL) fails kneel and monster |
 | `soma-sax-souls` | appear, blue (Black Panther's dash), soul (lane O's Skeleton) | `old` fails appear; `blue` (SOMA_MUT_MIRROR_NO_BLUE) fails blue; `soul` fails soul |
+| `soma-sax` (section 12) | sounds (after swing) | `silent` (SOMA_MUT_MIRROR_SILENT) fails sounds |
+| `soma-sax-slime` (section 12) | appear (red soul the Slime, blue soul Buer), buer, slime, axe (Axe Armor, a reds.c kind: 12.5) | `buer` (SOMA_MUT_MIRROR_NO_BUER) fails buer; `slime` (SOMA_MUT_MIRROR_NO_SLIME) fails slime; `soul` (SOMA_MUT_MIRROR_SOUL) fails slime and axe |
+| `soma-sax-mandragora` (section 12) | appear (red soul Mandragora, blue soul Flying Armor), armor, mandragora | `armor` (SOMA_MUT_MIRROR_NO_ARMOR) fails armor; `mandragora` (SOMA_MUT_MIRROR_NO_MANDRAGORA) fails mandragora |
 
 VERIFIED: each mutation run (`build/sax-mut-*`, on the final code) failed at exactly the steps named, and the
 unmutated checks pass. The full suite (`make test JOBS=10`) on 98e01bb: 222 unit tests OK, 280 of 282 emulator checks
 PASS; `fusion-elevator` (an image without the hero units: none of this code is in it) and `soma-walk` were stopped by
 the runner's 60 s wall-clock limit with the machine at a load of about 60 (other lanes' emulators); both passed when
 run again alone (`build/test-rerun`), so all 282 pass. The working tree's Soma mode image is byte-identical to 98e01bb's (the mutation switches only).
+
+Second night (section 12), VERIFIED on the final code: all sixteen mutation runs (the ten above, `silent`, `buer`,
+`slime`, `soul` on `soma-sax-slime`, `armor`, `mandragora`; `build/sax-mut-*`) failed at exactly the steps the table
+names and no other, and the four unmutated checks pass, run together (each with its own image folder).
 
 ## 11. Resources (also in `m3-heroes.md` 6)
 
@@ -316,7 +332,125 @@ run again alone (`build/test-rerun`), so all 282 pass. The working tree's Soma m
 | IWRAM | 0x03006C40-0x03006C4F `struct Mh` (lane S's round-5 reserve 0x03006C40-0x03006D3F, `r5-ram.md`) | always; Fusion's start-up clears it |
 | IWRAM | 0x03006C60-0x03006CBF: the mirror's copy of lane O's round-5 per-slot side state (8.1) | reserved; used once `reds_owner` is merged |
 | EWRAM | 0x02019C00-0x02019DFF `struct Mir` (its six `struct Spear` at +0x100) | from the mirror's coming; 0x02019E00-0x02019FFF the checks' canary |
-| OBJ tiles | 0x200-0x23F (body), 0x280-0x2EF (weapon sheet); its red soul his souls' 0x80-0x9C, 0xA0-0xBC | Main Deck room 13 in go mode, while the mirror is drawn |
-| OBJ rows | 8 (body), 10 (weapon); its red soul row 2 | the same |
+| OBJ tiles | 0x200-0x23F (body), 0x280-0x2EF (weapon sheet); its red soul his souls' 0x80-0x9C, 0xA0-0xBC; its Slime and Mandragora 0x300-0x30D, 0x320-0x32D (section 12); its blue soul's picture 0x240-0x247, 0x260-0x267 | Main Deck room 13 in go mode, while the mirror is drawn |
+| OBJ rows | 8 (body), 10 (weapon); its red soul row 2 (the Slime and Mandragora row 11); its blue soul's picture row 9 | the same |
+| Fusion sound | track group 5 (the SA-X's own), its header copy at `struct Mir` +0x1D0 | while the mirror runs the sprite |
 | OAM matrices | 23 (heavy weapon); 26-27 (its red soul's slots 4-5) | the same |
 | Shared files | `soma.c` (swing_hit), `combat.c` (sc_red_hits, sc_stone_hits, attack_box), `souls.c` and `reds.c` (missile_box, th_screen_pb), `boss.c` (boss_id 0xC0, boss_any_weapon), `life.c` (soma_take_damage: mirror_raw), `soma_gfx.c` (sa_hero_draw, sa_hero_transfer, soma_update_graphics) | one marked line or block each |
+
+## 12. The second night: its Slime and Mandragora, Buer and Flying Armor, its sounds (2026-11-20)
+
+The coordinating session asked for the rest of section 9's list that needs no answer from the lead: the mirror's Slime
+and Mandragora, its guardian blue souls and its sounds. Lane O changes his Mandragora tonight (50 MP, the Power Bomb's
+explosion at its end, the whole screen), so the mirror's Mandragora is its own code in `mirror.c`, not a call into
+`combat.c`'s (which lane O is rewriting): only the cost follows the lead's ruling now, the reach is the question of
+section 9. Everything here runs only while the mirror runs the SA-X sprite (`struct Mh` +1), so no image without the
+mirror, and no frame of his outside the SA-X's room, does anything new.
+
+### 12.1 The Slime and Mandragora
+
+`combat.c`'s own red souls (not lane O's entry points), flown as `combat.c` has them from Aria (`m8-soma-mode.md` 23,
+25, 36, 39), on the mirror's slots 4 and 5 with their own `on` values (0xE3, 0xE4: lane O's code never steps them):
+
+- **The Slime**: made 12 px in front of the mirror and 26 px above its feet, 3 px a frame at 0x1000 plus a random 0 to
+  0x3FF (mirrored when thrown left), a floor or ceiling 4 px ahead turns the angle to -angle, a wall to 0x8000 - angle,
+  256 frames, gone off the room or 64 px off the screen; Aria's cost (20 MP) and limit (2 out). Its 8 x 8 box hurts him
+  by Aria's red-soul figure for its multiplier, 140: figure 61 for a new Soma's STR 10 and INT 11, **111 HP** at DEF 11
+  (VERIFIED, `soma-sax-slime` step `slime`: life.c's record raw 61, cost 111; the slime's steps 12.08 sub-pixels a frame,
+  3 px, frame after frame; drawn from OBJ 0x300 with row 11). Its head and trail as `combat.c` draws them (the trail kept
+  in `struct Mir` +0x190).
+- **Mandragora**: made 16 px in front and 26 px above its feet; it screams for 28 frames and is gone at 71; its scream
+  hurts him once a throw while he is in its reach (Aria's 128 x 128 px box). Its cost is **50 MP**, the lead's ruling
+  for Mandragora of 2026-11-20 (Aria's record says 110). Figure 175 (multiplier 400), **339 HP** at DEF 11 (VERIFIED,
+  `soma-sax-mandragora` step `mandragora`: MP 78 to 28 on the throw's frame, life.c raw 175, cost 339; its stalk drawn
+  from OBJ 0x30C/0x30D with row 11). The AI throws it only while he stands in that reach (its centre 16 px in front, 26 px
+  up; he at least 8 px inside it), and never from range. Its picture is `combat.c`'s table (MD_PIC, measured by
+  `soma-pictures`), copied into `mirror.c` (keep the two alike); lane O's new end (the Power Bomb's explosion) is not
+  the mirror's: whether the mirror's reaches the screen and ends that way is the question of section 9.
+
+Both break nothing, as every soul of the mirror's. They have the mirror's own tiles (0x300-0x30D, 0x320-0x32D) and row 11,
+so, unlike the spear and lane O's kinds, they are thrown whatever soul he wears. The tiles are lane S's own (`r5-ram.md`:
+0x300-0x31C, 0x320-0x33C, row 11, given to lane O's owner record for the mirror's other red souls once it is merged);
+one red soul is worn, so the two uses never meet.
+
+### 12.2 Buer and Flying Armor
+
+- **Buer** (`combat.c` guard_step's rule, Aria's: `m8-soma-mode.md` 24, 40): when he comes within 96 px (the AI; one
+  frame in 8) the wheels come out; the radius grows 1 px a frame to 28 (shrinks 2 when going), the centre at its x rises
+  from 16 to 20 px above its feet, the wheels turn 0x200 a frame, 1 MP every 12 frames; they go after a second of his
+  being farther than 160 px, or at 0 MP. Each wheel's 20 x 20 px box hurts him by Aria's figure for Buer's touch,
+  12 + 1 x INT / 2 (`combat.c` blue_worth): figure 17, **23 HP** at DEF 11 (VERIFIED, `soma-sax-slime` step `buer`:
+  radius 28 reached, two entries from OBJ 0x240 with row 9 drawn, life.c raw 17 and cost 23). Aria's and his wheels
+  break bomb blocks; the mirror's break nothing. Its songs: Aria's 0x1A5, and 0x92 the frame after. Buer's flames
+  (`m8-soma-mode.md` 40) are not drawn for the mirror.
+- **Flying Armor** (`soma.c`'s float, Aria's: `m8-soma-mode.md` 31, 37): held while the mirror falls toward him from
+  more than 48 px away (the AI: his float is for the gaps), 1 MP every 12 frames held, acting from the frame after (as
+  Aria's): 0.15625 px a frame off its fall before the gravity. Its fall then grows by 1/128 px a frame, as m8 31
+  measured in Aria (VERIFIED, `soma-sax-mandragora` step `armor`: 46 frames floated as it came, 36 frames running at
+  +8 in 1/1024 px a frame; the armour drawn from OBJ 0x240 and 0x244 with row 9, in front of it, its two cells by turns
+  every 10 frames as `combat.c` draws his).
+
+One blue soul is worn, so its picture is one at a time: the SA-X's own beam tiles 0x240-0x247 and 0x260-0x267 (rows
+18-19; Fusion's SA-X shoots from them, and its AI does not run while the mirror holds the sprite: 3.1) and the SA-X's
+beam row 9. Fusion's monster writes rows 9-12 and tiles from 0x240 at its transformation, after the mirror's last
+frame.
+
+### 12.3 Its sounds
+
+Fusion's sound entries 600-609 (mf `SOUND_SA_X_*`: the SA-X's footsteps, landing, Screw Attack, beam, missiles, morph,
+power bomb) all name **track group 5** (VERIFIED: read in mf's `sound/sound_entries.s`, and from the ROM: Fusion's
+`sSoundDataEntries`, which follows `sMusicTrackDataRom` at 0x080A8D3C; the check reads entry 600's group in each image:
+5). His own sounds use groups 2, 3, 4, 6 and 7 (`sound.c`). So the mirror's sounds are started on group 5, the
+SA-X's own, which nothing else uses in that room while the SA-X's AI does not run: they never cut his. The start is
+`sound.c`'s (an Aria song's header copied with its priority put on Fusion's scale, through Fusion's InitTrack, his
+volume held each frame while the group plays the copy), with the mirror's own header copy (`struct Mir` +0x1D0).
+
+Its songs, at the frames his are played: the weapon's swing song (its record +0x18) at each swing; his jump's (185) at
+each jump and at its coming; his landing's (187) when it lands from a fall; the back-dash's (169); the Hippogryph's
+(186); Black Panther's dash (154) the frame after a dash begins; the hit's (179) when he hurts it; Mandragora's (223) the
+frame after its throw; Buer's two. Not his voice (it is his own), nothing for a double jump (his has none).
+
+VERIFIED (`soma-sax` step `sounds`): its first song was 185 as it came; on the frame its next swing began, group 5's
+track played the header at 0x02019DD0 (`struct Mir` +0x1D0) whose track pointers are the Broadsword's swing song's
+(199, one track, from Aria's song table in the image). INFERRED, not measured by ear: the songs sound as his do (the
+same headers and volume).
+
+### 12.4 Frame time, checks
+
+All of it runs only when the mirror wears those souls; the step adds a few loads a frame for the sounds (the waiting song,
+the volume hold) and a song start per action. `soma-sax`'s fight (the Broadsword, both swinging) still missed no frame
+of Fusion's main loop (VERIFIED, step `fight`: 0 missed in 139 frames). The two-heavy-swings measure of 3.2 run
+again on this code (`frametime.py night 0`: both wearing Claimh Solais, the start's souls, so of this section only the
+songs run): **39 of 1,200 frames missed** (34 before; Fusion's own SA-X 32 and 39 in two runs: within the runs'
+spread), the mirror's step at most 13 scanlines (11 before, on its first frame: its first song's start), its drawing 4
+(VERIFIED, `build/sax-soma/frametime-night.json`). Slime, Mandragora, Buer and the armour were not measured for frame
+time (INFERRED small: a box test or two a frame, Mandragora's leaf copy of at most 20 tiles in the VBlank by DMA).
+
+New checks `soma-sax-slime` (red soul the Slime, blue soul Buer, he at the arena's left end; and the step of 12.5) and `soma-sax-mandragora`
+(red soul Mandragora, blue soul Flying Armor, he on the arena's floor as `soma-sax`), and the step `sounds` of
+`soma-sax`; mutations in section 10. Each check now builds its own image folder (`build_variant` rebuilds in place
+without a lock, and the four checks run at once in the suite: two sharing one folder once made a tracer exit).
+
+The suite on the final code (`make test JOBS=10`, the machine at a load of 50-70 from other lanes' emulators): 222 unit
+tests OK; 272 of 284 emulator checks PASS in the run; one worker's tracer died at `soma-combat-mars-demo` (a broken
+pipe: the tracer gone under the load) and its ten remaining checks never ran, and `soma-walk` stopped with "tracer
+exited". Those twelve (none of them reaches the SA-X's room; no shared file changed tonight) were run again with
+`--jobs 4`: all PASS. So all 284 pass (VERIFIED, `build/suite-night2.log` and the rerun).
+
+### 12.5 For the integration: a reds.c kind, and struct Mir's layout
+
+Lane I merged this branch's ee97e47 with lane O's `reds_owner` (ffe0269) and made the switch of 8.1 (its merge
+045f6a0). It asked for a check of the mirror throwing one of `reds.c`'s kinds, which had not run anywhere, and put the
+mirror's `struct RedOwner` at `struct Mir` +0xC4..+0xDF. So:
+
+- `soma-sax-slime` step `axe`: after the slime step, his red soul and the mirror's are set to Axe Armor (5, `reds.c`
+  K_AXE 0x14), the mirror's slots emptied and its MP filled (test shortcuts); it throws the axe through lane O's code
+  and it hurts him by Aria's figure for Axe Armor's multiplier, 60: figure 26, 41 HP at DEF 11 (VERIFIED: a slot held
+  0x14; life.c raw 26, cost 41). Here it runs through the owner byte and his own tiles (8.1); after the merge, through
+  `reds_owner` and the mirror's tiles 0x300 on.
+- `struct Mir` +0xC4..+0xDF is kept free (`own[0x1C]`) for lane I's `struct RedOwner`; Buer's fields are at +0x1E0..
+  +0x1FB. The Slime and Mandragora never call `reds.c` (only `solid()` and `mirror_red_hits`), so `reds_owner` set
+  around them does nothing to them.
+- Frame time measured by lane I on the merge of all seven lanes (b2160ae, `frametime.py`, MARS, 1,200 frames, before
+  this section's code): the mirror 17 missed at burn 0 (48 at 6, 86 at 10), Fusion's SA-X 14 (49, 75); the mirror's
+  step at most 12 scanlines, its drawing 4. Lane E's DMA copy of his tiles halved the misses (3.2's 34 and 32).
