@@ -8,7 +8,11 @@ soma-canisters-b   soma-canister-break's, which measures the break frame by fram
                    hand-over to the station with his record from Aria's player block, then for each canister Fusion's
                    own room load from a door of its room, a hidden one revealed as MARS's RevealTank reveals it (clip
                    0x801C + the room's tank slot), Soma beside the spot until the camera stands still, then onto it.
-                   Judged per canister, from the touch until MARS's box has closed (A pressed once it waits):
+                   Round 5 (m8-soma-pickups.md 32; the lead: "Canisters break by touch, ideally they would break by
+                   hit"): three frames on the spot, which must not take it (the unit's struct Ht counts the touch
+                   refused once Fusion's map has his tile), then a block beside it, facing it, and B: his swing takes it
+                   (struct Ht: one taking, by his swing's box or a block test of his).
+                   Judged per canister, from the taking until MARS's box has closed (A pressed once it waits):
                      - his record changed as Aria's own taking changes it (the model of cvaos sub_080441F8 on the
                        record before; soma_canister_break.give_model);
                      - the box lists the seed's souls in the seed's order, the rest counted ("+N");
@@ -20,9 +24,20 @@ soma-canisters-b   soma-canister-break's, which measures the break frame by fram
                        (Sector 3 room 19); when none is, no break (Cb.starts unchanged) and the box as before P7;
                      - P9: the OBJ tiles of every slot the room's set takes (but the box's own, which its text is
                        drawn into) the same at the box's release as at the touch (the world stands still between).
-Mutation (SOMA_CANISTERS_MUTATE=slot7, SOMA_MUT_PK_SLOT7: only the slot a sprite starts in counts, as before P9):
+                   Round 5 (m8-soma-pickups.md 28; the lead: "Stand aside the level up sign in those rooms"): in
+                   the two rooms whose set leaves one slot (Main Deck room 35, Sector 3 room 19), before he steps onto
+                   the spot, step `sign`: he stands upright 2 to 5 blocks from it (Sector 3 room 19's spot is in a
+                   one-block corridor); the canister stands in that slot (struct Cn: its slot, held, five entries);
+                   his experience one short of the next level and a Hornoad with 1 health at his chest, B until the
+                   kill raises his level (struct Lv +0 is 1); then on every frame of the sign the sign has no slot
+                   (struct Lv +4 is 0), the canister's five entries are drawn, and its slot's eight tiles and its
+                   body's colours in its OBJ row are what they were before the kill (the soul's colours turn by kind);
+                   the stop is kept (59 frames, struct Lv +3).
+Mutations (SOMA_CANISTERS_MUTATE): slot7 (SOMA_MUT_PK_SLOT7: only the slot a sprite starts in counts, as before P9):
 Main Deck room 69's animals (slots 4-7) and Sector 4 rooms 6 and 28 (slot 6 to 7) are drawn over, and Main Deck room
-35's break takes slot 6, its box's; the check fails.
+35's break takes slot 6, its box's; the check fails. sign (SOMA_MUT_LV_OVER_CAN: the sign takes the canister's slot,
+as before round 5): step `sign` fails in both rooms. touch (SOMA_MUT_PK_TOUCH: taken by his touch, a hit does nothing,
+as before round 5): every canister is taken while he stands on it.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -33,7 +48,7 @@ from . import _common as C
 from . import soma_quarantine_bay as Q
 from . import soma_visitor as V
 from .soma_life import Play
-from .soma_pickups import box_text, box_model, PK, REC
+from .soma_pickups import box_text, box_model, PK, REC, HT, strike
 from .soma_pickups_playtest import box_names, diff
 from .soma_canister_break import give_model, ARRIVAL
 
@@ -43,7 +58,13 @@ import soma_pickups as SP  # noqa: E402
 import sram_trace as T  # noqa: E402
 
 SEED = "seeds/soma-pickups.json"
-MUT_DEFINES = {"slot7": "SOMA_MUT_PK_SLOT7"}
+MUT_DEFINES = {"slot7": "SOMA_MUT_PK_SLOT7", "sign": "SOMA_MUT_LV_OVER_CAN", "touch": "SOMA_MUT_PK_TOUCH"}
+SIGN_ROOMS = {(0, 35), (3, 19)}           # the set leaves one slot, a canister stands in it (m8-soma-mode.md 65.8)
+LV = 0x0300648A                           # combat.c struct Lv: +0 n, +1 seed, +2 shown, +3 stops, +4 slot + 1
+CN = 0x03006500                           # pickups.c struct Cn: +0 on, +1 slot, +0xC entries, +0xD held
+F_DIR = 0x03001256                        # gSamusData.direction (KEY_RIGHT 0x10): his facing
+SOMA_HP = 0x03006030
+HORNOAD = 0x12                            # mf PSPRITE_HORNOAD
 CB = 0x0201A000                           # pickups.c struct Cb: +0 on, +1 n, +2 launched, +3 arrived, +0xC bursts,
                                           # +0xD cells, +0xF failed, +0x20 starts, +0x22 releases, +0xBC slots
 PX = 0x03006660
@@ -106,6 +127,113 @@ def minor_index(img, area, room, x, y):
     return None
 
 
+def need(x):
+    """Aria's experience for level x (hero.c level_up: x (x + 1) (3x + 8))."""
+    return x * (x + 1) * (3 * x + 8)
+
+
+def can_state(t, slot):
+    """The canister's slot's eight tiles (columns 0-3 of its two rows) and its OBJ row."""
+    base = 0x06014000 + 0x800 * slot
+    return bytes(t.mem(base, 0x80)) + bytes(t.mem(base + 0x400, 0x80)), bytes(t.mem(0x05000200 + 32 * (8 + slot), 32))
+
+
+def stand_near(t, bx, by):
+    """A block of the spot's row, 2 to 5 from it, where he stands upright (free with the block above, solid under):
+    in Sector 3 room 19 the spot is in a one-block corridor, where he slides and has no swing."""
+    for d in (-2, 2, -3, 3, -4, 4, -5, 5):
+        if Q.block(t, 0x18, bx + d, by) == 0 and Q.block(t, 0x18, bx + d, by - 1) == 0 and \
+                Q.block(t, 0x18, bx + d, by + 1) != 0:
+            return bx + d
+    return None
+
+
+def sign_aside(t, want, tag, used, bx, by):
+    """Step `sign`: a kill beside the standing canister raises his level; the sign stands aside (no slot), the
+    canister keeps its slot's tiles, row and entries on every frame of the sign, the stop is kept."""
+    from .samus_freeze import spawn
+    sx = stand_near(t, bx, by)
+    want(sx is not None, "%s sign: nowhere to stand upright beside the spot", tag)
+    if sx is None:
+        return {}
+    t.write(Q.F_X, 16, sx * 64 + 32)
+    t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
+    t.run(40)
+    t.keys("LEFT" if sx < bx else "RIGHT")       # round 5: facing away, so that his swings at the Hornoad do not
+    t.run(1)                                     # break the canister (a canister breaks by his hit)
+    t.keys("none")
+    t.write(Q.F_X, 16, sx * 64 + 32)
+    t.run(4)
+    free = [s_ for s_ in range(8) if not used >> s_ & 1]
+    cn = bytes(t.mem(CN, 0x10))
+    r = {"stand": sx, "free": free, "cn": list(cn[:2]) + [cn[0xC], cn[0xD]]}
+    want(len(free) == 1 and cn[0] == 1 and cn[1] == free[0] and cn[0xC] == 5 and cn[0xD] == 1,
+         "%s sign: the canister does not stand in the room's one free slot %r (on, slot, entries, held %r)", tag, free,
+         r["cn"])
+    want(cn[1] >= 8 or (cn[0xE] | cn[0xF] << 8), "%s sign: the canister's body uses no colour", tag)
+    if cn[1] >= 8:
+        return r
+    slot = cn[1]
+    body = cn[0xE] | cn[0xF] << 8                # struct Cn +0xE: the body's colours (its soul's turn by kind)
+    before = can_state(t, slot)
+
+    def same(st):
+        return st[0] == before[0], all(st[1][2 * i:2 * i + 2] == before[1][2 * i:2 * i + 2]
+                                       for i in range(16) if body >> i & 1)
+    lvl = t.read(REC + 0x10 + 0x1D, 8)
+    t.write(REC + 0x10 + 0x30, 32, need(lvl + 1) - 1)
+    lv0 = bytes(t.mem(LV, 5))
+    x, y = t.read(Q.F_X, 16), t.read(Q.F_Y, 16)
+    dx = 8 * 4 if t.read(F_DIR, 16) & 0x10 else -8 * 4
+    h = spawn(t, HORNOAD, y - 24 * 4, x + dx)
+    want(h is not None, "%s sign: no free sprite slot for the Hornoad", tag)
+    if h is None:
+        return r
+    hb = Q.SPRITES + Q.SPR * h
+    t.run(4)
+    t.write(hb + 0x14, 16, 1)
+    seen = None
+    for i in range(400):
+        t.keys("B" if i % 30 < 2 else "none")
+        if t.read(hb + 0x14, 16):
+            t.write(hb + 4, 16, x + dx)
+            t.write(hb + 2, 16, y - 24 * 4)
+        t.write(hb + 0x26, 8, 8)                 # its touch must not push him onto the spot
+        t.write(SOMA_HP, 16, 300)
+        t.run(1)
+        if t.read(LV, 8) == 1:
+            seen = i
+            break
+    t.keys("none")
+    r["kill_frame"] = seen
+    want(seen is not None, "%s sign: no LEVEL UP from the kill (struct Lv +0 never 1)", tag)
+    if seen is None:
+        return r
+    frames = []
+    for f in range(1, 66):
+        t.run(1)
+        lv = bytes(t.mem(LV, 5))
+        e = t.read(CN + 0xC, 8)
+        st = can_state(t, slot) if f in (3, 10, 30, 52, 60) else None
+        frames.append((f, lv[0], lv[4], e, None if st is None else same(st)))
+    lv1 = bytes(t.mem(LV, 5))
+    r["frames"] = frames
+    r["lv"] = [list(lv0), list(lv1)]
+    shown = [fr for fr in frames if 3 <= fr[1] <= 60]
+    want(len(shown) >= 50 and all(fr[2] == 0 for fr in shown), "%s sign: the sign took a slot during it: %r", tag,
+         sorted({fr[2] for fr in shown}))
+    want(all(fr[3] == 5 for fr in shown), "%s sign: the canister's entries during the sign %r", tag,
+         sorted({fr[3] for fr in shown}))
+    bad = [fr for fr in frames if fr[4] is not None and fr[4] != (True, True)]
+    want(not bad, "%s sign: the canister's slot's tiles or its body's colours changed during the sign (frame, tiles "
+         "same, colours same) %r", tag, [(fr[0], fr[4]) for fr in bad])
+    want(lv1[2] == (lv0[2] + 1) & 0xFF and lv1[3] == 59 and lv1[0] == 0,
+         "%s sign: not one whole sign with its stop (shown %d to %d, stops %d, n %d)", tag, lv0[2], lv1[2], lv1[3],
+         lv1[0])
+    t.run(20)
+    return r
+
+
 def take(t, img, rom, want, spot, things, names, hidden):
     area, room, bx, by = spot
     tag = "%d/%d" % (area, room)
@@ -146,12 +274,17 @@ def take(t, img, rom, want, spot, things, names, hidden):
         last = cam
         if still >= 8:
             break
-    for _ in range(3):
-        t.write(Q.F_X, 16, bx * 64 + 32)
+    if (area, room) in SIGN_ROOMS:
+        r["sign"] = sign_aside(t, want, tag, used, bx, by)
+        rec0 = bytes(t.mem(REC + 0x10, 0x190))
+        cb0 = bytes(t.mem(CB, 0x24))
+        t.write(Q.F_X, 16, (bx + side) * 64 + 32)
         t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
-        t.run(1)
-        if t.read(Q.LAST_TANK, 16):
-            break
+        t.run(10)
+    ht0 = bytes(t.mem(HT, 16))
+    r["strike"] = strike(t, bx, by)               # round 5: on it (the touch refused), then his swing
+    want(not r["strike"]["touched"], "%s: taken by his touch (round 5: a canister breaks by a hit): %r", tag,
+         r["strike"])
     touched, tiles0, tiles1, shown, closed, text, cb_on = None, None, None, None, None, None, None
     keep = used & ~banner
     banner_i = None
@@ -194,6 +327,10 @@ def take(t, img, rom, want, spot, things, names, hidden):
     r.update({"touched": touched, "shown": shown, "closed": closed, "text": text})
     want(touched is not None and shown is not None and closed is not None,
          "%s: not taken, or its box not shown and closed (%r, %r, %r)", tag, touched, shown, closed)
+    ht1 = bytes(t.mem(HT, 16))
+    r["hit"] = {"takes": (ht1[4] - ht0[4]) & 0xFF, "by": ht1[7], "caa": ht1[0xC]}
+    want(r["hit"]["takes"] == 1 and r["hit"]["by"] in (1, 2), "%s: not taken by his swing (struct Ht) %r", tag,
+         r["hit"])
     model = give_model(rec0, things)
     r["rec"] = diff(rec0, rec1)
     want(diff(model, rec1) == {}, "%s: his record changed %r, not as Aria's own taking would (%r)", tag, r["rec"],

@@ -2625,16 +2625,15 @@
       "soul:speed (Black Panther)"
      ],
      "evidence": "model",
-     "source": "port-hero-gates.md, port-mars-bounds.md + port-hero-gates.md s4 (translated)",
-     "note": "Samus's needs translated by the gate table; Soma not walked here"
+     "source": "tools/soma_logic.py tube (m8-soma-pickups.md 29)",
+     "note": "from the tube's door 123 to door 115 the way meets two Speed Booster walls beside him (columns 16 and 19, rows 15-18): Black Panther; the column struck from below (17-18, 9-14) leads only into a closed chamber above, so Hippogryph opens nothing here"
     },
     "leave": {
      "needs": [
       "soul:speed (Black Panther)"
      ],
      "evidence": "model",
-     "source": "port-mars-bounds.md + port-hero-gates.md s4 (translated)",
-     "note": "Samus's needs translated by the gate table; Soma not walked here"
+     "source": "tools/soma_logic.py tube (m8-soma-pickups.md 29)"
     }
    },
    "disagreement": ""

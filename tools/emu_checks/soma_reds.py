@@ -56,6 +56,7 @@ from . import soma_visitor as V
 from .soma_life import Play, INVINC, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
 from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, gfx_entry,
+                             pin_phase,
                              SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, MISSILE_BLOCK, RED_SOULS, SOUL_GFX)
 
 AXE, ARCHER, FISH, CROW, SIREN, DURGA = 5, 6, 7, 8, 11, 13      # equipped bytes
@@ -777,6 +778,7 @@ def session(img_path, out, want):
         want(t.read(F.F_ROOM, 8) == ROOM21 and t.read(SOMA_S, 8) == 1, "not Soma in room 21 (room %d)",
              t.read(F.F_ROOM, 8))
         want(t.read(CMB + 5, 8) == AXE, "his red soul is not the Axe Armor on the station: %d", t.read(CMB + 5, 8))
+        pin_phase(t)                    # round 5 (lane M2): soma_souls_red.pin_phase
         for _ in range(30):
             hold_him(t)
             t.run(1)

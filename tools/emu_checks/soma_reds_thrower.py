@@ -43,7 +43,7 @@ from . import _common as C
 from .soma_life import Play, TO_ROOM21, SAVE_ROOM, ROOM21
 from . import frontend_common as F
 from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, matrix,
-                             SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y)
+                             pin_phase, SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y)
 from .soma_reds import sprite_frames, drawn, anim_at
 
 K_THROW = 0x18
@@ -164,6 +164,7 @@ def session(img_path, out, want):
         want(p.fusion_lit(), "no lit Fusion frame")
         p.keys(TO_ROOM21)
         want(t.read(F.F_ROOM, 8) == ROOM21 and t.read(SOMA_S, 8) == 1, "not Soma in room 21")
+        pin_phase(t)                    # round 5 (lane M2): soma_souls_red.pin_phase
         for _ in range(30):
             hold_him(t)
             t.run(1)

@@ -71,6 +71,8 @@ def main():
         lab.new_soma()
         lab.aria_goto(a.arrival)
         lab.equip(red=idx + 1)
+        if a.mp > t.read(L.ARIA_PLAYER + 0x24, 16):     # (lane O4: maxMP, cvaos ewram.h 0x13280: Chronomage costs 96)
+            t.write(L.ARIA_PLAYER + 0x24, 16, a.mp)
         t.write(L.A_MP, 16, a.mp)
         t.keys(a.dir)
         t.run(a.walk)

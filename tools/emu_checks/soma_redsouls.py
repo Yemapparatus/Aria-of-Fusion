@@ -39,6 +39,7 @@ from . import _common as C
 from . import frontend_common as F
 from .soma_life import Play, samus_to_room21, SPRITES, F_X, F_Y, INVINC, G_EQ, TO_ROOM21, SAVE_ROOM, ROOM21
 from .soma_faults import record
+from . import soma_elements as E
 
 import layout  # noqa: E402
 
@@ -54,6 +55,7 @@ C_SOUL = CMB + 5
 BAL = 0x030064D4                        # combat.c struct Bal: +4 STR, +6 INT
 RED_SOULS = 0x080E1598                  # vanilla Aria: red soul records, 16 B (+0xA multiplier)
 SPEAR, SLIME, MANDRAGORA = 1, 32, 38    # Aria's equipped bytes
+K = 10                                  # numbers.h SOMA_DMG_OUT_K
 
 
 def s16(v):
@@ -176,6 +178,7 @@ def session_s(img, out, want):
         want(t.read(F.F_ROOM, 8) == ROOM21 and t.read(SOMA_S, 8) == 1, "S: not Soma in room 21 (room %d)",
              t.read(F.F_ROOM, 8))
         r["enemy_id"] = t.read(ENEMY + 0x1D, 8)
+        r["area"] = t.read(0x0300002C, 8)           # mf gCurrentArea (round 5: the station's elements by area)
         r["bal"] = {"str": t.read(BAL + 4, 16), "int": t.read(BAL + 6, 16)}
         d0 = t.read(CMB + 0x0E, 16)
         r["S"] = throw_held(t, SPEAR, 40)
@@ -208,22 +211,35 @@ def judge(res, rd, want):
     fig = {k: m_fig * wn[k] / wn[SPEAR] for k in wn}
     res["rule"] = {"multipliers": mult, "aria_x16": wn, "figure": fig}
     sp = s.get("S", [])
-    # round 4 (E15, m8-soma-engine-r4.md 2): the spear held on the sprite meets it again every 21 frames, as Aria's;
-    # each hit takes the missile's figure
-    want(sp and all(h[1] == m_fig for h in sp) and all(b[0] - a[0] == 21 for a, b in zip(sp, sp[1:])),
-         "S: the spear took %r from the Zebesian; Samus's missile took %d (a hit, again every 21 frames)", sp, m_fig)
+    # round 5 (m11-soma-elements.md): each soul's figure then takes the station's elements by Aria's rule (the
+    # lead's table for the room's area and the Zebesian, the soul's elements read in Aria's ROM): the spear's Slash on
+    # a Space Pirate in Sector 1 meets its Sword weakness (x1.25), the Slime has none, Mandragora's Flame meets nothing
+    ea = E.Aria()
+    ew, er = E.table(s.get("area", 1), ZEBESIAN_GROUND)
+    elx = {k: E.rule(K * 1000, ea.red_el(k), ew, er)[0] / (K * 1000) for k in (SPEAR, SLIME, MANDRAGORA)}
+    res["elements"] = {"area": s.get("area"), "weak": ew, "resists": er, "x": elx}
+    sp_fig = m_fig * elx[SPEAR]
 
     def near(v, x):
         return math.floor(x) <= v <= math.ceil(x)
 
+    # round 4 (E15, m8-soma-engine-r4.md 2): the spear held on the sprite meets it again every 21 frames, as Aria's;
+    # each hit takes the missile's figure (by the elements: rounded down or up, the remainder kept)
+    want(sp and all(near(h[1], sp_fig) for h in sp) and abs(sum(h[1] for h in sp) - len(sp) * sp_fig) < 1
+         and all(b[0] - a[0] == 21 for a, b in zip(sp, sp[1:])),
+         "S: the spear took %r from the Zebesian; Samus's missile took %d, by the elements %.2f (a hit, again every 21 "
+         "frames)", sp, m_fig, sp_fig)
+
     sl = s.get("R", [])
-    want(len(sl) >= 3 and all(near(v, fig[SLIME]) for _, v in sl)
-         and abs(sum(v for _, v in sl) - len(sl) * fig[SLIME]) < 1,
-         "R: the Slime's hits %r; each should be %.2f (the missile's %d x %d / %d), rounded down or up", sl,
-         fig[SLIME], m_fig, wn[SLIME], wn[SPEAR])
+    sf = fig[SLIME] * elx[SLIME]
+    want(len(sl) >= 3 and all(near(v, sf) for _, v in sl)
+         and abs(sum(v for _, v in sl) - len(sl) * sf) < 1,
+         "R: the Slime's hits %r; each should be %.2f (the missile's %d x %d / %d, by the elements), rounded down or "
+         "up", sl, sf, m_fig, wn[SLIME], wn[SPEAR])
     md = s.get("D", [])
-    want(len(md) == 1 and md[0][1] == 50,
-         "D: Mandragora's hits %r; one of 50 (Fusion's power bomb) wanted", md)
+    mdw = int(50 * elx[MANDRAGORA])
+    want(len(md) == 1 and md[0][1] == mdw,
+         "D: Mandragora's hits %r; one of %d (Fusion's power bomb's 50, by the elements) wanted", md, mdw)
 
 
 def soma_redsouls(check="soma-redsouls", base=None):

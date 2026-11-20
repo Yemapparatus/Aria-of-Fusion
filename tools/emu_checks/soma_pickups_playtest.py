@@ -44,7 +44,7 @@ import struct
 from . import _common as C
 from . import adventure_play as AP
 from . import soma_quarantine_bay as Q
-from .soma_pickups import box_model, box_text, SEED, PK, REC
+from .soma_pickups import box_model, box_text, SEED, PK, REC, strike
 from .soma_pickups_major import core_x, MISC_MAJORS, SPRITES, SPR, expected_bytes
 
 import soma_pickups as SP  # noqa: E402
@@ -182,10 +182,9 @@ def canister_step(t, out, want, spot, things, names, tag):
     r = {"loaded": Q.load_room_from(t, area, door)}
     want(r["loaded"] == [area, room], "%s: not in room %d/%d: %r", tag, area, room, r["loaded"])
     rec0 = rec(t)
-    for _ in range(3):
-        t.write(Q.F_X, 16, x * 64 + 32)
-        t.write(Q.F_Y, 16, (y + 1) * 64 - 1)
-        t.run(1)
+    r["strike"] = strike(t, x, y)                 # round 5: on it (the touch refused), then his swing
+    want(not r["strike"]["touched"] and r["strike"]["refused"] > 0, "%s: taken by his touch, or the touch not "
+         "refused: %r", tag, r["strike"])
     r["touched"], r["closed"], r["text"] = take(t, 120, lambda f: "none", os.path.join(out, "2-%s-box.png" % tag))
     t.run(10)
     r["record"] = diff(rec0, rec(t))

@@ -6,7 +6,8 @@ ricochet").
 
 The soma-combat lab's image (hero units, hero-probe): New as Soma, the soul given and equipped in his player block.
 
-MODE=door  SOUL=slime|spear|mandragora|buer|ghost|bat|armor|panther [TURN=1]: a hand-over to the Dance Hall's
+MODE=door  SOUL=slime|spear|mandragora|buer|ghost|bat|armor|panther|<a red soul's name in Aria, as red_soul.py takes it:
+           "Merman", "Axe Armor" ...> [TURN=1]: a hand-over to the Dance Hall's
            transition room 03-23 (arrival 0x8001, its right edge, the crossing to the station; its left door 0 to 03-13 is an ordinary Aria door in
            the lab's links), a walk LEFT to x < GO (default 60); a red soul is thrown (TURN=1: facing right first, so
            that it flies away from the door), a blue soul switched on with R (held with LEFT for the held souls); then
@@ -218,8 +219,13 @@ def main():
     mode = os.environ.get("MODE", "door")
     soul = os.environ.get("SOUL", "slime")
     tag = os.environ.get("TAG", mode + "-" + soul)
-    lab = L.Lab("souldoor-" + tag, None, variant="lab-spear")
+    lab = L.Lab("souldoor-" + tag.replace(" ", "-"), None, variant="lab-spear")
     names = {fn_addr(k): v for k, v in NAMES.items()}
+    if soul not in RED and soul not in BLUE:    # round 5: any red soul by Aria's own name (the equipped byte is n + 1)
+        sys.path.insert(0, os.path.join(HERE, "..", "soma-souls"))
+        from red_soul import string
+        img = open(lab.img, "rb").read()
+        RED[soul] = [string(img, lab.delta, 0xE3 + i) for i in range(55)].index(soul) + 1
     t = lab.t
     out = {"mode": mode, "soul": soul, "env": {k: v for k, v in os.environ.items() if k in (
         "TURN", "GO", "WAIT", "POKE", "RX", "SETTLE", "FRAMES", "SCRIPT", "POKEREL")}}

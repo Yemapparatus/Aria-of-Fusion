@@ -378,3 +378,129 @@ in his START menu. VERIFIED unless marked.
 - `make samus-mode` SHA-1 3e46d01d779930c8628dd77dc95a3fbd1af32125, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` e370e652e142540698d47ec20794ecb352a3a31d, unchanged (the vanilla base never had the page).
 - Nobody has played it.
+
+## 9. Round 5, lane M2: the lead's notes of 2026-11-20
+
+The lead played round 4's image (`00-lead-directives.md`, 2026-11-20). The notes about his menu and the Doppelganger
+went to this lane; the Doppelganger's two are in `m10-doppelganger.md` 10. Check `soma-menu-r5`
+(`tools/emu_checks/soma_menu_r5.py`). VERIFIED unless marked; addresses vanilla.
+
+### 9.1 "If you access the pause menu in Soma's landing pose, the sound doesn't work": lane E's
+
+Agreed with lane E (round 5, engine) that the repair is theirs, once: their commit 17b83b1 on `claude/r5-engine-ac1797`
+(`m8-soma-engine-r5.md` 9) sends his menu's sounds to Fusion's group 5, the one Fusion's own pause screen plays its
+sounds on, with check `soma-fixes-1118` step pause and mutation `menusnd`. This lane measured the same cause from the
+menu's side (spike `tools/spikes/soma-menu/menu_audio.py`, the playtest image, Main Deck room 8, with the tracer's
+audio recording), on this branch, before lane E's commit:
+
+- Fusion's accepted pause lowers the music (`ProcessPauseButtonPress` -> `LowerMusicVolume` -> `DecreaseMusicVolume`
+  -> `unk_3190(0)`, mf `process_pause_press.c`, `sound_event.c`, `music_wrappers.c`, read), which **parks** every
+  track group of mask 0x4D (0 or 1, 2, 3, 6) that is playing: its channels backed up, `unk_1E` bit 0 set, and
+  nothing starts on it until the unpause. His jump (185), landing (187), hit (179), back-dash (169) and slide (189)
+  play on group 2 (Aria players 4 and 5), and so did every sound of his menu (player 5).
+- Paused on his landing sound's first frame: group 2 parked with the landing's header, and DOWN on the main page lost
+  its 0xF1 (sound.c's lost count 1; audio RMS 249, the room's own 266).
+- **The same took the consumables' sound** ("No sound when consuming consumables in the menu"): a hit's sound (179)
+  lasts 19 frames; paused 10 frames after it, a Potion's 0xF8 was lost (RMS 295), where a pause in quiet plays it
+  (RMS 2475 over 40 frames; group 2 busy 37 frames). How long each lasts on the station: 179 19, 185 14, 187 11,
+  169 23, 189 41 frames. So a pause right after a hit, a jump, a landing, a back-dash or a slide left his whole menu
+  silent; drinking a Potion after being hit is the case where that is heard. Lane E's routing removes it for all of
+  them (INFERRED: their group is never parked; not run on the merged code here).
+
+### 9.2 Heard: the Potion in a quiet pause
+
+VERIFIED in 9.1's spike: in a pause that does not follow one of his group-2 sounds, ITEM USE's A on a Potion starts
+0xF8 on group 2 and it is heard (audio RMS 2475 against the room's 266, group 2 busy 37 frames); the check `soma-menu`
+step item already asks for 0xF8 as the song started. So the consumables' silence was 9.1's cause, not the menu's item
+code.
+
+### 9.3 Aria's sound for an item: its rule, and the one difference
+
+Aria's item use (sub_0804B36C, read) plays **0xF8 after any item it was asked to use, used or not**, except an item
+of type 3 (Rotten Meat, item 23; Spoiled Milk, 24: they hurt him unless his player block's +4 has bit 0x100000 set),
+after which it plays **0x198** (his voice, Aria player 6) and **0xEF**; its caller (sub_0804B808, read) plays 0xEF
+when nothing was used. All of 0xEF-0xF8 are player 5, one track, priority 100 (Aria's song table, read), so on
+player 5 the caller's 0xEF takes 0xF8's place: heard is 0xF8 when used and 0xEF when not, and for type 3 the voice and
+0xEF together. His menu played 0xF8 when used and 0xEF when not, as heard in Aria (VERIFIED by audio, 9.2), but 0xF8 for Rotten Meat and Spoiled
+Milk. Now `item_use` (`amenu.c`) plays Aria's: the voice through `soma_snd_voice` (`sound.c`, new: a song on its own
+Aria player's group, 0x198 on group 7, his voices') and 0xEF through the menu's own `soma_snd_menu`, so both are
+heard as in Aria. Check step `rotten` compares the songs with the immediates of the image's copy of sub_0804B36C
+(0x0804B472 `movs r0, #0xCC; lsls r0, r0, #1`, 0x0804B47A `movs r0, #0xEF`, 0x0804B482 `movs r0, #0xF8`).
+In a pause group 7 is one of the groups Fusion lowers with the music (0, 1, 7), so the voice is quieter there than
+Aria's (INFERRED from mf `DecreaseMusicVolume`; not measured).
+
+### 9.4 "Is rune ring working? IT didn't seem to grant increased MP regeneration speed": it was not
+
+**Aria, measured** (spike `tools/spikes/soma-menu/rune_ring.py`: the soma-combat lab, New as Soma, castle arrival
+0x8001, MP 0 of 200, 400 frames standing): no accessory, **1 MP every 64 frames**; the Rune Ring (accessory byte 0x29)
+written into +0x11, **1 every 16**; the ring equipped through Aria's own EQUIP page, 1 every 16 again: Aria reads the
+worn byte every frame. The tracer's store watch on the MP word named the writer, sub_08022028 (MP + n, held at the
+maximum), called from the routine at 0x08021B88-0x08021C2C (read): while status bit 1 is set MP drains instead; else
+`accessory == 0x29 ? (frame & 0x0F) == 0 : (frame & 0x3F) == 0` gives 1; then, with the Chaos Ring (0x2C), MP is set
+to the maximum.
+
+**The station before**: `combat.c` `sc_mp_regen` gave 1 every 64 frames whatever he wore. **Now** 1 every 16 with the
+Rune Ring worn (his record's +0x11 is 0x29), as Aria's. Check step `rune` (the Rune Ring worn, MP 0, 160 frames: one
+MP every 16; none worn, 200 frames: every 64; the 16 and 64 from the immediates of the image's copy of Aria's routine,
+0x08021BE2 `cmp r0, #0x29`, 0x08021C04 `movs r0, #0x0F`, 0x08021BEA `movs r0, #0x3F`). Mutation `rune`
+(`SC_MUT_NO_RUNE`, as before) fails it.
+
+### 9.5 Checks and mutations
+
+`soma-menu-r5` steps `rotten` and `rune` here (its `hud`, `select` and `equip` are the Doppelganger's,
+`m10-doppelganger.md` 10). Each mutation fails its own step (VERIFIED, run here):
+
+| Mutation | Define | Fails |
+|---|---|---|
+| `rotten` | SOMA_MUT_ITEM_SND_F8 (0xF8 for every item used, as before) | soma-menu-r5 rotten only |
+| `rune` | SC_MUT_NO_RUNE (the ring does nothing, as before) | soma-menu-r5 rune only |
+
+### 9.6 Other checks changed, and why
+
+The first suite run on this lane's code (`make test JOBS=6`) failed six checks that pass on the base (4686185; VERIFIED
+by running them in a scratch worktree of it):
+
+- `soma-combat` and `-mars-demo`, step D: it counts any OAM entry on the power-bomb counter's tiles (0x5A, 0x5B, 0x7A,
+  0x7B) as her counter shown; the Doppelganger's mark is an 8 x 8 on tile 0x7A (`m10-doppelganger.md` 10.1). The step
+  now leaves out exactly that entry (8 x 8, tile 0x7A, at (0x55, 6)); her counter's own 16 x 16 entry on 0x5A is
+  still caught.
+- `soma-reds`, `soma-reds-thrower` (step 0) and `soma-souls-red` (steps B and M), lane O's: an MP cost one short (a
+  regeneration tick between the throw's MP read and its next frame) and palette row 2 tinted on the read frame (his
+  invincibility flash). Both are phases of frame counters reached after the walk to room 21, which lags on some
+  frames on this base. Bisected by builds of this lane's code: with the mark compiled out they pass; with the mark's
+  code linked in but never run (its block behind an impossible test) they fail. So it is **where the unit's code
+  lands**, not what the mark costs a frame: the same sensitivity as `soma-weapon-gfx-mars-demo` (section 2). The three
+  sessions now pin his frame count (0x0300601C) and Fusion's gFrameCounter8Bit (0x03000BE5) after the walk to the
+  values they had there on the base (157 and 8, read by running the base's checks), `soma_souls_red.pin_phase`, so
+  their windows no longer depend on the walk's lag. VERIFIED: all six (with the `-mars-demo` variants) pass on this
+  lane's code, and the three pinned checks pass on the base's image too.
+- `soma-water` failed once in the same run (the walk in Sector 4 room 23) and passed in every run after it, with the
+  mark's glyph drawn only when it changes (`hud.c`); not bisected further.
+- `soma-boss-charge` passed in that run and failed in the second (its bot did not finish the Charge Core-X's eye in
+  3,000 frames), on code that differed only by that `hud.c` change: the same placement sensitivity. Lane E met it
+  this round and replaced the bot's fixed cadence with `range_bot`, every choice from where he and the eye are (their
+  260560b, `m8-soma-engine-r5.md` 2.2). Their `tools/emu_checks/soma_boss.py` is taken here byte for byte (it is the
+  only commit of theirs to touch it), so the merge sees the same file on both sides. VERIFIED: the module's seven
+  checks pass here with it.
+
+### 9.7 Not done, and found on the way
+
+- **The Chaos Ring** (accessory 0x2C) refills his MP to the maximum every frame in Aria (the same routine, read); the
+  station does not. Not one of the lead's notes: reported, not built.
+- **Status bit 1** (an ailment) drains MP in Aria instead of regenerating it (read); the station gives no ailment and
+  ignores one brought from the castle there (section 7.3). Not built.
+- Spoiled Milk's and Rotten Meat's voice in a pause plays lowered with the music (9.3).
+- Not run on hardware; mGBA 0.10.5 only. Nobody has played it.
+
+### 9.8 State at the commit
+
+- `soma-menu-r5` and `doppel-castle-r5` PASS; their six mutations each FAIL at their own steps (`m10-doppelganger.md`
+  10.3 and 9.5 here; VERIFIED, run here).
+- The suite (`make test JOBS=6`, laptop load 30-55 from the other lanes' suites): 222 unit tests OK; 280 of 282
+  emulator checks PASS; `soma-combat` stopped with "tracer exited" (the wall-clock limit under that load) and PASSes
+  run again alone; `soma-boss-charge` FAILed (9.6) and PASSes with lane E's bot, with the rest of its module
+  (VERIFIED). No source changed after that run but one comment in `hud.c` (the images byte-identical before and after
+  it: `make samus-mode` fe1be2da3f34a5ea708c9eb5288b86b060c6277c, `make demo`
+  7f11ca721c19adfd431782e789854589d9bce395).
+- `make guards`: every guard ok, `doppel-equip-init`, `doppel-equip-update` and `doppel-hud` among them (VERIFIED).
+- Not merged with lane E's branch here (their sound routing is what repairs 9.1); nobody has played it.

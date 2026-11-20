@@ -28,7 +28,7 @@ soma-combat             vanilla Fusion base        soma-combat-mars-demo   the M
      power-bomb counter, and the MP tiles do not change when her missile count does.
   E  With no red soul in his record (the byte written 0) UP+B on the station throws nothing and costs nothing (since
      m8-soma-mode.md 45 it swings his weapon there, as Aria does: soma-faults U); with a soul the unit does not have
-     yet (Ukoback, 28; the Bat, 2, until lane O's round 3 built it) it does nothing.
+     yet (Weretiger, 36; Ukoback, 28, until lane O4 and the Bat, 2, until lane O's round 3 built them) it does nothing.
   F  Ownership: every chip store of the session from a known writer into its own rows.
 
 Mutations (SOMA_COMBAT_MUTATE, each a build define of the unit; the check must fail):
@@ -518,7 +518,11 @@ def soma_combat(check="soma-combat", base=None):
                 pr = t.mem(PROJ, 16 * 0x20)
                 proj_seen += sum(1 for i in range(16) if pr[i * 0x20] & 1)
                 whl_seen += t.read(SAMUS + 8, 8)
-                pb_oam += sum(1 for o in oam_entries(t.mem(OAM, 1024)) if o["tile"] in (0x5A, 0x5B, 0x7A, 0x7B))
+                # (round 5, m10-doppelganger.md 10.1: the Doppelganger's mark is one 8 x 8 entry on tile 0x7A at
+                # (0x55, 6), not her counter, whose 16 x 16 entry Fusion puts at (0x54, 2) on tile 0x5A)
+                pb_oam += sum(1 for o in oam_entries(t.mem(OAM, 1024)) if o["tile"] in (0x5A, 0x5B, 0x7A, 0x7B)
+                              and not (o["tile"] == 0x7A and o["shape"] == 0 and o["size"] == 0
+                                       and (o["x"], o["y"]) == (0x55, 6)))
             d_rows.append((keys, bytes(t.mem(G_EQUIPMENT, 16)).hex()))
         t.keys("none")
         t.shot(os.path.join(out, "D-after-controls.png"))
@@ -546,7 +550,7 @@ def soma_combat(check="soma-combat", base=None):
 
         # ---- E. no soul, and a soul the unit does not have
         e_res = {}
-        for label, soul in (("none", 0), ("not-built", 28)):    # lane O, round 3: Ukoback (the Bat, 2, is built)
+        for label, soul in (("none", 0), ("not-built", 36)):    # Weretiger (lane O4 built Ukoback, 28: 40.13)
             blk = bytearray(blocks[KNIFE])
             blk[0x0D] = soul
             if soul:
