@@ -2025,3 +2025,201 @@ closes again within seconds). Legs `p11*` in `tools/spikes/soma-pickups/walk.py`
     New the seed reaches Zazabi and 106 rows before Mega-X (29.2);
   - the walker's list by owner (30.2): lane O2 the kick on beam blocks; lane P its jump, slide-drop, throw and 2/5's
     jumps; lane E the damage at level 1.
+
+## 32. Round 5's notes: a canister breaks by his hit, not by his touch
+
+The lead's note of 2026-11-20 (`00-lead-directives.md`): "Canisters break by touch, ideally they would break by hit";
+the directives' reading: "Canisters break by a hit (his swing, thrown weapons and souls), not by touch." None of round
+5's other branches touched it (VERIFIED: their diffs from 2e543ba searched).
+
+### 32.1 Read first
+
+- **Fusion's tank touch** (mf `BgClipCheckTouchingTransitionOrTank`, 0x0806C138, read; disassembled on the bare MARS
+  base, VERIFIED): four probe points of his body (Samus's); a tank block's behaviour picks a room slot from MARS's
+  table (0x083C93F0: behaviours 0x24, 0x25, 0x26 slots 2, 1, 3, the same for 0x2A-0x2C, none for 0x27-0x29; read on
+  both MARS bases); then `MinimapCheckIsTileVisited` (the call at 0x0806C3B0, the same eight bytes on all three
+  bases); then `gCollectingTank`, `LastTankCollected`, MARS's `ObtainMinorLocation` (lane P's `soma-pk-tank`), the
+  time stop (96) and MARS's box (`SpriteSpawnPrimary(0x21, ...)` at 0x0806C446, its message from `LastAbility`).
+- A **revealed hidden tank** is a tilemap clip value (0x801C + its slot, MARS's `RevealTank`), whose behaviour comes
+  from Fusion's `sClipdataTilemapBehaviorTypes` (0x083BE3A0: 0x1C-0x1E are 0x25, 0x24, 0x26; read on all three bases).
+- **His attacks on blocks** all go through Fusion's `ClipdataProcess` with an action (read: `soma.c`, `combat.c`,
+  `reds.c`, `souls.c`): a beam's (his swing's cells and points; lane O2's dive kick), a missile's (spears, thrown red
+  souls), a bomb's (Buer's wheels), a Power Bomb's (Mandragora, Bomber Armor), the speed booster's (Black Panther's
+  dash, Hippogryph's rise) and the Screw Attack's (the Giant Ghost's body). His swing's own box (`weapons.c`
+  `struct Ws`) passes to Fusion only the cells that hold a block, so the air cell of a canister's upper half is not.
+
+### 32.2 Built (`src/soma/pickups.c`, patch `soma-pk-touch`; `numbers.h`, a line each in `reds.c`, `souls.c`, `soma.c`)
+
+- **The touch:** `soma-pk-touch` puts `soma_pk_touch` in place of the visited test: the same call, but no for the spot
+  block of a standing canister of his (a canister spot of the seed while he is the hero, not broken, its block a tank
+  MARS's touch would take). An item, weapon or armour spot (Aria's icon, not a canister) is still taken by the touch.
+- **The hit:** `numbers.h` renames the unit's `sa_ClipdataProcess` to `soma_pk_clip` in images with `SOMA_PICKUPS`
+  (`reds.c` and `souls.c` now include it): a call with a beam's, bomb's, missile's or Power Bomb's action on either of
+  a standing canister's two blocks (its spot and the one above: it stands 16 x 32 on the spot's foot, P12) strikes
+  it; so does his swing's live box overlapping them. **Reading** (mine): the speed booster's and the Screw Attack's
+  actions are his body (Black Panther, Hippogryph, the Giant Ghost), a touch, so they do not.
+- **The taking,** at the start of his next update (`soma.c` `soma_update` calls `soma_pk_step`, marked lane P), where
+  his touch's taking ran before: what MARS's touch does from 0x0806C3B8 on, with the spot's block, unless a tank is
+  being taken or the room bars it; the box spawned as MARS spawns it. **Reading:** the visited test is not asked (he
+  can strike what is on the screen before he has walked into its map tile). The box's text comes once the break's
+  preparation is done (P7's `cb_prep`, about five frames) and his record's commit to the kernel on the first frame
+  after his attack (from his update or his draw, one a frame); whatever is left is done when MARS's box draws its text
+  or goes away, so an exit always stores what he took. Measured (`soma-canister-break`'s late frames): all at once on
+  a frame of his attack Fusion ran one frame late; so did the commit alone on the frame after, and the text of five
+  names during the preparation; with the touch (the mutation `touch`) none.
+- **The souls leave** away from where he is (Aria's rule, `cvaos sub_0804459C`) when he struck it from further than
+  HIT_REACH (40 px); nearer, as before (HIT_REACH behind him along his facing, 16.3).
+- **RAM:** `struct Ht`, IWRAM 0x03006520-0x03006534 (lane P's round-2 reserve after `struct Cn`). `make demo` unchanged.
+
+### 32.3 Checked
+
+Every check that took a canister by walking onto it now strikes it (`emu_checks/soma_pickups.py` `strike`: three
+frames on its spot, which must not take it, then a block beside it, facing it, and B; the walker's `tank` goal and
+`soma-quarantine-bay` swing once he has stood three frames in its block). **`soma-canister-break`**: Main Deck room
+73's canister taken by his swing (`struct Ht`: by his swing's box) after six refused touches; Sector 1 room 52's by
+the Winged Skeleton's spear thrown from two blocks off (by a block test of his with a missile's action); both breaks,
+puffs, souls, songs and boxes judged as before. **`soma-canisters-a`, `-b`**: all 23 canisters taken by his swing,
+none by his touch; the sign step kills facing away from the canister. `soma-pickups-playtest`, `soma-pickup-box`,
+`soma-quarantine-bay`, `soma-walk`: as before, by the swing. **Mutations** (VERIFIED, run, each FAIL): `touch`
+(`SOMA_MUT_PK_TOUCH`: taken by his touch, a hit does nothing, as before round 5) in `soma-canisters-a` (25 problems:
+every canister taken by his touch) and in `soma-canister-break` (6: Main Deck 73's taken by the touch, Sector 1 room
+52's not by the spear).
+
+### 32.4 For the lead
+
+- **Readings:** Black Panther's dash, Hippogryph's rise and the Giant Ghost's body (his body) do not break a canister;
+  the map's visited test is not asked of a hit; the canister breaks on the frame after the hit (his next update).
+
+## 33. Round 5's notes: Galamoth at work once got
+
+The lead: "Galamoth needed to be unequipped and re-equipped after getting it to get it to work". Read: Galamoth's flag
+(`soma.c` `struct Water` +1, which `life.c`'s protection and `xpar.c`'s blue X read) is set by `combat.c` `sc_resolve`
+at the arrival and when his page closes after a change; a pickup made the soul his and switched it on (Aria's own
+rule, `give`) and worked out his abilities again (`soma_hero_abilities`), but not that flag (VERIFIED, read). Built:
+`combat.c` `sc_galamoth` (only with `SOMA_PICKUPS`, so `make demo` is unchanged), called by `give_all` when an ability
+soul came: the flag from the record as `sc_resolve` reads it, nothing else of what he wears.
+
+**Checked** (`soma-pickup-box` step `galamoth`, VERIFIED, run): Galamoth got at Mega-X's Core-X (MARS's major path),
+the box closed, his page never opened: the flag 1, and 60 frames of heat (the room's effect poked as `soma-hazard` does)
+take nothing. **Mutation** `late` (`SOMA_MUT_PK_GALAMOTH_LATE`: the flag only from his page, as before): the flag 0,
+the heat took 18 HP in 6 ticks; FAIL (VERIFIED).
+
+## 34. Round 5's notes: Sector 5's Kagos gone with Mandragora
+
+The lead: "The Kagos in Sector 5 are supposed to be gone if you have Mandragora (PBs)". Read first, as the coordinating
+session asked, the rule for Samus with Power Bombs (VERIFIED, read in `ref/mf`, `ref/mars-fusion-asm` and the room data
+of both bases; a scratch script printed the rooms' placements, nothing kept):
+
+- Fusion picks a room's sprite data by its events, the second first. **Sector 5 room 24**: its default data places two
+  Kagos ((9, 17) properties 0x02, (9, 30) 0x12), its first (event 0x3A, the Ice Missile download) one ((9, 30)), its
+  second (**event 0x42, the Power Bomb download**) none (sprite set 58). Room 8's and room 9's data change with 0x42
+  too, without Kagos; on MARS's base room 9 has no event data.
+- **MARS answers event 0x42 from her Power Bombs** (`room-states.s` `@@case_42`: `PermanentUpgrades`' Power Bomb bit).
+  Vanilla Fusion also takes Save Station South's door 0x2D to room 40 (one Kago) instead of room 39 on 0x42 (mf
+  `connection_data.c`; MARS's `room-states.s`: "S5-27 => S5-28"); MARS removed that (`room-27-28.s`: the door a
+  plain hatch), so **room 39's Kagos stay for her with Power Bombs**.
+- A Kago is hurt only by the Speed Booster and the Screw Attack (and frozen) (mf `sprite_data.c`): a Power Bomb does
+  not kill one. So "gone" is room 24's second data.
+
+Built: `soma-pk-event` answers event 0x42 too, while Soma is the hero with a valid record: 1 once his record owns
+Mandragora (red soul 37), else 0; MARS's own answer for her. **Readings:** owning Mandragora (not equipping it), as
+round 4 read petrification; Bomber Armor, which also breaks Power Bomb blocks (29.1), does not count (the lead named
+Mandragora); room 39's Kagos stay, as MARS's do for her.
+
+**Checked** (`soma-kago`, VERIFIED, run): room 24 loaded by Fusion's own room load: Kagos there without Mandragora (the
+default data places two; one is seen spawned), none with Mandragora, none with Mandragora and Catoblepas (the second
+data wins over petrification); room 39 and room 24 with the petrifying souls as round 4. **Mutation** `pb`
+(`SOMA_MUT_PK_KAGO_PB`: MARS's answer, her Power Bombs): room 24 keeps its Kago with Mandragora; FAIL (VERIFIED).
+
+## 35. Round 5's notes: the slide breaking beam blocks, in the logic
+
+The lead: "Make slide break beam-breakable blocks"; lane E builds the move and the logic counts it once lane E says it
+is built. **Lane E built it** (eada874 on `claude/r5-engine-ac1797`, not yet merged: `combat.c` `sc_slide_blocks`, the
+beam blocks of any kind, mf behaviours 16-21 and 27-31, a frame's slide ahead of his front edge at his feet's row; other
+blocks stay walls; its check `soma-fixes-1118` step `slide`, mutation `slide`) and said so on 2026-11-20, so
+`tools/soma_logic.py` has `SLIDE_BREAKS = True` (the commit after 35b5402).
+
+- **Measured first** (`tools/spikes/soma-pickups/tunnel.py`, VERIFIED, run): Main Deck room 14's only way across is a
+  one-block passage six blocks up through a pillar, with two beam blocks two and three blocks in. Held in the air at
+  its mouth facing it, one swing of the Knife (his weakest weapon) broke both; the Winged Skeleton's spear broke both
+  from there and from a block further back.
+- **The rule:** a beam block met sliding in a one-block passage is passed by any hit when a place with room for him
+  upright lies within `SWING_REACH` (3) blocks back along the row; deeper, by his slide once built (Skeleton Blaze;
+  the Giant Bat's form is not a slide), by Buer's wheels or by the Giant Ghost's body (Fusion breaks a beam block with
+  a bomb's or the Screw Attack's action as with any other: mf `block.c` `BlockCheckClipdataAction`, read).
+- **What it says of the seed** (VERIFIED, run, with `SLIDE_BREAKS` False and True): unchanged: 44 rows before Mega-X,
+  the same three heavy weapons (rows 46, 53, 55); 45 in the whole game; the tube's ends as in 29.3. The passages the
+  model meets are opened by the Knife's reach, Buer or the Giant Ghost as well. (Without those, Sector 3 rooms 3 and 6
+  hold beam blocks too deep for a swing; the slide now opens them.)
+- **Tests** (`tools/tests/test_soma_logic.py`, three new): a beam block five blocks into a passage needs the slide once
+  built; one three blocks in is a swing's; the slide needs Skeleton Blaze and `SLIDE_BREAKS`. Against 04ce25c's
+  `soma_logic.py` (before these notes) all three fail (VERIFIED).
+
+## 36. Round 5's notes: every soul's text in one banner
+
+The lead: "Can you shrink the text to fit it in one banner or does it have to be two banners sometimes?"
+
+### 36.1 Measured first (Aria's fonts read from the ROM; VERIFIED)
+
+Aria's small font (its menu lists': 8 rows a glyph, a space 4 px, "a" 6) is as wide as its large one and narrower than
+Fusion's (a space 6, "a" 8). Every description of the 120 souls fits two rows of 224 px in it, keeping Aria's line
+breaks or not; so do every item's, weapon's and armour's (137). Of the souls, 65 already fit Fusion's box (the name and
+one line) and stay as they were; 55 went to a second page: in the small font 43 take one row, 12 two. Items, weapons
+and armour: 79 as they were, 46 one row, 11 two. The widest row is 223 px (Devil; Gold Ring). Sector 3 room 35's
+canister, whose five names Fusion's font cut to four and " +1", fits in three small rows. **None needs a second banner.**
+
+### 36.2 Built (`src/soma/pickups.c` `small_line`, `srows`, `srow`; `tools/soma_pickups.py` `box_small`, `small_pixels`)
+
+- Text that Fusion's font would put on a second page (one thing's description) or cut short (a canister's names) is
+  drawn in Aria's small font: two rows of 8 px in each 16 px line of the box, each row centred and word-wrapped to
+  224 px, one row in the line's middle; the glyphs in colour 2 (Fusion's glyph body) with a shadow one pixel right and
+  down in colour 3 (its outline's), on the fill. One thing: its name stays on the first line in Fusion's font, the
+  whole description small in the second. A canister: every name, small, over both lines. Drawn into Fusion's line
+  buffers when MARS's `RenderMessage` comes to that line, which then draws an empty one. No OBJ tiles, rows or RAM
+  beyond `struct Ht` +0xE, +0xF.
+- **Reading** (mine, for the lead): only what does not fit is made small; what fits stays in Fusion's font (the name
+  always). The other way, every description small, is one line.
+
+### 36.3 Checked (`soma-pickup-box`, VERIFIED, run)
+
+Every box is one page. The Sherman Ring's ("Increases experience points when you walk" / "wearing this ring.") and
+Galamoth's ("Resist the effects of cold and heat", one row) descriptions are drawn small (`struct Ht` +0xE 1): the
+box's OBJ tiles for the second line hold, pixel for pixel, what `tools/soma_pickups.py small_pixels` draws from the
+ROM's small font; the line's tag is 0; Malphas's fits and stays in Fusion's font (0). A new spot, `five`: Sector 3 room
+35's canister, all five names small over both lines ("Giant Skeleton, Quezlcoatl, Gladiator" / "Manticore, Demon
+Lord"), every pixel of both lines as modelled. The other checks that read the box read the same logical lines from
+`TX` as before. **Mutation** `two` (`SOMA_MUT_PK_TWO_BANNERS`: a second page, names cut, as before): the ring's box two
+pages, Galamoth's two, the five names cut to four and " +1"; FAIL (VERIFIED, 12 problems).
+
+### 36.4 For the lead
+
+**None of the souls' texts needs a second banner now** (nor any item's, weapon's or armour's): the 55 souls'
+descriptions that took two pages fit the second line in Aria's small font (43 in one row, 12 in two rows of 224 px;
+the widest row 223 px), and the one canister whose names were cut shows all five.
+
+## 37. Round 5's notes: lane P's state at the commit
+
+- **Pieces** (the lead's notes of 2026-11-20, each with its check step and mutation, VERIFIED): canisters break by his
+  hit (32: `soma-canister-break`, `soma-canisters-a`, `-b`; mutation `touch`); Galamoth at work once got (33:
+  `soma-pickup-box` step `galamoth`; `late`); room 24's Kagos gone with Mandragora (34: `soma-kago`; `pb`); the slide in
+  the logic, counted since lane E built it (35: three unit tests, all failing against 04ce25c); every soul's
+  text in one banner (36: `soma-pickup-box`; `two`).
+- **The suite** in the lane's worktree, `make test JOBS=10` (other lanes' suites running, load average 45-65): **238 unit
+  tests OK** (3 new in `tests/test_soma_logic.py`); **280 emulator checks PASS**, 279 in the run and `fusion-elevator`
+  on a rerun (its runner hit the wall-clock limit under the load; it builds neither the hero units nor the pickups)
+  (VERIFIED, run). No emulator check added (steps and spots added to `soma-canister-break`, `soma-canisters-a`, `-b`,
+  `soma-pickup-box`, `soma-kago`, `soma-quarantine-bay`); the count lines are lane I's. The five new mutations were
+  run again on the final build: each FAIL (VERIFIED).
+- **Images** (VERIFIED, built at the commit): `make samus-mode` a10033d530145d119773864571dd38b6c33ccd0f; `make demo`
+  0c45ac0da21f1e0e33e4d82e457bbb01d0e6c373, unchanged (every change is inside `#ifdef SOMA_PICKUPS` or in the checks).
+- **RAM**: IWRAM 0x03006520-0x03006534 (`struct Ht`, lane P's own reserve). The coordinating session's
+  0x03006DA0-0x03006DBF is not used.
+- **For lane I at the merges**: `numbers.h` renames `sa_ClipdataProcess` under `SOMA_PICKUPS`, and `reds.c` and `souls.c`
+  now include `numbers.h` (a line each; a new file that acts on blocks should include it too); `soma.c` calls
+  `soma_pk_step` before `sc_tick`; patch `soma-pk-touch`; a lane whose check walks onto a canister must swing at it
+  (`emu_checks/soma_pickups.py` `strike`); `soma_logic.py` `SLIDE_BREAKS` is True (lane E's eada874, to be merged
+  with it). Notes: `lane-P-r5.md` in the shared notes folder.
+- **For the lead**: the Readings of 32.4 (his body's souls do not break a canister; the hit is not asked the map's
+  visited test; the break the frame after the hit), 34 (owning Mandragora; Bomber Armor not counted; room 39's Kagos
+  stay, as MARS's for her) and 36.2 (only what does not fit is made small); none of the souls' texts needs a second
+  banner (36.4).

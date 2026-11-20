@@ -262,3 +262,8 @@ sa_PowerBombExplosionStart      0x080683B4  thumb  fusion   # mf PowerBombExplos
 sa_gCurrentPowerBomb            0x03000110  data   fusion   # mf struct PowerBomb (+0 animationState, +4 x, +6 y, +8..+F the hitbox)
 soma_a_red_knife_use            0x08023A70  thumb  aria     # cvaos Skill_EvilButcher_Ripper_Use: Evil Butcher's and Ripper's routine (their records' +0; +0xE the knife entry) (m8-soma-souls.md 40.5)
 soma_a_knives                   0x084F128C  data   aria     # the knives' table, 16 B: +0 tiles, +4 palette, +8 sprite (as a soul graphics entry), +0xC the frame
+# Lane P, round 5 (m8-soma-pickups.md 32, pickups.c): a canister breaks by his hit, not by his touch
+soma_pk_tile_visited            0x08075CC8  thumb  fusion                # mf MinimapCheckIsTileVisited (x, y blocks): the tank touch's last test (the same on every base)
+soma_pk_spawn_primary           0x0800FBC8  thumb  fusion                # mf SpriteSpawnPrimary (id, roomSlot, gfx, properties, y, x, status): the message box as MARS's touch spawns it
+soma_pk_touch_take              0x0806C3B8  thumb  fusion                # the tank touch after its visited test: the tank taken (gCollectingTank set; the same on every base)
+soma_pk_touch_skip              0x0806C460  thumb  fusion                # the tank touch's next probe point (the same on every base)

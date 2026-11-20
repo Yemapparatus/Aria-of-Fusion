@@ -38,6 +38,7 @@
  * a time); OBJ row 2 (the equipped soul's colours, sc_soul_palette); OAM matrices 26-31 (the spear's) while the Axe
  * Armor is equipped. No patch site. Not built: their sounds (Aria's 0xE3 for the axe, 0xC8 for the arrow; sound.c is
  * lane E's). */
+#include "numbers.h"     /* lane P, round 5: SOMA_PICKUPS sends ClipdataProcess calls through pickups.c */
 
 typedef unsigned char u8;
 typedef unsigned short u16;

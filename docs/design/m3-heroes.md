@@ -688,6 +688,7 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 3, 2026-11-18, `m8-soma-pickups.md` 15) | Fusion | MARS bases only: MARS address 0x08069AD8 (MARS's UpdateTankAnimation, where the tank frame's copy is aimed, 8 B, `soma-pk-anim`: a slot that shows his picture is drawn by `pickups.c`, MARS's copy skipped) |
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 22) | Fusion | MARS bases only: MARS address 0x08087A04 (MARS's CheckEvent, 8 B, `soma-pk-event`: event 0x3A, Sector 5's Kagos, answered from his souls while he is the hero) |
 | `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 23) | Fusion | MARS bases only: 0x0802ACDC (Fusion's MessageBanner at the end of each pose's update, 8 B, `soma-pk-banner`: his box's fill and its description pages; the same bytes on every base) |
+| `src/soma`, only with `SOMA_PICKUPS` (m8 lane P, round 5, 2026-11-20, `m8-soma-pickups.md` 32) | Fusion | MARS bases only: 0x0806C3B0 (the tank touch's `bl MinimapCheckIsTileVisited; cmp; beq`, 8 B, `soma-pk-touch`: his touch does not take a standing canister of his; the same bytes on every base). `soma-pk-event` (above) answers event 0x42 too (`m8-soma-pickups.md` 34) |
 | `src/fusion` (m8 lane P, round 4, 2026-11-19, `m8-soma-pickups.md` 21) | Fusion | MARS bases only, every image on them: MARS address 0x08104D10 (MARS's RevealTank, its slot from the clip behaviour, 8 B, `fusion-mars-reveal-slot`, `tank_index.c`) |
 | `src/soma` (m8 lane X, round 3, 2026-11-18, `m8-soma-x.md` 1) | Fusion | 0x080617C4 (XParasiteDetermineColor, 8 B, every base: with his switch set, the X's kind is chosen on his HP and MP; `soma-x-kind`). The integration of round 3: the 79 sites of `src/*/patches.json` do not overlap by engine, base, address and guard length (a script), and `make guards` gives 321 ok |
 | `src/soma` (m8 lanes E, B and O, round 3) | Fusion | none |
@@ -907,6 +908,12 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   the **LEVEL UP sign stands aside** while the canister stands (`struct Cn` +0x0D `held`, the pad byte until now;
   `soma_pk_can_slot`; combat.c `lv_aside`): no tiles, row or OAM of the sign's; nothing new claimed. Shadow Knight and
   the element hit graphics keep the slot as built (the lead).
+- **A canister broken by his hit; the box's small text; a hit's deferred steps** (lane P, round 5, only with
+  `SOMA_PICKUPS`, `m8-soma-pickups.md` 32, 36): IWRAM 0x03006520-0x03006534 (`struct Ht`, the rest of lane P's
+  round-2 reserve; 0x03006535-0x0300653F unused). No OBJ tiles or palette rows; the box's small rows are drawn into
+  Fusion's own line buffers (EWRAM 0x02000000-0x02000FFF, as MARS's RenderMessage draws). Hooks: `numbers.h` renames
+  the unit's `sa_ClipdataProcess` calls to `soma_pk_clip` (`reds.c` and `souls.c` now include `numbers.h`); `soma.c`
+  `soma_update` calls `soma_pk_step` before `sc_tick` (marked lane P).
 - **His pickup box** (lane P, round 4, only with `SOMA_PICKUPS`, `m8-soma-pickups.md` 23): every box's text in EWRAM
   0x0201AE80-0x0201AF7F (lane P's, after `struct Cb`; 0x0201AF80-0x0201AFFF the checks' canary; `struct Pk`'s text
   at 0x03006410 is unused since), and colour 15 of the box's own OBJ row (8 + its sprite slot) while his soul's box is

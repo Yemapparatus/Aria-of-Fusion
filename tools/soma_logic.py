@@ -20,9 +20,11 @@ is after Mega-X) and its row gives nothing. The rule holds when a heavy weapon i
   and four across (six with Malphas's double jump, any with the Giant Bat or Hippogryph), climbs ladders;
 - a breakable block is passed by what breaks it **from the side he meets it** (m8-soma-mode.md 4): a beam (shot)
   block beside or above him by any hit; **under his feet only by the dive kick** (the lead, 2026-11-19: it breaks
-  beam blocks; DIVE_KICK_BREAKS says whether it is built), after Malphas's double jump; a Speed Booster block beside
-  him by Black Panther's dash, struck from below by Hippogryph (m8-soma-pickups.md 26), never from above; bomb,
-  missile, Power Bomb and Screw Attack blocks by their souls from any side;
+  beam blocks; DIVE_KICK_BREAKS says whether it is built), after Malphas's double jump; **deeper in a one-block
+  passage than his swing reaches from its mouth** (SWING_REACH) **by his slide** (the lead, 2026-11-20: "Make slide
+  break beam-breakable blocks"; SLIDE_BREAKS: built by lane E), Buer's wheels or the Giant Ghost; a Speed Booster
+  block beside him by Black Panther's dash, struck from below by Hippogryph (m8-soma-pickups.md 26), never from
+  above; bomb, missile, Power Bomb and Screw Attack blocks by their souls from any side;
 - hatches by MARS's security levels (each its own: levels gathered at MARS's security rooms); grey and white hatches
   open;
 - a gate (Fusion's PSPRITE_GATE in the room's sprite list) is solid four blocks tall; it opens from its switch's side
@@ -90,6 +92,21 @@ WAVE_BUILT = ("Axe Armor", "Siren",
 # below his feet, and he rebounds off it; it needs Kicker Skeleton and a double jump (Malphas; Zombie Officer's
 # recovery also allows it in play, not counted here). Built: the coordinating session, 2026-11-19.
 DIVE_KICK_BREAKS = True
+# The lead, 2026-11-20 ("Make slide break beam-breakable blocks"; m8-soma-pickups.md 35): his slide (Skeleton Blaze,
+# DOWN+A) breaks the beam (shot) blocks it meets at his feet's row in front of him. Built by lane E (eada874 on
+# claude/r5-engine-ac1797, combat.c sc_slide_blocks; its check soma-fixes-1118 step slide); counted on lane E's word,
+# 2026-11-20. Without it, a beam block in a one-block passage beyond his swing's reach from its mouth (SWING_REACH; in
+# the passage he slides and has no swing: measured in Sector 3 room 19's corridor, m8-soma-pickups.md 28) stops him
+# unless what he has there acts on it: Buer's wheels (a bomb's action) or the Giant Ghost's body (the Screw Attack's)
+# break a beam block as any weapon's action does in Fusion (mf block.c BlockCheckClipdataAction: no test for a shot
+# block).
+SLIDE_BREAKS = True
+SLIDER = ("ability soul", 1)                 # Skeleton Blaze: the slide (the Giant Bat's form is not a slide)
+# How far into a one-block passage his swing reaches from a place with room for him upright: measured, a Knife swing
+# from Main Deck room 14's passage mouth (in the air at the pillar's face) broke both its beam blocks, two and three
+# blocks from his own (tools/spikes/soma-pickups/tunnel.py; the Winged Skeleton's spear too). Deeper ones need the
+# slide, Buer or the Giant Ghost.
+SWING_REACH = 3
 
 
 class LogicError(RuntimeError):
@@ -194,8 +211,8 @@ def walk(rm, kit, starts, gates=None):
     gates = gates or {}
     slide = kit.get("slide")
 
-    def enter(x, y, dx, dy, fx, fy):
-        """Block (x, y) entered moving (dx, dy) by the part of him that was in (fx, fy)."""
+    def enter(x, y, dx, dy, fx, fy, low=False):
+        """Block (x, y) entered moving (dx, dy) by the part of him that was in (fx, fy), sliding when low."""
         if not (0 <= x < w and 0 <= y < h):
             return False
         if (x, y) in gates and not (kit.get("wave") or dx == -gates[(x, y)] or (fx, fy) in gates):
@@ -206,12 +223,20 @@ def walk(rm, kit, starts, gates=None):
         if c.startswith("hatch"):
             return opens(kit, int(c[5]))
         if c == "shot":                          # beside or above him any hit; under his feet the dive kick
-            return dy <= 0 or bool(kit.get("kick"))
+            if dy > 0:
+                return bool(kit.get("kick"))
+            if low and dy == 0 and not swing_from(x, y, dx):     # deep in a one-block passage, where no swing
+                return bool(kit.get("slide_breaks") or kit.get("bomb") or kit.get("screw"))    # reaches: his slide,
+                                                                 # Buer's wheels, the Giant Ghost's body
+            return True
         if c == "speed":                         # beside him Black Panther's dash; from below Hippogryph's strike
             return (dy == 0 and bool(kit.get("speed"))) or (dy < 0 and bool(kit.get("speed_below")))
         if c in ("solid", "elev"):
             return False
         return bool(kit.get(c))                  # bomb, missile, pbomb, screw: from any side
+
+    def swing_from(x, y, dx):
+        return swing_reaches(rm, x, y, dx)
 
     def ladder(x, y, low):
         return k[y * w + x] == "ladder" or (not low and y > 0 and k[(y - 1) * w + x] == "ladder")
@@ -244,7 +269,7 @@ def walk(rm, kit, starts, gates=None):
             bud, air = (jump if not low else 0), 0
         for dx in (-1, 1):                       # sideways, keeping what is left of the jump; in the air at most
             a2 = air if ground or ladder(x, y, low) else air + 1    # `reach` blocks before he lands again
-            if a2 <= reach and enter(x + dx, y, dx, 0, x, y) and (low or enter(x + dx, y - 1, dx, 0, x, y - 1)):
+            if a2 <= reach and enter(x + dx, y, dx, 0, x, y, low) and (low or enter(x + dx, y - 1, dx, 0, x, y - 1)):
                 push((x + dx, y, low, bud, a2))
         if not ground:                           # down: the head goes where the feet were
             push((x, y + 1, low, 0, air))
@@ -256,6 +281,30 @@ def walk(rm, kit, starts, gates=None):
             elif not low:
                 push((x, y, True, bud, air))     # slide (on the ground or in the air)
     return cells
+
+
+def swing_reaches(rm, x, y, dx):
+    """A place within SWING_REACH blocks back along row y from block (x, y) (toward -dx, where he comes from) with
+    room for him upright, from which his swing reaches it."""
+    w, k = rm["w"], rm["k"]
+    for j in range(1, SWING_REACH + 1):
+        cx = x - dx * j
+        if not 0 <= cx < w or k[y * w + cx] == "solid":
+            return False
+        if y > 0 and k[y * w + cx] in ("air", "ladder") and k[(y - 1) * w + cx] in ("air", "ladder"):
+            return True
+    return False
+
+
+def deep_shot(rm):
+    """Whether the room has a beam block in a one-block passage (solid above it) that no swing reaches from one side
+    or the other: only such a room's walk depends on the slide, Buer or the Giant Ghost for it (room_uses)."""
+    w, h, k = rm["w"], rm["h"], rm["k"]
+    if "memo_deep" not in rm:
+        rm["memo_deep"] = any(k[y * w + x] == "shot" and k[(y - 1) * w + x] == "solid"
+                              and not (swing_reaches(rm, x, y, 1) and swing_reaches(rm, x, y, -1))
+                              for y in range(1, h) for x in range(w))
+    return rm["memo_deep"]
 
 
 def door_cells(d, rm):
@@ -342,6 +391,7 @@ def room_uses(rm, gated):
     uses = ["slide", "dj", "fly"]
     uses += [k for k in ("bomb", "missile", "pbomb", "screw") if k in present]
     uses += ["kick"] if "shot" in present else []
+    uses += ["slide_breaks", "bomb", "screw"] if "shot" in present and deep_shot(rm) else []
     uses += ["speed", "speed_below"] if "speed" in present else []
     uses += ["wave"] if gated else []
     return tuple(uses), frozenset(int(c[5]) for c in present if c.startswith("hatch"))
@@ -429,25 +479,28 @@ def wave_souls(aria, built=WAVE_BUILT):
     return wave_ids(SP.names(aria), built)
 
 
-def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None):
+def kit_of(owned, levels=(), wave=frozenset(), kick_breaks=None, slide_breaks=None):
     """His kit from what he owns: which blocks his souls break, Malphas's double jump, the dive kick (Kicker Skeleton,
-    after the double jump) as a beam-block breaker under him once built, his logical Wave Beam, the security levels."""
+    after the double jump) as a beam-block breaker under him once built, his slide (Skeleton Blaze) as one in a
+    one-block passage once built, his logical Wave Beam, the security levels."""
     kit = {g: any(x in owned for x in v) for g, v in GATE_SOULS.items()}
     kit["dj"] = MALPHAS in owned
     kit["kick"] = (DIVE_KICK_BREAKS if kick_breaks is None else kick_breaks) and kit["dj"] and KICKER in owned
+    kit["slide_breaks"] = (SLIDE_BREAKS if slide_breaks is None else slide_breaks) and SLIDER in owned
     kit["wave"] = any(x in owned for x in wave)
     kit["levels"] = frozenset(levels)
     return kit
 
 
-def gather(W, spots, gets, start_things, start, levels_at, wave=frozenset(), skip=(), stop_rooms=(), kick_breaks=None):
+def gather(W, spots, gets, start_things, start, levels_at, wave=frozenset(), skip=(), stop_rooms=(), kick_breaks=None,
+           slide_breaks=None):
     """What he gathers walking the station from `start`, until nothing more is reached: every row of `spots` whose
     place he reaches (a tank's block, or the block under it for his head; an ability or event spot: its room) but
     those of `skip`, and every security level whose room (levels_at: [(level, room)]) he reaches. Returns (rows
     gathered, owned, levels, cells, prev)."""
     owned, levels, rows, cache = set(start_things), set(), set(), {}
     while True:
-        kit = kit_of(owned, levels, wave, kick_breaks)
+        kit = kit_of(owned, levels, wave, kick_breaks, slide_breaks)
         cells, prev = world_reach(W, kit, start, stop_rooms, cache)
         more = False
         for k, s in enumerate(spots):
@@ -525,14 +578,15 @@ def spot_reached(s, cells):
     return "x" not in s or (s["x"], s["y"]) in c or (s["x"], s["y"] + 1) in c     # his feet or his head on it
 
 
-def before(W, seed, aria, spot, wave=None, kick_breaks=None):
+def before(W, seed, aria, spot, wave=None, kick_breaks=None, slide_breaks=None):
     """The walk with the kit gathered before `spot`: its row gives nothing and its room is a dead end."""
     spots = seed["spots"]
     gets = SP.resolve_gets(seed, aria)
     boss = next(k for k, s in enumerate(spots) if s.get("spot") == spot)
     return gather(W, spots, gets, SP.resolve_start(seed, aria), start_door(), level_rooms(),
                   wave_souls(aria) if wave is None else wave, skip={boss},
-                  stop_rooms={(spots[boss]["area"], spots[boss]["room"])}, kick_breaks=kick_breaks), gets
+                  stop_rooms={(spots[boss]["area"], spots[boss]["room"])}, kick_breaks=kick_breaks,
+                  slide_breaks=slide_breaks), gets
 
 
 def check(seed=None, fusion=None, aria=None, W=None):
@@ -565,7 +619,7 @@ def tube_ends(W, names=("s4-s5-tube-s4", "s4-s5-tube-s5")):
     with open(os.path.join(projconfig.ROOT, "crossings", "fusion.json"), encoding="utf-8") as f:
         arr = {a["name"]: a for a in json.load(f)["arrivals"]}
     base = {g: True for g in GATE_SOULS}
-    base.update(dj=True, kick=True, wave=True, levels=frozenset({1, 2, 3, 4}))
+    base.update(dj=True, kick=True, slide_breaks=SLIDE_BREAKS, wave=True, levels=frozenset({1, 2, 3, 4}))
     kits = {"neither": dict(base, speed=False, speed_below=False), "Black Panther": dict(base, speed_below=False),
             "Hippogryph": dict(base, speed=False), "both": dict(base)}
     out = {}

@@ -2288,6 +2288,12 @@ u32 soma_update(void)
 #endif
     pv = S.vx;
     fl = sc_float();        /* m8 31: as the soul stood after last frame (Aria's float acts the frame after) */
+#ifdef SOMA_PICKUPS
+    {
+        extern void soma_pk_step(void);
+        soma_pk_step();     /* lane P, round 5 (pickups.c): a canister struck last frame is taken (by a hit, not a touch) */
+    }
+#endif
     locked = sc_tick();
     {
         /* m8-soma-engine-r3 1: a swing (a throw) begun in a back-dash has ended: Aria clears its back-dash flag, and
