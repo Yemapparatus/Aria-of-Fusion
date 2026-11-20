@@ -308,14 +308,13 @@ static void draw_labels(void)
     put_glyph(0x59, GLYPH_P, 0, o, f);
 #else
     {
-        u32 i, y;
-        o *= 0x11111111u;
-        f *= 0x11111111u;
+        u32 i, y, oo = o * 0x11111111u, ff = f * 0x11111111u;  /* (copies: lane M2's mark below takes o and f as
+                                                                 * indices; round 5's integration) */
         for (i = 0; i < 4; i++) {
             volatile u32 *d = VRAM_OBJ + LBL_TILE[i] * 8;
             const u32 *mo = LBL_OUT[i], *mf = LBL_FILL[i];
             for (y = 0; y < 8; y++)
-                d[y] = (mo[y] & o) | (mf[y] & f);
+                d[y] = (mo[y] & oo) | (mf[y] & ff);
         }
         put_tile(0x52, 0);
     }
