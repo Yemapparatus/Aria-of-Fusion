@@ -343,6 +343,14 @@ void soma_snd_menu(u32 id)
 #endif
 }
 
+/* Round 5's integration (m8-soma-mode.md 67.8): one of Aria's songs on its own Aria player's group, as play() does, for
+ * the blue souls' songs (blues.c, souls.c). They went through soma_snd_menu on their lane's branch, which lane E's
+ * routing (above) now sends to his menu's group 5: Medusa Head's 0x8C was lost there on the MARS demo base. */
+void soma_snd_song(u32 id)
+{
+    play(id);
+}
+
 /* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (2-7): for the blue
  * souls' songs Aria plays on its player 1, which group_of_player gives no group (Alura Une's heal 0x140, Great Armor's
  * 0x94). Reading: they take player 2's group, the one the other blue souls' songs use (Witch's, Bone Pillar's). */

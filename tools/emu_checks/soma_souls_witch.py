@@ -39,6 +39,7 @@ from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21, SPRITES
 from . import frontend_common as F
+from . import soma_elements as E
 from .soma_souls_sk import Sprite, oam, snd, songs, SND_STARTED, SND_LAST, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
 import layout  # noqa: E402
 
@@ -284,6 +285,11 @@ def session(img_path, out, want, delta):
         moved = [round(bolt[i + 1]["x"] - bolt[i]["x"], 3) for i in range(5)]
         want(moved == [-4.0] * 5, "S: the bolt moved %r a frame", moved)
         worth = WI_BASE + (WI_BASE >> 3) * (intl >> 1)
+        # round 5's integration (m8-soma-mode.md 67.8): the bolt's hit goes through combat.c sc_blue_box, which gives it
+        # Witch's elements (elements.c BLUE_EL[5]: Holy, read by lane R in Aria's Skill_Witch_GiantGhost_Use, not
+        # measured), by the lead's table and Aria's rule, as soma-souls-sk's knight (room 21's Space Pirate is weak to Holy)
+        ew, er = E.table(t.read(0x0300002C, 8), t.read(ENEMY + 0x1D, 8))
+        worth = E.rule(worth, E.HOLY, ew, er)[0]
         r["hits"], r["dealt"] = bolt[-1]["hits"], bolt[-1]["dealt"]
         r["want_dealt"] = (worth + frac0) // K
         want(r["hits"] == 1, "S: %d guardian hits from the bolt (1 expected)", r["hits"])
