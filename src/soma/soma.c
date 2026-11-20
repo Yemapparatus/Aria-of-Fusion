@@ -1141,6 +1141,51 @@ static void pull_frame(s32 *px, s32 *py)
     *py = y;
 }
 
+/* Round 4 (the lead, 2026-11-18: "Soma can't attack while hanging from a ladder or a ledge, he should be able to, as
+ * Samus does"; 2026-11-19: "Add ladder and ledge attacking"; m8-soma-engine-r4.md 9). Samus (mf samus.c, read): on a
+ * wall ladder her shot turns her away from the wall (SamusHangingOnVerticalLadder: direction to the opposite, pose
+ * SHOOTING_ON_VERTICAL_LADDER) and she stays on it; on a ceiling ladder she shoots in her facing
+ * (SamusHangingOnHorizontalLadder); hanging on a ledge she cannot shoot (SamusHangingOnLedge has no test). His: B (or
+ * UP+B, the red soul's throw, or the swing when the throw is refused, as in the air) on a ladder or a ledge starts his
+ * attack in the air's stance where he holds on: on a wall ladder and **on a ledge (a Reading: Samus has no attack
+ * there)** he turns away from the wall for it and back to it after, on a ceiling ladder he keeps his facing. While the
+ * attack state runs he holds still (no climb, no letting go), as her shooting poses do. Not during a pull-up.
+ * LAD.lastDir (only the ceiling ladder's own use otherwise) keeps the facing to turn back to. Returns 1 while an attack
+ * holds him. */
+static u32 lad_attack(u32 in, u32 nw)
+{
+    volatile struct SamusData *d = &sa_gSamusData;
+    u32 face = d->direction & (KEY_RIGHT | KEY_LEFT);
+    if (LAD.kind == LAD_PULL)
+        return 0;
+    if (sc_busy()) {
+        S.vx = 0;
+        S.vy = 0;
+        return 1;
+    }
+    if (LAD.kind != LAD_CEIL && LAD.lastDir) {
+        d->direction = LAD.lastDir;             /* the attack is over: back to the wall */
+        LAD.lastDir = 0;
+    }
+    if (!(nw & KEY_B))
+        return 0;
+    if (LAD.kind != LAD_CEIL) {
+        LAD.lastDir = (u8)(d->direction & (KEY_RIGHT | KEY_LEFT));
+        d->direction = (u16)(face ^ (KEY_RIGHT | KEY_LEFT));
+    }
+    if (in & KEY_UP) {
+        if (sc_soul_throw(0) == 2) {
+            FT.noRed++;
+            swing_start(1);
+        }
+    } else {
+        swing_start(1);
+    }
+    S.vx = 0;
+    S.vy = 0;
+    return 1;
+}
+
 static void ladder_frame(s32 *px, s32 *py, u32 in, u32 nw)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -2045,7 +2090,10 @@ u32 soma_update(void)
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
     /* m8: on a ladder his frame is the ladder's (ladder_frame); the attack state and the thrown souls run on. */
     if (LAD.kind && !S.knock && !S.frozen) {
-        ladder_frame(&x, &y, in, nw);
+#ifndef SOMA_MUT_LADDER_NO_ATTACK   /* the soma-ladder check's breakage (part B): B does nothing on a ladder, as before */
+        if (!lad_attack(in, nw))
+#endif
+            ladder_frame(&x, &y, in, nw);
         swing_step();
         sc_souls_step();
         S.attack = W.t;

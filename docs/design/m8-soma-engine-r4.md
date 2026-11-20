@@ -305,3 +305,58 @@ fails on this branch's base (58.2's known failure, re-run here at 10d44e6: FAIL)
 
 - The heavy weapon's drawing (8.1): lane W's code, changed on the integration branch; measure there once merged.
 - His other parts were not profiled one by one (the souls' step 0.5-0.8 lines with nothing out, his drawing 2-3).
+
+## 9. Attacks from a ladder and a ledge
+
+The lead, 2026-11-18: "Soma can't attack while hanging from a ladder or a ledge, he should be able to, as Samus does";
+2026-11-19: "Add ladder and ledge attacking".
+
+- **Samus, read** (mf `samus.c`; VERIFIED read): on a wall ladder her shot turns her away from the wall
+  (`SamusHangingOnVerticalLadder`: the direction to the opposite, pose SHOOTING_ON_VERTICAL_LADDER, aim up or down
+  with DOWN) and she stays on the ladder; on a ceiling ladder she shoots in her facing (`SamusHangingOnHorizontalLadder`);
+  **hanging on a ledge she has no shot** (`SamusHangingOnLedge` tests UP, A and DOWN only). Aria has neither ladders
+  nor ledges.
+- **Built** (`soma.c` `lad_attack`, before `ladder_frame` while he holds on; `soma_gfx.c` `choose`): B, or UP+B (the
+  red soul's throw, or the swing when the throw is refused, as in the air), on a wall ladder, a ceiling ladder or a
+  ledge starts his attack in the air's stance where he is: Aria's air swing animation for his weapon, its own box and
+  blade (`weapons.c`), or the air throw. On a wall ladder, and **on a ledge (a Reading: Samus has no attack there; he
+  turns away from the wall as on a wall ladder)**, he turns away from the wall for it and back to the wall the frame
+  after it; on a ceiling ladder he keeps his facing. While the attack state runs he holds still (no climb, no letting
+  go), as her shooting poses do; not during a pull-up. The drawing shows the attack's animation to its last frame and
+  then his hanging frame. `struct Ladder` +0xA (`lastDir`, otherwise only the ceiling ladder's) keeps the facing to
+  turn back to: no new RAM.
+- **The checks:** `soma-ladder` part B (and `-mars-demo`): on the wall ladder B with a Hornoad held 24 px out from the
+  wall at his chest: the air swing (kind 2) from the press frame, turned away from the wall, still on the ladder at the
+  same place, drawn in its animation; the Hornoad hurt; then facing the wall again, and UP climbs; UP+B throws the
+  spear (kind 5) away from the wall from the ladder; on the ceiling ladder B swings in his facing, still on it.
+  `soma-ledge` step `attack` (the playtest image, Arachnus's room's first ledge): the same on the ledge, hanging on.
+  VERIFIED, this session: `soma-ladder`, `soma-ladder-mars-demo`, `soma-ledge` PASS. Mutation `noattack`
+  (`SOMA_MUT_LADDER_NO_ATTACK`, B does nothing there as before): `soma-ladder` FAIL, 4 problems (both ladders, the
+  throw, the Hornoad untouched; `build/mut-ladder-noattack/`), `soma-ledge` FAIL, 1 (`build/mut-ledge-noattack/`).
+- **Not done:** his aim (Samus aims up or down from a wall ladder); a swing's reach against blocks from a ladder was not
+  looked at.
+
+## 10. His climbing look on ladders
+
+The lead, 2026-11-19: "Can you make Soma look like he's climbing when he's on ladders (vertical and overhead)".
+
+- **Why it did not** (`m8-soma-mode.md` 28: his borrowed pose, decision 6): he hung in Aria's frame 131 and climbed in
+  131 and 143 by turns; the two are one pose (VERIFIED: 60 of their 4096 pixels differ, all in his coat's edge).
+- **Frames looked at** (every frame of his sheet drawn from the user's ROM, as `tools/spikes/soma-mode/ladder_frames.py`
+  draws them; build/ only): Aria has no climbing frames; the ones with a hand where a climber's hand goes are 131 (an
+  arm straight up, a knee raised) and 133 and 134 (Aria's 53, Catoblepas's breath: an arm held out level at his
+  chest). **A Reading, for the lead to judge in play:**
+  - **wall ladder** (and the pull-up's first frames): 131 (his reach) and 133 (his grip on the rungs before him) by
+    turns every 4 moving frames (Samus's ladder frames last 4), so a hand goes up and comes down as he rises; hanging
+    still, 131;
+  - **ceiling ladder**: 131 (no other frame of his has a hand above him), drawn 2 px higher on every other 4 moving
+    frames: the pull of the hand he hangs by; hanging still, 131 at its place;
+  - a ledge: 131, as before.
+  The frames are three numbers in `soma_gfx.c` (`LAD_FRAME_HANG`, `LAD_FRAME_GRIP`, `ladder_lift`).
+- **The check:** `soma-ladder` part K: on the wall the frames while he climbs are {131, 133}, the pull-up's hanging
+  part within them; along the ceiling the frame is 131 and his body's OAM entry stands at two heights 2 px apart while he
+  moves, one while he hangs still. VERIFIED: PASS on both bases. Mutation `look` (`SOMA_MUT_LADDER_LOOK`, 131 and 143 as
+  before): FAIL, 3 problems (`build/mut-ladder-look/`).
+- **Looked at:** the attack from the wall ladder (`build/test/soma-ladder/L-wall-attack.png`: the Knife out from the
+  ladder over the Hornoad). The climbing frames were judged from the frame sheets, not from a picture of him climbing
+  in a room; the lead's eye decides.

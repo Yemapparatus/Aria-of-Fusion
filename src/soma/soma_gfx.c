@@ -80,6 +80,12 @@ extern void sa_SamusUpdateGraphics(void);
 #define AN_LADDER 78
 #define LAD_FRAME_HANG 131
 #define LAD_FRAME_MOVE 143
+#define LAD_FRAME_GRIP 133          /* round 4: the wall ladder's grip (below, in step) */
+#ifndef SOMA_MUT_LADDER_LOOK
+#define ladder_lift() (A.anim == AN_LADDER && LAD_KIND == 2 && ((LAD_ANIM >> 2) & 1) ? 2 : 0)
+#else
+#define ladder_lift() 0
+#endif
 
 /* m8 29: the Giant Bat (soma.c struct Bat at 0x03006380): +0 phase (0 none, 1 changing, 2 flying, 3 changing back),
  * +2 a direction drives it. Aria draws the bat from his own animations (measured, tools/spikes/soma-mode/bat.py): 29
@@ -239,8 +245,9 @@ static void choose(void)
     } else if (BAT_PHASE) {
         play(BAT_PHASE == 1 ? AN_BAT_CHANGE : BAT_PHASE == 3 ? AN_BAT_BACK : BAT_HELD ? AN_BAT_FLY : AN_BAT_HOVER);
 #ifndef SOMA_MUT_NO_LADDER
-    } else if (LAD_KIND) {
-        play(AN_LADDER);
+    } else if (LAD_KIND && !(C_T && (C_T <= C_N || C_END != 0xFE))) {
+        play(AN_LADDER);                     /* (round 4: an attack from a ladder or a ledge draws the attack's own
+                                              * animation, below; m8-soma-engine-r4.md 9) */
 #endif
     } else if (S_KNOCK && S_KK >= 2) {
         /* m5: Aria's knockback in mid-air (soma.c KK_*): nothing new on the hit frame itself (Aria shows it from the
@@ -366,7 +373,17 @@ static void step(void)
     const u8 *p = anim_ptr(A.anim);
     unsigned n = p[0] | p[1] << 8, e;
     if (A.anim == AN_LADDER && LAD_KIND) {
+#ifndef SOMA_MUT_LADDER_LOOK        /* the soma-ladder check's breakage (part K): 131 and 143 by turns, as before */
+        /* round 4 (the lead, 2026-11-19: "Can you make Soma look like he's climbing when he's on ladders (vertical and
+         * overhead)"; m8-soma-engine-r4.md 10): 131 and 143 were the same pose (60 pixels of his coat apart). On a wall
+         * ladder (and up its top) his reach, 131 (an arm straight up), and his grip, 133 (Aria's 53, Catoblepas's
+         * breath: the arm held out in front at his chest, here on the rungs before him), by turns every 4 moving
+         * frames, hand over hand; on a ceiling ladder 131 hanging, raised 2 px on every other 4 moving frames (the
+         * pull of the hand he holds by; ladder_lift); still or on a ledge, 131. */
+        A.frame = (LAD_KIND == 1 || LAD_KIND == 3) && ((LAD_ANIM >> 2) & 1) ? LAD_FRAME_GRIP : LAD_FRAME_HANG;
+#else
         A.frame = (LAD_ANIM >> 2) & 1 ? LAD_FRAME_MOVE : LAD_FRAME_HANG;
+#endif
         if (LAD_KIND == 3 && PULL_STEP >= 10)
             A.frame = anim_ptr(AN_CROUCH)[4];   /* m8 41: over the top, crouched (his crouch's frame) */
         return;
@@ -597,7 +614,7 @@ void sa_hero_draw(void)
         slot = 106;
     {
     int x = (XPOS >> 2) - (sa_gBg1XPosition >> 2) - 32;
-    int y = (YPOS >> 2) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP;
+    int y = (YPOS >> 2) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP - ladder_lift();
     unsigned left = (DIR & 0x20) != 0, hflip = left ? 1u << 12 : 0;
     /* soma-life: Aria shows its death animation at half speed (measured in the castle: each frame of list entry 51
      * stays twice its listed duration, tools/spikes/soma-life/aria_measure.py), so in the dying pose the animation
