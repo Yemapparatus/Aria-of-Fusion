@@ -46,6 +46,7 @@ def main():
     ap.add_argument("--frames", type=int, default=90)
     ap.add_argument("--arrival", type=lambda s: int(s, 0), default=0x8002)
     ap.add_argument("--dir", default="RIGHT")
+    ap.add_argument("--mp", type=int, default=None, help="his MP set to this after the soul is equipped")
     a = ap.parse_args()
     press = [int(x) for x in a.press.split(",") if x]
     lab = L.Lab("o2-hits-" + a.tag, None, variant="lab-spear")
@@ -58,6 +59,8 @@ def main():
             s = a.soul
             t.write(A_YELLOW_INV + s // 2, 8, t.read(A_YELLOW_INV + s // 2, 8) | (1 << (4 * (s & 1))))
             t.write(A_YELLOW, 8, s + 1)
+        if a.mp is not None:
+            t.write(L.A_MP, 16, a.mp)
         t.run(5)
         hp0 = t.read(L.A_HP, 16)
         hit = None

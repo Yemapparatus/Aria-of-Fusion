@@ -53,16 +53,22 @@ static u32 yellow_stat(u32 stat)
 }
 
 /* combat.c weapon_worth (lane O hook; was soma.c swing_start before round 2's integration): the swing's ATK with the yellow soul's STR (Aria: ATK = STR + equipment). */
+extern u32 souls_basilisk(void);                         /* lane O2, below (m8-soma-souls.md 11) */
 u32 souls_swing_atk(u32 atk)
 {
     atk += yellow_stat(STAT_STR);
+    if (souls_basilisk())
+        atk -= atk / 2;                                  /* SkillBasiliskUse: ATK - ATK / 2 */
     return atk > 255 ? 255 : atk;
 }
 
 /* combat.c sc_def (lane O hook; was life.c soma_damage_in before round 2's integration): his DEF with the yellow soul's CON (Aria: DEF = CON / 2 + equipment). */
 u32 souls_def(u32 def)
 {
-    return def + yellow_stat(STAT_CON) / 2;
+    def += yellow_stat(STAT_CON) / 2;
+    if (souls_basilisk())
+        def += def / 4;                                  /* SkillBasiliskUse: DEF + DEF / 4 */
+    return def;
 }
 
 /* ---- Kind 2, round 3 (m8-soma-souls.md 5): the first canister's red souls, thrown with UP+B ----
@@ -1487,4 +1493,96 @@ void souls_dk_after(s32 x, s32 y, u32 right)
     got = sc_kick_box((x + l) << 2, (x + r) << 2, (y + by) << 2, (y + by + bh) << 2, &DK.mask);
     if (got)
         DK.bounce = 1;
+}
+
+/* ---- Kind 4 (m8-soma-souls.md 11): yellow souls that give back HP or MP, and Basilisk ----
+ * Aria (read, and measured with tools/spikes/soma-souls/o2_hits.py: the zombie of 00-03, his MP set to 20 first):
+ *  - Arc Demon (the flag routine's bit 0x80000, sub_08021654: sub_08022028(damage x 2)): a hit's HP cost x 2 as MP
+ *    (measured: a hit of 7, MP 22 to 36, and again 37 to 51 on the next).
+ *  - Wooden Golem (SkillWoodenGolemUse 0x080322E8): its entity counts frames (+0x0D) and gives 1 MP every 32nd
+ *    (measured: MP every 32 frames beside Aria's own 1 every 64).
+ *  - Giant Worm (SkillGiantWormUse 0x080320D8): while his HP is under his maximum, his sideways speed 0 and none of
+ *    his flags 0x360 (attacks, the bat), it counts frames (+0x0D, kept between) and on the 61st gives 5 HP (sub_08021FEC,
+ *    capped; measured: 306 to 311 on the 61st counted frame, then every 61 to 320).
+ *  - Basilisk (SkillBasiliskUse 0x08032154): DEF + DEF / 4 and ATK - ATK / 2 on top of his figures (measured in
+ *    section 4: ATK 15 to 8, DEF 11 to 13).
+ * Nothing names a soul: each is its record's routine or bit. */
+extern void soma_a_yellow_worm_use(void);                /* cvaos SkillGiantWormUse */
+extern void soma_a_yellow_wood_use(void);                /* cvaos SkillWoodenGolemUse */
+extern void soma_a_yellow_basilisk_use(void);            /* cvaos SkillBasiliskUse */
+#define YF_ARC_DEMON 0x00080000u
+#define Y4 ((volatile u8 *)0x030065D4)                   /* struct O2 +0x14: +0 Wooden Golem's count, +1 Giant Worm's,
+                                                          * +2 the yellow soul they count for, +3 their gifts */
+#define SH_MAXHP (*(volatile u16 *)0x03006128)
+#define SH_MAXMP (*(volatile u16 *)0x0300612A)
+#define S_HP (*(volatile u16 *)0x03006030)
+#define BOX_HP ((volatile u8 *)0x03006130)                /* hud.c's mailbox: +2 HP, +4 MP */
+#define WORM_HEAL 5
+#define WORM_WAIT 60                                     /* healed on the count's 61st frame */
+#define WOOD_EVERY 32
+
+static u32 yellow_is(void (*fn)(void))
+{
+    u32 e = YELLOW_EQUIPPED;
+    if (e == 0 || e > YELLOW_SOULS)
+        return 0;
+    return (rd32(soma_a_yellow_souls + e * 12) | 1) == ((u32)fn | 1);
+}
+
+u32 souls_basilisk(void)
+{
+#ifdef SOULS_MUT_Y4_NONE        /* the soma-souls-yellow check's breakage: these four do nothing */
+    return 0;
+#endif
+    return yellow_is(soma_a_yellow_basilisk_use);
+}
+
+static void give_mp(u32 n)
+{
+    u32 max = SH_MAXMP ? SH_MAXMP : 120, mp = S_MP + n;
+    S_MP = (u16)(mp > max ? max : mp);
+    BOX_HP[4] = (u8)S_MP;
+    BOX_HP[5] = (u8)(S_MP >> 8);
+}
+
+/* life.c soma_take_damage (lane O2 hook): a hit cost him `cost` HP and left him alive. */
+void souls_hurt(u32 cost)
+{
+#ifdef SOULS_MUT_Y4_NONE
+    return;
+#endif
+    if (cost && (souls_yellow_flags() & YF_ARC_DEMON)) {
+        give_mp(cost * 2);
+        Y4[3]++;
+    }
+}
+
+/* combat.c sc_mp_regen (lane O2 hook), once a frame of his: Wooden Golem's MP and Giant Worm's HP. */
+void souls_regen(void)
+{
+    u32 e = YELLOW_EQUIPPED;
+#ifdef SOULS_MUT_Y4_NONE
+    return;
+#endif
+    if (Y4[2] != e) {                                    /* Aria makes the soul's entity anew: its counts from 0 */
+        Y4[2] = (u8)e;
+        Y4[0] = 0;
+        Y4[1] = 0;
+    }
+    if (yellow_is(soma_a_yellow_wood_use)) {
+        if ((++Y4[0] & (WOOD_EVERY - 1)) == 0) {
+            give_mp(1);
+            Y4[3]++;
+        }
+    } else if (yellow_is(soma_a_yellow_worm_use)) {
+        u32 max = SH_MAXHP ? SH_MAXHP : 320;
+        if (S_HP < max && SS_VX == 0 && !BAT_PHASE && !sc_swing_clock() && ++Y4[1] > WORM_WAIT) {
+            u32 hp = S_HP + WORM_HEAL;
+            Y4[1] = 0;
+            S_HP = (u16)(hp > max ? max : hp);
+            BOX_HP[2] = (u8)S_HP;
+            BOX_HP[3] = (u8)(S_HP >> 8);
+            Y4[3]++;
+        }
+    }
 }

@@ -412,6 +412,10 @@ void sc_mp_regen(void)
     if ((S_FRAMES & 63) == 0 && S_MP < max)
         S_MP++;
 #endif
+    {                               /* Lane O2 (souls.c, m8-soma-souls.md 11): Wooden Golem's MP, Giant Worm's HP */
+        extern void souls_regen(void);
+        souls_regen();
+    }
 }
 
 static int solid(s32 ysub, s32 xsub)

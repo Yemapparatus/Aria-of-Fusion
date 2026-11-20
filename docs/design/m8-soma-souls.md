@@ -608,3 +608,46 @@ DOWN+A in the air while Kicker is switched on kicks (the default); the define `S
 
 Not measured: Aria's kick from a long drop (its cap), a second kick right after a rebound in Aria (bit 2 is cleared
 there, so not before another double jump; the station's default allows it), the kick under water.
+
+## 11. Built (round 4, lane O2): Arc Demon, Giant Worm, Wooden Golem and Basilisk; what remains (2026-11-19)
+
+Four yellow souls whose work is a figure the station already has (HP, MP, ATK, DEF). Code `src/soma/souls.c` ("Kind
+4"), hooks marked "Lane O2" in `life.c` (`soma_take_damage`: the hit's cost) and `combat.c` (`sc_mp_regen`, once a
+frame); Basilisk inside souls.c's own `souls_swing_atk` and `souls_def`; three symbols; check `soma-souls-yellow`
+(`-mars-demo`).
+
+**Aria, read and measured** (VERIFIED; `o2_hits.py` with `--mp 20`, the zombie of 00-03, 300 frames after its touch):
+
+| Soul | Aria's rule (read) | Measured |
+|---|---|---|
+| Arc Demon | the flag routine's bit 0x80000: `sub_08022028(damage x 2)` in the hurt routine (`code_080211F0.c` 440) | a touch of 7: MP 22 to 36; the next 37 to 51 |
+| Wooden Golem | `SkillWoodenGolemUse` 0x080322E8: its entity's +0x0D counts frames, 1 MP each 32nd | MP every 32 frames beside Aria's own 1 every 64 (none: every 64 only) |
+| Giant Worm | `SkillGiantWormUse` 0x080320D8: HP under the maximum, sideways speed 0, no flag 0x360: +0x0D counts (kept between), 5 HP (`sub_08021FEC`, capped) on the 61st | 306 to 311 on the 61st counted frame, then every 61 frames to 320 |
+| Basilisk | `SkillBasiliskUse` 0x08032154: DEF + DEF / 4, ATK - ATK / 2 after his figures | ATK 15 to 8, DEF 11 to 13 (section 4) |
+
+**On the station** (VERIFIED by the check, five sessions, vanilla and mars-demo; Aria's ATK and DEF with the soul read
+in the castle in each session before leaving): Arc Demon gives 2 x the hit's HP cost as MP, up to his maximum (a touch
+of 50: +58 to 80); Wooden Golem 1 MP every 32 frames of his beside the ordinary 1 every 64 (130 frames: 6 against 2;
+its counter starts when the soul changes, as Aria's entity is made anew); Giant Worm 5 HP on the 61st frame he stands
+hurt with speed 0, not swinging and not the bat, then every 61 (frames 60, 121, 182 of the check); Basilisk's swing ATK
+8 (Aria's 8) and a touch's cost the area's rule for Aria's DEF 13 (48 against 50). Every other session: nothing of
+these. **Mutation** `none` (`SOULS_MUT_Y4_NONE`): 6 problems, recorded in `build/mut-y4-none/`.
+**Taken:** IWRAM 0x030065D4-0x030065D7 (`struct O2` +0x14: Wooden Golem's count, Giant Worm's, the soul they count for,
+gifts). No tiles, rows or patch sites.
+
+### 11.1 What remains of lane O2's souls (none chosen for the lead)
+
+- **Yellow, read but not built:** Lubicant (`SkillLubicantUse` 0x08032360: STR and INT + themselves x the lost HP
+  fraction, CON + an eighth of that, then ATK and DEF recomputed) and Headhunter (`SkillHeadhunterUse` 0x080323DC:
+  STR, CON and INT + 1 + min(souls collected / 16, 32)); both need his CON or his soul count on the station, which no
+  figure keeps yet. The flag souls Succubus (bit 0x10000, tested in every red soul's routine), Flesh Golem (0x100000),
+  Dead Warrior (0x800000), Peeping Eye (0x1000000, `Object08Update`, `Object09Update`: breakable walls) and Erinys
+  (0x2000000) were not read beyond finding their bits.
+- **Yellow with nothing to act on** (section 2's kind N): Tsuchinoko, Mimic, Zombie, Poison Worm, Ectoplasm, Gargoyle;
+  equipped, their bits are read by no station code (INFERRED: `souls_yellow_flags` callers test only Iron Golem's,
+  Zombie Officer's and Arc Demon's).
+- **Blue, not built** (17): Witch, Final Guard, Great Armor, Bone Pillar, Cagnazzo, Big Golem, Creaking Skull, Medusa
+  Head, Persephone, Alura Une, Devil, Manticore, Curly, Sky Fish, Imp, Alastor, Death. `tools/spikes/soma-souls/
+  blue_soul.py INDEX` measures any of them in the castle as it measured Shadow Knight; the knight's drawing in a free
+  sprite slot (section 9) is the pattern for the companions.
+- **Ability souls:** all six now work on the station (the dive kick, section 10, was the last).
