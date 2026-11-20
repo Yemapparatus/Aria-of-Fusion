@@ -1167,3 +1167,36 @@ for his own. With the Broadsword (draw up to 5 lines) none of these rooms lags n
 - 0x03006D70-0x03006D78: the scanline stamps, `SOMA_PROF` test images only.
 - 0x03006D79, 0x03006D7D-0x03006D7F unused.
 - No patch site, no OBJ tile, no palette row.
+
+### 11.7 The suite, and a walker that leaned on the lag (2026-11-20)
+
+`make test JOBS=10` on this branch (23d777e, f5cefb3, 8deac88) while other lanes ran (load 29-42), VERIFIED:
+
+- 222 unit tests OK.
+- 259 of 287 emulator checks passed. 26 never reported: one tracer's broken pipe in `fusion-bounds-mars` took its worker
+  down. `fusion-elevator` failed at the wall-clock limit.
+- Run again at `--jobs 6`, those 26 and `fusion-elevator` passed except two checks.
+  - `soma-boss-charge`: its bot hangs on frame timing on this branch alone and passes with lane E's 260560b (section
+    10, hand-over).
+  - `soma-x-red` fails here every time (run alone too): leg R's walker misses the jump from cell (8, 20) to (13, 17)
+    (51 px of rise for a 48 px step) and never reaches the Gadora.
+
+**`soma-x-red` follows the frame time, not anything the HUD writes.** VERIFIED, each run alone on this branch:
+
+| `src/soma` as | soma-x-red |
+|---|---|
+| this branch | FAIL |
+| `soma.c` as at 23d777e (no gravity) | FAIL |
+| `hud.c`, `life.c`, `soma_gfx.c` as at f5cefb3 (the old HUD) | PASS |
+| this branch plus a 36-line wait at the start of his HUD (the old HUD's cost, not committed) | PASS |
+| this branch plus lane E's c5b3af3 (the scratch copy) | PASS |
+
+INFERRED: the game's rules are the same in all five. His movement runs in the main loop's update; his VBlank hooks only
+copy tiles and colours. Nothing else touches 0x03006D7A-0x03006D7C. What changes is where the lag frames fall, so the
+walker's per-emulator-frame keys (`soma_walker.py` `flight`: A held at most 40 emulator frames, the steering by
+position) meet different game frames. The jump is marginal either way. Not repaired here: `soma_walker.py` is shared by
+other lanes' checks, and the merge with lane E passes.
+
+**With lane E merged** (the scratch copy: this branch plus lane E's c5b3af3, as lane I will merge them), `make test
+JOBS=6` in one run, VERIFIED: 222 unit tests OK, all 289 emulator checks PASS (`soma-boss-charge`, `soma-x-red`,
+`soma-lag` and `soma-boss-nightmare-gravity` among them).
