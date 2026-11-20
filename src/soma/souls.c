@@ -1496,6 +1496,10 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         DK.rebounds++;
         DK.bounced = 1;
         DK.may = 0;                                      /* Aria's rebound: flags & ~5 */
+#ifndef SOULS_MUT_DK_NO_REFRESH /* the soma-souls-dk check's breakage: the rebound keeps the double jump spent */
+        SS_DJ = 0;                                       /* and the double jump comes back (measured: A after it is a
+                                                          * double jump, and DOWN + A after that kicks again) */
+#endif
         SS_VY = DK_BOUNCE_VY;
         SS_MVA = DK_BOUNCE_AY;
         soma_snd(1);                                     /* his jump's sound: Aria's 0xB9 */

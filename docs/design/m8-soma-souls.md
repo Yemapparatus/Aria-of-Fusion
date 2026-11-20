@@ -611,11 +611,19 @@ which is now only the mutation `anyair`.
   `build/mut-dk-none/`), `nobounce` (`SOULS_MUT_DK_NO_BOUNCE`: it kicks on through; 5, `build/mut-dk-nobounce/`),
   `anyair` (`SOULS_MUT_DK_ANY_AIR`: any DOWN+A in the air kicks, the first build's rule: the plain jump's DOWN+A kicks
   instead of sliding; 7, `build/mut-dk-anyair/`).
-- After a rebound that followed a double jump he rises with animation 11 as in Aria (not the double jump's 20:
-  `soma_gfx.c` skips it while the rebound's flag is set).
+- After a rebound he rises with animation 11 as in Aria.
 
-Not measured: Aria's kick from a long drop (its cap), whether Aria lets him double jump again after a rebound (the
-station does not: the double jump stays spent, so no second kick before landing), the kick under water.
+- **The rebound gives the double jump back** (the lead, 2026-11-19: "The bounce does refresh the jump and the kick";
+  VERIFIED in Aria with `dive_kick.py`, a kick off the zombie of 00-03 and then: A four frames after the rebound is a
+  double jump, -3.898, -3.672, -3.445 ..., animation 20; DOWN+A there instead is the double jump too, not a kick, since
+  the rebound clears flag bit 2; DOWN+A after that double jump kicks again, 5.102 ...). The station: the rebound clears
+  `S.djUsed` (and the kick's allowance, as Aria's); the check: A on the 5th frame after the rebound gives the double
+  jump's speed (-3992, then -3760, -3528: Aria's), animation 20, and DOWN+A after it kicks again. Mutation `norefresh`
+  (`SOULS_MUT_DK_NO_REFRESH`: the double jump stays spent) fails it (3 problems, `build/mut-dk-norefresh/`). The drawing
+  exception of the first build (no animation 20 after a rebound) is gone: with the double jump given back, 20 shows only
+  after a new double jump, as in Aria.
+
+Not measured: Aria's kick from a long drop (its cap), the kick under water.
 
 ## 11. Built (round 4, lane O2): Arc Demon, Giant Worm, Wooden Golem and Basilisk; what remains (2026-11-19)
 

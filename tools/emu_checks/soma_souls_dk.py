@@ -20,7 +20,8 @@ soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (sa
      Aria: 4 px a frame
      that way, animation 38; the frame after the kick meets the enemy it still moves down, and its speed is -3.273
      (-3.5 and that frame's gravity), then -3.047 (1/1024 px: -3352, -3120), the jump's song asked for, animation 11,
-     the rise not cut with A let go. Here: sideways
+     the rise not cut with A let go; the double jump back (A after it: -3.898, then DOWN+A kicks again; the lead,
+     2026-11-19: "The bounce does refresh the jump and the kick"). Here: sideways
      -4096 while it kicks, animation 38, the meeting counted, then those two speeds and the rebound counted, the kick
      over; the sprite took Aria's attack kind 2 (STR x 8 / 16) through the unit's scale; he was not hurt.
 soma-souls-dk-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
@@ -29,6 +30,7 @@ Mutations (SOMA_DK_MUTATE), each must make the check fail:
   none      SOULS_MUT_DK_NONE: no dive kick (K and B fail).
   nobounce  SOULS_MUT_DK_NO_BOUNCE: the kick goes through what it meets (B fails).
   anyair    SOULS_MUT_DK_ANY_AIR: any DOWN+A in the air kicks, no double jump asked (P fails).
+  norefresh SOULS_MUT_DK_NO_REFRESH: the rebound keeps the double jump spent (B's second kick fails).
 """
 import json
 import os
@@ -51,9 +53,11 @@ SND_STARTED, SND_LOST = 0x030062C0 + 0xA0, 0x030062C0 + 0xA3
 K_VY = (5224, 5392, 5560, 5728)            # Aria's kick, from the press frame (dive_kick.py)
 B_VY = (-3352, -3120)                      # Aria's rebound: the frame after the meeting, and the next
 DK_LAND, KK_KICK_LAND = 34, 5
-AN_KICK_FAST, AN_KICK, AN_LAND, AN_RISE, AN_JUMP_MOVING = 38, 39, 19, 10, 11
+AN_KICK_FAST, AN_KICK, AN_LAND, AN_RISE, AN_JUMP_MOVING, AN_DOUBLE = 38, 39, 19, 10, 11, 20
 K, KIND2 = 10, 8                           # numbers.h SOMA_DMG_OUT_K; Aria's attack kind 2 multiplier (0x080E1320[2])
-MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE", "anyair": "SOULS_MUT_DK_ANY_AIR"}
+MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE", "anyair": "SOULS_MUT_DK_ANY_AIR",
+               "norefresh": "SOULS_MUT_DK_NO_REFRESH"}
+DJ_VY = -4224 + 232                        # the double jump's -4.125 and its frame's gravity (Aria: -3.898)
 S_MOVE, AIR_SLIDES = SS + 0x23, 0x03006177   # soma.c: his move (2 the slide), the mid-air slides begun (m8 17)
 
 
@@ -167,7 +171,7 @@ def session(img, out, want, tag, on):
         for f in range(24):
             t.write(ENEMY + 4, 16, ex)
             t.write(ENEMY + 2, 16, ey)
-            keys = "DOWN+LEFT+A" if f == 0 else "LEFT"
+            keys = "DOWN+LEFT+A" if f == 0 else "A" if f == 5 else "LEFT"
             t.keys(keys)
             t.run(1)
             b.append(row(t, f, keys))
@@ -188,8 +192,24 @@ def session(img, out, want, tag, on):
             want(got == B_VY, "B: speeds %r after the meeting, not Aria's rebound %r", got, B_VY)
             want(b[meet + 1]["rebounds"] == 1 and not b[meet + 1]["on"], "B: no rebound counted, or still kicking")
             want(b[meet + 1]["snd"] > b[meet]["snd"], "B: no sound asked for at the rebound")
-            want(all(x["anim"] == AN_JUMP_MOVING for x in b[meet + 1:meet + 8]), "B: animation %r after the rebound "
-                 "(Aria's 11)", [x["anim"] for x in b[meet + 1:meet + 8]])
+            want(all(x["anim"] == AN_JUMP_MOVING for x in b[meet + 1:5]), "B: animation %r after the rebound "
+                 "(Aria's 11)", [x["anim"] for x in b[meet + 1:5]])
+            want(all(x["anim"] == AN_DOUBLE for x in b[6:10]), "B: animation %r after the rebound's double jump "
+                 "(Aria's 20)", [x["anim"] for x in b[6:10]])
+        # the rebound gives the double jump back (Aria, measured): A on frame 5 is a double jump, and DOWN+A after it kicks
+        if meet is not None and meet < 4:
+            want(b[5]["vy"] == DJ_VY, "B: A after the rebound: speed %d, not the double jump's %d", b[5]["vy"], DJ_VY)
+            park(1)
+            r2 = []
+            for f in range(6):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.keys("DOWN+LEFT+A" if f == 0 else "LEFT")
+                t.run(1)
+                r2.append(row(t, f, ""))
+            t.keys("none")
+            r["b_again"] = r2
+            want(r2[0]["kicks"] == 3 and r2[0]["vy"] == K_VY[0], "B: DOWN+A after the rebound's double jump did not "
+                 "kick again (kicks %d, speed %d)", r2[0]["kicks"], r2[0]["vy"])
         worth = str_ * KIND2 // 16
         r["b_want_health"] = (worth + frac0) // K
         want(r["b_health"] == r["b_want_health"], "B: the sprite lost %d, not kind 2's (%d + %d) / %d = %d",

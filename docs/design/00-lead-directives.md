@@ -2148,3 +2148,18 @@ What this fixes:
   (Aria's own flag rules, read), and so does the kick's rebound off an enemy.
 - **Before a double jump, DOWN and A in the air stay the mid-air slide.** This is now the built rule, not a define; the
   other rule (any DOWN and A in the air) is kept only as the check's mutation `anyair`.
+
+## 2026-11-19: the dive kick's rebound gives the double jump back
+
+Told to lane O2 after the entry above (the station's rebound had kept the double jump spent, so no second kick could
+follow before landing):
+
+> The bounce does refresh the jump and the kick, fix that then continue
+
+What this fixes:
+
+- **The rebound off an enemy gives the double jump back**, and through it the kick: A after a rebound is a double jump,
+  and DOWN and A after that double jump kick again. VERIFIED against Aria (`m8-soma-souls.md` 10, measured: the
+  rebound's flags keep bit 2 clear, so DOWN and A straight after it is the double jump, not a kick; the kick needs that
+  new double jump, as the entry above says). On the station DOWN and A straight after a rebound is the mid-air slide
+  where the Soma mode builds it, by the entry above.

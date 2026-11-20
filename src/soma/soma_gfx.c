@@ -294,7 +294,7 @@ static void choose(void)
         /* stage 4, as measured in Aria (the unit's older names are off by one): rising plays 50 from a stand and 11
          * with a direction held; from the top on 12 plays; 13 is the landing, on the ground (below). */
 #ifndef SOMA_MUT_OLD_FALL
-        if (S_DJ && S_VY < 0 && !*(volatile unsigned char *)0x030065DD)  /* (Lane O2: not a dive kick's rebound) */
+        if (S_DJ && S_VY < 0)
             play(AN_DOUBLE);                 /* m5: Aria's double jump (20) while it rises, held to 0.25 px/f below */
         else
 #endif
