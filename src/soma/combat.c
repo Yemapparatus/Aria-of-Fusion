@@ -192,6 +192,10 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
  * (their records +5 = 1), +4 = 60: 1 MP a frame held (measured: from the press frame); souls.c does what they do */
 #define SOUL_GREAT_ARMOR 8
 #define SOUL_ALURA_UNE 17
+/* Lane O2, round 5 (m8-soma-souls.md 18): Final Guard (blue 7, +4 = 60: 1 MP a frame) and Medusa Head (15, +4 = 10: 1
+ * every 6 frames), held souls as these; souls.c and soma.c do what they do */
+#define SOUL_FINAL_GUARD 7
+#define SOUL_MEDUSA_HEAD 15
 #define CAA_SPEED_BOOST 10
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
@@ -1394,14 +1398,15 @@ static void guard_step(void)
         souls_cato_off();               /* another blue soul chosen on his page while he breathed */
     if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
         && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR && G.blue != SOUL_SHADOW_KNIGHT
-        && G.blue != SOUL_GREAT_ARMOR && G.blue != SOUL_ALURA_UNE) {
+        && G.blue != SOUL_GREAT_ARMOR && G.blue != SOUL_ALURA_UNE && G.blue != SOUL_FINAL_GUARD
+        && G.blue != SOUL_MEDUSA_HEAD) {
         G.on = 0;
         if (*(volatile u8 *)0x030065C2)
             souls_sk_off();             /* Lane O2: another blue soul chosen on his page while the knight was out */
         return;
     }
     if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR || G.blue == SOUL_GREAT_ARMOR
-        || G.blue == SOUL_ALURA_UNE) {
+        || G.blue == SOUL_ALURA_UNE || G.blue == SOUL_FINAL_GUARD || G.blue == SOUL_MEDUSA_HEAD) {
         /* m8 30, 31: a held soul: on while R is held and he has MP; 1 MP every 30 (Black Panther) or 12 (Flying
          * Armor) frames held, from the frame it came on; Lane O2: every frame for Great Armor and Alura Une, which
          * Aria does not keep out while his HP is full (SkillAluraUneUse deletes itself: no MP taken, measured) */
@@ -1421,7 +1426,8 @@ static void guard_step(void)
         }
         if (G.blue == SOUL_FLYING_ARMOR && PIC.gage < 255)
             PIC.gage++;                 /* m8 37: the armour's picture */
-        if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : G.blue >= SOUL_GREAT_ARMOR ? 1 : BU_DRAIN)) {
+        if (++G.drain >= (G.blue == SOUL_BLACK_PANTHER ? PANTHER_DRAIN : G.blue == SOUL_FLYING_ARMOR ? BU_DRAIN
+                          : G.blue == SOUL_MEDUSA_HEAD ? 6 : 1)) {
             G.drain = 0;
             if (S_MP <= 1) {
                 S_MP = 0;
@@ -1430,9 +1436,9 @@ static void guard_step(void)
                 S_MP--;
             }
         }
-        if (G.on && G.blue >= SOUL_GREAT_ARMOR) {
+        if (G.on && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR) {
             extern void souls_held_step(u32 blue);
-            souls_held_step(G.blue);    /* Lane O2 (souls.c, m8-soma-souls.md 17): Alura Une's HP */
+            souls_held_step(G.blue);    /* Lane O2 (souls.c, m8-soma-souls.md 17, 18): Alura Une's HP, Medusa Head */
         }
         return;
     }

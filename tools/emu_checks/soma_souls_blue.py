@@ -11,10 +11,21 @@ soma-souls-blue     vanilla base; the soma-life image (hero units, the test unit
   AU  Alura Une (blue 17). Aria (yellow_plan.py --blue 17): R held with HP 200: 1 MP a frame, HP 210, 220, 230, 240 on
       the 17th, 34th, 51st and 68th frames from the press frame; at full HP nothing (no MP taken). Here: the same HP on
       the same frames, MP taken; then at his maximum HP, R held: no MP taken, the soul not out.
+  FG  Final Guard (blue 7). Aria (yellow_plan.py --blue 7, read: SkillFinalGuardUse, the hurt routine's bit 0x2000): R
+      held on his feet: state 10, animation 53, 1 MP a frame, he stays where he stood; a hit costs nothing and has no
+      flinch. Here: on, 1 MP a frame, no move with LEFT held, animation 53; the room's sprite put on him: no HP lost, no
+      knock, a block counted; then R let go, the same touch costs HP (the step's yardstick).
+  MH  Medusa Head (blue 15). Aria (yellow_plan.py --blue 15, a jump): R in the air: vertical speed 0 from the press frame,
+      sideways 0 from the next, still; 1 MP every 6 frames from the 6th; let go, he falls again (0.320, 0.578, 0.742,
+      0.906 px a frame); on the ground nothing. Here: on the ground R takes nothing; in a jump with LEFT held, R held 30
+      frames: vertical speed 0 throughout, sideways 0 from the second frame, his place still, MP Aria's (the station's own
+      MP return allowed); let go, he falls from his kept fall speed by Aria's steps (+264, then +168 in 1/1024 px: the
+      second acceleration 0x2800 and the fall's gravity).
 soma-souls-blue-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_BLUE_MUTATE), each must make the check fail:
   b17   SOULS_MUT_B17_NONE: Great Armor and Alura Une do nothing (GA's ATK and AU's HP fail).
+  b18   SOULS_MUT_B18_NONE: Final Guard blocks nothing, Medusa Head holds nothing (FG's block and MH's hold fail).
 """
 import json
 import os
@@ -29,8 +40,13 @@ S_MP = 0x03006032
 W_ATK = 0x03006042                           # soma.c struct WeapState +2: the swing's ATK
 G = 0x030061C4                               # combat.c struct Guard: +0 on, +1 blue soul, +9 starts
 MAXHP = 0x03006128
-MUT_DEFINES = {"b17": "SOULS_MUT_B17_NONE"}
-SOULS = (("Great Armor", 8), ("Alura Une", 17))
+MUT_DEFINES = {"b17": "SOULS_MUT_B17_NONE", "b18": "SOULS_MUT_B18_NONE"}
+SOULS = (("Great Armor", 8), ("Alura Une", 17), ("Final Guard", 7), ("Medusa Head", 15))
+SS = 0x03006000                              # soma.c struct SomaState: +2 grounded, +3 knock, +0xC vx, +0x10 vy
+ANIM = 0x03006070                            # soma_gfx.c struct Anim +0: the animation drawn
+O2 = 0x030065C0                              # souls.c struct O2: +0x14 Medusa Head holds him, +0x15 Final Guard's blocks
+MV_AY = 0x03006174                           # soma.c struct Moves +0x34: Aria's second acceleration (s16)
+MH_FALL = (328, 592, 760, 928)               # Aria, let go (yellow_plan.py --blue 15): 0.320, 0.578, 0.742, 0.906 px
 
 
 def park(t, frames, keys="none"):
@@ -100,6 +116,90 @@ def test_au(t, want, r):
     want(all(x["mp"] == 80 and not x["on"] for x in rows), "AU: at full HP: %r (Aria: nothing)", r["au"]["full"])
 
 
+def s32(v):
+    return v - (1 << 32) if v & 0x80000000 else v
+
+
+def test_fg(t, want, r):
+    t.write(S_MP, 16, 80)
+    park(t, 10)
+    x0 = t.read(F_X, 16)
+    rows = held(t, 20, {k: "LEFT" for k in range(20)})
+    an = t.read(ANIM, 8)
+    x1 = t.read(F_X, 16)
+    # the room's sprite put on him while he guards, then with R let go
+    hp0, b0 = t.read(SOMA_HP, 16), t.read(O2 + 0x15, 8)
+    t.write(INVINC, 8, 0)
+    g = []
+    t.keys("R")
+    for f in range(20):
+        t.write(ENEMY + 4, 16, t.read(F_X, 16))
+        t.write(ENEMY + 2, 16, t.read(F_Y, 16))
+        t.run(1)
+        g.append((t.read(SOMA_HP, 16), t.read(SS + 3, 8), t.read(G, 8)))
+    t.keys("none")
+    blocks = t.read(O2 + 0x15, 8) - b0
+    park(t, 60)
+    t.write(INVINC, 8, 0)
+    hp1 = t.read(SOMA_HP, 16)
+    n = []
+    for f in range(20):
+        t.write(ENEMY + 4, 16, t.read(F_X, 16))
+        t.write(ENEMY + 2, 16, t.read(F_Y, 16))
+        t.run(1)
+        n.append(t.read(SOMA_HP, 16))
+    park(t, 60)
+    r["fg"] = {"mp": [x["mp"] for x in rows], "on": [x["on"] for x in rows[:3]], "x": (x0, x1), "anim": an,
+               "guarded": g, "blocks": blocks, "unguarded_hp": (hp1, n[-1])}
+    want(drained(rows, 80) and all(x["on"] == 1 for x in rows), "FG: MP %r, on %r while held (Aria: 1 a frame)",
+         r["fg"]["mp"][:8], [x["on"] for x in rows[:8]])
+    want(x0 == x1 and an == 53, "FG: he moved (%d to %d) with LEFT held or not animation 53 (%d) while it guards", x0, x1,
+         an)
+    want(all(h == hp0 and k == 0 for h, k, _ in g) and blocks >= 1, "FG: the sprite's touch while guarding: %r, blocks %d "
+         "(Aria: no HP lost, no flinch)", g[:6], blocks)
+    want(n[-1] < hp1, "FG: the same sprite's touch with R let go cost nothing (%d to %d): the step proves nothing", hp1,
+         n[-1])
+
+
+def test_mh(t, want, r):
+    t.write(S_MP, 16, 80)
+    park(t, 10)
+    rows = held(t, 12)
+    r["mh"] = {"ground": [(x["mp"], x["on"]) for x in rows]}
+    want(all(x["mp"] == 80 and not x["on"] for x in rows), "MH: on the ground R took %r (Aria: nothing)",
+         r["mh"]["ground"])
+    park(t, 30)
+    for f in range(16):                          # a jump, then falling
+        t.keys("LEFT+A" if f < 6 else "LEFT")
+        t.write(INVINC, 8, 40)
+        t.run(1)
+    rows = []
+    for f in range(30):
+        t.keys("LEFT+R")
+        t.write(INVINC, 8, 40)
+        t.run(1)
+        rows.append({"mp": t.read(S_MP, 16), "vy": s32(t.read(SS + 0x10, 32)), "vx": s32(t.read(SS + 0xC, 32)),
+                     "y": t.read(F_Y, 16), "hov": t.read(O2 + 0x14, 8), "on": t.read(G, 8)})
+    fall = []
+    for f in range(6):
+        t.keys("LEFT")
+        t.run(1)
+        fall.append(s32(t.read(SS + 0x10, 32)))
+    t.keys("none")
+    park(t, 60)
+    r["mh"].update({"held": [(x["mp"], x["vy"], x["vx"], x["y"]) for x in rows], "fall": fall})
+    mp = [80] + [x["mp"] for x in rows]
+    down = [k - 1 for k in range(1, len(mp)) if mp[k] < mp[k - 1]]
+    want(down == [5, 11, 17, 23, 29] and all(mp[k] - mp[k - 1] <= 1 for k in range(1, len(mp))),
+         "MH: MP fell on frames %r while held (Aria: one every 6 frames from the 6th; %r)", down, mp)
+    want(all(x["vy"] == 0 for x in rows) and all(x["vx"] == 0 for x in rows[1:]) and len({x["y"] for x in rows}) == 1,
+         "MH: held in the air: vy %r, vx %r, y %r (Aria: 0, sideways 0 from the next frame, still)",
+         [x["vy"] for x in rows[:4]], [x["vx"] for x in rows[:4]], sorted({x["y"] for x in rows}))
+    steps = [b - a for a, b in zip(fall, fall[1:])]
+    want(fall[0] >= 0 and steps == [264, 168, 168, 168, 168], "MH: let go: speeds %r (Aria: from the kept fall speed, "
+         "+0.258 then +0.164 a frame: 264, 168 ... in 1/1024 px)", fall)
+
+
 def session(img, out, want, tag, blue):
     p = Play(img, out, "tmp-blue-" + tag.replace(" ", ""))
     t = p.t
@@ -121,7 +221,7 @@ def session(img, out, want, tag, blue):
         want(t.read(G + 1, 8) == blue, "%s: the unit did not read blue soul %d from his record (%d)", tag, blue,
              t.read(G + 1, 8))
         park(t, 20)
-        {"Great Armor": test_ga, "Alura Une": test_au}[tag](t, want, r)
+        {"Great Armor": test_ga, "Alura Une": test_au, "Final Guard": test_fg, "Medusa Head": test_mh}[tag](t, want, r)
         t.shot(os.path.join(out, "B-%s.png" % tag.replace(" ", "")))
     finally:
         t.close()

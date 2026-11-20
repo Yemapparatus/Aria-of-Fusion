@@ -1934,6 +1934,9 @@ static void souls_peep(void)
  *    Measured (--blue 17, HP 200): 210, 220, 230, 240 on the 17th, 34th, 51st and 68th frames from the press frame.
  *    The station: combat.c guard_step keeps it as Black Panther's held soul; here its count. Its flower is not drawn. */
 #define AU_N (*(volatile u8 *)0x030065D7)                /* struct O2 +0x17: Alura Une's count (Aria's +0x0D) */
+#define HOV (*(volatile u8 *)0x030065D4)                 /* +0x14: Medusa Head holds him (section 18) */
+#define FG_BLOCKS (*(volatile u8 *)0x030065D5)           /* +0x15: hits Final Guard blocked (diagnostic) */
+#define HOV_VY (*(volatile s16 *)0x030065FE)             /* +0x3E: his fall speed when it began, 0 if rising */
 #define AU_ST (*(volatile u8 *)0x030065FC)               /* +0x3C: combat.c's G.starts when it came out */
 #define AU_HEALS (*(volatile u8 *)0x030065FD)            /* +0x3D: its heals (diagnostic) */
 #define SOUL_ALURA_UNE 17
@@ -1941,11 +1944,23 @@ static void souls_peep(void)
 #define AU_EVERY 15
 extern void soma_snd_menu(u32 id);
 
-/* combat.c guard_step: a held blue soul Aria does not keep out now (Alura Une at his maximum HP). */
+/* combat.c guard_step: a held blue soul Aria does not keep out now (Alura Une at his maximum HP; Final Guard off his
+ * feet or busy; Medusa Head on the ground or busy: section 18). */
+#define SOUL_FINAL_GUARD 7
+#define SOUL_MEDUSA_HEAD 15
+#define C_KIND (*(volatile u8 *)0x03006200)              /* combat.c struct Cmb +0: an attack state */
 u32 souls_held_off(u32 blue)
 {
     u32 max = SH_MAXHP ? SH_MAXHP : 320;
-    return blue == SOUL_ALURA_UNE && S_HP >= max;
+    if (blue == SOUL_ALURA_UNE)
+        return S_HP >= max;
+    if (SS_KNOCK || SS_RIDE || LAD_KIND || BAT_PHASE)
+        return 1;
+    if (blue == SOUL_FINAL_GUARD)                        /* Aria: his flags & 0x1001A2 == 0x100000 (read) */
+        return !SS_GROUNDED || SS_MOVE != 0 || C_KIND;
+    if (blue == SOUL_MEDUSA_HEAD)                        /* Aria: his flags & 0x01008082 == 2 (read) */
+        return SS_GROUNDED || DK.on;
+    return 0;
 }
 
 /* combat.c guard_step: one frame of a held blue soul of this lane's (Great Armor's work is in souls_swing_atk). */
@@ -1955,6 +1970,20 @@ void souls_held_step(u32 blue)
 #ifdef SOULS_MUT_B17_NONE       /* the soma-souls-blue check's breakage: Alura Une does nothing */
     return;
 #endif
+    if (blue == SOUL_FINAL_GUARD) {
+        SS_VX = 0;                                       /* Aria's 0x131B8 bits 0x820: no sideways speed from its start */
+        return;
+    }
+    if (blue == SOUL_MEDUSA_HEAD) {
+#ifndef SOULS_MUT_B18_NONE
+        if (!HOV) {
+            s32 v = SS_VY;
+            HOV = 1;
+            HOV_VY = (s16)(v < 0 ? 0 : v > 0x7FFF ? 0x7FFF : v);
+        }
+#endif
+        return;
+    }
     if (blue != SOUL_ALURA_UNE)
         return;
     if (AU_ST != G_STARTS) {
@@ -1970,4 +1999,60 @@ void souls_held_step(u32 blue)
     BOX_HP[3] = (u8)(S_HP >> 8);
     soma_snd_menu(0x140);
     AU_HEALS++;
+}
+
+/* ==== Lane O2, round 5 (m8-soma-souls.md 18): Final Guard and Medusa Head ====
+ *  - Final Guard (blue 7, SkillFinalGuardUse 0x0802FC5C, read): held (+4 = 60: 1 MP a frame), on his feet and not busy
+ *    (his flags & 0x1001A2 == 0x100000): state 10, animation 53, song 0x1A7; while held the flags word's bit 0x2000,
+ *    which the hurt routine (sub_08021654, code_080211F0.c 406) tests first: the hit costs nothing and has no flinch
+ *    (song 0x13B and the guard's mark, sub_08042A7C(0, 0)). Measured (yellow_plan.py --blue 7, 00-00): R held on the
+ *    ground: state 10, animation 53, 1 MP a frame, he stays where he stood, until his MP runs out. The station: combat.c
+ *    guard_step holds it; soma.c gives him no control while it is out; soma_gfx.c draws animation 53; a hit while it is
+ *    out (life.c, soma.c soma_set_pose) costs nothing, has no flinch and asks for Aria's song 0x13B. Reading: Fusion's
+ *    invincibility timer is set to Iron Golem's 30 frames after a blocked hit, so that a sprite held on him is not a hit
+ *    every frame (Aria's repeat of a blocked hit not measured).
+ *  - Medusa Head (blue 15, SkillMedusaHeadUse 0x08030CC8, read): held (+4 = 10: 1 MP every 6 frames), in the air (his
+ *    flags & 0x01008082 == 2): it keeps his fall speed (0 if he was rising) and from then sets his vertical speed and
+ *    its second acceleration to 0 each frame, with the flag (0x131B8 bit 0x20) that stops his sideways speed; let go,
+ *    or no longer in the air, his kept fall speed comes back with second acceleration 0x2800. Measured (--blue 15, a
+ *    jump in 00-00): vertical speed 0 on the press frame, sideways 0 from the next, held still; MP every 6 frames from
+ *    the 6th; let go: 0.320, 0.578, 0.742, 0.906 px a frame. The station: soma.c's fall calls souls_hover while HOV is
+ *    set (one byte test a frame in the air). Reading: a hit ends it without giving back the kept speed (the knockback's
+ *    own speed stands). */
+#ifdef SOULS_MUT_B18_NONE       /* the soma-souls-blue check's breakage: Final Guard blocks nothing, Medusa Head holds nothing */
+#define B18_OFF 1
+#else
+#define B18_OFF 0
+#endif
+
+/* Final Guard is guarding now. */
+u32 souls_guarding(void)
+{
+    return !B18_OFF && G_ON == 1 && G_BLUE == SOUL_FINAL_GUARD;
+}
+
+/* life.c soma_take_damage: a hit while Final Guard guards costs nothing (Aria's song 0x13B). 1 when blocked. */
+u32 souls_guard_hit(void)
+{
+    if (!souls_guarding())
+        return 0;
+    soma_snd_menu(0x13B);
+    FG_BLOCKS++;
+    return 1;
+}
+
+/* soma.c's fall, while HOV is set: held, he stays; let go, his kept fall speed comes back. */
+void souls_hover(volatile s32 *vy, volatile s32 *vx, volatile s16 *ay)
+{
+    if (!B18_OFF && G_ON == 1 && G_BLUE == SOUL_MEDUSA_HEAD) {
+        *vy = 0;
+        *vx = 0;
+        *ay = 0;
+        return;
+    }
+    HOV = 0;
+    if (SS_KNOCK)
+        return;
+    *vy = HOV_VY;
+    *ay = 0x2800 >> 6;                                  /* Aria's 0x2800, soma.c's units */
 }

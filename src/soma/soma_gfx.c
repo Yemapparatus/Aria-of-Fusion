@@ -266,6 +266,8 @@ static void choose(void)
     } else if (S_KNOCK || (a == AN_HURT && !anim_done())) {
         play(AN_HURT);                       /* soma-fix: Aria's own hurt animation (14, measured: tools/spikes/
                                               * soma-all/aria_hurt.py), played to its end (27 frames in Aria) */
+    } else if (*(volatile unsigned short *)0x030061C4 == (7 << 8 | 1)) {
+        play(53);                            /* Lane O2 (m8-soma-souls.md 18): Final Guard's guard, Aria's animation 53 */
     } else if (CATO_POSE) {
         play(AN_BREATH);                     /* m8 61: breathing (and the two frames after, as Aria's) */
 #ifdef SOMA_MUT_OLD_MOVES

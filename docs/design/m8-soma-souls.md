@@ -1152,3 +1152,26 @@ in `combat.c` `guard_step` (both kept as Black Panther's held souls: on while R 
 - **Taken:** IWRAM 0x030065D7 (`struct O2` +0x17: Alura Une's count), 0x030065FC-0x030065FD (+0x3C: combat.c's
   `G.starts` when it came out, +0x3D its heals). No OBJ tiles, rows or patch sites.
 - **Mutation** (`SOMA_BLUE_MUTATE`): `b17` (`SOULS_MUT_B17_NONE`: both do nothing; 2 problems, `build/mut-blue-b17/`).
+
+## 18. Built (round 5, lane O2): Final Guard's guard and Medusa Head's stop in mid-air (2026-11-19)
+
+Two held blue souls that change him, not a companion: no pictures of their own. Code `src/soma/souls.c` ("Final
+Guard and Medusa Head"), hooks marked "Lane O2" in `combat.c` `guard_step` (held as Black Panther's), `soma.c` (the
+input chain: no control while Final Guard guards; the fall: `souls_hover` while Medusa Head holds him; `soma_set_pose`:
+no flinch from a blocked hit), `soma_gfx.c` (animation 53) and `life.c` (`soma_take_damage`: a blocked hit costs
+nothing); check `soma-souls-blue` sessions FG and MH.
+
+| Soul | Aria, read | Aria, measured (VERIFIED, `yellow_plan.py --blue N`) | On the station (VERIFIED by the check, both bases) |
+|---|---|---|---|
+| Final Guard (blue 7) | `SkillFinalGuardUse` 0x0802FC5C: held (+4 = 60), on his feet and not busy (flags & 0x1001A2 == 0x100000): state 10, animation 53, song 0x1A7; while held the flags word's bit 0x2000 and 0x131B8 bits 0x820 (his sideways speed stopped); the hurt routine (`sub_08021654`) tests bit 0x2000 first: song 0x13B, the guard's mark (`sub_08042A7C(0, 0)`), and nothing else (no HP lost, no flinch) | 00-00, walking right then R held: state 10, animation 53, 1 MP a frame, he stays where he stood (0.25 px of the walk's last speed on the press frame), until MP runs out (the zombie did not reach him: the blocked hit is read, not measured) | on while R is held on his feet, standing, not attacking; 1 MP a frame; no control (LEFT held: his place unchanged); animation 53; the room's sprite put on him: no HP lost, no knock, a block counted (`struct O2` +0x15), Aria's song 0x13B asked of `sound.c`; with R let go the same touch costs 50 |
+| Medusa Head (blue 15) | `SkillMedusaHeadUse` 0x08030CC8: held (+4 = 10), in the air (flags & 0x01008082 == 2): keeps his fall speed (0 if rising), then sets his vertical speed and its second acceleration to 0 each frame with 0x131B8 bit 0x20 (sideways 0); let go or no longer in the air: the kept speed back and second acceleration 0x2800 | a jump left in 00-00, R in the air: vertical speed 0 from the press frame, sideways 0 from the next, held still; 1 MP every 6 frames from the 6th; let go: 0.320, 0.578, 0.742, 0.906 px a frame (+0.258, then +0.164) | on the ground R holds nothing; in the air with LEFT held: vertical speed 0 throughout, sideways 0 from the second frame, his place still, MP one every 6 frames from the 6th (the station's own MP return beside it); let go: from his kept fall speed, +264 then +168 a frame (1/1024 px): Aria's steps exactly |
+
+- **Readings:** a blocked hit gives Fusion's invincibility timer Iron Golem's 30 frames, so that a sprite held on him is
+  not a hit every frame (Aria's repeat of a blocked hit not measured); a hit while Medusa Head holds him ends the hold
+  without giving back the kept speed (the knockback's own speed stands). Final Guard's song 0x1A7 as it begins is not
+  asked for.
+- **Taken:** IWRAM 0x030065D4 (`struct O2` +0x14: Medusa Head holds him), 0x030065D5 (+0x15: Final Guard's blocks),
+  0x030065FE-0x030065FF (+0x3E: his kept fall speed). No OBJ tiles, rows or patch sites. Per frame: one byte test in
+  his fall, one halfword test in the input chain.
+- **Mutation** (`SOMA_BLUE_MUTATE`): `b18` (`SOULS_MUT_B18_NONE`: nothing blocked, nothing held; 4 problems,
+  `build/mut-blue-b18/`); `b17` fails as before.
