@@ -350,6 +350,26 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
 4e. **Mandragora's blast** (lane O3, 40.1, built): it hits each sprite once per Mandragora (the scream or the blast,
    not both), by Fusion's Power Bomb rule (50 to a sprite weak to power bombs), and only one Mandragora with its blast
    is out at a time. Confirm?
+4f. **Lane O4's red souls** (`m8-soma-souls.md` 40.28 on the integration branch; built as stated, none chosen):
+   - **Nemesis** (40.17): enemies lose him as in Aria (the same hook as 4c; lane O4 recommends), or their touch does
+     no damage, or both? Built: its figure only.
+   - **Chronomage** (40.19): for the time stop, the chosen sprites' AIs simply do not run (recommended), or Fusion's
+     freeze, or bosses too? And the negative palettes and the held music? Built: its clock only.
+   - **Killer Mantle** (40.22): Fusion's enemies have no MP for its HP/MP swap. Damage only (built), or a likeness of
+     the swap?
+   - **Red Minotaur** (40.25): its 64 x 64 axe does not fit the red souls' tiles: a smaller picture, none, or more OBJ
+     tiles while it is out? Not built.
+   - **Killer Doll's draw of the enemies** is 4c's question. Its throw is built; Aria's doll has no box, so it hurts
+     nothing.
+   - **Readings to confirm:** Kyoma Demon's invincibility timer is 187 (180 + 7: Fusion's touch hurts once the timer
+     is under 8); Biphron and Skull Millione hit each sprite once per throw; Biphron draws and hits half its fires a
+     frame, by turns (MARS lost frames otherwise).
+4g. **Lane O2c's blue souls** (`m8-soma-souls.md` 28 and 30):
+   - **Persephone's drain** (built as Aria's): each frame its box hurts a sprite gives him 5 HP, any sprite. Or only
+     sprites with health, or heal the damage it deals, or no heal?
+   - **Sky Fish's prayer** (not built): it costs all his MP while he kneels and gives a timed STR and LCK rise, and LCK
+     means nothing on the station. As Aria (only STR counts), or give LCK a station meaning (a drop chance), or not
+     built?
 4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
    Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
    kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
@@ -417,10 +437,10 @@ records +8 through `soma_logic.heavy_weapons`):
 | I | The lead's notes from playing round 5's image, to the lane owning the code, first; the merges, the suite, the image | Opus (rows Sonnet) |
 | C (new) | The charge beam equivalent, by the lead's answer (14.2) | Opus |
 | O | The red souls round 5 leaves (of the 25 not built before tonight: Evil Butcher, Ripper, Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head, Disc Armor, Nightmare, Dryad, Werejaguar, Weretiger, Biphron, Skull Millione, Gladiator, Flame Demon, Red Minotaur, Balore, Killer Doll, Nemesis, Killer Mantle, Kyoma Demon, Chronomage), Super Missile souls first so the logic's list names working souls | Opus |
-| O2b | The blue souls round 5 leaves | Opus |
+| O2b | The blue souls round 5 leaves. Devil, Manticore and Curly need his body drawn as the demon from Aria's player animations: a `soma_gfx.c` hook from lane E to draw an Aria player animation by id while a soul holds his pose (`m8-soma-souls.md` 29), then the souls | Opus |
 | R | The damage target by the lead's answer (14.1, 4); the bosses' scale with lane B's figures | Opus |
 | B | Nightmare's gravity if the lead says so; the Omega's Ice step after the merge; the lag that tonight leaves | Opus |
 | S | The mirror's guardian souls and movement souls; the monster's scale by the lead's answer | Opus |
 | P | The walker on past Zazabi; the logic between rooms; Kicker Skeleton's spot by the lead's answer | Opus (runs Sonnet) |
 | E, M2 | What tonight leaves of their notes, and the lead's next notes | Opus |
-| E, M2 | Found tonight, nobody asked (lanes O2b and M2): `sound.c` refuses every song on Aria's music player 1 (only Alura Une's heal and Great Armor's song were moved to another group: the other player-1 sounds to be surveyed); Aria's Chaos Ring (MP refilled every frame) and the status that drains MP do nothing on the station | Opus |
+| E, M2 | Found tonight, nobody asked (lanes O2b and M2): `sound.c` refuses every song on Aria's music player 1 (only Alura Une's heal and Great Armor's song were moved to another group: the other player-1 sounds, the Gladiator's 0x15F among them, to be surveyed; Skull Millione's 0xC9 never started in its check, not looked into); Aria's Chaos Ring (MP refilled every frame) and the status that drains MP do nothing on the station | Opus |
