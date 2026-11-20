@@ -761,6 +761,14 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
+        /* Lane R, round 6 (numbers.h SOMA_SWING_NUM, m11-soma-elements.md 13): his weapon's hit scaled up on a sprite
+         * that is no boss, before the remainder (which stays in SOMA_DMG_OUT_K's unit, as his souls' hits use it) */
+#ifdef SOMA_MUT_SWING_BOSS          /* the soma-swingscale check's breakage: bosses' sprites scaled as well */
+        dmg = dmg * SOMA_SWING_NUM / SOMA_SWING_DEN;
+#elif !defined(SOMA_MUT_SWING_OLD)  /* the soma-swingscale check's breakage: round 5's swing, x 1 */
+        if (k == SOMA_DMG_OUT_K)
+            dmg = dmg * SOMA_SWING_NUM / SOMA_SWING_DEN;
+#endif
         n = soma_el_n();
         if (n > best)
             best = n;

@@ -84,8 +84,9 @@ struct El {                 /* at 0x03006D40 */
     u8 turned;              /* +17 sprites his attacks met and could not hurt, answered as Fusion's do (boss.c boss_turned) */
     u8 hides;               /* +18 targets hidden by a shield that is not armour (boss.c boss_shielded) */
     u8 lastShell;           /* +19 that shield's slot */
-    u8 screws;              /* +1A sprites his Screw Attack (the Giant Ghost's body) killed (combat.c ghost_screw) */
-    u8 pad[5];              /* +1B..+1F unused */
+    u8 screws;              /* +1A sprites his Screw Attack (the Giant Ghost's body) killed (combat.c screw_touch) */
+    u8 dashed;              /* +1B round 6: sprites Black Panther's dash killed as her speed booster (combat.c) */
+    u8 pad[4];              /* +1C..+1F unused */
 };
 #define EL (*(volatile struct El *)0x03006D40)
 
