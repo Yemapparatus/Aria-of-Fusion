@@ -234,6 +234,8 @@ static void missile_box(s32 l, s32 r, s32 t, s32 b)
 #ifdef REDS_MUT_NO_BLOCKS       /* the soma-reds checks' breakage: they break nothing */
     return;
 #endif
+    if (*(volatile unsigned char *)0x03006C40 == 0xA5)                   /* lane S (mirror.c): the SA-X's Soma's soul breaks nothing */
+        return;
     for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)
         for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
             if (bx < w && by < h && clip[by * w + bx]) {
@@ -695,6 +697,8 @@ static void th_screen_pb(void)
 #ifdef REDS_MUT_BOMBER_NO_PB    /* the soma-reds-thrower check's breakage: the blast breaks no Power Bomb block */
     return;
 #endif
+    if (*(volatile unsigned char *)0x03006C40 == 0xA5)                   /* lane S (mirror.c): the SA-X's Soma's soul breaks nothing */
+        return;
     for (by = y0 < 0 ? 0 : y0; by <= y1 && by < h; by++)
         for (bx = x0 < 0 ? 0 : x0; bx <= x1 && bx < w; bx++) {
             u32 c = clip[by * w + bx];

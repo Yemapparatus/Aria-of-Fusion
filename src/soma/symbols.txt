@@ -224,3 +224,6 @@ soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenG
 soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
 soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
 soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)
+sa_SaXBoss                      0x0801B250  thumb  fusion   # lane S (mirror.c, m12-sax-soma.md): mf SaXBoss, the SA-X boss's AI (the AI table entry 0x0879A59C, every base: its word 0x0801B251 read on vanilla and MARS)
+sa_gSaXData                     0x03001458  data   fusion   # lane S: mf gSaXData (struct SaXData; +0 screenFlag, 0 = SaXUpdateGraphicsAndDraw draws nothing)
+sa_SpriteUtilTakeDamageFromSprite 0x0800FE18 thumb  fusion   # lane S: mf SpriteUtilTakeDamageFromSprite(kbFlag, slot, mult), the entry (the soma unit's longjump to soma_take_damage while the unit is built)

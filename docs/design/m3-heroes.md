@@ -693,6 +693,7 @@ The freeze (2026-11-15, `m7-samus-freeze.md`) takes none: a frozen enemy's updat
 | `src/soma` (m8 lanes E, B and O, round 3) | Fusion | none |
 | `src/soma` (2026-11-19, `m8-soma-mode.md` 60) | Fusion | two words, every base: 0x0828FD14 (the Samus function table's low-health alarm, `soma-low-health`) and 0x0879A46C (the primary sprites' AI table, the blue X's entry, `soma-blue-x`) |
 | `src/aria` (lane D, round 4, 2026-11-19, `m10-doppelganger.md`) | Aria | 0x0800C1E8 (GameModeInGameUpdate's SELECT test in play, 8 B, guard 10, `doppel-select`), the words 0x085254C0 and 0x085254DC (the pause menu's SOULSET entries of its init and update tables, `doppel-soulset-init`, `doppel-soulset-update`); `"define": "AOF_HERO_UNITS"`, so only in images with the hero units. `src/soma` takes no site (calls in `soma.c` and `amenu.c`) |
+| `src/soma` (lane S, round 5, 2026-11-19, `m12-sax-soma.md`) | Fusion | the word 0x0879A59C, every base (the primary sprites' AI table entry of PSPRITE_SA_X_BOSS 0xC0, 0x0801B251 on vanilla and MARS, `soma-sax-boss` -> `mirror.c` `soma_sax_boss`: Fusion's SaXBoss while Samus is the hero, and for the set-up, the wait and the defeat path while Soma is) |
 
 **RAM, the Samus unit (in Aria).** EWRAM, ASSUMED free in vanilla Aria (`m1-aria-track.md` 12.4 for
 0x0203F000-0x0203F7FF; the unit's older buffers on the samus-all study's evidence); Aria's start-up zeroes EWRAM.
@@ -798,6 +799,7 @@ clears it.
 | 0x0300659C-0x030065AB | (2026-11-19, `m8-soma-weapons.md` 18; lane W's reserve) `struct Wc`, the heavy weapon's time: +0 u32 key[2] the turned picture the buffer's columns 0-7 and 8-15 hold, +8 u8 gen[2] each unpacked field's unpacks, +A the last heavy frame ran from IWRAM, +B parts unpacked ahead of a swing, +C u16 turns not made again, +E copies of the IWRAM code made, +F frames (a heavy draw or an unpack ahead) that found the IWRAM range foreign; 0x030065AC-0x030065AF unused; 0x030065B0-0x030065B6 `SW_PROF`'s scanlines (spike images only); 0x030065B7-0x030065BF unused | `weapons.c` |
 | 0x030065C0-0x030065FF | (round 4, lane O2, 2026-11-19, `m8-soma-souls.md` 8 on; the first half of lane O's round-2 reserve) `struct O2`: +0 hits Iron Golem kept from moving him, +1 air knockbacks Zombie Officer ended; +2..+0x13 `struct Sk`, Shadow Knight (`m8-soma-souls.md` 9: state, its animation's frame count, age, Aria frame, the frame its tiles hold, its sprite slot + 1, G.starts at its call, attacks, facing, drawn this frame, the room its tiles were copied in, frames drawn, boxes put, the room its slot was chosen in); +0x14..+0x17 unused; +0x18..+0x23 `struct Dk`, the dive kick (`m8-soma-souls.md` 10: the sprites met, kicking, the rebound due, no direction at its start, kicks, rebounds, landings, after a rebound); +0x24..+0x28 the yellow soul's kind (Wooden Golem 1, Giant Worm 2), their counts, the soul they count for, gifts (`m8-soma-souls.md` 11); +0x29..+0x2B the yellow soul's figures kind and stat amounts, +0x2E u16 his CON with what he wears, +0x30 u16 his souls collected (`m8-soma-souls.md` 13); the rest for lane O2's next pieces (the section of each says what it takes) | `souls.c`, `soma.c` |
 | 0x03006600-0x0300663F | (round 4, lane O's claim for the red souls) unused: `reds.c` takes no RAM (`m8-soma-mode.md` 65.6) | |
+| 0x03006C40-0x03006C4F | (round 5, lane S, `m12-sax-soma.md`; from lane S's round-5 reserve 0x03006C40-0x03006D3F, the coordinating session's note `r5-ram.md`: above the unit's IWRAM code, Fusion's start-up clears it; 0x03006C50-0x03006D3F unused) `struct Mh`, the SA-X's Soma (the mirror): +0 the red-soul interface's owner byte (0xA5 while the mirror's soul slots run lane O's code; `combat.c` `sc_red_hits`, `sc_stone_hits` and `missile_box` in `souls.c` and `reds.c` read it), +1 the mirror on (1) or its defeat path (2), +2 the SA-X sprite's slot, +3 a soul of its out, +4/+8 a hit of its pending and its figure, +5 its frame, +6 the frame its tiles hold, +7 its weapon's sheet in VRAM, +A its OAM entries, +B its flash, +C frozen | `mirror.c`, `combat.c`, `souls.c`, `reds.c` |
 | 0x03006660-0x0300666C | (m8 lane P, round 3, 2026-11-18, only with `SOMA_PICKUPS`; lane P's reserve 0x03006660-0x0300669F) `struct Px`: his pictures at the station's item spots to +0x0B (`m8-soma-pickups.md` 15), +0x0C the slots of the canisters broken in the room (16); 0x0300666D-0x0300669F unused (the canary of 0x03006670-0x0300669F in lane P's checks) | `pickups.c` |
 | 0x030066A0-0x030066A2 | (m8 55, 2026-11-18, from lane B's unused reserve) `struct Hop`, the Buer hop: +0 on, +1 off the ground since it began, +2 hops begun | `soma.c` |
 | 0x030066A3 | (lane B's reserve, round 3) unused | |
@@ -834,7 +836,7 @@ there, not re-measured by the integration); nothing else in `src/` names it (the
 0x0201A000-0x0201AFFF (m8 lane P, round 3, only with `SOMA_PICKUPS`, `pickups.c` `struct Cb` to 0x0201AE5B, a canary
 over 0x0201AE80-0x0201AFFF in `soma-canister-break`): a broken canister's sequence (its tiles prepared at the room's
 load, its souls), in the same measured-free range after lane W's; nothing else in `src/` names it (the integration's
-grep, 2026-11-18). Fusion RAM he writes: Samus's position, pose
+grep, 2026-11-18). EWRAM 0x02019C00-0x02019DFF (round 5, lane S, `m12-sax-soma.md`, `mirror.c` `struct Mir`): the SA-X's Soma, its set, place, figures, AI, counters and its six soul slots, set up when the mirror comes (cleared then); in the same measured-free range, between lane W's and lane P's; 0x02019E00-0x02019FFF left free (the `soma-sax` checks' canary). Fusion RAM he writes: Samus's position, pose
 and velocities as before; her equipment only through Fusion's own pickup code, and her first 12 bytes of
 `gEquipment` while Fusion chooses an X's kind on his figures, given back at once (lane X, round 3);
 `gSamusAnimationInfo` +0 at his death; `gPreventMovementTimer` (0x03001348) while the LEVEL UP sign stands the world
@@ -903,6 +905,16 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   Giant Skeleton's skull 31 - slot (as the bone). Lane O's
   RAM reserve left for it: 0x03006600-0x0300663F and 0x0300675C-0x0300677F (lane O2 took 0x030065C0-0x030065FF).
 - **The Doppelganger's mark** (lane D, round 4, `m10-doppelganger.md` 4-5), only while a soul page is shown: in Aria's own pause menu BG0 tiles 0x1F8-0x1FB (VRAM 0x06007F00-0x06007F7F, which no page of the menu names and the measured rooms leave unused) and BG0 map cells (16..18, 0..1); in his menu on the station BG0 tiles 0x2F8-0x2FB, the same cells. BG rows 3 and 7 as the pages hold them; no OBJ tile or row.
+- **The SA-X's Soma** (round 5, lane S, `m12-sax-soma.md`), only in Main Deck room 13 in go mode (the SA-X boss's sprite
+  data, spriteset 84: the SA-X boss alone, gfx slot 0) while the mirror is drawn (from its appearance to the monster's
+  spawn): OBJ tiles 0x200-0x23F (the SA-X's own frame tiles, rows 16-17: his body's 64 x 64 frame as eight 32 x 16
+  entries) and 0x280-0x2EF (rows 20-23, columns 0-15: its weapon's 16 x 4 sheet, copied once; Aria's own entries, the
+  heavy weapon turned by OAM matrix 23, double size); OBJ rows 8 (his colours recoloured red) and 10 (the weapon's own).
+  Measured in phase 1 (`tools/spikes/sax-soma/probe.py`): Fusion's entries there name rows 0, 3, 6, 8 and 9 and tiles
+  below 0x140 and 0x200-0x27F (the SA-X's own and its shots, none of which run for the mirror); Fusion's monster
+  overwrites 0x240-0x3FF and rows 9-12 only during its transformation, when the weapon is not drawn. Its red soul shares
+  his souls' time-shared tiles 0x80-0x9C, 0xA0-0xBC and row 2 (the same soul: it throws only while he wears it) and
+  OAM matrices 26-27 (its slots 4 and 5).
 - **Save** (lane D): Soma's kernel record's status area, payload +0x190..+0x197 (record +0x1A0..+0x1A7), until then zeros: 0xD6, the set he wears, the other set. No chip row; the shared block's layout is unchanged.
 
 ## 7. The integration of stage 4 (2026-11-11)

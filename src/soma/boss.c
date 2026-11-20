@@ -93,6 +93,10 @@ static u32 boss_id(u32 id)
         || id == 0x54)          /* PSPRITE_NETTORI */
         return 1;
 #endif
+#ifndef SOMA_MUT_SAX_OLD
+    if (id == 0xC0)             /* PSPRITE_SA_X_BOSS: lane S (mirror.c, m12-sax-soma.md), the SA-X's Soma */
+        return 1;
+#endif
     return id == 0x3A           /* PSPRITE_ARACHNUS */
         || id == 0x4B           /* PSPRITE_ZAZABI */
         || id == 0x3F           /* PSPRITE_MORPH_BALL_ABILITY (Arachnus's Core-X) */
@@ -285,6 +289,11 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
 u32 boss_any_weapon(u32 slot)
 {
     volatile u8 *s = SPR(slot);
+    {
+        extern u32 mirror_any_weapon(u32 slot);     /* lane S (mirror.c): every weapon of his hurts the SA-X's Soma */
+        if (*(volatile u8 *)0x03006C41 && mirror_any_weapon(slot))     /* (mirror.c Mh +1: the mirror on) */
+            return 1;
+    }
 #ifdef SOMA_MUT_MEGAX_HEAVY_ONLY    /* the soma-fixes-1119c check's breakage: heavy weapons only, as before */
     return 0;
 #endif

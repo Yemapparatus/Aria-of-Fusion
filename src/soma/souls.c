@@ -295,6 +295,8 @@ static void missile_box(s32 l, s32 r, s32 t, s32 b)
 #ifdef SOULS_MUT_RED_NO_BLOCKS  /* the soma-souls-red check's breakage: they break nothing */
     return;
 #endif
+    if (*(volatile unsigned char *)0x03006C40 == 0xA5)                   /* lane S (mirror.c): the SA-X's Soma's soul breaks nothing */
+        return;
     for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)          /* a block is 16 px: 1 << 14 */
         for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
             if (bx < w && by < h && clip[by * w + bx]) {

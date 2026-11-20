@@ -253,6 +253,10 @@ void soma_take_damage(u32 kb, u32 slot, u32 mult)
 #endif
     EN = (u16)e0;
     SUIT = (u8)s0;
+    if (*(volatile u8 *)0x03006C41) {   /* (mirror.c Mh +1: the mirror on) */
+        extern u32 mirror_raw(u32 slot, u32 raw);   /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma's figure */
+        raw = mirror_raw(slot, raw);
+    }
     cost = soma_damage_in(raw);
     {
         /* m8 49: a boss's hit through its own scale (numbers.h BOSS_DMG_IN_NUM / DEN, provisional; 1 / 1 now); m8 58:

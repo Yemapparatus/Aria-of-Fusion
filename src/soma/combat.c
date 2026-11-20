@@ -835,6 +835,11 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (!sw && (weak & ON_MISSILE) && !(s[0x34] & ((1 << 3) | (1 << 6))) && boss_any_weapon(i))
             sw = 1;
 #endif
+        {   /* lane S (mirror.c, m12-sax-soma.md): every soul of his hurts the SA-X's Soma, on every base */
+            extern u32 mirror_any_weapon(u32 slot);
+            if (!sw && *(volatile u8 *)0x03006C41 && !(s[0x34] & ((1 << 3) | (1 << 6))) && mirror_any_weapon(i))
+                sw = 1;
+        }
         fz = 0;
 #ifndef STONE_MUT_NO_FREEZE         /* the soma-stone check's breakage: the two souls hurt as before, freeze nothing */
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
@@ -1067,6 +1072,11 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
                                    &C.hitMask[k], 0, 0);
 }
 
+/* Lane S (mirror.c, m12-sax-soma.md; the interface agreed with lane O): while the SA-X's Soma's soul slots run lane O's
+ * code, IWRAM 0x03006C40 (mirror.c struct Mh +0, the owner) is 0xA5 and the soul's boxes go to the hero, not to
+ * Fusion's sprites. */
+#define MIRROR_OWNS (*(volatile u8 *)0x03006C40 == 0xA5)
+
 /* Lane O (souls.c, m8-soma-souls.md 5): slot k's box l..r, t..b (Fusion sub-pixels) against Fusion's sprites by the
  * spear's rule (spear_hits: the two are kept alike). Returns the Fusion damage dealt. Round 3's integration: as the
  * spear's since lane E's E10 (m8-soma-engine-r3 4), ON_MISSILE (the red soul's figure from a boss's sprite as from any
@@ -1075,6 +1085,10 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    if (MIRROR_OWNS) {              /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma's soul: the box on the hero */
+        extern u32 mirror_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+        return mirror_red_hits(k, l, r, t, b, 0);
+    }
     boss_attack(&C.hitMask[k], l, r, t, b);
     d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0);
     C.soulDealt += (u16)d;
@@ -1095,6 +1109,10 @@ u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    if (MIRROR_OWNS) {              /* lane S (mirror.c): the SA-X's Soma's soul: the box on the hero */
+        extern u32 mirror_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+        return mirror_red_hits(k, l, r, t, b, 1);
+    }
     boss_attack(&C.hitMask[k], l, r, t, b);
     d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0);
     C.soulDealt += (u16)d;

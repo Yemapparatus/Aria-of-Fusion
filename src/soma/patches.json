@@ -409,6 +409,18 @@
         "sha1": "b5031066ecef9926d67724ddb17c83cfa60ca29c"
       },
       "why": "m8-soma-mode.md 60 (the lead, 2026-11-19: with Galamoth the blue X avoid Soma and he absorbs them for health): the primary sprites' AI table entry of PSPRITE_BLUE_X (0x74; MARS PrimarySpriteAiPtrs 0x0879A29C + 4 x 0x74), BlueX. xpar.c soma_blue_x runs Fusion's own AI with Samus's Varia bit set while Soma is the hero with Galamoth on, and gives him what the absorption gives; else BlueX as before. Same word on every base (VERIFIED: the table read on vanilla, mars, mars-demo, and python3 tools/patchspec.py guard)."
+    },
+    {
+      "name": "soma-sax-boss",
+      "engine": "fusion",
+      "at": "0x0879A59C",
+      "kind": "word",
+      "symbol": "soma_sax_boss",
+      "guard": {
+        "len": 4,
+        "sha1": "97d1f743419b1e5d3955ef4111c3e4fa7f950b28"
+      },
+      "why": "Lane S, round 5 (docs/design/m12-sax-soma.md; the lead, 2026-11-19: a Soma in the SA-X's place, moving as Soma does): the primary sprites' AI table entry of PSPRITE_SA_X_BOSS (0xC0; MARS PrimarySpriteAiPtrs 0x0879A29C + 4 x 0xC0), SaXBoss. mirror.c soma_sax_boss runs Fusion's SaXBoss while Samus is the hero, and while Soma is for the set-up, the wait and the defeat path (poses below 0x45 and from 0x51); from its appearance to 0 health the sprite is the mirror. Same word on every base (VERIFIED: the table read on vanilla and mars, 0x0801B251; python3 tools/patchspec.py guard on both)."
     }
   ]
 }

@@ -675,6 +675,12 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         weak = sa_ProjectileGetSpriteWeakness((u8)i);
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
+        {   /* lane S (mirror.c, m12-sax-soma.md): every weapon of his hurts the SA-X's Soma on every base (vanilla's SA-X
+             * is weak to freezing alone, MARS's to the Charge Beam too) */
+            extern u32 mirror_any_weapon(u32 slot);
+            if (*(volatile u8 *)0x03006C41 && !(weak & need) && mirror_any_weapon((u32)i))   /* (mirror.c Mh +1) */
+                any = 1;
+        }
         armour = sp[0x34] & ((1 << 3) | (1 << 6));
         /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
          * demo base has almost no time to spare in his heaviest swings) */
