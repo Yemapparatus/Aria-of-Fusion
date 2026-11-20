@@ -3166,6 +3166,26 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
   8e0673751cb74f3f5cf0fea77b4b73d15f6a6018 (VERIFIED, built at a9ded90).
 - **The MARS budget** (65.2's runs at a9ded90, VERIFIED): unchanged, line 146, `SW_BURN` 4500 no lag, 5500 lags.
 
+### 67.10 Lane O2c, the last blue souls (5ed30e3)
+
+- **O2c** at 5ed30e3 (lane O2b's line continued: Creaking Skull, its neck turned as Aria's and its bite; Persephone,
+  the maid, her box and heal; Devil, Manticore and Curly measured and their elements set in `elements.c` `BLUE_EL`,
+  Devil and Curly Slash, Manticore none; Sky Fish measured, a choice for the lead; `m8-soma-souls.md` 27-31; it had
+  merged this branch up to 5497be4, taking 67.8's `soma_snd_song`): merged as 7934239 without conflict.
+- **`WAVE_BUILT`** (`tools/soma_logic.py`) now holds all twelve of the lead's Wave Beam souls: lane O2c added Creaking
+  Skull with its `test_soma_logic.py` case.
+- **Where it meets: OAM matrices.** Creaking Skull's head takes matrix 25 (the Giant Ghost's; one blue soul at a time);
+  its two other parts take the matrices of the two highest Fusion sprite slots that hold no sprite that frame (Fusion
+  turns a sprite with its own slot's matrix, 0-23), only 0-16 in Main Deck room 13 (VERIFIED by reading `blues.c`
+  `cd_free_mtx`). So they never meet the LEVEL UP sign's 24, the red souls' 26-31 (lane O4's Disc Armor chain
+  included), nor lane S's 17-23 in room 13. RAM: `struct CsPos` 0x03006E04-0x03006E23, inside lane O2b's
+  0x03006E00-0x03006E3F; `struct Cs` and `struct Pe` inside lane O2's `struct Cd` range (one companion at a time).
+- The suite (`make test JOBS=10`) at 7934239: **243 unit tests OK, 329 emulator checks PASS in one run** (VERIFIED). 329
+  = 325 + `soma-souls-cs` and `soma-souls-pe` (each also `-mars-demo`).
+- `make samus-mode` SHA-1 **f32ee8dc25f801547120190e764b1e385e2225f1**; `make demo`
+  dd661ca5cfe93d376d2cad7ddcdab09f462d5eeb (VERIFIED, built at 7934239).
+- **The MARS budget** (65.2's runs at 7934239, VERIFIED): unchanged, line 146, `SW_BURN` 4500 no lag, 5500 lags.
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
