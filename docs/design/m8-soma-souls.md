@@ -2009,6 +2009,67 @@ frame), gone on 76. Not measured: a hit and its heal (the castle's first rooms h
 3. Heal the damage it dealt instead of a flat 5 (its base 10 is low: about 1-3 HP a hit at his INT).
 4. No heal on the station (the maid only hits).
 
+## 29. Round 5, lane O2c: Devil, Manticore and Curly measured, not built; their elements set (2026-11-20)
+
+**Aria, read** (VERIFIED, `Skill_Devil_Manticore_Curly_Use` 0x0802EFB0): one routine for the three, its record's +8
+the variant (0 Devil, 1 Manticore, 2 Curly); held (+5 = 1), +4 = 30 (1 MP every 2 frames). It ends at once while his
+flags & 0x81A2 (busy, in the air ...). It sets his state (+0x10 | 0x21) and waits for his own state machine's step
+3 (`gEwramData + 0x13110` -> +0xB), then reads the variant's row of the table 0x080E1A74 (12 B: +0 the routine of its
+pieces, +4 u16 the guardians' base, +6 u16 the elements, +8 u16 its song): Devil 60, Slash, 0x1B1; Manticore 70,
+none, 0x1B2; Curly 50, Slash, 0x1B0 (0x19F instead when `sub_080213F4` says so, not read); its box (-24, -64, 48, 68)
+about him, a guardian's hit, wait 15. **His body is the demon**: Aria's player state 9 with the transformation's own
+animations, and its rush is his own movement in that state (his player code, not this routine).
+
+**Aria, measured** (VERIFIED, `blue_soul.py 18|19|20 --plan "R:90,none:40" --tag E`, the castle's 00-00 facing left,
+`build/soma-combat/blue-18E/` ...): R held: his state 9 from the press frame; animation 25 (frame 0), then the
+transformation (Devil 32 for 46 frames, 33 for 12; Manticore 32, 43; Curly 32, 76); on frame 59 its box live and the
+base and elements set (`+0x131C2` 60 / 70 / 50, `+0x131C4` 1 / 0 / 1), the rush's animation (34 / 42 / 75) and its
+pieces (afterimages `sub_0802ECF5`, sparks `sub_0802EDD5`); he moves forward and faster (Devil: x 172.25 on frame 59,
+163.75 on 75, 141.25 on 90). Let go on frame 90: the box and pieces gone, the return animation (35 / 44 / 77) for 13
+frames, his state 0 on frame 103. MP down by 1 every 2 frames from frame 1.
+
+**Elements set** (lane R's `elements.c` `BLUE_EL`, at the coordinating session's request): 18 Devil Slash, 19 Manticore
+none, 20 Curly Slash (lane R's measure held R 40 frames, before frame 59 sets them).
+
+**What the station needs, not built by this lane:** his body drawn as the demon from Aria's player animations 32-35,
+42-44 and 75-77 (lane E's drawing of his body: `soma_gfx.c`, which draws his Aria frames by animation), his state 9
+(no control; the rush's speed curve to be measured frame by frame), the box through `sc_blue_box` with the variant's
+base and wait 15 (cool 16), the afterimages (drawn copies of his body: lane E's OBJ budget), the songs. Proposed order:
+lane E gives `soma_gfx.c` a hook to draw an Aria player animation by id while a soul holds his pose (as Final Guard's
+`struct Dk` +4 = 2 holds animation 53), then this lane's `blues.c` runs the state and box.
+
+## 30. Round 5, lane O2c: Sky Fish measured, not built: a choice for the lead (2026-11-20)
+
+**Aria, read** (VERIFIED in part, `SkillSkyFishUse` 0x0802F1A4; lane O2's reading in section 19): held (+5 = 1), +4 = 60
+(1 MP a frame). It ends while his flags & 0x1A2 (busy, in the air). Called: sheet 0x081DD950, colours 0x0820B550,
+sprite 0x08236868, song 0x99; a prayer state with its own entity (its sparkles, effect `sub_08045B44` by Aria's sine);
+then the player block's `gEwramData + 0x1325C` bit 0 and a random part, the timed rise of STR and LCK (section 19,
+read; its duration and size not read).
+
+**Aria, measured** (VERIFIED, `blue_soul.py 21 --plan "R:150,none:60" --tag H`, `build/soma-combat/blue-21H/`): his
+animation 25, then 9 (kneeling) from frame 2, then 52 (praying) from frame 17 with its entity in state 2; MP down by one
+a frame from 80 to 0 on frame 81; the entity's state 5 at frame 81, his animation 10 (standing up) on 82 and 0 on 88.
+R let go after 3 frames: no prayer (its entity gone on frame 4). Not measured: his STR and LCK after the prayer.
+
+**For the lead: Sky Fish's prayer on the station.** It costs all of his MP while he kneels still, and gives a timed
+STR and LCK rise. Options:
+
+1. As Aria: he kneels and prays while R is held (no control), 1 MP a frame; when his MP runs out the rise starts: STR
+   raises his swing's damage on the station; LCK has no use on the station (no drops; Aria's LCK also weighs critical
+   hits, not ported), so only STR counts.
+2. As Aria, with LCK given a station meaning (for example the chance of an energy or missile drop from a killed sprite).
+3. Not built on the station (the soul does nothing, as the flag yellows with nothing to act on, section 15).
+
+This lane did not build it; the measurement above is for the lane that does once the lead has chosen.
+
+## 31. Round 5, lane O2c: Imp, Alastor and Death, not reached (2026-11-20)
+
+The lane's context ran out after sections 27-30. What is known is section 19's table (lane O2's measurements); the
+next lane reads `SkillImpUse` 0x080310AC, `SkillAlastorUse` 0x080314AC and `SkillDeathUse` 0x08030518, measures each with `blue_soul.py N` facing both ways (Alastor attacks on a trigger
+not met in 125 frames: try with a swing and with an enemy, `--arrival`), and builds them on the drawer as sections 21-28
+do. Their elements are in lane R's `BLUE_EL` (Imp Slash and Dark and Alastor Slash, read; Death Slash, measured). IWRAM left for them: `struct Cd` +0x16..+0x3F (one
+companion at a time) and 0x03006E24-0x03006E3F.
+
 ## 40. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
 
 (Section 15 on lane O3's branch, `worktree-agent-af455b2e2b3dbbe80`; lane O2's 15-19 and the blue souls' lane's 20 on

@@ -180,7 +180,10 @@ static const u16 BLUE_EL[25] = {
     0,                      /* 15 Medusa Head: none set */
     0,                      /* 16 Persephone (base 10) */
     0,                      /* 17 Alura Une: none set */
-    0, 0, 0,                /* 18 Devil, 19 Manticore, 20 Curly: from a table, not read */
+    EL_SLASH, 0, EL_SLASH,  /* 18 Devil (base 60), 19 Manticore (70), 20 Curly (50): lane O2c, measured with
+                             * blue_soul.py 18-20 --plan "R:90,none:40" --tag E (+0x131C4 from frame 59 of the hold, once
+                             * he is transformed; lane R's 40 frames ended before it) and read in their table 0x080E1A74
+                             * (+4 base, +6 elements; m8-soma-souls.md 29) */
     0,                      /* 21 Sky Fish: none set */
     EL_SLASH | EL_DARK,     /* 22 Imp: 0x11 (read) */
     EL_SLASH,               /* 23 Alastor: (read) */
