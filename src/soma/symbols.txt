@@ -78,7 +78,7 @@ sa_a_gSongTable                0x0827CD38  data   aria     # cvaos gSongTable, 4
 sa_f_sMusicTrackDataRom        0x080A8CDC  data   fusion   # mf sMusicTrackDataRom, 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 flag
 sa_f_InitTrack                 0x080045A8  thumb  fusion   # mf InitTrack(track, header)
 soma_aria_strings               0x08506B38  data   aria     # Aria's English string table (diamondsoul stats-and-weapons.md: strings 01 00 ... 06 0A; DSVEdit's text ranges); m8 his page
-soma_mars_status_resume         0x0808DF38  thumb  fusion  base=mars     # MARS address: SamusStatusMenu_Update (item-select.s) after its first eight bytes; m8 his page (menu.c)
+soma_mars_status_resume         0x0808DF38  thumb  fusion  base=mars     # MARS address: SamusStatusMenu_Update (item-select.s) after its first eight bytes; m8 his page (menu.c), retired 2026-11-19: used only with SOMA_MUT_OLD_PAGE (m9 8)
 # m8 experience from station kills (hero.c soma_hero_kill, docs/design/m8-soma-mode.md 20). sPrimarySpriteStats is at
 # the same address on every base, its health column the same on mars-demo (compared 2026-11-17, rows 0-0x10F).
 soma_f_primary_stats            0x082E4D4C  data   fusion   # mf sPrimarySpriteStats: 7 u16 a primary sprite, spawn health first (mf_u.sym)
@@ -185,6 +185,10 @@ soma_am_font_lw                 0x080E2B4C  data   aria     # its widths: 4 B a 
 soma_am_font_s                  0x08509876  data   aria     # the small font: 10 B a glyph (8 rows)
 soma_am_font_sw                 0x080E2EC0  data   aria     # its widths
 soma_am_blue_souls              0x080E192C  data   aria     # blue soul records, 12 B: +4 u8 the MP use (the survey; tools/spikes/soma-mode/bat.py BLUE_SOULS)
+soma_am_icons0                  0x081C5E00  data   aria     # item icon sheet, icons 1-64: raw 4bpp from +4, 8 icons a 0x400-B row, top tiles at (i & 7) * 0x40, bottom 0x200 on (cvaos sub_0801232C, its table sUnk_084F1060)
+soma_am_icons1                  0x081C7E04  data   aria     # icons 65-128, the same format
+soma_am_icons2                  0x081C9E08  data   aria     # icons 129-192
+soma_am_icon_pal                0x082099FC  data   aria     # palette record, 7 rows from +4: in play OBJ rows 4-9 and 14 (cvaos sub_0800C5D8, sUnk_084F0DD8); row 2 is OBJ row 6, the item icons'
 # m8-soma-mode.md 60: the low-health alarm (life.c soma_low_health)
 sa_SamusCheckPlayLowHealthSound 0x0800C134  thumb  fusion   # mf SamusCheckPlayLowHealthSound: the alarm every 16 frames while gEquipment.lowHealth (MARS's CheckPlayLowHealthSound, same address)
 sa_BlueX                        0x08041744  thumb  fusion   # mf BlueX, the blue X's AI (xpar.c soma_blue_x; the AI table entry 0x0879A46C, every base)

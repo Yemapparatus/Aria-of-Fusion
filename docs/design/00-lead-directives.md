@@ -2146,6 +2146,22 @@ What this fixes:
   opens the map (on the station too, where SELECT opens the map today), and Left/Right on his soul page switches
   between A and B.
 
+## 2026-11-19: the old black-and-white page on R removed
+
+Asked (round 4, lane M; `m9-soma-menu.md` 7.5), after the playtest note "Samus equip menu still has the old black and
+white soma menu": while Soma plays, R on the station's map shows the old text page (`src/soma/menu.c`) in place of
+MARS's status page (Samus's equipment); should it be removed so R shows MARS's page for both heroes, open his new menu,
+or do nothing for him? The lead chose (relayed by the coordinating session):
+
+> Remove old page (Recommended)
+
+What this fixes:
+
+- **R on the station's map shows MARS's own status page (Samus's equipment) for both heroes.** Soma's souls,
+  equipment, items and abilities live only in his START menu (`m9-soma-menu.md`).
+- **The old page is retired**: its patch and code are built only into a check's mutation that brings it back
+  (`m9-soma-menu.md` 8); the checks that drove it now use his START menu or were retired with it.
+
 ## 2026-11-19: the dive kick only after a double jump
 
 Asked (lane O2 of round 4, `m8-soma-souls.md` 10): Aria starts its dive kick only after a double jump (measured: DOWN

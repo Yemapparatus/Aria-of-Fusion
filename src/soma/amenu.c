@@ -17,9 +17,14 @@
  * cells, with Aria's controls, key repeat and sounds. The text is drawn here, by Aria's rule (1bpp proportional glyphs,
  * colour index 1, the BG0 map entry's palette row the colour), into fields of BG0 tiles 0x200-0x2FF.
  *
+ * Item icons (m9 7) are Aria's common icon system, decoded: an item, weapon or armour record's +2 is its icon (1 on),
+ * +3 its OBJ palette row (6 in every record); icon n is 16 x 16 in sheet (n - 1) / 64, drawn into Aria's icon cache
+ * cells (OBJ tiles 0x1C0 + 2 k over 0x1E0 + 2 k), with OBJ row 6 from the common palette record's row 2, at Aria's
+ * places (EQUIP's three slots, the description box).
+ *
  * RAM: 0x03006780-0x0300678F (lane W's unused round-3 reserve, m3-heroes.md 6) `struct Am`; gNonGameplayRam
- * 0x03001484 (1344 B) `struct Wk` while the menu is up. SOMA_MUT_NO_AMENU (the soma-menu check's breakage): START opens
- * Fusion's map for him, as before. */
+ * 0x03001484 (1344 B) `struct Wk` while the menu is up; while it is up all of OBJ VRAM (backed up) and OBJ rows 6 and
+ * 10-14 are its. SOMA_MUT_NO_AMENU (the soma-menu check's breakage): START opens Fusion's map for him, as before. */
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned u32;
@@ -88,6 +93,8 @@ extern const u8 sa_aria_weapons[];          /* 28 B: +0xA ATK, +0xB DEF, +0xC fo
 extern const u8 soma_a_armour[];            /* 20 B, the same fields */
 extern const u8 soma_a_items[];             /* 16 B: +8 type, +0xA amount */
 extern const u32 soma_aria_strings[];
+extern const u8 soma_am_icons0[], soma_am_icons1[], soma_am_icons2[];   /* icon sheets: icons 1-64, 65-128, 129-192 */
+extern const u8 soma_am_icon_pal[];         /* the common OBJ palette record: its row 2 is OBJ row 6 */
 
 extern void sa_ResetFreeOam(void);
 extern u32 sa_ProcessPauseButtonPress_orig(void);
@@ -131,6 +138,9 @@ struct Wk {                 /* in gNonGameplayRam, while the menu is up */
     u16 repT;               /* its timer */
     u32 blockSrc;           /* the block set unpacked in TEMP */
     u8 list[LIST_MAX];      /* the entries: 0xFF "---", else the soul byte, item or equipment index */
+    u8 icon[4];             /* the icon in each cache cell (0 none): EQUIP's HAND, BODY, ACCESSORY, the description */
+    u8 vbl;                 /* V-blanks while the menu is up (its V-blank counts them) */
+    u8 v0;                  /* vbl when the black frames began */
 };
 #define W (*(struct Wk *)0x03001484)
 
@@ -377,6 +387,50 @@ static void hand(u32 tx, u32 ty)
     obj((s32)(tx * 8 + 6) - 15 + w, (s32)(ty * 8 + 3) - 10, 0, 1, 30, 13, NOM);
 }
 
+/* Item icons, Aria's (sub_08048804 and sub_080488FC -> sub_08044E94 the record, sub_0801232C the graphics,
+ * sub_080124F4 the palette; read in cvaos): the record of an item (kind 2), weapon (0) or armour or accessory (1); its
+ * +2 is the icon (0 none), +3 the OBJ palette row, 6 in every record (read in the ROM), whose colours Aria's play keeps
+ * in OBJ row 6 (sub_0800C5D8: the common palette record's row 2). */
+#define ICON_TILE 0x1C0     /* Aria's icon cache: cell k at OBJ tiles 0x1C0 + 2 k (top) and 0x1E0 + 2 k (bottom) */
+#define ICON_PAL 6
+#define I_DESC 3            /* the description box's cell; 0-2 EQUIP's HAND, BODY, ACCESSORY */
+
+static u32 icon_of(u32 kind, u32 id)
+{
+    if (id == NONE)
+        return 0;
+    return kind == 0 ? sa_aria_weapons[28 * id + 2] : kind == 1 ? soma_a_armour[20 * id + 2] : soma_a_items[16 * id + 2];
+}
+
+/* sub_0801232C: icon n is 16 x 16 in sheet (n - 1) / 64 (raw tiles from its +4), eight icons a row of 0x400 bytes, the
+ * top two tiles at (i & 7) * 0x40 and the bottom two 0x200 on; into cell k. */
+static void icon_set(u32 k, u32 n)
+{
+    static const u8 *const SHEET[3] = {soma_am_icons0, soma_am_icons1, soma_am_icons2};
+    const u8 *s;
+    u32 i;
+#ifdef SOMA_MUT_NO_ICONS            /* the soma-menu check's breakage: no icons, as before */
+    n = 0;
+#endif
+    if (n > 192)
+        n = 0;
+    if (W.icon[k] == n)
+        return;
+    W.icon[k] = (u8)n;
+    if (!n)
+        return;
+    i = (n - 1) & 63;
+    s = SHEET[(n - 1) >> 6] + 4 + (i >> 3) * 0x400 + (i & 7) * 0x40;
+    dma32((u32)s, 0x06010000u + (ICON_TILE + 2 * k) * 32, 0x40);
+    dma32((u32)s + 0x200, 0x06010000u + (ICON_TILE + 32 + 2 * k) * 32, 0x40);
+}
+
+static void icon_obj(u32 k, s32 x, s32 y)
+{
+    if (W.icon[k])
+        obj(x, y, 0, 1, ICON_TILE + 2 * k, ICON_PAL, NOM);
+}
+
 static void title(u32 page)
 {
     static const u8 T[5][3] = {{0, 0, 0}, {16, 20, 22}, {23, 27, 0}, {48, 52, 54}, {55, 59, 61}};
@@ -485,9 +539,16 @@ static void bars(u32 c, u32 y, u32 bx)
     }
 }
 
+/* Aria's sub_080471E4: the word for his ailments (player block +0x14: bit 0 word 2, else bit 1 word 3, else bit 2 word
+ * 1, else GOOD), four BG0 art cells from 0x30A + 16 * word. The station gives him none; one he brings from the castle
+ * shows, and a cure item on ITEM USE clears it. */
 static void status_word(u32 x, u32 y)
 {
-    cells(x, y, 0x30A, 3, 3);               /* GOOD: the station gives him no ailment (ASSUMED: words 1-3 not built) */
+    u32 st = PB[0x14], k = st & 1 ? 2 : st & 2 ? 3 : st & 4 ? 1 : 0;
+#ifdef SOMA_MUT_STATUS_GOOD         /* the soma-menu check's breakage: always GOOD, as before */
+    k = 0;
+#endif
+    cells(x, y, 0x30A + 16 * k, 4, 3);
 }
 
 static void stats_col(u32 col, u32 y0, const s32 *f, u32 first, u32 n, u32 gap)
@@ -774,6 +835,10 @@ static void draw_equip(void)
         e = PB[AM.slot == 0 ? 0x0C : AM.slot == 1 ? 0x10 : 0x11];
     }
     desc(0x2A0, 5, 16, 24, 3, e == NONE ? 0x350 : (AM.slot ? 0x1B7 : 0x17C) + e);
+    /* the icons: each slot's equipped item (sub_0804A0B4), the description's item (none for "---") */
+    for (k = 0; k < 3; k++)
+        icon_set(k, icon_of(k ? 1 : 0, PB[k == 0 ? 0x0C : k == 1 ? 0x10 : 0x11]));
+    icon_set(I_DESC, icon_of(AM.slot ? 1 : 0, e));
 }
 
 static void draw_item(void)
@@ -783,6 +848,7 @@ static void draw_item(void)
     status_word(20, 7);
     list_rows(11, 2, 10, 13, 17, 10, 28, P_ITEM);
     desc(0x2A0, 5, 16, 24, 3, W.count ? 0x15C + e : 0x34F);
+    icon_set(I_DESC, W.count ? icon_of(2, e) : 0);
 }
 
 static void draw_abil(void)
@@ -1065,6 +1131,16 @@ static void objs(void)
     }
     if (AM.page == P_SOUL)
         orbs();
+    /* the icons at Aria's places (OAM measured in the survey; sub_0804A0B4 puts the slots' at (112, 50 + 16 k), drawn
+     * 8 left and 16 up): EQUIP's slots at (104, 34 + 16 k), the description's at (20, 132) */
+    if (AM.page == P_EQUIP) {
+        u32 k;
+        icon_obj(I_DESC, 20, 132);
+        for (k = 0; k < 3; k++)
+            icon_obj(k, 104, (s32)(34 + 16 * k));
+    } else if (AM.page == P_ITEM) {
+        icon_obj(I_DESC, 20, 132);
+    }
     if (W.orbT)
         W.orbT--;
     NEXT_OAM = W.oamN;
@@ -1074,6 +1150,8 @@ static void objs(void)
 
 static void vblank(void)
 {
+    if (AM.want == MAGIC)                   /* W is the menu's only while it is up (want is cleared as it leaves) */
+        W.vbl++;
     dma32(0x03000DE8u, 0x07000000u, 0x400);
     REG_DISPCNT = AM.dispcnt;
     REG_BG0CNT = 0x1C04;
@@ -1096,19 +1174,32 @@ static void open(void)
 #else
     dma32(0x06010000u, GFX_BACKUP, 0x4000);
 #endif
-    AM.dispcnt = 0x0080;                    /* forced blank while it is drawn */
-    REG_DISPCNT = 0x0080;
-    VBLANK_CB = vblank;
+    /* Black at once while it is drawn, as Aria's frame 0 (BLDY 16 on every layer and the backdrop). The first version
+     * used forced blank, which the GBA shows white: the lead's "small flash when entering the menu" (2026-11-19),
+     * measured as 4 white frames while the graphics below are unpacked. */
     AM.bldy = 16;
+#ifndef SOMA_MUT_OPEN_FLASH         /* the soma-menu check's breakage: forced blank, as before */
+    AM.dispcnt = 0;
+    REG_BLDCNT = 0x00FF;
+    REG_BLDY = 16;
+    REG_DISPCNT = 0;
+#else
+    AM.dispcnt = 0x0080;
+    REG_DISPCNT = 0x0080;
+#endif
+    W.v0 = W.vbl;                           /* Aria's black frames count from here, the unpacking's lag included */
+    VBLANK_CB = vblank;
     AM.frames = 0;
     AM.opened++;
     AM.changed = 0;
     AM.mainCur = 0;                         /* Aria opens on SOULSET every time */
     W.phase = 4;
-    W.t = 0;
+    W.t = 4;                                /* measured: the menu's first lit frame is then the 6th after this one,
+                                               as Aria's (frame 0 and 5 black, m9 3) */
     W.rep = 0;
     W.repT = 0;
     W.blockSrc = 0;
+    W.icon[0] = W.icon[1] = W.icon[2] = W.icon[3] = 0;
     fill32(0x06010000u, 0x4000);
     lz77_vram(ptr_at(soma_am_obj_gfx + 4), TEMP);  /* the OBJ sheet: 16 rows of 16 tiles, at OBJ tile 16 of the 2D map */
     {
@@ -1123,6 +1214,7 @@ static void open(void)
     pal_rows(soma_am_obj_pal, 2, 3, 0x05000200u + 10 * 32);   /* OBJ rows 10, 11, 12 from the record's 2, 3, 4 */
     pal_rows(soma_am_obj_pal, 1, 1, 0x05000200u + 13 * 32);
     pal_rows(soma_am_obj_pal, 0, 1, 0x05000200u + 14 * 32);
+    pal_rows(soma_am_icon_pal, 2, 1, 0x05000200u + ICON_PAL * 32);    /* the icons' row, as Aria's play keeps it */
     load_page(P_MAIN);
     AM.dispcnt = 0x1300;                    /* BG0, BG1, OBJ; 2D OBJ mapping (Aria's) */
 }
@@ -1155,8 +1247,8 @@ u32 soma_pause_screen(void)
         W.rep = 0;
     }
     switch (W.phase) {
-    case 4:                                 /* Aria's black frames while it loads */
-        if (++W.t >= 5) {
+    case 4:                                 /* Aria's black frames while it loads: W.t V-blanks from v0 */
+        if ((u8)(W.vbl - W.v0) >= W.t) {
             W.phase = 2;
             W.t = 0;
         }
@@ -1169,9 +1261,10 @@ u32 soma_pause_screen(void)
     case 1:                                 /* fade out to another page */
         AM.bldy = AM.bldy + FADE < 16 ? (u8)(AM.bldy + FADE) : 16;
         if (AM.bldy == 16) {
+            W.v0 = W.vbl;
             load_page(W.next);
             W.phase = 4;
-            W.t = 2;                        /* Aria's 2-4 loading frames between pages */
+            W.t = 3;                        /* Aria's 2-4 loading frames between pages, the load's own included */
         }
         break;
     case 3:                                 /* close: fade out, then play */

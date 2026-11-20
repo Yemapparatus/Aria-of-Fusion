@@ -358,6 +358,10 @@ re-reading 0.5, items 0.25).
 
 ## 13. Built: his page, first version (2026-11-17)
 
+**Retired 2026-11-19** (the lead: R on the map shows MARS's own page for both heroes; his things live in his START
+menu, `m9-soma-menu.md` 8). The page and its patch are built only with the mutation define `SOMA_MUT_OLD_PAGE`. What
+follows is the page as it was, and sections 14, 15, 21 and 22 that grew it.
+
 His menu's first step, read-only: while Soma is the hero, R on the pause screen's map opens his page in place of
 MARS's status page. VERIFIED unless marked; `src/soma/menu.c`, patch `soma-status-page` (MARS bases only), check
 `soma-mode` step page, spike `tools/spikes/soma-mode/menu.py` (`HERO=samus` for hers).
@@ -2588,6 +2592,7 @@ the integration's; lanes list what to add.
 | `claude/r4-souls-red-996d16` a05e693 (lane O) | 65.6 | the other red souls (Axe Armor, Skull Archer, Killer Fish, Blue Crow, the thrower's five variants, Siren, Durga; `m8-soma-souls.md` 7), Bomber Armor's Power Bomb blocks and the wave-gate rule as the lead last gave it (7.4, 7.10) |
 | `claude/r4-souls-other-8753e4` ee9c1e5 (lane O2) | 65.7 | blue, yellow and ability souls: Iron Golem, Zombie Officer, Shadow Knight, the dive kick and its rebound, Arc Demon, Giant Worm, Wooden Golem, Basilisk, Lubicant, Headhunter (`m8-soma-souls.md` 8-13) |
 | `claude/compassionate-satoshi-bde9c2` b1a59f6 (lane P) | 65.8 | pickups and logic: every other canister, a revealed tank's own picture, the Kagos and petrification, the pickup box (Aria's descriptions, Galamoth's text), the canister drawn whole, the "speed block from below" gate (`m8-soma-pickups.md` 19-27) |
+| `claude/stoic-jackson-82f555` 5b0a6f7 (lane M) | 65.9 | his menu: item icons in EQUIP and ITEM USE, no white flash, Aria's status word; the old black-and-white page removed (`m9-soma-menu.md` 7, 8) |
 
 ### 65.1 The fixes branch
 
@@ -2775,6 +2780,20 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   failed as above; after the change it passes (re-run alone, VERIFIED); the next merge's suite runs it again.
 - `make samus-mode` SHA-1 549e275bfe725f88433508711c6a6b1cae901841, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` 499f4c289c73f3dfcbd28cecd4d81b82bee5baa7.
+
+### 65.9 Lane M, his menu
+
+- **Merged** `refs/heads/claude/stoic-jackson-82f555` at 5b0a6f7 (4ddb7cb and 5b0a6f7 on 10d44e6). Conflict: the
+  directives only (lane M's entry on the old page, 17:30, placed before lane O2's two dive-kick entries, 18:44 and
+  18:49, by time). `amenu.c` merged without conflict beside lane P's line in `str()`. Lane M takes no new RAM and no
+  patch site; while the menu is up, OBJ tiles 0x1C0-0x1C7 and 0x1E0-0x1E7 and OBJ row 6 (the room gets them back);
+  the old page's patch `soma-status-page` and `menu.c` now only build with `SOMA_MUT_OLD_PAGE`.
+- Where lanes meet: lane M's new `soma-menu` step `mars page` presses SELECT, then R; lane D (next) makes SELECT swap
+  his sets on the station and UP+SELECT open the map, so that step changes with lane D's merge (65.10).
+- The suite (`make test JOBS=10`): 222 unit tests OK; **276 emulator checks PASS**, none failed (VERIFIED); no check
+  added (`soma-menu` and `soma-mode` changed).
+- `make samus-mode` SHA-1 03b9bc7c0581b2a91e126e3d41714288eb72f771, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 7d174b571664fb6d2b855faabec357b174aa614b.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
 
