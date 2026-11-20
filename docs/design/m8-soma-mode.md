@@ -2708,7 +2708,7 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   d7e3993 (Bomber Armor's blast breaks the screen's Power Bomb blocks) and a05e693 (the wave-gate rule replaced: any
   soul meets a gate's switch from either side, no weapon through the gate; his logical Wave Beam the lead's twelve),
   both built on the lead's answers committed to `m1/crossing-prototype` after this branch's base (d14ef30, b380b82;
-  their directive entries are not on this branch and come with the lead's merge). A first merge at d7e3993 was
+  their directive entries came with the trunk's merge, 65.11). A first merge at d7e3993 was
   abandoned when a05e693 landed. Conflict: `symbols.txt` (both blocks kept). Lane O's own rows in section 4 (the Power
   Bomb and wave-gate gates), `m3-heroes.md` 6's bullet and `tools/README.md`'s rows merged without conflict.
 - **Where lanes met:** `soma-wave` (and `-mars-demo`) part S proved the spear met the switch by its slot's bit in
@@ -2835,8 +2835,9 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   - while Shadow Knight is out his hits show no hit graphic (65.7; a Reading);
   - his souls' element hits draw nothing; Slash's own effect waits for the enemies' weaknesses (65.1);
   - Yakuza's grab ("Hold, wiggle free", the lead's d14ef30) is not built.
-- **For the lead's merge into `m1/crossing-prototype`:** that branch has moved past this branch's base (d14ef30,
-  b380b82: directive entries only); lane O's commits on this branch build on both.
+- **`m1/crossing-prototype` merged in** at b380b82 (its d14ef30 and b380b82 are directive entries only, which lane O's
+  commits build on; placed after lanes M's and O2's entries, by time), so the lead's merge of this branch meets no
+  conflict (a trial merge the other way met one, in the directives only; VERIFIED).
 - Nobody has played this image.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
