@@ -3239,28 +3239,72 @@ of sparks and fire; Aria's 0xD7 stays the blast's sound. VERIFIED (`soma-reds6` 
 both souls a new particle 0x0D at the blast's middle on frame 80, 0xD7 that frame, four OAM entries in row 3 with its
 tiles the two frames after. Mutation `noboom` (`REDS_MUT_TH_NO_EXPLOSION`) fails X.
 
-### 41.8 Red Minotaur: where its tiles could come from (proposed, not built)
+### 41.8 Red Minotaur, its axe in a free sprite graphics slot (built)
 
 The lead: "More OBJ tiles if possible for Red Minotaur". Rows 0-5 hold nothing free while he plays (his cell, the
 weapon, Fusion's HUD at 0x50-0x5F and 0x70-0x7F, the souls' 0x80-0x9C and 0xA0-0xBC, the numbers; `m3-heroes.md` 6).
-**Proposed to the coordinating session (2026-11-20), waiting for its answer:** while the axe is out (about 96 frames)
-its 64 tiles (the 64 x 64 picture as eight 32 x 16 halves) and colours take a whole sprite graphics slot the room's set
-leaves free (mf `SpriteLoadSpriteset`: slot n is OBJ tiles 0x200 + 0x40 n and palette row 8 + n), as Shadow Knight's
-picture already does (`combat.c` `lv_free_slot`): the second-highest free slot when the set leaves two (the LEVEL UP
-sign, the element effects, the canister and the bonk pieces use the highest), else the highest with the element
-effects standing aside; where Shadow Knight, a canister or the sign holds it, or no slot is free, the axe swings and
-hits as Aria's drawn partly from the red souls' 58 tiles (seven of its eight halves). Counted from the ROM's 130
-spritesets (graphics lengths from `sSpritesGraphicsLength`; VERIFIED by a script, nothing kept): 108 leave slot 7 or a
-lower slot free, 22 leave none of slots 0-6, 15 take all eight.
+Proposed to the coordinating session and taken with its OK (2026-11-20; its four conditions below).
+
+- **Aria, read** (`SkillRedMinotaurUse` 0x080269BC, its hit `sub_08026858`; VERIFIED read) and **measured** (40.25):
+  cost 150, 1 at once, multiplier 760, element 1. The axe (soul graphics entry 5, frame 0: four 32 x 32 parts) about
+  the point 26 px above his place at the throw (it does not follow him), songs 0x1A0 and 0xCF; its angle from 0x4000
+  (0xC000 thrown left) and its turn -0x800 (0x800) changed by 0x40 (-0x40) a frame; its scale 1/8 more a frame to 2; a
+  count of 80 from the throw; then the turn changes twice as fast the other way and the scale falls 1/8 a frame to 0,
+  and it is gone. Its hit: an unseen 64 x 64 box 80 px from the point along the angle, live from scale 2 to the count's
+  end (frames 16-79). That rule gives Aria's measured angle on every frame 0-97 (VERIFIED: the measured run's angles
+  against the rule, no difference) and its hit places within 1/64 px.
+- **On the station** (`reds.c` "Lane O, round 6", kind 0x3C: `mino_begin`, `mino_step`, `mino_plan`): the axe by
+  Aria's rule, its box through `aria_box` (once a throw, the red souls' rule; Aria's wait is 60 frames), drawn as eight
+  32 x 16 halves of the four parts with one matrix (`mslot`), each half's middle turned and scaled about the point (the
+  Gladiator's and Disc Armor's way, 40.23-40.24).
+- **Its tiles** (`combat.c` `sc_axe_slot`): while it is out, the second-highest of Fusion's sprite graphics slots the
+  room's set leaves free when there are two or more, else the highest (mf `SpriteLoadSpriteset`: slot n is OBJ tiles
+  0x200 + 0x40 n and palette row 8 + n), only a slot nobody holds; the eight halves in its 32 columns (copied once in the
+  V-blank, again after a door), the soul's colours in its row each V-blank. Chosen at the throw and again at a room
+  change. Room 21 (Sector 1) leaves slots 7, 6, 5: the axe takes 6 (tiles 0x380-0x3BF, row 14). **With no such slot**
+  (none free, or the free ones held, and always in the SA-X's room and for lane S's mirror) **it is drawn partly**:
+  seven halves from the red souls' tiles 0x80-0x9B and row 2, the half whose middle is nearest the point (part 3's
+  lower half: the handle) left out. Counted from the ROM's 130 spritesets (VERIFIED by a script): 108 leave slot 7 or a
+  lower slot free, 22 none of slots 0-6, 15 all eight.
+- **One owner test** (the coordinating session's condition 1; proposed to lane O2 on 2026-11-20, its answer awaited,
+  the interface in the shared note `lane-O-r6.md`): `combat.c`
+  `sc_gfx_slot_held(slot + 1)` says who holds a slot: the axe (`struct Mino` +0), a blue companion or Shadow Knight
+  (blues.c `struct Cd` +0, +2), the LEVEL UP sign (`struct Lv` +0, +4), the bonk pieces (`struct Bonk` +0, +3), a broken
+  canister (`struct Cb` +0, +0xBC; playtest images), and in the SA-X's room every slot (lane S's `struct Mh` +1, or
+  Fusion's SA-X or its monster present: the mirror's tiles 0x200-0x33C and rows 8, 10, 11, the monster's 0x240-0x3FF and
+  rows 9-12; condition 2). The axe takes only a slot it says nobody holds, and `lv_free_slot` (which the sign, the
+  element effects, the bonk pieces, the companions and Shadow Knight call) never gives the axe's slot to another user
+  while an axe of his is out (the flag cleared when none is). **If lane S's mirror wears Red Minotaur** its axe always
+  draws partly from the mirror's own tiles (reds_owner's), and his own axe in that room draws partly too: no axe takes a
+  slot there.
+- VERIFIED by `soma-reds6` R on both bases: MP 150; the station's angle equal to Aria's rule on every frame 0-97 and
+  to Aria's measured on its sample frames; the hit's middle within 1/64 px of Aria's measured; the matrix on frames 1,
+  2, 16, 40, 80, 90 within 2% of Aria's; out frames 0-97, gone on 98; the sprite at Aria's frame-40 hit place hit once.
+  R1 (the slot): slot 6 taken, the halves on screen (six of eight there) in row 14 with the slot's tiles, its 64 tiles
+  the sheet's cells, the row the soul's colours, the slot let go after. R2 (the owner test): with the bonk pieces put
+  on slot 6 for the throw's frame the axe took 7. R3 (partly; condition 3): with the set made to take all eight slots
+  for the throw's frame, no slot, five halves on screen (seven drawn at most) in row 2 from tiles 0x80-0x9B, the handle's
+  half left out. Mutations `noslot` (`REDS_MUT_MINO_NO_SLOT`) and `drophead` (`REDS_MUT_MINO_DROP_HEAD`) fail R1 and R3
+  (`build/mut-o6-<name>/`). **Readings:** once a throw (Aria's wait 60 would let a sprite be hit again after 60 frames
+  in the box, which its sweep hardly allows); no blocks broken by its box (a 64 x 64 box's cells each frame would cost
+  frames, as Mandragora's scream did, 40.1).
+- **For `soma-combat` E and `soma-faults` U**, which threw Red Minotaur (48) as the soul not built: every red soul is
+  built now. They throw the byte 56, one past Aria's last red soul (55, Chronomage), which `combat.c` `sc_resolve`
+  reads as no soul (any byte from 0x38): his ground swing at no cost, as with none (U "pastlast"; E as before: nothing
+  thrown, no MP). The branch of `sc_soul_throw` for a soul the unit has no code for stays, reachable from no record.
 
 ### 41.9 What lane O leaves (round 6)
 
-- **Built:** 41.1-41.7, each with a check part on both bases and a mutation recorded failing.
-- **Not built:** Red Minotaur (41.8, waiting on the coordinating session's answer to the tiles' proposal).
+- **Built:** 41.1-41.8, each with a check part on both bases and a mutation recorded failing. Every red soul of Aria's
+  is now built on the station.
 - **For lane P:** Powamps are passed by Killer Mantle (41.4).
 - **For lane I:** four checks more (`soma-sight`, `soma-sight-mars-demo`, `soma-reds6`, `soma-reds6-mars-demo`);
-  `soma-reds` F and `soma-reds5d` B changed (the leap harmless; the Biphron's waited hits); two patch sites
-  (0x0800E84C, 0x0800E870) and struct Sight (IWRAM 0x03006EA0-0x03006EBF) in `m3-heroes.md` 6; symbols under
-  "Lane O, round 6"; a spike `tools/spikes/soma-souls/nemesis_aria.py`.
-- **The suite** on this branch at 8cffdc3 (`make test JOBS=6`): 243 unit tests OK and all 341 emulator checks passed,
-  no re-run needed (VERIFIED). Mutation results in `build/mut-o6-<name>/`; the test images removed.
+  `soma-reds` F and `soma-reds5d` B changed (the leap harmless; the Biphron's waited hits), `soma-combat` E and
+  `soma-faults` U (byte 56 for the soul not built, 41.8); two patch sites (0x0800E84C, 0x0800E870), struct Sight (IWRAM
+  0x03006EA0-0x03006EBF), struct Mino (0x03006EC0-0x03006ECB) and the axe's sprite graphics slot in `m3-heroes.md` 6;
+  `combat.c` `lv_free_slot` now passes over the axe's slot, and `sc_gfx_slot_held` is the one owner test of the free
+  slots (proposed to lane O2 for its companion drawer); symbols under "Lane O, round 6"; a spike
+  `tools/spikes/soma-souls/nemesis_aria.py`.
+- **The suite** on this branch at 929ab65, Red Minotaur in (`make test JOBS=6`): 243 unit tests OK and all 341
+  emulator checks passed, no re-run needed (VERIFIED; also at 8cffdc3 before it). Mutation results in
+  `build/mut-o6-<name>/`; the test images removed.

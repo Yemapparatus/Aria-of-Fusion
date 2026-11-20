@@ -2843,7 +2843,7 @@ static s32 lv_sine(s32 a)
  * sprite's graphics fill its slot and, when longer, the slots after it), plus one; 0 when none is free. Slot 7 holds the
  * unused debug sprite unless the set gives it a sprite or a long graphics reaches it: 17 of Fusion's 130 sets do
  * (counted from mf's tables), so the slot is chosen at the sign's start. */
-static u32 lv_free_slot(void)
+static u32 gs_set_free(void)
 {
     u32 s, i, used = 0;
     for (i = 0; i < 15; i++) {
@@ -2854,9 +2854,91 @@ static u32 lv_free_slot(void)
         for (s = first; s < first + n && s < 8; s++)
             used |= 1u << s;
     }
+    return ~used & 0xFF;
+}
+
+/* Lane O, round 6 (m8-soma-souls.md 41.8, agreed with the coordinating session): the Red Minotaur's axe may hold one
+ * of these slots while it is out (reds.c struct Mino +0, the slot plus one), so every user that asks here for the
+ * highest free slot (the LEVEL UP sign, the element effects, the bonk pieces, the blue companions and Shadow Knight)
+ * is given the highest one the axe does not hold. */
+#define GS_AXE (*(volatile u8 *)0x03006EC0)
+#define K_MINO 0x3C                                 /* reds.c's kind of the axe */
+static u32 gs_axe(void)                             /* the axe's slot plus one while an axe of his is out (else cleared) */
+{
+    u32 k;
+    if (!GS_AXE)
+        return 0;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on == K_MINO)
+            return GS_AXE;
+    GS_AXE = 0;
+    return 0;
+}
+static u32 lv_free_slot(void)
+{
+    u32 s, f = gs_set_free(), axe = gs_axe();
     for (s = 8; s-- > 0;)
-        if (!(used & (1u << s)))
+        if ((f & (1u << s)) && axe != s + 1)
             return s + 1;
+    return 0;
+}
+
+/* Round 6 (lanes O and O2; m8-soma-souls.md 41.8): the one owner test of Fusion's sprite graphics slots that his
+ * pictures borrow. s1: a slot plus one. Returns who holds it now, 0 nobody: 1 the Red Minotaur's axe (reds.c struct
+ * Mino +0), 2 a blue companion or Shadow Knight (blues.c struct Cd +0 kind, +2 slot), 3 the LEVEL UP sign (struct Lv
+ * +0, +4), 4 the bonk pieces (bonk.c struct Bonk +0, +3), 5 a broken canister (pickups.c struct Cb +0 on, +0xBC its two
+ * slots; only in images with SOMA_PICKUPS, the EWRAM otherwise 0), 6 the SA-X's mirror and its monster (lane S's
+ * tiles 0x200-0x33C and 0x240-0x3FF, rows 8-12, in the SA-X's room: every slot while lane S's struct Mh +1 is set, or
+ * while Fusion's SA-X or its monster is in the room). The element effects take no slot of their own (they draw in the
+ * free slot lv_free_slot gives while no one holds it). */
+#define GS_CD_KIND (*(volatile u8 *)0x03006C00)
+#define GS_CD_SLOT (*(volatile u8 *)0x03006C02)
+#define GS_BK_ON (*(volatile u8 *)0x03006D80)
+#define GS_BK_SLOT (*(volatile u8 *)0x03006D83)
+#define GS_CB_ON (*(volatile u8 *)0x0201A000)
+#define GS_CB_SLOTS (*(volatile u8 *)0x0201A0BC)
+#define GS_MH_ON (*(volatile u8 *)0x03006C41)
+u32 sc_gfx_slot_held(u32 s1)
+{
+    u32 i;
+    if (!s1 || s1 > 8)
+        return 0;
+    if (gs_axe() == s1)
+        return 1;
+    if (GS_CD_KIND && GS_CD_SLOT == s1)
+        return 2;
+    if (LV.n && LV.slot == s1)
+        return 3;
+    if (GS_BK_ON && GS_BK_SLOT == s1)
+        return 4;
+    if (GS_CB_ON && ((GS_CB_SLOTS & 15u) + 1 == s1 || (GS_CB_SLOTS >> 4) + 1 == s1))
+        return 5;
+    if (GS_MH_ON)
+        return 6;
+    for (i = 0; i < 24; i++) {                      /* (PSPRITE_SA_X_BOSS 0xC0, PSPRITE_SA_X_MONSTER 0xC1) */
+        volatile u8 *q = sa_gSpriteData + i * 0x38;
+        if ((*(volatile u16 *)q & 1) && !(q[0x34] & SP_SECONDARY) && (q[0x1D] == 0xC0 || q[0x1D] == 0xC1))
+            return 6;
+    }
+    return 0;
+}
+
+/* The slot the Red Minotaur's axe takes (reds.c, at the throw and at a room change), plus one; 0: none (drawn partly
+ * from the red souls' tiles): the second-highest slot the room's set leaves free when it leaves two or more, else the
+ * highest, each only while nobody holds it (sc_gfx_slot_held). */
+u32 sc_axe_slot(void)
+{
+    u32 s, f = gs_set_free(), n = 0, pick[2] = {0, 0};
+#ifdef REDS_MUT_MINO_NO_SLOT    /* the soma-reds6 check's breakage: never a slot (always drawn partly) */
+    return 0;
+#endif
+    for (s = 8; s-- > 0 && n < 2;)
+        if (f & (1u << s))
+            pick[n++] = s + 1;
+    if (n == 2 && (!sc_gfx_slot_held(pick[1]) || GS_AXE == pick[1]))
+        return pick[1];
+    if (n && (!sc_gfx_slot_held(pick[0]) || GS_AXE == pick[0]))
+        return pick[0];
     return 0;
 }
 

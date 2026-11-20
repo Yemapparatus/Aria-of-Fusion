@@ -337,3 +337,4 @@ sa_f_MusicHold                 0x08003190  thumb  fusion   # mf unk_3190(isInter
 sa_gMusicInfo                  0x030019D0  data   fusion   # mf gMusicInfo (+0x20: the music's group for unk_3190, 0 = group 1)
 sa_f_MusicContinue             0x08003338  thumb  fusion   # mf unk_3338(isInterrupting): lets them go on (ResetMusicVolume's)
 sa_f_ParticleSet               0x080730E4  thumb  fusion   # mf ParticleSet(y, x, effect): the blasts' explosions (reds.c th_step); first 0x60 bytes equal on every base (VERIFIED)
+soma_a_red_minotaur_use        0x080269BC  thumb  aria     # cvaos SkillRedMinotaurUse (Red Minotaur's record +0; round 6, 41.8)
