@@ -263,3 +263,46 @@ which his Knife's swing sound also is). VERIFIED with the check's new reading (5
   Gladiator's 0x15F and its 0xC5 are 42 frames apart).
 - Songs the unit chooses from Aria's data at run time beyond those surveyed (a weapon's, the thrower's, the Siren's)
   would not be in the survey; none is known.
+
+## 6. RAM, tiles, patch sites, symbols, defines
+
+- **None taken.** Lane E's round-6 IWRAM (0x03006E80-0x03006E9F, the shared notes' `r6-ram.md`) and its round-5 leftover
+  (0x03006D90-0x03006D9F) are both unused and go back to the pool. No OBJ tile, palette row, OAM matrix, patch site or
+  symbol. `m3-heroes.md` 6: lane O2's row for 0x03006EE0 notes the adoption (4).
+- Defines, each a check's breakage only: `SOMA_MUT_BDC_THROW_ON` (it replaces round 5's `SOMA_MUT_BDC_THROW_NONE`, whose
+  behaviour is now the default), `SOMA_MUT_THROW_LAND_ON`, `SOMA_MUT_THROW_AIR_22`, `SOMA_MUT_CROUCH_UPB_NONE`,
+  `SOMA_MUT_CROUCH_MD_SWING`, `SOMA_SND_MUT_PLAYER1_NONE`, `SOMA_SND_MUT_GLAD_ROLL`.
+- Code outside lane E's files, each marked "round 6, lane E": `reds.c` `glad_step` (lane O4's Gladiator, 5.2), `blues.c`
+  `song()` (lane O2's, 5.2), `soma_gfx.c`'s hook comment (4). Checks outside lane E's: `soma-mandragora` part T (lane O's
+  check), `soma_reds5.py`'s shared `throw()` rows and `songs_started()`, `soma-reds5e` S and G (lane O4's),
+  `soma-souls-blue`'s mutation list (lane O2's). No new check: the emulator count is unchanged.
+- Per frame: nothing measurable added (a landing tests two kinds more; UP+B while crouched tests one more cell; the
+  routing is a table entry). The shared `throw()` reads 34 bytes more a frame in the checks.
+
+## 7. The suite
+
+**At ae89dcd (the four pieces' commits; only documents after it): `make test JOBS=6`: 243 unit tests OK and all 351
+emulator checks PASS in one run, none failed, skipped or timed out, no re-run needed** (VERIFIED, this session,
+2026-11-20 14:30-14:59, about 29 minutes beside other lanes' sessions). The 351 are lane I's 347 after lane O and lane
+O2's four (`soma-souls-sf`, `soma-souls-dv`, each also `-mars-demo`); this lane adds none. `soma-boss-charge`,
+`soma-cost` and `soma-swing` among them on both bases. Mutation results in `build/mut-e6-<name>/` (not committed); the
+test images removed.
+
+## 8. For the lead
+
+1. **The back-dash after an air throw, as Aria** (1): Aria has no landing lag after a red soul used in mid-air: the
+   landing ends the throw on its own frame, and from that frame every key acts, the back-dash among them (measured with
+   the spear, the bone and Mandragora). Built so: he can back-dash on the landing frame, and also swing, jump or walk
+   there, as in Aria. If you meant that only the back-dash may cut short what is left of the throw (the other keys
+   waiting for its end), that is a rule over Aria's; say so and it is one condition.
+2. **Round 5's ground-throw cancel is gone** (1): as you said, a red soul thrown on the ground takes no back-dash, as
+   Aria.
+3. **Mandragora in a one-block tunnel** (2): built for Mandragora, the soul you named. Any other red soul there does
+   Aria's crouched swing (Aria's own rule under a ceiling, read). Question: should every red soul be thrown from the
+   crouch in a tunnel, or Mandragora alone?
+4. **Readings to judge in play:** in the tunnel he stays in his crouch pose through the throw (Aria has no crouched
+   throw), and the Mandragora is made 12 px above his feet instead of 26 so that it shows inside the tunnel (2.2);
+   DOWN+UP+B while crouched (a keyboard) is now Aria's crouched swing (it did nothing before, 2.1); the songs on Aria's
+   player 1 share his swing's track group (5.2); the Gladiator's landing song needs a contact faster than 0.5 px a frame
+   (5.2).
+5. **Skull Millione's sound was already playing** (5.1): it is on Aria's player 2; only its check could not see it.
