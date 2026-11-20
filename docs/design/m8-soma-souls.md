@@ -1958,6 +1958,57 @@ the drawing routine Aria reaches through 0x03004560 was not read).
 own Aria player's group), not `soma_snd_menu` (lane E's menu group 5 since 17b83b1); this lane had found the same
 and took lane I's version.
 
+## 28. Built (round 5, lane O2c): Persephone, the maid who takes enemies' HP (2026-11-20)
+
+Canister 16's blue soul. Code `src/soma/blues.c` ("Persephone"), one bit in `combat.c` (`BLUES_BUILT`), three
+symbols (`soma_a_pe_sheet`, `_palette`, `_sprite`); check `soma-souls-pe` (`-mars-demo`).
+
+**Aria, read** (VERIFIED, `SkillPersephoneUse` 0x080300A4, its box's handler `sub_08031F28`, its frame's box
+`sub_0802E1D0`, the held sound `sub_08013DA8` and its stop `sub_08013E18`): held (record +5 = 1), +4 = 15 (1 MP every 4
+frames). Called: sheet 0x081E0968, colours 0x0820B628, sprite 0x08237464 (frames 0-3, each with the box (16, -24, 16,
+16)), animation 0 looped (frames 0-3, eight frames each), song 0x9C as a held sound (played once, kept in Aria's list of
+four), the guardians' base 10 and wait 20. Each frame it stands at his whole pixel and feet with his flip (its pictures
+face right). Its box is a guardian's hit (kind 6) **whose handler gives him 5 HP** (`sub_08021FEC(5)`, Succubus's heal,
+section 15) when the box it meets is of kind 8, the kind 132 of Aria's routines give their bodies (an enemy's body,
+INFERRED from that count). Let go (or MP gone): 0x9C stopped (`PlaySong(id | STOP_SONG)`), state 3 for 16 frames where it
+stands, no longer animated or turned, drawn every other frame (its +0xF 1), its box still live; then deleted.
+
+**Aria, measured** (VERIFIED, `blue_soul.py 16 --plan "R:60,none:30" --tag H`, the castle's 00-00 facing left,
+`build/soma-combat/blue-16H/`): the maid at (-0.25, 0) about his place (his whole pixel, his feet), mirrored, frame 0
+on frames 0-7, 1 on 8-15, 2, 3, then 0 again on 32; its box set (+0x72 bit 1 clear) from frame 8, the first change of
+frame; MP down on frames 3, 7, 11 ... 59; his own animation 25 while held until frame 57, then 0 (not used here). Let go
+on frame 60: state 3 with its count 15 to 0 on frames 60-75, its entries on the screen on 61, 63 ... 75 (every other
+frame), gone on 76. Not measured: a hit and its heal (the castle's first rooms have no enemy; read only).
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- Held (`blues_step`): out while R is held and he has MP; 1 MP every 4 frames from the press (MP fell on frames 3, 7,
+  11, 15 ...); 0x9C on the press frame; its frame animation 0's at its count; its OAM entries on frames 2-49 its frame
+  before's parts (a 32-tall part as halves) mirrored about his whole pixel and feet (facing left); tiles the sheet's,
+  its row Aria's colours. Its four frames' cells take 20 of the slot's 32 columns.
+- Its box (the frame's, mirrored with it) live from its first change of frame (count 8), through `sc_blue_box` (base
+  10, a sprite once every 21 frames; lane R's `BLUE_EL[16]`: none) and **5 HP for him on each frame that box hurt a
+  sprite** (combat.c's count of blue hits; capped at his maximum; the HUD's mailbox as Succubus's heal): the room's
+  sprite held in it 45 frames was hit on frames 0, 21 and 42 and he gained 15 HP.
+- Let go: state 3 for 16 frames where it stood, drawn on the first and every other frame after, then gone; 0x9C stopped
+  by `sound.c` `soma_snd_soul_stop` (lane O's stop of a held song; not checked in the emulator).
+- Not built: his animation 25 while it is held (whether Aria holds him still was not measured); two sprites hurt on one
+  frame heal 5, where Aria's handler would heal 5 for each (ASSUMED rare).
+- **Taken:** `struct Pe` at 0x03006C16-0x03006C21 (state, count, fade, facing, box live, frame, G.starts, heals, its
+  place); the drawer's slot (40 of its 64 tiles) and row. No patch site.
+- **Mutations** (`SOMA_PE_MUTATE`), each recorded failing (`build/mut-pe-<name>/`): `none` (`BLUES_MUT_NONE`, 12
+  problems), `noheal` (`BLUES_MUT_PE_NOHEAL`: its hits heal nothing; 1), `nofade` (`BLUES_MUT_PE_NOFADE`: gone at once
+  when let go; 2), `nosongs` (`BLUES_MUT_NO_SONGS`; 1).
+
+**For the lead: Persephone's drain on the station.** Built as Aria's (option 1); the lead may choose another:
+
+1. As Aria: 5 HP for each hit of its box (a sprite every 21 frames), whatever the sprite. Every sprite of the station
+   heals him, the X parasites and the bosses too, while R is held and MP lasts (1 MP every 4 frames: 5 HP every 21
+   frames for 5 MP from one sprite; more with several).
+2. As Aria, but only from sprites with health (not the X parasites floating free, nor a boss's armoured parts).
+3. Heal the damage it dealt instead of a flat 5 (its base 10 is low: about 1-3 HP a hit at his INT).
+4. No heal on the station (the maid only hits).
+
 ## 40. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
 
 (Section 15 on lane O3's branch, `worktree-agent-af455b2e2b3dbbe80`; lane O2's 15-19 and the blue souls' lane's 20 on

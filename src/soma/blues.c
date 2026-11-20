@@ -83,6 +83,8 @@ extern const u8 soma_a_bg_sheet[], soma_a_bg_sprite[];
 extern const u16 soma_a_bg_palette[];
 extern const u8 soma_a_cs_sheet[], soma_a_cs_sprite[];
 extern const u16 soma_a_cs_palette[];
+extern const u8 soma_a_pe_sheet[], soma_a_pe_sprite[];
+extern const u16 soma_a_pe_palette[];
 
 static u32 sk_obj(u32 i, struct CdObj *o);
 static u32 wi_obj(u32 i, struct CdObj *o);
@@ -90,6 +92,7 @@ static u32 bp_obj(u32 i, struct CdObj *o);
 static u32 cg_obj(u32 i, struct CdObj *o);
 static u32 bg_obj(u32 i, struct CdObj *o);
 static u32 cs_obj(u32 i, struct CdObj *o);
+static u32 pe_obj(u32 i, struct CdObj *o);
 
 struct CdGfx { const u8 *sheet; const u16 *pal; const u8 *sprite; u32 (*obj)(u32 i, struct CdObj *o); };
 static const struct CdGfx CD_GFX[] = {
@@ -100,6 +103,7 @@ static const struct CdGfx CD_GFX[] = {
     {soma_a_cag_sheet, soma_a_cag_palette, soma_a_cag_sprite, cg_obj},       /* CD_CAGNAZZO: its fist (23) */
     {soma_a_bg_sheet, soma_a_bg_palette, soma_a_bg_sprite, bg_obj},          /* CD_BIG_GOLEM: the golem (24) */
     {soma_a_cs_sheet, soma_a_cs_palette, soma_a_cs_sprite, cs_obj},          /* CD_SKULL: Creaking Skull's neck (27) */
+    {soma_a_pe_sheet, soma_a_pe_palette, soma_a_pe_sprite, pe_obj},          /* CD_PERSEPHONE: the maid (28) */
 };
 #define CD_KINDS (sizeof(CD_GFX) / sizeof(CD_GFX[0]))
 #define CD_KNIGHT 1
@@ -108,6 +112,7 @@ static const struct CdGfx CD_GFX[] = {
 #define CD_CAGNAZZO 4
 #define CD_BIG_GOLEM 5
 #define CD_SKULL 6
+#define CD_PERSEPHONE 7
 
 static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
@@ -567,7 +572,7 @@ extern void souls_sk_off(void);
 
 /* The blue souls built here, bit n for Aria's equipped byte n (combat.c guard_step tests it). */
 #define BLUES_BUILT (1u << SOUL_WITCH | 1u << SOUL_BONE_PILLAR | 1u << SOUL_CAGNAZZO | 1u << SOUL_BIG_GOLEM \
-                     | 1u << 14 /* Creaking Skull, lane O2c */)
+                     | 1u << 14 | 1u << 16 /* Creaking Skull, Persephone: lane O2c */)
 u32 blues_built(void) { return BLUES_BUILT; }
 
 /* ---- Shadow Knight (souls.c, section 9): its one object, from its own state ---- */
@@ -1367,6 +1372,133 @@ static u32 creaking_skull_step(u32 on)
     return 1;
 }
 
+/* ---- Persephone (blue soul 16; m8-soma-souls.md 28): the maid, "absorb enemies' HP" ----
+ * Aria (SkillPersephoneUse 0x080300A4, its box's handler sub_08031F28, its frame's box sub_0802E1D0, the held sound
+ * sub_08013DA8 and its stop sub_08013E18, read; measured held 60 frames, tools/spikes/soma-souls/blue_soul.py 16 --plan
+ * "R:60,none:30" --tag H, build/soma-combat/blue-16H/): held (record +5 = 1), 1 MP every 4 frames (+4 = 15; MP fell on
+ * frames 3, 7, 11 ...). Called: sheet 0x081E0968, colours 0x0820B628, sprite 0x08237464, animation 0 looped (frames
+ * 0-3, eight frames each), song 0x9C (kept as a held sound: played once), the guardians' base 10 and wait 20; each frame
+ * it stands at his whole pixel and feet, his flip copied (its pictures face right: mirrored facing left), its box the
+ * frame's (16, -24, 16, 16), mirrored with it: 16 to 32 px in front of him, 8 to 24 px up, live from the first change of
+ * frame (frame 8) on. Its box is a guardian's hit (kind 6) whose handler gives him 5 HP (sub_08021FEC(5), Succubus's
+ * heal) when the box it meets is an enemy's body (kind 8). Let go (or MP gone): song 0x9C stopped, state 3 for 16
+ * frames, where it stands, no longer animated, drawn every other frame (its +0xF 1), its box still live; then deleted.
+ * On the station: the same, drawn by the drawer (its four frames' cells take 20 of the slot's 32 columns); its box
+ * through combat.c sc_blue_box (base 10, a sprite once every 21 frames), and 5 HP on each frame that box hurt a sprite
+ * (combat.c's count of blue hits: every sprite is an enemy; two sprites met on one frame give 5, Aria 10: ASSUMED rare).
+ * The heal's meaning on the station is the lead's choice (m8-soma-souls.md 28, for the lead): built as Aria's. */
+#define SOUL_PERSEPHONE 16
+#define PE_BASE 10
+#define PE_COOL 21
+#define PE_SONG 0x9C
+#define PE_FADE 16
+#define PE_HEAL 5
+#define PE_LOOP 32                                       /* animation 0's frames */
+#define BAL_HITS (*(volatile u8 *)0x030064DE)            /* combat.c struct Bal +0xA: frames a blue soul's box hurt */
+#define S_HP (*(volatile u16 *)0x03006030)               /* soma.c S.hp */
+#define SH_MAXHP (*(volatile u16 *)0x03006128)           /* his maximum HP (souls.c, as Succubus's heal reads it) */
+#define BOX_HP ((volatile u8 *)0x03006130)               /* hud.c's mailbox: +2 HP */
+extern const u8 soma_a_pe_sheet[], soma_a_pe_sprite[];
+extern const u16 soma_a_pe_palette[];
+extern void soma_snd_soul_stop(u32 id);                  /* sound.c (lane O): a held song stopped as Aria stops it */
+struct Pe {                 /* struct Cd +0x16 (0x03006C16) */
+    u8 state;               /* +0 0 away, 2 out, 3 going (Aria's states) */
+    u8 t;                   /* +1 frames since it was called (its animation) */
+    u8 fade;                /* +2 frames since it was let go */
+    u8 right;               /* +3 facing right (its pictures face right) */
+    u8 boxed;               /* +4 its box live (from its first change of frame) */
+    u8 frame;               /* +5 Aria's frame of this frame */
+    u8 starts;              /* +6 combat.c's G.starts when it was called */
+    u8 heals;               /* +7 heals given (diagnostic, wraps) */
+    s16 x, y;               /* +8 +0xA its place (world px): his whole pixel and feet while out, kept as it goes */
+};
+#define PE (*(volatile struct Pe *)OWN)
+
+static u32 pe_obj(u32 i, struct CdObj *o)
+{
+    if (i || !PE.state)
+        return 0;
+    if (PE.state == 3) {
+#ifndef BLUES_MUT_PE_NOFADE     /* the soma-souls-pe check's breakage: drawn every frame as it goes */
+        if (PE.fade & 1)
+            return 0;                                   /* drawn every other frame as it goes (Aria's +0xF 1) */
+#endif
+        o->x = PE.x;
+        o->y = PE.y;
+        o->fl = (u8)(PE.right ? 0 : CD_MIRROR);
+    } else {
+        o->x = 0;
+        o->y = 0;
+        o->fl = (u8)(CD_REL | (PE.right ? 0 : CD_MIRROR));
+    }
+    o->frame = PE.frame;
+    return 1;
+}
+
+static u32 persephone_step(u32 on)
+{
+    if (on == 1) {
+        if (PE.state != 2 || PE.starts != G_STARTS) {   /* called */
+            PE.state = 2;
+            PE.t = 0;
+            PE.boxed = 0;
+            PE.frame = (u8)cd_anim_frame(soma_a_pe_sprite, 0, 0);
+            PE.starts = G_STARTS;
+            cd_begin(CD_PERSEPHONE);
+            song(PE_SONG);
+        } else if (++PE.t >= PE_LOOP * 7) {
+            PE.t -= PE_LOOP * 7;                        /* kept below 255 */
+        }
+    } else if (PE.state == 2) {
+        PE.state = 3;                                   /* let go: where it stands, its frame kept */
+        PE.fade = 0;
+        soma_snd_soul_stop(PE_SONG);
+    } else if (PE.state == 3) {
+#ifndef BLUES_MUT_PE_NOFADE
+        if (++PE.fade >= PE_FADE)
+#endif
+        {
+            PE.state = 0;
+            cd_end();
+        }
+    }
+    if (!PE.state)
+        return 0;
+    if (PE.state == 2) {
+        u32 f = cd_anim_frame(soma_a_pe_sprite, 0, PE.t % PE_LOOP);
+        if (f != PE.frame)
+            PE.boxed = 1;                               /* Aria sets its box at its first change of frame */
+        PE.frame = (u8)f;
+        PE.right = (DIR & KEY_RIGHT) != 0;
+        PE.x = (s16)(S_X >> 10);
+        PE.y = (s16)(S_Y >> 10);
+    }
+    if (PE.boxed) {
+        const u8 *bx = cd_frame_box(soma_a_pe_sprite, PE.frame);
+        if (bx) {
+            s32 l = (s8)bx[0], r = (s8)bx[0] + bx[2], t = PE.y + (s8)bx[1], b = PE.y + (s8)bx[1] + bx[3];
+            u32 h0 = BAL_HITS;
+            if (!PE.right) {                            /* mirrored with it facing left (sub_080415A8) */
+                s32 m = -r;
+                r = -l;
+                l = m;
+            }
+            sc_blue_box((PE.x + l) << 2, (PE.x + r) << 2, t << 2, b << 2, PE_BASE, PE_COOL);
+#ifndef BLUES_MUT_PE_NOHEAL     /* the soma-souls-pe check's breakage: its hits heal nothing */
+            if (BAL_HITS != h0 && S_HP) {
+                u32 max = SH_MAXHP ? SH_MAXHP : 320, hp = S_HP + PE_HEAL;
+                S_HP = (u16)(hp > max ? max : hp);
+                BOX_HP[2] = (u8)S_HP;
+                BOX_HP[3] = (u8)(S_HP >> 8);
+                PE.heals++;
+            }
+#endif
+        }
+    }
+    cd_scale(0x1000, 0x1000, 0);
+    return PE.state == 2 ? 1 : 0;
+}
+
 /* combat.c guard_step: the blue soul he wears is one of these (BLUES_BUILT). on is G.on: 1 out, 2 going, 0 away. The
  * toggled souls (record +5 bit 1): R calls (MP left) and R again sends away; the held: out while R is held, he has MP
  * and the soul's own test passes. 1 MP every 60 / +4 frames out, from the frame it comes out (Aria's upkeep,
@@ -1416,6 +1548,8 @@ u32 blues_step(u32 blue, u32 on)
         return big_golem_step(on);
     if (blue == SOUL_CREAKING_SKULL)
         return creaking_skull_step(on);
+    if (blue == SOUL_PERSEPHONE)
+        return persephone_step(on);
     return 0;
 }
 

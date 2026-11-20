@@ -219,7 +219,7 @@ extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' 
 #define SOUL_MEDUSA_HEAD 15
 /* Lane O2, round 5 (blues.c, m8-soma-souls.md 20 on): the blue souls whose companions blues.c runs, bit n for Aria's
  * equipped byte n (blues.c BLUES_BUILT says the same): Witch (5), Bone Pillar (10), Cagnazzo (11), Big Golem (12) */
-#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12 | 1u << 14)   /* 14: Creaking Skull (lane O2c) */
+#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12 | 1u << 14 | 1u << 16) /* 14, 16: lane O2c's */
 /* guard_step's own souls, the same bits: those it runs, and of them the held ones */
 #define HELD_SOULS (1u << SOUL_BLACK_PANTHER | 1u << SOUL_FLYING_ARMOR | 1u << SOUL_GREAT_ARMOR | 1u << SOUL_ALURA_UNE \
                     | 1u << SOUL_FINAL_GUARD | 1u << SOUL_MEDUSA_HEAD)

@@ -287,3 +287,6 @@ soma_a_cs_sprite                0x0823767C  data   aria     # its sprite: frames
 soma_a_cs_records               0x080E1AA8  data   aria     # its scripts' records, 10 B: u16 frames, u16 the bite, u16 an angle for each neck piece (8 records)
 soma_a_cs_frames                0x080E1AF8  data   aria     # u8 the sprite frame of each neck piece by its index (sub_08030754)
 soma_a_cs_radii                 0x080E1AFC  data   aria     # s16 each neck piece's distance from the one before it, by its index (sub_08030754)
+soma_a_pe_sheet                 0x081E096C  data   aria     # Persephone's maid, a 16-tile-wide sheet (after a 4-byte header at 0x081E0968; SkillPersephoneUse loads it, read; lane O2c)
+soma_a_pe_palette               0x0820B62C  data   aria     # its 16 colours (after a 4-byte header at 0x0820B628)
+soma_a_pe_sprite                0x08237464  data   aria     # its sprite: frames +4 (0-3, +8 each frame's box), animations +12 (0: its four frames, 8 each)
