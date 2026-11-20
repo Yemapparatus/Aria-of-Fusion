@@ -336,3 +336,38 @@ void soma_snd_frame(void)
         SND_LATER = SONG_VOICE_DEATH;
     }
 }
+
+/* Lane O, round 5 (reds.c, m8-soma-souls.md 14): a red soul's own song (Aria's id, read in its routine), now or, when
+ * `later`, on the next frame: Aria's soul entity plays it in its first update, the frame after the press (as the
+ * Giant Ghost's and Mandragora's above). Its player is the song's own (Aria's table), as every sound of his. */
+void soma_snd_soul(u32 id, u32 later)
+{
+#ifdef SOMA_SND_MUT_REDS        /* the soma-reds5 check's breakage: the red souls are silent, as before round 5 */
+    return;
+#endif
+    if (later && !SND_LATER)
+        SND_LATER = (u16)id;
+    else
+        play(id);
+}
+
+/* Lane O, round 5 (reds.c): a looped song of a red soul stopped as Aria stops it (cvaos sub_08013E18: PlaySong(id |
+ * STOP_SONG)): its group's track is stopped (Fusion's StopMusicOrSound, as mf SoundStop) when that track is the one
+ * started from the song's header. */
+extern void sa_f_StopMusicOrSound(void *track);
+void soma_snd_soul_stop(u32 id)
+{
+    const u8 *h;
+    u32 g;
+    if (!id || id >= ARIA_SONGS)
+        return;
+    h = (const u8 *)sa_a_gSongTable[id * 2];
+    g = group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
+    if (g == 0xFF || SRC(g) != (u32)h)
+        return;
+    {
+        u8 *track = (u8 *)sa_f_sMusicTrackDataRom[g * 3];
+        if (track[0] & 2)
+            sa_f_StopMusicOrSound(track);
+    }
+}

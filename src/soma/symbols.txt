@@ -233,3 +233,20 @@ soma_f_event_counter            0x03000B87  data   fusion   # mf gEventCounter (
 sa_gPoseLock                    0x03001243  data   fusion   # mf gPoseLock (u8): 0x80 while the Omega Metroid's swipe holds the hero
 sa_ScreenShakeStartVertical     0x0806258C  thumb  fusion   # mf screen_shake.c (duration, intensity)
 sa_SoundPlay                    0x0800270C  thumb  fusion   # mf audio_wrappers.c SoundPlay (u16 sound)
+# ---- Lane O, round 5 (m8-soma-souls.md 14): the red souls after round 4's (reds.c "round 5"), each kind by its record's routine ----
+soma_a_red_ghost_use            0x0802A8D4  thumb  aria     # cvaos SkillGhostUse: the Ghost soul's routine (its record's +0); its spirits sub_0802A49C
+soma_a_red_devil_use            0x08029FB0  thumb  aria     # cvaos SkillTinyDevilUse: the Tiny Devil soul's routine (its record's +0); its blades SkillTinyDevilUpdate 0x08029C68
+soma_a_red_cat_use              0x08025360  thumb  aria     # cvaos SkillStudentWitchUse: the Student Witch soul's routine (its record's +0); its cat runs along the floor
+soma_a_cat_probe                0x084F12BC  data   aria     # the cat's probe table for its room move (cvaos sub_0806C828), s16, as soma_a_th_probe
+soma_a_red_web_use              0x08028EC0  thumb  aria     # cvaos SkillArachneUse: Arachne's and Mudman's routine (their records' +0; +0xE the thrower variant 6 or 7)
+soma_a_red_flea_use             0x080299A0  thumb  aria     # cvaos SkillFleamanUse: the Fleaman soul's routine (its record's +0); its flea hops along the floor
+soma_a_flea_probe               0x084F13BE  data   aria     # the flea's probe table for its room move (cvaos sub_0806C828), s16
+soma_a_red_eagle_use            0x08027A04  thumb  aria     # cvaos SkillAltairUse: the Altair soul's routine (its record's +0); its eagle appears, then flies forward
+sa_f_StopMusicOrSound          0x08004664  thumb  fusion   # mf StopMusicOrSound(track): stops a group's track (as mf SoundStop does; lane O, round 5)
+soma_a_red_beam_use             0x080289B4  thumb  aria     # cvaos SkillBeamSkeletonUse: the Beam Skeleton soul's routine (its record's +0)
+soma_a_red_legion_use           0x0802C0D4  thumb  aria     # cvaos SkillLegionUse: the Legion soul's routine (its record's +0)
+soma_a_red_demon_use            0x0802BF68  thumb  aria     # cvaos SkillDemonLordUse: the Demon Lord soul's routine (its record's +0); its flame SkillFlameDemonUpdate
+soma_a_red_doll_use             0x080277B0  thumb  aria     # cvaos SkillLightningDollUse: the Lightning Doll soul's routine (its record's +0)
+soma_a_red_valk_use             0x08024CBC  thumb  aria     # cvaos SkillValkyrieUse: the Valkyrie soul's routine (its record's +0)
+soma_a_siren_songs              0x084F13A6  data   aria     # the Siren's two songs (u16), one by the chance that picks its frame (cvaos SkillSirenUse)
+soma_a_red_nmare_use            0x0802A9DC  thumb  aria     # cvaos SkillNightmareUse: the Nightmare soul's routine (its record's +0)

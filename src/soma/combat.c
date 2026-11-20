@@ -1151,6 +1151,9 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())                               /* Lane O, round 5 (reds.c reds_owner): another owner's soul */
+        return reds_owner_hit(k, l, r, t, b, 0);
     soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);
     d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0, soma_el_red());
@@ -1172,12 +1175,34 @@ u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())                               /* Lane O, round 5 (reds.c reds_owner): the stone freezes */
+        return reds_owner_hit(k, l, r, t, b, 1);
     soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);
     d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0,
                    soma_el_red());
     C.soulDealt += (u16)d;
     return d;
+}
+
+/* Lane O, round 5 (reds.c, m8-soma-souls.md 14): Fusion sprite slot i is one a seeking red soul may choose (the lead,
+ * 2026-11-19: "Target any and all enemies and bosses"): it exists on the screen (Fusion's own ONSCREEN bit: Aria's
+ * tracked enemies are those it is drawing, INFERRED), is not hidden and does not ignore projectiles, has health, is
+ * not immune, and the equipped red soul hurts it by attack_box's rule (its weakness to the soul, or a boss part every
+ * weapon of his hurts). A gate's switch is not an enemy. */
+#define SPRITE_STATUS_ONSCREEN 2u
+u32 sc_red_target(u32 i)
+{
+    volatile u8 *s = sa_gSpriteData + i * 0x38;
+    u16 st = *(volatile u16 *)s;
+    if (i >= 24 || !(st & 1) || !(st & SPRITE_STATUS_ONSCREEN)
+        || (st & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES)) || *(volatile u16 *)(s + 0x14) == 0
+        || (s[0x34] & ((1 << 3) | (1 << 6))))
+        return 0;
+    if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY))
+        return 0;
+    return (sa_ProjectileGetSpriteWeakness((u8)i) & red_weak() & 0xFF) || boss_any_weapon(i);
 }
 
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
