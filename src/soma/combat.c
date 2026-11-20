@@ -300,6 +300,10 @@ void sc_level_up(u32 levels)
 /* Start of every frame of soma_update: advance the attack state. Non-zero while control is withheld (P+1 .. P+N). */
 u32 sc_tick(void)
 {
+    if (*(volatile u8 *)0x030065F2) {   /* Lane O2 (souls.c struct O2 +0x32, m8-soma-souls.md 15): Succubus's heal */
+        extern void souls_succubus(void);
+        souls_succubus();
+    }
     if (C.t && ++C.t > (u32)C.n + 1) {
         C.t = 0;
         C.kind = 0;
@@ -1032,6 +1036,18 @@ u32 sc_soul_throw(u32 grounded)
     C.n = (u8)anim_len(AN_THROW);
     C.t = 1;
     return 1;
+}
+
+/* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: a ground swing (kind 1, its clock running; not the air swing,
+ * the crouched one or a throw: Aria's mask 0x540) becomes the red soul's throw when the throw is allowed. 1 if it did. */
+u32 sc_dw_throw(void)
+{
+#ifdef SOULS_MUT_DW_NONE        /* the soma-souls-yflags check's breakage: Dead Warrior throws nothing */
+    return 0;
+#endif
+    if (C.kind != 1 || !C.t || C.t > C.n)
+        return 0;
+    return sc_soul_throw(1) == 1;
 }
 
 u8 sc_deal_damage(u8 slot, u16 damage);

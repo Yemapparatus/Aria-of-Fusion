@@ -1465,6 +1465,7 @@ struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
 extern u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask);     /* combat.c, lane O2 hook */
 extern void soma_snd(u32 ev);
 
+void souls_attack_met(void);                              /* round 5 (section 15), below */
 u32 souls_dk_on(void) { return DK.on; }
 u32 souls_dk_bounced(void) { return DK.bounced; }
 
@@ -1601,6 +1602,7 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         l = right ? bx : -(bx + bw);
         if (dk_blocks(x + l, x + l + bw, y + by, y + by + 16)) {
             DK.bounce = 1;                               /* the rebound at the end of the next frame, as off a sprite */
+            souls_attack_met();                          /* (Aria's candle sets the same flag: measured, section 14) */
             return;
         }
     }
@@ -1643,8 +1645,10 @@ void souls_dk_after(s32 x, s32 y, u32 right)
     l = right ? bx : -(bx + bw);
     r = l + bw;
     got = sc_kick_box((x + l) << 2, (x + r) << 2, (y + by) << 2, (y + by + bh) << 2, &DK.mask);
-    if (got)
+    if (got) {
         DK.bounce = 1;
+        souls_attack_met();                              /* round 5: Succubus (Aria's kick sets the same flag) */
+    }
 }
 
 /* ---- Kind 4 (m8-soma-souls.md 11): yellow souls that give back HP or MP, and Basilisk ----
@@ -1708,6 +1712,7 @@ void souls_hurt(u32 cost)
 /* combat.c sc_bal (lane O2 hook, the end; an arrival, his menu, a level): his CON with what he wears, the souls he has
  * collected (his record's totalNbrSoulsCollected, player block +8), and the yellow soul's figures (YF, above). */
 static void souls_yellow_resolved(void);
+static void souls_flags_resolved(void);
 void souls_bal(s32 con, u32 souls)
 {
     u32 e = YELLOW_EQUIPPED, k = 0;
@@ -1729,6 +1734,7 @@ void souls_bal(s32 con, u32 souls)
 #endif
     YF[0] = (u8)k;
     souls_yellow_resolved();
+    souls_flags_resolved();                              /* round 5 (section 15): the flag souls' bits */
 }
 
 /* souls_bal: which of Wooden Golem and Giant Worm the yellow soul is; a new soul counts from 0, as Aria makes the soul's
@@ -1771,4 +1777,84 @@ void souls_regen(void)
             Y4[3]++;
         }
     }
+}
+
+/* ==== Lane O2, round 5 (docs/design/m8-soma-souls.md 15): the other flag yellows ====
+ * The flag routine's souls not built in round 4 (section 1's table; each bit read where Aria tests it):
+ *  - Succubus (0x10000; the player's frame, 0x0801CF04, read): his entity's "attack met" flag (0x80000: his weapon or
+ *    his kick met an enemy on the frame before) gives 5 HP (sub_08021FEC(5), capped at his maximum). Measured
+ *    (tools/spikes/soma-souls/yellow_plan.py, the zombie of 00-00): the swing's hit on frame N sets the flag, HP 100 to
+ *    105 on N + 1, and again for the next swing's hit; with no soul the flag is set and HP stays.
+ *  - Flesh Golem (0x100000; the item use, sub_0804B36C, read): a harmful food (an item of type 3: the rotting beef and
+ *    the old milk) restores its amount instead (amenu.c item_use, lane M's, built from Aria's rule; since round 5 it
+ *    reads the equipped soul's bit here, not his record's saved flags word, which only Aria updates).
+ *  - Dead Warrior (0x800000; the attack state, 0x0801C494, read): UP held and B newly pressed during a swing on the
+ *    ground (none of his flags 0x540: the air, a throw, a crouch) throws his red soul at once (sub_08019478, the red
+ *    soul's use, which refuses as ever for lack of MP). Measured (yellow_plan.py): UP+B on a swing's 9th frame: state
+ *    2 (the throw), animation 22, the weapon gone, MP 80 to 68, on that frame; with no soul the swing goes on.
+ *  - Erinys (0x2000000; the kill's experience, sub_080683BC 0x0806843E, read): the experience times 0x133 / 256.
+ *  - Peeping Eye (0x1000000): below.
+ * The bits are kept as a halfword (>> 16) where combat.c sc_bal hands the yellow soul's figures to souls_bal (an
+ * arrival, his menu, a level), so a frame reads one halfword. */
+#define YB (*(volatile u16 *)0x030065EC)                 /* struct O2 +0x2C: the flag soul's bits >> 16 */
+#define YB_SUCCUBUS (0x00010000u >> 16)
+#define YB_FLESH_GOLEM (0x00100000u >> 16)
+#define YB_DEAD_WARRIOR (0x00800000u >> 16)
+#define YB_PEEPING_EYE (0x01000000u >> 16)
+#define YB_ERINYS (0x02000000u >> 16)
+#define Y5 ((volatile u8 *)0x030065F2)                   /* struct O2 +0x32: +0 Succubus's heal due next frame, +1 its
+                                                          * heals, +2 Dead Warrior's throws, +3 Erinys's kills */
+#define SUCC_HEAL 5
+
+static void souls_flags_resolved(void)
+{
+    u32 b = souls_yellow_flags() >> 16;
+#ifdef SOULS_MUT_Y6_NONE        /* the soma-souls-yflags check's breakage: the five flag souls do nothing */
+    b &= ~(YB_SUCCUBUS | YB_FLESH_GOLEM | YB_DEAD_WARRIOR | YB_PEEPING_EYE | YB_ERINYS);
+#endif
+    YB = (u16)b;
+}
+
+u32 souls_flag_bits(void) { return (u32)YB << 16; }
+
+/* hero.c soma_hero_kill: the kill's experience with Erinys. */
+u32 souls_exp(u32 xp)
+{
+    if (YB & YB_ERINYS) {
+        xp = xp * 0x133 >> 8;
+        Y5[3]++;
+    }
+    return xp;
+}
+
+/* soma.c (his swing met a sprite this frame) and the dive kick: Succubus's heal comes on the next frame, as Aria's. */
+void souls_attack_met(void)
+{
+    if (YB & YB_SUCCUBUS)
+        Y5[0] = 1;
+}
+
+/* combat.c sc_tick (each frame's start, only while Y5[0] is set): Succubus's 5 HP. */
+void souls_succubus(void)
+{
+    u32 max = SH_MAXHP ? SH_MAXHP : 320, hp = S_HP;
+    Y5[0] = 0;
+    if (!hp)
+        return;
+    hp += SUCC_HEAL;
+    S_HP = (u16)(hp > max ? max : hp);
+    BOX_HP[2] = (u8)S_HP;
+    BOX_HP[3] = (u8)(S_HP >> 8);
+    Y5[1]++;
+}
+
+/* soma.c, the ground swing's lock with UP held and B newly pressed: Dead Warrior's throw. 1 when the red soul was thrown
+ * (the swing is over: combat.c's attack state is the throw's now). */
+u32 souls_dead_warrior(void)
+{
+    extern u32 sc_dw_throw(void);
+    if (!(YB & YB_DEAD_WARRIOR) || !sc_dw_throw())
+        return 0;
+    Y5[2]++;
+    return 1;
 }

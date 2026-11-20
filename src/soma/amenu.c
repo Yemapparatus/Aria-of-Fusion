@@ -977,10 +977,11 @@ static u32 item_use(u32 i)
 {
     u32 type, amount, hp = SOMA_HP, mp = SOMA_MP, used = 0;
     const u8 *it = soma_a_items + i * 16;
-    u32 flags = rd32(0x04);
+    extern u32 souls_flag_bits(void);   /* Lane O2 (souls.c, m8-soma-souls.md 15): the yellow soul he wears now; his */
+    u32 flags = souls_flag_bits();      /* record's saved flags word (+4) is only Aria's, stale on the station */
     type = it[8];
     amount = it[10] | (u32)it[11] << 8;
-    if (type == 3 && (flags & 0x100000u))
+    if (type == 3 && (flags & 0x100000u))   /* Flesh Golem: a harmful food heals (Aria, sub_0804B36C) */
         type = 0;
     if (type == 0 && hp < SH_MAXHP) {
         hp += amount;

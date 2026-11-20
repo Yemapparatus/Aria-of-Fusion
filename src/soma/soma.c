@@ -858,8 +858,11 @@ static void swing_step(void)
     }
     if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
                *(volatile u8 *)0x03006200 == 3, solid)
-        && swing_hit(WS_L, WS_R, WS_T, WS_B))
+        && swing_hit(WS_L, WS_R, WS_T, WS_B)) {
+        extern void souls_attack_met(void);
         sw_gun_hit();
+        souls_attack_met();             /* Lane O2 (souls.c, m8-soma-souls.md 15): Succubus, Aria's flag 0x80000 */
+    }
     swing_clip();
 }
 
@@ -2250,6 +2253,12 @@ u32 soma_update(void)
          * 1: except L, which ends a swing (not a throw, not a crouched swing) and starts a back-dash, as Aria's attack
          * state does (bd_cancel). */
         if (!bd_cancel(in, nw)) {
+            extern u32 souls_dead_warrior(void);
+            /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: UP+B in a ground swing throws the red soul now */
+            if ((nw & KEY_B) && (in & KEY_UP) && souls_dead_warrior()) {
+                W.t = 0;                    /* the blade, its box and the gun's shot go this frame (swing_step) */
+                S.attack = 0;
+            }
             S.vx = sc_slow(S.vx);
             sc_fr(1);
         }
