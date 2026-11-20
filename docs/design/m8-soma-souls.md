@@ -3305,5 +3305,6 @@ Proposed to the coordinating session and taken with its OK (2026-11-20; its four
   `combat.c` `lv_free_slot` now passes over the axe's slot, and `sc_gfx_slot_held` is the one owner test of the free
   slots (proposed to lane O2 for its companion drawer); symbols under "Lane O, round 6"; a spike
   `tools/spikes/soma-souls/nemesis_aria.py`.
-- **The suite** on this branch at 8cffdc3 (`make test JOBS=6`): 243 unit tests OK and all 341 emulator checks passed,
-  no re-run needed (VERIFIED). Mutation results in `build/mut-o6-<name>/`; the test images removed.
+- **The suite** on this branch at 929ab65, Red Minotaur in (`make test JOBS=6`): 243 unit tests OK and all 341
+  emulator checks passed, no re-run needed (VERIFIED; also at 8cffdc3 before it). Mutation results in
+  `build/mut-o6-<name>/`; the test images removed.
