@@ -45,6 +45,7 @@ sa_sAmmoDigitsGfx               0x083E7A9C  data   fusion   # u8[]: 4-pixel-wide
 sa_gEnergyDigits                0x030008C7  data   fusion   # struct Digits {ones, tens, hundreds, thousands}
 sa_gMaxEnergyDigits             0x030008CB  data   fusion
 sa_gMissileDigits               0x030008CF  data   fusion
+sa_gPowerBombDigits             0x030008D3  data   fusion   # round 5 (hud.c, the Doppelganger's mark in tile 0x7A): mf linker.ld; HudDrawPowerBombs redraws tiles 0x7A-0x7B when it differs
 sa_gFrameCounter8Bit            0x03000BE5  data   fusion   # u8
 sa_SamusUpdateGraphics          0x0800B478  thumb  fusion   # vanilla target of pointer-table word +0x10 (mf SamusUpdateGraphics; SamusUpdateGfx in MARS's mf_u.sym)
 sa_SamusDraw_resume             0x0800C59C  thumb  fusion   # SamusDraw after the 8 bytes the longjump displaces (orig.s)
@@ -288,3 +289,15 @@ soma_pk_tile_visited            0x08075CC8  thumb  fusion                # mf Mi
 soma_pk_spawn_primary           0x0800FBC8  thumb  fusion                # mf SpriteSpawnPrimary (id, roomSlot, gfx, properties, y, x, status): the message box as MARS's touch spawns it
 soma_pk_touch_take              0x0806C3B8  thumb  fusion                # the tank touch after its visited test: the tank taken (gCollectingTank set; the same on every base)
 soma_pk_touch_skip              0x0806C460  thumb  fusion                # the tank touch's next probe point (the same on every base)
+soma_a_witch_sheet              0x081DE95C  data   aria     # Witch's shield, a 16-tile-wide sheet of 4 rows (after a 4-byte header at 0x081DE958; Skill_Witch_GiantGhost_Use loads it, read; lane O2, round 5)
+soma_a_witch_palette            0x0820B59C  data   aria     # its 16 colours (after a 4-byte header at 0x0820B598)
+soma_a_witch_sprite             0x0823693C  data   aria     # its sprite: frames +4 (0-3, one 32 x 32 part each), animations +12 (0: the shield's loop)
+soma_a_bp_sheet                 0x081DC94C  data   aria     # Bone Pillar's pillar and flames, a 16-tile-wide sheet (after a 4-byte header at 0x081DC948; SkillBonePillarUse loads it, read; round 5)
+soma_a_bp_palette               0x0820B50C  data   aria     # its 16 colours (after a 4-byte header at 0x0820B508)
+soma_a_bp_sprite                0x082362B8  data   aria     # its sprite: frames +4 (0 the pillar and a flame's first; 0-7 the flame), animations +12 (0: the flame's 25 frames)
+soma_a_cag_sheet                0x081DC148  data   aria     # Cagnazzo's fist, a 16-tile-wide sheet (after a 4-byte header at 0x081DC144; SkillCagnazzoUse loads it, read; round 5)
+soma_a_cag_palette              0x0820B4E8  data   aria     # its 16 colours (after a 4-byte header at 0x0820B4E4)
+soma_a_cag_sprite               0x082361A4  data   aria     # its sprite: frames +4 (0-14), animations +12 (0: its punches, 40 frames looped)
+soma_a_bg_sheet                 0x0825FB20  data   aria     # Big Golem, a 16-tile-wide sheet (after a 4-byte header at 0x0825FB1C, the soul sheets' form; SkillBigGolemUse loads it, read; round 5)
+soma_a_bg_palette               0x082664BC  data   aria     # its 16 colours (after a 4-byte header at 0x082664B8)
+soma_a_bg_sprite                0x082677B8  data   aria     # its sprite: frames +4 (0-19; 15-19 carry the punch's boxes), animations +12 (0 waiting, 71 frames; 1 the punch, 64)

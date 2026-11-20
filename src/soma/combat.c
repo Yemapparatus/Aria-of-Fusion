@@ -217,6 +217,13 @@ extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' 
  * every 6 frames), held souls as these; souls.c and soma.c do what they do */
 #define SOUL_FINAL_GUARD 7
 #define SOUL_MEDUSA_HEAD 15
+/* Lane O2, round 5 (blues.c, m8-soma-souls.md 20 on): the blue souls whose companions blues.c runs, bit n for Aria's
+ * equipped byte n (blues.c BLUES_BUILT says the same): Witch (5), Bone Pillar (10), Cagnazzo (11), Big Golem (12) */
+#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12)
+/* guard_step's own souls, the same bits: those it runs, and of them the held ones */
+#define HELD_SOULS (1u << SOUL_BLACK_PANTHER | 1u << SOUL_FLYING_ARMOR | 1u << SOUL_GREAT_ARMOR | 1u << SOUL_ALURA_UNE \
+                    | 1u << SOUL_FINAL_GUARD | 1u << SOUL_MEDUSA_HEAD)
+#define GUARD_SOULS (HELD_SOULS | 1u << SOUL_BUER | 1u << SOUL_GIANT_GHOST | 1u << SOUL_GIANT_BAT | 1u << SOUL_SHADOW_KNIGHT)
 #define CAA_SPEED_BOOST 10
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
@@ -465,12 +472,22 @@ u32 sc_fr(u32 set)
     return was;
 }
 
-/* MP comes back 1 every 64 frames up to his maximum (measured in Aria with a new Soma: 68 to 80 in 12 x 64 frames). */
+/* MP comes back 1 every 64 frames up to his maximum (measured in Aria with a new Soma: 68 to 80 in 12 x 64 frames).
+ * Round 5 (the lead, 2026-11-20: "Is rune ring working? IT didn't seem to grant increased MP regeneration speed"; it
+ * was not: m9-soma-menu.md 9.4): with the Rune Ring worn (accessory byte 0x29, player block +0x11) 1 every 16 frames,
+ * as Aria's (vanilla 0x08021BDC-0x08021C10, read: the accessory against 0x29, then the frame count & 0x0F, else &
+ * 0x3F; measured with tools/spikes/soma-menu/rune_ring.py: 1 MP every 16 frames with the ring, every 64 without,
+ * the same whether the byte is written or Aria's menu equips it, so Aria reads the worn byte every frame). */
+#define RUNE_RING 0x29
 void sc_mp_regen(void)
 {
-    u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP;
+    u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP, every = 63;
+#ifndef SC_MUT_NO_RUNE      /* the soma-menu-r5 check's breakage: the Rune Ring does nothing, as before */
+    if (SH_RECVALID && REC[0x10 + 0x11] == RUNE_RING)
+        every = 15;
+#endif
 #ifndef SC_MUT_NO_REGEN     /* the soma-combat check's deliberate breakage: no MP comes back (as before stage 4) */
-    if ((S_FRAMES & 63) == 0 && S_MP < max)
+    if ((S_FRAMES & every) == 0 && S_MP < max)
         S_MP++;
 #endif
     if (*(volatile u8 *)0x030065E4) {
@@ -911,7 +928,9 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 continue;
 #endif
         }
-        wk = sa_ProjectileGetSpriteWeakness((u8)i);
+        /* (the weakness read only when it is used: an armoured sprite needs it for a freeze alone; every cycle counts in
+         * the station's heaviest frames, m11-soma-elements.md 12) */
+        wk = (!(s[0x34] & ((1 << 3) | (1 << 6))) || (weak & ON_FREEZE)) ? sa_ProjectileGetSpriteWeakness((u8)i) : 0;
         sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : wk & (weak | gate) & 0xFF;
 #ifndef SOMA_MUT_RIPPER_ANY         /* the soma-shells check's breakage (ripper): any soul hurts it, as before */
         /* Lane R, round 5 (the lead, 2026-11-20: "Rippers are supposed to be immune to everything except Screw
@@ -1636,7 +1655,7 @@ extern void souls_sk_step(void);        /* Lane O2 (souls.c): Shadow Knight */
 extern void souls_sk_off(void);
 static void guard_step(void)
 {
-    u32 k;
+    u32 k, b, m;
     s32 cx, cy;
 
     if (PIC.gleave)
@@ -1652,17 +1671,32 @@ static void guard_step(void)
     }
     if (BR_ON)
         souls_cato_off();               /* another blue soul chosen on his page while he breathed */
-    if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
-        && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR && G.blue != SOUL_SHADOW_KNIGHT
-        && G.blue != SOUL_GREAT_ARMOR && G.blue != SOUL_ALURA_UNE && G.blue != SOUL_FINAL_GUARD
-        && G.blue != SOUL_MEDUSA_HEAD) {
+    /* Lane O2, round 5: the souls of this routine as one mask (bit n for Aria's byte n), read once: the frame with no
+     * blue soul costs fewer instructions than the ten compares it replaced (soma-boss-charge's bot is sensitive to this
+     * frame's time, m8-soma-souls.md 12) */
+    b = G.blue;
+    m = b < 32 ? 1u << b : 0;
+    if (!(m & GUARD_SOULS)) {
+        if (m & BLUES_BUILT) {
+            /* the companions built since round 5 (blues.c, m8-soma-souls.md 20 on): their R, MP and end */
+            extern u32 blues_step(u32 blue, u32 on);
+            G.on = (u8)blues_step(b, G.on);
+            return;
+        }
         G.on = 0;
         if (*(volatile u8 *)0x030065C2)
             souls_sk_off();             /* Lane O2: another blue soul chosen on his page while the knight was out */
+        if (*(volatile u8 *)0x03006C16) {   /* blues.c's companion still out (its state): another soul worn */
+            extern void blues_off(void);
+            blues_off();
+        }
         return;
     }
-    if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR || G.blue == SOUL_GREAT_ARMOR
-        || G.blue == SOUL_ALURA_UNE || G.blue == SOUL_FINAL_GUARD || G.blue == SOUL_MEDUSA_HEAD) {
+    if (*(volatile u8 *)0x03006C16) {   /* blues.c's companion still out (its state): one of these worn */
+        extern void blues_off(void);
+        blues_off();
+    }
+    if (m & HELD_SOULS) {
         /* m8 30, 31: a held soul: on while R is held and he has MP; 1 MP every 30 (Black Panther) or 12 (Flying
          * Armor) frames held, from the frame it came on; Lane O2: every frame for Great Armor and Alura Une, which
          * Aria does not keep out while his HP is full (SkillAluraUneUse deletes itself: no MP taken, measured) */
@@ -1680,9 +1714,11 @@ static void guard_step(void)
             return;
         }
         if (!G.on) {
+            extern void blues_held_begin(u32 blue);
             G.on = 1;
             G.drain = 0;
             G.starts++;
+            blues_held_begin(b);        /* Lane O2, round 5 (blues.c): Aria's song as the held soul comes out */
         }
         if (G.blue == SOUL_FLYING_ARMOR && PIC.gage < 255)
             PIC.gage++;                 /* m8 37: the armour's picture */
@@ -2390,8 +2426,9 @@ u32 sc_spear_active(void)
     if (PIC.gleave)
         return 1;                                   /* m8 35: the ghost shrinking away */
     return G.on != 0 && G.blue != SOUL_GIANT_BAT    /* m8 24: or Buer's wheels (row 2's colours, the tiles); the */
-        && G.blue != SOUL_SHADOW_KNIGHT;            /* bat (m8 29) is drawn from his own frames; Lane O2: the knight
+        && G.blue != SOUL_SHADOW_KNIGHT             /* bat (m8 29) is drawn from his own frames; Lane O2: the knight
                                                      * from its own slot and row (souls.c) */
+        && !(G.blue < 32 && (BLUES_BUILT >> G.blue & 1));   /* and round 5's companions (blues.c's drawer) */
 }
 
 /* m8 35: the Giant Ghost's picture is out (growing, out, or shrinking away). */
@@ -2982,9 +3019,10 @@ static void transfer_souls(void)
 {
     u32 r, w;
     nums_transfer();                /* m8 44 */
-    if (*(volatile u8 *)0x030065CB) {   /* Lane O2 (souls.c struct O2 +0xB, struct Sk .shown): the Shadow Knight's parts and colours */
-        extern void souls_sk_transfer(void);
-        souls_sk_transfer();
+    if (*(volatile u8 *)0x03006C03) {   /* Lane O2, round 5 (blues.c struct Cd +3, .shown): a blue soul's companion's
+                                         * parts and colours (Shadow Knight's since round 4) */
+        extern void cd_transfer(void);
+        cd_transfer();
     }
     if (!sc_spear_active())
         return;
@@ -3157,9 +3195,10 @@ static u32 draw_souls(u32 slot, u32 prio)
         o[2] = SP_TILE | (prio << 10) | (SP_PAL_ROW << 12);
         slot++;
     }
-    if (G.on == 1 && G.blue == SOUL_SHADOW_KNIGHT) {    /* Lane O2 (souls.c): the Shadow Knight, behind his souls */
-        extern u32 souls_sk_draw(u32 slot, u32 prio);
-        slot = souls_sk_draw(slot, prio);
+    if (*(volatile u8 *)0x03006C00) {   /* Lane O2, round 5 (blues.c struct Cd +0): a blue soul's companion (Shadow
+                                         * Knight's since round 4), behind his souls */
+        extern u32 cd_draw(u32 slot, u32 prio);
+        slot = cd_draw(slot, prio);
     }
     return slot;
 }

@@ -3034,6 +3034,85 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
   (VERIFIED). 305 = 301 + lane R's `soma-shells` (`-mars-demo`) + lane S's `soma-sax-slime` and `soma-sax-mandragora`.
 - `make samus-mode` SHA-1 23722d002aa5e634c5ff88035848debe353e1aad (VERIFIED, built at 25cb848).
 
+### 67.6 Lanes E (dc75c95), O3 (003ff6d) and P (d26974a) again
+
+- **E** at dc75c95 (the lead's eight notes of 2026-11-20, `m8-soma-engine-r5.md`): merged as 08e4394. Conflicts:
+  `soma_gfx.c` (lane E's bonk pieces' transfer beside lane S's mirror transfer: both), `sound.c` (lane E's `play_on`
+  routing, his menu's sounds on Fusion's group 5 since the pause freezes group 2, with the `play` wrapper; lane R's
+  `soma_snd_hit` after it, through `play`, so his hit songs keep their Aria player's group), `symbols.txt` (both;
+  `soma_f_screen_shake_v` and lane B's `sa_ScreenShakeStartVertical` name one address), `tools/README.md` (both).
+  RAM: `struct Bonk` 0x03006D80-0x03006D8F, lane E's range.
+- **Where they meet:** lane E's bonk pieces take column 5 of the room's highest free sprite graphics slot (the LEVEL UP
+  sign's 0-4, the hit effects' 8-31) and copy `elemfx.c`'s "slot held" test (a standing canister, or Shadow Knight's
+  state at 0x030065C2). The blue souls' lane (O2b, not merged yet) moves the knight onto its companion drawer and widens
+  that test in `elemfx.c` to any companion: `bonk.c`'s copy is to follow it at that merge.
+- **O3** at 003ff6d (lane O's line continued: Mandragora at 50 MP ending in Fusion's Power Bomb explosion, the
+  thrower's and Cockatrice's later songs, a thrown soul flying on through a Doppelganger swap, Evil Butcher and Ripper;
+  it contains lane O's ffe0269, merged here at 67.2): merged as f677ea7. Conflicts:
+  - `combat.c` `sc_soul_throw`: lane E's count of Aria's entities a slot (`aria_count`) and lane O3's mask of free
+    slots: both (every slot out holds the soul he wears under lane O3's rule, so the record's variant is right);
+    lane E's `aria_count` and lane O3's `out_soul` and `sc_red_cost` side by side.
+  - Mandragora's hit: lane O3's `md_hit` (its scream's box, then its blast's), with lane R's element argument
+    (`soma_el_red()`) added to its two `attack_box` calls, which lane O3's branch did not have. The blast's own damage
+    is Fusion's Power Bomb explosion's, which takes no element of lane R's (INFERRED from the code: a Fusion
+    projectile's path, not his).
+  - **Section numbers:** lane O3 wrote `m8-soma-souls.md` 15, which lane O2's 15-19 already held: lane O3's is **40**
+    here (40.1-40.6), and its 63 references in lane O3's own lines changed (code comments, checks, `tools/README.md`,
+    `m3-heroes.md`, this document's 25). Lane O's round-5 line is 14 and 40; lane O2's and the blue souls' lane's are
+    10.1 and 15 on.
+  - RAM: 0x03006DC4-0x03006DD3 (each slot's soul, the out-soul byte, the live sprite mask moved off `SIDE_FRAC`),
+    lane O's range. `soma-reds5`'s owner part now writes its test record at EWRAM 0x0201A000, lane P's `struct Cb` in
+    images with `SOMA_PICKUPS`: `soma-reds5` builds without pickups (VERIFIED, its `build_variant` call), so nothing
+    meets; `elemfx.c` and `bonk.c` read 0x0201A000 in every image, so in that part the hit effects stand aside, which
+    the part does not look at.
+- **P** at d26974a (the lead's notes: canisters break by his hit, every soul's text in one banner, Galamoth at once,
+  room 24's Kagos gone with Mandragora; the slide in the logic, `SLIDE_BREAKS`, after lane E's eada874): merged as
+  33b97f0. Conflicts: `patches.json` (lane P's `soma-pk-touch`, MARS address 0x0806C3B0, 8 B, `SOMA_PICKUPS` only,
+  after lanes B's and S's), `symbols.txt`, `tools/README.md` (both). RAM: `struct Ht` 0x03006520-0x03006533, lane P's
+  reserve. `WAVE_BUILT` as 67.3.
+- The suite (`make test JOBS=10`) at 33b97f0: **243 unit tests OK** (lane P's 3 more); **307 emulator checks PASS in one
+  run** (305 + lane O3's `soma-reds5b`, also `-mars-demo`), none failed (VERIFIED; the laptop quieter, load 5-20).
+- `make samus-mode` SHA-1 **64c8268c9759ed5395394fc37063e46235ccbb07**; `make demo`
+  395c0bb64f410a10cc1a69a56ef439ba0fae240b (VERIFIED, built at 33b97f0).
+- **The MARS budget** (65.2's runs at 33b97f0, VERIFIED): the heaviest swing frame leaves the heavy draw at line 181
+  (180 at 67.4), crouched 171; `SW_BURN` 1500 no lag, 2000 11 frames off: still **about 15-20 scanlines**.
+
+### 67.7 Lanes R (5b1a925), B (8c2a307) and M2 (8950223)
+
+- **R**, final head 5b1a925 (7eb820f: the same rules made cheaper; 5b1a925 takes 67.5's `soma-levelup` in place of
+  lane R's own fix, so the merge has one): merged as 7612425 without conflict.
+- **B** at 8c2a307 (f5cefb3: Nightmare's gravity slows him, his thrown souls do not fall; 8deac88: his HUD's labels from
+  precomputed masks and his HP block drawn only when it may differ, the lag in Serris's, Nettori's and Nightmare's
+  rooms and Sector 4; 8c2a307 its write-up): merged as 1e24a56. Conflicts: the directives (lane B's entry on
+  Nightmare's gravity after the lead's notes of 2026-11-20, by time) and `tools/README.md`'s rows (both). RAM:
+  0x03006D70-0x03006D7C, lane B's range.
+- **M2** at 8950223 (the lead's notes on his menu and the Doppelganger: the set's mark beside the HUD, EQUIP switches
+  sets, Aria's item sounds, the Rune Ring; `m9-soma-menu.md` 9, `m10-doppelganger.md` 10): merged as 1c964e5.
+  Conflicts: `hud.c` (lane B's labels and lane M2's mark: both, the mark after the labels; `put_glyph` built for the
+  mark as well as for lane B's slow mutation), `sound.c` (lane O's soul songs, then lane M2's `soma_snd_voice`; lane
+  E's routing kept), `m3-heroes.md` 6, `tools/README.md` (both). RAM: 0x03006E40-0x03006E47, lane M2's range. Patch
+  sites (Aria 0x085254C4, 0x085254E0, 0x08042E98): `make guards` and the build's overlap test pass.
+- **Where they met: `soma-menu-r5`** (lane M2's) failed: no "A" in OBJ tile 0x7A. Probed: the mark's cache (IWRAM
+  0x03006E40) said drawn, and the tile held a solid block of colour 0xE. Lane B's fast label path multiplied the colour
+  indices `o` and `f` in place (`o *= 0x11111111`), and lane M2's mark, drawn after it in `draw_labels`, took those words
+  as indices. **Changed** (cf70743): lane B's block takes copies. `soma-menu-r5` passes.
+- **Tile 0x7A and Mandragora's Power Bomb** (the coordinating session's question): Fusion redraws the power-bomb digits
+  only when the count's digits or its highlight change (VERIFIED, read `ref/mf/src/hud.c` `HudDrawPowerBombs`,
+  `HudUpdateGfx`); lane O3's Mandragora calls `PowerBombExplosionStart` only and changes neither (read: `combat.c`), so
+  the mark is not written over; and lane M2's mark compares the tile's checksum each frame and draws itself again.
+- The suite (`make test JOBS=10`) at 1c964e5: 243 unit tests OK; 310 of 311 PASS in one run, `soma-menu-r5` as above.
+  At cf70743, **243 unit tests OK and 311 emulator checks PASS in one run** (VERIFIED). 311 = 307 + lane B's
+  `soma-boss-nightmare-gravity` and `soma-lag` + lane M2's `soma-menu-r5` and `doppel-castle-r5`. Lane M2's pinned
+  frame phase (`soma_souls_red.pin_phase`) and lane E's bots held: no frame-phase check flipped.
+- `make samus-mode` SHA-1 **8ac85e53668210f57b0812a97ec42c6cf085ae4b**; `make demo`
+  e74524ddca9de887cfd89a88d939c9a53b9cdf15 (VERIFIED, built at cf70743).
+- **The MARS budget** (65.2's runs, VERIFIED at 1c964e5 and again at 26961e2, the same lines): the heaviest swing frame now
+  leaves the heavy draw at line **146** (181 at 67.6), crouched 137; `SW_BURN` 2000, 3500 and 4500 no lag, 5500 11
+  frames off: **a margin of about 45-55 scanlines**, from 15-20. Lane B's HUD (34.5 lines of labels a frame before,
+  `m8-soma-bosses.md` 11) was most of every frame's cost on the station, his swing frames' too.
+- **Two Somas** (lane S's `frametime.py`, the SA-X's room, MARS, Claimh Solais, 1,200 frames, VERIFIED at 1c964e5):
+  **0 main-loop frames missed** with the mirror and 0 with Fusion's own SA-X (17 and 14 at 67.2).
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)

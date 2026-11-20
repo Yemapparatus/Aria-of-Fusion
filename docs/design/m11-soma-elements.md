@@ -447,3 +447,31 @@ on a Hornoad with 400 health: the hit asks for song 158 and it plays on group 4 
 Hornoad lives. Mutation `hitsound` (`SOMA_SND_MUT_HIT_ELEMENT_ONLY`, indices 0 and 1 silent, as before) fails it. Two
 checks changed with it: `soma-elements` now wants Aria's song for every index; `soma-fixes-1119b`'s element step wants
 the Short Sword's plain 164 and no element song.
+
+## 12. State at the second part's commits (4a7f400, 7eb820f)
+
+- The suite (`make test JOBS=10`) at 7eb820f: 227 unit tests OK; 287 of 288 emulator checks PASS (VERIFIED, run here),
+  though not in one run: under the laptop's load (about 30-45, other lanes' suites) the job pool lost 25 checks to a
+  tracer that timed out, and `fusion-elevator` and `fusion-checkpoint-mars` stopped at the runner's limits; those 27 were
+  run again together (`--jobs 8`) and all PASS. `soma-shells` and `soma-shells-mars-demo` PASS.
+- **`soma-boss-charge` FAILS on this branch alone** (lane B's check: the bot lands two spears on the Charge Core-X's eye
+  where it wants three). Not the new rules: it fails the same with the shell rule, the stun answer and the new hit
+  sound all switched off at build time, and passes on a6d23d8. The two images run frame for frame alike until the
+  fight's frame 964; then this branch's drops a frame (the station already drops frames in this fight: 87 to 178 of
+  2,463-4,363) where a6d23d8's does not, and the bot's fight goes otherwise (measured with Fusion's frame counter
+  against the emulator's frames). With lane B's round-5 HUD commit 8deac88 applied (his HUD's label redraw, about 36
+  scanlines a frame less) the check **PASSES** on 7eb820f (VERIFIED, run here with the commit's three source files
+  applied and then removed). So it passes once lane I merges both; on this branch alone it does not, and the bot remains
+  sensitive to the frame's cost (lane B's own note: "The bot reaches the eye about three times").
+- 7eb820f makes the new rules cheaper with the same results: `attack_box` reads a sprite's weakness only when it is used,
+  and `boss_shielded` asks the draw order before the weakness.
+- Mutations, all 7 run on 7eb820f, each FAILING at its own steps and only those (VERIFIED, results in
+  `build/mut-shells-<name>/`): `old` (moto, arachnus, stabfan, stabdown, plasma, order), `one` (stabdown), `noorder`
+  (order), `nostun` (moto, arachnus, ripper), `ripper` (ripper), `ghost` (ripper), `hitsound` (hitsound).
+- Changed checks: `soma-elements` (Aria's song for every index), `soma-fixes-1119b` (the Short Sword's plain 164),
+  `soma-levelup` (song 188 among the songs started on the kill frame, every group whose header word changed: the
+  killing hit's own song starts there too; lane I's version, e21a0f1, taken here in place of 7eb820f's; PASS on both
+  bases, VERIFIED).
+- `make samus-mode` SHA-1 23e913cd9f8ba6d9f2b6a317067e94edb669f6f9; `make demo` 3a14981604bb0a39cd9788f7556e84de7b5f7b65.
+- Not done: Fusion's deflection spark; a thrown soul is not ended at a shell; the damage scale (section 10) and Black
+  Panther against a Ripper (section 9) wait for the lead. The test images are removed. Nobody has played it.

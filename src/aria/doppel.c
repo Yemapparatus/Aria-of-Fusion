@@ -30,7 +30,11 @@
  * ARIA_MUT_DG_NO_KEEP (the record's status bytes written as zeros: set B is lost at a save, a crossing, a death),
  * ARIA_MUT_DG_SELECT_MAP (every SELECT opens the map, as vanilla), ARIA_MUT_DG_NO_PAGE (LEFT and RIGHT do nothing on
  * the soul page), ARIA_MUT_DG_NO_TAKE (a boot takes set B but not the worn set from his record: a swap made on the
- * station is undone in the castle). */
+ * station is undone in the castle), ARIA_MUT_DG_NO_EQUIP (round 5: LEFT and RIGHT do nothing on the EQUIP page, which
+ * shows no mark), ARIA_MUT_DG_NO_HUD (round 5: no mark beside the HUD).
+ *
+ * Round 5, lane M2 (the lead, 2026-11-20; m10-doppelganger.md 10): the EQUIP page switches the sets as the soul page
+ * does and shows the same mark; in play the letter of the set he wears stands beside Aria's HUD (aria_dg_hud). */
 #include "kernel.h"
 #include "crossings.h"
 
@@ -48,11 +52,18 @@ void aria_menu_atkdef(s32 x, s32 y);
 void aria_menu_stats(s32 x, s32 y);
 void aria_menu_status(s32 x, s32 y);
 void aria_play_song(u32 id);
+s32 aria_equip_init(void *page);
+s32 aria_equip_update(void *page);
+void aria_equip_names(void);
+void aria_equip_desc(volatile u8 *block, void *page);
+void aria_equip_icons(volatile u8 *block, void *page);
+void aria_equip_list(volatile u8 *block, void *page, s32 slot);
+void aria_menu_list_draw(void *page, s32 x);
 
 extern volatile u8 aria_player_block[];
 extern volatile u16 aria_input_held, aria_input_new, aria_input_repeat;
 extern volatile u32 aria_visitor_hook[];
-extern const u8 aria_font_large[], aria_font_widths[];
+extern const u8 aria_font_large[], aria_font_widths[], aria_font_small[], aria_font_small_widths[];
 
 #define KEY_A      0x0001
 #define KEY_B      0x0002
@@ -81,7 +92,8 @@ struct Dg {                 /* at 0x0203F2F0 (aria_dg), zero at every boot */
     u8 pages;               /* +B swaps on the soul page */
     u8 dropped;             /* +C bytes emptied at a swap or a boot because he does not own them */
     u8 fromRec;             /* +D 1 his record carried the sets at this boot, 2 and the worn set was taken from it */
-    u8 pad[2];
+    u8 equips;              /* +E round 5 (lane M2): swaps on the EQUIP page */
+    u8 pad;
 };
 extern volatile struct Dg aria_dg;
 #define D aria_dg
@@ -306,4 +318,139 @@ s32 aria_dg_soulset_update(void *page)
     }
 #endif
     return aria_soulset_update(page);
+}
+
+/* ---- round 5 (lane M2; the lead, 2026-11-20; m10-doppelganger.md 10) ---- */
+
+/* The menu's init table, entry 1 (patch doppel-equip-init): EQUIP shows the mark too. */
+s32 aria_dg_equip_init(void *page)
+{
+    s32 r = aria_equip_init(page);
+#ifndef ARIA_MUT_DG_NO_EQUIP
+    mark();
+#endif
+    return r;
+}
+
+/* The menu's update table, entry 1 (patch doppel-equip-update): "doppelganger should be switchable from the equip menu
+ * as well as the soul menu". On the slot column (page +0xA 2; 0xA is the list) LEFT or RIGHT, with nothing that column
+ * takes (A, B, UP or DOWN: sub_0804AAF0 reads only those there, read), swaps the sets; the page is then redrawn as
+ * its own equip redraws it on leaving the list (sub_0804AFD4, read: the slots' names, the description, the slots'
+ * icons, ATT DEF and STR CON INT LCK), with the slot's list as its UP and DOWN rebuild it (the list's cursor and top
+ * cleared, sub_0804A2A4 and sub_080462F0); then Aria's update runs, for which the press is nothing. */
+s32 aria_dg_equip_update(void *page)
+{
+    volatile u8 *p = (volatile u8 *)page;
+#ifndef ARIA_MUT_DG_NO_EQUIP
+    if (eligible() && p[0xA] == 2 && (aria_input_new & (KEY_LEFT | KEY_RIGHT))
+        && !(aria_input_new & (KEY_A | KEY_B)) && !(aria_input_repeat & (KEY_UP | KEY_DOWN))) {
+        swap();
+        D.equips++;
+        p[0x16] = 0;
+        p[0x15] = 0;
+        p[0x17] = NONE;
+        p[0x39] = 0;
+        aria_equip_names();
+        aria_equip_desc(PB, page);
+        aria_equip_icons(PB, page);
+        aria_menu_atkdef(0x16, 2);
+        aria_menu_stats(0x16, 5);
+        aria_equip_list(PB, page, (s8)p[0xB]);
+        aria_menu_list_draw(page, 0);
+        mark();
+        aria_play_song(SND_SWAP);
+    }
+#endif
+    return aria_equip_update(page);
+}
+
+/* The mark beside the HUD: "We need an on-screen indicator of which Doppelganger loadout is selected (A or B)".
+ * Neither Aria's data nor Fusion's has one (Aria has no sets), so it is small and Aria's own kind of lettering: the
+ * letter of the set he wears in Aria's small menu font (its "A" and "B" are 5 x 7), in the HUD palette row (13) with
+ * the row's lightest colour as the letter and its darkest round it, in one BG0 cell under the left end of the HUD's
+ * bars: cell (4, 3), shown at x 32-39, y 18-25 (BG0 is scrolled 6 px up). The HUD frame is cells 0-12 (more as the
+ * bars grow, to the right) of rows 0-3; row 3 holds only the HP box's tassel (columns 0-3) and the frame's right end,
+ * so this cell stays clear whatever the bars' length (tools/spikes/soma-menu/castle_bg0.py, ten rooms).
+ *
+ * Its tile is BG0 tile 0x38 of char base 0 (VRAM 0x06000700). Measured (castle_bg0.py, the same ten rooms): in play
+ * BG0CNT is 0x1C00 and the room's layers use char base 2, BG0 names only the HUD's tiles 0x208-0x24C and char base 0
+ * holds no other pixel; Aria's map (BG0CNT 0x1C40) names tiles 1-0x37 and 0x3E-0x27F of it, not 0x38-0x3D; the pause
+ * menu's BG1 (char base 0) loads its art over 0x00-0xFE and leaves it there on closing. So the mark is drawn only while
+ * BG0CNT is 0x1C00, BG0 is on, no other layer shown uses char base 0 (03-23's mode-1 BG2 does) and the HUD is not
+ * hidden (gEwramData+0x42C bit 5, which sub_08042E98 itself tests), and the tile is written again whenever it differs
+ * (after the menu). Otherwise, and for anyone but Soma, the cell is emptied if it is the mark's. Called from
+ * aria_dg_hud_hook (doppel.s) at every draw of the HP display. No RAM of its own. */
+#define HUD_TILE 0x038
+#define HUD_TILE_VRAM ((volatile u32 *)(0x06000000 + HUD_TILE * 32))
+#define HUD_ROW 13
+#define HUD_CELL (BG0_MAP[3 * 32 + 4])
+#define HUD_ENTRY ((u16)(HUD_ROW << 12 | HUD_TILE))
+#define REG_DISPCNT (*(volatile u16 *)0x04000000)
+#define REG_BGCNT ((volatile u16 *)0x04000008)
+#define HUD_FLAGS (*(volatile u32 *)0x0200042C)     /* gEwramData+0x42C: bit 5, the HP display not drawn */
+
+static u32 hud_place_ok(void)
+{
+    u32 d = REG_DISPCNT, i;
+    if (REG_BGCNT[0] != 0x1C00 || !(d & 0x0100) || (HUD_FLAGS & 0x20))
+        return 0;
+    for (i = 1; i < 4; i++)
+        if ((d & (0x100u << i)) && ((REG_BGCNT[i] >> 2) & 3) == 0)
+            return 0;
+    return 1;
+}
+
+/* The glyph of ch in Aria's small font, rows 0-6 at the tile's rows 1-7, columns as the font has them (its column 0
+ * is the glyph's left spacing), in the row's lightest colour with a one-pixel edge of its darkest. */
+static void hud_glyph(u32 ch, u32 out[8])
+{
+    const u8 *g = aria_font_small + 10 * (ch - 0x20), *w = aria_font_small_widths + 4 * (ch - 0x20);
+    volatile u16 *pal = (volatile u16 *)(0x05000000 + HUD_ROW * 32);
+    u32 rows[8], r, k, x, fill = 1, edge = 1, hi = 0, lo = ~0u, mask = (0xFF00u >> w[1]) & 0xFF;
+    for (k = 1; k < 16; k++) {
+        u32 c = pal[k], l = (c & 31) + (c >> 5 & 31) + (c >> 10 & 31);
+        if (l > hi) {
+            hi = l;
+            fill = k;
+        }
+        if (l < lo) {
+            lo = l;
+            edge = k;
+        }
+    }
+    rows[0] = 0;
+    for (r = 0; r < 7; r++)
+        rows[r + 1] = ((u32)g[r] << w[0]) & mask;
+    for (r = 0; r < 8; r++) {
+        u32 ink = rows[r], near = 0, word = 0;
+        for (k = r ? r - 1 : 0; k <= (r < 7 ? r + 1 : 7); k++)
+            near |= rows[k] | rows[k] << 1 | rows[k] >> 1;
+        near &= 0xFFu & ~ink;
+        for (x = 0; x < 8; x++) {
+            u32 bit = 0x80u >> x;
+            if (ink & bit)
+                word |= fill << (4 * x);
+            else if (near & bit)
+                word |= edge << (4 * x);
+        }
+        out[r] = word;
+    }
+}
+
+void aria_dg_hud(void)
+{
+#ifndef ARIA_MUT_DG_NO_HUD
+    if (eligible() && hud_place_ok()) {
+        u32 g[8], i;
+        hud_glyph(D.set ? 'B' : 'A', g);
+        for (i = 0; i < 8; i++)
+            if (HUD_TILE_VRAM[i] != g[i])
+                HUD_TILE_VRAM[i] = g[i];
+        if (HUD_CELL != HUD_ENTRY)
+            HUD_CELL = HUD_ENTRY;
+        return;
+    }
+#endif
+    if (HUD_CELL == HUD_ENTRY)
+        HUD_CELL = 0;
 }

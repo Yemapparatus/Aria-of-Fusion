@@ -26,6 +26,8 @@ soma-souls-blue-mars-demo  The same on the MARS demo base (skipped without the M
 Mutations (SOMA_BLUE_MUTATE), each must make the check fail:
   b17   SOULS_MUT_B17_NONE: Great Armor and Alura Une do nothing (GA's ATK and AU's HP fail).
   b18   SOULS_MUT_B18_NONE: Final Guard blocks nothing, Medusa Head holds nothing (FG's block and MH's hold fail).
+  nosongs  BLUES_MUT_NO_SONGS: the blue souls' songs not played (round 5, m8-soma-souls.md 26: Great Armor's 0x94,
+        Alura Une's 0x140, Final Guard's 0x1A7, Medusa Head's 0x8C).
 """
 import json
 import os
@@ -40,7 +42,8 @@ S_MP = 0x03006032
 W_ATK = 0x03006042                           # soma.c struct WeapState +2: the swing's ATK
 G = 0x030061C4                               # combat.c struct Guard: +0 on, +1 blue soul, +9 starts
 MAXHP = 0x03006128
-MUT_DEFINES = {"b17": "SOULS_MUT_B17_NONE", "b18": "SOULS_MUT_B18_NONE"}
+MUT_DEFINES = {"b17": "SOULS_MUT_B17_NONE", "b18": "SOULS_MUT_B18_NONE", "nosongs": "BLUES_MUT_NO_SONGS"}
+SND_STARTED, SND_LAST = 0x03006360, 0x03006366   # sound.c: songs started (u16), the last id started (round 5)
 SOULS = (("Great Armor", 8), ("Alura Une", 17), ("Final Guard", 7), ("Medusa Head", 15))
 SS = 0x03006000                              # soma.c struct SomaState: +2 grounded, +3 knock, +0xC vx, +0x10 vy
 ANIM = 0x03006070                            # soma_gfx.c struct Anim +0: the animation drawn
@@ -68,9 +71,20 @@ def held(t, frames, keys_at=None):
         t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
         t.write(INVINC, 8, 40)
         t.run(1)
-        rows.append({"mp": t.read(S_MP, 16), "hp": t.read(SOMA_HP, 16), "on": t.read(G, 8), "atk": t.read(W_ATK, 8)})
+        rows.append({"mp": t.read(S_MP, 16), "hp": t.read(SOMA_HP, 16), "on": t.read(G, 8), "atk": t.read(W_ATK, 8),
+                     "snd": (t.read(SND_STARTED, 16), t.read(SND_LAST, 16))})
     t.keys("none")
     return rows
+
+
+def songs(rows, n0):
+    """(frame, id) of each song sound.c started, a frame's last one (round 5, m8-soma-souls.md 26)."""
+    out, prev = [], n0
+    for f, x in enumerate(rows):
+        if x["snd"][0] != prev:
+            out.append((f, x["snd"][1]))
+        prev = x["snd"][0]
+    return out
 
 
 def drained(rows, mp0):
@@ -82,7 +96,8 @@ def drained(rows, mp0):
 def test_ga(t, want, r):
     t.write(S_MP, 16, 80)
     park(t, 10)
-    rows = held(t, 30, {10: "B"})
+    n0 = t.read(SND_STARTED, 16)
+    rows = held(t, 40, {10: "B"})
     park(t, 60)
     t.keys("B")
     t.run(3)
@@ -94,14 +109,21 @@ def test_ga(t, want, r):
     want(drained(rows, 80), "GA: MP %r while held (Aria: 79 on the press frame, 1 a frame)", r["ga"]["mp"][:12])
     want(r["ga"]["atk_held"] == 16 and after == 15, "GA: the swing's ATK %d with R held, %d after (Aria: 16, 15)",
          r["ga"]["atk_held"], after)
+    r["ga"]["songs"] = songs(rows, n0)
+    want((31, 0x94) in r["ga"]["songs"], "GA: no 0x94 on frame 31 (Aria: every 32nd frame of its count): %r",
+         r["ga"]["songs"])
 
 
 def test_au(t, want, r):
     t.write(S_MP, 16, 80)
     t.write(SOMA_HP, 16, 200)
     park(t, 10)
+    n0 = t.read(SND_STARTED, 16)
     rows = held(t, 75)
     hp = [x["hp"] for x in rows]
+    r["au_songs"] = songs(rows, n0)
+    want([x for x in r["au_songs"] if x[1] == 0x140] == [(16, 0x140), (33, 0x140), (50, 0x140), (67, 0x140)],
+         "AU: Aria's 0x140 not at each heal: %r", r["au_songs"])
     r["au"] = {"hp": hp, "mp": [x["mp"] for x in rows][:12]}
     want(drained(rows, 80), "AU: MP %r while held (Aria: 1 a frame)", r["au"]["mp"])
     steps = [f for f in range(1, len(hp)) if hp[f] != hp[f - 1]]
@@ -124,7 +146,10 @@ def test_fg(t, want, r):
     t.write(S_MP, 16, 80)
     park(t, 10)
     x0 = t.read(F_X, 16)
+    n0 = t.read(SND_STARTED, 16)
     rows = held(t, 20, {k: "LEFT" for k in range(20)})
+    r["fg_songs"] = songs(rows, n0)
+    want(r["fg_songs"][:1] == [(0, 0x1A7)], "FG: not Aria's 0x1A7 on the press frame: %r", r["fg_songs"])
     an = t.read(ANIM, 8)
     x1 = t.read(F_X, 16)
     # the room's sprite put on him while he guards, then with R let go
@@ -174,12 +199,16 @@ def test_mh(t, want, r):
         t.write(INVINC, 8, 40)
         t.run(1)
     rows = []
+    n0 = t.read(SND_STARTED, 16)
     for f in range(30):
         t.keys("LEFT+R")
         t.write(INVINC, 8, 40)
         t.run(1)
         rows.append({"mp": t.read(S_MP, 16), "vy": s32(t.read(SS + 0x10, 32)), "vx": s32(t.read(SS + 0xC, 32)),
-                     "y": t.read(F_Y, 16), "hov": t.read(O2 + 0x14, 8), "on": t.read(G, 8)})
+                     "y": t.read(F_Y, 16), "hov": t.read(O2 + 0x14, 8), "on": t.read(G, 8),
+                     "snd": (t.read(SND_STARTED, 16), t.read(SND_LAST, 16))})
+    r["mh_songs"] = songs(rows, n0)
+    want(r["mh_songs"][:1] == [(0, 0x8C)], "MH: not Aria's 0x8C on the press frame: %r", r["mh_songs"])
     kept = s32(t.read(O2 + 0x3E, 16) | (0xFFFF0000 if t.read(O2 + 0x3F, 8) & 0x80 else 0))
     fall = []
     for f in range(8):
