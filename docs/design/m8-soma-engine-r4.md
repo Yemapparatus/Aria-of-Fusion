@@ -186,3 +186,27 @@ that to the logic"; Black Panther keeps the horizontal ones; the logic is lane P
   problems: the blocks whole, his head stopped at 448 under them (`build/mut-hippo-blocks/`).
 - **For lane P (the logic):** the rise from the ground reaches about 220 px (10 px a frame against Aria's gravity), less
   from the air; a block struck from below breaks only where his body's columns pass under it.
+
+## 6. Black Panther flickers as in Aria
+
+The lead, 2026-11-19: "Can you make Panther flicker like it does in Aria?"
+
+- **Aria, measured** (spike `tools/spikes/soma-mode/panther_flicker.py`: New as Soma, Black Panther equipped, the castle
+  room of arrival 0x8001, R+LEFT 50 frames; per frame the hardware OAM, his OBJ palette row, the blend registers, the
+  player entity and a hash of his frame's 2 KiB of tiles at OBJ 0x390; screenshots looked at, enlarged: `dash-30.png`
+  to `dash-35.png`; VERIFIED): nothing but his own two OAM entries, his palette row unchanged, no blending. The flicker
+  is the animation itself: Aria's 3 is (frame 43, 2 frames), (40, 1), (43, 2), (41, 1), (43, 2), (42, 1) (read from
+  the user's ROM), frame 43 a dark blue figure of him and 40-42 his run in white streaks, and **it loops** while he
+  dashes (the entity's entry ran 0, 1, 2, 3, 4, 5, 0 ... and the tiles changed accordingly).
+- **The station** (measured the same way): it played 3 once and held frame 42 (soma_gfx.c `step` loops only the stand,
+  the walk and the crouch), so after nine frames he ran as one still picture.
+- **Built** (`soma_gfx.c` `step`): 3 loops as those do. No RAM, tiles or patch sites.
+- **The check:** `soma-panther` part F (and `-mars-demo`): the castle's own run first (New's room 00-00, R+RIGHT: the
+  frames' tiles, one frame on six of every nine and three others once each, begun again), then the station's frames
+  over part P's dash: the same nine, three times over. VERIFIED, this session: PASS on both bases (the castle
+  `abbcbbdbb`, the station 43, 43, 40, 43, 43, 41, 43, 43, 42 round and round). Mutation `SOMA_PANTHER_MUTATE=once`
+  (`SOMA_MUT_PANTHER_ONCE`): FAIL, 1 problem: the station's frames stay on 42 after the first nine
+  (`build/mut-panther-once/`).
+- **Seen on the way, not changed (for the lead or a later piece):** the Giant Bat's hover and flight (Aria's 27 and
+  28, six entries each), the Hippogryph's rise (36) and Catoblepas's breath (53) are not in that list either, so on the
+  station they play once and hold their last frame; whether Aria loops each was not measured here.

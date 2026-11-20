@@ -374,7 +374,15 @@ static void step(void)
     if (n == 0)
         return;
     if (A.entry >= n) {
-        A.entry = (A.anim == AN_STAND || A.anim == AN_WALK || A.anim == AN_CROUCH) ? 0 : n;
+        /* round 4 (the lead, 2026-11-19: "Can you make Panther flicker like it does in Aria?"; m8-soma-engine-r4.md 6):
+         * Aria's 3, the dash, loops while he dashes (measured, tools/spikes/soma-mode/panther_flicker.py: its entries
+         * (43, 2), (40, 1), (43, 2), (41, 1), (43, 2), (42, 1) round and round, frame 43 a dark blue figure of him and
+         * 40-42 his run in white streaks: the flicker); the station played it once and held frame 42 */
+        A.entry = (A.anim == AN_STAND || A.anim == AN_WALK || A.anim == AN_CROUCH
+#ifndef SOMA_MUT_PANTHER_ONCE       /* the soma-panther check's breakage (part F): the dash played once, as before */
+                   || A.anim == AN_DASH
+#endif
+                   ) ? 0 : n;
         A.pad = 1;              /* stage 4: the frame after a one-shot's entries ran out (anim_done) */
     }
     e = A.entry < n ? A.entry : n - 1;
