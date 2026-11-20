@@ -191,3 +191,7 @@ soma_a_cato_vy                  0x080E1A64  data   aria     # 3 x s32 16.16: the
 # Lane O, round 4 (m8-soma-souls.md 7): the other red souls (reds.c), each kind by its record's routine
 soma_a_red_axe_use              0x08024274  thumb  aria     # cvaos SkillAxeArmorUse: the Axe Armor soul's routine (its record's +0); its copies sub_080240A0
 soma_a_red_archer_use           0x08028D68  thumb  aria     # cvaos SkillSkullArcherUse: the Skull Archer soul's routine (its record's +0); its arrow sub_08028BC4
+soma_a_red_fish_use             0x08027C58  thumb  aria     # cvaos SkillKillerFishUse: the Killer Fish soul's routine (its record's +0)
+soma_a_red_crow_use             0x0802C488  thumb  aria     # the Blue Crow soul's routine (its record's +0; cvaos labels it sub_SkillBlueCrowUse, inside SkillBaloreUse's range)
+soma_a_th_probe                 0x084F1388  data   aria     # the shared thrower's probe table for its room move (cvaos sub_0806C828: +0 side probes, +2 ceiling y, +4 floor y, +6 side x, +8 side y), s16
+soma_a_th_probe_rest            0x084F139C  data   aria     # the same with flag 0x400 (the Waiter Skeleton's dish)

@@ -36,6 +36,9 @@ Mutations (SOMA_REDS_MUTATE), each must make the check fail:
   flat      REDS_MUT_AXE_FLAT: the axe is not turned.
   arrowon   REDS_MUT_ARROW_ON: the arrow flies on through what it meets.
   ghosts    REDS_MUT_AXE_GHOSTS: both copies every frame.
+  fishstill REDS_MUT_FISH_STILL: the fish never leaps.
+  fishsteady REDS_MUT_FISH_STEADY: the leaping fish shown every frame.
+  crowstill REDS_MUT_CROW_STILL: the crow stays over his head.
 """
 import json
 import os
@@ -47,11 +50,13 @@ from . import frontend_common as F
 from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, gfx_entry,
                              SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, MISSILE_BLOCK, RED_SOULS, SOUL_GFX)
 
-AXE, ARCHER = 5, 6                # equipped bytes
-K_AXE, K_ARCHER = 0x14, 0x15
+AXE, ARCHER, FISH, CROW = 5, 6, 7, 8       # equipped bytes
+K_AXE, K_ARCHER, K_FISH, K_CROW = 0x14, 0x15, 0x16, 0x17
 T_FIRST = 0x80
+SINE = 0x080E0368                 # vanilla Aria: cvaos sSineTable (symbols.txt sa_aria_sine)
 MUTS = {"none": "REDS_MUT_NONE", "noblocks": "REDS_MUT_NO_BLOCKS", "straight": "REDS_MUT_AXE_STRAIGHT",
-        "flat": "REDS_MUT_AXE_FLAT", "arrowon": "REDS_MUT_ARROW_ON", "ghosts": "REDS_MUT_AXE_GHOSTS"}
+        "flat": "REDS_MUT_AXE_FLAT", "arrowon": "REDS_MUT_ARROW_ON", "ghosts": "REDS_MUT_AXE_GHOSTS",
+        "fishstill": "REDS_MUT_FISH_STILL", "fishsteady": "REDS_MUT_FISH_STEADY", "crowstill": "REDS_MUT_CROW_STILL"}
 
 # Aria, measured (red_soul.py "Axe Armor", thrown left): the axe's place relative to his whole pixel (172) by frame
 AXE_ARIA = {0: -3.25, 1: -6.4375, 2: -9.5625, 3: -12.625, 4: -15.625, 50: -86.0625, 51: -86.125, 52: -86.125,
@@ -75,6 +80,66 @@ ARCHER_OAM = {1: [(-4, -4, 8, 8, 1)], 3: [(-4, -4, 8, 8, 1)],
               53: [(-5, -1, 16, 16, 3), (-5, -16, 16, 16, 1)],
               54: [(-2, -1, 8, 16, 3), (-2, -16, 8, 16, 1)]}
 ARROW_AT, ARCHER_LIFE = 53, 64
+# (red_soul.py "Killer Fish"): its place relative to his whole pixel by frame; its OAM relative to its whole pixel
+FISH_ARIA = {0: (-20.0, -12.0), 24: (-20.0, -12.0), 27: (-23.75, -21.75), 30: (-27.5, -30.375), 45: (-46.25, -56.625),
+             60: (-65.0, -54.75), 90: (-102.5, 33.375), 102: (-117.5, 100.125)}
+FISH_OAM = {1: [(-5, -4, 16, 8, 0)], 5: [(-6, -10, 16, 16, 0)], 13: [(-11, -10, 16, 16, 0), (5, -10, 8, 16, 0)],
+            17: [(-14, -12, 32, 8, 0), (-14, -4, 32, 8, 0), (-14, 4, 32, 8, 0)],
+            21: [(-14, -12, 16, 16, 0), (-14, 4, 16, 8, 0), (2, -12, 16, 16, 0), (2, 4, 16, 8, 0)],
+            25: [(-14, -12, 16, 8, 2), (-14, -4, 16, 16, 2), (2, -12, 16, 8, 2), (2, -4, 16, 16, 2)], 26: [],
+            31: [(-13, -11, 16, 8, 2), (-13, -4, 16, 16, 2), (3, -12, 16, 8, 2), (3, -4, 16, 16, 2)]}
+FISH_GONE = 103
+# (red_soul.py "Blue Crow"): its place relative to his exact place by frame; its OAM relative to its whole pixel
+CROW_ARIA = {0: (0.0, -18.0), 1: (-2.838272, -17.028442), 5: (-17.626465, -14.353088), 10: (-34.959946, -16.336411),
+             20: (-55.003922, -32.94928), 25: (-53.827057, -42.156906), 30: (-47.682358, -49.229279),
+             40: (-21.953506, -45.258301), 49: (-1.15654, -20.768097), 50: (0.0, -18.0)}
+CROW_OAM = {1: [(-18, -34, 32, 16, 0), (-8, -18, 16, 16, 0), (8, -18, 8, 8, 0)], 9: [(-17, -19, 32, 16, 0)],
+            13: [(-14, 0, 8, 8, 0), (-8, -17, 16, 16, 0), (-8, -1, 16, 16, 0)]}
+CROW_GONE = 51
+
+
+def sine16(rom_sine, a):
+    """Aria's sine (cvaos sub_080009E4) in 16.16, from its table read from the image."""
+    a = (a + 8) & 0xFFFF
+    neg = a & 0x8000
+    if neg:
+        a -= 0x8000
+    if a & 0x4000:
+        v = rom_sine((0x800F - a) >> 4) if (a & 0xFFFFBFF0) else 0x10000
+    else:
+        v = rom_sine(a >> 4)
+    return -v if neg else v
+
+
+def crow_place(sine, age, right):
+    """The crow's offset from his place at its age (reds.c's rule, Aria's routine read), px."""
+    d = 50 - age
+    r = sine(d * 0x28F) * 60
+    r = r >> 16 if r >= 0 else -((-r) >> 16)
+    a = 0x1000 - 0x147 * (age + 1) if right else 0x7000 + 0x147 * (age + 1)
+    return r * sine(a + 0x4000) / 65536, r * sine(a) / 65536 - 18
+
+
+def fish_place(n):
+    """The fish's offset after n moves of its leap, thrown left (Aria's sub_0806D3D8 rule), px."""
+    v, y = -3.5, 0.0
+    for _ in range(n):
+        v = min(v + 0.125, 8)
+        y += v
+    return -20 - 1.25 * n, -12 + y
+
+
+def drawn(parts, left=False, up=False):
+    """A frame's parts as drawn: (x, y, w, h, flips 1 h 2 v), mirrored when thrown left, upside down when `up`."""
+    out = []
+    for x, y, sx, sy, w, h, fl in parts:
+        f = (fl >> 1 & 1) | (fl & 1) << 1
+        if left:
+            x, f = -(x + w), f ^ 1
+        if up:
+            y, f = -(y + h), f ^ 2
+        out.append((x, y, w, h, f))
+    return sorted(out)
 
 
 def axe_off(n):
@@ -382,9 +447,10 @@ def part_r(p, img, want):
     # the frame its box (x - 10 .. x - 8, thrown left) first meets the sprite's box
     lf, rt = s16(t.read(ENEMY + 0x0E, 16)), s16(t.read(ENEMY + 0x10, 16))
     ex = tx * 4 - (lf + rt) // 2                     # keep_on's place for the sprite
+    # Aria's box thrown left: 2 px, x - 9 .. x - 8 (sub_080415A8: mirrored, inclusive), sub-pixels 4p .. 4p + 3
     first = next((a for a in range(ARROW_AT, 100)
-                  if (ax0 - 6 * (a - ARROW_AT + 1) - 10) * 4 <= ex + rt
-                  and (ax0 - 6 * (a - ARROW_AT + 1) - 8) * 4 >= ex + lf), None)
+                  if (ax0 - 6 * (a - ARROW_AT + 1) - 9) * 4 <= ex + rt
+                  and (ax0 - 6 * (a - ARROW_AT + 1) - 8) * 4 + 3 >= ex + lf), None)
     r["first_meet"] = first
     want(len(hits) == 1 and hits[0][0] == first and hits[0][1] == r["dealt"] > 0, "R: the sprite is not hit once on "
          "the frame the arrow meets it (%r): %r, dealt %d", first, hits, r["dealt"])
@@ -406,10 +472,164 @@ def part_r(p, img, want):
         broke = next((row["f"] for row in rows if row["cell"] == 0), None)
         r["block_broke"] = broke
         reach = next((a for a in range(ARROW_AT, 100)
-                      if (ax0 - 6 * (a - ARROW_AT + 1) - 10) >> 4 <= bx <= (ax0 - 6 * (a - ARROW_AT + 1) - 9) >> 4), None)
+                      if (ax0 - 6 * (a - ARROW_AT + 1) - 9) >> 4 <= bx <= (ax0 - 6 * (a - ARROW_AT + 1) - 8) >> 4), None)
         r["block_reach"] = reach
         want(broke is not None and broke == reach, "R: the missile block on the arrow's path did not break on the frame "
              "its box reaches the cell (%r): %r", reach, broke)
+    return r
+
+
+def part_f(p, img, want):
+    t = p.t
+    r = {}
+    clear_slots(t)
+    t.write(CMB + 5, 8, FISH)
+    t.write(SOMA_MP, 16, 80)
+    for _ in range(4):
+        hold_him(t)
+        t.run(1)
+    hx, hy = him(t)
+    parts, anim = sprite_frames(img, p.delta, 11)
+    jump = sum(d for _, d in anim(1))
+    r["jump"] = jump
+    want(jump == 24, "F: the fish's animation 1 does not last Aria's 24 frames: %r", anim(1))
+    exp = [(-20.0, -12.0) if a <= jump else fish_place(a - jump) for a in range(140)]
+    want(all(exp[a] == v for a, v in FISH_ARIA.items()), "F: Aria's arithmetic does not give Aria's measured places: "
+         "%r", [(a, exp[a], v) for a, v in FISH_ARIA.items() if exp[a] != v])
+    for f, ents in FISH_OAM.items():
+        a = f - 1
+        pred = drawn(parts(anim_at(anim(1), a))) if a < jump else (
+            drawn(parts(anim_at(anim(0), a - jump)), up=True) if (a - jump) % 2 == 0 else [])
+        want(pred == sorted(ents), "F: Aria's measured fish on frame %d is not the sprite data's: %r vs %r", f, pred,
+             ents)
+    bx, by = int(hx + exp[40][0]) // 16, int(hy + exp[40][1]) // 16
+    cell_free = t.read(clip_addr(t, bx, by), 16) == 0
+    r["cell"] = (bx, by, cell_free)
+    if cell_free:
+        t.write(clip_addr(t, bx, by), 16, MISSILE_BLOCK)
+    t.write(ENEMY + 0x14, 16, 999)
+    mp0, d0 = t.read(SOMA_MP, 16), t.read(CMB + 0x0E, 16)
+    rows, oam_bad = [], []
+    t.keys("UP+B")
+    for f in range(110):
+        if f == 2:
+            t.keys("none")
+        hold_him(t)
+        if 26 <= f <= 34:
+            x, y = exp[f]
+            keep_on(t, int((hx + x) * 4), int((hy + y) * 4))
+        else:
+            keep_on(t, (hx + 100) * 4, (hy - 100) * 4)
+        h_before = t.read(ENEMY + 0x14, 16)
+        t.run(1)
+        sp = bytes(t.mem(SPEAR0, 0x18))
+        sx, sy = t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2
+        row = {"f": f, "on": sp[0], "age": sp[2], "x": s32(int.from_bytes(sp[4:8], "little")) / 1024 - hx,
+               "y": s32(int.from_bytes(sp[8:12], "little")) / 1024 - hy, "mp": t.read(SOMA_MP, 16),
+               "hit": h_before - t.read(ENEMY + 0x14, 16), "cell": t.read(clip_addr(t, bx, by), 16)}
+        if 1 <= f <= 60:
+            a = f - 1
+            ex, ey = int((hx + exp[a][0]) // 1) - sx, int((hy + exp[a][1]) // 1) - sy
+            pred = drawn(parts(anim_at(anim(1), a))) if a < jump else (
+                drawn(parts(anim_at(anim(0), a - jump)), up=True) if (a - jump) % 2 == 0 else [])
+            got = sorted((e[0] - ex, e[1] - ey, e[2], e[3], e[5]) for e in oam_row2(t))
+            if got != pred:
+                oam_bad.append((f, got, pred))
+        if f == 30:
+            t.shot(os.path.join(p.out, "F-fish.png"))
+        rows.append(row)
+    r["rows"] = rows[20:40]
+    want(mp0 - rows[1]["mp"] == 16, "F: UP+B did not throw the fish for its cost (16): MP %d -> %d", mp0, rows[1]["mp"])
+    life = [row for row in rows if row["on"] == K_FISH]
+    want(life and life[0]["f"] == 0, "F: the fish is not out from the press frame")
+    bad = [(row["f"], (row["x"], row["y"]), exp[row["f"]]) for row in life if (row["x"], row["y"]) != exp[row["f"]]]
+    r["track_bad"] = bad[:3]
+    want(not bad, "F: the fish's place is not Aria's on %d frames: %r", len(bad), bad[:2])
+    gone = next((row["f"] for row in rows if row["f"] > 0 and row["on"] != K_FISH), None)
+    off = next((a for a in range(140) if int(hy + exp[a][1]) - rows[0].get("sy", t.read(BG1Y, 16) >> 2) > 208), None)
+    r["gone"], r["off"] = gone, off
+    want(gone is not None and off is not None and gone == off + 1, "F: the fish did not go the frame after it was 48 px "
+         "below the screen: gone %r, off %r", gone, off)
+    r["oam_bad"] = oam_bad[:2]
+    want(not oam_bad, "F: the station's fish is not Aria's on %d frames: %r", len(oam_bad), oam_bad[:1])
+    hits = [(row["f"], row["hit"]) for row in rows if row["hit"]]
+    r["hits"], r["dealt"] = hits, t.read(CMB + 0x0E, 16) - d0
+    want(len(hits) == 1 and hits[0][0] == 26 and hits[0][1] == r["dealt"] > 0, "F: the sprite put on the leaping fish "
+         "is not hit once at once by what combat.c dealt: %r, dealt %d", hits, r["dealt"])
+    if cell_free:
+        broke = next((row["f"] for row in rows if row["cell"] == 0), None)
+        r["block_broke"] = broke
+        want(broke is not None and broke <= 41, "F: the missile block on the fish's path did not break: %r", broke)
+    return r
+
+
+def part_c(p, img, want):
+    t = p.t
+    r = {}
+    clear_slots(t)
+    t.write(CMB + 5, 8, CROW)
+    t.write(SOMA_MP, 16, 80)
+    for _ in range(4):
+        hold_him(t)
+        t.run(1)
+    sx_, sy_ = s32(t.read(SOMA_S + 4, 32)) / 1024, s32(t.read(SOMA_S + 8, 32)) / 1024
+    tab = SINE + p.delta - 0x08000000
+    sine = lambda a: sine16(lambda i: int.from_bytes(img[tab + 2 * i:tab + 2 * i + 2], "little"), a)  # noqa: E731
+    exp = [crow_place(sine, a, False) for a in range(51)]
+    want(all(abs(exp[a][0] - v[0]) < 1e-5 and abs(exp[a][1] - v[1]) < 1e-5 for a, v in CROW_ARIA.items()),
+         "C: Aria's arithmetic does not give Aria's measured places: %r",
+         [(a, exp[a], v) for a, v in CROW_ARIA.items() if abs(exp[a][0] - v[0]) >= 1e-5][:2])
+    parts, anim = sprite_frames(img, p.delta, 31)
+    for f, ents in CROW_OAM.items():
+        want(drawn(parts(anim_at(anim(2), f - 1))) == sorted(ents), "C: Aria's measured crow on frame %d is not the "
+             "sprite data's", f)
+    t.write(ENEMY + 0x14, 16, 999)
+    mp0, d0 = t.read(SOMA_MP, 16), t.read(CMB + 0x0E, 16)
+    rows, oam_bad = [], []
+    t.keys("UP+B")
+    for f in range(60):
+        if f == 2:
+            t.keys("none")
+        hold_him(t)
+        if 18 <= f <= 22:
+            x, y = exp[f]
+            keep_on(t, int((sx_ + x) * 4), int((sy_ + y - 10) * 4))
+        else:
+            keep_on(t, int(sx_ + 100) * 4, int(sy_ - 100) * 4)
+        h_before = t.read(ENEMY + 0x14, 16)
+        t.run(1)
+        sp = bytes(t.mem(SPEAR0, 0x18))
+        sx, sy = t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2
+        row = {"f": f, "on": sp[0], "age": sp[2], "x": s32(int.from_bytes(sp[4:8], "little")) / 1024 - sx_,
+               "y": s32(int.from_bytes(sp[8:12], "little")) / 1024 - sy_, "mp": t.read(SOMA_MP, 16),
+               "hit": h_before - t.read(ENEMY + 0x14, 16)}
+        if 1 <= f <= 52:
+            a = f - 1
+            pred = []
+            if a <= 50:
+                ex, ey = int((sx_ + exp[a][0]) // 1) - sx, int((sy_ + exp[a][1]) // 1) - sy
+                pred = drawn(parts(anim_at(anim(2), a)))
+            got = sorted((e[0] - ex, e[1] - ey, e[2], e[3], e[5]) for e in oam_row2(t)) if pred else oam_row2(t)
+            if got != pred:
+                oam_bad.append((f, got, pred))
+        if f == 20:
+            t.shot(os.path.join(p.out, "C-crow.png"))
+        rows.append(row)
+    r["rows"] = rows[:6]
+    want(mp0 - rows[1]["mp"] == 10, "C: UP+B did not throw the crow for its cost (10): MP %d -> %d", mp0, rows[1]["mp"])
+    life = [row for row in rows if row["on"] == K_CROW]
+    want([row["f"] for row in life] == list(range(CROW_GONE)), "C: the crow is not out from the press frame to frame "
+         "50: %r", [row["f"] for row in life][-1:])
+    bad = [(row["f"], (row["x"], row["y"]), exp[row["f"]]) for row in life
+           if abs(row["x"] - exp[row["f"]][0]) > 1 / 512 or abs(row["y"] - exp[row["f"]][1]) > 1 / 512]
+    r["track_bad"] = bad[:3]
+    want(not bad, "C: the crow's place is not Aria's on %d frames: %r", len(bad), bad[:2])
+    r["oam_bad"] = oam_bad[:2]
+    want(not oam_bad, "C: the station's crow is not Aria's on %d frames: %r", len(oam_bad), oam_bad[:1])
+    hits = [(row["f"], row["hit"]) for row in rows if row["hit"]]
+    r["hits"], r["dealt"] = hits, t.read(CMB + 0x0E, 16) - d0
+    want(len(hits) == 1 and 18 <= hits[0][0] <= 22 and hits[0][1] == r["dealt"] > 0, "C: the sprite put on the crow's "
+         "path is not hit once by what combat.c dealt: %r, dealt %d", hits, r["dealt"])
     return r
 
 
@@ -437,6 +657,14 @@ def session(img_path, out, want):
             hold_him(t)
             t.run(1)
         res["R"] = part_r(p, img, want)
+        for _ in range(20):
+            hold_him(t)
+            t.run(1)
+        res["F"] = part_f(p, img, want)
+        for _ in range(20):
+            hold_him(t)
+            t.run(1)
+        res["C"] = part_c(p, img, want)
     finally:
         t.close()
     return res

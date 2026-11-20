@@ -436,6 +436,11 @@ ability souls the same round (its own sections from 8 on).
   3: 32, 4: 48, 6: 64 (the bone's and the axe's 48, the Merman's 32, the arrow's 24).
 - **Walls:** each soul's flight is read for a test of the room's clipdata; "passes walls" below means Aria's routine
   makes none (it is the lead's logical Wave Beam, section 7.4).
+- **Boxes as Aria's** (cvaos `sub_080415A8`, read): an entity's box (x, y, w, h from its routine or its sprite frame's
+  +8) is x + bx .. x + bx + w - 1 about its whole pixel, and x - bx - w + 1 .. x - bx when its facing bit (+0x58 bit 6)
+  is set; the same vertically with bit 7 (upside down). `reds.c` `aria_box` puts exactly that to the station's sprites
+  (Aria's pixel p as Fusion sub-pixels 4p .. 4p + 3). (Rounds 2 and 3 used boxes about the soul's middle, one pixel
+  wider; they are unchanged.)
 
 ### 7.2 Axe Armor (built)
 
@@ -452,7 +457,8 @@ semi-transparent, at the axe's whole-pixel place 3 and 6 frames before and turne
 frames in (the copies' angle starts one step ahead). Its sound 0xE3 (read).
 
 On the station (`reds.c`, VERIFIED by `soma-reds` A on both bases): its place every frame is Aria's arithmetic in the
-station's units (exact), with 26 px up; it breaks a missile block at its middle and goes through `sc_red_hits` (one hit a
+station's units (exact), with 26 px up; it breaks a missile block at its middle; its box is Aria's (its facing bit is
+never set: x - 10 .. x + 9 either way, INFERRED from the throw left, measured 0); it goes through `sc_red_hits` (one hit a
 sprite a throw, ASSUMED as for the other red souls: in Aria it may meet an enemy again on its way back once Aria's wait
 has run out; lane E's E15 measures that wait); it goes the frame after it is 48 px off the screen. Each of its pictures
 is two 32 x 16 halves, affine and double size, with one matrix, centred where that half of the turned 32 x 32 lies (as
@@ -481,7 +487,8 @@ animation 0 (and the arrow's frame 1) read from the image and mirrored, which eq
 6, 8, 10, 12, 23, 37, 53 and 54; the arrow from frame 53 at the archer's place moved 6 px, 6 px a frame; a sprite 64 px
 before him is hit once, on the frame the arrow's box first meets its box, and the arrow stays there 16 frames and goes on
 the 17th; a missile block on its path breaks on the frame its box reaches the cell; the tiles hold their cells of entry
-18 and row 2 its colours. The slot (one for the archer and its arrow) counts once against "4 at once" (in Aria the archer
+18 and row 2 its colours. The arrow's box is Aria's (x - 9 .. x - 8 thrown left, x + 8 .. x + 9 right; the check's
+first meeting and the block's frame are computed by that rule). The slot (one for the archer and its arrow) counts once against "4 at once" (in Aria the archer
 and the arrow are two entities, both counted while both exist: frames 53-63 of each throw; a difference only for a
 fourth throw in those frames, INFERRED). The stopped arrow meets nothing more (in Aria its box stays live while it
 waits, ASSUMED harmless: Aria's per-enemy wait outlasts 16 frames for the enemy it hit). Not built: its sounds.
@@ -489,6 +496,54 @@ waits, ASSUMED harmless: Aria's per-enemy wait outlasts 16 frames for the enemy 
 Mutations of `soma-reds` (each recorded failing in `build/mut-reds-<name>/`, VERIFIED): `none` (`REDS_MUT_NONE`, 20
 problems), `noblocks`, `straight` (the axe never slows), `flat` (not turned), `ghosts` (both copies every frame),
 `arrowon` (the arrow flies on through what it meets).
+
+### 7.5 Killer Fish (built, out of water)
+
+Aria (`SkillKillerFishUse` 0x08027C58, read; `red_soul.py "Killer Fish"`, VERIFIED): cost 16, 3 at once, multiplier
+180. A fish made 20 px in front of his whole pixel and 12 px above his feet (`sub_08031EA4(e, him, 20, -12)`), facing
+against him (its sprite, soul graphics entry 11, faces left: shown unflipped when he faces left), its box 48 x 32 about
+it (0x2030F0E8) live from the throw. It plays animation 1 (24 frames) where it was made; at its end it asks whether it
+is in water (`sub_08001F3C` at its place and 16 px above, read). Out of water: it leaps: speed (-+1.25, -3.5),
+gravity 0.125 (each frame v += a, capped at 8, then the move: `sub_0806D3D8`), upside down (+0x58 bit 7), playing
+animation 0 and shown only on even frames of the leap, leaving water drops every fourth frame (`sub_08045CEC`, Aria's
+common particle sheet); measured at (-20, -12) to frame 24, (-23.75, -21.75) on 27, (-46.25, -56.625) on 45, (-65,
+-54.75) on 60, (-117.5, 100.125) on 102, all Aria's arithmetic. It goes the frame after it is 48 px off the screen. In
+water it swims instead: toward the nearest enemy of Aria's four tracked ones (its vertical speed 1/128 of the height to
+it, its acceleration 1/128 of that), forward at 2.5 px a frame, with a move that tests walls (`sub_08069CF4`: a wall
+ends it) and keeps it under the surface (read, not measured). Its sounds 0x19C at the throw, 0x1AD and 0xDB at the leap,
+0xDA in water (read).
+
+On the station (`reds.c`, VERIFIED by `soma-reds` F on both bases): made and leaping as above, its places exact on every
+frame, its picture the sprite data's frames (animation 1, then animation 0 upside down on even frames of the leap),
+equal to Aria's measured OAM on frames 1, 5, 13, 17, 21, 25, 26 and 31; its box Aria's (mirrored when he faces right,
+upside down while it leaps); a sprite put on it as it leaps is hit once at once; a missile block at its middle breaks.
+**Not built: its swim in water** (on the station it leaps everywhere: a Reading for the lead; the swim needs Aria's
+measurement in a castle water room and the station's water test), its water drops (Aria's common particle sheet is
+not on the station), its sounds. Passes walls while it leaps (no test in `sub_0806D3D8`): a wave soul (7.4).
+
+### 7.6 Blue Crow (built)
+
+Aria (the routine at 0x0802C488, which cvaos labels `sub_SkillBlueCrowUse` inside `SkillBaloreUse`'s range, read;
+`red_soul.py "Blue Crow"`, VERIFIED): cost 10, 3 at once, multiplier 65. No seeking: a crow (soul graphics entry 31,
+animation 2) that flies one loop about him and back in 51 frames. Its count d starts at 50 and falls by one a frame;
+its distance r = 60 sin(d x 0x28F / 65536 turn) whole pixels (toward 0: 0 at the start and the end, 60 at the
+middle), its angle starts at 0x1000 (he faces right) or 0x7000 (left) and turns -0x147 or +0x147 a frame (once before
+its first place); its place is his place (16.16, his fraction kept) plus r (cos, sin) of the angle, 18 px up, each
+frame: it follows him. Facing against him (its sprite faces left). Its box is its animation frame's (the frame's +8:
+three boxes, measured [-2, -20, 5, 17], [-7, -18, 14, 9], [-4, -14, 8, 20]), mirrored by its facing. On count 0 it goes
+the next frame. Measured places (from his exact place) at frames 0, 1, 5, 10, 20, 25, 30, 40, 49, 50 equal that
+arithmetic to 1e-5 px. Its sound 0xEE (read).
+
+On the station (`reds.c`, VERIFIED by `soma-reds` C on both bases): its place on every frame within 1/512 px of the
+arithmetic from his place (the station keeps 1/1024 px), out from the press frame to frame 50; its picture the
+sprite data's frames of animation 2 at its whole pixel (equal to Aria's measured OAM on frames 1, 9 and 13); its box
+Aria's from the frame; a sprite put on its path is hit once; missile blocks in its box break. The station's souls
+step before his move, so while he moves the crow follows his place of the frame before (Aria's: of the same frame;
+INFERRED, not measured). Not built: its sound. Passes walls: a wave soul (7.4).
+
+Mutations added to `soma-reds`: `fishstill` (the fish never leaps), `fishsteady` (shown every frame of its leap),
+`crowstill` (the crow stays over his head); each recorded failing in `build/mut-reds-<name>/`, and `none` now fails all
+four parts (30 problems) (VERIFIED).
 
 ### 7.4 The wave-gate rule: his logical Wave Beam (built)
 
@@ -507,7 +562,9 @@ souls that phase through walls. We'll add this as a logical equivalent to wave b
   red souls whose flight Aria never tests against the room's walls (`combat.c` `WAVE_SOULS`): they meet a switch from
   either side, and as a beam (so they open it; any other red soul is a missile to it and does not, as Fusion's missile
   does not). Built ones: the Skeleton's bone (byte 3: the thrower's variant 3, flags 0x80, turning only), the Merman's
-  drops (4), the Axe Armor's axe (5), the Skull Archer's arrow (6) and Cockatrice's beam (22): VERIFIED by reading
+  drops (4), the Axe Armor's axe (5), the Skull Archer's arrow (6), the Killer Fish's leap (7, 7.5), the Blue Crow
+  (8, 7.6), Cockatrice's beam (22) and the Giant Skeleton's skull (41, 7.7; the thrower's other variants meet the
+  room: not wave souls): VERIFIED by reading
   (`tools/spikes/soma-souls/walls.py`: no call of their routines, to depth 3, reaches one of cvaos's clipdata readers
   0x08001994-0x08002170, which the Winged Skeleton's spear, the Slime and the shared thrower do; the thrower's variant
   decides by its flags). Each red soul built later joins the list when its flight passes walls (sections 7.x say).
@@ -525,3 +582,46 @@ souls that phase through walls. We'll add this as a logical equivalent to wave b
   `nowave` (`SOMA_MUT_WAVE_NONE`: the axe leaves it), each recorded failing in `build/mut-wave-<name>/` (VERIFIED).
 - Not checked in a real gate room (the station's gates: Sector 1 room 14's among them, `m8-soma-mode.md` 53): the
   synthetic switch runs Fusion's own switch code, but its box and place are the check's.
+
+### 7.7 The shared thrower's variants: Zombie Soldier, Rock Armor, Waiter Skeleton, Bomber Armor, Giant Skeleton (built)
+
+The Zombie Soldier is canister 3's (after the Blue Crow); its routine is the Skeleton's thrower
+(`Skill_Skeleton_..._BomberArmor_Use` 0x08025784, read whole), so its four other variants come with it (section 3's
+proposal). Aria (`red_soul.py` for each, VERIFIED; the variants read from 0x084F12C8 by the check): Rock Armor (byte
+14, variant 0: cost 22, 2 at once, multiplier 120), Waiter Skeleton (19, 1: 30, 1, 60), Bomber Armor (47, 2: 80, 2,
+420), Giant Skeleton (41, 4: 19, 1, 163), Zombie Soldier (9, 5: 14, 3, 100).
+
+- **The routine, read.** Made 8 px in front of his whole pixel and 26 px up, not moved on the throw's frame; from the
+  next, v += a (each capped at 8 px a frame) then the move. Flags (+0x12): 0x80 turning (+0x14 a frame, as the
+  Skeleton's bone); 0x01 its animation +0xE, else its frame +0xD; the box 0x1010F8F8 (16 x 16), the frame's (0x200),
+  or with 0x60 the blast's 0x2838E2E4 (56 x 40, off until the blast); 0x02 and 0x04 a move that meets the room
+  (`sub_0806CAF8`/`sub_0806C828` with the probe table 0x084F1388, or 0x084F139C with 0x400: +0 the side probes, +2 the
+  ceiling probe's y, +4 the floor's, +6 the sides' x, +8 their y; a probe in a wall or floor puts it back out by whole
+  pixels, its fraction kept, and the floor or ceiling sets its vertical speed 0). With 0x02 a wall stops it across;
+  on the floor 0x10 breaks it (gone the next frame) and 0x420 stops it across. With 0x04 a wall turns it back; on
+  the floor it goes back up at half the speed it fell with (read before the move) while that was more than 1 px a
+  frame, else it stops across. Neither: through walls. 0x60: 80 frames after the throw the blast (its box on, 2
+  frames, then 16, gone the frame after: frames 80-100); 0x20 also flashes the screen white twice. 0x400: it rests
+  until 200 frames after the throw, shown every other frame for the last 16 (Aria's +0xF blink, read in
+  `sub_0803AC40`). Gone the frame after it is 48 px off the screen. The variants: 0 flags 0x12, 1 0x40A, 2 0x23, 4 0x280,
+  5 0x44.
+- **Measured** (thrown left in 0x8001): every flight Aria's arithmetic from its variant; the boulder breaks on frame
+  45; the dish lands on 34 and goes on 201; the bomb lands on 48, blasts on 80, goes on 101; the skull falls through the
+  floor and goes on 64; the grenade bounces on 37 (-2.875 to -1.4375 px a frame), stops on 56, blasts on 80, goes on 101.
+  Their pictures: entry 0 frame 13 (boulder), entry 1 frame 11 (dish), entry 0 animation 2 (bomb: frames 11 and 12),
+  entry 18 frame 0 (skull, 32 x 32 affine), entry 7 frame 3 (grenade); mirrored thrown left. The blast's explosion is
+  Aria's common effect sheet (tiles 0x100-0x1AF, rows 6 and 7), and after the blast the soul's own picture shows in
+  another palette row until it goes.
+- **On the station** (`reds.c` `th_*`, VERIFIED by `soma-reds-thrower` on both bases): the flights exact; the room is
+  Fusion's clipdata (its solid bit) at Aria's probe points from the image's tables, with Aria's rules above; in Sector
+  1 room 21 the boulder breaks on 45 and the grenade's first bounce is on 37 at -1.4375 px a frame, as in Aria (the
+  floors agree there); its later bounces follow the rule by the station's floor; the dish lands and stays to 200; the
+  bomb's blast states are Aria's frame by frame; the skull's matrix equals Aria's measured on frames 1-5 (two 32 x 16
+  halves of matrix 31 - slot, centred within 1 px). Their boxes are Aria's (mirrored by facing); the blast's box breaks
+  missile blocks in it (the floor's too: the check puts them back between throws). **Not built:** the blast's
+  explosion and white flashes (Aria's common effect sheet is not on the station; a Reading for the lead: Fusion's own
+  explosion could stand in), the soul's palette after the blast, the dish's and bomb's particles, their sounds, slopes
+  (Aria's move asks about them only with flags the thrower does not pass). Bomber Armor's blast is its 56 x 40 box as a
+  red soul (a missile, and a Super Missile Geron soul: 59); "a blast over the screen" and Power Bomb blocks (survey
+  section 2) are not decided. Mutations `none`, `bounce` (`REDS_MUT_TH_NO_BOUNCE`), `flat` (`REDS_MUT_TH_FLAT`), each
+  recorded failing in `build/mut-reds-th-<name>/` (VERIFIED).

@@ -1,0 +1,369 @@
+"""Lane O, round 4 (docs/design/m8-soma-souls.md 7.7): the shared thrower's variants src/soma/reds.c builds (Aria's
+Skill_Skeleton_..._BomberArmor_Use with variants 0 Rock Armor, 1 Waiter Skeleton, 2 Bomber Armor, 4 Giant Skeleton, 5
+Zombie Soldier; the Skeleton's 3 is souls.c's, soma-souls-red), thrown on the station with UP+B. The yardstick: Aria,
+measured in the castle (tools/spikes/soma-souls/red_soul.py, the room of 0x8001, thrown left; the first frames below
+are those runs') and the variant records read from the image.
+
+soma-reds-thrower  vanilla base; the soma-life image, the session of soma-reds (Sector 1 room 21, facing left, the
+  room's sprite in slot 1 kept where a step says at health 999). His red soul poked to each variant's soul in turn,
+  MP 80:
+  0  Rock Armor (byte 14): MP falls by 22; slot 0 is the thrower's kind (0x18) from the press frame; its flight is
+     Aria's arithmetic from the variant (v += g, then the move, from the frame after the throw), equal to Aria's
+     measured first six places; the first frame its floor probe (y + 0, the probe table read from the image) meets a
+     solid cell it is put on the cell, and it is gone the frame after; the sprite kept on it is hit once; hardware OAM
+     is the sprite data's frame 13 of entry 0 mirrored.
+  5  Zombie Soldier (byte 9): its flight as above to its first meeting with the floor, which is Aria's (frame 37,
+     up at -1.4375 px a frame there and here: the floors agree); every meeting sends it up at half the speed it fell
+     with while that was more than 1 px a frame, else it stops across (where, by the station's floor), before frame
+     80; its blast's 56 x 40 box is live from frame 80 (a sprite put beside it then is hit once, on frame 80) to
+     100; gone on 101. (Each throw's broken blocks are put back: a blast breaks the floor's missile blocks.)
+  1  Waiter Skeleton (byte 19): lands (its floor probe 6 px below it, the second table) and stays there, across and
+     down; gone on frame 201; shown on every frame until its count is 16 and then every other frame.
+  2  Bomber Armor (byte 47): its animation 2 (entry 0's frames 11 and 12) as Aria's; lands and stays; blast on 80,
+     gone on 101.
+  4  Giant Skeleton (byte 41): through the floor (no test), off the screen by 48 px and gone the frame after; its
+     skull two 32 x 16 affine halves of one matrix whose middle is its place, Aria's matrix measured on frames 1-5.
+soma-reds-thrower-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
+
+Mutations (SOMA_REDS_THROWER_MUTATE), each must make the check fail:
+  none      REDS_MUT_NONE: not built.
+  bounce    REDS_MUT_TH_NO_BOUNCE: the grenade never bounces.
+  flat      REDS_MUT_TH_FLAT: the skull is not turned.
+"""
+import json
+import os
+
+from . import _common as C
+from .soma_life import Play, TO_ROOM21, SAVE_ROOM, ROOM21
+from . import frontend_common as F
+from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, matrix,
+                             SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y)
+from .soma_reds import sprite_frames, drawn, anim_at
+
+K_THROW = 0x18
+THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B
+PROBE, PROBE_REST = 0x084F1388, 0x084F139C
+SOULS = {0: 14, 1: 19, 2: 47, 4: 41, 5: 9}
+COST = {0: 22, 1: 30, 2: 80, 4: 19, 5: 14}
+ARIA = {0: [(-8.0, -26.0), (-9.0, -28.125), (-10.0, -30.125), (-11.0, -32.0), (-12.0, -33.75), (-13.0, -35.375)],
+        1: [(-8.0, -26.0), (-10.0, -27.375), (-12.0, -28.625), (-14.0, -29.75), (-16.0, -30.75), (-18.0, -31.625)],
+        2: [(-8.0, -26.0), (-9.0, -28.375), (-10.0, -30.625), (-11.0, -32.75), (-12.0, -34.75), (-13.0, -36.625)],
+        4: [(-8.0, -26.0), (-9.0, -27.875), (-10.0, -29.625), (-11.0, -31.25), (-12.0, -32.75), (-13.0, -34.125)],
+        5: [(-8.0, -26.0), (-9.125, -27.5), (-10.25, -28.875), (-11.375, -30.125), (-12.5, -31.25), (-13.625, -32.25)]}
+GIANT_MTX = [[-254, 28, 28, 254], [-249, 56, 56, 249], [-242, 83, 83, 242], [-231, 109, 109, 231],
+             [-217, 134, 134, 217]]
+MUTS = {"none": "REDS_MUT_NONE", "bounce": "REDS_MUT_TH_NO_BOUNCE", "flat": "REDS_MUT_TH_FLAT"}
+
+
+def variant(img, delta, v):
+    a = THROWER + delta - 0x08000000 + 24 * v
+    r = img[a:a + 24]
+    i32 = lambda o: int.from_bytes(r[o:o + 4], "little", signed=True) / 65536  # noqa: E731
+    return {"vx": i32(0), "vy": i32(4), "g": i32(8), "gfx": r[0xC], "frame": r[0xD], "anim": r[0xE],
+            "flags": int.from_bytes(r[0x12:0x14], "little"), "turn": int.from_bytes(r[0x14:0x16], "little", signed=True)}
+
+
+def probe(img, delta, rest):
+    a = (PROBE_REST if rest else PROBE) + delta - 0x08000000
+    return [int.from_bytes(img[a + 2 * i:a + 2 * i + 2], "little", signed=True) for i in range(5)]
+
+
+def arc(v, n):
+    """Free flight, thrown left: places relative to his whole pixel for frames 0..n-1 (Aria's rule), px."""
+    out, x, y, vy = [], -8.0, -26.0, v["vy"]
+    for a in range(n):
+        if a:
+            vy = min(vy + v["g"], 8)
+            x -= v["vx"]
+            y += vy
+        out.append((x, y, vy))
+    return out
+
+
+def solid_cell(t, px, py):
+    bx, by = px // 16, py // 16
+    return t.read(clip_addr(t, bx, by), 16) != 0
+
+
+def throw(p, img, vnum, frames, want, place_sprite=None, tag=""):
+    t = p.t
+    clear_slots(t)
+    t.write(CMB + 5, 8, SOULS[vnum])
+    t.write(SOMA_MP, 16, 80)
+    for _ in range(4):
+        hold_him(t)
+        t.run(1)
+    hx, hy = him(t)
+    t.write(ENEMY + 0x14, 16, 999)
+    mp0, d0 = t.read(SOMA_MP, 16), t.read(CMB + 0x0E, 16)
+    rows = []
+    t.keys("UP+B")
+    for f in range(frames):
+        if f == 2:
+            t.keys("none")
+        hold_him(t)
+        if place_sprite:
+            place_sprite(f, hx, hy)
+        h_before = t.read(ENEMY + 0x14, 16)
+        t.run(1)
+        sp = bytes(t.mem(SPEAR0, 0x18))
+        w = int.from_bytes(sp[0xC:0x10], "little")
+        rows.append({"mtx31": matrix(t, 31), "f": f, "on": sp[0], "age": sp[2], "x": s32(int.from_bytes(sp[4:8], "little")) / 1024 - hx,
+                     "y": s32(int.from_bytes(sp[8:12], "little")) / 1024 - hy, "vy": s16(w & 0xFFFF) / 256,
+                     "d": w >> 16 & 0xFF, "st": w >> 24 & 7, "mp": t.read(SOMA_MP, 16),
+                     "hit": h_before - t.read(ENEMY + 0x14, 16), "oam": oam_row2(t),
+                     "cam": (t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2)})
+        if f == 30:
+            t.shot(os.path.join(p.out, "T%d%s.png" % (vnum, tag)))
+    for _ in range(10):
+        hold_him(t)
+        t.run(1)
+    want(mp0 - rows[1]["mp"] == COST[vnum], "%d: UP+B did not throw for the record's cost (%d): MP %d -> %d", vnum,
+         COST[vnum], mp0, rows[1]["mp"])
+    want(rows[0]["on"] == K_THROW, "%d: slot 0 is not the thrower's kind on the press frame: %#x", vnum, rows[0]["on"])
+    return rows, hx, hy, t.read(CMB + 0x0E, 16) - d0
+
+
+def first_contact(rows, v, hx, hy):
+    """The first frame the station's place leaves the free flight (thrown left), with the flight: the frame its probe
+    met the room."""
+    ar = arc(v, len(rows) + 1)
+    for r in rows:
+        if r["on"] != K_THROW or (r["x"], r["y"]) != ar[r["f"]][:2]:
+            return r["f"], ar
+    return None, ar
+
+
+def on_cell(t, hx, hy, row, bottom):
+    """Its floor probe's pixel is the last free one above a cell holding something (Aria's push out of the floor)."""
+    py = int(hy + row["y"] // 1) + bottom
+    px = int(hx + row["x"] // 1)
+    return (py + 1) % 16 == 0 and solid_cell(t, px, py + 1)
+
+
+def session(img_path, out, want):
+    img = open(img_path, "rb").read()
+    p = Play(img_path, out, "tmp-t")
+    p.out = out
+    t = p.t
+    res = {}
+    try:
+        p.new()
+        p.wait_aria()
+        want(record(p, 5, 80) is not None, "the probe could not write his record")
+        p.exit_to(SAVE_ROOM)
+        want(p.fusion_lit(), "no lit Fusion frame")
+        p.keys(TO_ROOM21)
+        want(t.read(F.F_ROOM, 8) == ROOM21 and t.read(SOMA_S, 8) == 1, "not Soma in room 21")
+        for _ in range(30):
+            hold_him(t)
+            t.run(1)
+        d = p.delta
+        hx0, hy0 = him(t)
+        res["floor"] = {by: [t.read(clip_addr(t, bx, by), 16) for bx in range((hx0 - 112) // 16, hx0 // 16 + 2)]
+                        for by in range((hy0 - 16) // 16, (hy0 + 40) // 16)}
+        res["him0"] = (hx0, hy0)
+        res["oam_end"] = [t.read(0x07000000 + 8 * i + 6, 16) for i in range(120, 128)]
+        V = {n: variant(img, d, n) for n in SOULS}
+        floor = {(bx, by): t.read(clip_addr(t, bx, by), 16) for bx in range((hx0 - 160) // 16, hx0 // 16 + 2)
+                 for by in range((hy0 - 48) // 16, (hy0 + 40) // 16)}
+
+        def restore():
+            """The blocks a throw broke put back (a blast breaks the floor's missile blocks), so each throw lands on
+            the same floor."""
+            for (bx, by), v in floor.items():
+                t.write(clip_addr(t, bx, by), 16, v)
+        res["variants"] = V
+        for n in SOULS:
+            want(all(abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9 for a, b in zip(arc(V[n], 6), ARIA[n])),
+                 "%d: Aria's arithmetic from the variant does not give Aria's measured places", n)
+
+        # 0 Rock Armor: breaks on the floor; the sprite kept on it
+        r0 = {}
+        pr = probe(img, d, False)
+        r0["probe"] = pr
+
+        def keep_rock(f, hx, hy):
+            sp = bytes(t.mem(SPEAR0, 0x18))
+            if 1 <= f <= 10 and sp[0] == K_THROW:
+                keep_on(t, s32(int.from_bytes(sp[4:8], "little")) >> 8, s32(int.from_bytes(sp[8:12], "little")) >> 8)
+            else:
+                keep_on(t, (hx + 100) * 4, (hy - 100) * 4)
+        rows, hx, hy, dealt = throw(p, img, 0, 80, want, keep_rock)
+        restore()
+        hit_f, ar = first_contact(rows, V[0], hx, hy)
+        life = [r["f"] for r in rows if r["on"] == K_THROW]
+        r0["contact"], r0["life_end"] = hit_f, life[-1] if life else None
+        want(hit_f is not None and hit_f >= 30 and life == list(range(hit_f + 1)), "0: the boulder does not fly as "
+             "Aria's arithmetic and go the frame after its floor probe meets the floor (contact %r): %r", hit_f,
+             life[-1:])
+        if hit_f:
+            want(on_cell(t, hx, hy, rows[hit_f], pr[2]), "0: the boulder is not put on the floor's cell on its "
+                 "contact frame: %r", rows[hit_f])
+        hits = [(r["f"], r["hit"]) for r in rows if r["hit"]]
+        want(len(hits) == 1 and hits[0][1] == dealt > 0, "0: the sprite kept on the boulder is not hit once: %r", hits)
+        parts, anim = sprite_frames(img, d, V[0]["gfx"])
+        exp = drawn(parts(V[0]["frame"]), left=True)
+        badp = []
+        for r in rows[1:(hit_f or 1)]:
+            pv = rows[r["f"] - 1]
+            ex, ey = int((hx + pv["x"]) // 1) - r["cam"][0], int((hy + pv["y"]) // 1) - r["cam"][1]
+            got = sorted((e[0] - ex, e[1] - ey, e[2], e[3], e[5]) for e in r["oam"])
+            if got != exp:
+                badp.append((r["f"], got, exp))
+        want(not badp, "0: the boulder's picture is not the sprite data's on %d frames: %r", len(badp), badp[:1])
+        res["0"] = r0
+
+        # 5 Zombie Soldier: bounces, stops; its blast from frame 80 hits a sprite put beside it
+        r5 = {}
+
+        def keep_beside(f, hx, hy):
+            if f >= 78:
+                sp = bytes(t.mem(SPEAR0, 0x18))
+                keep_on(t, (s32(int.from_bytes(sp[4:8], "little")) >> 8) + 20 * 4,
+                        (s32(int.from_bytes(sp[8:12], "little")) >> 8) - 10 * 4)
+            else:
+                keep_on(t, (hx + 100) * 4, (hy - 100) * 4)
+        rows, hx, hy, dealt = throw(p, img, 5, 110, want, keep_beside)
+        restore()
+        hit_f, ar = first_contact(rows, V[5], hx, hy)
+        r5["contact"] = hit_f
+        want(hit_f and hit_f >= 30, "5: the grenade's flight is not Aria's arithmetic to its first bounce: %r", hit_f)
+        if hit_f:
+            want(on_cell(t, hx, hy, rows[hit_f], pr[2]), "5: the grenade is not put on the floor's cell when it "
+                 "bounces: %r", rows[hit_f])
+            before = ar[hit_f - 1][2]
+            r5["bounce"] = (before, rows[hit_f]["vy"])
+            want(before > 1 and rows[hit_f]["vy"] == -before / 2, "5: the grenade did not bounce up at half the "
+                 "speed it fell with (%r): %r", before, rows[hit_f]["vy"])
+        # every meeting with the floor: up at half the speed it fell with while that was more than 1 px a frame,
+        # else it stops across (Aria's rule; when depends on the station's floor)
+        meets, bad = [], []
+        for r in rows[hit_f or 1:80]:
+            pv = rows[r["f"] - 1]
+            if r["vy"] != min(pv["vy"] + V[5]["g"], 8):
+                meets.append((r["f"], pv["vy"], r["vy"]))
+                if pv["vy"] > 1 and r["vy"] != -pv["vy"] / 2:
+                    bad.append(meets[-1])
+                if pv["vy"] <= 1 and any(q["x"] != r["x"] for q in rows[r["f"]:80]):
+                    bad.append(meets[-1] + ("moved on",))
+        r5["meets"] = meets
+        want(meets and not bad and meets[-1][1] <= 1, "5: the grenade's bounces are not Aria's rule: %r", bad or meets)
+        life = [r["f"] for r in rows if r["on"] == K_THROW]
+        want(life == list(range(101)), "5: the grenade is not out to frame 100 (gone on 101): %r", life[-1:])
+        hits = [(r["f"], r["hit"]) for r in rows if r["hit"]]
+        r5["hits"], r5["dealt"] = hits, dealt
+        want(len(hits) == 1 and hits[0][0] == 80 and hits[0][1] == dealt > 0, "5: the blast does not hit the sprite "
+             "beside it once, on frame 80: %r", hits)
+        res["5"] = r5
+
+        # 1 Waiter Skeleton: lands, stays, gone on 201, the last 16 frames every other one shown
+        r1 = {}
+        prr = probe(img, d, True)
+
+        def away(f, hx, hy):
+            keep_on(t, (hx + 100) * 4, (hy - 100) * 4)
+        rows, hx, hy, dealt = throw(p, img, 1, 210, want, away)
+        restore()
+        hit_f, ar = first_contact(rows, V[1], hx, hy)
+        r1["contact"] = hit_f
+        life = [r["f"] for r in rows if r["on"] == K_THROW]
+        want(life == list(range(201)), "1: the dish is not out to frame 200 (gone on 201): %r", life[-1:])
+        want(hit_f and hit_f >= 20, "1: the dish's flight is not Aria's arithmetic to its landing: %r", hit_f)
+        if hit_f:
+            want(on_cell(t, hx, hy, rows[hit_f], prr[2]), "1: the dish is not put on the floor's cell (its probe 6 px "
+                 "below it): %r", rows[hit_f])
+            rest = {(r["x"], int(hy + r["y"] // 1)) for r in rows[hit_f + 1:200]}
+            want(len(rest) == 1, "1: the dish does not stay where it landed: %r", sorted(rest)[:3])
+        shown = [bool(r["oam"]) for r in rows[180:203]]
+        r1["shown_180"] = shown
+        want(shown[:5] == [True] * 5 and shown[5:21] == [i % 2 == 0 for i in range(16)] and shown[21] and not shown[22],
+             "1: the dish is not shown every other frame for its last 16: %r", shown)
+        res["1"] = r1
+
+        # 2 Bomber Armor: its animation, lands, blast on 80, gone on 101
+        r2 = {}
+        rows, hx, hy, dealt = throw(p, img, 2, 110, want, away)
+        restore()
+        life = [r["f"] for r in rows if r["on"] == K_THROW]
+        want(life == list(range(101)), "2: the bomb is not out to frame 100 (gone on 101): %r", life[-1:])
+        parts, anim = sprite_frames(img, d, V[2]["gfx"])
+        badp = []
+        for r in rows[1:20]:
+            pv = rows[r["f"] - 1]
+            ex, ey = int((hx + pv["x"]) // 1) - r["cam"][0], int((hy + pv["y"]) // 1) - r["cam"][1]
+            exp = drawn(parts(anim_at(anim(V[2]["anim"]), r["f"] - 1)), left=True)
+            got = sorted((e[0] - ex, e[1] - ey, e[2], e[3], e[5]) for e in r["oam"])
+            if got != exp:
+                badp.append((r["f"], got, exp))
+        want(not badp, "2: the bomb's picture is not its animation's on %d frames: %r", len(badp), badp[:1])
+        hit_f, ar = first_contact(rows, V[2], hx, hy)
+        want(hit_f and on_cell(t, hx, hy, rows[hit_f], pr[2]), "2: the bomb does not land on the floor: %r", hit_f)
+        if hit_f:
+            rest = {(r["x"], int(hy + r["y"] // 1)) for r in rows[hit_f + 1:100]}
+            want(len(rest) == 1, "2: the bomb does not stay where it landed: %r", sorted(rest)[:3])
+        r2["states"] = [(r["f"], r["st"], r["d"]) for r in rows[78:86]]
+        want([r["st"] for r in rows[79:85]] == [1, 2, 2, 2, 4, 4], "2: the blast's states are not Aria's: %r",
+             r2["states"])
+        res["2"] = r2
+
+        # 4 Giant Skeleton: through the floor, off the screen, its matrix
+        r4 = {}
+        rows, hx, hy, dealt = throw(p, img, 4, 80, want, away)
+        restore()
+        ar = arc(V[4], 80)
+        life = [r for r in rows if r["on"] == K_THROW]
+        bad = [(r["f"], (r["x"], r["y"]), ar[r["f"]][:2]) for r in life if (r["x"], r["y"]) != ar[r["f"]][:2]]
+        want(not bad, "4: the skull's flight is not Aria's (through the floor): %r", bad[:2])
+        cam_y = rows[0]["cam"][1]
+        off = next(a for a in range(80) if int(hy + ar[a][1] // 1) - cam_y > 208)
+        want(life and life[-1]["f"] == off, "4: the skull does not go the frame after it is 48 px below the screen "
+             "(%d): %r", off + 1, life[-1]["f"] + 1 if life else None)
+        mtx, mids = [], []
+        for r in rows[1:6]:
+            ents = [e for e in r["oam"] if e[6]]
+            mtx.append(r["mtx31"] if ents and ents[0][8] == 31 else None)
+        r4["mtx"] = mtx
+        want(mtx == GIANT_MTX, "4: the skull's matrix on frames 1-5 is not Aria's measured: %r", mtx)
+        for r in rows[1:20]:
+            ents = [e for e in r["oam"] if e[6]]
+            pv = rows[r["f"] - 1]
+            ex, ey = int((hx + pv["x"]) // 1) - r["cam"][0], int((hy + pv["y"]) // 1) - r["cam"][1]
+            if len(ents) == 2:
+                cx = sum(e[0] + 32 for e in ents) / 2
+                cy = sum(e[1] + 16 for e in ents) / 2
+                if abs(cx - ex) > 1 or abs(cy - ey) > 1:
+                    mids.append((r["f"], (cx, cy), (ex, ey)))
+            elif -32 < ey < 192:
+                mids.append((r["f"], len(ents)))
+        want(not mids, "4: the skull's halves are not about its place: %r", mids[:2])
+        res["4"] = r4
+    finally:
+        t.close()
+    return res
+
+
+def soma_reds_thrower(check="soma-reds-thrower", base=None):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_REDS_THROWER_MUTATE", "")
+    name = "soma-reds-thrower" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
+    img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
+                             test_hooks="hero-probe", defines={MUTS[mut]: 1} if mut in MUTS else None,
+                             **C.base_opts(base))
+    res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res.update(session(img, out, want))
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"soma-reds-thrower": soma_reds_thrower,
+          "soma-reds-thrower-mars-demo": lambda: soma_reds_thrower("soma-reds-thrower-mars-demo", "mars-demo")}

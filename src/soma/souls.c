@@ -186,6 +186,10 @@ u32 souls_red_kind(u32 soul)
         return SO_BAT;
     if (fn == ((u32)soma_a_red_thrower_use | 1) && rd16(r + 0xE) == THROW_BONE)
         return SO_BONE;
+    if (fn == ((u32)soma_a_red_thrower_use | 1)) {  /* round 4 (reds.c): the thrower's other variants */
+        extern u32 reds_thrower_kind(u32 variant);
+        return reds_thrower_kind(rd16(r + 0xE));
+    }
     if (fn == ((u32)soma_a_red_merman_use | 1))
         return SO_MERMAN;
 #ifndef STONE_MUT_NO_COCK       /* the soma-stone check's breakage: Cockatrice not built (UP+B swings, as before) */

@@ -57,6 +57,9 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define K_FIRST 0x14
 #define K_AXE 0x14
 #define K_ARCHER 0x15
+#define K_FISH 0x16
+#define K_CROW 0x17
+#define K_THROW 0x18                                     /* the shared thrower's variants but the Skeleton's (souls.c) */
 
 #define PX(n) ((s32)(n) << 10)
 #define T_FIRST 0x80                                     /* the red souls' tiles: columns 0x80-0x9C of rows 4 and 5 */
@@ -86,6 +89,29 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define ARROW_V 6144                                     /* 6 px a frame (0x60000) */
 #define ARROW_STUCK 16
 #define ARROW_MARGIN 24
+#define FISH_GFX 11                                      /* SkillKillerFishUse loads soul graphics entry 11 (+0x84) */
+#define FISH_FRONT 20                                    /* sub_08031EA4(e, him, 20, -12) */
+#define FISH_UP 12
+#define FISH_VX 1280                                     /* its -2.5 px a frame halved at the leap (0xFFFD8000 / 2) */
+#define FISH_VY0 (-3584)                                 /* -3.5 px a frame (0xFFFC8000) */
+#define FISH_G 128                                       /* 0.125 (0x2000) */
+#define FISH_CAP 8192                                    /* sub_0806D3D8(e, 0x80000) */
+#define FISH_MARGIN 48
+#define CROW_GFX 31                                      /* the Blue Crow's routine loads soul graphics entry 31 (+0x174) */
+#define CROW_ANIM 2
+#define CROW_LIFE 50                                     /* its count +0xD: 0x32, down to 0, then gone */
+#define CROW_PHASE 0x28F
+#define CROW_TURN 0x147
+#define CROW_UP 18
+#define TH_FRONT 8                                       /* sub_08031EA4(e, him, 8, -26) */
+#define TH_UP 26
+#define TH_CAP 8192                                      /* every move's speeds capped at 8 px a frame */
+#define TH_BLAST_WAIT 80                                 /* flags 0x60: +0xD = 0x50 */
+#define TH_REST 200                                      /* flag 0x400: +0xD = 0xC8 */
+#define TH_MARGIN 48
+#define RED_SOUL (*(volatile u8 *)0x03006205)            /* combat.c Cmb +5: his red soul */
+#define S_X (*(volatile s32 *)0x03006004)                /* soma.c's state: his place, 1/1024 px */
+#define S_Y (*(volatile s32 *)0x03006008)
 
 extern const u8 soma_a_soul_gfx[];                       /* soul graphics, 12 B: tiles, palette, sprite (souls.c's) */
 extern const u16 sa_aria_sine[];
@@ -97,6 +123,12 @@ extern u32 sa_ClipdataProcess(u16 y, u16 x);
 extern u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b);     /* combat.c */
 extern void soma_a_red_axe_use(void);                    /* cvaos SkillAxeArmorUse */
 extern void soma_a_red_archer_use(void);                 /* cvaos SkillSkullArcherUse */
+extern void soma_a_red_fish_use(void);                   /* cvaos SkillKillerFishUse */
+extern void soma_a_red_crow_use(void);                   /* the Blue Crow's routine (cvaos sub_SkillBlueCrowUse) */
+extern const u8 soma_a_thrower[];                        /* the thrower's variants, 24 B (souls.c's) */
+extern const u8 sa_aria_red_souls[];                     /* combat.c's: Aria's red soul records, 16 B */
+extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);     /* (y, x) sub-pixels -> clip type, bit 24 solid */
+extern const u8 soma_a_th_probe[], soma_a_th_probe_rest[];   /* the thrower's probe tables (cvaos 0x084F1388, 0x084F139C) */
 
 static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
@@ -117,7 +149,20 @@ u32 reds_kind(u32 fn)
         return K_AXE;
     if (fn == ((u32)soma_a_red_archer_use | 1))
         return K_ARCHER;
+    if (fn == ((u32)soma_a_red_fish_use | 1))
+        return K_FISH;
+    if (fn == ((u32)soma_a_red_crow_use | 1))
+        return K_CROW;
     return 0;
+}
+
+/* The shared thrower's variants built here (souls.c builds the Skeleton's, 3): its record's +0xE. */
+u32 reds_thrower_kind(u32 variant)
+{
+#ifdef REDS_MUT_NONE
+    return 0;
+#endif
+    return variant == 0 || variant == 1 || variant == 2 || variant == 4 || variant == 5 ? K_THROW : 0;
 }
 
 /* ---- shared helpers ---- */
@@ -182,6 +227,18 @@ static u32 off_screen(s32 x, s32 y, s32 m)
     x -= cam_x();
     y -= cam_y();
     return x < -m || x > 240 + m || y < -m || y > 160 + m;
+}
+
+/* Aria's hit box of an entity at the whole pixel (x, y): (bx, by, w, h) as its routine or frame gives it, mirrored by
+ * its flip bits (cvaos sub_080415A8, read: unflipped x + bx .. x + bx + w - 1, flipped x - bx - w + 1 .. x - bx; the
+ * same vertically), inclusive. Put to the station's sprites (combat.c sc_red_hits, in Fusion sub-pixels: Aria's pixel
+ * p is 4p .. 4p + 3); its cells' blocks as a missile when `blocks`. Returns the Fusion damage dealt. */
+static u32 aria_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u32 vf, u32 blocks)
+{
+    s32 l = hf ? x - bx - w + 1 : x + bx, t = vf ? y - by - h + 1 : y + by;
+    if (blocks)
+        missile_box(PX(l), PX(l + w), PX(t), PX(t + h));
+    return sc_red_hits(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3);
 }
 
 /* Aria's sprite data (souls.c's reading): +4 the frames, 16 B each (+5 the parts, +12 a pointer to them: 12 B each,
@@ -249,9 +306,11 @@ static u32 cell_tile(struct Plan *pl, u32 cx, u32 cy, u32 w8, u32 h8)
     return t;
 }
 
-/* Frame f of a sprite at the screen place (sx, sy), mirrored when `left`: each part as Aria places it, cut into
- * pieces of at most 32 x 16 (two tile rows); the pieces' cells planned (and copied when the plan copies). */
-static u32 frame_put(struct Plan *pl, const u8 *sprite, u32 f, s32 sx, s32 sy, u32 left, u32 slot, u32 prio)
+/* Frame f of a sprite at the screen place (sx, sy), mirrored when `left` (and upside down when `up`, Aria's +0x58 bit
+ * 7): each part as Aria places it, cut into pieces of at most 32 x 16 (two tile rows); the pieces' cells planned (and
+ * copied when the plan copies). */
+static u32 frame_put_v(struct Plan *pl, const u8 *sprite, u32 f, s32 sx, s32 sy, u32 left, u32 up, u32 slot,
+                       u32 prio)
 {
     u32 np, n;
     const u8 *parts = frame_parts(sprite, f, &np);
@@ -263,6 +322,10 @@ static u32 frame_put(struct Plan *pl, const u8 *sprite, u32 f, s32 sx, s32 sy, u
             x = -(x + w);
             fl ^= 1;
         }
+        if (up) {
+            y = -(y + h);
+            fl ^= 2;
+        }
         for (j = 0; j < h; j += 16)
             for (i = 0; i < w; i += 32) {
                 s32 pw = w - i > 32 ? 32 : w - i, ph = h - j > 16 ? 16 : h - j;
@@ -273,6 +336,12 @@ static u32 frame_put(struct Plan *pl, const u8 *sprite, u32 f, s32 sx, s32 sy, u
             }
     }
     return slot;
+}
+
+/* The same, never upside down. */
+static u32 frame_put(struct Plan *pl, const u8 *sprite, u32 f, s32 sx, s32 sy, u32 left, u32 slot, u32 prio)
+{
+    return frame_put_v(pl, sprite, f, sx, sy, left, 0, slot, prio);
 }
 
 /* ---- Axe Armor ---- */
@@ -301,10 +370,10 @@ static void axe_step(u32 k, volatile struct Spear *sp)
     sp->drawn = 1;
     d = axe_off(sp->age);
     sp->x = sp->dx + (sp->right ? d : -d);
-    cx = sp->x >> 8;
-    cy = sp->y >> 8;
+    cx = sp->x >> 10;
+    cy = sp->y >> 10;
     missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
-    sc_red_hits(k, cx - AXE_HALF * 4, cx + AXE_HALF * 4, cy - AXE_HALF * 4, cy + AXE_HALF * 4);
+    aria_box(k, cx, cy, -AXE_HALF, -AXE_HALF, 2 * AXE_HALF, 2 * AXE_HALF, 0, 0, 0);  /* (its facing bit stays clear) */
     if (off_screen(sp->x >> 10, sp->y >> 10, AXE_MARGIN))
         sp->drawn = 2;
 }
@@ -407,15 +476,12 @@ static void archer_step(u32 k, volatile struct Spear *sp)
         st = 1;
     }
     if (st == 1) {
-        s32 ax, ay, l, t;
+        s32 ax, ay;
         u32 before = HIT_MASK[k];
         sp->dx += sp->right ? ARROW_V : -ARROW_V;
         ax = sp->dx >> 10;
         ay = sp->dy >> 10;
-        l = sp->right ? ax + 8 : ax - 10;           /* its 2 x 2 box, 8 px before it */
-        t = ay - 1;
-        missile_box(PX(l), PX(l + 2), PX(t), PX(t + 2));
-        sc_red_hits(k, l * 4, (l + 2) * 4, t * 4, (t + 2) * 4);
+        aria_box(k, ax, ay, 8, -1, 2, 2, !sp->right, 0, 1);   /* 0x0202FF08: 2 x 2, 8 px before it */
 #ifndef REDS_MUT_ARROW_ON       /* the soma-reds check's breakage: the arrow flies on through what it meets */
         if (HIT_MASK[k] != before) {
             st = 2;
@@ -437,6 +503,252 @@ static void archer_step(u32 k, volatile struct Spear *sp)
         sp->on = 0;
 }
 
+/* ---- Killer Fish ---- */
+
+/* x, y its place; dx, dy where it was made (a door shifts all four). Its jump is a closed form of the frames since it
+ * began (Aria's sub_0806D3D8: v += a, capped at 8 px a frame, then the move). */
+static s32 fish_jump_y(s32 n)
+{
+    s32 i, v = FISH_VY0, y = 0;
+    for (i = 0; i < n; i++) {
+        v += FISH_G;
+        if (v > FISH_CAP)
+            v = FISH_CAP;
+        y += v;
+    }
+    return y;
+}
+
+static void fish_step(u32 k, volatile struct Spear *sp)
+{
+    u32 j = anim_len(sprite_of(FISH_GFX), 1, 0xFF);
+    s32 n;
+    if (sp->drawn == 2) {                           /* off the screen at the end of the frame before */
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    n = (s32)sp->age - (s32)j;                      /* its moves so far (the jump begins at its animation's end) */
+#ifdef REDS_MUT_FISH_STILL      /* the soma-reds check's breakage: the fish never leaps */
+    n = 0;
+#endif
+    if (n > 0) {
+        sp->x = sp->dx + (sp->right ? FISH_VX : -FISH_VX) * n;
+        sp->y = sp->dy + fish_jump_y(n);
+    }
+    missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+    /* its box (0x2030F0E8: 48 x 32 about it), mirrored by its facing (Aria's, against his) and, leaping, upside down */
+    aria_box(k, sp->x >> 10, sp->y >> 10, -24, -16, 48, 32, sp->right, n >= 0, 0);
+    if (off_screen(sp->x >> 10, sp->y >> 10, FISH_MARGIN))
+        sp->drawn = 2;
+}
+
+/* ---- Blue Crow ---- */
+
+/* Its place by its age a (its count d = 50 - a): r = 60 sin(d x 0x28F) (whole pixels, toward 0), the angle from 0x1000
+ * (he faces right) or 0x7000 turning -0x147 or +0x147 a frame (once before the first place), about his place 18 px up. */
+static void crow_place(volatile struct Spear *sp, s32 *x, s32 *y)
+{
+    s32 d = CROW_LIFE - (s32)sp->age, r = sine16(d * CROW_PHASE) * 60, a;
+    r = r >= 0 ? r >> 16 : -((-r) >> 16);
+#ifdef REDS_MUT_CROW_STILL      /* the soma-reds check's breakage: the crow stays over his head */
+    r = 0;
+#endif
+    a = sp->right ? 0x1000 - CROW_TURN * ((s32)sp->age + 1) : 0x7000 + CROW_TURN * ((s32)sp->age + 1);
+    *x = S_X + ((r * sine16(a + 0x4000)) >> 6);
+    *y = S_Y + ((r * sine16(a)) >> 6) - PX(CROW_UP);
+}
+
+/* Its frame's box (the sprite frame's +8: s8 x, s8 y, u8 w, u8 h; none when 0), mirrored as it faces. */
+static const u8 *frame_box(const u8 *sprite, u32 f) { return rdp(rdp(sprite + 4) + 16 * f + 8); }
+
+static void crow_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *spr = sprite_of(CROW_GFX), *b;
+    s32 x, y;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (sp->age > CROW_LIFE) {
+        sp->on = 0;
+        return;
+    }
+    crow_place(sp, &x, &y);
+    sp->x = sp->dx = x;
+    sp->y = sp->dy = y;
+    b = frame_box(spr, anim_frame(spr, CROW_ANIM, sp->age));
+    if (b)
+        aria_box(k, x >> 10, y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3], sp->right, 0, 1);
+}
+
+/* ---- the shared thrower's variants (Rock Armor 0, Waiter Skeleton 1, Bomber Armor 2, Giant Skeleton 4, Zombie
+ * Soldier 5; cvaos Skill_Skeleton_..._BomberArmor_Use 0x08025784, read; each measured: m8-soma-souls.md 7.7) ----
+ *
+ * The variant's record (soma_a_thrower, 24 B): +0 vx, +4 vy, +8 gravity (16.16), +0xC soul graphics entry, +0xD sprite
+ * frame, +0xE animation (flag 0x01), +0x12 flags, +0x14 turn a frame (0x80). Flags: 0x80 turning; 0x200 the box of
+ * the sprite frame, 0x60 the blast's 56 x 40 (live from the blast), else 16 x 16; 0x02 a move that meets the room
+ * (walls stop it across; the floor: 0x10 breaks it, 0x420 stops it across), 0x04 the same move bouncing (a wall turns
+ * it back; the floor: half its speed back up while it fell faster than 1 px a frame, else it stops across), neither:
+ * through walls; 0x60 a blast 80 frames after the throw (then 2 frames, 16 more, gone); 0x400 it rests until 200
+ * frames after the throw (shown every other frame for the last 16). The moving rule: v += a (each capped at 8 px a
+ * frame), then the move, from the frame after the throw (the throw's frame makes it).
+ *
+ * The room on the station is Fusion's clipdata (sa_ClipdataProcessForSamus's solid bit) at Aria's probe points
+ * (cvaos sub_0806C828 with the table the thrower passes, read: 0x084F1388, or 0x084F139C with flag 0x400; +0 the side
+ * probes' count, +2 the ceiling probe's y, +4 the floor's, +6 the sides' x, +8 their y): moving across, a side probe
+ * in a solid cell puts it back out of the cell (its fraction kept); moving up, the ceiling probe; else the floor
+ * probe, which sets its vertical speed 0 and puts it on the cell (its pixel the last free one above).
+ *
+ * The slot: x, y its place; vy: bits 0-15 its vertical speed (1/256 px a frame), 16-23 its count (+0xD), 24-26 its
+ * state (1 flying, 2 and 4 the blast, 3 gone the next frame), bit 27 stopped across, bit 28 turned back by a wall. */
+#define TH_VY(v) ((s32)(s16)((u32)(v) & 0xFFFF))
+#define TH_D(v) ((u32)(v) >> 16 & 0xFF)
+#define TH_ST(v) ((u32)(v) >> 24 & 7)
+#define TH_STOP (1u << 27)
+#define TH_BACK (1u << 28)
+
+static const u8 *th_variant(void) { return soma_a_thrower + 24 * rd16(sa_aria_red_souls + RED_SOUL * 16 + 0xE); }
+static u32 th_flags(const u8 *v) { return rd16(v + 0x12); }
+
+static u32 solid_px(s32 x, s32 y)
+{
+    if (x < 0 || y < 0)
+        return 0;
+    return (sa_ClipdataProcessForSamus((u16)(y * 4), (u16)(x * 4)) >> 24) & 1;
+}
+
+/* One move of Aria's sub_0806C828 with the probe table p: returns its flags (1 left wall, 2 right wall, 4 ceiling, 8
+ * floor). vx, vy in 1/1024 px a frame (vy updated: 0 on a ceiling or the floor). */
+static u32 th_move(volatile struct Spear *sp, const u8 *p, s32 vx, s32 *vy)
+{
+    s32 n = (s16)rd16(p), top = (s16)rd16(p + 2), bot = (s16)rd16(p + 4), side = (s16)rd16(p + 6), i, x, y;
+    u32 r = 0;
+    sp->x += vx;
+    x = sp->x >> 10;
+    y = sp->y >> 10;
+    for (i = 0; i < n && vx; i++) {
+        s32 py = y + (s16)rd16(p + 8 + 2 * i), px = vx < 0 ? x - side : x + side;
+        if (solid_px(px, py)) {
+            s32 d = vx < 0 ? ((px | 15) + 1) - px : (px & ~15) - 1 - px;     /* out of the cell, whole pixels */
+            sp->x += PX(d);
+            r |= vx < 0 ? 1 : 2;
+            break;
+        }
+    }
+    sp->y += *vy;
+    x = sp->x >> 10;
+    y = sp->y >> 10;
+    if (*vy < 0) {
+        if (solid_px(x, y + top)) {
+            sp->y += PX(((y + top) | 15) + 1 - (y + top));
+            *vy = 0;
+            r |= 4;
+        }
+    } else if (solid_px(x, y + bot)) {
+        sp->y += PX(((y + bot) & ~15) - 1 - (y + bot));
+        *vy = 0;
+        r |= 8;
+    }
+    return r;
+}
+
+static void th_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *v = th_variant();
+    u32 fl = th_flags(v), w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w), stop = w & TH_STOP, back = w & TH_BACK;
+    s32 vy = TH_VY(w) << 2, g = (s32)rd32(v + 8) >> 6, cx, cy;
+    if (st == 3) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    if (!sp->drawn) {                               /* the throw's frame: made, not moved */
+        sp->drawn = 1;
+        st = 1;
+        vy = (s32)rd32(v + 4) >> 6;
+        d = (fl & 0x60) ? TH_BLAST_WAIT : (fl & 0x400) ? TH_REST : 0;
+    } else if (st == 1) {
+        if ((fl & 0x60) && --d == 0) {
+            st = 2;                                 /* the blast: its box from now */
+            d = 2;
+        } else if (fl & 0x400) {
+            if (d && --d == 0)
+                st = 3;
+        }
+        {
+            s32 vx = stop ? 0 : (s32)rd32(v) >> 6, before = vy;
+            if ((sp->right != 0) == (back != 0))
+                vx = -vx;
+            if (fl & 0x06) {
+                u32 r;
+                vy += g;
+                if (vy > TH_CAP)
+                    vy = TH_CAP;
+                r = th_move(sp, (fl & 0x400) ? soma_a_th_probe_rest : soma_a_th_probe, vx, &vy);
+                if (fl & 0x02) {
+                    if (r & 3)
+                        stop = TH_STOP;
+                    if ((r & 8) && (fl & 0x10))
+                        st = 3;
+                    if ((r & 8) && (fl & 0x420))
+                        stop = TH_STOP;
+                } else {
+                    if (r & 3)
+                        back ^= TH_BACK;
+                    if (r & 8) {
+#ifndef REDS_MUT_TH_NO_BOUNCE   /* the soma-reds check's breakage: the grenade never bounces */
+                        if (before > 1024)
+                            vy = -(before / 2);
+                        else
+#endif
+                            stop = TH_STOP;
+                    }
+                }
+            } else {
+                vy += g;
+                if (vy > TH_CAP)
+                    vy = TH_CAP;
+                sp->x += vx;
+                sp->y += vy;
+            }
+        }
+    } else if (st == 2) {
+        if (d == 0) {
+            d = 16;                                 /* (Aria's second white flash here, not built) */
+            st = 4;
+        } else {
+            d--;
+        }
+    } else if (st == 4) {
+        if (d == 0)
+            st = 3;
+        else
+            d--;
+    }
+    cx = sp->x >> 10;
+    cy = sp->y >> 10;
+    if (fl & 0x60) {
+        if (st == 2 || st == 4 || (st == 3 && TH_ST(w) == 4))
+            aria_box(k, cx, cy, -28, -30, 56, 40, !sp->right, 0, 1);       /* 0x2838E2E4, live from the blast */
+    } else {
+        if (fl & 0x200) {
+            const u8 *spr = sprite_of(v[0xC]), *b = frame_box(spr, v[0xD]);
+            if (b)
+                aria_box(k, cx, cy, (signed char)b[0], (signed char)b[1], b[2], b[3], !sp->right, 0, 0);
+        } else {
+            aria_box(k, cx, cy, -8, -8, 16, 16, !sp->right, 0, 0);          /* 0x1010F8F8 */
+        }
+        if (st == 1)
+            missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+    }
+    if (st != 3 && off_screen(cx, cy, TH_MARGIN))
+        st = 3;
+    sp->vy = (s32)(((u32)(vy >> 2) & 0xFFFF) | d << 16 | st << 24 | stop | back);
+}
+
 /* ---- the hooks ---- */
 
 /* souls.c souls_red_begin: slot sp of kind `kind` thrown (its `right` set, MP paid); hx, hy his whole pixel. */
@@ -448,6 +760,12 @@ void reds_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
     } else if (kind == K_ARCHER) {
         sp->x = sp->dx = hx + (sp->right ? -PX(ARCHER_BACK) : PX(ARCHER_BACK));
         sp->y = sp->dy = hy - PX(ARCHER_UP);
+    } else if (kind == K_FISH) {
+        sp->x = sp->dx = hx + (sp->right ? PX(FISH_FRONT) : -PX(FISH_FRONT));
+        sp->y = sp->dy = hy - PX(FISH_UP);
+    } else if (kind == K_THROW) {
+        sp->x = sp->dx = hx + (sp->right ? PX(TH_FRONT) : -PX(TH_FRONT));
+        sp->y = sp->dy = hy - PX(TH_UP);
     }
 }
 
@@ -458,6 +776,12 @@ void reds_step(u32 k, volatile struct Spear *sp)
         axe_step(k, sp);
     else if (sp->on == K_ARCHER)
         archer_step(k, sp);
+    else if (sp->on == K_FISH)
+        fish_step(k, sp);
+    else if (sp->on == K_CROW)
+        crow_step(k, sp);
+    else if (sp->on == K_THROW)
+        th_step(k, sp);
     else
         sp->on = 0;
 }
@@ -482,6 +806,116 @@ static u32 archer_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u3
     return slot;
 }
 
+/* Every fish out: before its leap its animation 1, then its animation 0 upside down and shown every other frame (from
+ * the leap's first); mirrored when he faces right (its sprite faces left). */
+static u32 fish_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(FISH_GFX);
+    u32 k, j = anim_len(spr, 1, 0xFF);
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        s32 sx = (sp->x >> 10) - cam_x(), sy = (sp->y >> 10) - cam_y();
+        if (sp->on != K_FISH || !sp->drawn || sp->drawn == 2)
+            continue;
+        if (sp->age < j)
+            slot = frame_put(pl, spr, anim_frame(spr, 1, sp->age), sx, sy, sp->right, slot, prio);
+#ifndef REDS_MUT_FISH_STEADY    /* the soma-reds check's breakage: shown on every frame of its leap */
+        else if (!((sp->age - j) & 1))
+#else
+        else
+#endif
+            slot = frame_put_v(pl, spr, anim_frame(spr, 0, sp->age - j), sx, sy, sp->right, 1, slot, prio);
+    }
+    return slot;
+}
+
+/* Every crow out: its animation 2, mirrored when he faces right (its sprite faces left). */
+static u32 crow_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(CROW_GFX);
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        if (sp->on == K_CROW && sp->drawn)
+            slot = frame_put(pl, spr, anim_frame(spr, CROW_ANIM, sp->age), (sp->x >> 10) - cam_x(),
+                             (sp->y >> 10) - cam_y(), sp->right, slot, prio);
+    }
+    return slot;
+}
+
+/* The thrower's pictures but the turning one: its frame (+0xD) or animation (+0xE, flag 0x01), mirrored as it faces
+ * (its sprite faces right), the last 16 frames of a rest shown every other frame (Aria's +0xF). */
+static u32 th_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *v = th_variant(), *spr = sprite_of(v[0xC]);
+    u32 k, fl = th_flags(v);
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        u32 w = (u32)sp->vy, f = (fl & 0x01) ? anim_frame(spr, v[0xE], sp->age) : v[0xD];
+        if (sp->on != K_THROW || !sp->drawn)
+            continue;
+        if ((fl & 0x400) && TH_D(w) <= 16 && ((16 - TH_D(w)) & 1))
+            continue;
+        slot = frame_put(pl, spr, f, (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(),
+                         !sp->right ^ ((w & TH_BACK) != 0), slot, prio);
+    }
+    return slot;
+}
+
+/* The turning variant (the Giant Skeleton's skull, 0x80): its 32 x 32 frame as two halves of one matrix (31 - slot),
+ * Aria's matrix for its angle (age + 1) x the turn, mirrored thrown left (pa, pb negated), as souls.c's bone. */
+static u32 th_turn_draw(volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *v = th_variant();
+    u32 k;
+    for (k = 0; k < 6 && slot < 128; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        s32 a, c, sn, x, y, ox, oy, h;
+        u32 idx = 31 - k;
+        if (sp->on != K_THROW || !sp->drawn)
+            continue;
+        a = ((s32)sp->age + 1) * (s16)rd16(v + 0x14) * (sp->right ? 1 : -1);
+#ifdef REDS_MUT_TH_FLAT         /* the soma-reds check's breakage: the skull is not turned */
+        a = 0;
+#endif
+        c = q8(sine16(a + 0x4000));
+        sn = q8(sine16(a));
+        sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(sp->right ? c : -c);
+        sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(sp->right ? sn : -sn);
+        sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-sn;
+        sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)c;
+        x = (sp->x >> 10) - cam_x();
+        y = (sp->y >> 10) - cam_y();
+        ox = (8 * sn + 128) >> 8;
+        oy = (8 * c + 128) >> 8;
+        for (h = 0; h < 2 && slot < 128; h++) {
+            s32 cx = h ? x - ox : x + ox, cy = h ? y + oy : y - oy;
+            u16 *o;
+            if (cx <= -32 || cx >= 240 + 32 || cy <= -16 || cy >= 160 + 16)
+                continue;
+            o = sa_gOamData + 4 * slot;
+            o[0] = (u16)(((cy - 16) & 0xFF) | 0x300 | (1u << 14));
+            o[1] = (u16)(((cx - 32) & 0x1FF) | (idx << 9) | (2u << 14));
+            o[2] = (u16)((T_FIRST + 4 * h) | (prio << 10) | (PAL_ROW << 12));
+            slot++;
+        }
+    }
+    return slot;
+}
+
+/* A 32 x 32 part's cell into the souls' tiles as two halves: rows 0-1 at T_FIRST, 2-3 at T_FIRST + 4. */
+static void cell32_halves(const u8 *sheet, const u8 *part)
+{
+    u32 r, c, w;
+    for (r = 0; r < 4; r++)
+        for (c = 0; c < 4; c++) {
+            const u32 *src = (const u32 *)(sheet + ((part[5] >> 3) + r) * 0x200 + ((part[4] >> 3) + c) * 0x20);
+            volatile u32 *d = VRAM_OBJ + (T_FIRST + 4 * (r >> 1) + 32 * (r & 1) + c) * 8;
+            for (w = 0; w < 8; w++)
+                d[w] = src[w];
+        }
+}
+
 /* souls.c souls_red_draw: this file's slots, all drawn from the first of them (k); returns the next OAM slot. */
 u32 reds_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
 {
@@ -498,6 +932,12 @@ u32 reds_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
     pl.sheet = 0;
     if (sp0[k].on == K_ARCHER)
         return archer_plan(&pl, sp0, slot, prio);
+    if (sp0[k].on == K_FISH)
+        return fish_plan(&pl, sp0, slot, prio);
+    if (sp0[k].on == K_CROW)
+        return crow_plan(&pl, sp0, slot, prio);
+    if (sp0[k].on == K_THROW)
+        return (th_flags(th_variant()) & 0x80) ? th_turn_draw(sp0, slot, prio) : th_plan(&pl, sp0, slot, prio);
     return slot;
 }
 
@@ -515,12 +955,27 @@ void reds_transfer(u32 kind, volatile struct Spear *sp0)
     if (kind == K_ARCHER) {
         pl.sheet = sheet_of(ARCHER_GFX);
         archer_plan(&pl, sp0, 0, 0);
+    } else if (kind == K_FISH) {
+        pl.sheet = sheet_of(FISH_GFX);
+        fish_plan(&pl, sp0, 0, 0);
+    } else if (kind == K_CROW) {
+        pl.sheet = sheet_of(CROW_GFX);
+        crow_plan(&pl, sp0, 0, 0);
+    } else if (kind == K_THROW) {
+        const u8 *v = th_variant();
+        u32 np;
+        pl.sheet = sheet_of(v[0xC]);
+        if (th_flags(v) & 0x80)
+            cell32_halves(pl.sheet, frame_parts(sprite_of(v[0xC]), v[0xD], &np));
+        else
+            th_plan(&pl, sp0, 0, 0);
     }
 }
 
 /* souls.c souls_red_palette: the soul's colours (row 2). */
 const u16 *reds_palette(u32 kind)
 {
-    u32 e = kind == K_AXE ? AXE_GFX : kind == K_ARCHER ? ARCHER_GFX : 0;
+    u32 e = kind == K_AXE ? AXE_GFX : kind == K_ARCHER ? ARCHER_GFX : kind == K_FISH ? FISH_GFX : kind == K_CROW ? CROW_GFX
+            : kind == K_THROW ? th_variant()[0xC] : 0;
     return (const u16 *)(rdp(soma_a_soul_gfx + 12 * e + 4) + 4);
 }

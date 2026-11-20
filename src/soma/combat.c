@@ -680,10 +680,12 @@ static const u8 SUPER_SOULS[17] = {30, 31, 35, 36, 39, 40, 41, 42, 43, 44, 45, 4
 /* m8-soma-souls.md 7.4 (the lead's wave-gate rule, ON_WAVE above): the built red souls whose flight Aria never tests
  * against the room's walls (tools/spikes/soma-souls/walls.py: no call reaches a clipdata reader, read; the Skeleton's
  * by its thrower variant's flags, 0x80 turning only): the Skeleton's bone (3), the Merman's drops (4), the Axe Armor's
- * axe (5), the Skull Archer's arrow (6) and Cockatrice's beam (22). Not the Winged Skeleton's spear (1) or the Slime
+ * axe (5), the Skull Archer's arrow (6), the Killer Fish's leap (7: its swim in water tests walls, not built), the
+ * Blue Crow (8), Cockatrice's beam (22) and the Giant Skeleton's skull (41: the thrower's variant 4, flags 0x280, no
+ * room move; the thrower's variants 0, 1, 2 and 5 meet the room: not). Not the Winged Skeleton's spear (1) or the Slime
  * (32), which stop at walls; not the Bat's ring (2) or Mandragora's scream (38), which do not fly (Readings for the
  * lead). Each red soul built later that passes walls joins the list (reds.c's, by Aria's equipped byte). */
-static const u8 WAVE_SOULS[] = {3, 4, 5, 6, 22};
+static const u8 WAVE_SOULS[] = {3, 4, 5, 6, 7, 8, 22, 41};
 
 static u32 red_weak(void)
 {
