@@ -314,7 +314,12 @@ The charge beam equivalent is the lead's choice (14.2); nothing is built for it 
     graphics written up, not built) finished after the merge and came in as a second merge, **5db1044**, with a tree
     identical to lane I's tested 96a6267: 243 unit tests OK and 331/331 emulator checks PASS in one run (lane I);
     `make samus-mode` **b6e1f7d4bfafbaa48fe25d9b6ceb2aedb1695aac** (VERIFIED: rebuilt in the main checkout, the same
-    SHA-1 as lane I's). O2d (Imp, Alastor, Death) still runs; it comes in as a third merge.
+    SHA-1 as lane I's).
+  - O2d (`worktree-agent-a93b9a9d828e78f01`: Imp, Alastor, Death, and the familiars kept about him at a door) came
+    in as the third merge, **042a257**, with a tree identical to lane I's tested fb14392: **243 unit tests OK and
+    337/337 emulator checks PASS in one run** (lane I); `make samus-mode`
+    **65cd5424772d123f00b771c2b5954a83341692e5** (VERIFIED: rebuilt in the main checkout, the same SHA-1 as lane
+    I's). **Round 5 is complete in `m1/crossing-prototype`.**
 
 ## 14. Round 6 planned (2026-11-20; ready to start on the lead's word)
 
@@ -474,7 +479,7 @@ records +8 through `soma_logic.heavy_weapons`):
 
 | Lane | Piece | Model |
 |---|---|---|
-| I | The lead's notes from playing round 5's image (b6e1f7d4), to the lane owning the code, first; the merges (O5 and O2d's heads first, if round 5's second merge has not taken them), the suite, the image | Opus (rows Sonnet) |
+| I | The lead's notes from playing round 5's image (65cd5424), to the lane owning the code, first; the merges (O5 and O2d's heads first, if round 5's second merge has not taken them), the suite, the image | Opus (rows Sonnet) |
 | C (new) | The charge beam equivalent, by the answer (14.1, 1; options 14.2) | Opus |
 | O | The red souls round 5 leaves: the common-sheet effects and the Killer Fish's leap by the answer (4h); Red Minotaur, Nemesis's and Chronomage's meanings and Killer Mantle by the answers (4f); Waiter Skeleton's and Killer Doll's draw of the enemies by the answer (4c) | Opus |
 | O2 | The blue souls round 5 leaves: Death's sickles (three or seven) by the answer (4i); Devil, Manticore and Curly once lane E's hook draws his body as the demon (`m8-soma-souls.md` 29); Sky Fish and Persephone's drain by the answers (4g) | Opus |
