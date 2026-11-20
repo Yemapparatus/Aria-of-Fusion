@@ -549,7 +549,9 @@ Checks `soma-boss-yakuza`, `soma-boss-nettori` (new), steps added to `soma-boss-
   write for a room load (`soma.c` `soma_update`, "re-seed when Fusion moved Samus") and zeroes his speeds: every
   frame, so a jump rises 13 px and stops (VERIFIED, spike `n5`: x pinned at 546-548, never above y 1350, his HP falling
   15 at a time). Samus jumps out. The repair touches the same re-seed as lane E's "position reset at vertical room
-  changes".
+  changes". **Repaired in round 5** (lane E, `m8-soma-engine-r5.md` 1): a pull of a pixel keeps his speed and state,
+  and he jumps out onto the pillar as Samus does (`soma-eater`); walking out does not, his walk in the pits' liquid
+  being half (round 4's water Reading).
 - **Yakuza's grab was dropped** (answered and built: 9.10): His unit dropped the request (`soma_set_pose`), Yakuza saw
   no grab and let go, and grabbed again while he stayed under it: poses 1, 0x2F, 0x30, 9, 0xA and again, about every
   50 frames, without opening its mouth (VERIFIED, spike `y2`, 5,000 frames). The lead answered "Hold, wiggle free".
