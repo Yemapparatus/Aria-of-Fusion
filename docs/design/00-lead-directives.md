@@ -2388,3 +2388,17 @@ What this fixes:
   at MARS address 0x0801A916): MARS spawns the SA-X boss only once the required infant Metroids are held and the SA-X
   is not yet defeated, and its fight locks the hatches. Whether MARS removes every chase is not read (ASSUMED, the
   lead's word).
+
+## 2026-11-19: the SA-X's Soma moves as Soma does
+
+Asked whether the Soma in the SA-X's place keeps Fusion's SA-X AI (when it runs, jumps and attacks) or moves as Soma
+does, the lead answered:
+
+> Move like Soma
+
+What this fixes:
+
+- **The mirror's behaviour is a new AI that moves as Soma does**: his walk and run, his jumps and their arcs, the
+  back-dash, his swing and soul timing, measured from his own movement on the station, not the SA-X's running and
+  shooting. Fusion's SA-X sprite still gives the fight its slot, health, hitbox and defeat path (kneel, monster,
+  Core-X). The estimate in `m8-orchestration.md` 13 grows by about 1-2 aw (ASSUMED).
