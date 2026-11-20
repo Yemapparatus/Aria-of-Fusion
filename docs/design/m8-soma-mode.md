@@ -3144,6 +3144,28 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
 - **The MARS budget** (65.2's runs at ea138fd, VERIFIED): unchanged from 67.7: line 146, `SW_BURN` 4500 no lag, 5500
   lags (about 45-55 scanlines). A companion's own cost is only while one is out; the runs have none.
 
+### 67.9 Lane O4, red souls part 2 continued (d0f98be)
+
+- **O4** at d0f98be (lane O3's line continued: Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head, Dryad,
+  Biphron, Nemesis's figure, Kyoma Demon, Chronomage's clock, Skull Millione, Flame Demon, Killer Mantle, Gladiator,
+  Disc Armor and Killer Doll's throw; `m8-soma-souls.md` 40.7-40.28; it had merged this branch at 4870095 first):
+  merged as a9ded90 without conflict.
+- **Where it meets:** RAM none new (the addresses in its diff are reads of his own state). OAM matrices: the affine
+  souls take 31 - slot as round 4's; the Disc Armor's chain also takes the next slot's ((slot + 1) mod 6). Disc Armor
+  allows one disc out (its record's +8 is 1, read in the ROM) and one red soul's kind is out at a time (lane O3's
+  rule), so that matrix is free; for the mirror's slots (lane S, through the owner record) they are 17-22 the same
+  way. Kyoma Demon writes Samus's invincibility timer (gSamusData +5), which the mirror's hits also read (`mirror.c`
+  `hurt_hero`): as for any of Fusion's hits. Its sounds go through `soma_snd_soul` (its own player's group);
+  Gladiator's 0x15F is on Aria's player 1, which `sound.c` maps to no group (lane O2b found the same), so it is not
+  heard: listed for round 6. `reds.c` `any_sprite` skips the sprites a slot has hit already (about 2.5 scanlines a
+  call saved); `soma-boss-charge`'s bot passes. The logic lists no Super Missile soul by built or not, so nothing there
+  changes.
+- The suite (`make test JOBS=10`) at a9ded90: **243 unit tests OK, 325 emulator checks PASS in one run** (VERIFIED). 325
+  = 319 + `soma-reds5c`, `soma-reds5d`, `soma-reds5e` (each also `-mars-demo`).
+- `make samus-mode` SHA-1 **8fe6ccb9ad6d2dbeeb175ba323b89a010425b065**; `make demo`
+  8e0673751cb74f3f5cf0fea77b4b73d15f6a6018 (VERIFIED, built at a9ded90).
+- **The MARS budget** (65.2's runs at a9ded90, VERIFIED): unchanged, line 146, `SW_BURN` 4500 no lag, 5500 lags.
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
