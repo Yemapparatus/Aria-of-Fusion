@@ -3418,3 +3418,5 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
   (VERIFIED; lanes R, C, O and O2 together; `soma-boss-charge`, `soma-cost` and `soma-swing` among them). `make
   samus-mode` SHA-1 **7abdfba419379460666f97cd6f4f115b9c6c988c**, `make demo` c803f9c904c9b440a5b4a384631fff501e9f66db
   (VERIFIED, built at e018254).
+- **The MARS budget** (65.2's runs at 0c0d9fb, VERIFIED): unchanged, line 147, `SW_BURN` 4500 no lag, 5500 27 frames
+  off (no blue soul out in these runs; the sickles' own cost is lane O2's 50.2 above).
