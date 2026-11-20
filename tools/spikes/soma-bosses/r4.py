@@ -12,7 +12,8 @@ castle before the trip; WALK=1 has the nettori scenario hop the pillars (the Sam
 
 Scenarios: look AREA DOOR [FRAMES EVERY]; keys STEP...; yakuza [FRAMES MODE HPSET] (with HPSET, Yakuza's health set at
 its open mouth and its second phase's path logged); nettori [FRAMES MODE HPSET]; samus yakuza|nettori [FRAMES BEAMS]
-(HERO=samus: her missiles); corex [FRAMES EVERY] (the Charge Core-X: the X its shell sends out).
+(HERO=samus: her missiles); corex [FRAMES EVERY] (the Charge Core-X: the X its shell sends out); grab [MODE EVERY
+FRAMES] (Yakuza's grab, m8-soma-bosses.md 9.10: mode none, wiggle or hold; rows.json every frame held).
 """
 import json
 import os
@@ -397,7 +398,67 @@ def corex(t, out, frames="900", every="6"):
     t.shot(os.path.join(out, "end.png"))
 
 
-SCEN = {"look": look, "keys": keys, "yakuza": yakuza, "nettori": nettori, "samus": samus, "corex": corex}
+SD = 0x03001244                             # mf gSamusData: +1 pose, +3 forcedMovement, +5 invincibility, +0xF counter
+
+
+def grab(t, out, mode="none", every="4", frames="900"):
+    """Yakuza's grab (m8-soma-bosses.md 9.10). Down from door 3 to the floor; under Yakuza, A pressed until the body is
+    held (Fusion's pose 0x40, GRABBED_BY_YAKUZA; for Soma his unit's request). Then for `frames`: mode none (no input),
+    wiggle (LEFT and RIGHT in turn, one press every `every` frames, a frame each) or hold (RIGHT held). A line every
+    frame while held and 30 after: Samus's pose, counter, invincibility, forcedMovement, energy (Samus: max 999),
+    position, Yakuza's pose and y. HERO=samus for Fusion's own."""
+    eq = 0x03001310
+    samus_ = os.environ.get("HERO") == "samus"
+    B.warp(t, 0, 3)
+    B.hold(t, "LEFT", 150)
+    if samus_:
+        t.write(eq + 2, 16, 999)
+        t.write(eq, 16, 999)
+    else:
+        t.write(B.SOMA_HP, 16, 9999)
+    held = None
+    for i in range(3000):
+        y = B.find(t, YAKUZA)
+        x = B.pos(t)[0]
+        if t.read(SD + 1, 8) == 0x40 or (y and y["pose"] in (0x27, 0x28)):
+            held = i
+            break
+        kk = []
+        if y and abs(y["x"] - x) > 8:
+            kk.append("RIGHT" if y["x"] > x else "LEFT")
+        elif i % 30 < 12:
+            kk.append("A")
+        t.keys("+".join(kk) or "none")
+        t.run(1)
+    log(out, {"held_at": held, "spr": spr_line(t)})
+    if held is None:
+        return
+    rows, after, k = [], None, 0
+    for i in range(int(frames)):
+        kk = "none"
+        if mode == "wiggle" and i % int(every) == 0:
+            kk = "LEFT" if (i // int(every)) % 2 else "RIGHT"
+        elif mode == "hold":
+            kk = "RIGHT"
+        t.keys(kk)
+        t.run(1)
+        y = B.find(t, YAKUZA)
+        pose = t.read(SD + 1, 8)
+        row = [i, kk, "%02X" % pose, t.read(SD + 0xF, 8), t.read(SD + 5, 8), t.read(SD + 3, 8),
+               t.read(eq, 16) if samus_ else t.read(B.SOMA_HP, 16), B.pos(t),
+               y and "%02X" % y["pose"], y and y["y"]]
+        rows.append(row)
+        if pose != 0x40 and after is None:
+            after = i
+        if after is not None and i - after > 60:
+            break
+    with open(os.path.join(out, "rows.json"), "w") as f:
+        json.dump(rows, f)
+    log(out, {"released_at": after, "first": rows[:3], "around": rows[max(0, (after or 0) - 3):(after or 0) + 6],
+              "last": rows[-2:]})
+
+
+SCEN = {"look": look, "keys": keys, "yakuza": yakuza, "nettori": nettori, "samus": samus, "corex": corex, "grab": grab}
 
 
 def main():

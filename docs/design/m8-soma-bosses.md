@@ -467,7 +467,7 @@ Lane B of round 4 (`m8-orchestration.md` 12, the lead's round-4 notes in `00-lea
 Nettori), B5 (the `heavy` mutation key), the lead's "Require a heavy weapon before Mega X" and "add core-x weapon
 spawning x". Measured in the playtest image as `make samus-mode` builds it (8's set-up: rooms by warp, the double jump
 poked, HP 9999 once a fight starts, the Broadsword equipped in the castle). Spike `tools/spikes/soma-bosses/r4.py`
-(scenarios `look`, `keys`, `yakuza`, `nettori`, `samus` with `HERO=samus` for her own fight, `corex`; outputs in
+(scenarios `look`, `keys`, `yakuza`, `nettori`, `samus` with `HERO=samus` for her own fight, `corex`, `grab`; outputs in
 `build/soma-bosses/r4-<tag>/`, removed with the lane's images).
 
 ### 9.1 In short
@@ -515,9 +515,10 @@ Checks `soma-boss-yakuza`, `soma-boss-nettori` (new), steps added to `soma-boss-
   (an image from a seed with every heavy weapon of those rows traded for a sword: the Whip Sword at room 9, the Knife
   elsewhere): the logic finds none and the spot gives the Whip Sword (class 0); fails (VERIFIED). Unit tests:
   `tools/tests/test_soma_logic.py` (ten: the deal's order, the kit, the rule met and broken, the room walk).
-- **For the lead:** since `m8-soma-mode.md` 58 ("Make it vulnerable to any weapon") every weapon of his hurts Mega-X as
-  a charged beam (`boss.c` `boss_any_weapon`); a heavy weapon differs there only by its figure. Whether "Require a
-  heavy weapon before Mega X" also means taking the any-weapon rule back is the lead's: both stand as built.
+- **Answered (the lead, 2026-11-19, `00-lead-directives.md` "round 4's lane questions": "Keep both"):** since
+  `m8-soma-mode.md` 58 ("Make it vulnerable to any weapon") every weapon of his hurts Mega-X as a charged beam
+  (`boss.c` `boss_any_weapon`); a heavy weapon differs there only by its figure. The question was whether "Require a
+  heavy weapon before Mega X" also takes the any-weapon rule back: it does not. Both stand as built; nothing changed.
 
 ### 9.3 A Core-X's shell sends out an X at his weapon, as at Samus's beam
 
@@ -547,13 +548,9 @@ Checks `soma-boss-yakuza`, `soma-boss-nettori` (new), steps added to `soma-boss-
   frame, so a jump rises 13 px and stops (VERIFIED, spike `n5`: x pinned at 546-548, never above y 1350, his HP falling
   15 at a time). Samus jumps out. The repair touches the same re-seed as lane E's "position reset at vertical room
   changes".
-- **Yakuza's grab is dropped** (the lead's to decide): Fusion's grab (`SSC_YAKUZA_CAN_GRAB`: Samus's pose 0x40; read
-  in mf `yakuza.c`, `sprite_util.c`, `samus.c`) pulls her up, holds her 60 frames and slams her (5 x 30, a hurt), its
-  hold draining her; wiggling LEFT and RIGHT frees her (a count +11 at each change, -1 a frame, out at 128). His unit
-  drops the request (`soma_set_pose`), Yakuza sees no grab and lets go, and grabs again while he stays under it: poses
-  1, 0x2F, 0x30, 9, 0xA and again, about every 50 frames, without opening its mouth (VERIFIED, spike `y2`, 5,000
-  frames). Walking out from under it ends it; the checks' bot keeps away. To build as Zazabi's (`m8-soma-mode.md` 59)
-  with her wiggle, or to keep dropped: **for the lead**.
+- **Yakuza's grab was dropped** (answered and built: 9.10): His unit dropped the request (`soma_set_pose`), Yakuza saw
+  no grab and let go, and grabbed again while he stayed under it: poses 1, 0x2F, 0x30, 9, 0xA and again, about every
+  50 frames, without opening its mouth (VERIFIED, spike `y2`, 5,000 frames). The lead answered "Hold, wiggle free".
 
 ### 9.5 The fights at full health (for the lead's balance)
 
@@ -588,7 +585,8 @@ his red souls' strength are the lead's ("I'll take notes on it as I play").
 
 ### 9.7 RAM, patch sites, tiles
 
-No new RAM: `struct Fx` +0xA (unused until now, lane B's) counts the shells his attacks met (`m3-heroes.md` 6). No
+No new RAM for 9.2-9.6: `struct Fx` +0xA (unused until now, lane B's) counts the shells his attacks met
+(`m3-heroes.md` 6). Yakuza's grab (9.10) takes `struct Yg`, 0x030066C8-0x030066CF, from lane B's unused reserve. No
 patch site, OBJ tiles, palette row or symbol.
 
 ### 9.8 Next
@@ -599,7 +597,7 @@ the Giant Ghost; mf `ridley.c` answers a timer of 16). Nightmare (0xCE) and Ridl
 fought; the Wave Core-X (0x59) is on it.
 
 
-### 9.9 State at the commit
+### 9.9 State at the first commit (68be6bb)
 
 - `make test JOBS=10` in the lane's worktree, run beside another lane's suite (load average about 37): 211 unit tests OK
   (the ten of `tests/test_soma_logic.py` new); 250 of 252 emulator checks PASS. `soma-weapon-gfx-mars-demo` FAILS, the
@@ -610,3 +608,94 @@ fought; the Wave Core-X (0x59) is on it.
   `heavy` FAILS it and both new checks, `place` FAILS it).
 - `make samus-mode` SHA-1 32cefd164ee7dbd2f78b94431f1512665cbf47be. Nobody has played this image.
 - The lane's images and outputs under `build/` are removed after the commit.
+
+### 9.10 Yakuza's grab: held, and his wiggle frees him (the lead, 2026-11-19: "Hold, wiggle free")
+
+The lead's answer to 9.4 (`00-lead-directives.md`, "round 4's lane questions: Yakuza's grab, Mega-X, Bomber Armor's
+blast, the canister's size"): Yakuza's grab holds Soma as Zazabi's does (`m8-soma-mode.md` 59), and he escapes it with
+Samus's wiggle.
+
+**Fusion's grab, read** (mf `sprite_util.c` `SSC_YAKUZA_CAN_GRAB`, `yakuza.c`, `samus.c` `SamusGrabbedByYakuza`):
+Yakuza's legs meeting the hero from below (`SPRITE_COLLISION_FLAG_ON_BOTTOM`) ask `SPOSE_GRABBED_BY_YAKUZA` (0x40) and
+put Yakuza in pose 0x27. While her pose is 0x40, Yakuza writes her place every frame (its x, 3 blocks, 192 sub-pixels,
+under it: `YakuzaUpdateGrabbedSamus`) and drains her (`SpriteUtilTakeConstantDamageFromYakuza`: its contact damage / 10,
+3, every 16 frames). It goes 0x28 (grabbed), 0x2A (pulls up to row 16), 0x2C (60 frames high), 0x2E (slams down: when
+the floor meets her, `SpriteUtilTakeDamageFromYakuzaSlamming`, 5 x 30 = 150 and a hurt request), 0x2F and 0x30 (lets
+go), 9 and 0xA (back to its rounds, able to grab again when 0xA ends). Any frame her pose is not 0x40, Yakuza lets go
+(0x2F). Her side: each newly pressed LEFT or RIGHT adds 11 to `gSamusData.counter` and turns her that way; any other
+frame takes 1 off it; when it is over 128 at the start of her frame she is let go in mid-air with 48 frames of
+invincibility.
+
+**Measured with Samus** (spike `r4.py grab` with `HERO=samus`, the playtest image; VERIFIED):
+
+| Her input while held | Held | How it ends |
+|---|---|---|
+| none | 336 frames: 0x28 29, 0x2A 200 (her y 1987 to 1215), 0x2C 60, 0x2E 47 | the slam at the floor: energy 801 to 651 (150), pose 0x11 (hurt), invincibility 48; 63 drained before it (21 x 3) |
+| RIGHT held | 336 frames, as none | the same: a held key counts once (the counter reached 11) |
+| LEFT/RIGHT in turn, a press every 2 frames | 25 frames | let go in mid-air (pose 4), invincibility 47 the frame after, counter 0; Yakuza 0x2F at once |
+| the same, every 4 frames | 61 frames | the same (counter 131 the frame before) |
+| the same, every 8 frames | 241 frames (held high) | the same; she falls from row 16 |
+
+**Built** (`soma.c`, beside Zazabi's grab; `struct Yg`): `soma_set_pose` honours 0x40 (not while dying or held by
+Zazabi): his attack, the bat, a ladder and the Hippogryph are ended as for Zazabi's, Fusion's pose 0x40 is kept so
+Yakuza goes on as with Samus. While held, `yak_held` runs instead of his frame: Samus's handler, the same numbers
+(`YAK_FREE` 128, `YAK_PRESS` 11, `YAK_IFRAMES` 48, read from `SamusGrabbedByYakuza`), on Fusion's own newly pressed
+keys; he is put where Yakuza puts the body and faces the way he last pressed. Free: in mid-air where he was held,
+Fusion's pose 4 (Yakuza lets go), Fusion's invincibility timer 48. Yakuza's drain is charged to his HP by life.c's
+drain rule (`m8-soma-mode.md` 58); the slam's hurt request ends the hold and goes on as his ordinary hurt (his HP by
+`soma_drain_cost`, Aria's air knockback); his death the same way. No other request moves him while held. If Fusion's
+pose is no longer 0x40 when his frame begins (Samus's code ran the body in between, as after a swap), the hold ends;
+if she is still held, he goes on held (built for the swap rule; no swap during a hold was run: ASSUMED to work). Nothing is
+drawn of his own for it: held, he is drawn in his mid-air frame (INFERRED from `soma_gfx.c`: not grounded, no attack).
+
+**Measured with Soma** (spike `r4.py grab`, the same image; VERIFIED):
+
+| His input while held | Held | How it ends |
+|---|---|---|
+| LEFT/RIGHT in turn, a press every 4 frames | 61 frames, as Samus | let go in mid-air, invincibility 47 the frame after, Yakuza 0x2F at once; 4 HP drained |
+| none | 338 frames (Samus 336: Yakuza grabbed him 6 sub-pixels lower), the same poses | the slam at the floor: 48 HP (Fusion's 150 on his scale); 18 HP drained before it; his air knockback, then he lands |
+
+**Check step** `soma-boss-yakuza` `grab`, before phase 1: under Yakuza with a jump every 30 frames until its legs
+grab him (Yakuza's 0x27 or 0x28); held with LEFT and RIGHT pressed in turn every 4 frames: Fusion's pose 0x40 kept,
+his place Yakuza's own (its x, 192 under its place of the frame before, which it writes before it moves), lifted
+(0x2A), freed in 50 to 70 frames (measured 61) with 45 or more frames of invincibility, Yakuza letting go. Then
+grabbed again and left alone: lifted, held high and slammed (0x2A, 0x2C, 0x2E; 300 frames or more, measured 307 from
+the grab's first frame seen), the slam's hurt 30 HP or more (measured 45) at the floor; `struct Yg` two grabs, one
+wiggle, one slam. Phase 1's bot wiggles too if a grab catches him. **Mutation** `grab`
+(`SOMA_MUT_YAKUZA_GRAB_DROP`: the request dropped, as before): his unit drops the request at the same frame of the
+step as the normal image's grab (504), Yakuza goes 0x27, 0x28 and 0x2F inside one sprite update, he is never held
+(held 0); fails at the step (VERIFIED). The step finds a dropped grab by his unit's record of dropped requests
+(`SomaState` +0x3A, the last +0x3B: 0x40).
+
+**Phase 2's bot, rewritten.** The step moved the fight's timing, and the old phase-2 bot (swing once it falls low) then
+went 4,000 frames without a hit: his blade was live 89 frames, each while Yakuza rose spun and immune (VERIFIED, a
+logged run). Yakuza's legless body (mf `YakuzaPhase2`, read) falls hittable with a box 2 blocks over its middle and 1
+under, and bounces at the floor or, at random, from up to 5 blocks over it; his standing Broadsword's box is live from
+4 frames after B and reaches about 230 sub-pixels over his feet. The bot now stands facing where it will be 5 frames
+on and presses B as it falls toward that window (its middle under 420 over his feet, within 160 across): two hits in
+324 frames; under the `grab` mutation's different timing, two in 2,061 (VERIFIED, both runs).
+
+**The stun timer's frame-after reading.** A hit of more than 3 sets 17 and Fusion counts it down once a frame in
+`SpriteUpdate` (mf `sprite.c`, read). The checks read it the frame after the health fell, and had wanted 16 (Samus's
+missile's). With the timings this step brings, a hit of his read 15 in phase 2, and in phase 1 of the `grab`
+mutation's run; in the suite at this commit, Nettori's second hit read 15 too (it read 16 before soma.c changed);
+under mutation `r4` a hit of 3 reads 8 and 7 by turns (VERIFIED). Why one hit reads one less than
+another is not settled (where in the frame his hit lands against Fusion's sprite update, or a lag frame: INFERRED
+causes, not measured). `soma-boss-yakuza` and `soma-boss-nettori` now take 16 or 15 (`STUN17`), which still tells 17
+from 9.
+
+**RAM:** `struct Yg` at 0x030066C8-0x030066CF (lane B's reserve; `m3-heroes.md` 6): +0 held, +1 grabs, +2 wiggled
+free, +3 let go by the slam (or his death), +4 Fusion's counter, +5 presses this hold, +6 u16 frames this hold.
+
+**State at the second commit** (VERIFIED, each run here):
+
+- `make test JOBS=10` in the lane's worktree, beside two other lanes' suites: 211 unit tests OK; 251 of 252 emulator
+  checks PASS; `soma-weapon-gfx-mars-demo` FAILS, the known failure of `m8-soma-mode.md` 58.2.
+- `soma-boss-yakuza` PASS: grabbed 504 frames after Yakuza came; wiggled free 61 frames in (invincibility 46 two frames
+  after, Yakuza 0x30); grabbed again 6 frames after it could, slammed 307 frames in at y 1972 (the hold high at
+  1213): 45 HP, 19 drained before; `struct Yg` 2 grabs, 1 wiggle, 1 slam. Phase 1 two hits (15, timer 16), phase 2
+  two in 324 frames, the core absorbed. Mutation `grab` FAILS it at the step (held 0); `r4` FAILS it at phase 1 (3 a
+  hit, timer 8 or 7), its grab step passing.
+- `make samus-mode` SHA-1 5e21ed17b22430d164b11fbe2a1b264a23ae702e. Nobody has played this image.
+- The lane's images and outputs under `build/` are removed after the commit.
+

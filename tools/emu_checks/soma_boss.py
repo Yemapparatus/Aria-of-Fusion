@@ -74,15 +74,22 @@ soma-boss-wide     Sector 3 room 25 through door 50. Down to the scientist; his 
 Round 4 (m8-soma-bosses.md 9), the same image and set-up, the Broadsword equipped in the castle:
 soma-boss-yakuza   Main Deck room 86 through door 3, down to the arena's floor; Yakuza comes. Phase 1 (health set to
             500 + two of his hits - 1 at its first open mouth): under the open mouth a jump, the double jump and a heavy
-            swing; every hit 4 or more, the stun timer 16 the frame after (Samus's missile's, measured) and its eye
-            opened (mf YakuzaPartEyeIdle), boss.c counting them; it hurt him; its legs fall. Phase 2 (health set to two
-            hits): swings as it comes down; it dies. The Space Jump Core-X's shell (set to 30) broken by spears; a
-            double jump from under the core absorbs it: Hippogryph, the box, MARS bit 14; he moves after.
+            swing; every hit 4 or more, the stun timer 16 or 15 the frame after (STUN17; Samus's missile's 16,
+            measured), its eye opened (mf YakuzaPartEyeIdle), boss.c counting them; it hurt him; its legs fall.
+            Phase 2 (health set to two hits): swings timed to its fall (9.10); it dies. The Space Jump Core-X's shell
+            (set to 30) broken by spears; a double jump from under the core absorbs it: Hippogryph, the box, MARS bit
+            14; he moves after.
 soma-boss-nettori  Sector 2 room 22 through door 51, put on the pillar before Nettori (the hall's Samus Eater pits hold
             him: m8-soma-bosses.md 9.4). Health set to three of his hits: heavy swings, each 4 or more with the timer
-            16 after, boss.c counting them; it hurt him; it dies. The Plasma Core-X's eye (set to 50) killed by spears;
-            under the core, a double jump: Joyeuse, the box, MARS bit 15; he moves after.
-            Mutation SOMA_BOSS_MUTATE=r4 (SOMA_MUT_BOSS_R4: both off boss.c's list): 3 a hit, timer 8, no eye.
+            16 or 15 after, boss.c counting them; it hurt him; it dies. The Plasma Core-X's eye (set to 50) killed by
+            spears; under the core, a double jump: Joyeuse, the box, MARS bit 15; he moves after.
+            Mutation SOMA_BOSS_MUTATE=r4 (SOMA_MUT_BOSS_R4: both off boss.c's list): 3 a hit, timer 8 or 7, no eye.
+soma-boss-yakuza, step grab (9.10; the lead: "Hold, wiggle free"), before phase 1: under Yakuza with jumps until its
+            legs grab him; Fusion's pose GRABBED_BY_YAKUZA kept, his place under Yakuza's each frame, lifted; LEFT and
+            RIGHT pressed in turn every 4 frames free him in 50-70 frames (Samus: 61, measured) with 45 or more
+            frames of invincibility, Yakuza letting go. Grabbed again and left alone: lifted, held high, slammed
+            (300 frames or more; Samus 336), the slam a hurt of 30 HP or more at the floor; soma.c struct Yg reads two
+            grabs, one wiggle, one slam. Mutation grab (SOMA_MUT_YAKUZA_GRAB_DROP: the request dropped, as before).
 soma-boss-charge, step xspawn (9.3): once the Core-X forms, his Knife at its shell (which it cannot hurt) sends out an
             X parasite where the shell is, as each shot of Samus's beam does (measured). Mutation corex
             (SOMA_MUT_CORE_X_NO_X).
@@ -982,6 +989,12 @@ MAJOR_NETTORI = 15                      # MARS MajorLocation_Nettori
 NETTORI_PILLAR = (1010, 1279)           # room 2/22: the two-block pillar before Nettori (blocks 15-16, row 20)
 
 
+# A hit of more than 3 sets a sprite's stun timer to 17 (mf ProjecileDealDamage), one of 3 to 9. Fusion counts it down
+# once a frame in SpriteUpdate (mf sprite.c, read); the frame after a hit of his reads 16 or, at times in the same
+# fight, 15 (measured in phase 1 of soma-boss-yakuza under different timings; a hit of 3 reads 8 or 7 the same way).
+STUN17 = (15, 16)
+
+
 def his_hit(t):
     """What one landed heavy swing of his takes from a boss: his ATK (combat.c struct Bal +0) over the boss scale."""
     return t.read(0x030064D4, 16) // numbers_k("BOSS_DMG_OUT_K")
@@ -1016,12 +1029,17 @@ def yakuza_eye_open(t):
 
 
 def yakuza2_bot(t, target, frames):
-    """Yakuza's second phase (measured): it jumps from the floor (its middle about 140 sub-pixels over it) to about 400
-    to 450 higher, spinning and immune on the way up, and comes down hittable, 9 to 16 sub-pixels a frame across. He
-    follows it, faces it, and swings (B, a fresh press) while it falls hittable within 200 across and its middle is
-    lower than 320 over his feet; with it falling higher than that and near, a jump and the double jump with the
-    swing at the jump's top. Returns the frames taken or None."""
-    jump_t, prev = -1, None
+    """Yakuza's second phase (mf YakuzaPhase2, read; measured): it bounces, rising spun and immune (its box 2 blocks
+    each way), then falls hittable (its box 2 blocks over its middle, 1 under and 1 each side) toward the hero at its
+    bounce, 1 to 16 sub-pixels a frame across; it bounces at the floor (its middle 127 over his feet) or, at random,
+    from up to 5 blocks over it. His standing heavy swing's box comes live 4 frames after B and reaches about 230 over
+    his feet, so a hit wants it falling below about 1,690 (his feet 1,983) with the blade already out. He stands,
+    faces it, and presses B (a fresh press, not during a swing) as it falls toward that window: its middle less than
+    420 over his feet, in front of him within 160 across where it will be 5 frames on; the blade is out for the 16
+    frames after. Far from it, he walks closer. Returns the frames taken or None. (Until round 4's grab step the bot
+    swung only once it was low; the step moved the fight's timing and that bot then went 4,000 frames without a hit:
+    m8-soma-bosses.md 9.10.)"""
+    prev = None
     for i in range(frames):
         tg = target()
         if tg is None:
@@ -1029,35 +1047,128 @@ def yakuza2_bot(t, target, frames):
             return i
         x, y = pos(t)
         right = bool(t.read(F_DIR, 16) & 0x10)
+        vx = tg["x"] - prev["x"] if prev else 0
         falling = prev is not None and tg["y"] > prev["y"]
         prev = tg
-        dx = tg["x"] - x
+        ahead = tg["x"] + 5 * vx - x
+        swinging = t.read(0x03006000 + 0x1A, 8)          # SomaState +0x1A: attack frames left
         kk = []
-        if jump_t >= 0:
-            jump_t += 1
-            if abs(dx) > 16:
-                kk.append("RIGHT" if dx > 0 else "LEFT")
-            if jump_t < 14 or 18 <= jump_t < 34:
-                kk.append("A")
-            if 20 <= jump_t < 23:
+        if swinging:
+            pass
+        elif (ahead > 0) != right and abs(ahead) > 24:
+            kk.append("RIGHT" if ahead > 0 else "LEFT")
+        elif not tg["pr"] & 0x40 and falling and abs(ahead) < 160 and y - tg["y"] < 420:
+            if i % 2 == 0:
                 kk.append("B")
-            if jump_t > 30 and t.read(0x03006002, 8):
-                jump_t = -1
-        elif (dx > 0) != right and abs(dx) > 24:
-            kk.append("RIGHT" if dx > 0 else "LEFT")
-        elif not tg["pr"] & 0x40 and falling and abs(dx) < 200:
-            if y - tg["y"] < 320:
-                if i % 6 < 2:
-                    kk.append("B")
-            elif abs(dx) < 96 and y - tg["y"] < 480 and t.read(0x03006002, 8):
-                jump_t = 0
-                kk.append("A")
-        elif abs(dx) > 120:
-            kk.append("RIGHT" if dx > 0 else "LEFT")
+        elif abs(tg["x"] - x) > 260 and not falling:
+            kk.append("RIGHT" if tg["x"] > x else "LEFT")
         t.keys("+".join(kk) or "none")
         t.run(1)
     t.keys("none")
     return None
+
+
+YG = 0x030066C8                         # soma.c struct Yg: +0 held, +1 grabs, +2 wiggled free, +3 slams, +4 count
+F_INV = 0x03001249                      # mf gSamusData.invincibilityTimer
+P_GRABBED_Y = 0x40                      # mf SPOSE_GRABBED_BY_YAKUZA
+Y_HELD = (0x28, 0x2A, 0x2C, 0x2E)       # mf yakuza.c: grabbed, pulling up, holding high, slamming
+Y_LETGO = (0x2F, 0x30)                  # releasing
+
+
+def wiggle(i, every=4):
+    """Fusion's escape from Yakuza (mf SamusGrabbedByYakuza): LEFT and RIGHT pressed in turn, one every `every`."""
+    return ("LEFT" if (i // every) % 2 else "RIGHT") if i % every == 0 else "none"
+
+
+def yakuza_grabbed(t, frames=1500):
+    """Under Yakuza with A (a jump every 30 frames) until its legs grab: Yakuza's own grab poses (0x27, then 0x28), or
+    the request dropped by his unit (SomaState +0x3A dropped requests, +0x3B the last: 0x40), where Yakuza goes 0x27,
+    0x28 and 0x2F inside one sprite update. The frames taken or None."""
+    d0 = t.read(SOMA_DROPPED, 8)
+    for i in range(frames):
+        y = find(t, YAKUZA)
+        if (y and y["pose"] in (0x27, 0x28)) or (t.read(SOMA_DROPPED, 8) != d0
+                                               and t.read(SOMA_DROPPED + 1, 8) == P_GRABBED_Y):
+            t.keys("none")
+            return i
+        x = pos(t)[0]
+        kk = []
+        if y and abs(y["x"] - x) > 8:
+            kk.append("RIGHT" if y["x"] > x else "LEFT")
+        elif i % 30 < 12:
+            kk.append("A")
+        t.keys("+".join(kk) or "none")
+        t.run(1)
+    t.keys("none")
+    return None
+
+
+def yakuza_hold(t, keys, frames):
+    """Held by Yakuza: keys(i) each frame for up to `frames` while Fusion's pose is GRABBED_BY_YAKUZA. Each frame: his
+    place against Yakuza's (its x, 3 blocks, 192, under it: mf YakuzaUpdateGrabbedSamus) and Yakuza's poses; the frame
+    he was let go, with the invincibility, his HP and Yakuza's pose the frame after."""
+    h = {"held": 0, "off": [], "poses": [], "hp0": t.read(SOMA_HP, 16), "top": 9999}
+    y = find(t, YAKUZA)
+    for i in range(frames):
+        y0 = y                          # it writes his place, then moves itself: its place the frame before
+        t.keys(keys(i))
+        t.run(1)
+        y = find(t, YAKUZA)
+        if y and (not h["poses"] or h["poses"][-1] != "%02X" % y["pose"]):
+            h["poses"].append("%02X" % y["pose"])
+        x, my = pos(t)
+        if t.read(F_POSE, 8) != P_GRABBED_Y:
+            hp1 = t.read(SOMA_HP, 16)
+            t.keys("none")
+            t.run(1)
+            y = find(t, YAKUZA)
+            h.update(freed_at=i, inv=t.read(F_INV, 8), hp_before=h.get("hp_held"), hp_at=hp1,
+                     hp_after=t.read(SOMA_HP, 16), yakuza_after=y["pose"] if y else None, at=[x, my])
+            return h
+        h["hp_held"] = t.read(SOMA_HP, 16)
+        h["held"] += 1
+        h["top"] = min(h["top"], my)
+        if y0 and (x != y0["x"] or my != y0["y"] + 192) and len(h["off"]) < 6:
+            h["off"].append([i, x, my, y0["x"], y0["y"]])
+    t.keys("none")
+    h["freed_at"] = None
+    return h
+
+
+def yakuza_grab(t, want, r):
+    """Step grab (the lead, 2026-11-19: "Hold, wiggle free"; m8-soma-bosses.md 9.10). Grabbed once and wiggled free as
+    Samus (presses every 4 frames: she is let go 61 frames after the grab, measured), then grabbed again and left:
+    lifted, held high and slammed as Samus (336 frames, 150 energy and a hurt). Under SOMA_MUT_YAKUZA_GRAB_DROP his
+    unit drops the request and Yakuza lets go at once."""
+    g = r["grab"] = {"yg0": list(t.mem(YG, 4))}
+    g["grabbed_after"] = yakuza_grabbed(t)
+    want(g["grabbed_after"] is not None, "grab: Yakuza's legs did not grab him in 1,500 frames: %r", find(t, YAKUZA))
+    if g["grabbed_after"] is None:
+        return
+    w = g["wiggle"] = yakuza_hold(t, wiggle, 200)
+    want(w["held"] >= 30 and "2A" in w["poses"] and not w["off"],
+         "grab: Yakuza did not hold him (Fusion's pose 0x40 kept, his place under its own) and lift him: %r", w)
+    want(w["freed_at"] is not None and 50 <= w["freed_at"] <= 70,
+         "grab: his wiggle (a press every 4 frames) did not free him as Samus's does (61 frames): %r", w)
+    want(w.get("inv", 0) >= 45 and w.get("yakuza_after") in Y_LETGO,
+         "grab: freed without Samus's 48 frames of invincibility, or Yakuza did not let go: %r", w)
+    for i in range(400):                 # it lets go (0x2F, 0x30), lands (9, 0xA) and grabs again from pose 1 on
+        t.run(1)
+        y = find(t, YAKUZA)
+        if y and y["pose"] not in Y_LETGO + (9, 0x0A):
+            break
+    g["regrabbed_after"] = yakuza_grabbed(t)
+    want(g["regrabbed_after"] is not None, "grab: no second grab: %r", find(t, YAKUZA))
+    if g["regrabbed_after"] is None:
+        return
+    s = g["slam"] = yakuza_hold(t, lambda i: "none", 600)
+    yg = g["yg"] = list(t.mem(YG, 4))
+    want(s["freed_at"] is not None and s["held"] >= 300 and all(p in s["poses"] for p in ("2A", "2C", "2E"))
+         and not s["off"], "grab: left alone, Yakuza did not lift, hold and slam him as Samus (336 frames): %r", s)
+    want((s.get("hp_before") or 0) - s.get("hp_at", 0) >= 30 and s.get("at", [0, 0])[1] > s["top"] + 600,
+         "grab: the slam did not hurt him at the floor: %r", s)
+    want(yg[1] - g["yg0"][1] == 2 and yg[2] - g["yg0"][2] == 1 and yg[3] - g["yg0"][3] == 1 and yg[0] == 0,
+         "grab: soma.c struct Yg does not read two grabs, one wiggle, one slam: %r", g)
 
 
 def yakuza(t, want, r, out):
@@ -1084,6 +1195,8 @@ def yakuza(t, want, r, out):
         return
     dmg = his_hit(t)
     t.write(SOMA_HP, 16, 9999)          # m8 49: the fight measures what each does to the other, not his survival
+    yakuza_grab(t, want, r)
+    t.write(SOMA_HP, 16, 9999)
     me, hh = {"hp": None}, {"steps": [], "last": None}
     b0, d0 = t.read(BOSS + 8, 16), t.read(SOMA_DROPPED, 16) & 0xFF
     # Phase 1: Yakuza clings to the ceiling and opens its mouth (not immune from pose 0x31 to 0x1D) about 100 px over
@@ -1105,7 +1218,10 @@ def yakuza(t, want, r, out):
             hh["last"], set1 = 500 + 2 * dmg - 1, True
         x = pos(t)[0]
         kk = []
-        if jump_t >= 0:
+        if t.read(F_POSE, 8) == P_GRABBED_Y:    # caught by its legs after all: wiggle free (step grab's rule)
+            jump_t, cross = -1, 0
+            kk.append(wiggle(i))
+        elif jump_t >= 0:
             jump_t += 1
             if abs(y["x"] - x) > 16:
                 kk.append("RIGHT" if y["x"] > x else "LEFT")
@@ -1137,7 +1253,7 @@ def yakuza(t, want, r, out):
                         "grabs_dropped": ((t.read(SOMA_DROPPED, 16) & 0xFF) - d0) & 0xFF}
     t.shot(os.path.join(out, "yakuza-1-phase1.png"))
     want(phase2 is not None, "phase 1: Yakuza did not lose its legs within 6,000 frames of his jumps: %r", p1)
-    want(len(p1["steps"]) >= 2 and all(st["took"] >= 4 and st.get("isft_after") == 16 for st in p1["steps"]),
+    want(len(p1["steps"]) >= 2 and all(st["took"] >= 4 and st.get("isft_after") in STUN17 for st in p1["steps"]),
          "phase 1: a hit took less than 4 or did not set the stun timer 17 (the boss scale): %r", p1["steps"])
     want(p1["steps"] and all(st.get("reaction") for st in p1["steps"]),
          "phase 1: Yakuza's eye did not open at a hit, as at Samus's missile: %r", p1["steps"])
@@ -1166,7 +1282,7 @@ def yakuza(t, want, r, out):
     # dead: mf YakuzaPhase2DyingInit puts its health back to 1 for its death (poses 0x47-0x4A), then the Core-X
     want(took is not None and (int(p2["pose"], 16) in (0x47, 0x48, 0x49, 0x4A) or find(t, SJ_CORE) is not None),
          "phase 2: Yakuza outlived 4,000 frames of his swings: %r", p2)
-    want(p2["steps"] and all(st["took"] >= 4 and st.get("isft_after") == 16 for st in p2["steps"][:-1]),
+    want(p2["steps"] and all(st["took"] >= 4 and st.get("isft_after") in STUN17 for st in p2["steps"][:-1]),
          "phase 2: a hit took less than 4 or did not set the stun timer 17: %r", p2["steps"])
     want(p2["boss_hits"] >= len(p2["steps"]), "phase 2: boss.c did not count his hits as a boss's: %r", p2)
     # Its Core-X: the Space Jump core (0x47) in its shell (secondary 0x61, 240 HP, weak to missiles); his spears. The
@@ -1256,7 +1372,7 @@ def nettori(t, want, r, out):
                       "his_falls": me.get("falls", [])[:12]}
     t.shot(os.path.join(out, "nettori-1-fight.png"))
     want(took is not None, "fight: Nettori outlived 3,000 frames of his heavy swings: %r", f)
-    want(f["steps"] and all(st["took"] >= 4 and st.get("isft_after") == 16 for st in f["steps"][:-1]),
+    want(f["steps"] and all(st["took"] >= 4 and st.get("isft_after") in STUN17 for st in f["steps"][:-1]),
          "fight: a hit took less than 4 or did not set the stun timer 17 (the boss scale): %r", f["steps"])
     want(f["boss_hits"] >= len(f["steps"]), "fight: boss.c did not count his hits as a boss's: %r", f)
     want(f["his_falls"], "fight: Nettori never hurt him")
@@ -1449,7 +1565,8 @@ def run(check, which, mut_define, pickups=False):
 
 
 MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS_R3", "heavy": "SOMA_MUT_HEAVY_BEAM",
-       "red": "SOMA_MUT_RED_OLD", "r4": "SOMA_MUT_BOSS_R4", "corex": "SOMA_MUT_CORE_X_NO_X"}
+       "red": "SOMA_MUT_RED_OLD", "r4": "SOMA_MUT_BOSS_R4", "corex": "SOMA_MUT_CORE_X_NO_X",
+       "grab": "SOMA_MUT_YAKUZA_GRAB_DROP"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):

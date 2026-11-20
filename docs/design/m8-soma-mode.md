@@ -218,8 +218,10 @@ hurts it; the Charge Core-X gives a sword: a question for the lead (8.3).
 **Round 4 (2026-11-19, lane B, `m8-soma-bosses.md` 9):** Yakuza and Nettori fought and won as Soma, each on boss.c's
 list and measured against Samus's own fight (her missile 10, stun timer 16 after); his weapon at a Core-X's shell sends
 out an X as her beam does; the lead's "Require a heavy weapon before Mega X" is a rule of `tools/soma_logic.py`, met by
-the placement (the Broadsword at Sector 2 room 9, among six rows), with `soma-boss-megax` taking it at its spot.
-Nightmare, the Wave Core-X and Ridley are next (9.8).
+the placement (the Broadsword at Sector 2 room 9, among six rows), with `soma-boss-megax` taking it at its spot; any
+weapon still hurts Mega-X (the lead: "Keep both"). Yakuza's grab holds him and Samus's wiggle frees him (the lead:
+"Hold, wiggle free"; 9.10): LEFT and RIGHT pressed in turn, her numbers. Nightmare, the Wave Core-X and Ridley are next
+(9.8).
 
 ## 8. The pieces, once the plan is approved
 

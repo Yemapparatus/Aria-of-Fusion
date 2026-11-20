@@ -1311,6 +1311,34 @@ struct Zaz {                /* at 0x03006790 */
 #define GUARD_BLUE (*(volatile u8 *)0x030061C5)     /* +1 the blue soul equipped */
 #define BLUE_BUER 4
 #define SPOSE_GRABBED_BY_ZAZABI 0x3C
+
+/* ---- Round 4: Yakuza's grab (the lead, 2026-11-19: "Hold, wiggle free"; 00-lead-directives.md "round 4's lane
+ * questions"; m8-soma-bosses.md 9.10) ----
+ * Fusion (mf sprite_util.c SSC_YAKUZA_CAN_GRAB, yakuza.c, samus.c SamusGrabbedByYakuza, read; measured with Samus,
+ * m8-soma-bosses.md 9.10): Yakuza's legs meeting the body from below ask SPOSE_GRABBED_BY_YAKUZA; Yakuza then writes
+ * her place every frame (its x, 3 blocks under it), lifts her for 200 frames, holds her high for 60, slams her down (150
+ * energy and a hurt request when the floor meets her) and lets go; 3 energy every 16 frames all the while. Her way out:
+ * each newly pressed LEFT or RIGHT adds 11 to a counter (and turns her that way), each other frame takes 1 off; once
+ * it is over 128 she is let go in mid-air with 48 frames of invincibility, and Yakuza, seeing her pose change, lets go.
+ * Here the request is honoured and the same rule frees him: held where Yakuza puts him, Fusion's pose kept so Yakuza
+ * goes on as with Samus; its drain is charged to his HP by life.c's rule (m8-soma-mode.md 58) and the slam's hurt by
+ * his ordinary hurt, which also ends the hold. Before round 4's answer the request was dropped, and Yakuza grabbed and
+ * let go every 50 frames or so while he stood under it. State at 0x030066C8-0x030066CF (lane B's reserve,
+ * m3-heroes.md 6). */
+struct Yg {                 /* at 0x030066C8 */
+    u8 on;                  /* +0 held */
+    u8 grabs;               /* +1 grabs */
+    u8 frees;               /* +2 wiggled free */
+    u8 slams;               /* +3 let go by the slam's hurt (or his death) */
+    u8 count;               /* +4 Fusion's wiggle counter (gSamusData.counter in SamusGrabbedByYakuza) */
+    u8 presses;             /* +5 LEFT or RIGHT presses counted this hold */
+    u16 frames;             /* +6 frames held this hold */
+};
+#define YG (*(volatile struct Yg *)0x030066C8)
+#define SPOSE_GRABBED_BY_YAKUZA 0x40
+#define YAK_FREE 128                /* mf SamusGrabbedByYakuza: CONVERT_SECONDS(2.f + 2.f / 15) */
+#define YAK_PRESS 11                /* CONVERT_SECONDS(1.f / 6 + 1.f / 60) a press */
+#define YAK_IFRAMES 48              /* TWO_THIRD_SECOND + CONVERT_SECONDS(2.f / 15) */
 #define FORCED_BOMB_RIGHT 10
 #define FORCED_BOMB_LEFT 12
 #define BAT_V 2048                  /* 2 px a frame */
@@ -1665,6 +1693,45 @@ static u32 zaz_held(volatile struct SamusData *d)
     return SPOSE_NONE;
 }
 
+/* One frame held by Yakuza (soma_update; the rule above struct Yg): Samus's handler, SamusGrabbedByYakuza, for him.
+ * nw: the keys newly pressed this frame (Fusion's gChangedInput). */
+static u32 yak_held(volatile struct SamusData *d, u32 nw)
+{
+    if (YG.count > YAK_FREE) {      /* free: in mid-air where Yakuza held him, falling from the next frame */
+        YG.on = 0;
+        YG.frees++;
+        YG.count = 0;
+        d->invincibilityTimer = YAK_IFRAMES;
+        S.vx = 0;
+        S.vy = 0;
+        S.grounded = 0;
+        d->pose = SPOSE_MID_AIR;    /* Yakuza sees it and lets go (mf YakuzaUpdateGrabbedSamus) */
+        d->standingStatus = STANDING_MID_AIR;
+        return SPOSE_NONE;
+    }
+    YG.frames++;
+    if (nw & (KEY_RIGHT | KEY_LEFT)) {
+        YG.count = (u8)(YG.count + YAK_PRESS);
+        YG.presses++;
+        d->direction = (u16)(nw & (KEY_RIGHT | KEY_LEFT));
+        S.face = (u8)d->direction;
+    } else if (YG.count) {
+        YG.count--;
+    }
+    S.vx = 0;
+    S.vy = 0;
+    S.grounded = 0;
+    S.x = (s32)d->xPosition << 8;   /* where Yakuza put him (its x, 3 blocks under it) */
+    S.y = (s32)d->yPosition << 8;
+    S.lastx = d->xPosition;
+    S.lasty = d->yPosition;
+    d->pose = SPOSE_GRABBED_BY_YAKUZA;
+    d->xVelocity = 0;
+    d->yVelocity = 0;
+    d->standingStatus = STANDING_MID_AIR;
+    return SPOSE_NONE;
+}
+
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
  * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
  * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
@@ -1808,6 +1875,12 @@ u32 soma_update(void)
 #ifndef SOMA_MUT_NO_ZAZABI_GRAB
     if (ZG.on)
         return zaz_held(d);
+#endif
+#ifndef SOMA_MUT_YAKUZA_GRAB_DROP
+    if (YG.on && d->pose != SPOSE_GRABBED_BY_YAKUZA)
+        YG.on = 0;                  /* Samus's code ran the body in between (a swap) and the hold ended there */
+    if (YG.on)
+        return yak_held(d, nw);
 #endif
 
     x = S.x;
@@ -2499,6 +2572,38 @@ void soma_set_pose(u8 pose)
         if (!(pose == SPOSE_HURT_REQUEST && *(volatile u16 *)&sa_gEquipment == 0))
             return;                 /* nothing else moves him while it holds him */
         ZG.on = 0;                  /* eaten: his death goes on below */
+    }
+#endif
+#ifndef SOMA_MUT_YAKUZA_GRAB_DROP   /* soma-boss-yakuza's breakage (step grab): the grab is dropped, as before */
+    if (pose == SPOSE_GRABBED_BY_YAKUZA && !S.dying && !ZG.on) {
+        extern void sc_bat_end(void);
+        YG.on = 1;
+        YG.grabs++;
+        YG.count = 0;
+        YG.presses = 0;
+        YG.frames = 0;
+        if (BAT.phase) {
+            sc_bat_end();
+            BAT.phase = 0;
+        }
+        sc_cancel();
+        S.vx = 0;
+        S.vy = 0;
+        S.knock = 0;
+        S.frozen = 0;
+        S.move = 0;
+        S.moveT = 0;
+        LAD.kind = 0;
+        MV.hippo = 0;
+        sa_gSamusData.pose = SPOSE_GRABBED_BY_YAKUZA;
+        return;
+    }
+    if (YG.on) {
+        if (pose != SPOSE_HURT_REQUEST)
+            return;                 /* nothing else moves him while it holds him */
+        YG.on = 0;                  /* the slam (or the drain's last HP): his hurt or his death goes on below */
+        YG.slams++;
+        sa_gSamusData.pose = SPOSE_MID_AIR;
     }
 #endif
     /* soma-life: a request made by Fusion's damage routine while life.c measures the hit; it is made again after. */
