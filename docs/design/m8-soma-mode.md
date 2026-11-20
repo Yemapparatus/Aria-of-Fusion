@@ -3292,6 +3292,7 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | `claude/r6-swing-scale-20a0c4` d5bd758 (lane R) | 977a602 | his weapon's hits on sprites that are no boss x 3/2 (`numbers.h` `SOMA_SWING_NUM` / `SOMA_SWING_DEN`), souls, bosses and Zazabi's 10 unchanged; Black Panther's dash kills a Ripper (`m11-soma-elements.md` 13-15) |
 | `claude/r6-charged-swing-b8a417` 1ffa181 (lane C) | 8da5655 | the charged swing: hold B, full on the 64th frame, x 5 and `WEAK_CHARGE` as Fusion's charged beam, standing, in the air and crouched, Fusion's sounds and glow; B1, the Charge Core-X's spot gives it in place of Vjaya (`m13-charged-swing.md`) |
 | `claude/r6-red-souls-06ef1d` 60a8d86 (lane O; code at 8cffdc3) | d63743f | the enemies' sight (`sight.c`, two guarded hooks on Fusion's sprite AI calls): Waiter Skeleton's dish and Killer Doll draw every enemy and the flying X parasites, no boss; Nemesis hides him from their AIs; Chronomage stops them 300 frames with negative palettes and held music; Killer Mantle kills the lead's seven at once; Biphron hits five times as Aria's; the Killer Fish's leap harmless; the blasts end in Fusion's explosion (`m8-soma-souls.md` 41) |
+| `claude/r6-red-souls-06ef1d` d344519 (lane O again; code at 929ab65) | e0a140b | Red Minotaur: Aria's axe by its own rule, drawn whole in a free Fusion sprite graphics slot while it is out (or seven halves in the red souls' tiles when none is free), one owner test for the slots (`combat.c` `sc_gfx_slot_held`); every red soul of Aria's now built (`m8-soma-souls.md` 41.8) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3365,3 +3366,25 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
   27 frames off. These runs' room has few sprites, and lane O's hooks cost per sprite: `soma-cost` (the Novas' room)
   and `soma-boss-charge` pass in the suite above (INFERRED: the hooks' test is a few instructions a sprite while no
   soul of the set is out).
+
+### 69.4 Lane O again, Red Minotaur (d344519, then 7cdedaf)
+
+- Merged as e0a140b **without conflict** (dry `git merge-tree` first).
+- **RAM:** IWRAM 0x03006EC0-0x03006ECB `struct Mino` (lane O's round-6 range; 0x03006ECC-0x03006EDF unused). Its owner
+  test reads other units' state, writing none of it: `struct Cd` +0, +2 (0x03006C00, 0x03006C02, blue companions and
+  Shadow Knight), `struct Mh` +1 (0x03006C41, the mirror), `struct Bonk` +0, +3 (0x03006D80, 0x03006D83), `struct Cb`
+  (0x0201A000, +0xBC; playtest images) and the LEVEL UP sign's `struct Lv` (VERIFIED, the branch's diff read).
+- **OBJ tiles and palette rows** (taken with the coordinating session's OK, its four conditions): while the axe is out,
+  one of Fusion's sprite graphics slots that the room's spriteset leaves free and nobody holds (slot n: OBJ tiles
+  0x200 + 0x40 n, row 8 + n; room 21 of Sector 1: slot 6, tiles 0x380-0x3BF, row 14); none in the SA-X's room. Row in
+  `m3-heroes.md` 6 by the lane.
+- **Where it meets: lane O2.** `combat.c` `sc_gfx_slot_held(slot + 1)` is the one owner test for those slots, and
+  `lv_free_slot` passes over the axe's slot. Agreed with lane O2 (lane O's 7cdedaf, merged as 0c72e10, documents
+  only; lane O2's branch at 1661cc7): `blues.c` asks only `sc_free_gfx_slot`, and its drawer chooses again whenever a
+  companion is out with no slot. At lane O2's merge both `blues.c` `cd_slot_ok` (the LEVEL UP sign, a canister) and
+  `combat.c` `sc_gfx_slot_held` stay: neither replaces the other (the coordinating session).
+- `soma-combat` E and `soma-faults` U now throw the byte 56 (no soul) where they threw Red Minotaur as the soul not
+  built. Counts unchanged: 243 unit tests, 347 emulator checks (`soma-reds6` gained steps R, R1-R3).
+- The suite (`make test JOBS=10`) at e0a140b (the code of 0c72e10): **243 unit tests OK, 347 of 347 emulator checks
+  PASS** in one run (VERIFIED). `make samus-mode` SHA-1 **d53902728cba7b23bb1b6de7cb2da413a02d0cd3**, `make demo`
+  254435d5e20fc849a58917ba46d651e66362c3e5 (VERIFIED, built at 0c72e10).
