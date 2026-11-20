@@ -1,6 +1,7 @@
 """Lane O2 of round 4 (docs/design/m8-soma-souls.md 9): Shadow Knight, his shadow fighting beside him, on the station.
 src/soma/souls.c ("Shadow Knight") and its hooks in combat.c (guard_step, sc_draw, sc_transfer, sc_blue_box,
-sc_free_gfx_slot).
+sc_free_gfx_slot); since round 5 its pictures are blues.c's companion drawer's (m8-soma-souls.md 20), which this check
+proves for every companion it draws.
 
 soma-souls-sk     vanilla base; the soma-life image (hero units, the test unit hero-probe). One tracer session: New with
   SOMA, Shadow Knight (blue soul 13) owned and equipped in Aria's player block, his record written from it, a
@@ -47,7 +48,8 @@ import layout  # noqa: E402
 BLUE_INV, BLUE = 0xF8, 0x0E       # player block: blueSoulInventory (nibbles, byte b at b - 1), equippedBlueSoul
 SK_SOUL = 13
 G_ON, G_BLUE = 0x030061C4, 0x030061C5     # combat.c struct Guard
-SK = 0x030065C2                   # souls.c struct Sk: +0 state, +1 t, +2 age, +3 frame, +4 copied, +5 slot, +7 attacks
+SK = 0x030065C2                   # souls.c struct Sk: +0 state, +1 t, +2 age, +3 frame, +7 attacks
+CD = 0x03006C00                   # round 5: blues.c struct Cd, the companion drawer the knight is drawn by: +2 its slot
 S_X, S_Y, S_MP = 0x03006004, 0x03006008, 0x03006032
 BG1X, BG1Y = 0x03001228, 0x0300122A
 BAL = 0x030064D4                  # combat.c struct Bal: +6 INT, +8 u16 blue souls' Fusion damage, +A their hits
@@ -163,7 +165,7 @@ def session(img_path, out, want, delta, mut):
             sk = bytes(t.mem(SK, 0x12))
             ents, mtx = oam(t)
             px, py = t.read(S_X, 32) >> 10, t.read(S_Y, 32) >> 10
-            rows.append({"f": f, "on": t.read(G_ON, 8), "state": sk[0], "t": sk[1], "frame": sk[3], "slot": sk[5],
+            rows.append({"f": f, "on": t.read(G_ON, 8), "state": sk[0], "t": sk[1], "frame": sk[3], "slot": t.read(CD + 2, 8),
                          "mp": t.read(S_MP, 16), "mtx": mtx, "x0": px - (t.read(BG1X, 16) >> 2),
                          "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents})
         t.keys("none")

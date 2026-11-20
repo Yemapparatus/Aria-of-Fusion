@@ -1217,3 +1217,116 @@ generic companion drawer (the knight's `sk_pieces` and its VBlank copy, made per
 sprite addresses) is the next piece of work, then the companions one by one. RAM: `struct O2` is full; the coordinating
 session gave lane O2 IWRAM 0x03006C00-0x03006C3F for them (the shared notes' `r5-ram.md`; `m3-heroes.md` 6), not used
 yet. Lane P's 0x03006520-0x0300653F and lane W's 0x030067A8-0x030067BF, proposed first, are not to be taken.
+
+## 20. Built (round 5, the blue souls' lane): the companion drawer (2026-11-20)
+
+Section 19's shared piece. Code `src/soma/blues.c` (new; "The drawer"), hooks marked "Lane O2, round 5" in `combat.c`
+(`sc_draw`, `sc_transfer`, `guard_step`, `sc_spear_active`), `souls.c` (the knight's step and end) and `elemfx.c`
+(`SLOT_HELD`). Proved by `soma-souls-sk` (`-mars-demo`), whose exact comparisons of the knight's matrix, OAM entries,
+tiles and row now run through it, and by each companion's own check.
+
+- **What it is** (VERIFIED by the two checks): section 9's knight drawing made generic. A companion is named by an
+  entry of `CD_GFX` (Aria's sheet after its 4-byte header, its 16 colours after theirs, its sprite: frames +4,
+  animations +12, as `Skill...Use` loads them, read), so each new one is three lines of `symbols.txt` and a table row.
+  Its step gives up to four objects a frame (`cd_obj`: one of the sprite's frames at a world pixel, or with `CD_REL` an
+  offset from his whole pixel and feet read when drawn, mirrored with `CD_MIRROR`), and its scale and whether it is
+  affine (`cd_scale`; Aria keeps a companion affine for the whole of its growing or shrinking state, at full size too:
+  measured for Witch, frame 8, matrix -256, 256).
+- **The slot** as the knight's (section 9): the room's highest free sprite graphics slot (`sc_free_gfx_slot`), chosen
+  when the companion comes out (`cd_begin`) and again at a room change; the frames' parts copied there in the VBlank
+  when any object's frame or the room changes (a 32-tall part as two 32 x 16 halves; 16-tall pieces from column 0,
+  8-tall from column 31 down in the row with more room); **two objects showing one frame share its tiles** (for the
+  companions with several like pieces: Death's sickles, Creaking Skull's neck); its colours into row 8 + slot every
+  frame it shows. Not drawn while the LEVEL UP sign or a broken canister holds the slot. Drawn behind his souls (the end
+  of `sc_draw`).
+- **The element hit graphics** stand aside while any companion is out (`elemfx.c` `SLOT_HELD` reads `struct Cd` +0),
+  as they did for the knight (`m8-soma-mode.md` 65.7).
+- **The knight's frames are unchanged:** its step now gives the drawer its frame, facing, scale and "affine through
+  its state 1" (as section 9 drew it); `soma-souls-sk` passes unchanged but for reading the slot from `struct Cd` +2.
+- **Taken:** IWRAM 0x03006C00-0x03006C29 (`struct Cd`), the companion's own state from 0x03006C2A (+0 its state,
+  nonzero while out, which `guard_step` tests to end it when another soul is worn); the free slot's tiles and row while
+  a companion is drawn, OAM matrix 25 while it grows or shrinks (as the knight's). `struct Sk`'s drawing bytes (+6, +7,
+  +0xB-+0xF, +0x12, +0x13) are unused since.
+- **Where it is called:** `combat.c guard_step` hands the souls in `BLUES_BUILT` (a bit a soul; `combat.c` and
+  `blues.c` define it alike) to `blues_step`, which keeps R (call, R again to send away), the MP (Aria's record +4 is
+  MP a second: 1 every 60 / +4 frames, from the press frame, as measured for the knight and Witch) and the companion's
+  own step. The Shadow Knight keeps its round-4 path in `guard_step`.
+- **Frame time (section 12's warning met again):** the first build tested `BLUES_BUILT` and the companion's state byte
+  before `guard_step`'s list of its own souls, a handful of instructions on every frame with no blue soul, and
+  `soma-boss-charge`'s bot failed (the eye outlived the fight; deterministic: it failed alone too) while the other 285
+  checks passed (VERIFIED, `make test JOBS=10`). `guard_step` now reads the soul once into a mask and tests its own
+  souls (`GUARD_SOULS`, `HELD_SOULS`) and the companions' with three mask tests where ten volatile compares stood: the
+  frame with no blue soul costs fewer instructions than before this lane. `soma-boss-charge` passes again, and with it
+  `soma-swing`, `soma-cost` and the blue souls' checks on both bases (VERIFIED). INFERRED: the bot's fight sits on a
+  frame within a few cycles of Fusion's, as section 12 found for the swing; any lane adding per-frame work to
+  `soma_update` should run it.
+
+## 21. Built (round 5, the blue souls' lane): Witch, "Repels bullets with shield" (2026-11-20)
+
+Canister 4's blue soul (section 3), the first companion on the drawer. Code `src/soma/blues.c` ("Witch"), three symbols
+(`soma_a_witch_sheet`, `_palette`, `_sprite`); check `soma-souls-witch` (`-mars-demo`).
+
+**Aria, read** (VERIFIED, `Skill_Witch_GiantGhost_Use` 0x0802F96C, the Giant Ghost's routine with its +0x1C 0; its touch
+handler `sub_0802F8CC`; its bolt `sub_0802F7E8`; the box test `sub_080415A8`; its text, Aria's string table: "Repels
+bullets with shield."): R calls it and R again sends it away (record +5 = 2), +4 = 3 (1 MP every 20 frames). Called: song
+0x97, sheet 0x081DE958, colours 0x0820B598, sprite 0x0823693C (one 32 x 32 part a frame at (-8, -32), frames 0-3),
+animation 0, guardians' base `gEwramData + 0x131C2` = 30 and their wait 10 (`sub_08042A54(2, 0xA)`), its box
+(16, -32, 16, 32) of kind 7 with the touch handler. State 1 grows +0x28 by 0x2000 a frame and, once it is over 0xFFFF,
+state 2 clears its box's bit 1 (live). The upkeep (`sub_0802DF2C`, every frame before state 3) ends it on R or at 0
+MP: state 3 sets that bit again and shrinks 0x2000 a frame, then deletes it at 0. Each frame it takes his whole pixel,
+feet and flip (bit 0x40, not inverted: its pictures face right). **Boxes are mirrored by their entity's flip**
+(`sub_080415A8`: flipped, right = x - box x, left = right - (w - 1)): the shield's box is 16 to 32 px in front of him,
+0 to 32 px up, either way. Kind 7 is in no damage switch (`sub_08041864` names 3, 5, 6, 9): the shield hurts nothing.
+An enemy's attack meeting it calls the handler, which makes a bolt at the meeting point (`sub_0806B658`), its angle
+from the shield's middle (his x; his feet - 16 less a random 0-3, `sub_0802D5EC(4)`) by `ArcTan2`, speed 4 px a frame
+(Aria's sine, 16.16, times 4), song 0x98, its box (-4, -4, 8, 8) of kind 6 (a guardian's hit of base 30); its hit
+handler `sub_08031F04` is a bare return, so it flies through what it hits, and it ends 24 px off the screen
+(`sub_0806D128(e, 2)`; the margins at 0x08118D08: 8, 16, 24, 32, 48 ...). It draws sparkles as it flies (effect 5,
+`sub_08045B44`), not read.
+
+**Aria, measured** (VERIFIED, `blue_soul.py 5`: lane O2's run facing left, `build/soma-combat/blue-5/`, and this lane's
+facing right, `--plan "RIGHT:2,none:10,R:3,none:20" --tag R`): from the press frame, +0x28 0x2000, 0x4000 ... 0x10000 on
+frames 0-7, state 2 from frame 8; matrix 0 on frames 1-8 -2048, -1024, -682, -512, -409, -341, -292, -256 across
+(negative: mirrored facing left) and the same positive down; from frame 9 one 32 x 32 entry at (148, 79) for his
+(172.25, 111) facing left (x - 24: mirrored), at (171, 79) for his 179 facing right (x - 8: not mirrored); animation 0's
+frames 0, 2, 1, 3, four frames each; MP down on frames 19, 39, 59, 79, 99, 119 (Aria's own MP return adding one at 27
+and 91). Not measured: a shot meeting the shield (the castle's first rooms have none; read only).
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo, unless said):
+
+- R calls it (MP left) and R again sends it away; 1 MP every 20 frames from the press frame (MP fell on frames 19 and
+  39); its states 1 on frames 0-7 and 2 from 8 (`struct Wi` +0), its frame animation 0's, mirrored facing left; the
+  growth's hardware matrix 25 exactly Aria's matrix 0 on frames 1-8; from frame 10 its entries the frame's part about
+  his whole pixel and feet, mirrored (as two 32 x 16 halves), the sheet's tiles and Aria's colours in the free slot
+  (slot 8 in Sector 1 room 21). Its growth places the part's middle scaled about his feet: Aria's affine frames sit up
+  to 3 px from that (its frame 8: (147, 82) where the plain frame after is (148, 79)), a picture difference for 8
+  frames, as the knight's (section 9).
+- **Its box hurts nothing** (step N: the room's sprite held in it 30 frames: no hit, no health lost).
+- **Enemy shots:** while its box is live, every enemy shot (Fusion's secondary sprites by id: Hornoad, Kihunter,
+  Namihe, Fune, Choot and Genesis spit, Sciser, Zeela, Sova, Yard and Evir projectiles, Zebesian beams (wall, ground,
+  aqua), Arachnus's beam and fire ball, Dessgeega spike, Gadora beam, the Beam Core-X's four beams, Samus Eater spore,
+  Nettori's plasma beam; not the SA-X's, lane S's) whose box meets the shield's is removed, and a bolt made at the
+  middle of where they met, flying away from his x, 16 px over his feet (the random 0-3 left out), at 4 px a frame;
+  song 0x98. The bolt hurts what it meets through `combat.c` `sc_blue_box` (base 30, `blue_touch`'s rule: every sprite
+  a weapon of Samus's hurts, bosses on their scale; a sprite once every 11 frames, as Buer's wait 24 is a hit every 25)
+  and flies on through it until 24 px off the screen. The check: a Hornoad spit put in the box is gone on the next
+  frame, the bolt starts at the meeting point and moves -4, 0 a frame, hits the room's sprite 80 px ahead once for
+  `(30 + 3 x (INT >> 1) + carried) / 10` (4 with INT 11), and is gone 70 frames on. The shot list is a reading of
+  "bullets" (ASSUMED complete; a shot not on it passes the shield). **A real shot met:** on the MARS demo base the
+  room's Space Pirate fires Zebesian ground beams (secondary sprite 0x3F, two pieces) at him; with the pirate held in
+  front of him (step N) the piece in the shield's box was removed, the bolt flew back and hit the pirate once (VERIFIED,
+  `soma-souls-witch-mars-demo`'s `n_log`); the other piece, outside the box, went on.
+- R again: its box goes at once and it shrinks 8 frames affine (state 3), then is gone (state 0, G.on 0, no entry).
+- **Elements** (for lane R's rule once merged): the bolt goes through `sc_blue_box`, which lane R's branch gives
+  `soma_el_blue(G.blue)`; Witch's elements are not in lane R's measured table (ASSUMED none: its bolt sets none in the
+  code read).
+- **Taken:** `struct Wi` at 0x03006C2A-0x03006C3D (state, its frame count, eighths of its size, MP count, the bolt's
+  flag, shots repelled, G.starts at its call, facing, the bolt's place and speed in 1/256 px); the drawer's slot (16 of
+  its 64 tiles) and row while it is drawn; OAM matrix 25 while it grows or shrinks. No patch site.
+- **Mutations** (`SOMA_WITCH_MUTATE`), each recorded failing: `none` (`BLUES_MUT_NONE`: R calls nothing; 17 problems,
+  `build/mut-witch-none/`), `back` (`BLUES_MUT_WI_BACK`: its box behind him; the shot not repelled, 6,
+  `build/mut-witch-back/`), `norepel` (`BLUES_MUT_WI_NOREPEL`: shots pass the shield; 6, `build/mut-witch-norepel/`).
+
+Not built: **the bolt's picture** (Aria's sparkles, effect 5 of the table at 0x085251A8, not read: the bolt flies
+undrawn); one bolt at a time (a second shot repelled while one flies takes its place; Aria makes one entity a shot,
+ASSUMED rare on the station); the random 0-3 px of its angle's origin.

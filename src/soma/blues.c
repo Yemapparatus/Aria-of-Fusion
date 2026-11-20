@@ -1,0 +1,658 @@
+/* Lane O2, round 5 (docs/design/m8-soma-souls.md 20 on): the blue souls' companions on the station, and the drawer they
+ * share.
+ *
+ * The drawer (m8-soma-souls.md 20): Shadow Knight's (section 9) made generic. A companion is Aria's sprite (frames +4,
+ * animations +12, as weapons.c reads it), a 16-tile-wide sheet of its tiles and one row of colours, the three named per
+ * companion in CD_GFX below. Up to CD_OBJS objects of it are drawn a frame, each one of the sprite's frames at a place
+ * (a world pixel, or an offset from his whole pixel and feet read when drawn), mirrored or not; all of them take the
+ * room's highest free sprite graphics slot (combat.c sc_free_gfx_slot, the LEVEL UP sign's lv_free_slot: 64 tiles in two
+ * rows of 32) and its palette row 8 + slot. The frames' parts are copied there in the VBlank when an object's frame
+ * changes (a 32-tall part as two 32 x 16 halves; 16-tall pieces side by side from column 0, 8-tall ones from column 31
+ * down in the row with more room; two objects showing one frame share its tiles), the colours every frame it shows. The
+ * slot is chosen when the companion comes out and again at each room change. No slot free: it acts undrawn. While the
+ * LEVEL UP sign or a broken canister holds the slot it is not drawn, and its tiles are copied again after. While a
+ * companion is out the element hit graphics stand aside (elemfx.c SLOT_HELD, which reads CD.kind). Growing (Aria's
+ * scale +0x28, +0x2C, while its growing state lasts), its parts are affine with OAM matrix 25 (the Giant Ghost's: one blue soul at a time), each
+ * part's middle scaled about the object's place.
+ *
+ * IWRAM 0x03006C00-0x03006C3F (lane O2's round-5 range, the coordinating session's r5-ram.md; m3-heroes.md 6): struct Cd
+ * below, +0 .. +0x29, then the companion's own state (one blue soul is out at a time). */
+
+typedef unsigned char u8;
+typedef signed char s8;
+typedef unsigned short u16;
+typedef signed short s16;
+typedef unsigned u32;
+typedef signed s32;
+
+#define CD_OBJS 4
+#define CD_PIECES 16
+#define CD_MATRIX 25
+#define CD_REL 0x80                                      /* an object's place is an offset from his whole pixel, feet */
+#define CD_MIRROR 0x01                                   /* drawn mirrored (Aria's pictures face left) */
+
+struct CdObj { s16 x, y; u8 frame, fl; };
+struct Cd {                 /* at 0x03006C00 */
+    u8 kind;                /* +0 the companion out (CD_* below), 0 none: the slot is held while it is set */
+    u8 n;                   /* +1 objects drawn this frame */
+    u8 slot;                /* +2 the sprite graphics slot its pictures take, plus one; 0 none free */
+    u8 shown;               /* +3 drawn this frame: the VBlank copies its parts and colours */
+    u8 slotArea, slotRoom;  /* +4 +5 the room its slot was chosen in (the next room's set may take it) */
+    u8 area, room;          /* +6 +7 the room its tiles were copied in (Fusion reloads the slots at a room change) */
+    u8 copied[CD_OBJS];     /* +8 the frame each object's tiles hold, 0xFF none */
+    u16 sx, sy;             /* +0xC +0xE its scale, 1/4096 (0x1000 none): matrix 25 while either is not */
+    struct CdObj o[CD_OBJS];/* +0x10 6 bytes each */
+    u8 aff;                 /* +0x28 its parts affine with matrix 25 this frame (Aria: while it grows, at any scale) */
+    u8 drawn;               /* +0x29 frames drawn (diagnostic, wraps) */
+};
+#define CD (*(volatile struct Cd *)0x03006C00)
+#define CD_OWN ((volatile u8 *)0x03006C2A)                /* +0x2A .. +0x3F: the companion's own state (22 bytes) */
+
+#define LV_N (*(volatile u8 *)0x0300648A)                /* combat.c struct Lv +0 (the sign shows), +4 (its slot + 1) */
+#define LV_SLOT (*(volatile u8 *)0x0300648E)
+#define F_AREA (*(volatile u8 *)0x0300002C)              /* mf gCurrentArea, gCurrentRoom */
+#define F_ROOM (*(volatile u8 *)0x0300002D)
+#define S_X (*(volatile s32 *)0x03006004)                /* soma.c's state: his place, 1/1024 px */
+#define S_Y (*(volatile s32 *)0x03006008)
+#define VRAM_OBJ ((volatile u32 *)0x06010000)
+#define OBJ_PAL ((volatile u16 *)0x05000200)
+
+extern u16 sa_gOamData[];
+extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;
+extern u32 sc_free_gfx_slot(void);                       /* combat.c, lane O2 hook (the sign's lv_free_slot) */
+
+/* The companions' pictures (symbols.txt, lane O2): Aria's sheet (after its 4-byte header), colours (after theirs) and
+ * sprite, as each Skill...Use loads them (read). */
+extern const u8 soma_a_sk_sheet[], soma_a_sk_sprite[];
+extern const u16 soma_a_sk_palette[];
+extern const u8 soma_a_witch_sheet[], soma_a_witch_sprite[];
+extern const u16 soma_a_witch_palette[];
+
+struct CdGfx { const u8 *sheet; const u16 *pal; const u8 *sprite; };
+static const struct CdGfx CD_GFX[] = {
+    {0, 0, 0},
+    {soma_a_sk_sheet, soma_a_sk_palette, soma_a_sk_sprite},              /* CD_KNIGHT: Shadow Knight (section 9) */
+    {soma_a_witch_sheet, soma_a_witch_palette, soma_a_witch_sprite},     /* CD_WITCH: Witch's shield (section 21) */
+};
+#define CD_KINDS (sizeof(CD_GFX) / sizeof(CD_GFX[0]))
+
+static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
+static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
+static const u8 *rdp(const u8 *p) { return (const u8 *)rd32(p); }
+
+/* Aria's sprite: animation `anim`'s frame at t frames from its start (its last after its end), and its length. */
+u32 cd_anim_frame(const u8 *sprite, u32 anim, u32 t)
+{
+    const u8 *an = rdp(rdp(sprite + 12) + 4 * anim);
+    u32 n = rd16(an), i, acc = 0;
+    for (i = 0; i < n; i++) {
+        acc += an[4 + 4 * i + 1];
+        if (t < acc)
+            return an[4 + 4 * i];
+    }
+    return an[4 + 4 * (n - 1)];
+}
+
+u32 cd_anim_len(const u8 *sprite, u32 anim)
+{
+    const u8 *an = rdp(rdp(sprite + 12) + 4 * anim);
+    u32 n = rd16(an), i, acc = 0;
+    for (i = 0; i < n; i++)
+        acc += an[4 + 4 * i + 1];
+    return acc;
+}
+
+/* Frame f's box (Aria's sprite frame +8: s8 x, s8 y, u8 w, u8 h about its place, facing left), 0 if none. */
+const u8 *cd_frame_box(const u8 *sprite, u32 f)
+{
+    const u8 *fr = rdp(sprite + 4) + 16 * f;
+    u32 b = rd32(fr + 8);
+    return (b >= 0x08000000u && b < 0x0A000000u) ? (const u8 *)b : 0;
+}
+
+const u8 *cd_sprite(u32 kind) { return kind < CD_KINDS ? CD_GFX[kind].sprite : 0; }
+
+/* OAM shape and size of a w x h part (8, 16 or 32 px a side). */
+static u32 shape_of(u32 w, u32 h) { return w == h ? 0 : w > h ? 1 : 2; }
+static u32 size_of(u32 w, u32 h)
+{
+    u32 big = w > h ? w : h, small = w > h ? h : w;
+    if (w == h)
+        return big == 8 ? 0 : big == 16 ? 1 : 2;
+    return big == 16 ? 0 : small == 8 ? 1 : 2;
+}
+
+/* ---- The drawer ---- */
+
+/* A companion comes out (kind CD_*): its slot is chosen, nothing is copied yet, no object drawn until cd_obj. */
+void cd_begin(u32 kind)
+{
+    u32 i;
+    CD.kind = (u8)kind;
+    CD.n = 0;
+    CD.shown = 0;
+    CD.sx = 0x1000;
+    CD.sy = 0x1000;
+    CD.aff = 0;
+    for (i = 0; i < CD_OBJS; i++)
+        CD.copied[i] = 0xFF;
+    CD.slot = (u8)sc_free_gfx_slot();
+    CD.slotArea = F_AREA;
+    CD.slotRoom = F_ROOM;
+}
+
+/* The companion is gone: the slot is free again (the element graphics may take it). */
+void cd_end(void)
+{
+    CD.kind = 0;
+    CD.n = 0;
+    CD.shown = 0;
+}
+
+/* Object i this frame: Aria's frame f at (x, y) (world px, or with CD_REL an offset from his whole pixel and feet), fl
+ * CD_MIRROR to mirror it; n objects are drawn (those below n keep what they were given). */
+void cd_obj(u32 i, s32 x, s32 y, u32 f, u32 fl)
+{
+    volatile struct CdObj *o = &CD.o[i];
+    o->x = (s16)x;
+    o->y = (s16)y;
+    o->frame = (u8)f;
+    o->fl = (u8)fl;
+    if (CD.n <= i)
+        CD.n = (u8)(i + 1);
+}
+
+void cd_count(u32 n) { CD.n = (u8)n; }
+
+/* Its scale this frame, 1/4096 (0x1000 full size), and whether it is drawn affine (Aria: through its growth). */
+void cd_scale(u32 sx, u32 sy, u32 aff)
+{
+    CD.sx = (u16)(sx ? sx : 1);
+    CD.sy = (u16)(sy ? sy : 1);
+    CD.aff = (u8)aff;
+}
+
+struct CdPc { s8 x, y; u8 sx, sy, w, h, fl, tile, obj; };
+
+/* The objects' pieces (Aria's parts; a 32-tall part as two 16-tall halves) and their tiles' places in the slot's two
+ * rows: the 16-tall ones side by side from column 0, the 8-tall ones from column 31 down, in the row with more room. An
+ * object showing a frame an earlier one shows takes its tiles. */
+static u32 cd_pieces(const u8 *sprite, struct CdPc *pc)
+{
+    u32 np, i, j, k, n = 0, col = 0, r0 = 32, r1 = 32, objs = CD.n;
+    const u8 *frames = rdp(sprite + 4);
+    for (j = 0; j < objs && j < CD_OBJS; j++) {
+        u32 f = CD.o[j].frame, same = CD_OBJS;
+        const u8 *fr, *parts;
+        for (k = 0; k < j; k++)
+            if (CD.o[k].frame == f) {
+                same = k;
+                break;
+            }
+        if (same < CD_OBJS) {                             /* its tiles are object `same`'s: the same pieces again */
+            u32 m = n;
+            for (k = 0; k < m && n < CD_PIECES; k++)
+                if (pc[k].obj == same) {
+                    struct CdPc *q = &pc[n], *e = &pc[k];   /* field by field: the unit links no memcpy */
+                    q->x = e->x;
+                    q->y = e->y;
+                    q->sx = e->sx;
+                    q->sy = e->sy;
+                    q->w = e->w;
+                    q->h = e->h;
+                    q->tile = e->tile;
+                    q->fl = (u8)(e->fl | 0x80);             /* its tiles already copied for the earlier object */
+                    q->obj = (u8)j;
+                    n++;
+                }
+            continue;
+        }
+        fr = frames + 16 * f;
+        np = fr[5];
+        parts = rdp(fr + 12);
+        for (i = 0; i < np; i++) {
+            const u8 *p = parts + 12 * i;
+            u32 w = p[6], h = p[7], fl = (p[10] >> 1 & 1) | (p[10] & 1) << 1, halves = h == 32 ? 2 : 1;
+            for (k = 0; k < halves && n < CD_PIECES; k++) {
+                struct CdPc *q = &pc[n];
+                u32 hh = h / halves, w8 = w >> 3;
+                q->x = (s8)p[0];
+                q->y = (s8)((s8)p[1] + (s32)((fl & 2) ? (halves - 1 - k) * hh : k * hh));
+                q->sx = p[4];
+                q->sy = (u8)(p[5] + k * hh);
+                q->w = (u8)w;
+                q->h = (u8)hh;
+                q->fl = (u8)fl;
+                q->obj = (u8)j;
+                if (hh == 16) {
+                    if (col + w8 > r0 || col + w8 > r1)
+                        continue;                        /* no room left in the slot */
+                    q->tile = (u8)col;
+                    col += w8;
+                } else if (r0 >= r1) {
+                    if (r0 < col + w8)
+                        continue;
+                    r0 -= w8;
+                    q->tile = (u8)r0;
+                } else {
+                    if (r1 < col + w8)
+                        continue;
+                    r1 -= w8;
+                    q->tile = (u8)(32 + r1);
+                }
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+/* Its slot can be drawn in: one is free and neither the LEVEL UP sign nor a broken canister holds it now. */
+static u32 cd_slot_ok(void)
+{
+    if (!CD.slot)
+        return 0;
+    if (LV_N && LV_SLOT == CD.slot)
+        return 0;
+#ifdef SOMA_PICKUPS
+    if (*(volatile u8 *)0x0201A000)                      /* pickups.c struct Cb +0: a canister's sequence runs */
+        return 0;
+#endif
+    return 1;
+}
+
+/* combat.c sc_draw (lane O2 hook, after his souls: behind them and him). */
+u32 cd_draw(u32 slot, u32 prio)
+{
+    struct CdPc pc[CD_PIECES];
+    const struct CdGfx *g;
+    u32 n, i, base, row, aff;
+    s32 hx, hy, bgx, bgy, sx = CD.sx, sy = CD.sy;
+    CD.shown = 0;
+    if (!CD.kind || CD.kind >= CD_KINDS || !CD.n)
+        return slot;
+    if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM) {
+        CD.slot = (u8)sc_free_gfx_slot();               /* a new room: its set may take the slot, or free a higher */
+        CD.slotArea = F_AREA;
+        CD.slotRoom = F_ROOM;
+        for (i = 0; i < CD_OBJS; i++)
+            CD.copied[i] = 0xFF;
+    }
+    if (!cd_slot_ok()) {
+        for (i = 0; i < CD_OBJS; i++)
+            CD.copied[i] = 0xFF;                        /* the sign's or the canister's tiles there: copy again after */
+        return slot;
+    }
+    g = &CD_GFX[CD.kind];
+    base = 0x200 + 0x40 * (CD.slot - 1u);
+    row = 8 + CD.slot - 1u;
+    bgx = sa_gBg1XPosition >> 2;
+    bgy = sa_gBg1YPosition >> 2;
+    hx = S_X >> 10;
+    hy = S_Y >> 10;
+    aff = CD.aff;
+    if (aff) {
+        sa_gOamData[(CD_MATRIX * 4 + 0) * 4 + 3] = (u16)(((CD.o[0].fl & CD_MIRROR) ? -1 : 1) * (0x100000 / sx));
+        sa_gOamData[(CD_MATRIX * 4 + 1) * 4 + 3] = 0;
+        sa_gOamData[(CD_MATRIX * 4 + 2) * 4 + 3] = 0;
+        sa_gOamData[(CD_MATRIX * 4 + 3) * 4 + 3] = (u16)(0x100000 / sy);
+    }
+    n = cd_pieces(g->sprite, pc);
+    for (i = 0; i < n && slot < 128; i++) {
+        struct CdPc *q = &pc[i];
+        volatile struct CdObj *ob = &CD.o[q->obj];
+        u32 mir = ob->fl & CD_MIRROR;
+        s32 x = mir ? -(s32)(q->x + q->w) : q->x, y = q->y;
+        u16 *o;
+        if (aff) {                                       /* each part's middle scaled about the object's place */
+            x = (s32)((x + q->w / 2) * sx >> 12) - q->w / 2;
+            y = (s32)((y + q->h / 2) * sy >> 12) - q->h / 2;
+        }
+        x += ob->x - bgx;
+        y += ob->y - bgy;
+        if (ob->fl & CD_REL) {
+            x += hx;
+            y += hy;
+        }
+        if (x <= -64 || x >= 240 || y <= -64 || y >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)((y & 0xFF) | (shape_of(q->w, q->h) << 14) | (aff ? 0x100 : 0));
+        o[1] = (u16)((x & 0x1FF) | (size_of(q->w, q->h) << 14)
+                     | (aff ? CD_MATRIX << 9 : ((q->fl ^ mir) & 3) << 12));
+        o[2] = (u16)((base + q->tile) | (prio << 10) | (row << 12));
+        slot++;
+    }
+    CD.shown = 1;
+    CD.drawn++;
+    return slot;
+}
+
+/* A cell of a 16-tile-wide sheet (rows 0x200 apart) into OBJ tiles from t: w8 x h8 tiles (t + 32 a row). */
+static void cell_copy(const u8 *sheet, u32 cx, u32 cy, u32 w8, u32 h8, u32 t)
+{
+    u32 r, c, w;
+    for (r = 0; r < h8; r++)
+        for (c = 0; c < w8; c++) {
+            const u32 *src = (const u32 *)(sheet + (cy + r) * 0x200 + (cx + c) * 0x20);
+            volatile u32 *d = VRAM_OBJ + (t + 32 * r + c) * 8;
+            for (w = 0; w < 8; w++)
+                d[w] = src[w];
+        }
+}
+
+/* combat.c sc_transfer (lane O2 hook, VBlank, while CD.shown): the objects' parts when a frame (or the room) changed,
+ * and its colours. */
+void cd_transfer(void)
+{
+    struct CdPc pc[CD_PIECES];
+    const struct CdGfx *g;
+    u32 n, i, w, base, row, again = 0;
+    if (!CD.shown)
+        return;
+    CD.shown = 0;                                       /* only a frame that drew it copies (not a door's frames) */
+    g = &CD_GFX[CD.kind];
+    base = 0x200 + 0x40 * (CD.slot - 1u);
+    row = 8 + CD.slot - 1u;
+    if (CD.area != F_AREA || CD.room != F_ROOM)
+        again = 1;
+    for (i = 0; i < CD.n && i < CD_OBJS; i++)
+        if (CD.copied[i] != CD.o[i].frame)
+            again = 1;
+    if (again) {
+        n = cd_pieces(g->sprite, pc);
+        for (i = 0; i < n; i++)
+            if (!(pc[i].fl & 0x80))
+                cell_copy(g->sheet, pc[i].sx >> 3, pc[i].sy >> 3, pc[i].w >> 3, pc[i].h >> 3, base + pc[i].tile);
+        for (i = 0; i < CD_OBJS; i++)
+            CD.copied[i] = i < CD.n ? CD.o[i].frame : 0xFF;
+        CD.area = F_AREA;
+        CD.room = F_ROOM;
+    }
+    for (w = 0; w < 16; w++)
+        OBJ_PAL[16 * row + w] = g->pal[w];
+}
+
+/* ==== The companions' own steps (combat.c guard_step calls blues_step while the blue soul he wears is one of
+ * BLUES_BUILT; it returns combat.c's G.on: 1 out, 2 going, 0 away) ==== */
+
+#define KEY_R 0x100
+#define KEY_RIGHT 0x10
+#define S_MP (*(volatile u16 *)0x03006032)               /* soma.c S.mp */
+#define G_STARTS (*(volatile u8 *)0x030061CD)            /* combat.c struct Guard +9: times a blue soul came out */
+#define SK_STATE (*(volatile u8 *)0x030065C2)            /* souls.c struct Sk +0: the knight out */
+extern volatile u16 sa_gChangedInput, sa_gButtonInput;
+extern volatile u8 sa_gSamusData[];
+extern volatile u8 sa_gSpriteData[];
+extern const u8 soma_am_blue_souls[];                    /* Aria's blue soul records, 12 B: +4 the MP use, +5 bit 1 R toggles */
+extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
+extern void soma_snd_menu(u32 id);                       /* sound.c: one of Aria's songs by its id */
+extern void souls_sk_off(void);
+#define DIR (*(volatile u16 *)(sa_gSamusData + 0x12))
+
+#define SOUL_WITCH 5
+#define CD_KNIGHT 1
+#define CD_WITCH 2
+
+/* The blue souls built here, bit n for Aria's equipped byte n (combat.c guard_step tests it). */
+#define BLUES_BUILT (1u << SOUL_WITCH)
+u32 blues_built(void) { return BLUES_BUILT; }
+
+/* Frames a soul takes 1 MP while out: Aria's record +4 is MP a second (60 / +4 frames: Buer's 5 is its measured 12). */
+static u32 blue_drain(u32 blue)
+{
+    u32 r = soma_am_blue_souls[blue * 12 + 4];
+    return r ? 60 / r : 60;
+}
+
+/* ---- Witch (blue soul 5; m8-soma-souls.md 21): "Repels bullets with shield." (Aria's text) ----
+ * Aria (Skill_Witch_GiantGhost_Use 0x0802F96C, its touch handler sub_0802F8CC and its bolt sub_0802F7E8, read; measured
+ * with tools/spikes/soma-souls/blue_soul.py 5, facing left and right): R calls it and R again sends it away (its record
+ * +5 = 2), 1 MP every 20 frames (+4 = 3); called, song 0x97, the shield at his whole pixel and feet, his flip copied
+ * (its pictures face right: mirrored facing left), animation 0 (frames 0, 2, 1, 3, four frames each) from the press
+ * frame; it grows for 8 frames (+0x28 by 0x2000 a frame, both axes: matrix 0 affine) and only then is its box live (its
+ * +0x72 bit 1 cleared): (16, -32, 16, 32), mirrored by its flip as every box of Aria's is (sub_080415A8, read): 16 to 32 px
+ * in front of him, 0 to 32 up. Sent away (R, or MP gone), its box goes at once and it shrinks 8 frames, then is
+ * deleted. Its box is of kind 7, which no damage switch of Aria's names (sub_08041864, read): it hurts nothing itself;
+ * an enemy's attack meeting it calls sub_0802F8CC, which makes a bolt at the meeting point flying away from the shield's
+ * middle (his x, 16 px over his feet less a random 0-3) at 4 px a frame (Aria's sine, 16.16, times 4), song 0x98, its
+ * box (-4, -4, 8, 8) of kind 6 (a guardian's hit: base gEwramData + 0x131C2 = 30, set here, re-hit wait 10,
+ * sub_08042A54(2, 0xA)); the bolt's own hit does nothing to it (sub_08031F04 is a bare return): it flies through until
+ * it is 24 px off the screen (sub_0806D128(e, 2): 0x08118D08's third pair). The bolt is drawn as sparkles (Aria's
+ * effect 5, sub_08045B44), not read.
+ * On the station: the shield and its states as above, drawn by the drawer (16 of the slot's 64 tiles); while its box is
+ * live, every enemy shot (Fusion's secondary sprites below, a list by id: the station's spits, beams and fireballs; not
+ * the SA-X's, lane S's) whose hit box meets it is removed and a bolt made at the middle of where they met, flying away
+ * from his x, 16 px over his feet, at 4 px a frame; the bolt hurts what it meets through combat.c sc_blue_box (base 30,
+ * a sprite once every 11 frames: Buer's wait 24 measured as a hit every 25), until 24 px off the screen. One bolt at a
+ * time (a second shot repelled while one flies takes its place: ASSUMED rare). Not drawn: the bolt (its sparkles). */
+#define WI_GROW 8
+#define WI_BASE 30
+#define WI_COOL 11
+#define WI_SPEED 4
+#define WI_MARGIN 24
+#define WI_SONG 0x97
+#define WI_BOLT_SONG 0x98
+static const u8 WI_SHOTS[] = {
+    0x02, 0x04, 0x05, 0x11, 0x16, 0x1A, 0x2E, 0x2F, 0x32, 0x38, 0x39, 0x3A, 0x3C, 0x3E, 0x3F, 0x46,
+    0x4E, 0x4F, 0x50, 0x51, 0x52, 0x53, 0x65, 0x66,
+};   /* mf SSPRITE_: Hornoad spit, Sciser projectile, Zebesian beam, Kihunter spit, Arachnus beam and fire ball, Namihe
+      * and Fune spit, Dessgeega spike, Zeela, Sova, Yard and Evir projectiles, Choot spit, Zebesian ground beam, Gadora
+      * beam, the Beam Core-X's four beams, Samus Eater spore, Nettori plasma beam, Genesis spit, Zebesian aqua shot */
+#define SP_SECONDARY 0x80
+
+struct Wi {                 /* CD_OWN: struct Cd +0x2A (0x03006C2A) */
+    u8 state;               /* +0 0 away, 1 growing, 2 out (its box live), 3 shrinking */
+    u8 t;                   /* +1 frames since it was called (its animation) */
+    u8 scale;               /* +2 eighths of its size */
+    u8 drain;               /* +3 frames toward the next MP */
+    u8 bolt;                /* +4 a bolt flies */
+    u8 repelled;            /* +5 shots repelled (diagnostic) */
+    u8 starts;              /* +6 combat.c's G.starts when it was called */
+    u8 right;               /* +7 facing right this frame */
+    s32 bx, by;             /* +8 +C the bolt's place, 1/256 px */
+    s16 vx, vy;             /* +0x10 +0x12 its speed, 1/256 px a frame */
+};
+#define WI (*(volatile struct Wi *)0x03006C2A)
+
+static u32 isqrt(u32 v)
+{
+    u32 r = 0, b = 1u << 30;
+    while (b > v)
+        b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+        b >>= 2;
+    }
+    return r;
+}
+
+static u32 is_shot(u32 id)
+{
+    u32 i;
+    for (i = 0; i < sizeof(WI_SHOTS); i++)
+        if (WI_SHOTS[i] == id)
+            return 1;
+    return 0;
+}
+
+/* The shield's box (Fusion sub-pixels): 16 to 32 px in front of him, 0 to 32 px up. */
+static void wi_box(s32 *l, s32 *r, s32 *t, s32 *b)
+{
+    s32 px = S_X >> 10, py = S_Y >> 10;
+    if (WI.right) {
+        *l = (px + 16) << 2;
+        *r = (px + 32) << 2;
+    } else {
+        *l = (px - 32) << 2;
+        *r = (px - 16) << 2;
+    }
+#ifdef BLUES_MUT_WI_BACK        /* the soma-souls-witch check's breakage: its box behind him */
+    if (WI.right) {
+        *l = (px - 32) << 2;
+        *r = (px - 16) << 2;
+    } else {
+        *l = (px + 16) << 2;
+        *r = (px + 32) << 2;
+    }
+#endif
+    *t = (py - 32) << 2;
+    *b = py << 2;
+}
+
+/* Enemy shots meeting the live shield: removed, and a bolt sent back from where they met. */
+static void wi_repel(void)
+{
+    s32 l, r, t, b, i;
+    wi_box(&l, &r, &t, &b);
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        s32 sy, sx, ml, mr, mt, mb, dx, dy;
+        u32 d;
+        if (!(*(volatile u16 *)s & 1) || !(s[0x34] & SP_SECONDARY) || !is_shot(s[0x1D]))
+            continue;
+        sy = *(volatile u16 *)(s + 2);
+        sx = *(volatile u16 *)(s + 4);
+        ml = sx + *(volatile s16 *)(s + 0x0E);
+        mr = sx + *(volatile s16 *)(s + 0x10);
+        mt = sy + *(volatile s16 *)(s + 0x0A);
+        mb = sy + *(volatile s16 *)(s + 0x0C);
+        if (ml > r || mr < l || mt > b || mb < t)
+            continue;
+#ifndef BLUES_MUT_WI_NOREPEL    /* the soma-souls-witch check's breakage: shots pass the shield */
+        *(volatile u16 *)s = 0;                         /* the shot is gone */
+        ml = ml > l ? ml : l;                           /* where they met: the overlap's middle, px */
+        mr = mr < r ? mr : r;
+        mt = mt > t ? mt : t;
+        mb = mb < b ? mb : b;
+        WI.bx = ((ml + mr) >> 1) << 6;
+        WI.by = ((mt + mb) >> 1) << 6;
+        dx = (WI.bx >> 8) - (S_X >> 10);
+        dy = (WI.by >> 8) - ((S_Y >> 10) - 16);
+        d = isqrt((u32)(dx * dx + dy * dy));
+        if (!d) {
+            dx = WI.right ? 1 : -1;
+            d = 1;
+        }
+        WI.vx = (s16)(dx * WI_SPEED * 256 / (s32)d);
+        WI.vy = (s16)(dy * WI_SPEED * 256 / (s32)d);
+        WI.bolt = 1;
+        WI.repelled++;
+        soma_snd_menu(WI_BOLT_SONG);
+#endif
+    }
+}
+
+/* One frame of the bolt: it moves, hurts what it meets, and ends 24 px off the screen. */
+static void wi_bolt(void)
+{
+    s32 x, y, sx, sy;
+    WI.bx += WI.vx;
+    WI.by += WI.vy;
+    x = WI.bx >> 8;
+    y = WI.by >> 8;
+    sx = x - (sa_gBg1XPosition >> 2);
+    sy = y - (sa_gBg1YPosition >> 2);
+    if (sx < -WI_MARGIN || sx > 240 + WI_MARGIN || sy < -WI_MARGIN || sy > 160 + WI_MARGIN) {
+        WI.bolt = 0;
+        return;
+    }
+    sc_blue_box((x - 4) << 2, (x + 4) << 2, (y - 4) << 2, (y + 4) << 2, WI_BASE, WI_COOL);
+}
+
+static u32 witch_step(u32 on)
+{
+    if (on == 1 && (!WI.state || WI.starts != G_STARTS)) {
+        WI.state = 1;                                   /* called this frame (guard_step's R): it begins growing */
+        WI.t = 0;
+        WI.scale = 0;
+        WI.drain = 0;
+        WI.bolt = 0;
+        WI.starts = G_STARTS;
+        cd_begin(CD_WITCH);
+        soma_snd_menu(WI_SONG);
+    } else if (WI.state) {
+        WI.t++;
+        if (WI.t >= 16 * 15)
+            WI.t -= 16 * 15;                            /* its loop is 16 frames: kept below 255 */
+    }
+    if (!WI.state)
+        return 0;
+    if (WI.state < 3) {
+        u32 end = on != 1;                              /* R again (2), or ended from outside (0: his set changed) */
+        if (++WI.drain >= blue_drain(SOUL_WITCH)) {     /* Aria's upkeep, from the press frame */
+            WI.drain = 0;
+            if (S_MP <= 1) {
+                S_MP = 0;
+                end = 1;
+            } else {
+                S_MP--;
+            }
+        }
+        if (end)
+            WI.state = 3;                               /* its box goes at once and it shrinks */
+    }
+    if (WI.state == 1) {
+        if (WI.scale >= WI_GROW)
+            WI.state = 2;                               /* full size on its 8th frame; its box live from the 9th */
+        else
+            WI.scale++;
+    } else if (WI.state == 3) {
+        if (WI.scale == 0) {
+            WI.state = 0;
+            cd_end();
+        } else {
+            WI.scale--;
+        }
+    }
+    WI.right = (DIR & KEY_RIGHT) != 0;
+    if (WI.state == 2)
+        wi_repel();
+    if (WI.bolt)
+        wi_bolt();
+    if (!WI.state)
+        return 0;
+    cd_obj(0, 0, 0, cd_anim_frame(soma_a_witch_sprite, 0, WI.t & 15), CD_REL | (WI.right ? 0 : CD_MIRROR));
+    cd_scale(0x200u * WI.scale, 0x200u * WI.scale, WI.state != 2);
+    if (!WI.scale)
+        cd_count(0);                                    /* shrunk to nothing on its last frame: not drawn */
+    return WI.state == 3 ? 2 : 1;
+}
+
+/* combat.c guard_step: the blue soul he wears is one of these (BLUES_BUILT). on is G.on: 1 out, 2 going, 0 away.
+ * The toggled souls: R calls (MP left) and R again sends away. Returns G.on. */
+u32 blues_step(u32 blue, u32 on)
+{
+#ifdef BLUES_MUT_NONE           /* the soma-souls-witch check's breakage: the companions not built (R calls nothing) */
+    return 0;
+#endif
+    if (SK_STATE)
+        souls_sk_off();                                 /* the knight was out when another soul was put on */
+    if (sa_gChangedInput & KEY_R) {
+        if (!on && !WI.state && S_MP > 0) {
+            on = 1;
+            G_STARTS++;
+        } else if (on == 1) {
+            on = 2;
+        }
+    }
+    if (!on && !WI.state)
+        return 0;
+    if (blue == SOUL_WITCH)
+        return witch_step(on);
+    return 0;
+}
+
+/* combat.c guard_step: another blue soul (not one of these) is worn: whatever companion was out goes at once. */
+void blues_off(void)
+{
+    WI.state = 0;
+    WI.bolt = 0;
+    if (CD.kind != CD_KNIGHT)
+        cd_end();
+}

@@ -59,8 +59,9 @@ extern u32 sc_lv_free_slot(void);           /* combat.c */
 #define G_BLUE (*(volatile u8 *)0x030061C5)         /* +1 which */
 #define SK_STATE (*(volatile u8 *)0x030065C2)       /* souls.c struct Sk +0 (struct O2 +2): 0 away */
 #define SOUL_SHADOW_KNIGHT 13
+#define CD_KIND (*(volatile u8 *)0x03006C00)        /* Lane O2, round 5: blues.c struct Cd +0, a companion out (any) */
 #ifndef SOMA_MUT_FX_OVER_KNIGHT                     /* the soma-souls-sk check's breakage: the effects draw over it */
-#define SLOT_HELD (CANISTER_ON || (G_ON == 1 && G_BLUE == SOUL_SHADOW_KNIGHT && SK_STATE))
+#define SLOT_HELD (CANISTER_ON || (G_ON == 1 && G_BLUE == SOUL_SHADOW_KNIGHT && SK_STATE) || CD_KIND)
 #else
 #define SLOT_HELD (CANISTER_ON)
 #endif
