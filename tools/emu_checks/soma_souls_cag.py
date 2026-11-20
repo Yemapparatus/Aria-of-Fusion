@@ -30,7 +30,7 @@ from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21
 from . import frontend_common as F
-from .soma_souls_sk import Sprite, oam, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
+from .soma_souls_sk import Sprite, oam, snd, songs, SND_STARTED, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
 from .soma_souls_bp import rects
 import layout  # noqa: E402
 
@@ -95,6 +95,7 @@ def session(img_path, out, want, delta):
             t.run(1)
         # W: R for one frame
         mp0 = t.read(S_MP, 16)
+        n0 = t.read(SND_STARTED, 16)
         rows = []
         for f in range(40):
             park()
@@ -104,8 +105,11 @@ def session(img_path, out, want, delta):
             px, py = t.read(S_X, 32) >> 10, t.read(S_Y, 32) >> 10
             rows.append({"f": f, "on": t.read(G_ON, 8), "state": t.read(CG, 8), "t": t.read(CG + 1, 8),
                          "slot": t.read(CD + 2, 8), "mp": t.read(S_MP, 16),
-                         "x0": px - (t.read(BG1X, 16) >> 2), "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents})
+                         "x0": px - (t.read(BG1X, 16) >> 2), "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents,
+                         "snd": snd(t)})
         t.keys("none")
+        r["songs"] = songs(rows, n0)
+        want(r["songs"][:1] == [(0, 0x1AA)], "W: not Aria's song 0x1AA on the press frame: %r", r["songs"])
         slot = rows[-1]["slot"]
         r["slot"] = slot
         want(slot, "no free sprite graphics slot found for its pictures")

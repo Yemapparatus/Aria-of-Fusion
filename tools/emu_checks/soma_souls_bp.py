@@ -36,7 +36,7 @@ from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21
 from . import frontend_common as F
-from .soma_souls_sk import Sprite, oam, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
+from .soma_souls_sk import Sprite, oam, snd, songs, SND_STARTED, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
 import layout  # noqa: E402
 
 BONE_PILLAR = 10
@@ -137,6 +137,7 @@ def session(img_path, out, want, delta):
             t.run(1)
         # H: R held 50 frames (RIGHT too on frames 10-19)
         mp0, x_start, dir0 = t.read(S_MP, 16), t.read(S_X, 32), t.read(DIR, 16)
+        n0 = t.read(SND_STARTED, 16)
         rows = []
         for f in range(50):
             park()
@@ -147,7 +148,11 @@ def session(img_path, out, want, delta):
             rows.append({"f": f, "on": t.read(G_ON, 8), "dk": t.read(DK_ON, 8), "anim": t.read(ANIM, 8),
                          "mp": t.read(S_MP, 16), "x": t.read(S_X, 32), "dir": t.read(DIR, 16),
                          "state": t.read(BP, 8), "slot": t.read(CD + 2, 8),
-                         "pil": struct.unpack("<hh", bytes(t.mem(BP + 4, 4))), "bg": (bgx, bgy), "ents": ents})
+                         "pil": struct.unpack("<hh", bytes(t.mem(BP + 4, 4))), "bg": (bgx, bgy), "ents": ents,
+                         "snd": snd(t)})
+        r["songs"] = songs(rows, n0)
+        want([x for x in r["songs"] if x[1] == 0x91] == [(0, 0x91), (25, 0x91)],
+             "H: Aria's 0x91 not with the first of each five flames (frames 0, 25): %r", r["songs"])
         slot = rows[-1]["slot"]
         r["slot"] = slot
         want(slot, "no free sprite graphics slot found for its pictures")

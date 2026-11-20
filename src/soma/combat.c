@@ -1442,9 +1442,11 @@ static void guard_step(void)
             return;
         }
         if (!G.on) {
+            extern void blues_held_begin(u32 blue);
             G.on = 1;
             G.drain = 0;
             G.starts++;
+            blues_held_begin(b);        /* Lane O2, round 5 (blues.c): Aria's song as the held soul comes out */
         }
         if (G.blue == SOUL_FLYING_ARMOR && PIC.gage < 255)
             PIC.gage++;                 /* m8 37: the armour's picture */

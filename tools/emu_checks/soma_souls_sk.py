@@ -95,6 +95,23 @@ class Sprite:
         return seq
 
 
+SND_STARTED, SND_LAST = 0x03006360, 0x03006366   # sound.c: songs started (u16), the last id started
+
+
+def snd(t):
+    return t.read(SND_STARTED, 16), t.read(SND_LAST, 16)
+
+
+def songs(rows, n0):
+    """(frame, id) of each song sound.c started in the rows (their "snd"), a frame's last one (m8-soma-souls.md 26)."""
+    out, prev = [], n0
+    for f, x in enumerate(rows):
+        if x["snd"][0] != prev:
+            out.append((f, x["snd"][1]))
+        prev = x["snd"][0]
+    return out
+
+
 def oam(t):
     raw = bytes(t.mem(0x07000000, 1024))
     out = []
@@ -157,6 +174,7 @@ def session(img_path, out, want, delta, mut):
             t.run(1)
         # K: R for one frame
         mp0 = t.read(S_MP, 16)
+        n0 = t.read(SND_STARTED, 16)
         rows = []
         for f in range(60):
             park()
@@ -167,9 +185,11 @@ def session(img_path, out, want, delta, mut):
             px, py = t.read(S_X, 32) >> 10, t.read(S_Y, 32) >> 10
             rows.append({"f": f, "on": t.read(G_ON, 8), "state": sk[0], "t": sk[1], "frame": sk[3], "slot": t.read(CD + 2, 8),
                          "mp": t.read(S_MP, 16), "mtx": mtx, "x0": px - (t.read(BG1X, 16) >> 2),
-                         "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents})
+                         "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents, "snd": snd(t)})
         t.keys("none")
         r["mp0"] = mp0
+        r["songs"] = songs(rows, n0)
+        want(r["songs"][:1] == [(0, 0x1A6)], "K: not Aria's song 0x1A6 on the press frame (round 5): %r", r["songs"])
         slot = rows[-1]["slot"]
         r["slot"] = slot
         want(slot, "no free sprite graphics slot found for its pictures")

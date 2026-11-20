@@ -393,6 +393,20 @@ extern volatile u8 sa_gSpriteData[];
 extern const u8 soma_am_blue_souls[];                    /* Aria's blue soul records, 12 B: +4 the MP use, +5 bit 1 R toggles */
 extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
 extern void soma_snd_menu(u32 id);                       /* sound.c: one of Aria's songs by its id */
+
+/* One of Aria's songs for a blue soul (m8-soma-souls.md 26: the lead's "Souls don't make sounds"). */
+static void song(u32 id)
+{
+#ifndef BLUES_MUT_NO_SONGS      /* the soma-souls checks' breakage: the blue souls' songs not played */
+    extern void soma_snd_as(u32 id, u32 as);
+    if (id == 0x140 || id == 0x94)
+        soma_snd_as(id, 2);         /* Aria's player 1, which sound.c maps to no group: player 2's (a Reading) */
+    else
+        soma_snd_menu(id);
+#endif
+}
+/* souls.c (Alura Une's heal, lane O2): its song through the same rule. */
+void blues_song(u32 id) { song(id); }
 extern void souls_sk_off(void);
 #define DIR (*(volatile u16 *)(sa_gSamusData + 0x12))
 
@@ -564,7 +578,7 @@ static void wi_repel(void)
         WI.vy = (s16)(dy * WI_SPEED * 256 / (s32)d);
         WI.bolt = 1;
         WI.repelled++;
-        soma_snd_menu(WI_BOLT_SONG);
+        song(WI_BOLT_SONG);
 #endif
     }
 }
@@ -607,7 +621,7 @@ static u32 witch_step(u32 on)
         WI.bolt = 0;
         WI.starts = G_STARTS;
         cd_begin(CD_WITCH);
-        soma_snd_menu(WI_SONG);
+        song(WI_SONG);
     } else if (WI.state) {
         WI.t++;
         if (WI.t >= 16 * 15)
@@ -779,7 +793,7 @@ static u32 bone_pillar_step(u32 on)
             c->y0 = BP.py;
         }
         if (BP.made % 5 == 0)
-            soma_snd_menu(BP_SONG);
+            song(BP_SONG);
         BP.made++;
         BP.puff = BP_EVERY;
     }
@@ -847,7 +861,7 @@ static u32 cagnazzo_step(u32 on)
         CG.t = 0;
         CG.starts = G_STARTS;
         cd_begin(CD_CAGNAZZO);
-        soma_snd_menu(CG_SONG);
+        song(CG_SONG);
     } else if (++CG.t >= 40 * 6) {
         CG.t -= 40 * 6;                                 /* its loop is 40 frames: kept below 255 */
     }
@@ -946,7 +960,7 @@ static u32 big_golem_step(u32 on)
         BG.age = 0;
         BG.starts = G_STARTS;
         cd_begin(CD_BIG_GOLEM);
-        soma_snd_menu(BG_SONG);
+        song(BG_SONG);
     } else {
         if (BG.age < 255)
             BG.age++;
@@ -968,7 +982,7 @@ static u32 big_golem_step(u32 on)
     }
 #endif
     if (BG.state == 3 && BG.t == BG_PUNCH_SONG_T)
-        soma_snd_menu(BG_PUNCH_SONG);
+        song(BG_PUNCH_SONG);
     BG.right = (DIR & KEY_RIGHT) != 0;
     BG.frame = (u8)cd_anim_frame(soma_a_bg_sprite, BG.state == 3 ? BG_ATTACK : BG_WAIT, BG.t);
     if (BG.state == 1) {
@@ -1058,4 +1072,58 @@ void blues_off(void)
     WI.bolt = 0;
     if (CD.kind != CD_KNIGHT)
         cd_end();
+}
+
+/* ==== Round 5 (m8-soma-souls.md 26): the songs of lane O2's held blue souls (the lead, 2026-11-20: "Souls don't make
+ * sounds like they are supposed to") ====
+ * Aria (read, each soul's Skill...Use): Final Guard plays 0x1A7 as it comes out (SkillFinalGuardUse 0x0802FC5C), Medusa
+ * Head 0x8C (SkillMedusaHeadUse 0x08030CC8, its state 0), Great Armor 0x94 on every 32nd frame of its count and, by
+ * Aria's random, half the time on the 16th between (SkillGreatArmorUse 0x08031948: +0xD counted up each frame, & 0x1F
+ * == 0, else & 0xF == 0 and a random bit), Alura Une 0x140 at each heal (built by lane O2) and, after a heal that leaves
+ * his HP at its maximum, 0x1AC when Aria's random & 0x3F is 7 or less (one time in eight; SkillAluraUneUse 0x0802E960).
+ * The flag yellows (Succubus, Dead Warrior, Flesh Golem, Erinys, Peeping Eye) play none of their own: Succubus's heal is
+ * sub_08021FEC (the recovery mark, no song), Peeping Eye's sparkle sub_08045CEC; Dead Warrior's throw is the red soul's.
+ * The station's random for the two random songs: Fusion's frame counter mixed as the LEVEL UP sign seeds its own
+ * (ASSUMED equivalent in rate, not in sequence). State: IWRAM 0x03006E00-0x03006E01 (the coordinating session's second
+ * range for this lane, r5-ram.md; m3-heroes.md 6): +0 combat.c's G.starts when Great Armor's count began, +1 its count. */
+#define HS ((volatile u8 *)0x03006E00)
+#define SOUL_MEDUSA_HEAD 15
+#define SOUL_GREAT_ARMOR 8
+extern volatile u8 sa_gFrameCounter8Bit;
+
+static u32 coin(u32 bits)
+{
+    return (u32)(sa_gFrameCounter8Bit * 0x6Bu + 0x35u) >> 2 & ((1u << bits) - 1);
+}
+
+/* combat.c guard_step, the frame a held soul comes out. */
+void blues_held_begin(u32 blue)
+{
+    if (blue == SOUL_FINAL_GUARD)
+        song(0x1A7);
+    else if (blue == SOUL_MEDUSA_HEAD)
+        song(0x8C);
+}
+
+/* souls.c souls_held_step, each frame Great Armor is held: Aria's count and its song. */
+void blues_ga_frame(void)
+{
+    u32 n;
+    if (HS[0] != G_STARTS) {
+        HS[0] = G_STARTS;
+        HS[1] = 0;
+    }
+    n = (u8)(HS[1] + 1);
+    HS[1] = (u8)n;
+    if (!(n & 0x1F))
+        song(0x94);
+    else if (!(n & 0xF) && coin(1))
+        song(0x94);
+}
+
+/* souls.c souls_held_step: Alura Une's heal left his HP at its maximum. */
+void blues_au_full(void)
+{
+    if (coin(3) == 0)
+        song(0x1AC);
 }

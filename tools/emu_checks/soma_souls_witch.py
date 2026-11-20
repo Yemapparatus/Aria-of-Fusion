@@ -39,7 +39,7 @@ from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21, SPRITES
 from . import frontend_common as F
-from .soma_souls_sk import Sprite, oam, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
+from .soma_souls_sk import Sprite, oam, snd, songs, SND_STARTED, SND_LAST, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
 import layout  # noqa: E402
 
 WITCH = 5
@@ -129,6 +129,7 @@ def session(img_path, out, want, delta):
             t.run(1)
         # W: R for one frame
         mp0 = t.read(S_MP, 16)
+        n0 = t.read(SND_STARTED, 16)
         rows = []
         for f in range(40):
             park()
@@ -145,9 +146,12 @@ def session(img_path, out, want, delta):
                      for rr in range(e["h"] // 8) for cc in range(e["w"] // 8)]
             rows.append({"f": f, "on": t.read(G_ON, 8), "state": wi[0], "scale": wi[2], "t": wi[1],
                          "slot": slot_, "mp": t.read(S_MP, 16), "mtx": mtx, "tiles": tiles,
-                         "x0": px - (t.read(BG1X, 16) >> 2), "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents})
+                         "x0": px - (t.read(BG1X, 16) >> 2), "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents,
+                         "snd": snd(t)})
         t.keys("none")
         r["mp0"] = mp0
+        r["songs"] = songs(rows, n0)
+        want(r["songs"][:1] == [(0, 0x97)], "W: not Aria's song 0x97 on the press frame: %r", r["songs"])
         slot = rows[-1]["slot"]
         r["slot"] = slot
         want(slot, "no free sprite graphics slot found for its pictures")
@@ -249,14 +253,18 @@ def session(img_path, out, want, delta):
         frac0 = t.read(W_FRAC + 1, 8)
         hits0, dealt0 = t.read(BAL + 0x0A, 8), t.read(BAL + 8, 16)
         rep0 = t.read(WI + 5, 8)
+        n0 = t.read(SND_STARTED, 16)
         px, py = t.read(F_X, 16), t.read(F_Y, 16)
         place(80, 16)
         shot = put_shot(t, px - 24 * 4, py - 16 * 4)
         want(shot is not None, "S: no free sprite slot for the shot")
         bolt = []
+        r["first_song_s"] = None
         for f in range(70):
             place(80, 16)
             t.run(1)
+            if r["first_song_s"] is None and t.read(SND_STARTED, 16) != n0:
+                r["first_song_s"] = t.read(SND_LAST, 16)
             wi = bytes(t.mem(WI, 0x14))
             bx, by = struct.unpack_from("<ii", wi, 8)
             vx, vy = struct.unpack_from("<hh", wi, 0x10)
@@ -266,6 +274,9 @@ def session(img_path, out, want, delta):
                          "px": t.read(S_X, 32) / 1024.0, "py": t.read(S_Y, 32) / 1024.0})
         r["bolt"] = bolt[:20] + bolt[-3:]
         r["repelled"] = t.read(WI + 5, 8) - rep0
+        r["bolt_song"] = (t.read(SND_STARTED, 16) - n0, t.read(SND_LAST, 16))
+        want(r["first_song_s"] == 0x98, "S: Aria's 0x98 not played for the bolt (first song after the shot: %r)",
+             r["first_song_s"])
         want(bolt[0]["shot"] == 0, "S: the shot is still there on the next frame")
         want(r["repelled"] == 1, "S: %d shots repelled (1 expected)", r["repelled"])
         want(bolt[0]["on"] and (bolt[0]["vx"], bolt[0]["vy"]) == (-4 * 256, 0),

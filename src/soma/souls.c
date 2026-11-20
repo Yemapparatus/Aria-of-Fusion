@@ -1168,6 +1168,7 @@ extern const u8 soma_a_sk_sprite[];
 extern u32 sc_swing_clock(void);                         /* combat.c: nonzero while his weapon's swing runs */
 extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
 /* round 5: its pictures through blues.c's companion drawer (m8-soma-souls.md 20) */
+extern void soma_snd_menu(u32 id);                       /* sound.c: one of Aria's songs by its id */
 #define CD_KNIGHT 1
 extern void cd_begin(u32 kind);
 extern void cd_end(void);
@@ -1231,6 +1232,9 @@ void souls_sk_step(void)
         SK.age = 0;
         SK.starts = G_STARTS;
         cd_begin(CD_KNIGHT);                            /* round 5: blues.c's drawer chooses its slot */
+#ifndef BLUES_MUT_NO_SONGS      /* the soma-souls-songs check's breakage: the blue souls' songs not played */
+        soma_snd_menu(0x1A6);                           /* round 5: Aria's song as it comes (SkillShadowKnightUse, read) */
+#endif
     } else {
         if (SK.age < 255)
             SK.age++;
@@ -1874,6 +1878,11 @@ void souls_held_step(u32 blue)
 #endif
         return;
     }
+    if (blue == 8) {                                     /* Great Armor */
+        extern void blues_ga_frame(void);
+        blues_ga_frame();                               /* round 5 (blues.c, m8-soma-souls.md 26): its song */
+        return;
+    }
     if (blue != SOUL_ALURA_UNE)
         return;
     if (AU_ST != G_STARTS) {
@@ -1887,8 +1896,15 @@ void souls_held_step(u32 blue)
     S_HP = (u16)(hp > max ? max : hp);
     BOX_HP[2] = (u8)S_HP;
     BOX_HP[3] = (u8)(S_HP >> 8);
-    soma_snd_menu(0x140);
+    {
+        extern void blues_song(u32 id);
+        blues_song(0x140);                              /* round 5: on a group that plays it (m8-soma-souls.md 26) */
+    }
     AU_HEALS++;
+    if (S_HP >= max) {
+        extern void blues_au_full(void);
+        blues_au_full();                                /* round 5 (blues.c, m8-soma-souls.md 26): Aria's 0x1AC */
+    }
 }
 
 /* ==== Lane O2, round 5 (m8-soma-souls.md 18): Final Guard and Medusa Head ====

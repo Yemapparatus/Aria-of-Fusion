@@ -26,6 +26,7 @@ Mutations (SOMA_BG_MUTATE), each must make the check fail:
   none   BLUES_MUT_NONE: the companions not built, R calls nothing (K fails).
   idle   BLUES_MUT_BG_IDLE: it never punches (A fails).
   front  BLUES_MUT_BG_FRONT: its punch in front of him, not behind (A and F fail).
+  nosongs  BLUES_MUT_NO_SONGS: the blue souls' songs not played (round 5, m8-soma-souls.md 26: K's 0x1A6, A's 0xC5).
 """
 import json
 import os
@@ -35,7 +36,7 @@ from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21
 from . import frontend_common as F
-from .soma_souls_sk import oam, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
+from .soma_souls_sk import oam, snd, songs, SND_STARTED, BLUE_INV, BLUE, G_ON, G_BLUE, S_MP, BG1X, BG1Y, BAL, W_FRAC, K
 from .soma_souls_bp import rects, BSprite
 import layout  # noqa: E402
 
@@ -45,7 +46,8 @@ CD = 0x03006C00                   # blues.c struct Cd: +0 kind, +2 slot
 BG = 0x03006C16                   # blues.c struct Bg: +0 state, +1 t, +2 age, +3 frame
 A_SPRITE, A_SHEET, A_PAL = 0x082677B8, 0x0825FB20, 0x082664BC   # vanilla Aria: its sprite, tiles, colours
 BG_BASE = 30
-MUT_DEFINES = {"none": "BLUES_MUT_NONE", "idle": "BLUES_MUT_BG_IDLE", "front": "BLUES_MUT_BG_FRONT"}
+MUT_DEFINES = {"none": "BLUES_MUT_NONE", "idle": "BLUES_MUT_BG_IDLE", "front": "BLUES_MUT_BG_FRONT",
+               "nosongs": "BLUES_MUT_NO_SONGS"}
 
 
 class GolemSprite(BSprite):
@@ -90,6 +92,7 @@ def session(img_path, out, want, delta):
             t.run(1)
         # K: R for one frame
         mp0 = t.read(S_MP, 16)
+        n0 = t.read(SND_STARTED, 16)
         rows = []
         for f in range(60):
             park()
@@ -102,8 +105,11 @@ def session(img_path, out, want, delta):
             px, py = t.read(S_X, 32) >> 10, t.read(S_Y, 32) >> 10
             rows.append({"f": f, "on": t.read(G_ON, 8), "state": bg[0], "t": bg[1], "frame": bg[3],
                          "slot": t.read(CD + 2, 8), "mp": t.read(S_MP, 16), "mtx": mtx,
-                         "x0": px - (t.read(BG1X, 16) >> 2), "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents})
+                         "x0": px - (t.read(BG1X, 16) >> 2), "y0": py - (t.read(BG1Y, 16) >> 2), "ents": ents,
+                         "snd": snd(t)})
         t.keys("none")
+        r["songs"] = songs(rows, n0)
+        want(r["songs"][:1] == [(0, 0x1A6)], "K: not Aria's song 0x1A6 on the press frame: %r", r["songs"])
         slot = rows[-1]["slot"]
         r["slot"] = slot
         want(slot, "no free sprite graphics slot found for its pictures")
@@ -159,6 +165,7 @@ def session(img_path, out, want, delta):
             frac0 = t.read(W_FRAC + 1, 8)
             hits0, dealt0 = t.read(BAL + 0x0A, 8), t.read(BAL + 8, 16)
             att = []
+            n0 = t.read(SND_STARTED, 16)
             for f in range(n):
                 px, py = t.read(F_X, 16), t.read(F_Y, 16)
                 face = 1 if t.read(0x03001244 + 0x12, 16) & 0x10 else -1
@@ -170,7 +177,7 @@ def session(img_path, out, want, delta):
                 t.keys("B" if f == 0 else "none")
                 t.run(1)
                 bg = bytes(t.mem(BG, 4))
-                att.append({"f": f, "state": bg[0], "t": bg[1], "frame": bg[3],
+                att.append({"f": f, "state": bg[0], "t": bg[1], "frame": bg[3], "snd": snd(t),
                             "hits": t.read(BAL + 0x0A, 8) - hits0, "dealt": t.read(BAL + 8, 16) - dealt0})
             t.keys("none")
             return att, intl, frac0
@@ -180,6 +187,9 @@ def session(img_path, out, want, delta):
         steps = [(x["state"], x["t"], x["frame"]) for i, x in enumerate(att)
                  if not i or (x["state"], x["t"]) != (att[i - 1]["state"], att[i - 1]["t"])]
         r["attack_lags"] = len(att) - len(steps)
+        pun = [x["t"] for x in att if x["state"] == 3 and x["snd"][1] == 0xC5]
+        r["punch_song_t"] = pun[:1]
+        want(pun[:1] == [22], "A: Aria's 0xC5 not at the punch's count 22 (its animation's 5th entry): %r", pun[:3])
         r["attack_steps"] = steps[:66]
         want([s_[:2] for s_ in steps[:65]] == [(3, k) for k in range(64)] + [(2, 0)],
              "A: its states and counts from the press %r (3 for 64 frames, then 2 at 0)", r["attack_steps"])

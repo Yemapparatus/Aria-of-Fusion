@@ -1497,3 +1497,39 @@ record pointers, each record {u8 count, ..., u16 at +2 its value for +0x31}; son
 record; the parent stands at his whole pixel and his feet - 20. Still to read: `sub_08030754`'s states 2-4 to their end,
 the scripts' records in full, and the angle table 0x080E1AA8 (its +0x2C at the start); then measure with
 `blue_soul.py 14` facing both ways with a swing.
+
+## 26. Round 5: the blue souls' songs (the lead, 2026-11-20: "Souls don't make sounds like they are supposed to")
+
+The coordinating session's note (00-lead-directives.md 2026-11-20, "Sounds"): each blue and yellow soul this lane builds
+plays Aria's songs, and lane O2's of round 5 are checked for theirs. Code: `blues.c` (`song`, `blues_held_begin`,
+`blues_ga_frame`, `blues_au_full`), one line each in `combat.c` (`guard_step`, a held soul's first frame) and `souls.c`
+(the knight's call, Great Armor's frame, Alura Une's heal), and `sound.c` (`soma_snd_as`, lane E's file: below).
+
+**Aria, read** (VERIFIED, every `PlaySong` in each routine): Shadow Knight 0x1A6 as it comes; Witch 0x97 as it comes,
+0x98 for each bolt; Bone Pillar 0x91 with the first of each five flames (and, by Aria's random, half the time with the
+third); Cagnazzo 0x1AA; Big Golem 0x1A6 as it comes, 0xC5 at its punch's 5th entry; Great Armor 0x94 on each 32nd
+frame of its count and, by Aria's random, half the time on the 16th between; Alura Une 0x140 at each heal and, after a
+heal that leaves his HP at its maximum, 0x1AC one time in eight (Aria's random & 0x3F <= 7); Final Guard 0x1A7 as it
+comes (and 0x13B on a blocked hit: lane O2's); Medusa Head 0x8C as it comes. **The flag yellows have none of their
+own:** Succubus's heal is `sub_08021FEC` (the recovery mark: no song), Peeping Eye's sparkle `sub_08045CEC`, Dead
+Warrior's throw the red soul's own, Erinys and Flesh Golem nothing (read).
+
+**On the station** (VERIFIED by the checks, vanilla and mars-demo, through `sound.c`'s count of songs started and the
+last one's id): Shadow Knight 0x1A6 on the press frame (`soma-souls-sk`), Witch 0x97 on the press frame and 0x98 when
+the shot is repelled (`-witch`), Bone Pillar 0x91 on frames 0 and 25 (`-bp`), Cagnazzo 0x1AA (`-cag`), Big Golem 0x1A6
+and 0xC5 at the punch's count 22 (`-bg`), Great Armor 0x94 on frames 15 (the random half) and 31, Alura Une 0x140 on
+frames 16, 33, 50 and 67, Final Guard 0x1A7 and Medusa Head 0x8C on the press frame (`-blue`). Not checked in an
+emulator: Alura Une's 0x1AC and the random halves (their source: Fusion's frame counter mixed as the LEVEL UP sign
+seeds its own, ASSUMED close enough in rate; not Aria's sequence); Bone Pillar's random third.
+
+**Found and repaired: Aria's player 1.** Alura Une's heal song (0x140, built by lane O2) and Great Armor's (0x94) are
+on Aria's music player 1, which `sound.c`'s `group_of_player` maps to no Fusion group: `play` refused both, so Alura
+Une's heal had never sounded on the station (VERIFIED: no song started at its heals before this change). `sound.c`
+gains `soma_snd_as(id, player)`, which plays a song on another Aria player's group (`play` passes none, so every other
+sound is as before); `blues.c` plays those two on player 2's group (group 3), the one Witch's and Bone Pillar's songs
+use. **Reading, for lane E (sound.c) and the lead:** whether player 1's songs belong on that group; other souls or
+sounds on Aria's player 1 are refused the same way (not surveyed).
+
+- **Taken:** IWRAM 0x03006E00-0x03006E01 (Great Armor's count and the call it counts from). No patch site.
+- **Mutation** `nosongs` (`BLUES_MUT_NO_SONGS`), recorded failing: `soma-souls-bg` (2 problems: its two songs) and
+  `soma-souls-blue` (4: Great Armor's, Alura Une's, Final Guard's, Medusa Head's).
