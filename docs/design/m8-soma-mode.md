@@ -3291,6 +3291,7 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 |---|---|---|
 | `claude/r6-swing-scale-20a0c4` d5bd758 (lane R) | 977a602 | his weapon's hits on sprites that are no boss x 3/2 (`numbers.h` `SOMA_SWING_NUM` / `SOMA_SWING_DEN`), souls, bosses and Zazabi's 10 unchanged; Black Panther's dash kills a Ripper (`m11-soma-elements.md` 13-15) |
 | `claude/r6-charged-swing-b8a417` 1ffa181 (lane C) | 8da5655 | the charged swing: hold B, full on the 64th frame, x 5 and `WEAK_CHARGE` as Fusion's charged beam, standing, in the air and crouched, Fusion's sounds and glow; B1, the Charge Core-X's spot gives it in place of Vjaya (`m13-charged-swing.md`) |
+| `claude/r6-red-souls-06ef1d` 60a8d86 (lane O; code at 8cffdc3) | d63743f | the enemies' sight (`sight.c`, two guarded hooks on Fusion's sprite AI calls): Waiter Skeleton's dish and Killer Doll draw every enemy and the flying X parasites, no boss; Nemesis hides him from their AIs; Chronomage stops them 300 frames with negative palettes and held music; Killer Mantle kills the lead's seven at once; Biphron hits five times as Aria's; the Killer Fish's leap harmless; the blasts end in Fusion's explosion (`m8-soma-souls.md` 41) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3339,3 +3340,24 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
   `save-ownership` and `crossing-progress` among them). `make samus-mode` SHA-1
   **d8245140bdafea36df2a422dc7c850315eef6e60**, `make demo` 9505a3f953c6047aefadb1573b32464fc24e3a4c (VERIFIED, built
   at 8da5655).
+- **The MARS budget** (65.2's runs at 24873fb, VERIFIED): the heaviest swing frame leaves the heavy draw at line 147
+  (146 before lane C; the charge's per-frame test and the glow's palette test cost about a scanline when not charging);
+  `SW_BURN` 4500 no lag, 5500 27 frames off: still about 45-55 scanlines.
+
+### 69.3 Lane O, the red souls' sight and the lead's answers (60a8d86)
+
+- Merged as d63743f **without conflict** (a dry `git merge-tree` first, then the merge).
+- **RAM:** IWRAM 0x03006EA0-0x03006EBF `struct Sight` (lane O's round-6 range 0x03006EA0-0x03006EDF; 0x03006EC0-0x03006EDF
+  and its round-5 leftover 0x03006DDC-0x03006DFF unused) (VERIFIED, the branch's diff read; row in `m3-heroes.md` 6 by
+  the lane). **Patch sites:** Fusion 0x0800E84C (`soma-ai-sec`) and 0x0800E870 (`soma-ai-pri`), longjumps on
+  `SpriteUpdate`'s AI calls, the same bytes on every base; `make guards` ok on vanilla, mars and mars-demo, and the
+  build's overlap test passes (VERIFIED). Chronomage writes Fusion's own palette buffers (BG and OBJ rows 4, 5, 7-15)
+  while its clock is out, not his rows.
+- **Where it meets:** lane P's logic counts Killer Mantle passing Powamps (41.4); the hooks let go when he is not the
+  hero (8cffdc3). Lane R's scale is on swings only, so lane O's red-soul checks are unchanged by it; lane C's charge does
+  not touch the red souls.
+- Counts: 243 unit tests; 347 emulator checks (343 + `soma-sight`, `soma-reds6`, each also `-mars-demo`). `soma-reds`
+  F and `soma-reds5d` B changed by the lane (the leap harmless, Biphron's waited hits).
+- The suite (`make test JOBS=10`) at d63743f: **243 unit tests OK, 347 of 347 emulator checks PASS** in one run
+  (VERIFIED; lanes R, C and O together). `make samus-mode` SHA-1 **3a1567c289c7fa019136234e3b5b17ea03c5ad05**,
+  `make demo` e1ed80b1e7d1bd4b1528afd35d6f05c1ccacb0df (VERIFIED, built at d63743f).
