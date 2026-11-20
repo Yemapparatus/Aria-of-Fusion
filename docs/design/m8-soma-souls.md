@@ -1791,3 +1791,121 @@ enemy): the station follows the routine as read.
   `build/soma-combat/red-<name>/red.json`, copied to this worktree, not committed): Werewolf, Harpy, Une, Needles,
   Disc Armor, Skull Millione. The routines are decompiled in cvaos `src/code/code_080211F0.c` for some (Evil Butcher's
   was); read there first.
+
+### 40.7 Lane O4 (2026-11-20): part 2 of the red souls, how
+
+Lane O4 continues lanes O and O3 (their contexts ran out) on 40.6's list, in its order. Code `src/soma/reds.c` (its
+"Lane O4" section: kinds from 0x28, handed on by round 5's hooks `reds5_kind`, `_begin`, `_step`, `_gfx`, `_plan`);
+check `soma-reds5c` (`tools/emu_checks/soma_reds5c.py`, and `-mars-demo`), in `soma-reds5`'s session (Sector 1 room 21,
+the ground Zebesian of sprite slot 1 kept where a part says). Each soul measured in Aria first
+(`tools/spikes/soma-souls/red_soul.py`, thrown left in the room of 0x8001; Aria's frame f is the slot's age f, its
+first step running on the throw's frame) and its routine read in `ref/cvaos` (asm; of this lane's routines only
+Chronomage's, Killer Doll's and Nemesis's are decompiled). Places are quoted relative to his whole pixel where the
+station's are (Aria's exact place was 172.25: its offsets + 0.25 in x). Each soul's element is its record's +0xC (lane
+R's rule in `sc_red_hits`, as every red soul's; `reds.c` names none). Aria's hit callback (`sub_0802D9B4`) sets the
+entity's +0x18 in the collision pass after its update, so a routine reacts to a hit the frame after: the station keeps
+that order (a slot's "hit seen" bit, set when its box met a sprite it had not met). **Taken:** no RAM beyond lane O's
+per-slot state (14.13's side state: `SIDE_FRAMES_P` for an animation stepped once a frame, `SIDE_TRAIL_P` for the
+soul's own), no tiles or row beyond the red souls' (0x80-0x9C, 0xA0-0xBC, row 2), OAM matrix 31 - slot for the
+Ukoback's scale (as the flame's, 14.8); no patch site. Symbols (`symbols.txt`, "Lane O4"): each soul's routine, the key
+of its kind, and Une's probe table.
+
+### 40.8 Werewolf (canister 10; built)
+
+Aria (`SkillWerewolfUse` 0x080284FC, read; measured): cost 28, 3 at once, multiplier 70, element 2 (Flame). A pillar of
+fire (soul graphics entry 14, animation 0, 70 frames) made 20 px in front of his whole pixel and 10 px up, then put on
+the floor below (`sub_0802393C`: the pixels 0, 8, ... 32 below tried; none, or the place in a block: deleted at once,
+no song); song 0xD9. From the throw's frame it moves 0.25 px forward a frame with Aria's room move (`sub_0806CAF8`, flag
+4, the cat's probe table: a wall puts it back, and it does not move without a floor under it); its box its frame's
+(none on some frames: no box), mirrored; no off-screen test; it goes as its animation's last frame is reached
+(measured: frames 0-68 shown, at his feet, -20.5 from his exact place on frame 0, 0.25 more a frame).
+
+On the station (`reds.c` `wolf_*`, kind 0x28; VERIFIED by `soma-reds5c` W on both bases, the floor's clip value put
+whole at his feet): 20 px in front on the floor (the last free pixel above the floor's row: his feet's), 0.25 px a
+frame more on every frame, frames 0-68; the sprite at its place hit once; 0xD9 the frame after the press; a wall (the
+floor's clip value just before it at its height) holds it where its side probe (5 px out, 7 up) meets the wall; the
+tiles under its entries its sheet's. **INFERRED:** "no floor under it" is the pixel below its place (Aria's floor probe
+follows slopes; a slope is met as a block's top, 14.4). Mutation `wolfair` (`REDS_MUT_WOLF_AIR`: it stays where made).
+
+### 40.9 Harpy (canister 11; built)
+
+Aria (`SkillHarpyUse` 0x0802CC84, its daggers `sub_0802CAC0`, their trail `sub_0802C9E8` / `sub_0802C944` /
+`sub_0802DC60`; read; measured): cost 25, 1 at once, multiplier 100, element 1 (Slash). From 20 px in front and 26 up,
+two daggers (Durga's entry 24, frame 1), one forward and one back whatever his facing, 5 px a frame from the throw's
+frame (measured -15.25 and -25.25 on frame 0), song 0xE6; a box 2 x 2; a probe 6 px out at its middle in a block stops
+it there (its box still live), 16 frames blinking, then gone; the frame after its first hit it moves once more and
+goes; more than 48 px off the screen it goes. A trail of three (frames 3, 4, 5 at its places 1, 2, 3 frames before;
+before it was made, where it was made).
+
+On the station (`harpy_*`, kind 0x29; VERIFIED by `soma-reds5c` H on both bases): two slots, "1 at once" counting both
+(Aria's count; no throw while one is out); 5 px a frame each way; the sprite 60 px before him hit by the forward one,
+which moves once more and is gone the frame after; a wall behind him stops the back one on the frame its probe enters
+it, gone 18 frames later; four row-2 entries a dagger. **INFERRED:** the blink's 16 frames as read (+0x0D counted to
+0), drawn every other frame (as 40.5's). Mutation `harpywall` (`REDS_MUT_HARPY_NO_WALL`).
+
+### 40.10 Une (canister 11; built)
+
+Aria (`SkillUneUse` 0x080265C0, read; measured to frame 229): cost 20, 5 at once, multiplier 85, element 0. A seed
+(entry 0, frame 14) made 8 px in front and 26 up, 0.625 px a frame forward, -1.5 up and 0.125 down more a frame (v += a,
+then the move: `sub_0806CAF8` with the probe table 0x084F13AA), no song at the throw (read); a wall puts it back and
+sends it back at half speed; its box off while it flies. Landed: song 0xE0, its box its frame's (8 x 8), 128 frames
+(or to the frame after its first hit), then it sprouts (animation 4, 58 frames, its frames' boxes, up to 8 x 40), song
+0xE8, and goes the frame after the animation ends. More than 48 px off the screen it goes. Measured: landed on frame 35
+at his feet's row, sprouting from 163, last shown 221.
+
+On the station (`une_*`, kind 0x2A, through the thrower's room move `th_move` with Une's probe table; VERIFIED by
+`soma-reds5c` U on both bases, on a whole floor): its flight Aria's arithmetic to the 1/1024 px, landed on frame 35
+with 0xE0, sprouting on 163 with 0xE8, gone after 221 (Aria's frames); with the sprite where it lands, hit on its
+landing frame and sprouting the frame after. Mutation `unefloat` (`REDS_MUT_UNE_FLOAT`).
+
+### 40.11 Needles (canister 11; built)
+
+Aria (`SkillNeedlesUse` 0x080280B0, its drawing `sub_08028018`; read; measured to frame 179): cost 15, 5 at once,
+multiplier 90, element 1. A ball (entry 12, animation 0) 20 px in front and 26 up, unmoving, its box 16 x 16, song 0xE0;
+on frame 127 (its count of 128) or the frame after its first hit it bursts: song 0xD7, a vertical speed of -(1 + a
+chance fraction below 0.5) and 0.125 down more a frame, four needles at headings 0xF000 + i 0x3333 + (chance & 0x3FF),
+each further by n / 8 px on the frame its count is n (32 down to 1: about 66 px), two drawn a frame by turns (frame i
+where (count & 1) != (i & 1)); the box stays 16 x 16 about the ball; gone when the count runs out (last shown 159). More
+than 32 px off the screen it goes. Aria's burst effect (`sub_08045CEC`, its common sheet) is **not built** (40.6's
+explosion graphics).
+
+On the station (`needles_*`, kind 0x2B; VERIFIED by `soma-reds5c` N on both bases): unmoving to its burst on frame 127
+with 0xD7, its fall by the rule from a speed between -1.5 and -1, two needle entries a frame, gone after 159; the sprite
+on the ball hit on frame 0 and the burst on frame 1. **A Reading of Aria's:** the needles hurt nothing themselves (its
+box stays on the ball, read). The station's chance is not Aria's generator. Mutation `needlesstill`
+(`REDS_MUT_NEEDLES_STILL`).
+
+### 40.12 Man-Eater (canister 12; built)
+
+Aria (`SkillManEaterUse` 0x0802C6EC, read; measured): cost 22, 5 at once, multiplier 108, element 4 (Water). A ripple
+(entry 32) of one of three variants by chance (frames 0-4, 5-9, 10-14; measured variant 2), 8 px in front and 26 up,
+1.125 px a frame forward through walls, box 12 x 12, song 0x15E; its frame the variant's + age / 10 for 30 frames, 48
+frames more, then 16 blinking (shown on odd frames from its start, measured), gone (last shown 95); its first hit stops
+it the frame after (it moves once more), its frame the variant's fifth, 16 frames, then the blink. More than 24 px off
+the screen it goes.
+
+On the station (`me_*`, kind 0x2C; VERIFIED by `soma-reds5c` M on both bases): its places Aria's, blinking from 78 on
+odd frames, gone after 95; hit, stopped from the frame after and gone 35 frames after the hit. Mutation `meon`
+(`REDS_MUT_ME_ON`).
+
+### 40.13 Ukoback (canister 12; built)
+
+Aria (`SkillUkobackUse` 0x0802A0DC, read; measured): cost 12, 5 at once, multiplier 130, element 2. A fire (entry 22,
+animation 1 looped, affine) 8 px in front and 26 up where it stays, box 16 x 16, song 0xDC; its scale 1/16 more a frame
+to 1 (measured matrix pa -4096, -2048, -1365, ..., -409 on frame 10, -256 from 16: mirrored thrown left), 240 frames or
+to the frame after its first hit, then 1/8 less a frame and gone at 0. More than 24 px off the screen it goes.
+
+On the station (`uko_*`, kind 0x2D; VERIFIED by `soma-reds5c` K on both bases): an affine entry with Aria's measured
+matrices (OAM matrix 31 - slot), gone after frame 247; with the sprite on it, hit on frame 0 and gone after frame 1.
+Mutation `ukoforever` (`REDS_MUT_UKO_FOREVER`).
+
+### 40.14 Fish Head (canister 13; built)
+
+Aria (`SkillFishHeadUse` 0x0802B350, read; measured): cost 18, 3 at once, multiplier 115, element 2. A fireball (entry
+17, animation 0 looped) 8 px in front and 26 up, 2 px a frame and 1/16 more each frame (v += a, then the move, capped
+at 8), through walls, box 12 x 12, song 0xD8; gone the frame after its first hit, or at once more than 24 px off the
+screen. Measured -10.3125 from his exact place on frame 0, -64.6875 on 20, -193.125 on 50.
+
+On the station (`fh_*`, kind 0x2E, a closed form of its age; VERIFIED by `soma-reds5c` F on both bases): its places
+Aria's, gone the frame it is 24 px off the screen; hit, gone the frame after. Mutation `fhsteady`
+(`REDS_MUT_FH_STEADY`).

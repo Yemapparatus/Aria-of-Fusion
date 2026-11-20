@@ -2771,6 +2771,775 @@ static u32 knife_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32
     return slot;
 }
 
+/* ==== Lane O4, round 5 (docs/design/m8-soma-souls.md 40.7 on): part 2 of the red souls ====
+ *
+ * Each measured in Aria first (tools/spikes/soma-souls/red_soul.py, thrown left in the room of 0x8001; Aria's frame f
+ * is a slot's age f: its first step runs on the throw's frame) and its routine read (ref/cvaos asm). Element: the
+ * record's +0xC, read by lane R's rule in combat.c sc_red_hits as for every red soul; nothing here names one.
+ *
+ * The slot of these kinds: x, y its place (1/1024 px); vy bits 0-15 a vertical speed (1/256 px a frame), 16-23 a count
+ * (Aria's +0x0D), 24-27 its state (Aria's +0x0A), bit 28 a hit seen this frame (Aria's hit callback sets +0x18 during
+ * the collision pass, which its update reads the frame after), bits 29-31 the soul's own; dy the cell its middle last
+ * entered (its missile blocks are met once as it enters a cell); dx the soul's own. SIDE_FRAMES_P(k) holds an
+ * animation stepped once a frame (o4_anim) or the soul's own word; SIDE_TRAIL_P(k) the soul's own. */
+#define K_WOLF 0x28                                      /* Werewolf */
+#define K_HARPY 0x29
+#define K_UNE 0x2A
+#define K_NEEDLES 0x2B
+#define K_MANEATER 0x2C
+#define K_UKOBACK 0x2D
+#define K_FISHH 0x2E                                     /* Fish Head */
+#define K_O4_LAST 0x2E
+#define O4_VY(w) ((s32)(s16)((u32)(w) & 0xFFFF) << 2)   /* in 1/1024 px a frame */
+#define O4_D(w) ((u32)(w) >> 16 & 0xFF)
+#define O4_ST(w) ((u32)(w) >> 24 & 15)
+#define O4_HIT (1u << 28)
+#define O4_F1 (1u << 29)
+#define O4_F2 (1u << 30)
+#define O4_F3 (1u << 31)
+static u32 o4_pack(s32 vy, u32 d, u32 st, u32 fl)
+{
+    return ((u32)(vy >> 2) & 0xFFFF) | (d & 0xFF) << 16 | (st & 15) << 24 | (fl & 0xF0000000u);
+}
+extern void soma_a_red_wolf_use(void);                   /* cvaos SkillWerewolfUse */
+extern void soma_a_red_harpy_use(void);                  /* cvaos SkillHarpyUse */
+extern void soma_a_red_une_use(void);                    /* cvaos SkillUneUse */
+extern void soma_a_red_needles_use(void);                /* cvaos SkillNeedlesUse */
+extern void soma_a_red_maneater_use(void);               /* cvaos SkillManEaterUse */
+extern void soma_a_red_ukoback_use(void);                /* cvaos SkillUkobackUse */
+extern void soma_a_red_fishhead_use(void);               /* cvaos SkillFishHeadUse */
+extern const u8 soma_a_une_probe[];                      /* Une's probe table for its room move (cvaos 0x084F13AA) */
+
+/* Slot k's box (Aria's at its whole pixel, mirrored when hf) put to the sprites; 1 when it met a sprite it had not. */
+static u32 o4_box(u32 k, volatile struct Spear *sp, s32 bx, s32 by, s32 w, s32 h, u32 hf)
+{
+    u32 before = *hmask(k);
+    aria_box(k, sp->x >> 10, sp->y >> 10, bx, by, w, h, hf, 0, 0);
+    return *hmask(k) != before;
+}
+/* The same with frame f's own box (none: nothing, as Aria turns the box off: its +0x72 bit 2). */
+static u32 o4_fbox(u32 k, volatile struct Spear *sp, const u8 *spr, u32 f, u32 hf)
+{
+    const u8 *b = frame_box(spr, f);
+    return b ? o4_box(k, sp, (signed char)b[0], (signed char)b[1], b[2], b[3], hf) : 0;
+}
+/* Its middle (my px above its place) through the missile blocks once as it enters a cell (dy keeps the cell). */
+static void o4_blocks(volatile struct Spear *sp, s32 my)
+{
+    s32 y = sp->y - PX(my), cell = (sp->x >> 14) | (y >> 14) << 16;
+    if (cell != sp->dy) {
+        sp->dy = cell;
+        missile_box(sp->x, sp->x + 1, y, y + 1);
+    }
+}
+/* An animation stepped once a frame in SIDE_FRAMES_P(k): bits 0-7 its entry, 8-15 frames into it, 16-23 the frame
+ * shown (as att_*: an animation walked from its start every frame cost frames on MARS, 14.8). */
+#define AN_F(a) ((u32)(a) >> 16 & 0xFF)
+static void o4_anim_set(u32 k, const u8 *spr, u32 anim) { SIDE_FRAMES_P(k)[0] = (u32)anim_of(spr, anim)[4] << 16; }
+static u32 o4_anim_step(u32 k, const u8 *spr, u32 anim, u32 loop)
+{
+    const u8 *an = anim_of(spr, anim);
+    u32 a = SIDE_FRAMES_P(k)[0], e = a & 0xFF, t = (a >> 8 & 0xFF) + 1, n = rd16(an);
+    if (t >= an[4 + 4 * e + 1]) {
+        t = 0;
+        if (++e >= n)
+            e = loop ? 0 : n - 1;
+    }
+    SIDE_FRAMES_P(k)[0] = (a & 0xFF000000u) | e | t << 8 | (u32)an[4 + 4 * e] << 16;     /* (bits 24-31 the soul's) */
+    return an[4 + 4 * e];
+}
+static u32 o4_frame(u32 k) { return AN_F(SIDE_FRAMES_P(k)[0]); }
+/* A second slot made for a soul that makes more than one object; 6 when none is free (Aria's table full). */
+static u32 o4_make(u32 kind, u32 right, s32 x, s32 y)
+{
+    u32 j = free_slot();
+    volatile struct Spear *sp;
+    if (j >= 6)
+        return 6;
+    sp = &sp0_of()[j];
+    sp->on = (u8)kind;
+    sp->right = (u8)right;
+    sp->age = 0;
+    sp->drawn = 0;
+    sp->x = sp->dx = x;
+    sp->y = y;
+    sp->dy = -1;
+    sp->vy = 0;
+    (*hmask(j)) = 0;
+    return j;
+}
+
+/* ---- Werewolf (canister 10; cvaos SkillWerewolfUse 0x080284FC, read; measured) ----
+ * A pillar of fire (soul graphics entry 14, animation 0 once) made 20 px in front of his whole pixel and 10 px up, then
+ * dropped onto the floor below (sub_0802393C: the pixels 0, 8, ... 32 below tried in turn; on the first solid one it is
+ * put on that cell; none, or still in a block: deleted at once, no song); song 0xD9. Each frame from the throw's it
+ * moves 0.25 px forward with Aria's room move (sub_0806CAF8 with flag 4 and the cat's probe table 0x084F13B4: a wall
+ * puts it back where it was, and with no floor under it it does not move); it goes as its animation's last frame is
+ * reached (70 frames: shown 69, measured frames 0-68). Its box its frame's, mirrored. No off-screen test (read).
+ * Measured thrown left: (-20.5, 0) from his exact place on frame 0 (at his feet), -0.25 more each frame. */
+#define WOLF_GFX 14
+#define WOLF_FRONT 20
+#define WOLF_UP 10
+#define WOLF_V 256                                       /* sub_0806CAF8(e, -0x4000, ...) */
+#define SND_WOLF 0xD9
+
+/* Aria's sub_0802393C (read): put on the floor below; 0 when there is none within 32 px or it is still in a block. */
+static u32 o4_drop(volatile struct Spear *sp)
+{
+    s32 x = sp->x >> 10, y = sp->y >> 10, i;
+    for (i = 0; i < 5; i++)
+        if (solid_px(x, y + 8 * i)) {
+            y = ((y + 8 * i) & ~15) - 1;
+            sp->y = PX(y);
+            return !solid_px(x, y);
+        }
+    return 0;
+}
+
+static void wolf_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = hx + (sp->right ? PX(WOLF_FRONT) : -PX(WOLF_FRONT));
+    sp->y = hy - PX(WOLF_UP);
+    sp->dy = -1;
+#ifndef REDS_MUT_WOLF_AIR       /* the soma-reds5c check's breakage: the fire stays where it is made */
+    if (!o4_drop(sp)) {
+        sp->on = 0;                                 /* (Aria deletes it at once; the MP is spent) */
+        return;
+    }
+#endif
+    sp->vy = (s32)(anim_len(sprite_of(WOLF_GFX), 0, 0xFF) - 1) << 16;    /* its frames shown */
+    o4_anim_set(k, sprite_of(WOLF_GFX), 0);
+    soma_snd_soul(SND_WOLF, 1);
+}
+
+static void wolf_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *spr = sprite_of(WOLF_GFX);
+    u32 f;
+    s32 ox = sp->x, x, y;
+    if (sp->drawn) {
+        sp->age++;
+        f = o4_anim_step(k, spr, 0, 0);
+    } else
+        f = o4_frame(k);
+    sp->drawn = 1;
+    if ((u32)sp->age >= ((u32)sp->vy >> 16)) {     /* its animation's last frame reached */
+        sp->on = 0;
+        return;
+    }
+    sp->x += sp->right ? WOLF_V : -WOLF_V;
+    x = sp->x >> 10;
+    y = sp->y >> 10;
+    if (solid_px(sp->right ? x + 5 : x - 5, y - 7) || !solid_px(x, y + 1))
+        sp->x = ox;                                 /* (a wall, or no floor: flag 4) */
+    o4_blocks(sp, 8);
+    o4_fbox(k, sp, spr, f, !sp->right);
+}
+
+/* ---- Harpy (canister 11; cvaos SkillHarpyUse 0x0802CC84, its daggers sub_0802CAC0 and their trail sub_0802C9E8 /
+ * sub_0802C944 / sub_0802DC60; read; measured) ----
+ * Two daggers (Durga's soul graphics entry 24, frame 1) from 20 px in front of his whole pixel, 26 px up: one forward,
+ * one back (Aria: +0x58's facing bit i & 1 whatever his facing), song 0xE6; 5 px a frame from the throw's frame through
+ * walls' cells until its probe 6 px out at its middle (sub_08002058 / sub_0800207C) is in a block: it stops there, its
+ * box still live, and blinks 16 frames, then goes; the first enemy its box (2 x 2) meets ends it (Aria: the frame after
+ * the hit it moves once more, then goes). More than 48 px off the screen it goes. A trail of three pictures (frames 3,
+ * 4, 5) at its places 1, 2, 3 frames before (its places before it was made: where it was made). "1 at once": the two
+ * daggers count, as Aria's count does (no throw while one is out). Measured thrown left: (-15.25, -26) and (-25.25,
+ * -26) from his exact place on frame 0, 5 px a frame on. State: 1 flying, 2 stopped, 3 blinking, 4 gone. */
+#define HARPY_GFX 24
+#define HARPY_FRAME 1
+#define HARPY_FRONT 20
+#define HARPY_UP 26
+#define HARPY_V 5120
+#define HARPY_PROBE 6
+#define HARPY_BLINK 16
+#define HARPY_MARGIN 48
+#define SND_HARPY 0xE6
+
+static void harpy_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of()), j;
+    s32 x = hx + (sp->right ? PX(HARPY_FRONT) : -PX(HARPY_FRONT)), y = hy - PX(HARPY_UP);
+    sp->x = sp->dx = x;
+    sp->y = y;
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, 0, 1, 0);
+    trail_clear(k, 0);
+    j = o4_make(K_HARPY, !sp->right, x, y);
+    if (j < 6) {
+        sp0_of()[j].vy = (s32)o4_pack(0, 0, 1, 0);
+        trail_clear(j, 0);
+    }
+    soma_snd_soul(SND_HARPY, 1);
+}
+
+static void harpy_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), hit = 0;
+    s32 mx = 0, x, y;
+    if (st == 4) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        sp->x += sp->right ? HARPY_V : -HARPY_V;
+        mx = sp->right ? 5 : -5;
+        x = sp->x >> 10;
+        y = sp->y >> 10;
+        if (w & O4_HIT)
+            st = 4;
+#ifndef REDS_MUT_HARPY_NO_WALL  /* the soma-reds5c check's breakage: walls do nothing to the daggers */
+        else if (solid_px(sp->right ? x + HARPY_PROBE : x - HARPY_PROBE, y))
+            st = 2;
+#endif
+    } else if (st == 2) {
+        d = HARPY_BLINK;
+        st = 3;
+    } else if (st == 3) {
+        if (d)
+            d--;
+        else
+            st = 4;
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, HARPY_MARGIN))
+        st = 4;
+    trail_push(k, mx, 0, 0);
+    if (st != 4) {
+        o4_blocks(sp, 0);
+        hit = o4_box(k, sp, -1, -1, 2, 2, !sp->right);     /* 0x0202FFFF */
+    }
+    sp->vy = (s32)o4_pack(0, d, st, hit ? O4_HIT : 0);
+}
+
+/* ---- Une (canister 11; cvaos SkillUneUse 0x080265C0, read; measured) ----
+ * A seed (soul graphics entry 0, animation 3: frame 14) made 8 px in front and 26 px up, 0.625 px a frame forward,
+ * -1.5 up and 0.125 down more a frame, through Aria's room move (sub_0806CAF8 with the probe table 0x084F13AA, each
+ * frame v += a, then the move): a wall puts it back where it was across and sends it back at half its speed; its box
+ * off while it flies. Landed (the floor's bit): song 0xE0, its box its frame's from then, and it waits 128 frames (or
+ * until the frame after its first hit); then it sprouts (animation 4, 58 frames, its frames' boxes), song 0xE8, and goes
+ * the frame after the animation ends. More than 48 px off the screen it goes. Measured thrown left: (-8.875, -27.375) on
+ * frame 0; landed on frame 35 at his feet's row ((-30.75, 0.25)); sprouting from frame 163; gone after 221.
+ * State: 1 flying, 2 waiting, 3 sprouting, 4 gone. SIDE_FRAMES_P(k): its horizontal speed (1/1024 px, signed) while it
+ * flies, then the animation. */
+#define UNE_GFX 0
+#define UNE_SEED 14                                      /* animation 3's one frame */
+#define UNE_SPROUT 4
+#define UNE_FRONT 8
+#define UNE_UP 26
+#define UNE_VX 640                                       /* +0x24 = 0xA000 */
+#define UNE_VY0 (-1536)
+#define UNE_G 128
+#define UNE_WAIT 128
+#define UNE_MARGIN 48
+#define SND_UNE_LAND 0xE0
+#define SND_UNE_SPROUT 0xE8
+
+static void une_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(UNE_FRONT) : -PX(UNE_FRONT));
+    sp->y = hy - PX(UNE_UP);
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(UNE_VY0, 0, 1, 0);
+    SIDE_FRAMES_P(k)[0] = (u32)(sp->right ? UNE_VX : -UNE_VX);
+}
+
+static void une_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), hit = 0, f = UNE_SEED;
+    s32 vy = O4_VY(w);
+    const u8 *spr = sprite_of(UNE_GFX);
+    if (st == 4) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        s32 vx = (s32)SIDE_FRAMES_P(k)[0], ox = sp->x;
+        u32 r;
+        vy += UNE_G;
+        if (vy > TH_CAP)
+            vy = TH_CAP;
+#ifdef REDS_MUT_UNE_FLOAT       /* the soma-reds5c check's breakage: the seed meets no floor */
+        sp->x += vx;
+        sp->y += vy;
+        r = 0;
+#else
+        r = th_move(sp, soma_a_une_probe, vx, &vy);
+#endif
+        if (r & 3) {
+            sp->x = ox;
+            SIDE_FRAMES_P(k)[0] = (u32)(-(vx / 2));
+        }
+        if (r & 8) {
+            soma_snd_soul(SND_UNE_LAND, 0);
+            st = 2;
+            d = UNE_WAIT;
+            vy = 0;
+        }
+    } else if (st == 2) {
+        if (d)
+            d--;
+        if ((w & O4_HIT) || d == 0) {
+            st = 3;
+            o4_anim_set(k, spr, UNE_SPROUT);
+            soma_snd_soul(SND_UNE_SPROUT, 0);
+            d = anim_len(spr, UNE_SPROUT, 0xFF);
+        }
+    } else if (st == 3) {
+        o4_anim_step(k, spr, UNE_SPROUT, 0);
+        if (d)
+            d--;
+        if (d == 0)
+            st = 4;                                 /* (Aria's +0x6C bit 2: shown this frame, gone the next) */
+    }
+    if (st >= 3)
+        f = o4_frame(k);
+    if (off_screen(sp->x >> 10, sp->y >> 10, UNE_MARGIN)) {
+        sp->on = 0;                                 /* (hidden, and deleted the next frame) */
+        return;
+    }
+    o4_blocks(sp, 4);
+    if (st >= 2)
+        hit = o4_fbox(k, sp, spr, f, !sp->right);
+    sp->vy = (s32)o4_pack(vy, d, st, hit ? O4_HIT : 0);
+}
+
+/* ---- Needles (canister 11; cvaos SkillNeedlesUse 0x080280B0, its drawing sub_08028018; read; measured) ----
+ * A ball (soul graphics entry 12, animation 0) made 20 px in front and 26 px up, unmoving, its box 16 x 16 about it,
+ * song 0xE0; it waits 128 frames (measured: frame 127) or until the frame after its first hit, then bursts: song 0xD7,
+ * a vertical speed of -1 px a frame less a chance fraction below 0.5 (-(1 + (chance & 0x7FFF) / 65536)) and 0.125 down
+ * more a frame (capped at 8), four needles at headings 0xF000 + i 0x3333 + (chance & 0x3FF) whose distance from it grows
+ * by n / 8 px on the frame its count is n (32 down to 1: about 66 px in all), two of the four drawn each frame by turns
+ * (frame i of the entry where (count & 1) != (i & 1)); its box stays 16 x 16 about it; it goes when its count has run
+ * out (32 frames: measured gone on frame 160). Aria's burst effect (its common sheet) is not built. More than 32 px off
+ * the screen it goes. State: 1 waiting, 2 burst. SIDE_TRAIL_P(k): the four headings (u16 each). */
+#define NEEDLES_GFX 12
+#define NEEDLES_FRONT 20
+#define NEEDLES_UP 26
+#define NEEDLES_WAIT 128
+#define NEEDLES_BURST 32
+#define NEEDLES_G 128
+#define NEEDLES_MARGIN 32
+#define SND_NEEDLES 0xE0
+#define SND_NEEDLES_BURST 0xD7
+
+static void needles_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(NEEDLES_FRONT) : -PX(NEEDLES_FRONT));
+    sp->y = hy - PX(NEEDLES_UP);
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, NEEDLES_WAIT, 1, 0);
+    o4_anim_set(k, sprite_of(NEEDLES_GFX), 0);
+    soma_snd_soul(SND_NEEDLES, 1);
+}
+
+/* the distance of its needles from it on the frame its count is d (1/256 px): the sum of 32 n over n = d + 1 .. 32 */
+static s32 needles_r(u32 d) { return 16 * (NEEDLES_BURST * (NEEDLES_BURST + 1) - (s32)(d * (d + 1))); }
+
+static void needles_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), hit = 0;
+    s32 vy = O4_VY(w);
+    if (st == 3) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn) {
+        sp->age++;
+        if (st == 1)
+            o4_anim_step(k, sprite_of(NEEDLES_GFX), 0, 1);
+    }
+    sp->drawn = 1;
+    if (st == 1) {
+        u32 go = (w & O4_HIT) != 0;
+        if (d && --d == 0)
+            go = 1;
+#ifdef REDS_MUT_NEEDLES_STILL   /* the soma-reds5c check's breakage: the ball never bursts */
+        go = 0;
+        d = d ? d : 1;
+#endif
+        if (go) {
+            u32 i, c = chance(11);
+            vy = -1024 - (s32)((c & 0x7FFF) >> 6);
+            for (i = 0; i < 4; i++) {
+                u32 h = (0xF000 + i * 0x3333 + (chance(12 + i) & 0x3FF)) & 0xFFFF;
+                volatile u16 *a = (volatile u16 *)SIDE_TRAIL_P(k);
+                a[i] = (u16)h;
+            }
+            soma_snd_soul(SND_NEEDLES_BURST, 0);
+            d = NEEDLES_BURST;
+            st = 2;
+        }
+    } else if (st == 2) {
+        vy += NEEDLES_G;
+        if (vy > TH_CAP)
+            vy = TH_CAP;
+        sp->y += vy;
+        if (d == 0) {
+            sp->on = 0;
+            return;
+        }
+        d--;
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, NEEDLES_MARGIN))
+        st = 3;
+    o4_blocks(sp, 0);
+    hit = o4_box(k, sp, -8, -8, 16, 16, !sp->right);   /* 0x1010F8F8 */
+    sp->vy = (s32)o4_pack(vy, d, st, hit ? O4_HIT : 0);
+}
+
+/* ---- Man-Eater (canister 12; cvaos SkillManEaterUse 0x0802C6EC, read; measured) ----
+ * A ripple (soul graphics entry 32, frames written, no animation): one of three by chance (frames 0-4, 5-9, 10-14),
+ * made 8 px in front and 26 px up, 1.125 px a frame forward from the throw's frame through walls, its box 12 x 12 about
+ * it, song 0x15E. Its frame the variant's + age / 10 for 30 frames (then its third stays), 48 frames more, then 16
+ * blinking (shown on its odd frames from the blink's start, measured), then gone (measured: the last frame 95). Its first
+ * hit (seen the frame after) stops it, its frame the variant's fifth, 16 frames, then the blink. More than 24 px off the
+ * screen it goes at once. State: 1 growing, 2 flying, 3 blinking, 4 stopped by a hit, 5 gone; bits 29-30 the variant,
+ * bit 31 stopped (no move); dx unused; SIDE_FRAMES_P(k) the frames of state 1 counted, and the blink's first age. */
+#define ME_GFX 32
+#define ME_FRONT 8
+#define ME_UP 26
+#define ME_V 1152                                        /* 0x12000 */
+#define ME_GROW 30
+#define ME_FLY 48
+#define ME_BLINK 16
+#define ME_MARGIN 24
+#define SND_ME 0x15E
+#define ME_VAR(w) ((u32)(w) >> 29 & 3)
+
+static void me_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of()), v = chance(21) % 3;
+    sp->x = sp->dx = hx + (sp->right ? PX(ME_FRONT) : -PX(ME_FRONT));
+    sp->y = hy - PX(ME_UP);
+    sp->dy = -1;
+    sp->vy = (s32)(o4_pack(0, 0, 1, 0) | v << 29);
+    SIDE_FRAMES_P(k)[0] = 0;
+    soma_snd_soul(SND_ME, 1);
+}
+
+static u32 me_frame(volatile struct Spear *sp, u32 k)
+{
+    u32 w = (u32)sp->vy, t = SIDE_FRAMES_P(k)[0] & 0xFF;
+    if (w & O4_F3)
+        return ME_VAR(w) * 5 + 4;
+    t = t ? t - 1 : 0;                              /* (Aria's frame is set before its count's increment) */
+    return ME_VAR(w) * 5 + (t >= ME_GROW ? ME_GROW - 1 : t) / 10;
+}
+
+static void me_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), hit = 0, fl = w & (O4_F1 | O4_F2 | O4_F3);
+    u32 a = SIDE_FRAMES_P(k)[0], t = a & 0xFF;
+    if (st == 5) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st != 4 && !(fl & O4_F3))
+        sp->x += sp->right ? ME_V : -ME_V;
+    if (st == 1) {
+        if (++t > ME_GROW - 1) {
+            d = ME_FLY;
+            st = 2;
+        }
+    } else if (st == 2 || st == 4) {
+        if (d)
+            d--;
+        else {
+            d = ME_BLINK;
+            st = 3;
+            a = (a & 0xFF) | (u32)sp->age << 8;
+        }
+    } else if (st == 3) {
+        if (d)
+            d--;
+        else
+            st = 5;
+    }
+#ifndef REDS_MUT_ME_ON          /* the soma-reds5c check's breakage: a hit does not stop it */
+    if (st <= 2 && (w & O4_HIT)) {
+        fl |= O4_F3;
+        st = 4;
+        d = ME_BLINK;
+    }
+#endif
+    SIDE_FRAMES_P(k)[0] = (a & ~0xFFu) | t;
+    if (off_screen(sp->x >> 10, sp->y >> 10, ME_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    o4_blocks(sp, 0);
+    hit = o4_box(k, sp, -6, -6, 12, 12, !sp->right);   /* 0x0C0CFAFA */
+    sp->vy = (s32)(o4_pack(0, d, st, hit ? O4_HIT : 0) | fl);
+}
+
+/* ---- Ukoback (canister 12; cvaos SkillUkobackUse 0x0802A0DC, read; measured) ----
+ * A fire (soul graphics entry 22, animation 1 looped, affine) made 8 px in front and 26 px up, where it stays, its box
+ * 16 x 16 about it, song 0xDC; its scale 1/16 more each frame to 1 (16 frames), mirrored by his facing; 240 frames, or
+ * to the frame after its first hit, then it shrinks by 1/8 a frame and goes when it is 0 (measured: the scale's matrix
+ * 4096, 2048, 1365 ... 256 from frame 16). More than 24 px off the screen it goes. Drawn with matrix 31 - slot as Aria's
+ * scale (pa = pd = 256 / scale; the picture inside its 16 x 16 entry). State: 1 burning, 2 shrinking; SIDE_FRAMES_P(k)
+ * bits 24-31 its scale in sixteenths (0-16), the animation below. */
+#define UKO_GFX 22
+#define UKO_ANIM 1
+#define UKO_FRONT 8
+#define UKO_UP 26
+#define UKO_LIFE 240
+#define UKO_MARGIN 24
+#define SND_UKO 0xDC
+#define UKO_S(k) (SIDE_FRAMES_P(k)[0] >> 24)
+
+static void uko_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(UKO_FRONT) : -PX(UKO_FRONT));
+    sp->y = hy - PX(UKO_UP);
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, UKO_LIFE, 1, 0);
+    o4_anim_set(k, sprite_of(UKO_GFX), UKO_ANIM);
+    soma_snd_soul(SND_UKO, 1);
+}
+
+static void uko_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), hit = 0, s;
+    if (sp->drawn) {
+        sp->age++;
+        o4_anim_step(k, sprite_of(UKO_GFX), UKO_ANIM, 1);
+    }
+    sp->drawn = 1;
+    s = UKO_S(k);
+    if (st == 1) {
+        if (s < 16)
+            s++;                                    /* +0x24 += 0x1000 while at most 0xFFFF */
+        if (w & O4_HIT)
+            d = 0;
+#ifdef REDS_MUT_UKO_FOREVER     /* the soma-reds5c check's breakage: it burns on whatever it meets */
+        d = d ? d : 1;
+#endif
+        if (d)
+            d--;
+        else
+            st = 2;
+    }
+    if (st == 2) {
+        if (s == 0) {
+            sp->on = 0;
+            return;
+        }
+        s = s >= 2 ? s - 2 : 0;
+    }
+    SIDE_FRAMES_P(k)[0] = (SIDE_FRAMES_P(k)[0] & 0xFFFFFFu) | s << 24;
+    if (off_screen(sp->x >> 10, sp->y >> 10, UKO_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    o4_blocks(sp, 0);
+    hit = o4_box(k, sp, -8, -8, 16, 16, !sp->right);   /* 0x1010F8F8 */
+    sp->vy = (s32)o4_pack(0, d, st, hit ? O4_HIT : 0);
+}
+
+/* ---- Fish Head (canister 13; cvaos SkillFishHeadUse 0x0802B350, read; measured) ----
+ * A fireball (soul graphics entry 17, animation 0 looped) made 8 px in front and 26 px up, 2 px a frame forward and
+ * 1/16 more each frame (v += a, then the move; capped at 8: sub_0806D3D8), through walls, its box 12 x 12 about it, song
+ * 0xD8; it goes the frame after its first hit, or at once more than 24 px off the screen. Measured thrown left: -10.3125
+ * from his exact place on frame 0, -12.4375 on 1, -64.6875 on 20, -193.125 on 50 (all Aria's arithmetic). */
+#define FH_GFX 17
+#define FH_FRONT 8
+#define FH_UP 26
+#define FH_MARGIN 24
+#define SND_FH 0xD8
+
+/* its distance after the moves of frames 0 .. n (1/1024 px): v_i = min(2 + (i + 1) / 16, 8) px */
+static s32 fh_off(s32 n)
+{
+    s32 m = n < 95 ? n : 95;
+#ifdef REDS_MUT_FH_STEADY       /* the soma-reds5c check's breakage: it never speeds up */
+    return (n + 1) * 2048;
+#endif
+    return (m + 1) * 2048 + 32 * (m + 1) * (m + 2) + (n - m) * 8192;
+}
+
+static void fh_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(FH_FRONT) : -PX(FH_FRONT));
+    sp->y = hy - PX(FH_UP);
+    sp->dy = -1;
+    sp->vy = (s32)o4_pack(0, 0, 1, 0);
+    o4_anim_set(k, sprite_of(FH_GFX), 0);
+    soma_snd_soul(SND_FH, 1);
+}
+
+static void fh_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, hit;
+    s32 d;
+    if (sp->drawn) {
+        sp->age++;
+        o4_anim_step(k, sprite_of(FH_GFX), 0, 1);
+    }
+    sp->drawn = 1;
+    d = fh_off(sp->age);
+    sp->x = sp->dx + (sp->right ? d : -d);
+    if (off_screen(sp->x >> 10, sp->y >> 10, FH_MARGIN) || (w & O4_HIT)) {
+        sp->on = 0;
+        return;
+    }
+    o4_blocks(sp, 0);
+    hit = o4_box(k, sp, -6, -6, 12, 12, !sp->right);   /* 0x0C0CFAFA */
+    sp->vy = (s32)o4_pack(0, 0, 1, hit ? O4_HIT : 0);
+}
+
+/* ---- Lane O4's pictures ---- */
+
+/* Slot k's OAM entry at `slot` made affine with matrix mslot(k): pa = pd = q (8.8; negated in pa when mirrored). */
+static void o4_affine(u32 k, u32 slot, s32 q, u32 left)
+{
+    u32 idx = mslot(k);
+    u16 *o = sa_gOamData + 4 * slot;
+    sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(left ? -q : q);
+    sa_gOamData[(idx * 4 + 1) * 4 + 3] = 0;
+    sa_gOamData[(idx * 4 + 2) * 4 + 3] = 0;
+    sa_gOamData[(idx * 4 + 3) * 4 + 3] = (u16)q;
+    o[0] |= 0x100;
+    o[1] = (u16)((o[1] & ~0x3E00u) | idx << 9);
+}
+
+static u32 o4_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
+{
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        u32 w = (u32)sp->vy, st = O4_ST(w), left = !sp->right;
+        s32 sx = (sp->x >> 10) - cam_x(), sy = (sp->y >> 10) - cam_y();
+        if (sp->on != kind || !sp->drawn)
+            continue;
+        if (kind == K_WOLF) {
+            slot = frame_put(pl, sprite_of(WOLF_GFX), o4_frame(k), sx, sy, left, slot, prio);
+        } else if (kind == K_HARPY) {
+            const u8 *spr = sprite_of(HARPY_GFX);
+            u32 n, f;
+            if (st == 3 && (O4_D(w) & 1))
+                continue;                           /* (blinking: every other frame, INFERRED as 40.5's) */
+            slot = frame_put(pl, spr, HARPY_FRAME, sx, sy, left, slot, prio);
+            for (n = 1; n <= 3; n++) {              /* the trail: frames 3, 4, 5 at its places 1, 2, 3 frames before */
+                s32 tx = sp->x >> 10, ty = sp->y >> 10;
+                trail_at(k, n, &tx, &ty, &f);
+                slot = frame_put(pl, spr, 2 + n, tx - cam_x(), ty - cam_y(), left, slot, prio);
+            }
+        } else if (kind == K_UNE) {
+            slot = frame_put(pl, sprite_of(UNE_GFX), st >= 3 ? o4_frame(k) : UNE_SEED, sx, sy, left, slot, prio);
+        } else if (kind == K_NEEDLES) {
+            const u8 *spr = sprite_of(NEEDLES_GFX);
+            if (st == 1)
+                slot = frame_put(pl, spr, o4_frame(k), sx, sy, left, slot, prio);
+            else {
+                u32 i, d = O4_D(w);
+                s32 r = needles_r(d) >> 8;
+                volatile u16 *a = (volatile u16 *)SIDE_TRAIL_P(k);
+                for (i = 0; i < 4; i++)
+                    if ((d & 1) != (i & 1)) {
+                        s32 h = a[i];
+                        slot = frame_put(pl, spr, i, sx + ((sine16(h + 0x4000) * r) >> 16),
+                                         sy + ((sine16(h) * r) >> 16), left, slot, prio);
+                    }
+            }
+        } else if (kind == K_MANEATER) {
+            u32 b = SIDE_FRAMES_P(k)[0] >> 8 & 0xFF;
+            if (st >= 3 && st != 4 && !((sp->age - b) & 1))
+                continue;                           /* (blinking: shown on its odd frames from the blink's start) */
+            slot = frame_put(pl, sprite_of(ME_GFX), me_frame(sp, k), sx, sy, left, slot, prio);
+        } else if (kind == K_UKOBACK) {
+            u32 s = UKO_S(k), n;
+            if (!s)
+                continue;
+            n = frame_put(pl, sprite_of(UKO_GFX), o4_frame(k), sx, sy, 0, slot, prio);
+            if (n > slot && !pl->copy)
+                o4_affine(k, slot, 4096 / (s32)s, left);
+            slot = n;
+        } else if (kind == K_FISHH) {
+            slot = frame_put(pl, sprite_of(FH_GFX), o4_frame(k), sx, sy, left, slot, prio);
+        }
+    }
+    return slot;
+}
+
+static u32 o4_gfx(u32 kind)
+{
+    return kind == K_WOLF ? WOLF_GFX : kind == K_HARPY ? HARPY_GFX : kind == K_UNE ? UNE_GFX
+           : kind == K_NEEDLES ? NEEDLES_GFX : kind == K_MANEATER ? ME_GFX : kind == K_UKOBACK ? UKO_GFX : FH_GFX;
+}
+
+static u32 o4_kind(u32 fn)
+{
+    if (fn == ((u32)soma_a_red_wolf_use | 1))
+        return K_WOLF;
+    if (fn == ((u32)soma_a_red_harpy_use | 1))
+        return K_HARPY;
+    if (fn == ((u32)soma_a_red_une_use | 1))
+        return K_UNE;
+    if (fn == ((u32)soma_a_red_needles_use | 1))
+        return K_NEEDLES;
+    if (fn == ((u32)soma_a_red_maneater_use | 1))
+        return K_MANEATER;
+    if (fn == ((u32)soma_a_red_ukoback_use | 1))
+        return K_UKOBACK;
+    if (fn == ((u32)soma_a_red_fishhead_use | 1))
+        return K_FISHH;
+    return 0;
+}
+
+static void o4_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
+{
+    if (kind == K_WOLF)
+        wolf_begin(sp, hx, hy);
+    else if (kind == K_HARPY)
+        harpy_begin(sp, hx, hy);
+    else if (kind == K_UNE)
+        une_begin(sp, hx, hy);
+    else if (kind == K_NEEDLES)
+        needles_begin(sp, hx, hy);
+    else if (kind == K_MANEATER)
+        me_begin(sp, hx, hy);
+    else if (kind == K_UKOBACK)
+        uko_begin(sp, hx, hy);
+    else if (kind == K_FISHH)
+        fh_begin(sp, hx, hy);
+}
+
+static void o4_step(u32 k, volatile struct Spear *sp)
+{
+    u32 kind = sp->on;
+    if (kind == K_WOLF)
+        wolf_step(k, sp);
+    else if (kind == K_HARPY)
+        harpy_step(k, sp);
+    else if (kind == K_UNE)
+        une_step(k, sp);
+    else if (kind == K_NEEDLES)
+        needles_step(k, sp);
+    else if (kind == K_MANEATER)
+        me_step(k, sp);
+    else if (kind == K_UKOBACK)
+        uko_step(k, sp);
+    else if (kind == K_FISHH)
+        fh_step(k, sp);
+    else
+        sp->on = 0;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -2801,7 +3570,7 @@ u32 reds5_kind(u32 fn)
         return K_NMARE;
     if (fn == ((u32)soma_a_red_knife_use | 1))
         return K_KNIFE;                             /* Lane O3 (40.5) */
-    return 0;
+    return o4_kind(fn);                             /* Lane O4 (40.7 on) */
 }
 
 void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
@@ -2822,6 +3591,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         nmare_begin(sp, hx, hy);
     else if (kind == K_KNIFE)
         knife_begin(sp, hx, hy);                    /* Lane O3 (40.5) */
+    else if (kind >= K_WOLF && kind <= K_O4_LAST)
+        o4_begin(sp, kind, hx, hy);                 /* Lane O4 (40.7 on) */
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -2842,6 +3613,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         nmare_step(k, sp);
     else if (sp->on == K_KNIFE)
         knife_step(k, sp);                          /* Lane O3 (40.5) */
+    else if (sp->on >= K_WOLF && sp->on <= K_O4_LAST)
+        o4_step(k, sp);                             /* Lane O4 (40.7 on) */
     else
         sp->on = 0;
 }
@@ -2850,7 +3623,8 @@ u32 reds5_gfx(u32 kind)
 {
     return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : kind == K_CAT ? CAT_GFX : kind == K_WEB ? web_variant()[0xC]
            : kind == K_FLEA ? FLEA_GFX : kind == K_EAGLE ? EAGLE_GFX
-           : kind >= K_BEAM && kind <= K_VALK ? att_gfx(kind) : kind == K_NMARE ? NMARE_GFX : 0;
+           : kind >= K_BEAM && kind <= K_VALK ? att_gfx(kind) : kind == K_NMARE ? NMARE_GFX
+           : kind >= K_WOLF && kind <= K_O4_LAST ? o4_gfx(kind) : 0;      /* (Lane O4) */
 }
 
 /* Lane O3: the sheet and colours of a kind whose pictures are not a soul graphics entry (the knife's table). */
@@ -2875,5 +3649,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return nmare_plan((struct Plan *)pl, sp0, slot, prio);
     if (kind == K_KNIFE)
         return knife_plan((struct Plan *)pl, sp0, slot, prio);     /* Lane O3 (40.5) */
+    if (kind >= K_WOLF && kind <= K_O4_LAST)
+        return o4_plan((struct Plan *)pl, sp0, kind, slot, prio);  /* Lane O4 (40.7 on) */
     return slot;
 }

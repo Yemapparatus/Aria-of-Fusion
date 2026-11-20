@@ -262,6 +262,15 @@ sa_PowerBombExplosionStart      0x080683B4  thumb  fusion   # mf PowerBombExplos
 sa_gCurrentPowerBomb            0x03000110  data   fusion   # mf struct PowerBomb (+0 animationState, +4 x, +6 y, +8..+F the hitbox)
 soma_a_red_knife_use            0x08023A70  thumb  aria     # cvaos Skill_EvilButcher_Ripper_Use: Evil Butcher's and Ripper's routine (their records' +0; +0xE the knife entry) (m8-soma-souls.md 40.5)
 soma_a_knives                   0x084F128C  data   aria     # the knives' table, 16 B: +0 tiles, +4 palette, +8 sprite (as a soul graphics entry), +0xC the frame
+# ---- Lane O4, round 5 (m8-soma-souls.md 40.7 on): part 2 of the red souls (reds.c "Lane O4"), each kind by its record's routine ----
+soma_a_red_wolf_use             0x080284FC  thumb  aria     # cvaos SkillWerewolfUse: the Werewolf soul's routine (its record's +0)
+soma_a_red_harpy_use            0x0802CC84  thumb  aria     # cvaos SkillHarpyUse: the Harpy soul's routine (its record's +0); its daggers sub_0802CAC0
+soma_a_red_une_use              0x080265C0  thumb  aria     # cvaos SkillUneUse: the Une soul's routine (its record's +0)
+soma_a_une_probe                0x084F13AA  data   aria     # Une's probe table for its room move (cvaos sub_0806C828), s16, as soma_a_th_probe
+soma_a_red_needles_use          0x080280B0  thumb  aria     # cvaos SkillNeedlesUse: the Needles soul's routine (its record's +0)
+soma_a_red_maneater_use         0x0802C6EC  thumb  aria     # cvaos SkillManEaterUse: the Man-Eater soul's routine (its record's +0)
+soma_a_red_ukoback_use          0x0802A0DC  thumb  aria     # cvaos SkillUkobackUse: the Ukoback soul's routine (its record's +0)
+soma_a_red_fishhead_use         0x0802B350  thumb  aria     # cvaos SkillFishHeadUse: the Fish Head soul's routine (its record's +0)
 # Lane P, round 5 (m8-soma-pickups.md 32, pickups.c): a canister breaks by his hit, not by his touch
 soma_pk_tile_visited            0x08075CC8  thumb  fusion                # mf MinimapCheckIsTileVisited (x, y blocks): the tank touch's last test (the same on every base)
 soma_pk_spawn_primary           0x0800FBC8  thumb  fusion                # mf SpriteSpawnPrimary (id, roomSlot, gfx, properties, y, x, status): the message box as MARS's touch spawns it
