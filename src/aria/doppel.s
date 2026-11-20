@@ -45,4 +45,25 @@ aria_dg_select_hook:
 .Ldg_call_r3:
     bx      r3
 
+@ ---------------------------------------------------------------------------------------------------------------------
+@ Round 5, lane M2 (m10-doppelganger.md 10): aria_dg_hud_hook, from patches.json "doppel-hud", a long jump through r3
+@ over the first 8 bytes of sub_08042E98, the HP display's draw (r0 = its entity; r1-r3 free at the entry). The
+@ displaced instructions are done here, then aria_dg_hud (C) draws or clears the mark of Soma's set beside the HUD,
+@ and the draw goes on at 0x08042EA0 (`ldr r0, =gEwramData`, PC-relative in ROM; r0-r3 are all reloaded before they
+@ are read there). r5 (the entity), r7 and r8 are callee-saved through the C call; lr is on the stack (the displaced
+@ push), so the call's bl is free to clobber it.
+    .global aria_dg_hud_hook
+    .type aria_dg_hud_hook, %function
+    .thumb_func
+aria_dg_hud_hook:
+    push    {r4, r5, r6, r7, lr}        @ displaced: 0x08042E98-0x08042E9F
+    mov     r7, r8
+    push    {r7}
+    adds    r5, r0, #0
+    ldr     r3, =aria_dg_hud
+    bl      .Ldg_call_r3
+    ldr     r3, =aria_hud_draw_resume
+    bx      r3
+    .size aria_dg_hud_hook, . - aria_dg_hud_hook
+
     .pool

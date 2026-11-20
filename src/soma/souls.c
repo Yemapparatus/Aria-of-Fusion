@@ -15,6 +15,7 @@
  * the station yet (his thrown souls' damage is Aria's multiplier, not INT; nothing drops): equipped, they change
  * nothing there. The yellow soul equipped is the one combat.c sc_resolve read from his record (soma.c struct Water
  * +0, 0x03006390), so a change on his page counts at once. No RAM of its own. */
+#include "numbers.h"     /* lane P, round 5: SOMA_PICKUPS sends ClipdataProcess calls through pickups.c */
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -174,6 +175,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define SO_BONE 0x11
 #define SO_MERMAN 0x12
 #define SO_COCK 0x13                                     /* m8-soma-mode.md 61: Cockatrice's beam */
+#define SND_COCK 0xCD                                    /* Lane O3 (40.3): its looped song, played for its life */
 #define SO_R4 0x14                                       /* round 4: reds.c's kinds (m8-soma-souls.md 7) */
 #define THROW_BONE 3                                     /* the thrower's variant the Skeleton's record names (+0xE) */
 #define BAT_GFX 3                                        /* SkillBatUse loads soul graphics entry 3 (its +0x24, read) */
@@ -221,7 +223,7 @@ static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
 
 /* This file's kind of red soul `soul` (Aria's equipped byte), 0 if none. */
-u32 souls_red_kind(u32 soul)
+static u32 souls_red_kind_read(u32 soul)
 {
     const u8 *r;
     u32 fn;
@@ -250,6 +252,24 @@ u32 souls_red_kind(u32 soul)
         extern u32 reds_kind(u32 fn);
         return reds_kind(fn);
     }
+}
+
+/* Round 5 (lane O, m8-soma-souls.md 14.1): the kind of the soul last asked, kept (it is asked every frame through
+ * sc_soul_palette, and the routines' compares grow with every soul built: three more of round 5's tipped a frame of
+ * soma-boss-charge's bot). 0x0300677A the soul, +1 its kind, +2 u16 a check (IWRAM is not cleared at boot). */
+#define RK_SOUL (*(volatile u8 *)0x0300677A)
+#define RK_KIND (*(volatile u8 *)0x0300677B)
+#define RK_CHECK (*(volatile u16 *)0x0300677C)
+u32 souls_red_kind(u32 soul)
+{
+    u32 k;
+    if (RK_SOUL == soul && RK_CHECK == (u16)((soul << 8 | RK_KIND) ^ 0x5AC3))
+        return RK_KIND;
+    k = souls_red_kind_read(soul);
+    RK_SOUL = (u8)soul;
+    RK_KIND = (u8)k;
+    RK_CHECK = (u16)((soul << 8 | k) ^ 0x5AC3);
+    return k;
 }
 
 static const u8 *variant(u32 v) { return soma_a_thrower + 24 * v; }
@@ -289,6 +309,20 @@ void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
     }
     sp->dx = sp->x;
     sp->dy = sp->y;
+#ifndef SOMA_SND_MUT_REDS4      /* round 5 (lane O, m8-soma-souls.md 14.9): their songs at the throw, the frame after the
+                                 * press (cvaos SkillBatUse 0xE2, the thrower's variant 3 +0x10 0xE6, SkillMermanUse 0xED) */
+    {
+        extern void soma_snd_soul(u32 id, u32 later);
+        u32 id = kind == SO_BAT ? 0xE2 : kind == SO_MERMAN ? 0xED : kind == SO_BONE ? rd16(variant(THROW_BONE) + 0x10) : 0;
+#ifndef REDS_MUT_TH_SONGS       /* Lane O3 (m8-soma-souls.md 40.3): Cockatrice's looped 0xCD (cvaos SkillCockatriceUse:
+                                 * sub_08013D60(0xCD) as it sets itself up; stopped as it goes, cock_step) */
+        if (kind == SO_COCK)
+            id = SND_COCK;
+#endif
+        if (id)
+            soma_snd_soul(id, 1);
+    }
+#endif
 }
 
 /* Blocks and hatches in the cells of a box (1/1024 px), as a missile treats them. */
@@ -299,6 +333,11 @@ static void missile_box(s32 l, s32 r, s32 t, s32 b)
 #ifdef SOULS_MUT_RED_NO_BLOCKS  /* the soma-souls-red check's breakage: they break nothing */
     return;
 #endif
+    {
+        extern u32 reds_owned(void);
+        if (reds_owned())
+            return;                                 /* round 5 (reds.c reds_owner): another owner breaks no block */
+    }
     for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)          /* a block is 16 px: 1 << 14 */
         for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
             if (bx < w && by < h && clip[by * w + bx]) {
@@ -333,7 +372,8 @@ static s32 mer_drop_y(volatile struct Spear *sp)
 void souls_red_step(u32 k, volatile struct Spear *sp)
 {
     s32 half;
-    if (sp->on != souls_red_kind(*(volatile u8 *)0x03006205)) {    /* combat.c Cmb +5: the red soul changed */
+    extern u32 reds_soul(void);                     /* round 5 (reds.c): the owner's soul, or his (14.13) */
+    if (sp->on != souls_red_kind(reds_soul())) {    /* combat.c Cmb +5: the red soul changed */
         sp->on = 0;
         return;
     }
@@ -641,7 +681,7 @@ const u16 *souls_red_palette(u32 soul)
  *    along the beam) turned by Aria's matrix for the angle and squashed across by s = sin((32 - age) x 1/64 turn) (thin,
  *    thick, thin again); the station's entries are 32 x 16 (the two drawn rows) with the double-size flag at the same
  *    centre and Aria's own matrix: the same pixels. An eye (animation 0 of the entry's sprite) at the beam's whole
- *    pixel. Not built: its sound (Aria's 0xCD, played for the beam's life).
+ *    pixel. Its sound, Aria's looped 0xCD for the beam's life: Lane O3 (m8-soma-souls.md 40.3).
  *  - Catoblepas (blue, held: its record's +5 is 1, +4 15: 1 MP every 4 frames): while R is held on the ground (not in
  *    the air, a swing, a slide or a back-dash; from a crouch he stands) he breathes: no walk, turn, jump, crouch, swing
  *    or throw, Aria's animation 53, and every 5 frames from the first a cloud is made 16 px in front of him and 28 px
@@ -756,6 +796,8 @@ static void cock_step(u32 k, volatile struct Spear *sp)
 {
     s32 a, ax, ay, n, ox, oy, l, t;
     if (sp->drawn && ++sp->age >= COCK_LIFE) {
+        extern void soma_snd_soul_stop(u32 id);
+        soma_snd_soul_stop(SND_COCK);               /* Lane O3: its looped song ends with it (cvaos sub_08013E18) */
         sp->on = 0;
         return;
     }
@@ -1351,7 +1393,7 @@ static void souls_o2_mode(void);                         /* round 5 (section 18)
 u32 souls_dk_on(void) { return DK.on; }
 u32 souls_dk_bounced(void) { return DK.bounced; }
 
-/* Round 5 (m8-soma-souls.md 14; the lead, 2026-11-19: the kick "breaks blocks but bounces, like candles in aria", then
+/* Round 5 (m8-soma-souls.md 10.1; the lead, 2026-11-19: the kick "breaks blocks but bounces, like candles in aria", then
  * "Beam blocks only"). Aria, measured (tools/spikes/soma-souls/candle_kick.py, the candle of 00-03): the kick meets the
  * candle on frame N (flags 0x80000, the candle's breaking state from that frame), still moves down by the kick's speed on
  * N + 1 and then rebounds as off an enemy (-3.273, second acceleration -0.125, flags & ~5 | 8): the same rebound. The
@@ -1493,7 +1535,7 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         l = right ? bx : -(bx + bw);
         if (dk_blocks(x + l, x + l + bw, y + by, y + by + 16)) {
             DK.bounce = 1;                               /* the rebound at the end of the next frame, as off a sprite */
-            souls_attack_met();                          /* (Aria's candle sets the same flag: measured, section 14) */
+            souls_attack_met();                          /* (Aria's candle sets the same flag: measured, section 10.1) */
             return;
         }
     }

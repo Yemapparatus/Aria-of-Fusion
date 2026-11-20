@@ -88,7 +88,7 @@ extern const u8 soma_am_page_main[], soma_am_page_soul[], soma_am_page_equip[], 
     soma_am_page_abil[];                                                   /* BG1 page maps */
 extern const u8 soma_am_font_l[], soma_am_font_lw[], soma_am_font_s[], soma_am_font_sw[];
 extern const u8 soma_am_blue_souls[];       /* 12 B a blue soul: +4 its MP use */
-extern const u8 sa_aria_red_souls[];        /* 16 B a red soul: +6 s16 its MP use */
+extern u32 sc_red_cost(u32 soul);           /* combat.c: a red soul's MP use (its record's +6; Lane O3) */
 extern const u8 sa_aria_weapons[];          /* 28 B: +0xA ATK, +0xB DEF, +0xC four stat bonuses */
 extern const u8 soma_a_armour[];            /* 20 B, the same fields */
 extern const u8 soma_a_items[];             /* 16 B: +8 type, +0xA amount */
@@ -105,8 +105,10 @@ extern void sc_resolve(void);
 extern void sc_bal(void);
 extern u32 souls_yellow_stat(u32 yellow, u32 stat);
 extern void soma_snd_menu(u32 id);
+extern void soma_snd_voice(u32 id);     /* round 5, lane M2 (sound.c): on its own Aria player's group */
 extern u32 soma_dg_set(void);          /* Lane D (doppel.c) */
 extern u32 soma_dg_menu_swap(void);
+extern u32 soma_dg_equip_swap(void);    /* round 5, lane M2 (doppel.c) */
 
 /* Kept across the pause. */
 struct Am {                 /* at 0x03006780 */
@@ -762,7 +764,8 @@ static void desc(u32 tile, u32 x, u32 y, u32 w, u32 h, u32 id)
 
 /* Lane D (doppel.c): "A" and "B" on the title band of the soul page (cells (16, 0..1) and (18, 0..1)), the set he
  * wears white (row 3), the other grey (row 7), in BG0 tiles 0x2F8-0x2FB, which no field of the page takes; the
- * castle's page shows the same (src/aria/doppel.c). */
+ * castle's page shows the same (src/aria/doppel.c). Round 5 (m10 10): on the EQUIP page too, whose fields end at
+ * 0x2E7 (the description, 0x2A0 + 24 x 3). */
 static void dg_mark(void)
 {
     static const u8 L[2][2] = {{'A', 0x0A}, {'B', 0x0A}};
@@ -811,7 +814,7 @@ static void draw_soul(void)
     blank(1, 17, 4);
     blank(1, 18, 4);
     if (e != NONE && AM.slot == 0) {
-        mp = (u32)(sa_aria_red_souls[16 * e + 6] | sa_aria_red_souls[16 * e + 7] << 8);
+        mp = sc_red_cost(e);                    /* combat.c (Lane O3): its record's, Mandragora's 50 */
         num(4, 16, mp, 3, 3, 0);
         cells(1, 17, 0x3AB, 4, 3);
     } else if (e != NONE && AM.slot == 1) {
@@ -855,6 +858,9 @@ static void draw_equip(void)
     for (k = 0; k < 3; k++)
         icon_set(k, icon_of(k ? 1 : 0, PB[k == 0 ? 0x0C : k == 1 ? 0x10 : 0x11]));
     icon_set(I_DESC, icon_of(AM.slot ? 1 : 0, e));
+#ifndef SOMA_MUT_DG_NO_EQUIP        /* the soma-menu-r5 check's breakage: EQUIP neither swaps nor shows the mark */
+    dg_mark();
+#endif
 }
 
 static void draw_item(void)
@@ -972,7 +978,11 @@ static void commit(void)
     sc_bal();
 }
 
-/* Aria's item use (menu.c item_use's rule, sub_0804B36C): returns 1 if it was used. */
+/* Aria's item use (menu.c item_use's rule, sub_0804B36C): returns 1 if it was used. Its sounds as Aria's (round 5,
+ * the lead, 2026-11-20: "No sound when consuming consumables in the menu"; m9-soma-menu.md 9.3): sub_0804B36C plays
+ * 0x198 (his voice) and 0xEF after an item that hurts him (type 3: Rotten Meat, Spoiled Milk), else 0xF8, used or not,
+ * and its caller sub_0804B808 plays 0xEF when nothing was used (read). On Aria's player 5 the 0xEF after the 0xF8
+ * takes its place, so what is heard is 0xF8 when used and 0xEF when not; his voice is on player 6, heard with them. */
 static u32 item_use(u32 i)
 {
     u32 type, amount, hp = SOMA_HP, mp = SOMA_MP, used = 0;
@@ -1005,6 +1015,14 @@ static u32 item_use(u32 i)
         PB[0x38 + i]--;
         AM.used++;
     }
+#ifndef SOMA_MUT_ITEM_SND_F8        /* the soma-menu-r5 check's breakage: 0xF8 for every item used, as before */
+    if (type == 3) {
+        soma_snd_voice(0x198);
+        soma_snd_menu(0xEF);
+        return used;
+    }
+#endif
+    soma_snd_menu(used ? 0xF8 : 0xEF);
     return used;
 }
 
@@ -1054,8 +1072,10 @@ static void input(void)
             } else if (nw & KEY_B) {
                 soma_snd_menu(0xF0);
                 go(P_MAIN);
-            } else if (AM.page == P_SOUL && (nw & (KEY_LEFT | KEY_RIGHT)) && soma_dg_menu_swap()) {
-                commit();               /* Lane D (doppel.c): LEFT and RIGHT switch between his sets A and B */
+            } else if ((nw & (KEY_LEFT | KEY_RIGHT))
+                       && (AM.page == P_SOUL ? soma_dg_menu_swap() : soma_dg_equip_swap())) {
+                commit();               /* Lane D (doppel.c): LEFT and RIGHT switch between his sets A and B; round 5
+                                           (the lead, 2026-11-20): on EQUIP's slot column as well (m10 10) */
                 soma_snd_menu(0xF4);
                 draw();
             }
@@ -1090,8 +1110,7 @@ static void input(void)
     if (AM.page == P_ITEM) {
         if (nw & KEY_A) {
             u32 e = cur_entry();
-            if (W.count && item_use(e)) {
-                soma_snd_menu(0xF8);
+            if (W.count && item_use(e)) {           /* (its sounds: item_use) */
                 commit();
                 item_list_build();
                 if (AM.cur >= W.count && AM.cur)
@@ -1099,7 +1118,7 @@ static void input(void)
                 while (AM.cur < W.top)
                     W.top -= 2;
                 draw();
-            } else {
+            } else if (!W.count) {
                 soma_snd_menu(0xEF);
             }
         } else if (nw & KEY_B) {

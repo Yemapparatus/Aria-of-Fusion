@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """soma-souls spike (research only, lane O2 of round 5): Aria's dive kick into a candle, for the station's beam blocks
-(docs/design/m8-soma-souls.md 14; the lead, 2026-11-19: the kick breaks beam blocks "but bounces, like candles in
+(docs/design/m8-soma-souls.md 10.1; the lead, 2026-11-19: the kick breaks beam blocks "but bounces, like candles in
 aria"). The soma-combat lab's image: New as Soma, Kicker Skeleton (ability soul 3) and Malphas (2) owned and on, Aria's
 room request to 00-03 (its candle hangs at room x 256, 79 px above the floor: samus-candles), then a key plan; per
 frame his entity (state +0x0A, flags +0x10, place, velocity, second acceleration +0x54, animation) and the candles of

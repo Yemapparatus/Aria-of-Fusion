@@ -31,6 +31,7 @@ from . import soma_visitor as V
 from . import soma_damage_rule as R
 from .soma_life import Play, SOMA_HP, LIFE, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21
 from . import frontend_common as F
+from . import soma_elements as E
 
 A_ATK, A_DEF = 0x020131EE, 0x020131F0   # cvaos ewram.h currentATK, currentDEF
 YELLOW_INV = 0x112                # player block: yellowSoulInventory, a nibble per soul
@@ -140,9 +141,13 @@ def session(img, out, want, tag, soul, delta):
         want(r["hit_mask"] == 1 << 1 and r["blocked"] == 0, "%s: the swing did not meet the sprite (mask %#x, %d "
              "refused)", tag, r["hit_mask"], r["blocked"])
         want(r["weapon"] == BROADSWORD, "%s: his weapon is %d, not the record's", tag, r["weapon"])
-        want(r["dealt"] == r["want_atk"] // K and r["health_drop"] == r["want_atk"] // K,
-             "%s: the swing took %d health (dealt %d), not ATK %d / %d", tag, r["health_drop"], r["dealt"],
-             r["want_atk"], K)
+        # round 5 (m11-soma-elements.md): the swing's worth then takes the station's elements by Aria's rule (the
+        # lead's table for the room's area and the sprite, the Broadsword's elements read in Aria's ROM)
+        ew, er = E.table(t.read(0x0300002C, 8), t.read(ENEMY + 0x1D, 8))
+        r["want_dealt"] = E.rule(r["want_atk"], E.Aria().weapon_el(BROADSWORD), ew, er)[0] // K
+        want(r["dealt"] == r["want_dealt"] and r["health_drop"] == r["want_dealt"],
+             "%s: the swing took %d health (dealt %d), not ATK %d by the elements / %d = %d", tag, r["health_drop"],
+             r["dealt"], r["want_atk"], K, r["want_dealt"])
     finally:
         t.close()
     return r

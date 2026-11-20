@@ -76,6 +76,8 @@ typedef unsigned int u32;
 #define SONG_BUER      421u     /* 0x1A5 and 0x92: SkillBuerUse (cvaos 0x0802FF40, read) plays both as its wheels are
                                  * set up; started on the press frame here (Aria's frame not measured) */
 #define SONG_BUER2     146u
+#define SONG_BONK      184u     /* round 5 (m8-soma-engine-r5.md 11): 0xB8, cvaos sub_08017CC8's PlaySong at the rise's
+                                   ceiling (read), on player 4 the frame of the stop (tools/spikes/soma-mode/hippo_bonk.py) */
 #define SONG_LEVELUP   188u     /* m8-soma-engine-r3 8: Aria's LEVEL UP (0xBC: sub_080455BC plays it as the sign is
                                    made, on the kill's frame; player 2; tools/spikes/soma-mode/levelup.py) */
 
@@ -93,6 +95,7 @@ typedef unsigned int u32;
 #define SOMA_SND_LEVELUP 11u    /* m8-soma-engine-r3 8 (combat.c lv_begin) */
 #define SOMA_SND_BUER  12u      /* the lead, 2026-11-18: "Buer doesn't have a sound effect when activated" (combat.c) */
 #define SOMA_SND_ELEMENT 13u    /* the lead, 2026-11-19: a weapon's element sound as it hits (soma.c swing_hit) */
+#define SOMA_SND_BONK  20u      /* round 5 (bonk.c): the Hippogryph's rise meets a ceiling */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -142,9 +145,8 @@ static u32 fusion_prio(u32 a)
     return p > 255 ? 255 : p;
 }
 
-/* Lane O2, round 5 (m8-soma-souls.md 26): `as`, when not 0, is the Aria player whose group plays the song instead of its
- * own (soma_snd_as below); play() passes 0, so every other sound is as before. */
-static void play_as(u32 id, u32 as)
+/* id on its Aria player's group, or on group `to` when it is not 0xFF (his menu's sounds: soma_snd_menu). */
+static void play_on(u32 id, u32 to)
 {
 #if SOMA_SND_MUTATE != 1
     const u8 *h;
@@ -158,7 +160,7 @@ static void play_as(u32 id, u32 as)
         return;
     }
     h = (const u8 *)sa_a_gSongTable[id * 2];
-    g = group_of_player[as ? as & 7 : sa_a_gSongTable[id * 2 + 1] & 7];
+    g = to != 0xFF ? to : group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
     if (g == 0xFF) {
         SND_REFUSED++;
         return;
@@ -192,13 +194,54 @@ static void play_as(u32 id, u32 as)
     SND_LAST = (u16)id;
 #else
     (void)id;
-    (void)as;
+    (void)to;
 #endif
 }
 
 static void play(u32 id)
 {
-    play_as(id, 0);
+    play_on(id, 0xFF);
+}
+
+/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): a hit's song, by the effect index n that Aria's rule
+ * gave it on the station's table (cvaos sub_0806B7D8 plays entry n of 0x08526D0C for every hit). soma.c swing_hit (his
+ * weapon) and combat.c attack_box (his souls), once a frame with hits.
+ * The lead, 2026-11-20: "The sound effect of a sword (like the ice puff) should be on hit, not on kill". Until then n
+ * below 2 played nothing (m8-soma-mode.md 63: "plain hits keeping the station's own sounds"), but the station has none
+ * for his hits (Fusion's hit sounds are her projectiles' own), so a plain sword's hit was silent and only the kill was
+ * heard (the sprite's own death). Measured on this branch (tools/spikes/soma-elements/hit_sound.py, both bases): an
+ * element song (n 2-6) starts on the frame of a hit that leaves the enemy alive and plays on (25 frames of 25 watched,
+ * nothing refused or cut), as on a killing hit. So every hit now plays Aria's song of its index, as Aria does: 164 the
+ * plain hit (and a resisted one), 158 a Slash weakness, 160-168 the elements (m11-soma-elements.md 11). */
+#define EL_ASKED (*(volatile u16 *)0x03006D54)  /* elements.c struct El +0x14: the hit song asked last, 0 none */
+#define EL_ASKS (*(volatile u8 *)0x03006D56)    /* +0x16: hits that asked (for the checks: a song may be refused by
+                                                 * InitTrack's priority test while another plays on its player) */
+void soma_snd_hit(u32 n)
+{
+#ifdef SOMA_SND_MUT_ELEMENT     /* the soma-fixes-1119b check's breakage: no element sound, as before 2026-11-19 */
+    return;
+#endif
+#ifdef SOMA_EL_MUT_SND_WEAPON   /* the soma-elements check's breakage: the weapon's own element, as before round 5 */
+    {
+        const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
+        u32 el = (rec[0x10] | (u32)rec[0x11] << 8) & 0x3F, b;
+        n = 0;
+        if (el & 0x20)
+            n = 6;
+        else
+            for (b = 4; b >= 1 && !n; b--)
+                if (el & (1u << b))
+                    n = b + 1;
+    }
+#endif
+#ifdef SOMA_SND_MUT_HIT_ELEMENT_ONLY    /* the soma-shells check's breakage (hitsound): n below 2 silent, as before */
+    if (n < 2)
+        n = 7;
+#endif
+    EL_ASKED = (u16)(n <= 6 ? sa_aria_hit_songs[2 * n + 1] : 0);
+    EL_ASKS++;
+    if (n <= 6)
+        play(sa_aria_hit_songs[2 * n + 1]);
 }
 
 /* An action of his, on the frame it happens (soma.c). */
@@ -222,16 +265,10 @@ void soma_snd(u32 ev)
          * a hit all of whose elements are resisted keeps 0; the station's enemies have neither yet (the lead: "We
          * will discuss enemy resistances later"), so the weapon's own elements choose. n below 2 plays nothing here:
          * a plain hit keeps the station's own sounds, as before. */
-        const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
-        u32 el = (rec[0x10] | (u32)rec[0x11] << 8) & 0x3F, n = 0, b;
-        if (el & 0x20)
-            n = 6;
-        else
-            for (b = 4; b >= 1 && !n; b--)
-                if (el & (1u << b))
-                    n = b + 1;
-        if (n >= 2)
-            play(sa_aria_hit_songs[2 * n + 1]);
+        /* Lane R, round 5 (elements.c, m11-soma-elements.md): the index is now the one Aria's rule gives the hit on the
+         * station's table (soma_el_n): a resisted hit's 0 plays nothing ("unless they resist ice"). */
+        extern u32 soma_el_n(void);
+        soma_snd_hit(soma_el_n());
 #endif
     } else if (ev == SOMA_SND_JUMP) {
         play(SONG_JUMP);
@@ -271,6 +308,8 @@ void soma_snd(u32 ev)
 #endif
     } else if (ev == SOMA_SND_LEVELUP) {
         play(SONG_LEVELUP);                        /* on the frame the sign is made, as Aria's */
+    } else if (ev == SOMA_SND_BONK) {
+        play(SONG_BONK);
     } else if (ev == SOMA_SND_HURT) {
         play(SONG_HIT);
         SND_LATER = SONG_VOICE_HURT;               /* Aria starts his voice one frame after the hit sound */
@@ -286,10 +325,22 @@ void soma_snd_id(u32 id)
 }
 #endif
 
-/* m9 his menu (amenu.c): one of Aria's songs by its id (the menu's 0xEF-0xF8, on Aria's player 5). */
+/* m9 his menu (amenu.c): one of Aria's songs by its id (the menu's 0xEF-0xF8, on Aria's player 5).
+ * Round 5 (the lead, 2026-11-20: "If you access the pause menu in Soma's landing pose, the sound doesn't work";
+ * m8-soma-engine-r5.md 9). Aria's player 5 is Fusion's group 2, his movement's (his landing's 187 among them), and
+ * Fusion's pause freezes the groups of mask 0x4D (0, 2, 3, 6: mf music_wrappers.c, read) that are playing, marking
+ * them (+0x1E bit 0) so that nothing starts on them until it resumes: a pause during his landing sound left every
+ * sound of his menu refused (measured: tools/spikes/soma-mode/land_pause.py, four presses, four refused). His menu's
+ * sounds now go to group 5, the one Fusion's own pause screen plays its sounds on (its map cursor 0x11B, its 0x202;
+ * mf sound_entries.s, read), which the pause never freezes. */
+#define MENU_GROUP 5
 void soma_snd_menu(u32 id)
 {
+#ifdef SOMA_MUT_MENU_SND_GROUP2     /* the soma-fixes-1118 check's breakage: on his movement's group, as before */
     play(id);
+#else
+    play_on(id, MENU_GROUP);
+#endif
 }
 
 /* Lane O2, round 5 (m8-soma-souls.md 26): one of Aria's songs on the group of Aria's player `as` (2-7): for the blue
@@ -297,7 +348,7 @@ void soma_snd_menu(u32 id)
  * 0x94). Reading: they take player 2's group, the one the other blue souls' songs use (Witch's, Bone Pillar's). */
 void soma_snd_as(u32 id, u32 as)
 {
-    play_as(id, as);
+    play_on(id, group_of_player[as & 7]);
 }
 
 /* Once a frame while he is the hero, before anything of the frame's update (soma.c soma_update). */
@@ -326,4 +377,47 @@ void soma_snd_frame(void)
         play(SONG_HIT);
         SND_LATER = SONG_VOICE_DEATH;
     }
+}
+
+/* Lane O, round 5 (reds.c, m8-soma-souls.md 14): a red soul's own song (Aria's id, read in its routine), now or, when
+ * `later`, on the next frame: Aria's soul entity plays it in its first update, the frame after the press (as the
+ * Giant Ghost's and Mandragora's above). Its player is the song's own (Aria's table), as every sound of his. */
+void soma_snd_soul(u32 id, u32 later)
+{
+#ifdef SOMA_SND_MUT_REDS        /* the soma-reds5 check's breakage: the red souls are silent, as before round 5 */
+    return;
+#endif
+    if (later && !SND_LATER)
+        SND_LATER = (u16)id;
+    else
+        play(id);
+}
+
+/* Lane O, round 5 (reds.c): a looped song of a red soul stopped as Aria stops it (cvaos sub_08013E18: PlaySong(id |
+ * STOP_SONG)): its group's track is stopped (Fusion's StopMusicOrSound, as mf SoundStop) when that track is the one
+ * started from the song's header. */
+extern void sa_f_StopMusicOrSound(void *track);
+void soma_snd_soul_stop(u32 id)
+{
+    const u8 *h;
+    u32 g;
+    if (!id || id >= ARIA_SONGS)
+        return;
+    h = (const u8 *)sa_a_gSongTable[id * 2];
+    g = group_of_player[sa_a_gSongTable[id * 2 + 1] & 7];
+    if (g == 0xFF || SRC(g) != (u32)h)
+        return;
+    {
+        u8 *track = (u8 *)sa_f_sMusicTrackDataRom[g * 3];
+        if (track[0] & 2)
+            sa_f_StopMusicOrSound(track);
+    }
+}
+
+/* Round 5, lane M2 (amenu.c item_use; m9-soma-menu.md 9.3): one of Aria's songs on its own Aria player's group, beside
+ * a menu sound: Aria's voice 0x198 (player 6, his voice group 7) as he eats Rotten Meat or drinks Spoiled Milk, heard
+ * with the menu's 0xEF as Aria plays both (sub_0804B36C, read). */
+void soma_snd_voice(u32 id)
+{
+    play(id);
 }

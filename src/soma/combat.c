@@ -157,6 +157,27 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define MD_SCREAM 28
 #define MD_LIFE 71                      /* m8 36: Aria's picture is last on screen 70 frames after the press */
 #define CAA_POWER_BOMB 9
+/* Lane O3, round 5 (m8-soma-souls.md 40.1; the lead, 2026-11-20: "Mandragora should have the power bomb explosion
+ * animation to finish it, and it should hit the entire screen", "make it cost 50MP instead"). Its cost is 50 MP (its
+ * record says 110). As its picture goes (frame 70) Fusion's own Power Bomb explosion starts at its place
+ * (PowerBombExplosionStart, mf power_bomb_explosion.c, read): Fusion's picture (the haze, the tint, the white backdrop),
+ * its sound 0xE0, its screen shake and its blocks (CAA_POWER_BOMB along the growing box's edges, as Samus's). Its hits
+ * are his, by Fusion's Power Bomb rule (mf projectile.c ProjectileCheckHittingSprite and ProjectilePowerBombHitSprite,
+ * read; a Reading of "hit the entire screen"): every sprite a projectile could meet whose box touches the blast's box
+ * (gCurrentPowerBomb's hitbox, about the Mandragora; it grows to 302 x 151 px each way, more than the screen), once
+ * (the throw's mask, shared with the scream's, so one hit a sprite a Mandragora), with the scream's worth (Fusion's 50
+ * to a sprite weak to a power bomb); each one met stunned (its flash timer's bit 7, so that Fusion's own blast check,
+ * which runs while Samus's kit has power bombs, does not hit it again), the bit cleared on every sprite as the blast
+ * begins (ProjectilePowerBombInit) and ends (his attacks wait out any flash: attack_box); pillars it touches extend.
+ * The slot stays (kind MD_BLAST, nothing drawn) until Fusion's explosion has ended, so one Mandragora and its blast
+ * at a time, as Fusion has one power bomb explosion at a time. */
+#define MD_COST 50
+#define MD_BLAST 5
+extern volatile u8 sa_gCurrentPowerBomb[];      /* mf struct PowerBomb: +0 animationState, +4 x, +6 y (sub-pixels),
+                                                 * +8 +A +C +E hitbox left, right, top, bottom (s16) */
+extern void sa_PowerBombExplosionStart(u16 x, u16 y, u8 owner);
+extern volatile s16 sa_gSubGameMode1;
+extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' behaviours (soma.c's, reds.c's) */
 
 /* m8 24: Buer (blue soul 4) as Aria runs it (SkillBuerUse 0x0802FF40, its wheels sub_0802FDE4 and the blue souls'
  * upkeep sub_0802DF2C, cvaos asm code_080211F0.s, read; tools/spikes/soma-mode/buer.py measured it): R switches it on
@@ -261,6 +282,7 @@ struct Flames {             /* at 0x03006490 */
 #define GH_LEAVE 8
 #define S_MOVE (*(volatile u8 *)0x03006023)
 #define WT_WET (*(volatile u8 *)0x03006392)    /* soma.c struct Water +2: his lower probe in a liquid */
+#define WT_SKULA 2                              /* soma.c YELLOW_SKULA, as WTR[0] holds it (sc_resolve) */
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
 #define CAA_BOMB 7
 
@@ -280,6 +302,17 @@ static u32 anim_len(u32 n)
         sum += p[4 + 4 * i + 1];
     return sum > 250 ? 250 : sum;
 }
+
+#ifdef SOMA_PICKUPS
+/* Lane P, round 5 (m8-soma-pickups.md 33; the lead, 2026-11-20: "Galamoth needed to be unequipped and re-equipped
+ * after getting it to get it to work"): Galamoth's flag (struct Water +1) as sc_resolve reads it, from pickups.c when
+ * a pickup gives an ability soul, so it works from the frame it is got. Only this flag: the rest of sc_resolve is what
+ * he wears, which a pickup does not change. */
+void sc_galamoth(void)
+{
+    WTR[1] = (u8)(SH_RECVALID && (REC[R_ABIL_OWN + 2] >> 4 & 0x0F) && (REC[R_ABIL_ON] >> 5 & 1));
+}
+#endif
 
 /* hero.c calls this at the end of soma_resolve while the record buffer still holds his record. Without a valid record
  * he has the Knife (Aria's weapon 0) and no soul: the unit cannot know more. */
@@ -338,7 +371,16 @@ u32 sc_attacking(void) { return C.t && C.t <= C.n; }
  * swing ends here; its blade, box and shot go with it. Returns 1 if it ended. */
 u32 sc_bd_cancel(void)
 {
-    if (C.kind != 1 || !C.t || C.t > C.n)
+    /* Round 5 (the lead, 2026-11-20: "Red souls should have their end lag cancelable with backdash";
+     * m8-soma-engine-r5.md 14). Aria, measured (tools/spikes/soma-mode/upb_again.py CANCEL=3,41 ABIL=1): L during a red
+     * soul's throw does nothing (the spear's state 2 runs its 23 frames; L on its last is lost; m8-soma-engine-r3 1 had
+     * the same). **Reading:** the lead's rule over Aria's: the ground throw (kind 4) takes L as the ground swing does,
+     * on the same frames, and the soul thrown flies on. */
+    if ((C.kind != 1
+#ifndef SOMA_MUT_BDC_THROW_NONE     /* the soma-bdcancel check's breakage: the throw is not cancelled, as Aria and before */
+         && C.kind != 4
+#endif
+        ) || !C.t || C.t > C.n)
         return 0;
     C.t = 0;
     C.kind = 0;
@@ -430,12 +472,22 @@ u32 sc_fr(u32 set)
     return was;
 }
 
-/* MP comes back 1 every 64 frames up to his maximum (measured in Aria with a new Soma: 68 to 80 in 12 x 64 frames). */
+/* MP comes back 1 every 64 frames up to his maximum (measured in Aria with a new Soma: 68 to 80 in 12 x 64 frames).
+ * Round 5 (the lead, 2026-11-20: "Is rune ring working? IT didn't seem to grant increased MP regeneration speed"; it
+ * was not: m9-soma-menu.md 9.4): with the Rune Ring worn (accessory byte 0x29, player block +0x11) 1 every 16 frames,
+ * as Aria's (vanilla 0x08021BDC-0x08021C10, read: the accessory against 0x29, then the frame count & 0x0F, else &
+ * 0x3F; measured with tools/spikes/soma-menu/rune_ring.py: 1 MP every 16 frames with the ring, every 64 without,
+ * the same whether the byte is written or Aria's menu equips it, so Aria reads the worn byte every frame). */
+#define RUNE_RING 0x29
 void sc_mp_regen(void)
 {
-    u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP;
+    u32 max = SH_MAXMP ? SH_MAXMP : SOMA_FRESH_MP, every = 63;
+#ifndef SC_MUT_NO_RUNE      /* the soma-menu-r5 check's breakage: the Rune Ring does nothing, as before */
+    if (SH_RECVALID && REC[0x10 + 0x11] == RUNE_RING)
+        every = 15;
+#endif
 #ifndef SC_MUT_NO_REGEN     /* the soma-combat check's deliberate breakage: no MP comes back (as before stage 4) */
-    if ((S_FRAMES & 63) == 0 && S_MP < max)
+    if ((S_FRAMES & every) == 0 && S_MP < max)
         S_MP++;
 #endif
     if (*(volatile u8 *)0x030065E4) {
@@ -632,6 +684,8 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
  * (m8-soma-mode.md 4, port-hero-gates.md 4), not a rule of play. ON_WAVE is the rule this replaced (red souls through
  * walls only), kept only for the soma-wave check's mutation `old`. */
 #define ON_WAVE 0x400
+#define ON_SCREW 0x800                  /* Lane R, round 5: with `weak` to attack_box, his Screw Attack (the Giant Ghost's
+                                         * body): it alone hurts a sprite only Fusion's screw attack hurts (a Ripper) */
 #define SSPRITE_GATE_SWITCH 0x0F        /* mf include/constants/sprite.h */
 #define SP_SECONDARY 0x80               /* mf SP_SECONDARY_SPRITE */
 #define SP_SOLID_PROJ (1 << 3)          /* mf SP_SOLID_FOR_PROJECTILES */
@@ -786,7 +840,8 @@ static u32 blue_worth(u32 b)
  * `worth` through the unit's scale if its weakness has a bit of `weak` and it is not immune, as Fusion's projectiles
  * do (with ON_MISSILE in `weak`, a red soul's worth: the same Fusion figure from a boss's sprite, E10). Its experience on
  * a kill (hero.c). Returns the Fusion damage dealt. */
-extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);    /* boss.c, m8-soma-mode.md 58 */
+extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);  /* boss.c, m8-soma-mode.md 58 */
+extern void boss_turned(u32 slot);     /* boss.c, lane R round 5 */
 extern void boss_not_weak(u32 slot);
 extern u32 boss_any_weapon(u32 slot);
 extern void sa_SoundPlayNotAlreadyPlaying(u16 sound);   /* mf audio_wrappers.c (boss.c's) */
@@ -802,10 +857,36 @@ static void sc_freeze(volatile u8 *s, u32 sound)
     STONE_FREEZES++;
 }
 
-static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
-                      u32 cool)
+/* Lane R, round 5 (soma.c swing_hit, Milican's Sword): sc_freeze for a sprite slot. */
+void sc_freeze_slot(u32 slot, u32 sound)
 {
-    u32 i, kk, dmg, all = 0, sw, fz, gate;
+    sc_freeze(sa_gSpriteData + slot * 0x38, sound);
+}
+
+/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): Aria's weak and resist on the station's table. Every
+ * hit of a soul goes through attack_box with the attack's elements (`el`): a red soul's record +0x0C (spear_hits,
+ * sc_red_hits, sc_stone_hits, Mandragora's and Bomber Armor's blasts), a blue soul's as its own code sets them
+ * (blue_touch: Buer, Black Panther, Catoblepas, sc_blue_box's guardians), none for the dive kick (sc_kick_box: Aria's
+ * kick is no weapon or soul hit, cvaos sub_0806B7D8 gives it no element: INFERRED). The rule changes the worth before
+ * the scale; a Curse weakness adds a quarter of the sprite's health; each hit draws its effect (elemfx.c) by the index
+ * the rule gives, and the call's highest index plays its song (sound.c), as Aria does for every hit. */
+extern u32 soma_el_red(void);
+extern void soma_el_set_attack(u32 el);
+extern u32 soma_el_blue(u32 blue);
+extern u32 soma_el_worth(u32 slot, u32 atk, u32 d);
+extern u32 soma_el_bonus(u32 slot);
+extern u32 soma_el_n(void);
+extern void soma_efx_hit(u32 slot, u32 n, s32 l, s32 r, s32 t, s32 b);
+extern void soma_snd_hit(u32 n);
+
+static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
+                      u32 cool, u32 el)
+{
+    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk;
+    /* Lane R, round 5 (boss.c boss_shielded): what this attack acts on, for the shields: its weakness bits, freezing,
+     * Mega-X's any-weapon rule for a red soul, his Screw Attack */
+    u32 need = (weak & 0x3F) | ((weak & ON_FREEZE) ? WEAK_FREEZE : 0) | ((weak & ON_MISSILE) ? 0x100 : 0)
+               | ((weak & ON_SCREW) ? 0x200 : 0);
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -847,20 +928,36 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 continue;
 #endif
         }
-        sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : sa_ProjectileGetSpriteWeakness((u8)i) & (weak | gate) & 0xFF;
+        /* (the weakness read only when it is used: an armoured sprite needs it for a freeze alone; every cycle counts in
+         * the station's heaviest frames, m11-soma-elements.md 12) */
+        wk = (!(s[0x34] & ((1 << 3) | (1 << 6))) || (weak & ON_FREEZE)) ? sa_ProjectileGetSpriteWeakness((u8)i) : 0;
+        sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : wk & (weak | gate) & 0xFF;
+#ifndef SOMA_MUT_RIPPER_ANY         /* the soma-shells check's breakage (ripper): any soul hurts it, as before */
+        /* Lane R, round 5 (the lead, 2026-11-20: "Rippers are supposed to be immune to everything except Screw
+         * Attack"): a sprite whose only damage weakness is Fusion's speed booster and screw attack (the Ripper, mf
+         * sprite_data.c) is hurt by his Screw Attack alone (ON_SCREW: the Giant Ghost's body, Reading) and not by the
+         * other souls that take "any weakness" (m8-soma-mode.md 60) */
+        if (sw && (wk & 0x3F) == WEAK_SPEED_SCREW && !(weak & ON_SCREW))
+            sw = 0;
+#endif
 #ifndef SOMA_MUT_MEGAX_NO_SOULS     /* the soma-fixes-1119c check's breakage: his souls do not hurt Mega-X, as before */
         /* the lead, 2026-11-19 ("Allow red souls to damage Mega Core X as well"): a red soul hurts Mega-X and its
          * shields (boss.c boss_any_weapon), charge-beam-only to Fusion, by its own figure on the boss scale */
         if (!sw && (weak & ON_MISSILE) && !(s[0x34] & ((1 << 3) | (1 << 6))) && boss_any_weapon(i))
             sw = 1;
 #endif
+        {   /* lane S (mirror.c, m12-sax-soma.md): every soul of his hurts the SA-X's Soma, on every base */
+            extern u32 mirror_any_weapon(u32 slot);
+            if (!sw && *(volatile u8 *)0x03006C41 && !(s[0x34] & ((1 << 3) | (1 << 6))) && mirror_any_weapon(i))
+                sw = 1;
+        }
         fz = 0;
 #ifndef STONE_MUT_NO_FREEZE         /* the soma-stone check's breakage: the two souls hurt as before, freeze nothing */
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
-            fz = sa_ProjectileGetSpriteWeakness((u8)i) & WEAK_FREEZE;      /* m8 61: Fusion's Ice Missile's freeze */
+            fz = wk & WEAK_FREEZE;          /* m8 61: Fusion's Ice Missile's freeze */
 #endif
-        if ((sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b))
-            continue;                       /* m8-soma-mode.md 58 (boss.c): an armoured sprite nearer hides it */
+        if ((sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b, need))
+            continue;                       /* m8-soma-mode.md 58 (boss.c): a sprite nearer it cannot act on hides it */
         if (mask)
             *mask |= 1u << i;
         else {
@@ -883,22 +980,31 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 sc_freeze(s, 1);            /* weak to freezing alone (a Ripper): frozen, not hurt */
                 continue;
             }
+            boss_turned(i);                 /* Lane R, round 5 (boss.c): it answers as to her shot it cannot hurt */
             if (!(s[0x34] & ((1 << 3) | (1 << 6))))
                 boss_not_weak(i);           /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;
         }
         kk = boss_k(i);                     /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
-        dmg = worth;
+        dmg = soma_el_worth(i, el, worth);  /* Lane R: Aria's weak and resist, before the scale */
+        n = soma_el_n();
+        if (n > best)
+            best = n;
+        hit = 1;
+#ifndef SOMA_EL_MUT_SOUL_NO_FX      /* the soma-elements check's breakage: his souls' hits draw nothing, as before */
+        soma_efx_hit(i, n, l, r, t, b);
+#endif
 #ifndef SOMA_MUT_RED_OLD
         /* E10: a red soul takes its missile's figure from a boss's sprite too (Fusion's missile takes 10 from any
          * sprite weak to it, mf ProjectileNormalMissileHitSprite): its worth is put on the boss's scale first, so
          * that the remainder kept for the slot stays in that slot's own unit */
         if ((weak & ON_MISSILE) && kk != SOMA_DMG_OUT_K)
-            dmg = worth * kk / SOMA_DMG_OUT_K;
+            dmg = dmg * kk / SOMA_DMG_OUT_K;
 #endif
         dmg += W_FRAC[i];
         W_FRAC[i] = (u8)(dmg % kk);
         dmg /= kk;
+        dmg += soma_el_bonus(i);            /* Lane R: a Curse weakness's quarter of its health */
         if (fz) {
             /* m8 61: hurt and frozen; a hit that would kill it unfrozen leaves it 1 health, frozen */
             u32 hp = *(volatile u16 *)(s + 0x14);
@@ -924,6 +1030,8 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (*(volatile u16 *)(s + 0x14) == 0)
             soma_hero_kill(i);              /* m8: the kill's experience (hero.c) */
     }
+    if (hit)
+        soma_snd_hit(best);                 /* Lane R: the hits' element song (sound.c) */
     return all;
 }
 
@@ -933,7 +1041,7 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
  * (boss.c boss_k), no longer only those weak to the gate the soul opens (48); a sprite with no weakness (the blue X,
  * Zazabi's body) or immune takes nothing, as from Samus. */
 #define WEAK_ANY 0x3F
-static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
+static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool, u32 el)
 {
     u32 d;
 #ifdef SOMA_MUT_SOULS_HARMLESS  /* the soma-balance check's breakage: the souls hurt nothing, as before */
@@ -942,7 +1050,7 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
 #ifndef SOMA_MUT_BLUE_GATE_ONLY     /* the soma-fixes-1119e check's breakage: the gate's weakness only, as before */
     weak = WEAK_ANY | (weak & ON_FREEZE);
 #endif
-    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, cool);
+    d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, cool, el);
     if (d) {
         BAL.blueDealt += (u16)d;
         BAL.blueHits++;
@@ -953,7 +1061,7 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
  * once every `cool` frames. */
 void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool)
 {
-    blue_touch(l, r, t, b, base, WEAK_ANY, cool);
+    blue_touch(l, r, t, b, base, WEAK_ANY, cool, soma_el_blue(G.blue));    /* Lane R: the blue soul out's elements */
 }
 
 /* Lane O2 (souls.c, the dive kick, m8-soma-souls.md 10): his kick's box (Fusion sub-pixels) with Aria's attack kind 2
@@ -963,7 +1071,7 @@ u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
 {
     extern u32 souls_yellow_stat(u32 e, u32 stat);
     u32 before = *mask, str = BAL.str + souls_yellow_stat(WTR[0], 0);
-    attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0);
+    attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0, 0);
     return *mask & ~before;
 }
 
@@ -974,7 +1082,7 @@ u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
 #define CATO_COOL 31
 void sc_cloud_touch(s32 l, s32 r, s32 t, s32 b)
 {
-    blue_touch(l, r, t, b, CATO_BASE, WEAK_ANY | ON_FREEZE, CATO_COOL);
+    blue_touch(l, r, t, b, CATO_BASE, WEAK_ANY | ON_FREEZE, CATO_COOL, soma_el_blue(SOUL_CATOBLEPAS));
 }
 
 static u32 num_digits(u32 v, u8 *d)
@@ -987,6 +1095,72 @@ static u32 num_digits(u32 v, u8 *d)
     return n;
 }
 
+/* Round 5 (m8-soma-engine-r5.md 3.3): Aria refuses a throw when its count of red soul entities (EwramData +0x131BE)
+ * has reached the record's "most at once" (cvaos sub_08034624, read), and one throw can make more than one such entity
+ * (measured, tools/spikes/soma-mode/upb_again.py, one throw each: its largest count). The station keeps a throw in one
+ * slot, so it counts each slot as the entities Aria counts for it. */
+#define CNT_AXE 0x14                    /* reds.c K_AXE: the axe and its two trail copies (3; its record allows 3) */
+#define CNT_ARCHER 0x15                 /* reds.c K_ARCHER: the archer, and its arrow from frame 53 */
+#define CNT_ARCHER_LIFE 64              /* the archer's animation (measured: the count 2 on frames 53-63, 1 from 64) */
+#define CNT_THROW 0x18                  /* reds.c K_THROW: the shared thrower's variants but the Skeleton's */
+#define CNT_BOMBER 2                    /* Bomber Armor's variant (its record's +0xE): 2 to 4 on frames 4-52, then 1 */
+#define CNT_BOMB_FROM 4
+#define CNT_BOMB_TO 52
+static u32 aria_count(volatile struct Spear *sp, u32 variant)
+{
+#ifdef SOMA_MUT_COUNT_THROWS            /* the soma-faults check's breakage (part F): a throw counts one, as before */
+    (void)sp;
+    (void)variant;
+    return 1;
+#else
+    u32 on = sp->on, arrow;
+    if (on == 1 || on == 2)
+        return 2;                       /* the spear and its hit entity (to the spear's last frame but one) */
+    if (on == CNT_AXE)
+        return 3;
+    if (on == CNT_ARCHER) {             /* reds.c archer_step: vy's low byte the arrow (1 flying, 2 stuck), age frames */
+        arrow = (u32)sp->vy & 0xFF;
+        return (arrow == 1 || arrow == 2) && sp->age < CNT_ARCHER_LIFE ? 2 : 1;
+    }
+    if (on == CNT_THROW && variant == CNT_BOMBER)   /* (only 2 or more matters: its record allows 2) */
+        return sp->age >= CNT_BOMB_FROM && sp->age <= CNT_BOMB_TO ? 2 : 1;
+    return 1;
+#endif
+}
+
+/* Lane O3 (m8-soma-souls.md 40.4; the lead, 2026-11-20: "bullet souls in midair despawn if the loadout changes, the
+ * bullet itself should persist"): the red soul (Aria's equipped byte) each of his six slots was thrown with, in lane
+ * O's round-5 IWRAM (0x03006DC4 + k). Each slot steps as its own soul (sc_souls_step puts it in C.soul for the slot's
+ * step: its hits' worth, element and Super Missile weakness, its variant, souls.c's kind test), and his pictures, tiles
+ * and row 2 are the soul that is out (out_soul: sc_draw, sc_transfer, sc_soul_palette), so a soul thrown before the
+ * Doppelganger changes his set flies, hits and looks as itself to its end. OBJ space allows one soul's pictures at a
+ * time (the red souls' tiles 0x80-0x9C and 0xA0-0xBC, row 2; no other row or tiles free: m3-heroes.md 6), so, **a
+ * Reading**, the new set's soul cannot be thrown while the old one is out (UP+B is the swing, as at a soul's limit). */
+#define SLOT_SOUL ((volatile u8 *)0x03006DC4)
+/* the soul out when it is not the one he wears (0 when they are the same or none is out): kept by sc_souls_step, which
+ * looks at every slot anyway (soma-boss-charge's bot tipped with a look at the slots in each of the three calls a frame
+ * that read it) */
+#define OUT_DIFF (*(volatile u8 *)0x03006DCA)
+static u32 out_soul(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on && C.sp[k].on != MD_BLAST)
+            return SLOT_SOUL[k];
+    return 0;
+}
+
+/* Lane O3 (m8-soma-souls.md 40.1): a red soul's MP cost (Aria's equipped byte): its record's +6, Mandragora's 50 (the
+ * lead, 2026-11-20). The throw and his menu's MP box (amenu.c) both take it here. */
+u32 sc_red_cost(u32 soul)
+{
+#ifndef SC_MUT_MD_COST                  /* the soma-mandragora check's breakage: its record's 110, as before */
+    if (soul == SOUL_MANDRAGORA)
+        return MD_COST;
+#endif
+    return sa_aria_red_souls[soul * 16 + 6] | sa_aria_red_souls[soul * 16 + 7] << 8;
+}
+
 /* UP+B. Returns 1 when a soul was thrown (the attack state has started); 2 when nothing is thrown for a reason Aria
  * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
  * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
@@ -994,7 +1168,7 @@ static u32 num_digits(u32 v, u8 *d)
 u32 sc_soul_throw(u32 grounded)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
-    u32 cost, most, i, out = 0, slot = 6;
+    u32 cost, most, i, out = 0, slot = 6, free = 0;
     volatile struct Spear *sp;
     extern u32 souls_red_kind(u32 soul);            /* Lane O (souls.c, m8-soma-souls.md 5): the other red souls */
     if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA
@@ -1002,16 +1176,35 @@ u32 sc_soul_throw(u32 grounded)
         C.refused++;
         return C.soul == 0 ? 2 : 0;
     }
-    cost = rec[6] | rec[7] << 8;
+#ifndef REDS_MUT_SWAP_ENDS
+    if (out_soul() && out_soul() != C.soul) {       /* Lane O3 (40.4): another set's soul is still out */
+        C.refused++;
+        return 2;
+    }
+#endif
+    cost = sc_red_cost(C.soul);                     /* Lane O3: Mandragora's 50 */
     most = rec[8];
     if (most > 6)
         most = 6;
     for (i = 0; i < 6; i++) {
         if (C.sp[i].on)
-            out++;
-        else if (slot == 6)
-            slot = i;
+            out += aria_count(&C.sp[i], rec[0xE] | rec[0xF] << 8);     /* (round 5, lane E; lane O3: every slot out
+                                                                         * holds his soul now, so its record's variant) */
+        else {
+            free |= 1u << i;
+            if (slot == 6)
+                slot = i;
+        }
     }
+#ifdef SOMA_MUT_UPB_FULL_NONE      /* the soma-faults check's breakage (part F): at the soul's limit UP+B does nothing */
+    if (S_MP >= cost && out >= most) {
+        C.refused++;
+        return 0;
+    }
+#endif
+    /* Round 5 (m8-soma-engine-r5.md 3.2): Aria measured again: at the soul's limit (the Merman's drops, Mandragora, the
+     * Skeleton's three bones, the Axe Armor's axe out) the press is the ordinary swing, as with too little MP; round 3's
+     * "neither throws nor swings" (m8-soma-souls.md 6) was not what its own spike shows. */
     if (S_MP < cost || out >= most || slot == 6) {
         C.refused++;
         return 2;
@@ -1020,6 +1213,7 @@ u32 sc_soul_throw(u32 grounded)
     C.lastCost = (u16)cost;
     C.thrown++;
     sp = &C.sp[slot];
+    SLOT_SOUL[slot] = C.soul;                       /* Lane O3 (40.4) */
     sp->right = (DIR & KEY_RIGHT) != 0;
     /* from the whole pixel he stands on, as Aria (measured: his x 172.25, the spear's 160.0) */
     sp->x = ((S_X >> 10) << 10) + (sp->right ? SP_FRONT : -SP_FRONT);
@@ -1043,6 +1237,9 @@ u32 sc_soul_throw(u32 grounded)
     } else if (souls_red_kind(C.soul)) {            /* Lane O (souls.c): its place and kind */
         extern void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy);
         souls_red_begin(sp, C.soul, (S_X >> 10) << 10, (S_Y >> 10) << 10);
+        for (i = 0; i < 6; i++)                     /* Lane O3: the other slots it took (the Ghost's second spirit, */
+            if ((free >> i & 1) && C.sp[i].on)      /* the Tiny Devil's blades) are its soul's too */
+                SLOT_SOUL[i] = C.soul;
     }
     C.hitMask[slot] = 0;
     C.kind = grounded ? 4 : 5;
@@ -1080,22 +1277,24 @@ static void spear_hits(u32 k, volatile struct Spear *sp)
     s32 cx = sp->x >> 8, cy = sp->y >> 8, hw = sp->on == SL_ON ? SL_HALF : SP_HALF_W;
     s32 hh = sp->on == SL_ON ? SL_HALF : SP_HALF_H;
     s32 l = cx - hw * 4, r = cx + hw * 4, t = cy - hh * 4, b = cy + hh * 4;
+    soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);     /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule */
 #ifndef SC_MUT_SLIME_ONCE         /* the soma-slimehits check's breakage: one hit a sprite a throw, as before */
     if (sp->on == SL_ON) {
         C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0,
-                                       RW, SL_REHIT);
+                                       RW, SL_REHIT, soma_el_red());
         return;
     }
 #endif
 #ifndef SC_MUT_SPEAR_ONCE         /* the soma-slimehits check's breakage (part P): one hit a sprite a throw, as before */
     if (sp->on != SL_ON) {
-        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, SP_REHIT);
+        C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, SP_REHIT,
+                                       soma_el_red());
         return;
     }
 #endif
     C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(),
-                                   &C.hitMask[k], 0, 0);
+                                   &C.hitMask[k], 0, 0, soma_el_red());
 }
 
 /* Lane O (souls.c, m8-soma-souls.md 5): slot k's box l..r, t..b (Fusion sub-pixels) against Fusion's sprites by the
@@ -1106,8 +1305,12 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())                               /* Lane O, round 5 (reds.c reds_owner): another owner's soul */
+        return reds_owner_hit(k, l, r, t, b, 0);
+    soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);
-    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0, soma_el_red());
     C.soulDealt += (u16)d;
     return d;
 }
@@ -1126,10 +1329,34 @@ u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())                               /* Lane O, round 5 (reds.c reds_owner): the stone freezes */
+        return reds_owner_hit(k, l, r, t, b, 1);
+    soma_el_set_attack(soma_el_red());             /* Lane R: Zazabi's hit takes the soul's elements */
     boss_attack(&C.hitMask[k], l, r, t, b);
-    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0,
+                   soma_el_red());
     C.soulDealt += (u16)d;
     return d;
+}
+
+/* Lane O, round 5 (reds.c, m8-soma-souls.md 14): Fusion sprite slot i is one a seeking red soul may choose (the lead,
+ * 2026-11-19: "Target any and all enemies and bosses"): it exists on the screen (Fusion's own ONSCREEN bit: Aria's
+ * tracked enemies are those it is drawing, INFERRED), is not hidden and does not ignore projectiles, has health, is
+ * not immune, and the equipped red soul hurts it by attack_box's rule (its weakness to the soul, or a boss part every
+ * weapon of his hurts). A gate's switch is not an enemy. */
+#define SPRITE_STATUS_ONSCREEN 2u
+u32 sc_red_target(u32 i)
+{
+    volatile u8 *s = sa_gSpriteData + i * 0x38;
+    u16 st = *(volatile u16 *)s;
+    if (i >= 24 || !(st & 1) || !(st & SPRITE_STATUS_ONSCREEN)
+        || (st & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES)) || *(volatile u16 *)(s + 0x14) == 0
+        || (s[0x34] & ((1 << 3) | (1 << 6))))
+        return 0;
+    if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY))
+        return 0;
+    return (sa_ProjectileGetSpriteWeakness((u8)i) & red_weak() & 0xFF) || boss_any_weapon(i);
 }
 
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
@@ -1137,11 +1364,16 @@ u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
  * and Catoblepas's breath with its clouds. */
 extern void souls_cato_off(void);
 #define BR_ON (*(volatile u8 *)0x03006700)      /* souls.c struct Breath +0 */
+static void md_stun_clear(void);
 void sc_souls_clear(void)
 {
     u32 k;
-    for (k = 0; k < 6; k++)
+    for (k = 0; k < 6; k++) {
+        if (C.sp[k].on == MD_BLAST)
+            md_stun_clear();            /* Lane O3: the stun its blast put on the sprites */
         C.sp[k].on = 0;
+    }
+    OUT_DIFF = 0;                       /* Lane O3 (40.4) */
     if (BR_ON)
         souls_cato_off();
 }
@@ -1304,9 +1536,45 @@ static void screw_at(s32 ysub, s32 xsub)
 #endif
 }
 
+/* Lane R, round 5 (the lead, 2026-11-20: "Buer killed a Ripper, Rippers are supposed to be immune to everything except
+ * Screw Attack"; Reading: his Screw Attack is the Giant Ghost's body, the soul that breaks Screw Attack blocks). Her
+ * screw attack kills on touch a sprite weak to it (mf ProjectileContactDamageHitSprite: health to 0, the sprite's own
+ * death; one solid for projectiles, or immune, takes nothing). While the ghost is out his body does that to a sprite
+ * that only her speed booster and screw attack hurt (its damage weakness that bit alone: the Ripper); any other sprite
+ * keeps what his weapons and souls do to it (attack_box refuses a Ripper to every attack without ON_SCREW). */
+#define EL_SCREWS (*(volatile u8 *)0x03006D5A)      /* elements.c struct El +0x1A: sprites his Screw Attack killed */
+static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
+{
+    u32 i;
+#ifdef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
+    return;
+#endif
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        s32 sy, sx;
+        u16 hp = *(volatile u16 *)(s + 0x14);
+        if (!(*(volatile u16 *)s & 1) || (*(volatile u16 *)s & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES))
+            || !hp || (s[0x34] & ((1 << 3) | (1 << 6))))
+            continue;
+        sy = *(volatile u16 *)(s + 2);
+        sx = *(volatile u16 *)(s + 4);
+        if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l
+            || sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
+            continue;
+        if ((sa_ProjectileGetSpriteWeakness((u8)i) & 0x3F) != WEAK_SPEED_SCREW)
+            continue;
+        sc_deal_damage((u8)i, hp);
+        if (*(volatile u16 *)(s + 0x14) == 0) {
+            EL_SCREWS++;
+            soma_hero_kill(i);
+        }
+    }
+}
+
 static void ghost_body(void)
 {
     s32 x = S_X >> 8, y = S_Y >> 8, h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4, d;
+    ghost_screw(x - 7 * 4, x + 7 * 4, y - h, y);    /* Lane R, round 5: his Screw Attack's touch */
     for (d = 0; d < 3; d++) {
         s32 yy = y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xx = x + (d - 1) * 4 * 4;
         screw_at(yy, x - 7 * 4);
@@ -1435,7 +1703,11 @@ static void guard_step(void)
         extern u32 souls_held_off(u32 blue);
         if (!(sa_gButtonInput & KEY_R) || S_MP == 0 || souls_held_off(G.blue)
 #ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the panther dashes in water, as before */
-            || (G.blue == SOUL_BLACK_PANTHER && WT_WET)  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
+            || (G.blue == SOUL_BLACK_PANTHER && WT_WET  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
+#ifndef SOMA_MUT_PANTHER_NO_SKULA   /* the soma-fixes-1118 check's breakage (round 5): Skula does not free it */
+                && WTR[0] != WT_SKULA       /* the lead, 2026-11-20: "Skula needs to allow underwater Panter use" */
+#endif
+                )
 #endif
             ) {
             G.on = 0;
@@ -1576,7 +1848,7 @@ static void guard_step(void)
         bomb_at(wy, wx - BU_HALF * 4);
         /* m8 48: and a sprite it touches, as a bomb's blast (Aria: 12 + 1 x INT / 2 a touch, every 25 frames a zombie) */
         blue_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4, BUER_BASE, WEAK_BEAM_BOMBS,
-                   BLUE_TOUCH_COOL);
+                   BLUE_TOUCH_COOL, soma_el_blue(SOUL_BUER));
         pillar_touch(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4);
     }
     flames_step();                      /* m8 40 */
@@ -1618,6 +1890,105 @@ static void pillar_touch(s32 l, s32 r, s32 t, s32 b)
     }
 }
 
+/* A Mandragora's hit over the box l..r, t..b (Fusion sub-pixels), once a sprite a throw (its mask): its scream's box,
+ * then its blast's (Lane O3). */
+static void md_hit(u32 k, s32 l, s32 r, s32 t, s32 b)
+{
+#ifndef SOMA_MUT_SOULS_HARMLESS     /* the soma-balance check's breakage: the souls hurt nothing, as before */
+    /* m8 48: its scream hurts every sprite in its box once, as a power bomb's blast (Aria: the red soul's rule with
+     * its multiplier 400; 174 to a zombie on the throw's first frame, measured); E10: on the red souls' missile
+     * scale, 88.4 for a new Soma (m8-soma-engine-r3 4). The lead, 2026-11-19 ("give Mandragora the same damage power
+     * as a power bomb"): Fusion's power bomb's 50 to a sprite weak to it (mf ProjectilePowerBombDealDamage, read),
+     * from a boss's sprite too (ON_MISSILE puts it on the boss's scale first). */
+#ifndef SOMA_MUT_MANDRAGORA_RED     /* the soma-fixes-1119d check's breakage: its red-soul worth, as before */
+    C.soulDealt += (u16)attack_box(l, r, t, b, MD_PB_DAMAGE * SOMA_DMG_OUT_K, WEAK_POWER_BOMB | ON_MISSILE,
+                                   &C.hitMask[k], 0, 0, soma_el_red());
+#else
+    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
+                                                         | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
+                                   WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0, soma_el_red());
+#endif
+#else
+    (void)k; (void)l; (void)r; (void)t; (void)b;
+#endif
+}
+
+/* Lane O3: bit 7 of the flash timer (Fusion's power-bomb stun) of every sprite in `mask` set (on) or cleared. */
+static void md_stun_mask(u32 mask, u32 on)
+{
+    u32 i;
+    for (i = 0; mask; i++, mask >>= 1) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        if ((mask & 1) && (s[0] & 1))
+            s[0x2C] = (u8)(on ? s[0x2C] | 0x80 : s[0x2C] & 0x7F);
+    }
+}
+
+/* Lane O3: the stun cleared on every sprite. */
+static void md_stun_clear(void)
+{
+    md_stun_mask(0xFFFFFF, 0);
+}
+
+/* Lane O3: sc_draw, after Fusion's ProjectileUpdate: the stun md_blast_step put on what a Mandragora has hit is taken
+ * off again, so that only Fusion's own blast check (which runs between) sees it, and his attacks (which wait out any
+ * flash, attack_box) meet those sprites as before. */
+static void md_stun_off(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on == MD_BLAST)
+            md_stun_mask(C.hitMask[k], 0);
+}
+
+/* Lane O3: its picture has gone; Fusion's Power Bomb explosion starts at its place, unless one is already going
+ * (Fusion's own rule, PowerBombExplosionStart) or the station is not in play. */
+static void md_blast_step(u32 k, volatile struct Spear *sp);
+static void md_blast_begin(u32 k, volatile struct Spear *sp)
+{
+    sp->on = 0;
+#ifndef SC_MUT_MD_NO_BLAST          /* the soma-mandragora check's breakage: it ends with no blast, as before */
+    if (sa_gCurrentPowerBomb[0] || sa_gSubGameMode1 != 2)
+        return;
+    md_stun_clear();
+    sa_PowerBombExplosionStart((u16)(sp->x >> 8), (u16)(sp->y >> 8), 0);
+    if (sa_gCurrentPowerBomb[0]) {
+        sp->on = MD_BLAST;
+        sp->drawn = 0;
+        sp->age = 0;
+        md_blast_step(k, sp);       /* its first frame now: Fusion's check runs on it later this frame */
+    }
+#endif
+}
+
+/* Lane O3: one frame of its blast: Fusion's explosion's box as it was left last frame (RoomUpdate sets it after the
+ * sprites' turn, as Fusion's own check reads it), his hit over it, the stun on what it met, pillars. It ends when
+ * Fusion's explosion has (a room load clears it too: mf RoomReset). */
+static void md_blast_step(u32 k, volatile struct Spear *sp)
+{
+    volatile u8 *pb = sa_gCurrentPowerBomb;
+    s32 x, y, l, r, t, b;
+    if (!pb[0]) {
+        md_stun_clear();
+        sp->on = 0;
+        return;
+    }
+    if (sp->age < 255)
+        sp->age++;
+    x = *(volatile u16 *)(pb + 4);
+    y = *(volatile u16 *)(pb + 6);
+    l = x + *(volatile s16 *)(pb + 8);
+    r = x + *(volatile s16 *)(pb + 0xA);
+    t = y + *(volatile s16 *)(pb + 0xC);
+    b = y + *(volatile s16 *)(pb + 0xE);
+    md_hit(k, l, r, t, b);
+#ifndef SC_MUT_MD_NO_STUN           /* the soma-reds5b check's breakage: what it has hit is not stunned */
+    md_stun_mask(C.hitMask[k], 1);  /* what its scream or blast has hit: Fusion's own check passes it by (taken off in
+                                     * sc_draw, md_stun_off) */
+#endif
+    pillar_touch(l, r, t, b);
+}
+
 /* One frame of a Mandragora (m8 25): its scream's power bomb action over its box, its life. */
 static void mandragora_step(u32 k, volatile struct Spear *sp)
 {
@@ -1626,7 +1997,7 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
     volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
 
     if (++sp->age >= MD_LIFE) {
-        sp->on = 0;
+        md_blast_begin(k, sp);          /* Lane O3: Fusion's Power Bomb explosion (sp->on 0 without one) */
         return;
     }
     sp->drawn = 1;
@@ -1634,28 +2005,23 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
     sp->dy = sp->y;
     if (sp->age > MD_SCREAM)
         return;
-#ifndef SOMA_MUT_SOULS_HARMLESS     /* the soma-balance check's breakage: the souls hurt nothing, as before */
-    /* m8 48: its scream hurts every sprite in its box once, as a power bomb's blast (Aria: the red soul's rule with
-     * its multiplier 400; 174 to a zombie on the throw's first frame, measured); E10: on the red souls' missile
-     * scale, 88.4 for a new Soma (m8-soma-engine-r3 4). The lead, 2026-11-19 ("give Mandragora the same damage power
-     * as a power bomb"): Fusion's power bomb's 50 to a sprite weak to it (mf ProjectilePowerBombDealDamage, read),
-     * from a boss's sprite too (ON_MISSILE puts it on the boss's scale first). */
-#ifndef SOMA_MUT_MANDRAGORA_RED     /* the soma-fixes-1119d check's breakage: its red-soul worth, as before */
-    C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
-                                   MD_PB_DAMAGE * SOMA_DMG_OUT_K, WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
-#else
-    C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
-                                   red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
-                                             | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
-                                   WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
-#endif
-#endif
+    md_hit(k, cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4);
     if ((sp->age - 1) % 4)
         return;
 #ifndef SC_MUT_MANDRAGORA_NO_BLOCKS     /* the soma-mandragora check's breakage: it breaks nothing */
+    /* Lane O3 (m8-soma-souls.md 40.1): only the cells an action can change go through ClipdataProcess: a clip value
+     * with a behaviour (the room's table, gTilemapAndClipPointers + 8: every breakable or hidden block) or a tilemap
+     * value (bit 15: a hatch, water); a plain solid cell (behaviour 0: mf BlockApplyClipdataAction's
+     * BlockCheckClipdataAction finds no weakness, and no hatch is one) is passed by. In room 21 the 64 cells' calls
+     * lost a frame of Fusion's after every fourth frame of the scream (VERIFIED: soma-reds5b P, 7 frames lost). */
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
     for (by = (cy - MD_HALF * 4) >> 6; by <= (cy + MD_HALF * 4 - 1) >> 6; by++)
         for (bx = (cx - MD_HALF * 4) >> 6; bx <= (cx + MD_HALF * 4 - 1) >> 6; bx++)
-            if (bx >= 0 && by >= 0 && bx < w && by < h && clip[by * w + bx]) {
+            if (bx >= 0 && by >= 0 && bx < w && by < h && clip[by * w + bx]
+#ifndef SC_MUT_MD_ALL_CELLS         /* the soma-reds5b check's breakage: every cell, as before (frames lost) */
+                && ((clip[by * w + bx] & 0x8000) || beh[clip[by * w + bx]])
+#endif
+                ) {
                 sa_gCurrentClipdataAffectingAction = CAA_POWER_BOMB;    /* (ClipdataProcess clears it each call) */
                 sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
                 /* a red soul breaks missile blocks too (the lead, 2026-11-18: "let's make it so all red souls can break
@@ -1727,7 +2093,8 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 {
     s32 d;
     /* m8 48: his dashing body hurts a sprite it meets, as her boosting body does (Aria: 8 + 1 x INT / 2, measured) */
-    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL);
+    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL,
+               soma_el_blue(SOUL_BLACK_PANTHER));
     for (d = 0; d < 3; d++) {
         s32 xx = x + (d - 1) * 4 * 4;
         speed_at(y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xs, CAA_SPEED_BOOST);
@@ -1761,6 +2128,42 @@ void sc_hippo_blocks(s32 xc, s32 ys)
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 }
 
+/* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): soma.c calls this
+ * on every frame of his slide with the column a frame's slide ahead of his front edge and his feet; the beam blocks
+ * there (a shot block of any kind: mf ClipBehavior 16-21 and 27-31, as lane O2's dive kick takes them, souls.c
+ * dk_blocks) at his low body's two heights get Fusion's ClipdataProcess with the beam's action, as his swing's blade
+ * does, so he slides on through. Only beam blocks: bomb, missile, Power Bomb, speed, Screw Attack and crumble blocks
+ * are walls to the slide. */
+extern volatile u8 sa_gTilemapAndClipPointers[];
+#define CAA_BEAM 6
+void sc_slide_blocks(s32 xs, s32 y, s32 h)
+{
+#ifndef SOMA_MUT_SLIDE_NO_BLOCKS        /* the soma-fixes-1118 check's breakage: the slide breaks nothing, as before */
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+    s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), hh = *(volatile u16 *)(sa_gBackgroundsData + 0x1E), k;
+    for (k = 0; k < 2; k++) {
+        s32 ys = y - (k ? h - 4 * 4 : 4 * 4);
+        u32 c, b;
+        if (xs < 0 || ys < 0 || (xs >> 6) >= w || (ys >> 6) >= hh)
+            continue;
+        c = clip[(ys >> 6) * w + (xs >> 6)];
+        if (!c || (c & 0x8000))
+            continue;
+        b = beh[c];
+        if (!((b >= 16 && b <= 21) || (b >= 27 && b <= 31)))
+            continue;
+        sa_gCurrentClipdataAffectingAction = CAA_BEAM;   /* (ClipdataProcess clears it each call) */
+        sa_ClipdataProcess((u16)ys, (u16)xs);
+    }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+#else
+    (void)xs;
+    (void)y;
+    (void)h;
+#endif
+}
+
 /* ---- m8-soma-engine-r3 2: a room change (a door) as Aria treats its souls (tools/spikes/soma-mode/soul_door.py,
  * measured in the castle through 03-23's left door; cvaos read). Aria shifts every entity it keeps by the screen's
  * shift, so a kept soul keeps its place relative to him; it deletes the effects (entity slots 0x49 on: the Slime's
@@ -1785,6 +2188,29 @@ struct Door {               /* at 0x030067C4 */
 #define CUR_ROOM (*(volatile u8 *)0x0300002D)   /* CurrRoom are the same bytes: pickups.c) */
 extern volatile s16 sa_gSubGameMode1;
 
+/* Round 5 (m8-soma-engine-r5.md 3.1): which of his thrown red souls end at a room change, as Aria ends them (measured,
+ * tools/spikes/soma-mode/soul_door.py: each soul's entities alive on the last frame of play before 03-23's left door and
+ * looked for at their first update in 03-13). Aria keeps every entity with its offset from him and each then follows its
+ * own rules: the Slime and Mandragora (round 3), the shared thrower's objects (the Skeleton's bone and every other
+ * variant: Zombie Soldier, Rock Armor, Waiter Skeleton, Bomber Armor, Giant Skeleton) and the Skull Archer (its archer
+ * and arrow) end wherever they are; the spear, the Axe Armor's axe, the Killer Fish, the Blue Crow and Siren go on; the
+ * Merman's drops go on near him and end more than 32 px off the new screen (their own rule, as souls.c's); effects (the
+ * axe's and fish's trails, the drops' splashes) end. The Bat, Cockatrice and Durga were never out at a door. The kinds
+ * are souls.c's and reds.c's (struct Spear +0); a kind added later goes on unless it is named here. */
+#define DOOR_BONE 0x11                  /* souls.c SO_BONE */
+#define DOOR_ARCHER 0x15                /* reds.c K_ARCHER */
+#define DOOR_THROW 0x18                 /* reds.c K_THROW (the thrower's other variants) */
+static u32 door_ends(u32 on)
+{
+    if (on == SL_ON || on == MD_ON)
+        return 1;
+#ifdef SOMA_MUT_SOULS_DOOR_ON           /* the soma-souldoor check's breakage (round 5): the other red souls go on */
+    return 0;
+#else
+    return on == DOOR_BONE || on == DOOR_ARCHER || on == DOOR_THROW;
+#endif
+}
+
 static void souls_room_change(s32 dx, s32 dy)
 {
     u32 k;
@@ -1793,7 +2219,7 @@ static void souls_room_change(s32 dx, s32 dy)
         volatile struct Spear *sp = &C.sp[k];
         if (!sp->on)
             continue;
-        if (sp->on == SL_ON || sp->on == MD_ON) {
+        if (door_ends(sp->on)) {
             sp->on = 0;
             DR.ended++;
             continue;
@@ -1843,7 +2269,7 @@ void sc_room_moved(s32 ox, s32 oy)
 /* Every frame of soma_update: fly the spears. */
 void sc_souls_step(void)
 {
-    u32 k;
+    u32 k, worn, diff;
     nums_step();                    /* m8 44: the damage numbers' clock */
     /* m8 48: the blue souls' touch, per sprite slot. The integration of round 3: tested four slots a word (CD is
      * word-aligned), so that a frame with no wait running costs six tests, not 24: with every lane's per-frame work
@@ -1864,17 +2290,31 @@ void sc_souls_step(void)
                 RW[k]--;
     }
     guard_step();
+    worn = C.soul;
+    diff = 0;
     for (k = 0; k < 6; k++) {
         volatile struct Spear *sp = &C.sp[k];
         s32 cx, cy, tip;
         if (!sp->on)
             continue;
+#ifndef REDS_MUT_SWAP_ENDS          /* the soma-reds5b check's breakage: a set's change ends its souls, as before */
+        if (sp->on != MD_BLAST) {   /* Lane O3 (40.4): each slot steps as the soul it was thrown with (a blast reads */
+            u32 s = SLOT_SOUL[k];   /* none: C.soul stays a soul that is out, for the V-blank's sc_transfer) */
+            C.soul = (u8)s;
+            if (s != worn)
+                diff = s;
+        }
+#endif
         if (sp->on == SL_ON) {
             slime_step(k, sp);
             continue;
         }
         if (sp->on == MD_ON) {
             mandragora_step(k, sp);
+            continue;
+        }
+        if (sp->on == MD_BLAST) {                   /* Lane O3: its Power Bomb explosion */
+            md_blast_step(k, sp);
             continue;
         }
         if (sp->on >= 0x10) {                       /* Lane O (souls.c): the other red souls */
@@ -1930,6 +2370,8 @@ void sc_souls_step(void)
             sp->age = 0;
         }
     }
+    C.soul = (u8)worn;              /* Lane O3: the soul he wears again */
+    OUT_DIFF = (u8)diff;
 }
 
 /* ---- drawing (called from soma_gfx.c) ----
@@ -1979,7 +2421,7 @@ u32 sc_spear_active(void)
 {
     u32 k;
     for (k = 0; k < 6; k++)
-        if (C.sp[k].on)
+        if (C.sp[k].on && C.sp[k].on != MD_BLAST)  /* Lane O3: a Mandragora's blast draws nothing of his */
             return 1;
     if (PIC.gleave)
         return 1;                                   /* m8 35: the ghost shrinking away */
@@ -2006,7 +2448,7 @@ static u32 red_out(void)
 {
     u32 k;
     for (k = 0; k < 6; k++)
-        if (C.sp[k].on)
+        if (C.sp[k].on && C.sp[k].on != MD_BLAST)  /* Lane O3: nor holds row 2 */
             return 1;
     return 0;
 }
@@ -2018,7 +2460,7 @@ static u32 clouds_shown(void)
     return G.on && G.blue == SOUL_CATOBLEPAS && !red_out();
 }
 
-const u16 *sc_soul_palette(void)
+static const u16 *soul_palette(void)
 {
     if (clouds_shown()) {
         extern const u16 *souls_cato_palette(void);
@@ -2337,6 +2779,20 @@ u32 sc_free_gfx_slot(void)
     return lv_free_slot();
 }
 
+/* Round 5 (the lead, 2026-11-19: "Stand aside the level up sign in those rooms"; m8-soma-pickups.md 28): where a
+ * standing canister holds the slot the sign would take (the rooms whose set leaves one slot: Main Deck room 35, Sector
+ * 3 room 19), the sign has no picture (LV.slot 0, as when no slot is free); its song and the stop are kept
+ * (**Reading**). Tested at its start and on every frame it would draw (the canister's slot is chosen on its first
+ * drawn frame). Shadow Knight and the element hit graphics keep the slot as built (the lead, "Correct to all"). */
+#ifdef SOMA_PICKUPS
+static void lv_aside(void)
+{
+    extern u32 soma_pk_can_slot(void);  /* pickups.c: a standing canister's slot, plus one; 0 none */
+    if (LV.slot && soma_pk_can_slot() == LV.slot)
+        LV.slot = 0;
+}
+#endif
+
 /* hero.c, a kill that raised his level (sc_level_up): the sign begins on this frame. */
 static void lv_begin(void)
 {
@@ -2346,6 +2802,9 @@ static void lv_begin(void)
     LV.shown++;
     LV.stops = 0;
     LV.slot = (u8)lv_free_slot();
+#ifdef SOMA_PICKUPS
+    lv_aside();
+#endif
     LV.n = LV_BEGUN;                /* counted to 1 by sc_lv_frame in this frame's drawing */
     soma_snd(11);                   /* sound.c SOMA_SND_LEVELUP: Aria's 0xBC, on the sign's first frame */
 #endif
@@ -2407,6 +2866,11 @@ u32 sc_lv_draw(u32 slot, s32 bx, s32 by, u32 prio)
     u16 *o;
     if (!n || n == LV_BEGUN || !LV.slot)
         return slot;
+#ifdef SOMA_PICKUPS
+    lv_aside();
+    if (!LV.slot)
+        return slot;
+#endif
     lv_transfer();
     if (n >= 3 && n <= LV_LIFE && (n <= LV_BLINK || !(n & 1)) && slot + 1 + 4 <= 128) {
         s32 x = bx + 16, y = by + 7;    /* (measured: 16 right of his cell and 7 down, the word centred 32 px over his
@@ -2551,7 +3015,7 @@ static u32 nums_draw(u32 slot, u32 prio)
     return slot;
 }
 
-void sc_transfer(void)
+static void transfer_souls(void)
 {
     u32 r, w;
     nums_transfer();                /* m8 44 */
@@ -2641,10 +3105,11 @@ static const u16 SIN[65] = {
  * points right). Aria's entry is the whole 32 x 32 cell; this one is its two middle rows with the double-size flag, so
  * nothing of the turned picture is cut: the same pixels on screen. Matrix 31 - k is used for spear k (the last OAM
  * matrices; Fusion's own rotating sprites would have to reach them: not seen, ASSUMED free). */
-u32 sc_draw(u32 slot, u32 prio)
+static u32 draw_souls(u32 slot, u32 prio)
 {
     u32 k, j;
     PIC.mleaf = 0;                      /* m8 36: set again below while a Mandragora shows */
+    md_stun_off();                      /* Lane O3: after Fusion's ProjectileUpdate */
     if (souls_hidden())
         return slot;                    /* m8-soma-engine-r3 2: nothing of a soul while a door changes the room */
     slot = nums_draw(slot, prio);   /* m8 44: in front of the souls */
@@ -2736,4 +3201,39 @@ u32 sc_draw(u32 slot, u32 prio)
         slot = cd_draw(slot, prio);
     }
     return slot;
+}
+
+/* Lane O3 (m8-soma-souls.md 40.4): his souls' pictures, tiles and row 2 are those of the soul that is out, which may
+ * not be the one he wears since the Doppelganger changed his set; nothing out, the one he wears (as before). C.soul is
+ * the soul out for the call and the one he wears again after it (sc_transfer runs in the V-blank handler: it puts
+ * back what it found). */
+static u32 soul_in(void)
+{
+    u32 worn = C.soul, o = OUT_DIFF;
+    if (o)
+        C.soul = (u8)o;
+    return worn;
+}
+
+u32 sc_draw(u32 slot, u32 prio)
+{
+    u32 worn = soul_in();
+    slot = draw_souls(slot, prio);
+    C.soul = (u8)worn;
+    return slot;
+}
+
+void sc_transfer(void)
+{
+    u32 worn = soul_in();
+    transfer_souls();
+    C.soul = (u8)worn;
+}
+
+const u16 *sc_soul_palette(void)
+{
+    u32 worn = soul_in();
+    const u16 *p = soul_palette();
+    C.soul = (u8)worn;
+    return p;
 }

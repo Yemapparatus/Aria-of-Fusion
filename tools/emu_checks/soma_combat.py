@@ -518,7 +518,11 @@ def soma_combat(check="soma-combat", base=None):
                 pr = t.mem(PROJ, 16 * 0x20)
                 proj_seen += sum(1 for i in range(16) if pr[i * 0x20] & 1)
                 whl_seen += t.read(SAMUS + 8, 8)
-                pb_oam += sum(1 for o in oam_entries(t.mem(OAM, 1024)) if o["tile"] in (0x5A, 0x5B, 0x7A, 0x7B))
+                # (round 5, m10-doppelganger.md 10.1: the Doppelganger's mark is one 8 x 8 entry on tile 0x7A at
+                # (0x55, 6), not her counter, whose 16 x 16 entry Fusion puts at (0x54, 2) on tile 0x5A)
+                pb_oam += sum(1 for o in oam_entries(t.mem(OAM, 1024)) if o["tile"] in (0x5A, 0x5B, 0x7A, 0x7B)
+                              and not (o["tile"] == 0x7A and o["shape"] == 0 and o["size"] == 0
+                                       and (o["x"], o["y"]) == (0x55, 6)))
             d_rows.append((keys, bytes(t.mem(G_EQUIPMENT, 16)).hex()))
         t.keys("none")
         t.shot(os.path.join(out, "D-after-controls.png"))
