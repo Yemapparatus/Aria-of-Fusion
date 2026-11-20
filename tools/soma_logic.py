@@ -83,11 +83,11 @@ WAVE = ("Altair", "Arachne", "Axe Armor", "Beam Skeleton", "Demon Lord", "Legion
 # What is built on the station, as the logic counts it (the Reading of 2026-11-19: a listed soul counts only once it is
 # built). The lane that builds one of the twelve, or the dive kick's breaking, adds it here with its check; round 4
 # built Axe Armor and Siren (m8-soma-souls.md 7.4). Round 5's lane O built the other red ten (m8-soma-souls.md 14,
-# check soma-reds5; added at round 5's integration, m8-soma-mode.md 67). Creaking Skull (blue, lanes O2 and O2b) is
-# not built yet.
+# check soma-reds5; added at round 5's integration, m8-soma-mode.md 67). Creaking Skull (blue) built by lane O2c of
+# round 5 (m8-soma-souls.md 27, check soma-souls-cs): the twelfth.
 WAVE_BUILT = ("Axe Armor", "Siren",
               "Altair", "Arachne", "Beam Skeleton", "Demon Lord", "Legion", "Lightning Doll", "Nightmare",
-              "Tiny Devil", "Valkyrie")
+              "Tiny Devil", "Valkyrie", "Creaking Skull")
 # Lane O2, round 5 (7d246c3, m8-soma-souls.md 10.1): the dive kick breaks every beam (shot) block its box covers, 12 px
 # below his feet, and he rebounds off it; it needs Kicker Skeleton and a double jump (Malphas; Zombie Officer's
 # recovery also allows it in play, not counted here). Built: the coordinating session, 2026-11-19.

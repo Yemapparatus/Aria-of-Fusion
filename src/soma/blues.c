@@ -34,8 +34,13 @@ typedef signed s32;
 #define CD_REL 0x80                                      /* an object's place is an offset from his whole pixel, feet */
 #define CD_MIRROR 0x01                                   /* drawn mirrored */
 #define CD_MAX_OBJS 8
+#define CD_ROT 0x02                                      /* (lane O2c) turned by rot with matrix mtx about (fx, fy) */
+#define CD_MTX_FREE 0xFE                                 /* mtx: a matrix of a Fusion sprite slot nobody holds (cd_draw) */
 
-struct CdObj { s16 x, y; u8 frame, fl; };
+/* An object: one of the sprite's frames at (x, y) (world px; with CD_REL from his whole pixel and feet). With CD_ROT
+ * (lane O2c, Creaking Skull's neck, m8-soma-souls.md 27) it is turned as Aria's affine entities are: its place
+ * (fx, fy) in 16.16 world px, its angle rot (0x10000 a turn) and OAM matrix mtx (CD_MTX_FREE + k: the k-th free one). */
+struct CdObj { s16 x, y; u8 frame, fl; u16 rot; u8 mtx, pad; s32 fx, fy; };
 struct Cd {                 /* at 0x03006C00 */
     u8 kind;                /* +0 the companion out (CD_* below), 0 none: the slot is held while it is set */
     u8 aff;                 /* +1 its parts affine with matrix 25 this frame (Aria: while it grows, at any scale) */
@@ -76,12 +81,18 @@ extern const u8 soma_a_cag_sheet[], soma_a_cag_sprite[];
 extern const u16 soma_a_cag_palette[];
 extern const u8 soma_a_bg_sheet[], soma_a_bg_sprite[];
 extern const u16 soma_a_bg_palette[];
+extern const u8 soma_a_cs_sheet[], soma_a_cs_sprite[];
+extern const u16 soma_a_cs_palette[];
+extern const u8 soma_a_pe_sheet[], soma_a_pe_sprite[];
+extern const u16 soma_a_pe_palette[];
 
 static u32 sk_obj(u32 i, struct CdObj *o);
 static u32 wi_obj(u32 i, struct CdObj *o);
 static u32 bp_obj(u32 i, struct CdObj *o);
 static u32 cg_obj(u32 i, struct CdObj *o);
 static u32 bg_obj(u32 i, struct CdObj *o);
+static u32 cs_obj(u32 i, struct CdObj *o);
+static u32 pe_obj(u32 i, struct CdObj *o);
 
 struct CdGfx { const u8 *sheet; const u16 *pal; const u8 *sprite; u32 (*obj)(u32 i, struct CdObj *o); };
 static const struct CdGfx CD_GFX[] = {
@@ -91,6 +102,8 @@ static const struct CdGfx CD_GFX[] = {
     {soma_a_bp_sheet, soma_a_bp_palette, soma_a_bp_sprite, bp_obj},          /* CD_BONE_PILLAR: its pillar, flames (22) */
     {soma_a_cag_sheet, soma_a_cag_palette, soma_a_cag_sprite, cg_obj},       /* CD_CAGNAZZO: its fist (23) */
     {soma_a_bg_sheet, soma_a_bg_palette, soma_a_bg_sprite, bg_obj},          /* CD_BIG_GOLEM: the golem (24) */
+    {soma_a_cs_sheet, soma_a_cs_palette, soma_a_cs_sprite, cs_obj},          /* CD_SKULL: Creaking Skull's neck (27) */
+    {soma_a_pe_sheet, soma_a_pe_palette, soma_a_pe_sprite, pe_obj},          /* CD_PERSEPHONE: the maid (28) */
 };
 #define CD_KINDS (sizeof(CD_GFX) / sizeof(CD_GFX[0]))
 #define CD_KNIGHT 1
@@ -98,6 +111,8 @@ static const struct CdGfx CD_GFX[] = {
 #define CD_BONE_PILLAR 3
 #define CD_CAGNAZZO 4
 #define CD_BIG_GOLEM 5
+#define CD_SKULL 6
+#define CD_PERSEPHONE 7
 
 static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
@@ -251,6 +266,138 @@ static u32 cd_slot_ok(void)
     return 1;
 }
 
+/* ---- Turned objects (lane O2c, Creaking Skull's neck; m8-soma-souls.md 27) ---- */
+extern const u16 sa_aria_sine[];                         /* cvaos sSineTable: a quarter sine in 0.16, 0x400 entries */
+extern volatile u8 sa_gSpriteData[];
+
+/* Aria's sine of a (0x10000 a turn) in 16.16 (cvaos sub_080009E4, as souls.c reads it). */
+static s32 sine16(s32 a)
+{
+    u32 v, neg;
+    a = (a + 8) & 0xFFFF;
+    neg = a & 0x8000;
+    if (neg)
+        a -= 0x8000;
+    if (a & 0x4000)
+        v = (a & 0xFFFFBFF0) ? sa_aria_sine[(0x800F - a) >> 4] : 0x10000;
+    else
+        v = sa_aria_sine[a >> 4];
+    return neg ? -(s32)v : (s32)v;
+}
+
+/* Aria's matrix arithmetic (cvaos sub_0803E058 and the two it calls, read): a 16.16 product kept to 8.8 of each
+ * factor (sub_0803E86C), the reciprocal of a scale (sub_0803E8FC; 0x7FFFFF at 1/64 or less), an entry the product's
+ * 8.8 with its sign. */
+static s32 q8s(s32 v) { return v >= 0 ? v >> 8 : -((-v) >> 8); }
+static s32 amul(s32 a, s32 b)
+{
+    s32 p;
+    if (!a || !b)
+        return 0;
+    if (a == 0x10000)
+        return b;
+    if (b == 0x10000)
+        return a;
+    p = q8s(a) * q8s(b);
+    if (p < 0)
+        p += 0xFF;
+    return (p >> 8) << 8;
+}
+static s32 ainv(s32 x)
+{
+    if (x <= 0x400)
+        return 0x7FFFFF;
+    if (x == 0x10000)
+        return 0x10000;
+    return (0x10000 / q8s(x)) << 8;
+}
+
+/* OAM matrix m turned by rot (0x10000 a turn) at scale sc (16.16): Aria's (cos, sin; -sin, cos) / scale, its first row
+ * negated when mirrored (measured, blue_soul.py 14 facing right). */
+static void cd_matrix(u32 m, u32 rot, s32 sc, u32 mir)
+{
+    s32 sn = sine16((s32)rot), cs = sine16((s32)rot + 0x4000), iv = ainv(sc), pa, pb;
+    pa = q8s(amul(cs, iv));
+    pb = q8s(amul(sn, iv));
+    if (mir) {
+        pa = -pa;
+        pb = -pb;
+    }
+    sa_gOamData[(m * 4 + 0) * 4 + 3] = (u16)pa;
+    sa_gOamData[(m * 4 + 1) * 4 + 3] = (u16)pb;
+    sa_gOamData[(m * 4 + 2) * 4 + 3] = (u16)q8s(amul(-sn, iv));
+    sa_gOamData[(m * 4 + 3) * 4 + 3] = (u16)q8s(amul(cs, iv));
+}
+
+/* The k-th Fusion sprite slot from the top that holds no sprite (-1 none): Fusion turns a sprite with the matrix of its
+ * own slot (mf sprite.c SpriteDraw: matrixNum = slot, 0-23), so an empty slot's matrix is free this frame. In Main Deck
+ * room 13 only 0-16 (lane S's mirror takes 17-23 there, m3-heroes.md 6). */
+static s32 cd_free_mtx(u32 k)
+{
+    s32 i = (F_AREA == 0 && F_ROOM == 13) ? 16 : 23;
+    for (; i >= 0; i--)
+        if (!(*(volatile u16 *)(sa_gSpriteData + i * 0x38) & 1) && !k--)
+            return i;
+    return -1;
+}
+
+/* A turned object's parts (Aria, measured: each part's middle turned about the object's 16.16 place and scaled, the
+ * floor of that its middle on the screen). Each 32-tall part is drawn as its two 32 x 16 halves (the slot's layout),
+ * each double size so that no turn clips it (Aria clips its 32 x 32 parts to their square: a picture difference). */
+static u32 cd_draw_rot(const struct CdObj *ob, const struct CdPc *pc, u32 n, u32 slot, u32 base, u32 row, u32 prio,
+                       s32 bgx, s32 bgy, s16 *fm)
+{
+    u32 i, mir = ob->fl & CD_MIRROR, m = ob->mtx;
+    s32 sn = sine16(ob->rot), cs = sine16(ob->rot + 0x4000), sx = (s32)CD.sx << 4, m0, m1, m2, m3;
+    /* Aria's forward matrix (sub_0803E968, read): 8.8 of the scale times 8.8 of the cosine and sine, exact at the four
+     * right angles; the part's middle on the screen the floor of the 16.16 place plus it (fitted to Aria's measured
+     * entries: every full-size frame exact, 9 of 51 growing frames one part 1 px off) */
+    if (ob->rot == 0) {
+        m0 = sx; m1 = 0; m2 = 0; m3 = sx;
+    } else if (ob->rot == 0x4000) {
+        m0 = 0; m1 = -sx; m2 = sx; m3 = 0;
+    } else if (ob->rot == 0x8000) {
+        m0 = -sx; m1 = 0; m2 = 0; m3 = -sx;
+    } else if (ob->rot == 0xC000) {
+        m0 = 0; m1 = sx; m2 = -sx; m3 = 0;
+    } else {
+        m0 = (sx >> 8) * (cs >> 8);
+        m1 = ((-sn) >> 8) * (sx >> 8);
+        m2 = (sx >> 8) * (sn >> 8);
+        m3 = (cs >> 8) * (sx >> 8);
+    }
+    if (m >= CD_MTX_FREE) {
+        u32 k = m - CD_MTX_FREE;
+        if (fm[k] == -2)
+            fm[k] = (s16)cd_free_mtx(k);
+        if (fm[k] < 0)
+            return slot;                                /* no matrix free: not drawn */
+        m = (u32)fm[k];
+    }
+    cd_matrix(m, ob->rot, sx, mir);
+    for (i = 0; i < n && slot < 128; i++) {
+        const struct CdPc *q = &pc[i];
+        s32 ox, oy, x, y;
+        u16 *o;
+        if (q->frame != ob->frame)
+            continue;
+        ox = q->x + q->w / 2;
+        oy = q->y + q->h / 2;
+        if (mir)
+            ox = -ox;
+        x = ((ob->fx + m0 * ox + m1 * oy) >> 16) - bgx - q->w;
+        y = ((ob->fy + m2 * ox + m3 * oy) >> 16) - bgy - q->h;
+        if (x <= -128 || x >= 240 || y <= -64 || y >= 160)
+            continue;
+        o = sa_gOamData + 4 * slot;
+        o[0] = (u16)((y & 0xFF) | (shape_of(q->w, q->h) << 14) | 0x300);
+        o[1] = (u16)((x & 0x1FF) | (size_of(q->w, q->h) << 14) | m << 9);
+        o[2] = (u16)((base + q->tile) | (prio << 10) | (row << 12));
+        slot++;
+    }
+    return slot;
+}
+
 /* combat.c sc_draw (lane O2 hook, after his souls: behind them and him). */
 u32 cd_draw(u32 slot, u32 prio)
 {
@@ -259,6 +406,7 @@ u32 cd_draw(u32 slot, u32 prio)
     const struct CdGfx *g;
     u32 n, i, j, base, row, aff, mask = 0;
     s32 hx, hy, bgx, bgy, sx = CD.sx, sy = CD.sy;
+    s16 fm[2];                                          /* the free matrices of this frame, -2 not looked for yet */
     CD.shown = 0;
     if (!CD.kind || CD.kind >= CD_KINDS)
         return slot;
@@ -278,6 +426,7 @@ u32 cd_draw(u32 slot, u32 prio)
             mask |= 1u << ob.frame;
     if (!mask)
         return slot;
+    fm[0] = fm[1] = -2;
     CD.mask = mask;
     base = 0x200 + 0x40 * (CD.slot - 1u);
     row = 8 + CD.slot - 1u;
@@ -289,6 +438,10 @@ u32 cd_draw(u32 slot, u32 prio)
     n = cd_layout(g->sprite, mask, pc);
     for (j = 0; j < CD_MAX_OBJS && g->obj(j, &ob); j++) {
         u32 mir = ob.fl & CD_MIRROR;
+        if (ob.fl & CD_ROT) {
+            slot = cd_draw_rot(&ob, pc, n, slot, base, row, prio, bgx, bgy, fm);
+            continue;
+        }
         if (aff && j == 0) {
             sa_gOamData[(CD_MATRIX * 4 + 0) * 4 + 3] = (u16)((mir ? -1 : 1) * (0x100000 / sx));
             sa_gOamData[(CD_MATRIX * 4 + 1) * 4 + 3] = 0;
@@ -418,7 +571,8 @@ extern void souls_sk_off(void);
 #define OWN 0x03006C16                                   /* struct Cd +0x16: the companion's own state (42 bytes) */
 
 /* The blue souls built here, bit n for Aria's equipped byte n (combat.c guard_step tests it). */
-#define BLUES_BUILT (1u << SOUL_WITCH | 1u << SOUL_BONE_PILLAR | 1u << SOUL_CAGNAZZO | 1u << SOUL_BIG_GOLEM)
+#define BLUES_BUILT (1u << SOUL_WITCH | 1u << SOUL_BONE_PILLAR | 1u << SOUL_CAGNAZZO | 1u << SOUL_BIG_GOLEM \
+                     | 1u << 14 | 1u << 16 /* Creaking Skull, Persephone: lane O2c */)
 u32 blues_built(void) { return BLUES_BUILT; }
 
 /* ---- Shadow Knight (souls.c, section 9): its one object, from its own state ---- */
@@ -1013,6 +1167,338 @@ static u32 big_golem_step(u32 on)
     return 1;
 }
 
+/* ---- Creaking Skull (blue soul 14; m8-soma-souls.md 27): its neck of bones and its bite ----
+ * Aria (SkillCreakingSkullUse 0x08030A24, its neck sub_08030754, its bite sub_08030650, the matrices sub_0803E058, read;
+ * measured with tools/spikes/soma-souls/blue_soul.py 14, facing left with a swing and facing right with a turn,
+ * build/soma-combat/blue-14S/, blue-14T/): R calls it and R again deletes it and its pieces at once (record +5 = 2),
+ * 1 MP every 12 frames (+4 = 5). Called: sheet 0x081E1970, colours 0x0820B670, sprite 0x0823767C, the guardians' base
+ * 40 and wait 30 (sub_08042A54(2, 0x1E)). A main entity at his whole pixel and feet - 20 (each frame), not drawn, its
+ * flip the opposite of his at the call and never again (the neck stays on the side it was called on: measured, he
+ * turned and it stayed). Its scale +0x28 grows 0x1000 a frame from the call (to 0x10000 on frame 15, state 2 on 16).
+ * It runs scripts of records (0x080E1AA8 on, 10 B: u16 frames, u16 the bite, u16 an angle for each neck piece): the
+ * waiting script (records 0, 1) and, the first frame his weapon's attack entity exists while it allows it (+0xC, set
+ * each time the waiting script begins), the attacking one (records 0, 2, 3, 4, 5, 6, 7, 0) from the record index it
+ * had reached (+0xB is not reset); at a script's end two frames pass before the waiting one begins again. Song 0x9B at
+ * the end of the attacking script's record 3. Three neck pieces (frames 2, 1, 0 of the sprite by index: 0x080E1AF8),
+ * each, on a record's first frame, turns toward the record's angle in its frames (the step (s16)(target - angle) /
+ * frames, added each frame: never snapped while records follow each other); each placed from the piece before it (the
+ * first at the main) by its radius (0x080E1AFC: 0, 24, 30) x the scale along that piece's angle - 0x8000 (its
+ * negative when mirrored), and drawn turned by its angle (negated when mirrored) with its own matrix. A fourth entity,
+ * undrawn, is the bite: while the record's bite is set, 48 and 16 px by turns (48 first) beyond the head along the
+ * head's direction, a 32 x 32 box of kind 6 (a guardian's hit).
+ * On the station: the same state, drawn by the drawer turned (cd_draw_rot): the head with matrix 25, the two other
+ * pieces with the matrices of the two highest Fusion sprite slots that hold no sprite; the bite through combat.c
+ * sc_blue_box (base 40, a sprite once every 31 frames). */
+#define SOUL_CREAKING_SKULL 14
+#define CS_BASE 40
+#define CS_COOL 31
+#define CS_UP 20
+#define CS_SONG 0x9B
+#define CS_GROW 0x1000                                   /* Aria's +0x28 a frame, 16.16 */
+extern const u8 soma_a_cs_records[];                     /* 10 B a record: u16 frames, u16 bite, u16 angles[3] */
+extern const u8 soma_a_cs_frames[];                      /* the sprite frame of each piece by its index */
+extern const u8 soma_a_cs_radii[];                       /* s16 a piece's distance from the one before it */
+static const u8 CS_WAIT[] = {0, 1, 0xFF};                /* the records of Aria's scripts 0x084F13DC and 0x084F13E8 */
+static const u8 CS_ATTACK[] = {0, 2, 3, 4, 5, 6, 7, 0, 0xFF};
+struct CsNeck { u16 a; s16 step; u8 n, st; };           /* Aria's neck piece: +0x2C, +0x2E, +0x32, its state */
+struct Cs {                 /* struct Cd +0x16 (0x03006C16) */
+    u8 state;               /* +0 Aria's main state: 0 away, 1 growing, 2 a script ends, 3 the next record, 4 counting */
+    u8 b;                   /* +1 the record's index in its script (+0xB) */
+    u8 d;                   /* +2 frames left of the record (+0xD) */
+    u8 atk;                 /* +3 the attacking script runs */
+    u8 allow;               /* +4 an attack may begin (+0xC) */
+    u8 bite;                /* +5 the record's bite (+0x31): the bite's box live */
+    u8 starts;              /* +6 combat.c's G.starts when it was called */
+    u8 right;               /* +7 he faced right at the call (Aria's main unflipped: the neck mirrored) */
+    u8 rec;                 /* +8 the record running (an index of soma_a_cs_records) */
+    u8 sd;                  /* +9 the bite's count (+0xD): odd 48 px, even 16 */
+    u8 bites;               /* +0xA frames the bite's box was put to the sprites (diagnostic, wraps) */
+    u8 pad;
+    u32 scale;              /* +0xC Aria's +0x28, 16.16 */
+    struct CsNeck nk[3];    /* +0x10 .. +0x21 */
+};
+#define CS (*(volatile struct Cs *)OWN)
+struct CsPos { s32 nx[3], ny[3], bx, by; };              /* the pieces' and the bite's places, 16.16 world px */
+#define CP (*(volatile struct CsPos *)0x03006E04)        /* the lane's second range, after Great Armor's two bytes */
+
+static u32 cs_rd16(u32 rec, u32 off) { return rd16(soma_a_cs_records + 10 * rec + off); }
+
+static u32 cs_obj(u32 i, struct CdObj *o)
+{
+    u32 k;
+    if (i > 2 || !CS.state)
+        return 0;
+    k = 2 - i;                                          /* the head first: in Aria's OAM it is before the others */
+    o->x = 0;
+    o->y = 0;
+    o->frame = soma_a_cs_frames[k];
+    o->fl = (u8)(CD_ROT | (CS.right ? CD_MIRROR : 0));
+    o->rot = (u16)(CS.right ? -CS.nk[k].a : CS.nk[k].a);
+    o->mtx = (u8)(k == 2 ? CD_MATRIX : CD_MTX_FREE + k);
+    /* about his place when drawn (as the drawer's other companions: the step ran before his own move of the frame) */
+    o->fx = CP.nx[k] - CP.nx[0] + ((S_X >> 10) << 16);
+    o->fy = CP.ny[k] - CP.ny[0] + (((S_Y >> 10) - CS_UP) << 16);
+    return 1;
+}
+
+/* A piece's direction from its parent's angle a: a - 0x8000, or -a mirrored (sub_08030754, sub_08030650). */
+static u32 cs_dir(u32 a)
+{
+    return (u16)(CS.right ? -a : a - 0x8000);
+}
+
+static u32 creaking_skull_step(u32 on)
+{
+    u32 k, newrec = 0;
+    const u8 *script;
+    if (on != 1) {
+        if (CS.state) {
+            CS.state = 0;                               /* Aria deletes it and its pieces at once */
+            cd_end();
+        }
+        return 0;
+    }
+    if (!CS.state || CS.starts != G_STARTS) {          /* called: Aria's state 0 */
+        CS.state = 1;
+        CS.b = 0;
+        CS.d = 0;
+        CS.atk = 0;
+        CS.allow = 0;
+        CS.bite = 0;
+        CS.sd = 0;
+        CS.rec = 0;
+        CS.scale = 0;
+        CS.starts = G_STARTS;
+        CS.right = (DIR & KEY_RIGHT) != 0;
+        for (k = 0; k < 3; k++) {                       /* each piece's state 0: the first record's angle */
+            CS.nk[k].a = (u16)cs_rd16(0, 4 + 2 * k);
+            CS.nk[k].st = 1;
+            CS.nk[k].n = 0;
+            CS.nk[k].step = 0;
+        }
+        cd_begin(CD_SKULL);
+    }
+    /* the main (Aria's slot before its pieces') */
+#ifndef BLUES_MUT_CS_IDLE       /* the soma-souls-cs check's breakage: it never attacks */
+    if (CS.allow && sc_swing_clock()) {
+        CS.atk = 1;
+        CS.state = 3;
+        CS.allow = 0;
+    }
+#endif
+    switch (CS.state) {
+    case 1:
+        if (CS.scale <= 0xFFFF)
+            CS.scale += CS_GROW;
+        else
+            CS.state = 2;
+        break;
+    case 2:
+        CS.atk = 0;
+        CS.state = 3;
+        CS.allow = 1;
+        break;
+    case 3:
+        script = CS.atk ? CS_ATTACK : CS_WAIT;
+        if (script[CS.b] == 0xFF) {
+            CS.state = 2;
+            CS.b = 0;
+            break;
+        }
+        CS.rec = script[CS.b];
+        newrec = 1;
+        CS.d = (u8)(cs_rd16(CS.rec, 0) - 1);
+        CS.bite = (u8)cs_rd16(CS.rec, 2);
+        CS.state = 4;
+        /* fall through */
+    case 4:
+        if (CS.d) {
+            CS.d--;
+        } else {
+            if (CS.atk && CS.b == 3)
+                song(CS_SONG);
+            CS.state = 3;
+            CS.b++;
+        }
+        break;
+    }
+    /* the neck pieces, in Aria's slot order: each turns, then is placed from the one before it */
+    for (k = 0; k < 3; k++) {
+        volatile struct CsNeck *p = &CS.nk[k];
+        u32 target = cs_rd16(CS.rec, 4 + 2 * k);
+        if (p->st && newrec)
+            p->st = 2;
+        if (p->st == 2) {
+            u32 n = cs_rd16(CS.rec, 0);
+            p->step = (s16)((s32)(s16)(target - p->a) / (s32)n);
+            p->n = (u8)n;
+            p->st = 3;
+        }
+        if (p->st == 3) {
+            p->a = (u16)(p->a + p->step);
+            if (p->n)
+                p->n--;
+            else {
+                p->a = (u16)target;
+                p->st = 1;
+            }
+        }
+        if (k == 0) {
+            CP.nx[0] = (S_X >> 10) << 16;
+            CP.ny[0] = ((S_Y >> 10) - CS_UP) << 16;
+        } else {
+            s32 r = ((s32)(s16)rd16(soma_a_cs_radii + 2 * k) * (s32)CS.scale) >> 16;
+            u32 a = cs_dir(CS.nk[k - 1].a);
+            CP.nx[k] = CP.nx[k - 1] + r * sine16((s32)a + 0x4000);
+            CP.ny[k] = CP.ny[k - 1] + r * sine16((s32)a);
+        }
+    }
+    /* the bite: beyond the head while the record's bite is set */
+    if (CS.bite) {
+        s32 r, x, y;
+        u32 a = cs_dir(CS.nk[2].a);
+        CS.sd++;
+        r = (CS.sd & 1) ? 0x30 : 0x10;
+        CP.bx = CP.nx[2] + r * sine16((s32)a + 0x4000);
+        CP.by = CP.ny[2] + r * sine16((s32)a);
+        x = CP.bx >> 16;
+        y = CP.by >> 16;
+#ifndef BLUES_MUT_CS_HARMLESS   /* the soma-souls-cs check's breakage: the bite hurts nothing */
+        sc_blue_box((x - 16) << 2, (x + 16) << 2, (y - 16) << 2, (y + 16) << 2, CS_BASE, CS_COOL);
+#endif
+        CS.bites++;
+    }
+    cd_scale(CS.scale >> 4, CS.scale >> 4, 0);
+    return 1;
+}
+
+/* ---- Persephone (blue soul 16; m8-soma-souls.md 28): the maid, "absorb enemies' HP" ----
+ * Aria (SkillPersephoneUse 0x080300A4, its box's handler sub_08031F28, its frame's box sub_0802E1D0, the held sound
+ * sub_08013DA8 and its stop sub_08013E18, read; measured held 60 frames, tools/spikes/soma-souls/blue_soul.py 16 --plan
+ * "R:60,none:30" --tag H, build/soma-combat/blue-16H/): held (record +5 = 1), 1 MP every 4 frames (+4 = 15; MP fell on
+ * frames 3, 7, 11 ...). Called: sheet 0x081E0968, colours 0x0820B628, sprite 0x08237464, animation 0 looped (frames
+ * 0-3, eight frames each), song 0x9C (kept as a held sound: played once), the guardians' base 10 and wait 20; each frame
+ * it stands at his whole pixel and feet, his flip copied (its pictures face right: mirrored facing left), its box the
+ * frame's (16, -24, 16, 16), mirrored with it: 16 to 32 px in front of him, 8 to 24 px up, live from the first change of
+ * frame (frame 8) on. Its box is a guardian's hit (kind 6) whose handler gives him 5 HP (sub_08021FEC(5), Succubus's
+ * heal) when the box it meets is an enemy's body (kind 8). Let go (or MP gone): song 0x9C stopped, state 3 for 16
+ * frames, where it stands, no longer animated, drawn every other frame (its +0xF 1), its box still live; then deleted.
+ * On the station: the same, drawn by the drawer (its four frames' cells take 20 of the slot's 32 columns); its box
+ * through combat.c sc_blue_box (base 10, a sprite once every 21 frames), and 5 HP on each frame that box hurt a sprite
+ * (combat.c's count of blue hits: every sprite is an enemy; two sprites met on one frame give 5, Aria 10: ASSUMED rare).
+ * The heal's meaning on the station is the lead's choice (m8-soma-souls.md 28, for the lead): built as Aria's. */
+#define SOUL_PERSEPHONE 16
+#define PE_BASE 10
+#define PE_COOL 21
+#define PE_SONG 0x9C
+#define PE_FADE 16
+#define PE_HEAL 5
+#define PE_LOOP 32                                       /* animation 0's frames */
+#define BAL_HITS (*(volatile u8 *)0x030064DE)            /* combat.c struct Bal +0xA: frames a blue soul's box hurt */
+#define S_HP (*(volatile u16 *)0x03006030)               /* soma.c S.hp */
+#define SH_MAXHP (*(volatile u16 *)0x03006128)           /* his maximum HP (souls.c, as Succubus's heal reads it) */
+#define BOX_HP ((volatile u8 *)0x03006130)               /* hud.c's mailbox: +2 HP */
+extern const u8 soma_a_pe_sheet[], soma_a_pe_sprite[];
+extern const u16 soma_a_pe_palette[];
+extern void soma_snd_soul_stop(u32 id);                  /* sound.c (lane O): a held song stopped as Aria stops it */
+struct Pe {                 /* struct Cd +0x16 (0x03006C16) */
+    u8 state;               /* +0 0 away, 2 out, 3 going (Aria's states) */
+    u8 t;                   /* +1 frames since it was called (its animation) */
+    u8 fade;                /* +2 frames since it was let go */
+    u8 right;               /* +3 facing right (its pictures face right) */
+    u8 boxed;               /* +4 its box live (from its first change of frame) */
+    u8 frame;               /* +5 Aria's frame of this frame */
+    u8 starts;              /* +6 combat.c's G.starts when it was called */
+    u8 heals;               /* +7 heals given (diagnostic, wraps) */
+    s16 x, y;               /* +8 +0xA its place (world px): his whole pixel and feet while out, kept as it goes */
+};
+#define PE (*(volatile struct Pe *)OWN)
+
+static u32 pe_obj(u32 i, struct CdObj *o)
+{
+    if (i || !PE.state)
+        return 0;
+    if (PE.state == 3) {
+#ifndef BLUES_MUT_PE_NOFADE     /* the soma-souls-pe check's breakage: drawn every frame as it goes */
+        if (PE.fade & 1)
+            return 0;                                   /* drawn every other frame as it goes (Aria's +0xF 1) */
+#endif
+        o->x = PE.x;
+        o->y = PE.y;
+        o->fl = (u8)(PE.right ? 0 : CD_MIRROR);
+    } else {
+        o->x = 0;
+        o->y = 0;
+        o->fl = (u8)(CD_REL | (PE.right ? 0 : CD_MIRROR));
+    }
+    o->frame = PE.frame;
+    return 1;
+}
+
+static u32 persephone_step(u32 on)
+{
+    if (on == 1) {
+        if (PE.state != 2 || PE.starts != G_STARTS) {   /* called */
+            PE.state = 2;
+            PE.t = 0;
+            PE.boxed = 0;
+            PE.frame = (u8)cd_anim_frame(soma_a_pe_sprite, 0, 0);
+            PE.starts = G_STARTS;
+            cd_begin(CD_PERSEPHONE);
+            song(PE_SONG);
+        } else if (++PE.t >= PE_LOOP * 7) {
+            PE.t -= PE_LOOP * 7;                        /* kept below 255 */
+        }
+    } else if (PE.state == 2) {
+        PE.state = 3;                                   /* let go: where it stands, its frame kept */
+        PE.fade = 0;
+        soma_snd_soul_stop(PE_SONG);
+    } else if (PE.state == 3) {
+#ifndef BLUES_MUT_PE_NOFADE
+        if (++PE.fade >= PE_FADE)
+#endif
+        {
+            PE.state = 0;
+            cd_end();
+        }
+    }
+    if (!PE.state)
+        return 0;
+    if (PE.state == 2) {
+        u32 f = cd_anim_frame(soma_a_pe_sprite, 0, PE.t % PE_LOOP);
+        if (f != PE.frame)
+            PE.boxed = 1;                               /* Aria sets its box at its first change of frame */
+        PE.frame = (u8)f;
+        PE.right = (DIR & KEY_RIGHT) != 0;
+        PE.x = (s16)(S_X >> 10);
+        PE.y = (s16)(S_Y >> 10);
+    }
+    if (PE.boxed) {
+        const u8 *bx = cd_frame_box(soma_a_pe_sprite, PE.frame);
+        if (bx) {
+            s32 l = (s8)bx[0], r = (s8)bx[0] + bx[2], t = PE.y + (s8)bx[1], b = PE.y + (s8)bx[1] + bx[3];
+            u32 h0 = BAL_HITS;
+            if (!PE.right) {                            /* mirrored with it facing left (sub_080415A8) */
+                s32 m = -r;
+                r = -l;
+                l = m;
+            }
+            sc_blue_box((PE.x + l) << 2, (PE.x + r) << 2, t << 2, b << 2, PE_BASE, PE_COOL);
+#ifndef BLUES_MUT_PE_NOHEAL     /* the soma-souls-pe check's breakage: its hits heal nothing */
+            if (BAL_HITS != h0 && S_HP) {
+                u32 max = SH_MAXHP ? SH_MAXHP : 320, hp = S_HP + PE_HEAL;
+                S_HP = (u16)(hp > max ? max : hp);
+                BOX_HP[2] = (u8)S_HP;
+                BOX_HP[3] = (u8)(S_HP >> 8);
+                PE.heals++;
+            }
+#endif
+        }
+    }
+    cd_scale(0x1000, 0x1000, 0);
+    return PE.state == 2 ? 1 : 0;
+}
+
 /* combat.c guard_step: the blue soul he wears is one of these (BLUES_BUILT). on is G.on: 1 out, 2 going, 0 away. The
  * toggled souls (record +5 bit 1): R calls (MP left) and R again sends away; the held: out while R is held, he has MP
  * and the soul's own test passes. 1 MP every 60 / +4 frames out, from the frame it comes out (Aria's upkeep,
@@ -1060,6 +1546,10 @@ u32 blues_step(u32 blue, u32 on)
         return cagnazzo_step(on);
     if (blue == SOUL_BIG_GOLEM)
         return big_golem_step(on);
+    if (blue == SOUL_CREAKING_SKULL)
+        return creaking_skull_step(on);
+    if (blue == SOUL_PERSEPHONE)
+        return persephone_step(on);
     return 0;
 }
 

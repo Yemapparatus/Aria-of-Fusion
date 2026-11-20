@@ -228,7 +228,8 @@ class TestGates(unittest.TestCase):
         self.assertEqual(L.wave_ids(nm, ()), set())
         self.assertEqual(L.wave_ids(nm, ("Giant Bat", "Winged Skeleton")), set())     # built, but not his Wave Beam
         self.assertIn(("blue soul", 14), L.wave_ids(nm, ("Creaking Skull",)))
-        self.assertFalse(L.kit_of({("blue soul", 14)}, wave=L.wave_ids(nm))["wave"])  # Creaking Skull: not built today
+        self.assertTrue(L.kit_of({("blue soul", 14)}, wave=L.wave_ids(nm))["wave"])   # Creaking Skull: built (lane O2c)
+        self.assertFalse(L.kit_of({("blue soul", 14)}, wave=L.wave_ids(nm, L.WAVE_BUILT[:-1]))["wave"])  # before it
         self.assertTrue(L.kit_of({("red soul", 30)}, wave=L.wave_ids(nm))["wave"])   # Nightmare: built in round 5
         self.assertTrue(L.kit_of({("red soul", 10)}, wave=L.wave_ids(nm))["wave"])
 
