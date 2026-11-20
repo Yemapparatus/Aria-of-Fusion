@@ -74,7 +74,7 @@ This runs on the lead's laptop.
 ```sh
 make check-env      # tools and paths
 make verify-roms    # ROM hashes
-make test           # 240 unit tests, rebuild, then 305 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
+make test           # 243 unit tests, rebuild, then 307 emulator checks (~3 min with JOBS=10; EMU_SLOTS must be >= JOBS)
 make test-unit      # unit tests only, no ROMs needed
 make demo           # build/demo/aria-of-fusion-demo.gba: the title, the new/continue screen, then the chosen hero's start
                     # (Samus rides into Sector 1's elevator room 1/41, Soma stands in the castle's first room 00-00)
