@@ -423,3 +423,4 @@ records +8 through `soma_logic.heavy_weapons`):
 | S | The mirror's guardian souls and movement souls; the monster's scale by the lead's answer | Opus |
 | P | The walker on past Zazabi; the logic between rooms; Kicker Skeleton's spot by the lead's answer | Opus (runs Sonnet) |
 | E, M2 | What tonight leaves of their notes, and the lead's next notes | Opus |
+| E, M2 | Found tonight, nobody asked (lanes O2b and M2): `sound.c` refuses every song on Aria's music player 1 (only Alura Une's heal and Great Armor's song were moved to another group: the other player-1 sounds to be surveyed); Aria's Chaos Ring (MP refilled every frame) and the status that drains MP do nothing on the station | Opus |
