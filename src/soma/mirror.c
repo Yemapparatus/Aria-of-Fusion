@@ -20,7 +20,10 @@
  * Resources (m3-heroes.md 6): IWRAM 0x03006C40-0x03006C4F (struct Mh: the owner byte, on, the slot), EWRAM
  * 0x02019C00-0x02019DFF (struct Mir), OBJ tiles 0x200-0x23F (his body: the SA-X's own frame tiles) and 0x280-0x2FF
  * (the weapon's 16 x 4 sheet), OBJ rows 8 (his body) and 10 (the weapon), OAM matrix 23 (the heavy weapon), patch
- * site 0x0879A59C; only in the SA-X's room while the mirror is drawn.
+ * site 0x0879A59C; only in the SA-X's room while the mirror is drawn. m12 12 (the second night): its Slime and
+ * Mandragora in OBJ 0x300-0x30D, 0x320-0x32D with row 11 (lane S's own), its blue soul's picture (Buer's wheels,
+ * Flying Armor's armour) in the SA-X's beam tiles 0x240-0x247, 0x260-0x267 with its beam row 9, its sounds on Fusion's
+ * track group 5 (the SA-X's own).
  *
  * The red-soul interface (agreed with lane O, shared notes lane-S-sax-soma.md): the mirror's red soul is thrown with
  * lane O's entry points (souls.c souls_red_kind, _begin, _step, _draw, _transfer, _palette) on the mirror's own
@@ -46,6 +49,11 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_NO_BLUE   the mirror does not dash with Black Panther
  * SOMA_MUT_MIRROR_NO_DRAW   the mirror is not drawn (no OAM entries of its own)
  * SOMA_MUT_MIRROR_FIGS     its hits are worth Fusion's figure for the SA-X (99), not its own
+ * SOMA_MUT_MIRROR_NO_SLIME  the mirror throws no Slime (refused, as before m12 12)
+ * SOMA_MUT_MIRROR_NO_MANDRAGORA  the mirror throws no Mandragora (refused, as before m12 12)
+ * SOMA_MUT_MIRROR_NO_BUER   the mirror never puts Buer's wheels out
+ * SOMA_MUT_MIRROR_NO_ARMOR  Flying Armor does nothing for the mirror (no float)
+ * SOMA_MUT_MIRROR_SILENT    the mirror starts no sound
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -67,7 +75,9 @@ struct Mh {                 /* at 0x03006C40 (IWRAM, lane S; cleared by Fusion's
     u8 drawn;               /* +A OAM entries of the mirror last frame */
     u8 flash;               /* +B the body's blend toward white, 0..32 (hit flash, the transformation) */
     u8 frozen;              /* +C the frozen tint is on */
-    u8 pad[3];
+    u8 shared;              /* +D a soul of the mirror's out is drawn from his soul tiles and row 2 (the spear, lane O's
+                             * kinds; not its Slime or Mandragora, which have their own: m12 12) */
+    u8 pad[2];
 };
 #define MH (*(volatile struct Mh *)0x03006C40)
 #define OWNER_MIRROR 0xA5
@@ -113,10 +123,35 @@ struct Mir {                /* at 0x02019C00 (EWRAM, lane S), 0x200 bytes */
     s16 near;               /* +BA the nearest its swing's box comes in front of it (sub-px) */
     u8 skyWait, pad3;       /* +BC frames before open_sky is searched again */
     u8 blueOn, blueDrain;   /* +BE its blue soul is on this frame; frames toward the next MP it costs */
-    u16 dashFrames, pad4;   /* +C0 frames of Black Panther's dash */
-    u8 pad2[0x3C];          /* +C4 */
+    u16 dashFrames;         /* +C0 frames of Black Panther's dash */
+    u8 dashNow, dashWas;    /* +C2 it dashes this frame, last frame (m12 12: the dash's song as a dash begins) */
+    u8 own[0x1C];                       /* +C4 kept free: lane I's merge of lane O's reds_owner (045f6a0) puts the
+                                         * mirror's struct RedOwner here */
+    /* m12 12: its blue souls Buer (at +0x1E0) and Flying Armor, its Slime and Mandragora, its sounds */
+    u8 buAge, buFar, armorOn, armorAct; /* +E0 frames out (the wheel's animation); frames he has been far; Flying
+                                         * Armor held this frame; acting this frame (last frame's: Aria's float acts
+                                         * the frame after the soul comes on) */
+    u8 armorAge, armorDrain, blueCell, mdLeaf;  /* +E4 frames held (the armour's cell); frames toward the next MP;
+                                         * the blue picture's cell now in OBJ 0x240 (0xFF none); the Mandragora leaf
+                                         * drawn this frame (0 none) */
+    u16 floatFrames, sndLater;          /* +E8 frames its fall was lightened; the song to start next frame */
+    u16 sounds, sndLost;                /* +EC songs started; refused or lost to a busy group */
+    u16 sndIds[4];                      /* +F0 the last songs started, the newest at sounds & 3 */
+    u8 mdHit[2], mdRight, pad6;         /* +F8 the Mandragora of slot 4, 5 has hurt him; the facing of the one drawn */
+    u16 slimeThrows, mdThrows;          /* +FC */
     struct Spear sp[6];     /* +100 the mirror's soul slots (only 4 and 5 used) */
+    u16 trX[2][8], trY[2][8];           /* +190 the Slimes' trails (slots 4, 5): where each was drawn the 8 frames
+                                         * before, world px, newest first (combat.c struct Trail) */
+    u8 sndCopy[16];                     /* +1D0 the header copy its songs are started from (sound.c's rule) */
+    u8 buOn, buRad, buRight, buDrain;   /* +1E0 Buer: 0 off, 1 out, 2 going; the radius, px; the angle rises; frames
+                                         * toward the next MP */
+    u16 buAng;                          /* +1E4 the first wheel's angle, 1/65536 turns (the second's 0x8000 on) */
+    s16 buCy;                           /* +1E6 the centre above its feet, 1/256 px (negative) */
+    s32 buWx[2], buWy[2];               /* +1E8 +1F0 the wheels' centres, Fusion sub-pixels */
+    u16 buHits, buStarts;               /* +1F8 the wheels' hits on him; times put out */
+    u8 pad5[4];                         /* +1FC */
 };
+typedef char mir_size_is_0x200[sizeof(struct Mir) == 0x200 ? 1 : -1];
 #define M (*(volatile struct Mir *)0x02019C00)
 #define MIR_MAGIC 0x53524D53u   /* "SMRS" */
 
@@ -223,8 +258,8 @@ extern u32 sc_spear_active(void);
 #define ABIL_DOUBLE 4           /* soma.c S.abil bit 2 */
 #define ABIL_HIPPO 0x10         /* soma.c S.abil bit 4 */
 /* Its blue soul: Black Panther's dash (combat.c's byte and upkeep, soma.c's speed, measured in Aria there), 4 px a frame
- * in place of the walk's 1.5, Aria's 3 looping, 1 MP every 30 frames. The other blue souls do nothing for the mirror
- * yet (m12-sax-soma.md 9). */
+ * in place of the walk's 1.5, Aria's 3 looping, 1 MP every 30 frames. Buer and Flying Armor: below (m12 12); the
+ * other blue souls do nothing for the mirror (m12-sax-soma.md 9). */
 #define BLUE_BLACK_PANTHER 3
 #define DASH (16 << 8)
 #define PANTHER_DRAIN 30
@@ -256,6 +291,76 @@ extern u32 sc_spear_active(void);
 #define SP_PAL_ROW 2
 extern const u8 sa_aria_wskel_sheet[];
 
+/* m12 12: the Slime and Mandragora, combat.c's own red souls (not in lane O's entry points), flown and drawn as combat.c
+ * has them (Aria's, measured there: m8 23, 25, 36, 39), on the mirror's slots with on = SL_ON_M and MD_ON_M; drawn from
+ * the mirror's own soul tiles MS_TILE (0x300-0x31C, 0x320-0x33C, lane S's in r5-ram.md) and row MS_ROW 11, so the
+ * mirror may throw them whatever soul he wears. They break nothing and hurt him only (mirror_red_hits). */
+#define SOUL_SLIME 32
+#define SOUL_MANDRAGORA 38
+#define SL_ON_M 0xE3
+#define MD_ON_M 0xE4
+#define SL_FRONT PX(12)
+#define SL_UP PX(26)
+#define SL_HALF 4
+#define SL_LIFE 256
+#define SL_SPEED PX(3)          /* 3 px a frame */
+#define SL_OFF 64
+#define MD_FRONT PX(16)
+#define MD_UP PX(26)
+#define MD_HALF 64
+#define MD_SCREAM 28
+#define MD_LIFE 71
+#define MD_COST 50              /* the lead, 2026-11-20 ("Mandragora is too expensive, make it cost 50MP instead") */
+#define MS_TILE 0x300
+#define MS_ROW 11
+#define MSL_TILE MS_TILE        /* the Slime's head cells 0x300, 0x301; its trail's larger 0x320, 0x321 */
+#define MSLT_TILE (MS_TILE + 2) /* the trail's smaller two: 0x302, 0x322 */
+#define MMD_LEAF (MS_TILE + 4)  /* Mandragora's leaf cell, 32 x 32 as two 32 x 16 halves: 0x304-0x30B, 0x324-0x32B */
+#define MMD_STALK (MS_TILE + 12)    /* its stalk: 0x30C, 0x30D, 0x32C, 0x32D */
+extern const u8 sa_aria_slime_tile[];
+extern const u16 sa_aria_slime_palette[];
+extern const u8 sa_aria_mandragora_sheet[];
+extern const u16 sa_aria_mandragora_palette[];
+
+/* m12 12: its blue soul, Buer's wheels and Flying Armor's float, by combat.c's and soma.c's rules (measured in Aria
+ * there: m8 24, 31, 37, 40), drawn from the SA-X's own beam tiles MB_TILE (0x240-0x27F, unused while the SA-X's AI does
+ * not run: m12 3.1) with the SA-X's beam row MB_ROW 9. One blue soul is worn, so one picture at a time. */
+#define BLUE_FLYING_ARMOR 1
+#define BLUE_BUER 4
+#define BU_RAD 28
+#define BU_TURN 0x200
+#define BU_DRAIN 12
+#define BU_HALF 10
+#define BUER_BASE 12            /* combat.c: Aria's touch is 12 + 1 x INT / 2 (blue_worth) */
+#define BU_NEAR (96 * 4)        /* the AI: the wheels come out when he is within 96 px ... */
+#define BU_FAR (160 * 4)        /* ... and go after a second farther than 160 px */
+#define FLOAT_LIFT (0x2800 >> 6)    /* soma.c: 0.15625 px/f off its fall before the gravity */
+#define ARMOR_DRAIN 12
+#define MB_TILE 0x240
+#define MB_ROW 9
+extern const u8 sa_aria_buer_sheet[];
+extern const u16 sa_aria_buer_palette[];
+extern const u8 sa_aria_armor_sheet[];
+extern const u16 sa_aria_armor_palette[];
+
+/* m12 12: its sounds, as sound.c starts his (Aria's songs through Fusion's InitTrack from a header copy, the priority
+ * on Fusion's scale, his volume held), on Fusion's track group 5: the group of the SA-X's own sounds (Fusion's sound
+ * entries 600-609, mf SOUND_SA_X_*, all name group 5: read from the ROM), which nothing else uses in its room while the
+ * SA-X's AI does not run, so the mirror's sounds never cut his (groups 2, 3, 4, 6, 7). Not his voice (his own). */
+extern const u32 sa_a_gSongTable[];
+extern const u32 sa_f_sMusicTrackDataRom[];
+extern void sa_f_InitTrack(void *track, const u8 *header);
+#define MSND_GROUP 5
+#define SONG_JUMP 185u
+#define SONG_LAND 187u
+#define SONG_HIT 179u
+#define SONG_BACKDASH 169u
+#define SONG_HIPPO 186u
+#define SONG_DASH 154u
+#define SONG_MANDRAGORA 223u
+#define SONG_BUER 421u
+#define SONG_BUER2 146u
+
 /* Aria's animations (soma_gfx.c's list, measured in Aria) */
 enum { AN_STAND = 0, AN_WALK = 1, AN_CROUCH = 2, AN_JUMP_MOVING = 11, AN_RISE = 12, AN_FALL = 13, AN_HURT = 14,
        AN_KNOCK_BACK = 17, AN_KNOCK_LAND = 19, AN_DOUBLE = 20, AN_BACKDASH = 21, AN_THROW = 22, AN_TURN = 24,
@@ -280,6 +385,84 @@ static u32 rnd(void)
 {
     M.rng = (u16)(M.rng * 25173u + 13849u);
     return M.rng >> 8;
+}
+
+static s32 sine16(s32 a);
+
+/* ---- its sounds (m12 12): sound.c's play() for the mirror, on Fusion's group 5 ---- */
+static u32 snd_prio(u32 a)
+{
+    u32 p;
+    if (a < 40)
+        a = 40;
+    if (a > 100)
+        a = 100;
+    p = 128 + (a - 40) * 127 / 60;
+    return p > 255 ? 255 : p;
+}
+
+static void snd(u32 id)
+{
+#ifndef SOMA_MUT_MIRROR_SILENT
+    const u8 *h;
+    u8 *track, *c = (u8 *)M.sndCopy;
+    u32 cap, n, prio, i;
+    if (!id || id >= 495) {
+        M.sndLost++;
+        return;
+    }
+    h = (const u8 *)sa_a_gSongTable[id * 2];
+    track = (u8 *)sa_f_sMusicTrackDataRom[MSND_GROUP * 3];
+    cap = sa_f_sMusicTrackDataRom[MSND_GROUP * 3 + 2] & 0xFFFF;
+    n = h[0];
+    prio = snd_prio(h[2]);
+    /* sound.c's tests: never more tracks than the group holds; InitTrack's own refusals made first, so that the copy a
+     * playing song was started from is not written over */
+    if (!n || n > cap || n > 2 || track[0x1C] || (track[0x1E] & 1)
+        || ((track[0] & 2) && track[0x1D] && track[3] > prio)) {
+        M.sndLost++;
+        return;
+    }
+    for (i = 0; i < 8 + 4 * n; i++)
+        c[i] = h[i];
+    c[2] = (u8)prio;
+    c[3] = (u8)(h[3] & 0x7F);
+    sa_f_InitTrack(track, c);
+    M.sounds++;
+    M.sndIds[M.sounds & 3] = (u16)id;
+#else
+    (void)id;
+#endif
+}
+
+/* A song on the next frame (Aria's soul entities start theirs in their first update: sound.c's rule). */
+static void snd_later(u32 id)
+{
+    if (M.sndLater)
+        snd(M.sndLater);
+    M.sndLater = (u16)id;
+}
+
+/* Once a mirror's frame: the song waiting, and his volume (sound.c vol_hold: numbers.h SOMA_SND_VOL) on group 5's
+ * tracks while they play the mirror's copy. */
+static void snd_frame(void)
+{
+    u8 *track = (u8 *)sa_f_sMusicTrackDataRom[MSND_GROUP * 3], *v;
+    u32 i, n;
+    if (M.sndLater) {
+        u32 id = M.sndLater;
+        M.sndLater = 0;
+        snd(id);
+    }
+    if (*(u8 *volatile *)(track + 0x10) != (u8 *)M.sndCopy || !(track[0] & 2))
+        return;
+    n = track[1];
+    v = *(u8 *volatile *)(track + 0x18);
+    for (i = 0; i < n; i++, v += 0x50)
+        if (v[5] != SOMA_SND_VOL) {
+            v[5] = SOMA_SND_VOL;
+            v[0] |= 4;
+        }
 }
 
 /* ---- the room ---- */
@@ -522,6 +705,8 @@ static void begin(void)
     M.tookOver = S_FRAMES;
     M.takeoverPose = CS[0x24];
     M.magic = MIR_MAGIC;
+    M.blueCell = 0xFF;
+    snd(SONG_JUMP);                     /* m12 12: it comes in with his jump, and its song */
     recolour();
     w_reach();
     MH.copied = 0xFF;
@@ -620,9 +805,10 @@ u32 mirror_any_weapon(u32 slot)
     return MH.on == 1 && slot == MH.slot && M.magic == MIR_MAGIC;
 }
 
+/* soma_gfx.c: a soul of the mirror's out is drawn from his soul tiles and row 2 (his row 2 colours are wanted). */
 u32 mirror_soul_out(void)
 {
-    return MH.on && MH.soulOut;
+    return MH.on && MH.shared;
 }
 
 u32 mirror_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
@@ -668,23 +854,125 @@ static void spear_step(u32 k, volatile struct Spear *sp)
     }
 }
 
+/* m12 12: one frame of the mirror's Slime in slot k (combat.c slime_step's rule, Aria's: 3 px a frame at its angle, a
+ * floor or ceiling 4 px ahead turns the angle to -angle, a wall to 0x8000 - angle; 256 frames; gone off the room or
+ * 64 px off the screen), its trail kept in struct Mir. It breaks nothing; its box (8 x 8 px) hurts him. */
+static void slime_step(u32 k, volatile struct Spear *sp)
+{
+    u32 a = (u32)sp->vy & 0xFFFF, life = (u32)sp->vy >> 16, hit = 0, i = k - 4, j;
+    s32 vx = (SL_SPEED >> 4) * sine16((s32)(a + 0x4000)) >> 12, vy = (SL_SPEED >> 4) * sine16((s32)a) >> 12;
+    s32 cx, cy, py, px;
+    if (!sp->drawn) {
+        sp->drawn = 1;
+        sp->dx = sp->x;
+        sp->dy = sp->y;
+        for (j = 0; j < 8; j++) {
+            M.trX[i][j] = (u16)((sp->x >> 8) >> 2);
+            M.trY[i][j] = (u16)((sp->y >> 8) >> 2);
+        }
+        return;
+    }
+    for (j = 7; j > 0; j--) {                   /* the place drawn last frame joins the trail */
+        M.trX[i][j] = M.trX[i][j - 1];
+        M.trY[i][j] = M.trY[i][j - 1];
+    }
+    M.trX[i][0] = (u16)((sp->dx >> 8) >> 2);
+    M.trY[i][0] = (u16)((sp->dy >> 8) >> 2);
+    sp->x += vx;
+    sp->y += vy;
+    cx = sp->x >> 8;
+    cy = sp->y >> 8;
+    if (--life == 0 || cx < 0 || cy < 0 || cx >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1C)) * 64
+        || cy >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64) {
+        sp->on = 0;
+        return;
+    }
+    {
+        s32 sx = (cx >> 2) - (sa_gBg1XPosition >> 2), sy = (cy >> 2) - (sa_gBg1YPosition >> 2);
+        if (sx < -SL_OFF || sx > 240 + SL_OFF || sy < -SL_OFF || sy > 160 + SL_OFF) {
+            sp->on = 0;
+            return;
+        }
+    }
+    py = vy >= 0 ? cy + SL_HALF * 4 : cy - SL_HALF * 4;
+    if (solid(py, cx)) {
+        sp->y -= vy;
+        hit = 2;
+    }
+    if (vx) {
+        px = vx < 0 ? cx - SL_HALF * 4 : cx + SL_HALF * 4;
+        if (solid(cy, px)) {
+            sp->x -= vx;
+            if (!hit)
+                hit = 1;
+        }
+    }
+    if (hit)
+        a = (hit == 1 ? 0x8000 - a : 0x10000 - a) & 0xFFFF;
+    sp->vy = (s32)(life << 16 | a);
+    cx = sp->x >> 8;
+    cy = sp->y >> 8;
+    mirror_red_hits(k, cx - SL_HALF * 4, cx + SL_HALF * 4, cy - SL_HALF * 4, cy + SL_HALF * 4, 0);
+    sp->dx = sp->x;
+    sp->dy = sp->y;
+}
+
+/* m12 12: the scream's reach about its centre (sub-pixels). Aria's own box, 128 x 128 px (combat.c MD_HALF). The lead
+ * gave his Mandragora the whole screen on 2026-11-20 (lane O builds it); for the mirror's it is a question for the lead
+ * (m12-sax-soma.md 9): the whole screen could not be dodged. */
+static void md_area(s32 cx, s32 cy, s32 *l, s32 *r, s32 *t, s32 *b)
+{
+    *l = cx - MD_HALF * 4;
+    *r = cx + MD_HALF * 4;
+    *t = cy - MD_HALF * 4;
+    *b = cy + MD_HALF * 4;
+}
+
+/* m12 12: one frame of the mirror's Mandragora (combat.c mandragora_step's rule, Aria's: it stands where made, screams
+ * for 28 frames, is gone at 71): its scream hurts him once a throw while he is in its reach. It breaks nothing. */
+static void md_step(u32 k, volatile struct Spear *sp)
+{
+    s32 l, r, t, b;
+    if (++sp->age >= MD_LIFE) {
+        sp->on = 0;
+        return;
+    }
+    sp->drawn = 1;
+    sp->dx = sp->x;
+    sp->dy = sp->y;
+    if (sp->age > MD_SCREAM || M.mdHit[k - 4])
+        return;
+    md_area(sp->x >> 8, sp->y >> 8, &l, &r, &t, &b);
+    if (mirror_red_hits(k, l, r, t, b, 0))
+        M.mdHit[k - 4] = 1;
+}
+
 static void souls_step(void)
 {
-    u32 k, out = 0;
+    u32 k, out = 0, shared = 0;
     if (!MH.soulOut)
         return;
     own_begin();
     for (k = 4; k < 6; k++)
         if (M.sp[k].on) {
-            if (M.sp[k].on == SP_FLY || M.sp[k].on == SP_STUCK_ON)
+            u32 on = M.sp[k].on;
+            if (on == SP_FLY || on == SP_STUCK_ON)
                 spear_step(k, &M.sp[k]);
+            else if (on == SL_ON_M)
+                slime_step(k, &M.sp[k]);
+            else if (on == MD_ON_M)
+                md_step(k, &M.sp[k]);
             else
                 souls_red_step(k, &M.sp[k]);
-            if (M.sp[k].on)
+            if (M.sp[k].on) {
                 out = 1;
+                if (on != SL_ON_M && on != MD_ON_M)
+                    shared = 1;
+            }
         }
     own_end();
     MH.soulOut = (u8)out;
+    MH.shared = (u8)shared;
 }
 
 static void souls_clear(void)
@@ -693,6 +981,109 @@ static void souls_clear(void)
     for (k = 0; k < 6; k++)
         M.sp[k].on = 0;
     MH.soulOut = 0;
+    MH.shared = 0;
+    M.buOn = 0;
+    M.armorOn = 0;
+    M.armorAct = 0;
+}
+
+/* ---- its blue soul (m12 12) ---- */
+/* Buer (combat.c guard_step's rule, Aria's): the radius grows 1 px a frame to 28 (shrinks 2 when going), the centre at
+ * its x rises from 16 to 20 px above its feet at 0.25 px a frame, the wheels turn 0x200 a frame (the way it faced as
+ * they came out), 1 MP every 12 frames; each wheel's 20 x 20 px box hurts him by Aria's figure for Buer's touch
+ * (12 + 1 x INT / 2: combat.c blue_worth). They break nothing. */
+static void buer_step(void)
+{
+    s32 cx, cy;
+    u32 k;
+    if (!M.buOn)
+        return;
+    if (M.buAge < 255)
+        M.buAge++;
+    if (M.buOn == 1) {
+        if (++M.buDrain >= BU_DRAIN) {
+            M.buDrain = 0;
+            if (M.mp <= 1) {
+                M.mp = 0;
+                M.buOn = 2;
+            } else {
+                M.mp--;
+            }
+        }
+        if (M.buRad < BU_RAD)
+            M.buRad++;
+        if (M.buCy > -20 * 256)
+            M.buCy -= 64;
+    } else {
+        if (M.buRad <= 2) {
+            M.buOn = 0;
+            return;
+        }
+        M.buRad -= 2;
+    }
+    cx = (M.x >> 10) << 2;
+    cy = ((M.y >> 10) << 2) + (M.buCy >> 6);
+    for (k = 0; k < 2; k++) {
+        s32 a = (s32)((u32)M.buAng + k * 0x8000u), wx, wy;
+        wx = cx + (((s32)M.buRad * 4 * sine16(a + 0x4000)) >> 16);
+        wy = cy + (((s32)M.buRad * 4 * sine16(a)) >> 16);
+        M.buWx[k] = wx;
+        M.buWy[k] = wy;
+        if (hurt_hero(wx - BU_HALF * 4, wx + BU_HALF * 4, wy - BU_HALF * 4, wy + BU_HALF * 4,
+                      BUER_BASE + (BUER_BASE >> 3) * (M.intl >> 1)))
+            M.buHits++;
+    }
+    M.buAng = (u16)(M.buAng + (M.buRight ? BU_TURN : -BU_TURN));
+}
+
+/* The AI's blue soul each frame (Black Panther's dash is chosen in decide_ground): Buer comes out when he is near and
+ * goes after a second of his being far; Flying Armor is held while the mirror falls toward him from more than 48 px
+ * away (his float for the gaps, m8 31), 1 MP every 12 frames held, acting from the frame after (soma.c's rule). */
+static void blue_frame(void)
+{
+    s32 dx = (s32)HERO_X - (M.x >> 8), adx = dx < 0 ? -dx : dx;
+    M.armorAct = M.armorOn;
+#ifndef SOMA_MUT_MIRROR_NO_BUER
+    if (M.blue == BLUE_BUER) {
+        if (!M.buOn && M.mp && adx < BU_NEAR && M.state != MS_HURT && (rnd() & 7) == 0) {
+            M.buOn = 1;
+            M.buRad = 0;
+            M.buDrain = 0;
+            M.buAng = 0;
+            M.buCy = -16 * 256;
+            M.buRight = M.right;
+            M.buAge = 0;
+            M.buFar = 0;
+            M.buStarts++;
+            snd(SONG_BUER);
+            snd_later(SONG_BUER2);
+        } else if (M.buOn == 1) {
+            M.buFar = (u8)(adx > BU_FAR ? M.buFar + 1 : 0);
+            if (M.buFar >= 60)
+                M.buOn = 2;
+        }
+    }
+#endif
+    buer_step();
+#ifndef SOMA_MUT_MIRROR_NO_ARMOR
+    if (M.blue == BLUE_FLYING_ARMOR) {
+        if (M.mp && !M.grounded && M.vy > 0 && adx > 48 * 4 && (M.state == MS_AIR || M.state == MS_ATTACK)) {
+            if (!M.armorOn) {
+                M.armorOn = 1;
+                M.armorAge = 0;
+                M.armorDrain = 0;
+            }
+            if (M.armorAge < 255)
+                M.armorAge++;
+            if (++M.armorDrain >= ARMOR_DRAIN) {
+                M.armorDrain = 0;
+                M.mp--;
+            }
+        } else {
+            M.armorOn = 0;
+        }
+    }
+#endif
 }
 
 /* The throw: lane O's soul from the mirror's whole pixel, as combat.c sc_soul_throw throws his. Only a soul of lane
@@ -702,12 +1093,22 @@ static u32 throw_soul(void)
 {
     const u8 *rec = sa_aria_red_souls + (u32)M.red * 16;
     u32 cost = rd16(rec + 6), most = rec[8], k, out = 0, slot = 6;
-    u32 spear = M.red == SOUL_WINGED_SKELETON;
+    u32 spear = M.red == SOUL_WINGED_SKELETON, slime = M.red == SOUL_SLIME, md = M.red == SOUL_MANDRAGORA;
     M.refused[3]++;
-    if (!M.red || M.red >= 0x38 || RED_SOUL != M.red || !(spear || souls_red_kind(M.red))) {
+#ifdef SOMA_MUT_MIRROR_NO_SLIME
+    slime = 0;
+#endif
+#ifdef SOMA_MUT_MIRROR_NO_MANDRAGORA
+    md = 0;
+#endif
+    /* (the Slime and Mandragora have the mirror's own tiles and row: thrown whatever he wears; the spear and lane O's
+     * kinds are drawn from his, so only while he wears the same soul) */
+    if (!M.red || M.red >= 0x38 || (!slime && !md && (RED_SOUL != M.red || !(spear || souls_red_kind(M.red))))) {
         M.refused[0]++;
         return 0;
     }
+    if (md)
+        cost = MD_COST;
     if (most > 2)
         most = 2;
     for (k = 4; k < 6; k++) {
@@ -734,10 +1135,34 @@ static u32 throw_soul(void)
         sp->age = 0;
         sp->drawn = 0;
         sp->on = SP_FLY;
+        MH.shared = 1;
+    } else if (slime) {
+        /* combat.c sc_soul_throw's Slime: 12 px in front, 26 above its feet, the angle 0x1000 + a random 0 to 0x3FF */
+        volatile struct Spear *sp = &M.sp[slot];
+        u32 a = 0x1000 + ((rnd() << 2) & 0x3FF);
+        sp->x = ((M.x >> 10) << 10) + (M.right ? SL_FRONT : -SL_FRONT);
+        sp->y = ((M.y >> 10) << 10) - SL_UP;
+        sp->vy = (s32)((u32)SL_LIFE << 16 | (M.right ? a : 0x8000 - a));
+        sp->age = 0;
+        sp->drawn = 0;
+        sp->on = SL_ON_M;
+        M.slimeThrows++;
+    } else if (md) {
+        /* combat.c's Mandragora: 16 px in front, 26 above its feet; its song the frame after (Aria's 0xDF) */
+        volatile struct Spear *sp = &M.sp[slot];
+        sp->x = ((M.x >> 10) << 10) + (M.right ? MD_FRONT : -MD_FRONT);
+        sp->y = ((M.y >> 10) << 10) - MD_UP;
+        sp->age = 0;
+        sp->drawn = 0;
+        sp->on = MD_ON_M;
+        M.mdHit[slot - 4] = 0;
+        M.mdThrows++;
+        snd_later(SONG_MANDRAGORA);
     } else {
         own_begin();
         souls_red_begin(&M.sp[slot], M.red, (M.x >> 10) << 10, (M.y >> 10) << 10);
         own_end();
+        MH.shared = 1;
     }
     MH.soulOut = 1;
     M.throws++;
@@ -759,6 +1184,7 @@ static void attack_begin(u32 kind)
         M.swings++;
         if (kind == 2)
             M.airSwings++;
+        snd(rd16(rec_of(M.weapon) + 0x18));    /* m12 12: the weapon's swing song (sound.c: record +0x18) */
     }
     M.n = (u8)anim_len(M.swAnim);
     if (M.n < 4)
@@ -817,6 +1243,10 @@ static void move_y(void)
             M.vy = CUT_VY;
             M.ay = AY_CUT;
         }
+        if (M.armorAct && M.vy > FLOAT_LIFT) {
+            M.vy -= FLOAT_LIFT;         /* m12 12: Flying Armor, before the gravity (soma.c's rule, Aria's) */
+            M.floatFrames++;
+        }
         v0 = M.vy;
 #ifdef SOMA_MUT_MIRROR_FLOAT
         M.vy += 128;
@@ -844,6 +1274,8 @@ static void move_y(void)
         ny = (ys & ~63) << 8;
         if (!M.grounded && M.state == MS_AIR && M.kind != 2)
             play(AN_FALL);
+        if (!M.grounded && M.vy > GRAVITY)
+            snd(SONG_LAND);             /* m12 12: his landing's song, as soma.c plays it */
         M.grounded = 1;
         M.vy = 0;
         M.ay = AY_GROUND;
@@ -876,6 +1308,7 @@ static void jump(void)
     M.state = MS_AIR;
     M.jumps++;
     play(M.vx ? AN_JUMP_MOVING : AN_TAKEOFF);
+    snd(SONG_JUMP);                     /* m12 12: his jump's song (sound.c SONG_JUMP) */
 }
 
 /* A ceiling within a jump's height over his head at x (sub-pixels): a jump from here meets it. */
@@ -923,10 +1356,22 @@ static void decide_ground(void)
             M.bdT = BD_T;
             M.backdashes++;
             play(AN_BACKDASH);
+            snd(SONG_BACKDASH);
         } else {
             M.vx = dx > 0 ? -WALK : WALK;
         }
         return;
+    }
+    if (M.red == SOUL_MANDRAGORA && M.mp >= MD_COST && (rnd() & 3) == 0) {
+        /* m12 12: Mandragora when he stands in its scream's reach (made 16 px in front, 26 px above its feet) */
+        s32 cx = mx + (M.right ? 16 * 4 : -16 * 4), cy = my - 26 * 4, l, r, t, b;
+        md_area(cx, cy, &l, &r, &t, &b);
+        if (hx + HERO_DR >= l + 8 * 4 && hx + HERO_DL <= r - 8 * 4 && hy + HERO_DB >= t && hy + HERO_DT <= b
+            && throw_soul()) {
+            attack_begin(4);
+            M.vx = 0;
+            return;
+        }
     }
     if (inReach) {
         attack_begin(1);
@@ -940,6 +1385,7 @@ static void decide_ground(void)
         M.bdT = BD_T;
         M.backdashes++;
         play(AN_BACKDASH);
+        snd(SONG_BACKDASH);
         return;
     }
     if (dy < -20 * 4 && adx < 48 * 4) {
@@ -969,7 +1415,8 @@ static void decide_ground(void)
         }
     }
     M.outX = 0;
-    if (adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4 && (rnd() & 7) == 0 && throw_soul()) {
+    if (M.red != SOUL_MANDRAGORA && adx > M.reach - 8 && adx < 150 * 4 && dy > -24 * 4 && dy < 24 * 4
+        && (rnd() & 7) == 0 && throw_soul()) {
         attack_begin(4);
         M.vx = 0;
         return;
@@ -984,6 +1431,9 @@ static void decide_ground(void)
         M.vx = dx > 0 ? DASH : -DASH;
         M.blueOn = 1;
         M.dashFrames++;
+        M.dashNow = 1;
+        if (!M.dashWas)
+            snd_later(SONG_DASH);       /* m12 12: Aria's 0x9A the frame after a dash begins (sound.c) */
         play(AN_DASH);
         if (wall_at((M.x >> 8) + (dx > 0 ? HALF_W + 4 : -HALF_W - 4), M.y >> 8))
             jump();
@@ -1035,6 +1485,7 @@ static void decide_air(void)
         M.holdA = 0;
         M.hippos++;
         play(AN_HIPPO);
+        snd(SONG_HIPPO);
         return;
     }
     if (M.hippoT) {
@@ -1063,6 +1514,7 @@ static void hit_taken(void)
     /* Fusion's ProjecileDealDamage set the stun timer 17 on a hit of more than 3: his own hit reaction, Aria's (soma.c
      * soma_set_pose): a flinch on the ground (27 frames, the walk running out), the knockback in the air */
     M.hitsTaken++;
+    snd(SONG_HIT);                      /* m12 12: the hit's song (not his voice) */
     M.kind = 0;
     M.t = 0;
     M.boxOn = 0;
@@ -1087,6 +1539,9 @@ static void ai_frame(void)
 {
     u32 isft = CS[0x2C] & 0x7F, hp = CS16(0x14);
     M.frames++;
+    M.dashWas = M.dashNow;
+    M.dashNow = 0;
+    snd_frame();
     if (M.skyWait)
         M.skyWait--;
     if ((M.frames & 63) == 0 && M.mp < M.mpMax)
@@ -1109,6 +1564,8 @@ static void ai_frame(void)
         }
         if (M.blue != BLUE_BLACK_PANTHER || M.grounded)
             M.blueOn = 0;               /* (the dash's speed is kept through a jump begun in it, as his) */
+        else
+            M.dashNow = 1;
     }
     if (hp < M.lastHp && isft >= 15 && M.state != MS_HURT)
         hit_taken();
@@ -1201,6 +1658,7 @@ static void ai_frame(void)
         else
             M.aHeld = 0;
     }
+    blue_frame();                       /* m12 12: Buer, Flying Armor */
     move_x();
     move_y();
     if (M.state == MS_AIR && M.grounded) {
@@ -1467,6 +1925,105 @@ static u32 spear_draw(u32 k, volatile struct Spear *sp, u32 slot, u32 prio)
     return slot + 1;
 }
 
+/* m12 12: the Slime as combat.c draws it (Aria's, m8 23, 39): its head, an 8 x 8 cell 4 px left of and above its place,
+ * its two cells by turns every 10 frames, and its trail of 8 cells at the head's places of the 8 frames before (the
+ * newest two the largest); flipped when thrown left. From the mirror's tiles and row. */
+static u32 slime_draw(u32 k, volatile struct Spear *sp, u32 slot, u32 prio)
+{
+    static const u8 DOT[8] = { 32, 32, 33, 33, 2, 2, 34, 34 };     /* from MS_TILE (combat.c's DOT) */
+    s32 cx = ((sp->dx >> 8) >> 2) - (sa_gBg1XPosition >> 2), cy = ((sp->dy >> 8) >> 2) - (sa_gBg1YPosition >> 2);
+    u32 age = SL_LIFE - ((u32)sp->vy >> 16), fl = sp->right ? 0 : 1, j, i = k - 4;
+    if (!sp->drawn)
+        return slot;
+    slot = put(slot, cx - 4, cy - 4, 0, 0, MSL_TILE + ((age / 10) & 1), fl, 0, prio, MS_ROW);
+    for (j = 0; j < 8; j++)
+        slot = put(slot, (s32)M.trX[i][j] - (sa_gBg1XPosition >> 2) - 4,
+                   (s32)M.trY[i][j] - (sa_gBg1YPosition >> 2) - 4, 0, 0, MS_TILE + DOT[j], fl, 0, prio, MS_ROW);
+    return slot;
+}
+
+/* m12 12: Mandragora's picture frame by frame, combat.c's MD_PIC and MD_LEAF_RC (measured in Aria: m8 36,
+ * tools/spikes/soma-mode/mandragora_frames.py; keep the two alike): bit 0 the stalk's phase, bits 1-3 the leaf cell, 0x80
+ * nothing shown. Leaf cells: the sheet's row, column, size. */
+static const u8 MMD_PIC[72] = {
+    0x80, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x03, 0x03, 0x03, 0x04, 0x04, 0x04, 0x07, 0x07,
+    0x07, 0x08, 0x08, 0x07, 0x07, 0x08, 0x08, 0x04, 0x04, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x0D, 0x0D, 0x0E,
+    0x0E, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x0D, 0x0D, 0x0E, 0x0E, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x0D,
+    0x0D, 0x0E, 0x0E, 0x0B, 0x0B, 0x08, 0x08, 0x0B, 0x0B, 0x80, 0x0D, 0x80, 0x0E, 0x80, 0x0B, 0x80, 0x08, 0x80,
+};
+static const u8 MMD_LEAF_RC[8][3] = {
+    {0, 0, 0}, {2, 10, 16}, {0, 10, 16}, {0, 8, 16}, {0, 4, 32}, {0, 0, 32}, {0, 12, 32}, {0, 12, 32},
+};
+#define MMDL_DIAG_A 6
+#define MMDL_DIAG_B 7
+
+/* m12 12: one Mandragora as combat.c md_draw draws it (Aria's): the 16 px stalk in front of its leaf cell four times,
+ * mirrored about the centre (the diagonal frames twice). From the mirror's tiles and row; behind the mirror. */
+static u32 md_draw(volatile struct Spear *sp, u32 slot, u32 prio)
+{
+    static const s8 Q[4][3] = { {-1, -1, 0}, {0, -1, 1}, {-1, 0, 2}, {0, 0, 3} };
+    u32 f = sp->age, c = f < sizeof MMD_PIC ? MMD_PIC[f] : 0x80, k, ph, n, kk;
+    s32 ex, ey;
+    if (!sp->drawn || (c & 0x80))
+        return slot;
+    k = (c >> 1) & 7;
+    ph = c & 1;
+    M.mdLeaf = (u8)(k ? k : 1);
+    M.mdRight = sp->right;
+    ex = ((sp->dx >> 8) >> 2) - (sa_gBg1XPosition >> 2);
+    ey = ((sp->dy >> 8) >> 2) - (sa_gBg1YPosition >> 2);
+    slot = put(slot, ex - 8, ey - 16 + (s32)ph, 2, 0, MMD_STALK, 1, 0, prio, MS_ROW);
+    slot = put(slot, ex, ey - 16 + (s32)ph, 2, 0, MMD_STALK, 0, 0, prio, MS_ROW);
+    slot = put(slot, ex - 8, ey - (s32)ph, 2, 0, MMD_STALK + 1, 1, 0, prio, MS_ROW);
+    slot = put(slot, ex, ey - (s32)ph, 2, 0, MMD_STALK + 1, 0, 0, prio, MS_ROW);
+    if (!k)
+        return slot;
+    kk = k;
+    if (sp->right && (k == MMDL_DIAG_A || k == MMDL_DIAG_B))
+        kk = MMDL_DIAG_A + MMDL_DIAG_B - k;
+    for (n = 0; n < 4; n++) {
+        u32 fl = (u32)Q[n][2], hf = fl & 1, vf = (fl >> 1) & 1;
+        if (kk == MMDL_DIAG_A && n != 1 && n != 2)
+            continue;
+        if (kk == MMDL_DIAG_B && n != 0 && n != 3)
+            continue;
+        if (MMD_LEAF_RC[k][2] == 32) {
+            s32 x = ex + 32 * Q[n][0], y = ey + 32 * Q[n][1];
+            slot = put(slot, x, y + (vf ? 16 : 0), 1, 2, MMD_LEAF, hf, vf, prio, MS_ROW);
+            slot = put(slot, x, y + (vf ? 0 : 16), 1, 2, MMD_LEAF + 4, hf, vf, prio, MS_ROW);
+        } else {
+            slot = put(slot, ex + 16 * Q[n][0], ey + 16 * Q[n][1], 0, 1, MMD_LEAF, hf, vf, prio, MS_ROW);
+        }
+    }
+    return slot;
+}
+
+/* m12 12: its blue soul's picture: Flying Armor's 32 x 32 armour in front of it (combat.c armor_draw: its two cells by
+ * turns every 10 frames held, at its body's top-left + 4 px, or + 28 px facing left, 1 px higher on the second cell);
+ * Buer's two 16 x 16 wheels about their centres (combat.c sc_draw). Buer's flames are not drawn for the mirror. */
+static u32 armor_cell(void)
+{
+    return M.armorAge ? ((M.armorAge - 1u) / 10) & 1 : 0;
+}
+static u32 armor_draw(u32 slot, s32 bx, s32 by, u32 left, u32 prio)
+{
+    s32 x = bx + (left ? 28 : 4), y = by - 1 - (s32)armor_cell();
+    if (!M.armorOn || M.blue != BLUE_FLYING_ARMOR)
+        return slot;
+    slot = put(slot, x, y, 1, 2, MB_TILE, left, 0, prio, MB_ROW);
+    return put(slot, x, y + 16, 1, 2, MB_TILE + 4, left, 0, prio, MB_ROW);
+}
+static u32 wheels_draw(u32 slot, u32 prio)
+{
+    u32 k;
+    if (!M.buOn || M.blue != BLUE_BUER)
+        return slot;
+    for (k = 0; k < 2; k++)
+        slot = put(slot, (M.buWx[k] >> 2) - (sa_gBg1XPosition >> 2) - 8, (M.buWy[k] >> 2) - (sa_gBg1YPosition >> 2) - 8,
+                   0, 1, MB_TILE, 0, 0, prio, MB_ROW);
+    return slot;
+}
+
 u32 mirror_draw(u32 slot, u32 prio)
 {
     volatile u8 *s;
@@ -1506,13 +2063,18 @@ u32 mirror_draw(u32 slot, u32 prio)
     left = !M.right;
     x = (M.x >> 10) - (sa_gBg1XPosition >> 2) - 32;
     y = (M.y >> 10) - (sa_gBg1YPosition >> 2) + 2 - 64 + SOMA_FEET_DROP;
-    if (!kneel)
+    M.mdLeaf = 0;                       /* m12 12: set again below while a Mandragora shows (the VBlank's copy) */
+    if (!kneel) {
         slot = draw_weapon(slot, x, y, left, prio);
+        slot = armor_draw(slot, x, y, left, prio);      /* m12 12 */
+    }
     for (k = 0; k < 4 && slot + 2 <= 128; k++) {
         u32 ta = BODY_TILE + 8 * (u32)k;
         slot = put(slot, x + (left ? 32 : 0), y + 16 * k, 1, 2, ta, left, 0, prio, BODY_ROW);
         slot = put(slot, x + (left ? 0 : 32), y + 16 * k, 1, 2, ta + 4, left, 0, prio, BODY_ROW);
     }
+    if (!kneel)
+        slot = wheels_draw(slot, prio);                 /* m12 12 */
     if (MH.soulOut && !kneel) {
         u32 kk;
         own_begin();
@@ -1522,6 +2084,10 @@ u32 mirror_draw(u32 slot, u32 prio)
                 continue;
             if (sp->on == SP_FLY || sp->on == SP_STUCK_ON)
                 slot = spear_draw(kk, sp, slot, prio);
+            else if (sp->on == SL_ON_M)
+                slot = slime_draw(kk, sp, slot, prio);  /* m12 12 */
+            else if (sp->on == MD_ON_M)
+                slot = md_draw(sp, slot, prio);         /* m12 12 */
             else
                 slot = souls_red_draw(kk, M.sp, slot, prio);
         }
@@ -1553,6 +2119,63 @@ static u16 blend(u16 c, u16 to, u32 k)
         out |= (u32)(a + (((b - a) * (s32)k) >> 5)) << sh;
     }
     return (u16)out;
+}
+
+/* DMA 3, words (as the body's rows) */
+static void dma32(const void *src, volatile void *dst, u32 words)
+{
+    *(volatile u32 *)0x040000D4 = (u32)src;
+    *(volatile u32 *)0x040000D8 = (u32)dst;
+    *(volatile u32 *)0x040000DC = 0x84000000u | words;
+}
+
+/* m12 12: the tiles and colours of its own pictures: the Slime's six cells or Mandragora's leaf and stalk (OBJ 0x300 on,
+ * row 11), Buer's wheel cell of the frame (combat.c: the sheet's 8 cells, 4 frames each) or the armour's cell (OBJ 0x240
+ * on, row 9). */
+static void own_transfer(void)
+{
+    u32 r, i, k, slime = 0, md = 0;
+    for (k = 4; k < 6; k++) {
+        slime |= M.sp[k].on == SL_ON_M;
+        md |= M.sp[k].on == MD_ON_M;
+    }
+    if (slime) {
+        static const u16 CELLS[6][2] = { {0x000, MSL_TILE}, {0x020, MSL_TILE + 1}, {0x200, MSL_TILE + 32},
+                                         {0x220, MSL_TILE + 33}, {0x400, MSLT_TILE}, {0x420, MSLT_TILE + 32} };
+        for (r = 0; r < 6; r++)
+            dma32(sa_aria_slime_tile + CELLS[r][0], VRAM_OBJ + CELLS[r][1] * 8, 8);
+        for (i = 0; i < 16; i++)
+            PAL_OBJ[MS_ROW * 16 + i] = sa_aria_slime_palette[i];
+    } else if (md && M.mdLeaf) {
+        u32 lk = M.mdLeaf < 8 ? M.mdLeaf : 1, n = MMD_LEAF_RC[lk][2] / 8;
+        for (r = 0; r < n; r++)
+            dma32(sa_aria_mandragora_sheet + (MMD_LEAF_RC[lk][0] + r) * 0x200 + MMD_LEAF_RC[lk][1] * 0x20,
+                  VRAM_OBJ + (MMD_LEAF + (r & 2) * 2 + 32 * (r & 1)) * 8, n * 8);
+        for (r = 0; r < 2; r++) {
+            dma32(sa_aria_mandragora_sheet + (2 + r) * 0x200 + 9 * 0x20, VRAM_OBJ + (MMD_STALK + 32 * r) * 8, 8);
+            dma32(sa_aria_mandragora_sheet + (2 + r) * 0x200 + 8 * 0x20, VRAM_OBJ + (MMD_STALK + 1 + 32 * r) * 8, 8);
+        }
+        for (i = 0; i < 16; i++)
+            PAL_OBJ[MS_ROW * 16 + i] = sa_aria_mandragora_palette[i];
+    }
+    if (M.buOn && M.blue == BLUE_BUER) {
+        const u8 *cell = sa_aria_buer_sheet + 0x40 * ((M.buAge ? M.buAge - 1u : 0u) / 4 & 7);
+        for (r = 0; r < 2; r++)
+            dma32(cell + r * 0x200, VRAM_OBJ + (MB_TILE + 32 * r) * 8, 16);
+        for (i = 0; i < 16; i++)
+            PAL_OBJ[MB_ROW * 16 + i] = sa_aria_buer_palette[i];
+        M.blueCell = 0xFF;
+    } else if (M.armorOn && M.blue == BLUE_FLYING_ARMOR) {
+        u32 c = armor_cell();
+        const u8 *src = sa_aria_armor_sheet + c * 0x80;
+        if (M.blueCell != c || VRAM_OBJ[MB_TILE * 8] != ((const u32 *)src)[0]) {
+            for (r = 0; r < 4; r++)
+                dma32(src + r * 0x200, VRAM_OBJ + (MB_TILE + (r & 2) * 2 + 32 * (r & 1)) * 8, 32);
+            M.blueCell = (u8)c;
+        }
+        for (i = 0; i < 16; i++)
+            PAL_OBJ[MB_ROW * 16 + i] = sa_aria_armor_palette[i];
+    }
 }
 
 void mirror_transfer(void)
@@ -1601,7 +2224,9 @@ void mirror_transfer(void)
             c = blend(c, 0x7FFF, MH.flash > 20 ? 20 : MH.flash);
         PAL_OBJ[BODY_ROW * 16 + i] = c;
     }
-    if (MH.soulOut && MH.on == 1 && !sc_spear_active()) {
+    if (MH.on == 1)
+        own_transfer();                 /* m12 12 */
+    if (MH.shared && MH.on == 1 && !sc_spear_active()) {
         if (M.red == SOUL_WINGED_SKELETON) {
             for (r = 0; r < 2; r++)
                 for (i = 0; i < 4 * 8; i++)

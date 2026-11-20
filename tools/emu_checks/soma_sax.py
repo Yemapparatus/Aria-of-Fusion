@@ -25,6 +25,10 @@ soma-sax   His red soul is the start's (the Winged Skeleton's spear: the mirror'
   swing     He stands; the mirror walks to him and swings: his HP falls by what Fusion's own path charged (life.c
             struct Life: a hit counted, +2 the raw figure = the mirror's ATK, +4 the cost = 2 x ATK - DEF, Aria's
             DamagePlayer on the boss scale), and the mirror's count of swing hits is 1.
+  sounds    (m12 12) Its first song (as it came) was his jump's, 185; on the frame its next swing begins, Fusion's track
+            group 5 (the SA-X's own: sound entry 600's group in the image is 5) plays the mirror's header copy
+            (struct Mir +0x1D0), whose track pointers are the Broadsword's swing song's (Aria's record +0x18, the
+            header from Aria's song table in the image), and the newest song it started is that one.
   soul      He keeps away from it; it throws its spear: his HP falls by 2 x the soul's figure - DEF, the figure Aria's
             (STR x 45 / 10 + INT / 4 + 6 x 45) / 16 for the mirror's STR and INT.
   fight     His HP set to 9999; the SA-X's health set to three of his swings (his ATK / BOSS_DMG_OUT_K each). He faces it
@@ -46,11 +50,31 @@ soma-sax-souls   The same start with his red soul poked to the Skeleton (byte 3,
   soul      It throws the Skeleton's bone through lane O's own code (souls.c souls_red_begin and _step on the mirror's slot,
             struct Mh +0 the owner while they run): a slot of the mirror's holds lane O's kind; his HP falls by
             2 x figure - DEF (the Skeleton's multiplier from Aria's record); his own slots threw nothing.
+soma-sax-slime   (m12 12) The same start, his red soul the Slime (32), his blue soul Buer (4), he at the arena's left end:
+  appear    The mirror's souls are 32 and 4.
+  buer      Near him its wheels come out: radius 28 reached, two entries from OBJ 0x240 with row 9; a wheel hurts him
+            through Fusion's path with Aria's figure for Buer's touch, 12 + (12 >> 3) x (INT >> 1), cost 2 x fig - DEF.
+  slime     It throws its Slime (slot on 0xE3): its steps 3 px a frame (12 Fusion sub-pixels, the median), drawn from OBJ
+            0x300/0x301 with row 11; it hurts him with Aria's figure for the Slime's multiplier.
+  axe       (for the integration's reds_owner switch) His red soul and the mirror's poked to Axe Armor (5), the mirror's
+            slots emptied and MP filled: it throws reds.c's axe (a slot holds K_AXE 0x14), which hurts him with Aria's
+            figure for Axe Armor's multiplier (his invincibility held at 0).
+soma-sax-mandragora   (m12 12) The same start, his red soul Mandragora (38), blue soul Flying Armor (1), on the floor:
+  appear    The mirror's souls are 38 and 1.
+  armor     As it comes it falls far from him: Flying Armor holds its fall (floatFrames 10 or more, its vertical speed
+            growing by 8/1024 px a frame for 8 Fusion frames running: Aria's 1/128 px, m8 31), the armour drawn from
+            OBJ 0x240/0x244 with row 9.
+  mandragora  Near him it throws Mandragora (slot on 0xE4) for 50 MP (the lead's), drawn (its stalk, OBJ 0x30C/0x30D,
+            row 11); its scream hurts him once with Aria's figure for Mandragora's multiplier (his invincibility timer held
+            at 0 for the step, so that the one scream its MP allows is not lost to a swing's invincibility).
 Mutations (SOMA_SAX_MUTATE): old (SOMA_MUT_SAX_OLD: no mirror, Fusion's SA-X) fails appear; swing
 (SOMA_MUT_MIRROR_SWING) fails swing; soul (SOMA_MUT_MIRROR_SOUL) fails soul, in both; float (SOMA_MUT_MIRROR_FLOAT: the
 jump with a gravity of 1/8 px a frame per frame) fails moves; kneel (SOMA_MUT_MIRROR_NO_KNEEL: at 0 health it goes on)
 fails kneel and monster; blue (SOMA_MUT_MIRROR_NO_BLUE: no dash) fails blue; draw (SOMA_MUT_MIRROR_NO_DRAW: no
-entries of its own) fails drawn; figs (SOMA_MUT_MIRROR_FIGS: its hits worth Fusion's 99 for the SA-X) fails swing.
+entries of its own) fails drawn; figs (SOMA_MUT_MIRROR_FIGS: its hits worth Fusion's 99 for the SA-X) fails swing;
+silent (SOMA_MUT_MIRROR_SILENT) fails sounds; buer (SOMA_MUT_MIRROR_NO_BUER) fails buer; slime (SOMA_MUT_MIRROR_NO_SLIME)
+fails slime; soul fails slime and axe (soma-sax-slime); armor (SOMA_MUT_MIRROR_NO_ARMOR) fails armor; mandragora
+(SOMA_MUT_MIRROR_NO_MANDRAGORA) fails mandragora.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -84,10 +108,27 @@ FLOOR = (1100, 1855)
 FLOOR_FAR = (400, 1855)                 # soma-sax-souls: the arena's left end, far from where the mirror lands
 MUT = {"old": "SOMA_MUT_SAX_OLD", "swing": "SOMA_MUT_MIRROR_SWING", "soul": "SOMA_MUT_MIRROR_SOUL",
        "float": "SOMA_MUT_MIRROR_FLOAT", "kneel": "SOMA_MUT_MIRROR_NO_KNEEL", "blue": "SOMA_MUT_MIRROR_NO_BLUE",
-       "draw": "SOMA_MUT_MIRROR_NO_DRAW", "figs": "SOMA_MUT_MIRROR_FIGS"}
+       "draw": "SOMA_MUT_MIRROR_NO_DRAW", "figs": "SOMA_MUT_MIRROR_FIGS", "slime": "SOMA_MUT_MIRROR_NO_SLIME",
+       "mandragora": "SOMA_MUT_MIRROR_NO_MANDRAGORA", "buer": "SOMA_MUT_MIRROR_NO_BUER",
+       "armor": "SOMA_MUT_MIRROR_NO_ARMOR", "silent": "SOMA_MUT_MIRROR_SILENT"}
 GUARD = 0x030061C4                      # combat.c struct Guard: +1 his blue soul
 PANTHER = 3                             # Black Panther's equipped byte
 DASH = 16                               # soma.c DASH: 4 px a frame, in sub-pixels
+# m12 12: the Slime and Mandragora (combat.c's own red souls), Buer and Flying Armor, the mirror's sounds
+SLIME, MANDRAGORA = 32, 38              # their equipped bytes (combat.c SOUL_SLIME, SOUL_MANDRAGORA)
+BUER, FLYING_ARMOR = 4, 1               # combat.c SOUL_BUER, SOUL_FLYING_ARMOR
+SL_ON, MD_ON = 0xE3, 0xE4               # mirror.c SL_ON_M, MD_ON_M
+MD_COST = 50                            # the lead, 2026-11-20
+MS_TILE, MS_ROW, MB_TILE, MB_ROW = 0x300, 11, 0x240, 9      # mirror.c: its soul tiles and row, its blue soul's
+SND_COPY = MIR + 0x1D0                  # struct Mir +0x1D0: the header copy its songs are started from
+F_TRACKS = 0x080A8CDC                   # mf sMusicTrackDataRom (Fusion): 8 x 12 B, +0 the group's TrackData
+F_SOUND_ENTRIES = 0x080A8D3C            # mf sSoundDataEntries (sound/sound_entries.s, after it): 8 B, +4 u16 group
+SOUND_SA_X_WALK_FOOTSTEP = 600          # mf SOUND_SA_X_* 600-609
+A_SONGS = 0x0827CD38                    # cvaos gSongTable (sound.c sa_a_gSongTable): 8 B, +0 the header
+A_WEAPONS = 0x08505D3C                  # Aria's weapon records (sa_aria_weapons): 28 B, +0x18 u16 the swing's song
+SONG_JUMP = 185
+HERO_INV = 0x03001244 + 5               # mf gSamusData.invincibilityTimer
+AXE, K_AXE = 5, 0x14                    # Axe Armor's equipped byte; reds.c K_AXE (a reds.c kind: lane O's owner record)
 
 
 def mh(t):
@@ -123,7 +164,7 @@ def blue_step(t, want, r):
 
 
 def mir(t):
-    m = bytes(t.mem(MIR, 0x190))
+    m = bytes(t.mem(MIR, 0x200))
     u16 = lambda o: m[o] | m[o + 1] << 8
     s32 = lambda o: struct.unpack_from("<i", m, o)[0]
     return {"magic": struct.unpack_from("<I", m, 0)[0], "weapon": m[4], "red": m[5], "state": m[0xB],
@@ -133,7 +174,13 @@ def mir(t):
             "swings": u16(0x50), "swingHits": u16(0x52), "throws": u16(0x54), "soulHits": u16(0x56),
             "jumps": u16(0x58), "hitsTaken": u16(0x5C), "lastFig": u16(0x60), "lastCost": u16(0x62),
             "pal": list(struct.unpack_from("<16H", m, 0x80)), "slots": [m[0x100 + 0x18 * k] for k in range(6)],
-            "refused": list(m[0xB6:0xBA]), "near": struct.unpack_from("<h", m, 0xBA)[0]}
+            "refused": list(m[0xB6:0xBA]), "near": struct.unpack_from("<h", m, 0xBA)[0], "blue": m[6],
+            "buOn": m[0x1E0], "buRad": m[0x1E1], "buHits": u16(0x1F8), "buStarts": u16(0x1FA), "armorOn": m[0xE2],
+            "armorAct": m[0xE3], "floatFrames": u16(0xE8), "sounds": u16(0xEC), "sndLost": u16(0xEE),
+            "sndIds": [u16(0xF0 + 2 * i) for i in range(4)], "mdHit": list(m[0xF8:0xFA]), "slimeThrows": u16(0xFC),
+            "mdThrows": u16(0xFE), "frames": u16(0x44),
+            "sp": [{"on": m[0x100 + 0x18 * k], "x": s32(0x104 + 0x18 * k) >> 8, "y": s32(0x108 + 0x18 * k) >> 8}
+                   for k in range(4, 6)]}
 
 
 def life(t):
@@ -227,6 +274,7 @@ def appear(t, want, r):
     if on is None:
         return False
     m = mir(t)
+    r["appear_sounds"] = {"sounds": m["sounds"], "first": m["sndIds"][1], "lost": m["sndLost"]}
     a, d, s, i = bal(t)
     r["mirror_set"] = {k: m[k] for k in ("weapon", "red", "atk", "def", "str", "intl", "mp", "mpMax", "reach")}
     r["his_bal"] = [a, d, s, i]
@@ -271,9 +319,11 @@ def moves(want, r):
     want(len(a) == 14 and a == b, "moves: the mirror's jump is not his: %r", r["moves"])
 
 
-def stand_until(t, want, r, key, frames, keep_away=False):
+def stand_until(t, want, r, key, frames, keep_away=False, each=None, vulnerable=False):
     """He stands (facing it); the mirror comes. keep_away: he walks away while it is nearer than 64 px. Returns the
-    frame the mirror's count `key` rose, with his HP and life.c's record around it."""
+    frame the mirror's count `key` rose, with his HP and life.c's record around it. each(t, m0, m1): after each frame,
+    with struct Mir before and after it (only frames Fusion's main loop ran). vulnerable: his invincibility timer is
+    held at 0 (each attack of the mirror's finds him open)."""
     m0 = mir(t)[key]
     for i in range(frames):
         s = sax(t)
@@ -282,10 +332,16 @@ def stand_until(t, want, r, key, frames, keep_away=False):
             dx = s["x"] - t.read(B.F_X, 16)
             if keep_away and abs(dx) < 64 * 4:
                 kk = "LEFT" if dx > 0 else "RIGHT"
+        if vulnerable:
+            t.write(HERO_INV, 8, 0)
         hp0, l0 = t.read(SOMA_HP, 16), life(t)
+        fc = t.read(F_FRAME8, 8) if each else 0
+        mb = mir(t) if each else None
         t.keys(kk)
         t.run(1)
         m = mir(t)
+        if each and t.read(F_FRAME8, 8) != fc:
+            each(t, mb, m)
         if m[key] > m0:
             t.keys("none")
             return {"after": i, "hp0": hp0, "hp1": t.read(SOMA_HP, 16), "life0": l0, "life1": life(t), "mir": {
@@ -304,6 +360,194 @@ def hit_ok(want, r, tag, res, fig, d):
          and res["life1"]["cost"] == cost and res["hp0"] - res["hp1"] == cost,
          "%s: not Fusion's path with the mirror's figure (raw %d, cost 2 x %d - %d = %d): %r",
          tag, fig, fig, d, cost, res)
+
+
+def addr(game, a):
+    import layout
+    return layout.load().to_combined(game, a)
+
+
+def group5(t):
+    """Fusion's track group 5 (the SA-X's own sounds): its TrackData, the header it plays, playing."""
+    tr = t.read(addr("fusion", F_TRACKS) + 12 * 5, 32)
+    return {"track": tr, "header": t.read(tr + 0x10, 32), "playing": bool(t.read(tr, 8) & 2)}
+
+
+def sounds(t, want, r):
+    """m12 12: its first song (at its coming) is his jump's; on the frame its next swing begins, Fusion's group 5 plays
+    the mirror's header copy (struct Mir +0x1D0), whose tracks are the weapon's swing song's (Aria's record +0x18, its
+    header from Aria's song table in the image); group 5 is the SA-X's own (sound entry 600's, read in the image)."""
+    grp = t.read(addr("fusion", F_SOUND_ENTRIES) + 8 * SOUND_SA_X_WALK_FOOTSTEP + 4, 16)
+    wid = t.read(addr("aria", A_WEAPONS) + 28 * BROADSWORD + 0x18, 16)
+    hdr = t.read(addr("aria", A_SONGS) + 8 * wid, 32)
+    n = t.read(hdr, 8)
+    tracks = bytes(t.mem(hdr + 8, 4 * n))
+    m0, seen = mir(t), None
+    for i in range(1500):
+        t.keys("none")
+        t.run(1)
+        m = mir(t)
+        if m["swings"] > m0["swings"]:
+            g = group5(t)
+            seen = {"after": i, "group5": g, "ids": m["sndIds"], "sounds": m["sounds"],
+                    "newest": m["sndIds"][m["sounds"] & 3], "copy_ok": bytes(t.mem(SND_COPY + 8, 4 * n)) == tracks,
+                    "lost": m["sndLost"]}
+            break
+    r["sounds"] = {"sa_x_group": grp, "swing_song": wid, "tracks": n, "at_appear": r.get("appear_sounds"),
+                   "swing": seen}
+    want(grp == 5, "sounds: the SA-X's sound entry 600 is not on group 5 in this image: %r", grp)
+    ap = r.get("appear_sounds") or {}
+    want(ap.get("sounds", 0) >= 1 and ap.get("first") == SONG_JUMP,
+         "sounds: the mirror's coming started no jump song (%d): %r", SONG_JUMP, ap)
+    want(seen is not None and seen["newest"] == wid and seen["group5"]["header"] == SND_COPY
+         and seen["group5"]["playing"] and seen["copy_ok"],
+         "sounds: the mirror's swing did not start the weapon's song %d on group 5 from its copy: %r", wid, seen)
+
+
+def oam_count(t, tiles, row):
+    return len([e for e in oam(t) if e["tile"] in tiles and e["pal"] == row])
+
+
+def buer(t, want, r):
+    """m12 12: Buer worn: the mirror puts its wheels out near him; they grow to 28 px and are drawn (OBJ 0x240, row 9,
+    two entries); a wheel hurts him through Fusion's path with Aria's figure for Buer's touch, 12 + 1 x INT / 2 (combat.c
+    blue_worth), 2 x figure - DEF."""
+    m = mir(t)
+    fig = 12 + (12 >> 3) * (m["intl"] >> 1)
+    seen = {"rad": 0, "wheels": 0}
+
+    def each(t, a, b):
+        seen["rad"] = max(seen["rad"], b["buRad"])
+        if b["buOn"]:
+            seen["wheels"] = max(seen["wheels"], oam_count(t, (MB_TILE,), MB_ROW))
+    t.write(SOMA_HP, 16, 9999)
+    res = stand_until(t, want, r, "buHits", 1500, each=each)
+    hit_ok(want, r, "buer", res, fig, m["def"])
+    m1 = mir(t)
+    r["buer_seen"] = dict(seen, starts=m1["buStarts"], blue=m1["blue"])
+    want(m1["blue"] == BUER and m1["buStarts"] >= 1 and seen["rad"] == 28 and seen["wheels"] >= 2,
+         "buer: the wheels did not come out at 28 px and drawn from OBJ 0x240 row 9: %r", r["buer_seen"])
+
+
+def slime(t, want, r):
+    """m12 12: the Slime worn: the mirror throws it (struct Mir slot on = 0xE3); it moves 3 px a frame (Aria's, combat.c
+    slime_step) and is drawn from OBJ 0x300/0x301 with row 11; it hurts him by Aria's figure for the Slime's multiplier,
+    2 x figure - DEF."""
+    m = mir(t)
+    mult = mult_of(t, SLIME)
+    fig = (m["str"] * mult // 10 + m["intl"] // 4 + mult * 6) // 16
+    seen = {"steps": [], "drawn": 0}
+
+    def each(t, a, b):
+        for k in range(2):
+            if a["sp"][k]["on"] == SL_ON and b["sp"][k]["on"] == SL_ON:
+                dx, dy = b["sp"][k]["x"] - a["sp"][k]["x"], b["sp"][k]["y"] - a["sp"][k]["y"]
+                if dx or dy:
+                    seen["steps"].append(round((dx * dx + dy * dy) ** 0.5, 2))
+        if any(sp["on"] == SL_ON for sp in b["sp"]):
+            seen["drawn"] = max(seen["drawn"], oam_count(t, (MS_TILE, MS_TILE + 1), MS_ROW))
+    t.write(SOMA_HP, 16, 9999)
+    res = stand_until(t, want, r, "soulHits", 2000, keep_away=True, each=each)
+    hit_ok(want, r, "slime", res, fig, m["def"])
+    st = sorted(seen["steps"])
+    med = st[len(st) // 2] if st else None
+    r["slime_seen"] = {"throws": mir(t)["slimeThrows"], "median_step": med, "steps": seen["steps"][:24],
+                       "drawn": seen["drawn"], "mult": mult}
+    want(mir(t)["slimeThrows"] >= 1 and med is not None and abs(med - 12) <= 0.5 and seen["drawn"] >= 1,
+         "slime: no Slime of the mirror's moving 3 px a frame (12 sub-px) drawn from OBJ 0x300 row 11: %r",
+         r["slime_seen"])
+
+
+def axe(t, want, r):
+    """Lane I's request (the integration's reds_owner switch: a reds.c kind thrown by the mirror had not run): his red
+    soul and the mirror's set to Axe Armor (5) mid-fight, the mirror's soul slots emptied and its MP filled (test
+    shortcuts: the slime step's Slimes and MP), and the two put on the arena's floor 50 px apart (wherever the slime
+    step left them); it throws its axe (a slot of the mirror's holds reds.c's K_AXE, 0x14), which hurts him by Aria's
+    figure for Axe Armor's multiplier, 2 x figure - DEF (his invincibility held at 0)."""
+    t.write(B.F_X, 16, FLOOR[0])
+    t.write(B.F_Y, 16, FLOOR[1])
+    t.write(MIR + 0xC, 32, (FLOOR[0] + 200) << 8)       # struct Mir x, y, vy (1/1024 px)
+    t.write(MIR + 0x10, 32, (FLOOR[1] + 1) << 8)
+    t.write(MIR + 0x18, 32, 0)
+    t.write(CMB + 5, 8, AXE)
+    t.write(MIR + 5, 8, AXE)
+    for k in (4, 5):
+        t.write(MIR + 0x100 + 0x18 * k, 8, 0)
+    m = mir(t)
+    t.write(MIR + 0x40, 16, m["mpMax"])
+    mult = mult_of(t, AXE)
+    fig = (m["str"] * mult // 10 + m["intl"] // 4 + mult * 6) // 16
+    kinds = set()
+
+    def each(t, a, b):
+        kinds.update(sp["on"] for sp in b["sp"] if sp["on"])
+    t.write(SOMA_HP, 16, 9999)
+    res = stand_until(t, want, r, "soulHits", 1500, keep_away=True, each=each, vulnerable=True)
+    hit_ok(want, r, "axe", res, fig, m["def"])
+    r["axe_seen"] = {"kinds": sorted(kinds), "mult": mult, "throws": mir(t)["throws"]}
+    want(K_AXE in kinds, "axe: no slot of the mirror's held reds.c's Axe Armor (0x14): %r", r["axe_seen"])
+
+
+def armor(t, want, r):
+    """m12 12: Flying Armor worn: falling far from him (more than 48 px) the mirror floats as he does with it (soma.c,
+    Aria's: 0.15625 px/f off the fall before the gravity): its fall grows by 1/128 px a frame (8 in 1/1024 px) frame
+    after frame, as m8 31 measured in Aria; the armour is drawn (OBJ 0x240, 0x244 with row 9)."""
+    rows, drawn = [], 0
+    for i in range(600):
+        fc = t.read(F_FRAME8, 8)
+        t.run(1)
+        if t.read(F_FRAME8, 8) == fc:
+            continue
+        m = mir(t)
+        if m["armorOn"]:
+            drawn = max(drawn, oam_count(t, (MB_TILE, MB_TILE + 4), MB_ROW))
+        rows.append((m["vy"], m["armorAct"]))
+        if m["grounded"] and len(rows) > 10:
+            break
+    incs = [b[0] - a[0] for a, b in zip(rows, rows[1:]) if a[1] and b[1]]
+    run = best = 0
+    for d in incs:
+        run = run + 1 if d == 8 else 0
+        best = max(best, run)
+    m = mir(t)
+    r["armor"] = {"float_frames": m["floatFrames"], "run_of_8": best, "incs": incs[:40], "drawn": drawn,
+                  "blue": m["blue"]}
+    want(m["blue"] == FLYING_ARMOR and m["floatFrames"] >= 10 and best >= 8 and drawn >= 2,
+         "armor: the mirror's fall did not float as his (1/128 px a frame more, 8 frames running) with the armour "
+         "drawn: %r", r["armor"])
+
+
+def mandragora(t, want, r):
+    """m12 12: Mandragora worn: near him the mirror throws it (slot on = 0xE4) for 50 MP (the lead's, 2026-11-20); its
+    picture is drawn (its stalk, OBJ 0x30C, row 11); its scream hurts him once by Aria's figure for Mandragora's
+    multiplier, 2 x figure - DEF. His invincibility timer is held at 0 meanwhile: the mirror has MP for one scream in
+    the step, and a swing's hit just before it would otherwise leave him invincible through its 28 frames."""
+    m = mir(t)
+    mult = mult_of(t, MANDRAGORA)
+    fig = (m["str"] * mult // 10 + m["intl"] // 4 + mult * 6) // 16
+    seen = {"cost": None, "drawn": 0, "trace": []}
+
+    def each(t, a, b):
+        if len(seen["trace"]) < 64 and b["frames"] % 8 == 0:
+            seen["trace"].append((b["x"], b["y"], b["vy"], b["grounded"], b["state"], b["armorAct"]))
+        if b["mdThrows"] > a["mdThrows"] and seen["cost"] is None:
+            seen["cost"] = a["mp"] - b["mp"]
+        if any(sp["on"] == MD_ON for sp in b["sp"]):
+            seen["drawn"] = max(seen["drawn"], oam_count(t, (MS_TILE + 12, MS_TILE + 13), MS_ROW))
+    t.write(SOMA_HP, 16, 9999)
+    res = stand_until(t, want, r, "soulHits", 1500, each=each, vulnerable=True)
+    hit_ok(want, r, "mandragora", res, fig, m["def"])
+    for i in range(16):                 # (the scream hurts on its first frames; its picture shows from the next)
+        a = mir(t)
+        t.run(1)
+        each(t, a, mir(t))
+    m1 = mir(t)
+    r["mandragora_seen"] = dict(seen, throws=m1["mdThrows"], mult=mult, mp=[m["mp"], m1["mp"]],
+                                refused=m1["refused"], mirror_xy=[m1["x"], m1["y"]], state=m1["state"],
+                                his_xy=[t.read(B.F_X, 16), t.read(B.F_Y, 16)], swings=m1["swings"])
+    want(mir(t)["mdThrows"] >= 1 and seen["cost"] == MD_COST and seen["drawn"] >= 2,
+         "mandragora: no Mandragora of the mirror's for 50 MP drawn from OBJ 0x30C row 11: %r",
+         {k: v for k, v in r["mandragora_seen"].items() if k != "trace"})
 
 
 def fight(t, want, r):
@@ -408,7 +652,7 @@ def corex(t, want, r, out):
     want(done is not None, "corex: the monster did not become the Ice Beam Core-X: %r", B.sprites(t))
 
 
-def run(check, souls=False):
+def run(check, souls=False, kind=None):
     if C.base_unavailable("mars"):
         return C.base_unavailable("mars")
     out = C.out_dir(check)
@@ -418,7 +662,8 @@ def run(check, souls=False):
     opts.update(dict(start_arrival_samus=sm["start_arrival_samus"], start_arrival_soma=sm["start_arrival_soma"],
                      samus_mode=True, samus_pickups="seeds/samus-pickups.json"))
     defines = {MUT[mut]: 1} if mut in MUT else None
-    img, _ = C.build_variant("soma-sax" + ("-mut-" + mut if defines else ""), units="all", front_end=True,
+    # (each check its own image folder: build_variant rebuilds in place, and the suite runs these checks at once)
+    img, _ = C.build_variant(check + ("-mut-" + mut if defines else ""), units="all", front_end=True,
                              hero_screen=True, hero_units=True, links=sm["links"], defines=defines, **opts)
     res, problems = {"mutation": mut or None}, []
 
@@ -430,11 +675,24 @@ def run(check, souls=False):
     P = []
     p = AP.Play(t, P)
     try:
-        to_fight(t, p, P, want, res, red=SKELETON if souls else None, blue=PANTHER if souls else None,
-                 floor=FLOOR_FAR if souls else FLOOR)
+        red, blue = {"slime": (SLIME, BUER), "mandragora": (MANDRAGORA, FLYING_ARMOR)}.get(
+            kind, (SKELETON, PANTHER) if souls else (None, None))
+        to_fight(t, p, P, want, res, red=red, blue=blue,
+                 floor=FLOOR_FAR if souls or kind == "slime" else FLOOR)
         if not problems and appear(t, want, res):
             a, d, s_, i_ = bal(t)
-            if souls:
+            if kind:
+                m = mir(t)
+                want(m["red"] == red and m["blue"] == blue, "appear: the mirror's souls are not %d, %d: %r", red,
+                     blue, {k: m[k] for k in ("red", "blue")})
+                if kind == "slime":
+                    buer(t, want, res)
+                    slime(t, want, res)
+                    axe(t, want, res)
+                else:
+                    armor(t, want, res)
+                    mandragora(t, want, res)
+            elif souls:
                 blue_step(t, want, res)
                 rec = res.get("mirror_set", {})
                 want(rec.get("red") == SKELETON, "appear: the mirror's red soul is not the Skeleton: %r", rec)
@@ -455,6 +713,7 @@ def run(check, souls=False):
                 t.write(SOMA_HP, 16, 9999)
                 m = mir(t)
                 hit_ok(want, res, "swing", stand_until(t, want, res, "swingHits", 1500), m["atk"], m["def"])
+                sounds(t, want, res)
                 fig = (m["str"] * 45 // 10 + m["intl"] // 4 + 45 * 6) // 16
                 hit_ok(want, res, "soul", stand_until(t, want, res, "soulHits", 2000, keep_away=True), fig,
                        m["def"])
@@ -489,4 +748,13 @@ def soma_sax_souls(check="soma-sax-souls"):
     return run(check, souls=True)
 
 
-CHECKS = {"soma-sax": soma_sax, "soma-sax-souls": soma_sax_souls}
+def soma_sax_slime(check="soma-sax-slime"):
+    return run(check, kind="slime")
+
+
+def soma_sax_mandragora(check="soma-sax-mandragora"):
+    return run(check, kind="mandragora")
+
+
+CHECKS = {"soma-sax": soma_sax, "soma-sax-souls": soma_sax_souls, "soma-sax-slime": soma_sax_slime,
+          "soma-sax-mandragora": soma_sax_mandragora}
