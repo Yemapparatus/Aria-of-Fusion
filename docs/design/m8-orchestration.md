@@ -528,3 +528,17 @@ classifier, so it is the lead's to set in Settings.
   - The mirror throwing **Catoblepas**: should it freeze or petrify him, slow him, or only hurt?
   - **Alura Une and Persephone** for the mirror: should the SA-X heal, and on what scale?
   - **Giant Ghost** for the mirror: a picture only, or should its body hurt him?
+- **Lane E (76f0a46, `m8-soma-engine-r6.md`):** measured in Aria: an air throw ends on the landing frame and from that
+  frame every key acts; **Aria has no landing lag after an air throw**. The lag the lead met was the station's (its air
+  throw ran on as a ground throw after landing). Built as Aria: the throw ends on landing, the air throw shows pose 49,
+  round 5's ground-throw cancel removed; Mandragora thrown from the crouch in a one-block tunnel; lane O2's pose hook
+  adopted; Aria's player-1 songs now play (the Gladiator's 0x15F among them; Skull Millione's 0xC9 always played). For
+  the lead:
+  - From the landing frame he can back-dash, and also swing, jump or walk, as in Aria. Did the lead mean only the
+    back-dash should cut what is left of the throw (a rule over Aria's)?
+  - In a one-block tunnel only Mandragora is thrown from the crouch (the soul the lead named); other red souls do Aria's
+    crouched swing there. Every red soul too?
+  - **Readings to judge in play:** in the tunnel he keeps his crouch pose and Mandragora appears 12 px over his feet,
+    not 26; DOWN+UP+B is the crouched swing; player-1 songs share a group with his swing sound and can cut each other;
+    the Gladiator's landing song needs a contact faster than 0.5 px a frame.
+  - Not built: the SA-X's Soma still shows pose 22 for its air throw and throws on after landing (`mirror.c`).
