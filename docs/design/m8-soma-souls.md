@@ -2104,4 +2104,22 @@ red souls while it is out (none are free while he plays, `m3-heroes.md` 6).
 Werejaguar, Weretiger and Balore (Aria moves him: his own pose and speed, through `UseSoul`, `sub_08019478`, by the
 record's use type: Weretiger -3.5 up, Werejaguar 3 px forward less 0.25 a frame, Balore a lunge of 4 px at its pose's
 third key frame; 16, 16 and 50 frames of invincibility; their pictures on him, ended when he leaves the pose), the
-blasts' explosion graphics, the Killer Fish's swim, Killer Doll.
+blasts' explosion graphics, the Killer Fish's swim (Killer Doll: 40.27).
+
+### 40.27 Killer Doll (canister 23; its throw built, its drawing of the enemies for the lead)
+
+Aria (`SkillKillerDollUse` 0x08024F38, decompiled; measured): cost 20, 1 at once, multiplier 0, element 0. A doll
+(entry 6, animation 0 or 1 by chance, looped) made 8 px in front and 16 px up, 1.5 px a frame forward and -2.5 up; each
+frame it moves, then 0.125 down more (to 8); falling, the pixel below it in a block puts it on that block's top row
+(measured at rest 1 px below his feet) and its speed across loses 1/4 px a frame there (1/256 in the air); rising, a
+block 32 px above stops it; a block 8 px before it at 16 px up puts it back and sends it back at half its speed; 180
+frames, then 30 blinking, gone; more than 24 px off the screen it goes; song 0xE5. **It has no box** (no hit is set up:
+read): it hurts nothing. Its effect: the enemies' target (`gEwramData + 0x13168`) is the doll while it is out, so Aria's
+enemies go for it (40.2; read in the routine and the shared enemy helpers). Measured thrown left: (-9.75, -18.5) from his
+exact place on frame 0, at rest (-68.191, 1) from frame 78, blinking from 180.
+
+On the station (`kd_*`, kind 0x39; VERIFIED by `soma-reds5c`'s session, check `soma-reds5e` K on both bases, on a whole
+floor): its flight Aria's arithmetic (its measured places on frames 0 and 1), at rest on the floor's top row, blinking
+from 180, gone after 209 (as read: 30 frames; Aria measured to 199); the sprite on its path not hurt; 0xE5. **Not built:
+its drawing of the enemies** (the lead's choice, 40.2: which sprites' AIs see the doll's place as Samus's). Mutation
+`kdfloat` (`REDS_MUT_KD_FLOAT`).

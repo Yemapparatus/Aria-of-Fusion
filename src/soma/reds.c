@@ -2792,7 +2792,7 @@ static u32 knife_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32
 #define K_MANEATER 0x2C
 #define K_UKOBACK 0x2D
 #define K_FISHH 0x2E                                     /* Fish Head */
-#define K_O4_LAST 0x38                                   /* (to Disc Armor, 0x38: below) */
+#define K_O4_LAST 0x39                                   /* (to Killer Doll, 0x39: below) */
 #define O4_VY(w) ((s32)(s16)((u32)(w) & 0xFFFF) << 2)   /* in 1/1024 px a frame */
 #define O4_D(w) ((u32)(w) >> 16 & 0xFF)
 #define O4_ST(w) ((u32)(w) >> 24 & 15)
@@ -4164,6 +4164,93 @@ static void disc_step(u32 k, volatile struct Spear *sp)
     sp->vy = (s32)o4_pack(0, d ? d - 1 : 0, d ? 1 : 2, 0);
 }
 
+/* ---- Killer Doll (canister 23; cvaos SkillKillerDollUse 0x08024F38, decompiled; measured) ----
+ * A doll (soul graphics entry 6, animation 0 or 1 by chance, looped) made 8 px in front and 16 px up, 1.5 px a frame
+ * forward and -2.5 up; each frame it moves, then 0.125 down more (capped at 8); falling, the pixel below it in a block
+ * puts it on that block's top row (its y there, measured 1 px below his feet) and stops its fall; rising, a block 32 px
+ * above it stops its rise; a block 8 px before it at 16 px up puts it back out and sends it back at half its speed; its
+ * speed across 1/256 px a frame less each frame, 1/4 on a floor; 180 frames, then 30 blinking, then gone; more than 24
+ * px off the screen it goes; song 0xE5. **No box: it hurts nothing** (read: no hit set up), as Aria's. Its effect, the
+ * enemies' target made the doll (gEwramData + 0x13168: a decoy), is **not built**: the lead's choice (40.2).
+ * Measured thrown left: (-9.75, -18.5) from his exact place on frame 0, (-11.246, -20.875) on 1, at rest (-68.191, 1)
+ * from frame 78; its blink from 180. vy bits 0-15 its vertical speed, 16-23 its count, 24-27 its state (1, 2 blinking),
+ * bit 29 its animation; SIDE_FRAMES_P(k) its speed across (16.16, signed). */
+#define K_KDOLL 0x39
+#define KD_GFX 6
+#define KD_FRONT 8
+#define KD_UP 16
+#define KD_VX 0x18000                                    /* 16.16 */
+#define KD_VY0 (-2560)
+#define KD_G 128
+#define KD_LIFE 180
+#define KD_BLINK 30
+#define KD_MARGIN 24
+#define SND_KD 0xE5
+extern void soma_a_red_kdoll_use(void);                  /* cvaos SkillKillerDollUse */
+
+static void kd_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    u32 k = (u32)(sp - sp0_of());
+    sp->x = sp->dx = hx + (sp->right ? PX(KD_FRONT) : -PX(KD_FRONT));
+    sp->y = hy - PX(KD_UP);
+    sp->dy = -1;
+    sp->vy = (s32)(o4_pack(KD_VY0, KD_LIFE, 1, 0) | ((chance(41) & 1) ? O4_F1 : 0));
+    SIDE_FRAMES_P(k)[0] = (u32)(sp->right ? KD_VX : -KD_VX);
+    soma_snd_soul(SND_KD, 1);
+}
+
+static void kd_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = O4_ST(w), d = O4_D(w), fl = w & O4_F1;
+    s32 vy = O4_VY(w), v = (s32)SIDE_FRAMES_P(k)[0], x, y, fr = 0x100;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        sp->x += v >> 6;
+        sp->y += vy;
+        vy += KD_G;
+        if (vy > TH_CAP)
+            vy = TH_CAP;
+        x = sp->x >> 10;
+        y = sp->y >> 10;
+#ifndef REDS_MUT_KD_FLOAT       /* the soma-reds5e check's breakage: the doll meets no floor */
+        if (vy >= 0 && solid_px(x, y + 1)) {
+            sp->y = (sp->y & 1023) | PX((y + 1) & ~15);     /* (on the block's top row: Aria's y there, measured) */
+            vy = 0;
+            fr = 0x4000;
+        } else if (vy < 0 && solid_px(x, y - 32)) {
+            sp->y += PX(16 - ((y - 32) & 15));
+            vy = 0;
+        }
+#endif
+        if (v && solid_px(v > 0 ? x + 8 : x - 8, y - 16)) {
+            s32 px = v > 0 ? x + 8 : x - 8;
+            sp->x += PX(v > 0 ? (px & ~15) - 1 - px : (px | 15) + 1 - px);
+            v = -(v >> 1);
+        }
+        v = v > 0 ? (v > fr ? v - fr : 0) : (v < -fr ? v + fr : 0);
+        SIDE_FRAMES_P(k)[0] = (u32)v;
+        if (d)
+            d--;
+        else {
+            st = 2;
+            d = KD_BLINK - 1;                       /* (measured: 29 on its first blinking frame) */
+        }
+    } else {
+        if (d == 0) {
+            sp->on = 0;
+            return;
+        }
+        d--;
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, KD_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    sp->vy = (s32)(o4_pack(vy, d, st, 0) | fl);
+}
+
 /* A frame of one 32 x 32 part, turned by a (0x10000 a turn) and scaled by (sx, sy) (16.16), as two 32 x 16 halves of one
  * matrix (as the flame's, flame_draw), double size when a scale is over 1; Aria's matrix for an angle and a scale
  * (sub_0803E058; the scale's 0x10000 / (scale >> 8), as Kyoma Demon's); mirrored when left (pa, pb negated). */
@@ -4363,6 +4450,11 @@ static u32 o4_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 sl
             for (n = 1; n <= 3 && cs > 0; n += 2)      /* the chain: a quarter and three quarters of the way */
                 slot = o4_rot32(pl, spr, DISC_CHAIN, px + (((sx - px) * n) >> 2), py + (((sy - py) * n) >> 2), (s32)a,
                                 cs, 0x10000, left, mslot((k + 1) % 6), slot, prio);
+        } else if (kind == K_KDOLL) {
+            const u8 *spr = sprite_of(KD_GFX);
+            if (st == 2 && !(O4_D(w) & 1))
+                continue;                           /* (blinking: measured shown on its first frame, then by turns) */
+            slot = frame_put(pl, spr, anim_loop(spr, (w & O4_F1) ? 1 : 0, sp->age), sx, sy, left, slot, prio);
         } else if (kind == K_CHRONO) {
             slot = o4_scaled(pl, sprite_of(CHR_GFX), o4_frame(k), sx, sy, (s32)(SIDE_FRAMES_P(k)[0] >> 24) << 12,
                              (s32)(SIDE_FRAMES_P(k)[0] >> 24) << 12, 0, k, slot, prio, 0);
@@ -4378,7 +4470,7 @@ static u32 o4_gfx(u32 kind)
            : kind == K_FISHH ? FH_GFX : kind == K_DRYAD ? DRYAD_GFX : kind == K_BIPHRON ? BIPH_GFX
            : kind == K_NEMESIS ? NEM_GFX : kind == K_KYOMA ? KYO_GFX : kind == K_CHRONO ? CHR_GFX
            : kind == K_MILLIONE ? MIL_GFX : kind == K_FLAMED ? FD_GFX : kind == K_MANTLE ? MANTLE_GFX
-           : kind == K_GLAD ? GLAD_GFX : DISC_GFX;
+           : kind == K_GLAD ? GLAD_GFX : kind == K_DISC ? DISC_GFX : KD_GFX;
 }
 
 static u32 o4_kind(u32 fn)
@@ -4417,6 +4509,8 @@ static u32 o4_kind(u32 fn)
         return K_GLAD;
     if (fn == ((u32)soma_a_red_disc_use | 1))
         return K_DISC;
+    if (fn == ((u32)soma_a_red_kdoll_use | 1))
+        return K_KDOLL;
     return 0;
 }
 
@@ -4456,6 +4550,8 @@ static void o4_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         glad_begin(sp, hx, hy);
     else if (kind == K_DISC)
         disc_begin(sp, hx, hy);
+    else if (kind == K_KDOLL)
+        kd_begin(sp, hx, hy);
 }
 
 static void o4_step(u32 k, volatile struct Spear *sp)
@@ -4495,6 +4591,8 @@ static void o4_step(u32 k, volatile struct Spear *sp)
         glad_step(k, sp);
     else if (kind == K_DISC)
         disc_step(k, sp);
+    else if (kind == K_KDOLL)
+        kd_step(k, sp);
     else
         sp->on = 0;
 }

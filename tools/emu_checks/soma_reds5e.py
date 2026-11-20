@@ -15,6 +15,9 @@ soma-reds5e      vanilla base; the soma-life image (hero units, hero-probe); som
   A  Disc Armor (40.24): about the point 24 px above his place, at trunc(60 sin(n 0x4EC)) px along a heading turning
      0x276 a frame from 0x6000 (thrown left): Aria's measured places on frames 1, 13 and 23 within 1/64 px, its matrix
      on frame 1 Aria's within 1%; out frames 0-26 (Aria's); the sprite on its arc hit once; 0xD4.
+  K  Killer Doll (40.27), on a whole floor: its flight Aria's arithmetic (its measured places on frames 0 and 1), at rest
+     on the floor's top row (Aria's, 1 px below his feet), blinking from 180, gone after 209; the sprite on its path not
+     hurt (Aria's doll has no box); 0xE5.
 soma-reds5e-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_REDS5E_MUTATE), each must make the check fail:
@@ -23,6 +26,7 @@ Mutations (SOMA_REDS5E_MUTATE), each must make the check fail:
   discstill   REDS_MUT_DISC_STILL: the disc stays at its point (A fails).
   milone      REDS_MUT_MIL_ONE: Skull Millione leaves one skull (S fails).
   mantlenobox REDS_MUT_MANTLE_NO_BOX: the Killer Mantle meets nothing (T fails).
+  kdfloat     REDS_MUT_KD_FLOAT: the Killer Doll meets no floor (K fails).
 """
 import json
 import os
@@ -34,7 +38,7 @@ from .soma_reds import sine16
 from .soma_reds5c import track, keep_at, floor_value, Cells, common, wait_still, session as session_c, GFX, SONG
 
 MUTS = {"fdone": "REDS_MUT_FD_ONE", "gladendless": "REDS_MUT_GLAD_ENDLESS", "discstill": "REDS_MUT_DISC_STILL",
-        "milone": "REDS_MUT_MIL_ONE", "mantlenobox": "REDS_MUT_MANTLE_NO_BOX"}
+        "milone": "REDS_MUT_MIL_ONE", "mantlenobox": "REDS_MUT_MANTLE_NO_BOX", "kdfloat": "REDS_MUT_KD_FLOAT"}
 MILLIONE, FLAMED, MANTLE, GLAD, DISC = 40, 44, 53, 42, 30
 K_MILLIONE, K_FLAMED, K_MANTLE, K_GLAD, K_DISC = 0x34, 0x35, 0x36, 0x37, 0x38
 GFX.update({MILLIONE: 7, FLAMED: 17, MANTLE: 26, GLAD: 24, DISC: 7})
@@ -238,7 +242,51 @@ def part_a(p, img, want):
     return r
 
 
-PARTS = [("S", part_s), ("L", part_l), ("T", part_t), ("G", part_g), ("A", part_a)]
+KDOLL, K_KDOLL = 51, 0x39
+GFX[KDOLL], SONG[KDOLL] = 6, 0xE5
+KD_ARIA = {0: (-9.5, -18.5), 1: (-10.996, -20.875)}       # relative to his whole pixel (Aria's exact + 0.25 in x)
+KD_BLINK, KD_LAST = 180, 209
+
+
+def part_k(p, img, want):
+    t = p.t
+    r = {}
+    hx, hy = him(t)
+    cells = Cells(t)
+    frow = (hy + 8) // 16
+    cells.put([(c, frow) for c in range((hx - 160) // 16, hx // 16 + 2)], floor_value(t))
+    cells.put([(c, frow - j) for c in range((hx - 160) // 16, (hx - 16) // 16) for j in (1, 2, 3)], 0)
+    tiles = {12: None}
+    _, _, mp0, rows = throw(p, KDOLL, 120, 214, keep_at(t, -30, -30), tiles_at=tiles)
+    cells.back()
+    common(p, img, want, "K", KDOLL, mp0, rows, tiles, K_KDOLL)
+    got = track(rows, K_KDOLL)
+    got = got.get(next(iter(got), None), {})
+    x, y, v, vy, bad = (hx - 8) * 1024, (hy - 16) * 1024, -0x18000, -2560, []
+    for f in range(30):
+        x += v >> 6
+        y += vy
+        vy = min(vy + 128, 8192)
+        v = min(v + 0x100, 0)
+        if f in got and (got[f]["x"], got[f]["y"]) != (x, y):
+            bad.append(f)
+        if f in KD_ARIA:
+            want(abs(x / 1024 - hx - KD_ARIA[f][0]) < 1 / 256 and abs(y / 1024 - hy - KD_ARIA[f][1]) < 1e-9,
+                 "K: the rule is not Aria's measured place on frame %d", f)
+    rest = got.get(KD_BLINK - 1)
+    blink = next((f for f, s in sorted(got.items()) if (s["vy"] >> 24 & 15) == 2), None)
+    r["K"] = {"bad": bad[:3], "rest_y": (rest["y"] >> 10) - frow * 16 if rest else None, "blink": blink,
+              "last": max(got, default=None), "dealt": [q["f"] for q in rows if q["hit"]]}
+    want(not bad, "K: its flight is not Aria's arithmetic: %r", bad[:3])
+    want(rest is not None and r["K"]["rest_y"] == 0, "K: not at rest on the floor's top row (Aria's): %r", r["K"])
+    want(blink == KD_BLINK and r["K"]["last"] == KD_LAST, "K: not blinking from %d and gone after %d: %r", KD_BLINK,
+         KD_LAST, r["K"])
+    want(not r["K"]["dealt"], "K: it hurt the sprite (Aria's doll has no box): %r", r["K"]["dealt"])
+    wait_still(t, 20)
+    return r
+
+
+PARTS = [("S", part_s), ("L", part_l), ("T", part_t), ("G", part_g), ("A", part_a), ("K", part_k)]
 
 
 def soma_reds5e(check="soma-reds5e", base=None):
