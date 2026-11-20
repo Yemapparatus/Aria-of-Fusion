@@ -664,7 +664,8 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 #else
     u8 need = WEAK_BEAM;
 #endif
-    extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);
+    extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);
+    extern void boss_turned(u32 slot);
     extern u32 boss_any_weapon(u32 slot);
     extern void boss_any_weapon_hit(void);
     extern void boss_not_weak(u32 slot);
@@ -703,7 +704,10 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 #endif
         /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
          * demo base has almost no time to spare in his heaviest swings) */
-        if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74) && boss_shielded((u32)i, l, r, t, b))
+        /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the
+         * swing acts on: its beam weakness, Mega-X's any-weapon rule, Milican's freeze) */
+        if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74)
+            && boss_shielded((u32)i, l, r, t, b, need | 0x100 | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
             continue;
         W.hitMask |= 1u << i;
         touched++;
@@ -725,6 +729,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
                 continue;
             }
             W.blocked++;
+            boss_turned((u32)i);            /* Lane R, round 5 (boss.c): it answers as to her shot it cannot hurt */
             if (!armour)
                 boss_not_weak((u32)i);      /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;

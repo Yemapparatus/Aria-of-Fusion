@@ -200,6 +200,10 @@ The interface is in the shared notes (`lane-R-elements.md`) and section 3. Lane 
 through `sc_red_hits`, `sc_stone_hits` and `sc_blue_box` with no call of their own; lane B's bosses through the rows;
 a boss path of its own calls `soma_el_worth` and `soma_el_bonus`. A blue soul whose entry in `BLUE_EL` is 0 and not
 measured (Big Golem, Devil, Manticore, Curly) should be measured with `aria_rule.py MODE=blue` when built.
+Since the second part (sections 8-11): `boss.c boss_shielded` takes the Fusion weakness bits the attack acts on (a
+path of another lane's own passes them; `attack_box` and `swing_hit` already do), `boss_turned` answers a sprite an
+attack cannot hurt, a Ripper is hurt only through `ON_SCREW`, and every hit sings (a check that wanted silence on a
+plain hit wants Aria's 164).
 
 ## 6. Other checks the table changed
 
@@ -239,3 +243,207 @@ moves them together:
 - Not done: Zazabi's fixed hit through the rule is not run in an emulator (no Zazabi fight in these checks; lane B's
   `soma-boss-zazabi` throws the spear, whose Slash meets nothing in Sector 2, and passes); the Handgun's halving (Aria's
   0x1000, not an element of the table) is not built. The test images are removed. Nobody has played it.
+
+## 8. What turns Samus's shots away turns his attacks away (the lead's notes of 2026-11-20)
+
+The lead, playing round 4's image (`00-lead-directives.md` 2026-11-20): "Arachnus's shell doesn't block attacks",
+"Stabilizer shells in Sector 1 don't block attacks", "The bulls in sector 1 don't block attacks like they are supposed
+to", "Nettori's plasma beam doesn't block attacks". The directive's Reading: where Fusion turns a beam or missile away
+(a sprite's immunity, a side, a shell), his swing, thrown weapons and souls are turned away the same way; the bulls are
+the Motos. Round 5's branches were read first (`git diff a5016ec..` of each lane's branch): none changed this.
+
+**Fusion's rule** (mf `projectile.c`, read; VERIFIED by reading): a shot meets the sprites it touches in draw order
+(`ProjectileCheckHittingSprite`: SpriteData +0x22, lower first, among sprites that exist, are not hidden, do not ignore
+projectiles and have health) and **every handler ends the shot at the first sprite it meets, whatever that sprite's
+weakness**; a sprite not weak to it takes nothing and gets the stun timer 2 (`ProjectileSetIsftForSolid`, also for a
+sprite solid for projectiles; one immune to projectiles gets nothing). A normal beam moves 0x18 sub-pixels a frame.
+The four things the lead named are such sprites, not armour (`sprite_data.c`, read; positions from their AI, read, and
+checked in RAM by the check below):
+
+| The lead's words | Fusion's sprite | What it is weak to | Where |
+|---|---|---|---|
+| Arachnus's shell | `SSPRITE_ARACHNUS_SHELL` 0x15, health 1 | nothing | on its back: 80 sub-pixels behind its middle, 160 tall; its body 128 |
+| the Sector 1 bulls (Reading: Motos) | `SSPRITE_MOTO_FRONT` 0x0B, health 6, drawn at 3 | charged beam, missiles, power bombs, screw, freezing; **not the plain beam** | 44 sub-pixels before the Moto (0x18, weak to the plain beam), as tall |
+| the stabilizer shells | the fan (`PSPRITE_ATMOSPHERIC_STABILIZER_1-5` 0x2C-0x30, health 1, drawn at 12) and its two covers (0x13, 0x23, 0x24) | nothing | around the X parasite (`..._PARASITE` 0x2B, weak to the charged beam and missiles), open on one side (right: 1, 3; left: 4, 5; down: 2) |
+| Nettori's plasma beam | `SSPRITE_NETTORI_PLASMA_BEAM` 0x53, health 1, drawn at 3 | nothing | travels from Nettori toward the hero, 104 wide, 56 tall |
+
+Fusion's sprites, `Bull` (0x6F) included, were placed by the census (`tools/spikes/soma-elements/census.py`): the Motos
+stand in Sector 1 rooms 7 and 12, the Bull only in Sector 6, so "the bulls in sector 1" are the Motos (VERIFIED by the
+census; the Reading holds).
+
+**Why his attacks passed:** the shield rule of `m8-soma-mode.md` 58 (`boss.c boss_shielded`, lane B's, built for
+B.O.X.'s leg covers) let only armour (solid for or immune to projectiles) hide what lies behind it. None of the four is
+armour.
+
+**Built** (`src/soma/boss.c` `boss_shielded`, `turns_away`, `boss_turned`; callers `soma.c swing_hit`, `combat.c
+attack_box`):
+- **A shield is any sprite the attack cannot act on**: armour as before, or a sprite with no Fusion weakness to the
+  attack (the caller passes the weakness bits it hurts or freezes; a red soul also Mega-X's any-weapon rule, his Screw
+  Attack its own bit). A sprite Fusion's shots pass is none (an X, pose 0x5B or more: `unk_84cac`), nor a gate's switch.
+  What the attack can hurt keeps Aria's rule: his blade passes through one enemy into the next (INFERRED to be wanted:
+  the lead named only things that turn shots away).
+- **The way is from him:** the box is taken back to his x, so a shield between him and a thrown soul's box hides what
+  the soul meets (a shot from him would have stopped there). INFERRED: a soul that flew round a shell (an arc, the
+  seeking souls) is still taken as flying from him.
+- **Shields together:** the hidden part (the target's part inside the box) is covered when every height of it is covered
+  by some shield nearer. The downward stabilizer needs this: its fan covers its parasite down to 32 sub-pixels under the
+  fan's middle, its lower cover from there (VERIFIED in the check: neither alone hides it).
+- **Draw order within a beam's step:** a shield that is not armour and leads the target by less than 0x18 hides it only
+  when it is not drawn behind it, as Fusion's loop meets both in one frame in draw order. So a beam Core-X's eye (drawn
+  at 3, 32 sub-pixels out of its shell toward the hero, 80 wide; the shell 128, drawn at 4: `beam_core_x.c`, read) is
+  reached at every angle, as Samus reaches it. Armour keeps the measured rule (nearer is enough).
+- **What answers:** a sprite his attack meets and cannot hurt now gets the stun timer 2, as from her shot (immune ones
+  nothing). That is how such a sprite answers in Fusion: Arachnus turns to face the hero when its shell's timer is set
+  while it walks (`arachnus.c ArachnusShell`), a Moto's front passes its timer to the Moto, which then sees the hero
+  (`moto.c`), toxic gas explodes when its timer reaches 1 (`toxic_gas.c`: his swing now sets it off, as her beam does).
+  INFERRED from the code read; only the shells' timers are checked.
+- Not built: Fusion's deflection spark (`ParticleSet` effect 7) where a shot is turned; his attack shows nothing there.
+  A thrown soul is not ended at a shell (Fusion's missile is): it flies on and hurts nothing behind the shell. The
+  plasma beam is 56 sub-pixels (14 px) tall: a blade taller than it reaches Nettori above or below it, as her shot at
+  that height would (the rule of lane B's B.O.X. covers).
+
+**Check** `soma-shells` (and `-mars-demo`; `tools/emu_checks/soma_shells.py`). In Sector 1's save room each sprite is put
+in Fusion's sprite RAM as its spawn leaves one (its own AI sets it up, its parts included) and held, every part at its
+own offset, at his blade's height (Durandal's first live box x 300-459, y 447-478 with him at x 288, feet 575;
+Claimh Solais's x 340-499, y 383-574; measured, `weapons.c`'s live box):
+- `moto`: its front toward him, Durandal (a plain beam to Fusion): the Moto and its front take nothing, the front hid
+  the Moto (struct El +0x18, +0x19 its slot) and answered (its timer); its back toward him: the Moto is hurt.
+- `arachnus`: its shell toward him: nothing, the shell hid it and answered; its front toward him: hurt (13).
+- `stabfan`, `stabopen`, `stabdown`: Claimh Solais (heavy: a charged beam) on the parasite of a stabilizer whose fan
+  faces him (nothing), one open toward him (hurt), one open downward from the side (nothing: the fan and the cover
+  together).
+- `plasma`: the beam between him and a Hornoad: Durandal and the Winged Skeleton's spear take nothing; without the beam
+  both hurt it.
+- `order`: the beam leading the Hornoad by 12 sub-pixels: the Hornoad drawn behind it (6) is hidden, drawn in front (2)
+  is hurt.
+Mutations (`SOMA_SHELLS_MUTATE`): `old` (`SOMA_MUT_SHELLS_OLD`, the rule of before: armour only, one shield, the box's
+own way) fails `moto`, `arachnus`, `stabfan`, `stabdown`, `plasma`, `order`; `one` (`SOMA_MUT_SHELLS_ONE`) fails
+`stabdown`; `noorder` (`SOMA_MUT_SHELLS_NO_ORDER`) fails `order`; `nostun` (`SOMA_MUT_SHELLS_NO_STUN`) fails `moto`,
+`arachnus` (and the Ripper's step below, whose wheels then meet it unanswered). VERIFIED: each run on this branch.
+
+## 9. The Ripper
+
+The lead: "Buer killed a Ripper, Rippers are supposed to be immune to everything except Screw Attack". Reading (the
+directive): only his Screw Attack, the Giant Ghost's body (the soul that breaks Screw Attack blocks), hurts a Ripper;
+what else Fusion lets act on a Ripper is kept.
+
+**Fusion** (`sprite_data.c`, read): the Ripper (0x88) has 1 health and two weaknesses, `WEAKNESS_SPEEDBOOSTER_SCREW_
+ATTACK` and `WEAKNESS_CAN_BE_FROZEN`: her beams and missiles do nothing to it, her Ice Beam and Ice Missile freeze it,
+and her screw attack, speed booster and shinespark kill it on touch (`ProjectileContactDamageHitSprite` reads the one
+bit for all three; `SpriteUtilCheckSamusDamagingPose`: screw attacking, shinesparking, or speed boosting). VERIFIED by
+reading.
+
+**Why it died:** since `m8-soma-mode.md` 60 his blue souls hurt "any sprite some weapon of Samus's can hurt" (any
+weakness bit from the charge beam to the screw attack), and the Ripper's one damage bit is the screw attack's.
+
+**Built** (`combat.c`): `attack_box` refuses a sprite whose only damage weakness is the speed booster and screw attack
+(the Ripper) to every attack but his Screw Attack (`ON_SCREW`): Buer, Black Panther, Shadow Knight, Catoblepas's cloud
+and the dive kick no longer hurt it (and, by section 8, it now turns them away as it turns her beam). Freezing is kept:
+Catoblepas, Cockatrice and Milican's Sword freeze it, not hurting it (the `soma-elements` `milican` step). While the
+Giant Ghost is out his body (the box the ghost already breaks Screw Attack blocks from, `ghost_body`) kills such a
+sprite on touch, as her screw attack does (`ghost_screw`: its health to 0 through Fusion's own damage call, his kill's
+experience; struct El +0x1A counts). Every other sprite keeps what it had: the Giant Ghost stays harmless to them, as
+the lead's reading of 2026-11-19 had it ("the Giant Ghost and the Giant Bat, which hurt nothing in Aria, stay
+harmless").
+
+**Question for the lead** (asked through the coordinating session; not chosen here): Fusion's Ripper also dies to her
+**speed booster** and shinespark (the same weakness bit). If Black Panther's dash is his speed booster (the logic and
+"Panther shouldn't work underwater" treat it so), should the dash also kill a Ripper? Built as the Reading says: no.
+
+**Check** `soma-shells` step `ripper`: a Ripper where Buer's wheels pass: its health never drops and it is not
+destroyed while the wheels meet it (they meet it: struct El +0x17 counts); the Giant Ghost out and the Ripper on his
+body: it is killed (El +0x1A is 1). Mutations: `ripper` (`SOMA_MUT_RIPPER_ANY`, any soul hurts it, as before) and
+`ghost` (`SOMA_MUT_GHOST_NO_SCREW`, his body kills nothing) each fail the step. VERIFIED.
+
+## 10. Damage scaling, measured
+
+The lead: "Damage scaling is very off, some things hit for 1dmg, some hit for way too much". Measured with
+`tools/spikes/soma-elements/damage_scale.py` (ROM figures at run time and the unit's own rules, each of which the
+`soma-balance`, `soma-redsouls` and `soma-fixes-1119c` checks measure in the emulator; the table is INFERRED from those
+verified rules and the ROMs' figures). His figures by Aria's level-up (`hero.c level_up`), in Casual Clothes:
+
+| Level | STR / CON / INT | DEF | swing, regular enemy (Knife, Short Sword, Durandal, Claimh Solais) | swing, boss | spear | Mandragora | Buer |
+|---|---|---|---|---|---|---|---|
+| 1 | 10 / 12 / 11 | 11 | 1.5, 1.8, 6.8, 10.9 | 7.5, 9.0, 34, 54.5 | 10.0 | 88 | 1.7 |
+| 10 | 19 / 21 / 20 | 15 | 2.4, 2.7, 7.7, 11.8 | 12, 13.5, 38.5, 59 | 11.4 | 100 | 2.2 |
+| 20 | 39 / 36 / 38 | 23 | 4.4, 4.7, 9.7, 13.8 | 22, 23.5, 48.5, 69 | 14.3 | 125 | 3.1 |
+| 30 | 59 / 56 / 55 | 33 | 6.4, 6.7, 11.7, 15.8 | 32, 33.5, 58.5, 79 | 17.3 | 151 | 3.9 |
+
+(Fusion health a hit; a swing is his Aria ATK / 10 on a regular enemy, / 2 on a boss; the spear is pegged to Samus's
+missile, 10, at level 1; Mandragora is Aria's proportion of the spear; Buer a touch every 25 frames.)
+
+The station's regular enemies (every room's default list, bosses and objects left out) against the castle areas each
+stands for (`numbers.h SOMA_EXP_PER16`'s pairs), and swings to kill the median enemy (station / castle by Aria's own
+enemy rule) at level 10:
+
+| Area | health min / median / max | castle (median HP, DEF) | Samus's beam, missiles | Knife | Short Sword | Durandal | Claimh | spear |
+|---|---|---|---|---|---|---|---|---|
+| Main Deck | 1 / 2 / 90 | Corridor (25, 1) | 1, 1 | 1 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 |
+| Sector 1 | 1 / 6 / 135 | Chapel, Study (45, 5) | 3, 1 | 3 / 3 | 3 / 2 | 1 / 1 | 1 / 1 | 1 |
+| Sector 2 | 1 / 16 / 120 | Dance Hall, Inner Quarters (110, 15) | 8, 2 | 7 / 7 | 6 / 7 | 3 / 2 | 2 / 2 | 2 |
+| Sector 3 | 10 / 24 / 90 | Reservoir (80, 3) | 12, 3 | 10 / 4 | 9 / 4 | 4 / 2 | 3 / 1 | 3 |
+| Sector 4 | 1 / 10 / 90 | Garden, Clock Tower (150, 25) | 5, 1 | 5 / 15 | 4 / 12 | 2 / 3 | 1 / 2 | 1 |
+| Sector 5 | 1 / 8 / 90 | Forbidden Area, Chaotic Realm (280, 38) | 4, 1 | 4 / 70 | 3 / 47 | 2 / 6 | 1 / 4 | 1 |
+| Sector 6 | 1 / 6 / 90 | Arena, Top Floor (400, 35) | 3, 1 | 3 / 67 | 3 / 50 | 1 / 8 | 1 / 5 | 1 |
+
+Bosses (Fusion health; swings at level 20 with the four weapons; spears): Arachnus 150 (7, 7, 4, 3; 11), Serris 50
+(3, 3, 2, 1; 4), SA-X 350 (16, 15, 8, 6; 25), Yakuza 1,000 (46, 43, 21, 15; 70), Nightmare and the Omega Metroid 1,200
+(55, 52, 25, 18; 84), Nettori 2,000 (91, 86, 42, 29; 140), Ridley 4,500 (205, 192, 93, 66; 315). Samus's missiles for
+each: the health / 10.
+
+Damage in (his HP a touch, `life.c`'s area knots then 2 x ATK - DEF, at least 1): the lowest, median and highest contact
+figure of each area cost him, at level 10, Main Deck 1 / 7 / 42, Sector 1 2 / 24 / 54, Sector 2 32 / 41 / 96,
+Sector 3 2 / 77 / 120, Sector 4 28 / 58 / 120, Sector 5 14 / 94 / 160, Sector 6 46 / 92 / 140 (of 320 + 12 a level).
+At level 20 7 of the Main Deck's 12 enemy kinds and 3 of Sector 1's 14 cost 1 (his DEF has outgrown them, as the
+castle's first areas' do: the Corridor's median ATK then costs 6).
+
+**What the figures show** (INFERRED from the table):
+- **No defect of the plain kind was found.** Each rule is applied once (the elements' multiplier and the curse's
+  quarter once a hit; a red soul's boss scale cancels its own conversion; damage in takes her suits off before her
+  energy is read, so no suit reduction is added to his DEF); the 1s are Aria's own floors (2 x ATK - DEF at least 1),
+  not an underflow. His ATK is recomputed on arrival, at a level-up and when his equip page commits (a weapon changed
+  in RAM by a check alone is not: the 1 of `soma-shells`' Durandal is that, not play).
+- **"Hit for 1"**: the swing's scale is one K of 10 for every area, so his first weapons take 1 or 2 a swing (1.5 and
+  1.8 at level 1, the remainder carried). Against most station enemies that is still about the castle's pacing (the
+  station's median enemy has 2 to 24 health), but each area's toughest kinds have 90 to 135, which take 60 to 90 Knife
+  swings (the castle's toughest were not measured kind by kind); the blue souls' touches are 1.7 to 4 (Buer), the dive
+  kick under 1.
+- **"Way too much"**: the red souls are pegged to Samus's missile (the lead, 2026-11-18): the spear is 10 at level 1,
+  six Knife swings, Mandragora 88; on bosses a swing is / 2 (lane B's K), so heavy weapons take 34 to 79 from a boss
+  while the spear takes 10. From Sector 4 on, the station's enemies have far less health than the castle's (median 6 to
+  10 against 150 to 400): Durandal and Claimh Solais kill the median there in one or two hits where the castle's takes
+  3 to 8, and the Knife in 3 to 5 where the castle's takes 15 to 70.
+- Damage in follows the castle's ATK by area (`m8-soma-mode.md` 58) and looks as intended; its top (Sector 5's 160 at
+  level 10) is the castle's late areas' own.
+
+**Options for the lead** (the balance target is the lead's; nothing below is built):
+1. **Per-area damage-out scale** (as damage in has): each area's enemy health spread mapped onto its castle areas' HP
+   spread, so a weapon takes the same share of a station enemy as of the castle enemy it stands for (the Knife in
+   Sector 2 needs what it needs in the Dance Hall; the toughest kinds no longer take 90 swings, and Sectors 4-6 last
+   as long as their castle areas).
+2. **One scale for all his attacks**: the red and blue souls on the swing's K instead of the missile, so their worth to
+   his swing is Aria's (the spear 1.9 at level 1, Mandragora 17.5, as before the 2026-11-18 decision).
+3. **A lower K** for swings alone (5: the Knife 3, Claimh Solais 22), red souls left at the missile.
+4. **Bosses by their health**: a per-boss scale so that each takes about the hits its castle counterpart takes, in place
+   of one K of 2 (this meets the open "charge beam equivalent" question of `m8-orchestration.md` 14).
+Options 1 and 4 can go together; 2 and 3 are alternatives.
+
+## 11. The hit sound
+
+The lead: "The sound effect of a sword (like the ice puff) should be on hit, not on kill". Measured on this branch
+(`tools/spikes/soma-elements/hit_sound.py`, both bases; VERIFIED): an element song (the index 2-6 songs 160-168 on
+Fusion's group 4, Aria's player 3) starts on the frame of a hit that leaves the enemy alive and plays on (25 of 25
+frames watched, nothing refused by InitTrack's priority test or cut), exactly as on a killing hit, against a Hornoad,
+Geruta, Zeela, Waver and Choot. So with an element weakness the hit sang already; what was silent was **every other
+hit**: the unit played nothing for index 0 (a plain hit, or a resisted one) and 1 (a Slash weakness), "keeping the
+station's own sounds" (`m8-soma-mode.md` 63), but the station has none for his hits (Fusion's hit sounds are her
+projectiles' own), so a plain sword was heard only at the kill (the sprite's own death). INFERRED: that is what the lead
+heard (round 4 had no table, so only weapons with an element other than Slash sang: Rahab's Sword's ice puff).
+
+**Built** (`sound.c soma_snd_hit`): every hit plays Aria's song of its index, as Aria does (`cvaos sub_0806B7D8` plays
+entry n of its hit sounds for every hit, read): 164 a plain or resisted hit, 158 a Slash weakness, 160-168 the elements.
+His souls' hits likewise (the same call). **Check** `soma-shells` step `hitsound`: in Sector 1 (weak to Sword) Durandal
+on a Hornoad with 400 health: the hit asks for song 158 and it plays on group 4 for the 10 frames from the hit; the
+Hornoad lives. Mutation `hitsound` (`SOMA_SND_MUT_HIT_ELEMENT_ONLY`, indices 0 and 1 silent, as before) fails it. Two
+checks changed with it: `soma-elements` now wants Aria's song for every index; `soma-fixes-1119b`'s element step wants
+the Short Sword's plain 164 and no element song.

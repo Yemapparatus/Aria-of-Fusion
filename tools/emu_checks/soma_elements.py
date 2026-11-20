@@ -368,7 +368,7 @@ class Rig:
                   hit["took"], want_dmg, hit["worth"], r["want"])
         self.want(hit["n"] == n, "%s: the hit's effect index %d, the rule's %d", tag, hit["n"], n)
         elem = {A.song(i) for i in range(2, 7)}
-        want_song = A.song(n) if n >= 2 else 0
+        want_song = A.song(n)                       # every index sings (sound.c soma_snd_hit, 2026-11-20)
         self.want(hit["asks"] and hit["asked"] == want_song, "%s: the hit asked for song %d (%d asks), Aria's of index "
                   "%d is %d", tag, hit["asked"], hit["asks"], n, want_song)
         if n < 2:
