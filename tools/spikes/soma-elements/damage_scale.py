@@ -11,16 +11,18 @@ take on the station:
     level_up, with Aria's tables), in Casual Clothes;
   - per station area: the regular enemies placed (every room's default list, bosses left out), their Fusion health
     (min / median / max) and contact figures; per castle area: Aria's regular enemies' HP, DEF and ATK;
-  - hits to kill the median enemy: on the station a swing takes (STR + weapon ATK) / 10 (SOMA_DMG_OUT_K), Samus's beam
+  - hits to kill the median enemy: on the station a swing takes (STR + weapon ATK) x SOMA_SWING_NUM / SOMA_SWING_DEN
+    (round 6, m11-soma-elements.md 13; SCALE=n/d tries another) / 10 (SOMA_DMG_OUT_K), Samus's beam
     2 (mf NORMAL_BEAM_DAMAGE), her missile 10; in the castle a swing takes Aria's enemy rule (cvaos 0x0806B7D8, as
     tools/spikes/samus-hud-items/enemy_scale.py writes it: (worth - DEF/2) x (256 - DEF) >> 8, at least 1);
   - the red souls (the spear and Mandragora, the unit's red_worth) and Buer (blue_worth), on the same enemies;
   - damage in: his HP cost of the area's lowest, median and highest contact figure (life.c's knots, then 2 x ATK - DEF
     at least 1) at each level's DEF, and how many of the area's enemy kinds cost exactly 1.
-Writes build/soma-elements/damage-scale.json (summary figures: counts, medians, hits to kill; no ROM bytes) and prints
-a report.
+Writes build/soma-elements/damage-scale-NUM-DEN.json (summary figures: counts, medians, hits to kill; no ROM bytes) and
+prints a report.
 
     python3 tools/spikes/soma-elements/damage_scale.py
+    SCALE=1/1 python3 tools/spikes/soma-elements/damage_scale.py      # round 5's swing
 """
 import json
 import math
@@ -151,6 +153,14 @@ def main():
     N = numbers()
     a, f = verify_roms.verified_rom("aria"), verify_roms.verified_rom("fusion")
     K, BK, MIS = N["SOMA_DMG_OUT_K"], N["BOSS_DMG_OUT_K"], N["SOMA_RED_MISSILE"]
+    # round 6 (m11-soma-elements.md 13): his swing's scale on regular sprites, numbers.h SOMA_SWING_NUM / DEN, or
+    # SCALE=n/d to try another (1/1 is round 5's)
+    sn, sd = N.get("SOMA_SWING_NUM", 1), N.get("SOMA_SWING_DEN", 1)
+    if os.environ.get("SCALE"):
+        sn, sd = map(int, os.environ["SCALE"].split("/"))
+
+    def sw(worth):
+        return (worth * sn // sd) / K           # soma.c swing_hit: Aria's figure x NUM / DEN, then / K
     fig = figures(a)
     watk = {w: a[WEAPONS - 0x08000000 + 28 * w + 0xA] for w in range(59)}
     ms = struct.unpack_from("<H", a, RED - 0x08000000 + 16 * 1 + 0xA)[0]
@@ -164,11 +174,11 @@ def main():
     clothes = a[ARMOUR - 0x08000000 + 0xB]
     names = G.enum_names(os.path.join(ROOT, "ref", "mf", "include", "constants", "sprite.h"), "PrimarySpriteId")
     ids = {v: k for k, v in names.items()}
-    res = {"levels": {}, "areas": {}, "weapons": {w: watk[w] for w in SAMPLE_WEAPONS}}
+    res = {"levels": {}, "areas": {}, "weapons": {w: watk[w] for w in SAMPLE_WEAPONS}, "scale": [sn, sd]}
     for lv in (1, 10, 20, 30):
         s, c, i = fig[lv]
         res["levels"][lv] = {"STR": s, "CON": c, "INT": i, "DEF": c // 2 + clothes,
-                             "swing": {w: (s + watk[w]) / K for w in SAMPLE_WEAPONS},
+                             "swing": {w: sw(s + watk[w]) for w in SAMPLE_WEAPONS},
                              "swing_boss": {w: (s + watk[w]) / BK for w in SAMPLE_WEAPONS},
                              "spear": red(ms, lv), "mandragora": red(400, lv),
                              "buer": (12 + (12 >> 3) * (i >> 1)) / K}
@@ -188,7 +198,7 @@ def main():
             h = {}
             for w in SAMPLE_WEAPONS:
                 worth = s + watk[w]
-                h[w] = {"station": math.ceil(mh / (worth / K)),
+                h[w] = {"station": math.ceil(mh / sw(worth)), "station_max": math.ceil(max(hp) / sw(worth)),
                         "castle": math.ceil(area["castle"]["hp_med"] / aria_hit(worth, int(area["castle"]["def_med"])))}
             h["spear"] = math.ceil(mh / red(ms, lv))
             area["hits"][lv] = h
@@ -211,7 +221,8 @@ def main():
                                 "spears": {lv: math.ceil(h / red(ms, lv)) for lv in (10, 20)}}
     out = os.path.join(ROOT, "build", "soma-elements")
     os.makedirs(out, exist_ok=True)
-    json.dump(res, open(os.path.join(out, "damage-scale.json"), "w"), indent=1)
+    json.dump(res, open(os.path.join(out, "damage-scale-%d-%d.json" % (sn, sd)), "w"), indent=1)
+    print("swing scale on regular sprites: x %d / %d" % (sn, sd))
     for lv, v in res["levels"].items():
         print("level %2d: STR %d CON %d INT %d DEF %d | swing (Knife, Short Sword, Durandal, Claimh) %s | boss %s | "
               "spear %.1f Mandragora %.1f Buer %.1f" % (lv, v["STR"], v["CON"], v["INT"], v["DEF"],
@@ -225,9 +236,10 @@ def main():
                               c["def_med"], c["atk_med"], ar["samus"]["beam"], ar["samus"]["missile"]))
         for lv in (1, 10, 20, 30):
             h = ar["hits"][lv]
-            print("   L%-2d swings to kill the median (station / castle): %s  spear %d | hits in: %s, %d of %d kinds "
-                  "cost 1, castle median %d" % (lv, " ".join("%d/%d" % (h[w]["station"], h[w]["castle"])
+            print("   L%-2d swings to kill the median (station / castle): %s  spear %d | the toughest %s | hits in: %s, "
+                  "%d of %d kinds cost 1, castle median %d" % (lv, " ".join("%d/%d" % (h[w]["station"], h[w]["castle"])
                                                              for w in SAMPLE_WEAPONS), h["spear"],
+                                                " ".join("%d" % h[w]["station_max"] for w in SAMPLE_WEAPONS),
                                                 ar["in"][lv]["low_med_high"], ar["in"][lv]["ones"],
                                                 ar["in"][lv]["kinds"], ar["in"][lv]["castle_med"]))
     for b, v in res["bosses"].items():

@@ -93,7 +93,8 @@ struct Dg {                 /* at 0x0203F2F0 (aria_dg), zero at every boot */
     u8 dropped;             /* +C bytes emptied at a swap or a boot because he does not own them */
     u8 fromRec;             /* +D 1 his record carried the sets at this boot, 2 and the worn set was taken from it */
     u8 equips;              /* +E round 5 (lane M2): swaps on the EQUIP page */
-    u8 pad;
+    u8 st8;                 /* +F lane C, round 6: his record's status byte +8 as this boot read it (bit 0 the charged
+                             * swing, src/soma/charge.c), written back at every store */
 };
 extern volatile struct Dg aria_dg;
 #define D aria_dg
@@ -181,6 +182,7 @@ void aria_dg_boot(void)
         return;
     D.loaded = DG_MAGIC;
     D.set = 0;
+    D.st8 = 0;
     for (i = 0; i < 6; i++)
         D.other[i] = (u8)empty(i);
 #ifndef AOF_NO_NATIVE_RECORD
@@ -191,7 +193,12 @@ void aria_dg_boot(void)
         u32 r[KERNEL_HERO_SOMA_SIZE / 4];
         const u8 *b = (const u8 *)r, *st = b + 0x10 + 0x190;
         if (!kernel_hero_read(KERNEL_HERO_SOMA, r) || b[0] != 2 || b[1] != 1 || (b[2] | (u32)b[3] << 8) != 0x1A0
-            || (b[4] | (u32)b[5] << 8) != crc16(b + 0x10, 0x1A0) || st[0] != DG_REC_MAGIC)
+            || (b[4] | (u32)b[5] << 8) != crc16(b + 0x10, 0x1A0))
+            return;
+#ifndef ARIA_MUT_CHG_NO_KEEP        /* the soma-charge-keep check's breakage: the castle forgets the charged swing */
+        D.st8 = st[8];              /* lane C, round 6: whatever the sets say (the record carries it without them) */
+#endif
+        if (st[0] != DG_REC_MAGIC)
             return;
         D.fromRec = 1;
         D.set = (u8)(st[1] & 1);
@@ -224,6 +231,7 @@ void aria_dg_status(u8 *st)
     st[1] = D.set;
     for (i = 0; i < 6; i++)
         st[2 + i] = D.other[i];
+    st[8] = D.st8;                  /* lane C, round 6: the charged swing (src/soma/charge.c), as the record had it */
 #endif
 }
 
