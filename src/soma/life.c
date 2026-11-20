@@ -543,6 +543,12 @@ extern void sa_SamusCheckPlayLowHealthSound(void);
 void soma_low_health(void)
 {
     u8 keep;
+#ifdef SOMA_PROF                    /* round 5, lane B, test images only (m8-soma-bosses.md 11): the in-game frame's last
+                                     * call, so the line its work ends on (VCOUNT), either hero, at 0x03006D70 (lane B's
+                                     * round-5 range, unused in other images): +0 the last, +1 the frames counted */
+    ((volatile u8 *)0x03006D70)[0] = (u8)*(volatile u16 *)0x04000006;
+    ((volatile u8 *)0x03006D70)[1]++;
+#endif
     if (!SOMA_ON) {
         sa_SamusCheckPlayLowHealthSound();
         return;

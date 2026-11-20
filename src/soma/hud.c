@@ -12,8 +12,9 @@
  *
  * Flag clear: Fusion's HudDraw is re-done exactly (mf src/hud.c). On the frame the flag goes from set to clear,
  * Fusion's digit caches are invalidated first, so its own compare-and-copy redraws the energy box and counter.
- * Flag set: HudUpdateGfx (minimap, highlight) runs as before, then Soma's digits are written into the HUD's own
- * OBJ tiles every frame (no cache yet), then the HUD OAM is written with the missile counter always on and the
+ * Flag set: HudUpdateGfx (minimap, highlight) runs as before, then Soma's labels and digits are written into the
+ * HUD's own OBJ tiles (round 5: the labels from precomputed masks, the HP block only when it may differ from the
+ * screen; m8-soma-bosses.md 11), then the HUD OAM is written with the missile counter always on and the
  * power-bomb counter off. Fusion's gEquipment (Samus's record) is never read or written here. */
 
 #ifndef SA_MUTATE
@@ -54,6 +55,14 @@ static void oam(u32 slot, u32 a0, u32 a1, u32 a2)
     o[2] = a2;
 }
 
+/* Round 5, lane B (m8-soma-bosses.md 11): his HP block was drawn every frame (4.7 scanlines: three divisions and
+ * twelve tiles). It is drawn again only when it may differ from what is on screen: his HP changed, Fusion's own HUD
+ * drew a frame since (Samus the hero: HP_OK cleared in sa_hud_draw), or the ones digit's tile (0x74, always drawn) no
+ * longer holds that digit (anything else that wrote the HUD's tiles, a reload of the HUD's graphics). Kept at IWRAM
+ * 0x03006D7A (lane B's round-5 range): +0 u16 the HP last drawn, +2 u8 1 = drawn and not overwritten since. */
+#define HP_LAST (*(volatile u16 *)0x03006D7A)
+#define HP_OK (*(volatile u8 *)0x03006D7C)
+
 /* HP: energy box bottom row is tiles 0x70-0x77 (2D mapping); Fusion's two digits are 0x71-0x72, tank squares
  * 0x53-0x57 and 0x73-0x77. Soma: tank squares cleared, 4 digits in 0x71-0x74, leading zeros blank. */
 static void draw_hp(u32 hp)
@@ -61,6 +70,21 @@ static void draw_hp(u32 hp)
     u32 dig[4], i, lead = 1;
     if (hp > 9999)
         hp = 9999;
+#ifndef SOMA_MUT_HUD_SLOW           /* the soma-lag check's breakage: drawn every frame, as before */
+    if (HP_OK && HP_LAST == hp) {
+        const u32 *g = (const u32 *)(sa_sEnergyDigitsGfx + hp % 10 * 32);
+        volatile u32 *d = VRAM_OBJ + 0x74 * 8;
+        for (i = 0; i < 8 && d[i] == g[i]; i++)
+            ;
+#ifdef SOMA_MUT_HUD_STALE           /* the soma-lag check's second breakage: what is on screen is not looked at */
+        i = 8;
+#endif
+        if (i == 8)
+            return;                 /* on screen as drawn */
+    }
+    HP_LAST = (u16)hp;
+    HP_OK = 1;
+#endif
     dig[0] = hp / 1000;
     dig[1] = hp / 100 % 10;
     dig[2] = hp / 10 % 10;
@@ -129,9 +153,11 @@ static void draw_oam(void)
 
 /* soma-fix: his labels. Glyphs drawn for this project (5 x 7 px, one bit per pixel, top row first; not taken from
  * either game). */
+#ifdef SOMA_MUT_HUD_SLOW            /* (round 5: drawn only by the mutation; the shipping labels are LBL_OUT/LBL_FILL) */
 static const u8 GLYPH_H[7] = { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
 static const u8 GLYPH_P[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 };
 static const u8 GLYPH_M[7] = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 };
+#endif
 
 /* The two colour indices Fusion's own label uses, read from tile t once, before he writes his label there: the most
  * common non-zero pixel (the outline) and the next (the fill). Kept in mailbox byte 6 as outline | fill << 4. */
@@ -155,6 +181,7 @@ static u32 label_colours(u32 t)
     return a | b << 4;
 }
 
+#ifdef SOMA_MUT_HUD_SLOW
 /* One glyph into OBJ tile t at pixel column x0, rows 1-7, fill colour f with a one-pixel outline o around it (as
  * Fusion's HUD lettering looks); other pixels cleared. */
 static void put_glyph(u32 t, const u8 *g, u32 x0, u32 o, u32 f)
@@ -183,6 +210,7 @@ static void put_glyph(u32 t, const u8 *g, u32 x0, u32 o, u32 f)
         VRAM_OBJ[t * 8 + y] = row;
     }
 }
+#endif
 
 /* "HP" over the energy box (Fusion's ENERGY label is in tiles 0x50-0x52) and "MP" over the missile counter's icon
  * (tiles 0x58-0x59, where HudUpdateGfx draws the missile icon and its highlight when the arm is set to missiles).
@@ -211,21 +239,60 @@ static void labels_save_restore(int restore)
         }
 }
 
+/* Round 5, lane B (the lead, 2026-11-20: "Nightmare is super laggy", "Serris is really laggy"; m8-soma-bosses.md 11):
+ * drawing the four glyphs with put_glyph every frame took 34.5 of the frame's 228 scanlines (measured: his HUD 41 lines,
+ * Samus's 3.4), most of what the bosses' rooms lacked. The labels never change while he is the hero, so their pixels
+ * are put_glyph's own output, worked out once (tools/spikes/soma-bosses/hud_labels.py) as two masks a row, the outline's
+ * pixels and the fill's (a nibble 0xF each), and coloured with the sampled indices. The same words reach VRAM every
+ * frame (HudUpdateGfx overwrites tiles 0x58-0x59 when the missile highlight changes, so they are still written each
+ * frame), at a fraction of a scanline. Tiles 0x50, 0x51, 0x58, 0x59 in that order; 0x52 is cleared. */
+static const u32 LBL_OUT[4][8] = {
+    { 0x0FFF0FFF, 0x0F0F0F0F, 0x0F0F0F0F, 0x0F0FFF0F, 0x0F00000F, 0x0F0FFF0F, 0x0F0F0F0F, 0x0F0F0F0F },   /* H */
+    { 0x000FFFFF, 0x00FF0000, 0x00F0FFF0, 0x00F0FFF0, 0x00FF0000, 0x000FFFF0, 0x000000F0, 0x000000F0 },   /* P */
+    { 0x0FFF0FFF, 0x0F0FFF0F, 0x0F00F00F, 0x0F0F0F0F, 0x0F0F0F0F, 0x0F0FFF0F, 0x0F0F0F0F, 0x0F0F0F0F },   /* M */
+    { 0x000FFFFF, 0x00FF0000, 0x00F0FFF0, 0x00F0FFF0, 0x00FF0000, 0x000FFFF0, 0x000000F0, 0x000000F0 },   /* P */
+};
+static const u32 LBL_FILL[4][8] = {
+    { 0x00000000, 0x00F000F0, 0x00F000F0, 0x00F000F0, 0x00FFFFF0, 0x00F000F0, 0x00F000F0, 0x00F000F0 },
+    { 0x00000000, 0x0000FFFF, 0x000F000F, 0x000F000F, 0x0000FFFF, 0x0000000F, 0x0000000F, 0x0000000F },
+    { 0x00000000, 0x00F000F0, 0x00FF0FF0, 0x00F0F0F0, 0x00F0F0F0, 0x00F000F0, 0x00F000F0, 0x00F000F0 },
+    { 0x00000000, 0x0000FFFF, 0x000F000F, 0x000F000F, 0x0000FFFF, 0x0000000F, 0x0000000F, 0x0000000F },
+};
+static const u8 LBL_TILE[4] = { 0x50, 0x51, 0x58, 0x59 };
+
 static void draw_labels(void)
 {
     u32 o, f;
     o = BOX[6] & 15;
     f = BOX[6] >> 4;
+#ifdef SOMA_MUT_HUD_SLOW            /* the soma-lag check's breakage: every glyph drawn pixel by pixel, as before */
     put_glyph(0x50, GLYPH_H, 1, o, f);
     put_glyph(0x51, GLYPH_P, 0, o, f);
     put_tile(0x52, 0);
     put_glyph(0x58, GLYPH_M, 1, o, f);
     put_glyph(0x59, GLYPH_P, 0, o, f);
+#else
+    {
+        u32 i, y;
+        o *= 0x11111111u;
+        f *= 0x11111111u;
+        for (i = 0; i < 4; i++) {
+            volatile u32 *d = VRAM_OBJ + LBL_TILE[i] * 8;
+            const u32 *mo = LBL_OUT[i], *mf = LBL_FILL[i];
+            for (y = 0; y < 8; y++)
+                d[y] = (mo[y] & o) | (mf[y] & f);
+        }
+        put_tile(0x52, 0);
+    }
+#endif
 }
 
 void sa_hud_draw(void)
 {
     u32 i;
+#ifdef SOMA_PROF                    /* round 5, lane B, test images only: the line Fusion's HudDraw begins on (life.c) */
+    ((volatile u8 *)0x03006D70)[2] = (u8)*(volatile u16 *)0x04000006;
+#endif
     if (BOX[0] && SOMA_ON) {
         BOX[1] = 1;
         if (!LBL_SAVED) {       /* first frame of his HUD: keep Fusion's label tiles before anything is redrawn */
@@ -234,14 +301,27 @@ void sa_hud_draw(void)
             LBL_SAVED = 1;
         }
         sa_HudUpdateGfx();
+#ifdef SOMA_PROF
+        ((volatile u8 *)0x03006D70)[5] = (u8)*(volatile u16 *)0x04000006;
+#endif
 #if SA_MUTATE != 4
         draw_labels();
 #endif
+#ifdef SOMA_PROF
+        ((volatile u8 *)0x03006D70)[6] = (u8)*(volatile u16 *)0x04000006;
+#endif
         draw_hp(BOX[2] | BOX[3] << 8);
+#ifdef SOMA_PROF
+        ((volatile u8 *)0x03006D70)[7] = (u8)*(volatile u16 *)0x04000006;
+#endif
         draw_mp(BOX[4] | BOX[5] << 8);
         draw_oam();
+#ifdef SOMA_PROF
+        ((volatile u8 *)0x03006D70)[8] = (u8)*(volatile u16 *)0x04000006;
+#endif
         return;
     }
+    HP_OK = 0;              /* round 5: Fusion's HUD draws this frame; his HP block is drawn again when he is back */
     if (BOX[1]) {           /* back to Samus: force Fusion's own full redraw */
         BOX[1] = 0;
         if (LBL_SAVED) {
@@ -260,4 +340,7 @@ void sa_hud_draw(void)
     sa_HudDrawPowerBombs(0);
     sa_HudUpdateGfx();
     sa_HudDrawOam();
+#ifdef SOMA_PROF
+    ((volatile u8 *)0x03006D70)[8] = (u8)*(volatile u16 *)0x04000006;
+#endif
 }

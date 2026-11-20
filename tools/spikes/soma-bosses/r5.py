@@ -11,7 +11,8 @@ Environment: as r4.py (IMAGE, DEFINES, HERO=samus, WEAPON=n, BASE=mars|vanilla f
 Scenarios: look AREA DOOR [FRAMES EVERY]; keys STEP...; fight BOSS [FRAMES MODE HPSET] (BOSS nightmare, ridley, box2,
 omega; MODE swing, spear or (HERO=samus) missile, beam, charge; a line on every change of a watched sprite's health or
 pose); event N (gEventCounter set before the fight: the Omega's); gravity [poke|fight|early] (10.10: his or her walk
-and jump with Nightmare's gravity off, then on; lag frames counted by Fusion's gFrameCounter16Bit).
+and jump with Nightmare's gravity off, then on; lag frames counted by Fusion's gFrameCounter16Bit); lag PLACE [SCRIPT]
+and sweep AREA DOORS (11: lag frames and, with DEFINES=SOMA_PROF, where the frame's lines go).
 """
 import json
 import os
@@ -378,6 +379,7 @@ def gravity(t, out, mode="poke"):
 
 PROF = 0x030067F0               # soma.c / soma_gfx.c SOMA_PROF (test images only): scanlines, see lag() below
 FC16 = 0x03000002               # mf gFrameCounter16Bit: one a game-loop pass
+END = 0x03006D70                # life.c soma_low_health under SOMA_PROF: the line the in-game frame's work ended on
 LAG_SCRIPT = "still:none:90,left:LEFT:60,right:RIGHT:60,swing:B/12:120,jump:A/40:80"
 
 
@@ -426,7 +428,11 @@ def lag(t, out, place, script=LAG_SCRIPT):
     his tile copy's most (+0xE), live sprites. His HP or her energy kept full."""
     samus = os.environ.get("HERO") == "samus"
     r = lag_place(t, place)
-    r4.log(out, {"place": place, "room": r, "at": B.pos(t), "spr": r4.spr_line(t)})
+    import hashlib
+    hud = bytes(t.mem(0x06010000 + 0x50 * 32, 0x2A * 32))      # OBJ tiles 0x50-0x79: his HUD's (labels, HP, MP)
+    r4.log(out, {"place": place, "room": r, "at": B.pos(t), "spr": r4.spr_line(t),
+                 "hud_tiles_sha1": hashlib.sha1(hud).hexdigest(),
+                 "label_tiles_sha1": hashlib.sha1(hud[:3 * 32] + hud[8 * 32:10 * 32]).hexdigest()})
     t.shot(os.path.join(out, "start.png"))
     t.write(PROF, 32, 0)
     t.write(PROF + 4, 32, 0)
@@ -451,7 +457,7 @@ def lag(t, out, place, script=LAG_SCRIPT):
             f0 = t.read(FC16, 16)
             t.run(1)
             if t.read(FC16, 16) != f0:
-                rows.append(list(t.mem(PROF, 16)))
+                rows.append(list(t.mem(PROF, 16)) + list(t.mem(END, 16)))
             m = bytes(t.mem(B.SPRITES, 24 * 0x38))
             nspr.append(sum(1 for q in range(24) if m[q * 0x38] & 1))
         t.keys("none")
@@ -460,6 +466,25 @@ def lag(t, out, place, script=LAG_SCRIPT):
                 "m5": 13}
         stat = {c: [round(sum(rw[j] for rw in rows) / max(1, len(rows)), 1), max([rw[j] for rw in rows] or [0])]
                 for c, j in cols.items()}
+        ends = [rw[16] for rw in rows if rw[16] < 160]     # the frame's work ended on line E: 160 - E lines to spare
+        spare = sorted(160 - e for e in ends)
+        stat["spare"] = [round(sum(spare) / max(1, len(spare)), 1), spare[0] if spare else None]
+
+        def seg(a, b):          # lines from stamp a to stamp b, mod a frame (228 lines)
+            v = [(rw_b - rw_a) % 228 for rw_a, rw_b in ((a(rw), b(rw)) for rw in rows if rw[16] < 160)]
+            return [round(sum(v) / max(1, len(v)), 1), max(v or [0])]
+        up0 = lambda rw: rw[15]                     # his (or her) update begins
+        up1 = lambda rw: (rw[15] + rw[0]) % 228     # and ends
+        stat["seg"] = {"to_update": seg(lambda rw: 160, up0), "update": seg(up0, up1),
+                       "sprites_scroll": seg(up1, lambda rw: rw[19]), "gfx_proj": seg(lambda rw: rw[19], lambda rw: rw[18]),
+                       "hud": seg(lambda rw: rw[18], lambda rw: rw[24]),
+                       "hud_gfx": seg(lambda rw: rw[18], lambda rw: rw[21] if rw[21] else rw[24]),
+                       "hud_labels": seg(lambda rw: rw[21], lambda rw: rw[22]),
+                       "hud_hp": seg(lambda rw: rw[22], lambda rw: rw[23]),
+                       "hud_mp_oam": seg(lambda rw: rw[23], lambda rw: rw[24]),
+                       "particles_spritedraw": seg(lambda rw: rw[24], lambda rw: rw[20]),
+                       "herodraw": seg(lambda rw: rw[20], lambda rw: (rw[20] + rw[6]) % 228),
+                       "after": seg(lambda rw: (rw[20] + rw[6]) % 228, lambda rw: rw[16])}
         rec = {"stretch": name, "frames": n, "lag": lagged, "sprites": [min(nspr), max(nspr)],
                "tilecopy_most": t.read(PROF + 14, 8), "mean_most": stat}
         r4.log(out, rec)
@@ -469,8 +494,41 @@ def lag(t, out, place, script=LAG_SCRIPT):
     t.shot(os.path.join(out, "end.png"))
 
 
+def sweep(t, out, area, doors, script="still:none:30,left:LEFT:60,right:RIGHT:60"):
+    """Room after room (area, doors comma-separated: each warp enters the room that owns the door): 30 frames to settle,
+    then SCRIPT; per room the lag frames (emulator frames over game-loop passes), the frame's spare lines (SOMA_PROF:
+    160 less the line the in-game work ended on; mean and least) and his HUD's lines."""
+    samus = os.environ.get("HERO") == "samus"
+    for door in doors.split(","):
+        r = B.warp(t, int(area), int(door))
+        t.run(30)
+        fc0, n, rows = t.read(FC16, 16), 0, []
+        for st in script.split(","):
+            name, k, m = st.split(":")
+            t.keys(k)
+            for i in range(int(m)):
+                if samus:
+                    t.write(EQ, 16, 999)
+                else:
+                    t.write(B.SOMA_HP, 16, 9999)
+                f0 = t.read(FC16, 16)
+                t.run(1)
+                n += 1
+                if t.read(FC16, 16) != f0:
+                    e = t.mem(END, 16)
+                    rows.append((e[0], (e[8] - e[2]) % 228))
+            t.keys("none")
+        lagged = n - ((t.read(FC16, 16) - fc0) & 0xFFFF)
+        sp = sorted(160 - e for e, _ in rows if e < 160)
+        hud = [h for _, h in rows if h is not None]
+        r4.log(out, {"door": int(door), "room": r, "frames": n, "lag": lagged,
+                     "spare": [round(sum(sp) / max(1, len(sp)), 1), sp[0] if sp else None],
+                     "hud": round(sum(hud) / max(1, len(hud)), 1) if hud else None,
+                     "sprites": sum(1 for q in range(24) if t.read(B.SPRITES + q * 0x38, 16) & 1)})
+
+
 SCEN = {"look": r4.look, "keys": r4.keys, "fight": fight, "event": event, "omega": omega, "gravity": gravity,
-        "lag": lag}
+        "lag": lag, "sweep": sweep}
 
 
 def main():

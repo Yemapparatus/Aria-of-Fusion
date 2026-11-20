@@ -551,6 +551,9 @@ void soma_update_graphics(void)
 {
     unsigned i, pose = sa_gSamusData[1], k = 0;
     u16 to = 0x7FFF;
+#ifdef SOMA_PROF                    /* round 5, lane B, test images only: the line SamusUpdateGraphics begins on */
+    ((volatile u8 *)0x03006D70)[3] = (u8)*(volatile u16 *)0x04000006;
+#endif
     sa_SamusUpdateGraphics();
     soma_resolve();             /* hero.c: the first room load of a start-up decides the hero before any drawing */
     if (!S_ON)
@@ -602,6 +605,7 @@ void sa_hero_draw_inner(void);
 void sa_hero_draw(void)
 {
     unsigned v0 = *(volatile u16 *)0x04000006, n;
+    ((volatile u8 *)0x03006D70)[4] = (u8)v0;  /* round 5, lane B: the line SamusDraw begins on */
     sa_hero_draw_inner();
     n = (*(volatile u16 *)0x04000006 + 228 - v0) % 228;
     ((volatile u8 *)0x030067F0)[6] = (u8)n;

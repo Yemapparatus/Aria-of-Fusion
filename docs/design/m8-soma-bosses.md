@@ -1055,3 +1055,115 @@ both.
 
 **RAM, patch sites, tiles:** none taken. It reads Fusion's `gSamusPhysics.slowed` (0x03001330, mf `linker.ld`; the
 same in MARS's `structs.inc`).
+
+## 11. The lag in Serris's, Nettori's and Nightmare's rooms and in Sector 4 (the lead, 2026-11-20)
+
+The lead's notes after playing round 4 (`00-lead-directives.md` 2026-11-20): "Serris is really laggy", "Nettori is
+really laggy", "Nightmare is super laggy", "Sector 4 overall was very laggy". Asked of lane B by the session that
+started it: measure Fusion's own frame with Samus against his, then his cost by part, on code with lane E's tile copy
+by DMA (`m8-soma-engine-r5.md` 2.1), find each cause and repair it.
+
+### 11.1 How it was measured
+
+- **Spike** `tools/spikes/soma-bosses/r5.py`. Scenario `lag PLACE [SCRIPT]` (serris, nettori, nightmare, or a room by
+  its door): stretches of keys, still 90, LEFT 60, RIGHT 60, B 3 frames in 12 for 120, A 40 for 80. Scenario `sweep
+  AREA DOORS`: room after room, 30 frames to settle, then still 30, LEFT 60, RIGHT 60. His HP (or her energy) is kept
+  full. The playtest image (`make samus-mode`'s options), on a scratch copy of this branch with lane E's round 5
+  (c5b3af3) merged; the repair was measured there, then brought here.
+- **Lag:** emulator frames against Fusion's own game-loop count (`gFrameCounter16Bit`), as lane E counts it.
+- **Where the frame goes** (test define `SOMA_PROF`; test images only): VCOUNT stamps, in scanlines of 1,232 cycles and
+  228 a frame.
+  - Lane E's stamps: his update (+0), its swing (+2), its souls (+4), his drawing (+6), his update's start (+0xF).
+  - New, at 0x03006D70 (lane B's round-5 range, test images only): +0 the line the in-game frame's work ends on (`life.c`
+    `soma_low_health`, the last call of Fusion's in-game loop, either hero), +2 the start of HudDraw (`hud.c`), +3 the
+    start of SamusUpdateGraphics (`soma_gfx.c`), +4 the start of SamusDraw, +5 to +8 inside his HUD.
+  - The spare is 160 less the end line: the lines left before the next V-blank.
+
+### 11.2 Measured before (VERIFIED, these runs)
+
+Samus never lagged in any of these rooms, and with Soma the frame differed in one place only. Every segment of
+Fusion's in-game loop (to his update, the sprites and scroll, graphics and projectiles, after his drawing) took the same
+lines with either hero, within a few lines, except **from HudDraw to SamusDraw: about 62 lines with him, 24 with her**
+(Nightmare's room). Inside it:
+
+| His HUD, a frame (`hud.c` `sa_hud_draw`) | Lines |
+|---|---|
+| Fusion's HudUpdateGfx | 0.2 |
+| **His labels "HP" and "MP"**, drawn pixel by pixel by `put_glyph` every frame | **34.5** |
+| His HP digits (three divisions, twelve tiles) every frame | 4.7 |
+| His MP digits and the HUD's OAM | 2.0 |
+| **His HUD in all** | **41.2** |
+| Samus's own HUD (Fusion's HudDraw, which redraws a digit only when it changes) | 3.4 |
+
+The rest of his frame costs about 7 lines more than hers: his update with his collision about 8.5 (she takes 4.8 with
+her steps), his drawing 2.5 (hers 1.4). That is round 4's figure (`m8-soma-engine-r4.md` 8). So his HUD took 38 of the
+45 lines he cost over Samus, in every room of the station. The lead met it where the rooms are heaviest.
+
+| Place (410 frames) | Samus: lag, spare mean / least | Soma before: lag, spare | Soma after: lag, spare |
+|---|---|---|---|
+| Nightmare (Sector 5 room 20, Nightmare up) | 0, 47 / 20 | **111**, 8 / 1 | **0**, 36 / 8 |
+| Serris (Sector 4 room 42, on the third platform) | 0, 66 / 10 | **49** (48 of them swinging), 26 / 1 | **0**, 58 / 7 |
+| Nettori (Sector 2 room 22, on the pillar before it) | 0, 68 / 48 | **5** (swinging), 24 / 1 | **0**, 56 / 26 |
+
+**Sector 4, its 48 rooms** (`sweep`, 150 frames each, standing and walking):
+
+- Before: his spare was 40 to 45 lines under hers in every room, down to 1 to 6 at its least in rooms 9, 15, 24 and 36.
+  Rooms 9 and 15 lagged while he only walked (10 and 6 frames). A swing (4 to 10 lines more) or a soul there lags.
+- After: he is within 8 to 12 lines of her everywhere, and rooms 9 and 15 do not lag. One lag frame remains in room
+  10, where she lags one too. The elevator room (27, area connection) lags in its arrival with either hero: Samus 13
+  frames, him 22 before and after.
+- In all 48 rooms: Samus 19 lag frames, him 41 before, 23 after.
+
+**Reading:** the lead's "Sector 4 overall" is this HUD cost, not the water. Lane E's water rule (round 4) costs him no
+more there than elsewhere: his difference from her is the same in the wet rooms as in the dry ones (INFERRED from the
+sweep; his update was not timed room by room).
+
+### 11.3 Built
+
+- **`hud.c` `draw_labels`.** The labels are `put_glyph`'s output, worked out once as two masks a row, the outline's
+  pixels and the fill's (`tools/spikes/soma-bosses/hud_labels.py` prints the tables `LBL_OUT` and `LBL_FILL`). They are
+  coloured with the sampled indices and written every frame, because HudUpdateGfx overwrites tiles 0x58-0x59 when the
+  missile highlight changes. 34.5 lines become 1.8. `put_glyph` and the glyphs remain only under the mutation define.
+- **`hud.c` `draw_hp`.** The HP block is drawn again only when it may differ from the screen:
+  - his HP changed;
+  - Fusion's HUD drew a frame since (Samus the hero);
+  - or the ones digit's tile (0x74, always drawn) no longer holds that digit, as after a reload of the HUD's graphics.
+
+  Otherwise it costs one compare of 8 words: 4.7 lines become 0.9. IWRAM 0x03006D7A-0x03006D7C (lane B's round-5
+  range; `m3-heroes.md` 6): +0 u16 the HP last drawn, +2 u8 drawn and not overwritten.
+- **His HUD:** 41.2 lines a frame become 4.9 (Samus's 3.4). The HUD's tiles (OBJ 0x50-0x79) are byte for byte what they
+  were: the same SHA-1 in Nightmare's room with and without the repair.
+
+### 11.4 The check `soma-lag` (`tools/emu_checks/soma_lag.py`)
+
+The playtest image with `SOMA_PROF`, in Nightmare's room (the tightest measured), Nightmare up; about 40 s. VERIFIED,
+PASS:
+
+- `hud`: the label tiles hold what `put_glyph`'s rule draws with the sampled colours. The check works the tiles out
+  itself from the glyphs, and the old drawing matches its tiles too.
+- His HP 1234, 5 and 9999 show as Fusion's energy digits, read from the image, leading zeros blank.
+- Tiles 0x71 and 0x74 are overwritten with his HP unchanged, and are drawn again within 2 frames.
+- `frame`: 300 frames (still, LEFT, RIGHT, swings). 0 lag frames; his HUD 4.89 lines on average (budget 6.0); spare
+  40 on average, 11 at the least.
+
+**Mutations (VERIFIED: FAIL at the step named):**
+
+| Mutation | Define | What it makes | Where it fails |
+|---|---|---|---|
+| `slow` | `SOMA_MUT_HUD_SLOW` | the labels by `put_glyph` and the HP block every frame, as before | `frame`: 91 lag frames in 300, HUD 41.2 lines |
+| `stale` | `SOMA_MUT_HUD_STALE` | the screen is not looked at before the HP block is skipped | `hud`: the overwritten digits never come back |
+
+### 11.5 Not repaired: a heavy weapon's swing (for lane W and lane E)
+
+With Claimh Solais (Aria's weapon 25, the heaviest) lag remains on his swings. Over 240 frames of
+swinging, after the repair: Serris 23 lag frames, Nettori 3, Nightmare 31; Samus 0. Each heavy swing frame's drawing
+takes up to 31-32 lines (`weapons.c`'s turned parts), which is round 4's and lane E's finding (`m8-soma-engine-r5.md`
+2.4). Lane S drew its mirror's heavy weapon with an OAM matrix instead (`m12-sax-soma.md` 3.2), and the same is open
+for his own. With the Broadsword (draw up to 5 lines) none of these rooms lags now.
+
+### 11.6 RAM, patch sites, tiles
+
+- IWRAM 0x03006D7A-0x03006D7C: the HP block's cache (shipping).
+- 0x03006D70-0x03006D78: the scanline stamps, `SOMA_PROF` test images only.
+- 0x03006D79, 0x03006D7D-0x03006D7F unused.
+- No patch site, no OBJ tile, no palette row.
