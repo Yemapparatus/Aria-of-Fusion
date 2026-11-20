@@ -302,9 +302,26 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
    lane B built it that night (`m8-soma-bosses.md` 10.10, its own directives entry on `claude/r5-bosses-4df821`).
 3. **The Omega's swipe before its X** (lane B, Reading): it takes his HP to 1, as it takes her energy, and the X gives
    back his maxima. Confirm?
-4. **The bosses at full health** (lane B, 10.6; for the balance): Ridley takes about 300 of his hits, mostly out of
-   reach; the Omega about 7.5 minutes with 45-HP swipes; a level-1 Soma dies in a few touches. With the damage-scaling
-   figures lane R measures tonight, say the target (or play first).
+4. **The damage scale** (lane R, `m11-soma-elements.md` 9 on `claude/r5-elements-383004` at 4a7f400; lane B 10.6).
+   - Measured: no plain defect; each rule is applied once, and the 1s are Aria's own floors. The cause is a spread:
+     - his swing is his Aria ATK / 10 everywhere: at level 1 the Knife 1.5 a hit, the Short Sword 1.8, Durandal 6.8,
+       Claimh Solais 10.9; each area's toughest enemies (90-135 HP) take 60-90 Knife swings;
+     - his red souls are pegged to Samus's missile (the spear 10, Mandragora 88);
+     - on bosses a swing is / 2 (heavy weapons 34-79 a hit);
+     - from Sector 4 on, the station's median enemy (6-10 HP) dies in 1-2 Durandal hits, where its castle areas' median
+       takes 3-8;
+     - damage taken follows the castle by area and looks as intended.
+   - At full health (lane B): Ridley takes about 300 of his hits, mostly out of reach; the Omega about 7.5 minutes with
+     45-HP swipes; a level-1 Soma dies in a few touches.
+   - Lane R's options (none built):
+     1. a per-area scale for his damage out, as his damage in already has, so each area paces like its castle areas;
+     2. red and blue souls on the swing's scale instead of the missile's (the spear 1.9, as before 2026-11-18);
+     3. a lower divisor for swings alone (5: Knife 3, Claimh Solais 22);
+     4. bosses scaled by their own health instead of one constant (it meets the charge beam question).
+   - 1 and 4 go together; 2 and 3 are alternatives.
+4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
+   Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
+   kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
 5. **The SA-X's monster and Core-X with Soma** (lane S, `m12-sax-soma.md` 9): today only a heavy weapon hurts the
    monster, on no boss scale. Should the monster and its core take every weapon of his, on the bosses' scale?
 6. **Kicker Skeleton's spot** (lane P, `m8-soma-pickups.md` 29-31): the seed puts it in Sector 4 room 15, behind what
