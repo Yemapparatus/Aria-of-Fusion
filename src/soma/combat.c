@@ -197,8 +197,8 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define SOUL_FINAL_GUARD 7
 #define SOUL_MEDUSA_HEAD 15
 /* Lane O2, round 5 (blues.c, m8-soma-souls.md 20 on): the blue souls whose companions blues.c runs, bit n for Aria's
- * equipped byte n (blues.c BLUES_BUILT says the same): Witch (5), Bone Pillar (10), Cagnazzo (11) */
-#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11)
+ * equipped byte n (blues.c BLUES_BUILT says the same): Witch (5), Bone Pillar (10), Cagnazzo (11), Big Golem (12) */
+#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12)
 /* guard_step's own souls, the same bits: those it runs, and of them the held ones */
 #define HELD_SOULS (1u << SOUL_BLACK_PANTHER | 1u << SOUL_FLYING_ARMOR | 1u << SOUL_GREAT_ARMOR | 1u << SOUL_ALURA_UNE \
                     | 1u << SOUL_FINAL_GUARD | 1u << SOUL_MEDUSA_HEAD)

@@ -1258,6 +1258,12 @@ tiles and row now run through it, and by each companion's own check.
   MP a second: 1 every 60 / +4 frames, from the press frame, as measured for the knight, Witch, Bone Pillar and
   Cagnazzo; at 0 a toggled soul goes, a held one ends) and the companion's own step. The Shadow Knight keeps its
   round-4 path in `guard_step`.
+- **Its tiles go by DMA 3** (one transfer a row of a cell, immediate, 32 bits, as Fusion moves Samus's): Big Golem's
+  punch changes up to 60 tiles a frame, and with the CPU's copy from the cartridge (as the knight's first was) the MARS
+  demo base lost a frame right after the golem's hit (`soma-souls-bg-mars-demo`: its punch counted 65 frames, its own
+  count standing still for one); with DMA none (VERIFIED, both runs). Lane E keeps his own body's copy on the CPU on
+  this base because the charge bot and a walker were tuned to that lag (`soma_gfx.c`); no bot fights with a companion
+  out. `BLUES_MUT_CPU_COPY` builds the CPU copy back, for measuring.
 - **Frame time (section 12's warning met again):** the first build tested `BLUES_BUILT` and the companion's state byte
   before `guard_step`'s list of its own souls, a handful of instructions on every frame with no blue soul, and
   `soma-boss-charge`'s bot failed (the eye outlived the fight; deterministic: it failed alone too) while the other 285
@@ -1418,3 +1424,75 @@ tiles) and row. **Mutations** (`SOMA_CAG_MUTATE`), each recorded failing: `none`
 (`BLUES_MUT_CG_BACK`: the box unmirrored, section 19's reading: over his body; step P, 1 problem). The others: `none` 7
 problems, Bone Pillar's `none` 8, `nopose` 4, `harmless` 1 (step F), Witch's again on the revised drawer: `none` 17,
 `back` 6, `norepel` 6 (`build/mut-<check>-<name>/`).
+
+## 24. Built (round 5, the blue souls' lane): Big Golem, "Punches enemies" (behind him) (2026-11-20)
+
+Canister 12's blue soul. Code `src/soma/blues.c` ("Big Golem"), three symbols (`soma_a_bg_sheet`, `_palette`,
+`_sprite`); check `soma-souls-bg` (`-mars-demo`).
+
+**Aria, read** (VERIFIED, `SkillBigGolemUse` 0x08031ACC): R calls it and R again deletes it at once (record +5 = 2),
++4 = 5 (1 MP every 12 frames). Called: sheet 0x0825FB1C, colours 0x082664B8, sprite 0x082677B8, animation 0 looped
+(71 frames), song 0x1A6, the guardians' base 30 and wait 60 (`sub_08042A54(2, 0x3C)`), affine, its count 32. It grows
+as Shadow Knight does (+0x28 by 0x1000, +0x2C by 0x800 a frame) until its count runs out (state 2, frame 32). In state 2,
+the frame his weapon's attack entity exists (`gEwramData + 0x1311C`), animation 1 (the punch, 64 frames; its frames
+15-19 carry boxes) and state 3; song 0xC5 at the animation's 5th entry (+0x6E == 4: its frame 22); at its end state 2
+and animation 0 from its start. Each frame it stands at his whole pixel - 12 (+ 12 with his flip, facing left), his
+feet - 4, his flip copied (its pictures face right). **Section 19's "not the soul sheets' form" was wrong:** its sheet
+has the same 4-byte header (00 04 10 04) and 16 tiles a row (VERIFIED, read from the ROM), so the drawer takes it as is.
+
+**Aria, measured** (VERIFIED, `blue_soul.py 12 --plan "R:3,none:40,B:3,none:60" --shots 20,70,85 --tag P`, the castle's
+00-00 facing left, `build/soma-combat/blue-12P/`): the golem at (+11.75, -4) about his place (his whole pixel + 12)
+from the press frame; matrix 0 on frames 2-32 -0x1000000 / (0x1000 f) across (to -256 on frame 16) and 0x1000000 /
+(0x800 f) down (to 256 on frame 32); on frame 1 (the press frame's) +4096, 8192: its flip is copied after its matrix is
+set, so its first frame is drawn unmirrored; MP on frames 11, 23, 35 ...; B on frame 43: state 3 that frame, frame 15
+and its box on frame 70 (27 frames on); its OAM entries from his x + 0 to + 46 and the punch's box 30 to 95 px to his
+right. **It stands behind him and punches behind him** (the screenshot `blue-085.png`: the golem's fist to the right of
+him while he faces left). Section 19's "reaching 61-86 px before him" is corrected by this run.
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- R calls it, R again: gone at once. States 1 for 32 frames then 2; its frame animation 0's at its count; MP on frames
+  11, 23, 35; the growth's hardware matrix 25 Aria's on frames 2-31; its OAM entries on frames 34-59 its frame's parts
+  mirrored about his whole pixel + 12 and feet - 4 (behind him, facing left), tiles and colours Aria's.
+- On any frame `sc_swing_clock()` runs in state 2 (a weapon's swing, as the knight) it punches: by its own count,
+  state 3 for 64 counts, its frames animation 1's, then state 2 at animation 0's start; song 0xC5 at count 22. The
+  frame's box, mirrored with it, to the sprites through `sc_blue_box` (base 30, a sprite once every 61 frames): the
+  room's sprite 50 px behind him and 18 up was hit once, 27 frames after the press (as Aria's frame 15), for
+  `(30 + 3 x (INT >> 1)) / 10`; 50 px in front of him, never.
+- Not built: Aria's first frame drawn unmirrored (1/16 x 1/32 of its size, one frame).
+- **Elements:** not in lane R's measured table (ASSUMED none until `aria_rule.py` measures it).
+- **Taken:** `struct Bg` at 0x03006C16-0x03006C1F; the drawer's slot (its widest frame 30 of the 32 columns, 60
+  tiles) and row; OAM matrix 25 while it grows. No patch site.
+- **Mutations** (`SOMA_BG_MUTATE`), each recorded failing: `none` (`BLUES_MUT_NONE`; 13 problems), `idle`
+  (`BLUES_MUT_BG_IDLE`: it never punches; 5), `front` (`BLUES_MUT_BG_FRONT`: its punch in front of him; 3: no hit
+  behind, a hit in front), `build/mut-bg-<name>/`.
+
+## 25. The blue souls' lane: what remains, and Creaking Skull as read so far (2026-11-20)
+
+Built in round 5 on the drawer (sections 20-24): Witch, Bone Pillar, Cagnazzo, Big Golem; with Great Armor, Alura Une,
+Final Guard and Medusa Head (17, 18), Shadow Knight (9), Catoblepas (`m8-soma-mode.md` 61) and the round-2 souls, the
+blue souls left are, in canister order: **Creaking Skull** (14), **Persephone** (16), **Devil** (18) with Manticore (19)
+and Curly (20), **Sky Fish** (21), **Imp** (22), **Alastor** (23), **Death** (24). Section 19's table holds what O2
+measured of each. Creaking Skull stays out of the logic's Wave Beam count until it is built (lane P's rule).
+
+How a next one goes on the drawer: three `symbols.txt` lines (sheet after its 4-byte header, colours after theirs,
+sprite), a `CD_GFX` row with the function giving its objects from its own state (`struct Cd` +0x16 on, 42 bytes), its
+step in `blues_step`, its bit in `BLUES_BUILT` in both `blues.c` and `combat.c`, a check in the form of
+`soma-souls-cag`/`-bg` (frames, MP, OAM against Aria's parts, tiles, colours, its box against the room's sprite, a
+mutation per step). Measure facing right too where its placement depends on his flip: Aria mirrors every box by its
+entity's flip (`sub_080415A8`), which section 19 did not apply (Cagnazzo, Big Golem).
+
+**Creaking Skull, read so far** (`SkillCreakingSkullUse` 0x08030A24, `sub_08030650`, `sub_08030754`; not measured
+beyond lane O2's run): toggled (record +5 = 2), +4 = 5. Called: sheet 0x081E1970, colours 0x0820B670, sprite
+0x0823767C; it makes four pieces with `sub_0802DD00`: three `sub_08030754` (the neck: each takes its own index at
++0x31, its frame from the byte table 0x080E1AF8 by that index, and an angle +0x2C from the current script record, which
+it then turns toward the next record's angle over the record's count (+0x2E the step, `__divsi3`)), and one
+`sub_08030650` (the skull: box (-16, -16, 32, 32) of kind 6, live only while the parent's +0x31 is set, i.e. while a
+script runs; its distance from its parent alternates 0x30 and 0x10 each frame (+0xD's low bit), its angle the parent's
++0x2C, mirrored by his flip: x = parent + r cos, y = parent + r sin with Aria's 16.16 sine). The guardians' base 40
+(0x131C2 = 0x28), wait 30 (`sub_08042A54(2, 0x1E)`); grows (+0x28 by 0x1000 a frame) to state 2. Scripts: 0x084F13DC
+(waiting) and 0x084F13E8 (attacking, chosen the frame his weapon's attack entity exists, as the knight), each a list of
+record pointers, each record {u8 count, ..., u16 at +2 its value for +0x31}; song 0x9B at the attacking script's 4th
+record; the parent stands at his whole pixel and his feet - 20. Still to read: `sub_08030754`'s states 2-4 to their end,
+the scripts' records in full, and the angle table 0x080E1AA8 (its +0x2C at the start); then measure with
+`blue_soul.py 14` facing both ways with a swing.
