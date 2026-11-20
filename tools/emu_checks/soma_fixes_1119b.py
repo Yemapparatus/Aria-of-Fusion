@@ -8,7 +8,8 @@ soma-fixes-1119b  The playtest image (as soma-fixes-1118 builds it). One tracer 
   element   Sector 2 room 46 (on arrival), a Hornoad spawned at his chest each frame (soma-balance's way, harmless):
             one swing each with Mystletain (Aria's weapon 10), Rahab's Sword (11) and the Short Sword (3), the songs he
             starts followed frame by frame (sound.c SND_LAST): Mystletain's hit starts 166 (Aria's holy hit), Rahab's
-            165 (its ice hit), the Short Sword's neither (no element sound; the station's own as before). Each swing
+            165 (its ice hit), the Short Sword's neither element song but Aria's plain hit, 164 (since 2026-11-20 every
+            hit plays Aria's song of its index, sound.c soma_snd_hit, m11-soma-elements.md 11). Each swing
             took the Hornoad's health (it landed). Round 5 (m11-soma-elements.md): the step moved here from Main Deck
             room 8, where the station's enemies are now weak to Sword, so that Aria's rule gives these two hits Slash's
             index (no element song); in Sector 2 (weak to Fire) neither weapon meets a weakness or a resistance.
@@ -146,7 +147,8 @@ def element(t, out, want):
     want(all(r[w]["took"] > 0 for w in (10, 11, 3)), "element: a swing missed the Hornoad: %r", r)
     want(SONG_HOLY in r[10]["songs"], "element: Mystletain's hit did not start the holy song (166): %r", r)
     want(SONG_ICE in r[11]["songs"], "element: Rahab's Sword's hit did not start the ice song (165): %r", r)
-    want(not set(r[3]["songs"]) & set(range(158, 169)), "element: the Short Sword started a hit song: %r", r)
+    want(not set(r[3]["songs"]) & {160, 161, 165, 166, 168}, "element: the Short Sword started an element song: %r", r)
+    want(164 in r[3]["songs"], "element: the Short Sword's hit did not start Aria's plain hit (164): %r", r)
     return r
 
 

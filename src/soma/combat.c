@@ -625,6 +625,8 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
  * (m8-soma-mode.md 4, port-hero-gates.md 4), not a rule of play. ON_WAVE is the rule this replaced (red souls through
  * walls only), kept only for the soma-wave check's mutation `old`. */
 #define ON_WAVE 0x400
+#define ON_SCREW 0x800                  /* Lane R, round 5: with `weak` to attack_box, his Screw Attack (the Giant Ghost's
+                                         * body): it alone hurts a sprite only Fusion's screw attack hurts (a Ripper) */
 #define SSPRITE_GATE_SWITCH 0x0F        /* mf include/constants/sprite.h */
 #define SP_SECONDARY 0x80               /* mf SP_SECONDARY_SPRITE */
 #define SP_SOLID_PROJ (1 << 3)          /* mf SP_SOLID_FOR_PROJECTILES */
@@ -779,7 +781,8 @@ static u32 blue_worth(u32 b)
  * `worth` through the unit's scale if its weakness has a bit of `weak` and it is not immune, as Fusion's projectiles
  * do (with ON_MISSILE in `weak`, a red soul's worth: the same Fusion figure from a boss's sprite, E10). Its experience on
  * a kill (hero.c). Returns the Fusion damage dealt. */
-extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);    /* boss.c, m8-soma-mode.md 58 */
+extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);  /* boss.c, m8-soma-mode.md 58 */
+extern void boss_turned(u32 slot);     /* boss.c, lane R round 5 */
 extern void boss_not_weak(u32 slot);
 extern u32 boss_any_weapon(u32 slot);
 extern void sa_SoundPlayNotAlreadyPlaying(u16 sound);   /* mf audio_wrappers.c (boss.c's) */
@@ -820,7 +823,11 @@ extern void soma_snd_hit(u32 n);
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool, u32 el)
 {
-    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0;
+    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk;
+    /* Lane R, round 5 (boss.c boss_shielded): what this attack acts on, for the shields: its weakness bits, freezing,
+     * Mega-X's any-weapon rule for a red soul, his Screw Attack */
+    u32 need = (weak & 0x3F) | ((weak & ON_FREEZE) ? WEAK_FREEZE : 0) | ((weak & ON_MISSILE) ? 0x100 : 0)
+               | ((weak & ON_SCREW) ? 0x200 : 0);
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -862,7 +869,16 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 continue;
 #endif
         }
-        sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : sa_ProjectileGetSpriteWeakness((u8)i) & (weak | gate) & 0xFF;
+        wk = sa_ProjectileGetSpriteWeakness((u8)i);
+        sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : wk & (weak | gate) & 0xFF;
+#ifndef SOMA_MUT_RIPPER_ANY         /* the soma-shells check's breakage (ripper): any soul hurts it, as before */
+        /* Lane R, round 5 (the lead, 2026-11-20: "Rippers are supposed to be immune to everything except Screw
+         * Attack"): a sprite whose only damage weakness is Fusion's speed booster and screw attack (the Ripper, mf
+         * sprite_data.c) is hurt by his Screw Attack alone (ON_SCREW: the Giant Ghost's body, Reading) and not by the
+         * other souls that take "any weakness" (m8-soma-mode.md 60) */
+        if (sw && (wk & 0x3F) == WEAK_SPEED_SCREW && !(weak & ON_SCREW))
+            sw = 0;
+#endif
 #ifndef SOMA_MUT_MEGAX_NO_SOULS     /* the soma-fixes-1119c check's breakage: his souls do not hurt Mega-X, as before */
         /* the lead, 2026-11-19 ("Allow red souls to damage Mega Core X as well"): a red soul hurts Mega-X and its
          * shields (boss.c boss_any_weapon), charge-beam-only to Fusion, by its own figure on the boss scale */
@@ -877,10 +893,10 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         fz = 0;
 #ifndef STONE_MUT_NO_FREEZE         /* the soma-stone check's breakage: the two souls hurt as before, freeze nothing */
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
-            fz = sa_ProjectileGetSpriteWeakness((u8)i) & WEAK_FREEZE;      /* m8 61: Fusion's Ice Missile's freeze */
+            fz = wk & WEAK_FREEZE;          /* m8 61: Fusion's Ice Missile's freeze */
 #endif
-        if ((sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b))
-            continue;                       /* m8-soma-mode.md 58 (boss.c): an armoured sprite nearer hides it */
+        if ((sw || fz || s[0x1D] == 0x74) && boss_shielded(i, l, r, t, b, need))
+            continue;                       /* m8-soma-mode.md 58 (boss.c): a sprite nearer it cannot act on hides it */
         if (mask)
             *mask |= 1u << i;
         else {
@@ -903,6 +919,7 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 sc_freeze(s, 1);            /* weak to freezing alone (a Ripper): frozen, not hurt */
                 continue;
             }
+            boss_turned(i);                 /* Lane R, round 5 (boss.c): it answers as to her shot it cannot hurt */
             if (!(s[0x34] & ((1 << 3) | (1 << 6))))
                 boss_not_weak(i);           /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;
@@ -1406,9 +1423,45 @@ static void screw_at(s32 ysub, s32 xsub)
 #endif
 }
 
+/* Lane R, round 5 (the lead, 2026-11-20: "Buer killed a Ripper, Rippers are supposed to be immune to everything except
+ * Screw Attack"; Reading: his Screw Attack is the Giant Ghost's body, the soul that breaks Screw Attack blocks). Her
+ * screw attack kills on touch a sprite weak to it (mf ProjectileContactDamageHitSprite: health to 0, the sprite's own
+ * death; one solid for projectiles, or immune, takes nothing). While the ghost is out his body does that to a sprite
+ * that only her speed booster and screw attack hurt (its damage weakness that bit alone: the Ripper); any other sprite
+ * keeps what his weapons and souls do to it (attack_box refuses a Ripper to every attack without ON_SCREW). */
+#define EL_SCREWS (*(volatile u8 *)0x03006D5A)      /* elements.c struct El +0x1A: sprites his Screw Attack killed */
+static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
+{
+    u32 i;
+#ifdef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
+    return;
+#endif
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        s32 sy, sx;
+        u16 hp = *(volatile u16 *)(s + 0x14);
+        if (!(*(volatile u16 *)s & 1) || (*(volatile u16 *)s & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES))
+            || !hp || (s[0x34] & ((1 << 3) | (1 << 6))))
+            continue;
+        sy = *(volatile u16 *)(s + 2);
+        sx = *(volatile u16 *)(s + 4);
+        if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l
+            || sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
+            continue;
+        if ((sa_ProjectileGetSpriteWeakness((u8)i) & 0x3F) != WEAK_SPEED_SCREW)
+            continue;
+        sc_deal_damage((u8)i, hp);
+        if (*(volatile u16 *)(s + 0x14) == 0) {
+            EL_SCREWS++;
+            soma_hero_kill(i);
+        }
+    }
+}
+
 static void ghost_body(void)
 {
     s32 x = S_X >> 8, y = S_Y >> 8, h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4, d;
+    ghost_screw(x - 7 * 4, x + 7 * 4, y - h, y);    /* Lane R, round 5: his Screw Attack's touch */
     for (d = 0; d < 3; d++) {
         s32 yy = y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xx = x + (d - 1) * 4 * 4;
         screw_at(yy, x - 7 * 4);

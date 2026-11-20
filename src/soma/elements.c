@@ -80,7 +80,12 @@ struct El {                 /* at 0x03006D40 */
     u8 pad13;               /* +13 unused */
     u16 asked;              /* +14 the hit song sound.c soma_snd_hit asked last, 0 none */
     u8 asks;                /* +16 hits that asked for a song (or none) */
-    u8 pad[9];              /* +17..+1F unused */
+    /* round 5's second part (the lead's notes of 2026-11-20, m11-soma-elements.md 8-11), counters for the checks */
+    u8 turned;              /* +17 sprites his attacks met and could not hurt, answered as Fusion's do (boss.c boss_turned) */
+    u8 hides;               /* +18 targets hidden by a shield that is not armour (boss.c boss_shielded) */
+    u8 lastShell;           /* +19 that shield's slot */
+    u8 screws;              /* +1A sprites his Screw Attack (the Giant Ghost's body) killed (combat.c ghost_screw) */
+    u8 pad[5];              /* +1B..+1F unused */
 };
 #define EL (*(volatile struct El *)0x03006D40)
 

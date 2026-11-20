@@ -193,10 +193,16 @@ static void play(u32 id)
 #endif
 }
 
-/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): a hit's element song, by the effect index n that
- * Aria's rule gave it on the station's table (cvaos sub_0806B7D8 plays entry n of 0x08526D0C for every hit). n below 2
- * plays nothing: the plain hit (0) and a hit on a Slash weakness (1, Aria's song 158) keep the station's own sounds,
- * as plain hits did before (m8-soma-mode.md 63). soma.c swing_hit (his weapon) and combat.c attack_box (his souls). */
+/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): a hit's song, by the effect index n that Aria's rule
+ * gave it on the station's table (cvaos sub_0806B7D8 plays entry n of 0x08526D0C for every hit). soma.c swing_hit (his
+ * weapon) and combat.c attack_box (his souls), once a frame with hits.
+ * The lead, 2026-11-20: "The sound effect of a sword (like the ice puff) should be on hit, not on kill". Until then n
+ * below 2 played nothing (m8-soma-mode.md 63: "plain hits keeping the station's own sounds"), but the station has none
+ * for his hits (Fusion's hit sounds are her projectiles' own), so a plain sword's hit was silent and only the kill was
+ * heard (the sprite's own death). Measured on this branch (tools/spikes/soma-elements/hit_sound.py, both bases): an
+ * element song (n 2-6) starts on the frame of a hit that leaves the enemy alive and plays on (25 frames of 25 watched,
+ * nothing refused or cut), as on a killing hit. So every hit now plays Aria's song of its index, as Aria does: 164 the
+ * plain hit (and a resisted one), 158 a Slash weakness, 160-168 the elements (m11-soma-elements.md 11). */
 #define EL_ASKED (*(volatile u16 *)0x03006D54)  /* elements.c struct El +0x14: the hit song asked last, 0 none */
 #define EL_ASKS (*(volatile u8 *)0x03006D56)    /* +0x16: hits that asked (for the checks: a song may be refused by
                                                  * InitTrack's priority test while another plays on its player) */
@@ -218,9 +224,13 @@ void soma_snd_hit(u32 n)
                     n = b + 1;
     }
 #endif
-    EL_ASKED = (u16)(n >= 2 && n <= 6 ? sa_aria_hit_songs[2 * n + 1] : 0);
+#ifdef SOMA_SND_MUT_HIT_ELEMENT_ONLY    /* the soma-shells check's breakage (hitsound): n below 2 silent, as before */
+    if (n < 2)
+        n = 7;
+#endif
+    EL_ASKED = (u16)(n <= 6 ? sa_aria_hit_songs[2 * n + 1] : 0);
     EL_ASKS++;
-    if (n >= 2 && n <= 6)
+    if (n <= 6)
         play(sa_aria_hit_songs[2 * n + 1]);
 }
 

@@ -254,12 +254,69 @@ struct Fx {                 /* at 0x030066B4 */
  * nearer to him across (from his x outward: the way he faces, or a thrown soul's away from him) and covers, top to
  * bottom, the part
  * of the hidden sprite the box meets. A part left uncovered above or below is reached, as Fusion's shot at that height
- * would reach it. l, r, t, b: the attack's box (Fusion sub-pixels). */
-u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
+ * would reach it. l, r, t, b: the attack's box (Fusion sub-pixels).
+ *
+ * Lane R, round 5 (the lead's playtest notes, 2026-11-20: "Arachnus's shell doesn't block attacks", "Stabilizer shells
+ * in Sector 1 don't block attacks", "The bulls in sector 1 don't block attacks like they are supposed to", "Nettori's
+ * plasma beam doesn't block attacks"; 00-lead-directives.md 2026-11-20, Reading: where Fusion turns a beam or missile
+ * away, his attacks are turned away the same way; docs/design/m11-soma-elements.md 8). Fusion stops her shot at the
+ * first sprite it meets whatever that sprite's weakness, and a sprite it cannot hurt takes nothing from it (mf
+ * ProjectileNormalBeamHitSprite and the other handlers, read). The shells the lead named are such sprites, not armour:
+ * Arachnus's shell (SSPRITE_ARACHNUS_SHELL 0x15, on its back), the stabilizers' fans and covers (PSPRITE_ATMOSPHERIC_
+ * STABILIZER_1-5 0x2C-0x30 and SSPRITE_..._COVER_* 0x13, 0x23, 0x24, around the X parasite on each, PSPRITE_
+ * ATMOSPHERIC_STABILIZER_PARASITE 0x2B), the Moto's front (SSPRITE_MOTO_FRONT 0x0B: the Sector 1 "bulls", Reading;
+ * weak to the charged beam, missiles, power bombs, screw, not to her plain beam) and Nettori's plasma beam
+ * (SSPRITE_NETTORI_PLASMA_BEAM 0x53): every one has no weakness to the shot it stops (mf sprite_data.c). So a shield is
+ * now any sprite the attack cannot act on (`need`: the Fusion weakness bits the attack hurts or freezes, plus SH_ANY
+ * when Mega-X's any-weapon rule counts), armour as before; a sprite Fusion's shots pass (an X, mf unk_84cac) or a
+ * gate's switch (m8-soma-souls.md 7.4) is none. Aria's own rule stays for what the attack can hurt: his blade passes
+ * through one enemy into the next. Three more parts of Fusion's way:
+ *  - The way is from him: the box is taken back to his x, so a shield between him and a thrown soul's box hides what
+ *    the soul meets (a shot from him would have stopped there). INFERRED: a soul that flew round a shell is still taken
+ *    as flying from him.
+ *  - Shields together: the hidden part is covered when every height of it is covered by some shield nearer (the
+ *    stabilizer's fan and its lower cover hide the parasite of a downward one only together).
+ *  - Fusion's loop meets sprites in draw order (SpriteData +0x22, lower first) among those a shot touches in one frame,
+ *    and a normal beam moves 0x18 sub-pixels a frame (ProjectileNormalBeamHandler): a shield that is not armour and
+ *    leads by less than that hides the target only when it is not drawn behind it (a beam Core-X's eye, drawn in front
+ *    of its shell, is reached at every angle). Armour keeps the measured rule above (nearer is enough). */
+#define SH_STEP 0x18            /* a normal beam's move a frame, sub-pixels */
+#define SH_ANY 0x100            /* need: Mega-X's any-weapon rule counts (boss_any_weapon) */
+#define SH_SCREW 0x200          /* need: the attack is his Screw Attack (combat.c, the Giant Ghost's body) */
+#define WEAK_SCREW_ONLY 0x20    /* mf WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK, a sprite's only damage weakness (a Ripper) */
+#define EL_HIDES (*(volatile u8 *)0x03006D58)       /* elements.c struct El +0x18: hits a shield that is not armour hid */
+#define EL_LASTSHELL (*(volatile u8 *)0x03006D59)   /* +0x19: the slot of that shield */
+extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
+u32 boss_any_weapon(u32 slot);
+
+/* Does sprite j turn the attack away? 0 no, 1 armour, 2 a sprite it cannot act on. */
+static u32 turns_away(u32 j, volatile u8 *q, u32 need)
+{
+    u32 w, h;
+    if (q[0x34] & (SP_SOLID_FOR_PROJECTILES | SP_IMMUNE_TO_PROJECTILES))
+        return 1;
+#ifdef SOMA_MUT_SHELLS_OLD          /* the soma-shells check's breakage: armour alone hides, as before */
+    return 0;
+#endif
+    if (q[0x24] >= 0x5B || (q[0x1D] == 0x0F && (q[0x34] & SP_SECONDARY)))
+        return 0;                   /* SPRITE_POSE_TURNING_INTO_X and on: an X; SSPRITE_GATE_SWITCH */
+    w = sa_ProjectileGetSpriteWeakness((u8)j);
+    h = w & need & 0x7F;
+    if (h && ((w & 0x3F) != WEAK_SCREW_ONLY || (need & SH_SCREW) || (h & 0x40)))
+        return 0;                   /* hurt (a Screw-only sprite by his Screw Attack alone, below) or frozen by it */
+    if ((need & SH_ANY) && (w & 1) && boss_any_weapon(j))
+        return 0;
+    return 2;
+}
+
+u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need)
 {
     volatile u8 *s = SPR(slot);
-    s32 hx = SAMUS_X, tl, tr, tt, tb, j, right;
+    s32 hx = SAMUS_X, tl, tr, tt, tb, j, right, pl, pr, tn, cur, far, k;
     s32 sy = *(volatile u16 *)(s + 2), sx = *(volatile u16 *)(s + 4);
+    s16 lo[24], hi[24];
+    u8 who[24];
+    u32 n = 0, i, mine = 0, first = 0xFF, shell = 0xFF;
 #ifdef SOMA_MUT_NO_SHIELD           /* the soma-fixes-1119c check's breakage: the box meets what lies behind, as before */
     return 0;
 #endif
@@ -274,11 +331,20 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
     /* the attack's way: away from him when the box lies to one side of him (a thrown soul), else his facing (a blade
      * whose box reaches behind him early in its arc) */
     right = l > hx ? 1 : r < hx ? 0 : (*(volatile u16 *)(sa_gSamusData + 0x12) & 0x10) != 0;   /* direction */
+    pl = l;
+    pr = r;
+#ifndef SOMA_MUT_SHELLS_OLD
+    if (right && hx < pl)
+        pl = hx;                    /* Lane R: the way from him */
+    if (!right && hx > pr)
+        pr = hx;
+#endif
+    tn = right ? tl : tr;
     for (j = 0; j < 24; j++) {
         volatile u8 *q = SPR(j);
-        s32 qy, qx, ql, qr, qt, qb;
+        s32 qy, qx, ql, qr, qt, qb, qn, lead;
         if (j == (s32)slot || (*(volatile u16 *)q & (SPR_STATUS_SEEN | SPR_STATUS_IGNORE_PROJ)) != 1
-            || !(q[0x34] & (SP_SOLID_FOR_PROJECTILES | SP_IMMUNE_TO_PROJECTILES)) || *(volatile u16 *)(q + 0x14) == 0)
+            || *(volatile u16 *)(q + 0x14) == 0)
             continue;
         qy = *(volatile u16 *)(q + 2);
         qx = *(volatile u16 *)(q + 4);
@@ -286,16 +352,75 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
         qr = qx + *(volatile s16 *)(q + 0x10);
         qt = qy + *(volatile s16 *)(q + 0x0A);
         qb = qy + *(volatile s16 *)(q + 0x0C);
-        if (ql > r || qr < l || qt > b || qb < t || qt > tt || qb < tb)
+        if (ql > pr || qr < pl || qt > tb || qb < tt)
             continue;
-        if (right ? (ql > l ? ql : l) < tl : (qr < r ? qr : r) > tr) {
-            FX.shielded++;
-            FX.lastShield = (u8)j;
-            FX.lastHidden = (u8)slot;
-            return 1;
-        }
+        qn = right ? (ql > pl ? ql : pl) : (qr < pr ? qr : pr);
+        lead = right ? tn - qn : qn - tn;
+        if (lead <= 0)
+            continue;
+        k = (s32)turns_away((u32)j, q, need);
+        if (!k)
+            continue;
+#if defined(SOMA_MUT_SHELLS_OLD) || defined(SOMA_MUT_SHELLS_ONE)  /* the soma-shells check's breakages (old, one) */
+        if (qt > tt || qb < tb)
+            continue;               /* (as before: one shield covers it top to bottom) */
+#endif
+#ifndef SOMA_MUT_SHELLS_NO_ORDER    /* the soma-shells check's breakage (noorder): the draw order not asked */
+        if (k == 2 && lead < SH_STEP && q[0x22] > s[0x22])
+            continue;               /* one beam's step: met in the same frame, the target drawn in front of it */
+#endif
+        lo[n] = (s16)(qt > tt ? qt : tt);
+        hi[n] = (s16)(qb < tb ? qb : tb);
+        who[n] = (u8)j;
+        if (k == 2)
+            mine |= 1u << n;
+        if (first == 0xFF)
+            first = (u32)j;
+        n++;
     }
-    return 0;
+    /* covered from top to bottom by the shields' heights together (inclusive sub-pixel spans) */
+    cur = tt;
+    for (;;) {
+        far = cur - 1;
+        for (i = 0; i < n; i++)
+            if (lo[i] <= cur && hi[i] > far) {
+                far = hi[i];
+                if (mine & (1u << i))
+                    shell = i;
+            }
+        if (far < cur)
+            return 0;
+        if (far >= tb)
+            break;
+        cur = far + 1;
+    }
+    FX.shielded++;
+    FX.lastShield = (u8)first;
+    FX.lastHidden = (u8)slot;
+    if (shell != 0xFF) {
+        EL_HIDES++;                 /* a shield that is not armour took part */
+        EL_LASTSHELL = who[shell];
+    }
+    return 1;
+}
+
+/* Lane R, round 5: what Fusion's handlers do to a sprite her shot meets and cannot hurt (mf ProjectileSetIsftForSolid):
+ * solid for projectiles, or not weak to the shot, its stun timer at least 2; immune, nothing. That timer is how such a
+ * sprite answers: Arachnus turns to face the hero when its shell's is set while it walks (mf arachnus.c ArachnusShell),
+ * a Moto's front passes its timer to the Moto, which then sees the hero (moto.c MotoFront, Moto), toxic gas explodes
+ * when it reaches 1 (toxic_gas.c). His attack now does the same; boss_not_weak's own cases follow it. */
+#define EL_TURNED (*(volatile u8 *)0x03006D57)      /* elements.c struct El +0x17: sprites his attacks turned (for the checks) */
+void boss_turned(u32 slot)
+{
+    volatile u8 *s = SPR(slot);
+#ifdef SOMA_MUT_SHELLS_NO_STUN      /* the soma-shells check's breakage: a sprite he cannot hurt does not answer */
+    return;
+#endif
+    if (s[0x34] & SP_IMMUNE_TO_PROJECTILES)
+        return;
+    if ((s[0x2C] & 0x7F) < 2)
+        s[0x2C] = (u8)((s[0x2C] & 0x80) | 2);
+    EL_TURNED++;
 }
 
 /* 5. Mega-X (the lead: "Make it vulnerable to any weapon. Also needs to take knockback as it does when hit with Samus
