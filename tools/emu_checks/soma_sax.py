@@ -85,6 +85,7 @@ import struct
 from . import _common as C
 from . import adventure_play as AP
 from . import soma_boss as B
+from . import soma_elements as E
 
 import sram_trace as T  # noqa: E402
 
@@ -258,7 +259,7 @@ def to_fight(t, p, P, want, r, red=None, weapon=BROADSWORD, blue=None, floor=FLO
     r["his_jump_vy"] = vy
 
 
-def appear(t, want, r):
+def appear(t, want, r, weapon=BROADSWORD):
     on = None
     vy = []
     for i in range(300):
@@ -281,7 +282,7 @@ def appear(t, want, r):
     r["mirror_set"] = {k: m[k] for k in ("weapon", "red", "atk", "def", "str", "intl", "mp", "mpMax", "reach")}
     r["his_bal"] = [a, d, s, i]
     r["mirror_jump_vy"] = vy
-    want(m["weapon"] == BROADSWORD and m["red"] == t.read(CMB + 5, 8),
+    want(m["weapon"] == weapon and m["red"] == t.read(CMB + 5, 8),
          "appear: the mirror's set is not his: %r (his red %d)", r["mirror_set"], t.read(CMB + 5, 8))
     want(m["atk"] >= a and m["def"] == d and m["str"] == s and m["intl"] == i,
          "appear: the mirror's figures are not his: %r against %r", r["mirror_set"], r["his_bal"])
@@ -654,6 +655,284 @@ def corex(t, want, r, out):
     want(done is not None, "corex: the monster did not become the Ice Beam Core-X: %r", B.sprites(t))
 
 
+# ---- Round 6 (m12-sax-soma.md 13): the monster and its Core-X with Soma (soma-sax-monster) ----
+DURANDAL = 12                           # Aria's weapon 12: a sword (class 0), no heavy weapon
+HOME = FLOOR                            # m12 13: where he stands for the Core-X's steps
+MIDDLE = FLOOR[0]                       # the arena's middle (its floor runs from about x 400 to past the SA-X's 1696)
+ICE_SHELL, ICE_EYE = 0x75, 0x76         # mf SSPRITE_ICE_BEAM_CORE_X_SHELL, _EYE
+SR = 0x03006C50                         # mirror.c struct SaxRule: swingRefused, swingTaken, soulRefused, redTaken
+CHG = 0x03006E60                        # charge.c struct Chg: +0 the count, +2 the charged swing runs, +6 swings
+REC_CHG = 0x0203E800 + 0x10 + 0x190 + 8     # his record's status byte +8: bit 0 the charged swing (charge.c R_CHG)
+CHARGED_MUL = 5                         # lane C's measured multiplier (Fusion's charged Charge Beam part 10 over 2; m13)
+W_ATK, W_FRAC = 0x03006042, 0x03006048  # soma.c WeapState +2 his swing's worth, +8 the remainder by slot
+EL_TURNED = 0x03006D57                  # elements.c struct El +0x17: sprites his attacks met and could not hurt
+GUARD_ON = GUARD                        # combat.c struct Guard +0: the blue soul out
+MONSTER_TOUCH = 50                      # Fusion's monster's contact figure (mf sprite_data.c, read in both ROMs: 50)
+MMUT = {"rule": "SOMA_MUT_SAX_RULE_OLD", "swing": "SOMA_MUT_SAX_ANY_SWING", "scale": "SOMA_MUT_SAX_SCALE_OLD",
+        "nored": "SOMA_MUT_SAX_CORE_NO_RED"}
+MUT.update(MMUT)
+
+
+
+def srule(t):
+    return dict(zip(("swingRefused", "swingTaken", "soulRefused", "redTaken"),
+                    struct.unpack("<4H", bytes(t.mem(SR, 8)))))
+
+
+def keep(t, inv=True):
+    """Each frame of a rig: his HP, MP and (inv) Fusion's invincibility timer held, so that the sprite's touch neither
+    hurts him nor knocks him away (the rule is what is measured, not his survival)."""
+    t.write(SOMA_HP, 16, 9999)
+    t.write(B.SOMA_MP, 16, 80)
+    if inv:
+        t.write(HERO_INV, 8, 30)
+
+
+def hittable(s):
+    return s is not None and s["hp"] > 0 and not s["st"] & 0x8000 and not s["pr"] & 0x40
+
+
+def rig_for(t, find, dx, dy=0, floor=False):
+    """A rig: him held dx sub-pixels before the sprite find() returns, on the arena's middle side of it (decided once,
+    so that no turn's press cuts a held B), his feet dy below its y, or at its feet on the floor at most (floor). He
+    is turned to it here, before any strike. Each call writes his place again (soma.c re-seeds him there) and returns
+    the sprite."""
+    s = find()
+    st = {"right": (s["x"] > MIDDLE) if s else True}
+
+    def rig():
+        q = find()
+        if q is None:
+            return None
+        t.write(B.F_X, 16, q["x"] - dx if st["right"] else q["x"] + dx)
+        t.write(B.F_Y, 16, min(q["y"], FLOOR[1]) if floor else q["y"] + dy)
+        return q
+    rig()
+    if bool(t.read(B.F_DIR, 16) & 0x10) != st["right"]:
+        t.keys("RIGHT" if st["right"] else "LEFT")
+        t.run(1)
+        t.keys("none")
+        rig()
+    return rig
+
+
+def wait_hittable(t, find, frames=600, rig=None):
+    for i in range(frames):
+        keep(t)
+        if rig:
+            rig()
+        if hittable(find()):
+            return i
+        t.run(1)
+    return None
+
+
+def strike(t, rig, keys_seq, find=None):
+    """Frames of keys (one key string a frame), the rig run before each, his HP, MP and invincibility held. With
+    find: each fall of that sprite's health, with the charged swing's flag (charge.c struct Chg +2) after it."""
+    falls = []
+    for kk in keys_seq:
+        keep(t)
+        rig()
+        hb = hp_of(t, find) if find else None
+        t.keys(kk)
+        t.run(1)
+        ha = hp_of(t, find) if find else None
+        if hb is not None and ha is not None and ha < hb:
+            falls.append({"took": hb - ha, "charged_on": t.read(CHG + 2, 8)})
+    t.keys("none")
+    return falls
+
+
+def hp_of(t, find):
+    s = find()
+    return s["hp"] if s else None
+
+
+def snap(t, r, tag):
+    r.setdefault("snaps", {})[tag] = {"me": [t.read(B.F_X, 16), t.read(B.F_Y, 16)], "spr": [
+        (q["i"], "%02X%s" % (q["id"], "s" if q["sec"] else ""), q["pose"], q["x"], q["y"], q["hp"], "%04X" % q["st"],
+         "%02X" % q["pr"]) for q in B.sprites(t)]}
+
+
+def monster_steps(t, want, r, out):
+    """m12 13: the monster takes only his charged strikes, on the bosses' scale; no soul of his hurts it."""
+    mon = lambda: B.find(t, SAX_MONSTER)
+    near = lambda: rig_for(t, mon, 24 * 4, floor=True)
+    r["m_hittable_after"] = wait_hittable(t, mon, rig=near())
+    want(r["m_hittable_after"] is not None, "monster: never open to projectiles: %r", mon())
+    # mplain: three plain swings of Durandal (class 0) beside it: nothing taken, the rule refused them
+    h0, s0, f0 = hp_of(t, mon), srule(t), t.read(CHG + 6, 8)
+    falls = []
+    for _ in range(3):
+        rig = near()
+        wait_hittable(t, mon, 120, rig)
+        falls += strike(t, rig, ["B"] * 2 + ["none"] * 34, mon)
+    s1 = srule(t)
+    r["mplain"] = {"hp": [h0, hp_of(t, mon)], "falls": falls, "refused": s1["swingRefused"] - s0["swingRefused"],
+                   "charged": t.read(CHG + 6, 8) - f0}
+    want(h0 is not None and not falls and r["mplain"]["refused"] >= 1 and r["mplain"]["charged"] == 0,
+         "mplain: his plain swing took health from the monster, or never met it: %r", r["mplain"])
+    # mcharged: B held 70 frames beside it and let go: the charged swing takes Aria's figure x 5 / BOSS_DMG_OUT_K
+    rig = near()
+    wait_hittable(t, mon, 300, rig)
+    m = mon()
+    if m:
+        t.write(W_FRAC + m["i"], 8, 0)
+    atk = t.read(W_ATK, 16)
+    worth = E.rule(atk, E.Aria().weapon_el(DURANDAL), E.BOSSES[SAX_BOSS][0], E.BOSSES[SAX_BOSS][1])[0]
+    k = B.numbers_k("BOSS_DMG_OUT_K")
+    expect = worth * CHARGED_MUL // k
+    s0, c0 = srule(t), t.read(CHG + 6, 8)
+    falls = strike(t, rig, ["B"] * 70 + ["none"] * 40, mon)
+    s1 = srule(t)
+    r["mcharged"] = {"atk": atk, "worth": worth, "k": k, "expect": expect, "falls": falls,
+                     "taken": s1["swingTaken"] - s0["swingTaken"], "charged_swings": t.read(CHG + 6, 8) - c0}
+    want(len(falls) == 1 and falls[0]["took"] == expect and falls[0]["charged_on"]
+         and r["mcharged"]["taken"] == 1 and r["mcharged"]["charged_swings"] == 1,
+         "mcharged: the charged swing did not take Aria's figure x %d / %d (%d) once: %r", CHARGED_MUL, k, expect,
+         r["mcharged"])
+    # mred: his spear thrown at it from 60 px: nothing taken (Fusion's monster takes no missile; the rule: no soul)
+    met, falls, tries = 0, [], 0
+    while not met and tries < 4:
+        tries += 1
+        rig = rig_for(t, mon, 60 * 4, floor=True)
+        wait_hittable(t, mon, 300, rig)
+        e0 = t.read(EL_TURNED, 8)
+        falls += strike(t, rig, ["UP+B"] * 2 + ["none"] * 40, mon)
+        met = (t.read(EL_TURNED, 8) - e0) & 0xFF
+    r["mred"] = {"falls": falls, "turned": met, "tries": tries}
+    want(not falls and met >= 1, "mred: his spear took health from the monster, or never met it: %r", r["mred"])
+    # mblue: Buer's wheels out about him beside it, 120 frames: nothing taken, the rule refused them
+    rig = near()
+    s0 = srule(t)
+    falls = strike(t, rig, ["R"] * 2 + ["none"] * 118, mon)
+    s1 = srule(t)
+    r["mblue"] = {"falls": falls, "refused": s1["soulRefused"] - s0["soulRefused"], "guard_on": t.read(GUARD_ON, 8)}
+    want(not falls and r["mblue"]["refused"] >= 1,
+         "mblue: Buer's wheels took health from the monster, or never met it: %r", r["mblue"])
+    strike(t, rig, ["R"] * 2 + ["none"] * 30)           # the wheels put away
+    # mtouch: its touch with his invincibility let go: on the bosses' scale, 2 x 50 - DEF (m8 49, life.c)
+    rig = near()
+    l0, res = life(t), None
+    for i in range(400):
+        keep(t, inv=False)
+        rig()
+        t.run(1)
+        l1 = life(t)
+        if l1["hits"] != l0["hits"]:
+            res = l1
+            break
+    d = bal(t)[1]
+    r["mtouch"] = {"life": res, "def": d, "expect": max(1, 2 * MONSTER_TOUCH - d)}
+    want(res is not None and res["raw"] == MONSTER_TOUCH and res["cost"] == r["mtouch"]["expect"],
+         "mtouch: its touch did not cost 2 x %d - DEF on the bosses' scale: %r", MONSTER_TOUCH, r["mtouch"])
+    for i in range(80):                                 # his hurt and invincibility pass
+        keep(t)
+        t.run(1)
+    t.shot(os.path.join(out, "monster.png"))
+
+
+def core_steps(t, want, r, out):
+    """m12 13: the Core-X takes only his red souls (through its eye); no swing, no blue soul."""
+    mon = lambda: B.find(t, SAX_MONSTER)
+    rig = rig_for(t, mon, 24 * 4, floor=True)
+    wait_hittable(t, mon, 300, rig)
+    m = mon()
+    if m:
+        t.write(B.SPRITES + 0x38 * m["i"] + 0x14, 16, 1)
+    done = None
+    for i in range(1500):
+        keep(t)
+        if B.find(t, ICE_CORE):
+            done = i
+            break
+        m = mon()
+        if m and m["hp"]:
+            rig()
+            t.keys("B" if i % 80 < 70 else "none")
+        else:
+            t.keys("none")
+        t.run(1)
+    t.keys("none")
+    r["core_after"] = done
+    want(done is not None, "core: the monster did not become the Ice Beam Core-X: %r", B.sprites(t))
+    if done is None:
+        return
+    eye = lambda: B.find(t, ICE_EYE, True)
+    core = lambda: B.find(t, ICE_CORE)
+    for i in range(300):                                # its shell and eye come out of the X
+        keep(t)
+        if eye():
+            break
+        t.run(1)
+    # The rig from here: he stands at HOME facing right; the Core-X (it comes to sit on him) is held at a place
+    # before him, so that its eye, which turns toward him half a block from the core's middle (mf beam_core_x.c
+    # BeamCoreXEyeHandleRotation), stands where the attack of the step reaches.
+    place = {"at": None}
+
+    def pinned():
+        t.write(B.F_X, 16, HOME[0])
+        t.write(B.F_Y, 16, HOME[1])
+        c, e = core(), eye()
+        if c and place["at"]:
+            t.write(B.SPRITES + 0x38 * c["i"] + 4, 16, HOME[0] + place["at"][0])
+            t.write(B.SPRITES + 0x38 * c["i"] + 2, 16, HOME[1] + place["at"][1])
+            if e:
+                t.write(B.SPRITES + 0x38 * e["i"] + 0x2E, 8, 0x80)   # its work1, the eye's turn: toward him (west)
+        return e
+    pinned()
+    if not t.read(B.F_DIR, 16) & 0x10:
+        t.keys("RIGHT")
+        t.run(1)
+        t.keys("none")
+
+    def settle(at, frames=900):
+        """The core held at `at` (from HOME) and its eye turned toward him (half a block west of the core's middle:
+        it turns only 1/128 of a turn a frame, and not always the short way); 20 frames, then until it is open."""
+        place["at"] = at
+        for i in range(20):
+            keep(t)
+            pinned()
+            t.run(1)
+        return wait_hittable(t, eye, frames, pinned)
+    # cblue: Buer's wheels about him (28 px from his middle, 18 px above his feet): the eye on their circle
+    r["c_open_after"] = settle((28 * 4 + 32, -18 * 4))
+    s0 = srule(t)
+    falls = strike(t, pinned, ["R"] * 2 + ["none"] * 158, eye)
+    s1 = srule(t)
+    r["cblue"] = {"falls": falls, "refused": s1["soulRefused"] - s0["soulRefused"], "guard": t.read(GUARD_ON, 8),
+                  "eye": eye()}
+    want(not falls and r["cblue"]["refused"] >= 1,
+         "cblue: Buer's wheels took health from the Core-X's eye, or never met it: %r", r["cblue"])
+    strike(t, pinned, ["R"] * 2 + ["none"] * 30)
+    # cswing: a charged swing at the eye 16 px before him at his chest: nothing taken, the rule refused it
+    r["cswing_open_after"] = settle((16 * 4 + 32, -18 * 4))
+    s0, c0 = srule(t), t.read(CHG + 6, 8)
+    falls = strike(t, pinned, ["B"] * 70 + ["none"] * 30, eye)
+    s1 = srule(t)
+    r["cswing"] = {"falls": falls, "refused": s1["swingRefused"] - s0["swingRefused"],
+                   "charged_swings": t.read(CHG + 6, 8) - c0, "eye": eye()}
+    want(not falls and r["cswing"]["refused"] >= 1 and r["cswing"]["charged_swings"] == 1,
+         "cswing: his charged swing took health from the Core-X's eye, or never met it: %r", r["cswing"])
+    # cred: his spear at the eye 52 px before him, 28 px up (where the spear is 10 frames after the throw):
+    # Samus's missile's figure (numbers.h SOMA_RED_MISSILE for a new Soma's STR and INT)
+    worth = B.numbers_k("SOMA_RED_MISSILE")
+    falls, tries, s0 = [], 0, srule(t)
+    while not falls and tries < 4:
+        tries += 1
+        r.setdefault("cred_open_after", []).append(settle((52 * 4 + 32, -28 * 4)))
+        e = eye()
+        if e:
+            t.write(W_FRAC + e["i"], 8, 0)              # (combat.c W_FRAC, soma.c's: the remainder by slot: none)
+        falls += [f["took"] for f in strike(t, pinned, ["UP+B"] * 2 + ["none"] * 40, eye)]
+    s1 = srule(t)
+    r["cred"] = {"falls": falls, "tries": tries, "expect": worth, "taken": s1["redTaken"] - s0["redTaken"]}
+    want(falls == [worth] and r["cred"]["taken"] == 1,
+         "cred: his spear did not take Samus's missile's %d from the Core-X's eye once: %r", worth, r["cred"])
+    t.shot(os.path.join(out, "core.png"))
+
+
 def run(check, souls=False, kind=None):
     if C.base_unavailable("mars"):
         return C.base_unavailable("mars")
@@ -677,13 +956,24 @@ def run(check, souls=False, kind=None):
     P = []
     p = AP.Play(t, P)
     try:
-        red, blue = {"slime": (SLIME, BUER), "mandragora": (MANDRAGORA, FLYING_ARMOR)}.get(
+        red, blue = {"slime": (SLIME, BUER), "mandragora": (MANDRAGORA, FLYING_ARMOR), "monster": (None, BUER)}.get(
             kind, (SKELETON, PANTHER) if souls else (None, None))
-        to_fight(t, p, P, want, res, red=red, blue=blue,
+        weapon = DURANDAL if kind == "monster" else BROADSWORD
+        to_fight(t, p, P, want, res, red=red, blue=blue, weapon=weapon,
                  floor=FLOOR_FAR if souls or kind == "slime" else FLOOR)
-        if not problems and appear(t, want, res):
+        if not problems and appear(t, want, res, weapon=weapon):
             a, d, s_, i_ = bal(t)
-            if kind:
+            if kind == "monster":
+                # m12 13: the mirror's defeat at once (its health 0: Fusion's kneel and monster follow), his record
+                # given the charged swing (lane C's B1 item, as its pickup gives it)
+                t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+                s = sax(t)
+                if s:
+                    t.write(B.SPRITES + 0x38 * s["i"] + 0x14, 16, 0)
+                if monster(t, want, res):
+                    monster_steps(t, want, res, out)
+                    core_steps(t, want, res, out)
+            elif kind:
                 m = mir(t)
                 want(m["red"] == red and m["blue"] == blue, "appear: the mirror's souls are not %d, %d: %r", red,
                      blue, {k: m[k] for k in ("red", "blue")})
@@ -758,5 +1048,9 @@ def soma_sax_mandragora(check="soma-sax-mandragora"):
     return run(check, kind="mandragora")
 
 
+def soma_sax_monster(check="soma-sax-monster"):
+    return run(check, kind="monster")
+
+
 CHECKS = {"soma-sax": soma_sax, "soma-sax-souls": soma_sax_souls, "soma-sax-slime": soma_sax_slime,
-          "soma-sax-mandragora": soma_sax_mandragora}
+          "soma-sax-mandragora": soma_sax_mandragora, "soma-sax-monster": soma_sax_monster}

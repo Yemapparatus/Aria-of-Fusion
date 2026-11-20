@@ -863,6 +863,93 @@ u32 mirror_any_weapon(u32 slot)
     return MH.on == 1 && slot == MH.slot && M.magic == MIR_MAGIC;
 }
 
+/* ---- Round 6 (m12-sax-soma.md 13): the SA-X's monster and its Core-X with Soma ----
+ * The lead, 2026-11-20: "SA-X Monster should only be damaged by charged weapon strikes, Core X should only be damaged
+ * by red souls". Fusion's own rules, measured with Samus (tools/spikes/sax-soma/samus_monster.py, m12 13.1): the
+ * monster (PSPRITE_SA_X_MONSTER 0xC1, 600 health) is weak to the charged beam alone (her plain beam and every missile
+ * take nothing), and the Ice Beam Core-X (PSPRITE_ICE_BEAM_CORE_X 0xC2) is hurt only through its eye
+ * (SSPRITE_ICE_BEAM_CORE_X_EYE 0x76, 240 health, weak to missiles; her beams, charged or not, take nothing from it
+ * and only make the shell 0x75 send out X parasites). So for him: his swing hurts the monster only when it is a
+ * charged strike (lane C's soma_charged_strike: the charged swing, or a heavy weapon's swing), no soul of his hurts the
+ * monster, no swing of his hurts the Core-X, and of his souls only a red soul (combat.c attack_box's ON_MISSILE) hurts
+ * it. Both are on the bosses' scale (boss.c boss_id). The rule is explicit here rather than left to Fusion's weakness
+ * table, so that it holds whatever a base's table says. RAM: struct SaxRule, IWRAM 0x03006C50-0x03006C57 (lane S's
+ * round-5 leftover 0x03006C50-0x03006C5F; Fusion's start-up clears it): counters for the checks.
+ * Test defines (each the soma-sax-monster check's breakage): SOMA_MUT_SAX_RULE_OLD (no rule: Fusion's weakness alone,
+ * as before round 6: a blue soul, the dive kick and a guardian hurt both), SOMA_MUT_SAX_ANY_SWING (every swing of his
+ * hurts the monster), SOMA_MUT_SAX_CORE_NO_RED (no red soul hurts the Core-X either); boss.c's SOMA_MUT_SAX_SCALE_OLD
+ * (both on the common scale). */
+struct SaxRule {            /* at 0x03006C50 */
+    u16 swingRefused;       /* +0 swings that met the monster or the Core-X and the rule refused */
+    u16 swingTaken;         /* +2 charged strikes the rule let through to the monster */
+    u16 soulRefused;        /* +4 soul hits on either that the rule refused (a weakness of Fusion's would have taken) */
+    u16 redTaken;           /* +6 red soul hits it let through to the Core-X */
+};
+#define SR (*(volatile struct SaxRule *)0x03006C50)
+#define SAXR_MONSTER 1
+#define SAXR_CORE 2
+#define WEAK_CHARGE_BEAM 1      /* mf WEAKNESS_CHARGE_BEAM */
+#define WEAK_BEAM 2             /* mf WEAKNESS_BEAM_BOMBS */
+extern u32 soma_charged_strike(void);
+
+/* 0 the sprite in this slot is neither; SAXR_MONSTER the SA-X's monster or one of its parts; SAXR_CORE its Ice Beam
+ * Core-X, shell or eye (a secondary sprite answers for its primary, SpriteData +0x23). */
+u32 mirror_sax_rule(u32 slot)
+{
+    volatile u8 *s = SPR(slot < 24 ? slot : 0);
+    u32 id = s[0x1D];
+    if (s[0x34] & 0x80)                     /* SP_SECONDARY */
+        id = SPR(s[0x23] < 24 ? s[0x23] : 0)[0x1D];
+    return id == 0xC1 ? SAXR_MONSTER : id == 0xC2 ? SAXR_CORE : 0;
+}
+
+/* soma.c swing_hit: the weakness his swing meets in this slot (the counters as the rule decides, whatever a test
+ * define then returns). */
+u32 mirror_sax_swing(u32 slot, u32 weak)
+{
+    u32 r = mirror_sax_rule(slot), out;
+    if (!r)
+        return weak;
+    if (r == SAXR_MONSTER && soma_charged_strike()) {
+        SR.swingTaken++;
+        out = weak | WEAK_CHARGE_BEAM;
+    } else {
+        SR.swingRefused++;
+        out = 0;
+    }
+#ifdef SOMA_MUT_SAX_RULE_OLD
+    out = weak;
+#endif
+#ifdef SOMA_MUT_SAX_ANY_SWING
+    if (r == SAXR_MONSTER)
+        out = weak | WEAK_CHARGE_BEAM | WEAK_BEAM;
+#endif
+    return out;
+}
+
+/* combat.c attack_box: a soul's hit on this slot, which Fusion's weakness would take, is allowed (red: a red soul's). */
+u32 mirror_sax_soul(u32 slot, u32 red)
+{
+    u32 r = mirror_sax_rule(slot), out;
+    if (!r)
+        return 1;
+    if (r == SAXR_CORE && red) {
+        SR.redTaken++;
+        out = 1;
+    } else {
+        SR.soulRefused++;
+        out = 0;
+    }
+#ifdef SOMA_MUT_SAX_RULE_OLD
+    out = 1;
+#endif
+#ifdef SOMA_MUT_SAX_CORE_NO_RED
+    if (r == SAXR_CORE)
+        out = 0;
+#endif
+    return out;
+}
+
 /* soma_gfx.c: a soul of the mirror's out is drawn from his soul tiles and row 2 (his row 2 colours are wanted). */
 u32 mirror_soul_out(void)
 {
