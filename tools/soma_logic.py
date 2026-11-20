@@ -30,9 +30,17 @@ is after Mega-X) and its row gives nothing. The rule holds when a heavy weapon i
 - a gate (Fusion's PSPRITE_GATE in the room's sprite list) is solid four blocks tall; it opens from its switch's side
   for anyone and from the far side only for his logical Wave Beam (the lead, 2026-11-19: twelve souls; the Reading:
   a listed soul counts only once it is built on the station, WAVE_BUILT).
-Not modelled (each ASSUMED harmless or left to the walker, tools/emu_checks/soma_walker.py): enemies and bosses
-(every boss is beaten when its room is reached), water, heat, events that lock a hatch, one-way drops (a door he came
-in by is a way back), the exact reach of his swing.
+Round 6 (m8-soma-pickups.md 39 and 40):
+- a Powamp (Fusion's PSPRITE_POWAMP in any of the room's sprite lists: Sector 4 rooms 3, 19, 35 and 36) is a wall in
+  its block and the two above (its box when it rises at him; Fusion pushes her out of it sideways, mf sprite_util.c
+  SSC_E); it is passed once he kills it: by Killer Mantle's cape (the lead, 2026-11-20: "Powamp (relevant for logic)")
+  from where the cape's box meets it, by the Giant Ghost's body (his Screw Attack) on touch, by Black Panther's dash
+  (his Speed Booster) beside it upright (combat.c screw_touch kills a sprite weak only to those two: the Powamp is);
+- Mega-X's rule: a heavy weapon **or the charged swing** (the lead's variant B1, 2026-11-20: the Charge Core-X's spot
+  gives his charge beam; a heavy weapon's swing already counts as charged).
+Not modelled (each ASSUMED harmless or left to the walker, tools/emu_checks/soma_walker.py): enemies and bosses but
+the Powamps (every boss is beaten when its room is reached), water, heat, events that lock a hatch, one-way drops (a
+door he came in by is a way back), the exact reach of his swing.
 """
 import json
 import os
@@ -57,8 +65,12 @@ HEAVY = 1                                    # Aria's class 1, heavy: a charged 
 START = "md-docking-bay-ship"                # crossings/fusion.json: the Soma mode's Soma comes to the station here
 GATE_SPRITE = "PSPRITE_GATE"                 # mf sprites_AI/gate.c; its switch's side by the room slot's type
 
-# The rule: a spot named here needs that before it (the lead, 2026-11-19).
-NEEDS = {"Mega Core-X": "heavy weapon"}
+# The rule: a spot named here needs that before it (the lead, 2026-11-19: "Require a heavy weapon before Mega X").
+# Round 6 (the lead, 2026-11-20, variant B1: the charged swing where MARS places the Charge Beam; m8-soma-pickups.md 40):
+# his charge beam is now also the charged swing (`special` 0, tools/soma_pickups.py SPECIAL), which any weapon swings;
+# **Reading:** Mega-X, the Charge Beam's boss, asks for either.
+NEEDS = {"Mega Core-X": "heavy weapon or the charged swing"}
+CHARGED_SWING = ("special", 0)               # the seed's ["special", "Charged Swing"] (src/soma/charge.c)
 
 # What breaks which block kind, by the souls of m8-soma-mode.md 3.1 and 4 (as (kind, index) of Aria's lists).
 GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
@@ -68,8 +80,29 @@ GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
               "speed_below": [("ability soul", 4)],     # Hippogryph: one struck from straight below (26)
               "screw": [("blue soul", 6)],              # Giant Ghost
               "slide": [("ability soul", 1), ("blue soul", 2)],   # Skeleton Blaze; the Giant Bat's form
-              "fly": [("blue soul", 2), ("ability soul", 4)]}     # the Giant Bat; Hippogryph
+              "fly": [("blue soul", 2), ("ability soul", 4)],     # the Giant Bat; Hippogryph
+              "mantle": [("red soul", 52)]}             # Killer Mantle: a Powamp killed at once (round 6)
 MALPHAS = ("ability soul", 2)
+KILLER_MANTLE = ("red soul", 52)             # Aria's red soul 52 (name 0xE3 + 52), equipped byte 53 (combat.c
+                                             # SOUL_KILLER_MANTLE; lane O, m8-soma-souls.md 41.4)
+# Round 6 (m8-soma-pickups.md 39): the Powamps. Fusion's Powamp (mf sprites_AI/powamp.c, read) stands with its foot on
+# the bottom of its block, 0.75 blocks to each side of its middle; at rest its box is 0.3125-0.8125 blocks above its
+# foot, and with Samus within its range it rises to 2.1875 blocks (35 px): its block and the two above, the third by 3
+# px. Its touch (SSC_E) pushes her out of it sideways and hurts her unless she screw-attacks or speed-boosts (mf
+# sprite_util.c); it is hurt only by those two (mf sprite_data.c: WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK, and freezing).
+# Placed (every sprite list of the room, read at run time): Sector 4 rooms 3, 19, 35 and 36, the same on the vanilla
+# ROM and both MARS bases (MARS's 4/35 has its seven not hidden: mars-fusion-asm room-edits/sector-4/room-23.s).
+POWAMP_SPRITE = "PSPRITE_POWAMP"
+POWAMP_UP = 3                                # blocks: its own and the two above (the risen box)
+# Killer Mantle's cape (Aria's soul graphics entry 26, animation 0: frames 2-6 have boxes, read from the user's Aria
+# ROM as src/soma/reds.c frame_box reads them; the cape follows his whole pixel, reds.c mantle_step): together 15-46 px
+# ahead of his middle and 21-33 px above his feet; against the Powamp's risen box (its middle +-12 px, 0-35 px above
+# its foot). Measured on the Powamp of Sector 4 room 36 (tools/spikes/soma-pickups/powamp.py, m8-soma-pickups.md 39):
+# killed with his feet 1 px above its foot to 28 px below it (one and three blocks before its column), not with them
+# 31 px below (standing two rows below its foot's row) nor 17 px above (standing a row above, facing it). So, by
+# blocks: his feet's block one to three blocks before its column, in its foot's row or the row below, standing tall.
+MANTLE_AHEAD = (1, 3)
+MANTLE_ROWS = (0, 1)
 KICKER = ("ability soul", 3)                 # Kicker Skeleton: the dive kick (lane O2, m8-soma-souls.md 10.1)
 # Blocks he moves sideways in the air before he lands again: his jump carries him about 3.75 blocks (walk 1.5 px a
 # frame for the 40 frames of soma.c's jump, 4.953 px/f up against 0.2266 gravity), the double jump about 2 more
@@ -199,12 +232,47 @@ def opens(kit, level):
     return level <= kit.get("level", 0)
 
 
-def walk(rm, kit, starts, gates=None):
+def walk(rm, kit, starts, gates=None, powamps=None):
     """The foot cells reached from `starts` in one room: two blocks tall upright, one sliding (kit 'slide'); a jump of
     four blocks (six with Malphas's double jump, any height with flight) and at most AIR blocks sideways in the air
     (AIR_DJ with the double jump) before he lands; ladders climbed; a breakable block passed as
     the kit breaks it from the side he meets it (enter); a gate cell ({(x, y): -1 its switch on the left, +1 on the
-    right}) from its switch's side, or with his logical Wave Beam (kit 'wave')."""
+    right}) from its switch's side, or with his logical Wave Beam (kit 'wave'). Round 6: a Powamp ({(x, y)} its
+    blocks, standing on each one's bottom) is a wall in its block and the two above until the walk reaches where his
+    kit kills it (powamp_killed); then the room is walked again with it gone, until no more is killed."""
+    gone = set()
+    while True:
+        wall = {(px, py - j) for (px, py) in (powamps or ()) if (px, py) not in gone for j in range(POWAMP_UP)}
+        cells, upright = _walk(rm, kit, starts, gates, wall)
+        more = {p for p in (powamps or ()) if p not in gone and powamp_killed(rm, kit, p, cells, upright)}
+        if not more:
+            return cells
+        gone |= more
+
+
+def powamp_killed(rm, kit, p, cells, upright):
+    """Does his kit kill the Powamp standing on block p = (px, py), from the cells his walk reached (`upright`: those
+    he reached standing tall, not sliding)? Killer Mantle (kit 'mantle'): from an upright cell MANTLE_AHEAD blocks to
+    either side of its column, in its foot's row or MANTLE_ROWS below (the cape's box against its risen box). The Giant
+    Ghost's body (kit 'screw'): from any cell beside its blocks (his body's touch, sliding too). Black Panther's dash
+    (kit 'speed'): from an upright cell beside its column at its height (the dash runs upright)."""
+    px, py = p
+    col = [(px, py - j) for j in range(POWAMP_UP)]
+    if kit.get("mantle"):
+        for dx in range(MANTLE_AHEAD[0], MANTLE_AHEAD[1] + 1):
+            for dy in range(MANTLE_ROWS[0], MANTLE_ROWS[1] + 1):
+                if (px - dx, py + dy) in upright or (px + dx, py + dy) in upright:
+                    return True
+    if kit.get("screw") and any((x + dx, y + dy) in cells for (x, y) in col
+                                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))):
+        return True
+    if kit.get("speed") and any((x + dx, y) in upright for (x, y) in col[:2] for dx in (-1, 1)):
+        return True
+    return False
+
+
+def _walk(rm, kit, starts, gates, wall):
+    """walk's one pass with `wall` (the standing Powamps' cells) solid: (foot cells reached, those reached upright)."""
     w, h, k = rm["w"], rm["h"], rm["k"]
     jump = 99 if kit.get("fly") else (6 if kit.get("dj") else 4)
     reach = 99 if kit.get("fly") else (AIR_DJ if kit.get("dj") else AIR)
@@ -214,6 +282,8 @@ def walk(rm, kit, starts, gates=None):
     def enter(x, y, dx, dy, fx, fy, low=False):
         """Block (x, y) entered moving (dx, dy) by the part of him that was in (fx, fy), sliding when low."""
         if not (0 <= x < w and 0 <= y < h):
+            return False
+        if (x, y) in wall:
             return False
         if (x, y) in gates and not (kit.get("wave") or dx == -gates[(x, y)] or (fx, fy) in gates):
             return False
@@ -280,7 +350,7 @@ def walk(rm, kit, starts, gates=None):
                 push((x, y, False, bud, air))    # stand up
             elif not low:
                 push((x, y, True, bud, air))     # slide (on the ground or in the air)
-    return cells
+    return cells, {(x, y) for (x, y, low) in best if not low}
 
 
 def swing_reaches(rm, x, y, dx):
@@ -361,16 +431,50 @@ def room_gates(rom):
     return out
 
 
+def room_sprites(rom, sprite):
+    """{(area, room): {(x, y)}}: the blocks of every placement of primary sprite `sprite` (its mf name) in any of the
+    room's three sprite lists (mf RoomEntryRom: the default +0x20 with its spriteset +0x24, the first event's +0x28 /
+    +0x2C, the second's +0x30 / +0x34; a slot over 0x10 names spriteset entry (slot - 1) % 16, bit 7 hidden, mf
+    sprite.c SpriteInitPrimary). A sprite stands on its block's bottom (yPosition = its block's + one block)."""
+    names = _enum(_ref("include", "constants", "sprite.h"), "PrimarySpriteId")
+    sid = next(v for v, n in names.items() if n == sprite)
+    u32 = lambda a: struct.unpack_from("<I", rom, a - 0x08000000)[0]  # noqa: E731
+    out = {}
+    for a in range(7):
+        for r in range(ROOMS[a]):
+            e = u32(ROOM_PTRS + 4 * a) - 0x08000000 + 0x3C * r
+            for po, so in ((0x20, 0x24), (0x28, 0x2C), (0x30, 0x34)):
+                p = struct.unpack_from("<I", rom, e + po)[0]
+                if p < 0x08000000:
+                    continue
+                sp = u32(SPRITESETS + 4 * rom[e + so]) - 0x08000000
+                ids = []
+                for i in range(15):
+                    if rom[sp + 2 * i] == 0:
+                        break
+                    ids.append(rom[sp + 2 * i])
+                q = p - 0x08000000
+                for i in range(24):
+                    y, x, slot = rom[q + 3 * i:q + 3 * i + 3]
+                    if y == 0xFF:
+                        break
+                    s = slot & 0x7F
+                    if s > 0x10 and (s - 1) % 16 < len(ids) and ids[(s - 1) % 16] == sid:
+                        out.setdefault((a, r), set()).add((x, y))
+    return out
+
+
 def station(rom):
     """The model of the whole station: rooms, door lists (each with its hatch level and whether it is an elevator's),
-    area connections, gates and elevator platforms."""
+    area connections, gates, Powamps and elevator platforms."""
     W = {"rooms": rooms(rom), "doors": {a: fusion_doors.doors(rom, a) for a in range(7)},
-         "conn": area_connections(rom), "gates": room_gates(rom), "plat": {}}
+         "conn": area_connections(rom), "gates": room_gates(rom), "powamps": room_sprites(rom, POWAMP_SPRITE),
+         "plat": {}}
     W["uses"] = {}
     for (a, r), rm in W["rooms"].items():
         w = rm["w"]
         W["plat"][(a, r)] = {(i % w, i // w - 1) for i, c in enumerate(rm["k"]) if c == "elev"}
-        W["uses"][(a, r)] = room_uses(rm, (a, r) in W["gates"])
+        W["uses"][(a, r)] = room_uses(rm, (a, r) in W["gates"], (a, r) in W["powamps"])
     for a, ds in W["doors"].items():
         for d in ds:
             rm = W["rooms"].get((a, d["room"]))
@@ -384,9 +488,10 @@ def station(rom):
     return W
 
 
-def room_uses(rm, gated):
+def room_uses(rm, gated, powamps=False):
     """The parts of a kit a walk of this room can depend on (its cache key, world_reach): the moves always, a breakable
-    kind only where the room has it, the hatch levels it has, the Wave Beam where it has a gate."""
+    kind only where the room has it, the hatch levels it has, the Wave Beam where it has a gate, what kills a Powamp
+    where it has one."""
     present = set(rm["k"])
     uses = ["slide", "dj", "fly"]
     uses += [k for k in ("bomb", "missile", "pbomb", "screw") if k in present]
@@ -394,6 +499,7 @@ def room_uses(rm, gated):
     uses += ["slide_breaks", "bomb", "screw"] if "shot" in present and deep_shot(rm) else []
     uses += ["speed", "speed_below"] if "speed" in present else []
     uses += ["wave"] if gated else []
+    uses += ["mantle", "screw", "speed"] if powamps else []
     return tuple(uses), frozenset(int(c[5]) for c in present if c.startswith("hatch"))
 
 
@@ -425,7 +531,7 @@ def world_reach(W, kit, start, stop_rooms=(), cache=None):
             got = cache[ck]
         else:
             st = door_cells(d, rm) | (plat if d["elev"] else set())
-            got = walk(rm, kit, st, W["gates"].get((a, r)))
+            got = walk(rm, kit, st, W["gates"].get((a, r)), W.get("powamps", {}).get((a, r)))
             if cache is not None:
                 cache[ck] = got
         cells.setdefault((a, r), set()).update(got)
@@ -565,6 +671,15 @@ def meets(spots, gets, heavy, rows, room_ok):
     return [(k, n) for k in rows for kind, n in gets[k] if kind == "weapon" and n in heavy and room_ok(k)]
 
 
+def charge_rows(spots, gets, heavy, rows, room_ok=lambda k: True):
+    """Mega-X's rule (NEEDS; round 6): the rows of `rows` whose place he reaches (room_ok) and that give him his
+    charge beam: a heavy weapon (an index of `heavy`) or the charged swing (CHARGED_SWING). [(row index, thing)], the
+    thing ("weapon", index) or CHARGED_SWING, by row."""
+    out = [(k, ("weapon", n)) for k, n in meets(spots, gets, heavy, rows, room_ok)]
+    out += [(k, CHARGED_SWING) for k in rows if CHARGED_SWING in gets[k] and room_ok(k)]
+    return sorted(out)
+
+
 def heavy_weapons(aria):
     """Aria's weapon indexes of the heavy class, read from the user's Aria ROM."""
     base = ARIA_WEAPONS - 0x08000000
@@ -590,9 +705,9 @@ def before(W, seed, aria, spot, wave=None, kick_breaks=None, slide_breaks=None):
 
 
 def check(seed=None, fusion=None, aria=None, W=None):
-    """The rule against the seed: for each spot of NEEDS, a heavy weapon at a row he reaches from his start through
-    the rooms with what he gathers on the way, before the spot. Returns {spot: (kit, [(row number, weapon name,
-    where)])}; LogicError if a rule is not met."""
+    """The rule against the seed: for each spot of NEEDS, a heavy weapon or the charged swing (round 6) at a row he
+    reaches from his start through the rooms with what he gathers on the way, before the spot. Returns {spot: (kit,
+    [(row number, weapon name or "Charged Swing", where)])}; LogicError if a rule is not met."""
     seed = seed or SP.load()
     aria = aria or SP.aria_rom()
     W = W or station(fusion or fusion_base.rom("mars"))
@@ -603,11 +718,12 @@ def check(seed=None, fusion=None, aria=None, W=None):
     for spot, need in NEEDS.items():
         (rows, owned, levels, cells, prev), gets = before(W, seed, aria, spot)
         kit = kit_of(owned, levels, wave_souls(aria))
-        ok = meets(spots, gets, heavy, sorted(rows), lambda k: True)
+        ok = charge_rows(spots, gets, heavy, sorted(rows))
         if not ok:
             raise LogicError("%s needs a %s before it: none is placed where he reaches before it through the rooms "
                              "(%d rows reached; kit %r)" % (spot, need, len(rows), kit))
-        out[spot] = (kit, [(k + 1, nm["weapon"][n], SP.where(spots[k])) for k, n in ok])
+        out[spot] = (kit, [(k + 1, nm["weapon"][t[1]] if t[0] == "weapon" else SP.SPECIAL[t[1]][0],
+                            SP.where(spots[k])) for k, t in ok])
     return out
 
 
@@ -629,7 +745,8 @@ def tube_ends(W, names=("s4-s5-tube-s4", "s4-s5-tube-s5")):
         rm = W["rooms"][(e["area"], d["room"])]
         res = {}
         for kn, kit in kits.items():
-            got = walk(rm, kit, door_cells(d, rm), W["gates"].get((e["area"], d["room"])))
+            got = walk(rm, kit, door_cells(d, rm), W["gates"].get((e["area"], d["room"])),
+                       W.get("powamps", {}).get((e["area"], d["room"])))
             res[kn] = [o["index"] for o in W["doors"][e["area"]] if o["room"] == d["room"] and o is not d
                        and door_cells(o, rm) & got]
         out[name] = {"area": e["area"], "room": d["room"], "door": e["door"], "ways": res}

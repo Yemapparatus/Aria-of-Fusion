@@ -1,10 +1,14 @@
 {
- "comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item spot gives Soma while he is the hero, in images built with build_combined.py --soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at the Quarantine Bay, the Giant Bat at Zazabi), Grave Keeper not a pickup but owned from New (the lead, 2026-11-18), Catoblepas and Cockatrice at the Ice Missiles' spot with Undine and Mandragora at the Wide Core-X with Hrunting, Sector 5 data room 2 (which MARS never gives) giving nothing (the lead, 2026-11-19), the charged swing at the Charge Core-X in place of Vjaya (the lead's variant B1, 2026-11-20), written out by `python3 tools/soma_pickups.py gen`. `start`: the souls a new Soma of the mode owns from New (each once, an ability soul switched on), written on his record by the Aria unit after Aria's own new game. A spot is its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul, special (the station's own: Charged Swing). `fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
+ "comment": "The Soma playtest mode's pickups (docs/design/m8-soma-pickups.md): what each station item spot gives Soma while he is the hero, in images built with build_combined.py --soma-pickups. The table the lead approved on 2026-11-17 with his two moves (Malphas at the Quarantine Bay, the Giant Bat at Zazabi), Grave Keeper not a pickup but owned from New (the lead, 2026-11-18), Catoblepas and Cockatrice at the Ice Missiles' spot with Undine and Mandragora at the Wide Core-X with Hrunting, Sector 5 data room 2 (which MARS never gives) giving nothing (the lead, 2026-11-19), the charged swing at the Charge Core-X in place of Vjaya (the lead's variant B1, 2026-11-20), Kicker Skeleton out of its canister and owned from New \"for now\" (the lead, 2026-11-20), written out by `python3 tools/soma_pickups.py gen`. `start`: the souls a new Soma of the mode owns from New (each once, an ability soul switched on), written on his record by the Aria unit after Aria's own new game. A spot is its area and room (Fusion's room numbers, from 0) and, for a tank spot, its block; `spot` names an ability or event spot. `gets` is a list of [kind, Aria's name]; kinds: item, weapon, armor (armour or accessory), red soul, blue soul, yellow soul, ability soul, special (the station's own: Charged Swing). `fusion` is only a note. Edit freely, then `python3 tools/soma_pickups.py check`.",
  "name": "soma-mode",
  "start": [
   [
    "ability soul",
    "Grave Keeper"
+  ],
+  [
+   "ability soul",
+   "Kicker Skeleton"
   ]
  ],
  "spots": [
@@ -1161,10 +1165,6 @@
    "y": 5,
    "fusion": "Missile Tank",
    "gets": [
-    [
-     "ability soul",
-     "Kicker Skeleton"
-    ],
     [
      "blue soul",
      "Shadow Knight"

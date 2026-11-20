@@ -154,6 +154,30 @@ LEGS = {
     "p11zaz": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)],
                "pre": [("give", "slide"), ("give", "buer")], "warp": (2, 31), "patience": 9000,
                "goals": ex(2, 14, 19, 40, 39, 17, 18)},
+    # P6r (round 6, m8-soma-pickups.md 42): Kicker Skeleton is his from New (abilities 0x09); with Malphas's double jump
+    # poked (0x0D: back-dash, double jump, kick) the walker's kick_block breaks the beam blocks under his feet that
+    # stopped round 4's and 5's walks. Level 1 and HP 3000 poked (the route, not the balance), the slide given.
+    # 1/10's beam blocks under his feet (round 4's walk stopped there): a room load into 1/10 through its door 24 (from
+    # 1/9), then 1/40 (the Charge Core-X's room)
+    "r6s1": {"give": [(0x03006022, 8, 0x0D), (0x0300131D, 8, 3), (0x03006030, 16, 3000)], "pre": [("give", "slide")],
+             "warp": (1, 24), "patience": 9000, "goals": ex(1, 40)},
+    # The model's first way to Zazabi (the gather replayed, before the Giant Bat: 2/0, 2/27, 2/28, 2/13, 2/14, 2/19,
+    # 2/40, 2/39, 2/17, 2/18), from 2/13 (its door 31, from 2/28) as round 5's p11zaz, Buer and the Slime given (as
+    # r6s2c)
+    "r6s2": {"give": [(0x03006022, 8, 0x0D), (0x0300131D, 8, 3), (0x03006030, 16, 3000), (0x0203E8DF, 8, 0x10),
+                      (0x0203E81D, 8, 32), (0x03006205, 8, 32)],
+             "pre": [("give", "slide"), ("give", "buer")], "warp": (2, 31), "patience": 9000,
+             "goals": ex(2, 14, 19, 40, 39, 17, 18)},
+    # the same from 2/19 (its door 42, from 2/14): the beam floors of 2/19 and 2/17 under his feet
+    "r6s2b": {"give": [(0x03006022, 8, 0x0D), (0x0300131D, 8, 3), (0x03006030, 16, 3000)],
+              "pre": [("give", "slide"), ("give", "buer")], "warp": (2, 42), "patience": 9000,
+              "goals": ex(2, 40, 39, 17, 18)},
+    # r6s2b with the Slime (red soul 31: the Main Deck data room's, his real missile) owned and equipped (his record's
+    # +0x0D and combat.c struct Cmb +5 = 32; its owned nibble +0xCF high), for the Gadora at Zazabi's door
+    "r6s2c": {"give": [(0x03006022, 8, 0x0D), (0x0300131D, 8, 3), (0x03006030, 16, 3000), (0x0203E8DF, 8, 0x10),
+                       (0x0203E81D, 8, 32), (0x03006205, 8, 32)],
+              "pre": [("give", "slide"), ("give", "buer")], "warp": (2, 42), "patience": 9000,
+              "goals": ex(2, 40, 39, 17, 18)},
 }
 
 

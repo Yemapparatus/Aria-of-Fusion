@@ -15,9 +15,11 @@ soma-pickups-playtest   The playtest image's options (as soma-quarantine-bay and
             new game's Soma has; combat.c runs its tip through ClipdataProcess with the missile's action): the block
             is revealed (clip no longer 0x64). Then LEFT with jumps: he takes it, the box reads "Short Sword" /
             "Weapon", his record's Short Sword count (+0x58 + 3) goes 0 -> 1.
-  start     (2026-11-18, m8-soma-pickups.md 18: "Grave keeper won't be a pickup, soma will start with it by default")
-            at the station after the journey, his record holds Grave Keeper owned once and switched on (+0x136 low
-            nibble 1, +0x13A bit 0), from New: the seed's `start`, written by the Aria unit after Aria's new game.
+  start     (2026-11-18, m8-soma-pickups.md 18: "Grave keeper won't be a pickup, soma will start with it by default";
+            2026-11-20, 38: "Start Soma with Kicker Skeleton for now") the seed's `start` is Grave Keeper and Kicker
+            Skeleton, and at the station after the journey his record holds both owned once and switched on (+0x136
+            low nibble 1, +0x137 high nibble 1, +0x13A bits 0 and 3), from New: written by the Aria unit after Aria's
+            new game; his abilities on the station are those two (0x09).
   first     (2026-11-18, m8-soma-pickups.md 14) Main Deck room 35 (door 78), the first canister of the deal, at block
             (14, 65) (his position written into the block, as the slice spike does): its four souls (Bat, Skeleton,
             Merman, Zombie Officer since Grave Keeper left the canisters) named in the box in the seed's order, their
@@ -35,7 +37,9 @@ Mutations (SOMA_PLAYTEST_MUTATE): four (SOMA_MUT_PK_FOUR: names cut at two lines
 canister; major (SOMA_MUT_PK_MAJOR: his ability spots give MARS's item) fails core-x; samus (SOMA_MUT_PK_SAMUS: his
 tank spots give MARS's item) fails hidden, first and canister; gk (the image built with the table as before the
 lead's note, Grave Keeper in the first canister and no `start`: tools/soma_pickups.py placement(grave_keeper_out=False),
-seed_doc(start=[])) fails start and first.
+seed_doc(start=[])) fails start and first; kick (the image built with the seed as before the lead's decision of
+2026-11-20: Kicker Skeleton in Sector 4 room 15's canister, `start` Grave Keeper alone: placement(kicker_start=False),
+seed_doc(start=[GRAVE_KEEPER])) fails start.
 """
 import json
 import os
@@ -243,7 +247,11 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     if mut == "gk":                          # the table as before the lead's note of 2026-11-18
         seed_file = os.path.join(out, "seed-mut-gk.json")
         with open(seed_file, "w", encoding="utf-8") as f:
-            json.dump(SP.seed_doc(SP.placement(grave_keeper_out=False), start=[]), f, indent=1)
+            json.dump(SP.seed_doc(SP.placement(grave_keeper_out=False, kicker_start=False), start=[]), f, indent=1)
+    if mut == "kick":                        # the seed as before the lead's decision of 2026-11-20
+        seed_file = os.path.join(out, "seed-mut-kick.json")
+        with open(seed_file, "w", encoding="utf-8") as f:
+            json.dump(SP.seed_doc(SP.placement(kicker_start=False), start=[SP.GRAVE_KEEPER]), f, indent=1)
     img, info = Q.build_image(check, mut, MUT_DEFINES, base, seed=seed_file)
     res, P = {"mutation": mut or None, "base": base}, []
 
@@ -269,8 +277,8 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     want(len(first) == 4 and SP.GRAVE_KEEPER not in first, "the first canister is not four souls without Grave Keeper: %r",
          first)
     want(len(can) == 5 and SP.GRAVE_KEEPER not in can, "the canister is not five souls without Grave Keeper: %r", can)
-    want(seed.get("start") == [["ability soul", nm["ability soul"][SP.GRAVE_KEEPER[1]]]], "the seed's start is not "
-         "Grave Keeper alone: %r", seed.get("start"))
+    want(seed.get("start") == [["ability soul", nm["ability soul"][n]] for _, n in (SP.GRAVE_KEEPER, SP.KICKER_SKELETON)],
+         "the seed's start is not Grave Keeper and Kicker Skeleton: %r", seed.get("start"))
     if P:
         res["problems"] = P
         return False, res
@@ -278,11 +286,15 @@ def soma_pickups_playtest(check="soma-pickups-playtest", base="mars"):
     t = T.Tracer(img, os.path.join(out, "tmp"), timeout=100)
     p = AP.Play(t, P)
     try:
-        res["journey"] = Q.journey(t, p, P, want)
+        res["journey"] = Q.journey(t, p, P, want, seed=seed_file)
         r0 = rec(t)
-        res["start"] = {"owned": r0[0x136] & 0x0F, "on": r0[0x13A] & 1}
-        want(res["start"] == {"owned": 1, "on": 1}, "start: his record at the station does not hold Grave Keeper owned "
-             "and switched on from New: %r", res["start"])
+        res["start"] = {"grave_keeper": {"owned": r0[0x136] & 0x0F, "on": r0[0x13A] & 1},
+                        "kicker_skeleton": {"owned": r0[0x137] >> 4, "on": r0[0x13A] >> 3 & 1},
+                        "abilities": res["journey"].get("abilities")}
+        want(res["start"] == {"grave_keeper": {"owned": 1, "on": 1}, "kicker_skeleton": {"owned": 1, "on": 1},
+                              "abilities": 0x09},
+             "start: his record at the station does not hold Grave Keeper and Kicker Skeleton owned and switched on "
+             "from New, or his abilities are not those two (0x09): %r", res["start"])
         res["hidden"] = hidden_step(t, out, want, hid)
         res["first"] = canister_step(t, out, want, FIRST, first, [nm[k][i] for k, i in first], "first")
         res["canister"] = canister_step(t, out, want, CANISTER, can, [nm[k][i] for k, i in can], "canister")

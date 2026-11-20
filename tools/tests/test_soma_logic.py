@@ -234,6 +234,98 @@ class TestGates(unittest.TestCase):
         self.assertTrue(L.kit_of({("red soul", 10)}, wave=L.wave_ids(nm))["wave"])
 
 
+class TestPowamps(unittest.TestCase):
+    """Round 6 (m8-soma-pickups.md 39; the lead, 2026-11-20: Killer Mantle kills a Powamp at once, "relevant for
+    logic"): a Powamp is a wall in its block and the two above until his kit kills it from where he reaches."""
+
+    # A corridor two blocks tall (as Sector 4 room 19's): the Powamp stands on the floor at x 5 and rises into both
+    # rows; he comes from the left.
+    CORRIDOR = ["##########",
+                "#........#",
+                "#........#",
+                "##########"]
+    # A one-block passage (row 2) over a notch (as Sector 4 room 36's): the Powamp stands in the notch at (5, 3) and
+    # rises into the passage; to its left a shaft down from the passage (x 2, rows 2-5) where he stands upright.
+    PASSAGE = ["##########",
+               "######...#",
+               "#........#",
+               "##.##.####",
+               "##.#######",
+               "##.#######",
+               "##########"]
+
+    def test_corridor_blocked_without_a_killer(self):
+        rm = grid(self.CORRIDOR)
+        self.assertNotIn((8, 2), L.walk(rm, {}, {(1, 2)}, powamps={(5, 2)}))
+        self.assertIn((8, 2), L.walk(rm, {}, {(1, 2)}))                         # no Powamp: open
+        self.assertNotIn((8, 2), L.walk(rm, {"bomb": True, "missile": True, "pbomb": True, "slide": True},
+                                        {(1, 2)}, powamps={(5, 2)}))            # nothing else of his kills it
+
+    def test_corridor_passed_by_mantle_ghost_or_panther(self):
+        rm = grid(self.CORRIDOR)
+        for k in ("mantle", "screw", "speed"):
+            self.assertIn((8, 2), L.walk(rm, {k: True}, {(1, 2)}, powamps={(5, 2)}), k)
+
+    def test_mantle_needs_the_cape_to_reach(self):
+        # the cape meets its risen box only with his feet one to three blocks before its column (MANTLE_AHEAD), in
+        # its foot's row or the row below (MANTLE_ROWS: measured, tools/spikes/soma-pickups/powamp.py), standing tall
+        rm, kit, p = grid(self.CORRIDOR), {"mantle": True}, (5, 2)
+        self.assertEqual((L.MANTLE_AHEAD, L.MANTLE_ROWS), ((1, 3), (0, 1)))
+        for at, killed in (((2, 2), True), ((4, 2), True), ((8, 2), True), ((1, 2), False), ((9, 2), False),
+                           ((5, 2), False), ((3, 1), False), ((3, 3), True), ((3, 4), False)):
+            self.assertEqual(L.powamp_killed(rm, kit, p, {at}, {at}), killed, at)
+        self.assertFalse(L.powamp_killed(rm, kit, p, {(3, 2)}, set()))           # sliding there: no throw
+
+    def test_passage_over_a_notch(self):
+        rm = grid(self.PASSAGE)
+        pw = {(5, 3)}
+        start = {(2, 5)}                                                         # the shaft's foot
+        self.assertNotIn((7, 2), L.walk(rm, {"slide": True}, start, powamps=pw))
+        self.assertNotIn((7, 2), L.walk(rm, {"slide": True, "speed": True}, start, powamps=pw))   # no dash in it
+        self.assertIn((7, 2), L.walk(rm, {"slide": True, "screw": True}, start, powamps=pw))     # his body's touch
+        # Killer Mantle from the shaft (x 2, three blocks before it; his feet in rows 3-4, its foot's row and the next)
+        self.assertIn((7, 2), L.walk(rm, {"slide": True, "mantle": True}, start, powamps=pw))
+
+    def test_mantle_not_from_above_its_foot(self):
+        # from the passage's row alone (no place to stand at or below its foot's row) the cape passes over its box
+        rm = grid(["##########",
+                   "#....#####",
+                   "#........#",
+                   "#####.####",
+                   "##########"])
+        self.assertNotIn((8, 2), L.walk(rm, {"slide": True, "mantle": True}, {(1, 2)}, powamps={(5, 3)}))
+        self.assertIn((8, 2), L.walk(rm, {"slide": True, "screw": True}, {(1, 2)}, powamps={(5, 3)}))
+
+    def test_killer_mantle_in_the_kit(self):
+        self.assertEqual(L.KILLER_MANTLE, ("red soul", 52))                    # Aria's red soul 52, equipped byte 53
+        self.assertTrue(L.kit_of({L.KILLER_MANTLE})["mantle"])
+        self.assertFalse(L.kit_of({("red soul", 31)})["mantle"])
+        self.assertIn("mantle", L.room_uses(grid(self.CORRIDOR), False, True)[0])   # the cache key knows it
+        self.assertNotIn("mantle", L.room_uses(grid(self.CORRIDOR), False, False)[0])
+
+
+class TestChargedSwing(unittest.TestCase):
+    """Round 6 (m8-soma-pickups.md 40; the lead's variant B1, 2026-11-20): Mega-X's rule is met by a heavy weapon or
+    the charged swing (the Charge Core-X's spot)."""
+
+    def test_charged_swing_meets_the_rule(self):
+        spots, gets = rows()
+        gets[4] = [("weapon", 5)]                                   # no heavy weapon before Mega-X
+        before = L.story_before(spots, "Mega Core-X")
+        self.assertEqual(L.charge_rows(spots, gets, HEAVY, before), [])
+        gets[0] = gets[0] + [L.CHARGED_SWING]                       # the charged swing at a spot before it
+        self.assertEqual(L.charge_rows(spots, gets, HEAVY, before), [(0, L.CHARGED_SWING)])
+        self.assertEqual(L.CHARGED_SWING, ("special", 0))
+        self.assertIn("charged swing", L.NEEDS["Mega Core-X"])
+
+    def test_both_listed_by_row(self):
+        spots, gets = rows()
+        gets[1] = [L.CHARGED_SWING]
+        got = L.charge_rows(spots, gets, HEAVY, L.story_before(spots, "Mega Core-X"))
+        self.assertEqual(got, [(1, L.CHARGED_SWING), (4, ("weapon", 18))])
+        self.assertEqual(L.charge_rows(spots, gets, HEAVY, [0, 1, 4], lambda k: k != 1), [(4, ("weapon", 18))])
+
+
 def station():
     """Three rooms in a row, joined by doors: A (0/0) -- B (0/1), a bomb block under the way down to B's far door,
     -- C (0/2), behind a blue hatch. Doors are fusion_doors.doors records."""
