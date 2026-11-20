@@ -1562,3 +1562,34 @@ enemy's own); a full block is its only wall (Aria's probes also read slopes). Mu
 (`REDS_MUT_KNIFE_LOOSE`), `knifewall` (`REDS_MUT_KNIFE_NO_WALL`). Symbols `soma_a_red_knife_use`, `soma_a_knives`.
 Not measured in Aria: the wall's bounce and the hold (the castle room of the spike has neither a near wall nor an
 enemy): the station follows the routine as read.
+
+### 15.6 What lane O3 leaves (2026-11-20)
+
+- **Built** (each with a `soma-reds5b` part on both bases and a mutation): Mandragora's 50 MP and its end in Fusion's
+  Power Bomb explosion over the whole screen (15.1); the thrower's later songs and Cockatrice's (15.3); a thrown soul
+  flying on through a set's change (15.4); Evil Butcher and Ripper (15.5).
+- **For the lead** (none chosen here):
+  1. Waiter Skeleton and Killer Doll drawing the enemies: which AIs the dish (and the doll) draws, options 1-4 in
+     15.2 (option 1, the ordinary enemies only, recommended), and whether an enemy that reaches the dish does anything
+     to it. Nothing is built for it.
+  2. 15.4's Reading: the new set's soul waits until the old one has gone (one soul's pictures at a time), or the old
+     one ends as the new one is thrown.
+  3. 15.1's Readings: one hit a sprite a Mandragora (its scream's or its blast's), and one Mandragora and its blast at
+     a time (UP+B does nothing while Fusion's explosion goes).
+- **For lane I:** two checks more (`soma-reds5b`, `soma-reds5b-mars-demo`); `soma-mandragora`, `soma-sounds`,
+  `soma-fixes-1119d` (it waits out Mandragora's blast; its `super` part, which makes the Winged Skeleton's spear
+  Balore's by writing his red soul after the throw, now writes the slots' souls too, as 15.4 keeps them) and
+  `soma-reds5` (its owner part's RAM) changed. The full suite on this branch at c94d209: 222 unit tests and 283 of
+  284 emulator checks passed, `soma-fixes-1119d`'s `super` part failed on 15.4 until that change, then passed alone
+  (its mutation `super` still fails it) (VERIFIED). `combat.c` `sc_souls_step` now puts each slot's own soul in `C.soul` for
+  its step, so lane R's element read (`soma_el_red()`, from `C.soul`) takes the slot's soul unchanged; `sc_draw`,
+  `sc_transfer` and `sc_soul_palette` are wrappers now (the old bodies `draw_souls`, `transfer_souls`, `soul_palette`).
+  `soma-boss-charge`'s bot tipped on a few hundred cycles a frame (15.4): keep per-frame work out of the common path.
+  A Doppelganger swap (SELECT) costs a frame of Fusion's (15.4; lanes D and M2).
+- **Not built, part 2 in 14.12's order:** Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head, Dryad, Biphron,
+  Killer Doll, Nemesis, Kyoma Demon, Chronomage; the Super Missile souls Disc Armor, Werejaguar, Weretiger, Skull
+  Millione, Gladiator, Flame Demon, Red Minotaur, Balore, Killer Mantle; the blasts' explosion graphics (Aria's common
+  effect sheet); the Killer Fish's swim in water with its 0xDA (7.5, 15.3). Measured in Aria already (lane O's
+  `build/soma-combat/red-<name>/red.json`, copied to this worktree, not committed): Werewolf, Harpy, Une, Needles,
+  Disc Armor, Skull Millione. The routines are decompiled in cvaos `src/code/code_080211F0.c` for some (Evil Butcher's
+  was); read there first.
