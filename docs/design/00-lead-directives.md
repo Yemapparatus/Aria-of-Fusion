@@ -2145,3 +2145,35 @@ What this fixes:
   two soul sets only (red, blue, yellow), as the QoL patch does, not his weapon and armour; SELECT swaps, UP+SELECT
   opens the map (on the station too, where SELECT opens the map today), and Left/Right on his soul page switches
   between A and B.
+
+## 2026-11-19: the dive kick only after a double jump
+
+Asked (lane O2 of round 4, `m8-soma-souls.md` 10): Aria starts its dive kick only after a double jump (measured: DOWN
+and A after a plain jump does nothing there; the flag it tests at 0x08017DB2 is set by the double jump and by Zombie
+Officer's recovery), while the round-4 entry had DOWN and A in the air override the mid-air slide. Which rule for the
+station? The lead (relayed by the orchestrating session):
+
+> Only after double jump
+
+What this fixes:
+
+- **While Kicker Skeleton is switched on, DOWN and A in the air give the dive kick only after a double jump** (Malphas)
+  **or after Zombie Officer's recovery from a knockback**, as in Aria; landing and the Hippogryph take that away again
+  (Aria's own flag rules, read), and so does the kick's rebound off an enemy.
+- **Before a double jump, DOWN and A in the air stay the mid-air slide.** This is now the built rule, not a define; the
+  other rule (any DOWN and A in the air) is kept only as the check's mutation `anyair`.
+
+## 2026-11-19: the dive kick's rebound gives the double jump back
+
+Told to lane O2 after the entry above (the station's rebound had kept the double jump spent, so no second kick could
+follow before landing):
+
+> The bounce does refresh the jump and the kick, fix that then continue
+
+What this fixes:
+
+- **The rebound off an enemy gives the double jump back**, and through it the kick: A after a rebound is a double jump,
+  and DOWN and A after that double jump kick again. VERIFIED against Aria (`m8-soma-souls.md` 10, measured: the
+  rebound's flags keep bit 2 clear, so DOWN and A straight after it is the double jump, not a kick; the kick needs that
+  new double jump, as the entry above says). On the station DOWN and A straight after a rebound is the mid-air slide
+  where the Soma mode builds it, by the entry above.

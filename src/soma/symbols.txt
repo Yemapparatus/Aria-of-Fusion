@@ -204,3 +204,13 @@ soma_a_th_probe                 0x084F1388  data   aria     # the shared thrower
 soma_a_th_probe_rest            0x084F139C  data   aria     # the same with flag 0x400 (the Waiter Skeleton's dish)
 soma_a_red_siren_use            0x08026368  thumb  aria     # cvaos SkillSirenUse: the Siren soul's routine (its record's +0)
 soma_a_red_durga_use            0x0802B808  thumb  aria     # cvaos SkillDurgaUse: the Durga soul's routine (its record's +0)
+# ---- lane O2, round 4: blue, yellow and ability souls (m8-soma-souls.md 8 on, souls.c "Lane O2") ----
+soma_a_yellow_flag_use          0x08032204  thumb  aria     # cvaos Skill_Undine_..._ArcDemon_Use: ORs the record's +8 into gEwramData + 0x13260 (12 flag souls)
+soma_a_sk_sheet                 0x081DF160  data   aria     # Shadow Knight's tiles, a 16-tile-wide sheet of 4 rows (after a 4-byte header at 0x081DF15C; SkillShadowKnightUse loads it, read; found by blue_soul.py)
+soma_a_sk_palette               0x0820B5C0  data   aria     # its 16 colours (after a 4-byte header at 0x0820B5BC)
+soma_a_sk_sprite                0x0823717C  data   aria     # its sprite: frames +4 (17, +8 the frame's box), animations +12 (0 attack, 1 waiting)
+soma_a_yellow_worm_use          0x080320D8  thumb  aria     # cvaos SkillGiantWormUse: 5 HP on the 61st frame standing hurt (m8-soma-souls.md 11)
+soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenGolemUse: 1 MP every 32 frames
+soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
+soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
+soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)

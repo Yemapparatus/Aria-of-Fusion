@@ -714,3 +714,316 @@ power bomb blocks on screen. Logic change included."
   should gain Bomber Armor (`("red soul", 46)`) when it is merged (for lane I). Check: the unit test
   `tools/tests/test_soma_gates.py` (the four records name both souls); its mutation `SOMA_GATES_MUTATE=nobomber`
   (Bomber Armor's name taken out of the records) fails three of its four tests (VERIFIED, run).
+
+## 8. Built (round 4, lane O2): the second canister's yellow souls, Iron Golem and Zombie Officer (2026-11-19)
+
+Lane O2 of round 4 (`00-lead-directives.md`, 2026-11-19, "continue building souls"; the brief: canister 2's yellow
+souls first, "Zombie Officer stays a yellow soul he equips"). Code `src/soma/souls.c` (block "Lane O2"), two marked
+hooks in `soma.c`, `numbers.h` `SOMA_IG_IFRAMES`; check `soma-souls-flags` (`-mars-demo`); spike
+`tools/spikes/soma-souls/o2_hits.py`.
+
+**Aria, read** (VERIFIED, `ref/cvaos` at `bc23d84`): both souls are records of the flag routine
+(`Skill_Undine_..._ArcDemon_Use`, 0x08032204), which ORs the record's +8 into `gEwramData + 0x13260` (Iron Golem
+0x20000, Zombie Officer 0x400000; section 1's table). Iron Golem's bit is tested in the player's hurt switch
+(0x0801B536): for the ordinary hit kinds (not 2 and 3) with the bit set and the Giant Bat's 0x200 clear, the hit sets
+the hurt flash (+0x74 = 8) and 30 frames of invincibility (+0x78 = 0x1E) and returns, leaving his state alone.
+Zombie Officer's is tested in the air knockback's state routine (`sub_080199A0`, 0x08019A34): airborne, the bit set and
+the jump key (`jumpButton`, 0x1339A) newly pressed: vertical speed (+0x4C) and its second acceleration (+0x54) 0, his
+state 0, song 0xB9 (his jump's). The survey's readings (section 3: "a jump while hurt heals him", "no flinch") are
+replaced by these.
+
+**Aria, measured** (VERIFIED, `o2_hits.py`, the soma-combat lab's image, a fresh New for each run, the castle's
+00-00 by arrival 0x8002 and a walk RIGHT into its zombie, which touches him on the 355th frame; jumps begun on frames
+348-352 meet it in the air):
+
+| Run | What follows the touch |
+|---|---|
+| no soul, ground | state 12 for 26 frames (flinch, animation 14), the walk run out 0.5 a frame; next touch 50 frames after the first |
+| no soul, air | state 13 (air knockback, animation 17): -1.492, -1.773 px a frame, then the knockback's rule (lane E's, `numbers.h`) |
+| Iron Golem, ground | state 0 throughout: the walk's stop (animation 25), 1.25, 1.0 ... 0 px a frame with no key; next touch 30 frames after the first |
+| Iron Golem, air | state 0 throughout: no knockback; he goes on rising and falling (the jump cut as A was let go) |
+| Zombie Officer, air, A on the 7th frame | state 0 on that frame; vertical speed 0.227, 0.344, 0.477, 0.625, 0.789 px a frame from that frame (his ordinary fall from 0); sideways -1.445 on it, then 0.25 less a frame |
+| Zombie Officer, ground, A on the 7th frame | nothing: the flinch runs its 26 frames |
+| Zombie Officer, air, A held from the jump | nothing (A not newly pressed) |
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- `souls_yellow_flags()` reads the equipped yellow soul's +8 when its record's routine is the flag routine (the
+  symbol `soma_a_yellow_flag_use`); no soul is named in the code, as for the stat souls.
+- **Iron Golem** (`soma.c` `soma_set_pose`, hook "Lane O2"): a hurt request (not Fusion's push without damage, not
+  while he is the Giant Bat) takes his HP as before, plays the hit's sound, keeps his facing and sets Fusion's
+  invincibility timer to 30 (`SOMA_IG_IFRAMES`), and returns: no flinch, no air knockback, a swing goes on. The check:
+  the room's sprite held on him touches him again after 30 frames (Aria's 30), his knock counter never set, and in a
+  jump no knockback and no knockback speed. **Reading:** Fusion's push without damage (bosses, the knockback cold) is
+  not one of Aria's ordinary hits, so it still pushes him.
+- **Zombie Officer** (`soma.c`'s knockback, hook "Lane O2"): in the air knockback, A newly pressed ends it: vertical
+  speed and second acceleration 0, that frame's knockback slowing, his jump's sound asked for, and A spent for that
+  frame (no double jump on it). The check: none's air knockback runs on through the same A; with the soul his knock
+  counter is 0 from the press frame and his vertical speed is Aria's five figures exactly (232, 352, 488, 640, 808 in
+  1/1024 px); a sound is asked of sound.c on that frame. The jump's song is mostly refused there by Fusion's
+  `InitTrack` rule: the touch's own sound (179) still plays on the same group, as for any jump that soon after a hit.
+- **Found, not changed (lane E's):** with no soul the station lets the held sprite touch him again after 60 frames,
+  not Aria's 50 (VERIFIED by the check's none and Zombie Officer sessions). Fusion stops counting its invincibility
+  timer while Samus's pose is `SPOSE_GETTING_HURT` (mf `samus.c`, read: `if (pose != SPOSE_GETTING_HURT && timer)
+  timer--`); INFERRED: the station's hurt request leaves that pose set for about 10 frames. `soma-life` asks only
+  for "at most 50 at the hit".
+- **Taken:** IWRAM 0x030065C0-0x030065C1 (`struct O2` +0 Iron Golem's kept hits, +1 Zombie Officer's recoveries; the
+  struct takes lane O2's claim 0x030065C0-0x030065FF, the first half of lane O's round-2 reserve). No OBJ tiles, palette
+  row or patch site.
+- **Mutations** (`SOMA_FLAGS_MUTATE`), each recorded failing: `ig` (`SOULS_MUT_IG_NONE`; the Iron Golem session: touch
+  again after 60, the flinch, the air knockback: 5 problems, `build/mut-flags-ig/`), `zo` (`SOULS_MUT_ZO_NONE`; the
+  knockback runs on, vertical speed -424 ... at the press, no sound, no recovery: 4 problems, `build/mut-flags-zo/`).
+
+Not done: Aria's hurt flash (+0x74) is the station's ordinary hit drawing either way (not compared); Zombie Officer
+in water (Aria's knockback under water not measured).
+
+## 9. Built (round 4, lane O2): Shadow Knight, his shadow fighting beside him (2026-11-19)
+
+The lead's "add shadow knight" (2026-11-19, round 4) and the 18th Super Missile soul. Code `src/soma/souls.c`
+("Shadow Knight"), hooks marked "Lane O2" in `combat.c` (`guard_step`, `sc_draw`, `sc_transfer`, `sc_spear_active`,
+the new `sc_blue_box` and `sc_free_gfx_slot`); three symbols (`soma_a_sk_sheet`, `soma_a_sk_palette`,
+`soma_a_sk_sprite`); check `soma-souls-sk` (`-mars-demo`); spike `tools/spikes/soma-souls/blue_soul.py` (any blue soul).
+
+**Aria, read** (VERIFIED, `SkillShadowKnightUse` 0x0802F548 and the helpers it calls): its record (blue 13: +4 = 5,
++5 = 2) makes it a toggled soul as Buer: R calls it, R again deletes it at once (`sub_0802DE5C`). Called (state 0) it
+loads its sheet, colours and sprite, plays its animation 1, sets the guardians' base `gEwramData + 0x131C2` to 0x23 and
+their re-hit wait (`sub_08042A54(2, 0x3C)`: 60 frames), song 0x1A6; state 1 grows its scale (+0x28 by 0x1000, +0x2C by
+0x800 a frame, to 0x10000) for 32 frames (+0x0D); state 2 waits until his weapon's attack entity exists
+(`gEwramData + 0x1311C`), then state 3 plays animation 0 to its end and goes back to 2 with animation 1 from its start.
+Each frame it takes his place (`+0x42`, `+0x46`: his whole pixel and his feet) and his flip, inverted (its pictures face
+left). Its hit box is its sprite frame's own (`sub_0802E1D0`: frame +8, set when the frame changes); its hits take
+Aria's guardian worth `base + (base >> 3) x (INT >> 1)` (`code_080211F0.c:327`), which is `combat.c blue_worth`.
+
+**Aria, measured** (VERIFIED, `blue_soul.py 13`, two runs in the castle's 00-00 facing left; `build/soma-combat/blue-13*`):
+the knight from the R frame, at his whole pixel (172.0 for his 172.25) and feet; MP 80 to 79 on the 12th frame, then
+every 12 (Aria's MP return adding one now and then); scale and matrix 0 as read (on frame f of the growth the matrix
+is `0x1000000 / (0x1000 f)` across, `0x1000000 / (0x800 f)` down: 4096, 8192; 2048, 4096; 1365, 2730 ...); state 2 from
+frame 32; animation 1: frame 0 for 26 frames, then 13, 14, 15, 16 (27 frames), 15, 14, 13, a loop of 79; B at frame 46:
+state 3 on that frame, animation 0 (0 x 3, 1 x 4, 2 x 4, 3 x 7, 4, 5, 6, 7, 8, 7, 8, 7 x 6, 8 x 9, 9 x 5, 10 x 4,
+11 x 4: 53 frames), state 2 again on frame 99; its box (x, y, w, h about its place, facing left) on frames 4 (`[-32, -40, 32, 8]`: 0 to 32 px in front, 32
+to 40 up), 6 (`[-48, -40, 40, 16]`), 7 and 8 (`[-56, -40, 40, 16]`: 16 to 56 px in front, 24 to 40 up), off on 5 and
+from 9; `0x131C2` = 35, `0x131C4` = 1 while it is out. An UP+B
+throw (the Winged Skeleton) did not make it attack. Its OAM entries come after his body's (behind him); opaque (OBJ
+mode 0), affine only while growing (matrix 0, not double size). **On every unscaled frame of both runs (173) its OAM
+entries are exactly its sprite frame's parts (the frame before's) about his whole pixel and feet.** Its tiles are a
+16-tile-wide sheet of 4 rows at 0x081DF160 (after a 4-byte header), its colours at 0x0820B5C0, both found by the spike
+from VRAM. While growing, Aria's parts are placed by IWRAM code (`sub_0803AC40` calls through 0x03004560) that was not
+read: the measured places fit no simple scaling about his feet (1 to 4 px off any rule tried).
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo, unless said):
+
+- `guard_step` takes R, the MP (1 every 12 frames, as Buer's: MP fell on frames 11, 23, 35, 47 and 59 of the check) and
+  the end (at once, as Aria's delete); while it is out `souls_sk_step` runs its states and animations exactly as
+  above (states and frames compared frame by frame with animations 1 and 0 read from the image), takes his whole pixel,
+  feet and facing each frame, and puts the frame's box (mirrored when he faces right) to the sprites through
+  `sc_blue_box` (`blue_touch`: base 35, Aria's guardian worth, a sprite once every 61 frames, as Buer's wait of 24 hits
+  every 25). The check: the room's sprite held 40 px in front of him and 32 px up takes one guardian hit in an attack,
+  of `(35 + 4 x (INT >> 1) + carried) / 10` (5 with INT 11). It attacks when `sc_swing_clock()` runs (a weapon's swing,
+  not a throw, as in Aria), from the press frame.
+- **Super Missile Gerons:** `blue_touch` gives every blue soul's hit `WEAK_ANY`, which holds the super missile's
+  weakness, so the knight hurts them (INFERRED from the code; not run on a Geron).
+- **Its pictures:** the room's highest free sprite graphics slot (`sc_free_gfx_slot`, the LEVEL UP sign's
+  `lv_free_slot`; slot 7 in Sector 1 room 21 on both bases), chosen when it is called and again at each room change:
+  the frame's parts copied there in the VBlank when the frame changes (a 32-tall part as two 32 x 16 halves; 16-tall
+  pieces from column 0, 8-tall from column 31 down), its 16 colours into the slot's row (8 + slot) every frame it shows.
+  The check compares, frames 34-59, its hardware OAM entries with the parts of the frame before (halves split the same
+  way) about his whole pixel and feet, every tile with the sheet's cell and the row with Aria's colours. Drawn behind
+  his souls (the end of `sc_draw`); facing right, each part mirrored as Aria mirrors it (INFERRED: Aria measured
+  facing left only). No slot free (17 of 130 sets reach slot 7; then a lower free one): it fights undrawn
+  (ASSUMED rare; not met). While the LEVEL UP sign or a broken canister holds its slot it is not drawn, and its tiles
+  are copied again after.
+- **Growing:** its parts affine with OAM matrix 25 (the Giant Ghost's; one blue soul at a time), Aria's matrix exactly
+  (the check: frames 1-31); each part's middle scaled about his feet. Its places then differ from Aria's by up to about
+  4 px (the IWRAM placement above, not read): a picture difference for 32 frames only.
+- `sc_spear_active` no longer counts the knight, so OBJ row 2 is not borrowed while it is out (it has its own row).
+- **Taken:** IWRAM 0x030065C2-0x030065D5 (`struct Sk` in `struct O2`); OBJ tiles: the free sprite slot's 64 (0x3C0-0x3FF
+  for slot 7) and its palette row while it is drawn; OAM matrix 25 while it grows. No patch site.
+- **Mutations** (`SOMA_SK_MUTATE`), each recorded failing: `none` (`SOULS_MUT_SK_NONE`: R calls nothing; 12 problems,
+  `build/mut-sk-none/`), `idle` (`SOULS_MUT_SK_IDLE`: it never attacks; 4, `build/mut-sk-idle/`), `back`
+  (`SOULS_MUT_SK_BACK`: its box behind him; no hit, 2, `build/mut-sk-back/`).
+
+Not built: its song as it comes (Aria's 0x1A6: `sound.c` is lane E's; a one-line `soma_snd_menu(0x1A6)` would play it,
+not measured for its frame); blocks (Aria's knight breaks no walls that were seen; the station's blocks are left to his
+sword); its hits on bosses beyond `blue_touch`'s boss scale.
+
+## 10. Built (round 4, lane O2): the dive kick, and its rebound off enemies (2026-11-19)
+
+The lead (2026-11-19): "We haven't seen dive-kick yet. Let's have it be a random soul in the pool. It's a + down in
+midair should override the midair slide we implemented (the player can turn divekick off if they need to use it). We'll
+have to make sure Soma can divekick off enemies the same way he does in Aria." Code `src/soma/souls.c` ("The dive
+kick"), hooks marked "Lane O2" in `soma.c` (the air input chain, the kick's frames, the fall cap, the frame's end, the
+jump cut), `soma_gfx.c` (its animations) and `combat.c` (`sc_kick_box`); check `soma-souls-dk` (`-mars-demo`); spike
+`tools/spikes/soma-souls/dive_kick.py`.
+
+**In the pool:** Kicker Skeleton (ability soul 3) is already one soul of the Soma mode's pool (Sector 4 room 15's
+canister, `m8-soma-pickups.md`); a randomized seed places it as any soul. Nothing changed there (lane P's). It can be
+switched off on his menu's ABILITY page as the other ability souls (VERIFIED, read: `amenu.c` toggles any owned ability
+bit, `hero.c` reads bits 0-4 into `S.abil`, bit 3 among them).
+
+**Aria, read** (VERIFIED: `sub_08017D90` the start, `sub_08018020` the motion, `sub_08017F94` the hit,
+`sub_08021530` the damage): ability soul 3 owned and on (`sub_08032AB8(3)`), airborne, his flags `& 0x800004 == 4`, DOWN
+held and the jump key newly pressed: state 7, attack kind 2 (+0x70), vertical speed 0x4E000 and second acceleration
+0x2000; LEFT or RIGHT held: 4 px a frame that way and he faces it, else his sideways speed slides to 0 by 0.25 a frame;
+animation 38 when that speed is over 1 px a frame, else 39. A hit (flags 0x80000): flags `|= 8`, `&= ~5`, vertical
+speed -3.5, second acceleration -0.125, song 0xB9, state 0. Kind 2's damage is STR x 8 / 16 (the table at 0x080E1320).
+**Flag bit 2 is set by the double jump** (`sub_080190E0`, which also gives -4.125) and by Zombie Officer's recovery
+(section 8) only, among the sites found.
+
+**Aria, measured** (VERIFIED, `dive_kick.py`, the castle's 00-00 and 00-03, Kicker owned and on): DOWN+A after a
+plain jump, rising (A held through) or falling (A pressed again), with or without a direction: **no kick**. After a
+double jump (Malphas owned too): state 7 on the press frame; vertical speed 5.102, 5.266, 5.430, 5.594 ... px a frame
+(+0.164: his ordinary fall's gravity from 4.875 with the second acceleration 0.125), measured to 6.578 with no cap;
+no direction: sideways 0, animation 39, box `[-6, -4, 12, 16]` about his feet; RIGHT held: 4.0, animation 38, box
+`[6, -8, 20, 16]`. Landing: state 4, animation 19 for 28 frames, then 10 for 6 (state 0), the sideways speed slowing
+0.1875 a frame (4.0 to 3.812 on the landing frame): the knockback's landing. Kicked into a zombie of 00-03 (two of three
+timings): the flag on frame N; on N + 1 he still moved down by the kick's speed, then state 0, vertical speed -3.273
+(-3.5 and that frame's gravity), then -3.047, -2.820, -2.594 ... with A let go (no jump cut: flag bit 3), animation 11,
+his air walk 1.5 from N + 2 with RIGHT held; his HP unchanged.
+
+**The rule, decided by the lead** (`00-lead-directives.md`, 2026-11-19, "Only after double jump"): Aria's. The kick
+comes only after a double jump or Zombie Officer's recovery in this flight; before it DOWN+A stays the air slide (in
+the Soma mode, where the slide is built). See the rule's piece below; the first build had any DOWN+A in the air kick,
+which is now only the mutation `anyair`.
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- `souls_dk_try` (in the air input chain, before the air slide and the double jump): Kicker switched on, not already
+  kicking, and the kick allowed (`struct Dk` +0xB, Aria's flag bit 2: soma.c sets it at the double jump and at Zombie
+  Officer's recovery and clears it on landing and at the Hippogryph, Aria's mask 0xFFEFFBFB; the rebound clears it, as
+  Aria's flags & ~5): the kick's speeds as Aria's, `S.move` 0. The check (now on an image with the Soma mode built, so
+  that the air slide is there; Skeleton Blaze, Malphas and Kicker owned): a plain jump's DOWN+A slides (no kick); a
+  double jump's DOWN+A kicks; with Kicker off, a double jump's DOWN+A slides. The station's own fall rule then gives Aria's speeds exactly (the
+  check: 5224, 5392, 5560, 5728 in 1/1024 px from the press frame). While it kicks: no air control, no swing, jump or
+  back-dash (A, B and L are spent), the sideways speed kept or (no direction) sliding to 0, and the fall cap raised from
+  6 to 8 px a frame (`DK_VMAX`, ASSUMED: Aria showed no cap to 6.578; 8 keeps the floor test's step bounded).
+- `souls_dk_after` (each frame's end): landing: the knockback's landing count (34: animations 19 and 10) with its own
+  kind (5) so that no invincibility is held for it, the sideways speed slowing 0.1875; else its box (Aria's two, by its
+  speed, mirrored by his facing) through `sc_kick_box`: every sprite a weapon of Samus's hurts (as the blue souls,
+  `WEAK_ANY`), kind 2's worth (STR x 8 / 16 with the yellow soul's STR) through the unit's scale, each sprite once a
+  kick; a sprite met (hurt or not) is the rebound at the end of the next frame: -3.5 with that frame's gravity, second
+  acceleration -0.125, his jump's sound, the kick over, and no jump cut until he lands (`air_ctl` skipped). The check:
+  the room's sprite put under him: met on the press frame, then -3352, -3120 (Aria's), animation 11, the air walk
+  -1536 from the next frame, the sprite's loss kind 2's figure, his HP unchanged.
+- A hit, a ride, a ladder or the bat end the kick.
+- **Blocks:** the kick breaks none (the old design note `port-soma-combat.md` 2 had it as a bomb against blocks; no
+  rule of the lead's yet: a logic choice for him).
+- **Taken:** IWRAM 0x030065D8-0x030065E3 (`struct Dk` in `struct O2`: the sprites met, kicking, the rebound due, no
+  direction at its start, kicks, rebounds, landings, after a rebound). No OBJ tiles (his own animations 38, 39), no patch
+  site.
+- **Mutations** (`SOMA_DK_MUTATE`), each recorded failing: `none` (`SOULS_MUT_DK_NONE`: no kick; 5 problems,
+  `build/mut-dk-none/`), `nobounce` (`SOULS_MUT_DK_NO_BOUNCE`: it kicks on through; 5, `build/mut-dk-nobounce/`),
+  `anyair` (`SOULS_MUT_DK_ANY_AIR`: any DOWN+A in the air kicks, the first build's rule: the plain jump's DOWN+A kicks
+  instead of sliding; 7, `build/mut-dk-anyair/`).
+- After a rebound he rises with animation 11 as in Aria.
+
+- **The rebound gives the double jump back** (the lead, 2026-11-19: "The bounce does refresh the jump and the kick";
+  VERIFIED in Aria with `dive_kick.py`, a kick off the zombie of 00-03 and then: A four frames after the rebound is a
+  double jump, -3.898, -3.672, -3.445 ..., animation 20; DOWN+A there instead is the double jump too, not a kick, since
+  the rebound clears flag bit 2; DOWN+A after that double jump kicks again, 5.102 ...). The station: the rebound clears
+  `S.djUsed` (and the kick's allowance, as Aria's); the check: A on the 5th frame after the rebound gives the double
+  jump's speed (-3992, then -3760, -3528: Aria's), animation 20, and DOWN+A after it kicks again. Mutation `norefresh`
+  (`SOULS_MUT_DK_NO_REFRESH`: the double jump stays spent) fails it (3 problems, `build/mut-dk-norefresh/`). The drawing
+  exception of the first build (no animation 20 after a rebound) is gone: with the double jump given back, 20 shows only
+  after a new double jump, as in Aria.
+
+Not measured: Aria's kick from a long drop (its cap), the kick under water.
+
+## 11. Built (round 4, lane O2): Arc Demon, Giant Worm, Wooden Golem and Basilisk; what remains (2026-11-19)
+
+Four yellow souls whose work is a figure the station already has (HP, MP, ATK, DEF). Code `src/soma/souls.c` ("Kind
+4"), hooks marked "Lane O2" in `life.c` (`soma_take_damage`: the hit's cost) and `combat.c` (`sc_mp_regen`, once a
+frame); Basilisk inside souls.c's own `souls_swing_atk` and `souls_def`; three symbols; check `soma-souls-yellow`
+(`-mars-demo`).
+
+**Aria, read and measured** (VERIFIED; `o2_hits.py` with `--mp 20`, the zombie of 00-03, 300 frames after its touch):
+
+| Soul | Aria's rule (read) | Measured |
+|---|---|---|
+| Arc Demon | the flag routine's bit 0x80000: `sub_08022028(damage x 2)` in the hurt routine (`code_080211F0.c` 440) | a touch of 7: MP 22 to 36; the next 37 to 51 |
+| Wooden Golem | `SkillWoodenGolemUse` 0x080322E8: its entity's +0x0D counts frames, 1 MP each 32nd | MP every 32 frames beside Aria's own 1 every 64 (none: every 64 only) |
+| Giant Worm | `SkillGiantWormUse` 0x080320D8: HP under the maximum, sideways speed 0, no flag 0x360: +0x0D counts (kept between), 5 HP (`sub_08021FEC`, capped) on the 61st | 306 to 311 on the 61st counted frame, then every 61 frames to 320 |
+| Basilisk | `SkillBasiliskUse` 0x08032154: DEF + DEF / 4, ATK - ATK / 2 after his figures | ATK 15 to 8, DEF 11 to 13 (section 4) |
+
+**On the station** (VERIFIED by the check, five sessions, vanilla and mars-demo; Aria's ATK and DEF with the soul read
+in the castle in each session before leaving): Arc Demon gives 2 x the hit's HP cost as MP, up to his maximum (a touch
+of 50: +58 to 80); Wooden Golem 1 MP every 32 frames of his beside the ordinary 1 every 64 (130 frames: 6 against 2;
+its counter starts when the soul changes, as Aria's entity is made anew); Giant Worm 5 HP on the 61st frame he stands
+hurt with speed 0, not swinging and not the bat, then every 61 (frames 60, 121, 182 of the check); Basilisk's swing ATK
+8 (Aria's 8) and a touch's cost the area's rule for Aria's DEF 13 (48 against 50). Every other session: nothing of
+these. **Mutation** `none` (`SOULS_MUT_Y4_NONE`): 6 problems, recorded in `build/mut-y4-none/`.
+**Taken:** IWRAM 0x030065E4-0x030065E8 (`struct O2` +0x24: which of the two the yellow soul is, then Wooden Golem's
+count, Giant Worm's, the soul they count for, gifts). No tiles, rows or patch sites.
+
+### 11.1 What remains of lane O2's souls (none chosen for the lead)
+
+- **Yellow, read but not built:** Lubicant and Headhunter were built after this (section 13). The flag souls Succubus (bit 0x10000, tested in every red soul's routine), Flesh Golem (0x100000),
+  Dead Warrior (0x800000), Peeping Eye (0x1000000, `Object08Update`, `Object09Update`: breakable walls) and Erinys
+  (0x2000000) were not read beyond finding their bits.
+- **Yellow with nothing to act on** (section 2's kind N): Tsuchinoko, Mimic, Zombie, Poison Worm, Ectoplasm, Gargoyle;
+  equipped, their bits are read by no station code (INFERRED: `souls_yellow_flags` callers test only Iron Golem's,
+  Zombie Officer's and Arc Demon's).
+- **Blue, not built** (17): Witch, Final Guard, Great Armor, Bone Pillar, Cagnazzo, Big Golem, Creaking Skull, Medusa
+  Head, Persephone, Alura Une, Devil, Manticore, Curly, Sky Fish, Imp, Alastor, Death. `tools/spikes/soma-souls/
+  blue_soul.py INDEX` measures any of them in the castle as it measured Shadow Knight; the knight's drawing in a free
+  sprite slot (section 9) is the pattern for the companions.
+- **Ability souls:** all six now work on the station (the dive kick, section 10, was the last).
+
+## 12. Lane O2's frame time, and the knight's RAM corrected (2026-11-19)
+
+The whole suite after section 11 (VERIFIED, `make test JOBS=10`): `soma-swing` and `soma-swing-mars-demo` failed besides
+the known `soma-weapon-gfx-mars-demo`. Both swing checks lost one frame at an air swing's first frames (weapons 34
+and 27, "A+B": the jump and the swing on the same frame): the station's rows were exactly the passing run's, one frame
+late, and the landing two frames early against Aria's. Bisected in a worktree of the base (VERIFIED): `soma-swing`
+passed at 10d44e6 and at 7911763 and failed from 324b57f (the dive kick); within it, removing the kick's one test in
+soma.c's horizontal chain made it pass with everything else in. The hooks are logically neutral without a kick: that
+frame is within a few cycles of Fusion's frame on this branch's base (`m8-soma-engine-r3.md` 2.3; lane I's notes:
+68b45fc, merged on the integration branch, gives about 25,000 cycles back there), and a handful of instructions tipped
+it. Given back (all VERIFIED by the two checks passing again, and by the lane's checks):
+
+- soma.c reads the kick's flags as bytes (`DK_ON`, `DK_BOUNCED`; one halfword for both at the frame's end), never by
+  a call; the frame-end call only while one is set or the kick's landing counts.
+- `guard_step` calls `souls_sk_off` only while the knight's state is set (it ran on every frame with no toggled blue
+  soul); `sc_transfer` tests the knight's "drawn" byte before calling.
+- The Wooden Golem and Giant Worm kind is decided in `sc_resolve` (an arrival, his menu) and `sc_mp_regen` tests one
+  byte; Basilisk's record is read only when a yellow soul is equipped.
+- **Corrected:** the knight's last two bytes (`struct Sk` +0x12, +0x13: 0x030065D4-0x030065D5) overlapped the yellow
+  counts of section 11 as first placed; those moved to 0x030065E4-0x030065E8 (section 11 and `m3-heroes.md` 6 now say
+  so). `struct Dk`'s "after a rebound" byte moved to +5 (next to "kicking") and "rebound due" to +0xA.
+
+**For the integration:** any further per-frame work on Soma's update may tip these two checks again on a branch without
+68b45fc; on the integration branch the margin is larger. INFERRED, not run here: lane O2's branch merged with the
+integration's.
+
+## 13. Built (round 4, lane O2): Lubicant and Headhunter; the yellow figures kept in bytes (2026-11-19)
+
+Continued after the lead's "fix that then continue" (2026-11-19). Code `src/soma/souls.c` (`souls_bal`, the new
+`souls_swing_atk` and `souls_def`), one hook marked "Lane O2" at the end of `combat.c` `sc_bal` (it replaces the one in
+`sc_resolve` of section 11); spike `tools/spikes/soma-souls/yellow_scaled.py`; check `soma-souls-yellow` (two more
+sessions).
+
+**Aria, read** (VERIFIED): `SkillLubicantUse` 0x08032360: with m = (max HP - HP) << 8 and f = max HP << 8, STR += STR x
+m / f, CON += (CON x m / f) >> 3, INT += INT x m / f, then ATK and DEF recomputed (`sub_08021C44`: ATK = STR +
+equipment, DEF = CON / 2 + equipment). `SkillHeadhunterUse` 0x080323DC: n = min(totalNbrSoulsCollected >> 4, 32); STR,
+CON and INT + n + 1; then the same recompute.
+
+**Aria, measured** (VERIFIED, `yellow_scaled.py`, a new Soma: STR 10, CON 12, INT 11, ATK 15, DEF 11, max HP 320):
+
+| Soul | Set | ATK | DEF | STR | CON | INT |
+|---|---|---|---|---|---|---|
+| Lubicant | HP 320, 240, 160, 80, 1 | 15, 17, 20, 22, 24 | 11 | 10, 12, 15, 17, 19 | 12, 12, 12, 13, 13 | 11, 13, 16, 19, 21 |
+| Headhunter | souls 0, 15, 16, 48, 511, 512, 600 | 16, 16, 17, 19, 47, 48, 48 | 11, 11, 12, 13, 27, 27, 27 | 11, 11, 12, 14, 42, 43, 43 | 13, 13, 14, 16, 44, 45, 45 | 12, 12, 13, 15, 43, 44, 44 |
+| none | HP 320, 160, 1 | 15 | 11 | 10 | 12 | 11 |
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo; Aria's own ATK and DEF with the soul read in the castle
+in each session): `sc_bal` (an arrival, his menu, a level) hands `souls_bal` his CON with what he wears and his
+record's souls collected, and the yellow soul's kind and stat amounts are kept in bytes; the swing's ATK and his DEF
+read only those (and his HP, for Lubicant). Lubicant at HP 160 of 320: swing ATK 20 (Aria's 20), a touch's cost by
+Aria's DEF 11; Headhunter with 48 souls: ATK 19, DEF 13 (Aria's), the touch costing 48 against none's 50. The stat
+souls, Basilisk and the others are unchanged (`soma-souls-stats` and the earlier sessions pass). **Mutation** `lub`
+(`SOULS_MUT_Y5_NONE`): 3 problems, `build/mut-y5-lub/`; `none` still fails (6).
+
+**Not built:** their INT (the station's thrown and blue souls' worth reads his INT from what he wears only, as for the
+INT stat souls, section 4); Headhunter's count while he plays (read when `sc_bal` runs: a canister taken on the
+station counts from his next arrival or menu, INFERRED from where the record is read). **Taken:** IWRAM
+0x030065E9-0x030065EB and 0x030065EE-0x030065F1 (`struct O2` +0x29 kind and stat amounts, +0x2E u16 CON, +0x30 u16
+souls). The swing's first frame now reads no soul record at all (section 12's margin).

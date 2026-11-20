@@ -23,7 +23,8 @@
  * changes; the colours of Aria's row go to that slot's palette row while one is out. None when no slot is free; while
  * the LEVEL UP sign shows (it writes Aria's row 6 there) only those of row 6. OAM priority one over his (in front of
  * the station's sprites, as Aria's effect is in front of its enemy). While a broken canister's pictures are out (they
- * take the same slot, pickups.c) the effects end and none begin.
+ * take the same slot, pickups.c) the effects end and none begin; likewise while Shadow Knight is out (souls.c, the
+ * whole slot and its row; round 4's integration).
  *
  * State: struct Efx at IWRAM 0x030066C8-0x030066E5 (m3-heroes.md 6). */
 #include "numbers.h"
@@ -52,6 +53,17 @@ extern u32 sc_lv_free_slot(void);           /* combat.c */
 #define CANISTER_ON (*(volatile u8 *)0x0201A000)    /* pickups.c struct Cb +0: a broken canister's pictures (slot 7's
                                                      * tiles 0x3C0-0x3FF and row 15; 0 in images without them) */
 #define CUR_ROOM (*(volatile u8 *)0x0300002D)       /* mf gCurrentRoom */
+/* Round 4's integration (m8-soma-mode.md 65.7): Shadow Knight (souls.c, lane O2) takes the whole of the same slot (64
+ * tiles) and its palette row while it is out; the effects stand aside then, as for a broken canister. */
+#define G_ON (*(volatile u8 *)0x030061C4)           /* combat.c struct Guard +0: a blue soul out (1) */
+#define G_BLUE (*(volatile u8 *)0x030061C5)         /* +1 which */
+#define SK_STATE (*(volatile u8 *)0x030065C2)       /* souls.c struct Sk +0 (struct O2 +2): 0 away */
+#define SOUL_SHADOW_KNIGHT 13
+#ifndef SOMA_MUT_FX_OVER_KNIGHT                     /* the soma-souls-sk check's breakage: the effects draw over it */
+#define SLOT_HELD (CANISTER_ON || (G_ON == 1 && G_BLUE == SOUL_SHADOW_KNIGHT && SK_STATE))
+#else
+#define SLOT_HELD (CANISTER_ON)
+#endif
 #define VRAM_OBJ ((volatile u32 *)0x06010000)
 #define PAL_OBJ ((volatile u16 *)0x05000200)
 #define FX_MAX 2
@@ -111,7 +123,7 @@ void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b)
     if (n < 2)
         return;
 #endif
-    if (CANISTER_ON)
+    if (SLOT_HELD)
         return;
     for (k = 0; k < FX_MAX && FX.e[k].on; k++)
         ;
@@ -164,7 +176,7 @@ u32 soma_efx_draw(u32 slot, u32 prio)
     u32 k, i;
     if (!FX.e[0].on && !FX.e[1].on)
         return slot;
-    if (CANISTER_ON) {
+    if (SLOT_HELD) {
         FX.e[0].on = FX.e[1].on = 0;
         return slot;
     }
@@ -222,7 +234,7 @@ u32 soma_efx_draw(u32 slot, u32 prio)
 void soma_efx_transfer(void)
 {
     u32 k, i, w, rr, cc;
-    if ((!FX.e[0].on && !FX.e[1].on) || CANISTER_ON)
+    if ((!FX.e[0].on && !FX.e[1].on) || SLOT_HELD)
         return;
     for (k = 0; k < FX_MAX; k++) {
         volatile struct Fx *e = &FX.e[k];

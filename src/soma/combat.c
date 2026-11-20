@@ -185,6 +185,9 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define SOUL_FLYING_ARMOR 1
 /* m8 61: Catoblepas (blue soul 9), the station's Ice Missiles with Cockatrice (souls.c) */
 #define SOUL_CATOBLEPAS 9
+/* Lane O2 (m8-soma-souls.md 9): Shadow Knight (blue soul 13), R as Buer's (its record +5 = 2), 1 MP every 12 frames
+ * (+4 = 5); souls.c draws it and puts its sword to the sprites */
+#define SOUL_SHADOW_KNIGHT 13
 #define CAA_SPEED_BOOST 10
 #define CAA_SPEED_BOOST_GROUND 11
 #define CAA_SCREW_ATTACK 12
@@ -416,6 +419,12 @@ void sc_mp_regen(void)
     if ((S_FRAMES & 63) == 0 && S_MP < max)
         S_MP++;
 #endif
+    if (*(volatile u8 *)0x030065E4) {
+        /* Lane O2 (souls.c, m8-soma-souls.md 11): Wooden Golem's MP, Giant Worm's HP, only while the yellow soul is
+         * one of the two (struct O2 +0x24, set by sc_resolve): an ordinary frame costs one byte test */
+        extern void souls_regen(void);
+        souls_regen();
+    }
 }
 
 static int solid(s32 ysub, s32 xsub)
@@ -655,6 +664,10 @@ void sc_bal(void)
     BAL.str = (u16)(st[0] < 0 ? 0 : st[0]);
     BAL.intl = (u16)(st[2] < 0 ? 0 : st[2]);
     BAL.computed++;
+    {                               /* Lane O2 (souls.c, m8-soma-souls.md 11, 13): the yellow soul's figures, once here */
+        extern void souls_bal(s32 con, u32 souls);
+        souls_bal(st[1], SH_RECVALID ? rd16r(0x10 + 8) : 0);
+    }
 }
 
 /* Integration of round 2: lane O's yellow stat souls (souls.c souls_def: CON + n gives DEF + n / 2, Aria's rule) on top
@@ -702,7 +715,8 @@ static u32 red_worth(u32 m)
  * Weretiger, Beam Skeleton, Skull Millione, Giant Skeleton, Gladiator, Demon Lord, Flame Demon, Lightning Doll,
  * Valkyrie, Bomber Armor, Red Minotaur, Legion, Balore, Killer Mantle. Their worth stays their own (red_worth). None of
  * the 17 throws anything on the station yet (m8-soma-souls.md: each a piece to build); the rule is in the one path
- * every red soul's hit takes, so each has it when it is built. The blue Shadow Knight is the lead's 18th: not built. */
+ * every red soul's hit takes, so each has it when it is built. The blue Shadow Knight is the lead's 18th: built in
+ * round 4 (lane O2, souls.c), its hits through blue_touch, whose WEAK_ANY holds the super missile's weakness. */
 static const u8 SUPER_SOULS[17] = {30, 31, 35, 36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 53};
 
 #ifdef SOMA_MUT_WAVE_OLD            /* the soma-wave check's breakage: the replaced rule, only red souls that pass walls */
@@ -914,6 +928,24 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool)
         BAL.blueDealt += (u16)d;
         BAL.blueHits++;
     }
+}
+
+/* Lane O2 (souls.c, Shadow Knight): a guardian's box (Fusion sub-pixels), Aria's guardian worth for base `base`, a sprite
+ * once every `cool` frames. */
+void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool)
+{
+    blue_touch(l, r, t, b, base, WEAK_ANY, cool);
+}
+
+/* Lane O2 (souls.c, the dive kick, m8-soma-souls.md 10): his kick's box (Fusion sub-pixels) with Aria's attack kind 2
+ * (sub_08021530: STR x 8 / 16, the yellow soul's STR in), every sprite a weapon of Samus's hurts (as the blue souls,
+ * the lead's 2026-11-19 rule), each once a kick (mask); returns the sprites it newly met (hurt or not: the rebound). */
+u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
+{
+    extern u32 souls_yellow_stat(u32 e, u32 stat);
+    u32 before = *mask, str = BAL.str + souls_yellow_stat(WTR[0], 0);
+    attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0);
+    return *mask & ~before;
 }
 
 /* m8 61: a Catoblepas cloud's 20 x 20 box (souls.c), Fusion sub-pixels: Aria's blue-soul touch (SkillCatoblepasUse
@@ -1320,6 +1352,8 @@ static void flames_step(void)
 /* One frame of Buer (m8 24): the switch, the upkeep, the radius and centre, the wheels and what they touch. */
 static void pillar_touch(s32 l, s32 r, s32 t, s32 b);    /* below, at mandragora_step */
 
+extern void souls_sk_step(void);        /* Lane O2 (souls.c): Shadow Knight */
+extern void souls_sk_off(void);
 static void guard_step(void)
 {
     u32 k;
@@ -1339,8 +1373,10 @@ static void guard_step(void)
     if (BR_ON)
         souls_cato_off();               /* another blue soul chosen on his page while he breathed */
     if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
-        && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR) {
+        && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR && G.blue != SOUL_SHADOW_KNIGHT) {
         G.on = 0;
+        if (*(volatile u8 *)0x030065C2)
+            souls_sk_off();             /* Lane O2: another blue soul chosen on his page while the knight was out */
         return;
     }
     if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR) {
@@ -1424,8 +1460,12 @@ static void guard_step(void)
         PIC.gleave = GH_LEAVE;
         PIC.gage = 0;
     }
-    if (!G.on)
+    if (G.blue == SOUL_SHADOW_KNIGHT && G.on == 2)
+        G.on = 0;                       /* Lane O2: Aria deletes the knight at once (SkillShadowKnightUse) */
+    if (!G.on) {
+        souls_sk_off();
         return;
+    }
     if (G.on == 1) {
         if (++G.drain >= BU_DRAIN) {
             G.drain = 0;
@@ -1440,6 +1480,13 @@ static void guard_step(void)
             if (PIC.gage < 255)
                 PIC.gage++;
             ghost_body();
+            return;
+        }
+        if (G.blue == SOUL_SHADOW_KNIGHT) {
+            if (G.on == 1)
+                souls_sk_step();        /* Lane O2 (souls.c, m8-soma-souls.md 9) */
+            else
+                souls_sk_off();
             return;
         }
         if (G.rad < BU_RAD)
@@ -1878,8 +1925,9 @@ u32 sc_spear_active(void)
             return 1;
     if (PIC.gleave)
         return 1;                                   /* m8 35: the ghost shrinking away */
-    return G.on != 0 && G.blue != SOUL_GIANT_BAT;   /* m8 24: or Buer's wheels (row 2's colours, the tiles); the
-                                                     * bat (m8 29) is drawn from his own frames */
+    return G.on != 0 && G.blue != SOUL_GIANT_BAT    /* m8 24: or Buer's wheels (row 2's colours, the tiles); the */
+        && G.blue != SOUL_SHADOW_KNIGHT;            /* bat (m8 29) is drawn from his own frames; Lane O2: the knight
+                                                     * from its own slot and row (souls.c) */
 }
 
 /* m8 35: the Giant Ghost's picture is out (growing, out, or shrinking away). */
@@ -2223,6 +2271,13 @@ u32 sc_lv_free_slot(void)
     return lv_free_slot();
 }
 
+/* Lane O2 (souls.c, Shadow Knight): the same free slot, plus one; 0 none. While the knight is out the element
+ * effects stand aside (elemfx.c; round 4's integration, m8-soma-mode.md 65.7). */
+u32 sc_free_gfx_slot(void)
+{
+    return lv_free_slot();
+}
+
 /* hero.c, a kill that raised his level (sc_level_up): the sign begins on this frame. */
 static void lv_begin(void)
 {
@@ -2441,6 +2496,10 @@ void sc_transfer(void)
 {
     u32 r, w;
     nums_transfer();                /* m8 44 */
+    if (*(volatile u8 *)0x030065CB) {   /* Lane O2 (souls.c struct O2 +0xB, struct Sk .shown): the Shadow Knight's parts and colours */
+        extern void souls_sk_transfer(void);
+        souls_sk_transfer();
+    }
     if (!sc_spear_active())
         return;
     if (ghost_shown())                          /* m8 35: the ghost's 16 tiles, every frame it shows */
@@ -2610,6 +2669,10 @@ u32 sc_draw(u32 slot, u32 prio)
         o[1] = (x & 0x1FF) | (idx << 9) | (2u << 14);            /* 32 x 16 */
         o[2] = SP_TILE | (prio << 10) | (SP_PAL_ROW << 12);
         slot++;
+    }
+    if (G.on == 1 && G.blue == SOUL_SHADOW_KNIGHT) {    /* Lane O2 (souls.c): the Shadow Knight, behind his souls */
+        extern u32 souls_sk_draw(u32 slot, u32 prio);
+        slot = souls_sk_draw(slot, prio);
     }
     return slot;
 }

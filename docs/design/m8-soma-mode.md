@@ -2585,6 +2585,7 @@ the integration's; lanes list what to add.
 | `claude/r4-engine-24bb03` 8df3790 (lane E) | 65.4 | the engine pieces (66, `m8-soma-engine-r4.md`): the Slime's end, the spear's re-hits, no damage numbers, his speed through a door, the Hippogryph's blocks, the Panther's flicker, water, his per-frame cost in the Novas' room, attacks from ladders and ledges, the climbing look |
 | `claude/r4-bosses-6f5d2e` 68be6bb (lane B) | 65.5 | Yakuza and Nettori as Soma, a Core-X's X at his weapon, a heavy weapon before Mega-X (`m8-soma-bosses.md` 9; `tools/soma_logic.py`) |
 | `claude/r4-souls-red-996d16` a05e693 (lane O) | 65.6 | the other red souls (Axe Armor, Skull Archer, Killer Fish, Blue Crow, the thrower's five variants, Siren, Durga; `m8-soma-souls.md` 7), Bomber Armor's Power Bomb blocks and the wave-gate rule as the lead last gave it (7.4, 7.10) |
+| `claude/r4-souls-other-8753e4` ee9c1e5 (lane O2) | 65.7 | blue, yellow and ability souls: Iron Golem, Zombie Officer, Shadow Knight, the dive kick and its rebound, Arc Demon, Giant Worm, Wooden Golem, Basilisk, Lubicant, Headhunter (`m8-soma-souls.md` 8-13) |
 
 ### 65.1 The fixes branch
 
@@ -2716,6 +2717,35 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   PASS** (257 + `soma-reds`, `soma-wave`, `soma-reds-thrower`, each also `-mars-demo`), none failed (VERIFIED).
 - `make samus-mode` SHA-1 9739ebaf96ae77a4aa7e1b75a90d27e1852a1ca0, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` 810152b88b461efc1cb34ce799cfb2940ebefaa7.
+
+### 65.7 Lane O2, the other souls
+
+- **Merged** `refs/heads/claude/r4-souls-other-8753e4` at ee9c1e5 (8 commits on 10d44e6). Conflicts: `combat.c` (63's
+  `sc_lv_free_slot` and lane O2's `sc_free_gfx_slot`, the same answer: both kept), `symbols.txt` (both blocks),
+  `m3-heroes.md` 6 (`struct Ws` and `struct Wc` as on this branch, then lane O2's `struct O2` row; lane O's
+  0x03006600-0x0300663F marked unused, `reds.c` taking none) and `m8-soma-souls.md` (lane O's 7, then lane O2's 8-13:
+  no number twice). Lane O2's two directive entries (the dive kick after a double jump; the rebound) merged at the
+  end of the directives.
+- **Where lanes met: Shadow Knight and the element hit graphics take the same slot.** Both use the room's highest free
+  sprite graphics slot (`lv_free_slot`) and its palette row: the knight all 64 tiles, the effects columns 8-31 of it.
+  The knight stood aside for the LEVEL UP sign and a broken canister; the effects for a broken canister only, so a
+  hit while the knight is out would write over its tiles and colours (INFERRED from the code; not seen). **Changed:**
+  `elemfx.c` stands aside while the knight is out (no effect begins, those out end), as for a broken canister. Under
+  test: `soma-souls-sk` (`-mars-demo`) step X, a Hornoad held at his chest (the room's Zebesian takes nothing from a
+  swing): his blade hurts it (1 beside the knight's hits) and no effect is made, the knight's row keeps its colours;
+  mutation `over` (`SOMA_MUT_FX_OVER_KNIGHT`): FAIL, one effect made (VERIFIED). **A Reading for the lead:** while the
+  knight is out his hits show no hit graphic.
+- RAM: `struct O2` 0x030065C0-0x030065FF (lane O's round-2 reserve, first half). OBJ: the knight's slot (above); OAM
+  matrix 25 (the Giant Ghost's: one blue soul at a time) while it grows. Nothing else claimed twice (VERIFIED, rows
+  against the code's addresses).
+- **The MARS budget** (65.2's runs, VERIFIED here): the heaviest frame still leaves the heavy draw at line 189;
+  `SW_BURN` 1000 no lag, 1500 14 frames off, as at 65.4: lane O2's per-frame work costs his swing frames nothing
+  measurable. Lane O2's warning (an air swing's first frame on a base without the IWRAM turn) does not apply here:
+  `soma-swing` (`-mars-demo`) pass.
+- The suite (`make test JOBS=10`): 218 unit tests OK; **271 emulator checks PASS** (263 + `soma-souls-flags`,
+  `soma-souls-sk`, `soma-souls-dk`, `soma-souls-yellow`, each also `-mars-demo`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 4e76b3bde96818f12b3bbb05562f9ae7cc4e697e, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 1c3b1cccb43bb1889b896a6bc8c7f7bbee848a6a.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
 
