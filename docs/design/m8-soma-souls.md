@@ -1368,3 +1368,67 @@ and 40 up): the spirits seek the point by Aria's turn, keep their state in the o
 hurt nothing, break no block put on their way, and draw in tiles 0x300-0x33C and row 11, none in row 2. Mutation
 `ownerignored` (`REDS_MUT_OWNER_IGNORED`). Lane S's own check (`soma-sax-souls`, on its branch) tests it from the
 mirror once both are merged; until then lane S's branch keeps its own five one-line hooks (lane I removes them).
+
+## 15. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
+
+Lane O3 continues lane O (section 14; its session ran out of context) on the lead's notes of 2026-11-20
+(`00-lead-directives.md`, "the lead's notes from playing round 4"), then part 2 in 14.12's order. Code in
+`src/soma/combat.c`, `reds.c`, `souls.c`; check `soma-reds5b` (`tools/emu_checks/soma_reds5b.py`, and `-mars-demo`),
+in the session `soma-reds5` uses (Sector 1 room 21, the ground Zebesian of sprite slot 1 kept where a part says).
+
+### 15.1 Mandragora: 50 MP, Fusion's Power Bomb explosion at its end, every sprite on the screen (built)
+
+The lead: "Mandragora should have the power bomb explosion animation to finish it, and it should hit the entire
+screen", "Mandragora is too expensive, make it cost 50MP instead". Lane E owns "usable while crouched" (its branch);
+nothing of the crouch is touched here.
+
+- **Its cost** is 50 MP, its record's 110 overridden in one place, `combat.c` `sc_red_cost`, which the throw and his
+  menu's MP box (`amenu.c`) both read (VERIFIED: `soma-mandragora`, MP 200 to 150; `soma-reds5b` P).
+- **Fusion's Power Bomb blast, read** (`ref/mf` `power_bomb_explosion.c`, `haze.c`, `projectile.c`
+  `ProjectileCheckHittingSprite` and `ProjectilePowerBombHitSprite`, `block.c`): `PowerBombExplosionStart(x, y,
+  owner)` (vanilla 0x080683B4; no MARS source names it or `CurrPowerBomb`'s explosion code, VERIFIED by search, and
+  the checks pass on the MARS demo base) begins the explosion when none is going: Fusion's haze (an ellipse growing 3
+  a frame to 159, then shrinking), the BG tint and white backdrop, the screen shake and sound 0xE0. Its box
+  (`gCurrentPowerBomb` +8..+F, set in `RoomUpdate` after the sprites' turn) is the ellipse's: 0.95 x 8 x the
+  semi-minor axis across and 4 x down, so 302 x 151 px each way at its largest, more than the screen from anywhere on
+  it. Each frame its box's edges go through `BlockApplyClipdataAction` with `CAA_POWER_BOMB`. Every sprite whose box
+  touches it (it exists, is not hidden, does not ignore projectiles, has health, has no stun bit 7) is hit once: 50
+  when weak to a power bomb, else a flash of 2; each one hit gets bit 7 of its flash timer (the stun), which is
+  cleared on every sprite when a power bomb is laid (`ProjectilePowerBombInit`), never at the blast's end; an X
+  parasite touched is stunned and pulled to the centre as it shrinks. That check runs only while Samus's kit holds
+  power bombs (`gEquipment.weaponsStatus` bit 5). No pause while it goes (`ProcessPauseButtonPress`), so none of his
+  menu either.
+- **On the station** (`combat.c` `md_blast_begin`, `md_blast_step`; VERIFIED by `soma-mandragora` and `soma-reds5b` P
+  on both bases): as its picture goes (frame 70, Aria's) Fusion's own explosion starts at the Mandragora's place
+  (owner Samus's), unless one is already going; the slot stays, kind 5 (`MD_BLAST`), drawing nothing, until Fusion's
+  explosion has ended (seen the frame after), so one Mandragora and its blast at a time, as Fusion has one explosion
+  at a time (**a Reading**: UP+B while the blast goes does nothing). Its picture, sound, shake and blocks are Fusion's
+  own (the block outside the scream's box breaks; the haze values 8 and 9 seen). **His hits by Fusion's rule (a
+  Reading of "hit the entire screen")**: each frame from its first, over the box Fusion's check reads, the scream's
+  worth (Fusion's 50 to a sprite weak to a power bomb, `MD_PB_DAMAGE`, on a boss's scale with `ON_MISSILE`, as the
+  scream) through `attack_box`, with the throw's mask: one hit a sprite a Mandragora, scream or blast (**a Reading**:
+  a sprite the scream hit is not hit again by the blast; measured: P2, one hit of 50). Pillars it touches extend
+  (`pillar_touch`, as a power bomb makes them). **The stun:** while Samus's kit holds power bombs Fusion's own check
+  runs on his blast too; so each frame the sprites the Mandragora has hit get bit 7 just before it (in his update) and
+  lose it again after it (`sc_draw`, after `ProjectileUpdate`): Fusion passes them by, and his own attacks, which wait
+  out any flash (`attack_box`), still meet them. The bit is cleared on every sprite as the blast begins (as
+  `ProjectilePowerBombInit`) and ends. Measured with her kit given power bombs: one hit of exactly 50, on the first
+  frame the blast's box meets the sprite 182 px from him (frame 96), none from Fusion's own check, no bit 7 left after
+  any frame; with the stun not set (mutation `nostun`) Fusion's check hit it again every frame.
+- **The scream's frame time.** In room 21 the scream lost a frame of Fusion's after each of its block passes (every
+  fourth frame: the 64 cells of its 128 x 128 box through `ClipdataProcess`, twice each solid one), seven in all, so
+  its picture went at frame 77, not 70 (VERIFIED: P1, the slot's age stood still on frames 1, 6, 11, ...). Only a cell
+  an action can change goes through it now: a clip value with a behaviour (the room's table, as `reds.c`
+  `th_screen_pb` reads it) or a tilemap value (bit 15: a hatch); a plain solid cell (behaviour 0) has no weakness for
+  `BlockCheckClipdataAction` and is no hatch (INFERRED from `block.c` and `bg_clip.c`, read). No frame lost since, on
+  either base (VERIFIED: P1).
+- **Not built:** the X parasites' pull to the centre (Fusion's, only while her kit holds power bombs); the flash of 2
+  Fusion gives a sprite the blast does not hurt. **Not covered:** a hand-over to Samus or a hero swap during the blast
+  leaves Fusion's explosion going as hers (her rule then).
+- Mutations (each recorded failing, `build/mut-o3-*`): `soma-mandragora` `cost` (`SC_MUT_MD_COST`), `noblast`
+  (`SC_MUT_MD_NO_BLAST`), `noblocks` (as before); `soma-reds5b` `noblast`, `nostun` (`SC_MUT_MD_NO_STUN`), `allcells`
+  (`SC_MUT_MD_ALL_CELLS`: the scream's every cell, frames lost). Checks changed for the new cost and the blast:
+  `soma-mandragora` (rewritten for both), `soma-sounds` M (the MP figure), `soma-fixes-1119d` (waits out the blast
+  before its next part); `soma-redsouls`, `soma-pictures`, `soma-pickup-reveal`, `soma-souldoor` and `soma-balance`
+  pass unchanged (VERIFIED, on both bases where they have both).
+- Symbols (`symbols.txt`, "Lane O3"): `sa_PowerBombExplosionStart`, `sa_gCurrentPowerBomb`. RAM: none new (the slot).

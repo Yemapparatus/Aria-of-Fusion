@@ -116,7 +116,7 @@ def session(img, out, want):
         r["mandragora"] = m = {"health": hs and sorted(set(hs), reverse=True)}
         want(hs is not None and hs[-1] == 350 and min(hs) == 350,
              "mandragora: the Hornoad did not lose exactly 50 once: %r", m)
-        t.run(60)
+        t.run(160)                                   # (Lane O3: its Power Bomb explosion ends before the next part)
 
         # super
         t.write(PB + 0x0D, 8, WINGED)

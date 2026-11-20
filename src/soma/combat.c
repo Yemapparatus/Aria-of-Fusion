@@ -157,6 +157,27 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define MD_SCREAM 28
 #define MD_LIFE 71                      /* m8 36: Aria's picture is last on screen 70 frames after the press */
 #define CAA_POWER_BOMB 9
+/* Lane O3, round 5 (m8-soma-souls.md 15.1; the lead, 2026-11-20: "Mandragora should have the power bomb explosion
+ * animation to finish it, and it should hit the entire screen", "make it cost 50MP instead"). Its cost is 50 MP (its
+ * record says 110). As its picture goes (frame 70) Fusion's own Power Bomb explosion starts at its place
+ * (PowerBombExplosionStart, mf power_bomb_explosion.c, read): Fusion's picture (the haze, the tint, the white backdrop),
+ * its sound 0xE0, its screen shake and its blocks (CAA_POWER_BOMB along the growing box's edges, as Samus's). Its hits
+ * are his, by Fusion's Power Bomb rule (mf projectile.c ProjectileCheckHittingSprite and ProjectilePowerBombHitSprite,
+ * read; a Reading of "hit the entire screen"): every sprite a projectile could meet whose box touches the blast's box
+ * (gCurrentPowerBomb's hitbox, about the Mandragora; it grows to 302 x 151 px each way, more than the screen), once
+ * (the throw's mask, shared with the scream's, so one hit a sprite a Mandragora), with the scream's worth (Fusion's 50
+ * to a sprite weak to a power bomb); each one met stunned (its flash timer's bit 7, so that Fusion's own blast check,
+ * which runs while Samus's kit has power bombs, does not hit it again), the bit cleared on every sprite as the blast
+ * begins (ProjectilePowerBombInit) and ends (his attacks wait out any flash: attack_box); pillars it touches extend.
+ * The slot stays (kind MD_BLAST, nothing drawn) until Fusion's explosion has ended, so one Mandragora and its blast
+ * at a time, as Fusion has one power bomb explosion at a time. */
+#define MD_COST 50
+#define MD_BLAST 5
+extern volatile u8 sa_gCurrentPowerBomb[];      /* mf struct PowerBomb: +0 animationState, +4 x, +6 y (sub-pixels),
+                                                 * +8 +A +C +E hitbox left, right, top, bottom (s16) */
+extern void sa_PowerBombExplosionStart(u16 x, u16 y, u8 owner);
+extern volatile s16 sa_gSubGameMode1;
+extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' behaviours (soma.c's, reds.c's) */
 
 /* m8 24: Buer (blue soul 4) as Aria runs it (SkillBuerUse 0x0802FF40, its wheels sub_0802FDE4 and the blue souls'
  * upkeep sub_0802DF2C, cvaos asm code_080211F0.s, read; tools/spikes/soma-mode/buer.py measured it): R switches it on
@@ -968,6 +989,17 @@ static u32 num_digits(u32 v, u8 *d)
     return n;
 }
 
+/* Lane O3 (m8-soma-souls.md 15.1): a red soul's MP cost (Aria's equipped byte): its record's +6, Mandragora's 50 (the
+ * lead, 2026-11-20). The throw and his menu's MP box (amenu.c) both take it here. */
+u32 sc_red_cost(u32 soul)
+{
+#ifndef SC_MUT_MD_COST                  /* the soma-mandragora check's breakage: its record's 110, as before */
+    if (soul == SOUL_MANDRAGORA)
+        return MD_COST;
+#endif
+    return sa_aria_red_souls[soul * 16 + 6] | sa_aria_red_souls[soul * 16 + 7] << 8;
+}
+
 /* UP+B. Returns 1 when a soul was thrown (the attack state has started); 2 when nothing is thrown for a reason Aria
  * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
  * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
@@ -983,7 +1015,7 @@ u32 sc_soul_throw(u32 grounded)
         C.refused++;
         return C.soul == 0 ? 2 : 0;
     }
-    cost = rec[6] | rec[7] << 8;
+    cost = sc_red_cost(C.soul);                     /* Lane O3: Mandragora's 50 */
     most = rec[8];
     if (most > 6)
         most = 6;
@@ -1131,11 +1163,15 @@ u32 sc_red_target(u32 i)
  * and Catoblepas's breath with its clouds. */
 extern void souls_cato_off(void);
 #define BR_ON (*(volatile u8 *)0x03006700)      /* souls.c struct Breath +0 */
+static void md_stun_clear(void);
 void sc_souls_clear(void)
 {
     u32 k;
-    for (k = 0; k < 6; k++)
+    for (k = 0; k < 6; k++) {
+        if (C.sp[k].on == MD_BLAST)
+            md_stun_clear();            /* Lane O3: the stun its blast put on the sprites */
         C.sp[k].on = 0;
+    }
     if (BR_ON)
         souls_cato_off();
 }
@@ -1585,6 +1621,105 @@ static void pillar_touch(s32 l, s32 r, s32 t, s32 b)
     }
 }
 
+/* A Mandragora's hit over the box l..r, t..b (Fusion sub-pixels), once a sprite a throw (its mask): its scream's box,
+ * then its blast's (Lane O3). */
+static void md_hit(u32 k, s32 l, s32 r, s32 t, s32 b)
+{
+#ifndef SOMA_MUT_SOULS_HARMLESS     /* the soma-balance check's breakage: the souls hurt nothing, as before */
+    /* m8 48: its scream hurts every sprite in its box once, as a power bomb's blast (Aria: the red soul's rule with
+     * its multiplier 400; 174 to a zombie on the throw's first frame, measured); E10: on the red souls' missile
+     * scale, 88.4 for a new Soma (m8-soma-engine-r3 4). The lead, 2026-11-19 ("give Mandragora the same damage power
+     * as a power bomb"): Fusion's power bomb's 50 to a sprite weak to it (mf ProjectilePowerBombDealDamage, read),
+     * from a boss's sprite too (ON_MISSILE puts it on the boss's scale first). */
+#ifndef SOMA_MUT_MANDRAGORA_RED     /* the soma-fixes-1119d check's breakage: its red-soul worth, as before */
+    C.soulDealt += (u16)attack_box(l, r, t, b, MD_PB_DAMAGE * SOMA_DMG_OUT_K, WEAK_POWER_BOMB | ON_MISSILE,
+                                   &C.hitMask[k], 0, 0);
+#else
+    C.soulDealt += (u16)attack_box(l, r, t, b, red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
+                                                         | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
+                                   WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
+#endif
+#else
+    (void)k; (void)l; (void)r; (void)t; (void)b;
+#endif
+}
+
+/* Lane O3: bit 7 of the flash timer (Fusion's power-bomb stun) of every sprite in `mask` set (on) or cleared. */
+static void md_stun_mask(u32 mask, u32 on)
+{
+    u32 i;
+    for (i = 0; mask; i++, mask >>= 1) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        if ((mask & 1) && (s[0] & 1))
+            s[0x2C] = (u8)(on ? s[0x2C] | 0x80 : s[0x2C] & 0x7F);
+    }
+}
+
+/* Lane O3: the stun cleared on every sprite. */
+static void md_stun_clear(void)
+{
+    md_stun_mask(0xFFFFFF, 0);
+}
+
+/* Lane O3: sc_draw, after Fusion's ProjectileUpdate: the stun md_blast_step put on what a Mandragora has hit is taken
+ * off again, so that only Fusion's own blast check (which runs between) sees it, and his attacks (which wait out any
+ * flash, attack_box) meet those sprites as before. */
+static void md_stun_off(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on == MD_BLAST)
+            md_stun_mask(C.hitMask[k], 0);
+}
+
+/* Lane O3: its picture has gone; Fusion's Power Bomb explosion starts at its place, unless one is already going
+ * (Fusion's own rule, PowerBombExplosionStart) or the station is not in play. */
+static void md_blast_step(u32 k, volatile struct Spear *sp);
+static void md_blast_begin(u32 k, volatile struct Spear *sp)
+{
+    sp->on = 0;
+#ifndef SC_MUT_MD_NO_BLAST          /* the soma-mandragora check's breakage: it ends with no blast, as before */
+    if (sa_gCurrentPowerBomb[0] || sa_gSubGameMode1 != 2)
+        return;
+    md_stun_clear();
+    sa_PowerBombExplosionStart((u16)(sp->x >> 8), (u16)(sp->y >> 8), 0);
+    if (sa_gCurrentPowerBomb[0]) {
+        sp->on = MD_BLAST;
+        sp->drawn = 0;
+        sp->age = 0;
+        md_blast_step(k, sp);       /* its first frame now: Fusion's check runs on it later this frame */
+    }
+#endif
+}
+
+/* Lane O3: one frame of its blast: Fusion's explosion's box as it was left last frame (RoomUpdate sets it after the
+ * sprites' turn, as Fusion's own check reads it), his hit over it, the stun on what it met, pillars. It ends when
+ * Fusion's explosion has (a room load clears it too: mf RoomReset). */
+static void md_blast_step(u32 k, volatile struct Spear *sp)
+{
+    volatile u8 *pb = sa_gCurrentPowerBomb;
+    s32 x, y, l, r, t, b;
+    if (!pb[0]) {
+        md_stun_clear();
+        sp->on = 0;
+        return;
+    }
+    if (sp->age < 255)
+        sp->age++;
+    x = *(volatile u16 *)(pb + 4);
+    y = *(volatile u16 *)(pb + 6);
+    l = x + *(volatile s16 *)(pb + 8);
+    r = x + *(volatile s16 *)(pb + 0xA);
+    t = y + *(volatile s16 *)(pb + 0xC);
+    b = y + *(volatile s16 *)(pb + 0xE);
+    md_hit(k, l, r, t, b);
+#ifndef SC_MUT_MD_NO_STUN           /* the soma-reds5b check's breakage: what it has hit is not stunned */
+    md_stun_mask(C.hitMask[k], 1);  /* what its scream or blast has hit: Fusion's own check passes it by (taken off in
+                                     * sc_draw, md_stun_off) */
+#endif
+    pillar_touch(l, r, t, b);
+}
+
 /* One frame of a Mandragora (m8 25): its scream's power bomb action over its box, its life. */
 static void mandragora_step(u32 k, volatile struct Spear *sp)
 {
@@ -1593,7 +1728,7 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
     volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
 
     if (++sp->age >= MD_LIFE) {
-        sp->on = 0;
+        md_blast_begin(k, sp);          /* Lane O3: Fusion's Power Bomb explosion (sp->on 0 without one) */
         return;
     }
     sp->drawn = 1;
@@ -1601,28 +1736,23 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
     sp->dy = sp->y;
     if (sp->age > MD_SCREAM)
         return;
-#ifndef SOMA_MUT_SOULS_HARMLESS     /* the soma-balance check's breakage: the souls hurt nothing, as before */
-    /* m8 48: its scream hurts every sprite in its box once, as a power bomb's blast (Aria: the red soul's rule with
-     * its multiplier 400; 174 to a zombie on the throw's first frame, measured); E10: on the red souls' missile
-     * scale, 88.4 for a new Soma (m8-soma-engine-r3 4). The lead, 2026-11-19 ("give Mandragora the same damage power
-     * as a power bomb"): Fusion's power bomb's 50 to a sprite weak to it (mf ProjectilePowerBombDealDamage, read),
-     * from a boss's sprite too (ON_MISSILE puts it on the boss's scale first). */
-#ifndef SOMA_MUT_MANDRAGORA_RED     /* the soma-fixes-1119d check's breakage: its red-soul worth, as before */
-    C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
-                                   MD_PB_DAMAGE * SOMA_DMG_OUT_K, WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
-#else
-    C.soulDealt += (u16)attack_box(cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4,
-                                   red_worth(sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 10]
-                                             | sa_aria_red_souls[SOUL_MANDRAGORA * 16 + 11] << 8),
-                                   WEAK_POWER_BOMB | ON_MISSILE, &C.hitMask[k], 0, 0);
-#endif
-#endif
+    md_hit(k, cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4);
     if ((sp->age - 1) % 4)
         return;
 #ifndef SC_MUT_MANDRAGORA_NO_BLOCKS     /* the soma-mandragora check's breakage: it breaks nothing */
+    /* Lane O3 (m8-soma-souls.md 15.1): only the cells an action can change go through ClipdataProcess: a clip value
+     * with a behaviour (the room's table, gTilemapAndClipPointers + 8: every breakable or hidden block) or a tilemap
+     * value (bit 15: a hatch, water); a plain solid cell (behaviour 0: mf BlockApplyClipdataAction's
+     * BlockCheckClipdataAction finds no weakness, and no hatch is one) is passed by. In room 21 the 64 cells' calls
+     * lost a frame of Fusion's after every fourth frame of the scream (VERIFIED: soma-reds5b P, 7 frames lost). */
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
     for (by = (cy - MD_HALF * 4) >> 6; by <= (cy + MD_HALF * 4 - 1) >> 6; by++)
         for (bx = (cx - MD_HALF * 4) >> 6; bx <= (cx + MD_HALF * 4 - 1) >> 6; bx++)
-            if (bx >= 0 && by >= 0 && bx < w && by < h && clip[by * w + bx]) {
+            if (bx >= 0 && by >= 0 && bx < w && by < h && clip[by * w + bx]
+#ifndef SC_MUT_MD_ALL_CELLS         /* the soma-reds5b check's breakage: every cell, as before (frames lost) */
+                && ((clip[by * w + bx] & 0x8000) || beh[clip[by * w + bx]])
+#endif
+                ) {
                 sa_gCurrentClipdataAffectingAction = CAA_POWER_BOMB;    /* (ClipdataProcess clears it each call) */
                 sa_ClipdataProcess((u16)(by * 64 + 32), (u16)(bx * 64 + 32));
                 /* a red soul breaks missile blocks too (the lead, 2026-11-18: "let's make it so all red souls can break
@@ -1844,6 +1974,10 @@ void sc_souls_step(void)
             mandragora_step(k, sp);
             continue;
         }
+        if (sp->on == MD_BLAST) {                   /* Lane O3: its Power Bomb explosion */
+            md_blast_step(k, sp);
+            continue;
+        }
         if (sp->on >= 0x10) {                       /* Lane O (souls.c): the other red souls */
             extern void souls_red_step(u32 k, volatile struct Spear *sp);
             souls_red_step(k, sp);
@@ -1946,7 +2080,7 @@ u32 sc_spear_active(void)
 {
     u32 k;
     for (k = 0; k < 6; k++)
-        if (C.sp[k].on)
+        if (C.sp[k].on && C.sp[k].on != MD_BLAST)  /* Lane O3: a Mandragora's blast draws nothing of his */
             return 1;
     if (PIC.gleave)
         return 1;                                   /* m8 35: the ghost shrinking away */
@@ -1972,7 +2106,7 @@ static u32 red_out(void)
 {
     u32 k;
     for (k = 0; k < 6; k++)
-        if (C.sp[k].on)
+        if (C.sp[k].on && C.sp[k].on != MD_BLAST)  /* Lane O3: nor holds row 2 */
             return 1;
     return 0;
 }
@@ -2610,6 +2744,7 @@ u32 sc_draw(u32 slot, u32 prio)
 {
     u32 k, j;
     PIC.mleaf = 0;                      /* m8 36: set again below while a Mandragora shows */
+    md_stun_off();                      /* Lane O3: after Fusion's ProjectileUpdate */
     if (souls_hidden())
         return slot;                    /* m8-soma-engine-r3 2: nothing of a soul while a door changes the room */
     slot = nums_draw(slot, prio);   /* m8 44: in front of the souls */
