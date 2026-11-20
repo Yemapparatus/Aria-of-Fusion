@@ -360,3 +360,15 @@ The lead, 2026-11-19: "Can you make Soma look like he's climbing when he's on la
 - **Looked at:** the attack from the wall ladder (`build/test/soma-ladder/L-wall-attack.png`: the Knife out from the
   ladder over the Hornoad). The climbing frames were judged from the frame sheets, not from a picture of him climbing
   in a room; the lead's eye decides.
+
+## 11. The LEVEL UP sign
+
+The lead, 2026-11-19: "Build level up sign" (in the list answering the overview; `m8-soma-mode.md` 50).
+
+It was built in round 3 (`m8-soma-engine-r3.md` 8: Aria's word and sparkles frame by frame, its song, the world standing
+still for its second) and merged with round 3; `m8-soma-mode.md` 50's title still read "measured; not built yet", which
+is likely what the overview showed. Nothing rebuilt. **Verified on the build the lead plays:** `soma-levelup` run with
+the playtest image's options (the MARS base, `--samus-mode`, both modes' pickups; a throw-away script around the
+check, its image under build/): PASS, the same castle-against-station comparison as its own images (VERIFIED, this
+session). Section 50's title now says where it was built. If the lead has not seen it in play: a level comes from
+station kills' experience (`m8-soma-mode.md` 20), which is slow at the start.

@@ -1762,7 +1762,7 @@ dash in `sc_panther_blocks`, Mandragora's scream in `mandragora_step`); the same
   it, bosses included, every other red soul Aria's own proportion to it; `BOSS_DMG_OUT_K` now scales only his swings
   and blue souls against bosses.
 
-## 50. Aria's LEVEL UP sign, measured; not built yet (2026-11-17, lane E round 2)
+## 50. Aria's LEVEL UP sign, measured (2026-11-17, lane E round 2); built in round 3 (`m8-soma-engine-r3.md` 8)
 
 Section 20's "Not done". Measured with `tools/spikes/soma-mode/balance.py` `MODE=levelup` (a new Soma's experience
 set to 83, one short of level 2, his swings at 00-03's zombies; `build/soma-combat/balance-levelup/`), and read:
@@ -2471,7 +2471,7 @@ The placement checks gave him each spot's things by a poke, which is why it was 
   (VERIFIED); `make demo` d11760492806b819bf9c7e4459e51fa7cf5a9af9 (unchanged: the demo carries no Soma pickups).
 - Not walked: reaching the Wide Core-X as Soma by himself (the check warps there). Nobody has played it.
 
-## 63. Round 4, lane E: the engine pieces (2026-11-19)
+## Round 4, lane E: the engine pieces (2026-11-19; numbered by the integration)
 
 Lane E of round 4 (`m8-orchestration.md` 12; the lead's notes of 2026-11-19), written up in `m8-soma-engine-r4.md`.
 Branch `claude/r4-engine-24bb03`. One row a piece, as it lands:
@@ -2488,3 +2488,4 @@ Branch `claude/r4-engine-24bb03`. One row a piece, as it lands:
 | The lag in the Novas' room (Sector 3 room 17) | **Measured; his part repaired, checked** | Samus never lags there; his update took twice her steps' time (10.9 lines standing, 13.1 walking) and his picture's tile copy about 8 more on a frame it changed, so the heavy room tipped over now and then (Knife swings 22 lag frames in 308). The same answers, sooner (Fusion's tables read for air and solid cells and dry cells, the copies by word and by DMA): 8.1 and 9.1 lines, 1 lag frame in 308. **A heavy weapon still lags a quarter of its swing frames there** (its picture's turn: lane W's, see the integration). `m8-soma-engine-r4.md` 8, `soma-cost` (`-mars-demo`), mutation `slow` |
 | Attacking from ladders and ledges | **Built, checked** | B (or UP+B) on a wall ladder, a ceiling ladder or a ledge: his air swing (or throw) where he holds on, turned away from the wall on a wall ladder as Samus turns to shoot (read), on a ledge too (**a Reading**: Samus has no shot there), in his facing on a ceiling ladder; he holds still while it runs and turns back to the wall after. `m8-soma-engine-r4.md` 9, `soma-ladder` part B (`-mars-demo`), `soma-ledge` step attack, mutation `noattack` |
 | He looks like he's climbing on ladders | **Built, checked; a Reading for the lead's eye** | His two ladder frames (131, 143) were one pose. Wall: 131 (reach, arm up) and 133 (grip, arm out at his chest) by turns every 4 moving frames; ceiling: 131 lifted 2 px on every other 4 (the pull). `m8-soma-engine-r4.md` 10, `soma-ladder` part K, mutation `look` |
+| The LEVEL UP sign (section 50) | **Already built (round 3), verified in the playtest build** | Built in round 3 (`m8-soma-engine-r3.md` 8: the word, its sparkles and the second's stop, as Aria's); section 50's title still said "not built yet" and now does not. `soma-levelup`, run here on the playtest build (MARS base, the Samus mode, both modes' pickups) besides its own images: PASS. `m8-soma-engine-r4.md` 11 |
