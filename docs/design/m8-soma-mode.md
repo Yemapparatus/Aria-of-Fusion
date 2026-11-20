@@ -2995,6 +2995,41 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
 - Nobody has played this image. The lanes go on committing overnight; later heads are merged in the sections below
   this one's list (67.5 on).
 
+### 67.5 Lane R again (4a7f400) and lane S again (01462d3)
+
+- **R** at 4a7f400 (the lead's notes of 2026-11-20: shells turn his attacks away, the Ripper, every hit sings, the
+  damage scale measured; `m11-soma-elements.md`): merged as 1b47a98; one conflict, `m3-heroes.md` 6 (lane R's
+  `struct El` row, now +0x17..+0x1A used; lanes O2's and S's rows kept). RAM inside lane R's range.
+- **Where they met: `soma-levelup`** (both bases) failed: "the song started on frame 0 was 158". Every hit of his now
+  plays Aria's hit song (lane R), and on the kill's frame the hit song (158, a Slash weakness in Sector 1; Aria's player
+  3, Fusion's group 4) starts after LEVEL UP (188, player 2, group 3). Both play, as in Aria (read: each song's player in
+  Aria's song table), but the check read only `sound.c`'s last-started id. **Changed** (e21a0f1): the check reads every
+  group whose header word (`sound.c` SRC) changed on the sign's frame and wants 188 among them. PASS on both bases;
+  mutation `none` still FAILS (VERIFIED).
+- **S** at 01462d3 (the mirror's Slime, Mandragora, Buer, Flying Armor and sounds, `m12-sax-soma.md` 12): merged as
+  1ef9568. Conflicts in `mirror.c`, where lane S's new branches met the owner record switch (67.2), resolved by lane
+  S's rule (its notes): `struct Mir` +0xC4 (lane S left it free) holds the owner record; `throw_soul` throws the Slime,
+  Mandragora and `reds.c`'s kinds whatever he wears and the spear and `souls.c`'s kinds only while he wears the same
+  soul; `mirror_transfer` runs lane S's `own_transfer`, then `reds.c`'s kinds under the record (tiles 0x300, row 11),
+  then the shared branch. `MH.shared` (Mh +0xD, new) marks only the spear and `souls.c`'s kinds, which draw from his
+  tiles and row 2. Lane S's Slime and Mandragora (also tiles 0x300-0x30D, 0x320-0x32D, row 11, only while the mirror's
+  soul is one of them) never call `reds.c`, so the record set around them is harmless (lane S). New OBJ in room 13
+  only: tiles 0x240-0x247, 0x260-0x267 and row 9 (lane S). RAM: nothing new outside lane S's `struct Mh` and
+  `struct Mir`.
+- **Where they met: `soma-sax-slime`'s step `axe`** (lane S's, written for this branch: his and the mirror's red soul
+  poked to Axe Armor mid-fight) failed: "no slot of the mirror's held reds.c's Axe Armor". The owner record's soul was
+  filled once, at the fight's start, so lane O's step ended each axe as a soul the record did not run. **Changed**
+  (25cb848): `own_set` puts the mirror's soul in the record every time. The step passes: a mirror slot holds 0x14 and
+  the axe hurts him by Aria's figure, the first run of `reds_owner` with a `reds.c` kind for the mirror (VERIFIED);
+  new mutation `owner` (`REDS_MUT_OWNER_IGNORED`: the record never seen) FAILS it ("no hit of the mirror's on him").
+- The suite (`make test JOBS=10`) at 1b47a98: 240 unit tests OK; of 303 checks 273 PASS, 4 failed (`soma-levelup`
+  both bases, above; `fusion-elevator` and `-mars`, the runner's wall-clock limit) and 26 never reported (a killed
+  tracer ended their job groups, as lane E warned). Those 30 run again: all PASS. At 1ef9568: 240 unit OK; 304 of 305
+  PASS in one run, `soma-sax-slime` as above; after 25cb848 it and the other mirror and red-soul checks (`soma-sax`,
+  `-souls`, `-mandragora`, `soma-reds5` both bases, `soma-levelup`) PASS. So **all 305 pass**, not in one run
+  (VERIFIED). 305 = 301 + lane R's `soma-shells` (`-mars-demo`) + lane S's `soma-sax-slime` and `soma-sax-mandragora`.
+- `make samus-mode` SHA-1 23722d002aa5e634c5ff88035848debe353e1aad (VERIFIED, built at 25cb848).
+
 ## Round 5, lane E: the engine pieces (2026-11-19)
 
 (Unnumbered on its branch, `refs/heads/claude/r5-engine-ac1797`; to be numbered at round 5's integration.)
