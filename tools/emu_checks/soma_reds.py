@@ -27,6 +27,13 @@ soma-reds       vanilla base; the soma-life image (hero units, the test unit her
      sprite put 64 px before him stops it: it is hit once, on the frame the arrow's 2 x 2 box first meets it, and the
      arrow stays where it stopped 16 frames more and goes on the 17th; a missile block on its path before the sprite
      breaks. The tiles of the drawn parts hold their cells of entry 18; row 2 its colours.
+  N  The Siren (byte 11): MP falls by 10; its note 8 px in front and 26 px up, 1 px a frame forward, its height
+     by Aria's arithmetic from its angle (by chance; read from the slot: y += sine(a), a += 0x400 a frame, which from
+     Aria's measured start gives Aria's measured heights), gone the frame after it is 16 px off the screen; its
+     picture the sprite data's frame 2 or 3 of entry 0 (as its chance says), unmirrored; the sprite on it hit once.
+  K  Durga (byte 13): MP falls by 20; its katana 8 px in front, 26 px up, 4 px a frame from the throw's frame
+     (Aria's -12, -16, -20 ...), deleted the frame it is more than 32 px off the screen; entry 24's frame 2 mirrored;
+     the sprite on it hit once.
 soma-reds-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_REDS_MUTATE), each must make the check fail:
@@ -39,6 +46,7 @@ Mutations (SOMA_REDS_MUTATE), each must make the check fail:
   fishstill REDS_MUT_FISH_STILL: the fish never leaps.
   fishsteady REDS_MUT_FISH_STEADY: the leaping fish shown every frame.
   crowstill REDS_MUT_CROW_STILL: the crow stays over his head.
+  sirenflat REDS_MUT_SIREN_FLAT: the note flies straight.
 """
 import json
 import os
@@ -50,13 +58,20 @@ from . import frontend_common as F
 from .soma_souls_red import (record, oam_row2, keep_on, hold_him, clear_slots, him, clip_addr, s32, s16, gfx_entry,
                              SOMA_S, SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, MISSILE_BLOCK, RED_SOULS, SOUL_GFX)
 
-AXE, ARCHER, FISH, CROW = 5, 6, 7, 8       # equipped bytes
-K_AXE, K_ARCHER, K_FISH, K_CROW = 0x14, 0x15, 0x16, 0x17
+AXE, ARCHER, FISH, CROW, SIREN, DURGA = 5, 6, 7, 8, 11, 13      # equipped bytes
+K_AXE, K_ARCHER, K_FISH, K_CROW, K_SIREN, K_DURGA = 0x14, 0x15, 0x16, 0x17, 0x19, 0x1A
+# (red_soul.py "Siren"): its height relative to his feet by frame (its angle by chance: 0x5B08-0x5B17 there)
+SIREN_ARIA = {0: -25.213, 1: -24.489, 2: -23.837, 3: -23.263, 10: -21.769, 30: -36.916, 64: -25.213, 100: -40.989,
+              149: -28.228}
+SIREN_A0 = 0x5B08
+# (red_soul.py "Durga"): its place relative to his whole pixel: -12, -16, -20 on frames 0-2, 26 px up; gone on 49
+DURGA_ARIA = {0: -12.0, 1: -16.0, 2: -20.0, 48: -204.0}
 T_FIRST = 0x80
 SINE = 0x080E0368                 # vanilla Aria: cvaos sSineTable (symbols.txt sa_aria_sine)
 MUTS = {"none": "REDS_MUT_NONE", "noblocks": "REDS_MUT_NO_BLOCKS", "straight": "REDS_MUT_AXE_STRAIGHT",
         "flat": "REDS_MUT_AXE_FLAT", "arrowon": "REDS_MUT_ARROW_ON", "ghosts": "REDS_MUT_AXE_GHOSTS",
-        "fishstill": "REDS_MUT_FISH_STILL", "fishsteady": "REDS_MUT_FISH_STEADY", "crowstill": "REDS_MUT_CROW_STILL"}
+        "fishstill": "REDS_MUT_FISH_STILL", "fishsteady": "REDS_MUT_FISH_STEADY", "crowstill": "REDS_MUT_CROW_STILL",
+        "sirenflat": "REDS_MUT_SIREN_FLAT"}
 
 # Aria, measured (red_soul.py "Axe Armor", thrown left): the axe's place relative to his whole pixel (172) by frame
 AXE_ARIA = {0: -3.25, 1: -6.4375, 2: -9.5625, 3: -12.625, 4: -15.625, 50: -86.0625, 51: -86.125, 52: -86.125,
@@ -186,6 +201,17 @@ def mirrored(parts, left):
             x, f = -(x + w), f ^ 1
         out.append((x, y, w, h, f))
     return out
+
+
+def pieces(parts):
+    """Drawn parts cut as reds.c's frame_put cuts them (at most 32 x 16 each: the souls' tiles are two rows tall)."""
+    out = []
+    for x, y, w, h, fl in parts:
+        for j in range(0, h, 16):
+            for i in range(0, w, 32):
+                pw, ph = min(32, w - i), min(16, h - j)
+                out.append((x + w - i - pw if fl & 1 else x + i, y + h - j - ph if fl & 2 else y + j, pw, ph, fl))
+    return sorted(out)
 
 
 def anim_at(seq, t):
@@ -633,6 +659,108 @@ def part_c(p, img, want):
     return r
 
 
+def part_n(p, img, want):
+    """The Siren's note (byte 11) and Durga's katana (byte 13)."""
+    t = p.t
+    r = {}
+    tab = SINE + p.delta - 0x08000000
+    sine = lambda a: sine16(lambda i: int.from_bytes(img[tab + 2 * i:tab + 2 * i + 2], "little"), a)  # noqa: E731
+
+    def note_track(a0, n, step):
+        """Heights for frames 0..n-1 from angle a0 (each frame y += sine(a), a += 0x400); `step` the rounding."""
+        y, a, out = -26.0, a0, []
+        for _ in range(n):
+            y += step(sine(a))
+            a = (a + 0x400) & 0xFFFF
+            out.append(y)
+        return out
+    aria = note_track(SIREN_A0, 150, lambda v: v / 65536)
+    want(all(abs(aria[f] - v) < 0.001 for f, v in SIREN_ARIA.items()), "N: Aria's arithmetic from angle %#x does not "
+         "give Aria's measured note: %r", SIREN_A0, [(f, aria[f], v) for f, v in SIREN_ARIA.items()][:3])
+    for soul, kind, cost, frames in ((SIREN, K_SIREN, 10, 260), (DURGA, K_DURGA, 20, 60)):
+        clear_slots(t)
+        t.write(CMB + 5, 8, soul)
+        t.write(SOMA_MP, 16, 80)
+        for _ in range(4):
+            hold_him(t)
+            t.run(1)
+        hx, hy = him(t)
+        t.write(ENEMY + 0x14, 16, 999)
+        mp0, d0 = t.read(SOMA_MP, 16), t.read(CMB + 0x0E, 16)
+        rows = []
+        t.keys("UP+B")
+        for f in range(frames):
+            if f == 2:
+                t.keys("none")
+            hold_him(t)
+            sp = bytes(t.mem(SPEAR0, 0x18))
+            if 4 <= f <= 8 and sp[0] == kind:
+                keep_on(t, s32(int.from_bytes(sp[4:8], "little")) >> 8, s32(int.from_bytes(sp[8:12], "little")) >> 8)
+            else:
+                keep_on(t, (hx + 100) * 4, (hy - 100) * 4)
+            h_before = t.read(ENEMY + 0x14, 16)
+            t.run(1)
+            sp = bytes(t.mem(SPEAR0, 0x18))
+            rows.append({"f": f, "on": sp[0], "x": s32(int.from_bytes(sp[4:8], "little")) / 1024 - hx,
+                         "y": s32(int.from_bytes(sp[8:12], "little")) / 1024 - hy,
+                         "w": int.from_bytes(sp[0xC:0x10], "little"), "mp": t.read(SOMA_MP, 16),
+                         "hit": h_before - t.read(ENEMY + 0x14, 16), "oam": oam_row2(t),
+                         "cam": (t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2)})
+        name = "N" if kind == K_SIREN else "K"
+        res = {}
+        want(mp0 - rows[1]["mp"] == cost, "%s: UP+B did not throw for its cost (%d): MP %d -> %d", name, cost, mp0,
+             rows[1]["mp"])
+        life = [q for q in rows if q["on"] == kind]
+        want(life and life[0]["f"] == 0, "%s: not out from the press frame", name)
+        if kind == K_SIREN:
+            a0 = ((rows[0]["w"] & 0xFFFF) - 0x400) & 0xFFFF
+            bit = rows[0]["w"] >> 16 & 1
+            exp_y = note_track(a0, frames, lambda v: (v >> 6) / 1024)
+            exp = [(-9.0 - f, exp_y[f]) for f in range(frames)]
+            res["a0"], res["frame"] = a0, 2 + bit
+            gone = next((f for f in range(frames) if not (-16 <= int((hx + exp[f][0]) // 1) - rows[0]["cam"][0] <= 256
+                                                          and -16 <= int((hy + exp[f][1]) // 1) - rows[0]["cam"][1]
+                                                          <= 176)), None)
+            res["gone"] = gone
+            want(gone is not None and [q["f"] for q in life] == list(range(gone + 1)), "N: the note does not go the "
+                 "frame after it is 16 px off the screen (%r): %r", gone, life[-1:] and life[-1]["f"])
+            pic = 2 + bit
+            mirror = False
+        else:
+            exp = [(-12.0 - 4 * f, -26.0) for f in range(frames)]
+            want(all(exp[f][0] == v for f, v in DURGA_ARIA.items()), "K: the arithmetic is not Aria's measured")
+            gone = next(f for f in range(frames) if int(hx + exp[f][0]) - rows[0]["cam"][0] < -32)
+            res["gone"] = gone
+            want([q["f"] for q in life] == list(range(gone)), "K: the katana is not deleted the frame it is 32 px off "
+                 "the screen (%d): %r", gone, life[-1:] and life[-1]["f"])
+            pic = 2
+            mirror = True
+        bad = [(q["f"], (q["x"], q["y"]), exp[q["f"]]) for q in life if (q["x"], q["y"]) != exp[q["f"]]]
+        res["track_bad"] = bad[:2]
+        want(not bad, "%s: its flight is not the arithmetic on %d frames: %r", name, len(bad), bad[:2])
+        parts, anim = sprite_frames(img, p.delta, 0 if kind == K_SIREN else 24)
+        badp = []
+        for q in rows[1:30]:
+            pv = rows[q["f"] - 1]
+            if pv["on"] != kind:
+                continue
+            ex, ey = int((hx + pv["x"]) // 1) - q["cam"][0], int((hy + pv["y"]) // 1) - q["cam"][1]
+            got = sorted((e[0] - ex, e[1] - ey, e[2], e[3], e[5]) for e in q["oam"])
+            if got != pieces(drawn(parts(pic), left=mirror)):
+                badp.append((q["f"], got, pieces(drawn(parts(pic), left=mirror))))
+        want(not badp, "%s: its picture is not the sprite data's frame %d on %d frames: %r", name, pic, len(badp),
+             badp[:1])
+        hits = [(q["f"], q["hit"]) for q in rows if q["hit"]]
+        res["hits"] = hits
+        want(len(hits) == 1 and hits[0][1] == t.read(CMB + 0x0E, 16) - d0 > 0, "%s: the sprite kept on it is not hit "
+             "once: %r", name, hits)
+        r[name] = res
+        for _ in range(10):
+            hold_him(t)
+            t.run(1)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r4")
@@ -665,6 +793,7 @@ def session(img_path, out, want):
             hold_him(t)
             t.run(1)
         res["C"] = part_c(p, img, want)
+        res.update(part_n(p, img, want))
     finally:
         t.close()
     return res

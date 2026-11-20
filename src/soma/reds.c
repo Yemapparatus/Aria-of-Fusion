@@ -60,6 +60,8 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define K_FISH 0x16
 #define K_CROW 0x17
 #define K_THROW 0x18                                     /* the shared thrower's variants but the Skeleton's (souls.c) */
+#define K_SIREN 0x19
+#define K_DURGA 0x1A
 
 #define PX(n) ((s32)(n) << 10)
 #define T_FIRST 0x80                                     /* the red souls' tiles: columns 0x80-0x9C of rows 4 and 5 */
@@ -110,6 +112,19 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define TH_REST 200                                      /* flag 0x400: +0xD = 0xC8 */
 #define TH_MARGIN 48
 #define RED_SOUL (*(volatile u8 *)0x03006205)            /* combat.c Cmb +5: his red soul */
+#define S_FRAMES (*(volatile u16 *)0x0300601C)           /* soma.c's frame count (combat.c's Slime takes its chance from it) */
+#define SIREN_GFX 0                                      /* SkillSirenUse loads soul graphics entry 0 */
+#define SIREN_FRAME 2                                    /* its note: frame 2 or 3, by chance */
+#define SIREN_FRONT 8                                    /* sub_08031EA4(e, him, 8, -26) */
+#define SIREN_UP 26
+#define SIREN_TURN 0x400                                 /* its wave's angle a frame */
+#define SIREN_MARGIN 16                                  /* sub_0806D128(e, 1) */
+#define DURGA_GFX 24                                     /* SkillDurgaUse loads soul graphics entry 24 (+0x120) */
+#define DURGA_FRAME 2                                    /* measured (its +0x65) */
+#define DURGA_FRONT 8
+#define DURGA_UP 26
+#define DURGA_V 4096                                     /* 4 px a frame (0x40000) */
+#define DURGA_MARGIN 32                                  /* sub_0806D128(e, 3), deleted at once */
 #define S_X (*(volatile s32 *)0x03006004)                /* soma.c's state: his place, 1/1024 px */
 #define S_Y (*(volatile s32 *)0x03006008)
 
@@ -126,6 +141,8 @@ extern void soma_a_red_archer_use(void);                 /* cvaos SkillSkullArch
 extern void soma_a_red_fish_use(void);                   /* cvaos SkillKillerFishUse */
 extern void soma_a_red_crow_use(void);                   /* the Blue Crow's routine (cvaos sub_SkillBlueCrowUse) */
 extern const u8 soma_a_thrower[];                        /* the thrower's variants, 24 B (souls.c's) */
+extern void soma_a_red_siren_use(void);                  /* cvaos SkillSirenUse */
+extern void soma_a_red_durga_use(void);                  /* cvaos SkillDurgaUse */
 extern const u8 sa_aria_red_souls[];                     /* combat.c's: Aria's red soul records, 16 B */
 extern u32 sa_ClipdataProcessForSamus(u16 y, u16 x);     /* (y, x) sub-pixels -> clip type, bit 24 solid */
 extern const u8 soma_a_th_probe[], soma_a_th_probe_rest[];   /* the thrower's probe tables (cvaos 0x084F1388, 0x084F139C) */
@@ -153,6 +170,10 @@ u32 reds_kind(u32 fn)
         return K_FISH;
     if (fn == ((u32)soma_a_red_crow_use | 1))
         return K_CROW;
+    if (fn == ((u32)soma_a_red_siren_use | 1))
+        return K_SIREN;
+    if (fn == ((u32)soma_a_red_durga_use | 1))
+        return K_DURGA;
     return 0;
 }
 
@@ -749,6 +770,68 @@ static void th_step(u32 k, volatile struct Spear *sp)
     sp->vy = (s32)(((u32)(vy >> 2) & 0xFFFF) | d << 16 | st << 24 | stop | back);
 }
 
+/* ---- Siren (cvaos SkillSirenUse 0x08026368, read; measured: m8-soma-souls.md 7.8) ----
+ * A note 8 px in front and 26 px up, 1 px a frame forward and a vertical speed of the sine of its angle (1 px a
+ * frame at most), the angle from a chance start turning 0x400 a frame (one wave each 64 frames), moved from the throw's
+ * frame; its 8 x 8 box (unmirrored: its facing bit is cleared); 16 px off the screen it goes the next frame. Its picture
+ * entry 0's frame 2 or 3 by chance. vy: bits 0-15 its angle, bit 16 the frame, 24-26 2 = gone the next frame. */
+static void siren_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, a = w & 0xFFFF;
+    if ((w >> 24 & 7) == 2) {
+        sp->on = 0;
+        return;
+    }
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    sp->x += sp->right ? 1024 : -1024;
+#ifndef REDS_MUT_SIREN_FLAT     /* the soma-reds check's breakage: the note flies straight */
+    sp->y += sine16((s32)(s16)a) >> 6;
+#endif
+    a = (a + SIREN_TURN) & 0xFFFF;
+    missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+    aria_box(k, sp->x >> 10, sp->y >> 10, -4, -4, 8, 8, 0, 0, 0);     /* 0x0808FCFC */
+    sp->vy = (s32)(a | (w & 0x10000) | (off_screen(sp->x >> 10, sp->y >> 10, SIREN_MARGIN) ? 2u << 24 : 0));
+}
+
+/* ---- Durga (cvaos SkillDurgaUse 0x0802B808, read; measured: 7.8) ----
+ * A katana 8 px in front and 26 px up, 4 px a frame forward, moved from the throw's frame; its box its frame's (32 x
+ * 8), mirrored as it faces; more than 32 px off the screen it is deleted at once (that frame it meets nothing). */
+static void durga_step(u32 k, volatile struct Spear *sp)
+{
+    const u8 *b;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    sp->x += sp->right ? DURGA_V : -DURGA_V;
+    if (off_screen(sp->x >> 10, sp->y >> 10, DURGA_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+    b = frame_box(sprite_of(DURGA_GFX), DURGA_FRAME);
+    if (b)
+        aria_box(k, sp->x >> 10, sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3], !sp->right, 0, 0);
+}
+
+static u32 one_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
+{
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        if (sp->on != kind || !sp->drawn)
+            continue;
+        if (kind == K_SIREN)
+            slot = frame_put(pl, sprite_of(SIREN_GFX), SIREN_FRAME + ((u32)sp->vy >> 16 & 1),
+                             (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(), 0, slot, prio);
+        else
+            slot = frame_put(pl, sprite_of(DURGA_GFX), DURGA_FRAME, (sp->x >> 10) - cam_x(), (sp->y >> 10) - cam_y(),
+                             !sp->right, slot, prio);
+    }
+    return slot;
+}
+
 /* ---- the hooks ---- */
 
 /* souls.c souls_red_begin: slot sp of kind `kind` thrown (its `right` set, MP paid); hx, hy his whole pixel. */
@@ -766,6 +849,14 @@ void reds_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
     } else if (kind == K_THROW) {
         sp->x = sp->dx = hx + (sp->right ? PX(TH_FRONT) : -PX(TH_FRONT));
         sp->y = sp->dy = hy - PX(TH_UP);
+    } else if (kind == K_SIREN) {
+        u32 r = (u32)S_FRAMES * 0x9E37u;            /* Aria: RandomNumberGenerator for its angle and its frame */
+        sp->x = sp->dx = hx + (sp->right ? PX(SIREN_FRONT) : -PX(SIREN_FRONT));
+        sp->y = sp->dy = hy - PX(SIREN_UP);
+        sp->vy = (s32)((r >> 4 & 0xFFFF) | (r >> 20 & 1) << 16);
+    } else if (kind == K_DURGA) {
+        sp->x = sp->dx = hx + (sp->right ? PX(DURGA_FRONT) : -PX(DURGA_FRONT));
+        sp->y = sp->dy = hy - PX(DURGA_UP);
     }
 }
 
@@ -782,6 +873,10 @@ void reds_step(u32 k, volatile struct Spear *sp)
         crow_step(k, sp);
     else if (sp->on == K_THROW)
         th_step(k, sp);
+    else if (sp->on == K_SIREN)
+        siren_step(k, sp);
+    else if (sp->on == K_DURGA)
+        durga_step(k, sp);
     else
         sp->on = 0;
 }
@@ -938,6 +1033,8 @@ u32 reds_draw(u32 k, volatile struct Spear *sp0, u32 slot, u32 prio)
         return crow_plan(&pl, sp0, slot, prio);
     if (sp0[k].on == K_THROW)
         return (th_flags(th_variant()) & 0x80) ? th_turn_draw(sp0, slot, prio) : th_plan(&pl, sp0, slot, prio);
+    if (sp0[k].on == K_SIREN || sp0[k].on == K_DURGA)
+        return one_plan(&pl, sp0, sp0[k].on, slot, prio);
     return slot;
 }
 
@@ -969,6 +1066,9 @@ void reds_transfer(u32 kind, volatile struct Spear *sp0)
             cell32_halves(pl.sheet, frame_parts(sprite_of(v[0xC]), v[0xD], &np));
         else
             th_plan(&pl, sp0, 0, 0);
+    } else if (kind == K_SIREN || kind == K_DURGA) {
+        pl.sheet = sheet_of(kind == K_SIREN ? SIREN_GFX : DURGA_GFX);
+        one_plan(&pl, sp0, kind, 0, 0);
     }
 }
 
@@ -976,6 +1076,6 @@ void reds_transfer(u32 kind, volatile struct Spear *sp0)
 const u16 *reds_palette(u32 kind)
 {
     u32 e = kind == K_AXE ? AXE_GFX : kind == K_ARCHER ? ARCHER_GFX : kind == K_FISH ? FISH_GFX : kind == K_CROW ? CROW_GFX
-            : kind == K_THROW ? th_variant()[0xC] : 0;
+            : kind == K_THROW ? th_variant()[0xC] : kind == K_SIREN ? SIREN_GFX : kind == K_DURGA ? DURGA_GFX : 0;
     return (const u16 *)(rdp(soma_a_soul_gfx + 12 * e + 4) + 4);
 }

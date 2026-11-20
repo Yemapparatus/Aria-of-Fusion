@@ -563,8 +563,8 @@ souls that phase through walls. We'll add this as a logical equivalent to wave b
   either side, and as a beam (so they open it; any other red soul is a missile to it and does not, as Fusion's missile
   does not). Built ones: the Skeleton's bone (byte 3: the thrower's variant 3, flags 0x80, turning only), the Merman's
   drops (4), the Axe Armor's axe (5), the Skull Archer's arrow (6), the Killer Fish's leap (7, 7.5), the Blue Crow
-  (8, 7.6), Cockatrice's beam (22) and the Giant Skeleton's skull (41, 7.7; the thrower's other variants meet the
-  room: not wave souls): VERIFIED by reading
+  (8, 7.6), the Siren's note (11, 7.8), Durga's katana (13, 7.8), Cockatrice's beam (22) and the Giant Skeleton's
+  skull (41, 7.7; the thrower's other variants meet the room: not wave souls): VERIFIED by reading
   (`tools/spikes/soma-souls/walls.py`: no call of their routines, to depth 3, reaches one of cvaos's clipdata readers
   0x08001994-0x08002170, which the Winged Skeleton's spear, the Slime and the shared thrower do; the thrower's variant
   decides by its flags). Each red soul built later joins the list when its flight passes walls (sections 7.x say).
@@ -625,3 +625,54 @@ proposal). Aria (`red_soul.py` for each, VERIFIED; the variants read from 0x084F
   red soul (a missile, and a Super Missile Geron soul: 59); "a blast over the screen" and Power Bomb blocks (survey
   section 2) are not decided. Mutations `none`, `bounce` (`REDS_MUT_TH_NO_BOUNCE`), `flat` (`REDS_MUT_TH_FLAT`), each
   recorded failing in `build/mut-reds-th-<name>/` (VERIFIED).
+
+### 7.8 Siren and Durga (built)
+
+Canister 4 holds the Ghost and the Siren, canister 5 the Tiny Devil and Durga. The Siren and Durga fly straight
+from his hand; the Ghost's spirits and the Tiny Devil's blades seek enemies (section 7.9, not built yet).
+
+- **Siren** (`SkillSirenUse` 0x08026368, read; `red_soul.py "Siren"`, VERIFIED): cost 10, 8 at once, multiplier 60. A
+  note 8 px in front of his whole pixel and 26 px up, moving from the throw's frame: 1 px a frame forward, and a
+  vertical speed that is the sine of its angle (`+0x24`), the angle starting by chance (`RandomNumberGenerator`) and
+  turning 0x400 a frame (a wave every 64 frames, at most 1 px a frame up or down); its 8 x 8 box (0x0808FCFC) never
+  mirrored (its facing bit cleared); its picture soul graphics entry 0's frame 2 or 3, also by chance; 16 px off the
+  screen (`sub_0806D128(e, 1)`) it goes the next frame. Through walls (no test). Its sounds by chance (0x084F13A6,
+  read). Measured: its angle was 0x5B08-0x5B17 (one sine entry) in the run, and from it Aria's arithmetic gives every
+  measured height (-25.213 on frame 0, -36.916 on 30, -40.989 on 100 ...).
+- **Durga** (`SkillDurgaUse` 0x0802B808, read; measured): cost 20, 3 at once, multiplier 90. A katana 8 px in front
+  and 26 px up, 4 px a frame forward from the throw's frame (measured -12, -16, -20 ...), soul graphics entry 24's
+  frame 2 (a 32 x 32 cell) mirrored as he faces, its box the frame's (32 x 8: [-16, -4, 32, 8]); more than 32 px off
+  the screen (`sub_0806D128(e, 3)`) it is deleted at once, so it meets nothing that frame. Through walls. Its sound 0xC7.
+- **On the station** (`reds.c` `siren_step`, `durga_step`; VERIFIED by `soma-reds` N and K on both bases): the note's
+  angle and picture by the station's chance (combat.c's Slime's: his frame count), its heights the arithmetic from the
+  angle read back from the slot (in 1/1024 px), gone the frame after it is 16 px off the screen; the katana's places
+  exact, deleted the frame it is 32 px off; both pictures the sprite data's (the katana's 32 x 32 as two 32 x 16
+  pieces); the sprite kept on each hit once. Both pass walls: wave souls (7.4). Not built: their sounds. Mutation
+  `sirenflat` (the note flies straight; recorded failing).
+
+### 7.9 Read and measured for the next pieces (not built)
+
+What this lane found for the souls that come next in the seed's order, so that the next session starts from it
+(VERIFIED by `red_soul.py` runs and by reading `ref/cvaos`; nothing of it is built):
+
+- **Ghost** (canister 4; `SkillGhostUse` 0x0802A8D4, its spirits `sub_0802A49C`): cost 16, 2 at once, multiplier 65.
+  A parent at his place 24 px up makes two spirits 16 px from it at headings (chance 0-0xFFF) - 0x7800 and that +
+  0x6000 (soul graphics entry 21, animation 1 for 15 frames: frames 20 to 16). Then each takes the nearest of Aria's
+  four tracked enemies (gEwramData + 0x13194; a lock at + 0x13220 first) and turns toward it 0x300 a frame (ArcTan2),
+  its speed rising 0.125 a frame to 4 px a frame, for 64 frames or until the target dies; with no enemy it turns toward a
+  point drawn by chance each frame (x 0-511, y 0-255); then it flies on straight; 24 px off the screen it is deleted at
+  once. Box 16 x 16. Measured with no enemy: the spirits at (-15.82, -27.67) and (14.95, -29.0) from him, moving from
+  frame 15, gone on 50 and 61.
+- **Tiny Devil** (canister 5; `SkillTinyDevilUse` 0x08029FB0, its blades `SkillTinyDevilUpdate` 0x08029C68): cost 18, 1
+  at once, multiplier 70. Three blades 8 px in front, 26 px up, headings -0x1800, 0, 0x1800 (mirrored: 0x8000 - h);
+  entry 21's animation 0 (16 frames), then a frame by heading (a draw callback `sub_0802D9B4`, not read: measured 14,
+  12, 10 for the three thrown left) and the same seeking as the Ghost's with a turn of 0x100, speed + 0.25 to 5 px a
+  frame, 64 frames; with no enemy straight on. Box 16 x 16. Measured with no enemy: a fan from frame 15 (each speed
+  0.25 n, capped at 5).
+- **Shared need:** a station rule for "Aria's four tracked enemies" (which Fusion sprites a seeking soul may choose:
+  a Reading for the lead), and per-object state beyond the slot (lane O's RAM 0x03006600-0x0300663F and
+  0x0300675C-0x0300677F is still free: six objects of 16 bytes fit).
+- **Wall test** of every red soul's routine: `tools/spikes/soma-souls/walls.py --all --depth 3` (section 7.4): of the
+  ones not built, Student Witch, Fleaman, Evil Butcher and Ripper, Werewolf, Harpy, Une, Biphron, Gladiator and
+  Killer Doll reach a clipdata reader; the shared Arachne/Mudman routine and the others do not (each to be confirmed
+  when built: the thrower showed that a shared routine decides by its flags).
