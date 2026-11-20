@@ -230,3 +230,5 @@ soma_a_red_devil_use            0x08029FB0  thumb  aria     # cvaos SkillTinyDev
 soma_a_red_cat_use              0x08025360  thumb  aria     # cvaos SkillStudentWitchUse: the Student Witch soul's routine (its record's +0); its cat runs along the floor
 soma_a_cat_probe                0x084F12BC  data   aria     # the cat's probe table for its room move (cvaos sub_0806C828), s16, as soma_a_th_probe
 soma_a_red_web_use              0x08028EC0  thumb  aria     # cvaos SkillArachneUse: Arachne's and Mudman's routine (their records' +0; +0xE the thrower variant 6 or 7)
+soma_a_red_flea_use             0x080299A0  thumb  aria     # cvaos SkillFleamanUse: the Fleaman soul's routine (its record's +0); its flea hops along the floor
+soma_a_flea_probe               0x084F13BE  data   aria     # the flea's probe table for its room move (cvaos sub_0806C828), s16

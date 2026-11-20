@@ -38,6 +38,11 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      frames blinking (frame 5) and goes, the mud splashes (Aria's 0xD2) and goes at once when the sprite's health
      is gone; OAM the sprite data's frames (the flight's animation, the web's frame 5 every other frame, the mud's
      animation 2), mirrored thrown left.
+  F  Fleaman (byte 17), between two walls on a whole floor (as W): MP falls by 15; its first frames equal Aria's
+     measured places; every frame it moves 1.5 px its way, or is back where it was and turned at a wall; its
+     vertical speed falls by Aria's gravity, and on the floor it springs again, a hop (-1 px a frame) or a leap (-5
+     to -4); on frame 160 it fades, 16 frames, and goes; its OAM the sprite data's frame by its vertical speed
+     (mirrored while it moves right), frame 10 every other frame as it fades; Aria's 0x19C the frame after the press.
   W  The Student Witch (byte 15). A wall on its way: the floor's own clip value put 72 px before him at his middle's
      height, and in the floor's row between them (room 21 has a two-cell hole where the cat lands). UP+B: MP falls by 20; one slot is the cat (kind 0x1D), made 8 px in front and 26 px up and moved on the
      throw's frame (Aria's frame 0: 2 px forward, 0.125 down); 2 px a frame forward while it runs; it lands with Aria's
@@ -54,6 +59,7 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   silent    SOMA_SND_MUT_REDS: the red souls' songs are not played.
   catfloat  REDS_MUT_CAT_FLOAT: the cat meets no floor or wall.
   webloose  REDS_MUT_WEB_LOOSE: the web and the mud fly on through what they hit.
+  fleaflat  REDS_MUT_FLEA_FLAT: the flea never springs.
 """
 import json
 import math
@@ -66,8 +72,10 @@ from .soma_souls_red import (record, keep_on, hold_him, clear_slots, him, s32, s
                              SOMA_MP, CMB, SPEAR0, ENEMY, BG1X, BG1Y, RED_SOULS)
 from .soma_reds import sprite_frames, mirrored, pieces, anim_at, sine16, SINE
 
-GHOST, DEVIL, CAT, ARACHNE, MUDMAN = 10, 12, 15, 16, 21   # equipped bytes
-K_GHOST, K_DEVIL, K_CAT, K_WEB = 0x1B, 0x1C, 0x1D, 0x1E
+GHOST, DEVIL, CAT, ARACHNE, MUDMAN, FLEAMAN = 10, 12, 15, 16, 21, 17   # equipped bytes
+K_GHOST, K_DEVIL, K_CAT, K_WEB, K_FLEA = 0x1B, 0x1C, 0x1D, 0x1E, 0x1F
+# Aria, measured (red_soul.py "Fleaman", thrown left): its place relative to his exact place, frames 0-3 and 10
+FLEA_ARIA = {0: (-9.75, -25.875), 1: (-11.25, -25.625), 2: (-12.75, -25.25), 3: (-14.25, -24.75), 10: (-24.75, -17.75)}
 THROWER = 0x084F12C8              # vanilla Aria: the thrower's variants, 24 B (Arachne 6, Mudman 7)
 # Aria, measured (red_soul.py "Arachne" / "Mudman", thrown left): places relative to his exact place (172.25, 111)
 WEB_ARIA = {ARACHNE: {0: (-11.25, -26.875), 1: (-14.25, -27.625), 2: (-17.25, -28.25), 20: (-71.25, -18.125),
@@ -86,7 +94,7 @@ DEVIL_H = [0x9800, 0x8000, 0x6800]
 DEVIL_FRAMES = [14, 12, 10]
 MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "REDS_MUT_SEEK_STRAIGHT",
         "silent": "SOMA_SND_MUT_REDS", "catfloat": "REDS_MUT_CAT_FLOAT",
-        "webloose": "REDS_MUT_WEB_LOOSE"}
+        "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -610,6 +618,94 @@ def part_web(p, img, want, soul):
     return r
 
 
+def walls_and_floor(t, hx, hy, left, right):
+    """Walls (the floor's own clip value) left px before and right px behind him at his middle's height, and the
+    floor's row whole between them; returns what to put back."""
+    floor = next(v for v in (t.read(clip_addr(t, hx // 16 + d, (hy + 8) // 16), 16) for d in (0, 1, -1, 2, -2)) if v)
+    cells = [((hx - left) // 16, (hy - 8) // 16), ((hx + right) // 16, (hy - 8) // 16)]
+    cells += [(c, (hy + 8) // 16) for c in range((hx - left) // 16, (hx + right) // 16 + 1)]
+    kept = [(c, t.read(clip_addr(t, *c), 16)) for c in cells]
+    for c in cells:
+        t.write(clip_addr(t, *c), 16, floor)
+    return kept
+
+
+def part_flea(p, img, want):
+    """Fleaman's flea: Aria's rule frame by frame from its own frame before."""
+    t = p.t
+    parts, anims = sprite_frames(img, p.delta, 20)
+    r = {}
+    hx, hy = him(t)
+    kept = walls_and_floor(t, hx, hy, 72, 56)
+
+    def keep():
+        hx, hy = him(t)
+        keep_on(t, (hx + 120) * 4, (hy - 120) * 4)
+        t.write(ENEMY + 0x32, 8, 30)
+    hx, hy, mp0, rows = throw(p, FLEAMAN, 80, 190, keep)
+    for c, v in kept:
+        t.write(clip_addr(t, *c), 16, v)
+    want(mp0 - rows[1]["mp"] == 15, "F: UP+B did not throw for its cost (15): MP %d -> %d", mp0, rows[1]["mp"])
+    tr = tracks(rows, K_FLEA)
+    want(len(tr) == 1, "F: not one flea: %r", sorted(tr))
+    if len(tr) != 1:
+        return r
+    (k, life), = tr.items()
+    early = {f: ((s["x"] - (hx << 10)) / 1024 - 0.25, (s["y"] - (hy << 10)) / 1024) for f, s in life if f in FLEA_ARIA}
+    want(early == FLEA_ARIA, "F: its first frames are not Aria's measured: %r", early)
+    bad, springs, turns = [], [], 0
+    for (f, s), (f2, s2) in zip(life, life[1:]):
+        w, w2 = s["vy"], s2["vy"]
+        st, st2 = w >> 24 & 7, w2 >> 24 & 7
+        if st != 1 or st2 != 1:
+            continue
+        vy, vy2 = s16(w & 0xFFFF) * 4, s16(w2 & 0xFFFF) * 4
+        dx = s2["x"] - s["x"]
+        moving = 1536 if w >> 27 & 1 else -1536
+        if (w2 >> 27 & 1) != (w >> 27 & 1):
+            turns += 1
+            if dx != 0:
+                bad.append(("not back at the wall", f2, dx))
+        elif dx != moving:
+            bad.append(("not 1.5 px a frame", f2, dx, moving))
+        if vy2 < 0 and vy2 != min(vy + 128, 8192):
+            springs.append((f2, vy2))
+            if not (vy2 == -1024 or -5120 <= vy2 < -4096):
+                bad.append(("not a hop or a leap", f2, vy2))
+        elif vy2 >= 0 and vy2 not in (min(vy + 128, 8192), 0):
+            bad.append(("not its gravity", f2, vy, vy2))
+    r["springs"], r["turns"] = springs[:6], turns
+    want(not bad, "F: %d frames not Aria's rule: %r", len(bad), bad[:3])
+    want(len(springs) >= 3 and any(v == -1024 for f, v in springs) and turns >= 1, "F: it does not hop and turn: %r",
+         (springs[:6], turns))
+    fade = next((f for f, s in life if (s["vy"] >> 24 & 7) == 2), None)
+    r["fade"], r["last"] = fade, life[-1][0]
+    want(fade == 160 and life[-1][0] == 176, "F: it does not fade on frame 160 and go 16 frames on: %r", (fade,
+         life[-1][0]))
+    obad = []
+    for f, s in life[:-1]:
+        q = rows[f + 1]
+        st = s["vy"] >> 24 & 7
+        if st == 2 and (16 - (s["vy"] >> 16 & 0xFF)) & 1:
+            exp_o = []
+        else:
+            vy = s16(s["vy"] & 0xFFFF) * 4
+            fr = 10 if st == 2 else (0 if vy < -512 else 2 if vy > 512 else 1)
+            x, y = (s["x"] >> 10) - q["cam"][0], (s["y"] >> 10) - q["cam"][1]
+            exp_o = [(x + a, y + b, w, h, fl) for a, b, w, h, fl in pieces(mirrored(parts(fr), s["vy"] >> 27 & 1))]
+        exp_o = sorted(e for e in exp_o if -64 < e[0] < 240 and -64 < e[1] < 160)
+        got = sorted((x, y, w, h, fl) for x, y, w, h, tl, fl, sm in q["oam"])
+        if got != exp_o:
+            obad.append((f + 1, got, exp_o))
+    r["oam_bad"] = obad[:2]
+    want(not obad, "F: OAM is not the sprite data's frames on %d frames: %r", len(obad), obad[:1])
+    want(rows[1]["snd"] == 0x19C, "F: Aria's 0x19C is not started the frame after the press: %r", rows[1]["snd"])
+    for _ in range(20):
+        hold_him(t)
+        t.run(1)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5")
@@ -633,6 +729,7 @@ def session(img_path, out, want):
         res["W"] = part_w(p, img, want)
         res["A"] = part_web(p, img, want, ARACHNE)
         res["M"] = part_web(p, img, want, MUDMAN)
+        res["F"] = part_flea(p, img, want)
     finally:
         t.close()
     return res

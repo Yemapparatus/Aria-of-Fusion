@@ -66,6 +66,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define K_DEVIL 0x1C
 #define K_CAT 0x1D                                       /* the Student Witch's cat */
 #define K_WEB 0x1E                                       /* Arachne's web, Mudman's mud (the variant +0xE) */
+#define K_FLEA 0x1F                                      /* Fleaman's flea */
 
 #define PX(n) ((s32)(n) << 10)
 #define T_FIRST 0x80                                     /* the red souls' tiles: columns 0x80-0x9C of rows 4 and 5 */
@@ -156,6 +157,8 @@ extern void soma_a_red_devil_use(void);                  /* cvaos SkillTinyDevil
 extern void soma_a_red_cat_use(void);                    /* cvaos SkillStudentWitchUse */
 extern const u8 soma_a_cat_probe[];                      /* its room move's probe table (cvaos 0x084F12BC) */
 extern void soma_a_red_web_use(void);                    /* cvaos SkillArachneUse (Arachne, Mudman) */
+extern void soma_a_red_flea_use(void);                   /* cvaos SkillFleamanUse */
+extern const u8 soma_a_flea_probe[];                     /* its room move's probe table (cvaos 0x084F13BE) */
 extern u32 sc_red_target(u32 i);                         /* combat.c: a sprite a seeking soul may choose */
 extern volatile u8 sa_gSpriteData[];
 extern void soma_snd_soul(u32 id, u32 later);            /* sound.c: one of Aria's songs (round 5) */
@@ -1878,6 +1881,116 @@ static u32 web_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 p
     return slot;
 }
 
+/* ---- Fleaman (canister 7; cvaos SkillFleamanUse 0x080299A0, read whole; measured) ----
+ * A flea (soul graphics entry 20) made 8 px in front of his whole pixel and 26 px up, song 0x19C. For 160 frames it
+ * hops on: each frame 1.5 px forward under a gravity of 0.125 through Aria's room move (sub_0806CAF8, probe table
+ * 0x084F13BE, flag 8, as the cat's); after the move its frame by its vertical speed (below -0.5: 0, above 0.5: 2, else
+ * 1); a wall turns it round; on the floor it springs again, three times in four by chance a hop (-1 px a frame), else
+ * a leap of -5 px a frame and a chance fraction of one (cvaos: -5 + (chance & 0xFFFF) / 65536). Its box its frame's,
+ * mirrored by its facing (the sprite faces left: mirrored while it moves right). Then it fades: animation 1 (frame 10),
+ * blinking, Aria's common sparkles every 4 frames (not on the station), 16 frames, and goes. More than 24 px off the
+ * screen it is deleted at once (sub_0806D128(e, 2)).
+ * vy: bits 0-15 its vertical speed (1/256 px a frame), 16-23 its count, 24-26 its state (1 hopping, 2 fading), bit 27
+ * moving right. */
+#define FLEA_GFX 20
+#define FLEA_FRONT 8
+#define FLEA_UP 26
+#define FLEA_V 1536                                      /* sub_0806CAF8(e, 0x18000, ...) */
+#define FLEA_G 128
+#define FLEA_LIFE 160                                    /* +0xD = 0xA0 */
+#define FLEA_FADE 16
+#define FLEA_FADE_FRAME 10                               /* (its animation 1: frame 10) */
+#define FLEA_MARGIN 24
+#define SND_FLEA 0x19C
+#define FLEA_RIGHT (1u << 27)
+
+static void flea_begin(volatile struct Spear *sp, s32 hx, s32 hy)
+{
+    sp->x = sp->dx = hx + (sp->right ? PX(FLEA_FRONT) : -PX(FLEA_FRONT));
+    sp->y = hy - PX(FLEA_UP);
+    sp->dy = -1;
+    sp->vy = (s32)(1u << 24 | FLEA_LIFE << 16 | (sp->right ? FLEA_RIGHT : 0));
+    soma_snd_soul(SND_FLEA, 1);
+}
+
+static u32 flea_frame(s32 vy)                             /* vy in 1/1024 px a frame */
+{
+    return vy < -512 ? 0 : vy > 512 ? 2 : 1;
+}
+
+static void flea_step(u32 k, volatile struct Spear *sp)
+{
+    u32 w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w), right = w & FLEA_RIGHT, f;
+    s32 vy = TH_VY(w) << 2;
+    const u8 *b;
+    if (sp->drawn)
+        sp->age++;
+    sp->drawn = 1;
+    if (st == 1) {
+        s32 ox = sp->x;
+        u32 r;
+        vy += FLEA_G;
+        if (vy > TH_CAP)
+            vy = TH_CAP;
+        r = th_move(sp, soma_a_flea_probe, right ? FLEA_V : -FLEA_V, &vy);
+        if (r & 3) {
+            sp->x = ox;                             /* (sub_0806CAF8: back where it was across) */
+            right ^= FLEA_RIGHT;
+        }
+#ifndef REDS_MUT_FLEA_FLAT      /* the soma-reds5 check's breakage: the flea never springs */
+        if (r & 8) {
+            u32 c = chance(k + 11);
+            vy = (c & 3) ? -1024 : -5120 + (s32)((c >> 8 & 0xFFFF) >> 6);
+        }
+#endif
+        if (d == 0) {
+            st = 2;
+            d = FLEA_FADE;
+        } else {
+            d--;
+        }
+    } else {
+        if (d == 0) {
+            sp->on = 0;
+            return;
+        }
+        d--;
+    }
+    if (off_screen(sp->x >> 10, sp->y >> 10, FLEA_MARGIN)) {
+        sp->on = 0;
+        return;
+    }
+    f = st == 1 ? flea_frame(vy) : FLEA_FADE_FRAME;
+    if (st == 1) {
+        s32 cell = (sp->x >> 14) | (sp->y >> 14) << 16;
+        if (cell != sp->dy) {
+            sp->dy = cell;
+            missile_box(sp->x, sp->x + 1, sp->y - PX(8), sp->y - PX(8) + 1);
+        }
+    }
+    b = frame_box(sprite_of(FLEA_GFX), f);
+    if (b)
+        aria_box(k, sp->x >> 10, sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3], right != 0, 0, 0);
+    sp->vy = (s32)(((u32)(vy >> 2) & 0xFFFF) | d << 16 | st << 24 | right);
+}
+
+static u32 flea_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 prio)
+{
+    const u8 *spr = sprite_of(FLEA_GFX);
+    u32 k;
+    for (k = 0; k < 6; k++) {
+        volatile struct Spear *sp = &sp0[k];
+        u32 w = (u32)sp->vy, st = TH_ST(w);
+        if (sp->on != K_FLEA || !sp->drawn)
+            continue;
+        if (st == 2 && ((FLEA_FADE - TH_D(w)) & 1))
+            continue;
+        slot = frame_put(pl, spr, st == 1 ? flea_frame(TH_VY(w) << 2) : FLEA_FADE_FRAME, (sp->x >> 10) - cam_x(),
+                         (sp->y >> 10) - cam_y(), (w & FLEA_RIGHT) != 0, slot, prio);
+    }
+    return slot;
+}
+
 /* ---- round 5's hooks (reds.c's: reds_kind, _begin, _step, _draw, _transfer, _palette hand these kinds here) ---- */
 
 u32 reds5_kind(u32 fn)
@@ -1890,6 +2003,8 @@ u32 reds5_kind(u32 fn)
         return K_CAT;
     if (fn == ((u32)soma_a_red_web_use | 1))
         return K_WEB;
+    if (fn == ((u32)soma_a_red_flea_use | 1))
+        return K_FLEA;
     return 0;
 }
 
@@ -1901,6 +2016,8 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
         cat_begin(sp, hx, hy);
     else if (kind == K_WEB)
         web_begin(sp, hx, hy);
+    else if (kind == K_FLEA)
+        flea_begin(sp, hx, hy);
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -1911,6 +2028,8 @@ void reds5_step(u32 k, volatile struct Spear *sp)
         cat_step(k, sp);
     else if (sp->on == K_WEB)
         web_step(k, sp);
+    else if (sp->on == K_FLEA)
+        flea_step(k, sp);
     else
         sp->on = 0;
 }
@@ -1918,7 +2037,7 @@ void reds5_step(u32 k, volatile struct Spear *sp)
 u32 reds5_gfx(u32 kind)
 {
     return kind == K_GHOST || kind == K_DEVIL ? SEEK_GFX : kind == K_CAT ? CAT_GFX : kind == K_WEB ? web_variant()[0xC]
-           : 0;
+           : kind == K_FLEA ? FLEA_GFX : 0;
 }
 
 u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 prio)
@@ -1929,5 +2048,7 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
         return cat_plan((struct Plan *)pl, sp0, slot, prio);
     if (kind == K_WEB)
         return web_plan((struct Plan *)pl, sp0, slot, prio);
+    if (kind == K_FLEA)
+        return flea_plan((struct Plan *)pl, sp0, slot, prio);
     return slot;
 }

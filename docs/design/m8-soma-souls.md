@@ -1180,3 +1180,24 @@ through the session that started this one:** whether Arachne's web should also f
 Missile does (`m8-soma-souls.md` 2: "Arachne's web: still open"); built as Aria (damage and the picture). **Not
 built:** the mud's three bits (Aria's common particle sheet is not on the station). Mutation `webloose`
 (`REDS_MUT_WEB_LOOSE`: they fly on through what they hit). Arachne is one of the lead's twelve Wave Beam souls (7.4).
+
+### 14.6 Fleaman (canister 7; built)
+
+Aria (`SkillFleamanUse` 0x080299A0, read whole; `red_soul.py Fleaman`, VERIFIED): cost 15, 3 at once, multiplier 75,
+element 0. Not his body hopping (section 3's reading): a flea (soul graphics entry 20), made 8 px in front and 26 px up,
+song 0x19C. For 160 frames it hops: 1.5 px a frame forward under a gravity of 0.125 through Aria's room move
+(`sub_0806CAF8`, probe table 0x084F13BE: one side probe 5 px out at 7 px up, its feet, a ceiling 16 px up; flag 8 as the
+cat's); after the move its frame by its vertical speed (below -0.5: 0, above 0.5: 2, else 1); a wall turns it round
+(back where it was across); on the floor it springs, three times in four by chance a hop of -1 px a frame, else a leap of
+-5 px a frame plus a chance fraction. Its box its frame's (frame 1: x -4, y -14, 7 x 9), mirrored by its facing (its
+sprite faces left). Then it fades: frame 10 (its animation 1), blinking, Aria's common sparkles every 4 frames, 16
+frames, and goes. More than 24 px off the screen it is deleted at once. Measured thrown left: (-9.75, -25.875) on frame 0
+(moved on the throw's frame), -11.25, -12.75, -14.25 on 1-3, a hop (-1) on landing at frame 20, a leap (-3.75 at frame
+40), turned round by a wall by frame 100.
+
+On the station (`reds.c` `flea_*`, kind 0x1F; VERIFIED by `soma-reds5` F on both bases, between two walls the check
+puts on a whole floor): its first frames Aria's measured places; every frame 1.5 px its way, or back and turned at a
+wall; its gravity; on landing a hop or a leap of Aria's sizes (the station's chance: his frame count mixed); fades on
+frame 160 and goes on 176; its OAM the sprite data's frame by its speed, mirrored as it moves right; 0x19C the frame
+after the press. **Not built:** the fading sparkles (Aria's common particle sheet). Mutation `fleaflat`
+(`REDS_MUT_FLEA_FLAT`: it never springs).
