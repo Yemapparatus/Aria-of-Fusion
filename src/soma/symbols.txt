@@ -254,3 +254,6 @@ sa_SaXBoss                      0x0801B250  thumb  fusion   # lane S (mirror.c, 
 sa_gSaXData                     0x03001458  data   fusion   # lane S: mf gSaXData (struct SaXData; +0 screenFlag, 0 = SaXUpdateGraphicsAndDraw draws nothing)
 sa_SpriteUtilTakeDamageFromSprite 0x0800FE18 thumb  fusion   # lane S: mf SpriteUtilTakeDamageFromSprite(kbFlag, slot, mult), the entry (the soma unit's longjump to soma_take_damage while the unit is built)
 sa_BgClipSetBg1BlockValueCommon 0x0806C6E4  thumb  fusion   # (value, y block, x block): BG1 from the common tilemap (a revealed block); the same bytes on MARS (lane O2, round 5, Peeping Eye)
+# Round 5, lane E (m8-soma-engine-r5.md 11, bonk.c): Fusion's vertical screen shake, for the Hippogryph's bonk (lane B's
+# branch names the same routine sa_ScreenShakeStartVertical; two names, one address)
+soma_f_screen_shake_v           0x0806258C  thumb  fusion   # mf ScreenShakeStartVertical(duration, intensity)

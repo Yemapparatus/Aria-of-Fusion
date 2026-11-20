@@ -2025,7 +2025,15 @@ static u32 omega_frame(volatile struct SamusData *d, u32 nw)
 extern u32 sc_busy(void);
 u32 soma_breath_ok(void)
 {
-    return S.grounded && !S.knock && !S.frozen && !S.ride && !ZG.on && !LAD.kind && !BAT.phase && !FT.bonk
+    /* Round 5 (the lead, 2026-11-20: "Allow use of catoblepas in midair"; m8-soma-engine-r5.md 8): in the air too,
+     * which Aria does not allow (m8 61, measured: nothing in the air, the breath begins on landing). **Reading:** in
+     * the air the breath holds him as on the ground (no key, and he stops across: soma_update's cato), while he rises
+     * or falls as before. */
+    return
+#ifdef SOMA_MUT_CATO_GROUND         /* the soma-stone check's breakage: on the ground only, as before round 5 */
+           S.grounded &&
+#endif
+           !S.knock && !S.frozen && !S.ride && !ZG.on && !LAD.kind && !BAT.phase && !FT.bonk
            && !sc_busy() && (S.move == 0 || (S.move == 1 && !row_solid(S.x >> 8, (S.y >> 8) - HEIGHT)));
 }
 
@@ -2727,6 +2735,14 @@ u32 soma_update(void)
             s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? ahead : -ahead);
             sc_panther_blocks(nx >> 8, y >> 8, H, xs, S.vy < 0, S.grounded);
         }
+        if (S.move == 2 && !HOP_ON && pv) {
+            /* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): the
+             * beam blocks a frame's slide ahead of his edge break first, so the slide runs on through them (as the
+             * dash's speed blocks, above) */
+            extern void sc_slide_blocks(s32 xs, s32 y, s32 h);
+            s32 ahead = HALF_W + 4 + ((pv < 0 ? -pv : pv) >> 8);
+            sc_slide_blocks((nx >> 8) + (pv > 0 ? ahead : -ahead), y >> 8, LOW_H);
+        }
         if (pv > 0) {
             edge = (nx >> 8) + HALF_W;
             if (wall_at(edge, y >> 8, low)) {
@@ -2862,6 +2878,10 @@ u32 soma_update(void)
                     /* m8 42: the Hippogryph's rise stops at the ceiling and holds him there (Aria's state 6) */
                     FT.bonk = HIPPO_BONK_T;
                     FT.bonks++;
+                    {
+                        extern void soma_bonk(s32 x, s32 y);
+                        soma_bonk(x >> 8, ny >> 8);     /* round 5 (bonk.c): Aria's sound, shake and pieces */
+                    }
                     MV.hippo = 0;
                     if (MV.trail == 2)
                         MV.trail = 0;   /* ASSUMED: its afterimages end with the rise */

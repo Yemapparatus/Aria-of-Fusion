@@ -270,6 +270,14 @@ for his tile copy's most scanlines (`m3-heroes.md` 6's row says so). New defines
 `SOMA_MUT_EATER_PIN`, `SOMA_MUT_CPU_TILES`, `SOMA_MUT_UPB_FULL_NONE`, `SOMA_MUT_SOULS_DOOR_ON`, `SOMA_MUT_COUNT_THROWS`.
 `SOMA_DMA_TILES` no longer exists (its code is the default).
 
+The lead's notes of 2026-11-20 (sections 7-14) claimed: **IWRAM 0x03006D80-0x03006D8F**, `bonk.c` struct Bonk (lane E's
+round-5 range 0x03006D80-0x03006D9F; 0x03006D90-0x03006D9F still free; `m3-heroes.md` 6 has the row); **OBJ tile 5 of
+the LEVEL UP sign's slot** (its first tile row's column 5, tile 0x3C5 in slot 7) and that slot's palette row, both
+only while a bonk's pieces show and the slot is not held otherwise (`m3-heroes.md` 6's bullet); **one symbol**,
+`soma_f_screen_shake_v` (mf `ScreenShakeStartVertical`, 0x0806258C). No patch site. Defines, each a check's breakage
+only: `SOMA_MUT_PANTHER_NO_SKULA`, `SOMA_MUT_CATO_GROUND`, `SOMA_MUT_MENU_SND_GROUP2`, `SOMA_MUT_SLIDE_NO_BLOCKS`,
+`SOMA_MUT_BONK_NONE`, `SOMA_MUT_NO_SPLASH`, `SOMA_MUT_BDC_THROW_NONE`.
+
 ## 5. The suite
 
 **At 273b222: `make test JOBS=10`: 222 unit tests OK, 282 of 282 emulator checks PASS, none failed or skipped**
@@ -287,6 +295,15 @@ them, and `fusion-elevator-mars` dying the same way and ending its job; the last
 alone): 15 PASS. **So every one of the 282 checks has passed on this tree, none failed for a reason of its own**; not
 in one run. A comment-only edit of `combat.c`, `soma.c` and `soma_gfx.c` came between the first run and the re-runs
 (`make demo` SHA-1 dd23692dbd8787068720772cbe6e79478843525d before and after: the same bytes).
+
+**At 3849df3 (the lead's eight notes, sections 7-14): `make test JOBS=10`: 222 unit tests OK; of the 282 emulator
+checks, 169 PASS and 6 FAIL in the run**, every failure a runner or tracer stopped at its wall-clock limit in a check
+that does not touch Soma (`fusion-bounds`, `fusion-bounds-mars`, `crossing-roundtrip-aria`, `fusion-elevator`,
+`fusion-checkpoint-mars`, `crossing-progress`), and 107 never ran (job groups ended by tracers killed under the load:
+broken pipes, a screenshot missing; load average 45-58 with two other lanes' suites). The 113 were run again
+(`--jobs 8`, load 28-38): **113 PASS. So every one of the 282 checks has passed on this tree**, none failed for a
+reason of its own; not in one run (VERIFIED, this session, 2026-11-20 night). `make demo` SHA-1
+4a2e9b11cad670bea73b2b69ca59a89c9f716324.
 
 Also run alone during the work (each VERIFIED, PASS, both bases where the check has two): `soma-eater`, `soma-cost`,
 `soma-boss-charge`, `soma-x-red`, `soma-faults`, `soma-souldoor`, `soma-reds`, `soma-reds-thrower`, `soma-redsouls`,
@@ -307,3 +324,176 @@ Also run alone during the work (each VERIFIED, PASS, both bases where the check 
   left going on, as before.
 - `soma-boss-nettori` still puts him on the pillar before Nettori; walking the pits there (lane B's `WALK=1`) was not
   tried again.
+
+**The lead's playtest notes of 2026-11-20: lane E's eight (sections 7-14).**
+
+The lead played round 4's image and wrote notes (`00-lead-directives.md`, 2026-11-20); the coordinator gave lane E
+eight of them, on this branch after c5b3af3. None had been changed by another round-5 branch (VERIFIED: `git log` of
+every `claude/r5-*` branch over the files involved, before starting). Each is below with what Fusion or Aria does (read
+or measured first), what was built, its check step and its mutation. Every check named was run on both bases where it
+has two, and every mutation run once (VERIFIED, this session, `build/r5f/`, `build/mut-*/`).
+
+## 7. With Skula, Black Panther under water
+
+The lead: "Skula allows fast water movement, but Panther is still not allowed. Skula needs to allow underwater Panter
+use."
+
+**Before.** The water rule of 2026-11-19 (`combat.c` `guard_step`) refused the panther whenever he was in a liquid
+(struct Water +0 not dry), Skula or not; Skula already freed his walk there (VERIFIED, read).
+
+**Built** (`combat.c`, ae392e9): the refusal stands aside when struct Water +0 is `WT_SKULA` (2), the state Skula puts
+him in. Not compared with Aria: the lead's rule (Aria's panther under water was not measured).
+
+**Check:** `soma-fixes-1118` step `wet` (Sector 1's room 0/8 with water given, R+RIGHT 20 frames): without Skula the
+panther stays off, 2.25 px; with Skula it is on, **73.5 px** (VERIFIED, both bases PASS). Mutation
+`SOMA_FIXES_MUTATE=skula` (`SOMA_MUT_PANTHER_NO_SKULA`): FAIL, "with Skula Black Panther did not dash in water",
+28.5 px, the panther off.
+
+## 8. Catoblepas in mid-air
+
+The lead: "Allow use of catoblepas in midair".
+
+**Aria** (m8-soma-mode.md 61, measured then): no breath in the air; held R in a jump breathes from the landing.
+
+**Built** (`soma.c` `soma_breath_ok`, 2132472): the ground is no longer a condition. **Reading:** in the air the breath
+holds him as on the ground (no key acts, he stops across) while he rises or falls on his own; so a jump's rise is cut
+as when A is let go (INFERRED from the figures: he lands at frame 26 breathing, 43 without the breath).
+
+**Check:** `soma-stone` step `air` (a jump, R held from frame 4): breath on every frame 4-25 in the air, MP spent there
+(80 to 76), landing at 26 still breathing (VERIFIED, both bases PASS). Mutation `SOMA_STONE_MUTATE=ground`
+(`SOMA_MUT_CATO_GROUND`, the old rule): FAIL, no breath in the air (frames 0-42), breath from the landing (43).
+
+## 9. His pause menu's sounds after a pause from his landing
+
+The lead: "If you access the pause menu in Soma's landing pose, the sound doesn't work".
+
+**Cause** (VERIFIED: read and measured): his landing's sound (187) and every sound of his menu went to the same Fusion
+track group, 2 (Aria's player 5's map in `sound.c`). Fusion's pause freezes the groups of mask 0x4D (0, 2, 3, 6) that
+are playing (mf `music_wrappers.c`, read) and marks them (+0x1E bit 0) so that nothing starts on them until the game
+resumes. A pause opened while 187 played left group 2 frozen, and every sound of his menu was refused
+(`tools/spikes/soma-mode/land_pause.py MODE=land` before the repair: four presses, each counted by `sound.c` as lost).
+**The cause is `sound.c`'s routing, not his menu's code**: the presses reached `sound.c` (its counters), which could
+not start them on a frozen group. After the repair the same spike counts five started, none lost. Lane M2 measured the
+same parking for his other group-2 sounds (`tools/spikes/soma-menu/menu_audio.py` on its branch; lane M2's word, not
+measured here): his jump 185 lasts 14 frames, landing 187 11, hit 179 19, back-dash 169 23, slide 189 41, and a pause
+within any of them silenced his menu (the Potion's 0xF8 after a hit among them). The routing below covers them all.
+
+**Built** (`sound.c` `soma_snd_menu`, 17b83b1): his menu's sounds go to group 5, the group Fusion's own pause screen
+plays its sounds on (mf `sound_entries.s`, read: the map's cursor 0x11B, 0x202), which the pause never freezes.
+
+**Check:** `soma-fixes-1118` step `pause` (START on the frame he lands, then a cursor press): group 2 frozen holding
+187; the cursor's 0xF1 (241) starts on group 5 and plays 4 frames; none lost (VERIFIED, both bases PASS). Mutation
+`SOMA_FIXES_MUTATE=menusnd` (`SOMA_MUT_MENU_SND_GROUP2`, group 2 as before): FAIL, started 0, lost 1.
+
+## 10. His slide breaks beam blocks
+
+The lead: "Make slide break beam-breakable blocks".
+
+**Built** (`combat.c` `sc_slide_blocks`, called by `soma.c` on every frame of the slide; eada874): the column a frame's
+slide ahead of his front edge, at his low body's two heights (4 px over his feet and 4 px under his slide's top);
+a block there whose behaviour is a shot block (mf ClipBehavior 16-21 and 27-31, the set lane O2's dive kick takes,
+7d246c3) gets Fusion's `ClipdataProcess` with the beam's action (6), as his swing's blade does, so he slides on
+through it. Bomb, missile, Power Bomb, speed, Screw Attack and crumble blocks stay walls to the slide. Lane P was
+told (the logic counts it).
+
+**Check:** `soma-fixes-1118` step `slide` (a corridor laid in room 0/8 with the floor's own clip; one single shot block,
+the room's clip 0x52, at cell 7 of row 10): the slide breaks it (it reads 0 after) and he slides from x 608 to 393
+(Fusion units, 4 to the pixel) past it; a speed block in the same place stays and stops him at 536 (VERIFIED, both
+bases PASS). Mutation `SOMA_FIXES_MUTATE=slide` (`SOMA_MUT_SLIDE_NO_BLOCKS`): FAIL, the block stays (0x52), he stops
+at 536.
+
+**Per frame:** two clip reads a slide frame (unmeasurable against his update's 8-9 scanlines).
+
+## 11. The Hippogryph's head bonk
+
+The lead: "Hippogryph is missing the head bonk animation and sound".
+
+**Aria** (cvaos `sub_08017CC8`, read; `tools/spikes/soma-mode/hippo_bonk.py`, measured in the castle room of 0x8001):
+on the stop's frame Aria plays song 0xB8 (184, player 4), makes five pieces (`sub_080331D8`, each moved by
+`sub_080330F4`) and starts a vertical screen shake of 16 frames (a random 0-7 px a frame,
+`sub_08011FC0(1, 0x10, 0, 7)`). Piece i (v = i - 2): made at his place + v/2 px + a random +-1/2 across and 16 px
+up + a random +-16 px; moving at v/2 px a frame + a random +-1/4 across and -1.5 + a random +-1/4 down; still on the
+frame it is made, then its fall speeds up 1/8 px a frame; gone 32 px off the screen. Each is one 8 x 8 entry, the
+common sheet's cell at row 6 and column 1, Aria's OBJ row 6, a random horizontal flip, at its place less (4, 4).
+(VERIFIED, read and measured.) The stop itself (state 6, animation 37 for 21 frames) was built in round 4
+(`m8-soma-mode.md` 42).
+
+**Built** (`bonk.c`, new; fe98497): on the stop's frame the song (`sound.c` event 20), Fusion's own vertical shake for
+Aria's 16 frames (`ScreenShakeStartVertical(16, 0x81)` at 0x0806258C, `symbols.txt` `soma_f_screen_shake_v`; lane B
+names the same address `sa_ScreenShakeStartVertical`), and the five pieces from a seed: Aria's ranges, the seed's own
+random figures, their places in closed form of their age. **Reading:** the shake's amplitude is Fusion's, not Aria's
+random 0-7. Their tile goes to column 5 of the first tile row of the LEVEL UP sign's slot (`combat.c` `lv_free_slot`;
+the sign takes columns 0-4, the element hit effects 8-31) and Aria's row 6 to that slot's palette row: none drawn while
+the slot is held (a broken canister, Shadow Knight: `elemfx.c`'s rule), an element effect of another row is out, or no
+slot is free. State: struct Bonk, IWRAM 0x03006D80-0x03006D8F (lane E's round-5 range).
+
+**Check:** `soma-hippo` part B (in trial G: the rise meeting a ceiling poked into the Main Deck's docking hall): the
+stop on frame 5; song 184 from that frame; the shake's timer 15, 14, 13 on the frames after; five pieces drawn on
+each of the 23 frames judged; their tile the common sheet's cell (6, 1) and their palette row Aria's row 6 (VERIFIED,
+both bases PASS). Mutation
+`SOMA_HIPPO_MUTATE=bonk` (`SOMA_MUT_BONK_NONE`, the stop alone): FAIL, 5 problems (no song, no shake, no bonk, no
+pieces, no tile).
+
+**Per frame:** nothing while no bonk is out; while it is, five entries' places (a multiply each) and, in the V-blank,
+16 colours and one 32-byte tile once.
+
+## 12. The splash in water
+
+The lead: "Water has no splash animation". The coordinator: Fusion's splash or Aria's, whichever the station draws for
+Samus.
+
+**Read and measured:** the station draws Fusion's own for Samus: environmental effect 5 (jumping in or out of water; 6
+walking), started by `SamusUpdateEnvironmentEffect` and drawn by `SamusDraw` (mf `samus.c`, read). For him the update
+still runs (his drawing replaces only `SamusDraw`): the effect and its frames ran, and nothing was drawn
+(`tools/spikes/soma-mode/splash.py`, `HERO=soma` and `HERO=samus`, VERIFIED). The update also plays the splash's sound;
+for him that was never missing (INFERRED: the same function runs; not listened to separately).
+
+**Built** (`soma_gfx.c` `sa_hero_draw`, d1f55cf): effects 5 and 6's OAM frames are copied as `SamusDraw` copies them,
+each frame's parts at the effect's place, 2 px lower, at his priority, before his body. Fusion's common tiles and
+palette row 3. Only the water's two kinds: her run's dust, her breathing bubbles and her lava are hers.
+
+**Check:** `soma-water` part P (water given to the Main Deck's docking hall, as `soma-water` gives it; Samus then Soma
+fall in from 60 px over it): Samus is the reference: his splash's entries equal hers, by world place and tile, on all 28
+frames from the effect's start (VERIFIED, both bases PASS). Mutation `SOMA_WATER_MUTATE=splash` (`SOMA_MUT_NO_SPLASH`):
+FAIL, his entries absent where hers are.
+
+## 13. Mandragora while crouched: a question, nothing built
+
+The lead: "Soma can't use Mandragora while crouched (he needs to be able to)".
+
+**Aria** (`tools/spikes/soma-mode/upb_again.py` with `PRE=DOWN:10`, measured with Mandragora and the spear): from a
+crouch, UP+B with DOWN let go throws (he stands: state 2, animation 22); DOWN+UP+B is the crouched swing (state 1,
+animation 6), as is DOWN+B; DOWN alone, nothing. Aria has no crouched use of a red soul. **The station does the same**
+(VERIFIED: a change that let UP+B throw from the crouch changed nothing, because it already throws once DOWN is let
+go; the change was taken out).
+
+So "use while crouched" needs a button rule: which press, with DOWN held, throws instead of swinging. That is the
+lead's choice; the options went to the coordinator (2026-11-20): (1) DOWN+UP+B throws from the crouch (the crouched
+swing keeps DOWN+B); (2) DOWN+B throws instead of the crouched swing; (3) another press (R+B or L+B) while crouched;
+(4) Aria's rule kept, and the throw allowed where a low ceiling keeps him crouched. And whether for Mandragora alone or
+every red soul. Lane O owns Mandragora's other changes tonight; this note touches only the crouch condition.
+
+## 14. A red soul's end lag cancelled by the back-dash
+
+The lead: "Red souls should have their end lag cancelable with backdash". (The directives' entry reads "as in Aria:
+measure".)
+
+**Aria, measured** (`tools/spikes/soma-mode/upb_again.py` with `CANCEL=3,41 ABIL=1`: UP+B, then L pressed afresh every
+other frame from frame 3; the back-dash's soul owned): **Aria does not cancel a throw.** The spear, Mandragora, the
+Merman and the Skeleton's bone each run state 2 on frames 0-22, every L in it does nothing, and the back-dash starts on
+frame 26: L on frame 23 (the frame the state ends) is lost and L on 25 starts it (VERIFIED, four souls;
+`m8-soma-engine-r3.md` 1 had found the same for the spear). So the lead's rule is a change from Aria, built as
+asked: **the lead may want to know Aria does not do it.**
+
+**Built** (`combat.c` `sc_bd_cancel`): **Reading:** the ground throw (kind 4) takes L as Aria's ground swing does, on
+the same frames (from the frame after the press to the state's last; on the frame the state ends L is lost), and the
+back-dash out of it is the swing cancel's (3.75 px on its first frame). The soul, thrown on the press's frame, flies on.
+An air throw is not cancelled (the back-dash is a ground move); one that lands goes on as a ground throw and can be
+(INFERRED from the code, `sc_landed`; not run).
+
+**Check:** `soma-bdcancel` trial `throw-8` (the spear thrown, L on frame 8): the castle is held to Aria (no back-dash,
+state 2 on frame 8); the station is held to the castle's own throw up to frame 7 and, from frame 8, to the castle's
+`cancel-6` from its frame 6 (the back-dash's animation, sound and travel), with no weapon drawn; and its spear is out on
+every frame 1-9, its step unchanged by the cancel. Mutation `SOMA_BDC_MUTATE=throw` (`SOMA_MUT_BDC_THROW_NONE`, L
+ignored as in Aria): FAIL (VERIFIED), "the station's back-dash animation starts on frame None, the castle's (the lead's
+rule) on 8", no back-dash sound, 58 differences.

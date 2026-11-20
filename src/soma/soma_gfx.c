@@ -519,6 +519,10 @@ void sa_hero_transfer(int update_palette)
         extern void soma_efx_transfer(void);
         soma_efx_transfer();    /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics' tiles and colours */
     }
+    {
+        extern void soma_bonk_transfer(void);
+        soma_bonk_transfer();   /* round 5 (bonk.c): the Hippogryph's bonk pieces' tile and colours */
+    }
     if (*(volatile u8 *)0x03006C41) {   /* (mirror.c Mh +1: the mirror on) */
         extern void mirror_transfer(void);
         mirror_transfer();      /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma's tiles and colours */
@@ -690,6 +694,40 @@ void sa_hero_draw(void)
             slot = soma_pk_draw(slot, prio);
     }
 #endif
+#ifndef SOMA_MUT_NO_SPLASH          /* the soma-water check's breakage: no splash drawn, as before round 5 */
+    if (POSE != SPOSE_DYING) {
+        /* Round 5 (the lead, 2026-11-20: "Water has no splash animation"; m8-soma-engine-r5.md 12). The station's
+         * splash is Fusion's own environmental effect: SamusUpdateEnvironmentEffect (Fusion's graphics update, which
+         * still runs for him) starts effect 5 when the body's mid-air pose crosses a water surface (6: walking in or
+         * out) and plays its sound, and SamusDraw, which this file replaces, draws it (measured: the effect and its
+         * frames run for him as for Samus, tools/spikes/soma-mode/splash.py; nothing was drawn). Its entries are
+         * copied here as SamusDraw copies them (mf samus.c, read): each OAM frame's parts at the effect's place, 2 px
+         * lower, at his priority, before his body. Their tiles and palette row (3) are Fusion's common ones. Only the
+         * water's two kinds: the other effects are hers (the dust of her run, her breathing bubbles, her lava). */
+        unsigned i;
+        for (i = 0; i < 2; i++) {
+            volatile unsigned char *e = (volatile unsigned char *)0x030012F0 + 16 * i;   /* gSamusEnvironmentalEffects */
+            const unsigned short *src;
+            unsigned n, k;
+            int ex, ey;
+            if (e[0] != 5 && e[0] != 6)
+                continue;
+            src = *(const unsigned short *volatile *)(e + 12);
+            n = src[0] & 0xFF;
+            if (slot + n + 2 > 128)
+                break;
+            ex = (*(volatile unsigned short *)(e + 8) >> 2) - (sa_gBg1XPosition >> 2);
+            ey = (*(volatile unsigned short *)(e + 10) >> 2) - (sa_gBg1YPosition >> 2) + 2;
+            for (k = 0; k < n; k++, slot++) {
+                unsigned a0 = src[1 + 3 * k], a1 = src[2 + 3 * k], a2 = src[3 + 3 * k];
+                u16 *o = sa_gOamData + 4 * slot;
+                o[0] = (u16)((a0 & 0xFF00) | ((a0 + ey) & 0xFF));
+                o[1] = (u16)((a1 & 0xFE00) | ((a1 + ex) & 0x1FF));
+                o[2] = (u16)((a2 & ~0x0C00u) | prio << 10);
+            }
+        }
+    }
+#endif
     need = 2;
     if (slot + need > 128)
         return;
@@ -698,6 +736,10 @@ void sa_hero_draw(void)
     if (POSE != SPOSE_DYING) {
         extern unsigned soma_efx_draw(unsigned slot, unsigned prio);
         slot = soma_efx_draw(slot, prio);       /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics */
+    }
+    {
+        extern unsigned soma_bonk_draw(unsigned slot, unsigned prio);
+        slot = soma_bonk_draw(slot, prio);      /* round 5 (bonk.c): the Hippogryph's bonk pieces */
     }
     if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
         slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */

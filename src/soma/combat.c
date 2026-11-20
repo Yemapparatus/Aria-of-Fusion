@@ -254,6 +254,7 @@ struct Flames {             /* at 0x03006490 */
 #define GH_LEAVE 8
 #define S_MOVE (*(volatile u8 *)0x03006023)
 #define WT_WET (*(volatile u8 *)0x03006392)    /* soma.c struct Water +2: his lower probe in a liquid */
+#define WT_SKULA 2                              /* soma.c YELLOW_SKULA, as WTR[0] holds it (sc_resolve) */
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
 #define CAA_BOMB 7
 
@@ -331,7 +332,16 @@ u32 sc_attacking(void) { return C.t && C.t <= C.n; }
  * swing ends here; its blade, box and shot go with it. Returns 1 if it ended. */
 u32 sc_bd_cancel(void)
 {
-    if (C.kind != 1 || !C.t || C.t > C.n)
+    /* Round 5 (the lead, 2026-11-20: "Red souls should have their end lag cancelable with backdash";
+     * m8-soma-engine-r5.md 14). Aria, measured (tools/spikes/soma-mode/upb_again.py CANCEL=3,41 ABIL=1): L during a red
+     * soul's throw does nothing (the spear's state 2 runs its 23 frames; L on its last is lost; m8-soma-engine-r3 1 had
+     * the same). **Reading:** the lead's rule over Aria's: the ground throw (kind 4) takes L as the ground swing does,
+     * on the same frames, and the soul thrown flies on. */
+    if ((C.kind != 1
+#ifndef SOMA_MUT_BDC_THROW_NONE     /* the soma-bdcancel check's breakage: the throw is not cancelled, as Aria and before */
+         && C.kind != 4
+#endif
+        ) || !C.t || C.t > C.n)
         return 0;
     C.t = 0;
     C.kind = 0;
@@ -1575,7 +1585,11 @@ static void guard_step(void)
         extern u32 souls_held_off(u32 blue);
         if (!(sa_gButtonInput & KEY_R) || S_MP == 0 || souls_held_off(G.blue)
 #ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the panther dashes in water, as before */
-            || (G.blue == SOUL_BLACK_PANTHER && WT_WET)  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
+            || (G.blue == SOUL_BLACK_PANTHER && WT_WET  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
+#ifndef SOMA_MUT_PANTHER_NO_SKULA   /* the soma-fixes-1118 check's breakage (round 5): Skula does not free it */
+                && WTR[0] != WT_SKULA       /* the lead, 2026-11-20: "Skula needs to allow underwater Panter use" */
+#endif
+                )
 #endif
             ) {
             G.on = 0;
@@ -1899,6 +1913,42 @@ void sc_hippo_blocks(s32 xc, s32 ys)
         sa_ClipdataProcess((u16)ys, (u16)xs);
     }
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
+}
+
+/* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): soma.c calls this
+ * on every frame of his slide with the column a frame's slide ahead of his front edge and his feet; the beam blocks
+ * there (a shot block of any kind: mf ClipBehavior 16-21 and 27-31, as lane O2's dive kick takes them, souls.c
+ * dk_blocks) at his low body's two heights get Fusion's ClipdataProcess with the beam's action, as his swing's blade
+ * does, so he slides on through. Only beam blocks: bomb, missile, Power Bomb, speed, Screw Attack and crumble blocks
+ * are walls to the slide. */
+extern volatile u8 sa_gTilemapAndClipPointers[];
+#define CAA_BEAM 6
+void sc_slide_blocks(s32 xs, s32 y, s32 h)
+{
+#ifndef SOMA_MUT_SLIDE_NO_BLOCKS        /* the soma-fixes-1118 check's breakage: the slide breaks nothing, as before */
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+    s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), hh = *(volatile u16 *)(sa_gBackgroundsData + 0x1E), k;
+    for (k = 0; k < 2; k++) {
+        s32 ys = y - (k ? h - 4 * 4 : 4 * 4);
+        u32 c, b;
+        if (xs < 0 || ys < 0 || (xs >> 6) >= w || (ys >> 6) >= hh)
+            continue;
+        c = clip[(ys >> 6) * w + (xs >> 6)];
+        if (!c || (c & 0x8000))
+            continue;
+        b = beh[c];
+        if (!((b >= 16 && b <= 21) || (b >= 27 && b <= 31)))
+            continue;
+        sa_gCurrentClipdataAffectingAction = CAA_BEAM;   /* (ClipdataProcess clears it each call) */
+        sa_ClipdataProcess((u16)ys, (u16)xs);
+    }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+#else
+    (void)xs;
+    (void)y;
+    (void)h;
+#endif
 }
 
 /* ---- m8-soma-engine-r3 2: a room change (a door) as Aria treats its souls (tools/spikes/soma-mode/soul_door.py,

@@ -25,8 +25,13 @@ soma-hippo           vanilla base; the soma-life image (hero units, the test uni
      (mf block.c, block_data.c, read): the speed booster's action breaks these blocks, as Samus's shinespark up does.
 soma-hippo-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
+  B  Round 5 (the lead, 2026-11-20: "Hippogryph is missing the head bonk animation and sound"; m8-soma-engine-r5.md
+     11), in G: on the stop's frame Aria's song 184 starts and Fusion's vertical screen shake runs; the five pieces are
+     drawn (8 x 8, the slot's row) where Aria's figures put them, one frame late, their tile the common sheet's cell
+     (6, 1).
 Mutations (SOMA_HIPPO_MUTATE): old (SOMA_MUT_HIPPO_OLD: the Hippogryph as before) must make the check fail; blocks
-(SOMA_MUT_HIPPO_NO_BLOCKS: the rise breaks nothing, as before round 4) must fail S.
+(SOMA_MUT_HIPPO_NO_BLOCKS: the rise breaks nothing, as before round 4) must fail S; bonk (SOMA_MUT_BONK_NONE: the stop
+alone, as before round 5) must fail B.
 """
 import json
 import os
@@ -51,7 +56,16 @@ REFRESH = 1152                     # 1.125 px/f
 SPEED_BLOCK = 0x58                 # mf CLIPDATA_SPEEDBOOST_BLOCK_NO_REFORM
 S_COLS = (11, 12, 13)
 HEIGHT = 28 * 4                    # his standing body (soma.c HEIGHT)
-MUTS = {"old": "SOMA_MUT_HIPPO_OLD", "blocks": "SOMA_MUT_HIPPO_NO_BLOCKS"}
+# Round 5 (m8-soma-engine-r5.md 11; bonk.c): the bonk's sound, shake and pieces
+BK = 0x03006D80                    # bonk.c struct Bonk: +0 on, +3 gslot, +4 x, +6 y (world px), +C made, +D entries
+BK_COL = 5                         # the pieces' tile: column 5 of the slot's first tile row
+SND = 0x030062C0                   # sound.c: +0xA0 sounds started, +0xA6 the last id
+SONG_BONK = 184                    # Aria's 0xB8 (cvaos sub_08017CC8, read; hippo_bonk.py, measured)
+SHAKE_Y = 0x030000F0               # mf gScreenShakeY: +0 timer
+BG1 = (0x03001228, 0x0300122A)     # mf gBg1XPosition, gBg1YPosition (sub-pixels)
+SHEET_CELL = 0x081C15F8 + 6 * 0x200 + 1 * 32    # vanilla Aria: the common sheet's cell (6, 1), the pieces' tile
+ROW6 = 0x08209A40                  # vanilla Aria: its OBJ row 6 (bonk.c, elemfx.c)
+MUTS = {"old": "SOMA_MUT_HIPPO_OLD", "blocks": "SOMA_MUT_HIPPO_NO_BLOCKS", "bonk": "SOMA_MUT_BONK_NONE"}
 
 
 def s32(v):
@@ -60,9 +74,22 @@ def s32(v):
 
 def row(t, k):
     s = t.mem(SOMA_S, 0x28)
+    bk = bytes(t.mem(BK, 16))
+    tile = 0x200 + 0x40 * (bk[3] - 1) + BK_COL if bk[3] else None
+    oam = bytes(t.mem(0x07000000, 0x400))
+    pieces = []
+    for i in range(128):
+        a0, a1, a2 = (oam[8 * i + j] | oam[8 * i + j + 1] << 8 for j in (0, 2, 4))
+        if tile is not None and a0 & 0x300 != 0x200 and a2 & 0x3FF == tile:
+            pieces.append((a1 & 0x1FF, a0 & 0xFF, a2 >> 12, a1 >> 12 & 1, a0 >> 14, a1 >> 14))
     return {"k": k, "x": int.from_bytes(s[4:8], "little", signed=True), "y": int.from_bytes(s[8:12], "little", signed=True),
             "vy": int.from_bytes(s[0x10:0x14], "little", signed=True), "g": s[2], "dj": s[0x25],
-            "hippo": t.read(MV + 2, 8), "used": t.read(MV + 3, 8), "bonk": t.read(FT, 8), "anim": t.read(ANIM, 8)}
+            "hippo": t.read(MV + 2, 8), "used": t.read(MV + 3, 8), "bonk": t.read(FT, 8), "anim": t.read(ANIM, 8),
+            "snd_last": t.read(SND + 0xA6, 16), "snd_n": t.read(SND + 0xA0, 16), "shake": t.read(SHAKE_Y, 8),
+            "bk": list(bk[:4]) + [int.from_bytes(bk[4:6], "little", signed=True),
+                                  int.from_bytes(bk[6:8], "little", signed=True)] + [bk[0xC], bk[0xD]],
+            "cam": (t.read(BG1[0], 16) >> 2, t.read(BG1[1], 16) >> 2), "pieces": pieces,
+            "pal": bytes(t.mem(0x05000200 + 32 * (7 + bk[3]), 32)).hex() if bk[3] and bk[0] else None}
 
 
 def play(t, script):
@@ -99,6 +126,56 @@ def started(rows, i):
     stopped at once by the ceiling just above him (the hold begun)."""
     q = rows[i]
     return rows[i - 1]["used"] == 0 and q["used"] == 1 and (q["vy"] == HIPPO_PRESS or q["bonk"] == HOLD)
+
+
+def bonk_judge(t, g, b, want):
+    """B (round 5, the lead, 2026-11-20: "Hippogryph is missing the head bonk animation and sound"): on the stop's frame
+    Aria's song 184 starts and Fusion's vertical screen shake runs (its timer 16); five 8 x 8 entries of the pieces'
+    tile are drawn in the slot's row, each piece i at age a inside Aria's envelope (cvaos sub_080331D8 and
+    sub_080330F4, read: across (i - 2) / 2 +- 1/2 px plus (i - 2) / 2 +- 1/4 px a frame, down -16 +- 16 px plus
+    -1.5 +- 1/4 px a frame and 1/8 px a frame per frame), drawn at its place less (4, 4) (measured in Aria), one frame
+    late; the slot's tile is the common sheet's cell (6, 1) and its row Aria's row 6 while they show."""
+    import layout
+    lay = layout.load()
+    r = {"stop": b, "snd": [(q["snd_last"], q["snd_n"]) for q in g[b - 1:b + 2]],
+         "shake": [q["shake"] for q in g[b - 1:b + 3]], "bk": g[b]["bk"]}
+    want(g[b]["snd_last"] == SONG_BONK and g[b]["snd_n"] > g[b - 1]["snd_n"],
+         "B: Aria's bonk song (184) did not start on the stop's frame: %r", r["snd"])
+    want(g[b]["shake"] in (15, 16) and g[b - 1]["shake"] == 0, "B: no vertical screen shake from the stop: %r",
+         r["shake"])
+    bk = g[b]["bk"]
+    want(bk[0] == 1 and bk[3] and bk[6] == g[b - 1]["bk"][6] + 1,
+         "B: no bonk made on the stop's frame, or no slot for its pieces: %r", bk)
+    X, Y = bk[4], bk[5]
+    bad, shown = [], []
+    for a in range(1, 24):
+        q = g[b + a + 1] if b + a + 1 < len(g) else None          # drawn a frame late
+        if q is None:
+            break
+        cx, cy = g[b + a]["cam"]
+        shown.append(len(q["pieces"]))
+        if len(q["pieces"]) != 5:
+            continue
+        for i, pc in enumerate(q["pieces"]):
+            v = i - 2
+            px = (pc[0] - 512 if pc[0] >= 256 else pc[0]) + cx + 4 - X
+            py = (pc[1] - 256 if pc[1] >= 160 else pc[1]) + cy + 4 - Y
+            xlo, xhi = v * 0.5 - 0.5 + (v * 0.5 - 0.25) * a - 1, v * 0.5 + 0.5 + (v * 0.5 + 0.25) * a + 1
+            fall = 0.125 * a * (a - 1) / 2
+            ylo, yhi = -32 - 1.75 * a + fall - 1, 0 - 1.25 * a + fall + 1
+            if not (xlo <= px <= xhi and ylo <= py <= yhi) or pc[4] or pc[5] or pc[2] != 7 + bk[3]:
+                bad.append((a, i, px, py, pc))
+    r["shown"], r["bad"] = shown, bad[:6]
+    want(shown and max(shown) == 5 and shown[1] == 5, "B: the five pieces were not drawn from the bonk on: %r", shown)
+    want(not bad, "B: a piece's entry is not where Aria's figures put it (8 x 8 in the slot's row): %r", bad[:4])
+    tile = 0x200 + 0x40 * (bk[3] - 1) + BK_COL
+    r["tile_ok"] = bytes(t.mem(0x06010000 + 32 * tile, 32)) == bytes(t.mem(lay.to_combined("aria", SHEET_CELL), 32))
+    want(r["tile_ok"], "B: the pieces' tile is not the common sheet's cell (6, 1)")
+    row6 = bytes(t.mem(lay.to_combined("aria", ROW6), 32)).hex()
+    r["row_ok"] = [g[b + a]["pal"] == row6 for a in (2, 3, 10) if b + a < len(g)]
+    want(r["row_ok"] and all(r["row_ok"]), "B: the slot's palette row is not Aria's row 6 while the pieces show: %r",
+         r["row_ok"])
+    return r
 
 
 def session(img, out, want):
@@ -146,6 +223,7 @@ def session(img, out, want):
                  [q["x"] for q in g[b + HOLD - 1:b + HOLD + 3]])
             want(not any(q["dj"] for q in held) and not any(q["vy"] < 0 for q in g[b:b + HOLD + 1]),
                  "A or L was taken while he was held")
+            r["B"] = bonk_judge(t, g, b, want)
         t.run(40)
 
         # R: the refresh by the fall

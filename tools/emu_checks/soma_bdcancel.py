@@ -26,7 +26,12 @@ Trials (all facing left, so the back-dash runs right; P the press of B on frame 
   after-28     L on P + N + 1: the ordinary back-dash
   hammer-30    a heavy swing, L after its weapon is gone but while the attack state runs
   lance-12, gun-5   the thrust and the gun (whose flying shot's box goes too)
-  crouch-6, air-6, throw-8, up-l-6   L does nothing: crouched, in the air, during a throw, with UP held
+  crouch-6, air-6, up-l-6   L does nothing: crouched, in the air, with UP held
+  throw-8      L on frame 8 of a red soul's throw (the spear, thrown on frame 0): in Aria nothing; on the station the
+               lead's rule over Aria's (2026-11-20, "Red souls should have their end lag cancelable with backdash";
+               m8-soma-engine-r5.md 14): the throw takes L as Aria's ground swing does. The station is held to the
+               castle's throw-8 up to frame 7 and, from frame 8, to the castle's cancel-6 from its frame 6 (the
+               back-dash out of a cancel: animation, sound, travel); its spear flies on through the cancel
   out-3        B on frame 3 of a back-dash: the swing starts at once, the back-dash's speed sliding to rest under it
   out-flag-6   B and L on frame 0, L again on frame 6: nothing (a swing begun with a back-dash is not cancelled)
   out-end-26   B on the back-dash's last frame (26), L on frame 30: cancelled (the back-dash had ended)
@@ -37,6 +42,7 @@ Mutations (SOMA_BDC_MUTATE, a build define of the unit; the check must fail):
   none   SOMA_MUT_BDC_NONE: the station as before (L ignored during a swing, B ignored during a back-dash)
   speed  SOMA_MUT_BDC_SPEED: the cancel's back-dash starts at the ordinary back-dash's 3.59375 px a frame
   flag   SOMA_MUT_BDC_FLAG: no back-dash flag (a swing begun with a back-dash is cancelled by L)
+  throw  SOMA_MUT_BDC_THROW_NONE: L does nothing during a throw, as in Aria and before round 5
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -101,7 +107,13 @@ ARIA_BD_FROM = {"same-frame": None, "cancel-1": 1, "cancel-6": 6, "cancel-26": 2
 # ... and the castle's state on one frame (1 a swing, 2 a throw): the throws threw, the swings out of a back-dash swung
 ARIA_STATE_AT = {"throw-8": (8, 2), "out-throw-3": (3, 2), "out-3": (3, 1), "same-frame": (0, 1), "out-end-26": (26, 1)}
 AIR_TRIALS = ("air-6",)
-MUTATIONS = {"none": "SOMA_MUT_BDC_NONE", "speed": "SOMA_MUT_BDC_SPEED", "flag": "SOMA_MUT_BDC_FLAG"}
+# Round 5 (the lead, 2026-11-20; m8-soma-engine-r5.md 14): trials where the station keeps the lead's rule, not Aria's:
+# name: (the frame of L, the castle trial it follows from then, that trial's frame of L). Up to the frame of L the station
+# is held to the castle's own trial; from it, to the other trial's frames from its own L (shifted), its travel counted
+# from the frame of L.
+STATION_RULE = {"throw-8": (8, "cancel-6", 6)}
+MUTATIONS = {"none": "SOMA_MUT_BDC_NONE", "speed": "SOMA_MUT_BDC_SPEED", "flag": "SOMA_MUT_BDC_FLAG",
+             "throw": "SOMA_MUT_BDC_THROW_NONE"}
 
 
 def crc16(b):
@@ -178,6 +190,10 @@ def station_frame(t, snd):
             row["songs"].append(SONG_BD)
     snd["prev"] = (n, srcs)
     row["bdc"] = list(t.mem(BDC, 4))
+    sp = t.mem(CMB + 0x28, 0x18 * 6)            # combat.c struct Cmb +0x28: the six struct Spear slots (+0 on, +4 x)
+    on = [i for i in range(6) if sp[0x18 * i]]
+    row["spears"] = len(on)
+    row["spear_x"] = int.from_bytes(sp[0x18 * on[0] + 4:0x18 * on[0] + 8], "little", signed=True) / PX if on else None
     return row
 
 
@@ -404,18 +420,46 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
             continue
         c = {}
         bd_a = next((f for f, r in enumerate(a) if r["anim"] == 21), None)
+        want(bd_a == ARIA_BD_FROM[name], "%s: the castle's back-dash animation starts on frame %r, not %r as measured "
+             "(the reference is not what the check was written for)", name, bd_a, ARIA_BD_FROM[name])
+        if name in STATION_RULE:
+            # the station's reference: the castle's own trial up to the frame of L, then the other trial from its L
+            lf, other, lo = STATION_RULE[name]
+            o = aria.get(other)
+            if not o:
+                want(False, "%s: the castle's %s not run", name, other)
+                continue
+            want(all(not r["blade"] and r["box"] is None for r in a), "%s: the castle's throw shows a weapon or a box",
+                 name)
+            ref = [dict(r) for r in a[:lf]]
+            for g in range(lo, lo + frames - lf):
+                r = dict(o[g])
+                r["x"] = a[lf - 1]["x"] + (o[g]["x"] - o[lo - 1]["x"])
+                r["blade"], r["box"] = False, None      # (a throw has no weapon out: the castle's own throw shows none)
+                ref.append(r)
+            c["station_rule"] = {"from": lf, "follows": other, "its_l": lo}
+            # the soul thrown flies on through the cancel: a spear out from the throw's frame after to the frame after
+            # the cancel, moving as before it
+            sx = [r["spear_x"] for r in s]
+            c["spear_x"] = sx[:lf + 4]
+            want(all(r["spears"] for r in s[1:lf + 2]), "%s: no spear out on some frame 1..%d: %r", name, lf + 1,
+                 [r["spears"] for r in s[:lf + 3]])
+            if all(v is not None for v in sx[lf - 2:lf + 2]):
+                want(abs((sx[lf + 1] - sx[lf]) - (sx[lf - 1] - sx[lf - 2])) < 1e-6, "%s: the spear's step changed at "
+                     "the cancel: %r", name, sx[lf - 2:lf + 2])
+            a = ref
+        bd_r = next((f for f, r in enumerate(a) if r["anim"] == 21), None)
         bd_s = next((f for f, r in enumerate(s) if r["anim"] == 21), None)
         song_a = [f for f, r in enumerate(a) if SONG_BD in r["songs"]]
         song_s = [f for f, r in enumerate(s) if SONG_BD in r["songs"]]
-        c.update(aria_bd_from=bd_a, station_bd_from=bd_s, aria_bd_song=song_a, station_bd_song=song_s)
-        want(bd_a == ARIA_BD_FROM[name], "%s: the castle's back-dash animation starts on frame %r, not %r as measured "
-             "(the reference is not what the check was written for)", name, bd_a, ARIA_BD_FROM[name])
-        want(bd_s == bd_a, "%s: the station's back-dash animation starts on frame %r, the castle's on %r", name, bd_s,
-             bd_a)
+        c.update(aria_bd_from=bd_r, station_bd_from=bd_s, aria_bd_song=song_a, station_bd_song=song_s)
+        want(bd_s == bd_r, "%s: the station's back-dash animation starts on frame %r, the castle's%s on %r", name,
+             bd_s, " (the lead's rule)" if name in STATION_RULE else "", bd_r)
         if name in ARIA_STATE_AT:
             f, st = ARIA_STATE_AT[name]
-            want(a[f]["state"] == st, "%s: the castle's state on frame %d is %d, not %d (the reference is not what the "
-                 "check was written for)", name, f, a[f]["state"], st)
+            ca = aria[name]                 # (the castle's own trial, not the station's rule)
+            want(ca[f]["state"] == st, "%s: the castle's state on frame %d is %d, not %d (the reference is not what the "
+                 "check was written for)", name, f, ca[f]["state"], st)
         want(song_s == song_a, "%s: the back-dash's sound starts on frames %r on the station, %r in the castle", name,
              song_s, song_a)
         if name == "air-6":
