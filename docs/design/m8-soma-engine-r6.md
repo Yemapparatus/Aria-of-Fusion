@@ -91,6 +91,56 @@ Also run after the change, each PASS (vanilla base): `soma-mode`, `soma-carried`
 `soma-reds5f`, `soma-reds6`, `soma-reds-thrower`, `soma-redsouls`, `soma-slime`, `soma-slimehits`, `soma-souldoor`,
 `soma-souls-dk`, `soma-souls-flags`, `soma-souls-red`, `soma-souls-yflags`, `soma-sounds`, `soma-swing`, `soma-uppose`.
 
+## 2. Mandragora from a crouch, as in Aria (the lead's option 4)
+
+The lead (2026-11-20, `m8-orchestration.md` 14.1 4b): "For the crouched mandragora, go with 4, as in Aria": UP+B from a
+crouch stands him and throws in one press, as Aria; also in a one-block tunnel where he cannot stand.
+
+### 2.1 Aria
+
+- Measured in round 5 (`m8-soma-engine-r5.md` 13, `upb_again.py PRE=DOWN:10`): crouched, UP+B with DOWN let go stands
+  him and throws on that frame (state 2, 22); DOWN+B is the crouched swing; DOWN+UP+B (a keyboard) the crouched swing,
+  no throw. Measured again here by the check (2.3): VERIFIED.
+- Read (cvaos, state 0, 0x0801C254-0x0801C2C8): the stand-up from a crouch (flag 0x400 cleared, animation 10) needs DOWN
+  let go and gEwramData+0x1325C bit 0 clear (INFERRED: a ceiling over him sets it); the throw test after it needs UP
+  held, the attack key new and none of the flags 0x540, the crouch flag 0x400 among them. So **where he cannot stand,
+  Aria's UP+B is no throw**; its B is then the attack with the crouch flag set, the crouched swing (INFERRED from the
+  read and from DOWN+UP+B measured; no castle tunnel was driven). The station did nothing there, and nothing for
+  DOWN+UP+B either.
+
+### 2.2 Built (`soma.c`, `combat.c`)
+
+- `soma.c`, the ordinary frame: UP+B while he is still crouched after the crouch branch (DOWN held too, or a ceiling
+  over him) is Aria's crouched swing, except that **under a ceiling with Mandragora equipped it throws Mandragora from
+  the crouch** (`combat.c` `sc_crouch_throw`). Refused there (too little MP, one already out), it is the crouched swing,
+  as Aria's refused throw is the ordinary attack.
+- `combat.c` `sc_crouch_throw()`: Mandragora only (the soul the lead named; any other red soul keeps Aria's crouched
+  swing there: a question for the lead, 8). It is `sc_soul_throw(2)`: the ordinary ground throw (Mandragora's 50 MP,
+  its limit, 23 frames, a ground lock), with two **Readings**: his crouch (Aria's 2) is drawn for the throw's frames, as
+  Aria has no crouched throw; and the Mandragora is made 12 px above his feet instead of 26 (`MD_UP_CROUCH`, lowered by
+  his crouch, 28 to 14 px), so that its picture stays in the tunnel's opening. Its box (128 x 128 px about it) and its
+  blast are as ever.
+- UP+B from a crouch with room to stand (DOWN let go) is unchanged: he stands and throws on that frame, as Aria.
+
+### 2.3 Checks
+
+- `soma-bdcancel` (and `-mars-demo`), two trials against the castle frame by frame: `crouch-throw` (DOWN 30 frames,
+  then UP+B with DOWN let go: state 2 and 22 on frame 0 in both worlds, every frame equal) and `crouch-up-swing`
+  (DOWN+UP+B: the crouched swing, 6, state 1, in both). VERIFIED, PASS on both bases. Mutation `crouch`
+  (`SOMA_MUT_CROUCH_UPB_NONE`, UP+B while he stays crouched does nothing, as before): FAIL, `crouch-up-swing` 94
+  differences (VERIFIED).
+- `soma-mandragora` (and `-mars-demo`), part T, the station only (the tunnel is the lead's rule, not Aria's): after the
+  blast, crouched in Sector 1's west tube room, a one-block tunnel's ceiling laid in the room's clipdata over him (the
+  floor's clip value, one block above his feet's row, in the air cells of the seven blocks about him); DOWN let go, he
+  stays crouched; UP+B throws Mandragora for 50 MP, a ground throw from the press for 23 frames, crouched and drawn
+  crouched throughout, the Mandragora 15.25 px ahead and 12.75 px up (16 and 12 within a pixel); with 10 MP, and with
+  the spear's soul poked in, UP+B is the crouched swing (kind 3) with nothing thrown. VERIFIED, PASS on both bases;
+  the screenshot `T-md-12.png` looked at (he crouched, the Mandragora before him at his height). Mutations
+  (`SOMA_MANDRAGORA_MUTATE`): `crouchnone` (`SOMA_MUT_CROUCH_UPB_NONE`) FAIL, 5 problems (nothing thrown, nothing
+  swung); `crouchswing` (`SOMA_MUT_CROUCH_MD_SWING`, Mandragora swings as any soul there) FAIL, 3 problems (no throw,
+  no 23-frame ground throw, no Mandragora) (VERIFIED).
+- Also PASS after it: `soma-faults`, `soma-combat`.
+
 ## 3. A throw's pose, as in Aria
 
 Lane O5's finding (`m8-soma-souls.md` 40.31 and 40.34): Aria ends any throw's pose on a landing and shows 49 for the

@@ -2886,7 +2886,19 @@ u32 soma_update(void)
                                       (u16)((x >> 8) + ((d->direction & KEY_RIGHT) ? 12 * 4 : -12 * 4)), 0);
                 }
 #else
-                if (S.move == 0 && sc_soul_throw(ground) == 2) {
+                if (S.move == 1) {
+#ifndef SOMA_MUT_CROUCH_UPB_NONE    /* the soma-bdcancel and soma-mandragora checks' breakage: nothing, as before */
+                    /* Round 6 (m8-soma-engine-r6.md 2; the lead's option 4 for Mandragora while crouched). Still
+                     * crouched here with UP held means DOWN is held too (a keyboard) or a ceiling keeps him down (the
+                     * crouch branch above stood him up otherwise, and UP+B then throws standing, as Aria). Aria's throw
+                     * test needs its crouch flag clear, so there B is the crouched swing (measured with DOWN+UP+B;
+                     * under a ceiling read, cvaos 0x0801C298). Under a ceiling Mandragora is thrown from the crouch
+                     * instead (combat.c sc_crouch_throw), the lead's extension. */
+                    extern u32 sc_crouch_throw(void);
+                    if (!row_solid(x >> 8, (y >> 8) - HEIGHT) || sc_crouch_throw() != 1)
+                        swing_start(2);
+#endif
+                } else if (sc_soul_throw(ground) == 2) {
 #ifndef SOMA_MUT_UPB_NONE   /* the soma-faults check's breakage: UP+B that throws nothing does nothing, as before */
                     /* m8 45: Aria swings the weapon when the throw is refused (no red soul, no MP, too many out) */
                     FT.noRed++;

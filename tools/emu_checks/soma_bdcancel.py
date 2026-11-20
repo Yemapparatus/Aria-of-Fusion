@@ -43,6 +43,10 @@ Trials (all facing left, so the back-dash runs right; P the press of B on frame 
   The air trials run in Sector 1's save room. Aria lands on frame 30; the station lands from the same speeds a frame
   earlier (stage 4, m4-soma-combat.md 2.3: it reads his keys before his fall lands him, Aria after), so its landing
   frame may be 29 and that frame alone is not compared; from Aria's landing frame on every frame is.
+  crouch-throw  round 6 (the lead's option 4 for Mandragora while crouched, "as in Aria"; m8-soma-engine-r6.md 2):
+               crouched (DOWN 30 frames), then UP+B with DOWN let go: he stands and throws on that frame (state 2, 22)
+  crouch-up-swing  crouched, DOWN+UP+B (a keyboard can): the crouched swing, no throw (Aria's throw test needs its
+               crouch flag clear); the station did nothing there before round 6
   out-3        B on frame 3 of a back-dash: the swing starts at once, the back-dash's speed sliding to rest under it
   out-flag-6   B and L on frame 0, L again on frame 6: nothing (a swing begun with a back-dash is not cancelled)
   out-end-26   B on the back-dash's last frame (26), L on frame 30: cancelled (the back-dash had ended)
@@ -57,6 +61,7 @@ Mutations (SOMA_BDC_MUTATE, a build define of the unit; the check must fail):
   land   SOMA_MUT_THROW_LAND_ON: an air throw goes on as a ground throw after its landing, as before round 6 (fails the
          air-throw trials: no back-dash on the landing, the throw's pose and attack state after it)
   pose   SOMA_MUT_THROW_AIR_22: the air throw shows the ground throw's 22, as before round 6 (fails the air-throw trials)
+  crouch SOMA_MUT_CROUCH_UPB_NONE: UP+B while he stays crouched does nothing, as before round 6 (fails crouch-up-swing)
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -107,6 +112,8 @@ TRIALS = [
     ("crouch-6", SHORT, ("DOWN", 30), {0: "DOWN+B", 2: "DOWN", 6: "DOWN+L", 7: "DOWN"}, 32),
     ("air-6", SHORT, ("A", 6), {0: "A+B", 2: "none", 6: "L", 7: "none"}, 32),
     ("throw-8", SHORT, None, {0: "UP+B", 2: "none", 8: "L", 9: "none"}, 30),
+    ("crouch-throw", SHORT, ("DOWN", 30), {0: "UP+B", 2: "none"}, 30),
+    ("crouch-up-swing", SHORT, ("DOWN", 30), {0: "DOWN+UP+B", 2: "DOWN"}, 32),
     ("air-throw", SHORT, None, {0: "A", 6: "none", 10: "UP+B", 13: "none"}, 50),
     ("air-throw-l", SHORT, None, {0: "A", 6: "none", 10: "UP+B", 13: "none", 30: "L", 31: "none"}, 50),
     ("air-throw-l29", SHORT, None, {0: "A", 6: "none", 10: "UP+B", 13: "none", 29: "L", 30: "none"}, 50),
@@ -123,10 +130,10 @@ TRIALS = [
 ARIA_BD_FROM = {"same-frame": None, "cancel-1": 1, "cancel-6": 6, "cancel-26": 26, "lost-27": None, "after-28": 28,
                 "hammer-30": 30, "lance-12": 12, "gun-5": 5, "crouch-6": None, "air-6": None, "throw-8": None,
                 "up-l-6": None, "out-3": 0, "out-flag-6": None, "out-end-26": 0, "out-throw-3": 0,
-                "air-throw": None, "air-throw-l": 30, "air-throw-l29": None, "air-throw-b": None, "air-throw-up": None}
+                "crouch-throw": None, "crouch-up-swing": None, "air-throw": None, "air-throw-l": 30, "air-throw-l29": None, "air-throw-b": None, "air-throw-up": None}
 # ... and the castle's state on one frame (1 a swing, 2 a throw): the throws threw, the swings out of a back-dash swung
 ARIA_STATE_AT = {"throw-8": (8, 2), "out-throw-3": (3, 2), "out-3": (3, 1), "same-frame": (0, 1), "out-end-26": (26, 1),
-                 "air-throw": (29, 2), "air-throw-l": (29, 2), "air-throw-l29": (29, 2), "air-throw-b": (30, 1),
+                 "crouch-throw": (0, 2), "crouch-up-swing": (0, 1), "air-throw": (29, 2), "air-throw-l": (29, 2), "air-throw-l29": (29, 2), "air-throw-b": (30, 1),
                  "air-throw-up": (29, 2)}
 AIR_TRIALS = ("air-6", "air-throw", "air-throw-l", "air-throw-l29", "air-throw-b", "air-throw-up")
 # Round 6 (m8-soma-engine-r6.md 1): the air throws. The castle's landing frame (measured, tools/spikes/soma-mode/
@@ -134,7 +141,8 @@ AIR_TRIALS = ("air-6", "air-throw", "air-throw-l", "air-throw-l29", "air-throw-b
 ARIA_THROW_LAND, AN_AIR_THROW, AN_LAND, AN_STAND = 30, 49, 13, 0
 LAND_ANIM = {"air-throw": AN_LAND, "air-throw-l29": AN_LAND, "air-throw-up": AN_STAND}   # the castle's landing frame
 MUTATIONS = {"none": "SOMA_MUT_BDC_NONE", "speed": "SOMA_MUT_BDC_SPEED", "flag": "SOMA_MUT_BDC_FLAG",
-             "throw": "SOMA_MUT_BDC_THROW_ON", "land": "SOMA_MUT_THROW_LAND_ON", "pose": "SOMA_MUT_THROW_AIR_22"}
+             "throw": "SOMA_MUT_BDC_THROW_ON", "land": "SOMA_MUT_THROW_LAND_ON", "pose": "SOMA_MUT_THROW_AIR_22",
+             "crouch": "SOMA_MUT_CROUCH_UPB_NONE"}
 
 
 def crc16(b):

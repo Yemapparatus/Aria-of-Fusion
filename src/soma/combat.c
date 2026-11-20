@@ -103,6 +103,7 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define SOUL_MANDRAGORA 38              /* m8 25: Aria's red soul 37 */
 #define MD_PB_DAMAGE 50                 /* mf ProjectilePowerBombDealDamage: 0x32 a blast */
 #define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
+#define AN_CROUCHED 2                   /* his crouch (Aria's 2) */
 #define AN_THROW_AIR 49                 /* round 6 (m8-soma-engine-r6.md 3): and in the air (measured, tools/spikes/
                                          * soma-mode/air_throw_land.py; Aria's table soma_a_soul_pose, use type 0) */
 
@@ -155,6 +156,9 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define MD_ON 4
 #define MD_FRONT PX(16)
 #define MD_UP PX(26)
+#define MD_UP_CROUCH PX(26 - 14)        /* round 6 (m8-soma-engine-r6.md 2): thrown from a crouch in a one-block tunnel:
+                                         * **Reading:** lowered by his crouch (28 px tall standing, 14 crouched), so that
+                                         * its picture stays in the tunnel's opening (Aria has no crouched throw) */
 #define MD_HALF 64
 #define MD_SCREAM 28
 #define MD_LIFE 71                      /* m8 36: Aria's picture is last on screen 70 frames after the press */
@@ -1208,13 +1212,15 @@ u32 sc_red_cost(u32 soul)
 /* UP+B. Returns 1 when a soul was thrown (the attack state has started); 2 when nothing is thrown for a reason Aria
  * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
  * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
- * the ordinary attack); 0 for a soul the unit does not have (Aria would throw it). */
+ * the ordinary attack); 0 for a soul the unit does not have (Aria would throw it). grounded: 0 in the air, 1 on the
+ * ground, 2 on the ground crouched (round 6, sc_crouch_throw below). */
 u32 sc_soul_throw(u32 grounded)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
-    u32 cost, most, i, out = 0, slot = 6, free = 0;
+    u32 cost, most, i, out = 0, slot = 6, free = 0, crouched = grounded == 2;
     volatile struct Spear *sp;
     extern u32 souls_red_kind(u32 soul);            /* Lane O (souls.c, m8-soma-souls.md 5): the other red souls */
+    grounded = grounded != 0;
     if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA
         && !souls_red_kind(C.soul)) {               /* none, or not built */
         C.refused++;
@@ -1275,7 +1281,7 @@ u32 sc_soul_throw(u32 grounded)
     } else if (C.soul == SOUL_MANDRAGORA) {
         extern void soma_snd(u32 ev);
         sp->x = ((S_X >> 10) << 10) + (sp->right ? MD_FRONT : -MD_FRONT);
-        sp->y = ((S_Y >> 10) << 10) - MD_UP;
+        sp->y = ((S_Y >> 10) << 10) - (crouched ? MD_UP_CROUCH : MD_UP);
         sp->on = MD_ON;
         soma_snd(10);                   /* m8-soma-engine-r3 7: Aria's 0xDF (sound.c SOMA_SND_MANDRAGORA) */
     } else if (souls_red_kind(C.soul)) {            /* Lane O (souls.c): its place and kind */
@@ -1294,6 +1300,9 @@ u32 sc_soul_throw(u32 grounded)
 #endif
     C.endAnim = grounded ? 0xFF : 0xFE;
     C.n = (u8)anim_len(C.anim);
+    if (crouched)
+        C.anim = AN_CROUCHED;       /* round 6: **Reading:** he holds his crouch for the throw's 23 frames (Aria has no
+                                     * crouched throw animation); after them he is simply crouched */
     C.t = 1;
 #ifndef REDS_MUT_BODY_NONE          /* the soma-reds5f check's breakage: these souls do not move him (the throw's pose) */
     {
@@ -1315,6 +1324,23 @@ u32 sc_soul_throw(u32 grounded)
     }
 #endif
     return 1;
+}
+
+/* Round 6 (the lead, 2026-11-20, for "Soma can't use Mandragora while crouched": "go with 4, as in Aria", the option
+ * "as Aria (UP+B from a crouch stands and throws in one press), also allowed in a one-block tunnel where he cannot
+ * stand"; m8-soma-engine-r6.md 2). soma.c calls this for UP+B while he stays crouched under a ceiling: Mandragora is
+ * thrown from the crouch (the ordinary throw's cost, limit and time; MD_UP_CROUCH). Any other red soul returns 2, Aria's
+ * rule there: its throw test needs the crouch flag clear, so B is the crouched swing (cvaos 0x0801C298, read; the soul
+ * named by the lead is Mandragora, so the others stay Aria's: a question for the lead). 1 thrown, 2 not (the swing). */
+u32 sc_crouch_throw(void)
+{
+#ifdef SOMA_MUT_CROUCH_MD_SWING     /* the soma-mandragora check's breakage: Mandragora swings there, as any soul */
+    return 2;
+#else
+    if (C.soul != SOUL_MANDRAGORA)
+        return 2;
+    return sc_soul_throw(2) == 1 ? 1 : 2;
+#endif
 }
 
 /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: a ground swing (kind 1, its clock running; not the air swing,
