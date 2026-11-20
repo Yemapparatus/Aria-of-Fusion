@@ -229,6 +229,26 @@ which lane S accepted as the form to replace this one once it is on a merged bra
 VERIFIED: `soma-sax-souls` (his red soul the Skeleton: the mirror's slot holds lane O's kind 0x11, the bone hurts him
 for 2 x 32 - 11 = 53, his own slots threw nothing).
 
+**State a soul keeps outside its slot** (raised by the coordinating session before the merge). Read on this branch
+(a5016ec's `souls.c` and `reds.c`, VERIFIED by reading every per-slot index): no soul keeps state of its own by slot
+index outside the slot, but for two shared things of `combat.c`'s:
+
+- the Skull Archer's arrow stops when `combat.c` struct Cmb's hit mask of its slot k changes (`reds.c`, `HIT_MASK[k]`,
+  0x03006210 + 4k). For the mirror's slots 4 and 5 that is his slots' mask: the mirror's arrow does not stop on him
+  (its hits go to `mirror_red_hits`, which keeps no mask) and would stop if his own slot 4 or 5 met a sprite then;
+- the Axe Armor's pictures take OAM matrices 26-31 by angle over the slots of the array they are given: his axes and
+  the mirror's, out at once, can take the same matrix.
+
+Both are slight, both in play only while he and the mirror throw the same soul at once, and both go with lane O's
+owner record (its hit callback decides the arrow's stop; mtx0 gives the mirror matrices 17-22). **Lane O's round-5
+souls** (on lane O's branch: the Ghost, the Tiny Devil and later ones) keep a trail and a fraction at 0x03006600 + 8k
+and 0x03006630 + 2k, picture frames at 0x0300675C + 4k and a target at 0x03006774 + k, by slot index (lane O's notes).
+After the merge the mirror's slots 4 and 5 would share his slots 4 and 5's. The mirror gets its own copy: **IWRAM
+0x03006C60-0x03006CBF** (lane S's range, 96 bytes: 16 a slot for slots 0-5, in lane O's own order: trail 8, fraction 2,
+frames 4, target 1, one spare), reserved now and given to lane O's code by a pointer in its owner record (asked of
+lane O, 2026-11-19). Until `reds_owner` is merged nothing writes it; on this branch no soul the mirror can throw
+uses that state (the round-5 souls are not on it).
+
 ### 8.2 The Winged Skeleton's spear
 
 `combat.c`'s own soul (not one of lane O's entry points: its step is inline in `sc_souls_step`). `mirror.c` flies
@@ -275,6 +295,7 @@ run again alone (`build/test-rerun`), so all 282 pass. The working tree's Soma m
 |---|---|---|
 | Patch site | Fusion word 0x0879A59C, every base (`soma-sax-boss`) | always (images with the hero units) |
 | IWRAM | 0x03006C40-0x03006C4F `struct Mh` (lane S's round-5 reserve 0x03006C40-0x03006D3F, `r5-ram.md`) | always; Fusion's start-up clears it |
+| IWRAM | 0x03006C60-0x03006CBF: the mirror's copy of lane O's round-5 per-slot side state (8.1) | reserved; used once `reds_owner` is merged |
 | EWRAM | 0x02019C00-0x02019DFF `struct Mir` (its six `struct Spear` at +0x100) | from the mirror's coming; 0x02019E00-0x02019FFF the checks' canary |
 | OBJ tiles | 0x200-0x23F (body), 0x280-0x2EF (weapon sheet); its red soul his souls' 0x80-0x9C, 0xA0-0xBC | Main Deck room 13 in go mode, while the mirror is drawn |
 | OBJ rows | 8 (body), 10 (weapon); its red soul row 2 | the same |
