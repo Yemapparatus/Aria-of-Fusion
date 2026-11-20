@@ -25,11 +25,13 @@ Readings of this lane (for the lead to confirm in play):
 - **Its hits are worth Aria's own figure for that attack of his** (a swing his ATK, Aria's `sub_08021530` kind 3; a red
   soul Aria's `(STR x m / 10 + INT / 4 + 6m) / 16`; its touch its ATK, as an Aria enemy hurts by its attack), and they
   cost him what Aria's `DamagePlayer` takes for an enemy of that attack, on the station's boss scale:
-  `2 x figure - DEF`, at least 1 (`numbers.h` BOSS_DMG_IN 1/1). A new Soma with the Knife: a swing 19 HP, the spear 27.
+  `2 x figure - DEF`, at least 1 (`numbers.h` BOSS_DMG_IN 1/1). A new Soma with the Knife: a swing 19 HP, the spear 27
+  (VERIFIED: `probe.py` m3, `life.c`'s record of the two hits).
 - **Its health is the SA-X's** (350, its touch 99, on vanilla and MARS alike: VERIFIED, read in both ROMs' primary
   sprite stats at 0x082E4D4C; 350 seen in the fight; not changed, as asked), on the bosses'
   scale against his attacks (`boss.c` `boss_id` now lists 0xC0: his swing takes ATK / BOSS_DMG_OUT_K 2). With the
-  Knife (ATK 15) that is 47 swings; with the Broadsword (30) 24. Whether that is right is the lead's to judge in play.
+  Knife (ATK 15) that is 47 swings; with the Broadsword (30) 24 (INFERRED from the scale). Whether that is right is the
+  lead's to judge in play.
 - **Every weapon and soul of his hurts it** (the SA-X is weak to freezing alone on vanilla, 0x40, and to the Charge
   Beam and freezing on MARS, 0x41: VERIFIED, the same tables): `boss.c` `boss_any_weapon` answers yes for the mirror,
   as for Mega-X, and one marked line each in `soma.c` `swing_hit` and `combat.c` `attack_box` lets any weapon and any
@@ -75,7 +77,9 @@ and its second acceleration; the cut when A is let go; the float near the top; M
 -10 px a frame; the back-dash 3.59 px a frame less 0.156 a frame for 27 frames), and its animations are Aria's (the
 walk's start, the walk, its stop, the turn, the take-off, the rise, the landing, the swing of its weapon's class and
 its recovery, the throw, the back-dash, the hurt). VERIFIED for the jump: `soma-sax` step `moves`, its vertical speed
-equals his frame for frame over the first 14 frames of the same jump.
+equals his frame for frame over the first 14 frames of the same jump; for Black Panther's dash (`soma-sax-souls` step
+`blue`, 4 px a frame). The walk, the back-dash, the double jump and the Hippogryph use the same numbers but are not
+checked one by one (INFERRED; the walk's 1.5 px a frame and the back-dash were seen in `probe.py`'s logs).
 
 At 0 health the mirror ends: the sprite's pose becomes 0x51 and Fusion's own SaXBoss runs from there (the kneel,
 two seconds, the transformation's sound and two more seconds, the monster's graphics and colours copied in, the
@@ -119,8 +123,10 @@ emulator's. VERIFIED (run here, 2026-11-19; `build/sax-soma/frametime-*.json`, a
 
 | Image | Main-loop frames missed | Frames both swing clocks ran | His update, most | The mirror's step | Its drawing |
 |---|---|---|---|---|---|
-| Fusion's own SA-X (`SOMA_MUT_SAX_OLD`) | 32 of 1,200 | (none) | 15 lines | | |
-| The mirror | 34 of 1,200 | 179 | 15 lines | 1 to 3 lines a frame (440 frames 1, 592 frames 2, 164 frames 3); 39 on its first frame | 4 lines at most |
+| Fusion's own SA-X (`SOMA_MUT_SAX_OLD`), first run | 32 of 1,200 | (none) | 15 lines | | |
+| The mirror, first run (98e01bb's step) | 34 of 1,200 | 179 | 15 lines | 1 to 3 lines a frame (440 frames 1, 592 frames 2, 164 frames 3); 39 on its first frame | 4 lines at most |
+| Fusion's own SA-X, final code | 39 of 1,200 | (none) | 15 lines | | |
+| The mirror, final code | 34 of 1,200 | 179 | 15 lines | 1 to 3 lines a frame (446 frames 1, 598 frames 2, 152 frames 3); 11 on its first frame, 7 on two frames of its swings (row 6, where its blade met him: Fusion's damage path and his hit's sound run then, INFERRED) | 1 to 4 lines (4 on 109 frames) |
 
 With SOMA_PROF_BURN (lines burnt at the end of his update): the mirror 0, 6, 10, 14, 18 lines: 34, 75, 87, 106, 133
 frames missed; Fusion's SA-X 0, 10, 14, 18: 32, 88, 134, 183.
@@ -128,11 +134,12 @@ frames missed; Fusion's SA-X 0, 10, 14, 18: 32, 88, 134, 183.
 **So the frame time figure:** in the SA-X's room his own Claimh Solais swings already run past the frame on some of
 their heaviest frames, with Fusion's SA-X as with the mirror (with the mirror 28 of the 34 misses fall on his swing
 clock 2 and 3, the frame after the press: `weapons.c`'s turned picture, `m8-soma-weapons.md` 18); the mirror's own
-cost is 1-3 scanlines a frame, about what Fusion's SA-X cost there (2 more misses in 1,200 frames), and its heavy
+cost is 1-3 scanlines a frame, about what Fusion's SA-X cost there (34 misses against Fusion's SA-X's 32 and 39 in two
+runs: the SA-X's own fight varies from run to run), and its heavy
 weapon costs nothing of the CPU (3.3). The 10-15 lines of margin `m8-soma-mode.md` 65.2 found in the docking bay are
 not there in this room even before the mirror (INFERRED: misses at burn 0 with Fusion's own SA-X). The mirror's first
 frame took 39 lines (its swing's reach computed row by row); it is now computed once a frame of the weapon's
-animation. `soma-sax` step `fight` wants no frame missed over its fight (the Broadsword, both swinging): none was.
+animation, and the first frame takes 11. `soma-sax` step `fight` wants no frame missed over its fight (the Broadsword, both swinging): none was.
 
 ### 3.3 Why the mirror costs little
 
@@ -141,7 +148,10 @@ cell in his two rows of OBJ tiles: `weapons.c` turns the picture in software (`m
 room has room: its weapon's whole sheet is copied once (2 KiB by DMA when the fight begins) and drawn as Aria draws
 it, each part one OAM entry from the sheet, a heavy weapon's 32 x 32 parts turned by the hardware with OAM matrix 23
 (double size). Its body's 2 KiB frame is copied by DMA in the V-blank only when its frame changes (as his), and its
-step is a few hundred instructions. The mirror's soul uses lane O's code (and its spear `combat.c`'s numbers), whose
+step takes 1 to 3 scanlines (3.2): its wall and floor tests are `soma.c`'s `soma_clip_kind` (Fusion's tables, not
+Fusion's ClipdataProcessForSamus), its search for open sky under a ceiling is made at most once every 32 frames, and
+each hook in the shared files tests the mirror's on-byte (IWRAM 0x03006C41) before calling into `mirror.c` (with the
+calls unguarded the lag-sensitive bot of `soma-boss-charge` failed once). The mirror's soul uses lane O's code (and its spear `combat.c`'s numbers), whose
 cost is lane O's (about 2.5 scanlines a box test, `lane-O-r5-red-souls.md`).
 
 ## 4. The hook
@@ -203,14 +213,16 @@ which lane S accepted as the form to replace this one once it is on a merged bra
 
 - The mirror throws his red soul with lane O's own entry points (`souls.c` `souls_red_kind`, `_begin`, `_step`,
   `_draw`, `_transfer`) on its own six `struct Spear` (EWRAM 0x02019D00; slots 4 and 5 only, so that the bone's OAM
-  matrix 31 - k never meets his slots').
+  matrix 31 - k never meets his slots 0-3).
 - Around each call `struct Mh` +0 (IWRAM 0x03006C40) is 0xA5 and `soma.c`'s S_X, S_Y hold the mirror's place (put back
   after). While it is 0xA5: `combat.c` `sc_red_hits` and `sc_stone_hits` hand the box to `mirror_red_hits` (the box
   against him, the soul's figure for the mirror's STR and INT), and `missile_box` (`souls.c`, `reds.c`) and Bomber
-  Armor's screen blast (`reds.c` `th_screen_pb`) break nothing. Four marked lines in lane O's files, one in each
-  function.
+  Armor's screen blast (`reds.c` `th_screen_pb`) break nothing. Five marked lines in lane O's files, one in each of
+  those functions.
 - The rule for lane O's souls: read the owner only through S_X, S_Y, RED_SOUL and the slot; hurt only through
-  `sc_red_hits` and `sc_stone_hits`; break blocks only through `missile_box`. A soul that cannot keep it is skipped.
+  `sc_red_hits` and `sc_stone_hits`; break blocks only through `missile_box`. No soul of lane O's is known that does
+  not keep it (read: the Merman's mouth, the Crow's circle and Cockatrice's place read S_X, S_Y, which the mirror's
+  place fills); one that did would need a skip in `mirror.c` (not built).
 - It throws only while he wears the same red soul (lane O's step ends a slot whose kind is not his worn soul's), and
   its soul shares his souls' tiles and row 2 (the same soul's pictures). Both go with lane O's owner record.
 
@@ -248,10 +260,14 @@ The Slime and Mandragora (`combat.c`'s other two) are not built for the mirror: 
 
 | Check | Steps | Mutations (`SOMA_SAX_MUTATE`) |
 |---|---|---|
-| `soma-sax` | jump, appear, drawn, moves, swing, soul, fight, kneel, monster, corex, canary | `old` (SOMA_MUT_SAX_OLD) fails appear; `swing` (SOMA_MUT_MIRROR_SWING) fails swing; `soul` (SOMA_MUT_MIRROR_SOUL) fails soul; `float` (SOMA_MUT_MIRROR_FLOAT) fails moves; `kneel` (SOMA_MUT_MIRROR_NO_KNEEL) fails kneel and monster |
+| `soma-sax` | jump, appear, drawn, moves, swing, soul, fight, kneel, monster, corex, canary | `old` (SOMA_MUT_SAX_OLD: Fusion's SA-X) fails appear; `draw` (SOMA_MUT_MIRROR_NO_DRAW) fails drawn and kneel; `float` (SOMA_MUT_MIRROR_FLOAT: the jump with a gravity of 1/8 px) fails moves; `swing` (SOMA_MUT_MIRROR_SWING) fails swing; `figs` (SOMA_MUT_MIRROR_FIGS: its hits worth Fusion's 99) fails swing and soul; `soul` (SOMA_MUT_MIRROR_SOUL) fails soul; `kneel` (SOMA_MUT_MIRROR_NO_KNEEL) fails kneel and monster |
 | `soma-sax-souls` | appear, blue (Black Panther's dash), soul (lane O's Skeleton) | `old` fails appear; `blue` (SOMA_MUT_MIRROR_NO_BLUE) fails blue; `soul` fails soul |
 
-VERIFIED: each mutation run (`build/sax-mut-*`) failed at exactly the steps named, and the unmutated checks pass.
+VERIFIED: each mutation run (`build/sax-mut-*`, on the final code) failed at exactly the steps named, and the
+unmutated checks pass. The full suite (`make test JOBS=10`) on 98e01bb: 222 unit tests OK, 280 of 282 emulator checks
+PASS; `fusion-elevator` (an image without the hero units: none of this code is in it) and `soma-walk` were stopped by
+the runner's 60 s wall-clock limit with the machine at a load of about 60 (other lanes' emulators); both passed when
+run again alone (`build/test-rerun`), so all 282 pass. The working tree's Soma mode image is byte-identical to 98e01bb's (the mutation switches only).
 
 ## 11. Resources (also in `m3-heroes.md` 6)
 

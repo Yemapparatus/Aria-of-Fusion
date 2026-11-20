@@ -49,7 +49,8 @@ soma-sax-souls   The same start with his red soul poked to the Skeleton (byte 3,
 Mutations (SOMA_SAX_MUTATE): old (SOMA_MUT_SAX_OLD: no mirror, Fusion's SA-X) fails appear; swing
 (SOMA_MUT_MIRROR_SWING) fails swing; soul (SOMA_MUT_MIRROR_SOUL) fails soul, in both; float (SOMA_MUT_MIRROR_FLOAT: the
 jump with a gravity of 1/8 px a frame per frame) fails moves; kneel (SOMA_MUT_MIRROR_NO_KNEEL: at 0 health it goes on)
-fails kneel and monster; blue (SOMA_MUT_MIRROR_NO_BLUE: no dash) fails blue.
+fails kneel and monster; blue (SOMA_MUT_MIRROR_NO_BLUE: no dash) fails blue; draw (SOMA_MUT_MIRROR_NO_DRAW: no
+entries of its own) fails drawn; figs (SOMA_MUT_MIRROR_FIGS: its hits worth Fusion's 99 for the SA-X) fails swing.
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -82,7 +83,8 @@ SO_BONE_KINDS = range(0x10, 0x30)       # lane O's kinds (souls.c SO_*, reds.c K
 FLOOR = (1100, 1855)
 FLOOR_FAR = (400, 1855)                 # soma-sax-souls: the arena's left end, far from where the mirror lands
 MUT = {"old": "SOMA_MUT_SAX_OLD", "swing": "SOMA_MUT_MIRROR_SWING", "soul": "SOMA_MUT_MIRROR_SOUL",
-       "float": "SOMA_MUT_MIRROR_FLOAT", "kneel": "SOMA_MUT_MIRROR_NO_KNEEL", "blue": "SOMA_MUT_MIRROR_NO_BLUE"}
+       "float": "SOMA_MUT_MIRROR_FLOAT", "kneel": "SOMA_MUT_MIRROR_NO_KNEEL", "blue": "SOMA_MUT_MIRROR_NO_BLUE",
+       "draw": "SOMA_MUT_MIRROR_NO_DRAW", "figs": "SOMA_MUT_MIRROR_FIGS"}
 GUARD = 0x030061C4                      # combat.c struct Guard: +1 his blue soul
 PANTHER = 3                             # Black Panther's equipped byte
 DASH = 16                               # soma.c DASH: 4 px a frame, in sub-pixels

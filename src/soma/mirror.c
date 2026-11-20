@@ -44,6 +44,8 @@ typedef unsigned u32;
  * SOMA_MUT_MIRROR_NO_KNEEL  at 0 health the mirror goes on (the defeat path never begins)
  * SOMA_MUT_MIRROR_FLOAT     the mirror's jump is the SA-X's arc, not Soma's (a gravity of 1/8 px a frame per frame)
  * SOMA_MUT_MIRROR_NO_BLUE   the mirror does not dash with Black Panther
+ * SOMA_MUT_MIRROR_NO_DRAW   the mirror is not drawn (no OAM entries of its own)
+ * SOMA_MUT_MIRROR_FIGS     its hits are worth Fusion's figure for the SA-X (99), not its own
  * MIRROR_PROF               the frame's scanlines (VCOUNT at the end of the mirror's step and its draw) in struct Mir */
 
 struct Spear {              /* combat.c struct Spear, 0x18 bytes */
@@ -566,6 +568,9 @@ u32 mirror_raw(u32 slot, u32 raw)
 {
     if (MH.on != 1 || slot != MH.slot || M.magic != MIR_MAGIC)
         return raw;
+#ifdef SOMA_MUT_MIRROR_FIGS
+    return raw;
+#endif
     if (MH.pending)
         return MH.fig;
     M.lastFig = M.atk;
@@ -1472,6 +1477,9 @@ u32 mirror_draw(u32 slot, u32 prio)
 #endif
     if (!MH.on || M.magic != MIR_MAGIC)
         return slot;
+#ifdef SOMA_MUT_MIRROR_NO_DRAW
+    return slot;
+#endif
     s = SPR(MH.slot);
     if (!(*(volatile u16 *)s & ST_EXISTS) || s[0x1D] != PSPRITE_SA_X_BOSS) {
         MH.on = 0;
