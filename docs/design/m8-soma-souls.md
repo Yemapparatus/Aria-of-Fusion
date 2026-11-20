@@ -1214,6 +1214,6 @@ Aria's record +4 per second (section 1), measured where said.
 **Shared piece first:** every one of them but Devil's kind needs pictures in the room's free sprite slot (section 9),
 which Shadow Knight, the LEVEL UP sign and the element hit graphics already share (`m8-soma-mode.md` 65.7-65.8): a
 generic companion drawer (the knight's `sk_pieces` and its VBlank copy, made per soul from a table of sheet, palette and
-sprite addresses) is the next piece of work, then the companions one by one. RAM: `struct O2` is full; the lane asked the
-session that started it for a range (lane W's unused 0x030067A8-0x030067BF and lane P's unused 0x03006520-0x0300653F
-were proposed; none was taken this round).
+sprite addresses) is the next piece of work, then the companions one by one. RAM: `struct O2` is full; the coordinating
+session gave lane O2 IWRAM 0x03006C00-0x03006C3F for them (the shared notes' `r5-ram.md`; `m3-heroes.md` 6), not used
+yet. Lane P's 0x03006520-0x0300653F and lane W's 0x030067A8-0x030067BF, proposed first, are not to be taken.
