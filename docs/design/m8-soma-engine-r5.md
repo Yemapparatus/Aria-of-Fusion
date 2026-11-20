@@ -296,6 +296,15 @@ alone): 15 PASS. **So every one of the 282 checks has passed on this tree, none 
 in one run. A comment-only edit of `combat.c`, `soma.c` and `soma_gfx.c` came between the first run and the re-runs
 (`make demo` SHA-1 dd23692dbd8787068720772cbe6e79478843525d before and after: the same bytes).
 
+**At 3849df3 (the lead's eight notes, sections 7-14): `make test JOBS=10`: 222 unit tests OK; of the 282 emulator
+checks, 169 PASS and 6 FAIL in the run**, every failure a runner or tracer stopped at its wall-clock limit in a check
+that does not touch Soma (`fusion-bounds`, `fusion-bounds-mars`, `crossing-roundtrip-aria`, `fusion-elevator`,
+`fusion-checkpoint-mars`, `crossing-progress`), and 107 never ran (job groups ended by tracers killed under the load:
+broken pipes, a screenshot missing; load average 45-58 with two other lanes' suites). The 113 were run again
+(`--jobs 8`, load 28-38): **113 PASS. So every one of the 282 checks has passed on this tree**, none failed for a
+reason of its own; not in one run (VERIFIED, this session, 2026-11-20 night). `make demo` SHA-1
+4a2e9b11cad670bea73b2b69ca59a89c9f716324.
+
 Also run alone during the work (each VERIFIED, PASS, both bases where the check has two): `soma-eater`, `soma-cost`,
 `soma-boss-charge`, `soma-x-red`, `soma-faults`, `soma-souldoor`, `soma-reds`, `soma-reds-thrower`, `soma-redsouls`,
 `soma-souls-red`; and `soma-boss-charge`, `soma-x-red` with the CPU's tile copy (2.2, 2.3).
