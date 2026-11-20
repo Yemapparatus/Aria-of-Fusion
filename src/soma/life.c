@@ -265,6 +265,11 @@ void soma_take_damage(u32 kb, u32 slot, u32 mult)
         if (raw && boss_sprite(slot))
             cost = soma_damage_boss(raw);
     }
+    {
+        extern u32 souls_guard_hit(void);   /* Lane O2 (souls.c, m8-soma-souls.md 18): Final Guard blocks the hit */
+        if (raw && souls_guard_hit())
+            cost = 0;
+    }
     L.lastRaw = (u16)raw;
     L.lastCost = (u16)cost;
     L.hits++;
