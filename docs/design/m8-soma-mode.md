@@ -3106,7 +3106,7 @@ Fusion 0x08010028 (`soma-omega-swipe`), S's word 0x0879A59C (`soma-sax-boss`); t
   frame phase (`soma_souls_red.pin_phase`) and lane E's bots held: no frame-phase check flipped.
 - `make samus-mode` SHA-1 **8ac85e53668210f57b0812a97ec42c6cf085ae4b**; `make demo`
   e74524ddca9de887cfd89a88d939c9a53b9cdf15 (VERIFIED, built at cf70743).
-- **The MARS budget** (65.2's runs, VERIFIED at 1c964e5, whose swing code is cf70743's): the heaviest swing frame now
+- **The MARS budget** (65.2's runs, VERIFIED at 1c964e5 and again at 26961e2, the same lines): the heaviest swing frame now
   leaves the heavy draw at line **146** (181 at 67.6), crouched 137; `SW_BURN` 2000, 3500 and 4500 no lag, 5500 11
   frames off: **a margin of about 45-55 scanlines**, from 15-20. Lane B's HUD (34.5 lines of labels a frame before,
   `m8-soma-bosses.md` 11) was most of every frame's cost on the station, his swing frames' too.
