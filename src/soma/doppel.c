@@ -20,7 +20,7 @@
  * take a pause then (mf process_pause_press.c ProcessPauseButtonPress's refusals, read: the world stood still, a
  * power bomb out, pauses disabled, a pad, a save, a download, the hatch, a load or his death).
  *
- * RAM: IWRAM 0x03006A00-0x03006A0F, struct Dg (counters; m3-heroes.md 6). Test defines (checks' breakages):
+ * RAM: IWRAM 0x03006798-0x030067A7, struct Dg (counters; m3-heroes.md 6). Test defines (checks' breakages):
  * SOMA_MUT_DG_SELECT_MAP (every SELECT opens the map, as before), SOMA_MUT_DG_NO_COMMIT (a swap is not written to
  * the kernel: an exit or a save forgets it), SOMA_MUT_DG_NO_PAGE (LEFT and RIGHT do nothing on his soul page). */
 typedef unsigned char u8;
@@ -50,7 +50,7 @@ typedef signed short s16;
 #define DG_REC_MAGIC 0xD6
 #define SND_SWAP 0xF4               /* Aria's equip sound (m9-soma-menu.md 3) */
 
-struct Dg {                 /* at 0x03006A00 */
+struct Dg {                 /* at 0x03006798 */
     u8 swaps;               /* +0 swaps by SELECT in play */
     u8 maps;                /* +1 UP+SELECT left to the map */
     u8 pages;               /* +2 swaps on his soul page */
@@ -58,7 +58,7 @@ struct Dg {                 /* at 0x03006A00 */
     u8 refused;             /* +4 SELECTs that swapped nothing (no record, or Fusion would refuse a pause) */
     u8 pad[11];
 };
-#define D (*(volatile struct Dg *)0x03006A00)
+#define D (*(volatile struct Dg *)0x03006798)
 
 extern void soma_select_pause(void);
 extern void soma_hero_rec_commit(void);

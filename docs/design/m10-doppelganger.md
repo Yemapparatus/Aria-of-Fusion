@@ -149,10 +149,14 @@ record carried the sets (2: and the worn set was taken from it).
   at the end of `draw_soul`) uses BG0 tiles 0x2F8-0x2FB, which no field of the page takes (its fields: 0x200-0x21D,
   0x240-0x29F, 0x2A0-0x2E1), at the castle's cells. Two edits of the existing paths: one `else if` in `input()`, one
   call in `draw_soul()`; the rest are new functions.
-- **RAM** (IWRAM, Fusion): 0x03006A00-0x03006A0F `struct Dg`: +0 SELECT swaps, +1 UP+SELECT maps, +2 page swaps,
-  +3 bytes emptied, +4 SELECTs that swapped nothing; the rest unused. Inside the soma-in-fusion study's canary range
-  (0x03005630-0x03007BFF, intact in vanilla); no lane's reserve names it (`m3-heroes.md` 6). ASSUMED free on that
-  evidence.
+- **RAM** (IWRAM, Fusion): 0x03006798-0x030067A7 `struct Dg`: +0 SELECT swaps, +1 UP+SELECT maps, +2 page swaps,
+  +3 bytes emptied, +4 SELECTs that swapped nothing; the rest unused. Taken from lane W's round-3 reserve
+  (0x03006798-0x030067BF), which `m3-heroes.md` 6 lists as unused on the round-4 integration branch and on every
+  round-4 lane's branch (VERIFIED: `git grep` of each branch's `src` and `docs`, 2026-11-19), inside the soma-in-fusion
+  study's canary range (0x03005630-0x03007BFF, intact in vanilla). It was first 0x03006A00-0x03006A0F; that lies in
+  the Soma unit's IWRAM code range (0x03006840-0x03006BFF, the heavy weapon's turn, commit 68b45fc in the integration
+  branch), where it would have stopped the code's copy (made only over an all-zero range) or overwritten it.
+  Moved before the merge.
 
 ## 6. What this lane took
 
@@ -161,7 +165,7 @@ record carried the sets (2: and the worn set was taken from it).
 | Patch site (Aria) | 0x0800C1E8, 8 B (guard 10), long jump through r0: `doppel-select`, define AOF_HERO_UNITS | `src/aria/patches.json` |
 | Patch site (Aria) | 0x085254C0 and 0x085254DC, a word each (the menu's init and update table entries for SOULSET), define AOF_HERO_UNITS | `src/aria/patches.json` |
 | RAM (Aria EWRAM) | 0x0203F2F0-0x0203F2FF | `src/aria/symbols.txt` `aria_dg`, `m3-heroes.md` 6 |
-| RAM (Fusion IWRAM) | 0x03006A00-0x03006A0F | `src/soma/doppel.c`, `m3-heroes.md` 6 |
+| RAM (Fusion IWRAM) | 0x03006798-0x030067A7 | `src/soma/doppel.c`, `m3-heroes.md` 6 |
 | VRAM (Aria's menu) | BG0 tiles 0x1F8-0x1FB, BG0 map cells (16..18, 0..1) while SOULSET is shown | section 4 |
 | VRAM (his menu) | BG0 tiles 0x2F8-0x2FB, the same cells | section 5 |
 | Save | Soma's record, payload +0x190..+0x197 (record +0x1A0..+0x1A7); no chip row | section 3 |
@@ -174,8 +178,8 @@ the module's docstring.
 
 | Check | Steps (all PASS, VERIFIED here) | Time |
 |---|---|---|
-| `doppel-castle` | page (mark, RIGHT to the empty B, the panel's ATT, B made with Aria's own lists, LEFT back with A's figures), select (SELECT to B with Aria's figures and a swing loading B's weapon graphics, SELECT back and A's, UP+SELECT Aria's map with nothing swapped, UP+RIGHT+SELECT a swap), save (the statue's record: B worn, status 0xD6 1 and A), death (the restore wears B, A the other) | about 38 s |
-| `doppel-station` | cross (the station's record: A worn, B in status), select (REC, the unit, the chip), map (Fusion's game mode 3), page (mark, RIGHT, after closing the unit and the chip hold A), save (the pad's checkpoint wears B), back (up into 00-04: the castle wears B, which only the station's record says), death (Aria's death in the castle: the restore on the station's pad wears B) | about 59 s |
+| `doppel-castle` (and `doppel-castle-mars-demo`, the same on `make demo-mars`'s image) | page (mark, RIGHT to the empty B, the panel's ATT, B made with Aria's own lists, LEFT back with A's figures), select (SELECT to B with Aria's figures and a swing loading B's weapon graphics, SELECT back and A's, UP+SELECT Aria's map with nothing swapped, UP+RIGHT+SELECT a swap), save (the statue's record: B worn, status 0xD6 1 and A), death (the restore wears B, A the other) | about 38 s |
+| `doppel-station` (and `doppel-station-mars-demo`, the same on `make demo-mars`'s image) | cross (the station's record: A worn, B in status), select (REC, the unit, the chip), map (Fusion's game mode 3), page (mark, RIGHT, after closing the unit and the chip hold A), save (the pad's checkpoint wears B), back (up into 00-04: the castle wears B, which only the station's record says), death (Aria's death in the castle: the restore on the station's pad wears B) | about 59 s |
 
 Each mutation fails its check at its own step (VERIFIED, run here, `DOPPEL_MUTATE=NAME python3 tools/test_emu.py --out
 build/doppelganger/mut-NAME CHECK`):
@@ -217,6 +221,16 @@ a guardian swapped while out, the SOULSET page's VRAM), `castle_pages.py` (the B
   the swing's weapon graphics (section 4) and set B takes a weapon with graphics of its own; PASS, and `page`,
   `stats`, `map`, `keep` still fail at their own steps (VERIFIED, run here). No source changed, so the suite above
   stands for the code.
+- **Moved before the merge** (the coordinating session, 2026-11-19): `struct Dg` from 0x03006A00 to 0x03006798
+  (section 5; the heavy weapon's IWRAM code, 0x03006840-0x03006BFF on the integration branch, holds the old place).
+  The checks gained `-mars-demo` variants. On this branch: `doppel-castle`, `doppel-station` and both `-mars-demo`
+  variants PASS, and the station's counters read at 0x03006798 (`select`: one swap) on both bases; the mutations
+  `page` (castle), `smap` and `commit` (station) fail the `-mars-demo` variants at their own steps (VERIFIED, run
+  here). On a trial merge into `claude/r4-integration-d11520` (878c53b; a scratch worktree, not committed; the only
+  conflicts are rows both sides added to `m3-heroes.md` 6 and `tools/README.md`, kept both): the four doppel checks,
+  `soma-weapon-gfx` and `soma-weapon-gfx-mars-demo` PASS (VERIFIED, run there). The suite on this branch with the
+  move: 201 unit tests OK; 253 of 254 emulator checks PASS, FAIL only the known `soma-weapon-gfx-mars-demo`
+  (VERIFIED, `make test JOBS=10`).
 - Nobody has played it.
 
 ## 9. Open, and for the lead

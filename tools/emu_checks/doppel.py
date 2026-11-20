@@ -4,7 +4,8 @@ swaps the sets, UP+SELECT opens the map; LEFT and RIGHT on his soul page switch 
 
 Both checks run on the demo image (`make demo`'s options: the hero question, both hero units, crossings/links-demo.json
 and the demo's starts), one tracer session each on a blank chip, every frame judged by adventure_play's rules and
-every chip store by the ownership rules (sram_trace.classify).
+every chip store by the ownership rules (sram_trace.classify). doppel-castle-mars-demo and doppel-station-mars-demo are
+the same on `make demo-mars`'s image (Fusion base mars-demo); they are skipped when MARS's files are absent.
 
 doppel-castle  New as SOMA in 00-00; souls, weapons and armour written into his block.
   (walk)  Through 00-03 and 00-05 to the save room 00-36 (demo_world's route); the steps below are made 48 px left
@@ -70,7 +71,7 @@ WEAPONS = 0x08505D3C            # vanilla Aria: the weapon records, 28 B (+0x12 
 A_SUB = 0x02000064              # Aria: play's sub-state (gEwramData+0x60 +4; 1 in play)
 MAP0 = 0x0600E000               # BG0's map in both menus (screen block 28)
 REC = 0x0203E800                # the Soma unit's record buffer: +0x10 the block, +0x1A0 the status area
-SDG = 0x03006A00                # src/soma/doppel.c struct Dg
+SDG = 0x03006798                # src/soma/doppel.c struct Dg
 W_WEAPON = 0x03006040           # weapons.c: the weapon the unit swings
 C_SOUL = 0x03006205             # combat.c struct Cmb +5: the red soul the unit throws
 SOMA_ON = 0x03006000
@@ -86,8 +87,9 @@ def mutation():
     return m
 
 
-def image(check, mut):
-    opts = dict(W.starts())
+def image(check, mut, base=None):
+    opts = dict(C.base_opts(base))
+    opts.update(W.starts())
     if mut:
         opts["defines"] = {MUT_DEFINES[mut]: 1}
     return C.build_variant(check + ("-mut-" + mut if mut else ""), units="all", front_end=True, hero_screen=True,
@@ -153,11 +155,13 @@ def sel(p, pad=None, n=20):
     p.run(n)
 
 
-def doppel_castle(check="doppel-castle"):
+def doppel_castle(check="doppel-castle", base=None):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = mutation()
-    img, info = image(check, mut)
-    P, res = [], {"mutation": mut or None}
+    img, info = image(check, mut, base)
+    P, res = [], {"mutation": mut or None, "base": base or "vanilla"}
 
     def want(c, msg, *a):
         if not c:
@@ -302,11 +306,13 @@ def rec_status(t):
     return {"magic": b[0], "set": b[1], "other": list(b[2:8])}
 
 
-def doppel_station(check="doppel-station"):
+def doppel_station(check="doppel-station", base=None):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = mutation()
-    img, info = image(check, mut)
-    P, res = [], {"mutation": mut or None}
+    img, info = image(check, mut, base)
+    P, res = [], {"mutation": mut or None, "base": base or "vanilla"}
 
     def want(c, msg, *a):
         if not c:
@@ -442,4 +448,6 @@ def doppel_station(check="doppel-station"):
     return not P, res
 
 
-CHECKS = {"doppel-castle": doppel_castle, "doppel-station": doppel_station}
+CHECKS = {"doppel-castle": doppel_castle, "doppel-station": doppel_station,
+          "doppel-castle-mars-demo": lambda: doppel_castle("doppel-castle-mars-demo", "mars-demo"),
+          "doppel-station-mars-demo": lambda: doppel_station("doppel-station-mars-demo", "mars-demo")}
