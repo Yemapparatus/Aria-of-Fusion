@@ -2366,3 +2366,25 @@ What this fixes:
   and the thrown weapons), as Samus's beams; his souls are not named.
 - **A Soma fight in the SA-X's place** is the lead's question, answered with what it takes (`m8-orchestration.md` 13);
   whether and when it is built is the lead's choice.
+
+## 2026-11-19: a Soma fight in the SA-X's place, in round 5
+
+Told what the fight takes (`m8-orchestration.md` 13, item 7) and asked which set it copies and whether the SA-X's
+other appearances stay, the lead answered:
+
+> 1: The one he's wearing
+> 2: Other appearances stay as they are, they shouldn't occur in MARS anyway
+
+> Yes, add it to round 5
+
+What this fixes:
+
+- **While Soma is the hero, the SA-X boss's first phase is a Soma**, drawn with his sprite recoloured red or black,
+  using **the set he is wearing** when the fight begins: his weapon, his souls and his figures (not the Doppelganger's
+  other set). Defeated, it becomes the SA-X's monster (phase 2) and then the Core-X, as in Fusion. It is built in
+  round 5.
+- **The SA-X's other appearances** (its chases and encounters) stay as Fusion and MARS have them. The lead: they
+  should not occur in MARS. VERIFIED in part (read `ref/mars-fusion-asm/src/nonlinear/bosses.s`, `@CheckSaxShouldSpawn`
+  at MARS address 0x0801A916): MARS spawns the SA-X boss only once the required infant Metroids are held and the SA-X
+  is not yet defeated, and its fight locks the hatches. Whether MARS removes every chase is not read (ASSUMED, the
+  lead's word).
