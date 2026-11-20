@@ -488,7 +488,8 @@ void sa_hero_transfer(int update_palette)
 #ifndef SOMA_MUT_CPU_TILES          /* the soma-cost check's breakage (part T): the CPU's copy, as before round 5 */
             /* round 4 (m8-soma-engine-r4.md 8.5, the lag in the Novas' room): the same 64 words by DMA 3 (immediate, 32
              * bits), as Fusion's own TransferSamusGraphics moves hers: the CPU's copy from the cartridge (no prefetch)
-             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured). Round 5
+             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured; up to 14 in
+             * the Novas' room, round 5, against 3 by DMA). Round 5
              * (m8-soma-engine-r5.md 2): on, with soma-boss-charge's and soma-x-red's bots no longer tuned to the old
              * lag (round 4 had left it off because they failed with it). */
             *(volatile u32 *)0x040000D4 = (u32)s;

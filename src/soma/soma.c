@@ -1987,7 +1987,7 @@ u32 soma_update(void)
 #ifndef SOMA_MUT_EATER_PIN          /* the soma-eater check's breakage: a nudge re-seeds him at rest, as before round 5 */
     /* Round 5 (m8-soma-bosses.md 9.4; m8-soma-engine-r5.md 1). A Samus Eater pulls the body one pixel a frame towards
      * its middle (mf SamusEaterEatingSamus: xPosition += PIXEL_SIZE, nothing of her velocities; measured: Samus walks
-     * out against it at 2 units a frame and jumps out of the pit). The re-seed below took that as a room load and
+     * against it to the pit's wall at 2 units a frame, and jumps out). The re-seed below took that as a room load and
      * stopped him every frame: his walk moved half its speed, his jump one frame's rise, and he stayed in the pit. A
      * move of at most a pixel across and none up or down, in the room he was last placed in, now moves his place by it
      * and keeps everything else (speed, move, ladder, afterimages, souls), as Fusion keeps Samus's. */
