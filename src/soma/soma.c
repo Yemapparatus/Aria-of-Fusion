@@ -2550,6 +2550,14 @@ u32 soma_update(void)
             s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? ahead : -ahead);
             sc_panther_blocks(nx >> 8, y >> 8, H, xs, S.vy < 0, S.grounded);
         }
+        if (S.move == 2 && !HOP_ON && pv) {
+            /* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): the
+             * beam blocks a frame's slide ahead of his edge break first, so the slide runs on through them (as the
+             * dash's speed blocks, above) */
+            extern void sc_slide_blocks(s32 xs, s32 y, s32 h);
+            s32 ahead = HALF_W + 4 + ((pv < 0 ? -pv : pv) >> 8);
+            sc_slide_blocks((nx >> 8) + (pv > 0 ? ahead : -ahead), y >> 8, LOW_H);
+        }
         if (pv > 0) {
             edge = (nx >> 8) + HALF_W;
             if (wall_at(edge, y >> 8, low)) {

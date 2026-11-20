@@ -1750,6 +1750,42 @@ void sc_hippo_blocks(s32 xc, s32 ys)
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 }
 
+/* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): soma.c calls this
+ * on every frame of his slide with the column a frame's slide ahead of his front edge and his feet; the beam blocks
+ * there (a shot block of any kind: mf ClipBehavior 16-21 and 27-31, as lane O2's dive kick takes them, souls.c
+ * dk_blocks) at his low body's two heights get Fusion's ClipdataProcess with the beam's action, as his swing's blade
+ * does, so he slides on through. Only beam blocks: bomb, missile, Power Bomb, speed, Screw Attack and crumble blocks
+ * are walls to the slide. */
+extern volatile u8 sa_gTilemapAndClipPointers[];
+#define CAA_BEAM 6
+void sc_slide_blocks(s32 xs, s32 y, s32 h)
+{
+#ifndef SOMA_MUT_SLIDE_NO_BLOCKS        /* the soma-fixes-1118 check's breakage: the slide breaks nothing, as before */
+    volatile u16 *clip = *(volatile u16 *volatile *)(sa_gBackgroundsData + 0x18);
+    const u16 *beh = *(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8);
+    s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), hh = *(volatile u16 *)(sa_gBackgroundsData + 0x1E), k;
+    for (k = 0; k < 2; k++) {
+        s32 ys = y - (k ? h - 4 * 4 : 4 * 4);
+        u32 c, b;
+        if (xs < 0 || ys < 0 || (xs >> 6) >= w || (ys >> 6) >= hh)
+            continue;
+        c = clip[(ys >> 6) * w + (xs >> 6)];
+        if (!c || (c & 0x8000))
+            continue;
+        b = beh[c];
+        if (!((b >= 16 && b <= 21) || (b >= 27 && b <= 31)))
+            continue;
+        sa_gCurrentClipdataAffectingAction = CAA_BEAM;   /* (ClipdataProcess clears it each call) */
+        sa_ClipdataProcess((u16)ys, (u16)xs);
+    }
+    sa_gCurrentClipdataAffectingAction = CAA_NONE;
+#else
+    (void)xs;
+    (void)y;
+    (void)h;
+#endif
+}
+
 /* ---- m8-soma-engine-r3 2: a room change (a door) as Aria treats its souls (tools/spikes/soma-mode/soul_door.py,
  * measured in the castle through 03-23's left door; cvaos read). Aria shifts every entity it keeps by the screen's
  * shift, so a kept soul keeps its place relative to him; it deletes the effects (entity slots 0x49 on: the Slime's
