@@ -347,6 +347,9 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
    the set changes; two different souls' pictures cannot both be drawn (one tile run and row for red souls), so the new
    set's soul cannot be thrown until the old one has gone (UP+B swings meanwhile). Or should the old soul end when the
    new set's soul is thrown?
+4e. **Mandragora's blast** (lane O3, 15.1, built): it hits each sprite once per Mandragora (the scream or the blast,
+   not both), by Fusion's Power Bomb rule (50 to a sprite weak to power bombs), and only one Mandragora with its blast
+   is out at a time. Confirm?
 4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
    Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
    kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
