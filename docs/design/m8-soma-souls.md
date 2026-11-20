@@ -3262,3 +3262,15 @@ smallest form and marked it for lane E to adopt or replace (the interface is in 
 - Seven sickles are built; their cost is measured (50.2). If the lead finds lag with many sickles out in the heavy
   rooms, `DE_N` is one constant.
 - Lane E: the pose hook (50.5) is its to adopt.
+
+### 50.7 The drawer and lane O's slot owners (Red Minotaur's axe)
+
+Lane O (round 6, `claude/r6-red-souls-06ef1d`) gives Red Minotaur's axe a free sprite graphics slot and one owner test
+for those slots in `combat.c` (`sc_gfx_slot_held`; `lv_free_slot`, so `sc_free_gfx_slot`, never returns the axe's
+slot). Agreed with lane O (2026-11-20): `struct Cd` +0 (the companion out, 0 none) and +2 (its slot + 1, 0 none) keep
+their meaning, which lane O's test reads; the drawer asks no owner test of its own. **Built here:** the drawer
+chooses a slot again on every frame a companion is out with none (`cd_draw`; before, only at a room change), so a
+companion called while the axe holds the only free slot is drawn from the frame after the axe goes. Cost: one call
+a frame, only while a companion is out with no slot. Check `soma-souls-pe` S (VERIFIED, both bases): its slot taken
+away as H begins, chosen again (slot 8) and drawn on that frame; mutation `rechoose` (`BLUES_MUT_NO_RECHOOSE`)
+recorded failing. Not run here: with the axe itself (lane O's branch; INFERRED from the interface).

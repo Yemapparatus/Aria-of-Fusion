@@ -14,6 +14,8 @@ soma-souls-pe  vanilla base; the soma-life image (hero units, the test unit hero
   H  R still held, the room's sprite and a copy of it (round 6: its 0x38 bytes in the highest empty sprite slot) held in
      its box (24 px in front, 16 up) 45 frames: a guardian hit every 21 frames (3) on each, each sprite hit giving him
      5 HP (Aria's handler sub_08031F28: sub_08021FEC(5) for each enemy body it meets): 6 sprites hit, 30 HP.
+  S  Round 6 (m8-soma-souls.md 50.7, with lane O's slot owners): its slot taken away (struct Cd +2 = 0, as when Red
+     Minotaur's axe holds the only free one) as H begins: the drawer chooses it again on that frame and draws it.
   X  Round 6 (m8-soma-souls.md 50.1; the lead, 2026-11-20: "Persephone: Only sprites with health"): both sprites' health
      set to 1 and held on: its next hit kills both (2 sprites hit, 10 HP); their dying (health 0, about 100 frames)
      and the free X parasites they become (Fusion's PSPRITE_X_PARASITE, IGNORE_PROJECTILES: mf XParasiteInit), held in
@@ -26,6 +28,7 @@ Mutations (SOMA_PE_MUTATE), each must make the check fail:
   noheal   BLUES_MUT_PE_NOHEAL: its hits heal nothing (H fails).
   frame    BLUES_MUT_PE_FRAME: round 5's rule, 5 HP a frame its box dealt damage (H fails: 15 HP, not 30).
   any      BLUES_MUT_PE_ANY: Aria's rule unchanged, every sprite its box meets heals (X fails: the X parasites heal).
+  rechoose BLUES_MUT_NO_RECHOOSE: a companion with no slot waits for a new room (S fails).
   nofade   BLUES_MUT_PE_NOFADE: gone at once when let go (F fails).
   nosongs  BLUES_MUT_NO_SONGS: the blue souls' songs not played (K's 0x9C).
 """
@@ -47,7 +50,8 @@ CD = 0x03006C00                   # blues.c struct Cd: +0 kind, +2 slot
 PE = 0x03006C16                   # blues.c struct Pe: +0 state, +1 t, +2 fade, +3 right, +4 boxed, +5 frame, +8/+A place
 A_SPRITE, A_SHEET, A_PAL = 0x08237464, 0x081E096C, 0x0820B62C   # vanilla Aria: its sprite, tiles, colours
 MUT_DEFINES = {"none": "BLUES_MUT_NONE", "noheal": "BLUES_MUT_PE_NOHEAL", "nofade": "BLUES_MUT_PE_NOFADE",
-               "nosongs": "BLUES_MUT_NO_SONGS", "frame": "BLUES_MUT_PE_FRAME", "any": "BLUES_MUT_PE_ANY"}
+               "nosongs": "BLUES_MUT_NO_SONGS", "frame": "BLUES_MUT_PE_FRAME", "any": "BLUES_MUT_PE_ANY",
+               "rechoose": "BLUES_MUT_NO_RECHOOSE"}
 BLUE_MET = 0x03006EE1             # combat.c (round 6): sprites with health the souls' attacks hit
 SPRITES = 0x03000140              # mf gSpriteData, 24 slots of 0x38
 PSPRITE_X = 56                    # mf PSPRITE_X_PARASITE
@@ -180,7 +184,12 @@ def session(img_path, out, want, delta):
         hold["held"] = [ENEMY, copy]
         hold["in"] = True
         hp0, hits0, met0 = t.read(S_HP, 16), t.read(BAL + 0x0A, 8), t.read(BLUE_MET, 8)
+        t.write(CD + 2, 8, 0)                           # S: its slot taken away (round 6, 50.7)
         h_rows = [frame("R", "H") for _ in range(45)]
+        r["s_slots"] = [x["slot"] for x in h_rows[:3]]
+        r["s_drawn"] = len([e for e in h_rows[1]["ents"] if e["row"] == row])
+        want(r["s_slots"] == [slot] * 3 and r["s_drawn"], "S: with no slot it chose %r and drew %d entries (slot %d "
+             "again at once, drawn)", r["s_slots"], r["s_drawn"], slot)
         r["hits"] = h_rows[-1]["hits"] - hits0
         r["met"] = (h_rows[-1]["met"] - met0) & 0xFF
         r["hp_gain"] = h_rows[-1]["hp"] - hp0

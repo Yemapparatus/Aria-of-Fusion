@@ -430,8 +430,14 @@ u32 cd_draw(u32 slot, u32 prio)
     if (!CD.kind || CD.kind >= CD_KINDS)
         return slot;
     g = &CD_GFX[CD.kind];
+#ifndef BLUES_MUT_NO_RECHOOSE   /* the soma-souls-pe check's breakage: a companion with no slot waits for a new room */
+    if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM || !CD.slot) {
+#else
     if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM) {
-        CD.slot = (u8)sc_free_gfx_slot();               /* a new room: its set may take the slot, or free a higher */
+#endif
+        /* a new room: its set may take the slot, or free a higher; round 6 (lane O2, with lane O's slot owners,
+         * m8-soma-souls.md 50.7): and every frame it has none (Red Minotaur's axe may hold the only free one) */
+        CD.slot = (u8)sc_free_gfx_slot();
         CD.slotArea = F_AREA;
         CD.slotRoom = F_ROOM;
         CD.copied = 0;
