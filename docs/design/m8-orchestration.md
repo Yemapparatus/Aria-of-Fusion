@@ -491,3 +491,13 @@ starts on the lead's word, each lane a session in its own worktree from `m1/cros
 | P | Kicker Skeleton from New in the playtest seed (with lane I); Powamps passed by Killer Mantle in the logic; the walker on past Zazabi; the logic between rooms | Opus (runs Sonnet) |
 | S | The mirror's leftovers (`m12-sax-soma.md` 12); with lane C, the monster and Core-X rules | Opus |
 | M2 | (optional) Aria's Chaos Ring and the status that drains MP, if the lead wants them | Sonnet |
+
+### 14.4 Round 6 as started (2026-11-20)
+
+The lead: "Start round 6". Lanes from `m1/crossing-prototype` at 92d4f92, each a session in its own worktree; IWRAM
+given per lane in the shared notes' `r6-ram.md` (0x03006E60-0x03006F7F among C, E, O, O2, R and P; lanes S and O keep
+their round-5 leftovers; 0x03006F80-0x03006FFF not given). The app starts five sessions at once: I, C, R, O and O2
+started; E, P and S wait on cards for the lead to start (task_ceadcd60, task_867fcd90, task_f1c60f39). Lane M2's
+optional row (the Chaos Ring and the MP-draining status) was not started: the lead has not asked for it. Remote Control
+was turned on for the coordinating session; the setting that connects new sessions to it was refused by the auto-mode
+classifier, so it is the lead's to set in Settings.
