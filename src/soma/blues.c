@@ -95,6 +95,9 @@ static u32 bg_obj(u32 i, struct CdObj *o);
 static u32 cs_obj(u32 i, struct CdObj *o);
 static u32 pe_obj(u32 i, struct CdObj *o);
 static u32 im_obj(u32 i, struct CdObj *o);
+static u32 al_obj(u32 i, struct CdObj *o);
+extern const u8 soma_a_al_sheet[], soma_a_al_sprite[];
+extern const u16 soma_a_al_palette[];
 extern const u8 soma_a_imp_sheet[], soma_a_imp_sprite[];
 extern const u16 soma_a_imp_palette[];
 
@@ -109,6 +112,7 @@ static const struct CdGfx CD_GFX[] = {
     {soma_a_cs_sheet, soma_a_cs_palette, soma_a_cs_sprite, cs_obj},          /* CD_SKULL: Creaking Skull's neck (27) */
     {soma_a_pe_sheet, soma_a_pe_palette, soma_a_pe_sprite, pe_obj},          /* CD_PERSEPHONE: the maid (28) */
     {soma_a_imp_sheet, soma_a_imp_palette, soma_a_imp_sprite, im_obj},       /* CD_IMP: the familiar (lane O2d, 32) */
+    {soma_a_al_sheet, soma_a_al_palette, soma_a_al_sprite, al_obj},          /* CD_ALASTOR: the sword (lane O2d, 33) */
 };
 #define CD_KINDS (sizeof(CD_GFX) / sizeof(CD_GFX[0]))
 #define CD_KNIGHT 1
@@ -119,6 +123,7 @@ static const struct CdGfx CD_GFX[] = {
 #define CD_SKULL 6
 #define CD_PERSEPHONE 7
 #define CD_IMP 8
+#define CD_ALASTOR 9
 
 static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
@@ -579,7 +584,7 @@ extern void souls_sk_off(void);
 /* The blue souls built here, bit n for Aria's equipped byte n (combat.c guard_step tests it). */
 #define BLUES_BUILT (1u << SOUL_WITCH | 1u << SOUL_BONE_PILLAR | 1u << SOUL_CAGNAZZO | 1u << SOUL_BIG_GOLEM \
                      | 1u << 14 | 1u << 16 /* Creaking Skull, Persephone: lane O2c */ \
-                     | 1u << 22 /* Imp: lane O2d */)
+                     | 1u << 22 | 1u << 23 /* Imp, Alastor: lane O2d */)
 u32 blues_built(void) { return BLUES_BUILT; }
 
 /* ---- Shadow Knight (souls.c, section 9): its one object, from its own state ---- */
@@ -1766,6 +1771,187 @@ static u32 imp_step(u32 on)
     return FAM_STATE == 6 ? 2 : 1;
 }
 
+/* ---- Alastor (blue soul 23; m8-soma-souls.md 33): the sword that spins at enemies ----
+ * Aria (SkillAlastorUse 0x080314AC, read; measured with tools/spikes/soma-souls/blue_soul.py 23 facing left with no
+ * enemy (--tag M) and facing right in the zombies' room (--tag Z), build/soma-combat/blue-23M/, blue-23Z/; the model
+ * tools/emu_checks/_familiar.py equals both runs on every step, its matrix and its box): R calls it and R again sends it
+ * away (record +5 = 2), 1 MP every 20 frames (+4 = 3). Called (an OAM matrix of its own, sub_0803E654; none free: it
+ * deletes itself): song 0x19E, sheet 0x081E3980, colours 0x0820B700, sprite 0x08237AFC (one frame: two 32 x 32 parts,
+ * a sword 64 px tall, its point up), the guardians' base 25, elements Slash (+0x131C4 = 1, measured), wait 60; at his
+ * whole pixel and feet - 16, its flip the opposite of his (its +0x2E, the spin, 0x100 a frame, -0x100 when he faces
+ * left). States: 1 grows (+0x28 by 0x1000 a frame, turning by the spin) until over 0xFFFF; 2 flies home (his place 40
+ * px up) by 1/32 of the distance (sub_0806E43C), tilting with its +0xD (+ sin(+0xD << 9) / 512) and with its move (+
+ * move >> 8, while that keeps it within 0x2000 of upright); its move under 0.5 px: state 3 hovers (+0xD + 1; down cos(
+ * +0xD << 8) / 4, its sideways move 63/64 of the last) until more than 48 px from home; by chance (1 in 128 a frame in
+ * state 2, 2 in 128 in 3) state 4 looks for the nearest enemy: none, state 2 and +0xD 128; one, a point 0 to 15 px over
+ * it, state 5: by 1/32 of the distance a frame, spinning (+ the move >> 6 + 4 x the spin), for +0xD frames, until its
+ * move is under 1/8 px or the enemy has no health (state 2). Its box (kind 6, a guardian's hit) is live only in state
+ * 5 and on the frame state 5 ends: 20 x 20 at 16 px along its angle - 1/4 turn (the sword's point), each figure toward
+ * 0. Sent away: state 6 shrinks (0x1000 a frame) spinning 16 x the spin, its box as it was, then it is deleted.
+ * On the station: the same, drawn by the drawer turned (cd_draw_rot) with OAM matrix 25 and its own scale; the box
+ * through combat.c sc_blue_box (base 25, a sprite once every 61 frames); the enemies combat.c sc_blue_target's. */
+#define SOUL_ALASTOR 23
+#define AL_BASE 25
+#define AL_COOL 61
+#define AL_SONG 0x19E
+struct Al {                 /* 0x03006C18 (struct Cd +0x18), its state at +0x16 (FAM_STATE), +0xD at +0x17 (FAM_D) */
+    s32 x, y;               /* +0 +4 its place, 16.16 world px */
+    s32 vx, vy;             /* +8 +0xC its last move, 16.16 */
+    s32 scale;              /* +0x10 Aria's +0x28, 16.16 */
+    u16 rot;                /* +0x14 its angle, Aria's +0x2C */
+    s16 spin;               /* +0x16 Aria's +0x2E */
+    u8 right;               /* +0x18 its flip (Aria's 0x40): mirrored */
+    u8 starts;              /* +0x19 combat.c's G.starts when it was called */
+    u8 target;              /* +0x1A the sprite it flies at, slot + 1 */
+    s8 off;                 /* +0x1B its point over the sprite, px */
+    s8 bx, by;              /* +0x1C +0x1D its box's middle about it, px */
+    u8 boxon;               /* +0x1E its box live (Aria's +0x72 bit 1 clear) */
+    u8 seeks;               /* +0x1F times it looked for an enemy (diagnostic, wraps) */
+};
+#define AL (*(volatile struct Al *)FAM_BASE)
+
+static u32 al_obj(u32 i, struct CdObj *o)
+{
+    if (i || !FAM_STATE || AL.scale <= 0)
+        return 0;
+    o->x = 0;
+    o->y = 0;
+    o->frame = 0;
+    o->fl = (u8)(CD_ROT | (AL.right ? CD_MIRROR : 0));
+    o->rot = AL.rot;
+    o->mtx = CD_MATRIX;
+    o->fx = AL.x;
+    o->fy = AL.y;
+    o->sc = AL.scale;
+    return 1;
+}
+
+static u32 alastor_step(u32 on)
+{
+    s32 hx, hy, tx, ty, v;
+    u32 sp;
+    if (on == 1 && (!FAM_STATE || AL.starts != G_STARTS)) {
+        u32 left = !(DIR & KEY_RIGHT);
+        AL.starts = G_STARTS;                           /* called: Aria's state 0 */
+        AL.x = (S_X >> 10) << 16;
+        AL.y = ((S_Y >> 10) - 16) << 16;
+        AL.vx = 0;
+        AL.vy = 0;
+        AL.scale = 0;
+        AL.rot = 0;
+        AL.spin = (s16)(left ? -0x100 : 0x100);
+        AL.right = (u8)!left;                           /* the opposite of his flip (0x40 facing left) */
+#ifdef BLUES_MUT_AL_SAMEFLIP    /* the soma-souls-al check's breakage: its flip his own (not Aria's opposite) */
+        AL.right = (u8)left;
+#endif
+        AL.target = 0;
+        AL.boxon = 0;
+        FAM_D = 0;
+        FAM_STATE = 1;
+        cd_begin(CD_ALASTOR);
+        song(AL_SONG);
+    } else if (!FAM_STATE) {
+        return 0;
+    } else if (FAM_STATE < 6 && on != 1) {
+        FAM_STATE = 6;                                  /* sent away (R, or his MP gone) */
+    }
+    fam_home(&hx, &hy);
+    switch (FAM_STATE) {
+    case 1:
+        AL.rot = (u16)(AL.rot + AL.spin);
+        if (AL.scale > 0xFFFF)
+            FAM_STATE = 2;
+        else
+            AL.scale += 0x1000;
+        break;
+    case 2:
+        AL.boxon = 0;
+        if (!(fam_rand(22) & 0x7F)) {
+            FAM_STATE = 4;
+            break;
+        }
+        sp = fam_toward(&AL.x, &AL.y, &AL.vx, &AL.vy, hx, hy, 5);
+        FAM_D = (u8)(FAM_D + 1);
+        v = sine16(FAM_D << 9);
+        v = (v < 0 ? v + 0x1FF : v) >> 9;
+        v += AL.rot;
+        if (AL.vx >= 0) {
+            if ((s16)v <= 0x1FFF)
+                v += AL.vx >> 8;                        /* it leans with its move, to 1/8 turn */
+        } else if ((s16)v > -0x2000) {
+            v += (AL.vx + 0xFF) >> 8;
+        }
+        AL.rot = (u16)v;
+        if (sp <= 0x7FFF)
+            FAM_STATE = 3;
+        break;
+    case 3:
+        AL.boxon = 0;
+        if ((fam_rand(22) & 0x7F) <= 1) {
+            FAM_STATE = 4;
+            break;
+        }
+        FAM_D = (u8)(FAM_D + 1);
+        AL.vy = sine16((FAM_D << 8) + 0x4000) / 4;
+        AL.vx = AL.vx * 63 / 64;                        /* sub_0806D490(e, 0x40) */
+        if (AL.vx > 0x20000)
+            AL.vx = 0x20000;
+        if (AL.vy > 0x20000)
+            AL.vy = 0x20000;
+        AL.x += AL.vx;
+        AL.y += AL.vy;
+        if (fam_dist(AL.x, AL.y, hx, hy) > 0x300000)
+            FAM_STATE = 2;
+        break;
+    case 4:
+        AL.seeks++;
+        AL.target = (u8)fam_target(AL.x >> 16, AL.y >> 16);
+        if (!AL.target) {
+            FAM_STATE = 2;
+            FAM_D = 0x80;
+            break;
+        }
+        AL.off = (s8)-(s32)(fam_rand(23) & 0xF);
+        FAM_STATE = 5;
+        /* fall through */
+    case 5:
+        AL.boxon = 1;                                   /* its box live from here (and on the frame this ends) */
+        FAM_D = (u8)(FAM_D - 1);
+        if (!fam_tgt(AL.target, &tx, &ty) || !FAM_D) {
+            FAM_STATE = 2;
+            break;
+        }
+        sp = fam_toward(&AL.x, &AL.y, &AL.vx, &AL.vy, tx, ty + (AL.off << 16), 5);
+        v = AL.vx;
+        AL.rot = (u16)(AL.rot + ((v < 0 ? v + 0x3F : v) >> 6) + (AL.spin << 2));
+        if (sp <= 0x1FFF)
+            FAM_STATE = 2;
+        break;
+    case 6:
+        AL.rot = (u16)(AL.rot + (AL.spin << 4));
+        if (AL.scale <= 0) {
+            FAM_STATE = 0;
+            cd_end();
+            return 0;
+        }
+        AL.scale -= 0x1000;
+        break;
+    }
+    if (FAM_STATE == 5) {                               /* its box at the point: 16 px along rot - 1/4 turn */
+        s32 a = (s16)(AL.rot - 0x4000), c = sine16(a + 0x4000) << 4, sn = sine16(a) << 4;
+        AL.bx = (s8)(c < 0 ? -((-c) >> 16) : c >> 16);
+        AL.by = (s8)(sn < 0 ? -((-sn) >> 16) : sn >> 16);
+    }
+#ifndef BLUES_MUT_FAM_HARMLESS
+    if (AL.boxon) {
+        s32 x = (AL.x >> 16) + AL.bx, y = (AL.y >> 16) + AL.by;
+        sc_blue_box((x - 10) << 2, (x + 10) << 2, (y - 10) << 2, (y + 10) << 2, AL_BASE, AL_COOL);
+    }
+#endif
+    cd_scale(0x1000, 0x1000, 0);
+    return FAM_STATE == 6 ? 2 : 1;
+}
+
 /* combat.c guard_step: the blue soul he wears is one of these (BLUES_BUILT). on is G.on: 1 out, 2 going, 0 away. The
  * toggled souls (record +5 bit 1): R calls (MP left) and R again sends away; the held: out while R is held, he has MP
  * and the soul's own test passes. 1 MP every 60 / +4 frames out, from the frame it comes out (Aria's upkeep,
@@ -1819,6 +2005,8 @@ u32 blues_step(u32 blue, u32 on)
         return persephone_step(on);
     if (blue == SOUL_IMP)
         return imp_step(on);
+    if (blue == SOUL_ALASTOR)
+        return alastor_step(on);
     return 0;
 }
 

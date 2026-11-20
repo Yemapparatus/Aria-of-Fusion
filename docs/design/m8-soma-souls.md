@@ -2147,6 +2147,75 @@ station sets one). **Reading** (marked for the lead): the Imp chases and hurts e
 parts too (the lead's 2026-11-19 rule for the blue souls); Aria chooses among the four enemies it tracks, the station
 among all on the screen.
 
+## 33. Built (round 5, lane O2d): Alastor, the sword that spins at enemies (2026-11-20)
+
+Canister 22's blue soul (`m8-soma-pickups.md`: Sector 5 room 33). Code `src/soma/blues.c` ("Alastor", on the familiars'
+shared moves of section 32 and the drawer's turned objects of section 27, which now take a scale of their own), one bit
+in `BLUES_BUILT` (both files), three symbols (`soma_a_al_sheet`, `_palette`, `_sprite`); check `soma-souls-al`
+(`-mars-demo`).
+
+**Aria, read** (VERIFIED, `SkillAlastorUse` 0x080314AC; the same helpers as Imp's, and `sub_0806D490` (a speed times
+(n - 1) / n), `sub_0803E654` (an OAM matrix taken), `sub_0803E058` (its matrix), `sub_08042884` (a box set)): R calls it
+and R again sends it away (record +5 = 2), +4 = 3 (1 MP every 20 frames). Called: an OAM matrix of its own (none free:
+it deletes itself), song 0x19E, sheet 0x081E3980, colours 0x0820B700, sprite 0x08237AFC (one frame: a sword of two 32 x
+32 parts at (-16, -31) and (-16, -1), its point up), the guardians' base 25, elements Slash (+0x131C4 = 1), wait 60; at
+his whole pixel and feet - 16; **its flip the opposite of his** and its spin (+0x2E) 0x100 a frame, -0x100 when he faces
+left. States:
+
+- 1: its angle (+0x2C) + the spin, its scale (+0x28) + 0x1000 a frame until over 0xFFFF (16 frames), then state 2.
+- 2 (home, its box off): by chance (`& 0x7F` = 0) state 4; else Imp's move home with 1/32 of the distance (shift 5),
+  then +0xD + 1, its angle + sin(+0xD << 9) / 512 (toward 0), and + its move >> 8 while that leaves it within 0x2000 of
+  upright on that side (it leans with its flight); its move under 0x8000: state 3.
+- 3 (hover, box off): by chance (`& 0x7F` 1 or less) state 4; else +0xD + 1, its move down cos(+0xD << 8) / 4 and
+  across 63/64 of its last, until more than 48 px from home (state 2).
+- 4 (seek): the nearest tracked enemy: none, state 2 and +0xD 128; one, a point (chance & 15) px over its origin, state
+  5 at once.
+- 5 (at it, **its box live**): +0xD - 1; the enemy without health or +0xD 0: state 2; else a move toward the point by
+  1/32 of the distance, its angle + the move >> 6 (toward 0) + 4 x the spin; its move 0x1FFF or less: state 2. Its box
+  is set after the step while in state 5: 20 x 20 about 16 px along its angle - 1/4 turn (the sword's point), each
+  figure toward 0 (its flip negates x and the box test's mirroring puts it back: the same place either way); on the
+  frame state 5 ends the box is still live where it was.
+- 6 (sent away; no upkeep): its angle + 16 x the spin, its scale - 0x1000 a frame; at 0 it is deleted. Its box as it
+  was.
+
+**Aria, measured** (VERIFIED, `blue_soul.py 23 --plan "R:3,none:300,R:3,none:24" --tag M` (the room of arrival 0x8002
+facing left, no enemy) and `--dir RIGHT --walk 120 --settle 160 --late --plan "R:3,none:400,R:3,none:30"
+--mem 02013194:10,02001564:84,020015E8:84 --tag Z` (the zombies' room facing right), `build/soma-combat/blue-23M/`,
+`blue-23Z/`): base 25 and elements 1 on the press frame; called facing left its flip clear and spin -0x100, facing
+right its flip set and spin 0x100; seeks with no enemy on frames 54, 204 and 263 (M); chases from frames 35, 99, 334
+and 398 (Z), the box set on each chase's frames, a zombie killed on frame 351; R again: 16 frames shrinking, gone on
+the 17th. **The model** (`_familiar.py al_step`) **equals Aria's state, +0xD, 16.16 place, angle and scale on all 736
+steps of both runs, its box (place and live) on every chase frame, and its OAM matrix (`matrix`: Aria's 8.8
+arithmetic) on every frame** (`familiar_model.py al`, 0 differ); its two parts' entries' middles are the model's (the
+floor of its place plus Aria's forward matrix times the part's middle) on 674 of 676 full-size frames (2 frames of
+the Z run 1 px off at the screen's left edge) and 58 of 60 growing or shrinking ones.
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- R calls it, R again sends it away; 1 MP every 20 frames (frames 19, 39, 59, 79); 0x19E on the press frame; called
+  facing left its flip clear and spin -0x100 (K), facing right its flip set and spin 0x100 (F).
+- **Every step is the model's** (state, +0xD, 16.16 place, angle, scale, its box flag, and in a chase its target, the
+  point's height and its box's place): 100 frames with no enemy (a seek by chance included), 70 of a chase, its 16
+  shrinking frames and 20 frames called facing right; the station's chance as `blues.c` computes it.
+- **Drawn turned** by the drawer (a `CD_ROT` object with its own scale): its two parts as four 32 x 16 halves, affine
+  double size, each half's middle the floor of its place plus Aria's forward matrix times the half's middle, OAM matrix
+  25 Aria's matrix for its angle, scale and flip (the check: every frame's entries and matrix, both the frame before's);
+  tiles the sheet's cells (16 of the slot's 32 columns: 32 tiles), its row Aria's colours. Not drawn at scale 0.
+- A chase (C: the room's sprite held 64 px in front of him, a seek forced): it chose the sprite and spun at it, its box
+  hit it once in 70 frames (base 25, a sprite once every 61 frames) for `E.rule(25 + 3 x (INT >> 1), Slash, ...) / 10`
+  (`elements.c` `BLUE_EL[23]` Slash, now measured).
+- **Taken:** IWRAM 0x03006C16-0x03006C17 (the familiar's state and +0xD), `struct Al` at 0x03006C18-0x03006C37 (its
+  16.16 place, move and scale, angle, spin, flip, the call it counts from, target, the point's height, its box's place
+  and flag, a diagnostic count); the drawer's slot (32 of its 64 tiles) and row; OAM matrix 25 while it is drawn. No
+  patch site.
+- **Mutations** (`SOMA_AL_MUTATE`), each recorded failing (`build/mut-al-<name>/`): `none` (`BLUES_MUT_NONE`, 17
+  problems), `blind` (`BLUES_MUT_FAM_BLIND`; 5), `harmless` (`BLUES_MUT_FAM_HARMLESS`; 2), `sameflip`
+  (`BLUES_MUT_AL_SAMEFLIP`: its flip his own; 2), `nosongs` (`BLUES_MUT_NO_SONGS`; 1).
+
+Not built: Aria clips its 32 x 32 parts to their squares when turned; the halves are drawn double size and do not clip
+(a picture difference, as Creaking Skull's, section 27). Aria's 1 px differences on 2 full-size and 2 growing frames
+(the drawing routine reached through 0x03004560 is not read).
+
 ## 40. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
 
 (Section 15 on lane O3's branch, `worktree-agent-af455b2e2b3dbbe80`; lane O2's 15-19 and the blue souls' lane's 20 on

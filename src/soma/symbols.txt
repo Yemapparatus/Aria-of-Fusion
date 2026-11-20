@@ -314,3 +314,6 @@ soma_a_pe_sprite                0x08237464  data   aria     # its sprite: frames
 soma_a_imp_sheet                0x081E3180  data   aria     # Imp, a 16-tile-wide sheet (after a 4-byte header at 0x081E317C; SkillImpUse loads it, read; lane O2d)
 soma_a_imp_palette              0x0820B6E0  data   aria     # its 16 colours (after a 4-byte header at 0x0820B6DC)
 soma_a_imp_sprite               0x08237AC4  data   aria     # its sprite: frames +4 (2-5 its flight, +8 each frame's box), animations +12 (0: 2, 3, 4 by turns, then 5; 61 frames)
+soma_a_al_sheet                 0x081E3984  data   aria     # Alastor, a 16-tile-wide sheet (after a 4-byte header at 0x081E3980; SkillAlastorUse loads it, read; lane O2d)
+soma_a_al_palette               0x0820B704  data   aria     # its 16 colours (after a 4-byte header at 0x0820B700)
+soma_a_al_sprite                0x08237AFC  data   aria     # its sprite: frames +4 (0 the sword, two 32 x 32 parts; its only frame)

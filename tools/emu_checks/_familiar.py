@@ -111,6 +111,65 @@ class Arith:
         return ang & 0xFFFF
 
 
+def _q8s(v):
+    return v >> 8 if v >= 0 else -((-v) >> 8)
+
+
+def _amul(a, b):
+    if not a or not b:
+        return 0
+    if a == 0x10000:
+        return b
+    if b == 0x10000:
+        return a
+    p = _q8s(a) * _q8s(b)
+    if p < 0:
+        p += 0xFF
+    return (p >> 8) << 8
+
+
+def _ainv(x):
+    if x <= 0x400:
+        return 0x7FFFFF
+    if x == 0x10000:
+        return 0x10000
+    return tdiv(0x10000, _q8s(x)) << 8
+
+
+def matrix(ar, rot, scale, mir):
+    """Aria's OAM matrix of a turned entity (cvaos sub_0803E058, as blues.c cd_matrix ports it): (pa, pb, pc, pd)."""
+    sn, cs, iv = ar.sine(rot), ar.sine(rot + 0x4000), _ainv(scale)
+    pa, pb = _q8s(_amul(cs, iv)), _q8s(_amul(sn, iv))
+    if mir:
+        pa, pb = -pa, -pb
+    return [s16(pa), s16(pb), s16(_q8s(_amul(-sn, iv))), s16(_q8s(_amul(cs, iv)))]
+
+
+def forward(ar, rot, sc):
+    """Aria's forward matrix of a turned entity (cvaos sub_0803E968, as blues.c cd_draw_rot ports it): 8.8 of the scale
+    times 8.8 of the cosine and sine, exact at the four right angles."""
+    rot &= 0xFFFF
+    if rot == 0:
+        return sc, 0, 0, sc
+    if rot == 0x4000:
+        return 0, -sc, sc, 0
+    if rot == 0x8000:
+        return -sc, 0, 0, -sc
+    if rot == 0xC000:
+        return 0, sc, -sc, 0
+    sn, cs = ar.sine(rot), ar.sine(rot + 0x4000)
+    return (sc >> 8) * (cs >> 8), ((-sn) >> 8) * (sc >> 8), (sc >> 8) * (sn >> 8), (cs >> 8) * (sc >> 8)
+
+
+def mid_of(ar, fx, fy, rot, sc, mir, ox, oy):
+    """The screen-world pixel of a part's middle (ox, oy about the entity, unmirrored) for a turned entity at 16.16
+    (fx, fy): the floor of the place plus the forward matrix times the middle (mirrored: ox negated)."""
+    m0, m1, m2, m3 = forward(ar, rot, sc)
+    if mir:
+        ox = -ox
+    return (fx + m0 * ox + m1 * oy) >> 16, (fy + m2 * ox + m3 * oy) >> 16
+
+
 def station_rand(frames, salt):
     """blues.c fam_rand: soma.c's frame count (u16) and a salt, mixed (reds.c's chance)."""
     h = (((frames & 0xFFFF) + 1) * 0x9E3779B1 + salt * 0x85EBCA77) & 0xFFFFFFFF
@@ -175,4 +234,145 @@ def imp_step(ar, s, home, rnd, target=None):
         s["d"] -= 1
     if s["state"] != 6:
         s["t"] = s["t"] + 1
+    return s
+
+
+DE_ANIM_END = 25                  # Death's sickle: its animation 0 (26 frames) ends on its 25th count
+
+
+def de_sickle_step(ar, s, target=None, choose=None):
+    """One frame of a Death sickle after its first (states 1-3) from s (st, age, x, y, rot, head, right, sc (0x2000
+    steps), spd (0x2000 steps), d, tgt): sub_08030238's cases 1-3, Aria's arithmetic. target(t) gives (x, y, alive) of
+    a target (16.16), choose(s) the nearest one (slot + 1, 0 none) from the sickle's whole pixel. The caller decides
+    whether it left the screen."""
+    s = dict(s)
+    spin = 0x900 if s["right"] else -0x900
+    st = s["st"]
+    if st == 1:
+        s["age"] += 1
+        if s["sc"] * 0x2000 <= 0xFFFF:
+            s["sc"] += 1
+        s["rot"] = (s["rot"] + spin) & 0xFFFF
+        if s["age"] == DE_ANIM_END:
+            s["tgt"] = choose(s) if choose else 0
+            s["st"] = 2 if s["tgt"] else 3
+            s["d"] = 0x40
+        return s
+    if s["spd"] * 0x2000 <= 0x1FFFF:
+        s["spd"] += 1
+    sp = s["spd"] * 0x2000
+    if st == 2:
+        tx, ty, alive = target(s["tgt"]) if target else (0, 0, False)
+        s["head"] = ar.turn(s["x"], s["y"], tx, ty, s["head"], 0x555)
+    else:
+        s["head"] = (s["head"] + ((spin + 0xF if spin < 0 else spin) >> 4)) & 0xFFFF
+    s["rot"] = (s["rot"] + spin) & 0xFFFF
+    vx = (ar.sine(s16(s["head"]) + 0x4000) >> 8) * (sp >> 8)
+    vy = (ar.sine(s16(s["head"])) >> 8) * (sp >> 8)
+    s["x"] = s32(s["x"] + min(vx, 0x80000))
+    s["y"] = s32(s["y"] + min(vy, 0x80000))
+    if st == 2:
+        s["d"] = (s["d"] - 1) & 0xFF
+        _, _, alive = target(s["tgt"]) if target else (0, 0, False)
+        if not alive or not s["d"]:
+            s["st"] = 3
+    return s
+
+
+def de_off(x, y):
+    """sub_0806D128(e, 1): a whole pixel (on the screen) more than 16 px off the screen."""
+    return x < -16 or x > 256 or y < -16 or y > 176
+
+
+def de_new(ar, x, y, r16, right):
+    """A sickle made at whole pixel (x, y) with Aria's draws (its angle and heading r16, its flip), after its first
+    frame (states 0 and 1)."""
+    spin = 0x900 if right else -0x900
+    return {"st": 1, "age": 0, "x": x << 16, "y": y << 16, "rot": (r16 + spin) & 0xFFFF, "head": r16 & 0xFFFF,
+            "right": 1 if right else 0, "sc": 1, "spd": 0, "d": 0, "tgt": 0}
+
+
+def al_box(ar, rot):
+    """Alastor's box middle about it, whole px (SkillAlastorUse's end, state 5): 16 px along rot - 0x4000, each toward
+    0; Aria's mirrored box (its flip negates x, sub_080415A8 mirrors it back) lands at the same place."""
+    a = (rot - 0x4000) & 0xFFFF
+    c = ar.sine(s16(a) + 0x4000) << 4
+    sn = ar.sine(s16(a)) << 4
+    return trunc16(c), trunc16(sn)
+
+
+def al_step(ar, s, home, rnd, target=None):
+    """One frame of Alastor (states 1-6) from s (state, d, x, y, vx, vy, rot, spin, scale, right, tgt, off, boxon, bx,
+    by); returns the new dict (state 0: deleted)."""
+    s = dict(s)
+    hx, hy = home
+    st = s["state"]
+    if st == 1:
+        s["rot"] = (s["rot"] + s["spin"]) & 0xFFFF
+        if s["scale"] > 0xFFFF:
+            s["state"] = 2
+        else:
+            s["scale"] += 0x1000
+    elif st == 2:
+        s["boxon"] = 0
+        if not (rnd(22) & 0x7F):
+            s["state"] = 4
+        else:
+            s["x"], s["y"], s["vx"], s["vy"], sp, s["ang"] = ar.toward(s["x"], s["y"], hx, hy, 5)
+            s["d"] = (s["d"] + 1) & 0xFF
+            v = ar.sine(s["d"] << 9)
+            v = (v + 0x1FF) >> 9 if v < 0 else v >> 9
+            r2 = s["rot"] + v
+            if s["vx"] >= 0:
+                if not s16(r2) > 0x1FFF:
+                    r2 += s["vx"] >> 8
+            elif not s16(r2) <= -0x2000:
+                r2 += (s["vx"] + 0xFF) >> 8
+            s["rot"] = r2 & 0xFFFF
+            if sp <= 0x7FFF:
+                s["state"] = 3
+    elif st == 3:
+        s["boxon"] = 0
+        if (rnd(22) & 0x7F) <= 1:
+            s["state"] = 4
+        else:
+            s["d"] = (s["d"] + 1) & 0xFF
+            s["vy"] = tdiv(ar.sine((s["d"] << 8) + 0x4000), 4)
+            s["vx"] = tdiv(s["vx"] * 63, 64)
+            s["vx"] = min(s["vx"], 0x20000)
+            s["vy"] = min(s["vy"], 0x20000)
+            s["x"] += s["vx"]
+            s["y"] += s["vy"]
+            if ar.dist(s["x"], s["y"], hx, hy) > 0x300000:
+                s["state"] = 2
+    elif st in (4, 5):
+        go = True
+        if st == 4:
+            s["tgt"] = target("choose", s) if target else 0
+            if not s["tgt"]:
+                s["state"], s["d"], go = 2, 0x80, False
+            else:
+                s["off"] = -(rnd(23) & 0xF)
+                s["state"] = 5
+        if go:
+            s["boxon"] = 1
+            s["d"] = (s["d"] - 1) & 0xFF
+            tx, ty, alive = target(s["tgt"], s) if target else (0, 0, False)
+            if not alive or not s["d"]:
+                s["state"] = 2
+            else:
+                s["x"], s["y"], s["vx"], s["vy"], sp, s["ang"] = ar.toward(s["x"], s["y"], tx, ty + (s["off"] << 16), 5)
+                v = s["vx"]
+                v = (v + 0x3F) >> 6 if v < 0 else v >> 6
+                s["rot"] = (s["rot"] + v + (s["spin"] << 2)) & 0xFFFF
+                if sp <= 0x1FFF:
+                    s["state"] = 2
+    elif st == 6:
+        s["rot"] = (s["rot"] + (s["spin"] << 4)) & 0xFFFF
+        if s["scale"] <= 0:
+            s["state"] = 0
+            return s
+        s["scale"] -= 0x1000
+    if s["state"] == 5:
+        s["bx"], s["by"] = al_box(ar, s["rot"])
     return s
