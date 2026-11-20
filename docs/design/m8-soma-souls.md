@@ -1476,7 +1476,8 @@ and Curly (20), **Sky Fish** (21), **Imp** (22), **Alastor** (23), **Death** (24
 measured of each. Creaking Skull stays out of the logic's Wave Beam count until it is built (lane P's rule).
 
 How a next one goes on the drawer: three `symbols.txt` lines (sheet after its 4-byte header, colours after theirs,
-sprite), a `CD_GFX` row with the function giving its objects from its own state (`struct Cd` +0x16 on, 42 bytes), its
+sprite), a `CD_GFX` row with the function giving its objects from its own state (`struct Cd` +0x16 on, 42 bytes; and
+since 2026-11-20 IWRAM 0x03006E00-0x03006E3F, given by the coordinating session for companions with more pieces), its
 step in `blues_step`, its bit in `BLUES_BUILT` in both `blues.c` and `combat.c`, a check in the form of
 `soma-souls-cag`/`-bg` (frames, MP, OAM against Aria's parts, tiles, colours, its box against the room's sprite, a
 mutation per step). Measure facing right too where its placement depends on his flip: Aria mirrors every box by its
