@@ -222,14 +222,20 @@ moves them together:
 
 ## 7. State at the commit
 
-- The suite (`make test JOBS=10`): 226 unit tests OK; 278 of 286 emulator checks PASS on the first run, the 8 failures
-  being the four checks of section 6 on both bases, which PASS after their update (VERIFIED, run here; the eight run again
-  alone, with `--jobs 8`). `soma-weapon-gfx-mars-demo` (the MARS frame budget) and every `soma-boss-*` PASS.
-- `soma-elements`, `soma-elements-b`, `soma-elements-c` and their `-mars-demo` PASS (about 35-47 s each under load).
-- Mutations, each recorded FAILING at its own step (VERIFIED, `build/mut-elements-<name>/`): `none` (61 problems),
-  `slash`, `resist`, `curse`, `petrify`, `sound`, `fx`, `soulfx`, `md`, `s1`-`s6`, `zombie`, `pirate`, `pcurse`, `kihunter`,
-  `arachnus` (after its stand-in moved to Sector 2: in Sector 1 its row equals the sector's), `ridley`, `yakuza`, `sax`,
-  `omega`, `nettori`, `corex`, `box`, `nightmare`, `box2`.
-- `make samus-mode` SHA-1 3caa91eb73e5c21069092e89d020bcfe901b76e1; `make demo` 41b6d5409c2e9e49c4c808212935e23d037dd635.
-- Not done: Zazabi's fixed hit through the rule is not run in an emulator; the open question of section 2; the
-  Handgun's halving (0x1000, Aria's) is not built (not an element of the table). Nobody has played it.
+- The suite (`make test JOBS=10`) at 3fdef59, with the lead's answer built: 227 unit tests OK; 286 emulator checks PASS
+  (VERIFIED, run here), though not in one run: under the laptop's load (about 60, other lanes' suites) the run lost
+  `fusion-elevator` and `fusion-elevator-mars` to the runner's wall-clock limit, and a tracer of `fusion-checkpoint`
+  that timed out ended the job pool with 49 checks unreported; those 51 were run again together (`--jobs 10`, load
+  about 11) and all PASS. On the run before the answer (63a86f0) the four checks of section 6 had failed on both bases
+  and passed after their update. `soma-weapon-gfx-mars-demo` (the MARS frame budget) and every `soma-boss-*` PASS.
+- `soma-elements`, `soma-elements-b`, `soma-elements-c` and their `-mars-demo` PASS (about 35-50 s each under load).
+- Mutations, all 30 run again on 3fdef59 and each FAILING at its own steps and only those (VERIFIED, results in
+  `build/mut-elements-<name>/`): `none` (60 problems, every weak or resisted step), `slash`, `resist`, `curse`,
+  `petrify`, `sound`, `fx`, `soulfx`, `md`, `s1`-`s6`, `zombie`, `pirate`, `pcurse`, `kihunter`, `arachnus` (its stand-in
+  in Sector 2: in Sector 1 its row equals the sector's), `ridley`, `yakuza`, `sax`, `omega`, `nettori`, `corex`, `box`,
+  `nightmare`, `box2`, `classmd` (`s1pirate`, `s1zombie`; on `-b` and `-c` also `s2pirate` and `s6pirate`, run on the
+  first build of the step). `soma-fixes-1119b`'s mutation `element` still FAILS.
+- `make samus-mode` SHA-1 e656620540ba0d0ff3f8e4ecd2ea717af7e7f35d; `make demo` ffa3ecf7def976a70a27b5985c673a27ccae66cd.
+- Not done: Zazabi's fixed hit through the rule is not run in an emulator (no Zazabi fight in these checks; lane B's
+  `soma-boss-zazabi` throws the spear, whose Slash meets nothing in Sector 2, and passes); the Handgun's halving (Aria's
+  0x1000, not an element of the table) is not built. The test images are removed. Nobody has played it.
