@@ -63,7 +63,7 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      the screen; the sprite hit once; OAM its looped frames, marked semi-transparent for its first 16, then with one
      copy by turns (3 frames behind on even ages, 7 on odd, semi-transparent, with its current frame); 0xE1 and 0x19C.
   O  Another owner (reds.c reds_owner, 14.13, for lane S's mirror), written into RAM by the check around his own Ghost
-     throw (his slots and masks, its side state at 0x03006DE0, no hit function, tiles 0x300, row 11, matrices from 17,
+     throw (his slots and masks, its side state at EWRAM 0x0201A020, no hit function, tiles 0x300, row 11, matrices from 17,
      a point 60 px before him and 40 up): the spirits seek the point (Aria's turn), keep their state in the owner's
      (the hero's mark as target; his own untouched), hurt nothing, break no block put on their way, and draw in tiles
      0x300-0x33C and row 11, none in row 2.
@@ -1073,12 +1073,13 @@ def part_nmare(p, img, want):
     return r
 
 
-OWNER_PTR, OWNER, OWNER_SIDE = 0x03006DC0, 0x03006DC4, 0x03006DE0   # reds.c reds_owner (14.13): the check's own
+OWNER_PTR, OWNER, OWNER_SIDE = 0x03006DC0, 0x0201A000, 0x0201A020   # reds.c reds_owner (14.13): the check's own (lane O3: moved
+# from 0x03006DC4 and 0x03006DE0 to lane P's EWRAM, which only images with SOMA_PICKUPS use; this image has none)
 
 
 def part_owner(p, img, want):
     """Another owner (reds_owner, for lane S's mirror): the check writes one into RAM around his own Ghost throw (his
-    slots and masks, its side state at 0x03006DE0, no hit function, tiles 0x300, row 11, matrices from 17, a point to
+    slots and masks, its side state at EWRAM 0x0201A020, no hit function, tiles 0x300, row 11, matrices from 17, a point to
     aim at): the spirits draw there, keep their state there, aim at the point, hurt nothing and break no block."""
     t = p.t
     r = {}

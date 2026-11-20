@@ -22,6 +22,13 @@ soma-reds5b      vanilla base; the soma-life image (hero units, the test unit he
      breaks it; Bomber Armor: 0xD7 at its blast; each on the frame of its event, and those frames Aria's measured (37
      and 80, 45, 80). Cockatrice: 0xCD the frame after the press, its group playing it to frame 31 (Aria's player busy
      to 31) and not after.
+  D  A red soul thrown keeps flying when the Doppelganger changes his set (15.4). His record's sets written (A wears
+     Altair, B the Tiny Devil, the rest alike; both owned). Altair thrown twice with the sprite kept where its eagle is
+     made: once as it is; once with SELECT pressed on frame 20 (the set swapped: the unit's red soul and his record's
+     worn one become the Tiny Devil) and UP+B on frame 50: the eagle's places and ages, its life, its one hit (frame
+     32, the eagle's worth), its OAM in row 2 on every frame and the tiles under its entries and row 2's colours on
+     frames 40 and 60 are the first throw's; the UP+B while it flies throws nothing (the new set's soul waits: a
+     Reading) and costs nothing; once it is gone UP+B throws the Tiny Devil for its 18 MP.
 soma-reds5b-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_REDS5B_MUTATE), each must make the check fail:
@@ -29,6 +36,7 @@ Mutations (SOMA_REDS5B_MUTATE), each must make the check fail:
   nostun    SC_MUT_MD_NO_STUN: what it hit is not stunned (P1 and P2 fail: Fusion's own blast check hits it again).
   allcells  SC_MUT_MD_ALL_CELLS: the scream's block pass takes every cell of its box, as before (P1 fails: frames lost).
   thsilent  REDS_MUT_TH_SONGS: the thrower's later songs and Cockatrice's 0xCD are not played (S fails).
+  swapends  REDS_MUT_SWAP_ENDS: the slots step and draw as the worn soul, as before (D fails: the eagle ends).
 """
 import json
 import os
@@ -46,13 +54,18 @@ POWER_BOMB = 0x03000110           # mf gCurrentPowerBomb: +0 animationState, +4 
 EQUIP_WEAPONS = 0x03001310 + 0x0B  # mf gEquipment.weaponsStatus (Samus's kit while he plays)
 MBF_POWER_BOMBS = 0x20
 MUTS = {"noblast": "SC_MUT_MD_NO_BLAST", "nostun": "SC_MUT_MD_NO_STUN", "allcells": "SC_MUT_MD_ALL_CELLS",
-        "thsilent": "REDS_MUT_TH_SONGS"}
+        "thsilent": "REDS_MUT_TH_SONGS", "swapends": "REDS_MUT_SWAP_ENDS"}
 ZOMBIE, ROCK, BOMBER, COCKATRICE = 9, 14, 47, 22    # equipped bytes
 K_THROW, SO_COCK = 0x18, 0x13
 # Aria, measured (tools/spikes/soma-mode/sound_probe.py, the room of 0x8001, thrown left): the frame (from the press)
 # each later song's header was set: Zombie Soldier 0x11B on 37 (its bounce), 0xD7 on 80 (its blast); Rock Armor 0xD3 on
 # 45 (broken on the floor); Bomber Armor 0xD7 on 80; Cockatrice 0xCD as it is thrown, its player busy to frame 31.
 TH_SONGS_ARIA = {ZOMBIE: {0x11B: 37, 0xD7: 80}, ROCK: {0xD3: 45}, BOMBER: {0xD7: 80}}
+ALTAIR, DEVIL, K_DEVIL, K_EAGLE = 20, 12, 0x1C, 0x20
+REC = 0x0203E800                  # the Soma unit's record buffer: +0x10 Aria's player block, +0x1A0 the status area
+PB = REC + 0x10
+DG_MAGIC = 0xD6                   # doppel.c DG_REC_MAGIC: +1 the set he wears, +2..+7 the other set
+SWAP_AT, AGAIN_AT = 20, 50        # SELECT while the eagle stands; UP+B again while it flies
 
 
 def wait_still(t, n=20):
@@ -225,6 +238,83 @@ def part_s(p, img, want):
     return r
 
 
+def part_d(p, img, want):
+    """A soul thrown before the Doppelganger changes his set flies, hits and looks as itself to its end; the new
+    set's soul waits for it (15.4)."""
+    t = p.t
+    r = {}
+    for b in (ALTAIR, DEVIL):                              # both owned (doppel.c empties a byte he does not own)
+        i = b - 1
+        t.write(PB + 0xC0 + i // 2, 8, t.read(PB + 0xC0 + i // 2, 8) | (1 << (4 * (i & 1))))
+    worn = list(t.mem(PB + 0x0C, 6))
+    worn[1] = ALTAIR
+    other = worn[:]
+    other[1] = DEVIL
+    for i, v in enumerate(worn):
+        t.write(PB + 0x0C + i, 8, v)
+    for i, v in enumerate([DG_MAGIC, 0] + other):
+        t.write(REC + 0x1A0 + i, 8, v)
+    frame = [0]
+
+    def keep_ref():
+        hx, hy = him(t)
+        keep_on(t, (hx - 20) * 4, (hy - 26) * 4)           # on the place the eagle is made: met once it flies
+        t.write(ENEMY + 0x32, 8, 30)
+        t.write(ENEMY + 0x14, 16, max(t.read(ENEMY + 0x14, 16), 500))
+
+    def keep_swap():
+        keep_ref()
+        f = frame[0]
+        frame[0] += 1
+        if f == SWAP_AT:
+            t.keys("SELECT")
+        elif f in (SWAP_AT + 2, AGAIN_AT + 2):
+            t.keys("none")
+        elif f == AGAIN_AT:
+            t.keys("UP+B")
+    tiles = {40: None, 60: None}
+    _, _, mp0, ref = throw(p, ALTAIR, 120, 120, keep_ref, tiles_at=tiles)
+    ref_tiles = dict(tiles)
+    wait_still(t, 30)
+    tiles = {40: None, 41: None, 60: None, 61: None}
+    frame[0] = -4                                          # (throw's four frames before the press call keep too)
+    _, _, mp1, rows = throw(p, ALTAIR, 120, 120, keep_swap, tiles_at=tiles)
+    r["after_swap"] = {"soul": t.read(CMB + 5, 8), "worn": t.read(PB + 0x0D, 8)}
+    want(r["after_swap"] == {"soul": DEVIL, "worn": DEVIL}, "D: SELECT did not put on the set with the Tiny Devil: %r",
+         r["after_swap"])
+    # The swap itself (doppel.c: his record written to the kernel) may cost a frame of Fusion's: the two throws are
+    # compared by the eagle's age, and frame f of the first with frame f + d of the second from the swap on.
+    ea = lambda rs: {s["age"]: (q["f"], s["x"], s["y"]) for q in rs for s in q["sl"] if s["on"] == K_EAGLE}  # noqa
+    a, b = ea(ref), ea(rows)
+    d = (max(f for f, _, _ in b.values()) - max(f for f, _, _ in a.values())) if a and b else None
+    r["life"] = (max(a, default=None), max(b, default=None), d)
+    bad = [g for g in a if g not in b or a[g][1:] != b[g][1:]]
+    want(a and not bad and max(a) == max(b) and d in (0, 1) and max(f for f, _, _ in a.values()) > AGAIN_AT,
+         "D: the eagle did not fly on as itself after the swap (by its age): %r", (bad[:3], r["life"]))
+    d = d if d in (0, 1) else 0
+    sh = lambda f: f + d if f >= SWAP_AT else f                                                          # noqa
+    # (its one hit, on its frame 32, after the swap; his swing at the refused UP+B may meet the sprite later)
+    dref = [(sh(q["f"]), q["hit"]) for q in ref if q["hit"] and q["f"] < AGAIN_AT - 2]
+    dswap = [(q["f"], q["hit"]) for q in rows if q["hit"] and q["f"] < AGAIN_AT - 1]
+    r["dealt"] = (dref, dswap)
+    want(dref and dref == dswap, "D: its hit after the swap is not as before (the eagle's worth): %r", r["dealt"])
+    obad = [q["f"] for q in ref if q["f"] < AGAIN_AT - 2 and q["f"] != SWAP_AT and q["oam"] != rows[sh(q["f"])]["oam"]]
+    want(not obad, "D: its pictures after the swap are not as before: frames %r", obad[:4])
+    tb = [f for f in ref_tiles if ref_tiles[f] != tiles[f + d]]
+    want(not tb, "D: its tiles or row 2's colours after the swap are not as before: frames %r", tb)
+    q = rows[AGAIN_AT + 2]
+    r["again"] = {"mp": (rows[AGAIN_AT - 1]["mp"], q["mp"]), "kinds": sorted({s["on"] for s in q["sl"] if s["on"]})}
+    want(q["mp"] >= rows[AGAIN_AT - 1]["mp"] and K_DEVIL not in r["again"]["kinds"],
+         "D: UP+B threw the new set's soul while the old one was out: %r", r["again"])
+    wait_still(t, 40)
+    _, _, mp2, rows = throw(p, DEVIL, 120, 6, keep_ref)
+    r["then"] = {"mp": (mp2, rows[2]["mp"]), "kinds": sorted({s["on"] for s in rows[2]["sl"] if s["on"]})}
+    want(mp2 - rows[2]["mp"] == 18 and K_DEVIL in r["then"]["kinds"],
+         "D: once it was gone UP+B did not throw the new set's soul: %r", r["then"])
+    wait_still(t, 60)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5b")
@@ -244,6 +334,7 @@ def session(img_path, out, want):
         res["P"] = part_p(p, img, want)
         t.shot(os.path.join(out, "P-end.png"))
         res["S"] = part_s(p, img, want)
+        res["D"] = part_d(p, img, want)
     finally:
         t.close()
     return res

@@ -989,6 +989,28 @@ static u32 num_digits(u32 v, u8 *d)
     return n;
 }
 
+/* Lane O3 (m8-soma-souls.md 15.4; the lead, 2026-11-20: "bullet souls in midair despawn if the loadout changes, the
+ * bullet itself should persist"): the red soul (Aria's equipped byte) each of his six slots was thrown with, in lane
+ * O's round-5 IWRAM (0x03006DC4 + k). Each slot steps as its own soul (sc_souls_step puts it in C.soul for the slot's
+ * step: its hits' worth, element and Super Missile weakness, its variant, souls.c's kind test), and his pictures, tiles
+ * and row 2 are the soul that is out (out_soul: sc_draw, sc_transfer, sc_soul_palette), so a soul thrown before the
+ * Doppelganger changes his set flies, hits and looks as itself to its end. OBJ space allows one soul's pictures at a
+ * time (the red souls' tiles 0x80-0x9C and 0xA0-0xBC, row 2; no other row or tiles free: m3-heroes.md 6), so, **a
+ * Reading**, the new set's soul cannot be thrown while the old one is out (UP+B is the swing, as at a soul's limit). */
+#define SLOT_SOUL ((volatile u8 *)0x03006DC4)
+/* the soul out when it is not the one he wears (0 when they are the same or none is out): kept by sc_souls_step, which
+ * looks at every slot anyway (soma-boss-charge's bot tipped with a look at the slots in each of the three calls a frame
+ * that read it) */
+#define OUT_DIFF (*(volatile u8 *)0x03006DCA)
+static u32 out_soul(void)
+{
+    u32 k;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on && C.sp[k].on != MD_BLAST)
+            return SLOT_SOUL[k];
+    return 0;
+}
+
 /* Lane O3 (m8-soma-souls.md 15.1): a red soul's MP cost (Aria's equipped byte): its record's +6, Mandragora's 50 (the
  * lead, 2026-11-20). The throw and his menu's MP box (amenu.c) both take it here. */
 u32 sc_red_cost(u32 soul)
@@ -1007,7 +1029,7 @@ u32 sc_red_cost(u32 soul)
 u32 sc_soul_throw(u32 grounded)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
-    u32 cost, most, i, out = 0, slot = 6;
+    u32 cost, most, i, out = 0, slot = 6, free = 0;
     volatile struct Spear *sp;
     extern u32 souls_red_kind(u32 soul);            /* Lane O (souls.c, m8-soma-souls.md 5): the other red souls */
     if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA
@@ -1015,6 +1037,12 @@ u32 sc_soul_throw(u32 grounded)
         C.refused++;
         return C.soul == 0 ? 2 : 0;
     }
+#ifndef REDS_MUT_SWAP_ENDS
+    if (out_soul() && out_soul() != C.soul) {       /* Lane O3 (15.4): another set's soul is still out */
+        C.refused++;
+        return 2;
+    }
+#endif
     cost = sc_red_cost(C.soul);                     /* Lane O3: Mandragora's 50 */
     most = rec[8];
     if (most > 6)
@@ -1022,8 +1050,11 @@ u32 sc_soul_throw(u32 grounded)
     for (i = 0; i < 6; i++) {
         if (C.sp[i].on)
             out++;
-        else if (slot == 6)
-            slot = i;
+        else {
+            free |= 1u << i;
+            if (slot == 6)
+                slot = i;
+        }
     }
     if (S_MP < cost || out >= most || slot == 6) {
         C.refused++;
@@ -1033,6 +1064,7 @@ u32 sc_soul_throw(u32 grounded)
     C.lastCost = (u16)cost;
     C.thrown++;
     sp = &C.sp[slot];
+    SLOT_SOUL[slot] = C.soul;                       /* Lane O3 (15.4) */
     sp->right = (DIR & KEY_RIGHT) != 0;
     /* from the whole pixel he stands on, as Aria (measured: his x 172.25, the spear's 160.0) */
     sp->x = ((S_X >> 10) << 10) + (sp->right ? SP_FRONT : -SP_FRONT);
@@ -1056,6 +1088,9 @@ u32 sc_soul_throw(u32 grounded)
     } else if (souls_red_kind(C.soul)) {            /* Lane O (souls.c): its place and kind */
         extern void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy);
         souls_red_begin(sp, C.soul, (S_X >> 10) << 10, (S_Y >> 10) << 10);
+        for (i = 0; i < 6; i++)                     /* Lane O3: the other slots it took (the Ghost's second spirit, */
+            if ((free >> i & 1) && C.sp[i].on)      /* the Tiny Devil's blades) are its soul's too */
+                SLOT_SOUL[i] = C.soul;
     }
     C.hitMask[slot] = 0;
     C.kind = grounded ? 4 : 5;
@@ -1172,6 +1207,7 @@ void sc_souls_clear(void)
             md_stun_clear();            /* Lane O3: the stun its blast put on the sprites */
         C.sp[k].on = 0;
     }
+    OUT_DIFF = 0;                       /* Lane O3 (15.4) */
     if (BR_ON)
         souls_cato_off();
 }
@@ -1940,7 +1976,7 @@ void sc_room_moved(s32 ox, s32 oy)
 /* Every frame of soma_update: fly the spears. */
 void sc_souls_step(void)
 {
-    u32 k;
+    u32 k, worn, diff;
     nums_step();                    /* m8 44: the damage numbers' clock */
     /* m8 48: the blue souls' touch, per sprite slot. The integration of round 3: tested four slots a word (CD is
      * word-aligned), so that a frame with no wait running costs six tests, not 24: with every lane's per-frame work
@@ -1961,11 +1997,21 @@ void sc_souls_step(void)
                 RW[k]--;
     }
     guard_step();
+    worn = C.soul;
+    diff = 0;
     for (k = 0; k < 6; k++) {
         volatile struct Spear *sp = &C.sp[k];
         s32 cx, cy, tip;
         if (!sp->on)
             continue;
+#ifndef REDS_MUT_SWAP_ENDS          /* the soma-reds5b check's breakage: a set's change ends its souls, as before */
+        if (sp->on != MD_BLAST) {   /* Lane O3 (15.4): each slot steps as the soul it was thrown with (a blast reads */
+            u32 s = SLOT_SOUL[k];   /* none: C.soul stays a soul that is out, for the V-blank's sc_transfer) */
+            C.soul = (u8)s;
+            if (s != worn)
+                diff = s;
+        }
+#endif
         if (sp->on == SL_ON) {
             slime_step(k, sp);
             continue;
@@ -2031,6 +2077,8 @@ void sc_souls_step(void)
             sp->age = 0;
         }
     }
+    C.soul = (u8)worn;              /* Lane O3: the soul he wears again */
+    OUT_DIFF = (u8)diff;
 }
 
 /* ---- drawing (called from soma_gfx.c) ----
@@ -2118,7 +2166,7 @@ static u32 clouds_shown(void)
     return G.on && G.blue == SOUL_CATOBLEPAS && !red_out();
 }
 
-const u16 *sc_soul_palette(void)
+static const u16 *soul_palette(void)
 {
     if (clouds_shown()) {
         extern const u16 *souls_cato_palette(void);
@@ -2651,7 +2699,7 @@ static u32 nums_draw(u32 slot, u32 prio)
     return slot;
 }
 
-void sc_transfer(void)
+static void transfer_souls(void)
 {
     u32 r, w;
     nums_transfer();                /* m8 44 */
@@ -2740,7 +2788,7 @@ static const u16 SIN[65] = {
  * points right). Aria's entry is the whole 32 x 32 cell; this one is its two middle rows with the double-size flag, so
  * nothing of the turned picture is cut: the same pixels on screen. Matrix 31 - k is used for spear k (the last OAM
  * matrices; Fusion's own rotating sprites would have to reach them: not seen, ASSUMED free). */
-u32 sc_draw(u32 slot, u32 prio)
+static u32 draw_souls(u32 slot, u32 prio)
 {
     u32 k, j;
     PIC.mleaf = 0;                      /* m8 36: set again below while a Mandragora shows */
@@ -2835,4 +2883,39 @@ u32 sc_draw(u32 slot, u32 prio)
         slot = souls_sk_draw(slot, prio);
     }
     return slot;
+}
+
+/* Lane O3 (m8-soma-souls.md 15.4): his souls' pictures, tiles and row 2 are those of the soul that is out, which may
+ * not be the one he wears since the Doppelganger changed his set; nothing out, the one he wears (as before). C.soul is
+ * the soul out for the call and the one he wears again after it (sc_transfer runs in the V-blank handler: it puts
+ * back what it found). */
+static u32 soul_in(void)
+{
+    u32 worn = C.soul, o = OUT_DIFF;
+    if (o)
+        C.soul = (u8)o;
+    return worn;
+}
+
+u32 sc_draw(u32 slot, u32 prio)
+{
+    u32 worn = soul_in();
+    slot = draw_souls(slot, prio);
+    C.soul = (u8)worn;
+    return slot;
+}
+
+void sc_transfer(void)
+{
+    u32 worn = soul_in();
+    transfer_souls();
+    C.soul = (u8)worn;
+}
+
+const u16 *sc_soul_palette(void)
+{
+    u32 worn = soul_in();
+    const u16 *p = soul_palette();
+    C.soul = (u8)worn;
+    return p;
 }

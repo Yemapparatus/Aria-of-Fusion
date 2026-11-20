@@ -1489,3 +1489,43 @@ On the station (`reds.c` `th_step`, `souls.c` `souls_red_begin` and `cock_step`;
 bases, the floor's row put whole at his feet): each thrower song on the frame of its event, and those frames Aria's
 (37 and 80, 45, 80); 0xCD the frame after the press, its group playing it to frame 31 and stopped after. Mutation
 `thsilent` (`REDS_MUT_TH_SONGS`).
+
+### 15.4 A red soul already thrown flies on when the Doppelganger changes his set (built)
+
+The lead: "bullet souls in midair despawn if the loadout changes, the bullet itself should persist". Before: a set's
+change (`doppel.c`, through `combat.c` `sc_resolve`) changed `C.soul` (Cmb +5), and every slot read the soul he wears:
+`souls.c` `souls_red_step` ended a slot whose kind was not the worn soul's; `reds.c` `th_variant` (and the web's) read
+its variant from it; `combat.c` `sc_red_hits`, `spear_hits` and `red_weak` took its worth and Super Missile weakness
+from it (and lane R's element, on its branch, reads it there too); his pictures, tiles and row 2 were its.
+
+- **Now** (`combat.c`): the soul each of his six slots was thrown with is kept (`SLOT_SOUL`, IWRAM 0x03006DC4 + k, set
+  at the throw for its slot and every other slot its routine took: the Ghost's second spirit, the Tiny Devil's
+  blades). `sc_souls_step` puts each slot's own soul in `C.soul` for that slot's step and the worn one back after, so
+  every reader above (lane R's too, once merged) takes the slot's soul with no change of its own. The soul that is
+  out when it is not the worn one is kept as the step finds it (`OUT_DIFF`, 0x03006DCA), and `sc_draw`, `sc_transfer`
+  (the V-blank's) and `sc_soul_palette` run with it in `C.soul`, so its pictures, tiles and row 2 stay its own.
+- **One soul's pictures at a time: a Reading.** Two different souls out at once would share the red souls' tiles
+  (0x80-0x9C and 0xA0-0xBC) and OBJ row 2; `m3-heroes.md` 6 leaves no other row (every OBJ row is in use while he
+  plays) and no other run of 29 x 2 tiles. So the new set's soul cannot be thrown while the old one is out: UP+B is
+  his ordinary swing, as at a soul's limit (`sc_soul_throw` returns 2), until it has gone. Mandragora's blast (15.1),
+  which draws nothing, does not hold the new set's soul back. **For the lead:** whether that is what he wants, or
+  whether the old soul should rather end at the change (as before) when the new set's soul is thrown.
+- **The frame time:** a first build that looked at the six slots in each of the three drawing calls a frame tipped
+  `soma-boss-charge`'s bot (its spears thrown on frame timing: two hits in 3,000 frames, not three in 451); with the
+  soul kept by the step it passes as before (VERIFIED: both builds, and the commit before them, 451 frames, three
+  hits). **For lane I and lane E:** that bot is still that sensitive.
+- **Also mended:** `reds.c`'s live sprite mask (`LIVE_MASK`, a u32 at 0x03006638) lay over the 16.16 fractions of
+  slots 4 and 5 (`SIDE_FRAC`, 0x03006630 + 2k): a seeker in slot 4 or 5 had its fraction overwritten, and its writes
+  could spoil the mask for `aria_box`'s test. Moved with its stamp to 0x03006DCC and 0x03006DD0 (INFERRED from the
+  addresses; slots 4 and 5 hold seekers only when four other slots are out, not seen in a check).
+- **VERIFIED by `soma-reds5b` D on both bases:** Altair (set A) thrown twice with the sprite where its eagle is made,
+  once as it is and once with SELECT on frame 20 (set B, the Tiny Devil: the unit's soul and his record's worn byte
+  change) and UP+B on frame 50: the eagle's places by its age, its life, its one hit (the eagle's worth, 21), its
+  row-2 OAM and the tiles and colours under it on frames 40 and 60 equal the first throw's; the UP+B while it flies
+  throws nothing and costs nothing; once it is gone UP+B throws the Tiny Devil for 18. The swap itself costs a frame
+  of Fusion's (both bases: the eagle's age stood still one frame at SELECT; `doppel.c`'s record write, not measured
+  further), so the check compares the two throws by the eagle's age. Mutation `swapends` (`REDS_MUT_SWAP_ENDS`: the
+  slots step and draw as the worn soul, as before; the eagle ends at the swap). `soma-reds5`, `soma-reds`,
+  `soma-souls-red`, `soma-stone`, `soma-pictures`, `soma-faults`, `soma-x-red`, `soma-boss-charge` and
+  `doppel-station` pass (VERIFIED, both bases where they have both).
+- **Not covered:** lane S's mirror (an owner) keeps one soul for its slots (`RedOwner` +0x18), as before.

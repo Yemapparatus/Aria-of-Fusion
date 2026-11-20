@@ -333,8 +333,10 @@ static u32 off_screen(s32 x, s32 y, s32 m)
  * test attack_box and boss.c's meets make; when none does, sc_red_hits would deal nothing and is not called (its own
  * work, about 2.5 scanlines a call, measured, made every soul out cost a scanline or more a frame). */
 extern volatile u8 sa_gSpriteData[];
-#define LIVE_MASK (*(volatile u32 *)0x03006638)         /* round 5: the sprite slots that exist, this frame's */
-#define LIVE_AT (*(volatile u16 *)0x0300663C)           /* his frame count when LIVE_MASK was taken, + 1 */
+/* Lane O3 (m8-soma-souls.md 15.4): moved from 0x03006638 and 0x0300663C, where the mask lay over SIDE_FRAC's slots 4
+ * and 5 (0x03006630 + 2k), to lane O's round-5 IWRAM after the per-slot souls (combat.c SLOT_SOUL, 0x03006DC4). */
+#define LIVE_MASK (*(volatile u32 *)0x03006DCC)         /* round 5: the sprite slots that exist, this frame's */
+#define LIVE_AT (*(volatile u16 *)0x03006DD0)           /* his frame count when LIVE_MASK was taken, + 1 */
 static u32 any_sprite(s32 l, s32 r, s32 t, s32 b)
 {
     u32 i, m;
