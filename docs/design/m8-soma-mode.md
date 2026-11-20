@@ -3297,6 +3297,7 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | `claude/r6-blue-souls-905f04` 0042bc9 (lane O2) | e018254 | Persephone heals only from sprites with health; Death's seven sickles; Sky Fish's prayer at Aria's MP rate, STR only; Devil, Manticore and Curly (his body as the demon, its rush); the pose hook `SOUL_POSE` in `soma_gfx.c` (for lane E to adopt); the companion drawer chooses a slot again while it has none (`m8-soma-souls.md` 50) |
 | `worktree-agent-aa18a3744709b3b34` bd2fe76 (lane S; it had merged this branch at 0c72e10 and m1's documents to de4fd15) | 82181ab | the SA-X's monster hurt only by his charged strikes (lane C's `soma_charged_strike()`), its Core-X only by his red souls, both on the bosses' scale (`boss.c`, a Reading); the mirror's dive kick (`m12-sax-soma.md` 13) |
 | `m1/crossing-prototype` 2d9603f (documents) | 92a8371 | `m8-orchestration.md` 14.5, the coordinating session's notes for the lead |
+| `worktree-agent-af3558a46e2db4a53` 76f0a46 (lane E; it had merged this branch at 0c72e10 and lane O2's 0042bc9) | 6837307 | a throw ends on landing and the air throw shows Aria's pose 49 (no landing lag after an air throw, as Aria); round 5's ground-throw cancel removed; Mandragora from a crouch, also in a one-block tunnel; lane O2's pose hook adopted; Aria's player-1 songs played on his group 3 (`m8-soma-engine-r6.md`) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3450,3 +3451,26 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - The suite (`make test JOBS=10`) at 82181ab: **243 unit tests OK, 353 of 353 emulator checks PASS** in one run
   (VERIFIED; lanes R, C, O, O2 and S together). `make samus-mode` SHA-1 **c01d0d348f8982f171e9f9b3a1bd9c47c63936ba**,
   `make demo` ff9e8d84e43a8bd2dbe7dd1c6edf15272d302d01 (VERIFIED, built at 92a8371, whose code is 82181ab's).
+
+### 69.7 Lane E, the engine pieces (76f0a46)
+
+- Merged as 6837307. Lane E had merged this branch at 0c72e10 and lane O2's 0042bc9; its `src/` at that merge equals
+  this branch's e018254 (VERIFIED, `git diff e018254 424b988`: documents only), so only its own four commits are new.
+  **One conflict**, `m3-heroes.md` 6's row 0x03006EE0, where lane E noted its adoption of lane O2's pose hook: lane E's
+  version kept (lane O2's row plus the note). The code merged without conflict.
+- **RAM:** none taken (VERIFIED, the branch's diff read). Lane E's round-6 range 0x03006E80-0x03006E9F and its round-5
+  leftover 0x03006D90-0x03006D9F are unused and back with the coordinating session. No patch site, tile, row or matrix.
+- **Where it meets the others** (VERIFIED by reading the merged code): lane C's `CHG_GO` still guards every UP+B test,
+  lane E's crouch throw (`sc_crouch_throw`) inside it; lane O2's `SOUL_POSE` hook is the one hook (no second one);
+  lane E edited, each marked "round 6, lane E", `reds.c` `glad_step` (lane O4's Gladiator), `blues.c` `song()` (lane
+  O2's) and the shared check helper `soma_reds5.py` `throw()`. Lane S's mirror has its own throw in `mirror.c` (it
+  calls neither `sc_soul_throw` nor `sc_landed`), so lane E's landing rule does not reach it: **the mirror's air throw
+  still shows pose 22 and goes on after it lands** (the coordinating session put it on round 7's list).
+- Counts unchanged: 243 unit tests, 353 emulator checks (lane E adds none; it changed `soma-bdcancel`,
+  `soma-mandragora` T, `soma-reds5e` S and G, `soma-souls-blue`'s mutation list).
+- **For the lead** (lane E's `m8-soma-engine-r6.md` 8): after an air throw every key acts on the landing frame, as
+  Aria, not the back-dash alone; in a one-block tunnel only Mandragora is thrown from the crouch (other red souls:
+  Aria's crouched swing), a question.
+- The suite (`make test JOBS=10`) at 6837307: **243 unit tests OK, 353 of 353 emulator checks PASS** in one run
+  (VERIFIED; lanes R, C, O, O2, S and E together). `make samus-mode` SHA-1 **3b146e6223f46809fd737a92e5ea3545088a311f**,
+  `make demo` 40bd94f012d6e5b19381e1ad87a7c684ffc81a4c (VERIFIED, built at 6837307).
