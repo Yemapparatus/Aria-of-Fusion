@@ -18,7 +18,8 @@ the station room to room** (the heavy weapon before Mega-X, blocks by the side h
 once built, the Sector 4-5 tube's ends); section 30 (P11), **the walker on the logic's ways, and what stops him before
 Zazabi, by owner**; section 31, the state at the commit. Round 6 (lane P): section 38, **a new Soma starts with Kicker
 Skeleton**; section 39, **the Powamps in the logic, passed by Killer Mantle**; section 40, **the charged swing in the
-logic**; section 41 onward, the state at the commit. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+logic**; section 41, the logic's answer for the playtest seed; section 42, **the walker on toward Zazabi (the kick,
+the drop)**; section 43, the state at the commit. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -2365,3 +2366,57 @@ Powamps, and with or without Killer Mantle (the rooms behind 4/36's Powamp are r
 game (no stop at Mega-X) 107 of the 123 rows; not reached by the model: rows 9 and 11 (Sector 5's data room), 17
 (Ridley), 22, 26, 28, 39, 56, 59, 61, 73, 74, 75, 100, 101 and 105. The Sector 4-5 tube's ends (`tube`) read as in
 29.3.
+
+**A caution on `route`** (found here): it prints the way with the whole kit gathered before Mega-X, the Giant Bat's
+flight included, so its way to Zazabi (2/24, 2/56, 2/57, 2/32 ...) climbs 2/32's tall shaft by flight, which comes
+after Zazabi. The first way, the gather replayed round by round (VERIFIED, run; a scratch script, not kept): round 4 of
+the gather, with the Slime, Buer, Skeleton Blaze, Malphas, the kick, his Wave Beam and level 1, reaches 2/18 by
+2/29, 2/2, 2/1, 2/37, 2/0, 2/27, 2/28, 2/13, 2/14, 2/19, 2/40, 2/39, 2/17. A `route` that prints the first way is for
+the next round (lane P).
+
+## 42. Round 6: the walker on toward Zazabi (the kick, the drop)
+
+The plan (`m8-orchestration.md` 14.3, lane P: "the walker on past Zazabi"; 30.2's list). The legs ran on this branch's
+playtest image (`make samus-mode`, SHA-1 c3be85464f7b09b339678447496414a0fed07719: Kicker Skeleton from New), one
+tracer session each, with Malphas's double jump poked (his abilities 0x0D, then 0x0F with the slide given), MARS's
+level 1 and HP 3000 poked as in round 5 (the route, not the balance). Legs `r6*` in `tools/spikes/soma-pickups/walk.py`;
+logs in `build/soma-pickups/walk/<leg>/`.
+
+- **Built in the walker** (`tools/emu_checks/soma_walker.py`): `kick_block`, tried after `spear_block` and
+  `buer_block` when a door goal has no plan: a beam block under a block he reaches (the one nearest the door), stood
+  on and centred, a jump, the double jump once the jump falls, DOWN+A with no direction once that falls (the kick
+  straight down: its box 12 px wide under him, `souls.c dk_blocks`), again while he lands on another beam block, at
+  most 12 kicks; only with his abilities' kick and double jump bits (`KICK_BLOCKS` switches it). And a slide that
+  ends over a drop (`edges`, `SLIDE_DROPS`): a one-block passage whose far end opens over a shaft is a slide to the
+  floor at the shaft's foot (2/13's opening at (5, 10) into the one-wide shaft at column 4).
+- **The legs** (VERIFIED, run):
+
+| Leg | Start | Walked | Ended |
+|---|---|---|---|
+| `r6s1` | 1/10 by its door 24 (from 1/9) | no plan to door 84; `kick_block` stands on (10, 10), one kick breaks (10, 11) (behaviour 0x11) and he drops to (10, 15); then door 84 | in 1/40, the Charge Core-X's room (round 4's stop passed) |
+| `r6s2b` | 2/19 by its door 42 (from 2/14), Buer and the slide given | 2/19, 2/40, 2/39 by the plan; in 2/17 no plan to door 39, `kick_block` breaks (40, 11) (0x12) and he drops to (40, 18); at door 39 the Gadora (0x91, `PSPRITE_GADORA_ZAZABI`): 23 spears of the Winged Skeleton thrown, none took anything, MP spent | in 2/17 beside Zazabi's door |
+| `r6s2c` | as `r6s2b`, the Slime owned and equipped (a poke: the Main Deck data room's, row 1) | as `r6s2b` to the Gadora; the Slime kills it in 4 throws | **in 2/18, Zazabi's room** |
+| `r6s2` | 2/13 by its door 31 (from 2/28), Buer, the slide and the Slime | Buer breaks (5, 10) (round 5's stop); the slide out over the drop to (4, 14), on through 2/13 to door 30 | in 2/14 at its door 34 (to 2/19): it stays shut |
+
+- **What stops him now, with owners** (30.2 brought up to date):
+  1. **2/14's door 34 and 2/19's door 42** (the model's first way to Zazabi crosses them) are **white hatches**
+     (`CLIPDATA_WHITE_DOOR_SLOT_1` on both sides, read from the MARS base, VERIFIED): the walker stood at door 34
+     and it did not open (picture `5-door-34.png`). The model counts white hatches as open (29.1: "a white hatch of
+     a stabilizer room opens once its parasite is killed: ASSUMED"); 2/14 has no stabilizer. What opens them (an
+     event of Fusion's or MARS's) is not read. **Lane P** (the logic: if they open only after Zazabi, the model's
+     first way to Zazabi is wrong and another must be found, e.g. 2/32's pit by the kick).
+  2. **The Gadora at Zazabi's door** takes nothing from the Winged Skeleton's spear (23 throws) and dies to the Slime
+     (4): the logic already gives the Slime first (row 1, the Main Deck data room); the walker's legs must equip it.
+     Why the spear does nothing to it is not read (INFERRED: the spear's arc passes the eye, or the eye takes a
+     missile only while open; the Slime's ball hits at his own height). **Lane P** (a leg from New with the Slime).
+  3. **Zazabi's fight** (lane B) and **past Zazabi**: not walked.
+  4. Round 5's other stops (30.2): 1/10 and 2/32's blocks under his feet are the kick's (1/10 walked; 2/32's pit is
+     not on the first way); 2/13 walked; 2/0's tunnels, 2/5's 19 px jumps, 1/13's gap, 1/15's stabilizer and the
+     damage at level 1 are as round 5 left them (not run again).
+- **Checked: `soma-walk-ledge`, steps `1/10` and `2/13`** (in its one session, after the ledge legs; about 15 s more):
+  1/10 loaded through door 24: the walker's plan to door 84 has no way; `kick_block` breaks a beam block under him
+  (souls.c's counter of blocks the kick broke +1); the plan then takes him through door 84 into 1/40. 2/13 loaded
+  through door 31 with Buer and the slide poked: no way to door 30; Buer's block, then a plan whose slide ends lower
+  than it starts, and through door 30 into 2/14. PASS (VERIFIED). **Mutations** (VERIFIED, run, each FAIL at its own
+  step): `nokick` (`SOMA_WALK_LEDGE_MUTATE=nokick`, `KICK_BLOCKS` False): 1/10 "the dive kick broke no beam block",
+  not through; `nodrop` (`SLIDE_DROPS` False): 2/13 no plan after Buer's block, not through.
