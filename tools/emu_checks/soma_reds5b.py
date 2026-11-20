@@ -1,4 +1,4 @@
-"""Lane O3, round 5 (docs/design/m8-soma-souls.md 15): the lead's notes of 2026-11-20 for the red souls (src/soma/
+"""Lane O3, round 5 (docs/design/m8-soma-souls.md 40): the lead's notes of 2026-11-20 for the red souls (src/soma/
 combat.c, reds.c, souls.c), on the station, thrown with UP+B, in the session soma-reds5 uses.
 
 soma-reds5b      vanilla base; the soma-life image (hero units, the test unit hero-probe). One tracer session: New with
@@ -6,7 +6,7 @@ soma-reds5b      vanilla base; the soma-life image (hero units, the test unit he
   s1-save-room and the walk to Sector 1 room 21 (as soma-reds5), so he faces left. The room's sprite in slot 1 (the
   ground Zebesian, weak to power bombs) is kept where the part says, his HP and Fusion's invincibility timer held.
   P  Mandragora's end in Fusion's Power Bomb explosion hits every sprite on the screen, as a Power Bomb's blast does
-     (15.1). Samus's kit is given power bombs for the part (gEquipment +0xB bit 5, so that Fusion's own blast check
+     (40.1). Samus's kit is given power bombs for the part (gEquipment +0xB bit 5, so that Fusion's own blast check
      runs too; put back after). P1: the sprite kept at the screen's far side from the Mandragora, out of its scream's
      128 x 128 box, health 999: no frame of Fusion's lost while it stands (its age is the frame's), so its explosion
      begins on frame 70, as Aria's picture goes; no hit while it screams; one hit of exactly 50 (Fusion's power bomb's)
@@ -15,21 +15,21 @@ soma-reds5b      vanilla base; the soma-life image (hero units, the test unit he
      bit 7 (the stun Fusion's check sees is taken off again, so his attacks meet it). P2: the sprite kept in the
      scream's box (at the Mandragora's middle): one hit of 50 in the scream, and none from the blast, his or Fusion's
      (one hit a sprite a Mandragora).
-  S  The shared thrower's later songs and Cockatrice's looped one, as Aria plays them (15.3; Aria measured with
+  S  The shared thrower's later songs and Cockatrice's looped one, as Aria plays them (40.3; Aria measured with
      tools/spikes/soma-mode/sound_probe.py in the room of 0x8001, thrown left). The floor's row put whole at his feet
      for 160 px before him. Zombie Soldier: 0x11B (Aria's last song started, sound.c) on the frame its grenade bounces
      falling faster than 1 px a frame, 0xD7 on the frame its blast goes off; Rock Armor: 0xD3 on the frame the floor
      breaks it; Bomber Armor: 0xD7 at its blast; each on the frame of its event, and those frames Aria's measured (37
      and 80, 45, 80). Cockatrice: 0xCD the frame after the press, its group playing it to frame 31 (Aria's player busy
      to 31) and not after.
-  D  A red soul thrown keeps flying when the Doppelganger changes his set (15.4). His record's sets written (A wears
+  D  A red soul thrown keeps flying when the Doppelganger changes his set (40.4). His record's sets written (A wears
      Altair, B the Tiny Devil, the rest alike; both owned). Altair thrown twice with the sprite kept where its eagle is
      made: once as it is; once with SELECT pressed on frame 20 (the set swapped: the unit's red soul and his record's
      worn one become the Tiny Devil) and UP+B on frame 50: the eagle's places and ages, its life, its one hit (frame
      32, the eagle's worth), its OAM in row 2 on every frame and the tiles under its entries and row 2's colours on
      frames 40 and 60 are the first throw's; the UP+B while it flies throws nothing (the new set's soul waits: a
      Reading) and costs nothing; once it is gone UP+B throws the Tiny Devil for its 18 MP.
-  K  Evil Butcher's and Ripper's knife (15.5; Aria's routine read, measured with red_soul.py). The sprite kept on its
+  K  Evil Butcher's and Ripper's knife (40.5; Aria's routine read, measured with red_soul.py). The sprite kept on its
      path 60 px before him, 26 up (and, once the knife holds on, moved a pixel a frame away from him): MP falls by the
      record's cost; Aria's 0xE6 the frame after the press; its flight 6 px a frame from his whole pixel 26 px up, moved
      on the throw's frame (Aria's measured), to the frame it meets the sprite. Evil Butcher: one hit, held against it
@@ -255,7 +255,7 @@ def part_s(p, img, want):
 
 def part_d(p, img, want):
     """A soul thrown before the Doppelganger changes his set flies, hits and looks as itself to its end; the new
-    set's soul waits for it (15.4)."""
+    set's soul waits for it (40.4)."""
     t = p.t
     r = {}
     for b in (ALTAIR, DEVIL):                              # both owned (doppel.c empties a byte he does not own)
@@ -335,7 +335,7 @@ def knife_track(rows):
 
 
 def part_k(p, img, want):
-    """Evil Butcher's and Ripper's knife (15.5)."""
+    """Evil Butcher's and Ripper's knife (40.5)."""
     t = p.t
     r = {}
     for soul in (BUTCHER, RIPPER):

@@ -38,6 +38,7 @@
  * a time); OBJ row 2 (the equipped soul's colours, sc_soul_palette); OAM matrices 26-31 (the spear's) while the Axe
  * Armor is equipped. No patch site. Not built: their sounds (Aria's 0xE3 for the axe, 0xC8 for the arrow; sound.c is
  * lane E's). */
+#include "numbers.h"     /* lane P, round 5: SOMA_PICKUPS sends ClipdataProcess calls through pickups.c */
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -333,7 +334,7 @@ static u32 off_screen(s32 x, s32 y, s32 m)
  * test attack_box and boss.c's meets make; when none does, sc_red_hits would deal nothing and is not called (its own
  * work, about 2.5 scanlines a call, measured, made every soul out cost a scanline or more a frame). */
 extern volatile u8 sa_gSpriteData[];
-/* Lane O3 (m8-soma-souls.md 15.4): moved from 0x03006638 and 0x0300663C, where the mask lay over SIDE_FRAC's slots 4
+/* Lane O3 (m8-soma-souls.md 40.4): moved from 0x03006638 and 0x0300663C, where the mask lay over SIDE_FRAC's slots 4
  * and 5 (0x03006630 + 2k), to lane O's round-5 IWRAM after the per-slot souls (combat.c SLOT_SOUL, 0x03006DC4). */
 #define LIVE_MASK (*(volatile u32 *)0x03006DCC)         /* round 5: the sprite slots that exist, this frame's */
 #define LIVE_AT (*(volatile u16 *)0x03006DD0)           /* his frame count when LIVE_MASK was taken, + 1 */
@@ -847,7 +848,7 @@ static void crow_step(u32 k, volatile struct Spear *sp)
  *
  * The slot: x, y its place; vy: bits 0-15 its vertical speed (1/256 px a frame), 16-23 its count (+0xD), 24-26 its
  * state (1 flying, 2 and 4 the blast, 3 gone the next frame), bit 27 stopped across, bit 28 turned back by a wall. */
-/* Lane O3 (m8-soma-souls.md 15.3): its later songs, each where the routine plays it (cvaos, read; Aria measured in the
+/* Lane O3 (m8-soma-souls.md 40.3): its later songs, each where the routine plays it (cvaos, read; Aria measured in the
  * room of 0x8001 with tools/spikes/soma-mode/sound_probe.py): 0xD7 as the blast goes off (flags 0x60: Zombie Soldier
  * and Bomber Armor, frame 80), 0xD3 as the floor breaks it (flag 0x10: Rock Armor, frame 45 there), 0x11B as it bounces
  * off the floor falling faster than 1 px a frame (flag 0x04: Zombie Soldier, frame 37 there). The routine's 0xD2 (with
@@ -2582,7 +2583,7 @@ static u32 nmare_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32
     return slot;
 }
 
-/* ---- Lane O3 (m8-soma-souls.md 15.5): Evil Butcher and Ripper, their knife (cvaos Skill_EvilButcher_Ripper_Use
+/* ---- Lane O3 (m8-soma-souls.md 40.5): Evil Butcher and Ripper, their knife (cvaos Skill_EvilButcher_Ripper_Use
  * 0x08023A70, decompiled in src/code/code_080211F0.c, and its hit callback sub_0802D9BC, read whole; measured with
  * red_soul.py, thrown left, no enemy) ----
  * The record's +0xE is the knife's entry in Aria's table 0x084F128C (16 B: +0 tiles, +4 palette, +8 sprite, as a soul
@@ -2799,7 +2800,7 @@ u32 reds5_kind(u32 fn)
     if (fn == ((u32)soma_a_red_nmare_use | 1))
         return K_NMARE;
     if (fn == ((u32)soma_a_red_knife_use | 1))
-        return K_KNIFE;                             /* Lane O3 (15.5) */
+        return K_KNIFE;                             /* Lane O3 (40.5) */
     return 0;
 }
 
@@ -2820,7 +2821,7 @@ void reds5_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
     else if (kind == K_NMARE)
         nmare_begin(sp, hx, hy);
     else if (kind == K_KNIFE)
-        knife_begin(sp, hx, hy);                    /* Lane O3 (15.5) */
+        knife_begin(sp, hx, hy);                    /* Lane O3 (40.5) */
 }
 
 void reds5_step(u32 k, volatile struct Spear *sp)
@@ -2840,7 +2841,7 @@ void reds5_step(u32 k, volatile struct Spear *sp)
     else if (sp->on == K_NMARE)
         nmare_step(k, sp);
     else if (sp->on == K_KNIFE)
-        knife_step(k, sp);                          /* Lane O3 (15.5) */
+        knife_step(k, sp);                          /* Lane O3 (40.5) */
     else
         sp->on = 0;
 }
@@ -2873,6 +2874,6 @@ u32 reds5_plan(void *pl, volatile struct Spear *sp0, u32 kind, u32 slot, u32 pri
     if (kind == K_NMARE)
         return nmare_plan((struct Plan *)pl, sp0, slot, prio);
     if (kind == K_KNIFE)
-        return knife_plan((struct Plan *)pl, sp0, slot, prio);     /* Lane O3 (15.5) */
+        return knife_plan((struct Plan *)pl, sp0, slot, prio);     /* Lane O3 (40.5) */
     return slot;
 }

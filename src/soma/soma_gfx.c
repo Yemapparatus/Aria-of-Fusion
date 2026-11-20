@@ -254,7 +254,11 @@ static void choose(void)
         /* Lane O2 (souls.c struct Dk +4 kicking, +5 after its rebound; m8-soma-souls.md 10): the dive kick, Aria's
          * animation 38 when his sideways speed is over 1 px a frame, else 39 (sub_08017D90, read and measured); its
          * rebound rises as a jump's takeoff (Aria: 11) */
-        if (*(volatile unsigned char *)0x030065DC)
+        if (*(volatile unsigned char *)0x030065DC == 2)
+            play(53);                       /* round 5 (m8-soma-souls.md 18): Final Guard's guard, Aria's animation 53 */
+        else if (*(volatile unsigned char *)0x030065DC == 3)
+            play(a);                        /* Medusa Head holding him: his air animation goes on (Aria's 11, 12) */
+        else if (*(volatile unsigned char *)0x030065DC)
             play(S_VX > 1024 || S_VX < -1024 ? 38u : 39u);
         else
             play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);
@@ -478,16 +482,20 @@ void sa_hero_transfer(int update_palette)
     for (r = 0; ok && r < 8; r++)
         ok = VRAM_OBJ[frame_tile(r) * 8] == src[r * (0x200 / 4)];
     if (!ok) {
+#ifdef SOMA_PROF                    /* round 5, test images only (soma-cost part T): the copy's most scanlines, at +0xE
+                                     * (the one byte of soma.c's SOMA_PROF range not in use: +8-+0xD are its marks) */
+        unsigned pv0 = *(volatile u16 *)0x04000006;
+#endif
         for (r = 0; r < 8; r++) {
             volatile u32 *dst = VRAM_OBJ + frame_tile(r) * 8;
             const u32 *s = src + r * (0x200 / 4);
-#ifdef SOMA_DMA_TILES
+#ifndef SOMA_MUT_CPU_TILES          /* the soma-cost check's breakage (part T): the CPU's copy, as before round 5 */
             /* round 4 (m8-soma-engine-r4.md 8.5, the lag in the Novas' room): the same 64 words by DMA 3 (immediate, 32
              * bits), as Fusion's own TransferSamusGraphics moves hers: the CPU's copy from the cartridge (no prefetch)
-             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured). Off for
-             * now: with the frames it gives back, lane B's charge bot (soma-boss-charge) and lane P's walker in
-             * soma-x-red, both tuned under the old lag, land their spears differently and fail (bisected; the same
-             * images with the CPU copy added back after the DMA pass, so nothing else changed). */
+             * takes about 8 scanlines of the V-blank's time on every frame his picture changes (measured; up to 14 in
+             * the Novas' room, round 5, against 3 by DMA). Round 5
+             * (m8-soma-engine-r5.md 2): on, with soma-boss-charge's and soma-x-red's bots no longer tuned to the old
+             * lag (round 4 had left it off because they failed with it). */
             *(volatile u32 *)0x040000D4 = (u32)s;
             *(volatile u32 *)0x040000D8 = (u32)dst;
             *(volatile u32 *)0x040000DC = 0x84000000u | (0x100 / 4);
@@ -499,12 +507,25 @@ void sa_hero_transfer(int update_palette)
         }
         A.copied = n;
         A.copies++;
+#ifdef SOMA_PROF
+        pv0 = (*(volatile u16 *)0x04000006 + 228 - pv0) % 228;
+        if (pv0 > ((volatile u8 *)0x030067F0)[14])
+            ((volatile u8 *)0x030067F0)[14] = (u8)pv0;
+#endif
     }
     sw_transfer();              /* lane W (weapons.c): the weapon's tiles, 0x10-0x1F and 0x30-0x3F */
     sc_transfer();              /* stage 4: the thrown soul's tiles, while one is out */
     {
         extern void soma_efx_transfer(void);
         soma_efx_transfer();    /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics' tiles and colours */
+    }
+    {
+        extern void soma_bonk_transfer(void);
+        soma_bonk_transfer();   /* round 5 (bonk.c): the Hippogryph's bonk pieces' tile and colours */
+    }
+    if (*(volatile u8 *)0x03006C41) {   /* (mirror.c Mh +1: the mirror on) */
+        extern void mirror_transfer(void);
+        mirror_transfer();      /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma's tiles and colours */
     }
     if (panel_on()) {           /* m8 43: the elevator's floor panel */
         unsigned nt = GI_AC_TOP_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_TOP_LEN;
@@ -581,7 +602,10 @@ void soma_update_graphics(void)
     }
     sa_gSamusPalette[0] = sa_aria_soma_palette[0];
     sa_gSamusPaletteLength = 64;
-    if (sc_spear_active()) {    /* stage 4: the thrown soul's colours in OBJ row 2 while one is out (m8: its own) */
+    extern u32 mirror_soul_out(void);   /* lane S (mirror.c): the SA-X's Soma's soul, the same soul he wears */
+    if (sc_spear_active() || (*(volatile u8 *)0x03006C43 && mirror_soul_out())) {  /* stage 4: the thrown soul's
+                                                                                     * colours in OBJ row 2 while one
+                                                                                     * is out (Mh +3: the mirror's) */
         const u16 *sp = sc_soul_palette();
         for (i = 1; i < 16; i++)
             sa_gSamusPalette[32 + i] = k ? blend(sp[i], to, k) : sp[i];
@@ -670,6 +694,40 @@ void sa_hero_draw(void)
             slot = soma_pk_draw(slot, prio);
     }
 #endif
+#ifndef SOMA_MUT_NO_SPLASH          /* the soma-water check's breakage: no splash drawn, as before round 5 */
+    if (POSE != SPOSE_DYING) {
+        /* Round 5 (the lead, 2026-11-20: "Water has no splash animation"; m8-soma-engine-r5.md 12). The station's
+         * splash is Fusion's own environmental effect: SamusUpdateEnvironmentEffect (Fusion's graphics update, which
+         * still runs for him) starts effect 5 when the body's mid-air pose crosses a water surface (6: walking in or
+         * out) and plays its sound, and SamusDraw, which this file replaces, draws it (measured: the effect and its
+         * frames run for him as for Samus, tools/spikes/soma-mode/splash.py; nothing was drawn). Its entries are
+         * copied here as SamusDraw copies them (mf samus.c, read): each OAM frame's parts at the effect's place, 2 px
+         * lower, at his priority, before his body. Their tiles and palette row (3) are Fusion's common ones. Only the
+         * water's two kinds: the other effects are hers (the dust of her run, her breathing bubbles, her lava). */
+        unsigned i;
+        for (i = 0; i < 2; i++) {
+            volatile unsigned char *e = (volatile unsigned char *)0x030012F0 + 16 * i;   /* gSamusEnvironmentalEffects */
+            const unsigned short *src;
+            unsigned n, k;
+            int ex, ey;
+            if (e[0] != 5 && e[0] != 6)
+                continue;
+            src = *(const unsigned short *volatile *)(e + 12);
+            n = src[0] & 0xFF;
+            if (slot + n + 2 > 128)
+                break;
+            ex = (*(volatile unsigned short *)(e + 8) >> 2) - (sa_gBg1XPosition >> 2);
+            ey = (*(volatile unsigned short *)(e + 10) >> 2) - (sa_gBg1YPosition >> 2) + 2;
+            for (k = 0; k < n; k++, slot++) {
+                unsigned a0 = src[1 + 3 * k], a1 = src[2 + 3 * k], a2 = src[3 + 3 * k];
+                u16 *o = sa_gOamData + 4 * slot;
+                o[0] = (u16)((a0 & 0xFF00) | ((a0 + ey) & 0xFF));
+                o[1] = (u16)((a1 & 0xFE00) | ((a1 + ex) & 0x1FF));
+                o[2] = (u16)((a2 & ~0x0C00u) | prio << 10);
+            }
+        }
+    }
+#endif
     need = 2;
     if (slot + need > 128)
         return;
@@ -678,6 +736,10 @@ void sa_hero_draw(void)
     if (POSE != SPOSE_DYING) {
         extern unsigned soma_efx_draw(unsigned slot, unsigned prio);
         slot = soma_efx_draw(slot, prio);       /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics */
+    }
+    {
+        extern unsigned soma_bonk_draw(unsigned slot, unsigned prio);
+        slot = soma_bonk_draw(slot, prio);      /* round 5 (bonk.c): the Hippogryph's bonk pieces */
     }
     if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
         slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */
@@ -755,6 +817,10 @@ void sa_hero_draw(void)
 #endif
     if (POSE != SPOSE_DYING)
         slot = sc_draw(slot, prio);     /* stage 4: the thrown souls */
+    if (POSE != SPOSE_DYING && *(volatile u8 *)0x03006C41) {    /* (mirror.c Mh +1: the mirror on) */
+        extern u32 mirror_draw(u32 slot, u32 prio);
+        slot = mirror_draw(slot, prio); /* lane S (mirror.c, m12-sax-soma.md): the SA-X's Soma, behind him */
+    }
     if (POSE == SPOSE_DYING) {
         /* The sequence does not clear the entries the HUD and the last ordinary frame left after his (Samus's own
          * dying frames cover them with more parts than his two): hide entries up to 7. */

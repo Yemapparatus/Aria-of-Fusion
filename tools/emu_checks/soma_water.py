@@ -21,12 +21,18 @@ soma-water           vanilla base; the soma-life image (hero units, the test uni
     RIGHT there is half his dry walk.
   - Undine: the fall ends on the water's surface (his feet on the row above the effect line) and he stays on it 30
     frames; he walks on it at 1.5 px a frame and crouches on it with DOWN without sinking.
+  P (round 5, the lead, 2026-11-20: "Water has no splash animation"; m8-soma-engine-r5.md 12): two more sessions,
+    Samus (the reference) and Soma, each dropped from 60 px into the hall's poked water: Fusion's own environmental
+    effect 5 (jumping in or out of water) runs for each; from the frame it starts, on each of 30 frames his OAM holds
+    the entries of the splash's tiles that hers held on the same frame of hers (tiles, world places, palette row 3,
+    flips), and the splash's tiles hold the same graphics.
 soma-water-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_WATER_MUTATE), each must make the check fail:
   none     SOMA_MUT_WATER_NONE: water does nothing to him (the none session fails).
   fast     SOMA_MUT_WATER_FAST: no slowdown across, as before round 4 (the none session's walks fail).
   undine   SOMA_MUT_UNDINE_NONE: Undine's surface is no floor (the Undine session fails).
+  splash   SOMA_MUT_NO_SPLASH: his drawing leaves Fusion's splash out, as before round 5 (P fails).
 """
 import json
 import os
@@ -47,7 +53,8 @@ YELLOW_INV = 0x112                # player block: yellowSoulInventory (cvaos str
 GRAVITY_FALL = 104                # 0.1016 px a frame (soma.c, Aria's)
 ARIA_ENTRY = (2912, 832)          # Aria with Skula, measured (water.py): the fall entering, 2.8438 -> 0.8125 px a frame
 ARIA_SUNK = 8                     # and under water, at the top of the second acceleration: + 1/128 px a frame
-MUT_DEFINES = {"none": "SOMA_MUT_WATER_NONE", "undine": "SOMA_MUT_UNDINE_NONE", "fast": "SOMA_MUT_WATER_FAST"}
+MUT_DEFINES = {"none": "SOMA_MUT_WATER_NONE", "undine": "SOMA_MUT_UNDINE_NONE", "fast": "SOMA_MUT_WATER_FAST",
+               "splash": "SOMA_MUT_NO_SPLASH"}
 WATER_ROOM = 17                   # arrival 17, s4-s5-tube-s4: Sector 4 room 23 (water from row 2: its room entry)
 
 
@@ -203,6 +210,74 @@ def session(img, out, want, yellow):
     return r
 
 
+BG1 = (0x03001228, 0x0300122A)    # mf gBg1XPosition, gBg1YPosition (sub-pixels)
+ENV = 0x030012F0                  # mf gSamusEnvironmentalEffects: 2 x 0x10 (+0 effect, +2 frame, +8 x, +A y, +C OAM frame)
+SPLASH_TILES = range(0x150, 0x190)  # Fusion's common tiles the water splash's frames use (0x15B-0x15F, 0x17F, 0x188-0x18F)
+
+
+def splash_session(img, out, want, soma):
+    """P (round 5, the lead, 2026-11-20: "Water has no splash animation"; m8-soma-engine-r5.md 12): the docking hall
+    given its 40 px of water, the body dropped from 60 px over the floor into it: per frame Fusion's environmental
+    effects (its own update, which runs for either hero) and the OAM entries of the splash's tiles, relative to the
+    camera; the splash tiles' VRAM."""
+    p = Play(img, out, "tmp-p" + ("m" if soma else "s"))
+    t = p.t
+    rows = []
+    try:
+        p.new(soma=soma)
+        p.wait_aria() if soma else t.run(200)
+        want(p.exit_to(HALL) == HALL and p.fusion_lit(), "P %s: no arrival in the docking hall", soma)
+        t.write(F_X, 16, 200 * 4)
+        t.write(F_Y, 16, FLOOR_Y)
+        t.run(30)
+        surface = FLOOR_Y + 1 - DEPTH
+        t.write(ROOM_ENTRY + 1, 8, t.read(ROOM_ENTRY + 1, 8) or 1)
+        t.write(ROOM_ENTRY + 0x12, 16, surface)
+        t.write(ROOM_ENTRY + 0x14, 8, 1)
+        t.write(EFFECT_Y, 16, surface)
+        t.run(5)
+        t.write(F_X, 16, 200 * 4)
+        t.write(F_Y, 16, FLOOR_Y - DROP)
+        for _ in range(50):
+            t.run(1)
+            e = bytes(t.mem(ENV, 0x20))
+            oam = bytes(t.mem(0x07000000, 0x400))
+            cx, cy = t.read(BG1[0], 16) >> 2, t.read(BG1[1], 16) >> 2
+            ents = []
+            for i in range(128):
+                a0, a1, a2 = (oam[8 * i + j] | oam[8 * i + j + 1] << 8 for j in (0, 2, 4))
+                if a0 & 0x300 != 0x200 and (a2 & 0x3FF) in SPLASH_TILES:
+                    x, y = a1 & 0x1FF, a0 & 0xFF
+                    ents.append((a2 & 0x3FF, (x - 512 if x >= 256 else x) + cx, (y - 256 if y >= 160 else y) + cy,
+                                 a2 >> 12, a1 >> 12 & 3))
+            rows.append({"fx": [(e[16 * k], e[16 * k + 2]) for k in range(2)], "ents": sorted(ents), "cam": (cx, cy)})
+        tiles = bytes(t.mem(0x06010000 + 32 * 0x150, 32 * 0x40)).hex()
+    finally:
+        t.close()
+    return {"rows": rows, "tiles": tiles}
+
+
+def judge_splash(sam, som, want):
+    """Samus's splash is the reference: the effect starts for each (Fusion's effect 5 in a slot), and Soma's OAM holds
+    on each frame of it what Samus's held on the same frame of her effect; the splash tiles hold the same graphics."""
+    r = {}
+    def from_start(x):
+        rows = x["rows"]
+        k = next((i for i, q in enumerate(rows) if any(f[0] in (5, 6) for f in q["fx"])), None)
+        return [] if k is None else [q["ents"] for q in rows[k:k + 30]]
+    fs, fm = from_start(sam), from_start(som)
+    r["samus_frames"], r["soma_frames"] = sum(1 for e in fs if e), sum(1 for e in fm if e)
+    want(r["samus_frames"] >= 10, "P: Samus's splash was not drawn (the reference is not what the check was written "
+         "for): %r", fs[:3])
+    want(fm, "P: Fusion's splash effect did not start for him")
+    diff = [(i, a, b) for i, (a, b) in enumerate(zip(fs, fm)) if a != b]
+    r["diff"] = diff[:3]
+    want(r["soma_frames"] >= 10 and not diff, "P: his splash's entries (world places) are not Samus's on the same "
+         "frames from the effect's start: %r", diff[:2] or "none drawn")
+    want(sam["tiles"] == som["tiles"], "P: the splash's tiles in VRAM are not the ones Samus's splash shows")
+    return r
+
+
 def soma_water(check="soma-water", base=None):
     if C.base_unavailable(base):
         return C.base_unavailable(base)
@@ -220,6 +295,7 @@ def soma_water(check="soma-water", base=None):
 
     for yellow in (0, SKULA, UNDINE):
         res["Y%d" % yellow] = session(img, out, want, yellow)
+    res["P"] = judge_splash(splash_session(img, out, want, False), splash_session(img, out, want, True), want)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

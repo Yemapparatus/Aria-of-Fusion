@@ -15,7 +15,9 @@ soma-levelup            vanilla base. Image: front end with the hero question, t
   Wanted: the word on the same frames as Aria's (3 to 52, then every other frame to 60), at the same place against
   his body, with the same matrix on each; as many sparkles as Aria's on every frame, each at the distance from its
   start (his feet less 6 px) that Aria's rule gives for its age (1.5 px a frame less a 64th of that a frame, and a rise
-  of 1/16 px a frame more every frame, 21 frames; Aria's own sparkles are held to the same rule); song 188 started on frame 0; he (RIGHT held) and the witness stand
+  of 1/16 px a frame more every frame, 21 frames; Aria's own sparkles are held to the same rule); song 188 started on frame 0
+  (among the songs started that frame: the killing hit's song, lane R's of round 5, starts on Aria's player 3 beside it,
+  as in Aria; read from sound.c's header word of each group); he (RIGHT held) and the witness stand
   still on frames 2 to 60 and move again after; gPreventMovementTimer back to 0 and the sign gone from frame 60; the
   sign takes the highest sprite graphics slot no sprite of the room's set covers (counted here from Fusion's RAM and
   its graphics lengths), whose first tiles hold Aria's cells and whose OBJ row Aria's row 6 (as the castle's VRAM and
@@ -50,6 +52,7 @@ SET_IDS, SET_SLOTS = 0x03000680, 0x0300068F    # mf gSpritesetSpriteIds, gSprite
 GFX_LEN = 0x082E4A50                # mf sSpritesGraphicsLength (u32 by sprite id - 0x10)
 PMT = 0x03001348                    # mf gPreventMovementTimer
 SND_STARTED, SND_LAST = 0x030062C0 + 0xA0, 0x030062C0 + 0xA6
+SND_SRC = 0x030062C0 + 0x80         # sound.c SRC(g): the Aria header each of Fusion's 8 groups last got from him
 SOMA_X = 0x03006004                 # soma.c S.x (1/1024 px)
 WORD_TILE = 0x081C2778              # vanilla Aria: the word's cells (sheet (8, 12..15)); the second row 0x200 on
 SPARK_TILE = 0x081C2058             # sheet cell (5, 3)
@@ -190,6 +193,11 @@ def castle(p, out, want, img, delta):
 
 def station(p, out, want, img, delta, block):
     t = p.t
+    tab = SONGS + delta - 0x08000000
+    song_ids = {int.from_bytes(img[tab + 8 * i:tab + 8 * i + 4], "little"): i for i in range(495)}
+
+    def srcs():
+        return [int.from_bytes(bytes(t.mem(SND_SRC + 4 * g, 4)), "little") for g in range(8)]
     lvl = block[0x1D]
     block = bytearray(block)
     block[0x30:0x34] = (need(lvl + 1) - 1).to_bytes(4, "little")
@@ -212,6 +220,7 @@ def station(p, out, want, img, delta, block):
     t.run(4)
     t.write(h1 + 0x14, 16, 1)
     rows, seen, n0 = [], None, t.read(SND_STARTED, 16)
+    src0 = srcs()
     for i in range(400 + TAIL + 25):
         if seen is None:
             t.keys("B" if i % 30 < 2 else "none")
@@ -223,6 +232,9 @@ def station(p, out, want, img, delta, block):
         t.write(h2 + 0x26, 8, 8)                    # the witness's touch must not reach him
         t.write(SOMA_HP, 16, 300)
         t.run(1)
+        src1 = srcs()
+        started = [song_ids.get(b) for a, b in zip(src0, src1) if a != b]
+        src0 = src1
         if seen is None:
             if t.read(LV, 8) == 1:
                 seen = i
@@ -249,7 +261,8 @@ def station(p, out, want, img, delta, block):
         w = bytes(t.mem(h2, SPR))
         v["witness"] = [w[2:6].hex(), w[0x16:0x18].hex(), w[0x1C], w[0x24]]
         v["song"] = t.read(SND_LAST, 16) if t.read(SND_STARTED, 16) != n0 else None
-        n0 = t.read(SND_STARTED, 16)
+        v["songs"] = started                        # every group's song started this frame (round 5's integration:
+        n0 = t.read(SND_STARTED, 16)                # the kill's own hit song, lane R's, starts beside it on player 3)
         if f == 10:
             vram = bytes(t.mem(0x06010000, 0x8000))
             v["tiles"] = [vram[(tile0 + c + 32 * r) * 32:(tile0 + c + 32 * r) * 32 + 32].hex()
@@ -301,7 +314,8 @@ def compare(A, S, img, delta, want, r):
         r["spark_rule_" + name] = badr[:3]
         want(not badr, "%s: sparkles off Aria's rule on %d frames: %r", name, len(badr), badr[:2])
     want(A and A[0]["song"] == SONG_LEVELUP, "A: Aria's song on frame 0 was %r", A and A[0]["song"])
-    want(S and S[0]["song"] == SONG_LEVELUP, "S: the song started on frame 0 was %r", S and S[0]["song"])
+    want(S and SONG_LEVELUP in S[0]["songs"], "S: the songs started on frame 0 were %r (last %r)",
+         S and S[0]["songs"], S and S[0]["song"])
     # the stop: he (RIGHT held) and, on the station, the witness stand still on frames 2 to 60
     ax = [v["x"] for v in A if 2 <= v["f"] <= 60]
     want(ax and len(set(ax)) == 1, "A: Aria's Soma moved during the stop (the reference)")

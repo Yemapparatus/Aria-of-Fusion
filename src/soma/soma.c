@@ -207,6 +207,7 @@ extern void souls_dk_after(s32 x, s32 y, u32 right);
                                      * the frame's gravity); before m5 -1 px/f, ASSUMED */
 #endif
 #define HALF_W    (6 * 4)           /* 12 px wide */
+#define NUDGE_MAX 4                 /* round 5: Fusion's PIXEL_SIZE, a Samus Eater's pull a frame (soma_update) */
 #define HEIGHT    (28 * 4)          /* 28 px tall */
 #define LOW_H     (14 * 4)          /* crouched / sliding terrain and hurt height: hurt box measured 12x14 / 16x12,
                                        terrain height ASSUMED equal (must be < 16 px for 16 px tunnels) */
@@ -595,6 +596,11 @@ static void swing_clip(void)
     if (W.t < p->start || W.t > p->end)
         return;
     swing_box(p, W.t, &l, &r, &t, &b);
+    {
+        extern void soma_el_set_attack(u32 el);
+        extern u32 soma_el_weapon(void);
+        soma_el_set_attack(soma_el_weapon());  /* Lane R: Zazabi's hit takes the weapon's elements */
+    }
     boss_attack(&W.hitMask, l, r, t, b);    /* Lane B (boss.c, m8-soma-bosses.md 5): Zazabi's own damage rule (lane W:
                                              * with stage 4's box, as before W2) */
     xe = (sa_gSamusData.direction & KEY_RIGHT) ? r : l;
@@ -635,16 +641,32 @@ static void swing_clip(void)
 
 /* One live frame of the weapon's box (Aria's, weapons.c): the sprites in it. Returns the sprites it touched (whether
  * they took damage or not). */
+/* Lane R, round 5 (elements.c, docs/design/m11-soma-elements.md): the weapon's elements (its record +0x10) against the
+ * station's table by Aria's rule, on the swing's worth before the scale; the hit's effect and sound by the index the
+ * rule gives. Milican's Sword (the petrify element, Stone 0x100): a sprite weak to freezing is frozen as Fusion's Ice
+ * Missile freezes it, as combat.c attack_box's ON_FREEZE does for Catoblepas and Cockatrice (m8-soma-mode.md 61; the
+ * lead, 2026-11-19: "Petrify weapons functions as Ice does"). */
+#define EL_STONE 0x100
+#define WEAK_FREEZE 0x40                /* mf WEAKNESS_CAN_BE_FROZEN */
+extern u32 soma_el_weapon(void);
+extern u32 soma_el_worth(u32 slot, u32 atk, u32 d);
+extern u32 soma_el_bonus(u32 slot);
+extern u32 soma_el_n(void);
+extern void soma_el_froze(void);
+extern void sc_freeze_slot(u32 slot, u32 sound);        /* combat.c: Fusion's Ice Missile freeze (m8 61) */
+extern void soma_snd_hit(u32 n);                        /* sound.c: the hit's element song */
+
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
 {
     s32 i;
-    u32 k, touched = 0, landed = 0, any, armour;
+    u32 k, touched = 0, landed = 0, any, armour, el = soma_el_weapon(), fz, n, best = 0;
 #ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
     u8 need = W.cls == CLS_HEAVY ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* heavy = charged beam, else beam */
 #else
     u8 need = WEAK_BEAM;
 #endif
-    extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b);
+    extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);
+    extern void boss_turned(u32 slot);
     extern u32 boss_any_weapon(u32 slot);
     extern void boss_any_weapon_hit(void);
     extern void boss_not_weak(u32 slot);
@@ -675,10 +697,29 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         weak = sa_ProjectileGetSpriteWeakness((u8)i);
         /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
+        {   /* lane S (mirror.c, m12-sax-soma.md): every weapon of his hurts the SA-X's Soma on every base (vanilla's SA-X
+             * is weak to freezing alone, MARS's to the Charge Beam too) */
+            extern u32 mirror_any_weapon(u32 slot);
+            if (*(volatile u8 *)0x03006C41 && !(weak & need) && mirror_any_weapon((u32)i))   /* (mirror.c Mh +1) */
+                any = 1;
+        }
         armour = sp[0x34] & ((1 << 3) | (1 << 6));
+#ifdef SOMA_MUT_OMEGA_EARLY         /* soma-boss-omega's breakage (round 5, lane B): the Omega Metroid's immunity before
+                                     * its X is absorbed passed, as if his weapons hurt it from the start */
+        if (sp[0x1D] == 0xC3 && !(sp[0x34] & 0x80))
+            armour = 0;
+#endif
+        fz = 0;
+#ifndef SOMA_EL_MUT_NO_PETRIFY      /* the soma-elements check's breakage: Milican's Sword freezes nothing */
+        if ((el & EL_STONE) && !(sp[0x34] & (1 << 6)))
+            fz = weak & WEAK_FREEZE;        /* Lane R: what her Ice Missile freezes */
+#endif
         /* m8 58 (boss.c): an armoured sprite nearer hides one the swing would hurt or stop (asked only then: the MARS
          * demo base has almost no time to spare in his heaviest swings) */
-        if (!armour && ((weak & need) || any || sp[0x1D] == 0x74) && boss_shielded((u32)i, l, r, t, b))
+        /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the
+         * swing acts on: its beam weakness, Mega-X's any-weapon rule, Milican's freeze) */
+        if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74)
+            && boss_shielded((u32)i, l, r, t, b, need | 0x100 | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
             continue;
         W.hitMask |= 1u << i;
         touched++;
@@ -686,7 +727,21 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         W.lastSlot = (u8)i;
         /* As Fusion's beam handlers: solid-for-projectiles (bit 3) or immune (bit 6) take nothing. */
         if (armour || !((weak & need) || any)) {
+            if (fz) {
+                /* Lane R (combat.c attack_box's ON_FREEZE, mf ProjectileIceMissileHitSprite): solid for projectiles,
+                 * frozen and not hurt, no sound; weak to freezing alone (a Ripper), frozen and not hurt */
+                if (armour) {
+                    if ((sp[0x2C] & 0x7F) < 2)  /* mf ProjectileSetIsftForSolid */
+                        sp[0x2C] = (u8)((sp[0x2C] & 0x80) | 2);
+                    if (!sp[0x32])
+                        sc_freeze_slot((u32)i, 0);
+                } else
+                    sc_freeze_slot((u32)i, 1);
+                soma_el_froze();
+                continue;
+            }
             W.blocked++;
+            boss_turned((u32)i);            /* Lane R, round 5 (boss.c): it answers as to her shot it cannot hurt */
             if (!armour)
                 boss_not_weak((u32)i);      /* m8 58 (boss.c): a blue X stops as for Samus's beam */
             continue;
@@ -694,14 +749,43 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if (any)
             boss_any_weapon_hit();
         landed++;
-        {
-            extern void soma_efx_hit(u32 slot, s32 l, s32 r, s32 t, s32 b);
-            soma_efx_hit((u32)i, l, r, t, b);   /* m8-soma-mode.md 63 (elemfx.c): Aria's element hit graphic */
-        }
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
-        dmg = W.atk + W.frac[i];
+        dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
+        n = soma_el_n();
+        if (n > best)
+            best = n;
+        {
+            extern void soma_efx_hit(u32 slot, u32 n, s32 l, s32 r, s32 t, s32 b);
+            soma_efx_hit((u32)i, n, l, r, t, b);    /* m8-soma-mode.md 63 (elemfx.c): Aria's element hit graphic */
+        }
+        dmg += W.frac[i];
         W.frac[i] = (u8)(dmg % k);
         dmg /= k;
+        dmg += soma_el_bonus((u32)i);       /* Lane R: a Curse weakness's quarter of its health */
+        if (fz) {
+            /* Lane R (combat.c attack_box, m8 61): hurt and frozen; a hit that would kill it unfrozen leaves it 1
+             * health, frozen; a frozen one it kills dies */
+            u32 hp = *(volatile u16 *)(sp + 0x14);
+            if (dmg >= hp && !sp[0x32])
+                dmg = hp - 1;
+            W.lastDmg = (u8)dmg;
+            if (dmg) {
+                sa_ProjecileDealDamage((u8)i, (u16)dmg);
+                W.dealt += dmg;
+                S.hits++;
+                S.lastHitSlot = i;
+            }
+            if (*(volatile u16 *)(sp + 0x14) == 0) {
+                W.kills++;
+                soma_hero_kill((u32)i);
+                continue;
+            }
+            if ((sp[0x2C] & 0x7F) < 17)
+                sp[0x2C] = (u8)((sp[0x2C] & 0x80) | 17);
+            sc_freeze_slot((u32)i, 1);
+            soma_el_froze();
+            continue;
+        }
         W.lastDmg = (u8)dmg;
         if (dmg == 0)
             continue;
@@ -714,10 +798,9 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
         }
     }
-    if (landed) {                           /* the lead, 2026-11-19: the weapon's element sound (sound.c) */
-        extern void soma_snd(u32 ev);
-        soma_snd(13);                       /* sound.c SOMA_SND_ELEMENT */
-    }
+    if (landed)                             /* the lead, 2026-11-19: the weapon's element sound (sound.c); Lane R:
+                                             * the highest index the rule gave this frame's hits */
+        soma_snd_hit(best);
     return touched;
 }
 
@@ -858,8 +941,11 @@ static void swing_step(void)
     }
     if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
                *(volatile u8 *)0x03006200 == 3, solid)
-        && swing_hit(WS_L, WS_R, WS_T, WS_B))
+        && swing_hit(WS_L, WS_R, WS_T, WS_B)) {
+        extern void souls_attack_met(void);
         sw_gun_hit();
+        souls_attack_met();             /* Lane O2 (souls.c, m8-soma-souls.md 15): Succubus, Aria's flag 0x80000 */
+    }
     swing_clip();
 }
 
@@ -1851,6 +1937,87 @@ static u32 yak_held(volatile struct SamusData *d, u32 nw)
     return SPOSE_NONE;
 }
 
+/* ---- Round 5, lane B: the Omega Metroid's swipe holds him (m8-soma-bosses.md 10; boss.c boss_omega_swipe) ----
+ * Fusion (mf samus.c SamusUpdate, SamusSetLandingPose, SamusHitByOmegaMetroid; sprite_util.c; read; measured with
+ * Samus, m8-soma-bosses.md 10.4): after a swipe the contact code sets gPoseLock 0x80, and while it is set SamusUpdate
+ * runs none of her poses but SPOSE_HIT_BY_OMEGA_METROID's, so she is thrown back without control; landing puts her in
+ * that pose (0x3F). Its handler frees her (gPoseLock 0, standing) once a second counter, which grows each frame by one
+ * and by her wiggle counter, passes 180 (3 s); UP newly pressed adds 10 to the wiggle counter, any other frame takes 1
+ * off; and it counts only while her energy is 99 or more. Before the SA-X's X is absorbed the swipe leaves her energy at
+ * 1, so she kneels there until that X, reaching its target, clears the lock (mf ice_beam_ability.c); the Omega waits
+ * for the SA-X only while she kneels in that pose with her energy under 99. His unit replaces SamusUpdate, so none of
+ * that reached him. Here the same for him: thrown (his air knockback, boss_omega_swipe) without keys while the lock is
+ * set, then kneeling (crouched, Fusion's pose 0x3F) by her handler's rule on Fusion's energy, which boss_omega_swipe
+ * leaves at 1 before the event as hers. When the X is absorbed (the event at 0x6B) after such a swipe, his HP and MP go
+ * to his maxima, as SpriteUtilHealSamusOfOneTank fills her energy and missiles each frame of its absorption (measured:
+ * her energy 1 to her maximum). Returns 1 when the frame is the hold's, 2 when he is thrown (no keys), else 0. */
+struct Om {                 /* at 0x03006D60 (lane B's round-5 range; boss.c owns the full description) */
+    u8 swipes, lowered, held, holds, frees, healed, count, lastEvent;
+    u16 second, frames, hpBefore, hpAfter;
+};
+#define OM (*(volatile struct Om *)0x03006D60)
+#define SPOSE_HIT_BY_OMEGA 0x3F
+#define OMEGA_FREE 180              /* mf SamusHitByOmegaMetroid: CONVERT_SECONDS(3.f) */
+#define OMEGA_UP 10                 /* CONVERT_SECONDS(1.f / 6) a press of UP */
+#define OMEGA_LOW 99                /* her energy under this: the hold does not count (and the Omega waits for the SA-X) */
+extern volatile u8 sa_gPoseLock;
+extern volatile u8 soma_f_event_counter;
+static void omega_release(volatile struct SamusData *d)
+{
+    OM.held = 0;
+    OM.frees++;
+    S.move = 0;
+    d->pose = SPOSE_STANDING;
+}
+
+static u32 omega_frame(volatile struct SamusData *d, u32 nw)
+{
+    if (OM.lowered && !OM.healed && soma_f_event_counter >= 0x6B) {     /* EVENT_ICE_BEAM_ABILITY_RECOVERED */
+        extern void soma_refill_samus(u32 energy, u32 missiles, u32 powerBombs);
+        OM.healed = 1;
+        soma_refill_samus(1000, 1000, 0);   /* life.c: as an X's, capped at his maxima */
+    }
+    if (!(sa_gPoseLock & 0x80)) {
+        if (OM.held)
+            omega_release(d);       /* the X reached its target (mf IceBeamAbilityGoingToTarget clears the lock) */
+        return 0;
+    }
+    if (!OM.held) {
+        if (!S.grounded || S.knock)
+            return 2;               /* thrown */
+        OM.held = 1;
+        OM.holds++;
+        OM.count = 0;
+        OM.second = 0;
+        OM.frames = 0;
+    }
+    OM.frames++;
+    if (*(volatile u16 *)&sa_gEquipment >= OMEGA_LOW) {
+        OM.second = (u16)(OM.second + OM.count);
+        if (OM.second++ >= OMEGA_FREE) {
+            sa_gPoseLock = 0;
+            omega_release(d);
+            return 0;
+        }
+        if (nw & KEY_UP)
+            OM.count = (u8)(OM.count + OMEGA_UP);
+        else if (OM.count)
+            OM.count--;
+    }
+    W.t = 0;
+    S.attack = 0;
+    sc_cancel();
+    S.vx = 0;
+    S.vy = 0;
+    S.move = 1;                     /* kneeling: his crouch */
+    MV.trail = 0;
+    d->pose = SPOSE_HIT_BY_OMEGA;
+    d->xVelocity = 0;
+    d->yVelocity = 0;
+    d->standingStatus = STANDING_GROUND;
+    return 1;
+}
+
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
  * hurt, frozen, carried, held by Zazabi, on a ladder, a bat, at a ceiling, in an attack state, a slide or a back-dash
  * (Aria's player flags 0x1001A2 must read 0x100000, read; measured: not in the air, not during a swing, from a stand, a
@@ -1858,7 +2025,15 @@ static u32 yak_held(volatile struct SamusData *d, u32 nw)
 extern u32 sc_busy(void);
 u32 soma_breath_ok(void)
 {
-    return S.grounded && !S.knock && !S.frozen && !S.ride && !ZG.on && !LAD.kind && !BAT.phase && !FT.bonk
+    /* Round 5 (the lead, 2026-11-20: "Allow use of catoblepas in midair"; m8-soma-engine-r5.md 8): in the air too,
+     * which Aria does not allow (m8 61, measured: nothing in the air, the breath begins on landing). **Reading:** in
+     * the air the breath holds him as on the ground (no key, and he stops across: soma_update's cato), while he rises
+     * or falls as before. */
+    return
+#ifdef SOMA_MUT_CATO_GROUND         /* the soma-stone check's breakage: on the ground only, as before round 5 */
+           S.grounded &&
+#endif
+           !S.knock && !S.frozen && !S.ride && !ZG.on && !LAD.kind && !BAT.phase && !FT.bonk
            && !sc_busy() && (S.move == 0 || (S.move == 1 && !row_solid(S.x >> 8, (S.y >> 8) - HEIGHT)));
 }
 
@@ -1983,6 +2158,21 @@ u32 soma_update(void)
 #endif
         S.lastFc = fc;
     }
+#ifndef SOMA_MUT_EATER_PIN          /* the soma-eater check's breakage: a nudge re-seeds him at rest, as before round 5 */
+    /* Round 5 (m8-soma-bosses.md 9.4; m8-soma-engine-r5.md 1). A Samus Eater pulls the body one pixel a frame towards
+     * its middle (mf SamusEaterEatingSamus: xPosition += PIXEL_SIZE, nothing of her velocities; measured: Samus walks
+     * against it to the pit's wall at 2 units a frame, and jumps out). The re-seed below took that as a room load and
+     * stopped him every frame: his walk moved half its speed, his jump one frame's rise, and he stayed in the pit. A
+     * move of at most a pixel across and none up or down, in the room he was last placed in, now moves his place by it
+     * and keeps everything else (speed, move, ladder, afterimages, souls), as Fusion keeps Samus's. */
+    if (S.init && d->yPosition == S.lasty && d->xPosition != S.lastx
+        && (u32)((s32)d->xPosition - (s32)S.lastx + NUDGE_MAX) <= 2 * NUDGE_MAX
+        && *(volatile u8 *)0x0300002C == *(volatile u8 *)0x030067C4
+        && *(volatile u8 *)0x0300002D == *(volatile u8 *)0x030067C5) {
+        S.x += ((s32)d->xPosition - (s32)S.lastx) << 8;    /* his fraction of a sub-pixel kept */
+        S.lastx = d->xPosition;
+    }
+#endif
         /* Seed, or re-seed when Fusion moved Samus (room load, door, elevator). */
     if (!S.init || d->xPosition != S.lastx || d->yPosition != S.lasty) {
         s32 ox = S.x, oy = S.y;         /* m8-soma-engine-r3 2: his place before, for his souls (sc_room_moved) */
@@ -2057,6 +2247,17 @@ u32 soma_update(void)
     if (YG.on)
         return yak_held(d, nw);
 #endif
+#ifndef SOMA_MUT_OMEGA_SWIPE        /* soma-boss-omega's breakage: no hold, as before round 5 */
+    if ((sa_gPoseLock & 0x80) || OM.held || (OM.lowered && !OM.healed)) {
+        u32 om = omega_frame(d, nw);    /* round 5, lane B: the Omega Metroid's swipe (above, at struct Om) */
+        if (om == 1)
+            return SPOSE_NONE;
+        if (om == 2) {
+            in = 0;
+            nw = 0;
+        }
+    }
+#endif
 
     PROF_MARK(1);
     x = S.x;
@@ -2087,6 +2288,12 @@ u32 soma_update(void)
 #endif
     pv = S.vx;
     fl = sc_float();        /* m8 31: as the soul stood after last frame (Aria's float acts the frame after) */
+#ifdef SOMA_PICKUPS
+    {
+        extern void soma_pk_step(void);
+        soma_pk_step();     /* lane P, round 5 (pickups.c): a canister struck last frame is taken (by a hit, not a touch) */
+    }
+#endif
     locked = sc_tick();
     {
         /* m8-soma-engine-r3 1: a swing (a throw) begun in a back-dash has ended: Aria clears its back-dash flag, and
@@ -2240,7 +2447,9 @@ u32 soma_update(void)
             }
         }
     } else if (DK_ON) {
-        /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick, as Aria's state 7: no control, no attack, no jump */
+        /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick, as Aria's state 7: no control, no attack, no jump.
+         * Round 5 (m8-soma-souls.md 18): the same byte is 2 while Final Guard guards and 3 while Medusa Head holds him
+         * in mid-air (no control either; souls_dk_frame keeps him still), so that an ordinary frame tests nothing more */
         souls_dk_frame();
         nw &= (u16)~(KEY_A | KEY_B | KEY_L);
 #ifndef SC_MUT_WALK_ON      /* the soma-combat check's deliberate breakage: he keeps walking through a swing (the old fault) */
@@ -2250,6 +2459,12 @@ u32 soma_update(void)
          * 1: except L, which ends a swing (not a throw, not a crouched swing) and starts a back-dash, as Aria's attack
          * state does (bd_cancel). */
         if (!bd_cancel(in, nw)) {
+            extern u32 souls_dead_warrior(void);
+            /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: UP+B in a ground swing throws the red soul now */
+            if ((nw & KEY_B) && (in & KEY_UP) && souls_dead_warrior()) {
+                W.t = 0;                    /* the blade, its box and the gun's shot go this frame (swing_step) */
+                S.attack = 0;
+            }
             S.vx = sc_slow(S.vx);
             sc_fr(1);
         }
@@ -2526,6 +2741,14 @@ u32 soma_update(void)
             s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? ahead : -ahead);
             sc_panther_blocks(nx >> 8, y >> 8, H, xs, S.vy < 0, S.grounded);
         }
+        if (S.move == 2 && !HOP_ON && pv) {
+            /* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): the
+             * beam blocks a frame's slide ahead of his edge break first, so the slide runs on through them (as the
+             * dash's speed blocks, above) */
+            extern void sc_slide_blocks(s32 xs, s32 y, s32 h);
+            s32 ahead = HALF_W + 4 + ((pv < 0 ? -pv : pv) >> 8);
+            sc_slide_blocks((nx >> 8) + (pv > 0 ? ahead : -ahead), y >> 8, LOW_H);
+        }
         if (pv > 0) {
             edge = (nx >> 8) + HALF_W;
             if (wall_at(edge, y >> 8, low)) {
@@ -2661,6 +2884,10 @@ u32 soma_update(void)
                     /* m8 42: the Hippogryph's rise stops at the ceiling and holds him there (Aria's state 6) */
                     FT.bonk = HIPPO_BONK_T;
                     FT.bonks++;
+                    {
+                        extern void soma_bonk(s32 x, s32 y);
+                        soma_bonk(x >> 8, ny >> 8);     /* round 5 (bonk.c): Aria's sound, shake and pieces */
+                    }
                     MV.hippo = 0;
                     if (MV.trail == 2)
                         MV.trail = 0;   /* ASSUMED: its afterimages end with the rise */
@@ -2954,6 +3181,13 @@ void soma_set_pose(u8 pose)
              * Bat (Aria tests the bat's flag with it). Fusion's contact code turned him to face the sprite: he keeps
              * his own facing, as in Aria. */
             extern u32 souls_iron_golem(void);
+            extern u32 souls_guarding(void);
+            if (pose == SPOSE_HURT_REQUEST && souls_guarding()) {
+                /* Lane O2 (m8-soma-souls.md 18): Final Guard: the hit cost nothing (life.c) and has no flinch */
+                sa_gSamusData.direction = S.face;
+                sa_gSamusData.invincibilityTimer = SOMA_IG_IFRAMES;
+                return;
+            }
             if (pose == SPOSE_HURT_REQUEST && !BAT.phase && souls_iron_golem()) {
                 sa_gSamusData.direction = S.face;
                 S.hurts++;

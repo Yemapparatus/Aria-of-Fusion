@@ -127,6 +127,33 @@ LEGS = {
     # 2/19 (its blue-lock door 42), 2/17, 2/18; the double jump, the slide, MARS's level 1 and HP 3000 poked
     "p10s2g": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)], "pre": [("give", "slide")],
                "warp": (2, 31), "patience": 9000, "goals": ex(2, 14, 19, 17, 18)},
+    # P11 (round 5, m8-soma-pickups.md 30): the ways tools/soma_logic.py finds (route), the double jump, the slide and
+    # MARS's level 1 poked as in P10. Sector 1's Charge Core-X by 1/7 ... 1/37, not 1/14's gate: 1/6 through its
+    # door 15 (from 1/5), then 1/12 through its door 27 (from 1/13)
+    "p11s1a": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide")], "warp": (1, 15),
+               "patience": 9000, "goals": ex(1, 7, 8, 45, 13, 12)},
+    "p11s1b": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide")], "warp": (1, 27),
+               "patience": 9000, "goals": ex(1, 16, 15, 35, 33, 38, 37, 40)},
+    "p11s1bhp": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)],
+                 "pre": [("give", "slide")], "warp": (1, 27), "patience": 9000, "goals": ex(1, 16, 15, 35, 33, 38, 37, 40)},
+    # P11: Sector 2's data room from 2/0 (door 2, from 2/3) with level 1, and its pad (MARS's bit 4: Buer)
+    "p11s2d": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)], "pre": [("give", "slide")],
+               "warp": (2, 2), "patience": 9000, "goals": ex(2, 3, 31, 8) + [("padat", 7, 10, 4)]},
+    # P11: 2/0's bomb-block tunnel (door 32) with Buer's wheels (buer_block), on to 2/27, 2/28 and 2/13
+    "p11s2a": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3)], "pre": [("give", "slide"), ("give", "buer")],
+               "warp": (2, 2), "patience": 9000, "goals": ex(2, 27, 28, 13)},
+    "p11s2ahp": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)],
+                 "pre": [("give", "slide"), ("give", "buer")], "warp": (2, 2), "patience": 9000,
+                 "goals": ex(2, 27, 28, 13)},
+    # P11: 2/13 (door 31, from 2/28) by its bomb blocks (Buer) down to door 30, then the model's way to Zazabi: 2/14,
+    # 2/19, 2/40, 2/39, 2/17, 2/18 (HP 3000 poked: the route, not the balance)
+    # P11: round 4's Zoros shaft again on this image: 2/5 through its door 13 (from 2/4), on to the security room 2/26
+    # through its upper door 60 (its door 58 is a level-1 hatch) and its pad (MARS's level 1, bit 3); HP 3000 poked
+    "p11sec": {"give": [(0x03006022, 8, 5), (0x03006030, 16, 3000)], "pre": [("give", "slide")], "warp": (2, 13),
+               "patience": 9000, "goals": [("door", 60), ("padat", 23, 20, 3)]},
+    "p11zaz": {"give": [(0x03006022, 8, 5), (0x0300131D, 8, 3), (0x03006030, 16, 3000)],
+               "pre": [("give", "slide"), ("give", "buer")], "warp": (2, 31), "patience": 9000,
+               "goals": ex(2, 14, 19, 40, 39, 17, 18)},
 }
 
 

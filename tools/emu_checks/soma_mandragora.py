@@ -1,6 +1,6 @@
 """Mandragora's soul on the station (docs/design/m8-soma-mode.md 25): src/soma/combat.c mandragora_step, a gate soul
 (the lead: "Power Bomb blocks: Mandragora Soul"; decision 5: it breaks bomb blocks too, as a power bomb does), and its
-end in Fusion's Power Bomb explosion (Lane O3, m8-soma-souls.md 15.1; the lead, 2026-11-20).
+end in Fusion's Power Bomb explosion (Lane O3, m8-soma-souls.md 40.1; the lead, 2026-11-20).
 
 soma-mandragora      vanilla base; the soma-life image (hero units, the test unit hero-probe). One tracer session:
   New with SOMA; his record written from Aria's own player block with Mandragora (red soul 37, byte 38) owned and

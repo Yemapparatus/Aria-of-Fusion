@@ -41,6 +41,7 @@ from . import _common as C
 from . import soma_visitor as V
 from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM21, SPRITES
 from . import frontend_common as F
+from . import soma_elements as E
 from .soma_exp import C_spawn, HORNOAD
 import layout  # noqa: E402
 
@@ -248,6 +249,9 @@ def session(img_path, out, want, delta, mut):
              "A: its frames %r, not animation 0's", r["attack_frames"][:56])
         r["hits"], r["dealt"] = att[-1]["hits"], att[-1]["dealt"]
         worth = SK_BASE + (SK_BASE >> 3) * (intl >> 1)
+        # round 5 (m11-soma-elements.md): Shadow Knight's Slash (measured in Aria) by the lead's table and Aria's rule
+        ew, er = E.table(t.read(0x0300002C, 8), t.read(ENEMY + 0x1D, 8))
+        worth = E.rule(worth, E.BLUE_EL[13], ew, er)[0]
         r["want_dealt"] = (worth + frac0) // K
         want(r["hits"] == 1, "A: %d guardian hits on the sprite in one attack (1 expected)", r["hits"])
         want(r["dealt"] == r["want_dealt"], "A: it dealt %d, not Aria's guardian worth %d (INT %d) / %d = %d",

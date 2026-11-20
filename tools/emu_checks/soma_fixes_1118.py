@@ -28,9 +28,17 @@ The third notes (2026-11-19, m8-soma-mode.md 56) added to the same session:
   panther   Black Panther (blue soul 3) at block 9 of the lower floor, a column of two speed booster blocks (clip
             0x58) two blocks to his left: R+LEFT 45 frames breaks both.
   wet       the room given water 40 px over his feet (soma-water's way): R with the Giant Bat does nothing (Guard +0
-            0, Bat phase 0), R+LEFT with the panther walks (< 40 px in 20 frames).
+            0, Bat phase 0), R+LEFT with the panther walks (< 40 px in 20 frames). Round 5 (the lead, 2026-11-20):
+            with Skula equipped (his record's yellow byte and struct Water +0) R+RIGHT with the panther dashes (on, 60
+            px or more in 20 frames).
   pillar    Sector 2 room 11 (Fusion's door load): put on its waiting pillar (sprite 0xA7), Buer on: the pillar is
             extending (pose 2) and solid (SSC_SOLID) within 60 frames.
+  slide     (round 5, the lead, 2026-11-20: "Make slide break beam-breakable blocks") Main Deck room 8:
+            in a corridor laid in its clip, a single shot block 2 blocks to his left in his low body's row: DOWN+A slides
+            through it, broken; the control, a speed booster block (0x58) there: not broken, he stops at it.
+  pause     (round 5, the lead, 2026-11-20) a jump, START on the frame he lands: his landing sound (187) frozen by the
+            pause on Fusion's group 2 (the case); DOWN in his menu starts its cursor sound (0xF1) on group 5, which
+            plays (sound.c: one started, none lost); B back to play.
 
 Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the check fail):
   caa       SOMA_MUT_SWING_CAA_ONCE: the action set once a frame, as before: swing fails.
@@ -43,6 +51,9 @@ Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the chec
   oneline   SOMA_MUT_RECHARGE_ONE_LINE: the recharge text on one line: recharge fails.
   pillar    SOMA_MUT_BUER_NO_PILLAR: the wheels leave pillars alone: pillar fails.
   panther   SOMA_MUT_PANTHER_SHORT: the dash's probe 1 px past his edge: panther fails.
+  skula     SOMA_MUT_PANTHER_NO_SKULA: Skula does not free the panther in water (round 5): wet fails.
+  slide     SOMA_MUT_SLIDE_NO_BLOCKS: the slide breaks nothing, as before (round 5): slide fails.
+  menusnd   SOMA_MUT_MENU_SND_GROUP2: his menu's sounds on his movement's group, as before (round 5): pause fails.
 """
 import json
 import os
@@ -59,7 +70,74 @@ import sram_trace as T  # noqa: E402
 MUT_DEFINES = {"caa": "SOMA_MUT_SWING_CAA_ONCE", "hop": "SOMA_MUT_NO_HOP", "sound": "SOMA_SND_MUT_BUER",
                "recharge": "SOMA_MUT_RECHARGE_TEXT", "top": "SOMA_MUT_SWING_TOP_ONLY", "roff": "SOMA_MUT_BUER_R_OFF",
                "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE",
-               "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT"}
+               "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT",
+               "skula": "SOMA_MUT_PANTHER_NO_SKULA", "menusnd": "SOMA_MUT_MENU_SND_GROUP2",
+               "slide": "SOMA_MUT_SLIDE_NO_BLOCKS"}
+def land_pause(t, img, out, want):
+    """Round 5 (the lead, 2026-11-20: "If you access the pause menu in Soma's landing pose, the sound doesn't work";
+    m8-soma-engine-r5.md 9): a jump, START on the frame he lands (his landing sound, Aria's 187, still playing on
+    Fusion's group 2, which the pause freezes: the reference that the case is the lead's), then DOWN in his menu: its
+    sound (Aria's 0xF1) starts (sound.c's count of sounds started up one, none lost) on group 5, Fusion's pause sounds'
+    group, which plays it; B back to play."""
+    rom = open(img, "rb").read()
+
+    def track(g):
+        o = TRACK_TABLE - 0x08000000 + 12 * g
+        return int.from_bytes(rom[o:o + 4], "little")
+    r = {}
+    t.keys("none")
+    t.run(30)
+    t.keys("A")
+    t.run(12)
+    t.keys("none")
+    for _ in range(120):
+        t.run(1)
+        if t.read(GROUNDED, 8):
+            break
+    t.keys("START")
+    t.run(2)
+    t.keys("none")
+    t.run(60)
+    g2 = track(2)
+    r["frozen"] = {"hdr": t.read(g2 + 0x10, 32), "flags": t.read(g2, 8), "paused": t.read(g2 + 0x1E, 8),
+                   "last": t.read(SND + 0xA6, 16), "sub": t.read(SUBMODE, 16)}
+    n0, lost0 = t.read(SND + 0xA0, 16), t.read(SND + 0xA3, 8)
+    g5 = track(5)
+    flags = []
+    t.keys("DOWN")
+    for f in range(12):
+        if f == 2:
+            t.keys("none")
+        t.run(1)
+        flags.append(t.read(g5, 8))
+    r["press"] = {"started": t.read(SND + 0xA0, 16) - n0, "lost": t.read(SND + 0xA3, 8) - lost0,
+                  "last": t.read(SND + 0xA6, 16), "g5_hdr": t.read(g5 + 0x10, 32), "g5_flags": flags}
+    t.shot(os.path.join(out, "P-menu.png"))
+    t.keys("B")
+    t.run(2)
+    t.keys("none")
+    back = None
+    for f in range(120):
+        t.run(1)
+        if t.read(SUBMODE, 16) == 2:
+            back = f
+            break
+    r["back"] = back
+    fz, pr = r["frozen"], r["press"]
+    want(fz["sub"] != 2 and fz["hdr"] == SND + 16 * 2 and fz["flags"] & 2 and fz["paused"] & 1 and fz["last"] == 187,
+         "pause: his landing sound was not playing and frozen by the pause on group 2 (the case the check is for): "
+         "%r", fz)
+    want(pr["started"] == 1 and pr["lost"] == 0 and pr["last"] == 0xF1 and pr["g5_hdr"] == SND + 16 * 5
+         and any(f & 2 for f in pr["g5_flags"]), "pause: his menu's cursor sound did not start on group 5 and play: %r",
+         pr)
+    want(back is not None, "pause: B did not return to play")
+    return r
+
+
+TRACK_TABLE = 0x080A8CDC                 # mf sMusicTrackDataRom (symbols.txt; Fusion's half is not moved), 8 x 12 B
+SND = 0x030062C0                         # sound.c: 16 B a group's header copy; +0xA0 started, +0xA3 lost, +0xA6 last
+GROUNDED = 0x03006002                    # soma.c struct SomaState +2
+SUBMODE = 0x03000BE0                     # mf gSubGameMode1: 2 in play
 CLIP = (0x0300009C, 0x030000A0)          # gBackgroundsData.pClipDecomp, .clipdataWidth
 SHOT_BLOCK = 0x50
 SPEED_BLOCK = 0x58                       # mf behaviour SPEED_BOOST_BLOCK_NO_REFORM (the MARS ROM's behaviour table)
@@ -74,11 +152,18 @@ SND_STARTED, SND_LAST = 0x03006360, 0x03006366
 SONG_BUER2 = 0x92
 BAT, PANTHER = 2, 3                      # blue souls: the Giant Bat, Black Panther
 WET = 0x03006392                         # soma.c struct Water +2: his lower probe in a liquid
+WATER_YELLOW = 0x03006390                # soma.c struct Water +0: his yellow soul (combat.c sc_resolve)
+YELLOW = REC + 0x10 + 0x0F               # Aria's player block +0x0F: the yellow soul equipped
+YELLOW_OWN = REC + 0x10 + 0x112          # the yellow souls' owned nibbles (cvaos yellowSoulInventory)
+SKULA = 2
 BAT_PHASE = 0x03006380                   # soma.c struct Bat +0 phase (0: not a bat)
 ROOM_ENTRY = 0x030000A4                  # gCurrentRoomEntry: +1 bg0Prop, +0x12 effectY, +0x14 damagingEffect
 EFFECT_Y = 0x03000044                    # gEffectYPosition
 SPRITES, PILLAR = 0x03000140, 0xA7       # mf gSpriteData (0x38 each); PSPRITE_PILLAR
 SOMA_S = 0x03006000                      # soma.c struct SomaState: +4 x, +8 y, +0x10 vy (sub-pixels << 8)
+F_DIR = 0x03001256                       # gSamusData.direction
+TILE_CLIP_PTRS = 0x03004DDC              # mf gTilemapAndClipPointers: +8 pClipBehaviors (u16 a clip value)
+ABIL = SOMA_S + 0x22                     # SomaState +0x22: his ability bits (bit 1 the slide)
 
 
 def clip_addr(t, bx, by):
@@ -265,6 +350,67 @@ def panther(t, out, want):
     return r
 
 
+def slide_at(t, block):
+    """A corridor laid in Main Deck room 8's clip (its cells written, put back after): row 11 the floor's own clip value
+    under blocks 3-10,
+    rows 8-10 air over them; he stands at block 9 (feet 703) facing left, block in cell (7, 10), the row of his low
+    body; DOWN, DOWN+A: the slide. The cell after, and his x."""
+    x0, y0 = 9 * 64 + 32, 10 * 64 + 63
+    hx, hy = pos(t)
+    floor = t.read(clip_addr(t, hx // 64, (hy - 4) // 64 + 1), 16)    # the floor's own clip value under him (as pocket)
+    cells = {(bx, by): (floor if by == 11 else 0) for bx in range(3, 11) for by in (8, 9, 10, 11)}
+    cells[(7, 10)] = block
+    saved = {c: t.read(clip_addr(t, *c), 16) for c in cells}
+    t.write(ABIL, 8, t.read(ABIL, 8) | 2)                 # the slide (Aria's ability bit 1)
+    for k, n in (("LEFT", 2), ("none", 4)):
+        t.keys(k)
+        t.run(n)
+    for c, v in cells.items():
+        if c != (7, 10):
+            t.write(clip_addr(t, *c), 16, v)
+    t.write(SW.F_X, 16, x0)
+    t.write(SW.F_Y, 16, y0)
+    t.write(SOMA_S + 4, 32, x0 << 8)
+    t.write(SOMA_S + 8, 32, y0 << 8)
+    t.write(SOMA_S + 0x10, 32, 0)
+    t.write(SOMA_S + 0x0C, 32, 0)
+    t.run(10)
+    t.write(clip_addr(t, 7, 10), 16, block)
+    moves = []
+    for k, n in (("DOWN", 6), ("DOWN+A", 2), ("DOWN", 40)):
+        t.keys(k)
+        for _ in range(n):
+            t.run(1)
+            moves.append((t.read(MOVE, 8), t.read(SW.F_X, 16), t.read(SW.F_Y, 16)))
+    t.keys("none")
+    t.run(20)
+    after, x = t.read(clip_addr(t, 7, 10), 16), t.read(SW.F_X, 16)
+    for c, v in saved.items():
+        t.write(clip_addr(t, *c), 16, v)
+    return {"after": after, "x": x, "x0": x0, "slid": [m for m in moves if m[0] == 2][:1] + [moves[-1]], "moves": moves}
+
+
+def slide(t, out, want):
+    """Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): in a corridor
+    laid in Main Deck room 8's clip (slide_at), a single shot block (the room's first clip value of behaviour 16, 21 or
+    27: mf CLIP_BEHAVIOR_SHOT_BLOCK_*; 0x50 is a 2 x 2 block's corner, whose break takes the floor with it) 2 blocks to
+    his left in his low body's row: his slide breaks it and slides on past it; the control, a speed booster block
+    (0x58, not a beam block) there: it stays and stops him."""
+    beh = bytes(t.mem(t.read(TILE_CLIP_PTRS + 8, 32), 2 * 0x100))
+    one = [v for v in range(1, 0x100) if (beh[2 * v] | beh[2 * v + 1] << 8) in (16, 21, 27)]
+    r = {"block": one[0] if one else None}
+    want(one, "slide: no clip value of a single shot block (behaviour 16, 21 or 27) in the room's table")
+    if not one:
+        return r
+    r.update(beam=slide_at(t, one[0]), speed=slide_at(t, SPEED_BLOCK))
+    b, c = r["beam"], r["speed"]
+    want(b["after"] != r["block"] and b["x"] < 7 * 64 + 32,
+         "slide: the slide did not break the beam block and pass it (cell 7 of row 10): %r", b)
+    want(c["after"] == SPEED_BLOCK and c["x"] >= 8 * 64,
+         "slide: the slide broke or passed a speed booster block (the control: beam blocks only): %r", c)
+    return r
+
+
 def wet_souls(t, out, want):
     """2026-11-19: no Giant Bat and no Black Panther in water. The room is given water 40 px over his feet (as the
     soma-water check gives it: the room entry's effect and line poked); R with the bat equipped does nothing, and R
@@ -298,6 +444,26 @@ def wet_souls(t, out, want):
             r[name] = {"on": t.read(GUARD, 8), "px_in_20": (x0 - t.read(SW.F_X, 16)) / 4}
             t.keys("none")
             t.run(10)
+    # Round 5 (the lead, 2026-11-20: "Skula needs to allow underwater Panter use"; m8-soma-engine-r5.md 7): with Skula
+    # (his yellow soul, as his menu puts it: the record's byte and struct Water +0) the panther dashes in the water
+    yel = t.read(YELLOW, 8)
+    t.write(YELLOW_OWN + SKULA // 2, 8, t.read(YELLOW_OWN + SKULA // 2, 8) | (1 << (4 * (SKULA & 1))))
+    t.write(YELLOW, 8, SKULA)
+    t.write(WATER_YELLOW, 8, SKULA)
+    t.write(BLUE, 8, PANTHER)
+    t.write(GUARD + 1, 8, PANTHER)
+    t.write(GUARD, 8, 0)
+    t.write(SW.SOMA_MP, 16, 80)
+    t.run(5)
+    x0 = t.read(SW.F_X, 16)
+    t.keys("R+RIGHT")                   # (away from the wall the panther step leaves him by)
+    t.run(20)
+    r["panther_skula"] = {"on": t.read(GUARD, 8), "px_in_20": (t.read(SW.F_X, 16) - x0) / 4, "wet": t.read(WET, 8),
+                          "x0": x0}
+    t.keys("none")
+    t.run(10)
+    t.write(YELLOW, 8, yel)
+    t.write(WATER_YELLOW, 8, yel)
     t.shot(os.path.join(out, "W-wet.png"))
     t.write(ROOM_ENTRY + 1, 8, saved[0])
     t.write(ROOM_ENTRY + 0x12, 16, saved[1])
@@ -308,6 +474,9 @@ def wet_souls(t, out, want):
     want(r["wet"] == 1, "wet: the room's water did not reach him: %r", r)
     want(r["bat"]["on"] == 0 and r["bat"]["bat_phase"] == 0, "wet: the Giant Bat came on in water: %r", r)
     want(r["panther"]["on"] == 0 and r["panther"]["px_in_20"] < 40, "wet: Black Panther dashed in water: %r", r)
+    q = r["panther_skula"]
+    want(q["wet"] == 1 and q["on"] == 1 and q["px_in_20"] >= 60,
+         "wet: with Skula Black Panther did not dash in water (on, 60 px or more in 20 frames): %r", q)
     return r
 
 
@@ -422,7 +591,9 @@ def session(img, out, want):
         r["pocket_hop"] = pocket(t, out, want, True)
         r["panther"] = panther(t, out, want)
         r["wet"] = wet_souls(t, out, want)
+        r["slide"] = slide(t, out, want)
         r["pillar"] = pillar(t, out, want)
+        r["pause"] = land_pause(t, img, out, want)
         h, j = r["pocket_hop"], r["pocket_jump"]
         cols = h["built"]["hole_cols"]
         want(cols[0] <= h["end_cell"][0] <= cols[1] and h["end_cell"][1] == h["built"]["mouth_row"] and h["grounded"]

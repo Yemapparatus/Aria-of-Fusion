@@ -11,13 +11,16 @@ soma-balance             vanilla base. Image: front end with the hero question, 
              its RAM (+0x131EE, +0x131F0, +0x131F2, +0x131F6). The comparison is with the vanilla game, not our record.
   S (station) That player block becomes his record; a hand-over to Sector 1's tube room (room 49). The unit's figures
              (combat.c struct Bal) are Aria's four.
-  W          A Hornoad at his chest (health 200): one swing takes floor(ATK x Aria's kind-3 multiplier / 16 / 10) (the
-             multiplier read from the image), the swing's worth in WeapState +2 is that ATK.
+  W          A Hornoad at his chest (health 200): one swing takes floor(ATK x Aria's kind-3 multiplier / 16, by the
+             station's elements (round 5, m11-soma-elements.md: Sector 1 is weak to Sword, Burtgang's Slash x1.25) / 10)
+             (the multiplier read from the image), the swing's worth in WeapState +2 is that ATK.
   D          The Hornoad's touch: what it cost him is 2 x its damage - Aria's DEF (life.c's last hit; the damage on
              the area's scale since m8-soma-mode.md 58: soma_damage_rule.py).
   B          Buer (Guard +1 poked to 4), R: the Hornoad beside him at a wheel's height is hurt by the wheels, each hit
-             (12 + 1 x INT / 2 + remainder) / 10, the hits at least 25 frames apart, at least three in 200 frames.
-  P          Black Panther (Guard +1 poked to 3), RIGHT+R: his dash into a Hornoad in front takes (8 + 1 x INT / 2) / 10.
+             (12 + 1 x INT / 2 + remainder) / 10, the hits at least 25 frames apart, at least three in 200 frames
+             (Buer's Flame meets nothing in Sector 1).
+  P          Black Panther (Guard +1 poked to 3), RIGHT+R: his dash into a Hornoad in front takes (8 + 1 x INT / 2) / 10,
+             its Slash x1.25 in Sector 1 (round 5).
   M          Mandragora (his red soul poked to Aria's 38), UP+B: the Hornoad in front loses, once, exactly 50, Fusion's
              power bomb's (the lead, 2026-11-19; m8-soma-mode.md 59). Before: Aria's red-soul figure with the soul's
              multiplier on the red souls' missile scale (m8-soma-engine-r3.md 4), which the result still records.
@@ -39,6 +42,7 @@ from . import soma_visitor as V
 from . import soma_damage_rule as R
 from .soma_life import Play, SPRITES, SOMA_HP, F_X, F_Y
 from .soma_exp import C_spawn, TUBE_ROOM, HORNOAD
+from . import soma_elements as E
 
 import layout  # noqa: E402
 
@@ -55,6 +59,7 @@ LIFE = 0x03006180                  # life.c struct Life: +2 lastRaw, +4 lastCost
 KINDS = 0x080E1320                 # vanilla Aria: the attack kinds' multipliers (u16[8])
 RED_SOULS = 0x080E1598             # vanilla Aria: red soul records, 16 B (+0xA multiplier)
 K = 10                             # numbers.h SOMA_DMG_OUT_K (a Hornoad is not a boss)
+AREA = 0x0300002C                  # mf gCurrentArea
 
 
 def u16(t, a):
@@ -149,9 +154,15 @@ def session(img, out, want):
         hits = []
         run_with("B", 40, 8, 24, log=hits)
         worth = aria["atk"] * kind3 // 16
-        r["W"] = {"hits": hits, "w_atk": t.read(W_ATK, 8), "kind3": kind3, "want": worth // K}
-        want(hits == [(hits[0][0], worth // K)] if hits else False, "W: the swing took %r, the rule %d", hits,
-             worth // K)
+        # round 5 (m11-soma-elements.md): the hit then takes the station's elements by Aria's rule (the room's area,
+        # the Hornoad's owner id, Burtgang's elements read in Aria's ROM: Sector 1 is weak to Sword, x1.25)
+        area = t.read(AREA, 8)
+        el = E.Aria()
+        hw, hr = E.table(area, HORNOAD)
+        wworth = E.rule(min(255, worth), el.weapon_el(WEAPON), hw, hr)[0]
+        r["W"] = {"hits": hits, "w_atk": t.read(W_ATK, 8), "kind3": kind3, "want": wworth // K, "area": area}
+        want(hits == [(hits[0][0], wworth // K)] if hits else False, "W: the swing took %r, the rule %d", hits,
+             wworth // K)
         want(t.read(W_ATK, 8) == min(255, worth), "W: the swing's worth %d, Aria's %d", t.read(W_ATK, 8), worth)
 
         # D: its touch
@@ -181,7 +192,7 @@ def session(img, out, want):
         t.run(2)
         t.keys("none")
         t.run(40)
-        bw = 12 + (12 >> 3) * (aria["int"] >> 1)
+        bw = E.rule(12 + (12 >> 3) * (aria["int"] >> 1), E.BLUE_EL[4], hw, hr)[0]     # Buer: Flame (round 5)
         gaps = [b2[0] - b1[0] for b1, b2 in zip(log, log[1:])]
         r["B"] = {"log": log, "gaps": gaps, "worth": bw, "bal": list(t.mem(BAL + 8, 4)), "before": list(d0)}
         want(len(log) >= 3 and all(g >= 25 for g in gaps) and all(v in (bw // K, bw // K + 1) for _, v in log),
@@ -207,7 +218,7 @@ def session(img, out, want):
                 log.append((i, h0 - u16(t, a + 0x14)))
         t.keys("none")
         t.run(20)
-        pw = 8 + (8 >> 3) * (aria["int"] >> 1)
+        pw = E.rule(8 + (8 >> 3) * (aria["int"] >> 1), E.BLUE_EL[3], hw, hr)[0]       # the dash: Slash (round 5)
         r["P"] = {"log": log, "worth": pw}
         want(log and log[0][1] in (pw // K, pw // K + 1), "P: the dash's hit %r (worth %d)", log, pw)
         t.write(GUARD + 1, 8, 0)

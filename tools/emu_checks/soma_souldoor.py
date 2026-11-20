@@ -1,7 +1,7 @@
 """His souls at a door, as Aria's souls at its doors (docs/design/m8-soma-engine-r3.md 2; the lead, 2026-11-18: "Slime
 persists in the same place after a door transition").
 
-The reference is the game: the same Soma does the same four trials in the castle (Aria's own code, through the left
+The reference is the game: the same Soma does the same trials (four, six since round 5) in the castle (Aria's own code, through the left
 door of the Dance Hall's transition room 03-23 into 03-13, an ordinary door in this image's links) and on the station
 (the Soma unit, through Sector 1's save room's left hatch into room 21), in one tracer session on one image (front end
 with the hero question, both hero units, the test unit hero-probe for the hand-overs). The castle is held to what the
@@ -31,9 +31,20 @@ Trials (in each world: a hand-over to the room, the soul given and equipped in h
               frame of play in room 21 and its wheels drawn on the frames after; on the first frame after the room change
               no flame but the wheels' new ones (within 48 px of him).
 
+  bone        (round 5, m8-soma-engine-r5.md 3.1) the Skeleton's bone (the shared thrower, red soul byte 3) thrown
+              facing the door; LEFT through at once. Castle: the thrower's entity alive on the last frame of play in
+              03-23 and gone on the first in 03-13 (measured: every variant of the thrower, and the Skull Archer, ends
+              so). Station: the bone (struct Spear +0 = 0x11) out before the hatch, none on the first frame his souls
+              were moved into room 21.
+  axe         (round 5) the Axe Armor's axe (byte 5) thrown facing the door; in the castle held 20 px ahead of him as the
+              spear (else it flies off the room's edge and ends 48 px off the screen before he gets there). Castle: its
+              entity lives on into 03-13 (measured: the Killer Fish and Siren too). Station: the axe (0x14) out on both
+              sides.
+
 soma-souldoor (vanilla Fusion base), soma-souldoor-mars-demo (the MARS demo base; skipped without it).
 Mutations (SOMA_SOULDOOR_MUTATE, a build define of the unit; the check must fail):
   none   SOMA_MUT_SOULS_DOOR: the station as before (the souls drawn through the door and going on in the new room)
+  on     SOMA_MUT_SOULS_DOOR_ON: every red soul but the Slime and Mandragora goes on, as before round 5 (bone fails)
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -58,13 +69,16 @@ CMB = 0x03006200                  # combat.c struct Cmb: +0x28 the six thrown so
 TRAIL, GUARD, FLAMES, NUMS = 0x03006398, 0x030061C4, 0x03006490, 0x030064E0
 DOOR = 0x030067C4                 # combat.c struct Door (m8-soma-engine-r3 2)
 SL_ON, MD_ON = 3, 4
-RED = {"spear": 1, "slime": 32, "mandragora": 38}
+RED = {"spear": 1, "slime": 32, "mandragora": 38, "bone": 3, "axe": 5}     # Aria's equipped bytes (bone: the Skeleton)
+BONE_ON, AXE_ON = 0x11, 0x14      # struct Spear +0 of the Skeleton's bone (souls.c SO_BONE), the axe (reds.c K_AXE)
 BUER = 4
 BU_TILE = 0x86
 PX = 1024
 # Aria routines (vanilla; cvaos asm code_080211F0.s, read): the Slime, its trail, Buer, its wheels, Mandragora.
-FNS = {"slime": 0x0802CFC4, "trail": 0x0802CD6C, "buer": 0x0802FF40, "wheel": 0x0802FDE4, "mandragora": 0x0802AD78}
-MUTATIONS = {"none": "SOMA_MUT_SOULS_DOOR"}
+FNS = {"slime": 0x0802CFC4, "trail": 0x0802CD6C, "buer": 0x0802FF40, "wheel": 0x0802FDE4, "mandragora": 0x0802AD78,
+       "thrower": 0x08025784, "axe": 0x08024274}     # round 5: the shared thrower, SkillAxeArmorUse (m8-soma-souls.md 1, 7)
+MUTATIONS = {"none": "SOMA_MUT_SOULS_DOOR", "on": "SOMA_MUT_SOULS_DOOR_ON"}
+TRIALS = ("slime", "spear", "mandragora", "buer", "bone", "axe")
 
 
 def s32(b, o):
@@ -141,7 +155,7 @@ def run_check(img, out, want):
             return s32(bytes(t.mem(ENT + 0x40, 4)), 0)
 
         # ---------------- the castle (the reference)
-        for name in ("slime", "spear", "mandragora", "buer"):
+        for name in TRIALS:
             aid = exit_to(CASTLE)
             t.run(5)
             met, _ = t.until(600, F.A_GS, 8, "==", GS_IN_GAME)
@@ -170,7 +184,7 @@ def run_check(img, out, want):
             for step, k, n in seq:
                 t.keys(k)
                 for _ in range(n):
-                    if name in ("slime", "spear") and step == "walk" and t.read(A_MODE, 8) == 1 \
+                    if name in ("slime", "spear", "axe") and step == "walk" and t.read(A_MODE, 8) == 1 \
                             and t.read(A_ROOM) == room0:
                         px = ax()
                         for s in made:
@@ -218,7 +232,7 @@ def run_check(img, out, want):
             t.run(30)
             return ok and box[4] == 1 and aid == SAVE_ROOM and lit is not None and t.read(SOMA_S, 8) == 1
 
-        for name in ("slime", "spear", "mandragora", "buer"):
+        for name in TRIALS:
             want(to_save_room(name), "station %s: no arrival as Soma in the save room", name)
             want(t.read(F_ROOM, 8) == SAVE_ROOM_NO, "station %s: not in room %d", name, SAVE_ROOM_NO)
             t.write(SOMA_S + 0x32, 16, 400)
@@ -312,6 +326,13 @@ def judge(castle, station, fn, want):
             want(not any(b.get(s, {}).get("upd") == fn["mandragora"] for s in md),
                  "castle mandragora: Mandragora lived on into 03-13 (the reference is not what the check was written "
                  "for)")
+        elif name in ("bone", "axe"):     # round 5 (m8-soma-engine-r5.md 3.1): the bone ends, the axe goes on
+            k = fn["thrower" if name == "bone" else "axe"]
+            ss = [s for s, u in fns.items() if u == k]
+            want(ss, "castle %s: none out before the door (%r)", name, fns)
+            on = any(b.get(s, {}).get("upd") == k for s in ss)
+            want(ss and on == (name == "axe"), "castle %s: %s into 03-13 (the reference is not what the check was "
+                 "written for)", name, "lived on" if on else "did not live on")
         elif name == "buer":
             bu = [s for s, u in fns.items() if u in (fn["buer"], fn["wheel"])]
             want(len(bu) == 3, "castle buer: not Buer and two wheels before the door (%r)", fns)
@@ -359,6 +380,14 @@ def judge(castle, station, fn, want):
             want(any(s["on"] == MD_ON for s in a["sp"]), "station mandragora: no Mandragora out before the hatch")
             want(not any(s["on"] == MD_ON for r in rows[first_new:] for s in r["sp"]),
                  "station mandragora: Mandragora lived on into room 21")
+        elif name in ("bone", "axe"):
+            kind = BONE_ON if name == "bone" else AXE_ON
+            c = next((r for r in rows[first_new:] if r["door"][1] == ROOM21), b)
+            want(any(s["on"] == kind for s in a["sp"]), "station %s: none out before the hatch", name)
+            on = any(s["on"] == kind for s in c["sp"])
+            info["after"] = [s["on"] for s in c["sp"]]
+            want(on == (name == "axe"), "station %s: %s into room 21, where Aria's %s", name,
+                 "lived on" if on else "did not live on", "goes on" if name == "axe" else "ends")
         elif name == "buer":
             want(a["guard"] == 1 and b["guard"] == 1, "station buer: Buer not out on both sides of the hatch (%r, %r)",
                  a["guard"], b["guard"])

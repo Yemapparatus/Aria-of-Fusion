@@ -25,10 +25,11 @@ from . import _common as C
 from .soma_life import Play, SAVE_ROOM, F_X
 from .soma_boss import warp
 
-PROF = 0x030067F0                 # soma.c SOMA_PROF: +0 the update's lines
+PROF = 0x030067F0                 # soma.c SOMA_PROF: +0 the update's lines; soma_gfx.c: +0xE his tile copy's most
 FC16 = 0x03000002                 # gFrameCounter16Bit
 BUDGET = {"still": 9.0, "walk": 10.0}      # measured 8.1 and 9.1 (vanilla and MARS demo alike); before round 4: 10.9, 13.1
-MUTATIONS = {"slow": "SOMA_MUT_COST_OLD"}
+COPY_LINES = 4                    # round 5: his tile copy's most lines in a frame (by DMA; the CPU's copy took 8)
+MUTATIONS = {"slow": "SOMA_MUT_COST_OLD", "cpu": "SOMA_MUT_CPU_TILES"}
 
 
 def soma_cost(check="soma-cost", base=None):
@@ -61,6 +62,7 @@ def soma_cost(check="soma-cost", base=None):
         t.run(30)
         for step, keys in (("still", "none"), ("walk", "LEFT")):
             t.keys(keys)
+            t.write(PROF + 14, 8, 0)
             lines, fc0 = [], t.read(FC16, 16)
             for _ in range(60):
                 t.run(1)
@@ -69,6 +71,12 @@ def soma_cost(check="soma-cost", base=None):
                          "game_frames": (t.read(FC16, 16) - fc0) & 0xFFFF, "x": t.read(F_X, 16)}
             want(res[step]["mean"] <= BUDGET[step], "%s: his update took %.2f lines a frame (budget %.1f)", step,
                  res[step]["mean"], BUDGET[step])
+            res[step]["copy_max"] = t.read(PROF + 14, 8)
+        # T (round 5, m8-soma-engine-r5.md 2.1): his frame's tiles go by DMA 3, so the V-blank's copy takes a fraction
+        # of the CPU's 8 lines on the frames his picture changes (the walk changes it every few frames)
+        want(res["walk"]["copy_max"] and res["walk"]["copy_max"] <= COPY_LINES,
+             "T: his tile copy took up to %r lines while he walked (wanted 1 to %d: by DMA)", res["walk"]["copy_max"],
+             COPY_LINES)
         t.keys("none")     # (the game frames are recorded, not judged: with the CPU's tile copy the vanilla base still
                            # lags 3 frames in 60 standing there; m8-soma-engine-r4.md 8.5)
     finally:

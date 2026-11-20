@@ -549,7 +549,9 @@ Checks `soma-boss-yakuza`, `soma-boss-nettori` (new), steps added to `soma-boss-
   write for a room load (`soma.c` `soma_update`, "re-seed when Fusion moved Samus") and zeroes his speeds: every
   frame, so a jump rises 13 px and stops (VERIFIED, spike `n5`: x pinned at 546-548, never above y 1350, his HP falling
   15 at a time). Samus jumps out. The repair touches the same re-seed as lane E's "position reset at vertical room
-  changes".
+  changes". **Repaired in round 5** (lane E, `m8-soma-engine-r5.md` 1): a pull of a pixel keeps his speed and state,
+  and he jumps out onto the pillar as Samus does (`soma-eater`); walking out does not, his walk in the pits' liquid
+  being half (round 4's water Reading).
 - **Yakuza's grab was dropped** (answered and built: 9.10): His unit dropped the request (`soma_set_pose`), Yakuza saw
   no grab and let go, and grabbed again while he stayed under it: poses 1, 0x2F, 0x30, 9, 0xA and again, about every
   50 frames, without opening its mouth (VERIFIED, spike `y2`, 5,000 frames). The lead answered "Hold, wiggle free".
@@ -701,3 +703,269 @@ free, +3 let go by the slam (or his death), +4 Fusion's counter, +5 presses this
 - `make samus-mode` SHA-1 5e21ed17b22430d164b11fbe2a1b264a23ae702e. Nobody has played this image.
 - The lane's images and outputs under `build/` are removed after the commit.
 
+
+
+## 10. Round 5: Nightmare, Ridley, B.O.X. 2 and its Wave Core-X, the Omega Metroid (2026-11-19)
+
+Lane B of round 5 (`m8-orchestration.md` 13; the lead's words in `00-lead-directives.md` from "after round 4" on, the
+Omega in "the Omega Metroid as in MARS", ac4dbd9). Measured in the playtest image as `make samus-mode` builds it (8's
+set-up: rooms by warp, the double jump poked, the Broadsword equipped in the castle), each boss first with Samus
+(`HERO=samus`). Spike `tools/spikes/soma-bosses/r5.py` (scenarios `look`, `keys`, `fight BOSS FRAMES MODE HPSET`,
+`omega`, `event N SCENARIO...`; `GRABLOG=1` logs a grab, `NOREFILL=1` leaves his HP alone; outputs in
+`build/soma-bosses/r5-<tag>/`, removed with the lane's images). Every figure below that is not tagged otherwise is
+VERIFIED by those runs or by the checks of 10.7.
+
+### 10.1 In short
+
+| Question | Nightmare (Sector 5 room 20) | Ridley (Sector 1 room 27) | B.O.X. 2 (Sector 6 room 16) | The Omega Metroid (Main Deck room 63) |
+|---|---|---|---|---|
+| Reach it | door 58; RIGHT 60 frames: it rises from below the floor (870 frames to its pose 0x3A) | door 58, LEFT off the ledge to the floor: the frozen body (0xCC) becomes Ridley (302 frames) | door 31 into the arena; it runs at once | door 145 at event 0x68: the room sets 0x69 (EVENT_ENTERED_SHIP_ROOM); to the husk and back 10 blocks: it comes |
+| Its own damage rule (read) | none of its own: the generator (part 9, 600) and the eye (part 2, its health 1,200) are weak to the charged beam and missiles; body, arms and turrets armour | none: the body (4,500) weak to the charged beam and missiles; its tail parts armour; the Wave Beam stopped (`RidleyWaveBeamCollision`) | none: legs and centre (500 each) weak to the charged beam and missiles; the front leg covers armour; the centre's death ends it | immune until the event reaches 0x6B (the SA-X's X absorbed); then the beam's weakness |
+| Samus's own fight (measured) | her missile 10, stun timer 16 the frame after; under 480 the gravity (Nightmare 0x3B) | missile 10, timer 16 after; its claw grabs her (585 frames in) and carries her | missile 10 on the centre, timer 16 after | the swipe: energy to 1, thrown, kneeling (0x3F), the SA-X comes and dies, its X frees her; absorbed: energy 1 to her maximum (99), the Omega's immunity gone 100 frames later |
+| His Broadsword off boss.c's list | 3 a hit, timer 8 | 3, timer 8 | 3, timer 8 or 7 | 3, timer 7 (after the event) |
+| On the list (built) | 15 a hit, timer 16 after; his first hit turns the gravity on | 15, timer 16 | 15, timer 15 | 15, timer 15 |
+| Can it hurt him | its touch 89 to 178 | its touch 49; its claw grabs him as her (10.3) | 46 a touch (once 169) | its touch 89; a swipe before the X: HP to 1 (10.4); after it: 45, and 180 frames kneeling |
+| Does it end | dies; the Gravity Suit Core-X's shell (30) to spears | dies; the Screw Attack Core-X's shell (30) to spears | dies; its brain becomes the Wave Beam Core-X, the eye (30) to spears | dies: event 0x6C |
+| His thing (the seed) | **Skula** (yellow soul), MARS bit 0x10 | **Giant Ghost** (blue soul), MARS bit 0x14 | **Copper Plate** (armour), MARS bit 0x13 | none (no spot) |
+
+Built: Nightmare (0xCE), Ridley (0xCB), B.O.X. 2 (0x55) and the Omega (0xC3) on `boss.c`'s list (mutation
+`SOMA_MUT_BOSS_R5`); the Omega's swipe as in MARS for him (`boss.c` `boss_omega_swipe`, patch site `soma-omega-swipe`,
+`soma.c` `omega_frame`; 10.4). Checks `soma-boss-nightmare`, `soma-boss-ridley`, `soma-boss-box2`, `soma-boss-omega`
+and `soma-boss-omega-vanilla` (10.7).
+
+### 10.2 Nightmare: its own damage rule, read first
+
+The lead's plan asked for Nightmare's own rule first, as Zazabi's (5), since its stats say weakness none. Read in mf
+`nightmare.c` and `sprite_data.c` (VERIFIED): the primary (0xCE, 1,200) is weakness none and immune to projectiles from
+its init: armour. Its fourteen parts are one secondary sprite (0x80, `SSPRITE_NIGHTMARE_PART`, 600, weak to the charged
+beam and missiles), told apart by their room slot. The arms and turrets are immune, health 1. Two parts can be hurt:
+
+- **The generator** (slot 9), ignoring projectiles until Nightmare's pose 0x3A (`NightmarePartGenerator`). Under 4/5 of
+  its 600 it starts the gravity: Samus slowed (`gSamusPhysics.slowed`, `NightmareReduceSamusXVelocity`), her ice
+  missiles falling (MARS: every missile, `nonlinear/bosses.s`), Nightmare's pose 0x3B. At 0 it dies.
+- **The eye** (slot 2), hidden until the mask goes (Nightmare's pose 0x1A). It then takes the primary's health (1,200),
+  the face sagging at 2/3 and 1/3; at 0 Nightmare dies and becomes the Gravity Suit Core-X.
+
+Both play Nightmare's hit sound when the stun timer reads 16 and its hurt sound on 5. There is no collision code of
+its own: Fusion's projectile loops and the weakness table make the whole rule, so his weapons need only the boss
+scale. The heavy weapon (the charged beam) and his red souls (missiles) hurt both parts; a sword (the beam) does not,
+as Samus's uncharged beam does not.
+
+**Not built: Nightmare's gravity on him** (asked, 10.8). His unit moves him by its own speeds and never reads
+`gSamusData.xVelocity`, so the slowing does not reach him; his thrown souls are not Fusion's missiles, so they do not
+fall (INFERRED from `soma.c` and `combat.c`; his speed in phase 2 was not measured).
+
+### 10.3 Ridley: his weapons, and its claw
+
+- Ridley (4,500, weak to the charged beam and missiles) answers Fusion's hits only: its hit sound when the stun timer
+  reads 16, a scream once the damage since the last one passes 500 (`RIDLEY_SCREAM_HEALTH_THRESHOLD`, read), its death
+  at 0. On the list his heavy swing takes 15 and sets the timer 17 (16 the frame after).
+- **Its claw grabs him as it grabs Samus.** Its contact code (`SSC_RIDLEY_CLAW_GRABBED`) writes the hero's place under
+  the claw each frame and hurts through `SpriteUtilTakeDamageFromSprite` with 30 frames of invincibility between. His
+  unit takes the place Fusion wrote, so he is carried. Measured with `GRABLOG=1`: grabbed 788 frames in (Samus 585),
+  carried round the room, 49 HP every 30 frames (Fusion's 30 by the boss rule), not let go in 3,200 frames; Samus the
+  same, not let go in 3,400 (her energy refilled each frame). Fusion's way out is damage: a scream drops the hero
+  (`RidleyScreamingInit`, a hurt request) once 500 is taken. His swing reaches Ridley's body while held, his spears
+  too. Nothing was changed: it is Samus's rule, and he gets out by hitting it, as she does.
+
+### 10.4 The Omega Metroid as in MARS (built)
+
+**Fusion's fight (read in mf `omega_metroid.c`, `ice_beam_ability.c`, `samus.c`, `sprite_util.c`; measured with Samus,
+VERIFIED):**
+
+- The Omega (1,200, the beam's weakness) is immune to projectiles from its init. `OmegaMetroidKilledSaX` clears that
+  once the event is at `EVENT_ICE_BEAM_ABILITY_RECOVERED` (0x6B), and only then does it count its damage (a sound on
+  timer 16, a step back past 300, defeat at 0, event 0x6C).
+- **MARS's `CheckOmegaMetroidVulnerable`** (MARS address 0x0801006E) is that same event test (`Event_SaxAbsorbed` =
+  0x6B). It is called inside `SpriteUtilTakeDamageFromOmegaMetroidSwiping` (vanilla 0x08010028), where vanilla tests
+  the Ice Beam bit. So MARS's flag is not the Omega's hurt test but the swipe's own rule:
+  - before the flag the swipe sets her energy to 1, with a screen shake and a sound;
+  - after it, it takes twice the claw's damage (2 x 50).
+- After any swipe the contact code sets `gPoseLock` 0x80 and throws her back. `SamusUpdate` then runs only
+  `SPOSE_HIT_BY_OMEGA_METROID` (0x3F), which she lands in.
+- Its handler frees her after 3 s (a second counter growing each frame by 1 and by her wiggle counter; UP adds 10),
+  but counts only while her energy is 99 or more.
+- With her energy under 99 and her in that pose, the Omega waits for the SA-X. The SA-X comes, is killed (0x6A) and
+  leaves the X. The X, reaching its target, clears the lock and frees her; absorbed, it sets 0x6B and fills her energy
+  and missiles (`SpriteUtilHealSamusOfOneTank` each frame).
+
+Measured with Samus (event 0x68 before the room, as a run reaches it):
+
+| Event | Frame |
+|---|---|
+| energy 99 to 1, the lock (kneeling at 491) | 462 |
+| the SA-X | 1,096 |
+| 0x6A | 1,566 |
+| freed | 1,785 |
+| absorbed (0x6B), energy 1 to 99 | 2,011 |
+| the Omega's immunity gone | 2,111 |
+
+After the event a swipe took 100 and held her 181 frames.
+
+**With Soma before the repair (measured):** each swipe went through his ordinary hurt: 44 HP by the drain rule, and
+Fusion's energy put back to 99. So the Omega never saw him low. It swiped him each time it came, standing where he was
+(a hurt on the ground is Aria's flinch, no push), and killed him in seven swipes; no SA-X came. The fight could not be
+won.
+
+**Built (the lead: "the same behavior should apply here"):**
+
+- **`boss.c` `boss_omega_swipe`**, reached by a longjump at 0x08010028 (`soma-omega-swipe`, the same 8 bytes on every
+  base). With his switch clear, Fusion's routine runs through `boss_orig.s`: each base's own rule for Samus. With it
+  set, MARS's rule on every base:
+  - Before 0x6B: his HP to 1 as her energy; Fusion's energy left at 1 (with soma.c's mark and life.c's drain mark, so
+    nothing puts it back); her screen shake and sound; his hurt, made his air knockback away from the Omega (Fusion
+    turns her to the right after the routine: it swipes leftwards).
+  - From 0x6B: twice the sprite's damage from Fusion's energy, and his ordinary hurt (his cost by the drain rule, or
+    his death).
+- **`soma.c` `omega_frame`**, in `soma_update` after Yakuza's grab, runs while the lock has 0x80, while held, or until
+  the heal is given:
+  - thrown: no keys;
+  - landed: kneeling (his crouch, Fusion's pose 0x3F, no attack), freed by her handler's rule on Fusion's energy;
+  - the lock cleared by the X: he stands;
+  - after a swipe that lowered him, once the event reaches 0x6B: his HP and MP to his maxima, as her energy and
+    missiles. This goes through life.c's X refill, capped by his record; it was given 101 frames after the absorption.
+- **"Hurt only once the X is absorbed"** is Fusion's own immune bit: nothing of his. His weapons all carry the beam's
+  weakness (`swing_hit`'s `need`: the sword the beam, the heavy weapon the charged beam and the beam), so from the
+  clearing on every one hurts it: the swing and a thrown weapon's (the gun's) shot.
+  - **Reading:** "regular weapons" are those; his souls are not named. A red soul is a missile and does not hurt it, as
+    her missiles do not.
+- **Its Ice weakness** (the lead's table) is lane R's row for 0xC3. It applies through `swing_hit` and `attack_box` on
+  lane R's branch (`lane-R-elements.md`): nothing of lane B's (10.8).
+
+**Measured with Soma after the repair (`soma-boss-omega`, MARS; VERIFIED):**
+
+| Step | What happened | Frame |
+|---|---|---|
+| Before the swipe | his Broadsword refused 17 times by the Omega or its parts; its health 1,200 kept; boss.c counted nothing | 274 frames |
+| The swipe | HP 1, Fusion's energy 1, the lock 0x80 | |
+| Kneeling (0x3F) | | 54 frames after |
+| The SA-X | | 633 |
+| 0x6A | | 1,103 |
+| Freed | | 1,322 |
+| Absorbed by a double jump | (top y 480) | 20 frames into the jump |
+| 0x6B | his HP 320 of 320, MP 80 of 80; the Omega's immunity gone | |
+| The fight | three hits of 15, timer 15 after; nine swipes of 45, four holds ended by her count | 1,042 frames |
+| 0x6C | | |
+
+`soma-boss-omega-vanilla` (the same image on the vanilla base, without the Samus playtest pickups, which are MARS's)
+gives the same figures, frame for frame.
+
+### 10.5 B.O.X. 2: what it needs of him (built), and its Wave Core-X
+
+Read in mf `box_2.c` (VERIFIED). B.O.X. 2 itself (0x55) is weakness none and immune; its parts are one secondary
+(0x6C, 500, weak to the charged beam and missiles):
+
+- the front leg covers: immune;
+- the legs: open after its start;
+- the centre: immune only while it fires missiles with a leg alive. The centre's death ends the fight (`Box2PartCenter`
+  puts B.O.X. 2 in its dying pose); its brain rises and becomes the Wave Beam Core-X.
+- Its reaction to a hit: on the stun timer's 4 (which a timer of 17 and of 9 both pass) it adds to its jump counter and
+  plays its hurt sound.
+- Its missiles (0x6D, 5 HP) can be hit by any of his weapons (the beam's weakness); its electric water (0xC5) hurts
+  through Fusion's sprite damage like any touch. MARS makes it look both ways before jumping (read).
+
+What it needs of him:
+
+1. The boss scale (built: on the list). Off it his swing takes 3 and the fight takes 167 hits of the centre; Samus's
+   missile takes 10.
+2. The leg covers hide the centre from his blade as they do from her shots. This was already built for B.O.X. (`boss.c`
+   `boss_shielded`, `m8-soma-mode.md` 58) and holds for B.O.X. 2: his hits landed on the centre from beside it, 545
+   to 636 frames apart.
+3. Nothing else. His touch damage from it is life.c's ordinary rule (46 by the boss rule; 169 once, not traced: a
+   missile's or the water's).
+
+The Wave Core-X (0x59, already on the list): its eye (secondary 0x59, 170, weak to missiles) took his spears (10 each,
+E10). Its shell sends out an X at his weapon (round 4's rule, 9.3). It went to its target (1189, 1025) and a double
+jump from the floor absorbed it: the Copper Plate, the box, MARS bit 0x13.
+
+### 10.6 The fights at full health (for the lead's balance)
+
+The checks set each boss's health to two or three of his hits. At full health, the times below are INFERRED from the
+measured hit rates (the Broadsword, his ATK 30, the boss scale `BOSS_DMG_OUT_K` 2: 15 a hit):
+
+| Boss | Health | His hits | Time (INFERRED) | Samus, for scale (read) |
+|---|---|---|---|---|
+| Nightmare's generator | 600 | 40, about 70-140 frames apart | about 1 minute | 60 missiles, or 20 super missiles (30 each) |
+| Nightmare's eye | 1,200 | 80, about 65 apart | about 1.5 minutes | 120 missiles, or 40 super missiles |
+| Ridley | 4,500 | 300 (240 with lane R's Sword weakness, 10.8) | Not timed: it is in reach only while low, two hits 48 frames apart at its rise and then a few in 800 frames | 450 missiles, or 150 super missiles; she is grabbed too |
+| B.O.X. 2's centre | 500 | 34, about 600 apart | about 6 minutes | 50 missiles |
+| The Wave Core-X's eye | 170 | 17 spears | | 17 missiles |
+| The Omega | 1,200 | 80 | about 7.5 minutes: three hits in 1,042 frames, between swipes that take 45 HP and hold him 180 frames | Her beam's rate was not measured |
+
+What they take from him (his DEF 13 at level 1, HP 320): Nightmare's touch 89 to 178, Ridley's 49 (and 49 every 30
+frames while its claw holds him), B.O.X. 2's 46, the Omega's touch 89 and a swipe 45 after the event. A level-1 Soma
+dies in a few touches. The boss scale (`numbers.h`) and his figures are the lead's ("I'll take notes on it as I play").
+
+### 10.7 The checks
+
+The four new checks use the playtest image (his pickups too); `soma-boss-omega-vanilla` uses the vanilla base without
+pickups. Each check wears the Broadsword, sets his HP to 9999 once each fight starts (for the Omega only after the X),
+pokes the double jump, and reaches its room by a door warp. VERIFIED, each run here; about 30 s each.
+
+- **`soma-boss-nightmare`**
+  - Nightmare rises and opens its generator.
+  - The generator is set to 480 + one hit - 1: his first hit turns the gravity on (Nightmare's pose 0x3B). It is then
+    set to two hits; each hit is 15, timer 16 after, counted by boss.c.
+  - The eye shows and is set to three hits: 15, timer 16; Nightmare hurt him (89, 178, 129, 89).
+  - The Gravity Suit Core-X's shell (set to 30) is broken by three spears. The core rests at (669, 1021); a double jump
+    from under it absorbs it: Skula's nibble in his record (+0x112), the box "Skula", MARS bit 0x10. He moves after.
+- **`soma-boss-ridley`**
+  - Ridley comes; its health is set to two hits: 15 and 15, timer 16 after the first, in 66 frames. It hurt him (49).
+  - The Screw Attack Core-X's shell (30) is broken by spears (10 throws). The core rests at (606, 964); absorbed: the
+    Giant Ghost (+0xFA), MARS bit 0x14. He moves after.
+- **`soma-boss-box2`**
+  - The centre is set to three hits: 15 each, timer 15 after; B.O.X. 2 dies.
+  - The Wave Core-X's eye (30) is killed by spears; the core rests at (1189, 1025); absorbed: the Copper Plate
+    (+0x9D), MARS bit 0x13. He moves after.
+- **`soma-boss-omega`** (MARS) and **`soma-boss-omega-vanilla`**: the steps of 10.4. The rule is checked in four steps:
+  - `immune`: before the swipe his weapon meets the Omega or its parts at least once and is refused; its health is
+    unchanged and boss.c counts none.
+  - `swipe`: his HP 1 and Fusion's energy 1; kneeling in 0x3F within 200 frames; the SA-X comes and dies; the X frees
+    him after it.
+  - `absorb`: event 0x6B; his HP and MP at his maxima; the Omega no longer immune.
+  - `fight`: its health set to three hits, each 15 with the timer 16 or 15 after, boss.c counting; event 0x6C.
+
+**Mutations (VERIFIED: each run here FAILS its check at the step named):**
+
+| Mutation | Define | What it makes | Where it fails |
+|---|---|---|---|
+| `r5` | `SOMA_MUT_BOSS_R5`: the four off the list | 3 a hit, timer 8 (7) | `soma-boss-nightmare` at the generator (and its first hit no longer starts the gravity: 3 is too little) and the eye; `soma-boss-ridley` at the fight (five hits of 3 in 2,000 frames); `soma-boss-box2` at the fight; `soma-boss-omega` at the fight |
+| `omega` | `SOMA_MUT_OMEGA_SWIPE`: the swipe as before, no hold | swipe: HP 320 to 276, Fusion's energy 99, never kneeling, no SA-X | `soma-boss-omega` and `soma-boss-omega-vanilla` at the swipe |
+| `early` | `SOMA_MUT_OMEGA_EARLY`, in `soma.c` `swing_hit`: the Omega's immunity passed | its health 1,200 to 1,110 before the X (six hits) | `soma-boss-omega` at `immune` |
+
+### 10.8 RAM, patch sites, tiles; for the other lanes and the lead
+
+- **RAM:** `struct Om` at 0x03006D60-0x03006D6F, from lane B's round-5 range 0x03006D60-0x03006D7F (`r5-ram.md`);
+  0x03006D70-0x03006D7F unused. Row in `m3-heroes.md` 6.
+- **Patch site:** Fusion 0x08010028, 8 B, every base (`soma-omega-swipe`, guard checked on vanilla, mars, mars-demo).
+- **Symbols:** six, appended to `symbols.txt`: `sa_OmegaSwipe_resume`, `soma_f_secondary_stats`,
+  `soma_f_event_counter`, `sa_gPoseLock`, `sa_ScreenShakeStartVertical`, `sa_SoundPlay` (addresses from mf's
+  `linker.ld` and MARS's `mf_u.sym`). New file `src/soma/boss_orig.s` (the stub).
+- **OBJ tiles, palette rows:** none.
+- **Lane R:** its table rows for 0xCE, 0xCB, 0x55 and 0xC3 apply to these fights through `swing_hit` and
+  `attack_box`, with no call of lane B's (`lane-R-elements.md`).
+  - The Broadsword is Slash: its record +0x10 is 0x2001, read from the user's Aria ROM. By lane R's rule only Ridley's
+    "Weak to Sword" changes these checks' figures, to about 18 a hit (INFERRED).
+  - The checks want 4 or more a hit, not 15, so they hold after the merge.
+  - The Omega's Ice weakness is seen only with an Ice weapon or soul. No check here makes one: a step for after the
+    merge (lane I or a later round).
+- **Lane S:** the Omega's flag is its own room's X (the reformed SA-X's, `ice_beam_ability.c`), not the SA-X boss's
+  Core-X that lane S's fight ends in. So lane S owes the Omega nothing (INFERRED from the read; nothing of lane S's was
+  run here).
+- **For the lead (asked through the session that started this lane):**
+  1. **Nightmare's gravity:** should it slow him and make his thrown souls fall, as it slows Samus and makes her
+     missiles fall? Not built.
+  2. **Reading:** the Omega's swipe before the X takes his HP to 1, as her energy, and the X gives him back his
+     maxima. To be confirmed in play.
+
+### 10.9 State at the commit
+
+- `make test JOBS=10` in the lane's worktree, run beside the other lanes' suites (load average 44 to 50 on 16 cores):
+  222 unit tests OK. Of the 285 emulator checks, 256 passed in that run, 3 failed at the runner's or tracer's
+  wall-clock limit, and 26 never reported, because two killed tracers took their job workers down. Run again (those
+  29 at `--jobs 6`, then the last two, `fusion-elevator-mars` and `soma-walk`, together), all 29 pass. So every one
+  of the 285 passes, though not in one run (VERIFIED, the logs of each run).
+- The new checks and their mutations as 10.7 says (VERIFIED, each run here).
+- `make samus-mode` SHA-1 848daaead36fc8e5b42fac9f2450b57257421dfd; `make demo` 4d78290e896b2b21e19eb9e724fe9fd31ed571be.
+  Nobody has played these images.
+- The lane's images and outputs under `build/` are removed after the commit.

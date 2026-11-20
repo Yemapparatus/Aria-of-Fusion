@@ -127,7 +127,7 @@ def session(img, out, want):
         def to_balore(f):
             if f == 1:                               # the spear is out (thrown as the Winged Skeleton's)
                 t.write(C_SOUL, 8, BALORE)
-                for k in range(6):                   # (lane O3, m8-soma-souls.md 15.4: a slot steps as the soul it
+                for k in range(6):                   # (lane O3, m8-soma-souls.md 40.4: a slot steps as the soul it
                     t.write(0x03006DC4 + k, 8, BALORE)   # was thrown with, combat.c SLOT_SOUL: Balore's too)
         hs = held(t, GERON_SUPER, 80, 20, 90, 60, keys="UP+B", during=to_balore)
         r["super"] = s = {"health": hs and sorted(set(hs), reverse=True)}

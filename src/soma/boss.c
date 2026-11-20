@@ -93,6 +93,24 @@ static u32 boss_id(u32 id)
         || id == 0x54)          /* PSPRITE_NETTORI */
         return 1;
 #endif
+#ifndef SOMA_MUT_BOSS_R5        /* the round-5 boss checks' deliberate breakage: these four on the common scale */
+    /* Round 5 (m8-soma-bosses.md 10). Each takes Samus's missile's 10 with the stun timer 17 (16 the frame after,
+     * measured, HERO=samus); off this list his Broadsword took 3, timer 9 (8 after). Nightmare's generator and eye,
+     * Ridley's body, B.O.X. 2's legs and centre and the Omega Metroid's body answer only Fusion's own hits: each by its
+     * timer (Nightmare's hit sound and Ridley's on 16, B.O.X. 2's jump counter on 4, the Omega's sound on 16) and by
+     * the damage it adds up (Ridley screams past 500, the Omega steps back past 300). Their parts are secondaries and
+     * follow them (boss_k). Their Core-X (the Gravity Suit 0x48, Screw Attack 0x49 and Wave Beam 0x59) are on the list
+     * below already. */
+    if (id == 0xCE              /* PSPRITE_NIGHTMARE */
+        || id == 0xCB           /* PSPRITE_RIDLEY */
+        || id == 0x55           /* PSPRITE_BOX_2 */
+        || id == 0xC3)          /* PSPRITE_OMEGA_METROID */
+        return 1;
+#endif
+#ifndef SOMA_MUT_SAX_OLD
+    if (id == 0xC0)             /* PSPRITE_SA_X_BOSS: lane S (mirror.c, m12-sax-soma.md), the SA-X's Soma */
+        return 1;
+#endif
     return id == 0x3A           /* PSPRITE_ARACHNUS */
         || id == 0x4B           /* PSPRITE_ZAZABI */
         || id == 0x3F           /* PSPRITE_MORPH_BALL_ABILITY (Arachnus's Core-X) */
@@ -179,9 +197,15 @@ u32 boss_attack(volatile u32 *mask, s32 l, s32 r, s32 t, s32 b)
             continue;
 #ifndef SOMA_MUT_ZAZABI         /* the soma-boss-zazabi check's deliberate breakage: Zazabi takes nothing from him */
         if ((s[0x24] == 0x1B || s[0x24] == 0x1C) && s[0x30] == 0) {
+            /* Lane R, round 5 (elements.c, m11-soma-elements.md): Zazabi is "Same as sector" (Sector 2: weak to Fire);
+             * the missile's 10 goes through Aria's rule with the attack's elements (soma_el_attack: what the caller
+             * set, the weapon's for a swing, the red soul's for a soul), as every other hit of his */
+            extern u32 soma_el_worth(u32 slot, u32 atk, u32 d);
+            extern u32 soma_el_attack(void);
+            u32 dz = soma_el_worth(i, soma_el_attack(), ZAZABI_DAMAGE);
             *mask |= HIT_ZAZABI;
-            if (hp > ZAZABI_DAMAGE) {
-                *(volatile u16 *)(s + 0x14) = hp - ZAZABI_DAMAGE;
+            if (hp > dz) {
+                *(volatile u16 *)(s + 0x14) = hp - dz;
             } else {
                 *(volatile u16 *)(s + 0x14) = 0;
                 s[0x34] |= 0x10;        /* SP_DESTROYED, as ProjectileDealDamageToZazabi */
@@ -230,12 +254,69 @@ struct Fx {                 /* at 0x030066B4 */
  * nearer to him across (from his x outward: the way he faces, or a thrown soul's away from him) and covers, top to
  * bottom, the part
  * of the hidden sprite the box meets. A part left uncovered above or below is reached, as Fusion's shot at that height
- * would reach it. l, r, t, b: the attack's box (Fusion sub-pixels). */
-u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
+ * would reach it. l, r, t, b: the attack's box (Fusion sub-pixels).
+ *
+ * Lane R, round 5 (the lead's playtest notes, 2026-11-20: "Arachnus's shell doesn't block attacks", "Stabilizer shells
+ * in Sector 1 don't block attacks", "The bulls in sector 1 don't block attacks like they are supposed to", "Nettori's
+ * plasma beam doesn't block attacks"; 00-lead-directives.md 2026-11-20, Reading: where Fusion turns a beam or missile
+ * away, his attacks are turned away the same way; docs/design/m11-soma-elements.md 8). Fusion stops her shot at the
+ * first sprite it meets whatever that sprite's weakness, and a sprite it cannot hurt takes nothing from it (mf
+ * ProjectileNormalBeamHitSprite and the other handlers, read). The shells the lead named are such sprites, not armour:
+ * Arachnus's shell (SSPRITE_ARACHNUS_SHELL 0x15, on its back), the stabilizers' fans and covers (PSPRITE_ATMOSPHERIC_
+ * STABILIZER_1-5 0x2C-0x30 and SSPRITE_..._COVER_* 0x13, 0x23, 0x24, around the X parasite on each, PSPRITE_
+ * ATMOSPHERIC_STABILIZER_PARASITE 0x2B), the Moto's front (SSPRITE_MOTO_FRONT 0x0B: the Sector 1 "bulls", Reading;
+ * weak to the charged beam, missiles, power bombs, screw, not to her plain beam) and Nettori's plasma beam
+ * (SSPRITE_NETTORI_PLASMA_BEAM 0x53): every one has no weakness to the shot it stops (mf sprite_data.c). So a shield is
+ * now any sprite the attack cannot act on (`need`: the Fusion weakness bits the attack hurts or freezes, plus SH_ANY
+ * when Mega-X's any-weapon rule counts), armour as before; a sprite Fusion's shots pass (an X, mf unk_84cac) or a
+ * gate's switch (m8-soma-souls.md 7.4) is none. Aria's own rule stays for what the attack can hurt: his blade passes
+ * through one enemy into the next. Three more parts of Fusion's way:
+ *  - The way is from him: the box is taken back to his x, so a shield between him and a thrown soul's box hides what
+ *    the soul meets (a shot from him would have stopped there). INFERRED: a soul that flew round a shell is still taken
+ *    as flying from him.
+ *  - Shields together: the hidden part is covered when every height of it is covered by some shield nearer (the
+ *    stabilizer's fan and its lower cover hide the parasite of a downward one only together).
+ *  - Fusion's loop meets sprites in draw order (SpriteData +0x22, lower first) among those a shot touches in one frame,
+ *    and a normal beam moves 0x18 sub-pixels a frame (ProjectileNormalBeamHandler): a shield that is not armour and
+ *    leads by less than that hides the target only when it is not drawn behind it (a beam Core-X's eye, drawn in front
+ *    of its shell, is reached at every angle). Armour keeps the measured rule above (nearer is enough). */
+#define SH_STEP 0x18            /* a normal beam's move a frame, sub-pixels */
+#define SH_ANY 0x100            /* need: Mega-X's any-weapon rule counts (boss_any_weapon) */
+#define SH_SCREW 0x200          /* need: the attack is his Screw Attack (combat.c, the Giant Ghost's body) */
+#define WEAK_SCREW_ONLY 0x20    /* mf WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK, a sprite's only damage weakness (a Ripper) */
+#define EL_HIDES (*(volatile u8 *)0x03006D58)       /* elements.c struct El +0x18: hits a shield that is not armour hid */
+#define EL_LASTSHELL (*(volatile u8 *)0x03006D59)   /* +0x19: the slot of that shield */
+extern u8 sa_ProjectileGetSpriteWeakness(u8 slot);
+u32 boss_any_weapon(u32 slot);
+
+/* Does sprite j turn the attack away? 0 no, 1 armour, 2 a sprite it cannot act on. */
+static u32 turns_away(u32 j, volatile u8 *q, u32 need)
+{
+    u32 w, h;
+    if (q[0x34] & (SP_SOLID_FOR_PROJECTILES | SP_IMMUNE_TO_PROJECTILES))
+        return 1;
+#ifdef SOMA_MUT_SHELLS_OLD          /* the soma-shells check's breakage: armour alone hides, as before */
+    return 0;
+#endif
+    if (q[0x24] >= 0x5B || (q[0x1D] == 0x0F && (q[0x34] & SP_SECONDARY)))
+        return 0;                   /* SPRITE_POSE_TURNING_INTO_X and on: an X; SSPRITE_GATE_SWITCH */
+    w = sa_ProjectileGetSpriteWeakness((u8)j);
+    h = w & need & 0x7F;
+    if (h && ((w & 0x3F) != WEAK_SCREW_ONLY || (need & SH_SCREW) || (h & 0x40)))
+        return 0;                   /* hurt (a Screw-only sprite by his Screw Attack alone, below) or frozen by it */
+    if ((need & SH_ANY) && (w & 1) && boss_any_weapon(j))
+        return 0;
+    return 2;
+}
+
+u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need)
 {
     volatile u8 *s = SPR(slot);
-    s32 hx = SAMUS_X, tl, tr, tt, tb, j, right;
+    s32 hx = SAMUS_X, tl, tr, tt, tb, j, right, pl, pr, tn, cur, far, k;
     s32 sy = *(volatile u16 *)(s + 2), sx = *(volatile u16 *)(s + 4);
+    s16 lo[24], hi[24];
+    u8 who[24];
+    u32 n = 0, i, mine = 0, first = 0xFF, shell = 0xFF;
 #ifdef SOMA_MUT_NO_SHIELD           /* the soma-fixes-1119c check's breakage: the box meets what lies behind, as before */
     return 0;
 #endif
@@ -250,11 +331,20 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
     /* the attack's way: away from him when the box lies to one side of him (a thrown soul), else his facing (a blade
      * whose box reaches behind him early in its arc) */
     right = l > hx ? 1 : r < hx ? 0 : (*(volatile u16 *)(sa_gSamusData + 0x12) & 0x10) != 0;   /* direction */
+    pl = l;
+    pr = r;
+#ifndef SOMA_MUT_SHELLS_OLD
+    if (right && hx < pl)
+        pl = hx;                    /* Lane R: the way from him */
+    if (!right && hx > pr)
+        pr = hx;
+#endif
+    tn = right ? tl : tr;
     for (j = 0; j < 24; j++) {
         volatile u8 *q = SPR(j);
-        s32 qy, qx, ql, qr, qt, qb;
+        s32 qy, qx, ql, qr, qt, qb, qn, lead;
         if (j == (s32)slot || (*(volatile u16 *)q & (SPR_STATUS_SEEN | SPR_STATUS_IGNORE_PROJ)) != 1
-            || !(q[0x34] & (SP_SOLID_FOR_PROJECTILES | SP_IMMUNE_TO_PROJECTILES)) || *(volatile u16 *)(q + 0x14) == 0)
+            || *(volatile u16 *)(q + 0x14) == 0)
             continue;
         qy = *(volatile u16 *)(q + 2);
         qx = *(volatile u16 *)(q + 4);
@@ -262,16 +352,75 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
         qr = qx + *(volatile s16 *)(q + 0x10);
         qt = qy + *(volatile s16 *)(q + 0x0A);
         qb = qy + *(volatile s16 *)(q + 0x0C);
-        if (ql > r || qr < l || qt > b || qb < t || qt > tt || qb < tb)
+        if (ql > pr || qr < pl || qt > tb || qb < tt)
             continue;
-        if (right ? (ql > l ? ql : l) < tl : (qr < r ? qr : r) > tr) {
-            FX.shielded++;
-            FX.lastShield = (u8)j;
-            FX.lastHidden = (u8)slot;
-            return 1;
-        }
+        qn = right ? (ql > pl ? ql : pl) : (qr < pr ? qr : pr);
+        lead = right ? tn - qn : qn - tn;
+        if (lead <= 0)
+            continue;
+        k = (s32)turns_away((u32)j, q, need);
+        if (!k)
+            continue;
+#if defined(SOMA_MUT_SHELLS_OLD) || defined(SOMA_MUT_SHELLS_ONE)  /* the soma-shells check's breakages (old, one) */
+        if (qt > tt || qb < tb)
+            continue;               /* (as before: one shield covers it top to bottom) */
+#endif
+#ifndef SOMA_MUT_SHELLS_NO_ORDER    /* the soma-shells check's breakage (noorder): the draw order not asked */
+        if (k == 2 && lead < SH_STEP && q[0x22] > s[0x22])
+            continue;               /* one beam's step: met in the same frame, the target drawn in front of it */
+#endif
+        lo[n] = (s16)(qt > tt ? qt : tt);
+        hi[n] = (s16)(qb < tb ? qb : tb);
+        who[n] = (u8)j;
+        if (k == 2)
+            mine |= 1u << n;
+        if (first == 0xFF)
+            first = (u32)j;
+        n++;
     }
-    return 0;
+    /* covered from top to bottom by the shields' heights together (inclusive sub-pixel spans) */
+    cur = tt;
+    for (;;) {
+        far = cur - 1;
+        for (i = 0; i < n; i++)
+            if (lo[i] <= cur && hi[i] > far) {
+                far = hi[i];
+                if (mine & (1u << i))
+                    shell = i;
+            }
+        if (far < cur)
+            return 0;
+        if (far >= tb)
+            break;
+        cur = far + 1;
+    }
+    FX.shielded++;
+    FX.lastShield = (u8)first;
+    FX.lastHidden = (u8)slot;
+    if (shell != 0xFF) {
+        EL_HIDES++;                 /* a shield that is not armour took part */
+        EL_LASTSHELL = who[shell];
+    }
+    return 1;
+}
+
+/* Lane R, round 5: what Fusion's handlers do to a sprite her shot meets and cannot hurt (mf ProjectileSetIsftForSolid):
+ * solid for projectiles, or not weak to the shot, its stun timer at least 2; immune, nothing. That timer is how such a
+ * sprite answers: Arachnus turns to face the hero when its shell's is set while it walks (mf arachnus.c ArachnusShell),
+ * a Moto's front passes its timer to the Moto, which then sees the hero (moto.c MotoFront, Moto), toxic gas explodes
+ * when it reaches 1 (toxic_gas.c). His attack now does the same; boss_not_weak's own cases follow it. */
+#define EL_TURNED (*(volatile u8 *)0x03006D57)      /* elements.c struct El +0x17: sprites his attacks turned (for the checks) */
+void boss_turned(u32 slot)
+{
+    volatile u8 *s = SPR(slot);
+#ifdef SOMA_MUT_SHELLS_NO_STUN      /* the soma-shells check's breakage: a sprite he cannot hurt does not answer */
+    return;
+#endif
+    if (s[0x34] & SP_IMMUNE_TO_PROJECTILES)
+        return;
+    if ((s[0x2C] & 0x7F) < 2)
+        s[0x2C] = (u8)((s[0x2C] & 0x80) | 2);
+    EL_TURNED++;
 }
 
 /* 5. Mega-X (the lead: "Make it vulnerable to any weapon. Also needs to take knockback as it does when hit with Samus
@@ -285,6 +434,11 @@ u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b)
 u32 boss_any_weapon(u32 slot)
 {
     volatile u8 *s = SPR(slot);
+    {
+        extern u32 mirror_any_weapon(u32 slot);     /* lane S (mirror.c): every weapon of his hurts the SA-X's Soma */
+        if (*(volatile u8 *)0x03006C41 && mirror_any_weapon(slot))     /* (mirror.c Mh +1: the mirror on) */
+            return 1;
+    }
 #ifdef SOMA_MUT_MEGAX_HEAVY_ONLY    /* the soma-fixes-1119c check's breakage: heavy weapons only, as before */
     return 0;
 #endif
@@ -343,4 +497,92 @@ void boss_not_weak(u32 slot)
 void boss_blade_call(void)
 {
     FX.bladeCalls++;
+}
+
+/* ---- Round 5 (m8-soma-bosses.md 10): the Omega Metroid as in MARS (the lead, 2026-11-19, ac4dbd9) ----
+ * Fusion's Omega Metroid (mf omega_metroid.c, read; measured with Samus, m8-soma-bosses.md 10.4) is immune to
+ * projectiles until OmegaMetroidKilledSaX sees the event at EVENT_ICE_BEAM_ABILITY_RECOVERED (0x6B), which the X the
+ * dead SA-X leaves sets when the hero absorbs it (mf ice_beam_ability.c); it then clears its immune bit and its weakness
+ * is the beam's, which every weapon of his carries (soma.c swing_hit), so his swings hurt it from then on with no rule
+ * of his own (MARS's CheckOmegaMetroidVulnerable, MARS address 0x0801006E, is the same event test, made inside the
+ * swipe's routine below). Before that the fight is scripted around Samus: the swipe (SpriteUtilTakeDamageFromOmega-
+ * MetroidSwiping, vanilla 0x08010028) sets her energy to 1 (vanilla while she has no Ice Beam, MARS before the event)
+ * and asks her hurt, and the contact code then sets gPoseLock 0x80 and throws her back; she lands in
+ * SPOSE_HIT_BY_OMEGA_METROID (0x3F), the Omega sees her there with energy under 99 and waits for the SA-X, which comes,
+ * is killed and leaves the X; the X, reaching its target, clears the lock and frees her. With the swipe taken as his
+ * ordinary hurt (his HP by the drain rule, Fusion's energy put back to 99) the Omega never saw him low, swiped him every
+ * time it came and killed him in seven swipes, and no SA-X came (measured). So with Soma the hero this routine is his:
+ * MARS's rule on every base (the lead: "as in MARS"). Before the event: his HP to 1 as her energy, Fusion's energy left
+ * at 1 (for the Omega's own tests), the screen shake and the sound as hers, and his hurt (his air knockback, away from
+ * the Omega, as she is thrown); soma.c omega_frame then holds him kneeling while the lock is set. After it: twice the
+ * sprite's damage from Fusion's energy and his ordinary hurt, as her routine on MARS. State: struct Om at
+ * 0x03006D60-0x03006D6F (lane B's round-5 range, m3-heroes.md 6). */
+struct Om {                 /* at 0x03006D60 */
+    u8 swipes;              /* +0 swipes that reached him here */
+    u8 lowered;             /* +1 swipes before the event: his HP to 1 */
+    u8 held;                /* +2 1 while he kneels in Fusion's pose 0x3F (soma.c omega_frame) */
+    u8 holds;               /* +3 holds begun */
+    u8 frees;               /* +4 holds ended (the X's arrival cleared the lock, or Samus's 3 s count) */
+    u8 healed;              /* +5 his HP and MP given back by the X's absorption (soma.c omega_frame) */
+    u8 count;               /* +6 Samus's wiggle counter (gSamusData.counter in SamusHitByOmegaMetroid) */
+    u8 lastEvent;           /* +7 the event at the last swipe */
+    u16 second;             /* +8 her second counter (gSamusData.lastWallTouchedMidAir), released at 180 */
+    u16 frames;             /* +A frames held, this hold */
+    u16 hpBefore;           /* +C his HP before the last swipe */
+    u16 hpAfter;            /* +E his HP after it */
+};
+#define OM (*(volatile struct Om *)0x03006D60)
+
+extern volatile u8 sa_gEquipment[];
+extern volatile u8 soma_f_event_counter;        /* mf gEventCounter (MARS CurrEvent) */
+extern const u16 soma_f_primary_stats[];        /* mf sPrimarySpriteStats: 7 u16 a sprite, damage at +1 */
+extern const u16 soma_f_secondary_stats[];      /* mf sSecondarySpriteStats: 4 u16 a sprite, damage at +1 */
+extern void sa_ScreenShakeStartVertical(u32 duration, u32 intensity);
+extern void sa_SoundPlay(u16 sound);
+extern void sa_OmegaSwipe_orig(u32 slot);       /* boss_orig.s: Fusion's own routine, each base's rule */
+extern void soma_set_pose(u8 pose);             /* soma.c */
+#define EVENT_ICE_BEAM_RECOVERED 0x6B           /* mf EVENT_ICE_BEAM_ABILITY_RECOVERED; MARS Event_SaxAbsorbed */
+#define SOUND_OMEGA_SWIPED 0x2AF                /* mf SOUND_OMEGA_METROID_SWIPED_SAMUS */
+#define SOMA_HP (*(volatile u16 *)0x03006030)   /* soma.c SomaState +0x30 */
+#define SOMA_GROUNDED (*(volatile u8 *)0x03006002)
+#define SOMA_LAST_ENERGY (*(volatile u16 *)0x03006034)
+#define DRAIN_LAST_E (*(volatile u16 *)0x030066A8)  /* life.c struct Drain +4: her energy's mark */
+#define F_ENERGY (*(volatile u16 *)sa_gEquipment)
+#define F_DIRECTION (*(volatile u16 *)(sa_gSamusData + 0x12))
+#define KEY_RIGHT_ 0x10
+
+void boss_omega_swipe(u32 slot)
+{
+    volatile u8 *s;
+    u32 dmg;
+    if (!SOMA_ON) {
+        sa_OmegaSwipe_orig(slot);
+        return;
+    }
+#ifdef SOMA_MUT_OMEGA_SWIPE         /* soma-boss-omega's breakage: the swipe as before, his ordinary hurt on Fusion's rule */
+    sa_OmegaSwipe_orig(slot);
+    return;
+#endif
+    s = SPR(slot < 24 ? slot : 0);
+    dmg = (s[0x34] & SP_SECONDARY) ? soma_f_secondary_stats[s[0x1D] * 4 + 1] : soma_f_primary_stats[s[0x1D] * 7 + 1];
+    OM.swipes++;
+    OM.lastEvent = soma_f_event_counter;
+    OM.hpBefore = SOMA_HP;
+    F_DIRECTION = KEY_RIGHT_;       /* as the contact code turns her after this routine: the Omega swipes leftwards */
+    SOMA_GROUNDED = 0;              /* his hurt is then Aria's air knockback (soma.c soma_set_pose): thrown back */
+    if (soma_f_event_counter >= EVENT_ICE_BEAM_RECOVERED) {
+        dmg *= 2;
+        F_ENERGY = F_ENERGY > dmg ? (u16)(F_ENERGY - dmg) : 0;
+        soma_set_pose(0xFA);        /* SPOSE_HURT_REQUEST: his cost of the energy taken (soma.c), or his death */
+    } else {
+        OM.lowered++;
+        F_ENERGY = 1;
+        SOMA_LAST_ENERGY = 1;       /* the hurt below costs nothing more, and Fusion's energy stays 1 */
+        DRAIN_LAST_E = 1;           /* nor does life.c's drain rule see the fall and put it back */
+        SOMA_HP = 1;
+        sa_ScreenShakeStartVertical(40, 0x81);
+        sa_SoundPlay(SOUND_OMEGA_SWIPED);
+        soma_set_pose(0xFA);
+    }
+    OM.hpAfter = SOMA_HP;
 }
