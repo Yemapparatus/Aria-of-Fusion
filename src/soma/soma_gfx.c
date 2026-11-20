@@ -455,8 +455,18 @@ void sa_hero_transfer(int update_palette)
         for (r = 0; r < 8; r++) {
             volatile u32 *dst = VRAM_OBJ + frame_tile(r) * 8;
             const u32 *s = src + r * (0x200 / 4);
+#ifndef SOMA_MUT_COST_OLD
+            /* round 4 (m8-soma-engine-r4.md 8, the lag in the Novas' room): the same 64 words by DMA 3 (immediate, 32
+             * bits), as Fusion's own TransferSamusGraphics moves hers: the CPU's copy from the cartridge (no prefetch)
+             * took about 8 scanlines of the V-blank's time on every frame his picture changed (measured) */
+            *(volatile u32 *)0x040000D4 = (u32)s;
+            *(volatile u32 *)0x040000D8 = (u32)dst;
+            *(volatile u32 *)0x040000DC = 0x84000000u | (0x100 / 4);
+            (void)w;
+#else
             for (w = 0; w < 0x100 / 4; w++)
                 dst[w] = s[w];
+#endif
         }
         A.copied = n;
         A.copies++;
@@ -554,6 +564,19 @@ void soma_update_graphics(void)
 /* lane W: the blade's table of stage 4 (the Knife's six OAM entries, measured) is replaced by Aria's own data for
  * every weapon (weapons.c sw_draw, docs/design/m8-soma-weapons.md), drawn before his body as Aria draws it. */
 
+#ifdef SOMA_PROF                    /* round 4, test images only (soma.c's SOMA_PROF): the drawing's scanlines */
+void sa_hero_draw_inner(void);
+void sa_hero_draw(void)
+{
+    unsigned v0 = *(volatile u16 *)0x04000006, n;
+    sa_hero_draw_inner();
+    n = (*(volatile u16 *)0x04000006 + 228 - v0) % 228;
+    ((volatile u8 *)0x030067F0)[6] = (u8)n;
+    if (n > ((volatile u8 *)0x030067F0)[7])
+        ((volatile u8 *)0x030067F0)[7] = (u8)n;
+}
+#define sa_hero_draw sa_hero_draw_inner
+#endif
 void sa_hero_draw(void)
 {
     unsigned slot, prio, p, need, lv;

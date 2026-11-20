@@ -420,11 +420,12 @@ void sc_mp_regen(void)
 
 static int solid(s32 ysub, s32 xsub)
 {
+    extern u32 soma_clip_kind(s32 ysub, s32 xsub);  /* soma.c (round 4): Fusion's answer, air and solid read directly */
     if (xsub < 0 || ysub < 0)
         return xsub < 0;
     if (ysub >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64)
         return 1;
-    return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
+    return (int)soma_clip_kind(ysub, xsub);
 }
 
 #define SPRITE_STATUS_HIDDEN (1u << 13)              /* mf include/constants/sprite.h */

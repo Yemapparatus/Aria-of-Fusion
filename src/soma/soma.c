@@ -341,6 +341,30 @@ static int scripted(u32 p)
 /* soma-fix: Fusion's ClipdataProcessForSamus reads every row outside the room as air, so a Soma who left the room
  * downwards (tester finding b) fell without limit. Above the top stays air, as Fusion has it; the rows below the
  * bottom edge are solid for Soma, so the room's lower edge is a floor. Left of the room is solid as before. */
+/* Round 4 (m8-soma-engine-r4.md 8, the lag in Sector 3's room of Novas): his update probed Fusion's
+ * ClipdataProcessForSamus a dozen times a frame and cost about twice Samus's own steps (measured in scanlines). A cell
+ * whose collision type is air or solid needs none of that routine's work (mf clipdata.c ClipdataConvertToCollision,
+ * read: CLIPDATA_TYPE_AIR returns the type, CLIPDATA_TYPE_SOLID the type and the solid flag; ClipdataProcessForSamus has
+ * no other effect): its answer is read from the same tables here (gTilemapAndClipPointers +4 pClipCollisions, the
+ * tilemap clip values through Fusion's own table); slopes, hatches and the other types still go through Fusion. The
+ * same answers, sooner. */
+extern const u8 sa_sClipdataTilemapCollisionTypes[];
+u32 soma_clip_kind(s32 ysub, s32 xsub)
+{
+    s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C);
+    u32 c;
+    if ((xsub >> 6) >= w)
+        return 1;                                   /* Fusion: out of the room across, solid */
+    c = (*(const u16 *volatile *)(sa_gBackgroundsData + 0x18))[(ysub >> 6) * w + (xsub >> 6)];
+#ifndef SOMA_MUT_COST_OLD          /* the soma-cost check's breakage: every probe through Fusion, as before round 4 */
+    c = c & 0x8000 ? sa_sClipdataTilemapCollisionTypes[c & 0x7FFF]
+                   : (*(const u8 *volatile *)(sa_gTilemapAndClipPointers + 4))[c];
+    if (c <= 1)
+        return c;                                   /* CLIPDATA_TYPE_AIR, CLIPDATA_TYPE_SOLID */
+#endif
+    return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
+}
+
 static int solid(s32 ysub, s32 xsub)
 {
     if (xsub < 0)
@@ -349,7 +373,7 @@ static int solid(s32 ysub, s32 xsub)
         return 0;
     if (SA_MUTATE != 3 && ysub >= (s32)(*(volatile u16 *)(sa_gBackgroundsData + 0x1E)) * 64)
         return 1;
-    return (sa_ClipdataProcessForSamus((u16)ysub, (u16)xsub) & SOLID) != 0;
+    return (int)soma_clip_kind(ysub, xsub);
 }
 
 /* The side probes at column xs, from `low` sub-pixels above the feet up to the head. On the ground low is the step
@@ -1596,11 +1620,39 @@ static void hop_begin(u32 in, volatile struct SamusData *d)
 #define SUB_DY (26 * 4)             /* and 26 px above them (0x1A), his head */
 
 /* A liquid at a point: Fusion's water, lava or acid (its own test), else 0. */
+/* Round 4 (m8-soma-engine-r4.md 8): his three liquid probes a frame cost about a scanline through Fusion's
+ * ClipdataCheckCurrentAffectingAtPosition (measured). For a cell with no behaviour (mf clipdata.c, read) Fusion's answer
+ * is the room's alone: a liquid when the room has a background 0 and its damaging effect is water, lava, heat-and-lava
+ * or acid (1 to 4) and the point is at or below the effect line (gEffectYPosition); that is read here. Any other cell
+ * (water blocks, ladders, elevators) still goes through Fusion. What that routine also leaves in
+ * gCurrentAffectingClipdata is not left by this path: every reader of it in Fusion calls the routine first (mf
+ * ClipdataProcess, read). The tables are at the same places on the MARS bases (compared in the images). */
+extern const u16 sa_sClipdataTilemapBehaviorTypes[];
 static u32 liquid(s32 ysub, s32 xsub)
 {
     u32 h;
+#ifdef SOMA_PROF_NO_LIQUID          /* (spike only: the probes' cost, measured by leaving them out) */
+    return 0;
+#endif
     if (ysub < 0 || xsub < 0)
         return 0;
+#ifndef SOMA_MUT_COST_OLD
+    {
+        s32 w = *(volatile u16 *)(sa_gBackgroundsData + 0x1C), hb = *(volatile u16 *)(sa_gBackgroundsData + 0x1E);
+        u32 c, e;
+        if ((xsub >> 6) >= w || (ysub >> 6) >= hb)
+            return 0;                                   /* Fusion: out of the room, no hazard */
+        c = (*(const u16 *volatile *)(sa_gBackgroundsData + 0x18))[(ysub >> 6) * w + (xsub >> 6)];
+        c = c & 0x8000 ? sa_sClipdataTilemapBehaviorTypes[c & 0x7FFF]
+                       : (*(const u16 *volatile *)(sa_gTilemapAndClipPointers + 8))[c];
+        if (c == 0) {
+            e = *(volatile u8 *)(0x030000A4 + 0x14);    /* gCurrentRoomEntry.damagingEffect */
+            if (!*(volatile u8 *)(0x030000A4 + 1) || e == 0 || e > 4)  /* .bg0Prop */
+                return 0;
+            return *(volatile u16 *)0x03000044 <= (u32)ysub;           /* gEffectYPosition */
+        }
+    }
+#endif
     h = (u32)sa_ClipdataCheckCurrentAffectingAtPosition((u16)ysub, (u16)xsub) & 0xFF;
     return h == HZ_WATER || h == HZ_LAVA || h == HZ_ACID;
 }
@@ -1672,6 +1724,37 @@ u32 soma_breath_ok(void)
            && !sc_busy() && (S.move == 0 || (S.move == 1 && !row_solid(S.x >> 8, (S.y >> 8) - HEIGHT)));
 }
 
+#ifdef SOMA_PROF
+/* Round 4 (m8-soma-engine-r4.md 8), test images only (the spike tools/spikes/soma-mode/nova_lag.py builds with it): the
+ * scanlines (VCOUNT, 1232 cycles each) his update, its swing and its souls' step take, last and most, in lane E's
+ * round-3 reserve 0x030067F0-0x030067FB (the canary range of soma-bdcancel and soma-uppose: never in their images). */
+#define PROF ((volatile u8 *)0x030067F0)
+#define VCOUNT (*(volatile u16 *)0x04000006)
+static u32 prof_lines(u32 v0) { u32 v1 = VCOUNT; return (v1 + 228 - v0) % 228; }
+u32 soma_update_inner(void);
+#define PROF_MARK(i) (PROF[8 + (i)] = (u8)prof_lines(PROF[15]))   /* (+0xF: the update's first line) */
+u32 soma_update(void)
+{
+    u32 v0 = PROF[15] = (u8)VCOUNT, r = soma_update_inner(), n = prof_lines(v0);
+#ifdef SOMA_PROF_BURN               /* (spike only: the frame's margin, found by burning N more scanlines here) */
+    while (S.on && prof_lines(v0) < n + SOMA_PROF_BURN)
+        ;
+#endif
+    PROF[0] = (u8)n;
+    if (n > PROF[1])
+        PROF[1] = (u8)n;
+    return r;
+}
+#define soma_update soma_update_inner
+#define PROF_SWING() do { u32 pv0 = VCOUNT; swing_step(); PROF[2] = (u8)prof_lines(pv0); \
+                          if (PROF[2] > PROF[3]) PROF[3] = PROF[2]; } while (0)
+#define PROF_SOULS() do { u32 pv0 = VCOUNT; sc_souls_step(); PROF[4] = (u8)prof_lines(pv0); \
+                          if (PROF[4] > PROF[5]) PROF[5] = PROF[4]; } while (0)
+#else
+#define PROF_SWING() swing_step()
+#define PROF_SOULS() sc_souls_step()
+#define PROF_MARK(i) ((void)0)
+#endif
 u32 soma_update(void)
 {
     volatile struct SamusData *d = &sa_gSamusData;
@@ -1700,9 +1783,16 @@ u32 soma_update(void)
      * the frame began, which it reads from gSamusDataCopy; Samus's SamusCopyData fills that at the start of her
      * update and nothing filled it for him, so a stale copy from higher up the room cancelled every jump. As hers. */
     {
+        /* (round 4, m8-soma-engine-r4.md 8: a word at a time, the same bytes; both structs are word-aligned and
+         * sizeof(struct SamusData) is 0x2C) */
         u32 i;
+#ifndef SOMA_MUT_COST_OLD
+        for (i = 0; i < sizeof(struct SamusData) / 4; i++)
+            ((volatile u32 *)&sa_gSamusDataCopy)[i] = ((volatile u32 *)d)[i];
+#else
         for (i = 0; i < sizeof(struct SamusData); i++)
             ((volatile u8 *)&sa_gSamusDataCopy)[i] = ((volatile u8 *)d)[i];
+#endif
     }
 #endif
     { extern void soma_snd_frame(void); soma_snd_frame(); }   /* m4 sound (sound.c): delayed voices, his death sounds */
@@ -1814,6 +1904,7 @@ u32 soma_update(void)
     {
         /* soma-life: Samus's kit at the arrival and the room's own damage (heat, cold, lava, acid). A pose request
          * goes back to Fusion as SamusUpdate's would (mf SamusUpdatePhysics makes it through the pointer table). */
+        PROF_MARK(0);
         u32 req = soma_life_frame();
         if (req != SPOSE_NONE)
             return req;
@@ -1823,6 +1914,7 @@ u32 soma_update(void)
         return zaz_held(d);
 #endif
 
+    PROF_MARK(1);
     x = S.x;
     y = S.y;
 #ifndef SOMA_MUT_HATCH_LIFT     /* the soma-hatch check's deliberate breakage: the old lift through a shut hatch */
@@ -1962,6 +2054,7 @@ u32 soma_update(void)
     LAD.kind = 0;
 #endif
 
+    PROF_MARK(2);
     /* Horizontal intent. */
     if (S.knock) {
         S.move = 0;
@@ -2217,8 +2310,8 @@ u32 soma_update(void)
             }
         }
     }
-    swing_step();
-    sc_souls_step();
+    PROF_SWING();
+    PROF_SOULS();
     S.attack = W.t;
     PAN.dash = (u8)dash;
     if (dash && !pan_was) { extern void soma_snd(u32 ev); soma_snd(8); }  /* m8 38: Aria's 0x9A as his dash begins */
@@ -2229,6 +2322,7 @@ u32 soma_update(void)
         PAN.fast = 0;                   /* a walk, or slower than one: the run-out's 25 plays to its end */
     }
 
+    PROF_MARK(3);
     /* Horizontal move, then the side probes. stage 4: the move is by the velocity the frame before stored (pv), as
      * Aria moves (measured: the first frame of a walk sets the velocity and moves nothing); the velocity stored now
      * is put to rest when a wall is right ahead of it, so that walking into a wall reads as standing, as before. */
@@ -2289,6 +2383,7 @@ u32 soma_update(void)
         }
     }
 
+    PROF_MARK(4);
     /* Vertical: gravity, then floor or ceiling. y is the lowest air sub-pixel row of the feet; the floor is y + 1. */
     {
         s32 was = S.grounded, k, f;
@@ -2412,6 +2507,7 @@ u32 soma_update(void)
 #endif
 #endif
 placed:
+    PROF_MARK(5);
     /* m5: Aria's knockback in mid-air slows by 1/128 px a frame; from the landing frame on by 0.1875 px a frame, with
      * the landing's 28 + 6 frames without control (numbers.h). */
     if (S.knock == KNOCK_AIR) {
@@ -2672,14 +2768,28 @@ void soma_set_pose(u8 pose)
 
 void soma_velocity_position(void)
 {
+#ifdef SOMA_PROF                    /* round 4, test images only: Samus's own step's scanlines (+8) while she is the hero */
+    u32 v0 = VCOUNT;
+#endif
     if (!S.on || S.ride)
         sa_SamusUpdateVelocityPosition();
+#ifdef SOMA_PROF
+    if (!S.on)
+        PROF[8] = (u8)prof_lines(v0);
+#endif
 }
 
 void soma_check_collisions(void)
 {
+#ifdef SOMA_PROF                    /* and her collision step's (+9) */
+    u32 v0 = VCOUNT;
+#endif
     if (!S.on || S.ride)
         sa_SamusCheckCollisions();
+#ifdef SOMA_PROF
+    if (!S.on)
+        PROF[9] = (u8)prof_lines(v0);
+#endif
 }
 
 void soma_draw_distance(void)
