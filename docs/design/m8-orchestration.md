@@ -257,3 +257,12 @@ in round 3 (section 10). Models are chosen by section 11.
      of the first version's estimate (ASSUMED).
 
 The round-4 Readings the lead judges in play are listed in `00-lead-directives.md` ("after round 4").
+
+### 13.1 Round 5 as started (2026-11-19, night)
+
+The lead: "Start round 5". Five lanes started at once from `m1/crossing-prototype` at a5016ec, each a session in its
+own worktree: R (enemy elements), S (a Soma in the SA-X's place), O (red souls), O2 (blue and yellow souls, the dive
+kick's blocks) and B (bosses). E (engine), P (pickups, the walker, the logic) and I (integration) wait for a free slot
+(the app runs five sessions at once); they branch from `m1/crossing-prototype` as it is when they start. The lead's
+notes from playing round 4 go to the lane that owns the code as they come. Lane R publishes its interface in the shared
+notes (`lane-R-elements.md`) for O, O2, B and S; lane I merges R first.
