@@ -2245,3 +2245,75 @@ walls may hit a wave gate from behind, and lane O's list built from it, `m8-soma
   from its far side asks for one of them (and wherever else the seed's logic asks for the Wave Beam).
 - **Reading (to be confirmed):** a listed soul counts in the logic only once it is built on the station; until then
   the logic does not count it.
+
+## 2026-11-19: after round 4: the one-slot rooms, seeking souls, the dive kick's blocks, enemy resistances
+
+Given what round 4 left open, the lead answered:
+
+> * Stand aside the level up sign in those rooms
+> * Target any and all enemies and bosses
+> * Yes, breaks blocks but bounces, like candles in aria
+> * Will playtest
+>
+> Enemy Resistances by sector:
+>
+> Sector 1: Weak to Sword
+> Sector 2: Weak to Fire
+> Sector 3: Weak to Ice, Resist Fire
+> Sector 4: Weak to Thunder, Resist Fire and Ice
+> Sector 5: Weak to Fire, Resist Ice
+> Sector 6: Resist Dark, Weak to Holy
+> Main Deck:
+>
+> * Zombies weak to Sword and Holy
+> * Space Pirates weak to Dark and Holy
+>
+> Bosses:
+>
+> * Arachnus: Weak to Sword
+> * Zazabi: Same as sector
+> * BOX and XBOX: Weak to Thunder
+> * Serris: Same as sector
+> * Mega Core: Same as sector
+> * Yakuza: Weak to Fire, Weak to Holy, Resist Dark
+> * Nettori: Weak to Fire, Resist Ice
+> * Nightmare: Weak to Holy, Weak to Thunder, Resist Dark
+> * Ridley: Weak to Sword, Resist Fire
+> * SA-X: Weak to Ice
+> * Omega Metroid: Weak to Ice
+>
+> Poison is meaningless
+> Petrify weapons functions as Ice does (not logical). All enemies that Samus can freeze with ice missile are weak to it
+> Curse Element: Space Pirates and Kihunters weak to it
+
+Then, while round 5 was being planned:
+
+> I'm going to play round 4, start planning round 5 in the meantime
+
+> The petrify element, you already did Catoblepas and Cockatrice, but I forgot Milican's Sword. We'll leave it out of
+> the logic though because it can be tough to aim
+
+What this fixes:
+
+- **The rooms with one free sprite slot** (Main Deck room 35, Sector 3 room 19; `m8-soma-mode.md` 65.8): while a
+  canister stands there, the **LEVEL UP sign stands aside**. **Reading:** Shadow Knight and the element hit graphics
+  are not named, so they keep the slot as built; to be confirmed in play.
+- **The seeking souls** (the Ghost, the Tiny Devil and any other soul that seeks in Aria) may choose **any enemy and
+  any boss** on the station.
+- **The dive kick breaks blocks**, and he bounces off a block it breaks as he bounces off a candle in Aria. **Open:**
+  which of the station's blocks (asked; the lead went to play first).
+- **The Readings of round 4** (`m8-soma-mode.md` 65; Axe Armor's afterimages, water without Skula, the climbing look,
+  ledge attacks, no hit graphic while Shadow Knight is out, the pickup box's colours and pages, petrify read as either
+  soul, Left/Right on his soul page, the Wave Beam's souls counted once built) are judged by the lead in play.
+- **Enemies on the station have elements by sector**, with the Main Deck's zombies and Space Pirates, and the bosses,
+  as listed. **Sword** is Aria's slashing attribute (INFERRED: Aria's weapons' "Sword" kind; the round-5 lane reads
+  Aria's attribute bits to confirm). Weak and Resist take Aria's own effect on damage, measured in Aria first
+  (**Reading**). Rahab's ice sound and Mysteltain's holy sound are not played on an enemy that resists that element
+  (the lead's earlier "unless they resist"), and Slash's own hit effect now has weaknesses to show.
+- **Curse:** Space Pirates and Kihunters are weak to it. **Poison** has no effect on the station.
+- **Petrify:** Catoblepas and Cockatrice are his Ice Missiles already (2026-11-19, "his Ice Missiles are Catoblepas
+  and Cockatrice"). **Milican's Sword**, the petrify weapon, freezes as the Ice Missile does, and **the logic does not
+  count it** ("it can be tough to aim"). **Reading:** "weak to it" is the petrify element: a petrify hit freezes the
+  enemies Samus's Ice Missile freezes, and no others.
+- **Open (asked, not yet answered):** the bosses not on the list (the Charge, Wide and Wave Core-X, and any other)
+  and the Main Deck's other enemies: the sector's rule, or neutral.
