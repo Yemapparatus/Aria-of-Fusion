@@ -344,7 +344,10 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
    morning.
 7. **The Readings recorded tonight** (`00-lead-directives.md`, 2026-11-20): what turns Samus's shots away turns his
    attacks away; Rippers hurt only by Giant Ghost's body; Mandragora hits every enemy on the screen as a Power Bomb;
-   the dish and the doll draw the enemies that go for him; "finishing Round 5" merges it into m1.
+   the dish and the doll draw the enemies that go for him; "finishing Round 5" merges it into m1. And the back-dash
+   cancel: Aria cancels no red soul's throw with the back-dash (lane E measured the spear, Mandragora, the Merman and
+   the Skeleton), so lane E built the lead's own rule: a ground throw is cancelled on the swing's frames and the soul
+   flies on (`m8-soma-engine-r5.md` 7-14). Keep it?
 8. **The worktrees:** round 4's eight and round 5's eleven, kept until the lead says to remove them.
 
 ### 14.2 A charge beam equivalent for bosses: the options
