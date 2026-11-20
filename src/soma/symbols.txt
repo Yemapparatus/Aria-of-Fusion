@@ -280,3 +280,10 @@ soma_a_cag_sprite               0x082361A4  data   aria     # its sprite: frames
 soma_a_bg_sheet                 0x0825FB20  data   aria     # Big Golem, a 16-tile-wide sheet (after a 4-byte header at 0x0825FB1C, the soul sheets' form; SkillBigGolemUse loads it, read; round 5)
 soma_a_bg_palette               0x082664BC  data   aria     # its 16 colours (after a 4-byte header at 0x082664B8)
 soma_a_bg_sprite                0x082677B8  data   aria     # its sprite: frames +4 (0-19; 15-19 carry the punch's boxes), animations +12 (0 waiting, 71 frames; 1 the punch, 64)
+# ---- Lane O2c, round 5 (m8-soma-souls.md 27 on): the blue souls after lane O2b's ----
+soma_a_cs_sheet                 0x081E1974  data   aria     # Creaking Skull's neck, a 16-tile-wide sheet of 4 rows (after a 4-byte header at 0x081E1970; SkillCreakingSkullUse loads it, read)
+soma_a_cs_palette               0x0820B674  data   aria     # its 16 colours (after a 4-byte header at 0x0820B670)
+soma_a_cs_sprite                0x0823767C  data   aria     # its sprite: frames +4 (0 the head, two 32 x 32 parts; 1, 2 one each)
+soma_a_cs_records               0x080E1AA8  data   aria     # its scripts' records, 10 B: u16 frames, u16 the bite, u16 an angle for each neck piece (8 records)
+soma_a_cs_frames                0x080E1AF8  data   aria     # u8 the sprite frame of each neck piece by its index (sub_08030754)
+soma_a_cs_radii                 0x080E1AFC  data   aria     # s16 each neck piece's distance from the one before it, by its index (sub_08030754)

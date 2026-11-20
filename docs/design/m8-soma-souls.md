@@ -1819,7 +1819,7 @@ Built in round 5 on the drawer (sections 20-24): Witch, Bone Pillar, Cagnazzo, B
 Final Guard and Medusa Head (17, 18), Shadow Knight (9), Catoblepas (`m8-soma-mode.md` 61) and the round-2 souls, the
 blue souls left are, in canister order: **Creaking Skull** (14), **Persephone** (16), **Devil** (18) with Manticore (19)
 and Curly (20), **Sky Fish** (21), **Imp** (22), **Alastor** (23), **Death** (24). Section 19's table holds what O2
-measured of each. Creaking Skull stays out of the logic's Wave Beam count until it is built (lane P's rule).
+measured of each. Creaking Skull stays out of the logic's Wave Beam count until it is built (lane P's rule; built by lane O2c: section 27).
 
 How a next one goes on the drawer: three `symbols.txt` lines (sheet after its 4-byte header, colours after theirs,
 sprite), a `CD_GFX` row with the function giving its objects from its own state (`struct Cd` +0x16 on, 42 bytes; and
@@ -1879,6 +1879,84 @@ sounds on Aria's player 1 are refused the same way (not surveyed).
 - **Taken:** IWRAM 0x03006E00-0x03006E01 (Great Armor's count and the call it counts from). No patch site.
 - **Mutation** `nosongs` (`BLUES_MUT_NO_SONGS`), recorded failing: `soma-souls-bg` (2 problems: its two songs) and
   `soma-souls-blue` (4: Great Armor's, Alura Une's, Final Guard's, Medusa Head's).
+
+## 27. Built (round 5, lane O2c): Creaking Skull, its neck of bones and its bite (2026-11-20)
+
+Lane O2c continues the blue souls' lane (O2b, sections 20-26; its context ran out) and numbers its sections from 27.
+Canister 14's blue soul, the twelfth soul of his logical Wave Beam. Code `src/soma/blues.c` ("Creaking Skull", and
+the drawer's turned objects `cd_draw_rot`), one bit in `combat.c` (`BLUES_BUILT`), six symbols (`soma_a_cs_*`);
+check `soma-souls-cs` (`-mars-demo`). `tools/soma_logic.py` `WAVE_BUILT` now counts it (lane P's rule: a Wave Beam
+soul counts once built; its bite meets a gate's switch as every soul's box does, `combat.c` `blue_touch`).
+
+**Aria, read** (VERIFIED, `SkillCreakingSkullUse` 0x08030A24, its neck `sub_08030754`, its bite `sub_08030650`, the
+matrices `sub_0803E058`, `sub_0803E968`, `sub_0803E86C`, `sub_0803E8FC`): R calls it and R again deletes it with its
+pieces (record +5 = 2), +4 = 5 (1 MP every 12 frames). Called: sheet 0x081E1970, colours 0x0820B670, sprite 0x0823767C
+(frame 0 the head, two 32 x 32 parts; frames 1 and 2 one each), the guardians' base 40 and wait 30. Its main entity
+stands at his whole pixel and feet - 20 each frame and is not drawn; **its flip is the opposite of his at the call and
+is never set again**. Its scale +0x28 grows 0x1000 a frame from the call (0x10000 on frame 15, state 2 on 16). It runs
+**scripts of records** (0x080E1AA8 on, 8 records of 10 B: u16 frames, u16 the bite, u16 an angle per neck piece): the
+waiting script (records 0, 1) and the attacking one (0, 2, 3, 4, 5, 6, 7, 0), chosen on the first frame his weapon's
+attack entity exists while +0xC allows it (+0xC is set each time the waiting script begins); **the attacking script
+starts at the record index the waiting one had reached** (+0xB is not reset); after a script's last record two frames
+pass before the waiting script loads its first. Song 0x9B as the attacking script's record 3 ends. Three neck pieces
+(indices 0-2, sprite frames 2, 1, 0 by the table 0x080E1AF8): on a record's first frame each takes the step
+`(s16)(angle - its angle) / frames` and adds it each frame (records follow each other before its snap to the target
+runs, so the rounding is kept); each is placed from the piece before it (the first at the main) by its radius
+(0x080E1AFC: 0, 24, 30) times the scale, along that piece's angle - 0x8000 (or minus it when flipped), and drawn turned
+by its own angle (negated when flipped) with an OAM matrix of its own: `(cos, sin; -sin, cos) / scale` in Aria's 8.8
+arithmetic, its first row negated when flipped. A fourth entity is the bite, undrawn: while the record's bite is set
+(records 5 and 6: 18 frames), 48 and 16 px by turns (48 first) beyond the head along the head's direction, a 32 x 32
+box of kind 6 (a guardian's hit).
+
+**Aria, measured** (VERIFIED, `blue_soul.py 14 --plan "R:3,none:40,B:3,none:150" --tag S` facing left and
+`--plan "RIGHT:2,none:10,R:3,none:30,LEFT:2,none:30,R:3,none:20" --tag T` facing right then turning; the castle's
+00-00; `build/soma-combat/blue-14S/`, `blue-14T/`; the spike now records every matrix the new entries name): a model of
+the reading above (the check's `Model`) gives Aria's three angles, three places and the bite's place on every frame of
+both runs (196 and 64 frames, to the spike's 1/100 px), the bite live on frames 99-116 after B on 43, MP down every 12
+frames from the press. Facing left the neck reaches **in front of him** (section 19's "behind him" read it unmirrored);
+called facing right it reaches right and **stays there when he turns** (T: LEFT on frame 45, the pieces still to his
+right). R again: the main and every piece gone on that frame. The OAM matrices are the reading's on every frame of both
+runs; the entries' places (each part's middle the floor of the piece's 16.16 place plus the forward matrix times the
+part's middle) match on every full-size frame and on 42 of 51 growing frames (a part 1 px off on the 9 others:
+the drawing routine Aria reaches through 0x03004560 was not read).
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- R calls it, R again: gone at once; MP on frames 11, 23, 35. Its state, record index and count, scale, the three
+  angles and the places of the pieces about the first one equal the model's step by step from the call, through the
+  waiting script (W, 40 frames: the room's sprite held at the head, no hit) and an attack (A: B, from the record index
+  reached), 271 steps; the bite live on 18 steps; 0x9B once as record 3 ends. Called facing right (R step): the model
+  mirrored for 40 steps, and its side kept after he turns left.
+- **Drawing (the drawer's turned objects):** each piece is a `CD_ROT` object: its 16.16 place (the first piece's at
+  his place when drawn, as the drawer's other companions), its angle and a matrix. Each 32 x 32 part is drawn as its
+  two 32 x 16 halves (the slot's layout, section 20), **affine double size** so that no turn clips them, each half's
+  middle at the floor of the piece's place plus Aria's forward matrix times the half's middle (mirrored, x negated):
+  the check compares every entry of its row on frames 2-70 with that, and each piece's hardware matrix with Aria's for
+  its angle and scale. Aria clips its square parts at their corners when turned; the halves do not (a picture
+  difference). Its four cells (eight halves) fill all 64 tiles of the slot; tiles the sheet's, its row Aria's colours.
+- **Matrices:** the head's is 25 (the companions' own); the two other pieces take the matrices of the two highest
+  Fusion sprite slots that hold no sprite that frame (Fusion turns a sprite with its own slot's matrix, `mf`
+  `sprite.c` `SpriteDraw`; slots 0-16 only in Main Deck room 13, where lane S's mirror uses 17-23). No free slot: that
+  piece is not drawn (INFERRED rare: a room with 23 sprites). ASSUMED: no sprite is made after the soul's drawing and
+  drawn turned in the same frame (one frame's wrong picture at worst).
+- The bite's box through `sc_blue_box` (base 40, a sprite once every 31 frames), with lane R's rule and Creaking
+  Skull's elements (`elements.c` `BLUE_EL[14]`: none, read by lane R): the room's sprite held at the head was hit once
+  per attack for `E.rule((40 + 5 x (INT >> 1)), none)` / 10.
+- Not built: the bite's place uses his place as the frame's step reads it, before his own move of the frame (one frame
+  behind while he walks; its picture is not). Aria's growing frames' 1 px differences (above).
+- **Taken:** `struct Cs` at 0x03006C16-0x03006C37 (in O2's range, the companion's own state); `struct CsPos` at
+  IWRAM 0x03006E04-0x03006E23 (the lane's second range, after Great Armor's two bytes): the pieces' and the bite's
+  16.16 places. The drawer's slot (all 64 tiles) and row; OAM matrix 25 and, while it is drawn, the matrices of two
+  empty Fusion sprite slots. No patch site.
+- **Mutations** (`SOMA_CS_MUTATE`), each recorded failing (`build/mut-cs-<name>/`): `none` (`BLUES_MUT_NONE`, 11
+  problems), `idle` (`BLUES_MUT_CS_IDLE`: it never attacks; 4), `harmless` (`BLUES_MUT_CS_HARMLESS`: the bite hurts
+  nothing; 2), `nosongs` (`BLUES_MUT_NO_SONGS`; 1: no 0x9B).
+- Frame time: the drawer's frame with no companion out gained nothing measurable; `soma-boss-charge`, `soma-swing`,
+  `soma-cost` and every companion check passed on both bases after this change (VERIFIED, one run of 19 checks).
+
+**Merged first** (round 5's integration, 4870095): every blue soul's song goes through lane I's `soma_snd_song` (its
+own Aria player's group), not `soma_snd_menu` (lane E's menu group 5 since 17b83b1); this lane had found the same
+and took lane I's version.
 
 ## 40. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
 
