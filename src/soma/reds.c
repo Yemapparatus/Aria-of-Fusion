@@ -871,6 +871,11 @@ static void crow_step(u32 k, volatile struct Spear *sp)
 #define th_song(id) soma_snd_soul(id, 0)
 #endif
 #define TH_VY(v) ((s32)(s16)((u32)(v) & 0xFFFF))
+extern void sight_soul(u32 bit, s32 x, s32 y);           /* Lane O, round 6 (sight.c): what the enemies see */
+#define SG_DRAW 1
+#define SG_HIDE 2
+#define SG_STOP 4
+#define SG_NEG 8
 #define TH_D(v) ((u32)(v) >> 16 & 0xFF)
 #define TH_ST(v) ((u32)(v) >> 24 & 7)
 #define TH_STOP (1u << 27)
@@ -1056,6 +1061,10 @@ static void th_step(u32 k, volatile struct Spear *sp)
     }
     if (st != 3 && off_screen(cx, cy, TH_MARGIN))
         st = 3;
+    /* Lane O, round 6 (sight.c, m8-soma-souls.md 41.1): the Waiter Skeleton's dish (the variant that rests, flag
+     * 0x400) draws the chosen sprites while it is out: its place, at the floor its rest probe stands on */
+    if ((fl & 0x400) && st != 3 && !OWN)
+        sight_soul(SG_DRAW, cx, cy + (s16)rd16(soma_a_th_probe_rest + 4) + 1);
     sp->vy = (s32)(((u32)(vy >> 2) & 0xFFFF) | d << 16 | st << 24 | stop | back);
 }
 
@@ -3734,6 +3743,8 @@ static void nem_step(u32 k, volatile struct Spear *sp)
     }
     r = n + 1u > NEM_RISE ? NEM_RISE : n + 1u;
     o4_follow(sp, NEM_UP + (s32)r);
+    if (!OWN)
+        sight_soul(SG_HIDE, 0, 0);                  /* Lane O, round 6 (sight.c, 41.2): the enemies lose him */
     sp->vy = (s32)o4_pack(0, d, st, 0);
 }
 
@@ -3831,6 +3842,9 @@ static void chr_step(u32 k, volatile struct Spear *sp)
     sp->drawn = 1;
     o4_follow(sp, CHR_UP);
     t = n < CHR_STOP ? CHR_STOP - n : 0;            /* Aria's 0x4BE before this frame's count */
+    if (!OWN)                                       /* Lane O, round 6 (sight.c, 41.3): the stop while Aria's count
+                                                     * runs, the negative while the clock is out */
+        sight_soul((st == 1 && t ? SG_STOP : 0) | SG_NEG, 0, 0);
     if (st == 1) {
         if (s < 16)
             s++;
@@ -4255,6 +4269,8 @@ static void kd_step(u32 k, volatile struct Spear *sp)
         sp->on = 0;
         return;
     }
+    if (!OWN)
+        sight_soul(SG_DRAW, sp->x >> 10, sp->y >> 10);   /* Lane O, round 6 (sight.c, 41.1): it draws the enemies */
     sp->vy = (s32)(o4_pack(vy, d, st, 0) | fl);
 }
 
