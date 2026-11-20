@@ -2070,6 +2070,83 @@ not met in 125 frames: try with a swing and with an enemy, `--arrival`), and bui
 do. Their elements are in lane R's `BLUE_EL` (Imp Slash and Dark and Alastor Slash, read; Death Slash, measured). IWRAM left for them: `struct Cd` +0x16..+0x3F (one
 companion at a time) and 0x03006E24-0x03006E3F.
 
+## 32. Built (round 5, lane O2d): Imp, the familiar that flies at enemies (2026-11-20)
+
+Lane O2d continues the blue souls' lane after lane O2c (sections 27-31) and numbers its sections 32 on (Imp 32,
+Alastor 33, Death 34). Canister 21's blue soul (`m8-soma-pickups.md`: Sector 5 room 22). Code `src/soma/blues.c`
+("the familiars" and "Imp"), `combat.c` `sc_blue_target` and one bit in `BLUES_BUILT`, three symbols
+(`soma_a_imp_sheet`, `_palette`, `_sprite`); check `soma-souls-imp` (`-mars-demo`); the model
+`tools/emu_checks/_familiar.py`; spike `tools/spikes/soma-souls/familiar_model.py`.
+
+**Aria, read** (VERIFIED, `SkillImpUse` 0x080310AC and what it calls: `sub_0806CD38`, `sub_0806CD78` (the player's
+16.16 place), `sub_0806E43C` (a move toward a point), `sub_0806E3F8` (a distance), `sub_0806D3D8` (a move by speed),
+`sub_0802D484` (the nearest tracked enemy), `sub_0802E1D0` (the frame's box), `sub_0802DF2C` (the upkeep), `sub_08068CDC`):
+R calls it and R again sends it away (record +5 = 2), +4 = 3 (1 MP every 20 frames). Called: song 0x19E, sheet
+0x081E317C, colours 0x0820B6DC, sprite 0x08237AC4, animation 0 looped (frames 2, 3, 4 three times, then 5: 61 frames;
+frames 2-5 each carry a box), the guardians' base 15 (`gEwramData + 0x131C2`), elements 0x11 (`+0x131C4`: Slash and
+Dark), wait 60 (`sub_08042A54(2, 0x3C)`); it starts at his whole pixel and feet - 16 with his flip, rising 0.25 px.
+Its home is his 16.16 place 40 px up. States:
+
+- 2 (home): by chance (`RandomNumberGenerator & 0xFF` = 0) state 4; else a move toward home by its whole-pixel distance
+  (the BIOS's `Sqrt` of the whole-pixel differences) << 16 >> 5 along the BIOS's `ArcTan2` of the whole-pixel difference
+  (x += (speed >> 8) (cos >> 8), y += (speed >> 8) (sin >> 8), Aria's sine), its flip set while that move is not
+  leftward; that speed 0x7FFF or less: state 3.
+- 3 (hover): by chance (`& 0xFF` 1 or less) state 4; else +0xD + 1 and a move of (sin(+0xD << 8) / 4, sin((+0xD << 9) +
+  0xC000) / 4): a figure of eight about 20 px wide and 10 high; more than 48 whole pixels from home: state 2.
+- 4 (seek): the nearest of Aria's four tracked enemies (`gEwramData + 0x13194`, the squared whole-pixel distance; a lock
+  at `+ 0x13220` first): none, state 2 and +0xD 128; one, a point 16 + (chance & 7) px over its origin, state 5 at once.
+- 5 (at it): +0xD - 1 (it chases as long as the hover's count it had), and state 2 when the enemy has no health (+0x34)
+  or +0xD is 0; else a move toward the point by 1/16 of the distance, its flip by the move; under 0x4000: state 2.
+- 6 (sent away: R or MP gone; the upkeep is not run in it): 16 frames where it is, not animated, drawn every other
+  frame (+0xF 1), its box still live; then deleted.
+
+Its box is its frame's (`sub_0802E1D0`: set at each change of frame; frames 2-5 all carry one), mirrored with its flip,
+a guardian's hit (kind 6) in every state. Its pictures face left (flip 0x40 draws it facing right).
+
+**Aria, measured** (VERIFIED, `blue_soul.py 22 --plan "R:3,none:300,R:3,none:20" --tag M`, the castle's room of arrival
+0x8002 facing left, no enemy; `--dir RIGHT --walk 120 --settle 160 --late --plan "R:3,none:300" --tag Z`, the next room
+right facing right with its two zombies; `build/soma-combat/blue-22M/`, `blue-22Z/`; the spike now records the
+entities' 16.16 places, +0x1C, +0x30, +0x34 and chosen memory each frame, and can write the soul after the walk):
+on the press frame state 2 at his whole pixel and feet - 16.25, the base 15 and elements 0x11 set; home in 14 frames,
+then the hover; MP down on frames 19, 39, 59 ...; a seek with no enemy on frames 187 and 246 (state 2, +0xD 128 the
+frame after); in the zombies' room seeks on frames 27, 158 and 270: chases of 11 frames (+0xD ran out), 17 frames (the
+zombie's HP 18 to -6: it died) and 21 frames (the other zombie, killed); R again: state 6, +0xD 15 to 0 on 16 frames,
+its entries on every other frame, gone on the 17th. **The model** (`_familiar.py`, the reading above with the BIOS's
+ArcTan2 as the emulator computes it) **equals Aria's state, +0xD, 16.16 place and flip on every one of 604 steps of the
+two runs** (`familiar_model.py imp`, 0 differ; Aria's chance taken from its next state, the target's place from the
+frame before: the zombies run after it).
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo):
+
+- R calls it, R again sends it away; 1 MP every 20 frames (MP fell on frames 19, 39, 59, 79); song 0x19E on the press
+  frame (`sound.c`'s count).
+- **Every step is the model's**: its state, +0xD, 16.16 place, flip and frame (animation 0 at its count) equal the
+  model's step from the frame before on all 100 frames with no enemy on the screen and all 70 of a chase, the station's
+  chance computed as `blues.c` computes it (soma.c's frame count hashed, `reds.c`'s chance), the targets
+  `combat.c sc_blue_target`'s: every sprite on the screen a blue soul hurts (not hidden, has health, not immune, a
+  weakness to any of Samus's weapons or a boss part), their origin (Fusion's sprite place) the point's base.
+- Drawn by the drawer at its whole pixel (mirrored with its flip): its entries on frames 2-100 its frame's parts, tiles
+  the sheet's cells, its row Aria's colours; its four frames' cells take 18 of the slot's 64 tiles.
+- A chase (C: the room's sprite held 64 px in front of him, a seek forced by writing state 4 and +0xD 60): it chose the
+  sprite, flew at it, and its box hit it once in 70 frames (base 15, a sprite once every 61 frames) for
+  `E.rule(15 + (INT >> 1), 0x11, ...) / 10`, lane R's rule with Imp's elements (`elements.c` `BLUE_EL[22]` Slash and
+  Dark, now measured).
+- R again: state 6 for 16 frames, its place and frame kept, drawn on the first and every other frame, then gone.
+- **Taken:** IWRAM 0x03006C16-0x03006C17 (the familiar's state and +0xD, `struct Cd` +0x16, +0x17), `struct Im` at
+  0x03006C18-0x03006C2F (word-aligned: its 16.16 place and move, its count, frame, flip, the call it counts from, its
+  target, the point's height, two diagnostic counts); the drawer's slot (18 of its 64 tiles) and row. No OAM matrix, no
+  patch site.
+- **Mutations** (`SOMA_IMP_MUTATE`), each recorded failing (`build/mut-imp-<name>/`): `none` (`BLUES_MUT_NONE`, 16
+  problems), `blind` (`BLUES_MUT_FAM_BLIND`: no target is chosen; 5), `harmless` (`BLUES_MUT_FAM_HARMLESS`: the box hurts
+  nothing; 2), `noblink` (`BLUES_MUT_IM_NOBLINK`: drawn every frame as it goes; 1), `nosongs` (`BLUES_MUT_NO_SONGS`; 1).
+- Frame time: `soma-boss-charge`, `soma-swing`, `soma-cost` (both bases where they have them) and the companions'
+  checks passed after it (VERIFIED, one run of ten checks). It adds nothing to a frame with no companion out.
+
+Not built: Aria's lock (`gEwramData + 0x13220`, an enemy the game itself asks the souls to strike first; nothing on the
+station sets one). **Reading** (marked for the lead): the Imp chases and hurts every sprite a blue soul hurts, bosses'
+parts too (the lead's 2026-11-19 rule for the blue souls); Aria chooses among the four enemies it tracks, the station
+among all on the screen.
+
 ## 40. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
 
 (Section 15 on lane O3's branch, `worktree-agent-af455b2e2b3dbbe80`; lane O2's 15-19 and the blue souls' lane's 20 on

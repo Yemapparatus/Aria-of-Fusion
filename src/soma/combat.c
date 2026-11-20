@@ -219,7 +219,8 @@ extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' 
 #define SOUL_MEDUSA_HEAD 15
 /* Lane O2, round 5 (blues.c, m8-soma-souls.md 20 on): the blue souls whose companions blues.c runs, bit n for Aria's
  * equipped byte n (blues.c BLUES_BUILT says the same): Witch (5), Bone Pillar (10), Cagnazzo (11), Big Golem (12) */
-#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12 | 1u << 14 | 1u << 16) /* 14, 16: lane O2c's */
+#define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12 | 1u << 14 | 1u << 16 /* 14, 16: lane O2c's */ \
+                     | 1u << 22 /* Imp: lane O2d's */)
 /* guard_step's own souls, the same bits: those it runs, and of them the held ones */
 #define HELD_SOULS (1u << SOUL_BLACK_PANTHER | 1u << SOUL_FLYING_ARMOR | 1u << SOUL_GREAT_ARMOR | 1u << SOUL_ALURA_UNE \
                     | 1u << SOUL_FINAL_GUARD | 1u << SOUL_MEDUSA_HEAD)
@@ -1357,6 +1358,22 @@ u32 sc_red_target(u32 i)
     if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY))
         return 0;
     return (sa_ProjectileGetSpriteWeakness((u8)i) & red_weak() & 0xFF) || boss_any_weapon(i);
+}
+
+/* Lane O2d, round 5 (blues.c: Imp, Alastor and Death's sickles, m8-soma-souls.md 32-34): Fusion sprite slot i is one a
+ * blue soul's familiar may choose (Aria's four tracked enemies, cvaos sub_0802D484): sc_red_target's test with the
+ * blue souls' rule (blue_touch: any weakness to a weapon of Samus's, a boss part on its own scale). */
+u32 sc_blue_target(u32 i)
+{
+    volatile u8 *s = sa_gSpriteData + i * 0x38;
+    u16 st = *(volatile u16 *)s;
+    if (i >= 24 || !(st & 1) || !(st & SPRITE_STATUS_ONSCREEN)
+        || (st & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES)) || *(volatile u16 *)(s + 0x14) == 0
+        || (s[0x34] & ((1 << 3) | (1 << 6))))
+        return 0;
+    if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY))
+        return 0;
+    return (sa_ProjectileGetSpriteWeakness((u8)i) & WEAK_ANY) || boss_any_weapon(i);
 }
 
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does

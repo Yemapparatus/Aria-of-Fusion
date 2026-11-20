@@ -45,6 +45,9 @@ def main():
     ap.add_argument("--inv", type=lambda s: int(s, 0), default=None, help="the blue inventory's offset, if not +0xF8")
     ap.add_argument("--red", type=int, default=None, help="a red soul's equipped byte, owned and equipped too")
     ap.add_argument("--allo", default="", help="frames to keep every OAM entry (with its index) at")
+    ap.add_argument("--settle", type=int, default=30, help="(lane O2d) frames still after the walk")
+    ap.add_argument("--late", action="store_true", help="(lane O2d) the soul and MP written again after the walk")
+    ap.add_argument("--mem", default="", help="(lane O2d) ADDR:LEN,... of memory to keep each frame (hex)")
     a = ap.parse_args()
     lab = L.Lab("blue-%d%s" % (a.index, a.tag), None, variant="lab-spear")
     t = lab.t
@@ -66,7 +69,12 @@ def main():
         t.keys(a.dir)
         t.run(a.walk)
         t.keys("none")
-        t.run(30)
+        t.run(a.settle)
+        if a.late:
+            t.write(inv + (i - 1) // 2, 8, t.read(inv + (i - 1) // 2, 8) | (1 << (4 * ((i - 1) & 1))))
+            t.write(A_BLUE, 8, i)
+            t.write(L.A_MP, 16, a.mp)
+            t.run(2)
         r0 = lab.aria_row()
         before = {e[0] for e in r0["ents"]}
         out["before"] = {"x": r0["x"], "y": r0["y"], "mp": r0["mp"], "slots": sorted(before)}
@@ -93,6 +101,14 @@ def main():
                                         "f72": b[0x72], "slot73": b[0x73], "e20": b[0x20] | b[0x21] << 8,
                                         "e28": int.from_bytes(b[0x28:0x2C], "little", signed=True),
                                         "e2c": int.from_bytes(b[0x2C:0x30], "little", signed=True),
+                                        # (lane O2d) the familiars' and sickles' fields: speed +0x1C, target +0x30,
+                                        # heading or offset +0x34, the parent +0x14
+                                        "e1c": int.from_bytes(b[0x1C:0x20], "little", signed=True),
+                                        "e30": int.from_bytes(b[0x30:0x34], "little"),
+                                        "e34": int.from_bytes(b[0x34:0x38], "little", signed=True),
+                                        "e14": int.from_bytes(b[0x14:0x18], "little"),
+                                        "x16": int.from_bytes(b[0x40:0x44], "little", signed=True),
+                                        "y16": int.from_bytes(b[0x44:0x48], "little", signed=True),
                                         "box": [int.from_bytes(hb[j:j + 1], "little", signed=(j < 2))
                                                 for j in range(4)] if hb else None, "boxraw": hb.hex()})
                 raw = t.mem(0x07000000, 1024)
@@ -103,6 +119,9 @@ def main():
                 row["mtx"] = {m: [int.from_bytes(raw[(m * 4 + j) * 8 + 6:(m * 4 + j) * 8 + 8], "little", signed=True)
                                   for j in range(4)]
                               for m in sorted({(o["a1"] >> 9) & 31 for o in row["oam"] if o["a0"] & 0x100})}
+                for m in [x for x in a.mem.split(",") if x]:
+                    ad, ln = m.split(":")
+                    row.setdefault("mem", {})[ad] = t.mem(int(ad, 16), int(ln, 16)).hex()
                 if f in allo:
                     row["allo"] = oam
                 out["track"].append(row)
