@@ -867,6 +867,10 @@ Panther, Flying Armor, Giant Bat and Giant Ghost).
 
 ## 25. Built: Mandragora's soul on the station, breaking Power Bomb and bomb blocks (2026-11-17)
 
+**Later (2026-11-20, lane O3, `m8-soma-souls.md` 40.1):** it costs 50 MP (the lead), and it ends in Fusion's own
+Power Bomb explosion, which hits every sprite on the screen by Fusion's rule; the scream's block pass takes only the
+cells an action can change. The text below is the first build's.
+
 The third gate soul (section 4: "Power Bomb blocks: Mandragora Soul"; decision 5: it breaks bomb blocks too, as a
 power bomb does). `src/soma/combat.c` (`mandragora_step`), spike `tools/spikes/soma-mode/mandragora.py`, check
 `soma-mandragora` and `soma-mandragora-mars-demo`.

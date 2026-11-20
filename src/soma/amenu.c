@@ -88,7 +88,7 @@ extern const u8 soma_am_page_main[], soma_am_page_soul[], soma_am_page_equip[], 
     soma_am_page_abil[];                                                   /* BG1 page maps */
 extern const u8 soma_am_font_l[], soma_am_font_lw[], soma_am_font_s[], soma_am_font_sw[];
 extern const u8 soma_am_blue_souls[];       /* 12 B a blue soul: +4 its MP use */
-extern const u8 sa_aria_red_souls[];        /* 16 B a red soul: +6 s16 its MP use */
+extern u32 sc_red_cost(u32 soul);           /* combat.c: a red soul's MP use (its record's +6; Lane O3) */
 extern const u8 sa_aria_weapons[];          /* 28 B: +0xA ATK, +0xB DEF, +0xC four stat bonuses */
 extern const u8 soma_a_armour[];            /* 20 B, the same fields */
 extern const u8 soma_a_items[];             /* 16 B: +8 type, +0xA amount */
@@ -811,7 +811,7 @@ static void draw_soul(void)
     blank(1, 17, 4);
     blank(1, 18, 4);
     if (e != NONE && AM.slot == 0) {
-        mp = (u32)(sa_aria_red_souls[16 * e + 6] | sa_aria_red_souls[16 * e + 7] << 8);
+        mp = sc_red_cost(e);                    /* combat.c (Lane O3): its record's, Mandragora's 50 */
         num(4, 16, mp, 3, 3, 0);
         cells(1, 17, 0x3AB, 4, 3);
     } else if (e != NONE && AM.slot == 1) {

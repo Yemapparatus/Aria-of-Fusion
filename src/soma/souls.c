@@ -174,6 +174,7 @@ struct Spear {              /* combat.c struct Spear, 0x18 bytes */
 #define SO_BONE 0x11
 #define SO_MERMAN 0x12
 #define SO_COCK 0x13                                     /* m8-soma-mode.md 61: Cockatrice's beam */
+#define SND_COCK 0xCD                                    /* Lane O3 (40.3): its looped song, played for its life */
 #define SO_R4 0x14                                       /* round 4: reds.c's kinds (m8-soma-souls.md 7) */
 #define THROW_BONE 3                                     /* the thrower's variant the Skeleton's record names (+0xE) */
 #define BAT_GFX 3                                        /* SkillBatUse loads soul graphics entry 3 (its +0x24, read) */
@@ -312,6 +313,11 @@ void souls_red_begin(volatile struct Spear *sp, u32 soul, s32 hx, s32 hy)
     {
         extern void soma_snd_soul(u32 id, u32 later);
         u32 id = kind == SO_BAT ? 0xE2 : kind == SO_MERMAN ? 0xED : kind == SO_BONE ? rd16(variant(THROW_BONE) + 0x10) : 0;
+#ifndef REDS_MUT_TH_SONGS       /* Lane O3 (m8-soma-souls.md 40.3): Cockatrice's looped 0xCD (cvaos SkillCockatriceUse:
+                                 * sub_08013D60(0xCD) as it sets itself up; stopped as it goes, cock_step) */
+        if (kind == SO_COCK)
+            id = SND_COCK;
+#endif
         if (id)
             soma_snd_soul(id, 1);
     }
@@ -674,7 +680,7 @@ const u16 *souls_red_palette(u32 soul)
  *    along the beam) turned by Aria's matrix for the angle and squashed across by s = sin((32 - age) x 1/64 turn) (thin,
  *    thick, thin again); the station's entries are 32 x 16 (the two drawn rows) with the double-size flag at the same
  *    centre and Aria's own matrix: the same pixels. An eye (animation 0 of the entry's sprite) at the beam's whole
- *    pixel. Not built: its sound (Aria's 0xCD, played for the beam's life).
+ *    pixel. Its sound, Aria's looped 0xCD for the beam's life: Lane O3 (m8-soma-souls.md 40.3).
  *  - Catoblepas (blue, held: its record's +5 is 1, +4 15: 1 MP every 4 frames): while R is held on the ground (not in
  *    the air, a swing, a slide or a back-dash; from a crouch he stands) he breathes: no walk, turn, jump, crouch, swing
  *    or throw, Aria's animation 53, and every 5 frames from the first a cloud is made 16 px in front of him and 28 px
@@ -789,6 +795,8 @@ static void cock_step(u32 k, volatile struct Spear *sp)
 {
     s32 a, ax, ay, n, ox, oy, l, t;
     if (sp->drawn && ++sp->age >= COCK_LIFE) {
+        extern void soma_snd_soul_stop(u32 id);
+        soma_snd_soul_stop(SND_COCK);               /* Lane O3: its looped song ends with it (cvaos sub_08013E18) */
         sp->on = 0;
         return;
     }

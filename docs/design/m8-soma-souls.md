@@ -1321,7 +1321,7 @@ also picks its frame; the Skull Archer's arrow 0xC8 as it is loosed (`sub_08028B
 0xDB as it begins. VERIFIED by `soma-reds5` S on both bases (the song started last on the frame after each throw is the
 one read; the arrow's on frame 53); mutation `silent4` (`SOMA_SND_MUT_REDS4`). **Not built:** the thrower's blast
 (0xD7), boulder break (0xD3) and bounce (0x11B) songs; the Killer Fish's in water (its swim is not built); Cockatrice's
-looped beam song.
+looped beam song (all but the fish's built in 40.3).
 
 ### 14.10 Lightning Doll and Valkyrie (built)
 
@@ -1563,3 +1563,231 @@ generic companion drawer (the knight's `sk_pieces` and its VBlank copy, made per
 sprite addresses) is the next piece of work, then the companions one by one. RAM: `struct O2` is full; the coordinating
 session gave lane O2 IWRAM 0x03006C00-0x03006C3F for them (the shared notes' `r5-ram.md`; `m3-heroes.md` 6), not used
 yet. Lane P's 0x03006520-0x0300653F and lane W's 0x030067A8-0x030067BF, proposed first, are not to be taken.
+
+## 40. Round 5, lane O3 (2026-11-20): the lead's notes for the red souls, then part 2
+
+(Section 15 on lane O3's branch, `worktree-agent-af455b2e2b3dbbe80`; lane O2's 15-19 and the blue souls' lane's 20 on
+had the numbers, so round 5's integration made it 40, `m8-soma-mode.md` 67.6. Lane O's line of round 5 is 14 and 40.)
+
+Lane O3 continues lane O (section 14; its session ran out of context) on the lead's notes of 2026-11-20
+(`00-lead-directives.md`, "the lead's notes from playing round 4"), then part 2 in 14.12's order. Code in
+`src/soma/combat.c`, `reds.c`, `souls.c`; check `soma-reds5b` (`tools/emu_checks/soma_reds5b.py`, and `-mars-demo`),
+in the session `soma-reds5` uses (Sector 1 room 21, the ground Zebesian of sprite slot 1 kept where a part says).
+
+### 40.1 Mandragora: 50 MP, Fusion's Power Bomb explosion at its end, every sprite on the screen (built)
+
+The lead: "Mandragora should have the power bomb explosion animation to finish it, and it should hit the entire
+screen", "Mandragora is too expensive, make it cost 50MP instead". Lane E owns "usable while crouched" (its branch);
+nothing of the crouch is touched here.
+
+- **Its cost** is 50 MP, its record's 110 overridden in one place, `combat.c` `sc_red_cost`, which the throw and his
+  menu's MP box (`amenu.c`) both read (VERIFIED: `soma-mandragora`, MP 200 to 150; `soma-reds5b` P).
+- **Fusion's Power Bomb blast, read** (`ref/mf` `power_bomb_explosion.c`, `haze.c`, `projectile.c`
+  `ProjectileCheckHittingSprite` and `ProjectilePowerBombHitSprite`, `block.c`): `PowerBombExplosionStart(x, y,
+  owner)` (vanilla 0x080683B4; no MARS source names it or `CurrPowerBomb`'s explosion code, VERIFIED by search, and
+  the checks pass on the MARS demo base) begins the explosion when none is going: Fusion's haze (an ellipse growing 3
+  a frame to 159, then shrinking), the BG tint and white backdrop, the screen shake and sound 0xE0. Its box
+  (`gCurrentPowerBomb` +8..+F, set in `RoomUpdate` after the sprites' turn) is the ellipse's: 0.95 x 8 x the
+  semi-minor axis across and 4 x down, so 302 x 151 px each way at its largest, more than the screen from anywhere on
+  it. Each frame its box's edges go through `BlockApplyClipdataAction` with `CAA_POWER_BOMB`. Every sprite whose box
+  touches it (it exists, is not hidden, does not ignore projectiles, has health, has no stun bit 7) is hit once: 50
+  when weak to a power bomb, else a flash of 2; each one hit gets bit 7 of its flash timer (the stun), which is
+  cleared on every sprite when a power bomb is laid (`ProjectilePowerBombInit`), never at the blast's end; an X
+  parasite touched is stunned and pulled to the centre as it shrinks. That check runs only while Samus's kit holds
+  power bombs (`gEquipment.weaponsStatus` bit 5). No pause while it goes (`ProcessPauseButtonPress`), so none of his
+  menu either.
+- **On the station** (`combat.c` `md_blast_begin`, `md_blast_step`; VERIFIED by `soma-mandragora` and `soma-reds5b` P
+  on both bases): as its picture goes (frame 70, Aria's) Fusion's own explosion starts at the Mandragora's place
+  (owner Samus's), unless one is already going; the slot stays, kind 5 (`MD_BLAST`), drawing nothing, until Fusion's
+  explosion has ended (seen the frame after), so one Mandragora and its blast at a time, as Fusion has one explosion
+  at a time (**a Reading**: UP+B while the blast goes does nothing). Its picture, sound, shake and blocks are Fusion's
+  own (the block outside the scream's box breaks; the haze values 8 and 9 seen). **His hits by Fusion's rule (a
+  Reading of "hit the entire screen")**: each frame from its first, over the box Fusion's check reads, the scream's
+  worth (Fusion's 50 to a sprite weak to a power bomb, `MD_PB_DAMAGE`, on a boss's scale with `ON_MISSILE`, as the
+  scream) through `attack_box`, with the throw's mask: one hit a sprite a Mandragora, scream or blast (**a Reading**:
+  a sprite the scream hit is not hit again by the blast; measured: P2, one hit of 50). Pillars it touches extend
+  (`pillar_touch`, as a power bomb makes them). **The stun:** while Samus's kit holds power bombs Fusion's own check
+  runs on his blast too; so each frame the sprites the Mandragora has hit get bit 7 just before it (in his update) and
+  lose it again after it (`sc_draw`, after `ProjectileUpdate`): Fusion passes them by, and his own attacks, which wait
+  out any flash (`attack_box`), still meet them. The bit is cleared on every sprite as the blast begins (as
+  `ProjectilePowerBombInit`) and ends. Measured with her kit given power bombs: one hit of exactly 50, on the first
+  frame the blast's box meets the sprite 182 px from him (frame 96), none from Fusion's own check, no bit 7 left after
+  any frame; with the stun not set (mutation `nostun`) Fusion's check hit it again every frame.
+- **The scream's frame time.** In room 21 the scream lost a frame of Fusion's after each of its block passes (every
+  fourth frame: the 64 cells of its 128 x 128 box through `ClipdataProcess`, twice each solid one), seven in all, so
+  its picture went at frame 77, not 70 (VERIFIED: P1, the slot's age stood still on frames 1, 6, 11, ...). Only a cell
+  an action can change goes through it now: a clip value with a behaviour (the room's table, as `reds.c`
+  `th_screen_pb` reads it) or a tilemap value (bit 15: a hatch); a plain solid cell (behaviour 0) has no weakness for
+  `BlockCheckClipdataAction` and is no hatch (INFERRED from `block.c` and `bg_clip.c`, read). No frame lost since, on
+  either base (VERIFIED: P1).
+- **Not built:** the X parasites' pull to the centre (Fusion's, only while her kit holds power bombs); the flash of 2
+  Fusion gives a sprite the blast does not hurt. **Not covered:** a hand-over to Samus or a hero swap during the blast
+  leaves Fusion's explosion going as hers (her rule then).
+- Mutations (each recorded failing, `build/mut-o3-*`): `soma-mandragora` `cost` (`SC_MUT_MD_COST`), `noblast`
+  (`SC_MUT_MD_NO_BLAST`), `noblocks` (as before); `soma-reds5b` `noblast`, `nostun` (`SC_MUT_MD_NO_STUN`), `allcells`
+  (`SC_MUT_MD_ALL_CELLS`: the scream's every cell, frames lost). Checks changed for the new cost and the blast:
+  `soma-mandragora` (rewritten for both), `soma-sounds` M (the MP figure), `soma-fixes-1119d` (waits out the blast
+  before its next part); `soma-redsouls`, `soma-pictures`, `soma-pickup-reveal`, `soma-souldoor` and `soma-balance`
+  pass unchanged (VERIFIED, on both bases where they have both).
+- Symbols (`symbols.txt`, "Lane O3"): `sa_PowerBombExplosionStart`, `sa_gCurrentPowerBomb`. RAM: none new (the slot).
+
+### 40.2 Waiter Skeleton (and Killer Doll) draw the enemies: options for the lead (not built)
+
+The lead: "Waiter Skeleton and Killer Doll need to attract enemy aggro"; **Reading** (directives, 2026-11-20): while
+the dish or the doll is out, the enemies that go for him go for it instead. In Aria neither does (the records'
+descriptions: Waiter Skeleton "Slings hot curry at its foes", Killer Doll "Mesmerizes the enemy"; the Waiter's dish is
+the thrower's variant 1, which rests 200 frames on the floor, 7.7; read). Killer Doll is not built: its part waits.
+
+**How Fusion's sprite AIs find Samus** (`ref/mf`, read; VERIFIED by search): `SpriteUpdate` (`sprite.c`) runs, each
+frame, `SpriteUtilSamusAndSpriteCollision` (her touch with every sprite) once, then for each sprite its AI through the
+primary or secondary pointer table, then `SpriteUtilSamusStandingOnSprite`. The AIs read her place two ways: through
+the shared helpers of `sprite_util.c` (`SpriteUtilCheckSamusNearSpriteLeftRight` 55 calls, `...FrontBehind` 15,
+`SpriteUtilMakeSpriteFaceSamusDirection` 20 and `...XFlip` 14, a few others: detection and facing), and directly
+(`gSamusData.xPosition` 156 times and `.yPosition` 122 times in 48 AI files: their moves, aims and shots). Those 48 are
+enemies (Zebesians, Kihunters, Geruta, Skree, Memu, Reo, Choot, Yameba, Moto, Kago, the Metroid, ...), bosses (Arachnus,
+Serris, Yakuza, Nettori, Nightmare, Ridley, B.O.X., the Core-X, Mega-X, the SA-X, the Omega Metroid, ...) and objects
+(the save, recharge, data, navigation and security pads, the gunship, the message banner, the electric water). The X
+parasites fly to her through `x_parasite_util.c`. So a redirect is a choice of which AIs see the dish, which the lead
+should make. The way it would be built in every option: while a dish (or a doll) is out, the chosen AIs run with its
+place written into `gSamusData`'s place for their call only (a guarded patch on `SpriteUpdate`'s AI call), so every
+read of hers in them, helper or direct, sees the dish; her touch and standing (before and after the AI) keep his
+place, so a sprite still hurts him where he is. AIs that write her place (grabs, pushes) must be left out whatever the
+choice.
+
+- **Option 1 (recommended): the ordinary enemies only.** A list of Fusion's primary sprite ids, every one that is
+  neither a boss, a pad, an item nor an event sprite, the X parasites apart. Bosses and objects ignore the dish.
+- **Option 2:** as 1, with the X parasites too (they fly to the dish instead of him; absorbing them stays his touch).
+- **Option 3:** as 1, the bosses too (their attacks aim at the dish; their scripted reads of her place, which also
+  start events, would need a list of their own: risky).
+- **Option 4:** detection only: the shared helpers answer with the dish's place for every caller (six helpers patched),
+  the direct reads keep his: an enemy may turn to the dish and still come at him. Cheapest, partial.
+
+**Also for the lead:** whether an enemy that reaches the dish does anything to it (Aria's dish has no health and rests
+its 200 frames whatever touches it). Nothing is built for this item; it stops here, as the lane's brief says.
+
+### 40.3 The red souls' later songs, as Aria plays them (built)
+
+The lead: "Souls don't make sounds like they are supposed to" (round 4's image; 14.9's songs of rounds 3 and 4 are on
+lane O's branch, not in that image). What 14.9 left, each read in its routine (`ref/cvaos`) and measured in Aria
+(`tools/spikes/soma-mode/sound_probe.py RED=n`, the room of 0x8001, thrown left: the frame from the press each song's
+header was set, VERIFIED):
+
+- **The shared thrower** (`Skill_Skeleton_..._BomberArmor_Use` 0x08025784): 0xD7 as a blast goes off (flags 0x60; Zombie
+  Soldier and Bomber Armor: frame 80), 0xD3 as the floor breaks it (flag 0x10; Rock Armor: frame 45), 0x11B as it
+  bounces off the floor falling faster than 1 px a frame (flag 0x04; Zombie Soldier: frame 37, one bounce). Its 0xD2
+  (with a particle of the mud's graphics) is reached only with flag 0x100 and no room move, which none of the variants
+  this routine runs has (their flags read from the image: 0x12, 0x40A, 0x23, 0x80, 0x280, 0x44); Mudman's 0x101 runs
+  `SkillArachneUse`, whose own 0xD2 is built (14.5). So it plays nowhere: INFERRED, nothing built for it.
+- **Cockatrice** (`SkillCockatriceUse` 0x0802968C): its looped 0xCD (`sub_08013D60(0xCD)` as it sets itself up),
+  stopped as the beam goes (`sub_08013E18(0xCD)`, at its 33rd update or off the screen); measured: the header set as
+  it is thrown, the player busy to frame 31.
+- **The Killer Fish's 0xDA** belongs to its swim in water, which is not built (7.5); it comes with the swim (part 2).
+
+On the station (`reds.c` `th_step`, `souls.c` `souls_red_begin` and `cock_step`; VERIFIED by `soma-reds5b` S on both
+bases, the floor's row put whole at his feet): each thrower song on the frame of its event, and those frames Aria's
+(37 and 80, 45, 80); 0xCD the frame after the press, its group playing it to frame 31 and stopped after. Mutation
+`thsilent` (`REDS_MUT_TH_SONGS`).
+
+### 40.4 A red soul already thrown flies on when the Doppelganger changes his set (built)
+
+The lead: "bullet souls in midair despawn if the loadout changes, the bullet itself should persist". Before: a set's
+change (`doppel.c`, through `combat.c` `sc_resolve`) changed `C.soul` (Cmb +5), and every slot read the soul he wears:
+`souls.c` `souls_red_step` ended a slot whose kind was not the worn soul's; `reds.c` `th_variant` (and the web's) read
+its variant from it; `combat.c` `sc_red_hits`, `spear_hits` and `red_weak` took its worth and Super Missile weakness
+from it (and lane R's element, on its branch, reads it there too); his pictures, tiles and row 2 were its.
+
+- **Now** (`combat.c`): the soul each of his six slots was thrown with is kept (`SLOT_SOUL`, IWRAM 0x03006DC4 + k, set
+  at the throw for its slot and every other slot its routine took: the Ghost's second spirit, the Tiny Devil's
+  blades). `sc_souls_step` puts each slot's own soul in `C.soul` for that slot's step and the worn one back after, so
+  every reader above (lane R's too, once merged) takes the slot's soul with no change of its own. The soul that is
+  out when it is not the worn one is kept as the step finds it (`OUT_DIFF`, 0x03006DCA), and `sc_draw`, `sc_transfer`
+  (the V-blank's) and `sc_soul_palette` run with it in `C.soul`, so its pictures, tiles and row 2 stay its own.
+- **One soul's pictures at a time: a Reading.** Two different souls out at once would share the red souls' tiles
+  (0x80-0x9C and 0xA0-0xBC) and OBJ row 2; `m3-heroes.md` 6 leaves no other row (every OBJ row is in use while he
+  plays) and no other run of 29 x 2 tiles. So the new set's soul cannot be thrown while the old one is out: UP+B is
+  his ordinary swing, as at a soul's limit (`sc_soul_throw` returns 2), until it has gone. Mandragora's blast (40.1),
+  which draws nothing, does not hold the new set's soul back. **For the lead:** whether that is what he wants, or
+  whether the old soul should rather end at the change (as before) when the new set's soul is thrown.
+- **The frame time:** a first build that looked at the six slots in each of the three drawing calls a frame tipped
+  `soma-boss-charge`'s bot (its spears thrown on frame timing: two hits in 3,000 frames, not three in 451); with the
+  soul kept by the step it passes as before (VERIFIED: both builds, and the commit before them, 451 frames, three
+  hits). **For lane I and lane E:** that bot is still that sensitive.
+- **Also mended:** `reds.c`'s live sprite mask (`LIVE_MASK`, a u32 at 0x03006638) lay over the 16.16 fractions of
+  slots 4 and 5 (`SIDE_FRAC`, 0x03006630 + 2k): a seeker in slot 4 or 5 had its fraction overwritten, and its writes
+  could spoil the mask for `aria_box`'s test. Moved with its stamp to 0x03006DCC and 0x03006DD0 (INFERRED from the
+  addresses; slots 4 and 5 hold seekers only when four other slots are out, not seen in a check).
+- **VERIFIED by `soma-reds5b` D on both bases:** Altair (set A) thrown twice with the sprite where its eagle is made,
+  once as it is and once with SELECT on frame 20 (set B, the Tiny Devil: the unit's soul and his record's worn byte
+  change) and UP+B on frame 50: the eagle's places by its age, its life, its one hit (the eagle's worth, 21), its
+  row-2 OAM and the tiles and colours under it on frames 40 and 60 equal the first throw's; the UP+B while it flies
+  throws nothing and costs nothing; once it is gone UP+B throws the Tiny Devil for 18. The swap itself costs a frame
+  of Fusion's (both bases: the eagle's age stood still one frame at SELECT; `doppel.c`'s record write, not measured
+  further), so the check compares the two throws by the eagle's age. Mutation `swapends` (`REDS_MUT_SWAP_ENDS`: the
+  slots step and draw as the worn soul, as before; the eagle ends at the swap). `soma-reds5`, `soma-reds`,
+  `soma-souls-red`, `soma-stone`, `soma-pictures`, `soma-faults`, `soma-x-red`, `soma-boss-charge` and
+  `doppel-station` pass (VERIFIED, both bases where they have both).
+- **Not covered:** lane S's mirror (an owner) keeps one soul for its slots (`RedOwner` +0x18), as before.
+
+### 40.5 Evil Butcher and Ripper (canister 7 and on; built)
+
+Part 2's first pair in 14.12's order. Aria (`Skill_EvilButcher_Ripper_Use` 0x08023A70, decompiled in cvaos
+`src/code/code_080211F0.c`, and its hit callback `sub_0802D9BC`, read whole; `red_soul.py "Evil Butcher"` and
+`"Ripper"`, thrown left, no enemy, VERIFIED): Evil Butcher cost 5, 5 at once, multiplier 55; Ripper cost 35, 3 at
+once, multiplier 65; both element 1 (Slash). The record's +0xE picks the knife's entry in Aria's table 0x084F128C (16 B:
+tiles, palette, sprite as a soul graphics entry, +0xC the frame; Evil Butcher 0, frame 0; Ripper 1, frame 1; the
+entry's +0xF, 0 for both, would keep a knife stuck in a wall: the table's entry 2 has it, no red soul names it). Each
+throw: a knife at his whole pixel 26 px up, facing as he does, song 0xE6, Aria's red-soul wait 10 (Evil Butcher) or 20
+(Ripper), moved 6 px a frame forward from the throw's frame (measured -6.25 from his exact place on frame 0, -222.25 on
+36), its box 2 x 2. A side probe 6 px out at its middle (`sub_08002058` / `sub_0800207C`) in a wall puts it back out
+of the block and bounces it: song 0x138, 1.5 px a frame back and 2 up, 0.125 down more a frame, turning (Aria's matrix
+for (n << 16) / 20, n counting frames from 0), its box off, blinking (+0xF 1, then 2 for the last 10), 50 frames, then
+gone. The first enemy its box meets (the callback): a stick (`sub_080239E4`, Arachne's, 14.5) holds it at its place
+against the enemy, its box 20 x 16 (0x1014F8F6), a count of 120; Evil Butcher's goes on the next update; Ripper's
+stays, meeting the enemy again as Aria's wait allows, and goes when the count runs out (then 15 frames blinking, box
+off), when the enemy has no health, or when more than 20 frames pass with no new meeting (the callback zeroes +0x26).
+More than 48 px off the screen it goes (`sub_0806D128` entry 4: the table 0x08118D08 read, 48 px each way).
+
+On the station (`reds.c` `knife_*`, kind 0x27; VERIFIED by `soma-reds5b` K on both bases): its flight Aria's measured
+to the frame it meets the sprite; Evil Butcher's one hit, held the next frame, gone; Ripper's held against the sprite
+as the check moves it, a stab every 21 frames (Aria's wait of 20, as the spear's measured 21: INFERRED), held to the
+119th frame after the first hit, then 16 frames blinking (Aria's count of 15 and the frame it is set; shown every other
+frame: **a Reading**, Aria's two blink modes not measured), gone; at a wall (the check's) it stops on the frame its
+probe enters the block, 0x138, and falls by Aria's arithmetic, 50 frames; its pictures the sprite's frame, mirrored as
+it faces (Aria's affine entry with the facing's matrix, measured, gives the same pixels), affine with Aria's turning
+matrix while it falls (as the flame's, 14.8; not compared with a measured matrix: INFERRED); 0xE6 the frame after the
+press. **Readings:** a held Ripper knife meets again only its own enemy (Aria's box meets any; its wait is each
+enemy's own); a full block is its only wall (Aria's probes also read slopes). Mutations `knifeloose`
+(`REDS_MUT_KNIFE_LOOSE`), `knifewall` (`REDS_MUT_KNIFE_NO_WALL`). Symbols `soma_a_red_knife_use`, `soma_a_knives`.
+Not measured in Aria: the wall's bounce and the hold (the castle room of the spike has neither a near wall nor an
+enemy): the station follows the routine as read.
+
+### 40.6 What lane O3 leaves (2026-11-20)
+
+- **Built** (each with a `soma-reds5b` part on both bases and a mutation): Mandragora's 50 MP and its end in Fusion's
+  Power Bomb explosion over the whole screen (40.1); the thrower's later songs and Cockatrice's (40.3); a thrown soul
+  flying on through a set's change (40.4); Evil Butcher and Ripper (40.5).
+- **For the lead** (none chosen here):
+  1. Waiter Skeleton and Killer Doll drawing the enemies: which AIs the dish (and the doll) draws, options 1-4 in
+     40.2 (option 1, the ordinary enemies only, recommended), and whether an enemy that reaches the dish does anything
+     to it. Nothing is built for it.
+  2. 40.4's Reading: the new set's soul waits until the old one has gone (one soul's pictures at a time), or the old
+     one ends as the new one is thrown.
+  3. 40.1's Readings: one hit a sprite a Mandragora (its scream's or its blast's), and one Mandragora and its blast at
+     a time (UP+B does nothing while Fusion's explosion goes).
+- **For lane I:** two checks more (`soma-reds5b`, `soma-reds5b-mars-demo`); `soma-mandragora`, `soma-sounds`,
+  `soma-fixes-1119d` (it waits out Mandragora's blast; its `super` part, which makes the Winged Skeleton's spear
+  Balore's by writing his red soul after the throw, now writes the slots' souls too, as 40.4 keeps them) and
+  `soma-reds5` (its owner part's RAM) changed. The full suite on this branch at c94d209: 222 unit tests and 283 of
+  284 emulator checks passed, `soma-fixes-1119d`'s `super` part failed on 40.4 until that change, then passed alone
+  (its mutation `super` still fails it) (VERIFIED). `combat.c` `sc_souls_step` now puts each slot's own soul in `C.soul` for
+  its step, so lane R's element read (`soma_el_red()`, from `C.soul`) takes the slot's soul unchanged; `sc_draw`,
+  `sc_transfer` and `sc_soul_palette` are wrappers now (the old bodies `draw_souls`, `transfer_souls`, `soul_palette`).
+  `soma-boss-charge`'s bot tipped on a few hundred cycles a frame (40.4): keep per-frame work out of the common path.
+  A Doppelganger swap (SELECT) costs a frame of Fusion's (40.4; lanes D and M2).
+- **Not built, part 2 in 14.12's order:** Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head, Dryad, Biphron,
+  Killer Doll, Nemesis, Kyoma Demon, Chronomage; the Super Missile souls Disc Armor, Werejaguar, Weretiger, Skull
+  Millione, Gladiator, Flame Demon, Red Minotaur, Balore, Killer Mantle; the blasts' explosion graphics (Aria's common
+  effect sheet); the Killer Fish's swim in water with its 0xDA (7.5, 40.3). Measured in Aria already (lane O's
+  `build/soma-combat/red-<name>/red.json`, copied to this worktree, not committed): Werewolf, Harpy, Une, Needles,
+  Disc Armor, Skull Millione. The routines are decompiled in cvaos `src/code/code_080211F0.c` for some (Evil Butcher's
+  was); read there first.
