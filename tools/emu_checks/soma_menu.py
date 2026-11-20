@@ -6,7 +6,7 @@ soma-menu  The playtest image (as soma-fixes-1118 builds it). One tracer session
   first    START, B as the room's first pause: OBJ VRAM (all 32 KiB, his own animating tiles 0-3 aside) and the OBJ
            palette as they were, the BG palette but for the room's animated row 1 (the lead, 2026-11-19: the Gadora and
            the ice X gone after a pause: his menu saved only 16 KiB of the 32 Fusion's pause saves).
-  settle   SELECT, B: Fusion's own map, not his menu (struct Am +2 menus opened unchanged); back in play.
+  settle   UP+SELECT (m10: SELECT alone swaps his sets), B: Fusion's own map, not his menu (struct Am +2 menus opened unchanged); back in play.
   mars page  (before that B) R: MARS's own status page, Samus's equipment (Fusion's pause state +0x28 is 1, BG0 off in
            the pause screen's DISPCNT, BG0CNT not the old page's 0x0C04); B: the map again (state 0). The lead,
            2026-11-19: the old black-and-white page (menu.c) removed, his things only in this menu (m9 8).
@@ -188,7 +188,7 @@ def session(img, out, want):
         r["first"] = fr = room_diff(before, snap(t))
         want(set(fr["obj_blocks"]) <= {0, 1, 2, 3} and not fr["objpal_rows"] and set(fr["pal_rows"]) <= {1},
              "first: his menu as the room's first pause left OBJ VRAM or the palettes changed: %r", fr)
-        press(t, "SELECT", 60)
+        press(t, "UP+SELECT", 60)          # m10 (Lane D): the map is UP+SELECT; SELECT swaps his sets
         n0 = am(t)["opened"]
         r["settle"] = {"am": am(t), "flag": t.read(0x03000B84, 8)}
         # m9 8 (the lead, 2026-11-19: the old page removed): R on the map is MARS's own status page while he plays
@@ -202,7 +202,7 @@ def session(img, out, want):
              "mars page: R on the station's map while he plays is not MARS's own status page (BG0 off, not the old "
              "page's BG0), or B does not return to the map: %r", mp)
         press(t, "B", 80)
-        want(am(t)["opened"] == n0 and t.read(SUBMODE, 16) == 2, "settle: SELECT did not open Fusion's map: %r", r)
+        want(am(t)["opened"] == n0 and t.read(SUBMODE, 16) == 2, "settle: UP+SELECT did not open Fusion's map: %r", r)
 
         # m9 7: a status bit he brought from the castle shows Aria's word; the opening is black, never white
         t.write(PB + 0x14, 8, 1)

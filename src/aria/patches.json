@@ -138,6 +138,43 @@
         "sha1": "73783934668c607456841d53623701e759b9a3ae"
       },
       "why": "m7, the Samus playtest mode's way back (mode.c, docs/design/m7-samus-mode.md 8). Object20Update (0x0805B510), the update of every story scene, at its call of the scene's script (0x0805B598-0x0805B5A7): aria_mode_scene makes the call itself, opens the question \"Return to the station?\" when a talk with Mina or Arikado has just ended in 00-00, and answers for the script while it is up. Resumes at 0x0805B5A8 with the result in r0. The guard covers the displaced 8 bytes, the 8 skipped (the rest of the call) and the resume instruction. Only in the mode's images."
+    },
+    {
+      "name": "doppel-select",
+      "at": "0x0800C1E8",
+      "kind": "longjump",
+      "reg": "r0",
+      "to": "aria_dg_select_hook",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 10,
+        "sha1": "2973d56471ddabc5614bdc994b259374bea0797d"
+      },
+      "why": "Lane D, the Doppelganger (doppel.c, doppel.s; docs/design/m10-doppelganger.md). GameModeInGameUpdate's SELECT test in play (0x0800C1E8-0x0800C1EF: movs r0, #4 / ands r0, r1 / cmp r0, #0 / beq 0x0800C20C): while Soma is the hero, SELECT swaps his two sets and UP alone with SELECT goes on to vanilla's map; anyone else's SELECT is vanilla's. The guard also covers the resume instruction at 0x0800C1F0 (ldr r0, [r7, #40], the map pointer's test). Only in images with the hero units (the sets live in his kernel record)."
+    },
+    {
+      "name": "doppel-soulset-init",
+      "at": "0x085254C0",
+      "kind": "word",
+      "symbol": "aria_dg_soulset_init",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "b0846e23ab8154ce3d95e6928fd95b2164859ca6"
+      },
+      "why": "Lane D. The pause menu's page-init table, entry 0 (SOULSET, vanilla 0x08048D85), called through a register by the page machine 0x08047764: the wrapper runs the vanilla init, then draws the A and B mark of the set he wears."
+    },
+    {
+      "name": "doppel-soulset-update",
+      "at": "0x085254DC",
+      "kind": "word",
+      "symbol": "aria_dg_soulset_update",
+      "define": "AOF_HERO_UNITS",
+      "guard": {
+        "len": 4,
+        "sha1": "61608d18dba49a5170b136a857181933ed9c2eea"
+      },
+      "why": "Lane D. The pause menu's page-update table, entry 0 (SOULSET, vanilla 0x08048EA5): LEFT or RIGHT on the slot column swaps his sets and redraws the page as its UP and DOWN do; then the vanilla update runs."
     }
   ]
 }

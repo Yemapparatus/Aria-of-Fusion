@@ -105,6 +105,8 @@ extern void sc_resolve(void);
 extern void sc_bal(void);
 extern u32 souls_yellow_stat(u32 yellow, u32 stat);
 extern void soma_snd_menu(u32 id);
+extern u32 soma_dg_set(void);          /* Lane D (doppel.c) */
+extern u32 soma_dg_menu_swap(void);
 
 /* Kept across the pause. */
 struct Am {                 /* at 0x03006780 */
@@ -758,6 +760,19 @@ static void desc(u32 tile, u32 x, u32 y, u32 w, u32 h, u32 id)
     text(tile, w, h, 0, 0, str(id), 1, 0);
 }
 
+/* Lane D (doppel.c): "A" and "B" on the title band of the soul page (cells (16, 0..1) and (18, 0..1)), the set he
+ * wears white (row 3), the other grey (row 7), in BG0 tiles 0x2F8-0x2FB, which no field of the page takes; the
+ * castle's page shows the same (src/aria/doppel.c). */
+static void dg_mark(void)
+{
+    static const u8 L[2][2] = {{'A', 0x0A}, {'B', 0x0A}};
+    u32 k, set = soma_dg_set();
+    for (k = 0; k < 2; k++) {
+        field(0x2F8 + 2 * k, 16 + 2 * k, 0, 1, 2, set == k ? 3 : 7);
+        text(0x2F8 + 2 * k, 1, 2, 1, 2, L[k], 1, 0);
+    }
+}
+
 static void draw_soul(void)
 {
     static const u32 ROWS[6] = {2, 3, 4, 5, 6, 7};
@@ -805,6 +820,7 @@ static void draw_soul(void)
         cells(1, 17, 0x3BB, 4, 3);
         cells(1, 18, 0x3CB + 16 * kk, 4, 3);
     }
+    dg_mark();
 }
 
 static void draw_equip(void)
@@ -1037,6 +1053,10 @@ static void input(void)
             } else if (nw & KEY_B) {
                 soma_snd_menu(0xF0);
                 go(P_MAIN);
+            } else if (AM.page == P_SOUL && (nw & (KEY_LEFT | KEY_RIGHT)) && soma_dg_menu_swap()) {
+                commit();               /* Lane D (doppel.c): LEFT and RIGHT switch between his sets A and B */
+                soma_snd_menu(0xF4);
+                draw();
             }
             return;
         }

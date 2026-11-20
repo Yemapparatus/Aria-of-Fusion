@@ -2141,10 +2141,11 @@ What this fixes:
 
 - **The Doppelganger is our own code**, built from its behaviour (above), with Aria's routines read in the ROM by us;
   nothing of CopperSoul's templates is used or read for bytes.
-- **Reading (to be confirmed):** it is part of round 4; it works for Soma in the castle and on the station; it swaps
-  two soul sets only (red, blue, yellow), as the QoL patch does, not his weapon and armour; SELECT swaps, UP+SELECT
-  opens the map (on the station too, where SELECT opens the map today), and Left/Right on his soul page switches
-  between A and B.
+- **Reading:** it is part of round 4; Left/Right on his soul page switches between A and B, as in the QoL patch.
+- **Confirmed by the lead** (asked three questions; answers "Yes", "No, it should swap souls, weapon, armor, and
+  accessory", "Correct"): it works for Soma **in the castle and on the station**; a set is his **souls, weapon,
+  armour and accessory** (two full equipment sets, as Dawn of Sorrow's, more than the QoL patch's souls only);
+  **SELECT swaps and UP+SELECT opens the map**, on the station too, where SELECT opens the map today.
 
 ## 2026-11-19: the old black-and-white page on R removed
 

@@ -2593,6 +2593,7 @@ the integration's; lanes list what to add.
 | `claude/r4-souls-other-8753e4` ee9c1e5 (lane O2) | 65.7 | blue, yellow and ability souls: Iron Golem, Zombie Officer, Shadow Knight, the dive kick and its rebound, Arc Demon, Giant Worm, Wooden Golem, Basilisk, Lubicant, Headhunter (`m8-soma-souls.md` 8-13) |
 | `claude/compassionate-satoshi-bde9c2` b1a59f6 (lane P) | 65.8 | pickups and logic: every other canister, a revealed tank's own picture, the Kagos and petrification, the pickup box (Aria's descriptions, Galamoth's text), the canister drawn whole, the "speed block from below" gate (`m8-soma-pickups.md` 19-27) |
 | `claude/stoic-jackson-82f555` 5b0a6f7 (lane M) | 65.9 | his menu: item icons in EQUIP and ITEM USE, no white flash, Aria's status word; the old black-and-white page removed (`m9-soma-menu.md` 7, 8) |
+| `claude/inspiring-euler-b9d531` 7bc3ec8 (lane D) | 65.10 | the Doppelganger: Soma's sets A and B in the castle and on the station, SELECT swaps, UP+SELECT the map (`m10-doppelganger.md`; the lead's cfb6c87 comes with it) |
 
 ### 65.1 The fixes branch
 
@@ -2794,6 +2795,49 @@ Short Sword, the Hammer, Claimh Solais crouched; 32 frames from the press) on th
   added (`soma-menu` and `soma-mode` changed).
 - `make samus-mode` SHA-1 03b9bc7c0581b2a91e126e3d41714288eb72f771, byte for byte the image `soma-menu` passes on
   (VERIFIED); `make demo` 7d174b571664fb6d2b855faabec357b174aa614b.
+
+### 65.10 Lane D, the Doppelganger
+
+- **Merged** `refs/heads/claude/inspiring-euler-b9d531` at 7bc3ec8 (f8a6157, 9fa6e85, 7bc3ec8 on the lead's cfb6c87,
+  which comes with it). 7bc3ec8 moved `struct Dg` from IWRAM 0x03006A00, inside the heavy weapon's IWRAM code
+  (0x03006840-0x03006BFF), to 0x03006798-0x030067A7 (lane W's round-3 reserve, unused here: VERIFIED, `m3-heroes.md` 6
+  and the code). Aria EWRAM 0x0203F2F0-0x0203F2FF (below the Samus unit's sound block) and Soma's kernel record's
+  status area (no chip row) are claimed by nobody else. Patch sites Aria 0x0800C1E8, 0x085254C0, 0x085254DC: the
+  build's overlap test passes.
+- Conflicts: `docs/README.md` (lane D's note on the m9 row added to lane M's row; the m10 row), the directives (lane
+  D's confirmation of the Doppelganger entry, then lanes M's and O2's entries), `m3-heroes.md` 6 (lane O's bullet and
+  lane D's two: kept), `tools/README.md` (lane M's `soma-menu` row with lane D's UP+SELECT; the doppel row),
+  `samus_mode.py` (lane D's UP+SELECT in the old page's probe, which lane M had removed: lane M's side) and
+  `soma_menu.py`'s description (both).
+- **Where lanes met: SELECT.** SELECT now swaps his sets on the station; UP+SELECT opens the map. `soma-menu`'s
+  `settle` presses UP+SELECT (lane D) and lane M's `mars page` step presses R on that map, so it needed no change of
+  its own; `samus_mode.py` no longer opens the map. No other check presses SELECT in play (the rest press it at power-on
+  or in Aria's soft reset; VERIFIED by search).
+- The suite (`make test JOBS=10`): 222 unit tests OK; **280 emulator checks PASS** (276 + `doppel-castle`,
+  `doppel-station`, each also `-mars-demo`), none failed (VERIFIED).
+- `make samus-mode` SHA-1 8867fe36af459d76439f2c82753aacec93ce1f05, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` 99002414e2ae4c3dcc099f8b2b475c6da14d01f7.
+
+### 65.11 State at the end of round 4's integration
+
+- **All seven lanes merged** (the table above). 222 unit tests, 280 emulator checks, all PASS at 65.10 (VERIFIED).
+  58.2's known failure (`soma-weapon-gfx-mars-demo`) has passed on this branch since 65.3.
+- **The MARS budget at the end** (65.2's runs, VERIFIED): the heaviest swing frame leaves the heavy draw at line 189
+  (192 at 65.2; lane E's savings); `SW_BURN` 1000 no lag, 1500 14 frames off: **a margin of about 10 to 15
+  scanlines**, the same as at 65.2. In the Novas' room (lane E's spike, 14 swings of Claimh Solais, MARS playtest
+  image) **58 of 308** swing frames lag (52 at 65.4: the lanes' later per-frame work costs a few there; 82 before lane
+  E's savings).
+- **Open** (none of them changed here):
+  - the Samus Eater pits still hold him (lane E's re-seed zeroes his speed each frame Fusion moves Samus; 65.5);
+  - the one-slot rooms: a standing canister shares its slot with the LEVEL UP sign, Shadow Knight and the hit
+    effects in Main Deck room 35 and Sector 3 room 19 (65.8; which stands aside is the lead's choice);
+  - a heavy weapon still lags a sixth to a fifth of its swing frames near the Novas; `SOMA_DMA_TILES` stays off (65.4);
+  - while Shadow Knight is out his hits show no hit graphic (65.7; a Reading);
+  - his souls' element hits draw nothing; Slash's own effect waits for the enemies' weaknesses (65.1);
+  - Yakuza's grab ("Hold, wiggle free", the lead's d14ef30) is not built.
+- **For the lead's merge into `m1/crossing-prototype`:** that branch has moved past this branch's base (d14ef30,
+  b380b82: directive entries only); lane O's commits on this branch build on both.
+- Nobody has played this image.
 
 ## 66. Round 4, lane E: the engine pieces (2026-11-19)
 
