@@ -1,0 +1,306 @@
+"""Lane R, round 6: his weapons' swings scaled up a little, his souls and the bosses' scale left as they were, and Black
+Panther's dash killing a Ripper (the lead, 2026-11-20, 00-lead-directives.md "round 6's questions answered": "Leave the
+red soul strength where it is and scale up the weapon a little"; "Panther can kill a Ripper"; docs/design/
+m11-soma-elements.md 13, 14; src/soma/soma.c swing_hit, numbers.h SOMA_SWING_NUM / SOMA_SWING_DEN, combat.c
+screw_touch, sc_panther_blocks).
+
+What each step wants is computed here: Aria's figure for the hit (the swing's worth as the unit keeps it, soma.c WeapState
++2, which the soma-balance check measures against Aria's own rule), the station's elements by Aria's rule
+(soma_elements.table, rule), the scale (soma_elements.swung: numbers.h's figure, the lead's to judge in play) and the
+divisor: SOMA_DMG_OUT_K 10 for a sprite that is no boss, BOSS_DMG_OUT_K 2 for a boss's. Fusion's fact the Panther step
+stands on was read in mf (ref/mf, not copied): her speed booster, shinespark and screw attack kill on touch a sprite weak
+to WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK (SpriteUtilCheckSamusDamagingPose, ProjectileContactDamageHitSprite), and the
+Ripper (0x88) is weak to that bit alone among the damage bits (and to freezing; sprite_data.c).
+
+One tracer session (the soma-life image with the hero-probe test unit, as soma-shells): New with SOMA, his record (the
+Knife equipped, Durandal owned), a hand-over to Sector 1's save room (weak to Sword: x1.25 for Slash). He is held where
+he arrived (HP, place); each sprite is put in Fusion's sprite RAM as its spawn leaves one and held there; each hit's
+slot remainder is 0 first, its health 400.
+
+Steps:
+  knife      a Hornoad (0x12, no boss) in front of him, his Knife at the record's own ATK (a new Soma's 15): the first
+             hit takes swung(rule(worth)) // 10 and leaves swung(rule(worth)) % 10 in the slot's remainder (2 and 7;
+             round 5's swing took 1).
+  regular    the same with Durandal, his ATK put at 200 (struct Bal): 37 (round 5: 25); a second swing takes the
+             remainder with it (38): the remainder stays in K's unit, which his souls' hits share.
+  boss       Arachnus (0x3A, a boss), its front toward him, Durandal at ATK 200: rule(worth) // 2, unscaled (125).
+  spear      the Winged Skeleton's spear on the Hornoad: the red soul's own figure (combat.c red_worth through the
+             rule) // 10, unscaled (the guard that the red souls kept their strength; no mutation of its own:
+             soma-redsouls and soma-elements measure the souls' figures too).
+  panther    a Ripper on his body while Black Panther's dash runs (R and RIGHT held): it is killed (struct El +0x1B, the
+             dash's kills, 1). Round 5 had only the Giant Ghost's body kill it.
+  pantherhornoad  a Hornoad on his body while the dash runs: the dash's own touch hurts it (Aria's blue-soul figure) and
+             does not kill it; El +0x1B unchanged (only a sprite her speed booster alone hurts dies on touch).
+soma-swingscale-mars-demo: the same on the MARS demo base (skipped without the MARS patch).
+
+Mutations (SOMA_SWINGSCALE_MUTATE; each a define of the unit and must make its steps fail):
+  old      SOMA_MUT_SWING_OLD: round 5's swing, x 1 (knife, regular).
+  boss     SOMA_MUT_SWING_BOSS: the scale on bosses' sprites too (boss).
+  panther  SOMA_MUT_PANTHER_NO_RIPPER: the dash does not kill a Ripper, as round 5 (panther).
+Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
+"""
+import json
+import os
+
+from . import _common as C
+from . import soma_visitor as V
+from . import soma_elements as E
+from .soma_life import Play, SAVE_ROOM
+from .soma_shells import Shells, spawn_group, fx, beam_and_hornoad, SWORD_Y, ARACHNUS, SHELL
+from .soma_elements import (SPRITES, EL, W_DURANDAL, W_ATK, W_FRAC, BAL, R_RED, R_BLUE, CMB, GUARD, SPEAR0,
+                            SOUL_SPEAR, HORNOAD, RIPPER, AREA, K)
+
+W_KNIFE = 0                                         # Aria's weapon 0 (a new Soma's ATK 15 with it: STR 10 + 5)
+BLUE_PANTHER = 3                                    # combat.c SOUL_BLACK_PANTHER
+BOSS_K = E.NUM["BOSS_DMG_OUT_K"]
+MUTS = {"old": "SOMA_MUT_SWING_OLD", "boss": "SOMA_MUT_SWING_BOSS", "panther": "SOMA_MUT_PANTHER_NO_RIPPER"}
+
+
+def first_hit(r, keys, slot, frames=50, hold_keys=3):
+    """keys pressed (held hold_keys frames, or every frame if hold_keys is None), then frames run: the first change
+    of the slot's health (its frame and what it took), the slot's remainder then, and the swing's worth (W_ATK)."""
+    t = r.t
+    b = SPRITES + slot * 0x38
+    h0 = t.read(b + 0x14, 16)
+    hit = None
+    t.keys(keys)
+    for f in range(frames):
+        if hold_keys is not None and f == hold_keys:
+            t.keys("none")
+        r.tick()
+        h = t.read(b + 0x14, 16)
+        if hit is None and h != h0:
+            hit = {"f": f, "took": h0 - h, "frac": t.read(W_FRAC + slot, 8), "worth": t.read(W_ATK, 8)}
+    t.keys("none")
+    return hit
+
+
+def want_swing(r, tag, hit, weapon, owner, k, scaled, frac0=0):
+    """The want of a weapon's hit: (swung if scaled) rule(worth) + the remainder before, // k; the remainder after."""
+    w, rs = E.table(r.t.read(AREA, 8), owner)
+    d = E.rule(hit["worth"], r.A.weapon_el(weapon), w, rs)[0]
+    if scaled:
+        d = E.swung(d)
+    d += frac0
+    want = {"took": d // k, "frac": d % k, "aria": hit["worth"], "elements": [w, rs]}
+    r.want(hit["took"] == want["took"], "%s: took %d, want %d (worth %d, %s, k %d)", tag, hit["took"], want["took"],
+           hit["worth"], "scaled" if scaled else "unscaled", k)
+    r.want(hit["frac"] == want["frac"], "%s: the slot's remainder %d, want %d", tag, hit["frac"], want["frac"])
+    return want
+
+
+def hornoad(r):
+    h, _ = beam_and_hornoad(r, 40, beam=False)
+    r.t.write(W_FRAC + h, 8, 0)
+    return h
+
+
+def step_knife(r, res):
+    r.weapon(W_KNIFE)
+    r.turn(True)
+    h = hornoad(r)
+    hit = first_hit(r, "B", h)
+    res["knife"] = {"hit": hit, "bal": r.t.read(BAL, 16)}
+    r.want(hit is not None, "knife: the Knife did not hit the Hornoad")
+    if hit:
+        res["knife"]["want"] = want_swing(r, "knife", hit, W_KNIFE, HORNOAD, K, True)
+        r.want(hit["worth"] == 15, "knife: the swing's worth %d, a new Soma's Knife is 15 (STR 10 + 5)", hit["worth"])
+    r.tick(30)
+
+
+def step_regular(r, res):
+    r.weapon(W_DURANDAL)
+    r.turn(True)
+    h = hornoad(r)
+    r.t.write(BAL, 16, 200)
+    hit = first_hit(r, "B", h)
+    res["regular"] = {"hit": hit}
+    r.want(hit is not None and hit["worth"] == 200, "regular: no hit at worth 200: %r", hit)
+    if not hit:
+        return
+    w1 = want_swing(r, "regular", hit, W_DURANDAL, HORNOAD, K, True)
+    res["regular"]["want"] = w1
+    r.tick(30)
+    r.health(h, 400)
+    hit2 = first_hit(r, "B", h)
+    res["regular"]["second"] = hit2
+    r.want(hit2 is not None, "regular: the second swing did not hit")
+    if hit2:
+        res["regular"]["want2"] = want_swing(r, "regular (second)", hit2, W_DURANDAL, HORNOAD, K, True,
+                                             frac0=hit["frac"])
+    r.tick(30)
+
+
+def step_boss(r, res):
+    r.clear()
+    r.weapon(W_DURANDAL)
+    r.turn(True)
+    y0 = r.here[1]
+    s = spawn_group(r, ARACHNUS)
+    g = r.group(s)
+    r.want(any(q["id"] == SHELL for q in g), "boss: Arachnus made no shell: %r", g)
+    # its front toward him (as soma-shells' arachnus step): he faces left, Arachnus to his left facing right
+    body = r.spr(s)
+    reach = body["box"][1] - body["x"]
+    r.turn(False)
+    r.hold_group(s, fx(r, 32 + reach), y0 + SWORD_Y + 64, flip=True)
+    r.health(s, 400)
+    r.tick(3)
+    r.t.write(W_FRAC + s, 8, 0)
+    r.t.write(BAL, 16, 200)
+    hit = first_hit(r, "B", s, 40)
+    res["boss"] = {"hit": hit, "sprite": r.spr(s)}
+    r.want(hit is not None and hit["worth"] == 200, "boss: no hit on Arachnus at worth 200: %r", hit)
+    if hit:
+        res["boss"]["want"] = want_swing(r, "boss", hit, W_DURANDAL, ARACHNUS, BOSS_K, False)
+    r.tick(30)
+    r.turn(True)
+    r.clear()
+
+
+def step_spear(r, res):
+    t = r.t
+    r.turn(True)
+    t.write(R_RED, 8, SOUL_SPEAR)
+    t.write(CMB + 5, 8, SOUL_SPEAR)
+    h = hornoad(r)
+    worth = r.red_worth(SOUL_SPEAR)
+    hit = first_hit(r, "UP+B", h, 50)
+    res["spear"] = {"hit": hit, "worth": worth}
+    r.want(hit is not None, "spear: the spear did not hit the Hornoad")
+    if hit:
+        w, rs = E.table(t.read(AREA, 8), HORNOAD)
+        d = E.rule(worth, r.A.red_el(SOUL_SPEAR), w, rs)[0]
+        res["spear"]["want"] = d // K
+        r.want(hit["took"] == d // K, "spear: took %d, the red soul's own figure is %d (worth %d)", hit["took"],
+               d // K, worth)
+    for k in range(6):
+        t.write(SPEAR0 + 0x18 * k, 8, 0)
+    r.tick(30)
+
+
+def panther_on(r, on):
+    t = r.t
+    t.write(R_BLUE, 8, BLUE_PANTHER if on else 0)
+    t.write(GUARD + 1, 8, BLUE_PANTHER if on else 0)
+    t.write(GUARD, 8, 0)
+    r.tick(2)
+
+
+def dash_into(r, slot, frames=24):
+    """R and RIGHT held (Black Panther on, the dash each frame; his place held): the slot's lowest health, whether it
+    ended, and the dash's kills (El +0x1B) and the Screw Attack's (+0x1A) over the run."""
+    t = r.t
+    b = SPRITES + slot * 0x38
+    d0, s0 = t.read(EL + 0x1B, 8), t.read(EL + 0x1A, 8)
+    h0 = t.read(b + 0x14, 16)
+    low, gone, dying = h0, False, False
+    t.keys("R+RIGHT")
+    for _ in range(frames):
+        r.tick()
+        if not t.read(b, 16) & 1:
+            gone = True
+        else:
+            low = min(low, t.read(b + 0x14, 16))
+            dying = dying or bool(t.read(b + 0x34, 8) & 0x10)       # SP_DESTROYED
+    t.keys("none")
+    r.tick(10)
+    return {"h0": h0, "lowest": low, "gone": gone, "destroyed": dying,
+            "dashed": (t.read(EL + 0x1B, 8) - d0) & 0xFF, "screws": (t.read(EL + 0x1A, 8) - s0) & 0xFF,
+            "panther_dash": t.read(0x0300638C, 8)}
+
+
+def step_panther(r, res):
+    r.turn(True)
+    r.clear()
+    x, y = r.here
+    panther_on(r, True)
+    rp = spawn_group(r, RIPPER, 10)
+    r.hold(rp, fx(r, 4 * 4), y - 12 * 4)
+    r.health(rp, 1)
+    r.tick(3)
+    a = dash_into(r, rp)
+    res["panther"] = a
+    r.want(a["lowest"] == 0 or a["gone"] or a["destroyed"], "panther: the dash did not kill the Ripper: %r", a)
+    r.want(a["dashed"] == 1 and a["screws"] == 0, "panther: the dash counted %d kills (the Screw Attack %d)",
+           a["dashed"], a["screws"])
+    r.clear()
+    r.tick(10)
+    # a Hornoad on his body: the dash's own touch hurts it and does not kill it
+    h = spawn_group(r, HORNOAD, 12)
+    r.hold(h, fx(r, 4 * 4), y - 12 * 4)
+    r.health(h, 400)
+    r.tick(3)
+    a = dash_into(r, h)
+    res["pantherhornoad"] = a
+    r.want(not a["gone"] and not a["destroyed"] and 0 < a["lowest"] < 400, "pantherhornoad: the dash's touch did not "
+           "hurt the Hornoad, or killed it: %r", a)
+    r.want(a["dashed"] == 0, "pantherhornoad: the dash counted %d kills", a["dashed"])
+    panther_on(r, False)
+    r.clear()
+
+
+def session(img, out, want, base):
+    p = Play(img, out, "tmp-swingscale")
+    t = p.t
+    r = Shells(p, base, want, out)
+    res = {}
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
+        block[0x0C] = W_KNIFE                       # the weapon he holds: his ATK is computed from it on arrival
+        for w in (W_KNIFE, W_DURANDAL):
+            block[0x58 + w] = 1
+        want(p.put_record(bytes(block), 300, 400) is not None, "the probe could not write his record")
+        p.exit_to(SAVE_ROOM)
+        want(p.fusion_lit(), "no lit Fusion frame")
+        for _ in range(60):
+            r.hold_him()
+            t.run(1)
+        r.here = (t.read(0x0300125A, 16), t.read(0x0300125C, 16))
+        r.right = bool(t.read(0x03001256, 16) & 0x10)
+        res["here"] = r.here
+        res["right"] = r.right
+        res["scale"] = [E.NUM["SOMA_SWING_NUM"], E.NUM["SOMA_SWING_DEN"]]
+        want(E.NUM["SOMA_SWING_NUM"] > E.NUM["SOMA_SWING_DEN"], "numbers.h's swing scale %r is not a raise",
+             res["scale"])
+        for st in (step_knife, step_regular, step_boss, step_spear, step_panther):
+            try:
+                st(r, res)
+            except Exception as ex:  # noqa: BLE001
+                want(False, "%s stopped: %r", st.__name__, ex)
+        r.clear()
+    except Exception as ex:  # noqa: BLE001
+        want(False, "the session stopped: %r", ex)
+    finally:
+        t.close()
+    return res
+
+
+def soma_swingscale(check="soma-swingscale", base=None):
+    if C.base_unavailable(base):
+        return C.base_unavailable(base)
+    out = C.out_dir(check)
+    mut = os.environ.get("SOMA_SWINGSCALE_MUTATE", "")
+    name = check + ("-mut-" + mut if mut else "")
+    defines = {"SOMA_EL_TEST": 1}
+    if mut in MUTS:
+        defines[MUTS[mut]] = 1
+    img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
+                             test_hooks="hero-probe", defines=defines, **C.base_opts(base))
+    res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
+
+    def want(cond, msg, *a):
+        if not cond:
+            problems.append(msg % a if a else msg)
+
+    res.update(session(img, out, want, base))
+    res["problems"] = problems
+    with open(os.path.join(out, "result.json"), "w") as f:
+        json.dump(res, f, indent=1, default=str)
+    return not problems, res
+
+
+CHECKS = {"soma-swingscale": soma_swingscale,
+          "soma-swingscale-mars-demo": lambda: soma_swingscale("soma-swingscale-mars-demo", "mars-demo")}

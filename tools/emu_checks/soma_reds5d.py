@@ -9,8 +9,8 @@ soma-reds5d      vanilla base; the soma-life image (hero units, hero-probe); som
      after the hit, it blinks 16 and is gone after h + 179.
   B  Biphron (40.16), on a whole floor: the unseen runner from 20 px in front on the floor, 0.5 px + 1/16 a frame to 2
      (Aria's -20.8125 on frame 0), its fires left at its whole pixel on frames 0, 8, ... 64 (their offsets in its side
-     state), 0xD9 on frame 8, the last fire gone after frame 110 (Aria's); the sprite at the first fire hit once. A wall
-     before it turns the runner round.
+     state), 0xD9 on frame 8, the last fire gone after frame 110 (Aria's); the sprite at the first fire hit again every
+     13 frames (round 6, Aria measured: m8-soma-souls.md 41.5). A wall before it turns the runner round.
   E  Nemesis (40.17): at his whole pixel, 8 px up and rising a pixel a frame to 38; its blink from frame 299 (shown on
      odd frames from then), gone after 329 (Aria's); 0x97.
   Y  Kyoma Demon (40.18): at his whole pixel; its affine entries' matrix Aria's measured (pa 32767 on frame 0, 2621, ...,
@@ -183,7 +183,9 @@ def part_b(p, img, want):
          "B: the rule is not Aria's measured places")
     want(offs == want_offs, "B: its fires not left where the runner was on frames 0, 8, ... 64: %r", (offs, want_offs))
     want(rows[8]["snd"] == 0xD9, "B: not 0xD9 as a fire is left: %r", r["B"]["snd8"])
-    want(len(r["B"]["dealt"]) == 1, "B: the sprite at its first fire not hit once: %r", r["B"]["dealt"])
+    hits = [f for f, h in r["B"]["dealt"]]
+    want(len(hits) >= 2 and all(b - a == 13 for a, b in zip(hits, hits[1:])),
+         "B: the sprite at its first fire not hit again every 13 frames (Aria's, round 6 41.5): %r", r["B"]["dealt"])
     wait_still(t, 20)
     # a wall a little before it: the runner turns round
     wc = ((hx - 50) // 16, frow - 1)

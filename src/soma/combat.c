@@ -845,6 +845,9 @@ extern u32 boss_shielded(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 need);  /* bo
 extern void boss_turned(u32 slot);     /* boss.c, lane R round 5 */
 extern void boss_not_weak(u32 slot);
 extern u32 boss_any_weapon(u32 slot);
+extern u32 sight_mantle_kills(u32 slot);               /* Lane O, round 6 (sight.c): Killer Mantle's list */
+extern void sight_mantle_counted(u32 slot);
+#define SOUL_KILLER_MANTLE 53                          /* Aria's equipped byte (string 0xE2 + 53 "Killer Mantle") */
 extern void sa_SoundPlayNotAlreadyPlaying(u16 sound);   /* mf audio_wrappers.c (boss.c's) */
 
 /* m8 61: sprite s frozen as Fusion's Ice Missile freezes it (ON_FREEZE above). */
@@ -883,7 +886,7 @@ extern void soma_snd_hit(u32 n);
 static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile u32 *mask, volatile u8 *wait,
                       u32 cool, u32 el)
 {
-    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk;
+    u32 i, kk, dmg, all = 0, sw, fz, gate, n, best = 0, hit = 0, wk, mk;
     /* Lane R, round 5 (boss.c boss_shielded): what this attack acts on, for the shields: its weakness bits, freezing,
      * Mega-X's any-weapon rule for a red soul, his Screw Attack */
     u32 need = (weak & 0x3F) | ((weak & ON_FREEZE) ? WEAK_FREEZE : 0) | ((weak & ON_MISSILE) ? 0x100 : 0)
@@ -952,6 +955,13 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
             if (!sw && *(volatile u8 *)0x03006C41 && !(s[0x34] & ((1 << 3) | (1 << 6))) && mirror_any_weapon(i))
                 sw = 1;
         }
+        /* Lane O, round 6 (the lead, 2026-11-20: "Killer Mantle: One-shot kill on: Gold Space Pirates, Kagos, Rippers,
+         * Namihe, Fune, Gerubus, Powamp ... Regular damage on other enemies and bosses"; sight.c's list): Killer
+         * Mantle's cape kills a sprite of the list at once, whatever its weakness (a Ripper's Screw Attack rule above
+         * included); every other sprite takes its ordinary damage */
+        mk = C.soul == SOUL_KILLER_MANTLE && (weak & ON_MISSILE) && sight_mantle_kills(i);
+        if (mk)
+            sw = 1;
         fz = 0;
 #ifndef STONE_MUT_NO_FREEZE         /* the soma-stone check's breakage: the two souls hurt as before, freeze nothing */
         if ((weak & ON_FREEZE) && !(s[0x34] & SP_IMMUNE_PROJ))
@@ -1006,6 +1016,10 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         W_FRAC[i] = (u8)(dmg % kk);
         dmg /= kk;
         dmg += soma_el_bonus(i);            /* Lane R: a Curse weakness's quarter of its health */
+        if (mk) {
+            dmg = *(volatile u16 *)(s + 0x14);  /* Lane O, round 6: its whole health */
+            sight_mantle_counted(i);
+        }
         if (fz) {
             /* m8 61: hurt and frozen; a hit that would kill it unfrozen leaves it 1 health, frozen */
             u32 hp = *(volatile u16 *)(s + 0x14);
@@ -1335,6 +1349,35 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
     return d;
 }
 
+/* Lane O, round 6 (m8-soma-souls.md 41.5): slot k's box by the red souls' wait (RW, as the Slime's and the spear's), not
+ * once a throw: a sprite met is met again `cool` frames later while the box still meets it. The Biphron's fires (reds.c
+ * biph_step; Aria measured: a hit every 13 frames, 41.5). Zazabi's own rule (boss_attack) stays once a throw. */
+u32 sc_red_hits_wait(u32 k, s32 l, s32 r, s32 t, s32 b, u32 cool)
+{
+    const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
+    u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())
+        return reds_owner_hit(k, l, r, t, b, 0);
+    soma_el_set_attack(soma_el_red());
+    boss_attack(&C.hitMask[k], l, r, t, b);
+    d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), 0, RW, cool, soma_el_red());
+    C.soulDealt += (u16)d;
+    return d;
+}
+
+/* reds.c (the Biphron's cost): the sprite slots whose red souls' wait runs (they are passed by before attack_box). */
+u32 sc_red_waiting(void)
+{
+    u32 i, m = 0;
+    if (!RW_LEFT)
+        return 0;
+    for (i = 0; i < 24; i++)
+        if (RW[i])
+            m |= 1u << i;
+    return m;
+}
+
 /* m8 61: soma.c, at the end of his frame while Catoblepas is the blue soul and he does not breathe: Aria's soul update
  * runs after the player's, so a breath begins on the frame he lands with R held (measured); the souls' step of the
  * station runs before his move, so it is tried again here (souls.c: it only begins one). */
@@ -1577,14 +1620,15 @@ static void screw_at(s32 ysub, s32 xsub)
  * screw attack kills on touch a sprite weak to it (mf ProjectileContactDamageHitSprite: health to 0, the sprite's own
  * death; one solid for projectiles, or immune, takes nothing). While the ghost is out his body does that to a sprite
  * that only her speed booster and screw attack hurt (its damage weakness that bit alone: the Ripper); any other sprite
- * keeps what his weapons and souls do to it (attack_box refuses a Ripper to every attack without ON_SCREW). */
+ * keeps what his weapons and souls do to it (attack_box refuses a Ripper to every attack without ON_SCREW).
+ * Round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"): her speed booster does the same through the same bit
+ * (mf SpriteUtilCheckSamusDamagingPose: screw attacking, shinesparking or speed boosting), so Black Panther's dashing
+ * body, his speed booster, does it too (sc_panther_blocks). `count` is the counter the kill adds to (for the checks). */
 #define EL_SCREWS (*(volatile u8 *)0x03006D5A)      /* elements.c struct El +0x1A: sprites his Screw Attack killed */
-static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
+#define EL_DASHED (*(volatile u8 *)0x03006D5B)      /* elements.c struct El +0x1B: sprites Black Panther's dash killed */
+static void screw_touch(s32 l, s32 r, s32 t, s32 b, volatile u8 *count)
 {
     u32 i;
-#ifdef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
-    return;
-#endif
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -1601,7 +1645,7 @@ static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
             continue;
         sc_deal_damage((u8)i, hp);
         if (*(volatile u16 *)(s + 0x14) == 0) {
-            EL_SCREWS++;
+            (*count)++;
             soma_hero_kill(i);
         }
     }
@@ -1610,7 +1654,9 @@ static void ghost_screw(s32 l, s32 r, s32 t, s32 b)
 static void ghost_body(void)
 {
     s32 x = S_X >> 8, y = S_Y >> 8, h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4, d;
-    ghost_screw(x - 7 * 4, x + 7 * 4, y - h, y);    /* Lane R, round 5: his Screw Attack's touch */
+#ifndef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
+    screw_touch(x - 7 * 4, x + 7 * 4, y - h, y, &EL_SCREWS);   /* Lane R, round 5: his Screw Attack's touch */
+#endif
     for (d = 0; d < 3; d++) {
         s32 yy = y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xx = x + (d - 1) * 4 * 4;
         screw_at(yy, x - 7 * 4);
@@ -2131,6 +2177,11 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
     /* m8 48: his dashing body hurts a sprite it meets, as her boosting body does (Aria: 8 + 1 x INT / 2, measured) */
     blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL,
                soma_el_blue(SOUL_BLACK_PANTHER));
+#ifndef SOMA_MUT_PANTHER_NO_RIPPER  /* the soma-swingscale check's breakage (panther): the dash kills no Ripper */
+    /* Lane R, round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"; m11-soma-elements.md 14): his dashing body
+     * kills a Ripper on touch as her boosting body does (screw_touch, above); every other sprite keeps the touch above */
+    screw_touch(x - 6 * 4, x + 6 * 4, y - h, y, &EL_DASHED);
+#endif
     for (d = 0; d < 3; d++) {
         s32 xx = x + (d - 1) * 4 * 4;
         speed_at(y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xs, CAA_SPEED_BOOST);
@@ -2408,6 +2459,13 @@ void sc_souls_step(void)
     }
     C.soul = (u8)worn;              /* Lane O3: the soul he wears again */
     OUT_DIFF = (u8)diff;
+    /* Lane O, round 6 (sight.c, m8-soma-souls.md 41): the bits this frame's souls set (the dish, the doll, Nemesis,
+     * Chronomage) take effect for Fusion's SpriteUpdate, which runs after his update; read as two halfwords (struct
+     * Sight +0 mode and next, +6 neg and held) so that a frame with none costs two loads */
+    if (*(volatile u16 *)0x03006EA0 | *(volatile u16 *)0x03006EA6) {
+        extern void sight_update(void);
+        sight_update();
+    }
 }
 
 /* ---- drawing (called from soma_gfx.c) ----
@@ -2785,7 +2843,7 @@ static s32 lv_sine(s32 a)
  * sprite's graphics fill its slot and, when longer, the slots after it), plus one; 0 when none is free. Slot 7 holds the
  * unused debug sprite unless the set gives it a sprite or a long graphics reaches it: 17 of Fusion's 130 sets do
  * (counted from mf's tables), so the slot is chosen at the sign's start. */
-static u32 lv_free_slot(void)
+static u32 gs_set_free(void)
 {
     u32 s, i, used = 0;
     for (i = 0; i < 15; i++) {
@@ -2796,9 +2854,91 @@ static u32 lv_free_slot(void)
         for (s = first; s < first + n && s < 8; s++)
             used |= 1u << s;
     }
+    return ~used & 0xFF;
+}
+
+/* Lane O, round 6 (m8-soma-souls.md 41.8, agreed with the coordinating session): the Red Minotaur's axe may hold one
+ * of these slots while it is out (reds.c struct Mino +0, the slot plus one), so every user that asks here for the
+ * highest free slot (the LEVEL UP sign, the element effects, the bonk pieces, the blue companions and Shadow Knight)
+ * is given the highest one the axe does not hold. */
+#define GS_AXE (*(volatile u8 *)0x03006EC0)
+#define K_MINO 0x3C                                 /* reds.c's kind of the axe */
+static u32 gs_axe(void)                             /* the axe's slot plus one while an axe of his is out (else cleared) */
+{
+    u32 k;
+    if (!GS_AXE)
+        return 0;
+    for (k = 0; k < 6; k++)
+        if (C.sp[k].on == K_MINO)
+            return GS_AXE;
+    GS_AXE = 0;
+    return 0;
+}
+static u32 lv_free_slot(void)
+{
+    u32 s, f = gs_set_free(), axe = gs_axe();
     for (s = 8; s-- > 0;)
-        if (!(used & (1u << s)))
+        if ((f & (1u << s)) && axe != s + 1)
             return s + 1;
+    return 0;
+}
+
+/* Round 6 (lanes O and O2; m8-soma-souls.md 41.8): the one owner test of Fusion's sprite graphics slots that his
+ * pictures borrow. s1: a slot plus one. Returns who holds it now, 0 nobody: 1 the Red Minotaur's axe (reds.c struct
+ * Mino +0), 2 a blue companion or Shadow Knight (blues.c struct Cd +0 kind, +2 slot), 3 the LEVEL UP sign (struct Lv
+ * +0, +4), 4 the bonk pieces (bonk.c struct Bonk +0, +3), 5 a broken canister (pickups.c struct Cb +0 on, +0xBC its two
+ * slots; only in images with SOMA_PICKUPS, the EWRAM otherwise 0), 6 the SA-X's mirror and its monster (lane S's
+ * tiles 0x200-0x33C and 0x240-0x3FF, rows 8-12, in the SA-X's room: every slot while lane S's struct Mh +1 is set, or
+ * while Fusion's SA-X or its monster is in the room). The element effects take no slot of their own (they draw in the
+ * free slot lv_free_slot gives while no one holds it). */
+#define GS_CD_KIND (*(volatile u8 *)0x03006C00)
+#define GS_CD_SLOT (*(volatile u8 *)0x03006C02)
+#define GS_BK_ON (*(volatile u8 *)0x03006D80)
+#define GS_BK_SLOT (*(volatile u8 *)0x03006D83)
+#define GS_CB_ON (*(volatile u8 *)0x0201A000)
+#define GS_CB_SLOTS (*(volatile u8 *)0x0201A0BC)
+#define GS_MH_ON (*(volatile u8 *)0x03006C41)
+u32 sc_gfx_slot_held(u32 s1)
+{
+    u32 i;
+    if (!s1 || s1 > 8)
+        return 0;
+    if (gs_axe() == s1)
+        return 1;
+    if (GS_CD_KIND && GS_CD_SLOT == s1)
+        return 2;
+    if (LV.n && LV.slot == s1)
+        return 3;
+    if (GS_BK_ON && GS_BK_SLOT == s1)
+        return 4;
+    if (GS_CB_ON && ((GS_CB_SLOTS & 15u) + 1 == s1 || (GS_CB_SLOTS >> 4) + 1 == s1))
+        return 5;
+    if (GS_MH_ON)
+        return 6;
+    for (i = 0; i < 24; i++) {                      /* (PSPRITE_SA_X_BOSS 0xC0, PSPRITE_SA_X_MONSTER 0xC1) */
+        volatile u8 *q = sa_gSpriteData + i * 0x38;
+        if ((*(volatile u16 *)q & 1) && !(q[0x34] & SP_SECONDARY) && (q[0x1D] == 0xC0 || q[0x1D] == 0xC1))
+            return 6;
+    }
+    return 0;
+}
+
+/* The slot the Red Minotaur's axe takes (reds.c, at the throw and at a room change), plus one; 0: none (drawn partly
+ * from the red souls' tiles): the second-highest slot the room's set leaves free when it leaves two or more, else the
+ * highest, each only while nobody holds it (sc_gfx_slot_held). */
+u32 sc_axe_slot(void)
+{
+    u32 s, f = gs_set_free(), n = 0, pick[2] = {0, 0};
+#ifdef REDS_MUT_MINO_NO_SLOT    /* the soma-reds6 check's breakage: never a slot (always drawn partly) */
+    return 0;
+#endif
+    for (s = 8; s-- > 0 && n < 2;)
+        if (f & (1u << s))
+            pick[n++] = s + 1;
+    if (n == 2 && (!sc_gfx_slot_held(pick[1]) || GS_AXE == pick[1]))
+        return pick[1];
+    if (n && (!sc_gfx_slot_held(pick[0]) || GS_AXE == pick[0]))
+        return pick[0];
     return 0;
 }
 

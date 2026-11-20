@@ -600,9 +600,15 @@ void soma_update_graphics(void)
     }
     {
         const u16 *wp = sw_palette();   /* lane W: row 1 holds the colours of the weapon in his hands */
+        /* Lane C, round 6 (charge.c soma_chg_glow, m13-charged-swing.md): a full charge's glow on his body's and his
+         * weapon's rows, at Fusion's steps and times, when no other effect has the frame (hers gives way the same) */
+        extern u32 soma_chg_glow(u16 *to);
+        u16 gto = 0;
+        u32 g = k ? 0 : soma_chg_glow(&gto), kb = k ? k : g;
+        u16 tb = k ? to : gto;
         for (i = 0; i < 16; i++) {
-            sa_gSamusPalette[i] = k ? blend(sa_aria_soma_palette[i], to, k) : sa_aria_soma_palette[i];
-            sa_gSamusPalette[16 + i] = k ? blend(wp[i], to, k) : wp[i];
+            sa_gSamusPalette[i] = kb ? blend(sa_aria_soma_palette[i], tb, kb) : sa_aria_soma_palette[i];
+            sa_gSamusPalette[16 + i] = kb ? blend(wp[i], tb, kb) : wp[i];
         }
         sa_gSamusPalette[16] = wp[0];
     }
