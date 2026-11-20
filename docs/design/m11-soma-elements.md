@@ -623,3 +623,23 @@ step and its `ghost` mutation are unchanged (the mutation now sits at the ghost'
 
 RAM: struct El +0x1B (lane R's round-5 range 0x03006D40-0x03006D5F, `m3-heroes.md` 6 updated); nothing of round 6's
 0x03006F40-0x03006F5F was needed.
+
+## 15. State at round 6's commit (de5b591)
+
+- Branch `claude/r6-swing-scale-20a0c4` from 92d4f92; de5b591 the swing scale, the Panther, the check, the changed checks
+  and these sections; then this state commit. Not pushed, not merged (lane I merges).
+- The suite (`make test JOBS=6`) on de5b591's tree before its last two comment-only edits: 243 unit tests OK; 339 of 339
+  emulator checks PASS in one run (VERIFIED, run here; `soma-boss-charge` among them). The two edits after it change
+  comments only (`numbers.h` at `SOMA_DMG_OUT_K`, `combat.c` at `SOMA_MUT_PANTHER_NO_RIPPER`).
+- Mutations (VERIFIED, run here on vanilla, each failing at its own steps only; results in `build/mut-swingscale-<name>/`):
+  `old` (knife, regular), `boss` (boss), `panther` (panther); `soma-shells`' `ghost`, moved to the ghost's call, still
+  fails `ripper` alone (`build/mut-shells-ghost-r6/`).
+- `make samus-mode` SHA-1 cb8d57e674a3abbc4a2c90748d79cc0a40b70b08; `make demo` 5a64c4f1e74ca50c99cc59556f8f5821fb479fd4.
+  The test images are removed.
+- **Lane C** (the charged swing): the order was proposed to it on 2026-11-20 (its multiplier first, on every sprite; then
+  this scale, regular sprites only; both before the remainder). No answer by this commit, but its working tree (read,
+  not committed there) already calls its `soma_chg_worth(dmg)` on the line after `soma_el_worth`, that is first. For lane
+  I: both branches add lines after `dmg = soma_el_worth((u32)i, el, W.atk);` in `swing_hit`, so git shows a conflict
+  there; keep lane C's block first, then this one. Lane C's charged-swing checks then want, on a sprite that is no boss,
+  the charged figure x 3/2 (`soma_elements.swung`), and on a boss the charged figure alone.
+- Nobody has played it. The factor is the lead's to judge in play (13.5).
