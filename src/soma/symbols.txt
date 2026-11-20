@@ -284,6 +284,10 @@ soma_a_red_gladiator_use        0x0802B4C8  thumb  aria     # cvaos SkillGladiat
 soma_a_glad_probe               0x084F13C8  data   aria     # the Gladiator's wheel's probe table for its room move (cvaos sub_0806C828), s16
 soma_a_red_disc_use             0x08027340  thumb  aria     # cvaos SkillDiscArmorUse: the Disc Armor soul's routine (its record's +0); its chain sub_08027140
 soma_a_red_kdoll_use            0x08024F38  thumb  aria     # cvaos SkillKillerDollUse: the Killer Doll soul's routine (its record's +0)
+# ---- Lane O5, round 5 (m8-soma-souls.md 40.29 on): the red souls that move him (reds.c "Lane O5", soma.c struct Body) ----
+soma_a_red_were_use             0x08027608  thumb  aria     # cvaos Skill_Werejaguar_Weretiger_Use: the Werejaguar's and Weretiger's routine (their records' +0; +0xE the animation)
+soma_a_red_balore_use           0x0802C2C4  thumb  aria     # cvaos SkillBaloreUse: the Balore soul's routine (its record's +0)
+soma_a_soul_pose                0x080E1918  data   aria     # his pose while a red soul is used, u8 by [record +4 use type * 2 + in the air] (cvaos sub_0802D1D8, read)
 # Lane P, round 5 (m8-soma-pickups.md 32, pickups.c): a canister breaks by his hit, not by his touch
 soma_pk_tile_visited            0x08075CC8  thumb  fusion                # mf MinimapCheckIsTileVisited (x, y blocks): the tank touch's last test (the same on every base)
 soma_pk_spawn_primary           0x0800FBC8  thumb  fusion                # mf SpriteSpawnPrimary (id, roomSlot, gfx, properties, y, x, status): the message box as MARS's touch spawns it
