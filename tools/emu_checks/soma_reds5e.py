@@ -4,14 +4,17 @@ and helpers, a session of its own).
 soma-reds5e      vanilla base; the soma-life image (hero units, hero-probe); soma-reds5c's session (room 21, he faces left).
   S  Skull Millione (40.20): three skulls left where its spawner was on frames 1, 3, 5 (21, 23, 25 px in front of his
      whole pixel, 20 up: Aria's measured), each shown its animation's 8 frames, the slot gone after frame 12 (Aria's);
-     the sprite at the second skull hit once; 0xC9.
+     the sprite at the second skull hit once; 0xC9 started the frame after the press (round 6: by sound.c's count and
+     group 3's header, cleared before the press; its last id shows the hit's 0xA4 started after it on that frame).
   L  Flame Demon (40.21): three (or, by chance, five) fireballs from 8 px in front and 16 up at headings 0x1000 / n apart,
      2 px a frame and 1/64 more each frame (Aria's arithmetic: its measured places on frame 0 within 1/256 px); the
      sprite on the middle one's path hit, that fireball gone the frame after; 0xD8.
   T  Killer Mantle (40.22): at his whole pixel, frames 0-22 (Aria's), the sprite in its frames' boxes hit once; 0xD1.
   G  Gladiator (40.23), on a whole floor: from 8 px in front and 26 up, 2 px a frame less 1/128 a frame, -2.5 up and
      0.125 down a frame, landing 14 px above the floor with 0x15F; its matrix on frame 1 Aria's measured; gone the frame
-     it is 32 px off the screen. A wall before it sends it back at half its speed with 0x15F.
+     it is 32 px off the screen. A wall before it sends it back at half its speed with 0x15F. Round 6 (lane E,
+     m8-soma-engine-r6.md 5): 0x15F, on Aria's player 1, started once as it lands (not while it rolls: Aria's,
+     measured) and once at the wall (sound.c gave that player no group before).
   A  Disc Armor (40.24): about the point 24 px above his place, at trunc(60 sin(n 0x4EC)) px along a heading turning
      0x276 a frame from 0x6000 (thrown left): Aria's measured places on frames 1, 13 and 23 within 1/64 px, its matrix
      on frame 1 Aria's within 1%; out frames 0-26 (Aria's); the sprite on its arc hit once; 0xD4.
@@ -27,17 +30,22 @@ Mutations (SOMA_REDS5E_MUTATE), each must make the check fail:
   milone      REDS_MUT_MIL_ONE: Skull Millione leaves one skull (S fails).
   mantlenobox REDS_MUT_MANTLE_NO_BOX: the Killer Mantle meets nothing (T fails).
   kdfloat     REDS_MUT_KD_FLOAT: the Killer Doll meets no floor (K fails).
+  p1none      SOMA_SND_MUT_PLAYER1_NONE: sound.c gives Aria's player 1 no group, as before round 6 (G fails: its 0x15F).
+  gladroll    SOMA_SND_MUT_GLAD_ROLL: 0x15F at every floor contact while it rolls (G fails: heard every 2-4 frames).
+  redsilent   SOMA_SND_MUT_REDS: the red souls' songs not played (S fails: its 0xC9; and every song checked).
 """
 import json
 import os
 
 from . import _common as C
 from .soma_souls_red import keep_on, hold_him, him, s16, s32, SOMA_S, ENEMY, BG1X
-from .soma_reds5 import throw, SINE
+from .soma_reds5 import throw, SINE, songs_started, SND_SRC
 from .soma_reds import sine16
 from .soma_reds5c import track, keep_at, floor_value, Cells, common, wait_still, session as session_c, GFX, SONG
 
-MUTS = {"fdone": "REDS_MUT_FD_ONE", "gladendless": "REDS_MUT_GLAD_ENDLESS", "discstill": "REDS_MUT_DISC_STILL",
+SND_MIL, SND_GLAD_HIT = 0xC9, 0x15F              # (src/soma/reds.c: Skull Millione's song; the Gladiator's landing)
+MUTS = {"p1none": "SOMA_SND_MUT_PLAYER1_NONE", "gladroll": "SOMA_SND_MUT_GLAD_ROLL",
+        "redsilent": "SOMA_SND_MUT_REDS", "fdone": "REDS_MUT_FD_ONE", "gladendless": "REDS_MUT_GLAD_ENDLESS", "discstill": "REDS_MUT_DISC_STILL",
         "milone": "REDS_MUT_MIL_ONE", "mantlenobox": "REDS_MUT_MANTLE_NO_BOX", "kdfloat": "REDS_MUT_KD_FLOAT"}
 MILLIONE, FLAMED, MANTLE, GLAD, DISC = 40, 44, 53, 42, 30
 K_MILLIONE, K_FLAMED, K_MANTLE, K_GLAD, K_DISC = 0x34, 0x35, 0x36, 0x37, 0x38
@@ -59,17 +67,23 @@ def part_s(p, img, want):
     r = {}
     hx, hy = him(t)
     tiles = {6: None}
-    _, _, mp0, rows = throw(p, MILLIONE, 120, 16, keep_at(t, -23, -20), tiles_at=tiles)
+    # round 6 (m8-soma-engine-r6.md 5): sound.c's record of the header group 3 last got is cleared before the press
+    # (nothing of his plays then), so that 0xC9 started there is seen even where it is the header the group last had
+    # (his Knife's swing sound is 0xC9 too)
+    _, _, mp0, rows = throw(p, MILLIONE, 120, 16, keep_at(t, -23, -20), tiles_at=tiles,
+                            before=lambda x, y: t.write(SND_SRC + 4 * 3, 32, 0))
     common(p, img, want, "S", MILLIONE, mp0, rows, tiles, K_MILLIONE)
     got = track(rows, K_MILLIONE)
     k = next(iter(got), None)
     got = got.get(k, {})
     offs = [o - 256 if o > 127 else o for o in t.mem(SIDE_TRAIL + 8 * (k or 0), 6)]
     r["S"] = {"offs": offs, "last": max(got, default=None), "dealt": [(q["f"], q["hit"]) for q in rows if q["hit"]],
-              "oam": [len(q["oam"]) for q in rows[1:14]]}
+              "oam": [len(q["oam"]) for q in rows[1:14]], "songs": songs_started(img, p.delta, rows)}
     want(offs == [MIL_X[0], 0, MIL_X[1], 0, MIL_X[2], 0] and max(got, default=None) == MIL_LAST,
          "S: its skulls not where Aria's were (21, 23, 25 px in front, 20 up), or not gone after %d: %r", MIL_LAST, r["S"])
     want(len(r["S"]["dealt"]) == 1, "S: the sprite at its second skull not hit once: %r", r["S"]["dealt"])
+    want(SND_MIL in r["S"]["songs"].get(1, []), "S: its 0x%X not started the frame after the press (as Aria's entity's "
+         "first update): %r", SND_MIL, r["S"]["songs"])
     want(all(r["S"]["oam"][f] for f in range(1, 13)), "S: its skulls not drawn on frames 1-12: %r", r["S"]["oam"])
     wait_still(t, 20)
     return r
@@ -180,20 +194,24 @@ def part_g(p, img, want):
     bad = [f for f in rule if f not in got or (got[f]["x"], got[f]["y"]) != rule[f]]
     r["G"] = {"bad": bad[:3], "land": land, "last": max(got, default=None), "rule_last": max(rule),
               "snd": hex(rows[land]["snd"]) if land is not None else None,
-              "mtx1": rows[1]["mtx"].get(31 - (k or 0))}
+              "mtx1": rows[1]["mtx"].get(31 - (k or 0)), "songs": songs_started(img, p.delta, rows)}
     want(not bad and max(got, default=None) == max(rule), "G: its roll is not Aria's arithmetic to the frame it is 32 px "
          "off the screen: %r", r["G"])
     want(all(abs(rule[f][0] / 1024 - hx - ax) < 1 / 512 and abs(rule[f][1] / 1024 - hy - ay) < 1e-9
              for f, (ax, ay) in GLAD_ARIA.items()), "G: the rule is not Aria's measured places")
-    # (its 0x15F, at the landing and at a wall, is on Aria's player 1, which sound.c maps to no station group: refused,
-    # not heard; m8-soma-souls.md 40.23)
+    # round 6 (m8-soma-engine-r6.md 5): its 0x15F, at the landing and at a wall, is on Aria's player 1, which sound.c
+    # gave no station group before (refused, not heard; m8-soma-souls.md 40.23); now player 2's group
     want(land is not None, "G: it did not land: %r", r["G"])
+    hits = [int(f) for f, v in r["G"]["songs"].items() if SND_GLAD_HIT in v]
+    want(land is not None and hits == [land], "G: its 0x%X not started once, as it lands (frame %r; Aria's: once, not "
+         "while it rolls): frames %r", SND_GLAD_HIT, land, hits)
     want(r["G"]["mtx1"] == GLAD_MTX1, "G: its matrix on frame 1 is not Aria's measured: %r", r["G"]["mtx1"])
     wait_still(t, 20)
     wc = ((hx - 130) // 16, frow - 1)
     cells.put([wc], fv)
     _, _, _, rows = throw(p, GLAD, 120, 100, keep_at(t, 100, -100))
     cells.back()
+    r["G"]["wall_songs"] = songs_started(img, p.delta, rows)
     got = track(rows, K_GLAD)
     got = got.get(next(iter(got), None), {})
     xs = [(f, s["x"]) for f, s in sorted(got.items())]
@@ -202,6 +220,9 @@ def part_g(p, img, want):
     r["G"]["wall"] = {"back": back, "speeds": sp}
     want(back is not None and len(sp) == 2 and sp[0] < 0 < sp[1] and abs(abs(sp[1]) - abs(sp[0]) // 2) <= 8,
          "G: a wall did not send it back at half its speed: %r", r["G"]["wall"])
+    hits = [int(f) for f, v in r["G"]["wall_songs"].items() if SND_GLAD_HIT in v]
+    want(back is not None and len(hits) == 2 and hits[1] in (back - 1, back), "G: its 0x%X not started once as it lands "
+         "and once as the wall sends it back (frame %r): frames %r", SND_GLAD_HIT, back, hits)
     wait_still(t, 30)
     return r
 

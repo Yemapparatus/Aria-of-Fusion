@@ -4112,6 +4112,7 @@ static void mantle_step(u32 k, volatile struct Spear *sp)
 #define GLAD_MARGIN 32
 #define SND_GLAD 0xC5
 #define SND_GLAD_HIT 0x15F
+#define GLAD_LAND_V (4 * GLAD_G)                         /* round 6: a floor contact faster than 0.5 px a frame lands */
 extern void soma_a_red_gladiator_use(void);              /* cvaos SkillGladiatorUse */
 extern const u8 soma_a_glad_probe[];                     /* its probe table (cvaos 0x084F13C8) */
 
@@ -4157,7 +4158,16 @@ static void glad_step(u32 k, volatile struct Spear *sp)
             soma_snd_soul(SND_GLAD_HIT, 0);
             v = -(v / 2);
         }
+        /* Round 6 (lane E, m8-soma-engine-r6.md 5): a landing is a floor contact faster than GLAD_LAND_V. Rolling, the
+         * wheel's fall starts again from 0 each frame and its sub-pixels meet the floor every 2-4 frames at up to 3/8 px
+         * a frame: that is no landing (Aria plays 0x15F once as it lands and not while it rolls: measured, tools/spikes/
+         * soma-mode/sound_probe.py FROM=1 RED=42, player 1 idle from frame 70 of a 150-frame roll). Unheard before round
+         * 6: sound.c refused every song on Aria's player 1. */
+#ifdef SOMA_SND_MUT_GLAD_ROLL       /* the soma-reds5e check's breakage: 0x15F at every floor contact while it rolls */
         if ((r & 8) && before > 0)
+#else
+        if ((r & 8) && before > GLAD_LAND_V)
+#endif
             soma_snd_soul(SND_GLAD_HIT, 0);
         SIDE_FRAMES_P(k)[0] = (u32)v;
     } else if (st == 2) {

@@ -12,7 +12,8 @@ a player's header changes or its status goes from idle to busy. Writes build/som
 RED=n (round 3, m8-soma-engine-r3.md 7) gives and equips Aria's red soul byte n (38 Mandragora) as well; TAG names the
 output folder (default: the blue soul's name); MP=n his MP (and maximum) before the script.
 
-SCRIPT is "KEYS:frames,..." (KEYS "none" or keys joined with "+").
+SCRIPT is "KEYS:frames,..." (KEYS "none" or keys joined with "+"). FROM=1 (round 6, m8-soma-engine-r6.md 5) watches
+Aria's player 1 too.
 """
 import json
 import os
@@ -40,7 +41,9 @@ def main():
     soul = names.index(soul_name)
     tab = SONGS + lab.delta - 0x08000000
     ids = {int.from_bytes(img[tab + 8 * i:tab + 8 * i + 4], "little"): i for i in range(495)}
-    watch = [(INFO[p], 32) for p in range(2, 7)] + [(INFO[p] + 4, 32) for p in range(2, 7)] + [(L.A_MP, 16), (L.ENT + 0x42, 16)]
+    lo = int(os.environ.get("FROM", "2"))        # round 6 (lane E): FROM=1 watches player 1 too (players FROM-6)
+    n_pl = 7 - lo
+    watch = [(INFO[p], 32) for p in range(lo, 7)] + [(INFO[p] + 4, 32) for p in range(lo, 7)] + [(L.A_MP, 16), (L.ENT + 0x42, 16)]
     t = lab.t
     rows, events = [], []
     try:
@@ -66,20 +69,20 @@ def main():
             got, _ = t.frames(n, watch)
             for i, r in enumerate(got):
                 v = r["v"]
-                rows.append({"f": f0 + i, "k": k, "hdr": [ids.get(h, h) for h in v[0:5]], "st": v[5:10],
-                             "mp": v[10], "x": v[11]})
+                rows.append({"f": f0 + i, "k": k, "hdr": [ids.get(h, h) for h in v[0:n_pl]], "st": v[n_pl:2 * n_pl],
+                             "mp": v[2 * n_pl], "x": v[2 * n_pl + 1]})
             f0 += n
         t.keys("none")
     finally:
         lab.close()
     prev = None
     for r in rows:
-        for p in range(5):
+        for p in range(n_pl):
             busy = bool(r["st"][p] & 0xFFFF) and not (r["st"][p] & 0x80000000)
             if prev is not None:
                 pb = bool(prev["st"][p] & 0xFFFF) and not (prev["st"][p] & 0x80000000)
                 if r["hdr"][p] != prev["hdr"][p] or (busy and not pb):
-                    events.append((r["f"], r["k"], p + 2, r["hdr"][p], busy))
+                    events.append((r["f"], r["k"], p + lo, r["hdr"][p], busy))
         prev = r
     lab.save("sound.json", {"soul": soul_name, "script": script, "rows": rows, "events": events})
     for e in events:
