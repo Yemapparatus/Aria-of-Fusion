@@ -1734,3 +1734,33 @@ over the ceiling block and the ceiling's layer covers it (only the stand and the
 `build/soma-pickups/room-look/3-19/zoom.png`). Nine of the 25 spots have a block right above them. Ways if it looks
 off there: draw only its lower half at such spots, or move the sprite's priority in front of the walls; not built.
 The glass is opaque gold (Aria's own row 8 colours) where the castle shows it see-through by blending.
+
+## 26. Speed Booster blocks struck from straight below: their own gate, Hippogryph's (round 4)
+
+The lead (2026-11-19): "Shinespark blocks that are hit from straight below: These should be separated logically from
+horizontal shinespark blocks since Panther can't hit them", then "Instead have Hippogryph break those shinespark
+blocks and add that to the logic". Lane E builds the move (Hippogryph's rise breaking a Speed Booster block it
+strikes); this section is the logic's side.
+
+- **Where the logic is today**: no randomizer logic for Soma yet (the Soma mode's placement is fixed); the station's
+  gates are the lead's table (`m8-soma-mode.md` 4), the requirement words (`port-hero-gates.md` 4) and the crossings'
+  boundary facts (`crossings/boundary-facts.json`, made by `tools/spikes/bounds-facts/make_facts.py`). The walker
+  (`soma_walker.py`) does not model Speed Booster blocks at all (neither kind). Each now has the new gate:
+  - `m8-soma-mode.md` 4: a row "Speed Booster blocks struck from straight below: Hippogryph"; Black Panther's row
+    keeps the horizontal ones;
+  - `port-hero-gates.md` 4: the requirement `speed_block_below` (Samus: Speed Booster, a vertical shinespark; Soma:
+    Hippogryph);
+  - the boundary facts: the Sector 4 end of the Sector 4-5 tube (`s4-s5-tube-s4`, room 4/23, its Speed Booster way by
+    door 53) now asks Soma for security level 4 **or Hippogryph** (it said Black Panther): its ten Speed Booster
+    blocks are a 2 x 5 column (51-52, 3-7) struck from below. `tools/boundary_facts.py check`: 0 errors;
+    `tools/world_links.py check`: the 40 links follow the world rules (VERIFIED, run).
+- **Which blocks are which** (`tools/spikes/hero-gates/speed_below.py`, new; the vanilla ROM's rooms read as
+  `fusion_gates.py` reads them; output `build/hero-gates/speed_below.json`): a block is **beside** when a place he can
+  stand (a solid block under two free ones) has it level with his body on its left or right, a run of them followed
+  as each breaks; **below** when, not beside, the block under it is free (a shaft's ceiling, a column), a column
+  followed upward; the rest **other**. 381 Speed Booster blocks in 34 rooms: **103 beside in 20 rooms, 234 below in 26
+  rooms**, 44 other in 4 rooms. INFERRED (a block-grid model: Panther's dash in the air, slopes, and what other gates
+  stand in front are not modelled); the list by room is the script's output.
+- **For the lead / next**: the Sector 5 end of the same tube (`s4-s5-tube-s5`, room 5/50) has both kinds (4 beside,
+  16 below: a column at (17-18, 9-14)); which its way needs was not read, so it still says Black Panther. The walker
+  needs a Speed Booster model (Panther's dash, Hippogryph's strike) once lane E's move is in.
