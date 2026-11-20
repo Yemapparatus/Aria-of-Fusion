@@ -21,6 +21,12 @@ soma-souls-de  vanilla base; the soma-life image (hero units, the test unit hero
      guardian worth for base 20 by lane R's rule (Slash, measured) through the unit's scale, a sprite once every 21
      frames (Aria's wait 20).
   O  R again: the main and every sickle gone at once.
+  S  Round 6 (m8-soma-souls.md 50.2; the lead, 2026-11-20: "Death's Sickles. 7 if it's not too difficult"): called again
+     with the room's sprite held 48 px in front of him and the main's count set to 1 before each of nine frames: a
+     sickle on each of the first seven (seven out, the most Aria's sub_0802DD00 makes), none on the last two; then 40
+     frames with seven out: every entry and matrix the model's (25 and six empty Fusion sprite slots' matrices, each
+     a different one), and no lost frame (soma.c's frame count one more on every frame: the frame time with seven
+     sickles seeking and hitting, the heaviest; baseline: the same count over 40 frames before the call). R again.
   D  Called again, then RIGHT through the hatch: the sickles out keep their places about him across the room change
      (within 4 px: a frame's flight; blues.c fam_door, a Reading).
 soma-souls-de-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
@@ -32,6 +38,11 @@ Mutations (SOMA_DE_MUTATE), each must make the check fail:
   straight  BLUES_MUT_DE_STRAIGHT: on its way a sickle flies straight (K fails).
   nosongs   BLUES_MUT_NO_SONGS: the blue souls' songs not played (K's 0x96).
   nodoor    BLUES_MUT_FAM_NODOOR: their world places kept at a room change (D fails: off the screen, deleted).
+  three     BLUES_MUT_DE_THREE: three at most, as in round 5 (S fails).
+  heavy     BLUES_MUT_DE_HEAVY: each sickle's step costs about 30,000 cycles more (S's frame count fails: lost frames).
+SOMA_DE_PROF=1 (a measurement, not a mutation): the image with SOMA_PROF (soma.c, life.c scanline stamps; test images
+  only); S records the frame's spare lines (160 - the line the in-game frame's work ended on, life.c 0x03006D70) and
+  the souls step's lines (soma.c PROF +4), with seven out and in the baseline.
 """
 import json
 import os
@@ -51,12 +62,15 @@ DEATH = 24
 S_X, S_Y, S_FRAMES = 0x03006004, 0x03006008, 0x0300601C   # soma.c: his place (1/1024 px), his frame count
 CD = 0x03006C00                   # blues.c struct Cd: +0 kind, +2 slot
 FS, FD = 0x03006C16, 0x03006C17   # blues.c: Death's state, its count (+0xD)
-SICKLES = (0x03006C18, 0x03006C2C, 0x03006E24)   # blues.c struct DeS, three
+SICKLES = (0x03006C18, 0x03006C2C, 0x03006E24, 0x03006EF0, 0x03006F04, 0x03006F18, 0x03006F2C)   # blues.c struct DeS
+NS = len(SICKLES)                 # round 6: seven at once
+DE_MADE = 0x03006E39              # blues.c: sickles made (diagnostic, wraps)
 A_SPRITE, A_SHEET, A_PAL = 0x08237770, 0x081E2178, 0x0820B698   # vanilla Aria: its sprite, tiles, colours
 DE_BASE, ELEMENTS = 20, 0x01
 ENEMY_SLOT = 1
 MUT_DEFINES = {"none": "BLUES_MUT_NONE", "blind": "BLUES_MUT_FAM_BLIND", "harmless": "BLUES_MUT_FAM_HARMLESS",
-               "straight": "BLUES_MUT_DE_STRAIGHT", "nosongs": "BLUES_MUT_NO_SONGS", "nodoor": "BLUES_MUT_FAM_NODOOR"}
+               "straight": "BLUES_MUT_DE_STRAIGHT", "nosongs": "BLUES_MUT_NO_SONGS", "nodoor": "BLUES_MUT_FAM_NODOOR",
+               "three": "BLUES_MUT_DE_THREE", "heavy": "BLUES_MUT_DE_HEAVY"}
 SKEYS = ("st", "age", "x", "y", "rot", "head", "right", "sc", "spd", "d", "tgt")
 
 
@@ -79,7 +93,10 @@ def read_de(t):
     return out
 
 
-def session(img_path, out, want, delta):
+PROF, PROF_END = 0x030067F0, 0x03006D70    # under SOMA_PROF: soma.c's scanline counts, life.c's frame-end line
+
+
+def session(img_path, out, want, delta, prof=False):
     img = open(img_path, "rb").read()
     spr = DeSprite(img, delta)
     seq = spr.anim(0)
@@ -138,6 +155,8 @@ def session(img_path, out, want, delta):
                    "dealt": t.read(BAL + 8, 16), "ents": ents, "snd": snd(t), "enemy": (ex, ey),
                    "mtx": {m: [struct.unpack_from("<h", raw, (m * 4 + j) * 8 + 6)[0] for j in range(4)]
                            for m in range(32)}}
+            if prof:
+                row["prof"] = (t.read(PROF_END, 8), t.read(PROF + 4, 8))
             rows.append(row)
             return row
 
@@ -172,7 +191,7 @@ def session(img_path, out, want, delta):
                 made = None
                 if not d:
                     d = 0x38
-                    free = [k for k in range(3) if not exp[k]["st"]]
+                    free = [k for k in range(NS) if not exp[k]["st"]]
                     if free:
                         k = free[0]
                         rnd = (lambda salt, fr=b["frames"]: M.station_rand(fr, salt))
@@ -184,7 +203,7 @@ def session(img_path, out, want, delta):
                         made = k
                 if b["main"] != (1, d):
                     bad.append((tag, i, "main", b["main"], (1, d)))
-                for k in range(3):
+                for k in range(NS):
                     if not exp[k]["st"] and not b["de"][k]["st"]:
                         continue
                     got = tuple(b["de"][k][q] for q in SKEYS)
@@ -319,8 +338,47 @@ def session(img_path, out, want, delta):
         o_rows = [frame("R", "O")] + [frame(None, "O") for _ in range(3)]
         r["gone"] = [(x["main"][0], [s["st"] for s in x["de"]], x["kind"], x["on"],
                       len([e for e in x["ents"] if e["row"] == row])) for x in o_rows]
-        want(all(g[0] == 0 and g[1] == [0, 0, 0] and g[2] == 0 and g[3] == 0 for g in r["gone"])
+        want(all(g[0] == 0 and g[1] == [0] * NS and g[2] == 0 and g[3] == 0 for g in r["gone"])
              and r["gone"][-1][4] == 0, "O: not gone at once: %r", r["gone"])
+        # S: seven at once (round 6)
+        hold["in"] = True
+        base_rows = [frame(None, "-") for _ in range(40)]
+        r["s_base_lost"] = sum(1 for a, b in zip(base_rows, base_rows[1:]) if (b["frames"] - a["frames"]) & 0xFFFF != 1)
+        made0 = t.read(DE_MADE, 8)
+        s_rows = [frame("R", "S")]
+        for _ in range(9):
+            t.write(FD, 8, 1)
+            s_rows.append(frame(None, "S"))
+        r["s_out"] = [sum(1 for q in x["de"] if q["st"]) for x in s_rows]
+        r["s_made"] = (t.read(DE_MADE, 8) - made0) & 0xFF
+        want(r["s_out"][1:] == [1, 2, 3, 4, 5, 6, 7, 7, 7] and r["s_made"] == 7,
+             "S: sickles out %r, made %d (one a frame to seven, then none)", r["s_out"], r["s_made"])
+        s2 = [s_rows[-1]] + [frame(None, "S") for _ in range(40)]
+        r["s_counts"] = [sum(1 for q in x["de"] if q["st"]) for x in s2]
+        want(min(r["s_counts"]) == 7, "S: not seven out through the 40 frames: %r", r["s_counts"])
+        lost = [i for i in range(1, len(s2)) if (s2[i]["frames"] - s2[i - 1]["frames"]) & 0xFFFF != 1]
+        r["s_lost"] = lost
+        want(not lost and not r["s_base_lost"], "S: frames lost with seven sickles out at %r (baseline %d)", lost,
+             r["s_base_lost"])
+        bad = oam_check(s2, row)
+        r["s_oam_bad"] = bad[:2]
+        want(not bad, "S: on %d frames its entries or matrices are not the model's (first %r)", len(bad), bad[:1])
+        mtxs = sorted({e["mtx"] for e in s2[-1]["ents"] if e["row"] == row})
+        r["s_mtx"] = mtxs
+        want(len(mtxs) == 7 and 25 in mtxs, "S: the seven sickles' matrices %r (25 and six others expected)", mtxs)
+        r["s_states"] = sorted({q["st"] for x in s2 for q in x["de"]})
+        if prof:
+            def spare(rr):
+                sp = sorted(160 - x["prof"][0] for x in rr if x["prof"][0] < 160)
+                lines = [x["prof"][1] for x in rr]
+                return {"spare_mean": round(sum(sp) / max(1, len(sp)), 1), "spare_min": sp[0] if sp else None,
+                        "souls_mean": round(sum(lines) / max(1, len(lines)), 1), "souls_max": max(lines)}
+            r["s_prof"] = {"base": spare(base_rows), "seven": spare(s2[1:])}
+        t.shot(os.path.join(out, "S.png"))
+        frame("R", "-")
+        hold["in"] = False
+        for _ in range(3):
+            frame(None, "-")
         # D: called again, then RIGHT through the hatch (as soma-souls-imp's D): the sickles out keep their places
         # about him across the room change (those still on the screen), seeking ones on their way
         d_rows = [frame("R", "D")] + [frame(None, "D") for _ in range(10)]
@@ -360,17 +418,18 @@ def soma_souls_de(check="soma-souls-de", base=None):
         return C.base_unavailable(base)
     out = C.out_dir(check)
     mut = os.environ.get("SOMA_DE_MUTATE", "")
-    name = "soma-souls-de" + C.base_suffix(base) + ("-mut-" + mut if mut else "")
+    prof = bool(os.environ.get("SOMA_DE_PROF"))
+    name = "soma-souls-de" + C.base_suffix(base) + ("-mut-" + mut if mut else "") + ("-prof" if prof else "")
+    defs = dict({MUT_DEFINES[mut]: 1} if mut else {}, **({"SOMA_PROF": 1} if prof else {}))
     img, _ = C.build_variant(name, units="all", front_end=True, hero_screen=True, hero_units=True,
-                             test_hooks="hero-probe",
-                             defines={MUT_DEFINES[mut]: 1} if mut else None, **C.base_opts(base))
+                             test_hooks="hero-probe", defines=defs or None, **C.base_opts(base))
     res, problems = {"mutation": mut or None, "base": base or "vanilla"}, []
 
     def want(cond, msg, *a):
         if not cond:
             problems.append(msg % a if a else msg)
 
-    res["run"] = session(img, out, want, layout.load().aria_delta)
+    res["run"] = session(img, out, want, layout.load().aria_delta, prof)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

@@ -220,7 +220,8 @@ extern volatile u8 sa_gTilemapAndClipPointers[];         /* +8 the clip values' 
 /* Lane O2, round 5 (blues.c, m8-soma-souls.md 20 on): the blue souls whose companions blues.c runs, bit n for Aria's
  * equipped byte n (blues.c BLUES_BUILT says the same): Witch (5), Bone Pillar (10), Cagnazzo (11), Big Golem (12) */
 #define BLUES_BUILT (1u << 5 | 1u << 10 | 1u << 11 | 1u << 12 | 1u << 14 | 1u << 16 /* 14, 16: lane O2c's */ \
-                     | 1u << 22 | 1u << 23 | 1u << 24 /* Imp, Alastor, Death: lane O2d's */)
+                     | 1u << 22 | 1u << 23 | 1u << 24 /* Imp, Alastor, Death: lane O2d's */ \
+                     | 1u << 21 | 1u << 18 | 1u << 19 | 1u << 20 /* Sky Fish, Devil's kind: lane O2, round 6 */)
 /* guard_step's own souls, the same bits: those it runs, and of them the held ones */
 #define HELD_SOULS (1u << SOUL_BLACK_PANTHER | 1u << SOUL_FLYING_ARMOR | 1u << SOUL_GREAT_ARMOR | 1u << SOUL_ALURA_UNE \
                     | 1u << SOUL_FINAL_GUARD | 1u << SOUL_MEDUSA_HEAD)
@@ -639,6 +640,12 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
 };
 #define BAL (*(volatile struct Bal *)0x030064D4)
 #define CD ((volatile u8 *)0x030063DC)  /* 24 bytes: frames before a blue soul's touch hurts that sprite slot again */
+/* Lane O2, round 6 (blues.c Persephone, m8-soma-souls.md 50.1; the lead, 2026-11-20: "Persephone: Only sprites with
+ * health"): the sprites with health the souls' attacks have hit (attack_box, one a sprite a hit; wraps). */
+#define BLUE_MET (*(volatile u8 *)0x03006EE1)
+/* Lane O2, round 6 (blues.c Sky Fish, m8-soma-souls.md 50.3): his STR raised by its prayer, while the rise lasts (0 none);
+ * Aria adds it to his STR each frame (SkillSkyFishUse), so his red souls' and the kick's STR take it too. */
+#define SF_STR (*(volatile u8 *)0x03006EE2)
 /* m8-soma-engine-r3 3: the red souls' own wait per sprite slot, as Aria's enemies keep one per attack kind (kind 5, the
  * red souls; kind 6, the blue, is CD above) in their hit lists; in lane E's round-3 reserve. Counted down only while
  * one runs (RW_LEFT), so that an ordinary frame costs one test (lane W's heaviest swing is within a few cycles of
@@ -779,7 +786,8 @@ static u32 red_worth(u32 m)
 #endif
     ms = sa_aria_red_souls[SOUL_WINGED_SKELETON * 16 + 10] | sa_aria_red_souls[SOUL_WINGED_SKELETON * 16 + 11] << 8;
     ref = SOMA_RED_AT_STR * ms / 10 + (SOMA_RED_AT_INT >> 2) + ms * 6;
-    return ((u32)BAL.str * m / 10 + (BAL.intl >> 2) + m * 4 + m * 2) * (SOMA_RED_MISSILE * SOMA_DMG_OUT_K) / ref;
+    return ((u32)(BAL.str + SF_STR) * m / 10 + (BAL.intl >> 2) + m * 4 + m * 2) * (SOMA_RED_MISSILE * SOMA_DMG_OUT_K)
+           / ref;                                   /* (Lane O2, round 6: + Sky Fish's rise) */
 }
 
 /* The lead, 2026-11-19 ("Give advanced red souls the ability to break Super Missile Gerons. This will be part of the
@@ -1002,6 +1010,7 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
         if (n > best)
             best = n;
         hit = 1;
+        BLUE_MET++;                         /* Lane O2, round 6: a sprite with health hit (whatever the damage) */
 #ifndef SOMA_EL_MUT_SOUL_NO_FX      /* the soma-elements check's breakage: his souls' hits draw nothing, as before */
         soma_efx_hit(i, n, l, r, t, b);
 #endif
@@ -1085,7 +1094,7 @@ void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool)
 u32 sc_kick_box(s32 l, s32 r, s32 t, s32 b, volatile u32 *mask)
 {
     extern u32 souls_yellow_stat(u32 e, u32 stat);
-    u32 before = *mask, str = BAL.str + souls_yellow_stat(WTR[0], 0);
+    u32 before = *mask, str = BAL.str + SF_STR + souls_yellow_stat(WTR[0], 0);   /* (round 6: + Sky Fish's rise) */
     attack_box(l, r, t, b, str * sa_aria_attack_kinds[2] / 16, WEAK_ANY, mask, 0, 0, 0);
     return *mask & ~before;
 }

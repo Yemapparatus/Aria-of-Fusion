@@ -35,7 +35,8 @@ typedef signed s32;
 #define CD_MIRROR 0x01                                   /* drawn mirrored */
 #define CD_MAX_OBJS 8
 #define CD_ROT 0x02                                      /* (lane O2c) turned by rot with matrix mtx about (fx, fy) */
-#define CD_MTX_FREE 0xFE                                 /* mtx: a matrix of a Fusion sprite slot nobody holds (cd_draw) */
+#define CD_MTX_FREE 0xF0                                 /* mtx: a matrix of a Fusion sprite slot nobody holds (cd_draw) */
+#define CD_FREE_N 6                                      /* round 6: up to six of them a frame (Death's seven sickles) */
 
 /* An object: one of the sprite's frames at (x, y) (world px; with CD_REL from his whole pixel and feet). With CD_ROT
  * (lane O2c, Creaking Skull's neck, m8-soma-souls.md 27) it is turned as Aria's affine entities are: its place
@@ -384,6 +385,8 @@ static u32 cd_draw_rot(const struct CdObj *ob, const struct CdPc *pc, u32 n, u32
     }
     if (m >= CD_MTX_FREE) {
         u32 k = m - CD_MTX_FREE;
+        if (k >= CD_FREE_N)
+            return slot;
         if (fm[k] == -2)
             fm[k] = (s16)cd_free_mtx(k);
         if (fm[k] < 0)
@@ -422,13 +425,19 @@ u32 cd_draw(u32 slot, u32 prio)
     const struct CdGfx *g;
     u32 n, i, j, base, row, aff, mask = 0;
     s32 hx, hy, bgx, bgy, sx = CD.sx, sy = CD.sy;
-    s16 fm[2];                                          /* the free matrices of this frame, -2 not looked for yet */
+    s16 fm[CD_FREE_N];                                  /* the free matrices of this frame, -2 not looked for yet */
     CD.shown = 0;
     if (!CD.kind || CD.kind >= CD_KINDS)
         return slot;
     g = &CD_GFX[CD.kind];
+#ifndef BLUES_MUT_NO_RECHOOSE   /* the soma-souls-pe check's breakage: a companion with no slot waits for a new room */
+    if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM || !CD.slot) {
+#else
     if (CD.slotArea != F_AREA || CD.slotRoom != F_ROOM) {
-        CD.slot = (u8)sc_free_gfx_slot();               /* a new room: its set may take the slot, or free a higher */
+#endif
+        /* a new room: its set may take the slot, or free a higher; round 6 (lane O2, with lane O's slot owners,
+         * m8-soma-souls.md 50.7): and every frame it has none (Red Minotaur's axe may hold the only free one) */
+        CD.slot = (u8)sc_free_gfx_slot();
         CD.slotArea = F_AREA;
         CD.slotRoom = F_ROOM;
         CD.copied = 0;
@@ -442,7 +451,8 @@ u32 cd_draw(u32 slot, u32 prio)
             mask |= 1u << ob.frame;
     if (!mask)
         return slot;
-    fm[0] = fm[1] = -2;
+    for (j = 0; j < CD_FREE_N; j++)
+        fm[j] = -2;
     CD.mask = mask;
     base = 0x200 + 0x40 * (CD.slot - 1u);
     row = 8 + CD.slot - 1u;
@@ -589,7 +599,8 @@ extern void souls_sk_off(void);
 /* The blue souls built here, bit n for Aria's equipped byte n (combat.c guard_step tests it). */
 #define BLUES_BUILT (1u << SOUL_WITCH | 1u << SOUL_BONE_PILLAR | 1u << SOUL_CAGNAZZO | 1u << SOUL_BIG_GOLEM \
                      | 1u << 14 | 1u << 16 /* Creaking Skull, Persephone: lane O2c */ \
-                     | 1u << 22 | 1u << 23 | 1u << 24 /* Imp, Alastor, Death: lane O2d */)
+                     | 1u << 22 | 1u << 23 | 1u << 24 /* Imp, Alastor, Death: lane O2d */ \
+                     | 1u << 21 | 1u << 18 | 1u << 19 | 1u << 20 /* Sky Fish, Devil, Manticore, Curly: round 6 */)
 u32 blues_built(void) { return BLUES_BUILT; }
 
 /* ---- Shadow Knight (souls.c, section 9): its one object, from its own state ---- */
@@ -1401,9 +1412,11 @@ static u32 creaking_skull_step(u32 on)
  * heal) when the box it meets is an enemy's body (kind 8). Let go (or MP gone): song 0x9C stopped, state 3 for 16
  * frames, where it stands, no longer animated, drawn every other frame (its +0xF 1), its box still live; then deleted.
  * On the station: the same, drawn by the drawer (its four frames' cells take 20 of the slot's 32 columns); its box
- * through combat.c sc_blue_box (base 10, a sprite once every 21 frames), and 5 HP on each frame that box hurt a sprite
- * (combat.c's count of blue hits: every sprite is an enemy; two sprites met on one frame give 5, Aria 10: ASSUMED rare).
- * The heal's meaning on the station is the lead's choice (m8-soma-souls.md 28, for the lead): built as Aria's. */
+ * through combat.c sc_blue_box (base 10, a sprite once every 21 frames). Round 6 (m8-soma-souls.md 50.1; the lead,
+ * 2026-11-20: "Persephone: Only sprites with health"): 5 HP for each sprite with health its box hits (combat.c
+ * attack_box's BLUE_MET: a sprite Fusion's projectiles meet, with health, that the hit would hurt, whatever the damage
+ * after the scale), as Aria's handler heals 5 for each enemy body it meets; not from the free X parasites (they pass
+ * projectiles: mf XParasiteInit), a sprite with no health, nor a part immune to his attacks (a boss's armour). */
 #define SOUL_PERSEPHONE 16
 #define PE_BASE 10
 #define PE_COOL 21
@@ -1415,6 +1428,7 @@ static u32 creaking_skull_step(u32 on)
 #define S_HP (*(volatile u16 *)0x03006030)               /* soma.c S.hp */
 #define SH_MAXHP (*(volatile u16 *)0x03006128)           /* his maximum HP (souls.c, as Succubus's heal reads it) */
 #define BOX_HP ((volatile u8 *)0x03006130)               /* hud.c's mailbox: +2 HP */
+#define BLUE_MET (*(volatile u8 *)0x03006EE1)            /* round 6: combat.c attack_box's sprites with health hit */
 extern const u8 soma_a_pe_sheet[], soma_a_pe_sprite[];
 extern const u16 soma_a_pe_palette[];
 extern void soma_snd_soul_stop(u32 id);                  /* sound.c (lane O): a held song stopped as Aria stops it */
@@ -1451,6 +1465,27 @@ static u32 pe_obj(u32 i, struct CdObj *o)
     o->frame = PE.frame;
     return 1;
 }
+
+#ifdef BLUES_MUT_PE_ANY
+/* The breakage's rule: every sprite in the box (Fusion sub-pixels), once every PE_COOL frames, whatever it is. */
+static u32 pe_any(s32 l, s32 r, s32 t, s32 b)
+{
+    u32 i, n = 0;
+    if (PE.t % PE_COOL)
+        return 0;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = sa_gSpriteData + i * 0x38;
+        s32 sx = *(volatile u16 *)(s + 4), sy = *(volatile u16 *)(s + 2);
+        if (!(*(volatile u16 *)s & 1) || (!(*(volatile u16 *)s & 0x8000) && *(volatile u16 *)(s + 0x14)))
+            continue;                                   /* (those with health and met by projectiles: counted already) */
+        if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l
+            || sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
+            continue;
+        n++;
+    }
+    return n;
+}
+#endif
 
 static u32 persephone_step(u32 on)
 {
@@ -1494,20 +1529,27 @@ static u32 persephone_step(u32 on)
         const u8 *bx = cd_frame_box(soma_a_pe_sprite, PE.frame);
         if (bx) {
             s32 l = (s8)bx[0], r = (s8)bx[0] + bx[2], t = PE.y + (s8)bx[1], b = PE.y + (s8)bx[1] + bx[3];
-            u32 h0 = BAL_HITS;
+            u32 h0 = BAL_HITS, m0 = BLUE_MET, n;
             if (!PE.right) {                            /* mirrored with it facing left (sub_080415A8) */
                 s32 m = -r;
                 r = -l;
                 l = m;
             }
             sc_blue_box((PE.x + l) << 2, (PE.x + r) << 2, t << 2, b << 2, PE_BASE, PE_COOL);
+            n = (u8)(BLUE_MET - m0);                    /* round 6: the sprites with health its box hit */
+#ifdef BLUES_MUT_PE_FRAME       /* the soma-souls-pe check's breakage: round 5's rule, 5 a frame its box dealt damage */
+            n = BAL_HITS != h0;
+#endif
+#ifdef BLUES_MUT_PE_ANY         /* its breakage: Aria's rule unchanged, every sprite its box meets (the free X too) */
+            n += pe_any((PE.x + l) << 2, (PE.x + r) << 2, t << 2, b << 2);
+#endif
 #ifndef BLUES_MUT_PE_NOHEAL     /* the soma-souls-pe check's breakage: its hits heal nothing */
-            if (BAL_HITS != h0 && S_HP) {
-                u32 max = SH_MAXHP ? SH_MAXHP : 320, hp = S_HP + PE_HEAL;
+            if (n && S_HP) {
+                u32 max = SH_MAXHP ? SH_MAXHP : 320, hp = S_HP + PE_HEAL * n;
                 S_HP = (u16)(hp > max ? max : hp);
                 BOX_HP[2] = (u8)S_HP;
                 BOX_HP[3] = (u8)(S_HP >> 8);
-                PE.heals++;
+                PE.heals = (u8)(PE.heals + n);
             }
 #endif
         }
@@ -2014,9 +2056,10 @@ static u32 alastor_step(u32 on)
  * turns 0x555 toward the enemy (sub_0802D408 with its s16 heading), for 64 frames or until the enemy has no health
  * (state 3); in state 3 the heading turns spin / 16 a frame (a wide circle). More than 16 px off the screen
  * (sub_0806D128(e, 1)) it is deleted.
- * On the station: the same; at most three sickles at once (Aria: seven; three at most in both runs), each drawn turned by
- * the drawer with its own scale (matrix 25 for the first drawn, the two highest empty Fusion sprite slots' for the
- * others, as Creaking Skull's), its box through combat.c sc_blue_box (base 20, a sprite once every 21 frames). */
+ * On the station: the same; seven sickles at once as Aria (round 6, the lead: "7 if it's not too difficult"; round 5
+ * held three), each drawn turned by the drawer with its own scale (matrix 25 for the first drawn, the six highest empty
+ * Fusion sprite slots' for the others, as Creaking Skull's), its box through combat.c sc_blue_box (base 20, a sprite
+ * once every 21 frames). m8-soma-souls.md 34, 50.2. */
 #define SOUL_DEATH 24
 #define DE_BASE 20
 #define DE_COOL 21
@@ -2026,7 +2069,11 @@ static u32 alastor_step(u32 on)
 #define DE_UP 32
 #define DE_ANIM_END 25                                   /* its animation 0's 26 counts end on the 25th */
 #define DE_SEEK 0x40
+#ifndef BLUES_MUT_DE_THREE      /* the soma-souls-de check's breakage: three at most, as in round 5 */
+#define DE_N 7                                           /* round 6 (the lead: "7 if it's not too difficult") */
+#else
 #define DE_N 3
+#endif
 struct DeS {                /* a sickle, 20 B (word-aligned) */
     s32 x, y;               /* +0 +4 its place, 16.16 world px */
     u16 rot, head;          /* +8 +0xA its angle (Aria's +0x2C) and heading (+0x34) */
@@ -2039,7 +2086,8 @@ struct DeS {                /* a sickle, 20 B (word-aligned) */
     u8 target;              /* +0x12 the sprite it seeks, slot + 1 */
     u8 pad;
 };
-#define DE_S(k) ((volatile struct DeS *)((k) < 2 ? FAM_BASE + 20 * (k) : 0x03006E24))   /* two in O2's range, one in O2b's */
+/* two in O2's round-5 range, one in O2b's, four in round 6's (r6-ram.md: 0x03006EF0-0x03006F3F) */
+#define DE_S(k) ((volatile struct DeS *)((k) < 2 ? FAM_BASE + 20 * (k) : (k) == 2 ? 0x03006E24 : 0x03006EF0 + 20 * ((k) - 3)))
 #define DE_STARTS (*(volatile u8 *)0x03006E38)           /* combat.c's G.starts when it was called */
 #define DE_MADE (*(volatile u8 *)0x03006E39)             /* sickles made (diagnostic, wraps) */
 
@@ -2090,6 +2138,13 @@ static u32 de_gone(volatile struct DeS *s)
 static void de_sickle(volatile struct DeS *s)
 {
     s32 spin = s->right ? 0x900 : -0x900, sp, vx, vy, tx, ty;
+#ifdef BLUES_MUT_DE_HEAVY       /* the soma-souls-de check's breakage: each sickle's step costs about 30,000 cycles more */
+    {
+        volatile u32 w;
+        for (w = 0; w < 2500; w++)
+            ;
+    }
+#endif
     if (s->st == 1) {
         s->age++;
         if (s->sc < 8)
@@ -2177,7 +2232,7 @@ static u32 death_step(u32 on)
         FAM_D = DE_EVERY;
         for (k = 0; k < DE_N && DE_S(k)->st; k++)
             ;
-        if (k < DE_N) {                                 /* (three out: none made; Aria makes up to seven) */
+        if (k < DE_N) {                                 /* (seven out: none made, as Aria's sub_0802DD00) */
             volatile struct DeS *s = DE_S(k);
             s32 x = (S_X >> 10) + (s32)(fam_rand(24) & 0x3F) - 32, y = (S_Y >> 10) - DE_UP + (s32)(fam_rand(25) & 0x3F) - 32;
             u32 r = fam_rand(26) & 0xFFFF;
@@ -2198,6 +2253,297 @@ static u32 death_step(u32 on)
         }
     }
     cd_scale(0x1000, 0x1000, 0);
+    return 1;
+}
+
+/* ==== Lane O2, round 6 (m8-soma-souls.md 50): the lead's answers of 2026-11-20 ==== */
+
+/* ---- Sky Fish (blue soul 21; m8-soma-souls.md 50.3): his prayer and its timed STR rise ----
+ * The lead, 2026-11-20: "Sky Fish doesn't cost all his MP, it's just very expensive/second. Luck hardly works in vanilla
+ * Aria, so disregard it". Aria (SkillSkyFishUse 0x0802F1A4, read; measured with tools/spikes/soma-souls/blue_soul.py 21
+ * --plan "R:200,none:300" --mem 020131EE:12 --tag S and --plan "R:50,LEFT:30,none:260" --tag L, the castle's 00-00
+ * facing left, build/soma-combat/blue-21S/, blue-21L/): held (record +5 = 1), +4 = 60: **1 MP a frame** while R is
+ * held (from the frame after the press: Aria's state 0 runs no upkeep), on the ground and not busy (his flags & 0x82 at
+ * the call: none; & 0x1A2 after: it ends). Called: song 0x99, +0xD 16, state 1 (he kneels: his animation 25 on the press
+ * frame and the next, then 9). State 1: +0xD - 1 a frame; at 0 state 2 (+0x30 1, song 0x1A8, his animation 52: he
+ * prays, no control). State 2: song 0x95 when its count +0x32 % 60 is 0, then +0x32 + 1 (to 300; over 299: the prayer
+ * ends). Let go (or MP gone, or hit): state 5 at once with +0xD 240 if he prayed (else 0); state 5: +0xD - 1 a frame,
+ * deleted when it is 0. **Every frame it lives his STR (EwramData +0x131F2) gains +0x32 >> 1** (and LCK +0x32,
+ * disregarded): measured, STR 10 to 41 after 63 prayer frames, held to 241 frames after the prayer, then 10 again; his
+ * ATK with it. His animation after: 10 (standing up) for 6 frames, a walk from the second frame after (L).
+ * On the station: the same, at Aria's rate, 1 MP a frame (60 a second: Aria's record, measured; the basis of the lead's
+ * "very expensive/second"). The rise goes to his STR where the station reads it (souls.c souls_swing_atk: the swing's
+ * ATK; combat.c red_worth and the kick: SF_STR). His pose: struct Dk +4 = DK_POSE (souls.c: no control; a hit ends it)
+ * and SOUL_POSE, the Aria animation lane E's soma_gfx.c hook draws. Not built: its own entity's picture (a 128 x 64
+ * light of two 64 x 32 cells, wider than the drawer's parts), the sparkles, Aria's song 0x1A2 at the end (its
+ * condition, the player's flag 0x20, not read). */
+#define SOUL_SKY_FISH 21
+#define SF_KNEEL 16
+#define SF_MAX 300
+#define SF_AFTER 240
+#define SF_SONG 0x99
+#define SF_PRAY_SONG 0x1A8
+#define SF_EVERY_SONG 0x95
+#define SF_EVERY 60
+#define SF_STAND 6                                       /* Aria's animation 10 when nothing else is pressed */
+#define AN_SOUL_USE 25                                   /* Aria's player animations (measured) */
+#define AN_KNEEL 9
+#define AN_PRAY 52
+#define AN_STAND_UP 10
+#define DK_POSE 4                                        /* souls.c struct Dk +4: a soul holds his pose (no control) */
+#define SOUL_POSE (*(volatile u8 *)0x03006EE0)           /* Aria's player animation + 1 (soma_gfx.c, lane E's hook) */
+#define SF_STR (*(volatile u8 *)0x03006EE2)              /* his STR raised now (souls.c, combat.c) */
+#define SB ((volatile u8 *)0x03006000)                   /* soma.c struct SomaState */
+#define SS_GROUNDED (SB[2])
+#define SS_KNOCK (SB[3])
+#define SS_MOVE (SB[0x23])
+#define SS_RIDE (SB[0x26])
+#define LAD_KIND (*(volatile u8 *)0x030061E0)
+#define BAT_PHASE (*(volatile u8 *)0x03006380)
+#define C_KIND (*(volatile u8 *)0x03006200)              /* combat.c struct Cmb +0: an attack state */
+struct Sf {                 /* struct Cd +0x16 (0x03006C16) */
+    u8 state;               /* +0 0 away, 1 kneeling, 2 praying, 5 the rise after (Aria's states) */
+    u8 d;                   /* +1 Aria's +0xD */
+    u16 c;                  /* +2 Aria's +0x32: frames prayed, to 300 */
+    u8 prayed;              /* +4 Aria's +0x30 */
+    u8 t;                   /* +5 frames since the press (to 255) */
+    u8 stand;               /* +6 his standing up: 2 animation 10 on the next frame, 1 its end on the next */
+    u8 starts;              /* +7 combat.c's G.starts when it was called */
+};
+#define SF (*(volatile struct Sf *)OWN)
+#ifndef BLUES_MUT_SF_NORISE     /* the soma-souls-sf check's breakage: the prayer raises nothing */
+#define SF_RISE(c) ((c) >> 1)                            /* Aria: STR + its +0x32 >> 1 each frame it lives */
+#else
+#define SF_RISE(c) 0
+#endif
+
+/* He may begin: on the ground, not hit, carried, on a ladder, a bat, crouched, sliding or attacking (Aria: flags & 0x82). */
+static u32 sf_may(void)
+{
+    return SS_GROUNDED && !SS_KNOCK && !SS_RIDE && !LAD_KIND && !BAT_PHASE && !SS_MOVE && !C_KIND && !DK_ON;
+}
+
+/* The prayer ends (Aria's state 4, then 5 on the same frame): the rise if he prayed. Knelt, he stands up: the frame
+ * after, Aria's animation 10 shown and his control back from the next (measured, L: 10 on frame 51, a walk on 52). */
+static void sf_end(u32 after)
+{
+    SF.state = 5;
+    SF.d = (u8)(SF.prayed ? after : 0);
+    SF_STR = (u8)SF_RISE(SF.c);
+    if (SS_KNOCK || (!SF.prayed && SF.t < 2) || DK_ON != DK_POSE) {
+        SF.stand = 0;                                   /* a hit (his knockback's own pose) or not yet knelt */
+        if (DK_ON == DK_POSE)
+            DK_ON = 0;
+        SOUL_POSE = 0;
+    } else {
+        SF.stand = 2;
+    }
+}
+
+/* Each frame Sky Fish is worn, first: the stand-up's two frames. */
+static void sf_stand(void)
+{
+    if (SF.stand == 2) {
+        SF.stand = 1;
+        SOUL_POSE = AN_STAND_UP + 1;                    /* drawn this frame; his control from the next */
+        if (DK_ON == DK_POSE)
+            DK_ON = 0;
+    } else if (SF.stand == 1) {
+        SF.stand = 0;
+        if (SOUL_POSE == AN_STAND_UP + 1)
+            SOUL_POSE = 0;                              /* soma_gfx.c plays the rest of it as its own one-shot */
+    }
+}
+
+static u32 sky_fish_step(u32 on)
+{
+    if (SF.stand)
+        sf_stand();
+    if (SF.state == 5) {
+        if (!SF.d) {
+            SF.state = 0;                               /* deleted: the rise is over */
+            SF_STR = 0;
+            return 0;
+        }
+        SF.d--;
+        SF_STR = (u8)SF_RISE(SF.c);
+        return 0;                                       /* (R does nothing until the rise is over: ASSUMED) */
+    }
+    if (on == 1 && !SF.state) {
+        if (!sf_may())
+            return 0;                                   /* Aria: deleted at its call (no MP taken: its state 0) */
+        SF.state = 1;
+        SF.d = SF_KNEEL;
+        SF.c = 0;
+        SF.prayed = 0;
+        SF.t = 0;
+        SF.stand = 0;
+        SF.starts = G_STARTS;
+        SS_VX = 0;
+        DK_ON = DK_POSE;
+        SOUL_POSE = AN_SOUL_USE + 1;
+        song(SF_SONG);
+        SF_STR = 0;
+        return 1;
+    }
+    if (!SF.state)
+        return 0;
+    if (SF.t < 255)
+        SF.t++;
+#ifndef BLUES_MUT_SF_NOLOCK     /* the soma-souls-sf check's breakage: a hit does not end it */
+    if (on != 1 || SS_KNOCK || DK_ON != DK_POSE) {
+#else
+    if (on != 1) {
+#endif
+        sf_end(SF_AFTER);
+        return 0;
+    }
+    SS_VX = 0;
+    if (SF.state == 1) {
+        if (!SF.d) {
+            SF.state = 2;                               /* he prays */
+            SF.prayed = 1;
+            song(SF_PRAY_SONG);
+            SOUL_POSE = AN_PRAY + 1;
+        } else {
+            SF.d--;
+            SOUL_POSE = SF.t < 2 ? AN_SOUL_USE + 1 : AN_KNEEL + 1;
+        }
+    } else {
+        if (SF.c % SF_EVERY == 0)
+            song(SF_EVERY_SONG);
+        if (SF.c >= SF_MAX) {
+            sf_end(SF_AFTER + 1);                       /* Aria: state 4 now (no MP), 5 with its 240 on the next */
+            return 0;
+        }
+        SF.c++;
+    }
+    SF_STR = (u8)SF_RISE(SF.c);
+    return 1;
+}
+
+/* ---- Devil, Manticore and Curly (blue souls 18-20; m8-soma-souls.md 29, 50.4): his body as the demon, its rush ----
+ * Aria (Skill_Devil_Manticore_Curly_Use 0x0802EFB0, its table 0x080E1A74, and his player state 9 at 0x0801A9A4, read;
+ * measured with tools/spikes/soma-souls/blue_soul.py 18|19|20 --plan "R:90,none:40" --tag E, the castle's 00-00
+ * facing left, build/soma-combat/blue-18E/, 19E/, 20E/): one routine, the variant by the soul; held (record +5 = 1),
+ * +4 = 30 (1 MP every 2 frames); it ends at once while his flags & 0x81A2 (in the air, busy). He becomes the demon (his
+ * state 9): his animation 25 on the press frame, then 32 for 46 frames and the variant's second (33 / 43 / 76) for 12,
+ * still; on frame 59 the rush (34 / 42 / 75): its box (-24, -64, 48, 68) about him, a guardian's hit, wait 15
+ * (sub_08042A54(2, 0xF)), the variant's base (60 / 70 / 50) and elements (Slash / none / Slash), its song (0x1B1 /
+ * 0x1B2 / 0x1B0; 0x19F when sub_080213F4 says so, not read); from frame 60 his speed + 1/16 px a frame toward his
+ * facing, to 6 px (state 9's step 3: +0x48 + 0x1000 to 0x60000), a solid block at his head (55 px up, or 50 up 8 px
+ * either side) ends it. Let go (or MP gone): the box gone at once; the frame after, the return (35 / 44 / 77) for 13
+ * frames, his speed + 1/16 once more then 3/8 px less a frame to rest (measured: 1.9375, 2.0, 1.625 ... 0.125, 0);
+ * his state 0 on the 13th, his animation 0 on the 14th. The three runs are the same but for these figures.
+ * On the station: the same through his pose (struct Dk +4 = DK_POSE, SOUL_POSE for soma_gfx.c), his speed (S.vx:
+ * soma.c's move and walls), its box through combat.c sc_blue_box (the variant's base, a sprite once every 16 frames;
+ * lane R's BLUE_EL elements). Not built: the head's block test (his walls stop him), the afterimages and sparks (his
+ * body drawn again: OBJ room), the screen's flash (sub_0803D18C), the alternative song 0x19F; a let-go before the
+ * rush returns at once (not measured: ASSUMED). */
+#define SOUL_DEVIL 18
+#define DV_RUSH_AT 59
+#define DV_SECOND_AT 47
+#define DV_ACC 64                                        /* 1/16 px a frame, soma.c's 1/1024 px */
+#define DV_MAX (6 * 1024)
+#define DV_DEC 384                                       /* 3/8 px */
+#define DV_BACK 13
+#define DV_COOL 16
+#define DV_W 24
+#define DV_TOP 64
+#define DV_BOT 4
+static const u8 DV_ANIM[3][4] = {{32, 33, 34, 35}, {32, 43, 42, 44}, {32, 76, 75, 77}};   /* Devil, Manticore, Curly */
+static const u8 DV_BASE[3] = {60, 70, 50};
+static const u16 DV_SONG[3] = {0x1B1, 0x1B2, 0x1B0};
+struct Dv {                 /* struct Cd +0x16 (0x03006C16) */
+    u8 state;               /* +0 0 away, 1 becoming the demon, 2 the rush, 3 the return */
+    u8 t;                   /* +1 frames since the press (to 255) */
+    u8 back;                /* +2 frames of the return left */
+    u8 right;               /* +3 his facing at the press */
+    s16 spd;                /* +4 his speed (1/1024 px a frame) */
+    u8 v;                   /* +6 the variant: 0 Devil, 1 Manticore, 2 Curly */
+    u8 hits;                /* +7 its box's frames that hurt (diagnostic) */
+};
+#define DV (*(volatile struct Dv *)OWN)
+
+static u32 devil_step(u32 blue, u32 on)
+{
+    u32 v = blue - SOUL_DEVIL;
+    /* (DV.spd is his speed on the next frame: soma.c moves him by the S.vx set on the frame before, measured) */
+    if (DV.state == 3) {                                /* the return: Aria's state 9 step 4 */
+        DV.spd = (s16)(DV.spd > DV_DEC ? DV.spd - DV_DEC : 0);
+        SS_VX = DV.right ? DV.spd : -DV.spd;
+        if (!DV.back) {
+            DV.state = 0;
+            SOUL_POSE = 0;                              /* (its 13th frame gave his control back) */
+            SS_VX = 0;
+            return 0;
+        }
+        SOUL_POSE = (u8)(DV_ANIM[DV.v][3] + 1);
+        if (--DV.back == 0 && DK_ON == DK_POSE)
+            DK_ON = 0;                                  /* Aria: his state 0 on its 13th frame */
+        return 0;
+    }
+    if (on == 1 && !DV.state) {
+        if (!sf_may())
+            return 0;                                   /* Aria: deleted at once (his flags & 0x81A2) */
+        DV.state = 1;
+        DV.t = 0;
+        DV.v = (u8)v;
+        DV.spd = 0;
+        DV.hits = 0;
+        DV.right = (DIR & KEY_RIGHT) != 0;
+        SS_VX = 0;
+        DK_ON = DK_POSE;
+        SOUL_POSE = AN_SOUL_USE + 1;
+        return 1;
+    }
+    if (!DV.state)
+        return 0;
+    if (DV.t < 255)
+        DV.t++;
+    if (on != 1 || SS_KNOCK || DK_ON != DK_POSE || !SS_GROUNDED) {
+        if (SS_KNOCK || DK_ON != DK_POSE) {
+            DV.state = 0;                               /* a hit: his knockback's own pose */
+            SOUL_POSE = 0;
+            if (DK_ON == DK_POSE)
+                DK_ON = 0;
+            return 0;
+        }
+        DV.state = 3;                                   /* let go: the box gone now, the return from the next frame */
+        DV.back = DV_BACK;
+        if (DV.t > DV_RUSH_AT)
+            DV.spd = (s16)(DV.spd + DV_ACC > DV_MAX ? DV_MAX : DV.spd + DV_ACC);   /* its last step (Aria: 2.0) */
+        SS_VX = DV.right ? DV.spd : -DV.spd;
+        return 0;
+    }
+    if (DV.t < DV_SECOND_AT) {
+        SOUL_POSE = (u8)(DV.t < 1 ? AN_SOUL_USE + 1 : DV_ANIM[DV.v][0] + 1);
+        SS_VX = 0;
+        return 1;
+    }
+    if (DV.t < DV_RUSH_AT) {
+        SOUL_POSE = (u8)(DV_ANIM[DV.v][1] + 1);
+        SS_VX = 0;
+        return 1;
+    }
+    if (DV.t == DV_RUSH_AT) {
+        DV.state = 2;                                   /* the rush */
+        SOUL_POSE = (u8)(DV_ANIM[DV.v][2] + 1);
+        song(DV_SONG[DV.v]);
+    }
+#ifndef BLUES_MUT_DV_STILL      /* the soma-souls-dv check's breakage: the demon does not rush */
+    DV.spd = (s16)(DV.spd + DV_ACC > DV_MAX ? DV_MAX : DV.spd + DV_ACC);    /* + 1/16 px a frame from frame 60 */
+#endif
+    SS_VX = DV.right ? DV.spd : -DV.spd;
+#ifndef BLUES_MUT_DV_HARMLESS   /* the soma-souls-dv check's breakage: its box hurts nothing */
+    {
+        s32 x = S_X >> 10, y = S_Y >> 10;
+        u32 h0 = BAL_HITS;
+        sc_blue_box((x - DV_W) << 2, (x + DV_W) << 2, (y - DV_TOP) << 2, (y + DV_BOT) << 2, DV_BASE[DV.v], DV_COOL);
+        if (BAL_HITS != h0)
+            DV.hits++;
+    }
+#endif
     return 1;
 }
 
@@ -2229,7 +2575,9 @@ u32 blues_step(u32 blue, u32 on)
     } else if (!on) {
         on = 1;
         G_STARTS++;
-        CD.drain = 0;
+        CD.drain = blue == 21 ? 0xFF : 0;              /* round 6: Sky Fish's first MP on the frame after the press */
+        if (blue - SOUL_DEVIL < 3u && DV.state == 3)
+            on = 0;                                     /* round 6: the demon's return runs out first */
     }
     if (on == 1 && ++CD.drain >= blue_drain(blue)) {
         CD.drain = 0;
@@ -2258,6 +2606,10 @@ u32 blues_step(u32 blue, u32 on)
         return alastor_step(on);
     if (blue == SOUL_DEATH)
         return death_step(on);
+    if (blue == SOUL_SKY_FISH)
+        return sky_fish_step(on);
+    if (blue - SOUL_DEVIL < 3u)
+        return devil_step(blue, on);
     return 0;
 }
 
@@ -2266,6 +2618,11 @@ void blues_off(void)
 {
     if (CD.kind == CD_BONE_PILLAR)
         bp_off();
+    if (DK_ON == DK_POSE) {
+        DK_ON = 0;                                      /* round 6: Sky Fish's pose (another soul worn) */
+        SOUL_POSE = 0;
+    }
+    SF_STR = 0;
     *(volatile u8 *)OWN = 0;
     WI.bolt = 0;
     if (CD.kind != CD_KNIGHT)

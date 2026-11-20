@@ -3311,3 +3311,183 @@ Proposed to the coordinating session and taken with its OK (2026-11-20; its four
 - **The suite** on this branch at 929ab65, Red Minotaur in (`make test JOBS=6`): 243 unit tests OK and all 341
   emulator checks passed, no re-run needed (VERIFIED; also at 8cffdc3 before it). Mutation results in
   `build/mut-o6-<name>/`; the test images removed.
+
+## 50. Round 6, lane O2: the blue souls after the lead's answers (2026-11-20)
+
+Lane O2 of round 6 (`m8-orchestration.md` 14.3) builds the lead's answers about the blue souls
+(`00-lead-directives.md`, "round 6's questions answered"). Numbered 50 so that the red souls' sections after 40 (lane O)
+do not clash. Code `src/soma/blues.c` (marked "round 6"), small marked hooks in `combat.c`, `souls.c` and
+`soma_gfx.c`; checks `soma-souls-pe`, `soma-souls-de` (extended), `soma-souls-sf`, `soma-souls-dv` (new), each
+`-mars-demo`. Aria's measurements in `build/soma-combat/blue-*` (copied from the main checkout; the new runs `blue-21S`,
+`blue-21L` made here).
+
+### 50.1 Persephone heals only from sprites with health
+
+The lead: "Persephone: Only sprites with health".
+
+- **What round 5 did** (VERIFIED by reading `combat.c` and the check below): 5 HP on each frame its box dealt damage.
+  Its box already met no sprite without health (`attack_box` skips health 0), no free X parasite (Fusion gives them
+  health 1 and `IGNORE_PROJECTILES`, `mf` `XParasiteInit`, and his attacks pass such sprites as Fusion's projectiles
+  do) and hurt no armoured part (immune to projectiles). But two sprites hit on one frame gave 5 where Aria's handler
+  gives 5 for each enemy body it meets, and a hit whose damage rounded to 0 on a boss's scale gave none.
+- **Built:** `attack_box` counts each sprite with health it hits (`BLUE_MET`, IWRAM 0x03006EE1; a hit the sprite's
+  weakness lets through, whatever the damage after the scale), and Persephone gives 5 HP for each (capped at his
+  maximum, the HUD's mailbox as before).
+- **Check** (VERIFIED, vanilla and mars-demo): H, the room's sprite and a copy of it (its 0x38 bytes in the highest
+  empty slot, 23) held in its box: hits on frames 0, 21 and 42, two sprites each, 30 HP; X, both set to health 1: its
+  next hit kills both (two sprites, 10 HP); their dying (health 0, flickering, about 100 frames) and the free X
+  parasites they become (frame 121 on: id 56, status with `IGNORE_PROJECTILES`) held in its box to frame 170: no hit,
+  no HP. Mutations recorded failing (`build/mut-pe-<name>/`): `frame` (`BLUES_MUT_PE_FRAME`, round 5's rule: 15 HP for
+  six sprites hit, 5 for the kill of two), `any` (`BLUES_MUT_PE_ANY`, Aria's rule unchanged: the dying sprites and the X
+  parasites heal 10 and 20 a hit window), `noheal`.
+- **Reading** (for the lead): "sprites with health" is read as Fusion's sprites with health above 0 that his souls can
+  hurt, by Fusion's own projectile rules. A gate's switch has health 1 in Fusion's table: a soul's hit opens it and
+  heals 5 once.
+
+### 50.2 Death's seven sickles
+
+The lead: "Death's Sickles. 7 if it's not too difficult. Otherwise 3 is ok".
+
+- **Built:** seven at once, as Aria's `sub_0802DD00` makes at most seven (read): `DE_N` 7, the fourth to seventh
+  `struct DeS` at IWRAM 0x03006EF0-0x03006F3F (the lane's round-6 range); a sickle due while seven are out is not made.
+  Each is drawn turned as before: the first with OAM matrix 25, the others with the matrices of the **six** highest
+  Fusion sprite slots holding no sprite that frame (`CD_FREE_N`; `CD_MTX_FREE` is now 0xF0, so that up to 16 can be
+  named); a sickle with no free matrix that frame is not drawn.
+- **Check S** (VERIFIED, vanilla and mars-demo): the main's count set to 1 before each of nine frames with the room's
+  sprite held 48 px before him: sickles out 1, 2 ... 7, 7, 7, made 7; then 40 frames with seven out, all seeking and
+  hitting: every entry and matrix the model's (matrices 18-23 and 25, all different), **no lost frame** (soma.c's
+  frame count one more on every frame; the baseline before the call lost none either).
+- **Frame time** (VERIFIED, `SOMA_DE_PROF=1`: the image with `SOMA_PROF`, the frame's spare lines = 160 - the line the
+  in-game frame's work ended on): Sector 1 room 21, vanilla: 97.1 spare lines on average (worst 89) without Death,
+  59.8 (worst 50) with seven sickles seeking; MARS demo: 85.0 (76) without, 52.9 (41) with seven; the souls step 9.9
+  lines a frame on average with seven out (22 at most). **INFERRED:** in the rooms the lead found laggy (lane B measured
+  7 to 30 spare lines with Soma there before its HUD repair, `m8-soma-bosses.md` 11) seven sickles at once could cost
+  frames; Aria's own two runs never held more than three at once (one is made every 56 frames, each lives 66 to about
+  190), so seven at once needs a long stay in one place.
+- Mutations recorded failing: `three` (`BLUES_MUT_DE_THREE`, round 5's three: S fails), `heavy`
+  (`BLUES_MUT_DE_HEAVY`, about 30,000 cycles more a sickle: S counts the lost frames, both bases). The round-5
+  mutations are unchanged.
+
+### 50.3 Sky Fish: the prayer at Aria's MP rate, the STR rise only
+
+The lead: "Sky Fish doesn't cost all his MP, it's just very expensive/second. Luck hardly works in vanilla Aria, so
+disregard it".
+
+**Aria, read** (VERIFIED, `SkillSkyFishUse` 0x0802F1A4): held (+5 = 1), +4 = 60. Called on the ground and not busy
+(his flags & 0x82; else deleted at once): song 0x99, +0xD 16, state 1. State 1 (he kneels): +0xD - 1 a frame; at 0
+state 2 (+0x30 = 1, his animation 52, song 0x1A8). State 2 (he prays, his restriction bit 0x800 each frame): song 0x95
+when its count +0x32 % 60 is 0, then +0x32 + 1, to 300 (over 299 the prayer ends). The upkeep (states 1-3: R let go,
+MP gone, his flags & 0x1A2) ends it: state 4 and at once 5 with +0xD 240 if he prayed (else 0); state 5 counts +0xD
+down and deletes it at 0; at the 300 cap state 4 comes on the next frame. **Every frame it lives, his STR
+(EwramData +0x131F2, `currentStats[0]`) gains +0x32 >> 1 and his LCK (+0x131F8) +0x32**, and `sub_08021C44` makes his
+ATK from it.
+
+**Aria, measured** (VERIFIED, `blue_soul.py 21 --mp 400 --plan "R:200,none:300" --mem 020131EE:12 --tag S` and
+`--plan "R:50,LEFT:30,none:260" --mem 020131EE:12 --tag L`, the castle's 00-00 facing left, `build/soma-combat/
+blue-21S/`, `blue-21L/`): his MP was capped at his maximum, 80; **1 MP a frame** from frame 1 (none on the press
+frame); his animation 25 on frames 0-1, 9 on 2-16, 52 from 17; STR 10, then 10 + (f - 17) >> 1 from frame 18 (LCK
++ (f - 17)); S: MP 0 on frame 81 (63 frames prayed): STR 41 (ATK 46) held to frame 321, back to 10 on 322; L: let
+go on frame 50 after 32 frames prayed: STR 26 held to frame 290, his animation 10 on 51, a walk from 52 (his first
+step on 53).
+
+**The rate, and its basis.** Built at Aria's own rate: **1 MP a frame, 60 MP a second, while he kneels and prays**
+(record +4 = 60, measured above). That is what the lead describes: the prayer is not a fixed cost of all his MP; he
+prays as long as he holds R and pays 60 MP a second for it. Each second of prayer raises his STR by 30 (to 150 at the
+300-frame cap, 316 MP), and the rise lasts 4 seconds after he stops. A new Soma's 80 MP buys about 64 frames of
+prayer: STR + 32 for 4 seconds.
+
+**On the station** (VERIFIED by `soma-souls-sf`, vanilla and mars-demo):
+
+- R held on the ground (not hit, carried, on a ladder, in the bat, crouched, sliding, attacking or in another soul's
+  pose): he kneels and prays with no control (`souls.c` struct Dk +4 = 4, `DK_POSE`); his pose is Aria's animation by
+  frame through the pose hook (50.5): 25, 25, 9 x 15, then 52 (the check compares `soma_gfx.c`'s drawn animation on
+  every frame); MP one a frame from frame 1 (`blues_step`: the press frame's MP skipped); the songs 0x99 (frame 0),
+  0x1A8 (17), 0x95 (18, 78); his STR's rise `SF_STR` = max(0, f - 17) >> 1 on every frame; his place still (LEFT on
+  frames 40-49 moved nothing). In the air R does nothing.
+- Let go: on that frame state 5 with 240 to run and the rise of the frames prayed (82: 41); the next frame his pose 10
+  and his control back (struct Dk +4 = 0); his first step on E + 3, Aria's frame 53 in L. The rise to frame E + 240,
+  gone on E + 241 (the game's frames, soma.c's count).
+- **The rise counts where his STR counts on the station:** his swing's ATK (`souls.c` `souls_swing_atk`: Aria's ATK is
+  STR + his equipment), his red souls' STR (`combat.c` `red_worth`) and the kick's STR (`sc_kick_box`); `SF_STR` at
+  IWRAM 0x03006EE2. Measured: a Hornoad (the room's Zebesian is not weak to an uncharged swing, Fusion's rule) lost 1 to
+  his swing before and 7 during the rise of 41. LCK is not built (the lead).
+- A hit (his knockback, seen by Sky Fish the frame after Fusion sets it) ends the prayer with its rise; his pose and
+  struct Dk +4 cleared at once (the knockback's own animation is drawn). The 300 cap: frame 317 at 300, 318 the
+  state-4 frame (no MP after it), the rise 150, held 241 frames.
+- Mutations recorded failing (`build/mut-sf-<name>/`): `none`, `norise` (`BLUES_MUT_SF_NORISE`), `nolock`
+  (`BLUES_MUT_SF_NOLOCK`: a hit does not end it), `nopose` (`SOMA_GFX_MUT_NO_SOUL_POSE`: without the hook `soma_gfx.c`
+  draws the kick's 39 for struct Dk +4 = 4), `nosongs`.
+- Not built: its own entity's picture (a 128 x 64 light of two 64 x 32 cells, mirrored, wider than the drawer's
+  parts), the sparkles (`sub_08045B44`, `sub_08045CEC`), the song 0x1A2 at the end (Aria plays it when the player's
+  flag 0x20 is set, not read). **ASSUMED** (not measured in Aria): R does nothing while the rise lasts (a second prayer
+  needs the first's rise over); R held as he lands begins a prayer on the ground. Taken: `struct Sf` at
+  `struct Cd` +0x16..+0x1D; 0x03006EE0 and 0x03006EE2.
+
+### 50.4 Devil, Manticore and Curly: his body as the demon, its rush
+
+Section 29's measurement, built now that his body can be drawn with an Aria animation (50.5).
+
+**Aria, read** (VERIFIED, `Skill_Devil_Manticore_Curly_Use` 0x0802EFB0 to its song at 0x0802F11C; his player state 9,
+the jump table at 0x0801A9A4, its step 3 at 0x0801ABD2): as section 29; besides: the rush's song (the variant's
+table +8: 0x1B1, 0x1B2, 0x1B0, or 0x19F when `sub_080213F4` says so) plays as the rush starts, with the box, base,
+elements and wait 15 (`sub_08042A54(2, 0xF)`); in step 3 his speed (+0x48) grows 0x1000 (1/16 px) a frame toward his
+facing to 0x60000 (**6 px a frame**), +0x25 = 240 each frame (meaning not read), and a solid block at his head (55 px
+up, or 50 px up 8 px either side) ends it (`sub_0802DFF0`).
+
+**Aria, measured** (VERIFIED, `blue-18E`, `19E`, `20E`, frame by frame): the three runs are the same but for their
+figures: still to frame 58 (animation 25 on frame 0, 32 on 1-46, the second 33 / 43 / 76 on 47-58); the rush from
+frame 59 (34 / 42 / 75), its box (-24, -64, 48, 68) and base 60 / 70 / 50 from 59, his move (f - 59) / 16 px a frame
+from 60; let go on frame 90: the box gone, the move 1.9375 on 90 and 2.0 on 91, then 1.625, 1.25, 0.875, 0.5, 0.125
+and 0 on 97; the return (35 / 44 / 77) on 91-103, his state 0 on 103, animation 0 on 104; MP one every 2 frames
+from frame 1.
+
+**On the station** (VERIFIED by `soma-souls-dv`, vanilla and mars-demo, all three variants in one session):
+
+- R held on the ground (as Sky Fish's test): his pose by frame through the hook, struct Dk +4 = 4 to frame 102, his
+  control back on 103's next frame; his move each frame exactly Aria's (mirrored: the check faces right); the song on
+  frame 59; its box through `sc_blue_box` with the variant's base, a sprite once every 16 frames, the first hit lane
+  R's guardian worth through the unit's scale (the Hornoad's 17-frame flash after a hit, Fusion's, holds the next one
+  to 17 frames, as for every blue soul); MP on the odd frames.
+- **Found:** soma.c moves him by the speed set on the frame before (the souls step runs after the move on this path),
+  so `struct Dv` keeps his next frame's speed; and Sector 1 room 21 has a wall about 4 px to his right where the
+  checks stand him (soma.c stopped the rush there), so the check runs in s1-west-tube (Sector 1 room 49) with a
+  spawned Hornoad, as `soma-balance` does.
+- Mutations recorded failing (`build/mut-dv-<name>/`): `none`, `still` (`BLUES_MUT_DV_STILL`), `harmless`
+  (`BLUES_MUT_DV_HARMLESS`), `nopose`, `nosongs`.
+- Not built: the head's block test (his walls stop him: soma.c), the afterimages and sparks (copies of his body: OBJ
+  room), the screen's colour effect (`sub_0803D18C`), the song 0x19F, Aria's +0x25 = 240 (if it is his invincibility,
+  he is not invincible in the rush on the station). **ASSUMED:** let go before frame 59, he returns at once with no
+  rush; running off a ledge ends it (Aria: his flags & 0x81A2). Taken: `struct Dv` at `struct Cd` +0x16..+0x1D.
+
+### 50.5 The pose hook (proposed for lane E)
+
+The task gave the hook to lane E ("a `soma_gfx.c` hook to draw an Aria player animation by id", `m8-orchestration.md`
+14.3); lane E's round-6 session had not started when Sky Fish and the Devil's kind needed it, so this lane wrote the
+smallest form and marked it for lane E to adopt or replace (the interface is in the shared note `lane-O2-r6.md`):
+
+- `soma_gfx.c` `choose()`: after the death and ride branches, before the bat, ladder and kick branches, **while
+  `SOUL_POSE` (IWRAM 0x03006EE0) is not 0 it plays Aria's player animation `SOUL_POSE - 1`** (`play`: from its first
+  entry when the number changes, then stepped as any of his animations). One byte test a frame otherwise.
+- The soul that writes it holds his pose with struct Dk +4 = 4 (`souls.c` `souls_o2_mode`: no control; a hit clears
+  both). `soma-boss-charge`, `soma-swing` and `soma-cost` are in the suite run below.
+- Mutation `SOMA_GFX_MUT_NO_SOUL_POSE` (in `soma-souls-sf` and `soma-souls-dv`).
+
+### 50.6 For the lead, and what remains
+
+- **Readings** (marked, not chosen by the lead): Persephone's gate switches (50.1); Sky Fish's R during its rise and R
+  held as he lands (50.3); the Devil's kind not invincible in its rush, and its let-go before the rush (50.4).
+- Seven sickles are built; their cost is measured (50.2). If the lead finds lag with many sickles out in the heavy
+  rooms, `DE_N` is one constant.
+- Lane E: the pose hook (50.5) is its to adopt.
+
+### 50.7 The drawer and lane O's slot owners (Red Minotaur's axe)
+
+Lane O (round 6, `claude/r6-red-souls-06ef1d`) gives Red Minotaur's axe a free sprite graphics slot and one owner test
+for those slots in `combat.c` (`sc_gfx_slot_held`; `lv_free_slot`, so `sc_free_gfx_slot`, never returns the axe's
+slot). Agreed with lane O (2026-11-20): `struct Cd` +0 (the companion out, 0 none) and +2 (its slot + 1, 0 none) keep
+their meaning, which lane O's test reads; the drawer asks no owner test of its own. **Built here:** the drawer
+chooses a slot again on every frame a companion is out with none (`cd_draw`; before, only at a room change), so a
+companion called while the axe holds the only free slot is drawn from the frame after the axe goes. Cost: one call
+a frame, only while a companion is out with no slot. Check `soma-souls-pe` S (VERIFIED, both bases): its slot taken
+away as H begins, chosen again (slot 8) and drawn on that frame; mutation `rechoose` (`BLUES_MUT_NO_RECHOOSE`)
+recorded failing. Not run here: with the axe itself (lane O's branch; INFERRED from the interface).
