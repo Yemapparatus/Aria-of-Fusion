@@ -272,7 +272,11 @@ for his tile copy's most scanlines (`m3-heroes.md` 6's row says so). New defines
 
 ## 5. The suite
 
-`make test JOBS=10` on this branch, 2026-11-19 night (VERIFIED, this session; the laptop's load average 38-50 on its 16
+**At 273b222: `make test JOBS=10`: 222 unit tests OK, 282 of 282 emulator checks PASS, none failed or skipped**
+(VERIFIED, this session, 2026-11-20 just after midnight; load average 16-30). The 282 are round 4's 280 and
+`soma-eater`, `soma-eater-mars-demo`. `make demo` SHA-1 dd23692dbd8787068720772cbe6e79478843525d.
+
+The run before it, `make test JOBS=10` on the same code, 2026-11-19 night (the laptop's load average 38-50 on its 16
 cores while it ran, with other lanes' suites): **222 unit tests OK**; of the **282 emulator checks** (280 + `soma-eater`
 and `-mars-demo`), 150 PASS and 4 FAIL in the run, every failure a runner stopped at its wall-clock limit in a check
 that does not touch Soma (`aria-route`, `fusion-bounds-mars`, `save-survival`, `fusion-elevator`), and 128 never ran:
