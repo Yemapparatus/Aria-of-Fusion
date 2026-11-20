@@ -3307,3 +3307,6 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
   sprite that is no boss want `soma_elements.swung(...)` (lane R changed `soma-elements`, `soma-balance`,
   `soma-souls-stats`).
 - Counts: 243 unit tests; 339 emulator checks (337 + `soma-swingscale`, `soma-swingscale-mars-demo`).
+- The suite (`make test JOBS=10`) at bc8910a: **243 unit tests OK, 339 of 339 emulator checks PASS** in one run
+  (VERIFIED). `make samus-mode` SHA-1 **cb8d57e674a3abbc4a2c90748d79cc0a40b70b08**, `make demo`
+  5a64c4f1e74ca50c99cc59556f8f5821fb479fd4 (VERIFIED, built at bc8910a; the same as lane R's own branch).
