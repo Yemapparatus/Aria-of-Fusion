@@ -185,9 +185,9 @@ static const u16 BLUE_EL[25] = {
                              * he is transformed; lane R's 40 frames ended before it) and read in their table 0x080E1A74
                              * (+4 base, +6 elements; m8-soma-souls.md 29) */
     0,                      /* 21 Sky Fish: none set */
-    EL_SLASH | EL_DARK,     /* 22 Imp: 0x11 (read) */
-    EL_SLASH,               /* 23 Alastor: (read) */
-    EL_SLASH,               /* 24 Death (base 20) */
+    EL_SLASH | EL_DARK,     /* 22 Imp: 0x11 (read; measured by lane O2d on the press frame, m8-soma-souls.md 32) */
+    EL_SLASH,               /* 23 Alastor: (read; measured by lane O2d on the press frame, m8-soma-souls.md 33) */
+    EL_SLASH,               /* 24 Death (base 20; measured again by lane O2d on the press frame, m8-soma-souls.md 34) */
 };
 
 /* ---- the attack's elements ---- */
