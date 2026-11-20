@@ -3273,3 +3273,37 @@ Lane E of round 5 (`m8-orchestration.md` 13), written up in `m8-soma-engine-r5.m
 | The lead's note: the splash in water | **Built, checked** | Fusion's own splash, as the station draws Samus's: its effect ran for him but his drawing never drew it. His entries equal hers frame by frame. `m8-soma-engine-r5.md` 12, `soma-water` part P, mutation `splash` |
 | The lead's note: Mandragora while crouched | **Question to the lead; nothing built** | Aria has no crouched throw (DOWN+UP+B is the crouched swing; UP+B with DOWN let go throws, standing), and the station does the same. A crouched throw needs a button rule: options sent to the coordinator. `m8-soma-engine-r5.md` 13 |
 | The lead's note: a red soul's end lag cancelled by the back-dash | **Built (a Reading), checked** | **Aria does not cancel a throw** (measured: the spear, Mandragora, the Merman, the Skeleton). Built as the lead asked: the ground throw takes L as the ground swing does; the soul flies on. `m8-soma-engine-r5.md` 14, `soma-bdcancel` trial `throw-8`, mutation `throw` |
+
+## 69. Integration of round 6 (2026-11-20)
+
+Round 6 (`m8-orchestration.md` 14.3; the lead's answers, `00-lead-directives.md` "round 6's questions answered",
+6cf35ab) runs its lanes in their own worktrees from `m1/crossing-prototype` at 92d4f92. The integration merges in its
+own worktree, branch `claude/r6-integration-269128`, cut from 92d4f92, with `git merge --no-ff`, in the order the
+coordinating session reports the lanes' heads; it does not merge into `m1/crossing-prototype` and does not push. Shared
+documents (this one, `m3-heroes.md` 6, the counts in `CLAUDE.md` and `tools/README.md`, `docs/README.md`) are the
+integration's.
+
+**The base** (VERIFIED, `make test JOBS=10` at 92d4f92 in this worktree): 243 unit tests OK, 337 of 337 emulator checks
+PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e5 (round 5's end, 67.12), `make demo`
+6b3e1d88b0787d7580a4d23e28d669277e9328e0.
+
+| Branch, at | Merge | What |
+|---|---|---|
+| `claude/r6-swing-scale-20a0c4` d5bd758 (lane R) | 977a602 | his weapon's hits on sprites that are no boss x 3/2 (`numbers.h` `SOMA_SWING_NUM` / `SOMA_SWING_DEN`), souls, bosses and Zazabi's 10 unchanged; Black Panther's dash kills a Ripper (`m11-soma-elements.md` 13-15) |
+
+RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
+0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
+branch's added addresses in `src/` and `tools/emu_checks/`.
+
+### 69.1 Lane R, the swing scale (d5bd758)
+
+- Merged as 977a602 **without conflict**.
+- **RAM:** none new; `struct El` +0x1B (0x03006D5B, sprites the Panther's dash killed) inside lane R's round-5 struct,
+  its `m3-heroes.md` 6 row extended by the lane (VERIFIED, the branch's diff read). Lane R's round-6 range
+  0x03006F40-0x03006F5F is unused and back with the coordinating session.
+- **Where it meets:** lane C's charged swing adds its multiplier on the line after `soma_el_worth` in `soma.c`
+  `swing_hit`, where this scale sits: the order agreed (lanes' notes) is lane C's x 5 first, on every sprite, then this
+  x 3/2, on sprites that are no boss, both before the per-slot remainder. Checks that assert a swing's exact damage on a
+  sprite that is no boss want `soma_elements.swung(...)` (lane R changed `soma-elements`, `soma-balance`,
+  `soma-souls-stats`).
+- Counts: 243 unit tests; 339 emulator checks (337 + `soma-swingscale`, `soma-swingscale-mars-demo`).
