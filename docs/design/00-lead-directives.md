@@ -2502,7 +2502,7 @@ round 5's branches already changed it, since round 4's image is what the lead pl
   image the lead played); using a consumable in his menu sounds; the pause menu's sounds work when opened during his
   landing pose.
 - **Rune Ring:** checked against Aria's MP regeneration and repaired if it does nothing.
-- **Movement:** a red soul's end lag can be cancelled by his back-dash (as in Aria: measure); water splashes as he
+- **Movement:** a red soul's end lag can be cancelled by his back-dash (**Reading**, built by lane E: a ground throw is cancelled on the swing's frames and the soul flies on; corrected the same night: Aria itself cancels no throw with the back-dash, measured by lane E with the spear, Mandragora, the Merman and the Skeleton, so this is the lead's own rule, not Aria's); water splashes as he
   enters and leaves it; Hippogryph's rise bonks on a ceiling with Aria's picture and sound; with Skula Black Panther
   works under water; Catoblepas can be used in mid-air; **his slide breaks beam blocks** (and the logic counts it).
 - **Lag:** Serris, Nettori, Nightmare and Sector 4 as a whole are measured (his per-frame cost and Fusion's), the cause
