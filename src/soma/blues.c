@@ -392,7 +392,7 @@ extern volatile u8 sa_gSamusData[];
 extern volatile u8 sa_gSpriteData[];
 extern const u8 soma_am_blue_souls[];                    /* Aria's blue soul records, 12 B: +4 the MP use, +5 bit 1 R toggles */
 extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
-extern void soma_snd_menu(u32 id);                       /* sound.c: one of Aria's songs by its id */
+extern void soma_snd_song(u32 id);                       /* sound.c: one of Aria's songs on its own player's group */
 
 /* One of Aria's songs for a blue soul (m8-soma-souls.md 26: the lead's "Souls don't make sounds"). */
 static void song(u32 id)
@@ -402,7 +402,7 @@ static void song(u32 id)
     if (id == 0x140 || id == 0x94)
         soma_snd_as(id, 2);         /* Aria's player 1, which sound.c maps to no group: player 2's (a Reading) */
     else
-        soma_snd_menu(id);
+        soma_snd_song(id);          /* (not soma_snd_menu: lane E's menu group 5; round 5's integration) */
 #endif
 }
 /* souls.c (Alura Une's heal, lane O2): its song through the same rule. */

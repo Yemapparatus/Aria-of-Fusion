@@ -1210,7 +1210,7 @@ extern const u8 soma_a_sk_sprite[];
 extern u32 sc_swing_clock(void);                         /* combat.c: nonzero while his weapon's swing runs */
 extern void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool);    /* combat.c, lane O2 hook */
 /* round 5: its pictures through blues.c's companion drawer (m8-soma-souls.md 20) */
-extern void soma_snd_menu(u32 id);                       /* sound.c: one of Aria's songs by its id */
+extern void soma_snd_song(u32 id);                       /* sound.c: one of Aria's songs on its own player's group */
 #define CD_KNIGHT 1
 extern void cd_begin(u32 kind);
 extern void cd_end(void);
@@ -1275,7 +1275,7 @@ void souls_sk_step(void)
         SK.starts = G_STARTS;
         cd_begin(CD_KNIGHT);                            /* round 5: blues.c's drawer chooses its slot */
 #ifndef BLUES_MUT_NO_SONGS      /* the soma-souls-songs check's breakage: the blue souls' songs not played */
-        soma_snd_menu(0x1A6);                           /* round 5: Aria's song as it comes (SkillShadowKnightUse, read) */
+        soma_snd_song(0x1A6);                           /* round 5: Aria's song as it comes (SkillShadowKnightUse, read) */
 #endif
     } else {
         if (SK.age < 255)
@@ -1871,7 +1871,7 @@ static void souls_peep(void)
 #define SOUL_ALURA_UNE 17
 #define AU_HEAL 10
 #define AU_EVERY 15
-extern void soma_snd_menu(u32 id);
+extern void soma_snd_song(u32 id);
 
 /* combat.c guard_step: a held blue soul Aria does not keep out now (Alura Une at his maximum HP; Final Guard off his
  * feet or busy; Medusa Head on the ground or busy: section 18). */
@@ -1985,7 +1985,7 @@ u32 souls_guard_hit(void)
 {
     if (!souls_guarding())
         return 0;
-    soma_snd_menu(0x13B);
+    soma_snd_song(0x13B);
     FG_BLOCKS++;
     return 1;
 }
