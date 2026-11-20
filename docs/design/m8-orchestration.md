@@ -289,11 +289,35 @@ of context; it continues from O2's 55f0813) and M2 (his menu and the Doppelgange
 
 The charge beam equivalent is the lead's choice (14.2); nothing is built for it before the answer.
 
+**The night's outcome (2026-11-20, morning).**
+- **Merged into `m1/crossing-prototype` at eef1a85**, with a tree identical to lane I's tested 092694d. There: 243 unit
+  tests OK and 329/329 emulator checks PASS in one run (lane I, `m8-soma-mode.md` 67). `make samus-mode` is
+  f32ee8dc25f801547120190e764b1e385e2225f1 (VERIFIED: rebuilt in the main checkout, the same SHA-1 as lane I's).
+- In it, the lead's 31 notes:
+  - built: all but those waiting for an answer (14.1);
+  - waiting, as Aria for now: Mandragora while crouched;
+  - waiting, not built: Waiter Skeleton's and Killer Doll's draw of the enemies;
+  - built, with a question attached: the damage scale (measured), the Ripper, the souls across a swap (14.1).
+- In it, round 5's own pieces:
+  - enemy elements;
+  - Nightmare, Ridley, B.O.X. 2 and the Omega, and Nightmare's gravity (the lead answered in lane B's session);
+  - the SA-X's Soma with its Slime, Mandragora, Buer, Flying Armor and sounds;
+  - 30 more red souls (lanes O, O3, O4): Nemesis and Chronomage as figures, Killer Doll's throw only;
+  - the blue companions (the drawer, Witch, Cagnazzo, Big Golem, Bone Pillar, Creaking Skull, Persephone), the flag
+    yellows, Peeping Eye and the blue souls' songs;
+  - the dive kick's and the slide's beam blocks, and the logic's counts.
+- Lanes O, O2 and O2b ran out of context. Their work went on in agents of the coordinating session, each in its own
+  worktree and merged by lane I:
+  - O3 (`worktree-agent-af455b2e2b3dbbe80`), O4 (`worktree-agent-a3b8df17ea5b66f80`) and O2c
+    (`worktree-agent-afb7d2c18399a537a`), all merged;
+  - O5 (Werejaguar, Weretiger, Balore, the Killer Fish's swim, the blasts' graphics) and O2d (Imp, Alastor, Death),
+    still running at the merge; they come in as a second merge.
+
 ## 14. Round 6 planned (2026-11-20; ready to start on the lead's word)
 
 Round 6 is what round 5 leaves after the night, the lead's answers below, and the lead's notes from playing round 5's
-image, which go first to the lane owning the code, as in rounds 3 to 5. **This section is a draft until morning:** the
-table is settled from the lanes' final reports (13.2) when the lead checks in.
+image, which go first to the lane owning the code, as in rounds 3 to 5. The table below is settled
+from the night's reports (13.2); a piece marked "by the answer" waits for the lead's answer in 14.1.
 
 ### 14.1 Questions for the lead
 
@@ -364,6 +388,12 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
    - **Readings to confirm:** Kyoma Demon's invincibility timer is 187 (180 + 7: Fusion's touch hurts once the timer
      is under 8); Biphron and Skull Millione hit each sprite once per throw; Biphron draws and hits half its fires a
      frame, by turns (MARS lost frames otherwise).
+4g. **Lane O2c's blue souls** (`m8-soma-souls.md` 28 and 30):
+   - **Persephone's drain** (built as Aria's): each frame its box hurts a sprite gives him 5 HP, any sprite. Or only
+     sprites with health, or heal the damage it deals, or no heal?
+   - **Sky Fish's prayer** (not built): it costs all his MP while he kneels and gives a timed STR and LCK rise, and LCK
+     means nothing on the station. As Aria (only STR counts), or give LCK a station meaning (a drop chance), or not
+     built?
 4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
    Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
    kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
@@ -379,7 +409,8 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
    cancel: Aria cancels no red soul's throw with the back-dash (lane E measured the spear, Mandragora, the Merman and
    the Skeleton), so lane E built the lead's own rule: a ground throw is cancelled on the swing's frames and the soul
    flies on (`m8-soma-engine-r5.md` 7-14). Keep it?
-8. **The worktrees:** round 4's eight and round 5's eleven, kept until the lead says to remove them.
+8. **The worktrees:** round 4's eight; round 5's lane sessions' ten (R, S, O, O2, O2b, B, E, P, M2, I) and its
+   agents' five (O3, O4, O2c, O5, O2d), kept until the lead says to remove them.
 
 ### 14.2 A charge beam equivalent for bosses: the options
 
@@ -424,17 +455,17 @@ records +8 through `soma_logic.heavy_weapons`):
 
 **Both:** B for every weapon and A's heavy rule kept as now (heavy swings already charged). Cost as B.
 
-### 14.3 Round 6 lanes (draft)
+### 14.3 Round 6 lanes
 
 | Lane | Piece | Model |
 |---|---|---|
-| I | The lead's notes from playing round 5's image, to the lane owning the code, first; the merges, the suite, the image | Opus (rows Sonnet) |
-| C (new) | The charge beam equivalent, by the lead's answer (14.2) | Opus |
-| O | The red souls round 5 leaves (of the 25 not built before tonight: Evil Butcher, Ripper, Werewolf, Harpy, Une, Needles, Man-Eater, Ukoback, Fish Head, Disc Armor, Nightmare, Dryad, Werejaguar, Weretiger, Biphron, Skull Millione, Gladiator, Flame Demon, Red Minotaur, Balore, Killer Doll, Nemesis, Killer Mantle, Kyoma Demon, Chronomage), Super Missile souls first so the logic's list names working souls | Opus |
-| O2b | The blue souls round 5 leaves | Opus |
-| R | The damage target by the lead's answer (14.1, 4); the bosses' scale with lane B's figures | Opus |
-| B | Nightmare's gravity if the lead says so; the Omega's Ice step after the merge; the lag that tonight leaves | Opus |
-| S | The mirror's guardian souls and movement souls; the monster's scale by the lead's answer | Opus |
-| P | The walker on past Zazabi; the logic between rooms; Kicker Skeleton's spot by the lead's answer | Opus (runs Sonnet) |
-| E, M2 | What tonight leaves of their notes, and the lead's next notes | Opus |
-| E, M2 | Found tonight, nobody asked (lanes O2b and M2): `sound.c` refuses every song on Aria's music player 1 (only Alura Une's heal and Great Armor's song were moved to another group: the other player-1 sounds, the Gladiator's 0x15F among them, to be surveyed; Skull Millione's 0xC9 never started in its check, not looked into); Aria's Chaos Ring (MP refilled every frame) and the status that drains MP do nothing on the station | Opus |
+| I | The lead's notes from playing round 5's image (f32ee8dc), to the lane owning the code, first; the merges (O5 and O2d's heads first, if round 5's second merge has not taken them), the suite, the image | Opus (rows Sonnet) |
+| C (new) | The charge beam equivalent, by the answer (14.1, 1; options 14.2) | Opus |
+| O | The red souls round 5 leaves: what lane O5 leaves of Werejaguar, Weretiger, Balore, the Killer Fish's swim and the blasts' graphics; Red Minotaur, Nemesis's and Chronomage's meanings and Killer Mantle by the answers (4f); Waiter Skeleton's and Killer Doll's draw of the enemies by the answer (4c) | Opus |
+| O2 | The blue souls round 5 leaves: what lane O2d leaves of Imp, Alastor and Death; Devil, Manticore and Curly once lane E's hook draws his body as the demon (`m8-soma-souls.md` 29); Sky Fish and Persephone's drain by the answers (4g) | Opus |
+| R | The damage scale by the answer (4; lane R's options 1-4); Black Panther against Rippers by the answer (4a) | Opus |
+| B | The Omega's Ice weakness checked with an Ice hit (now merged with lane R's table); the Omega's swipe (3) and the bosses' balance (4) by the answers, with lane R | Opus |
+| S | The SA-X's monster and Core-X by the answer (5); what `m12-sax-soma.md` 12 leaves of the mirror's souls | Opus |
+| P | The walker on past Zazabi; the logic between rooms; Kicker Skeleton's spot by the answer (6) | Opus (runs Sonnet) |
+| E | Mandragora while crouched by the answer (4b); the back-dash rule by the answer (7); a `soma_gfx.c` hook to draw an Aria player animation by id for lane O2's Devil family; the survey of Aria's player-1 sounds `sound.c` refuses (the Gladiator's 0x15F among them; Skull Millione's 0xC9 never started in its check) | Opus |
+| M2 | Found, nobody asked: Aria's Chaos Ring (MP refilled every frame) and the status that drains MP do nothing on the station (build if the lead wants them) | Sonnet |
