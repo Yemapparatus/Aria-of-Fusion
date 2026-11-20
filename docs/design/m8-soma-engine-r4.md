@@ -210,3 +210,30 @@ The lead, 2026-11-19: "Can you make Panther flicker like it does in Aria?"
 - **Seen on the way, not changed (for the lead or a later piece):** the Giant Bat's hover and flight (Aria's 27 and
   28, six entries each), the Hippogryph's rise (36) and Catoblepas's breath (53) are not in that list either, so on the
   station they play once and hold their last frame; whether Aria loops each was not measured here.
+
+## 7. His slowdown in water
+
+The lead, 2026-11-18: "Soma doesn't seem to slow down in water"; 2026-11-19: "Fix water slowdown". The rule of
+2026-11-17 was "sink and move slowly by default (match Aria skula movement)"; `m8-soma-mode.md` 32 built Aria's
+movement with Skula as measured there, which walks at 1.5 px a frame under water as on land and only sinks slowly.
+
+- **Measured on the station** (a real water room, not the RAM-poked one of `soma-water`: Sector 4 room 23, arrival 17,
+  whose room entry gives water from block row 2 down, read from the user's ROM; VERIFIED, this session): his probes
+  report water (struct Water +2 and +3 both 1) and he walked 1536 a frame (1.5 px), as on land. So the rule worked; it
+  only slowed his falls, which a walk on the floor never shows.
+- **Fusion, read** (mf `samus.c` `SamusUpdatePhysics`; VERIFIED): in water, lava or acid without the Gravity Suit (or
+  SA-X's) Samus is "slowed": her gravity is two thirds, her fall's cap 0.375 of it, her ground and mid-air
+  accelerations and speed caps halved, no speed boost.
+- **Built, a Reading for the lead to confirm** (`soma.c`, the horizontal move): his body in a liquid without Skula (the
+  lower probe, as at the last ordinary frame) moves across at half his speed, as Fusion's water halves Samus's; his
+  stored speed stays Aria's (so his animations, a slide's or back-dash's run-out and what Fusion's sprites read are
+  unchanged), only the move is halved. Aria's sinking stays as built. With Skula, and on the surface with Undine,
+  nothing changes. One constant to change if the lead wants another figure (`pv >> 1`).
+- **The check:** `soma-water` (and `-mars-demo`): the none session's walk under the poked water is now half the dry walk
+  (768 against 1536 a frame) and, new, Sector 4 room 23's real water: the probes report it and his walk there is half
+  the dry one. Skula's walk in water is still the dry one. VERIFIED, this session: PASS on both bases. Mutation
+  `SOMA_WATER_MUTATE=fast` (`SOMA_MUT_WATER_FAST`, no slowdown across, as before): FAIL, 2 problems (both walks
+  1536; `build/mut-water-fast/`). Also run after it, PASS: `soma-fixes-1118` (its no-panther-in-water step),
+  `soma-fixes-1119b` to `-1119e`, `soma-hazard` (`-mars-demo`), `soma-buer`, `soma-float`.
+- **Not done:** Fusion's other slowings (two-thirds gravity, the lower cap on a fall) are not applied over Aria's own
+  sinking; his climb on a ladder in water is not halved (Fusion halves Samus's, `m8-soma-mode.md` 28).

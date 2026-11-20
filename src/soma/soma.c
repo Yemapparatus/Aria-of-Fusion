@@ -2235,6 +2235,16 @@ u32 soma_update(void)
     {
         s32 low = S.grounded ? STEP : 4, k;
         nx = x + pv;
+#if !defined(SOMA_MUT_WATER_NONE) && !defined(SOMA_MUT_WATER_FAST)
+        /* Round 4 (the lead, 2026-11-18: "Soma doesn't seem to slow down in water"; 2026-11-19: "Fix water slowdown";
+         * m8-soma-engine-r4.md 7). Aria's rule with Skula (m8 32: the walk as on land, only the sinking slowed) left his
+         * walk in water his walk on land. **Reading:** his body in a liquid without Skula (his lower probe, as at the
+         * last ordinary frame) moves across at half his speed, as Fusion's water halves Samus's without the Gravity
+         * Suit (mf SamusUpdatePhysics: xVelocityCap, xAcceleration and the mid-air caps halved, read); the sinking stays
+         * Aria's; with Skula nothing changes. The stored speed is his own (Aria's figures); only the move is halved. */
+        if (WT.wet && WT.yellow != YELLOW_SKULA)
+            nx = x + (pv >> 1);
+#endif
         if (dash) {
             /* m8 30: what his dashing body meets this frame breaks first, so the dash runs on through it (Fusion
              * breaks her blocks at her moved body's edges before her collision pushes her out) */
