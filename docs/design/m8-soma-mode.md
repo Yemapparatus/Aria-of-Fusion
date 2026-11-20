@@ -3298,6 +3298,7 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | `worktree-agent-aa18a3744709b3b34` bd2fe76 (lane S; it had merged this branch at 0c72e10 and m1's documents to de4fd15) | 82181ab | the SA-X's monster hurt only by his charged strikes (lane C's `soma_charged_strike()`), its Core-X only by his red souls, both on the bosses' scale (`boss.c`, a Reading); the mirror's dive kick (`m12-sax-soma.md` 13) |
 | `m1/crossing-prototype` 2d9603f (documents) | 92a8371 | `m8-orchestration.md` 14.5, the coordinating session's notes for the lead |
 | `worktree-agent-af3558a46e2db4a53` 76f0a46 (lane E; it had merged this branch at 0c72e10 and lane O2's 0042bc9) | 6837307 | a throw ends on landing and the air throw shows Aria's pose 49 (no landing lag after an air throw, as Aria); round 5's ground-throw cancel removed; Mandragora from a crouch, also in a one-block tunnel; lane O2's pose hook adopted; Aria's player-1 songs played on his group 3 (`m8-soma-engine-r6.md`) |
+| `claude/r6-pickups-logic-a83be8` 9ba288d (lane P; it had merged this branch at 0c72e10) | d34c063 | a new Soma starts with Kicker Skeleton (the seed's `start`, with Grave Keeper; lane C's Charge Core-X row kept); the Powamps a wall until Killer Mantle, the Giant Ghost's body or Black Panther's dash; Mega-X's rule takes the charged swing as well as a heavy weapon; the walker to Zazabi's room (`m8-soma-pickups.md` 38-43) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3474,3 +3475,78 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - The suite (`make test JOBS=10`) at 6837307: **243 unit tests OK, 353 of 353 emulator checks PASS** in one run
   (VERIFIED; lanes R, C, O, O2, S and E together). `make samus-mode` SHA-1 **3b146e6223f46809fd737a92e5ea3545088a311f**,
   `make demo` 40bd94f012d6e5b19381e1ad87a7c684ffc81a4c (VERIFIED, built at 6837307).
+
+### 69.8 Lane P, Kicker Skeleton from New and the logic (9ba288d), the last lane
+
+- Merged as d34c063 **without conflict** (dry `git merge-tree` first). Lane P had merged this branch at 0c72e10 (lanes R,
+  C, O) and m1's documents to de4fd15; it changes no `src/` and takes no RAM (its 0x03006F60-0x03006F7F unused).
+  `python3 tools/soma_pickups.py check` (119 souls each given once, two from New) and `python3 tools/soma_logic.py
+  check` (Mega Core-X: a heavy weapon or the charged swing before it) pass on the merged seed (VERIFIED, run here).
+- **The seed:** `start` Grave Keeper and Kicker Skeleton; Kicker Skeleton taken out of Sector 4 room 15's canister
+  (Shadow Knight, Fish Head and Poison Worm stay there); lane C's Charge Core-X row (`["special", "Charged Swing"]`)
+  kept. **Vjaya is given nowhere** (69.2), a placement for the lead.
+- **Where it meets the others:** lane O's Killer Mantle list (69.3) is the logic's Powamp rule; lane C's charged swing
+  is Mega-X's charge beam in the logic; lane S's mirror kicks only when he also holds Malphas, and **his own dive kick,
+  as Aria's, starts only after a double jump** (the lead's rule of 2026-11-19): from New he owns the kick, and it acts
+  once he has Malphas (the Quarantine Bay). Lanes O2, S and E's checks, which lane P's suite did not hold, pass with
+  the new `start` (the suite below).
+- Counts: **254 unit tests** (243 + 3 in `tests/test_soma_pickups.py`, 21 now, + 8 in `tests/test_soma_logic.py`, 34
+  now); 353 emulator checks (lane P adds none: steps in `soma-pickups-playtest`, `soma-walk-ledge`; `soma-mode` and
+  `soma-quarantine-bay` read his abilities from the seed).
+- The suite (`make test JOBS=10`) at d34c063, **every lane of round 6 in**: **254 unit tests OK, 353 of 353 emulator
+  checks PASS** in one run (VERIFIED). `make samus-mode` SHA-1 **658da293be58e1c2571917625f1cc72b91071f10**; `make demo`
+  40bd94f012d6e5b19381e1ad87a7c684ffc81a4c (as at 6837307: lane P changes no `src/`) (VERIFIED, built at d34c063).
+- **The playtest image's two asks, confirmed in that image** (VERIFIED, 2026-11-20):
+  - **Kicker Skeleton from New:** the image's own bytes (the Aria unit's `aria_soma_start` table, read at its symbol's
+    address in `build/samus-mode/aria-of-fusion-samus-mode.gba`, the souls named from Aria's ROM by
+    `tools/soma_pickups.py` `names`) write +0x136 = 0x01, +0x137 = 0x10 and +0x13A = 0x09: ability souls 0 (Grave
+    Keeper) and 3 (Kicker Skeleton) owned and switched on. And `soma-mode` (its image SHA-1 658da293, the same as `make
+    samus-mode`'s) ran New as Soma through the castle to the station: his abilities there 0x09 (the back-dash and the
+    kick; `souls.c`: the dive kick is ability soul 3), no slide; no problem.
+  - **The charged swing at the Charge Core-X (B1):** the image's Soma unit table (`soma_pk_major` for MARS's major
+    location 2, the Charge Core-X; `soma_pk_things`) gives kind 8, index 0, which `pickups.c` `give` turns into the
+    charged swing (`soma_chg_give`). `soma-pickups-major` (the same seed and unit code, with the hero-probe test unit to
+    reach the station) saw the Core-X set his record's status byte +8 (payload +0x198, 00 to 01) and the box "Charged
+    Swing", "Hold B to charge; let go to strike as a charged beam"; `soma-charge-pickup` charged and swung after it.
+    Not done in the playtest image itself: playing to the Charge Core-X (INFERRED from the table read and the two
+    checks).
+
+### 69.9 State at the end of round 6's integration
+
+- **Every lane merged:** R (the swing scale, the Panther), C (the charged swing, B1), O (the enemies' sight,
+  Chronomage, Killer Mantle, Biphron, the Killer Fish, the blasts, Red Minotaur: every red soul of Aria's built), O2
+  (Persephone, Death's seven sickles, Sky Fish, Devil's family, the pose hook), S (the SA-X's monster and Core-X, the
+  mirror's kick), E (the throw's landing and pose, Mandragora from a crouch, player 1's songs), P (Kicker Skeleton from
+  New, the logic, the walker to Zazabi). **254 unit tests and 353 emulator checks, all PASS in one run** (69.8).
+- **RAM taken in round 6** (each in its lane's range, `r6-ram.md`; rows in `m3-heroes.md` 6): C 0x03006E60-0x03006E75
+  and EWRAM 0x0203F2FF (the Aria unit's `struct Dg` +0xF); O 0x03006EA0-0x03006EBF, 0x03006EC0-0x03006ECB; O2
+  0x03006EE0-0x03006EE2, 0x03006EF0-0x03006F3F; S 0x03006C50-0x03006C57 (its round-5 leftover); R `struct El` +0x1B
+  (its round-5 struct). Unused and back with the coordinating session: 0x03006E76-0x03006E7F (C), 0x03006E80-0x03006E9F
+  and 0x03006D90-0x03006D9F (E), 0x03006ECC-0x03006EDF (O), 0x03006EE3-0x03006EEF (O2), 0x03006F40-0x03006F5F (R),
+  0x03006F60-0x03006F7F (P), 0x03006C58-0x03006C5F (S), 0x03006F80-0x03006FFF (never given). Nothing is claimed
+  twice. **Patch sites:** lane O's two (Fusion 0x0800E84C, 0x0800E870); `make guards` ok on every base. **OBJ:** Red
+  Minotaur's axe borrows a free Fusion sprite graphics slot while it is out (69.4).
+- **The MARS budget** (65.2's runs, `timing.py mars-demo`, at d34c063, VERIFIED): the heaviest swing frame (Claimh
+  Solais standing) leaves the heavy draw at line 147 (146 at the base; lane C's charge about a scanline, the others
+  nothing measurable on a swing frame), crouched 138; `SW_BURN` 4500 no lag, 5500 27 frames off: **about 45-55
+  scanlines**, as at round 5's end. `soma-boss-charge`, `soma-cost`, `soma-lag` and `soma-swing` pass on both bases in
+  the suite. These runs hold no soul out: Death's seven sickles' cost is lane O2's own figure (69.5).
+- **Fixed or settled here where lanes met:** the order in `swing_hit` (lane C's x 5, then lane R's x 3/2, 69.2); the
+  free-slot owner test of lanes O and O2 (69.4, 69.5); lane S's monster and Core-X rule reaching every lane O2 blue soul
+  (69.6); lane E's crouch throw inside lane C's `CHG_GO` (69.7).
+- **For the lead** (the lanes' own Readings and findings, nothing chosen here):
+  - the swing scale x 3/2 on regular sprites (lane R, `m11-soma-elements.md` 13), to judge in play;
+  - the charged swing: the glow and sounds a first try; a heavy weapon's charged swing is x 5 of its own worth (lane C,
+    `m13-charged-swing.md` 11);
+  - **Vjaya is given nowhere** since B1 (69.2, 69.8);
+  - **the dive kick from New needs a double jump first** (the lead's rule of 2026-11-19), so it acts once he has
+    Malphas (69.8);
+  - Death's seven sickles cost about 32 spare lines on MARS in Sector 1 room 21 (69.5);
+  - the SA-X's monster and Core-X on the bosses' scale: his hits, and the monster's touch 89 where it was 13 (lane S,
+    `m12-sax-soma.md` 13);
+  - after an air throw every key acts on the landing frame, not the back-dash alone; in a one-block tunnel only
+    Mandragora is thrown from the crouch (lane E, `m8-soma-engine-r6.md` 8);
+  - the Powamps' rule and Mega-X's charged swing in the logic (lane P, `m8-soma-pickups.md` 43).
+- **Open, for round 7:** the mirror's air throw shows pose 22 and goes on after it lands (69.7); a companion and Red
+  Minotaur's axe out together not run (69.5); 2/14's and 2/19's white hatches stop the walker (lane P, 42).
+- Nobody has played this image.
