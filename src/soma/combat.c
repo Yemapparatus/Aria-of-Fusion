@@ -911,7 +911,9 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
                 continue;
 #endif
         }
-        wk = sa_ProjectileGetSpriteWeakness((u8)i);
+        /* (the weakness read only when it is used: an armoured sprite needs it for a freeze alone; every cycle counts in
+         * the station's heaviest frames, m11-soma-elements.md 12) */
+        wk = (!(s[0x34] & ((1 << 3) | (1 << 6))) || (weak & ON_FREEZE)) ? sa_ProjectileGetSpriteWeakness((u8)i) : 0;
         sw = (s[0x34] & ((1 << 3) | (1 << 6))) ? 0 : wk & (weak | gate) & 0xFF;
 #ifndef SOMA_MUT_RIPPER_ANY         /* the soma-shells check's breakage (ripper): any soul hurts it, as before */
         /* Lane R, round 5 (the lead, 2026-11-20: "Rippers are supposed to be immune to everything except Screw
