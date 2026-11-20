@@ -160,3 +160,38 @@ the air.
   (`REDS_MUT_BODY_LAND_ON`) still breaks it (VERIFIED, FAIL in part B): `sc_landed` leaves a body soul's pose to lane
   O5's rule.
 - Check and mutation: `soma-bdcancel`'s air trials, mutation `pose` (1.3).
+
+## 4. The pose hook: lane O2's, adopted
+
+Lane E's brief for round 6 had "a `soma_gfx.c` hook to draw an Aria player animation by id" (for lane O2's Devil
+family). Lane O2 needed it before this lane started and built the smallest form itself, marked "lane E to adopt"
+(`m8-soma-souls.md` 50.5, the shared note `lane-O2-r6.md`). **Adopted as built; no second hook.**
+
+**What it is.** `soma_gfx.c` `choose()`: while `SOUL_POSE` (IWRAM 0x03006EE0, a byte of lane O2's round-6 range,
+`m3-heroes.md` 6 has the row) is not 0, he is drawn in Aria's player animation `SOUL_POSE - 1`: `play()` starts it from
+its first entry when the number changes and `step()` runs it as any of his animations (so a looped animation loops and
+a one-shot holds its last frame, by Aria's own data). Writers: `blues.c` (Sky Fish 25, 9, 52, 10; the Devil's kind 25,
+32-35, 42-44, 75-77); `souls.c` clears it at a hit and when the soul's mode ends; `blues_off` when another blue soul is
+worn.
+
+**Reviewed** (read, and the points below run):
+
+- Its place in `choose()`: after the death and the ride (which must win), before the bat, ladder, kick, knockback, hurt,
+  back-dash, slide and the attack state. Right for its writers: a soul that sets it holds him (struct Dk +4 = 4: no
+  control, so no attack, move or ladder can start meanwhile), and a hit clears it in his update before the drawing, so
+  the knockback is drawn from the hit's frame. A future writer that does not hold him would hide his other animations
+  while it is set: the rule is "set it only while you hold him", now in the comment.
+- Cost: one byte test a frame when 0 (lane O2's figure; `soma-boss-charge` and `soma-cost` pass in the suite, 7).
+- **Left set across a hand-over:** not drawn after it. IWRAM 0x03006EE0 is the Samus unit's code in Aria, so the byte
+  must be 0 when Fusion starts again. VERIFIED: `soma-bdcancel` now writes 0x5A there just before its station-to-
+  station hand-over (to the save room) and reads 0 on arrival (the hero-probe hand-over runs Fusion's start, as a
+  crossing does: INFERRED for a crossing from the castle, not driven).
+- Kept as built: lane O2's checks drive it on both bases with their mutation.
+
+**Changed here** (no behaviour): the byte is named `SOUL_POSE` in `soma_gfx.c` and the comment says who writes it, the
+rule above and that lane E adopted it.
+
+**Checks** (VERIFIED, this session): `soma-souls-sf`, `soma-souls-sf-mars-demo`, `soma-souls-dv`,
+`soma-souls-dv-mars-demo` PASS (each compares the drawn animation, struct Anim +0, with `SOUL_POSE - 1` every frame of
+the pose); mutation `SOMA_SF_MUTATE=nopose` (`SOMA_GFX_MUT_NO_SOUL_POSE`): FAIL, 2 problems ("drew 100 other
+animations", the next frame's pose 10 not drawn). `soma-bdcancel` (and `-mars-demo`) PASS with the hand-over step.

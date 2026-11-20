@@ -90,6 +90,7 @@ SOMA_S, W_WEAPON, CMB, WS = 0x03006000, 0x03006040, 0x03006200, 0x03006588
 S_MP = 0x03006032
 SND_SRC = 0x030062C0 + 0x80      # sound.c: the Aria song header each group last got, the count started, the last id
 BDC = 0x030067C0                  # soma.c struct Bdc (lane E, round 3)
+SOUL_POSE = 0x03006EE0            # soma_gfx.c: the pose hook's byte (round 6, lane O2's range)
 CANARY0, CANARY1 = 0x030067E4, 0x03006800   # (0x030067C4-0x030067E3: combat.c struct Door and the red souls' wait,
 #                                              m8-soma-engine-r3 2 and 3)
 F_X = 0x0300125A
@@ -425,7 +426,13 @@ def soma_bdcancel(check="soma-bdcancel", base=None):
         want(all(canary[i:i + 4] == bytes.fromhex("3cc3a55a") for i in range(0, len(canary), 4)),
              "the canary over 0x%08X-0x%08X was written: %s", CANARY0, CANARY1 - 1, canary.hex())
         # ---- the air trials in Sector 1's save room (the tube's ceiling is too low for a jump: soma-swing's choice)
+        # round 6 (m8-soma-engine-r6.md 4): the pose hook's byte, left set, is cleared by the hand-over (Fusion's start),
+        # so that a pose held as he leaves is never drawn after it
+        t.write(SOUL_POSE, 8, 0x5A)
         want(to_station(SAVE_ROOM), "no station arrival as Soma (save room)")
+        res["soul_pose_after_handover"] = t.read(SOUL_POSE, 8)
+        want(res["soul_pose_after_handover"] == 0, "the pose hook's byte (0x%08X) is %#x after a hand-over, not 0",
+             SOUL_POSE, res["soul_pose_after_handover"])
         sx_save = t.read(F_X, 16)
         for name, w, before, plan, frames in TRIALS:
             if name not in AIR_TRIALS:
