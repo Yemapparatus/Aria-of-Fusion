@@ -1075,6 +1075,9 @@ u32 sc_red_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())                               /* Lane O, round 5 (reds.c reds_owner): another owner's soul */
+        return reds_owner_hit(k, l, r, t, b, 0);
     boss_attack(&C.hitMask[k], l, r, t, b);
     d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak(), &C.hitMask[k], 0, 0);
     C.soulDealt += (u16)d;
@@ -1095,6 +1098,9 @@ u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
     u32 d;
+    extern u32 reds_owned(void), reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze);
+    if (reds_owned())                               /* Lane O, round 5 (reds.c reds_owner): the stone freezes */
+        return reds_owner_hit(k, l, r, t, b, 1);
     boss_attack(&C.hitMask[k], l, r, t, b);
     d = attack_box(l, r, t, b, red_worth(rec[10] | rec[11] << 8), red_weak() | ON_FREEZE, &C.hitMask[k], 0, 0);
     C.soulDealt += (u16)d;

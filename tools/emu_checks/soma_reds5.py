@@ -62,6 +62,11 @@ soma-reds5       vanilla base; the soma-life image (hero units, the test unit he
      in front at his feet, 0.25 px a frame and 0.125 more each frame), no frame lost; deleted the frame it is 32 px off
      the screen; the sprite hit once; OAM its looped frames, marked semi-transparent for its first 16, then with one
      copy by turns (3 frames behind on even ages, 7 on odd, semi-transparent, with its current frame); 0xE1 and 0x19C.
+  O  Another owner (reds.c reds_owner, 14.13, for lane S's mirror), written into RAM by the check around his own Ghost
+     throw (his slots and masks, its side state at 0x03006DE0, no hit function, tiles 0x300, row 11, matrices from 17,
+     a point 60 px before him and 40 up): the spirits seek the point (Aria's turn), keep their state in the owner's
+     (the hero's mark as target; his own untouched), hurt nothing, break no block put on their way, and draw in tiles
+     0x300-0x33C and row 11, none in row 2.
   S  The songs of rounds 3 and 4's souls (each thrown in turn): the Bat 0xE2, the Skeleton's and the thrower's
      variants their record's +0x10 (read from the image), the Merman 0xED, the Axe Armor 0xE3, the Killer Fish 0x19C,
      the Blue Crow 0xEE, Durga 0xC7 the frame after the press; the Siren one of its two (read) by the chance bit that
@@ -89,6 +94,7 @@ Mutations (SOMA_REDS5_MUTATE), each must make the check fail:
   dollshort REDS_MUT_DOLL_SHORT: the Lightning Doll's lightning never grows.
   silent4   SOMA_SND_MUT_REDS4: the songs of rounds 3 and 4's red souls are not played.
   nmarestill REDS_MUT_NMARE_STILL: Nightmare does not move.
+  ownerignored REDS_MUT_OWNER_IGNORED: an owner set by reds_owner is never seen.
 """
 import json
 import math
@@ -146,7 +152,7 @@ MUTS = {"none": "REDS_MUT_NONE", "blind": "REDS_MUT_SEEK_BLIND", "straight": "RE
         "webloose": "REDS_MUT_WEB_LOOSE", "fleaflat": "REDS_MUT_FLEA_FLAT",
         "eaglestill": "REDS_MUT_EAGLE_STILL", "attplace": "REDS_MUT_ATT_PLACE",
         "flamestill": "REDS_MUT_FLAME_STILL", "dollshort": "REDS_MUT_DOLL_SHORT", "silent4": "SOMA_SND_MUT_REDS4",
-        "nmarestill": "REDS_MUT_NMARE_STILL"}
+        "nmarestill": "REDS_MUT_NMARE_STILL", "ownerignored": "REDS_MUT_OWNER_IGNORED"}
 SPRITE_IGNORE_PROJ = 0x8000
 PROF = 0x030067F0                 # soma.c SOMA_PROF (with SOMA_REDS5_PROF=1 only): scanlines of his update, souls, draw
 
@@ -163,15 +169,15 @@ def slots(t):
     return out
 
 
-def oam_all(t):
-    """Hardware OAM in palette row 2: (x, y, w, h, tile, flips (-1: an affine entry), semi)."""
+def oam_all(t, row=2):
+    """Hardware OAM in palette row `row`: (x, y, w, h, tile, flips (-1: an affine entry), semi)."""
     oam = bytes(t.mem(0x07000000, 1024))
     sizes = (((8, 8), (16, 16), (32, 32), (64, 64)), ((16, 8), (32, 8), (32, 16), (64, 32)),
              ((8, 16), (8, 32), (16, 32), (32, 64)))
     out = []
     for i in range(128):
         a0, a1, a2 = (int.from_bytes(oam[i * 8 + k:i * 8 + k + 2], "little") for k in (0, 2, 4))
-        if (a0 >> 8) & 3 == 2 or (a2 >> 12) != 2 or (a0 >> 14) == 3:
+        if (a0 >> 8) & 3 == 2 or (a2 >> 12) != row or (a0 >> 14) == 3:
             continue
         w, h = sizes[a0 >> 14][a1 >> 14]
         y, x = a0 & 0xFF, a1 & 0x1FF
@@ -236,6 +242,7 @@ def throw(p, soul, mp, frames, keep=None, before=None, tiles_at=None):
         h0 = t.read(ENEMY + 0x14, 16)
         t.run(1)
         oam = oam_all(t)
+        oam11 = oam_all(t, 11)
         mt = bytes(t.mem(0x07000000, 1024))
         mtx = {i: [s16(int.from_bytes(mt[32 * i + o:32 * i + o + 2], "little")) for o in (6, 14, 22, 30)]
                for i in range(26, 32)}
@@ -243,7 +250,7 @@ def throw(p, soul, mp, frames, keep=None, before=None, tiles_at=None):
             tiles_at[f] = ([(e, bytes(t.mem(0x06010000 + 32 * (e[4] + 32 * r + c), 32)))
                             for e in oam for r in range(e[3] // 8) for c in range(e[2] // 8)],
                            bytes(t.mem(0x05000240, 32)))
-        rows.append({"f": f, "sl": slots(t), "tp": tp, "hit": h0 - t.read(ENEMY + 0x14, 16), "oam": oam, "mtx": mtx,
+        rows.append({"f": f, "sl": slots(t), "tp": tp, "hit": h0 - t.read(ENEMY + 0x14, 16), "oam": oam, "oam11": oam11, "mtx": mtx,
                      "cam": (t.read(BG1X, 16) >> 2, t.read(BG1Y, 16) >> 2), "snd": t.read(SND_LAST, 16),
                      "mp": t.read(SOMA_MP, 16), "prof": bytes(t.mem(PROF, 8)).hex()})
     return hx, hy, mp0, rows
@@ -1066,6 +1073,73 @@ def part_nmare(p, img, want):
     return r
 
 
+OWNER_PTR, OWNER, OWNER_SIDE = 0x03006DC0, 0x03006DC4, 0x03006DE0   # reds.c reds_owner (14.13): the check's own
+
+
+def part_owner(p, img, want):
+    """Another owner (reds_owner, for lane S's mirror): the check writes one into RAM around his own Ghost throw (his
+    slots and masks, its side state at 0x03006DE0, no hit function, tiles 0x300, row 11, matrices from 17, a point to
+    aim at): the spirits draw there, keep their state there, aim at the point, hurt nothing and break no block."""
+    t = p.t
+    r = {}
+    hx, hy = him(t)
+    tx, ty = hx - 60, hy - 40
+    blob = (0x03006228).to_bytes(4, "little") + (0x03006210).to_bytes(4, "little") + OWNER_SIDE.to_bytes(4, "little") \
+        + bytes(4) + (tx & 0xFFFF).to_bytes(2, "little") + (ty & 0xFFFF).to_bytes(2, "little") \
+        + (0x300).to_bytes(2, "little") + bytes([17, 11, GHOST, 0, 0, 0])
+    for i in range(0, 0x3C, 4):
+        t.write(OWNER + i, 32, 0)
+    for i, b in enumerate(blob):
+        t.write(OWNER + i, 8, b)
+    his_side = [t.read(SIDE_FRAC + 2 * k, 16) for k in range(6)]
+    blk = {}
+
+    def keep():
+        hx2, hy2 = him(t)
+        keep_on(t, (hx2 - 20) * 4, (hy2 - 30) * 4)     # on the spirits' way out
+        t.write(ENEMY + 0x32, 8, 30)
+        t.write(ENEMY + 0x14, 16, max(t.read(ENEMY + 0x14, 16), 500))
+        t.write(OWNER_PTR, 32, OWNER)                   # set around his update, as an owner would
+        sl0 = bytes(t.mem(SPEAR0, 0x18))
+        if sl0[0] == K_GHOST and sl0[2] == 5 and not blk:
+            c = ((s32(int.from_bytes(sl0[4:8], "little")) >> 10) // 16, (s32(int.from_bytes(sl0[8:12], "little")) >> 10) // 16)
+            if t.read(clip_addr(t, *c), 16) == 0:
+                t.write(clip_addr(t, *c), 16, MISSILE_BLOCK)
+                blk["c"] = c
+    hp0 = t.read(ENEMY + 0x14, 16)
+    hx, hy, mp0, rows = throw(p, GHOST, 80, 60, keep)
+    t.write(OWNER_PTR, 32, 0)
+    tr = tracks(rows, K_GHOST)
+    want(len(tr) == 2, "O: not two spirits: %r", sorted(tr))
+    bad = []
+    for k, life in tr.items():
+        for (f, s), (f2, s2) in zip(life, life[1:]):
+            if (s2["vy"] >> 22 & 3) == 1 and (s["vy"] >> 22 & 3) == 1:
+                if not turn_ok(s["vy"] & 0xFFFF, s2["vy"] & 0xFFFF, s["x"] >> 10, s["y"] >> 10, tx, ty, 0x300):
+                    bad.append((k, f2))
+    r["aim_bad"] = bad[:3]
+    want(not bad and any((s["vy"] >> 22 & 3) == 1 for life in tr.values() for f, s in life),
+         "O: the spirits do not seek the owner's point: %r", bad[:3])
+    side = bytes(t.mem(OWNER_SIDE, 32))
+    r["side"] = side.hex()
+    want(side[14] == 0xFF and side[16 + 14] == 0xFF, "O: their target is not the hero's mark in the owner's state: %r",
+         side.hex())
+    want([t.read(SIDE_FRAC + 2 * k, 16) for k in range(6)] == his_side, "O: his own side state was written")
+    r["dealt"] = [(q["f"], q["hit"]) for q in rows if q["hit"]]
+    want(not r["dealt"], "O: an owner's soul hurt a sprite: %r", r["dealt"])
+    if "c" in blk:
+        r["block"] = (blk["c"], t.read(clip_addr(t, *blk["c"]), 16))
+        want(r["block"][1] == MISSILE_BLOCK, "O: an owner's soul broke a block: %r", r["block"])
+        t.write(clip_addr(t, *blk["c"]), 16, 0)
+    r["oam"] = rows[30]["oam11"] if "oam11" in rows[30] else None
+    want(rows[30].get("oam11") and all(0x300 <= e[4] <= 0x33C for e in rows[30]["oam11"]) and not rows[30]["oam"],
+         "O: its pictures are not in tiles 0x300-0x33C, row 11: %r", (rows[30].get("oam11"), rows[30]["oam"][:2]))
+    for _ in range(40):
+        hold_him(t)
+        t.run(1)
+    return r
+
+
 def session(img_path, out, want):
     img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-r5")
@@ -1095,6 +1169,7 @@ def session(img_path, out, want):
             res["att-%d" % soul] = part_att(p, img, want, soul)
         res["N"] = part_nmare(p, img, want)
         res["S"] = part_songs(p, img, want)
+        res["O"] = part_owner(p, img, want)
     finally:
         t.close()
     return res

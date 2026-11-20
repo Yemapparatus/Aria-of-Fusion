@@ -76,7 +76,8 @@ what the souls do to enemies beyond damage (lane E's E7), the bosses' reactions,
 Notes on meanings that are a choice for the lead (ASSUMED readings, not decided):
 - **Stone and webs**: Cockatrice's and Catoblepas's stone and Arachne's web could hold an enemy as Fusion's Ice
   Missile freezes it, or do only their damage. **Decided for the stone** (the lead, 2026-11-19): Fusion's freeze;
-  both built, `m8-soma-mode.md` 61. Arachne's web: still open.
+  both built, `m8-soma-mode.md` 61. **Decided for the web** (the lead, 2026-11-20, "Damage only, as Aria", recorded in
+  `00-lead-directives.md` by the top session): its damage and its picture, no freeze; built so (14.5).
 - **Peeping Eye**: Aria shows breakable walls; the station's hidden blocks (shot, bomb, Screw Attack) could be drawn
   as their kind while it is equipped, as Fusion's scan does.
 - **Witch, Dead Warrior**: Fusion's enemy shots are secondary sprites; sending them back is a rule to write.
@@ -1175,9 +1176,8 @@ frame 0, (-131.25, 40.625) on 40; Mudman (-10.75, -27.875), (-110.75, -0.375)).
 On the station (`reds.c` `web_*`, kind 0x1E; VERIFIED by `soma-reds5` A and M on both bases): the flight Aria's
 arithmetic from the variant read from the image; the sprite on its path hit once; from the next frame held at its place
 against the sprite (the check moves the sprite: it follows); the web 16 frames blinking, then gone; the mud's 0xD2 the
-frame after its hit, and gone when the sprite's health is 0; its OAM the sprite data's frames. **Open, asked of the lead
-through the session that started this one:** whether Arachne's web should also freeze what it holds, as the Ice
-Missile does (`m8-soma-souls.md` 2: "Arachne's web: still open"); built as Aria (damage and the picture). **Not
+frame after its hit, and gone when the sprite's health is 0; its OAM the sprite data's frames. **Decided** (the lead,
+2026-11-20, "Damage only, as Aria"; `00-lead-directives.md`): the web freezes nothing; built so. **Not
 built:** the mud's three bits (Aria's common particle sheet is not on the station). Mutation `webloose`
 (`REDS_MUT_WEB_LOOSE`: they fly on through what they hit). Arachne is one of the lead's twelve Wave Beam souls (7.4).
 
@@ -1341,8 +1341,30 @@ sparks. Mutation `nmarestill` (`REDS_MUT_NMARE_STILL`).
   not committed).
 - **Not built, part 2:** the blasts' explosion graphics (Aria's common effect sheet), the Killer Fish's swim in water,
   the thrower's blast, break and bounce songs.
-- **Lane S** (a Soma in the SA-X's place): the narrow interface was proposed to it (`reds_owner(&o)` around the
-  existing `souls_red_*` calls, its own slots, a hit function of its own; the shared notes, `lane-O-r5-red-souls.md`) and
-  is not answered; **not built**. Round 5's souls keep side state by slot index in lane O's RAM (14), which an owner
-  of other slots would need its own copy of.
+- **Lane S** (a Soma in the SA-X's place): the interface is agreed and built (14.13).
 - **For lane R:** each red soul's element is its record's +0xC; every hit goes through `combat.c` `sc_red_hits`.
+
+### 14.13 Another owner of the red souls: `reds_owner`, for lane S's mirror (built)
+
+Agreed with lane S (`m12-sax-soma.md` 8.1 on its branch; the shared notes): the mirror throws its worn red soul with
+the existing `souls.c` entry points (`souls_red_kind`, `_begin`, `_step`, `_draw`, `_transfer`, `_palette`, signatures
+unchanged) on its own six `struct Spear` slots, between `reds_owner(&o)` and `reds_owner(0)` (`reds.c`; the pointer at
+IWRAM 0x03006DC0, lane O's round-5 range), with soma.c's S_X / S_Y holding the mirror's place around the calls (every
+soul reads its thrower's place there). `struct RedOwner`: +0 its slots, +4 its six hit masks, +8 its per-slot state
+(16 B a slot: +0 the trail, two u32; +8 the frames, u32; +12 the 16.16 fraction, u16; +14 the target; +15 spare), +0xC
+its hit function (k, l, r, t, b, worth; worth bit 31 a freeze), +0x10 s16 the hero's middle (whole px), +0x14 u16 its
+first OBJ tile, +0x16 its first OAM matrix, +0x17 its OBJ row, +0x18 the soul its slots run. While set: `combat.c`
+`sc_red_hits` and `sc_stone_hits` call its hit function (the stone with bit 31), and nothing of Fusion's sprites is met;
+`souls.c` and `reds.c` break no block (`th_screen_pb` too); `souls.c` `souls_red_step` keeps a slot whose kind is the
+owner's soul's (not his Cmb+5); the arrow, the seekers and the web stop or hold on its masks; the seekers aim at the
+hero's middle (target 0xFF) and the web holds on to it; `reds.c`'s pictures use its tiles (29 columns x 2 rows from
+tile0), row and matrices (the axes' six from mtx0, a slot's own mtx0 + 5 - slot). **Not covered:** `souls.c`'s Bat,
+bone, Merman and Cockatrice still draw in his tiles 0x80-0x9C, row 2 and matrix 31 - slot (their hits and blocks are
+covered); `combat.c`'s spear, Slime and Mandragora (the mirror flies its own copy of the spear).
+
+VERIFIED by `soma-reds5` O on both bases: the check writes an owner into RAM around his own Ghost throw (his slots and
+masks, its side state at 0x03006DE0, no hit function, tiles 0x300, row 11, matrices from 17, a point 60 px before him
+and 40 up): the spirits seek the point by Aria's turn, keep their state in the owner's (target 0xFF; his own untouched),
+hurt nothing, break no block put on their way, and draw in tiles 0x300-0x33C and row 11, none in row 2. Mutation
+`ownerignored` (`REDS_MUT_OWNER_IGNORED`). Lane S's own check (`soma-sax-souls`, on its branch) tests it from the
+mirror once both are merged; until then lane S's branch keeps its own five one-line hooks (lane I removes them).

@@ -186,6 +186,45 @@ static const u8 *sprite_of(u32 e) { return rdp(soma_a_soul_gfx + 12 * e + 8); }
 static s32 cam_x(void) { return sa_gBg1XPosition >> 2; }
 static s32 cam_y(void) { return sa_gBg1YPosition >> 2; }
 
+/* ---- Round 5 (m8-soma-souls.md 14.13): another owner of the red souls (lane S's mirror, a Soma in the SA-X's place) ----
+ * Between reds_owner(&o) and reds_owner(0) the souls_red_* calls act for o: its own slots (o->sp0, o->mask, its per-slot
+ * side state o->side: 16 B a slot, +0 the trail (2 x u32), +8 the frames (u32), +12 the 16.16 fraction (u16), +14 the
+ * target, +15 spare), the soul o->soul (not his Cmb+5), its hits through o->hit (combat.c sc_red_hits and sc_stone_hits;
+ * worth bit 31: freeze), no block broken, seekers aiming at (o->tx, o->ty) (the hero's middle, whole px), reds.c's
+ * pictures at o->tile0 (29 columns x 2 rows), row o->pal, matrices o->mtx0 .. o->mtx0 + 5. The caller puts the
+ * owner's place in soma.c's S_X / S_Y around the calls (every soul reads its thrower's place there). The pointer is
+ * kept at IWRAM 0x03006DC0 (lane O's, round 5; Fusion's start-up clears it). Not covered: souls.c's Bat, bone, Merman
+ * and Cockatrice draw in his tiles, row 2 and matrix 31 - slot (their hits and blocks are covered). */
+struct RedOwner {
+    volatile struct Spear *sp0;                          /* +0 its six slots */
+    volatile u32 *mask;                                  /* +4 its six hit masks */
+    volatile u8 *side;                                   /* +8 16 B a slot */
+    u32 (*hit)(u32 k, s32 l, s32 r, s32 t, s32 b, u32 worth);   /* +C */
+    s16 tx, ty;                                          /* +10 */
+    u16 tile0;                                           /* +14 */
+    u8 mtx0, pal;                                        /* +16 */
+    u8 soul, pad[3];                                     /* +18 */
+};
+#ifndef REDS_MUT_OWNER_IGNORED  /* the soma-reds5 check's breakage: an owner is never seen */
+#define OWN (*(const struct RedOwner *volatile *)0x03006DC0)
+#else
+#define OWN ((const struct RedOwner *)0)
+#endif
+void reds_owner(const struct RedOwner *o) { *(const struct RedOwner *volatile *)0x03006DC0 = o; }
+u32 reds_owned(void) { return OWN != 0; }
+/* combat.c sc_red_hits / sc_stone_hits while an owner is set: its hit function (none: nothing). */
+u32 reds_owner_hit(u32 k, s32 l, s32 r, s32 t, s32 b, u32 freeze)
+{
+    const struct RedOwner *o = OWN;
+    return o && o->hit ? o->hit(k, l, r, t, b, freeze ? 0x80000000u : 0) : 0;
+}
+/* The red soul the slots run: the owner's, or his (souls.c souls_red_step). */
+u32 reds_soul(void) { return OWN ? OWN->soul : RED_SOUL; }
+static u32 tbase(void) { return OWN ? OWN->tile0 : T_FIRST; }
+static u32 prow(void) { return OWN ? OWN->pal : PAL_ROW; }
+static u32 mslot(u32 k) { return OWN ? OWN->mtx0 + 5 - k : 31 - k; }
+static volatile u32 *hmask(u32 k) { return OWN ? &OWN->mask[k] : &HIT_MASK[k]; }
+
 /* This file's kind of a red soul whose record's routine is fn, 0 if none (souls.c souls_red_kind). */
 u32 reds_kind(u32 fn)
 {
@@ -247,7 +286,7 @@ static u32 put(u32 slot, s32 x, s32 y, u32 shape, u32 size, u32 tile, u32 flips,
     o = sa_gOamData + 4 * slot;
     o[0] = (u16)((y & 0xFF) | (shape << 14));
     o[1] = (u16)((x & 0x1FF) | ((flips & 3) << 12) | (size << 14));
-    o[2] = (u16)(tile | (prio << 10) | (PAL_ROW << 12));
+    o[2] = (u16)(tile | (prio << 10) | (prow() << 12));
     return slot + 1;
 }
 static u32 shape_of(u32 w, u32 h) { return w == h ? 0 : w > h ? 1 : 2; }
@@ -267,6 +306,8 @@ static void missile_box(s32 l, s32 r, s32 t, s32 b)
 #ifdef REDS_MUT_NO_BLOCKS       /* the soma-reds checks' breakage: they break nothing */
     return;
 #endif
+    if (OWN)
+        return;                                     /* (an owner's souls break no block: 14.13) */
     for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)
         for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
             if (bx < w && by < h && clip[by * w + bx]) {
@@ -325,7 +366,7 @@ static u32 aria_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u
     if (blocks)
         missile_box(PX(l), PX(l + w), PX(t), PX(t + h));
 #ifndef REDS_MUT_HITS_ALWAYS    /* (cost measurements only: every box through sc_red_hits, as in round 4) */
-    if (!any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3))
+    if (!OWN && !any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3))
         return 0;
 #endif
     return sc_red_hits(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3);
@@ -364,9 +405,10 @@ static const u8 *frame_parts(const u8 *sprite, u32 f, u32 *np)
 /* The tiles of one frame's drawing: each cell of a sheet given a place in the souls' tiles once (the same cell drawn
  * twice shares it). The draw and the VBlank's copy walk the same plan, so they agree on every tile. */
 struct Plan {
-    u8 n, next, copy, pad;
+    u8 n, copy;
+    u16 next;
     u8 key[16][4];
-    u8 tile[16];
+    u16 tile[16];
     const u8 *sheet;
     /* round 5 (m8-soma-souls.md 14.1): the pieces of each frame already planned, so that a frame drawn again (a
      * trail, a copy, the same soul out twice) is put without reading its parts and cells again (about a scanline a
@@ -375,11 +417,12 @@ struct Plan {
     u8 cn, np;
     u8 ckey[12], cfirst[12], ccount[12];
     signed char px[32], py[32];
-    u8 pss[32], ptile[32], pfl[32];
+    u8 pss[32], pfl[32];
+    u16 ptile[32];
 };
 #define PLAN_FRAMES 12
 #define PLAN_PIECES 32
-#define PLAN_INIT(pl, cp) ((pl).n = 0, (pl).next = T_FIRST, (pl).copy = (cp), (pl).cn = 0, (pl).np = 0, \
+#define PLAN_INIT(pl, cp) ((pl).n = 0, (pl).next = (u16)tbase(), (pl).copy = (cp), (pl).cn = 0, (pl).np = 0, \
                            (pl).csprite = 0)
 
 static u32 cell_tile(struct Plan *pl, u32 cx, u32 cy, u32 w8, u32 h8)
@@ -388,15 +431,15 @@ static u32 cell_tile(struct Plan *pl, u32 cx, u32 cy, u32 w8, u32 h8)
     for (i = 0; i < pl->n; i++)
         if (pl->key[i][0] == cx && pl->key[i][1] == cy && pl->key[i][2] == w8 && pl->key[i][3] == h8)
             return pl->tile[i];
-    if (pl->n >= 16 || pl->next + w8 > T_END)
+    if (pl->n >= 16 || pl->next + w8 > tbase() + (T_END - T_FIRST))
         return 0;
     t = pl->next;
-    pl->next += (u8)w8;
+    pl->next += (u16)w8;
     pl->key[pl->n][0] = (u8)cx;
     pl->key[pl->n][1] = (u8)cy;
     pl->key[pl->n][2] = (u8)w8;
     pl->key[pl->n][3] = (u8)h8;
-    pl->tile[pl->n++] = (u8)t;
+    pl->tile[pl->n++] = (u16)t;
     if (pl->copy)
         for (r = 0; r < h8; r++) {
             /* a row of the cell is w8 tiles in a row of the sheet and of the souls' tiles alike: one DMA 3 copy
@@ -466,7 +509,7 @@ static u32 plan_frame(struct Plan *pl, const u8 *sprite, u32 f, u32 left, u32 up
                 pl->px[q] = (signed char)px;
                 pl->py[q] = (signed char)py;
                 pl->pss[q] = (u8)(shape_of(pw, ph) | size_of(pw, ph) << 2);
-                pl->ptile[q] = (u8)t;
+                pl->ptile[q] = (u16)t;
                 pl->pfl[q] = (u8)fl;
                 pl->ccount[c]++;
             }
@@ -479,7 +522,7 @@ static u32 plan_frame(struct Plan *pl, const u8 *sprite, u32 f, u32 left, u32 up
  * semi-transparent mode, or 0). */
 static u32 put_cached(struct Plan *pl, u32 c, s32 sx, s32 sy, u32 slot, u32 prio, u32 semi)
 {
-    u32 i = pl->cfirst[c], e = i + pl->ccount[c], a2 = prio << 10 | PAL_ROW << 12;
+    u32 i = pl->cfirst[c], e = i + pl->ccount[c], a2 = prio << 10 | prow() << 12;
     for (; i < e && slot < 128; i++) {
         s32 x = sx + pl->px[i], y = sy + pl->py[i];
         u16 *o;
@@ -584,7 +627,7 @@ static u32 axe_put(u32 slot, s32 x, s32 y, u32 s, u32 m, u32 ghost, u32 prio, u3
         o = sa_gOamData + 4 * slot;
         o[0] = (u16)(((cy - 16) & 0xFF) | 0x300 | (ghost ? 0x400 : 0) | (1u << 14));   /* affine, double, wide */
         o[1] = (u16)(((cx - 32) & 0x1FF) | (m << 9) | (2u << 14));                     /* 32 x 16 */
-        o[2] = (u16)((tile + 4 * h) | (prio << 10) | (PAL_ROW << 12));
+        o[2] = (u16)((tile + 4 * h) | (prio << 10) | (prow() << 12));
         slot++;
     }
     return slot;
@@ -595,7 +638,7 @@ static u32 axe_put(u32 slot, s32 x, s32 y, u32 s, u32 m, u32 ghost, u32 prio, u3
 static u32 axe_draw_all(volatile struct Spear *sp0, u32 slot, u32 prio)
 {
     u8 mtx[32];
-    u32 k, img, next = AXE_MTX0;
+    u32 k, img, next = OWN ? OWN->mtx0 : AXE_MTX0, last = next + 5;
     for (k = 0; k < 32; k++)
         mtx[k] = 0xFF;
     for (img = 0; img < 3; img++)
@@ -623,7 +666,7 @@ static u32 axe_draw_all(volatile struct Spear *sp0, u32 slot, u32 prio)
 #endif
             if (mtx[s] == 0xFF) {
                 s32 S = q8(sine16((s32)(s * AXE_TURN))), Cc = q8(sine16((s32)(s * AXE_TURN) + 0x4000));
-                if (next > 31)
+                if (next > last)
                     continue;
                 mtx[s] = (u8)next++;
                 sa_gOamData[(mtx[s] * 4 + 0) * 4 + 3] = (u16)Cc;
@@ -631,7 +674,7 @@ static u32 axe_draw_all(volatile struct Spear *sp0, u32 slot, u32 prio)
                 sa_gOamData[(mtx[s] * 4 + 2) * 4 + 3] = (u16)-S;
                 sa_gOamData[(mtx[s] * 4 + 3) * 4 + 3] = (u16)Cc;
             }
-            slot = axe_put(slot, x, sp->y >> 10, s, mtx[s], img != 0, prio, T_FIRST);
+            slot = axe_put(slot, x, sp->y >> 10, s, mtx[s], img != 0, prio, tbase());
         }
     return slot;
 }
@@ -644,7 +687,7 @@ static void axe_transfer(void)
     for (r = 0; r < 4; r++)
         for (c = 0; c < 4; c++) {
             const u32 *src = (const u32 *)(sheet + ((p[5] >> 3) + r) * 0x200 + ((p[4] >> 3) + c) * 0x20);
-            volatile u32 *d = VRAM_OBJ + (T_FIRST + 4 * (r >> 1) + 32 * (r & 1) + c) * 8;
+            volatile u32 *d = VRAM_OBJ + (tbase() + 4 * (r >> 1) + 32 * (r & 1) + c) * 8;
             for (w = 0; w < 8; w++)
                 d[w] = src[w];
         }
@@ -670,13 +713,13 @@ static void archer_step(u32 k, volatile struct Spear *sp)
     }
     if (st == 1) {
         s32 ax, ay;
-        u32 before = HIT_MASK[k];
+        u32 before = (*hmask(k));
         sp->dx += sp->right ? ARROW_V : -ARROW_V;
         ax = sp->dx >> 10;
         ay = sp->dy >> 10;
         aria_box(k, ax, ay, 8, -1, 2, 2, !sp->right, 0, 1);   /* 0x0202FF08: 2 x 2, 8 px before it */
 #ifndef REDS_MUT_ARROW_ON       /* the soma-reds check's breakage: the arrow flies on through what it meets */
-        if (HIT_MASK[k] != before) {
+        if ((*hmask(k)) != before) {
             st = 2;
             left = ARROW_STUCK;
         }
@@ -808,7 +851,7 @@ static void crow_step(u32 k, volatile struct Spear *sp)
 #define TH_STOP (1u << 27)
 #define TH_BACK (1u << 28)
 
-static const u8 *th_variant(void) { return soma_a_thrower + 24 * rd16(sa_aria_red_souls + RED_SOUL * 16 + 0xE); }
+static const u8 *th_variant(void) { return soma_a_thrower + 24 * rd16(sa_aria_red_souls + reds_soul() * 16 + 0xE); }
 static u32 th_flags(const u8 *v) { return rd16(v + 0x12); }
 
 static u32 solid_px(s32 x, s32 y)
@@ -872,6 +915,8 @@ static void th_screen_pb(void)
 #ifdef REDS_MUT_BOMBER_NO_PB    /* the soma-reds-thrower check's breakage: the blast breaks no Power Bomb block */
     return;
 #endif
+    if (OWN)
+        return;
     for (by = y0 < 0 ? 0 : y0; by <= y1 && by < h; by++)
         for (bx = x0 < 0 ? 0 : x0; bx <= x1 && bx < w; bx++) {
             u32 c = clip[by * w + bx];
@@ -1206,7 +1251,7 @@ static u32 th_turn_draw(volatile struct Spear *sp0, u32 slot, u32 prio)
     for (k = 0; k < 6 && slot < 128; k++) {
         volatile struct Spear *sp = &sp0[k];
         s32 a, c, sn, x, y, ox, oy, h;
-        u32 idx = 31 - k;
+        u32 idx = mslot(k);
         if (sp->on != K_THROW || !sp->drawn)
             continue;
         a = ((s32)sp->age + 1) * (s16)rd16(v + 0x14) * (sp->right ? 1 : -1);
@@ -1231,7 +1276,7 @@ static u32 th_turn_draw(volatile struct Spear *sp0, u32 slot, u32 prio)
             o = sa_gOamData + 4 * slot;
             o[0] = (u16)(((cy - 16) & 0xFF) | 0x300 | (1u << 14));
             o[1] = (u16)(((cx - 32) & 0x1FF) | (idx << 9) | (2u << 14));
-            o[2] = (u16)((T_FIRST + 4 * h) | (prio << 10) | (PAL_ROW << 12));
+            o[2] = (u16)((tbase() + 4 * h) | (prio << 10) | (prow() << 12));
             slot++;
         }
     }
@@ -1245,7 +1290,7 @@ static void cell32_halves(const u8 *sheet, const u8 *part)
     for (r = 0; r < 4; r++)
         for (c = 0; c < 4; c++) {
             const u32 *src = (const u32 *)(sheet + ((part[5] >> 3) + r) * 0x200 + ((part[4] >> 3) + c) * 0x20);
-            volatile u32 *d = VRAM_OBJ + (T_FIRST + 4 * (r >> 1) + 32 * (r & 1) + c) * 8;
+            volatile u32 *d = VRAM_OBJ + (tbase() + 4 * (r >> 1) + 32 * (r & 1) + c) * 8;
             for (w = 0; w < 8; w++)
                 d[w] = src[w];
         }
@@ -1346,6 +1391,13 @@ const u16 *reds_palette(u32 kind)
 #define SIDE_FRAMES ((volatile u32 *)0x0300675C)
 #define SIDE_TARGET ((volatile u8 *)0x03006774)
 #define SPEAR0 ((volatile struct Spear *)0x03006228)     /* combat.c struct Cmb +0x28: the six slots */
+/* the per-slot state of the slots' owner (14.13) */
+#define SIDE_TRAIL_P(k) (OWN ? (volatile u32 *)(OWN->side + 16 * (k)) : &SIDE_TRAIL[2 * (k)])
+#define SIDE_FRAMES_P(k) (OWN ? (volatile u32 *)(OWN->side + 16 * (k) + 8) : &SIDE_FRAMES[k])
+#define SIDE_FRAC_P(k) (OWN ? (volatile u16 *)(OWN->side + 16 * (k) + 12) : &SIDE_FRAC[k])
+#define SIDE_TARGET_P(k) (OWN ? (volatile u8 *)(OWN->side + 16 * (k) + 14) : &SIDE_TARGET[k])
+static volatile struct Spear *sp0_of(void) { return OWN ? OWN->sp0 : SPEAR0; }
+#define TGT_HERO 0xFF                                    /* an owner's seekers: the hero at (tx, ty) */
 
 /* The station's chance (Aria's RandomNumberGenerator): his frame count and a salt, mixed. */
 static u32 chance(u32 salt)
@@ -1371,7 +1423,7 @@ static u32 free_slot(void)
 {
     u32 k;
     for (k = 0; k < 6; k++)
-        if (!SPEAR0[k].on)
+        if (!sp0_of()[k].on)
             return k;
     return 6;
 }
@@ -1379,18 +1431,18 @@ static u32 free_slot(void)
 /* The trail: eight frames of whole-pixel moves (a nibble each, -8 .. 7) and the eight frames' picture numbers. */
 static void trail_clear(u32 k, u32 frame)
 {
-    SIDE_TRAIL[2 * k] = 0;
-    SIDE_TRAIL[2 * k + 1] = 0;
-    SIDE_FRAMES[k] = (frame & 15) * 0x11111111u;
+    SIDE_TRAIL_P(k)[0] = 0;
+    SIDE_TRAIL_P(k)[1] = 0;
+    SIDE_FRAMES_P(k)[0] = (frame & 15) * 0x11111111u;
 }
 static void trail_push(u32 k, s32 mx, s32 my, u32 frame)
 {
-    u32 lo = SIDE_TRAIL[2 * k];
+    u32 lo = SIDE_TRAIL_P(k)[0];
     mx = mx < -8 ? -8 : mx > 7 ? 7 : mx;
     my = my < -8 ? -8 : my > 7 ? 7 : my;
-    SIDE_TRAIL[2 * k + 1] = SIDE_TRAIL[2 * k + 1] << 8 | lo >> 24;
-    SIDE_TRAIL[2 * k] = lo << 8 | ((u32)mx & 15) | ((u32)my & 15) << 4;
-    SIDE_FRAMES[k] = SIDE_FRAMES[k] << 4 | (frame & 15);
+    SIDE_TRAIL_P(k)[1] = SIDE_TRAIL_P(k)[1] << 8 | lo >> 24;
+    SIDE_TRAIL_P(k)[0] = lo << 8 | ((u32)mx & 15) | ((u32)my & 15) << 4;
+    SIDE_FRAMES_P(k)[0] = SIDE_FRAMES_P(k)[0] << 4 | (frame & 15);
 }
 /* Where slot k's whole pixel was n frames ago (0 .. 8), and its picture then. */
 static void trail_at(u32 k, u32 n, s32 *x, s32 *y, u32 *frame)
@@ -1398,13 +1450,13 @@ static void trail_at(u32 k, u32 n, s32 *x, s32 *y, u32 *frame)
     u32 i;
     s32 px = 0, py = 0;
     for (i = 0; i < n && i < 8; i++) {
-        u32 b = (i < 4 ? SIDE_TRAIL[2 * k] >> (8 * i) : SIDE_TRAIL[2 * k + 1] >> (8 * (i - 4))) & 0xFF;
+        u32 b = (i < 4 ? SIDE_TRAIL_P(k)[0] >> (8 * i) : SIDE_TRAIL_P(k)[1] >> (8 * (i - 4))) & 0xFF;
         px += (s32)((b & 15) ^ 8) - 8;
         py += (s32)((b >> 4 & 15) ^ 8) - 8;
     }
     *x -= px;
     *y -= py;
-    *frame = SIDE_FRAMES[k] >> (4 * (n < 8 ? n : 7)) & 15;
+    *frame = SIDE_FRAMES_P(k)[0] >> (4 * (n < 8 ? n : 7)) & 15;
 }
 
 /* ---- the seeking souls: Ghost (cvaos SkillGhostUse 0x0802A8D4, its spirits sub_0802A49C, their trail sub_0802A330
@@ -1479,6 +1531,8 @@ static u32 seek_choose(u32 kind, u32 k, s32 x, s32 y)
 #ifdef REDS_MUT_SEEK_BLIND      /* the soma-reds5 check's breakage: no target is ever chosen */
     return 0;
 #endif
+    if (OWN)
+        return TGT_HERO;                            /* an owner's seekers: the hero (14.13) */
     if (kind == K_DEVIL) {
         r = chance(k + 7) % 24;
         for (i = 0; i < 24; i++)
@@ -1504,7 +1558,7 @@ static u32 seek_choose(u32 kind, u32 k, s32 x, s32 y)
 /* One seeker begun at (x, y) (1/1024 px) with heading h; k its slot. */
 static void seek_make(u32 k, u32 kind, u32 right, s32 x, s32 y, u32 h)
 {
-    volatile struct Spear *sp = &SPEAR0[k];
+    volatile struct Spear *sp = &sp0_of()[k];
     sp->on = (u8)kind;
     sp->right = (u8)right;
     sp->age = 0;
@@ -1513,15 +1567,15 @@ static void seek_make(u32 k, u32 kind, u32 right, s32 x, s32 y, u32 h)
     sp->y = sp->dy = y;
     sp->dx = -1;                                    /* (no cell entered yet) */
     sp->vy = (s32)(h & 0xFFFF);
-    HIT_MASK[k] = 0;
-    SIDE_FRAC[k] = 0;
-    SIDE_TARGET[k] = 0;
+    (*hmask(k)) = 0;
+    SIDE_FRAC_P(k)[0] = 0;
+    SIDE_TARGET_P(k)[0] = 0;
     trail_clear(k, 0);
 }
 
 static void seek_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
 {
-    u32 k = (u32)(sp - SPEAR0), n, j;
+    u32 k = (u32)(sp - sp0_of()), n, j;
     if (kind == K_GHOST) {
         s32 px = hx, py = hy - PX(GHOST_UP);
         for (n = 0; n < 2; n++) {
@@ -1535,7 +1589,7 @@ static void seek_begin(volatile struct Spear *sp, u32 kind, s32 hx, s32 hy)
                       h);
             {   /* the 16.16 fraction below 1/1024 px */
                 s32 fx = (sine16((s32)h + 0x4000) << 4) & 63, fy = (sine16((s32)h) << 4) & 63;
-                SIDE_FRAC[k] = (u16)(fx | fy << 6);
+                SIDE_FRAC_P(k)[0] = (u16)(fx | fy << 6);
             }
         }
         soma_snd_soul(SND_GHOST, 1);
@@ -1568,7 +1622,7 @@ static void seek_step(u32 k, volatile struct Spear *sp)
     if (ph == 0 && (u32)sp->age + 1 >= anim_len(spr, anim, 0xFF)) {
         /* its animation's last frame: it chooses (Aria's sub_0803F17C returns 3 as it ends) */
         u32 t = seek_choose(kind, k, ox, oy);
-        SIDE_TARGET[k] = (u8)t;
+        SIDE_TARGET_P(k)[0] = (u8)t;
         ph = t ? 1 : kind == K_GHOST ? 2 : 3;
         n = SEEK_LIFE;
         trail_clear(k, kind == K_GHOST ? anim_frame(spr, anim, 0xFFFF) : anim_frame(spr, anim, sp->age));
@@ -1580,13 +1634,16 @@ static void seek_step(u32 k, volatile struct Spear *sp)
         sp->vy = (s32)w;
     } else if (ph) {
         s32 tx = 0, ty = 0, d, p16x, p16y;
-        u32 i = SIDE_TARGET[k];
-        volatile u8 *s = sa_gSpriteData + (i ? i - 1 : 0) * 0x38;
+        u32 i = SIDE_TARGET_P(k)[0];
+        volatile u8 *s = sa_gSpriteData + (i && i != TGT_HERO ? i - 1 : 0) * 0x38;
         if (spd < seek_steps(kind))
             spd++;
-        if (ph == 1 && !(*(volatile u16 *)s & 1))
+        if (ph == 1 && i != TGT_HERO && !(*(volatile u16 *)s & 1))
             ph = 3;                                 /* (its slot emptied: gone, not only beaten) */
-        if (ph == 1)
+        if (ph == 1 && i == TGT_HERO) {
+            tx = OWN ? OWN->tx : ox;                /* (an owner's: the hero's middle) */
+            ty = OWN ? OWN->ty : oy;
+        } else if (ph == 1)
             tgt_point(i - 1, &tx, &ty);
         else if (ph == 2) {
             tx = cam_x() + (s32)(chance(k * 2 + 1) & 0x1FF);
@@ -1605,16 +1662,16 @@ static void seek_step(u32 k, volatile struct Spear *sp)
         {   /* (sin >> 8) x (speed >> 8) in 16.16, moved with the fraction kept */
             s32 v = (s32)(spd * seek_inc(kind)) >> 8, vx = (sine16((s32)(s16)h + 0x4000) >> 8) * v;
             s32 vy = (sine16((s32)(s16)h) >> 8) * v;
-            u32 fr = SIDE_FRAC[k];
+            u32 fr = SIDE_FRAC_P(k)[0];
             p16x = sp->x * 64 + (s32)(fr & 63) + vx;
             p16y = sp->y * 64 + (s32)(fr >> 6 & 63) + vy;
             sp->x = p16x >> 6;
             sp->y = p16y >> 6;
-            SIDE_FRAC[k] = (u16)((p16x & 63) | (p16y & 63) << 6);
+            SIDE_FRAC_P(k)[0] = (u16)((p16x & 63) | (p16y & 63) << 6);
         }
         if (ph == 1 || ph == 2) {
             n--;
-            if (n == 0 || (ph == 1 && (hit || *(volatile u16 *)(s + 0x14) == 0)))
+            if (n == 0 || (ph == 1 && (hit || (i != TGT_HERO && *(volatile u16 *)(s + 0x14) == 0))))
                 ph = 3;
         }
         frame = kind == K_GHOST ? 0 : devil_frame(h);   /* (the Ghost's trail has frames of its own) */
@@ -1627,14 +1684,14 @@ static void seek_step(u32 k, volatile struct Spear *sp)
         return;
     }
     if (ph) {
-        u32 before = HIT_MASK[k];
+        u32 before = (*hmask(k));
         s32 cell = (sp->x >> 14) | (sp->y >> 14) << 16;
         if (cell != sp->dx) {                       /* (its middle's cell, once as it enters: dx, unused else) */
             sp->dx = cell;
             missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
         }
         aria_box(k, sp->x >> 10, sp->y >> 10, -8, -8, 16, 16, 0, 0, 0);     /* 0x1010F8F8 */
-        if (HIT_MASK[k] != before)
+        if ((*hmask(k)) != before)
             sp->vy = (s32)((u32)sp->vy | SEEK_HIT);
     }
 }
@@ -1657,7 +1714,7 @@ static u32 seek_plan(struct Plan *pl, volatile struct Spear *sp0, u32 kind, u32 
             continue;
         }
         if (kind == K_GHOST) {
-            u32 lo = SIDE_TRAIL[2 * k], hi = SIDE_TRAIL[2 * k + 1], b;
+            u32 lo = SIDE_TRAIL_P(k)[0], hi = SIDE_TRAIL_P(k)[1], b;
             for (i = 0; i < 5; i++)
                 c[i] = plan_frame(pl, spr, 16 + i, 0, 0);   /* (frame 16 also the spirit's own: its anim's last) */
             if (pl->copy)
@@ -1809,7 +1866,7 @@ static u32 cat_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 p
  * open (m8-soma-souls.md 2), built as Aria.
  * Slot: x, y its place; vy flying: bits 0-15 its vertical speed (1/256 px a frame); held: bits 0-15 frames held;
  * bits 16-23 the count, 24-26 the state (1 flying, 2 the web, 3 the mud, 4 gone the next frame), bit 27 a hit seen.
- * Its target's slot + 1 at SIDE_TARGET[k], its place against it (1/1024 px) in SIDE_TRAIL[2k], [2k + 1]. */
+ * Its target's slot + 1 at SIDE_TARGET_P(k)[0], its place against it (1/1024 px) in SIDE_TRAIL[2k], [2k + 1]. */
 #define WEB_FRONT 8
 #define WEB_UP 26
 #define WEB_HOLD 0x100                                   /* the variant's flag for the mud's splash */
@@ -1825,12 +1882,12 @@ static void web_begin(volatile struct Spear *sp, s32 hx, s32 hy)
 {
     const u8 *v = web_variant();
     u32 snd = rd16(v + 0x10);
-    u32 k = (u32)(sp - SPEAR0);
+    u32 k = (u32)(sp - sp0_of());
     sp->x = sp->dx = hx + (sp->right ? PX(WEB_FRONT) : -PX(WEB_FRONT));
     sp->y = hy - PX(WEB_UP);
     sp->dy = -1;                                    /* (no cell met yet) */
     sp->vy = (s32)(1u << 24 | ((u32)(((s32)rd32(v + 4) >> 6) >> 2) & 0xFFFF));
-    SIDE_TARGET[k] = 0;
+    SIDE_TARGET_P(k)[0] = 0;
     if (snd)
         soma_snd_soul(snd, 1);
 }
@@ -1838,7 +1895,7 @@ static void web_begin(volatile struct Spear *sp, s32 hx, s32 hy)
 static void web_step(u32 k, volatile struct Spear *sp)
 {
     const u8 *v = web_variant(), *spr = sprite_of(v[0xC]);
-    u32 w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w), t = w & 0xFFFF, i = SIDE_TARGET[k];
+    u32 w = (u32)sp->vy, st = TH_ST(w), d = TH_D(w), t = w & 0xFFFF, i = SIDE_TARGET_P(k)[0];
     volatile u8 *s = sa_gSpriteData + (i ? i - 1 : 0) * 0x38;
     if (st == 4) {
         sp->on = 0;
@@ -1878,12 +1935,15 @@ static void web_step(u32 k, volatile struct Spear *sp)
         if (t >= anim_len(spr, 2, 0xFF))
             st = 4;
     }
-    if (st == 2 || st == 3) {                       /* held: at its place against the enemy (sub_080239E4) */
+    if ((st == 2 || st == 3) && i == TGT_HERO) {    /* an owner's: held against the hero (14.13) */
+        sp->x = ((s32)(OWN ? OWN->tx : 0) << 10) + (s32)SIDE_TRAIL_P(k)[0];
+        sp->y = ((s32)(OWN ? OWN->ty : 0) << 10) + (s32)SIDE_TRAIL_P(k)[1];
+    } else if (st == 2 || st == 3) {                /* held: at its place against the enemy (sub_080239E4) */
         if (!(*(volatile u16 *)s & 1) || *(volatile u16 *)(s + 0x14) == 0) {
             st = 4;                                 /* (the enemy has no health: it goes) */
         } else {
-            sp->x = ((s32)*(volatile u16 *)(s + 4) << 8) + (s32)SIDE_TRAIL[2 * k];
-            sp->y = ((s32)*(volatile u16 *)(s + 2) << 8) + (s32)SIDE_TRAIL[2 * k + 1];
+            sp->x = ((s32)*(volatile u16 *)(s + 4) << 8) + (s32)SIDE_TRAIL_P(k)[0];
+            sp->y = ((s32)*(volatile u16 *)(s + 2) << 8) + (s32)SIDE_TRAIL_P(k)[1];
         }
     }
     if (off_screen(sp->x >> 10, sp->y >> 10, WEB_MARGIN)) {
@@ -1893,21 +1953,26 @@ static void web_step(u32 k, volatile struct Spear *sp)
     if (st == 1 && !(w & WEB_HIT)) {
         const u8 *b = frame_box(spr, anim_frame(spr, v[0xE], sp->age));
         s32 cell = (sp->x >> 14) | (sp->y >> 14) << 16;
-        u32 before = HIT_MASK[k];
+        u32 before = (*hmask(k));
         if (cell != sp->dy) {
             sp->dy = cell;
             missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
         }
         if (b)
             aria_box(k, sp->x >> 10, sp->y >> 10, (signed char)b[0], (signed char)b[1], b[2], b[3], !sp->right, 0, 0);
-        if (HIT_MASK[k] != before) {
-            u32 j, m = HIT_MASK[k] & ~before;
+        if ((*hmask(k)) != before && OWN) {        /* an owner's hit the hero (14.13) */
+            SIDE_TARGET_P(k)[0] = TGT_HERO;
+            SIDE_TRAIL_P(k)[0] = (u32)(sp->x - ((s32)OWN->tx << 10));
+            SIDE_TRAIL_P(k)[1] = (u32)(sp->y - ((s32)OWN->ty << 10));
+            w |= WEB_HIT;
+        } else if ((*hmask(k)) != before) {
+            u32 j, m = (*hmask(k)) & ~before;
             for (j = 0; j < 24 && !(m >> j & 1); j++)
                 ;
             s = sa_gSpriteData + j * 0x38;
-            SIDE_TARGET[k] = (u8)(j + 1);
-            SIDE_TRAIL[2 * k] = (u32)(sp->x - ((s32)*(volatile u16 *)(s + 4) << 8));
-            SIDE_TRAIL[2 * k + 1] = (u32)(sp->y - ((s32)*(volatile u16 *)(s + 2) << 8));
+            SIDE_TARGET_P(k)[0] = (u8)(j + 1);
+            SIDE_TRAIL_P(k)[0] = (u32)(sp->x - ((s32)*(volatile u16 *)(s + 4) << 8));
+            SIDE_TRAIL_P(k)[1] = (u32)(sp->y - ((s32)*(volatile u16 *)(s + 2) << 8));
             w |= WEB_HIT;
         }
     }
@@ -2348,7 +2413,7 @@ static void att_step(u32 k, volatile struct Spear *sp)
 static u32 flame_draw(volatile struct Spear *sp, u32 k, u32 slot, u32 prio, u32 tile)
 {
     s32 m = (s32)sp->age - (DEMON_FLAME_AT - 1), a = (sp->right ? 1 : -1) * DEMON_FLAME_TURN * m, c, sn, x, y, ox, oy, h;
-    u32 idx = 31 - k;
+    u32 idx = mslot(k);
     c = q8(sine16(a + 0x4000));
     sn = q8(sine16(a));
     sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(sp->right ? c : -c);   /* (mirrored thrown left, as the bone's) */
@@ -2367,7 +2432,7 @@ static u32 flame_draw(volatile struct Spear *sp, u32 k, u32 slot, u32 prio, u32 
         o = sa_gOamData + 4 * slot;
         o[0] = (u16)(((cy - 16) & 0xFF) | 0x300 | (1u << 14));
         o[1] = (u16)(((cx - 32) & 0x1FF) | (idx << 9) | (2u << 14));
-        o[2] = (u16)((tile + 4 * h) | (prio << 10) | (PAL_ROW << 12));
+        o[2] = (u16)((tile + 4 * h) | (prio << 10) | (prow() << 12));
         slot++;
     }
     return slot;

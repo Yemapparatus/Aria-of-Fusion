@@ -902,6 +902,9 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   time), row 2; while the Axe Armor is equipped its pictures take OAM matrices 26-31 (the spear's) by angle, and the
   Giant Skeleton's skull 31 - slot (as the bone). Lane O's
   RAM reserve left for it: 0x03006600-0x0300663F and 0x0300675C-0x0300677F (lane O2 took 0x030065C0-0x030065FF).
+- **Round 5, lane O, `reds_owner`** (`m8-soma-souls.md` 14.13): IWRAM 0x03006DC0 holds the owner pointer (0 while none;
+  lane O's range 0x03006DC0-0x03006DFF given for round 5, `r5-ram.md` in the shared notes; 0x03006DC4-0x03006DFF used
+  only by the check `soma-reds5` O for its owner). An owner's pictures use the tiles, row and matrices it names.
 - **Round 5, lane O (red souls, `m8-soma-souls.md` 14):** `reds.c` takes lane O's reserve (the two IWRAM rows above:
   per slot a trail, a 16.16 fraction, eight frames' picture numbers and a target; once a frame the sprite slots that
   exist). A soul that makes several objects (the Ghost's two spirits, the Tiny Devil's three blades) takes one spear

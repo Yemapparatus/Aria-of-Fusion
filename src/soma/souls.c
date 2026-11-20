@@ -322,6 +322,11 @@ static void missile_box(s32 l, s32 r, s32 t, s32 b)
 #ifdef SOULS_MUT_RED_NO_BLOCKS  /* the soma-souls-red check's breakage: they break nothing */
     return;
 #endif
+    {
+        extern u32 reds_owned(void);
+        if (reds_owned())
+            return;                                 /* round 5 (reds.c reds_owner): another owner breaks no block */
+    }
     for (by = (t >> 14) < 0 ? 0 : t >> 14; by <= (b - 1) >> 14; by++)          /* a block is 16 px: 1 << 14 */
         for (bx = (l >> 14) < 0 ? 0 : l >> 14; bx <= (r - 1) >> 14; bx++)
             if (bx < w && by < h && clip[by * w + bx]) {
@@ -356,7 +361,8 @@ static s32 mer_drop_y(volatile struct Spear *sp)
 void souls_red_step(u32 k, volatile struct Spear *sp)
 {
     s32 half;
-    if (sp->on != souls_red_kind(*(volatile u8 *)0x03006205)) {    /* combat.c Cmb +5: the red soul changed */
+    extern u32 reds_soul(void);                     /* round 5 (reds.c): the owner's soul, or his (14.13) */
+    if (sp->on != souls_red_kind(reds_soul())) {    /* combat.c Cmb +5: the red soul changed */
         sp->on = 0;
         return;
     }
