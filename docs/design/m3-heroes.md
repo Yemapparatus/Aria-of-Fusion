@@ -769,9 +769,9 @@ clears it.
 | 0x03006080-0x0300611F | Fusion's HUD label tiles, kept | `hud.c` |
 | 0x03006120-0x0300612F | who he is, his record's maxima, the store word 0x03006124 | `hero.c` |
 | 0x03006130-0x03006137 | the HUD mailbox | `hud.c` |
-| 0x03006138-0x0300613F | (m8, 2026-11-17) his status page: the pause screen's DISPCNT copy and BG0CNT from before it, the drawn byte, pages shown | `menu.c` |
+| 0x03006138-0x0300613F | (m8, 2026-11-17) his status page: the pause screen's DISPCNT copy and BG0CNT from before it, the drawn byte, pages shown. Retired 2026-11-19 with the page (`m9-soma-menu.md` 8): used only in images built with `SOMA_MUT_OLD_PAGE` (a check's breakage), unused in every other | `menu.c` |
 | 0x03006180-0x030061BF | life (used to +0x29: the dying counter moved here by the integration) | `life.c` |
-| 0x030061C0-0x030061C1 | (m8, 2026-11-17) his page's item row: the item shown, items used | `menu.c` |
+| 0x030061C0-0x030061C1 | (m8, 2026-11-17) his page's item row: the item shown, items used. Retired with the page as the row above | `menu.c` |
 | 0x030061C4-0x030061DF | (m8, 2026-11-17) Buer's wheels: on, blue soul, radius, drain, angle, centre, the wheels drawn | `combat.c` |
 | 0x030061E0-0x030061EB | (m8, 2026-11-17, lane E's reserve) ladders: the kind he holds, frames on it, the climb's cycle and still frames, grabs, lets go and how, frames drawn, pixels moved, the direction held, pull-ups; 0x030061EC-0x030061F3 the pictures (next row); 0x030061F4-0x030061FF unused (a canary in `soma-ladder`) | `soma.c`, `soma_gfx.c` |
 | 0x030061EC-0x030061F3 | (m8 35-37, 2026-11-17, lane E's reserve, round 2) `struct Pic`, the souls' pictures: frames the Giant Ghost or Flying Armor has been out, frames of the ghost's leaving left, u16 ghost or armour frames drawn, u16 Mandragora frames drawn, the leaf cell for the VBlank's copy, its facing | `combat.c` |

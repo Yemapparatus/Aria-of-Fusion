@@ -7,6 +7,9 @@ soma-menu  The playtest image (as soma-fixes-1118 builds it). One tracer session
            palette as they were, the BG palette but for the room's animated row 1 (the lead, 2026-11-19: the Gadora and
            the ice X gone after a pause: his menu saved only 16 KiB of the 32 Fusion's pause saves).
   settle   SELECT, B: Fusion's own map, not his menu (struct Am +2 menus opened unchanged); back in play.
+  mars page  (before that B) R: MARS's own status page, Samus's equipment (Fusion's pause state +0x28 is 1, BG0 off in
+           the pause screen's DISPCNT, BG0CNT not the old page's 0x0C04); B: the map again (state 0). The lead,
+           2026-11-19: the old black-and-white page (menu.c) removed, his things only in this menu (m9 8).
   flash    START (his record's status bit 0 set first): from the frame his menu begins (Am +2 counted) six black
            frames, none white, then lit: Aria's frame 0 and 5 black (m9 3). The first version drew in forced blank,
            which the GBA shows white (4 frames measured): the lead's "small flash when entering the menu".
@@ -45,7 +48,8 @@ Mutations (SOMA_MENU_MUTATE): nomenu (SOMA_MUT_NO_AMENU: START opens Fusion's ma
 backup16 (SOMA_MUT_BACKUP_16K: 16 KiB of OBJ VRAM saved, as before) fails first; lista (SOMA_MUT_LIST_ON_A: a slot's
 list blank until A, as before) fails before A; recent (SOMA_MUT_NO_RECENT: index order only) fails recent; noicons
 (SOMA_MUT_NO_ICONS: no icons, as before) fails icons equip and icons item; flash (SOMA_MUT_OPEN_FLASH: forced blank
-while it opens, as before) fails flash; good (SOMA_MUT_STATUS_GOOD: always GOOD, as before) fails status.
+while it opens, as before) fails flash; good (SOMA_MUT_STATUS_GOOD: always GOOD, as before) fails status; oldpage
+(SOMA_MUT_OLD_PAGE: the retired page and its patch built in, as before) fails mars page.
 """
 import json
 import os
@@ -62,7 +66,10 @@ import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"nomenu": "SOMA_MUT_NO_AMENU", "backup16": "SOMA_MUT_BACKUP_16K", "lista": "SOMA_MUT_LIST_ON_A",
                "recent": "SOMA_MUT_NO_RECENT", "noicons": "SOMA_MUT_NO_ICONS", "flash": "SOMA_MUT_OPEN_FLASH",
-               "good": "SOMA_MUT_STATUS_GOOD"}
+               "good": "SOMA_MUT_STATUS_GOOD", "oldpage": "SOMA_MUT_OLD_PAGE"}
+PAUSE_STATE = 0x030014AC                 # mf PAUSE_SCREEN_DATA +0x28: 0 the map, 1 the status page (pause_screen.c)
+PAUSE_DISPCNT = 0x030016EC               # mf PAUSE_SCREEN_DATA.dispcnt, which PauseScreenVBlank writes
+OLD_PAGE_BG0CNT = 0x0C04                 # the retired page (menu.c) turned BG0 on at char base 1, screen block 12
 WK_LIST = 0x03001484 + 16                # amenu.c struct Wk +0x10: the list's entries (Wk +5 their count)
 WK_COUNT = 0x03001484 + 5
 REC = 0x0203E800
@@ -184,6 +191,16 @@ def session(img, out, want):
         press(t, "SELECT", 60)
         n0 = am(t)["opened"]
         r["settle"] = {"am": am(t), "flag": t.read(0x03000B84, 8)}
+        # m9 8 (the lead, 2026-11-19: the old page removed): R on the map is MARS's own status page while he plays
+        press(t, "R", 60)
+        r["mars_page"] = mp = {"state": t.read(PAUSE_STATE, 8), "dispcnt": t.read(PAUSE_DISPCNT, 16),
+                               "bg0cnt": t.read(0x04000008, 16)}
+        t.shot(os.path.join(out, "R-mars-page.png"))
+        press(t, "B", 60)
+        mp["back"] = t.read(PAUSE_STATE, 8)
+        want(mp["state"] == 1 and not mp["dispcnt"] & 0x0100 and mp["bg0cnt"] != OLD_PAGE_BG0CNT and mp["back"] == 0,
+             "mars page: R on the station's map while he plays is not MARS's own status page (BG0 off, not the old "
+             "page's BG0), or B does not return to the map: %r", mp)
         press(t, "B", 80)
         want(am(t)["opened"] == n0 and t.read(SUBMODE, 16) == 2, "settle: SELECT did not open Fusion's map: %r", r)
 

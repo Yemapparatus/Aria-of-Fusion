@@ -78,7 +78,7 @@ sa_a_gSongTable                0x0827CD38  data   aria     # cvaos gSongTable, 4
 sa_f_sMusicTrackDataRom        0x080A8CDC  data   fusion   # mf sMusicTrackDataRom, 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 flag
 sa_f_InitTrack                 0x080045A8  thumb  fusion   # mf InitTrack(track, header)
 soma_aria_strings               0x08506B38  data   aria     # Aria's English string table (diamondsoul stats-and-weapons.md: strings 01 00 ... 06 0A; DSVEdit's text ranges); m8 his page
-soma_mars_status_resume         0x0808DF38  thumb  fusion  base=mars     # MARS address: SamusStatusMenu_Update (item-select.s) after its first eight bytes; m8 his page (menu.c)
+soma_mars_status_resume         0x0808DF38  thumb  fusion  base=mars     # MARS address: SamusStatusMenu_Update (item-select.s) after its first eight bytes; m8 his page (menu.c), retired 2026-11-19: used only with SOMA_MUT_OLD_PAGE (m9 8)
 # m8 experience from station kills (hero.c soma_hero_kill, docs/design/m8-soma-mode.md 20). sPrimarySpriteStats is at
 # the same address on every base, its health column the same on mars-demo (compared 2026-11-17, rows 0-0x10F).
 soma_f_primary_stats            0x082E4D4C  data   fusion   # mf sPrimarySpriteStats: 7 u16 a primary sprite, spawn health first (mf_u.sym)

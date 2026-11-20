@@ -349,6 +349,10 @@ re-reading 0.5, items 0.25).
 
 ## 13. Built: his page, first version (2026-11-17)
 
+**Retired 2026-11-19** (the lead: R on the map shows MARS's own page for both heroes; his things live in his START
+menu, `m9-soma-menu.md` 8). The page and its patch are built only with the mutation define `SOMA_MUT_OLD_PAGE`. What
+follows is the page as it was, and sections 14, 15, 21 and 22 that grew it.
+
 His menu's first step, read-only: while Soma is the hero, R on the pause screen's map opens his page in place of
 MARS's status page. VERIFIED unless marked; `src/soma/menu.c`, patch `soma-status-page` (MARS bases only), check
 `soma-mode` step page, spike `tools/spikes/soma-mode/menu.py` (`HERO=samus` for hers).

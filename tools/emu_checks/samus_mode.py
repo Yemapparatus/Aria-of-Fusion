@@ -61,12 +61,9 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              the back-dash only (the Soma unit's state +0x22 = 1: a new game's Soma owns Grave Keeper alone); after a
              RIGHT tap (the facing pose the release leaves him in waits for a direction), L starts a back-dash (state
              +0x23 = 3) and DOWN+A no slide (never 2). Then back to where the ship let him down.
-  page       SELECT (Fusion's pause, the map: his way to it since m9), R: his page instead of MARS's status page (src/soma/menu.c; m8 13): it
-             is drawn (its byte at 0x0300613C set, its count moved), and the text read back from BG0's map (screen
-             block 12, glyph tiles from 320) says SOMA CRUZ and LV 1 on row 3, EXP 0 on row 5 and WINGED SKELETON (his
-             red soul, a new game's) on row 6; RIGHT on that row: none ("-"), and after B his record on the chip says none (Aria's
-             player block +0x0D = 0); B: the map again, the page's byte clear and its tiles zero; R and RIGHT again: the
-             Winged Skeleton, in his record after B (1); START: in play, still him.
+  (page)     Retired 2026-11-19 with the old page (R on the station's map, menu.c): the lead chose MARS's own
+             status page there for both heroes, his things only in his START menu (m9-soma-menu.md 8); the
+             soma-menu check covers MARS's page while he plays and his menu's equipping, items and record.
   board      Away and back under the ship: the boarding, the departure (the ship alone, no impact, the hand-over within
              20 frames of its going) as for Samus.
   again      Back at the castle's start in 00-00, free within 120 frames; Arikado's talk (x 132) ends in the question,
@@ -74,22 +71,15 @@ soma-mode   The same image, New as SOMA (the Soma mode, docs/design/m8-soma-mode
              is put in his castle record (ability soul 1 owned and switched on, Aria's player block 0x02013392 and
              0x02013396, as Aria's soul menu leaves them), Yes: at the station his abilities are the back-dash and the
              slide (3), and DOWN+A slides; a jump and DOWN+A in the air start one slide in the air (its count at
-             0x03006177 moves by 1; three or more frames of slide while not on the ground); on his page Skeleton Blaze's row says ON, A turns it OFF, and back in play
-             his abilities are 1 and DOWN+A no longer slides. Before Yes, a second weapon, armour and the Cape are put
-             among what he holds (Aria's counts); on his page the weapon, armour and accessory rows show Aria's own
-             names (the Knife, Casual Clothes, none), RIGHT on each chooses the held one (names read from the image's
-             string table, which names 0xE2 = 0xB6 + 0x2C the Chaos Ring, the accessory numbering's check); after B his
-             record on the chip has them (weapon 1, armour 1, accessory 0x19; before: 0, 0 and 0xFF, none) and the unit's
-             weapon is 1; RIGHT past the last accessory is none again. Two Potions are put among his items and his
-             HP set to 100 on the station: the item row reads POTION X2, A uses one (Aria's rule, sub_0804B36C: the
-             Potion's type and amount read from the image), HP 100 + the amount on the page and in the unit, X1, and
-             after B his record holds 1 Potion and that HP.
+             0x03006177 moves by 1; three or more frames of slide while not on the ground); on his menu's ABILITY page
+             (START, DOWN x3, A; RIGHT: ability soul 1) A switches Skeleton Blaze off in his record (bit 1 of
+             +0x13A), B, B: back in play his abilities are 1 and DOWN+A no longer slides. (Until 2026-11-19 this
+             was done on the old page, with its equipment and item rows: retired with it, m9-soma-menu.md 8.)
 Mutations: SOMA_MODE_MUTATE=nogk (the image built with the table as before the lead's note of 2026-11-18: Grave Keeper
 in the first canister, no `start`, so Aria's new game alone) fails grave;
 always (ARIA_MUT_ALWAYS_RETURN: the return's text on every question) fails question;
-slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves; nopage (SOMA_MUT_NO_PAGE: MARS's
-status page for him too) fails page; noairslide (SOMA_MUT_NO_AIR_SLIDE) fails moves; noequip (SOMA_MUT_NO_EQUIP_ROWS: the equipment rows do not choose)
-fails page; noitem (SOMA_MUT_NO_ITEM_USE: A on the item row uses nothing) fails page.
+slide (SOMA_MUT_MODE_SLIDE: the visitor's slide given in the mode too) fails moves; noairslide
+(SOMA_MUT_NO_AIR_SLIDE) fails moves. (nopage, noequip and noitem went with the old page, 2026-11-19.)
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -113,8 +103,7 @@ MINA_X, ARIKADO_LATER_X = 128, 132
 MUTATIONS = {"nodepart": "FUSION_MUT_NO_DEPART", "seen": "ARIA_MUT_OPENING_SEEN", "noquestion": "ARIA_MUT_NO_QUESTION",
              "noreturn": "ARIA_MUT_NO_RETURN", "norelease": "FUSION_MUT_NO_RELEASE",
              "station": "FUSION_MUT_KEEP_STATION", "always": "ARIA_MUT_ALWAYS_RETURN", "slide": "SOMA_MUT_MODE_SLIDE",
-             "nopage": "SOMA_MUT_NO_PAGE", "noairslide": "SOMA_MUT_NO_AIR_SLIDE", "noequip": "SOMA_MUT_NO_EQUIP_ROWS",
-             "noitem": "SOMA_MUT_NO_ITEM_USE"}
+             "noairslide": "SOMA_MUT_NO_AIR_SLIDE"}
 CS_OAM = 0x03001484 + 0x21C       # mf gNonGameplayRam.cutscene.oam[20], 0x24 each: +0x10 type (0: free)
 
 
@@ -431,10 +420,6 @@ RETURN_TEXT_PX = 116                               # "Return to the station?" in
 SOMA_ABIL, SOMA_MOVE = 0x03006022, 0x03006023      # src/soma/soma.c SomaState +0x22 abilities, +0x23 move (3 back-dash, 2 slide)
 SOMA_GROUNDED, AIR_SLIDES = 0x03006002, 0x03006177  # SomaState +2; the mid-air slides begun (m8 17)
 ABIL_OWN, ABIL_ON = 0x02013392, 0x02013396         # Aria's player block: ability souls owned (a nibble each), switched on
-A_BLOCK = 0x0201325C                                # Aria's player block (cvaos ewram.h unk_1325C)
-EQ_WEAPON, EQ_ARMOR, EQ_ACC = 1, 1, 0x19            # m8 21: a second weapon and armour, the first accessory (the Cape)
-STRINGS = 0x08506B38                                # Aria's English string table (src/soma/symbols.txt), vanilla
-W_WEAPON = 0x03006040                               # src/soma/soma.c WeapState +0: the unit's weapon
 
 
 def moves_probe(p):
@@ -463,58 +448,8 @@ def moves_probe(p):
     return r
 
 
-PG_DRAWN, PG_SHOWN, PAGE_MAP = 0x0300613C, 0x0300613E, 0x06006000   # src/soma/menu.c
-
-
-def page_text(t, row):
-    """A row of his page, read back from BG0's map: glyph tiles from 320 are the characters from 32."""
-    m = bytes(t.mem(PAGE_MAP + row * 64, 60))
-    out = ""
-    for c in range(30):
-        tile = (m[2 * c] | m[2 * c + 1] << 8) & 0x3FF
-        out += chr(tile - 320 + 32) if 320 <= tile < 384 else " "
-    return out.strip()
-
-
-def aria_string(img, sid):
-    """Aria's string sid from the image's own table (its pointers relocated with the rest of Aria): 01 00, then the
-    characters up to the first control byte."""
-    b = open(img, "rb").read()
-    tab = STRINGS + C.layout.load().aria_delta - 0x08000000
-    q = int.from_bytes(b[tab + 4 * sid:tab + 4 * sid + 4], "little") - 0x08000000
-    if b[q] == 1:
-        q += 2
-    out = ""
-    while 0x20 <= b[q] < 0x7F and len(out) < 40:
-        out += chr(b[q])
-        q += 1
-    return out
-
-
-def page_probe(p):
-    """START, R: his page (drawn, its text); B: the map; START: play."""
-    t = p.t
-    n0 = t.read(PG_SHOWN, 16)
-    p.press("SELECT", 4, 90)                           # m9: SELECT is his way to the station's map (START his menu)
-    p.press("R", 4, 60)
-    r = {"drawn": t.read(PG_DRAWN, 8), "shown": t.read(PG_SHOWN, 16) - n0, "name": page_text(t, 3),
-         "red": page_text(t, 6), "hp_mp": page_text(t, 4), "exp": page_text(t, 5)}
-    p.press("RIGHT", 4, 20)                            # his only red soul -> none
-    r["stepped"] = page_text(t, 6)
-    p.press("B", 4, 60)
-    r["after_B"] = {"drawn": t.read(PG_DRAWN, 8), "tiles_zero": not any(t.mem(PAGE_MAP, 0x1000)),
-                    "mode": t.read(C.F_MODE, 16)}
-    rec = H.record(t.sram(), 1)[2]
-    r["record_red"] = rec[0x10 + 0x0D] if rec else None
-    p.press("R", 4, 60)                                # the page again: back to the Winged Skeleton
-    p.press("RIGHT", 4, 20)
-    r["stepped_back"] = page_text(t, 6)
-    p.press("B", 4, 60)
-    rec = H.record(t.sram(), 1)[2]
-    r["record_red_back"] = rec[0x10 + 0x0D] if rec else None
-    p.press("START", 4, 90)
-    r["after_START"] = {"mode": t.read(C.F_MODE, 16), "switch": t.read(SOMA_SWITCH, 8)}
-    return r
+SOMA_REC = 0x0203E800                              # src/soma/hero.c: his record on the station; +0x10 Aria's block
+AM_PAGE = 0x03006787                               # src/soma/amenu.c struct Am +7: his menu's page (4 ABILITY)
 
 
 def walk_to(t, x0, maxf=300):
@@ -627,8 +562,6 @@ def soma_mode(check="soma-mode", base="mars"):
             xpad = t.read(X, 16)
             y["moves"] = moves_probe(p)
             walk_to(t, xpad)
-            y["page"] = page_probe(p)
-            t.shot(os.path.join(out, "3b-after-page.png"))
             res["boarding"], res["departure"] = board_and_depart(t, out, None)
             a = res["again"] = {}
             rows, r = p.until(lambda r: r["engine"] == "aria" and r["lit"] and r["a_gs"] == 4, 400)
@@ -641,12 +574,6 @@ def soma_mode(check="soma-mode", base="mars"):
             if a["talk"]["presses"] is not None:
                 t.write(ABIL_OWN, 8, t.read(ABIL_OWN, 8) | 0x10)     # Skeleton Blaze (ability soul 1) owned
                 t.write(ABIL_ON, 8, t.read(ABIL_ON, 8) | 0x02)       # and switched on
-                # m8 21: one more weapon, armour and an accessory held (Aria's counts: weapons +0x58, armour +0x93,
-                # accessories +0xAC), for his page's equipment rows
-                t.write(A_BLOCK + 0x58 + EQ_WEAPON, 8, 1)
-                t.write(A_BLOCK + 0x93 + EQ_ARMOR, 8, 1)
-                t.write(A_BLOCK + 0xAC + EQ_ACC - 0x19, 8, 1)
-                t.write(A_BLOCK + 0x38 + 0, 8, 2)                    # m8 22: two Potions (item 0)
                 a.update(go_yes(p, P, "again"))
                 a["station"] = release(t)
                 a["moves"] = moves_probe(p)
@@ -665,41 +592,21 @@ def soma_mode(check="soma-mode", base="mars"):
                 p.run(60)
                 a["air_slide"] = {"started": t.read(AIR_SLIDES, 8) - n0,
                                   "airborne_slide_frames": sum(1 for m, g in air if m == 2 and not g)}
-                # his page: the equipment rows (cursor rows 3-5, screen rows 9-11), RIGHT on each; the item row
-                # (cursor row 6, screen row 12): A uses a Potion with his HP at 100; then down to Skeleton Blaze's
-                # row (ability soul 1: cursor row 8, screen row 14), A: off
-                t.write(SOMA_HP_F, 16, 100)
-                p.run(2)
-                p.press("SELECT", 4, 90)               # m9: the map is on SELECT for him
-                p.press("R", 4, 60)
-                eq = a["equip"] = {"before": [page_text(t, 9 + k) for k in range(3)]}
-                rec = H.record(t.sram(), 1)[2]
-                eq["record_before"] = rec and [rec[0x10 + 0x0C], rec[0x10 + 0x10], rec[0x10 + 0x11]]
+                # Skeleton Blaze off on his menu's ABILITY page (m9; the old page on R of the map is retired, the
+                # lead, 2026-11-19, m9-soma-menu.md 8): START (it opens on SOULSET), DOWN x3, A; RIGHT (ability
+                # soul 1, the right column's first row), A; B, B back to play
+                ab = a["abil_menu"] = {"on_before": t.read(SOMA_REC + 0x10 + 0x13A, 8)}
+                p.press("START", 4, 40)
                 for _ in range(3):
-                    p.press("DOWN", 4, 6)
-                for k in range(3):
-                    p.press("RIGHT", 4, 10)
-                    p.press("DOWN", 4, 6)
-                eq["after"] = [page_text(t, 9 + k) for k in range(3)]
-                p.press("UP", 4, 6)                    # the accessory once more: RIGHT is none (0xFF), then LEFT the Cape
-                p.press("RIGHT", 4, 10)
-                eq["acc_none"] = page_text(t, 11)
-                p.press("LEFT", 4, 10)
-                p.press("DOWN", 4, 6)
-                it = a["item"] = {"row": page_text(t, 12), "hp_row": page_text(t, 4)}
+                    p.press("DOWN", 4, 8)
+                p.press("A", 4, 30)
+                ab["page"] = t.read(AM_PAGE, 8)
+                p.press("RIGHT", 4, 8)
                 p.press("A", 4, 10)
-                it.update(row_after=page_text(t, 12), hp_row_after=page_text(t, 4), hp=t.read(SOMA_HP_F, 16))
-                p.press("DOWN", 4, 6)
-                p.press("DOWN", 4, 6)
-                a["abil_row"] = page_text(t, 14)
-                p.press("A", 4, 10)
-                a["abil_row_off"] = page_text(t, 14)
-                p.press("B", 4, 60)
-                rec = H.record(t.sram(), 1)[2]
-                eq["record"] = rec and [rec[0x10 + 0x0C], rec[0x10 + 0x10], rec[0x10 + 0x11]]
-                it["record"] = rec and {"potions": rec[0x10 + 0x38], "hp": rec[0x10 + 0x1E] | rec[0x10 + 0x1F] << 8}
-                eq["unit_weapon"] = t.read(W_WEAPON, 8)
-                p.press("START", 4, 90)
+                ab["on_after"] = t.read(SOMA_REC + 0x10 + 0x13A, 8)
+                p.press("B", 4, 30)
+                p.press("B", 4, 90)
+                ab["mode"] = t.read(C.F_MODE, 16)
                 a["moves_off"] = moves_probe(p)
     finally:
         t.close()
@@ -730,43 +637,11 @@ def soma_mode(check="soma-mode", base="mars"):
     want(asl.get("started") == 1 and asl.get("airborne_slide_frames", 0) >= 3, "moves: DOWN+A in the air with "
          "Skeleton Blaze did not slide in the air: %r", asl)
     m3 = ag.get("moves_off", {})
-    want(ag.get("abil_row", "").startswith(">SKELETON BLAZE") and ag.get("abil_row", "").endswith("ON")
-         and ag.get("abil_row_off", "").endswith("OFF") and m3.get("abil") == 1 and not m3.get("slide"),
-         "page: switching Skeleton Blaze off on his page did not take his slide away: %r",
-         {k: ag.get(k) for k in ("abil_row", "abil_row_off", "moves_off")})
-    eq = ag.get("equip", {})
-    names = [aria_string(img, i).upper() for i in (0x7B, 0xB6, 0x7B + EQ_WEAPON, 0xB6 + EQ_ARMOR, 0xB6 + EQ_ACC, 0xE2)]
-    res["equip_names"] = names
-    want(names[5] == "CHAOS RING" and eq.get("before") and eq["before"][0].endswith(names[0])
-         and eq["before"][1].endswith(names[1]) and eq["before"][2].endswith("ACCESSORY -")
-         and eq.get("after") and eq["after"][0].endswith(names[2]) and eq["after"][1].endswith(names[3])
-         and eq["after"][2].endswith(names[4]) and eq.get("acc_none", "").endswith("ACCESSORY -")
-         and eq.get("record") == [EQ_WEAPON, EQ_ARMOR, EQ_ACC] and eq.get("record_before") == [0, 0, 0xFF]
-         and eq.get("unit_weapon") == EQ_WEAPON,
-         "page: RIGHT on the weapon, armour and accessory rows did not choose what he holds, into his record and "
-         "the unit (Aria's names %r): %r", names, eq)
-    it = ag.get("item", {})
-    b = open(img, "rb").read()
-    rec0 = 0x08505B3C + C.layout.load().aria_delta - 0x08000000           # Aria's item 0, the Potion
-    potion = {"type": b[rec0 + 8], "amount": b[rec0 + 0xA] | b[rec0 + 0xB] << 8}
-    res["potion"] = potion
-    want_hp = 100 + potion["amount"]                 # under his maximum (320 for a new game's Soma)
-    want(potion["type"] == 0 and " ".join(it.get("row", "").split()[1:]) == aria_string(img, 0x5B).upper() + " X2"
-         and it.get("row_after", "").endswith(" X1") and it.get("hp") == 100 + potion["amount"]
-         and it.get("hp_row", "").startswith("HP 100/") and it.get("hp_row_after", "").startswith("HP %d/" % want_hp)
-         and it.get("record") == {"potions": 1, "hp": want_hp},
-         "page: A on the item row did not use a Potion by Aria's rule (HP 100 + %r), into his record: %r",
-         potion.get("amount"), it)
-    pg = y.get("page", {})
-    want(pg.get("drawn") == 1 and pg.get("shown") == 1 and pg.get("name", "").startswith("SOMA CRUZ")
-         and pg.get("name", "").endswith("LV 1") and pg.get("exp", "").startswith("EXP 0")
-         and "WINGED SKELETON" in pg.get("red", "") and pg.get("after_B", {}).get("drawn") == 0
-         and pg.get("after_B", {}).get("tiles_zero") and pg.get("after_B", {}).get("mode") == 3
-         and pg.get("after_START", {}).get("mode") == 1 and pg.get("after_START", {}).get("switch") == 1,
-         "page: his status page was not his, or not left cleanly: %r", pg)
-    want(pg.get("stepped", "").endswith("BULLET    -") and pg.get("record_red") == 0
-         and "WINGED SKELETON" in pg.get("stepped_back", "") and pg.get("record_red_back") == 1,
-         "page: RIGHT did not step his red soul to none and back, into his record: %r", pg)
+    ab = ag.get("abil_menu", {})
+    want(ab.get("page") == 4 and ab.get("on_before", 0) & 2 and not ab.get("on_after", 2) & 2 and ab.get("mode") == 1
+         and m3.get("abil") == 1 and not m3.get("slide"),
+         "abilities: switching Skeleton Blaze off on his menu's ABILITY page did not take his slide away: %r",
+         {"abil_menu": ab, "moves_off": m3})
     bo, de = res.get("boarding", {}), res.get("departure", {})
     want(bo.get("board") is not None and bo.get("ending") is not None and 0 <= bo["ending"] - bo["board"] <= 10
          and bo.get("pause_frames") == 0, "board: the ship did not take him into the departure: %r", bo)

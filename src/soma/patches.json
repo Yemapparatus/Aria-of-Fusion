@@ -189,6 +189,7 @@
       "kind": "longjump",
       "reg": "r3",
       "to": "soma_status_entry",
+      "define": "SOMA_MUT_OLD_PAGE",
       "bases": [
         "mars"
       ],
@@ -198,7 +199,7 @@
           "sha1": "18643f0aa8c7ca601c4d4c4194cfbb02efd40716"
         }
       },
-      "why": "Soma mode (docs/design/m8-soma-mode.md 13): MARS's status update (MARS address 0x0808DF30, nonlinear/item-select.s SamusStatusMenu_Update, called every frame of the pause screen's status page from the bl at MARS address 0x08077160). Its first eight bytes (push {r4-r7, lr}; r2 = gChangedInput; r4 = 0x03001488) are straight code at a function entry, so r3 is free; soma_status_entry (menu.c) re-does them and goes on at 0x0808DF38 for Samus, and shows his page instead while Soma is the hero. MARS base only: vanilla Fusion has no such menu."
+      "why": "Soma mode (docs/design/m8-soma-mode.md 13): MARS's status update (MARS address 0x0808DF30, nonlinear/item-select.s SamusStatusMenu_Update, called every frame of the pause screen's status page from the bl at MARS address 0x08077160). Its first eight bytes (push {r4-r7, lr}; r2 = gChangedInput; r4 = 0x03001488) are straight code at a function entry, so r3 is free; soma_status_entry (menu.c) re-does them and goes on at 0x0808DF38 for Samus, and shows his page instead while Soma is the hero. MARS base only: vanilla Fusion has no such menu. RETIRED 2026-11-19 (the lead: R on the map shows MARS's own page for both heroes; docs/design/m9-soma-menu.md 8): applied only with SOMA_MUT_OLD_PAGE, the soma-menu check's breakage that brings the old page back."
     },
     {
       "name": "soma-pk-tank",

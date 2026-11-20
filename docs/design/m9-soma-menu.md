@@ -183,7 +183,7 @@ marked.
   flame frames are not flipped as Aria's; the carousel's turn is 8 frames of straight movement (Aria's path not
   measured); the yellow slot's line is INFERRED from the red and blue ones; Aria's four recently used souls are not
   listed first in SOULSET (built since: 6); SLEEP, CONFIG and ENEMY are left out (the lead). The old text page (R on
-  the station's map, `menu.c`) is still there (asked of the lead: 7.5).
+  the station's map, `menu.c`) is retired (the lead: 8).
 
 ## 5. The plan
 
@@ -336,7 +336,7 @@ MARS's status page (R on Fusion's map, the page of Samus's equipment) only while
 (`soma_status_entry` tests the switch byte); with Samus as the hero R shows MARS's own page. **Reading**: with Soma,
 SELECT opens the map and R then shows the old page where the lead expects Samus's equipment page. Asked of the lead
 through the coordinating session (remove it so R shows MARS's page for both heroes; R opens his new menu; R does
-nothing for him); nothing changed until the answer.
+nothing for him). Answered: section 8.
 
 ### 7.6 State at the commit
 
@@ -346,4 +346,35 @@ nothing for him); nothing changed until the answer.
   of `m8-soma-mode.md` 58.2.
 - `make samus-mode` SHA-1 177d10cc9fbc382002a7fcac9e36e389ded4a977, byte for byte the image `soma-menu` passes on in
   that run (VERIFIED); `make demo` e370e652e142540698d47ec20794ecb352a3a31d.
+- Nobody has played it.
+
+## 8. The old page removed (the lead, 2026-11-19)
+
+The lead's answer to 7.5 (`00-lead-directives.md`, "the old black-and-white page on R removed"): "Remove old page
+(Recommended)": R on the station's map shows MARS's own Samus equipment page for both heroes; Soma's things live only
+in his START menu. VERIFIED unless marked.
+
+- **Retired, not deleted**: the patch `soma-status-page` now carries `"define": "SOMA_MUT_OLD_PAGE"`, so every image
+  but that mutation's leaves MARS's status update (MARS address 0x0808DF30) as MARS has it, and `menu.c` compiles to
+  nothing without the define (its RAM, 0x03006138-0x0300613F and 0x030061C0-0x030061C1, is then unused:
+  `m3-heroes.md` 6). It is kept so that the check can show it fails with the old page back. The page's own mutations
+  (`nopage`, `noequip`, `noitem`: `SOMA_MUT_NO_PAGE`, `SOMA_MUT_NO_EQUIP_ROWS`, `SOMA_MUT_NO_ITEM_USE`) went with it.
+- **Check `soma-menu` step `mars page`**: while Soma plays, SELECT, then R: Fusion's pause state (PAUSE_SCREEN_DATA
+  +0x28, 0x030014AC) is 1, the status page, with BG0 off in the pause screen's DISPCNT (0x7E00) and BG0CNT 0x1801;
+  the old page turned BG0 on (DISPCNT 0x1F00, BG0CNT 0x0C04, measured with the mutation); B: the map again (state 0).
+  Its screenshot `R-mars-page.png` shows MARS's status screen (ENERGY, MISS, PB, METROID, BEAM, BOMB, SUIT, MISSILE,
+  MISC., Samus); with the mutation it shows the old page's text. Mutation `oldpage` fails this step only.
+- **Check `soma-mode`**: its step page (the old page's text, his red soul stepped on it) is retired; its step again
+  switches Skeleton Blaze off on his menu's ABILITY page (START, DOWN x3, A; RIGHT, A; B, B) instead of the old
+  page, and still requires his slide gone afterwards (abilities 1, no slide; his record's +0x13A bit 1 cleared). The
+  old page's equipment and item rows went with it: `soma-menu` covers equipping, item use and his record on the chip.
+
+### 8.1 State at the commit
+
+- `soma-menu` and `soma-mode` PASS; mutation `oldpage` FAILs `soma-menu` at `mars page` only (VERIFIED, run here).
+- The suite: 201 unit tests OK; 248 of 250 emulator checks PASS; `soma-weapon-gfx-mars-demo` FAILs (the known
+  failure, `m8-soma-mode.md` 58.2) and `fusion-elevator-mars` stopped at the runner's wall-clock limit while the
+  laptop's load average was near 30 (other lanes' suites); run again alone it PASSes in 22 s (VERIFIED).
+- `make samus-mode` SHA-1 3e46d01d779930c8628dd77dc95a3fbd1af32125, byte for byte the image `soma-menu` passes on
+  (VERIFIED); `make demo` e370e652e142540698d47ec20794ecb352a3a31d, unchanged (the vanilla base never had the page).
 - Nobody has played it.

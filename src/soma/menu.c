@@ -1,4 +1,9 @@
-/* menu.c - his page on the station (docs/design/m8-soma-mode.md 12 and 13): while Soma is the hero, the pause
+/* menu.c - RETIRED (the lead, 2026-11-19: R on the station's map shows MARS's own Samus equipment page for both
+ * heroes; his things live only in his START menu, amenu.c; docs/design/m9-soma-menu.md 8). This file and its patch
+ * soma-status-page are built only into images with SOMA_MUT_OLD_PAGE, the soma-menu check's breakage that brings
+ * the old page back; every other image has neither, and MARS's status update runs untouched. The page as it was:
+ *
+ * his page on the station (docs/design/m8-soma-mode.md 12 and 13): while Soma is the hero, the pause
  * screen's status page (R on the map; MARS's equipment toggles, nonlinear/item-select.s) shows him instead of Samus.
  * MARS base only (AOF_FUSION_MARS): the hook is MARS's own status update, MARS address 0x0808DF30 (patch
  * soma-status-page, a long jump over its first eight bytes; soma_status_entry below re-does them for Samus).
@@ -17,13 +22,12 @@
  * page (B, L or R, which MARS's own update answers the same way, or START).
  *
  * RAM: 0x03006138 u16 the pause screen's DISPCNT copy before the page, 0x0300613A u16 BG0CNT, 0x0300613C u8 bit 0
- * the page is drawn, bit 1 something was changed, 0x0300613D u8 the cursor's row, 0x0300613E u16 pages shown. SOMA_MUT_NO_PAGE (the soma-mode check's breakage): his
- * status page is MARS's, as before. */
+ * the page is drawn, bit 1 something was changed, 0x0300613D u8 the cursor's row, 0x0300613E u16 pages shown. */
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned u32;
 
-#ifdef AOF_FUSION_MARS
+#if defined(AOF_FUSION_MARS) && defined(SOMA_MUT_OLD_PAGE)
 
 extern const char kfont_rows[64][7][6];        /* the kernel's font (src/kernel/font.c), exported to the units */
 extern const u32 soma_aria_strings[];          /* Aria's English string table (symbols.txt; its pointers relocated) */
@@ -399,23 +403,19 @@ void soma_status_page(void)
         step(PG_CURSOR, nw & KEY_RIGHT ? 1 : -1);
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
-#ifndef SOMA_MUT_NO_EQUIP_ROWS         /* the soma-mode check's breakage: the equipment rows do not choose */
     } else if ((nw & (KEY_LEFT | KEY_RIGHT)) && SH_RECVALID && PG_CURSOR < 6) {
         eq_step(PG_CURSOR - 3u, nw & KEY_RIGHT ? 1 : -1);
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
-#endif
     } else if ((nw & (KEY_LEFT | KEY_RIGHT)) && SH_RECVALID && PG_CURSOR == ROW_ITEM) {
         item_step(nw & KEY_RIGHT ? 1 : -1);
         soul_row(PG_CURSOR);
-#ifndef SOMA_MUT_NO_ITEM_USE            /* the soma-mode check's breakage: A uses nothing */
     } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR == ROW_ITEM) {
         item_use();                              /* A: the item, as Aria's menu uses it */
         item_step(0);
         hp_mp_row();
         soul_row(PG_CURSOR);
         PG_DRAWN |= 2;
-#endif
     } else if ((nw & 0x0001) && SH_RECVALID && PG_CURSOR >= ROW_ABIL && abil_owned(PG_CURSOR - ROW_ABIL)) {
         REC[R_ABIL_ON] ^= (u8)(1u << (PG_CURSOR - ROW_ABIL));   /* A: the ability soul on or off, as Aria's menu does */
         soul_row(PG_CURSOR);
@@ -445,9 +445,7 @@ __attribute__((naked)) void soma_status_entry(void)
         "ldr r3, =0x03006000\n"
         "ldrb r3, [r3]\n"
         "cmp r3, #1\n"
-#ifndef SOMA_MUT_NO_PAGE
         "beq 1f\n"
-#endif
         "push {r4, r5, r6, r7, lr}\n"
         "ldr r2, =0x030011EC\n"
         "ldrh r2, [r2]\n"
