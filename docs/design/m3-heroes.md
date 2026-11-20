@@ -897,7 +897,10 @@ Round 3 (2026-11-18), added by the integration from the lanes' notes:
   the **lowest** sprite graphics slot the room's set leaves free (its tiles 0x200 + 0x40 slot to + 3 and + 32 to + 35)
   and that slot's palette row (8 + slot), in a room with a canister spot while it stands; OAM entries before his body's.
   It shares a slot with the LEVEL UP sign or Shadow Knight (both the highest free) only where the set leaves one slot
-  (Main Deck 35: slot 1; Sector 3 room 19: slot 7): not measured together.
+  (Main Deck 35: slot 1; Sector 3 room 19: slot 7): not measured together. Round 5 (`m8-soma-pickups.md` 28): there
+  the **LEVEL UP sign stands aside** while the canister stands (`struct Cn` +0x0D `held`, the pad byte until now;
+  `soma_pk_can_slot`; combat.c `lv_aside`): no tiles, row or OAM of the sign's; nothing new claimed. Shadow Knight and
+  the element hit graphics keep the slot as built (the lead).
 - **His pickup box** (lane P, round 4, only with `SOMA_PICKUPS`, `m8-soma-pickups.md` 23): every box's text in EWRAM
   0x0201AE80-0x0201AF7F (lane P's, after `struct Cb`; 0x0201AF80-0x0201AFFF the checks' canary; `struct Pk`'s text
   at 0x03006410 is unused since), and colour 15 of the box's own OBJ row (8 + its sprite slot) while his soul's box is

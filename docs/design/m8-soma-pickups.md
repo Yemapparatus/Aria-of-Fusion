@@ -12,7 +12,11 @@ himself, and what stops him, by owner. Round 3 (the lead's notes from playing th
 (P5), **Grave Keeper moves to the last canister** (replaced by section 18: **Grave Keeper is his from New, not a
 pickup**); section 15 (P6), **the station's item spots show Aria's own pictures
 while Soma is the hero**; section 16 (P7), **a canister he takes is broken as Aria's are, its souls flying out and into
-him**; section 17 (P8), **the walker climbs by ledges, and the walk goes on past Arachnus's arena**. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
+him**; section 17 (P8), **the walker climbs by ledges, and the walk goes on past Arachnus's arena**. Round 5: section
+28, **the LEVEL UP sign stands aside where a canister holds the room's one free slot**; section 29, **the logic walks
+the station room to room** (the heavy weapon before Mega-X, blocks by the side he meets them, gates and his Wave Beam
+once built, the Sector 4-5 tube's ends); section 30 (P11), **the walker on the logic's ways, and what stops him before
+Zazabi, by owner**; section 31, the state at the commit. Claims are tagged as in every design document; addresses are vanilla unless marked "MARS address" (the Fusion half of a MARS-based image is the
 MARS ROM, not relocated).
 
 ## 1. The lead's two moves, and where the Quarantine Bay is
@@ -1796,3 +1800,228 @@ strikes); this section is the logic's side.
   behind the ceiling where a block is right above it, nothing to change; `00-lead-directives.md`, "round 4's lane
   questions", d14ef30; recorded at round 4's integration, `m8-soma-mode.md` 65.12); the three canisters without a break (19.4); "petrify" read as owning Catoblepas or Cockatrice, and
   Samus's Kagos left as MARS has them (22.2); the Sector 5 end of the Sector 4-5 tube still asking Black Panther (26).
+
+## 28. Round 5: the LEVEL UP sign stands aside in the one-slot rooms
+
+The lead (2026-11-19, `00-lead-directives.md` "after round 4"): "Stand aside the level up sign in those rooms"; the
+Reading that Shadow Knight and the element hit graphics keep the slot as built was confirmed ("Correct to all").
+
+- **Where they meet** (`m8-soma-mode.md` 65.8): the canister drawn whole (25) takes the **lowest** sprite graphics slot
+  the room's set leaves free, the sign the **highest**; they are one slot only where the set leaves one: Main Deck room
+  35 (slot 1) and Sector 3 room 19 (slot 7). VERIFIED by the check below (struct Cn's slot against the set's free slots
+  counted from Fusion's RAM and the graphics lengths).
+- **Built** (`src/soma/pickups.c`, `src/soma/combat.c`, only with `SOMA_PICKUPS`): `struct Cn` +0x0D (the pad byte
+  until now) is `held`, set on every frame the canister's slot is its own (standing: not hidden, taken or broken; its
+  slot chosen; on screen or not, since `cn_prep` writes its tiles and colours whenever it stands); `soma_pk_can_slot()`
+  answers that slot plus one. `combat.c` `lv_aside()`, at the sign's start (`lv_begin`) and on every frame it would
+  draw (`sc_lv_draw`, after `soma_pk_draw` in the same frame), gives up the sign's slot when the canister holds it:
+  the sign then has no picture, as when no slot is free (round 3). **Reading:** his level still rises, the sign's song
+  plays and the world stands still for the sign's 60 frames, as everywhere; only the word and the sparkles stand
+  aside. Images without `SOMA_PICKUPS` compile as before (the test is inside `#ifdef`).
+- **Checked: `soma-canisters-a`, step `sign`** (in both rooms, before he takes the canister): he stands upright 2 to 5
+  blocks from the spot (in Sector 3 room 19 the spot is in a one-block corridor where he slides and cannot swing: he
+  stands at its end, block 22), the canister in the room's one free slot (slot, held, five entries); his experience one
+  short of his next level, a Hornoad with 1 health at his chest, B until the kill raises his level; then on every frame
+  of the sign the sign has no slot (struct Lv +4 = 0), the canister's five entries are drawn, its slot's eight tiles and
+  its body's colours in its row are those of before the kill (the soul's colours turn by kind, 25.2), and one whole
+  sign with its stop (struct Lv +3 = 59). PASS in both rooms (VERIFIED: the kill on frame 35; 0/35 slot 1, 3/19 slot 7).
+  **Mutation `sign`** (`SOMA_CANISTERS_MUTATE=sign`, `SOMA_MUT_LV_OVER_CAN`: the canister never holds a slot for the
+  sign, as before): FAIL in both rooms, the sign in the canister's slot (struct Lv +4 = 2 and 8) and its tiles and body
+  colours overwritten on frames 3 to 60 (VERIFIED, run with `SOMA_CANISTERS_ONLY=0/35,3/19`).
+- RAM, tiles, rows: nothing new (`struct Cn` +0x0D was its pad; `m3-heroes.md` 6 says so).
+
+## 29. Round 5: the logic walks the station room to room
+
+The plan (`m8-orchestration.md` 13, lane P): reachability between rooms for the heavy weapon before Mega-X
+(`tools/soma_logic.py` checked each item's own room only); the Sector 5 end of the Sector 4-5 tube read; his logical
+Wave Beam's souls counted only once built (the Reading of 2026-11-19); the dive kick as a beam-block breaker where the
+block is under him, once lane O2 has built it (the lead, 2026-11-19: "Beam blocks only").
+
+### 29.1 The model (`tools/soma_logic.py`)
+
+- **The station**: every room of areas 0-6 as blocks (the image's Fusion base, its clipdata read at run time, nothing
+  kept; the clip values' names from `ref/mf`'s header), every door list (`fusion_doors.py`), the area connections (the
+  table whose address the literal at 0x0806945C holds: MARS moves it, as `mars_seed.py` reads it), the elevators (a
+  wide door is ridden from its platform's blocks), each door's hatch level (the colour in or beside its trigger box).
+- **His start**: `md-docking-bay-ship` (`crossings/fusion.json`), where the Soma mode's Soma first comes to the station.
+- **A room walk** over the room's blocks, each block's kind from its clip value's name and Fusion's collision type
+  for it: two blocks tall, one sliding (Skeleton Blaze, the Giant Bat); four blocks up and **at most four
+  across in the air** before he lands (six with Malphas's double jump: by `soma.c`'s figures a double jump carries him
+  about 7 blocks, INFERRED; any with the Giant Bat or Hippogryph); ladders climbed. Round 4's walk let him drift
+  sideways in the air without end (it crossed Sector 1 room 13's five-block gap with no double jump).
+- **Blocks by the side he meets them** (the rule this round adds): a beam (shot) block beside or above him by any hit;
+  **under his feet only by the dive kick**: Kicker Skeleton (ability soul 3) and Malphas's double jump, as lane O2
+  built it (7d246c3, `m8-soma-souls.md` 14 on its branch, 10.1 since round 5's integration: every beam block the kick's box covers, 12 px below his feet,
+  breaks, and he rebounds; Zombie Officer's recovery also allows a kick in play, not counted); `DIVE_KICK_BREAKS` is
+  True since the coordinating session's word that it is built (2026-11-19); a Speed Booster block beside him by Black Panther, struck from below by Hippogryph (26), never
+  from above; bomb blocks by Buer or Mandragora, Power Bomb blocks by Mandragora or **Bomber Armor** (added to the
+  model: the lead, d14ef30), missile blocks by Slime, Screw Attack blocks by the Giant Ghost, from any side.
+- **Hatches** by MARS's levels, each its own (the levels a set; round 4's story kit "up to level n" still reads as
+  before); grey and white hatches open (a white hatch of a stabilizer room opens once its parasite is killed:
+  ASSUMED he can).
+- **Gates** (`room_gates`): every gate of the rooms' default sprite lists (16 in 15 rooms: Main Deck 52 and 69,
+  Sector 1 rooms 14, 28, 33, 36, Sector 2 rooms 57 and 58, Sector 3 rooms 5 and 19, Sector 4 room 36, Sector 5 rooms
+  8, 35, 36, Sector 6 rooms 18 and 22; VERIFIED, read), solid four blocks up from its block, open from its switch's side
+  (its type, `gate.c`: 1 and 3 left, 2 and 4 right) and from the far side only with his logical Wave Beam. The
+  habitation deck's gate (Main Deck 69, type 5, the animals' event) is not counted.
+- **His logical Wave Beam** = the lead's twelve **that are built** (`WAVE_BUILT`: Axe Armor and Siren, round 4,
+  `m8-soma-souls.md` 7.4). The lane that builds another (lanes O and O2 this round), or the kick's breaking, adds it
+  there; lane I at the merges.
+- **The walk of the station** (`world_reach`): arrivals (area, door) from the start, each room walked from the door he
+  came in by, every other door whose cells he reaches (its hatch open to him) leads on. Mega-X's room is a dead end
+  (beyond it is after Mega-X). **Gathered** (`gather`): every seed row whose place he reaches (a tank's block or the one
+  under it; an ability or event spot: its room) and every MARS security level whose room he reaches
+  (`locations.json`: 2/26, 3/4, 5/10, 4/26), again with the kit grown, until nothing more is reached; Mega-X's own row
+  gives nothing.
+- **Not modelled** (each ASSUMED or left to the walker): enemies and bosses (a boss's room reached is a boss beaten),
+  water, heat, one-way drops (a door he came in by is a way back), the exact reach of his swing and souls.
+
+### 29.2 What it says of the playtest seed (`python3 tools/soma_logic.py check`, VERIFIED, run; about 5 s)
+
+- **The rule holds**: three heavy weapons are gathered before Mega-X: row 46 Yasutsuna (Main Deck room 57 (12, 10)),
+  row 53 Bamboo Sword (Sector 1 room 17 (25, 8)) and row 55 Tallhammer (Sector 1 room 32 (29, 9)). Round 4's answer
+  (the story's deal, each item's own room) listed six, among them row 63 Broadsword (Sector 2 room 9 (13, 4)), which
+  `soma-boss-megax` took.
+- **Gathered before Mega-X**: 44 rows in 205 rooms; Slime, Skeleton Blaze, Vjaya (the Charge Core-X), Buer (the Sector
+  2 data room), Black Panther (Serris), Flying Armor (the Sector 3 data room), Malphas (the Quarantine Bay), Siren
+  (Main Deck room 73's canister: his Wave Beam), levels 1 and 2. **Not reached**: Zazabi (the Giant Bat), levels 3 and
+  4, Sector 2 room 9's spot.
+- **Why Sector 2 room 9's Broadsword is not before Mega-X**: its spot (13, 4) is in the room's upper left, reached from
+  2/43's upper door (16, 5-8), 10 blocks over 2/43's floor: flight only (the Giant Bat at Zazabi, Hippogryph at
+  Yakuza). **Why Zazabi is not**: every way down to it meets beam blocks under his feet: Sector 2 room 19's floor
+  (10-13, 19-22) on the way to door 41, room 17's (34-35 and 39-40, 11-12) from door 93, room 32's pit (round 4's
+  walker). **The kick does not open them for this seed**: Kicker Skeleton is at row 79, Sector 4 room 15 (44, 5),
+  whose only door is from 4/14, which the walk reaches only with the kick itself; so by the model he never gets it
+  (the whole game, with no stop at Mega-X, reaches 45 of the 123 rows). Given Kicker Skeleton from New, the same seed
+  gathers 106 rows before Mega-X, levels 1-4, Zazabi, the Broadsword and Nettori's Joyeuse among seven heavy weapons
+  (VERIFIED, run). **For the lead: Kicker Skeleton's spot is behind what only it opens** (by the model; a placement
+  question, nothing changed).
+- **The lead reached Zazabi in play** (the third playtest, 2026-11-19: "Zazabi doesn't grab Soma when he lands on
+  him"): by a way neither this model nor the walker knows (ASSUMED: a soul thrown in an arc, or a block broken
+  diagonally). The model stays strict; it errs toward "not reached", which only makes the logic ask more of a seed.
+- **Sector 1's Charge Core-X** is reached without 1/14's gate: 1/6, 1/7, 1/8, 1/45, 1/13, 1/12, 1/16, 1/15, 1/35, 1/33,
+  1/38, 1/37, 1/40 (`route 1 40`). 1/14's gate has its switch on the west; from the east it asks for his Wave Beam.
+- **Two model errors found and fixed on the way** (each changed the answer): Sector 2's wet, dusty and bubbly grounds
+  were air to the model (their names say nothing of solid); the collision type is now read from Fusion's own table
+  (`collision_types`: `ref/mf`'s `sClipdataCollisionTypes`, parsed at run time; ceiling slopes stay solid, as the
+  walker has them). And the air limit above. Before them the walk gathered 53 rows with no floor in 2/5 and the like.
+
+### 29.3 The Sector 5 end of the Sector 4-5 tube (`python3 tools/soma_logic.py tube`, VERIFIED, run)
+
+Room 5/50, from the tube's door 123 to door 115: the way meets two Speed Booster walls **beside** him (columns 16 and
+19, rows 15-18): **Black Panther**. The column struck from below (17-18, 9-14) leads only up into a closed chamber
+(rows 3-8): Hippogryph opens nothing here. Black Panther reaches door 115, Hippogryph alone none, neither none. So the
+fact's Black Panther was right; its row in `crossings/boundary-facts.json` now cites this reading (`tools/
+boundary_facts.py check`: 0 errors; `tools/world_links.py check`: the 40 links follow the world rules; VERIFIED, run).
+`make_facts.py` has the same row, but the generator no longer writes the committed file (three test-point rows were
+added to the file by hand: `castle-start-00-00`, `s1-room0-ledge-test`, `md-docking-bay-ship`), so the row was changed in
+the file directly.
+
+**The Sector 4 end disagrees with round 4 (for the lead; nothing changed).** Read the same way, room 4/23 from the
+tube's door 77: its way to door 53 meets the ten Speed Booster blocks (51-52, 3-7) as a wall **beside** him at the
+height of a jump (they stand on solid blocks 51-52, 8-10; the room is the same in the vanilla ROM and the MARS base,
+VERIFIED, read): Black Panther (a dash carried into a jump) reaches door 53, Hippogryph alone does not; door 48 (level
+4) and door 78 open to both. Round 4 (26, `speed_below.py` on the vanilla ROM) called them "struck from below" and the
+fact asks for level 4 or Hippogryph. Both are block models (INFERRED); whether his Panther dash breaks a Speed Booster
+block in the air was not measured. Until it is, the fact stays as round 4 left it.
+
+### 29.4 Checked
+
+- **Unit tests** (`tools/tests/test_soma_logic.py`, 23, 13 new): a beam block under him only with the kick (and the kick
+  only with the double jump and once built), beside him any hit; Speed Booster blocks beside (Panther), below
+  (Hippogryph), never from above; a bomb block under him with Buer; hatch levels each its own (and round 4's "up to");
+  a gate from its switch's side, from the far side only with the Wave Beam; the Wave Beam's souls only once built (and
+  never one not on the lead's list); three rooms joined by doors: the route, a bomb block and a blue hatch on the way, a
+  boss's room as a dead end, the kit gathered (Buer opens a room whose room gives level 1, which opens the next).
+  **Mutation**: the same tests against round 4's `soma_logic.py` (`git show 2e543ba:tools/soma_logic.py`): 3 fail and 8
+  raise (VERIFIED, run).
+- **`soma-boss-megax`, step `place`** (lane B's check, read through this lane's logic): it took row 63 (2/9's
+  Broadsword), which the logic no longer finds before Mega-X. Changed: it takes 2/9's row when the logic finds it, else
+  the first tank row the logic finds; the mutation `place` trades every heavy weapon the walk gathers before Mega-X
+  (and those of the story's deal) for a sword. PASS in the suite (VERIFIED: row 46, Yasutsuna, in Main Deck room 57,
+  the box "Yasutsuna / Said to have killed a demon.", his count +1); mutation `place`: FAIL, "finds no heavy weapon at
+  a tank spot before Mega-X" (VERIFIED, run again on the final model). The fight still wears the Broadsword (`megax.weapon`).
+
+## 30. Round 5 (P11): the walker on the logic's ways, and what still stops him before Zazabi
+
+The legs were run on this branch's playtest image (`make samus-mode`, SHA-1 eaf30bd9dba9848bc366f81443bc0da667f90475),
+one tracer session each, the double jump and Skeleton Blaze poked as in round 4, MARS's level 1 where named, HP 3000
+only to see a route past enemies (never as a result). They follow the ways `soma_logic.py route` finds (29.2), not round
+4's. The laptop's load average stood at 30-40 (other lanes' suites); one leg hit the tracer's 110 s limit and was not
+run again (the one-minute rule). New in `soma_walker.py`: `("give", "buer")` (Buer owned and equipped; `struct Guard`
++1 too, since `combat.c` reads the record only at the arrival) and `buer_block`: a door goal with no plan switches
+Buer's wheels on beside the bomb block nearest the door that is in their reach (the block under him, beside him, one up
+and two out), and keeps them out; while they are out the plan treats bomb blocks as open (a reforming block, 0x18,
+closes again within seconds). Legs `p11*` in `tools/spikes/soma-pickups/walk.py`.
+
+### 30.1 The legs (VERIFIED, run; logs in `build/soma-pickups/walk/<leg>/`)
+
+| Leg | Pokes; start | Walked | Ended |
+|---|---|---|---|
+| `p11s1a` | level 1; 1/6 by its door 15 | 1/7, 1/8, 1/45, 1/13 (HP 320 to 230) | 1/13 (4, 8): no plan to door 29 (1/12) |
+| `p11s1b` | level 1; 1/12 by its door 27 | 1/16, 1/15 (HP 291) | 1/15's east hatch (door 75, to 1/35) stays shut: the stabilizer's parasite (0x2B) at (27, 5), no place to throw from |
+| `p11s2d` | level 1, HP; 2/0 by its door 2 | 2/3, 2/31, 2/8 and its pad (MARS's bit 4, Buer): HP 3000 to 2920 | done |
+| `p11sec` | HP; 2/5 by its door 13 | up the shaft to the level-1 hatch (door 58) at row 18; then (door 60 named) jumps from (8, 13) to the ledge (12, 9) | no plan: the jumps miss the ledge, as round 4's 19 px rises |
+| `p11s2a` | level 1, Buer; 2/0 by door 2 | Buer's wheels at the nearest bomb block (18, 12), not the tunnel's | dead at level 1 (round 4: so) |
+| `p11s2ahp` | + HP | to (25, 38), beside the tunnel's mouth (27, 38) | the tracer's 110 s limit (load 39): not concluded |
+| `p11zaz` | level 1, HP, Buer; 2/13 by its door 31 | Buer's wheels break the bomb block (5, 10) in 4 frames | no plan: the way on is a one-block opening (5, 10) into the one-wide shaft at column 4 (slide in, then fall) |
+
+### 30.2 What stops him, by owner (24.2 brought up to date)
+
+1. **1/14's gate** (round 4's first): **not in the way any more.** The Charge Core-X is reached round it (1/7 ... 1/37,
+   29.2); the gate's switch is on its west, so from the east it asks for his Wave Beam (logic). VERIFIED (model; gate
+   read from the room's sprite list).
+2. **1/10 and 2/32, the blocks under his feet** (round 4's): beam blocks (1/10's 2 x 2 at (10-11, 11-12), clip
+   `SHOT_BLOCK_NEVER_REFORM` kinds; 2/32's at (5-8, 27-28), `SHOT_BLOCK_NO_REFORM` kinds; VERIFIED, read), so the dive
+   kick's; and so are the floors on both of the model's ways down to Zazabi (2/19's (10-13, 19-22), 2/17's (34-35 and
+   39-40, 11-12)). **Lane O2 has built the kick's breaking** (7d246c3), and it opens both of the walker's blocks
+   (VERIFIED, a scratch probe on an image of this branch merged with 7d246c3, SHA-1
+   880b5a93568bbb6635cac2d7acb40c3c7f374ffb, not kept: Malphas and Kicker Skeleton poked, a double jump, DOWN+A):
+   **1/10**: standing on the 2 x 2 (10-11, 11-12), one kick breaks all four blocks and he drops to (11, 15);
+   **2/32**: the pit is four rows of beam blocks (5-8, 25-28); from its top the kick carries him forward into the
+   gap at (5, 25), the next two kicks break (5, 26) and (5, 27), and he falls through the pit's left column to row 38.
+   Left: **lane P** (a walker rule: the kick aimed at a block under him; it moves forward 4 px a frame, so the take-off
+   is up and behind it), and Kicker Skeleton itself, which the seed puts behind the kick (29.2).
+3. **2/0's tunnels** (round 4's): the bomb block at door 32's mouth (27, 38) is Buer's, and the walker now has a Buer
+   rule; the leg reached the mouth and was cut by the time limit (not concluded: **lane P**, run again on a quieter
+   machine). The Power Bomb tunnel (door 3) is not on the model's way to Zazabi.
+4. **2/13** (round 4's open item 7, "the blocking kind not read"): two bomb blocks, (5, 10) and (6, 14), on the way down
+   from the top door (read by the model; Buer broke the first in play). What stops the walker now is its own plan: a
+   slide through a one-block opening that drops into a shaft. **Lane P.**
+5. **2/5's jumps rise 19 px** (round 4's): met again on the way to the security room's upper door 60 (from (8, 13) to
+   the ledge (12, 9)); the shaft itself was climbed to the level-1 door 58. The cause is still not found (the ledges
+   are wet ground, a solid floor in Fusion's table; HP does not fall, so no hit). **Lane P.**
+6. **1/13's gap** (new): from the upper-left door the way is a double-jump crossing of five blocks at row 6 (the model:
+   a double jump carries him about 7 blocks, INFERRED from `soma.c`'s figures); the walker's jump plan finds none.
+   **Lane P.**
+7. **1/15's stabilizer** (new): its white hatch waits for the parasite at the top of the room; the walker finds no
+   place to throw from below. **Lane P** (a jumping throw at that height), ASSUMED a player can.
+8. **Damage at level 1**: 2/0 kills him (`p11s2a`), 1/7-1/8 cost 90 HP, the Sector 2 data room's way 80 with HP poked.
+   **Lane E** (balance), as round 4.
+9. **Zazabi (2/18) not reached by keys.** By the model its ways need the kick (2); by keys the walker stops at 4 first.
+   **Lane O2** then **lane P**; the fight is lane B's.
+
+## 31. Round 5's lane P: state at the commit, and what is for the lead
+
+- **The suite** in the lane's worktree, `make test JOBS=10` (other lanes' suites running, load average about 40):
+  **235 unit tests OK** (222 and 13 new in `tests/test_soma_logic.py`), **280 emulator checks PASS**, none skipped
+  (VERIFIED, run). No emulator check added (`soma-canisters-a` gained step `sign`; `soma-boss-megax`'s `place`
+  changed); the count lines are lane I's.
+- **Mutations**, each run and each FAIL (VERIFIED): `soma-canisters-a` `sign` (28); `soma-boss-megax` `place` (29.4);
+  the logic's tests against round 4's `soma_logic.py` (29.4).
+- **Images** (VERIFIED, built at the commit): `make samus-mode` eaf30bd9dba9848bc366f81443bc0da667f90475 (changed by the
+  sign's code, `SOMA_PICKUPS` only); `make demo` 0c45ac0da21f1e0e33e4d82e457bbb01d0e6c373, the same as round 4's
+  (`m8-soma-mode.md` 65.12): the change is inside `#ifdef SOMA_PICKUPS`.
+- **For lane I at the merges**: `soma_logic.py` `WAVE_BUILT` takes each of the twelve Wave Beam souls lanes O and O2
+  build; `DIVE_KICK_BREAKS` is already True (lane O2's 7d246c3; the logic needs Kicker Skeleton and Malphas for it). `soma_boss.py`'s `heavy_spot` and `place_mutation` (lane B's file) changed here.
+  Notes: the shared notes folder, `lane-P-r5.md`.
+- **For the lead** (each a Reading or a finding; nothing chosen):
+  - the sign standing aside keeps its song and the 60 frames' stop, only the word and the sparkles stand aside (28);
+  - the Sector 4 end of the Sector 4-5 tube: by this round's model its ten Speed Booster blocks are a wall beside his
+    way (Black Panther), not a column struck from below (round 4's Hippogryph); unmeasured, unchanged (29.3);
+  - in the logic Zazabi needs the dive kick's beam blocks (or flight), although the lead reached Zazabi in play: the
+    model is strict where his reach is not known (29.2);
+  - Kicker Skeleton (row 79, Sector 4 room 15) is placed behind what only the kick opens, by the model; with it from
+    New the seed reaches Zazabi and 106 rows before Mega-X (29.2);
+  - the walker's list by owner (30.2): lane O2 the kick on beam blocks; lane P its jump, slide-drop, throw and 2/5's
+    jumps; lane E the damage at level 1.

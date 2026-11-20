@@ -553,7 +553,8 @@ struct Cn {                 /* at 0x03006500 (lane P's round-2 reserve, unused u
     u16 draws;              /* +08 frames drawn */
     u16 copies;             /* +0A its tiles copied */
     u8 entries;             /* +0C entries drawn last frame */
-    u8 pad;
+    u8 held;                /* +0D round 5: its slot's tiles and row are its own this frame (standing, slot chosen,
+                             * on screen or not): the LEVEL UP sign stands aside (soma_pk_can_slot) */
     u16 body;               /* +0E bit i: colour i of Aria's row 8 that the body uses */
     u8 smap[16];            /* +10 the soul's colours (Aria's index) to ours */
 };
@@ -1750,8 +1751,10 @@ static u32 cn_draw(u32 slot, u32 prio, s32 cx, s32 cy)
     if ((PX.broken >> CN.k & 1) || (CB.on && !CB.prep && CB.slot == CN.k)    /* broken, or breaking this frame */
         || bg1[CN.by * (LAYERS[3] & 0xFFFF) + CN.bx] != ALT_META + CN.k || !cn_prep()) {
         CN.entries = 0;
+        CN.held = 0;
         return slot;
     }
+    CN.held = 1;
     base = 0x200 + 0x40 * CN.slot;
     x = CN.bx * 16 - cx;
     y = (CN.by + 1) * 16 - 32 - cy;
@@ -1765,6 +1768,22 @@ static u32 cn_draw(u32 slot, u32 prio, s32 cx, s32 cy)
     if (CN.entries)
         CN.draws++;
     return slot;
+}
+
+/* Round 5 (the lead, 2026-11-19, "Stand aside the level up sign in those rooms": m8-soma-pickups.md 28): the sprite
+ * graphics slot a standing canister holds this frame, plus one; 0 none. A canister takes the lowest free slot and the
+ * LEVEL UP sign the highest, so they meet only where the room's set leaves one slot (Main Deck room 35, Sector 3
+ * room 19); there the sign stands aside (combat.c lv_aside). Its tiles and row are the canister's whether or not it is
+ * on screen (cn_prep writes them each frame), so the test is CN.held, not its entries. soma_gfx.c draws the canister
+ * (soma_pk_draw) before the sign (sc_lv_draw) in a frame, so this is the frame's own answer. */
+u32 soma_pk_can_slot(void)
+{
+#ifdef SOMA_MUT_LV_OVER_CAN             /* the soma-canisters-a check's breakage: the sign takes the slot, as before */
+    return 0;
+#endif
+    if (!CN.on || !CN.held || CN.slot >= 8)
+        return 0;
+    return CN.slot + 1u;
 }
 
 /* From soma_gfx.c's sa_hero_draw (lane P's hook), once a frame while he is the hero, before his own entries (so in
