@@ -3290,6 +3290,7 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | Branch, at | Merge | What |
 |---|---|---|
 | `claude/r6-swing-scale-20a0c4` d5bd758 (lane R) | 977a602 | his weapon's hits on sprites that are no boss x 3/2 (`numbers.h` `SOMA_SWING_NUM` / `SOMA_SWING_DEN`), souls, bosses and Zazabi's 10 unchanged; Black Panther's dash kills a Ripper (`m11-soma-elements.md` 13-15) |
+| `claude/r6-charged-swing-b8a417` 1ffa181 (lane C) | 8da5655 | the charged swing: hold B, full on the 64th frame, x 5 and `WEAK_CHARGE` as Fusion's charged beam, standing, in the air and crouched, Fusion's sounds and glow; B1, the Charge Core-X's spot gives it in place of Vjaya (`m13-charged-swing.md`) |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3313,3 +3314,28 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - **The MARS budget** (65.2's runs, `timing.py mars-demo`, at c340d07, VERIFIED): unchanged from round 5's end, the
   heaviest swing frame (Claimh Solais standing) leaves the heavy draw at line 146; `SW_BURN` 4500 no lag, 5500 27
   frames off: about 45-55 scanlines.
+
+### 69.2 Lane C, the charged swing (1ffa181)
+
+- Merged as 8da5655. **One conflict**, `soma.c` `swing_hit`, where both lanes added lines after
+  `dmg = soma_el_worth(...)`: resolved in the agreed order (both lanes' notes), lane C's `soma_chg_worth` (x 5, every
+  sprite) first, then lane R's x 3/2 (sprites that are no boss), both before the per-slot remainder and K. So a charged
+  swing on a regular sprite is worth Aria's figure x 5 x 3/2 / 10 and on a boss x 5 / `BOSS_DMG_OUT_K`. `charge.c`
+  records the worth x 5 before lane R's scale (`struct Chg` +0xE); lane C's check wants `soma_elements.swung` on
+  regular sprites (it reads lane R's helper when present).
+- **RAM:** IWRAM 0x03006E60-0x03006E75 `struct Chg` (lane C's round-6 range 0x03006E60-0x03006E7F; 0x03006E76-0x03006E7F
+  unused); EWRAM 0x0203F2FF, `struct Dg` +0xF in the Aria unit (`doppel.c`, the struct's spare byte, no one else's);
+  his record's status byte +8 bit 0 (VERIFIED, the branch's diff read; rows in `m3-heroes.md` 6 by the lane). No patch
+  site, OBJ tile, palette row or OAM matrix.
+- **The seed changed here** (B1, the coordinating session's request): `seeds/soma-pickups.json`'s Charge Core-X row is
+  `["special", "Charged Swing"]` in place of `["weapon", "Vjaya"]`. **Vjaya is given nowhere now** (lane C's Reading;
+  lane P's or the lead's call). Lane P's Kicker Skeleton change goes on the same file.
+- **Where it meets:** lane S reads `soma_charged_strike()` (1 while the swing running is the charged swing or a heavy
+  weapon's) for the SA-X's monster; lane P's logic counts the charged swing at MARS's Charge Beam spot.
+- Counts: 243 unit tests; 343 emulator checks (339 + `soma-charge`, `soma-charge-mars-demo`, `soma-charge-pickup`,
+  `soma-charge-keep`).
+- The suite (`make test JOBS=10`) at 8da5655: **243 unit tests OK, 343 of 343 emulator checks PASS** in one run
+  (VERIFIED; `soma-charge*` with lane R's scale in, `soma-swingscale*`, `soma-pickups-major` on the new seed,
+  `save-ownership` and `crossing-progress` among them). `make samus-mode` SHA-1
+  **d8245140bdafea36df2a422dc7c850315eef6e60**, `make demo` 9505a3f953c6047aefadb1573b32464fc24e3a4c (VERIFIED, built
+  at 8da5655).
