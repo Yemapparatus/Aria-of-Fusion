@@ -294,9 +294,11 @@ Also run alone during the work (each VERIFIED, PASS, both bases where the check 
 
 ## 6. Not done, and for others
 
-- **The heavy weapon's drawing** (2.4): up to 32 scanlines a frame near the Novas; lane W's code. A Soma in the SA-X's
-  place swinging a heavy weapon (lane S) adds its own drawing: the margin on MARS was 10-15 scanlines on the heaviest
-  swing frame at round 4 (`m8-soma-mode.md` 65.2).
+- **The heavy weapon's drawing** (2.4): up to 32 scanlines a frame near the Novas; lane W's code. The Soma in the SA-X's
+  place (lane S) does not add a second software turn: it turns its heavy weapon's parts by an OAM matrix (hardware) and
+  measured 1-3 scanlines a frame for its step and 1-4 for its drawing on MARS, with his CPU tile copy (lane S's word,
+  `m12-sax-soma.md` 3.2; not measured here). The SA-X's room is worth measuring again once this branch's DMA copy is
+  merged (`tools/spikes/sax-soma/frametime.py`, `OLD=1`).
 - **Lane O's round-5 souls** at a door and against the limit: each new kind goes on and counts 1 until measured
   (`door_ends`, `aria_count` in `combat.c`; the two spikes take any soul by its Aria name).
 - **Walking out of a Samus Eater's pit** is impossible for him (half walk in liquid, a Reading of round 4); jumping out
