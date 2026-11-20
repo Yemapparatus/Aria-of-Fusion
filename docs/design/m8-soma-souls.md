@@ -1027,3 +1027,107 @@ INT stat souls, section 4); Headhunter's count while he plays (read when `sc_bal
 station counts from his next arrival or menu, INFERRED from where the record is read). **Taken:** IWRAM
 0x030065E9-0x030065EB and 0x030065EE-0x030065F1 (`struct O2` +0x29 kind and stat amounts, +0x2E u16 CON, +0x30 u16
 souls). The swing's first frame now reads no soul record at all (section 12's margin).
+
+## 14. Round 5 (lane O, 2026-11-19): the red souls after round 4's
+
+Lane O of round 5 (`m8-orchestration.md` 13: "Red souls, part 1, in the seed's canister order from canister 4", then
+part 2). Code `src/soma/reds.c` (its "round 5" section, handed its kinds from 0x1B by round 4's hooks), the songs
+through `sound.c` `soma_snd_soul`, the seeking souls' targets through `combat.c` `sc_red_target`; check `soma-reds5`
+(`tools/emu_checks/soma_reds5.py`, and `-mars-demo`). Aria measured with `tools/spikes/soma-souls/red_soul.py` as in
+7.1 (thrown left in the room of 0x8001); routines read in `ref/cvaos`.
+
+**Each soul's element** is its record's +0xC (Aria's attack attribute bits, read: 1 Slash, 2 Flame, 4 Water, 8 Thunder,
+0x10 Dark, 0x20 Holy; the Merman's 4, the Ghost's 0x20, the Tiny Devil's 1). Every red soul's hit goes through
+`combat.c` `sc_red_hits`, where lane R's element rule reads it (`m8-orchestration.md` 13, lane R); `reds.c` names no
+element, so each soul's element lives in one place, its record, and hooks in when lane R's rule is merged. (VERIFIED:
+the check reads +0xC from the image for each soul it throws; lane R's rule not on this branch.)
+
+### 14.1 The frame time of a soul that makes several objects
+
+The first build of the Ghost lost a frame of Fusion's now and then (the check's slots stood still one frame). Measured
+with `SOMA_PROF` (`soma.c`, scanlines of 1232 cycles; `SOMA_REDS5_PROF=1` builds the check's image with it; the mean
+of frames 16-35 of a Ghost throw in Sector 1 room 21, two spirits seeking): the souls' step took 11.1 lines (3.0 with
+none out) and his drawing 16.3 (5.3 with the spirits' trails left out). VERIFIED, four builds. What cost:
+
+- **`sc_red_hits`, about 2.5 lines a call.** Every red soul of rounds 3 and 4 calls it each frame for each object out.
+  `reds.c` `aria_box` now first asks whether any sprite's box meets the soul's (the test `attack_box` and `boss.c`
+  `meets` make, over the sprite slots that exist, taken once a frame); when none does, `sc_red_hits` would deal nothing
+  and is not called. The same rule, so every round-4 soul keeps its hits (INFERRED from the code; `soma-reds` and
+  `soma-reds-thrower` pass). Mutation `REDS_MUT_HITS_ALWAYS` (a measurement switch, not a check's) puts every box
+  through as before: 9.9 lines against 6.8.
+- **A missile block test each frame.** A seeker's middle goes through `ClipdataProcess` once as it enters a cell (its
+  slot's dx keeps the cell), not every frame (0.6 line a spirit before).
+- **The drawing.** `reds.c` now keeps each frame's pieces once planned (`struct Plan`'s cache: `plan_frame`,
+  `put_cached`), and the seekers write their entries straight from it; the Ghost's spirit is drawn once (Aria draws
+  its picture and the trail's first, the same frame at the same place). The drawing's own figure moves by whole V-blank
+  handlers (leaving out three stores an entry took 3 lines off), so it is not a clean figure: VERIFIED only that no
+  frame is lost in the check's runs on either base since.
+- **The soul's kind kept.** `souls.c` `souls_red_kind` is asked every frame (`combat.c` `sc_soul_palette`) and walks
+  every built soul's routine; round 5's three more compares (Ghost, Tiny Devil, Student Witch) tipped one frame of
+  `soma-boss-charge`'s bot (its spears are thrown on frame timing tuned to round 4's lag; lane E re-tunes it this round):
+  it failed with `reds.c` alone, passed with that one call left out (VERIFIED, bisected in a worktree of a5016ec). The
+  kind of the soul last asked is kept (0x0300677A, with a check, as IWRAM is not cleared at boot), so each frame costs
+  one compare, less than round 4's walk; `soma-boss-charge` passes with it (VERIFIED). **For lane I and lane E:** the
+  bot is that sensitive to the frame's work; a later per-frame change of any lane may tip it again.
+- **After:** souls' step 5.2 lines with two spirits out (about 1.1 a seeker), drawing about 11.5 (VERIFIED, the same
+  run). **For lane I:** a seeker adds about a scanline to his update while it flies; the heaviest swing on MARS has
+  10-15 to spare (`m8-soma-mode.md` 65.2), so a heavy weapon swung while three spirits are out may lose frames
+  (INFERRED, not measured).
+
+### 14.2 Ghost (canister 4; built)
+
+Aria (`SkillGhostUse` 0x0802A8D4, its spirits `sub_0802A49C`, their trail `sub_0802A330` drawn by `sub_0802DC10`, the
+hit callback `sub_0802D9B4`; read whole. `red_soul.py "Ghost"`, measured with no enemy in the room): cost 16, 2 at once,
+multiplier 65, element 0x20. The parent at his whole pixel 24 px up plays song 0xD6 and makes two spirits 16 px from it
+at headings (chance & 0xFFF) - 0x7800 and (chance & 0xFFF) - 0x1800, each its own draw (16.16 by Aria's sine), then
+goes. A spirit plays animation 1 of soul graphics entry 21 (frames 20 to 16, 3 frames each: 15 frames) where it was
+made; on its last frame it chooses the nearest of Aria's four tracked enemies (squared distance of whole pixels; a lock
+at +0x13220 first), turns its box on (16 x 16 about it, 0x1010F8F8) and starts its trail and a count of 64. Then each
+frame: its speed + 0.125 (to 4 px a frame); with a target, its heading turned 0x300 toward the target's place (the
+BIOS's ArcTan2 of the whole-pixel difference; the shorter way, toward minus when it is dead ahead); with none, toward a
+point drawn by chance (x 0-511, y 0-255 of the screen: Aria's entity places are screen places, read in
+`sub_0802DC10`); moved by (sin >> 8) x (speed >> 8) along its heading; count - 1; with a target, its health gone or the
+hit callback's flag (+0x18, set when its box met something) ends the seeking; at 0 the count ends it; then straight on.
+More than 24 px off the screen it is deleted at once. Its trail draws frames 16-20 at its places 0, 2, 4, 6, 8 frames
+before. Measured: the spirits stood at (-15.82, -27.67) and (14.95, -29.0) from him to frame 14 and moved from 15
+(speed 0.125: (-0.1235, -0.0200) a frame at heading 0x8675), gone on 50 and 61; the trail's five pictures on frame 30
+as the rule places them (VERIFIED).
+
+On the station (`reds.c` `seek_*`; VERIFIED by `soma-reds5` G on both bases): two slots (kind 0x1B), so "2 at once"
+counts the spirits as Aria's count does (a second throw once one spirit has gone; INFERRED from the count's increments
+read in the routines); their places Aria's to the 1/65536 px (the fraction below 1/1024 kept at 0x03006630); unmoved
+for the animation; the target any enemy or boss on the screen (`combat.c` `sc_red_target`: the lead, 2026-11-19,
+"Target any and all enemies and bosses"; Fusion's on-screen bit for Aria's tracked list, **a Reading**), the nearest by
+the middle of its box (**a Reading**: Aria's place of an enemy is its own origin; a Fusion sprite's origin is often its
+feet); every frame from the choice equal to Aria's rule from the frame before (the turn's way asserted except within 64
+of its edges, where the BIOS's rounding decides); the sprite hit; a spirit's heading fixed from the frame after its hit;
+deleted the frame it is 24 px off the screen; its OAM the sprite data's frames and trail as above; the tiles under them
+entry 21's cells, row 2 its colours; 0xD6 started the frame after the press (as Aria's entity's first update, as the
+Giant Ghost's song in `sound.c`). With no enemy to choose (G2), points of the screen by the station's chance for 64
+frames, then straight. Its middle breaks a missile block as it enters the cell (the red souls' rule, 5). The station's
+chance is his frame count mixed with a salt (`chance`), not Aria's generator.
+
+### 14.3 Tiny Devil (canister 5; built)
+
+Aria (`SkillTinyDevilUse` 0x08029FB0, its blades `SkillTinyDevilUpdate` 0x08029C68, their copies `sub_0802383C` and
+`sub_08023724`; read whole; measured with no enemy): cost 18, 1 at once, multiplier 70, element 1 (Slash). Song 0x1A3 at
+the throw. Three blades 8 px in front and 26 px up, headings -0x1800, 0, 0x1800 (0x8000 - h thrown left: measured
+0x9800, 0x8000, 0x6800), animation 0 of entry 21 (frames 6, 8, 10, 12, 14, 0, 2, 4, 2 frames each: 16), never mirrored
+(Aria's OAM on frames 1 and 15 is the sprite data's frames 6 and 4 unmirrored, measured). On its last frame each
+chooses one of the tracked enemies by chance (the first held from a random index on), plays 0x134, turns its box on
+(16 x 16) and makes two copies of itself. Then as the Ghost's spirit with a turn of 0x100 and its speed + 0.25 a frame
+to 5 px; with no target straight on from the start. Its picture from then is the frame of its heading, ((h + 0x4000)
+toward 0 by 0x1000) & 15 (measured 14, 12, 10 for the three thrown left). Its copies keep eight frames of its places and
+pictures and show the one 7 frames back (blinking) and 3 frames back, semi-transparent (measured: frames 16, 20, 24, 26,
+30 of the run).
+
+On the station (VERIFIED by `soma-reds5` T on both bases): three slots (kind 0x1C, "1 at once": no throw while one is
+out, as Aria); headings and place as measured; unmoved for 16 frames; then Aria's rule each frame (as G); the sprite
+hit; OAM the animation's frames unmirrored, then the heading's frame and one copy at its place and picture 3 frames back
+on even ages and 7 back on odd, marked semi-transparent (**a Reading**, the Axe Armor's rule of 7.2: Fusion shows a
+semi-transparent sprite opaque, so two copies every frame would be two more solid blades); 0x1A3 the frame after the
+press, 0x134 as they choose. The station's choice is the first eligible sprite from a slot drawn by chance.
+
+Mutations of `soma-reds5` (each recorded failing in `build/mut-reds5-<name>/`, VERIFIED): `none` (`REDS_MUT_NONE`: 12
+problems), `blind` (`REDS_MUT_SEEK_BLIND`: no target chosen), `straight` (`REDS_MUT_SEEK_STRAIGHT`: never turned),
+`silent` (`SOMA_SND_MUT_REDS`: no song).

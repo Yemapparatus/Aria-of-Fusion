@@ -311,3 +311,17 @@ void soma_snd_frame(void)
         SND_LATER = SONG_VOICE_DEATH;
     }
 }
+
+/* Lane O, round 5 (reds.c, m8-soma-souls.md 14): a red soul's own song (Aria's id, read in its routine), now or, when
+ * `later`, on the next frame: Aria's soul entity plays it in its first update, the frame after the press (as the
+ * Giant Ghost's and Mandragora's above). Its player is the song's own (Aria's table), as every sound of his. */
+void soma_snd_soul(u32 id, u32 later)
+{
+#ifdef SOMA_SND_MUT_REDS        /* the soma-reds5 check's breakage: the red souls are silent, as before round 5 */
+    return;
+#endif
+    if (later && !SND_LATER)
+        SND_LATER = (u16)id;
+    else
+        play(id);
+}

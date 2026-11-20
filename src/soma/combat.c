@@ -1101,6 +1101,25 @@ u32 sc_stone_hits(u32 k, s32 l, s32 r, s32 t, s32 b)
     return d;
 }
 
+/* Lane O, round 5 (reds.c, m8-soma-souls.md 14): Fusion sprite slot i is one a seeking red soul may choose (the lead,
+ * 2026-11-19: "Target any and all enemies and bosses"): it exists on the screen (Fusion's own ONSCREEN bit: Aria's
+ * tracked enemies are those it is drawing, INFERRED), is not hidden and does not ignore projectiles, has health, is
+ * not immune, and the equipped red soul hurts it by attack_box's rule (its weakness to the soul, or a boss part every
+ * weapon of his hurts). A gate's switch is not an enemy. */
+#define SPRITE_STATUS_ONSCREEN 2u
+u32 sc_red_target(u32 i)
+{
+    volatile u8 *s = sa_gSpriteData + i * 0x38;
+    u16 st = *(volatile u16 *)s;
+    if (i >= 24 || !(st & 1) || !(st & SPRITE_STATUS_ONSCREEN)
+        || (st & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES)) || *(volatile u16 *)(s + 0x14) == 0
+        || (s[0x34] & ((1 << 3) | (1 << 6))))
+        return 0;
+    if (s[0x1D] == SSPRITE_GATE_SWITCH && (s[0x34] & SP_SECONDARY))
+        return 0;
+    return (sa_ProjectileGetSpriteWeakness((u8)i) & red_weak() & 0xFF) || boss_any_weapon(i);
+}
+
 /* Samus's code takes his body (an elevator, a pad: soma.c carried_begin): the spears in flight go. sc_souls_step does
  * not run while he is carried, so a spear thrown just before would hang in the air, drawn, for the whole ride. m8 61:
  * and Catoblepas's breath with its clouds. */

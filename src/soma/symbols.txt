@@ -224,3 +224,6 @@ soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenG
 soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
 soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
 soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)
+# ---- Lane O, round 5 (m8-soma-souls.md 14): the red souls after round 4's (reds.c "round 5"), each kind by its record's routine ----
+soma_a_red_ghost_use            0x0802A8D4  thumb  aria     # cvaos SkillGhostUse: the Ghost soul's routine (its record's +0); its spirits sub_0802A49C
+soma_a_red_devil_use            0x08029FB0  thumb  aria     # cvaos SkillTinyDevilUse: the Tiny Devil soul's routine (its record's +0); its blades SkillTinyDevilUpdate 0x08029C68

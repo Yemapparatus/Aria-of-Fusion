@@ -217,7 +217,7 @@ static u32 rd16(const u8 *p) { return p[0] | (u32)p[1] << 8; }
 static u32 rd32(const u8 *p) { return rd16(p) | rd16(p + 2) << 16; }
 
 /* This file's kind of red soul `soul` (Aria's equipped byte), 0 if none. */
-u32 souls_red_kind(u32 soul)
+static u32 souls_red_kind_read(u32 soul)
 {
     const u8 *r;
     u32 fn;
@@ -246,6 +246,24 @@ u32 souls_red_kind(u32 soul)
         extern u32 reds_kind(u32 fn);
         return reds_kind(fn);
     }
+}
+
+/* Round 5 (lane O, m8-soma-souls.md 14.1): the kind of the soul last asked, kept (it is asked every frame through
+ * sc_soul_palette, and the routines' compares grow with every soul built: three more of round 5's tipped a frame of
+ * soma-boss-charge's bot). 0x0300677A the soul, +1 its kind, +2 u16 a check (IWRAM is not cleared at boot). */
+#define RK_SOUL (*(volatile u8 *)0x0300677A)
+#define RK_KIND (*(volatile u8 *)0x0300677B)
+#define RK_CHECK (*(volatile u16 *)0x0300677C)
+u32 souls_red_kind(u32 soul)
+{
+    u32 k;
+    if (RK_SOUL == soul && RK_CHECK == (u16)((soul << 8 | RK_KIND) ^ 0x5AC3))
+        return RK_KIND;
+    k = souls_red_kind_read(soul);
+    RK_SOUL = (u8)soul;
+    RK_KIND = (u8)k;
+    RK_CHECK = (u16)((soul << 8 | k) ^ 0x5AC3);
+    return k;
 }
 
 static const u8 *variant(u32 v) { return soma_a_thrower + 24 * v; }
