@@ -197,8 +197,14 @@ static void play(u32 id)
  * Aria's rule gave it on the station's table (cvaos sub_0806B7D8 plays entry n of 0x08526D0C for every hit). n below 2
  * plays nothing: the plain hit (0) and a hit on a Slash weakness (1, Aria's song 158) keep the station's own sounds,
  * as plain hits did before (m8-soma-mode.md 63). soma.c swing_hit (his weapon) and combat.c attack_box (his souls). */
+#define EL_ASKED (*(volatile u16 *)0x03006D54)  /* elements.c struct El +0x14: the hit song asked last, 0 none */
+#define EL_ASKS (*(volatile u8 *)0x03006D56)    /* +0x16: hits that asked (for the checks: a song may be refused by
+                                                 * InitTrack's priority test while another plays on its player) */
 void soma_snd_hit(u32 n)
 {
+#ifdef SOMA_SND_MUT_ELEMENT     /* the soma-fixes-1119b check's breakage: no element sound, as before 2026-11-19 */
+    return;
+#endif
 #ifdef SOMA_EL_MUT_SND_WEAPON   /* the soma-elements check's breakage: the weapon's own element, as before round 5 */
     {
         const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
@@ -212,6 +218,8 @@ void soma_snd_hit(u32 n)
                     n = b + 1;
     }
 #endif
+    EL_ASKED = (u16)(n >= 2 && n <= 6 ? sa_aria_hit_songs[2 * n + 1] : 0);
+    EL_ASKS++;
     if (n >= 2 && n <= 6)
         play(sa_aria_hit_songs[2 * n + 1]);
 }

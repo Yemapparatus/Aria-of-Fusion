@@ -71,7 +71,10 @@ struct El {                 /* at 0x03006D40 */
     u8 cursed;              /* +F the last hit met a Curse weakness */
     u16 atk;                /* +10 the elements of the attack in hand (soma_el_set_attack: boss.c boss_attack reads them) */
     u8 zHits;               /* +12 Zazabi's hits through the rule (boss.c) */
-    u8 pad[13];             /* +13..+1F unused */
+    u8 pad13;               /* +13 unused */
+    u16 asked;              /* +14 the hit song sound.c soma_snd_hit asked last, 0 none */
+    u8 asks;                /* +16 hits that asked for a song (or none) */
+    u8 pad[9];              /* +17..+1F unused */
 };
 #define EL (*(volatile struct El *)0x03006D40)
 
