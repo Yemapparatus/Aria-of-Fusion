@@ -319,6 +319,20 @@ table is settled from the lanes' final reports (13.2) when the lead checks in.
      3. a lower divisor for swings alone (5: Knife 3, Claimh Solais 22);
      4. bosses scaled by their own health instead of one constant (it meets the charge beam question).
    - 1 and 4 go together; 2 and 3 are alternatives.
+4b. **Mandragora while crouched** (lane E, measured in Aria with `tools/spikes/soma-mode/upb_again.py` on
+   `claude/r5-engine-ac1797`; the station does the same):
+   - crouched, then UP+B with DOWN let go: he stands and throws on that frame (the standing throw);
+   - DOWN+B while crouched: the crouched swing;
+   - DOWN, UP and B held together (a keyboard can, a GBA d-pad cannot): the crouched swing, no throw.
+   So Aria has no way to throw a red soul while staying crouched; on a keyboard the third case is likely what the lead
+   met. Options (none built):
+     1. DOWN+UP+B throws from the crouch, staying crouched (a keyboard or a pad that allows both directions only);
+     2. DOWN+B throws the red soul while crouched instead of the crouched swing, when one is equipped and the throw is
+        possible;
+     3. R+B or L+B while crouched throws from the crouch (R is the blue souls' key, L the back-dash);
+     4. as Aria (UP+B from a crouch stands and throws in one press), also allowed in a one-block tunnel where he cannot
+        stand (today nothing happens there).
+   And: Mandragora only, or every red soul?
 4a. **Black Panther and Rippers** (lane R, `m11-soma-elements.md` 10): Fusion's Ripper also dies to Samus's Speed
    Booster and shinespark (the same weakness bit as her Screw Attack). Should Black Panther's dash, his Speed Booster,
    kill a Ripper too? Built tonight as the Reading says: only Giant Ghost's body.
