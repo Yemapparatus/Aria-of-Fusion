@@ -595,6 +595,12 @@ a frame and not always the short way. VERIFIED on this branch: both checks pass;
 (`build/sax-mut-*`) failed at the steps the table names and no other; `soma-sax`, `soma-sax-souls`, `soma-sax-slime`
 and `soma-sax-mandragora` pass on this code (run together, `build/sax-fam`).
 
+The suite on the final code (`make test JOBS=6`, 824a629, the machine shared with two other lanes' suites, load 8-16):
+**243 unit tests OK, 349 of 349 emulator checks PASS** in one run (347 before + `soma-sax-monster` and `soma-sax-kick`),
+no SKIP, no load timeout, so nothing re-run; `soma-boss-charge` and `soma-lag` (the frame-sensitive ones) among them
+(VERIFIED, `build/suite-r6-laneS.log`). `make samus-mode` 64eee42b3a87c3d14fe0858f63e4a9d07bc63ab5, `make demo`
+86ea27a6e2389f80f331f4656dfe15a8368e52ed. Test images removed.
+
 ### 13.6 Resources (also in `m3-heroes.md` 6)
 
 | What | Where | When |
