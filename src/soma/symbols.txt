@@ -224,3 +224,6 @@ soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenG
 soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
 soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
 soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)
+# Round 5, lane E (m8-soma-engine-r5.md 11, bonk.c): Fusion's vertical screen shake, for the Hippogryph's bonk (lane B's
+# branch names the same routine sa_ScreenShakeStartVertical; two names, one address)
+soma_f_screen_shake_v           0x0806258C  thumb  fusion   # mf ScreenShakeStartVertical(duration, intensity)

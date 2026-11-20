@@ -76,6 +76,8 @@ typedef unsigned int u32;
 #define SONG_BUER      421u     /* 0x1A5 and 0x92: SkillBuerUse (cvaos 0x0802FF40, read) plays both as its wheels are
                                  * set up; started on the press frame here (Aria's frame not measured) */
 #define SONG_BUER2     146u
+#define SONG_BONK      184u     /* round 5 (m8-soma-engine-r5.md 11): 0xB8, cvaos sub_08017CC8's PlaySong at the rise's
+                                   ceiling (read), on player 4 the frame of the stop (tools/spikes/soma-mode/hippo_bonk.py) */
 #define SONG_LEVELUP   188u     /* m8-soma-engine-r3 8: Aria's LEVEL UP (0xBC: sub_080455BC plays it as the sign is
                                    made, on the kill's frame; player 2; tools/spikes/soma-mode/levelup.py) */
 
@@ -93,6 +95,7 @@ typedef unsigned int u32;
 #define SOMA_SND_LEVELUP 11u    /* m8-soma-engine-r3 8 (combat.c lv_begin) */
 #define SOMA_SND_BUER  12u      /* the lead, 2026-11-18: "Buer doesn't have a sound effect when activated" (combat.c) */
 #define SOMA_SND_ELEMENT 13u    /* the lead, 2026-11-19: a weapon's element sound as it hits (soma.c swing_hit) */
+#define SOMA_SND_BONK  20u      /* round 5 (bonk.c): the Hippogryph's rise meets a ceiling */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -270,6 +273,8 @@ void soma_snd(u32 ev)
 #endif
     } else if (ev == SOMA_SND_LEVELUP) {
         play(SONG_LEVELUP);                        /* on the frame the sign is made, as Aria's */
+    } else if (ev == SOMA_SND_BONK) {
+        play(SONG_BONK);
     } else if (ev == SOMA_SND_HURT) {
         play(SONG_HIT);
         SND_LATER = SONG_VOICE_HURT;               /* Aria starts his voice one frame after the hit sound */

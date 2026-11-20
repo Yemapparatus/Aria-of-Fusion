@@ -2693,6 +2693,10 @@ u32 soma_update(void)
                     /* m8 42: the Hippogryph's rise stops at the ceiling and holds him there (Aria's state 6) */
                     FT.bonk = HIPPO_BONK_T;
                     FT.bonks++;
+                    {
+                        extern void soma_bonk(s32 x, s32 y);
+                        soma_bonk(x >> 8, ny >> 8);     /* round 5 (bonk.c): Aria's sound, shake and pieces */
+                    }
                     MV.hippo = 0;
                     if (MV.trail == 2)
                         MV.trail = 0;   /* ASSUMED: its afterimages end with the rise */

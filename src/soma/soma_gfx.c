@@ -515,6 +515,10 @@ void sa_hero_transfer(int update_palette)
         extern void soma_efx_transfer(void);
         soma_efx_transfer();    /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics' tiles and colours */
     }
+    {
+        extern void soma_bonk_transfer(void);
+        soma_bonk_transfer();   /* round 5 (bonk.c): the Hippogryph's bonk pieces' tile and colours */
+    }
     if (panel_on()) {           /* m8 43: the elevator's floor panel */
         unsigned nt = GI_AC_TOP_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_TOP_LEN;
         unsigned nb = GI_AC_BOT_LEN > PANEL_BYTES ? PANEL_BYTES : GI_AC_BOT_LEN;
@@ -687,6 +691,10 @@ void sa_hero_draw(void)
     if (POSE != SPOSE_DYING) {
         extern unsigned soma_efx_draw(unsigned slot, unsigned prio);
         slot = soma_efx_draw(slot, prio);       /* m8-soma-mode.md 63 (elemfx.c): the element hit graphics */
+    }
+    {
+        extern unsigned soma_bonk_draw(unsigned slot, unsigned prio);
+        slot = soma_bonk_draw(slot, prio);      /* round 5 (bonk.c): the Hippogryph's bonk pieces */
     }
     if (POSE != SPOSE_DYING && slot + need + 2 <= 128)
         slot = sc_draw_front(slot, x, y, left, prio);  /* m8 35: the Giant Ghost, in front of him as in Aria */
