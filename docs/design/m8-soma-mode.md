@@ -3295,6 +3295,8 @@ PASS in one run; `make samus-mode` SHA-1 65cd5424772d123f00b771c2b5954a83341692e
 | `claude/r6-red-souls-06ef1d` d344519 (lane O again; code at 929ab65) | e0a140b | Red Minotaur: Aria's axe by its own rule, drawn whole in a free Fusion sprite graphics slot while it is out (or seven halves in the red souls' tiles when none is free), one owner test for the slots (`combat.c` `sc_gfx_slot_held`); every red soul of Aria's now built (`m8-soma-souls.md` 41.8) |
 | `claude/r6-red-souls-06ef1d` 7cdedaf (lane O, documents) | 0c72e10 | the slots' owner test agreed with lane O2 (`m8-soma-souls.md` 41.8) |
 | `claude/r6-blue-souls-905f04` 0042bc9 (lane O2) | e018254 | Persephone heals only from sprites with health; Death's seven sickles; Sky Fish's prayer at Aria's MP rate, STR only; Devil, Manticore and Curly (his body as the demon, its rush); the pose hook `SOUL_POSE` in `soma_gfx.c` (for lane E to adopt); the companion drawer chooses a slot again while it has none (`m8-soma-souls.md` 50) |
+| `worktree-agent-aa18a3744709b3b34` bd2fe76 (lane S; it had merged this branch at 0c72e10 and m1's documents to de4fd15) | 82181ab | the SA-X's monster hurt only by his charged strikes (lane C's `soma_charged_strike()`), its Core-X only by his red souls, both on the bosses' scale (`boss.c`, a Reading); the mirror's dive kick (`m12-sax-soma.md` 13) |
+| `m1/crossing-prototype` 2d9603f (documents) | 92a8371 | `m8-orchestration.md` 14.5, the coordinating session's notes for the lead |
 
 RAM: each lane takes new IWRAM only from its range in the coordinating session's note (`r6-ram.md` in the shared notes:
 0x03006E60-0x03006F7F, above the unit's IWRAM code and lane O2d's 0x03006E3F), checked at each merge against the
@@ -3420,3 +3422,31 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
   (VERIFIED, built at e018254).
 - **The MARS budget** (65.2's runs at 0c0d9fb, VERIFIED): unchanged, line 147, `SW_BURN` 4500 no lag, 5500 27 frames
   off (no blue soul out in these runs; the sickles' own cost is lane O2's 50.2 above).
+
+### 69.6 Lane S, the SA-X's monster and Core-X; the mirror's kick (bd2fe76)
+
+- Merged as 82181ab **without conflict** (dry `git merge-tree` first). Lane S had merged this branch at 0c72e10 (lanes R,
+  C and O with Red Minotaur), so its meeting points with lanes R and C in `swing_hit` were resolved on its own branch;
+  lane O2 (merged here after 0c72e10) is the only lane it had not seen. m1's documents since 92d4f92 (d63136e, de4fd15
+  through lane S; 2d9603f merged as 92a8371) came in with it.
+- **Hooks** (each a marked block): `soma.c` `swing_hit` (`mirror_sax_swing`: the monster's weakness is the charged
+  beam's only while `soma_charged_strike()`, the Core-X's nothing), `combat.c` `attack_box` (`mirror_sax_soul`: no soul
+  hit on the monster, only a red soul's, `ON_MISSILE`, on the Core-X), `sc_red_target` (no red soul aims at the
+  monster), `sc_blue_target` (no blue soul aims at either); `boss.c` `boss_id` lists 0xC1 and 0xC2 (the bosses' scale,
+  a Reading).
+- **Where it meets lane O2** (checked here, VERIFIED by reading the merged code): every blue soul's hit of lane O2's,
+  round 6's Persephone, Death's seven sickles and the Devil's kind's rush among them, goes through `sc_blue_box` ->
+  `blue_touch` -> `attack_box` with a weakness in `WEAK_ANY` (0x3F, no `ON_MISSILE`), so lane S's test refuses them on
+  both; the familiars aim through `sc_blue_target`; the dive kick (`sc_kick_box`, `WEAK_ANY`) hurts neither. Not run: a
+  round-6 blue soul at the monster (lane S's `mblue` and `cblue` use Buer).
+- **Where it meets lane C:** `soma_charged_strike()` (the charged swing or a heavy weapon's swing); lane S's
+  `mcharged` gives his record the charged swing and holds B 70 frames (Aria's figure x 5 / `BOSS_DMG_OUT_K`).
+- **RAM:** IWRAM 0x03006C50-0x03006C57 `struct SaxRule` (counters), from lane S's round-5 leftover
+  0x03006C50-0x03006C5F (`r6-ram.md`: lane S keeps its leftovers); 0x03006C58-0x03006C5F unused (VERIFIED, the branch's
+  diff read). No patch site; no OBJ tile or row.
+- **For lane P** (lane S's note): once a new Soma starts with Kicker Skeleton, the mirror kicks only if he also holds
+  Malphas (Aria's rule).
+- Counts: 243 unit tests; 353 emulator checks (351 + `soma-sax-monster`, `soma-sax-kick`).
+- The suite (`make test JOBS=10`) at 82181ab: **243 unit tests OK, 353 of 353 emulator checks PASS** in one run
+  (VERIFIED; lanes R, C, O, O2 and S together). `make samus-mode` SHA-1 **c01d0d348f8982f171e9f9b3a1bd9c47c63936ba**,
+  `make demo` ff9e8d84e43a8bd2dbe7dd1c6edf15272d302d01 (VERIFIED, built at 92a8371, whose code is 82181ab's).
