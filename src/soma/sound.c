@@ -96,6 +96,9 @@ typedef unsigned int u32;
 #define SOMA_SND_BUER  12u      /* the lead, 2026-11-18: "Buer doesn't have a sound effect when activated" (combat.c) */
 #define SOMA_SND_ELEMENT 13u    /* the lead, 2026-11-19: a weapon's element sound as it hits (soma.c swing_hit) */
 #define SOMA_SND_BONK  20u      /* round 5 (bonk.c): the Hippogryph's rise meets a ceiling */
+#define SOMA_SND_CHARGED 21u    /* lane C, round 6 (soma.c swing_start, charge.c): the charged swing: Fusion's charged
+                                   shot (0xED, its own group 3) in place of the weapon's swing sound; his voice as at
+                                   every swing */
 
 extern const u32 sa_a_gSongTable[];          /* Aria: 495 x 8 B: header, u16 music player, u16 */
 extern const u32 sa_f_sMusicTrackDataRom[];  /* Fusion: 8 x 12 B: track RAM, variables RAM, u16 max tracks, u16 */
@@ -247,10 +250,18 @@ void soma_snd_hit(u32 n)
 /* An action of his, on the frame it happens (soma.c). */
 void soma_snd(u32 ev)
 {
-    if (ev == SOMA_SND_SWING) {
+    if (ev == SOMA_SND_SWING || ev == SOMA_SND_CHARGED) {
         const u8 *rec = sa_aria_weapons + (u32)(W_WEAPON < 59 ? W_WEAPON : 0) * 28;
         u32 n = SND_SWINGS;
-        play(rec[0x18] | (u32)rec[0x19] << 8);
+        if (ev == SOMA_SND_CHARGED) {
+            extern u32 soma_chg_fire_sound(void);
+            extern void sa_SoundPlay(u16 sound);
+            u32 f = soma_chg_fire_sound();
+            if (f)
+                sa_SoundPlay((u16)f);
+        } else {
+            play(rec[0x18] | (u32)rec[0x19] << 8);
+        }
         if (n % VOICE_EVERY == 0)
             play(SONG_VOICE_ATTACK + (n / VOICE_EVERY) % 3);
         SND_SWINGS = (u8)(n + 1 < 3 * VOICE_EVERY ? n + 1 : 0);

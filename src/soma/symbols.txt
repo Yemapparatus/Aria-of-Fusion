@@ -234,6 +234,7 @@ soma_f_event_counter            0x03000B87  data   fusion   # mf gEventCounter (
 sa_gPoseLock                    0x03001243  data   fusion   # mf gPoseLock (u8): 0x80 while the Omega Metroid's swipe holds the hero
 sa_ScreenShakeStartVertical     0x0806258C  thumb  fusion   # mf screen_shake.c (duration, intensity)
 sa_SoundPlay                    0x0800270C  thumb  fusion   # mf audio_wrappers.c SoundPlay (u16 sound)
+sa_SoundStop                    0x08002738  thumb  fusion   # mf audio_wrappers.c SoundStop (u16 sound): lane C, round 6 (charge.c), the charging sound let go before full; the same bytes on vanilla and MARS (src/samus/patches.json guards the whole function and gates it)
 # ---- Lane O, round 5 (m8-soma-souls.md 14): the red souls after round 4's (reds.c "round 5"), each kind by its record's routine ----
 soma_a_red_ghost_use            0x0802A8D4  thumb  aria     # cvaos SkillGhostUse: the Ghost soul's routine (its record's +0); its spirits sub_0802A49C
 soma_a_red_devil_use            0x08029FB0  thumb  aria     # cvaos SkillTinyDevilUse: the Tiny Devil soul's routine (its record's +0); its blades SkillTinyDevilUpdate 0x08029C68
