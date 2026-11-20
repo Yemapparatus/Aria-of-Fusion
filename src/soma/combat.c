@@ -278,6 +278,10 @@ void sc_resolve(void)
     C.gfx = sa_aria_weapons[(u32)W_WEAPON * 28 + 0x12];
     C.loaded = 1;
     sc_bal();                       /* m8 47: his figures from his stats and what he wears */
+    {                               /* Lane O2 (souls.c, m8-soma-souls.md 11): the yellow soul's kind, once here */
+        extern void souls_yellow_resolved(void);
+        souls_yellow_resolved();
+    }
 }
 
 /* hero.c: a kill raised his level (his stats in REC changed): his figures again, and Aria's LEVEL UP sign
@@ -412,7 +416,9 @@ void sc_mp_regen(void)
     if ((S_FRAMES & 63) == 0 && S_MP < max)
         S_MP++;
 #endif
-    {                               /* Lane O2 (souls.c, m8-soma-souls.md 11): Wooden Golem's MP, Giant Worm's HP */
+    if (*(volatile u8 *)0x030065E4) {
+        /* Lane O2 (souls.c, m8-soma-souls.md 11): Wooden Golem's MP, Giant Worm's HP, only while the yellow soul is
+         * one of the two (struct O2 +0x24, set by sc_resolve): an ordinary frame costs one byte test */
         extern void souls_regen(void);
         souls_regen();
     }
@@ -1282,7 +1288,8 @@ static void guard_step(void)
     if (G.blue != SOUL_BUER && G.blue != SOUL_GIANT_GHOST && G.blue != SOUL_GIANT_BAT
         && G.blue != SOUL_BLACK_PANTHER && G.blue != SOUL_FLYING_ARMOR && G.blue != SOUL_SHADOW_KNIGHT) {
         G.on = 0;
-        souls_sk_off();                 /* Lane O2: another blue soul chosen on his page while the knight was out */
+        if (*(volatile u8 *)0x030065C2)
+            souls_sk_off();             /* Lane O2: another blue soul chosen on his page while the knight was out */
         return;
     }
     if (G.blue == SOUL_BLACK_PANTHER || G.blue == SOUL_FLYING_ARMOR) {
@@ -2358,7 +2365,7 @@ void sc_transfer(void)
 {
     u32 r, w;
     nums_transfer();                /* m8 44 */
-    {                               /* Lane O2 (souls.c): the Shadow Knight's parts and colours, while it is drawn */
+    if (*(volatile u8 *)0x030065CB) {   /* Lane O2 (souls.c struct O2 +0xB, struct Sk .shown): the Shadow Knight's parts and colours */
         extern void souls_sk_transfer(void);
         souls_sk_transfer();
     }

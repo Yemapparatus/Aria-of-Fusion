@@ -632,8 +632,8 @@ its counter starts when the soul changes, as Aria's entity is made anew); Giant 
 hurt with speed 0, not swinging and not the bat, then every 61 (frames 60, 121, 182 of the check); Basilisk's swing ATK
 8 (Aria's 8) and a touch's cost the area's rule for Aria's DEF 13 (48 against 50). Every other session: nothing of
 these. **Mutation** `none` (`SOULS_MUT_Y4_NONE`): 6 problems, recorded in `build/mut-y4-none/`.
-**Taken:** IWRAM 0x030065D4-0x030065D7 (`struct O2` +0x14: Wooden Golem's count, Giant Worm's, the soul they count for,
-gifts). No tiles, rows or patch sites.
+**Taken:** IWRAM 0x030065E4-0x030065E8 (`struct O2` +0x24: which of the two the yellow soul is, then Wooden Golem's
+count, Giant Worm's, the soul they count for, gifts). No tiles, rows or patch sites.
 
 ### 11.1 What remains of lane O2's souls (none chosen for the lead)
 
@@ -651,3 +651,29 @@ gifts). No tiles, rows or patch sites.
   blue_soul.py INDEX` measures any of them in the castle as it measured Shadow Knight; the knight's drawing in a free
   sprite slot (section 9) is the pattern for the companions.
 - **Ability souls:** all six now work on the station (the dive kick, section 10, was the last).
+
+## 12. Lane O2's frame time, and the knight's RAM corrected (2026-11-19)
+
+The whole suite after section 11 (VERIFIED, `make test JOBS=10`): `soma-swing` and `soma-swing-mars-demo` failed besides
+the known `soma-weapon-gfx-mars-demo`. Both swing checks lost one frame at an air swing's first frames (weapons 34
+and 27, "A+B": the jump and the swing on the same frame): the station's rows were exactly the passing run's, one frame
+late, and the landing two frames early against Aria's. Bisected in a worktree of the base (VERIFIED): `soma-swing`
+passed at 10d44e6 and at 7911763 and failed from 324b57f (the dive kick); within it, removing the kick's one test in
+soma.c's horizontal chain made it pass with everything else in. The hooks are logically neutral without a kick: that
+frame is within a few cycles of Fusion's frame on this branch's base (`m8-soma-engine-r3.md` 2.3; lane I's notes:
+68b45fc, merged on the integration branch, gives about 25,000 cycles back there), and a handful of instructions tipped
+it. Given back (all VERIFIED by the two checks passing again, and by the lane's checks):
+
+- soma.c reads the kick's flags as bytes (`DK_ON`, `DK_BOUNCED`; one halfword for both at the frame's end), never by
+  a call; the frame-end call only while one is set or the kick's landing counts.
+- `guard_step` calls `souls_sk_off` only while the knight's state is set (it ran on every frame with no toggled blue
+  soul); `sc_transfer` tests the knight's "drawn" byte before calling.
+- The Wooden Golem and Giant Worm kind is decided in `sc_resolve` (an arrival, his menu) and `sc_mp_regen` tests one
+  byte; Basilisk's record is read only when a yellow soul is equipped.
+- **Corrected:** the knight's last two bytes (`struct Sk` +0x12, +0x13: 0x030065D4-0x030065D5) overlapped the yellow
+  counts of section 11 as first placed; those moved to 0x030065E4-0x030065E8 (section 11 and `m3-heroes.md` 6 now say
+  so). `struct Dk`'s "after a rebound" byte moved to +5 (next to "kicking") and "rebound due" to +0xA.
+
+**For the integration:** any further per-frame work on Soma's update may tip these two checks again on a branch without
+68b45fc; on the integration branch the margin is larger. INFERRED, not run here: lane O2's branch merged with the
+integration's.

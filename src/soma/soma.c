@@ -191,6 +191,9 @@ extern s32 sa_BgClipCheckProjectileHitHatch(u16 xBlock, u16 yBlock);        /* s
 /* Lane O2 (m8-soma-souls.md 10): the dive kick (souls.c). Aria's kick was measured to 6.578 px/f with no cap seen; 8
  * keeps the floor test's step bounded (ASSUMED). */
 #define DK_VMAX   (8 * 1024)
+#define DK_ON (*(volatile u8 *)0x030065DC)          /* souls.c struct Dk +4, +0xA: read here, not called (the swing's */
+#define DK_BOUNCED (*(volatile u8 *)0x030065DD)     /* frame is within a few cycles of Fusion's: m8-soma-souls.md 12) */
+#define DK_ANY (*(volatile u16 *)0x030065DC)        /* both at once */
 extern u32 souls_dk_on(void);
 extern u32 souls_dk_try(u32 in, volatile u16 *dir);
 extern void souls_dk_frame(void);
@@ -323,7 +326,7 @@ static void air_ctl(u32 in)
 #else
     if (*(volatile u8 *)0x03006142)             /* MV.hippo */
         return;
-    if (*(volatile u8 *)0x030065E2)             /* Lane O2 (souls.c struct Dk +0xA): after the dive kick's rebound */
+    if (DK_BOUNCED)                             /* Lane O2 (souls.c struct Dk +5): after the dive kick's rebound */
         return;
     if (!(in & KEY_A) && S.vy < CUT_VY) {
         S.vy = CUT_VY;
@@ -1990,7 +1993,7 @@ u32 soma_update(void)
                 soma_snd(1);            /* his jump's sound: Aria's 0xB9 (sound.c SONG_JUMP) */
             }
         }
-    } else if (souls_dk_on()) {
+    } else if (DK_ON) {
         /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick, as Aria's state 7: no control, no attack, no jump */
         souls_dk_frame();
         nw &= (u16)~(KEY_A | KEY_B | KEY_L);
@@ -2331,8 +2334,8 @@ u32 soma_update(void)
             }
 #endif
         }
-        if (S.vy > (souls_dk_on() ? DK_VMAX : FALL_MAX))     /* Lane O2: Aria's kick passes 6 px/f (souls.c) */
-            S.vy = souls_dk_on() ? DK_VMAX : FALL_MAX;
+        if (S.vy > FALL_MAX && (!DK_ON || S.vy > DK_VMAX))  /* Lane O2: Aria's kick passes 6 px/f (souls.c) */
+            S.vy = DK_ON ? DK_VMAX : FALL_MAX;
         ny = y + S.vy;
         S.grounded = 0;
         if (S.onSprite && S.vy >= 0 && !row_solid(x >> 8, (y >> 8) + 1)) {
@@ -2428,7 +2431,8 @@ placed:
         d->invincibilityTimer = 2;
 #endif
     S.face = (u8)d->direction;
-    souls_dk_after(x >> 10, y >> 10, (d->direction & KEY_RIGHT) != 0);    /* Lane O2: the dive kick's landing, box, rebound */
+    if (DK_ANY || (S.knock && S.kk == 5))   /* Lane O2: the dive kick's landing, box, rebound (souls.c KK_KICK_LAND) */
+        souls_dk_after(x >> 10, y >> 10, (d->direction & KEY_RIGHT) != 0);
     if (S.grounded) {
         MV.ay = AY_GROUND;              /* m5: Aria keeps -1/16 on the ground (cvaos sub_08018020) */
         S.djUsed = 0;                   /* m5: the double jump comes back on the ground, not only at a jump */

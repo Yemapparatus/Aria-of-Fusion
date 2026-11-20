@@ -52,12 +52,34 @@ static u32 yellow_stat(u32 stat)
     return souls_yellow_stat(YELLOW_EQUIPPED, stat);
 }
 
+/* Lane O2 (m8-soma-souls.md 11): Basilisk, by its record's routine, in the same read as the stat (the swing's first
+ * frame is within a few cycles of Fusion's, section 12). */
+extern void soma_a_yellow_basilisk_use(void);           /* cvaos SkillBasiliskUse */
+static u32 yellow_basilisk(void)
+{
+    u32 e = YELLOW_EQUIPPED;
+#ifdef SOULS_MUT_Y4_NONE        /* the soma-souls-yellow check's breakage: these four do nothing */
+    return 0;
+#endif
+    if (e == 0 || e > YELLOW_SOULS)
+        return 0;
+    {
+        const u8 *r = soma_a_yellow_souls + e * 12;
+        u32 fn = (u32)r[0] | (u32)r[1] << 8 | (u32)r[2] << 16 | (u32)r[3] << 24;
+        return (fn | 1) == ((u32)soma_a_yellow_basilisk_use | 1);
+    }
+}
+
 /* combat.c weapon_worth (lane O hook; was soma.c swing_start before round 2's integration): the swing's ATK with the yellow soul's STR (Aria: ATK = STR + equipment). */
-extern u32 souls_basilisk(void);                         /* lane O2, below (m8-soma-souls.md 11) */
 u32 souls_swing_atk(u32 atk)
 {
-    atk += yellow_stat(STAT_STR);
-    if (souls_basilisk())
+    u32 n;
+    if (!YELLOW_EQUIPPED)                                /* the swing's first frame: nothing more to do (section 12) */
+        return atk > 255 ? 255 : atk;
+    n = yellow_stat(STAT_STR);
+    if (n)
+        atk += n;
+    else if (yellow_basilisk())
         atk -= atk / 2;                                  /* SkillBasiliskUse: ATK - ATK / 2 */
     return atk > 255 ? 255 : atk;
 }
@@ -65,8 +87,10 @@ u32 souls_swing_atk(u32 atk)
 /* combat.c sc_def (lane O hook; was life.c soma_damage_in before round 2's integration): his DEF with the yellow soul's CON (Aria: DEF = CON / 2 + equipment). */
 u32 souls_def(u32 def)
 {
-    def += yellow_stat(STAT_CON) / 2;
-    if (souls_basilisk())
+    u32 n = yellow_stat(STAT_CON);
+    if (n)
+        def += n / 2;
+    else if (yellow_basilisk())
         def += def / 4;                                  /* SkillBasiliskUse: DEF + DEF / 4 */
     return def;
 }
@@ -1358,13 +1382,13 @@ void souls_sk_transfer(void)
 struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
     u32 mask;               /* +0 the sprites this kick has met */
     u8 on;                  /* +4 kicking */
-    u8 bounce;              /* +5 it met a sprite last frame: the rebound comes at the end of this one */
+    u8 bounced;             /* +5 after a rebound, to the landing: no jump cut (Aria's flag bit 3, measured: the rise
+                             * went on with A let go). +4 and +5 are read as one halfword by soma.c and soma_gfx.c */
     u8 free;                /* +6 no direction was held at its start: the sideways speed slides to 0 */
     u8 kicks;               /* +7 kicks begun (diagnostic) */
     u8 rebounds;            /* +8 */
     u8 lands;               /* +9 */
-    u8 bounced;             /* +A after a rebound, to the landing: no jump cut (Aria's flag bit 3, measured: the rise
-                             * went on with A let go) */
+    u8 bounce;              /* +A it met a sprite last frame: the rebound comes at the end of this one */
     u8 pad;
 };
 #define DK (*(volatile struct Dk *)0x030065D8)
@@ -1509,9 +1533,9 @@ void souls_dk_after(s32 x, s32 y, u32 right)
  * Nothing names a soul: each is its record's routine or bit. */
 extern void soma_a_yellow_worm_use(void);                /* cvaos SkillGiantWormUse */
 extern void soma_a_yellow_wood_use(void);                /* cvaos SkillWoodenGolemUse */
-extern void soma_a_yellow_basilisk_use(void);            /* cvaos SkillBasiliskUse */
 #define YF_ARC_DEMON 0x00080000u
-#define Y4 ((volatile u8 *)0x030065D4)                   /* struct O2 +0x14: +0 Wooden Golem's count, +1 Giant Worm's,
+#define Y4K (*(volatile u8 *)0x030065E4)                 /* struct O2 +0x24: which of the two that soul is (1, 2), 0 */
+#define Y4 ((volatile u8 *)0x030065E5)                   /* struct O2 +0x25: +0 Wooden Golem's count, +1 Giant Worm's,
                                                           * +2 the yellow soul they count for, +3 their gifts */
 #define SH_MAXHP (*(volatile u16 *)0x03006128)
 #define SH_MAXMP (*(volatile u16 *)0x0300612A)
@@ -1529,13 +1553,6 @@ static u32 yellow_is(void (*fn)(void))
     return (rd32(soma_a_yellow_souls + e * 12) | 1) == ((u32)fn | 1);
 }
 
-u32 souls_basilisk(void)
-{
-#ifdef SOULS_MUT_Y4_NONE        /* the soma-souls-yellow check's breakage: these four do nothing */
-    return 0;
-#endif
-    return yellow_is(soma_a_yellow_basilisk_use);
-}
 
 static void give_mp(u32 n)
 {
@@ -1557,24 +1574,36 @@ void souls_hurt(u32 cost)
     }
 }
 
-/* combat.c sc_mp_regen (lane O2 hook), once a frame of his: Wooden Golem's MP and Giant Worm's HP. */
-void souls_regen(void)
+/* combat.c sc_resolve (lane O2 hook): his record read (an arrival, his menu): which of the two the yellow soul is; a
+ * new soul counts from 0, as Aria makes the soul's entity anew. */
+void souls_yellow_resolved(void)
 {
     u32 e = YELLOW_EQUIPPED;
 #ifdef SOULS_MUT_Y4_NONE
+    Y4K = 0;
     return;
 #endif
-    if (Y4[2] != e) {                                    /* Aria makes the soul's entity anew: its counts from 0 */
+    if (Y4[2] != e) {
         Y4[2] = (u8)e;
         Y4[0] = 0;
         Y4[1] = 0;
     }
-    if (yellow_is(soma_a_yellow_wood_use)) {
+    Y4K = (u8)(yellow_is(soma_a_yellow_wood_use) ? 1 : yellow_is(soma_a_yellow_worm_use) ? 2 : 0);
+}
+
+/* combat.c sc_mp_regen (lane O2 hook): Wooden Golem's MP and Giant Worm's HP. combat.c calls it only while Y4K says the
+ * yellow soul is one of these two: an ordinary frame costs one byte test (section 12). */
+void souls_regen(void)
+{
+#ifdef SOULS_MUT_Y4_NONE
+    return;
+#endif
+    if (Y4K == 1) {
         if ((++Y4[0] & (WOOD_EVERY - 1)) == 0) {
             give_mp(1);
             Y4[3]++;
         }
-    } else if (yellow_is(soma_a_yellow_worm_use)) {
+    } else if (Y4K == 2) {
         u32 max = SH_MAXHP ? SH_MAXHP : 320;
         if (S_HP < max && SS_VX == 0 && !BAT_PHASE && !sc_swing_clock() && ++Y4[1] > WORM_WAIT) {
             u32 hp = S_HP + WORM_HEAL;

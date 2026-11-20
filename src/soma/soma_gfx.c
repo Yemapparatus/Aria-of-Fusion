@@ -242,12 +242,15 @@ static void choose(void)
     } else if (LAD_KIND) {
         play(AN_LADDER);
 #endif
-    } else if (*(volatile unsigned char *)0x030065DC) {
-        /* Lane O2 (souls.c struct Dk +4, m8-soma-souls.md 10): the dive kick, Aria's animation 38 when his sideways
-         * speed is over 1 px a frame, else 39 (sub_08017D90, read and measured) */
-        play(S_VX > 1024 || S_VX < -1024 ? 38u : 39u);
-    } else if (*(volatile unsigned char *)0x030065E2 && (a == 38 || a == 39) && !S_GROUNDED) {
-        play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);    /* Lane O2: its rebound rises as a jump's takeoff (Aria: 11) */
+    } else if (*(volatile unsigned short *)0x030065DC && (*(volatile unsigned char *)0x030065DC
+                                                         || ((a == 38 || a == 39) && !S_GROUNDED))) {
+        /* Lane O2 (souls.c struct Dk +4 kicking, +5 after its rebound; m8-soma-souls.md 10): the dive kick, Aria's
+         * animation 38 when his sideways speed is over 1 px a frame, else 39 (sub_08017D90, read and measured); its
+         * rebound rises as a jump's takeoff (Aria: 11) */
+        if (*(volatile unsigned char *)0x030065DC)
+            play(S_VX > 1024 || S_VX < -1024 ? 38u : 39u);
+        else
+            play(S_VX ? AN_JUMP_MOVING : AN_TAKEOFF);
     } else if (S_KNOCK && S_KK >= 2) {
         /* m5: Aria's knockback in mid-air (soma.c KK_*): nothing new on the hit frame itself (Aria shows it from the
          * next), then 17 pushed backwards or 16 forwards, and on landing 19 and then 10 for its last 6 frames. */

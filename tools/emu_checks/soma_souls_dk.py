@@ -35,7 +35,8 @@ from . import frontend_common as F
 ABIL_INV, ABIL_ON = 0x136, 0x13A          # player block: abilitySoulInventory (nibbles), the switched-on bits
 SS = 0x03006000                            # soma.c struct SomaState
 S_GROUNDED, S_KNOCK, S_VX, S_VY, S_KK = SS + 2, SS + 3, SS + 0x0C, SS + 0x10, SS + 0x3E
-DK = 0x030065D8                            # souls.c struct Dk: +0 mask, +4 on, +5 bounce, +7 kicks, +8 rebounds, +9 lands
+DK = 0x030065D8                            # souls.c struct Dk: +0 mask, +4 on, +5 bounced, +7 kicks, +8 rebounds, +9 lands,
+                                           # +0xA the rebound due
 BAL = 0x030064D4                           # combat.c struct Bal: +4 STR
 W_FRAC = 0x03006048
 SPR_SLOT = 1
@@ -55,7 +56,7 @@ def s32(v):
 def row(t, f, keys):
     return {"f": f, "keys": keys, "vy": s32(t.read(S_VY, 32)), "vx": s32(t.read(S_VX, 32)),
             "grounded": t.read(S_GROUNDED, 8), "knock": t.read(S_KNOCK, 8), "kk": t.read(S_KK, 8),
-            "on": t.read(DK + 4, 8), "bounce": t.read(DK + 5, 8), "kicks": t.read(DK + 7, 8),
+            "on": t.read(DK + 4, 8), "bounce": t.read(DK + 0x0A, 8), "kicks": t.read(DK + 7, 8),
             "rebounds": t.read(DK + 8, 8), "lands": t.read(DK + 9, 8), "anim": t.read(ANIM, 8),
             "inv": t.read(INVINC, 8), "hp": t.read(SOMA_HP, 16),
             "snd": t.read(SND_STARTED, 16) + t.read(SND_LOST, 8)}
