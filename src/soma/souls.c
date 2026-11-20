@@ -52,46 +52,62 @@ static u32 yellow_stat(u32 stat)
     return souls_yellow_stat(YELLOW_EQUIPPED, stat);
 }
 
-/* Lane O2 (m8-soma-souls.md 11): Basilisk, by its record's routine, in the same read as the stat (the swing's first
- * frame is within a few cycles of Fusion's, section 12). */
-extern void soma_a_yellow_basilisk_use(void);           /* cvaos SkillBasiliskUse */
-static u32 yellow_basilisk(void)
+/* Lane O2 (m8-soma-souls.md 11, 13): the figures of the yellow soul equipped, decided where combat.c sc_bal computes his
+ * own (an arrival, his menu, a level) and kept in bytes, so that the swing's first frame reads no record (that frame is
+ * within a few cycles of Fusion's, section 12): YF[0] the kind (YK_*), YF[1] a stat soul's STR, YF[2] its CON; his CON
+ * with what he wears and the souls he has collected, for Lubicant and Headhunter. */
+#define YF ((volatile u8 *)0x030065E9)                   /* struct O2 +0x29 .. +0x2B */
+#define YF_CON (*(volatile u16 *)0x030065EE)             /* struct O2 +0x2E */
+#define YF_SOULS (*(volatile u16 *)0x030065F0)           /* struct O2 +0x30 */
+#define YK_BASILISK 3
+#define YK_LUBICANT 4
+#define YK_HEADHUNTER 5
+#define YK_STAT 6
+#define SOMA_HP_NOW (*(volatile u16 *)0x03006030)        /* soma.c S.hp */
+#define SOMA_MAXHP (*(volatile u16 *)0x03006128)         /* hero.c SH.maxHp */
+#define BAL_STR (*(volatile u16 *)0x030064D8)            /* combat.c struct Bal +4: his STR with what he wears */
+
+/* Lubicant (SkillLubicantUse 0x08032360, read): stat v grown by v x (max - HP) / max (its << 8 on both sides cancel). */
+static u32 lubicant(u32 v)
 {
-    u32 e = YELLOW_EQUIPPED;
-#ifdef SOULS_MUT_Y4_NONE        /* the soma-souls-yellow check's breakage: these four do nothing */
-    return 0;
-#endif
-    if (e == 0 || e > YELLOW_SOULS)
-        return 0;
-    {
-        const u8 *r = soma_a_yellow_souls + e * 12;
-        u32 fn = (u32)r[0] | (u32)r[1] << 8 | (u32)r[2] << 16 | (u32)r[3] << 24;
-        return (fn | 1) == ((u32)soma_a_yellow_basilisk_use | 1);
-    }
+    u32 max = SOMA_MAXHP ? SOMA_MAXHP : 320, hp = SOMA_HP_NOW;
+    return hp >= max ? 0 : v * (max - hp) / max;
+}
+
+/* Headhunter (SkillHeadhunterUse 0x080323DC, read): 1 + min(souls collected / 16, 32) on STR, CON and INT. */
+static u32 headhunter(void)
+{
+    u32 n = (u32)YF_SOULS >> 4;
+    return (n > 32 ? 32 : n) + 1;
 }
 
 /* combat.c weapon_worth (lane O hook; was soma.c swing_start before round 2's integration): the swing's ATK with the yellow soul's STR (Aria: ATK = STR + equipment). */
 u32 souls_swing_atk(u32 atk)
 {
-    u32 n;
-    if (!YELLOW_EQUIPPED)                                /* the swing's first frame: nothing more to do (section 12) */
-        return atk > 255 ? 255 : atk;
-    n = yellow_stat(STAT_STR);
-    if (n)
-        atk += n;
-    else if (yellow_basilisk())
+    u32 k = YF[0];
+    if (k == YK_STAT)
+        atk += YF[1];
+    else if (k == YK_BASILISK)
         atk -= atk / 2;                                  /* SkillBasiliskUse: ATK - ATK / 2 */
+    else if (k == YK_LUBICANT)
+        atk += lubicant(BAL_STR);                        /* ATK = STR + equipment, STR grown */
+    else if (k == YK_HEADHUNTER)
+        atk += headhunter();
     return atk > 255 ? 255 : atk;
 }
 
 /* combat.c sc_def (lane O hook; was life.c soma_damage_in before round 2's integration): his DEF with the yellow soul's CON (Aria: DEF = CON / 2 + equipment). */
 u32 souls_def(u32 def)
 {
-    u32 n = yellow_stat(STAT_CON);
-    if (n)
-        def += n / 2;
-    else if (yellow_basilisk())
+    u32 k = YF[0], c = YF_CON;
+    if (k == YK_STAT)
+        def += YF[2] / 2;
+    else if (k == YK_BASILISK)
         def += def / 4;                                  /* SkillBasiliskUse: DEF + DEF / 4 */
+    else if (k == YK_LUBICANT)
+        def += ((c + (lubicant(c) >> 3)) >> 1) - (c >> 1);   /* CON + an eighth of the growth; DEF = CON / 2 + ... */
+    else if (k == YK_HEADHUNTER)
+        def += ((c + headhunter()) >> 1) - (c >> 1);
     return def;
 }
 
@@ -1538,6 +1554,9 @@ void souls_dk_after(s32 x, s32 y, u32 right)
  * Nothing names a soul: each is its record's routine or bit. */
 extern void soma_a_yellow_worm_use(void);                /* cvaos SkillGiantWormUse */
 extern void soma_a_yellow_wood_use(void);                /* cvaos SkillWoodenGolemUse */
+extern void soma_a_yellow_basilisk_use(void);            /* cvaos SkillBasiliskUse */
+extern void soma_a_yellow_lubicant_use(void);            /* cvaos SkillLubicantUse (section 13) */
+extern void soma_a_yellow_headhunter_use(void);          /* cvaos SkillHeadhunterUse (section 13) */
 #define YF_ARC_DEMON 0x00080000u
 #define Y4K (*(volatile u8 *)0x030065E4)                 /* struct O2 +0x24: which of the two that soul is (1, 2), 0 */
 #define Y4 ((volatile u8 *)0x030065E5)                   /* struct O2 +0x25: +0 Wooden Golem's count, +1 Giant Worm's,
@@ -1579,9 +1598,35 @@ void souls_hurt(u32 cost)
     }
 }
 
-/* combat.c sc_resolve (lane O2 hook): his record read (an arrival, his menu): which of the two the yellow soul is; a
- * new soul counts from 0, as Aria makes the soul's entity anew. */
-void souls_yellow_resolved(void)
+/* combat.c sc_bal (lane O2 hook, the end; an arrival, his menu, a level): his CON with what he wears, the souls he has
+ * collected (his record's totalNbrSoulsCollected, player block +8), and the yellow soul's figures (YF, above). */
+static void souls_yellow_resolved(void);
+void souls_bal(s32 con, u32 souls)
+{
+    u32 e = YELLOW_EQUIPPED, k = 0;
+    YF_CON = (u16)(con < 0 ? 0 : con);
+    YF_SOULS = (u16)souls;
+    YF[1] = (u8)souls_yellow_stat(e, STAT_STR);
+    YF[2] = (u8)souls_yellow_stat(e, STAT_CON);
+    if (YF[1] || YF[2])
+        k = YK_STAT;
+#ifndef SOULS_MUT_Y4_NONE       /* the soma-souls-yellow check's breakage: Basilisk does nothing (with the other three) */
+    else if (yellow_is(soma_a_yellow_basilisk_use))
+        k = YK_BASILISK;
+#endif
+#ifndef SOULS_MUT_Y5_NONE       /* the soma-souls-yellow check's second breakage: Lubicant and Headhunter do nothing */
+    else if (yellow_is(soma_a_yellow_lubicant_use))
+        k = YK_LUBICANT;
+    else if (yellow_is(soma_a_yellow_headhunter_use))
+        k = YK_HEADHUNTER;
+#endif
+    YF[0] = (u8)k;
+    souls_yellow_resolved();
+}
+
+/* souls_bal: which of Wooden Golem and Giant Worm the yellow soul is; a new soul counts from 0, as Aria makes the soul's
+ * entity anew. */
+static void souls_yellow_resolved(void)
 {
     u32 e = YELLOW_EQUIPPED;
 #ifdef SOULS_MUT_Y4_NONE

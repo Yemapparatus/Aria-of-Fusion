@@ -15,10 +15,13 @@ soma-souls-yellow     vanilla base; the soma-life image (hero units, the test un
      the 61st frame of standing hurt (speed 0) and every 61 after, capped at his maximum; the others nothing.
   S  B: the swing's ATK (soma.c WeapState +2) must be Aria's own ATK with the soul (read in the castle before leaving:
      Basilisk ATK - ATK / 2, DEF + DEF / 4, 15 to 8 and 11 to 13), and H's cost the area's rule for Aria's DEF with it.
+     Lubicant (section 13): his HP 160 of 320 in both worlds (Aria's ATK 20); Headhunter: 48 souls collected in his
+     record (Aria's ATK 19, DEF 13).
 soma-souls-yellow-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
-Mutation (SOMA_Y4_MUTATE), must make the check fail:
+Mutations (SOMA_Y4_MUTATE), each must make the check fail:
   none  SOULS_MUT_Y4_NONE: the four do nothing.
+  lub   SOULS_MUT_Y5_NONE: Lubicant and Headhunter do nothing (their S and H fail).
 """
 import json
 import os
@@ -30,12 +33,15 @@ from .soma_life import Play, ENEMY, F_X, F_Y, INVINC, SAVE_ROOM, TO_ROOM21, ROOM
 from . import frontend_common as F
 
 YELLOW_INV = 0x112
-SOULS = (("none", None), ("Arc Demon", 17), ("Giant Worm", 9), ("Wooden Golem", 10), ("Basilisk", 14))
+SOULS = (("none", None), ("Arc Demon", 17), ("Giant Worm", 9), ("Wooden Golem", 10), ("Basilisk", 14),
+         ("Lubicant", 12), ("Headhunter", 13))
+LUB_HP, HH_SOULS = 160, 48                 # Lubicant at half of his 320 HP; Headhunter with 48 souls (yellow_scaled.py)
+A_SOULS = 0x02013264                       # gEwramData totalNbrSoulsCollected (cvaos ewram.h; player block +8)
 W_ATK = 0x03006042
 A_ATK, A_DEF = 0x020131EE, 0x020131F0      # cvaos ewram.h currentATK, currentDEF
 SH_MAXHP, SH_MAXMP = 0x03006128, 0x0300612A
 S_VX = 0x0300600C
-MUT_DEFINES = {"none": "SOULS_MUT_Y4_NONE"}
+MUT_DEFINES = {"none": "SOULS_MUT_Y4_NONE", "lub": "SOULS_MUT_Y5_NONE"}
 
 
 def session(img, out, want, tag, soul):
@@ -49,10 +55,15 @@ def session(img, out, want, tag, soul):
             inv = V.ARIA_PLAYER + YELLOW_INV + soul // 2
             t.write(inv, 8, t.read(inv, 8) | (1 << (4 * (soul & 1))))
             t.write(V.ARIA_PLAYER + 0x0F, 8, soul + 1)
+        hp_ref = LUB_HP if tag == "Lubicant" else 300
+        if tag == "Lubicant":
+            t.write(V.ARIA_PLAYER + 0x1E, 16, LUB_HP)    # Aria's currentHP
+        if tag == "Headhunter":
+            t.write(A_SOULS, 16, HH_SOULS)
         t.run(30)                                    # Aria's own frame makes the soul's entity (sub_08031F3C)
         r["aria_atk"], r["aria_def"] = t.read(A_ATK, 16), t.read(A_DEF, 16)
         block = bytes(t.mem(V.ARIA_PLAYER, 0x190))
-        want(p.put_record(block, 300, 80) is not None, "%s: the probe could not write his record", tag)
+        want(p.put_record(block, hp_ref, 80) is not None, "%s: the probe could not write his record", tag)
         p.exit_to(SAVE_ROOM)
         want(p.fusion_lit(), "%s: no lit Fusion frame", tag)
         p.keys(TO_ROOM21)
@@ -99,6 +110,7 @@ def session(img, out, want, tag, soul):
         r["maxhp"] = t.read(SH_MAXHP, 16)
         r["hp_end"] = hp[-1][0]
         # S
+        t.write(SOMA_HP, 16, hp_ref)                 # (Lubicant's ATK reads his HP: Aria's was read at this HP)
         t.keys("B")
         t.run(2)
         t.keys("none")
@@ -159,6 +171,11 @@ def soma_souls_yellow(check="soma-souls-yellow", base=None):
              r["aria_atk"])
         want(r["cost"] == r["want_cost"], "%s: a hit of %d cost %d, not the rule for Aria's DEF with the soul %d (%d)",
              tag, r["raw"], r["cost"], r["aria_def"], r["want_cost"])
+    lub, hh = res["Lubicant"], res["Headhunter"]
+    want(lub["aria_atk"] > none["aria_atk"] and hh["aria_atk"] > none["aria_atk"] and hh["aria_def"] > none["aria_def"],
+         "Lubicant, Headhunter: Aria's own ATK %d, %d and DEF %d, %d not above none's %d, %d (yellow_scaled.py: 20 and "
+         "19, 11 and 13)", lub["aria_atk"], hh["aria_atk"], lub["aria_def"], hh["aria_def"], none["aria_atk"],
+         none["aria_def"])
     b = res["Basilisk"]
     want(b["aria_atk"] == none["aria_atk"] - none["aria_atk"] // 2 and b["aria_def"] == none["aria_def"]
          + none["aria_def"] // 4, "Basilisk: Aria's own ATK %d, DEF %d against none's %d, %d", b["aria_atk"],

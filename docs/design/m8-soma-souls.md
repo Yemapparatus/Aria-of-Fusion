@@ -653,10 +653,7 @@ count, Giant Worm's, the soul they count for, gifts). No tiles, rows or patch si
 
 ### 11.1 What remains of lane O2's souls (none chosen for the lead)
 
-- **Yellow, read but not built:** Lubicant (`SkillLubicantUse` 0x08032360: STR and INT + themselves x the lost HP
-  fraction, CON + an eighth of that, then ATK and DEF recomputed) and Headhunter (`SkillHeadhunterUse` 0x080323DC:
-  STR, CON and INT + 1 + min(souls collected / 16, 32)); both need his CON or his soul count on the station, which no
-  figure keeps yet. The flag souls Succubus (bit 0x10000, tested in every red soul's routine), Flesh Golem (0x100000),
+- **Yellow, read but not built:** Lubicant and Headhunter were built after this (section 13). The flag souls Succubus (bit 0x10000, tested in every red soul's routine), Flesh Golem (0x100000),
   Dead Warrior (0x800000), Peeping Eye (0x1000000, `Object08Update`, `Object09Update`: breakable walls) and Erinys
   (0x2000000) were not read beyond finding their bits.
 - **Yellow with nothing to act on** (section 2's kind N): Tsuchinoko, Mimic, Zombie, Poison Worm, Ectoplasm, Gargoyle;
@@ -693,3 +690,37 @@ it. Given back (all VERIFIED by the two checks passing again, and by the lane's 
 **For the integration:** any further per-frame work on Soma's update may tip these two checks again on a branch without
 68b45fc; on the integration branch the margin is larger. INFERRED, not run here: lane O2's branch merged with the
 integration's.
+
+## 13. Built (round 4, lane O2): Lubicant and Headhunter; the yellow figures kept in bytes (2026-11-19)
+
+Continued after the lead's "fix that then continue" (2026-11-19). Code `src/soma/souls.c` (`souls_bal`, the new
+`souls_swing_atk` and `souls_def`), one hook marked "Lane O2" at the end of `combat.c` `sc_bal` (it replaces the one in
+`sc_resolve` of section 11); spike `tools/spikes/soma-souls/yellow_scaled.py`; check `soma-souls-yellow` (two more
+sessions).
+
+**Aria, read** (VERIFIED): `SkillLubicantUse` 0x08032360: with m = (max HP - HP) << 8 and f = max HP << 8, STR += STR x
+m / f, CON += (CON x m / f) >> 3, INT += INT x m / f, then ATK and DEF recomputed (`sub_08021C44`: ATK = STR +
+equipment, DEF = CON / 2 + equipment). `SkillHeadhunterUse` 0x080323DC: n = min(totalNbrSoulsCollected >> 4, 32); STR,
+CON and INT + n + 1; then the same recompute.
+
+**Aria, measured** (VERIFIED, `yellow_scaled.py`, a new Soma: STR 10, CON 12, INT 11, ATK 15, DEF 11, max HP 320):
+
+| Soul | Set | ATK | DEF | STR | CON | INT |
+|---|---|---|---|---|---|---|
+| Lubicant | HP 320, 240, 160, 80, 1 | 15, 17, 20, 22, 24 | 11 | 10, 12, 15, 17, 19 | 12, 12, 12, 13, 13 | 11, 13, 16, 19, 21 |
+| Headhunter | souls 0, 15, 16, 48, 511, 512, 600 | 16, 16, 17, 19, 47, 48, 48 | 11, 11, 12, 13, 27, 27, 27 | 11, 11, 12, 14, 42, 43, 43 | 13, 13, 14, 16, 44, 45, 45 | 12, 12, 13, 15, 43, 44, 44 |
+| none | HP 320, 160, 1 | 15 | 11 | 10 | 12 | 11 |
+
+**On the station** (VERIFIED by the check, vanilla and mars-demo; Aria's own ATK and DEF with the soul read in the castle
+in each session): `sc_bal` (an arrival, his menu, a level) hands `souls_bal` his CON with what he wears and his
+record's souls collected, and the yellow soul's kind and stat amounts are kept in bytes; the swing's ATK and his DEF
+read only those (and his HP, for Lubicant). Lubicant at HP 160 of 320: swing ATK 20 (Aria's 20), a touch's cost by
+Aria's DEF 11; Headhunter with 48 souls: ATK 19, DEF 13 (Aria's), the touch costing 48 against none's 50. The stat
+souls, Basilisk and the others are unchanged (`soma-souls-stats` and the earlier sessions pass). **Mutation** `lub`
+(`SOULS_MUT_Y5_NONE`): 3 problems, `build/mut-y5-lub/`; `none` still fails (6).
+
+**Not built:** their INT (the station's thrown and blue souls' worth reads his INT from what he wears only, as for the
+INT stat souls, section 4); Headhunter's count while he plays (read when `sc_bal` runs: a canister taken on the
+station counts from his next arrival or menu, INFERRED from where the record is read). **Taken:** IWRAM
+0x030065E9-0x030065EB and 0x030065EE-0x030065F1 (`struct O2` +0x29 kind and stat amounts, +0x2E u16 CON, +0x30 u16
+souls). The swing's first frame now reads no soul record at all (section 12's margin).

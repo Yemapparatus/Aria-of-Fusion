@@ -278,10 +278,6 @@ void sc_resolve(void)
     C.gfx = sa_aria_weapons[(u32)W_WEAPON * 28 + 0x12];
     C.loaded = 1;
     sc_bal();                       /* m8 47: his figures from his stats and what he wears */
-    {                               /* Lane O2 (souls.c, m8-soma-souls.md 11): the yellow soul's kind, once here */
-        extern void souls_yellow_resolved(void);
-        souls_yellow_resolved();
-    }
 }
 
 /* hero.c: a kill raised his level (his stats in REC changed): his figures again, and Aria's LEVEL UP sign
@@ -632,6 +628,10 @@ void sc_bal(void)
     BAL.str = (u16)(st[0] < 0 ? 0 : st[0]);
     BAL.intl = (u16)(st[2] < 0 ? 0 : st[2]);
     BAL.computed++;
+    {                               /* Lane O2 (souls.c, m8-soma-souls.md 11, 13): the yellow soul's figures, once here */
+        extern void souls_bal(s32 con, u32 souls);
+        souls_bal(st[1], SH_RECVALID ? rd16r(0x10 + 8) : 0);
+    }
 }
 
 /* Integration of round 2: lane O's yellow stat souls (souls.c souls_def: CON + n gives DEF + n / 2, Aria's rule) on top

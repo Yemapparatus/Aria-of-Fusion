@@ -196,3 +196,5 @@ soma_a_sk_sprite                0x0823717C  data   aria     # its sprite: frames
 soma_a_yellow_worm_use          0x080320D8  thumb  aria     # cvaos SkillGiantWormUse: 5 HP on the 61st frame standing hurt (m8-soma-souls.md 11)
 soma_a_yellow_wood_use          0x080322E8  thumb  aria     # cvaos SkillWoodenGolemUse: 1 MP every 32 frames
 soma_a_yellow_basilisk_use      0x08032154  thumb  aria     # cvaos SkillBasiliskUse: DEF + DEF / 4, ATK - ATK / 2
+soma_a_yellow_lubicant_use      0x08032360  thumb  aria     # cvaos SkillLubicantUse: STR, INT + themselves x the lost HP fraction, CON + an eighth of that (m8-soma-souls.md 13)
+soma_a_yellow_headhunter_use    0x080323DC  thumb  aria     # cvaos SkillHeadhunterUse: STR, CON, INT + 1 + min(souls / 16, 32)
