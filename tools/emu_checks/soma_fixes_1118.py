@@ -28,7 +28,9 @@ The third notes (2026-11-19, m8-soma-mode.md 56) added to the same session:
   panther   Black Panther (blue soul 3) at block 9 of the lower floor, a column of two speed booster blocks (clip
             0x58) two blocks to his left: R+LEFT 45 frames breaks both.
   wet       the room given water 40 px over his feet (soma-water's way): R with the Giant Bat does nothing (Guard +0
-            0, Bat phase 0), R+LEFT with the panther walks (< 40 px in 20 frames).
+            0, Bat phase 0), R+LEFT with the panther walks (< 40 px in 20 frames). Round 5 (the lead, 2026-11-20):
+            with Skula equipped (his record's yellow byte and struct Water +0) R+RIGHT with the panther dashes (on, 60
+            px or more in 20 frames).
   pillar    Sector 2 room 11 (Fusion's door load): put on its waiting pillar (sprite 0xA7), Buer on: the pillar is
             extending (pose 2) and solid (SSC_SOLID) within 60 frames.
 
@@ -43,6 +45,7 @@ Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the chec
   oneline   SOMA_MUT_RECHARGE_ONE_LINE: the recharge text on one line: recharge fails.
   pillar    SOMA_MUT_BUER_NO_PILLAR: the wheels leave pillars alone: pillar fails.
   panther   SOMA_MUT_PANTHER_SHORT: the dash's probe 1 px past his edge: panther fails.
+  skula     SOMA_MUT_PANTHER_NO_SKULA: Skula does not free the panther in water (round 5): wet fails.
 """
 import json
 import os
@@ -59,7 +62,8 @@ import sram_trace as T  # noqa: E402
 MUT_DEFINES = {"caa": "SOMA_MUT_SWING_CAA_ONCE", "hop": "SOMA_MUT_NO_HOP", "sound": "SOMA_SND_MUT_BUER",
                "recharge": "SOMA_MUT_RECHARGE_TEXT", "top": "SOMA_MUT_SWING_TOP_ONLY", "roff": "SOMA_MUT_BUER_R_OFF",
                "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE",
-               "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT"}
+               "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT",
+               "skula": "SOMA_MUT_PANTHER_NO_SKULA"}
 CLIP = (0x0300009C, 0x030000A0)          # gBackgroundsData.pClipDecomp, .clipdataWidth
 SHOT_BLOCK = 0x50
 SPEED_BLOCK = 0x58                       # mf behaviour SPEED_BOOST_BLOCK_NO_REFORM (the MARS ROM's behaviour table)
@@ -74,6 +78,10 @@ SND_STARTED, SND_LAST = 0x03006360, 0x03006366
 SONG_BUER2 = 0x92
 BAT, PANTHER = 2, 3                      # blue souls: the Giant Bat, Black Panther
 WET = 0x03006392                         # soma.c struct Water +2: his lower probe in a liquid
+WATER_YELLOW = 0x03006390                # soma.c struct Water +0: his yellow soul (combat.c sc_resolve)
+YELLOW = REC + 0x10 + 0x0F               # Aria's player block +0x0F: the yellow soul equipped
+YELLOW_OWN = REC + 0x10 + 0x112          # the yellow souls' owned nibbles (cvaos yellowSoulInventory)
+SKULA = 2
 BAT_PHASE = 0x03006380                   # soma.c struct Bat +0 phase (0: not a bat)
 ROOM_ENTRY = 0x030000A4                  # gCurrentRoomEntry: +1 bg0Prop, +0x12 effectY, +0x14 damagingEffect
 EFFECT_Y = 0x03000044                    # gEffectYPosition
@@ -298,6 +306,26 @@ def wet_souls(t, out, want):
             r[name] = {"on": t.read(GUARD, 8), "px_in_20": (x0 - t.read(SW.F_X, 16)) / 4}
             t.keys("none")
             t.run(10)
+    # Round 5 (the lead, 2026-11-20: "Skula needs to allow underwater Panter use"; m8-soma-engine-r5.md 7): with Skula
+    # (his yellow soul, as his menu puts it: the record's byte and struct Water +0) the panther dashes in the water
+    yel = t.read(YELLOW, 8)
+    t.write(YELLOW_OWN + SKULA // 2, 8, t.read(YELLOW_OWN + SKULA // 2, 8) | (1 << (4 * (SKULA & 1))))
+    t.write(YELLOW, 8, SKULA)
+    t.write(WATER_YELLOW, 8, SKULA)
+    t.write(BLUE, 8, PANTHER)
+    t.write(GUARD + 1, 8, PANTHER)
+    t.write(GUARD, 8, 0)
+    t.write(SW.SOMA_MP, 16, 80)
+    t.run(5)
+    x0 = t.read(SW.F_X, 16)
+    t.keys("R+RIGHT")                   # (away from the wall the panther step leaves him by)
+    t.run(20)
+    r["panther_skula"] = {"on": t.read(GUARD, 8), "px_in_20": (t.read(SW.F_X, 16) - x0) / 4, "wet": t.read(WET, 8),
+                          "x0": x0}
+    t.keys("none")
+    t.run(10)
+    t.write(YELLOW, 8, yel)
+    t.write(WATER_YELLOW, 8, yel)
     t.shot(os.path.join(out, "W-wet.png"))
     t.write(ROOM_ENTRY + 1, 8, saved[0])
     t.write(ROOM_ENTRY + 0x12, 16, saved[1])
@@ -308,6 +336,9 @@ def wet_souls(t, out, want):
     want(r["wet"] == 1, "wet: the room's water did not reach him: %r", r)
     want(r["bat"]["on"] == 0 and r["bat"]["bat_phase"] == 0, "wet: the Giant Bat came on in water: %r", r)
     want(r["panther"]["on"] == 0 and r["panther"]["px_in_20"] < 40, "wet: Black Panther dashed in water: %r", r)
+    q = r["panther_skula"]
+    want(q["wet"] == 1 and q["on"] == 1 and q["px_in_20"] >= 60,
+         "wet: with Skula Black Panther did not dash in water (on, 60 px or more in 20 frames): %r", q)
     return r
 
 

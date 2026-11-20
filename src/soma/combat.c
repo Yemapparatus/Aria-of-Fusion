@@ -246,6 +246,7 @@ struct Flames {             /* at 0x03006490 */
 #define GH_LEAVE 8
 #define S_MOVE (*(volatile u8 *)0x03006023)
 #define WT_WET (*(volatile u8 *)0x03006392)    /* soma.c struct Water +2: his lower probe in a liquid */
+#define WT_SKULA 2                              /* soma.c YELLOW_SKULA, as WTR[0] holds it (sc_resolve) */
 extern volatile u16 sa_gChangedInput, sa_gButtonInput;
 #define CAA_BOMB 7
 
@@ -1426,7 +1427,11 @@ static void guard_step(void)
          * Armor) frames held, from the frame it came on */
         if (!(sa_gButtonInput & KEY_R) || S_MP == 0
 #ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the panther dashes in water, as before */
-            || (G.blue == SOUL_BLACK_PANTHER && WT_WET)  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
+            || (G.blue == SOUL_BLACK_PANTHER && WT_WET  /* the lead, 2026-11-19: "Panther shouldn't work underwater" */
+#ifndef SOMA_MUT_PANTHER_NO_SKULA   /* the soma-fixes-1118 check's breakage (round 5): Skula does not free it */
+                && WTR[0] != WT_SKULA       /* the lead, 2026-11-20: "Skula needs to allow underwater Panter use" */
+#endif
+                )
 #endif
             ) {
             G.on = 0;
