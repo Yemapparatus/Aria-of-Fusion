@@ -3,13 +3,16 @@
  * cost / Works in air and crouched, as Fusion / Try Fusion charge glow and sound / Use variant B1 on next playtest").
  *
  * Holding B charges; letting go with a full charge swings once more as Fusion's charged beam: soma.c swing_hit gives
- * that swing the charged beam's weakness and multiplies its worth by Fusion's ratio. Measured on Samus first
+ * that swing the charged beam's weakness and multiplies its worth by 3 (the lead, 2026-11-20, after round 6: "Let's
+ * go with 3x on all": every sprite, bosses included, every weapon class, heavy weapons included; Fusion's own ratio,
+ * measured below, is 5). Measured on Samus first
  * (tools/spikes/charged-swing/samus_charge.py, vanilla and the MARS demo base the same; m13 2):
  *  - the counter is mf gSamusData.chargeBeamCounter's rule (mf samus.c SamusCheckShooting): 1 on B's press frame, one
  *    more each frame B is held, full at 64 (CHARGE_BEAM_THRESHOLD: the 64th frame held, measured), and from 79
  *    (CHARGE_BEAM_MAX_THRESHOLD) back to 64;
  *  - the multiplier: the Charge Beam's shot does 2 a part uncharged and 10 a part charged (mf projectile.c
- *    ProjectileChargeBeamHitSprite and ProjectileChargedChargeBeamHitSprite, read; measured on a Hornoad): 5;
+ *    ProjectileChargeBeamHitSprite and ProjectileChargedChargeBeamHitSprite, read; measured on a Hornoad): 5, which
+ *    the lead then set to 3 for him;
  *  - the sounds (Fusion's track group 3): the charging sound 0xE1 from the frame the counter reaches 16
  *    (CHARGE_BEAM_START_THRESHOLD), stopped if B is let go before full; the charged sound 0xE2 the frame after full and
  *    every 16 frames after; the charged shot's 0xED on the frame B is let go (mf particle.c ParticleChargingBeam);
@@ -61,7 +64,7 @@ typedef unsigned int u32;
 #ifdef SOMA_CHG_MUT_MUL
 #define CHG_MUL 1u
 #else
-#define CHG_MUL 5u          /* measured: the Charge Beam's part, 10 charged against 2 */
+#define CHG_MUL 3u          /* the lead, 2026-11-20: "Let's go with 3x on all" (Fusion's own part: 10 against 2, x5) */
 #endif
 #define SND_CHARGING 0xE1u  /* mf SOUND_CHARGE_BEAM_CHARGING */
 #define SND_CHARGED 0xE2u   /* mf SOUND_CHARGE_BEAM_CHARGED */
