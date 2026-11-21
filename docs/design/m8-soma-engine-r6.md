@@ -395,10 +395,9 @@ everywhere else DOWN+A is the dive kick, after a rebound too; no new button.
   frame, 33 frames; Aria's, m5, and the station's `SLIDE_V`/`SLIDE_DEC`/`SLIDE_T` sum to it), a column whose cell in his
   feet's row is air with solid cells over and under it, before any solid cell in that row. **Reading:** "right ahead" is
   that reach, "at his height" the row his feet are in.
-- Otherwise DOWN+A is the dive kick (Kicker on). **Reading:** "everywhere else DOWN+A is the dive kick, after a rebound
-  too" drops the double jump the kick waited for (the lead's "Only after double jump" of 2026-11-19, Aria's flag bit 2):
-  a plain jump's DOWN+A kicks; the rebound's too. With Kicker off and no opening, DOWN+A in the air is A (the double
-  jump when he has one).
+- Otherwise DOWN+A is the dive kick (Kicker on). **Reading (rejected by the lead the same day, 16):** "everywhere else
+  DOWN+A is the dive kick, after a rebound too" dropped the double jump the kick waited for: a plain jump's DOWN+A
+  kicked. With Kicker off and no opening, DOWN+A in the air is A (the double jump when he has one).
 - On the ground DOWN+A is the slide, as ever.
 
 **Checks:** `soma-souls-dk` P (a plain jump's DOWN+A in open air: the kick, no slide), N (Kicker off: no kick and no
@@ -502,11 +501,37 @@ bases.
   `soma-ladder`, `soma-sounds`, `soma-souls-blue`, `soma-bat`, `soma-buer`, `soma-pickups-playtest`, `soma-panther`,
   `soma-float`. Every mutation above run once on the final code: each FAIL (`build/mut-e6d-*`, `build/mut-e6c-banner`).
 - **For the lead:**
-  1. **The kick no longer waits for a double jump** (10): your "everywhere else DOWN+A is the dive kick, after a rebound
-     too" is read as replacing "Only after double jump" of 2026-11-19. If the double jump should still be asked
-     (except after a rebound), that is one condition.
+  1. **The kick no longer waits for a double jump** (10): answered the same day (16): rejected; it waits for one again,
+     and comes straight after a rebound.
   2. **"Right ahead" is the slide's 53.6 px reach, "at his height" his feet's row** (10): judge in play.
   3. **Buer's hop in water with Skula works here** (13): if it still fails in your play, which room and whether the wheels
      were out would tell.
   4. **Undine's fall** (12): built for the moving water line, the cause found in Fusion's code; your room was not
      driven.
+
+## 16. The second small batch: the kick after a double jump, or straight after a rebound
+
+The lead (2026-11-21, `00-lead-directives.md` "the playtest batch's questions answered", defa4f9): "Dive kick: Only a
+double jump after a rebound, no dive kick on a single jump" (the Reading of 10 rejected). **Reading** (the coordinating
+session's, relayed): the kick comes after a double jump, and again straight after a rebound; never on a single jump; the
+logic keeps Kicker Skeleton with Malphas. Branch merged with lane I's `claude/r6-integration-269128` at 683ab2d first.
+
+**Aria, measured** (`tools/spikes/soma-mode/dive_land.py JUMP=6 DJ=8 DJH=0`, Malphas and Kicker owned and on): DOWN+A
+on a single jump, rising or falling, is the double jump (state 0, animation 20, -3.8984 px a frame on the press frame).
+VERIFIED. Aria's rebound clears the kick's flag (flags & ~5, read in round 4): there the kick after a rebound needs the
+double jump the rebound gives back.
+
+**Built** (`souls.c`): `souls_dk_try` waits for the double jump again (`struct Dk` +0xB, Aria's flag bit 2: set by the
+double jump and Zombie Officer's recovery, cleared on landing and at the Hippogryph); the rebound now sets it instead of
+clearing it, so the kick comes again straight after a rebound (the Reading above, a change from Aria). On a single jump
+DOWN+A is the air slide before a one-tile opening (10), else A: the double jump when he has Malphas, as Aria; without
+Malphas nothing.
+
+**Checks** (VERIFIED, this session): `soma-souls-dk` (and `-mars-demo`): P, a plain jump's DOWN+A with no opening ahead:
+no slide, no kick, the double jump's speed (-3992 in 1/1024 px, Aria's -3.898); C, the opening 5 blocks ahead: no slide,
+no kick, the double jump; BR (new), a kick onto the sprite, then DOWN+LEFT+A on the frame after the rebound: a kick at
+once (count + 1, 5224); K, B and the rebound's double-jump kick count as before the batch (1, 2, 3). PASS on both bases.
+`soma-mode`'s moves: DOWN+A in open air on a single jump neither slides nor kicks. PASS. Mutations (`SOMA_DK_MUTATE`):
+`double` (`SOULS_MUT_DK_DOUBLE_ONLY`, Aria's rebound) FAIL, BR (the double jump instead of the kick); `anyair`
+(`SOULS_MUT_DK_ANY_AIR`, a single jump kicks, as in the playtest batch) FAIL, 5 problems (P, K, B).
+

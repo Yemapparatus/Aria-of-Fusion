@@ -1342,8 +1342,9 @@ void souls_sk_step(void)
  * frames, then 10 for 6, the sideways speed slowing 0.1875 a frame: soma.c's knockback landing, without its hit's
  * invincibility (KK 5). Aria starts the kick only after a double jump (its flag bit 2: the double jump and Zombie
  * Officer's recovery set it, landing and the Hippogryph clear it; DOWN + A after a plain jump does nothing there,
- * measured), and so does the station (the lead, 2026-11-19, asked: "Only after double jump"): before it DOWN + A is
- * the air slide where it is built. The station: its box through combat.c sc_kick_box (every
+ * measured), and so does the station (the lead, 2026-11-19, asked: "Only after double jump"; again 2026-11-21): before
+ * it DOWN + A is the air slide before a one-tile opening (soma.c, round 6's batch), else the double jump; the station's
+ * rebound allows the kick again at once (round 6's second small batch, a Reading). The station: its box through combat.c sc_kick_box (every
  * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); since round 5 the beam blocks its box
  * covers break and he rebounds off each (dk_blocks below; the lead: "Beam blocks only"). */
 struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
@@ -1475,14 +1476,16 @@ u32 souls_dk_try(u32 in, volatile u16 *dir)
 #endif
     if (!(SS_ABIL & 8) || DK.on)
         return 0;
-#ifdef SOULS_MUT_DK_DOUBLE_ONLY /* the soma-souls-dk check's breakage: the kick only after a double jump, as before */
+#ifndef SOULS_MUT_DK_ANY_AIR    /* the soma-souls-dk check's breakage: any DOWN + A in the air kicks (a single jump too) */
+    /* The kick waits for a double jump (Aria's flag bit 2; the lead, 2026-11-19, "Only after double jump"), or comes
+     * straight after a rebound (below, at the rebound). Round 6's second small batch (the lead, 2026-11-21: "Dive kick:
+     * Only a double jump after a rebound, no dive kick on a single jump"; m8-soma-engine-r6.md 16): the batch's
+     * Reading that it no longer waited was rejected. On a single jump DOWN+A is the air slide before a one-tile opening
+     * (soma.c), else A: the double jump, as Aria (measured: DOWN+A on a single jump with Malphas and Kicker is the double
+     * jump, -3.898 and animation 20, tools/spikes/soma-mode/dive_land.py). */
     if (!DK.may)
         return 0;
 #endif
-    /* Round 6's playtest batch (lane E, m8-soma-engine-r6.md 10; the lead, 2026-11-21, "Context slide": DOWN+A in
-     * mid-air slides only before a one-tile opening, "everywhere else DOWN+A is the dive kick, after a rebound too"):
-     * **Reading:** the kick no longer waits for a double jump (the lead's rule of 2026-11-19, Aria's flag bit 2): soma.c
-     * asks here only where the air slide does not take DOWN+A. */
     DK.on = 1;
     DK.bounce = 0;
     DK.bounced = 0;
@@ -1574,7 +1577,14 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         DK.bounce = 0;
         DK.rebounds++;
         DK.bounced = 1;
-        DK.may = 0;                                      /* Aria's rebound: flags & ~5 */
+#ifdef SOULS_MUT_DK_DOUBLE_ONLY /* the soma-souls-dk check's breakage: Aria's rebound (flags & ~5), as before the batch */
+        DK.may = 0;
+#else
+        DK.may = 1;                                      /* round 6's batch (m8-soma-engine-r6.md 16): **Reading** of
+                                                          * the lead's "Only a double jump after a rebound" (the
+                                                          * coordinating session's): the kick again straight after a
+                                                          * rebound (Aria clears it: flags & ~5) */
+#endif
 #ifndef SOULS_MUT_DK_NO_REFRESH /* the soma-souls-dk check's breakage: the rebound keeps the double jump spent */
         SS_DJ = 0;                                       /* and the double jump comes back (measured: A after it is a
                                                           * double jump, and DOWN + A after that kicks again) */

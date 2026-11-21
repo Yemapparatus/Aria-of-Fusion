@@ -10,9 +10,9 @@ soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (sa
   dive_kick.py measured no kick after a plain jump): the kick comes only after a double jump.
   N  Switched off: a jump, a double jump, DOWN+A: no kick (souls.c's count 0); round 6's batch: no air slide either (no
      opening ahead, the context slide below).
-  P  Switched on: a plain jump, DOWN+A with no opening ahead: round 6's batch (the lead, 2026-11-21, "Context slide":
-     everywhere but before a one-tile opening DOWN+A is the dive kick; **Reading:** no double jump asked): the kick
-     (souls.c's count + 1), no slide. Before round 6's batch the slide (Aria's rule, "Only after double jump", 2026-11-19).
+  P  Switched on: a plain jump, DOWN+A with no opening ahead: no kick (the lead, 2026-11-21: "no dive kick on a single
+     jump"), no slide (the context slide, C), but the double jump (Malphas owned): its speed on the press frame, as
+     Aria's (dive_land.py: DOWN+A on a single jump with Malphas and Kicker is the double jump, -3.898, animation 20).
   K  Switched on: a jump, a double jump, then DOWN+A with no direction (round 6's batch: the high jump of part L, so that
      the landing is Aria's hard one). Aria (dive_kick.py, the castle's 00-00):
      vertical speed 5.102, 5.266, 5.430, 5.594 px a frame from the press frame (+0.164 a frame: 1/1024 px 5224, 5392,
@@ -50,14 +50,18 @@ soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (sa
   C  (round 6's batch, the context slide; m8-soma-engine-r6.md 10.) A probe jump finds the row his feet are in at its top;
      a one-tile opening (a solid cell over and under an air cell in that row) laid in the room's clipdata two blocks
      ahead of his front (facing left: room 21's open side): the same jump with DOWN+A at its top is the air slide (soma.c's count of air slides + 1, his body
-     the slide's), no kick; the opening five blocks ahead (beyond the slide's 53.6 px): the kick, no slide; the cells
-     put back.
+     the slide's), no kick; the opening five blocks ahead (beyond the slide's 53.6 px): no slide and, a single jump, no
+     kick: the double jump; the cells put back.
+  BR (round 6's second small batch; the lead, 2026-11-21: "Only a double jump after a rebound, no dive kick on a single
+     jump"; **Reading:** the kick again straight after a rebound): a kick onto the sprite as B, and on the frame after the
+     rebound DOWN+LEFT+A: a kick at once (souls.c's count + 1, Aria's kick speed), no double jump between.
 soma-souls-dk-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_DK_MUTATE), each must make the check fail:
   none      SOULS_MUT_DK_NONE: no dive kick (K and B fail).
   nobounce  SOULS_MUT_DK_NO_BOUNCE: the kick goes through what it meets (B fails).
-  double    SOULS_MUT_DK_DOUBLE_ONLY: the kick only after a double jump, as before round 6's batch (P fails).
+  anyair    SOULS_MUT_DK_ANY_AIR: any DOWN+A in the air kicks, a single jump's too, as in the playtest batch (P, C fail).
+  double    SOULS_MUT_DK_DOUBLE_ONLY: Aria's rebound (its flags & ~5): no kick straight after it (BR fails).
   hard      SOULS_MUT_DK_HARD_ALWAYS: every kick lands hard, as before round 6's batch (L fails).
   batnone   SOMA_MUT_DK_BAT_NONE: the hard landing ends the bat, as before (L's bat fails).
   slideany  SOMA_MUT_AIR_SLIDE_ANY: DOWN+A in mid-air slides anywhere, as before (P, N and C fail).
@@ -89,6 +93,7 @@ DK_LAND, KK_KICK_LAND = 34, 5
 AN_KICK_FAST, AN_KICK, AN_LAND, AN_RISE, AN_JUMP_MOVING, AN_DOUBLE = 38, 39, 19, 10, 11, 20
 K, KIND2 = 10, 8                           # numbers.h SOMA_DMG_OUT_K; Aria's attack kind 2 multiplier (0x080E1320[2])
 MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE", "double": "SOULS_MUT_DK_DOUBLE_ONLY",
+               "anyair": "SOULS_MUT_DK_ANY_AIR",
                "hard": "SOULS_MUT_DK_HARD_ALWAYS", "batnone": "SOMA_MUT_DK_BAT_NONE", "slideany": "SOMA_MUT_AIR_SLIDE_ANY",
                "norefresh": "SOULS_MUT_DK_NO_REFRESH", "noblocks": "SOULS_MUT_DK_NO_BLOCKS",
                "anyblock": "SOULS_MUT_DK_ANY_BLOCK"}
@@ -152,21 +157,22 @@ def session(img, out, want, tag, on):
                 t.keys(f)
                 t.run(1)
         if on:
-            # P: a plain jump, DOWN+A: the air slide, no kick
+            # P: a plain jump, DOWN+A with no opening ahead: no kick, no slide, the double jump (Aria's)
             jump(False)
-            n0 = t.read(AIR_SLIDES, 8)
+            n0, k0 = t.read(AIR_SLIDES, 8), t.read(DK + 7, 8)
             pl = []
             for f in range(10):
                 t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
                 t.keys("DOWN+A" if f == 0 else "DOWN")
                 t.run(1)
-                pl.append((t.read(S_MOVE, 8), t.read(S_GROUNDED, 8), t.read(DK + 7, 8)))
+                pl.append((t.read(S_MOVE, 8), t.read(S_GROUNDED, 8), t.read(DK + 7, 8), s32(t.read(S_VY, 32))))
             t.keys("none")
-            r["p"] = {"slides": t.read(AIR_SLIDES, 8) - n0, "rows": pl}
-            want(r["p"]["slides"] == 0 and not any(m == 2 for m, g, _ in pl),
+            r["p"] = {"slides": t.read(AIR_SLIDES, 8) - n0, "kicks": pl[-1][2] - k0, "rows": pl}
+            want(r["p"]["slides"] == 0 and not any(m == 2 for m, g, _, _ in pl),
                  "P: DOWN+A after a plain jump slid with no opening ahead (slides %d, rows %r)", r["p"]["slides"],
                  pl[:5])
-            want(pl[-1][2] == 1, "P: no kick after a plain jump (kicks %d; round 6's batch: the kick there)", pl[-1][2])
+            want(r["p"]["kicks"] == 0 and pl[0][3] == DJ_VY, "P: DOWN+A on a single jump was a kick, or not the double "
+                 "jump (kicks %d, speed %d; the double jump's %d)", r["p"]["kicks"], pl[0][3], DJ_VY)
             park(60)
             t.write(INVINC, 8, 0)
             park(60)
@@ -194,7 +200,7 @@ def session(img, out, want, tag, on):
             return r
         got = tuple(x["vy"] for x in k[:4])
         want(got == K_VY, "K: its vertical speeds %r, not Aria's %r", got, K_VY)
-        want(k[0]["kicks"] == 2 and all(x["vx"] == 0 for x in k[:4]), "K: no kick, or sideways speed %r",
+        want(k[0]["kicks"] == 1 and all(x["vx"] == 0 for x in k[:4]), "K: no kick, or sideways speed %r",
              [x["vx"] for x in k[:4]])
         land = next((x["f"] for x in k if x["lands"] > k[0]["lands"]), None)   # (round 6's batch: P kicks too)
         r["k_land"] = land
@@ -234,7 +240,7 @@ def session(img, out, want, tag, on):
         r["b_hurt"] = hp0 - t.read(SOMA_HP, 16)
         meet = next((x["f"] for x in b if x["bounce"]), None)
         r["b_meet"] = meet
-        want(b[0]["kicks"] == 3 and b[0]["vx"] == -4096 and b[0]["vy"] == K_VY[0],
+        want(b[0]["kicks"] == 2 and b[0]["vx"] == -4096 and b[0]["vy"] == K_VY[0],
              "B: the kick to the left did not begin (kicks %d, speed %d, %d)", b[0]["kicks"], b[0]["vx"], b[0]["vy"])
         want(meet is not None, "B: the kick never met the sprite")
         if meet is not None:
@@ -261,8 +267,34 @@ def session(img, out, want, tag, on):
                 r2.append(row(t, f, ""))
             t.keys("none")
             r["b_again"] = r2
-            want(r2[0]["kicks"] == 4 and r2[0]["vy"] == K_VY[0], "B: DOWN+A after the rebound's double jump did not "
+            want(r2[0]["kicks"] == 3 and r2[0]["vy"] == K_VY[0], "B: DOWN+A after the rebound's double jump did not "
                  "kick again (kicks %d, speed %d)", r2[0]["kicks"], r2[0]["vy"])
+        # BR (round 6's second small batch): the kick again straight after a rebound
+        park(60)
+        t.write(INVINC, 8, 0)
+        jump()
+        hx, hy = t.read(F_X, 16), t.read(F_Y, 16)
+        ex2 = (hx - 12 * 4 - (left + right) // 2) & 0xFFFF
+        ey2 = (hy + 12 * 4 - top) & 0xFFFF
+        br, reb, k_at = [], None, None
+        for f in range(16):
+            t.write(ENEMY + 4, 16, ex2 if reb is None else (t.read(F_X, 16) + 120 * 4) & 0xFFFF)
+            t.write(ENEMY + 2, 16, ey2)
+            keys = "DOWN+LEFT+A" if f == 0 or (reb is not None and f == reb + 1) else "LEFT"
+            t.keys(keys)
+            t.run(1)
+            q = row(t, f, keys)
+            br.append(q)
+            if reb is None and f > 0 and q["rebounds"] > br[0]["rebounds"]:
+                reb = f
+            if reb is not None and f == reb + 1:
+                k_at = q
+        t.keys("none")
+        r["br"] = {"rebound": reb, "after": (k_at or {}).get("kicks"), "before": br[0]["kicks"],
+                   "vy": (k_at or {}).get("vy"), "dj": t.read(SS + 0x25, 8)}
+        want(reb is not None and k_at is not None and k_at["kicks"] == br[0]["kicks"] + 1 and k_at["vy"] == K_VY[0],
+             "BR: DOWN+A on the frame after a rebound did not kick at once: %r", r["br"])
+        park(60)
         worth = str_ * KIND2 // 16
         r["b_want_health"] = (worth + frac0) // K
         want(r["b_health"] == r["b_want_health"], "B: the sprite lost %d, not kind 2's (%d + %d) / %d = %d",
@@ -435,19 +467,20 @@ def land_session(img, out, want, tag="land", base=None):
                 ks = "LEFT" if f == 0 else "A" if f < 12 else "DOWN+A" if f == 13 else "none"
                 t.keys(ks)
                 t.run(1)
-                got.append((t.read(S_MOVE, 8), t.read(DK + 4, 8), t.read(F_Y, 16)))
+                got.append((t.read(S_MOVE, 8), t.read(DK + 4, 8), t.read(F_Y, 16), s32(t.read(S_VY, 32))))
             t.keys("none")
             for xy, v in old.items():
                 t.write(cell(*xy), 16, v)
             e = {"slides": t.read(AIR_SLIDES, 8) - n0, "kicks": t.read(DK + 7, 8) - k0, "press_y": got[13][2],
-                 "rows": got[12:18]}
+                 "press_vy": got[13][3], "rows": got[12:18]}
             c["tries"][name] = e
             if want_slide:
                 want(e["slides"] == 1 and e["kicks"] == 0, "C: DOWN+A at the top before a one-tile opening %d blocks "
                      "ahead did not slide: %r", ahead, e)
             else:
-                want(e["slides"] == 0 and e["kicks"] == 1, "C: DOWN+A with the opening %d blocks ahead (beyond the "
-                     "slide's reach) did not kick: %r", ahead, e)
+                want(e["slides"] == 0 and e["kicks"] == 0 and e["press_vy"] == DJ_VY, "C: DOWN+A on a single jump with "
+                     "the opening %d blocks ahead (beyond the slide's reach) was not the double jump (no slide, no kick): "
+                     "%r", ahead, e)
             park(60)
         r["c"] = c
         t.shot(os.path.join(out, "L-%s.png" % tag))
