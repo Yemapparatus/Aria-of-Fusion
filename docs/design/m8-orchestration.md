@@ -567,3 +567,8 @@ MARS's frame margin about 45-55 scanlines, as at round 5's end. Not yet merged i
 for the lead's word. Open for round 7: the mirror's air throw (pose 22, throws on after landing); a blue companion and
 Red Minotaur's axe out at once not run; Sector 2's white hatches in rooms 14 and 19 stop the walker; and the lead's
 questions of 14.5.
+- **MARS's logic (the download the lead approved, 2026-11-20):** MARS's organisation on GitHub publishes three
+  repositories only: `mars-fusion-asm` and `mars-patcher-py` (both already cloned under `ref/`) and `mars-mzm-decomp`
+  (VERIFIED: the GitHub API's list of the organisation's public repositories, read 2026-11-20). Its logic (the
+  randomizer's own requirements, the Powamps among them) is in none of them, so there was nothing to download; lane P's
+  Powamp rule stays as read from Fusion's code. Nothing was downloaded.
