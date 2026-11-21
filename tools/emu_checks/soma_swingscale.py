@@ -44,6 +44,9 @@ kill Gerons"; m11-soma-elements.md 20), the same session:
   chargedmulti  his charged swing (owned; B held 100 frames, then let go) with Cutall at ATK 200 on the Hornoad: two
              hits, the first charged (Aria's figure after the elements x 3, lane C's, then the scale), the second the
              swing's ordinary worth with the first's remainder.
+  chargedpirate  the same charged Cutall on a ground Space Pirate (0x73: Fusion makes it weak to the charged beam and
+             missiles, not the plain beam): the first hit lands, charged; the swing meets it again 7 frames on and that
+             plain hit takes nothing (it answers as to her plain beam: El +0x17).
   panthergeron  Black Panther's dash into a Super Missile Geron 40 px ahead (solid to him, as to Samus; his place not
              held): he reaches it and it lives, its health kept, and the dash counts no kill.
 A second session in Sector 1's west tube room (the Giant Ghost owned and equipped, as soma-ghost):
@@ -63,7 +66,7 @@ Mutations (SOMA_SWINGSCALE_MUTATE; each a define of the unit and must make its s
   ghostwall SOMA_MUT_GHOST_SHORT: the ghost's side points 1 px past his edge only, as before (ghostwall).
   ghostkill SOMA_MUT_GHOST_RIPPER_ONLY: the ghost kills only what her screw attack alone hurts, as before (ghostkill,
            ghostgeron).
-  chargedmulti SOMA_MUT_CHG_EVERY_HIT: every hit of a charged swing charged (chargedmulti).
+  chargedmulti SOMA_MUT_CHG_EVERY_HIT: every hit of a charged swing charged (chargedmulti, chargedpirate).
   panthergeron SOMA_MUT_PANTHER_ANY: Black Panther's dash kills what the ghost kills (panthergeron).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
@@ -76,7 +79,7 @@ from . import soma_elements as E
 from .soma_life import Play, SAVE_ROOM
 from .soma_shells import Shells, spawn_group, fx, beam_and_hornoad, SWORD_Y, ARACHNUS, SHELL
 from .soma_elements import (SPRITES, EL, W_DURANDAL, W_ATK, W_FRAC, BAL, R_RED, R_BLUE, CMB, GUARD, SPEAR0,
-                            SOUL_SPEAR, HORNOAD, RIPPER, AREA, K)
+                            SOUL_SPEAR, HORNOAD, RIPPER, AREA, K, PIRATE)
 
 W_KNIFE = 0                                         # Aria's weapon 0 (a new Soma's ATK 15 with it: STR 10 + 5)
 BLUE_PANTHER = 3                                    # combat.c SOUL_BLACK_PANTHER
@@ -417,7 +420,7 @@ def session(img, out, want, base):
         want(E.NUM["SOMA_SWING_NUM"] > E.NUM["SOMA_SWING_DEN"], "numbers.h's swing scale %r is not a raise",
              res["scale"])
         for st in (step_knife, step_regular, step_boss, step_spear, step_panther, step_geron, step_multihit,
-                   step_chargedmulti, step_panthergeron):
+                   step_chargedmulti, step_chargedpirate, step_panthergeron):
             try:
                 st(r, res)
             except Exception as ex:  # noqa: BLE001
@@ -466,6 +469,58 @@ def step_chargedmulti(r, res):
     res["chargedmulti"]["want"] = want
     r.want([x["took"] for x in hits] == want, "chargedmulti: the hits took %r, the first charged and the second "
            "ordinary give %r (Aria's figure %d after the elements)", [x["took"] for x in hits], want, d)
+    r.tick(30)
+    r.clear()
+
+
+def step_chargedpirate(r, res):
+    """A charged Cutall on a sprite only the charged beam (of her beams) hurts: the first hit, charged, lands; the
+    re-hit is a plain beam to Fusion and takes nothing (lane C asked for it, 2026-11-21)."""
+    t = r.t
+    r.turn(True)
+    r.clear()
+    r.weapon(W_CUTALL)
+    x0, y0 = r.here
+    p = spawn_group(r, PIRATE, 12)
+    q = r.spr(p)
+    near, bottom = q["box"][0] - q["x"], q["box"][3] - q["y"]
+    r.hold(p, fx(r, 72 - near), y0 - bottom)       # its near edge 18 px ahead, its feet on his floor
+    r.health(p, 400)
+    r.tick(3)
+    t.write(W_FRAC + p, 8, 0)
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+    t.write(BAL, 16, 200)
+    held = 100
+    rows = []
+    t.keys("B")
+    for f in range(held + 40):
+        if f == held:
+            t.keys("none")
+            turned0 = t.read(EL + 0x17, 8)
+        if f < held:
+            r.health(p, 400)
+            t.write(W_FRAC + p, 8, 0)
+        r.tick()
+        rows.append({"f": f, "hp": r.spr(p)["hp"], "worth": t.read(W_ATK, 8), "met": t.read(0x03006044, 32) & (1 << p),
+                     "again": t.read(0x03006FB8, 32) & (1 << p)})
+    t.keys("none")
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) & ~1)
+    after = rows[held - 1:]
+    hits = [{"f": x["f"], "took": a["hp"] - x["hp"], "worth": x["worth"]} for a, x in zip(after, after[1:])
+            if x["hp"] < a["hp"]]
+    turned = (t.read(EL + 0x17, 8) - turned0) & 0xFF
+    again = [x["f"] for x in after if x["again"] and x["f"] > held]     # (the charged swing's own: after the let-go)
+    res["chargedpirate"] = {"hits": hits, "turned": turned, "again_from": again[:1], "sprite": r.spr(p)}
+    w, rs = E.table(t.read(AREA, 8), PIRATE)
+    want1 = None
+    if hits:
+        d, _, m, cursed = E.rule(hits[0]["worth"], r.A.weapon_el(W_CUTALL), w, rs)
+        want1 = E.swung(d * LEAD_MULT) // K + (E.mult(400 >> 2, m) if cursed else 0)
+    res["chargedpirate"]["want_first"] = want1
+    r.want(len(hits) == 1 and hits[0]["took"] == want1, "chargedpirate: the charged Cutall's hits on the Space Pirate "
+           "%r, want the first alone, charged (%r)", hits, want1)
+    r.want(again and turned >= 1, "chargedpirate: the swing did not meet the pirate again (met again from %r, turned %d)",
+           again[:1], turned)
     r.tick(30)
     r.clear()
 

@@ -803,11 +803,18 @@ answers 0. So a re-hit is the swing's ordinary one: its worth (lane C's x3 by `s
 alone), and **Reading:** its weakness too. The swing's need is now computed per slot, a plain beam on a re-hit; lane B's
 B.O.X. opening (`soma_charged_overhead`) and lane S's SA-X monster rule (`mirror_sax_swing`) ask the same function.
 So a charge-only sprite (Mega-X and its shields, the SA-X's monster) takes the first hit and not the re-hits, as
-Fusion's charged shot hits once. Proposed to lane C (2026-11-21), and built here; no answer from lane C by the commit.
+Fusion's charged shot hits once. Proposed to lane C (2026-11-21) and built here. Lane C first proposed ending the
+charged state after the swing's first landing frame, then agreed to this per-sprite rule (a sprite the charged swing
+first meets later in the swing still takes its charged hit) and the Reading; it adds nothing to `swing_hit` or
+`charge.c` for this.
 - **Check** `soma-swingscale` step `chargedmulti`: the charged swing owned (lane C's record bit), B held 100 frames
   and let go, Cutall at ATK 200 on the Hornoad. Two hits, 4 and 11 frames after the let-go: 112 (250 after the elements
   x 3 x 3/2 = 1,125, 5 carried) and 38 (375 + 5), VERIFIED. Mutation `chargedmulti` (`SOMA_MUT_CHG_EVERY_HIT`) gives
   112 and 113 and fails it.
+- Step `chargedpirate` (lane C asked for it): the same charged Cutall on a ground Space Pirate (0x73: weak to the
+  charged beam and missiles, not the plain beam). The first hit lands on frame 104, charged (90: 200 x 3 x 3/2); the
+  swing meets it again on frame 111 and that plain hit takes nothing (the pirate answers as to her plain beam, El +0x17),
+  VERIFIED on both bases. Mutation `chargedmulti` gives the second hit 90 too and fails it.
 
 **Black Panther's dash does not kill Gerons** (as built, section 17). **Check** step `panthergeron`: a Super Missile
 Geron 40 px ahead (solid to him, as to Samus), his place not held, R and RIGHT: he dashes up to it and it keeps its 90,
