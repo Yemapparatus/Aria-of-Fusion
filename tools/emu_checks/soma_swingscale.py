@@ -31,12 +31,29 @@ Steps:
              dash's kills, 1). Round 5 had only the Giant Ghost's body kill it.
   pantherhornoad  a Hornoad on his body while the dash runs: the dash's own touch hurts it (Aria's blue-soul figure) and
              does not kill it; El +0x1B unchanged (only a sprite her speed booster alone hurts dies on touch).
+Round 6's playtest batch (the lead, 2026-11-21; m11-soma-elements.md 16-18), the same session:
+  geron      Buer's wheels where a Super Missile Geron (0x78: weak to super missiles, power bombs, the speed booster and
+             screw attack) stands: its health stays (they meet it: struct El +0x17 counts); where a Missile Geron (0x41:
+             weak to missiles too) stands: it is hurt (a missile is one of her ordinary weapons).
+  multihit   one swing each of Cutall, the Knife, the Katana, Gungner and Mach Punch on the Hornoad: the hits come on
+             the frames Aria's rule gives for the station's own live box (the first frame the box meets it, then once
+             the weapon's record +0x17 + 1 frames have passed while it still does; measured in Aria,
+             tools/spikes/soma-elements/multihit.py); Cutall hits at least twice, 7 frames apart.
+A second session in Sector 1's west tube room (the Giant Ghost owned and equipped, as soma-ghost):
+  ghostwall  a wall of two Screw Attack blocks three cells right of him, walked into with the ghost out from six
+             starting places a sub-pixel apart (every phase of his walk against the wall): it breaks every time.
+  ghostkill  a Hornoad on his body with the ghost out: killed (El +0x1A); Nettori's plasma beam (weak to nothing) on
+             his body: left alone.
 soma-swingscale-mars-demo: the same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_SWINGSCALE_MUTATE; each a define of the unit and must make its steps fail):
   old      SOMA_MUT_SWING_OLD: round 5's swing, x 1 (knife, regular).
   boss     SOMA_MUT_SWING_BOSS: the scale on bosses' sprites too (boss).
   panther  SOMA_MUT_PANTHER_NO_RIPPER: the dash does not kill a Ripper, as round 5 (panther).
+  geron    SOMA_MUT_GERON_ANY: the blue souls hurt what any of her weapons hurts, as before (geron).
+  multihit SOMA_MUT_WEAPON_ONCE: one hit a sprite a swing, as before (multihit).
+  ghostwall SOMA_MUT_GHOST_SHORT: the ghost's side points 1 px past his edge only, as before (ghostwall).
+  ghostkill SOMA_MUT_GHOST_RIPPER_ONLY: the ghost kills only what her screw attack alone hurts, as before (ghostkill).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -53,7 +70,16 @@ from .soma_elements import (SPRITES, EL, W_DURANDAL, W_ATK, W_FRAC, BAL, R_RED, 
 W_KNIFE = 0                                         # Aria's weapon 0 (a new Soma's ATK 15 with it: STR 10 + 5)
 BLUE_PANTHER = 3                                    # combat.c SOUL_BLACK_PANTHER
 BOSS_K = E.NUM["BOSS_DMG_OUT_K"]
-MUTS = {"old": "SOMA_MUT_SWING_OLD", "boss": "SOMA_MUT_SWING_BOSS", "panther": "SOMA_MUT_PANTHER_NO_RIPPER"}
+MUTS = {"old": "SOMA_MUT_SWING_OLD", "boss": "SOMA_MUT_SWING_BOSS", "panther": "SOMA_MUT_PANTHER_NO_RIPPER",
+        "geron": "SOMA_MUT_GERON_ANY", "multihit": "SOMA_MUT_WEAPON_ONCE", "ghostwall": "SOMA_MUT_GHOST_SHORT",
+        "ghostkill": "SOMA_MUT_GHOST_RIPPER_ONLY"}
+GERON_SUPER, GERON_MISSILE, PLASMA = 0x78, 0x41, 0x53
+BLUE_BUER, BLUE_GHOST = 4, 6
+W_CUTALL, W_KATANA, W_GUNGNER, W_MACH = 42, 28, 48, 52
+MULTI = (W_CUTALL, W_KNIFE, W_KATANA, W_GUNGNER, W_MACH)
+WEAPONS = 0x08505D3C                                # Aria's weapon records, 28 B: +0x17 the re-hit wait
+WS = 0x03006588                                     # weapons.c struct Ws: +0 live, +4 l, r, t, b (s16)
+W_T = 0x03006043                                    # soma.c WeapState +3: the swing's frame, 0 idle
 
 
 def first_hit(r, keys, slot, frames=50, hold_keys=3):
@@ -240,6 +266,89 @@ def step_panther(r, res):
     r.clear()
 
 
+def s16(v):
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def step_geron(r, res):
+    t = r.t
+    r.turn(True)
+    for sid, tag, hurt in ((GERON_SUPER, "geron-super", False), (GERON_MISSILE, "geron-missile", True)):
+        r.clear()
+        x, y = r.here
+        g = spawn_group(r, sid, 10)
+        hp0 = r.spr(g)["hp"]
+        r.hold(g, fx(r, 28 * 4), y - 20 * 4)
+        r.tick(3)
+        t.write(R_BLUE, 8, BLUE_BUER)
+        t.write(GUARD + 1, 8, BLUE_BUER)
+        t.write(GUARD, 8, 0)
+        r.tick(1)
+        a = r.act("R", 160, (g,))
+        a["hp0"] = hp0
+        res[tag] = a
+        if hurt:
+            r.want(a["took"][g] > 0 or a["lowest"][g] < hp0, "%s: Buer's wheels did not hurt it: %r", tag, a)
+        else:
+            r.want(a["took"][g] == 0 and a["lowest"][g] == hp0 and a["alive"][g], "%s: Buer's wheels hurt it: %r",
+                   tag, a)
+            r.want(a["el"]["turned"] >= 1, "%s: the wheels never met it: %r", tag, a)
+        t.keys("R")
+        r.tick(3)
+        t.keys("none")
+        r.tick(10)
+        t.write(R_BLUE, 8, 0)
+        t.write(GUARD + 1, 8, 0)
+        t.write(GUARD, 8, 0)
+    r.clear()
+
+
+def step_multihit(r, res):
+    """Each weapon's hits against Aria's rule run over the station's own live box, frame by frame."""
+    t = r.t
+    rom = open(C.rom("aria"), "rb").read()
+    r.turn(True)
+    for w in MULTI:
+        wait = rom[WEAPONS - 0x08000000 + 28 * w + 0x17] + 1
+        r.weapon(w)
+        h = hornoad(r)
+        hp = 400
+        r.health(h, hp)
+        rows = []
+        t.keys("B")
+        for f in range(60):
+            if f == 3:
+                t.keys("none")
+            r.tick()
+            sp = r.spr(h)
+            ws = t.mem(WS, 12)
+            rows.append({"f": f, "hp": sp["hp"], "box": sp["box"], "wt": t.read(W_T, 8), "live": ws[0],
+                         "wsbox": [s16(int.from_bytes(ws[4 + 2 * k:6 + 2 * k], "little")) for k in range(4)]})
+        t.keys("none")
+        hits = [x["f"] for x, y in zip(rows, [{"hp": hp}] + rows) if x["hp"] < y["hp"]]
+        # Aria's rule over the same frames (soma.c swing_step's count, then swing_hit's test)
+        want, met, left = [], False, 0
+        for x in rows:
+            if x["wt"] and met:
+                left -= 1
+                if left == 0:
+                    met = False
+            if x["wt"] and x["live"] and not met:
+                (sl, sr, st, sb), (bl, br, bt, bb) = x["box"], x["wsbox"]
+                if not (sl > br or sr < bl or st > bb or sb < bt):
+                    want.append(x["f"])
+                    met, left = True, wait
+        res["multihit-%d" % w] = {"wait": wait, "hits": hits, "want": want,
+                                  "live": [x["f"] for x in rows if x["live"]]}
+        r.want(hits == want and hits, "multihit %d: hits on frames %r, Aria's rule (wait %d) over the live box gives %r",
+               w, hits, wait, want)
+        if w == W_CUTALL:
+            r.want(len(hits) >= 2 and all(b - a == 7 for a, b in zip(hits, hits[1:])), "multihit: Cutall hit %r, "
+                   "Aria's twice 7 frames apart", hits)
+        r.tick(30)
+    r.clear()
+
+
 def session(img, out, want, base):
     p = Play(img, out, "tmp-swingscale")
     t = p.t
@@ -250,7 +359,7 @@ def session(img, out, want, base):
         p.wait_aria()
         block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
         block[0x0C] = W_KNIFE                       # the weapon he holds: his ATK is computed from it on arrival
-        for w in (W_KNIFE, W_DURANDAL):
+        for w in (W_KNIFE, W_DURANDAL) + MULTI:
             block[0x58 + w] = 1
         want(p.put_record(bytes(block), 300, 400) is not None, "the probe could not write his record")
         p.exit_to(SAVE_ROOM)
@@ -265,7 +374,7 @@ def session(img, out, want, base):
         res["scale"] = [E.NUM["SOMA_SWING_NUM"], E.NUM["SOMA_SWING_DEN"]]
         want(E.NUM["SOMA_SWING_NUM"] > E.NUM["SOMA_SWING_DEN"], "numbers.h's swing scale %r is not a raise",
              res["scale"])
-        for st in (step_knife, step_regular, step_boss, step_spear, step_panther):
+        for st in (step_knife, step_regular, step_boss, step_spear, step_panther, step_geron, step_multihit):
             try:
                 st(r, res)
             except Exception as ex:  # noqa: BLE001
@@ -273,6 +382,105 @@ def session(img, out, want, base):
         r.clear()
     except Exception as ex:  # noqa: BLE001
         want(False, "the session stopped: %r", ex)
+    finally:
+        t.close()
+    return res
+
+
+def ghost_session(img, out, want, base):
+    """Sector 1's west tube room (soma-ghost's), the Giant Ghost owned, equipped and out."""
+    from .soma_ghost import TUBE_ROOM, clip_addr, SCREW_BLOCK
+    from .soma_life import F_X, F_Y
+    p = Play(img, out, "tmp-swingscale-g")
+    t = p.t
+    r = Shells(p, base, want, out)
+    res = {}
+
+    def put(x, y):
+        t.write(F_X, 16, x)
+        t.write(F_Y, 16, y)
+        t.write(0x03006004, 32, x << 8)
+        t.write(0x03006008, 32, y << 8)
+        t.write(0x03006010, 32, 0)
+        t.write(0x03006014, 32, 0)
+    try:
+        p.new()
+        p.wait_aria()
+        block = bytearray(t.mem(V.ARIA_PLAYER, 0x190))
+        block[0x0E] = BLUE_GHOST
+        block[0xF8 + BLUE_GHOST // 2] |= 1 << (4 * (BLUE_GHOST & 1))
+        want(p.put_record(bytes(block), 300, 400) is not None, "ghost: the probe could not write his record")
+        p.exit_to(TUBE_ROOM)
+        want(p.fusion_lit(), "ghost: no lit Fusion frame")
+        t.keys("RIGHT")
+        t.run(8)
+        t.keys("none")
+        t.run(30)
+        x0, y0 = t.read(F_X, 16), t.read(F_Y, 16)
+        r.here, r.right = (x0, y0), True
+        t.keys("R")
+        t.run(3)
+        t.keys("none")
+        t.run(10)
+        res["on"] = t.read(GUARD, 8)
+        want(res["on"] == 1, "ghost: the Giant Ghost is not out: %r", res["on"])
+        hx, hy = x0 // 4, y0 // 4
+        col = hx // 16 + 3
+        cells = [(col, (hy - 4) // 16), (col, (hy - 20) // 16)]
+        res["ghostwall"] = []
+        for k in range(6):
+            put(x0 - k, y0)
+            for _ in range(4):
+                t.write(0x03006032, 16, 400)
+                t.run(1)
+            for cx, cy in cells:
+                t.write(clip_addr(t, cx, cy), 16, SCREW_BLOCK)
+            broke = None
+            t.keys("RIGHT")
+            for f in range(70):
+                t.write(0x03006032, 16, 400)
+                t.write(0x03006030, 16, 300)
+                t.run(1)
+                if broke is None and all(t.read(clip_addr(t, cx, cy), 16) != SCREW_BLOCK for cx, cy in cells):
+                    broke = f
+            t.keys("none")
+            row = {"start": x0 - k, "broke": broke, "x": t.read(F_X, 16),
+                   "left": [t.read(clip_addr(t, cx, cy), 16) for cx, cy in cells]}
+            res["ghostwall"].append(row)
+            for cx, cy in cells:
+                t.write(clip_addr(t, cx, cy), 16, 0)
+            t.run(5)
+        bad = [x for x in res["ghostwall"] if x["broke"] is None]
+        want(not bad, "ghostwall: the wall stood against his walk from %d of 6 places: %r", len(bad), bad)
+        # ghostkill: a Hornoad on his body; Nettori's plasma beam on his body
+        put(x0, y0)
+        r.tick(5)
+        r.clear()
+        h = spawn_group(r, HORNOAD, 12)
+        r.hold(h, x0, y0 - 12 * 4)
+        r.health(h, 400)
+        s0 = t.read(EL + 0x1A, 8)
+        a = r.act("none", 20, (h,))
+        a["screws"] = (t.read(EL + 0x1A, 8) - s0) & 0xFF
+        res["ghostkill-hornoad"] = a
+        want(a["lowest"][h] == 0 or a["destroyed"][h] or not a["alive"][h], "ghostkill: the Hornoad on his body "
+             "lived: %r", a)
+        want(a["screws"] == 1, "ghostkill: his Screw Attack counted %d kills", a["screws"])
+        r.clear()
+        r.tick(5)
+        b = r.put(PLASMA, y0 - 12 * 4, x0, secondary=True)
+        r.hold(b, x0, y0 - 12 * 4)
+        r.tick(3)
+        a = r.act("none", 20, (b,))
+        res["ghostkill-plasma"] = a
+        want(a["alive"][b] and not a["destroyed"][b] and a["took"][b] == 0,
+             "ghostkill: the plasma beam (weak to nothing) was hurt or killed: %r", a)
+        r.clear()
+        t.keys("R")
+        t.run(3)
+        t.keys("none")
+    except Exception as ex:  # noqa: BLE001
+        want(False, "the ghost session stopped: %r", ex)
     finally:
         t.close()
     return res
@@ -296,6 +504,7 @@ def soma_swingscale(check="soma-swingscale", base=None):
             problems.append(msg % a if a else msg)
 
     res.update(session(img, out, want, base))
+    res.update(ghost_session(img, out, want, base))
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

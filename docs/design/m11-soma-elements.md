@@ -643,3 +643,147 @@ RAM: struct El +0x1B (lane R's round-5 range 0x03006D40-0x03006D5F, `m3-heroes.m
   there; keep lane C's block first, then this one. Lane C's charged-swing checks then want, on a sprite that is no boss,
   the charged figure x 3/2 (`soma_elements.swung`), and on a boss the charged figure alone.
 - Nobody has played it. The factor is the lead's to judge in play (13.5).
+
+## 16. His weapons' multi-hits, as Aria's (round 6's playtest batch)
+
+The lead (2026-11-21, `00-lead-directives.md` "the lead's notes from playing round 6's quick-batch image"): "Multi hits
+don't work with weapons (tested with Cutall), do a multihit audit". The souls' multi-hits are lanes O's and O2's.
+
+**Aria, measured** (`tools/spikes/soma-elements/multihit.py`; VERIFIED): the soma-combat lab's image, the castle's 00-03,
+one zombie held with its hurt box's middle 18 px in front of him, its HP held at 999, every other enemy of the room
+held off; each of the 59 weapons equipped and swung once (eight run again at 24 px, where an earlier pass had lost them
+to his hurt state: Gungner, Kaladbolg, Ascalon, the Katana, the Positron Rifle, Final Sword, the Tallhammer, Onikiri). The zombie's hit list (entity +0x74, kinds; +0x78, waits) takes kind 3 with the weapon
+record's +0x17 at each hit, and the next hit comes (+0x17) + 1 frames later while the box still meets the enemy:
+
+| Weapon record +0x17 | Weapons | Hits in one swing (frames from the press) |
+|---|---|---|
+| 6 | Cutall | 2 (4, 11) |
+| 6 | Vjaya | 2 (5, 12) |
+| 6 | Onikiri, Kunitsuna, Yasutsuna, Muramasa | 2 (8, 15) |
+| 6 | Tallhammer | 2 (12, 19) |
+| 6 | Gungner | 3 (7, 14, 21) |
+| 6 | Final Sword | 1 (11), and its own other entity at 47 (hit list empty: not the blade) |
+| 6 | Positron Rifle | its beam starts 38 px out: not met at 18 or 24 px |
+| 7 | Kaiser Knuckle, Mach Punch | 2 (2, 10) |
+| 7 | Valmanway (not placed on the station) | 2 (2, 10) |
+| 2 | Handgun, Silver Gun | 1 (the shot ends at the enemy) |
+| 10 | Combat Knife, Gram, Mystletain | 1 |
+| 15 | the Knife and the other swords, Rapier, Estoc, Cestus, Whip Knuckle, Poison Fist | 1 |
+| 20 | Whip Sword, Balmung, the broadswords, the other katanas, the hammers, Battle Axe, Death's Sickle | 1 |
+| 30 | the spears | 1 |
+
+The station (round 6): one hit a sprite a swing (`soma.c` `W.hitMask`), so Cutall and the rest hit once.
+
+**Built** (`soma.c`): `W.hitMask` is now "met and still waiting". Each slot a swing meets gets Aria's wait (record +0x17
++ 1) in `WWAIT` (IWRAM 0x03006FA0, 24 bytes); `swing_step` counts the met slots down on every frame of the swing, live
+box or not, and frees a slot when its wait runs out. A slot met again is not held back by the ordinary flash of the
+swing's own hit (Fusion's `ProjecileDealDamage` sets 5, 9 or 17; her projectiles do not wait for it, mf
+`ProjectileCheckHittingSprite`, read; `combat.c`'s Slime has the same rule since round 3); a longer window (bit 7, or
+over 17: lane B's bosses) still holds. Bit 31 of the mask (Zazabi's, `boss.c`) is left as it was. The gun's shot still
+ends at the first sprite (`sw_gun_hit`).
+
+**Check** `soma-swingscale` step `multihit`: Cutall, the Knife, the Katana, Gungner and Mach Punch on the held Hornoad;
+the hits come on the frames Aria's rule gives over the station's own live box, frame by frame. VERIFIED on this branch:
+Cutall 4 and 11, the Knife 5, the Katana 8, Gungner 7, 14 and 21, Mach Punch 2 and 10. These are the same frames as
+Aria's own above. Mutation `multihit` (`SOMA_MUT_WEAPON_ONCE`, one hit a swing) fails it.
+
+**Other checks changed:** `soma-souls-stats` (both bases) took the hit mask read after the swing as "the swing met
+it"; a slot now leaves the mask when its wait runs out, so it reads the mask or `WMET`. `soma-fixes-1119f` compares
+one hit's effect with Aria's frame by frame; Vjaya now hits twice (frames 5 and 12, Aria's own), and the second hit draws
+its own effect, as Aria's does, so the frames are compared up to the second hit. Its mutation `fx` still fails (run).
+
+**For lane C and the lead:** a charged swing with a multi-hit weapon hits as often as its plain swing, and lane C's
+charged multiplier applies to every hit (charge.c's `soma_chg_worth`). So a charged Cutall takes two charged hits. Fusion's
+charged shot hits once. Not changed here; for lane C.
+
+## 17. What hurts a Super Missile Geron (round 6's playtest batch)
+
+The lead (2026-11-21): "Buer damages Super Missile Gerons and it shouldn't".
+
+**Fusion** (mf `sprite_data.c`, read): the Super Missile Geron (0x78-0x7F, 90 health) is weak to super missiles, power
+bombs and the speed booster or screw attack; the Power Bomb Geron (0x80-0x87) to power bombs and the speed booster or
+screw attack; the Missile Geron (0x41-0x43) to missiles too. Among the primary sprites, only these, the Ripper, the
+Kago, the Zoro cocoon and the Powamp have no ordinary weakness (beam, charged beam, missile); among the secondaries, the
+Evir's collision part. MARS has an option to cut the Gerons' extra weaknesses (`nerf_gerons`, off in our seeds: read).
+
+**Why Buer hurt it:** since `m8-soma-mode.md` 60 his blue souls and the dive kick hurt "any sprite some weapon of
+Samus's can hurt", every weakness bit from the charged beam to the screw attack, and the Geron has three of them.
+
+**Built** (`combat.c`, `WEAK_ANY`): "some weapon of Samus's" is her ordinary weapons only, the beam, the charged beam
+and the missile. Her super missile, power bomb and screw attack or speed booster are the gates the logic counts. Each
+of those is one of his souls, and it carries the weakness itself: the 17 super-missile red souls (`red_weak`) and
+Shadow Knight (the lead's 18th, 2026-11-19: `sc_blue_box` adds the super missile's weakness while it is out);
+Mandragora's blast (the power bomb); the Giant Ghost's touch (section 18). So Buer, the other blue souls, Catoblepas's
+cloud and the dive kick no longer hurt a Super Missile or Power Bomb Geron; they still hurt a Missile Geron (a missile
+is one of her ordinary weapons) and every sprite they hurt before. A Geron they meet answers as to her beam (stun timer
+2) and hides what lies behind it from them (section 8's shield rule; INFERRED from the code, not run). Black Panther's
+touch is a blue soul's here; his dash kills on touch only what section 14 says.
+
+**Check** `soma-swingscale` step `geron`: Buer's wheels where a Super Missile Geron stands, 160 frames: its health
+stays 90 and the wheels met it 5 times (struct El +0x17); where a Missile Geron stands: 30 to 22. Mutation `geron`
+(`SOMA_MUT_GERON_ANY`, every weakness as before) fails it.
+
+**Reading, for the lead** (through the coordinating session): Fusion's speed booster also kills Gerons on touch (the
+same bit as the Ripper's). Black Panther's dash is left killing only what that bit alone hurts (the lead named Rippers).
+That includes the Kago, the Zoro cocoon and the Powamp since round 6, as her speed booster kills them. Lane P's logic may
+count it for Powamps.
+
+## 18. The Giant Ghost: Fusion's screw attack (round 6's playtest batch)
+
+The lead (2026-11-21): "Giant Ghost should break all the same blocks that Screw-Attack can, Giant Ghost also isn't
+reliably breaking blocks on contact" and "Giant Ghost should insta kill any enemy that Soma touches while it's on".
+
+**Blocks.** Fusion (mf `samus.c SamusCheckScrewSpeedboosterAffectingEnvironment`, `block.c`, read): her screw attack
+applies `CAA_SCREW_ATTACK` at her body's top corners, the side she moves to, and below her feet (the ground's speed-booster
+action while she stands). `BlockApplyClipdataAction` with it breaks the shot blocks, the bomb blocks and the Screw Attack
+blocks, and reveals the others (`BlockCheckClipdataAction`, `sBlockWeaknesses`). The ghost's twelve points
+(`m8-soma-mode.md` 26) go through `ClipdataProcess` with the same action, which calls the same
+`BlockApplyClipdataAction`, so the set of blocks was already hers. What failed was the reach, measured
+(`tools/spikes/soma-elements/ghost_blocks.py`, VERIFIED): walking into a wall of Screw Attack blocks three cells right
+of him, `soma.c`'s look-ahead stops his walk when the next frame's move would meet the wall, here with his edge 5
+sub-pixels (1.25 px) short, and the ghost's side points 1 px past his edge stay in the air. He stands at the wall for
+as long as he walks into it. From two cells, the phase of his walk put him 1 sub-pixel past the point, and it broke.
+So about half of all approaches failed. INFERRED: both of the lead's block notes are this one fault; no block that her
+screw attack breaks and the ghost's action does not was found.
+
+**Built** (`combat.c` `sc_ghost_side`, `sc_ghost_out`; `soma.c` move): while the ghost is out, the move code puts the
+Screw Attack's action at three heights a frame's move ahead of his edge (his edge + 1 px + this frame's new speed,
+before the look-ahead can put it to rest: the look-ahead's own reach, as the slide's and the dash's blocks). Its twelve
+points of round 2 are kept.
+
+**Enemies.** Fusion (mf `projectile.c`, read): her screw attack's contact loop takes every sprite that exists, is not
+hidden, does not ignore projectiles, has health and is not turning into an X (pose under 0x5B). It skips one solid for
+projectiles, and one immune to them except the SA-X boss and the Gold Zebesian. It kills on touch one weak to
+`WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK` (health 0 and the dying pose: the same kill as `ProjecileDealDamage`'s). **Built**
+(`combat.c screw_touch`, the ghost's call): that rule, so his body kills on touch every sprite her screw attack kills
+(most enemies, both Gerons, the Ripper; **Reading:** "any enemy" as her screw attack has it, so also Arachnus's body,
+which Fusion makes weak to it, and the B.O.X. 2 and Yakuza projectiles), with his kill's experience. Not built: Fusion's
+10 to the SA-X boss and her own hurt there (the mirror is lane S's); the debris effect. Black Panther's dash keeps its
+own rule (section 14).
+
+**Checks** `soma-swingscale`, second session (Sector 1's west tube room, the Giant Ghost owned, equipped and out):
+- `ghostwall`: a two-block wall three cells right of him, walked into from six places a sub-pixel apart: it broke every
+  time (frame 22; VERIFIED). Mutation `ghostwall` (`SOMA_MUT_GHOST_SHORT`, the side points of before) fails it.
+- `ghostkill`: a Hornoad (weak to the screw attack among others) on his body: killed, El +0x1A counts 1; Nettori's plasma
+  beam (weak to nothing) on his body: untouched. Mutation `ghostkill` (`SOMA_MUT_GHOST_RIPPER_ONLY`, round 5's rule)
+  fails it.
+
+RAM: `WWAIT` 0x03006FA0-0x03006FB7 and `WMET` 0x03006FB8-0x03006FBB (section 16), in the range 0x03006FA0-0x03006FBF
+the coordinating session gave lane R from `r6-ram.md`'s pool (2026-11-21); 0x03006FBC-0x03006FBF unused.
+
+## 19. State at the playtest batch's commit
+
+- Branch `claude/r6-swing-scale-20a0c4`, m1 merged at 90c1df1 (round 6 at 8f3fcbc); the batch's commit follows.
+- Run here (VERIFIED): `soma-swingscale` and `-mars-demo` PASS; its seven mutations each fail at their own steps only
+  (`build/mut-swingscale-<name>/`): `geron` (geron), `multihit` (multihit), `ghostwall` (ghostwall: 2 of 6 places),
+  `ghostkill` (ghostkill), `old` (knife, regular), `boss` (boss), `panther` (panther).
+- The checks these changes touch, 56, run together (`--jobs 6`): 53 PASS and 3 FAIL (`soma-souls-stats` on both bases
+  and `soma-fixes-1119f`: their expectations, above); with those two checks changed, all 5 run again PASS
+  (`soma-souls-yflags` with them). Among the 56: `soma-ghost`, `soma-shells`, `soma-buer`, `soma-balance`, the three
+  `soma-elements`, `soma-fixes-1119b`/`d`/`e`/`f`, `soma-souls-sk`, `-dk`, `-blue`, `soma-swing`, `soma-swing-reach`,
+  `soma-weapon-gfx`, `soma-combat`, `soma-charge` (and `-pickup`, `-keep`), `soma-panther`, `soma-levelup`, the canister
+  checks, `soma-boss-charge`, `-yakuza`, `-nettori`, `-megax`, `-serris`, `soma-sax`, `soma-lag` (each with its
+  `-mars-demo` where it has one). Not run: the rest of the suite (lane I's one suite).
+- Not done: Fusion's 10 to the SA-X from her screw attack; the ghost kill's debris effect; whether a charged multi-hit
+  swing should be charged on each hit (lane C). Questions sent to the coordinating session: Black Panther and Gerons
+  (section 17). Test images removed. Nobody has played it.

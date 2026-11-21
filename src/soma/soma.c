@@ -434,6 +434,15 @@ struct WeapState {          /* at 0x03006040 */
     u8 kills;               /* +29 sprites whose health reached 0 from a swing */
 };
 #define W (*(volatile struct WeapState *)0x03006040)
+/* Lane R, round 6's playtest batch (the lead, 2026-11-21: "Multi hits don't work with weapons (tested with Cutall), do a
+ * multihit audit"; m11-soma-elements.md 16). Aria, measured (tools/spikes/soma-elements/multihit.py, every weapon on a
+ * held zombie): one swing hits an enemy again once (the weapon's record +0x17) + 1 frames have passed since its last
+ * hit, while the box still meets it (the enemy's hit list keeps kind 3 with that wait): Cutall, Vjaya, Onikiri,
+ * Kunitsuna, Yasutsuna, Muramasa and the Tallhammer (+0x17 = 6) twice 7 frames apart, Gungner three times, Mach Punch
+ * and the Kaiser Knuckle (7) twice 8 apart; a wait of 10 or more outlasts every swing's box (once). So W.hitMask is now
+ * "met and still waiting": a slot's bit goes when its wait (here, per slot) has run out. */
+#define WWAIT ((volatile u8 *)0x03006FA0)       /* 24 bytes: frames before the swing meets that sprite slot again */
+#define WMET (*(volatile u32 *)0x03006FB8)      /* the slots whose wait ran out this swing (met again: see swing_hit) */
 
 extern const u8 sa_aria_weapons[];
 extern u32 sa_ClipdataProcess(u16 y, u16 x);
@@ -718,6 +727,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
     extern void boss_any_weapon_hit(void);
     extern void boss_not_weak(u32 slot);
     extern u32 sc_gate_behind(volatile u8 *s);
+    u32 wait = sa_aria_weapons[(u32)(W.weapon < 59 ? W.weapon : 0) * 28 + 0x17] + 1u;
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
@@ -730,7 +740,12 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if ((*(volatile u16 *)sp & (SPR_STATUS_EXISTS | SPR_STATUS_HIDDEN | SPR_STATUS_IGNORE_PROJECTILES))
             != SPR_STATUS_EXISTS)
             continue;
-        if (*(volatile u16 *)(sp + 0x14) == 0 || sp[0x2C])
+        if (*(volatile u16 *)(sp + 0x14) == 0)
+            continue;
+        /* Lane R, round 6's batch: a sprite the swing meets again (its wait ran out, WMET) is not held back by the
+         * ordinary flash of the swing's own hit (Fusion's ProjecileDealDamage sets 5, 9 or 17; Fusion's projectiles do
+         * not wait for it, mf ProjectileCheckHittingSprite, read; as combat.c's Slime); a longer window still holds */
+        if (sp[0x2C] && (!(WMET & (1u << i)) || (sp[0x2C] & 0x80) || (sp[0x2C] & 0x7F) > 17))
             continue;
         sy = *(volatile u16 *)(sp + 2);
         sx = *(volatile u16 *)(sp + 4);
@@ -779,6 +794,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             && boss_shielded((u32)i, l, r, t, b, need | 0x100 | SH_SWING | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
             continue;
         W.hitMask |= 1u << i;
+        WWAIT[i] = (u8)wait;                /* Lane R, round 6's batch: Aria's re-hit wait (above, at WWAIT) */
         touched++;
         W.lastWeak = weak;
         W.lastSlot = (u8)i;
@@ -918,6 +934,7 @@ static void swing_start(u32 stance)
     W.atk = rec[10];
     W.t = 1;
     W.hitMask = 0;
+    WMET = 0;                   /* Lane R, round 6's batch (swing_step) */
     sc_swing_begin(W.cls, stance);
     {
         /* m4 sound (sound.c): the weapon's swing sound and his voice. Lane C, round 6 (charge.c): the charged swing,
@@ -1016,6 +1033,20 @@ static void swing_step(void)
         soma_chg_swing_over();              /* lane C (charge.c): a charged swing is over */
         return;
     }
+#ifndef SOMA_MUT_WEAPON_ONCE        /* the soma-swingscale check's breakage (multihit): one hit a sprite a swing */
+    {   /* Lane R, round 6's batch (WWAIT, above): every frame of the swing, live box or not, as Aria counts its hit
+         * lists down each frame; only the slots met this swing (bits 0-23; bit 31 is Zazabi's, boss.c) */
+        u32 m = W.hitMask & 0x00FFFFFFu, i = 0;
+        while (m) {
+            if ((m & 1) && WWAIT[i] && --WWAIT[i] == 0) {
+                W.hitMask &= ~(1u << i);
+                WMET |= 1u << i;
+            }
+            m >>= 1;
+            i++;
+        }
+    }
+#endif
     if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
                *(volatile u8 *)0x03006200 == 3, solid)
         && swing_hit(WS_L, WS_R, WS_T, WS_B)) {
@@ -3001,6 +3032,18 @@ u32 soma_update(void)
 #endif
             s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? ahead : -ahead);
             sc_panther_blocks(nx >> 8, y >> 8, H, xs, S.vy < 0, S.grounded);
+        }
+        {   /* Lane R, round 6's playtest batch (combat.c sc_ghost_side; the lead, 2026-11-21: "Giant Ghost also isn't
+             * reliably breaking blocks on contact"): while the ghost is out, the Screw Attack's action a frame's move
+             * ahead of his edge (the frame's new speed, before the look-ahead below can put it to rest), so a block the
+             * look-ahead stops him short of breaks */
+            extern u32 sc_ghost_out(void);
+            extern void sc_ghost_side(s32 xs, s32 y, s32 h);
+            s32 v = S.vx ? S.vx : pv;
+            if (v && sc_ghost_out()) {
+                s32 ahead = HALF_W + 4 + ((v < 0 ? -v : v) >> 8);
+                sc_ghost_side((nx >> 8) + (v > 0 ? ahead : -ahead), y >> 8, H);
+            }
         }
         if (S.move == 2 && !HOP_ON && pv) {
             /* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): the
