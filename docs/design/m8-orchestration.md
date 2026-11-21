@@ -580,3 +580,24 @@ questions of 14.5.
   after the suite gives the same SHA-1, and lane I confirmed Kicker Skeleton from New, the charged swing at the Charge
   Core-X and CHG_MUL 3 in it). Not built: the mirror's Giant Ghost reflecting projectiles (about 1 aw, mostly lane O's
   files; `m12-sax-soma.md` 14.4), for round 7. Round 6 is merged into m1 after the lead plays.
+
+## 15. Round 6 merged; its playtest batch (2026-11-21)
+
+**Round 6 is in `m1/crossing-prototype` at 8f3fcbc** (the lead: "After I play"), with a tree identical in code to
+lane I's tested f7528a8 (258 unit tests OK, 354/354 emulator checks PASS in one run); `make samus-mode` 8bab6808
+(VERIFIED: rebuilt in the main checkout, the same SHA-1 as the image the lead played).
+
+**The playtest batch.** The lead's notes of 2026-11-21 (`00-lead-directives.md`, two entries) go to the lanes owning
+the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (the lead's rule for fixes,
+2026-11-18); lane I merges and builds the image. RAM from the pool (`r6-ram.md`, "playtest batch").
+
+| Lane | The lead's notes |
+|---|---|
+| C | Only the charged swing is charge damage: heavy weapons' swings no longer count as charged; Mega-X, its shields and the SA-X's monster take only the charged swing (Mega-X's "any weapon" rule ends); `soma_charged_strike()` the charged swing alone |
+| R | Buer must not hurt Super Missile Gerons; the weapons' multi-hits against Aria's (Cutall named); Giant Ghost breaks every block Screw Attack breaks, reliably, and kills at once any enemy he touches while it is on |
+| O | Mandragora breaks blocks and hurts only in its Power Bomb animation, once, as Fusion's; Bomber Armor as a second Mandragora (Fusion's Power Bomb picture, screen wipe, damage, every block); the pause during a Power Bomb (compare Fusion); Waiter Skeleton's curry breaks blocks it lands on after Aria's delay; Chronomage freezes every chosen sprite, the Space Pirates and their beams too; the Gladiator's behaviour and pictures; Demon Lord's shots (three?) against Aria's; the red souls' multi-hits against Aria's (the Skeleton, Nightmare named) |
+| O2 | The companions that do not appear (Creaking Skull and the familiars in the B.O.X. fight and elsewhere, Big Golem, the blue souls in the X-B.O.X. fight); the rush souls' colours; Sky Fish's and Alura Une's pictures; Headhunter and Lubicant's stats; the blue souls' multi-hits against Aria's |
+| E | The dive kick's hard fall as Aria's (none from a low height) and the Giant Bat cancelling a hard fall's end lag; the air slide by context (the lead's choice); Mandragora's throw in a one-tile gap with UP+B again, and no UP+DOWN input anywhere; Undine's water surface; Hippogryph under water only with Skula; the Giant Bat and Buer's bounce under water with Skula; the location banners' colours spoilt by a kill's effect and Hippogryph's bonk (free-slot users stand aside while a banner shows) |
+| P | Canisters broken by the slide, the dive kick, Black Panther, every blue soul and anything that does damage; the canister graphics in the Habitation Deck's animal room and Sector 4's Eastern Reservoir; the pickup texts (Giant Skeleton, Quetzalcoatl and the rest; Hippogryph's "mid-jump"); Elfin Robe's label colour; the recharge room's text centring; the logic: the dive kick for B.O.X. and X-B.O.X., Bomber Armor as a Power Bomb source, the charged swing (not a heavy weapon) before Mega-X |
+| B (new) | Arachnus's wall rumble knocks him off a ledge grab (as Samus); Buer and Mandragora do not hurt a Core-X, only the other red souls; B.O.X. and X-B.O.X.: a wider opening from above, ten dive kicks kill each (a boss-only figure), a charged swing of an overhead weapon hits them; Yakuza's slam does damage and does not regrab him at once (compare Fusion's throw and invincibility); Ridley's grab softlock |
+| I | The merges, one suite, `make samus-mode`, the image sent to the lead zipped |
