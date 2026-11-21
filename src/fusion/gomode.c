@@ -12,4 +12,7 @@
  * the MARS demo base's seed, VERIFIED 0 in its ROM). The pointers are literal-pool words (patches.json
  * fusion-mars-req-metroids-*), the same bytes on the bare and the seeded MARS base. */
 
+#if AOF_SAMUS_MODE   /* (lane I, at the merge: only in the playtest images, the only ones that take the patches, so
+                      * that every other image, the vanilla-based demo among them, stays byte for byte as before) */
 const unsigned char fusion_required_metroids_none = 0;
+#endif
