@@ -787,7 +787,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
         {
             extern u32 soma_chg_worth(u32 d);
-            dmg = soma_chg_worth(dmg);      /* Lane C, round 6 (charge.c): a charged swing's worth times Fusion's 5 */
+            dmg = soma_chg_worth(dmg);      /* Lane C, round 6 (charge.c): a charged swing's worth times 3 (the lead) */
         }
         /* Lane R, round 6 (numbers.h SOMA_SWING_NUM, m11-soma-elements.md 13): his weapon's hit scaled up on a sprite
          * that is no boss, before the remainder (which stays in SOMA_DMG_OUT_K's unit, as his souls' hits use it) */

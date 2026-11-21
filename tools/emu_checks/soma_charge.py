@@ -1,8 +1,10 @@
 """Lane C, round 6: Soma's charged swing (docs/design/m13-charged-swing.md; src/soma/charge.c; the lead, 2026-11-20:
 "Same charge time as Fusion / Same multiplier as Fusion / No MP cost / Works in air and crouched, as Fusion / Try
-Fusion charge glow and sound / Use variant B1 on next playtest").
+Fusion charge glow and sound / Use variant B1 on next playtest"; after round 6: "Let's go with 3x on all").
 
-Every figure Soma is judged by is measured in the same run on Samus (session Y), not taken from the unit:
+Every figure Soma is judged by is measured in the same run on Samus (session Y), not taken from the unit, except the
+multiplier: the lead set it to 3 (00-lead-directives.md, 2026-11-20, "round 6's questions answered; a quick batch"),
+so Y still measures Fusion's (and wants it whole) but his hits are judged against LEAD_MULT, 3:
 
 soma-charge  vanilla base. Two tracer sessions, each under a minute.
   Y  the yardstick, `make demo`'s image (the spike tools/spikes/charged-swing/samus_charge.py made a check): New as
@@ -26,8 +28,8 @@ soma-charge  vanilla base. Two tracer sessions, each under a minute.
                body's palette is either the hurt flash (his invincibility is held) or the glow: each colour of his
                uncharged palette blended towards charge.c's colour by the strength of the step her counter gives
                ((count - 64) >> 2: 8, 17, 21, 17), all four steps seen, none before full (pictures glow-<frame>.png); the frame B is let go a
-               swing starts (the charged one, standing), and the Hornoad takes the rule's figure times Y's
-               multiplier, over the scale.
+               swing starts (the charged one, standing), and the Hornoad takes the rule's figure times the lead's
+               3 (then lane R's scale of his swings), over the scale.
        air     the same held 40 px above the floor (in the air every frame): an air swing, then the charged air swing
                (the attack state's air kind), its figure times the multiplier.
        crouch  the same with DOWN held throughout: the crouched charged swing and its figure.
@@ -53,7 +55,7 @@ soma-charge-keep  `make demo`'s image: New as SOMA in the castle, to 00-04 and d
 
 Mutations (SOMA_CHARGE_MUTATE), each a build define that must make its step fail:
   time      SOMA_CHG_MUT_TIME       full at 60                        stand, air, crouch (the count, the frames)
-  mul       SOMA_CHG_MUT_MUL        the multiplier 1                  stand, air, crouch, pirate, heavy
+  mul       SOMA_CHG_MUT_MUL        the multiplier 1, not 3           stand, air, crouch, pirate, heavy
   noair     SOMA_CHG_MUT_NO_AIR     no count in the air               air
   nocrouch  SOMA_CHG_MUT_NO_CROUCH  no count crouched                 crouch
   noglow    SOMA_CHG_MUT_NO_GLOW    no glow                           stand
@@ -104,8 +106,9 @@ SOMA_GROUNDED = 0x03006002
 DG_ST8 = 0x0203F2F0 + 0x0F               # src/aria/doppel.c struct Dg +0xF
 GLOW_TO, STEPS = (31, 16, 17), (8, 17, 21, 17)   # charge.c GLOW_TO and the steps (the fit, m13 4)
 HOLD, EARLY = 100, 40
+LEAD_MULT = 3                            # the lead, 2026-11-20: "Let's go with 3x on all" (Fusion's, measured in Y: 5)
 # Lane R, round 6 (claude/r6-swing-scale-20a0c4): its scale of his swings on a sprite that is no boss, applied in
-# swing_hit after the charged swing's x5 and before the remainder; soma_elements.swung on its branch, x1 without it.
+# swing_hit after the charged swing's x3 and before the remainder; soma_elements.swung on its branch, x1 without it.
 swung = getattr(E, "swung", lambda d: d)
 Y_DIST = 24                              # px from Samus to the Hornoad (her shots end a little further on)
 PT_FLARE = 15                            # PROJ_TYPE_FLARE: the charged shot's muzzle flare
@@ -313,8 +316,8 @@ def judge_charge(want, tag, rows, hits, y, worth_rule, mult, held, kind):
     h = ch_hits[0]
     d = worth_rule(h["worth"])
     exp = swung(d * mult) // K                  # (every sprite here is no boss: lane R's scale applies)
-    want(h["took"] == exp and h["on"], "%s: the charged swing took %d, the rule's %d times Fusion's %d over %d is "
-         "%d (%r)", tag, h["took"], d, mult, K, exp, h)
+    want(h["took"] == exp and h["on"], "%s: the charged swing took %d, the rule's %d times the lead's %d (and lane "
+         "R's scale) over %d is %d (%r)", tag, h["took"], d, mult, K, exp, h)
 
 
 def soma_session(img, base, out, want, y, res):
@@ -323,7 +326,7 @@ def soma_session(img, base, out, want, y, res):
     r = Rig(p, base, want, out)
     r.res = res                                 # (strike() files each step's facts there)
     r.check = os.path.basename(out)
-    mult = int(y.get("mult") or 5)
+    mult = LEAD_MULT
     try:
         p.new()
         p.wait_aria()

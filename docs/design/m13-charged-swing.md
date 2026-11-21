@@ -8,6 +8,14 @@ options were `m8-orchestration.md` 14.2):
 > Same charge time as Fusion / Same multiplier as Fusion / No MP cost / Works in air and crouched, as Fusion / Try
 > Fusion charge glow and sound / Use variant B1 on next playtest
 
+and after round 6's integration, asked about the multiplier (`00-lead-directives.md`, "round 6's questions answered; a
+quick batch before the next playtest", 5c35179):
+
+> Let's go with 3x on all
+
+So the charged swing is **x3** (not Fusion's x5) against every sprite, bosses included, and for every weapon class,
+heavy weapons included (section 5).
+
 Code: `src/soma/charge.c` (new), hooks in `soma.c`, `soma_gfx.c`, `sound.c`, `pickups.c`, and the castle's
 `src/aria/doppel.c`; the generator's new kind in `tools/soma_pickups.py`. Checks: `tools/emu_checks/soma_charge.py`.
 Spikes: `tools/spikes/charged-swing/samus_charge.py` (Fusion measured), `glow_fit.py` (the glow's colour).
@@ -15,14 +23,14 @@ Spikes: `tools/spikes/charged-swing/samus_charge.py` (Fusion measured), `glow_fi
 ## 1. What is built, in short
 
 - Holding B charges, at Fusion's own count; letting go with a full charge swings once more, as Fusion's charged beam:
-  the charged beam's weakness and **five times** the swing's worth. Any weapon; standing, in the air and crouched; no
-  MP.
+  the charged beam's weakness and **three times** the swing's worth (the lead's x3; Fusion's own is x5). Any weapon;
+  standing, in the air and crouched; no MP.
 - A press of B still swings at once, as before. The same press starts the count.
 - Fusion's charging sound, charged sound and charged shot's sound play on him at Fusion's frames; Fusion's glow is
   on him at Fusion's times (a fit of her palettes onto his, 4).
 - **B1:** he has it only once he holds it: the Charge Core-X's spot gives "Charged Swing" in place of Vjaya, in
   the seed (`seeds/soma-pickups.json`), so in the next playtest image. The logic is lane P's (6).
-- For lane S: `soma_charged_strike()`. For lane R: the multiplier is 5 (7).
+- For lane S: `soma_charged_strike()`. For lane R: the multiplier is 3 (7).
 
 ## 2. Measured first: Fusion's charge beam on Samus
 
@@ -112,13 +120,13 @@ changed.
 - `soma.c` `soma_charged_strike()`: the swing running counts as Fusion's charged beam when it is the charged swing or
   any heavy weapon's swing (Aria's class 1, as before). `swing_hit` takes `WEAK_CHARGE | WEAK_BEAM` then, `WEAK_BEAM`
   otherwise: a sprite weak to the charged beam alone (a Space Pirate) takes the charged swing of any weapon.
-- **The multiplier, 5** (Fusion's 10 against 2 a part, 2): the swing's worth after the elements (lane R's rule) is
-  multiplied by 5 before the scale (`numbers.h` `SOMA_DMG_OUT_K`, a boss's `boss_k`) and the remainder carried, so the
-  charged hit is five times the ordinary one with no rounding lost. VERIFIED: `soma-charge`, Durandal on a Hornoad in
-  Sector 1 (weak to Slash): ordinary 25, charged 125; on a Space Pirate: ordinary nothing, charged 100.
-- **Heavy weapons stay as built:** their ordinary swing is a charged beam at its own worth, as before. **Reading:** a
-  heavy weapon's charged swing is five times its worth too ("works with any weapon"; VERIFIED: Claimh Solais charged,
-  125).
+- **The multiplier, 3** (the lead, 2026-11-20: "Let's go with 3x on all"; built first as Fusion's 5, its 10 against 2
+  a part, 2): the swing's worth after the elements (lane R's rule) is multiplied by 3 before lane R's scale of his
+  swings on a sprite that is no boss and before the scale (`numbers.h` `SOMA_DMG_OUT_K`, a boss's `boss_k`), the
+  remainder carried, so the charged hit is three times the ordinary one with no rounding lost. Every sprite, bosses
+  included. Figures: section 9.
+- **Heavy weapons stay as built:** their ordinary swing is a charged beam at its own worth, as before; their charged
+  swing is three times it, as every weapon's (the lead: "on all").
 - Mega-X's "any weapon is a charged beam" and the SA-X's Soma's rules are unchanged.
 - The muzzle flare's extra (2) is not added: it is a second projectile of hers, not a factor.
 
@@ -149,15 +157,15 @@ changed.
 
 - **Lane S** (the SA-X's monster, hurt only by charged strikes): `u32 soma_charged_strike(void)` in `soma.c`, 1 while
   his swing running is a charged one (the charged swing or a heavy weapon's), else 0. Its souls are never charged.
-- **Lane R** (his swings scaled up a little): the charged swing multiplies the worth after the elements by 5 before
-  the scale, so a lower divisor for swings scales the charged swing too.
+- **Lane R** (his swings scaled up a little): the charged swing multiplies the worth after the elements by 3; lane R's
+  x3/2 on a sprite that is no boss comes after it (agreed), then the remainder and the scale.
 - **Lane I:** rows below for `m3-heroes.md` 6; the new checks' rows are in `tools/README.md`.
 
 ## 8. RAM, patch sites, symbols, tiles
 
 | What | Where | Use |
 |---|---|---|
-| IWRAM 0x03006E60-0x03006E75 | `charge.c` `struct Chg` | lane C's round-6 range (`r6-ram.md`): +0 the count, +1 a let-go waiting, +2 the swing running is charged, +3 the charged sound's count, +4 this frame's press is the let-go's, +5 he holds it, +6..+0xB counters, +0xC u16 the last charged worth, +0xE u16 times 5, +0x10..+0x12 sounds started, +0x13 withheld frames, +0x14 the count at the last let-go, +0x15 the last charged stance. 0x03006E76-0x03006E7F unused |
+| IWRAM 0x03006E60-0x03006E75 | `charge.c` `struct Chg` | lane C's round-6 range (`r6-ram.md`): +0 the count, +1 a let-go waiting, +2 the swing running is charged, +3 the charged sound's count, +4 this frame's press is the let-go's, +5 he holds it, +6..+0xB counters, +0xC u16 the last charged worth, +0xE u16 times 3, +0x10..+0x12 sounds started, +0x13 withheld frames, +0x14 the count at the last let-go, +0x15 the last charged stance. 0x03006E76-0x03006E7F unused |
 | EWRAM 0x0203F2FF | `src/aria/doppel.c` `struct Dg` +0xF | the record's status byte +8 as the castle's boot read it (was the struct's padding) |
 | His record +0x1A8 | status byte +8, bit 0 | he holds the charged swing |
 | `sa_SoundStop` 0x08002738 | `src/soma/symbols.txt` | mf `SoundStop`; the same bytes on vanilla and MARS (the Samus unit guards and gates the whole function) |
@@ -169,22 +177,25 @@ his other effects do.
 
 | Check | Steps | Mutation (`SOMA_CHARGE_MUTATE`) that fails it |
 |---|---|---|
-| `soma-charge`, `soma-charge-mars-demo` | Y: Samus measured (the count, the sounds' frames, the glow's steps, the multiplier); S: locked, stand, air, crouch, early, pirate, heavy (`tools/emu_checks/soma_charge.py`'s docstring) | `time` (full at 60), `mul` (x1), `noair`, `nocrouch`, `noglow`, `nosound`, `always` (no item needed), `plain` (the charged swing a plain beam) |
+| `soma-charge`, `soma-charge-mars-demo` | Y: Samus measured (the count, the sounds' frames, the glow's steps, Fusion's multiplier, recorded; his hits are judged against the lead's 3); S: locked, stand, air, crouch, early, pirate, heavy (`tools/emu_checks/soma_charge.py`'s docstring) | `time` (full at 60), `mul` (x1), `noair`, `nocrouch`, `noglow`, `nosound`, `always` (no item needed), `plain` (the charged swing a plain beam) |
 | `soma-charge-pickup` | the Charge Core-X gives it (bare MARS base, a copy of the seed with B1's row); before nothing, after a full charge on the 64th frame and one swing | `nogive`, `always` |
 | `soma-charge-keep` | station, castle, station: his record keeps it through the castle | `keep` (`ARIA_MUT_CHG_NO_KEEP`) |
 
-Results (VERIFIED, 2026-11-20, this branch): `soma-charge`, `soma-charge-mars-demo`, `soma-charge-pickup` and
-`soma-charge-keep` PASS; Y measured on both bases: full on frame 63 (the 64th held), 0xE1 at 15, 0xE2 at 64, 80, 96,
-0xED at 100 (let go at 100), a part 2 uncharged and 10 charged (x5). Each mutation, run once, FAILs at its step:
-`time` (his count, sounds and glow off Samus's frames), `mul` (25 where 125 was due), `noair` and `nocrouch` (no count,
-no charged swing), `noglow` (no glow step seen), `nosound` (no sound; `early` too), `always` (`locked` counts and
-swings; `soma-charge-pickup`'s before too), `plain` (the pirate takes nothing from the charged swing), `nogive` (no
-bit, nothing on the chip, no charge after), `keep` (the castle's copy 0, his record back on the station without it).
-The full suite (`make test JOBS=6`) at the commit: 243 unit tests OK, 341 emulator checks PASS (337 before, these
-4 new), none failed or skipped; `save-ownership` and `crossing-progress` among them, and `soma-pickups-major` on the
-new seed (its Charge Core-X now gives status byte +8 bit 0 and the box "Charged Swing"). `make samus-mode` SHA-1
-d2e09e6356be8bb223919be070d23d730c137598, `make demo` 1f928f230422d79715556fe4462bae5d7cf81dc0 (VERIFIED, built at
-the commit).
+Results (VERIFIED, 2026-11-20, this branch on lane I's round-6 head 5a47e4d, after the lead's x3): `soma-charge`,
+`soma-charge-mars-demo`, `soma-charge-pickup` and `soma-charge-keep` PASS. Y measured on both bases: full on frame 63
+(the 64th held), 0xE1 at 15, 0xE2 at 64, 80, 96, 0xED at 100 (let go at 100), a part 2 uncharged and 10 charged
+(Fusion's x5, recorded). His hits with ATK 200 (lane R's x3/2 on a sprite that is no boss included): Durandal on a
+Hornoad in Sector 1 (weak to Slash, 250) ordinary 37, charged 112 (250 x 3 x 3/2 / 10), standing, in the air and
+crouched alike; on a Space Pirate ordinary nothing, charged 90; Claimh Solais charged on the Hornoad 112. Each mutation,
+run once, FAILs at its step: `time` (his count, sounds and glow off Samus's frames), `mul` (37 where 112 was due),
+`noair` and `nocrouch` (no count, no charged swing), `noglow` (no glow step seen), `nosound` (no sound; `early` too),
+`always` (`locked` counts and swings; `soma-charge-pickup`'s before too), `plain` (the pirate takes nothing from the
+charged swing), `nogive` (no bit, nothing on the chip), `keep` (the castle's copy 0, his record back on the station
+without it). The x3 is applied before any boss test (read: `soma_chg_worth` in `swing_hit`), so bosses take it too; no
+boss is struck in these checks.
+
+The first build (x5, 1ffa181): the full suite then, 243 unit tests OK and 341 emulator checks PASS. After the x3 only
+lane C's checks were run (the coordinating session's quick batch: lane I runs one suite for it).
 
 ## 10. Pictures
 
@@ -197,5 +208,4 @@ the lead.
 
 - The glow and the sounds are a first try, judged by the checks against Fusion's frames, not by eye or ear (4).
 - Fusion's charging particle and the muzzle flare are not built (4).
-- **Reading:** a heavy weapon's charged swing is x5 of its own worth, like any weapon's (5).
 - Where Vjaya goes once the Charge Core-X gives the charged swing is lane P's or the lead's (6).
