@@ -39,11 +39,19 @@ Round 6's playtest batch (the lead, 2026-11-21; m11-soma-elements.md 16-18), the
              the frames Aria's rule gives for the station's own live box (the first frame the box meets it, then once
              the weapon's record +0x17 + 1 frames have passed while it still does; measured in Aria,
              tools/spikes/soma-elements/multihit.py); Cutall hits at least twice, 7 frames apart.
+Round 6's second small batch (the lead, 2026-11-21: "Charged multi hits: Only the first hit", "Black Panther: Not
+kill Gerons"; m11-soma-elements.md 20), the same session:
+  chargedmulti  his charged swing (owned; B held 100 frames, then let go) with Cutall at ATK 200 on the Hornoad: two
+             hits, the first charged (Aria's figure after the elements x 3, lane C's, then the scale), the second the
+             swing's ordinary worth with the first's remainder.
+  panthergeron  Black Panther's dash into a Super Missile Geron 40 px ahead (solid to him, as to Samus; his place not
+             held): he reaches it and it lives, its health kept, and the dash counts no kill.
 A second session in Sector 1's west tube room (the Giant Ghost owned and equipped, as soma-ghost):
   ghostwall  a wall of two Screw Attack blocks three cells right of him, walked into with the ghost out from six
              starting places a sub-pixel apart (every phase of his walk against the wall): it breaks every time.
   ghostkill  a Hornoad on his body with the ghost out: killed (El +0x1A); Nettori's plasma beam (weak to nothing) on
              his body: left alone.
+  ghostgeron a Super Missile Geron 40 px ahead, walked into with the ghost out: killed (her screw attack's rule).
 soma-swingscale-mars-demo: the same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_SWINGSCALE_MUTATE; each a define of the unit and must make its steps fail):
@@ -53,7 +61,10 @@ Mutations (SOMA_SWINGSCALE_MUTATE; each a define of the unit and must make its s
   geron    SOMA_MUT_GERON_ANY: the blue souls hurt what any of her weapons hurts, as before (geron).
   multihit SOMA_MUT_WEAPON_ONCE: one hit a sprite a swing, as before (multihit).
   ghostwall SOMA_MUT_GHOST_SHORT: the ghost's side points 1 px past his edge only, as before (ghostwall).
-  ghostkill SOMA_MUT_GHOST_RIPPER_ONLY: the ghost kills only what her screw attack alone hurts, as before (ghostkill).
+  ghostkill SOMA_MUT_GHOST_RIPPER_ONLY: the ghost kills only what her screw attack alone hurts, as before (ghostkill,
+           ghostgeron).
+  chargedmulti SOMA_MUT_CHG_EVERY_HIT: every hit of a charged swing charged (chargedmulti).
+  panthergeron SOMA_MUT_PANTHER_ANY: Black Panther's dash kills what the ghost kills (panthergeron).
 Emulator only (mGBA 0.10.5 with its HLE BIOS, through tools/sram_trace.py).
 """
 import json
@@ -72,7 +83,9 @@ BLUE_PANTHER = 3                                    # combat.c SOUL_BLACK_PANTHE
 BOSS_K = E.NUM["BOSS_DMG_OUT_K"]
 MUTS = {"old": "SOMA_MUT_SWING_OLD", "boss": "SOMA_MUT_SWING_BOSS", "panther": "SOMA_MUT_PANTHER_NO_RIPPER",
         "geron": "SOMA_MUT_GERON_ANY", "multihit": "SOMA_MUT_WEAPON_ONCE", "ghostwall": "SOMA_MUT_GHOST_SHORT",
-        "ghostkill": "SOMA_MUT_GHOST_RIPPER_ONLY"}
+        "ghostkill": "SOMA_MUT_GHOST_RIPPER_ONLY", "chargedmulti": "SOMA_MUT_CHG_EVERY_HIT",
+        "panthergeron": "SOMA_MUT_PANTHER_ANY"}
+from ._charged import REC_CHG, LEAD_MULT  # noqa: E402  (lane C: his record's charged-swing bit; the lead's x3)
 GERON_SUPER, GERON_MISSILE, PLASMA = 0x78, 0x41, 0x53
 BLUE_BUER, BLUE_GHOST = 4, 6
 W_CUTALL, W_KATANA, W_GUNGNER, W_MACH = 42, 28, 48, 52
@@ -221,9 +234,11 @@ def dash_into(r, slot, frames=24):
     d0, s0 = t.read(EL + 0x1B, 8), t.read(EL + 0x1A, 8)
     h0 = t.read(b + 0x14, 16)
     low, gone, dying = h0, False, False
+    log = []
     t.keys("R+RIGHT")
     for _ in range(frames):
         r.tick()
+        log.append((t.read(0x0300125A, 16), t.read(0x0300638C, 8), t.read(b + 0x14, 16), t.read(0x03006000 + 3, 8)))
         if not t.read(b, 16) & 1:
             gone = True
         else:
@@ -233,7 +248,34 @@ def dash_into(r, slot, frames=24):
     r.tick(10)
     return {"h0": h0, "lowest": low, "gone": gone, "destroyed": dying,
             "dashed": (t.read(EL + 0x1B, 8) - d0) & 0xFF, "screws": (t.read(EL + 0x1A, 8) - s0) & 0xFF,
-            "panther_dash": t.read(0x0300638C, 8)}
+            "panther_dash": t.read(0x0300638C, 8), "log": log[:12]}
+
+
+def run_into(r, slot, keys, frames=60):
+    """keys held (his place NOT held: he runs into the sprite, which stays where it is held): the slot's lowest health,
+    whether it ended, the dash's and the Screw Attack's kills, his x per frame."""
+    t = r.t
+    b = SPRITES + slot * 0x38
+    d0, s0 = t.read(EL + 0x1B, 8), t.read(EL + 0x1A, 8)
+    h0 = t.read(b + 0x14, 16)
+    low, gone, dying, xs = h0, False, False, []
+    t.keys(keys)
+    for _ in range(frames):
+        for i, (x, y, flip, draw) in r.held.items():
+            if t.read(SPRITES + i * 0x38, 16) & 1:
+                t.write(SPRITES + i * 0x38 + 4, 16, x & 0xFFFF)
+                t.write(SPRITES + i * 0x38 + 2, 16, y & 0xFFFF)
+        r.hold_him(False)
+        t.run(1)
+        xs.append(t.read(0x0300125A, 16))
+        if not t.read(b, 16) & 1:
+            gone = True
+        else:
+            low = min(low, t.read(b + 0x14, 16))
+            dying = dying or bool(t.read(b + 0x34, 8) & 0x10)
+    t.keys("none")
+    return {"h0": h0, "lowest": low, "gone": gone, "destroyed": dying, "dashed": (t.read(EL + 0x1B, 8) - d0) & 0xFF,
+            "screws": (t.read(EL + 0x1A, 8) - s0) & 0xFF, "x": xs[::6], "box": r.spr(slot)["box"]}
 
 
 def step_panther(r, res):
@@ -374,7 +416,8 @@ def session(img, out, want, base):
         res["scale"] = [E.NUM["SOMA_SWING_NUM"], E.NUM["SOMA_SWING_DEN"]]
         want(E.NUM["SOMA_SWING_NUM"] > E.NUM["SOMA_SWING_DEN"], "numbers.h's swing scale %r is not a raise",
              res["scale"])
-        for st in (step_knife, step_regular, step_boss, step_spear, step_panther, step_geron, step_multihit):
+        for st in (step_knife, step_regular, step_boss, step_spear, step_panther, step_geron, step_multihit,
+                   step_chargedmulti, step_panthergeron):
             try:
                 st(r, res)
             except Exception as ex:  # noqa: BLE001
@@ -385,6 +428,68 @@ def session(img, out, want, base):
     finally:
         t.close()
     return res
+
+
+def step_chargedmulti(r, res):
+    """A charged swing of Cutall (two hits, Aria's re-hit wait): the first hit charged, the second the ordinary worth."""
+    t = r.t
+    r.turn(True)
+    r.weapon(W_CUTALL)
+    h = hornoad(r)
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+    t.write(BAL, 16, 200)
+    held = 100
+    rows = []
+    t.keys("B")
+    for f in range(held + 40):
+        if f == held:
+            t.keys("none")
+        if f < held:
+            r.health(h, 400)
+            t.write(W_FRAC + h, 8, 0)
+        r.tick()
+        rows.append({"f": f, "hp": r.spr(h)["hp"], "worth": t.read(W_ATK, 8), "frac": t.read(W_FRAC + h, 8)})
+    t.keys("none")
+    t.write(REC_CHG, 8, t.read(REC_CHG, 8) & ~1)
+    after = rows[held - 1:]
+    hits = [{"f": x["f"], "took": p["hp"] - x["hp"], "frac": x["frac"], "worth": x["worth"]}
+            for p, x in zip(after, after[1:]) if x["hp"] < p["hp"]]
+    res["chargedmulti"] = {"hits": hits}
+    r.want(len(hits) == 2, "chargedmulti: the charged Cutall hit %d times, Aria's swing twice: %r", len(hits), hits)
+    if len(hits) != 2:
+        return
+    w, rs = E.table(t.read(AREA, 8), HORNOAD)
+    d = E.rule(hits[0]["worth"], r.A.weapon_el(W_CUTALL), w, rs)[0]
+    first = E.swung(d * LEAD_MULT)
+    second = E.swung(d) + first % K
+    want = [first // K, second // K]
+    res["chargedmulti"]["want"] = want
+    r.want([x["took"] for x in hits] == want, "chargedmulti: the hits took %r, the first charged and the second "
+           "ordinary give %r (Aria's figure %d after the elements)", [x["took"] for x in hits], want, d)
+    r.tick(30)
+    r.clear()
+
+
+def step_panthergeron(r, res):
+    """Black Panther's dash into a Super Missile Geron: it lives (the lead: "Black Panther: Not kill Gerons")."""
+    r.turn(True)
+    r.clear()
+    x, y = r.here
+    panther_on(r, True)
+    g = spawn_group(r, GERON_SUPER, 10)
+    hp0 = r.spr(g)["hp"]
+    # 40 px ahead, its 24 px tall box standing on his floor: he dashes into it (it is solid to him, as to Samus)
+    r.hold(g, fx(r, 40 * 4), y - 12 * 4)
+    r.tick(3)
+    a = run_into(r, g, "R+RIGHT")
+    a["hp0"] = hp0
+    res["panthergeron"] = a
+    r.want(max(a["x"]) > x + 16 * 4, "panthergeron: he did not dash up to the Geron: %r", a)
+    r.want(not a["gone"] and not a["destroyed"] and a["lowest"] == hp0 and a["dashed"] == 0,
+           "panthergeron: the dash hurt or killed the Super Missile Geron: %r", a)
+    panther_on(r, False)
+    r.clear()
+    r.tick(10)                                      # (his place back, held)
 
 
 def ghost_session(img, out, want, base):
@@ -475,6 +580,19 @@ def ghost_session(img, out, want, base):
         res["ghostkill-plasma"] = a
         want(a["alive"][b] and not a["destroyed"][b] and a["took"][b] == 0,
              "ghostkill: the plasma beam (weak to nothing) was hurt or killed: %r", a)
+        r.clear()
+        # ghostgeron: a Super Missile Geron 40 px ahead (solid to him, as to Samus), walked into with the ghost out:
+        # her screw attack kills it on touch (the lead: "Giant ghost kills: Correct")
+        put(x0, y0)
+        r.tick(5)
+        g = spawn_group(r, GERON_SUPER, 10)
+        r.hold(g, x0 + 40 * 4, y0 - 12 * 4)
+        r.tick(3)
+        a = run_into(r, g, "RIGHT")
+        res["ghostgeron"] = a
+        want(a["lowest"] == 0 or a["destroyed"] or a["gone"], "ghostgeron: walked into with the ghost out, the Super "
+             "Missile Geron lived: %r", a)
+        want(a["screws"] == 1, "ghostgeron: his Screw Attack counted %d kills", a["screws"])
         r.clear()
         t.keys("R")
         t.run(3)

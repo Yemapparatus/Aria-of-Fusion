@@ -727,6 +727,7 @@ stays 90 and the wheels met it 5 times (struct El +0x17); where a Missile Geron 
 same bit as the Ripper's). Black Panther's dash is left killing only what that bit alone hurts (the lead named Rippers).
 That includes the Kago, the Zoro cocoon and the Powamp since round 6, as her speed booster kills them. Lane P's logic may
 count it for Powamps.
+**Answered** (the lead, 2026-11-21: "Black Panther: Not kill Gerons"): as built; a check step holds it (section 20).
 
 ## 18. The Giant Ghost: Fusion's screw attack (round 6's playtest batch)
 
@@ -756,8 +757,9 @@ hidden, does not ignore projectiles, has health and is not turning into an X (po
 projectiles, and one immune to them except the SA-X boss and the Gold Zebesian. It kills on touch one weak to
 `WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK` (health 0 and the dying pose: the same kill as `ProjecileDealDamage`'s). **Built**
 (`combat.c screw_touch`, the ghost's call): that rule, so his body kills on touch every sprite her screw attack kills
-(most enemies, both Gerons, the Ripper; **Reading:** "any enemy" as her screw attack has it, so also Arachnus's body,
-which Fusion makes weak to it, and the B.O.X. 2 and Yakuza projectiles), with his kill's experience. Not built: Fusion's
+(most enemies, both Gerons, the Ripper; "any enemy" as her screw attack has it, so also Arachnus's body, which Fusion
+makes weak to it, and the B.O.X. 2 and Yakuza projectiles: **confirmed** by the lead, 2026-11-21, "Giant ghost kills:
+Correct"), with his kill's experience. Not built: Fusion's
 10 to the SA-X boss and her own hurt there (the mirror is lane S's); the debris effect. Black Panther's dash keeps its
 own rule (section 14).
 
@@ -769,7 +771,8 @@ own rule (section 14).
   fails it.
 
 RAM: `WWAIT` 0x03006FA0-0x03006FB7 and `WMET` 0x03006FB8-0x03006FBB (section 16), in the range 0x03006FA0-0x03006FBF
-the coordinating session gave lane R from `r6-ram.md`'s pool (2026-11-21); 0x03006FBC-0x03006FBF unused.
+the coordinating session gave lane R from `r6-ram.md`'s pool (2026-11-21); `WREHIT` 0x03006FBC (section 20);
+0x03006FBD-0x03006FBF unused.
 
 ## 19. State at the playtest batch's commit
 
@@ -787,3 +790,39 @@ the coordinating session gave lane R from `r6-ram.md`'s pool (2026-11-21); 0x030
 - Not done: Fusion's 10 to the SA-X from her screw attack; the ghost kill's debris effect; whether a charged multi-hit
   swing should be charged on each hit (lane C). Questions sent to the coordinating session: Black Panther and Gerons
   (section 17). Test images removed. Nobody has played it.
+
+## 20. The second small batch (the lead's answers of 2026-11-21)
+
+The lead (`00-lead-directives.md`, "the playtest batch's questions answered"): "Charged multi hits: Only the first
+hit", "Black Panther: Not kill Gerons", "Giant ghost kills: Correct". Lane I's 683ab2d and m1's defa4f9 merged here
+first.
+
+**A charged swing of a multi-hit weapon is charged on its first hit only** (`soma.c`). While `swing_hit` tests a slot
+it meets again (its `WMET` bit, section 16), `WREHIT` (IWRAM 0x03006FBC) is set and lane C's `soma_charged_strike()`
+answers 0. So a re-hit is the swing's ordinary one: its worth (lane C's x3 by `soma_chg_worth` on the first hit
+alone), and **Reading:** its weakness too. The swing's need is now computed per slot, a plain beam on a re-hit; lane B's
+B.O.X. opening (`soma_charged_overhead`) and lane S's SA-X monster rule (`mirror_sax_swing`) ask the same function.
+So a charge-only sprite (Mega-X and its shields, the SA-X's monster) takes the first hit and not the re-hits, as
+Fusion's charged shot hits once. Proposed to lane C (2026-11-21), and built here; no answer from lane C by the commit.
+- **Check** `soma-swingscale` step `chargedmulti`: the charged swing owned (lane C's record bit), B held 100 frames
+  and let go, Cutall at ATK 200 on the Hornoad. Two hits, 4 and 11 frames after the let-go: 112 (250 after the elements
+  x 3 x 3/2 = 1,125, 5 carried) and 38 (375 + 5), VERIFIED. Mutation `chargedmulti` (`SOMA_MUT_CHG_EVERY_HIT`) gives
+  112 and 113 and fails it.
+
+**Black Panther's dash does not kill Gerons** (as built, section 17). **Check** step `panthergeron`: a Super Missile
+Geron 40 px ahead (solid to him, as to Samus), his place not held, R and RIGHT: he dashes up to it and it keeps its 90,
+the dash counting no kill. Mutation `panthergeron` (`SOMA_MUT_PANTHER_ANY`, the ghost's rule for the dash) kills it on
+the dash's touch and fails the step (and `pantherhornoad`), VERIFIED. A first form of the step put the Geron on his
+body: there Fusion's solid-sprite collision holds him in another state and he never dashes (his move byte 16), so it
+could not fail; the step was rewritten as a run into it.
+
+**The Giant Ghost's kills, confirmed.** Section 18's claim that his touch kills a Geron had not been run, and now has:
+step `ghostgeron` (the tube room, a Super Missile Geron 40 px ahead, walked into with the ghost out): killed, his Screw
+Attack counting 1, VERIFIED. The ghost's box (7 px either side) reaches past his body (6 px), which Fusion's
+solid-sprite push keeps out of the Geron. Mutation `ghostkill` now fails `ghostgeron` as well.
+
+**Checks run** (this batch's code; VERIFIED): `soma-swingscale` and `-mars-demo` PASS; mutations `chargedmulti`,
+`panthergeron`, `ghostkill` fail at their steps. The 39 checks this touches (`soma-charge` and its three others,
+`soma-sax`, `soma-sax-souls`, `soma-fixes-1119c`, every `soma-boss-*`, `soma-souls-stats`, `soma-swing`,
+`soma-weapon-gfx`, `soma-lag`, `soma-panther`, `soma-shells`, the `soma-elements` checks and `soma-balance`, each with its
+`-mars-demo` where it has one): all PASS (`--jobs 6`). Not run: the rest of the suite (lane I's). Test images removed.

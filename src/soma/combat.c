@@ -2470,7 +2470,12 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 #ifndef SOMA_MUT_PANTHER_NO_RIPPER  /* the soma-swingscale check's breakage (panther): the dash kills no Ripper */
     /* Lane R, round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"; m11-soma-elements.md 14): his dashing body
      * kills a Ripper on touch as her boosting body does (screw_touch, above); every other sprite keeps the touch above */
+    /* (the lead, 2026-11-21: "Black Panther: Not kill Gerons": the dash keeps the Ripper's rule, not the ghost's) */
+#ifndef SOMA_MUT_PANTHER_ANY        /* the soma-swingscale check's breakage (panthergeron): the ghost's rule for the dash */
     screw_touch(x - 6 * 4, x + 6 * 4, y - h, y, &EL_DASHED, 0);
+#else
+    screw_touch(x - 6 * 4, x + 6 * 4, y - h, y, &EL_DASHED, 1);
+#endif
 #endif
     for (d = 0; d < 3; d++) {
         s32 xx = x + (d - 1) * 4 * 4;
