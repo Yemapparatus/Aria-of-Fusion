@@ -424,6 +424,62 @@ SOMA_GROUNDED, AIR_SLIDES = 0x03006002, 0x03006177  # SomaState +2; the mid-air 
 ABIL_OWN, ABIL_ON = 0x02013392, 0x02013396         # Aria's player block: ability souls owned (a nibble each), switched on
 
 
+CLIP = (0x0300009C, 0x030000A0)                    # mf gBackgroundsData.pClipDecomp, .clipdataWidth
+F_DIR = 0x03001256                                 # gSamusData.direction (0x10 right)
+DK_KICKS = 0x030065DF                              # souls.c struct Dk +7: dive kicks begun
+
+
+def air_slide(p, opening=False):
+    """A jump (A 6 frames), DOWN 2, DOWN+A: the mid-air slides begun and the frames of his slide's body in the air. With
+    `opening`, a one-tile opening (a solid cell over and under the air cell of the row his feet are in at the press,
+    from a probe jump) two blocks ahead of his front first, put back after."""
+    t = p.t
+    laid, rec = {}, {}
+
+    def jump(press):
+        t.keys("A")
+        p.run(6)
+        t.keys("DOWN")
+        p.run(2)
+        if not press:
+            return
+        t.keys("DOWN+A")
+    if opening:
+        jump(False)
+        x, y = t.read(X, 16), t.read(Y, 16)
+        t.keys("none")
+        p.run(60)
+        right = t.read(F_DIR, 16) & 0x10
+        base, w = t.read(CLIP[0], 32), t.read(CLIP[1], 16)
+        fr = (y - 1) // 64
+        bx = (x + (24 if right else -24)) // 64 + (2 if right else -2)
+        floor = t.read(base + 2 * (((t.read(Y, 16) + 1) // 64) * w + t.read(X, 16) // 64), 16)
+        cells = [(bx, fr - 1), (bx, fr), (bx, fr + 1)]
+        laid = {xy: t.read(base + 2 * (xy[1] * w + xy[0]), 16) for xy in cells}
+        rec.update(row=fr, block=bx, right=bool(right), before=list(laid.values()), floor_clip=floor)
+        if not laid[(bx, fr)] and floor:
+            for xy in ((bx, fr - 1), (bx, fr + 1)):
+                if not laid[xy]:
+                    t.write(base + 2 * (xy[1] * w + xy[0]), 16, floor)
+        else:
+            rec["not_laid"] = True
+    n0, k0 = t.read(AIR_SLIDES, 8), t.read(DK_KICKS, 8)
+    jump(True)
+    air = []
+    for _ in range(10):
+        p.run(1)
+        air.append((t.read(SOMA_MOVE, 8), t.read(SOMA_GROUNDED, 8)))
+    t.keys("none")
+    p.run(60)
+    if laid:
+        base, w = t.read(CLIP[0], 32), t.read(CLIP[1], 16)
+        for xy, v in laid.items():
+            t.write(base + 2 * (xy[1] * w + xy[0]), 16, v)
+    rec.update(started=t.read(AIR_SLIDES, 8) - n0, airborne_slide_frames=sum(1 for m, g in air if m == 2 and not g),
+               kicks=t.read(DK_KICKS, 8) - k0)
+    return rec
+
+
 def moves_probe(p):
     """His abilities on the station, then L (a back-dash?) and DOWN+A (a slide?), the move byte read every frame. A
     RIGHT tap first: Fusion's facing pose after the ship's release holds him until a direction is pressed, as after an
@@ -582,21 +638,12 @@ def soma_mode(check="soma-mode", base="mars"):
                 a.update(go_yes(p, P, "again"))
                 a["station"] = release(t)
                 a["moves"] = moves_probe(p)
-                # the mid-air slide (m8 17): a jump, then DOWN+A in the air
-                t.keys("A")
-                p.run(6)
-                t.keys("DOWN")
-                p.run(2)
-                n0 = t.read(AIR_SLIDES, 8)
-                t.keys("DOWN+A")
-                air = []
-                for _ in range(10):
-                    p.run(1)
-                    air.append((t.read(SOMA_MOVE, 8), t.read(SOMA_GROUNDED, 8)))
-                t.keys("none")
-                p.run(60)
-                a["air_slide"] = {"started": t.read(AIR_SLIDES, 8) - n0,
-                                  "airborne_slide_frames": sum(1 for m, g in air if m == 2 and not g)}
+                # the mid-air slide (m8 17): a jump, then DOWN+A in the air. Round 6's batch (the lead, 2026-11-21,
+                # "Context slide"; m8-soma-engine-r6.md 10): only before a one-tile opening right ahead at his feet's
+                # row: in open air first (no slide), then with one laid in the room's clipdata two blocks ahead of his
+                # front (a probe jump finds the row) and put back after
+                a["air_slide_open"] = air_slide(p)
+                a["air_slide"] = air_slide(p, opening=True)
                 # Skeleton Blaze off on his menu's ABILITY page (m9; the old page on R of the map is retired, the
                 # lead, 2026-11-19, m9-soma-menu.md 8): START (it opens on SOULSET), DOWN x3, A; RIGHT (ability
                 # soul 1, the right column's first row), A; B, B back to play
@@ -640,8 +687,11 @@ def soma_mode(check="soma-mode", base="mars"):
          "station (abilities 0x%02X and a slide wanted): %r", from_new | 2, m2)
     ag = res.get("again", {})
     asl = ag.get("air_slide", {})
-    want(asl.get("started") == 1 and asl.get("airborne_slide_frames", 0) >= 3, "moves: DOWN+A in the air with "
-         "Skeleton Blaze did not slide in the air: %r", asl)
+    want(asl.get("started") == 1 and asl.get("airborne_slide_frames", 0) >= 3 and not asl.get("not_laid"),
+         "moves: DOWN+A in the air with Skeleton Blaze before a one-tile opening did not slide in the air: %r", asl)
+    aso = ag.get("air_slide_open", {})
+    want(aso.get("started") == 0 and aso.get("kicks") == 0, "moves: DOWN+A in open air on a single jump slid or "
+         "kicked (round 6's batches: the slide only before a one-tile opening, no kick on a single jump): %r", aso)
     m3 = ag.get("moves_off", {})
     ab = ag.get("abil_menu", {})
     want(ab.get("page") == 4 and ab.get("on_before", 0) & 2 and not ab.get("on_after", 2) & 2 and ab.get("mode") == 1

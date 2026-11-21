@@ -42,7 +42,9 @@ DEF, K, HP0 = 11, 10, 300         # numbers.h SOMA_DEF, SOMA_DMG_OUT_K; the reco
 SOULS = (("none", None), ("Triton", 24), ("Dead Crusader", 28), ("Red Crow", 29))
 SAMUS_DIR = 0x03001244 + 0x12     # gSamusData direction (combat.c DIR)
 BROADSWORD = 18                   # Aria's weapon 18, class 1 (heavy): the room's sprite takes only a charged beam,
-                                  # which a heavy swing counts as (soma.c swing_hit); ATK 20 (read from the image)
+                                  # since round 6's playtest batch his charged swing alone (soma.c swing_hit, lane C);
+                                  # ATK 20 (read from the image)
+from ._charged import CH, REC_CHG as CH_REC, LEAD_MULT   # lane C's charge state, record bit and multiplier
 MUT_DEFINES = {"none": "SOULS_MUT_STATS_NONE"}
 
 
@@ -108,6 +110,18 @@ def session(img, out, want, tag, soul, delta):
         r["weapon"] = weapon
         r["weapon_atk"] = t.read(ARIA_WEAPONS + delta + weapon * 28 + 0x0A, 16)
         face = 1 if t.read(SAMUS_DIR, 16) & 0x10 else -1             # combat.c DIR: KEY_RIGHT when facing right
+        # round 6's playtest batch (lane C, m13-charged-swing.md 12; integrated by lane I): the room's sprite takes only a
+        # charged beam, which since 2026-11-21 is his charged swing alone (no longer a heavy weapon's swing): his record
+        # is given it, and B is held 70 frames with the sprite kept 80 px away (the press's plain swing meets nothing),
+        # then let go in the loop below with the sprite in the blade's reach: the charged swing.
+        t.write(CH_REC, 8, t.read(CH_REC, 8) | 1)
+        t.keys("B")
+        for _ in range(70):
+            t.write(ENEMY + 4, 16, t.read(F_X, 16) + 80 * 4)
+            t.write(ENEMY + 2, 16, t.read(F_Y, 16))
+            t.write(INVINC, 8, 40)
+            t.run(1)
+        r["charge"] = t.read(CH, 8)
         dealt0, h0 = t.read(W_DEALT, 16), None
         t.keys("B")
         for f in range(30):
@@ -124,7 +138,9 @@ def session(img, out, want, tag, soul, delta):
                 t.keys("none")
         t.run(10)
         r["swing_atk"] = t.read(W_ATK, 8)
-        r["hit_mask"] = t.read(W_WEAPON + 4, 32)
+        # round 6's batch (m11-soma-elements.md 16): a slot leaves the mask when Aria's re-hit wait runs out; soma.c
+        # WMET (0x03006FB8) keeps the slots whose wait ran out this swing, so "met" is either
+        r["hit_mask"] = t.read(W_WEAPON + 4, 32) | t.read(0x03006FB8, 32)
         r["blocked"] = t.read(W_WEAPON + 0x22, 8)
         r["hits_on_him"] = t.read(LIFE + 6, 8)
         r["dealt"] = t.read(W_DEALT, 16) - dealt0
@@ -145,7 +161,9 @@ def session(img, out, want, tag, soul, delta):
         # lead's table for the room's area and the sprite, the Broadsword's elements read in Aria's ROM)
         ew, er = E.table(t.read(0x0300002C, 8), t.read(ENEMY + 0x1D, 8))
         # round 6 (m11-soma-elements.md 13): and his weapon's scale (the sprite is no boss)
-        r["want_dealt"] = E.swung(E.rule(r["want_atk"], E.Aria().weapon_el(BROADSWORD), ew, er)[0]) // K
+        # round 6's playtest batch: the charged swing's x LEAD_MULT before the weapon's scale (lane C's order)
+        want(r["charge"] >= 64, "%s: the charge was not full before the swing (%d)", tag, r["charge"])
+        r["want_dealt"] = E.swung(E.rule(r["want_atk"], E.Aria().weapon_el(BROADSWORD), ew, er)[0] * LEAD_MULT) // K
         want(r["dealt"] == r["want_dealt"] and r["health_drop"] == r["want_dealt"],
              "%s: the swing took %d health (dealt %d), not ATK %d by the elements / %d = %d", tag, r["health_drop"],
              r["dealt"], r["want_atk"], K, r["want_dealt"])

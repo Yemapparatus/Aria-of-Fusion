@@ -16,11 +16,18 @@ typedef unsigned u32;
  * 30 characters (the menu's field is 22 tiles). */
 static const u8 GALAMOTH_DESC[] = "Resist the effects of\x06" "cold and heat\x06\x0A";
 
+/* (Round 6's playtest batch changed Hippogryph's "lid-jump", Aria's own string, to "mid-jump"; the lead, 2026-11-21:
+ * "Hippogryph: That's funny. In that case leave it": Aria's own text again, m8-soma-pickups.md 49.) */
+
 /* The text to show for Aria's string `id`, or 0 for Aria's own. */
 const u8 *soma_text_override(u32 id)
 {
 #ifdef SOMA_MUT_TEXT_GALAMOTH           /* the soma-pickup-box check's breakage: Aria's own text, as before */
     return 0;
+#endif
+#ifdef SOMA_MUT_TEXT_HIPPOGRYPH_MID     /* the soma-pickups-playtest check's breakage: the batch's "mid-jump" */
+    if (id == DESC_ABILITY + 4)
+        return (const u8 *)"Perform a high jump by pressing\x06\x0D in mid-jump.\x06\x0A";
 #endif
     return id == DESC_ABILITY + GALAMOTH ? GALAMOTH_DESC : 0;
 }

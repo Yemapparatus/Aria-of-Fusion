@@ -6,7 +6,8 @@ soma-fixes-1118  The playtest image (as soma-ledge builds it). One tracer sessio
             place for it: a hop there boards the ship).
   recharge  First (the pokes below are near its pad): HP 100, MP 20; he walks to the energy-and-ammunition pad (block
             11) and stops; its box (banner type 16, Samus without missiles) reads "HP and MP refilled" (src/soma/
-            pickups.c soma_pk_render), and his HP and MP are his maxima. Then he walks back to block 8.
+            pickups.c soma_pk_render), centred (round 6's batch: its MARS tag is (224 - its width) / 2 by Fusion's
+            glyph widths), and his HP and MP are his maxima. Then he walks back to block 8.
   swing     src/soma/soma.c swing_clip sets Fusion's action before each of its three points when he is crouched
             (ClipdataProcess clears it each call, so before only the top point acted): a shot block (clip 0x50) put
             one block ahead at floor
@@ -30,7 +31,8 @@ The third notes (2026-11-19, m8-soma-mode.md 56) added to the same session:
   wet       the room given water 40 px over his feet (soma-water's way): R with the Giant Bat does nothing (Guard +0
             0, Bat phase 0), R+LEFT with the panther walks (< 40 px in 20 frames). Round 5 (the lead, 2026-11-20):
             with Skula equipped (his record's yellow byte and struct Water +0) R+RIGHT with the panther dashes (on, 60
-            px or more in 20 frames).
+            px or more in 20 frames). Round 6's batch (the lead, 2026-11-21, m8-soma-engine-r6.md 13): Buer's hop
+            (DOWN, then R): none in water without Skula, one (30 px or more) with it.
   pillar    Sector 2 room 11 (Fusion's door load): put on its waiting pillar (sprite 0xA7), Buer on: the pillar is
             extending (pose 2) and solid (SSC_SOLID) within 60 frames.
   slide     (round 5, the lead, 2026-11-20: "Make slide break beam-breakable blocks") Main Deck room 8:
@@ -39,6 +41,15 @@ The third notes (2026-11-19, m8-soma-mode.md 56) added to the same session:
   pause     (round 5, the lead, 2026-11-20) a jump, START on the frame he lands: his landing sound (187) frozen by the
             pause on Fusion's group 2 (the case); DOWN in his menu starts its cursor sound (0xF1) on group 5, which
             plays (sound.c: one started, none lost); B back to play.
+
+Round 6's playtest batch (lane E, docs/design/m8-soma-engine-r6.md 14; the lead, 2026-11-21: "Main Deck banner colors
+messed up when I killed a zombie with it still on screen", "The Auxillary Power station banner turned a weird color when
+I did a Hippogryph bonk while it was on screen"):
+  banner    a door warp into Main Deck room 7 through its door 14 (a door that shows the area's name: type bit 6), whose
+            location banner (sprite slot 0, PSPRITE_AREA_BANNER) Fusion loads into graphics slot 7 (the room's set has
+            none); while it shows, a ceiling laid 3 blocks over his head and UP+L (the Hippogryph given): the bonk's
+            pieces take a slot other than the banner's (or none), and the banner's palette row and first tile rows stay
+            as they were through it.
 
 Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the check fail):
   caa       SOMA_MUT_SWING_CAA_ONCE: the action set once a frame, as before: swing fails.
@@ -49,11 +60,13 @@ Mutations (SOMA_FIXES_MUTATE, each a define of the unit; each must make the chec
   roff      SOMA_MUT_BUER_R_OFF: R in a crouch hops with the wheels out: hop fails.
   wet       SOMA_MUT_WET_SOULS: the bat and the panther work in water: wet fails.
   oneline   SOMA_MUT_RECHARGE_ONE_LINE: the recharge text on one line: recharge fails.
+  left      SOMA_MUT_RECHARGE_LEFT: the recharge text 8 px from the left, as before round 6's batch: recharge fails.
   pillar    SOMA_MUT_BUER_NO_PILLAR: the wheels leave pillars alone: pillar fails.
   panther   SOMA_MUT_PANTHER_SHORT: the dash's probe 1 px past his edge: panther fails.
   skula     SOMA_MUT_PANTHER_NO_SKULA: Skula does not free the panther in water (round 5): wet fails.
   slide     SOMA_MUT_SLIDE_NO_BLOCKS: the slide breaks nothing, as before (round 5): slide fails.
   menusnd   SOMA_MUT_MENU_SND_GROUP2: his menu's sounds on his movement's group, as before (round 5): pause fails.
+  banner    SOMA_MUT_BANNER_SLOT: the banner's slot counts as free, as before (round 6's batch): banner fails.
 """
 import json
 import os
@@ -69,10 +82,73 @@ import sram_trace as T  # noqa: E402
 
 MUT_DEFINES = {"caa": "SOMA_MUT_SWING_CAA_ONCE", "hop": "SOMA_MUT_NO_HOP", "sound": "SOMA_SND_MUT_BUER",
                "recharge": "SOMA_MUT_RECHARGE_TEXT", "top": "SOMA_MUT_SWING_TOP_ONLY", "roff": "SOMA_MUT_BUER_R_OFF",
-               "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE",
+               "wet": "SOMA_MUT_WET_SOULS", "oneline": "SOMA_MUT_RECHARGE_ONE_LINE", "left": "SOMA_MUT_RECHARGE_LEFT",
                "pillar": "SOMA_MUT_BUER_NO_PILLAR", "panther": "SOMA_MUT_PANTHER_SHORT",
                "skula": "SOMA_MUT_PANTHER_NO_SKULA", "menusnd": "SOMA_MUT_MENU_SND_GROUP2",
-               "slide": "SOMA_MUT_SLIDE_NO_BLOCKS"}
+               "slide": "SOMA_MUT_SLIDE_NO_BLOCKS", "banner": "SOMA_MUT_BANNER_SLOT"}
+BANNER_DOOR = (0, 14)                    # Main Deck door 14: into room 7, type 0x53 (bit 6: its name shown)
+AREA_BANNER = 0x1D                       # mf PSPRITE_AREA_BANNER
+BK = 0x03006D80                          # bonk.c struct Bonk: +0 on, +3 its graphics slot plus one, +0xC made
+
+
+def banner_slot(t):
+    sp = bytes(t.mem(SPRITES, 0x38))
+    return sp[0x1F] if (sp[0] & 1) and sp[0x1D] == AREA_BANNER else None
+
+
+def banner(t, out, want):
+    """Round 6's batch: the bonk's pieces stand aside while a location banner shows from their slot."""
+    r = {}
+    SW.warp(t, *BANNER_DOOR)
+    r["room"] = "%d/%d" % (t.read(SW.AREA, 8), t.read(SW.ROOM, 8))
+    s_ = None
+    for f in range(120):
+        s_ = banner_slot(t)
+        if s_ is not None:
+            break
+        t.run(1)
+    r["banner_slot"] = s_
+    want(s_ == 7, "banner: no location banner from graphics slot 7 in Main Deck room 7: %r", r)
+    if s_ is None or s_ > 7:
+        return r
+    pal = 0x05000200 + 32 * (8 + s_)
+    tiles = 0x06010000 + 32 * (0x200 + 0x40 * s_)
+    pal0, tiles0 = bytes(t.mem(pal, 32)), bytes(t.mem(tiles, 32 * 64))
+    t.write(ABIL, 8, t.read(ABIL, 8) | 0x10)              # the Hippogryph (ability soul 4)
+    x, y = pos(t)
+    c, fr = x // 64, (y - 4) // 64
+    lid = fr - 4                                          # 3 blocks over his head (his body is two rows)
+    solid = t.read(clip_addr(t, c, fr + 1), 16)
+    cells = [(cx, lid) for cx in range(c - 2, c + 3)]
+    old = {xy: t.read(clip_addr(t, *xy), 16) for xy in cells}
+    for xy in cells:
+        if not old[xy]:
+            t.write(clip_addr(t, *xy), 16, solid)
+    made0 = t.read(BK + 0x0C, 8)
+    t.keys("UP")
+    t.run(2)
+    t.keys("UP+L")
+    t.run(2)
+    t.keys("none")
+    seen, changed = [], []
+    for f in range(50):
+        t.run(1)
+        bk = bytes(t.mem(BK, 16))
+        if bk[0]:
+            seen.append(bk[3])
+        if banner_slot(t) == s_ and (bytes(t.mem(pal, 32)) != pal0 or bytes(t.mem(tiles, 32 * 64)) != tiles0):
+            changed.append(f)
+        if f == 6:
+            t.shot(os.path.join(out, "B-banner-bonk.png"))
+    for xy, v in old.items():
+        t.write(clip_addr(t, *xy), 16, v)
+    t.run(60)
+    r.update(bonks=t.read(BK + 0x0C, 8) - made0, bk_slots=sorted(set(seen)), changed=changed[:6], lid=lid,
+             still=banner_slot(t))
+    want(r["bonks"] == 1, "banner: no bonk under the laid ceiling: %r", r)
+    want(s_ + 1 not in r["bk_slots"], "banner: the bonk's pieces took the banner's graphics slot %d: %r", s_, r)
+    want(not changed, "banner: the banner's palette row or tiles changed while it showed (frames %r)", changed[:6])
+    return r
 def land_pause(t, img, out, want):
     """Round 5 (the lead, 2026-11-20: "If you access the pause menu in Soma's landing pose, the sound doesn't work";
     m8-soma-engine-r5.md 9): a jump, START on the frame he lands (his landing sound, Aria's 187, still playing on
@@ -446,6 +522,7 @@ def wet_souls(t, out, want):
             t.run(10)
     # Round 5 (the lead, 2026-11-20: "Skula needs to allow underwater Panter use"; m8-soma-engine-r5.md 7): with Skula
     # (his yellow soul, as his menu puts it: the record's byte and struct Water +0) the panther dashes in the water
+    r["hop"] = wet_hop(t)                   # round 6's batch: Buer's hop in water, without Skula
     yel = t.read(YELLOW, 8)
     t.write(YELLOW_OWN + SKULA // 2, 8, t.read(YELLOW_OWN + SKULA // 2, 8) | (1 << (4 * (SKULA & 1))))
     t.write(YELLOW, 8, SKULA)
@@ -462,6 +539,7 @@ def wet_souls(t, out, want):
                           "x0": x0}
     t.keys("none")
     t.run(10)
+    r["hop_skula"] = wet_hop(t)             # round 6's batch: and with Skula
     t.write(YELLOW, 8, yel)
     t.write(WATER_YELLOW, 8, yel)
     t.shot(os.path.join(out, "W-wet.png"))
@@ -477,6 +555,44 @@ def wet_souls(t, out, want):
     q = r["panther_skula"]
     want(q["wet"] == 1 and q["on"] == 1 and q["px_in_20"] >= 60,
          "wet: with Skula Black Panther did not dash in water (on, 60 px or more in 20 frames): %r", q)
+    # Round 6's batch (the lead, 2026-11-21: "The Buer bounce doesn't work underwater with skula? - it should";
+    # m8-soma-engine-r6.md 13): DOWN, then R with Buer: no hop in water without Skula, the hop with it
+    want(r["hop"]["hops"] == 0, "wet: Buer's hop came in water without Skula: %r", r["hop"])
+    want(r["hop_skula"]["hops"] == 1 and r["hop_skula"]["wet"] == 1 and r["hop_skula"]["rise"] >= 30,
+         "wet: with Skula Buer's hop did not come in water (one hop, 30 px or more): %r", r["hop_skula"])
+    return r
+
+
+def wet_hop(t):
+    """Buer (blue soul 4) equipped, MP 80, wheels off; DOWN 12 frames, DOWN+R: the hops counted and his rise."""
+    t.write(BLUE_OWN + BUER // 2, 8, t.read(BLUE_OWN + BUER // 2, 8) | (1 << (4 * (BUER & 1))))
+    t.write(BLUE, 8, BUER)
+    t.write(GUARD + 1, 8, BUER)
+    t.write(GUARD, 8, 0)
+    t.write(SW.SOMA_MP, 16, 80)
+    t.run(5)
+    h0, y0 = t.read(HOP + 2, 8), t.read(SW.F_Y, 16)
+    t.keys("DOWN")
+    t.run(12)
+    t.keys("DOWN+R")
+    t.run(1)
+    t.keys("DOWN")
+    top = y0
+    for _ in range(40):
+        t.run(1)
+        top = min(top, t.read(SW.F_Y, 16))
+    t.keys("none")
+    t.run(60)
+    r = {"hops": t.read(HOP + 2, 8) - h0, "rise": (y0 - top) / 4, "wet": t.read(WET, 8)}
+    if t.read(GUARD, 8):                    # (the wheels came on with R: off again)
+        t.keys("R")
+        t.run(1)
+        t.keys("none")
+        t.run(30)
+    t.write(GUARD, 8, 0)
+    t.write(GUARD + 1, 8, 0)
+    t.write(BLUE, 8, 0)
+    t.run(10)
     return r
 
 
@@ -543,6 +659,13 @@ def recharge(t, out, want):
     want(r["room"] == "0/8" and seen is not None, "recharge: no recharge box in 0/8: %r", r)
     want(len(r["text"]) == 2 and r["text"][0] == "HP and MP refilled" and not r["text"][1].strip(),
          "recharge: the box does not read 'HP and MP refilled' over a blank line: %r", r)
+    # round 6's playtest batch (m8-soma-pickups.md 46; the lead, 2026-11-21: "The recharge room text is off center"):
+    # its line's MARS tag (0x80nn: nn px on) centres it in the box's 224 px by Fusion's glyph widths
+    import soma_pickups as SP
+    w = SP.text_width(SP.char_widths(rom), "HP and MP refilled")
+    r["tag"], r["tag_wanted"] = hex(t.read(0x0201AE80, 16)), hex(0x8000 | (224 - w) // 2)
+    want(r["tag"] == r["tag_wanted"], "recharge: the line is not centred (its tag %s, %s wanted)", r["tag"],
+         r["tag_wanted"])
     return r
 
 
@@ -594,6 +717,7 @@ def session(img, out, want):
         r["slide"] = slide(t, out, want)
         r["pillar"] = pillar(t, out, want)
         r["pause"] = land_pause(t, img, out, want)
+        r["banner"] = banner(t, out, want)
         h, j = r["pocket_hop"], r["pocket_jump"]
         cols = h["built"]["hole_cols"]
         want(cols[0] <= h["end_cell"][0] <= cols[1] and h["end_cell"][1] == h["built"]["mouth_row"] and h["grounded"]

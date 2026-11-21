@@ -311,6 +311,18 @@ static s32 rest(s32 v, s32 dec)
  * the air runs (it does not end on leaving the ground), 0x03006177 slides begun in the air (diagnostic). */
 #define AIR_SLIDE (*(volatile u8 *)0x03006176)
 #define AIR_SLIDES (*(volatile u8 *)0x03006177)
+/* Round 6's playtest batch (lane E, docs/design/m8-soma-engine-r6.md 9-15): IWRAM 0x03006E80-0x03006E8F (lane E's range
+ * 0x03006E80-0x03006E9F, the shared notes' r6-ram.md; m3-heroes.md 6). Fusion's start-up clears it. */
+struct E6 {
+    s32 landVy;             /* +0 the speed he met the floor with at his last landing (souls.c: the kick's hard landing) */
+    u8 batCuts;             /* +4 the kick's hard landings the Giant Bat cut short (diagnostic) */
+    u8 ctxSlides;           /* +5 mid-air slides begun before a one-tile opening (diagnostic) */
+    u8 ctxNone;             /* +6 DOWN+A in mid-air with no opening ahead (diagnostic) */
+    u8 surfRises;           /* +7 frames Undine's surface rose under him and lifted him (diagnostic) */
+    u8 gapThrows;           /* +8 Mandragora thrown from a crouch in a one-tile gap (diagnostic) */
+    u8 pad[7];
+};
+#define E6 (*(volatile struct E6 *)0x03006E80)
 /* The Buer hop (the lead, 2026-11-18: Samus's bomb jump for him, "Equipped, R"): with Buer the equipped blue soul, R
  * in the slide's one-block body on the ground (crouched or sliding) bounces him up in that body, as a bomb under the
  * Morph Ball bounces Samus (mf samus.c SamusBombBounce and its mid-air pose: from the ground yVelocity
@@ -434,6 +446,19 @@ struct WeapState {          /* at 0x03006040 */
     u8 kills;               /* +29 sprites whose health reached 0 from a swing */
 };
 #define W (*(volatile struct WeapState *)0x03006040)
+/* Lane R, round 6's playtest batch (the lead, 2026-11-21: "Multi hits don't work with weapons (tested with Cutall), do a
+ * multihit audit"; m11-soma-elements.md 16). Aria, measured (tools/spikes/soma-elements/multihit.py, every weapon on a
+ * held zombie): one swing hits an enemy again once (the weapon's record +0x17) + 1 frames have passed since its last
+ * hit, while the box still meets it (the enemy's hit list keeps kind 3 with that wait): Cutall, Vjaya, Onikiri,
+ * Kunitsuna, Yasutsuna, Muramasa and the Tallhammer (+0x17 = 6) twice 7 frames apart, Gungner three times, Mach Punch
+ * and the Kaiser Knuckle (7) twice 8 apart; a wait of 10 or more outlasts every swing's box (once). So W.hitMask is now
+ * "met and still waiting": a slot's bit goes when its wait (here, per slot) has run out. */
+#define WWAIT ((volatile u8 *)0x03006FA0)       /* 24 bytes: frames before the swing meets that sprite slot again */
+#define WMET (*(volatile u32 *)0x03006FB8)      /* the slots whose wait ran out this swing (met again: see swing_hit) */
+/* Round 6's second small batch (the lead, 2026-11-21: "Charged multi hits: Only the first hit"; m11-soma-elements.md
+ * 20): set while swing_hit tests a slot it meets again; soma_charged_strike() is then 0, so a re-hit of the charged swing
+ * is the swing's ordinary one (its worth and its Fusion weakness, a plain beam: Reading), as her charged shot hits once */
+#define WREHIT (*(volatile u8 *)0x03006FBC)
 
 extern const u8 sa_aria_weapons[];
 extern u32 sa_ClipdataProcess(u16 y, u16 x);
@@ -532,6 +557,13 @@ static u32 acts_at(s32 ysub, s32 xsub)
 /* Lane C, round 6 (charge.c struct Chg +4): this frame's press of B is a full charge let go (the charged swing), which
  * swings whatever else is held: UP does not make it the red soul's throw. */
 #define CHG_GO (*(volatile u8 *)0x03006E64)
+/* boss.c boss_shielded's need: the attack is a swing, so a Mega-X part in front is not one it acts on unless the
+ * charged swing's need says so (lane C, 2026-11-21: Mega-X's any-weapon rule ends for swings, not for red souls) */
+#ifndef SOMA_CHG_MUT_MEGAX_ANY
+#define SH_SWING 0x400
+#else
+#define SH_SWING 0
+#endif
 
 #define BLADE_LAST ((volatile s16 *)0x030066C0)  /* m8 58: the blade's box last gone over (boss.c struct Fx +0xC) */
 
@@ -671,22 +703,33 @@ extern void sc_freeze_slot(u32 slot, u32 sound);        /* combat.c: Fusion's Ic
 extern void soma_snd_hit(u32 n);                        /* sound.c: the hit's element song */
 
 /* Lane C, round 6 (charge.c, docs/design/m13-charged-swing.md): his swing running now counts as Fusion's charged beam:
- * the charged swing (a full charge let go), or any swing of a heavy weapon (Aria's class 1, m8-soma-bosses.md 8.3).
- * Lane S's rule for the SA-X's monster ("only damaged by charged weapon strikes") asks this. */
+ * the charged swing (a full charge let go) alone. Until 2026-11-21 any swing of a heavy weapon (Aria's class 1,
+ * m8-soma-bosses.md 8.3) counted too; the lead then: "No heavy weapon weakness rule for charge beam. Only the charged
+ * shot should act as charge damage for charge weak enemies", and for Mega-X and the SA-X's monster "Yes, charged swing
+ * only" (m13 5). Lane S's rule for the SA-X's monster asks this. */
 u32 soma_charged_strike(void)
 {
     extern u32 soma_chg_on(void);
-    if (!W.t)
+    if (!W.t || WREHIT)                 /* Lane R, round 6's second small batch: a re-hit is not charged (WREHIT) */
         return 0;
-#ifndef SOMA_CHG_MUT_PLAIN          /* the soma-charge check's breakage: the charged swing is a plain beam */
-    if (soma_chg_on())
+#ifdef SOMA_CHG_MUT_HEAVY_CHARGED   /* the soma-charge checks' breakage: a heavy weapon's swing is charged, as before */
+    if (W.cls == CLS_HEAVY)
         return 1;
 #endif
-#ifndef SOMA_MUT_HEAVY_BEAM         /* the soma-boss checks' breakage (B5): a heavy weapon is a plain beam, as a sword */
-    return W.cls == CLS_HEAVY;
+#ifndef SOMA_CHG_MUT_PLAIN          /* the soma-charge check's breakage: the charged swing is a plain beam */
+    return soma_chg_on();
 #else
     return 0;
 #endif
+}
+
+/* Lane C, for lane B (2026-11-21, m13 7; the lead: "BOX and XBOX should be hittable with a charged weapon swing (if
+ * it's an overhead swing weapon like Claymore, Broadsword, Joyuse, Claimh, Final Sword, Yatsutsuna, Kunitsuna, Katana
+ * etc)"): his swing running is the charged swing of an overhead weapon. Overhead is Aria's class 1, the heavy class:
+ * the turned picture from behind his head to the ground in front (weapons.c), every weapon the lead named. */
+u32 soma_charged_overhead(void)
+{
+    return soma_charged_strike() && W.cls == CLS_HEAVY;
 }
 
 static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
@@ -700,10 +743,14 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
     extern void boss_any_weapon_hit(void);
     extern void boss_not_weak(u32 slot);
     extern u32 sc_gate_behind(volatile u8 *s);
+    u32 wait = sa_aria_weapons[(u32)(W.weapon < 59 ? W.weapon : 0) * 28 + 0x17] + 1u;
+    extern u32 boss_box_open(u32 slot, s32 l, s32 r, s32 t, s32 b, u32 kind);
+    extern void boss_box_hit(u32 kind);
+    extern u32 soma_charged_overhead(void);
     for (i = 0; i < 24; i++) {
         volatile u8 *sp = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
-        u32 dmg;
+        u32 dmg, open = 0, bxk = 0;
         u8 weak;
         if (W.hitMask & (1u << i))
             continue;
@@ -712,14 +759,31 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         if ((*(volatile u16 *)sp & (SPR_STATUS_EXISTS | SPR_STATUS_HIDDEN | SPR_STATUS_IGNORE_PROJECTILES))
             != SPR_STATUS_EXISTS)
             continue;
-        if (*(volatile u16 *)(sp + 0x14) == 0 || sp[0x2C])
+        if (*(volatile u16 *)(sp + 0x14) == 0)
             continue;
+        /* Lane R, round 6's batch: a sprite the swing meets again (its wait ran out, WMET) is not held back by the
+         * ordinary flash of the swing's own hit (Fusion's ProjecileDealDamage sets 5, 9 or 17; Fusion's projectiles do
+         * not wait for it, mf ProjectileCheckHittingSprite, read; as combat.c's Slime); a longer window still holds */
+        if (sp[0x2C] && (!(WMET & (1u << i)) || (sp[0x2C] & 0x80) || (sp[0x2C] & 0x7F) > 17))
+            continue;
+#ifndef SOMA_MUT_CHG_EVERY_HIT      /* the soma-swingscale check's breakage (chargedmulti): every hit charged */
+        WREHIT = (u8)((WMET >> i) & 1); /* Lane R, round 6's second small batch: this slot met again (WREHIT, above) */
+#endif
+        need = soma_charged_strike() ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* charged beam, else beam (per slot) */
         sy = *(volatile u16 *)(sp + 2);
         sx = *(volatile u16 *)(sp + 4);
-        if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
-            continue;
-        if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
-            continue;
+        if ((sp[0x1D] == 0x31 || sp[0x1D] == 0x6C) && (sp[0x34] & 0x80)) {
+            /* Lane B, round 6's batch (boss.c boss_box_open, m8-soma-bosses.md 12.3): B.O.X.'s and X-B.O.X.'s centre met
+             * through the wider opening from above, or by the charged swing of an overhead weapon from wherever */
+            bxk = soma_charged_overhead() ? 2 : 0;
+            open = boss_box_open((u32)i, l, r, t, b, bxk);
+        }
+        if (!open) {
+            if (sx + *(volatile s16 *)(sp + 0x0E) > r || sx + *(volatile s16 *)(sp + 0x10) < l)
+                continue;
+            if (sy + *(volatile s16 *)(sp + 0x0A) > b || sy + *(volatile s16 *)(sp + 0x0C) < t)
+                continue;
+        }
         if (sp[0x1D] == 0x0F && sc_gate_behind(sp))
             continue;                       /* m8-soma-souls.md 7.4 (combat.c): no swing meets a gate's switch from
                                              * behind its gate (the lead's wave-gate rule) */
@@ -729,8 +793,13 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             extern u32 mirror_sax_swing(u32 slot, u32 weak);
             weak = (u8)mirror_sax_swing((u32)i, weak);
         }
-        /* m8-soma-mode.md 58 (boss.c): any weapon is a charged beam to Mega-X and its shields */
+        /* m8-soma-mode.md 58 (boss.c): any weapon was a charged beam to Mega-X and its shields (2026-11-19); since
+         * 2026-11-21 (the lead: "Yes, charged swing only") only the charged swing hurts them, by its own need */
+#ifdef SOMA_CHG_MUT_MEGAX_ANY       /* the soma-fixes-1119c check's breakage: any swing hurts Mega-X, as before */
         any = !(weak & need) && (weak & WEAK_CHARGE) && boss_any_weapon((u32)i);
+#else
+        any = 0;
+#endif
         {   /* lane S (mirror.c, m12-sax-soma.md): every weapon of his hurts the SA-X's Soma on every base (vanilla's SA-X
              * is weak to freezing alone, MARS's to the Charge Beam too) */
             extern u32 mirror_any_weapon(u32 slot);
@@ -752,10 +821,11 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
          * demo base has almost no time to spare in his heaviest swings) */
         /* Lane R, round 5 (boss.c): any sprite the swing cannot act on hides it too, the way taken from him (what the
          * swing acts on: its beam weakness, Mega-X's any-weapon rule, Milican's freeze) */
-        if (!armour && ((weak & need) || any || fz || sp[0x1D] == 0x74)
-            && boss_shielded((u32)i, l, r, t, b, need | 0x100 | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
+        if (!armour && !open && ((weak & need) || any || fz || sp[0x1D] == 0x74)
+            && boss_shielded((u32)i, l, r, t, b, need | 0x100 | SH_SWING | ((el & EL_STONE) ? WEAK_FREEZE : 0)))
             continue;
         W.hitMask |= 1u << i;
+        WWAIT[i] = (u8)wait;                /* Lane R, round 6's batch: Aria's re-hit wait (above, at WWAIT) */
         touched++;
         W.lastWeak = weak;
         W.lastSlot = (u8)i;
@@ -782,12 +852,15 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         }
         if (any)
             boss_any_weapon_hit();
+        if (open)
+            boss_box_hit(bxk);              /* Lane B, round 6's batch: counted (boss.c struct B6) */
         landed++;
         k = boss_k((u32)i);                 /* Lane B (boss.c): a boss's sprites take his damage on their own scale */
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
         {
             extern u32 soma_chg_worth(u32 d);
-            dmg = soma_chg_worth(dmg);      /* Lane C, round 6 (charge.c): a charged swing's worth times 3 (the lead) */
+            if (!WREHIT)                    /* Lane R, round 6's second small batch: the first hit alone (WREHIT) */
+                dmg = soma_chg_worth(dmg);  /* Lane C, round 6 (charge.c): a charged swing's worth times 3 (the lead) */
         }
         /* Lane R, round 6 (numbers.h SOMA_SWING_NUM, m11-soma-elements.md 13): his weapon's hit scaled up on a sprite
          * that is no boss, before the remainder (which stays in SOMA_DMG_OUT_K's unit, as his souls' hits use it) */
@@ -844,6 +917,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
         }
     }
+    WREHIT = 0;                             /* Lane R, round 6's second small batch: no slot under test from here */
     if (landed)                             /* the lead, 2026-11-19: the weapon's element sound (sound.c); Lane R:
                                              * the highest index the rule gave this frame's hits */
         soma_snd_hit(best);
@@ -895,6 +969,7 @@ static void swing_start(u32 stance)
     W.atk = rec[10];
     W.t = 1;
     W.hitMask = 0;
+    WMET = 0;                   /* Lane R, round 6's batch (swing_step) */
     sc_swing_begin(W.cls, stance);
     {
         /* m4 sound (sound.c): the weapon's swing sound and his voice. Lane C, round 6 (charge.c): the charged swing,
@@ -993,6 +1068,20 @@ static void swing_step(void)
         soma_chg_swing_over();              /* lane C (charge.c): a charged swing is over */
         return;
     }
+#ifndef SOMA_MUT_WEAPON_ONCE        /* the soma-swingscale check's breakage (multihit): one hit a sprite a swing */
+    {   /* Lane R, round 6's batch (WWAIT, above): every frame of the swing, live box or not, as Aria counts its hit
+         * lists down each frame; only the slots met this swing (bits 0-23; bit 31 is Zazabi's, boss.c) */
+        u32 m = W.hitMask & 0x00FFFFFFu, i = 0;
+        while (m) {
+            if ((m & 1) && WWAIT[i] && --WWAIT[i] == 0) {
+                W.hitMask &= ~(1u << i);
+                WMET |= 1u << i;
+            }
+            m >>= 1;
+            i++;
+        }
+    }
+#endif
     if (sw_box(W.t - 1u, S.x >> 8, S.y >> 8, !(sa_gSamusData.direction & KEY_RIGHT),
                *(volatile u8 *)0x03006200 == 3, solid)
         && swing_hit(WS_L, WS_R, WS_T, WS_B)) {
@@ -1048,7 +1137,8 @@ struct Ladder {             /* at 0x030061E0 */
     u8 grabs;               /* +4 grabs (diagnostic) */
     u8 lets;                /* +5 times he left it */
     u8 why;                 /* +6 how he last left it: 1 jumped away, 2 A, 3 off its foot, 4 landed, 5 pulled up,
-                             * 6 DOWN (ceiling), 7 a hit or a hand-over */
+                             * 6 DOWN (ceiling), 7 a hit or a hand-over, 8 a shake, 9 Fusion's mid-air request (a
+                             * ledge: m8-soma-bosses.md 12.1) */
     u8 anim;                /* +7 moving frames drawn (soma_gfx.c alternates his two hanging frames by it) */
     u16 moved;              /* +8 pixels climbed or moved along (diagnostic) */
     u8 lastDir;             /* +A the direction held on the ceiling ladder last frame */
@@ -1572,6 +1662,7 @@ struct Yg {                 /* at 0x030066E8 */
 };
 #define YG (*(volatile struct Yg *)0x030066E8)
 #define SPOSE_GRABBED_BY_YAKUZA 0x40
+#define PSPRITE_YAKUZA 0x51
 #define YAK_FREE 128                /* mf SamusGrabbedByYakuza: CONVERT_SECONDS(2.f + 2.f / 15) */
 #define YAK_PRESS 11                /* CONVERT_SECONDS(1.f / 6 + 1.f / 60) a press */
 #define YAK_IFRAMES 48              /* TWO_THIRD_SECOND + CONVERT_SECONDS(2.f / 15) */
@@ -1932,6 +2023,36 @@ static u32 hop_wanted(u32 nw, u32 crouched)
 #endif
 }
 
+/* Round 6's playtest batch (lane E, m8-soma-engine-r6.md 10; the lead, 2026-11-21, "Context slide": "DOWN+A in mid-air
+ * slides only when an opening one tile tall is right ahead at his height"). **Reading:** "right ahead" is the slide's
+ * own reach from his front edge: its travel, 53.6 px (Aria's slide, m5, measured: 3.125 px on the press frame, 0.09375
+ * less a frame, 33 frames; the station's SLIDE_V, SLIDE_DEC and SLIDE_T give the same sum). "At his height": the cell
+ * row his feet are in. Each block column ahead in his facing, from the one his front edge is in to the one the reach
+ * ends in: a solid cell in that row first is a wall with no opening at his height (0); a column whose cell in that row is
+ * air with solid cells above and below it is a one-tile opening (1). */
+#define SLIDE_REACH (54 * 4)        /* 53.6 px, in Fusion sub-pixels (1/4 px) */
+static u32 air_opening(s32 x, s32 y, u32 right)
+{
+    s32 xs = x >> 8, r = ((y >> 8) - 1) >> 6, front = right ? xs + HALF_W : xs - HALF_W, c, c1;
+#ifdef SOMA_MUT_AIR_SLIDE_ANY       /* the soma-souls-dk check's breakage: DOWN+A in mid-air slides anywhere, as before */
+    return 1;
+#endif
+    if (r < 1 || front < 0)
+        return 0;
+    c1 = (right ? front + SLIDE_REACH : front - SLIDE_REACH) >> 6;
+    for (c = front >> 6; c >= 0; c += right ? 1 : -1) {
+        s32 cx = c * 64 + 32;
+        if (solid(r * 64 + 32, cx))
+            break;                                  /* a wall at his height, before any opening */
+        if (solid((r - 1) * 64 + 32, cx) && solid((r + 1) * 64 + 32, cx))
+            return 1;                               /* a lid and a floor: an opening one tile tall */
+        if (c == c1)
+            break;
+    }
+    E6.ctxNone++;
+    return 0;
+}
+
 static void hop_begin(u32 in, volatile struct SamusData *d)
 {
     S.vy = HOP_VY;
@@ -2175,6 +2296,68 @@ static u32 omega_frame(volatile struct SamusData *d, u32 nw)
     d->yVelocity = 0;
     d->standingStatus = STANDING_GROUND;
     return 1;
+}
+
+/* ---- Lane B, round 6's batch (m8-soma-bosses.md 12; the lead's notes of 2026-11-21) ----
+ * Fusion's hurt pose (mf samus.c SamusSetHurtPose, SamusGettingHurtGfx, read; measured with Samus): a hurt throws her,
+ * sets her invincibility timer to 48 (which does not count while the pose lasts) and ends once the pose has lasted 0.2 s
+ * and she is falling: from then on she is in mid-air with her control. His knockback in mid-air (Aria's, since m5) lasts
+ * until he lands and then 28 + 6 frames on the ground. Two places where the difference matters (12.4, 12.5):
+ *  - Yakuza's slam. Measured: her control came back 19 frames after Yakuza let go (she landed later with no lock), her
+ *    invincibility 47 then; his 56 frames after (his knockback 22, the landing 34), and Yakuza, able to grab again 53
+ *    frames after letting go, grabbed him at 83 (Samus, left alone, at 317). Now the slam's knockback ends as her hurt
+ *    pose does: after YAK_SLAM_HURT frames, or when he lands if that is sooner (no landing lock), his invincibility then
+ *    at least her 48.
+ *  - Ridley's claw. A grab begun during his air knockback held him in the air: he never landed, so the knockback never
+ *    ended, the lead's rule that keeps his invincibility up until he lands (2026-11-19) kept it up for ever, and the
+ *    claw, which hurts only a hero whose timer is 0, never hurt him; no control, no swing, and Ridley lets go only when
+ *    hurt (its scream) or when the hero dies: the softlock (measured: held 1,500 frames, his HP untouched). Under the
+ *    claw her hurt pose ended 16 frames after the grab and the claw then hurt her every 30 frames as in a plain grab
+ *    (measured). Now his air knockback ends after RIDLEY_HURT frames while the claw holds him.
+ * State: struct B6 at 0x03006F80 (boss.c owns the full description). */
+struct B6 {                 /* at 0x03006F80 */
+    u8 rumbleLets, ridleyEnds, ridleyT, slamT, slams, slamCtl;
+    u16 slamCost, slamRaw;
+};
+#define B6 (*(volatile struct B6 *)0x03006F80)
+#define YAK_SLAM_HURT 19            /* measured: Samus's hurt pose after the slam, Yakuza's letting go to her mid-air pose */
+#define YAK_SLAM_IFRAMES 48         /* mf SamusSetHurtPose: CONVERT_SECONDS(.8f), not counted while the pose lasts */
+#define RIDLEY_HURT 16              /* measured: Samus's hurt pose begun at the claw's grab, to her mid-air pose */
+#define SPOSE_HANGING_ON_LEDGE 0x18 /* mf include/constants/samus.h */
+#define LEDGE_SHAKE 30              /* mf SamusHangingOnLedge: gScreenShakeX.timer >= CONVERT_SECONDS(.5f) lets go */
+extern volatile u8 soma_f_current_area;
+extern volatile u8 soma_f_screen_shake_x;      /* mf gScreenShakeX (struct ScreenShake: +0 timer) */
+
+static void knock_bosses(volatile struct SamusData *d)
+{
+    u32 air = S.knock == KNOCK_START || S.knock == KNOCK_AIR;
+#ifndef SOMA_MUT_YAKUZA_SLAM_OLD    /* soma-boss-yakuza's breakage (step slam): the slam's knockback as any air hit's */
+    if (B6.slamT) {
+        u32 landed = S.knock && S.kk == KK_LAND;
+        if (!air && !landed) {
+            B6.slamT = 0;           /* something else took him (a ladder, a hand-over): the slam's rule is over */
+        } else if (landed || ++B6.slamT > YAK_SLAM_HURT) {
+            B6.slamT = 0;
+            B6.slamCtl++;
+            S.knock = 0;
+            if (d->invincibilityTimer < YAK_SLAM_IFRAMES)
+                d->invincibilityTimer = YAK_SLAM_IFRAMES;
+        }
+        return;
+    }
+#endif
+#ifndef SOMA_MUT_RIDLEY_FLINCH_HOLD /* soma-boss-ridley's breakage (step flinch): the claw holds his knockback, as before */
+    if (air && soma_f_current_area == 1) {
+        extern u32 boss_ridley_holds(void);
+        if (!boss_ridley_holds()) {
+            B6.ridleyT = 0;
+        } else if (++B6.ridleyT >= RIDLEY_HURT) {
+            B6.ridleyT = 0;
+            B6.ridleyEnds++;
+            S.knock = 0;
+        }
+    }
+#endif
 }
 
 /* m8-soma-mode.md 61: Catoblepas (souls.c souls_cato_step) breathes while R is held and this holds: on the ground, not
@@ -2444,6 +2627,10 @@ u32 soma_update(void)
         }
     }
 #endif
+    /* Lane B, round 6's batch (m8-soma-bosses.md 12.4, 12.5): Yakuza's slam and Ridley's claw end his air knockback
+     * where Samus's hurt pose would end (below, at struct B6's notes). */
+    if (S.knock)
+        knock_bosses(d);
 
     PROF_MARK(1);
     x = S.x;
@@ -2545,9 +2732,26 @@ u32 soma_update(void)
         /* m8 29: the Giant Bat. A hit or a freeze ends the flight (ASSUMED: Aria's own test, the player flags
          * 0x010001A0 in SkillGiantBatUse, was not decoded); however it ended, he is himself again where it was. */
         u32 bat = sc_bat();
+#ifndef SOMA_MUT_DK_BAT_NONE        /* the soma-souls-dk check's breakage: the hard landing ends the bat, as before */
+        if (bat && S.knock && S.kk == 5) {      /* (souls.c KK_KICK_LAND: the kick's hard landing) */
+            /* Round 6's batch (m8-soma-engine-r6.md 9; the lead, 2026-11-21: "using giant bat should instantly cancel
+             * any end-lag from a hard fall"). Aria, measured (tools/spikes/soma-mode/dive_land.py BAT=1): R on any
+             * frame of the kick's hard landing after its landing frame starts the bat at once (state 4 to 8 on the
+             * press frame; R on the landing frame itself is lost). Here R starts the bat (combat.c) and the landing's
+             * count ends with it, so that it does not end the bat as a hit would. */
+            S.knock = 0;
+            S.vx = 0;
+            E6.batCuts++;
+        }
+#endif
         if (bat && (S.knock || S.frozen
 #ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the bat flies in water, as before */
-                    || liquid((y >> 8) - WET_DY, x >> 8)    /* the lead, 2026-11-19: "Bat shouldn't work underwater" */
+                    || (liquid((y >> 8) - WET_DY, x >> 8)   /* the lead, 2026-11-19: "Bat shouldn't work underwater" */
+#ifndef SOMA_MUT_BAT_WET_SKULA      /* the soma-water check's breakage: no bat in water even with Skula, as before */
+                        && WT.yellow != YELLOW_SKULA    /* round 6's batch: "Giant Bat doesn't work underwater even
+                                                         * with skula equipped - it should" (m8-soma-engine-r6.md 13) */
+#endif
+                        )
 #endif
                     )) {
             sc_bat_end();
@@ -2600,6 +2804,19 @@ u32 soma_update(void)
     }
 
 #ifndef SOMA_MUT_NO_LADDER        /* the soma-ladder check's deliberate breakage: no ladders */
+#ifndef SOMA_MUT_LEDGE_RUMBLE_OLD   /* soma-ledge-rumble's breakage: the shake leaves him hanging, as before */
+    /* Lane B, round 6's batch (m8-soma-bosses.md 12.1; the lead, 2026-11-21: "When Arachnus rolls into the wall, the
+     * rumble should knock Soma off the ledge grab"). Samus's SamusHangingOnLedge (mf samus.c, read) first asks Fusion's
+     * horizontal screen shake: half a second or more left (gScreenShakeX.timer >= 30) and she lets go (her mid-air
+     * request). Arachnus's bonk starts one of 40 (mf arachnus.c ArachnusRolling: ScreenShakeStartHorizontal(40, 0x81)),
+     * and so do a power bomb's (120) and a super missile's explosion (40). Measured with Samus in Arachnus's arena:
+     * hanging in the notch of its left wall, Arachnus rolls (it rolls at a hero hanging on a ledge) and bonks; she lets
+     * go the frame after and falls. His the same, before his attack on the ledge (lad_attack) could keep him there. */
+    if (LAD.kind == LAD_LEDGE && soma_f_screen_shake_x >= LEDGE_SHAKE) {
+        lad_let(8);
+        B6.rumbleLets++;
+    }
+#endif
     /* m8: on a ladder his frame is the ladder's (ladder_frame); the attack state and the thrown souls run on. */
     if (LAD.kind && !S.knock && !S.frozen) {
 #ifndef SOMA_MUT_LADDER_NO_ATTACK   /* the soma-ladder check's breakage (part B): B does nothing on a ladder, as before */
@@ -2820,7 +3037,13 @@ u32 soma_update(void)
             if (S.vx && wv == DASH && sc_panther())
                 dash = 1;
 #ifndef SOMA_MUT_OLD_MOVES
-            if ((nw & KEY_L) && (S.abil & 0x10) && !MV.hippoUsed && (!S.grounded || (in & KEY_UP))) {
+            if ((nw & KEY_L) && (S.abil & 0x10) && !MV.hippoUsed && (!S.grounded || (in & KEY_UP))
+#ifndef SOMA_MUT_HIPPO_WET          /* the soma-water check's breakage: the Hippogryph rises in water, as before */
+                /* round 6's batch (m8-soma-engine-r6.md 12; the lead, 2026-11-21: "You shouldn't be able to hippogryph
+                 * underwater without Skula equipped"): not with his lower probe in a liquid, unless Skula is worn */
+                && !(WT.wet && WT.yellow != YELLOW_SKULA)
+#endif
+                ) {
                 /* m5: Hippogryph (ability soul 4, from his record): L in the air, or UP+L on the ground (Aria's own
                  * test, cvaos sub_08032AB8(4) in the player code). */
                 S.vy = HIPPO_VY;
@@ -2846,24 +3069,27 @@ u32 soma_update(void)
                 S.djUsed = 0;
                 MV.ay = 0;                  /* m5: Aria's second acceleration is 0 at a jump */
                 { extern void soma_snd(u32 ev); soma_snd(1); }   /* m4 sound (sound.c): his jump */
-            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && souls_dk_try(in, &d->direction)) {
-                /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick (Kicker Skeleton switched on), before the air
-                 * slide it overrides (the lead, 2026-11-19) */
 #if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_AIR_SLIDE)  /* the soma-mode check's breakage: no mid-air slide */
-            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && (S.abil & 2)) {
+            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && (S.abil & 2)
+                       && air_opening(x, y, (d->direction & KEY_RIGHT) != 0)) {
                 /* m8 (the lead, 2026-11-17: the raised one-block holes, m8-soma-mode.md 4.1 idea A): DOWN+A in the air
                  * with the slide's soul is his slide begun in the air: its body (one block high), its speed and
                  * sound, its length; it runs on in the air and lands as a slide, so at a jump's height he goes into a
-                 * hole whose mouth is open above (Samus's mid-air morph does that for her). Before the double jump,
-                 * which A alone still is. */
+                 * hole whose mouth is open above (Samus's mid-air morph does that for her). Round 6's batch (the
+                 * lead, 2026-11-21, "Context slide"; m8-soma-engine-r6.md 10): only before a one-tile opening right
+                 * ahead at his height (air_opening), its only use; everywhere else DOWN+A is the dive kick (below). */
                 S.move = 2;
                 S.moveT = SLIDE_T;
                 S.bdv = SLIDE_V - SLIDE_DEC;
                 S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
                 AIR_SLIDE = 1;
                 AIR_SLIDES++;
+                E6.ctxSlides++;
                 { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_SLIDE); }
 #endif
+            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && souls_dk_try(in, &d->direction)) {
+                /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick (Kicker Skeleton switched on). Round 6's batch:
+                 * wherever DOWN+A is not the air slide, after any jump and after a rebound (souls_dk_try) */
             } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
                 S.vy = DJ_VY;
                 S.djUsed = 1;
@@ -2903,20 +3129,23 @@ u32 soma_update(void)
                 }
 #else
                 if (S.move == 1) {
-#ifdef SOMA_MUT_CROUCH_THROW         /* the soma-bdcancel and soma-mandragora checks' breakage: thrown from the crouch */
+#ifdef SOMA_MUT_CROUCH_THROW         /* the soma-mandragora check's breakage: any red soul thrown from the crouch */
                     if (sc_soul_throw(1) == 2)
                         swing_start(2);
-#elif !defined(SOMA_MUT_CROUCH_UPB_NONE)    /* their other breakage: nothing, as before round 6 */
-                    /* Round 6 (m8-soma-engine-r6.md 2; the lead's option 4 for Mandragora while crouched, and
-                     * 2026-11-20 again: "Only the red souls that Aria allows to throw from a crouch (not sure if
-                     * any)"). Still crouched here with UP held means DOWN is held too (a keyboard) or a ceiling keeps
-                     * him down (a one-block tunnel: the crouch branch above stood him up otherwise, and UP+B then
-                     * throws standing, as Aria). Aria throws no red soul from a crouch: its throw test needs the crouch
-                     * flag clear (cvaos 0x0801C298; its other two calls of the soul's use, sub_08019478, are the
-                     * attack state's at 0x0801C494, with the same test, and the Giant Bat's state 8 at 0x0801A00E),
-                     * and every one of its 55 red souls, crouched, does the crouched swing (measured, tools/spikes/
-                     * soma-mode/crouch_throw_all.py). So B is the crouched swing here, in a tunnel too. */
-                    swing_start(2);
+#elif !defined(SOMA_MUT_CROUCH_UPB_NONE)    /* its other breakage: nothing, as before round 6 */
+                    /* Round 6 (m8-soma-engine-r6.md 2 and 11). Still crouched here with UP held: a ceiling one tile over
+                     * the floor keeps him down (a one-tile gap: the crouch branch above stood him up otherwise, and
+                     * UP+B then throws standing, as Aria); UP and DOWN together are no input (the lead, 2026-11-21:
+                     * "UP + Down is impossible, so never consider that a valid input"), so DOWN is not looked at here.
+                     * Aria throws no red soul from a crouch (its throw test needs the crouch flag clear, cvaos
+                     * 0x0801C298; all 55 measured, tools/spikes/soma-mode/crouch_throw_all.py): B is the crouched
+                     * swing, except Mandragora in the gap, thrown from the crouch (the lead, 2026-11-21: "this ability
+                     * is specific to when Soma is stuck in 1 tile tall gaps"; combat.c sc_crouch_throw). */
+                    extern u32 sc_crouch_throw(void);
+                    if (!row_solid(x >> 8, (y >> 8) - HEIGHT) || sc_crouch_throw() != 1)
+                        swing_start(2);
+                    else
+                        E6.gapThrows++;
 #endif
                 } else if (sc_soul_throw(ground) == 2) {
 #ifndef SOMA_MUT_UPB_NONE   /* the soma-faults check's breakage: UP+B that throws nothing does nothing, as before */
@@ -2979,6 +3208,18 @@ u32 soma_update(void)
             s32 xs = (nx >> 8) + ((d->direction & KEY_RIGHT) ? ahead : -ahead);
             sc_panther_blocks(nx >> 8, y >> 8, H, xs, S.vy < 0, S.grounded);
         }
+        {   /* Lane R, round 6's playtest batch (combat.c sc_ghost_side; the lead, 2026-11-21: "Giant Ghost also isn't
+             * reliably breaking blocks on contact"): while the ghost is out, the Screw Attack's action a frame's move
+             * ahead of his edge (the frame's new speed, before the look-ahead below can put it to rest), so a block the
+             * look-ahead stops him short of breaks */
+            extern u32 sc_ghost_out(void);
+            extern void sc_ghost_side(s32 xs, s32 y, s32 h);
+            s32 v = S.vx ? S.vx : pv;
+            if (v && sc_ghost_out()) {
+                s32 ahead = HALF_W + 4 + ((v < 0 ? -v : v) >> 8);
+                sc_ghost_side((nx >> 8) + (v > 0 ? ahead : -ahead), y >> 8, H);
+            }
+        }
         if (S.move == 2 && !HOP_ON && pv) {
             /* Round 5 (the lead, 2026-11-20: "Make slide break beam-breakable blocks"; m8-soma-engine-r5.md 10): the
              * beam blocks a frame's slide ahead of his edge break first, so the slide runs on through them (as the
@@ -3020,6 +3261,7 @@ u32 soma_update(void)
     /* Vertical: gravity, then floor or ceiling. y is the lowest air sub-pixel row of the feet; the floor is y + 1. */
     {
         s32 was = S.grounded, k, f;
+        u32 was_surf = WT.surf;         /* round 6's batch: he stood on Undine's surface last frame */
         WT.surf = 0;
         if (BODY.pend && --BODY.pend == 0 && BODY.kind == 1) {
             S.vy = BODY_POUNCE_VY;      /* Lane O5: the Weretiger's pounce, moving from the frame after the press */
@@ -3073,15 +3315,26 @@ u32 soma_update(void)
         S.grounded = 0;
         if (S.onSprite && S.vy >= 0 && !row_solid(x >> 8, (y >> 8) + 1)) {
             ny = y;                             /* stays on the sprite; Fusion re-checks contact this frame */
+            if (!was)
+                E6.landVy = S.vy;               /* round 6's batch: the speed he met it with (souls.c) */
             S.vy = 0;
             S.grounded = 1;
         } else if (S.vy >= 0) {
             u32 surf = 0;
             f = ny >> 8;
 #ifndef SOMA_MUT_UNDINE_NONE        /* the soma-water check's breakage: Undine's surface is not a floor */
-            /* m8 32: Undine: water's surface is a floor for a body that was above it (his feet's row out of water) */
-            if (WT.yellow == YELLOW_UNDINE && !row_solid(x >> 8, f + 1) && !water_row(x >> 8, y >> 8)
-                && water_row(x >> 8, f + 1))
+            /* m8 32: Undine: water's surface is a floor for a body that was above it (his feet's row out of water).
+             * Round 6's batch (m8-soma-engine-r6.md 12; the lead, 2026-11-21: "Soma fell through the surface of the
+             * water with Undine equipped"): Fusion's water line moves (mf ScrollProcessGeneral: gEffectYPosition is the
+             * room's line plus gWaterMovement's offset, which steps through sWaterLoopCounterArray in a room with
+             * moving water), so a line that rose under him put his feet's row in water and he sank. A body that stood on
+             * the surface last frame stays on it: the rise below lifts him to its new top (16 px at most a frame). */
+            if (WT.yellow == YELLOW_UNDINE && !row_solid(x >> 8, f + 1) && water_row(x >> 8, f + 1)
+                && (!water_row(x >> 8, y >> 8)
+#ifndef SOMA_MUT_UNDINE_SINK        /* the soma-water check's breakage: a surface that rises under him lets him sink */
+                    || (was_surf && (E6.surfRises++, 1))
+#endif
+                    ))
                 surf = 1;
 #endif
             WT.surf = (u8)surf;
@@ -3091,6 +3344,8 @@ u32 soma_update(void)
                         break;
                 ny = (f - k) << 8;
                 if (!was && S.vy > GRAVITY) { extern void soma_snd(u32 ev); soma_snd(2); }   /* m4 sound: his landing */
+                if (!was)
+                    E6.landVy = S.vy;           /* round 6's batch: the speed he met the floor with (souls.c) */
                 S.vy = 0;
                 S.grounded = 1;
                 if (!was) {
@@ -3224,6 +3479,13 @@ placed:
     d->xVelocity = (s16)(S.vx >> 5);
     d->yVelocity = (s16)(-(S.vy >> 5));
     d->pose = !S.grounded ? SPOSE_MID_AIR : (S.move == 1 || S.move == 2) ? SPOSE_CROUCHING : SPOSE_STANDING;
+    if (LAD.kind == LAD_LEDGE && !sc_busy())
+        d->pose = SPOSE_HANGING_ON_LEDGE;   /* Lane B, round 6's batch (m8-soma-bosses.md 12.1): as Samus's for the sprites
+                                             * that ask it (Arachnus rolls at a hero on a ledge: mf
+                                             * SpriteUtilCheckSamusHangingOnLedge, read; measured, it never rolled at him).
+                                             * Not while his attack on the ledge runs (a Reading: Samus has none there): he
+                                             * faces away from the wall then, and Fusion's hand test (mf
+                                             * BgClipCheckGrabbingCrumbleBlock, by her direction) would find no wall */
     if (S.frozen)
         d->pose = S.grounded ? SPOSE_FROZEN : SPOSE_FROZEN_AND_FALLING;   /* as Fusion's pose for readers */
     d->standingStatus = S.grounded ? STANDING_GROUND : STANDING_MID_AIR;
@@ -3321,6 +3583,37 @@ void soma_set_pose(u8 pose)
         YG.on = 0;                  /* the slam (or the drain's last HP): his hurt or his death goes on below */
         YG.slams++;
         sa_gSamusData.pose = SPOSE_MID_AIR;
+#ifndef SOMA_MUT_YAKUZA_SLAM_OLD    /* soma-boss-yakuza's breakage (step slam): the slam charged on the drain's rule */
+        {
+            /* Lane B, round 6's batch (m8-soma-bosses.md 12.4; the lead, 2026-11-21: "The Yakuza slam didn't seem to do
+             * damage"). Fusion's slam (mf SpriteUtilTakeDamageFromYakuzaSlamming: 5 x Yakuza's damage, 150, then a hurt
+             * request) went into life.c's drain sum on the area's scale with the hold's drain: 48 HP, where Yakuza's touch
+             * costs 49 by the boss rule and its legs' 119 (measured). It is Yakuza's hit, so it takes the boss rule as
+             * Yakuza's other hits (2 x 150 - DEF), the drain before it staying on the drain's rule; then his hurt (below,
+             * Aria's air knockback), whose end knock_bosses makes Samus's. */
+            extern u32 soma_damage_boss(u32 raw);
+            extern u32 boss_yakuza_slamming(void);
+            extern const u16 soma_f_primary_stats[];
+            volatile u16 *en = (volatile u16 *)&sa_gEquipment;
+            /* the slam's own figure, whatever her energy was (it may have been less) */
+            u16 raw = (u16)(soma_f_primary_stats[PSPRITE_YAKUZA * 7 + 1] * 5);
+            if (!S.dying && S.lastEnergy > *en && boss_yakuza_slamming()) {
+                u32 c = soma_damage_boss(raw);
+                B6.slams++;
+                B6.slamRaw = raw;
+                B6.slamCost = (u16)c;
+                if (S.hp > c) {
+                    S.hp -= (u16)c;
+                    *en = S.lastEnergy;     /* (her energy back: the measure below then finds nothing more) */
+                    B6.slamT = 1;
+                } else {
+                    S.hp = 0;
+                    *en = 0;                /* Fusion's rule: a hurt request with no energy is the death (below) */
+                }
+                BOX[2] = (u8)S.hp; BOX[3] = (u8)(S.hp >> 8);
+            }
+        }
+#endif
     }
 #endif
     /* soma-life: a request made by Fusion's damage routine while life.c measures the hit; it is made again after. */
@@ -3412,6 +3705,15 @@ void soma_set_pose(u8 pose)
     }
     if (pose == SPOSE_MID_AIR_REQUEST) {
         /* soma-fix: the sprite he stood on is gone or he walked off its edge (Fusion's standing check). */
+#ifndef SOMA_MUT_LEDGE_RUMBLE_OLD
+        if (LAD.kind == LAD_LEDGE) {
+            /* Lane B, round 6's batch (m8-soma-bosses.md 12.1): with Fusion's pose 0x18 while he hangs, Fusion's own
+             * BgClipCheckGrabbingCrumbleBlock (mf bg_clip.c, every frame outside SamusUpdate) breaks a crumble block he
+             * hangs from, or finds no solid block at the hand, and asks her mid-air pose: she lets go, and so does he */
+            lad_let(9);
+            B6.rumbleLets++;
+        }
+#endif
         S.grounded = 0;
         S.onSprite = 0;
         sa_gSamusData.standingStatus = STANDING_MID_AIR;
@@ -3517,6 +3819,21 @@ void soma_draw_distance(void)
     }
     d->drawDistanceLeft = -HALF_W;
     d->drawDistanceTop = BAT.phase ? -(BAT_TOP + 4) : (S.move == 1 || S.move == 2) ? -LOW_H : -HEIGHT;   /* m8 29 */
+#ifndef SOMA_MUT_YAKUZA_REACH_OWN   /* soma-boss-yakuza's breakage (step slam): his own 28 px box for its grab, as before */
+    /* Lane B, round 6's second small batch (m8-soma-bosses.md 12.9; the lead, 2026-11-21: "Yakuza grab: Match to
+     * Fusion"). Yakuza grabs a hero whose box's top is under its middle (mf SpriteUtilSamusAndSpriteCollision,
+     * SSC_YAKUZA_CAN_GRAB: SPRITE_COLLISION_FLAG_ON_BOTTOM), so its sweep after the slam passed over Samus (her standing
+     * top 126 sub-pixels over her feet) and caught his 28 px (112): measured, left alone, she was grabbed again 317
+     * frames after the slam and he 83. While Yakuza can grab, his box's top is hers for the pose he is in (standing 126,
+     * in the air 120, crouched 94: mf sSamusDrawDistanceOffsets by sSamusCollisionData's hitbox type), so its reach and
+     * timing are Fusion's own. **Reading:** in those frames every sprite meets that taller box (Yakuza's legs too, as
+     * they meet hers). */
+    if (soma_f_current_area == 0 && !BAT.phase) {
+        extern u32 boss_yakuza_can_grab(void);
+        if (boss_yakuza_can_grab())
+            d->drawDistanceTop = (S.move == 1 || S.move == 2) ? -94 : S.grounded ? -126 : -120;
+    }
+#endif
     d->drawDistanceRight = HALF_W;
     d->drawDistanceBottom = 0;
     if (d->standingStatus != STANDING_ENEMY)    /* as Fusion's own routine: a sprite's STANDING_ENEMY is kept */

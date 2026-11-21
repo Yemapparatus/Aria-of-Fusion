@@ -372,8 +372,11 @@ static u32 aria_box(u32 k, s32 x, s32 y, s32 bx, s32 by, s32 w, s32 h, u32 hf, u
     if (blocks)
         missile_box(PX(l), PX(l + w), PX(t), PX(t + h));
 #ifndef REDS_MUT_HITS_ALWAYS    /* (cost measurements only: every box through sc_red_hits, as in round 4) */
-    if (!OWN && !any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, HIT_MASK[k]))
-        return 0;
+    if (!OWN) {
+        extern u32 sc_red_skip(u32 k);             /* (round 6's batch: the wait's sprites, or the mask) */
+        if (!any_sprite(l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3, sc_red_skip(k)))
+            return 0;
+    }
 #endif
     return sc_red_hits(k, l * 4, (l + w - 1) * 4 + 3, t * 4, (t + h - 1) * 4 + 3);
 }
@@ -963,6 +966,48 @@ static void th_screen_pb(void)
     sa_gCurrentClipdataAffectingAction = CAA_NONE;
 }
 
+/* Lane O-c, round 6's playtest batch (m8-soma-souls.md 42.10; the lead, 2026-11-21: "Curry should break breakable
+ * blocks when it lands on them (compare to Aria behavior, there's a delay on the breakage ...)"). Aria, measured
+ * (tools/spikes/soma-souls/curry_aria.py, the breakable floor of 04-04): the dish's 16 x 16 box meets the wall on the
+ * frame it lands and again every 41 frames while it rests (its hit wait 40, 42.8); the wall has HP 3, so its fourth
+ * meeting, 123 frames after the landing, breaks it, and the dish falls through. Then the lead (2026-11-21, "the
+ * playtest batch's questions answered"): "Curry: Make it break after 41 frames instead" -- one of Aria's spacings, not
+ * its three. The station's blocks have no HP: the dish that has rested CURRY_BREAK frames on a floor puts the cells its
+ * box covers (Aria's box: the floor's top row under it, and a wall it rests against) through a missile's action once
+ * (missile_box, the red souls' rule), so the blocks a missile breaks go and the dish falls where the floor went. CURRY:
+ * a byte per spear slot (k < 6), the frames it has rested + 1 (1 on the landing frame), 0 while it is not resting; set
+ * 0 on the throw's frame. */
+#define CURRY ((volatile u8 *)0x03006F41)               /* 0x03006F41-0x03006F46 (lane O's batch range, r6-ram.md) */
+#ifdef REDS_MUT_CURRY_ARIA      /* the soma-reds-thrower check's breakage: Aria's own delay, before the lead's 41 */
+#define CURRY_BREAK 123                                  /* Aria's: 3 x 41 frames, the landing to the fourth meeting */
+#else
+#define CURRY_BREAK 41                                   /* the lead's: one of Aria's meetings, 41 frames on */
+#endif
+static void th_curry(u32 k, volatile struct Spear *sp, s32 cx, s32 cy)
+{
+    u32 c;
+    s32 l;
+    if (OWN || k >= 6)
+        return;
+    if (!solid_px(cx, cy + (s16)rd16(soma_a_th_probe_rest + 4) + 1)) {    /* (its floor probe's pixel + 1) */
+        CURRY[k] = 0;
+        return;
+    }
+    c = CURRY[k];
+    if (c >= 0xFF)
+        return;
+    CURRY[k] = (u8)++c;
+#ifdef REDS_MUT_CURRY_NOW       /* the soma-reds-thrower check's breakage: the blocks go on the landing frame */
+    if (c != 1)
+        return;
+#else
+    if (c != CURRY_BREAK + 1)
+        return;
+#endif
+    l = sp->right ? cx - 8 : cx - 7;                    /* 0x1010F8F8 mirrored as aria_box mirrors it */
+    missile_box(PX(l), PX(l + 16), PX(cy - 8), PX(cy + 8));
+}
+
 /* Lane O, round 6 (m8-soma-souls.md 41.7; the lead: "Use Fusion's explosion for the blasts"): as a blast goes off
  * (Zombie Soldier's grenade, Bomber Armor's bomb: flags 0x60), Fusion's own explosion at the middle of its box
  * (0x2838E2E4: 56 x 40 from (-28, -30)): mf ParticleSet with PE_0xD, ParticleSuperMissileExplosionNoScreenShake, a
@@ -998,8 +1043,19 @@ static void th_step(u32 k, volatile struct Spear *sp)
         st = 1;
         vy = (s32)rd32(v + 4) >> 6;
         d = (fl & 0x60) ? TH_BLAST_WAIT : (fl & 0x400) ? TH_REST : 0;
+        if ((fl & 0x400) && !OWN && k < 6)
+            CURRY[k] = 0;                           /* (42.10) not resting yet */
     } else if (st == 1) {
         if ((fl & 0x60) && --d == 0) {
+#ifndef REDS_MUT_BOMBER_OLD_BLAST   /* the soma-reds-thrower check's breakage: Bomber Armor's own blast, as before */
+            /* Lane O, round 6's playtest batch (42.2): Bomber Armor's bomb (flag 0x20) is a Power Bomb, Fusion's own
+             * (combat.c sc_pb_blast: the slot becomes its blast); its own blast below only when that does not start */
+            if ((fl & 0x20) && !OWN) {
+                extern u32 sc_pb_blast(u32 k);
+                if (sc_pb_blast(k))
+                    return;
+            }
+#endif
             st = 2;                                 /* the blast: its box from now */
             d = 2;
             th_song(SND_TH_BLAST);
@@ -1083,6 +1139,10 @@ static void th_step(u32 k, volatile struct Spear *sp)
         }
         if (st == 1)
             missile_box(sp->x, sp->x + 1, sp->y, sp->y + 1);
+#ifndef REDS_MUT_CURRY_NONE     /* the soma-reds-thrower check's breakage: the resting dish breaks nothing */
+        if ((fl & 0x400) && st == 1 && stop)
+            th_curry(k, sp, cx, cy);                /* (42.10) the resting dish's blocks, after Aria's delay */
+#endif
     }
     if (st != 3 && off_screen(cx, cy, TH_MARGIN))
         st = 3;
@@ -4343,7 +4403,16 @@ static void kd_step(u32 k, volatile struct Spear *sp)
 static u32 o4_rot32(struct Plan *pl, const u8 *spr, u32 f, s32 x, s32 y, s32 a, s32 sx, s32 sy, u32 left, u32 idx,
                     u32 slot, u32 prio)
 {
+    /* Round 6's playtest batch (the lead: "Gladiator seems to have slightly broken behavior and graphics"; m8-soma-
+     * souls.md 42.6): each half is drawn double size whenever it turns. A turned 32 x 16 half in its own 32 x 16 box
+     * loses what turns out of it (at a quarter turn it needs 16 x 32); Aria's one 32 x 32 wheel never does (a disc
+     * stays in its box). Measured before: the station's wheel had Aria's places and matrices on every frame and lost
+     * its corners as it rolled. */
+#ifdef REDS_MUT_ROT_CLIPPED         /* the soma-reds5e check's breakage: double size only when scaled up, as before */
     u32 np, h, dbl = sx > 0x10000 || sy > 0x10000;
+#else
+    u32 np, h, dbl = 1;
+#endif
     const u8 *part = frame_parts(spr, f, &np);
     u32 t0 = cell_tile(pl, part[4] >> 3, part[5] >> 3, 4, 2), t1 = cell_tile(pl, part[4] >> 3, (part[5] >> 3) + 2, 4, 2);
     s32 c = sine16(a + 0x4000), sn = sine16(a), qx, qy, px = (signed char)part[0] + 16, py = (signed char)part[1] + 16;
@@ -5089,7 +5158,11 @@ static u32 mino_plan(struct Plan *pl, volatile struct Spear *sp0, u32 slot, u32 
         if (sc <= 0)
             return slot;
         q = (sc >> 8) > 0 ? 0x10000 / (sc >> 8) : 32767;
+#ifdef REDS_MUT_ROT_CLIPPED
         dbl = sc > 0x10000;
+#else
+        dbl = 1;                                    /* (round 6's batch: turned halves double size, as o4_rot32) */
+#endif
         sa_gOamData[(idx * 4 + 0) * 4 + 3] = (u16)(left ? -(O4_T16(c * q)) : O4_T16(c * q));
         sa_gOamData[(idx * 4 + 1) * 4 + 3] = (u16)(left ? -(O4_T16(sn * q)) : O4_T16(sn * q));
         sa_gOamData[(idx * 4 + 2) * 4 + 3] = (u16)-(O4_T16(sn * q));

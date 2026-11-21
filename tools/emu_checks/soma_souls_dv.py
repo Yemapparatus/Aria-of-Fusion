@@ -29,6 +29,13 @@ Mutations (SOMA_DV_MUTATE), each must make the check fail:
   harmless  BLUES_MUT_DV_HARMLESS: its box hurts nothing (its hits fail).
   nopose    SOMA_GFX_MUT_NO_SOUL_POSE: soma_gfx.c draws no soul's pose (the drawn animations fail).
   nosongs   BLUES_MUT_NO_SONGS: the blue souls' songs not played.
+  colours   SOMA_GFX_MUT_DEMON_COLOURS: his own colours in the demon's pose (51.2).
+  flash     SC_MUT_BLUE_FLASH: Fusion's hit flash holds a blue soul's hit back, as before (V's 76 becomes 77; 51.4).
+  panther   SC_MUT_PANTHER_25: Black Panther with Buer's wait 25, as before (P fails; 51.4).
+P (round 6's playtest batch, 51.4) after the three: Black Panther worn (G.blue 3), RIGHT+R 80 frames with the Hornoad
+  held 26 px in front of him and 12 px over his feet (51.7: inside Aria's 48 x 48 box, clear of his body): its hits 61
+  frames apart (Aria's wait 60, the audit's measured 1 and 62).
+  pbody     SC_MUT_PANTHER_BODY: Black Panther's box his body, as before (P fails: no hit; 51.7).
 """
 import json
 import os
@@ -50,7 +57,9 @@ DV = 0x03006C16                   # blues.c struct Dv: +0 state, +1 t, +2 back, 
 VARIANTS = ((18, (32, 33, 34, 35), 60, 0x01, 0x1B1), (19, (32, 43, 42, 44), 70, 0x00, 0x1B2),
             (20, (32, 76, 75, 77), 50, 0x01, 0x1B0))     # soul, animations, base, elements (lane R's BLUE_EL), song
 MUT_DEFINES = {"none": "BLUES_MUT_NONE", "still": "BLUES_MUT_DV_STILL", "harmless": "BLUES_MUT_DV_HARMLESS",
-               "nopose": "SOMA_GFX_MUT_NO_SOUL_POSE", "nosongs": "BLUES_MUT_NO_SONGS"}
+               "nopose": "SOMA_GFX_MUT_NO_SOUL_POSE", "nosongs": "BLUES_MUT_NO_SONGS",
+               "colours": "SOMA_GFX_MUT_DEMON_COLOURS", "flash": "SC_MUT_BLUE_FLASH", "panther": "SC_MUT_PANTHER_25",
+               "pbody": "SC_MUT_PANTHER_BODY"}
 
 
 def aria_moves():
@@ -69,7 +78,11 @@ def aria_poses(a):
     return [25] + [a[0]] * 46 + [a[1]] * 12 + [a[2]] * 32 + [a[3]] * 13
 
 
-def session(img_path, out, want):
+SET = 0x082097D8                  # vanilla Aria: Soma's palettes, 0x20 each (symbols.txt sa_aria_soma_palette)
+
+
+def session(img_path, out, want, delta):
+    img = open(img_path, "rb").read()
     p = Play(img_path, out, "tmp-dv")
     t = p.t
     r = {}
@@ -93,19 +106,19 @@ def session(img_path, out, want):
         want(slot is not None, "no free sprite slot for the Hornoad")
         ENEMY_SLOT = slot if slot is not None else 23
         ENEMY = SPRITES + ENEMY_SLOT * 0x38
-        hold = {"in": False}
+        hold = {"in": False, "body": False, "fwd": 0}
 
         def place():
             if hold["in"]:
                 top, bot = struct.unpack("<hh", bytes(t.mem(ENEMY + 0x0A, 4)))
                 left, right = struct.unpack("<hh", bytes(t.mem(ENEMY + 0x0E, 4)))
-                t.write(ENEMY + 4, 16, (t.read(F_X, 16) - (left + right) // 2) & 0xFFFF)
-                t.write(ENEMY + 2, 16, (t.read(F_Y, 16) - 30 * 4 - (top + bot) // 2) & 0xFFFF)
+                t.write(ENEMY + 4, 16, (t.read(F_X, 16) + hold["fwd"] * 4 - (left + right) // 2) & 0xFFFF)
+                t.write(ENEMY + 2, 16, (t.read(F_Y, 16) - (12 if hold["body"] else 30) * 4 - (top + bot) // 2) & 0xFFFF)
             else:
                 t.write(ENEMY + 4, 16, t.read(F_X, 16) - 200 * 4)
                 t.write(ENEMY + 2, 16, t.read(F_Y, 16))
             t.write(ENEMY + 0x26, 8, 8)                 # (its touch does not reach him)
-            t.write(INVINC, 8, 40)
+            t.write(INVINC, 8, 0)                       # (no blink on his row: the Hornoad's touch is held off)
 
         def frame(key):
             place()
@@ -116,6 +129,7 @@ def session(img_path, out, want):
             return {"state": dv[0], "pose": t.read(SOUL_POSE, 8), "drawn": t.read(ANIM, 8), "dk": t.read(DK_ON, 8),
                     "x": t.read(S_X, 32), "mp_before": mp0, "mp": t.read(S_MP, 16), "snd": snd(t),
                     "hits": t.read(BAL + 0x0A, 8), "dealt": t.read(BAL + 8, 16), "dv": list(dv),
+                    "row0": bytes(t.mem(0x05000200, 32)),
                     "vx": t.read(0x0300600C, 32), "knock": t.read(0x03006003, 8), "gr": t.read(0x03006002, 8)}
 
         def idle(n, key=None):
@@ -157,8 +171,8 @@ def session(img_path, out, want):
             res["hit_at"] = hit_at
             # (a sprite once every 16 frames, Aria's wait 15; the Hornoad's 17-frame flash after a hit, Fusion's, holds
             # a blue soul's next hit back to 17: combat.c attack_box, the station's rule for every soul)
-            want(len(hit_at) == 2 and hit_at[0] == 60 and hit_at[1] - 60 in (16, 17),
-                 "%s: its box hurt on frames %r (60, then 76 or 77)", tag, hit_at)
+            want(hit_at == [60, 76], "%s: its box hurt on frames %r (60 and 76: Aria's wait 15, the Hornoad's flash "
+                 "holding it back no longer, 51.4)", tag, hit_at)
             if hit_at:
                 worth = base + (base >> 3) * (intl >> 1)
                 ew, er = E.table(t.read(0x0300002C, 8), t.read(ENEMY + 0x1D, 8))
@@ -166,6 +180,14 @@ def session(img_path, out, want):
                 res["first"] = (rows[hit_at[0]]["dealt"] - rows[hit_at[0] - 1]["dealt"], (worth + frac0) // K)
                 want(res["first"][0] == res["first"][1], "%s: its first hit dealt %d, not the guardian worth %d (INT "
                      "%d) / %d = %d", tag, res["first"][0], worth, intl, K, res["first"][1])
+            # his colours (51.2): Aria's palette k of his set (0x082097D8 + 0x20 k) on each frame, as measured
+            k, first = {18: (2, 48), 19: (3, 48), 20: (5, 60)}[soul]
+            pals = [img[SET + delta - 0x08000000 + 0x20 * j:SET + delta - 0x08000000 + 0x20 * j + 32] for j in (0, k)]
+            got_k = [0 if x["row0"] == pals[0] else k if x["row0"] == pals[1] else -1 for x in rows]
+            res["pal"] = [(i, g) for i, g in enumerate(got_k) if not i or g != got_k[i - 1]]
+            exp_k = [k if first <= i <= 91 else 0 for i in range(len(rows))]
+            want(got_k == exp_k, "%s: his row 0 by frame %r (Aria's: palette %d on frames %d to 91)", tag, res["pal"],
+                 k, first)
             drops = [i for i, x in enumerate(rows[:90]) if x["mp"] < x["mp_before"]]
             res["mp_drops"] = drops[:6]
             odd = [i for i in range(1, 90, 2)]
@@ -176,6 +198,19 @@ def session(img_path, out, want):
             idle(30)
             t.write(ENEMY + 0x14, 16, 2000)
             t.write(S_MP, 16, 80)
+        # P (51.4): Black Panther's dash, the Hornoad held in his body: a hit every 61 frames (Aria's wait 60)
+        t.write(G_BLUE, 8, 3)
+        t.write(S_MP, 16, 200)
+        idle(4)
+        t.write(ENEMY + 0x14, 16, 2000)
+        hold["in"], hold["body"], hold["fwd"] = True, True, 26   # (51.7: inside Aria's box, clear of his body)
+        p_rows = [frame("RIGHT+R") for _ in range(80)]
+        hold["in"], hold["body"], hold["fwd"] = False, False, 0
+        p_hits = [i for i in range(1, len(p_rows)) if p_rows[i]["hits"] != p_rows[i - 1]["hits"]]
+        r["panther"] = {"hits": p_hits, "moved": (p_rows[-1]["x"] - p_rows[0]["x"]) >> 10}
+        want(len(p_hits) >= 2 and all(b - a == 61 for a, b in zip(p_hits, p_hits[1:])),
+             "P: Black Panther's dash hurt the Hornoad on frames %r (61 apart: Aria's wait 60)", p_hits)
+        idle(10)
     finally:
         t.close()
     return r
@@ -196,7 +231,7 @@ def soma_souls_dv(check="soma-souls-dv", base=None):
         if not cond:
             problems.append(msg % a if a else msg)
 
-    res["run"] = session(img, out, want)
+    res["run"] = session(img, out, want, layout.load().aria_delta)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)

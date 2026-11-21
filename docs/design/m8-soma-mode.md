@@ -3477,7 +3477,9 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
 - **For the lead** (lane E's `m8-soma-engine-r6.md` 8): after an air throw every key acts on the landing frame, as
   Aria, not the back-dash alone; in a one-block tunnel only Mandragora is thrown from the crouch (other red souls:
   Aria's crouched swing), a question. **Answered** (the lead, 5c35179: only the souls Aria allows): Aria allows none,
-  so the tunnel throw is removed and UP+B there is the crouched swing for every soul (69.10).
+  so the tunnel throw is removed and UP+B there is the crouched swing for every soul (69.10). **Back for Mandragora**
+  in round 6's playtest batch (the lead, 2026-11-21: Mandragora with UP+B in a one-tile gap; lane E, `m8-soma-engine-r6.md`
+  11; 69.11): in a one-tile gap UP+B throws Mandragora from the crouch, and no input uses UP and DOWN together.
 - The suite (`make test JOBS=10`) at 6837307: **243 unit tests OK, 353 of 353 emulator checks PASS** in one run
   (VERIFIED; lanes R, C, O, O2, S and E together). `make samus-mode` SHA-1 **3b146e6223f46809fd737a92e5ea3545088a311f**,
   `make demo` 40bd94f012d6e5b19381e1ad87a7c684ffc81a4c (VERIFIED, built at 6837307).
@@ -3552,7 +3554,7 @@ branch's added addresses in `src/` and `tools/emu_checks/`.
     `m12-sax-soma.md` 13);
   - after an air throw every key acts on the landing frame, not the back-dash alone (kept, the lead, 5c35179); in a
     one-block tunnel only Mandragora was thrown from the crouch (lane E, `m8-soma-engine-r6.md` 8): removed in the
-    quick batch, as Aria throws none from a crouch (69.10);
+    quick batch, as Aria throws none from a crouch (69.10); back for Mandragora alone in the playtest batch (69.11);
   - the Powamps' rule and Mega-X's charged swing in the logic (lane P, `m8-soma-pickups.md` 43).
 - **Open, for round 7:** the mirror's air throw shows pose 22 and goes on after it lands (69.7); a companion and Red
   Minotaur's axe out together not run (69.5); 2/14's and 2/19's white hatches stop the walker (lane P, 42).
@@ -3575,7 +3577,7 @@ after the lead plays (the lead: "After I play").
 - **Lane E:** Aria throws no red soul from a crouch (lane E read the use routine and measured all 55 souls), so the
   tunnel throw of 69.7 is removed (`sc_crouch_throw`, `MD_UP_CROUCH` and the crouched variant of `sc_soul_throw` gone;
   VERIFIED by grep of the merged `src/`); UP+B while he stays crouched is the crouched swing for every soul. 69.7's
-  and 69.9's lines on it are marked.
+  and 69.9's lines on it are marked. (Mandragora's throw in a one-tile gap is back since the playtest batch, 69.11.)
 - **Lane P:** logic only: a frozen Powamp (Cockatrice at rest) is a platform over its notch, an unfrozen one no floor;
   the playtest seed's answer is unchanged. Unit tests 254 -> 258 (`tests/test_soma_logic.py` 38).
 - **Lane S:** the mirror's Catoblepas petrifies him as Aria petrifies its player (state 15: 15 new presses free him, a
@@ -3606,3 +3608,113 @@ after the lead plays (the lead: "After I play").
   code multiplies by 3 (`movs r3, #3; muls r0, r3`). `soma-mode` ran on the same image (SHA-1 8bab6808): his abilities
   at the station 0x09, no problem; `soma-charge` judged his charged hits at x 3 and passed. The dive kick acts once he
   has Malphas (69.8).
+
+### 69.11 Round 6's playtest batch (the lead's notes of 2026-11-21)
+
+Round 6 was merged into m1 as 8f3fcbc (its tree that of 69.10's tested f7528a8), and the lead played its image
+(8bab6808) and sent about forty notes (`00-lead-directives.md`, 2026-11-21; `m8-orchestration.md` 15). They went to the
+lanes owning the code as one batch: each lane built from m1 at 90c1df1 (or later), ran its own checks, and the
+integration merged its heads into this branch (fast-forwarded to m1's 90c1df1 first) and ran one suite for the batch.
+
+| Lane, branch at | Merge | What |
+|---|---|---|
+| O2 0561d0f, 9a7a064, f69e40d, 0d69aec, 05e2375 | a6cc9aa, 7b6fc8b, ba7c7da, e82395f (+ dfe7624), cb64d0e | a companion drawn in the red souls' tiles where no slot is free; the rush souls' colours; Sky Fish's and Alura Une's pictures; the blue souls' multi-hits; Lubicant and Headhunter in his menu and INT (`m8-soma-souls.md` 51) |
+| O 97931ab, 489fa45, 16e2173 | 8a66e43, 781d0d7, 22ae745 | Mandragora hurts only by its Power Bomb blast; Bomber Armor's bomb is Fusion's Power Bomb; Chronomage stops all but a dying sprite and his X; the red souls re-hit after Aria's wait; the power-bomb stun cleared at the explosion's end; turned halves drawn double size (`m8-soma-souls.md` 42) |
+| O-c 7483697 | 0307fc9 | the curry breaks the blocks it rests on 123 frames after landing (42.10) |
+| S 0f5a0d8, 322acbb | 553313b (+ 8da3f58), d816c2d | go mode with no Metroids in the playtest images (five guarded words, samus-mode group); `tools/gomode_save.py` (`m12-sax-soma.md` 15) |
+| C 3fe44d2 | 09c8ea0 | the charged swing alone is charge damage (heavy weapons plain; Mega-X's any-weapon rule ends for swings); `soma_charged_overhead()`; `tools/emu_checks/_charged.py` (`m13-charged-swing.md` 12) |
+| R 1d5fec1 | 56e86f5 | Gerons; the weapons' multi-hits by a wait per slot; the Giant Ghost kills what her screw attack kills and probes a frame ahead (`m11-soma-elements.md`) |
+| P dbeb025 | 569e546 | the logic (the charged swing alone before Mega-X; the dive kick for B.O.X.'s and X-B.O.X.'s rooms; Bomber Armor a Power Bomb source); canisters broken by any damage; the texts (`m8-soma-pickups.md` 45-48) |
+| E 72f3499 | ef3220f (+ 46a0570) | the dive kick's hard landing only from 9 frames; R during it the Giant Bat; the air slide by context (a plain jump's DOWN+A kicks: a Reading); Mandragora's gap throw back, no UP+DOWN input; Undine on a rising line; Hippogryph and the bat in water with Skula; the location banner a slot owner (`m8-soma-engine-r6.md` 9-15) |
+| B 887b64a | f74e4e5 | Arachnus's rumble knocks him off a ledge; a Core-X takes only red souls with the missile weakness; B.O.X. and X-B.O.X. (a wider opening from above, ten dive kicks, the charged overhead swing); Yakuza's slam; Ridley's grab (`m8-soma-bosses.md` 12) |
+| m1 8b0831f, b8e97d8 (documents) | add803b, de93ccf | `m8-orchestration.md` 15.1 |
+
+- **Fixed here where lanes met:**
+  - lane S's `fusion_required_metroids_none` was in every image's Fusion unit, so `make demo` and `make demo-mars`
+    changed with MARS-only work (CLAUDE.md): fenced `#if AOF_SAMUS_MODE` (8da3f58); `make demo` b59adbf2 and
+    `demo-mars` 85499ece as before it (VERIFIED), the playtest image's five words pointing at a 0 (read);
+  - `soma_sax.py` `corex` (lanes S and C both rewrote it for charged-only): lane S's loop kept;
+  - `combat.c` `screw_touch` (lane R's `wk`, lane P's canister box) and `sc_kick_box` (lane P's canister box, lane B's
+    `B6_ATTACK`): both kept; `soma.c` `swing_hit`'s declarations (lane R's weapon wait, lane B's B.O.X. hooks) both
+    kept; `soma_mandragora.py`'s mutations (lane O's `screamhits`, lane E's `crouchswing`);
+  - documents: `tools/README.md`'s rows resolved row by row against the merge base (a row both lanes added a sentence
+    to keeps both), `m3-heroes.md` 6's rows kept with each lane's newest, `m8-soma-souls.md` 42 and 51 both kept.
+- **RAM taken in the batch** (VERIFIED against `r6-ram.md`, the branches' diffs read): E 0x03006E80-0x03006E8F; O
+  0x03006F40 and (O-c) 0x03006F41-0x03006F46; O2 0x03006EE3-0x03006EE8 (its round-6 range); R 0x03006FA0-0x03006FBB;
+  B 0x03006F80-0x03006F95; C, P and S none new. Unused and back with the coordinating session: 0x03006E90-0x03006E9F,
+  0x03006F47-0x03006F5F, 0x03006F60-0x03006F7F (O2's batch range), 0x03006F96-0x03006F9F, 0x03006FBC-0x03006FFF.
+- **Where they meet, read in the merged code** (not each run together):
+  - `attack_box`: lane O's red souls re-hit through `RW` with Aria's N + 1; lane O2's flash test lets `RW` and `CD`
+    through an ordinary flash; lane R narrowed `WEAK_ANY` to 0x0B (Gerons; still no `ON_MISSILE`, so lane S's monster
+    and Core-X rule and lane B's Core-X rule hold); lane B's B.O.X. opening is tested before the box overlap;
+  - the free-slot owner test (`sc_gfx_slot_held`): the axe 1, a companion 2, the sign 3, the bonk 4, a canister 5, the
+    SA-X's room 6, lane E's location banner 7; `lv_free_slot` skips the axe's and the banner's; lane O2's fallback
+    draws in the red souls' tiles where no slot is free. **Open:** `pickups.c`'s canisters choose their own slots
+    (6 and 7) and do not ask about the banner: a canister and a location banner in one room may share slot 7 (not run);
+  - **Readings for the lead:** a charged swing that hits a sprite again after its weapon's wait (lane R) is x 3 each
+    hit; a plain jump's DOWN+A kicks (lane E) while lane P's logic still asks Kicker Skeleton and Malphas for B.O.X.
+    (left until the lead answers).
+  Lane B's ten dive kicks with lane R's narrower `WEAK_ANY`: `soma-boss-box` and `soma-souls-dk` PASS on f74e4e5
+  (VERIFIED, run here before the suite).
+- Counts: **262 unit tests** (258 + lane P's 4: `tests/test_soma_pickups.py` 23, `tests/test_soma_logic.py` 40);
+  **360 emulator checks** (354 + `soma-souls-fb`, `soma-souls-fb-mars`, `soma-sax-gomode`, `soma-canister-hits`,
+  `soma-boss-arachnus`, `soma-boss-box`).
+- **The suite** (`make test JOBS=10`) at 6ce29fa, every lane of the batch in: **262 unit tests OK; 356 of 360 emulator
+  checks PASS** in one run (VERIFIED). The four that failed, and what was done:
+  - `soma-souls-stats` (and `-mars-demo`): its sprite takes only a charged beam, and since lane C's 3fe44d2 a heavy
+    weapon's swing no longer counts as one, so its Broadsword swing was refused. It now swings his charged swing, as
+    lane C's other checks do (his record given it, B held 70 frames out of reach, let go in reach; the figure x
+    `LEAD_MULT` before `swung()`) (18991b6).
+  - `soma-cost` (and `-mars-demo`): his update while walking in the Novas' room took 10.03 lines (MARS demo 10.05)
+    against its budget of 10.0. Measured at points of the batch (VERIFIED, the check run in temporary worktrees of
+    this branch): 9.80 at m1 90c1df1, 10.00 after lanes O2, O, S, C, R and P (569e546), 10.02 after lane E
+    (ef3220f), 10.03 after lanes O-c and B; standing 8.73 throughout; Fusion's game frames 60 of 60 every time (no
+    lag). The rise is spread over the lanes, no single cause. On the coordinating session's word the walking budget is
+    10.5 (`soma_cost.py` BUDGET, the measurement beside it); trimming his per-frame work is on round 7's list.
+  The four re-run alone after the two changes: **all PASS** (VERIFIED). So the batch stands at 262 unit tests and 360
+  emulator checks, 356 passing in the one run and the other four passing re-run after the changes above.
+- `make samus-mode` SHA-1 **6b11c12c940624ff4810d30363c04400e115c1cb**; `make demo` 210d0e9b232dc96ccaa1bfa7277a6511f7f045fe
+  (VERIFIED, built at the head; the image is unchanged by 18991b6 and the budget, which touch checks only).
+- **In that image** (VERIFIED, read from `build/samus-mode/aria-of-fusion-samus-mode.gba` as in 69.8 and 69.10): a new
+  Soma's start writes +0x136 0x01, +0x137 0x10, +0x13A 0x09 (Grave Keeper and Kicker Skeleton owned and on); the Charge
+  Core-X gives kind 8 index 0, the charged swing; `soma_chg_worth` multiplies by 3; lane S's five go-mode words point
+  at a 0. `soma-mode` on the same build (the suite's run) found his abilities 0x09 at the station, no problem.
+- **The MARS budget** (65.2's runs at the head, VERIFIED): unchanged, line 147, `SW_BURN` 4500 no lag, 5500 27 frames
+  off.
+
+### 69.12 Round 6's second small batch (the lead's answers to the playtest batch, defa4f9)
+
+The lead answered the playtest batch's questions (`00-lead-directives.md`, "the playtest batch's questions answered",
+m1 defa4f9; merged here as acb52da with m1's documents). Each lane built its piece on 683ab2d (69.11) and ran its own
+checks; the integration merged them and ran one suite. Not in m1 until the lead says.
+
+| Lane, branch at | Merge | What |
+|---|---|---|
+| C 14b9cad | bbb9888 | Mega-X and its shields take only the charged swing; red souls turned away and no longer aimed at its parts (`boss_any_weapon`'s Mega-X answer only in the mutation builds; lane S's mirror kept) (`m13-charged-swing.md`) |
+| S e0da034 | 6c12eef | `tools/gomode_save.py` makes a full 100% save by default (`--seed-only` the old) (`m12-sax-soma.md` 15.5) |
+| O2 5b72014 | 9a2b0a9 | Black Panther's damage box Aria's 48 x 48 by his facing; the Witch one bolt per repelled shot, up to three (`m8-soma-souls.md` 51.7) |
+| E a11b896 | 5b37375 | the dive kick after a double jump again, or straight after a rebound; a single jump's DOWN+A the air slide by a one-tile opening, else the double jump (`m8-soma-engine-r6.md` 16) |
+| O-c 546b817 | 3c0546c | the curry breaks at 41 frames (Aria's 123 only under `REDS_MUT_CURRY_ARIA`) (`m8-soma-souls.md` 42.10) |
+| B 79cdcb8 | f178b7a | Yakuza's grab as Fusion's for Samus; B.O.X. (0x62) on the bosses' scale (`m8-soma-bosses.md` 12.8-12.9) |
+| P c5c5ff7 | caa8a73 | the Gerons in the logic; Hippogryph's text Aria's own again (`make demo` changes) (`m8-soma-pickups.md` 49) |
+| R 32871d6 | 0d8895c | a charged multi-hit is charged on its first hit only (`m11-soma-elements.md` 20) |
+| R ee8a6fc (a check step only) | 6a3e4bd | `soma-swingscale` step `chargedpirate`: a charged Cutall on a Space Pirate lands once, charged (90), its re-hit takes nothing |
+
+- **Conflicts:** documents only (`m3-heroes.md` 6's rows of lanes B and O2; `tools/README.md`'s rows, by the base).
+- **RAM** (VERIFIED, the diffs read, against `r6-ram.md`): O2 0x03006F60-0x03006F77 (the Witch's bolts 1 and 2);
+  B `struct B6` to 0x03006F97; R 0x03006FBC (`WREHIT`); the others none.
+- **Where they meet, read in the merged code:** lane R's `WREHIT` is set per sprite slot before `need`, and lane S's
+  monster rule asks `soma_charged_strike()` in the same slot's test, so a re-hit on the SA-X's monster is a plain beam
+  and refused; lane E's kick after a double jump again agrees with lane P's logic (Kicker Skeleton and Malphas for
+  B.O.X.) and lane B's `soma-boss-box`. **Not changed:** Black Panther's damage box is Aria's 48 x 48 now, while its
+  Ripper kill (lane R's `screw_touch`, lane P's canister break inside it) still uses his body's box.
+- Counts: **265 unit tests** (262 + lane P's 3: `tests/test_soma_logic.py` 43); 360 emulator checks (steps only).
+- **The suite** (`make test JOBS=10`) at 0d8895c, every piece in: **265 unit tests OK, 360 of 360 emulator checks
+  PASS** in one run (VERIFIED). Lane R's ee8a6fc after it (a check step and documents, no `src/` change):
+  `soma-swingscale` and `-mars-demo` PASS run alone (VERIFIED).
+- `make samus-mode` SHA-1 **cb3049717fe3ccc522fb5f6bd1e5c95057867af0** (the suite's own build of it the same);
+  `make demo` 697ccc8686072ebc4e8429f213695ef4f57944c4 (VERIFIED, built at 6a3e4bd).
+- **In that image** (VERIFIED, read as in 69.8): Grave Keeper and Kicker Skeleton owned and on from New (+0x13A 0x09),
+  the Charge Core-X gives the charged swing, `soma_chg_worth` multiplies by 3, lane S's five go-mode words point at a
+  0; the suite's `soma-mode` on it: abilities 0x09 at the station, no problem. The MARS swing margin was not
+  re-measured for this batch (`soma-cost`, `soma-boss-charge`, `soma-lag` pass on both bases).

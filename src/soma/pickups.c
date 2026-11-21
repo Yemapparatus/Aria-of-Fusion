@@ -471,12 +471,22 @@ static void small_line(u32 line)
         rows = srows(d, n, st, ln, 2);
         first = 0;
     } else {
+#ifdef SOMA_MUT_PK_SMALL_JOINED         /* the soma-pickup-box check's breakage: every name wrapped from line 1 on */
         n = tx_ascii(tx_line(1) + 1, d, 0);
         if (n + 2 <= TXT_MAX)
             d[n++] = ',', d[n++] = ' ';
         n = tx_ascii(tx_line(2) + 1, d, n);
         rows = srows(d, n, st, ln, SROWS_MAX);
         first = line == 1 ? 0 : 2;
+#else
+        /* Round 6's playtest batch (m8-soma-pickups.md 46; the lead, 2026-11-21: "The Giant Skeleton, Quetzacotl etc
+         * pickup message has bad text"): wrapped from the first line on, five names filled line 1's two rows nearly
+         * to the box's edges and left line 2 empty. Each line now draws its own names (TX's lines: the first half of
+         * them, then the rest), one row in its middle (two when they do not fit one) */
+        n = tx_ascii(tx_line(line) + 1, d, 0);
+        rows = srows(d, n, st, ln, 2);
+        first = 0;
+#endif
     }
     if (rows > SROWS_MAX)
         rows = SROWS_MAX;
@@ -1947,6 +1957,20 @@ static u32 cn_prep(void)
         f = set_free_slots();
         for (s = 0; s < 8 && !(f >> s & 1); s++)
             ;
+#ifndef SOMA_MUT_PK_CAN_NO_BANNER_SLOT  /* the soma-canister-hits check's breakage: P6's picture there, as before */
+        /* Round 6's playtest batch (m8-soma-pickups.md 47; the lead, 2026-11-21: "The soul canister in animals had a
+         * broken graphic", "The canister at the bottom middle of Eastern Reservoir ... is graphically wrong"): where the
+         * room's set takes every slot (Main Deck room 69, Sector 4 rooms 6 and 28: soma-canisters' counts) P6's picture
+         * stood in its place, half a canister in the icons' colours. Those sets hold the message box (sprite 0x21, two
+         * slots); the canister takes the box's second slot instead, and stands aside while any box is up there
+         * (cn_box_over), which loads its graphics and colours anew when it comes (mf MessageBannerGfxInit). */
+        if (s == 8)
+            for (i = 0; i < 15; i++)
+                if (SET_IDS[i] == BANNER_ID && (SET_SLOTS[i] & 7) < 7) {
+                    s = (SET_SLOTS[i] & 7) + 1;
+                    break;
+                }
+#endif
         if (s == 8) {
             CN.slot = 0xFE;                          /* every slot the set's: P6's picture stays */
             return 0;
@@ -2003,6 +2027,36 @@ static u32 cn_prep(void)
     return 1;
 }
 
+/* Round 6's playtest batch (m8-soma-pickups.md 47; the lead, 2026-11-21: "Elfin Robe label has the wrong color"):
+ * a message box (mf MessageBanner, sprite 0x21: MARS's, his, a recharge pad's) loads its graphics into two sprite
+ * graphics slots and its colours into the first one's row (mf message_banner.c; the tank's at SPRITE_GFX_SLOT_SPECIAL,
+ * 6) wherever the room's set leaves them, and a canister standing in the same room may hold the first of those slots
+ * (Sector 4 room 38: the canister of row 86 in slot 6, Elfin Robe's box in slots 6 and 7; measured,
+ * tools/spikes/soma-pickups/can_slots.py), its colours written over the box's every frame and its tiles every 16. While
+ * a box is up over the canister's slot the canister stands aside (not drawn, nothing written); its tiles are put again
+ * once the box has gone. 1 while it stands aside. */
+static u32 cn_box_over(void)
+{
+    u32 i, g;
+    volatile u8 *s;
+#ifdef SOMA_MUT_PK_CAN_OVER_BOX         /* the soma-canister-hits check's breakage: the canister over the box, as before */
+    return 0;
+#endif
+    if (CN.slot >= 8)
+        return 0;
+    for (i = 0; i < 24; i++) {
+        s = SPRITES + 0x38 * i;
+        if (!(s[0] & 1) || s[0x1D] != BANNER_ID)
+            continue;
+        g = s[0x1F] & 7;
+        if (CN.slot == g || CN.slot == g + 1) {
+            CN.copies = 0;                           /* (its tiles put again when the box has gone) */
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static u32 cn_put(u32 slot, s32 x, s32 y, u32 shape, u32 size, u32 tile, u32 hf, u32 prio)
 {
     if (slot >= CB_OAM_LAST || x <= -16 || x >= 240 || y <= -32 || y >= 160)
@@ -2028,7 +2082,7 @@ static u32 cn_draw(u32 slot, u32 prio, s32 cx, s32 cy)
     }
     bg1 = (volatile u16 *)LAYERS[2];
     if ((PX.broken >> CN.k & 1) || (CB.on && !CB.prep && CB.slot == CN.k)    /* broken, or breaking this frame */
-        || bg1[CN.by * (LAYERS[3] & 0xFFFF) + CN.bx] != ALT_META + CN.k || !cn_prep()) {
+        || bg1[CN.by * (LAYERS[3] & 0xFFFF) + CN.bx] != ALT_META + CN.k || cn_box_over() || !cn_prep()) {
         CN.entries = 0;
         CN.held = 0;
         return slot;
@@ -2193,6 +2247,28 @@ static void box_strike(void)
             strike(k, 1, 0);
 #endif
         }
+}
+
+/* Round 6's playtest batch (m8-soma-pickups.md 47; the lead, 2026-11-21: "Canisters should be breakable via slide,
+ * divekick, and any other ability that has the capacity to do damage", "Panther should also break canisters as should
+ * all blue souls"): any box of his that does damage, over a standing canister (16 x 32 px: its spot block and the one
+ * above), strikes it as his swing's box does. Fusion sub-pixels. by (struct Ht +2): 3 a soul's box (combat.c
+ * attack_box: every red and blue soul's hit, the familiars and guardians, Catoblepas's clouds, Black Panther's touch),
+ * 4 the dive kick (sc_kick_box), 5 the slide (sc_slide_blocks: its front at his feet), 6 his body as Fusion's screw
+ * attack or speed booster (combat.c screw_touch: the Giant Ghost's body, Black Panther's dash). Round 5's Reading that
+ * his body's souls do not break a canister is replaced by the lead's words. */
+void soma_pk_box(s32 l, s32 r, s32 t, s32 b, u32 by)
+{
+    u32 k, sx, sy;
+#if defined(SOMA_MUT_PK_BOX_HITS) || defined(SOMA_MUT_PK_TOUCH)   /* soma-canister-hits's breakage: swing and tests only */
+    return;
+#endif
+    if (!(HT.cans & ~PX.broken))
+        return;
+    for (k = 0; k < 3; k++)
+        if (can_spot(k, &sx, &sy) && r >= (s32)sx * 64 && l < (s32)(sx + 1) * 64
+            && b >= (s32)(sy - 1) * 64 && t < (s32)(sy + 1) * 64)
+            strike(k, by, 0);
 }
 
 /* The canister struck this frame taken, as MARS's touch takes a tank from 0x0806C3B8 (its block's behaviour must be a
@@ -2367,9 +2443,16 @@ void soma_pk_render(u32 line, const u16 **pp)
         if (!SOMA_ON || !recharge_box())
             return;
         n = 0;
+#ifdef SOMA_MUT_RECHARGE_LEFT           /* the soma-fixes-1118 check's breakage: 8 px from the left, as before */
         TX[n++] = 0x8008;
         for (c = "HP and MP refilled"; *c; c++)
             n = put(n, *c);
+#else
+        /* round 6's playtest batch (m8-soma-pickups.md 46; the lead, 2026-11-21: "The recharge room text is off
+         * center"): centred as his boxes' lines are (emit: MARS's 0x80nn tag by Fusion's glyph widths) */
+        (void)c;
+        n = emit(n, (const u8 *)"HP and MP refilled", 18);
+#endif
 #ifndef SOMA_MUT_RECHARGE_ONE_LINE  /* the soma-fixes-1118 check's breakage: one line, the second left to old tiles */
         /* Fusion's box has two lines: a second of spaces, so that it does not show what was there before (the lead,
          * 2026-11-19: "text overflow from the most recent pickup into the recharge room text box") */
@@ -2538,7 +2621,13 @@ u32 soma_pk_event_kago(u32 ev)
 #ifdef SOMA_MUT_PK_KAGO_PB              /* the soma-kago check's breakage: MARS's answer (her Power Bombs), as before */
         return 2;
 #endif
-        return nib(0x10 + OWN[4], 37) + nib(0x10 + OWN2[4], 37) ? 1 : 0;
+        /* Round 6's playtest batch (m8-soma-pickups.md 45; the lead, 2026-11-21: "Add Bomber Armor as an alternate
+         * Mandragora. Add it to the logic as another source of Power Bombs"): Bomber Armor (red soul 46) too */
+        return nib(0x10 + OWN[4], 37) + nib(0x10 + OWN2[4], 37)
+#ifndef SOMA_MUT_PK_KAGO_NO_BOMBER      /* the soma-kago check's breakage: Mandragora alone, as before */
+            + nib(0x10 + OWN[4], 46) + nib(0x10 + OWN2[4], 46)
+#endif
+            ? 1 : 0;
     }
 #ifdef SOMA_MUT_PK_KAGO                 /* the soma-kago check's breakage: MARS's answer, as before */
     return 2;

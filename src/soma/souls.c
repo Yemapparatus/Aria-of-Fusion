@@ -1342,8 +1342,9 @@ void souls_sk_step(void)
  * frames, then 10 for 6, the sideways speed slowing 0.1875 a frame: soma.c's knockback landing, without its hit's
  * invincibility (KK 5). Aria starts the kick only after a double jump (its flag bit 2: the double jump and Zombie
  * Officer's recovery set it, landing and the Hippogryph clear it; DOWN + A after a plain jump does nothing there,
- * measured), and so does the station (the lead, 2026-11-19, asked: "Only after double jump"): before it DOWN + A is
- * the air slide where it is built. The station: its box through combat.c sc_kick_box (every
+ * measured), and so does the station (the lead, 2026-11-19, asked: "Only after double jump"; again 2026-11-21): before
+ * it DOWN + A is the air slide before a one-tile opening (soma.c, round 6's batch), else the double jump; the station's
+ * rebound allows the kick again at once (round 6's second small batch, a Reading). The station: its box through combat.c sc_kick_box (every
  * sprite a weapon of Samus's hurts, kind 2's worth; a sprite met once a kick); since round 5 the beam blocks its box
  * covers break and he rebounds off each (dk_blocks below; the lead: "Beam blocks only"). */
 struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
@@ -1381,6 +1382,16 @@ struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
 #define DK_BOUNCE_VY (-3584 + 232)                       /* -3.5, and that frame's gravity (soma.c GRAVITY) */
 #define DK_BOUNCE_AY (-128)                              /* -0.125 */
 #define DK_LAND 34                                       /* 28 + 6 (numbers.h SOMA_KNOCK_LAND_FRAMES + RISE) */
+/* Round 6's playtest batch (lane E, m8-soma-engine-r6.md 9; the lead, 2026-11-21: "there should be no hard fall when
+ * dive-kicking from low-height"). Aria, measured (tools/spikes/soma-mode/dive_land.py, 00-00, kicks of 3 to 12 frames
+ * after a double jump): a kick of 9 frames or more lands hard (state 4: animation 19, then 10), one of 8 or fewer lands
+ * as any landing (state 0, 13); on the frame before the landing its speed is 6.4141 px a frame at 9 frames and 6.25 at
+ * 8. The station's kick has Aria's speeds from the press frame (5224, 5392 ... in 1/1024 px) and meets the floor on the
+ * same count of frames, its speed then the frame's own (one step past the frame before's, which is what Aria's shows):
+ * 6568 (6.4141 px) at 8 frames, 6736 at 9 (measured, soma-souls-dk L). So: a landing faster than 6568 is hard (soma.c
+ * keeps the speed he met the floor with), i.e. a kick of 9 frames or more, as Aria. */
+#define DK_HARD_VY 6568                                  /* 6.4141 px a frame, 1/1024 px */
+#define LAND_VY (*(volatile s32 *)0x03006E80)            /* soma.c struct E6 +0: the speed of his last landing */
 #define KK_KICK_LAND 5
 #define KEY_DIR_RIGHT 0x10
 #define KEY_DIR_LEFT 0x20
@@ -1465,7 +1476,13 @@ u32 souls_dk_try(u32 in, volatile u16 *dir)
 #endif
     if (!(SS_ABIL & 8) || DK.on)
         return 0;
-#ifndef SOULS_MUT_DK_ANY_AIR    /* the soma-souls-dk check's breakage: any DOWN + A in the air kicks (no double jump) */
+#ifndef SOULS_MUT_DK_ANY_AIR    /* the soma-souls-dk check's breakage: any DOWN + A in the air kicks (a single jump too) */
+    /* The kick waits for a double jump (Aria's flag bit 2; the lead, 2026-11-19, "Only after double jump"), or comes
+     * straight after a rebound (below, at the rebound). Round 6's second small batch (the lead, 2026-11-21: "Dive kick:
+     * Only a double jump after a rebound, no dive kick on a single jump"; m8-soma-engine-r6.md 16): the batch's
+     * Reading that it no longer waited was rejected. On a single jump DOWN+A is the air slide before a one-tile opening
+     * (soma.c), else A: the double jump, as Aria (measured: DOWN+A on a single jump with Malphas and Kicker is the double
+     * jump, -3.898 and animation 20, tools/spikes/soma-mode/dive_land.py). */
     if (!DK.may)
         return 0;
 #endif
@@ -1545,6 +1562,10 @@ void souls_dk_after(s32 x, s32 y, u32 right)
     if (SS_GROUNDED) {
         DK.on = 0;
         DK.lands++;
+#ifndef SOULS_MUT_DK_HARD_ALWAYS    /* the soma-souls-dk check's breakage: every kick lands hard, as before */
+        if (LAND_VY <= DK_HARD_VY)
+            return;                                      /* round 6's batch: a low kick lands as any landing (above) */
+#endif
         SS_KNOCK = DK_LAND;
         SS_KK = KK_KICK_LAND;
         SS_VX = SS_VX > 192 ? SS_VX - 192 : SS_VX < -192 ? SS_VX + 192 : 0;
@@ -1556,7 +1577,14 @@ void souls_dk_after(s32 x, s32 y, u32 right)
         DK.bounce = 0;
         DK.rebounds++;
         DK.bounced = 1;
-        DK.may = 0;                                      /* Aria's rebound: flags & ~5 */
+#ifdef SOULS_MUT_DK_DOUBLE_ONLY /* the soma-souls-dk check's breakage: Aria's rebound (flags & ~5), as before the batch */
+        DK.may = 0;
+#else
+        DK.may = 1;                                      /* round 6's batch (m8-soma-engine-r6.md 16): **Reading** of
+                                                          * the lead's "Only a double jump after a rebound" (the
+                                                          * coordinating session's): the kick again straight after a
+                                                          * rebound (Aria clears it: flags & ~5) */
+#endif
 #ifndef SOULS_MUT_DK_NO_REFRESH /* the soma-souls-dk check's breakage: the rebound keeps the double jump spent */
         SS_DJ = 0;                                       /* and the double jump comes back (measured: A after it is a
                                                           * double jump, and DOWN + A after that kicks again) */
@@ -1624,6 +1652,54 @@ static u32 yellow_is(void (*fn)(void))
     return (rd32(soma_a_yellow_souls + e * 12) | 1) == ((u32)fn | 1);
 }
 
+/* Round 6's playtest batch, lane O2 (m8-soma-souls.md 51.5; the lead: "Headhunter and Lubicant don't modify stats
+ * yet?"): section 13 gave their STR and CON to his swing and DEF; his menu's figures and his INT (the souls' worth) left
+ * them out. Aria's rules (SkillLubicantUse 0x08032360, SkillHeadhunterUse 0x080323DC, read in section 13): Lubicant
+ * STR + STR x m / f, CON + (CON x m / f) >> 3, INT + INT x m / f (m his missing HP, f his maximum); Headhunter
+ * + min(souls collected / 16, 32) + 1 on STR, CON and INT. */
+#define YF_INT (*(volatile u8 *)0x03006EE7)              /* the yellow stat soul's INT (souls_bal) */
+#define SOULS_INT_LAST (*(volatile u8 *)0x03006EE8)      /* the INT the souls' worth last used (diagnostic) */
+static u32 yellow_kind_is(u32 e, void (*fn)(void))
+{
+    if (e == 0 || e > YELLOW_SOULS)
+        return 0;
+    return (rd32(soma_a_yellow_souls + e * 12) | 1) == ((u32)fn | 1);
+}
+
+/* amenu.c figures: yellow soul e's Lubicant or Headhunter change to st[0] STR, st[1] CON, st[2] INT. */
+void souls_yellow_more(u32 e, s32 *st)
+{
+#ifdef SOULS_MUT_Y6_MENU        /* the soma-souls-yellow check's breakage: the menu leaves them out, as before */
+    return;
+#endif
+    if (yellow_kind_is(e, soma_a_yellow_lubicant_use)) {
+        st[0] += (s32)lubicant((u32)(st[0] < 0 ? 0 : st[0]));
+        st[1] += (s32)(lubicant((u32)(st[1] < 0 ? 0 : st[1])) >> 3);
+        st[2] += (s32)lubicant((u32)(st[2] < 0 ? 0 : st[2]));
+    } else if (yellow_kind_is(e, soma_a_yellow_headhunter_use)) {
+        u32 n = headhunter();
+        st[0] += (s32)n;
+        st[1] += (s32)n;
+        st[2] += (s32)n;
+    }
+}
+
+/* combat.c blue_worth and red_worth: his INT with the yellow soul's (Aria's currentStats[2]). */
+u32 souls_int(u32 intl)
+{
+    u32 k = YF[0];
+#ifndef SOULS_MUT_Y6_INT        /* the soma-souls-yellow check's breakage: the souls' worth without it, as before */
+    if (k == YK_STAT)
+        intl += YF_INT;
+    else if (k == YK_LUBICANT)
+        intl += lubicant(intl);
+    else if (k == YK_HEADHUNTER)
+        intl += headhunter();
+#endif
+    SOULS_INT_LAST = (u8)intl;
+    return intl;
+}
+
 
 static void give_mp(u32 n)
 {
@@ -1656,7 +1732,8 @@ void souls_bal(s32 con, u32 souls)
     YF_SOULS = (u16)souls;
     YF[1] = (u8)souls_yellow_stat(e, STAT_STR);
     YF[2] = (u8)souls_yellow_stat(e, STAT_CON);
-    if (YF[1] || YF[2])
+    YF_INT = (u8)souls_yellow_stat(e, 2);                /* round 6's batch (51.5): its INT for the souls' worth */
+    if (YF[1] || YF[2] || YF_INT)
         k = YK_STAT;
 #ifndef SOULS_MUT_Y4_NONE       /* the soma-souls-yellow check's breakage: Basilisk does nothing (with the other three) */
     else if (yellow_is(soma_a_yellow_basilisk_use))
@@ -1930,6 +2007,10 @@ void souls_held_step(u32 blue)
     }
     if (blue != SOUL_ALURA_UNE)
         return;
+    {
+        extern void blues_au_frame(void);
+        blues_au_frame();                               /* round 6's playtest batch (blues.c): its flower */
+    }
     if (AU_ST != G_STARTS) {
         AU_ST = G_STARTS;
         AU_N = 0;

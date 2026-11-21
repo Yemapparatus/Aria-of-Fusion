@@ -26,6 +26,17 @@ soma-water           vanilla base; the soma-life image (hero units, the test uni
     effect 5 (jumping in or out of water) runs for each; from the frame it starts, on each of 30 frames his OAM holds
     the entries of the splash's tiles that hers held on the same frame of hers (tiles, world places, palette row 3,
     flips), and the splash's tiles hold the same graphics.
+  S (round 6's batch, lane E; the lead, 2026-11-21: "You shouldn't be able to hippogryph underwater without Skula
+    equipped", "Giant Bat doesn't work underwater even with skula equipped - it should", "The Buer bounce doesn't work
+    underwater with skula? - it should"; docs/design/m8-soma-engine-r6.md 12, 13) in the none and Skula sessions,
+    standing in the hall's poked water, then in Sector 4 room 23's own: the Hippogryph (ability soul 4 given; UP+L):
+    begins only with Skula (soma.c struct Moves +3; +2 counting its rise where there is room); the Giant Bat (blue soul 2 in combat.c's
+    Guard, MP; R): flies only with Skula and stays 30 frames (soma.c struct Bat +0); Buer's hop (blue soul 4; DOWN, then
+    R) is the Soma mode's alone (AOF_SAMUS_MODE): soma-fixes-1118's wet part drives it.
+  U (round 6's batch; the lead, 2026-11-21: "Soma fell through the surface of the water with Undine equipped") in the
+    Undine session, standing on the surface: the water's line raised 4 px (the room entry's line and Fusion's
+    gEffectYPosition, as Fusion's moving water moves it), then 4 px more, then 8 px down: he stays on the surface each
+    time (his feet on the row above the line, on the ground; soma.c struct E6 +7 counts the lifts).
 soma-water-mars-demo The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_WATER_MUTATE), each must make the check fail:
@@ -33,6 +44,9 @@ Mutations (SOMA_WATER_MUTATE), each must make the check fail:
   fast     SOMA_MUT_WATER_FAST: no slowdown across, as before round 4 (the none session's walks fail).
   undine   SOMA_MUT_UNDINE_NONE: Undine's surface is no floor (the Undine session fails).
   splash   SOMA_MUT_NO_SPLASH: his drawing leaves Fusion's splash out, as before round 5 (P fails).
+  hippowet SOMA_MUT_HIPPO_WET: the Hippogryph rises in water without Skula, as before round 6's batch (S fails).
+  batskula SOMA_MUT_BAT_WET_SKULA: no bat in water even with Skula, as before (S fails).
+  sink     SOMA_MUT_UNDINE_SINK: a line that rises under him lets him sink, as before (U fails).
 """
 import json
 import os
@@ -54,7 +68,69 @@ GRAVITY_FALL = 104                # 0.1016 px a frame (soma.c, Aria's)
 ARIA_ENTRY = (2912, 832)          # Aria with Skula, measured (water.py): the fall entering, 2.8438 -> 0.8125 px a frame
 ARIA_SUNK = 8                     # and under water, at the top of the second acceleration: + 1/128 px a frame
 MUT_DEFINES = {"none": "SOMA_MUT_WATER_NONE", "undine": "SOMA_MUT_UNDINE_NONE", "fast": "SOMA_MUT_WATER_FAST",
-               "splash": "SOMA_MUT_NO_SPLASH"}
+               "splash": "SOMA_MUT_NO_SPLASH", "hippowet": "SOMA_MUT_HIPPO_WET", "batskula": "SOMA_MUT_BAT_WET_SKULA",
+               "sink": "SOMA_MUT_UNDINE_SINK"}
+GUARD, BAT, HOP, MV = 0x030061C4, 0x03006380, 0x030066A0, 0x03006140   # combat.c Guard; soma.c Bat, the hop, Moves
+E6 = 0x03006E80                   # soma.c struct E6 (round 6's batch): +7 Undine's lifts
+
+
+def souls_in_water(t):
+    """S: the Hippogryph, the Giant Bat and Buer's hop where he stands (in water)."""
+    r = {"wet": t.read(WATER + 2, 8)}
+    t.write(SOMA_S + 0x22, 8, t.read(SOMA_S + 0x22, 8) | 0x10)       # the Hippogryph (ability soul 4)
+    t.write(SOMA_S + 0x32, 16, 80)
+    t.keys("UP+L")
+    t.run(1)
+    t.keys("none")
+    rise = []
+    for _ in range(6):
+        t.run(1)
+        rise.append((t.read(MV + 2, 8), s32(t.read(SOMA_S + 0x10, 32)), t.read(MV + 3, 8)))
+    r["hippo"] = rise
+    t.run(120)
+    for blue, tag in ((2, "bat"), (4, "hop")):
+        t.write(GUARD, 8, 0)
+        t.write(GUARD + 1, 8, blue)
+        t.write(SOMA_S + 0x32, 16, 80)
+        t.run(5)
+        h0 = t.read(HOP + 2, 8)
+        if blue == 2:
+            t.keys("R")
+            t.run(1)
+            t.keys("none")
+        else:
+            t.keys("DOWN")
+            t.run(12)
+            t.keys("DOWN+R")
+            t.run(1)
+            t.keys("DOWN")
+        got = []
+        for _ in range(30):
+            t.run(1)
+            got.append(t.read(BAT, 8))
+        r[tag] = {"bat": got, "hops": t.read(HOP + 2, 8) - h0}
+        t.keys("none")
+        if any(got):
+            t.keys("R")
+            t.run(1)
+            t.keys("none")
+        t.run(120)
+        t.write(GUARD, 8, 0)
+        t.write(GUARD + 1, 8, 0)
+        t.run(10)
+    return r
+
+
+def judge_souls(r, tag, skula, want):
+    rose = any(used for _, _, used in r["hippo"][:3])  # (Moves +3: it began; in the tube room a ceiling stops it at once)
+    want(r["wet"] == 1, "S: %s: not in water there (struct Water +2 %d)", tag, r["wet"])
+    want(rose == skula, "S: %s: the Hippogryph %s in water (Moves +2 %r)", tag, "did not rise" if skula else "rose",
+         r["hippo"])
+    flew = all(r["bat"]["bat"][3:30])
+    want(flew == skula and (skula or not any(r["bat"]["bat"])), "S: %s: the Giant Bat %s in water (Bat +0 %r)", tag,
+         "did not fly" if skula else "flew", r["bat"]["bat"][:12])
+    # (Buer's hop exists only in the Soma mode's images, AOF_SAMUS_MODE: soma-fixes-1118's wet part drives it)
+
 WATER_ROOM = 17                   # arrival 17, s4-s5-tube-s4: Sector 4 room 23 (water from row 2: its room entry)
 
 
@@ -144,6 +220,10 @@ def session(img, out, want, yellow):
         t.shot(os.path.join(out, "W-%s.png" % tag))
         r["entries"] = t.read(WATER + 5, 8) - e0
         r["sinks"] = t.read(WATER + 6, 16)
+        if yellow in (0, SKULA):
+            r["s_hall"] = souls_in_water(t)
+            judge_souls(r["s_hall"], tag + " (the hall's water)", yellow == SKULA, want)
+            place()
         r["dry_vy"] = [row[2] for row in dry]
         r["wet_vy"] = [row[2] for row in wet]
         r["wet_y"] = [row[1] >> 8 for row in wet]
@@ -170,6 +250,18 @@ def session(img, out, want, yellow):
             want(r["surf_crouch_y"] == surface - 1 and r["surf_crouch_move"] == 1,
                  "Undine: DOWN on the surface does not crouch on it (row %d, move %d)", r["surf_crouch_y"],
                  r["surf_crouch_move"])
+            # U: the line moves under him
+            u, lifts0 = [], t.read(E6 + 7, 8)
+            for line in (surface - 16, surface - 32, surface):
+                t.write(ROOM_ENTRY + 0x12, 16, line)
+                t.write(EFFECT_Y, 16, line)
+                for _ in range(12):
+                    t.run(1)
+                u.append({"line": line, "effect_y": t.read(EFFECT_Y, 16), "feet": state()[1] >> 8,
+                          "grounded": state()[3]})
+            r["u"] = {"steps": u, "lifts": t.read(E6 + 7, 8) - lifts0}
+            want(all(s_["grounded"] and s_["feet"] == s_["line"] - 1 for s_ in u) and r["u"]["lifts"] >= 2,
+                 "U: Undine: he did not stay on a moving surface (feet on the row above the line, grounded): %r", r["u"])
         elif yellow == SKULA:
             want(r["wet_walk"] == r["dry_walk"], "Skula: the walk in water is not the dry one: %r", r["wet_walk"])
             want(r["wet_vy"] == r["dry_vy"], "Skula: the fall in water is not the dry one:\n dry %r\n wet %r",
@@ -205,6 +297,14 @@ def session(img, out, want, yellow):
                  and len(moved) >= len(r["real_walk"]) - 2 and set(moved) == {r["dry_walk"][0] // 2},
                  "none: in Sector 4 room 23 (%r) the probes %r, the walk %r (wanted water and half the dry walk)",
                  r["real_room"], r["real_wet"], r["real_walk"])
+        if yellow in (0, SKULA):
+            if yellow == SKULA:
+                aid = p.exit_to(WATER_ROOM)
+                want(aid == WATER_ROOM and p.fusion_lit(), "Skula: no arrival in Sector 4 room 23 (%r)", aid)
+                t.run(20)
+                walk()                              # (as the none session: a direction frees him from the arrival)
+            r["s_room"] = souls_in_water(t)
+            judge_souls(r["s_room"], tag + " (Sector 4 room 23)", yellow == SKULA, want)
     finally:
         t.close()
     return r

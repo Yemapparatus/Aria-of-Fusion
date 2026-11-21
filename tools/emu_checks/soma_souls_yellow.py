@@ -17,11 +17,16 @@ soma-souls-yellow     vanilla base; the soma-life image (hero units, the test un
      Basilisk ATK - ATK / 2, DEF + DEF / 4, 15 to 8 and 11 to 13), and H's cost the area's rule for Aria's DEF with it.
      Lubicant (section 13): his HP 160 of 320 in both worlds (Aria's ATK 20); Headhunter: 48 souls collected in his
      record (Aria's ATK 19, DEF 13).
+  Y  (round 6's playtest batch, m8-soma-souls.md 51.5; none, Lubicant, Headhunter) UP+B: the INT the souls' worth
+     used (souls.c's diagnostic) is Aria's INT with the soul (read in the castle: currentStats); START: his menu's
+     main page shows STR, CON, INT (rows 5-7) and ATT, DEF (rows 5-6, right) equal to Aria's with the soul.
 soma-souls-yellow-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_Y4_MUTATE), each must make the check fail:
   none  SOULS_MUT_Y4_NONE: the four do nothing.
   lub   SOULS_MUT_Y5_NONE: Lubicant and Headhunter do nothing (their S and H fail).
+  menu  SOULS_MUT_Y6_MENU: his menu leaves Lubicant and Headhunter out, as before (Y fails).
+  int   SOULS_MUT_Y6_INT: the souls' worth without the yellow soul's INT, as before (Y fails).
 """
 import json
 import os
@@ -39,9 +44,11 @@ LUB_HP, HH_SOULS = 160, 48                 # Lubicant at half of his 320 HP; Hea
 A_SOULS = 0x02013264                       # gEwramData totalNbrSoulsCollected (cvaos ewram.h; player block +8)
 W_ATK = 0x03006042
 A_ATK, A_DEF = 0x020131EE, 0x020131F0      # cvaos ewram.h currentATK, currentDEF
+SOULS_INT_LAST = 0x03006EE8                # souls.c (round 6's batch): the INT the souls' worth last used
+MAP0 = 0x0600E000                          # his menu's BG0 map (soma_menu.py)
 SH_MAXHP, SH_MAXMP = 0x03006128, 0x0300612A
 S_VX = 0x0300600C
-MUT_DEFINES = {"none": "SOULS_MUT_Y4_NONE", "lub": "SOULS_MUT_Y5_NONE"}
+MUT_DEFINES = {"none": "SOULS_MUT_Y4_NONE", "lub": "SOULS_MUT_Y5_NONE", "menu": "SOULS_MUT_Y6_MENU", "int": "SOULS_MUT_Y6_INT"}
 
 
 def session(img, out, want, tag, soul):
@@ -62,6 +69,7 @@ def session(img, out, want, tag, soul):
             t.write(A_SOULS, 16, HH_SOULS)
         t.run(30)                                    # Aria's own frame makes the soul's entity (sub_08031F3C)
         r["aria_atk"], r["aria_def"] = t.read(A_ATK, 16), t.read(A_DEF, 16)
+        r["aria_st"] = [t.read(A_ATK + 4 + 2 * k, 16) for k in range(3)]   # currentStats STR, CON, INT (0x020131F2)
         block = bytes(t.mem(V.ARIA_PLAYER, 0x190))
         want(p.put_record(block, hp_ref, 80) is not None, "%s: the probe could not write his record", tag)
         p.exit_to(SAVE_ROOM)
@@ -117,6 +125,42 @@ def session(img, out, want, tag, soul):
         park()
         t.run(3)
         r["atk"] = t.read(W_ATK, 8)
+        if tag in ("none", "Lubicant", "Headhunter"):
+            # Y (round 6's playtest batch, 51.5): the souls' INT (a red soul thrown) and his menu's figures
+            for _ in range(40):
+                park()
+                t.run(1)
+            t.write(SOMA_HP, 16, hp_ref)
+            t.write(SOMA_MP, 16, 80)
+            t.write(SOULS_INT_LAST, 8, 0)
+            t.keys("UP+B")
+            t.run(2)
+            t.keys("none")
+            for _ in range(8):
+                park()
+                t.run(1)
+            r["int_used"] = t.read(SOULS_INT_LAST, 8)
+            for _ in range(80):
+                park()
+                t.run(1)
+            t.write(SOMA_HP, 16, hp_ref)
+            t.keys("START")
+            t.run(2)
+            t.keys("none")
+            t.run(50)
+            cells = {(row, c): t.read(MAP0 + 2 * (row * 32 + c), 16) & 0x3FF for row in range(4, 10)
+                     for c in (12, 13, 14, 22, 23, 24)}
+
+            def digits(row, cs):
+                return int("".join(str(cells[(row, c)] - 0x300) for c in cs if 0x300 <= cells[(row, c)] <= 0x309)
+                           or "-1")
+            r["menu"] = {row: (digits(row, (12, 13, 14)), digits(row, (22, 23, 24))) for row in range(4, 10)}
+            shown = [r["menu"][5][0], r["menu"][6][0], r["menu"][7][0], r["menu"][5][1], r["menu"][6][1]]
+            aria = r["aria_st"] + [r["aria_atk"], r["aria_def"]]
+            want(shown == aria, "%s Y: his menu shows STR, CON, INT, ATT, DEF %r; Aria's %r", tag, shown, aria)
+            want(r["int_used"] == r["aria_st"][2], "%s Y: the souls' worth used INT %d; Aria's %d", tag,
+                 r["int_used"], r["aria_st"][2])
+            t.shot(os.path.join(out, "Y-%s.png" % tag.replace(" ", "-").lower()))
     finally:
         t.close()
     return r

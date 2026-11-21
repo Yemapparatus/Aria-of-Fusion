@@ -20,7 +20,7 @@ from emu_checks import soma_quarantine_bay as Q  # noqa: E402
 from emu_checks import soma_canisters as K  # noqa: E402
 from emu_checks.soma_life import Play  # noqa: E402
 from emu_checks import soma_visitor as V  # noqa: E402
-from emu_checks.soma_pickups import decode  # noqa: E402
+from emu_checks.soma_pickups import decode, strike  # noqa: E402
 import crossings  # noqa: E402
 import layout  # noqa: E402
 import projconfig  # noqa: E402
@@ -56,10 +56,14 @@ def main():
             if k and Q.block(t, 0x18, bx, by) in (0x64, 0x65, 0x66, 0x69, 0x6A, 0x6B):   # hidden: as RevealTank
                 data, stride = t.read(Q.LAYERS + 0x18, 32), t.read(Q.LAYERS + 0x18 + 4, 16)
                 t.write(data + 2 * (by * stride + bx), 16, 0x801C + k[0])
-            for _ in range(3):
-                t.write(Q.F_X, 16, bx * 64 + 32)
+            # round 6's batch: the spot as it stands (he two blocks off), then taken as a player takes it (since round 5
+            # a canister breaks by a hit: strike; a single thing by his touch)
+            for _ in range(20):
+                t.write(Q.F_X, 16, (bx - 2) * 64 + 32)
                 t.write(Q.F_Y, 16, (by + 1) * 64 - 1)
                 t.run(1)
+            t.shot(os.path.join(out, "%d-%d-spot.png" % (area, room)))
+            r["strike"] = strike(t, bx, by)
             page, waited = 0, 0
             for f in range(1500):
                 spr = bytes(t.mem(Q.SPRITES, 24 * Q.SPR))

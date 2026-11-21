@@ -25,7 +25,8 @@ room has a free sprite graphics slot, the effect drawn with that index, elemfx.c
              x1, n 4; Mystletain (Slash + Holy) x1.25 n 1 (a Slash weakness wins); Rahab's Sword x1.25 n 1, no song.
     zombie   a Zombie (0x37) held instead (weak to Sword and Holy): Mystletain x2 n 6, the holy song; Durandal x1.25.
     pirate   a ground Space Pirate (0x73) held (weak to Dark, Holy, Curse; Fusion's own weakness is to the charged beam,
-             so heavy weapons): Dainslef (Slash + Dark) x2 n 5; Claimh Solais (Slash + Holy) x2 n 6; Muramasa (Slash +
+             so his charged swing alone since 2026-11-21 (lane C: B held 70 frames and let go, its figure x 3; heavy
+             weapons before)): Dainslef (Slash + Dark) x2 n 5; Claimh Solais (Slash + Holy) x2 n 6; Muramasa (Slash +
              Curse) x1 + a quarter of its health; the Broadsword x1 (no Sword weakness).
     bossmd   the stand-in (the Hornoad's slot given the owner id): Yakuza 0x51 (Laevatain x2 n 2, Kaladbolg half n 0
              and no song), the SA-X 0xC0 and the Omega Metroid 0xC3 (Rahab's Sword x2 n 3, the ice song; Durandal x1).
@@ -95,6 +96,7 @@ from . import frontend_common as F
 from . import soma_visitor as V
 from .soma_life import Play, SAVE_ROOM
 from .soma_exp import C_spawn
+from ._charged import LEAD_MULT, REC_CHG
 
 import fusion_base  # noqa: E402
 import fusion_doors  # noqa: E402
@@ -325,9 +327,10 @@ class Rig:
 
     # -- one attack --
     def attack(self, tag, keys, frames, atk, worth=None, settle=24, during=None, area=None, owner=None, hp=400,
-               weapon=False):
+               weapon=False, charged=False):
         """keys pressed for 3 frames, then `frames` frames held; returns the first hit's figures and checks them.
-        weapon: his weapon's hit (round 6: swung(); the held sprite is no boss to boss.c boss_k, the stand-in too)."""
+        weapon: his weapon's hit (round 6: swung(); the held sprite is no boss to boss.c boss_k, the stand-in too).
+        charged: his charged swing's hit (lane C, src/soma/charge.c): the figure times the lead's 3 before swung()."""
         t, A = self.t, self.A
         for _ in range(settle):
             self.place(hp)
@@ -372,6 +375,8 @@ class Rig:
         area = t.read(AREA, 8) if area is None else area
         w, rs = table(area, owner if owner is not None else self.sid)
         d, n, m, cursed = rule(hit["worth"], atk, w, rs)
+        if charged:
+            d *= LEAD_MULT
         if weapon:
             d = swung(d)
         want_dmg = d // K + (mult(h0 >> 2, m) if cursed else 0)
@@ -391,12 +396,23 @@ class Rig:
         r["fx"] = "made" if hit["made"] else "dropped" if hit["dropped"] else "none"
         return r
 
-    def swing(self, tag, weapon, **kw):
+    def swing(self, tag, weapon, charged=False, **kw):
+        """charged (lane C, 2026-11-21): his charged swing (the item given, B held 70 frames and let go), which alone
+        hurts a sprite weak to Fusion's charged beam alone (a Space Pirate: the lead, "Only the charged shot should act
+        as charge damage for charge weak enemies"); the press's ordinary swing before it takes nothing from such a
+        sprite, so the first hit is the charged one."""
         t = self.t
         t.write(R_WINV + weapon, 8, 1)
         t.write(R_WEAPON, 8, weapon)
         t.write(W_WEAPON, 8, weapon)
-        return self.attack(tag, "B", 50, self.A.weapon_el(weapon), weapon=True, **kw)
+        if not charged:
+            return self.attack(tag, "B", 50, self.A.weapon_el(weapon), weapon=True, **kw)
+        t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
+
+        def during(f):
+            if f == 70:
+                t.keys("none")
+        return self.attack(tag, "B", 120, self.A.weapon_el(weapon), weapon=True, charged=True, during=during, **kw)
 
     def red_worth(self, soul):
         """combat.c red_worth (the unit's own figure for a red soul before the elements, E10: numbers.h's constants,
@@ -428,6 +444,10 @@ class Rig:
                         break
         r = self.attack(tag, "UP+B", frames, self.A.red_el(soul), worth=worth, during=during, **kw)
         self.at = None
+        for _ in range(300):                # (round 6's batch: a Power Bomb explosion run out before the next step: with
+            if not t.read(0x03000110, 8):   # the MARS kit's power bombs Fusion's own blast check stuns what it touches)
+                break
+            t.run(1)
         for k in range(6):
             t.write(SPEAR0 + 0x18 * k, 8, 0)
         return r
@@ -518,8 +538,8 @@ def session_a(r):
     r.swing("s1-gun", W_SILVER_GUN)
     r.red("s1-spear", SOUL_SPEAR)
     fresh(r, PIRATE, "s1pirate")            # the class rule in Sector 1: Dark, Holy and Curse, not the sector's Sword
-    r.swing("s1pirate-dainslef", W_DAINSLEF)
-    r.swing("s1pirate-broadsword", W_BROADSWORD)
+    r.swing("s1pirate-dainslef", W_DAINSLEF, charged=True)
+    r.swing("s1pirate-broadsword", W_BROADSWORD, charged=True)
     fresh(r, ZOMBIE, "s1zombie")            # Sword and Holy, as the one in Sector 1 room 0
     r.swing("s1zombie-mystletain", W_MYSTLETAIN)
     fresh(r, HORNOAD, "s1")
@@ -539,11 +559,11 @@ def session_a(r):
     fresh(r, ZOMBIE, "zombie")
     r.swing("zombie-mystletain", W_MYSTLETAIN)
     r.swing("zombie-durandal", W_DURANDAL)
-    fresh(r, PIRATE, "pirate")              # (a pirate takes nothing from a plain beam: heavy weapons, a charged beam)
-    r.swing("pirate-dainslef", W_DAINSLEF)
-    r.swing("pirate-claimh", W_CLAIMH)
-    r.swing("pirate-muramasa", W_MURAMASA)
-    r.swing("pirate-broadsword", W_BROADSWORD)
+    fresh(r, PIRATE, "pirate")              # (a pirate takes nothing from a plain beam: his charged swings, lane C)
+    r.swing("pirate-dainslef", W_DAINSLEF, charged=True)
+    r.swing("pirate-claimh", W_CLAIMH, charged=True)
+    r.swing("pirate-muramasa", W_MURAMASA, charged=True)
+    r.swing("pirate-broadsword", W_BROADSWORD, charged=True)
     r.drop()
 
 
@@ -563,8 +583,8 @@ def session_b(r):
     fresh(r, KIHUNTER, "kihunter")
     r.swing("kihunter-muramasa", W_MURAMASA)
     fresh(r, PIRATE, "s2pirate")            # the class rule in Sector 2: the Broadsword meets no Fire weakness
-    r.swing("s2pirate-dainslef", W_DAINSLEF)
-    r.swing("s2pirate-broadsword", W_BROADSWORD)
+    r.swing("s2pirate-dainslef", W_DAINSLEF, charged=True)
+    r.swing("s2pirate-broadsword", W_BROADSWORD, charged=True)
     area(r, 3, "s3")
     r.swing("s3-rahab", W_RAHAB)
     r.swing("s3-laevatain", W_LAEVATAIN)
@@ -583,14 +603,15 @@ def session_c(r):
     area(r, 5, "s5")
     r.swing("s5-laevatain", W_LAEVATAIN)
     r.swing("s5-rahab", W_RAHAB)
-    r.red("s5-bomber", SOUL_BOMBER, frames=140, follow=True)
+    # round 6's playtest batch (m8-soma-souls.md 42.2): Bomber Armor's bomb is Fusion's Power Bomb, Mandragora's 50
+    r.red("s5-bomber", SOUL_BOMBER, frames=140, follow=True, worth=NUM_MD_PB * K)
     bosses(r, ((0xCE, "boss5-nightmare", (W_MYSTLETAIN, W_VJAYA, W_KALADBOLG, W_LAEVATAIN)),))
     area(r, 6, "s6")
     r.swing("s6-mystletain", W_MYSTLETAIN)
     r.swing("s6-kaladbolg", W_KALADBOLG)
     fresh(r, PIRATE, "s6pirate")            # the class rule in Sector 6: Dark is its weakness, not resisted
-    r.swing("s6pirate-dainslef", W_DAINSLEF)
-    r.swing("s6pirate-muramasa", W_MURAMASA)
+    r.swing("s6pirate-dainslef", W_DAINSLEF, charged=True)
+    r.swing("s6pirate-muramasa", W_MURAMASA, charged=True)
     fresh(r, HORNOAD, "s6")
     bosses(r, ((0x55, "boss6-box2", (W_VJAYA, W_KALADBOLG)),
                (0x46, "boss6-megacore", (W_MYSTLETAIN,))))

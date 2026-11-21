@@ -627,7 +627,8 @@ proposal). Aria (`red_soul.py` for each, VERIFIED; the variants read from 0x084F
 - **On the station** (`reds.c` `th_*`, VERIFIED by `soma-reds-thrower` on both bases): the flights exact; the room is
   Fusion's clipdata (its solid bit) at Aria's probe points from the image's tables, with Aria's rules above; in Sector
   1 room 21 the boulder breaks on 45 and the grenade's first bounce is on 37 at -1.4375 px a frame, as in Aria (the
-  floors agree there); its later bounces follow the rule by the station's floor; the dish lands and stays to 200; the
+  floors agree there); its later bounces follow the rule by the station's floor; the dish lands and stays to 200 (since
+  42.10 it breaks the blocks it rests on 41 frames after landing, the lead's figure from Aria's meetings); the
   bomb's blast states are Aria's frame by frame; the skull's matrix equals Aria's measured on frames 1-5 (two 32 x 16
   halves of matrix 31 - slot, centred within 1 px). Their boxes are Aria's (mirrored by facing); the blast's box breaks
   missile blocks in it (the floor's too: the check puts them back between throws). **Not built:** the blast's
@@ -3491,3 +3492,355 @@ companion called while the axe holds the only free slot is drawn from the frame 
 a frame, only while a companion is out with no slot. Check `soma-souls-pe` S (VERIFIED, both bases): its slot taken
 away as H begins, chosen again (slot 8) and drawn on that frame; mutation `rechoose` (`BLUES_MUT_NO_RECHOOSE`)
 recorded failing. Not run here: with the axe itself (lane O's branch; INFERRED from the interface).
+
+## 42. Round 6's playtest batch, lane O (2026-11-21): the lead's notes on the red souls
+
+The lead's notes of 2026-11-21 (`00-lead-directives.md`, two entries; `m8-orchestration.md` 15, lane O), on m1 at
+90c1df1. Code in `src/soma/combat.c`, `reds.c`, `sight.c`. Each repair has a check step (both bases) and a mutation
+recorded failing (`build/mut-o6-<name>/`, not committed). RAM: IWRAM 0x03006F40 (one byte of lane O's batch range
+0x03006F40-0x03006F5F, `r6-ram.md`) and 0x03006F41-0x03006F46 (lane O-c's curry, 42.10); 0x03006F47-0x03006F5F unused.
+
+### 42.1 Mandragora: only its Power Bomb blast breaks and hurts (built)
+
+The lead: "Mandragora breaks blocks twice, once on the initial Flash and again on the Power Bomb animation. Have only
+the single Power Bomb animation do damage, as it does in Fusion". The scream (Aria's flash, frames 1-28) hurt the
+sprites in its 128 x 128 box and put its cells through the power bomb's action (40.1); Fusion's explosion then did it
+again. Now (`combat.c` `mandragora_step`) the scream hurts nothing and breaks nothing; the explosion (Fusion's own
+blast breaks the blocks; `md_blast_step` his hit over its box, once a sprite) does both. VERIFIED: `soma-mandragora`
+(both bases): its four blocks stand to frame 60 and all four are broken by the blast from frame 73 (the missile block
+too: Fusion's power bomb breaks it, measured, its breaking tile 0x8006); `soma-reds5b` P2: the sprite in the scream's
+box hit once, for 50, by the blast (frame 70 on); `soma-redsouls` D: one hit of 50. Mutation `screamhits`
+(`SC_MUT_MD_SCREAM_HITS`, the scream as before) fails `soma-mandragora` (round 3's `noblocks` has nothing left to break).
+
+### 42.2 Bomber Armor: an alternate Mandragora, Fusion's own Power Bomb (built)
+
+The lead: "Add Bomber Armor as an alternate Mandragora. Add it to the logic as another source of Power Bombs, and make
+the bomb animation match the Power Bomb animation, screen wipe, damage, destroy all blocks etc." As its bomb goes off
+(frame 80, the thrower's flags 0x20) `reds.c` `th_step` calls `combat.c` `sc_pb_blast`: Fusion's
+`PowerBombExplosionStart` at the bomb's place and the slot becomes its blast (Mandragora's `MD_BLAST`: one hit a sprite
+of Fusion's 50 to a sprite weak to a power bomb, the stun, pillars; Fusion's picture, haze, sound, shake and every
+block a power bomb breaks in its reach). When Fusion's explosion does not start (one is already going: Bomber Armor
+allows two bombs, Fusion one explosion) the bomb's own blast stays (**a Reading**). VERIFIED: `soma-reds-thrower` 2
+(both bases): the explosion starts on frame 80 at the bomb's place, the slot kind 5, the sprite beside it hit once for
+50 (frame 81), the two Power Bomb blocks and the bomb block on the screen broken; mutation `oldblast`
+(`REDS_MUT_BOMBER_OLD_BLAST`) fails it. Aria's 0xD7 no longer plays for Bomber Armor (`soma-reds5b` S), nor round 6's
+particle (`soma-reds6` X: Zombie Soldier alone). **For lane P (the logic):** Bomber Armor is the equipped red-soul byte
+47 (`lane-O-r6.md`).
+- **The stun at the explosion's end** (`combat.c` `sc_souls_step`, `PB_WAS` 0x03006F40): with power bombs in her kit
+  Fusion's own blast check stuns (bit 7 of the flash timer) every sprite it touches, and only a new power bomb clears
+  that in Fusion; his attacks pass a stunned sprite by. The stun was taken off only by the blast's slot, so a slot gone
+  first left those sprites out of his reach (measured on the MARS demo base: `soma-elements-b`/`-c`, B.O.X. and
+  Nightmare met by no swing after Mandragora's and Bomber Armor's blasts). Now it is taken off every sprite whenever
+  Fusion's explosion ends. VERIFIED: `soma-reds-thrower` 2 (both bases): with power bombs in her kit and his slots
+  cleared on frame 85 the sprite's stun (128 during) is gone after the explosion; mutation `pbstun`
+  (`SC_MUT_PB_STUN_STAYS`) fails it.
+
+### 42.3 The pause during a Power Bomb: Fusion's own rule (nothing changed)
+
+The lead: "Unable to pause while PB explosion is on screen". Fusion's `ProcessPauseButtonPress` refuses the pause while
+`gCurrentPowerBomb.animationState | powerBombPlaced` (mf `process_pause_press.c`, read; the routine's first 0x60
+bytes equal on vanilla, mars and mars-demo, VERIFIED): Samus cannot pause during her own Power Bomb either. His menu
+goes through the same routine (`amenu.c`), so the station already has Fusion's rule. **For the lead:** keep it (as
+Fusion), or let his menu open during the blast (unlike Fusion).
+
+### 42.4 Waiter Skeleton's curry and blocks (built: 42.10)
+
+### 42.5 Chronomage: every chosen sprite stands (built)
+
+The lead: "Chronomage didn't fully freeze enemies, I still had some Space Pirates moving, and their projectile beams
+didn't freeze". In room 21 a shooting Zebesian and both its beams (secondary sprites, their primary slot its) stood for
+the whole stop on both bases (VERIFIED: `soma-sight` B), so the beams' link holds. What the stop let run were 41.3's
+exemptions, made for the redirects: a sprite touching him, and one dying, **forming from an X** or turning into one
+(poses 0x57-0x5B) — Fusion's Space Pirates often come out of X parasites. During the stop now only a dying sprite (its
+kill goes on) and an X he touches or absorbs run (`sight.c` `soma_ai_call`); the redirects keep their exemptions.
+VERIFIED: `soma-sight` B (both bases): a sprite forming from an X (pose 0x59) keeps its pose through the stop; mutation
+`stopexempt` (`SIGHT_MUT_STOP_EXEMPT`) fails it. **Not exercised:** a sprite touching him (Fusion sets its touch flag
+only while he can be hurt; the check holds his invincibility); its rule is in the code (INFERRED).
+
+### 42.6 Gladiator against Aria: its halves clipped as it rolled (built)
+
+The lead: "Gladiator seems to have slightly broken behavior and graphics". **Compared with Aria frame by frame**
+(`build/soma-combat/red-gladiator/red.json` against the station's wheel thrown left on a whole floor, 150 frames; a
+one-off probe, not kept): its place across Aria's to 0.01 px on every frame, its matrix Aria's on every frame, its
+height Aria's in the air and within 0.5 px while it rolls (its bounce on the floor's sub-pixels has another phase:
+Aria's falls 1/8 px a frame between snaps, the station's 1/8, 1/4, 3/8; not changed, **a Reading** that it is not what
+the lead saw). **The fault:** the station draws the 32 x 32 wheel as two 32 x 16 affine halves (the souls' tiles are two
+rows tall), each in its own 32 x 16 box, not double size at scale 1, so what turned out of the box was cut off (at a
+quarter turn a half needs 16 x 32); Aria's single 32 x 32 entry never loses anything (a disc stays in its box). Now
+every turned half is drawn double size (`reds.c` `o4_rot32`: the Gladiator's wheel, Disc Armor's disc and its chain;
+and the Red Minotaur's axe), as the Axe Armor's always were. VERIFIED: `soma-reds5e` G (both bases): all 78 turned
+row-2 entries it draws on frames 5-40 are double size; mutation `rotclip` (`REDS_MUT_ROT_CLIPPED`) fails it.
+
+### 42.7 Demon Lord's shots: one ball, as Aria's (nothing changed)
+
+The lead: "Demon Lord shoots only one ball? Shouldn't it be 3? Compare to Aria". **Aria, measured**
+(`build/soma-combat/red-demon-lord/red.json`, `red_soul.py`, thrown left; VERIFIED): one flame entity (slot 3,
+`SkillFlameDemonUpdate` 0x0802BD1C) moving away from frame 30, drawn as one 32 x 32 ball (OAM tile 792), with up to five
+small trail effects of Aria's common sheet (tiles 258-386, 8 x 8 and 16 x 16) dropped behind it, which can look like
+more balls. The station's one ball is Aria's; the trail is one of the common-sheet effects left out (41.7's Reading;
+40.33: they need a palette row the red souls do not have). (Flame Demon, a different soul, throws three or five.)
+**For the lead:** the trail, if wanted, is 40.33's question again.
+
+### 42.8 The red souls' multi-hits, as Aria's (built)
+
+The lead: "Skeleton doesn't seem to multihit (you may want to do an Audit on multi-hit properties of souls, there seems
+to be several multi-hits that aren't working)", "Nightmare was another soul that seemed to be missing multi-hits".
+
+- **Aria, read** (VERIFIED): each red soul's routine sets the red souls' hit wait, `sub_08042A54(1, N)`
+  (`gEwramData + 0x1307D`); an enemy met by a red soul is met by a red soul again only after it. Scanned in every
+  routine of `code_080211F0.s` (the main object's N; the second figure of a routine is its trail copies' or second
+  object's, except the Ripper's, below): Winged Skeleton 20, Bat 15, Skeleton 30, Merman 30, Axe Armor 15, Skull Archer
+  10, Killer Fish 30, Blue Crow 30, the thrower's variants 30 (the Waiter's resting dish 40), Ghost 15, Siren 10, Tiny
+  Devil 20, Durga 30, Student Witch 10, Arachne and Mudman 30, Fleaman 20, Evil Butcher 10, Ripper 20, Altair 30,
+  Cockatrice 60, Werewolf 12, Harpy 20, Une 20, Needles 15, Man-Eater 20, Ukoback 20, Fish Head 20, Disc Armor 10,
+  Nightmare 20, Slime 15, Dryad 20, Werejaguar and Weretiger 15, Biphron 12, Mandragora 60, Beam Skeleton 16, Skull
+  Millione 12, Gladiator 30, Demon Lord 15, Flame Demon 4, Lightning Doll 10, Valkyrie 60, Red Minotaur 60, Legion 15,
+  Balore 60, Killer Mantle 20.
+- **Aria, measured** (`nemesis_aria.py run hits<byte> --soul ...`, the Minotaur moved 60 px before him; VERIFIED):
+  Nightmare hits every 21 frames while it covers the enemy (88 on frames 551, 572, 593: N + 1); the Skeleton's bones
+  hit once each (three presses, three hits of 24 a bone 33 frames apart: a bone passes); the Biphron every 13 (41.5).
+- **On the station** (`combat.c` `sc_red_hits`, table `RED_WAIT`): every red soul's box meets a sprite through the red
+  souls' wait (`RW`, shared by all red souls per sprite slot, as the spear's and the Slime's already were) with its N + 1,
+  and what it met is still recorded in the slot's mask, which several souls read as "it has hit" (the archer's arrow,
+  Man-Eater, Ukoback, Fish Head, Dryad, the knives). Once a throw stays for Skull Millione (the lead, 2026-11-20:
+  "Skull Millione hits once per throw"), the souls with no box, and the Power Bomb blasts (Fusion's one hit). So a soul
+  whose box stays on an enemy longer than its wait hits it again, as Aria's: VERIFIED on both bases with the sprite held
+  in the box: the Axe Armor's axe every 16 frames (`soma-reds` A), Beam Skeleton every 17, Legion and Demon Lord every
+  16, Lightning Doll every 11, Nightmare every 21 (`soma-reds5` B, L, D, X, N), the Werewolf's fire every 13
+  (`soma-reds5c` W), Disc Armor every 11 (`soma-reds5e` A), a bone held on the sprite every 31 (`soma-souls-red` S);
+  Valkyrie once (its box is out less than its wait 60). Mutation `once` (`REDS_MUT_ONCE_A_THROW`) fails `soma-reds5`
+  B, L, D, X, V, N. The Skeleton's bones thrown at a sprite in its way hit once each, as Aria's (each bone passes).
+  **Readings:** the table holds each routine's figure read, not measured soul by soul (two measured: Nightmare and the
+  Skeleton; the Biphron, spear and Slime earlier); the Ripper's 20 is its routine's second figure, which matches its
+  knife's measured re-stab every 21 frames (40.5).
+
+### 42.9 What lane O leaves (the batch, so far)
+
+- **Built:** 42.1, 42.2, 42.5, 42.6, 42.8; 42.3 and 42.7 are Fusion's and Aria's own (nothing to change).
+- **Not built by lane O:** the curry's blocks (42.4), handed over (`lane-O-r6.md`); built since by lane O-c (42.10).
+
+### 42.10 The curry breaks the blocks it rests on, 41 frames after it lands (built, lane O-c)
+
+The lead: "Curry should break breakable blocks when it lands on them (compare to Aria behavior, there's a delay on the
+breakage, as if the plate is so hot it breaks the blocks via heat.)" Lane O-c, on lane O's batch (16e2173), built it
+first with Aria's whole delay, 123 frames (7483697). Then the lead, told the measurement (`00-lead-directives.md`, "the
+playtest batch's questions answered", defa4f9 on m1): "Curry: Make it break after 41 frames instead" — one of Aria's
+meeting spacings rather than its three; now built so (on lane I's 683ab2d).
+
+- **Aria, measured** (new spike `tools/spikes/soma-souls/curry_aria.py`, the soma-combat lab's image, Aria's own
+  Soma; VERIFIED): room 04-04 (sector 4, room 4 by Aria's room request), whose floor at room (112, 976) is a breakable
+  wall (special object 8, the wall list's entry 11, 80 x 32 px, HP 3; `m5-samus-walls.md` 1). He stands on the ledge
+  left of it and throws the dish right (run `r40`): it lands on the wall on frame 39 and its box meets the wall on that
+  frame (HP 3 to 2), again on 80 (to 1), on 121 (to 0) and on 162, which breaks it (the entity gone, Aria's box bitmap
+  clear); the dish falls through from frame 163 and goes, 48 px below the screen, on 197. With the wall's HP poked to
+  0 first (run `hp0`) it breaks on the landing frame, 39. So the delay is the wall's HP and the dish's meeting every
+  41 frames: **123 frames from the landing to the break**, the fourth meeting. The 41 is the hit wait of 40 the dish's
+  routine sets while it rests (42.8, read; INFERRED: the spacing measured, the figure read; the byte gEwramData +
+  0x1307D reads 40 throughout, the wait's figure, not a count). Which blocks: Aria has one breakable kind, that object
+  (walls, floors and ceilings alike; its list holds 18), and its update takes a hit from his weapon's or a soul's
+  entity with no soul named (`m5-samus-walls.md` 1, read), so the dish breaks any of them; their HP 3 is measured on
+  two (00-35 in `m5-samus-walls.md`, 04-04 here), the other 16 ASSUMED the same.
+- **On the station** (`reds.c` `th_curry`, from `th_step` for the variant that rests, flag 0x400): the station's
+  blocks have no HP, so the break is one delay, the lead's 41 frames (`CURRY_BREAK`). While the dish rests (stopped,
+  and the pixel below its floor probe solid, the test its own move makes) it counts the frames since it landed
+  (`CURRY`, a byte per spear slot at IWRAM 0x03006F41 + k, k < 6: 1 on the landing frame, 0 on the throw's frame and
+  on any frame it is not resting); on the 41st frame after the landing the cells its box covers (Aria's 16 x 16 box
+  0x1010F8F8, mirrored as `aria_box` mirrors it: the floor's top row under it, and a wall it rests against) go once
+  through a missile's action (`missile_box`, the red souls' rule: Fusion's `ClipdataProcess` with CAA_MISSILE).
+  Fusion's own rule (`BlockCheckClipdataAction`, mf `block.c`, read) then breaks the shot blocks and missile blocks
+  among them, reveals a hidden block of another kind, opens a hatch a missile opens, and leaves the rest; the dish
+  falls where the floor went, as Aria's falls through. The mirror's dish counts nothing (an owner's souls break no
+  block, 14.13).
+- **VERIFIED** by `soma-reds-thrower` step 1c (both bases): a missile block (0x54) put as the floor cell under where
+  the dish landed and another in the floor cell beside its box; thrown again it lands on the same frame (34), the
+  block stands to frame 74 and is broken on 75 (landing + 41), the dish's whole pixel stays to the break and is lower
+  from frame 76, and the block beside its box stands. Mutations, each recorded failing in `build/mut-o6-<name>/`:
+  `currynow` (`REDS_MUT_CURRY_NOW`: the blocks go on the landing frame), `curryaria` (`REDS_MUT_CURRY_ARIA`: on
+  landing + 123, Aria's whole delay, as first built: broken on 157) and `currynone` (`REDS_MUT_CURRY_NONE`: the
+  resting dish breaks nothing; two judgments fail). The step puts his frame count and Fusion's 8-bit counter back
+  after its throw: its 214 frames had moved the Giant Skeleton step's MP read onto a frame where his MP comes back (the
+  cost read one short; `soma_souls_red.pin_phase`'s reason). `soma-sight` (the dish at rest, 41.1) passes on both bases
+  with it.
+- **Readings** for the lead: (1) the delay is counted from the landing on any floor and only the cells its box
+  covers break: a dish resting on plain floor beside a block breaks nothing. (2) A dish that falls through and lands
+  again counts again from that landing, so it can break a stack of such blocks one every 41 frames or so while its 200
+  frames last (INFERRED from the code; not run). (3) Aria's wall keeps the HP a dish took when the dish goes; the
+  station's blocks have no HP, so each dish needs its own 41 frames, and one that lands more than 159 frames after the
+  throw (it rests to frame 200) breaks nothing. (4) The blocks are a missile's, as for every red soul's touch: not
+  bomb, Power Bomb, Speed Booster or Screw Attack blocks. (5) Nothing shows the heat before the break: Aria throws
+  debris and plays 0xD3 at each of the wall's first three meetings (`m5-samus-walls.md` 1, read; its debris is an Aria
+  entity); on the station nothing happens before the break, and the break is a missile's (its picture and sound not
+  looked at).
+
+## 51. Round 6's playtest batch, lane O2 (2026-11-21)
+
+The lead's notes from playing round 6's quick-batch image (`00-lead-directives.md` 2026-11-21; `m8-orchestration.md`
+15, lane O2's row). Round 6 merged into this branch first (m1 at 90c1df1).
+
+### 51.1 The companions that did not appear: rooms with no free sprite graphics slot
+
+The lead: "Creaking Skull wouldn't appear when I tried to use it in the BOX fight. This happened with Creaking Skull and
+other familiar souls in multiple rooms", "Big Golem soul did not appear", "Blue souls not coming out during XBOX".
+
+- **The cause** (VERIFIED in B.O.X. 2's room, Sector 6 room 16, the lead's X-B.O.X. fight, by `soma-souls-fb` step N
+  on both bases): the companion comes out (its state runs, its box hurts) but `sc_free_gfx_slot` gives 0 there, so the
+  drawer had no tiles or row and drew nothing. The room's set takes all eight of Fusion's sprite graphics slots, as a
+  boss's set can (`combat.c gs_set_free`: a sprite's graphics fill its slot and the next ones when longer). **INFERRED:**
+  the other rooms the lead met (the B.O.X. fight in Sector 3, Big Golem's room, not named) are rooms of the same kind;
+  not measured there. The companion's sound, MP and hits were never affected.
+- **Built** (`blues.c` `cd_draw`, `cd_transfer`, `cd_row2`; `combat.c` `sc_red_tiles_free` and `soul_palette`;
+  `soma_gfx.c`'s row-2 test): with no free slot the companion is drawn in **the red souls' tiles** (0x80-0x9C and
+  0xA0-0xBC: 29 columns of a slot's 32, the drawer's layout limited to them; a part with no room left is not drawn, so
+  Creaking Skull shows 7 of its 8 halves) with **its colours in OBJ row 2**, through the path that gives a thrown soul's
+  colours to row 2 and Fusion's back after (lane X's `soma_x_row2`). Only while nothing else of his holds those tiles
+  and row 2 (`sc_red_tiles_free`: no red soul out, the ghost not leaving, not the SA-X's Soma's soul): a red soul
+  thrown takes them back (lane O's axe, a red soul, included), the companion stands aside and its cells are copied
+  again after. A free slot found later (the drawer asks every frame it has none, 50.7) takes it back to the slot. No
+  change to how slots are chosen (lane O's owner test `sc_gfx_slot_held` unchanged; told to lane O).
+- **Its cost to Fusion:** while a companion is drawn this way, Fusion's OBJ row 2 holds its colours, as with a thrown
+  red soul: a red X parasite in that room shows them meanwhile (Fusion's row 2 colours 11-15).
+- **Check** `soma-souls-fb` (vanilla base) and `-mars` (the Samus playtest mode's image as `soma-boss` builds it, New
+  as SOMA with Creaking Skull, Mina's question, the warp into Sector 6 room 16): N no free slot; F 7 entries in row 2
+  with tiles in 0x80-0xBC from the second frame, row 2 its colours, the tiles the sheet's cells; T UP+B, the opening's
+  red soul: the companion aside while it is out, drawn there again after. Mutation `none` (`BLUES_MUT_NO_FALLBACK`)
+  recorded failing. The other companions' checks pass unchanged (VERIFIED, one run of 14).
+- **Taken:** IWRAM 0x03006EE3 (`CD_FB`: drawn there this frame), 0x03006EE4 (`CD_FB_CELLS`: where its cells are);
+  the red souls' tiles and row 2 while no red soul is out, in a room with no free slot.
+
+### 51.2 The rush souls' colours
+
+The lead: "The Rush souls seem to have improperly colored graphics when summoned" (Devil, Manticore, Curly, 50.4).
+
+- **Aria, measured** (VERIFIED, `blue_soul.py 18|19|20 --plan "R:80,none:30" --mem 05000200:20 --tag G`, the castle's
+  00-00, `build/soma-combat/blue-18G/` ...; each row-0 value found in Aria's ROM): his body stays in OBJ row 0, but its
+  colours change: Soma's own palette (0x082097D8) to frame 47; **Devil** 0x08209818 from frame 48 (its animation 33
+  began on 47), **Manticore** 0x08209838 from 48, **Curly** 0x08209878 from 60 (its rush 75 began on 59: its second
+  animation 76 keeps his own); his own again the frame after the return began. They are palettes 2, 3 and 5 of his
+  own set (0x082097D8 + 0x20 k). Not per frame: the returns 35 / 44 / 77 show the same frames as 33 / 43 / 76 in his
+  own colours (Aria's animation entries carry no palette, read: their flags are 0), so the palette goes with the
+  animation.
+- **On the station** the body was drawn in his own colours throughout. **Built:** `soma_gfx.c`
+  `soul_body_palette`: while a soul holds his pose (`SOUL_POSE`), animations 33 and 34 take palette 2, 43 and 42
+  palette 3, 75 palette 5, in his row (every effect on his row, the hurt blink and the charge glow, blends it as before).
+- **Check** `soma-souls-dv` (both bases, VERIFIED): his row 0 frame by frame equals Aria's palette for each of the
+  three (2, 3, 5 from frame 48, 48, 60 to 91; his own otherwise); the check no longer holds Fusion's invincibility timer
+  (its blink would blend the row; the Hornoad's touch is held off instead). Mutation `colours`
+  (`SOMA_GFX_MUT_DEMON_COLOURS`) recorded failing.
+
+### 51.3 Sky Fish's and Alura Une's pictures
+
+The lead: "Sky Fish didn't have a visible graphic when used", "Alura Une didn't have a visible graphic when used".
+
+- **Aria, read** (VERIFIED, the sprites' data in Aria's ROM): Sky Fish's sprite 0x08236868 (sheet 0x081DD950, colours
+  0x0820B550): animation 1 (the kneel: frames 1, 2, 3, 4 for 10, 3, 3, 3 ...) and animation 0 (the prayer, looped:
+  frame 0 for 49, frame 7 for 25); frame 0 is a 128 x 64 light of four 64 x 32 parts (two cells, each also mirrored).
+  Alura Une's (`SkillAluraUneUse` 0x0802E960: sheet 0x081DE154, colours 0x0820B574, sprite 0x082368A8, animation 0, an
+  OAM matrix of its own): frame 0, a 64 x 64 flower of two 64 x 32 parts.
+- **Aria, measured** (VERIFIED): Sky Fish (`blue-21S`): its entries from frame 1, the kneel's frames to 16, the light
+  from 18, frame 7 from 67, nothing of its own in the rise (its sparkles are a common effect, not built); **Aria draws
+  an entity's state of the frame before** (its entries at frame 17 are the kneel's frame 4, its state's at 16), as the
+  station's drawer does. Alura Une (`blue_soul.py 17 --hp 100 --plan "R:70,none:20" --gfx 20,40 --tag F`, the spike
+  now takes `--hp`): the flower 15.75 px **behind** him (section 17's "before" corrected) and 26 px up, mirrored with
+  him, affine from frame 1, its scale 0x1000 more a frame to full on frame 15; let go on frame 70: drawn that frame,
+  gone on 71.
+- **Built:** the drawer (`blues.c` `cd_layout`) splits a part wider than 32 into 32-wide pieces (OAM has no 64 x 16;
+  Sky Fish's light and Alura Une's flower each fill the slot's 64 tiles); `CD_SKYFISH` (its frame by its state:
+  animation 1 while he kneels, 0 by the prayer's count while he prays; none in the rise, the drawer given back at the
+  prayer's end) and `CD_ALURA` (`souls.c` `souls_held_step` calls `blues_au_frame` each frame it heals; the flower
+  16 px behind him and 26 up, affine with matrix 25 at the drawer's scale, 1/16 more a frame; gone when it is no longer
+  held). Alura Une no longer borrows OBJ row 2 as a thrown soul (`combat.c` `sc_spear_active`, as the companions):
+  its colours are its slot's row (or row 2 through 51.1 where no slot is free). Not copied: Aria's matrices while the
+  flower grows lag a frame in x (measured, not followed).
+- **Check** `soma-souls-sf` (both bases): P, Sky Fish's entries every frame of K equal Aria's frame of the frame before
+  (the drawer's pieces of it, mirrored about him); its row its colours. U, Alura Une worn with his HP 100: the flower
+  from the frame after the press, at full size Aria's frame 0 16 px behind him and 26 up, every entry affine with matrix
+  25, its colours; let go: drawn that frame, gone the next. Mutations `pic` (`BLUES_MUT_SF_NOPIC`), `aupic`
+  (`BLUES_MUT_AU_NOPIC`) recorded failing. `soma-souls-blue` (Alura Une's heal, both bases) and the companions' checks
+  pass unchanged.
+- **Taken:** IWRAM 0x03006EE5 (`AU_T`), 0x03006EE6 (`AU_STARTS`); the drawer's slot (64 tiles) and row while either
+  shows; OAM matrix 25 while the flower shows; symbols `soma_a_sf_*`, `soma_a_au_*`.
+
+### 51.4 The blue souls' multi-hits against Aria's
+
+The lead: "do an Audit on multi-hit properties of souls, there seems to be several multi-hits that aren't working"
+(lane O audits the red souls, lane R the weapons; Giant Ghost is lane R's).
+
+**How Aria re-hits** (VERIFIED, read in `ref/cvaos` `code_08040A38.s` by the audit, a subagent of this lane):
+`sub_08042A54(2, N)` stores N at EwramData +0x1307E; a guardian's box (kind 6) that hits an enemy puts kind 6 in the
+enemy's own hit list with a wait of N + 1 (`sub_08041864`), counted down by `sub_080426B0`; `sub_080421AC` skips a kind
+already listed. So: **one hit on one enemy every N + 1 frames while they overlap**, shared by every entity of the soul
+(all its flames, clouds, sickles), and no hit flash in it.
+
+| Soul (blue n) | Aria (frames between hits on one enemy) | How known | Station before | Now |
+|---|---|---|---|---|
+| Black Panther (3) | 61 | read `SkillBlackPantherUse` 0x0802E3DC (wait 60); measured: a zombie held in its box hit on frames 1 and 62 of one dash | Buer's 25 (`BLUE_TOUCH_COOL`) | **61** (`PANTHER_COOL`) |
+| Devil, Manticore, Curly (18-20) | 16 | read 0x0802EFB0 (wait 15); measured 16 | 16, but **17** in effect: the hit's Fusion flash (17 frames for a hit of 4 or more) held it back | **16** |
+| Witch's bolt (5) | 11 | read (wait 10) | 11, 17 in effect (the flash; INFERRED, not measured) | 11 |
+| Bone Pillar (10) | 16 | read 0x0802E730, measured 16 | 16; 17 once its hits reach 4 (the flash) | 16 |
+| Buer (4), Cagnazzo (11), Persephone (16), Catoblepas (9), Shadow Knight (13), Big Golem (12), Creaking Skull (14), Imp (22), Alastor (23), Death (24) | 25, 21, 21, 31, 61, 61 (one a punch), 31, 61, 61, 21 | read; most measured (`build/audit-blue/`, `build/soma-combat/blue-*Z`) | the same | unchanged |
+
+Flying Armor, Giant Bat, Final Guard, Great Armor, Medusa Head, Alura Une and Sky Fish make no kind-6 box in Aria
+(read) and hit nothing on the station either.
+
+- **Built:** `combat.c`: Black Panther's own wait 61 (`PANTHER_COOL`); and in `attack_box` a blue soul's wait (`CD`), as
+  the Slime's (`RW`) already was, is no longer held back by an ordinary Fusion hit flash (5, 9 or 17 frames; the
+  power-bomb stun bit and a flash longer than 17, lane B's bosses' windows, still hold it). This also gives back the
+  guardian hits lost when his swing or a red soul hit the same sprite.
+- **Check** `soma-souls-dv` (both bases, VERIFIED): V's hits now on frames 60 and 76 (16 apart, Aria's); P, Black
+  Panther's dash (RIGHT+R in s1-west-tube) with the Hornoad held in his body: hits on frames 1 and 62 (Aria's
+  measured). Mutations `flash` (`SC_MUT_BLUE_FLASH`: V gives 77) and `panther` (`SC_MUT_PANTHER_25`: 1, 26, 51, 76)
+  recorded failing. The 25 checks that time soul hits pass (VERIFIED, one run: `soma-balance`, `soma-buer`, the three
+  `soma-elements`, `soma-panther`, `soma-slimehits`, `soma-shells`, `soma-swingscale`, `soma-reds6` and every
+  companion's).
+- **For the lead (not changed):** Black Panther's box in Aria is 48 x 48, from 12 px behind him to 35 px in front and from
+  40 px up to 7 px below his feet (read and measured by the audit); the station's is his body (6 px either side, his
+  height). Aria's Witch sends one bolt per shot repelled; the station one at a time.
+
+### 51.5 Lubicant and Headhunter: his menu's figures and his INT
+
+The lead: "Headhunter and Lubicant don't modify stats yet?"
+
+- **What the station did** (VERIFIED by reading and by the mutations below): section 13 gave their STR and CON to his
+  swing's ATK and his DEF, so his fighting changed; but **his menu's figures** (`amenu.c figures`) added only the stat
+  souls, so its STR, CON, INT, ATT and DEF stayed at his own (measured: 10, 12, 11, 15, 11 with either worn), and his
+  **INT** (the red and blue souls' worth) took nothing from any yellow soul (the INT stat souls neither).
+- **Built** (Aria's rules, section 13: Lubicant STR + STR x m / f, CON + (CON x m / f) >> 3, INT + INT x m / f;
+  Headhunter + min(souls / 16, 32) + 1 on all three): `souls.c souls_yellow_more` for the menu's figures of any yellow
+  soul it shows (worn or chosen), and `souls_int` for the souls' worth (`combat.c blue_worth`, `red_worth`), which also
+  adds an INT stat soul's INT (`YF_INT`, IWRAM 0x03006EE7, set in `souls_bal`).
+- **Check** `soma-souls-yellow` step Y (both bases, VERIFIED; none, Lubicant at HP 160 of 320, Headhunter with 48
+  souls): his menu's main page shows STR, CON, INT, ATT, DEF equal to Aria's own with the soul read in the castle
+  (Lubicant 15, 12, 16, 20, 11; Headhunter 14, 16, 15, 19, 13; none 10, 12, 11, 15, 11), and a red soul's worth used
+  Aria's INT (16, 15, 11; `SOULS_INT_LAST`, IWRAM 0x03006EE8, a diagnostic). Mutations `menu` (`SOULS_MUT_Y6_MENU`)
+  and `int` (`SOULS_MUT_Y6_INT`) recorded failing. `soma-souls-stats`, `soma-menu`, `soma-menu-r5`, `soma-balance`,
+  the red souls' and the companions' damage checks pass unchanged (VERIFIED, one run of 12).
+- **Found, not changed (for the lead):** Basilisk's ATK - ATK / 2 and DEF + DEF / 4 (section 11) reach his fighting but
+  not his menu's ATT and DEF either (the same `figures`). Headhunter's count is read when `sc_bal` runs (an arrival,
+  his menu, a level: section 13).
+
+### 51.6 What round 6's playtest batch leaves (lane O2)
+
+Built: 51.1 to 51.5. Not built or for the lead: the B.O.X. room in Sector 3 and Big Golem's room were not visited
+(INFERRED the same cause as 51.1); Black Panther's box (51.4); the Witch's one bolt at a time (51.4); Basilisk in the
+menu (51.5); Sky Fish's sparkles and Aria's flower matrices while growing (51.3).
+
+### 51.7 Round 6's second batch: Black Panther's box and the Witch's bolts as Aria's
+
+The lead (`00-lead-directives.md`, "the playtest batch's questions answered"): "Panther: Match hitbox to Aria",
+"Witch: Match Aria" (the two findings of 51.4).
+
+- **Black Panther** (`combat.c sc_panther_blocks`): its hit box is Aria's 48 x 48 (read and measured by the audit,
+  51.4): 12 px behind him to 36 in front, 40 px up to 8 below his feet, by his facing, in place of his body; its wait
+  61 kept. The Ripper kill on touch (lane R's, his body) is unchanged. Check `soma-souls-dv` P (both bases, VERIFIED):
+  the Hornoad held 26 px in front of him and 12 up, clear of his body, hit on frames 1 and 62 of the dash; mutation
+  `pbody` (`SC_MUT_PANTHER_BODY`: his body's box) recorded failing (no hit). `soma-panther`, `soma-balance` (both
+  bases), `soma-swingscale` and `soma-fixes-1118` pass.
+- **Witch** (`blues.c` "Witch"): a bolt for each shot repelled, as Aria makes one entity a shot (read, section 21), up
+  to three at once (bolt 0 in `struct Wi` +8, bolts 1 and 2 at IWRAM 0x03006F60-0x03006F77, the batch's range;
+  `struct Wi` +4 a bit a bolt; a fourth while three fly takes the first's place: Aria's entity pool not read). Every
+  bolt's hit goes through the soul's one wait per sprite, as Aria's kind 6 is shared by all its entities. **Found:**
+  bolt 0's record sits at 0x03006C1E, not word-aligned; the bolts are read and written byte by byte (a packed record).
+  Check `soma-souls-witch` M (both bases, VERIFIED): two shots put in its box 12 frames apart are both repelled and
+  two or more bolts fly at once (the room's pirate adds its own beams), the room's sprite hit by two; step S now follows
+  the bolt its own shot made. Mutation `onebolt` (`BLUES_MUT_WI_ONEBOLT`) recorded failing; `back` and `norepel` still
+  fail.

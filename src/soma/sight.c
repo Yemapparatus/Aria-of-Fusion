@@ -274,6 +274,19 @@ void soma_ai_call(void (*ai)(void))
         return;
     }
 #endif
+    /* Round 6's playtest batch (the lead, 2026-11-21: "Chronomage didn't fully freeze enemies, I still had some Space
+     * Pirates moving, and their projectile beams didn't freeze"; m8-soma-souls.md 42.5): while time stands only a sprite
+     * dying (its kill goes on) and an X he touches or absorbs run; one touching him, forming from an X (Fusion's
+     * Space Pirates often do) or turning into one stands too. The redirects keep the exemptions below. */
+#ifndef SIGHT_MUT_STOP_EXEMPT   /* the soma-sight check's breakage: the stop passes them by as the redirects do */
+    if (m & SG_STOP) {
+        u32 xp = prim && X_FLIES(id);
+        if (pose == 0x57 || pose == 0x58 || (xp && ((*(volatile u16 *)s & ST_SAMUS_COLLIDING) || pose == 0x5E))) {
+            ai();
+            return;
+        }
+    } else
+#endif
     if ((*(volatile u16 *)s & ST_SAMUS_COLLIDING) || (pose >= 0x57 && pose <= 0x5B) || pose == 0x5E) {
         ai();
         return;

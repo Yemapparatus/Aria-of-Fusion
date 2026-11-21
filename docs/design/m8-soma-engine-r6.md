@@ -145,6 +145,9 @@ none, so the tunnel throw built in 2.2 is removed; UP+B in a tunnel is Aria's cr
 
 ### 2.4 Only the red souls Aria throws from a crouch: none (the lead, 2026-11-20, `00-lead-directives.md` 5c35179)
 
+**Superseded for Mandragora on 2026-11-21 (section 11):** its throw in a one-tile gap is back; the other red souls
+stay as below.
+
 The lead, answering 8.3 below: "Only the red souls that Aria allows to throw from a crouch (not sure if any)".
 
 **Aria, per soul.**
@@ -301,8 +304,8 @@ which his Knife's swing sound also is). VERIFIED with the check's new reading (5
 
 ## 6. RAM, tiles, patch sites, symbols, defines
 
-- **None taken.** Lane E's round-6 IWRAM (0x03006E80-0x03006E9F, the shared notes' `r6-ram.md`) and its round-5 leftover
-  (0x03006D90-0x03006D9F) are both unused and go back to the pool. No OBJ tile, palette row, OAM matrix, patch site or
+- **None taken in round 6 itself.** Its round-5 leftover (0x03006D90-0x03006D9F) is unused and goes back to the pool.
+  The playtest batch (15) took 0x03006E80-0x03006E8F of its range 0x03006E80-0x03006E9F. No OBJ tile, palette row, OAM matrix, patch site or
   symbol. `m3-heroes.md` 6: lane O2's row for 0x03006EE0 notes the adoption (4).
 - Defines, each a check's breakage only: `SOMA_MUT_BDC_THROW_ON` (it replaces round 5's `SOMA_MUT_BDC_THROW_NONE`, whose
   behaviour is now the default), `SOMA_MUT_THROW_LAND_ON`, `SOMA_MUT_THROW_AIR_22`, `SOMA_MUT_CROUCH_UPB_NONE`,
@@ -334,8 +337,201 @@ test images removed.
    Aria.
 3. **Mandragora in a one-block tunnel** (2): answered the same evening ("Only the red souls that Aria allows to throw
    from a crouch"): Aria allows none (all 55 measured, 2.4), so UP+B in a tunnel is Aria's crouched swing and the
-   tunnel throw is removed.
-4. **Readings to judge in play:** DOWN+UP+B while crouched (a keyboard) is now Aria's crouched swing (it did nothing
-   before, 2.1); the songs on Aria's player 1 share his swing's track group (5.2); the Gladiator's landing song needs a
-   contact faster than 0.5 px a frame (5.2).
+   tunnel throw is removed. **And again on 2026-11-21** (11): Mandragora's gap throw is back; the others stay as Aria.
+4. **Readings to judge in play:** the songs on Aria's player 1 share his swing's track group (5.2); the Gladiator's
+   landing song needs a contact faster than 0.5 px a frame (5.2).
 5. **Skull Millione's sound was already playing** (5.1): it is on Aria's player 2; only its check could not see it.
+
+## 9. Round 6's playtest batch: the dive kick's hard landing, and the Giant Bat
+
+The lead (2026-11-21, playing `make samus-mode` 8bab6808): "Dive Kick has the slow hard fall on landing for any
+dive-kick. Compare to Aria behavior, there should be no hard fall when dive-kicking from low-height, and using giant bat
+should instantly cancel any end-lag from a hard fall." (`00-lead-directives.md`, the two entries of 2026-11-21;
+`m8-orchestration.md` 15, lane E's row; branch merged with m1 at 90c1df1 first.)
+
+**Aria, measured** (new spike `tools/spikes/soma-mode/dive_land.py`, castle 00-00 by arrival 0x8002 after a walk of 200
+frames left, Malphas and Kicker owned and on; a jump with A held 12 frames, a double jump held 10 from frame 16, DOWN+A
+K frames after; VERIFIED, this session):
+
+| Kick frames to the landing | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|
+| Speed the frame before (px/f) | 5.43 | 5.76 | 5.92 | 6.09 | 6.25 | 6.41 | 6.58 | 6.74 | 6.91 |
+| Landing | 0, 13 | 0, 13 | 0, 13 | 0, 13 | 0, 13 | **4**, 19 | **4** | **4** | **4** |
+
+So the hard landing (state 4: 19 for 28 frames, then 10) comes from a kick of 9 frames or more (begun 46.1 px or more
+above the floor), never from 8 or fewer (43.3 px or less); a short kick lands as any landing (state 0, 13) and every key
+acts at once. **The Giant Bat** (BAT=1, blue soul 2): R on the frame after the landing frame, or 5 or 15 frames later,
+starts the bat on the press frame (state 4 to 8; animation 19 on that frame, the change 29 from the next); R on the
+landing frame itself is lost; a low kick's ordinary landing takes R the same way.
+
+**Built** (`souls.c`, `soma.c`): `soma.c` keeps the speed he met the floor with (`struct E6` +0, written at each landing
+on the floor, the water's surface or a sprite). `souls_dk_after`: the kick's landing is hard only when that speed is over
+`DK_HARD_VY`, 6568 (6.4141 px): the station's kick has Aria's speeds from the press frame and meets the floor on the same
+count of frames, its speed then that frame's own (one step past the speed Aria shows the frame before), so 8 frames give
+6568 (soft) and 9 give 6736 (hard): Aria's rule exactly. A soft landing is the ordinary one (13, his keys at once).
+`soma.c`, at the bat's own test: a bat that begins (R, `combat.c` `guard_step`) during the kick's hard landing (knock
+kind 5) ends the landing's count, so the landing no longer ends the bat as a hit does; the bat's change shows from the
+frame after R as at any bat start (Aria's 29 from that frame too).
+
+**Check** `soma-souls-dk` (and `-mars-demo`), a fourth session, part L: kicks after a high jump (A 12 frames, a double
+jump held 9 from frame 16) pressed 0 to 30 frames later, in Sector 1 room 21: kicks of 11, 10, 9 frames (63, 55, 49 px)
+land hard and of 8, 7, 5, 3 (44, 39, 27, 12 px) as any landing, **each exactly as Aria's frame rule**, and by height
+outside 41-48 px; the speeds met 7072, 6904, 6736 / 6568, 6400, 6064, 5728. J: the Giant Bat (Guard +1 = 2), a hard
+landing, R on the frame after: the count ends and the bat's change (29) shows from the next frame, 19 on the R frame
+(Aria's). Part K now kicks from that high jump (its hard landing kept). On the MARS demo base, whose room 21 has more
+sprites, trials that met one or stood on one are skipped (the boundary trials ran: 11, 10, 9, 8, 3). VERIFIED, PASS on
+both bases. Mutations (`SOMA_DK_MUTATE`): `hard` (`SOULS_MUT_DK_HARD_ALWAYS`, every kick hard, as before) FAIL, 7
+problems; `batnone` (`SOMA_MUT_DK_BAT_NONE`, the landing ends the bat) FAIL, J.
+
+## 10. The air slide by context
+
+The lead (2026-11-21): "Air slide is kinda interfering with the Dive-kick/backdash chain movement", then chose
+"Context slide": DOWN+A in mid-air slides only when an opening one tile tall is right ahead at his height, its only use;
+everywhere else DOWN+A is the dive kick, after a rebound too; no new button.
+
+**Built** (`soma.c` `air_opening`, `souls.c` `souls_dk_try`):
+- DOWN+A in mid-air, with the slide's soul: the slide only when `air_opening` finds, in his facing, from the block his
+  front edge is in to the one **53.6 px** beyond it (the slide's own travel: 3.125 px on the press frame, 0.09375 less a
+  frame, 33 frames; Aria's, m5, and the station's `SLIDE_V`/`SLIDE_DEC`/`SLIDE_T` sum to it), a column whose cell in his
+  feet's row is air with solid cells over and under it, before any solid cell in that row. **Reading:** "right ahead" is
+  that reach, "at his height" the row his feet are in.
+- Otherwise DOWN+A is the dive kick (Kicker on). **Reading (rejected by the lead the same day, 16):** "everywhere else
+  DOWN+A is the dive kick, after a rebound too" dropped the double jump the kick waited for: a plain jump's DOWN+A
+  kicked. With Kicker off and no opening, DOWN+A in the air is A (the double jump when he has one).
+- On the ground DOWN+A is the slide, as ever.
+
+**Checks:** `soma-souls-dk` P (a plain jump's DOWN+A in open air: the kick, no slide), N (Kicker off: no kick and no
+slide), C (DOWN+A at a probe jump's top, facing left in room 21: an opening laid 2 blocks ahead: the slide, no kick; 5
+blocks ahead, beyond the reach: the kick); K, B and the rebound's kick count one kick more (P's). `soma-mode`'s moves
+(the Soma playtest mode's image): DOWN+A in open air does not slide; before an opening laid 2 blocks ahead it does.
+VERIFIED, PASS (soma-souls-dk both bases, soma-mode). Mutations: `double` (`SOULS_MUT_DK_DOUBLE_ONLY`, the kick only
+after a double jump) FAIL, 5 problems (P, K, B and C: no kick without one); `slideany` (`SOMA_MUT_AIR_SLIDE_ANY`, the slide anywhere) FAIL, 50
+problems (N, P, C, K); `soma-mode`'s `noairslide` still fails its slide.
+
+## 11. Mandragora in a one-tile gap, again; UP and DOWN together are no input
+
+The lead (2026-11-21): "I still wasn't able to deploy Mandragora when crouched with Up + B (down was not needed to hold
+because this ability is specific to when Soma is stuck in 1 tile tall gaps). UP + Down is impossible, so never consider
+that a valid input".
+
+**Built** (as 2.2's first build, `combat.c` `sc_crouch_throw`, `MD_UP_CROUCH`, the crouched variant of
+`sc_soul_throw`; `soma.c`): UP+B while a ceiling one tile over the floor keeps him crouched throws Mandragora from the
+crouch (its 50 MP, limit and 23 frames; his crouch drawn; the Mandragora 12 px up instead of 26, Readings); any other red
+soul there, or Mandragora refused, is Aria's crouched swing (2.4: Aria throws none from a crouch). DOWN is not looked at
+there: UP and DOWN together are no input, and `soma-bdcancel`'s `crouch-up-swing` trial (DOWN+UP+B) is gone with the
+comments that named that case.
+
+**Check** `soma-mandragora` (and `-mars-demo`) part T as in 2.3: the throw from the crouch for 50 MP, 23 frames,
+crouched and drawn crouched, 15.25 px ahead and 12.75 up; with 10 MP and with the spear the crouched swing. VERIFIED,
+PASS on both bases. Mutations (`SOMA_MANDRAGORA_MUTATE`): `crouchnone` FAIL (5), `crouchswing`
+(`SOMA_MUT_CROUCH_MD_SWING`) FAIL (3), `crouchthrow` (`SOMA_MUT_CROUCH_THROW`, any soul thrown from the crouch) FAIL (3:
+the spear thrown, Mandragora drawn as 22 at 26 px).
+
+## 12. Water: Undine on a moving line; the Hippogryph only with Skula
+
+**Undine** (the lead, 2026-11-21: "Soma fell through the surface of the water with Undine equipped"). Fusion's water
+line moves: `gEffectYPosition` is the room's line plus `gWaterMovement`'s offset, which steps through
+`sWaterLoopCounterArray` in rooms with moving water (mf `ScrollProcessGeneral`, read). Undine's floor (m8 32) needed his
+feet's row out of water, so a line that rose under him sank him. **Built** (`soma.c`): a body that stood on the surface
+last frame stays on it when the line rises (the rise below lifts him to its new top, 16 px a frame at most); a line
+that drops lets him fall onto it. **Check** `soma-water` U: standing on the hall's poked surface, the line raised 4 px,
+4 more, then lowered 8: his feet on the row above the line and grounded each time, two lifts counted. VERIFIED, PASS on
+both bases. Mutation `sink` (`SOMA_MUT_UNDINE_SINK`) FAIL (he sank to the floor at the first rise). **Not reproduced in
+a room of the lead's** (which one is not known): INFERRED to be this.
+
+**The Hippogryph** (the lead, 2026-11-21: "You shouldn't be able to hippogryph underwater without Skula equipped").
+**Built** (`soma.c`): L (UP+L on the ground) starts no rise while his lower probe is in a liquid, unless Skula is worn.
+**Check** `soma-water` S (new, the none and Skula sessions, in the hall's poked water and in Sector 4 room 23's own):
+UP+L begins the Hippogryph only with Skula (struct Moves +3; in room 23 a ceiling over the arrival stops the rise at
+once, so its start is what is read). VERIFIED, PASS on both bases. Mutation `hippowet` (`SOMA_MUT_HIPPO_WET`) FAIL.
+
+## 13. The Giant Bat and Buer's hop in water with Skula
+
+The lead (2026-11-21): "Giant Bat doesn't work underwater even with skula equipped - it should", "The Buer bounce
+doesn't work underwater with skula? - it should".
+
+- **The bat**: `combat.c` `guard_step` refused R in water and `soma.c` ended a bat in water, Skula or not. **Built**: with
+  Skula neither. **Check** `soma-water` S: R gives the bat (struct Bat +0 from the frame after) and it flies on 30
+  frames, only with Skula, in the hall's water and room 23's. VERIFIED, both bases. Mutation `batskula`
+  (`SOMA_MUT_BAT_WET_SKULA`) FAIL.
+- **Buer's hop** already allowed Skula in water (`hop_wanted`, since the lead's third notes of 2026-11-18). **Check**
+  `soma-fixes-1118` wet (the Soma mode's image: the hop exists only there, `AOF_SAMUS_MODE`): DOWN, then R with Buer in
+  the poked water of Main Deck room 8: no hop without Skula, one (37 px) with it. VERIFIED, PASS. **The lead's case was
+  not reproduced** here; one INFERRED cause: R in a crouch with the wheels already out puts them away instead of
+  hopping (the lead's rule of 2026-11-19), in water as on land. Nothing changed in the hop's code.
+
+## 14. The location banners
+
+The lead (2026-11-21): "Main Deck banner colors messed up when I killed a zombie with it still on screen", "The
+Auxillary Power station banner turned a weird color when I did a Hippogryph bonk while it was on screen".
+
+**Cause** (mf `SpriteUtilInitLocationText`, `LocationTextLoadGfx`, read): the banner of a room's or an area's name is
+sprite slot 0 with PSPRITE_AREA_BANNER (0x1D); when the room's sprite set has no banner, Fusion copies its tiles and
+colours into graphics slot 7 (tiles 0x3C0-0x3FF, OBJ palette row 15). The set leaves slot 7 free, so `lv_free_slot` gave
+it to the element hit effects (the zombie's kill), the LEVEL UP sign and the bonk pieces (the Hippogryph's bonk), which
+wrote their colours over the banner's.
+
+**Built** (`combat.c` `sc_slot_banner`, one rule): a slot the banner shows from is not free (`lv_free_slot` skips it, so
+everyone who asks there gets another slot or none) and `sc_gfx_slot_held` names its owner (7); the three users that
+already hold it stand aside from the frame it shows (the effects end, the bonk pieces are not drawn or coloured, the
+sign keeps its song and stop with no picture, as at a canister).
+
+**Checks:** `soma-fixes-1118` banner (new): a warp into Main Deck room 7 through its door 14 (type 0x53: bit 6 shows the
+area's name): the "Main Deck" banner shows from graphics slot 7; a ceiling laid over him and UP+L: the bonk takes slot 6
+and the banner's colours and tiles stay as they were. VERIFIED, PASS; the screenshot `B-banner-bonk.png` looked at:
+white "Main Deck"; with the mutation `banner` (`SOMA_MUT_BANNER_SLOT`) FAIL, the bonk in slot 7, the banner's row
+changed from the bonk's second frame, the screenshot showing it green-tinted, as the lead saw. `soma-levelup` (and
+`-mars-demo`): its tube room's arrival banner is still in slot 7 at the kill, so the sign now takes 6; the check's
+expected slot leaves a showing banner's out (it had expected 7, the banner's: the same fault). VERIFIED, PASS on both
+bases.
+
+## 15. The batch's RAM, other checks run, and for the lead
+
+- **IWRAM 0x03006E80-0x03006E8F** (`struct E6`, `m3-heroes.md` 6), from lane E's range in `r6-ram.md`;
+  0x03006E90-0x03006E9F unused. No OBJ tile, palette row, matrix, patch site or symbol. New defines (breakage only):
+  `SOULS_MUT_DK_HARD_ALWAYS`, `SOULS_MUT_DK_DOUBLE_ONLY` (replacing `SOULS_MUT_DK_ANY_AIR`), `SOMA_MUT_DK_BAT_NONE`,
+  `SOMA_MUT_AIR_SLIDE_ANY`, `SOMA_MUT_CROUCH_MD_SWING` (back), `SOMA_MUT_UNDINE_SINK`, `SOMA_MUT_HIPPO_WET`,
+  `SOMA_MUT_BAT_WET_SKULA`, `SOMA_MUT_BANNER_SLOT`. Code outside lane E's own: `souls.c` (the kick), `elemfx.c`,
+  `bonk.c`; checks `soma-souls-dk`, `soma-water`, `soma-fixes-1118`, `soma-mandragora`, `soma-bdcancel`,
+  `soma-mode`/`samus-mode` (`samus_mode.py`), `soma-levelup`. No check added: the count is unchanged.
+- **Run** (each PASS, VERIFIED, this session; not the suite, lane I's): `soma-souls-dk`, `soma-water`, `soma-mandragora`,
+  `soma-bdcancel`, `soma-levelup` (each both bases), `soma-fixes-1118`, `soma-mode`, `samus-mode`, `soma-moves-mars-demo`,
+  `soma-souls-yflags`, `soma-souls-flags`, `soma-fixes-1119f`, `soma-souls-sk`, `soma-hippo`, `soma-elements`,
+  `soma-walk`, `soma-souls-witch`, `soma-reds5`, `soma-faults`, `soma-combat`, `soma-carried`, `soma-knock`,
+  `soma-ladder`, `soma-sounds`, `soma-souls-blue`, `soma-bat`, `soma-buer`, `soma-pickups-playtest`, `soma-panther`,
+  `soma-float`. Every mutation above run once on the final code: each FAIL (`build/mut-e6d-*`, `build/mut-e6c-banner`).
+- **For the lead:**
+  1. **The kick no longer waits for a double jump** (10): answered the same day (16): rejected; it waits for one again,
+     and comes straight after a rebound.
+  2. **"Right ahead" is the slide's 53.6 px reach, "at his height" his feet's row** (10): judge in play.
+  3. **Buer's hop in water with Skula works here** (13): if it still fails in your play, which room and whether the wheels
+     were out would tell.
+  4. **Undine's fall** (12): built for the moving water line, the cause found in Fusion's code; your room was not
+     driven.
+
+## 16. The second small batch: the kick after a double jump, or straight after a rebound
+
+The lead (2026-11-21, `00-lead-directives.md` "the playtest batch's questions answered", defa4f9): "Dive kick: Only a
+double jump after a rebound, no dive kick on a single jump" (the Reading of 10 rejected). **Reading** (the coordinating
+session's, relayed): the kick comes after a double jump, and again straight after a rebound; never on a single jump; the
+logic keeps Kicker Skeleton with Malphas. Branch merged with lane I's `claude/r6-integration-269128` at 683ab2d first.
+
+**Aria, measured** (`tools/spikes/soma-mode/dive_land.py JUMP=6 DJ=8 DJH=0`, Malphas and Kicker owned and on): DOWN+A
+on a single jump, rising or falling, is the double jump (state 0, animation 20, -3.8984 px a frame on the press frame).
+VERIFIED. Aria's rebound clears the kick's flag (flags & ~5, read in round 4): there the kick after a rebound needs the
+double jump the rebound gives back.
+
+**Built** (`souls.c`): `souls_dk_try` waits for the double jump again (`struct Dk` +0xB, Aria's flag bit 2: set by the
+double jump and Zombie Officer's recovery, cleared on landing and at the Hippogryph); the rebound now sets it instead of
+clearing it, so the kick comes again straight after a rebound (the Reading above, a change from Aria). On a single jump
+DOWN+A is the air slide before a one-tile opening (10), else A: the double jump when he has Malphas, as Aria; without
+Malphas nothing.
+
+**Checks** (VERIFIED, this session): `soma-souls-dk` (and `-mars-demo`): P, a plain jump's DOWN+A with no opening ahead:
+no slide, no kick, the double jump's speed (-3992 in 1/1024 px, Aria's -3.898); C, the opening 5 blocks ahead: no slide,
+no kick, the double jump; BR (new), a kick onto the sprite, then DOWN+LEFT+A on the frame after the rebound: a kick at
+once (count + 1, 5224); K, B and the rebound's double-jump kick count as before the batch (1, 2, 3). PASS on both bases.
+`soma-mode`'s moves: DOWN+A in open air on a single jump neither slides nor kicks. PASS. Mutations (`SOMA_DK_MUTATE`):
+`double` (`SOULS_MUT_DK_DOUBLE_ONLY`, Aria's rebound) FAIL, BR (the double jump instead of the kick); `anyair`
+(`SOULS_MUT_DK_ANY_AIR`, a single jump kicks, as in the playtest batch) FAIL, 5 problems (P, K, B).
+
