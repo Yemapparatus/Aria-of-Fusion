@@ -689,6 +689,14 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
 #define BLUE_TOUCH_COOL 25              /* m8 48: Buer's wheels hurt one zombie every 25 frames (measured twice) */
 #define BUER_BASE 12                    /* m8 48: Aria's +0x131C2 while Buer is out (measured) */
 #define PANTHER_BASE 8                  /* m8 48: and while Black Panther is held */
+/* Lane O2, round 6's playtest batch (m8-soma-souls.md 51.4, the multi-hit audit): Black Panther's own wait, Aria's 60
+ * (SkillBlackPantherUse 0x0802E3DC: sub_08042A54(2, 0x3C), read; measured, a zombie held in its box hit on frames 1
+ * and 62 of one dash), not Buer's 25 */
+#ifndef SC_MUT_PANTHER_25           /* the soma-souls-mh check's breakage: Buer's wait, as before */
+#define PANTHER_COOL 61
+#else
+#define PANTHER_COOL BLUE_TOUCH_COOL
+#endif
 #define WEAK_BEAM_BOMBS 2               /* mf WEAKNESS_BEAM_BOMBS */
 #define WEAK_POWER_BOMB 0x10            /* mf WEAKNESS_POWER_BOMB */
 #define WEAK_SPEED_SCREW 0x20           /* mf WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK */
@@ -938,7 +946,14 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
          * alone times the Slime's next hit (m8-soma-engine-r3 3): the flash of an ordinary hit (Fusion's
          * ProjecileDealDamage sets 5, 9 or 17, read) does not hold it back, a longer window (lane B's bosses) does. */
 #ifndef SC_MUT_SLIME_FLASH         /* the soma-slimehits check's second breakage: the flash holds the Slime back too */
+        /* Lane O2, round 6's playtest batch (m8-soma-souls.md 51.4, the blue souls' multi-hit audit): a blue soul's
+         * guardian wait (CD) is Aria's per-enemy wait alone too (cvaos sub_08041864 / sub_080421AC: the kind's own
+         * slot in the enemy's hit list, no flash), so an ordinary flash does not hold it back either */
+#ifndef SC_MUT_BLUE_FLASH           /* the soma-souls-dv check's breakage: the flash holds the blue souls back, as before */
+        if (s[0x2C] && ((wait != RW && wait != CD) || (s[0x2C] & 0x80) || (s[0x2C] & 0x7F) > SL_FLASH_MAX))
+#else
         if (s[0x2C] && (wait != RW || (s[0x2C] & 0x80) || (s[0x2C] & 0x7F) > SL_FLASH_MAX))
+#endif
 #else
         if (s[0x2C])
 #endif
@@ -2256,7 +2271,7 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 {
     s32 d;
     /* m8 48: his dashing body hurts a sprite it meets, as her boosting body does (Aria: 8 + 1 x INT / 2, measured) */
-    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, BLUE_TOUCH_COOL,
+    blue_touch(x - 6 * 4, x + 6 * 4, y - h, y, PANTHER_BASE, WEAK_SPEED_SCREW, PANTHER_COOL,
                soma_el_blue(SOUL_BLACK_PANTHER));
 #ifndef SOMA_MUT_PANTHER_NO_RIPPER  /* the soma-swingscale check's breakage (panther): the dash kills no Ripper */
     /* Lane R, round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"; m11-soma-elements.md 14): his dashing body
