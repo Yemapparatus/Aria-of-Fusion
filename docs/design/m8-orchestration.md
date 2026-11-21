@@ -662,3 +662,15 @@ the code, each lane from m1 at 8f3fcbc or later, as one batch with one suite (th
   blocks). Readings: only the cells under its box (a dish beside a block breaks nothing); each dish needs its own 123
   frames (station blocks have no HP to carry over); a dish landing more than 77 frames after the throw breaks nothing
   (it is gone at frame 200). Not built: Aria's debris and sound on the first three hits (the "heat" before the break).
+- **Lane B (887b64a, `m8-soma-bosses.md` 12):** Arachnus's rumble knocks him off a ledge (and Arachnus now rolls at a
+  hanging Soma as at Samus); a Core-X takes only red souls with the missile weakness; B.O.X. and X-B.O.X. have a wider
+  opening from above, ten dive kicks kill each, and a charged overhead swing hits through the covers; Yakuza's slam
+  costs 289 (the boss rule), control back after 19-20 frames with 47 frames of invincibility, as Samus's; Ridley's grab
+  during his knockback no longer holds him for good. For the lead:
+  - **Yakuza's re-grab:** standing still after the slam he is grabbed again 83 frames later, Samus at 317 (Yakuza's
+    sweep passes over his 28 px body, not her taller one); moving either way escapes it. Should Yakuza's grab test use
+    Samus's height for him? Not built.
+  - **Readings:** the slam's 289 (a level-1 Soma, 320 HP, survives one only just); "only red souls" also stops the
+    dive kick hurting a Core-X; the B.O.X. opening's size and "from above" (his feet over the centre's top).
+  - **B.O.X.'s scale:** B.O.X. (0x62) is not on `boss.c`'s list and X-B.O.X. is, so a charged Broadsword hit does 13
+    on B.O.X.'s centre against 45 on X-B.O.X.'s, and B.O.X.'s touches do not use the boss rule. Put B.O.X. on the list?
