@@ -2447,3 +2447,41 @@ logs in `build/soma-pickups/walk/<leg>/`.
   - Mega-X's rule takes the charged swing as his charge beam, as well as a heavy weapon (Reading, 40).
   - With Kicker Skeleton from New the seed reaches Zazabi and 106 rows before Mega-X (41); the walker reached Zazabi's
     room by keys from 2/19 (with the Slime for the Gadora), and 2/14's white hatch is the next stop (42).
+
+## 44. Round 6's quick batch: a frozen Powamp in the logic
+
+The lead (2026-11-20, `00-lead-directives.md` "round 6's questions answered; a quick batch"): Giant Ghost and Black
+Panther pass Powamps **as built** (39.2's Reading confirmed); **freezing them counts** in the logic.
+
+- **Read first: a frozen Powamp to Samus** (mf `sprite_util.c` `SpriteUtilSamusAndSpriteCollision`, its
+  `freezeTimer` branch; `powamp.c`; read, VERIFIED): a frozen sprite is solid to her, whatever its own collision: she
+  stands on its top (within 6 px of it), it stops her rising from below and pushes her out at its sides; her speed
+  booster passes through it (and a charged spin through a sprite weak to beams, which a Powamp is not:
+  `SpriteUtilCheckSamusPassThroughSprite`). A frozen Powamp's
+  AI does not run (`Powamp()`: `SpriteUtilUpdateFreezeTimer`, then return), so it keeps the box it had: frozen risen
+  (35 px) it is a wall and a platform; frozen at rest (5-13 px over its foot, inside its own block) it leaves the
+  passage above a notch open. It is not gone. It rises only with her middle within 5 blocks across of it
+  (`POWAMP_SAMUS_NEAR`: x range 5 blocks), so a freeze at rest is made from further off.
+- **His freeze** (`combat.c` `ON_FREEZE`: Fusion's Ice Missile's): Catoblepas's clouds and Cockatrice's beam (his Ice
+  Missiles, 2026-11-19); the petrify weapon freezes too and stays out of the logic (the lead, 2026-11-19); no Ice
+  element freezes (`elements.c`: only the petrify element does). By `souls.c`'s figures (INFERRED, not measured on a
+  Powamp): the clouds go about 60-75 px before him, inside its range, so they freeze it risen; Cockatrice's beam goes
+  8 + 7 x 32 px down-forward (45-56 degrees below the level), so it freezes it at rest from 5-7 columns off with his
+  feet 3-8 rows above its foot.
+- **Built** (`tools/soma_logic.py`): kit `freeze` (Catoblepas or Cockatrice) and `freeze_rest` (Cockatrice);
+  `COCK_AWAY` (5, 7), `COCK_ABOVE` (3, 8); `powamp_frozen_at_rest`. In a walk, an **unfrozen Powamp is no floor** (its
+  touch pushes him off sideways: he neither stands on its cells nor falls into them). **Round 6's first build let him
+  stand on an unfrozen Powamp's top** (a model error; it changed no seed's answer, VERIFIED below). With `freeze` its
+  cells are a platform; frozen at rest by Cockatrice its wall is its own block only (a platform too).
+- **What it says** (VERIFIED, run): the playtest seed's answer is unchanged (41: 106 rows, the same eight rows for
+  Mega-X): Catoblepas and Cockatrice are row 9 (Sector 5 data room 1), which the model does not reach. Round 5's seed
+  given Cockatrice from New gets 44 rows again (4/36's Powamp frozen at rest from the room's upper floor, row 86
+  regained); given Catoblepas, 43 (frozen risen, the passage stays shut). Scratch seeds, not kept.
+- **Checked:** unit tests (`TestFrozenPowamps`, 4 new; 38 in `tests/test_soma_logic.py`, 258 in all): an unfrozen
+  Powamp no floor, a frozen one a step up to a ledge; the passage over a notch opened only by the freeze at rest (not
+  by Catoblepas, nor the cape from above); Cockatrice's places by cell; the freeze souls in the kit (no weapon).
+  **Mutations** (`tools/spikes/soma-pickups/logic_mutations.py`, VERIFIED, each fails tests): `slipfloor` (an
+  unfrozen Powamp a floor again: 1 fails), `noplatform` (a frozen one no platform: 1), `norest` (no freeze at rest: 2).
+  `soma-boss-megax`: PASS (VERIFIED, run at this change). The full suite is lane I's (one for the batch).
+- **MARS's logic for the Powamps:** the lead approved downloading it (relayed by the coordinating session, recorded in
+  the directives); not downloaded in this piece (see the lane's report).

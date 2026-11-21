@@ -36,6 +36,8 @@ Round 6 (m8-soma-pickups.md 39 and 40):
   SSC_E); it is passed once he kills it: by Killer Mantle's cape (the lead, 2026-11-20: "Powamp (relevant for logic)")
   from where the cape's box meets it, by the Giant Ghost's body (his Screw Attack) on touch, by Black Panther's dash
   (his Speed Booster) beside it upright (combat.c screw_touch kills a sprite weak only to those two: the Powamp is);
+  an unfrozen Powamp is no floor; frozen (the lead, 2026-11-20: "freezing them counts"; Catoblepas, Cockatrice) it is a
+  platform, and frozen at rest by Cockatrice's beam from beyond its rising range it leaves the passage over its notch;
 - Mega-X's rule: a heavy weapon **or the charged swing** (the lead's variant B1, 2026-11-20: the Charge Core-X's spot
   gives his charge beam; a heavy weapon's swing already counts as charged).
 Not modelled (each ASSUMED harmless or left to the walker, tools/emu_checks/soma_walker.py): enemies and bosses but
@@ -81,7 +83,11 @@ GATE_SOULS = {"missile": [("red soul", 31)],            # Slime
               "screw": [("blue soul", 6)],              # Giant Ghost
               "slide": [("ability soul", 1), ("blue soul", 2)],   # Skeleton Blaze; the Giant Bat's form
               "fly": [("blue soul", 2), ("ability soul", 4)],     # the Giant Bat; Hippogryph
-              "mantle": [("red soul", 52)]}             # Killer Mantle: a Powamp killed at once (round 6)
+              "mantle": [("red soul", 52)],             # Killer Mantle: a Powamp killed at once (round 6)
+              # his Ice Missiles (2026-11-19: Catoblepas's clouds and Cockatrice's beam freeze what Samus's Ice Missile
+              # freezes; the petrify weapon freezes too, but the logic leaves it out: the lead, 2026-11-19)
+              "freeze": [("blue soul", 9), ("red soul", 21)],
+              "freeze_rest": [("red soul", 21)]}        # Cockatrice's long beam: a Powamp frozen before it rises
 MALPHAS = ("ability soul", 2)
 KILLER_MANTLE = ("red soul", 52)             # Aria's red soul 52 (name 0xE3 + 52), equipped byte 53 (combat.c
                                              # SOUL_KILLER_MANTLE; lane O, m8-soma-souls.md 41.4)
@@ -103,6 +109,17 @@ POWAMP_UP = 3                                # blocks: its own and the two above
 # blocks: his feet's block one to three blocks before its column, in its foot's row or the row below, standing tall.
 MANTLE_AHEAD = (1, 3)
 MANTLE_ROWS = (0, 1)
+# Round 6, the freeze (the lead, 2026-11-20: "freezing them counts"; m8-soma-pickups.md 44). A frozen sprite is solid to
+# Samus: she stands on its top, it stops her from below and at its sides (mf sprite_util.c
+# SpriteUtilSamusAndSpriteCollision, its freezeTimer branch), unless she speed-boosts or screw-attacks through it; a
+# frozen Powamp's AI does not run (mf powamp.c: SpriteUtilUpdateFreezeTimer, then return), so it keeps the box it had:
+# risen (35 px), or at rest (5-13 px above its foot, in its own block). His freeze is Fusion's Ice Missile's (combat.c
+# ON_FREEZE: Catoblepas's clouds, Cockatrice's beam). Catoblepas's clouds go about 60-75 px before him (souls.c's
+# figures), inside a Powamp's rising range (5 blocks): it is frozen risen. Cockatrice's beam reaches 8 + 7 x 32 px
+# down-forward: from beyond the range, with his feet COCK_ABOVE rows above its foot and COCK_AWAY columns off, it is
+# frozen at rest (INFERRED from the beam's figures).
+COCK_AWAY = (5, 7)
+COCK_ABOVE = (3, 8)
 KICKER = ("ability soul", 3)                 # Kicker Skeleton: the dive kick (lane O2, m8-soma-souls.md 10.1)
 # Blocks he moves sideways in the air before he lands again: his jump carries him about 3.75 blocks (walk 1.5 px a
 # frame for the 40 frames of soma.c's jump, 4.953 px/f up against 0.2266 gravity), the double jump about 2 more
@@ -239,15 +256,41 @@ def walk(rm, kit, starts, gates=None, powamps=None):
     the kit breaks it from the side he meets it (enter); a gate cell ({(x, y): -1 its switch on the left, +1 on the
     right}) from its switch's side, or with his logical Wave Beam (kit 'wave'). Round 6: a Powamp ({(x, y)} its
     blocks, standing on each one's bottom) is a wall in its block and the two above until the walk reaches where his
-    kit kills it (powamp_killed); then the room is walked again with it gone, until no more is killed."""
-    gone = set()
+    kit kills it (powamp_killed); then the room is walked again with it gone, until no more is killed.
+    Round 6's freeze (m8-soma-pickups.md 44): an unfrozen Powamp is no floor (its touch pushes him off sideways); with
+    his freeze (kit 'freeze') its cells are a platform; frozen at rest from beyond its rising range (kit
+    'freeze_rest', powamp_frozen_at_rest) it is a wall and a platform in its own block only."""
+    gone, rest = set(), set()
     while True:
-        wall = {(px, py - j) for (px, py) in (powamps or ()) if (px, py) not in gone for j in range(POWAMP_UP)}
-        cells, upright = _walk(rm, kit, starts, gates, wall)
+        wall, slip = set(), set()
+        for (px, py) in (powamps or ()):
+            if (px, py) in gone:
+                continue
+            mine = {(px, py)} if (px, py) in rest else {(px, py - j) for j in range(POWAMP_UP)}
+            wall |= mine
+            if not kit.get("freeze"):
+                slip |= mine
+        cells, upright = _walk(rm, kit, starts, gates, wall, slip)
         more = {p for p in (powamps or ()) if p not in gone and powamp_killed(rm, kit, p, cells, upright)}
-        if not more:
+        still = {p for p in (powamps or ()) if p not in gone and p not in rest and p not in more
+                 and powamp_frozen_at_rest(kit, p, upright)}
+        if not more and not still:
             return cells
         gone |= more
+        rest |= still
+
+
+def powamp_frozen_at_rest(kit, p, upright):
+    """Round 6 (m8-soma-pickups.md 44): can Cockatrice's beam (kit 'freeze_rest') freeze the Powamp standing on block
+    p = (px, py) at rest, from beyond its rising range (5 blocks across, mf powamp.c POWAMP_SAMUS_NEAR)? From an
+    upright cell COCK_AWAY columns from its column and COCK_ABOVE rows above its foot's row: the beam's line (souls.c:
+    from 8 px before him and 26 px above his feet, 45-56 degrees below the level, eight 16 px boxes 32 px apart) meets it
+    there (INFERRED from the beam's figures; not measured on a Powamp)."""
+    if not kit.get("freeze_rest"):
+        return False
+    px, py = p
+    return any((px + s * a, py - u) in upright for s in (-1, 1) for a in range(COCK_AWAY[0], COCK_AWAY[1] + 1)
+               for u in range(COCK_ABOVE[0], COCK_ABOVE[1] + 1))
 
 
 def powamp_killed(rm, kit, p, cells, upright):
@@ -271,8 +314,10 @@ def powamp_killed(rm, kit, p, cells, upright):
     return False
 
 
-def _walk(rm, kit, starts, gates, wall):
-    """walk's one pass with `wall` (the standing Powamps' cells) solid: (foot cells reached, those reached upright)."""
+def _walk(rm, kit, starts, gates, wall, slip=frozenset()):
+    """walk's one pass with `wall` (the standing Powamps' cells) solid, `slip` (the unfrozen ones') no floor: he can
+    neither stand on such a cell nor fall into it (its touch pushes him off sideways). (foot cells reached, those
+    reached upright)."""
     w, h, k = rm["w"], rm["h"], rm["k"]
     jump = 99 if kit.get("fly") else (6 if kit.get("dj") else 4)
     reach = 99 if kit.get("fly") else (AIR_DJ if kit.get("dj") else AIR)
@@ -334,14 +379,15 @@ def _walk(rm, kit, starts, gates, wall):
     while q:
         x, y, low, bud, air = q.popleft()
         cells.add((x, y))
-        ground = not enter(x, y + 1, 0, 1, x, y)
+        on_slip = (x, y + 1) in slip
+        ground = not on_slip and not enter(x, y + 1, 0, 1, x, y)
         if ground or ladder(x, y, low):
             bud, air = (jump if not low else 0), 0
         for dx in (-1, 1):                       # sideways, keeping what is left of the jump; in the air at most
             a2 = air if ground or ladder(x, y, low) else air + 1    # `reach` blocks before he lands again
             if a2 <= reach and enter(x + dx, y, dx, 0, x, y, low) and (low or enter(x + dx, y - 1, dx, 0, x, y - 1)):
                 push((x + dx, y, low, bud, a2))
-        if not ground:                           # down: the head goes where the feet were
+        if not ground and not on_slip:           # down: the head goes where the feet were
             push((x, y + 1, low, 0, air))
         if bud > 0 and (enter(x, y - 1, 0, -1, x, y) if low else enter(x, y - 2, 0, -1, x, y - 1)):
             push((x, y - 1, low, bud - 1, air))  # up: the feet go where the head was
@@ -499,7 +545,7 @@ def room_uses(rm, gated, powamps=False):
     uses += ["slide_breaks", "bomb", "screw"] if "shot" in present and deep_shot(rm) else []
     uses += ["speed", "speed_below"] if "speed" in present else []
     uses += ["wave"] if gated else []
-    uses += ["mantle", "screw", "speed"] if powamps else []
+    uses += ["mantle", "screw", "speed", "freeze", "freeze_rest"] if powamps else []
     return tuple(uses), frozenset(int(c[5]) for c in present if c.startswith("hatch"))
 
 
