@@ -23,6 +23,9 @@ soma-souls-witch  vanilla base; the soma-life image (hero units, the test unit h
      the meeting point flying away from his x, 16 px over his feet, at 4 px a frame (here straight ahead: -4, 0), one
      guardian hit on the sprite of Aria's worth for base 30 (35 + 4 x INT / 2 for the knight; here 30 + 3 x INT / 2)
      through the unit's scale, and the bolt ended 24 px off the screen.
+  M  (round 6's second batch, m8-soma-souls.md 51.7; the lead: "Witch: Match Aria") two shots put in the box 12 frames
+     apart: both repelled (the room's pirate may add its own beams), two or more bolts flying at once (struct Wi +4, a
+     bit a bolt), the room's sprite hit by two or more.
   O  R again: its state 3 (shrinking, affine) for 8 frames, then away (state 0, G.on 0, no entry in its row).
 soma-souls-witch-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
@@ -30,6 +33,7 @@ Mutations (SOMA_WITCH_MUTATE), each must make the check fail:
   none     BLUES_MUT_NONE: the companions not built, R calls nothing (W fails).
   back     BLUES_MUT_WI_BACK: the shield's box behind him (S fails: the shot is not repelled).
   norepel  BLUES_MUT_WI_NOREPEL: shots pass the shield (S fails).
+  onebolt  BLUES_MUT_WI_ONEBOLT: one bolt at a time, as before (M fails).
 """
 import json
 import os
@@ -46,12 +50,14 @@ import layout  # noqa: E402
 WITCH = 5
 S_X, S_Y = 0x03006004, 0x03006008  # soma.c's state: his place, 1/1024 px
 CD = 0x03006C00                   # blues.c struct Cd: +0 kind, +2 slot
+BOLTS = (0x03006C1E, 0x03006F60, 0x03006F6C)    # blues.c: bolt 0 in struct Wi +8, bolts 1, 2 (round 6's second batch)
 WI = 0x03006C16                   # blues.c struct Wi: +0 state, +1 t, +2 scale, +4 bolt, +5 repelled, +8 bx, +0xC by,
 #                                   +0x10 vx, +0x12 vy (1/256 px)
 A_SPRITE, A_SHEET, A_PAL = 0x0823693C, 0x081DE95C, 0x0820B59C   # vanilla Aria: its sprite, tiles, colours
 WI_BASE = 30
 SHOT_ID = 0x02                    # mf SSPRITE_HORNOAD_SPIT
-MUT_DEFINES = {"none": "BLUES_MUT_NONE", "back": "BLUES_MUT_WI_BACK", "norepel": "BLUES_MUT_WI_NOREPEL"}
+MUT_DEFINES = {"none": "BLUES_MUT_NONE", "back": "BLUES_MUT_WI_BACK", "norepel": "BLUES_MUT_WI_NOREPEL",
+               "onebolt": "BLUES_MUT_WI_ONEBOLT"}
 
 
 class WSprite(Sprite):
@@ -257,9 +263,10 @@ def session(img_path, out, want, delta):
         n0 = t.read(SND_STARTED, 16)
         px, py = t.read(F_X, 16), t.read(F_Y, 16)
         place(80, 16)
+        bits0 = t.read(WI + 4, 8)
         shot = put_shot(t, px - 24 * 4, py - 16 * 4)
         want(shot is not None, "S: no free sprite slot for the shot")
-        bolt = []
+        bolt, kb = [], None
         r["first_song_s"] = None
         for f in range(70):
             place(80, 16)
@@ -267,9 +274,14 @@ def session(img_path, out, want, delta):
             if r["first_song_s"] is None and t.read(SND_STARTED, 16) != n0:
                 r["first_song_s"] = t.read(SND_LAST, 16)
             wi = bytes(t.mem(WI, 0x14))
-            bx, by = struct.unpack_from("<ii", wi, 8)
-            vx, vy = struct.unpack_from("<hh", wi, 0x10)
-            bolt.append({"f": f, "on": wi[4], "x": bx / 256.0, "y": by / 256.0, "vx": vx, "vy": vy,
+            if kb is None:                              # (round 6's second batch: the bolt its shot made, of three)
+                new = wi[4] & ~bits0
+                kb = min(k for k in range(3) if new >> k & 1) if new else None
+            bb = bytes(t.mem(BOLTS[kb], 12)) if kb is not None else wi[8:0x14]
+            bx, by = struct.unpack_from("<ii", bb, 0)
+            vx, vy = struct.unpack_from("<hh", bb, 8)
+            bolt.append({"f": f, "on": (wi[4] >> kb & 1) if kb is not None else 0, "x": bx / 256.0, "y": by / 256.0,
+                         "vx": vx, "vy": vy,
                          "hits": t.read(BAL + 0x0A, 8) - hits0, "dealt": t.read(BAL + 8, 16) - dealt0,
                          "shot": t.read(SPRITES + shot * 0x38, 16) & 1 if shot is not None else None,
                          "px": t.read(S_X, 32) / 1024.0, "py": t.read(S_Y, 32) / 1024.0})
@@ -304,6 +316,30 @@ def session(img_path, out, want, delta):
             for o in range(0, 0x38, 4):
                 t.write(SPRITES + shot * 0x38 + o, 32, 0)
         t.shot(os.path.join(out, "S.png"))
+        # M (round 6's second batch, 51.7; the lead: "Witch: Match Aria"): two shots 12 frames apart, a bolt for each
+        for _ in range(30):
+            place(80, 16)
+            t.run(1)
+        rep0, hits0 = t.read(WI + 5, 8), t.read(BAL + 0x0A, 8)
+        m_rows, shots = [], []
+        for f in range(60):
+            if f in (0, 12):
+                px, py = t.read(F_X, 16), t.read(F_Y, 16)
+                shots.append(put_shot(t, px - 24 * 4, py - 16 * 4))
+            place(80, 16)
+            t.run(1)
+            m_rows.append((t.read(WI + 4, 8), t.read(BAL + 0x0A, 8) - hits0))
+        r["m_bits"] = sorted({b for b, _ in m_rows})
+        r["m_repelled"] = t.read(WI + 5, 8) - rep0
+        r["m_hits"] = m_rows[-1][1]
+        # (the room's Space Pirate may fire into the shield too: more shots, more bolts)
+        want(None not in shots and r["m_repelled"] >= 2 and any(bin(b).count("1") >= 2 for b in r["m_bits"])
+             and r["m_hits"] >= 2, "M: shots repelled %d (2 or more), bolts flying %r (two or more at once), hits %d "
+             "(2 or more)", r["m_repelled"], r["m_bits"], r["m_hits"])
+        for sh in shots:
+            if sh is not None:
+                for o in range(0, 0x38, 4):
+                    t.write(SPRITES + sh * 0x38 + o, 32, 0)
         # O: R again
         t.keys("R")
         t.run(1)

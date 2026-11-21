@@ -3817,3 +3817,24 @@ The lead: "Headhunter and Lubicant don't modify stats yet?"
 Built: 51.1 to 51.5. Not built or for the lead: the B.O.X. room in Sector 3 and Big Golem's room were not visited
 (INFERRED the same cause as 51.1); Black Panther's box (51.4); the Witch's one bolt at a time (51.4); Basilisk in the
 menu (51.5); Sky Fish's sparkles and Aria's flower matrices while growing (51.3).
+
+### 51.7 Round 6's second batch: Black Panther's box and the Witch's bolts as Aria's
+
+The lead (`00-lead-directives.md`, "the playtest batch's questions answered"): "Panther: Match hitbox to Aria",
+"Witch: Match Aria" (the two findings of 51.4).
+
+- **Black Panther** (`combat.c sc_panther_blocks`): its hit box is Aria's 48 x 48 (read and measured by the audit,
+  51.4): 12 px behind him to 36 in front, 40 px up to 8 below his feet, by his facing, in place of his body; its wait
+  61 kept. The Ripper kill on touch (lane R's, his body) is unchanged. Check `soma-souls-dv` P (both bases, VERIFIED):
+  the Hornoad held 26 px in front of him and 12 up, clear of his body, hit on frames 1 and 62 of the dash; mutation
+  `pbody` (`SC_MUT_PANTHER_BODY`: his body's box) recorded failing (no hit). `soma-panther`, `soma-balance` (both
+  bases), `soma-swingscale` and `soma-fixes-1118` pass.
+- **Witch** (`blues.c` "Witch"): a bolt for each shot repelled, as Aria makes one entity a shot (read, section 21), up
+  to three at once (bolt 0 in `struct Wi` +8, bolts 1 and 2 at IWRAM 0x03006F60-0x03006F77, the batch's range;
+  `struct Wi` +4 a bit a bolt; a fourth while three fly takes the first's place: Aria's entity pool not read). Every
+  bolt's hit goes through the soul's one wait per sprite, as Aria's kind 6 is shared by all its entities. **Found:**
+  bolt 0's record sits at 0x03006C1E, not word-aligned; the bolts are read and written byte by byte (a packed record).
+  Check `soma-souls-witch` M (both bases, VERIFIED): two shots put in its box 12 frames apart are both repelled and
+  two or more bolts fly at once (the room's pirate adds its own beams), the room's sprite hit by two; step S now follows
+  the bolt its own shot made. Mutation `onebolt` (`BLUES_MUT_WI_ONEBOLT`) recorded failing; `back` and `norepel` still
+  fail.
