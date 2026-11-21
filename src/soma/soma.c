@@ -455,6 +455,10 @@ struct WeapState {          /* at 0x03006040 */
  * "met and still waiting": a slot's bit goes when its wait (here, per slot) has run out. */
 #define WWAIT ((volatile u8 *)0x03006FA0)       /* 24 bytes: frames before the swing meets that sprite slot again */
 #define WMET (*(volatile u32 *)0x03006FB8)      /* the slots whose wait ran out this swing (met again: see swing_hit) */
+/* Round 6's second small batch (the lead, 2026-11-21: "Charged multi hits: Only the first hit"; m11-soma-elements.md
+ * 20): set while swing_hit tests a slot it meets again; soma_charged_strike() is then 0, so a re-hit of the charged swing
+ * is the swing's ordinary one (its worth and its Fusion weakness, a plain beam: Reading), as her charged shot hits once */
+#define WREHIT (*(volatile u8 *)0x03006FBC)
 
 extern const u8 sa_aria_weapons[];
 extern u32 sa_ClipdataProcess(u16 y, u16 x);
@@ -706,7 +710,7 @@ extern void soma_snd_hit(u32 n);                        /* sound.c: the hit's el
 u32 soma_charged_strike(void)
 {
     extern u32 soma_chg_on(void);
-    if (!W.t)
+    if (!W.t || WREHIT)                 /* Lane R, round 6's second small batch: a re-hit is not charged (WREHIT) */
         return 0;
 #ifdef SOMA_CHG_MUT_HEAVY_CHARGED   /* the soma-charge checks' breakage: a heavy weapon's swing is charged, as before */
     if (W.cls == CLS_HEAVY)
@@ -762,6 +766,10 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
          * not wait for it, mf ProjectileCheckHittingSprite, read; as combat.c's Slime); a longer window still holds */
         if (sp[0x2C] && (!(WMET & (1u << i)) || (sp[0x2C] & 0x80) || (sp[0x2C] & 0x7F) > 17))
             continue;
+#ifndef SOMA_MUT_CHG_EVERY_HIT      /* the soma-swingscale check's breakage (chargedmulti): every hit charged */
+        WREHIT = (u8)((WMET >> i) & 1); /* Lane R, round 6's second small batch: this slot met again (WREHIT, above) */
+#endif
+        need = soma_charged_strike() ? (WEAK_CHARGE | WEAK_BEAM) : WEAK_BEAM;  /* charged beam, else beam (per slot) */
         sy = *(volatile u16 *)(sp + 2);
         sx = *(volatile u16 *)(sp + 4);
         if ((sp[0x1D] == 0x31 || sp[0x1D] == 0x6C) && (sp[0x34] & 0x80)) {
@@ -851,7 +859,8 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
         dmg = soma_el_worth((u32)i, el, W.atk);     /* Lane R: Aria's weak and resist, on Aria's figure */
         {
             extern u32 soma_chg_worth(u32 d);
-            dmg = soma_chg_worth(dmg);      /* Lane C, round 6 (charge.c): a charged swing's worth times 3 (the lead) */
+            if (!WREHIT)                    /* Lane R, round 6's second small batch: the first hit alone (WREHIT) */
+                dmg = soma_chg_worth(dmg);  /* Lane C, round 6 (charge.c): a charged swing's worth times 3 (the lead) */
         }
         /* Lane R, round 6 (numbers.h SOMA_SWING_NUM, m11-soma-elements.md 13): his weapon's hit scaled up on a sprite
          * that is no boss, before the remainder (which stays in SOMA_DMG_OUT_K's unit, as his souls' hits use it) */
@@ -908,6 +917,7 @@ static u32 swing_hit(s32 l, s32 r, s32 t, s32 b)
             soma_hero_kill((u32)i);         /* m8: the kill's experience (hero.c) */
         }
     }
+    WREHIT = 0;                             /* Lane R, round 6's second small batch: no slot under test from here */
     if (landed)                             /* the lead, 2026-11-19: the weapon's element sound (sound.c); Lane R:
                                              * the highest index the rule gave this frame's hits */
         soma_snd_hit(best);
