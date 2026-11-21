@@ -107,6 +107,14 @@ static u32 boss_id(u32 id)
         || id == 0xC3)          /* PSPRITE_OMEGA_METROID */
         return 1;
 #endif
+#ifndef SOMA_MUT_BOX_COMMON     /* soma-boss-box's breakage (step scale): B.O.X. on the common scale, as before */
+    /* Lane B, round 6's second small batch (m8-soma-bosses.md 12.9; the lead, 2026-11-21, of B.O.X. joining the list:
+     * "Sounds fine for now"): B.O.X. (the Security Robot) as X-B.O.X. above: its centre and parts take his hits on the
+     * bosses' scale and its touches cost him by the boss rule (life.c). The dive kick's tenth (boss_box_kick) does not
+     * use the scale and stays. */
+    if (id == 0x62)             /* PSPRITE_BOX */
+        return 1;
+#endif
 #ifndef SOMA_MUT_SAX_OLD
     if (id == 0xC0)             /* PSPRITE_SA_X_BOSS: lane S (mirror.c, m12-sax-soma.md), the SA-X's Soma */
         return 1;
@@ -606,7 +614,7 @@ void boss_omega_swipe(u32 slot)
 }
 
 /* ---- Round 6's playtest batch, lane B (m8-soma-bosses.md 12; the lead's notes of 2026-11-21) ----
- * State: struct B6 at IWRAM 0x03006F80-0x03006F95 (lane B's range of the batch, 0x03006F80-0x03006F9F, the shared
+ * State: struct B6 at IWRAM 0x03006F80-0x03006F97 (lane B's range of the batch, 0x03006F80-0x03006F9F, the shared
  * notes' r6-ram.md, on the ASSUMED basis of m3-heroes.md 6's rows for 0x03006C00-0x03006FFF: Fusion's start-up clears
  * it; in Aria the same addresses are the Samus unit's IWRAM code, so nothing may touch them there). */
 struct B6 {                 /* at 0x03006F80 */
@@ -627,6 +635,7 @@ struct B6 {                 /* at 0x03006F80 */
     u8 attack;              /* +12 what attack_box or swing_hit is testing now (BX_KICK, BX_CHARGED, 0 another) */
     u8 boxSeen;             /* +13 frames an attack met a centre's opening from above (hit or not) */
     u16 boxShielded;        /* +14 frames a centre stayed hidden from an attack of his (the side, as for Samus) */
+    u16 yakTall;            /* +16 frames his box took Samus's height while Yakuza could grab (soma.c, 12.9) */
 };
 #define B6 (*(volatile struct B6 *)0x03006F80)
 
@@ -742,6 +751,23 @@ void boss_box_hit(u32 kind)
         B6.boxCharged++;
     else if (kind != BX_KICK)
         B6.boxAbove++;
+}
+
+/* 12.9, Yakuza's grab as Fusion's (the lead, 2026-11-21: "Yakuza grab: Match to Fusion"): Yakuza (the primary) can
+ * grab now, its samusCollision SSC_YAKUZA_CAN_GRAB (mf yakuza.c sets it from its pose 1 to its sweep's end, measured).
+ * soma.c soma_draw_distance asks it in the Main Deck. */
+#define SSC_YAKUZA_CAN_GRAB 0x1C
+u32 boss_yakuza_can_grab(void)
+{
+    u32 i;
+    for (i = 0; i < 24; i++) {
+        volatile u8 *s = SPR(i);
+        if ((*(volatile u16 *)s & 1) && s[0x1D] == 0x51 && !(s[0x34] & SP_SECONDARY) && s[0x25] == SSC_YAKUZA_CAN_GRAB) {
+            B6.yakTall++;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* 12.4, Yakuza's slam: Yakuza (the primary) is slamming the held hero down (mf yakuza.c, its pose 0x2E; the hurt request

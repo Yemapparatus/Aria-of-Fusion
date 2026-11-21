@@ -508,6 +508,31 @@ def box_ready(t, area, frames=900, room_l=448):
     return None
 
 
+BOX_COVER_DMG = {3: 45, 6: 90}          # mf sSecondarySpriteStats: SSPRITE_BOX_PART 45, SSPRITE_BOX_2_PART 90 (read)
+
+
+def box_touch(t, area):
+    """Once ready, he is put 10 px left of its left cover (immune, SSC_HURTS_SAMUS) with Fusion's invincibility 0 and
+    walks into it: the first fall of his HP and life.c's raw figure for it (struct Life +2)."""
+    p = box_ready(t, area)
+    if p is None:
+        return None
+    t.write(SOMA_HP, 16, 9999)
+    put_at(t, p[0]["hb"][0] - 40, BOX_FLOOR)
+    t.write(F_INV, 8, 0)
+    for f in range(240):                # into it, as a player who walks into it (it moves: toward where it is now)
+        c0 = box_parts(t, area).get(0)
+        t.keys("RIGHT" if not c0 or (c0["hb"][0] + c0["hb"][1]) // 2 > pos(t)[0] else "LEFT")
+        t.write(F_INV, 8, 0)
+        t.run(1)
+        hp = t.read(SOMA_HP, 16)
+        if hp < 9999:
+            t.keys("none")
+            return {"cost": 9999 - hp, "raw": t.read(0x03006182, 16), "frame": f, "at": list(pos(t))}
+    t.keys("none")
+    return {"cost": None, "at": list(pos(t)), "cover": box_parts(t, area).get(0, {}).get("hb")}
+
+
 def box_swing(t, area, charged):
     """One swing put beside the left cover each frame (his x 40 sub-pixels left of it, on the floor, facing it): charged
     (B held until charge.c's count is full, then let go) or plain (B pressed). The centre's health before and after."""
@@ -631,7 +656,11 @@ def boxes(t, want, r, out):
     the centre's own box): it takes their hits. kick: the centre's health set back to its spawn figure, dive kicks aimed
     at the left cover's top (the wider opening): every hit a tenth of its health (30, 50) and the tenth hit kills it.
     Mutation box (SOMA_MUT_BOX_OLD: the centre's own box, hidden from the side, as before): the charged Broadsword, the
-    wheels and the kicks at the cover take nothing."""
+    wheels and the kicks at the cover take nothing.
+    scale (the second small batch, 12.9; the lead, of B.O.X. joining boss.c's list: "Sounds fine for now"), first on
+    each: walked into its left cover, his HP falls by the boss rule's 2 x the cover's damage - DEF (45 and 90: 79 and 169
+    at DEF 11), and the charged Broadsword's hit is his ATK over the bosses' K times the charged multiplier (45), the
+    same on both. Mutation boxscale (SOMA_MUT_BOX_COMMON: B.O.X. on the common scale): its hit 13, its touch 57."""
     from .soma_fixes_1119b import door_to, WEAPON, WEAPON_INV, W_WEAPON
     t.write(REC_CHG, 8, t.read(REC_CHG, 8) | 1)
     for area in (3, 6):
@@ -646,6 +675,7 @@ def boxes(t, want, r, out):
             b["room"] = warp(t, 6, 31)
             hold(t, "RIGHT", 40)
         want(b["room"] == [area, 23 if area == 3 else 16], "%s: not in its room: %r", tag, b["room"])
+        b["touch"] = box_touch(t, area)
         b["heavy"] = box_swing(t, area, True)
         b["plain"] = box_swing(t, area, False)
         t.write(WEAPON_INV + KNIFE_W, 8, 1)
@@ -665,6 +695,12 @@ def boxes(t, want, r, out):
         h, pl, kn = b["heavy"] or {}, b["plain"] or {}, b["knife"] or {}
         want(h.get("charged_swings") and h.get("took", 0) > 3 and h.get("charged_hits") == 1,
              "%s charged: the Broadsword's charged swing beside its cover did not hit the centre: %r", tag, h)
+        # the second small batch (12.9; the lead: "Sounds fine for now"): B.O.X. on boss.c's list as X-B.O.X.: the same
+        # charged hit (his ATK over the bosses' K, times the charged swing's multiplier) and a cover's touch by the boss
+        # rule (2 x its damage - DEF)
+        b["scale"] = {"want_hit": his_hit(t) * LEAD_MULT, "want_touch": 2 * BOX_COVER_DMG[area] - t.read(BAL_DEF, 16)}
+        want(h.get("took") == b["scale"]["want_hit"] and (b["touch"] or {}).get("cost") == b["scale"]["want_touch"],
+             "%s scale: its hit or its touch is not on the bosses' scale: %r", tag, [h, b["touch"], b["scale"]])
         want(pl and pl["took"] == 0 and kn.get("charged_swings") and kn["took"] == 0,
              "%s charged: a plain swing or a sword's charged swing from the side hurt the centre: %r", tag, [pl, kn])
         a = b["above"]
@@ -1587,6 +1623,7 @@ SOMA_KNOCK, SOMA_KK = 0x03006003, 0x0300603E     # SomaState +3 (0xFF, 0xFE: an 
 BAL_DEF = 0x030064D6                    # combat.c struct Bal +2: his DEF
 YAKUZA_SLAM = 5 * 30                    # mf SpriteUtilTakeDamageFromYakuzaSlamming: 5 x Yakuza's damage (30); Samus 150
 SLAM_HURT = 19                          # measured (Samus): Yakuza's letting go to her mid-air pose (her control)
+SLAM_REGRAB_SAMUS = 317                 # measured (Samus, left alone): Yakuza's letting go to its next grab of her
 
 
 def yakuza_slam(t, want, g, s):
@@ -1596,9 +1633,11 @@ def yakuza_slam(t, want, g, s):
     her 27 px and her control comes back 19 frames after Yakuza lets go, her invincibility then 47 (48 held through the
     pose). Here, from yakuza_hold's frame after the letting go: his cost of the slam is the boss rule's for 150 (2 x 150
     - DEF, as Yakuza's touch and fire), his knockback ends (his control) by frame 21 with no landing lock, Fusion's
-    invincibility then 45 or more; then he walks away from Yakuza (as Samus may) and is not grabbed in 200 frames.
-    Mutation slam (SOMA_MUT_YAKUZA_SLAM_OLD): the slam on the drain's rule (about 48) and Aria's knockback (control
-    back 56 frames after, measured)."""
+    invincibility then 45 or more; then (the second small batch, 12.9; the lead: "Yakuza grab: Match to Fusion") left
+    alone where it threw him he is not grabbed again before frame 317 (Samus's, measured), his box taking her height
+    while Yakuza can grab (struct B6 +0x16). Mutation slam (SOMA_MUT_YAKUZA_SLAM_OLD): the slam on the drain's rule
+    (about 48) and Aria's knockback (control back 56 frames after, measured). Mutation reach
+    (SOMA_MUT_YAKUZA_REACH_OWN: his own 28 px box for its grab): grabbed again 83 frames after."""
     b6 = list(t.mem(B6, 0x0A))
     sl = g["slam_r6"] = {"b6": b6, "cost": b6[6] | b6[7] << 8, "raw": b6[8] | b6[9] << 8, "def": t.read(BAL_DEF, 16),
                          "hp_fall": (s.get("hp_before") or 0) - s.get("hp_at", 0)}
@@ -1614,18 +1653,18 @@ def yakuza_slam(t, want, g, s):
          "slam: it did not cost him the boss rule's 2 x 150 - DEF (as Yakuza's other hits): %r", sl)
     want(ctl is not None and ctl <= SLAM_HURT + 2 and sl["inv"] >= 45,
          "slam: his control did not come back as Samus's (19 frames after, 48 frames of invincibility): %r", sl)
-    y = find(t, YAKUZA)
-    away = "RIGHT" if not y or y["x"] <= pos(t)[0] else "LEFT"
-    regrab = None
-    for i in range(200):
-        t.keys(away if i < 60 else "none")
+    # (the second small batch, 12.9; the lead: "Yakuza grab: Match to Fusion"): left where the slam threw him, Samus is
+    # grabbed again 317 frames after the letting go (measured); he not sooner. Before, his 28 px box was caught 83 on.
+    regrab, tall0 = None, t.read(B6 + 0x16, 16)
+    t.keys("none")
+    for i in range(ctl or 0, SLAM_REGRAB_SAMUS):
         t.run(1)
         if t.read(F_POSE, 8) == P_GRABBED_Y:
             regrab = i
             break
-    t.keys("none")
-    sl.update(away=away, regrabbed=regrab, at_end=list(pos(t)))
-    want(regrab is None, "slam: walking away after it he was grabbed again %r frames on: %r", regrab, sl)
+    sl.update(regrabbed=regrab, at_end=list(pos(t)), tall_frames=t.read(B6 + 0x16, 16) - tall0)
+    want(regrab is None and sl["tall_frames"] > 0,
+         "slam: left alone he was grabbed again %r frames after the slam, sooner than Samus (317): %r", regrab, sl)
     if regrab is not None:              # (wiggle free, so that the steps after this one start as before)
         yakuza_hold(t, wiggle, 200)
 
@@ -2812,7 +2851,9 @@ MUT = {"k": "SOMA_MUT_BOSS_K", "zazabi": "SOMA_MUT_ZAZABI", "r3": "SOMA_MUT_BOSS
        "early": "SOMA_MUT_OMEGA_EARLY", "gravity": "SOMA_MUT_NM_GRAVITY_NONE",
        # round 6's batch (m8-soma-bosses.md 12)
        "rumble": "SOMA_MUT_LEDGE_RUMBLE_OLD", "souls": "SOMA_MUT_COREX_ANY_SOUL", "slam": "SOMA_MUT_YAKUZA_SLAM_OLD",
-       "ridley": "SOMA_MUT_RIDLEY_FLINCH_HOLD", "box": "SOMA_MUT_BOX_OLD"}
+       "ridley": "SOMA_MUT_RIDLEY_FLINCH_HOLD", "box": "SOMA_MUT_BOX_OLD",
+       # round 6's second small batch (m8-soma-bosses.md 12.9)
+       "reach": "SOMA_MUT_YAKUZA_REACH_OWN", "boxscale": "SOMA_MUT_BOX_COMMON"}
 
 
 def soma_boss_charge(check="soma-boss-charge"):

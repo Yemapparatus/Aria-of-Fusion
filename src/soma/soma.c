@@ -3809,6 +3809,21 @@ void soma_draw_distance(void)
     }
     d->drawDistanceLeft = -HALF_W;
     d->drawDistanceTop = BAT.phase ? -(BAT_TOP + 4) : (S.move == 1 || S.move == 2) ? -LOW_H : -HEIGHT;   /* m8 29 */
+#ifndef SOMA_MUT_YAKUZA_REACH_OWN   /* soma-boss-yakuza's breakage (step slam): his own 28 px box for its grab, as before */
+    /* Lane B, round 6's second small batch (m8-soma-bosses.md 12.9; the lead, 2026-11-21: "Yakuza grab: Match to
+     * Fusion"). Yakuza grabs a hero whose box's top is under its middle (mf SpriteUtilSamusAndSpriteCollision,
+     * SSC_YAKUZA_CAN_GRAB: SPRITE_COLLISION_FLAG_ON_BOTTOM), so its sweep after the slam passed over Samus (her standing
+     * top 126 sub-pixels over her feet) and caught his 28 px (112): measured, left alone, she was grabbed again 317
+     * frames after the slam and he 83. While Yakuza can grab, his box's top is hers for the pose he is in (standing 126,
+     * in the air 120, crouched 94: mf sSamusDrawDistanceOffsets by sSamusCollisionData's hitbox type), so its reach and
+     * timing are Fusion's own. **Reading:** in those frames every sprite meets that taller box (Yakuza's legs too, as
+     * they meet hers). */
+    if (soma_f_current_area == 0 && !BAT.phase) {
+        extern u32 boss_yakuza_can_grab(void);
+        if (boss_yakuza_can_grab())
+            d->drawDistanceTop = (S.move == 1 || S.move == 2) ? -94 : S.grounded ? -126 : -120;
+    }
+#endif
     d->drawDistanceRight = HALF_W;
     d->drawDistanceBottom = 0;
     if (d->standingStatus != STANDING_ENEMY)    /* as Fusion's own routine: a sprite's STANDING_ENEMY is kept */
