@@ -2882,3 +2882,42 @@ What this fixes (the second small batch; one suite):
   the bosses' scale).
 - **"Only red souls" also stops the dive kick hurting a Core-X:** **confirmed**. **The B.O.X. opening** (its size, "from
   above" as his feet over the centre's top): **confirmed**.
+
+## 2026-11-21: the notes from playing the second batch's image; fix and merge
+
+The lead played `make samus-mode` cb304971 with its 100% go-mode save and wrote:
+
+> I've played, here's the notes, fix and merge:
+>
+> * Add the Hard Mode and Boss Rush items and Chaos Ring to the 100% file and to the rando pool. The Chaos Ring should
+>   be very rare
+> * Mimic Soma's sword attacks don't seem to knock back correctly
+> * Mimic Soma needs to be able to switch weapons and souls mid fight. If the player swaps weapons or Souls, Mimic Soma
+>   should as well
+> * The SAX graphic is broken in the Omega cutscene
+> * Soma does a weird slide to the back of the room after he gets hit by the Omega for all his HP but 1, can you make
+>   that look more natural?
+> * The Timer graphic looks messed up in the final boss
+> * The Omega should always do 100HP of damage per slash during the regular fight portion
+> * The warp tunnel graphic of the ship looked a little wrong
+> * The transition from Mimic Soma to Monster second phase could be smoother
+> * The Mimic's Cockatrice should freeze Soma like petrify does in Aria
+> * The Mimic's weapon didn't work when I used the handgun
+> * The Mimic's Chronomage didn't freeze me. A full freeze feels unfair so let's go with a slowdown instead
+
+What this fixes:
+
+- **Both playtest batches are merged into `m1/crossing-prototype`** (acd5f3c, the tested cae016d's code; `make
+  samus-mode` cb304971, VERIFIED rebuilt in the main checkout), and this third batch is merged when its suite is green.
+- **Aria's Hard Mode and Boss Rush items and the Chaos Ring** go into the 100% go-mode save and the randomizer's pool,
+  the Chaos Ring very rarely. **Reading:** the items Aria gives only in its Hard Mode and Boss Rush, read from its data;
+  the Chaos Ring's effect (MP refilled every frame, as lane M2 found Aria does) is built with it.
+- **The mirror (the SA-X's Soma):** its sword hits knock him back as his own hits knock back an enemy (**Reading:** as
+  Aria's sword knocks back Soma, compared with Aria); it changes weapon and souls when he does, mid-fight; its
+  handgun (and every weapon class) works; its Cockatrice petrifies him as Aria's petrify does (as its Catoblepas
+  already does); its Chronomage slows him (not a full freeze, which the lead finds unfair; **Reading:** a slowdown of his
+  moves for the soul's duration); its passage to the monster's second phase is smoothed; the SA-X's picture in the
+  Omega cutscene is repaired.
+- **The final sequence:** the Omega's swipe that takes him to 1 HP ends in a natural fall (**Reading:** his own hurt
+  pose and knockback, not a slide across the room); the Omega's regular slashes do 100 HP each; the escape timer's
+  picture is repaired; the ship's warp tunnel picture is repaired.
