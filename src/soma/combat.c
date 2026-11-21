@@ -692,7 +692,7 @@ struct Bal {                /* at 0x030064D4 (soma.c struct Fault +4..+F, lane E
 /* Lane O2, round 6's playtest batch (m8-soma-souls.md 51.4, the multi-hit audit): Black Panther's own wait, Aria's 60
  * (SkillBlackPantherUse 0x0802E3DC: sub_08042A54(2, 0x3C), read; measured, a zombie held in its box hit on frames 1
  * and 62 of one dash), not Buer's 25 */
-#ifndef SC_MUT_PANTHER_25           /* the soma-souls-mh check's breakage: Buer's wait, as before */
+#ifndef SC_MUT_PANTHER_25           /* the soma-souls-dv check's breakage: Buer's wait, as before */
 #define PANTHER_COOL 61
 #else
 #define PANTHER_COOL BLUE_TOUCH_COOL
