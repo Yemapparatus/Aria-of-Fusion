@@ -701,3 +701,6 @@ did. The lead's questions are 15.1.
 - **The go-mode save** (lane S, e0da034): every red, blue, yellow and ability soul; every weapon, armour and accessory;
   Aria's 32 items at Aria's maximum (9 a consumable, 1 a key item); all 103 MARS minor locations; level 30; his best gear
   among everything (Death's Sickle, Demon's Mail, Satan's Ring). Equipped souls left for the lead.
+- **The curry at 41 frames** (lane O-c, 546b817): a dish that falls through a broken block and lands again counts
+  again from that landing, so it may break a stack of blocks, about one every 41 frames, within its 200 frames
+  (INFERRED from the code, not run); a dish landing more than 159 frames after the throw breaks nothing.
