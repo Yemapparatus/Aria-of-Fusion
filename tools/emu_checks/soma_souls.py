@@ -124,7 +124,9 @@ def session(img, out, want, tag, soul, delta):
                 t.keys("none")
         t.run(10)
         r["swing_atk"] = t.read(W_ATK, 8)
-        r["hit_mask"] = t.read(W_WEAPON + 4, 32)
+        # round 6's batch (m11-soma-elements.md 16): a slot leaves the mask when Aria's re-hit wait runs out; soma.c
+        # WMET (0x03006FB8) keeps the slots whose wait ran out this swing, so "met" is either
+        r["hit_mask"] = t.read(W_WEAPON + 4, 32) | t.read(0x03006FB8, 32)
         r["blocked"] = t.read(W_WEAPON + 0x22, 8)
         r["hits_on_him"] = t.read(LIFE + 6, 8)
         r["dealt"] = t.read(W_DEALT, 16) - dealt0

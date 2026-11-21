@@ -1090,7 +1090,18 @@ static u32 attack_box(s32 l, s32 r, s32 t, s32 b, u32 worth, u32 weak, volatile 
  * hurt (any weakness of mf WEAKNESS_CHARGE_BEAM to WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK), bosses on their own scale
  * (boss.c boss_k), no longer only those weak to the gate the soul opens (48); a sprite with no weakness (the blue X,
  * Zazabi's body) or immune takes nothing, as from Samus. */
+/* Lane R, round 6's playtest batch (the lead, 2026-11-21: "Buer damages Super Missile Gerons and it shouldn't";
+ * m11-soma-elements.md 17). "Some weapon of Samus's" is her ordinary ones: the beam, the charged beam and the missile
+ * (mf WEAKNESS_CHARGE_BEAM, _BEAM_BOMBS, _MISSILES). Her super missile, power bomb and speed booster or screw attack are
+ * the gates the logic counts, each his own soul's: a sprite that only they hurt (Fusion's Super Missile and Power Bomb
+ * Gerons, the Ripper, Kago, Zoro cocoon, Powamp; sprite_data.c, read) is hurt only by an attack that carries that
+ * weakness itself (the 17 super-missile red souls and Shadow Knight, red_weak and sc_blue_box; Mandragora's power bomb;
+ * the Giant Ghost's and Black Panther's touch, screw_touch). A sprite her ordinary weapons hurt is hurt as before. */
+#ifndef SOMA_MUT_GERON_ANY          /* the soma-swingscale check's breakage (geron): every weakness, as before */
+#define WEAK_ANY 0x0B
+#else
 #define WEAK_ANY 0x3F
+#endif
 static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool, u32 el)
 {
     u32 d;
@@ -1098,7 +1109,7 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool,
     return;
 #endif
 #ifndef SOMA_MUT_BLUE_GATE_ONLY     /* the soma-fixes-1119e check's breakage: the gate's weakness only, as before */
-    weak = WEAK_ANY | (weak & ON_FREEZE);
+    weak = WEAK_ANY | (weak & (ON_FREEZE | WEAK_SUPER));   /* (Shadow Knight's super missile: sc_blue_box) */
 #endif
     d = attack_box(l, r, t, b, blue_worth(base), weak, 0, CD, cool, el);
     if (d) {
@@ -1111,7 +1122,9 @@ static void blue_touch(s32 l, s32 r, s32 t, s32 b, u32 base, u32 weak, u32 cool,
  * once every `cool` frames. */
 void sc_blue_box(s32 l, s32 r, s32 t, s32 b, u32 base, u32 cool)
 {
-    blue_touch(l, r, t, b, base, WEAK_ANY, cool, soma_el_blue(G.blue));    /* Lane R: the blue soul out's elements */
+    /* Lane R: the blue soul out's elements; round 6's batch: Shadow Knight, the lead's 18th Super Missile Geron soul
+     * (2026-11-19), carries the super missile's weakness */
+    blue_touch(l, r, t, b, base, WEAK_ANY | (G.blue == SOUL_SHADOW_KNIGHT ? WEAK_SUPER : 0), cool, soma_el_blue(G.blue));
 }
 
 /* Lane O2 (souls.c, the dive kick, m8-soma-souls.md 10): his kick's box (Fusion sub-pixels) with Aria's attack kind 2
@@ -1676,22 +1689,39 @@ static void screw_at(s32 ysub, s32 xsub)
  * body, his speed booster, does it too (sc_panther_blocks). `count` is the counter the kill adds to (for the checks). */
 #define EL_SCREWS (*(volatile u8 *)0x03006D5A)      /* elements.c struct El +0x1A: sprites his Screw Attack killed */
 #define EL_DASHED (*(volatile u8 *)0x03006D5B)      /* elements.c struct El +0x1B: sprites Black Panther's dash killed */
-static void screw_touch(s32 l, s32 r, s32 t, s32 b, volatile u8 *count)
+/* Round 6's playtest batch (the lead, 2026-11-21: "Giant Ghost should insta kill any enemy that Soma touches while
+ * it's on"; m11-soma-elements.md 18): `any` is her screw attack's own rule (mf projectile.c, read: the contact loop of
+ * ProjectileUpdate takes a sprite that exists, is not hidden, does not ignore projectiles, has health and is not
+ * turning into an X, pose under 0x5B; ProjectileContactDamageHitSprite skips one solid for projectiles, and one immune
+ * to them but the SA-X and the Gold Zebesian, and kills one weak to WEAKNESS_SPEEDBOOSTER_SCREW_ATTACK). Black Panther's
+ * dash keeps round 6's: only a sprite that bit alone hurts (the Ripper; the lead named Rippers alone). The kill goes
+ * through Fusion's ProjecileDealDamage, whose kill is the screw attack's own (health 0, destroyed, the freeze and the
+ * palette row cleared, the dying pose: read). */
+#define PSPRITE_GOLD_ZEBESIAN 0xA2      /* mf include/constants/sprite.h */
+static void screw_touch(s32 l, s32 r, s32 t, s32 b, volatile u8 *count, u32 any)
 {
-    u32 i;
+    u32 i, wk;
     for (i = 0; i < 24; i++) {
         volatile u8 *s = sa_gSpriteData + i * 0x38;
         s32 sy, sx;
         u16 hp = *(volatile u16 *)(s + 0x14);
         if (!(*(volatile u16 *)s & 1) || (*(volatile u16 *)s & (SPRITE_STATUS_HIDDEN | SPRITE_STATUS_IGNORE_PROJECTILES))
-            || !hp || (s[0x34] & ((1 << 3) | (1 << 6))))
+            || !hp || (s[0x34] & (1 << 3)))
+            continue;
+        if ((s[0x34] & (1 << 6)) && (!any || s[0x1D] != PSPRITE_GOLD_ZEBESIAN))
+            continue;                   /* (Fusion's SA-X exception gives it 10 and hurts her: not built, lane S's) */
+        if (any && s[0x24] >= 0x5B)     /* mf SPRITE_POSE_TURNING_INTO_X and after */
             continue;
         sy = *(volatile u16 *)(s + 2);
         sx = *(volatile u16 *)(s + 4);
         if (sx + *(volatile s16 *)(s + 0x0E) > r || sx + *(volatile s16 *)(s + 0x10) < l
             || sy + *(volatile s16 *)(s + 0x0A) > b || sy + *(volatile s16 *)(s + 0x0C) < t)
             continue;
-        if ((sa_ProjectileGetSpriteWeakness((u8)i) & 0x3F) != WEAK_SPEED_SCREW)
+        wk = sa_ProjectileGetSpriteWeakness((u8)i);
+#ifdef SOMA_MUT_GHOST_RIPPER_ONLY   /* the soma-swingscale check's breakage (ghostkill): the ghost kills Rippers alone */
+        any = 0;
+#endif
+        if (any ? !(wk & WEAK_SPEED_SCREW) : (wk & 0x3F) != WEAK_SPEED_SCREW)
             continue;
         sc_deal_damage((u8)i, hp);
         if (*(volatile u16 *)(s + 0x14) == 0) {
@@ -1701,11 +1731,33 @@ static void screw_touch(s32 l, s32 r, s32 t, s32 b, volatile u8 *count)
     }
 }
 
+/* Round 6's playtest batch (the lead, 2026-11-21: "Giant Ghost also isn't reliably breaking blocks on contact";
+ * m11-soma-elements.md 18). soma.c's look-ahead puts his speed to rest when the next frame's move meets a wall, so he
+ * stops up to a frame's move short of it (5 sub-pixels at a walk, measured: tools/spikes/soma-elements/ghost_blocks.py)
+ * and ghost_body's side points, 1 px past his edge, can stay in the air in front of a Screw Attack block for as long as
+ * he walks into it. soma.c calls this while the ghost is out with the side his frame's speed goes to (xs: his edge plus
+ * 1 px plus that speed, the look-ahead's own reach, as the slide's and the dash's blocks): its three heights go to
+ * ClipdataProcess with the Screw Attack's action. */
+u32 sc_ghost_out(void)
+{
+    return G.blue == SOUL_GIANT_GHOST && G.on == 1;
+}
+
+void sc_ghost_side(s32 xs, s32 y, s32 h)
+{
+    s32 d;
+#ifdef SOMA_MUT_GHOST_SHORT         /* the soma-swingscale check's breakage (ghostwall): the side points 1 px out only */
+    return;
+#endif
+    for (d = 0; d < 3; d++)
+        screw_at(y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xs);
+}
+
 static void ghost_body(void)
 {
     s32 x = S_X >> 8, y = S_Y >> 8, h = (S_MOVE == 1 || S_MOVE == 2) ? 14 * 4 : 28 * 4, d;
 #ifndef SOMA_MUT_GHOST_NO_SCREW      /* the soma-shells check's breakage (ghost): his body kills nothing, as before */
-    screw_touch(x - 7 * 4, x + 7 * 4, y - h, y, &EL_SCREWS);   /* Lane R, round 5: his Screw Attack's touch */
+    screw_touch(x - 7 * 4, x + 7 * 4, y - h, y, &EL_SCREWS, 1);    /* Lane R: his Screw Attack's touch */
 #endif
     for (d = 0; d < 3; d++) {
         s32 yy = y - (d == 0 ? 4 * 4 : d == 1 ? h / 2 : h - 4 * 4), xx = x + (d - 1) * 4 * 4;
@@ -2230,7 +2282,7 @@ void sc_panther_blocks(s32 x, s32 y, s32 h, s32 xs, u32 rising, u32 grounded)
 #ifndef SOMA_MUT_PANTHER_NO_RIPPER  /* the soma-swingscale check's breakage (panther): the dash kills no Ripper */
     /* Lane R, round 6 (the lead, 2026-11-20: "Panther can kill a Ripper"; m11-soma-elements.md 14): his dashing body
      * kills a Ripper on touch as her boosting body does (screw_touch, above); every other sprite keeps the touch above */
-    screw_touch(x - 6 * 4, x + 6 * 4, y - h, y, &EL_DASHED);
+    screw_touch(x - 6 * 4, x + 6 * 4, y - h, y, &EL_DASHED, 0);
 #endif
     for (d = 0; d < 3; d++) {
         s32 xx = x + (d - 1) * 4 * 4;

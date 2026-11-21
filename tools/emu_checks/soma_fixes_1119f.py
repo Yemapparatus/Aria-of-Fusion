@@ -162,13 +162,15 @@ def fx(t, out, want):
             t.run(1)
         made0 = t.read(FX + 0x18, 8)
         t.keys("B")
-        hit, rows, prev_hp, box = None, [], t.read(a + 0x14, 16), None
+        hit, rows, prev_hp, box, again = None, [], t.read(a + 0x14, 16), None, None
         for i in range(30 + len(frames) + 10):
             place()
             t.run(1)
             if i == 2:
                 t.keys("none")
             hp = t.read(a + 0x14, 16)
+            if hit is not None and again is None and hp < prev_hp:
+                again = i                           # round 6's batch: a multi-hit weapon's next hit (Vjaya's, 7 on)
             if hit is None and hp < prev_hp:
                 hit = i
                 ws = bytes(t.mem(WS, 12))           # the box of this frame, the hit's
@@ -183,7 +185,11 @@ def fx(t, out, want):
             if hit is not None:
                 g = rec[0xA] if rec[0] else 0
                 rows.append({"i": i - hit, "e": entries(t, g) if g else [], "g": g})
-        res = {"n": n, "hit": hit, "made": t.read(FX + 0x18, 8) - made0, "frames": len(frames)}
+        res = {"n": n, "hit": hit, "made": t.read(FX + 0x18, 8) - made0, "frames": len(frames), "again": again}
+        if again is not None:
+            # round 6's batch (m11-soma-elements.md 16): the weapon hits again (Aria's re-hit wait, as Aria's own swing
+            # does) and that hit draws its own effect from the frame after: one hit's effect is compared up to there
+            rows = [row for row in rows if row["i"] - 1 < again - hit]
         r[name] = res
         place(400)
         if hit is None or not rows or not rows[0]["g"]:
