@@ -20,7 +20,7 @@ soma-levelup            vanilla base. Image: front end with the hero question, t
   as in Aria; read from sound.c's header word of each group); he (RIGHT held) and the witness stand
   still on frames 2 to 60 and move again after; gPreventMovementTimer back to 0 and the sign gone from frame 60; the
   sign takes the highest sprite graphics slot no sprite of the room's set covers (counted here from Fusion's RAM and
-  its graphics lengths), whose first tiles hold Aria's cells and whose OBJ row Aria's row 6 (as the castle's VRAM and
+  its graphics lengths) and no location banner shows from (round 6's batch), whose first tiles hold Aria's cells and whose OBJ row Aria's row 6 (as the castle's VRAM and
   palette held them); a canary on 0x0300648F intact, struct Lv zero before the kill.
 soma-levelup-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
@@ -249,8 +249,14 @@ def station(p, out, want, img, delta, block):
                 if sid >= 0x11:
                     n = (int.from_bytes(img[GFX_LEN - 0x08000000 + 4 * (sid - 0x10):][:4], "little") + 0x7FF) >> 11
                     used.update(range(sl & 7, min(8, (sl & 7) + n)))
+            # round 6's batch (m8-soma-engine-r6.md 14): nor the slot Fusion's location banner shows from (sprite slot
+            # 0, PSPRITE_AREA_BANNER 0x1D, its graphics slot at +0x1F), while it shows
+            sp0 = bytes(t.mem(SPRITES, 0x38))
+            if (sp0[0] & 1) and sp0[0x1D] == 0x1D:
+                used.add(sp0[0x1F])
             free = max([s_ for s_ in range(8) if s_ not in used], default=-1)
-            want(slot == free, "S: the sign took sprite slot %d; the highest the room's set leaves free is %d", slot, free)
+            want(slot == free, "S: the sign took sprite slot %d; the highest the room's set (and a location banner) "
+                 "leaves free is %d", slot, free)
             tile0 = 0x200 + 0x40 * slot
         v = frame_view(t, "station", 0x000, tile0, tile0 + 4, 8 + slot)
         v["slot"] = slot

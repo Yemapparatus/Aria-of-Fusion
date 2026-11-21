@@ -1381,6 +1381,16 @@ struct Dk {                 /* at 0x030065D8 (struct O2 +0x18) */
 #define DK_BOUNCE_VY (-3584 + 232)                       /* -3.5, and that frame's gravity (soma.c GRAVITY) */
 #define DK_BOUNCE_AY (-128)                              /* -0.125 */
 #define DK_LAND 34                                       /* 28 + 6 (numbers.h SOMA_KNOCK_LAND_FRAMES + RISE) */
+/* Round 6's playtest batch (lane E, m8-soma-engine-r6.md 9; the lead, 2026-11-21: "there should be no hard fall when
+ * dive-kicking from low-height"). Aria, measured (tools/spikes/soma-mode/dive_land.py, 00-00, kicks of 3 to 12 frames
+ * after a double jump): a kick of 9 frames or more lands hard (state 4: animation 19, then 10), one of 8 or fewer lands
+ * as any landing (state 0, 13); on the frame before the landing its speed is 6.4141 px a frame at 9 frames and 6.25 at
+ * 8. The station's kick has Aria's speeds from the press frame (5224, 5392 ... in 1/1024 px) and meets the floor on the
+ * same count of frames, its speed then the frame's own (one step past the frame before's, which is what Aria's shows):
+ * 6568 (6.4141 px) at 8 frames, 6736 at 9 (measured, soma-souls-dk L). So: a landing faster than 6568 is hard (soma.c
+ * keeps the speed he met the floor with), i.e. a kick of 9 frames or more, as Aria. */
+#define DK_HARD_VY 6568                                  /* 6.4141 px a frame, 1/1024 px */
+#define LAND_VY (*(volatile s32 *)0x03006E80)            /* soma.c struct E6 +0: the speed of his last landing */
 #define KK_KICK_LAND 5
 #define KEY_DIR_RIGHT 0x10
 #define KEY_DIR_LEFT 0x20
@@ -1465,10 +1475,14 @@ u32 souls_dk_try(u32 in, volatile u16 *dir)
 #endif
     if (!(SS_ABIL & 8) || DK.on)
         return 0;
-#ifndef SOULS_MUT_DK_ANY_AIR    /* the soma-souls-dk check's breakage: any DOWN + A in the air kicks (no double jump) */
+#ifdef SOULS_MUT_DK_DOUBLE_ONLY /* the soma-souls-dk check's breakage: the kick only after a double jump, as before */
     if (!DK.may)
         return 0;
 #endif
+    /* Round 6's playtest batch (lane E, m8-soma-engine-r6.md 10; the lead, 2026-11-21, "Context slide": DOWN+A in
+     * mid-air slides only before a one-tile opening, "everywhere else DOWN+A is the dive kick, after a rebound too"):
+     * **Reading:** the kick no longer waits for a double jump (the lead's rule of 2026-11-19, Aria's flag bit 2): soma.c
+     * asks here only where the air slide does not take DOWN+A. */
     DK.on = 1;
     DK.bounce = 0;
     DK.bounced = 0;
@@ -1545,6 +1559,10 @@ void souls_dk_after(s32 x, s32 y, u32 right)
     if (SS_GROUNDED) {
         DK.on = 0;
         DK.lands++;
+#ifndef SOULS_MUT_DK_HARD_ALWAYS    /* the soma-souls-dk check's breakage: every kick lands hard, as before */
+        if (LAND_VY <= DK_HARD_VY)
+            return;                                      /* round 6's batch: a low kick lands as any landing (above) */
+#endif
         SS_KNOCK = DK_LAND;
         SS_KK = KK_KICK_LAND;
         SS_VX = SS_VX > 192 ? SS_VX - 192 : SS_VX < -192 ? SS_VX + 192 : 0;

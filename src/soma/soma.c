@@ -311,6 +311,18 @@ static s32 rest(s32 v, s32 dec)
  * the air runs (it does not end on leaving the ground), 0x03006177 slides begun in the air (diagnostic). */
 #define AIR_SLIDE (*(volatile u8 *)0x03006176)
 #define AIR_SLIDES (*(volatile u8 *)0x03006177)
+/* Round 6's playtest batch (lane E, docs/design/m8-soma-engine-r6.md 9-15): IWRAM 0x03006E80-0x03006E8F (lane E's range
+ * 0x03006E80-0x03006E9F, the shared notes' r6-ram.md; m3-heroes.md 6). Fusion's start-up clears it. */
+struct E6 {
+    s32 landVy;             /* +0 the speed he met the floor with at his last landing (souls.c: the kick's hard landing) */
+    u8 batCuts;             /* +4 the kick's hard landings the Giant Bat cut short (diagnostic) */
+    u8 ctxSlides;           /* +5 mid-air slides begun before a one-tile opening (diagnostic) */
+    u8 ctxNone;             /* +6 DOWN+A in mid-air with no opening ahead (diagnostic) */
+    u8 surfRises;           /* +7 frames Undine's surface rose under him and lifted him (diagnostic) */
+    u8 gapThrows;           /* +8 Mandragora thrown from a crouch in a one-tile gap (diagnostic) */
+    u8 pad[7];
+};
+#define E6 (*(volatile struct E6 *)0x03006E80)
 /* The Buer hop (the lead, 2026-11-18: Samus's bomb jump for him, "Equipped, R"): with Buer the equipped blue soul, R
  * in the slide's one-block body on the ground (crouched or sliding) bounces him up in that body, as a bomb under the
  * Morph Ball bounces Samus (mf samus.c SamusBombBounce and its mid-air pose: from the ground yVelocity
@@ -1986,6 +1998,36 @@ static u32 hop_wanted(u32 nw, u32 crouched)
 #endif
 }
 
+/* Round 6's playtest batch (lane E, m8-soma-engine-r6.md 10; the lead, 2026-11-21, "Context slide": "DOWN+A in mid-air
+ * slides only when an opening one tile tall is right ahead at his height"). **Reading:** "right ahead" is the slide's
+ * own reach from his front edge: its travel, 53.6 px (Aria's slide, m5, measured: 3.125 px on the press frame, 0.09375
+ * less a frame, 33 frames; the station's SLIDE_V, SLIDE_DEC and SLIDE_T give the same sum). "At his height": the cell
+ * row his feet are in. Each block column ahead in his facing, from the one his front edge is in to the one the reach
+ * ends in: a solid cell in that row first is a wall with no opening at his height (0); a column whose cell in that row is
+ * air with solid cells above and below it is a one-tile opening (1). */
+#define SLIDE_REACH (54 * 4)        /* 53.6 px, in Fusion sub-pixels (1/4 px) */
+static u32 air_opening(s32 x, s32 y, u32 right)
+{
+    s32 xs = x >> 8, r = ((y >> 8) - 1) >> 6, front = right ? xs + HALF_W : xs - HALF_W, c, c1;
+#ifdef SOMA_MUT_AIR_SLIDE_ANY       /* the soma-souls-dk check's breakage: DOWN+A in mid-air slides anywhere, as before */
+    return 1;
+#endif
+    if (r < 1 || front < 0)
+        return 0;
+    c1 = (right ? front + SLIDE_REACH : front - SLIDE_REACH) >> 6;
+    for (c = front >> 6; c >= 0; c += right ? 1 : -1) {
+        s32 cx = c * 64 + 32;
+        if (solid(r * 64 + 32, cx))
+            break;                                  /* a wall at his height, before any opening */
+        if (solid((r - 1) * 64 + 32, cx) && solid((r + 1) * 64 + 32, cx))
+            return 1;                               /* a lid and a floor: an opening one tile tall */
+        if (c == c1)
+            break;
+    }
+    E6.ctxNone++;
+    return 0;
+}
+
 static void hop_begin(u32 in, volatile struct SamusData *d)
 {
     S.vy = HOP_VY;
@@ -2599,9 +2641,26 @@ u32 soma_update(void)
         /* m8 29: the Giant Bat. A hit or a freeze ends the flight (ASSUMED: Aria's own test, the player flags
          * 0x010001A0 in SkillGiantBatUse, was not decoded); however it ended, he is himself again where it was. */
         u32 bat = sc_bat();
+#ifndef SOMA_MUT_DK_BAT_NONE        /* the soma-souls-dk check's breakage: the hard landing ends the bat, as before */
+        if (bat && S.knock && S.kk == 5) {      /* (souls.c KK_KICK_LAND: the kick's hard landing) */
+            /* Round 6's batch (m8-soma-engine-r6.md 9; the lead, 2026-11-21: "using giant bat should instantly cancel
+             * any end-lag from a hard fall"). Aria, measured (tools/spikes/soma-mode/dive_land.py BAT=1): R on any
+             * frame of the kick's hard landing after its landing frame starts the bat at once (state 4 to 8 on the
+             * press frame; R on the landing frame itself is lost). Here R starts the bat (combat.c) and the landing's
+             * count ends with it, so that it does not end the bat as a hit would. */
+            S.knock = 0;
+            S.vx = 0;
+            E6.batCuts++;
+        }
+#endif
         if (bat && (S.knock || S.frozen
 #ifndef SOMA_MUT_WET_SOULS      /* the soma-fixes-1118 check's breakage: the bat flies in water, as before */
-                    || liquid((y >> 8) - WET_DY, x >> 8)    /* the lead, 2026-11-19: "Bat shouldn't work underwater" */
+                    || (liquid((y >> 8) - WET_DY, x >> 8)   /* the lead, 2026-11-19: "Bat shouldn't work underwater" */
+#ifndef SOMA_MUT_BAT_WET_SKULA      /* the soma-water check's breakage: no bat in water even with Skula, as before */
+                        && WT.yellow != YELLOW_SKULA    /* round 6's batch: "Giant Bat doesn't work underwater even
+                                                         * with skula equipped - it should" (m8-soma-engine-r6.md 13) */
+#endif
+                        )
 #endif
                     )) {
             sc_bat_end();
@@ -2874,7 +2933,13 @@ u32 soma_update(void)
             if (S.vx && wv == DASH && sc_panther())
                 dash = 1;
 #ifndef SOMA_MUT_OLD_MOVES
-            if ((nw & KEY_L) && (S.abil & 0x10) && !MV.hippoUsed && (!S.grounded || (in & KEY_UP))) {
+            if ((nw & KEY_L) && (S.abil & 0x10) && !MV.hippoUsed && (!S.grounded || (in & KEY_UP))
+#ifndef SOMA_MUT_HIPPO_WET          /* the soma-water check's breakage: the Hippogryph rises in water, as before */
+                /* round 6's batch (m8-soma-engine-r6.md 12; the lead, 2026-11-21: "You shouldn't be able to hippogryph
+                 * underwater without Skula equipped"): not with his lower probe in a liquid, unless Skula is worn */
+                && !(WT.wet && WT.yellow != YELLOW_SKULA)
+#endif
+                ) {
                 /* m5: Hippogryph (ability soul 4, from his record): L in the air, or UP+L on the ground (Aria's own
                  * test, cvaos sub_08032AB8(4) in the player code). */
                 S.vy = HIPPO_VY;
@@ -2900,24 +2965,27 @@ u32 soma_update(void)
                 S.djUsed = 0;
                 MV.ay = 0;                  /* m5: Aria's second acceleration is 0 at a jump */
                 { extern void soma_snd(u32 ev); soma_snd(1); }   /* m4 sound (sound.c): his jump */
-            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && souls_dk_try(in, &d->direction)) {
-                /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick (Kicker Skeleton switched on), before the air
-                 * slide it overrides (the lead, 2026-11-19) */
 #if AOF_SAMUS_MODE && !defined(SOMA_MUT_NO_AIR_SLIDE)  /* the soma-mode check's breakage: no mid-air slide */
-            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && (S.abil & 2)) {
+            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && (S.abil & 2)
+                       && air_opening(x, y, (d->direction & KEY_RIGHT) != 0)) {
                 /* m8 (the lead, 2026-11-17: the raised one-block holes, m8-soma-mode.md 4.1 idea A): DOWN+A in the air
                  * with the slide's soul is his slide begun in the air: its body (one block high), its speed and
                  * sound, its length; it runs on in the air and lands as a slide, so at a jump's height he goes into a
-                 * hole whose mouth is open above (Samus's mid-air morph does that for her). Before the double jump,
-                 * which A alone still is. */
+                 * hole whose mouth is open above (Samus's mid-air morph does that for her). Round 6's batch (the
+                 * lead, 2026-11-21, "Context slide"; m8-soma-engine-r6.md 10): only before a one-tile opening right
+                 * ahead at his height (air_opening), its only use; everywhere else DOWN+A is the dive kick (below). */
                 S.move = 2;
                 S.moveT = SLIDE_T;
                 S.bdv = SLIDE_V - SLIDE_DEC;
                 S.vx = (d->direction & KEY_RIGHT) ? SLIDE_V : -SLIDE_V;
                 AIR_SLIDE = 1;
                 AIR_SLIDES++;
+                E6.ctxSlides++;
                 { extern void soma_snd(u32 ev); soma_snd(SOMA_SND_SLIDE); }
 #endif
+            } else if ((nw & KEY_A) && (in & KEY_DOWN) && !S.grounded && souls_dk_try(in, &d->direction)) {
+                /* Lane O2 (souls.c, m8-soma-souls.md 10): the dive kick (Kicker Skeleton switched on). Round 6's batch:
+                 * wherever DOWN+A is not the air slide, after any jump and after a rebound (souls_dk_try) */
             } else if ((nw & KEY_A) && !S.grounded && (S.abil & 4) && !S.djUsed) {
                 S.vy = DJ_VY;
                 S.djUsed = 1;
@@ -2957,20 +3025,23 @@ u32 soma_update(void)
                 }
 #else
                 if (S.move == 1) {
-#ifdef SOMA_MUT_CROUCH_THROW         /* the soma-bdcancel and soma-mandragora checks' breakage: thrown from the crouch */
+#ifdef SOMA_MUT_CROUCH_THROW         /* the soma-mandragora check's breakage: any red soul thrown from the crouch */
                     if (sc_soul_throw(1) == 2)
                         swing_start(2);
-#elif !defined(SOMA_MUT_CROUCH_UPB_NONE)    /* their other breakage: nothing, as before round 6 */
-                    /* Round 6 (m8-soma-engine-r6.md 2; the lead's option 4 for Mandragora while crouched, and
-                     * 2026-11-20 again: "Only the red souls that Aria allows to throw from a crouch (not sure if
-                     * any)"). Still crouched here with UP held means DOWN is held too (a keyboard) or a ceiling keeps
-                     * him down (a one-block tunnel: the crouch branch above stood him up otherwise, and UP+B then
-                     * throws standing, as Aria). Aria throws no red soul from a crouch: its throw test needs the crouch
-                     * flag clear (cvaos 0x0801C298; its other two calls of the soul's use, sub_08019478, are the
-                     * attack state's at 0x0801C494, with the same test, and the Giant Bat's state 8 at 0x0801A00E),
-                     * and every one of its 55 red souls, crouched, does the crouched swing (measured, tools/spikes/
-                     * soma-mode/crouch_throw_all.py). So B is the crouched swing here, in a tunnel too. */
-                    swing_start(2);
+#elif !defined(SOMA_MUT_CROUCH_UPB_NONE)    /* its other breakage: nothing, as before round 6 */
+                    /* Round 6 (m8-soma-engine-r6.md 2 and 11). Still crouched here with UP held: a ceiling one tile over
+                     * the floor keeps him down (a one-tile gap: the crouch branch above stood him up otherwise, and
+                     * UP+B then throws standing, as Aria); UP and DOWN together are no input (the lead, 2026-11-21:
+                     * "UP + Down is impossible, so never consider that a valid input"), so DOWN is not looked at here.
+                     * Aria throws no red soul from a crouch (its throw test needs the crouch flag clear, cvaos
+                     * 0x0801C298; all 55 measured, tools/spikes/soma-mode/crouch_throw_all.py): B is the crouched
+                     * swing, except Mandragora in the gap, thrown from the crouch (the lead, 2026-11-21: "this ability
+                     * is specific to when Soma is stuck in 1 tile tall gaps"; combat.c sc_crouch_throw). */
+                    extern u32 sc_crouch_throw(void);
+                    if (!row_solid(x >> 8, (y >> 8) - HEIGHT) || sc_crouch_throw() != 1)
+                        swing_start(2);
+                    else
+                        E6.gapThrows++;
 #endif
                 } else if (sc_soul_throw(ground) == 2) {
 #ifndef SOMA_MUT_UPB_NONE   /* the soma-faults check's breakage: UP+B that throws nothing does nothing, as before */
@@ -3086,6 +3157,7 @@ u32 soma_update(void)
     /* Vertical: gravity, then floor or ceiling. y is the lowest air sub-pixel row of the feet; the floor is y + 1. */
     {
         s32 was = S.grounded, k, f;
+        u32 was_surf = WT.surf;         /* round 6's batch: he stood on Undine's surface last frame */
         WT.surf = 0;
         if (BODY.pend && --BODY.pend == 0 && BODY.kind == 1) {
             S.vy = BODY_POUNCE_VY;      /* Lane O5: the Weretiger's pounce, moving from the frame after the press */
@@ -3139,15 +3211,26 @@ u32 soma_update(void)
         S.grounded = 0;
         if (S.onSprite && S.vy >= 0 && !row_solid(x >> 8, (y >> 8) + 1)) {
             ny = y;                             /* stays on the sprite; Fusion re-checks contact this frame */
+            if (!was)
+                E6.landVy = S.vy;               /* round 6's batch: the speed he met it with (souls.c) */
             S.vy = 0;
             S.grounded = 1;
         } else if (S.vy >= 0) {
             u32 surf = 0;
             f = ny >> 8;
 #ifndef SOMA_MUT_UNDINE_NONE        /* the soma-water check's breakage: Undine's surface is not a floor */
-            /* m8 32: Undine: water's surface is a floor for a body that was above it (his feet's row out of water) */
-            if (WT.yellow == YELLOW_UNDINE && !row_solid(x >> 8, f + 1) && !water_row(x >> 8, y >> 8)
-                && water_row(x >> 8, f + 1))
+            /* m8 32: Undine: water's surface is a floor for a body that was above it (his feet's row out of water).
+             * Round 6's batch (m8-soma-engine-r6.md 12; the lead, 2026-11-21: "Soma fell through the surface of the
+             * water with Undine equipped"): Fusion's water line moves (mf ScrollProcessGeneral: gEffectYPosition is the
+             * room's line plus gWaterMovement's offset, which steps through sWaterLoopCounterArray in a room with
+             * moving water), so a line that rose under him put his feet's row in water and he sank. A body that stood on
+             * the surface last frame stays on it: the rise below lifts him to its new top (16 px at most a frame). */
+            if (WT.yellow == YELLOW_UNDINE && !row_solid(x >> 8, f + 1) && water_row(x >> 8, f + 1)
+                && (!water_row(x >> 8, y >> 8)
+#ifndef SOMA_MUT_UNDINE_SINK        /* the soma-water check's breakage: a surface that rises under him lets him sink */
+                    || (was_surf && (E6.surfRises++, 1))
+#endif
+                    ))
                 surf = 1;
 #endif
             WT.surf = (u8)surf;
@@ -3157,6 +3240,8 @@ u32 soma_update(void)
                         break;
                 ny = (f - k) << 8;
                 if (!was && S.vy > GRAVITY) { extern void soma_snd(u32 ev); soma_snd(2); }   /* m4 sound: his landing */
+                if (!was)
+                    E6.landVy = S.vy;           /* round 6's batch: the speed he met the floor with (souls.c) */
                 S.vy = 0;
                 S.grounded = 1;
                 if (!was) {

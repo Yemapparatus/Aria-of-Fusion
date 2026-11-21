@@ -103,6 +103,7 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define SOUL_MANDRAGORA 38              /* m8 25: Aria's red soul 37 */
 #define MD_PB_DAMAGE 50                 /* mf ProjectilePowerBombDealDamage: 0x32 a blast */
 #define AN_THROW 22                     /* Aria's animation while a red soul is thrown (measured) */
+#define AN_CROUCHED 2                   /* his crouch (Aria's 2) */
 #define AN_THROW_AIR 49                 /* round 6 (m8-soma-engine-r6.md 3): and in the air (measured, tools/spikes/
                                          * soma-mode/air_throw_land.py; Aria's table soma_a_soul_pose, use type 0) */
 
@@ -155,6 +156,9 @@ extern volatile u16 sa_gBg1XPosition, sa_gBg1YPosition;    /* Fusion's camera, s
 #define MD_ON 4
 #define MD_FRONT PX(16)
 #define MD_UP PX(26)
+#define MD_UP_CROUCH PX(26 - 14)        /* round 6's batch (m8-soma-engine-r6.md 11): thrown from a crouch in a one-tile
+                                         * gap: **Reading:** lowered by his crouch (28 px tall standing, 14 crouched), so
+                                         * that its picture stays in the gap's opening (Aria has no crouched throw) */
 #define MD_HALF 64
 #define MD_SCREAM 28
 #define MD_LIFE 71                      /* m8 36: Aria's picture is last on screen 70 frames after the press */
@@ -1257,13 +1261,14 @@ u32 sc_red_cost(u32 soul)
  * also refuses (no red soul, too little MP, as many out as the soul allows), where Aria swings the weapon instead
  * (m8 45: measured, tools/spikes/soma-mode/upb.py; cvaos src/code_08033CAC.c, the throw's tests, read: each returns to
  * the ordinary attack); 0 for a soul the unit does not have (Aria would throw it). grounded: 0 in the air, 1 on the
- * ground. */
+ * ground, 2 on the ground crouched (round 6's batch, sc_crouch_throw below). */
 u32 sc_soul_throw(u32 grounded)
 {
     const u8 *rec = sa_aria_red_souls + (u32)C.soul * 16;
-    u32 cost, most, i, out = 0, slot = 6, free = 0;
+    u32 cost, most, i, out = 0, slot = 6, free = 0, crouched = grounded == 2;
     volatile struct Spear *sp;
     extern u32 souls_red_kind(u32 soul);            /* Lane O (souls.c, m8-soma-souls.md 5): the other red souls */
+    grounded = grounded != 0;
     if (C.soul != SOUL_WINGED_SKELETON && C.soul != SOUL_SLIME && C.soul != SOUL_MANDRAGORA
         && !souls_red_kind(C.soul)) {               /* none, or not built */
         C.refused++;
@@ -1324,7 +1329,7 @@ u32 sc_soul_throw(u32 grounded)
     } else if (C.soul == SOUL_MANDRAGORA) {
         extern void soma_snd(u32 ev);
         sp->x = ((S_X >> 10) << 10) + (sp->right ? MD_FRONT : -MD_FRONT);
-        sp->y = ((S_Y >> 10) << 10) - MD_UP;
+        sp->y = ((S_Y >> 10) << 10) - (crouched ? MD_UP_CROUCH : MD_UP);
         sp->on = MD_ON;
         soma_snd(10);                   /* m8-soma-engine-r3 7: Aria's 0xDF (sound.c SOMA_SND_MANDRAGORA) */
     } else if (souls_red_kind(C.soul)) {            /* Lane O (souls.c): its place and kind */
@@ -1343,6 +1348,9 @@ u32 sc_soul_throw(u32 grounded)
 #endif
     C.endAnim = grounded ? 0xFF : 0xFE;
     C.n = (u8)anim_len(C.anim);
+    if (crouched)
+        C.anim = AN_CROUCHED;       /* round 6's batch: **Reading:** he holds his crouch for the throw's 23 frames (Aria
+                                     * has no crouched throw animation); after them he is simply crouched */
     C.t = 1;
 #ifndef REDS_MUT_BODY_NONE          /* the soma-reds5f check's breakage: these souls do not move him (the throw's pose) */
     {
@@ -1364,6 +1372,23 @@ u32 sc_soul_throw(u32 grounded)
     }
 #endif
     return 1;
+}
+
+/* Round 6's playtest batch (m8-soma-engine-r6.md 11; the lead, 2026-11-21: "I still wasn't able to deploy Mandragora
+ * when crouched with Up + B (down was not needed to hold because this ability is specific to when Soma is stuck in 1
+ * tile tall gaps)"; his option 4 of 2026-11-20). soma.c calls this for UP+B, DOWN not held, while a ceiling one tile
+ * over the floor keeps him crouched: Mandragora is thrown from the crouch (the ordinary ground throw: its cost, limit
+ * and 23 frames; MD_UP_CROUCH). Any other red soul returns 2: Aria's crouched swing, as the lead answered for them on
+ * 2026-11-20 ("Only the red souls that Aria allows to throw from a crouch": none, 2.4). 1 thrown, 2 not (the swing). */
+u32 sc_crouch_throw(void)
+{
+#ifdef SOMA_MUT_CROUCH_MD_SWING     /* the soma-mandragora check's breakage: Mandragora swings there, as any soul */
+    return 2;
+#else
+    if (C.soul != SOUL_MANDRAGORA)
+        return 2;
+    return sc_soul_throw(2) == 1 ? 1 : 2;
+#endif
 }
 
 /* Lane O2 (souls.c, m8-soma-souls.md 15): Dead Warrior: a ground swing (kind 1, its clock running; not the air swing,
@@ -2017,7 +2042,11 @@ static void guard_step(void)
     if (sa_gChangedInput & KEY_R) {
         if (!G.on && S_MP > 0
 #ifndef SOMA_MUT_WET_SOULS
-            && !(G.blue == SOUL_GIANT_BAT && WT_WET)      /* no bat in water (soma.c ends one that flies into it) */
+            && !(G.blue == SOUL_GIANT_BAT && WT_WET      /* no bat in water (soma.c ends one that flies into it) */
+#ifndef SOMA_MUT_BAT_WET_SKULA      /* the soma-water check's breakage: no bat in water even with Skula, as before */
+                 && WTR[0] != WT_SKULA      /* round 6's batch (the lead, 2026-11-21): with Skula it flies in water */
+#endif
+                 )
 #endif
             ) {
             PIC.gage = 0;               /* m8 35: the ghost's picture starts again (a leaving one is replaced) */
@@ -3133,11 +3162,29 @@ static u32 gs_axe(void)                             /* the axe's slot plus one w
     GS_AXE = 0;
     return 0;
 }
+/* Round 6's playtest batch (lane E, m8-soma-engine-r6.md 14; the lead, 2026-11-21: "Main Deck banner colors messed up
+ * when I killed a zombie with it still on screen", "The Auxillary Power station banner turned a weird color when I did a
+ * Hippogryph bonk while it was on screen"). Fusion's location banner (a room's or an area's name) is sprite slot 0 with
+ * PSPRITE_AREA_BANNER (mf SpriteUtilInitLocationText); when the room's sprite set has no banner, LocationTextLoadGfx
+ * copies its tiles and colours into graphics slot 7 (tiles 0x3C0, OBJ palette row 15, read), which the set leaves free,
+ * so the free-slot users (the element hit effects, the LEVEL UP sign, the bonk pieces) wrote over it. s1: a slot plus
+ * one. 1 while the banner shows from that slot. */
+#define PSPRITE_AREA_BANNER 0x1D
+u32 sc_slot_banner(u32 s1)
+{
+    volatile u8 *q = sa_gSpriteData;                /* (always sprite slot 0) */
+#ifdef SOMA_MUT_BANNER_SLOT         /* the soma-fixes-1118 check's breakage: the banner's slot is free, as before */
+    return 0;
+#endif
+    return s1 && (*(volatile u16 *)q & 1) && q[0x1D] == PSPRITE_AREA_BANNER && !(q[0x34] & SP_SECONDARY)
+           && q[0x1F] + 1u == s1;
+}
+
 static u32 lv_free_slot(void)
 {
     u32 s, f = gs_set_free(), axe = gs_axe();
     for (s = 8; s-- > 0;)
-        if ((f & (1u << s)) && axe != s + 1)
+        if ((f & (1u << s)) && axe != s + 1 && !sc_slot_banner(s + 1))     /* (round 6's batch: nor the banner's) */
             return s + 1;
     return 0;
 }
@@ -3148,8 +3195,8 @@ static u32 lv_free_slot(void)
  * +0, +4), 4 the bonk pieces (bonk.c struct Bonk +0, +3), 5 a broken canister (pickups.c struct Cb +0 on, +0xBC its two
  * slots; only in images with SOMA_PICKUPS, the EWRAM otherwise 0), 6 the SA-X's mirror and its monster (lane S's
  * tiles 0x200-0x33C and 0x240-0x3FF, rows 8-12, in the SA-X's room: every slot while lane S's struct Mh +1 is set, or
- * while Fusion's SA-X or its monster is in the room). The element effects take no slot of their own (they draw in the
- * free slot lv_free_slot gives while no one holds it). */
+ * while Fusion's SA-X or its monster is in the room), 7 Fusion's location banner (round 6's batch, sc_slot_banner). The
+ * element effects take no slot of their own (they draw in the free slot lv_free_slot gives while no one holds it). */
 #define GS_CD_KIND (*(volatile u8 *)0x03006C00)
 #define GS_CD_SLOT (*(volatile u8 *)0x03006C02)
 #define GS_BK_ON (*(volatile u8 *)0x03006D80)
@@ -3174,6 +3221,8 @@ u32 sc_gfx_slot_held(u32 s1)
         return 5;
     if (GS_MH_ON)
         return 6;
+    if (sc_slot_banner(s1))
+        return 7;
     for (i = 0; i < 24; i++) {                      /* (PSPRITE_SA_X_BOSS 0xC0, PSPRITE_SA_X_MONSTER 0xC1) */
         volatile u8 *q = sa_gSpriteData + i * 0x38;
         if ((*(volatile u16 *)q & 1) && !(q[0x34] & SP_SECONDARY) && (q[0x1D] == 0xC0 || q[0x1D] == 0xC1))
@@ -3301,6 +3350,11 @@ u32 sc_lv_draw(u32 slot, s32 bx, s32 by, u32 prio)
     u16 *o;
     if (!n || n == LV_BEGUN || !LV.slot)
         return slot;
+    if (sc_slot_banner(LV.slot)) {
+        LV.slot = 0;                /* round 6's batch: a location banner came into its slot: no picture from here, the
+                                     * song and the stop kept (as for a canister, lv_aside) */
+        return slot;
+    }
 #ifdef SOMA_PICKUPS
     lv_aside();
     if (!LV.slot)

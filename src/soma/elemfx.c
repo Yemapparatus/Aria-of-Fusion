@@ -48,6 +48,7 @@ extern u16 sa_gOamData[];
 extern volatile u8 sa_gFrameCounter8Bit;
 extern volatile u8 soma_f_current_area;
 extern u32 sc_lv_free_slot(void);           /* combat.c */
+extern u32 sc_slot_banner(u32 s1);          /* combat.c: round 6's batch, Fusion's location banner holds that slot */
 
 #define W_WEAPON (*(volatile u8 *)0x03006040)       /* soma.c WeapState +0 */
 #define LV_N (*(volatile u8 *)0x0300648A)           /* combat.c struct Lv +0: the LEVEL UP sign shows */
@@ -182,7 +183,8 @@ u32 soma_efx_draw(u32 slot, u32 prio)
         s32 f, ex, ey;
         if (!e->on)
             continue;
-        if (e->room != (u8)(soma_f_current_area << 6 ^ CUR_ROOM) || (f = frame_at(e)) < 0) {
+        if (e->room != (u8)(soma_f_current_area << 6 ^ CUR_ROOM) || (f = frame_at(e)) < 0
+            || sc_slot_banner(e->gslot)) {      /* (round 6's batch: Fusion's location banner holds its slot) */
             e->on = 0;
             continue;
         }
@@ -233,7 +235,7 @@ void soma_efx_transfer(void)
         volatile struct Fx *e = &FX.e[k];
         const u8 *fr, *parts;
         u32 np, col = 8 + FX_COLS * k, tile0, row;
-        if (!e->on)
+        if (!e->on || sc_slot_banner(e->gslot))
             continue;
         row = sa_aria_hit_songs[4 * e->n + 1];
         if (LV_N && row != 6)

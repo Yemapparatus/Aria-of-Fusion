@@ -8,10 +8,13 @@ soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (sa
   Aria's player block, his record written from it, the walk to Sector 1 room 21 (as soma-life); the room's sprite
   parked away, Fusion's invincibility timer held there. The lead's rule (2026-11-19, "Only after double jump", Aria's:
   dive_kick.py measured no kick after a plain jump): the kick comes only after a double jump.
-  N  Switched off: a jump, a double jump, DOWN+A: no kick (souls.c's count 0), the air slide.
-  P  Switched on: a plain jump, DOWN+A: the mid-air slide (soma.c's count of air slides + 1, his body the slide's in the
-     air), no kick.
-  K  Switched on: a jump, a double jump, then DOWN+A with no direction. Aria (dive_kick.py, the castle's 00-00):
+  N  Switched off: a jump, a double jump, DOWN+A: no kick (souls.c's count 0); round 6's batch: no air slide either (no
+     opening ahead, the context slide below).
+  P  Switched on: a plain jump, DOWN+A with no opening ahead: round 6's batch (the lead, 2026-11-21, "Context slide":
+     everywhere but before a one-tile opening DOWN+A is the dive kick; **Reading:** no double jump asked): the kick
+     (souls.c's count + 1), no slide. Before round 6's batch the slide (Aria's rule, "Only after double jump", 2026-11-19).
+  K  Switched on: a jump, a double jump, then DOWN+A with no direction (round 6's batch: the high jump of part L, so that
+     the landing is Aria's hard one). Aria (dive_kick.py, the castle's 00-00):
      vertical speed 5.102, 5.266, 5.430, 5.594 px a frame from the press frame (+0.164 a frame: 1/1024 px 5224, 5392,
      5560, 5728), no sideways speed, animation 39; landing, the hard landing: animation 19 for 28 frames then 10 for 6.
      Here: those speeds, the unit's animation 39 while it kicks, then his knock counter 34 on the landing frame counting
@@ -34,12 +37,30 @@ soma-souls-dk     vanilla base; the soma-life image with the Soma mode built (sa
   R  The room's own 2 x 2 shot block in the floor (blocks 10-11, rows 39-40, vanilla; the MARS base's room 21 has none):
      a kick onto its middle breaks all four cells, with the same rebound.
   (K kicks on plain floor, block 13: before round 5 it kicked onto that 2 x 2 block, which now breaks.)
+  L  (round 6's batch, lane E; the lead, 2026-11-21: "there should be no hard fall when dive-kicking from low-height, and
+     using giant bat should instantly cancel any end-lag from a hard fall"; docs/design/m8-soma-engine-r6.md 9; a fourth
+     session.) Aria, measured (tools/spikes/soma-mode/dive_land.py, 00-00): a kick begun 46.1 px or more above the floor
+     (9 kick frames or more) lands hard, one begun 43.3 px or less (8 or fewer) as any landing: each kick here lands hard
+     exactly when its frames to the landing are 9 or more, and by height as Aria's away from the boundary. Kicks after a jump (A
+     12 frames) and a double jump (A 10 frames from frame 16), pressed 0 to 34 frames after it: each kick's height above the floor at its press; those at 48 px or
+     more must land hard (the knock 34, kind 5), those at 41 px or less as any landing (no knock); the speed met is
+     recorded (soma.c struct E6 +0). Then the Giant Bat (blue soul 2 in combat.c's Guard, MP 80): a hard landing, R on
+     the frame after it: the bat begins (soma.c struct Bat +0 from the next frame), the landing's count ended (Aria:
+     state 4 to 8 on the press frame), struct E6 +4 counts it.
+  C  (round 6's batch, the context slide; m8-soma-engine-r6.md 10.) A probe jump finds the row his feet are in at its top;
+     a one-tile opening (a solid cell over and under an air cell in that row) laid in the room's clipdata two blocks
+     ahead of his front (facing left: room 21's open side): the same jump with DOWN+A at its top is the air slide (soma.c's count of air slides + 1, his body
+     the slide's), no kick; the opening five blocks ahead (beyond the slide's 53.6 px): the kick, no slide; the cells
+     put back.
 soma-souls-dk-mars-demo  The same on the MARS demo base (skipped without the MARS patch).
 
 Mutations (SOMA_DK_MUTATE), each must make the check fail:
   none      SOULS_MUT_DK_NONE: no dive kick (K and B fail).
   nobounce  SOULS_MUT_DK_NO_BOUNCE: the kick goes through what it meets (B fails).
-  anyair    SOULS_MUT_DK_ANY_AIR: any DOWN+A in the air kicks, no double jump asked (P fails).
+  double    SOULS_MUT_DK_DOUBLE_ONLY: the kick only after a double jump, as before round 6's batch (P fails).
+  hard      SOULS_MUT_DK_HARD_ALWAYS: every kick lands hard, as before round 6's batch (L fails).
+  batnone   SOMA_MUT_DK_BAT_NONE: the hard landing ends the bat, as before (L's bat fails).
+  slideany  SOMA_MUT_AIR_SLIDE_ANY: DOWN+A in mid-air slides anywhere, as before (P, N and C fail).
   norefresh SOULS_MUT_DK_NO_REFRESH: the rebound keeps the double jump spent (B's second kick fails).
   noblocks  SOULS_MUT_DK_NO_BLOCKS: the kick breaks no block (Q's beam kinds and R fail).
   anyblock  SOULS_MUT_DK_ANY_BLOCK: he rebounds off any block his box covers (Q's other kinds fail).
@@ -67,7 +88,8 @@ B_VY = (-3352, -3120)                      # Aria's rebound: the frame after the
 DK_LAND, KK_KICK_LAND = 34, 5
 AN_KICK_FAST, AN_KICK, AN_LAND, AN_RISE, AN_JUMP_MOVING, AN_DOUBLE = 38, 39, 19, 10, 11, 20
 K, KIND2 = 10, 8                           # numbers.h SOMA_DMG_OUT_K; Aria's attack kind 2 multiplier (0x080E1320[2])
-MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE", "anyair": "SOULS_MUT_DK_ANY_AIR",
+MUT_DEFINES = {"none": "SOULS_MUT_DK_NONE", "nobounce": "SOULS_MUT_DK_NO_BOUNCE", "double": "SOULS_MUT_DK_DOUBLE_ONLY",
+               "hard": "SOULS_MUT_DK_HARD_ALWAYS", "batnone": "SOMA_MUT_DK_BAT_NONE", "slideany": "SOMA_MUT_AIR_SLIDE_ANY",
                "norefresh": "SOULS_MUT_DK_NO_REFRESH", "noblocks": "SOULS_MUT_DK_NO_BLOCKS",
                "anyblock": "SOULS_MUT_DK_ANY_BLOCK"}
 PLAIN_X = 13 * 64 + 32                     # Sector 1 room 21: block 13, plain floor (clip 16) under him
@@ -123,6 +145,12 @@ def session(img, out, want, tag, on):
                 t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
                 t.keys("A" if f < 6 or (double and 9 <= f < 11) else "none")
                 t.run(1)
+
+        def jump_high():
+            for f in HIGH_JUMP[1]:
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.keys(f)
+                t.run(1)
         if on:
             # P: a plain jump, DOWN+A: the air slide, no kick
             jump(False)
@@ -135,9 +163,13 @@ def session(img, out, want, tag, on):
                 pl.append((t.read(S_MOVE, 8), t.read(S_GROUNDED, 8), t.read(DK + 7, 8)))
             t.keys("none")
             r["p"] = {"slides": t.read(AIR_SLIDES, 8) - n0, "rows": pl}
-            want(r["p"]["slides"] == 1 and sum(1 for m, g, _ in pl if m == 2 and not g) >= 3,
-                 "P: DOWN+A after a plain jump did not slide (slides %d, rows %r)", r["p"]["slides"], pl[:5])
-            want(pl[-1][2] == 0, "P: a kick after a plain jump (kicks %d)", pl[-1][2])
+            want(r["p"]["slides"] == 0 and not any(m == 2 for m, g, _ in pl),
+                 "P: DOWN+A after a plain jump slid with no opening ahead (slides %d, rows %r)", r["p"]["slides"],
+                 pl[:5])
+            want(pl[-1][2] == 1, "P: no kick after a plain jump (kicks %d; round 6's batch: the kick there)", pl[-1][2])
+            park(60)
+            t.write(INVINC, 8, 0)
+            park(60)
             park(60)
             t.write(INVINC, 8, 0)
         # K (or N): a jump, a double jump, a kick to the floor (round 5: on plain floor, block 13 of row 39; the room's
@@ -145,9 +177,9 @@ def session(img, out, want, tag, on):
         put(t, PLAIN_X, t.read(F_Y, 16))
         park(10)
         t.write(INVINC, 8, 0)
-        jump()
+        jump_high()                     # (round 6's batch: high enough for Aria's hard landing, part L)
         k = []
-        for f in range(60):
+        for f in range(80):
             t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
             t.keys("DOWN+A" if f == 0 else "none")
             t.run(1)
@@ -157,12 +189,14 @@ def session(img, out, want, tag, on):
         if not on:
             want(k[-1]["kicks"] == 0 and k[0]["vy"] != K_VY[0], "N: a kick switched off (kicks %d, speed %d)",
                  k[-1]["kicks"], k[0]["vy"])
+            r["n_slides"] = t.read(AIR_SLIDES, 8)
+            want(r["n_slides"] == 0, "N: DOWN+A slid in mid-air with no opening ahead (slides %d)", r["n_slides"])
             return r
         got = tuple(x["vy"] for x in k[:4])
         want(got == K_VY, "K: its vertical speeds %r, not Aria's %r", got, K_VY)
-        want(k[0]["kicks"] == 1 and all(x["vx"] == 0 for x in k[:4]), "K: no kick, or sideways speed %r",
+        want(k[0]["kicks"] == 2 and all(x["vx"] == 0 for x in k[:4]), "K: no kick, or sideways speed %r",
              [x["vx"] for x in k[:4]])
-        land = next((x["f"] for x in k if x["lands"]), None)
+        land = next((x["f"] for x in k if x["lands"] > k[0]["lands"]), None)   # (round 6's batch: P kicks too)
         r["k_land"] = land
         want(land is not None, "K: it never landed")
         if land is not None:
@@ -200,7 +234,7 @@ def session(img, out, want, tag, on):
         r["b_hurt"] = hp0 - t.read(SOMA_HP, 16)
         meet = next((x["f"] for x in b if x["bounce"]), None)
         r["b_meet"] = meet
-        want(b[0]["kicks"] == 2 and b[0]["vx"] == -4096 and b[0]["vy"] == K_VY[0],
+        want(b[0]["kicks"] == 3 and b[0]["vx"] == -4096 and b[0]["vy"] == K_VY[0],
              "B: the kick to the left did not begin (kicks %d, speed %d, %d)", b[0]["kicks"], b[0]["vx"], b[0]["vy"])
         want(meet is not None, "B: the kick never met the sprite")
         if meet is not None:
@@ -227,7 +261,7 @@ def session(img, out, want, tag, on):
                 r2.append(row(t, f, ""))
             t.keys("none")
             r["b_again"] = r2
-            want(r2[0]["kicks"] == 3 and r2[0]["vy"] == K_VY[0], "B: DOWN+A after the rebound's double jump did not "
+            want(r2[0]["kicks"] == 4 and r2[0]["vy"] == K_VY[0], "B: DOWN+A after the rebound's double jump did not "
                  "kick again (kicks %d, speed %d)", r2[0]["kicks"], r2[0]["vy"])
         worth = str_ * KIND2 // 16
         r["b_want_health"] = (worth + frac0) // K
@@ -235,6 +269,188 @@ def session(img, out, want, tag, on):
              r["b_health"], worth, frac0, K, r["b_want_health"])
         want(r["b_hurt"] == 0, "B: the kick's rebound cost him %d HP", r["b_hurt"])
         t.shot(os.path.join(out, "B-%s.png" % tag))
+    finally:
+        t.close()
+    return r
+
+
+E6 = 0x03006E80                                     # soma.c struct E6 (round 6's batch): +0 landVy, +4 batCuts
+GUARD, BAT = 0x030061C4, 0x03006380                  # combat.c struct Guard (+0 on, +1 blue); soma.c struct Bat +0
+ARIA_HARD_FROM, ARIA_SOFT_TO = 46.1, 43.32           # dive_land.py, 00-00: the kick's height (px) landing hard / not
+L_DELAYS = (0, 14, 18, 20, 22, 26, 30)
+# a jump with A held 12 frames and a double jump held 9 from frame 16 (near dive_land.py's JUMP=12 DJ=16 DJH=10), A let
+# go on frame 25, then DOWN+A: the kick from frame 26 on
+HIGH_JUMP = (26, ["A" if f < 12 or 16 <= f < 25 else "none" for f in range(26)])
+
+
+def land_session(img, out, want, tag="land", base=None):
+    """L and C (round 6's batch)."""
+    p = Play(img, out, "tmp-dk-" + tag)
+    t = p.t
+    r = {}
+    try:
+        p.new()
+        p.wait_aria()
+        inv = V.ARIA_PLAYER + ABIL_INV
+        t.write(inv, 8, t.read(inv, 8) | 0x10)
+        t.write(inv + 1, 8, t.read(inv + 1, 8) | 0x11)
+        t.write(V.ARIA_PLAYER + ABIL_ON, 8, t.read(V.ARIA_PLAYER + ABIL_ON, 8) | 0x0E)
+        t.run(10)
+        block = bytes(t.mem(V.ARIA_PLAYER, 0x190))
+        want(p.put_record(block, 300, 80) is not None, "L: the probe could not write his record")
+        p.exit_to(SAVE_ROOM)
+        want(p.fusion_lit(), "L: no lit Fusion frame")
+        p.keys(TO_ROOM21)
+        want(t.read(F.F_ROOM, 8) == ROOM21, "L: not in room 21 (room %d)", t.read(F.F_ROOM, 8))
+        t.write(ENEMY + 0x14, 16, 2000)
+
+        def park(n):
+            for _ in range(n):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.write(ENEMY + 2, 16, t.read(F_Y, 16))
+                t.write(INVINC, 8, 40)
+                t.run(1)
+        park(30)
+        hy0 = t.read(F_Y, 16)
+
+        def kick(delay, after_land=None):
+            """At block 13's floor; a jump, a double jump, `delay` frames, DOWN+A; then to the landing and 40 frames."""
+            put(t, PLAIN_X, hy0)
+            park(20)
+            t.write(INVINC, 8, 0)
+            y0 = s32(t.read(SS + 8, 32))
+            for f in range(HIGH_JUMP[0] + delay):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.keys(HIGH_JUMP[1][f] if f < HIGH_JUMP[0] else "none")
+                t.run(1)
+            rows, land = [], None
+            for f in range(90):
+                t.write(ENEMY + 4, 16, t.read(F_X, 16) + 120 * 4)
+                t.write(INVINC, 8, 40)          # no sprite's touch (the MARS base's room 21 has more than the one parked)
+                k = "DOWN+A" if f == 0 else "none"
+                if after_land is not None and land is not None and f == land + 1 + after_land:
+                    k = "R"
+                t.keys(k)
+                t.run(1)
+                q = row(t, f, k)
+                q.update(y=s32(t.read(SS + 8, 32)), bat=t.read(BAT, 8), landvy=s32(t.read(E6, 32)),
+                         cuts=t.read(E6 + 4, 8))
+                rows.append(q)
+                if land is None and f > 0 and q["grounded"]:
+                    land = f
+            t.keys("none")
+            h = round((y0 - rows[0]["y"]) / 1024.0, 2)
+            return {"h": h, "land": land, "rows": rows, "kicked": rows[0]["on"] == 1,
+                    "rebounded": rows[-1]["rebounds"] != rows[0]["rebounds"]}
+
+        # L: the heights
+        r["l"] = []
+        for d in L_DELAYS:
+            k = kick(d)
+            land = k["land"]
+            hard = land is not None and k["rows"][land]["knock"] == DK_LAND and k["rows"][land]["kk"] == KK_KICK_LAND
+            e = {"delay": d, "h": k["h"], "land": land, "kicked": k["kicked"], "hard": hard,
+                 "frames": land, "landvy": k["rows"][land]["landvy"] if land is not None else None}
+            r["l"].append(e)
+            if land is None:
+                e["trace"] = [(q["f"], q["y"] >> 10, q["grounded"], q["on"], q["knock"], q["vy"]) for q in k["rows"][::6]]
+            if k["rebounded"] or (base and (not k["kicked"] or land is None or land > 20)):
+                # (the MARS base's room 21 has more sprites than the one parked: a kick that met one, or a jump that
+                # stood on one, is no trial of the landing; the boundary trials are asked for below)
+                e["skipped"] = "a sprite of the room's: rebounded, or no kick from the floor (MARS base)"
+                park(60)
+                continue
+            want(k["kicked"] and land is not None, "L: delay %d: no kick or no landing: %r", d, e)
+            want(land is None or hard == (land >= 9), "L: a kick of %r frames to the landing (Aria: hard from 9 frames, "
+                 "none at 8 or fewer) landed %s: %r", land, "hard" if hard else "soft", e)
+            if e["h"] >= 48:
+                want(hard, "L: a kick from %.1f px (Aria: hard from %.1f) did not land hard: %r", e["h"], ARIA_HARD_FROM, e)
+            elif e["h"] <= 41:
+                want(not hard and (land is None or k["rows"][land]["knock"] == 0),
+                     "L: a kick from %.1f px (Aria: none at %.1f or less) landed hard: %r", e["h"], ARIA_SOFT_TO, e)
+            park(40)
+        fr_ = {e["frames"] for e in r["l"] if not e.get("skipped") and e["frames"] is not None}
+        want(8 in fr_ and 9 in fr_ and max(fr_) >= 10 and min(fr_) <= 5,
+             "L: the kicks did not cover Aria's boundary (8 and 9 frames) and both sides: %r", sorted(fr_))
+        # J: the Giant Bat cuts a hard landing short
+        t.write(GUARD + 1, 8, 2)
+        t.write(SS + 0x32, 16, 80)
+        c0 = t.read(E6 + 4, 8)
+        k = kick(0, after_land=0)
+        land = k["land"]
+        j = {"land": land}
+        if land is not None:
+            rows = k["rows"]
+            j.update(knock=[q["knock"] for q in rows[land:land + 6]], bat=[q["bat"] for q in rows[land:land + 6]],
+                     anim=[q["anim"] for q in rows[land:land + 6]], cuts=rows[-1]["cuts"] - c0,
+                     hard=rows[land]["knock"] == DK_LAND)
+            want(j["hard"], "J: the kick did not land hard: %r", j)
+            # Aria (dive_land.py BAT=1, R on the frame after the landing frame): state 8 on the R frame, animation 19
+            # there and the bat's change (29) from the next; here the bat (combat.c) begins on the next frame, its count
+            # ended then
+            want(j["knock"][2] == 0 and j["bat"][2] == 1 and j["anim"][1:3] == [AN_LAND, 29] and j["cuts"] == 1,
+                 "J: R on the frame after the hard landing did not end it with the bat's change from the next frame "
+                 "(Aria: 19 then 29): %r", j)
+        r["j"] = j
+        t.keys("R")
+        t.run(2)
+        t.keys("none")
+        park(90)
+        t.write(GUARD + 1, 8, 0)
+        park(30)
+        # C: the context slide
+        w = t.read(CLIP_W, 16)
+        base = t.read(CLIP_DECOMP, 32)
+
+        def cell(bx, by):
+            return base + 2 * (by * w + bx)
+        put(t, PLAIN_X, hy0)
+        park(20)
+        y0 = t.read(F_Y, 16)
+        for f in range(13):                  # the probe jump: A on frames 1-11, none on 12; where he is then
+            t.keys("LEFT" if f == 0 else "A" if f < 12 else "none")
+            t.run(1)
+        top = (t.read(F_X, 16), t.read(F_Y, 16))
+        t.keys("none")
+        park(60)
+        fr = (top[1] - 1) // 64
+        front = PLAIN_X - 6 * 4             # (facing left: his front edge, 6 px left of his middle)
+        floor_clip = t.read(cell(PLAIN_X // 64, (y0 + 1) // 64), 16)
+        c = {"top": top, "feet_row": fr, "floor_clip": floor_clip, "tries": {}}
+        for name, ahead, want_slide in (("near", 2, True), ("far", 5, False)):
+            bx = front // 64 - ahead
+            put(t, PLAIN_X, hy0)
+            park(20)
+            cells = [(bx, fr - 1), (bx, fr), (bx, fr + 1)]
+            old = {xy: t.read(cell(*xy), 16) for xy in cells}
+            path = [t.read(cell(x_, fr), 16) for x_ in range(bx, front // 64 + 1)]
+            want(not any(path) or not want_slide, "C: %s: the row of his feet (%d) is not air from his front to block "
+                 "%d: %r", name, fr, bx, path)       # (far: on the MARS base's room 21 a wall stands between: a kick too)
+            for xy in ((bx, fr - 1), (bx, fr + 1)):
+                if not old[xy]:
+                    t.write(cell(*xy), 16, floor_clip)  # (a cell already solid is the opening's lid or floor as it is)
+            n0, k0 = t.read(AIR_SLIDES, 8), t.read(DK + 7, 8)
+            got = []
+            for f in range(30):
+                ks = "LEFT" if f == 0 else "A" if f < 12 else "DOWN+A" if f == 13 else "none"
+                t.keys(ks)
+                t.run(1)
+                got.append((t.read(S_MOVE, 8), t.read(DK + 4, 8), t.read(F_Y, 16)))
+            t.keys("none")
+            for xy, v in old.items():
+                t.write(cell(*xy), 16, v)
+            e = {"slides": t.read(AIR_SLIDES, 8) - n0, "kicks": t.read(DK + 7, 8) - k0, "press_y": got[13][2],
+                 "rows": got[12:18]}
+            c["tries"][name] = e
+            if want_slide:
+                want(e["slides"] == 1 and e["kicks"] == 0, "C: DOWN+A at the top before a one-tile opening %d blocks "
+                     "ahead did not slide: %r", ahead, e)
+            else:
+                want(e["slides"] == 0 and e["kicks"] == 1, "C: DOWN+A with the opening %d blocks ahead (beyond the "
+                     "slide's reach) did not kick: %r", ahead, e)
+            park(60)
+        r["c"] = c
+        t.shot(os.path.join(out, "L-%s.png" % tag))
     finally:
         t.close()
     return r
@@ -428,6 +644,7 @@ def soma_souls_dk(check="soma-souls-dk", base=None):
     res["off"] = session(img, out, want, "off", False)
     res["on"] = session(img, out, want, "on", True)
     res["blocks"] = blocks_session(img, out, want, base)
+    res["land"] = land_session(img, out, want, base=base)
     res["problems"] = problems
     with open(os.path.join(out, "result.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
