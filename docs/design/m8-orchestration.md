@@ -704,3 +704,11 @@ did. The lead's questions are 15.1.
 - **The curry at 41 frames** (lane O-c, 546b817): a dish that falls through a broken block and lands again counts
   again from that landing, so it may break a stack of blocks, about one every 41 frames, within its 200 frames
   (INFERRED from the code, not run); a dish landing more than 159 frames after the throw breaks nothing.
+- **The second small batch done:** lane I's `claude/r6-integration-269128` at **cae016d** (C 14b9cad, O2 5b72014, E
+  a11b896, O-c 546b817, B 79cdcb8, P c5c5ff7, S e0da034, R ee8a6fc): **265 unit tests OK and 360/360 emulator checks
+  PASS in one run** (lane I, at 0d8895c; lane R's last step run alone after); `make samus-mode`
+  **cb3049717fe3ccc522fb5f6bd1e5c95057867af0** (Kicker Skeleton from New, the charged swing at the Charge Core-X and x 3
+  confirmed in the image by lane I). Lane S's full 100% go-mode save for it (every soul, weapon, armour, accessory and
+  item; all 103 MARS minor locations; level 30; Death's Sickle, Demon's Mail, Satan's Ring; its check held on Continue),
+  `.sav` SHA-1 e3db6920f7171d82daee5a46198224b8ca8ee894. Both sent to the lead zipped (`build/playtest/`). Not in m1:
+  waits for the lead's word.
