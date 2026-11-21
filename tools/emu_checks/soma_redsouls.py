@@ -186,7 +186,7 @@ def session_s(img, out, want):
         t.shot(os.path.join(out, "S-spear.png"))
         r["R"] = throw_held(t, SLIME, 60)
         t.shot(os.path.join(out, "R-slime.png"))
-        r["D"] = throw_held(t, MANDRAGORA, 40)
+        r["D"] = throw_held(t, MANDRAGORA, 110)    # (round 6's batch: hit by its blast from frame 70, not its scream)
         t.shot(os.path.join(out, "D-mandragora.png"))
     finally:
         t.close()

@@ -2121,6 +2121,29 @@ static void md_blast_step(u32 k, volatile struct Spear *sp)
     pillar_touch(l, r, t, b);
 }
 
+/* Lane O, round 6's playtest batch (the lead, 2026-11-21: "Add Bomber Armor as an alternate Mandragora ... make the
+ * bomb animation match the Power Bomb animation, screen wipe, damage, destroy all blocks etc."; m8-soma-souls.md 42.2):
+ * reds.c th_step, as Bomber Armor's bomb goes off (frame 80): Fusion's own Power Bomb explosion at the bomb's place,
+ * the slot its blast (MD_BLAST: md_blast_step's hit once a sprite over the explosion's box, the stun, pillars; Fusion's
+ * picture, haze, sound, shake and blocks), as Mandragora's end (md_blast_begin). 0, the slot as it was, when Fusion's
+ * explosion does not start (one is going, or the station is not in play): the bomb's own blast then. */
+u32 sc_pb_blast(u32 k)
+{
+    volatile struct Spear *sp = &C.sp[k];
+    if (k >= 6 || sa_gCurrentPowerBomb[0] || sa_gSubGameMode1 != 2)
+        return 0;
+    md_stun_clear();
+    sa_PowerBombExplosionStart((u16)(sp->x >> 8), (u16)(sp->y >> 8), 0);
+    if (!sa_gCurrentPowerBomb[0])
+        return 0;
+    C.hitMask[k] = 0;
+    sp->on = MD_BLAST;
+    sp->drawn = 0;
+    sp->age = 0;
+    md_blast_step(k, sp);
+    return 1;
+}
+
 /* One frame of a Mandragora (m8 25): its scream's power bomb action over its box, its life. */
 static void mandragora_step(u32 k, volatile struct Spear *sp)
 {
@@ -2137,6 +2160,14 @@ static void mandragora_step(u32 k, volatile struct Spear *sp)
     sp->dy = sp->y;
     if (sp->age > MD_SCREAM)
         return;
+    /* Lane O, round 6's playtest batch (the lead, 2026-11-21: "Mandragora breaks blocks twice, once on the initial Flash
+     * and again on the Power Bomb animation. Have only the single Power Bomb animation do damage, as it does in
+     * Fusion"; m8-soma-souls.md 42.1): the scream hurts nothing and breaks nothing; its Power Bomb explosion
+     * (md_blast_step: Fusion's own blast breaks the blocks, his hit over its box once a sprite) does both. */
+#ifndef SC_MUT_MD_SCREAM_HITS       /* the soma-mandragora check's breakage: the scream hurts and breaks, as before */
+    (void)cx; (void)cy; (void)bx; (void)by; (void)w; (void)h; (void)clip;
+    return;
+#endif
     md_hit(k, cx - MD_HALF * 4, cx + MD_HALF * 4, cy - MD_HALF * 4, cy + MD_HALF * 4);
     if ((sp->age - 1) % 4)
         return;
