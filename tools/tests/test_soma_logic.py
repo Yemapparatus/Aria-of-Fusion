@@ -304,6 +304,67 @@ class TestPowamps(unittest.TestCase):
         self.assertNotIn("mantle", L.room_uses(grid(self.CORRIDOR), False, False)[0])
 
 
+class TestFrozenPowamps(unittest.TestCase):
+    """Round 6's freeze (m8-soma-pickups.md 44; the lead, 2026-11-20: "freezing them counts"): a frozen sprite is solid
+    to Samus, a platform (mf sprite_util.c), and a frozen Powamp keeps the box it had; an unfrozen one is no floor."""
+
+    # A climb to a ledge (stand at (5..7, 2)) eight rows over the floor: only by standing on the Powamp's top at
+    # (3, 6), its blocks (3, 7-9).
+    CLIMB = ["#########",
+             "#.......#",
+             "#.......#",
+             "#....####",
+             "#.......#",
+             "#.......#",
+             "#.......#",
+             "#.......#",
+             "#.......#",
+             "#.......#",
+             "#.......#",
+             "#########"]
+    # A passage (row 6) over a notch (6, 7), reached down a shaft (x 10-11) from an upper floor (rows 1-2), as Sector 4
+    # room 36's; the goal its west end (1, 6).
+    NOTCH = ["#############",
+             "#...........#",
+             "#...........#",
+             "##########..#",
+             "##########..#",
+             "##########..#",
+             "#..........##",
+             "######.######",
+             "#############"]
+
+    def test_unfrozen_is_no_floor_frozen_is_a_platform(self):
+        rm = grid(self.CLIMB)
+        self.assertNotIn((6, 2), L.walk(rm, {}, {(1, 10)}, powamps={(3, 9)}))      # its touch pushes him off
+        self.assertNotIn((6, 2), L.walk(rm, {}, {(1, 10)}))                          # no Powamp: too high
+        self.assertIn((6, 2), L.walk(rm, {"freeze": True}, {(1, 10)}, powamps={(3, 9)}))   # frozen: a step up
+
+    def test_frozen_at_rest_leaves_the_passage(self):
+        rm, pw, start = grid(self.NOTCH), {(6, 7)}, {(2, 2)}
+        self.assertNotIn((1, 6), L.walk(rm, {"slide": True}, start, powamps=pw))
+        self.assertNotIn((1, 6), L.walk(rm, {"slide": True, "freeze": True}, start, powamps=pw))    # frozen risen: a wall
+        self.assertNotIn((1, 6), L.walk(rm, {"slide": True, "mantle": True}, start, powamps=pw))    # the cape: above it
+        self.assertIn((1, 6), L.walk(rm, {"slide": True, "freeze": True, "freeze_rest": True}, start, powamps=pw))
+
+    def test_cockatrice_from_beyond_its_range(self):
+        self.assertEqual((L.COCK_AWAY, L.COCK_ABOVE), ((5, 7), (3, 8)))
+        kit, p = {"freeze_rest": True}, (6, 7)
+        for at, rest in (((1, 2), True), ((13, 4), True), ((2, 2), False), ((1, 6), False), ((1, 5), False),
+                         ((11, -1), True), ((11, -2), False)):
+            self.assertEqual(L.powamp_frozen_at_rest(kit, p, {at}), rest, at)
+        self.assertFalse(L.powamp_frozen_at_rest({"freeze": True}, p, {(1, 2)}))      # Catoblepas: not from there
+
+    def test_freeze_souls(self):
+        cock, cato = ("red soul", 21), ("blue soul", 9)
+        self.assertEqual({k: L.kit_of({cock})[k] for k in ("freeze", "freeze_rest")}, {"freeze": True,
+                                                                                         "freeze_rest": True})
+        self.assertEqual({k: L.kit_of({cato})[k] for k in ("freeze", "freeze_rest")}, {"freeze": True,
+                                                                                         "freeze_rest": False})
+        self.assertFalse(any(L.kit_of({("weapon", n)})["freeze"] for n in range(59)))   # the petrify weapon left out
+        self.assertIn("freeze_rest", L.room_uses(grid(self.NOTCH), False, True)[0])
+
+
 class TestChargedSwing(unittest.TestCase):
     """Round 6 (m8-soma-pickups.md 40; the lead's variant B1, 2026-11-20): Mega-X's rule is met by a heavy weapon or
     the charged swing (the Charge Core-X's spot)."""
